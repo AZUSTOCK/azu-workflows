@@ -4,7 +4,7 @@
 
 Reusable GitHub Actions workflows, a universal log-driven release & version engine, and a zero-dependency local GUI tools hub built for `AZUSTOCK` repositories and any external GitHub project.
 
-
+![Discord Release Pview](docs/discord-release-preview.svg)
 
 ## Features
 
