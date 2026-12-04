@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "project_name": "azu-workflows",
+  "version_prefix": "U",
+  "logs_dir": "logs",
+  "log_layout": "nested",
+  "log_filename": "update.md",
+  "snapshot_file": "tools/tool_versions.json",
+  "items": [
+    {
+      "id": "hub",
+      "name": "Azu-Workflows Hub",
+      "category": "tool",
+      "paths": [
+        "azu_hub.bat",
+        "tools/hub_server.py",
+        "tools/hub.html",
+        "tools/hub_config.json",
+        "tools/project_hub.py"
+      ]
+    },
+    {
+      "id": "wizard",
+      "name": "Workflow Setup Wizard",
+      "category": "tool",
+      "paths": [
+        "init_workflow.bat",
+        "tools/init_workflow.py",
+        "tools/init_workflow.html",
+        "tools/workflow_generator.py"
+      ]
+    },
+    {
+      "id": "embed_studio",
+      "name": "Discord Embed Studio",
+      "category": "tool",
+      "paths": [
+        "embed_studio.bat",
+        "tools/embed_studio.py",
+        "tools/embed_studio.html",
+        "scripts/discord_release.py",
+        "scripts/discord_embed_config.json"
+      ]
+    },
+    {
+      "id": "version_log",
+      "name": "Version & Release Log Studio",
+      "category": "tool",
+      "paths": [
+        "azu_version_log.bat",
+        "scripts/version_log_studio"
+      ]
+    },
+    {
+      "id": "tool_scaffolder",
+      "name": "Tool Scaffolder",
+      "category": "tool",
+      "paths": [
+        "tool_scaffolder.bat",
+        "tools/tool_scaffolder.py",
+        "tools/tool_scaffolder.html"
+      ]
+    },
+    {
+      "id": "azu_base",
+      "name": "Universal Tool Base (_azu_base)",
+      "category": "core",
+      "paths": [
+        "tools/tool_runtime.py",
+        "tools/diff_utils.py",
+        "tools/base_ui.css",
+        "tools/shared_ui.js",
+        "tools/diff_ui.js",
+        "tools/svgs.json",
+        "tools/json_utils.py",
+        "tools/backup_store.py",
+        "tools/build_cache.py",
+        "tools/bundle_frontend.py",
+        "tools/markdown.js"
+      ]
+    },
+    {
+      "id": "reusable_workflows",
+      "name": "Reusable GitHub Workflows",
+      "category": "workflow",
+      "paths": [
+        ".github/workflows",
+        "scripts/log_release.py",
+        "scripts/log_utils.py",
+        "scripts/sync_version_from_logs.py",
+        "scripts/verify_distributions.py",
+        "scripts/build_release_bundle.py"
+      ]
+    },
+    {
+      "id": "i18n_studio",
+      "name": "i18n Studio",
+      "category": "tool",
+      "paths": [
+        "tools/i18n_studio.py",
+        "tools/i18n_studio.html",
+        "tools/i18n_packs.json",
+        "tools/I18N_GUIDE.md"
+      ]
+    },
+    {
+      "id": "exif_inspector",
+      "name": "EXIF Inspector",
+      "category": "tool",
+      "paths": [
+        "tools/exif_inspector.py",
+        "tools/exif_inspector.html"
+      ]
+    },
+    {
+      "id": "text_inspector",
+      "name": "Text & Encoding Inspector",
+      "paths": [
+        "tools/text_inspector.py",
+        "tools/text_inspector.html"
+      ]
+    }
+  ]
+}

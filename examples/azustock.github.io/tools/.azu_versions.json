@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "project_name": "azustock.github.io",
+  "version_prefix": "U",
+  "logs_dir": "logs",
+  "log_layout": "folder",
+  "log_filename": "update.md",
+  "snapshot_file": "tools/tool_versions.json",
+  "items": [
+    { "id": "hub", "name": "Azustock Tools Hub", "category": "tool", "paths": ["tools/launcher.py", "tools/launcher.html", "azustock_tools.bat"] },
+    { "id": "ui_studio", "name": "UI Live Studio", "category": "tool", "paths": ["tools/ui_studio"] },
+    { "id": "config_editor", "name": "Site Config & Debug Console", "category": "tool", "paths": ["tools/config/site_config.py", "tools/config/site_config_editor.py", "tools/config/site_config_editor.html"] },
+    { "id": "tracker", "name": "Tracker Manager", "category": "tool", "paths": ["tools/tracker"] },
+    { "id": "check_exif", "name": "EXIF Inspector", "category": "tool", "paths": ["tools/check_exif"] },
+    { "id": "content_studio", "name": "Content Studio", "category": "tool", "paths": ["tools/content_studio"] }
+  ]
+}

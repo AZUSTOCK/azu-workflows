@@ -1,0 +1,88 @@
+name: Reusable Discord Release Notify
+
+on:
+  workflow_call:
+    inputs:
+      site_url:
+        type: string
+        default: ""
+      banner_url:
+        type: string
+        default: ""
+      thumbnail_url:
+        type: string
+        default: ""
+      pypi_package:
+        type: string
+        default: ""
+      docs_url:
+        type: string
+        default: ""
+      changelog_url:
+        type: string
+        default: ""
+      mention_role_id:
+        description: "Optional Discord role ID to mention for configured mention_tags"
+        type: string
+        default: ""
+      author_mode:
+        description: "Embed author source: empty (use config default), actor, owner, custom, or release"
+        type: string
+        default: ""
+      author_name:
+        description: "Optional custom Discord embed author name"
+        type: string
+        default: ""
+      author_url:
+        description: "Optional custom Discord embed author URL (e.g. https://github.com/ORG)"
+        type: string
+        default: ""
+      author_icon_url:
+        description: "Optional custom Discord embed author icon URL"
+        type: string
+        default: ""
+      tag:
+        type: string
+        default: ""
+      send:
+        type: boolean
+        default: false
+    secrets:
+      DISCORD_WEBHOOK:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Preview or send release notification
+        env:
+          SITE_URL: ${{ inputs.site_url }}
+          BANNER_URL: ${{ inputs.banner_url }}
+          THUMBNAIL_URL: ${{ inputs.thumbnail_url }}
+          PYPI_PACKAGE: ${{ inputs.pypi_package }}
+          DOCS_URL: ${{ inputs.docs_url }}
+          CHANGELOG_URL: ${{ inputs.changelog_url }}
+          MENTION_ROLE_ID: ${{ inputs.mention_role_id }}
+          AUTHOR_MODE: ${{ inputs.author_mode }}
+          AUTHOR_NAME: ${{ inputs.author_name }}
+          AUTHOR_URL: ${{ inputs.author_url }}
+          AUTHOR_ICON_URL: ${{ inputs.author_icon_url }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_SEND: ${{ inputs.send }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        run: python scripts/discord_release.py

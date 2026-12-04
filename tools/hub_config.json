@@ -1,0 +1,176 @@
+{
+  "schema_version": 1,
+  "brand": "AZU-WORKFLOWS HUB",
+  "title": "Azu-Workflows 本機工具中心",
+  "subtitle": "點選下方分頁切換工具、驗證指令或協議指南（數字鍵選取、方向鍵移動、Enter 啟動、Esc 返回；已開啟的工具互切不重載）。",
+  "tools": [
+    {
+      "id": "wizard",
+      "num": "1",
+      "name": "Workflow 安裝精靈",
+      "tag": "CI/CD",
+      "url": "/wizard",
+      "desc": "跨專案安裝／同步 GitHub Actions 工作流、前後差異預覽、設定匯出與備份還原。",
+      "paths": [
+        "init_workflow.bat",
+        "tools/init_workflow.py",
+        "tools/init_workflow.html",
+        "tools/workflow_generator.py"
+      ]
+    },
+    {
+      "id": "embed-studio",
+      "num": "2",
+      "name": "Discord Embed Studio",
+      "tag": "Discord",
+      "url": "/embed-studio",
+      "desc": "編輯發版通知配色與版面、直接預覽本機未發版 update.md 與 GitHub Release。",
+      "paths": [
+        "embed_studio.bat",
+        "tools/embed_studio.py",
+        "tools/embed_studio.html",
+        "scripts/discord_release.py"
+      ]
+    },
+    {
+      "id": "version-log",
+      "num": "3",
+      "name": "版本＆發版日誌工作台",
+      "tag": "Logs",
+      "url": "/version-log",
+      "desc": "管理多專案版本追蹤、彈性次版本封存、Git 草稿、發版前檢查與靜態快照。",
+      "paths": [
+        "azu_version_log.bat",
+        "scripts/version_log_studio"
+      ]
+    },
+    {
+      "id": "tool-scaffolder",
+      "num": "4",
+      "name": "工具模板建置器",
+      "tag": "Template",
+      "url": "/tool-scaffolder",
+      "desc": "在任意目標專案一鍵建立共用底座（tools/_azu_base/）與極簡客製工具骨架，自動註冊版本追蹤。",
+      "paths": [
+        "tools/tool_scaffolder.py",
+        "tools/tool_scaffolder.html",
+        "tools/base_ui.css"
+      ]
+    },
+    {
+      "id": "i18n-studio",
+      "num": "5",
+      "name": "多語系對照工具",
+      "tag": "i18n",
+      "url": "/i18n-studio",
+      "desc": "檢視與編輯全工具中英對照表與正則規則、即時測試轉換並一鍵掃描漏譯字串。",
+      "paths": [
+        "tools/i18n_studio.py",
+        "tools/i18n_studio.html",
+        "tools/i18n_packs.json"
+      ]
+    },
+    {
+      "id": "exif-inspector",
+      "num": "6",
+      "name": "圖片 EXIF 檢查工具",
+      "tag": "Media",
+      "url": "/exif-inspector",
+      "desc": "跨專案掃描圖片 EXIF／GPS／XMP 中繼資料，並支援備份後安全清理。",
+      "paths": [
+        "tools/exif_inspector.py",
+        "tools/exif_inspector.html"
+      ]
+    },
+    {
+      "id": "text-inspector",
+      "num": "7",
+      "name": "文字編碼與損毀檢查工具",
+      "tag": "Lint",
+      "url": "/text-inspector",
+      "desc": "掃描專案文字／Markdown／JSON 的 NUL 位元組、UTF-16 混碼、U+FFFD 亂碼、BOM 與未閉合程式碼區塊，支援備份後安全修復。",
+      "paths": [
+        "tools/text_inspector.py",
+        "tools/text_inspector.html"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "unittest",
+      "num": "8",
+      "name": "執行全部單元測試",
+      "desc": "以 azucout 格式化報表執行 tests/ 全部單元測試（無 azucout 時自動降級標準輸出）。",
+      "cmd": [
+        "-m",
+        "tests.run_tests"
+      ],
+      "option_select": {
+        "param": "output_mode",
+        "env": "AZU_TEST_OUTPUT",
+        "default": "azucout",
+        "label": "輸出",
+        "title": "選擇測試輸出引擎",
+        "options": [
+          {
+            "value": "azucout",
+            "label": "azucout"
+          },
+          {
+            "value": "table",
+            "label": "內建表格"
+          },
+          {
+            "value": "unittest",
+            "label": "原生 unittest"
+          }
+        ]
+      }
+    },
+    {
+      "id": "log_check",
+      "num": "9",
+      "name": "檢查最新發版日誌",
+      "desc": "以 scripts/log_release.py 解析目前最新可發版 Tag 與摘要。",
+      "cmd": [
+        "scripts/log_release.py",
+        "--logs-dir",
+        "logs",
+        "--tag-prefix",
+        "v"
+      ]
+    }
+  ],
+  "guides": [
+    {
+      "file": "tools/GUIDE.md",
+      "title": "本機工具使用說明書",
+      "summary": "啟動方式、智慧關閉機制、Workflow 安裝精靈與版本膠囊邏輯。"
+    },
+    {
+      "file": "tools/INTEGRATION_GUIDE.md",
+      "title": "介面協議與 .bat 整合指南",
+      "summary": ".bat 標準模板、HTML↔Python 智慧關閉協議、UI 注入與 schema_version: 1 版本接口。"
+    },
+    {
+      "file": "scripts/version_log_studio/README.md",
+      "title": "Version & Release Log Studio 指南",
+      "summary": "跨專案導入 azu_log_manager.bat、多版面日誌撰寫與版本快照輸出說明。"
+    },
+    {
+      "file": "tools/SELF_HOSTING_GUIDE.md",
+      "title": "本專案自套用工作流指南",
+      "summary": "在 azu-workflows 本身啟用 Release+Discord 推播、版本監測與管理外部底座的完整步驟。"
+    },
+    {
+      "file": "tools/I18N_GUIDE.md",
+      "title": "i18n 多語系對照與擴充指南",
+      "summary": "說明 i18n_packs.json 結構、統一顯示策略、掃描漏譯與未來擴充日文等語系的作法。"
+    },
+    {
+      "file": "LICENSE",
+      "title": "授權條款 (MIT License)",
+      "summary": "azu-workflows 專案之 MIT License 完整授權條款。"
+    }
+  ]
+}

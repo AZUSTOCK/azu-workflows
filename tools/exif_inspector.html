@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="azu-base-ui" content="1" />
+  <title>AZUSTOCK · EXIF Inspector</title>
+  <style>
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 14px 18px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 11px; padding: 12px 14px; }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .stats { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .tbl-wrap { max-height: 58vh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; margin-top: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 7px 9px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    th { position: sticky; top: 0; background: var(--panel-2); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; z-index: 1; }
+    .tag-list { display: flex; gap: 4px; flex-wrap: wrap; }
+    .toast { position: fixed; right: 16px; bottom: 16px; padding: 9px 14px; border-radius: 8px; background: var(--panel); border: 1px solid var(--accent); color: var(--text); font-size: 12.5px; opacity: 0; pointer-events: none; transition: opacity .18s; z-index: 9999; }
+    .toast.show { opacity: 1; }
+    .toast.err { border-color: #ef4444; color: #f87171; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top-bar">
+    <div class="row">
+      <h1 style="margin:0;font-size:18px;display:flex;align-items:center;gap:8px;">
+        <span data-svg="info"></span>
+        <span>圖片 EXIF 掃描與清理工具</span>
+      </h1>
+      <span id="toolVersionPill" class="azu-pill">工具 …</span>
+    </div>
+    <div class="row">
+      <button type="button" id="stripSelBtn" class="azu-btn danger" disabled><span data-svg="trash"></span><span>清理已勾選 EXIF</span></button>
+      <button type="button" id="scanBtn" class="azu-btn primary"><span data-svg="refresh"></span><span>開始掃描圖片</span></button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <input id="targetDir" class="azu-input" style="flex:1;min-width:240px;" placeholder="輸入要掃描圖片的專案或資料夾路徑…" />
+      <button type="button" class="azu-btn small" id="browseDirBtn" style="white-space:nowrap;display:inline-flex;align-items:center;gap:5px;"><span data-svg="folder"></span><span>選擇資料夾…</span></button>
+      <input type="text" id="pathSearchInput" placeholder="篩選路徑或檔名…" style="max-width:220px;" />
+      <select id="filterMode" class="azu-input" style="width:auto;min-width:150px;">
+        <option value="all">顯示全部圖片</option>
+        <option value="meta">僅顯示含 EXIF／中繼資料</option>
+        <option value="gps">僅顯示含 GPS 座標</option>
+        <option value="clean">僅顯示乾淨圖片</option>
+      </select>
+    </div>
+    <div id="statsRow" class="stats"></div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:32px;"><input type="checkbox" id="chkAll" /></th>
+            <th style="width:36%;">檔案路徑</th>
+            <th style="width:14%;">大小／尺寸</th>
+            <th style="width:14%;">狀態</th>
+            <th style="width:36%;">偵測到的中繼資料</th>
+          </tr>
+        </thead>
+        <tbody id="exifBody">
+          <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px;">輸入資料夾路徑後點「開始掃描圖片」。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+
+<script>
+const state = { targetDir: '', items: [], hasPil: false, filter: 'all' };
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+function toast(msg, isErr) {
+  if (window.azuToast) { window.azuToast(msg, Boolean(isErr)); return; }
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = window.azuTranslateText ? window.azuTranslateText(msg) : msg;
+  el.className = 'toast show' + (isErr ? ' err' : '');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { el.className = 'toast'; }, 2800);
+}
+
+function updateStripBtn() {
+  const checked = document.querySelectorAll('.row-chk:checked').length;
+  const btn = document.getElementById('stripSelBtn');
+  if (btn) btn.disabled = !state.hasPil || checked === 0;
+}
+
+function renderList() {
+  const body = document.getElementById('exifBody');
+  const filtered = state.items.filter((it) => {
+    if (state.filter === 'meta') return it.has_metadata;
+    if (state.filter === 'gps') return it.has_gps;
+    if (state.filter === 'clean') return !it.has_metadata;
+    return true;
+  });
+  if (!filtered.length) {
+    body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px;">沒有符合條件的圖片檔案。</td></tr>';
+    if (window.azuApplyI18n) window.azuApplyI18n(body);
+    updateStripBtn();
+    return;
+  }
+  body.innerHTML = filtered.map((it) => {
+    const dim = (it.width && it.height) ? `${it.width}×${it.height}` : '—';
+    const badge = it.has_gps
+      ? '<span class="azu-pill err">GPS</span>'
+      : (it.has_metadata ? '<span class="azu-pill warn">EXIF</span>' : '<span class="azu-pill ok">Clean</span>');
+    const chunks = (it.chunks || []).map(c => `<span class="azu-pill">${esc(c)}</span>`).join('');
+    const tagSummary = Object.entries(it.tags || {}).slice(0, 4).map(([k, v]) => `<code>${esc(k)}=${esc(v)}</code>`).join(' ');
+    return `<tr>
+      <td><input type="checkbox" class="row-chk" value="${esc(it.rel_path)}" ${it.has_metadata ? '' : 'disabled'} /></td>
+      <td><code>${esc(it.rel_path)}</code></td>
+      <td>${it.size_kb} KB<br><span style="color:var(--muted);font-size:11px;">${dim}</span></td>
+      <td>${badge}</td>
+      <td><div class="tag-list">${chunks}</div><div style="font-size:11px;color:var(--muted);margin-top:3px;">${tagSummary}</div></td>
+    </tr>`;
+  }).join('');
+  body.querySelectorAll('.row-chk').forEach(cb => cb.addEventListener('change', updateStripBtn));
+  updateStripBtn();
+}
+
+async function runScan() {
+  const target_dir = (document.getElementById('targetDir').value || '').trim();
+  if (!target_dir) { toast('請先輸入目標資料夾路徑', true); return; }
+  const res = await window.azuFetch('/api/exif/scan', { method: 'POST', body: { target_dir }, label: '正在掃描圖片 EXIF' });
+  state.targetDir = res.target_dir;
+  state.items = res.items || [];
+  state.hasPil = !!res.has_pil;
+  document.getElementById('statsRow').innerHTML =
+    `<span class="azu-pill">Total: ${res.total}</span>` +
+    `<span class="azu-pill warn">Metadata: ${res.with_metadata}</span>` +
+    `<span class="azu-pill err">GPS: ${res.with_gps}</span>` +
+    `<span class="azu-pill ok">Clean: ${res.clean}</span>` +
+    `<span class="azu-pill">${res.has_pil ? 'Pillow Ready' : 'Stdlib Scan Only'}</span>`;
+  renderList();
+}
+
+async function runStrip() {
+  const rel_paths = Array.from(document.querySelectorAll('.row-chk:checked')).map(cb => cb.value);
+  if (!rel_paths.length) return;
+  const res = await window.azuFetch('/api/exif/strip', {
+    method: 'POST',
+    body: { target_dir: state.targetDir, rel_paths },
+    label: '正在備份並清理 EXIF',
+  });
+  toast(`已清理 ${res.count} 張圖片中繼資料（已備份至 ${res.backup_dir}）`);
+  await runScan();
+}
+
+document.getElementById('scanBtn').onclick = runScan;
+document.getElementById('stripSelBtn').onclick = runStrip;
+document.getElementById('filterMode').addEventListener('change', (e) => { state.filter = e.target.value; renderList(); });
+document.getElementById('chkAll').addEventListener('change', (e) => {
+  document.querySelectorAll('.row-chk:not(:disabled)').forEach(cb => { cb.checked = e.target.checked; });
+  updateStripBtn();
+});
+document.addEventListener('DOMContentLoaded', async () => {
+  try {
+    const r = await fetch('/api/exif/default-root');
+    if (r.ok) {
+      const d = await r.json();
+      if (d.target_dir) document.getElementById('targetDir').value = d.target_dir;
+    }
+  } catch (_) {}
+});
+
+if (document.getElementById('browseDirBtn')) {
+  document.getElementById('browseDirBtn').addEventListener('click', async () => {
+    try {
+      const inp = document.getElementById('targetDir');
+      const cur = (inp && inp.value.trim()) || '';
+      const res = await fetch('/api/browse-folder', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ initial_dir: cur }),
+      });
+      const data = await res.json();
+      if (res.ok && data && data.path) {
+        if (inp) inp.value = data.path;
+        if (typeof scanImages === 'function') scanImages();
+        else if (document.getElementById('scanBtn')) document.getElementById('scanBtn').click();
+      } else if (data && data.error) {
+        if (typeof toast === 'function') toast(data.error, true);
+      }
+    } catch (e) {
+      if (typeof toast === 'function') toast('無法開啟資料夾選擇視窗', true);
+    }
+  });
+}
+if (document.getElementById('pathSearchInput')) {
+  document.getElementById('pathSearchInput').addEventListener('input', () => {
+    const q = document.getElementById('pathSearchInput').value.trim().toLowerCase();
+    document.querySelectorAll('tbody tr').forEach((tr) => {
+      if (tr.querySelector('td[colspan]')) return;
+      const txt = (tr.textContent || '').toLowerCase();
+      tr.style.display = (!q || txt.includes(q)) ? '' : 'none';
+    });
+  });
+}
+
+</script>
+</body>
+</html>

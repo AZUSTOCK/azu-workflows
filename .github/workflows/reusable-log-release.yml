@@ -1,0 +1,109 @@
+# Reusable Log-Driven GitHub Release Workflow
+# Usage:
+#   uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@main
+
+name: Reusable Log Release
+
+on:
+  workflow_call:
+    inputs:
+      logs_dir:
+        description: "Directory containing logs/vX.Y/vX.Y.Z/detail.json entries"
+        required: false
+        type: string
+        default: "logs"
+      tag_prefix:
+        description: "Prefix prepended to the version from detail.json"
+        required: false
+        type: string
+        default: "v"
+      draft:
+        description: "Create the GitHub release as a draft"
+        required: false
+        type: boolean
+        default: false
+      prerelease:
+        description: "Mark the GitHub release as a prerelease"
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      tag:
+        description: "Resolved release tag"
+        value: ${{ jobs.log-release.outputs.tag }}
+      created:
+        description: "Whether a new GitHub release was created"
+        value: ${{ jobs.log-release.outputs.created }}
+
+permissions:
+  contents: write
+
+jobs:
+  log-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      created: ${{ steps.create.outputs.created || 'false' }}
+    steps:
+      - name: Check out consuming repository
+        uses: actions/checkout@v6
+        with:
+          path: project
+          persist-credentials: false
+
+      - name: Check out shared scripts at workflow revision
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: shared-workflows
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Resolve latest tracked version from logs
+        id: resolve
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >
+          python shared-workflows/scripts/log_release.py
+          --logs-dir "project/${{ inputs.logs_dir }}"
+          --tag-prefix "${{ inputs.tag_prefix }}"
+          --body-out "$RUNNER_TEMP/release-notes.md"
+          --check-github
+
+      - name: Create GitHub Release
+        id: create
+        if: steps.resolve.outputs.should_release == 'true'
+        working-directory: project
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+          TITLE: ${{ steps.resolve.outputs.title }}
+          IS_DRAFT: ${{ inputs.draft }}
+          IS_PRE: ${{ inputs.prerelease }}
+        run: |
+          args=("$TAG" --title "$TITLE" --notes-file "$RUNNER_TEMP/release-notes.md" --target "${{ github.sha }}")
+          if [ "$IS_DRAFT" = "true" ]; then args+=(--draft); fi
+          if [ "$IS_PRE" = "true" ]; then args+=(--prerelease); fi
+          err_log="$RUNNER_TEMP/gh-release-create.err"
+          for attempt in 1 2 3; do
+            if gh release create "${args[@]}" 2>"$err_log"; then
+              echo "created=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            cat "$err_log" >&2
+            if grep -qi "already exists" "$err_log"; then
+              echo "Release for $TAG already exists on GitHub (skipping duplicate create)."
+              echo "created=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "gh release create failed (attempt $attempt), retrying in $((attempt * 3))s..."
+            sleep $((attempt * 3))
+          done

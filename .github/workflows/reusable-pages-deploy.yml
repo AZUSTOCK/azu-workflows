@@ -1,0 +1,175 @@
+# Reusable GitHub Pages Build, Verify & Deploy Workflow
+# Usage:
+#   uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-pages-deploy.yml@main
+
+name: Reusable Pages Deploy
+
+on:
+  workflow_call:
+    inputs:
+      python_version:
+        description: "Python version to set up (leave empty to skip)"
+        required: false
+        type: string
+        default: "3.12"
+      node_version:
+        description: "Node.js version to set up (leave empty to skip)"
+        required: false
+        type: string
+        default: ""
+      requirements_file:
+        description: "Optional pip requirements file path (e.g. tools/requirements.txt)"
+        required: false
+        type: string
+        default: ""
+      test_command:
+        description: "Optional test command to run before building"
+        required: false
+        type: string
+        default: ""
+      build_command:
+        description: "Optional build and staging command producing publish_dir"
+        required: false
+        type: string
+        default: ""
+      publish_dir:
+        description: "Directory to upload as the GitHub Pages artifact"
+        required: false
+        type: string
+        default: ".gh-pages-temp"
+      inventory_dir:
+        description: "Optional public-site inventory directory to upload as a workflow artifact"
+        required: false
+        type: string
+        default: ""
+      deploy_branch:
+        description: "Branch allowed to deploy to GitHub Pages"
+        required: false
+        type: string
+        default: "main"
+      force_deploy:
+        description: "Allow deployment on workflow_dispatch when running on deploy_branch"
+        required: false
+        type: boolean
+        default: false
+      cache_paths:
+        description: "Optional newline-separated paths to cache between builds (e.g. api/\ntools/.cache/)"
+        required: false
+        type: string
+        default: ""
+      cache_key_prefix:
+        description: "Optional cache key prefix when cache_paths is set"
+        required: false
+        type: string
+        default: "pages-build"
+    secrets:
+      GH_SYNC_TOKEN:
+        description: "Optional token exposed to build_command for cross-repo sync"
+        required: false
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: read
+      actions: read
+    outputs:
+      should_deploy: ${{ steps.gate.outputs.should_deploy }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Evaluate deployment gate
+        id: gate
+        env:
+          DEPLOY_BRANCH: ${{ inputs.deploy_branch }}
+          FORCE_DEPLOY: ${{ inputs.force_deploy }}
+        run: |
+          if [ "${{ github.ref }}" = "refs/heads/${DEPLOY_BRANCH}" ] && { [ "${{ github.event_name }}" = "push" ] || [ "${FORCE_DEPLOY}" = "true" ]; }; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Python
+        if: inputs.python_version != ''
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python_version }}
+
+      - name: Set up Node.js
+        if: inputs.node_version != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+
+      - name: Restore build cache
+        if: inputs.cache_paths != ''
+        uses: actions/cache@v4
+        with:
+          path: ${{ inputs.cache_paths }}
+          key: ${{ inputs.cache_key_prefix }}-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            ${{ inputs.cache_key_prefix }}-${{ runner.os }}-
+
+      - name: Install Python dependencies
+        if: inputs.requirements_file != ''
+        run: pip install -r "${{ inputs.requirements_file }}"
+
+      - name: Run tests
+        if: inputs.test_command != ''
+        run: ${{ inputs.test_command }}
+
+      - name: Build and stage public site
+        if: inputs.build_command != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_SYNC_TOKEN: ${{ secrets.GH_SYNC_TOKEN }}
+        run: ${{ inputs.build_command }}
+
+      - name: Upload public site inventory
+        if: inputs.inventory_dir != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-site-inventory
+          path: ${{ inputs.inventory_dir }}
+          retention-days: 30
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Configure Pages
+        if: steps.gate.outputs.should_deploy == 'true'
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        if: steps.gate.outputs.should_deploy == 'true'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ inputs.publish_dir }}
+
+  deploy:
+    needs: build-and-verify
+    if: needs.build-and-verify.outputs.should_deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

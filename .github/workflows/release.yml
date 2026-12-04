@@ -1,0 +1,87 @@
+name: Release & Discord Notify
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "logs/**"
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: "Create GitHub Release as draft"
+        required: false
+        type: boolean
+        default: false
+      prerelease:
+        description: "Mark GitHub Release as prerelease"
+        required: false
+        type: boolean
+        default: false
+      send_discord:
+        description: "Force send Discord notification even if tag already exists"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  log-release:
+    uses: ./.github/workflows/reusable-log-release.yml
+    with:
+      logs_dir: "logs"
+      tag_prefix: "U"
+      draft: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || false }}
+      prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || false }}
+
+  release-assets:
+    needs: [log-release]
+    if: >-
+      needs.log-release.outputs.tag != '' &&
+      (needs.log-release.outputs.created == 'true' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build external local-tools bundle
+        env:
+          TAG: ${{ needs.log-release.outputs.tag }}
+        run: >
+          python scripts/build_release_bundle.py
+          --tag "$TAG"
+          --out "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"
+      - name: Upload bundle to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.log-release.outputs.tag }}
+        run: >
+          gh release upload "$TAG"
+          "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"
+          --clobber
+
+  discord-notify:
+    needs: [log-release]
+    if: >-
+      !(github.event_name == 'workflow_dispatch' && inputs.draft == true) &&
+      (needs.log-release.outputs.created == 'true' ||
+      (github.event_name == 'workflow_dispatch' && inputs.send_discord == true))
+    uses: ./.github/workflows/reusable-discord-release.yml
+    with:
+      tag: ${{ needs.log-release.outputs.tag }}
+      site_url: "https://github.com/AZUSTOCK/azu-workflows"
+      author_mode: "owner"
+      send: true
+    secrets:
+      DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}

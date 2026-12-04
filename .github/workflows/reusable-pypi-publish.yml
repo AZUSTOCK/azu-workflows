@@ -1,0 +1,97 @@
+name: Build and verify Python distributions
+on:
+  workflow_call:
+    inputs:
+      package_name:
+        description: "Importable module that exposes __version__ on release builds."
+        required: true
+        type: string
+      python_version:
+        type: string
+        default: "3.12"
+      test_command:
+        type: string
+        default: "python -m unittest discover -s tests -v"
+      version_check_command:
+        type: string
+        default: ""
+      exclude_dirs:
+        type: string
+        default: "logs"
+      environment_name:
+        description: "Environment name passed through to the calling publish job."
+        type: string
+        default: "pypi"
+      sync_version_from_logs:
+        description: "Sync <package_name>/__init__.py __version__ from logs/**/detail.json before installing and building."
+        type: boolean
+        default: false
+      logs_dir:
+        description: "Logs directory used when sync_version_from_logs is true."
+        type: string
+        default: "logs"
+      release_tag:
+        description: "Optional release tag override for verifying distribution version (e.g. from log-release output)."
+        type: string
+        default: ""
+    outputs:
+      environment_name:
+        description: "Environment for the caller's publish job."
+        value: ${{ jobs.release-build.outputs.environment_name }}
+
+permissions:
+  contents: read
+
+jobs:
+  release-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      environment_name: ${{ inputs.environment_name }}
+    defaults:
+      run:
+        working-directory: project
+    steps:
+      - name: Check out the package
+        uses: actions/checkout@v6
+        with:
+          path: project
+          persist-credentials: false
+      - name: Check out the verifier at the workflow revision
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: shared-workflows
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python_version }}
+      - name: Sync __version__ from logs
+        if: inputs.sync_version_from_logs
+        run: >
+          python "$GITHUB_WORKSPACE/shared-workflows/scripts/sync_version_from_logs.py"
+          --package "${{ inputs.package_name }}"
+          --logs-dir "${{ inputs.logs_dir }}"
+      - name: Install package and build tools
+        run: python -m pip install . build packaging
+      - name: Run tests
+        if: inputs.test_command != ''
+        run: ${{ inputs.test_command }}
+      - name: Run project version check
+        if: inputs.version_check_command != ''
+        run: ${{ inputs.version_check_command }}
+      - name: Build wheel and sdist
+        run: python -m build --outdir "$RUNNER_TEMP/release-dists"
+      - name: Verify distributions
+        env:
+          EXCLUDE_DIRS: ${{ inputs.exclude_dirs }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name }}
+          PACKAGE_NAME: ${{ inputs.package_name }}
+        run: python -I "$GITHUB_WORKSPACE/shared-workflows/scripts/verify_distributions.py" "$RUNNER_TEMP/release-dists"
+      - name: Store verified distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dists
+          path: ${{ runner.temp }}/release-dists/
+          if-no-files-found: error

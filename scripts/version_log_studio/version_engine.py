@@ -1,0 +1,1151 @@
+"""Universal version tracking and release log engine (Python 3.9+ stdlib only).
+
+Configuration defaults to `tools/.azu_versions.json` in the target repository
+(with legacy root `.azu_versions.json` fallback).
+Supports:
+1. Nested `logs/vX.Y/vX.Y.Z/` (`detail.json` + `update.md`), flat `logs/U1.7.6/`, and single-file `logs/v1.0.0.md`.
+2. Single-pass `git log` batch computation of dynamic versions (`released` / `-dev` / `+dev` / `snapshot` / `fallback`).
+3. Static version snapshot export (`tools/tool_versions.json`) for non-git ZIP distributions.
+4. Real Discord Release Embed color/preview parsing using `scripts/discord_embed_config.json`.
+"""
+from __future__ import annotations
+
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+from datetime import date
+from pathlib import Path
+
+DEFAULT_CONFIG_REL = 'tools/.azu_versions.json'
+LEGACY_CONFIG_REL = '.azu_versions.json'
+DEFAULT_SNAPSHOT_REL = 'tools/tool_versions.json'
+WF_ROOT = Path(__file__).resolve().parents[2]
+DISCORD_CFG_PATH = WF_ROOT / 'scripts' / 'discord_embed_config.json'
+
+_RE_SEMVER = re.compile(r'^(?P<pre>[A-Za-z]?)(?P<maj>\d+)\.(?P<min>\d+)\.(?P<pat>\d+)(?:\.(?P<rev>\d+))?$')
+_RE_MINOR_SERIES = re.compile(r'^[A-Za-z]?\d+\.\d+$')
+COMMON_ARCHIVE_DIRS = ('_archive', '_archived', 'archive', 'archived', 'old', 'history', 'legacy')
+_RE_TAG_HEADING = re.compile(r'^#{1,3}\s+\[([A-Za-z0-9_/-]+)\]\s*(.+)$')
+
+
+def _load_discord_release_module():
+    import sys
+    scripts_dir = str(WF_ROOT / 'scripts')
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    try:
+        import discord_release  # type: ignore
+        return discord_release
+    except Exception:
+        return None
+
+
+def load_discord_tag_palette() -> dict[str, str]:
+    dr = _load_discord_release_module()
+    if dr is not None:
+        cfg = dr.load_config(DISCORD_CFG_PATH)
+        palette = dict(cfg.get('colors') or {})
+        palette.setdefault('FIX', palette.get('HOTFIX', '#FF5722'))
+        palette.setdefault('RELEASE', cfg.get('default_color', '#44D4BE'))
+        return palette
+    return {'RELEASE': '#44D4BE', 'FEATURE': '#10B981', 'FIX': '#FF5722'}
+
+
+def semver_tuple(ver: str) -> tuple[int, int, int, int] | None:
+    m = _RE_SEMVER.match(str(ver or '').strip())
+    if not m:
+        return None
+    return (
+        int(m.group('maj')),
+        int(m.group('min')),
+        int(m.group('pat')),
+        int(m.group('rev') or 0),
+    )
+
+
+def minor_group_name(ver: str) -> str:
+    m = _RE_SEMVER.match(str(ver or '').strip())
+    if not m:
+        return ''
+    return f"{m.group('pre')}{m.group('maj')}.{m.group('min')}"
+
+
+def _norm_rel_path(path_str: str) -> str:
+    p = str(path_str or '').strip().replace('\\', '/')
+    while p.startswith('./'):
+        p = p[2:]
+    return p.lstrip('/')
+
+
+
+def _build_commit_earliest_tag_map(root_dir: Path) -> dict[str, str]:
+    """Compute commit -> earliest semver tag in ONE git call (eliminates N*git tag --contains)."""
+    raw = _run_git(root_dir, ['log', '--all', '--format=%H%x09%P%x09%D', '--decorate-refs=refs/tags/*'])
+    if not raw:
+        return {}
+    parents_map: dict[str, list[str]] = {}
+    tag_to_commit: list[tuple[tuple[int, int, int, int], str, str]] = []
+    for line in raw.splitlines():
+        parts = line.split('\t')
+        if not parts:
+            continue
+        chash = parts[0].strip()
+        if not chash:
+            continue
+        parents_map[chash] = parts[1].strip().split() if len(parts) > 1 and parts[1].strip() else []
+        if len(parts) > 2 and parts[2].strip():
+            for dec in parts[2].split(','):
+                dec = dec.strip()
+                if dec.startswith('tag:'):
+                    tname = dec[4:].strip()
+                    tup = semver_tuple(tname)
+                    if tup is not None:
+                        tag_to_commit.append((tup, tname, chash))
+    tag_to_commit.sort(key=lambda x: x[0])
+    commit_tag: dict[str, str] = {}
+    for _, tname, start_hash in tag_to_commit:
+        stack = [start_hash]
+        while stack:
+            cur = stack.pop()
+            if cur in commit_tag:
+                continue
+            commit_tag[cur] = tname
+            for p in parents_map.get(cur) or ():
+                if p not in commit_tag:
+                    stack.append(p)
+    return commit_tag
+
+
+def _run_git(root_dir: Path, args: list[str]) -> str | None:
+    try:
+        res = subprocess.run(
+            ['git', '-c', 'core.quotepath=false', *args],
+            cwd=str(root_dir),
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=5,
+        )
+        if res.returncode != 0:
+            return None
+        return res.stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def preview_discord_embed(markdown: str, version: str = '', repo_name: str = '', detail: dict | None = None) -> dict:
+    palette = load_discord_tag_palette()
+    tag = str((detail or {}).get('status') or '').strip().upper()
+    summary = str((detail or {}).get('discord_description') or (detail or {}).get('description') or '').strip()
+    dr = _load_discord_release_module()
+    fallback_title = f'[{tag}] {summary}'.strip() if tag else summary
+    if dr is not None:
+        parsed_tag, parsed_summary = dr.parse_summary(str(markdown or ''), fallback_title, version)
+        if parsed_tag:
+            tag = parsed_tag.upper()
+            prefix = f'[{tag}]'
+            summary = parsed_summary[len(prefix):].strip() if parsed_summary.upper().startswith(prefix) else parsed_summary
+        elif parsed_summary and not summary:
+            summary = parsed_summary
+    else:
+        in_code = False
+        for raw in str(markdown or '').replace('\r\n', '\n').splitlines():
+            s = raw.strip()
+            if s.startswith('```'):
+                in_code = not in_code
+                continue
+            if in_code or not s:
+                continue
+            m = _RE_TAG_HEADING.match(s)
+            if m:
+                tag = m.group(1).upper()
+                summary = m.group(2).strip()
+                break
+    tag = tag or 'RELEASE'
+    color = palette.get(tag, palette.get('RELEASE', '#44D4BE'))
+    return {
+        'tag': tag,
+        'summary': summary or f'{version or "New Version"} Release',
+        'color': color,
+        'title': f'{repo_name or "Project"} {version}'.strip(),
+    }
+
+
+def project_config_slug(root_dir: Path) -> str:
+    raw = re.sub(r'[^A-Za-z0-9._-]+', '_', root_dir.name.strip()).strip('._-')
+    return raw or 'project'
+
+
+class VersionLogEngine:
+    def __init__(self, root_dir: Path | str, *, config_store_dir: Path | str | None = None):
+        self.root = Path(root_dir).expanduser().resolve()
+        self.config_store_dir = Path(config_store_dir).resolve() if config_store_dir else (WF_ROOT / 'config' / 'projects')
+        self.config_path = self._resolve_config_path()
+        self.legacy_config_paths = (
+            self.root / DEFAULT_CONFIG_REL,
+            self.root / LEGACY_CONFIG_REL,
+        )
+
+    def _resolve_config_path(self) -> Path:
+        slug = project_config_slug(self.root)
+        primary = self.config_store_dir / f'{slug}.json'
+        if primary.is_file():
+            try:
+                raw = json.loads(primary.read_text(encoding='utf-8-sig'))
+                stored = str(raw.get('target_dir') or '').strip() if isinstance(raw, dict) else ''
+                if stored and os.path.normcase(str(Path(stored).expanduser().resolve())) != os.path.normcase(str(self.root)):
+                    digest = hashlib.sha1(os.path.normcase(str(self.root)).encode('utf-8')).hexdigest()[:6]
+                    return self.config_store_dir / f'{slug}_{digest}.json'
+            except (OSError, ValueError):
+                pass
+        return primary
+
+    # ---------------- Config ----------------
+    def default_config(self) -> dict:
+        logs_dir = 'logs'
+        for cand in ('logs', 'log', 'changelogs', 'changelog'):
+            if (self.root / cand).is_dir():
+                logs_dir = cand
+                break
+        layout = 'nested'  # nested (logs/vX.Y/vX.Y.Z/) | folder (logs/U1.7.6/) | file (logs/v1.0.0.md)
+        prefix = 'U' if (self.root / 'version.json').is_file() else 'v'
+        ldir = self.root / logs_dir
+        if ldir.is_dir():
+            has_direct_ver = any(p.is_dir() and semver_tuple(p.name) is not None for p in ldir.iterdir())
+            has_flat_md = any(p.is_file() and p.suffix.lower() == '.md' and semver_tuple(p.stem) is not None for p in ldir.iterdir())
+            if has_direct_ver:
+                layout = 'folder'
+            elif has_flat_md:
+                layout = 'file'
+        return {
+            'schema_version': 1,
+            'project_name': self.root.name,
+            'version_prefix': prefix,
+            'logs_dir': logs_dir,
+            'log_layout': layout,
+            'log_filename': 'update.md',
+            'archive_dir': '',
+            'snapshot_file': DEFAULT_SNAPSHOT_REL,
+            'items': [],
+        }
+
+    def load_config(self) -> dict:
+        cfg = self.default_config()
+        src_path = self.config_path if self.config_path.is_file() else next(
+            (p for p in self.legacy_config_paths if p.is_file()), None
+        )
+        if src_path is not None:
+            try:
+                raw = json.loads(src_path.read_text(encoding='utf-8-sig'))
+                if isinstance(raw, dict):
+                    if isinstance(raw.get('version_tracking'), dict):
+                        cfg.update(raw['version_tracking'])
+                        if raw.get('project_name'):
+                            cfg['project_name'] = raw['project_name']
+                        if isinstance(raw.get('extensions'), dict):
+                            cfg['extensions'] = raw['extensions']
+                    else:
+                        cfg.update(raw)
+            except (OSError, ValueError):
+                pass
+        if not isinstance(cfg.get('items'), list):
+            cfg['items'] = []
+        if not isinstance(cfg.get('extensions'), dict):
+            cfg['extensions'] = {}
+        return cfg
+
+    def save_config(self, cfg: dict) -> dict:
+        merged = self.default_config()
+        merged.update(cfg)
+        clean_items = []
+        seen = set()
+        for it in merged.get('items') or []:
+            if not isinstance(it, dict):
+                continue
+            iid = str(it.get('id') or '').strip()
+            if not iid or iid in seen:
+                continue
+            seen.add(iid)
+            paths = [_norm_rel_path(p) for p in (it.get('paths') or []) if _norm_rel_path(p)]
+            raw_ex = it.get('exclude_paths') or []
+            if isinstance(raw_ex, str):
+                raw_ex = [p.strip() for p in re.split(r'[\r\n,]+', raw_ex) if p.strip()]
+            excludes = [_norm_rel_path(p) for p in raw_ex if _norm_rel_path(p)]
+            entry_clean = {
+                'id': iid,
+                'name': str(it.get('name') or iid).strip(),
+                'category': str(it.get('category') or 'tool').strip(),
+                'paths': paths,
+            }
+            if excludes:
+                entry_clean['exclude_paths'] = excludes
+            clean_items.append(entry_clean)
+        merged['items'] = clean_items
+        envelope = {
+            'schema_version': 1,
+            'managed_by': 'azu-workflows',
+            'project_name': merged.get('project_name') or self.root.name,
+            'target_dir': str(self.root),
+            'version_tracking': {
+                'version_prefix': merged.get('version_prefix', 'v'),
+                'logs_dir': merged.get('logs_dir', 'logs'),
+                'log_layout': merged.get('log_layout', 'nested'),
+                'log_filename': merged.get('log_filename', 'update.md'),
+                'archive_dir': str(merged.get('archive_dir') or '').strip().strip('/\\'),
+                'snapshot_file': merged.get('snapshot_file', DEFAULT_SNAPSHOT_REL),
+                'items': clean_items,
+            },
+            'extensions': merged.get('extensions') if isinstance(merged.get('extensions'), dict) else {},
+        }
+        self.config_path.parent.mkdir(parents=True, exist_ok=True)
+        self.config_path.write_text(json.dumps(envelope, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        return merged
+
+    def upsert_item(self, item: dict) -> dict:
+        iid = str(item.get('id') or '').strip()
+        if not iid or not re.match(r'^[A-Za-z0-9_.:-]+$', iid):
+            raise ValueError('Item ID may only contain alphanumeric characters and _ . : -')
+        paths = item.get('paths') or []
+        if isinstance(paths, str):
+            paths = [p.strip() for p in re.split(r'[\r\n,]+', paths) if p.strip()]
+        if not paths:
+            raise ValueError('Specify at least one tracked file or directory path')
+        cfg = self.load_config()
+        raw_ex = item.get('exclude_paths') or []
+        if isinstance(raw_ex, str):
+            raw_ex = [p.strip() for p in re.split(r'[\r\n,]+', raw_ex) if p.strip()]
+        excludes = [_norm_rel_path(p) for p in raw_ex if _norm_rel_path(p)]
+        new_entry = {
+            'id': iid,
+            'name': str(item.get('name') or iid).strip(),
+            'category': str(item.get('category') or 'tool').strip(),
+            'paths': [_norm_rel_path(p) for p in paths if _norm_rel_path(p)],
+        }
+        if excludes:
+            new_entry['exclude_paths'] = excludes
+        items = [x for x in cfg['items'] if x.get('id') != iid]
+        items.append(new_entry)
+        cfg['items'] = items
+        return self.save_config(cfg)
+
+    def delete_item(self, item_id: str) -> dict:
+        cfg = self.load_config()
+        cfg['items'] = [x for x in cfg['items'] if x.get('id') != item_id]
+        return self.save_config(cfg)
+
+    # ---------------- Git + Version Resolution ----------------
+    def _collect_git_meta(self, cfg: dict) -> dict:
+        in_git = bool(_run_git(self.root, ['rev-parse', '--is-inside-work-tree']))
+        dirty_files: set[str] = set()
+        latest_tag = ''
+        all_tags: list[str] = []
+        path_commits: dict[str, str] = {}
+        if in_git:
+            st = _run_git(self.root, ['status', '--porcelain', '-uall']) or ''
+            for line in st.splitlines():
+                if len(line) > 3:
+                    p = line[3:].strip()
+                    if ' -> ' in p:
+                        p = p.split(' -> ', 1)[1].strip()
+                    dirty_files.add(_norm_rel_path(p.strip('"')))
+            tags_out = _run_git(self.root, ['tag', '--sort=-version:refname']) or ''
+            for ln in tags_out.splitlines():
+                t = ln.strip()
+                if semver_tuple(t) is not None:
+                    all_tags.append(t)
+            if all_tags:
+                latest_tag = all_tags[0]
+            tracked_paths = sorted({
+                _norm_rel_path(p)
+                for it in (cfg.get('items') or [])
+                for p in (it.get('paths') or [])
+                if _norm_rel_path(p)
+            })
+            if tracked_paths:
+                log_out = _run_git(self.root, ['log', '--no-renames', '--format=__AZU_C__%H', '--name-only', '--', *tracked_paths]) or ''
+            else:
+                log_out = ''
+            cur_c = ''
+            for raw in log_out.splitlines():
+                ln = raw.strip()
+                if not ln:
+                    continue
+                if ln.startswith('__AZU_C__'):
+                    cur_c = ln[len('__AZU_C__'):].strip()
+                elif cur_c and ln not in path_commits:
+                    path_commits[_norm_rel_path(ln.strip('"'))] = cur_c
+
+        snap_path = self.root / str(cfg.get('snapshot_file') or DEFAULT_SNAPSHOT_REL)
+        snap = {}
+        if snap_path.is_file():
+            try:
+                snap = json.loads(snap_path.read_text(encoding='utf-8-sig'))
+            except (OSError, ValueError):
+                snap = {}
+
+        log_ver = self.latest_log_version(cfg)
+        site_ver = self.read_site_version(cfg) or log_ver or latest_tag
+        return {
+            'in_git': in_git,
+            'dirty_files': dirty_files,
+            'latest_tag': latest_tag,
+            'all_tags': all_tags,
+            'archive_dir': self._archive_dir_name(self._logs_root(cfg), cfg),
+            'path_commits': path_commits,
+            'tags_by_commit': {},
+            'snapshot': snap,
+            'log_ver': log_ver,
+            'site_ver': site_ver,
+        }
+
+    def read_site_version(self, cfg: dict | None = None) -> str:
+        vf = self.root / 'version.json'
+        if vf.is_file():
+            try:
+                d = json.loads(vf.read_text(encoding='utf-8-sig'))
+                if isinstance(d, dict) and d.get('version'):
+                    return str(d['version']).strip()
+            except (OSError, ValueError):
+                pass
+        return ''
+
+    @staticmethod
+    def _is_excluded(rel_path: str, excludes: list[str]) -> bool:
+        if not excludes:
+            return False
+        rp = _norm_rel_path(rel_path)
+        name = rp.rsplit('/', 1)[-1]
+        for pat in excludes:
+            p = _norm_rel_path(pat).rstrip('/')
+            if not p:
+                continue
+            if rp == p or rp.startswith(p + '/') or fnmatch.fnmatch(rp, p) or fnmatch.fnmatch(name, p):
+                return True
+        return False
+
+    def _resolve_one(self, item_id: str, paths: list[str], meta: dict, exclude_paths: list[str] | None = None) -> dict:
+        site_ver = meta['site_ver']
+        latest_tag = meta['latest_tag']
+        log_ver = meta['log_ver']
+        if not meta['in_git'] or not paths or not latest_tag:
+            snap_vers = meta['snapshot'].get('versions') if isinstance(meta['snapshot'], dict) else None
+            if isinstance(snap_vers, dict) and item_id in snap_vers:
+                sv = snap_vers[item_id]
+                vstr = sv.get('version') if isinstance(sv, dict) else str(sv)
+                if vstr:
+                    return {'id': item_id, 'version': vstr, 'status': 'snapshot', 'latest_tag': latest_tag}
+            if not meta['in_git'] or not paths:
+                return {'id': item_id, 'version': site_ver or '-', 'status': 'fallback', 'latest_tag': ''}
+
+        norm = [_norm_rel_path(p).rstrip('/') for p in paths if _norm_rel_path(p)]
+        if norm and not any((self.root / np).exists() for np in norm):
+            return {'id': item_id, 'version': '-', 'status': 'missing', 'latest_tag': latest_tag}
+        excludes = exclude_paths or []
+        is_dirty = any(
+            (df == np or df.startswith(np + '/')) and not self._is_excluded(df, excludes)
+            for df in meta['dirty_files'] for np in norm
+        )
+        last_commit = ''
+        if not is_dirty:
+            for fp, ch in meta['path_commits'].items():
+                if any(fp == np or fp.startswith(np + '/') for np in norm) and not self._is_excluded(fp, excludes):
+                    last_commit = ch
+                    break
+        if not is_dirty and last_commit:
+            tcache = meta['tags_by_commit']
+            if not meta.get('_tags_map_built'):
+                tcache.update(_build_commit_earliest_tag_map(self.root))
+                meta['_tags_map_built'] = True
+            if last_commit not in tcache:
+                tcache[last_commit] = ''
+            if tcache[last_commit]:
+                return {'id': item_id, 'version': tcache[last_commit], 'status': 'released', 'latest_tag': latest_tag}
+
+        lt = semver_tuple(log_ver)
+        tt = semver_tuple(latest_tag)
+        if lt and (tt is None or lt > tt):
+            return {'id': item_id, 'version': log_ver, 'status': 'pending_release', 'latest_tag': latest_tag}
+        base = latest_tag or log_ver or site_ver or '0.0.0'
+        return {'id': item_id, 'version': f'{base}-dev', 'status': 'dev', 'latest_tag': latest_tag}
+
+    def resolve_all(self) -> dict:
+        cfg = self.load_config()
+        meta = self._collect_git_meta(cfg)
+        items_out = []
+        for it in cfg['items']:
+            vinfo = self._resolve_one(it['id'], it['paths'], meta, it.get('exclude_paths'))
+            missing = [p for p in it['paths'] if not (self.root / p).exists()]
+            items_out.append({**it, 'version_info': vinfo, 'missing_paths': missing})
+        return {
+            'root': str(self.root),
+            'config_rel': f'azu-workflows/config/projects/{self.config_path.name}',
+            'config': cfg,
+            'palette': load_discord_tag_palette(),
+            'in_git': meta['in_git'],
+            'archive_dir': meta['archive_dir'],
+            'latest_tag': meta['latest_tag'],
+            'all_tags': meta['all_tags'],
+            'latest_log_version': meta['log_ver'],
+            'site_version': meta['site_ver'],
+            'next_versions': self.suggest_next_versions(cfg, meta),
+            'archive_suggestion': self._archive_suggestion(cfg),
+            'items': items_out,
+        }
+
+    def suggest_next_versions(self, cfg: dict | None = None, meta: dict | None = None) -> dict:
+        c = cfg or self.load_config()
+        pref = str(c.get('version_prefix') or 'v')
+        cur = (meta or {}).get('log_ver') or (meta or {}).get('latest_tag') or self.latest_log_version(c) or ''
+        m = _RE_SEMVER.match(cur.strip()) if cur else None
+        if not m:
+            return {'current': cur, 'patch': f'{pref}0.0.1', 'minor': f'{pref}0.1.0', 'major': f'{pref}1.0.0'}
+        p = m.group('pre') or pref
+        maj, mn, pat = int(m.group('maj')), int(m.group('min')), int(m.group('pat'))
+        return {
+            'current': cur,
+            'patch': f'{p}{maj}.{mn}.{pat + 1}',
+            'minor': f'{p}{maj}.{mn + 1}.0',
+            'major': f'{p}{maj + 1}.0.0',
+        }
+
+    def _archive_suggestion(self, cfg: dict | None = None, max_active_series: int = 3) -> dict | None:
+        logs = self.list_logs(cfg)
+        active_series: list[str] = []
+        for l in logs:
+            if not l.get('archived'):
+                s = l.get('series') or l.get('version')
+                if s and s not in active_series:
+                    active_series.append(s)
+        if len(active_series) > max_active_series:
+            return {
+                'active_count': len(active_series),
+                'suggested_series': active_series[-1],
+            }
+        return None
+
+    def generate_log_draft(self, *, since_tag: str = '', version: str = '') -> dict:
+        st = self.resolve_all()
+        base_tag = str(since_tag or st.get('latest_tag') or '').strip()
+        commits: list[str] = []
+        if st.get('in_git'):
+            args = ['log', '--no-merges', '--format=%s', '-n', '20']
+            if base_tag:
+                args.insert(2, f'{base_tag}..HEAD')
+            out = _run_git(self.root, args) or ''
+            commits = [ln.strip() for ln in out.splitlines() if ln.strip()]
+        changed_items = [
+            f"{it['name']} (`{it['id']}`)"
+            for it in st.get('items') or []
+            if (it.get('version_info') or {}).get('status') in ('dev', 'pending_release')
+        ]
+        target_ver = version or (st.get('next_versions') or {}).get('patch') or 'v0.0.1'
+        lines = [f'# {target_ver}', '', '## add', '']
+        if changed_items:
+            lines.append('### Changed Modules')
+            for ci in changed_items:
+                lines.append(f'- {ci}')
+            lines.append('')
+        lines.append('### Changes')
+        if commits:
+            for c_msg in commits:
+                lines.append(f'- {c_msg}')
+        else:
+            lines.append('- (No new commits detected; describe your changes here)')
+        return {
+            'since_tag': base_tag,
+            'commit_count': len(commits),
+            'changed_items': changed_items,
+            'markdown': '\n'.join(lines) + '\n',
+        }
+
+    def preflight_check(self) -> dict:
+        st = self.resolve_all()
+        cfg = st['config']
+        checks: list[dict] = []
+
+        # 1. Working tree cleanliness
+        if st['in_git']:
+            dirty = _run_git(self.root, ['status', '--porcelain']) or ''
+            dirty_lines = [ln for ln in dirty.splitlines() if ln.strip()]
+            if dirty_lines:
+                checks.append({'level': 'warn', 'title': 'Uncommitted working tree changes', 'detail': f'{len(dirty_lines)} file(s) not committed'})
+            else:
+                checks.append({'level': 'ok', 'title': 'Git working tree clean', 'detail': 'No uncommitted changes'})
+
+        # 2. Version sync check (latest log vs version.json / pyproject.toml)
+        latest_log = st.get('latest_log_version') or ''
+        site_ver = self.read_site_version(cfg)
+        if latest_log and site_ver:
+            if latest_log.lstrip('vVuU') == site_ver.lstrip('vVuU'):
+                checks.append({'level': 'ok', 'title': 'version.json matches latest log', 'detail': site_ver})
+            else:
+                checks.append({'level': 'warn', 'title': 'version.json out of sync with latest log', 'detail': f'version.json={site_ver}, latest_log={latest_log}'})
+
+        # 3. Snapshot freshness
+        snap_path = self.root / str(cfg.get('snapshot_file') or DEFAULT_SNAPSHOT_REL)
+        if st.get('items'):
+            if not snap_path.is_file():
+                checks.append({'level': 'warn', 'title': 'Version snapshot not generated yet', 'detail': f'Generate {snap_path.relative_to(self.root).as_posix()} before release'})
+            else:
+                try:
+                    snap_data = json.loads(snap_path.read_text(encoding='utf-8-sig'))
+                    snap_tag = str(snap_data.get('release_tag') or snap_data.get('site_version') or '')
+                    if latest_log and snap_tag != latest_log:
+                        checks.append({'level': 'warn', 'title': 'Version snapshot behind latest log', 'detail': f'snapshot={snap_tag or "-"}, latest_log={latest_log}'})
+                    else:
+                        checks.append({'level': 'ok', 'title': 'Version snapshot in sync', 'detail': snap_tag or 'OK'})
+                except (OSError, ValueError):
+                    checks.append({'level': 'error', 'title': 'Version snapshot JSON is invalid', 'detail': str(snap_path.name)})
+
+        # 4. Latest log [TAG] validity
+        if latest_log:
+            try:
+                log_data = self.read_log(latest_log)
+                tag = (log_data.get('discord_preview') or {}).get('tag') or ''
+                palette = load_discord_tag_palette()
+                if tag in palette:
+                    checks.append({'level': 'ok', 'title': f'Latest log tag [{tag}] valid', 'detail': f'{latest_log} color {palette[tag]}'})
+                else:
+                    checks.append({'level': 'warn', 'title': f'Latest log tag [{tag}] not in palette', 'detail': 'Default accent color will be used'})
+            except Exception:
+                pass
+
+        # 5. Missing tracked paths
+        missing_items = [it['id'] for it in st.get('items') or [] if (it.get('version_info') or {}).get('status') == 'missing']
+        if missing_items:
+            checks.append({'level': 'error', 'title': 'Tracked item path missing', 'detail': ', '.join(missing_items)})
+
+        has_err = any(c['level'] == 'error' for c in checks)
+        has_warn = any(c['level'] == 'warn' for c in checks)
+        return {'ok': not has_err, 'status': 'error' if has_err else ('warn' if has_warn else 'ok'), 'checks': checks}
+
+    def write_snapshot(self, *, release_tag: str = '', _state: dict | None = None) -> dict:
+        state = _state if _state is not None else self.resolve_all()
+        cfg = state['config']
+        rel_tag = str(release_tag or '').strip()
+        versions = {}
+        for it in state['items']:
+            vi = it['version_info']
+            if rel_tag and vi['status'] in ('dev', 'pending_release', 'fallback'):
+                versions[it['id']] = rel_tag
+            else:
+                versions[it['id']] = vi['version']
+        out_rel = str(cfg.get('snapshot_file') or DEFAULT_SNAPSHOT_REL)
+        out_path = self.root / out_rel
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            'schema_version': 1,
+            'site_version': rel_tag or state['site_version'],
+            'release_tag': rel_tag or state['latest_tag'] or state['site_version'],
+            'versions': versions,
+        }
+        out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        return {'path': out_rel, 'count': len(versions), 'payload': payload}
+
+    # ---------------- Release Logs (nested / folder / file) ----------------
+    def _logs_root(self, cfg: dict | None = None) -> Path:
+        c = cfg or self.load_config()
+        return self.root / str(c.get('logs_dir') or 'logs')
+
+    def _is_archive_container(self, p: Path, configured_name: str = '') -> bool:
+        """Check whether a directory is an archive container (configured, common name, or non-version dir holding version dirs)."""
+        if not p.is_dir() or p.name.startswith('.') or p.name == '_template':
+            return False
+        if semver_tuple(p.name) is not None or _RE_MINOR_SERIES.match(p.name):
+            return False
+        if configured_name and p.name == configured_name:
+            return True
+        if p.name.lower() in COMMON_ARCHIVE_DIRS:
+            return True
+        # Auto-detect arbitrary custom archive container names (e.g. legacy_logs/, 2025/)
+        for child in p.iterdir():
+            if child.name.startswith('.') or child.name == '_template':
+                continue
+            if child.is_dir():
+                if semver_tuple(child.name) is not None:
+                    return True
+                if any(g.is_dir() and semver_tuple(g.name) is not None for g in child.iterdir()):
+                    return True
+            elif child.is_file() and child.suffix.lower() == '.md' and semver_tuple(child.stem) is not None:
+                return True
+        return False
+
+    def _discover_archive_dirs(self, ldir: Path, cfg: dict | None = None) -> list[str]:
+        configured = str((cfg or {}).get('archive_dir') or '').strip().strip('/\\')
+        found: list[str] = []
+        if ldir.is_dir():
+            for p in sorted(ldir.iterdir(), key=lambda x: x.name.lower()):
+                if self._is_archive_container(p, configured):
+                    found.append(p.name)
+        return found
+
+    def _archive_dir_name(self, ldir: Path, cfg: dict | None = None) -> str:
+        """Resolve archive directory name: configured value first, then existing on-disk archive dir, otherwise _archive."""
+        configured = str((cfg or {}).get('archive_dir') or '').strip().strip('/\\')
+        if configured and '/' not in configured and '\\' not in configured and '..' not in configured:
+            return configured
+        if ldir.is_dir():
+            for cand in COMMON_ARCHIVE_DIRS:
+                if (ldir / cand).is_dir():
+                    return cand
+            discovered = self._discover_archive_dirs(ldir, cfg)
+            if discovered:
+                return discovered[0]
+        return '_archive'
+
+    def list_logs(self, cfg: dict | None = None) -> list[dict]:
+        c = cfg or self.load_config()
+        ldir = self._logs_root(c)
+        if not ldir.is_dir():
+            return []
+        entries = []
+        seen_vers = set()
+        default_fname = str(c.get('log_filename') or 'update.md')
+        archive_dirs = self._discover_archive_dirs(ldir, c)
+        archive_set = set(archive_dirs)
+
+        def _add_dir(ver_dir: Path, layout: str, *, archived: bool = False, archive_dir: str = '', series_override: str = ''):
+            ver = ver_dir.name
+            if ver in seen_vers or semver_tuple(ver) is None:
+                return
+            seen_vers.add(ver)
+            md_file = ver_dir / default_fname
+            if not md_file.is_file():
+                mds = sorted(ver_dir.glob('*.md'))
+                md_file = mds[0] if mds else md_file
+            series = series_override or minor_group_name(ver) or ver
+            entries.append({
+                'version': ver,
+                'series': series,
+                'layout': layout,
+                'archived': archived,
+                'archive_dir': archive_dir,
+                'rel_path': md_file.relative_to(self.root).as_posix(),
+                'dir_rel': ver_dir.relative_to(self.root).as_posix(),
+                'has_detail': (ver_dir / 'detail.json').is_file(),
+                '_sort': semver_tuple(ver),
+            })
+
+        def _scan_root(scan_dir: Path, *, archived: bool = False, archive_dir: str = ''):
+            for p in scan_dir.iterdir():
+                if p.name.startswith('.') or p.name == '_template':
+                    continue
+                if not archived and p.name in archive_set:
+                    continue
+                if p.is_dir():
+                    if semver_tuple(p.name) is not None:
+                        _add_dir(p, 'folder', archived=archived, archive_dir=archive_dir)
+                    else:
+                        for sub in p.iterdir():
+                            if sub.is_dir() and not sub.name.startswith(('.', '_')) and semver_tuple(sub.name) is not None:
+                                _add_dir(sub, 'nested', archived=archived, archive_dir=archive_dir, series_override=p.name)
+                elif p.is_file() and p.suffix.lower() == '.md' and semver_tuple(p.stem) is not None:
+                    if p.stem not in seen_vers:
+                        seen_vers.add(p.stem)
+                        entries.append({
+                            'version': p.stem,
+                            'series': minor_group_name(p.stem) or p.stem,
+                            'layout': 'file',
+                            'archived': archived,
+                            'archive_dir': archive_dir,
+                            'rel_path': p.relative_to(self.root).as_posix(),
+                            'dir_rel': '',
+                            'has_detail': False,
+                            '_sort': semver_tuple(p.stem),
+                        })
+
+        _scan_root(ldir, archived=False, archive_dir='')
+        for arch_name in archive_dirs:
+            arch_dir = ldir / arch_name
+            if arch_dir.is_dir():
+                _scan_root(arch_dir, archived=True, archive_dir=arch_name)
+
+        entries.sort(key=lambda x: x['_sort'], reverse=True)
+        for e in entries:
+            e.pop('_sort', None)
+        return entries
+
+    def set_series_archived(self, series: str, archived: bool, *, archive_dir: str = '') -> dict:
+        """Move a minor version series (nested folder, flat version dir, or single file) into or out of the archive directory."""
+        ser = str(series or '').strip()
+        if not ser or '/' in ser or '\\' in ser or '..' in ser or ser.startswith(('.', '_')):
+            raise ValueError(f'Invalid minor series name: {ser!r}')
+        cfg = self.load_config()
+        ldir = self._logs_root(cfg)
+        custom_arch = str(archive_dir or '').strip().strip('/\\')
+        if custom_arch:
+            if '/' in custom_arch or '\\' in custom_arch or '..' in custom_arch or custom_arch.startswith('.') or custom_arch == '_template':
+                raise ValueError(f'Invalid archive directory name: {custom_arch!r}')
+            arch_name = custom_arch
+        else:
+            arch_name = self._archive_dir_name(ldir, cfg)
+
+        moved: list[str] = []
+        if archived:
+            dst_root = ldir / arch_name
+            src_series_dir = ldir / ser
+            if src_series_dir.is_dir() and semver_tuple(ser) is None:
+                dst_root.mkdir(parents=True, exist_ok=True)
+                dst = dst_root / ser
+                if dst.exists():
+                    raise FileExistsError(f'Archive destination already exists: {dst.relative_to(self.root).as_posix()}')
+                shutil.move(str(src_series_dir), str(dst))
+                moved.append(dst.relative_to(self.root).as_posix())
+            else:
+                # Support folder (logs/U1.6.1/) and file (logs/v1.6.1.md) layouts belonging to this minor series
+                targets = [
+                    item for item in self.list_logs(cfg)
+                    if not item.get('archived') and item.get('series') == ser
+                ]
+                if not targets:
+                    raise FileNotFoundError(f'Minor series not found to archive: {ser}')
+                dst_root.mkdir(parents=True, exist_ok=True)
+                for item in targets:
+                    src = self.root / (item['dir_rel'] or item['rel_path'])
+                    dst = dst_root / src.name
+                    if dst.exists():
+                        raise FileExistsError(f'Archive destination already exists: {dst.relative_to(self.root).as_posix()}')
+                    shutil.move(str(src), str(dst))
+                    moved.append(dst.relative_to(self.root).as_posix())
+        else:
+            cand_dirs = [custom_arch] if custom_arch else self._discover_archive_dirs(ldir, cfg)
+            src_series_dir = None
+            for cand in cand_dirs:
+                p = ldir / cand / ser
+                if p.is_dir() and semver_tuple(ser) is None:
+                    src_series_dir = p
+                    arch_name = cand
+                    break
+            if src_series_dir is not None:
+                dst = ldir / ser
+                if dst.exists():
+                    raise FileExistsError(f'Target minor series directory already exists: {dst.relative_to(self.root).as_posix()}')
+                shutil.move(str(src_series_dir), str(dst))
+                moved.append(dst.relative_to(self.root).as_posix())
+            else:
+                targets = [
+                    item for item in self.list_logs(cfg)
+                    if item.get('archived') and item.get('series') == ser
+                    and (not custom_arch or item.get('archive_dir') == custom_arch)
+                ]
+                if not targets:
+                    raise FileNotFoundError(f'Minor series not found in archive: {ser}')
+                arch_name = targets[0].get('archive_dir') or arch_name
+                for item in targets:
+                    src = self.root / (item['dir_rel'] or item['rel_path'])
+                    dst = ldir / src.name
+                    if dst.exists():
+                        raise FileExistsError(f'Destination already exists: {dst.relative_to(self.root).as_posix()}')
+                    shutil.move(str(src), str(dst))
+                    moved.append(dst.relative_to(self.root).as_posix())
+
+        return {
+            'series': ser,
+            'archived': archived,
+            'archive_dir': arch_name,
+            'dest_rel': moved[0] if moved else '',
+            'moved': moved,
+        }
+
+    def latest_log_version(self, cfg: dict | None = None) -> str:
+        logs = self.list_logs(cfg)
+        active = [l for l in logs if not l.get('archived')]
+        if active:
+            return active[0]['version']
+        return logs[0]['version'] if logs else ''
+
+    def _resolve_log_target(self, version: str, cfg: dict | None = None) -> tuple[Path, Path | None, str]:
+        ver = str(version or '').strip()
+        if not ver or semver_tuple(ver) is None or '/' in ver or '\\' in ver or '..' in ver:
+            raise ValueError(f'Invalid version format: {ver!r} (examples: U1.7.6, v1.2.0, U1.7.5.1)')
+        c = cfg or self.load_config()
+        ldir = self._logs_root(c)
+        fname = str(c.get('log_filename') or 'update.md')
+        # 1. Existing match in list_logs
+        for item in self.list_logs(c):
+            if item['version'] == ver:
+                md_p = self.root / item['rel_path']
+                det_p = (self.root / item['dir_rel'] / 'detail.json') if item['dir_rel'] else None
+                return md_p, det_p, item['layout']
+        # 2. New log according to configured layout
+        layout = str(c.get('log_layout') or 'nested')
+        if layout == 'file':
+            return ldir / f'{ver}.md', None, 'file'
+        if layout == 'folder':
+            d = ldir / ver
+            return d / fname, d / 'detail.json', 'folder'
+        grp = minor_group_name(ver) or ver
+        d = ldir / grp / ver
+        return d / fname, d / 'detail.json', 'nested'
+
+    def read_log(self, version: str) -> dict:
+        cfg = self.load_config()
+        md_p, det_p, layout = self._resolve_log_target(version, cfg)
+        content = md_p.read_text(encoding='utf-8') if md_p.is_file() else ''
+        detail = {}
+        if det_p and det_p.is_file():
+            try:
+                detail = json.loads(det_p.read_text(encoding='utf-8-sig'))
+            except (OSError, ValueError):
+                detail = {}
+        embed = preview_discord_embed(content, version=version, repo_name=cfg.get('project_name') or self.root.name, detail=detail)
+        return {
+            'version': version,
+            'layout': layout,
+            'rel_path': md_p.relative_to(self.root).as_posix(),
+            'markdown': content,
+            'detail': detail,
+            'discord_preview': embed,
+        }
+
+    def save_log(self, version: str, markdown: str, detail: dict | None = None) -> dict:
+        cfg = self.load_config()
+        md_p, det_p, layout = self._resolve_log_target(version, cfg)
+        md_p.parent.mkdir(parents=True, exist_ok=True)
+        text = str(markdown or '').replace('\r\n', '\n')
+        if text and not text.endswith('\n'):
+            text += '\n'
+        md_p.write_text(text, encoding='utf-8')
+        if det_p is not None and (detail is not None or det_p.is_file() or layout == 'nested'):
+            cur = {}
+            if det_p.is_file():
+                try:
+                    cur = json.loads(det_p.read_text(encoding='utf-8-sig'))
+                except (OSError, ValueError):
+                    cur = {}
+            if isinstance(detail, dict):
+                replace_extra = bool(detail.get('__replace_extra__'))
+                if replace_extra:
+                    cur = {}
+                for k, v in detail.items():
+                    if k == '__replace_extra__':
+                        continue
+                    if v is None:
+                        cur.pop(k, None)
+                    else:
+                        cur[k] = v
+            cur.setdefault('version', version)
+            cur.setdefault('date', date.today().isoformat())
+            cur.setdefault('status', 'FEATURE')
+            cur.setdefault('description', '')
+            if 'discord_description' in cur and not str(cur.get('discord_description') or '').strip():
+                cur.pop('discord_description', None)
+            if not str(cur.get('version') or '').strip():
+                cur['version'] = version
+            det_p.write_text(json.dumps(cur, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        clear_version_cache()
+        return self.read_log(version)
+
+    def rename_log(self, old_version: str, new_version: str) -> dict:
+        cfg = self.load_config()
+        old_md, old_det, old_layout = self._resolve_log_target(old_version, cfg)
+        if old_version == new_version:
+            return self.read_log(new_version)
+        new_md, new_det, _ = self._resolve_log_target(new_version, cfg)
+        if old_layout in ('nested', 'folder'):
+            src_dir = old_md.parent
+            dst_dir = new_md.parent
+            if not src_dir.is_dir():
+                raise FileNotFoundError(f'Source version directory not found: {src_dir}')
+            if dst_dir.exists():
+                raise FileExistsError(f'Target version already exists: {new_version}')
+            dst_dir.parent.mkdir(parents=True, exist_ok=True)
+            src_dir.rename(dst_dir)
+            # Update detail.json version field if present
+            moved_det = dst_dir / 'detail.json'
+            if moved_det.is_file():
+                try:
+                    d = json.loads(moved_det.read_text(encoding='utf-8-sig'))
+                    if isinstance(d, dict):
+                        d['version'] = new_version
+                        moved_det.write_text(json.dumps(d, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+                except (OSError, ValueError):
+                    pass
+        else:
+            if not old_md.is_file():
+                raise FileNotFoundError(f'Source version log file not found: {old_md}')
+            if new_md.exists():
+                raise FileExistsError(f'Target version already exists: {new_version}')
+            old_md.rename(new_md)
+        return self.read_log(new_version)
+
+    def list_repo_paths(self, prefix: str = '', limit: int = 80) -> list[str]:
+        skip = {'.git', '__pycache__', 'node_modules', '.gh-pages-temp', '.venv', 'venv'}
+        out = []
+        pref = prefix.strip().replace('\\', '/').lower()
+        for p in sorted(self.root.rglob('*')):
+            parts = p.relative_to(self.root).parts
+            if any(part in skip or part.startswith('.') for part in parts):
+                continue
+            if len(parts) > 3:
+                continue
+            rel = p.relative_to(self.root).as_posix() + ('/' if p.is_dir() else '')
+            if pref and pref not in rel.lower():
+                continue
+            out.append(rel)
+            if len(out) >= limit:
+                break
+        return out
+
+    def discover_recommended_items(self) -> list[dict]:
+        """Scan tools/, scripts/, guide/, and root .bat launchers to suggest version-tracking candidates."""
+        cfg = self.load_config()
+        existing_ids = {str(it.get('id') or '') for it in cfg.get('items') or []}
+        candidates: list[dict] = []
+        seen: set[str] = set()
+        ignore_dirs = {'__pycache__', 'tests', 'test', '.backups', '.cache', 'node_modules', 'common', 'assets'}
+
+        def _add(iid: str, name: str, cat: str, paths: list[str]):
+            clean_id = re.sub(r'[^A-Za-z0-9_.:-]+', '_', iid).strip('_')
+            if not clean_id or clean_id in seen:
+                return
+            seen.add(clean_id)
+            candidates.append({
+                'id': clean_id,
+                'name': name,
+                'category': cat,
+                'paths': paths,
+                'already_tracked': clean_id in existing_ids,
+            })
+
+        # 1. tools/* subdirectories
+        tools_dir = self.root / 'tools'
+        if tools_dir.is_dir():
+            for p in sorted(tools_dir.iterdir(), key=lambda x: x.name.lower()):
+                if p.is_dir() and not p.name.startswith('.') and p.name not in ignore_dirs:
+                    _add(p.name, p.name.replace('_', ' ').title(), 'tool', [f'tools/{p.name}'])
+
+        # 2. scripts/* subdirectories or top-level scripts
+        scripts_dir = self.root / 'scripts'
+        if scripts_dir.is_dir():
+            for p in sorted(scripts_dir.iterdir(), key=lambda x: x.name.lower()):
+                if p.name.startswith('.') or p.name in ignore_dirs:
+                    continue
+                if p.is_dir():
+                    _add(p.name, p.name.replace('_', ' ').title(), 'script', [f'scripts/{p.name}'])
+                elif p.is_file() and p.suffix == '.py' and p.name != '__init__.py':
+                    _add(p.stem, p.stem.replace('_', ' ').title(), 'script', [f'scripts/{p.name}'])
+
+        # 3. guide/ markdown docs
+        guide_dir = self.root / 'guide'
+        if guide_dir.is_dir():
+            for p in sorted(guide_dir.glob('*.md'), key=lambda x: x.name.lower()):
+                _add(f'guide:{p.name}', f'Guide: {p.stem}', 'guide', [f'guide/{p.name}'])
+
+        # 4. Root .bat launchers (excluding azu_log_manager.bat)
+        for p in sorted(self.root.glob('*.bat'), key=lambda x: x.name.lower()):
+            if p.name.lower() == 'azu_log_manager.bat':
+                continue
+            _add(f'bat:{p.stem}', f'Launcher: {p.name}', 'launcher', [p.name])
+
+        return candidates
+
+
+_PROJECT_VER_CACHE: dict[tuple[str, str], tuple[float, dict]] = {}
+_PROJECT_VER_TTL = 60.0
+
+
+def clear_version_cache() -> None:
+    """Clear the 60-second in-memory cache used by resolve_project_versions()."""
+    _PROJECT_VER_CACHE.clear()
+
+
+def resolve_project_versions(
+    root_dir: Path | str,
+    *,
+    config_store_dir: Path | str | None = None,
+    use_cache: bool = False,
+) -> dict:
+    """Cross-repository standardized version resolver contract (schema_version: 1, including by_category grouping)."""
+    resolved_root = str(Path(root_dir).expanduser().resolve())
+    resolved_cfg = str(Path(config_store_dir).resolve()) if config_store_dir else ''
+    ckey = (resolved_root, resolved_cfg)
+    now = time.monotonic()
+    if use_cache:
+        hit = _PROJECT_VER_CACHE.get(ckey)
+        if hit and (now - hit[0]) < _PROJECT_VER_TTL:
+            return json.loads(json.dumps(hit[1]))
+
+    eng = VersionLogEngine(root_dir, config_store_dir=config_store_dir)
+    st = eng.resolve_all()
+    site_ver = st['site_version']
+    items_map = {}
+    by_category: dict[str, dict] = {'tool': {}, 'task': {}, 'guide': {}, 'script': {}, 'launcher': {}}
+    for it in st['items']:
+        vi = it['version_info']
+        cat = str(it.get('category') or 'tool')
+        rec = {
+            'name': it['name'],
+            'category': cat,
+            'version': vi.get('version', '-'),
+            'site_version': site_ver,
+            'status': vi.get('status', 'fallback'),
+            'latest_tag': vi.get('latest_tag', ''),
+            'paths': it.get('paths', []),
+        }
+        items_map[it['id']] = rec
+        by_category.setdefault(cat, {})[it['id']] = rec
+    out = {
+        'schema_version': 1,
+        'project_name': st['config'].get('project_name') or eng.root.name,
+        'site_version': site_ver,
+        'latest_tag': st['latest_tag'],
+        'in_git': st['in_git'],
+        'items': items_map,
+        'by_category': by_category,
+    }
+    _PROJECT_VER_CACHE[ckey] = (now, out)
+    return out
+
+
+def sync_version_snapshot_for_build(
+    root_dir: Path | str,
+    *,
+    target_version: str = '',
+    config_store_dir: Path | str | None = None,
+) -> tuple[bool, Path | None]:
+    """Build-time snapshot sync: writes tools/tool_versions.json only when target/latest version exceeds the latest Git tag."""
+    eng = VersionLogEngine(root_dir, config_store_dir=config_store_dir)
+    st = eng.resolve_all()
+    ver = str(target_version or st.get('latest_log_version') or '').strip()
+    if not ver:
+        return False, None
+    latest_tag = st.get('latest_tag') or ''
+    vt = semver_tuple(ver)
+    tt = semver_tuple(latest_tag)
+    if vt is None or (tt is not None and vt <= tt):
+        return False, None
+    res = eng.write_snapshot(release_tag=ver, _state=st)
+    clear_version_cache()
+    return True, eng.root / res['path']
+
+
+def render_standard_bat(target_cmd: str, *, chdir_self: bool = True, chdir_rel: str = '') -> str:
+    """Generate a standardized AZUSTOCK .bat launcher (supports nested chdir_rel such as '..\\..')."""
+    lines = [
+        '@echo off',
+        'chcp 65001 >nul',
+        'setlocal',
+        'set "PYTHONUTF8=1"',
+    ]
+    if chdir_self:
+        rel_clean = str(chdir_rel or '').strip().replace('/', '\\').lstrip('\\')
+        lines.append(f'cd /d "%~dp0{rel_clean}"' if rel_clean else 'cd /d "%~dp0"')
+    lines.extend([
+        'where py >nul 2>nul',
+        'if %ERRORLEVEL%==0 (',
+        f'    py -3 {target_cmd} %*',
+        ') else (',
+        f'    python {target_cmd} %*',
+        ')',
+        'if errorlevel 1 pause',
+        'endlocal',
+        '',
+    ])
+    return '\r\n'.join(lines)

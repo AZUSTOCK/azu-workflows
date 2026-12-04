@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+tools/.backups/
+.DS_Store
+Thumbs.db
+tools/.managed_repos.json
+config/projects/*.json
+.azu-backups/
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+
+# AZUSTOCK local log template & launcher
+logs/_template/
+azu_log_manager.bat

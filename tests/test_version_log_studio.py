@@ -1,0 +1,831 @@
+import json
+import os
+import re
+import shutil
+import stat
+import sys
+import subprocess
+import tempfile
+import threading
+import unittest
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+from scripts.version_log_studio.install_to_project import install_to_project
+from scripts.version_log_studio.studio_server import create_handler
+from scripts.version_log_studio.version_engine import VersionLogEngine, preview_discord_embed
+from tools import init_workflow, tool_runtime, workflow_generator
+
+WF_ROOT = Path(__file__).resolve().parents[1]
+
+
+class TestVersionLogStudio(unittest.TestCase):
+    def test_all_tool_htmls_have_zero_emojis_and_use_universal_svgs(self):
+        emoji_re = re.compile(r'[\U0001F300-\U0001FAFF\u2600-\u27BF]')
+        svgs = json.loads((WF_ROOT / 'tools' / 'svgs.json').read_text(encoding='utf-8'))
+        self.assertIn('book', svgs)
+        self.assertIn('palette', svgs)
+        self.assertIn('doc', svgs)
+
+        for rel in ('scripts/version_log_studio/studio.html', 'tools/init_workflow.html', 'tools/embed_studio.html', 'tools/hub.html', 'tools/tool_scaffolder.html'):
+            html = (WF_ROOT / rel).read_text(encoding='utf-8')
+            self.assertEqual(emoji_re.findall(html), [], f'Emoji found in {rel}')
+            self.assertIn('data-svg=', html, f'Missing data-svg in {rel}')
+
+        studio_html = (WF_ROOT / 'scripts/version_log_studio/studio.html').read_text(encoding='utf-8')
+        self.assertNotIn('<svg', studio_html, 'studio.html should load all SVGs from tools/svgs.json')
+        self.assertIn('archive-dir-input', studio_html)
+
+        injected = tool_runtime.inject_shared_ui(studio_html.encode('utf-8'), WF_ROOT).decode('utf-8')
+        self.assertIn('window.AZU_WF_SVGS=', injected)
+        self.assertIn('bindGuideModal', injected)
+
+    def test_auto_detects_singular_log_directory_and_central_config_store(self):
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td) / 'my_app'
+            cfg_store = Path(td) / 'wf_config_projects'
+            (proj / 'log' / 'v1.0' / 'v1.0.1').mkdir(parents=True)
+            (proj / 'log' / 'v1.0' / 'v1.0.1' / 'update.md').write_text('## [FEATURE] Init\n', encoding='utf-8')
+
+            eng = VersionLogEngine(proj, config_store_dir=cfg_store)
+            cfg = eng.load_config()
+            self.assertEqual(cfg['logs_dir'], 'log')
+            logs = eng.list_logs(cfg)
+            self.assertEqual(len(logs), 1)
+            self.assertEqual(logs[0]['version'], 'v1.0.1')
+
+            eng.upsert_item({'id': 'core', 'name': 'Core', 'paths': ['log']})
+            self.assertTrue((cfg_store / 'my_app.json').is_file())
+            self.assertFalse((proj / 'tools' / '.azu_versions.json').exists())
+            saved = json.loads((cfg_store / 'my_app.json').read_text(encoding='utf-8'))
+            self.assertEqual(saved['managed_by'], 'azu-workflows')
+            self.assertIn('version_tracking', saved)
+            self.assertIn('extensions', saved)
+
+    def test_workflow_generator_places_guide_in_template_and_gitignores(self):
+        files, gi, _ = workflow_generator.build_log_scaffold({'scaffold_logs': True, 'logs_dir': 'logs'})
+        self.assertIn('logs/_template/LOG_CONVENTION.md', files)
+        self.assertNotIn('logs/LOG_CONVENTION.md', files)
+        self.assertIn('logs/_template/', gi)
+        self.assertIn('azu_log_manager.bat', gi)
+
+    def test_engine_lifecycle_gitignore_rename_and_snapshot(self):
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td) / 'demo_proj'
+            wf_mock = Path(td) / 'wf_mock'
+            r.mkdir()
+            def git(*args):
+                subprocess.run(['git', *args], cwd=r, check=True, capture_output=True)
+
+            git('init')
+            git('config', 'user.email', 'test@example.com')
+            git('config', 'user.name', 'Tester')
+            (r / 'mod_a').mkdir()
+            (r / 'mod_b').mkdir()
+            (r / 'mod_a' / 'a.py').write_text('x = 1\n', encoding='utf-8')
+            (r / 'mod_b' / 'b.py').write_text('y = 1\n', encoding='utf-8')
+            (r / 'version.json').write_text('{"version": "U1.7.5"}', encoding='utf-8')
+            git('add', '.')
+            git('commit', '-m', 'init')
+            git('tag', 'U1.7.5')
+
+            inst = install_to_project(r, wf_root=wf_mock)
+            self.assertTrue((wf_mock / 'config' / 'projects' / 'demo_proj.json').is_file())
+            self.assertTrue((r / 'logs' / '_template' / 'LOG_CONVENTION.md').is_file())
+            self.assertTrue((r / 'azu_log_manager.bat').is_file())
+            gi_text = (r / '.gitignore').read_text(encoding='utf-8')
+            self.assertIn('logs/_template/', gi_text)
+            self.assertIn('azu_log_manager.bat', gi_text)
+
+            eng = VersionLogEngine(r, config_store_dir=wf_mock / 'config' / 'projects')
+            eng.upsert_item({'id': 'a', 'name': 'Mod A', 'paths': ['mod_a']})
+            eng.upsert_item({'id': 'b', 'name': 'Mod B', 'paths': ['mod_b']})
+            (r / 'mod_b' / 'b.py').write_text('y = 2\n', encoding='utf-8')
+
+            eng.save_log('U1.7.6', '# U1.7.6\n\n## [FEATURE] 新增通用日誌管理\n- test\n', {'status': 'FEATURE', 'description': '測試'})
+            renamed = eng.rename_log('U1.7.6', 'U1.8.0')
+            self.assertEqual(renamed['version'], 'U1.8.0')
+            self.assertEqual(renamed['detail']['version'], 'U1.8.0')
+
+            eng.write_snapshot(release_tag='U1.8.0')
+            def _rm_ro(func, path, _exc):
+                try:
+                    os.chmod(path, stat.S_IWRITE)
+                except OSError:
+                    pass
+                func(path)
+            if sys.version_info >= (3, 12):
+                shutil.rmtree(r / '.git', onexc=_rm_ro)
+            else:
+                shutil.rmtree(r / '.git', onerror=_rm_ro)
+            vers_ng = {i['id']: i['version_info'] for i in eng.resolve_all()['items']}
+            self.assertEqual(vers_ng['a']['version'], 'U1.7.5')
+            self.assertEqual(vers_ng['b']['version'], 'U1.8.0')
+            self.assertEqual(vers_ng['b']['status'], 'snapshot')
+
+    def test_studio_http_server_and_guide_injection(self):
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td)
+            eng = VersionLogEngine(r, config_store_dir=r / '_cfg')
+            token = 'tok123'
+            srv = ThreadingHTTPServer(('127.0.0.1', 0), create_handler(eng, token))
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                with urlopen(f'http://127.0.0.1:{port}/') as resp:
+                    html = resp.read().decode('utf-8')
+                self.assertIn('window.AZU_WF_SVGS=', html)
+                req = Request(
+                    f'http://127.0.0.1:{port}/api/logs/save',
+                    data=json.dumps({'version': 'v1.0.0', 'markdown': '## [FIX] 修正測試\n'}).encode('utf-8'),
+                    headers={'Content-Type': 'application/json', 'X-Studio-Token': token},
+                    method='POST',
+                )
+                with urlopen(req) as resp:
+                    res = json.loads(resp.read().decode('utf-8'))
+                self.assertTrue(res['ok'])
+                self.assertEqual(res['log']['discord_preview']['tag'], 'FIX')
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+    def test_discord_embed_preview_ignores_code_blocks(self):
+        md = '```\n## [BREAKING] fake\n```\n\n## [PERF] Real speedup\n'
+        p = preview_discord_embed(md, version='U1.8.0', repo_name='azustock')
+        self.assertEqual(p['tag'], 'PERF')
+        self.assertEqual(p['summary'], 'Real speedup')
+
+
+
+    def test_all_tags_discover_and_standard_version_contract(self):
+        from scripts.version_log_studio.version_engine import (
+            resolve_project_versions,
+            render_standard_bat,
+        )
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td)
+            subprocess.run(['git', 'init'], cwd=r, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(['git', 'config', 'user.email', 't@example.com'], cwd=r, check=True)
+            subprocess.run(['git', 'config', 'user.name', 'Tester'], cwd=r, check=True)
+
+            (r / 'tools' / 'demo_tool').mkdir(parents=True)
+            (r / 'tools' / 'demo_tool' / 'app.py').write_text('print(1)\n', encoding='utf-8')
+            (r / 'scripts').mkdir()
+            (r / 'scripts' / 'helper.py').write_text('x = 1\n', encoding='utf-8')
+            (r / 'guide').mkdir()
+            (r / 'guide' / 'manual.md').write_text('# Manual\n', encoding='utf-8')
+            (r / 'launch_demo.bat').write_text('@echo off\r\n', encoding='utf-8')
+            (r / 'azu_log_manager.bat').write_text('@echo off\r\n', encoding='utf-8')
+
+            subprocess.run(['git', 'add', '.'], cwd=r, check=True)
+            subprocess.run(['git', 'commit', '-m', 'init'], cwd=r, check=True, stdout=subprocess.DEVNULL)
+            subprocess.run(['git', 'tag', 'U1.7.0'], cwd=r, check=True)
+            (r / 'scripts' / 'helper.py').write_text('x = 2\n', encoding='utf-8')
+            subprocess.run(['git', 'add', '.'], cwd=r, check=True)
+            subprocess.run(['git', 'commit', '-m', 'bump'], cwd=r, check=True, stdout=subprocess.DEVNULL)
+            subprocess.run(['git', 'tag', 'U1.7.5'], cwd=r, check=True)
+
+            cfg_dir = r / '_cfg'
+            eng = VersionLogEngine(r, config_store_dir=cfg_dir)
+            st = eng.resolve_all()
+            self.assertIn('U1.7.0', st['all_tags'])
+            self.assertIn('U1.7.5', st['all_tags'])
+            self.assertEqual(st['latest_tag'], 'U1.7.5')
+
+            cands = eng.discover_recommended_items()
+            cand_ids = {c['id'] for c in cands}
+            self.assertIn('demo_tool', cand_ids)
+            self.assertIn('helper', cand_ids)
+            self.assertIn('guide:manual.md', cand_ids)
+            self.assertIn('bat:launch_demo', cand_ids)
+            self.assertNotIn('bat:azu_log_manager', cand_ids)
+
+            eng.upsert_item({'id': 'demo_tool', 'name': 'Demo Tool', 'category': 'tool', 'paths': ['tools/demo_tool']})
+            contract = resolve_project_versions(r, config_store_dir=cfg_dir)
+            self.assertEqual(contract['schema_version'], 1)
+            self.assertEqual(contract['latest_tag'], 'U1.7.5')
+            self.assertEqual(contract['items']['demo_tool']['version'], 'U1.7.0')
+
+            bat = render_standard_bat('tools/init_workflow.py')
+            self.assertIn('chcp 65001 >nul', bat)
+            self.assertIn('PYTHONUTF8=1', bat)
+            self.assertIn('py -3 tools/init_workflow.py %*', bat)
+            self.assertIn('if errorlevel 1 pause', bat)
+
+
+
+    def test_universal_diff_utils_and_embed_tracked_repos(self):
+        from tools.diff_utils import build_unified_diff, diff_file_map
+        from tools.tool_runtime import inject_shared_ui
+
+        d = build_unified_diff('line1\nline2\n', 'line1\nline2_mod\nline3\n', 'demo.yml')
+        self.assertTrue(d['has_changes'])
+        self.assertEqual(d['status'], 'modified')
+        self.assertEqual(d['added'], 2)
+        self.assertEqual(d['removed'], 1)
+        self.assertIn('+line2_mod', d['diff_text'])
+
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td)
+            (r / 'a.yml').write_text('old: 1\n', encoding='utf-8')
+            rep = diff_file_map(r, {'a.yml': 'old: 2\n', 'b.yml': 'new: true\n'})
+            self.assertTrue(rep['has_changes'])
+            self.assertEqual(rep['changed_count'], 2)
+            self.assertEqual(rep['added_total'], 2)
+            self.assertEqual(rep['removed_total'], 1)
+
+        injected = inject_shared_ui(b'<html><head></head><body></body></html>', Path(__file__).resolve().parents[1])
+        self.assertIn(b'AzuDiffUI', injected)
+
+
+
+    def test_archive_and_unarchive_minor_series_both_names(self):
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td)
+            (r / 'logs' / 'U1.7' / 'U1.7.5').mkdir(parents=True)
+            (r / 'logs' / 'U1.7' / 'U1.7.5' / 'update.md').write_text('## [FEATURE] Active\n', encoding='utf-8')
+            (r / 'logs' / '_archived' / 'U1.6' / 'U1.6.2').mkdir(parents=True)
+            (r / 'logs' / '_archived' / 'U1.6' / 'U1.6.2' / 'update.md').write_text('## [FIX] Old\n', encoding='utf-8')
+
+            eng = VersionLogEngine(r, config_store_dir=r / '_cfg')
+            logs = eng.list_logs()
+            by_ver = {l['version']: l for l in logs}
+            self.assertIn('U1.7.5', by_ver)
+            self.assertIn('U1.6.2', by_ver)
+            self.assertEqual(by_ver['U1.7.5']['series'], 'U1.7')
+            self.assertFalse(by_ver['U1.7.5']['archived'])
+            self.assertEqual(by_ver['U1.6.2']['series'], 'U1.6')
+            self.assertTrue(by_ver['U1.6.2']['archived'])
+            self.assertEqual(eng.latest_log_version(), 'U1.7.5')
+
+            res_out = eng.set_series_archived('U1.6', False)
+            self.assertFalse(res_out['archived'])
+            self.assertTrue((r / 'logs' / 'U1.6' / 'U1.6.2' / 'update.md').is_file())
+
+            res_in = eng.set_series_archived('U1.6', True)
+            self.assertTrue(res_in['archived'])
+            self.assertEqual(res_in['archive_dir'], '_archived')
+            self.assertTrue((r / 'logs' / '_archived' / 'U1.6' / 'U1.6.2' / 'update.md').is_file())
+
+
+
+    def test_embed_studio_http_get_root_and_shared_ui(self):
+        from tools import embed_studio
+        srv = ThreadingHTTPServer(('127.0.0.1', 0), embed_studio.make_handler())
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            with urlopen(f'http://127.0.0.1:{port}/') as resp:
+                self.assertEqual(resp.status, 200)
+                html = resp.read().decode('utf-8')
+            self.assertIn('window.AZU_WF_SVGS=', html)
+            self.assertNotIn('startHeartbeat', html)
+            self.assertIn('visibilitychange', html)
+            self.assertIn('v.targets', html)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_studio_server_archive_series_returns_logs_and_no_double_response(self):
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td)
+            (r / 'logs' / 'U1.6' / 'U1.6.1').mkdir(parents=True)
+            (r / 'logs' / 'U1.6' / 'U1.6.1' / 'update.md').write_text('## [FIX] Old\n', encoding='utf-8')
+            eng = VersionLogEngine(r, config_store_dir=r / '_cfg')
+            token = 'tok_arch'
+            srv = ThreadingHTTPServer(('127.0.0.1', 0), create_handler(eng, token))
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                req = Request(
+                    f'http://127.0.0.1:{port}/api/logs/archive-series',
+                    data=json.dumps({'series': 'U1.6', 'archived': True}).encode('utf-8'),
+                    headers={'Content-Type': 'application/json', 'X-Studio-Token': token},
+                    method='POST',
+                )
+                with urlopen(req) as resp:
+                    self.assertEqual(resp.status, 200)
+                    res = json.loads(resp.read().decode('utf-8'))
+                self.assertTrue(res['ok'])
+                self.assertIn('logs', res['state'])
+                self.assertEqual(res['state']['logs'][0]['version'], 'U1.6.1')
+                self.assertTrue(res['state']['logs'][0]['archived'])
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+    def test_install_bat_avoids_trailing_backslash_escape(self):
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td) / 'sample_proj'
+            wf_mock = Path(td) / 'wf_mock'
+            proj.mkdir()
+            res = install_to_project(proj, wf_root=wf_mock)
+            bat = Path(res['bat_path']).read_text(encoding='utf-8')
+            self.assertIn('for %%I in ("%~dp0.") do set "PROJECT_ROOT=%%~fI"', bat)
+            self.assertNotIn('set "PROJECT_ROOT=%~dp0"', bat)
+
+
+    def test_tracking_unicode_dot_prefix_missing_and_config_collision(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            cfg_store = base / '_cfg'
+            r1 = base / 'work' / 'same_name'
+            r2 = base / 'personal' / 'same_name'
+            r1.mkdir(parents=True)
+            r2.mkdir(parents=True)
+
+            def git(cwd, *args):
+                subprocess.run(['git', *args], cwd=cwd, check=True, capture_output=True)
+
+            git(r1, 'init')
+            git(r1, 'config', 'user.email', 't@e.com')
+            git(r1, 'config', 'user.name', 'T')
+            (r1 / 'tools').mkdir()
+            (r1 / 'tools' / '說明.md').write_text('v1\n', encoding='utf-8')
+            (r1 / 'mod.py').write_text('x = 1\n', encoding='utf-8')
+            git(r1, 'add', '.')
+            git(r1, 'commit', '-m', 'init')
+            git(r1, 'tag', 'v1.0.0')
+
+            eng1 = VersionLogEngine(r1, config_store_dir=cfg_store)
+            eng1.upsert_item({'id': 'zh', 'name': '中文文件', 'paths': ['tools/說明.md']})
+            eng1.upsert_item({'id': 'dot', 'name': 'Dot Path', 'paths': ['./mod.py']})
+            eng1.upsert_item({'id': 'gone', 'name': 'Missing', 'paths': ['does/not/exist.py']})
+
+            st = {i['id']: i['version_info'] for i in eng1.resolve_all()['items']}
+            self.assertEqual(st['zh']['status'], 'released')
+            self.assertEqual(st['zh']['version'], 'v1.0.0')
+            self.assertEqual(st['dot']['status'], 'released')
+            self.assertEqual(st['dot']['version'], 'v1.0.0')
+            self.assertEqual(st['gone']['status'], 'missing')
+
+            # Modify Chinese file -> becomes dev
+            (r1 / 'tools' / '說明.md').write_text('v2\n', encoding='utf-8')
+            st2 = {i['id']: i['version_info'] for i in eng1.resolve_all()['items']}
+            self.assertEqual(st2['zh']['status'], 'dev')
+
+            # Second repo with same folder name gets its own config file without overwriting r1
+            eng2 = VersionLogEngine(r2, config_store_dir=cfg_store)
+            self.assertNotEqual(eng1.config_path, eng2.config_path)
+
+    def test_backup_lookup_ignores_sibling_prefix(self):
+        with tempfile.TemporaryDirectory() as td:
+            orig_root = init_workflow.BACKUP_ROOT
+            init_workflow.BACKUP_ROOT = Path(td)
+            try:
+                (Path(td) / 'azu_20261201_100000').mkdir()
+                (Path(td) / 'azu_web_20261202_235959').mkdir()
+                found = init_workflow.find_latest_repo_backup('azu')
+                self.assertIsNotNone(found)
+                self.assertEqual(found.name, 'azu_20261201_100000')
+            finally:
+                init_workflow.BACKUP_ROOT = orig_root
+
+
+    def test_custom_archive_folder_names_and_folder_layout_move(self):
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td)
+            (r / 'logs' / 'U1.7.0').mkdir(parents=True)
+            (r / 'logs' / 'U1.7.0' / 'update.md').write_text('## [FEATURE] Active\n', encoding='utf-8')
+            (r / 'logs' / 'U1.6.1').mkdir(parents=True)
+            (r / 'logs' / 'U1.6.1' / 'update.md').write_text('## [FIX] Old 1\n', encoding='utf-8')
+            (r / 'logs' / 'legacy_logs' / 'U1.5' / 'U1.5.0').mkdir(parents=True)
+            (r / 'logs' / 'legacy_logs' / 'U1.5' / 'U1.5.0' / 'update.md').write_text('## [FIX] Legacy\n', encoding='utf-8')
+
+            eng = VersionLogEngine(r, config_store_dir=r / '_cfg')
+            st = eng.resolve_all()
+            self.assertEqual(st['archive_dir'], 'legacy_logs')
+            by_ver = {l['version']: l for l in eng.list_logs()}
+            self.assertIn('U1.5.0', by_ver)
+            self.assertTrue(by_ver['U1.5.0']['archived'])
+            self.assertEqual(by_ver['U1.5.0']['archive_dir'], 'legacy_logs')
+
+            # Move folder-layout series U1.6 into custom archive folder 'old'
+            res_in = eng.set_series_archived('U1.6', True, archive_dir='old')
+            self.assertEqual(res_in['archive_dir'], 'old')
+            self.assertTrue((r / 'logs' / 'old' / 'U1.6.1' / 'update.md').is_file())
+            # Move it back out
+            res_out = eng.set_series_archived('U1.6', False)
+            self.assertEqual(res_out['archive_dir'], 'old')
+            self.assertTrue((r / 'logs' / 'U1.6.1' / 'update.md').is_file())
+
+
+    def test_exclude_paths_next_versions_draft_and_preflight(self):
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td) / 'feat_proj'
+            r.mkdir()
+            def git(*args):
+                subprocess.run(['git', *args], cwd=r, check=True, capture_output=True)
+            git('init')
+            git('config', 'user.email', 't@e.com')
+            git('config', 'user.name', 'T')
+            (r / 'tools' / 'app').mkdir(parents=True)
+            (r / 'tools' / 'app' / 'main.py').write_text('x = 1\n', encoding='utf-8')
+            (r / 'tools' / 'app' / 'README.md').write_text('# doc\n', encoding='utf-8')
+            (r / 'logs' / 'v1.0' / 'v1.0.0').mkdir(parents=True)
+            (r / 'logs' / 'v1.0' / 'v1.0.0' / 'update.md').write_text('## [FEATURE] Init\n', encoding='utf-8')
+            git('add', '.')
+            git('commit', '-m', 'init')
+            git('tag', 'v1.0.0')
+
+            eng = VersionLogEngine(r, config_store_dir=r / '_cfg')
+            eng.upsert_item({
+                'id': 'app',
+                'name': 'App',
+                'paths': ['tools/app'],
+                'exclude_paths': ['*.md'],
+            })
+            # Modifying README.md should NOT mark app as dev because *.md is excluded
+            (r / 'tools' / 'app' / 'README.md').write_text('# doc updated\n', encoding='utf-8')
+            st = eng.resolve_all()
+            self.assertEqual(st['items'][0]['version_info']['status'], 'released')
+            self.assertEqual(st['next_versions']['patch'], 'v1.0.1')
+            self.assertEqual(st['next_versions']['minor'], 'v1.1.0')
+            self.assertEqual(st['next_versions']['major'], 'v2.0.0')
+
+            # Draft & preflight work cleanly
+            draft = eng.generate_log_draft()
+            self.assertIn('## add', draft['markdown'])
+            pf = eng.preflight_check()
+            self.assertIn('checks', pf)
+            self.assertTrue(len(pf['checks']) >= 2)
+
+
+    def test_hub_http_routes_and_zero_inline_svg(self):
+        hub_html = (WF_ROOT / 'tools/hub.html').read_text(encoding='utf-8')
+        self.assertNotIn('<svg', hub_html, 'hub.html should load all SVGs from tools/svgs.json')
+        state = tool_runtime.make_auto_close_state()
+        srv = ThreadingHTTPServer(('127.0.0.1', 0), init_workflow.make_handler(state))
+        port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with urlopen(f'http://127.0.0.1:{port}/') as resp:
+                self.assertEqual(resp.status, 200)
+                body = resp.read().decode('utf-8')
+            self.assertIn('tool-frames', body)
+            self.assertIn('window.AZU_WF_SVGS=', body)
+            with urlopen(f'http://127.0.0.1:{port}/wizard') as resp:
+                self.assertEqual(resp.status, 200)
+            with urlopen(f'http://127.0.0.1:{port}/api/hub/status') as resp:
+                st = json.loads(resp.read().decode('utf-8'))
+            self.assertEqual(len(st['tools']), 7)
+            self.assertGreaterEqual(len(st['guides']), 3)
+            with urlopen(f'http://127.0.0.1:{port}/api/hub/versions') as resp:
+                vers = json.loads(resp.read().decode('utf-8'))
+            self.assertIn('hub', vers['targets'])
+            with urlopen(f'http://127.0.0.1:{port}/api/hub/guide?file=tools/INTEGRATION_GUIDE.md') as resp:
+                g = json.loads(resp.read().decode('utf-8'))
+            self.assertTrue(g['ok'])
+            self.assertIn('Smart Auto-Close', g['content'])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
+    def test_bat_chdir_rel_and_build_snapshot_sync_and_by_category(self):
+        from scripts.version_log_studio.version_engine import (
+            clear_version_cache,
+            render_standard_bat,
+            resolve_project_versions,
+            sync_version_snapshot_for_build,
+        )
+        bat = render_standard_bat('-m tools.ui_studio.ui_studio', chdir_rel='..\\..')
+        self.assertIn('cd /d "%~dp0..\\.."', bat)
+        self.assertIn('py -3 -m tools.ui_studio.ui_studio %*', bat)
+
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td) / 'site_demo'
+            r.mkdir()
+            def git(*args):
+                subprocess.run(['git', *args], cwd=r, check=True, capture_output=True)
+            git('init')
+            git('config', 'user.email', 't@e.com')
+            git('config', 'user.name', 'T')
+            (r / 'tools' / 'ui').mkdir(parents=True)
+            (r / 'tools' / 'ui' / 'app.py').write_text('x=1\n', encoding='utf-8')
+            (r / 'logs' / 'U1.0.0').mkdir(parents=True)
+            (r / 'logs' / 'U1.0.0' / 'update.md').write_text('## [FEATURE] v1\n', encoding='utf-8')
+            git('add', '.')
+            git('commit', '-m', 'init')
+            git('tag', 'U1.0.0')
+
+            cfg_dir = r / '_cfg'
+            eng = VersionLogEngine(r, config_store_dir=cfg_dir)
+            eng.upsert_item({'id': 'ui', 'name': 'UI', 'category': 'tool', 'paths': ['tools/ui']})
+
+            # Same version as latest tag -> should NOT write snapshot
+            wrote, _ = sync_version_snapshot_for_build(r, config_store_dir=cfg_dir)
+            self.assertFalse(wrote)
+
+            # New log U1.1.0 > U1.0.0 -> SHOULD write snapshot
+            eng.save_log('U1.1.0', '## [FEATURE] next\n')
+            wrote2, sp = sync_version_snapshot_for_build(r, config_store_dir=cfg_dir)
+            self.assertTrue(wrote2)
+            self.assertTrue(sp.is_file())
+
+            clear_version_cache()
+            c = resolve_project_versions(r, config_store_dir=cfg_dir, use_cache=True)
+            self.assertIn('by_category', c)
+            self.assertIn('ui', c['by_category']['tool'])
+            self.assertEqual(c['items']['ui']['site_version'], 'U1.1.0')
+
+
+    def test_tool_scaffolder_serve_tool_and_azu_base_sync_detection(self):
+        from tools import tool_scaffolder
+        cfg_store = WF_ROOT / 'config' / 'projects'
+        before_cfgs = set(cfg_store.glob('*.json')) if cfg_store.is_dir() else set()
+        try:
+            self._run_tool_scaffolder_test(tool_scaffolder)
+        finally:
+            if cfg_store.is_dir():
+                for fp in set(cfg_store.glob('*.json')) - before_cfgs:
+                    fp.unlink(missing_ok=True)
+
+    def _run_tool_scaffolder_test(self, tool_scaffolder):
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td) / 'new_repo'
+            proj.mkdir()
+            res = tool_scaffolder.scaffold_tool_to_project(
+                proj, 'demo_tool', 'Demo Tool', desc='Test tool', port=8791, wf_root=WF_ROOT
+            )
+            self.assertTrue(res['ok'])
+            self.assertTrue((proj / 'tools' / '_azu_base' / 'base_ui.css').is_file())
+            self.assertTrue((proj / 'tools' / '_azu_base' / 'tool_runtime.py').is_file())
+            self.assertTrue((proj / 'tools' / 'demo_tool' / 'demo_tool.py').is_file())
+            self.assertTrue((proj / 'tools' / 'demo_tool' / 'start_demo_tool.bat').is_file())
+
+            # Generated Python compiles and HTML has zero emojis / zero inline <svg>
+            py_src = (proj / 'tools' / 'demo_tool' / 'demo_tool.py').read_text(encoding='utf-8')
+            compile(py_src, 'demo_tool.py', 'exec')
+            html_src = (proj / 'tools' / 'demo_tool' / 'demo_tool.html').read_text(encoding='utf-8')
+            self.assertNotIn('<svg', html_src)
+            self.assertIn('azu-base-ui', html_src)
+
+            # Live test make_tool_handler with base_ui.css injection + custom POST
+            handler_cls = tool_runtime.make_tool_handler(
+                proj / 'tools' / 'demo_tool' / 'demo_tool.html',
+                root_dir=proj,
+                on_post=lambda p, d: (200, {'ok': True, 'echo': d.get('text')}) if p == '/api/action' else None,
+            )
+            srv = ThreadingHTTPServer(('127.0.0.1', 0), handler_cls)
+            port = srv.server_address[1]
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            try:
+                with urlopen(f'http://127.0.0.1:{port}/') as resp:
+                    page = resp.read().decode('utf-8')
+                self.assertIn('data-azu-wf-shared="css"', page)
+                self.assertIn('window.AZU_WF_SVGS=', page)
+                req = Request(
+                    f'http://127.0.0.1:{port}/api/action',
+                    data=json.dumps({'text': 'hello'}).encode('utf-8'),
+                    headers={'Content-Type': 'application/json'},
+                    method='POST',
+                )
+                with urlopen(req) as resp:
+                    out = json.loads(resp.read().decode('utf-8'))
+                self.assertEqual(out['echo'], 'hello')
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+            # Modify _azu_base/base_ui.css in target -> check_repo_sync_status detects outdated!
+            (proj / 'tools' / '_azu_base' / 'base_ui.css').write_text('/* stale */\n', encoding='utf-8')
+            st = init_workflow.check_repo_sync_status({
+                'target_dir': str(proj),
+                'repo_name': 'new_repo',
+                'options': {'workflows': []},
+            })
+            self.assertEqual(st['sync_state'], 'outdated')
+            self.assertIn('tools/_azu_base/base_ui.css', st['changed_files'])
+            listed = tool_scaffolder.list_project_tools(proj, wf_root=WF_ROOT)
+            self.assertTrue(listed['has_azu_base'])
+            self.assertTrue(listed['base_outdated'])
+            self.assertEqual([t['id'] for t in listed['tools']], ['demo_tool'])
+            self.assertTrue(listed['tools'][0]['uses_azu_base'])
+            self.assertTrue(listed['tools'][0]['is_tracked'])
+            self.assertTrue(listed['current_base_version'])
+            self.assertTrue(listed['latest_base_version'])
+            self.assertGreaterEqual(listed['base_changed_count'], 1)
+            self.assertTrue((proj / 'tools' / '_azu_base' / 'manifest.json').is_file())
+
+            # Preview base sync -> diff includes base_ui.css and marks it for backup
+            base_diff = tool_scaffolder.preview_sync_azu_base(proj, wf_root=WF_ROOT)
+            self.assertTrue(base_diff['has_changes'])
+            self.assertIn('tools/_azu_base/base_ui.css', base_diff['will_backup'])
+
+            # Apply base sync -> creates backup & clears outdated status
+            sync_res = tool_scaffolder.sync_azu_base_to_project(proj, wf_root=WF_ROOT)
+            self.assertTrue(sync_res['ok'])
+            self.assertTrue(sync_res['backup_dir'])
+            self.assertTrue((proj / sync_res['backup_dir'] / 'tools' / '_azu_base' / 'base_ui.css').is_file())
+            listed_after = tool_scaffolder.list_project_tools(proj, wf_root=WF_ROOT)
+            self.assertFalse(listed_after['base_outdated'])
+
+            # Preview scaffold for a second tool -> shows added files cleanly
+            prev2 = tool_scaffolder.preview_scaffold_tool(proj, 'second_tool', 'Second Tool', wf_root=WF_ROOT)
+            self.assertTrue(prev2['has_changes'])
+            self.assertIn('tools/second_tool/second_tool.py', prev2['changed_files'])
+
+            # Register an existing untracked legacy tool & generate missing .bat
+            legacy_dir = proj / 'tools' / 'legacy_tool'
+            legacy_dir.mkdir(parents=True, exist_ok=True)
+            (legacy_dir / 'legacy_tool.py').write_text('print("legacy")\n', encoding='utf-8')
+            reg = tool_scaffolder.register_tool_tracking(proj, 'legacy_tool', 'Legacy Tool', include_bat=True, wf_root=WF_ROOT)
+            self.assertTrue(reg['version_registered'])
+            self.assertEqual(reg['bat_written'], 'tools/legacy_tool/start_legacy_tool.bat')
+            self.assertTrue((proj / 'tools' / 'legacy_tool' / 'start_legacy_tool.bat').is_file())
+
+            # Port conflict avoidance + hub_config.json preview/backup + backup restore + cross-project check
+            (proj / 'tools' / 'hub_config.json').write_text('{"tools": []}\n', encoding='utf-8')
+            prev_hub = tool_scaffolder.preview_scaffold_tool(proj, 'third_tool', 'Third Tool', port=8790, wf_root=WF_ROOT)
+            self.assertIn('tools/hub_config.json', prev_hub['changed_files'])
+            self.assertIn('tools/hub_config.json', prev_hub['will_backup'])
+
+            listed_ports = tool_scaffolder.list_project_tools(proj, wf_root=WF_ROOT)
+            self.assertIn(8791, listed_ports['used_ports'])
+            self.assertNotIn(listed_ports['next_suggested_port'], listed_ports['used_ports'])
+            self.assertGreaterEqual(len(listed_ports['backups']), 1)
+
+            bid = listed_ports['backups'][0]['id']
+            rest_prev = tool_scaffolder.preview_restore_backup(proj, bid)
+            self.assertTrue(rest_prev['ok'])
+            self.assertTrue(rest_prev['has_changes'])
+            rest_res = tool_scaffolder.restore_scaffolder_backup(proj, bid)
+            self.assertTrue(rest_res['ok'])
+            self.assertIn('tools/_azu_base/base_ui.css', rest_res['restored'])
+
+            batch = tool_scaffolder.check_all_tracked_bases([{'repo_name': 'new_repo', 'target_dir': str(proj)}], wf_root=WF_ROOT)
+            self.assertTrue(batch['ok'])
+            self.assertEqual(batch['outdated_count'], 1)
+
+            # Pure library folder without HTML/.bat/web_server is skipped by list_project_tools
+            lib_dir = proj / 'tools' / 'build'
+            lib_dir.mkdir(parents=True, exist_ok=True)
+            (lib_dir / 'helper.py').write_text('X = 1\n', encoding='utf-8')
+            listed_lib = tool_scaffolder.list_project_tools(proj, wf_root=WF_ROOT)
+            self.assertNotIn('build', [t['id'] for t in listed_lib['tools']])
+
+            # .bat launch parser extracts -m module and flags cleanly
+            bat_dir = proj / 'tools' / 'tracker_demo'
+            bat_dir.mkdir(parents=True, exist_ok=True)
+            (bat_dir / 'start_tracker_demo.bat').write_text(
+                '@echo off\npython -m tools.tracker_demo.tracker --web %*\n', encoding='utf-8'
+            )
+            self.assertEqual(
+                tool_scaffolder._parse_bat_launch_args(bat_dir),
+                ['-m', 'tools.tracker_demo.tracker', '--web'],
+            )
+
+            # Batch preview & sync across tracked repos
+            prev_all = tool_scaffolder.preview_sync_all_bases([{'repo_name': 'new_repo', 'target_dir': str(proj)}], wf_root=WF_ROOT)
+            self.assertTrue(prev_all['has_changes'])
+            self.assertEqual(prev_all['target_count'], 1)
+            sync_all = tool_scaffolder.sync_all_tracked_bases([{'repo_name': 'new_repo', 'target_dir': str(proj)}], wf_root=WF_ROOT)
+            self.assertEqual(sync_all['updated_count'], 1)
+
+            # Staged batch tracking preview/apply (remove demo_tool, then re-add) + bat preview/create
+            prev_untrack = tool_scaffolder.preview_tracking_changes(
+                proj, [{'id': 'demo_tool', 'name': 'Demo Tool', 'tracked': False}], wf_root=WF_ROOT
+            )
+            self.assertTrue(prev_untrack['has_changes'])
+            self.assertEqual(prev_untrack['removed_ids'], ['demo_tool'])
+            app_untrack = tool_scaffolder.apply_tracking_changes(
+                proj, [{'id': 'demo_tool', 'name': 'Demo Tool', 'tracked': False}], wf_root=WF_ROOT
+            )
+            self.assertEqual(app_untrack['removed_ids'], ['demo_tool'])
+            listed_un = tool_scaffolder.list_project_tools(proj, wf_root=WF_ROOT)
+            demo_after = next(t for t in listed_un['tools'] if t['id'] == 'demo_tool')
+            self.assertFalse(demo_after['is_tracked'])
+
+            # Preview & create missing .bat for tracker_demo (remove existing first)
+            (bat_dir / 'start_tracker_demo.bat').unlink()
+            (bat_dir / 'tracker_demo.py').write_text('print("ok")\n', encoding='utf-8')
+            bat_prev = tool_scaffolder.preview_create_tool_bat(proj, 'tracker_demo')
+            self.assertTrue(bat_prev['has_changes'])
+            bat_res = tool_scaffolder.create_tool_bat(proj, 'tracker_demo')
+            self.assertEqual(bat_res['bat_written'], 'tools/tracker_demo/start_tracker_demo.bat')
+            self.assertTrue((proj / bat_res['bat_written']).is_file())
+
+    def test_self_release_workflow_wires_log_and_discord_reusables(self):
+        rel_yml = WF_ROOT / '.github' / 'workflows' / 'release.yml'
+        self.assertTrue(rel_yml.is_file())
+        txt = rel_yml.read_text(encoding='utf-8')
+        self.assertIn('./.github/workflows/reusable-log-release.yml', txt)
+        self.assertIn('./.github/workflows/reusable-discord-release.yml', txt)
+        self.assertIn('DISCORD_WEBHOOK', txt)
+        self.assertIn('logs/**', txt)
+        self.assertIn("inputs.draft == true", txt)
+        hub_html = (WF_ROOT / 'tools' / 'hub.html').read_text(encoding='utf-8')
+        self.assertIn('function renderAnsiHtml(', hub_html)
+        self.assertIn('concurrency:', txt)
+        studio_html = (WF_ROOT / 'scripts' / 'version_log_studio' / 'studio.html').read_text(encoding='utf-8')
+        self.assertIn('id="preview-toc"', studio_html)
+        self.assertIn('class="toc-dropdown"', studio_html)
+        self.assertIn('concurrency:', (WF_ROOT / '.github' / 'workflows' / 'reusable-pages-deploy.yml').read_text(encoding='utf-8'))
+        self.assertIn('function jumpEditorToLine(', studio_html)
+        self.assertIn("document.getElementById('preview-col')", studio_html)
+        gi_txt = (WF_ROOT / '.gitignore').read_text(encoding='utf-8')
+        self.assertIn('.azu-backups/', gi_txt)
+        diff_js = (WF_ROOT / 'tools' / 'diff_ui.js').read_text(encoding='utf-8')
+        self.assertIn('window.AzuSaveGuard', diff_js)
+        self.assertIn('buildLocalDiff', diff_js)
+        for rel_html in ('tools/embed_studio.html', 'scripts/version_log_studio/studio.html', 'tools/tool_scaffolder.html', 'tools/init_workflow.html'):
+            self.assertIn('AzuSaveGuard', (WF_ROOT / rel_html).read_text(encoding='utf-8'))
+        self.assertIn('AzuSaveGuard', (WF_ROOT / 'tools' / 'INTEGRATION_GUIDE.md').read_text(encoding='utf-8'))
+        shared_js = (WF_ROOT / 'tools' / 'shared_ui.js').read_text(encoding='utf-8')
+        self.assertIn('global.azuPageLoading', shared_js)
+        self.assertIn('global.azuFetch', shared_js)
+        self.assertNotIn("document.getElementById('save-log-btn').click()", studio_html)
+        self.assertIn('id="toolIdHint"', (WF_ROOT / 'tools' / 'tool_scaffolder.html').read_text(encoding='utf-8'))
+        self.assertIn('.hidden, .section-group.hidden', (WF_ROOT / 'tools' / 'init_workflow.html').read_text(encoding='utf-8'))
+        hub_txt = (WF_ROOT / 'tools' / 'hub.html').read_text(encoding='utf-8')
+        self.assertIn('id="cmd-palette-close"', hub_txt)
+        self.assertIn('id="nav-menu-dropdown"', hub_txt)
+        self.assertIn('function enterNavBarFocus(', hub_txt)
+        from tools import init_workflow
+        parsed_self = init_workflow.parse_existing_workflows(str(WF_ROOT))
+        self.assertNotIn('description:', parsed_self.get('options', {}).get('logs_dir', ''))
+
+    def test_backup_pruning_hub_autodiscover_and_test_output_modes(self):
+        from tools import tool_runtime, hub_server
+        with tempfile.TemporaryDirectory() as td:
+            broot = Path(td) / 'backups'
+            broot.mkdir()
+            for i in range(8):
+                (broot / f'proj_2026120{i}_120000').mkdir()
+            removed = tool_runtime.prune_old_backups(broot, r'^proj_\d{8}_\d{6}$', keep=5)
+            self.assertEqual(len(removed), 3)
+            remaining = sorted(p.name for p in broot.iterdir())
+            self.assertEqual(len(remaining), 5)
+            self.assertIn('proj_20261207_120000', remaining)
+
+            troot = Path(td) / 'tools'
+            (troot / 'extra_tool').mkdir(parents=True)
+            (troot / 'extra_tool' / 'extra_tool.py').write_text('serve_tool()\n', encoding='utf-8')
+            (troot / 'extra_tool' / 'extra_tool.html').write_text('<html></html>', encoding='utf-8')
+            cfg_path = troot / 'hub_config.json'
+            cfg_path.write_text('{"tools": [], "tasks": [], "guides": []}\n', encoding='utf-8')
+            loaded = hub_server.load_hub_config(cfg_path)
+            self.assertEqual([t['id'] for t in loaded['tools']], ['extra_tool'])
+            self.assertTrue(loaded['tools'][0]['auto_discovered'])
+
+            from tools import init_workflow
+            orig_bk_root = init_workflow.BACKUP_ROOT
+            try:
+                init_workflow.BACKUP_ROOT = Path(td) / 'wf_bk'
+                proj_dir = Path(td) / 'demo_repo'
+                (proj_dir / '.github' / 'workflows').mkdir(parents=True)
+                (proj_dir / '.github' / 'workflows' / 'ci.yml').write_text('name: CI\n', encoding='utf-8')
+                bk_path = Path(init_workflow.backup_existing_workflows(proj_dir, ['.github/workflows/ci.yml']))
+                self.assertEqual(bk_path.parent.name, 'demo_repo')
+                self.assertEqual(init_workflow.find_latest_repo_backup('demo_repo'), bk_path)
+            finally:
+                init_workflow.BACKUP_ROOT = orig_bk_root
+
+    def test_version_state_machine_release_dev_and_log_rename(self):
+        from scripts.version_log_studio.version_engine import VersionLogEngine
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td) / 'ver_proj'
+            r.mkdir()
+            subprocess.run(['git', 'init'], cwd=r, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(['git', 'config', 'user.email', 't@t.com'], cwd=r, check=True)
+            subprocess.run(['git', 'config', 'user.name', 't'], cwd=r, check=True)
+            (r / 'app.py').write_text('x = 1\n', encoding='utf-8')
+            subprocess.run(['git', 'add', '.'], cwd=r, check=True)
+            subprocess.run(['git', 'commit', '-m', 'init'], cwd=r, check=True, stdout=subprocess.DEVNULL)
+            subprocess.run(['git', 'tag', 'U1.2.0'], cwd=r, check=True)
+
+            eng = VersionLogEngine(r, config_store_dir=Path(td) / 'cfg')
+            eng.upsert_item({'id': 'app', 'name': 'App', 'paths': ['app.py']})
+            self.assertEqual(eng.resolve_all()['items'][0]['version_info']['version'], 'U1.2.0')
+
+            (r / 'app.py').write_text('x = 2\n', encoding='utf-8')
+            self.assertEqual(eng.resolve_all()['items'][0]['version_info']['version'], 'U1.2.0-dev')
+
+            eng.save_log('U1.3.0', '## [FEATURE] next\n', {'version': 'U1.3.0', 'status': 'FEATURE'})
+            self.assertEqual(eng.resolve_all()['items'][0]['version_info']['version'], 'U1.3.0')
+
+            eng.rename_log('U1.3.0', 'U1.2.1')
+            self.assertEqual(eng.resolve_all()['items'][0]['version_info']['version'], 'U1.2.1')
+
+    def test_save_log_preserves_manual_detail_version(self):
+        from scripts.version_log_studio import version_engine
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            eng = version_engine.VersionLogEngine(root)
+            eng.save_log("U1.7.6", "## add\n- Draft item\n", detail={
+                "version": "U1.7.5.1",
+                "status": "FEATURE",
+                "date": "2026-12-03",
+                "description": "Draft",
+                "__replace_extra__": True,
+            })
+            read = eng.read_log("U1.7.6")
+            self.assertEqual(read["detail"]["version"], "U1.7.5.1")
+
+if __name__ == '__main__':
+    unittest.main()

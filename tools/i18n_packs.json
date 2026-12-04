@@ -1,0 +1,1417 @@
+{
+  "shared_ui_zh": {
+    "toolPrefix": "工具 ",
+    "guidePrefix": "指南 ",
+    "guideLoading": "載入說明書中…",
+    "guideEmpty": "# 尚無說明書內容",
+    "guideFailed": "載入說明書失敗：",
+    "loading": "載入中",
+    "loadingTool": "正在載入工具",
+    "processing": "處理中",
+    "loadingData": "載入資料",
+    "requestFailed": "請求失敗",
+    "diffNoChanges": "（與目前磁碟檔案完全一致，無差異）",
+    "diffEmpty": "目前沒有前後內容差異。",
+    "diffTitle": "前後差異預覽",
+    "saveDiffTitle": "儲存前差異比對預覽",
+    "confirmSave": "確認儲存",
+    "cancelKeepStaged": "取消（維持暫存）",
+    "close": "關閉",
+    "nothingToSave": "目前內容與磁碟完全一致，無須儲存",
+    "status_added": "新增",
+    "status_modified": "已修改",
+    "status_deleted": "刪除",
+    "status_unchanged": "無變更",
+    "diffSubtitle": "{count} 個檔案有變更 (+{added} / -{removed})，取消可保留暫存變更"
+  },
+  "zh_to_en": {
+    "Azu-Workflows 本機工具中心": "Azu-Workflows Local Hub",
+    "點選下方分頁切換工具、驗證指令或協議指南（數字鍵選取、方向鍵移動、Enter 啟動、Esc 返回；已開啟的工具互切不重載）。": "Switch between local tools, CLI checks, and guides below (Number keys select, Arrows navigate, Enter opens, Esc returns; open tools stay live).",
+    "Workflow 安裝精靈": "Setup Wizard",
+    "版本＆發版日誌工作台": "Log Studio",
+    "工具模板建置器": "Tool Scaffolder",
+    "工具模板建置器（Tool Scaffolder）": "Tool Scaffolder",
+    "快速跳轉": "Quick Jump",
+    "選單 ▾": "Menu ▾",
+    "結束": "Exit",
+    "返回工具首頁": "Back to Hub Home",
+    "重載目前工具": "Reload Current Tool",
+    "在新分頁開啟": "Open in New Tab",
+    "關閉目前工具": "Close Current Tool",
+    "切換深／淺色": "Toggle Theme",
+    "深／淺色": "Toggle theme",
+    "網頁互動工具": "Interactive Tools",
+    "建置與驗證指令": "Build & Test Commands",
+    "開發與協議指南": "Guides & Protocols",
+    "指令輸出": "Command Output",
+    "版本總覽（Hub / 工具 / 指南）": "Version Overview (Hub / Tools / Guides)",
+    "複製 Markdown 清單": "Copy Markdown",
+    "複製": "Copy",
+    "清除": "Clear",
+    "隱藏": "Hide",
+    "執行": "Run",
+    "停止": "Stop",
+    "目錄 (TOC)": "TOC",
+    "關閉 (Esc)": "Close (Esc)",
+    "關閉 ×": "Close ×",
+    "關閉": "Close",
+    "正在載入工具": "Loading tool",
+    "正在載入工具清單與版本資訊": "Loading tools & versions",
+    "載入工具中心設定中…": "Loading hub configuration...",
+    "輸出：azucout": "Output: azucout",
+    "輸出：內建表格": "Output: Table",
+    "輸出：原生 unittest": "Output: unittest",
+    "輸入編號、工具名稱、指令或指南關鍵字…（Enter 啟動、Esc 關閉）": "Search by number, tool, command, or guide... (Enter to launch, Esc to close)",
+    "跨專案安裝／同步 GitHub Actions 工作流、前後差異預覽、設定匯出與備份還原。": "Install and sync reusable GitHub Actions workflows with diff preview and backup restore.",
+    "編輯發版通知配色與版面、直接預覽本機未發版 update.md 與 GitHub Release。": "Customize Discord release embed colors/layout and preview local update.md or GitHub Releases.",
+    "管理多專案版本追蹤、彈性次版本封存、Git 草稿、發版前檢查與靜態快照。": "Track per-module versions, archive minor series, draft logs from Git, run preflight checks, and export snapshots.",
+    "在任意目標專案一鍵建立共用底座（tools/_azu_base/）與極簡客製工具骨架，自動註冊版本追蹤。": "Scaffold tools/_azu_base/ and starter local tools in any repository with automatic version tracking.",
+    "安裝精靈": "Wizard",
+    "開啟資料夾": "Open Dir",
+    "開資料夾": "Folder",
+    "發版前檢查": "Preflight",
+    "產出快照": "Snapshot",
+    "導入 .bat": "Install .bat",
+    "帶入 Git 草稿": "Git Draft",
+    "複製全文": "Copy All",
+    "儲存 (Ctrl+S)": "Save (Ctrl+S)",
+    "改名版本": "Rename",
+    "新增": "New",
+    "套用": "Apply",
+    "目錄": "TOC",
+    "版本日誌目錄": "Log Outline",
+    "點擊跳轉": "Jump",
+    "尚未儲存": "Unsaved",
+    "尚未選擇日誌": "No log selected",
+    "新增發版日誌": "New Release Log",
+    "封存資料夾": "Archive Dir",
+    "版本追蹤 (": "Tracking (",
+    "發版日誌 (": "Logs (",
+    "版本追蹤怎麼用？（點此收合）": "How does version tracking work? (toggle)",
+    "按下方「自動掃描推薦項目」或手動填寫 ID 與路徑，加入要各自追蹤版號的工具／模組／指南。": "Click Auto-Discover or add an item ID and paths below to track independent module versions.",
+    "系統會自動從 Git Tag 計算每個項目的實際版號（已發布 / 待發 / 開發中）。": "Versions are computed automatically from Git tags (released / pending / -dev).",
+    "發版前點右上「產出快照」，即會寫入": "Before releasing, click Snapshot above to write",
+    "供 Download ZIP 還原。": "for non-Git ZIP distributions.",
+    "自動掃描推薦項目": "Auto-Discover Items",
+    "勾選要加入追蹤的項目": "Select items to track",
+    "一鍵加入已勾選項目": "Add Selected",
+    "手動新增／編輯追蹤項目": "Add / Edit Tracked Item",
+    "監控檔案或資料夾路徑（每行一個）": "Tracked file or directory paths (one per line)",
+    "排除路徑／樣式（選填，逗號或換行分隔，如 *.md, tests/*）": "Exclude paths/globs (optional, e.g. *.md, tests/*)",
+    "搜尋專案路徑快速加入": "Search repo paths to add",
+    "儲存追蹤項目": "Save Tracked Item",
+    "正在讀取專案資料": "Loading project data",
+    "Discord Release 通知即時預覽（同步 discord_embed_config.json 色票）": "Live Discord Release Preview (synced with discord_embed_config.json)",
+    "Markdown 即時渲染預覽（點擊任一區塊可反向跳回左側原碼）": "Live Markdown Preview (click any block to jump to source)",
+    "撰寫 ## [FEATURE] 標題以預覽摘要": "Write a summary or ## [FEATURE] heading to preview",
+    "預設小節：": "Sections:",
+    "標籤：": "Tags:",
+    "detail.json description（主站摘要，留空則自動取首個 [TAG] 標題）": "detail.json description (site summary; falls back to first [TAG] heading)",
+    "discord_description（選填；Discord／Release 英文摘要，留空則沿用上方摘要）": "discord_description (optional English summary for GitHub Release & Discord)",
+    "例如 *.md, tests/*": "e.g. *.md, tests/*",
+    "例如 Content Studio": "e.g. Content Studio",
+    "例如 U1.7.6 或 v1.2.0": "e.g. U1.7.6 or v1.2.0",
+    "例如 content_studio": "e.g. content_studio",
+    "改名為如 U1.8.0": "Rename to e.g. U1.8.0",
+    "目標 Tag": "Target Tag",
+    "篩選路徑...": "Filter paths...",
+    "選擇左側版本日誌或新增新版，即可在此撰寫並即時預覽 Markdown 與 Discord 發版通知...": "Select a release log on the left or create a new version to edit with live Markdown and Discord previews...",
+    "目標專案資料夾": "Target Repository Directory",
+    "選擇資料夾": "Browse",
+    "從已追蹤專案快速選擇…": "Quick pick tracked repo...",
+    "檢查全部專案底座": "Check All Repos",
+    "一鍵導入／更新全部": "Sync All",
+    "同步更新共用底座": "Sync Base",
+    "目標專案已建立的工具": "Existing Tools in Target Repo",
+    "尚未掃描": "Not scanned",
+    "全部": "All",
+    "已追蹤": "Tracked",
+    "未追蹤": "Untracked",
+    "儲存追蹤變更": "Save Tracking",
+    "尚未儲存追蹤變更": "Unsaved tracking changes",
+    "選擇備份還原…": "Restore backup...",
+    "收合": "Collapse",
+    "清空表單": "Reset Form",
+    "工具 ID（小寫英文與底線）": "Tool ID (lowercase & underscores)",
+    "小寫英文開頭，例：asset_manager": "Starts with lowercase letter, e.g. asset_manager",
+    "分類標籤": "Category Tag",
+    "簡短說明（選填）": "Short Description (optional)",
+    "掃描專案後自動分配不衝突 Port": "Auto-assigns a non-conflicting port after scanning",
+    "覆寫既有同名工具檔（會先顯示差異並備份）": "Overwrite existing tool files (shows diff & creates backup)",
+    "最近一次套用結果": "Latest Apply Result",
+    "偵測中共用底座狀態…": "Checking _azu_base status...",
+    "例如 Asset Manager": "e.g. Asset Manager",
+    "例如 C:\\Users\\you\\Desktop\\my_project": "e.g. C:\\Projects\\my_project",
+    "例如 asset_manager": "e.g. asset_manager",
+    "將套用至工具頁與 Hub 卡片說明": "Shown on the tool page and Hub card",
+    "篩選工具名稱、ID 或路徑…": "Filter by tool name, ID, or path...",
+    "工具操作與外觀設定": "Tool actions & appearance",
+    "快速搜尋工具與指令 (Ctrl+K 或 /)": "Quick search tools & commands (Ctrl+K or /)",
+    "返回工具選單 (Esc)": "Back to Hub home (Esc)",
+    "選擇測試輸出引擎": "Select test output engine",
+    "關閉本機伺服器與 .bat": "Stop local server & .bat",
+    "執行全部單元測試": "Run All Unit Tests",
+    "檢查最新發版日誌": "Check Latest Release Log",
+    "本機工具使用說明書": "Local Tools User Guide",
+    "介面協議與 .bat 整合指南": "UI Protocol & .bat Integration Guide",
+    "Version & Release Log Studio 指南": "Version & Release Log Studio Guide",
+    "本專案自套用工作流指南": "Self-Hosting Workflows Guide",
+    "下已建立的工具與版本狀態。": "tools and version status.",
+    "啟動檔": "launcher",
+    "在目標專案建立新工具模板（共用底座": "Create a new tool template in the target repo (base",
+    "工具 …": "Tool ...",
+    "產生": "Generate",
+    "自動寫入共用樣式（": "Auto-inject shared styles (",
+    "跨專案共用底座（": "Cross-repo shared base (",
+    "選擇或輸入目標專案資料夾後，將自動列出": "Select or enter a target repository to list",
+    "還原暫存": "Discard Staged",
+    "重新讀取": "Reload",
+    "預覽差異並建立模板": "Preview Diff & Scaffold",
+    "預覽差異並更新底座": "Preview Diff & Sync Base",
+    "預覽還原": "Preview Restore",
+    "預設本機 Port": "Default Local Port",
+    "顯示名稱": "Display Name",
+    "）、共用 UI／智慧關閉／SVG 注入（": "), shared UI / auto-close / SVG injection (",
+    "）、版本清單（": "), version registry (",
+    "）並自動備份覆寫的舊檔。": ") and auto-backup overwritten files.",
+    "）狀態總覽": ") Status Overview",
+    "）與極簡客製骨架；套用前皆會顯示差異預覽（含": ") and minimal starter scaffold; shows diff preview before applying (including",
+    "項目 ID": "Item ID",
+    "Discord／GitHub Release 專用英文摘要 (discord_description，選填)": "Optional English summary for GitHub Release & Discord (discord_description)",
+    "detail.json status 標籤": "detail.json status tag",
+    "主站摘要 (detail.json description)": "Site summary (detail.json description)",
+    "切換深淺色主題": "Toggle dark/light theme",
+    "切換管理的專案": "Switch managed repository",
+    "在檔案總管開啟目前專案資料夾": "Open current repository in file explorer",
+    "在此專案建立標準化 azu_log_manager.bat、logs/_template/ 並更新 .gitignore": "Install azu_log_manager.bat, logs/_template/, and update .gitignore",
+    "寫入快照時將異動項目定版為此 Tag，如 U1.8.0": "Release tag used when writing version snapshot (e.g. U1.8.0)",
+    "展開／收合版本目錄": "Toggle version outline",
+    "從上個 Tag 以來的 Git Commits 自動帶入草稿": "Generate draft from Git commits since last tag",
+    "復原 (Ctrl+Z)": "Undo (Ctrl+Z)",
+    "重做 (Ctrl+Y)": "Redo (Ctrl+Y)",
+    "重做 (Ctrl+Y / Ctrl+Shift+Z)": "Redo (Ctrl+Y / Ctrl+Shift+Z)",
+    "檢查工作目錄、版號同步、快照與日誌標籤": "Check working tree, version sync, snapshot, and log tags",
+    "瀏覽本機專案資料夾": "Browse local repository folder",
+    "自訂封存資料夾名稱（留空則自動偵測既有封存資料夾或預設 _archive）": "Custom archive folder name (blank auto-detects or uses _archive)",
+    "返回 Workflow 安裝精靈": "Back to Workflow Setup Wizard",
+    "將此版本更名為新版號並同步更新資料夾與 detail.json": "Rename version folder and update detail.json",
+    "輸出靜態版本快照至 tools/tool_versions.json": "Export static version snapshot to tools/tool_versions.json",
+    "AZUSTOCK · Workflow 安裝精靈": "AZUSTOCK · Workflow Setup Wizard",
+    "使用說明書": "User Guide",
+    "版本與日誌管理": "Version & Log Studio",
+    "匯出設定": "Export Config",
+    "匯入設定": "Import Config",
+    "一併建立本機 .bat 工具入口（關閉分頁自動停止、切換分頁不中斷）": "Also create local .bat launcher (auto-stops when tab closes, survives tab switch)",
+    "請先於上方「2. 選擇流程」勾選任一工作流，對應的參數設定與預覽區塊將自動顯示。": "Select at least one workflow in Step 2 above to reveal its parameters and preview.",
+    "勾選左側流程後，右側將即時顯示對應的 Workflow YAML 與 Discord 預覽。": "Select workflows on the left to preview generated YAML and Discord embeds here.",
+    "# 請在左側勾選流程": "# Select workflows on the left",
+    "同步自樣式設定": "Synced from Embed Studio",
+    "同步最新樣式": "Sync Latest Style",
+    "工具使用說明書": "Tool User Guide",
+    "載入中…": "Loading...",
+    "載入本機日誌": "Load Local Log",
+    "已開啟（免重載）": "Running (live)",
+    "未開啟": "Stopped",
+    "已停止": "Stopped",
+    "切換 →": "Switch →",
+    "啟動 →": "Launch →",
+    "指令": "CLI",
+    "尚未執行": "Idle",
+    "執行中": "Running",
+    "已完成": "Done",
+    "失敗": "Failed",
+    "Markdown 指南": "Markdown Guide",
+    "閱讀": "Read",
+    "項目": "Item",
+    "版本": "Version",
+    "狀態": "Status",
+    "表格": "Table",
+    "載入指南中…": "Loading guide...",
+    "找不到符合的工具、指令或指南": "No matching tools, commands, or guides",
+    "已安全關閉本機工具伺服器，可關閉此分頁。": "Local tool server stopped safely. You may close this tab.",
+    "以 azucout 格式化報表執行 tests/ 全部單元測試（無 azucout 時自動降級標準輸出）。": "Run all unit tests under tests/ with azucout formatting (auto-falls back to built-in table).",
+    "以 scripts/log_release.py 解析目前最新可發版 Tag 與摘要。": "Inspect the latest releasable version tag and summary via scripts/log_release.py.",
+    "啟動方式、智慧關閉機制、Workflow 安裝精靈與版本膠囊邏輯。": "Launch flow, smart auto-close, Workflow Setup Wizard, and version badge logic.",
+    ".bat 標準模板、HTML↔Python 智慧關閉協議、UI 注入與 schema_version: 1 版本接口。": "Standard .bat templates, HTML-Python auto-close protocol, UI injection, and schema_version: 1 contract.",
+    "跨專案導入 azu_log_manager.bat、多版面日誌撰寫與版本快照輸出說明。": "Install azu_log_manager.bat across repos, author multi-layout logs, and export version snapshots.",
+    "在 azu-workflows 本身啟用 Release+Discord 推播、版本監測與管理外部底座的完整步驟。": "Enable Release+Discord notify, version tracking, and external _azu_base management inside azu-workflows.",
+    "已最新": "Up to date",
+    "需更新": "Update available",
+    "未安裝": "Not installed",
+    "日誌": "Logs",
+    "載入": "Load",
+    "同步": "Sync",
+    "回復備份": "Restore",
+    "移除": "Remove",
+    "請至少勾選一個 Workflow。": "Please select at least one workflow.",
+    "移入封存": "Archive",
+    "移出封存": "Unarchive",
+    "立即封存": "Archive Now",
+    "待發佈": "Pending",
+    "待發布": "Pending",
+    "已發布": "Released",
+    "已發佈": "Released",
+    "開發中": "Dev",
+    "編輯": "Edit",
+    "尚無日誌，請於上方輸入版號建立。": "No release logs yet. Enter a version above to create one.",
+    "尚無追蹤項目，可點上方「自動掃描推薦項目」一鍵匯入。": "No tracked items yet. Click Auto-Discover Items above to add them.",
+    "未偵測到候選項目，請於下方手動新增。": "No candidate items detected. Add one manually below.",
+    "Discord 推播預覽：": "Discord Preview:",
+    "預覽並導入底座": "Preview & Install Base",
+    "預覽並導入": "Preview & Install",
+    "預覽並更新": "Preview & Update",
+    "尚未導入 _azu_base": "No _azu_base",
+    "尚未導入": "Not installed",
+    "獨立實作": "Standalone",
+    "共用底座": "Shared Base",
+    "無 .bat": "No .bat",
+    "帶入表單": "Fill Form",
+    "試跑": "Test Run",
+    "加入追蹤": "Track",
+    "取消追蹤": "Untrack",
+    "+ 補建 .bat": "+ Add .bat",
+    "補建 .bat": "Add .bat",
+    "待加入追蹤": "Pending Track",
+    "待取消追蹤": "Pending Untrack",
+    "切換檢視": "Switch View",
+    "檢視底座狀態": "Inspect Base",
+    "此專案": "This Repo",
+    "路徑不存在": "Path not found",
+    "本次變更：": "Changes:",
+    "已註冊於 hub_config.json": "Registered in hub_config.json",
+    "沒有符合篩選條件的工具。": "No tools match the current filter.",
+    "請先選擇或輸入目標專案資料夾。": "Select or enter a target repository directory first.",
+    "尚未有任何已追蹤專案。": "No tracked repositories yet.",
+    "目錄下尚未偵測到工具子資料夾。": "No tool subdirectories detected yet.",
+    "正在載入已追蹤專案與同步狀態": "Loading tracked repos & sync status",
+    "正在載入版本與發版日誌工作台": "Loading Version & Log Studio",
+    "正在載入 Discord Embed 設定": "Loading Discord Embed config",
+    "正在計算前後差異": "Computing file diff",
+    "載入預覽中…": "Loading preview...",
+    "已儲存": "Saved",
+    "有未儲存變更": "Unsaved changes",
+    "尚未建立日誌": "No logs yet",
+    "尚未選擇專案": "No repo selected",
+    "讀取失敗": "Load failed",
+    "目前專案": "Current Repo",
+    "正在匯入追蹤項目": "Importing tracked items",
+    "正在執行發版前檢查": "Running preflight checks",
+    "正在導入標準化 .bat 與範本": "Installing .bat launcher & templates",
+    "正在從 Git Commits 產生草稿": "Generating draft from Git commits",
+    "正在掃描專案內可追蹤項目": "Scanning trackable items",
+    "正在更新封存資料夾設定": "Updating archive directory",
+    "正在產出版本快照": "Writing version snapshot",
+    "正在處理": "Processing",
+    "正在讀取專案版本與日誌": "Loading versions & logs",
+    "尚未開啟": "Not started",
+    "開啟 →": "Open →",
+    "完成": "Done",
+    "工具": "Tool",
+    "指南": "Guide",
+    "已取消選取": "Selection cleared",
+    "已啟動，等待輸出…": "Started, waiting for output...",
+    "已複製版本總覽 Markdown": "Copied version overview Markdown",
+    "已複製輸出": "Copied output",
+    "此指令正在執行中（按 Shift+Enter 可停止）": "Command is running (press Shift+Enter to stop)",
+    "複製失敗": "Copy failed",
+    "點擊「執行」開始執行此指令。": "Click Run to execute this command.",
+    "仍註冊版本追蹤": "Keep version tracking",
+    "共用底座 tools/_azu_base/ 狀態": "Shared base tools/_azu_base/ status",
+    "已儲存版本追蹤變更": "Saved version tracking changes",
+    "已清空表單並帶入建議 Port": "Form reset with suggested port",
+    "已還原暫存中的追蹤變更": "Discarded staged tracking changes",
+    "所有已導入底座的專案均為最新": "All installed repos are up to date",
+    "所有已追蹤專案的共用底座均已是最新版本": "All tracked repos have the latest shared base",
+    "所有預期檔案與磁碟完全一致，無內容變更。": "All expected files match disk; no changes.",
+    "操作失敗": "Operation failed",
+    "更新共用底座 tools/_azu_base/ 差異預覽": "Diff Preview: Update tools/_azu_base/",
+    "最新": "Latest",
+    "未記錄": "Not recorded",
+    "正在套用底座更新並建立備份…": "Applying base update & backup...",
+    "正在寫入啟動檔…": "Writing launcher...",
+    "正在寫入工具模板並註冊版本追蹤…": "Writing tool template & tracking...",
+    "正在寫入版本追蹤設定…": "Saving version tracking config...",
+    "正在彙整所有專案的底座差異…": "Collecting base diffs across repos...",
+    "正在批次導入／更新共用底座…": "Batch syncing shared base...",
+    "正在掃描目標專案工具與版本…": "Scanning target repo tools & versions...",
+    "正在檢查全部已追蹤專案的共用底座…": "Checking shared base across all repos...",
+    "正在比對共用底座差異…": "Diffing shared base...",
+    "正在產生備份還原差異…": "Generating restore diff...",
+    "正在產生差異預覽…": "Generating diff preview...",
+    "正在產生追蹤設定差異預覽…": "Generating tracking diff preview...",
+    "正在還原備份…": "Restoring backup...",
+    "目前沒有尚未儲存的追蹤變更": "No unsaved tracking changes",
+    "目前磁碟檔案已與此備份完全一致。": "Disk files already match this backup.",
+    "目標專案的 tools/_azu_base/ 與 azu-workflows 最新版完全一致，無須更新。": "Target repo tools/_azu_base/ already matches latest azu-workflows.",
+    "確認儲存追蹤設定": "Confirm Save Tracking",
+    "確認套用底座更新": "Confirm Base Update",
+    "確認寫入並註冊追蹤": "Confirm Write & Track",
+    "確認建立 .bat": "Confirm Create .bat",
+    "確認還原此備份": "Confirm Restore Backup",
+    "自動": "Auto",
+    "請先填寫目標專案資料夾與工具 ID": "Enter target repository folder and Tool ID first",
+    "請先從下拉選單選擇要還原的備份": "Select a backup from the dropdown first",
+    "請先選擇目標專案資料夾": "Select a target repository folder first",
+    "追蹤設定與磁碟完全一致，無須儲存": "Tracking config matches disk; nothing to save",
+    "無法讀取目標目錄": "Unable to read target directory",
+    "暫存中：儲存後將加入追蹤": "Staged: will track after saving",
+    "暫存中：儲存後將取消追蹤": "Staged: will untrack after saving",
+    "尚未加入版本追蹤": "Not tracked yet",
+    "封存資料夾名稱無效": "Invalid archive folder name",
+    "已儲存版本追蹤項目至 azu-workflows/config/projects/": "Saved tracked items to azu-workflows/config/projects/",
+    "已導入 azu_log_manager.bat 與 logs/_template/（.gitignore 已更新）": "Installed azu_log_manager.bat & logs/_template/ (.gitignore updated)",
+    "已恢復自動偵測封存資料夾": "Restored auto-detected archive folder",
+    "已移除追蹤項目": "Removed tracked item",
+    "已複製日誌內容": "Copied release log content",
+    "已超過建議長度（GitHub Release 標題上限約 255 字元）": "Exceeds recommended length (GitHub Release title limit ~255 chars)",
+    "未打 Tag": "No Tag",
+    "無檢查項目": "No checks",
+    "無法開啟檔案總管": "Unable to open file explorer",
+    "無法開啟資料夾選擇視窗": "Unable to open folder picker dialog",
+    "發版前檢查全數通過": "All preflight checks passed",
+    "發版前檢查發現提醒項目": "Preflight checks found warnings",
+    "目前字數": "Character count",
+    "目前日誌尚未儲存，確定要切換嗎？": "Current log has unsaved changes. Switch anyway?",
+    "目前日誌尚未儲存，確定要切換專案？": "Current log has unsaved changes. Switch repository?",
+    "移入封存資料夾": "archive folder",
+    "移出封存資料夾": "active logs",
+    "移動失敗": "Move failed",
+    "設定失敗": "Save failed",
+    "請先選擇或建立版本日誌": "Select or create a release log first",
+    "請至少勾選一項": "Select at least one item",
+    "請輸入版本號（如 U1.7.6）": "Enter a version (e.g. U1.7.6)",
+    "請透過 init_workflow.bat 或 azu_version_log.bat 開啟以使用資料夾瀏覽": "Launch via init_workflow.bat or azu_version_log.bat to use the folder picker",
+    "與磁碟現有檔案完全一致，無內容差異。": "Identical to existing files on disk; no differences.",
+    "多語系對照工具": "i18n Studio",
+    "檢視與編輯全工具中英對照表與正則規則、即時測試轉換並一鍵掃描漏譯字串。": "Edit exact & regex i18n dictionaries, test translations live, and scan for missing strings.",
+    "掃描未翻譯中文": "Scan Missing",
+    "新增條目": "Add Entry",
+    "即時轉換測試器（驗證精確對照與正則規則）": "Live Translation Tester (Exact & Regex)",
+    "輸入任意中文介面文字測試，例如：[執行中] [5] 執行全部單元測試 (2.8s)": "Enter a Chinese UI phrase to test, e.g. [執行中] [5] 執行全部單元測試 (2.8s)",
+    "未翻譯字串掃描結果": "Missing Strings Scan",
+    "+ 加入對照": "+ Add",
+    "精確對照 (zh_to_en)": "Exact (zh_to_en)",
+    "正則規則 (patterns)": "Regex (patterns)",
+    "共用元件 (shared_ui_zh)": "Shared UI (shared_ui_zh)",
+    "搜尋原文、譯文或規則…": "Search source, translation, or pattern...",
+    "中文原文 / Key": "Source / Key",
+    "英文譯文 / Value": "English / Value",
+    "操作": "Action",
+    "正在載入多語系對照表": "Loading i18n dictionary",
+    "正在掃描未翻譯中文": "Scanning for untranslated strings",
+    "正在儲存多語系對照表": "Saving i18n dictionary",
+    "儲存多語系對照表 (tools/i18n_packs.json)": "Save i18n Dictionary (tools/i18n_packs.json)",
+    "已儲存多語系對照表": "Saved i18n dictionary",
+    "版本總覽": "Version Overview",
+    "Hub 本體": "Hub Core",
+    "網頁工具": "Web Tools",
+    "說明指南": "Guides",
+    "建置指令": "Commands",
+    "例如：C:\\Projects\\azucout": "e.g. C:\\Projects\\azucout",
+    "匯出所有追蹤專案與配色設定為備份 JSON": "Export all tracked repos and style config as backup JSON",
+    "從備份 JSON 還原所有追蹤專案與配色設定": "Restore all tracked repos and style config from backup JSON",
+    "Global (全域預設)": "Global (Default)",
+    "從已追蹤的本機專案載入最新未發版 update.md": "Load latest unreleased update.md from a tracked local repo",
+    "重新整理": "Refresh",
+    "重做 (Ctrl+Shift+Z)": "Redo (Ctrl+Shift+Z)",
+    "[已覆寫]": "[Overridden]",
+    "[沿用全域]": "[Uses global defaults]",
+    "儲存 Discord Embed 設定前差異比對": "Review Discord Embed changes before saving",
+    "全部專案同步前後差異預覽": "Review sync changes for all projects",
+    "其他 Repo 覆寫": "Other repository overrides",
+    "切換指南文件": "Switch guide",
+    "匯入失敗": "Import failed",
+    "專案": "project",
+    "尚未儲存（暫存中）": "Unsaved (staged)",
+    "已儲存設定並自動建立備份": "Settings saved and backed up",
+    "已匯出設定備份檔": "Settings backup exported",
+    "已追蹤專案": "Tracked repositories",
+    "建立此專案覆寫": "Create an override for this repository",
+    "待執行": "Idle",
+    "所有已追蹤專案皆為最新，無需同步": "All tracked projects are up to date",
+    "文件目錄": "Table of contents",
+    "新版本": "New version",
+    "有修改 / 待同步": "Modified / pending sync",
+    "正在產生差異預覽": "Generating diff preview",
+    "無效的備份 JSON": "Invalid backup JSON",
+    "無法取得差異": "Could not load the diff",
+    "目前內容與磁碟完全一致，無須儲存": "Contents match the file on disk. No changes to save.",
+    "確認儲存": "Confirm save",
+    "確認儲存並備份": "Save and create a backup",
+    "確認全部同步": "Sync all projects",
+    "確認套用同步": "Apply sync",
+    "範例": "sample",
+    "設定與磁碟內容完全一致，無須儲存": "Settings match the file on disk. No changes to save.",
+    "輸入未追蹤的 Repo 名稱（例如 AZUSTOCK/my-repo）：": "Enter an untracked repository name (e.g. AZUSTOCK/my-repo):",
+    "選擇測試輸出方式": "Select test output format",
+    "預覽差異": "Preview diff",
+    "在此撰寫客製化互動功能；樣式、深淺色、SVG 圖示、Toast、Loading 與智慧關閉均由共用底座自動提供。": "Build your custom interaction here. The shared runtime provides styles, themes, SVG icons, notifications, loading indicators, and automatic shutdown.",
+    "關閉工具": "Close tool",
+    "客製功能工作區": "Custom tool workspace",
+    "範例輸入": "Sample input",
+    "輸入任意內容測試後端 API…": "Enter text to test the API…",
+    "執行自訂動作": "Run custom action",
+    "等待執行…": "Waiting for an action…",
+    "已安全關閉工具，可關閉此分頁。": "Tool shut down. You can close this tab.",
+    "已確認儲存": "Save confirmed",
+    "執行完成": "Action completed",
+    "tool_id 必須為小寫英文開頭，僅含小寫英數與底線（2–41 字元），例如 my_tool。": "Use a tool ID of 2–41 lowercase letters, digits, or underscores, starting with a letter (e.g. my_tool).",
+    "舊版（無 manifest）": "Legacy (no manifest)",
+    "無輸出（可能為非網頁 CLI 腳本或缺少啟動參數）": "No output (the command may be a CLI or require launch arguments)",
+    "載入說明書中…": "Loading guide…",
+    "# 尚無說明書內容": "# No guide content available",
+    "載入說明書失敗：": "Failed to load guide:",
+    "載入中": "Loading",
+    "處理中": "Processing",
+    "載入資料": "Loading data",
+    "請求失敗": "Request failed",
+    "（與目前磁碟檔案完全一致，無差異）": "Identical to disk; no changes",
+    "目前沒有前後內容差異。": "No differences found.",
+    "前後差異預覽": "Diff preview",
+    "儲存前差異比對預覽": "Review changes before saving",
+    "取消（維持暫存）": "Cancel (keep staged)",
+    "已修改": "Modified",
+    "刪除": "Deleted",
+    "無變更": "Unchanged",
+    "共用元件 (shared_ui_ja)": "Shared components (shared_ui_ja)",
+    "新版本 更新發佈": "New release",
+    "| 項目 | 版本 | 狀態 |": "| Item | Version | Status |",
+    "掃描範圍內未發現缺少對照的介面字串。": "No missing translations found in the scanned interface strings.",
+    "i18n 多語系對照與擴充指南": "i18n Dictionary & Extension Guide",
+    "說明 i18n_packs.json 結構、統一顯示策略、掃描漏譯與未來擴充日文等語系的作法。": "Documents i18n_packs.json schema, unified display policy, missing-string scanning, and future locale expansion.",
+    "統一顯示設定": "Unified Display Policy",
+    "跟隨語系切換（預設）": "Follow Language Switcher (Default)",
+    "統一以英文顯示 (EN)": "Force English Everywhere (EN)",
+    "統一以繁體中文顯示 (ZH)": "Force Traditional Chinese Everywhere (ZH)",
+    "語系擴充槽：": "Locale Slots:",
+    "ja (預留)": "ja (Planned)",
+    "已於 schema 預留 shared_ui_ja / zh_to_ja 擴充空間": "Schema reserves shared_ui_ja / zh_to_ja for future expansion",
+    "跟隨切換": "Follow Switcher",
+    "輸入中文或英文介面文字雙向查找（按 Enter 自動捲動定位）": "Enter Chinese or English UI text for bidirectional lookup (Enter to scroll & locate)",
+    "定位到該列": "Locate Row",
+    "支援中→英與英→中雙向查詢；找到後按 Enter 或點「定位到該列」自動切換分頁並捲動至該列。任一語言留空會自動沿用另一語言（不可全部留空）。": "Supports ZH->EN and EN->ZH lookup; press Enter or click Locate Row to jump and scroll to the matched entry. Leaving one language blank falls back to the filled language (cannot leave all blank).",
+    "雙語": "EN / ZH",
+    "僅繁中": "ZH only",
+    "僅英文": "EN only",
+    "固定繁中": "Fixed ZH",
+    "固定英文": "Fixed EN",
+    "不可所有語言皆留空，請至少保留一個語言有內容": "Cannot leave all languages blank; keep at least one filled.",
+    "開啟專案 Hub": "Open Project Hub",
+    "同步日誌範本": "Sync Templates",
+    "以此專案啟動通用 Project Hub": "Launch Universal Project Hub for this repository",
+    "比對並更新此專案的 logs/_template/ 與啟動檔範本": "Diff and update logs/_template/ and launcher templates for this repository",
+    "正在啟動專案 Hub": "Launching Project Hub",
+    "正在比對範本差異": "Comparing template diffs",
+    "正在套用範本更新": "Applying template updates",
+    "同步專案範本（logs/_template/ 與 azu_project_hub.bat）": "Sync Project Templates (logs/_template/ & azu_project_hub.bat)",
+    "所有範本與 azu-workflows 最新版完全一致，無須更新。": "All templates match latest azu-workflows; nothing to update.",
+    "確認套用範本更新": "Confirm Apply Templates",
+    "選裝底座模組：": "Optional Base Packs:",
+    "圖片 EXIF 檢查工具": "EXIF Inspector",
+    "跨專案掃描圖片 EXIF／GPS／XMP 中繼資料，並支援備份後安全清理。": "Scan images across any repo for EXIF/GPS/XMP metadata and safely strip with auto-backup.",
+    "圖片 EXIF 掃描與清理工具": "EXIF Inspector",
+    "清理已勾選 EXIF": "Strip Selected EXIF",
+    "開始掃描圖片": "Scan Images",
+    "輸入要掃描圖片的專案或資料夾路徑…": "Enter repository or image folder path to scan...",
+    "顯示全部圖片": "Show All Images",
+    "僅顯示含 EXIF／中繼資料": "Metadata Only",
+    "僅顯示含 GPS 座標": "GPS Only",
+    "僅顯示乾淨圖片": "Clean Only",
+    "檔案路徑": "File Path",
+    "大小／尺寸": "Size / Dim",
+    "偵測到的中繼資料": "Detected Metadata",
+    "輸入資料夾路徑後點「開始掃描圖片」。": "Enter a folder path and click Scan Images.",
+    "沒有符合條件的圖片檔案。": "No matching image files found.",
+    "請先輸入目標資料夾路徑": "Enter a target folder path first",
+    "正在掃描圖片 EXIF": "Scanning image EXIF",
+    "正在備份並清理 EXIF": "Backing up & stripping EXIF",
+    "Embed 樣式": "Embed Style",
+    "Workflow 設定": "Workflow Setup",
+    "收合側欄": "Hide Sidebar",
+    "展開側欄": "Show Sidebar",
+    "收合預覽": "Hide Preview",
+    "展開預覽": "Show Preview",
+    "收合預覽 ▸": "Hide Preview ▸",
+    "展開預覽 ◂": "Show Preview ◂",
+    "對外版號": "Release Version",
+    "同目錄名": "Same as folder",
+    "隱藏草稿 (hidden)": "Hidden Draft (hidden)",
+    "隱藏不推播": "Hidden · No Notify",
+    "Discord Release 通知即時預覽": "Discord Release Live Preview",
+    "此版本已設為隱藏草稿（hidden: true 或 no_track: true），正式發版時將略過 GitHub Release 與 Discord 推播，以下僅供預覽。": "This version is marked as a hidden draft (hidden: true or no_track: true). GitHub Release and Discord notifications will be skipped on publish (preview only).",
+    "新增發版日誌與檢查": "New Release Log & Preflight",
+    "進階 detail.json 參數（可自訂鍵值）": "Advanced detail.json Fields (Extensible)",
+    "點擊展開 / 收合": "Click to expand / collapse",
+    "自動解析布林（true/false）、數字、JSON 或字串": "Auto-parses booleans (true/false), numbers, JSON, or strings",
+    "+ 自訂鍵值": "+ Custom Field",
+    "選擇常用參數快速加入…": "Quick-add common field…",
+    "拖曳調整側欄寬度（雙擊還原預設）": "Drag to resize sidebar (double-click to reset)",
+    "拖曳調整編輯器與預覽區寬度（雙擊還原預設）": "Drag to resize editor & preview (double-click to reset)",
+    "拖曳調整設定區與預覽區寬度（雙擊還原預設）": "Drag to resize settings & preview (double-click to reset)",
+    "收合或展開左側日誌清單": "Collapse or expand left sidebar",
+    "收合或展開右側預覽區（拖曳中間分隔線可自由調寬）": "Collapse or expand right preview (drag divider to resize)",
+    "收合或展開右側預覽區": "Collapse or expand right preview",
+    "調整 Discord Release Embed 樣式並以真實版本預覽": "Customize Discord Release Embed style with real release preview",
+    "修改與預覽本專案的 GitHub Actions Workflow 設定": "Edit and preview GitHub Actions workflows for this repository",
+    "detail.json 對外版號（留空則同目錄名稱；修改不會重命名資料夾）": "Public version in detail.json (blank = folder name; does not rename folder)",
+    "同步為目前日誌資料夾名稱": "Sync to current log folder name",
+    "勾選後 detail.json 會寫入 hidden: true，主站與 Discord 發版流程將略過此草稿": "When checked, writes hidden: true so site & Discord release workflows skip this draft",
+    "預覽版本": "Preview Version",
+    "模擬 Pre-release": "Simulate Pre-release",
+    "修改連結參數 → Workflow 設定": "Edit Link Params → Workflow Setup",
+    "前往 Workflow 設定修改 site_url、banner_url、docs_url 等專案參數": "Open Workflow Setup to edit site_url, banner_url, docs_url, etc.",
+    "Pre-release 標題後綴": "Pre-release Title Suffix",
+    "Pre-release 頁尾模板": "Pre-release Footer Template",
+    "Pre-release 邊條色碼（留空則沿用狀態標籤色）": "Pre-release Color (blank = use status tag color)",
+    "Pre-release 時不觸發 @角色通知": "Suppress role mention on pre-release",
+    "Pre-release 時略過發送 Discord": "Skip Discord post on pre-release",
+    "隨全域預設（不可更改）": "Follow Global Defaults (Read-only)",
+    "自訂此專案（以全域為預設，可更改）": "Customize This Repo (Starts from Global)",
+    "尚未偵測到專案 Workflow 設定": "No Workflow Configuration Detected",
+    "靜態網站 (Pages + Discord)": "Static Site (Pages + Discord)",
+    "Python 套件 (PyPI + Release)": "Python Package (PyPI + Release)",
+    "一般專案 (Log + Discord)": "General Repo (Log + Discord)",
+    "稍後自行勾選": "Configure Manually Later",
+    "已寫入 Workflow 設定並建立備份": "Wrote Workflow files and created backup",
+    "關閉全部已開啟工具": "Close All Open Tools",
+    "切換至 azu-workflows 主中心": "Open azu-workflows Hub",
+    "點擊展開／收合": "Click to expand / collapse",
+    "其他": "Other",
+    "共用 UI": "Shared UI",
+    "工具建置器": "Tool Scaffolder",
+    "EXIF 檢查": "EXIF Inspector",
+    "i18n 工具": "i18n Studio",
+    "新增詞條": "Add Entry",
+    "加入": "Add",
+    "已加入暫存列，按下儲存即可檢視差異並寫入": "Added to staging; click Save to review diff and write",
+    "選擇資料夾…": "Browse Folder…",
+    "篩選路徑或檔名…": "Filter path or filename…",
+    "共用元件 (zh-Hant)": "Shared UI (zh-Hant)",
+    "共用元件 (ja)": "Shared UI (ja)",
+    "新增語言": "Add Language",
+    "語言對照：": "Compare Pair:",
+    "預設替代層級：EN → ZH → JA（留空自動沿用上層）": "Fallback hierarchy: EN → ZH → JA (blank inherits fallback)",
+    "元件鍵名 (Key)": "Component Key",
+    "正則樣式 (Pattern)": "Regex Pattern",
+    "替換格式 (Replacement)": "Replacement",
+    "繁體中文 (zh-Hant)": "Traditional Chinese (zh-Hant)",
+    "日本語 (JA)": "Japanese (JA)",
+    "跟隨共用預設": "Follow Shared Default",
+    "推送／建 Tag 者 (actor)": "Pusher / Tag Creator (actor)",
+    "組織／擁有者 (owner)": "Org / Repo Owner (owner)",
+    "自訂名稱與圖示 (custom)": "Custom Name & Icon (custom)",
+    "自訂預設 (custom)": "Custom Default (custom)",
+    "Release 原作者 (release)": "Release Author (release)",
+    "選填，例如組織或自訂名稱": "Optional, e.g. org or custom name",
+    "自訂模式時選填，如組織名稱": "Optional for custom mode, e.g. org name",
+    "留空自動取 GitHub 頭像": "Leave blank to auto-use GitHub avatar",
+    "預設作者來源 (author_mode)": "Default Author Source (author_mode)",
+    "預設作者名稱 (author_name)": "Default Author Name (author_name)",
+    "預設作者連結 (author_url)": "Default Author URL (author_url)",
+    "預設作者圖示 (author_icon_url)": "Default Author Icon (author_icon_url)",
+    "動態橋接 (../azu-workflows)": "Dynamic Bridge (../azu-workflows)",
+    "動態橋接": "Dynamic Bridge",
+    "直連 ../azu-workflows（免導入）": "Direct bridge to ../azu-workflows (no import needed)",
+    "設定共用預設 →": "Edit Shared Default →",
+    "前往 Embed Studio 修改全庫共用預設": "Open Embed Studio to edit shared defaults",
+    "自動：GitHub Release 原作者": "Auto: GitHub Release Author",
+    "自動：Release 作者連結": "Auto: Release author URL",
+    "自動：Release 作者頭像": "Auto: Release author avatar",
+    "自動：https://github.com/<actor>": "Auto: https://github.com/<actor>",
+    "自動：https://github.com/<actor>.png": "Auto: https://github.com/<actor>.png",
+    "owner/repo（自動帶入本機專案）": "owner/repo (auto-filled from local project)",
+    "例：U1.7.6（留空取 GitHub 最新版）": "e.g. U1.7.6 (blank = latest on GitHub)",
+    "留空不顯示作者": "Leave blank to hide author",
+    "留空不顯示 PyPI 連結": "Leave blank to hide PyPI link",
+    "留空不顯示網站連結": "Leave blank to hide website link",
+    "選擇上方本機版本、從 GitHub 載入，或輸入 Release Markdown 內容...": "Select a local version above, load from GitHub, or enter Release Markdown...",
+    "#F59E0B (留空沿用標籤色)": "#F59E0B (blank = use status tag color)",
+    "輸入目標專案路徑，例如 C:\\Projects\\my-app": "Enter target project path, e.g. C:\\Projects\\my-app",
+    "自訂鍵名 (如 author, notes)": "Custom key (e.g. author, notes)",
+    "值 (字串、數字、true/false 或 JSON)": "Value (string, number, true/false, or JSON)",
+    "鍵名 (例: hidden, group)": "Key (e.g. hidden, group)",
+    "值 (true / 數字 / 文字)": "Value (true / number / text)",
+    "EX: #F59E0B (留空沿用標籤色)": "EX: #F59E0B (blank = use status tag color)",
+    "EX: U1.7.6（留空取 GitHub 最新版）": "EX: U1.7.6 (blank = latest on GitHub)",
+    "復原": "Undo",
+    "重做": "Redo",
+    "目前已是最新，仍可強制重新同步": "Already up to date (click to force re-sync)",
+    "尚未追蹤（寫入後自動加入）": "Not tracked yet (auto-added on write)",
+    "授權條款 (MIT License)": "License (MIT License)",
+    "azu-workflows 專案之 MIT License 完整授權條款。": "Full MIT License text for the azu-workflows repository.",
+    "文字編碼與損毀檢查工具": "Text & Encoding Inspector",
+    "文字編碼檢查": "Text Inspector",
+    "掃描專案文字／Markdown／JSON 的 NUL 位元組、UTF-16 混碼、U+FFFD 亂碼、BOM 與未閉合程式碼區塊，支援備份後安全修復。": "Scan project text, Markdown, and JSON files for NUL bytes, mixed UTF-16, U+FFFD mojibake, BOM, and unclosed code fences with backup-protected auto-fix.",
+    "一鍵安全修復已勾選": "Safe Auto-Fix Selected",
+    "開始掃描檔案": "Scan Files",
+    "輸入要掃描的專案或資料夾路徑…": "Enter a repository or folder path to scan…",
+    "僅顯示異常檔案": "Issues only",
+    "僅顯示錯誤 (NUL / 亂碼 / JSON)": "Errors only (NUL / Mojibake / JSON)",
+    "僅顯示可自動修復": "Auto-fixable only",
+    "顯示全部掃描檔案": "Show all scanned files",
+    "大小": "Size",
+    "偵測結果": "Findings",
+    "輸入資料夾路徑後點「開始掃描檔案」。": "Enter a folder path and click \"Scan Files\".",
+    "請先輸入或選擇資料夾路徑": "Please enter or choose a folder path first",
+    "開啟資料夾選擇器失敗": "Failed to open folder picker",
+    "掃描失敗": "Scan failed",
+    "修復失敗": "Fix failed",
+    "沒有可套用的變更": "No changes to apply",
+    "沒有符合篩選條件的異常檔案。": "No files match the current filter.",
+    "尚未掃描或資料夾內無文字檔案。": "Not scanned yet or no text files found in folder.",
+    "無異常": "No issues",
+    "錯誤": "Error",
+    "警告": "Warning",
+    "提示": "Info",
+    "正常": "Clean",
+    "可修": "Fixable",
+    "內建表格": "Built-in Table",
+    "原生 unittest": "Native unittest",
+    "輸出": "Output",
+    "建置模式": "Build Mode",
+    "選擇建置作業模式": "Select build mode"
+  },
+  "zh_to_en_patterns": [
+    [
+      "^已清理\\s*(\\d+)\\s*張圖片中繼資料（已備份至\\s*(.+?)）$",
+      "Stripped metadata from $1 image(s) (backed up to $2)"
+    ],
+    [
+      "^已更新\\s*(\\d+)\\s*個範本檔案$",
+      "Updated $1 template file(s)"
+    ],
+    [
+      "^已在背景啟動專案 Hub（PID\\s*(\\d+)）$",
+      "Launched Project Hub in background (PID $1)"
+    ],
+    [
+      "^# (.+) 版本總覽（(.*)）$",
+      "# $1 version overview ($2)"
+    ],
+    [
+      "^(.+) · 共 (\\d+) 個檔案有變更 (\\(.+\\))$",
+      "$1 · $2 changed file(s) $3"
+    ],
+    [
+      "^\\[SYNCED\\] (.+): (\\d+) 檔$",
+      "[SYNCED] $1: $2 file(s)"
+    ],
+    [
+      "^共 (\\d+) 個檔案將更新（更新前會自動備份）$",
+      "$1 file(s) will be backed up and updated"
+    ],
+    [
+      "^前後差異預覽：(.*)$",
+      "Review changes: $1"
+    ],
+    [
+      "^同步自 Embed 樣式 \\((.*)\\)$",
+      "Synced from Embed settings ($(1))"
+    ],
+    [
+      "^封存區 \\((.+)\\)$",
+      "Archive ($1)"
+    ],
+    [
+      "^已於 (.+) 套用 tools/(.+)/（底座 (.+)，版本追蹤已註冊）$",
+      "Applied tools/$2/ in $1 (base $3, version tracking registered)"
+    ],
+    [
+      "^已為 (.+) 建立專屬覆寫$",
+      "Created an override for $1"
+    ],
+    [
+      "^已還原設定（(\\d+) 個專案設定）$",
+      "Restored settings for $1 project(s)"
+    ],
+    [
+      "^所有檔案均已存在且未勾選覆寫（略過 (\\d+) 檔），無內容變更。$",
+      "All files exist. Skipped $1 file(s) because overwrite is off."
+    ],
+    [
+      "^插入 ## (.+) 小節$",
+      "Insert ## $1 section"
+    ],
+    [
+      "^目前有 (\\d+) 個活躍次版本，建議封存$",
+      "$1 active minor versions. Suggested archive:"
+    ],
+    [
+      "^確定移除追蹤項目 (.+)？$",
+      "Remove tracked item $1?"
+    ],
+    [
+      "^確定要將次版本「(.+)」移入封存資料夾嗎？$",
+      "Archive minor version $1?"
+    ],
+    [
+      "^確定要將次版本「(.+)」移出封存資料夾嗎？$",
+      "Restore minor version $1 from the archive?"
+    ],
+    [
+      "^跳至第 (\\d+) 行$",
+      "Go to line $1"
+    ],
+    [
+      "^（備份：(.*)）$",
+      "(Backup: $1)"
+    ],
+    [
+      "^關閉 (.+)$",
+      "Close $(1)"
+    ],
+    [
+      "^(.+) 本機互動工具$",
+      "$1 local tool"
+    ],
+    [
+      "^目標專案目錄不存在：(.*)$",
+      "Target repository directory not found: $1"
+    ],
+    [
+      "^無效的備份名稱：(.*)$",
+      "Invalid backup name: $1"
+    ],
+    [
+      "^找不到備份資料夾：(.*)$",
+      "Backup folder not found: $1"
+    ],
+    [
+      "^找不到工具目錄：(.*)$",
+      "Tool directory not found: $1"
+    ],
+    [
+      "^(tools/.+/) 下找不到可執行的 \\.py 入口檔$",
+      "No Python entry point found in $1"
+    ],
+    [
+      "^工具啟動後立即結束 \\(exit=(.+)\\)：(.*)$",
+      "Tool exited on launch (exit=$1): $2"
+    ],
+    [
+      "^已使用：(.*)｜建議 Port：(\\d+)$",
+      "In use: $1 | Suggested port: $2"
+    ],
+    [
+      "^有修改 / 待同步 \\((\\d+) 檔 (\\+\\d+/-\\d+)\\)$",
+      "Modified / pending sync ($1 files $2)"
+    ],
+    [
+      "^版本：(.*) -> (.*)$",
+      "Version: $1 -> $2"
+    ],
+    [
+      "^目標版本：(.*)$",
+      "Target version: $1"
+    ],
+    [
+      "^將自動備份 (\\d+) 個既有檔案$",
+      "$1 existing file(s) will be backed up"
+    ],
+    [
+      "^(.+) \\[已覆寫\\]$",
+      "$1 [Overridden]"
+    ],
+    [
+      "^(.+) \\[沿用全域\\]$",
+      "$1 [Uses global defaults]"
+    ],
+    [
+      "^正在將 (.+) 移入封存資料夾$",
+      "Archiving $1"
+    ],
+    [
+      "^正在將 (.+) 移出封存資料夾$",
+      "Restoring $1 from the archive"
+    ],
+    [
+      "^已將 (.+) 移入封存資料夾$",
+      "Archived $1"
+    ],
+    [
+      "^已將 (.+) 移出封存資料夾$",
+      "Restored $1 from the archive"
+    ],
+    [
+      "^已更新共用底座 tools/_azu_base/ 至 (.+)$",
+      "Updated tools/_azu_base/ to $1"
+    ],
+    [
+      "^(.+) \\(([^()]+\\.md)\\)$",
+      "$(1) ($2)"
+    ],
+    [
+      "^尚未儲存（(.*)追蹤，按 Ctrl\\+S 預覽差異）$",
+      "Unsaved tracking changes ($1). Press Ctrl+S to preview."
+    ],
+    [
+      "^未翻譯字串（(\\d+)）$",
+      "Missing Strings ($1)"
+    ],
+    [
+      "^網頁互動工具（(\\d+)）$",
+      "Interactive Tools ($1)"
+    ],
+    [
+      "^建置與驗證指令（(\\d+)）$",
+      "Build & Test Commands ($1)"
+    ],
+    [
+      "^開發與協議指南（(\\d+)）$",
+      "Guides & Protocols ($1)"
+    ],
+    [
+      "^指南\\s+(.+)$",
+      "Guide $1"
+    ],
+    [
+      "^版本日誌：\\s*(.*)$",
+      "Release Log: $1"
+    ],
+    [
+      "^建議 Port：\\s*(\\d+)$",
+      "Suggested Port: $1"
+    ],
+    [
+      "^(\\d+)\\s*節$",
+      "$1"
+    ],
+    [
+      "^(.+?)\\s+Port 自動$",
+      "$1 · Port Auto"
+    ],
+    [
+      "^狀態：(.+)$",
+      "Status: $1"
+    ],
+    [
+      "^版本追蹤狀態：(.+)$",
+      "Tracking status: $1"
+    ],
+    [
+      "^基準\\s+(.+)$",
+      "Base $1"
+    ],
+    [
+      "^執行中\\s*\\(([^)]+)\\)$",
+      "Running ($1)"
+    ],
+    [
+      "^已完成\\s*\\(([^)]+)\\)$",
+      "Done ($1)"
+    ],
+    [
+      "^成功\\s*·\\s*(.+)$",
+      "Passed · $1"
+    ],
+    [
+      "^失敗\\s*\\(([^)]+)\\)\\s*·\\s*(.+)$",
+      "Failed ($1) · $2"
+    ],
+    [
+      "^失敗\\s*\\(([^)]+)\\)$",
+      "Failed ($1)"
+    ],
+    [
+      "^已停止\\s*·\\s*(.+)$",
+      "Stopped · $1"
+    ],
+    [
+      "^\\[執行中\\]\\s*(\\[\\d+\\]\\s*)執行全部單元測試(.*)$",
+      "[Running] $1Run All Unit Tests$2"
+    ],
+    [
+      "^\\[完成\\]\\s*(\\[\\d+\\]\\s*)執行全部單元測試(.*)$",
+      "[Done] $1Run All Unit Tests$2"
+    ],
+    [
+      "^\\[已完成\\]\\s*(\\[\\d+\\]\\s*)執行全部單元測試(.*)$",
+      "[Done] $1Run All Unit Tests$2"
+    ],
+    [
+      "^\\[失敗\\]\\s*(\\[\\d+\\]\\s*)執行全部單元測試(.*)$",
+      "[Failed] $1Run All Unit Tests$2"
+    ],
+    [
+      "^\\[待執行\\]\\s*(\\[\\d+\\]\\s*)執行全部單元測試(.*)$",
+      "[Idle] $1Run All Unit Tests$2"
+    ],
+    [
+      "^\\[已停止\\]\\s*(\\[\\d+\\]\\s*)執行全部單元測試(.*)$",
+      "[Stopped] $1Run All Unit Tests$2"
+    ],
+    [
+      "^\\[執行中\\]\\s*(\\[\\d+\\]\\s*)檢查最新發版日誌(.*)$",
+      "[Running] $1Check Latest Release Log$2"
+    ],
+    [
+      "^\\[完成\\]\\s*(\\[\\d+\\]\\s*)檢查最新發版日誌(.*)$",
+      "[Done] $1Check Latest Release Log$2"
+    ],
+    [
+      "^\\[已完成\\]\\s*(\\[\\d+\\]\\s*)檢查最新發版日誌(.*)$",
+      "[Done] $1Check Latest Release Log$2"
+    ],
+    [
+      "^\\[失敗\\]\\s*(\\[\\d+\\]\\s*)檢查最新發版日誌(.*)$",
+      "[Failed] $1Check Latest Release Log$2"
+    ],
+    [
+      "^\\[待執行\\]\\s*(\\[\\d+\\]\\s*)檢查最新發版日誌(.*)$",
+      "[Idle] $1Check Latest Release Log$2"
+    ],
+    [
+      "^\\[已停止\\]\\s*(\\[\\d+\\]\\s*)檢查最新發版日誌(.*)$",
+      "[Stopped] $1Check Latest Release Log$2"
+    ],
+    [
+      "^\\[執行中\\]\\s*(.+)$",
+      "[Running] $1"
+    ],
+    [
+      "^\\[完成\\]\\s*(.+)$",
+      "[Done] $1"
+    ],
+    [
+      "^\\[已完成\\]\\s*(.+)$",
+      "[Done] $1"
+    ],
+    [
+      "^\\[失敗\\]\\s*(.+)$",
+      "[Failed] $1"
+    ],
+    [
+      "^\\[待執行\\]\\s*(.+)$",
+      "[Idle] $1"
+    ],
+    [
+      "^\\[已停止\\]\\s*(.+)$",
+      "[Stopped] $1"
+    ],
+    [
+      "^已選取\\s*(\\[\\d+\\])\\s*(.+?)\\s*—\\s*按 Enter 執行 / Esc 取消$",
+      "Selected $1 $(2) — Enter to run / Esc to cancel"
+    ],
+    [
+      "^已選取\\s*(\\[\\d+\\])\\s*(.+?)\\s*—\\s*按 Enter 啟動 / Esc 取消$",
+      "Selected $1 $(2) — Enter to open / Esc to cancel"
+    ],
+    [
+      "^已選取\\s*(\\[\\d+\\])\\s*(.+?)（按 Enter 執行）$",
+      "Selected $1 $(2) (Enter to run)"
+    ],
+    [
+      "^已選取指南：(.+?)\\s*—\\s*按 Enter 閱讀 / Esc 取消$",
+      "Selected guide: $(1) — Enter to read / Esc to cancel"
+    ],
+    [
+      "^啟動\\s+(.+?)\\s+失敗：(.+)$",
+      "Failed to launch $(1): $2"
+    ],
+    [
+      "^讀取失敗：(.+)$",
+      "Load failed: $1"
+    ],
+    [
+      "^跳轉編號：(.+)$",
+      "Jump to: $1"
+    ],
+    [
+      "^同步自本機日誌\\s*(.+)$",
+      "Synced from local log $1"
+    ],
+    [
+      "^正在載入\\s+(.+?)\\s+日誌$",
+      "Loading log $(1)"
+    ],
+    [
+      "^正在啟動\\s+(.+)$",
+      "Starting $(1)"
+    ],
+    [
+      "^正在載入\\s+(.+)$",
+      "Loading $(1)"
+    ],
+    [
+      "^正在重新載入\\s+(.+)$",
+      "Reloading $(1)"
+    ],
+    [
+      "^正在同步\\s+(.+)$",
+      "Syncing $(1)"
+    ],
+    [
+      "^正在儲存\\s+(.+)$",
+      "Saving $1"
+    ],
+    [
+      "^正在建立\\s+(.+)$",
+      "Creating $1"
+    ],
+    [
+      "^正在改名為\\s+(.+)$",
+      "Renaming to $1"
+    ],
+    [
+      "^正在產生\\s+(.+?)\\s+啟動檔預覽…$",
+      "Generating $1 launcher preview..."
+    ],
+    [
+      "^正在將\\s+(.+?)\\s+(.+)$",
+      "Moving $1..."
+    ],
+    [
+      "^(.+?)\\s+目前內容與磁碟完全一致，無須儲存$",
+      "$1 matches disk; nothing to save"
+    ],
+    [
+      "^儲存版本日誌前差異比對：(.+)$",
+      "Review Log Changes: $1"
+    ],
+    [
+      "^確認儲存\\s+(.+)$",
+      "Confirm Save $1"
+    ],
+    [
+      "^已儲存\\s+(.+)$",
+      "Saved $1"
+    ],
+    [
+      "^已建立\\s+(.+?)\\s+日誌$",
+      "Created log $1"
+    ],
+    [
+      "^已改名為\\s+(.+)$",
+      "Renamed to $1"
+    ],
+    [
+      "^已加入\\s*(\\d+)\\s*個版本追蹤項目$",
+      "Added $1 tracked item(s)"
+    ],
+    [
+      "^已帶入\\s*(\\d+)\\s*筆 commit 草稿$",
+      "Inserted draft from $1 commit(s)"
+    ],
+    [
+      "^已產出快照\\s+(.+?)（(\\d+)\\s*項）$",
+      "Snapshot written: $1 ($2 items)"
+    ],
+    [
+      "^已設定封存資料夾為\\s+(.+)$",
+      "Archive folder set to $1"
+    ],
+    [
+      "^已將\\s+(.+?)\\s+(.+)$",
+      "Updated $1"
+    ],
+    [
+      "^(.+?)\\s+更新發佈$",
+      "$1 Release"
+    ],
+    [
+      "^_azu_base 已最新 \\((.+)\\)$",
+      "_azu_base up to date ($1)"
+    ],
+    [
+      "^_azu_base 可更新 \\((\\d+)\\s*檔\\)$",
+      "_azu_base update available ($1 files)"
+    ],
+    [
+      "^可更新 \\((\\d+)\\s*檔\\)$",
+      "Update ($1 files)"
+    ],
+    [
+      "^可導入\\s+(.+)$",
+      "Install $1"
+    ],
+    [
+      "^還原備份（(\\d+)\\s*份）…$",
+      "Restore backup ($1)..."
+    ],
+    [
+      "^(.+?)\\s+\\((\\d+)\\s*檔\\)$",
+      "$1 ($2 files)"
+    ],
+    [
+      "^目標專案尚未導入共用底座\\s+(.+?)（最新來源版號：(.+?)）。$",
+      "Target repo has not installed $1 yet (latest: $2)."
+    ],
+    [
+      "^共用底座\\s+(.+?)\\s+已為最新版本（(.+?)）。$",
+      "Shared base $1 is up to date ($2)."
+    ],
+    [
+      "^共用底座\\s+(.+?)\\s+已是最新（(.+?)）。$",
+      "Shared base $1 is up to date ($2)."
+    ],
+    [
+      "^共用底座有可用更新：(.+?)\\s*->\\s*(.+?)（共\\s*(\\d+)\\s*個檔案有差異）。$",
+      "Base update available: $1 -> $2 ($3 file(s) changed)."
+    ],
+    [
+      "^共用底座\\s+(.+?)\\s+有更新可用（目前：(.+?)，最新：(.+?)）。$",
+      "Update available for $1 (current: $2, latest: $3)."
+    ],
+    [
+      "^共用底座已更新至\\s+(.+)$",
+      "Shared base updated to $1"
+    ],
+    [
+      "^已更新共用底座 tools/_azu_base/ 至\\s+(.+)$",
+      "Updated tools/_azu_base/ to $1"
+    ],
+    [
+      "^共\\s*(\\d+)\\s*個專案的共用底座可更新$",
+      "$1 repo(s) have shared base updates available"
+    ],
+    [
+      "^已完成\\s*(\\d+)\\s*個專案底座同步$",
+      "Synced shared base for $1 repo(s)"
+    ],
+    [
+      "^已批次導入／更新\\s*(\\d+)\\s*個專案的共用底座至\\s+(.+)$",
+      "Batch synced $1 repo(s) to $2"
+    ],
+    [
+      "^一鍵導入／更新全部專案共用底座（共\\s*(\\d+)\\s*個專案）$",
+      "Batch Sync Shared Base ($1 repo(s))"
+    ],
+    [
+      "^確認同步全部\\s*(\\d+)\\s*個專案$",
+      "Confirm Sync All ($1)"
+    ],
+    [
+      "^儲存版本追蹤變更前差異比對（(.+?)）$",
+      "Review Tracking Changes ($1)"
+    ],
+    [
+      "^套用工具模板預覽：(.+)$",
+      "Scaffold Tool Diff Preview: $1"
+    ],
+    [
+      "^補建啟動檔差異預覽：(.+)$",
+      "Create Launcher Diff Preview: $1"
+    ],
+    [
+      "^還原備份差異預覽：(.+)$",
+      "Restore Backup Diff Preview: $1"
+    ],
+    [
+      "^已帶入\\s+(.+?)\\s+設定$",
+      "Loaded $1 into form"
+    ],
+    [
+      "^已建立\\s+(.+)$",
+      "Created $1"
+    ],
+    [
+      "^已更新\\s+(.+)$",
+      "Updated $1"
+    ],
+    [
+      "^已套用工具模板：(.+)$",
+      "Scaffolded tool: $1"
+    ],
+    [
+      "^已還原備份：(.+)$",
+      "Restored backup: $1"
+    ],
+    [
+      "^已從\\s+(.+?)\\s+還原\\s*(\\d+)\\s*個檔案$",
+      "Restored $2 file(s) from $1"
+    ],
+    [
+      "^已在背景啟動\\s+(.+?)（PID\\s*(\\d+)）$",
+      "Launched $1 in background (PID $2)"
+    ],
+    [
+      "^Port (\\d+) 已被 (.+?) 使用，建議改用 (\\d+)$",
+      "Port $1 is used by $2; suggested: $3"
+    ],
+    [
+      "^已使用：(.+)$",
+      "In use: $1"
+    ],
+    [
+      "^將覆寫既有工具 (.+?)（寫入前會顯示差異並自動備份）$",
+      "Will overwrite $1 (diff preview & backup before write)"
+    ],
+    [
+      "^工具 (.+?) 已存在（未勾選覆寫時僅同步底座、略過工具檔）$",
+      "Tool $1 exists (unchecked overwrite syncs base only)"
+    ],
+    [
+      "^尚未儲存（(.+)）$",
+      "Unsaved ($1)"
+    ],
+    [
+      "^\\+(\\d+)\\s*加入$",
+      "+$1 track"
+    ],
+    [
+      "^-(\\d+)\\s*取消$",
+      "-$1 untrack"
+    ],
+    [
+      "^加入：(.+)$",
+      "Track: $1"
+    ],
+    [
+      "^取消：(.+)$",
+      "Untrack: $1"
+    ],
+    [
+      "^將異動\\s*(\\d+)\\s*檔\\s*(.+)$",
+      "$1 file(s) changed $2"
+    ],
+    [
+      "^異動\\s*(\\d+)\\s*檔\\s*(.+)$",
+      "$1 file(s) changed $2"
+    ],
+    [
+      "^新增\\s*(\\d+)\\s*檔\\s*(.+)$",
+      "$1 file(s) added $2"
+    ],
+    [
+      "^將自動備份\\s*(\\d+)\\s*檔$",
+      "Auto-backup $1 file(s)"
+    ],
+    [
+      "^略過既有\\s*(\\d+)\\s*檔$",
+      "Skipped $1 existing file(s)"
+    ],
+    [
+      "^（共\\s*(\\d+)\\s*項）$",
+      "($1 items)"
+    ],
+    [
+      "^）$",
+      ")"
+    ],
+    [
+      "^工具\\s+(.+)$",
+      "Tool $1"
+    ],
+    [
+      "^改為\\s*(.+)$",
+      "Set to $1"
+    ],
+    [
+      "^發版日誌\\s*\\((\\d+)\\)$",
+      "Release Logs ($1)"
+    ],
+    [
+      "^版本追蹤\\s*\\((\\d+)\\)$",
+      "Version Tracking ($1)"
+    ],
+    [
+      "^目前專案\\s*(.+?)\\s*尚未建立 AZUSTOCK GitHub Actions Workflow，要從哪種範本快速開始？$",
+      "No AZUSTOCK GitHub Actions workflow was found in $1. Choose a template to get started:"
+    ],
+    [
+      "^來源語言：(.+)$",
+      "Source: $1"
+    ],
+    [
+      "^對照／編輯目標：(.+)$",
+      "Target / Edit: $1"
+    ],
+    [
+      "^(.+?)\\s+顯示文字$",
+      "$1 Display Text"
+    ],
+    [
+      "^\\[沿用\\s+([A-Za-z0-9_-]+)\\]\\s*(.*)$",
+      "[Fallback $1] $2"
+    ],
+    [
+      "^([a-z0-9_-]+)\\s*\\(留空回退\\)$",
+      "$1 (blank fallback)"
+    ],
+    [
+      "^此專案已自動橋接 \\.\\./azu-workflows（最新來源版號：(.+?)），免安裝 _azu_base/，更新 azu-workflows 即自動生效。$",
+      "This project dynamically bridges ../azu-workflows (latest: $1); no _azu_base/ install needed — updates apply automatically."
+    ],
+    [
+      "^跟隨共用預設（目前：(.+?)）$",
+      "Follow Shared Default (current: $1)"
+    ],
+    [
+      "^自動：觸發推送者 \\(github\\.actor，Bot 時退回 (.+?)\\)$",
+      "Auto: Pusher (github.actor; falls back to $1 for bots)"
+    ],
+    [
+      "^自動：(.+)$",
+      "Auto: $1"
+    ],
+    [
+      "^共用預設：(.+)$",
+      "Shared default: $1"
+    ],
+    [
+      "^有 (\\d+) 個已追蹤專案與最新模板有差異，建議點擊「預覽差異」或「Sync」同步更新。$",
+      "$1 tracked repo(s) differ from the latest templates — click Preview diff or Sync to update."
+    ],
+    [
+      "^一鍵安全修復已勾選\\s*\\((\\d+)\\)$",
+      "Safe Auto-Fix Selected ($1)"
+    ],
+    [
+      "^總檔案：(\\d+)$",
+      "Total: $1"
+    ],
+    [
+      "^錯誤：(\\d+)$",
+      "Errors: $1"
+    ],
+    [
+      "^警告：(\\d+)$",
+      "Warnings: $1"
+    ],
+    [
+      "^提示：(\\d+)$",
+      "Info: $1"
+    ],
+    [
+      "^正常：(\\d+)$",
+      "Clean: $1"
+    ],
+    [
+      "^可自動修復：(\\d+)$",
+      "Auto-fixable: $1"
+    ],
+    [
+      "^掃描完成：共\\s*(\\d+)\\s*檔，錯誤\\s*(\\d+)、警告\\s*(\\d+)$",
+      "Scan complete: $1 file(s), $2 error(s), $3 warning(s)"
+    ],
+    [
+      "^已修復\\s*(\\d+)\\s*個檔案（備份於\\s*(.+?)）$",
+      "Fixed $1 file(s) (backup: $2)"
+    ]
+  ],
+  "shared_ui_ja": {
+    "toolPrefix": "ツール ",
+    "guidePrefix": "ガイド ",
+    "guideLoading": "ガイドを読み込み中…",
+    "guideEmpty": "# ガイドはありません",
+    "guideFailed": "ガイドの読み込みに失敗：",
+    "loading": "読み込み中",
+    "loadingTool": "ツールを読み込み中",
+    "processing": "処理中",
+    "loadingData": "データを読み込み中",
+    "requestFailed": "リクエストに失敗しました",
+    "diffNoChanges": "ディスク上の内容と一致しています",
+    "diffEmpty": "差分はありません",
+    "diffTitle": "差分プレビュー",
+    "saveDiffTitle": "保存前に変更を確認",
+    "confirmSave": "保存する",
+    "cancelKeepStaged": "キャンセル（一時保存を維持）",
+    "close": "閉じる",
+    "nothingToSave": "ディスク上の内容と一致しています。",
+    "status_added": "追加",
+    "status_modified": "変更",
+    "status_deleted": "削除",
+    "status_unchanged": "変更なし",
+    "diffSubtitle": "{count} ファイルに変更 (+{added} / -{removed})。キャンセルすると一時保存を維持します"
+  }
+}
