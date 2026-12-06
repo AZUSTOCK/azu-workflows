@@ -4,7 +4,7 @@
 
 Reusable GitHub Actions workflows, a universal log-driven release & version engine, and a zero-dependency local GUI tools hub built for `AZUSTOCK` repositories and any external GitHub project.
 
-![Discord Release Pview](docs/discord-release-preview.svg)
+![Discord Release Preview](docs/discord-release-preview.svg)
 
 ## Features
 
@@ -21,6 +21,7 @@ Reusable GitHub Actions workflows, a universal log-driven release & version engi
 | `.github/workflows/reusable-discord-release.yml` | Formats and sends Discord Release Embeds with per-repo overrides and `author_mode`. |
 | `.github/workflows/reusable-pages-deploy.yml` | Builds, verifies, caches, and deploys static sites to GitHub Pages. |
 | `.github/workflows/reusable-pypi-publish.yml` | Tests, syncs `__version__`, builds sdist/wheel, verifies archives, and prepares PyPI OIDC publish. |
+| `.github/workflows/reusable-python-ci.yml` | Runs Python syntax compile check, text/encoding gate, repo guard, and unit tests. |
 
 ## Quick Start (GitHub Actions)
 
@@ -58,18 +59,18 @@ jobs:
       DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
 ```
 
-More templates are available under [examples/](https://www.google.com/search?q=examples/).
+More templates are available under [`examples/`](examples/).
 
 ## Release Artifacts
 
 Every GitHub Release provides three ways to adopt `azu-workflows`:
 - **GitHub Actions only (no download)**: Reference `uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-*.yml@<tag>` directly.
-- **External Local Tools Bundle (`azu-workflows-local-tools-<tag>.zip`)**: Clean standalone package containing the Hub, Setup Wizard, Embed Studio, Version & Log Studio, EXIF Inspector, and bilingual guides (excludes internal tests and maintainer-only tools).
-- **Full Source (`Source code (zip)`)**: Complete repository including unit tests (`tests/`) and maintainer utilities.
+- **External Local Tools Bundle (`azu-workflows-local-tools-<tag>.zip`)**: Standalone package wrapped in a versioned folder with pre-filtered Hub config, Setup Wizard, Embed Studio, Version & Log Studio, EXIF Inspector, Text Inspector, Repository Guard, Image Tool, WebP Converter, and bilingual guides (excludes internal tests and maintainer-only tools).
+- **Release Source (`Source code (zip)`)**: Slim Git archive exported via `.gitattributes` `export-ignore` (Hub automatically hides omitted maintainer cards at runtime). For full source including `tests/` and maintainer utilities, clone the repository with `git clone`.
 
 ## Local Tools Hub
 
-Requires **Python 3.9+** (pure stdlib core). Launch `azu_hub.bat` or run:
+Requires **Python 3.9+** (pure stdlib core; optional extras in `requirements-optional.txt`). Launch `azu_hub.bat` (Windows) / `./azu_hub.sh` (macOS/Linux) or run:
 
 ```bash
 python -m tools.project_hub
@@ -77,13 +78,17 @@ python -m tools.project_hub
 
 | Tool | Launcher | Summary |
 | :--- | :--- | :--- |
-| **Workflow Setup Wizard** | `init_workflow.bat` | Generate, diff-preview, write, and one-click sync `.github/workflows/*.yml` across local repos with live YAML + Discord preview. |
-| **Discord Embed Studio** | `embed_studio.bat` | Visually edit `scripts/discord_embed_config.json` (status palette, layout, pre-release rules, default `author_mode`). |
-| **Version & Log Studio** | `azu_version_log.bat` | 4-tab workspace (`Logs`, `Tracking`, `Embed Style`, `Workflow Setup`) with live Markdown TOC, Discord preview, and `hidden` draft guard. |
+| **Workflow Setup Wizard** | `init_workflow.bat` / `.sh` | Generate, diff-preview, write, and one-click sync `.github/workflows/*.yml` across local repos with live YAML + Discord preview. |
+| **Discord Embed Studio** | `embed_studio.bat` / `.sh` | Visually edit `scripts/discord_embed_config.json` (status palette, layout, pre-release rules, default `author_mode`). |
+| **Version & Log Studio** | `azu_version_log.bat` / `.sh` | 4-tab workspace (`Logs`, `Tracking`, `Embed Style`, `Workflow Setup`) with live Markdown TOC, Discord preview, and `hidden` draft guard. |
 | **EXIF Inspector** | Via Hub | Browse local image folders, filter by path/filename, inspect metadata, and strip EXIF cleanly. |
 | **Text & Encoding Inspector** | Via Hub / CLI | Scan text, Markdown, and JSON for NUL bytes, mixed UTF-16, U+FFFD mojibake, BOM, and unclosed fences with backup-protected auto-fix. |
+| **Image Crop & Resize Tool** | Via Hub | Pure offline in-browser image cropping, aspect-ratio locking, resizing, and PNG/JPG/WebP export with JSON preset import/export. |
+| **WebP Batch Converter** | Via Hub | Multi-core batch PNG/JPG/JPEG to WebP converter with `_ori` original protection, copyright EXIF support, and pre-overwrite backups. |
+| **Repository Guard** | Via Hub / CLI | Scan tracked or local files for backups, `.env`/keys, secret patterns, large files, and customizable multi-pattern forbidden filenames (e.g. `*_ori.*`, `*_raw.*`, `*.psd`). |
+| **Shared Library** | Via Hub / CLI | Browse shared Python/JS utility modules with single-file/ZIP download, dynamic bridge (`azu_bridge.py`), `path_map` vendoring, and diff-gated multi-repo sync. |
 
-See [Local Tools Guide (EN)](https://www.google.com/search?q=tools/GUIDE.md) | [本機工具指南 (繁體中文)](https://www.google.com/search?q=tools/GUIDE.zh-Hant.md) for shortcuts and detailed usage.
+See [Local Tools Guide (EN)](tools/GUIDE.md) | [本機工具指南 (繁體中文)](tools/GUIDE.zh-Hant.md) for shortcuts and detailed usage.
 
 ## Testing
 
@@ -93,4 +98,4 @@ python -m tests.run_tests
 
 ## License
 
-Released under the [MIT License](https://www.google.com/search?q=LICENSE).
+Released under the [MIT License](LICENSE).

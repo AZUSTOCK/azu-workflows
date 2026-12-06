@@ -28,29 +28,54 @@ import tool_runtime  # noqa: E402
 TOOL_ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
 BACKUP_PREFIX = "scaffolder_"
 
+try:
+    import shared_lib as _shared_lib  # noqa: E402
+except ImportError:
+    try:
+        from tools import shared_lib as _shared_lib  # type: ignore[no-redef] # noqa: E402
+    except ImportError:
+        _shared_lib = None  # type: ignore[assignment]
+
 BASE_ASSET_FILES = (
-    "tool_runtime.py",
-    "diff_utils.py",
-    "json_utils.py",
-    "backup_store.py",
-    "base_ui.css",
-    "shared_ui.js",
-    "diff_ui.js",
-    "svgs.json",
-    "i18n_packs.json",
+    _shared_lib.BASE_ASSET_FILES
+    if _shared_lib is not None
+    else (
+        "atomic_io.py",
+        "tool_runtime.py",
+        "diff_utils.py",
+        "json_utils.py",
+        "backup_store.py",
+        "base_ui.css",
+        "shared_ui.js",
+        "diff_ui.js",
+        "svgs.json",
+        "i18n_packs.json",
+    )
 )
 
-OPTIONAL_PACKS: dict[str, tuple[str, ...]] = {
-    "build_cache": ("build_cache.py",),
-    "frontend_bundle": ("bundle_frontend.py",),
-    "markdown_ui": ("markdown.js",),
-    "i18n_studio": ("i18n_studio.py", "i18n_studio.html"),
-    "exif_inspector": ("exif_inspector.py", "exif_inspector.html"),
-    "text_inspector": ("text_inspector.py", "text_inspector.html"),
-}
+OPTIONAL_PACKS: dict[str, tuple[str, ...]] = (
+    dict(_shared_lib.OPTIONAL_PACKS)
+    if _shared_lib is not None
+    else {
+        "build_cache": ("build_cache.py",),
+        "markdown_code": ("markdown_code.py",),
+        "path_utils": ("path_utils.py",),
+        "azu_bridge": ("azu_bridge_template.py",),
+        "frontend_bundle": ("bundle_frontend.py",),
+        "markdown_ui": ("markdown.js",),
+        "i18n_studio": ("i18n_studio.py", "i18n_studio.html"),
+        "exif_inspector": ("exif_inspector.py", "exif_inspector.html"),
+        "text_inspector": ("text_inspector.py", "text_inspector.html"),
+        "image_tool": ("image_tool.py", "image_tool.html"),
+        "webp_converter": ("webp_converter.py", "webp_converter.html"),
+        "repo_guard": ("repo_guard.py", "repo_guard.html"),
+    }
+)
 
 
 def _sha256_short(text: str) -> str:
+    if _shared_lib is not None:
+        return _shared_lib.sha256_short(text)
     norm = text.replace("\r\n", "\n").replace("\r", "\n")
     return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:12]
 
@@ -59,7 +84,7 @@ def _resolve_target_dir(target_dir: Path | str) -> Path:
     """Resolve and validate that target_dir is an existing directory."""
     target = Path(target_dir).expanduser().resolve()
     if not target.is_dir():
-        raise FileNotFoundError(f"目標專案目錄不存在：{target}")
+        raise FileNotFoundError(f"Target project directory not found: {target}")
     return target
 
 
@@ -69,6 +94,8 @@ def _make_version_engine(target: Path, wf_root: Path = WF_ROOT) -> VersionLogEng
 
 def get_latest_azu_base_version(wf_root: Path = WF_ROOT) -> str:
     """Resolve the current version label of tools/_azu_base from azu-workflows."""
+    if _shared_lib is not None:
+        return _shared_lib.get_latest_library_version(wf_root)
     root = Path(wf_root).resolve()
     try:
         vinfo = tool_runtime.resolve_repo_versions(
@@ -85,12 +112,14 @@ def get_latest_azu_base_version(wf_root: Path = WF_ROOT) -> str:
 
 def has_dynamic_azu_bridge(target_dir: Path | str, wf_root: Path = WF_ROOT) -> bool:
     """Return True if target_dir is azu-workflows itself or dynamically bridges ../azu-workflows."""
+    if _shared_lib is not None:
+        return _shared_lib.has_dynamic_bridge(target_dir, wf_root)
     tp = Path(target_dir).expanduser().resolve()
     if tp == Path(wf_root).expanduser().resolve():
         return True
-    bridge_file = tp / "tools" / "common" / "version_bridge.py"
-    if bridge_file.is_file():
-        return True
+    for rel in ("tools/common/version_bridge.py", "tools/common/azu_bridge.py", "tools/azu_bridge.py"):
+        if (tp / rel).is_file():
+            return True
     return False
 
 
@@ -108,6 +137,8 @@ def read_target_azu_base_manifest(target_dir: Path | str) -> dict:
 
 def build_azu_base_files(wf_root: Path = WF_ROOT, *, packs: list[str] | tuple[str, ...] | None = None) -> dict[str, str]:
     """Return the vendored tools/_azu_base/* file map (with deterministic manifest.json) synced from azu-workflows."""
+    if _shared_lib is not None:
+        return _shared_lib.build_base_files_for_packs(wf_root, packs=packs)
     root = Path(wf_root).resolve()
     src_tools = root / "tools"
     files: dict[str, str] = {
@@ -142,6 +173,8 @@ def build_azu_base_files(wf_root: Path = WF_ROOT, *, packs: list[str] | tuple[st
 
 def _backup_existing_files(target: Path, rel_paths: list[str]) -> str | None:
     """Backup existing files before overwriting into .azu-backups/scaffolder_<ts>/."""
+    if _shared_lib is not None:
+        return _shared_lib.backup_files(target, rel_paths, prefix=BACKUP_PREFIX, keep=5)
     existing = [rel for rel in rel_paths if (target / rel).is_file()]
     if not existing:
         return None
@@ -183,11 +216,11 @@ def _plan_hub_config_update(
             "id": clean_id,
             "num": next_num,
             "name": clean_name,
-            "tag": tag or "工具",
+            "tag": tag or "Tool",
             "mode": "subprocess",
             "module": f"tools.{clean_id}.{clean_id}",
             "port": int(port or 8780),
-            "desc": desc or f"{clean_name} 本機互動工具",
+            "desc": desc or f"{clean_name} local interactive tool",
             "paths": [f"tools/{clean_id}"],
         })
         return json.dumps(hcfg, ensure_ascii=False, indent=2) + "\n"
@@ -243,9 +276,9 @@ if __name__ == "__main__":
 
 
 def _render_custom_tool_html(tool_id: str, name: str, desc: str) -> str:
-    safe_desc = desc or "在此撰寫客製化互動功能；樣式、深淺色、SVG 圖示、Toast、Loading 與智慧關閉均由共用底座自動提供。"
+    safe_desc = desc or "Write custom interactive workflows here; styling, themes, SVG icons, toast, loading, and auto-close are provided by the shared base."
     tpl = """<!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -256,27 +289,27 @@ def _render_custom_tool_html(tool_id: str, name: str, desc: str) -> str:
   <header class="azu-topbar">
     <div class="azu-row">
       <strong style="font-size:15px;">__NAME__</strong>
-      <span class="azu-pill" id="toolVersionPill">工具 …</span>
-      <span class="azu-pill warn" id="dirtyPill" style="display:none;">尚未儲存（暫存中）</span>
+      <span class="azu-pill" id="toolVersionPill">Tool ...</span>
+      <span class="azu-pill warn" id="dirtyPill" style="display:none;">Unsaved (staged)</span>
     </div>
     <div class="azu-row">
-      <button type="button" class="azu-btn small" id="themeBtn"><span data-svg="sun"></span><span>深／淺色</span></button>
-      <button type="button" class="azu-btn small danger" id="closeBtn"><span data-svg="x"></span><span>關閉工具</span></button>
+      <button type="button" class="azu-btn small" id="themeBtn"><span data-svg="sun"></span><span>Theme</span></button>
+      <button type="button" class="azu-btn small danger" id="closeBtn"><span data-svg="x"></span><span>Close Tool</span></button>
     </div>
   </header>
 
   <main class="azu-main">
     <section class="azu-card">
-      <h2>客製功能工作區</h2>
+      <h2>Custom Workspace</h2>
       <p style="margin:0 0 12px;color:var(--muted);">__DESC__</p>
       <div class="azu-field">
-        <label for="customInput">範例輸入</label>
-        <input id="customInput" class="azu-input" placeholder="輸入任意內容測試後端 API…" />
+        <label for="customInput">Sample Input</label>
+        <input id="customInput" class="azu-input" placeholder="Enter any text to test the backend API..." />
       </div>
       <div class="azu-row">
-        <button type="button" class="azu-btn primary" id="runActionBtn"><span data-svg="sparkle"></span><span>執行自訂動作</span></button>
+        <button type="button" class="azu-btn primary" id="runActionBtn"><span data-svg="sparkle"></span><span>Run Custom Action</span></button>
       </div>
-      <pre id="resultBox" style="margin:12px 0 0;padding:10px;border-radius:8px;background:var(--panel-2);border:1px solid var(--border);font-size:12px;overflow:auto;">等待執行…</pre>
+      <pre id="resultBox" style="margin:12px 0 0;padding:10px;border-radius:8px;background:var(--panel-2);border:1px solid var(--border);font-size:12px;overflow:auto;">Ready...</pre>
     </section>
   </main>
 
@@ -286,7 +319,7 @@ def _render_custom_tool_html(tool_id: str, name: str, desc: str) -> str:
     };
     document.getElementById('closeBtn').onclick = async () => {
       try { await fetch('/api/shutdown', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch {}
-      document.body.innerHTML = '<div style="padding:32px;">已安全關閉工具，可關閉此分頁。</div>';
+      document.body.innerHTML = '<div style="padding:32px;">Tool stopped safely. You may close this tab.</div>';
     };
     const inputEl = document.getElementById('customInput');
     const dirtyPill = document.getElementById('dirtyPill');
@@ -298,11 +331,11 @@ def _render_custom_tool_html(tool_id: str, name: str, desc: str) -> str:
     if (window.AzuSaveGuard) {
       window.AzuSaveGuard.bindCtrlS(() => {
         window.AzuSaveGuard.confirmAndSave({
-          title: '儲存前差異比對預覽',
+          title: 'Diff Preview Before Saving',
           files: [{ rel_path: 'draft.txt', old_text: saveTracker ? saveTracker.getCleanSnapshot() : '', new_text: inputEl.value }],
           onConfirm: async () => {
             if (saveTracker) saveTracker.markClean();
-            if (window.azuToast) window.azuToast('已確認儲存');
+            if (window.azuToast) window.azuToast('Save confirmed');
           },
         });
       });
@@ -310,11 +343,11 @@ def _render_custom_tool_html(tool_id: str, name: str, desc: str) -> str:
     document.getElementById('runActionBtn').onclick = async () => {
       try {
         const text = document.getElementById('customInput').value;
-        const d = await window.azuFetch('/api/action', { method: 'POST', body: { text }, label: '執行自訂動作' });
+        const d = await window.azuFetch('/api/action', { method: 'POST', body: { text }, label: 'Run Custom Action' });
         const result = document.getElementById('resultBox');
         result.translate = false;
         result.textContent = JSON.stringify(d, null, 2);
-        if (window.azuToast) window.azuToast('執行完成');
+        if (window.azuToast) window.azuToast('Action completed');
       } catch {}
     };
   </script>
@@ -335,7 +368,7 @@ def build_new_tool_scaffold(
 ) -> dict[str, str]:
     clean_id = str(tool_id or "").strip().lower()
     if not TOOL_ID_RE.match(clean_id):
-        raise ValueError("tool_id 必須為小寫英文開頭，僅含小寫英數與底線（2–41 字元），例如 my_tool。")
+        raise ValueError("tool_id must start with a lowercase letter and contain only lowercase letters, digits, and underscores (2-41 chars), e.g. my_tool.")
     clean_name = str(name or clean_id).strip()
     files = build_azu_base_files(wf_root)
     files[f"tools/{clean_id}/__init__.py"] = ""
@@ -354,7 +387,7 @@ def preview_scaffold_tool(
     name: str,
     *,
     desc: str = "",
-    tag: str = "工具",
+    tag: str = "Tool",
     port: int = 8780,
     include_bat: bool = True,
     overwrite_base: bool = True,
@@ -425,7 +458,7 @@ def preview_sync_azu_base(target_dir: Path | str, *, wf_root: Path = WF_ROOT, pa
         if rel in expected:
             fobj["before_text"] = disk_p.read_text(encoding="utf-8", errors="ignore") if disk_p.is_file() else ""
             fobj["after_text"] = expected[rel]
-    current_ver = str(manifest.get("base_version") or ("舊版（無 manifest）" if (target / "tools" / "_azu_base").is_dir() else "尚未導入"))
+    current_ver = str(manifest.get("base_version") or ("Legacy (no manifest)" if (target / "tools" / "_azu_base").is_dir() else "Not installed"))
     latest_ver = get_latest_azu_base_version(wf_root)
     changed_set = set(report["changed_files"])
     will_backup = [rel for rel in expected if rel in changed_set and (target / rel).is_file()]
@@ -485,6 +518,8 @@ def sync_azu_base_to_project(target_dir: Path | str, *, wf_root: Path = WF_ROOT,
 
 def list_scaffolder_backups(target_dir: Path | str) -> list[dict]:
     """List scaffolder backup snapshots under <target>/.azu-backups/scaffolder_* newest first."""
+    if _shared_lib is not None:
+        return _shared_lib.list_backups(target_dir, prefix=BACKUP_PREFIX)
     target = Path(target_dir).expanduser().resolve()
     broot = target / ".azu-backups"
     if not broot.is_dir():
@@ -512,16 +547,18 @@ def list_scaffolder_backups(target_dir: Path | str) -> list[dict]:
 def _resolve_backup_dir(target: Path, backup_id: str) -> Path:
     bid = str(backup_id or "").strip()
     if not bid or "/" in bid or "\\" in bid or not bid.startswith(BACKUP_PREFIX):
-        raise ValueError(f"無效的備份名稱：{backup_id}")
+        raise ValueError(f"Invalid backup ID: {backup_id}")
     bdir = (target / ".azu-backups" / bid).resolve()
     bdir.relative_to((target / ".azu-backups").resolve())
     if not bdir.is_dir():
-        raise FileNotFoundError(f"找不到備份資料夾：{bid}")
+        raise FileNotFoundError(f"Backup directory not found: {bid}")
     return bdir
 
 
 def preview_restore_backup(target_dir: Path | str, backup_id: str) -> dict:
     """Preview unified diff between current target files and a scaffolder backup snapshot."""
+    if _shared_lib is not None:
+        return _shared_lib.preview_restore_backup(target_dir, backup_id, prefix=BACKUP_PREFIX)
     target = Path(target_dir).expanduser().resolve()
     bdir = _resolve_backup_dir(target, backup_id)
     expected: dict[str, str] = {}
@@ -540,6 +577,8 @@ def preview_restore_backup(target_dir: Path | str, backup_id: str) -> dict:
 
 def restore_scaffolder_backup(target_dir: Path | str, backup_id: str) -> dict:
     """Restore files from a scaffolder backup snapshot back into the target project."""
+    if _shared_lib is not None:
+        return _shared_lib.restore_backup(target_dir, backup_id, prefix=BACKUP_PREFIX, keep=5)
     target = Path(target_dir).expanduser().resolve()
     bdir = _resolve_backup_dir(target, backup_id)
     restored: list[str] = []
@@ -573,7 +612,7 @@ def register_tool_tracking(
     clean_id = str(tool_id or "").strip()
     tool_dir = target / "tools" / clean_id
     if not clean_id or not tool_dir.is_dir():
-        raise FileNotFoundError(f"找不到工具目錄：tools/{clean_id}")
+        raise FileNotFoundError(f"Tool directory not found: tools/{clean_id}")
     clean_name = str(name or clean_id.replace("_", " ").title()).strip()
 
     eng = _make_version_engine(target, wf_root)
@@ -608,7 +647,7 @@ def _build_tool_bat_content(target: Path, clean_id: str) -> tuple[str, str]:
     tool_dir = (target / "tools" / clean_id).resolve()
     tool_dir.relative_to(target)
     if not clean_id or not tool_dir.is_dir():
-        raise FileNotFoundError(f"找不到工具目錄：tools/{clean_id}")
+        raise FileNotFoundError(f"Tool directory not found: tools/{clean_id}")
     py_candidates = sorted(p.stem for p in tool_dir.glob("*.py") if p.name != "__init__.py")
     mod_stem = clean_id if clean_id in py_candidates else (py_candidates[0] if py_candidates else clean_id)
     bat_rel = f"tools/{clean_id}/start_{clean_id}.bat"
@@ -742,7 +781,7 @@ def launch_project_tool(target_dir: Path | str, tool_id: str) -> dict:
     tool_dir = (target / "tools" / clean_id).resolve()
     tool_dir.relative_to(target)
     if not tool_dir.is_dir():
-        raise FileNotFoundError(f"找不到工具目錄：tools/{clean_id}")
+        raise FileNotFoundError(f"Tool directory not found: tools/{clean_id}")
 
     bat_args = _parse_bat_launch_args(tool_dir)
     if bat_args:
@@ -751,7 +790,7 @@ def launch_project_tool(target_dir: Path | str, tool_id: str) -> dict:
     else:
         py_candidates = sorted(p.stem for p in tool_dir.glob("*.py") if p.name != "__init__.py")
         if not py_candidates:
-            raise FileNotFoundError(f"tools/{clean_id}/ 下找不到可執行的 .py 入口檔")
+            raise FileNotFoundError(f"No runnable .py entry file found under tools/{clean_id}/")
         mod_stem = None
         for cand in (f"{clean_id}_web", clean_id):
             if cand in py_candidates:
@@ -786,8 +825,8 @@ def launch_project_tool(target_dir: Path | str, tool_id: str) -> dict:
         if rc is not None:
             log_fp.seek(0)
             out = log_fp.read(1200).decode("utf-8", errors="replace").strip()
-            snippet = out.splitlines()[-1] if out else "無輸出（可能為非網頁 CLI 腳本或缺少啟動參數）"
-            raise RuntimeError(f"工具啟動後立即結束 (exit={rc})：{snippet}")
+            snippet = out.splitlines()[-1] if out else "No output (may be a non-web CLI script or missing arguments)"
+            raise RuntimeError(f"Tool exited immediately (exit={rc}): {snippet}")
     finally:
         log_fp.close()
 
@@ -805,7 +844,7 @@ def scaffold_tool_to_project(
     name: str,
     *,
     desc: str = "",
-    tag: str = "工具",
+    tag: str = "Tool",
     port: int = 8780,
     include_bat: bool = True,
     overwrite_base: bool = True,
@@ -876,7 +915,7 @@ def scaffold_tool_to_project(
 
 
 def list_project_tools(target_dir: Path | str, *, wf_root: Path = WF_ROOT) -> dict:
-    """掃描目標專案 tools/ 下已建立的工具清單、個別版本、Port 使用情形、備份清單與底座更新狀態。"""
+    """Scan existing tools under target/tools/, their versions, ports, backups, and base update status."""
     target = _resolve_target_dir(target_dir)
     tools_dir = target / "tools"
     base_dir = tools_dir / "_azu_base"
@@ -884,12 +923,12 @@ def list_project_tools(target_dir: Path | str, *, wf_root: Path = WF_ROOT) -> di
     uses_dynamic_bridge = (not has_base) and has_dynamic_azu_bridge(target, wf_root)
     latest_base_version = get_latest_azu_base_version(wf_root)
     manifest = read_target_azu_base_manifest(target)
-    current_base_version = str(manifest.get("base_version") or ("舊版（無 manifest）" if has_base else ""))
+    current_base_version = str(manifest.get("base_version") or ("Legacy (no manifest)" if has_base else ""))
 
     base_outdated = False
     base_changed_files: list[str] = []
     if has_base:
-        diff_res = diff_utils.diff_file_map(target, build_azu_base_files(wf_root))
+        diff_res = diff_utils.diff_file_map(target, build_azu_base_files(wf_root, packs=manifest.get("packs") or []))
         base_outdated = bool(diff_res["has_changes"])
         base_changed_files = list(diff_res["changed_files"])
 
@@ -959,7 +998,7 @@ def list_project_tools(target_dir: Path | str, *, wf_root: Path = WF_ROOT) -> di
             items.append({
                 "id": child.name,
                 "name": str(hm.get("name") or (tracked or {}).get("name") or child.name.replace("_", " ").title()),
-                "tag": str(hm.get("tag") or "工具"),
+                "tag": str(hm.get("tag") or "Tool"),
                 "desc": str(hm.get("desc") or ""),
                 "port": final_port,
                 "rel_dir": rel_dir,
@@ -1024,11 +1063,13 @@ def check_all_tracked_bases(repos: list[dict], *, wf_root: Path = WF_ROOT) -> di
         has_base = (tp / "tools" / "_azu_base").is_dir()
         uses_bridge = (not has_base) and has_dynamic_azu_bridge(tp, wf_root)
         manifest = read_target_azu_base_manifest(tp) if has_base else {}
-        cur_ver = str(manifest.get("base_version") or ("舊版（無 manifest）" if has_base else ("動態橋接 (../azu-workflows)" if uses_bridge else "尚未導入")))
+        cur_ver = str(manifest.get("base_version") or ("Legacy (no manifest)" if has_base else ("Dynamic bridge (../azu-workflows)" if uses_bridge else "Not installed")))
         changed_count = 0
         outdated = False
         if has_base:
-            d = diff_utils.diff_file_map(tp, expected)
+            repo_packs = manifest.get("packs") if isinstance(manifest.get("packs"), list) else []
+            repo_expected = build_azu_base_files(wf_root, packs=repo_packs) if repo_packs else expected
+            d = diff_utils.diff_file_map(tp, repo_expected)
             outdated = bool(d["has_changes"])
             changed_count = int(d["changed_count"])
             if outdated:
@@ -1069,7 +1110,13 @@ def preview_sync_all_bases(repos: list[dict], *, wf_root: Path = WF_ROOT) -> dic
         tp = Path(tdir).expanduser()
         if not tp.is_dir():
             continue
-        diff_res = diff_utils.diff_file_map(tp, expected)
+        has_base = (tp / "tools" / "_azu_base").is_dir()
+        if (not has_base) and has_dynamic_azu_bridge(tp, wf_root):
+            continue
+        repo_manifest = read_target_azu_base_manifest(tp) if has_base else {}
+        repo_packs = repo_manifest.get("packs") if isinstance(repo_manifest.get("packs"), list) else []
+        repo_expected = build_azu_base_files(wf_root, packs=repo_packs) if repo_packs else expected
+        diff_res = diff_utils.diff_file_map(tp, repo_expected)
         if not diff_res["has_changes"]:
             continue
         target_repos.append({"repo_name": rname, "target_dir": str(tp.resolve()), "changed_count": diff_res["changed_count"]})
@@ -1105,6 +1152,8 @@ def sync_all_tracked_bases(repos: list[dict], *, wf_root: Path = WF_ROOT) -> dic
             continue
         tp = Path(tdir).expanduser()
         if not tp.is_dir():
+            continue
+        if (not (tp / "tools" / "_azu_base").is_dir()) and has_dynamic_azu_bridge(tp, wf_root):
             continue
         res = sync_azu_base_to_project(tp, wf_root=wf_root)
         if res["written"]:
@@ -1184,73 +1233,6 @@ endlocal
 """
 
 
-def build_managed_template_files(target_dir: Path | str, wf_root: Path = WF_ROOT, *, include_project_hub_bat: bool = False) -> dict[str, str]:
-    """Build expected managed template files (logs/_template/* and optional azu_project_hub.bat) for diff tracking."""
-    target = _resolve_target_dir(target_dir)
-    from scripts.version_log_studio import install_to_project as _itp
-    logs_dir = "logs"
-    if (target / "log").is_dir() and not (target / "logs").is_dir():
-        logs_dir = "log"
-    expected: dict[str, str] = {
-        f"{logs_dir}/_template/detail.json": json.dumps(_itp.TEMPLATE_DETAIL, ensure_ascii=False, indent=2) + "\n",
-        f"{logs_dir}/_template/update.md": _itp.TEMPLATE_UPDATE_MD,
-        f"{logs_dir}/_template/LOG_CONVENTION.md": _itp.TEMPLATE_GUIDE_MD,
-    }
-    if include_project_hub_bat or (target / "azu_project_hub.bat").is_file():
-        expected["azu_project_hub.bat"] = PROJECT_HUB_BAT_TEMPLATE.format(wf_abs=str(Path(wf_root).resolve()))
-    return expected
-
-
-def preview_sync_templates(target_dir: Path | str, wf_root: Path = WF_ROOT, *, include_project_hub_bat: bool = False) -> dict:
-    """Compare target repo's logs/_template/* and optional azu_project_hub.bat against latest azu-workflows templates."""
-    target = _resolve_target_dir(target_dir)
-    expected = build_managed_template_files(target, wf_root=wf_root, include_project_hub_bat=include_project_hub_bat)
-    report = diff_utils.diff_file_map(target, expected)
-    will_backup = [rel for rel in report["changed_files"] if (target / rel).is_file()]
-    return {
-        "ok": True,
-        "target_dir": str(target),
-        "will_backup": will_backup,
-        "will_backup_count": len(will_backup),
-        **report,
-    }
-
-
-def apply_sync_templates(target_dir: Path | str, wf_root: Path = WF_ROOT, *, include_project_hub_bat: bool = False) -> dict:
-    """Apply updated templates (logs/_template/* and optional azu_project_hub.bat) with automatic backup."""
-    target = _resolve_target_dir(target_dir)
-    expected = build_managed_template_files(target, wf_root=wf_root, include_project_hub_bat=include_project_hub_bat)
-    report = diff_utils.diff_file_map(target, expected)
-    if not report["has_changes"]:
-        return {"ok": True, "written": [], "backup_dir": "", "changed_count": 0}
-    to_write = {rel: expected[rel] for rel in report["changed_files"]}
-    backup_dir = _backup_existing_files(target, list(to_write.keys()))
-    for rel, content in to_write.items():
-        dest = target / rel
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        if rel.endswith(".bat"):
-            dest.write_bytes(content.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8"))
-        else:
-            dest.write_text(content, encoding="utf-8", newline="\n")
-    return {
-        "ok": True,
-        "target_dir": str(target),
-        "written": sorted(to_write.keys()),
-        "backup_dir": backup_dir,
-        "changed_count": len(to_write),
-    }
-
-
-def launch_project_hub(target_dir: Path | str, wf_root: Path = WF_ROOT) -> dict:
-    """Launch Universal Project Hub for a target repository in a background process."""
-    target = _resolve_target_dir(target_dir)
-    env = os.environ.copy()
-    env["PYTHONUTF8"] = "1"
-    cmd = [sys.executable, str(Path(wf_root) / "tools" / "project_hub.py"), "--root", str(target)]
-    proc = subprocess.Popen(cmd, cwd=str(wf_root), env=env)
-    return {"ok": True, "pid": proc.pid, "target_dir": str(target)}
-
-
 def handle_scaffolder_post(
     path: str,
     data: dict,
@@ -1261,12 +1243,6 @@ def handle_scaffolder_post(
 ) -> tuple[int, dict] | None:
     """Unified POST dispatcher for /api/scaffold-* endpoints (used by init_workflow)."""
     if not path.startswith("/api/scaffold-"):
-        if path == "/api/scaffolder/preview-templates":
-            return preview_sync_templates(body.get("target_dir") or "", wf_root=wf_root, include_project_hub_bat=bool(body.get("include_project_hub_bat")))
-        if path == "/api/scaffolder/apply-templates":
-            return apply_sync_templates(body.get("target_dir") or "", wf_root=wf_root, include_project_hub_bat=bool(body.get("include_project_hub_bat")))
-        if path == "/api/scaffolder/launch-project-hub":
-            return launch_project_hub(body.get("target_dir") or "", wf_root=wf_root)
         return None
     target_dir = str(data.get("target_dir") or "").strip()
     try:
@@ -1276,7 +1252,7 @@ def handle_scaffolder_post(
                 str(data.get("tool_id") or "").strip(),
                 str(data.get("name") or "").strip(),
                 desc=str(data.get("desc") or "").strip(),
-                tag=str(data.get("tag") or "工具").strip(),
+                tag=str(data.get("tag") or "Tool").strip(),
                 port=int(data.get("port") or 8780),
                 include_bat=bool(data.get("include_bat", True)),
                 overwrite_base=bool(data.get("overwrite_base", True)),
@@ -1289,7 +1265,7 @@ def handle_scaffolder_post(
                 str(data.get("tool_id") or "").strip(),
                 str(data.get("name") or "").strip(),
                 desc=str(data.get("desc") or "").strip(),
-                tag=str(data.get("tag") or "工具").strip(),
+                tag=str(data.get("tag") or "Tool").strip(),
                 port=int(data.get("port") or 8780),
                 include_bat=bool(data.get("include_bat", True)),
                 overwrite_base=bool(data.get("overwrite_base", True)),
@@ -1355,7 +1331,7 @@ def main(argv=None) -> int:
     ap.add_argument("--id", required=True, dest="tool_id", help="Tool ID (snake_case, e.g. asset_manager)")
     ap.add_argument("--name", required=True, help="Display name of the tool")
     ap.add_argument("--desc", default="", help="Short description")
-    ap.add_argument("--tag", default="工具", help="Short category tag")
+    ap.add_argument("--tag", default="Tool", help="Short category tag")
     ap.add_argument("--port", type=int, default=8780, help="Default local port")
     ap.add_argument("--no-bat", action="store_true", help="Skip generating start_<id>.bat")
     ap.add_argument("--overwrite-tool", action="store_true", help="Overwrite existing tool files")
@@ -1370,7 +1346,7 @@ def main(argv=None) -> int:
         include_bat=not args.no_bat,
         overwrite_tool=args.overwrite_tool,
     )
-    print(f"[OK] 已於 {res['target_dir']} 建立工具模板：{res['tool_id']}")
+    print(f"[OK] Scaffolded tool {res['tool_id']} in {res['target_dir']}")
     if res.get("backup_dir"):
         print(f"  [BACKUP] {res['backup_dir']}")
     for p in res["written"]:

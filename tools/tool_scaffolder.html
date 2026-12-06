@@ -11,12 +11,12 @@
     .scaff-update-banner {
       display: none; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
       margin-top: 10px; padding: 10px 12px; border-radius: 9px;
-      border: 1px solid rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.1);
+      border: 1px solid var(--warn-border); background: var(--warn-soft);
       font-size: 12.5px;
     }
     .scaff-update-banner.show { display: flex; }
     .scaff-update-banner.ok {
-      border-color: rgba(34, 197, 94, 0.35); background: rgba(34, 197, 94, 0.08);
+      border-color: var(--ok-border); background: var(--ok-soft);
     }
     .scaff-all-panel {
       display: none; margin-top: 10px; padding: 10px 12px; border-radius: 9px;
@@ -28,7 +28,7 @@
       padding: 6px 8px; border-bottom: 1px solid var(--border); font-size: 12.5px;
     }
     .scaff-all-row:last-child { border-bottom: none; }
-    .scaff-all-row.active { background: rgba(56, 189, 248, 0.1); border-radius: 7px; }
+    .scaff-all-row.active { background: var(--accent-soft); border-radius: 7px; }
     .scaff-grid {
       display: grid;
       grid-template-columns: minmax(340px, 1fr) minmax(380px, 1.15fr);
@@ -79,11 +79,11 @@
     .scaff-port-hint.warn { color: var(--warn); font-weight: 600; }
     .scaff-filter-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
     .scaff-filter-chip { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); font-size: 11.5px; font-weight: 600; cursor: pointer; }
-    .scaff-filter-chip.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.14); color: var(--accent); }
-    .scaff-staged-bar { display: none; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.1); margin-bottom: 8px; font-size: 12px; }
+    .scaff-filter-chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+    .scaff-staged-bar { display: none; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--warn-border); background: var(--warn-soft); margin-bottom: 8px; font-size: 12px; }
     .scaff-staged-bar.show { display: flex; }
-    .scaff-tool-item.staged-add { border-color: rgba(34, 197, 94, 0.5); }
-    .scaff-tool-item.staged-del { border-color: rgba(245, 158, 11, 0.55); }
+    .scaff-tool-item.staged-add { border-color: var(--ok-border); }
+    .scaff-tool-item.staged-del { border-color: var(--warn-border); }
   </style>
 </head>
 <body>
@@ -629,7 +629,7 @@
           btn.onclick = async () => {
             const old_dir = btn.dataset.relocateRepo;
             try {
-              const picked = await apiPost('/api/browse-dir', {});
+              const picked = await apiPost('/api/browse-folder', { initial_dir: old_dir, lang: window.azuGetLang ? window.azuGetLang() : 'zh-TW' });
               const new_dir = (picked && picked.path) ? String(picked.path).trim() : '';
               if (!new_dir) return;
               const res = await apiPost('/api/registry/relocate', { old_dir, new_dir });
@@ -879,43 +879,6 @@
   
   function getSelectedPacks() {
     return Array.from(document.querySelectorAll('.opt-pack-cb:checked')).map((el) => el.value);
-  }
-  function setSelectedPacks(list) {
-    const s = new Set(Array.isArray(list) ? list : []);
-    document.querySelectorAll('.opt-pack-cb').forEach((el) => { el.checked = s.has(el.value); });
-  }
-
-  const _launchHubBtn = document.getElementById('launchProjHubBtn');
-  if (_launchHubBtn) {
-    _launchHubBtn.onclick = async () => {
-      const target_dir = (document.getElementById('targetDir')?.value || '').trim();
-      if (!target_dir) { toast('請先選擇目標專案資料夾', true); return; }
-      try {
-        const res = await apiPost('/api/scaffolder/launch-project-hub', { target_dir }, '正在啟動專案 Hub');
-        toast(`已在背景啟動專案 Hub（PID ${res.pid}）`);
-      } catch (err) { toast(err.message || '操作失敗', true); }
-    };
-  }
-  const _syncTplBtn = document.getElementById('syncTemplatesBtn');
-  if (_syncTplBtn) {
-    _syncTplBtn.onclick = async () => {
-      const target_dir = (document.getElementById('targetDir')?.value || '').trim();
-      if (!target_dir) { toast('請先選擇目標專案資料夾', true); return; }
-      try {
-        const diff = await apiPost('/api/scaffolder/preview-templates', { target_dir, include_project_hub_bat: true }, '正在比對範本差異');
-        window.AzuSaveGuard.confirmAndSave({
-          title: '同步專案範本（logs/_template/ 與 azu_project_hub.bat）',
-          files: diff.files || [],
-          emptyMessage: '所有範本與 azu-workflows 最新版完全一致，無須更新。',
-          confirmLabel: '確認套用範本更新',
-          onConfirm: async () => {
-            const res = await apiPost('/api/scaffolder/apply-templates', { target_dir, include_project_hub_bat: true }, '正在套用範本更新');
-            toast(`已更新 ${res.changed_count} 個範本檔案`);
-            return res;
-          },
-        });
-      } catch (err) { toast(err.message || '操作失敗', true); }
-    };
   }
 
 </script>

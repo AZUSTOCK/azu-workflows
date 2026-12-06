@@ -27,6 +27,11 @@ on:
         required: false
         type: boolean
         default: false
+      title_format:
+        description: "GitHub release title format: tag (default) or summary"
+        required: false
+        type: string
+        default: "tag"
     outputs:
       tag:
         description: "Resolved release tag"
@@ -73,6 +78,7 @@ jobs:
           --logs-dir "project/${{ inputs.logs_dir }}"
           --tag-prefix "${{ inputs.tag_prefix }}"
           --body-out "$RUNNER_TEMP/release-notes.md"
+          --title-format "${{ inputs.title_format }}"
           --check-github
 
       - name: Create GitHub Release

@@ -52,6 +52,15 @@
       ]
     },
     {
+      "id": "shared_library",
+      "name": "Shared Library Manager",
+      "category": "tool",
+      "paths": [
+        "tools/shared_lib.py",
+        "tools/shared_lib.html"
+      ]
+    },
+    {
       "id": "tool_scaffolder",
       "name": "Tool Scaffolder",
       "category": "tool",
@@ -76,7 +85,11 @@
         "tools/backup_store.py",
         "tools/build_cache.py",
         "tools/bundle_frontend.py",
-        "tools/markdown.js"
+        "tools/markdown.js",
+        "tools/atomic_io.py",
+        "tools/azu_bridge_template.py",
+        "tools/markdown_code.py",
+        "tools/path_utils.py"
       ]
     },
     {
@@ -118,6 +131,33 @@
       "paths": [
         "tools/text_inspector.py",
         "tools/text_inspector.html"
+      ]
+    },
+    {
+      "id": "image_tool",
+      "name": "Image Crop & Resize Tool",
+      "category": "tool",
+      "paths": [
+        "tools/image_tool.py",
+        "tools/image_tool.html"
+      ]
+    },
+    {
+      "id": "webp_converter",
+      "name": "WebP Batch Converter",
+      "category": "tool",
+      "paths": [
+        "tools/webp_converter.py",
+        "tools/webp_converter.html"
+      ]
+    },
+    {
+      "id": "repo_guard",
+      "name": "Repository Guard",
+      "category": "tool",
+      "paths": [
+        "tools/repo_guard.py",
+        "tools/repo_guard.html"
       ]
     }
   ]

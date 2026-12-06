@@ -529,12 +529,63 @@ class VersionLogEngine:
             }
         return None
 
+    _CONVENTIONAL_RE = re.compile(r'^(?P<ctype>[a-zA-Z]+)(?:\((?P<scope>[^)]+)\))?(?P<breaking>!)?\s*:\s*(?P<msg>.+)$')
+    _SECTION_ORDER = ('add', 'fix', 'change / update', 'refactor', 'adjust', 'remove', 'notice')
+    _TYPE_TO_SECTION = {
+        'feat': 'add',
+        'feature': 'add',
+        'add': 'add',
+        'fix': 'fix',
+        'bugfix': 'fix',
+        'hotfix': 'fix',
+        'change': 'change / update',
+        'update': 'change / update',
+        'mod': 'change / update',
+        'refactor': 'refactor',
+        'perf': 'adjust',
+        'style': 'adjust',
+        'adjust': 'adjust',
+        'ui': 'adjust',
+        'ux': 'adjust',
+        'remove': 'remove',
+        'revert': 'remove',
+        'deprecate': 'remove',
+        'delete': 'remove',
+        'docs': 'notice',
+        'doc': 'notice',
+        'chore': 'notice',
+        'build': 'notice',
+        'ci': 'notice',
+        'test': 'notice',
+        'tests': 'notice',
+        'notice': 'notice',
+    }
+
+    @classmethod
+    def classify_commit(cls, subject: str) -> tuple[str, str, bool]:
+        """Classify a single git commit subject into (section, formatted_item, is_breaking)."""
+        raw = str(subject or '').strip()
+        m = cls._CONVENTIONAL_RE.match(raw)
+        if not m:
+            return 'change / update', raw, False
+        ctype = m.group('ctype').lower()
+        section = cls._TYPE_TO_SECTION.get(ctype)
+        if not section:
+            return 'change / update', raw, bool(m.group('breaking'))
+        scope = (m.group('scope') or '').strip()
+        breaking = bool(m.group('breaking'))
+        msg = m.group('msg').strip()
+        prefix = '[BREAKING] ' if breaking else ''
+        if scope:
+            return section, f'{prefix}**({scope})** {msg}', breaking
+        return section, f'{prefix}{msg}', breaking
+
     def generate_log_draft(self, *, since_tag: str = '', version: str = '') -> dict:
         st = self.resolve_all()
         base_tag = str(since_tag or st.get('latest_tag') or '').strip()
         commits: list[str] = []
         if st.get('in_git'):
-            args = ['log', '--no-merges', '--format=%s', '-n', '20']
+            args = ['log', '--no-merges', '--format=%s', '-n', '50']
             if base_tag:
                 args.insert(2, f'{base_tag}..HEAD')
             out = _run_git(self.root, args) or ''
@@ -545,22 +596,45 @@ class VersionLogEngine:
             if (it.get('version_info') or {}).get('status') in ('dev', 'pending_release')
         ]
         target_ver = version or (st.get('next_versions') or {}).get('patch') or 'v0.0.1'
-        lines = [f'# {target_ver}', '', '## add', '']
+
+        grouped: dict[str, list[str]] = {sec: [] for sec in self._SECTION_ORDER}
+        has_breaking = False
+        for c_msg in commits:
+            sec, text, is_brk = self.classify_commit(c_msg)
+            if is_brk:
+                has_breaking = True
+            grouped[sec].append(text)
         if changed_items:
-            lines.append('### Changed Modules')
-            for ci in changed_items:
-                lines.append(f'- {ci}')
-            lines.append('')
-        lines.append('### Changes')
-        if commits:
-            for c_msg in commits:
-                lines.append(f'- {c_msg}')
+            grouped['notice'].append('Changed modules: ' + ', '.join(changed_items))
+
+        if has_breaking:
+            tag = 'MAJOR'
+        elif grouped['add']:
+            tag = 'NEW'
+        elif grouped['fix'] and not any(grouped[s] for s in ('change / update', 'refactor', 'remove')):
+            tag = 'FIX'
         else:
-            lines.append('- (No new commits detected; describe your changes here)')
+            tag = 'UPDATED'
+
+        lines = [f'# [{tag}] {target_ver}']
+        active_groups: dict[str, int] = {}
+        for sec in self._SECTION_ORDER:
+            entries = grouped[sec]
+            if not entries:
+                continue
+            active_groups[sec] = len(entries)
+            lines.extend(['', f'## {sec}', ''])
+            for i, entry in enumerate(entries, 1):
+                lines.append(f'{i}. {entry}')
+
+        if not active_groups:
+            lines.extend(['', '## add', '', '1. (No new commits detected; describe your changes here)'])
+
         return {
             'since_tag': base_tag,
             'commit_count': len(commits),
             'changed_items': changed_items,
+            'groups': active_groups,
             'markdown': '\n'.join(lines) + '\n',
         }
 
@@ -944,10 +1018,10 @@ class VersionLogEngine:
 
     def rename_log(self, old_version: str, new_version: str) -> dict:
         cfg = self.load_config()
-        old_md, old_det, old_layout = self._resolve_log_target(old_version, cfg)
+        old_md, _, old_layout = self._resolve_log_target(old_version, cfg)
         if old_version == new_version:
             return self.read_log(new_version)
-        new_md, new_det, _ = self._resolve_log_target(new_version, cfg)
+        new_md, _, _ = self._resolve_log_target(new_version, cfg)
         if old_layout in ('nested', 'folder'):
             src_dir = old_md.parent
             dst_dir = new_md.parent
@@ -973,24 +1047,37 @@ class VersionLogEngine:
             if new_md.exists():
                 raise FileExistsError(f'Target version already exists: {new_version}')
             old_md.rename(new_md)
+        clear_version_cache()
         return self.read_log(new_version)
 
     def list_repo_paths(self, prefix: str = '', limit: int = 80) -> list[str]:
-        skip = {'.git', '__pycache__', 'node_modules', '.gh-pages-temp', '.venv', 'venv'}
-        out = []
+        skip = {'.git', '__pycache__', 'node_modules', '.gh-pages-temp', '.venv', 'venv', '.azu-backups'}
+        out: list[str] = []
         pref = prefix.strip().replace('\\', '/').lower()
-        for p in sorted(self.root.rglob('*')):
-            parts = p.relative_to(self.root).parts
-            if any(part in skip or part.startswith('.') for part in parts):
-                continue
-            if len(parts) > 3:
-                continue
-            rel = p.relative_to(self.root).as_posix() + ('/' if p.is_dir() else '')
-            if pref and pref not in rel.lower():
-                continue
-            out.append(rel)
-            if len(out) >= limit:
-                break
+        base_str = str(self.root)
+        base_sep = base_str.rstrip(os.sep).count(os.sep)
+        for dirpath, dirnames, filenames in os.walk(base_str):
+            depth = dirpath.rstrip(os.sep).count(os.sep) - base_sep
+            dirnames[:] = sorted(d for d in dirnames if d not in skip and not d.startswith('.'))
+            filenames.sort()
+            rel_dir = Path(dirpath).relative_to(self.root).as_posix()
+            rel_prefix = '' if rel_dir == '.' else (rel_dir + '/')
+            for d in dirnames:
+                rel = f'{rel_prefix}{d}/'
+                if not pref or pref in rel.lower():
+                    out.append(rel)
+                    if len(out) >= limit:
+                        return out
+            for fn in filenames:
+                if fn.startswith('.'):
+                    continue
+                rel = f'{rel_prefix}{fn}'
+                if not pref or pref in rel.lower():
+                    out.append(rel)
+                    if len(out) >= limit:
+                        return out
+            if depth + 1 >= 3:
+                dirnames[:] = []
         return out
 
     def discover_recommended_items(self) -> list[dict]:

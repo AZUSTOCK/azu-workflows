@@ -1,0 +1,12 @@
+# Optional Python packages for azu-workflows local tools (core uses Python 3.9+ stdlib only)
+# Install with: pip install -r requirements-optional.txt
+
+# Enables WebP batch conversion (tools/webp_converter.py) and Pillow-backed EXIF stripping (tools/exif_inspector.py)
+Pillow>=10.0.0
+
+# Enables formatted colored tables in the local unit test runner (tests/run_tests.py)
+azucout>=0.1.0
+
+# Maintainer / CI-only extras (not required for end-user local tools):
+# PyYAML>=6.0
+# packaging>=23.0

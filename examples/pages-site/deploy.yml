@@ -26,8 +26,8 @@ jobs:
       requirements_file: tools/requirements.txt
       test_command: python -m unittest discover -s tools/tests -v
       build_command: |
-        python -u generate_projects.py
-        python -u -m tools.deployment.prepare_public_site --compare-previous
+        # Replace with your site's build/staging command outputting to publish_dir
+        python -u scripts/build_site.py --out .gh-pages-temp
       publish_dir: .gh-pages-temp
       inventory_dir: tools/public-site-inventory/
       force_deploy: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy }}

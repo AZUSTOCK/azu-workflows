@@ -5,32 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Azu Version &amp; Release Log Studio</title>
 <style>
-  :root {
-    color-scheme: dark;
-    --bg: #020617; --panel: #0b1220; --panel-2: #111b2e; --border: rgba(148,163,184,.2);
-    --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8; --ok: #22c55e; --warn: #fbbf24; --err: #f87171;
-  }
-  :root[data-theme="light"] {
-    color-scheme: light;
-    --bg: #f1f5f9; --panel: #ffffff; --panel-2: #f8fafc; --border: rgba(15,23,42,.14);
-    --text: #0f172a; --muted: #475569; --accent: #0284c7; --ok: #15803d; --warn: #b45309; --err: #dc2626;
-  }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 13.5px/1.55 system-ui, "Noto Sans TC", sans-serif; }
   .ico { width: 14px; height: 14px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .shell { display: flex; flex-direction: column; height: 100vh; }
   .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 14px; background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
   .brand { font-weight: 800; font-size: 14.5px; color: var(--accent); display: flex; align-items: center; gap: 8px; }
-  .pill { font: 700 11px/1.3 ui-monospace, Consolas, monospace; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(56,189,248,.38); background: rgba(56,189,248,.12); color: var(--accent); }
-  .pill.dev { border-color: rgba(251,191,36,.45); background: rgba(251,191,36,.12); color: var(--warn); }
-  .pill.ok { border-color: rgba(34,197,94,.45); background: rgba(34,197,94,.12); color: var(--ok); }
+  .pill { font: 700 11px/1.3 ui-monospace, Consolas, monospace; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border-accent); background: var(--accent-soft); color: var(--accent); }
+  .pill.dev { border-color: var(--warn-border); background: var(--warn-soft); color: var(--warn); }
+  .pill.ok { border-color: var(--ok-border); background: var(--ok-soft); color: var(--ok); }
   .pill.muted { border-color: var(--border); background: transparent; color: var(--muted); }
   .btn { display: inline-flex; align-items: center; gap: 5px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none; }
   .btn:hover:not(:disabled) { border-color: var(--accent); }
   .btn:disabled { opacity: .4; cursor: default; }
   .btn.primary { background: var(--accent); color: #020617; border-color: var(--accent); }
-  .btn.danger { color: var(--err); border-color: rgba(248,113,113,.4); }
-  .loading-bar { position: fixed; top: 54px; left: 50%; transform: translateX(-50%); z-index: 80; display: inline-flex; align-items: center; gap: 6px; padding: 5px 14px; border-radius: 999px; background: var(--panel); border: 1px solid rgba(56,189,248,.45); box-shadow: 0 8px 24px rgba(0,0,0,.35); font-size: 12px; color: var(--accent); font-weight: 600; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .14s ease, visibility .14s ease; }
+  .btn.danger { color: var(--err); border-color: var(--err-border); }
+  .loading-bar { position: fixed; top: 54px; left: 50%; transform: translateX(-50%); z-index: 80; display: inline-flex; align-items: center; gap: 6px; padding: 5px 14px; border-radius: 999px; background: var(--panel); border: 1px solid var(--border-accent); box-shadow: 0 8px 24px rgba(0,0,0,.35); font-size: 12px; color: var(--accent); font-weight: 600; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .14s ease, visibility .14s ease; }
   .loading-bar.show { opacity: 1; visibility: visible; }
   .pane, #log-editor, #md-preview { scrollbar-gutter: stable; }
   .loading-dots span { display: inline-block; animation: azuDot 1.2s infinite; opacity: .2; font-weight: 900; }
@@ -48,18 +38,29 @@
     cursor: pointer; white-space: nowrap; transition: background .15s, color .15s;
   }
   .mode-tabs .tab:hover { color: var(--text); background: rgba(148,163,184,.12); }
-  .mode-tabs .tab.active { background: rgba(56,189,248,.16); color: var(--accent); box-shadow: inset 0 0 0 1px rgba(56,189,248,.35); }
+  .mode-tabs .tab.active { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--border-accent); }
   .mode-actions { display: inline-flex; align-items: center; gap: 6px; }
   .mode-toggle-btn {
     display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 7px;
     border: 1px solid var(--border); background: var(--bg); color: var(--muted); font-size: 12px; cursor: pointer; white-space: nowrap;
   }
   .mode-toggle-btn:hover { color: var(--text); border-color: var(--accent); }
-  .mode-toggle-btn.active { color: var(--accent); border-color: rgba(56,189,248,.5); background: rgba(56,189,248,.1); }
+  .mode-toggle-btn.active { color: var(--accent); border-color: var(--border-accent); background: var(--accent-soft); }
   .body { display: grid; grid-template-columns: var(--vls-side-w, 340px) 6px 1fr; flex: 1; min-height: 0; overflow: hidden; }
   .body.side-collapsed { grid-template-columns: 0 0 1fr !important; }
   .body.side-collapsed > aside.sidebar, .body.side-collapsed > #body-splitter { display: none !important; }
   .body.full-pane-mode { display: flex !important; grid-template-columns: 1fr !important; }
+  @media (max-width: 1120px) {
+    header { flex-wrap: wrap; row-gap: 6px; padding: 6px 10px; }
+    .body { grid-template-columns: var(--vls-side-w, 268px) 6px 1fr; }
+  }
+  @media (max-width: 860px) {
+    .body { grid-template-columns: 1fr; grid-template-rows: minmax(180px, 34vh) 0 1fr; }
+    #body-splitter { display: none; }
+    .split { grid-template-columns: 1fr; grid-template-rows: 1fr 0 minmax(180px, 42%); }
+    #split-resizer { display: none; }
+    .mode-bar { flex-wrap: wrap; }
+  }
   .body.full-pane-mode > aside.sidebar, .body.full-pane-mode > #body-splitter, .body.full-pane-mode > main.workspace { display: none !important; }
   .full-pane { display: none; flex: 1; width: 100%; height: 100%; min-width: 0; min-height: 0; }
   .full-pane.active { display: flex; flex-direction: column; }
@@ -87,7 +88,7 @@
   .archive-section { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
   .archive-section > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 700; color: var(--muted); padding: 4px 2px 8px; }
   .archive-section > summary::-webkit-details-marker { display: none; }
-  .help-box { background: rgba(56,189,248,.07); border: 1px solid rgba(56,189,248,.28); border-radius: 10px; padding: 9px 11px; margin-bottom: 10px; font-size: 12px; color: var(--muted); }
+  .help-box { background: var(--accent-soft); border: 1px solid var(--border-accent); border-radius: 10px; padding: 9px 11px; margin-bottom: 10px; font-size: 12px; color: var(--muted); }
   .help-box summary { cursor: pointer; font-weight: 700; color: var(--accent); display: flex; align-items: center; gap: 6px; list-style: none; }
   .help-box ol { margin: 6px 0 0; padding-left: 18px; }
   .discover-box { background: var(--bg); border: 1px dashed var(--accent); border-radius: 9px; padding: 10px; margin-bottom: 10px; display: none; }
@@ -104,18 +105,18 @@
   .meta-strip { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 14px; padding: 8px 14px; background: var(--panel-2); border-bottom: 1px solid var(--border); align-items: start; }
   .det-desc-stack { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .det-field { display: flex; align-items: flex-start; gap: 7px; padding: 5px 9px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); transition: border-color .18s, box-shadow .18s; min-width: 0; }
-  .det-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(56,189,248,.16); }
+  .det-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
   .det-field-ico { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 20px; flex: 0 0 16px; color: var(--muted); opacity: .42; transition: color .18s, opacity .18s, filter .18s; }
   .det-field-ico svg { width: 15px; height: 15px; }
-  .det-field.has-value .det-field-ico.info { opacity: 1; color: var(--accent); filter: drop-shadow(0 0 6px rgba(56,189,248,.55)); }
+  .det-field.has-value .det-field-ico.info { opacity: 1; color: var(--accent); filter: drop-shadow(0 0 6px var(--border-accent)); }
   .det-field.has-value .det-field-ico.discord { opacity: 1; color: #7289da; filter: drop-shadow(0 0 6px rgba(114,137,218,.68)); }
   [data-theme="light"] .det-field.has-value .det-field-ico.discord { color: #5865f2; filter: drop-shadow(0 0 5px rgba(88,101,242,.42)); }
   .det-field textarea { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: 12.5px/1.45 inherit; padding: 1px 0; resize: none; overflow-y: auto; min-height: 20px; max-height: 76px; word-break: break-word; }
   .det-field textarea:focus { outline: none; }
   .det-char-count { font-size: 10.5px; font-family: ui-monospace, monospace; color: var(--muted); white-space: nowrap; align-self: center; display: none; padding-left: 4px; }
   .det-char-count.show { display: inline; }
-  .det-char-count.warn { color: #f59e0b; font-weight: 600; }
-  .det-char-count.over { color: #ef4444; font-weight: 700; }
+  .det-char-count.warn { color: var(--warn); font-weight: 600; }
+  .det-char-count.over { color: var(--err); font-weight: 700; }
   .tag-sep { width: 1px; height: 16px; background: var(--border); margin: 0 3px; }
   .tag-lbl { font-size: 10.5px; color: var(--muted); user-select: none; margin-right: 1px; }
   .sec-chip { font-size: 11px; padding: 2px 7px; border-radius: 5px; border: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; font-family: ui-monospace, monospace; }
@@ -150,9 +151,9 @@
   .md-preview code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; font-family: ui-monospace, monospace; font-size: 12px; }
   .md-preview pre { background: var(--panel-2); padding: 10px; border-radius: 8px; overflow: auto; }
   .md-preview blockquote { border-left: 3px solid var(--accent); margin: 8px 0; padding: 4px 12px; color: var(--muted); }
-  .sync-flash { background: rgba(56,189,248,.22); border-radius: 5px; transition: background .45s ease; }
+  .sync-flash { background: var(--accent-soft); border-radius: 5px; transition: background .45s ease; }
   .md-preview [data-src-line] { cursor: pointer; border-radius: 4px; transition: background .15s ease; }
-  .md-preview [data-src-line]:hover { background: rgba(56,189,248,.08); }
+  .md-preview [data-src-line]:hover { background: var(--accent-soft); }
   .preview-toc-float { position: sticky; top: 0; z-index: 25; display: none; justify-content: flex-end; height: 0; overflow: visible; pointer-events: none; }
   .preview-toc-float.show { display: flex; }
   .toc-wrap { position: relative; pointer-events: auto; }
@@ -163,13 +164,10 @@
   .toc-dropdown-head { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--muted); padding: 2px 6px 6px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
   .preview-toc-list { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow-y: auto; }
   .preview-toc-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: var(--muted); font: 500 12px/1.45 system-ui, sans-serif; padding: 4px 7px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .preview-toc-item:hover { background: rgba(56,189,248,.1); color: var(--text); }
-  .preview-toc-item.active { background: rgba(56,189,248,.16); color: var(--accent); font-weight: 700; }
+  .preview-toc-item:hover { background: var(--accent-soft); color: var(--text); }
+  .preview-toc-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
   .preview-toc-item.lvl-2 { padding-left: 16px; }
   .preview-toc-item.lvl-3 { padding-left: 26px; font-size: 11.5px; }
-  .toast { position: fixed; right: 16px; bottom: 16px; padding: 8px 14px; border-radius: 8px; background: #0f172a; color: #e2e8f0; border: 1px solid var(--accent); font-size: 12.5px; opacity: 0; pointer-events: none; transition: opacity .2s; }
-  .toast.show { opacity: 1; }
-  .toast.err { background: #7f1d1d; border-color: #f87171; }
 
   #pane-logs.pane.active { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
   .create-log-sticky {
@@ -193,12 +191,12 @@
     position: sticky; top: 0; z-index: 5;
     display: flex; align-items: center; justify-content: space-between; cursor: pointer;
     padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border);
-    background: #111827; backdrop-filter: blur(8px);
+    background: var(--panel-2); backdrop-filter: blur(8px);
     transition: border-color .15s ease, background .15s ease;
     list-style: none; user-select: none;
   }
   .series-group > summary::-webkit-details-marker { display: none; }
-  .series-group[open] > summary { border-color: rgba(56,189,248,0.5); background: #132238; box-shadow: 0 4px 12px rgba(2,6,23,0.45); }
+  .series-group[open] > summary { border-color: var(--border-accent); background: #132238; box-shadow: 0 4px 12px rgba(2,6,23,0.45); }
   .series-chev {
     display: inline-block; width: 6px; height: 6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
     transform: rotate(-45deg); transition: transform .15s ease; margin-right: 2px;
@@ -236,12 +234,49 @@
   .det-ver-wrap { display: inline-flex; align-items: center; gap: 4px; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 2px 6px; }
   .det-ver-wrap label { font-size: 11px; color: var(--muted); white-space: nowrap; }
   .det-ver-wrap input { width: 92px; border: 0; background: transparent; padding: 3px 4px; font-family: ui-monospace, monospace; font-size: 12.5px; font-weight: 700; color: var(--accent); outline: none; }
-  .det-sync-ver { font-size: 10.5px; padding: 2px 6px; border-radius: 5px; border: 1px solid rgba(251,191,36,.45); background: rgba(251,191,36,.12); color: #fbbf24; cursor: pointer; white-space: nowrap; }
-  .det-sync-ver:hover { background: rgba(251,191,36,.24); }
+  .det-sync-ver { font-size: 10.5px; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--warn-border); background: var(--warn-soft); color: var(--warn); cursor: pointer; white-space: nowrap; }
+  .det-sync-ver:hover { background: var(--warn-soft); }
   .det-hidden-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; white-space: nowrap; }
-  .det-hidden-toggle.is-hidden { border-color: rgba(251,191,36,.55); background: rgba(251,191,36,.12); color: #fbbf24; font-weight: 600; }
-  .dc-hidden-notice { margin-top: 8px; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(251,191,36,.5); background: rgba(251,191,36,.11); color: #fde68a; font-size: 12px; line-height: 1.45; display: none; }
-  .dc-hidden-pill { display: none; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; border: 1px solid rgba(251,191,36,.55); background: rgba(251,191,36,.15); color: #fbbf24; }
+  .det-hidden-toggle.is-hidden { border-color: var(--warn-border); background: var(--warn-soft); color: var(--warn); font-weight: 600; }
+  .dc-hidden-notice { margin-top: 8px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--warn-border); background: var(--warn-soft); color: #fde68a; font-size: 12px; line-height: 1.45; display: none; }
+  .dc-hidden-pill { display: none; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--warn-border); background: var(--warn-soft); color: var(--warn); }
+
+.ed-mode-group { display: inline-flex; gap: 4px; margin-left: auto; align-items: center; }
+.ed-mode-btn { padding: 3px 9px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); font-size: 11.5px; cursor: pointer; font-weight: 600; }
+.ed-mode-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.log-blocks-wrap { flex: 1; overflow-y: auto; padding: 10px 12px 24px; display: none; flex-direction: column; gap: 10px; background: var(--bg); }
+.log-blocks-wrap.active { display: flex; }
+.lb-card { background: var(--panel); border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+.lb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; background: var(--panel-2); cursor: pointer; user-select: none; }
+.lb-head-left { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 12.5px; }
+.lb-head-right { display: flex; align-items: center; gap: 5px; }
+.lb-body { padding: 9px 10px; display: flex; flex-direction: column; gap: 7px; border-top: 1px solid var(--border); }
+.lb-card.collapsed .lb-body { display: none; }
+.lb-row { display: flex; align-items: flex-start; gap: 6px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); transition: border-color .12s; }
+.lb-row.drag-over { border-top: 2px solid var(--accent); }
+.lb-row.indented { margin-left: 20px; border-left: 3px solid var(--accent); }
+.lb-handle { cursor: grab; color: var(--muted); font-size: 11px; padding: 3px 4px; user-select: none; font-family: ui-monospace, monospace; }
+.lb-num { min-width: 24px; font-size: 11.5px; font-weight: 700; color: var(--accent); padding-top: 4px; font-family: ui-monospace, monospace; text-align: right; }
+.lb-main { flex: 1; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.lb-main textarea, .lb-main input { width: 100%; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 5px 8px; font-size: 12.5px; font-family: inherit; resize: vertical; }
+.lb-main textarea.mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+.lb-media-preview { display: flex; align-items: center; gap: 8px; margin-top: 2px; min-height: 0; }
+.lb-media-thumb { max-width: 140px; max-height: 76px; border-radius: 6px; border: 1px solid var(--border); background: var(--code-bg); object-fit: contain; display: none; }
+.lb-media-thumb.loaded { display: block; }
+.lb-media-hint { font-size: 11px; color: var(--muted); }
+.lb-media-hint.err { color: var(--warn); }
+.lb-acts { display: flex; gap: 3px; flex-shrink: 0; }
+.lb-act-btn { padding: 2px 6px; border-radius: 5px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); font-size: 11px; cursor: pointer; }
+.lb-act-btn:hover { color: var(--text); border-color: var(--accent); }
+.lb-act-btn.del:hover { color: var(--err); border-color: var(--err); }
+.lb-add-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding-top: 4px; border-top: 1px dashed var(--border); }
+.lb-add-inp { flex: 1; min-width: 180px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 5px 8px; font-size: 12.5px; }
+.sec-cfg-panel { display: none; flex-direction: column; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border); background: var(--panel); font-size: 12px; }
+.sec-cfg-panel.open { display: flex; }
+.sec-cfg-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sec-cfg-row input[type="color"] { width: 26px; height: 24px; padding: 1px; border: 1px solid var(--border); border-radius: 5px; background: var(--panel-2); cursor: pointer; }
+.sec-cfg-row input[type="text"] { width: 150px; padding: 3px 7px; font-size: 12px; }
+.lb-type-pill { font-size: 10px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); text-transform: uppercase; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -255,9 +290,9 @@
       <span class="ico" data-svg="doc" data-size="17px"></span>
       <span>Version &amp; Log Studio</span>
       <select id="project-select" style="width:auto;min-width:165px;max-width:250px;padding:4px 8px;font-weight:700;" title="切換管理的專案"></select>
-      <button id="browse-proj-btn" class="btn" type="button" title="瀏覽本機專案資料夾">
+      <button id="browse-proj-btn" class="btn" type="button" title="切換或瀏覽其他本機專案資料夾">
         <span class="ico" data-svg="folder"></span>
-        <span>開啟資料夾</span>
+        <span>切換資料夾…</span>
       </button>
       <button id="refresh-btn" class="btn" type="button" title="重新整理">
         <span class="ico" data-svg="refresh"></span>
@@ -265,18 +300,23 @@
       <span id="git-tag-pill" class="pill ok">Tag -</span>
     </div>
     <div class="row">
-      <button id="open-folder-btn" class="btn" type="button" title="在檔案總管開啟目前專案資料夾">
-        <span class="ico" data-svg="folder"></span>
-        <span>開資料夾</span>
-      </button>
       <button id="preflight-btn" class="btn" type="button" title="檢查工作目錄、版號同步、快照與日誌標籤">
         <span class="ico" data-svg="check"></span>
         <span>發版前檢查</span>
       </button>
-      <button id="install-bat-btn" class="btn" type="button" title="在此專案建立標準化 azu_log_manager.bat、logs/_template/ 並更新 .gitignore">
-        <span class="ico" data-svg="download"></span>
-        <span>導入 .bat</span>
-      </button>
+      <div class="azu-menu-wrap" id="studio-more-wrap">
+        <button id="studio-more-btn" class="btn" type="button" title="專案資料夾與 .bat 工具動作"><span>更多 ▾</span></button>
+        <div class="azu-menu-pop" role="menu">
+          <button id="open-folder-btn" class="btn" type="button" title="在系統檔案總管開啟目前專案目錄">
+            <span class="ico" data-svg="externalLink"></span>
+            <span>在總管開啟</span>
+          </button>
+          <button id="install-bat-btn" class="btn" type="button" title="在此專案建立標準化 azu_log_manager.bat、logs/_template/ 並更新 .gitignore">
+            <span class="ico" data-svg="download"></span>
+            <span>導入 .bat</span>
+          </button>
+        </div>
+      </div>
       <input id="snap-tag-input" style="width:110px;padding:4px 8px;" placeholder="目標 Tag" title="寫入快照時將異動項目定版為此 Tag，如 U1.8.0" />
       <button id="write-snap-btn" class="btn primary" type="button">
         <span class="ico" data-svg="clock"></span>
@@ -463,7 +503,6 @@
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">
             <select id="det-preset-sel" style="min-width:250px;max-width:340px;font-size:12px;padding:4px 8px;">
               <option value="">＋ 快速加入預設可選參數…</option>
-              <option value="hidden|true">hidden — 隱藏此紀錄，不對外發布於主站 (true)</option>
               <option value="no_track|true">no_track — 不追蹤此版本號 (true)</option>
               <option value="group|">group — 指定主站更新紀錄分組 ID</option>
               <option value="prerelease|true">prerelease — 標記為 GitHub Pre-release (true)</option>
@@ -480,7 +519,9 @@
       <div class="split">
         <section class="editor-col">
           <div id="tag-bar" class="tag-bar"></div>
+          <div id="sec-cfg-panel" class="sec-cfg-panel"></div>
           <textarea id="log-editor" placeholder="選擇左側版本日誌或新增新版，即可在此撰寫並即時預覽 Markdown 與 Discord 發版通知..."></textarea>
+          <div id="log-blocks-wrap" class="log-blocks-wrap"></div>
         </section>
         <div id="split-resizer" class="azu-splitter" title="拖曳調整編輯器與預覽區寬度（雙擊還原預設）"></div>
         <section id="preview-col" class="preview-col">
@@ -528,13 +569,13 @@
     </section>
   </div>
 </div>
-<div id="toast" class="toast"></div>
 
 <script>
 const TOKEN = '__STUDIO_TOKEN__';
 const API_PREFIX = '__VLS_API_PREFIX__';
 const IS_HOSTED = API_PREFIX === '/api/vls';
-const state = { root: '', data: null, activeVer: '', origMd: '', origDetailJson: '', dirty: false, palette: {}, discoverList: [] };
+const state = { root: '', data: null, activeVer: '', origMd: '', origDetailJson: '', dirty: false,
+  edMode: (function(){ try { return localStorage.getItem('azu_vls_ed_mode') === 'blocks' ? 'blocks' : 'raw'; } catch { return 'raw'; } })(), palette: {}, discoverList: [] };
 let _embedCfg = null;
 let _embedRawCfg = null;
 let _repoCtx = null;
@@ -545,9 +586,7 @@ if (!IS_HOSTED) {
   if (bk) bk.style.display = 'none';
 }
 
-function esc(s) {
-  return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
+function esc(s) { return window.azuEsc(s); }
 
 function parseSemver(v) {
   const m = String(v || '').trim().match(/^[A-Za-z]?(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?$/);
@@ -570,14 +609,7 @@ function setLoading(on, label = '正在處理') {
 }
 
 let _toastTimer = null;
-function toast(msg, isErr = false) {
-  if (window.azuToast) { window.azuToast(msg, isErr); return; }
-  const el = document.getElementById('toast');
-  window.azuSetText(el, msg);
-  el.className = 'toast show' + (isErr ? ' err' : '');
-  clearTimeout(_toastTimer);
-  _toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
-}
+function toast(msg, isErr = false) { if (window.azuToast) window.azuToast(msg, Boolean(isErr)); }
 
 function withRoot(url) {
   if (!state.root) return url;
@@ -634,8 +666,13 @@ function applyEditorStep(dir) {
   const snap = edHistory.stack[next];
   const ta = document.getElementById('log-editor');
   ta.value = snap.val;
-  ta.focus();
-  ta.selectionStart = ta.selectionEnd = Math.min(snap.pos, snap.val.length);
+  if (ta._azuMdHl) ta._azuMdHl.sync();
+  if (state.edMode === 'blocks') {
+    renderLogBlocks();
+  } else {
+    ta.focus();
+    ta.selectionStart = ta.selectionEnd = Math.min(snap.pos, snap.val.length);
+  }
   syncUndoButtons();
   syncLogDirty();
   updateLivePreview(true);
@@ -778,16 +815,43 @@ function renderTagPaletteControls() {
   const prev = sel.value;
   sel.innerHTML = keys.map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join('');
   if (prev && keys.includes(prev)) sel.value = prev;
-  const DEFAULT_SECTIONS = ['refactor', 'add', 'change / update', 'adjust', 'fix', 'remove', 'notice'];
+  const presets = getLogSectionPresets();
   const bar = document.getElementById('tag-bar');
-  const secHtml = '<span class="tag-lbl">預設小節：</span>' + DEFAULT_SECTIONS.map(sec =>
-    `<button class="sec-chip" data-sec="${esc(sec)}" type="button" title="插入 ## ${esc(sec)} 小節">## ${esc(sec)}</button>`
+  const secHtml = '<span class="tag-lbl">預設小節：</span>' + presets.map(sec =>
+    `<button class="sec-chip" data-sec="${esc(sec.name)}" type="button" style="border-left:3px solid ${esc(sec.color)};" title="依標準順序插入或跳轉至 ## ${esc(sec.name)} 小節">## ${esc(sec.name)}</button>`
+  ).join('') + `<button type="button" id="sec-cfg-btn" class="sec-chip" title="自訂 H2 預設小節名稱、順序與色票">自訂小節</button>`;
+  const tagHtml = '<span class="tag-sep"></span><span class="tag-lbl">標籤：</span>' + keys.map(k =>
+    `<button class="tag-chip" data-ins="# [${esc(k)}] " type="button" style="border-left:3px solid ${esc(pal[k] || '#38bdf8')};">+ [${esc(k)}]</button>`
   ).join('');
-  const tagHtml = '<span class="tag-sep"></span><span class="tag-lbl">標籤：</span>' + keys.slice(0, 6).map(k =>
-    `<button class="tag-chip" data-ins="## [${esc(k)}] " type="button" style="border-left:3px solid ${esc(pal[k] || '#38bdf8')};">+ [${esc(k)}]</button>`
-  ).join('');
-  bar.innerHTML = secHtml + tagHtml;
+  const modeHtml = `<span class="ed-mode-group">
+    <button type="button" id="sort-h2-btn" class="ed-mode-btn" title="將所有 ## H2 小節依預設順序自動重排">整理 H2 順序</button>
+    <button type="button" id="mode-raw-btn" class="ed-mode-btn ${state.edMode !== 'blocks' ? 'active' : ''}">文字檢視</button>
+    <button type="button" id="mode-blocks-btn" class="ed-mode-btn ${state.edMode === 'blocks' ? 'active' : ''}">積木檢視</button>
+  </span>`;
+  bar.innerHTML = secHtml + tagHtml + modeHtml;
   const insertAtCursor = (ins) => {
+    if (state.edMode === 'blocks') {
+      const ta = document.getElementById('log-editor');
+      const doc = parseLogMdToDoc(ta.value || '');
+      const tagMatch = String(ins || '').match(/^#\s+\[([^\]]+)\]\s*$/);
+      if (tagMatch) {
+        const newTag = tagMatch[1];
+        const pre = String(doc.preamble || '');
+        if (/^#{1,2}\s+\[[^\]]+\]/m.test(pre)) {
+          doc.preamble = pre.replace(/^(#{1,2}\s+)\[[^\]]+\]/m, `# [${newTag}]`);
+        } else if (pre.trim()) {
+          doc.preamble = `# [${newTag}] ` + pre.replace(/^\s+/, '');
+        } else {
+          doc.preamble = `# [${newTag}] `;
+        }
+        applyMdFromBlocks(serializeLogDocToMd(doc), true);
+        return;
+      }
+      const cur = ta.value || '';
+      const next = cur.trim() ? ins + '\n\n' + cur.replace(/^\s+/, '') : ins;
+      applyMdFromBlocks(next, true);
+      return;
+    }
     pushEditorSnapshot(true);
     const ta = document.getElementById('log-editor');
     const s = ta.selectionStart, e = ta.selectionEnd;
@@ -802,10 +866,572 @@ function renderTagPaletteControls() {
     updateLivePreview(true);
   };
   bar.querySelectorAll('.sec-chip').forEach(btn => {
-    btn.onclick = () => insertAtCursor(`## ${btn.dataset.sec}\n1. `);
+    btn.onclick = () => insertOrFocusCanonicalSection(btn.dataset.sec);
   });
   bar.querySelectorAll('.tag-chip').forEach(btn => {
     btn.onclick = () => insertAtCursor(btn.dataset.ins);
+  });
+  const cfgBtn = document.getElementById('sec-cfg-btn');
+  if (cfgBtn) cfgBtn.onclick = () => toggleSectionPresetsPanel();
+  const sortBtn = document.getElementById('sort-h2-btn');
+  if (sortBtn) sortBtn.onclick = () => sortLogSectionsCanonical();
+  const rawBtn = document.getElementById('mode-raw-btn');
+  const blkBtn = document.getElementById('mode-blocks-btn');
+  if (rawBtn) rawBtn.onclick = () => setLogEditorMode('raw');
+  if (blkBtn) blkBtn.onclick = () => setLogEditorMode('blocks');
+  if (window.azuAttachMdHighlighter && document.getElementById('log-editor')) window.azuAttachMdHighlighter(document.getElementById('log-editor'), { getSectionColor: getLogSectionColor });
+  setLogEditorMode(state.edMode);
+}
+
+
+const DEFAULT_LOG_SECTIONS = [
+  { name: 'notice', color: '#f59e0b' },
+  { name: 'add', color: '#22c55e' },
+  { name: 'change / update', color: '#38bdf8' },
+  { name: 'adjust', color: '#6366f1' },
+  { name: 'refactor', color: '#a855f7' },
+  { name: 'fix', color: '#f43f5e' },
+  { name: 'remove', color: '#fb923c' },
+];
+function getLogSectionPresets() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('azu_vls_h2_presets') || 'null');
+    if (Array.isArray(raw) && raw.length) {
+      return raw.filter(x => x && String(x.name || '').trim()).map(x => ({
+        name: String(x.name).trim(),
+        color: /^#[0-9a-fA-F]{6}$/.test(String(x.color || '')) ? String(x.color) : '#14b8a6',
+      }));
+    }
+  } catch {}
+  return DEFAULT_LOG_SECTIONS.map(x => ({ ...x }));
+}
+function saveLogSectionPresets(list) {
+  try { localStorage.setItem('azu_vls_h2_presets', JSON.stringify(list)); } catch {}
+  renderPaletteUI();
+  if (state.edMode === 'blocks') renderLogBlocks();
+  const _ed = document.getElementById('log-editor'); if (_ed && _ed._azuMdHl) _ed._azuMdHl.sync();
+}
+function getLogSectionColor(heading) {
+  const norm = String(heading || '').trim().toLowerCase();
+  const hit = getLogSectionPresets().find(s => s.name.toLowerCase() === norm);
+  return hit ? hit.color : '#14b8a6';
+}
+function _h2Rank(heading) {
+  const norm = String(heading || '').trim().toLowerCase();
+  const idx = getLogSectionPresets().findIndex(s => s.name.toLowerCase() === norm);
+  return idx >= 0 ? idx : 999;
+}
+function toggleSectionPresetsPanel(forceOpen = null) {
+  const panel = document.getElementById('sec-cfg-panel');
+  if (!panel) return;
+  const open = forceOpen === null ? !panel.classList.contains('open') : Boolean(forceOpen);
+  panel.classList.toggle('open', open);
+  if (open) renderSectionPresetsPanel();
+}
+function renderSectionPresetsPanel() {
+  const panel = document.getElementById('sec-cfg-panel');
+  if (!panel) return;
+  const list = getLogSectionPresets();
+  panel.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <strong>自訂 H2 預設小節與色票（順序即自動排序基準）</strong>
+      <span style="display:inline-flex;gap:6px;">
+        <button type="button" class="lb-act-btn" id="sec-cfg-reset">還原預設</button>
+        <button type="button" class="lb-act-btn" id="sec-cfg-close">關閉</button>
+      </span>
+    </div>` +
+    list.map((s, idx) => `<div class="sec-cfg-row" data-sec-idx="${idx}">
+      <input type="color" value="${esc(s.color)}" data-sc-col="${idx}" />
+      <input type="text" value="${esc(s.name)}" data-sc-name="${idx}" />
+      <button type="button" class="lb-act-btn" data-sc-up="${idx}" ${idx === 0 ? 'disabled' : ''}>↑</button>
+      <button type="button" class="lb-act-btn" data-sc-dn="${idx}" ${idx === list.length - 1 ? 'disabled' : ''}>↓</button>
+      <button type="button" class="lb-act-btn del" data-sc-del="${idx}" ${list.length <= 1 ? 'disabled' : ''}>×</button>
+    </div>`).join('') +
+    `<div class="sec-cfg-row" style="padding-top:4px;border-top:1px dashed var(--border);">
+      <input type="color" id="sec-cfg-new-col" value="#14b8a6" />
+      <input type="text" id="sec-cfg-new-name" placeholder="新增小節名稱（如 docs / perf）" />
+      <button type="button" class="lb-act-btn" id="sec-cfg-add">+ 新增預設小節</button>
+    </div>`;
+  panel.querySelector('#sec-cfg-close').onclick = () => toggleSectionPresetsPanel(false);
+  panel.querySelector('#sec-cfg-reset').onclick = () => {
+    try { localStorage.removeItem('azu_vls_h2_presets'); } catch {}
+    renderPaletteUI();
+    if (state.edMode === 'blocks') renderLogBlocks();
+    renderSectionPresetsPanel();
+    toast('已還原預設 H2 小節與色票');
+  };
+  panel.querySelectorAll('[data-sc-col]').forEach(el => {
+    el.onchange = () => { list[Number(el.dataset.scCol)].color = el.value; saveLogSectionPresets(list); };
+  });
+  panel.querySelectorAll('[data-sc-name]').forEach(el => {
+    el.onchange = () => {
+      const v = el.value.trim();
+      if (!v) return;
+      list[Number(el.dataset.scName)].name = v;
+      saveLogSectionPresets(list);
+      renderSectionPresetsPanel();
+    };
+  });
+  panel.querySelectorAll('[data-sc-up]').forEach(el => {
+    el.onclick = () => {
+      const i = Number(el.dataset.scUp);
+      if (i <= 0) return;
+      [list[i - 1], list[i]] = [list[i], list[i - 1]];
+      saveLogSectionPresets(list);
+      renderSectionPresetsPanel();
+    };
+  });
+  panel.querySelectorAll('[data-sc-dn]').forEach(el => {
+    el.onclick = () => {
+      const i = Number(el.dataset.scDn);
+      if (i >= list.length - 1) return;
+      [list[i + 1], list[i]] = [list[i], list[i + 1]];
+      saveLogSectionPresets(list);
+      renderSectionPresetsPanel();
+    };
+  });
+  panel.querySelectorAll('[data-sc-del]').forEach(el => {
+    el.onclick = () => {
+      if (list.length <= 1) return;
+      list.splice(Number(el.dataset.scDel), 1);
+      saveLogSectionPresets(list);
+      renderSectionPresetsPanel();
+    };
+  });
+  const doAddSec = () => {
+    const name = panel.querySelector('#sec-cfg-new-name').value.trim();
+    const color = panel.querySelector('#sec-cfg-new-col').value || '#14b8a6';
+    if (!name) return;
+    if (list.some(x => x.name.toLowerCase() === name.toLowerCase())) { toast('該小節名稱已存在', true); return; }
+    list.push({ name, color });
+    saveLogSectionPresets(list);
+    renderSectionPresetsPanel();
+  };
+  panel.querySelector('#sec-cfg-add').onclick = doAddSec;
+  panel.querySelector('#sec-cfg-new-name').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doAddSec(); } });
+}
+
+function parseLogMdToDoc(mdText) {
+  const lines = String(mdText || '').replace(/\r\n/g, '\n').split('\n');
+  const preambleLines = [];
+  const rawSections = [];
+  let curSec = null;
+  let inFence = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('```')) inFence = !inFence;
+    if (!inFence && /^##\s+(.+)$/.test(line)) {
+      const heading = line.replace(/^##\s+/, '').trim();
+      curSec = { heading, lines: [] };
+      rawSections.push(curSec);
+      continue;
+    }
+    if (curSec) curSec.lines.push(line);
+    else preambleLines.push(line);
+  }
+
+  const sections = rawSections.map((rs) => {
+    const blocks = [];
+    let orderedCnt = 0, bulletCnt = 0;
+    let i = 0;
+    const sLines = rs.lines;
+    while (i < sLines.length) {
+      const ln = sLines[i];
+      if (!ln.trim()) { i++; continue; }
+
+      // Fenced code block (optional leading indent)
+      const fm = ln.match(/^([ ]{0,4})```(.*)$/);
+      if (fm) {
+        const indent = fm[1].length >= 2;
+        const lang = (fm[2] || '').trim();
+        const codeLines = [];
+        i++;
+        while (i < sLines.length && !sLines[i].trim().startsWith('```')) {
+          codeLines.push(indent && sLines[i].startsWith(fm[1]) ? sLines[i].slice(fm[1].length) : sLines[i]);
+          i++;
+        }
+        if (i < sLines.length) i++;
+        blocks.push({ type: 'code', lang, code: codeLines.join('\n'), indent });
+        continue;
+      }
+
+      // Standalone media line ![alt](src) (optional leading indent)
+      const mm = ln.match(/^([ ]{0,4})!\[([^\]]*)\]\(([^)]+)\)\s*$/);
+      if (mm) {
+        blocks.push({ type: 'media', alt: mm[2], src: mm[3], indent: mm[1].length >= 2 });
+        i++;
+        continue;
+      }
+
+      // Ordered or bullet list item
+      const om = ln.match(/^\s*(\d+)\.\s+(.*)$/);
+      const bm = !om ? ln.match(/^\s*[-*+]\s+(.*)$/) : null;
+      if (om || bm) {
+        if (om) orderedCnt++; else bulletCnt++;
+        const itemLines = [om ? om[2] : bm[1]];
+        i++;
+        // Absorb continuation lines that are not new items, media, fences, or blank
+        while (i < sLines.length && sLines[i].trim() !== '' &&
+               !/^\s*(\d+\.\s+|[-*+]\s+)/.test(sLines[i]) &&
+               !/^[ ]{0,4}```/.test(sLines[i]) &&
+               !/^[ ]{0,4}!\[[^\]]*\]\([^)]+\)\s*$/.test(sLines[i])) {
+          itemLines.push(sLines[i].replace(/^\s{2,4}/, ''));
+          i++;
+        }
+        blocks.push({ type: 'item', text: itemLines.join('\n') });
+        continue;
+      }
+
+      // Raw HTML / custom Markdown escape hatch block
+      const indent = /^[ ]{2,}/.test(ln);
+      const rawLines = [indent ? ln.replace(/^[ ]{2,4}/, '') : ln];
+      i++;
+      while (i < sLines.length && sLines[i].trim() !== '' &&
+             !/^\s*(\d+\.\s+|[-*+]\s+)/.test(sLines[i]) &&
+             !/^[ ]{0,4}```/.test(sLines[i]) &&
+             !/^[ ]{0,4}!\[[^\]]*\]\([^)]+\)\s*$/.test(sLines[i])) {
+        rawLines.push(indent ? sLines[i].replace(/^[ ]{2,4}/, '') : sLines[i]);
+        i++;
+      }
+      blocks.push({ type: 'raw', text: rawLines.join('\n'), indent });
+    }
+    const listStyle = (bulletCnt > orderedCnt) ? 'bullet' : 'ordered';
+    return { heading: rs.heading, listStyle, collapsed: false, blocks };
+  });
+
+  return { preamble: preambleLines.join('\n').trimEnd(), sections };
+}
+
+function serializeLogDocToMd(doc) {
+  const parts = [];
+  const pre = String(doc.preamble || '').trimEnd();
+  if (pre) parts.push(pre);
+  for (const sec of (doc.sections || [])) {
+    const out = [`## ${sec.heading}`];
+    let num = 1;
+    const isBullet = sec.listStyle === 'bullet';
+    for (const blk of (sec.blocks || [])) {
+      const pad = blk.indent ? '   ' : '';
+      if (blk.type === 'item') {
+        const lines = String(blk.text || '').split('\n');
+        const prefix = isBullet ? '- ' : `${num++}. `;
+        const contPad = ' '.repeat(prefix.length);
+        out.push(prefix + (lines[0] || '') + (lines.length > 1 ? '\n' + lines.slice(1).map(l => contPad + l).join('\n') : ''));
+      } else if (blk.type === 'media') {
+        out.push(`${pad}![${blk.alt || ''}](${blk.src || ''})`);
+      } else if (blk.type === 'code') {
+        const codeBody = String(blk.code || '').split('\n').map(l => pad + l).join('\n');
+        out.push(`${pad}\`\`\`${blk.lang || ''}\n${codeBody}\n${pad}\`\`\``);
+      } else {
+        const rawBody = String(blk.text || '').split('\n').map(l => pad + l).join('\n');
+        out.push(rawBody);
+      }
+    }
+    parts.push(out.join('\n'));
+  }
+  return parts.join('\n\n') + (parts.length ? '\n' : '');
+}
+
+function applyMdFromBlocks(md, reRenderBlocks = false) {
+  const ta = document.getElementById('log-editor');
+  if (!ta) return;
+  ta.value = md;
+  if (ta._azuMdHl) ta._azuMdHl.sync();
+  pushEditorSnapshot(true);
+  syncLogDirty();
+  updateLivePreview(true);
+  if (reRenderBlocks && state.edMode === 'blocks') renderLogBlocks();
+}
+
+function sortLogSectionsCanonical() {
+  const ta = document.getElementById('log-editor');
+  if (!ta) return;
+  const doc = parseLogMdToDoc(ta.value);
+  doc.sections.sort((a, b) => _h2Rank(a.heading) - _h2Rank(b.heading));
+  applyMdFromBlocks(serializeLogDocToMd(doc), true);
+  toast('已依預設順序整理 H2 小節');
+}
+
+function insertOrFocusCanonicalSection(secName) {
+  const ta = document.getElementById('log-editor');
+  if (!ta) return;
+  const doc = parseLogMdToDoc(ta.value);
+  const norm = String(secName || '').trim().toLowerCase();
+  const existing = doc.sections.find(s => s.heading.trim().toLowerCase() === norm);
+  if (existing) {
+    existing.collapsed = false;
+    if (state.edMode === 'blocks') {
+      renderLogBlocks(doc);
+      const inp = document.querySelector(`[data-lb-sec-add="${CSS.escape(existing.heading)}"]`);
+      if (inp) inp.focus();
+    } else {
+      const idx = ta.value.toLowerCase().indexOf('## ' + norm);
+      if (idx >= 0) { ta.focus(); ta.setSelectionRange(idx, idx + secName.length + 3); }
+    }
+    return;
+  }
+  const newSec = { heading: secName, listStyle: 'ordered', collapsed: false, blocks: state.edMode === 'blocks' ? [] : [{ type: 'item', text: '' }] };
+  doc.sections.push(newSec);
+  doc.sections.sort((a, b) => _h2Rank(a.heading) - _h2Rank(b.heading));
+  const nextMd = serializeLogDocToMd(doc);
+  applyMdFromBlocks(nextMd, true);
+  if (state.edMode === 'blocks') {
+    const inp = document.querySelector(`[data-lb-sec-add="${CSS.escape(secName)}"]`);
+    if (inp) inp.focus();
+  }
+}
+
+function setLogEditorMode(mode) {
+  state.edMode = mode === 'blocks' ? 'blocks' : 'raw';
+  try { localStorage.setItem('azu_vls_ed_mode', state.edMode); } catch {}
+  const ta = document.getElementById('log-editor');
+  const wrap = document.getElementById('log-blocks-wrap');
+  const rawBtn = document.getElementById('mode-raw-btn');
+  const blkBtn = document.getElementById('mode-blocks-btn');
+  if (rawBtn) rawBtn.classList.toggle('active', state.edMode === 'raw');
+  if (blkBtn) blkBtn.classList.toggle('active', state.edMode === 'blocks');
+  if (ta && ta._azuMdHl) ta._azuMdHl.setVisible(state.edMode !== 'blocks');
+  else if (ta) ta.style.display = state.edMode === 'blocks' ? 'none' : '';
+  if (wrap) wrap.classList.toggle('active', state.edMode === 'blocks');
+  if (state.edMode === 'blocks') renderLogBlocks();
+}
+
+let _lbCollapsedMap = {};
+let _lbDragInfo = null;
+
+function renderLogBlocks(preParsedDoc = null) {
+  const wrap = document.getElementById('log-blocks-wrap');
+  const ta = document.getElementById('log-editor');
+  if (!wrap || !ta) return;
+  const doc = preParsedDoc || parseLogMdToDoc(ta.value);
+
+  const commitDoc = (reRender = false) => {
+    const nextMd = serializeLogDocToMd(doc);
+    ta.value = nextMd;
+    if (ta._azuMdHl) ta._azuMdHl.sync();
+    pushEditorSnapshot(reRender);
+    syncLogDirty();
+    updateLivePreview(true);
+    if (reRender) renderLogBlocks(doc);
+  };
+
+  wrap.innerHTML = '';
+
+  // Preamble card (H1 [TAG] summary + intro)
+  const preCard = document.createElement('div');
+  preCard.className = 'lb-card';
+  preCard.innerHTML = `<div class="lb-head"><span class="lb-head-left"><span>標題與前言（H1 [TAG] 摘要）</span></span><span class="lb-type-pill">Header</span></div>
+    <div class="lb-body"><div class="lb-main"><textarea rows="3" placeholder="# [NEW] 本次更新摘要...">${esc(doc.preamble || '')}</textarea></div></div>`;
+  const preTa = preCard.querySelector('textarea');
+  preTa.addEventListener('input', () => { doc.preamble = preTa.value; commitDoc(false); });
+  wrap.appendChild(preCard);
+
+  if (!doc.sections.length) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'text-align:center;color:var(--muted);font-size:12px;padding:14px;border:1px dashed var(--border);border-radius:8px;';
+    empty.textContent = '尚無 H2 分類小節，請點擊上方「## add / ## fix / ## refactor」按鈕新增。';
+    wrap.appendChild(empty);
+  }
+
+  doc.sections.forEach((sec, sIdx) => {
+    const isCollapsed = Boolean(_lbCollapsedMap[sec.heading]);
+    const secCol = getLogSectionColor(sec.heading);
+    const card = document.createElement('div');
+    card.className = 'lb-card' + (isCollapsed ? ' collapsed' : '');
+    card.style.borderLeft = `3px solid ${secCol}`;
+    const styleLbl = sec.listStyle === 'bullet' ? '• 符號' : '1.2.3 編號';
+    card.innerHTML = `
+      <div class="lb-head">
+        <span class="lb-head-left">
+          <span style="color:${esc(secCol)};">${isCollapsed ? '▸' : '▾'}</span>
+          <span style="color:${esc(secCol)};">## ${esc(sec.heading)}</span>
+          <span class="lb-type-pill">${sec.blocks.length}</span>
+        </span>
+        <span class="lb-head-right">
+          <button type="button" class="lb-act-btn" data-lb-style title="切換此小節為數字編號或項目符號">${styleLbl}</button>
+          <button type="button" class="lb-act-btn del" data-lb-del-sec title="刪除此 H2 小節">×</button>
+        </span>
+      </div>
+      <div class="lb-body"></div>`;
+
+    card.querySelector('.lb-head').addEventListener('click', (e) => {
+      if (e.target.closest('button')) return;
+      _lbCollapsedMap[sec.heading] = !isCollapsed;
+      renderLogBlocks(doc);
+    });
+    card.querySelector('[data-lb-style]').addEventListener('click', (e) => {
+      e.stopPropagation();
+      sec.listStyle = sec.listStyle === 'bullet' ? 'ordered' : 'bullet';
+      commitDoc(true);
+    });
+    card.querySelector('[data-lb-del-sec]').addEventListener('click', (e) => {
+      e.stopPropagation();
+      doc.sections.splice(sIdx, 1);
+      commitDoc(true);
+    });
+
+    const body = card.querySelector('.lb-body');
+    let itemNum = 1;
+    sec.blocks.forEach((blk, bIdx) => {
+      const row = document.createElement('div');
+      row.className = 'lb-row' + (blk.indent ? ' indented' : '');
+      row.draggable = true;
+      row.addEventListener('dragstart', () => { _lbDragInfo = { sIdx, bIdx }; });
+      row.addEventListener('dragover', (e) => { e.preventDefault(); row.classList.add('drag-over'); });
+      row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
+      row.addEventListener('drop', (e) => {
+        e.preventDefault();
+        row.classList.remove('drag-over');
+        if (!_lbDragInfo) return;
+        const fromSec = doc.sections[_lbDragInfo.sIdx];
+        if (!fromSec) return;
+        if (_lbDragInfo.sIdx === sIdx && _lbDragInfo.bIdx === bIdx) { _lbDragInfo = null; return; }
+        const [moved] = fromSec.blocks.splice(_lbDragInfo.bIdx, 1);
+        sec.blocks.splice(bIdx, 0, moved);
+        _lbDragInfo = null;
+        commitDoc(true);
+      });
+
+      const badge = blk.type === 'item'
+        ? (sec.listStyle === 'bullet' ? '•' : `${itemNum++}.`)
+        : blk.type.toUpperCase();
+
+      const indentHtml = `<label style="font-size:11px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" data-lb-ind ${blk.indent ? 'checked' : ''} style="width:auto;" /> 附屬上一條（縮排不中斷編號）</label>`;
+      let innerHtml = '';
+      if (blk.type === 'item') {
+        innerHtml = `<textarea rows="1" data-lb-txt placeholder="輸入更新項目內容...">${esc(blk.text || '')}</textarea>`;
+      } else if (blk.type === 'media') {
+        innerHtml = `<div style="display:flex;gap:6px;"><input data-lb-alt placeholder="圖片說明 (alt)" value="${esc(blk.alt || '')}" style="flex:1;" /><input data-lb-src placeholder="圖片路徑或 URL" value="${esc(blk.src || '')}" style="flex:2;" /></div><div class="lb-media-preview"><img class="lb-media-thumb" data-lb-thumb alt="" loading="lazy" /><span class="lb-media-hint" data-lb-mhint></span></div>` + indentHtml;
+      } else if (blk.type === 'code') {
+        innerHtml = `<input data-lb-lang placeholder="語言（如 bash / python / yaml）" value="${esc(blk.lang || '')}" /><textarea rows="3" class="mono" data-lb-code placeholder="程式碼內容...">${esc(blk.code || '')}</textarea>` + indentHtml;
+      } else {
+        innerHtml = `<textarea rows="3" class="mono" data-lb-raw placeholder="原始 HTML 或自訂 Markdown...">${esc(blk.text || '')}</textarea>` + indentHtml;
+      }
+
+      row.innerHTML = `<span class="lb-handle" title="拖曳排序">::</span><span class="lb-num">${esc(badge)}</span><div class="lb-main">${innerHtml}</div>
+        <div class="lb-acts">
+          <button type="button" class="lb-act-btn" data-lb-up title="上移" ${bIdx === 0 ? 'disabled' : ''}>↑</button>
+          <button type="button" class="lb-act-btn" data-lb-dn title="下移" ${bIdx === sec.blocks.length - 1 ? 'disabled' : ''}>↓</button>
+          <button type="button" class="lb-act-btn del" data-lb-del title="刪除">×</button>
+        </div>`;
+
+      if (blk.type === 'item') {
+        const t = row.querySelector('[data-lb-txt]');
+        t.addEventListener('input', () => { blk.text = t.value; commitDoc(false); });
+      } else if (blk.type === 'media') {
+        const altInp = row.querySelector('[data-lb-alt]');
+        const srcInp = row.querySelector('[data-lb-src]');
+        const thumbImg = row.querySelector('[data-lb-thumb]');
+        const hintEl = row.querySelector('[data-lb-mhint]');
+        let thumbTimer = null;
+        const _resolveThumb = (raw) => {
+          let s = String(raw || '').trim();
+          if (!s) return '';
+          if (s.startsWith('<')) {
+            const endGt = s.indexOf('>');
+            if (endGt !== -1) s = s.slice(1, endGt).trim();
+          } else {
+            const mt = s.match(/^(\S+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?$/);
+            if (mt) s = mt[1];
+          }
+          if (!s) return '';
+          if (/^(?:https?:\/\/|data:image\/)/i.test(s)) return s;
+          if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(s)) return '';
+          const verQ = state.activeVer ? '&version=' + encodeURIComponent(state.activeVer) : '';
+          return withRoot(API_PREFIX + '/media?rel=' + encodeURIComponent(s) + verQ);
+        };
+        const _updateThumb = () => {
+          const raw = (srcInp.value || '').trim();
+          const url = _resolveThumb(raw);
+          if (!raw) {
+            thumbImg.classList.remove('loaded');
+            thumbImg.removeAttribute('src');
+            hintEl.textContent = '';
+            hintEl.classList.remove('err');
+            return;
+          }
+          if (!url) {
+            thumbImg.classList.remove('loaded');
+            thumbImg.removeAttribute('src');
+            hintEl.textContent = '不支援的圖片網址協定';
+            hintEl.classList.add('err');
+            return;
+          }
+          thumbImg.alt = altInp.value || '';
+          hintEl.textContent = '載入預覽中…';
+          hintEl.classList.remove('err');
+          thumbImg.onload = () => {
+            thumbImg.classList.add('loaded');
+            hintEl.textContent = `${thumbImg.naturalWidth}×${thumbImg.naturalHeight}`;
+            hintEl.classList.remove('err');
+          };
+          thumbImg.onerror = () => {
+            thumbImg.classList.remove('loaded');
+            hintEl.textContent = '無法載入圖片，請確認路徑或 URL';
+            hintEl.classList.add('err');
+          };
+          thumbImg.src = url;
+        };
+        altInp.addEventListener('input', (e) => { blk.alt = e.target.value; thumbImg.alt = blk.alt; commitDoc(false); });
+        srcInp.addEventListener('input', (e) => {
+          blk.src = e.target.value;
+          commitDoc(false);
+          clearTimeout(thumbTimer);
+          thumbTimer = setTimeout(_updateThumb, 180);
+        });
+        _updateThumb();
+      } else if (blk.type === 'code') {
+        row.querySelector('[data-lb-lang]').addEventListener('input', (e) => { blk.lang = e.target.value; commitDoc(false); });
+        row.querySelector('[data-lb-code]').addEventListener('input', (e) => { blk.code = e.target.value; commitDoc(false); });
+      } else {
+        row.querySelector('[data-lb-raw]').addEventListener('input', (e) => { blk.text = e.target.value; commitDoc(false); });
+      }
+      const indCb = row.querySelector('[data-lb-ind]');
+      if (indCb) indCb.addEventListener('change', (e) => { blk.indent = e.target.checked; commitDoc(true); });
+
+      row.querySelector('[data-lb-up]').addEventListener('click', () => {
+        if (bIdx === 0) return;
+        [sec.blocks[bIdx - 1], sec.blocks[bIdx]] = [sec.blocks[bIdx], sec.blocks[bIdx - 1]];
+        commitDoc(true);
+      });
+      row.querySelector('[data-lb-dn]').addEventListener('click', () => {
+        if (bIdx >= sec.blocks.length - 1) return;
+        [sec.blocks[bIdx + 1], sec.blocks[bIdx]] = [sec.blocks[bIdx], sec.blocks[bIdx + 1]];
+        commitDoc(true);
+      });
+      row.querySelector('[data-lb-del]').addEventListener('click', () => {
+        sec.blocks.splice(bIdx, 1);
+        commitDoc(true);
+      });
+      body.appendChild(row);
+    });
+
+    // Quick-add bar (tag-like Enter to add numbered item + Media / Code / HTML buttons)
+    const addBar = document.createElement('div');
+    addBar.className = 'lb-add-bar';
+    addBar.innerHTML = `<input class="lb-add-inp" data-lb-sec-add="${esc(sec.heading)}" placeholder="輸入條目文字按 Enter 新增（自動編號）..." />
+      <button type="button" class="lb-act-btn" data-add-item>+ 條目</button>
+      <button type="button" class="lb-act-btn" data-add-media>+ 媒體</button>
+      <button type="button" class="lb-act-btn" data-add-code>+ 程式碼</button>
+      <button type="button" class="lb-act-btn" data-add-raw>+ HTML/原始</button>`;
+    const addInp = addBar.querySelector('.lb-add-inp');
+    const doAddItem = () => {
+      const txt = addInp.value.trim();
+      if (!txt) return;
+      sec.blocks.push({ type: 'item', text: txt });
+      addInp.value = '';
+      commitDoc(true);
+      const nextInp = document.querySelector(`[data-lb-sec-add="${CSS.escape(sec.heading)}"]`);
+      if (nextInp) nextInp.focus();
+    };
+    addInp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doAddItem(); } });
+    addBar.querySelector('[data-add-item]').addEventListener('click', doAddItem);
+    addBar.querySelector('[data-add-media]').addEventListener('click', () => { sec.blocks.push({ type: 'media', alt: '', src: '', indent: false }); commitDoc(true); });
+    addBar.querySelector('[data-add-code]').addEventListener('click', () => { sec.blocks.push({ type: 'code', lang: '', code: '', indent: false }); commitDoc(true); });
+    addBar.querySelector('[data-add-raw]').addEventListener('click', () => { sec.blocks.push({ type: 'raw', text: '', indent: false }); commitDoc(true); });
+    body.appendChild(addBar);
+
+    wrap.appendChild(card);
   });
 }
 
@@ -1006,7 +1632,7 @@ async function openLog(ver) {
     document.getElementById('active-log-label').textContent = `版本日誌：${d.version}`;
     document.getElementById('active-log-path').textContent = d.rel_path;
     document.getElementById('rename-ver-input').value = d.version;
-    document.getElementById('log-editor').value = d.markdown;
+    const _ed = document.getElementById('log-editor'); _ed.value = d.markdown; if (_ed._azuMdHl) _ed._azuMdHl.sync();
     resetEditorHistory(d.markdown);
     const det = d.detail || {};
     if (det.status) document.getElementById('det-status').value = String(det.status).toUpperCase();
@@ -1017,6 +1643,7 @@ async function openLog(ver) {
   if (document.getElementById('det-discord-desc')) document.getElementById('det-discord-desc').value = det.discord_description || '';
     renderExtraDetailRows(det);
     markLogClean();
+    if (state.edMode === 'blocks') renderLogBlocks();
     updateLivePreview(false);
     renderLists();
   } catch (e) { toast(e.message, true); }
@@ -1492,10 +2119,8 @@ document.getElementById('write-snap-btn').onclick = async () => {
 };
 
 document.getElementById('copy-md-btn').onclick = async () => {
-  try {
-    await navigator.clipboard.writeText(document.getElementById('log-editor').value);
-    toast('已複製日誌內容');
-  } catch { toast('複製失敗', true); }
+  if (await window.azuCopyText(document.getElementById('log-editor').value)) toast('已複製日誌內容');
+  else toast('複製失敗', true);
 };
 
 const logEditorEl = document.getElementById('log-editor');
@@ -1593,11 +2218,18 @@ document.getElementById('git-draft-btn').onclick = async () => {
     const res = await api('/logs/draft', 'POST', { version: state.activeVer || '' });
     const ed = document.getElementById('log-editor');
     const draft = res.markdown || '';
-    ed.value = ed.value.trim() ? (ed.value.trimEnd() + '\n\n' + draft) : draft;
+    if (ed.value.trim()) {
+      const appendBody = /^#\s+/m.test(ed.value) ? draft.replace(/^#[^\n]*\n+/, '') : draft;
+      ed.value = ed.value.trimEnd() + '\n\n' + appendBody.trimStart();
+    } else {
+      ed.value = draft;
+    }
+    if (ed._azuMdHl) ed._azuMdHl.sync();
+    if (state.edMode === 'blocks') renderLogBlocks();
     pushEditorSnapshot(true);
     syncLogDirty();
     updateLivePreview(true);
-    toast(`已帶入 ${res.commit_count || 0} 筆 commit 草稿`);
+    toast(`已帶入 ${res.commit_count || 0} 筆 commit 草稿（已自動依 Conventional Commits 分類）`);
   } catch (err) { toast(err.message, true); }
   finally { setLoading(false); }
 };
@@ -1875,6 +2507,10 @@ function collectExtraDetailMap() {
   }
 
 })();
+
+if (window.azuBindDropdownMenu) {
+  window.azuBindDropdownMenu(document.getElementById('studio-more-wrap'), document.getElementById('studio-more-btn'));
+}
 </script>
 </body>
 </html>

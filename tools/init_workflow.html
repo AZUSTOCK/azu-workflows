@@ -5,14 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>AZUSTOCK · Workflow 安裝精靈</title>
 <style>
-  :root {
-    color-scheme: dark;
-    --bg: #111318; --panel: #191c24; --panel-2: #20242f; --border: #2c3140;
-    --text: #eceff4; --muted: #98a2b3; --accent: #6366f1; --accent-hover: #4f46e5;
-    --ok: #10b981; --warn: #f59e0b; --danger: #ef4444;
-    --scroll-track: #14171f; --scroll-thumb: #3a4154; --scroll-thumb-hover: #525c75;
-    --radius: 10px;
-  }
+  :root { --danger: var(--err); --radius: var(--radius-md); }
   * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) var(--scroll-track); }
   *::-webkit-scrollbar { width: 9px; height: 9px; }
   *::-webkit-scrollbar-track { background: var(--scroll-track); border-radius: 999px; }
@@ -23,15 +16,16 @@
   header {
     position: sticky; top: 0; z-index: 20;
     display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-    padding: 12px 20px; background: rgba(17, 19, 24, 0.94); backdrop-filter: blur(8px);
+    padding: 12px 20px; background: var(--header-bg); backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--border);
   }
   header h1 { margin: 0; font-size: 16px; font-weight: 700; }
   .brand { display: flex; align-items: center; gap: 10px; }
   .pill { font-size: 11px; padding: 2px 9px; border-radius: 999px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--border); }
-  .pill.ok { background: rgba(16,185,129,0.16); color: #34d399; border-color: rgba(16,185,129,0.4); }
-  .pill.warn { background: rgba(245,158,11,0.16); color: #fbbf24; border-color: rgba(245,158,11,0.4); }
-  .pill.err { background: rgba(239,68,68,0.16); color: #fca5a5; border-color: rgba(239,68,68,0.45); }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); border-color: var(--ok-border); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-border); }
+  .pill.err { background: var(--err-soft); color: var(--err); border-color: var(--err-border); }
+  .pill.info { background: var(--info-soft); color: var(--info); border-color: var(--info-border); }
 
   button, select {
     font: inherit; font-size: 12.5px; font-weight: 600; padding: 7px 13px; border-radius: 8px;
@@ -41,7 +35,7 @@
   button:hover:not(:disabled) { background: #2a3040; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   button.primary:hover:not(:disabled) { background: var(--accent-hover); }
-  button.danger { color: #fca5a5; border-color: rgba(239,68,68,0.4); background: rgba(239,68,68,0.1); }
+  button.danger { color: var(--err); border-color: var(--err-border); background: var(--err-soft); }
   button.small { padding: 4px 10px; font-size: 12px; }
   button:disabled { opacity: 0.42; cursor: not-allowed; }
 
@@ -86,11 +80,12 @@
     background: var(--panel-2); border: 1px solid var(--border);
     display: flex; flex-direction: column; gap: 6px;
   }
-  .status-box.ok { border-color: rgba(16,185,129,0.4); }
-  .status-box.warn { border-color: rgba(245,158,11,0.45); background: rgba(245,158,11,0.07); }
-  .status-box.err { border-color: rgba(239,68,68,0.5); background: rgba(239,68,68,0.08); color: #fecaca; }
+  .status-box.ok { border-color: var(--ok-border); }
+  .status-box.warn { border-color: var(--warn-border); background: var(--warn-soft); }
+  .status-box.err { border-color: var(--err-border); background: var(--err-soft); color: #fecaca; }
   .badges { display: flex; flex-wrap: wrap; gap: 6px; }
   .repo-list { display: flex; flex-direction: column; gap: 8px; max-height: 230px; overflow-y: auto; padding-right: 4px; }
+  #trackedCard.collapsed > .card-body { display: none; }
   .repo-row {
     display: flex; flex-direction: column; align-items: stretch; gap: 8px;
     padding: 10px 12px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border);
@@ -101,11 +96,11 @@
   .repo-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   .repo-info { min-width: 0; flex: 1; }
   .repo-row { transition: background .15s, border-color .15s; }
-  .repo-row.outdated { border-color: rgba(251,191,36,.55); box-shadow: inset 3px 0 0 #fbbf24; }
+  .repo-row.outdated { border-color: var(--warn-border); box-shadow: inset 3px 0 0 var(--warn); }
   .repo-row.active {
-    background: rgba(99, 102, 241, 0.22);
-    border-color: #818cf8;
-    box-shadow: inset 3px 0 0 #818cf8;
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    box-shadow: inset 3px 0 0 var(--accent);
   }
   .repo-name { font-size: 13px; font-weight: 700; }
   .repo-row.active .repo-name { color: #ffffff; }
@@ -119,7 +114,7 @@
     .card.collapsed .chev { transform: rotate(-45deg); margin-bottom: 0; }
   .dc-canvas { background: #313338; border-radius: 9px; padding: 14px; color: #f2f3f5; }
   .dc-msg { display: flex; gap: 12px; align-items: flex-start; }
-  .dc-av { width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; background: linear-gradient(135deg,#6366f1,#38bdf8); display: grid; place-items: center; font-weight: 800; font-size: 14px; color: #fff; }
+  .dc-av { width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; background: linear-gradient(135deg,var(--accent),var(--accent)); display: grid; place-items: center; font-weight: 800; font-size: 14px; color: #fff; }
   .dc-body { flex: 1; min-width: 0; }
   .dc-hdr { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; font-size: 13.5px; }
   .dc-app { font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: #5865f2; color: #fff; }
@@ -139,13 +134,13 @@
 
   .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
   .tab-btn { padding: 5px 10px; border-radius: 999px; font-size: 12px; background: var(--panel-2); color: var(--muted); }
-  .tab-btn.active { background: rgba(99,102,241,0.22); color: #c7d2fe; border-color: rgba(99,102,241,0.55); }
+  .tab-btn.active { background: var(--accent-soft); color: #c7d2fe; border-color: var(--border-accent); }
   pre.code {
-    margin: 0; padding: 12px; border-radius: 8px; background: #0d1016; border: 1px solid var(--border);
+    margin: 0; padding: 12px; border-radius: 8px; background: var(--code-bg); border: 1px solid var(--border);
     font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    overflow: auto; max-height: 410px; white-space: pre;
+    overflow: auto; max-height: 60vh; min-height: 220px; resize: vertical; white-space: pre;
   }
-  ul.list { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; color: #cbd5e1; }
+  ul.list { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--text-soft); }
   ul.list li { margin: 4px 0; }
   .section-group { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
   .hidden, .section-group.hidden { display: none !important; }
@@ -163,20 +158,11 @@
   .modal h3 { margin: 0 0 8px; font-size: 15px; }
   .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
-  .toast {
-    position: fixed; bottom: 18px; right: 20px; z-index: 60;
-    padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;
-    background: #1f2937; border: 1px solid var(--border); color: #fff;
-    opacity: 0; transform: translateY(8px); transition: all .2s; pointer-events: none;
-  }
-  .toast.show { opacity: 1; transform: translateY(0); }
-  .toast.err { background: #7f1d1d; border-color: #ef4444; }
-
   .ver-pill { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: #0f172a; color: var(--muted); white-space: nowrap; }
-  .ver-pill.released { color: #34d399; border-color: #10b98166; background: #10b98118; }
-  .ver-pill.dev { color: #fbbf24; border-color: #f59e0b66; background: #f59e0b18; }
-  .ver-pill.local { color: #38bdf8; border-color: #38bdf866; background: #38bdf818; }
-  .guide-backdrop { position: fixed; inset: 0; background: rgba(2,6,23,.72); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 90; }
+  .ver-pill.released { color: var(--ok); border-color: #10b98166; background: #10b98118; }
+  .ver-pill.dev { color: var(--warn); border-color: #f59e0b66; background: #f59e0b18; }
+  .ver-pill.local { color: var(--accent); border-color: #38bdf866; background: #38bdf818; }
+  .guide-backdrop { position: fixed; inset: 0; background: var(--overlay-bg); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 90; }
   .guide-backdrop.open { display: flex; }
   .guide-modal { width: min(760px, 100%); max-height: 85vh; display: flex; flex-direction: column; background: var(--card, #1e293b); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,.45); }
   .guide-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
@@ -200,11 +186,11 @@
     }
     [data-theme="light"] details.opt-panel { background: rgba(248, 250, 252, 0.9); }
     details.opt-panel.opt-discord { border-left-color: #5865f2; }
-    details.opt-panel.opt-pypi { border-left-color: #f59e0b; }
-    details.opt-panel.opt-scaffold { border-left-color: #10b981; }
-    details.opt-panel.opt-log { border-left-color: #38bdf8; }
+    details.opt-panel.opt-pypi { border-left-color: var(--warn); }
+    details.opt-panel.opt-scaffold { border-left-color: var(--ok); }
+    details.opt-panel.opt-log { border-left-color: var(--accent); }
     details.opt-panel.opt-pages { border-left-color: #a855f7; }
-    details.opt-panel.opt-ext { border-left-color: #94a3b8; }
+    details.opt-panel.opt-ext { border-left-color: var(--muted); }
     details.opt-panel > summary {
       cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between;
       font-size: 13px; font-weight: 700; color: var(--text); user-select: none;
@@ -234,12 +220,12 @@
     .opt-panel.has-filled > summary::before {
       opacity: 1;
       background: var(--panel-accent, var(--accent, #38bdf8));
-      box-shadow: 0 0 7px var(--panel-accent, rgba(56, 189, 248, 0.65));
+      box-shadow: 0 0 7px var(--panel-accent, var(--border-accent));
     }
     .opt-discord { --panel-accent: #7289da; }
-    .opt-pypi { --panel-accent: #f59e0b; }
-    .opt-log { --panel-accent: #10b981; }
-    .opt-pages { --panel-accent: #38bdf8; }
+    .opt-pypi { --panel-accent: var(--warn); }
+    .opt-log { --panel-accent: var(--ok); }
+    .opt-pages { --panel-accent: var(--accent); }
     .opt-scaffold { --panel-accent: #a855f7; }
     .opt-ext { --panel-accent: #ec4899; }
   
@@ -258,8 +244,7 @@
     background: var(--card); color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer;
     box-shadow: 0 4px 14px rgba(0,0,0,.35);
   }
-  body.embedded-tab .wiz-pv-float-toggle:hover { border-color: var(--accent); color: var(--accent); }
-</style>
+  body.embedded-tab .wiz-pv-float-toggle:hover { border-color: var(--accent); color: var(--accent); }</style>
 </head>
 <body data-azu-own-i18n="1">
 <header>
@@ -301,7 +286,11 @@
     </section>
     <section class="card" id="trackedCard" style="display:none;">
       <div class="card-head">
-        <h2 data-i18n="tracked_title">已追蹤的本機專案（更新時一鍵同步）</h2>
+        <div class="row" style="gap:7px;">
+          <button type="button" class="small" id="toggleTrackedBtn" title="展開／收合已追蹤專案清單" style="padding:2px 7px;">▾</button>
+          <h2 data-i18n="tracked_title">已追蹤的本機專案（更新時一鍵同步）</h2>
+          <span id="trackedCountPill" class="pill" style="display:none;">0</span>
+        </div>
         <div class="row">
           <button class="small" id="exportBundleBtn" title="匯出所有追蹤專案與配色設定為備份 JSON">匯出設定</button>
           <button class="small" id="importBundleBtn" title="從備份 JSON 還原所有追蹤專案與配色設定">匯入設定</button>
@@ -346,8 +335,9 @@
           <label class="toggle"><input type="checkbox" id="wf_log" /> <span data-i18n="wf_log">logs/ 自動建 Release</span></label>
           <label class="toggle"><input type="checkbox" id="wf_pypi" /> <span data-i18n="wf_pypi">Python 套件 (PyPI)</span></label>
           <label class="toggle"><input type="checkbox" id="wf_pages" /> <span data-i18n="wf_pages">GitHub Pages 部署</span></label>
+          <label class="toggle" style="grid-column:span 2;"><input type="checkbox" id="wf_python_ci" /> <span data-i18n="wf_python_ci">Python CI 檢查（語法／編碼／安全／測試）</span></label>
           <label class="toggle" style="grid-column:span 2;border-color:rgba(99,102,241,0.45);"><input type="checkbox" id="wf_scaffold_logs" /> <span data-i18n="wf_scaffold_logs">初始化 logs/ 結構（初始版本 + LOG_CONVENTION.md + 空白模板並加入 .gitignore）</span></label>
-          <label class="toggle" style="grid-column:span 2;"><input type="checkbox" id="wf_scaffold_bat" /> <span>一併建立本機 .bat 工具入口（關閉分頁自動停止、切換分頁不中斷）</span></label>
+          <label class="toggle" style="grid-column:span 2;"><input type="checkbox" id="wf_scaffold_bat" /> <span data-i18n="wf_scaffold_bat">一併建立本機 .bat 工具入口（關閉分頁自動停止、切換分頁不中斷）</span></label>
         </div>
         <div id="validationBox" class="status-box err" style="display:none;"></div>
       </div>
@@ -355,8 +345,14 @@
 
     <section class="card">
       <div class="card-head">
-        <h2 data-i18n="step3_title">3. 參數設定</h2>
-        <span class="sub" data-i18n="step3_sub">只顯示已勾選流程所需的欄位</span>
+        <div class="row" style="gap:8px;">
+          <h2 data-i18n="step3_title">3. 參數設定</h2>
+          <span class="sub" data-i18n="step3_sub">只顯示已勾選流程所需的欄位</span>
+        </div>
+        <div class="row" style="gap:6px;">
+          <button type="button" class="small" id="wizExpandAllBtn">全部展開</button>
+          <button type="button" class="small" id="wizCollapseAllBtn">全部收合</button>
+        </div>
       </div>
       <div class="card-body">
         <div id="noOptHint" class="opt-empty-hint hidden">請先於上方「2. 選擇流程」勾選任一工作流，對應的參數設定與預覽區塊將自動顯示。</div>
@@ -413,11 +409,14 @@
             <div class="grid-2">
               <div class="field"><label>logs_dir</label><input type="text" id="p_logs_dir" value="logs" /></div>
               <div class="field"><label data-i18n="lbl_tag_prefix">tag_prefix（如 v 或 U）</label><input type="text" id="p_tag_prefix" value="v" /></div>
+              <div class="field"><label data-i18n="lbl_default_branch">主分支 (default_branch)</label><input type="text" id="p_default_branch" value="main" placeholder="main" /></div>
+              <div class="field"><label data-i18n="lbl_title_format">Release 標題格式 (title_format)</label><select id="p_title_format"><option value="tag">tag（僅顯示版號）</option><option value="summary">summary（[狀態] 摘要）</option></select></div>
             </div>
             <label class="toggle" style="margin-top:8px;"><input type="checkbox" id="p_chain_discord" checked /> <span data-i18n="lbl_chain">建立 Release 後緊接著推播 Discord（防 GITHUB_TOKEN 不連鎖）</span></label>
             <div class="toggles" style="margin-top:8px;">
               <label class="toggle"><input type="checkbox" id="p_log_draft" /> <span data-i18n="lbl_log_draft">建立為草稿 (draft)</span></label>
               <label class="toggle"><input type="checkbox" id="p_log_pre" /> <span data-i18n="lbl_log_pre">標記為預覽版 (prerelease)</span></label>
+              <label class="toggle" style="grid-column:span 2;"><input type="checkbox" id="p_require_ci" checked /> <span data-i18n="lbl_require_ci">發版前先執行 CI 驗證門檻（self-hosted）</span></label>
             </div>
           </div>
         </details>
@@ -444,10 +443,40 @@
           </div>
         </details>
 
+        <details id="grp-python-ci" class="opt-panel opt-pypi hidden" open>
+          <summary><span data-i18n="grp_python_ci">Python CI 檢查 (reusable-python-ci.yml)</span></summary>
+          <div class="opt-body">
+            <div class="grid-2">
+              <div class="field"><label>python_version</label><input type="text" id="p_ci_py_ver" value="3.12" /></div>
+              <div class="field"><label>requirements_file（選填）</label><input type="text" id="p_ci_req_file" placeholder="EX: requirements-dev.txt" /></div>
+              <div class="field"><label>compile_paths（預設 .）</label><input type="text" id="p_ci_compile_paths" value="." placeholder="EX: src tests" /></div>
+              <div class="field"><label>test_command</label><input type="text" id="p_ci_test_cmd" value="python -m unittest discover -s tests" /></div>
+            </div>
+            <label class="toggle" style="margin-top:8px;"><input type="checkbox" id="p_ci_editable" /> <span data-i18n="lbl_ci_editable">以可編輯模式安裝 (pip install -e .)</span></label>
+          </div>
+        </details>
+
+        <details id="grp-gates" class="opt-panel opt-ext hidden" open>
+          <summary><span data-i18n="grp_gates">共用檢查門檻（文字編碼 &amp; Repo Guard）</span></summary>
+          <div class="opt-body">
+            <div class="toggles">
+              <label class="toggle"><input type="checkbox" id="p_chk_text" checked /> <span data-i18n="lbl_chk_text">啟用文字與編碼檢查 (check_text_encoding)</span></label>
+              <label class="toggle"><input type="checkbox" id="p_strict_text" /> <span data-i18n="lbl_strict_text">編碼警告視為失敗 (strict_text_warnings)</span></label>
+              <label class="toggle"><input type="checkbox" id="p_chk_guard" checked /> <span data-i18n="lbl_chk_guard">啟用安全與原圖檢查 (check_repo_guard)</span></label>
+              <label class="toggle"><input type="checkbox" id="p_forbid_ori" /> <span data-i18n="lbl_forbid_ori">禁用 *_ori.* 媒體原圖 (forbid_ori)</span></label>
+            </div>
+            <div class="field" style="margin-top:8px;">
+              <label data-i18n="lbl_forbid_patterns">自訂禁用檔名／路徑規則 (forbid_patterns，逗號或換行分隔)</label>
+              <input type="text" id="p_forbid_patterns" placeholder="EX: *_ori.*, *_raw.*, *.psd, originals/" />
+            </div>
+          </div>
+        </details>
+
         <details class="opt-panel opt-ext">
           <summary><span data-i18n="grp_ext">進階與未來擴充設定（鎖定版本 Ref / 自訂額外 with 參數）</span></summary>
           <div class="opt-body">
             <div class="grid-2">
+              <div class="field"><label data-i18n="lbl_owner_repo">共用模板來源 Repo（Fork 用，預設 AZUSTOCK/azu-workflows）</label><input type="text" id="p_owner_repo" placeholder="AZUSTOCK/azu-workflows" /></div>
               <div class="field"><label data-i18n="lbl_wf_ref">共用模板版本 Ref（預設 main，可鎖定 Tag 或 SHA）</label><input type="text" id="p_wf_ref" value="main" placeholder="EX: main / V0.0.1" /></div>
             </div>
             <div class="field" style="margin-top:8px;">
@@ -545,8 +574,6 @@
   </div>
 </div>
 
-<div class="toast" id="toast"></div>
-
 <script>
 const $ = (id) => document.getElementById(id);
 
@@ -589,7 +616,6 @@ const I18N = {
     sync_done_detail: "已同步 {name}（更新：{files}）",
     sync_all_detail: "全部同步完成：成功 {ok} / {total} 個專案（{names}）",
     state_ok: "已最新",
-    state_outdated: "↻ 有更新",
     state_missing: "找不到資料夾",
     btn_rollback: "回復備份",
     rollback_done: "已回復 {name} 先前的 Workflow（{files}）",
@@ -599,6 +625,20 @@ const I18N = {
     lbl_log_pre: "標記為預覽版 (prerelease)",
     lbl_skip_gh: "加入手動 skip_github 除錯開關",
     grp_ext: "進階與未來擴充設定（鎖定版本 Ref / 自訂額外 with 參數）",
+    wf_python_ci: "Python CI 檢查（語法／編碼／安全／測試）",
+    wf_scaffold_bat: "一併建立本機 .bat 工具入口（關閉分頁自動停止、切換分頁不中斷）",
+    lbl_default_branch: "主分支 (default_branch)",
+    lbl_title_format: "Release 標題格式 (title_format)",
+    lbl_require_ci: "發版前先執行 CI 驗證門檻（self-hosted）",
+    grp_python_ci: "Python CI 檢查 (reusable-python-ci.yml)",
+    lbl_ci_editable: "以可編輯模式安裝 (pip install -e .)",
+    grp_gates: "共用檢查門檻（文字編碼 & Repo Guard）",
+    lbl_chk_text: "啟用文字與編碼檢查 (check_text_encoding)",
+    lbl_strict_text: "編碼警告視為失敗 (strict_text_warnings)",
+    lbl_chk_guard: "啟用安全與原圖檢查 (check_repo_guard)",
+    lbl_forbid_ori: "禁用 *_ori.* 媒體原圖 (forbid_ori)",
+    lbl_forbid_patterns: "自訂禁用檔名／路徑規則 (forbid_patterns，逗號或換行分隔)",
+    lbl_owner_repo: "共用模板來源 Repo（Fork 用，預設 AZUSTOCK/azu-workflows）",
     lbl_wf_ref: "共用模板版本 Ref（預設 main，可鎖定 Tag 或 SHA）",
     lbl_extra_with: "自訂額外 with: 參數（每行一組 key: value，保留未來擴充彈性）",
     step3_title: "3. 參數設定",
@@ -689,7 +729,6 @@ const I18N = {
     sync_done_detail: "Synced {name} (updated: {files})",
     sync_all_detail: "Sync All complete: {ok} / {total} repos ({names})",
     state_ok: "Up to date",
-    state_outdated: "↻ Update available",
     state_missing: "Folder missing",
     btn_rollback: "Rollback",
     rollback_done: "Rolled back {name} workflows ({files})",
@@ -699,6 +738,20 @@ const I18N = {
     lbl_log_pre: "Mark as prerelease",
     lbl_skip_gh: "Add manual skip_github debug input",
     grp_ext: "Advanced & Extensibility (Pin Ref / Custom with: inputs)",
+    wf_python_ci: "Python CI checks (syntax / encoding / guard / tests)",
+    wf_scaffold_bat: "Also create local .bat launcher (auto-stop on tab close, tab-switch safe)",
+    lbl_default_branch: "Default branch (default_branch)",
+    lbl_title_format: "Release title format (title_format)",
+    lbl_require_ci: "Run CI verification gate before release (self-hosted)",
+    grp_python_ci: "Python CI Checks (reusable-python-ci.yml)",
+    lbl_ci_editable: "Install in editable mode (pip install -e .)",
+    grp_gates: "Shared Check Gates (Text Encoding & Repo Guard)",
+    lbl_chk_text: "Enable text & encoding check (check_text_encoding)",
+    lbl_strict_text: "Treat encoding warnings as failures (strict_text_warnings)",
+    lbl_chk_guard: "Enable security & original-media guard (check_repo_guard)",
+    lbl_forbid_ori: "Forbid *_ori.* original media files (forbid_ori)",
+    lbl_forbid_patterns: "Custom forbidden filename/path patterns (forbid_patterns, comma or newline separated)",
+    lbl_owner_repo: "Reusable workflow source repo (for forks; default AZUSTOCK/azu-workflows)",
     lbl_wf_ref: "Reusable workflow @ref (default: main, or tag/SHA)",
     lbl_extra_with: "Extra with: inputs (one key: value per line for future extensions)",
     step3_title: "3. Configure Parameters",
@@ -789,7 +842,6 @@ const I18N = {
     sync_done_detail: "{name} を同期しました（更新：{files}）",
     sync_all_detail: "一括同期完了：{ok} / {total} 件（{names}）",
     state_ok: "最新",
-    state_outdated: "↻ 更新あり",
     state_missing: "フォルダなし",
     btn_rollback: "元に戻す",
     rollback_done: "{name} のワークフローをバックアップから復元しました（{files}）",
@@ -799,6 +851,20 @@ const I18N = {
     lbl_log_pre: "プレリリース指定 (prerelease)",
     lbl_skip_gh: "手動 skip_github デバッグ入力を追加",
     grp_ext: "詳細・拡張設定（@ref 固定 / カスタム with: パラメータ）",
+    wf_python_ci: "Python CI チェック（構文／文字コード／保護／テスト）",
+    wf_scaffold_bat: "ローカル .bat ランチャーも作成（全タブ終了で自動停止・タブ切替対応）",
+    lbl_default_branch: "メインブランチ (default_branch)",
+    lbl_title_format: "Release タイトル形式 (title_format)",
+    lbl_require_ci: "リリース前に CI 検証ゲートを実行（self-hosted）",
+    grp_python_ci: "Python CI チェック (reusable-python-ci.yml)",
+    lbl_ci_editable: "編集可能モードでインストール (pip install -e .)",
+    grp_gates: "共通チェックゲート（文字コード & Repo Guard）",
+    lbl_chk_text: "テキスト・文字コード検査を有効化 (check_text_encoding)",
+    lbl_strict_text: "文字コード警告を失敗扱いにする (strict_text_warnings)",
+    lbl_chk_guard: "セキュリティ・原画保護検査を有効化 (check_repo_guard)",
+    lbl_forbid_ori: "*_ori.* 原画メディアを禁止 (forbid_ori)",
+    lbl_forbid_patterns: "カスタム禁止ファイル名／パス規則 (forbid_patterns、カンマまたは改行区切り)",
+    lbl_owner_repo: "共通テンプレート元 Repo（Fork 用、既定 AZUSTOCK/azu-workflows）",
     lbl_wf_ref: "共通テンプレートの @ref（既定 main、タグや SHA 指定可）",
     lbl_extra_with: "追加の with: パラメータ（1行1組 key: value、将来の拡張用）",
     step3_title: "3. パラメータ設定",
@@ -914,18 +980,8 @@ function t(key) {
   return (I18N[currentLang] && I18N[currentLang][key]) || I18N["zh-TW"][key] || key;
 }
 
-function esc(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
-}
-
-function toast(msg, isErr = false) {
-  if (window.azuToast) { window.azuToast(msg, Boolean(isErr)); return; }
-  const el = $("toast");
-  window.azuSetText(el, msg);
-  el.className = "toast show" + (isErr ? " err" : "");
-  clearTimeout(toast._t);
-  toast._t = setTimeout(() => { el.className = "toast"; }, 3000);
-}
+function esc(s) { return window.azuEsc(s); }
+function toast(msg, isErr = false) { if (window.azuToast) window.azuToast(msg, Boolean(isErr)); }
 
 function applyI18n() {
   document.documentElement.lang = currentLang;
@@ -946,6 +1002,7 @@ function getOptions() {
   if ($("wf_log").checked) wfs.push("log_release");
   if ($("wf_pypi").checked) wfs.push("pypi");
   if ($("wf_pages").checked) wfs.push("pages");
+  if ($("wf_python_ci").checked) wfs.push("python_ci");
   return {
     workflows: wfs,
     site_url: $("p_site_url").value,
@@ -969,7 +1026,21 @@ function getOptions() {
     draft: $("p_log_draft").checked,
     prerelease: $("p_log_pre").checked,
     include_skip_github_input: $("p_skip_gh").checked,
+    owner_repo: $("p_owner_repo").value.trim(),
     ref: $("p_wf_ref").value || "main",
+    default_branch: $("p_default_branch").value.trim() || "main",
+    title_format: $("p_title_format").value || "tag",
+    require_ci: $("p_require_ci").checked,
+    ci_python_version: $("p_ci_py_ver").value.trim() || "3.12",
+    ci_requirements_file: $("p_ci_req_file").value.trim(),
+    install_editable: $("p_ci_editable").checked,
+    compile_paths: $("p_ci_compile_paths").value.trim(),
+    ci_test_command: $("p_ci_test_cmd").value.trim(),
+    check_text_encoding: $("p_chk_text").checked,
+    strict_text_warnings: $("p_strict_text").checked,
+    check_repo_guard: $("p_chk_guard").checked,
+    forbid_ori: $("p_forbid_ori").checked,
+    forbid_patterns: $("p_forbid_patterns").value.trim(),
     extra_with_yaml: $("p_extra_with").value,
     logs_dir: $("p_logs_dir").value,
     tag_prefix: $("p_tag_prefix").value,
@@ -999,14 +1070,17 @@ function updateGroupVisibility() {
   const hasLog = $("wf_log").checked;
   const hasScaffold = $("wf_scaffold_logs").checked;
   const hasPages = $("wf_pages").checked;
+  const hasPyCi = $("wf_python_ci").checked;
   $("grp-discord").classList.toggle("hidden", !hasDiscord);
   $("dcPreviewCard").classList.toggle("hidden", !hasDiscord);
   $("grp-pypi").classList.toggle("hidden", !hasPypi);
   $("grp-log").classList.toggle("hidden", !hasLog && !hasScaffold);
   $("grp-scaffold").classList.toggle("hidden", !hasScaffold);
   $("grp-pages").classList.toggle("hidden", !hasPages);
+  $("grp-python-ci").classList.toggle("hidden", !hasPyCi);
+  $("grp-gates").classList.toggle("hidden", !hasPages && !hasPyCi);
   const hasBat = $("wf_scaffold_bat") ? $("wf_scaffold_bat").checked : false;
-  const anyOn = hasDiscord || hasPypi || hasLog || hasScaffold || hasPages;
+  const anyOn = hasDiscord || hasPypi || hasLog || hasScaffold || hasPages || hasPyCi;
   const anyPreview = anyOn || hasBat;
   if ($("noOptHint")) $("noOptHint").classList.toggle("hidden", anyOn);
   if ($("wfPreviewCard")) $("wfPreviewCard").classList.toggle("hidden", !anyPreview);
@@ -1066,9 +1140,10 @@ function renderTargetStatus() {
 async function refreshAll(inspectDir = true) {
   updateGroupVisibility();
   const opts = getOptions();
+  const tDir = ($("targetDir") && $("targetDir").value || "").trim();
   const res = await fetch("/api/generate", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...opts, lang: currentLang }),
+    body: JSON.stringify({ ...opts, target_dir: tDir, lang: currentLang }),
   });
   const data = await res.json();
   generatedFiles = data.files || {};
@@ -1185,8 +1260,7 @@ document.querySelectorAll("[data-preset]").forEach((btn) => {
 
 $("copyBtn").addEventListener("click", async () => {
   if (!activeFile || !generatedFiles[activeFile]) return;
-  await navigator.clipboard.writeText(generatedFiles[activeFile]);
-  toast(t("toast_copied") + activeFile);
+  if (await window.azuCopyText(generatedFiles[activeFile])) toast(t("toast_copied") + activeFile);
 });
 
 $("openConfirmBtn").addEventListener("click", async () => {
@@ -1247,6 +1321,7 @@ $("confirmWriteBtn").addEventListener("click", async () => {
   const doneMsg = t("write_done").replace("{w}", data.written.length).replace("{s}", data.skipped.length);
   box.innerHTML = `
     <div>${esc(doneMsg)}</div>
+    ${data.removed && data.removed.length ? `<div class="sub">${esc(currentLang === "en" ? "Removed duplicate workflows (backed up): " : "已備份並移除重複工作流：")}${esc(data.removed.join(", "))}</div>` : ""}
     ${data.gitignore_added && data.gitignore_added.length ? `<div class="sub">${esc(t("gi_added"))}${esc(data.gitignore_added.join(", "))}</div>` : ""}
     ${data.backup_path ? `<div class="sub">${esc(t("backup_at"))}${esc(data.backup_path)}</div>` : ""}
   `;
@@ -1268,6 +1343,11 @@ let activeRepoDir = "";
 function renderTrackedRepos() {
   const card = $("trackedCard");
   const list = $("trackedList");
+  const pillEl = $("trackedCountPill");
+  if (pillEl) {
+    pillEl.textContent = String(trackedRepos.length);
+    pillEl.style.display = trackedRepos.length > 0 ? "" : "none";
+  }
   if (!trackedRepos.length) { card.style.display = "none"; return; }
   card.style.display = "block";
   const outdatedRepos = trackedRepos.filter((r) => r.sync_state === "outdated");
@@ -1308,8 +1388,12 @@ function renderTrackedRepos() {
           <span class="pill ${stCls}"${stTitle}>${esc(stLabel)}</span>
           <span class="pill">${esc((r.workflows || []).join(", "))}</span>
         </div>
-        <div class="row" style="gap:6px;">
+        <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+          ${r.git_branch ? `<span class="pill" title="目前 Git 分支">${esc(r.git_branch)}</span>` : ""}
+          ${r.git_dirty ? `<span class="pill warn" title="有 ${r.git_dirty} 個尚未提交的本機變更檔">${r.git_dirty} 未提交</span>` : ""}
+          ${(r.git_ahead || r.git_behind) ? `<span class="pill info" title="與遠端追蹤分支的提交差距">${r.git_ahead ? `↑${r.git_ahead}` : ""}${r.git_ahead && r.git_behind ? " " : ""}${r.git_behind ? `↓${r.git_behind}` : ""}</span>` : ""}
           ${r.latest_tag ? `<span class="pill">${esc(r.latest_tag)}</span>` : ""}
+          ${r.pending_release ? `<span class="pill info" title="最新日誌版本尚未建立對應 Git Tag">待發版</span>` : ""}
           ${r.dev_count ? `<span class="pill warn" title="有 ${r.dev_count} 個已追蹤工具／指南自上次發版後有尚未發版的本機變更">${r.dev_count} dev</span>` : ""}
         </div>
       </div>
@@ -1405,6 +1489,7 @@ async function loadRepoFromRegistry(entry) {
   $("wf_log").checked = wfs.has("log_release");
   $("wf_pypi").checked = wfs.has("pypi");
   $("wf_pages").checked = wfs.has("pages");
+  $("wf_python_ci").checked = wfs.has("python_ci");
   $("wf_scaffold_logs").checked = false;
   $("p_site_url").value = o.site_url || "";
   $("p_banner_url").value = o.banner_url || "";
@@ -1441,8 +1526,22 @@ async function loadRepoFromRegistry(entry) {
   $("p_log_draft").checked = Boolean(o.draft);
   $("p_log_pre").checked = Boolean(o.prerelease);
   $("p_skip_gh").checked = Boolean(o.include_skip_github_input);
+  $("p_owner_repo").value = o.owner_repo || "";
   $("p_wf_ref").value = o.ref || "main";
   $("p_extra_with").value = o.extra_with_yaml || "";
+  $("p_default_branch").value = o.default_branch || "main";
+  $("p_title_format").value = o.title_format || "tag";
+  $("p_require_ci").checked = o.require_ci !== false;
+  $("p_ci_py_ver").value = o.ci_python_version || "3.12";
+  $("p_ci_req_file").value = o.ci_requirements_file || "";
+  $("p_ci_editable").checked = Boolean(o.install_editable);
+  $("p_ci_compile_paths").value = o.compile_paths ?? ".";
+  $("p_ci_test_cmd").value = o.ci_test_command ?? "python -m unittest discover -s tests";
+  $("p_chk_text").checked = o.check_text_encoding !== false;
+  $("p_strict_text").checked = Boolean(o.strict_text_warnings);
+  $("p_chk_guard").checked = o.check_repo_guard !== false;
+  $("p_forbid_ori").checked = Boolean(o.forbid_ori);
+  $("p_forbid_patterns").value = o.forbid_patterns || "";
   toast(t("toast_loaded") + entry.repo_name);
   refreshAll(true);
 }
@@ -1754,11 +1853,11 @@ refreshAll(false);
 
 if (window.AzuSaveGuard) {
   window.AzuSaveGuard.bindCtrlS(() => {
-    const dir = (document.getElementById("target_dir") && document.getElementById("target_dir").value || "").trim();
+    const dir = (document.getElementById("targetDir") && document.getElementById("targetDir").value || "").trim();
     const match = (typeof trackedRepos !== "undefined" ? trackedRepos : []).find(r => r && r.target_dir === dir);
     if (match && typeof previewRepoDiff === "function") { previewRepoDiff(match); return; }
-    const btn = document.getElementById("previewBtn") || document.getElementById("installBtn");
-    if (btn) btn.click();
+    const btn = document.getElementById("openConfirmBtn");
+    if (btn && !btn.disabled) btn.click();
   });
 }
 
@@ -2000,48 +2099,73 @@ function showMissingWorkflowModal(repoName) {
   };
   const restoreSnap = (snapStr) => {
     wizRestoring = true;
+    const _setVal = (id, v) => { const el = $(id); if (el) el.value = v; };
+    const _setChk = (id, v) => { const el = $(id); if (el) el.checked = Boolean(v); };
     try {
       const o = JSON.parse(snapStr);
       const wfs = new Set(o.workflows || []);
-      $("wf_discord").checked = wfs.has("discord");
-      $("wf_log").checked = wfs.has("log_release");
-      $("wf_pypi").checked = wfs.has("pypi");
-      $("wf_pages").checked = wfs.has("pages");
-      $("wf_scaffold_logs").checked = wfs.has("scaffold_logs");
-      $("wf_scaffold_bat").checked = wfs.has("scaffold_bat");
-      $("p_site_url").value = o.site_url || "";
-      $("p_banner_url").value = o.banner_url || "";
-      $("p_docs_url").value = o.docs_url || "";
-      $("p_thumb_url").value = o.thumbnail_url || "";
-      $("p_changelog_url").value = o.changelog_url || "";
-      $("p_role_id").value = o.mention_role_id || "";
-      $("p_author_mode").value = o.author_mode || "";
-      $("p_author_name").value = o.author_name || "";
-      $("p_author_url").value = o.author_url || "";
-      $("p_author_icon_url").value = o.author_icon_url || "";
-      $("p_package_name").value = o.package_name || "";
-      $("p_env_name").value = o.environment_name || "pypi";
-      $("p_exclude_dirs").value = o.exclude_dirs || "logs";
-      $("p_py_ver").value = o.python_version || "3.12";
-      $("p_pypi_test_cmd").value = o.test_command || "python -m unittest discover -s tests -v";
-      $("p_ver_chk_cmd").value = o.version_check_command || "";
-      $("p_sync_ver").checked = Boolean(o.sync_version_from_logs);
-      $("p_logs_dir").value = o.logs_dir || "logs";
-      $("p_tag_prefix").value = o.tag_prefix || "v";
-      $("p_chain_discord").checked = o.chain_discord !== false;
-      $("p_pages_py_ver").value = o.pages_python_version || "3.12";
-      $("p_node_ver").value = o.node_version || "";
-      $("p_req_file").value = o.requirements_file || "";
-      $("p_pages_test_cmd").value = o.pages_test_command || "";
-      $("p_build_cmd").value = o.build_command || "";
-      $("p_publish_dir").value = o.publish_dir || ".gh-pages-temp";
-      $("p_inventory_dir").value = o.inventory_dir || "";
-      $("p_cache_paths").value = o.cache_paths || "";
-      $("p_cache_prefix").value = o.cache_key_prefix || "pages-build";
-      $("p_gh_sync").checked = Boolean(o.use_gh_sync_token);
-      $("p_ref").value = o.workflow_ref || "main";
-      $("p_extra_with").value = o.extra_with || "";
+      _setChk("wf_discord", wfs.has("discord"));
+      _setChk("wf_log", wfs.has("log_release"));
+      _setChk("wf_pypi", wfs.has("pypi"));
+      _setChk("wf_pages", wfs.has("pages"));
+      _setChk("wf_python_ci", wfs.has("python_ci"));
+      _setChk("wf_scaffold_logs", o.scaffold_logs);
+      _setChk("wf_scaffold_bat", o.scaffold_dev_bat);
+      _setVal("p_site_url", o.site_url || "");
+      _setVal("p_banner_url", o.banner_url || "");
+      _setVal("p_docs_url", o.docs_url || "");
+      _setVal("p_thumb_url", o.thumbnail_url || "");
+      _setVal("p_changelog_url", o.changelog_url || "");
+      _setVal("p_role_id", o.mention_role_id || "");
+      _setVal("p_author_mode", o.author_mode || "");
+      _setVal("p_author_name", o.author_name || "");
+      _setVal("p_author_url", o.author_url || "");
+      _setVal("p_author_icon_url", o.author_icon_url || "");
+      _setVal("p_package_name", o.package_name || "");
+      _setVal("p_env_name", o.environment_name || "pypi");
+      _setVal("p_exclude_dirs", o.exclude_dirs ?? "logs");
+      _setVal("p_py_ver", o.python_version || "3.12");
+      _setVal("p_pypi_test_cmd", o.test_command || "python -m unittest discover -s tests -v");
+      _setVal("p_ver_chk_cmd", o.version_check_command || "");
+      _setChk("p_sync_ver", o.sync_version_from_logs);
+      _setVal("p_logs_dir", o.logs_dir || "logs");
+      _setVal("p_tag_prefix", o.tag_prefix || "v");
+      _setChk("p_chain_discord", o.chain_discord_from_log !== false);
+      _setChk("p_log_draft", o.draft);
+      _setChk("p_log_pre", o.prerelease);
+      _setChk("p_skip_gh", o.include_skip_github_input);
+      _setVal("p_deploy_branch", o.deploy_branch || "main");
+      _setVal("p_trigger_branches", o.trigger_branches || "main");
+      _setVal("p_node_ver", o.pages_node_version || "");
+      _setVal("p_req_file", o.requirements_file || "");
+      _setVal("p_pages_test_cmd", o.pages_test_command || "");
+      _setVal("p_build_cmd", o.build_command || "");
+      _setVal("p_publish_dir", o.publish_dir || ".gh-pages-temp");
+      _setVal("p_inv_dir", o.inventory_dir || "");
+      _setVal("p_cache_paths", o.cache_paths || "");
+      _setVal("p_cache_prefix", o.cache_key_prefix || "");
+      _setChk("p_gh_sync", o.use_gh_sync_token);
+      _setVal("p_owner_repo", o.owner_repo || "");
+      _setVal("p_wf_ref", o.ref || "main");
+      _setVal("p_extra_with", o.extra_with_yaml || "");
+      _setVal("p_default_branch", o.default_branch || "main");
+      _setVal("p_title_format", o.title_format || "tag");
+      _setChk("p_require_ci", o.require_ci !== false);
+      _setVal("p_ci_py_ver", o.ci_python_version || "3.12");
+      _setVal("p_ci_req_file", o.ci_requirements_file || "");
+      _setChk("p_ci_editable", o.install_editable);
+      _setVal("p_ci_compile_paths", o.compile_paths ?? ".");
+      _setVal("p_ci_test_cmd", o.ci_test_command ?? "python -m unittest discover -s tests");
+      _setChk("p_chk_text", o.check_text_encoding !== false);
+      _setChk("p_strict_text", o.strict_text_warnings);
+      _setChk("p_chk_guard", o.check_repo_guard !== false);
+      _setChk("p_forbid_ori", o.forbid_ori);
+      _setVal("p_forbid_patterns", o.forbid_patterns || "");
+      _setVal("p_init_ver", o.init_version || "");
+      _setVal("p_init_status", o.init_status || "");
+      _setVal("p_init_desc", o.init_description || "");
       wizLastSnap = snapStr;
+      if (typeof syncOptPanelGlow === "function") syncOptPanelGlow();
       refreshAll(false);
     } finally {
       wizRestoring = false;
@@ -2084,6 +2208,32 @@ function showMissingWorkflowModal(repoName) {
   setTimeout(resetWizHistory, 120);
 })();
 
+
+(function bindWizCollapseHelpers() {
+  const tc = $('trackedCard');
+  const tBtn = $('toggleTrackedBtn');
+  if (tc && tBtn) {
+    const apply = (col) => {
+      tc.classList.toggle('collapsed', col);
+      tBtn.textContent = col ? '▸' : '▾';
+      tBtn.setAttribute('aria-expanded', col ? 'false' : 'true');
+    };
+    try { apply(localStorage.getItem('azu_wiz_tracked_collapsed') === '1'); } catch {}
+    tBtn.addEventListener('click', () => {
+      const next = !tc.classList.contains('collapsed');
+      apply(next);
+      try { localStorage.setItem('azu_wiz_tracked_collapsed', next ? '1' : '0'); } catch {}
+    });
+  }
+  const exBtn = $('wizExpandAllBtn');
+  const coBtn = $('wizCollapseAllBtn');
+  if (exBtn) exBtn.addEventListener('click', () => {
+    document.querySelectorAll('details.opt-panel:not(.hidden)').forEach((d) => { d.open = true; });
+  });
+  if (coBtn) coBtn.addEventListener('click', () => {
+    document.querySelectorAll('details.opt-panel:not(.hidden)').forEach((d) => { d.open = false; });
+  });
+})();
 </script>
 
 <div class="guide-backdrop" id="guideModal" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">

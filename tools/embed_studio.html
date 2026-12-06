@@ -5,26 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>azu-workflows · Discord Embed Studio</title>
 <style>
-  :root {
-    color-scheme: dark;
-    --bg: #111318;
-    --panel: #191c24;
-    --panel-2: #20242f;
-    --border: #2c3140;
-    --text: #eceff4;
-    --muted: #98a2b3;
-    --accent: #6366f1;
-    --accent-hover: #4f46e5;
-    --discord-bg: #313338;
-    --discord-embed: #2b2d31;
-    --discord-text: #f2f3f5;
-    --discord-muted: #949ba4;
-    --discord-link: #00a8fc;
-    --scroll-track: #14171f;
-    --scroll-thumb: #3a4154;
-    --scroll-thumb-hover: #525c75;
-    --radius: 10px;
-  }
+  :root { --discord-bg: #313338; --discord-embed: #2b2d31; --discord-text: #f2f3f5; --discord-muted: #949ba4; --discord-link: #00a8fc; }
 
   /* Dark-mode scrollbars (Firefox + Chromium/WebKit) */
   * {
@@ -70,7 +51,7 @@
     justify-content: space-between;
     gap: 10px;
     padding: 12px 20px;
-    background: rgba(17, 19, 24, 0.94);
+    background: var(--header-bg);
     backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--border);
   }
@@ -80,8 +61,8 @@
     font-size: 11px; padding: 2px 8px; border-radius: 999px;
     background: var(--panel-2); color: var(--muted); border: 1px solid var(--border);
   }
-  .pill.dirty { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border-color: rgba(245, 158, 11, 0.4); }
-  .pill.saved { background: rgba(16, 185, 129, 0.16); color: #34d399; border-color: rgba(16, 185, 129, 0.4); }
+  .pill.dirty { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-border); }
+  .pill.saved { background: var(--ok-soft); color: var(--ok); border-color: var(--ok-border); }
   .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
   button, select {
@@ -92,7 +73,7 @@
   button:hover { background: #2a3040; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   button.primary:hover { background: var(--accent-hover); }
-  button.danger { color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); background: rgba(239, 68, 68, 0.1); }
+  button.danger { color: var(--err); border-color: var(--err-border); background: var(--err-soft); }
   button.small { padding: 4px 9px; font-size: 12px; }
   .mode-switch {
     display: inline-flex; padding: 3px; border-radius: 9px;
@@ -106,11 +87,11 @@
   .view-hidden { display: none !important; }
   .wf-file-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
   .wf-code {
-    margin: 0; padding: 12px; border-radius: 8px; background: #0d1016;
+    margin: 0; padding: 12px; border-radius: 8px; background: var(--code-bg);
     border: 1px solid var(--border); font-size: 12px; overflow: auto; max-height: 460px;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre;
   }
-  .checklist { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; color: #cbd5e1; }
+  .checklist { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--text-soft); }
   .checklist li { margin: 4px 0; }
 
   /* Split layout: Left scrollable editor, Right pinned sticky preview */
@@ -167,15 +148,15 @@
     border: 1px solid var(--border);
   }
   .tab-btn.active {
-    background: rgba(99, 102, 241, 0.2);
+    background: var(--accent-soft);
     color: #c7d2fe;
-    border-color: rgba(99, 102, 241, 0.55);
+    border-color: var(--border-accent);
   }
   .tab-dot {
     width: 7px; height: 7px; border-radius: 50%;
     background: #4b5563;
   }
-  .tab-btn.active .tab-dot { background: #818cf8; }
+  .tab-btn.active .tab-dot { background: var(--accent); }
   .tab-spacer { flex: 1; }
 
   .card {
@@ -243,7 +224,7 @@
   .dc-msg { display: flex; gap: 14px; align-items: flex-start; }
   .dc-bot-avatar {
     width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
-    background: linear-gradient(135deg, #6366f1, #38bdf8);
+    background: linear-gradient(135deg, var(--accent), var(--accent));
     display: grid; place-items: center; font-weight: 800; font-size: 16px; color: #fff;
   }
   .dc-body { flex: 1; min-width: 0; }
@@ -289,7 +270,7 @@
   .dc-desc .dc-line { margin: 5px 0 2px; }
   .dc-desc a { color: var(--discord-link); text-decoration: none; }
   .dc-desc a:hover { text-decoration: underline; }
-  .dc-banner { margin-top: 10px; border-radius: 6px; overflow: hidden; background: linear-gradient(135deg, #3b82f6, #6366f1, #14b8a6); }
+  .dc-banner { margin-top: 10px; border-radius: 6px; overflow: hidden; background: linear-gradient(135deg, #3b82f6, var(--accent), #14b8a6); }
   .dc-banner img { display: block; width: 100%; max-height: 240px; object-fit: cover; }
   .dc-banner-placeholder { height: 120px; display: grid; place-items: center; text-align: center; color: #fff; font-size: 12.5px; font-weight: 600; }
   .dc-footer { margin-top: 10px; font-size: 12px; color: #b5bac1; }
@@ -304,26 +285,17 @@
   .preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; align-items: center; }
   details { margin-top: 10px; }
   summary { cursor: pointer; font-size: 12.5px; color: var(--muted); user-select: none; }
-  pre { margin: 8px 0 0; padding: 10px; border-radius: 8px; background: #0d1016; border: 1px solid var(--border); font-size: 11.5px; overflow-x: auto; max-height: 240px; }
+  pre { margin: 8px 0 0; padding: 10px; border-radius: 8px; background: var(--code-bg); border: 1px solid var(--border); font-size: 11.5px; overflow-x: auto; max-height: 240px; }
   body.embedded-tab header.topbar { padding: 8px 16px; }
   body.embedded-tab header.topbar .brand-wrap, body.embedded-tab #backWizardBtn { display: none !important; }
   body.embedded-tab #sec-playground { display: none !important; }
   .emb-inline-bar { display: none; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg); }
   body.embedded-tab .emb-inline-bar { display: flex; }
-  .toast {
-    position: fixed; bottom: 18px; right: 20px; z-index: 2147483000;
-    padding: 11px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
-    background: rgba(6, 78, 59, 0.97); border: 1px solid rgba(52, 211, 153, 0.85); color: #ecfdf5;
-    opacity: 0; transform: translateY(8px); transition: all .2s; pointer-events: none;
-  }
-  .toast.show { opacity: 1; transform: translateY(0); }
-  .toast.err { background: #7f1d1d; border-color: #ef4444; }
-
   .ver-pill { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: #0f172a; color: var(--muted); white-space: nowrap; }
-  .ver-pill.released { color: #34d399; border-color: #10b98166; background: #10b98118; }
-  .ver-pill.dev { color: #fbbf24; border-color: #f59e0b66; background: #f59e0b18; }
-  .ver-pill.local { color: #38bdf8; border-color: #38bdf866; background: #38bdf818; }
-  .guide-backdrop { position: fixed; inset: 0; background: rgba(2,6,23,.72); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 90; }
+  .ver-pill.released { color: var(--ok); border-color: #10b98166; background: #10b98118; }
+  .ver-pill.dev { color: var(--warn); border-color: #f59e0b66; background: #f59e0b18; }
+  .ver-pill.local { color: var(--accent); border-color: #38bdf866; background: #38bdf818; }
+  .guide-backdrop { position: fixed; inset: 0; background: var(--overlay-bg); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 90; }
   .guide-backdrop.open { display: flex; }
   .guide-modal { width: min(760px, 100%); max-height: 85vh; display: flex; flex-direction: column; background: var(--card, #1e293b); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,.45); }
   .guide-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
@@ -341,8 +313,7 @@
   main.pv-collapsed > #emb-splitter, main.pv-collapsed > .preview-col { display: none !important; }
   .azu-splitter { width: 8px; cursor: col-resize; position: relative; align-self: stretch; }
   .azu-splitter::after { content: ""; position: absolute; top: 8px; bottom: 8px; left: 3px; width: 2px; border-radius: 2px; background: var(--border); transition: background .15s; }
-  .azu-splitter:hover::after, .azu-splitter.dragging::after { background: var(--accent); }
-</style>
+  .azu-splitter:hover::after, .azu-splitter.dragging::after { background: var(--accent); }</style>
 </head>
 <body data-azu-own-i18n="1">
 <header>
@@ -382,9 +353,9 @@
     </div>
 
     <nav class="panel-tabs" aria-label="Editor sections">
-      <button class="tab-btn active" data-panel-tab="sec-tags"><span class="tab-dot"></span>Tags &amp; Colors</button>
-      <button class="tab-btn active" data-panel-tab="sec-layout"><span class="tab-dot"></span>Layout &amp; Behavior</button>
-      <button class="tab-btn active" data-panel-tab="sec-playground"><span class="tab-dot"></span>Sample Playground</button>
+      <button class="tab-btn active" data-panel-tab="sec-tags"><span class="tab-dot"></span><span data-i18n="tab_tags">Tags &amp; Colors</span></button>
+      <button class="tab-btn active" data-panel-tab="sec-layout"><span class="tab-dot"></span><span data-i18n="tab_layout">Layout &amp; Behavior</span></button>
+      <button class="tab-btn active" data-panel-tab="sec-playground"><span class="tab-dot"></span><span data-i18n="tab_play">Sample Playground</span></button>
       <span class="tab-spacer"></span>
       <button class="small" id="expandAllBtn" data-i18n="btn_expand">Expand All</button>
       <button class="small" id="collapseAllBtn" data-i18n="btn_collapse">Collapse All</button>
@@ -398,7 +369,7 @@
           <h2 data-i18n="sec_tags">Status Tags &amp; Accent Colors</h2>
         </div>
         <div style="display:flex;align-items:center;gap:8px;" onclick="event.stopPropagation()">
-          <span class="sub">Default</span>
+          <span class="sub" data-i18n="lbl_default">Default</span>
           <input type="color" id="defaultColorPicker" />
           <input type="text" id="defaultColorHex" style="width:88px" maxlength="7" />
         </div>
@@ -409,7 +380,7 @@
           <input type="color" id="newTagColor" value="#10B981" />
           <input type="text" id="newTagName" placeholder="EX: DOCS" />
           <input type="text" id="newTagHex" value="#10B981" maxlength="7" />
-          <button class="primary small" id="addTagBtn">+ Add</button>
+          <button class="primary small" id="addTagBtn" data-i18n="btn_add_tag">+ Add</button>
         </div>
       </div>
     </section>
@@ -440,10 +411,10 @@
           <div class="field"><label data-i18n="f_pre_suffix">Pre-release Title Suffix</label><input type="text" id="prerelease_title_suffix" placeholder="EX: PRE-RELEASE" /></div>
           <div class="field"><label data-i18n="f_pre_footer">Pre-release Footer Template</label><input type="text" id="prerelease_footer_template" placeholder="EX: Pre-release · Version {tag}" /></div>
           <div class="field" style="grid-column:span 2;"><label data-i18n="f_pre_color">Pre-release Color (blank = use status tag color)</label><div style="display:flex;gap:8px;align-items:center;"><input type="color" id="preColorPicker" value="#F59E0B" style="width:42px;height:34px;padding:2px;" /><input type="text" id="prerelease_color" placeholder="EX: #F59E0B (留空沿用標籤色)" style="flex:1;" /></div></div>
-          <div class="field"><label>預設作者來源 (author_mode)</label><select id="author_mode"><option value="actor">推送／建 Tag 者 (actor)</option><option value="owner">組織／擁有者 (owner)</option><option value="custom">自訂預設 (custom)</option><option value="release">Release 原作者 (release)</option></select></div>
-          <div class="field"><label>預設作者名稱 (author_name)</label><input type="text" id="author_name" placeholder="自訂模式時選填，如組織名稱" /></div>
-          <div class="field"><label>預設作者連結 (author_url)</label><input type="url" id="author_url" placeholder="EX: https://github.com/ORG" /></div>
-          <div class="field"><label>預設作者圖示 (author_icon_url)</label><input type="url" id="author_icon_url" placeholder="留空自動取 GitHub 頭像" /></div>
+          <div class="field"><label data-i18n="f_author_mode">預設作者來源 (author_mode)</label><select id="author_mode"><option value="actor">推送／建 Tag 者 (actor)</option><option value="owner">組織／擁有者 (owner)</option><option value="custom">自訂預設 (custom)</option><option value="release">Release 原作者 (release)</option></select></div>
+          <div class="field"><label data-i18n="f_author_name">預設作者名稱 (author_name)</label><input type="text" id="author_name" placeholder="自訂模式時選填，如組織名稱" /></div>
+          <div class="field"><label data-i18n="f_author_url">預設作者連結 (author_url)</label><input type="url" id="author_url" placeholder="EX: https://github.com/ORG" /></div>
+          <div class="field"><label data-i18n="f_author_icon">預設作者圖示 (author_icon_url)</label><input type="url" id="author_icon_url" placeholder="留空自動取 GitHub 頭像" /></div>
         </div>
         <div class="toggles">
           <label class="toggle"><input type="checkbox" id="show_repo_subtitle" /> <span data-i18n="t_repo_sub">Show repo subtitle</span></label>
@@ -468,7 +439,7 @@
         </div>
         <div style="display:flex;gap:6px;" onclick="event.stopPropagation()">
           <select id="localVersionSelect" title="選擇本機專案版本即時預覽" style="max-width:170px;font-size:12px;padding:4px 8px;display:none;"></select>
-          <button class="small" id="loadLocalLogBtn" title="從已追蹤的本機專案載入最新未發版 update.md">載入本機日誌</button>
+          <button class="small" id="loadLocalLogBtn" data-i18n="btn_load_local" title="從已追蹤的本機專案載入最新未發版 update.md">載入本機日誌</button>
           <button class="small" id="fetchGhBtn" title="Fetch real release from GitHub API using Repo & Tag below" data-i18n="btn_fetch_gh">Load from GitHub</button>
         </div>
       </div>
@@ -498,10 +469,10 @@
           <textarea id="s_body" placeholder="選擇上方本機版本、從 GitHub 載入，或輸入 Release Markdown 內容..."></textarea>
         </div>
         <details style="margin-top:12px;">
-          <summary>Send live test to a Discord Webhook (saved locally in browser only)</summary>
+          <summary data-i18n="sum_webhook">Send live test to a Discord Webhook (saved locally in browser only)</summary>
           <div style="display:flex;gap:8px;margin-top:8px;">
             <input type="url" id="testWebhookUrl" placeholder="EX: https://discord.com/api/webhooks/..." />
-            <button class="primary small" id="sendTestBtn" style="white-space:nowrap;">Send Test</button>
+            <button class="primary small" id="sendTestBtn" data-i18n="btn_send_test" style="white-space:nowrap;">Send Test</button>
           </div>
         </details>
       </div>
@@ -521,7 +492,7 @@
       </div>
       <div class="card-body">
         <div class="emb-inline-bar" id="embInlineBar">
-          <span style="font-size:12px;color:var(--muted);">預覽版本</span>
+          <span style="font-size:12px;color:var(--muted);" data-i18n="lbl_preview_ver">預覽版本</span>
           <select id="embInlineVerSelect" style="max-width:175px;font-size:12px;padding:4px 8px;"></select>
           <label class="toggle" style="font-size:12px;padding:3px 8px;"><input type="checkbox" id="embInlinePreCheck" /> <span>模擬 Pre-release</span></label>
           <button type="button" class="small" id="embGotoWorkflowBtn" style="margin-left:auto;" title="前往 Workflow 設定修改 site_url、banner_url、docs_url 等專案參數">修改連結參數 → Workflow 設定</button>
@@ -553,12 +524,12 @@
           </div>
         </div>
         <div class="resize-hint">
-          <span>Drag bottom-right corner of the embed to resize (W: 280–520 px, H: 150–760 px)</span>
+          <span data-i18n="hint_resize">Drag bottom-right corner of the embed to resize (W: 280–520 px, H: 150–760 px)</span>
           <span id="unitCounter">0 / 4000 UTF-16 units</span>
         </div>
         <div class="meta-bar" id="metaBar"></div>
         <details>
-          <summary>Inspect raw Discord JSON payload</summary>
+          <summary data-i18n="sum_raw_json">Inspect raw Discord JSON payload</summary>
           <pre translate="no" id="rawJson">{}</pre>
         </details>
       </div>
@@ -567,8 +538,6 @@
 </main>
 
 
-
-<div class="toast" id="toast"></div>
 
 <script>
 const TEXT_FIELDS = [
@@ -597,9 +566,6 @@ let lastCommittedSnapshot = null;
 let historyTimer = null;
 const MAX_HISTORY = 50;
 
-function cloneConfig(obj) {
-  return JSON.parse(JSON.stringify(obj));
-}
 function updateHistoryButtons() {
   $("undoBtn").disabled = undoStack.length === 0;
   $("redoBtn").disabled = redoStack.length === 0;
@@ -653,12 +619,7 @@ function performRedo() {
 const $ = (id) => document.getElementById(id);
 
 function showToast(msg, isErr = false) {
-  if (window.azuToast) { window.azuToast(msg, isErr); return; }
-  const el = $("toast");
-  window.azuSetText(el, msg);
-  el.className = "toast show" + (isErr ? " err" : "");
-  clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => { el.className = "toast"; }, isErr ? 4200 : 3000);
+  if (window.azuToast) window.azuToast(msg, Boolean(isErr));
 }
 let savedConfigJson = "";
 let saveTracker = null;
@@ -693,7 +654,7 @@ function syncDirtyState() {
   return dirty;
 }
 function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  return window.azuEsc ? window.azuEsc(s) : String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 }
 function renderMarkdownLinks(text) {
   return escapeHtml(text).replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
@@ -1090,6 +1051,13 @@ const ES_I18N = {
     btn_sync_docs: "同步 README & SVG",
     btn_reload: "重新載入",
     btn_save: "儲存設定",
+    tab_tags: "標籤與色碼", tab_layout: "版面與行為", tab_play: "模擬測試區",
+    lbl_default: "預設", btn_add_tag: "+ 新增", btn_load_local: "載入本機日誌",
+    f_author_mode: "預設作者來源 (author_mode)", f_author_name: "預設作者名稱 (author_name)",
+    f_author_url: "預設作者連結 (author_url)", f_author_icon: "預設作者圖示 (author_icon_url)",
+    sum_webhook: "發送即時測試至 Discord Webhook（僅暫存於本機瀏覽器）", btn_send_test: "發送測試",
+    lbl_preview_ver: "預覽版本", hint_resize: "拖曳預覽框右下角可調整尺寸（寬 280–520 px、高 150–760 px）",
+    sum_raw_json: "檢視原始 Discord JSON Payload",
     btn_expand: "全部展開",
     btn_collapse: "全部收合",
     sec_tags: "狀態標籤與邊條色碼",
@@ -1132,6 +1100,13 @@ const ES_I18N = {
     btn_sync_docs: "Sync README & SVG",
     btn_reload: "Reload",
     btn_save: "Save Config",
+    tab_tags: "Tags & Colors", tab_layout: "Layout & Behavior", tab_play: "Sample Playground",
+    lbl_default: "Default", btn_add_tag: "+ Add", btn_load_local: "Load Local Log",
+    f_author_mode: "Default Author Mode (author_mode)", f_author_name: "Default Author Name (author_name)",
+    f_author_url: "Default Author URL (author_url)", f_author_icon: "Default Author Icon URL (author_icon_url)",
+    sum_webhook: "Send live test to a Discord Webhook (saved locally in browser only)", btn_send_test: "Send Test",
+    lbl_preview_ver: "Preview Version", hint_resize: "Drag bottom-right corner of the embed to resize (W: 280–520 px, H: 150–760 px)",
+    sum_raw_json: "Inspect raw Discord JSON payload",
     btn_expand: "Expand All",
     btn_collapse: "Collapse All",
     sec_tags: "Status Tags & Accent Colors",
@@ -1174,6 +1149,13 @@ const ES_I18N = {
     btn_sync_docs: "README & SVG 同期",
     btn_reload: "再読込",
     btn_save: "設定を保存",
+    tab_tags: "タグと色", tab_layout: "レイアウト", tab_play: "プレビュー検証",
+    lbl_default: "既定", btn_add_tag: "+ 追加", btn_load_local: "ローカルログ読込",
+    f_author_mode: "既定の著者ソース (author_mode)", f_author_name: "既定の著者名 (author_name)",
+    f_author_url: "既定の著者URL (author_url)", f_author_icon: "既定の著者アイコン (author_icon_url)",
+    sum_webhook: "Discord Webhook へテスト送信（ブラウザ内のみ保存）", btn_send_test: "テスト送信",
+    lbl_preview_ver: "プレビュー版", hint_resize: "右下をドラッグしてサイズ変更（幅 280–520 px / 高さ 150–760 px）",
+    sum_raw_json: "生の Discord JSON ペイロードを確認",
     btn_expand: "すべて展開",
     btn_collapse: "すべて折りたたむ",
     sec_tags: "ステータスタグとカラー設定",

@@ -1,0 +1,141 @@
+# Reusable Python CI Workflow (SyntaxWarning compile check, Text & Encoding gate, unit tests)
+# Usage:
+#   uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-python-ci.yml@main
+
+name: Reusable Python CI
+
+on:
+  workflow_call:
+    inputs:
+      python_version:
+        description: "Python version to set up"
+        required: false
+        type: string
+        default: "3.12"
+      requirements_file:
+        description: "Optional pip requirements file path (e.g. requirements-dev.txt)"
+        required: false
+        type: string
+        default: ""
+      install_editable:
+        description: "Install current repository in editable mode (pip install -e .)"
+        required: false
+        type: boolean
+        default: false
+      compile_paths:
+        description: "Space-separated paths passed to compileall with SyntaxWarning as error (leave empty to skip)"
+        required: false
+        type: string
+        default: "."
+      check_text_encoding:
+        description: "Run azu-workflows text_inspector gate (fails on invalid UTF-8, NUL bytes, mojibake, broken JSON)"
+        required: false
+        type: boolean
+        default: true
+      strict_text_warnings:
+        description: "Also fail CI on text_inspector warnings (BOM, control/zero-width chars, broken local Markdown links)"
+        required: false
+        type: boolean
+        default: false
+      check_repo_guard:
+        description: "Run azu-workflows repo_guard gate (fails on tracked backups, local state, .env/keys, or secret patterns)"
+        required: false
+        type: boolean
+        default: true
+      forbid_ori:
+        description: "Also fail repo_guard when *_ori.* original media files are tracked"
+        required: false
+        type: boolean
+        default: false
+      forbid_patterns:
+        description: "Optional comma- or newline-separated custom forbidden filename/path globs for repo_guard"
+        required: false
+        type: string
+        default: ""
+      test_command:
+        description: "Test command to run (leave empty to skip)"
+        required: false
+        type: string
+        default: "python -m unittest discover -s tests"
+      timeout_minutes:
+        description: "Job timeout in minutes"
+        required: false
+        type: number
+        default: 10
+
+concurrency:
+  group: python-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout_minutes }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python_version }}
+          cache: ${{ inputs.requirements_file != '' && 'pip' || '' }}
+          cache-dependency-path: ${{ inputs.requirements_file }}
+
+      - name: Install Python dependencies
+        if: inputs.requirements_file != ''
+        run: pip install -r "${{ inputs.requirements_file }}"
+
+      - name: Install package in editable mode
+        if: inputs.install_editable
+        run: pip install --no-build-isolation -e . || pip install -e .
+
+      - name: Compile-check Python syntax
+        if: inputs.compile_paths != ''
+        env:
+          COMPILE_PATHS: ${{ inputs.compile_paths }}
+        run: |
+          python -W error::SyntaxWarning -m compileall -q -x '(/\.git/|/\.venv/|/venv/|/node_modules/|/\.azu-shared-workflows/|/\.azu-backups/)' ${COMPILE_PATHS}
+
+      - name: Checkout shared inspector tools
+        if: inputs.check_text_encoding || inputs.check_repo_guard
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .azu-shared-workflows
+          sparse-checkout: tools
+          persist-credentials: false
+
+      - name: Run shared inspection gates
+        if: inputs.check_text_encoding || inputs.check_repo_guard
+        env:
+          CHECK_TEXT: ${{ inputs.check_text_encoding }}
+          STRICT_WARN: ${{ inputs.strict_text_warnings }}
+          CHECK_GUARD: ${{ inputs.check_repo_guard }}
+          FORBID_ORI: ${{ inputs.forbid_ori }}
+          FORBID_PATTERNS: ${{ inputs.forbid_patterns }}
+        run: |
+          trap 'rm -rf .azu-shared-workflows' EXIT
+          if [ "${CHECK_TEXT}" = "true" ]; then
+            if [ "${STRICT_WARN}" = "true" ]; then
+              python .azu-shared-workflows/tools/text_inspector.py . --strict-warn
+            else
+              python .azu-shared-workflows/tools/text_inspector.py .
+            fi
+          fi
+          if [ "${CHECK_GUARD}" = "true" ]; then
+            guard_args=(.)
+            if [ "${FORBID_ORI}" = "true" ]; then guard_args+=(--forbid-ori); fi
+            if [ -n "${FORBID_PATTERNS}" ]; then guard_args+=(--forbid-pattern "${FORBID_PATTERNS}"); fi
+            python .azu-shared-workflows/tools/repo_guard.py "${guard_args[@]}"
+          fi
+
+      - name: Run unit tests
+        if: inputs.test_command != ''
+        run: ${{ inputs.test_command }}

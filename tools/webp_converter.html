@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="azu-base-ui" content="1" />
+  <title>AZUSTOCK · WebP Batch Converter</title>
+  <style>
+    .wrap { max-width: 1220px; margin: 0 auto; padding: 14px 18px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 11px; padding: 12px 14px; }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .opt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; margin-top: 10px; }
+    .opt-field { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); }
+    .opt-field input { width: 100%; box-sizing: border-box; }
+    .stats { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .tbl-wrap { max-height: 62vh; min-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; margin-top: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 7px 9px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+    th { position: sticky; top: 0; background: var(--panel-2); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; z-index: 1; }
+    .badge { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; }
+    .badge.pending { background: var(--info-soft); color: var(--info); border: 1px solid var(--info-border); }
+    .badge.exists { background: var(--ok-soft); color: var(--ok); border: 1px solid var(--ok-border); }
+    .badge.ignored { background: var(--panel-2); color: var(--muted); border: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top-bar">
+    <div class="row">
+      <h1 style="margin:0;font-size:18px;display:flex;align-items:center;gap:8px;">
+        <span data-svg="sparkle"></span>
+        <span>WebP 批次轉檔工具</span>
+      </h1>
+      <span id="toolVersionPill" class="azu-pill">工具 …</span>
+    </div>
+    <div class="row">
+      <button type="button" id="convSelBtn" class="azu-btn" disabled><span data-svg="check"></span><span>轉換已勾選</span></button>
+      <button type="button" id="scanBtn" class="azu-btn primary"><span data-svg="refresh"></span><span>掃描圖片</span></button>
+    </div>
+  </div>
+
+  <div id="pilWarn" class="azu-warn-banner">目前 Python 環境尚未安裝 Pillow，僅可掃描清單；請執行 pip install Pillow 後再進行轉檔。</div>
+
+  <div class="card">
+    <div class="row">
+      <select id="repoSelect" class="azu-input" style="width:auto;max-width:200px;display:none;" aria-label="快速切換已追蹤專案"></select>
+      <input id="targetDir" class="azu-input" style="flex:1;min-width:240px;" placeholder="輸入要掃描的圖片資料夾路徑…" />
+      <button type="button" id="browseDirBtn" class="azu-btn small" style="white-space:nowrap;display:inline-flex;align-items:center;gap:5px;"><span data-svg="folder"></span><span>選擇資料夾…</span></button>
+      <input type="text" id="pathSearchInput" class="azu-input" placeholder="篩選路徑或檔名…" style="max-width:210px;" />
+      <select id="filterMode" class="azu-input" style="width:auto;min-width:150px;">
+        <option value="all">顯示全部圖片</option>
+        <option value="pending">僅顯示待轉檔</option>
+        <option value="exists">僅顯示已有 WebP</option>
+        <option value="ignored">僅顯示已排除</option>
+      </select>
+    </div>
+
+    <details id="webpOptsDetails" class="azu-collapse" open>
+      <summary class="azu-collapse-head">
+        <span class="row" style="gap:6px;"><span class="azu-chev" data-svg="chevronRight"></span><span>轉檔參數與版權設定</span></span>
+        <span id="webpOptsSummary" class="azu-collapse-meta">Q90 · 1920px · ×0.8 · skip _ori</span>
+      </summary>
+      <div class="azu-collapse-body">
+        <div class="opt-grid">
+          <label class="opt-field"><span>WebP 品質 (1-100)</span><input id="optQuality" class="azu-input" type="number" min="1" max="100" value="90" /></label>
+          <label class="opt-field"><span>最大邊長 (px)</span><input id="optMaxDim" class="azu-input" type="number" min="64" max="8192" value="1920" /></label>
+          <label class="opt-field"><span>縮放比例 (0.1-1.0)</span><input id="optRatio" class="azu-input" type="number" min="0.1" max="1.0" step="0.05" value="0.8" /></label>
+          <label class="opt-field"><span>排除關鍵字（原圖保護）</span><input id="optSkipToken" class="azu-input" type="text" value="_ori" placeholder="例如 _ori" /></label>
+          <label class="opt-field"><span>版權作者 EXIF（選填）</span><input id="optAuthor" class="azu-input" type="text" placeholder="留空不寫入 EXIF" /></label>
+          <label class="opt-field"><span>Artist 標籤（選填 ASCII）</span><input id="optArtist" class="azu-input" type="text" placeholder="例如 Azustock" /></label>
+        </div>
+        <div class="row" style="margin-top:9px;gap:14px;">
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-soft);cursor:pointer;">
+            <input id="optOverwrite" type="checkbox" />
+            <span>強制複寫已存在的 .webp</span>
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-soft);cursor:pointer;">
+            <input id="optBackup" type="checkbox" checked />
+            <span>複寫前自動備份至 .azu-backups/</span>
+          </label>
+        </div>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:6px;">支援多核心平行將 PNG／JPG／JPEG 轉為 WebP，預設略過檔名含 _ori 的原圖；複寫備份會自動保留最近 10 批並加入 .gitignore。</div>
+      </div>
+    </details>
+    <div id="statsRow" class="stats"></div>
+
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:32px;"><input id="chkAll" type="checkbox" /></th>
+            <th data-sort-key="path">圖片路徑</th>
+            <th style="width:105px;" data-sort-key="status">狀態</th>
+            <th style="width:95px;text-align:right;" data-sort-key="size" data-sort-default="desc">原圖大小</th>
+            <th style="width:95px;text-align:right;" data-sort-key="webp" data-sort-default="desc">WebP 大小</th>
+            <th style="width:82px;text-align:right;" data-sort-key="ratio" data-sort-default="desc">節省</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => window.azuEsc(s);
+  const _tr = (s) => (window.azuTranslateText ? window.azuTranslateText(s) : s);
+  const toast = (msg, err) => { if (window.azuToast) window.azuToast(msg, Boolean(err)); };
+
+  let _items = [];
+  let _hasPil = true;
+  let _lastRoot = '';
+
+  const _sort = { key: '', dir: 'asc' };
+  function fmtBytes(n) { const v = Number(n || 0); return v ? window.azuFmtSize(v) : '—'; }
+  function updateOptsSummary() {
+    const el = $('webpOptsSummary');
+    if (!el) return;
+    const q = $('optQuality').value || '90';
+    const md = $('optMaxDim').value || '1920';
+    const rt = $('optRatio').value || '0.8';
+    const sk = ($('optSkipToken').value || '').trim();
+    const parts = [`Q${q}`, `${md}px`, `×${rt}`];
+    if (sk) parts.push(`skip ${sk}`);
+    if ($('optOverwrite').checked) parts.push('overwrite');
+    el.textContent = parts.join(' · ');
+  }
+
+  function updateConvBtn() {
+    const chks = Array.from($('tbody').querySelectorAll('.row-chk:checked'));
+    const btn = $('convSelBtn');
+    const scanBtn = $('scanBtn');
+    const ready = _hasPil && chks.length > 0;
+    btn.disabled = !ready;
+    btn.classList.toggle('primary', ready);
+    if (scanBtn) scanBtn.classList.toggle('primary', !ready);
+    const sp = btn.querySelector('span:last-child');
+    if (sp) sp.textContent = chks.length ? _tr(`轉換已勾選 (${chks.length})`) : _tr('轉換已勾選');
+  }
+
+  function renderStats(summary) {
+    const s = summary || {};
+    $('statsRow').innerHTML = [
+      `<span class="azu-pill">${_tr(`共 ${s.total || 0} 張`)}</span>`,
+      `<span class="azu-pill" style="color:var(--info);">${_tr(`待轉檔 ${s.pending || 0}`)}</span>`,
+      `<span class="azu-pill" style="color:var(--ok);">${_tr(`已有 WebP ${s.exists || 0}`)}</span>`,
+      `<span class="azu-pill">${_tr(`已排除 ${s.ignored || 0}`)}</span>`,
+      `<span class="azu-pill">${_tr(`原圖總計 ${fmtBytes(s.source_bytes || 0)}`)}</span>`,
+    ].join('');
+  }
+
+  function renderTable() {
+    const mode = $('filterMode').value;
+    const kw = ($('pathSearchInput').value || '').trim().toLowerCase();
+    const overwrite = $('optOverwrite').checked;
+    const rows = _items.filter((it) => {
+      if (mode !== 'all' && it.status !== mode) return false;
+      if (kw && !it.rel_path.toLowerCase().includes(kw)) return false;
+      return true;
+    });
+    if (_sort.key) {
+      const k = _sort.key;
+      const mul = _sort.dir === 'asc' ? 1 : -1;
+      const sRank = { pending: 0, exists: 1, ignored: 2 };
+      const ratioOf = (it) => (it.webp_exists && it.size > 0) ? (1 - it.webp_size / it.size) : null;
+      rows.sort((a, b) => {
+        if (k === 'size') return ((a.size || 0) - (b.size || 0)) * mul;
+        if (k === 'webp') return ((a.webp_size || 0) - (b.webp_size || 0)) * mul;
+        if (k === 'ratio') {
+          const ra = ratioOf(a), rb = ratioOf(b);
+          if (ra === null && rb === null) return 0;
+          if (ra === null) return 1;
+          if (rb === null) return -1;
+          return (ra - rb) * mul;
+        }
+        if (k === 'status') return ((sRank[a.status] ?? 9) - (sRank[b.status] ?? 9)) * mul;
+        return String(a.rel_path || '').localeCompare(String(b.rel_path || '')) * mul;
+      });
+    }
+    const tb = $('tbody');
+    if (!rows.length) {
+      tb.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:20px;">${esc(_tr('沒有符合條件的圖片'))}</td></tr>`;
+      $('chkAll').checked = false;
+      updateConvBtn();
+      return;
+    }
+    const lblMap = { pending: '待轉檔', exists: '已有 WebP', ignored: '已排除' };
+    tb.innerHTML = rows.map((it) => {
+      const canCheck = it.status === 'pending' || (it.status === 'exists' && overwrite);
+      const checked = it.status === 'pending' ? 'checked' : '';
+      const ratioTxt = (it.webp_exists && it.size > 0)
+        ? `${Math.round((1 - it.webp_size / it.size) * 100)}%`
+        : '—';
+      return `<tr>
+        <td><input type="checkbox" class="row-chk" data-rel="${esc(it.rel_path)}" ${canCheck ? checked : 'disabled'} /></td>
+        <td style="font-family:var(--font-mono);font-size:12px;word-break:break-all;">${esc(it.rel_path)}</td>
+        <td><span class="badge ${esc(it.status)}">${esc(_tr(lblMap[it.status] || it.status))}</span></td>
+        <td style="text-align:right;font-family:var(--font-mono);">${fmtBytes(it.size)}</td>
+        <td style="text-align:right;font-family:var(--font-mono);">${fmtBytes(it.webp_size)}</td>
+        <td style="text-align:right;font-family:var(--font-mono);">${ratioTxt}</td>
+      </tr>`;
+    }).join('');
+    tb.querySelectorAll('.row-chk').forEach((c) => c.addEventListener('change', updateConvBtn));
+    $('chkAll').checked = rows.some((r) => r.status === 'pending') && tb.querySelectorAll('.row-chk:not(:disabled):not(:checked)').length === 0;
+    updateConvBtn();
+  }
+
+  async function doScan() {
+    const target_dir = ($('targetDir').value || '').trim();
+    const skip_token = ($('optSkipToken').value || '').trim();
+    if (window.azuLoading) window.azuLoading(true, '正在掃描圖片…');
+    $('scanBtn').disabled = true;
+    try {
+      const r = await fetch('/api/webp/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target_dir, skip_token }),
+      });
+      const d = await r.json();
+      _hasPil = d.has_pil !== false;
+      $('pilWarn').style.display = _hasPil ? 'none' : 'block';
+      if (!d.ok) {
+        toast(d.error || '掃描失敗', true);
+        return;
+      }
+      _lastRoot = d.target_dir || target_dir;
+      $('targetDir').value = _lastRoot;
+      _items = d.items || [];
+      renderStats(d.summary);
+      renderTable();
+    } catch (e) {
+      toast(e.message || '掃描失敗', true);
+    } finally {
+      $('scanBtn').disabled = false;
+      if (window.azuLoading) window.azuLoading(false);
+    }
+  }
+
+  async function doConvert() {
+    const rels = Array.from($('tbody').querySelectorAll('.row-chk:checked')).map((c) => c.dataset.rel);
+    if (!rels.length) return;
+    const overwrite = $('optOverwrite').checked;
+    const backup = $('optBackup').checked;
+    const warnNote = overwrite
+      ? (backup ? '（已啟用強制複寫，舊檔會先備份至 .azu-backups/）' : '（警告：已啟用強制複寫且未備份！）')
+      : '';
+    if (!window.confirm(_tr(`確定要轉換 ${rels.length} 張圖片為 WebP 嗎？${warnNote ? _tr(warnNote) : ''}`))) return;
+
+    if (window.azuPageLoading) window.azuPageLoading(true, '正在平行轉換 WebP…');
+    $('convSelBtn').disabled = true;
+    $('scanBtn').disabled = true;
+    try {
+      const r = await fetch('/api/webp/convert', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          target_dir: _lastRoot || $('targetDir').value.trim(),
+          rel_paths: rels,
+          quality: Number($('optQuality').value || 90),
+          max_dim: Number($('optMaxDim').value || 1920),
+          ratio: Number($('optRatio').value || 0.8),
+          skip_token: ($('optSkipToken').value || '').trim(),
+          author: ($('optAuthor').value || '').trim(),
+          artist: ($('optArtist').value || '').trim(),
+          overwrite,
+          backup,
+        }),
+      });
+      const d = await r.json();
+      if (!d.counts) {
+        toast(d.error || '轉檔失敗', true);
+        return;
+      }
+      const c = d.counts;
+      const doneN = (c.converted || 0) + (c.overwritten || 0);
+      if (c.error > 0) {
+        toast(`轉檔完成：成功 ${doneN} 張，失敗 ${c.error} 張`, true);
+      } else {
+        toast(`轉檔完成：新增 ${c.converted || 0}、複寫 ${c.overwritten || 0}、略過 ${c.skipped || 0}（${d.elapsed || 0}s）`);
+      }
+      await doScan();
+    } catch (e) {
+      toast(e.message || '轉檔失敗', true);
+    } finally {
+      $('scanBtn').disabled = false;
+      if (window.azuPageLoading) window.azuPageLoading(false);
+      updateConvBtn();
+    }
+  }
+
+  $('scanBtn').addEventListener('click', doScan);
+  $('convSelBtn').addEventListener('click', doConvert);
+  $('filterMode').addEventListener('change', renderTable);
+  $('pathSearchInput').addEventListener('input', window.azuDebounce ? window.azuDebounce(renderTable, 120) : renderTable);
+  $('optOverwrite').addEventListener('change', renderTable);
+  $('chkAll').addEventListener('change', (e) => {
+    $('tbody').querySelectorAll('.row-chk:not(:disabled)').forEach((c) => { c.checked = e.target.checked; });
+    updateConvBtn();
+  });
+  if (window.azuBindBrowseFolder) {
+    window.azuBindBrowseFolder($('browseDirBtn'), $('targetDir'), () => doScan());
+  }
+  $('targetDir').addEventListener('keydown', (e) => { if (e.key === 'Enter') doScan(); });
+
+  (async function init() {
+    try {
+      const r = await fetch('/api/webp/default-root');
+      const d = await r.json();
+      if (d.target_dir) $('targetDir').value = d.target_dir;
+      _hasPil = d.has_pil !== false;
+      $('pilWarn').style.display = _hasPil ? 'none' : 'block';
+    } catch {}
+    ['optQuality', 'optMaxDim', 'optRatio', 'optSkipToken'].forEach((id) => $(id).addEventListener('input', updateOptsSummary));
+    $('optOverwrite').addEventListener('change', updateOptsSummary);
+    updateOptsSummary();
+    if (window.azuPopulateRepoSelect) {
+      await window.azuPopulateRepoSelect($('repoSelect'), $('targetDir'), () => doScan());
+    }
+    if (window.azuBindTableSort) {
+      window.azuBindTableSort(document.querySelector('.tbl-wrap table'), _sort, () => renderTable());
+    }
+    if (window.azuHydrateSvgs) window.azuHydrateSvgs();
+    if (window.azuApplyI18n) window.azuApplyI18n();
+  })();
+})();
+</script>
+</body>
+</html>

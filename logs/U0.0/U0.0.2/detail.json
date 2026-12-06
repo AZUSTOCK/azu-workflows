@@ -1,0 +1,6 @@
+{
+  "version": "U0.0.2",
+  "date": "2026-12-06",
+  "status": "FEATURE",
+  "description": "Added Shared Library manager, media/text & Repo Guard GUI tools, reusable Python CI, .sh launchers, Hub update checker, English-only core code with trilingual i18n, and runtime fixes."
+}

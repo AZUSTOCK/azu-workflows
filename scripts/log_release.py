@@ -71,12 +71,16 @@ def main():
     parser.add_argument("--tag-prefix", default="v", help="Prefix prepended to version (default: v)")
     parser.add_argument("--body-out", default="", help="Optional path to write release body markdown")
     parser.add_argument("--check-github", action="store_true", help="Check if release tag already exists on GitHub")
+    parser.add_argument("--title-format", choices=("tag", "summary"), default="tag", help="Release title format: tag (default) or summary")
     args = parser.parse_args()
 
     entry = find_latest_log_entry(Path(args.logs_dir))
     tag = f"{args.tag_prefix}{entry['version']}"
     release_desc = entry.get("discord_description") or entry["description"]
-    title = f"[{entry['status']}] {release_desc}" if entry["status"] and release_desc else (release_desc or tag)
+    if args.title_format == "summary":
+        title = f"[{entry['status']}] {release_desc}" if entry["status"] and release_desc else (release_desc or tag)
+    else:
+        title = tag
 
     should_release = True
     if args.check_github:

@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="azu-base-ui" content="1" />
+  <title>AZUSTOCK · Shared Library</title>
+  <style>
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 14px 18px 34px; display: flex; flex-direction: column; gap: 12px; }
+    .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 11px; padding: 13px 15px; }
+    .card-title { font-size: 13.5px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    .tab-bar { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+    .tab-btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--panel-2); color: var(--muted);
+      font-size: 12.5px; font-weight: 600; cursor: pointer; transition: border-color .14s, color .14s, background .14s;
+    }
+    .tab-btn:hover { border-color: var(--accent); color: var(--text); }
+    .tab-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+    .tab-panel { display: none; flex-direction: column; gap: 12px; }
+    .tab-panel.active { display: flex; }
+    .pill-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .cat-pill {
+      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer;
+      border: 1px solid var(--border); background: var(--panel-2); color: var(--muted);
+      transition: border-color .13s, color .13s, background .13s;
+    }
+    .cat-pill:hover { border-color: var(--accent); color: var(--text); }
+    .cat-pill.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+    .sel-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 9px 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--panel-2);
+      font-size: 12.5px;
+    }
+    .cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 11px; }
+    .mod-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 13px;
+      display: flex; flex-direction: column; gap: 8px; transition: border-color .14s, background .14s;
+    }
+    .mod-card:hover { border-color: var(--accent); }
+    .mod-card.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
+    .mod-card.missing { opacity: .66; }
+    .mod-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .mod-title { font-size: 13.5px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 7px; cursor: pointer; }
+    .mod-desc { font-size: 12.2px; color: var(--muted); line-height: 1.48; }
+    .meta-tags { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px;
+      font-size: 10.8px; font-weight: 700; white-space: nowrap;
+      border: 1px solid var(--border); background: var(--panel-2); color: var(--muted);
+    }
+    .badge.ok { background: var(--ok-soft); color: var(--ok); border-color: var(--ok-border); }
+    .badge.warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-border); }
+    .badge.err { background: var(--err-soft); color: var(--err); border-color: var(--err-border); }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+    .badge.mono { font-family: var(--mono, ui-monospace, Consolas, monospace); font-weight: 600; }
+    .mod-files { font: 11.2px/1.45 var(--mono, ui-monospace, Consolas, monospace); color: var(--muted); }
+    .mod-sym-box {
+      border-top: 1px dashed var(--border); padding-top: 7px; margin-top: 2px;
+      font: 11px/1.5 var(--mono, ui-monospace, Consolas, monospace); color: var(--muted);
+      max-height: 180px; overflow: auto;
+    }
+    .mod-sym-box code { color: var(--text); }
+    .mod-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
+    .mode-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+    .mode-card {
+      border: 1px solid var(--border); background: var(--panel-2); border-radius: 9px; padding: 10px 12px;
+      cursor: pointer; display: flex; flex-direction: column; gap: 4px; transition: border-color .14s, background .14s;
+    }
+    .mode-card:hover { border-color: var(--accent); }
+    .mode-card.active { border-color: var(--accent); background: var(--accent-soft); }
+    .mode-card strong { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+    .mode-card span { font-size: 11.8px; color: var(--muted); line-height: 1.45; }
+    .attach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 7px; }
+    .chk-box {
+      display: flex; align-items: flex-start; gap: 7px; padding: 7px 9px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--panel-2); cursor: pointer; font-size: 12px;
+    }
+    .chk-box:hover { border-color: var(--accent); }
+    .chk-box input { margin-top: 2px; accent-color: var(--accent); }
+    .banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--panel-2);
+      font-size: 12.5px;
+    }
+    .banner.ok { border-color: var(--ok-border); background: var(--ok-soft); }
+    .banner.warn { border-color: var(--warn-border); background: var(--warn-soft); }
+    .code-box {
+      margin: 0; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--panel-2); color: var(--text); overflow: auto;
+      font: 12px/1.5 var(--mono, ui-monospace, Consolas, monospace); max-height: 260px; white-space: pre;
+    }
+    .tbl-wrap { overflow: auto; border: 1px solid var(--border); border-radius: 9px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+    th { background: var(--panel-2); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+    .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+    .hint { font-size: 11.5px; color: var(--muted); }
+    .mono { font-family: var(--mono, ui-monospace, Consolas, monospace); }
+    dialog.snip-dlg {
+      max-width: 720px; width: calc(100% - 28px); border: 1px solid var(--border); border-radius: 12px;
+      background: var(--panel); color: var(--text); padding: 14px 16px;
+    }
+    dialog.snip-dlg::backdrop { background: rgba(0, 0, 0, .55); }
+    .icon-inline { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; flex-shrink: 0; }
+    .icon-inline svg { width: 15px; height: 15px; }
+    .log-out { font: 11.8px/1.5 var(--mono, ui-monospace, Consolas, monospace); white-space: pre-wrap; max-height: 180px; overflow: auto; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top-bar">
+    <div class="row">
+      <h1 style="margin:0;font-size:18px;display:flex;align-items:center;gap:8px;">
+        <span class="icon-inline" data-svg="book"></span>
+        <span>Shared Library</span>
+      </h1>
+      <span id="libVerBadge" class="badge accent mono">-</span>
+    </div>
+    <div class="row">
+      <button type="button" class="btn sm" id="btnReloadCatalog">
+        <span class="icon-inline" data-svg="refresh"></span>
+        <span>Refresh</span>
+      </button>
+      <button type="button" class="btn sm" id="btnRemoteCheck">
+        <span class="icon-inline" data-svg="globe"></span>
+        <span>Check Remote Release</span>
+      </button>
+      <button type="button" class="btn sm" id="btnThemeToggle" title="Toggle Theme">
+        <span class="icon-inline" data-svg="sun"></span>
+      </button>
+    </div>
+  </div>
+
+  <div class="tab-bar" role="tablist">
+    <button type="button" class="tab-btn active" data-tab="catalog" role="tab" aria-selected="true">
+      <span class="icon-inline" data-svg="doc"></span>
+      <span>Catalog</span>
+    </button>
+    <button type="button" class="tab-btn" data-tab="attach" role="tab" aria-selected="false">
+      <span class="icon-inline" data-svg="plus"></span>
+      <span>Attach Project</span>
+    </button>
+    <button type="button" class="tab-btn" data-tab="updates" role="tab" aria-selected="false">
+      <span class="icon-inline" data-svg="refresh"></span>
+      <span>Updates</span>
+      <span id="outdatedPill" class="badge warn" style="display:none;">0</span>
+    </button>
+  </div>
+
+  <!-- Tab 1: Catalog -->
+  <section id="tab-catalog" class="tab-panel active">
+    <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+      <div class="row" style="justify-content:space-between;">
+        <div id="catPills" class="pill-row"></div>
+        <div class="row">
+          <input id="catSearch" type="text" placeholder="Search module name, file, or symbol..." style="min-width:220px;" />
+          <label class="row" style="font-size:12px;cursor:pointer;gap:5px;">
+            <input id="chkIncludeDeps" type="checkbox" checked />
+            <span>Include dependencies</span>
+          </label>
+        </div>
+      </div>
+      <div class="sel-bar">
+        <div class="row">
+          <strong id="selCountLabel">0 module(s) selected</strong>
+          <span class="hint">Select modules to export a ZIP bundle, or download azu_bridge.py for dynamic loading.</span>
+        </div>
+        <div class="row">
+          <button type="button" class="btn sm primary" id="btnDlZip" disabled>
+            <span class="icon-inline" data-svg="download"></span>
+            <span>Download ZIP</span>
+          </button>
+          <button type="button" class="btn sm" id="btnDlBridge">
+            <span class="icon-inline" data-svg="download"></span>
+            <span>Download azu_bridge.py</span>
+          </button>
+          <button type="button" class="btn sm" id="btnShowSnippet">
+            <span class="icon-inline" data-svg="copy"></span>
+            <span>View Bridge Snippet</span>
+          </button>
+          <button type="button" class="btn sm" id="btnClearSel">
+            <span class="icon-inline" data-svg="x"></span>
+            <span>Clear</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div id="catalogGrid" class="cat-grid"></div>
+  </section>
+
+  <!-- Tab 2: Attach -->
+  <section id="tab-attach" class="tab-panel">
+    <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+      <div class="card-title" style="margin-bottom:0;">
+        <span>Target Project</span>
+        <span class="hint">Map existing folders via path_map without renaming to tools/_azu_base/.</span>
+      </div>
+      <div class="row">
+        <select id="repoSelect" style="min-width:210px;display:none;"></select>
+        <input id="targetDir" type="text" placeholder="Enter or browse target project root..." style="flex:1;min-width:260px;" />
+        <button type="button" class="btn sm" id="btnBrowseDir">
+          <span class="icon-inline" data-svg="folder"></span>
+          <span>Browse</span>
+        </button>
+        <button type="button" class="btn sm primary" id="btnInspectProject">
+          <span class="icon-inline" data-svg="refresh"></span>
+          <span>Inspect Project</span>
+        </button>
+      </div>
+      <div id="projectStatusBanner" class="banner" style="display:none;"></div>
+    </div>
+
+    <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="card-title" style="margin-bottom:0;"><span>1. Select Consumption Mode</span></div>
+      <div class="mode-grid" id="modeGrid">
+        <div class="mode-card" data-mode="bridge">
+          <strong><span class="icon-inline" data-svg="externalLink"></span><span>Dynamic Bridge (bridge)</span></strong>
+          <span>Writes only azu_bridge.py and loads local azu-workflows modules in isolation with zero duplicated files.</span>
+        </div>
+        <div class="mode-card active" data-mode="vendor">
+          <strong><span class="icon-inline" data-svg="download"></span><span>Direct Vendor Copy (vendor)</span></strong>
+          <span>Copies selected modules and manifest.json into the project for fully offline and standalone CI usage.</span>
+        </div>
+        <div class="mode-card" data-mode="hybrid">
+          <strong><span class="icon-inline" data-svg="sparkle"></span><span>Hybrid Mode (hybrid)</span></strong>
+          <span>Keeps both bridge and vendored fallback copies: loads latest local repo first and degrades cleanly offline.</span>
+        </div>
+      </div>
+
+      <div class="field-grid">
+        <div class="field">
+          <label for="vendorDirInput">Vendor Directory (vendor / hybrid)</label>
+          <input id="vendorDirInput" type="text" value="tools/_azu_base" class="mono" />
+        </div>
+        <div class="field">
+          <label for="bridgePathInput">Bridge File Path (bridge / hybrid)</label>
+          <input id="bridgePathInput" type="text" value="tools/common/azu_bridge.py" class="mono" />
+        </div>
+      </div>
+
+      <div class="row" style="gap:16px;">
+        <label class="row" style="font-size:12.2px;cursor:pointer;gap:6px;">
+          <input id="chkAttachDeps" type="checkbox" checked />
+          <span>Include dependencies automatically</span>
+        </label>
+        <label class="row" style="font-size:12.2px;cursor:pointer;gap:6px;">
+          <input id="chkPreserveBridge" type="checkbox" />
+          <span>Preserve existing bridge file</span>
+        </label>
+        <label class="row" style="font-size:12.2px;cursor:pointer;gap:6px;">
+          <input id="chkRemoveOrphans" type="checkbox" />
+          <span>Remove deselected legacy tracked files (auto-backup first)</span>
+        </label>
+      </div>
+
+      <div class="card-title" style="margin-bottom:0;margin-top:4px;">
+        <span>2. Select Modules</span>
+        <div class="row">
+          <button type="button" class="btn sm" id="btnPresetPure">Pure Utils</button>
+          <button type="button" class="btn sm" id="btnPresetCore">Core Base</button>
+          <button type="button" class="btn sm" id="btnPresetAll">Select All</button>
+          <button type="button" class="btn sm" id="btnPresetNone">Clear</button>
+        </div>
+      </div>
+      <div id="attachModGrid" class="attach-grid"></div>
+
+      <details>
+        <summary style="cursor:pointer;font-size:12.2px;color:var(--muted);font-weight:600;">Advanced: Custom path mapping (path_map JSON)</summary>
+        <div style="margin-top:8px;display:flex;flex-direction:column;gap:5px;">
+          <span class="hint">Format: {"source_file": "target/rel/path"}, e.g. {"markdown.js": "tools/common/assets/markdown.js"}.</span>
+          <textarea id="pathMapInput" rows="4" class="mono" style="width:100%;font-size:12px;" placeholder="{}">{}</textarea>
+        </div>
+      </details>
+
+      <div class="row" style="justify-content:flex-end;border-top:1px solid var(--border);padding-top:10px;">
+        <button type="button" class="btn sm" id="btnAttachSnippet">
+          <span class="icon-inline" data-svg="copy"></span>
+          <span>Copy Bridge Snippet</span>
+        </button>
+        <button type="button" class="btn primary" id="btnPreviewApply">
+          <span class="icon-inline" data-svg="save"></span>
+          <span>Preview Diff &amp; Apply</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="applyResultCard" class="card" style="display:none;">
+      <div class="card-title">
+        <span id="applyResultTitle">Apply Result</span>
+        <button type="button" class="btn sm" id="btnCloseResult"><span class="icon-inline" data-svg="x"></span></button>
+      </div>
+      <pre id="applyResultLog" class="code-box log-out"></pre>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Shared Library Backups (.azu-backups/shared_lib_*)</span>
+      </div>
+      <div id="backupsList" class="hint">Inspect a target project first.</div>
+    </div>
+  </section>
+
+  <!-- Tab 3: Updates -->
+  <section id="tab-updates" class="tab-panel">
+    <div id="remoteBanner" class="banner" style="display:none;"></div>
+    <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+      <div class="card-title" style="margin-bottom:0;">
+        <span>Cross-Repo Version &amp; Sync Overview</span>
+        <div class="row">
+          <button type="button" class="btn sm" id="btnCheckAll">
+            <span class="icon-inline" data-svg="refresh"></span>
+            <span>Scan All Repos</span>
+          </button>
+          <button type="button" class="btn sm primary" id="btnSyncAll">
+            <span class="icon-inline" data-svg="check"></span>
+            <span>Preview &amp; Sync All</span>
+          </button>
+        </div>
+      </div>
+      <div class="hint">Batch sync preserves each project's packs and path_map, and skips pure bridge repositories.</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Project</th>
+              <th>Mode</th>
+              <th>Current Version</th>
+              <th>Status</th>
+              <th>Local Edits</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="updatesTbody">
+            <tr><td colspan="6" class="hint">Not scanned yet</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+
+<dialog id="snippetDialog" class="snip-dlg">
+  <div class="card-title">
+    <span id="snipTitle">Dynamic Bridge Usage Example</span>
+    <div class="row">
+      <button type="button" class="btn sm primary" id="btnCopySnip">Copy Code</button>
+      <button type="button" class="btn sm" id="btnCloseSnip">Close</button>
+    </div>
+  </div>
+  <pre id="snipCode" class="code-box"></pre>
+</dialog>
+
+<script>
+(function () {
+  'use strict';
+
+  const packs = window.AZU_I18N_PACKS || {};
+  if (typeof window.azuRegisterPageMessages === 'function' && Array.isArray(packs.shared_lib_messages)) {
+    window.azuRegisterPageMessages(packs.shared_lib_messages);
+  }
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => window.azuEsc(s);
+  const fmtSize = (n) => window.azuFmtSize(n);
+  const hydrate = (root) => window.azuHydrateSvgs(root || document);
+  const apiGet = (url) => window.azuFetch(url);
+  const apiPost = (url, body) => window.azuFetch(url, { method: 'POST', body: body || {} });
+
+  function t(enTemplate) {
+    const args = Array.prototype.slice.call(arguments, 1);
+    const filled = args.length
+      ? String(enTemplate).replace(/\{(\d+)\}/g, (_, i) => (args[Number(i)] == null ? '' : String(args[Number(i)])))
+      : String(enTemplate);
+    return typeof window.azuTranslateText === 'function' ? window.azuTranslateText(filled) : filled;
+  }
+
+  const toast = (msg, isErr) => window.azuToast(msg, isErr);
+
+  let catalogData = { version: '', categories: [], items: [] };
+  let activeCategory = 'all';
+  const selectedIds = new Set();
+  const expandedSymbols = new Set();
+  let currentMode = 'vendor';
+  const attachSelected = new Set(['atomic_io', 'json_utils', 'build_cache', 'markdown_code', 'path_utils']);
+  let updatesLoaded = false;
+  let lastInspectedInfo = null;
+  let lastUpdatesData = null;
+
+  function switchTab(tabId) {
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      const on = btn.dataset.tab === tabId;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+    document.querySelectorAll('.tab-panel').forEach((panel) => {
+      panel.classList.toggle('active', panel.id === 'tab-' + tabId);
+    });
+    if (tabId === 'updates' && !updatesLoaded) {
+      checkAllProjects();
+    }
+  }
+
+  function setMode(mode) {
+    currentMode = (mode === 'bridge' || mode === 'hybrid' || mode === 'vendor') ? mode : 'vendor';
+    document.querySelectorAll('#modeGrid .mode-card').forEach((card) => {
+      card.classList.toggle('active', card.dataset.mode === currentMode);
+    });
+  }
+
+  function updateSelBar() {
+    window.azuSetText($('selCountLabel'), selectedIds.size + ' module(s) selected');
+    $('btnDlZip').disabled = selectedIds.size === 0;
+  }
+
+  function renderCategoryPills() {
+    const box = $('catPills');
+    box.innerHTML = (catalogData.categories || []).map((c) => {
+      const cls = c.id === activeCategory ? 'cat-pill active' : 'cat-pill';
+      return '<button type="button" class="' + cls + '" data-cat="' + esc(c.id) + '">' + esc(c.label) + '</button>';
+    }).join('');
+    box.querySelectorAll('.cat-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeCategory = btn.dataset.cat;
+        renderCategoryPills();
+        renderCatalogGrid();
+      });
+    });
+  }
+
+  function renderCatalogGrid() {
+    const q = String($('catSearch').value || '').trim().toLowerCase();
+    const list = (catalogData.items || []).filter((it) => {
+      if (activeCategory !== 'all' && it.category !== activeCategory) return false;
+      if (!q) return true;
+      const hay = [
+        it.id, it.name, it.summary, t(it.summary),
+        ...(it.file_names || []),
+        ...(it.symbols || []).map((s) => s.name),
+      ].join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+
+    if (!list.length) {
+      $('catalogGrid').innerHTML = '<div class="card hint">' + esc('No shared modules match the current filter.') + '</div>';
+      return;
+    }
+
+    $('catalogGrid').innerHTML = list.map((it) => {
+      const checked = selectedIds.has(it.id);
+      const cls = 'mod-card' + (checked ? ' selected' : '') + (it.available ? '' : ' missing');
+      const isSingle = (it.file_names || []).length === 1;
+      const symOpen = expandedSymbols.has(it.id);
+      const statusBadge = it.available
+        ? '<span class="badge ok">Available</span>'
+        : (it.partial ? '<span class="badge warn">Partial</span>' : '<span class="badge err">Not Bundled</span>');
+      const depBadges = (it.deps || []).map((d) => '<span class="badge mono" translate="no">dep: ' + esc(d) + '</span>').join('');
+      const pipBadges = (it.optional_pip || []).map((p) => '<span class="badge warn mono" translate="no">pip: ' + esc(p) + '</span>').join('');
+      const filesLine = (it.files || []).map((f) =>
+        f.exists ? (esc(f.name) + ' · ' + f.lines + 'L · ' + fmtSize(f.size)) : (esc(f.name) + ' (' + esc(t('missing')) + ')')
+      ).join(' | ');
+      const symHtml = symOpen && (it.symbols || []).length
+        ? '<div class="mod-sym-box" translate="no">' + it.symbols.map((s) =>
+            '<div><code>' + esc(s.signature) + '</code>' + (s.doc ? ' — ' + esc(s.doc) : '') + '</div>'
+          ).join('') + '</div>'
+        : '';
+
+      return '' +
+        '<div class="' + cls + '" data-mod="' + esc(it.id) + '">' +
+          '<div class="mod-head">' +
+            '<label class="mod-title">' +
+              '<input type="checkbox" class="mod-chk" data-id="' + esc(it.id) + '"' + (checked ? ' checked' : '') + (it.available || it.partial ? '' : ' disabled') + ' />' +
+              '<span translate="no">' + esc(it.name) + '</span>' +
+            '</label>' +
+            statusBadge +
+          '</div>' +
+          '<div class="meta-tags">' +
+            '<span class="badge mono" translate="no">' + esc(it.id) + '</span>' +
+            '<span class="badge" translate="no">pack: ' + esc(it.pack) + '</span>' +
+            depBadges + pipBadges +
+          '</div>' +
+          '<div class="mod-desc">' + esc(it.summary) + '</div>' +
+          '<div class="mod-files" translate="no">' + filesLine + '</div>' +
+          symHtml +
+          '<div class="mod-actions">' +
+            (it.available && isSingle
+              ? '<button type="button" class="btn sm act-dl-file" data-id="' + esc(it.id) + '"><span class="icon-inline" data-svg="download"></span><span>Download File</span></button>'
+              : '') +
+            (it.available || it.partial
+              ? '<button type="button" class="btn sm act-dl-zip" data-id="' + esc(it.id) + '"><span class="icon-inline" data-svg="download"></span><span translate="no">ZIP</span></button>'
+              : '') +
+            '<button type="button" class="btn sm act-snip" data-id="' + esc(it.id) + '"><span class="icon-inline" data-svg="copy"></span><span>Bridge Snippet</span></button>' +
+            ((it.symbols || []).length
+              ? '<button type="button" class="btn sm act-sym" data-id="' + esc(it.id) + '"><span>' + (symOpen ? 'Hide API' : ('API (' + it.symbols.length + ')')) + '</span></button>'
+              : '') +
+          '</div>' +
+        '</div>';
+    }).join('');
+
+    const grid = $('catalogGrid');
+    hydrate(grid);
+
+    grid.querySelectorAll('.mod-chk').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        if (chk.checked) selectedIds.add(chk.dataset.id);
+        else selectedIds.delete(chk.dataset.id);
+        chk.closest('.mod-card').classList.toggle('selected', chk.checked);
+        updateSelBar();
+      });
+    });
+    grid.querySelectorAll('.act-dl-file').forEach((b) => {
+      b.addEventListener('click', () => triggerDownload([b.dataset.id], 'file'));
+    });
+    grid.querySelectorAll('.act-dl-zip').forEach((b) => {
+      b.addEventListener('click', () => triggerDownload([b.dataset.id], 'zip'));
+    });
+    grid.querySelectorAll('.act-snip').forEach((b) => {
+      b.addEventListener('click', () => openSnippetModal([b.dataset.id]));
+    });
+    grid.querySelectorAll('.act-sym').forEach((b) => {
+      b.addEventListener('click', () => {
+        const id = b.dataset.id;
+        if (expandedSymbols.has(id)) expandedSymbols.delete(id);
+        else expandedSymbols.add(id);
+        renderCatalogGrid();
+      });
+    });
+  }
+
+  function renderAttachModGrid() {
+    const box = $('attachModGrid');
+    box.innerHTML = (catalogData.items || []).map((it) => {
+      const on = attachSelected.has(it.id);
+      const disabled = !(it.available || it.partial);
+      const depPart = (it.deps || []).length ? (' · ' + t('deps: {0}', it.deps.join(', '))) : '';
+      const missPart = disabled ? (' (' + t('missing') + ')') : '';
+      return '' +
+        '<label class="chk-box" style="' + (disabled ? 'opacity:.55;' : '') + '">' +
+          '<input type="checkbox" class="att-chk" value="' + esc(it.id) + '"' + (on ? ' checked' : '') + (disabled ? ' disabled' : '') + ' />' +
+          '<div>' +
+            '<div style="font-weight:700;" translate="no">' + esc(it.name) + '</div>' +
+            '<div class="hint mono" translate="no">' + esc(it.id + depPart + missPart) + '</div>' +
+          '</div>' +
+        '</label>';
+    }).join('');
+    box.querySelectorAll('.att-chk').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        if (chk.checked) attachSelected.add(chk.value);
+        else attachSelected.delete(chk.value);
+      });
+    });
+  }
+
+  function triggerDownload(ids, fmt) {
+    const incDeps = $('chkIncludeDeps').checked ? '1' : '0';
+    const q = new URLSearchParams({ ids: ids.join(','), format: fmt, deps: incDeps });
+    window.location.href = '/api/lib/download?' + q.toString();
+  }
+
+  async function openSnippetModal(ids) {
+    try {
+      const list = ids && ids.length ? ids : Array.from(selectedIds);
+      const q = new URLSearchParams({ ids: list.join(',') });
+      const d = await apiGet('/api/lib/snippet?' + q.toString());
+      $('snipCode').textContent = d.snippet || '';
+      window.azuSetText(
+        $('snipTitle'),
+        list.length ? ('Dynamic Bridge Usage Example: ' + list.join(', ')) : 'Dynamic Bridge Usage Example'
+      );
+      $('snippetDialog').showModal();
+    } catch (err) {
+      toast(err.message || t('Failed to generate snippet'), true);
+    }
+  }
+
+  function parsePathMapInput() {
+    const raw = String($('pathMapInput').value || '').trim();
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error(t('path_map must be a JSON object, e.g. {"markdown.js": "tools/common/assets/markdown.js"}'));
+    }
+    return parsed;
+  }
+
+  function showApplyResult(title, lines) {
+    window.azuSetText($('applyResultTitle'), title);
+    $('applyResultLog').textContent = (lines || []).join('\n');
+    $('applyResultCard').style.display = 'block';
+  }
+
+  function renderBackups(targetDir, backups) {
+    const box = $('backupsList');
+    if (!backups || !backups.length) {
+      box.innerHTML = '<span class="hint">No Shared Library backups found.</span>';
+      return;
+    }
+    box.innerHTML = backups.map((b) =>
+      '<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);">' +
+        '<div><span class="mono" style="font-weight:600;" translate="no">' + esc(b.id) + '</span> <span class="hint">(' + b.file_count + ' file(s))</span></div>' +
+        '<button type="button" class="btn sm act-restore" data-bid="' + esc(b.id) + '"><span class="icon-inline" data-svg="undo"></span><span>Preview Restore</span></button>' +
+      '</div>'
+    ).join('');
+    hydrate(box);
+    box.querySelectorAll('.act-restore').forEach((btn) => {
+      btn.addEventListener('click', () => previewRestore(targetDir, btn.dataset.bid));
+    });
+  }
+
+  async function previewRestore(targetDir, backupId) {
+    try {
+      const diff = await apiPost('/api/lib/backups/preview', { target_dir: targetDir, backup_id: backupId });
+      if (!diff.has_changes) {
+        toast(t('Current files are already identical to this backup.'));
+        return;
+      }
+      const doRestore = async () => {
+        const res = await apiPost('/api/lib/backups/restore', { target_dir: targetDir, backup_id: backupId });
+        showApplyResult(t('Restored backup {0}', backupId), [
+          ...(res.safety_backup ? ['[SAFETY BACKUP] ' + res.safety_backup] : []),
+          ...(res.restored || []).map((f) => '[RESTORED] ' + f),
+        ]);
+        toast(t('Restored {0} file(s)', (res.restored || []).length));
+        await inspectProject();
+      };
+      window.AzuDiffUI.openDiffModal({
+        title: t('Restore backup: {0}', backupId),
+        subtitle: t('Will restore {0} file(s) (a safety backup is created first)', diff.changed_count),
+        files: diff.files,
+        confirmLabel: t('Confirm Restore'),
+        onConfirm: doRestore,
+      });
+    } catch (err) {
+      toast(err.message || t('Restore failed'), true);
+    }
+  }
+
+  function renderProjectBanner(info) {
+    if (!info) return;
+    const banner = $('projectStatusBanner');
+    banner.style.display = 'flex';
+    banner.className = 'banner ' + (info.outdated ? 'warn' : (info.mode !== 'none' ? 'ok' : ''));
+    const modCount = (info.locally_modified || []).length;
+    let statusText = t('Not attached to Shared Library');
+    if (info.mode === 'bridge') {
+      statusText = t('Dynamic bridge mode (bridge)');
+    } else if (info.mode !== 'none') {
+      statusText = info.outdated
+        ? (modCount
+          ? t('{0} file(s) to update ({1} -> {2}, {3} locally modified)', info.changed_count, info.current_version, info.latest_version, modCount)
+          : t('{0} file(s) to update ({1} -> {2})', info.changed_count, info.current_version, info.latest_version))
+        : t('Up to date ({0})', info.current_version);
+    }
+    banner.innerHTML =
+      '<div><strong translate="no">' + esc(info.repo_name) + '</strong> · <span translate="no">' + esc(statusText) + '</span>' +
+      (info.manifest_rel ? ' <span class="badge mono" translate="no">' + esc(info.manifest_rel) + '</span>' : '') + '</div>' +
+      '<span class="badge accent" translate="no">' + esc(info.mode) + '</span>';
+  }
+
+  async function inspectProject() {
+    const tdir = $('targetDir').value.trim();
+    if (!tdir) return toast(t('Please enter or select a target project directory'), true);
+    try {
+      const info = await apiPost('/api/lib/project/inspect', { target_dir: tdir });
+      lastInspectedInfo = info;
+      renderProjectBanner(info);
+
+      if (info.mode !== 'none') setMode(info.mode);
+      if (info.vendor_dir) $('vendorDirInput').value = info.vendor_dir;
+      if (info.bridge_path) $('bridgePathInput').value = info.bridge_path;
+      $('chkPreserveBridge').checked = Boolean(info.preserve_bridge);
+      $('pathMapInput').value = JSON.stringify(info.path_map || {}, null, 2);
+      if (info.modules && info.modules.length) {
+        attachSelected.clear();
+        info.modules.forEach((m) => attachSelected.add(m));
+        renderAttachModGrid();
+      }
+      renderBackups(info.target_dir, info.backups || []);
+    } catch (err) {
+      toast(err.message || t('Project inspection failed'), true);
+    }
+  }
+
+  async function commitApply(payload, selectedFiles) {
+    const body = selectedFiles ? Object.assign({}, payload, { selected_files: selectedFiles }) : payload;
+    const res = await apiPost('/api/lib/project/apply', body);
+    const keptTag = ' (' + t('kept') + ')';
+    showApplyResult(t('Applied to {0} ({1} · {2})', res.target_dir, res.mode, res.version), [
+      ...(res.backup_dir ? ['[BACKUP]  ' + res.backup_dir] : []),
+      ...(res.written || []).map((f) => '[WRITTEN] ' + f),
+      ...(res.removed || []).map((f) => '[REMOVED] ' + f),
+      ...(res.orphaned_files || []).map((f) => '[ORPHAN]  ' + f + keptTag),
+    ]);
+    const wCnt = (res.written || []).length;
+    const rmCnt = (res.removed || []).length;
+    toast(rmCnt ? t('Updated {0} file(s), removed {1} legacy file(s)', wCnt, rmCnt) : t('Updated {0} file(s)', wCnt));
+    if ($('targetDir').value.trim() === res.target_dir) await inspectProject();
+    if (updatesLoaded) await checkAllProjects();
+  }
+
+  async function previewAndApplyProject(overrideTarget) {
+    const tdir = (overrideTarget || $('targetDir').value).trim();
+    if (!tdir) return toast(t('Please enter or select a target project directory'), true);
+    let pmap;
+    try {
+      pmap = overrideTarget ? undefined : parsePathMapInput();
+    } catch (err) {
+      return toast(err.message, true);
+    }
+    const payload = overrideTarget
+      ? { target_dir: tdir }
+      : {
+          target_dir: tdir,
+          mode: currentMode,
+          modules: Array.from(attachSelected),
+          vendor_dir: $('vendorDirInput').value.trim() || 'tools/_azu_base',
+          bridge_path: $('bridgePathInput').value.trim() || 'tools/common/azu_bridge.py',
+          path_map: pmap,
+          include_deps: $('chkAttachDeps').checked,
+          preserve_bridge: $('chkPreserveBridge').checked,
+          remove_orphans: $('chkRemoveOrphans').checked,
+        };
+    try {
+      const diff = await apiPost('/api/lib/project/preview', payload);
+      const changedFiles = (diff.files || []).filter((f) => f.status !== 'unchanged');
+      const orphanCnt = (!diff.remove_orphans && Array.isArray(diff.orphaned_files)) ? diff.orphaned_files.length : 0;
+      const orphanNote = orphanCnt ? (' ' + t('({0} deselected legacy file(s) kept)', orphanCnt)) : '';
+      if (!changedFiles.length) {
+        if (orphanCnt) {
+          showApplyResult(t('Detected {0} untracked legacy file(s)', orphanCnt), diff.orphaned_files.map((f) => '[ORPHAN]  ' + f));
+        }
+        toast(t('Target project is already up to date.') + orphanNote);
+        return;
+      }
+      if (window.AzuDiffUI && typeof window.AzuDiffUI.openReviewModal === 'function') {
+        const items = window.AzuDiffUI.buildFileReviewItems(changedFiles, { localModifiedTag: t('[Local Modified]') + ' ' });
+        const review = await window.AzuDiffUI.openReviewModal({
+          title: t('Shared Library Apply Preview ({0} · {1} -> {2})', diff.mode, diff.current_version, diff.latest_version) + orphanNote,
+          items,
+          confirmText: t('Apply Selected Updates (Auto Backup)'),
+          cancelText: t('Cancel'),
+        });
+        if (!review || !review.accepted.length) return;
+        await commitApply(payload, review.accepted.map((x) => x.id));
+        return;
+      }
+      window.AzuDiffUI.openDiffModal({
+        title: t('Shared Library Apply Preview ({0} file(s))', diff.changed_count) + orphanNote,
+        subtitle: diff.mode + ' · ' + diff.current_version + ' -> ' + diff.latest_version,
+        files: diff.files,
+        confirmLabel: t('Apply Updates (Auto Backup)'),
+        onConfirm: () => commitApply(payload, null),
+      });
+    } catch (err) {
+      toast(err.message || t('Preview/apply failed'), true);
+    }
+  }
+
+  async function checkAllProjects() {
+    updatesLoaded = true;
+    const tb = $('updatesTbody');
+    tb.innerHTML = '<tr><td colspan="6" class="hint">Scanning all tracked repositories...</td></tr>';
+    try {
+      const d = await apiPost('/api/lib/check-all', {});
+      lastUpdatesData = d;
+      renderUpdatesTable(d);
+    } catch (err) {
+      tb.innerHTML = '<tr><td colspan="6" class="hint">' + esc(err.message || t('Scan failed')) + '</td></tr>';
+    }
+  }
+
+  function renderUpdatesTable(d) {
+    if (!d) return;
+    const tb = $('updatesTbody');
+    {
+      const pill = $('outdatedPill');
+      if (d.outdated_count > 0) {
+        pill.textContent = String(d.outdated_count);
+        pill.style.display = 'inline-flex';
+      } else {
+        pill.style.display = 'none';
+      }
+      const rows = d.repos || [];
+      if (!rows.length) {
+        tb.innerHTML = '<tr><td colspan="6" class="hint">No tracked repositories registered in Workflow Setup Wizard yet.</td></tr>';
+        return;
+      }
+      tb.innerHTML = rows.map((r) => {
+        const modeBadge = '<span class="badge mono" translate="no">' + esc(r.mode) + '</span>';
+        let st = '<span class="badge ok">Up to date</span>';
+        if (!r.exists) st = '<span class="badge err">Missing directory</span>';
+        else if (r.mode === 'none') st = '<span class="badge">Not attached</span>';
+        else if (r.mode === 'bridge') st = '<span class="badge accent">Dynamic bridge</span>';
+        else if (r.outdated) st = '<span class="badge warn" translate="no">' + esc(t('{0} file(s) to update', r.changed_count)) + '</span>';
+        const modCnt = (r.locally_modified || []).length;
+        const modCell = modCnt ? ('<span class="badge warn" translate="no">' + esc(t('{0} file(s)', modCnt)) + '</span>') : '<span class="hint">0</span>';
+        const actions = r.exists
+          ? ('<div class="row">' +
+              '<button type="button" class="btn sm act-open-proj" data-dir="' + esc(r.target_dir) + '">Configure</button>' +
+              ((r.mode === 'vendor' || r.mode === 'hybrid') && r.outdated
+                ? '<button type="button" class="btn sm primary act-sync-one" data-dir="' + esc(r.target_dir) + '">Sync</button>'
+                : '') +
+             '</div>')
+          : '<span class="hint">-</span>';
+        return '<tr>' +
+          '<td><strong translate="no">' + esc(r.repo_name) + '</strong><div class="hint mono" translate="no">' + esc(r.target_dir) + '</div></td>' +
+          '<td>' + modeBadge + '</td>' +
+          '<td class="mono" translate="no">' + esc(t(r.current_version || '-')) + '</td>' +
+          '<td>' + st + '</td>' +
+          '<td>' + modCell + '</td>' +
+          '<td>' + actions + '</td>' +
+        '</tr>';
+      }).join('');
+      tb.querySelectorAll('.act-open-proj').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          $('targetDir').value = btn.dataset.dir;
+          switchTab('attach');
+          await inspectProject();
+        });
+      });
+      tb.querySelectorAll('.act-sync-one').forEach((btn) => {
+        btn.addEventListener('click', () => previewAndApplyProject(btn.dataset.dir));
+      });
+    }
+  }
+
+  async function previewAllSync() {
+    try {
+      const diff = await apiPost('/api/lib/preview-all', {});
+      const skipList = diff.skipped_bridge || [];
+      if (!diff.has_changes) {
+        const sk = skipList.length ? (' ' + t('(skipped {0} pure bridge repo(s))', skipList.length)) : '';
+        toast(t('All vendor/hybrid projects are already up to date.') + sk);
+        return;
+      }
+      const skipNote = skipList.length ? (' · ' + t('skipped bridge: {0}', skipList.join(', '))) : '';
+      window.AzuDiffUI.openDiffModal({
+        title: t('Batch Sync Preview ({0} repo(s) / {1} file(s))', diff.target_count, diff.changed_count),
+        subtitle: '+' + diff.added_total + ' / -' + diff.removed_total + skipNote,
+        files: diff.files,
+        confirmLabel: t('Confirm Batch Sync (Auto Backup)'),
+        onConfirm: async () => {
+          const res = await apiPost('/api/lib/sync-all', {});
+          toast(t('Batch sync complete: updated {0} repo(s)', res.updated_count));
+          await checkAllProjects();
+        },
+      });
+    } catch (err) {
+      toast(err.message || t('Batch preview failed'), true);
+    }
+  }
+
+  async function checkRemoteUpdate(force) {
+    const banner = $('remoteBanner');
+    try {
+      const d = await apiGet('/api/lib/remote-update?force=' + (force ? '1' : '0'));
+      banner.style.display = 'flex';
+      if (d.update_available) {
+        banner.className = 'banner warn';
+        banner.innerHTML =
+          '<div><strong>' + esc(t('New release available:')) + '</strong> <span translate="no">' + esc(d.current || '-') + ' -> <strong>' + esc(d.latest || '-') + '</strong></span></div>' +
+          (d.url ? '<a class="btn sm primary" href="' + esc(d.url) + '" target="_blank" rel="noopener noreferrer">Open Release</a>' : '');
+      } else {
+        banner.className = 'banner ok';
+        const cur = d.current || catalogData.version || '-';
+        const detail = d.latest ? t('Local {0} (latest release: {1})', cur, d.latest) : t('Local {0} (no release info)', cur);
+        banner.innerHTML = '<div><strong>' + esc(t('Remote Version Check:')) + '</strong> <span translate="no">' + esc(detail) + '</span></div>';
+      }
+      if (force) switchTab('updates');
+    } catch (err) {
+      if (force) toast(err.message || t('Unable to reach GitHub Releases'), true);
+    }
+  }
+
+  async function loadCatalog() {
+    try {
+      catalogData = await apiGet('/api/lib/catalog');
+      $('libVerBadge').textContent = catalogData.version || 'dev';
+      renderCategoryPills();
+      renderCatalogGrid();
+      renderAttachModGrid();
+      updateSelBar();
+    } catch (err) {
+      toast(err.message || t('Failed to load module catalog'), true);
+    }
+  }
+
+  async function initProjectContext() {
+    if (typeof window.azuPopulateRepoSelect === 'function') {
+      window.azuPopulateRepoSelect($('repoSelect'), $('targetDir'), inspectProject);
+    }
+    try {
+      const dr = await apiGet('/api/lib/default-root');
+      if (dr && dr.locked && dr.target_dir) {
+        $('targetDir').value = dr.target_dir;
+        await inspectProject();
+      }
+    } catch (err) {}
+  }
+
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+  document.querySelectorAll('#modeGrid .mode-card').forEach((card) => {
+    card.addEventListener('click', () => setMode(card.dataset.mode));
+  });
+  $('catSearch').addEventListener('input', renderCatalogGrid);
+  $('btnReloadCatalog').addEventListener('click', loadCatalog);
+  $('btnRemoteCheck').addEventListener('click', () => checkRemoteUpdate(true));
+  $('btnThemeToggle').addEventListener('click', () => window.azuToggleTheme());
+  $('btnDlZip').addEventListener('click', () => triggerDownload(Array.from(selectedIds), 'zip'));
+  $('btnDlBridge').addEventListener('click', () => triggerDownload(Array.from(selectedIds), 'bridge'));
+  $('btnShowSnippet').addEventListener('click', () => openSnippetModal(Array.from(selectedIds)));
+  $('btnClearSel').addEventListener('click', () => { selectedIds.clear(); renderCatalogGrid(); updateSelBar(); });
+  $('btnCloseSnip').addEventListener('click', () => $('snippetDialog').close());
+  $('btnCopySnip').addEventListener('click', () => {
+    window.azuCopyWithReset('btnCopySnip', $('snipCode').textContent, {
+      copiedText: t('Copied'),
+      failedText: t('Copy failed'),
+      resetText: t('Copy Code'),
+    });
+  });
+  window.azuBindBrowseFolder($('btnBrowseDir'), $('targetDir'), inspectProject);
+  $('btnInspectProject').addEventListener('click', inspectProject);
+  $('btnPresetPure').addEventListener('click', () => {
+    attachSelected.clear();
+    ['atomic_io', 'json_utils', 'build_cache', 'markdown_code', 'path_utils'].forEach((id) => attachSelected.add(id));
+    renderAttachModGrid();
+  });
+  $('btnPresetCore').addEventListener('click', () => {
+    attachSelected.clear();
+    (catalogData.items || []).filter((i) => i.pack === 'core' && (i.available || i.partial)).forEach((i) => attachSelected.add(i.id));
+    renderAttachModGrid();
+  });
+  $('btnPresetAll').addEventListener('click', () => {
+    attachSelected.clear();
+    (catalogData.items || []).filter((i) => i.available || i.partial).forEach((i) => attachSelected.add(i.id));
+    renderAttachModGrid();
+  });
+  $('btnPresetNone').addEventListener('click', () => { attachSelected.clear(); renderAttachModGrid(); });
+  $('btnAttachSnippet').addEventListener('click', () => openSnippetModal(Array.from(attachSelected)));
+  $('btnPreviewApply').addEventListener('click', () => previewAndApplyProject());
+  $('btnCloseResult').addEventListener('click', () => { $('applyResultCard').style.display = 'none'; });
+  $('btnCheckAll').addEventListener('click', checkAllProjects);
+  $('btnSyncAll').addEventListener('click', previewAllSync);
+
+  window.addEventListener('azu:langchange', () => {
+    renderCategoryPills();
+    renderCatalogGrid();
+    renderAttachModGrid();
+    updateSelBar();
+    if (lastInspectedInfo) {
+      renderProjectBanner(lastInspectedInfo);
+      renderBackups(lastInspectedInfo.target_dir, lastInspectedInfo.backups || []);
+    }
+    if (lastUpdatesData) renderUpdatesTable(lastUpdatesData);
+  });
+
+  hydrate(document);
+  if (typeof window.azuApplyI18n === 'function') window.azuApplyI18n(document.body);
+  loadCatalog();
+  initProjectContext();
+})();
+</script>
+</body>
+</html>

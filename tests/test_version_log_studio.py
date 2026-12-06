@@ -90,7 +90,7 @@ class TestVersionLogStudio(unittest.TestCase):
             git('commit', '-m', 'init')
             git('tag', 'U1.7.5')
 
-            inst = install_to_project(r, wf_root=wf_mock)
+            install_to_project(r, wf_root=wf_mock)
             self.assertTrue((wf_mock / 'config' / 'projects' / 'demo_proj.json').is_file())
             self.assertTrue((r / 'logs' / '_template' / 'LOG_CONVENTION.md').is_file())
             self.assertTrue((r / 'azu_log_manager.bat').is_file())
@@ -131,7 +131,7 @@ class TestVersionLogStudio(unittest.TestCase):
             token = 'tok123'
             srv = ThreadingHTTPServer(('127.0.0.1', 0), create_handler(eng, token))
             port = srv.server_address[1]
-            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
             t.start()
             try:
                 with urlopen(f'http://127.0.0.1:{port}/') as resp:
@@ -275,7 +275,7 @@ class TestVersionLogStudio(unittest.TestCase):
         from tools import embed_studio
         srv = ThreadingHTTPServer(('127.0.0.1', 0), embed_studio.make_handler())
         port = srv.server_address[1]
-        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
         t.start()
         try:
             with urlopen(f'http://127.0.0.1:{port}/') as resp:
@@ -298,7 +298,7 @@ class TestVersionLogStudio(unittest.TestCase):
             token = 'tok_arch'
             srv = ThreadingHTTPServer(('127.0.0.1', 0), create_handler(eng, token))
             port = srv.server_address[1]
-            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
             t.start()
             try:
                 req = Request(
@@ -461,7 +461,7 @@ class TestVersionLogStudio(unittest.TestCase):
         state = tool_runtime.make_auto_close_state()
         srv = ThreadingHTTPServer(('127.0.0.1', 0), init_workflow.make_handler(state))
         port = srv.server_address[1]
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
         try:
             with urlopen(f'http://127.0.0.1:{port}/') as resp:
                 self.assertEqual(resp.status, 200)
@@ -472,7 +472,7 @@ class TestVersionLogStudio(unittest.TestCase):
                 self.assertEqual(resp.status, 200)
             with urlopen(f'http://127.0.0.1:{port}/api/hub/status') as resp:
                 st = json.loads(resp.read().decode('utf-8'))
-            self.assertEqual(len(st['tools']), 7)
+            self.assertEqual(len(st['tools']), 11)
             self.assertGreaterEqual(len(st['guides']), 3)
             with urlopen(f'http://127.0.0.1:{port}/api/hub/versions') as resp:
                 vers = json.loads(resp.read().decode('utf-8'))
@@ -573,7 +573,7 @@ class TestVersionLogStudio(unittest.TestCase):
             )
             srv = ThreadingHTTPServer(('127.0.0.1', 0), handler_cls)
             port = srv.server_address[1]
-            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
             try:
                 with urlopen(f'http://127.0.0.1:{port}/') as resp:
                     page = resp.read().decode('utf-8')
@@ -826,6 +826,88 @@ class TestVersionLogStudio(unittest.TestCase):
             })
             read = eng.read_log("U1.7.6")
             self.assertEqual(read["detail"]["version"], "U1.7.5.1")
+
+    def test_generate_log_draft_conventional_commits_grouping(self):
+        from unittest import mock
+        from scripts.version_log_studio import version_engine
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            eng = version_engine.VersionLogEngine(root)
+            sample_commits = "\n".join([
+                "feat(ui): add theme palette modal",
+                "fix: prevent double snapshot",
+                "refactor(core)!: drop legacy v0 parser",
+                "perf: cache scanned regex",
+                "docs: update GUIDE.md",
+                "revert: old experimental button",
+                "misc tweaks without prefix",
+            ])
+            with mock.patch.object(eng, "resolve_all", return_value={
+                "in_git": True,
+                "latest_tag": "v1.0.0",
+                "items": [],
+                "next_versions": {"patch": "v1.0.1"},
+            }), mock.patch.object(version_engine, "_run_git", return_value=sample_commits):
+                res = eng.generate_log_draft(version="v2.0.0")
+            md = res["markdown"]
+            self.assertTrue(md.startswith("# [MAJOR] v2.0.0\n"))
+            self.assertEqual(res["commit_count"], 7)
+            self.assertEqual(list(res["groups"].keys()), [
+                "add", "fix", "change / update", "refactor", "adjust", "remove", "notice"
+            ])
+            self.assertIn("## add\n\n1. **(ui)** add theme palette modal", md)
+            self.assertIn("## fix\n\n1. prevent double snapshot", md)
+            self.assertIn("## refactor\n\n1. [BREAKING] **(core)** drop legacy v0 parser", md)
+            self.assertIn("## adjust\n\n1. cache scanned regex", md)
+            self.assertIn("## remove\n\n1. old experimental button", md)
+            self.assertIn("## notice\n\n1. update GUIDE.md", md)
+
+            # Pure fix commits infer [FIX]
+            with mock.patch.object(eng, "resolve_all", return_value={
+                "in_git": True, "latest_tag": "", "items": [], "next_versions": {"patch": "v1.0.1"},
+            }), mock.patch.object(version_engine, "_run_git", return_value="fix: tiny bug"):
+                res_fix = eng.generate_log_draft()
+            self.assertTrue(res_fix["markdown"].startswith("# [FIX] v1.0.1\n"))
+
+    def test_resolve_media_file_and_traversal_rejection(self):
+        from scripts.version_log_studio import studio_server, version_engine
+        with tempfile.TemporaryDirectory() as outer:
+            outer_p = Path(outer)
+            root = outer_p / "repo"
+            root.mkdir()
+            (outer_p / "secret.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+            (root / "assets").mkdir()
+            png_bytes = b"\x89PNG\r\n\x1a\nTEST"
+            (root / "assets" / "demo.png").write_bytes(png_bytes)
+            (root / "assets" / "icon.svg").write_text("<svg></svg>", encoding="utf-8")
+            (root / "notes.txt").write_text("hello", encoding="utf-8")
+            eng = version_engine.VersionLogEngine(root)
+            (root / "assets" / "my pic.png").write_bytes(png_bytes)
+            eng.save_log("v1.0.0", "# v1.0.0\n", detail={"status": "NEW"})
+            md_p, _, _ = eng._resolve_log_target("v1.0.0", eng.load_config())
+            log_shot = md_p.parent / "shot.png"
+            log_shot.write_bytes(png_bytes)
+            data, ctype, is_svg = studio_server.resolve_media_file(eng, "assets/demo.png")
+            self.assertEqual(data, png_bytes)
+            data_sp, _, _ = studio_server.resolve_media_file(eng, "assets/my%20pic.png")
+            self.assertEqual(data_sp, png_bytes)
+            data_log, _, _ = studio_server.resolve_media_file(eng, "shot.png", version="v1.0.0")
+            self.assertEqual(data_log, png_bytes)
+            data_title, _, _ = studio_server.resolve_media_file(eng, 'assets/demo.png "caption"')
+            self.assertEqual(data_title, png_bytes)
+            data_angle, _, _ = studio_server.resolve_media_file(eng, '<assets/my pic.png> "title"')
+            self.assertEqual(data_angle, png_bytes)
+            self.assertEqual(ctype, "image/png")
+            self.assertFalse(is_svg)
+            _, svg_ctype, is_svg2 = studio_server.resolve_media_file(eng, "assets/icon.svg")
+            self.assertEqual(svg_ctype, "image/svg+xml")
+            self.assertTrue(is_svg2)
+            with self.assertRaises(ValueError):
+                studio_server.resolve_media_file(eng, "../secret.png")
+            with self.assertRaises(ValueError):
+                studio_server.resolve_media_file(eng, "notes.txt")
+            with self.assertRaises(FileNotFoundError):
+                studio_server.resolve_media_file(eng, "assets/missing.png")
 
 if __name__ == '__main__':
     unittest.main()

@@ -2,11 +2,13 @@
   if (window.AzuDiffUI && window.AzuSaveGuard) return;
 
   function esc(s) {
+    if (typeof window.azuEsc === "function") return window.azuEsc(s);
     return String(s ?? "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   function ensureStyles() {
@@ -243,9 +245,12 @@
     if (confirmBtn && typeof opts.onConfirm === "function") {
       confirmBtn.addEventListener("click", async () => {
         confirmBtn.disabled = true;
-        close();
-        try { await opts.onConfirm(); } catch (err) {
+        try {
+          await opts.onConfirm();
+        } catch (err) {
           if (window.azuToast) window.azuToast((err && err.message) || "Action failed", true);
+        } finally {
+          close();
         }
       });
     }
@@ -568,27 +573,83 @@
             }
             activeId = row.dataset.revItem;
             renderList();
-            renderPane();
+            if (viewMode === 'diff') {
+              const targetSec = paneEl.querySelector(`[data-rev-sec="${CSS.escape(activeId)}"]`);
+              if (targetSec) targetSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              else renderPane();
+            } else {
+              renderPane();
+            }
           };
         });
       };
 
+      let spyRaf = 0;
+      const syncActiveSidebar = (id) => {
+        if (!id || id === activeId) return;
+        activeId = id;
+        listEl.querySelectorAll('[data-rev-item]').forEach((row) => {
+          const isSel = row.dataset.revItem === activeId;
+          row.style.borderColor = isSel ? 'var(--accent,#38bdf8)' : 'var(--border,#263248)';
+          row.style.background = isSel ? 'rgba(56,189,248,0.12)' : 'var(--panel,#0f172a)';
+          if (isSel && row.scrollIntoView) row.scrollIntoView({ block: 'nearest' });
+        });
+      };
+
       const renderPane = () => {
-        const it = items.find((x) => x.id === activeId);
-        if (!it) { paneEl.innerHTML = '<div style="color:var(--muted);">No item selected.</div>'; return; }
+        paneEl.onscroll = null;
         if (viewMode === 'preview' && renderPreview) {
+          const it = items.find((x) => x.id === activeId) || items[0];
+          if (!it) { paneEl.innerHTML = '<div style="color:var(--muted);">No item selected.</div>'; return; }
           paneEl.innerHTML = '';
           const node = renderPreview(it);
           if (typeof node === 'string') paneEl.innerHTML = node;
           else if (node instanceof Node) paneEl.appendChild(node);
           return;
         }
-        const diffs = Array.isArray(it.fileDiffs) ? it.fileDiffs : [];
-        if (diffs.length) {
-          renderFileDiffs(paneEl, diffs, { showSummary: false });
-        } else {
-          paneEl.innerHTML = `<div style="padding:14px;border:1px solid var(--border,#263248);border-radius:8px;color:var(--muted);font-size:13px;">Operation: <strong>${esc(it.op)}</strong> — ${esc(it.relPath || it.id)}</div>`;
+        // Continuous Git-style vertical diff stack with ScrollSpy alignment
+        paneEl.innerHTML = '';
+        if (!items.length) { paneEl.innerHTML = '<div style="color:var(--muted);">No staged changes.</div>'; return; }
+        const secNodes = [];
+        for (const it of items) {
+          const b = opBadge(it.op);
+          const acc = decisions.get(it.id);
+          const sec = document.createElement('section');
+          sec.dataset.revSec = it.id;
+          sec.style.cssText = 'margin-bottom:16px;border:1px solid var(--border,#263248);border-radius:10px;overflow:hidden;background:rgba(15,23,42,0.55);';
+          const hdr = document.createElement('div');
+          hdr.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border,#263248);background:rgba(2,6,23,0.45);position:sticky;top:0;z-index:2;';
+          hdr.innerHTML = `<div style="display:flex;align-items:center;gap:8px;min-width:0;"><span class="azu-diff-badge ${b.cls}" style="${b.cls === 'err' ? 'background:rgba(239,68,68,0.18);color:#fca5a5;' : ''}">${b.label}</span><strong style="font-size:12.5px;color:var(--text,#e2e8f0);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(it.title || it.relPath || it.id)}</strong></div>` +
+            `<button type="button" class="azu-diff-btn" data-sec-toggle="${esc(it.id)}" style="padding:2px 8px;font-size:11px;${acc ? 'border-color:rgba(34,197,94,0.55);color:#4ade80;' : 'border-color:rgba(245,158,11,0.55);color:#fbbf24;'}">${acc ? 'Accept Change' : 'Keep Original'}</button>`;
+          hdr.querySelector('[data-sec-toggle]').onclick = () => {
+            decisions.set(it.id, !decisions.get(it.id));
+            renderList(); updateSummary(); renderPane();
+          };
+          const body = document.createElement('div');
+          body.style.cssText = 'padding:10px 12px;';
+          const diffs = Array.isArray(it.fileDiffs) ? it.fileDiffs : [];
+          if (diffs.length) renderFileDiffs(body, diffs, { showSummary: false });
+          else body.innerHTML = `<div style="color:var(--muted);font-size:12.5px;">Operation: <strong>${esc(it.op)}</strong> — ${esc(it.relPath || it.id)}</div>`;
+          sec.appendChild(hdr);
+          sec.appendChild(body);
+          paneEl.appendChild(sec);
+          secNodes.push({ id: it.id, el: sec });
         }
+        paneEl.onscroll = () => {
+          if (spyRaf) return;
+          spyRaf = requestAnimationFrame(() => {
+            spyRaf = 0;
+            const atBottom = (paneEl.scrollTop + paneEl.clientHeight) >= (paneEl.scrollHeight - 16);
+            if (atBottom && secNodes.length) { syncActiveSidebar(secNodes[secNodes.length - 1].id); return; }
+            const baseTop = paneEl.getBoundingClientRect().top;
+            let cur = secNodes[0];
+            for (const s of secNodes) {
+              if (s.el.getBoundingClientRect().top - baseTop <= 48) cur = s;
+              else break;
+            }
+            if (cur) syncActiveSidebar(cur.id);
+          });
+        };
       };
 
       const finish = (confirmed) => {
@@ -664,7 +725,254 @@
     return api;
   }
 
-  window.AzuDiffUI = { renderDiffHtml, renderFileDiffs, openDiffModal, openReviewModal, renderRichPreview, buildLocalDiff };
+
+  function createHistory(opts = {}) {
+    const limit = Math.max(5, Number(opts.limit) || 50);
+    const debounceMs = Math.max(0, Number(opts.debounceMs ?? 250));
+    const clone = (val) => (val === undefined ? undefined : JSON.parse(JSON.stringify(val)));
+    const serialize = (val) => {
+      try { return JSON.stringify(val); } catch { return String(val); }
+    };
+    let stack = [];
+    let index = -1;
+    let timer = null;
+
+    const notify = () => {
+      if (typeof opts.onChange === 'function') {
+        opts.onChange({
+          index,
+          length: stack.length,
+          canUndo: index > 0,
+          canRedo: index >= 0 && index < stack.length - 1,
+          current: index >= 0 ? stack[index] : null,
+        });
+      }
+    };
+
+    const api = {
+      reset(initialSnapshot, label = 'Initial') {
+        if (timer) { clearTimeout(timer); timer = null; }
+        stack = [{ state: clone(initialSnapshot), sig: serialize(initialSnapshot), label, ts: Date.now() }];
+        index = 0;
+        notify();
+      },
+      push(snapshot, label = 'Edit') {
+        if (timer) { clearTimeout(timer); timer = null; }
+        const sig = serialize(snapshot);
+        if (index >= 0 && stack[index] && stack[index].sig === sig) return false;
+        if (index < stack.length - 1) stack = stack.slice(0, index + 1);
+        stack.push({ state: clone(snapshot), sig, label, ts: Date.now() });
+        if (stack.length > limit) stack.shift();
+        index = stack.length - 1;
+        notify();
+        return true;
+      },
+      schedulePush(getSnapshot, label = 'Edit') {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+          timer = null;
+          if (typeof getSnapshot === 'function') api.push(getSnapshot(), label);
+        }, debounceMs);
+      },
+      canUndo() { return index > 0; },
+      canRedo() { return index >= 0 && index < stack.length - 1; },
+      undo() {
+        if (!api.canUndo()) return null;
+        index -= 1;
+        const snap = clone(stack[index].state);
+        if (typeof opts.onApply === 'function') opts.onApply(snap, 'undo', stack[index]);
+        notify();
+        return snap;
+      },
+      redo() {
+        if (!api.canRedo()) return null;
+        index += 1;
+        const snap = clone(stack[index].state);
+        if (typeof opts.onApply === 'function') opts.onApply(snap, 'redo', stack[index]);
+        notify();
+        return snap;
+      },
+      list() {
+        return stack.map((e, i) => ({ index: i, label: e.label, ts: e.ts, active: i === index }));
+      },
+      bindShortcuts(target = document, { allowInInputs = false } = {}) {
+        const handler = (e) => {
+          if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+          if (!allowInInputs) {
+            const tag = (e.target && e.target.tagName || '').toLowerCase();
+            if (tag === 'input' || tag === 'textarea' || (e.target && e.target.isContentEditable)) return;
+          }
+          const k = String(e.key || '').toLowerCase();
+          if (k === 'z' && !e.shiftKey) {
+            if (api.canUndo()) { e.preventDefault(); api.undo(); }
+          } else if ((k === 'z' && e.shiftKey) || k === 'y') {
+            if (api.canRedo()) { e.preventDefault(); api.redo(); }
+          }
+        };
+        target.addEventListener('keydown', handler);
+        return () => target.removeEventListener('keydown', handler);
+      },
+    };
+    if (opts.initial !== undefined) api.reset(opts.initial, 'Initial');
+    return api;
+  }
+
+  function openHistoryModal(opts = {}) {
+    ensureStyles();
+    const backups = Array.isArray(opts.backups) ? opts.backups : [];
+    const onPreview = typeof opts.onPreview === 'function' ? opts.onPreview : null;
+    const onRestore = typeof opts.onRestore === 'function' ? opts.onRestore : null;
+    const customRenderPreview = typeof opts.renderPreview === 'function' ? opts.renderPreview : renderRichPreview;
+    let activeIdx = backups.length ? 0 : -1;
+    let viewMode = 'diff';
+    let currentPreviewData = null;
+
+    return new Promise((resolve) => {
+      const backdrop = document.createElement('div');
+      backdrop.className = 'azu-diff-backdrop';
+      backdrop.innerHTML = `
+        <div class="azu-diff-modal" role="dialog" aria-modal="true" style="max-width:1100px;height:84vh;">
+          <div class="azu-diff-head">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <h3>${esc(tx(opts.title || 'Backup History & Restore'))}</h3>
+              <span class="azu-diff-badge upd">${backups.length} snapshot(s)</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button type="button" class="azu-diff-btn primary" data-h-view="diff">Code Diff</button>
+              <button type="button" class="azu-diff-btn" data-h-view="preview">Preview</button>
+              <button type="button" class="azu-diff-btn" data-h-act="close">Close (Esc)</button>
+            </div>
+          </div>
+          <div style="display:flex;flex:1;min-height:0;overflow:hidden;">
+            <div data-h-list style="width:290px;flex-shrink:0;border-right:1px solid var(--border,#263248);overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:6px;background:rgba(2,6,23,0.22);"></div>
+            <div data-h-pane style="flex:1;min-width:0;overflow-y:auto;padding:14px 16px;"></div>
+          </div>
+          <div class="azu-diff-foot">
+            <span class="azu-diff-foot-info" data-h-foot>Select a backup snapshot to inspect diff before restoring.</span>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="azu-diff-btn" data-h-act="close">${esc(tx(opts.cancelText || 'Close'))}</button>
+              <button type="button" class="azu-diff-btn primary" data-h-act="restore" ${backups.length ? '' : 'disabled'}>${esc(tx(opts.confirmText || 'Restore Selected Backup'))}</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const listEl = backdrop.querySelector('[data-h-list]');
+      const paneEl = backdrop.querySelector('[data-h-pane]');
+      const footEl = backdrop.querySelector('[data-h-foot]');
+      const restoreBtn = backdrop.querySelector('[data-h-act="restore"]');
+
+      const renderList = () => {
+        if (!backups.length) {
+          listEl.innerHTML = '<div style="color:var(--muted);font-size:12.5px;padding:8px;">No backup snapshots found.</div>';
+          return;
+        }
+        listEl.innerHTML = backups.map((b, i) => {
+          const isSel = i === activeIdx;
+          const label = typeof b === 'string' ? b : (b.label || b.name || b.id || `Backup #${i + 1}`);
+          const sub = typeof b === 'string' ? '' : (b.mtime || b.timestamp || b.summary || '');
+          return `<div data-h-idx="${i}" style="padding:8px 10px;border-radius:8px;cursor:pointer;border:1px solid ${isSel ? 'var(--accent,#38bdf8)' : 'var(--border,#263248)'};background:${isSel ? 'rgba(56,189,248,0.12)' : 'var(--panel,#0f172a)'};">
+            <div style="font-size:12.5px;font-weight:600;color:var(--text,#e2e8f0);word-break:break-all;">${esc(label)}</div>
+            ${sub ? `<div style="font-size:11px;color:var(--muted,#94a3b8);margin-top:3px;">${esc(sub)}</div>` : ''}
+          </div>`;
+        }).join('');
+        listEl.querySelectorAll('[data-h-idx]').forEach((row) => {
+          row.onclick = () => { activeIdx = Number(row.dataset.hIdx); renderList(); loadActive(); };
+        });
+      };
+
+      const renderPane = () => {
+        backdrop.querySelectorAll('[data-h-view]').forEach((b) => b.classList.toggle('primary', b.dataset.hView === viewMode));
+        if (!currentPreviewData) {
+          paneEl.innerHTML = '<div style="color:var(--muted);font-size:13px;">No preview data available.</div>';
+          return;
+        }
+        if (viewMode === 'preview') {
+          paneEl.innerHTML = '';
+          const node = customRenderPreview(currentPreviewData);
+          if (typeof node === 'string') paneEl.innerHTML = node;
+          else if (node instanceof Node) paneEl.appendChild(node);
+          return;
+        }
+        const diffs = Array.isArray(currentPreviewData.fileDiffs) ? currentPreviewData.fileDiffs : [];
+        if (diffs.length) renderFileDiffs(paneEl, diffs, { showSummary: true });
+        else if (currentPreviewData.diff) paneEl.innerHTML = renderDiffHtml(currentPreviewData.diff);
+        else paneEl.innerHTML = '<div style="color:var(--muted);font-size:13px;">Backup matches current disk content (no diff).</div>';
+      };
+
+      const loadActive = async () => {
+        if (activeIdx < 0 || !backups[activeIdx]) { currentPreviewData = null; renderPane(); return; }
+        const bk = backups[activeIdx];
+        if (!onPreview) { currentPreviewData = bk; renderPane(); return; }
+        paneEl.innerHTML = '<div style="color:var(--muted);font-size:13px;">Loading backup diff...</div>';
+        try {
+          currentPreviewData = await onPreview(bk);
+          renderPane();
+        } catch (err) {
+          paneEl.innerHTML = `<div style="color:#fca5a5;font-size:13px;">Failed to load diff: ${esc(err.message || String(err))}</div>`;
+        }
+      };
+
+      const finish = (val) => {
+        document.removeEventListener('keydown', onKey);
+        backdrop.remove();
+        resolve(val);
+      };
+      const onKey = (e) => { if (e.key === 'Escape') finish(null); };
+      document.addEventListener('keydown', onKey);
+      backdrop.querySelectorAll('[data-h-act="close"]').forEach((b) => { b.onclick = () => finish(null); });
+      backdrop.querySelectorAll('[data-h-view]').forEach((b) => {
+        b.onclick = () => { viewMode = b.dataset.hView; renderPane(); };
+      });
+      restoreBtn.onclick = async () => {
+        if (activeIdx < 0 || !backups[activeIdx]) return;
+        const bk = backups[activeIdx];
+        if (onRestore) {
+          restoreBtn.disabled = true;
+          footEl.textContent = 'Restoring backup...';
+          try {
+            const res = await onRestore(bk);
+            finish({ restored: true, backup: bk, result: res });
+          } catch (err) {
+            footEl.textContent = `Restore failed: ${err.message || String(err)}`;
+            restoreBtn.disabled = false;
+          }
+        } else {
+          finish({ restored: true, backup: bk });
+        }
+      };
+      backdrop.onclick = (e) => { if (e.target === backdrop) finish(null); };
+
+      renderList();
+      loadActive();
+      document.body.appendChild(backdrop);
+      if (typeof window.azuApplyI18n === 'function') window.azuApplyI18n(backdrop);
+    });
+  }
+
+
+  function buildFileReviewItems(files, opts = {}) {
+    const stripPrefix = String(opts.stripPrefix || '');
+    const localTag = String(opts.localModifiedTag || '[Local Modified] ');
+    return (Array.isArray(files) ? files : [])
+      .filter((f) => f && f.status !== 'unchanged')
+      .map((f) => {
+        const p = f.rel_path || f.path || '';
+        const cleanTitle = (stripPrefix && p.startsWith(stripPrefix)) ? p.slice(stripPrefix.length) : p;
+        return {
+          id: p,
+          op: f.status === 'new' ? 'create' : (f.status === 'deleted' ? 'delete' : 'edit'),
+          title: (f.locally_modified ? localTag : '') + cleanTitle,
+          relPath: p,
+          beforeText: f.before_text,
+          afterText: f.after_text,
+          fileDiffs: [{ path: p, status: f.status, diff: f.diff_text || f.diff || '' }],
+        };
+      });
+  }
+
+  window.AzuDiffUI = { renderDiffHtml, renderFileDiffs, openDiffModal, openReviewModal, openHistoryModal, renderRichPreview, buildFileReviewItems, buildLocalDiff };
   window.AzuSaveGuard = { createTracker, bindCtrlS, confirmAndSave, buildLocalDiff };
   window.AzuStageStore = { create: createStageStore };
+  window.AzuHistory = { create: createHistory };
 })();

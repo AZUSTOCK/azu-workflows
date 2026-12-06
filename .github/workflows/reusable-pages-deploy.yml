@@ -62,6 +62,31 @@ on:
         required: false
         type: string
         default: "pages-build"
+      check_text_encoding:
+        description: "Run azu-workflows text_inspector gate when python_version is set"
+        required: false
+        type: boolean
+        default: true
+      strict_text_warnings:
+        description: "Fail build on text_inspector warnings (BOM, control chars, broken local Markdown links)"
+        required: false
+        type: boolean
+        default: false
+      check_repo_guard:
+        description: "Run azu-workflows repo_guard gate when python_version is set"
+        required: false
+        type: boolean
+        default: true
+      forbid_ori:
+        description: "Also fail repo_guard when *_ori.* original media files are tracked"
+        required: false
+        type: boolean
+        default: false
+      forbid_patterns:
+        description: "Optional comma- or newline-separated custom forbidden filename/path globs for repo_guard"
+        required: false
+        type: string
+        default: ""
     secrets:
       GH_SYNC_TOKEN:
         description: "Optional token exposed to build_command for cross-repo sync"
@@ -107,6 +132,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: ${{ inputs.python_version }}
+          cache: ${{ inputs.requirements_file != '' && 'pip' || '' }}
+          cache-dependency-path: ${{ inputs.requirements_file }}
 
       - name: Set up Node.js
         if: inputs.node_version != ''
@@ -126,6 +153,40 @@ jobs:
       - name: Install Python dependencies
         if: inputs.requirements_file != ''
         run: pip install -r "${{ inputs.requirements_file }}"
+
+      - name: Checkout shared inspector tools
+        if: (inputs.check_text_encoding || inputs.check_repo_guard) && inputs.python_version != ''
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .azu-shared-workflows
+          sparse-checkout: tools
+          persist-credentials: false
+
+      - name: Run shared inspection gates
+        if: (inputs.check_text_encoding || inputs.check_repo_guard) && inputs.python_version != ''
+        env:
+          CHECK_TEXT: ${{ inputs.check_text_encoding }}
+          STRICT_WARN: ${{ inputs.strict_text_warnings }}
+          CHECK_GUARD: ${{ inputs.check_repo_guard }}
+          FORBID_ORI: ${{ inputs.forbid_ori }}
+          FORBID_PATTERNS: ${{ inputs.forbid_patterns }}
+        run: |
+          trap 'rm -rf .azu-shared-workflows' EXIT
+          if [ "${CHECK_TEXT}" = "true" ]; then
+            if [ "${STRICT_WARN}" = "true" ]; then
+              python .azu-shared-workflows/tools/text_inspector.py . --strict-warn
+            else
+              python .azu-shared-workflows/tools/text_inspector.py .
+            fi
+          fi
+          if [ "${CHECK_GUARD}" = "true" ]; then
+            guard_args=(.)
+            if [ "${FORBID_ORI}" = "true" ]; then guard_args+=(--forbid-ori); fi
+            if [ -n "${FORBID_PATTERNS}" ]; then guard_args+=(--forbid-pattern "${FORBID_PATTERNS}"); fi
+            python .azu-shared-workflows/tools/repo_guard.py "${guard_args[@]}"
+          fi
 
       - name: Run tests
         if: inputs.test_command != ''

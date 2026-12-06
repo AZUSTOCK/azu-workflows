@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="azu-base-ui" content="1" />
+  <title>AZUSTOCK · Repository Guard</title>
+  <style>
+    .wrap { max-width: 1220px; margin: 0 auto; padding: 14px 18px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 11px; padding: 12px 14px; }
+    .card-title { font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .grid-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 10px; }
+    .opt-box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; }
+    .opt-label { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+    .chk-row { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; cursor: pointer; user-select: none; }
+    .chk-row input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
+    .rule-panel { margin-top: 10px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+    #forbidPanel.dimmed .rule-body { opacity: .48; pointer-events: none; }
+    .chip-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; min-height: 28px; align-items: center; }
+    .pat-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 6px 3px 9px; border-radius: 999px; background: var(--panel); border: 1px solid var(--accent); color: var(--text); font: 12px/1.3 var(--mono, ui-monospace, SFMono-Regular, Consolas, monospace); }
+    .pat-chip .pat-text { cursor: pointer; padding: 0 2px; border-radius: 4px; }
+    .pat-chip .pat-text:hover { color: var(--accent); text-decoration: underline dashed; }
+    .pat-chip .pat-edit { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--accent); border-radius: 4px; padding: 1px 5px; width: 120px; outline: none; }
+    .pat-chip .pat-del { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 1px 3px; border-radius: 999px; display: inline-flex; align-items: center; line-height: 1; }
+    .pat-chip .pat-del:hover { color: var(--err); background: var(--err-soft); }
+    .preset-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; align-items: center; }
+    .preset-btn { font: 11.5px/1.2 var(--mono, ui-monospace, SFMono-Regular, Consolas, monospace); padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); cursor: pointer; transition: border-color .13s, color .13s, background .13s; }
+    .preset-btn:hover { border-color: var(--accent); color: var(--text); }
+    .preset-btn.active { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 700; }
+    .stats { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .tbl-wrap { max-height: 64vh; min-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; margin-top: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 7px 9px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    th { position: sticky; top: 0; background: var(--panel-2); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; z-index: 1; }
+    .badge { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+    .badge.error { background: var(--err-soft); color: var(--err); border: 1px solid var(--err-border); }
+    .badge.warn { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn-border); }
+    .badge.info { background: var(--info-soft); color: var(--info); border: 1px solid var(--info-border); }
+    .badge.clean { background: var(--ok-soft); color: var(--ok); border: 1px solid var(--ok-border); }
+    .hint { font-size: 11.5px; color: var(--muted); }
+    .path-cell { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; font-family: var(--mono, monospace); word-break: break-all; }
+    .row-rm-btn { flex-shrink: 0; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); border-radius: 5px; padding: 2px 5px; cursor: pointer; display: inline-flex; align-items: center; line-height: 1; opacity: .72; transition: opacity .13s, border-color .13s, color .13s; }
+    .row-rm-btn:hover { opacity: 1; border-color: var(--accent); color: var(--accent); }
+    .row-rm-btn svg { width: 12px; height: 12px; }
+    .cli-preview { margin-top: 8px; padding: 7px 10px; border-radius: 7px; border: 1px dashed var(--border); background: var(--panel); font: 11.5px/1.45 var(--mono, ui-monospace, SFMono-Regular, Consolas, monospace); color: var(--muted); word-break: break-all; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top-bar">
+    <div class="row">
+      <h1 style="margin:0;font-size:18px;display:flex;align-items:center;gap:8px;">
+        <span data-svg="warn"></span>
+        <span>儲存庫安全與原圖檢查工具</span>
+      </h1>
+      <span id="toolVersionPill" class="azu-pill">工具 …</span>
+    </div>
+    <div class="row">
+      <div class="azu-menu-wrap" id="rgExportWrap">
+        <button type="button" id="rgExportBtn" class="azu-btn small"><span data-svg="download"></span><span>匯出 / 指令 ▾</span></button>
+        <div class="azu-menu-pop" role="menu">
+          <button type="button" id="copyCliBtn" class="azu-btn small"><span data-svg="doc"></span><span>複製 CLI 指令</span></button>
+          <button type="button" id="exportJsonBtn" class="azu-btn small" disabled><span data-svg="download"></span><span>匯出 JSON 報告</span></button>
+        </div>
+      </div>
+      <button type="button" id="scanBtn" class="azu-btn primary"><span data-svg="refresh"></span><span>開始掃描</span></button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <select id="repoSelect" class="azu-input" style="width:auto;max-width:210px;display:none;" aria-label="快速切換已追蹤專案">
+        <option value="">已追蹤專案…</option>
+      </select>
+      <input id="targetDir" class="azu-input" style="flex:1;min-width:240px;" placeholder="輸入要掃描的專案或資料夾路徑…" />
+      <button type="button" class="azu-btn small" id="browseDirBtn" style="white-space:nowrap;display:inline-flex;align-items:center;gap:5px;"><span data-svg="folder"></span><span>選擇資料夾…</span></button>
+    </div>
+
+    <details id="scanOptsDetails" class="azu-collapse" open>
+      <summary class="azu-collapse-head">
+        <span class="row" style="gap:6px;"><span class="azu-chev" data-svg="chevronRight"></span><span>掃描參數與安全開關</span></span>
+        <span id="scanOptsSummary" class="azu-collapse-meta">auto · 10 MiB · secrets</span>
+      </summary>
+      <div class="azu-collapse-body">
+        <div class="grid-opts" style="margin-top:8px;">
+          <div class="opt-box">
+            <span class="opt-label">掃描模式</span>
+            <select id="scanMode" class="azu-input">
+              <option value="auto">自動（Git 專案僅掃已追蹤檔）</option>
+              <option value="git">僅 Git 已追蹤檔案 (git ls-files)</option>
+              <option value="fs">整個資料夾 (filesystem)</option>
+            </select>
+          </div>
+          <div class="opt-box">
+            <span class="opt-label">大檔警告上限（MiB，0 停用）</span>
+            <input id="maxFileMb" type="number" min="0" max="2048" step="0.5" value="10" class="azu-input" />
+          </div>
+          <div class="opt-box">
+            <span class="opt-label">安全掃描開關</span>
+            <label class="chk-row"><input type="checkbox" id="chkSecrets" checked /><span>掃描疑似密鑰／Token（不外洩原文）</span></label>
+            <label class="chk-row"><input type="checkbox" id="chkForbidOri" /><span>內建媒體原圖檢查（*_ori.*）</span></label>
+          </div>
+          <div class="opt-box">
+            <span class="opt-label">忽略路徑（--ignore，逗號或換行分隔）</span>
+            <input id="ignoreInput" type="text" class="azu-input" placeholder="例如：dist/**, assets/demo/*.bin" />
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <details id="forbidPanel" class="azu-collapse" open>
+      <summary class="azu-collapse-head">
+        <span class="row" style="gap:6px;">
+          <span class="azu-chev" data-svg="chevronRight"></span>
+          <span data-svg="tag"></span>
+          <span>自訂禁用檔名／原圖規則</span>
+          <span id="repoCfgBadge" class="azu-pill" style="display:none;font-size:10.5px;">.repo_guard.json</span>
+        </span>
+        <span id="forbidSummary" class="azu-collapse-meta">1 條規則</span>
+      </summary>
+      <div class="azu-collapse-body">
+        <div class="card-title" style="margin:8px 0 4px;">
+          <label class="chk-row">
+            <input type="checkbox" id="chkCustomForbid" checked />
+            <span>啟用自訂規則（點擊標籤可行內修改）</span>
+          </label>
+          <div class="row">
+            <button type="button" id="copyGitignoreBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 .gitignore 規則</span></button>
+            <button type="button" id="writeGitignoreBtn" class="azu-btn small"><span data-svg="save"></span><span>寫入 .gitignore</span></button>
+            <button type="button" id="loadRepoCfgBtn" class="azu-btn small" title="從目標專案讀取 .repo_guard.json"><span data-svg="folder"></span><span>讀取專案設定</span></button>
+            <button type="button" id="saveRepoCfgBtn" class="azu-btn small" title="儲存為目標專案 .repo_guard.json（本機與 CI 共用）"><span data-svg="save"></span><span>儲存至專案</span></button>
+            <button type="button" id="resetPatternsBtn" class="azu-btn small"><span data-svg="undo"></span><span>重設預設</span></button>
+            <button type="button" id="clearPatternsBtn" class="azu-btn small"><span data-svg="trash"></span><span>全部清空</span></button>
+          </div>
+        </div>
+
+        <div class="rule-body">
+          <div class="row" style="margin-top:6px;">
+            <input id="patternInput" type="text" class="azu-input" style="flex:1;min-width:220px;" placeholder="輸入禁用規則（可用逗號／分號／換行一次新增多個，例如：*_ori.*, *_raw.*, *.psd, originals/）" />
+            <button type="button" id="addPatternBtn" class="azu-btn small primary"><span data-svg="plus"></span><span>新增規則</span></button>
+          </div>
+
+          <div id="patternChips" class="chip-list" aria-label="已設定的禁用檔名規則"></div>
+
+          <div class="preset-row" id="presetRow">
+            <span class="hint">常用快捷：</span>
+          </div>
+
+          <div class="hint" style="margin-top:6px;">支援萬用字元 <code>*</code> / <code>?</code>（不分大小寫）：檔名如 <code>*_ori.*</code>、<code>draft_*</code>；路徑如 <code>assets/raw/*</code>、<code>**/backup/**</code>；資料夾前綴如 <code>originals/</code>。</div>
+          <div id="cliPreview" class="cli-preview"></div>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;">
+      <div class="row" style="flex:1;min-width:240px;">
+        <input type="text" id="pathSearchInput" class="azu-input" placeholder="篩選路徑、規則代碼或說明…" style="max-width:280px;" />
+        <select id="filterMode" class="azu-input" style="width:auto;min-width:190px;">
+          <option value="all">顯示全部異常項目</option>
+          <option value="error">僅顯示錯誤 (error)</option>
+          <option value="warn">僅顯示警告 (warn)</option>
+          <option value="forbid">僅原圖／自訂禁用檔名</option>
+          <option value="secret">僅密鑰／憑證／.env</option>
+        </select>
+      </div>
+      <div class="row">
+        <button type="button" id="copyGitRmBtn" class="azu-btn small" disabled title="複製目前篩選結果的 git rm --cached 指令（僅取消追蹤，不刪除本機檔案）"><span data-svg="copy"></span><span>複製 git rm --cached</span></button>
+        <span class="hint">唯讀掃描；寫入設定或 .gitignore 前會先確認。</span>
+      </div>
+    </div>
+
+    <div id="statsRow" class="stats"></div>
+
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:34%;" data-sort-key="path">檔案路徑</th>
+            <th style="width:9%;" data-sort-key="size" data-sort-default="desc">大小</th>
+            <th style="width:9%;" data-sort-key="severity" data-sort-default="desc">等級</th>
+            <th style="width:16%;" data-sort-key="code">規則代碼</th>
+            <th style="width:32%;">偵測說明</th>
+          </tr>
+        </thead>
+        <tbody id="guardBody">
+          <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px;">設定路徑與禁用規則後，點右上角「開始掃描」。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+const STORAGE_KEY = 'azu_repo_guard_prefs_v1';
+let DEFAULT_PATTERNS = ['*_ori.*'];
+let DEFAULT_MAX_FILE_MB = 10;
+let PRESET_PATTERNS = ['*_ori.*', '*_raw.*', '*_orig.*', '*_full.*', '*.psd', '*.clip', '*.ai', '*.xcf', '*.tif', 'draft_*.*'];
+
+const state = {
+  targetDir: '',
+  lastReport: null,
+  patterns: [...DEFAULT_PATTERNS],
+  editingIdx: -1,
+  filteredPaths: [],
+  sort: { key: '', dir: 'asc' },
+};
+
+const $ = id => document.getElementById(id);
+
+function tr(msg) {
+  return window.azuTranslateText ? window.azuTranslateText(msg) : msg;
+}
+
+function esc(s) { return window.azuEsc(s); }
+function fmtSize(n) { return window.azuFmtSize(n); }
+function toast(msg, isErr = false) { if (window.azuToast) window.azuToast(msg, Boolean(isErr)); }
+
+function splitPatterns(raw) {
+  return String(raw || '')
+    .split(/[\r\n,;]+/)
+    .map(s => s.replace(/\\/g, '/').trim())
+    .filter(Boolean);
+}
+
+function dedupePatterns(list) {
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    const clean = String(item || '').replace(/\\/g, '/').trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
+}
+
+function savePrefs() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      mode: $('scanMode').value,
+      maxFileMb: $('maxFileMb').value,
+      checkSecrets: $('chkSecrets').checked,
+      forbidOri: $('chkForbidOri').checked,
+      customForbidEnabled: $('chkCustomForbid').checked,
+      ignore: $('ignoreInput').value,
+      patterns: state.patterns,
+    }));
+  } catch {}
+}
+
+function loadPrefs() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const p = JSON.parse(raw);
+    if (p && typeof p === 'object') {
+      if (['auto', 'git', 'fs'].includes(p.mode)) $('scanMode').value = p.mode;
+      if (p.maxFileMb !== undefined && p.maxFileMb !== '') $('maxFileMb').value = p.maxFileMb;
+      if (typeof p.checkSecrets === 'boolean') $('chkSecrets').checked = p.checkSecrets;
+      if (typeof p.forbidOri === 'boolean') $('chkForbidOri').checked = p.forbidOri;
+      if (typeof p.customForbidEnabled === 'boolean') $('chkCustomForbid').checked = p.customForbidEnabled;
+      if (typeof p.ignore === 'string') $('ignoreInput').value = p.ignore;
+      if (Array.isArray(p.patterns)) state.patterns = dedupePatterns(p.patterns);
+    }
+  } catch {}
+}
+
+function getActivePatterns() {
+  return $('chkCustomForbid').checked ? state.patterns : [];
+}
+
+function buildCliCommand() {
+  const target = ($('targetDir').value || '.').trim() || '.';
+  const parts = ['python -m tools.repo_guard', /\s/.test(target) ? `"${target}"` : target];
+  const mode = $('scanMode').value;
+  if (mode !== 'auto') parts.push(`--mode ${mode}`);
+  const mb = $('maxFileMb').value.trim();
+  if (mb !== '' && Number.isFinite(Number(mb)) && Number(mb) !== DEFAULT_MAX_FILE_MB) parts.push(`--max-file-mb ${mb}`);
+  if (!$('chkSecrets').checked) parts.push('--no-secrets');
+  if ($('chkForbidOri').checked) parts.push('--forbid-ori');
+  for (const pat of getActivePatterns()) {
+    parts.push(`--forbid-pattern "${pat.replace(/"/g, '\\"')}"`);
+  }
+  for (const ig of splitPatterns($('ignoreInput').value)) {
+    parts.push(`--ignore "${ig.replace(/"/g, '\\"')}"`);
+  }
+  return parts.join(' ');
+}
+
+function updateCliPreview() {
+  const customOn = $('chkCustomForbid').checked;
+  $('forbidPanel').classList.toggle('dimmed', !customOn);
+  $('cliPreview').textContent = 'CLI: ' + buildCliCommand();
+  const sEl = $('scanOptsSummary');
+  if (sEl) {
+    const mb = $('maxFileMb').value.trim() || String(DEFAULT_MAX_FILE_MB);
+    const parts = [$('scanMode').value, Number(mb) > 0 ? `${mb} MiB` : 'no size limit'];
+    if ($('chkSecrets').checked) parts.push('secrets');
+    if ($('chkForbidOri').checked) parts.push('*_ori.*');
+    const igCnt = splitPatterns($('ignoreInput').value).length;
+    if (igCnt) parts.push(`ignore:${igCnt}`);
+    sEl.textContent = parts.join(' · ');
+  }
+  const fEl = $('forbidSummary');
+  if (fEl) {
+    fEl.textContent = customOn ? tr(`${state.patterns.length} 條規則`) : tr('已暫停');
+  }
+}
+
+function renderPresets() {
+  const row = $('presetRow');
+  const activeSet = new Set(state.patterns.map(p => p.toLowerCase()));
+  row.innerHTML = `<span class="hint">${esc(tr('常用快捷：'))}</span>` + PRESET_PATTERNS.map(pat => {
+    const isOn = activeSet.has(pat.toLowerCase());
+    return `<button type="button" class="preset-btn${isOn ? ' active' : ''}" data-preset="${esc(pat)}">${isOn ? '− ' : '+ '}${esc(pat)}</button>`;
+  }).join('');
+  row.querySelectorAll('[data-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const pat = btn.dataset.preset;
+      const idx = state.patterns.findIndex(p => p.toLowerCase() === pat.toLowerCase());
+      if (idx >= 0) {
+        state.patterns.splice(idx, 1);
+      } else {
+        state.patterns.push(pat);
+      }
+      state.editingIdx = -1;
+      savePrefs();
+      renderPatterns();
+    });
+  });
+}
+
+function renderPatterns() {
+  const box = $('patternChips');
+  if (!state.patterns.length) {
+    box.innerHTML = `<span class="hint">${esc(tr('尚未加入任何自訂禁用規則（點下方快捷或於上方輸入新增）。'))}</span>`;
+  } else {
+    box.innerHTML = state.patterns.map((pat, idx) => {
+      if (idx === state.editingIdx) {
+        return `<span class="pat-chip"><input type="text" class="pat-edit" data-edit-idx="${idx}" value="${esc(pat)}" aria-label="修改禁用規則" /></span>`;
+      }
+      return `<span class="pat-chip">
+        <span class="pat-text" data-idx="${idx}" title="${esc(tr('點擊修改此規則'))}">${esc(pat)}</span>
+        <button type="button" class="pat-del" data-del="${idx}" title="${esc(tr('移除此規則'))}" aria-label="移除 ${esc(pat)}">&times;</button>
+      </span>`;
+    }).join('');
+
+    box.querySelectorAll('.pat-text').forEach(el => {
+      el.addEventListener('click', () => {
+        state.editingIdx = Number(el.dataset.idx);
+        renderPatterns();
+        const inp = box.querySelector('.pat-edit');
+        if (inp) { inp.focus(); inp.select(); }
+      });
+    });
+
+    box.querySelectorAll('.pat-edit').forEach(inp => {
+      let done = false;
+      const cancel = () => {
+        if (done) return;
+        done = true;
+        state.editingIdx = -1;
+        renderPatterns();
+      };
+      const commit = () => {
+        if (done) return;
+        done = true;
+        const idx = Number(inp.dataset.editIdx);
+        const vals = splitPatterns(inp.value);
+        state.editingIdx = -1;
+        if (!vals.length) {
+          state.patterns.splice(idx, 1);
+        } else {
+          state.patterns.splice(idx, 1, ...vals);
+          state.patterns = dedupePatterns(state.patterns);
+        }
+        savePrefs();
+        renderPatterns();
+      };
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); commit(); }
+        if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+      });
+      inp.addEventListener('blur', commit);
+    });
+
+    box.querySelectorAll('.pat-del').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.patterns.splice(Number(btn.dataset.del), 1);
+        state.editingIdx = -1;
+        savePrefs();
+        renderPatterns();
+      });
+    });
+  }
+  renderPresets();
+  updateCliPreview();
+}
+
+function addPatternsFromInput() {
+  const inp = $('patternInput');
+  const items = splitPatterns(inp.value);
+  if (!items.length) return;
+  const before = state.patterns.length;
+  state.patterns = dedupePatterns([...state.patterns, ...items]);
+  inp.value = '';
+  if (!$('chkCustomForbid').checked) $('chkCustomForbid').checked = true;
+  savePrefs();
+  renderPatterns();
+  const added = state.patterns.length - before;
+  toast(added > 0 ? `已新增 ${added} 條禁用規則` : '規則已存在，未重複加入');
+}
+
+function renderStats(report) {
+  const el = $('statsRow');
+  if (!report || !report.summary) { el.innerHTML = ''; return; }
+  const s = report.summary;
+  const patCount = (report.forbid_patterns || []).length;
+  el.innerHTML = [
+    `<span class="azu-pill">模式：${esc(report.mode)}</span>`,
+    `<span class="azu-pill">已掃描：${s.scanned}</span>`,
+    `<span class="azu-pill">已忽略：${s.ignored}</span>`,
+    `<span class="azu-pill" style="color:var(--ok);">正常：${s.clean != null ? s.clean : s.scanned}</span>`,
+    `<span class="azu-pill" style="color:var(--err);">錯誤：${s.error}</span>`,
+    `<span class="azu-pill" style="color:var(--warn);">警告：${s.warn}</span>`,
+    `<span class="azu-pill">自訂禁用規則：${patCount}</span>`,
+  ].join('');
+}
+
+function renderTable() {
+  const tbody = $('guardBody');
+  const report = state.lastReport;
+  if (!report) return;
+  const q = ($('pathSearchInput').value || '').trim().toLowerCase();
+  const fMode = $('filterMode').value;
+  const rows = (report.findings || []).filter(item => {
+    if (fMode === 'error' && item.severity !== 'error') return false;
+    if (fMode === 'warn' && item.severity !== 'warn') return false;
+    if (fMode === 'forbid' && item.code !== 'FORBIDDEN_PATTERN' && item.code !== 'ORIGINAL_MEDIA') return false;
+    if (fMode === 'secret' && !String(item.code || '').startsWith('SECRET_') && item.code !== 'FORBIDDEN_ENV' && item.code !== 'FORBIDDEN_KEY') return false;
+    if (q) {
+      const hay = `${item.rel_path} ${item.code} ${item.detail}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (state.sort.key) {
+    const k = state.sort.key;
+    const mul = state.sort.dir === 'asc' ? 1 : -1;
+    const sRank = { error: 2, warn: 1, info: 0 };
+    rows.sort((a, b) => {
+      if (k === 'size') return ((a.size || 0) - (b.size || 0)) * mul;
+      if (k === 'severity') return ((sRank[a.severity] || 0) - (sRank[b.severity] || 0)) * mul;
+      if (k === 'code') return String(a.code || '').localeCompare(String(b.code || '')) * mul;
+      return String(a.rel_path || '').localeCompare(String(b.rel_path || '')) * mul;
+    });
+  }
+  state.filteredPaths = Array.from(new Set(rows.map(item => item.rel_path).filter(Boolean)));
+  const rmBtn = $('copyGitRmBtn');
+  if (rmBtn) rmBtn.disabled = !state.filteredPaths.length;
+
+  if (!rows.length) {
+    const emptyMsg = (report.findings || []).length
+      ? '沒有符合篩選條件的項目。'
+      : '全部通過：未發現禁用檔案、原圖、備份或疑似密鑰。';
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:${(report.findings || []).length ? 'var(--muted)' : 'var(--ok)'};padding:20px;">${esc(tr(emptyMsg))}</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rows.map(item => `<tr>
+    <td><div class="path-cell"><span>${esc(item.rel_path)}</span><button type="button" class="row-rm-btn" data-copy-rm="${esc(item.rel_path)}" title="${esc(tr('複製此檔 git rm --cached 指令'))}" aria-label="${esc(tr('複製此檔 git rm --cached 指令'))}"><span data-svg="copy"></span></button></div></td>
+    <td>${fmtSize(item.size)}</td>
+    <td><span class="badge ${esc(item.severity)}">${item.severity === 'error' ? '錯誤' : '警告'}</span></td>
+    <td><span class="badge ${item.severity === 'error' ? 'error' : 'warn'}">${esc(item.code)}</span></td>
+    <td>${esc(item.detail)}</td>
+  </tr>`).join('');
+  if (window.azuHydrateSvgs) window.azuHydrateSvgs(tbody);
+  tbody.querySelectorAll('[data-copy-rm]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const rp = btn.dataset.copyRm;
+      if (!rp) return;
+      copyText(buildGitRmCommand([rp]), '已複製 1 個檔案的 git rm --cached 指令（僅取消追蹤，不刪除本機檔案）');
+    });
+  });
+}
+
+async function runScan() {
+  const dir = $('targetDir').value.trim();
+  if (!dir) { toast('請先輸入或選擇資料夾路徑', true); return; }
+  savePrefs();
+  const btn = $('scanBtn');
+  const tbody = $('guardBody');
+  btn.disabled = true;
+  tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--accent);padding:18px;">${esc(tr('正在掃描儲存庫，請稍候…'))}</td></tr>`;
+  try {
+    const payload = {
+      target_dir: dir,
+      mode: $('scanMode').value,
+      max_file_mb: (() => {
+        const rawMb = $('maxFileMb').value.trim();
+        if (rawMb === '') return DEFAULT_MAX_FILE_MB;
+        const parsed = Number(rawMb);
+        return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_MAX_FILE_MB;
+      })(),
+      forbid_ori: $('chkForbidOri').checked,
+      forbid_patterns: getActivePatterns(),
+      check_secrets: $('chkSecrets').checked,
+      ignore_globs: splitPatterns($('ignoreInput').value),
+      use_config: false,
+    };
+    const r = await fetch('/api/repo-guard/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const d = await r.json();
+    if (!d.ok) {
+      toast(d.error || '掃描失敗', true);
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--err);padding:18px;">${esc(d.error || '掃描失敗')}</td></tr>`;
+      return;
+    }
+    state.targetDir = d.target_dir;
+    state.lastReport = d;
+    $('targetDir').value = d.target_dir;
+    $('exportJsonBtn').disabled = false;
+    renderStats(d);
+    renderTable();
+    updateCliPreview();
+    toast(`掃描完成：${d.summary.scanned} 檔，錯誤 ${d.summary.error}、警告 ${d.summary.warn}`, d.summary.error > 0);
+  } catch (e) {
+    toast(e.message || '掃描失敗', true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function copyText(text, okMsg) {
+  if (await window.azuCopyText(text)) toast(okMsg);
+  else toast('複製失敗', true);
+}
+
+function applyRepoConfigObj(cfg) {
+  if (!cfg || typeof cfg !== 'object') return;
+  if (['auto', 'git', 'fs'].includes(cfg.mode)) $('scanMode').value = cfg.mode;
+  if (cfg.max_file_mb !== undefined && cfg.max_file_mb !== null) $('maxFileMb').value = String(cfg.max_file_mb);
+  if (typeof cfg.check_secrets === 'boolean') $('chkSecrets').checked = cfg.check_secrets;
+  if (typeof cfg.forbid_ori === 'boolean') $('chkForbidOri').checked = cfg.forbid_ori;
+  if (Array.isArray(cfg.forbid_patterns)) {
+    state.patterns = dedupePatterns(cfg.forbid_patterns);
+    $('chkCustomForbid').checked = state.patterns.length > 0;
+  }
+  if (Array.isArray(cfg.ignore_globs)) $('ignoreInput').value = cfg.ignore_globs.join(', ');
+  state.editingIdx = -1;
+  renderPatterns();
+}
+
+async function loadRepoConfig(silentIfMissing = false) {
+  const dir = $('targetDir').value.trim();
+  const badge = $('repoCfgBadge');
+  if (!dir) { if (!silentIfMissing) toast('請先輸入或選擇資料夾路徑', true); return false; }
+  try {
+    const r = await fetch('/api/repo-guard/load-config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target_dir: dir }),
+    });
+    const d = await r.json();
+    if (!d.ok) {
+      badge.style.display = 'none';
+      toast(d.error || '讀取 .repo_guard.json 失敗', true);
+      return false;
+    }
+    if (!d.exists) {
+      badge.style.display = 'none';
+      if (!silentIfMissing) toast('目標專案尚未建立 .repo_guard.json');
+      return false;
+    }
+    applyRepoConfigObj(d.config);
+    badge.style.display = '';
+    badge.textContent = tr('已套用 .repo_guard.json');
+    toast('已從目標專案載入 .repo_guard.json');
+    return true;
+  } catch (e) {
+    if (!silentIfMissing) toast(e.message || '讀取設定失敗', true);
+    return false;
+  }
+}
+
+async function saveRepoConfig() {
+  const dir = $('targetDir').value.trim();
+  if (!dir) { toast('請先輸入或選擇資料夾路徑', true); return; }
+  const rawMb = $('maxFileMb').value.trim();
+  const parsedMb = rawMb === '' ? DEFAULT_MAX_FILE_MB : Number(rawMb);
+  const cfg = {
+    mode: $('scanMode').value,
+    max_file_mb: Number.isFinite(parsedMb) && parsedMb >= 0 ? parsedMb : DEFAULT_MAX_FILE_MB,
+    forbid_ori: $('chkForbidOri').checked,
+    forbid_patterns: getActivePatterns(),
+    check_secrets: $('chkSecrets').checked,
+    ignore_globs: splitPatterns($('ignoreInput').value),
+  };
+  if (!window.confirm(tr('確定要將目前規則寫入目標專案的 .repo_guard.json 嗎？（本機 GUI、CLI 與 CI 會共用此設定）'))) return;
+  try {
+    const r = await fetch('/api/repo-guard/save-config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target_dir: dir, config: cfg }),
+    });
+    const d = await r.json();
+    if (!d.ok) { toast(d.error || '儲存失敗', true); return; }
+    const badge = $('repoCfgBadge');
+    badge.style.display = '';
+    badge.textContent = tr('已套用 .repo_guard.json');
+    toast(d.changed ? '已儲存 .repo_guard.json' : '.repo_guard.json 內容無變更');
+  } catch (e) {
+    toast(e.message || '儲存失敗', true);
+  }
+}
+
+$('loadRepoCfgBtn').addEventListener('click', () => loadRepoConfig(false));
+$('saveRepoCfgBtn').addEventListener('click', saveRepoConfig);
+$('scanBtn').addEventListener('click', runScan);
+$('addPatternBtn').addEventListener('click', addPatternsFromInput);
+$('patternInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); addPatternsFromInput(); }
+});
+$('resetPatternsBtn').addEventListener('click', () => {
+  state.patterns = [...DEFAULT_PATTERNS];
+  state.editingIdx = -1;
+  savePrefs();
+  renderPatterns();
+  toast('已重設為預設禁用規則 (*_ori.*)');
+});
+$('clearPatternsBtn').addEventListener('click', () => {
+  state.patterns = [];
+  state.editingIdx = -1;
+  savePrefs();
+  renderPatterns();
+  toast('已清空自訂禁用規則');
+});
+
+const onPrefChange = () => { savePrefs(); updateCliPreview(); };
+for (const id of ['maxFileMb', 'ignoreInput', 'targetDir']) $(id).addEventListener('input', onPrefChange);
+for (const id of ['scanMode', 'chkSecrets', 'chkForbidOri', 'chkCustomForbid']) $(id).addEventListener('change', onPrefChange);
+
+$('pathSearchInput').addEventListener('input', window.azuDebounce ? window.azuDebounce(renderTable, 120) : renderTable);
+$('filterMode').addEventListener('change', renderTable);
+
+$('copyCliBtn').addEventListener('click', () => copyText(buildCliCommand(), '已複製 CLI 指令'));
+function buildGitRmCommand(paths) {
+  const unique = Array.from(new Set((paths || []).map(p => String(p || '').trim()).filter(Boolean)));
+  const quoted = unique.map(p => `"${p.replace(/"/g, '\\"')}"`);
+  return `git rm --cached -- ${quoted.join(' ')}`;
+}
+
+function getEffectiveGitignorePatterns() {
+  const active = [...getActivePatterns()];
+  if ($('chkForbidOri').checked && !active.some(p => p.toLowerCase() === '*_ori.*')) {
+    active.push('*_ori.*');
+  }
+  return active;
+}
+
+$('copyGitignoreBtn').addEventListener('click', () => {
+  const active = getEffectiveGitignorePatterns();
+  if (!active.length) {
+    toast('目前沒有啟用的禁用規則可複製', true);
+    return;
+  }
+  const lines = ['# Custom forbidden patterns (repo_guard)', ...active];
+  copyText(lines.join('\n') + '\n', `已複製 ${active.length} 條 .gitignore 規則`);
+});
+
+$('writeGitignoreBtn').addEventListener('click', async () => {
+  const dir = $('targetDir').value.trim();
+  if (!dir) { toast('請先輸入或選擇資料夾路徑', true); return; }
+  const active = getEffectiveGitignorePatterns();
+  if (!active.length) { toast('目前沒有啟用的禁用規則可寫入', true); return; }
+  const reqBody = {
+    target_dir: dir,
+    forbid_patterns: getActivePatterns(),
+    forbid_ori: $('chkForbidOri').checked,
+  };
+  try {
+    const pr = await fetch('/api/repo-guard/preview-gitignore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(reqBody),
+    });
+    const plan = await pr.json();
+    if (!plan.ok) { toast(plan.error || '預覽 .gitignore 失敗', true); return; }
+    if (!plan.changed) { toast('目標專案的 .gitignore 已包含所有啟用的規則'); return; }
+    const doApply = async () => {
+      const ar = await fetch('/api/repo-guard/apply-gitignore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...reqBody, backup: true }),
+      });
+      const res = await ar.json();
+      if (!res.ok) { toast(res.error || '寫入 .gitignore 失敗', true); return; }
+      const addedCnt = (res.added || []).length;
+      toast(res.backup_path
+        ? `已寫入 ${addedCnt} 條規則至 .gitignore（已自動備份）`
+        : `已寫入 ${addedCnt} 條規則至 .gitignore`);
+    };
+    if (window.AzuSaveGuard && typeof window.AzuSaveGuard.confirmAndSave === 'function') {
+      const fileEntry = (plan.diff && typeof plan.diff.diff_text === 'string')
+        ? plan.diff
+        : { rel_path: '.gitignore', old_text: plan.exists ? (plan.old_text || '') : '', new_text: plan.new_text || '' };
+      await window.AzuSaveGuard.confirmAndSave({
+        title: '寫入 .gitignore 前差異比對',
+        files: [fileEntry],
+        confirmLabel: plan.exists ? '確認寫入並備份' : '確認建立 .gitignore',
+        emptyMessage: '目標專案的 .gitignore 已包含所有啟用的規則',
+        onEmpty: m => toast(m),
+        onConfirm: doApply,
+      });
+      return;
+    }
+    if (window.confirm(tr(`確定要新增 ${(plan.added || []).length} 條規則至 .gitignore 嗎？`))) {
+      await doApply();
+    }
+  } catch (e) {
+    toast(e.message || '寫入 .gitignore 失敗', true);
+  }
+});
+
+$('copyGitRmBtn').addEventListener('click', () => {
+  if (!state.filteredPaths.length) {
+    toast('目前沒有可取消追蹤的異常檔案', true);
+    return;
+  }
+  copyText(
+    buildGitRmCommand(state.filteredPaths),
+    `已複製 ${state.filteredPaths.length} 個檔案的 git rm --cached 指令（僅取消追蹤，不刪除本機檔案）`
+  );
+});
+
+$('exportJsonBtn').addEventListener('click', () => {
+  if (!state.lastReport) return;
+  const blob = new Blob([JSON.stringify(state.lastReport, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'repo_guard_report.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  toast('已匯出 repo_guard_report.json');
+});
+
+if (window.azuBindBrowseFolder) {
+  window.azuBindBrowseFolder($('browseDirBtn'), $('targetDir'), async () => {
+    await loadRepoConfig(true);
+    updateCliPreview();
+    await runScan();
+  });
+}
+
+$('targetDir').addEventListener('keydown', e => { if (e.key === 'Enter') runScan(); });
+
+(async () => {
+  let hasSavedPrefs = false;
+  try { hasSavedPrefs = Boolean(localStorage.getItem(STORAGE_KEY)); } catch {}
+  loadPrefs();
+  try {
+    const r = await fetch('/api/repo-guard/default-root');
+    const d = await r.json();
+    if (d.ok) {
+      if (d.target_dir) $('targetDir').value = d.target_dir;
+      if (Array.isArray(d.defaults) && d.defaults.length) {
+        DEFAULT_PATTERNS = d.defaults;
+        if (!hasSavedPrefs) state.patterns = [...DEFAULT_PATTERNS];
+      }
+      if (typeof d.default_max_file_mb === 'number' && Number.isFinite(d.default_max_file_mb)) {
+        DEFAULT_MAX_FILE_MB = d.default_max_file_mb;
+        if (!hasSavedPrefs) $('maxFileMb').value = String(DEFAULT_MAX_FILE_MB);
+      }
+      if (Array.isArray(d.presets) && d.presets.length) PRESET_PATTERNS = d.presets;
+    }
+  } catch {}
+  if (window.azuPopulateRepoSelect) {
+    await window.azuPopulateRepoSelect($('repoSelect'), $('targetDir'), async () => {
+      await loadRepoConfig(true);
+      updateCliPreview();
+      await runScan();
+    });
+  }
+  if (window.azuBindDropdownMenu) window.azuBindDropdownMenu($('rgExportWrap'), $('rgExportBtn'));
+  if (window.azuBindTableSort) window.azuBindTableSort(document.querySelector('.tbl-wrap table'), state.sort, renderTable);
+  renderPatterns();
+  await loadRepoConfig(true);
+})();
+</script>
+</body>
+</html>
