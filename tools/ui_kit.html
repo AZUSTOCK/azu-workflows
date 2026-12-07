@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="azu-base-ui" content="1" />
+  <title>Azu UI 元件預覽</title>
+  <style>
+    .kit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; }
+    .swatch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+    .swatch { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--panel-2); }
+    .swatch-bar { height: 34px; border-bottom: 1px solid var(--border); }
+    .swatch-meta { padding: 6px 8px; font-family: var(--font-mono); font-size: 11px; color: var(--text-soft); }
+    .demo-split-box { height: 220px; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; display: flex; flex-direction: column; }
+    .kit-sec-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .kit-sec-title h2 { margin: 0; font-size: 14.5px; }
+    .kit-code { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header class="azu-topbar">
+    <div class="azu-row">
+      <span data-svg="palette" data-size="17px"></span>
+      <strong style="font-size:15px;">Azu UI 元件預覽</strong>
+      <span class="azu-pill">base_ui.css</span>
+      <span class="ver-pill local">Core Kit</span>
+    </div>
+    <div class="azu-row">
+      <button type="button" class="azu-btn small" id="kitToastBtn"><span data-svg="info"></span><span>測試提示</span></button>
+      <button type="button" class="azu-btn small" id="kitModalBtn"><span data-svg="book"></span><span>開啟彈窗</span></button>
+      <button type="button" class="azu-btn small primary" id="kitThemeBtn"><span data-svg="sun"></span><span>切換深／淺色</span></button>
+    </div>
+  </header>
+
+  <main class="azu-scanner-wrap">
+    <section class="azu-card">
+      <div class="kit-sec-title">
+        <h2>色彩與階層 Tokens</h2>
+        <span class="kit-code">@layer azu.tokens</span>
+      </div>
+      <div class="swatch-grid">
+        <div class="swatch"><div class="swatch-bar" style="background:var(--bg);"></div><div class="swatch-meta">--bg</div></div>
+        <div class="swatch"><div class="swatch-bar" style="background:var(--panel);"></div><div class="swatch-meta">--panel</div></div>
+        <div class="swatch"><div class="swatch-bar" style="background:var(--panel-2);"></div><div class="swatch-meta">--panel-2</div></div>
+        <div class="swatch"><div class="swatch-bar" style="background:var(--code-bg);"></div><div class="swatch-meta">--code-bg</div></div>
+        <div class="swatch"><div class="swatch-bar" style="background:var(--accent);"></div><div class="swatch-meta">--accent</div></div>
+        <div class="swatch"><div class="swatch-bar" style="background:var(--ok);"></div><div class="swatch-meta">--ok</div></div>
+        <div class="swatch"><div class="swatch-bar" style="background:var(--warn);"></div><div class="swatch-meta">--warn</div></div>
+        <div class="swatch"><div class="swatch-bar" style="background:var(--err);"></div><div class="swatch-meta">--err</div></div>
+      </div>
+    </section>
+
+    <div class="kit-grid">
+      <section class="azu-card">
+        <div class="kit-sec-title">
+          <h2>按鈕與徽章</h2>
+          <span class="kit-code">.azu-btn / .azu-pill / .azu-badge</span>
+        </div>
+        <div class="azu-row" style="margin-bottom:10px;">
+          <button type="button" class="azu-btn primary">主要按鈕</button>
+          <button type="button" class="azu-btn">次要按鈕</button>
+          <button type="button" class="azu-btn danger">危險操作</button>
+          <button type="button" class="azu-btn ghost">幽靈</button>
+          <button type="button" class="azu-btn small" disabled>停用</button>
+          <button type="button" class="azu-btn icon" title="重新整理"><span data-svg="refresh"></span></button>
+        </div>
+        <div class="azu-row" style="margin-bottom:8px;">
+          <span class="azu-pill">INFO</span>
+          <span class="azu-pill ok">OK</span>
+          <span class="azu-pill warn">WARN</span>
+          <span class="azu-pill err">ERR</span>
+          <span class="azu-pill muted">MUTED</span>
+          <span class="ver-pill released">v1.2.0</span>
+          <span class="ver-pill dev">v1.3.0-dev</span>
+        </div>
+        <div class="azu-row">
+          <span class="azu-badge clean">clean</span>
+          <span class="azu-badge info">pending</span>
+          <span class="azu-badge warn">warn</span>
+          <span class="azu-badge error">error</span>
+          <span class="azu-badge ignored">ignored</span>
+          <button type="button" class="azu-chip active">已選篩選</button>
+          <button type="button" class="azu-chip">一般標籤</button>
+        </div>
+      </section>
+
+      <section class="azu-card">
+        <div class="kit-sec-title">
+          <h2>輸入框、勾選與開關</h2>
+          <span class="kit-code">.azu-input-box / .azu-toggle-pill / .azu-switch</span>
+        </div>
+        <div class="azu-field">
+          <label for="kitInput">標準文字框與自動長高輸入列</label>
+          <div class="azu-input-box has-value" id="kitInputBox">
+            <span class="azu-state-ico" data-svg="info"></span>
+            <textarea id="kitInput" rows="1" placeholder="輸入內容自動調整高度...">支援狀態發光圖示與字數顯示</textarea>
+            <span class="azu-char-count" id="kitCharCnt">13/120</span>
+          </div>
+        </div>
+        <div class="azu-row" style="margin-top:8px;">
+          <label class="azu-chk-row"><input type="checkbox" checked /><span>標準勾選</span></label>
+          <label class="azu-toggle-pill"><input type="checkbox" checked /><span>膠囊切換</span></label>
+          <label class="azu-toggle-pill warn"><input type="checkbox" /><span>隱藏草稿</span></label>
+          <label class="azu-switch"><input type="checkbox" checked /><span>滑動開關</span></label>
+        </div>
+      </section>
+    </div>
+
+    <div class="kit-grid">
+      <section class="azu-card">
+        <div class="kit-sec-title">
+          <h2>頁籤、下拉選單與可搜尋清單</h2>
+          <span class="kit-code">.azu-tabs / .azu-menu-wrap / .azu-picker</span>
+        </div>
+        <div class="azu-row" style="margin-bottom:10px;">
+          <div class="azu-tabs" id="kitTabs" role="tablist">
+            <button type="button" class="azu-tab active" data-kit-tab="a"><span data-svg="book"></span><span>日誌與追蹤</span></button>
+            <button type="button" class="azu-tab" data-kit-tab="b"><span data-svg="discord"></span><span>Embed Studio</span></button>
+            <button type="button" class="azu-tab" data-kit-tab="c"><span data-svg="sparkle"></span><span>Workflow</span></button>
+          </div>
+        </div>
+        <div class="azu-row">
+          <div class="azu-menu-wrap" id="kitMenuWrap">
+            <button type="button" class="azu-btn small" id="kitMenuBtn"><span>操作選單 ▾</span></button>
+            <div class="azu-menu-pop left" role="menu">
+              <button type="button" class="azu-menu-item"><span data-svg="plus"></span><span>新增項目</span></button>
+              <button type="button" class="azu-menu-item"><span data-svg="copy"></span><span>複製內容</span></button>
+              <div class="azu-menu-div"></div>
+              <button type="button" class="azu-menu-item"><span data-svg="folder"></span><span>開啟資料夾</span></button>
+            </div>
+          </div>
+          <div class="azu-picker" id="kitPickerWrap">
+            <button type="button" class="azu-picker-trigger" id="kitPickerBtn">
+              <span class="azu-picker-lbl" id="kitPickerLbl">U1.8.0</span>
+              <span aria-hidden="true">▾</span>
+            </button>
+            <div class="azu-picker-pop" role="listbox">
+              <input type="text" class="azu-picker-search" id="kitPickerSearch" placeholder="搜尋版本號..." autocomplete="off" />
+              <div class="azu-picker-list" id="kitPickerList"></div>
+            </div>
+            <select id="kitPickerSelect" style="display:none;" aria-hidden="true"></select>
+          </div>
+        </div>
+      </section>
+
+      <section class="azu-card">
+        <div class="kit-sec-title">
+          <h2>可收合區塊與提示條</h2>
+          <span class="kit-code">details.azu-collapse / .azu-banner</span>
+        </div>
+        <div class="azu-banner ok" style="margin-bottom:6px;">成功：所有共用樣式已由 base_ui.css 統一提供。</div>
+        <div class="azu-banner warn" style="margin-bottom:6px;">提醒：切到淺色主題也能維持一致對比。</div>
+        <details class="azu-collapse" open>
+          <summary class="azu-collapse-head">
+            <span class="azu-row" style="gap:6px;"><span class="azu-chev" data-svg="chevronRight"></span><span>可收合設定面板</span></span>
+            <span class="azu-collapse-meta">2 選項</span>
+          </summary>
+          <div class="azu-collapse-body">展開內容自動套用統一邊框與內距。</div>
+        </details>
+      </section>
+    </div>
+
+    <section class="azu-card">
+      <div class="kit-sec-title">
+        <h2>側欄分割、拖曳分隔線與積木卡片</h2>
+        <span class="kit-code">.azu-split / .azu-splitter / .azu-block-*</span>
+      </div>
+      <div class="azu-row" style="margin-bottom:8px;">
+        <button type="button" class="azu-btn small" id="kitToggleSide">收合側欄</button>
+      </div>
+      <div class="demo-split-box">
+        <div class="azu-split" id="kitSplit" style="--azu-left-w:210px;">
+          <aside class="azu-sidebar" id="kitSidebar">
+            <div class="azu-side-head">
+              <div class="azu-seg" style="width:100%;">
+                <button type="button" class="azu-seg-btn active" style="flex:1;">清單</button>
+                <button type="button" class="azu-seg-btn" style="flex:1;">追蹤</button>
+              </div>
+            </div>
+            <div class="azu-side-body">
+              <div class="azu-empty">側欄獨立捲動區</div>
+            </div>
+          </aside>
+          <div class="azu-splitter" id="kitSplitter" title="拖曳調整寬度"></div>
+          <div class="azu-block-wrap">
+            <div class="azu-block-toolbar">
+              <span>2 個小節 · 2 筆項目</span>
+            </div>
+            <div class="azu-block-card" style="border-left:3px solid var(--ok);">
+              <div class="azu-block-head">
+                <span class="azu-row" style="gap:6px;"><span class="azu-block-handle">::</span><strong style="font-size:12.5px;color:var(--ok);">## add</strong><span class="azu-pill muted">1</span></span>
+                <span class="azu-block-acts"><button type="button" class="azu-block-btn">1.2.3</button></span>
+              </div>
+              <div class="azu-block-body">
+                <div class="azu-block-row">
+                  <span class="azu-block-handle">::</span>
+                  <span class="azu-block-num">1.</span>
+                  <div class="azu-block-main"><input class="azu-input" value="標準化積木卡片與拖放區樣式" /></div>
+                  <div class="azu-block-acts"><button type="button" class="azu-block-btn">↑</button><button type="button" class="azu-block-btn del">×</button></div>
+                </div>
+              </div>
+            </div>
+            <div class="azu-block-card" style="border-left:3px solid var(--info);">
+              <div class="azu-block-head">
+                <span class="azu-row" style="gap:6px;"><span class="azu-block-handle">::</span><strong style="font-size:12.5px;color:var(--info);">## fix</strong><span class="azu-pill muted">0</span></span>
+              </div>
+              <div class="azu-block-body">
+                <div class="azu-empty-drop">將條目拖放至此，或在下方輸入新增</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="azu-card">
+      <div class="kit-sec-title">
+        <h2>可排序資料表格</h2>
+        <span class="kit-code">.azu-table-wrap / .azu-table / azuBindTableSort</span>
+      </div>
+      <div class="azu-table-wrap" style="min-height:0;max-height:220px;">
+        <table class="azu-table" id="kitTable">
+          <thead>
+            <tr>
+              <th data-sort-key="name">元件類別</th>
+              <th data-sort-key="layer">所屬層級</th>
+              <th data-sort-key="status">狀態</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>.azu-splitter</code></td><td><code>azu.components</code></td><td><span class="azu-badge clean">clean</span></td></tr>
+            <tr><td><code>.azu-picker</code></td><td><code>azu.components</code></td><td><span class="azu-badge clean">clean</span></td></tr>
+            <tr><td><code>.azu-block-card</code></td><td><code>azu.components</code></td><td><span class="azu-badge info">pending</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div class="azu-modal-backdrop" id="kitModal" role="dialog" aria-modal="true">
+    <div class="azu-modal" style="width:min(460px,94vw);">
+      <div class="azu-modal-head">
+        <strong>標準彈窗範例</strong>
+        <button type="button" class="azu-btn small" id="kitModalClose">關閉</button>
+      </div>
+      <div class="azu-modal-body">
+        共用的 <code>.azu-modal-backdrop</code> 與 <code>.azu-modal</code> 自動適配深／淺色主題與焦點層級。
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById('kitThemeBtn').onclick = () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', next);
+    };
+    document.getElementById('kitToastBtn').onclick = () => {
+      if (window.azuToast) window.azuToast('標準 Toast 提示運作正常');
+    };
+    const modal = document.getElementById('kitModal');
+    document.getElementById('kitModalBtn').onclick = () => modal.classList.add('open');
+    document.getElementById('kitModalClose').onclick = () => modal.classList.remove('open');
+    modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('open'); });
+
+    document.querySelectorAll('#kitTabs .azu-tab').forEach((b) => {
+      b.onclick = () => document.querySelectorAll('#kitTabs .azu-tab').forEach((x) => x.classList.toggle('active', x === b));
+    });
+
+    const ta = document.getElementById('kitInput');
+    const cnt = document.getElementById('kitCharCnt');
+    const box = document.getElementById('kitInputBox');
+    const syncTa = () => {
+      if (window.azuAutoResizeTextarea) window.azuAutoResizeTextarea(ta, { minPx: 22, maxPx: 120 });
+      const n = ta.value.trim().length;
+      box.classList.toggle('has-value', n > 0);
+      cnt.textContent = `${n}/120`;
+      cnt.classList.toggle('warn', n >= 90 && n <= 120);
+      cnt.classList.toggle('over', n > 120);
+    };
+    ta.addEventListener('input', syncTa);
+    syncTa();
+
+    if (window.azuBindDropdownMenu) {
+      window.azuBindDropdownMenu(document.getElementById('kitMenuWrap'), document.getElementById('kitMenuBtn'));
+    }
+    if (window.azuBindCollapse) {
+      window.azuBindCollapse({
+        target: document.getElementById('kitSplit'),
+        className: 'side-collapsed',
+        toggleBtn: document.getElementById('kitToggleSide'),
+        labelOpen: '收合側欄',
+        labelClosed: '展開側欄',
+      });
+    }
+    if (window.azuBindSplitter) {
+      window.azuBindSplitter({
+        handle: document.getElementById('kitSplitter'),
+        target: document.getElementById('kitSplit'),
+        measureEl: document.getElementById('kitSidebar'),
+        cssVar: '--azu-left-w',
+        side: 'left', min: 140, max: 360, defaultValue: '210px',
+      });
+    }
+    if (window.azuBindSearchPicker) {
+      const picker = window.azuBindSearchPicker({
+        wrap: document.getElementById('kitPickerWrap'),
+        trigger: document.getElementById('kitPickerBtn'),
+        labelEl: document.getElementById('kitPickerLbl'),
+        searchInput: document.getElementById('kitPickerSearch'),
+        listEl: document.getElementById('kitPickerList'),
+        backingSelect: document.getElementById('kitPickerSelect'),
+        onSelect: (v) => window.azuToast && window.azuToast(`已選擇 ${v}`),
+      });
+      picker.setItems([
+        { value: 'U1.8.0', label: 'U1.8.0', group: '活躍版本' },
+        { value: 'U1.7.9', label: 'U1.7.9', group: '活躍版本' },
+        { value: 'U1.6.2', label: 'U1.6.2', group: '封存區', badge: '封存' },
+        { value: 'U1.6.1', label: 'U1.6.1', group: '封存區', badge: '封存' },
+      ], 'U1.8.0');
+    }
+    if (window.azuBindTableSort) {
+      const kitRows = [
+        { name: '.azu-splitter', layer: 'azu.components', status: 'clean' },
+        { name: '.azu-picker', layer: 'azu.components', status: 'clean' },
+        { name: '.azu-block-card', layer: 'azu.components', status: 'pending' },
+      ];
+      const sortState = { key: 'name', dir: 'asc' };
+      const tbl = document.getElementById('kitTable');
+      const renderTbl = () => {
+        const sorted = kitRows.slice().sort((a, b) => {
+          const d = String(a[sortState.key]).localeCompare(String(b[sortState.key]));
+          return sortState.dir === 'asc' ? d : -d;
+        });
+        tbl.querySelector('tbody').innerHTML = sorted.map((r) =>
+          `<tr><td><code>${window.azuEsc(r.name)}</code></td><td><code>${window.azuEsc(r.layer)}</code></td><td><span class="azu-badge ${r.status === 'clean' ? 'clean' : 'info'}">${window.azuEsc(r.status)}</span></td></tr>`
+        ).join('');
+      };
+      window.azuBindTableSort(tbl, sortState, renderTbl);
+      renderTbl();
+    }
+  </script>
+</body>
+</html>

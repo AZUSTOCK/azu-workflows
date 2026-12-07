@@ -13,8 +13,10 @@
 /logs/ export-ignore
 /examples/azustock.github.io/ export-ignore
 /tool_scaffolder.bat export-ignore
+/tool_scaffolder.sh export-ignore
 /tools/tool_scaffolder.py export-ignore
 /tools/tool_scaffolder.html export-ignore
+/tools/ui_kit.html export-ignore
 /tools/i18n_studio.py export-ignore
 /tools/i18n_studio.html export-ignore
 /tools/I18N_GUIDE.md export-ignore
@@ -25,6 +27,8 @@
 /scripts/verify_distributions.py export-ignore
 /scripts/log_release.py export-ignore
 /scripts/sync_version_from_logs.py export-ignore
+/scripts/site_health_check.py export-ignore
+/scripts/discord_notify_event.py export-ignore
 .azu-backups/ export-ignore
 .backups/ export-ignore
 backups/ export-ignore

@@ -70,7 +70,7 @@ def resolve_media_file(engine: VersionLogEngine, raw_rel: str, *, version: str =
         try:
             md_p, _, _ = engine._resolve_log_target(version, engine.load_config())
             base_dirs.append(md_p.parent)
-        except Exception:
+        except (OSError, ValueError, KeyError):
             pass
     base_dirs.append(root_res)
 

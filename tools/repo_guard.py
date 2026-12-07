@@ -505,6 +505,75 @@ def apply_gitignore_update(
     return {**plan, "written": True, "backup_path": backup_rel}
 
 
+def _collect_scan_files(root: Path, eff_mode: str) -> tuple[str, list[str] | None]:
+    if eff_mode == "git":
+        return "git", _git_tracked_files(root)
+    if eff_mode == "fs":
+        return "fs", _fs_files(root)
+    tracked = _git_tracked_files(root)
+    if tracked is not None:
+        return "git", tracked
+    return "fs", _fs_files(root)
+
+
+def _make_finding(rel_p: str, code: str, severity: str, detail: str, size: int = 0, **extra) -> dict:
+    item = {"rel_path": rel_p, "code": code, "severity": severity, "detail": detail, "size": size}
+    item.update(extra)
+    return item
+
+
+def _inspect_repo_file(
+    full: Path,
+    rel: str,
+    *,
+    forbid_ori: bool,
+    custom_forbids: list[str],
+    max_mb_val: float,
+    max_bytes: int,
+    check_secrets: bool,
+) -> list[dict]:
+    try:
+        size = full.stat().st_size
+    except OSError:
+        size = 0
+    parts = rel.split("/")
+    name = parts[-1]
+    name_low = name.lower()
+    stem_low, ext_low = os.path.splitext(name_low)
+    found: list[dict] = []
+
+    bad_dirs = [d for d in parts[:-1] if d in FORBIDDEN_DIR_NAMES]
+    if bad_dirs:
+        found.append(_make_finding(rel, "FORBIDDEN_DIR", "error", f"Tracked file inside forbidden directory '{bad_dirs[0]}/'", size=size))
+
+    if name_low in FORBIDDEN_BASENAMES:
+        found.append(_make_finding(rel, "FORBIDDEN_FILE", "error", f"Forbidden local/secret filename '{name}'", size=size))
+    elif (name_low == ".env" or name_low.startswith(".env.")) and name_low not in SAFE_ENV_NAMES:
+        found.append(_make_finding(rel, "FORBIDDEN_ENV", "error", f"Environment secret file '{name}' should not be committed", size=size))
+    elif ext_low in FORBIDDEN_KEY_EXTS:
+        found.append(_make_finding(rel, "FORBIDDEN_KEY", "error", f"Private key/keystore extension '{ext_low}'", size=size))
+
+    ori_flagged = False
+    if forbid_ori and ext_low in MEDIA_EXTS and RE_ORI_STEM.search(stem_low):
+        found.append(_make_finding(rel, "ORIGINAL_MEDIA", "error", "Original media file (*_ori.*) should stay excluded", size=size))
+        ori_flagged = True
+
+    if custom_forbids:
+        for pat in _match_forbidden_patterns(rel, name, custom_forbids):
+            if ori_flagged and pat.lower() == "*_ori.*":
+                continue
+            found.append(_make_finding(rel, "FORBIDDEN_PATTERN", "error", f"Matched custom forbidden filename pattern '{pat}'", size=size, pattern=pat))
+
+    if max_bytes > 0 and size > max_bytes:
+        mb = size / (1024 * 1024)
+        found.append(_make_finding(rel, "LARGE_FILE", "warn", f"File size {mb:.2f} MiB exceeds {max_mb_val:g} MiB limit", size=size))
+
+    if check_secrets and size <= MAX_SECRET_SCAN_BYTES:
+        for rule_id, lineno in _scan_text_secrets(full, file_size=size):
+            found.append(_make_finding(rel, f"SECRET_{rule_id}", "error", f"Possible {rule_id} matched at line {lineno}", size=size, line=lineno))
+    return found
+
+
 def scan_repository(
     target_dir: str | Path,
     *,
@@ -532,25 +601,13 @@ def scan_repository(
             config_used = True
 
     eff_mode = mode if mode in ("git", "fs") else str(repo_cfg.get("mode") or "auto")
+    used_mode, rels = _collect_scan_files(root, eff_mode)
+    if rels is None:
+        return {"ok": False, "error": f"Not a Git work tree: {root}"}
+
     eff_forbid_ori = bool(repo_cfg.get("forbid_ori", False)) if forbid_ori is None else bool(forbid_ori)
     eff_check_secrets = bool(repo_cfg.get("check_secrets", True)) if check_secrets is None else bool(check_secrets)
     raw_max_mb = repo_cfg.get("max_file_mb", DEFAULT_MAX_FILE_MB) if max_file_mb is None else max_file_mb
-
-    used_mode = eff_mode
-    if eff_mode == "git":
-        rels = _git_tracked_files(root)
-        if rels is None:
-            return {"ok": False, "error": f"Not a Git work tree: {root}"}
-    elif eff_mode == "fs":
-        rels = _fs_files(root)
-    else:
-        rels = _git_tracked_files(root)
-        if rels is not None:
-            used_mode = "git"
-        else:
-            rels = _fs_files(root)
-            used_mode = "fs"
-
     ignores = normalize_patterns([*(repo_cfg.get("ignore_globs") or ()), *normalize_patterns(ignore_globs)])
     custom_forbids = normalize_patterns([*(repo_cfg.get("forbid_patterns") or ()), *normalize_patterns(forbid_patterns)])
     try:
@@ -558,23 +615,11 @@ def scan_repository(
     except (TypeError, ValueError):
         max_mb_val = DEFAULT_MAX_FILE_MB
     max_bytes = int(max_mb_val * 1024 * 1024)
+
     findings: list[dict] = []
     affected_files: set[str] = set()
     scanned = 0
     ignored_count = 0
-
-    def _add(rel_p: str, code: str, severity: str, detail: str, size: int = 0, **extra) -> None:
-        affected_files.add(rel_p)
-        item = {
-            "rel_path": rel_p,
-            "code": code,
-            "severity": severity,
-            "detail": detail,
-            "size": size,
-        }
-        item.update(extra)
-        findings.append(item)
-
     for rel in rels:
         if _matches_ignore(rel, ignores):
             ignored_count += 1
@@ -583,57 +628,18 @@ def scan_repository(
         if not full.is_file() or full.is_symlink():
             continue
         scanned += 1
-        try:
-            size = full.stat().st_size
-        except OSError:
-            size = 0
+        hits = _inspect_repo_file(
+            full, rel,
+            forbid_ori=eff_forbid_ori,
+            custom_forbids=custom_forbids,
+            max_mb_val=max_mb_val,
+            max_bytes=max_bytes,
+            check_secrets=eff_check_secrets,
+        )
+        if hits:
+            affected_files.add(rel)
+            findings.extend(hits)
 
-        parts = rel.split("/")
-        parent_parts = parts[:-1]
-        name = parts[-1]
-        name_low = name.lower()
-        stem_low, ext_low = os.path.splitext(name_low)
-
-        bad_dirs = [d for d in parent_parts if d in FORBIDDEN_DIR_NAMES]
-        if bad_dirs:
-            _add(rel, "FORBIDDEN_DIR", "error", f"Tracked file inside forbidden directory '{bad_dirs[0]}/'", size=size)
-
-        if name_low in FORBIDDEN_BASENAMES:
-            _add(rel, "FORBIDDEN_FILE", "error", f"Forbidden local/secret filename '{name}'", size=size)
-        elif (name_low == ".env" or name_low.startswith(".env.")) and name_low not in SAFE_ENV_NAMES:
-            _add(rel, "FORBIDDEN_ENV", "error", f"Environment secret file '{name}' should not be committed", size=size)
-        elif ext_low in FORBIDDEN_KEY_EXTS:
-            _add(rel, "FORBIDDEN_KEY", "error", f"Private key/keystore extension '{ext_low}'", size=size)
-
-        ori_flagged = False
-        if eff_forbid_ori and ext_low in MEDIA_EXTS and RE_ORI_STEM.search(stem_low):
-            _add(rel, "ORIGINAL_MEDIA", "error", "Original media file (*_ori.*) should stay excluded", size=size)
-            ori_flagged = True
-
-        if custom_forbids:
-            matched_pats = _match_forbidden_patterns(rel, name, custom_forbids)
-            for pat in matched_pats:
-                if ori_flagged and pat.lower() == "*_ori.*":
-                    continue
-                _add(
-                    rel,
-                    "FORBIDDEN_PATTERN",
-                    "error",
-                    f"Matched custom forbidden filename pattern '{pat}'",
-                    size=size,
-                    pattern=pat,
-                )
-
-        if max_bytes > 0 and size > max_bytes:
-            mb = size / (1024 * 1024)
-            _add(rel, "LARGE_FILE", "warn", f"File size {mb:.2f} MiB exceeds {max_mb_val:g} MiB limit", size=size)
-
-        if eff_check_secrets and size <= MAX_SECRET_SCAN_BYTES:
-            for rule_id, lineno in _scan_text_secrets(full, file_size=size):
-                _add(rel, f"SECRET_{rule_id}", "error", f"Possible {rule_id} matched at line {lineno}", size=size, line=lineno)
-
-    errors = sum(1 for f in findings if f["severity"] == "error")
-    warnings = sum(1 for f in findings if f["severity"] == "warn")
     return {
         "ok": True,
         "target_dir": str(root),
@@ -645,8 +651,8 @@ def scan_repository(
             "scanned": scanned,
             "ignored": ignored_count,
             "clean": max(0, scanned - len(affected_files)),
-            "error": errors,
-            "warn": warnings,
+            "error": sum(1 for f in findings if f["severity"] == "error"),
+            "warn": sum(1 for f in findings if f["severity"] == "warn"),
         },
         "findings": findings,
     }

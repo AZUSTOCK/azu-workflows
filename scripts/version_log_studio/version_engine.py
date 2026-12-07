@@ -146,7 +146,7 @@ def preview_discord_embed(markdown: str, version: str = '', repo_name: str = '',
     dr = _load_discord_release_module()
     fallback_title = f'[{tag}] {summary}'.strip() if tag else summary
     if dr is not None:
-        parsed_tag, parsed_summary = dr.parse_summary(str(markdown or ''), fallback_title, version)
+        parsed_tag, parsed_summary = dr.resolve_summary(str(markdown or ''), fallback_title, version, detail=detail, prefer_detail=False)
         if parsed_tag:
             tag = parsed_tag.upper()
             prefix = f'[{tag}]'
@@ -154,13 +154,21 @@ def preview_discord_embed(markdown: str, version: str = '', repo_name: str = '',
         elif parsed_summary and not summary:
             summary = parsed_summary
     else:
-        in_code = False
+        fence_mark = ''
         for raw in str(markdown or '').replace('\r\n', '\n').splitlines():
-            s = raw.strip()
-            if s.startswith('```'):
-                in_code = not in_code
+            fm = re.match(r'^ {0,3}(`{3,}|~{3,})(.*)$', raw)
+            if fm:
+                mk, rest = fm.group(1), fm.group(2)
+                if not fence_mark:
+                    fence_mark = mk
+                    continue
+                if mk[0] == fence_mark[0] and len(mk) >= len(fence_mark) and not rest.strip():
+                    fence_mark = ''
+                    continue
+            if fence_mark:
                 continue
-            if in_code or not s:
+            s = raw.strip()
+            if not s:
                 continue
             m = _RE_TAG_HEADING.match(s)
             if m:
@@ -169,11 +177,18 @@ def preview_discord_embed(markdown: str, version: str = '', repo_name: str = '',
                 break
     tag = tag or 'RELEASE'
     color = palette.get(tag, palette.get('RELEASE', '#44D4BE'))
+    mode = 'flat'
+    if dr is not None and hasattr(dr, 'parse_changelog_markdown'):
+        try:
+            mode = dr.parse_changelog_markdown(str(markdown or ''))['mode']
+        except Exception:
+            mode = 'flat'
     return {
         'tag': tag,
         'summary': summary or f'{version or "New Version"} Release',
         'color': color,
         'title': f'{repo_name or "Project"} {version}'.strip(),
+        'mode': mode,
     }
 
 
@@ -687,7 +702,7 @@ class VersionLogEngine:
                     checks.append({'level': 'ok', 'title': f'Latest log tag [{tag}] valid', 'detail': f'{latest_log} color {palette[tag]}'})
                 else:
                     checks.append({'level': 'warn', 'title': f'Latest log tag [{tag}] not in palette', 'detail': 'Default accent color will be used'})
-            except Exception:
+            except (OSError, ValueError, KeyError, TypeError):
                 pass
 
         # 5. Missing tracked paths

@@ -32,6 +32,9 @@ SCAN_HTML_FILES = [
     "tools/text_inspector.html",
     "tools/image_tool.html",
     "tools/webp_converter.html",
+    "tools/repo_guard.html",
+    "tools/shared_lib.html",
+    "tools/ui_kit.html",
     "scripts/version_log_studio/studio.html",
 ]
 

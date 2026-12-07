@@ -22,7 +22,9 @@
     "status_modified": "已修改",
     "status_deleted": "刪除",
     "status_unchanged": "無變更",
-    "diffSubtitle": "{count} 個檔案有變更 (+{added} / -{removed})，取消可保留暫存變更"
+    "diffSubtitle": "{count} 個檔案有變更 (+{added} / -{removed})，取消可保留暫存變更",
+    "guideToc": "目錄",
+    "disconnectRetryFailed": "仍無法連線到本機伺服器，請準備好後再點擊重試。"
   },
   "zh_to_en": {
     "Azu-Workflows 本機工具中心": "Azu-Workflows Local Hub",
@@ -351,7 +353,7 @@
     "自動": "Auto",
     "請先填寫目標專案資料夾與工具 ID": "Enter target repository folder and Tool ID first",
     "請先從下拉選單選擇要還原的備份": "Select a backup from the dropdown first",
-    "請先選擇目標專案資料夾": "Select a target repository folder first",
+    "請先選擇目標專案資料夾": "Please select a target repository folder first",
     "追蹤設定與磁碟完全一致，無須儲存": "Tracking config matches disk; nothing to save",
     "無法讀取目標目錄": "Unable to read target directory",
     "暫存中：儲存後將加入追蹤": "Staged: will track after saving",
@@ -1220,7 +1222,192 @@
     "尚未接入": "Not attached",
     "設定": "Configure",
     "前往 Release": "Open Release",
-    "移除取消勾選的舊追蹤檔（先自動備份）": "Remove deselected legacy tracked files (auto-backup first)"
+    "移除取消勾選的舊追蹤檔（先自動備份）": "Remove deselected legacy tracked files (auto-backup first)",
+    "日誌與追蹤": "Logs & Tracking",
+    "編輯發版日誌與管理版本追蹤項目": "Edit release logs and manage tracked version items",
+    "版本中繼資料": "Metadata",
+    "隱藏草稿": "Hidden Draft",
+    "展開": "Expand",
+    "插入或跳轉至預設 ## H2 小節": "Insert or jump to a preset ## H2 section",
+    "插入狀態標籤（積木檢視會取代首行 H1 標籤）": "Insert status tag (replaces H1 tag in Block View)",
+    "自訂小節…": "Custom Sections…",
+    "整理 H2": "Sort H2",
+    "尚無 H2 分類小節，請從上方「## 插入小節」清單選擇新增。": "No H2 sections yet. Choose one from the \"## Insert Section\" menu above.",
+    "[封存]": "[Archived]",
+    "(尚無本機日誌)": "(No local logs)",
+    "專案資料夾、快照與 .bat 工具動作": "Project folder, snapshot, and .bat actions",
+    "前往版本追蹤側欄產出版本快照": "Open Tracking sidebar to write a version snapshot",
+    "產出版本快照…": "Write Snapshot…",
+    "版本快照 (tool_versions.json)": "Snapshot (tool_versions.json)",
+    "版本追蹤怎麼用？（點此展開）": "How does version tracking work? (expand)",
+    "發版前點上方「產出快照」，即會寫入": "Before releasing, click Write Snapshot above to update",
+    "獨立模式：Embed／Workflow 請從 Hub 開啟": "Standalone mode: open via Hub for Embed & Workflow",
+    "以 Hub 啟動即可使用 Embed Studio 與 Workflow 設定": "Launch via Hub to use Embed Studio and Workflow Setup",
+    "收合或展開左側日誌清單（Ctrl+Shift+B）": "Collapse or expand left sidebar (Ctrl+Shift+B)",
+    "收合或展開右側預覽區（Ctrl+\\，拖曳中間分隔線可調寬）": "Collapse or expand right preview (Ctrl+\\, drag divider to resize)",
+    "改名版本與複製全文": "Rename version & copy markdown",
+    "重命名目前版本": "Rename current version",
+    "改名": "Rename",
+    "拖曳調整 H2 小節順序": "Drag to reorder H2 section",
+    "將條目拖放至此，或在下方輸入新增": "Drop items here or type below to add",
+    "獨立模式不支援此分頁，請從 Hub 開啟以使用 Embed Studio 與 Workflow 設定": "Unavailable in standalone mode. Launch via Hub to use Embed Studio and Workflow Setup.",
+    "目前預覽專案": "Previewed repository",
+    "搜尋版本號...": "Filter versions...",
+    "活躍版本": "Active Versions",
+    "封存區": "Archived",
+    "無符合版本": "No matching versions",
+    "封存": "Archived",
+    "目前預覽套用全域預設": "Preview uses global defaults",
+    "此專案已有覆寫 → 切換編輯": "Override active → Edit repo",
+    "預覽與編輯對象不同 → 切換至預覽專案": "Editing another scope → Switch to previewed",
+    "UI 元件預覽…": "UI Component Kit…",
+    "Azu UI 元件預覽": "Azu UI Component Kit",
+    "測試提示": "Test Toast",
+    "開啟彈窗": "Open Modal",
+    "色彩與階層 Tokens": "Color & Elevation Tokens",
+    "按鈕與徽章": "Buttons & Badges",
+    "主要按鈕": "Primary",
+    "次要按鈕": "Secondary",
+    "危險操作": "Danger",
+    "幽靈": "Ghost",
+    "停用": "Disabled",
+    "已選篩選": "Active Filter",
+    "一般標籤": "Default Chip",
+    "輸入框、勾選與開關": "Inputs, Checkboxes & Switches",
+    "標準文字框與自動長高輸入列": "Standard Input & Auto-Resize Input Box",
+    "輸入內容自動調整高度...": "Type to auto-resize...",
+    "支援狀態發光圖示與字數顯示": "Supports status glow icon and character counter",
+    "標準勾選": "Checkbox",
+    "膠囊切換": "Toggle Pill",
+    "滑動開關": "Switch",
+    "頁籤、下拉選單與可搜尋清單": "Tabs, Menus & Searchable Picker",
+    "操作選單 ▾": "Actions ▾",
+    "新增項目": "Add Item",
+    "複製內容": "Copy Content",
+    "可收合區塊與提示條": "Collapsible Panels & Banners",
+    "成功：所有共用樣式已由 base_ui.css 統一提供。": "OK: shared styles are served centrally from base_ui.css.",
+    "提醒：切到淺色主題也能維持一致對比。": "Note: contrast stays consistent in light theme.",
+    "可收合設定面板": "Collapsible Settings Panel",
+    "2 選項": "2 options",
+    "展開內容自動套用統一邊框與內距。": "Expanded body inherits unified borders and padding.",
+    "側欄分割、拖曳分隔線與積木卡片": "Sidebar Split, Splitter & Block Cards",
+    "清單": "List",
+    "追蹤": "Tracking",
+    "側欄獨立捲動區": "Independent sidebar scroll area",
+    "拖曳調整寬度": "Drag to resize",
+    "標準化積木卡片與拖放區樣式": "Standardized block card and drop-zone styles",
+    "可排序資料表格": "Sortable Data Table",
+    "元件類別": "Component Class",
+    "所屬層級": "CSS Layer",
+    "標準彈窗範例": "Standard Modal Sample",
+    "標準 Toast 提示運作正常": "Standard toast notification works",
+    "(無項目)": "(No items)",
+    "無符合項目": "No matching items",
+    "搜尋...": "Search...",
+    "共用的": "Shared",
+    "與": "and",
+    "自動適配深／淺色主題與焦點層級。": "automatically adapt to dark/light themes and modal layering.",
+    "從目標專案讀取 .repo_guard.json": "Load .repo_guard.json from the target repository",
+    "儲存為目標專案 .repo_guard.json（本機與 CI 共用）": "Save as target repository .repo_guard.json (shared by local & CI)",
+    "已設定的禁用檔名規則": "Configured forbidden filename patterns",
+    "支援萬用字元": "Supports wildcards",
+    "（不分大小寫）：檔名如": "(case-insensitive): filename like",
+    "；路徑如": "; path like",
+    "；資料夾前綴如": "; folder prefix like",
+    "修改禁用規則": "Edit forbidden pattern",
+    "選擇新日誌 Markdown 結構（Flat 單層或 Scoped 雙層分組）": "Choose Markdown layout for the new log (Flat single-level or Scoped dual-level)",
+    "單層 Flat": "Flat (Single)",
+    "雙層 Scoped": "Scoped (Dual)",
+    "已依標準順序整理各分組 H3 小節": "Sorted H3 subsections across all scopes in canonical order",
+    "請輸入新分組 (Scope) 名稱：": "Enter new scope name:",
+    "已轉換為雙層 Scoped 分組格式": "Converted to dual-level Scoped format",
+    "每個 Scope 至少需保留 1 個 H3 小節以維持 Scoped 格式": "Each scope must keep at least one H3 subsection to preserve Scoped format",
+    "選填前言或 # [FEATURE] 本次更新摘要...": "Optional preamble or # [FEATURE] release summary...",
+    "新增一個 ## Scope 分組": "Add a new ## Scope group",
+    "+ 新增分組": "+ Add Scope",
+    "拖曳調整 Scope 分組順序": "Drag to reorder scope groups",
+    "Scope 名稱": "Scope name",
+    "頁籤名稱與條目數": "Tab label and item count",
+    "在此分組新增或跳轉至 ### 小節": "Insert or jump to a ### subsection in this scope",
+    "+ 小節…": "+ Section…",
+    "依標準順序整理此分組的 H3 小節": "Sort H3 subsections in this scope in canonical order",
+    "整理 H3": "Sort H3",
+    "刪除此 Scope 分組": "Delete this scope group",
+    "尚無 H2 分類小節，請從上方「## 插入小節」清單選擇新增，或建立雙層 Scoped 分組。": "No H2 category sections yet. Use the \"## Insert section\" menu above or create a dual-level Scoped group.",
+    "+ 新增分組 (Scope)": "+ Add Scope",
+    "將目前日誌升格為雙層 Scoped 分組格式": "Upgrade this log to dual-level Scoped format",
+    "新增 ## Scope 分組（雙層 Scoped Changelog 格式）": "Add a ## Scope group (dual-level Scoped Changelog format)",
+    "拖曳調整 H3 小節順序（可跨分組）": "Drag to reorder H3 subsection (supports cross-scope move)",
+    "刪除此 H3 小節": "Delete this H3 subsection",
+    "前端": "Frontend",
+    "工具與建置": "Tooling & Build",
+    "文件": "Docs",
+    "將各分組的 ### H3 小節依標準順序自動重排": "Sort ### H3 subsections across all scopes in canonical order",
+    "Hub 固定功能按鈕": "Hub pinned actions",
+    "完全展開": "Expand Full",
+    "收合高度": "Collapse Height",
+    "備份與還原": "Backups & Restore",
+    "預覽載入失敗": "Preview failed to load",
+    "無法預覽橫幅網址": "Banner URL preview unavailable",
+    "Release 資產與 .gitattributes 打包控管": "Release Assets & .gitattributes Bundle Control",
+    "附加 GitHub 自動產生 Notes": "Append GitHub auto-generated release notes",
+    "產生並上傳 SHA256SUMS.txt": "Generate and upload SHA256SUMS.txt",
+    "手動觸發支援指定 Tag 重建／補傳資產 (tag_override)": "Allow manual tag override to rebuild/re-upload assets (tag_override)",
+    "額外上傳資產 Glob (asset_files，逗號或換行分隔)": "Extra asset file globs (asset_files, comma or newline separated)",
+    "管理 .gitattributes 的 export-ignore 區塊（保留既有換行設定）": "Manage .gitattributes export-ignore block (preserves existing EOL rules)",
+    "載入現有規則": "Load existing rules",
+    "export-ignore 排除路徑（一行一個）": "export-ignore excluded paths (one per line)",
+    "產生 .release_bundle.json 自訂 Release ZIP 打包設定": "Generate .release_bundle.json for custom Release ZIP packaging",
+    "ZIP 檔名模板 (zip_name)": "ZIP filename template (zip_name)",
+    "包裝在頂層同名資料夾 (wrap_root_dir)": "Wrap inside top-level folder (wrap_root_dir)",
+    "自動寫入 version.json": "Auto-include version.json",
+    "包含路徑 (include_paths，留空表示全專案)": "Include paths (include_paths; blank = whole repo)",
+    "排除規則 (exclude_globs，一行一個)": "Exclude globs (exclude_globs, one per line)",
+    "依照上方規則模擬目標專案的匯出與排除檔案清單": "Simulate exported and excluded files on the target repository",
+    "預覽匯出／排除檔案": "Preview exported / excluded files",
+    "目標專案尚無 export-ignore 規則": "No export-ignore rules found in target .gitattributes",
+    "正在掃描專案檔案…": "Scanning repository files…",
+    "檢視排除清單": "View excluded files",
+    "檢視打包清單": "View bundled files",
+    "已達掃描上限，僅顯示部分結果": "Scan limit reached; partial preview shown",
+    "（無）": "(none)",
+    "thread_id（純數字，選填）": "thread_id (numeric, optional)",
+    "thread_name（論壇頻道標題，選填）": "thread_name (Forum thread title, optional)",
+    "silent_tags（靜音狀態標籤，逗號分隔）": "silent_tags (silent status tags, comma-separated)",
+    "預覽版分流至 PRERELEASE_DISCORD_WEBHOOK": "Route prereleases to PRERELEASE_DISCORD_WEBHOOK",
+    "強制靜音推播 (flags: 4096)": "Force silent notification (flags: 4096)",
+    "自動附加 Release 附檔清單、大小與下載連結": "Auto-attach Release asset list, sizes & download links",
+    "建置後在乾淨 venv 執行 smoke_import": "Run smoke_import in a clean venv after build",
+    "加入手動 TestPyPI 預覽發布工作": "Add manual TestPyPI preview publish job",
+    "僅建置與檢查，略過部署 (dry_run)": "Build and check only, skip deploy (dry_run)",
+    "輸出網站健康與大小摘要報告": "Write site health & size summary report",
+    "掃描圖片 EXIF／GPS (check_exif)": "Scan images for EXIF/GPS (check_exif)",
+    "EXIF 檢出視為失敗 (strict_exif)": "Fail on detected EXIF (strict_exif)",
+    "檢查大型未轉檔 WebP (check_webp)": "Check large un-converted WebP (check_webp)",
+    "超標圖片視為失敗 (strict_webp)": "Fail on oversized pending images (strict_webp)",
+    "webp_warn_kb（KiB 門檻，預設 500）": "webp_warn_kb (KiB threshold, default 500)",
+    "必要輸出檔 (required_site_files)": "Required output files (required_site_files)",
+    "部署成功後推播網址至 Discord": "Notify Discord with live URL after deploy",
+    "失敗告警至 ALERT_DISCORD_WEBHOOK": "Alert failures to ALERT_DISCORD_WEBHOOK",
+    "python_versions 矩陣（選填）": "python_versions matrix (optional)",
+    "os_list 矩陣（選填）": "os_list matrix (optional)",
+    "timeout_minutes（預設 10）": "timeout_minutes (default 10)",
+    "paths-ignore（逗號分隔，選填）": "paths-ignore (comma-separated, optional)",
+    "執行 ruff check 檢查 (run_ruff)": "Run ruff check linter (run_ruff)",
+    "執行 pip-audit 漏洞掃描": "Run pip-audit vulnerability scan",
+    "CI 失敗告警至 ALERT_DISCORD_WEBHOOK": "Alert CI failures to ALERT_DISCORD_WEBHOOK",
+    "內建打包腳本": "Built-in bundle script",
+    "檢視參考規則": "View reference rules",
+    "隱藏參考規則": "Hide reference rules",
+    "參考預覽": "Reference preview",
+    "自動啟用": "Auto-enabled",
+    "尚未設定任何 Release 資產（asset_files 或 .release_bundle.json），CI 將略過 SHA256SUMS.txt。": "No Release assets configured (asset_files or .release_bundle.json); CI will skip SHA256SUMS.txt.",
+    "靜音推播 (flags: 4096)": "Silent (flags: 4096)",
+    "預覽版分流頻道": "Prerelease channel",
+    "已啟用預覽版雙頻道": "Dual-channel prerelease",
+    "已指定 thread_id，Discord 將略過此欄": "Ignored when thread_id is set",
+    "檢查並寫入設定檔（含 .github/workflows/）": "Review & Write Config & Workflow Files",
+    "檢查並寫入專案設定檔": "Review & Write Project Config Files"
   },
   "zh_to_en_patterns": [
     [
@@ -2326,6 +2513,94 @@
     [
       "^還原備份：(.+)$",
       "Restore backup: $1"
+    ],
+    [
+      "^(.+)\\s+\\[封存\\]$",
+      "$1 [Archived]"
+    ],
+    [
+      "^## 插入小節 \\((\\d+)\\) ▾$",
+      "## Sections ($1) ▾"
+    ],
+    [
+      "^自訂此專案：(.+)（可更改）$",
+      "Custom for $1 (Editable)"
+    ],
+    [
+      "^(\\d+) 個小節 · (\\d+) 筆項目$",
+      "$1 sections · $2 items"
+    ],
+    [
+      "^已選擇\\s+(.+)$",
+      "Selected $1"
+    ],
+    [
+      "^移除\\s+(.+)$",
+      "Remove $1"
+    ],
+    [
+      "^已新增分組「(.+)」$",
+      "Added scope \"$1\""
+    ],
+    [
+      "^已整理「(.+)」的 H3 小節$",
+      "Sorted H3 subsections in \"$1\""
+    ],
+    [
+      "^刪除「(.+)」後分組數將少於 2 個並轉為單層 Flat，確定嗎？$",
+      "Deleting \"$1\" leaves fewer than 2 scopes and reverts to Flat mode. Continue?"
+    ],
+    [
+      "^確定刪除分組「(.+)」（含 (\\d+) 筆條目）？$",
+      "Delete scope \"$1\" ($2 items)?"
+    ],
+    [
+      "^(\\d+) 個分組 · (\\d+) 個小節 · (\\d+) 筆項目$",
+      "$1 scopes · $2 sections · $3 blocks"
+    ],
+    [
+      "^已載入 (\\d+) 條 export-ignore 規則$",
+      "Loaded $1 export-ignore rule(s)"
+    ],
+    [
+      "^已掃描 (\\d+) 檔$",
+      "Scanned $1 file(s)"
+    ],
+    [
+      "^保留 (\\d+) 檔$",
+      "Keep $1"
+    ],
+    [
+      "^排除 (\\d+) 檔$",
+      "Exclude $1"
+    ],
+    [
+      "^打包 (\\d+) 檔$",
+      "Pack $1"
+    ],
+    [
+      "^（僅顯示前 (\\d+) 筆）$",
+      "(showing first $1)"
+    ],
+    [
+      "^已託管 (\\d+) 條$",
+      "Managed ($1)"
+    ],
+    [
+      "^已自動帶入 (\\d+) 條規則$",
+      "Auto-imported $1 rule(s)"
+    ],
+    [
+      "^已自 (.+) 自動帶入參考規則（勾選上方即產生 \\.release_bundle\\.json）$",
+      "Auto-filled reference rules from $1 (check above to generate .release_bundle.json)"
+    ],
+    [
+      "^討論串 #(\\d+)$",
+      "Thread #$1"
+    ],
+    [
+      "^論壇標題：(.+)$",
+      "Forum title: $1"
     ]
   ],
   "shared_ui_ja": {
@@ -2351,7 +2626,9 @@
     "status_modified": "変更",
     "status_deleted": "削除",
     "status_unchanged": "変更なし",
-    "diffSubtitle": "{count} ファイルに変更 (+{added} / -{removed})。キャンセルすると一時保存を維持します"
+    "diffSubtitle": "{count} ファイルに変更 (+{added} / -{removed})。キャンセルすると一時保存を維持します",
+    "guideToc": "目次",
+    "disconnectRetryFailed": "ローカルサーバーにまだ接続できません。準備ができたら再試行してください。"
   },
   "wizard_messages": {
     "zh-TW": {
@@ -2369,7 +2646,10 @@
       "obsolete_wf": "偵測到重複的舊版工作流（{files}），勾選覆寫後將自動備份並移除，改由統一的 release.yml 執行。",
       "dir_invalid": "目標資料夾無效。",
       "owner_repo_invalid": "owner_repo 格式須為 owner/repo（例如 AZUSTOCK/azu-workflows）。",
-      "dialog_title": "選擇要套用 Workflow 的目標專案資料夾"
+      "dialog_title": "選擇要套用 Workflow 的目標專案資料夾",
+      "thread_invalid": "thread_id 必須為 15–22 位純數字的 Discord Thread ID。",
+      "timeout_invalid": "timeout_minutes 必須為 1 到 360 之間的整數。",
+      "webp_kb_invalid": "webp_warn_kb 必須為正整數（KiB）。"
     },
     "ja": {
       "no_wf": "少なくとも1つのワークフローを選択してください。",
@@ -2386,7 +2666,10 @@
       "obsolete_wf": "重複する旧ワークフロー（{files}）を検出しました。上書き時にバックアップして削除し、統合 release.yml に移行します。",
       "dir_invalid": "対象フォルダが無効です。",
       "owner_repo_invalid": "owner_repo は owner/repo 形式で指定してください（例: AZUSTOCK/azu-workflows）。",
-      "dialog_title": "ワークフローを適用する対象リポジトリを選択"
+      "dialog_title": "ワークフローを適用する対象リポジトリを選択",
+      "thread_invalid": "thread_id は 15〜22 桁の数字の Discord Thread ID を指定してください。",
+      "timeout_invalid": "timeout_minutes は 1〜360 の整数で指定してください。",
+      "webp_kb_invalid": "webp_warn_kb は正の整数（KiB）で指定してください。"
     }
   },
   "shared_lib_messages": [
@@ -3236,7 +3519,28 @@
     "Image Crop & Resize": "圖片裁切與尺寸",
     "WebP Converter": "WebP 轉檔",
     "Shared UI": "共用 UI",
-    "Other": "其他"
+    "Other": "其他",
+    "Logs & Tracking": "日誌與追蹤",
+    "Metadata": "版本中繼資料",
+    "Hidden Draft": "隱藏草稿",
+    "Sort H2": "整理 H2",
+    "Custom Sections…": "自訂小節…",
+    "(No local logs)": "(尚無本機日誌)",
+    "[Archived]": "[封存]",
+    "Write Snapshot…": "產出版本快照…",
+    "Rename": "改名",
+    "Rename current version": "重命名目前版本",
+    "Active Versions": "活躍版本",
+    "Filter versions...": "搜尋版本號...",
+    "UI Component Kit…": "UI 元件預覽…",
+    "Azu UI Component Kit": "Azu UI 元件預覽",
+    "(No items)": "(無項目)",
+    "No matching items": "無符合項目",
+    "Collapse": "收合",
+    "Expand": "展開",
+    "Search...": "搜尋...",
+    "Expand Full": "完全展開",
+    "Collapse Height": "收合高度"
   },
   "en_to_ja": {
     "Quick switch tracked repo...": "追跡リポジトリを切替...",
@@ -3313,6 +3617,27 @@
     "Image Crop & Resize": "画像トリミング・リサイズ",
     "WebP Converter": "WebP 変換",
     "Shared UI": "共通 UI",
-    "Other": "その他"
+    "Other": "その他",
+    "Logs & Tracking": "ログ＆追跡",
+    "Metadata": "メタデータ",
+    "Hidden Draft": "非公開下書き",
+    "Sort H2": "H2 並替",
+    "Custom Sections…": "セクション設定…",
+    "(No local logs)": "(ローカルログなし)",
+    "[Archived]": "[アーカイブ]",
+    "Write Snapshot…": "スナップショット作成…",
+    "Rename": "名前変更",
+    "Rename current version": "現在のバージョン名を変更",
+    "Active Versions": "アクティブ版",
+    "Filter versions...": "バージョンを検索...",
+    "UI Component Kit…": "UI コンポーネント一覧…",
+    "Azu UI Component Kit": "Azu UI コンポーネント一覧",
+    "(No items)": "(項目なし)",
+    "No matching items": "一致する項目がありません",
+    "Collapse": "折りたたむ",
+    "Expand": "展開",
+    "Search...": "検索...",
+    "Expand Full": "すべて表示",
+    "Collapse Height": "高さを戻す"
   }
 }

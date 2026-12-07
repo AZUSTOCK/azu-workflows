@@ -36,6 +36,7 @@
     "allow_plain_text_tag": true,
     "include_bullets": false,
     "max_bullets": 5,
+    "scoped_mode": "scope_fields",
     "mention_tags": [
       "MAJOR",
       "HOTFIX"

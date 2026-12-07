@@ -49,7 +49,11 @@ def build_copyright_exif(
     artist_s = str(artist or "").strip()
     year = datetime.now().year
     if copyright_template:
-        c_text = copyright_template.format(year=year, author=author_s or artist_s)
+        c_text = (
+            str(copyright_template)
+            .replace("{year}", str(year))
+            .replace("{author}", author_s or artist_s)
+        )
     elif author_s or artist_s:
         c_text = f"Copyright (c) {year} {author_s or artist_s}. All rights reserved."
     else:

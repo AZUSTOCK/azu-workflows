@@ -6,15 +6,7 @@
   <meta name="azu-base-ui" content="1" />
   <title>AZUSTOCK · EXIF &amp; Copyright Inspector</title>
   <style>
-    .wrap { max-width: 1220px; margin: 0 auto; padding: 14px 18px 28px; display: flex; flex-direction: column; gap: 12px; }
     .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 11px; padding: 12px 14px; }
-    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .stats { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-    .tbl-wrap { max-height: 64vh; min-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; margin-top: 10px; }
-    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-    th, td { padding: 7px 9px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
-    th { position: sticky; top: 0; background: var(--panel-2); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; z-index: 1; }
     .tag-list { display: flex; gap: 4px; flex-wrap: wrap; }
     .copy-meta { font-size: 11.5px; line-height: 1.45; word-break: break-word; }
     .copy-src { font-size: 10.5px; color: var(--muted); }
@@ -23,6 +15,7 @@
     .detail-box { width: min(780px, 96vw); max-height: 86vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
     .detail-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 16px; border-bottom: 1px solid var(--border); background: var(--panel-2); }
     .detail-body { overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+    .detail-body > * { flex-shrink: 0; }
     .detail-kv { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; font-size: 12.5px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
     .detail-kv .k { color: var(--muted); font-weight: 600; }
     .detail-preview { max-width: 100%; max-height: 220px; object-fit: contain; border-radius: 8px; border: 1px solid var(--border); background: var(--code-bg); display: none; }
@@ -30,16 +23,16 @@
   </style>
 </head>
 <body>
-<div class="wrap">
+<div class="azu-scanner-wrap">
   <div class="top-bar">
-    <div class="row">
+    <div class="azu-row">
       <h1 style="margin:0;font-size:18px;display:flex;align-items:center;gap:8px;">
         <span data-svg="info"></span>
         <span>圖片 EXIF 與版權檢查工具</span>
       </h1>
       <span id="toolVersionPill" class="azu-pill">工具 …</span>
     </div>
-    <div class="row">
+    <div class="azu-row">
       <button type="button" id="stripSelBtn" class="azu-btn danger" disabled><span data-svg="trash"></span><span>清理已勾選 EXIF</span></button>
       <button type="button" id="scanBtn" class="azu-btn primary"><span data-svg="refresh"></span><span>開始掃描圖片</span></button>
     </div>
@@ -47,8 +40,8 @@
 
   <div id="pilWarn" class="azu-warn-banner">目前 Python 環境尚未安裝 Pillow，僅可唯讀掃描；請執行 pip install -r requirements-optional.txt 後再清理 EXIF。</div>
 
-  <div class="card">
-    <div class="row">
+  <div class="azu-card">
+    <div class="azu-row">
       <select id="repoSelect" class="azu-input" style="width:auto;max-width:200px;display:none;" aria-label="快速切換已追蹤專案"></select>
       <input id="targetDir" class="azu-input" style="flex:1;min-width:240px;" placeholder="輸入要掃描圖片的專案或資料夾路徑…" />
       <button type="button" class="azu-btn small" id="browseDirBtn" style="white-space:nowrap;display:inline-flex;align-items:center;gap:5px;"><span data-svg="folder"></span><span>選擇資料夾…</span></button>
@@ -62,16 +55,19 @@
         <option value="clean">僅顯示乾淨圖片</option>
       </select>
     </div>
-    <div class="row" style="margin-top:8px;justify-content:space-between;">
+    <div class="azu-row" style="margin-top:8px;justify-content:space-between;">
       <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-soft);cursor:pointer;">
         <input type="checkbox" id="preserveCopyCb" />
         <span>清理時保留作者／版權簽章</span>
       </label>
       <span style="font-size:11.5px;color:var(--muted);">支援 JPEG／PNG／WebP／SVG（含 UTF-16LE XPAuthor／XPComment、PNG 文字欄位與 XMP／SVG Dublin Core）。</span>
     </div>
-    <div id="statsRow" class="stats"></div>
-    <div class="tbl-wrap">
-      <table>
+    <div class="azu-row" style="justify-content:space-between;align-items:center;margin-top:8px;">
+      <div id="statsRow" class="azu-stats" style="margin-top:0;flex:1;"></div>
+      <button type="button" class="azu-btn small" id="tblExpandBtn" style="white-space:nowrap;">完全展開</button>
+    </div>
+    <div class="azu-table-wrap" id="resultTblWrap">
+      <table class="azu-table">
         <thead>
           <tr>
             <th style="width:32px;"><input type="checkbox" id="chkAll" /></th>
@@ -146,13 +142,13 @@ function openDetail(item) {
   const ex = item.exif_entries || [];
   document.getElementById('detExifWrap').innerHTML = ex.length
     ? `<div style="font-size:12px;font-weight:600;margin-bottom:5px;color:var(--text-soft);">${esc(_tr('EXIF 欄位'))} (${ex.length})</div>
-       <table style="border:1px solid var(--border);"><thead><tr><th style="width:70px;">Tag</th><th style="width:180px;">Name</th><th>Value</th></tr></thead>
+       <table class="azu-table" style="border:1px solid var(--border);"><thead><tr><th style="width:70px;">Tag</th><th style="width:180px;">Name</th><th>Value</th></tr></thead>
        <tbody>${ex.map(e => `<tr><td><code>${esc(e.tag)}</code></td><td>${esc(e.name)}</td><td style="word-break:break-all;">${esc(e.value)}</td></tr>`).join('')}</tbody></table>`
     : '';
   const tf = item.text_fields || [];
   document.getElementById('detTextWrap').innerHTML = tf.length
     ? `<div style="font-size:12px;font-weight:600;margin-bottom:5px;color:var(--text-soft);">${esc(_tr('文字中繼欄位'))} (${tf.length})</div>
-       <table style="border:1px solid var(--border);"><thead><tr><th style="width:180px;">Field</th><th>Value</th></tr></thead>
+       <table class="azu-table" style="border:1px solid var(--border);"><thead><tr><th style="width:180px;">Field</th><th>Value</th></tr></thead>
        <tbody>${tf.map(f => `<tr><td><code>${esc(f.name)}</code></td><td style="word-break:break-all;">${esc(f.value)}</td></tr>`).join('')}</tbody></table>`
     : '';
   modal.classList.add('show');
@@ -289,26 +285,26 @@ document.getElementById('exifDetailModal').addEventListener('click', (e) => {
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') document.getElementById('exifDetailModal').classList.remove('show');
 });
-document.getElementById('targetDir').addEventListener('keydown', (e) => { if (e.key === 'Enter') runScan(); });
+document.getElementById('targetDir').addEventListener('keydown', (e) => { if (window.azuIsPlainEnter(e)) runScan(); });
 
 document.addEventListener('DOMContentLoaded', async () => {
   try {
-    const r = await fetch('/api/exif/default-root');
-    if (r.ok) {
-      const d = await r.json();
-      if (d.target_dir) document.getElementById('targetDir').value = d.target_dir;
-      state.hasPil = !!d.has_pil;
-      syncPilWarn();
-    }
+    const d = await window.azuFetch('/api/exif/default-root', { label: false, silent: true });
+    if (d.target_dir) document.getElementById('targetDir').value = d.target_dir;
+    state.hasPil = !!d.has_pil;
+    syncPilWarn();
   } catch (_) {}
   if (window.azuPopulateRepoSelect) {
     await window.azuPopulateRepoSelect(document.getElementById('repoSelect'), document.getElementById('targetDir'), () => runScan());
   }
   if (window.azuBindTableSort) {
-    window.azuBindTableSort(document.querySelector('.tbl-wrap table'), state.sort, () => renderList());
+    window.azuBindTableSort(document.querySelector('.azu-table-wrap table'), state.sort, () => renderList());
   }
 });
 
+if (window.azuBindExpandToggle) {
+  window.azuBindExpandToggle({ btn: 'tblExpandBtn', target: 'resultTblWrap', labelExpand: '完全展開', labelCollapse: '收合高度' });
+}
 if (window.azuBindBrowseFolder) {
   window.azuBindBrowseFolder(
     document.getElementById('browseDirBtn'),

@@ -69,3 +69,17 @@ This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embe
 - Supports three consumption modes: **`bridge`** (drop-in `azu_bridge.py` dynamic isolated loading), **`vendor`** (direct file/ZIP download with schema v2 `manifest.json`), and **`hybrid`** (local dynamic bridge first with vendored offline fallback).
 - Supports custom `path_map` mappings, local-modification detection, `orphaned_files` warnings with backup-first cleanup (`.azu-backups/shared_lib_*`), and batch sync that preserves per-repo `packs` while skipping pure `bridge` repos.
 - CLI / GUI: `python -m tools.shared_lib [catalog | download <ids> -o <out> | inspect <dir> | sync <dir> [--dry-run] [--remove-orphans]]`.
+
+## 4. Workflow Extensions & Release Bundle Controls
+
+- **Release Assets & `.gitattributes` Control** (`init_workflow` Step 3 -> *Release Assets & .gitattributes Bundle Control*):
+  - Manage `.gitattributes` `export-ignore` rules inside a marked block (preserving existing EOL settings) and preview kept vs. excluded files via **Preview exported / excluded files**.
+  - Existing hand-written `.gitattributes` rules and built-in `scripts/build_release_bundle.py` constants are **auto-imported** as reference rules when selecting or loading a repository, staying unmanaged until explicitly checked so tracked repos are never falsely marked outdated.
+  - Generate **`.release_bundle.json`** for generic Release ZIP packaging (`zip_name`, `include_paths`, `exclude_globs`, `wrap_root_dir`, `version_json`, `sha256`), attach extra `asset_files` globs, append `generate_release_notes`, emit **`SHA256SUMS.txt`**, or pass **`tag_override`** on `workflow_dispatch` to rebuild/re-upload assets for a specific tag.
+- **GitHub Pages Gates** (`reusable-pages-deploy.yml`):
+  - Optional `dry_run` preview mode, **`site_health_check`** (checks `index.html`, `404.html`, `CNAME`, `robots.txt`, `sitemap.xml`, file count, total size, and top 5 largest files into `$GITHUB_STEP_SUMMARY`), `required_site_files`, EXIF/GPS gate (`check_exif` / `strict_exif` — preserves copyright-only `Artist`/`Copyright` tags by default), and large un-converted image gate (`check_webp` / `webp_warn_kb` / `strict_webp`, excluding `publish_dir` from double-counting).
+- **Python CI & PyPI** (`reusable-python-ci.yml` / `reusable-pypi-publish.yml`):
+  - Supports `python_versions` and `os_list` matrices (cross-platform `compileall` exclude regex), configurable `timeout_minutes`, `paths-ignore`, optional `run_ruff` / `run_pip_audit`, isolated-venv wheel **`smoke_import`**, and manual **`TestPyPI`** preview publish (`publish-testpypi` job, `testpypi` environment).
+- **Discord Notifications & Alerts** (`reusable-discord-release.yml` & `scripts/discord_notify_event.py`):
+  - Route pre-releases automatically via optional **`PRERELEASE_DISCORD_WEBHOOK`**, post into existing threads (`thread_id`) or Forum channels (`thread_name`), send silent notifications (`suppress_notifications` or `silent_tags`, Discord `flags: 4096`), and auto-attach Release asset lists (`include_assets`).
+  - Enable `alert_on_failure` with **`ALERT_DISCORD_WEBHOOK`** for CI/Pages failure alerts, and `notify_pages_deploy` with `DISCORD_WEBHOOK` to post the live Pages URL after deploy.

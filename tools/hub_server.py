@@ -199,7 +199,7 @@ def start_hub_subproc_tool(tool_id: str, *, root_dir: Path = ROOT_DIR, config_pa
                 tail_lines.append(line.rstrip())
                 if len(tail_lines) > 25:
                     del tail_lines[:-25]
-        except Exception:
+        except (OSError, ValueError):
             pass
 
     threading.Thread(target=_drain_stdout, daemon=True).start()
@@ -451,7 +451,7 @@ def discover_python_envs(root_dir: Path | None = None, check_packages: list[str]
                     m = re.search(r"([A-Za-z]:\\[^\r\n]+?python\.exe)", line, re.I)
                     if m:
                         _add(m.group(1))
-        except Exception:
+        except (OSError, subprocess.SubprocessError):
             pass
         try:
             wh = subprocess.run(
@@ -468,7 +468,7 @@ def discover_python_envs(root_dir: Path | None = None, check_packages: list[str]
                 for line in (wh.stdout or "").splitlines():
                     if "WindowsApps" not in line:
                         _add(line.strip())
-        except Exception:
+        except (OSError, subprocess.SubprocessError):
             pass
 
     clean_pkgs = [str(p).strip() for p in (check_packages or []) if _RE_SAFE_PKG.match(str(p or "").strip())]
@@ -509,7 +509,7 @@ def discover_python_envs(root_dir: Path | None = None, check_packages: list[str]
                 "missing": missing,
                 "has_all": len(missing) == 0,
             })
-        except Exception:
+        except (OSError, subprocess.SubprocessError, ValueError):
             continue
     return results
 
@@ -831,16 +831,18 @@ def delete_repo_backups(root_dir: Path, rel_paths: list[str], *, use_trash: bool
     root = Path(root_dir).resolve()
     allowed_roots = _discover_backup_roots(root)
     valid_targets: list[tuple[Path, int]] = []
+    seen_targets: set[Path] = set()
     for rel in (rel_paths or []):
         if not isinstance(rel, str) or not rel.strip():
             continue
         target = (root / rel.strip()).resolve()
-        if target in allowed_roots or target == root:
+        if target in seen_targets or target in allowed_roots or target == root:
             continue
         if not any(target.is_relative_to(ar) for ar in allowed_roots):
             continue
         if not target.exists():
             continue
+        seen_targets.add(target)
         try:
             _, sz, _ = _entry_stats(target)
         except OSError:

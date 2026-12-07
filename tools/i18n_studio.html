@@ -6,7 +6,7 @@
   <meta name="azu-base-ui" content="1" />
   <title>AZUSTOCK · i18n Studio</title>
   <style>
-    .wrap { max-width: 1180px; margin: 0 auto; padding: 14px 18px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .wrap { max-width: 1520px; margin: 0 auto; padding: 14px 18px 28px; display: flex; flex-direction: column; gap: 12px; }
     .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
     .top-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -17,7 +17,8 @@
     .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
     .tab-btn { padding: 5px 11px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; }
     .tab-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-    .tbl-wrap { max-height: 56vh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+    .tbl-wrap { max-height: 68vh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+    .tbl-wrap.expanded { max-height: none; overflow-y: visible; }
     table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
     th, td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
     th { position: sticky; top: 0; background: var(--panel-2); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; z-index: 1; }
@@ -25,12 +26,13 @@
     td input:focus { outline: none; border-color: var(--accent); }
     .miss-panel { display: none; margin-top: 8px; padding: 10px; border-radius: 8px; border: 1px solid var(--warn-border); background: var(--warn-soft); }
     .miss-panel.show { display: block; }
-    .miss-list { display: flex; flex-direction: column; gap: 6px; max-height: 200px; overflow: auto; margin-top: 8px; }
+    .miss-list { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow: auto; margin-top: 8px; }
+    .miss-list > * { flex-shrink: 0; }
     .miss-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); font-size: 12px; }
     .dirty-pill { display: none; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn-border); font-weight: 600; }
     .dirty-pill.show { display: inline-flex; }
     .row-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-    .choice-badge, .tester-help { color: var(--muted); font-size: 12px; }
+    .tester-help { color: var(--muted); font-size: 12px; }
     .tester-help { margin: 6px 0 0; }
     #defaultDialog { max-width: min(420px, 90vw); background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
     #defaultDialog::backdrop { background: rgba(0,0,0,.55); }
@@ -130,11 +132,14 @@
         <button type="button" class="tab-btn" data-tab="shared_ui_zh">共用元件 (zh-Hant)</button>
         <button type="button" class="tab-btn" data-tab="shared_ui_ja">共用元件 (ja)</button>
       </div>
-      <span style="position:relative;display:inline-flex;align-items:center;"><span class="ico-svg" data-svg="search" style="position:absolute;left:10px;width:14px;height:14px;color:var(--muted);pointer-events:none;display:inline-flex;align-items:center;"></span><input id="searchInput" class="azu-input" style="width:270px;padding-left:32px;" placeholder="搜尋原文、譯文或規則…" /></span>
+      <div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="azu-btn small" id="tblExpandBtn">完全展開</button>
+        <span style="position:relative;display:inline-flex;align-items:center;"><span class="ico-svg" data-svg="search" style="position:absolute;left:10px;width:14px;height:14px;color:var(--muted);pointer-events:none;display:inline-flex;align-items:center;"></span><input id="searchInput" class="azu-input" style="width:270px;padding-left:32px;" placeholder="搜尋原文、譯文或規則…" /></span>
+      </div>
     </div>
     <div id="comparePairBar" class="tool-filter-bar" style="justify-content:space-between;background:rgba(15,23,42,.55);"><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);font-weight:600;">語言對照：</span><select id="cmpLeftLang" class="azu-input" style="width:auto;padding:4px 10px;font-size:12px;"></select><span style="color:var(--muted);font-weight:700;">⇄</span><select id="cmpRightLang" class="azu-input" style="width:auto;padding:4px 10px;font-size:12px;"></select></div><span style="font-size:11.5px;color:var(--muted);">預設替代層級：EN → ZH → JA（留空自動沿用上層）</span></div>
     <div id="toolFilterBar" class="tool-filter-bar"></div>
-    <div class="tbl-wrap">
+    <div class="tbl-wrap" id="dictTblWrap">
       <table>
         <thead>
           <tr>
@@ -699,7 +704,7 @@ byId('keepEn').onclick = () => finishChoice('en');
 byId('cancelDefault').onclick = () => finishChoice(null);
 byId('defaultDialog').onclose = () => { pendingChoice = null; };
 document.addEventListener('keydown', e => {
-  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing || byId('defaultDialog').open) return;
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || window.azuIsComposing(e) || byId('defaultDialog').open) return;
   if (e.target.closest?.('input,textarea,[contenteditable="true"]')) return;
   const key = e.key.toLowerCase();
   if (key === 'z' || key === 'y') {
@@ -737,7 +742,7 @@ if (_polSel) {
 const _locBtn = byId('testerLocateBtn');
 if (_locBtn) _locBtn.onclick = () => locateMatchedRow(_lastTesterMatch);
 const _tInp = byId('testerInput');
-if (_tInp) _tInp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); runTester(true); } });
+if (_tInp) _tInp.addEventListener('keydown', (e) => { if (window.azuIsPlainEnter(e)) { e.preventDefault(); runTester(true); } });
 
 
 
@@ -842,6 +847,9 @@ if (byId('addLocaleBtn')) {
     renderTable();
     toast(`已新增語言「${code}」（預設全留空，依 EN → ZH → JA 自動回退），按儲存即可寫入`);
   });
+}
+if (window.azuBindExpandToggle) {
+  window.azuBindExpandToggle({ btn: 'tblExpandBtn', target: 'dictTblWrap', labelExpand: '完全展開', labelCollapse: '收合高度' });
 }
 
 </script>

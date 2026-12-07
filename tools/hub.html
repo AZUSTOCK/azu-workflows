@@ -5,13 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Azu-Workflows Tools Hub</title>
   <style>
-    :root { --nav-bg: #070d1a; --card-sel: #0f1a2f; }
-    [data-theme="light"] { --nav-bg: #e2e8f0; --card-sel: #e0f2fe; }
-    * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) var(--scroll-track); }
-    *::-webkit-scrollbar { width: 9px; height: 9px; }
-    *::-webkit-scrollbar-track { background: var(--scroll-track); }
-    *::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; border: 2px solid var(--scroll-track); }
-    *::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
+    :root { --nav-bg: var(--code-bg); --card-sel: color-mix(in srgb, var(--panel-2) 82%, var(--accent) 18%); }
+    * { box-sizing: border-box; }
     html, body {
       margin: 0; height: 100%; overflow: hidden;
       background: var(--bg); color: var(--text);
@@ -21,8 +16,9 @@
     .hub-shell { display: flex; flex-direction: column; height: 100vh; }
     .nav-bar {
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      padding: 8px 14px; background: var(--nav-bg); border-bottom: 1px solid var(--border);
-      flex-wrap: wrap;
+      height: 52px; min-height: 52px; padding: 0 14px;
+      background: var(--nav-bg); border-bottom: 1px solid var(--border);
+      flex-wrap: nowrap;
     }
     .nav-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .brand { font-weight: 800; color: var(--accent); letter-spacing: 0.03em; margin-right: 6px; cursor: pointer; }
@@ -33,12 +29,12 @@
     }
     .btn:hover { border-color: var(--accent); }
     .btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-    .btn.primary { background: var(--accent); color: #020617; border-color: var(--accent); }
+    .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
     .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
-    .btn.run-btn { background: rgba(245, 213, 71, 0.14); border-color: rgba(245, 213, 71, 0.45); color: var(--accent-2); padding: 4px 10px; }
-    .btn.run-btn:hover { background: var(--accent-2); border-color: var(--accent-2); color: #020617; }
+    .btn.run-btn { background: var(--warn-soft); border-color: var(--warn-border); color: var(--accent-2); padding: 4px 10px; }
+    .btn.run-btn:hover { background: var(--accent-2); border-color: var(--accent-2); color: var(--accent-fg); }
     .btn.danger { border-color: var(--err-border); color: var(--err); }
-    .btn.danger:hover { background: var(--err); color: #fff; border-color: var(--err); }
+    .btn.danger:hover { background: var(--err); color: var(--accent-fg); border-color: var(--err); }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; pointer-events: none; }
     .q-close { margin-left: 3px; padding: 0 4px; border-radius: 4px; opacity: 0.7; }
     .q-close:hover { opacity: 1; background: var(--err-border); color: var(--err); }
@@ -105,12 +101,6 @@
     .card-foot button[data-action] { min-width: 58px; justify-content: center; }
     #hub-ver-pill { min-height: 22px; display: inline-flex; align-items: center; }
 
-    .ver-pill {
-      font-family: ui-monospace, Consolas, monospace; font-size: 11px; font-weight: 700;
-      padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border-accent);
-      background: var(--accent-soft); color: var(--accent); white-space: nowrap;
-    }
-    .ver-pill.dev { border-color: var(--warn-border); background: var(--warn-soft); color: var(--accent-2); }
     #hub-ver-pill { cursor: pointer; }
 
     /* CLI Console Box */
@@ -119,6 +109,7 @@
     .console-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border); font-size: 12px; }
     .console-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .console-pre { margin: 0; padding: 12px; max-height: 320px; overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; color: var(--text-soft); }
+    .console-pre.expanded { max-height: none; overflow-y: visible; }
 
     /* Keep-Alive Multi-Iframe Tool Stage */
     .tool-stage { flex: 1; display: none; position: relative; background: var(--bg); }
@@ -162,36 +153,33 @@
     .guide-modal-title-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
     .guide-select { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 5px 10px; font-size: 12.5px; font-weight: 600; max-width: 340px; cursor: pointer; }
     .guide-file-pill { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--accent); background: var(--accent-soft); border: 1px solid var(--border-accent); border-radius: 999px; padding: 2px 8px; }
-    .guide-modal-body { display: flex; flex: 1; min-height: 0; overflow: hidden; }
-    .guide-toc { width: 240px; flex-shrink: 0; overflow-y: auto; padding: 14px 12px; background: var(--nav-bg); border-right: 1px solid var(--border); }
-    .guide-toc-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-2); margin: 0 0 8px 6px; }
-    .guide-toc-item { display: block; width: 100%; text-align: left; background: none; border: none; color: var(--muted); font-size: 12px; line-height: 1.45; padding: 5px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .guide-toc-item:hover { background: rgba(148, 163, 184, 0.12); color: var(--text); }
-    .guide-toc-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-    .guide-toc-item.lvl-3 { padding-left: 18px; font-size: 11.5px; }
-    .guide-content { flex: 1; overflow-y: auto; padding: 22px 28px 40px; line-height: 1.7; }
-    .guide-content h1 { margin: 0 0 14px; font-size: 21px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
-    .guide-content h2 { margin: 24px 0 10px; font-size: 16.5px; color: var(--accent); scroll-margin-top: 12px; }
-    .guide-content h3 { margin: 18px 0 8px; font-size: 14.5px; color: var(--accent-2); scroll-margin-top: 12px; }
-    .guide-content code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: rgba(148, 163, 184, 0.14); color: var(--accent); padding: 1px 5px; border-radius: 4px; }
-    .guide-content pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; overflow-x: auto; margin: 10px 0; }
-    .guide-content pre code { background: none; padding: 0; color: var(--text-soft); }
-    .guide-content table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 12.5px; }
-    .guide-content th, .guide-content td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; }
-    .guide-content th { background: var(--panel-2); font-weight: 600; }
+    .guide-content { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 22px 28px 40px; }
     .ver-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-bottom: 16px; }
     .ver-table th, .ver-table td { border-bottom: 1px solid var(--border); padding: 7px 8px; text-align: left; }
     .ver-table th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
     #quick-switch-bar {
       flex: 1; min-width: 0; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none;
+      gap: 3px; padding: 0 2px; scroll-behavior: smooth;
     }
     #quick-switch-bar::-webkit-scrollbar { display: none; }
-    #quick-switch-bar .btn { flex: 0 0 auto; white-space: nowrap; }
+    #quick-switch-bar .btn {
+      flex: 0 0 auto; white-space: nowrap;
+      height: 28px; min-height: 28px; padding: 0 10px; border-radius: 7px;
+      background: transparent; border-color: transparent; color: var(--text-soft);
+      font-weight: 500;
+    }
+    #quick-switch-bar .btn:hover {
+      background: var(--panel-2); border-color: var(--border); color: var(--text);
+    }
+    #quick-switch-bar .btn.active {
+      background: var(--accent-soft); border-color: var(--border-accent); color: var(--accent);
+      font-weight: 700; box-shadow: inset 0 -2px 0 var(--accent);
+    }
     .digit-hud {
-      position: fixed; right: 20px; bottom: 20px; z-index: 950;
+      position: fixed; right: 20px; bottom: 20px; z-index: 2147483001;
       padding: 8px 14px; border-radius: 10px; background: var(--panel); border: 1px solid var(--accent);
       color: var(--accent); font: 700 13px/1.2 ui-monospace, Consolas, monospace;
-      box-shadow: 0 12px 30px rgba(0,0,0,.45); display: none;
+      box-shadow: 0 12px 30px rgba(0,0,0,.45); pointer-events: none; display: none;
     }
     .digit-hud.show { display: inline-flex; align-items: center; gap: 6px; }
     .cmd-palette-backdrop {
@@ -234,10 +222,33 @@
       text-align: left; cursor: pointer; font: 500 13px/1.3 system-ui, sans-serif;
     }
     .cmd-palette-item:hover, .cmd-palette-item.active { background: var(--accent-soft); color: var(--accent); }
-    .nav-bar { flex-wrap: nowrap !important; height: 50px; min-height: 50px; padding: 0 16px !important; }
-    .nav-bar > .nav-group:first-child { flex: 1; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
-    .nav-bar > .nav-group:last-child { flex: 0 0 auto; flex-wrap: nowrap; }
-    .nav-bar .btn { height: 30px; min-height: 30px; padding: 0 10px; line-height: 1; box-sizing: border-box; flex-shrink: 0; }
+    .nav-bar > .nav-group:first-child { flex: 1; min-width: 0; flex-wrap: nowrap; overflow: hidden; gap: 10px; }
+    .nav-bar > .nav-actions {
+      flex: 0 0 auto; flex-wrap: nowrap; gap: 6px;
+      padding-left: 11px; border-left: 1px solid var(--border-strong, var(--border));
+      position: relative;
+    }
+    .nav-bar .btn { height: 31px; min-height: 31px; padding: 0 11px; line-height: 1; box-sizing: border-box; flex-shrink: 0; }
+    .nav-actions > .btn,
+    .nav-actions .nav-menu-wrap > .btn {
+      background: var(--panel-2); border: 1px solid var(--border-strong, var(--border));
+      border-radius: 8px; box-shadow: 0 1px 2px rgba(0, 0, 0, .18);
+    }
+    .nav-actions > .btn:hover,
+    .nav-actions .nav-menu-wrap > .btn:hover {
+      background: var(--surface-hover, var(--panel)); border-color: var(--accent);
+    }
+    .nav-actions > .btn.danger {
+      background: var(--err-soft); border-color: var(--err-border); color: var(--err);
+    }
+    .nav-actions > .btn.danger:hover {
+      background: var(--err); border-color: var(--err); color: var(--accent-fg);
+    }
+    .nav-kbd {
+      font-size: 10.5px; font-family: var(--font-mono, ui-monospace, monospace);
+      color: var(--muted); background: var(--bg); border: 1px solid var(--border);
+      padding: 2px 5px; border-radius: 4px; line-height: 1; margin-left: 2px;
+    }
     .nav-bar .brand { height: 30px; display: inline-flex; align-items: center; padding: 0 6px; border-radius: 7px; flex-shrink: 0; }
     .nav-bar .kb-focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent) !important; }
     .nav-menu-wrap { position: relative; }
@@ -259,13 +270,33 @@
   .nav-menu-lbl { display: flex; align-items: center; gap: 6px; padding: 3px 9px; font-size: 11px; color: var(--muted); user-select: none; }
   .nav-menu-item .lang-chk { margin-left: auto; opacity: 0; font-weight: 700; color: var(--accent); }
   .nav-menu-item.active-lang .lang-chk { opacity: 1; }
-  .qs-wrap { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; gap: 3px; }
+  .qs-wrap {
+    position: relative; display: flex; align-items: center; flex: 1; min-width: 0; gap: 3px;
+    height: 36px; padding: 3px 4px; border-radius: 10px;
+    background: color-mix(in srgb, var(--bg) 86%, var(--panel) 14%);
+    border: 1px solid var(--border);
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, .24);
+    overflow: hidden;
+  }
+  .qs-wrap.can-prev #quick-switch-bar {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 100%);
+  }
+  .qs-wrap.can-next #quick-switch-bar {
+    -webkit-mask-image: linear-gradient(to left, transparent 0, #000 18px, #000 100%);
+    mask-image: linear-gradient(to left, transparent 0, #000 18px, #000 100%);
+  }
+  .qs-wrap.can-prev.can-next #quick-switch-bar {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+  }
   .qs-scroll-btn {
     display: none; flex: 0 0 auto; width: 22px; height: 26px; padding: 0; border-radius: 6px;
-    border: 1px solid var(--border); background: var(--panel); color: var(--muted);
-    cursor: pointer; align-items: center; justify-content: center; font-size: 13px; line-height: 1;
+    border: 1px solid var(--border-strong, var(--border)); background: var(--panel); color: var(--text-soft);
+    cursor: pointer; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; line-height: 1;
+    transition: border-color .13s ease, color .13s ease, background-color .13s ease;
   }
-  .qs-scroll-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .qs-scroll-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
   .qs-scroll-btn.show { display: inline-flex; }
   .tool-cat-bar { display: none; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
   .tool-cat-bar.show { display: flex; }
@@ -276,15 +307,24 @@
   }
   .cat-chip:hover { border-color: var(--accent); color: var(--text); }
   .cat-chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .cat-chip.kb-focus, .cat-chip:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px; border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
   .cat-chip-cnt { font-size: 10.5px; opacity: .78; }
   .tool-groups { display: flex; flex-direction: column; gap: 16px; }
   .tool-group-head {
     display: flex; align-items: center; gap: 7px; width: 100%; border: 0; background: transparent;
     color: var(--text-soft); font-size: 12px; font-weight: 700; letter-spacing: .02em;
-    padding: 2px 2px 6px; margin-bottom: 8px; border-bottom: 1px solid var(--border);
-    cursor: pointer; text-align: left;
+    padding: 4px 6px 6px; margin-bottom: 8px; border-bottom: 1px solid var(--border);
+    border-radius: 6px; cursor: pointer; text-align: left;
+    transition: color .13s ease, background-color .13s ease;
   }
   .tool-group-head:hover { color: var(--accent); }
+  .tool-group-head.kb-focus, .tool-group-head:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px; color: var(--accent);
+    background: var(--accent-soft);
+  }
   .tool-group-head .grp-chev { display: inline-flex; width: 12px; height: 12px; transition: transform .15s ease; transform: rotate(90deg); opacity: .75; }
   .tool-group.collapsed .tool-group-head .grp-chev { transform: rotate(0deg); }
   .tool-group.collapsed .grid { display: none; }
@@ -302,8 +342,8 @@
         <button type="button" id="qs-next" class="qs-scroll-btn" title="向右捲動工具列" aria-label="向右捲動">&rsaquo;</button>
       </div>
     </div>
-    <div class="nav-group">
-      <button type="button" id="cmd-palette-btn" class="btn" title="快速搜尋工具與指令 (Ctrl+K 或 /)"><span>快速跳轉</span><span style="opacity:.65;font-size:11px;font-family:ui-monospace,monospace;">Ctrl+K</span></button>
+    <div class="nav-group nav-actions" aria-label="Hub 固定功能按鈕">
+      <button type="button" id="cmd-palette-btn" class="btn" title="快速搜尋工具與指令 (Ctrl+K 或 /)"><span>快速跳轉</span><span class="nav-kbd">Ctrl+K</span></button>
       <div class="nav-menu-wrap" id="nav-menu-wrap">
         <button type="button" id="nav-menu-btn" class="btn" title="工具操作與外觀設定"><span>選單 ▾</span></button>
         <div class="nav-menu-dropdown" id="nav-menu-dropdown" role="menu">
@@ -315,6 +355,7 @@
           <div class="nav-menu-sep"></div>
           <button type="button" id="hub-theme-btn" class="nav-menu-item"><span class="ico-svg" data-svg="sun"></span><span>切換深／淺色</span></button>
           <button type="button" id="hub-palette-btn" class="nav-menu-item"><span class="ico-svg" data-svg="palette"></span><span>主題調色盤…</span></button>
+          <button type="button" id="hub-uikit-btn" class="nav-menu-item"><span class="ico-svg" data-svg="doc"></span><span>UI 元件預覽…</span></button>
           <button type="button" id="hub-check-update-btn" class="nav-menu-item"><span class="ico-svg" data-svg="refresh"></span><span>檢查版本更新</span></button>
           <button type="button" id="hub-backups-btn" class="nav-menu-item danger"><span class="ico-svg" data-svg="trash"></span><span>管理／移除本機備份…</span></button>
           <div class="nav-menu-sep" id="hub-wf-sep" style="display:none;"></div>
@@ -336,19 +377,19 @@
       <p class="hub-sub" id="hub-subtitle-text">載入工具中心設定中…</p>
 
       <div class="hub-tabs" id="hub-tabs" role="tablist">
-        <button type="button" class="hub-tab active" data-hub-tab="tools" role="tab" aria-selected="true">
+        <button type="button" class="hub-tab active" data-hub-tab="tools" role="tab" aria-selected="true" tabindex="0">
           <span class="ico-svg" data-svg="sparkle"></span><span>網頁互動工具</span><span class="hub-tab-count" id="tab-count-tools">0</span><span class="hub-tab-chev" data-svg="chevronRight"></span>
         </button>
-        <button type="button" class="hub-tab" data-hub-tab="tasks" role="tab" aria-selected="false">
+        <button type="button" class="hub-tab" data-hub-tab="tasks" role="tab" aria-selected="false" tabindex="-1">
           <span class="dot" id="tab-dot-tasks" style="display:none;"></span><span class="ico-svg" data-svg="refresh"></span><span>建置與驗證指令</span><span class="hub-tab-count" id="tab-count-tasks">0</span><span class="hub-tab-chev" data-svg="chevronRight"></span>
         </button>
-        <button type="button" class="hub-tab" data-hub-tab="guides" role="tab" aria-selected="false">
+        <button type="button" class="hub-tab" data-hub-tab="guides" role="tab" aria-selected="false" tabindex="-1">
           <span class="ico-svg" data-svg="book"></span><span>開發與協議指南</span><span class="hub-tab-count" id="tab-count-guides">0</span><span class="hub-tab-chev" data-svg="chevronRight"></span>
         </button>
       </div>
 
       <div class="hub-tab-panel active" id="tab-panel-tools" role="tabpanel">
-        <div id="tool-cat-bar" class="tool-cat-bar" role="group" aria-label="工具分類篩選"></div>
+        <div id="tool-cat-bar" class="tool-cat-bar" role="tablist" aria-label="工具分類篩選"></div>
         <div id="tools-grid" class="grid"><div style="grid-column:1/-1;padding:28px 16px;text-align:center;color:var(--muted);">正在載入工具清單與版本資訊<span class="loading-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></div></div>
       </div>
 
@@ -365,6 +406,7 @@
         </select>
         <button id="console-run-btn" class="btn run-btn" style="padding:3px 10px;font-size:11.5px;">執行</button>
               <button id="console-stop-btn" class="btn danger" style="padding:3px 9px;font-size:11.5px;display:none;">停止</button>
+              <button type="button" id="console-expand-btn" class="btn" style="padding:3px 8px;font-size:11px;">完全展開</button>
               <button id="console-copy-btn" class="btn" style="padding:3px 8px;font-size:11px;"><span class="ico-svg" data-svg="copy"></span>複製</button>
               <button id="console-clear-btn" class="btn" style="padding:3px 8px;font-size:11px;"><span class="ico-svg" data-svg="trash"></span>清除</button>
               <button id="console-close-btn" class="btn" style="padding:3px 8px;font-size:11px;">隱藏</button>
@@ -484,6 +526,9 @@ const hub = {
   statusLoaded: false,
   updateInfo: null,
   activeToolCat: 'all',
+  catFocusKey: 'all',
+  focusedGroupKey: '',
+  navFocusIdx: 0,
   collapsedCats: {},
   openedFrames: {},   // toolId -> { iframe, url, loaded }
   loadingTools: {},   // toolId -> true while starting subprocess or loading iframe
@@ -500,22 +545,18 @@ const hub = {
   pollTimer: null,
 };
 
-function esc(s) { return window.azuEsc ? window.azuEsc(s) : String(s == null ? '' : s); }
+function esc(s) { return window.azuEsc(s); }
 
 function hubToast(msg, isErr = false) {
+  const hud = document.getElementById('digit-hud');
+  if (hud) hud.classList.remove('show');
   if (window.azuToast) window.azuToast(msg, Boolean(isErr));
 }
 
 async function api(path, method = 'GET', body = null) {
-  const opts = { method, headers: {} };
-  if (method !== 'GET') {
-    opts.headers['Content-Type'] = 'application/json';
-    opts.body = JSON.stringify(body || {});
-  }
-  const res = await fetch(path, opts);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  return data;
+  const opts = { method, label: false, silent: true, checkOk: false };
+  if (method !== 'GET') opts.body = body || {};
+  return window.azuFetch(path, opts);
 }
 
 function getTheme() {
@@ -585,6 +626,7 @@ function renderQuickBar() {
     const isOpen = Boolean(rec);
     const dotCls = isLoading ? 'run' : (isOpen ? 'on' : '');
     const btn = document.createElement('button');
+    btn.type = 'button';
     btn.className = 'btn' + (t.id === hub.activeToolId ? ' active' : '');
     btn.innerHTML = `<span class="dot ${dotCls}"></span><span>[${esc(t.num)}] ${esc(t.name)}</span>${isOpen ? `<span class="q-close" data-close-tid="${esc(t.id)}" title="關閉 ${esc(t.name)}">×</span>` : ''}`;
     btn.onclick = (e) => {
@@ -603,8 +645,15 @@ function syncQuickBarArrows() {
   const next = document.getElementById('qs-next');
   if (!bar || !prev || !next) return;
   const overflow = bar.scrollWidth > bar.clientWidth + 4;
-  prev.classList.toggle('show', overflow && bar.scrollLeft > 4);
-  next.classList.toggle('show', overflow && (bar.scrollLeft + bar.clientWidth) < (bar.scrollWidth - 4));
+  const canPrev = overflow && bar.scrollLeft > 4;
+  const canNext = overflow && (bar.scrollLeft + bar.clientWidth) < (bar.scrollWidth - 4);
+  prev.classList.toggle('show', canPrev);
+  next.classList.toggle('show', canNext);
+  const wrap = bar.closest('.qs-wrap');
+  if (wrap) {
+    wrap.classList.toggle('can-prev', canPrev);
+    wrap.classList.toggle('can-next', canNext);
+  }
 }
 
 async function openTool(toolId, extraQuery = '') {
@@ -805,13 +854,20 @@ function renderHomeGrids() {
   if (catBar) {
     if (nonEmpty.length > 1) {
       catBar.classList.add('show');
+      const allChipKeys = ['all', ...nonEmpty.map(d => d.key)];
+      const curCatFocusKey = allChipKeys.includes(hub.catFocusKey) ? hub.catFocusKey : hub.activeToolCat;
+      hub.catFocusKey = curCatFocusKey;
       catBar.innerHTML =
-        `<button type="button" class="cat-chip${hub.activeToolCat === 'all' ? ' active' : ''}" data-cat="all"><span>全部</span><span class="cat-chip-cnt">${hub.tools.length}</span></button>` +
-        nonEmpty.map(d => `<button type="button" class="cat-chip${hub.activeToolCat === d.key ? ' active' : ''}" data-cat="${esc(d.key)}"><span>${esc(d.label)}</span><span class="cat-chip-cnt">${grouped.get(d.key).length}</span></button>`).join('');
+        `<button type="button" role="tab" aria-selected="${hub.activeToolCat === 'all'}" tabindex="${curCatFocusKey === 'all' ? '0' : '-1'}" class="cat-chip${hub.activeToolCat === 'all' ? ' active' : ''}" data-cat="all"><span>全部</span><span class="cat-chip-cnt">${hub.tools.length}</span></button>` +
+        nonEmpty.map(d => `<button type="button" role="tab" aria-selected="${hub.activeToolCat === d.key}" tabindex="${curCatFocusKey === d.key ? '0' : '-1'}" class="cat-chip${hub.activeToolCat === d.key ? ' active' : ''}" data-cat="${esc(d.key)}"><span>${esc(d.label)}</span><span class="cat-chip-cnt">${grouped.get(d.key).length}</span></button>`).join('');
       catBar.querySelectorAll('[data-cat]').forEach(btn => {
         btn.onclick = () => {
-          hub.activeToolCat = btn.dataset.cat || 'all';
+          const pickedCat = btn.dataset.cat || 'all';
+          hub.activeToolCat = pickedCat;
+          hub.catFocusKey = pickedCat;
+          hub.focusedGroupKey = '';
           renderHomeGrids();
+          if (hub.focusZone === 'catbar') updateCatBarKbFocus(true);
         };
       });
     } else {
@@ -830,6 +886,7 @@ function renderHomeGrids() {
       const head = document.createElement('button');
       head.type = 'button';
       head.className = 'tool-group-head';
+      head.dataset.groupKey = def.key;
       head.setAttribute('aria-expanded', isCol ? 'false' : 'true');
       head.innerHTML = `<span class="grp-chev" data-svg="chevronRight"></span><span>${esc(def.label)}</span><span class="tool-group-cnt">${list.length}</span>`;
       head.onclick = () => {
@@ -838,6 +895,10 @@ function renderHomeGrids() {
         sec.classList.toggle('collapsed', next);
         head.setAttribute('aria-expanded', next ? 'false' : 'true');
         try { localStorage.setItem('azu_hub_collapsed_cats', JSON.stringify(hub.collapsedCats)); } catch {}
+        if (next && hub.selectedToolId && list.some(t => t.id === hub.selectedToolId)) {
+          hub.selectedToolId = '';
+          _syncCardSelectedClasses();
+        }
       };
       const subGrid = document.createElement('div');
       subGrid.className = 'grid';
@@ -1130,6 +1191,10 @@ async function runTask(taskId) {
   catch (err) { hubToast(err.message, true); }
   renderHomeGrids();
   renderConsole();
+  const cCard = document.getElementById('console-card');
+  if (cCard && cCard.classList.contains('show') && cCard.scrollIntoView) {
+    cCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
   ensurePolling();
 }
 async function stopTask(taskId) {
@@ -1155,10 +1220,12 @@ function switchHubTab(tabId, { toggle = false } = {}) {
   if (toggle && hub.activeHubTab === next) next = '';
   hub.activeHubTab = next;
   try { sessionStorage.setItem('azu_wf_hub_tab', next); } catch {}
+  const tabStop = next || 'tools';
   document.querySelectorAll('#hub-tabs [data-hub-tab]').forEach((btn) => {
     const on = btn.dataset.hubTab === next;
     btn.classList.toggle('active', on);
     btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    btn.tabIndex = btn.dataset.hubTab === tabStop ? 0 : -1;
   });
   valid.forEach((id) => {
     const p = document.getElementById('tab-panel-' + id);
@@ -1182,58 +1249,6 @@ function updateHubTabBadges() {
   dot.className = anyRun ? 'dot run' : 'dot';
 }
 
-function renderMdWithToc(md) {
-  const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
-  const out = [], headings = [];
-  let inCode = false, codeBuf = [], inUl = false, inTbl = false;
-  const inline = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  const closeBlocks = () => {
-    if (inUl) { out.push('</ul>'); inUl = false; }
-    if (inTbl) { out.push('</tbody></table>'); inTbl = false; }
-  };
-  for (let i = 0; i < lines.length; i++) {
-    const raw = lines[i], t = raw.trim();
-    if (t.startsWith('```')) {
-      closeBlocks();
-      if (!inCode) { inCode = true; codeBuf = []; }
-      else { out.push('<pre><code>' + esc(codeBuf.join('\n')) + '</code></pre>'); inCode = false; }
-      continue;
-    }
-    if (inCode) { codeBuf.push(raw); continue; }
-    const hm = raw.match(/^(#{1,3})\s+(.+)$/);
-    if (hm) {
-      closeBlocks();
-      const lvl = hm[1].length, id = 'gh-' + headings.length;
-      headings.push({ level: lvl, text: hm[2].trim(), id });
-      out.push(`<h${lvl} id="${id}">${inline(hm[2])}</h${lvl}>`);
-      continue;
-    }
-    if (t.startsWith('|') && t.endsWith('|')) {
-      if (inUl) { out.push('</ul>'); inUl = false; }
-      const cells = t.slice(1, -1).split('|').map(c => c.trim());
-      if (cells.every(c => /^:?-{2,}:?$/.test(c))) continue;
-      if (!inTbl) {
-        out.push('<table><thead><tr>' + cells.map(c => `<th>${inline(c)}</th>`).join('') + '</tr></thead><tbody>');
-        inTbl = true;
-      } else {
-        out.push('<tr>' + cells.map(c => `<td>${inline(c)}</td>`).join('') + '</tr>');
-      }
-      continue;
-    }
-    const lm = raw.match(/^\s*[-*]\s+(.+)$/);
-    if (lm) {
-      if (inTbl) { out.push('</tbody></table>'); inTbl = false; }
-      if (!inUl) { out.push('<ul>'); inUl = true; }
-      out.push('<li>' + inline(lm[1]) + '</li>');
-      continue;
-    }
-    closeBlocks();
-    if (t) out.push('<p>' + inline(t) + '</p>');
-  }
-  closeBlocks();
-  return { html: out.join('\n'), headings };
-}
-
 async function openGuideModal(file) {
   const overlay = document.getElementById('guide-modal-overlay');
   const select = document.getElementById('guide-select');
@@ -1249,44 +1264,18 @@ async function openGuideModal(file) {
   overlay.classList.add('show');
   try {
     const data = await api(`/api/hub/guide?file=${encodeURIComponent(file)}`);
-    const rendered = renderMdWithToc(data.content || '');
+    const rendered = window.azuRenderMarkdown(data.content || '', { headingPrefix: 'gh-', enableGuideLinks: true });
     content.innerHTML = rendered.html;
     content.scrollTop = 0;
-    const list = rendered.headings.filter(h => h.level >= 2);
-    (list.length ? list : rendered.headings).forEach((h, idx) => {
-      const b = document.createElement('button');
-      b.className = `guide-toc-item lvl-${h.level}` + (idx === 0 ? ' active' : '');
-      b.textContent = h.text;
-      b.dataset.tocTarget = h.id;
-      b.onclick = () => {
-        const el = document.getElementById(h.id);
-        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        toc.querySelectorAll('.guide-toc-item').forEach(x => x.classList.toggle('active', x === b));
-      };
-      toc.appendChild(b);
+    content.querySelectorAll('a[data-guide-link]').forEach(a => {
+      a.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        const rawTarget = (a.getAttribute('data-guide-link') || '').split('#')[0];
+        const hit = (hub.guides || []).find(g => g.file === rawTarget || g.file.endsWith('/' + rawTarget));
+        if (hit) openGuideModal(hit.file);
+      });
     });
-    const tocItems = Array.from(toc.querySelectorAll('.guide-toc-item'));
-    const headings = tocItems.map(b => ({ btn: b, el: document.getElementById(b.dataset.tocTarget) })).filter(x => x.el);
-    let spyRaf = 0;
-    const syncTocActive = () => {
-      spyRaf = 0;
-      if (!headings.length) return;
-      const scTop = content.scrollTop;
-      const atBottom = (scTop + content.clientHeight) >= (content.scrollHeight - 16);
-      let active = headings[0];
-      if (atBottom) {
-        active = headings[headings.length - 1];
-      } else {
-        const baseTop = content.getBoundingClientRect().top;
-        for (const h of headings) {
-          if (h.el.getBoundingClientRect().top - baseTop <= 56) active = h;
-          else break;
-        }
-      }
-      tocItems.forEach(x => x.classList.toggle('active', x === active.btn));
-      if (active.btn && active.btn.scrollIntoView) active.btn.scrollIntoView({ block: 'nearest' });
-    };
-    content.onscroll = () => { if (!spyRaf) spyRaf = requestAnimationFrame(syncTocActive); };
+    window.azuMountGuideToc(toc, content, rendered.headings);
   } catch (err) {
     content.innerHTML = `<p style="color:var(--err);">讀取失敗：${esc(err.message)}</p>`;
   }
@@ -1722,11 +1711,88 @@ function getGridColumnCount(gridEl, activeCardEl) {
   return Math.max(1, cols);
 }
 
+function getCatBarChips() {
+  const bar = document.getElementById('tool-cat-bar');
+  if (!bar || !bar.classList.contains('show')) return [];
+  return Array.from(bar.querySelectorAll('.cat-chip[data-cat]'));
+}
+function getToolGroupHeads() {
+  return Array.from(document.querySelectorAll('#tools-grid .tool-group-head[data-group-key]'));
+}
+function updateCatBarKbFocus(moveDomFocus = false) {
+  const chips = getCatBarChips();
+  const focusKey = hub.catFocusKey || hub.activeToolCat || 'all';
+  let hit = null;
+  chips.forEach((btn) => {
+    const on = hub.focusZone === 'catbar' && btn.dataset.cat === focusKey;
+    btn.classList.toggle('kb-focus', on);
+    btn.tabIndex = btn.dataset.cat === focusKey ? 0 : -1;
+    if (on) hit = btn;
+  });
+  if (hit && moveDomFocus) {
+    hit.focus({ preventScroll: true });
+    hit.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+  }
+}
+function updateGroupHeadKbFocus(moveDomFocus = false) {
+  const heads = getToolGroupHeads();
+  let hit = null;
+  heads.forEach((btn) => {
+    const on = hub.focusZone === 'grouphead' && btn.dataset.groupKey === hub.focusedGroupKey;
+    btn.classList.toggle('kb-focus', on);
+    if (on) hit = btn;
+  });
+  if (hit && moveDomFocus) {
+    hit.focus({ preventScroll: true });
+    hit.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+}
+function enterCatBarFocus(preferredKey) {
+  const chips = getCatBarChips();
+  if (!chips.length) { enterGridFocus(0); return; }
+  hub.focusZone = 'catbar';
+  const targetKey = preferredKey && chips.some(c => c.dataset.cat === preferredKey)
+    ? preferredKey
+    : (chips.some(c => c.dataset.cat === hub.activeToolCat) ? hub.activeToolCat : chips[0].dataset.cat);
+  hub.catFocusKey = targetKey;
+  hub.focusedGroupKey = '';
+  clearNavBarFocus();
+  updateTabKbFocus();
+  updateGroupHeadKbFocus(false);
+  updateCatBarKbFocus(true);
+}
+function enterGroupHeadFocus(groupKey) {
+  const heads = getToolGroupHeads();
+  if (!heads.length) { enterGridFocus(0); return; }
+  const target = heads.find(h => h.dataset.groupKey === groupKey) || heads[0];
+  hub.focusZone = 'grouphead';
+  hub.focusedGroupKey = target.dataset.groupKey;
+  hub.selectedToolId = '';
+  _syncCardSelectedClasses();
+  clearNavBarFocus();
+  updateTabKbFocus();
+  updateCatBarKbFocus(false);
+  updateGroupHeadKbFocus(true);
+}
+function _blurDomIfZoneBtn() {
+  const act = document.activeElement;
+  if (act && ((act.matches && act.matches('.cat-chip, .tool-group-head, .hub-tab')) || (act.closest && act.closest('#hub-nav-bar')))) {
+    act.blur();
+  }
+}
 function updateTabKbFocus() {
   const curTab = hub.activeHubTab || 'tools';
   document.querySelectorAll('#hub-tabs [data-hub-tab]').forEach((btn) => {
-    btn.classList.toggle('kb-focus', hub.focusZone === 'tabs' && btn.dataset.hubTab === curTab);
+    const isCur = btn.dataset.hubTab === curTab;
+    btn.classList.toggle('kb-focus', hub.focusZone === 'tabs' && isCur);
+    btn.tabIndex = isCur ? 0 : -1;
   });
+  if (hub.focusZone !== 'catbar') {
+    document.querySelectorAll('#tool-cat-bar .cat-chip.kb-focus').forEach(el => el.classList.remove('kb-focus'));
+  }
+  if (hub.focusZone !== 'grouphead') {
+    document.querySelectorAll('#tools-grid .tool-group-head.kb-focus').forEach(el => el.classList.remove('kb-focus'));
+  }
 }
 
 function _syncCardSelectedClasses() {
@@ -1795,10 +1861,15 @@ function selectGuideCard(filename, { toast = true } = {}) {
 
 function enterTabsFocus() {
   hub.focusZone = 'tabs';
+  hub.focusedGroupKey = '';
   if (!hub.activeHubTab) switchHubTab('tools');
+  clearNavBarFocus();
   updateTabKbFocus();
   const activeBtn = document.querySelector(`#hub-tabs [data-hub-tab="${hub.activeHubTab}"]`);
-  if (activeBtn) activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  if (activeBtn) {
+    activeBtn.focus({ preventScroll: true });
+    activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
 }
 
 function getNavBarFocusables() {
@@ -1807,10 +1878,59 @@ function getNavBarFocusables() {
   return Array.from(bar.querySelectorAll('#home-brand-btn, #quick-switch-bar > .btn, #cmd-palette-btn, #nav-menu-btn, #shutdown-hub-btn'))
     .filter(el => el && el.offsetParent !== null && !el.disabled);
 }
+document.addEventListener('focusin', (e) => {
+  if (hub.activeToolId) return;
+  const el = e.target;
+  if (!el || !el.closest) return;
+  const chip = el.closest('#tool-cat-bar .cat-chip[data-cat]');
+  if (chip) {
+    hub.focusZone = 'catbar';
+    hub.catFocusKey = chip.dataset.cat;
+    hub.focusedGroupKey = '';
+    clearNavBarFocus();
+    updateTabKbFocus();
+    updateCatBarKbFocus(false);
+    return;
+  }
+  const head = el.closest('#tools-grid .tool-group-head[data-group-key]');
+  if (head) {
+    hub.focusZone = 'grouphead';
+    hub.focusedGroupKey = head.dataset.groupKey;
+    clearNavBarFocus();
+    updateTabKbFocus();
+    updateGroupHeadKbFocus(false);
+    return;
+  }
+  const tabBtn = el.closest('#hub-tabs [data-hub-tab]');
+  if (tabBtn) {
+    hub.focusZone = 'tabs';
+    hub.focusedGroupKey = '';
+    clearNavBarFocus();
+    updateTabKbFocus();
+    return;
+  }
+  const navBtns = getNavBarFocusables();
+  const navHit = navBtns.findIndex(b => b === el || b.contains(el));
+  if (navHit >= 0) {
+    hub.focusZone = 'navbar';
+    hub.navFocusIdx = navHit;
+    hub.focusedGroupKey = '';
+    updateTabKbFocus();
+    updateNavBarKbFocus();
+    return;
+  }
+  if (hub.focusZone !== 'grid') {
+    hub.focusZone = 'grid';
+    hub.focusedGroupKey = '';
+    clearNavBarFocus();
+    updateTabKbFocus();
+  }
+});
+
 function clearNavBarFocus() {
   document.querySelectorAll('#hub-nav-bar .kb-focus').forEach(el => el.classList.remove('kb-focus'));
 }
-function updateNavBarKbFocus() {
+function updateNavBarKbFocus(moveDomFocus = false) {
   clearNavBarFocus();
   if (hub.focusZone !== 'navbar') return;
   const btns = getNavBarFocusables();
@@ -1818,6 +1938,9 @@ function updateNavBarKbFocus() {
   hub.navFocusIdx = Math.max(0, Math.min(hub.navFocusIdx || 0, btns.length - 1));
   const cur = btns[hub.navFocusIdx];
   cur.classList.add('kb-focus');
+  if (moveDomFocus && typeof cur.focus === 'function' && document.activeElement !== cur) {
+    cur.focus({ preventScroll: true });
+  }
   if (cur.scrollIntoView) cur.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
 }
 function enterNavBarFocus(idx) {
@@ -1826,7 +1949,7 @@ function enterNavBarFocus(idx) {
   const btns = getNavBarFocusables();
   if (typeof idx === 'number') hub.navFocusIdx = idx;
   else if (typeof hub.navFocusIdx !== 'number' || hub.navFocusIdx >= btns.length) hub.navFocusIdx = 0;
-  updateNavBarKbFocus();
+  updateNavBarKbFocus(true);
 }
 
 function enterGridFocus(pickIndex = 0) {
@@ -1859,9 +1982,11 @@ function navigateActiveGrid(key) {
     const navBtns = getNavBarFocusables();
     if (!navBtns.length) { enterTabsFocus(); return; }
     if (key === 'ArrowLeft' || key === 'ArrowRight') {
-      const step = key === 'ArrowLeft' ? -1 : 1;
-      hub.navFocusIdx = ((hub.navFocusIdx || 0) + step + navBtns.length) % navBtns.length;
-      updateNavBarKbFocus();
+      const nextIdx = window.azuNextRovingIndex(navBtns.length, hub.navFocusIdx || 0, key, true);
+      if (nextIdx >= 0) {
+        hub.navFocusIdx = nextIdx;
+        updateNavBarKbFocus(true);
+      }
       return;
     }
     if (key === 'ArrowDown') {
@@ -1874,14 +1999,97 @@ function navigateActiveGrid(key) {
   if (hub.focusZone === 'tabs') {
     if (key === 'ArrowLeft' || key === 'ArrowRight') {
       const cur = tabs.indexOf(hub.activeHubTab || 'tools');
-      const step = key === 'ArrowLeft' ? -1 : 1;
-      switchHubTab(tabs[(cur + step + tabs.length) % tabs.length]);
-      hub.focusZone = 'tabs';
-      updateTabKbFocus();
+      const nextIdx = window.azuNextRovingIndex(tabs.length, cur, key, true);
+      if (nextIdx >= 0) switchHubTab(tabs[nextIdx]);
+      enterTabsFocus();
       return;
     }
-    if (key === 'ArrowUp') { enterNavBarFocus(); return; }
-    if (key === 'ArrowDown') { enterGridFocus(0); return; }
+    if (key === 'ArrowUp') { _blurDomIfZoneBtn(); enterNavBarFocus(); return; }
+    if (key === 'ArrowDown') {
+      _enterBelowTabs();
+      return;
+    }
+    return;
+  }
+  if (hub.focusZone === 'catbar') {
+    const chips = getCatBarChips();
+    if (!chips.length) { enterTabsFocus(); return; }
+    const curIdx = Math.max(0, chips.findIndex(c => c.dataset.cat === (hub.catFocusKey || hub.activeToolCat)));
+    if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'Home' || key === 'End') {
+      const nextIdx = window.azuNextRovingIndex(chips.length, curIdx, key, true);
+      if (nextIdx >= 0) {
+        hub.catFocusKey = chips[nextIdx].dataset.cat;
+        updateCatBarKbFocus(true);
+      }
+      return;
+    }
+    if (key === 'ArrowUp') { enterTabsFocus(); return; }
+    if (key === 'ArrowDown') {
+      const heads = getToolGroupHeads();
+      if (heads.length) enterGroupHeadFocus(heads[0].dataset.groupKey);
+      else { _blurDomIfZoneBtn(); enterGridFocus(0); }
+      return;
+    }
+    return;
+  }
+  if (hub.focusZone === 'grouphead') {
+    const heads = getToolGroupHeads();
+    if (!heads.length) {
+      if (key === 'ArrowUp') enterCatBarFocus(hub.activeToolCat);
+      else { _blurDomIfZoneBtn(); enterGridFocus(0); }
+      return;
+    }
+    const gIdx = Math.max(0, heads.findIndex(h => h.dataset.groupKey === hub.focusedGroupKey));
+    const curHead = heads[gIdx];
+    const gKey = curHead.dataset.groupKey;
+    const isCollapsed = Boolean(hub.collapsedCats[gKey]);
+    if (key === 'ArrowRight' && isCollapsed) {
+      curHead.click();
+      updateGroupHeadKbFocus(true);
+      return;
+    }
+    if (key === 'ArrowLeft' && !isCollapsed) {
+      curHead.click();
+      updateGroupHeadKbFocus(true);
+      return;
+    }
+    if (key === 'Home') { enterGroupHeadFocus(heads[0].dataset.groupKey); return; }
+    if (key === 'End') { enterGroupHeadFocus(heads[heads.length - 1].dataset.groupKey); return; }
+    if (key === 'ArrowDown') {
+      const sec = curHead.closest('.tool-group');
+      const cards = (!isCollapsed && sec) ? Array.from(sec.querySelectorAll('[data-tool-card]')) : [];
+      if (cards.length) {
+        _blurDomIfZoneBtn();
+        hub.focusZone = 'grid';
+        hub.focusedGroupKey = '';
+        updateTabKbFocus();
+        selectToolCard(cards[0].dataset.toolCard, { toast: false });
+      } else if (gIdx + 1 < heads.length) {
+        enterGroupHeadFocus(heads[gIdx + 1].dataset.groupKey);
+      }
+      return;
+    }
+    if (key === 'ArrowUp') {
+      if (gIdx === 0) {
+        if (getCatBarChips().length) enterCatBarFocus(hub.activeToolCat);
+        else enterTabsFocus();
+        return;
+      }
+      const prevHead = heads[gIdx - 1];
+      const prevCollapsed = Boolean(hub.collapsedCats[prevHead.dataset.groupKey]);
+      const prevSec = prevHead.closest('.tool-group');
+      const prevCards = (!prevCollapsed && prevSec) ? Array.from(prevSec.querySelectorAll('[data-tool-card]')) : [];
+      if (prevCards.length) {
+        _blurDomIfZoneBtn();
+        hub.focusZone = 'grid';
+        hub.focusedGroupKey = '';
+        updateTabKbFocus();
+        selectToolCard(prevCards[prevCards.length - 1].dataset.toolCard, { toast: false });
+      } else {
+        enterGroupHeadFocus(prevHead.dataset.groupKey);
+      }
+      return;
+    }
     return;
   }
 
@@ -1899,12 +2107,41 @@ function navigateActiveGrid(key) {
     curIdx = items.findIndex(g => g.file === hub.selectedGuideFile);
   }
 
+  const groupHeads = tab === 'tools' ? getToolGroupHeads() : [];
   if (!items.length) {
-    if (key === 'ArrowUp') enterTabsFocus();
+    if (tab === 'tools' && groupHeads.length) {
+      enterGroupHeadFocus(groupHeads[0].dataset.groupKey);
+    } else if (key === 'ArrowUp') {
+      if (tab === 'tools' && getCatBarChips().length) enterCatBarFocus(hub.activeToolCat);
+      else enterTabsFocus();
+    }
     return;
   }
 
   const activeCard = (tab === 'tools' && hub.selectedToolId) ? document.querySelector(`[data-tool-card="${CSS.escape(hub.selectedToolId)}"]`) : null;
+  // In grouped Tools view, step smoothly between each group's cards and collapsible .tool-group-head buttons
+  if (tab === 'tools' && groupHeads.length && activeCard) {
+    const curSec = activeCard.closest('.tool-group');
+    const secCards = curSec ? Array.from(curSec.querySelectorAll('[data-tool-card]')) : [];
+    const localIdx = secCards.indexOf(activeCard);
+    const localCols = getGridColumnCount(curSec ? curSec.querySelector('.grid') : document.getElementById(gridId), activeCard);
+    const curHead = curSec ? curSec.querySelector('.tool-group-head[data-group-key]') : null;
+    const gIdx = curHead ? groupHeads.indexOf(curHead) : -1;
+    if (key === 'ArrowUp' && localIdx >= 0 && localIdx - localCols < 0 && curHead) {
+      enterGroupHeadFocus(curHead.dataset.groupKey);
+      return;
+    }
+    if (key === 'ArrowDown' && localIdx >= 0 && localIdx + localCols >= secCards.length) {
+      if (Math.floor(localIdx / localCols) < Math.floor((secCards.length - 1) / localCols)) {
+        selectToolCard(secCards[secCards.length - 1].dataset.toolCard, { toast: false });
+        return;
+      }
+      if (gIdx >= 0 && gIdx + 1 < groupHeads.length) {
+        enterGroupHeadFocus(groupHeads[gIdx + 1].dataset.groupKey);
+        return;
+      }
+    }
+  }
   const cols = getGridColumnCount(document.getElementById(gridId), activeCard);
   let nextIdx = curIdx;
   if (curIdx < 0) {
@@ -1920,7 +2157,11 @@ function navigateActiveGrid(key) {
     else nextIdx = curIdx % cols;
   } else if (key === 'ArrowUp') {
     if (curIdx - cols >= 0) nextIdx = curIdx - cols;
-    else { enterTabsFocus(); return; }
+    else {
+      if (tab === 'tools' && getCatBarChips().length) enterCatBarFocus(hub.activeToolCat);
+      else enterTabsFocus();
+      return;
+    }
   }
 
   hub.focusZone = 'grid';
@@ -1939,14 +2180,98 @@ function navigateActiveGrid(key) {
   }
 }
 
+function _isTypingTarget(el) {
+  const tag = (el && el.tagName) ? el.tagName.toUpperCase() : '';
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(el && el.isContentEditable);
+}
+function _isNavMenuOpen() {
+  const navWrap = document.getElementById('nav-menu-wrap');
+  return Boolean(navWrap && navWrap.classList.contains('open'));
+}
+function _hasBlockingHubModal() {
+  if (hub.activeGuideFile) return true;
+  const dep = document.getElementById('dep-modal-overlay');
+  if (dep && dep.classList.contains('show')) return true;
+  const ver = document.getElementById('ver-modal-overlay');
+  if (ver && ver.classList.contains('show')) return true;
+  const cmdPal = document.getElementById('cmd-palette-backdrop');
+  if (cmdPal && cmdPal.classList.contains('show')) return true;
+  const palM = document.getElementById('palette-modal');
+  if (palM && palM.style.display === 'flex') return true;
+  const bkM = document.getElementById('backup-modal');
+  if (bkM && bkM.style.display === 'flex') return true;
+  return false;
+}
+function _isOutsideZoneInteractive(active, zone) {
+  if (!active || active === document.body || active === document.documentElement) return false;
+  if (!active.closest) return false;
+  const ctrl = active.closest('button, a[href], [role="menuitem"]');
+  if (!ctrl) return false;
+  if (zone === 'catbar') return !ctrl.closest('#tool-cat-bar .cat-chip[data-cat]');
+  if (zone === 'grouphead') return !ctrl.closest('#tools-grid .tool-group-head[data-group-key]');
+  if (zone === 'tabs') return !ctrl.closest('#hub-tabs [data-hub-tab]');
+  if (zone === 'navbar') return !getNavBarFocusables().some(b => b === ctrl || b.contains(ctrl));
+  return true;
+}
+function _enterBelowTabs() {
+  if ((hub.activeHubTab || 'tools') === 'tools' && getCatBarChips().length) {
+    enterCatBarFocus(hub.activeToolCat);
+  } else if ((hub.activeHubTab || 'tools') === 'tools' && getToolGroupHeads().length) {
+    enterGroupHeadFocus(getToolGroupHeads()[0].dataset.groupKey);
+  } else {
+    _blurDomIfZoneBtn();
+    enterGridFocus(0);
+  }
+}
+function _activateFocusedZoneItem(key) {
+  const act = document.activeElement;
+  if (hub.focusZone === 'navbar') {
+    if (_isOutsideZoneInteractive(act, 'navbar')) return false;
+    const btns = getNavBarFocusables();
+    const target = btns[hub.navFocusIdx || 0];
+    if (target) { target.click(); return true; }
+    return false;
+  }
+  if (hub.focusZone === 'catbar') {
+    if (_isOutsideZoneInteractive(act, 'catbar')) return false;
+    const chip = document.querySelector(`#tool-cat-bar .cat-chip[data-cat="${CSS.escape(hub.catFocusKey || hub.activeToolCat || 'all')}"]`);
+    if (chip) { chip.click(); return true; }
+    return false;
+  }
+  if (hub.focusZone === 'grouphead') {
+    if (_isOutsideZoneInteractive(act, 'grouphead')) return false;
+    const head = document.querySelector(`#tools-grid .tool-group-head[data-group-key="${CSS.escape(hub.focusedGroupKey || '')}"]`);
+    if (head) { head.click(); updateGroupHeadKbFocus(true); return true; }
+    return false;
+  }
+  if (hub.focusZone === 'tabs' && key === 'Enter') {
+    if (_isOutsideZoneInteractive(act, 'tabs')) return false;
+    const focusedTab = act && act.closest ? act.closest('#hub-tabs [data-hub-tab]') : null;
+    if (focusedTab && focusedTab.dataset.hubTab && focusedTab.dataset.hubTab !== hub.activeHubTab) {
+      switchHubTab(focusedTab.dataset.hubTab);
+      updateTabKbFocus();
+    }
+    _enterBelowTabs();
+    return true;
+  }
+  return false;
+}
+
 window.addEventListener('keydown', (e) => {
-  const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
-  const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable);
+  const isTyping = _isTypingTarget(e.target);
   const depOpen = document.getElementById('dep-modal-overlay').classList.contains('show');
   if (depOpen && e.key === 'Escape') { e.preventDefault(); closeDepModal(); return; }
   const verOpen = document.getElementById('ver-modal-overlay').classList.contains('show');
 
   if (e.key === 'Escape') {
+    if (_digitBuf) {
+      clearTimeout(_digitTimer);
+      _digitTimer = null;
+      _digitBuf = '';
+      const hud = document.getElementById('digit-hud');
+      if (hud) hud.classList.remove('show');
+      return;
+    }
     const palM = document.getElementById('palette-modal');
     if (palM && palM.style.display === 'flex') { palM.style.display = 'none'; return; }
     const bkM = document.getElementById('backup-modal');
@@ -1954,11 +2279,14 @@ window.addEventListener('keydown', (e) => {
     if (verOpen) { closeVersionModal(); return; }
     if (hub.activeGuideFile) { closeGuideModal(); return; }
     if (hub.activeToolId) { showHome(); return; }
-    if (hub.focusZone === 'tabs' || hub.selectedToolId || hub.selectedTaskId || hub.selectedGuideFile) {
+    if (hub.focusZone === 'navbar' || hub.focusZone === 'tabs' || hub.focusZone === 'catbar' || hub.focusZone === 'grouphead' || hub.selectedToolId || hub.selectedTaskId || hub.selectedGuideFile) {
       hub.focusZone = 'grid';
+      hub.focusedGroupKey = '';
       hub.selectedToolId = '';
       hub.selectedTaskId = '';
       hub.selectedGuideFile = '';
+      _blurDomIfZoneBtn();
+      clearNavBarFocus();
       updateTabKbFocus();
       renderHomeGrids();
       renderConsole();
@@ -1967,7 +2295,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  if (isTyping || hub.activeGuideFile || verOpen || hub.activeToolId) return;
+  if (isTyping || hub.activeToolId || _hasBlockingHubModal() || _isNavMenuOpen()) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
 
   if (e.key === '[' || e.key === ']' || (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) {
@@ -1980,36 +2308,21 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || ((e.key === 'Home' || e.key === 'End') && (hub.focusZone === 'catbar' || hub.focusZone === 'grouphead'))) {
     e.preventDefault();
     navigateActiveGrid(e.key);
     return;
   }
 
-  if (/^[1-9]$/.test(e.key)) {
-    const mt = hub.tools.find(t => t.num === e.key);
-    if (mt) {
+  if ((e.key === ' ' || e.key === 'Enter') && !window.azuIsComposing(e)) {
+    if (_activateFocusedZoneItem(e.key)) {
       e.preventDefault();
-      hub.focusZone = 'grid';
-      updateTabKbFocus();
-      selectToolCard(mt.id, { toast: true });
-      return;
-    }
-    const mk = hub.tasks.find(t => t.num === e.key);
-    if (mk) {
-      e.preventDefault();
-      hub.focusZone = 'grid';
-      hub.selectedToolId = '';
-      hub.selectedGuideFile = '';
-      updateTabKbFocus();
-      selectTask(mk.id);
-      hubToast(`已選取 [${mk.num}] ${mk.name} — 按 Enter 執行 / Esc 取消`);
       return;
     }
   }
 
-  if (e.key === 'Enter') {
-    if (hub.focusZone === 'tabs') { e.preventDefault(); enterGridFocus(0); return; }
+  if (window.azuIsPlainEnter(e)) {
+    if (_isOutsideZoneInteractive(document.activeElement, 'grid')) return;
     const curTab = hub.activeHubTab || 'tools';
     if (curTab === 'tools' && hub.selectedToolId) { e.preventDefault(); openTool(hub.selectedToolId); return; }
     if (curTab === 'tasks' && hub.selectedTaskId) {
@@ -2063,6 +2376,7 @@ function _jumpByNumStr(numStr) {
   return false;
 }
 function _pushDigitKey(d) {
+  if (window.azuDismissToast) window.azuDismissToast(true);
   const hud = document.getElementById('digit-hud');
   const totalCount = (hub.tools || []).length + (hub.tasks || []).length;
   _digitBuf += d;
@@ -2175,7 +2489,7 @@ if (_palInp) {
     if (e.key === 'Escape') { e.preventDefault(); closeCmdPalette(); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); _paletteIdx = Math.min(_paletteItems.length - 1, _paletteIdx + 1); _renderPalette(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); _paletteIdx = Math.max(0, _paletteIdx - 1); _renderPalette(); }
-    else if (e.key === 'Enter' && _paletteItems[_paletteIdx]) { e.preventDefault(); const it = _paletteItems[_paletteIdx]; closeCmdPalette(); it.run(); }
+    else if (window.azuIsPlainEnter(e) && _paletteItems[_paletteIdx]) { e.preventDefault(); const it = _paletteItems[_paletteIdx]; closeCmdPalette(); it.run(); }
   });
 }
 document.addEventListener('keydown', (e) => {
@@ -2193,26 +2507,12 @@ document.addEventListener('keydown', (e) => {
     closeNavMenu();
     return;
   }
-  if (!hub.activeToolId && hub.focusZone === 'navbar' && (e.key === 'Enter' || e.key === ' ')) {
-    const tag2 = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
-    if (tag2 !== 'input' && tag2 !== 'textarea' && tag2 !== 'select') {
-      const btns = getNavBarFocusables();
-      const target = btns[hub.navFocusIdx || 0];
-      if (target) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        target.click();
-      }
-      return;
-    }
-  }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+  if (!window.azuIsComposing(e) && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
     e.preventDefault();
     openCmdPalette();
     return;
   }
-  const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
-  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  if (_isTypingTarget(document.activeElement) || _hasBlockingHubModal() || _isNavMenuOpen()) return;
   if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
     e.preventDefault();
     openCmdPalette();
@@ -2225,6 +2525,9 @@ document.addEventListener('keydown', (e) => {
   }
 }, true);
 
+if (window.azuBindExpandToggle) {
+  window.azuBindExpandToggle({ btn: 'console-expand-btn', target: 'console-pre', labelExpand: '完全展開', labelCollapse: '收合高度' });
+}
 window.addEventListener('azu-reconnected', () => { hub.pollFailCount = 0; ensurePolling(); });
 
 function setupProjectHubMenu(isProjectHub, hasScaffolder = true) {
@@ -2699,5 +3002,6 @@ initHub();
   });
 })();
 </script>
+<script>document.getElementById('hub-uikit-btn')?.addEventListener('click', () => { document.getElementById('nav-menu-wrap')?.classList.remove('open'); window.open('/ui-kit', '_blank'); });</script>
 </body>
 </html>

@@ -358,7 +358,7 @@ def get_latest_library_version(wf_root: Path = WF_ROOT) -> str:
         ver = str((vinfo.get("targets") or {}).get("base", {}).get("version") or vinfo.get("site_version") or "").strip()
         if ver and ver != "0.0.0":
             return ver
-    except Exception:
+    except (OSError, ValueError, KeyError, TypeError):
         pass
     return _read_fallback_version(root)
 
@@ -759,7 +759,7 @@ def backup_files(target: Path, rel_paths: list[str], *, prefix: str = BACKUP_PRE
         shutil.copy2(src, dst)
     try:
         tool_runtime.ensure_gitignore_entries(target, [".azu-backups/"])
-    except Exception:
+    except OSError:
         pass
     tool_runtime.prune_old_backups(
         target / ".azu-backups",
@@ -973,22 +973,29 @@ def _find_orphaned_files(
 
 
 def _make_deleted_diff_entry(target: Path, rel: str) -> dict:
-    before_text = (target / rel).read_text(encoding="utf-8", errors="ignore").replace("\r\n", "\n")
-    udiff = list(difflib.unified_diff(
-        before_text.splitlines(keepends=True),
-        [],
-        fromfile=f"a/{rel}",
-        tofile="/dev/null",
-        n=3,
-    ))
-    removed = sum(1 for ln in udiff if ln.startswith("-") and not ln.startswith("---"))
+    disk_p = _safe_target_file(target, rel)
+    before_text = disk_p.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+    if _diff_utils is not None and hasattr(_diff_utils, "build_unified_diff"):
+        entry = _diff_utils.build_unified_diff(before_text, None, rel)
+        diff_text = entry["diff_text"]
+        removed = entry["removed"]
+    else:
+        udiff = list(difflib.unified_diff(
+            before_text.splitlines(keepends=True),
+            [],
+            fromfile=f"a/{rel}",
+            tofile="/dev/null",
+            n=3,
+        ))
+        diff_text = "".join(udiff)
+        removed = sum(1 for ln in udiff if ln.startswith("-") and not ln.startswith("---"))
     return {
         "rel_path": rel,
         "path": rel,
         "status": "deleted",
         "added": 0,
         "removed": removed,
-        "diff": "".join(udiff),
+        "diff": diff_text,
         "locally_modified": False,
         "before_text": before_text,
         "after_text": "",
@@ -1137,7 +1144,15 @@ def _resolve_backup_dir(target: Path, backup_id: str, *, prefix: str = BACKUP_PR
 
 def _read_backup_map(bdir: Path) -> dict[str, str]:
     return {
-        p.relative_to(bdir).as_posix(): p.read_text(encoding="utf-8", errors="ignore")
+        p.relative_to(bdir).as_posix(): p.read_text(encoding="utf-8", errors="replace")
+        for p in sorted(bdir.rglob("*"))
+        if p.is_file()
+    }
+
+
+def _read_backup_bytes_map(bdir: Path) -> dict[str, bytes]:
+    return {
+        p.relative_to(bdir).as_posix(): p.read_bytes()
         for p in sorted(bdir.rglob("*"))
         if p.is_file()
     }
@@ -1153,14 +1168,17 @@ def preview_restore_backup(target_dir: Path | str, backup_id: str, *, prefix: st
 def restore_backup(target_dir: Path | str, backup_id: str, *, prefix: str = BACKUP_PREFIX, keep: int = 8) -> dict:
     target = Path(target_dir).expanduser().resolve()
     bdir = _resolve_backup_dir(target, backup_id, prefix=prefix)
-    expected = _read_backup_map(bdir)
-    report = diff_file_map(target, expected)
-    changed = list(report["changed_files"])
+    raw_map = _read_backup_bytes_map(bdir)
+    changed: list[str] = []
+    for rel, raw_bytes in raw_map.items():
+        dest = _safe_target_file(target, rel)
+        if not dest.is_file() or dest.read_bytes() != raw_bytes:
+            changed.append(rel)
     safety_backup = backup_files(target, changed, prefix=prefix, keep=keep)
     restored: list[str] = []
     for rel in changed:
         dest = _safe_target_file(target, rel)
-        _atomic_io.atomic_write_text(dest, expected[rel], encoding="utf-8", newline="\n")
+        _atomic_io.atomic_write_bytes(dest, raw_map[rel])
         restored.append(rel)
     return {
         "ok": True,

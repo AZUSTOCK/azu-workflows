@@ -1,4 +1,6 @@
 """Render and deliver a GitHub release using the configurable Discord embed layout."""
+from __future__ import annotations
+
 import json
 import os
 import re
@@ -6,10 +8,32 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+
+from log_utils import (  # noqa: E402
+    category_rank,
+    category_short_label,
+    flatten_sections,
+    iter_unmasked_lines,
+    normalize_category,
+    parse_changelog_markdown,
+)
+
 CONFIG_PATH = Path(__file__).resolve().with_name("discord_embed_config.json")
+SCOPED_MODES = ("scope_fields", "flat_merge", "off")
+EMBED_MAX_FIELDS = 25
+EMBED_MAX_FIELD_NAME = 256
+EMBED_MAX_FIELD_VALUE = 1024
+EMBED_MAX_DESC = 4096
+EMBED_MAX_FOOTER = 2048
+EMBED_MAX_AUTHOR = 256
+EMBED_MAX_TITLE = 256
+EMBED_MAX_TOTAL = 6000
 
 DEFAULT_CONFIG = {
     "default_color": "#44D4BE",
@@ -43,6 +67,7 @@ DEFAULT_CONFIG = {
         "allow_plain_text_tag": True,
         "include_bullets": False,
         "max_bullets": 5,
+        "scoped_mode": "scope_fields",
         "mention_tags": ["MAJOR", "HOTFIX"],
         "prerelease_title_suffix": "PRE-RELEASE",
         "prerelease_color": "#F59E0B",
@@ -54,9 +79,9 @@ DEFAULT_CONFIG = {
 
 HEADING = re.compile(r"^ {0,3}#{1,6}(?:[ \t]+|(?=\*\*\[))(.+?)\s*$")
 STATUS = re.compile(r"^\[([A-Za-z][A-Za-z0-9_-]*)\][ \t]*(.*)$")
-BULLET = re.compile(r"^ {0,2}[-*•][ \t]+(.+?)\s*$")
-FENCE = re.compile(r"^ {0,3}(~{3,}|`{3,})(.*)$")
+BULLET = re.compile(r"^ {0,2}(?:[-*•]|\d+\.)[ \t]+(.+?)\s*$")
 HEX_COLOR_RE = re.compile(r"^#?[0-9A-Fa-f]{6}$")
+GITHUB_REPO_URL_RE = re.compile(r"^https?://(?:www\.)?github\.com/[^/\s]+/[^/\s#?]+$", re.IGNORECASE)
 ROLE_ID_RE = re.compile(r"^[0-9]{15,22}$")
 PRERELEASE_TAG_RE = re.compile(r"(?:^|[-._])(alpha|beta|rc|pre|dev)(?:[-._0-9]*)$", re.I)
 
@@ -80,48 +105,64 @@ def parse_hex_color(value, fallback=0x44D4BE):
     return fallback
 
 
-def normalize_config(raw=None):
-    raw = raw if isinstance(raw, dict) else {}
-    merged = {
-        "default_color": str(raw.get("default_color") or DEFAULT_CONFIG["default_color"]).strip(),
-        "description_limit": int(raw.get("description_limit") or DEFAULT_CONFIG["description_limit"]),
-        "colors": {},
-        "layout": dict(DEFAULT_CONFIG["layout"]),
-    }
-    raw_colors = raw.get("colors") if isinstance(raw.get("colors"), dict) else DEFAULT_CONFIG["colors"]
+def _normalize_colors(raw_colors) -> dict[str, str]:
+    out: dict[str, str] = {}
+    if not isinstance(raw_colors, dict):
+        return out
     for key, val in raw_colors.items():
         clean_key = str(key).strip().upper()
         clean_val = str(val).strip()
         if clean_key and HEX_COLOR_RE.match(clean_val):
-            merged["colors"][clean_key] = "#" + clean_val.lstrip("#").upper()
-    if not HEX_COLOR_RE.match(merged["default_color"]):
-        merged["default_color"] = DEFAULT_CONFIG["default_color"]
-    else:
-        merged["default_color"] = "#" + merged["default_color"].lstrip("#").upper()
-    merged["description_limit"] = max(256, min(4096, merged["description_limit"]))
+            out[clean_key] = "#" + clean_val.lstrip("#").upper()
+    return out
 
-    raw_layout = raw.get("layout") if isinstance(raw.get("layout"), dict) else {}
+
+def _normalize_layout(raw_layout, *, keep_defaults: bool) -> dict:
+    out = dict(DEFAULT_CONFIG["layout"]) if keep_defaults else {}
+    if not isinstance(raw_layout, dict):
+        return out
     for key, default_val in DEFAULT_CONFIG["layout"].items():
         if key not in raw_layout:
             continue
         val = raw_layout[key]
         if isinstance(default_val, bool):
-            merged["layout"][key] = bool(val)
+            out[key] = bool(val)
         elif isinstance(default_val, int):
             try:
-                merged["layout"][key] = max(1, min(20, int(val)))
+                out[key] = max(1, min(20, int(val)))
             except (TypeError, ValueError):
-                merged["layout"][key] = default_val
+                if keep_defaults:
+                    out[key] = default_val
         elif isinstance(default_val, list):
             items = val if isinstance(val, list) else str(val).split(",")
-            merged["layout"][key] = [
-                str(item).strip().upper() for item in items if str(item).strip()
-            ]
+            out[key] = [str(item).strip().upper() for item in items if str(item).strip()]
         elif key == "prerelease_color":
             cval = str(val or "").strip()
-            merged["layout"][key] = ("#" + cval.lstrip("#").upper()) if HEX_COLOR_RE.match(cval) else ""
+            out[key] = ("#" + cval.lstrip("#").upper()) if HEX_COLOR_RE.match(cval) else ""
+        elif key == "scoped_mode":
+            sval = str(val or "").strip().lower()
+            if sval in SCOPED_MODES:
+                out[key] = sval
+            elif keep_defaults:
+                out[key] = default_val
         else:
-            merged["layout"][key] = str(val)
+            out[key] = str(val)
+    return out
+
+
+def normalize_config(raw=None):
+    raw = raw if isinstance(raw, dict) else {}
+    default_col = str(raw.get("default_color") or DEFAULT_CONFIG["default_color"]).strip()
+    if HEX_COLOR_RE.match(default_col):
+        default_col = "#" + default_col.lstrip("#").upper()
+    else:
+        default_col = DEFAULT_CONFIG["default_color"]
+    merged = {
+        "default_color": default_col,
+        "description_limit": max(256, min(4096, int(raw.get("description_limit") or DEFAULT_CONFIG["description_limit"]))),
+        "colors": _normalize_colors(raw.get("colors") if isinstance(raw.get("colors"), dict) else DEFAULT_CONFIG["colors"]),
+        "layout": _normalize_layout(raw.get("layout"), keep_defaults=True),
+    }
     raw_overrides = raw.get("repo_overrides") if isinstance(raw.get("repo_overrides"), dict) else {}
     overrides = {}
     for repo_key, ov in raw_overrides.items():
@@ -136,37 +177,12 @@ def normalize_config(raw=None):
                 norm_ov["description_limit"] = max(256, min(4096, int(ov["description_limit"])))
             except (TypeError, ValueError):
                 pass
-        if isinstance(ov.get("colors"), dict):
-            ov_colors = {}
-            for ck, cv in ov["colors"].items():
-                k2, v2 = str(ck).strip().upper(), str(cv).strip()
-                if k2 and HEX_COLOR_RE.match(v2):
-                    ov_colors[k2] = "#" + v2.lstrip("#").upper()
-            if ov_colors:
-                norm_ov["colors"] = ov_colors
-        if isinstance(ov.get("layout"), dict):
-            ov_layout = {}
-            for lk, default_val in DEFAULT_CONFIG["layout"].items():
-                if lk not in ov["layout"]:
-                    continue
-                lv = ov["layout"][lk]
-                if isinstance(default_val, bool):
-                    ov_layout[lk] = bool(lv)
-                elif isinstance(default_val, int):
-                    try:
-                        ov_layout[lk] = max(1, min(20, int(lv)))
-                    except (TypeError, ValueError):
-                        pass
-                elif isinstance(default_val, list):
-                    items = lv if isinstance(lv, list) else str(lv).split(",")
-                    ov_layout[lk] = [str(i).strip().upper() for i in items if str(i).strip()]
-                elif lk == "prerelease_color":
-                    cval = str(lv or "").strip()
-                    ov_layout[lk] = ("#" + cval.lstrip("#").upper()) if HEX_COLOR_RE.match(cval) else ""
-                else:
-                    ov_layout[lk] = str(lv)
-            if ov_layout:
-                norm_ov["layout"] = ov_layout
+        ov_colors = _normalize_colors(ov.get("colors"))
+        if ov_colors:
+            norm_ov["colors"] = ov_colors
+        ov_layout = _normalize_layout(ov.get("layout"), keep_defaults=False)
+        if ov_layout:
+            norm_ov["layout"] = ov_layout
         overrides[clean_repo] = norm_ov
     merged["repo_overrides"] = overrides
     return merged
@@ -231,24 +247,6 @@ def tagged(text):
     return None
 
 
-def iter_unmasked_lines(body, ignore_fences=True):
-    fence = ""
-    for line in body.lstrip("\ufeff").splitlines():
-        if ignore_fences:
-            mark = FENCE.match(line)
-            if mark:
-                marker, tail = mark.groups()
-                if not fence:
-                    fence = marker
-                    continue
-                if marker[0] == fence[0] and len(marker) >= len(fence) and not tail.strip():
-                    fence = ""
-                    continue
-            if fence:
-                continue
-        yield line
-
-
 def parse_summary(body, title, tag, layout=None):
     layout = layout or DEFAULT_CONFIG["layout"]
     ignore_fences = bool(layout.get("ignore_code_fences", True))
@@ -270,6 +268,28 @@ def parse_summary(body, title, tag, layout=None):
         if fallback and fallback != tag:
             return tagged(fallback) or ("", fallback)
     return "", ""
+
+
+def resolve_summary(body, title, tag, *, layout=None, detail=None, prefer_detail: bool = True) -> tuple[str, str]:
+    """Resolve (status, summary) from body + optional detail.json.
+
+    When prefer_detail=True (default for Discord payloads), detail.json status and
+    discord_description/description take precedence; when False (legacy editor preview),
+    an explicit tagged heading in body wins with detail.json as fallback.
+    """
+    body_status, body_summary = parse_summary(body, title, tag, layout=layout)
+    if not isinstance(detail, dict):
+        return body_status, body_summary
+    det_status = str(detail.get("status") or "").strip().upper()
+    det_desc = str(detail.get("discord_description") or detail.get("description") or "").strip()
+    if not prefer_detail and body_status:
+        return body_status, body_summary
+    status = det_status or body_status
+    if det_desc:
+        summary = det_desc if STATUS.match(det_desc) else (f"[{status}] {det_desc}" if status else det_desc)
+    else:
+        summary = body_summary
+    return status, summary
 
 
 def extract_bullets(body, max_bullets=5, ignore_fences=True):
@@ -296,6 +316,210 @@ def truncate(text, limit):
     if limit < 3:
         return "." * limit
     return encoded[:2 * (limit - 3)].decode("utf-16-le", errors="ignore") + "..."
+
+
+def embed_total_units(embed: dict) -> int:
+    """Compute total Discord Embed character count in UTF-16 code units."""
+    total = 0
+    if embed.get("title"):
+        total += units(str(embed["title"]))
+    if embed.get("description"):
+        total += units(str(embed["description"]))
+    footer = embed.get("footer")
+    if isinstance(footer, dict) and footer.get("text"):
+        total += units(str(footer["text"]))
+    author = embed.get("author")
+    if isinstance(author, dict) and author.get("name"):
+        total += units(str(author["name"]))
+    for fld in (embed.get("fields") or []):
+        if isinstance(fld, dict):
+            total += units(str(fld.get("name") or ""))
+            total += units(str(fld.get("value") or ""))
+    return total
+
+
+def _truncate_with_note(text: str, limit: int, note: str = "") -> str:
+    if units(text) <= limit:
+        return text
+    if note and units(note) + 4 <= limit:
+        room = limit - units(note)
+        return truncate(text, room) + note
+    return truncate(text, limit)
+
+
+def _format_bullets_for_field(items: list[str], *, max_items: int, budget: int, more_url: str = "", header_line: str = "") -> str:
+    lines: list[str] = [header_line] if header_line else []
+    total_items = len(items)
+    shown = 0
+    cap = max(1, max_items)
+    per_item_cap = max(80, min(260, (budget - (units(header_line) + 1 if header_line else 0)) // max(1, min(total_items, cap))))
+    for item in items[:cap]:
+        bullet = f"- {truncate(item.strip(), per_item_cap)}"
+        remaining_after = total_items - (shown + 1)
+        tail = f"… (+{remaining_after} more)" if remaining_after > 0 else ""
+        if tail and more_url:
+            tail = f"… (+{remaining_after} more · [details]({more_url}))"
+        candidate_lines = lines + [bullet] + ([tail] if tail else [])
+        candidate = "\n".join(candidate_lines)
+        if units(candidate) <= budget:
+            lines.append(bullet)
+            shown += 1
+        else:
+            break
+    remaining = total_items - shown
+    if remaining > 0:
+        note_full = f"… (+{remaining} more · [details]({more_url}))" if more_url else f"… (+{remaining} more)"
+        note_short = f"… (+{remaining} more)"
+        base = "\n".join(lines)
+        sep = "\n" if base else ""
+        if units(base + sep + note_full) <= budget:
+            lines.append(note_full)
+        elif units(base + sep + note_short) <= budget:
+            lines.append(note_short)
+    result = "\n".join(lines).strip()
+    if not result:
+        result = truncate(header_line or f"{total_items} items", budget)
+    return _truncate_with_note(result, budget)
+
+
+def build_scoped_fields(parsed: dict, layout: dict, *, more_url: str = "") -> list[dict]:
+    """Build Discord embed fields for a Scoped Changelog (scope_fields or flat_merge)."""
+    mode = str(layout.get("scoped_mode") or "scope_fields").strip().lower()
+    if parsed.get("mode") != "scoped" or mode == "off":
+        return []
+    include_bullets = bool(layout.get("include_bullets", False))
+    max_bullets = max(1, min(20, int(layout.get("max_bullets", 5) or 5)))
+    fields: list[dict] = []
+
+    if mode == "flat_merge":
+        merged = flatten_sections(parsed, prefix_scope=True)
+        for sec in merged:
+            items = sec.get("items") or []
+            cat = sec.get("category") or "other"
+            name = truncate(f"{cat} ({len(items)})", EMBED_MAX_FIELD_NAME)
+            if items:
+                val = _format_bullets_for_field(
+                    items,
+                    max_items=max_bullets,
+                    budget=EMBED_MAX_FIELD_VALUE,
+                    more_url=more_url,
+                )
+            else:
+                val = "*(empty)*"
+            fields.append({"name": name, "value": val, "inline": False})
+        return fields
+
+    # Default: scope_fields (Mode 1 — one field per ## <Scope>)
+    for scope in (parsed.get("scopes") or []):
+        label = str(scope.get("label") or scope.get("title") or "Scope").strip()
+        item_count = int(scope.get("item_count") or 0)
+        name = truncate(f"{label} ({item_count})", EMBED_MAX_FIELD_NAME)
+        cat_counts: dict[str, int] = {}
+        cat_order: list[str] = []
+        all_items: list[str] = []
+        for sec in (scope.get("sections") or []):
+            cat = normalize_category(sec.get("category") or sec.get("raw_heading") or "")
+            items = sec.get("items") or []
+            if cat not in cat_counts:
+                cat_counts[cat] = 0
+                cat_order.append(cat)
+            cat_counts[cat] += len(items)
+            all_items.extend(items)
+        first_seen = {c: idx for idx, c in enumerate(cat_order)}
+        ordered_cats = sorted(cat_order, key=lambda c: (category_rank(c), first_seen[c]))
+        stat_parts = [f"{category_short_label(c)} {cat_counts[c]}" for c in ordered_cats if cat_counts[c] > 0]
+        if not stat_parts:
+            sec_cnt = len(scope.get("sections") or [])
+            stats_line = f"{sec_cnt} sections" if sec_cnt else "0 items"
+        else:
+            stats_line = " · ".join(stat_parts)
+        if include_bullets and all_items:
+            val = _format_bullets_for_field(
+                all_items,
+                max_items=max_bullets,
+                budget=EMBED_MAX_FIELD_VALUE,
+                more_url=more_url,
+                header_line=f"**{stats_line}**",
+            )
+        else:
+            val = _truncate_with_note(stats_line, EMBED_MAX_FIELD_VALUE)
+        fields.append({"name": name, "value": val, "inline": False})
+    return fields
+
+
+def _make_overflow_field(count: int, more_url: str = "") -> dict:
+    ov_val = (
+        f"+{count} more sections · [View full release notes]({more_url})"
+        if more_url
+        else f"+{count} more sections"
+    )
+    return {
+        "name": "More changes",
+        "value": truncate(ov_val, EMBED_MAX_FIELD_VALUE),
+        "inline": False,
+    }
+
+
+def _enforce_embed_limits(embed: dict, *, more_url: str = "") -> dict:
+    """Enforce Discord Embed hard limits (25 fields, 256/1024/2048/4096/6000 UTF-16 units)."""
+    if embed.get("title"):
+        embed["title"] = truncate(str(embed["title"]), EMBED_MAX_TITLE)
+    if embed.get("description"):
+        embed["description"] = truncate(str(embed["description"]), EMBED_MAX_DESC)
+    if isinstance(embed.get("footer"), dict) and embed["footer"].get("text"):
+        embed["footer"]["text"] = truncate(str(embed["footer"]["text"]), EMBED_MAX_FOOTER)
+    if isinstance(embed.get("author"), dict) and embed["author"].get("name"):
+        embed["author"]["name"] = truncate(str(embed["author"]["name"]), EMBED_MAX_AUTHOR)
+
+    raw_fields = embed.get("fields")
+    if isinstance(raw_fields, list):
+        more_note = f"\n… [Full notes]({more_url})" if more_url else ""
+        cleaned: list[dict] = []
+        for fld in raw_fields:
+            if not isinstance(fld, dict):
+                continue
+            fname = truncate(str(fld.get("name") or "\u200b"), EMBED_MAX_FIELD_NAME) or "\u200b"
+            fval = _truncate_with_note(str(fld.get("value") or "\u200b"), EMBED_MAX_FIELD_VALUE, more_note) or "\u200b"
+            cleaned.append({"name": fname, "value": fval, "inline": bool(fld.get("inline", False))})
+        overflow_cnt = 0
+        if len(cleaned) > EMBED_MAX_FIELDS:
+            overflow_cnt = len(cleaned) - (EMBED_MAX_FIELDS - 1)
+            cleaned = cleaned[:EMBED_MAX_FIELDS - 1]
+            cleaned.append(_make_overflow_field(overflow_cnt, more_url))
+        embed["fields"] = cleaned
+
+        # Trim total UTF-16 units down to EMBED_MAX_TOTAL (6000)
+        if embed_total_units(embed) > EMBED_MAX_TOTAL and embed["fields"]:
+            # Phase 1: shrink content field values from bottom to top, keeping "More changes" link intact
+            for idx in range(len(embed["fields"]) - 1, -1, -1):
+                if embed["fields"][idx].get("name") == "More changes" and overflow_cnt > 0:
+                    continue
+                excess = embed_total_units(embed) - EMBED_MAX_TOTAL
+                if excess <= 0:
+                    break
+                cur_val = embed["fields"][idx]["value"]
+                cur_u = units(cur_val)
+                target_u = max(48, cur_u - excess)
+                if target_u < cur_u:
+                    embed["fields"][idx]["value"] = _truncate_with_note(cur_val, target_u)
+            # Phase 2: drop trailing fields into a single overflow notice if still above 6000
+            dropped = overflow_cnt
+            while embed["fields"] and embed_total_units(embed) > EMBED_MAX_TOTAL:
+                removed = embed["fields"].pop()
+                if removed.get("name") != "More changes":
+                    dropped += 1
+            if dropped > 0 and len(embed["fields"]) < EMBED_MAX_FIELDS:
+                ov_field = _make_overflow_field(dropped, more_url)
+                if embed_total_units(embed) + units(ov_field["name"]) + units(ov_field["value"]) <= EMBED_MAX_TOTAL:
+                    embed["fields"].append(ov_field)
+        if not embed["fields"]:
+            embed.pop("fields", None)
+
+    if embed_total_units(embed) > EMBED_MAX_TOTAL and embed.get("description"):
+        excess = embed_total_units(embed) - EMBED_MAX_TOTAL
+        desc_u = units(embed["description"])
+        embed["description"] = truncate(embed["description"], max(1, desc_u - excess))
+    return embed
 
 
 def resolve_embed_author(
@@ -378,6 +602,150 @@ def resolve_embed_author(
     }
 
 
+def _resolve_more_url(tag: str, release_url: str, *, site_url: str = "", changelog_url: str = "") -> str:
+    if changelog_url:
+        return changelog_url
+    clean_site = site_url.rstrip("/")
+    if clean_site and not GITHUB_REPO_URL_RE.match(clean_site):
+        return f"{clean_site}/?v={quote(tag, safe='')}"
+    return release_url
+
+
+def _build_footer_links(
+    tag: str,
+    layout: dict,
+    *,
+    site_url: str = "",
+    pypi_package: str = "",
+    docs_url: str = "",
+    changelog_url: str = "",
+) -> str:
+    links = []
+    if site_url:
+        clean_site = site_url.rstrip("/")
+        if GITHUB_REPO_URL_RE.match(clean_site):
+            repo_label = layout.get("repo_label", "View Repo ↗") or "View Repo ↗"
+            links.append(f"[{repo_label}]({clean_site})")
+        else:
+            website_label = layout.get("website_label", "Visit Website ↗") or "Visit Website ↗"
+            links.append(f"[{website_label}]({clean_site}/?v={quote(tag, safe='')})")
+    if pypi_package:
+        pypi_label = layout.get("pypi_label", "PyPI") or "PyPI"
+        links.append(f"[{pypi_label}](https://pypi.org/project/{quote(pypi_package, safe='')}/)")
+    if docs_url:
+        docs_label = layout.get("docs_label", "Docs") or "Docs"
+        links.append(f"[{docs_label}]({docs_url})")
+    if changelog_url:
+        changelog_label = layout.get("changelog_label", "Changelog") or "Changelog"
+        links.append(f"[{changelog_label}]({changelog_url})")
+    sep = layout.get("link_separator", " · ")
+    return "\n" + sep.join(links) if links else ""
+
+
+
+DISCORD_SUPPRESS_NOTIFICATIONS_FLAG = 4096
+
+
+def _fmt_asset_size(num_bytes: int) -> str:
+    repo_root = str(_SCRIPTS_DIR.parent)
+    if repo_root not in sys.path:
+        sys.path.insert(0, repo_root)
+    from tools.tool_runtime import format_bytes
+    return format_bytes(num_bytes, iec=False, decimals=1)
+
+
+def _build_assets_field(release: dict, *, max_assets: int = 6) -> dict | None:
+    raw = release.get("assets")
+    if not isinstance(raw, list) or not raw:
+        return None
+    lines: list[str] = []
+    valid = [a for a in raw if isinstance(a, dict) and str(a.get("name") or "").strip()]
+    if not valid:
+        return None
+    for asset in valid[:max_assets]:
+        name = str(asset["name"]).strip()
+        url = str(asset.get("browser_download_url") or "").strip()
+        sz = _fmt_asset_size(asset.get("size") or 0)
+        label = f"[{name}]({url})" if url.startswith(("http://", "https://")) else f"`{name}`"
+        lines.append(f"• {label} ({sz})")
+    if len(valid) > max_assets:
+        lines.append(f"… +{len(valid) - max_assets} more")
+    return {"name": "Assets", "value": "\n".join(lines), "inline": False}
+
+
+def append_thread_query(webhook_url: str, thread_id: str) -> str:
+    """Attach ?thread_id=<id> safely to a Discord webhook URL."""
+    clean_id = str(thread_id or "").strip()
+    if not clean_id:
+        return webhook_url
+    parts = urlsplit(webhook_url)
+    params = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "thread_id"]
+    params.append(("thread_id", clean_id))
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(params), parts.fragment))
+
+
+def resolve_webhook_url(release: dict, stable_webhook: str, prerelease_webhook: str = "") -> tuple[str, bool]:
+    """Select prerelease webhook when release is prerelease and alternate webhook is configured."""
+    pre = str(prerelease_webhook or "").strip()
+    if is_prerelease(release) and pre:
+        return pre, True
+    return str(stable_webhook or "").strip(), False
+
+
+def _finalize_payload_options(
+    payload: dict,
+    *,
+    status: str,
+    prerelease: bool,
+    layout: dict,
+    mention_role_id: str = "",
+    thread_id: str = "",
+    thread_name: str = "",
+    suppress_notifications: bool = False,
+    silent_tags: str = "",
+) -> dict:
+    role_id = str(mention_role_id or "").strip()
+    mention_tags = set(layout.get("mention_tags") or [])
+    suppress_pre_mention = prerelease and bool(layout.get("suppress_mention_on_prerelease", True))
+    if role_id and ROLE_ID_RE.match(role_id) and status in mention_tags and not suppress_pre_mention:
+        payload["content"] = f"<@&{role_id}>"
+        payload["allowed_mentions"] = {"parse": [], "roles": [role_id]}
+    t_name = str(thread_name or "").strip()
+    if t_name and not str(thread_id or "").strip():
+        payload["thread_name"] = t_name[:100]
+    silent_set = {x.strip().upper() for x in re.split(r"[\r\n,]+", str(silent_tags or "")) if x.strip()}
+    if suppress_notifications or (status and status.upper() in silent_set):
+        payload["flags"] = int(payload.get("flags") or 0) | DISCORD_SUPPRESS_NOTIFICATIONS_FLAG
+    return payload
+
+
+def _build_embed_description(
+    *, tag: str, url: str, repo: str, body: str, summary: str,
+    prerelease: bool, layout: dict, desc_limit: int,
+    use_scoped_fields: bool, ignore_fences: bool, footer_links: str,
+) -> str:
+    title_suffix = (
+        (layout.get("prerelease_title_suffix") or layout.get("title_suffix", "RELEASE"))
+        if prerelease else layout.get("title_suffix", "RELEASE")
+    ).strip()
+    header = f"## [{tag}]({url})" + (f" {title_suffix}" if title_suffix else "") + (
+        f"\n-# {repo}" if layout.get("show_repo_subtitle", True) else ""
+    )
+    room = desc_limit - units(header + footer_links)
+    if room < 0:
+        raise ValueError("The release header and links exceed the description limit.")
+    summary_prefix = layout.get("summary_heading_prefix", "### ")
+    prefix_units = units("\n" + summary_prefix)
+    if summary and room > prefix_units:
+        header += "\n" + summary_prefix + truncate(summary, room - prefix_units)
+        room = desc_limit - units(header + footer_links)
+    if layout.get("include_bullets", False) and not use_scoped_fields and room > 4:
+        bullets = extract_bullets(body, max_bullets=int(layout.get("max_bullets", 5)), ignore_fences=ignore_fences)
+        if bullets:
+            header += truncate("\n" + "\n".join(bullets), room)
+    return header + footer_links
+
+
 def build_payload(
     release,
     repo,
@@ -394,6 +762,12 @@ def build_payload(
     author_icon_url="",
     github_actor="",
     config=None,
+    detail=None,
+    include_assets=False,
+    thread_id="",
+    thread_name="",
+    suppress_notifications=False,
+    silent_tags="",
 ):
     raw_cfg = normalize_config(config) if config is not None else load_config()
     cfg = resolve_config_for_repo(raw_cfg, repo)
@@ -407,63 +781,27 @@ def build_payload(
         raise ValueError("A published release with a tag is required.")
     url = release.get("html_url") or f"https://github.com/{repo}/releases/tag/{quote(tag, safe='')}"
     body = release.get("body") or ""
-    status, summary = parse_summary(body, release.get("name") or tag, tag, layout=layout)
+    status, summary = resolve_summary(body, release.get("name") or tag, tag, layout=layout, detail=detail)
+    ignore_fences = bool(layout.get("ignore_code_fences", True))
+    parsed_log = parse_changelog_markdown(body, ignore_fences=ignore_fences)
+    scoped_mode = str(layout.get("scoped_mode") or "scope_fields").strip().lower()
+    use_scoped_fields = parsed_log["mode"] == "scoped" and scoped_mode != "off"
 
     prerelease = is_prerelease(release)
-    if prerelease:
-        title_suffix = (layout.get("prerelease_title_suffix") or layout.get("title_suffix", "RELEASE")).strip()
-    else:
-        title_suffix = layout.get("title_suffix", "RELEASE").strip()
-    title_line = f"## [{tag}]({url})" + (f" {title_suffix}" if title_suffix else "")
-    header = title_line + (f"\n-# {repo}" if layout.get("show_repo_subtitle", True) else "")
+    footer_links = _build_footer_links(
+        tag, layout, site_url=site_url, pypi_package=pypi_package, docs_url=docs_url, changelog_url=changelog_url,
+    )
+    description = _build_embed_description(
+        tag=tag, url=url, repo=repo, body=body, summary=summary, prerelease=prerelease,
+        layout=layout, desc_limit=desc_limit, use_scoped_fields=use_scoped_fields,
+        ignore_fences=ignore_fences, footer_links=footer_links,
+    )
 
-    links = []
-    if site_url:
-        clean_site = site_url.rstrip("/")
-        if re.match(r"^https?://(?:www\.)?github\.com/[^/\s]+/[^/\s#?]+$", clean_site, re.IGNORECASE):
-            repo_label = layout.get("repo_label", "View Repo ↗") or "View Repo ↗"
-            links.append(f"[{repo_label}]({clean_site})")
-        else:
-            website_label = layout.get("website_label", "Visit Website ↗") or "Visit Website ↗"
-            links.append(f"[{website_label}]({clean_site}/?v={quote(tag, safe='')})")
-    if pypi_package:
-        pypi_label = layout.get("pypi_label", "PyPI") or "PyPI"
-        links.append(f"[{pypi_label}](https://pypi.org/project/{quote(pypi_package, safe='')}/)")
-    if docs_url:
-        docs_label = layout.get("docs_label", "Docs") or "Docs"
-        links.append(f"[{docs_label}]({docs_url})")
-    if changelog_url:
-        changelog_label = layout.get("changelog_label", "Changelog") or "Changelog"
-        links.append(f"[{changelog_label}]({changelog_url})")
-
-    sep = layout.get("link_separator", " · ")
-    footer_links = "\n" + sep.join(links) if links else ""
-
-    room = desc_limit - units(header + footer_links)
-    if room < 0:
-        raise ValueError("The release header and links exceed the description limit.")
-
-    summary_prefix = layout.get("summary_heading_prefix", "### ")
-    prefix_units = units("\n" + summary_prefix)
-    if summary and room > prefix_units:
-        summary_block = "\n" + summary_prefix + truncate(summary, room - prefix_units)
-        header += summary_block
-        room = desc_limit - units(header + footer_links)
-
-    if layout.get("include_bullets", False) and room > 4:
-        bullets = extract_bullets(
-            body,
-            max_bullets=int(layout.get("max_bullets", 5)),
-            ignore_fences=bool(layout.get("ignore_code_fences", True)),
-        )
-        if bullets:
-            bullet_block = "\n" + "\n".join(bullets)
-            header += truncate(bullet_block, room)
-
-    if prerelease and str(layout.get("prerelease_footer_template") or "").strip():
-        footer_template = str(layout.get("prerelease_footer_template"))
-    else:
-        footer_template = layout.get("footer_template", "Version {tag}")
+    footer_template = (
+        str(layout.get("prerelease_footer_template"))
+        if (prerelease and str(layout.get("prerelease_footer_template") or "").strip())
+        else layout.get("footer_template", "Version {tag}")
+    )
     footer_text = footer_template.replace("{tag}", tag).replace("{repo}", repo).replace("{status}", status)
 
     embed_color = color_map.get(status, default_color)
@@ -472,9 +810,14 @@ def build_payload(
         embed_color = parse_hex_color(pre_color_raw, embed_color)
 
     embed = {
-        "description": header + footer_links,
+        "description": description,
         "color": embed_color,
     }
+    more_link = _resolve_more_url(tag, url, site_url=site_url, changelog_url=changelog_url)
+    if use_scoped_fields:
+        scoped_fields = build_scoped_fields(parsed_log, layout, more_url=more_link)
+        if scoped_fields:
+            embed["fields"] = scoped_fields
     if footer_text.strip():
         embed["footer"] = {"text": footer_text}
     if layout.get("show_timestamp", True):
@@ -497,14 +840,23 @@ def build_payload(
     if banner_url:
         embed["image"] = {"url": banner_url}
 
+    if include_assets:
+        assets_field = _build_assets_field(release)
+        if assets_field:
+            embed.setdefault("fields", []).append(assets_field)
+    _enforce_embed_limits(embed, more_url=more_link)
     payload = {"allowed_mentions": {"parse": []}, "embeds": [embed]}
-    role_id = str(mention_role_id or "").strip()
-    mention_tags = set(layout.get("mention_tags") or [])
-    suppress_pre_mention = prerelease and bool(layout.get("suppress_mention_on_prerelease", True))
-    if role_id and ROLE_ID_RE.match(role_id) and status in mention_tags and not suppress_pre_mention:
-        payload["content"] = f"<@&{role_id}>"
-        payload["allowed_mentions"] = {"parse": [], "roles": [role_id]}
-    return payload
+    return _finalize_payload_options(
+        payload,
+        status=status,
+        prerelease=prerelease,
+        layout=layout,
+        mention_role_id=mention_role_id,
+        thread_id=thread_id,
+        thread_name=thread_name,
+        suppress_notifications=bool(suppress_notifications),
+        silent_tags=silent_tags,
+    )
 
 
 def fetch_release(repo, tag, token=""):
@@ -549,18 +901,30 @@ def main():
         author_url=env.get("AUTHOR_URL", "").strip(),
         author_icon_url=env.get("AUTHOR_ICON_URL", "").strip(),
         github_actor=env.get("GITHUB_ACTOR", "").strip(),
+        include_assets=env.get("INCLUDE_ASSETS", "").lower() == "true",
+        thread_id=env.get("DISCORD_THREAD_ID", "").strip(),
+        thread_name=env.get("DISCORD_THREAD_NAME", "").strip(),
+        suppress_notifications=env.get("SUPPRESS_NOTIFICATIONS", "").lower() == "true",
+        silent_tags=env.get("SILENT_TAGS", "").strip(),
     )
     desc = payload["embeds"][0]["description"]
     if send:
-        webhook = env.get("DISCORD_WEBHOOK", "").strip()
+        thread_id = env.get("DISCORD_THREAD_ID", "").strip()
+        webhook, used_pre = resolve_webhook_url(
+            release,
+            env.get("DISCORD_WEBHOOK", "").strip(),
+            env.get("PRERELEASE_DISCORD_WEBHOOK", "").strip(),
+        )
         if not webhook:
             raise ValueError("DISCORD_WEBHOOK is required to send a notification.")
-        request = Request(webhook, data=json.dumps(payload).encode(), headers={
+        target_url = append_thread_query(webhook, thread_id)
+        request = Request(target_url, data=json.dumps(payload).encode(), headers={
             "Content-Type": "application/json", "User-Agent": "Mozilla/5.0",
         })
         with urlopen(request, timeout=15) as response:
-            print(f"Discord notification sent (HTTP {response.status}).")
-        mode = "Sent to Discord"
+            ch_note = " [prerelease channel]" if used_pre else ""
+            print(f"Discord notification sent{ch_note} (HTTP {response.status}).")
+        mode = "Sent to Discord (prerelease channel)" if used_pre else "Sent to Discord"
     else:
         print(desc)
         print(f"Embed color: #{payload['embeds'][0]['color']:06X}")

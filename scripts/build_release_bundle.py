@@ -1,4 +1,4 @@
-"""Build a clean external-user local tools ZIP bundle for GitHub Release assets."""
+"""Build clean Release ZIP bundles (built-in local-tools or generic .release_bundle.json)."""
 from __future__ import annotations
 
 import argparse
@@ -12,6 +12,11 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from tools.hub_server import renumber_hub_entries  # noqa: E402
+from tools.release_bundle import (  # noqa: E402
+    build_generic_release_bundle,
+    write_sha256sums,
+    write_zip_bytes,
+)
 from tools.repo_guard import SAFE_ENV_NAMES as ALLOWED_ENV_TEMPLATES  # noqa: E402
 
 ROOT_FILES = (
@@ -37,6 +42,8 @@ EXCLUDED_SCRIPT_FILES = {
     "verify_distributions.py",
     "log_release.py",
     "sync_version_from_logs.py",
+    "site_health_check.py",
+    "discord_notify_event.py",
 }
 
 EXCLUDED_TOOL_FILES = {
@@ -47,6 +54,7 @@ EXCLUDED_TOOL_FILES = {
     "SELF_HOSTING_GUIDE.md",
     "tool_scaffolder.py",
     "tool_scaffolder.html",
+    "ui_kit.html",
     ".azu_versions.json",
     ".managed_repos.json",
     ".azu_python",
@@ -139,10 +147,7 @@ def build_local_tools_bundle(repo_root: Path, out_zip: Path, *, root_prefix: str
             if fpath.is_file():
                 arc = _arc(fname)
                 if fname.endswith(".sh"):
-                    zi = zipfile.ZipInfo.from_file(fpath, arc)
-                    zi.compress_type = zipfile.ZIP_DEFLATED
-                    zi.external_attr = (0o100755 << 16)
-                    zf.writestr(zi, fpath.read_bytes())
+                    write_zip_bytes(zf, arc, fpath.read_bytes(), mode=0o755, src=fpath)
                 else:
                     zf.write(fpath, arc)
                 bundled.append(fname)
@@ -160,33 +165,85 @@ def build_local_tools_bundle(repo_root: Path, out_zip: Path, *, root_prefix: str
                 rel_posix = rel.as_posix()
                 arcname = _arc(rel_posix)
                 if rel_posix == "tools/hub_config.json":
-                    zf.writestr(arcname, _filter_hub_config(p.read_text(encoding="utf-8")))
+                    filtered = _filter_hub_config(p.read_text(encoding="utf-8")).encode("utf-8")
+                    write_zip_bytes(zf, arcname, filtered, mode=0o644, src=p)
                 else:
                     zf.write(p, arcname)
                 bundled.append(rel_posix)
 
         clean_tag = str(version_tag or "").strip()
         if clean_tag and "version.json" not in bundled:
-            zf.writestr(_arc("version.json"), json.dumps({"version": clean_tag}, ensure_ascii=False, indent=2) + "\n")
+            vdata = (json.dumps({"version": clean_tag}, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+            write_zip_bytes(zf, _arc("version.json"), vdata, mode=0o644)
             bundled.append("version.json")
 
     return bundled
 
 
+def _run_config_mode(args: argparse.Namespace, repo_root: Path) -> list[Path]:
+    cfg_path = Path(args.config)
+    if not cfg_path.is_absolute() and not cfg_path.is_file():
+        cfg_path = repo_root / args.config
+    if not cfg_path.is_file():
+        raise FileNotFoundError(f"Release bundle config not found: {cfg_path}")
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
+    if args.flat:
+        cfg["wrap_root_dir"] = False
+    out_dir = Path(args.out_dir) if args.out_dir else (repo_root / "dist")
+    out_zip = Path(args.out) if args.out else None
+    explicit_sha_out = bool(args.sha256_out)
+    sha_flag = False if explicit_sha_out else (True if args.sha256 else None)
+    res = build_generic_release_bundle(
+        repo_root, cfg, out_dir, version_tag=args.tag, out_zip=out_zip, sha256=sha_flag
+    )
+    zip_p = Path(res["zip_path"])
+    print(f"Built {zip_p} ({len(res['files'])} files, {res['size_bytes']} bytes)")
+    created = [zip_p]
+    if explicit_sha_out:
+        sha_p = Path(args.sha256_out).resolve()
+        write_sha256sums([zip_p], sha_p)
+        print(f"Wrote {sha_p}")
+        created.append(sha_p)
+    elif res["sha256_path"]:
+        sha_p = Path(res["sha256_path"])
+        print(f"Wrote {sha_p}")
+        created.append(sha_p)
+    return created
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Build external-user local tools ZIP bundle for GitHub Release.")
+    parser = argparse.ArgumentParser(description="Build Release ZIP bundle for GitHub Release.")
     parser.add_argument("--repo-root", default=str(Path(__file__).resolve().parent.parent), help="Repository root path")
-    parser.add_argument("--tag", default="dev", help="Release tag used in default output filename and root folder")
-    parser.add_argument("--out", default="", help="Output ZIP path")
+    parser.add_argument("--config", default="", help="Optional path to .release_bundle.json for generic repo bundling")
+    parser.add_argument("--tag", default="dev", help="Release tag used in output filename and root folder")
+    parser.add_argument("--out", default="", help="Explicit output ZIP path")
+    parser.add_argument("--out-dir", default="", help="Output directory when using --config (default: <repo>/dist)")
     parser.add_argument("--flat", action="store_true", help="Do not wrap files inside a top-level folder")
+    parser.add_argument("--sha256", action="store_true", help="Write SHA256SUMS.txt alongside the built ZIP")
+    parser.add_argument("--sha256-out", default="", help="Optional explicit output path for SHA256SUMS.txt")
+    parser.add_argument("--list-assets-out", default="", help="Optional file to write created artifact paths (one per line)")
     args = parser.parse_args(argv)
 
     repo_root = Path(args.repo_root).resolve()
-    bundle_stem = f"azu-workflows-local-tools-{args.tag}"
-    out_path = Path(args.out) if args.out else (repo_root / "dist" / f"{bundle_stem}.zip")
-    root_prefix = "" if args.flat else bundle_stem
-    bundled = build_local_tools_bundle(repo_root, out_path, root_prefix=root_prefix, version_tag=args.tag)
-    print(f"Built {out_path} ({len(bundled)} files, {out_path.stat().st_size} bytes)")
+    if args.config:
+        created = _run_config_mode(args, repo_root)
+    else:
+        bundle_stem = f"azu-workflows-local-tools-{args.tag}"
+        out_path = Path(args.out) if args.out else (repo_root / "dist" / f"{bundle_stem}.zip")
+        root_prefix = "" if args.flat else bundle_stem
+        bundled = build_local_tools_bundle(repo_root, out_path, root_prefix=root_prefix, version_tag=args.tag)
+        print(f"Built {out_path} ({len(bundled)} files, {out_path.stat().st_size} bytes)")
+        created = [out_path.resolve()]
+        if args.sha256 or args.sha256_out:
+            sha_path = Path(args.sha256_out) if args.sha256_out else (out_path.parent / "SHA256SUMS.txt")
+            write_sha256sums([out_path], sha_path)
+            print(f"Wrote {sha_path}")
+            created.append(sha_path.resolve())
+
+    if args.list_assets_out:
+        list_p = Path(args.list_assets_out)
+        list_p.parent.mkdir(parents=True, exist_ok=True)
+        list_p.write_text("\n".join(str(p) for p in created) + "\n", encoding="utf-8", newline="\n")
     return 0
 
 

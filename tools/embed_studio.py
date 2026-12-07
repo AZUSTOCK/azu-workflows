@@ -22,6 +22,7 @@ for _p in (str(TOOLS_DIR), str(SCRIPTS_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+from backup_store import BackupStore  # noqa: E402
 import discord_release  # noqa: E402
 import tool_runtime  # noqa: E402
 
@@ -37,23 +38,19 @@ PALETTE_START = "<!-- STATUS_PALETTE_START -->"
 PALETTE_END = "<!-- STATUS_PALETTE_END -->"
 
 
-def atomic_write_text(path: Path, text: str) -> None:
-    tool_runtime.atomic_write_text(path, text)
-
-
-def atomic_write_json(path: Path, data: dict) -> None:
-    tool_runtime.atomic_write_json(path, data)
+def _backup_store() -> BackupStore:
+    return BackupStore(
+        BACKUP_DIR,
+        "discord_embed_config",
+        ext=".json",
+        max_backups=MAX_BACKUPS,
+        name_pattern=r"^discord_embed_config_\d{8}_\d{6}.*\.json$",
+    )
 
 
 def create_backup() -> str | None:
-    if not CONFIG_PATH.is_file():
-        return None
-    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-    name = f"discord_embed_config_{stamp}.json"
-    (BACKUP_DIR / name).write_bytes(CONFIG_PATH.read_bytes())
-    tool_runtime.prune_old_backups(BACKUP_DIR, r"^discord_embed_config_\d{8}_\d{6}.*\.json$", keep=MAX_BACKUPS)
-    return name
+    dst = _backup_store().create(CONFIG_PATH)
+    return dst.name if dst is not None else None
 
 
 _detect_github_slug = tool_runtime.detect_github_slug
@@ -88,14 +85,13 @@ def load_tracked_repo_choices() -> list[dict]:
 
 
 def list_backups() -> list[dict]:
-    if not BACKUP_DIR.is_dir():
-        return []
     items = []
-    for path in sorted(BACKUP_DIR.glob("discord_embed_config_*.json"), reverse=True):
+    for path in sorted(_backup_store().list_backups(), key=lambda p: p.name, reverse=True):
+        st = path.stat()
         items.append({
             "name": path.name,
-            "size": path.stat().st_size,
-            "modified": datetime.fromtimestamp(path.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
+            "size": st.st_size,
+            "modified": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
         })
     return items
 
@@ -128,7 +124,7 @@ def sync_docs_from_config(cfg: dict) -> list[str]:
         replacement = f"{PALETTE_START}\n{build_palette_markdown(cfg)}\n{PALETTE_END}"
         if pattern.search(text):
             new_text = pattern.sub(replacement, text, count=1)
-            atomic_write_text(README_PATH, new_text)
+            tool_runtime.atomic_write_text(README_PATH, new_text)
             updated.append("README.md")
 
     if PREVIEW_SVG_PATH.is_file():
@@ -152,7 +148,7 @@ def sync_docs_from_config(cfg: dict) -> list[str]:
             svg,
             count=1,
         )
-        atomic_write_text(PREVIEW_SVG_PATH, svg)
+        tool_runtime.atomic_write_text(PREVIEW_SVG_PATH, svg)
         updated.append("docs/discord-release-preview.svg")
     return updated
 
@@ -170,7 +166,7 @@ def _extract_repo_workflow_context(target_dir: str | Path) -> dict:
         )
         if r.returncode == 0 and r.stdout.strip():
             author = r.stdout.strip()
-    except Exception:
+    except (OSError, subprocess.SubprocessError):
         pass
     if not author and "/" in repo_slug:
         author = repo_slug.split("/", 1)[0]
@@ -234,10 +230,11 @@ def _extract_repo_workflow_context(target_dir: str | Path) -> dict:
                 "date": str(item.get("date") or ""),
                 "archived": bool(item.get("archived", False)),
             })
-    except Exception:
+    except (ImportError, OSError, ValueError, KeyError, TypeError):
         pass
 
     return {
+        "target_dir": str(root),
         "repo": repo_slug,
         "author": author,
         "has_discord_workflow": has_discord_workflow,
@@ -251,7 +248,7 @@ def _ep_save_config(handler, data: dict) -> None:
     try:
         normalized = discord_release.normalize_config(data.get("config", data))
         create_backup()
-        atomic_write_json(CONFIG_PATH, normalized)
+        tool_runtime.atomic_write_json(CONFIG_PATH, normalized)
         tool_runtime.send_json(handler, {"ok": True, "config": normalized, "backups": list_backups()})
     except Exception as exc:
         tool_runtime.send_json(handler, {"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
@@ -269,7 +266,7 @@ def _ep_restore_backup(handler, data: dict) -> None:
     try:
         restored = discord_release.normalize_config(json.loads(target.read_text(encoding="utf-8")))
         create_backup()
-        atomic_write_json(CONFIG_PATH, restored)
+        tool_runtime.atomic_write_json(CONFIG_PATH, restored)
         tool_runtime.send_json(handler, {"ok": True, "config": restored, "backups": list_backups()})
     except Exception as exc:
         tool_runtime.send_json(handler, {"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
@@ -326,6 +323,7 @@ def _ep_preview(handler, data: dict) -> None:
                 "avatar_url": str(sample.get("avatar_url") or "").strip(),
             },
         }
+        sample_detail = sample.get("detail") if isinstance(sample.get("detail"), dict) else None
         payload = discord_release.build_payload(
             release,
             repo,
@@ -342,12 +340,21 @@ def _ep_preview(handler, data: dict) -> None:
             author_icon_url=str(sample.get("author_icon_url") or "").strip(),
             github_actor=str(sample.get("author") or "").strip(),
             config=cfg,
+            detail=sample_detail,
         )
-        status, summary = discord_release.parse_summary(
-            release["body"], release["name"], tag, layout=cfg["layout"]
+        effective_cfg = discord_release.resolve_config_for_repo(cfg, repo)
+        status, summary = discord_release.resolve_summary(
+            release["body"],
+            release["name"],
+            tag,
+            layout=effective_cfg["layout"],
+            detail=sample_detail,
         )
         embed = payload["embeds"][0]
-        effective_cfg = discord_release.resolve_config_for_repo(cfg, repo)
+        parsed_meta = discord_release.parse_changelog_markdown(
+            release["body"],
+            ignore_fences=bool(effective_cfg["layout"].get("ignore_code_fences", True)),
+        )
         tool_runtime.send_json(handler, {
             "ok": True,
             "payload": payload,
@@ -356,7 +363,11 @@ def _ep_preview(handler, data: dict) -> None:
                 "summary": summary,
                 "color_hex": f"#{embed['color']:06X}",
                 "description_units": discord_release.units(embed["description"]),
-                "description_limit": cfg["description_limit"],
+                "description_limit": effective_cfg["description_limit"],
+                "total_units": discord_release.embed_total_units(embed),
+                "total_limit": discord_release.EMBED_MAX_TOTAL,
+                "changelog_mode": parsed_meta["mode"],
+                "field_count": len(embed.get("fields") or []),
                 "is_prerelease": discord_release.is_prerelease(release),
                 "skip_prerelease": bool(effective_cfg["layout"].get("skip_prerelease", False)),
             },
@@ -405,9 +416,9 @@ def _ep_repo_context(handler, data: dict) -> None:
 
 
 def _ep_load_local_log(handler, data: dict) -> None:
-    target_dir = str(data.get("target_dir") or "").strip()
+    target_dir = str(data.get("target_dir") or "").strip() or str(ROOT)
     req_ver = str(data.get("version") or "").strip()
-    if not target_dir or not Path(target_dir).is_dir():
+    if not Path(target_dir).is_dir():
         tool_runtime.send_json(handler, {"error": "Local repository folder not found."}, status=HTTPStatus.BAD_REQUEST)
         return
     try:
@@ -423,10 +434,9 @@ def _ep_load_local_log(handler, data: dict) -> None:
         detail = log_data.get("detail") or {}
         status_val = str(detail.get("status") or "").strip().upper()
         desc_val = str(detail.get("discord_description") or detail.get("description") or "").strip()
+        from scripts.log_utils import assemble_release_body
         md_raw = str(log_data.get("markdown") or "").strip()
-        body = md_raw
-        if status_val and desc_val and not re.match(r"^#{1,3}\s+\[", md_raw):
-            body = f"## [{status_val}] {desc_val}\n\n{md_raw}".strip()
+        body = assemble_release_body(md_raw, status=status_val, summary=desc_val)
         display_ver = str(detail.get("version") or ver).strip() or ver
         title = f"[{status_val}] {desc_val}".strip() if status_val and desc_val else display_ver
         tool_runtime.send_json(handler, {
@@ -437,6 +447,7 @@ def _ep_load_local_log(handler, data: dict) -> None:
                 "folder_version": ver,
                 "title": title,
                 "body": body,
+                "detail": detail,
                 "prerelease": bool(detail.get("prerelease", False)),
             },
         })

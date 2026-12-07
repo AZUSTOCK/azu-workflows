@@ -70,7 +70,7 @@ class TextInspectorTests(unittest.TestCase):
             listed = hub_server.list_repo_backups(root)
             self.assertEqual(listed["count"], 2)
             # Attempt deleting a real repo file + one valid backup
-            res = hub_server.delete_repo_backups(root, ["README.md", "../outside", ".azu-backups/text_fix_20261205_120000"])
+            res = hub_server.delete_repo_backups(root, ["README.md", "../outside", ".azu-backups/text_fix_20261205_120000"], use_trash=False)
             self.assertEqual(res["count"], 1)
             self.assertTrue(res["permanent"])
             self.assertTrue(keep_file.is_file())

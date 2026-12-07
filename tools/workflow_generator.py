@@ -12,6 +12,11 @@ for _p in (str(_ROOT_DIR), str(_TOOLS_DIR)):
         sys.path.insert(0, _p)
 
 from tool_runtime import ensure_gitignore_entries as _ensure_gitignore_entries  # noqa: E402
+from release_bundle import (  # noqa: E402
+    merge_gitattributes_export_ignore,
+    normalize_export_ignore_entries,
+    render_bundle_config_json,
+)
 from scripts.version_log_studio.version_engine import render_standard_bat  # noqa: E402
 
 DEFAULT_OWNER_REPO = "AZUSTOCK/azu-workflows"
@@ -56,10 +61,206 @@ def _build_discord_with_lines(options: dict, selected: set[str], tag_expr: str, 
         ("author_url", str(options.get("author_url") or "").strip()),
         ("author_icon_url", str(options.get("author_icon_url") or "").strip()),
     )
-    lines = [f"      {k}: {_yaml_quote(v)}" for k, v in scalar_fields if v]
+    extra_scalars = (
+        ("thread_id", str(options.get("discord_thread_id") or "").strip()),
+        ("thread_name", str(options.get("discord_thread_name") or "").strip()),
+        ("silent_tags", str(options.get("discord_silent_tags") or "").strip()),
+    )
+    lines = [f"      {k}: {_yaml_quote(v)}" for k, v in (*scalar_fields, *extra_scalars) if v]
+    if bool(options.get("discord_suppress_notifications", False)):
+        lines.append("      suppress_notifications: true")
+    if bool(options.get("discord_include_assets", False)):
+        lines.append("      include_assets: true")
     lines.append(f"      tag: {tag_expr}")
     lines.append(f"      send: {send_expr}")
     return lines
+
+
+def _build_discord_secrets_block(options: dict, checklist: list[str] | None = None) -> str:
+    lines = ["    secrets:", "      DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}"]
+    if bool(options.get("use_prerelease_webhook", False)):
+        lines.append("      PRERELEASE_DISCORD_WEBHOOK: ${{ secrets.PRERELEASE_DISCORD_WEBHOOK }}")
+        note = "Set optional secret PRERELEASE_DISCORD_WEBHOOK to route pre-releases to a separate Discord channel."
+        if checklist is not None and note not in checklist:
+            checklist.append(note)
+    return "\n".join(lines) + "\n"
+
+
+def _build_testpypi_input_yaml(enabled: bool) -> str:
+    if not enabled:
+        return ""
+    return (
+        "      testpypi:\n"
+        '        description: "Publish to TestPyPI preview index instead of PyPI"\n'
+        "        type: boolean\n"
+        "        default: false\n"
+    )
+
+
+def _build_testpypi_job_yaml(enabled: bool, needs_expr: str) -> str:
+    if not enabled:
+        return ""
+    return (
+        "\n  publish-testpypi:\n"
+        f"    needs: {needs_expr}\n"
+        "    if: needs.build.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.testpypi == true\n"
+        "    runs-on: ubuntu-latest\n"
+        "    permissions:\n"
+        "      id-token: write\n"
+        "    environment:\n"
+        "      name: testpypi\n"
+        "    steps:\n"
+        "      - uses: actions/download-artifact@v4\n"
+        "        with:\n"
+        "          name: release-dists\n"
+        "          path: dist/\n"
+        "      - uses: pypa/gh-action-pypi-publish@release/v1\n"
+        "        with:\n"
+        "          repository-url: https://test.pypi.org/legacy/\n"
+        "          packages-dir: dist/\n"
+    )
+
+
+_SELF_HOSTED_RELEASE_ASSETS_JOB = (
+    "  release-assets:\n"
+    "    needs: [log-release]\n"
+    "    if: >-\n"
+    "      needs.log-release.outputs.tag != '' &&\n"
+    "      (needs.log-release.outputs.created == 'true' || github.event_name == 'workflow_dispatch')\n"
+    "    runs-on: ubuntu-latest\n"
+    "    timeout-minutes: 5\n"
+    "    permissions:\n"
+    "      contents: write\n"
+    "    steps:\n"
+    "      - uses: actions/checkout@v6\n"
+    "        with:\n"
+    "          persist-credentials: false\n"
+    "      - uses: actions/setup-python@v5\n"
+    "        with:\n"
+    '          python-version: "3.12"\n'
+    "      - name: Build external local-tools bundle\n"
+    "        env:\n"
+    "          TAG: ${{ needs.log-release.outputs.tag }}\n"
+    "        run: >\n"
+    "          python scripts/build_release_bundle.py\n"
+    '          --tag "$TAG"\n'
+    '          --out "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"\n'
+    "      - name: Upload bundle to GitHub Release\n"
+    "        env:\n"
+    "          GH_TOKEN: ${{ github.token }}\n"
+    "          TAG: ${{ needs.log-release.outputs.tag }}\n"
+    "        run: >\n"
+    '          gh release upload "$TAG"\n'
+    '          "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"\n'
+    "          --clobber\n"
+)
+
+
+def _resolve_bundle_config_path(options: dict) -> str:
+    explicit = str(options.get("bundle_config") or "").strip()
+    if explicit:
+        return explicit
+    return ".release_bundle.json" if bool(options.get("manage_release_bundle", False)) else ""
+
+
+def _log_release_extra_with_lines(
+    options: dict, *, allow_tag_override: bool = False, include_bundle_config: bool = True, emit_sha256: bool = True
+) -> list[str]:
+    lines: list[str] = []
+    if allow_tag_override:
+        lines.append("      tag_override: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || '' }}")
+    if bool(options.get("generate_release_notes", False)):
+        lines.append("      generate_release_notes: true")
+    bundle_cfg = _resolve_bundle_config_path(options) if include_bundle_config else ""
+    if bundle_cfg:
+        lines.append(f"      bundle_config: {_yaml_quote(bundle_cfg)}")
+    asset_files = str(options.get("asset_files") or "").strip()
+    if asset_files:
+        if "\n" in asset_files:
+            lines.append("      asset_files: |\n" + _indent_block(asset_files, 8))
+        else:
+            lines.append(f"      asset_files: {_yaml_quote(asset_files)}")
+    if emit_sha256 and bool(options.get("generate_sha256", False)):
+        lines.append("      generate_sha256: true")
+    if allow_tag_override and (bundle_cfg or asset_files):
+        lines.append("      reupload_assets: ${{ github.event_name == 'workflow_dispatch' && inputs.reupload_assets || false }}")
+    return lines
+
+
+def _build_tag_dispatch_inputs_yaml(allow_tag: bool, has_assets: bool) -> str:
+    if not allow_tag:
+        return ""
+    reupload_yaml = (
+        "      reupload_assets:\n"
+        '        description: "Rebuild and overwrite assets on an existing release"\n'
+        "        required: false\n"
+        "        type: boolean\n"
+        "        default: false\n"
+        if has_assets else ""
+    )
+    return (
+        "      tag:\n"
+        '        description: "Optional tag override (leave blank for latest log entry)"\n'
+        "        required: false\n"
+        "        type: string\n"
+        '        default: ""\n'
+        f"{reupload_yaml}"
+    )
+
+
+def _build_self_hosted_assets_job(options: dict) -> str:
+    if not bool(options.get("generate_sha256", False)):
+        return _SELF_HOSTED_RELEASE_ASSETS_JOB
+    return (
+        _SELF_HOSTED_RELEASE_ASSETS_JOB
+        .replace(
+            '          --out "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"\n',
+            '          --out "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"\n          --sha256\n',
+        )
+        .replace(
+            '          "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"\n          --clobber\n',
+            '          "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"\n          "$RUNNER_TEMP/SHA256SUMS.txt"\n          --clobber\n',
+        )
+    )
+
+
+def _build_self_hosted_log_with(options: dict, logs_dir: str, tag_prefix: str, draft_yaml: str, pre_yaml: str) -> str:
+    title_format = str(options.get("title_format") or "").strip()
+    lines = [
+        f"      logs_dir: {_yaml_quote(logs_dir)}",
+        f"      tag_prefix: {_yaml_quote(tag_prefix)}",
+        f"      draft: ${{{{ github.event_name == 'workflow_dispatch' && inputs.draft || {draft_yaml} }}}}",
+        f"      prerelease: ${{{{ github.event_name == 'workflow_dispatch' && inputs.prerelease || {pre_yaml} }}}}",
+    ]
+    if title_format and title_format != "tag":
+        lines.append(f"      title_format: {_yaml_quote(title_format)}")
+    has_extra_assets = bool(str(options.get("asset_files") or "").strip() or str(options.get("bundle_config") or "").strip())
+    lines.extend(_log_release_extra_with_lines(
+        options,
+        allow_tag_override=bool(options.get("allow_tag_override", False)),
+        include_bundle_config=bool(options.get("bundle_config")),
+        emit_sha256=has_extra_assets,
+    ))
+    lines.extend(_extra_with_lines(options))
+    return "\n".join(lines)
+
+
+def _build_self_hosted_discord_job(options: dict, selected: set[str], draft_default: bool) -> str:
+    with_block = "\n".join(_build_discord_with_lines(options, selected, "${{ needs.log-release.outputs.tag }}", "true"))
+    push_draft_guard = "      !(github.event_name == 'push') &&\n" if draft_default else ""
+    return (
+        "\n  discord-notify:\n"
+        "    needs: [log-release]\n"
+        "    if: >-\n"
+        f"{push_draft_guard}"
+        "      !(github.event_name == 'workflow_dispatch' && inputs.draft == true) &&\n"
+        "      (needs.log-release.outputs.created == 'true' ||\n"
+        "      (github.event_name == 'workflow_dispatch' && inputs.send_discord == true))\n"
+        "    uses: ./.github/workflows/reusable-discord-release.yml\n"
+        "    with:\n"
+        f"{with_block}\n"
+        f"{_build_discord_secrets_block(options)}"
+    )
 
 
 def _gen_self_hosted_release(
@@ -70,56 +271,24 @@ def _gen_self_hosted_release(
     tag_prefix = str(options.get("tag_prefix") or "U").strip()
     default_branch = str(options.get("default_branch") or "main").strip()
     draft_default = bool(options.get("draft", False))
-    prerelease_default = bool(options.get("prerelease", False))
-    title_format = str(options.get("title_format") or "").strip()
-    require_ci = bool(options.get("require_ci", True))
-    chain_discord = bool(options.get("chain_discord_from_log", True))
-    include_discord = ("discord" in selected) and chain_discord
     draft_yaml = "true" if draft_default else "false"
-    pre_yaml = "true" if prerelease_default else "false"
+    pre_yaml = "true" if bool(options.get("prerelease", False)) else "false"
+    require_ci = bool(options.get("require_ci", True))
+    include_discord = ("discord" in selected) and bool(options.get("chain_discord_from_log", True))
 
-    log_with_lines = [
-        f"      logs_dir: {_yaml_quote(logs_dir)}",
-        f"      tag_prefix: {_yaml_quote(tag_prefix)}",
-        f"      draft: ${{{{ github.event_name == 'workflow_dispatch' && inputs.draft || {draft_yaml} }}}}",
-        f"      prerelease: ${{{{ github.event_name == 'workflow_dispatch' && inputs.prerelease || {pre_yaml} }}}}",
-    ]
-    if title_format and title_format != "tag":
-        log_with_lines.append(f"      title_format: {_yaml_quote(title_format)}")
-    log_with_lines.extend(_extra_with_lines(options))
-    log_with_block = "\n".join(log_with_lines)
-
-    verify_job = ""
-    log_needs = ""
-    if require_ci:
-        verify_job = (
-            "  verify:\n"
-            "    uses: ./.github/workflows/ci.yml\n\n"
-        )
-        log_needs = "    needs: [verify]\n"
-
+    log_with_block = _build_self_hosted_log_with(options, logs_dir, tag_prefix, draft_yaml, pre_yaml)
+    verify_job = "  verify:\n    uses: ./.github/workflows/ci.yml\n\n" if require_ci else ""
+    log_needs = "    needs: [verify]\n" if require_ci else ""
     discord_job = ""
     if include_discord:
-        with_block = "\n".join(_build_discord_with_lines(options, selected, "${{ needs.log-release.outputs.tag }}", "true"))
-        push_draft_guard = (
-            "      !(github.event_name == 'push') &&\n"
-            if draft_default else ""
-        )
-        discord_job = (
-            "\n  discord-notify:\n"
-            "    needs: [log-release]\n"
-            "    if: >-\n"
-            f"{push_draft_guard}"
-            "      !(github.event_name == 'workflow_dispatch' && inputs.draft == true) &&\n"
-            "      (needs.log-release.outputs.created == 'true' ||\n"
-            "      (github.event_name == 'workflow_dispatch' && inputs.send_discord == true))\n"
-            "    uses: ./.github/workflows/reusable-discord-release.yml\n"
-            "    with:\n"
-            f"{with_block}\n"
-            "    secrets:\n"
-            "      DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}\n"
-        )
+        discord_job = _build_self_hosted_discord_job(options, selected, draft_default)
         checklist.append("Set repository-level Actions secret DISCORD_WEBHOOK for this repo's Discord channel.")
+        if bool(options.get("use_prerelease_webhook", False)):
+            checklist.append("Set optional secret PRERELEASE_DISCORD_WEBHOOK to route pre-releases to a separate Discord channel.")
+
+    has_extra_assets = bool(str(options.get("asset_files") or "").strip() or str(options.get("bundle_config") or "").strip())
+    tag_input_yaml = _build_tag_dispatch_inputs_yaml(bool(options.get("allow_tag_override", False)), has_extra_assets)
+    assets_job = _build_self_hosted_assets_job(options)
     files[".github/workflows/release.yml"] = (
         "name: Release & Discord Notify\n\n"
         "on:\n"
@@ -129,6 +298,7 @@ def _gen_self_hosted_release(
         f'      - "{logs_dir}/**"\n'
         "  workflow_dispatch:\n"
         "    inputs:\n"
+        f"{tag_input_yaml}"
         "      draft:\n"
         '        description: "Create GitHub Release as draft"\n'
         "        required: false\n"
@@ -156,37 +326,7 @@ def _gen_self_hosted_release(
         "    uses: ./.github/workflows/reusable-log-release.yml\n"
         "    with:\n"
         f"{log_with_block}\n\n"
-        "  release-assets:\n"
-        "    needs: [log-release]\n"
-        "    if: >-\n"
-        "      needs.log-release.outputs.tag != '' &&\n"
-        "      (needs.log-release.outputs.created == 'true' || github.event_name == 'workflow_dispatch')\n"
-        "    runs-on: ubuntu-latest\n"
-        "    timeout-minutes: 5\n"
-        "    permissions:\n"
-        "      contents: write\n"
-        "    steps:\n"
-        "      - uses: actions/checkout@v6\n"
-        "        with:\n"
-        "          persist-credentials: false\n"
-        "      - uses: actions/setup-python@v5\n"
-        "        with:\n"
-        '          python-version: "3.12"\n'
-        "      - name: Build external local-tools bundle\n"
-        "        env:\n"
-        "          TAG: ${{ needs.log-release.outputs.tag }}\n"
-        "        run: >\n"
-        "          python scripts/build_release_bundle.py\n"
-        '          --tag "$TAG"\n'
-        '          --out "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"\n'
-        "      - name: Upload bundle to GitHub Release\n"
-        "        env:\n"
-        "          GH_TOKEN: ${{ github.token }}\n"
-        "          TAG: ${{ needs.log-release.outputs.tag }}\n"
-        "        run: >\n"
-        '          gh release upload "$TAG"\n'
-        '          "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"\n'
-        "          --clobber\n"
+        f"{assets_job}"
         f"{discord_job}"
     )
     obsolete_files.extend([
@@ -197,14 +337,40 @@ def _gen_self_hosted_release(
     selected.difference_update({"log_release", "discord"})
 
 
-def _gen_unified_python_release(
-    options: dict, selected: set[str], base_uses: str, ref: str, files: dict[str, str], checklist: list[str]
-) -> None:
-    """Generate all-in-one PyPI + log-release (+ optional Discord) workflow."""
+def _build_pypi_with_lines(options: dict, *, include_release_tag: bool, logs_dir: str) -> list[str]:
     pkg_name = str(options.get("package_name") or "my_package").strip()
     py_ver = str(options.get("python_version") or "3.12").strip()
     test_cmd = str(options.get("test_command") or "python -m unittest discover -s tests -v").strip()
     exclude_dirs = str(options.get("exclude_dirs") if options.get("exclude_dirs") is not None else "logs").strip()
+    env_name = str(options.get("environment_name") or "pypi").strip()
+    lines = [f"      package_name: {_yaml_quote(pkg_name)}"]
+    if py_ver != "3.12":
+        lines.append(f"      python_version: {_yaml_quote(py_ver)}")
+    if test_cmd != "python -m unittest discover -s tests -v":
+        lines.append(f"      test_command: {_yaml_quote(test_cmd)}")
+    ver_chk = str(options.get("version_check_command") or "").strip()
+    if ver_chk:
+        lines.append(f"      version_check_command: {_yaml_quote(ver_chk)}")
+    lines.extend(_extra_with_lines(options))
+    if include_release_tag or exclude_dirs != "logs":
+        lines.append(f"      exclude_dirs: {_yaml_quote(exclude_dirs)}")
+    if include_release_tag:
+        lines.append("      release_tag: ${{ needs.log-release.outputs.tag || github.event.release.tag_name }}")
+    if env_name != "pypi":
+        lines.append(f"      environment_name: {_yaml_quote(env_name)}")
+    if options.get("sync_version_from_logs"):
+        lines.append("      sync_version_from_logs: true")
+        if logs_dir != "logs":
+            lines.append(f"      logs_dir: {_yaml_quote(logs_dir)}")
+    if bool(options.get("pypi_smoke_import", False)):
+        lines.append("      smoke_import: true")
+    return lines
+
+
+def _gen_unified_python_release(
+    options: dict, selected: set[str], base_uses: str, ref: str, files: dict[str, str], checklist: list[str]
+) -> None:
+    """Generate all-in-one PyPI + log-release (+ optional Discord) workflow."""
     env_name = str(options.get("environment_name") or "pypi").strip()
     logs_dir = str(options.get("logs_dir") or "logs").strip()
     tag_prefix = str(options.get("tag_prefix") or "v").strip()
@@ -213,31 +379,25 @@ def _gen_unified_python_release(
     prerelease = bool(options.get("prerelease", False))
     chain_discord = bool(options.get("chain_discord_from_log", "discord" in selected))
     title_format = str(options.get("title_format") or "").strip()
-    log_extra_flags = ""
-    if draft:
-        log_extra_flags += "      draft: true\n"
-    if prerelease:
-        log_extra_flags += "      prerelease: true\n"
-    if title_format and title_format != "tag":
-        log_extra_flags += f"      title_format: {_yaml_quote(title_format)}\n"
+    allow_tag = bool(options.get("allow_tag_override", False))
+    has_assets = bool(_resolve_bundle_config_path(options) or str(options.get("asset_files") or "").strip())
+    log_flag_lines = [
+        *(["      draft: true"] if draft else []),
+        *(["      prerelease: true"] if prerelease else []),
+        *([f"      title_format: {_yaml_quote(title_format)}"] if (title_format and title_format != "tag") else []),
+        *_log_release_extra_with_lines(options, allow_tag_override=allow_tag),
+    ]
+    log_if_expr = (
+        "github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && "
+        + ("(inputs.tag != '' || inputs.reupload_assets == true))" if has_assets else "inputs.tag != '')")
+        if allow_tag else "github.event_name == 'push'"
+    )
+    log_extra_flags = ("\n".join(log_flag_lines) + "\n") if log_flag_lines else ""
 
-    build_with = [f"      package_name: {_yaml_quote(pkg_name)}"]
-    if py_ver != "3.12":
-        build_with.append(f"      python_version: {_yaml_quote(py_ver)}")
-    if test_cmd != "python -m unittest discover -s tests -v":
-        build_with.append(f"      test_command: {_yaml_quote(test_cmd)}")
-    ver_chk = str(options.get("version_check_command") or "").strip()
-    if ver_chk:
-        build_with.append(f"      version_check_command: {_yaml_quote(ver_chk)}")
-    build_with.extend(_extra_with_lines(options))
-    build_with.append(f"      exclude_dirs: {_yaml_quote(exclude_dirs)}")
-    build_with.append("      release_tag: ${{ needs.log-release.outputs.tag || github.event.release.tag_name }}")
-    if env_name != "pypi":
-        build_with.append(f"      environment_name: {_yaml_quote(env_name)}")
-    if options.get("sync_version_from_logs"):
-        build_with.append("      sync_version_from_logs: true")
-        if logs_dir != "logs":
-            build_with.append(f"      logs_dir: {_yaml_quote(logs_dir)}")
+    build_with = _build_pypi_with_lines(options, include_release_tag=True, logs_dir=logs_dir)
+    want_testpypi = bool(options.get("enable_testpypi", False))
+    if want_testpypi:
+        checklist.append("Register TestPyPI Trusted Publisher with workflow 'release.yml' and environment 'testpypi'.")
 
     notify_job = ""
     if chain_discord or "discord" in selected:
@@ -252,8 +412,7 @@ def _gen_unified_python_release(
             f"    uses: {base_uses}/reusable-discord-release.yml@{ref}\n"
             "    with:\n"
             + "\n".join(discord_lines) + "\n"
-            "    secrets:\n"
-            "      DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}\n"
+            + _build_discord_secrets_block(options, checklist)
         )
         checklist.append("Set repository-level Actions secret DISCORD_WEBHOOK for this repo's Discord channel.")
 
@@ -271,12 +430,15 @@ def _gen_unified_python_release(
         "      publish:\n"
         '        description: "Publish to PyPI (leave unchecked for build-only test)"\n'
         "        type: boolean\n"
-        "        default: false\n\n"
+        "        default: false\n"
+        + _build_testpypi_input_yaml(want_testpypi)
+        + _build_tag_dispatch_inputs_yaml(allow_tag, has_assets)
+        + "\n"
         "permissions:\n"
         "  contents: write\n\n"
         "jobs:\n"
         "  log-release:\n"
-        "    if: github.event_name == 'push'\n"
+        f"    if: {log_if_expr}\n"
         f"    uses: {base_uses}/reusable-log-release.yml@{ref}\n"
         "    with:\n"
         f"      logs_dir: {_yaml_quote(logs_dir)}\n"
@@ -314,6 +476,7 @@ def _gen_unified_python_release(
         "      - uses: pypa/gh-action-pypi-publish@release/v1\n"
         "        with:\n"
         "          packages-dir: dist/\n"
+        + _build_testpypi_job_yaml(want_testpypi, "[log-release, build]")
         + notify_job
     )
     checklist.append(f"Track versions in {logs_dir}/vX.Y/vX.Y.Z/detail.json + update.md (tag prefix: '{tag_prefix}').")
@@ -348,8 +511,7 @@ def _gen_discord_workflow(
         f"    uses: {base_uses}/reusable-discord-release.yml@{ref}\n"
         "    with:\n"
         f"{with_block}\n"
-        "    secrets:\n"
-        "      DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}\n"
+        f"{_build_discord_secrets_block(options, checklist)}"
     )
     checklist.append("Set repository-level Actions secret DISCORD_WEBHOOK for this repo's Discord channel.")
 
@@ -366,13 +528,22 @@ def _gen_log_release_workflow(
     chain_discord = bool(options.get("chain_discord_from_log", "discord" in selected))
 
     title_format = str(options.get("title_format") or "").strip()
-    extra_flags = ""
-    if draft:
-        extra_flags += "      draft: true\n"
-    if prerelease:
-        extra_flags += "      prerelease: true\n"
-    if title_format and title_format != "tag":
-        extra_flags += f"      title_format: {_yaml_quote(title_format)}\n"
+    allow_tag = bool(options.get("allow_tag_override", False))
+    has_assets = bool(_resolve_bundle_config_path(options) or str(options.get("asset_files") or "").strip())
+    flag_lines = [
+        *(["      draft: true"] if draft else []),
+        *(["      prerelease: true"] if prerelease else []),
+        *([f"      title_format: {_yaml_quote(title_format)}"] if (title_format and title_format != "tag") else []),
+        *_log_release_extra_with_lines(options, allow_tag_override=allow_tag),
+    ]
+    extra_flags = ("\n".join(flag_lines) + "\n") if flag_lines else ""
+    dispatch_block = "  workflow_dispatch:\n\n"
+    if allow_tag:
+        dispatch_block = (
+            "  workflow_dispatch:\n"
+            "    inputs:\n"
+            f"{_build_tag_dispatch_inputs_yaml(True, has_assets)}\n"
+        )
 
     notify_job = ""
     if chain_discord and not draft:
@@ -384,8 +555,7 @@ def _gen_log_release_workflow(
             f"    uses: {base_uses}/reusable-discord-release.yml@{ref}\n"
             "    with:\n"
             f"{with_block}\n"
-            "    secrets:\n"
-            "      DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}\n"
+            f"{_build_discord_secrets_block(options, checklist)}"
         )
         if "Set repository-level Actions secret DISCORD_WEBHOOK for this repo's Discord channel." not in checklist:
             checklist.append("Set repository-level Actions secret DISCORD_WEBHOOK for this repo's Discord channel.")
@@ -397,7 +567,7 @@ def _gen_log_release_workflow(
         f"    branches: [{default_branch}]\n"
         "    paths:\n"
         f'      - "{logs_dir}/**"\n'
-        "  workflow_dispatch:\n\n"
+        f"{dispatch_block}"
         "permissions:\n"
         "  contents: write\n\n"
         "jobs:\n"
@@ -416,30 +586,12 @@ def _gen_pypi_workflow(
     options: dict, base_uses: str, ref: str, files: dict[str, str], checklist: list[str]
 ) -> None:
     """Generate standalone .github/workflows/release.yml for Python package publishing."""
-    pkg_name = str(options.get("package_name") or "my_package").strip()
-    py_ver = str(options.get("python_version") or "3.12").strip()
-    test_cmd = str(options.get("test_command") or "python -m unittest discover -s tests -v").strip()
-    exclude_dirs = str(options.get("exclude_dirs") if options.get("exclude_dirs") is not None else "logs").strip()
     env_name = str(options.get("environment_name") or "pypi").strip()
-
-    with_lines = [f"      package_name: {_yaml_quote(pkg_name)}"]
-    if py_ver != "3.12":
-        with_lines.append(f"      python_version: {_yaml_quote(py_ver)}")
-    if test_cmd != "python -m unittest discover -s tests -v":
-        with_lines.append(f"      test_command: {_yaml_quote(test_cmd)}")
-    ver_chk = str(options.get("version_check_command") or "").strip()
-    if ver_chk:
-        with_lines.append(f"      version_check_command: {_yaml_quote(ver_chk)}")
-    with_lines.extend(_extra_with_lines(options))
-    if exclude_dirs != "logs":
-        with_lines.append(f"      exclude_dirs: {_yaml_quote(exclude_dirs)}")
-    if env_name != "pypi":
-        with_lines.append(f"      environment_name: {_yaml_quote(env_name)}")
-    if options.get("sync_version_from_logs"):
-        with_lines.append("      sync_version_from_logs: true")
-        logs_d = str(options.get("logs_dir") or "logs").strip()
-        if logs_d != "logs":
-            with_lines.append(f"      logs_dir: {_yaml_quote(logs_d)}")
+    logs_d = str(options.get("logs_dir") or "logs").strip()
+    with_lines = _build_pypi_with_lines(options, include_release_tag=False, logs_dir=logs_d)
+    want_testpypi = bool(options.get("enable_testpypi", False))
+    if want_testpypi:
+        checklist.append("Register TestPyPI Trusted Publisher with workflow 'release.yml' and environment 'testpypi'.")
 
     files[".github/workflows/release.yml"] = (
         "name: Publish Python package\n\n"
@@ -451,7 +603,9 @@ def _gen_pypi_workflow(
         "      publish:\n"
         '        description: "Publish to PyPI (leave unchecked for build-only test)"\n'
         "        type: boolean\n"
-        "        default: false\n\n"
+        "        default: false\n"
+        + _build_testpypi_input_yaml(want_testpypi)
+        + "\n"
         "permissions:\n"
         "  contents: read\n\n"
         "jobs:\n"
@@ -475,6 +629,7 @@ def _gen_pypi_workflow(
         "      - uses: pypa/gh-action-pypi-publish@release/v1\n"
         "        with:\n"
         "          packages-dir: dist/\n"
+        + _build_testpypi_job_yaml(want_testpypi, "build")
     )
     checklist.append(
         f"Register PyPI Trusted Publisher for this repo with workflow 'release.yml' and environment '{env_name}'."
@@ -521,6 +676,12 @@ def _gen_python_ci_workflow(
     with_lines: list[str] = []
     if py_ver and py_ver != "3.12":
         with_lines.append(f"      python_version: {_yaml_quote(py_ver)}")
+    py_matrix = str(options.get("ci_python_versions") or "").strip()
+    if py_matrix:
+        with_lines.append(f"      python_versions: {_yaml_quote(py_matrix)}")
+    os_matrix = str(options.get("ci_os_list") or "").strip()
+    if os_matrix:
+        with_lines.append(f"      os_list: {_yaml_quote(os_matrix)}")
     if req_file:
         with_lines.append(f"      requirements_file: {_yaml_quote(req_file)}")
     if install_editable:
@@ -528,12 +689,33 @@ def _gen_python_ci_workflow(
     if compile_paths != ".":
         with_lines.append(f"      compile_paths: {_yaml_quote(compile_paths)}")
     with_lines.extend(_inspection_gate_with_lines(options))
+    if bool(options.get("ci_run_ruff", False)):
+        with_lines.append("      run_ruff: true")
+    if bool(options.get("ci_run_pip_audit", False)):
+        with_lines.append("      run_pip_audit: true")
     if test_cmd != "python -m unittest discover -s tests":
         if "\n" in test_cmd:
             with_lines.append("      test_command: |\n" + _indent_block(test_cmd, 8))
         else:
             with_lines.append(f"      test_command: {_yaml_quote(test_cmd)}")
+    raw_timeout = str(options.get("ci_timeout_minutes") or "").strip()
+    if raw_timeout:
+        try:
+            tm_val = int(raw_timeout)
+            if tm_val > 0 and tm_val != 10:
+                with_lines.append(f"      timeout_minutes: {tm_val}")
+        except ValueError:
+            pass
     with_lines.extend(_extra_with_lines(options))
+
+    raw_pi = str(options.get("ci_paths_ignore") or "").strip()
+    pi_items = [x.strip() for x in re.split(r"[\r\n,]+", raw_pi) if x.strip()]
+    pi_block = ("    paths-ignore:\n" + "".join(f"      - {_yaml_quote(x)}\n" for x in pi_items)) if pi_items else ""
+    secrets_block = ""
+    if bool(options.get("ci_alert_webhook", False)):
+        with_lines.append("      alert_on_failure: true")
+        secrets_block = "    secrets:\n      ALERT_DISCORD_WEBHOOK: ${{ secrets.ALERT_DISCORD_WEBHOOK }}\n"
+        checklist.append("Set repository Actions secret ALERT_DISCORD_WEBHOOK for CI failure notifications.")
 
     with_block = ("    with:\n" + "\n".join(with_lines) + "\n") if with_lines else ""
     files[".github/workflows/ci.yml"] = (
@@ -541,8 +723,10 @@ def _gen_python_ci_workflow(
         "on:\n"
         "  push:\n"
         f"    branches: [{branches_yaml}]\n"
+        f"{pi_block}"
         "  pull_request:\n"
         f"    branches: [{branches_yaml}]\n"
+        f"{pi_block}"
         "  workflow_dispatch:\n\n"
         "permissions:\n"
         "  contents: read\n\n"
@@ -550,8 +734,60 @@ def _gen_python_ci_workflow(
         "  ci:\n"
         f"    uses: {base_uses}/reusable-python-ci.yml@{ref}\n"
         f"{with_block}"
+        f"{secrets_block}"
     )
     checklist.append("Python CI runs syntax compile check, text/encoding gate, repo guard, and unit tests on push/PR.")
+
+
+def _pages_extra_with_and_secrets(options: dict, checklist: list[str]) -> tuple[list[str], str]:
+    lines: list[str] = []
+    if bool(options.get("pages_dry_run", False)):
+        lines.append("      dry_run: true")
+    if bool(options.get("check_exif", False)):
+        lines.append("      check_exif: true")
+        if bool(options.get("strict_exif", False)):
+            lines.append("      strict_exif: true")
+    if bool(options.get("check_webp", False)):
+        lines.append("      check_webp: true")
+        raw_kb = str(options.get("webp_warn_kb") or "").strip()
+        if raw_kb:
+            try:
+                kb_val = int(raw_kb)
+                if kb_val > 0 and kb_val != 500:
+                    lines.append(f"      webp_warn_kb: {kb_val}")
+            except ValueError:
+                pass
+        if bool(options.get("strict_webp", False)):
+            lines.append("      strict_webp: true")
+    req_files = str(options.get("required_site_files") or "").strip()
+    if bool(options.get("site_health_check", False)) or req_files:
+        lines.append("      site_health_check: true")
+    if req_files:
+        if "\n" in req_files:
+            lines.append("      required_site_files: |\n" + _indent_block(req_files, 8))
+        else:
+            lines.append(f"      required_site_files: {_yaml_quote(req_files)}")
+    notify_pages = bool(options.get("notify_pages_deploy", False))
+    if notify_pages:
+        lines.append("      notify_pages_deploy: true")
+
+    sec_lines: list[str] = []
+    if bool(options.get("use_gh_sync_token", False)):
+        sec_lines.append("      GH_SYNC_TOKEN: ${{ secrets.GH_SYNC_TOKEN }}")
+        checklist.append("Set repository Actions secret GH_SYNC_TOKEN (read-only PAT for cross-repo sync).")
+    if bool(options.get("pages_alert_webhook", False)):
+        lines.append("      alert_on_failure: true")
+        sec_lines.append("      ALERT_DISCORD_WEBHOOK: ${{ secrets.ALERT_DISCORD_WEBHOOK }}")
+        note = "Set repository Actions secret ALERT_DISCORD_WEBHOOK for CI/Pages failure alerts."
+        if note not in checklist:
+            checklist.append(note)
+    if notify_pages:
+        sec_lines.append("      DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}")
+        note_dc = "Set repository-level Actions secret DISCORD_WEBHOOK for this repo's Discord channel."
+        if note_dc not in checklist:
+            checklist.append(note_dc)
+    sec_block = ("    secrets:\n" + "\n".join(sec_lines) + "\n") if sec_lines else ""
+    return lines, sec_block
 
 
 def _gen_pages_workflow(
@@ -571,7 +807,6 @@ def _gen_pages_workflow(
     inventory_dir = str(options.get("inventory_dir") or "").strip()
     cache_paths = str(options.get("cache_paths") or "").strip()
     cache_key_prefix = str(options.get("cache_key_prefix") or "").strip()
-    use_gh_sync = bool(options.get("use_gh_sync_token", False))
     has_skip_gh = bool(options.get("include_skip_github_input")) or ("inputs.skip_github" in build_cmd)
 
     with_lines = [f"      deploy_branch: {_yaml_quote(deploy_branch)}"]
@@ -598,16 +833,10 @@ def _gen_pages_workflow(
     if inventory_dir:
         with_lines.append(f"      inventory_dir: {_yaml_quote(inventory_dir)}")
     with_lines.extend(_inspection_gate_with_lines(options))
+    pg_extra, secrets_block = _pages_extra_with_and_secrets(options, checklist)
+    with_lines.extend(pg_extra)
     with_lines.extend(_extra_with_lines(options))
     with_lines.append("      force_deploy: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy }}")
-
-    secrets_block = ""
-    if use_gh_sync:
-        secrets_block = (
-            "    secrets:\n"
-            "      GH_SYNC_TOKEN: ${{ secrets.GH_SYNC_TOKEN }}\n"
-        )
-        checklist.append("Set repository Actions secret GH_SYNC_TOKEN (read-only PAT for cross-repo sync).")
 
     files[".github/workflows/deploy.yml"] = (
         "name: Build and deploy Pages\n\n"
@@ -681,7 +910,43 @@ def generate_workflows(options: dict) -> dict:
     bat_files, bat_checks = build_dev_bat_scaffold(options)
     files.update(bat_files)
     checklist.extend(bat_checks)
+
+    rel_files, rel_checks = build_release_bundle_files(options)
+    files.update(rel_files)
+    checklist.extend(rel_checks)
     return {"files": files, "checklist": checklist, "gitignore_entries": gi_entries, "obsolete_files": obsolete_files}
+
+
+def build_release_bundle_files(options: dict) -> tuple[dict[str, str], list[str]]:
+    """Generate optional managed .gitattributes (export-ignore) and .release_bundle.json."""
+    files: dict[str, str] = {}
+    checklist: list[str] = []
+    if bool(options.get("manage_gitattributes", False)):
+        entries = normalize_export_ignore_entries(options.get("gitattributes_export_ignore"))
+        existing = str(options.get("_existing_gitattributes") or "")
+        if not existing and options.get("_target_dir"):
+            ga_path = Path(str(options["_target_dir"])).expanduser() / ".gitattributes"
+            if ga_path.is_file():
+                try:
+                    existing = ga_path.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    existing = ""
+        merged = merge_gitattributes_export_ignore(existing, entries)
+        if merged:
+            files[".gitattributes"] = merged
+            checklist.append(f"Commit .gitattributes ({len(entries)} export-ignore rule(s) slim GitHub Source code archives).")
+    if bool(options.get("manage_release_bundle", False)):
+        cfg = {
+            "zip_name": str(options.get("bundle_zip_name") or "{repo}-{tag}.zip").strip() or "{repo}-{tag}.zip",
+            "include_paths": options.get("bundle_include_paths") or "",
+            "exclude_globs": options.get("bundle_exclude_globs") or "",
+            "wrap_root_dir": bool(options.get("bundle_wrap_root_dir", True)),
+            "version_json": bool(options.get("bundle_version_json", False)),
+            "sha256": bool(options.get("generate_sha256", False)),
+        }
+        files[".release_bundle.json"] = render_bundle_config_json(cfg)
+        checklist.append("Commit .release_bundle.json to control custom Release ZIP assets.")
+    return files, checklist
 
 
 
@@ -737,49 +1002,13 @@ def build_log_scaffold(options: dict) -> tuple[dict[str, str], list[str], list[s
         )
         + "\n"
     )
-    files[f"{logs_dir}/_template/update.md"] = (
-        "# vX.Y.Z\n\n"
-        "## refactor\n1. \n\n"
-        "## add\n1. \n\n"
-        "## change / update\n1. \n\n"
-        "## adjust\n1. \n\n"
-        "## fix\n1. \n\n"
-        "## remove\n1. \n\n"
-        "## notice\n1. \n"
-    )
-
-    files[f"{logs_dir}/_template/LOG_CONVENTION.md"] = (
-        "# Version Log Convention (`logs/`)\n\n"
-        "This repository follows the shared AZUSTOCK version log convention compatible with "
-        "`AZUSTOCK/azu-workflows` (`reusable-log-release.yml` & `reusable-discord-release.yml`).\n\n"
-        "## 1. Directory Structure\n\n"
-        "```text\n"
-        f"{logs_dir}/\n"
-        f"├── {minor_group}/\n"
-        f"│   └── {ver_folder}/\n"
-        "│       ├── detail.json   # Structured metadata (version, date, status, description)\n"
-        "│       └── update.md     # Release notes rendered on GitHub Releases & Discord\n"
-        "└── _template/            # Local template & LOG_CONVENTION.md (ignored via .gitignore)\n"
-        "```\n\n"
-        "## 2. `detail.json` Schema\n\n"
-        "| Field | Required | Description |\n"
-        "| --- | --- | --- |\n"
-        "| `version` | Yes | Semantic version string (e.g. `0.0.1` — omit prefix for PEP 440 / PyPI compatibility). |\n"
-        "| `date` | Yes | Release date in `YYYY-MM-DD` format. |\n"
-        "| `status` | Yes | Uppercase status tag matching the Discord embed palette (e.g. `MAJOR`, `FEATURE`, `PATCH`, `HOTFIX`, `REFACTOR`). |\n"
-        "| `description` | Yes | Short single-line summary of the release. |\n"
-        "| `no_track` | Optional | Set `true` to exclude drafts/templates from version detection. |\n"
-        "| `hidden` | Optional | Set `true` to hide internal entries from public changelogs. |\n\n"
-        "## 3. `update.md` Format & Discord Embed Parsing\n\n"
-        "- Place the primary heading `## [STATUS] Summary` near the top. `discord_release.py` reads the first tagged heading to set the Discord embed summary and accent color.\n"
-        "- Supported status tags: `NEW`, `LATEST`, `MAJOR`, `HOTFIX`, `BUG`, `WIP`, `FEATURE`, `STABLE`, `UPDATED`, `PATCH`, `DEV`, `REFACTOR`, `OC`, `FANART`, `ARCHIVED`.\n"
-        "- Group details under `### add`, `### change / update`, `### fix`, `### refactor`, and `### remove`.\n\n"
-        "## 4. Creating a New Release\n\n"
-        f"1. Copy `{logs_dir}/_template/` to `{logs_dir}/{prefix}X.Y/{prefix}X.Y.Z/` and remove `no_track` / `hidden` from `detail.json`.\n"
-        "2. Fill in `version`, `date`, `status`, `description`, and `update.md`.\n"
-        "3. If this is a Python package, run `python scripts/sync_version.py` so `__version__` matches `detail.json`.\n"
-        "4. Commit and push to `main` (or publish a GitHub Release).\n"
-    )
+    _wf_root = Path(__file__).resolve().parents[1]
+    if str(_wf_root) not in sys.path:
+        sys.path.insert(0, str(_wf_root))
+    from scripts.log_utils import load_log_templates
+    templates = load_log_templates(_wf_root, logs_dir=logs_dir, prefix=prefix)
+    files[f"{logs_dir}/_template/update.md"] = templates["update.md"]
+    files[f"{logs_dir}/_template/LOG_CONVENTION.md"] = templates["LOG_CONVENTION.md"]
 
     gitignore_lines = [f"{logs_dir}/_template/", "azu_log_manager.bat"]
     checklist = [f"Local blank log template added to .gitignore ({logs_dir}/_template/)."]
@@ -809,7 +1038,15 @@ def write_workflows(target_dir: str | Path, files: dict[str, str], *, overwrite:
     return {"target_dir": str(root), "written": written, "skipped": skipped, "gitignore_added": gitignore_added}
 
 
-_DEV_PANEL_TEMPLATE = '"""Zero-dependency local dev panel launcher (multi-tab auto-close, tab-switch safe)."""\nfrom __future__ import annotations\n\nimport argparse\nimport json\nimport re\nimport shutil\nimport socket\nimport subprocess\nimport threading\nimport time\nimport urllib.parse\nimport webbrowser\nfrom http import HTTPStatus\nfrom http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer\nfrom pathlib import Path\n\nROOT = Path(__file__).resolve().parents[1]\nDEFAULT_PORT = __PORT__\n\n\ndef find_open_port(host: str, preferred: int) -> int:\n    for port in range(preferred, preferred + 30):\n        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:\n            try:\n                sock.bind((host, port))\n                return port\n            except OSError:\n                continue\n    raise RuntimeError(f"No available port found near {preferred}")\n\n\ndef _git_output(args: list[str]) -> tuple[int, str]:\n    if not shutil.which("git") or not (ROOT / ".git").exists():\n        return 1, ""\n    try:\n        proc = subprocess.run(\n            ["git", "-c", "core.quotepath=false", *args],\n            cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=3,\n        )\n        return proc.returncode, (proc.stdout or "").strip()\n    except (OSError, subprocess.SubprocessError):\n        return 1, ""\n\n\ndef detect_version() -> dict:\n    ver = ""\n    snap = ROOT / "tools" / "tool_versions.json"\n    if snap.is_file():\n        try:\n            sd = json.loads(snap.read_text(encoding="utf-8-sig"))\n            ver = str(sd.get("site_version") or sd.get("release_tag") or "").strip()\n        except ValueError:\n            pass\n    ver_json = ROOT / "version.json"\n    if not ver and ver_json.is_file():\n        try:\n            ver = str(json.loads(ver_json.read_text(encoding="utf-8")).get("version", "")).strip()\n        except ValueError:\n            pass\n    if not ver and (ROOT / "pyproject.toml").is_file():\n        m = re.search(r\'^version\\s*=\\s*["\\\']([^"\\\']+)["\\\']\', (ROOT / "pyproject.toml").read_text(encoding="utf-8", errors="ignore"), re.M)\n        if m:\n            ver = m.group(1).strip()\n    if not ver and (ROOT / "package.json").is_file():\n        try:\n            ver = str(json.loads((ROOT / "package.json").read_text(encoding="utf-8")).get("version", "")).strip()\n        except ValueError:\n            pass\n    rc_top, _ = _git_output(["rev-parse", "--is-inside-work-tree"])\n    if rc_top != 0:\n        return {"version": ver or "0.0.0", "status": "snapshot" if snap.is_file() else "local"}\n    rc_st, st = _git_output(["status", "--porcelain"])\n    if rc_st == 0 and st:\n        return {"version": f"{ver or \'0.0.0\'}-dev", "status": "dev"}\n    return {"version": ver or "0.0.0", "status": "released"}\n\n\nPANEL_HTML = """<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">\n<title>Local Dev Panel</title>\n<style>\n  body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 28px; }\n  .card { max-width: 720px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 20px; }\n  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }\n  .pill { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #0ea5e922; color: #38bdf8; border: 1px solid #38bdf844; }\n  button { padding: 8px 14px; border-radius: 8px; border: 1px solid #475569; background: #334155; color: #f8fafc; cursor: pointer; }\n  button.danger { background: #991b1b; border-color: #ef4444; }\n  a { color: #38bdf8; }\n</style></head>\n<body><div class="card">\n  <div class="row"><h2 data-msg="title">Local development server</h2><span id="ver" class="pill">…</span><select id="lang" aria-label="Language"><option value="en">English</option><option value="zh-Hant">繁體中文</option><option value="ja">日本語</option></select><button id="stop" class="danger" data-msg="stop">Stop server</button></div>\n  <p><span data-msg="preview"></span> <a href="/index.html" target="_blank"><span data-msg="home"></span></a> <span data-msg="hint"></span></p>\n</div>\n<script>\nconst messages = {\n  en: {title:\'Local development server\', stop:\'Stop server\', preview:\'Static preview:\', home:\'Open home page\', hint:\'The server stops about two seconds after all tool tabs close. You can switch tabs freely.\', closed:\'Server stopped. You can close this tab.\', language:\'Language\'},\n  \'zh-Hant\': {title:\'本機開發伺服器\', stop:\'關閉伺服器\', preview:\'支援靜態預覽：\', home:\'開啟首頁\', hint:\'關閉所有工具分頁約 2 秒後自動停止，切換分頁不會中斷。\', closed:\'已安全關閉伺服器，可關閉此分頁。\', language:\'語言\'},\n  ja: {title:\'ローカル開発サーバー\', stop:\'サーバーを停止\', preview:\'静的プレビュー：\', home:\'トップページを開く\', hint:\'すべてのツールタブを閉じると約2秒後に停止します。タブの切り替えは自由です。\', closed:\'サーバーを停止しました。このタブを閉じてください。\', language:\'言語\'}\n};\nconst picker = document.getElementById(\'lang\');\nfunction applyLanguage(value) {\n  const lang = /^zh/i.test(value) ? \'zh-Hant\' : /^ja/i.test(value) ? \'ja\' : \'en\';\n  picker.value = document.documentElement.lang = lang;\n  document.title = messages[lang].title;\n  picker.setAttribute(\'aria-label\', messages[lang].language);\n  document.querySelectorAll(\'[data-msg]\').forEach(el => { el.textContent = messages[lang][el.dataset.msg]; });\n}\nlet preference = navigator.language;\ntry { preference = localStorage.getItem(\'azu_ui_lang\') || preference; } catch (_) {}\napplyLanguage(preference);\npicker.onchange = () => {\n  applyLanguage(picker.value);\n  try { localStorage.setItem(\'azu_ui_lang\', picker.value); } catch (_) {}\n};\nfetch(\'/api/versions\').then(r=>r.json()).then(d=>{ document.getElementById(\'ver\').textContent = d.version + \' · \' + d.status; }).catch(()=>{});\ndocument.getElementById(\'stop\').onclick = () => fetch(\'/api/shutdown\', {method:\'POST\'}).then(()=>{ document.body.textContent = messages[picker.value].closed; });\n(function startHeartbeat() {\n  const clientId = \'tab_\' + Math.random().toString(36).slice(2, 10) + \'_\' + Date.now();\n  let closing = false, timer = null;\n  const ping = () => {\n    if (closing) return;\n    fetch(\'/api/heartbeat\', {method:\'POST\', headers:{\'Content-Type\':\'application/json\'}, body:JSON.stringify({visible:!document.hidden, client_id:clientId}), keepalive:true}).catch(()=>{});\n  };\n  const bye = () => {\n    if (closing) return;\n    closing = true; if (timer) { clearInterval(timer); timer = null; }\n    const body = JSON.stringify({client_id:clientId});\n    try { navigator.sendBeacon(\'/api/client-bye\', new Blob([body], {type:\'application/json\'})); } catch {}\n  };\n  ping(); timer = setInterval(ping, 2500);\n  document.addEventListener(\'visibilitychange\', ping);\n  window.addEventListener(\'pageshow\', (e) => { if (e && e.persisted) { closing = false; if (!timer) timer = setInterval(ping, 2500); ping(); } });\n  window.addEventListener(\'pagehide\', bye);\n})();\n</script></body></html>"""\n\n\nclass Handler(SimpleHTTPRequestHandler):\n    def __init__(self, *args, **kwargs):\n        super().__init__(*args, directory=str(ROOT), **kwargs)\n\n    def log_message(self, fmt, *args):\n        return\n\n    def _json(self, obj: dict, status: int = HTTPStatus.OK):\n        raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")\n        self.send_response(status)\n        self.send_header("Content-Type", "application/json; charset=utf-8")\n        self.send_header("Cache-Control", "no-store")\n        self.send_header("Content-Length", str(len(raw)))\n        self.end_headers()\n        self.wfile.write(raw)\n\n    def do_GET(self):\n        path = urllib.parse.urlsplit(self.path).path\n        if path in ("/", "/panel"):\n            raw = PANEL_HTML.encode("utf-8")\n            self.send_response(HTTPStatus.OK)\n            self.send_header("Content-Type", "text/html; charset=utf-8")\n            self.send_header("Cache-Control", "no-store")\n            self.send_header("Content-Length", str(len(raw)))\n            self.end_headers()\n            self.wfile.write(raw)\n            return\n        if path == "/api/versions":\n            self._json(detect_version())\n            return\n        super().do_GET()\n\n    def do_POST(self):\n        path = urllib.parse.urlsplit(self.path).path\n        length = int(self.headers.get("Content-Length", "0") or "0")\n        raw = self.rfile.read(min(length, 16384)) if length > 0 else b"{}"\n        try:\n            payload = json.loads(raw.decode("utf-8")) if raw else {}\n        except ValueError:\n            payload = {}\n        state = getattr(self.server, "_auto_close_state", None)\n        if path == "/api/heartbeat":\n            if state is not None:\n                now = time.monotonic()\n                state["connected"] = True\n                cid = str(payload.get("client_id") or "default")\n                vis = bool(payload.get("visible", True))\n                prev = state["clients"].get(cid)\n                if not (prev and prev.get("bye_at", 0.0) > 0.0 and not vis and (now - prev["bye_at"]) < 3.0):\n                    state["clients"][cid] = {"last_seen": now, "visible": vis, "bye_at": 0.0}\n            self._json({"ok": True})\n            return\n        if path == "/api/client-bye":\n            if state is not None:\n                now = time.monotonic()\n                cid = str(payload.get("client_id") or "default")\n                entry = state["clients"].get(cid)\n                if entry is not None:\n                    entry["bye_at"] = now\n                else:\n                    state["clients"][cid] = {"last_seen": 0.0, "visible": True, "bye_at": now}\n            self._json({"ok": True})\n            return\n        if path == "/api/shutdown":\n            self._json({"ok": True})\n            threading.Thread(target=self.server.shutdown, daemon=True).start()\n            return\n        self._json({"error": "Not found"}, HTTPStatus.NOT_FOUND)\n\n\ndef main() -> int:\n    ap = argparse.ArgumentParser()\n    ap.add_argument("--port", type=int, default=DEFAULT_PORT)\n    ap.add_argument("--open", action="store_true")\n    args = ap.parse_args()\n    port = find_open_port("127.0.0.1", args.port)\n    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)\n    url = f"http://127.0.0.1:{port}/"\n    if args.open:\n        state = {"started_at": time.monotonic(), "connected": False, "clients": {}}\n        srv._auto_close_state = state\n        def _alive(c: dict, now: float) -> bool:\n            if c["bye_at"] > c["last_seen"] and (now - c["bye_at"]) > 2.2:\n                return False\n            return (now - c["last_seen"]) <= (15.0 if c.get("visible", True) else 1800.0)\n        def _wd():\n            while True:\n                time.sleep(0.6)\n                now = time.monotonic()\n                if not state["connected"]:\n                    if now - state["started_at"] > 30.0:\n                        srv.shutdown(); return\n                    continue\n                if not any(_alive(c, now) for c in state["clients"].values()):\n                    srv.shutdown(); return\n        threading.Thread(target=_wd, daemon=True).start()\n        threading.Timer(0.3, lambda: webbrowser.open(url)).start()\n    try:\n        srv.serve_forever()\n    except KeyboardInterrupt:\n        pass\n    finally:\n        srv.server_close()\n    return 0\n\n\nif __name__ == "__main__":\n    raise SystemExit(main())\n'
+_DEV_PANEL_TEMPLATE_PATH = Path(__file__).resolve().with_name("templates") / "dev_panel.py.tmpl"
+
+
+def _load_dev_panel_template() -> str:
+    """Load the standalone local dev panel Python template from disk."""
+    return _DEV_PANEL_TEMPLATE_PATH.read_text(encoding="utf-8")
+
+
+_DEV_PANEL_TEMPLATE = _load_dev_panel_template()
 
 def build_dev_bat_scaffold(options: dict) -> tuple[dict[str, str], list[str]]:
     """Generate a local .bat launcher and zero-dependency dev_panel.py with auto-close and universal versioning."""

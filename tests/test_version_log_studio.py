@@ -909,5 +909,102 @@ class TestVersionLogStudio(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 studio_server.resolve_media_file(eng, "assets/missing.png")
 
+    def test_vls_layout_tabs_and_embed_target_sync_contracts(self):
+        import io
+        from tools import embed_studio as _es
+
+        # 1. _extract_repo_workflow_context exposes resolved target_dir & _ep_load_local_log defaults empty target_dir
+        ctx = _es._extract_repo_workflow_context(WF_ROOT)
+        self.assertEqual(Path(ctx['target_dir']).resolve(), WF_ROOT.resolve())
+
+        class _DummyHandler:
+            def __init__(self):
+                self.status = None
+                self.headers = {}
+                self.wfile = io.BytesIO()
+            def send_response(self, code): self.status = code
+            def send_header(self, k, v): self.headers[k] = v
+            def end_headers(self): pass
+
+        h = _DummyHandler()
+        _es._ep_load_local_log(h, {'target_dir': '', 'version': ''})
+        self.assertEqual(h.status, 200)
+        payload = json.loads(h.wfile.getvalue().decode('utf-8'))
+        self.assertTrue(payload.get('ok'))
+        self.assertTrue(payload.get('release', {}).get('folder_version'))
+
+        # 2. studio.html 3-tab structure, sidebar sub-tabs, collapsible meta-strip, dropdown tag-bar, scroll chain
+        studio_html = (WF_ROOT / 'scripts' / 'version_log_studio' / 'studio.html').read_text(encoding='utf-8')
+        for token in (
+            'data-tab="workspace"',
+            'data-tab="embed"',
+            'data-tab="workflow"',
+            'data-side-tab="logs"',
+            'data-side-tab="items"',
+            'id="side-collapse-btn"',
+            'id="side-expand-inline-btn"',
+            'id="meta-strip-box"',
+            'id="sec-menu-wrap"',
+            'id="tag-menu-wrap"',
+            'azu-set-target',
+            'syncEmbedTabTarget(',
+            'grid-template-rows: minmax(0, 1fr)',
+            'azu-block-card lb-card',
+            'detail: _currentDetailObj()',
+            'getLogSectionPresets().map',
+        ):
+            self.assertIn(token, studio_html, f'studio.html missing {token}')
+        self.assertNotIn('renderPaletteUI()', studio_html)
+
+        # 3. embed_studio.html target sync & trilingual archived/empty labels
+        es_html = (WF_ROOT / 'tools' / 'embed_studio.html').read_text(encoding='utf-8')
+        for token in (
+            'azu-set-target',
+            'renderVersionSelectOptions',
+            'tag_archived',
+            'no_local_logs',
+            'btn_goto_workflow',
+            'btn_hide_preview',
+            'btn_show_preview',
+            'id="backWizardLink"',
+        ):
+            self.assertIn(token, es_html, f'embed_studio.html missing {token}')
+        self.assertGreaterEqual(es_html.count('tag_archived:'), 3)
+        self.assertGreaterEqual(es_html.count('no_local_logs:'), 3)
+
+        # 4. shared_ui.js relays azu-lang to nested child iframes even when fromParent is true
+        shared_js = (WF_ROOT / 'tools' / 'shared_ui.js').read_text(encoding='utf-8')
+        self.assertIn('_ignoreSource', shared_js)
+        self.assertIn('_lastBroadcastLang', shared_js)
+
+        # 5. Round-2 UI polish contracts (compact header, repo badge & scope hint, searchable grouped version picker,
+        #    block view batch collapse + section drag + empty drop, shortcuts, ed-more, standalone guard)
+        for token in (
+            'id="snap-card"',
+            'id="goto-snap-btn"',
+            'id="ed-more-wrap"',
+            'id="standalone-hub-hint"',
+            'id="lb-expand-all-btn"',
+            'id="lb-collapse-all-btn"',
+            'lb-sec-handle',
+            'lb-empty-drop',
+            '_revealTrackingSidebar',
+        ):
+            self.assertIn(token, studio_html, f'studio.html missing round-2 {token}')
+        for token in (
+            'id="embPreviewRepoPill"',
+            'id="embScopeHintBtn"',
+            'id="embVerPickerWrap"',
+            'id="embVerSearchInput"',
+            'syncPreviewScopeHint',
+            'azuBindSearchPicker',
+            'grp_active_vers',
+            'scope_hint_override',
+        ):
+            self.assertIn(token, es_html, f'embed_studio.html missing round-2 {token}')
+        self.assertGreaterEqual(es_html.count('grp_active_vers:'), 3)
+        self.assertGreaterEqual(es_html.count('scope_hint_override:'), 3)
+
+
 if __name__ == '__main__':
     unittest.main()

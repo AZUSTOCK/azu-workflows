@@ -455,7 +455,7 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             out_zip = Path(tmp) / "azu-workflows-local-tools-U0.0.1.zip"
-            bundled = brb.build_local_tools_bundle(Path(__file__).resolve().parent.parent, out_zip)
+            bundled = brb.build_local_tools_bundle(Path(__file__).resolve().parent.parent, out_zip, version_tag="U0.0.1")
             self.assertTrue(out_zip.is_file())
             self.assertIn("tools/project_hub.py", bundled)
             self.assertIn("tools/init_workflow.py", bundled)
@@ -478,6 +478,8 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
                 "tools/INTEGRATION_GUIDE.md",
                 "tools/i18n_studio.py",
                 "tools/tool_scaffolder.py",
+                "tools/ui_kit.html",
+                "tool_scaffolder.sh",
                 "tools/SELF_HOSTING_GUIDE.md",
                 "tools/.azu_versions.json",
                 "tools/.managed_repos.json",
@@ -488,6 +490,10 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
             self.assertFalse(any(p.startswith("examples/azustock.github.io/") for p in bundled))
             # Bundled hub_config.json should filter out excluded cards and renumber sequentially
             with zipfile.ZipFile(out_zip, "r") as zf:
+                hc_mode = (zf.getinfo("tools/hub_config.json").external_attr >> 16) & 0o777
+                vj_mode = (zf.getinfo("version.json").external_attr >> 16) & 0o777
+                self.assertEqual(hc_mode, 0o644)
+                self.assertEqual(vj_mode, 0o644)
                 hc = json.loads(zf.read("tools/hub_config.json").decode("utf-8"))
             tools_cfg = hc.get("tools", [])
             ids = {t.get("id") for t in tools_cfg}
@@ -1332,6 +1338,646 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         for rel in ("exif_inspector.html", "text_inspector.html", "webp_converter.html", "repo_guard.html"):
             self.assertIn("azuDebounce", (ROOT / "tools" / rel).read_text(encoding="utf-8"), rel)
 
+
+    def test_phase1_release_bundle_gitattributes_sha256_and_tag_override(self):
+        import hashlib
+        import http.server
+        import threading
+        import urllib.request
+        import zipfile
+        import scripts.build_release_bundle as brb
+        from tools import init_workflow, release_bundle, tool_runtime
+        from tools.workflow_generator import generate_workflows
+
+        # 1. .gitattributes export-ignore merge, dedupe, idempotency, and removal
+        existing_ga = "*.bat text eol=crlf\n*.sh text eol=lf\n/logs/ export-ignore\n/custom/ export-ignore\n"
+        merged = release_bundle.merge_gitattributes_export_ignore(existing_ga, ["/.github/", "/logs/", "/tests/"])
+        self.assertIn("*.bat text eol=crlf", merged)
+        self.assertIn("/custom/ export-ignore", merged)
+        self.assertEqual(merged.count("/logs/ export-ignore"), 1)
+        self.assertIn(release_bundle.EXPORT_IGNORE_BEGIN, merged)
+        parsed_ga = release_bundle.parse_gitattributes_export_ignore(merged)
+        self.assertTrue(parsed_ga["managed"])
+        self.assertEqual(parsed_ga["entries"], ["/.github/", "/logs/", "/tests/"])
+        self.assertIn("/custom/", parsed_ga["all_entries"])
+        # Re-merging same entries is strictly idempotent
+        self.assertEqual(
+            release_bundle.merge_gitattributes_export_ignore(merged, ["/.github/", "/logs/", "/tests/"]),
+            merged,
+        )
+        # Empty entries removes only the managed block
+        cleared = release_bundle.merge_gitattributes_export_ignore(merged, [])
+        self.assertNotIn(release_bundle.EXPORT_IGNORE_BEGIN, cleared)
+        self.assertIn("*.bat text eol=crlf", cleared)
+        self.assertIn("/custom/ export-ignore", cleared)
+
+        # 2. Generic release bundle build + SHA256SUMS.txt + CLI --config & preview
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td) / "demo-app"
+            (repo / "src").mkdir(parents=True)
+            (repo / "tests").mkdir()
+            (repo / ".github" / "workflows").mkdir(parents=True)
+            (repo / "README.md").write_text("# Demo\n", encoding="utf-8")
+            (repo / "run.sh").write_bytes(b"#!/usr/bin/env sh\necho hi\n")
+            (repo / "src" / "main.py").write_text("print('ok')\n", encoding="utf-8")
+            (repo / "src" / "secret.pyc").write_bytes(b"pyc")
+            (repo / "tests" / "test_a.py").write_text("pass\n", encoding="utf-8")
+            (repo / ".github" / "workflows" / "ci.yml").write_text("name: CI\n", encoding="utf-8")
+            (repo / ".gitattributes").write_text(existing_ga, encoding="utf-8")
+
+            cfg = {
+                "zip_name": "{repo}-dist-{tag}.zip",
+                "include_paths": ["README.md", "run.sh", "src/"],
+                "exclude_globs": ["*.pyc"],
+                "wrap_root_dir": True,
+                "version_json": True,
+                "sha256": True,
+            }
+            (repo / ".release_bundle.json").write_text(
+                release_bundle.render_bundle_config_json(cfg), encoding="utf-8"
+            )
+            out_dir = Path(td) / "dist"
+            manifest = Path(td) / "assets.list"
+            rc = brb.main([
+                "--repo-root", str(repo),
+                "--config", ".release_bundle.json",
+                "--tag", "v1.2.3",
+                "--out-dir", str(out_dir),
+                "--list-assets-out", str(manifest),
+            ])
+            self.assertEqual(rc, 0)
+            zip_path = out_dir / "demo-app-dist-v1.2.3.zip"
+            sha_path = out_dir / "SHA256SUMS.txt"
+            self.assertTrue(zip_path.is_file())
+            self.assertTrue(sha_path.is_file())
+            expected_hex = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+            self.assertEqual(sha_path.read_text(encoding="utf-8").strip(), f"{expected_hex}  {zip_path.name}")
+            listed = manifest.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(listed), 2)
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                names = set(zf.namelist())
+                self.assertIn("demo-app-dist-v1.2.3/README.md", names)
+                self.assertIn("demo-app-dist-v1.2.3/src/main.py", names)
+                self.assertIn("demo-app-dist-v1.2.3/version.json", names)
+                self.assertNotIn("demo-app-dist-v1.2.3/src/secret.pyc", names)
+                self.assertNotIn("demo-app-dist-v1.2.3/tests/test_a.py", names)
+                sh_mode = (zf.getinfo("demo-app-dist-v1.2.3/run.sh").external_attr >> 16) & 0o777
+                self.assertEqual(sh_mode & 0o111, 0o111)
+
+            # Preview counts & HTTP POST /api/release-bundle-preview
+            pv = release_bundle.preview_release_export(repo, export_ignore="/.github/\n/tests/", bundle_config=cfg)
+            self.assertGreaterEqual(pv["gitattributes"]["excluded_count"], 2)
+            self.assertEqual(pv["bundle"]["included_count"], 3)
+
+            srv = http.server.ThreadingHTTPServer(
+                ("127.0.0.1", 0), init_workflow.make_handler(tool_runtime.make_auto_close_state())
+            )
+            port = srv.server_address[1]
+            threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+            try:
+                body = json.dumps({
+                    "target_dir": str(repo),
+                    "options": {
+                        "gitattributes_export_ignore": "/.github/\n/tests/",
+                        "manage_release_bundle": True,
+                        "bundle_zip_name": "{repo}-dist-{tag}.zip",
+                        "bundle_include_paths": "README.md\nrun.sh\nsrc/",
+                        "bundle_exclude_globs": "*.pyc",
+                    },
+                }).encode("utf-8")
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/release-bundle-preview",
+                    data=body,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    hpv = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(hpv["ok"])
+                self.assertEqual(hpv["bundle"]["included_count"], 3)
+                self.assertEqual(hpv["existing_export_ignore"], ["/logs/", "/custom/"])
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+            # 3. Workflow generator + parse_existing_workflows roundtrip
+            self.assertEqual(init_workflow.validate_options({"workflows": [], "manage_gitattributes": True}), [])
+            gen = generate_workflows({
+                "workflows": ["log_release"],
+                "logs_dir": "logs",
+                "tag_prefix": "v",
+                "generate_release_notes": True,
+                "generate_sha256": True,
+                "allow_tag_override": True,
+                "asset_files": "dist/*.whl",
+                "manage_gitattributes": True,
+                "gitattributes_export_ignore": "/.github/\n/tests/",
+                "manage_release_bundle": True,
+                "bundle_zip_name": "{repo}-{tag}.zip",
+                "bundle_include_paths": "README.md\nsrc/",
+                "bundle_exclude_globs": "*.pyc",
+                "bundle_wrap_root_dir": False,
+                "bundle_version_json": True,
+                "_target_dir": str(repo),
+            })
+            wf_yml = gen["files"][".github/workflows/release-from-logs.yml"]
+            self.assertIn("generate_release_notes: true", wf_yml)
+            self.assertIn("generate_sha256: true", wf_yml)
+            self.assertIn('bundle_config: ".release_bundle.json"', wf_yml)
+            self.assertIn('asset_files: "dist/*.whl"', wf_yml)
+            self.assertIn("tag_override:", wf_yml)
+            self.assertIn("reupload_assets:", wf_yml)
+            self.assertIn("*.bat text eol=crlf", gen["files"][".gitattributes"])
+            self.assertIn("/.github/ export-ignore", gen["files"][".gitattributes"])
+            (repo / ".github" / "workflows" / "release-from-logs.yml").write_text(wf_yml, encoding="utf-8")
+            (repo / ".gitattributes").write_text(gen["files"][".gitattributes"], encoding="utf-8")
+            (repo / ".release_bundle.json").write_text(gen["files"][".release_bundle.json"], encoding="utf-8")
+
+            parsed = init_workflow.parse_existing_workflows(str(repo))
+            po = parsed["options"]
+            self.assertTrue(po.get("generate_release_notes"))
+            self.assertTrue(po.get("generate_sha256"))
+            self.assertTrue(po.get("allow_tag_override"))
+            self.assertEqual(po.get("asset_files"), "dist/*.whl")
+            self.assertTrue(po.get("manage_gitattributes"))
+            self.assertIn("/.github/", po.get("gitattributes_export_ignore", ""))
+            self.assertTrue(po.get("manage_release_bundle"))
+            self.assertFalse(po.get("bundle_wrap_root_dir"))
+            self.assertTrue(po.get("bundle_version_json"))
+
+        # 4. log_release.py --tag-override resolves specific older log and handles unknown tag
+        with tempfile.TemporaryDirectory() as td:
+            ldir = Path(td) / "logs"
+            for ver, summary in (("1.0.0", "first release"), ("1.1.0", "second release")):
+                vdir = ldir / f"v{ver[:3]}" / f"v{ver}"
+                vdir.mkdir(parents=True)
+                (vdir / "detail.json").write_text(
+                    json.dumps({"version": ver, "date": "2026-12-01", "status": "FEATURE", "description": summary}),
+                    encoding="utf-8",
+                )
+                (vdir / "update.md").write_text(f"## add\n1. {summary}\n", encoding="utf-8")
+            body_out = Path(td) / "notes.md"
+            p1 = subprocess.run(
+                [sys.executable, str(ROOT / "scripts" / "log_release.py"), "--logs-dir", str(ldir), "--tag-prefix", "v", "--tag-override", "v1.0.0", "--body-out", str(body_out)],
+                capture_output=True, text=True, encoding="utf-8", check=True,
+            )
+            o1 = json.loads(p1.stdout)
+            self.assertEqual(o1["tag"], "v1.0.0")
+            self.assertEqual(o1["found_log"], "true")
+            self.assertIn("first release", body_out.read_text(encoding="utf-8"))
+
+            p2 = subprocess.run(
+                [sys.executable, str(ROOT / "scripts" / "log_release.py"), "--logs-dir", str(ldir), "--tag-prefix", "v", "--tag-override", "v9.9.9", "--body-out", str(body_out)],
+                capture_output=True, text=True, encoding="utf-8", check=True,
+            )
+            o2 = json.loads(p2.stdout)
+            self.assertEqual(o2["tag"], "v9.9.9")
+            self.assertEqual(o2["found_log"], "false")
+
+        # 5. Self-hosted release.yml byte-for-byte roundtrip + Wizard HTML trilingual keys
+        parsed_self = init_workflow.parse_existing_workflows(str(ROOT))
+        gen_self = generate_workflows(parsed_self["options"])
+        self.assertEqual(
+            gen_self["files"][".github/workflows/release.yml"],
+            (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"),
+        )
+        reusable_txt = (ROOT / ".github" / "workflows" / "reusable-log-release.yml").read_text(encoding="utf-8")
+        for inp in ("tag_override:", "generate_release_notes:", "bundle_config:", "asset_files:", "generate_sha256:", "reupload_assets:"):
+            self.assertIn(inp, reusable_txt)
+        iw_html = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
+        for key in ("grp_release_bundle", "lbl_gen_release_notes", "lbl_gen_sha256", "lbl_allow_tag_override", "lbl_manage_gitattributes", "lbl_manage_bundle", "btn_preview_bundle"):
+            self.assertGreaterEqual(iw_html.count(f"{key}:"), 3, f"Missing {key} in 3 langs")
+        # Auto-import detection: unmanaged .gitattributes + scripts/build_release_bundle.py AST hint
+        self.assertGreaterEqual(len(parsed_self.get("detected_export_ignore") or []), 25)
+        self.assertFalse(parsed_self.get("gitattributes_managed"))
+        self.assertFalse(parsed_self["options"].get("manage_gitattributes", False))
+        det_b = parsed_self.get("detected_bundle") or {}
+        self.assertEqual(det_b.get("source"), "scripts/build_release_bundle.py")
+        self.assertEqual(det_b.get("zip_name"), "azu-workflows-local-tools-{tag}.zip")
+        self.assertIn("tools/ui_kit.html", det_b.get("exclude_globs") or [])
+        self.assertIn("applyDetectedReleaseConfig", iw_html)
+        self.assertIn('id="relBundleHintPill"', iw_html)
+        # Built-in local-tools CLI --sha256 smoke check
+        with tempfile.TemporaryDirectory() as td:
+            out_zip = Path(td) / "azu-local-U0.0.2.zip"
+            rc2 = brb.main(["--repo-root", str(ROOT), "--tag", "U0.0.2", "--out", str(out_zip), "--sha256"])
+            self.assertEqual(rc2, 0)
+            self.assertTrue((Path(td) / "SHA256SUMS.txt").is_file())
+
+    def test_phase2_3_4_pages_ci_pypi_and_discord_enhancements(self):
+        import scripts.discord_notify_event as dne
+        import scripts.discord_release as dr
+        import scripts.site_health_check as shc
+        from tools import init_workflow
+        from tools.workflow_generator import generate_workflows
+
+        # Phase 2: site_health_check publish_dir counting, required files & summary formatting
+        with tempfile.TemporaryDirectory() as td:
+            pub = Path(td) / "public"
+            pub.mkdir()
+            (pub / "index.html").write_text("<h1>Hi</h1>", encoding="utf-8")
+            (pub / "CNAME").write_text("azustock.com\n", encoding="utf-8")
+            h_ok = shc.check_publish_dir(pub, ["index.html", "CNAME"])
+            self.assertTrue(h_ok["exists"])
+            self.assertEqual(h_ok["file_count"], 2)
+            self.assertEqual(h_ok["missing_required"], [])
+            self.assertTrue(h_ok["standard"]["CNAME"])
+            self.assertFalse(h_ok["standard"]["404.html"])
+            md = shc.format_summary_md(h_ok, dry_run=True, should_deploy=False)
+            self.assertIn("Dry-run", md)
+            self.assertIn("`CNAME`: OK", md)
+            self.assertEqual(shc.main(["--publish-dir", str(pub), "--site-health", "--required-files", "index.html,robots.txt"]), 1)
+            self.assertEqual(shc.main(["--publish-dir", str(pub), "--site-health", "--required-files", "index.html,CNAME"]), 0)
+
+        # Phase 4: discord_release prerelease routing, thread query, forum thread_name, flags 4096, assets field
+        rel_pre = {
+            "tag_name": "v2.0.0-rc.1",
+            "name": "[PATCH] small fix",
+            "body": "## fix\n1. quick tweak",
+            "prerelease": True,
+            "html_url": "https://github.com/AZUSTOCK/demo/releases/tag/v2.0.0-rc.1",
+            "assets": [
+                {"name": "demo-v2.0.0-rc.1.zip", "size": 512000, "browser_download_url": "https://example.com/demo.zip"},
+                {"name": "SHA256SUMS.txt", "size": 96, "browser_download_url": "https://example.com/SHA256SUMS.txt"},
+            ],
+        }
+        wh_url, used_pre = dr.resolve_webhook_url(rel_pre, "https://discord.com/api/webhooks/1/a", "https://discord.com/api/webhooks/2/b")
+        self.assertTrue(used_pre)
+        self.assertTrue(wh_url.endswith("/2/b"))
+        wh_fallback, used_pre2 = dr.resolve_webhook_url(rel_pre, "https://discord.com/api/webhooks/1/a", "")
+        self.assertFalse(used_pre2)
+        self.assertTrue(wh_fallback.endswith("/1/a"))
+        self.assertIn("thread_id=987654321012345678", dr.append_thread_query(wh_url + "?wait=true", "987654321012345678"))
+
+        pl_forum = dr.build_payload(
+            rel_pre, "AZUSTOCK/demo",
+            include_assets=True, thread_name="Release v2.0.0-rc.1", silent_tags="PATCH, HOTFIX",
+        )
+        self.assertEqual(pl_forum.get("thread_name"), "Release v2.0.0-rc.1")
+        self.assertEqual(pl_forum.get("flags"), 4096)
+        asset_fields = [f for f in pl_forum["embeds"][0].get("fields", []) if f["name"] == "Assets"]
+        self.assertEqual(len(asset_fields), 1)
+        self.assertIn("demo-v2.0.0-rc.1.zip", asset_fields[0]["value"])
+        self.assertIn("SHA256SUMS.txt", asset_fields[0]["value"])
+
+        # thread_id suppresses thread_name (Discord rejects both)
+        pl_tid = dr.build_payload(rel_pre, "AZUSTOCK/demo", thread_id="123456789012345678", thread_name="Ignored", suppress_notifications=True)
+        self.assertNotIn("thread_name", pl_tid)
+        self.assertEqual(pl_tid.get("flags"), 4096)
+
+        # discord_notify_event payloads
+        fp = dne.build_failure_payload(repo="AZUSTOCK/demo", workflow="Python CI", branch="main", sha="abcdef123456", actor="dev", run_url="https://github.com/AZUSTOCK/demo/actions/runs/1")
+        self.assertEqual(fp["embeds"][0]["color"], dne.COLOR_FAILURE)
+        self.assertIn("Python CI", fp["embeds"][0]["description"])
+        pp = dne.build_pages_success_payload(repo="AZUSTOCK/site", page_url="https://azustock.com/", branch="main", sha="1234567890", file_count="42", total_size="3.10 MiB", silent=True)
+        self.assertEqual(pp["embeds"][0]["color"], dne.COLOR_PAGES_OK)
+        self.assertEqual(pp["flags"], 4096)
+        self.assertIn("https://azustock.com/", pp["embeds"][0]["description"])
+
+        # thread_id validation guard
+        self.assertTrue(init_workflow.validate_options({"workflows": ["discord"], "discord_thread_id": "bad"}))
+        self.assertEqual(init_workflow.validate_options({"workflows": ["discord"], "discord_thread_id": "123456789012345678"}), [])
+
+        # Full workflow generation + parse_existing_workflows roundtrip for Phases 2, 3, and 4
+        gen = generate_workflows({
+            "workflows": ["pages", "python_ci", "pypi", "discord"],
+            "package_name": "azucout",
+            "pypi_smoke_import": True,
+            "enable_testpypi": True,
+            "pages_dry_run": True,
+            "check_exif": True,
+            "strict_exif": True,
+            "check_webp": True,
+            "webp_warn_kb": "300",
+            "strict_webp": True,
+            "site_health_check": True,
+            "required_site_files": "CNAME, 404.html",
+            "notify_pages_deploy": True,
+            "pages_alert_webhook": True,
+            "ci_python_versions": "3.9, 3.11, 3.12",
+            "ci_os_list": "ubuntu-latest, windows-latest",
+            "ci_timeout_minutes": "20",
+            "ci_paths_ignore": "**.md, docs/**",
+            "ci_run_ruff": True,
+            "ci_run_pip_audit": True,
+            "ci_alert_webhook": True,
+            "use_prerelease_webhook": True,
+            "discord_thread_id": "123456789012345678",
+            "discord_silent_tags": "PATCH, HOTFIX",
+            "discord_suppress_notifications": True,
+            "discord_include_assets": True,
+        })
+        self.assertIn("publish-testpypi:", gen["files"][".github/workflows/release.yml"])
+        self.assertIn("smoke_import: true", gen["files"][".github/workflows/release.yml"])
+        self.assertIn("paths-ignore:", gen["files"][".github/workflows/ci.yml"])
+        self.assertIn("timeout_minutes: 20", gen["files"][".github/workflows/ci.yml"])
+        self.assertIn("run_ruff: true", gen["files"][".github/workflows/ci.yml"])
+        self.assertIn("run_pip_audit: true", gen["files"][".github/workflows/ci.yml"])
+        self.assertIn("ALERT_DISCORD_WEBHOOK", gen["files"][".github/workflows/ci.yml"])
+        self.assertIn("site_health_check: true", gen["files"][".github/workflows/deploy.yml"])
+        self.assertIn("webp_warn_kb: 300", gen["files"][".github/workflows/deploy.yml"])
+        self.assertIn("notify_pages_deploy: true", gen["files"][".github/workflows/deploy.yml"])
+        self.assertIn("PRERELEASE_DISCORD_WEBHOOK", gen["files"][".github/workflows/discord-release.yml"])
+        self.assertIn("include_assets: true", gen["files"][".github/workflows/discord-release.yml"])
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td) / "full"
+            wf = repo / ".github" / "workflows"
+            wf.mkdir(parents=True)
+            for rel, content in gen["files"].items():
+                dest = repo / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text(content, encoding="utf-8")
+            po = init_workflow.parse_existing_workflows(str(repo))["options"]
+            self.assertTrue(po.get("pypi_smoke_import"))
+            self.assertTrue(po.get("enable_testpypi"))
+            self.assertTrue(po.get("pages_dry_run"))
+            self.assertTrue(po.get("check_exif"))
+            self.assertTrue(po.get("strict_exif"))
+            self.assertTrue(po.get("check_webp"))
+            self.assertEqual(po.get("webp_warn_kb"), "300")
+            self.assertTrue(po.get("strict_webp"))
+            self.assertTrue(po.get("site_health_check"))
+            self.assertEqual(po.get("required_site_files"), "CNAME, 404.html")
+            self.assertTrue(po.get("notify_pages_deploy"))
+            self.assertTrue(po.get("pages_alert_webhook"))
+            self.assertEqual(po.get("ci_python_versions"), "3.9, 3.11, 3.12")
+            self.assertEqual(po.get("ci_os_list"), "ubuntu-latest, windows-latest")
+            self.assertEqual(po.get("ci_timeout_minutes"), "20")
+            self.assertEqual(po.get("ci_paths_ignore"), "**.md, docs/**")
+            self.assertTrue(po.get("ci_run_ruff"))
+            self.assertTrue(po.get("ci_run_pip_audit"))
+            self.assertTrue(po.get("ci_alert_webhook"))
+            self.assertTrue(po.get("use_prerelease_webhook"))
+            self.assertEqual(po.get("discord_thread_id"), "123456789012345678")
+            self.assertEqual(po.get("discord_silent_tags"), "PATCH, HOTFIX")
+            self.assertTrue(po.get("discord_suppress_notifications"))
+            self.assertTrue(po.get("discord_include_assets"))
+
+    def test_audit3_b1_b8_r1_r5_d1_d4_regressions(self):
+        import ast as _ast
+        import re as _re
+        try:
+            import yaml
+        except ImportError:
+            yaml = None
+        import scripts.build_release_bundle as brb
+        import scripts.discord_notify_event as dne
+        import scripts.discord_release as dr
+        import scripts.site_health_check as shc
+        from tools import build_cache, init_workflow, release_bundle, tool_runtime
+        from tools.workflow_generator import generate_workflows
+
+        # B1: No secrets.* in any job-level if: across all workflows + valid YAML
+        for yml_p in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+            txt = yml_p.read_text(encoding="utf-8")
+            self.assertIsNone(_re.search(r"(?m)^    if:.*secrets\.", txt), f"{yml_p.name} uses secrets.* in job if:")
+            if yaml is not None:
+                parsed = yaml.safe_load(txt)
+                self.assertIsInstance(parsed, dict, yml_p.name)
+                for jid, jdef in (parsed.get("jobs") or {}).items():
+                    if isinstance(jdef, dict) and "if" in jdef:
+                        self.assertNotIn("secrets.", str(jdef["if"]), f"{yml_p.name}:{jid} uses secrets.* in job if:")
+
+        # B2: Self-hosted release.yml defines inputs.reupload_assets when referenced
+        sh_gen = generate_workflows({
+            "workflows": ["log_release"],
+            "self_hosted": True,
+            "allow_tag_override": True,
+            "asset_files": "dist/*.zip",
+        })
+        sh_yml = sh_gen["files"][".github/workflows/release.yml"]
+        self.assertIn("reupload_assets:", sh_yml)
+        self.assertIn("      reupload_assets:\n        description:", sh_yml)
+        if yaml is not None:
+            sh_parsed = yaml.safe_load(sh_yml)
+            sh_on = sh_parsed.get("on") or sh_parsed.get(True)
+            self.assertIn("reupload_assets", sh_on["workflow_dispatch"]["inputs"])
+
+        # B3: site_health_check distinguishes copyright-only EXIF from sensitive/GPS metadata
+        safe_ids = frozenset((40093, 40092, 315, 33432))
+        png_safe = frozenset(("author", "artist", "creator", "copyright", "rights"))
+        item_copy = {
+            "rel_path": "art.webp",
+            "has_gps": False,
+            "has_metadata": True,
+            "has_copyright": True,
+            "exif_entries": [{"tag_id": 315, "name": "Artist", "value": "AZU"}, {"tag_id": 33432, "name": "Copyright", "value": "AZU"}],
+            "tags": {"Artist": "AZU", "Copyright": "AZU"},
+            "text_fields": [],
+            "chunks": ["EXIF"],
+        }
+        item_cam = {
+            "rel_path": "photo.jpg",
+            "has_gps": False,
+            "has_metadata": True,
+            "has_copyright": False,
+            "exif_entries": [{"tag_id": 271, "name": "Make", "value": "Canon"}],
+            "tags": {"Make": "Canon"},
+            "text_fields": [],
+            "chunks": ["APP1"],
+        }
+        item_gps = {**item_copy, "rel_path": "gps.jpg", "has_gps": True}
+        self.assertEqual(shc._classify_exif_item(item_copy, copyright_tag_ids=safe_ids, png_safe_keys=png_safe), "copyright_only")
+        self.assertEqual(shc._classify_exif_item(item_cam, copyright_tag_ids=safe_ids, png_safe_keys=png_safe), "sensitive")
+        self.assertEqual(shc._classify_exif_item(item_gps, copyright_tag_ids=safe_ids, png_safe_keys=png_safe), "sensitive")
+        fake_scan = {"total": 1, "with_metadata": 1, "with_gps": 0, "items": [item_copy]}
+        with mock.patch("tools.exif_inspector.scan_directory", return_value=fake_scan):
+            self.assertEqual(shc.main(["--check-exif", "--strict-exif"]), 0)
+            self.assertEqual(shc.main(["--check-exif", "--strict-exif", "--include-copyright"]), 1)
+
+        # B4 & B5: Windows compileall separator + log-release glob normalization/collision/traversal guard
+        rpc = (ROOT / ".github" / "workflows" / "reusable-python-ci.yml").read_text(encoding="utf-8")
+        m_rx = _re.search(r"compileall -q -x '([^']+)'", rpc)
+        self.assertIsNotNone(m_rx)
+        self.assertIsNotNone(_re.search(m_rx.group(1), "proj/.git/config"))
+        self.assertIsNotNone(_re.search(m_rx.group(1), "proj" + chr(92) + ".git" + chr(92) + "config"))
+        rlr = (ROOT / ".github" / "workflows" / "reusable-log-release.yml").read_text(encoding="utf-8")
+        self.assertIn('raw_pat.lstrip("/")', rlr)
+        self.assertIn("bundle_config escapes repository root", rlr)
+        self.assertIn('"__".join(rel.parts)', rlr)
+
+        # B6: required_site_files auto-enables site_health_check & unified Python release supports allow_tag_override
+        pg_gen = generate_workflows({"workflows": ["pages"], "required_site_files": "CNAME", "pages_alert_webhook": True})
+        self.assertIn("site_health_check: true", pg_gen["files"][".github/workflows/deploy.yml"])
+        self.assertIn("alert_on_failure: true", pg_gen["files"][".github/workflows/deploy.yml"])
+        uni_gen = generate_workflows({"workflows": ["pypi", "log_release"], "package_name": "demo", "allow_tag_override": True})
+        uni_yml = uni_gen["files"][".github/workflows/release.yml"]
+        self.assertIn("      tag:\n        description:", uni_yml)
+        if yaml is not None:
+            uni_parsed = yaml.safe_load(uni_yml)
+            uni_on = uni_parsed.get("on") or uni_parsed.get(True)
+            self.assertIn("tag", uni_on["workflow_dispatch"]["inputs"])
+        self.assertIn("tag_override:", uni_gen["files"][".github/workflows/release.yml"])
+
+        # B7: --config + --sha256-out works without --sha256 and leaves no stray SHA256SUMS.txt
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td) / "app"
+            repo.mkdir()
+            (repo / "README.md").write_text("hi\n", encoding="utf-8")
+            (repo / ".release_bundle.json").write_text(json.dumps({"zip_name": "app-{tag}.zip", "sha256": False}), encoding="utf-8")
+            out_dir = Path(td) / "dist"
+            custom_sha = Path(td) / "custom.sha256"
+            rc = brb.main(["--repo-root", str(repo), "--config", ".release_bundle.json", "--tag", "v1", "--out-dir", str(out_dir), "--sha256-out", str(custom_sha)])
+            self.assertEqual(rc, 0)
+            self.assertTrue(custom_sha.is_file())
+            self.assertFalse((out_dir / "SHA256SUMS.txt").exists())
+
+        # B8: numeric option validation for timeout_minutes and webp_warn_kb
+        self.assertTrue(init_workflow.validate_options({"workflows": ["python_ci"], "ci_timeout_minutes": "0"}))
+        self.assertTrue(init_workflow.validate_options({"workflows": ["python_ci"], "ci_timeout_minutes": "999"}))
+        self.assertTrue(init_workflow.validate_options({"workflows": ["python_ci"], "ci_timeout_minutes": "abc"}))
+        self.assertEqual(init_workflow.validate_options({"workflows": ["python_ci"], "ci_timeout_minutes": "15"}), [])
+        self.assertTrue(init_workflow.validate_options({"workflows": ["pages"], "check_webp": True, "webp_warn_kb": "0"}))
+        self.assertEqual(init_workflow.validate_options({"workflows": ["pages"], "check_webp": True, "webp_warn_kb": "250"}), [])
+
+        # R1, R3, R4, R5, D1, D3: shared helpers & zero bare except Exception: pass/continue
+        self.assertIs(release_bundle.sha256_file, build_cache.sha256_file)
+        self.assertIs(dne.append_thread_query, dr.append_thread_query)
+        self.assertFalse(hasattr(release_bundle, "DEFAULT_EXPORT_IGNORE_PRESETS"))
+        self.assertEqual(tool_runtime.format_bytes(1536, iec=True, decimals=2), "1.50 KiB")
+        self.assertEqual(tool_runtime.format_bytes(1536, iec=False, decimals=1), "1.5 KB")
+        iw_html = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
+        self.assertIn("const _WIZ_FIELDS =", iw_html)
+        self.assertIn("function applyOptionsToDom(", iw_html)
+        self.assertIn("data.total_scanned", iw_html)
+        self.assertIn("el.defaultValue", iw_html)
+        for pyf in sorted(ROOT.rglob("*.py")):
+            if "__pycache__" in pyf.parts or pyf.relative_to(ROOT).parts[0] == "tests":
+                continue
+            tree = _ast.parse(pyf.read_text(encoding="utf-8"), filename=str(pyf))
+            for node in _ast.walk(tree):
+                if isinstance(node, _ast.ExceptHandler):
+                    if node.type is None or (isinstance(node.type, _ast.Name) and node.type.id == "Exception"):
+                        if len(node.body) == 1 and isinstance(node.body[0], (_ast.Pass, _ast.Continue)):
+                            self.fail(f"Broad silent except in {pyf.relative_to(ROOT)}:{node.lineno}")
+
+    def test_ux_wiring_layout_w1_w5_u1_u3_and_guides(self):
+        import http.server
+        import threading
+        import urllib.request
+        import scripts.site_health_check as shc
+        from tools import init_workflow, tool_runtime
+
+        # W5: site_health_check excludes non-hidden publish_dir from EXIF/WebP scans
+        fake_exif = {
+            "total": 2, "with_metadata": 2, "with_gps": 1,
+            "items": [
+                {"rel_path": "assets/hero.jpg", "has_gps": False, "has_metadata": True, "has_copyright": True, "exif_entries": [{"tag_id": 315, "name": "Artist", "value": "A"}], "tags": {"Artist": "A"}, "text_fields": [], "chunks": ["EXIF"]},
+                {"rel_path": "public/assets/hero.jpg", "has_gps": True, "has_metadata": True, "has_copyright": False, "exif_entries": [], "tags": {}, "text_fields": [], "chunks": ["EXIF"]},
+            ],
+        }
+        with mock.patch("tools.exif_inspector.scan_directory", return_value=fake_exif):
+            ex_res = shc.run_exif_gate(ROOT, exclude_prefix="public")
+        self.assertEqual(ex_res["total"], 1)
+        self.assertEqual(ex_res["with_gps"], 0)
+        self.assertEqual(ex_res["copyright_only_count"], 1)
+
+        fake_webp = {
+            "items": [
+                {"rel_path": "img/a.png", "size": 600 * 1024, "status": "pending"},
+                {"rel_path": "dist/img/a.png", "size": 600 * 1024, "status": "pending"},
+            ],
+            "summary": {"total": 2, "pending": 2},
+        }
+        with mock.patch("tools.webp_converter.scan_images", return_value=fake_webp):
+            wb_res = shc.run_webp_gate(ROOT, warn_kb=500, exclude_prefix="dist")
+        self.assertEqual(wb_res["total"], 1)
+        self.assertEqual(wb_res["large_count"], 1)
+
+        # W3: upsert_registry_entry does not persist unmanaged auto-imported gitattributes/bundle snapshots
+        with tempfile.TemporaryDirectory() as td:
+            reg_p = Path(td) / ".managed_repos.json"
+            proj = Path(td) / "demo"
+            proj.mkdir()
+            with mock.patch.object(init_workflow, "REGISTRY_PATH", reg_p):
+                entries = init_workflow.upsert_registry_entry(str(proj), {
+                    "workflows": ["log_release"],
+                    "manage_gitattributes": False,
+                    "gitattributes_export_ignore": "/tests/\n/logs/",
+                    "manage_release_bundle": False,
+                    "bundle_include_paths": "README.md\nsrc/",
+                    "bundle_exclude_globs": "*.pyc",
+                }, [".github/workflows/release-from-logs.yml"])
+            saved = entries[0]["options"]
+            self.assertNotIn("gitattributes_export_ignore", saved)
+            self.assertNotIn("bundle_include_paths", saved)
+            self.assertNotIn("bundle_exclude_globs", saved)
+
+        # W1 + U3: HTTP /api/release-bundle-preview returns unmanaged builtin bundle preview & /api/embed-preview returns delivery meta + sample assets
+        srv = http.server.ThreadingHTTPServer(
+            ("127.0.0.1", 0), init_workflow.make_handler(tool_runtime.make_auto_close_state())
+        )
+        port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        try:
+            req_pv = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/release-bundle-preview",
+                data=json.dumps({"target_dir": str(ROOT), "options": {"manage_release_bundle": False}}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req_pv, timeout=8) as r:
+                pv = json.loads(r.read().decode("utf-8"))
+            self.assertTrue(pv["ok"])
+            self.assertIn("bundle", pv)
+            self.assertFalse(pv["bundle"]["managed"])
+            self.assertEqual(pv["bundle"]["source"], "scripts/build_release_bundle.py")
+            self.assertGreater(pv["bundle"]["included_count"], 20)
+
+            req_ep = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/embed-preview",
+                data=json.dumps({
+                    "options": {
+                        "prerelease": True,
+                        "use_prerelease_webhook": True,
+                        "discord_suppress_notifications": True,
+                        "discord_thread_name": "Release Thread",
+                        "discord_include_assets": True,
+                        "generate_sha256": True,
+                    },
+                    "repo_name": "demo",
+                }).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req_ep, timeout=8) as r:
+                ep = json.loads(r.read().decode("utf-8"))
+            self.assertTrue(ep["ok"])
+            dm = ep["meta"]["delivery"]
+            self.assertTrue(dm["silent"])
+            self.assertTrue(dm["prerelease_channel"])
+            self.assertEqual(dm["thread_name"], "Release Thread")
+            self.assertTrue(any(f["name"] == "Assets" and "SHA256SUMS.txt" in f["value"] for f in ep["payload"]["embeds"][0].get("fields", [])))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+        # L1, L2, W1, W2, W4, U1, U2, U3 HTML contracts
+        iw = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
+        for token in (
+            "details.opt-panel > summary > span { flex: 1 1 auto;",
+            "container-type: inline-size;",
+            "@container (max-width: 480px)",
+            "function syncDependentControls()",
+            "function updateReleaseBundlePill()",
+            "function resetDetectedReleaseFields()",
+            'id="toggleBundleRefBtn"',
+            'id="dcDeliveryBadges"',
+            'id="wrap_require_ci"',
+            'id="relLogReleaseOpts"',
+            'id="sha256NoAssetHint"',
+            'id="siteHealthAutoNote"',
+            "btn_write_mixed",
+            "btn_write_cfg",
+        ):
+            self.assertIn(token, iw, f"Missing UI token: {token}")
+
+        # DOC1: Bilingual guides document Phase 1-4 extensions
+        for gname in ("GUIDE.md", "GUIDE.zh-Hant.md"):
+            gtxt = (ROOT / "tools" / gname).read_text(encoding="utf-8")
+            for kw in (".release_bundle.json", "SHA256SUMS.txt", "site_health_check", "smoke_import", "TestPyPI", "PRERELEASE_DISCORD_WEBHOOK", "ALERT_DISCORD_WEBHOOK"):
+                self.assertIn(kw, gtxt, f"{gname} missing {kw}")
 
 if __name__ == "__main__":
     unittest.main()

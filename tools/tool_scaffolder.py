@@ -105,7 +105,7 @@ def get_latest_azu_base_version(wf_root: Path = WF_ROOT) -> str:
         base_ver = (vinfo.get("targets") or {}).get("base", {}).get("version") or vinfo.get("site_version") or ""
         if base_ver:
             return str(base_ver)
-    except Exception:
+    except (OSError, ValueError, KeyError, TypeError):
         pass
     return "0.0.0"
 
@@ -188,7 +188,7 @@ def _backup_existing_files(target: Path, rel_paths: list[str]) -> str | None:
         shutil.copy2(src, dst)
     try:
         tool_runtime.ensure_gitignore_entries(target, [".azu-backups/"])
-    except Exception:
+    except OSError:
         pass
     tool_runtime.prune_old_backups(target / ".azu-backups", rf"^{re.escape(BACKUP_PREFIX)}\d{{8}}_\d{{6}}.*$", keep=5)
     return backup_rel
@@ -283,6 +283,9 @@ def _render_custom_tool_html(tool_id: str, name: str, desc: str) -> str:
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="azu-base-ui" content="1" />
+  <!-- Shared components in tools/base_ui.css: .azu-shell, .azu-split, .azu-sidebar, .azu-splitter,
+       .azu-btn, .azu-input-box, .azu-toggle-pill, .azu-switch, .azu-tabs, .azu-menu-wrap,
+       .azu-picker, .azu-block-card, .azu-table-wrap/.azu-table, .azu-collapse, .azu-modal. -->
   <title>__NAME__</title>
 </head>
 <body>
@@ -318,7 +321,7 @@ def _render_custom_tool_html(tool_id: str, name: str, desc: str) -> str:
       if (window.azuToggleTheme) window.azuToggleTheme();
     };
     document.getElementById('closeBtn').onclick = async () => {
-      try { await fetch('/api/shutdown', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch {}
+      try { await window.azuFetch('/api/shutdown', { method: 'POST', body: {}, label: false, silent: true }); } catch {}
       document.body.innerHTML = '<div style="padding:32px;">Tool stopped safely. You may close this tab.</div>';
     };
     const inputEl = document.getElementById('customInput');
@@ -947,7 +950,7 @@ def list_project_tools(target_dir: Path | str, *, wf_root: Path = WF_ROOT) -> di
                 norm_p = str(p).replace("\\", "/").strip("/")
                 if norm_p:
                     tracked_by_rel[norm_p] = it
-    except Exception:
+    except (ImportError, OSError, ValueError, KeyError, TypeError):
         pass
 
     skip_dirs = {"_azu_base", "__pycache__", "common", "tests", "test", "assets", ".backups", ".cache"}

@@ -6,72 +6,40 @@
 <title>圖片裁切與尺寸工具</title>
 <style>
 :root[data-theme]{
-  --radius-lg:12px;
-  --radius-md:9px;
-  --radius-sm:7px;
-  --focus:#83b8ff;
-  --danger:#ff6b77;
-  --warn:#ffc68b;
+  --focus:var(--accent);
+  --danger:var(--err);
+  --status-err:var(--err);
+  --surface-1:var(--panel);
+  --surface-2:var(--panel-2);
+  --field:var(--bg);
+  --field-hover:var(--surface-hover);
+  --accent-ink:var(--accent-fg);
+  --drop-bg:var(--panel-2);
+  --drop-drag:var(--accent-soft);
+  --drop-border:var(--border-strong);
   --topbar-h:54px;
   --left-w:336px;
   --right-w:296px;
 }
 :root[data-theme="dark"]{
   color-scheme:dark;
-  --bg:#0b1322;
-  --surface-1:#121d30;
-  --surface-2:#17243a;
-  --field:#0e192a;
-  --field-hover:#20334e;
-  --drop-bg:#0f1c2f;
-  --drop-drag:#18354c;
-  --drop-border:#546f8c;
-  --text:#edf4ff;
-  --muted:#9ab0ca;
-  --accent:#54c7f5;
-  --accent-hover:#8bdbfb;
-  --accent-ink:#061527;
-  --accent-soft:#153048;
-  --border:#2a3c56;
-  --status-err:#ffa1a1;
-  --warn:#ffc68b;
-  --ok:#6de0a8;
   --checker-a:#29354a;
   --checker-b:#1d293c;
-  --viewer-bg:#070d18;
-  --stage-bg:#0c1626;
-  --crop-mask:#03091499;
-  --crop-tint:#fa53640d;
-  --hud-bg:#07111fe8;
+  --viewer-bg:var(--code-bg);
+  --stage-bg:var(--panel);
+  --crop-mask:rgba(3,9,20,0.6);
+  --crop-tint:rgba(250,83,100,0.05);
+  --hud-bg:rgba(7,17,31,0.91);
 }
 :root[data-theme="light"]{
   color-scheme:light;
-  --bg:#eef3f0;
-  --surface-1:#ffffff;
-  --surface-2:#f7faf8;
-  --field:#ffffff;
-  --field-hover:#e8f0ec;
-  --drop-bg:#fafcfb;
-  --drop-drag:#e4f1ec;
-  --drop-border:#92b2a9;
-  --text:#172f32;
-  --muted:#5a6e73;
-  --accent:#176b60;
-  --accent-hover:#11534a;
-  --accent-ink:#ffffff;
-  --accent-soft:#e6f2ee;
-  --border:#d4e0db;
-  --status-err:#b42b1d;
-  --warn:#9a5200;
-  --ok:#147a4b;
-  --checker-a:#e2e6e4;
+  --checker-a:#e2e8f0;
   --checker-b:#ffffff;
-  --viewer-bg:#e5ece8;
-  --stage-bg:#edf2ee;
-  --crop-mask:#0e1d1e68;
-  --crop-tint:#ff4d5a12;
-  --danger:#e03c49;
-  --hud-bg:#162b2ee8;
+  --viewer-bg:var(--code-bg);
+  --stage-bg:var(--panel-2);
+  --crop-mask:rgba(15,23,42,0.42);
+  --crop-tint:rgba(220,38,38,0.07);
+  --hud-bg:rgba(15,23,42,0.88);
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -2111,7 +2079,7 @@ const App = {
     });
     $('apply-scale').addEventListener('click', () => this.applyPercentScale($('percent').value));
     $('percent').addEventListener('keydown', e => {
-      if (e.key === 'Enter') this.applyPercentScale(e.target.value);
+      if (window.azuIsPlainEnter(e)) this.applyPercentScale(e.target.value);
     });
     for (const btn of document.querySelectorAll('[data-percent]')) {
       btn.addEventListener('click', () => this.applyPercentScale(btn.dataset.percent));

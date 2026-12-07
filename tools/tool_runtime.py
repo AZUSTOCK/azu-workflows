@@ -300,6 +300,7 @@ def iter_repo_files(
     skip_hidden_dirs: bool = False,
     exts: set[str] | frozenset[str] | None = None,
     max_depth: int | None = None,
+    max_files: int | None = None,
 ) -> list[Path]:
     """Walk root using os.walk with in-place directory pruning (avoids entering .git/node_modules/.venv)."""
     base = Path(root)
@@ -319,14 +320,24 @@ def iter_repo_files(
             )
         filenames.sort()
         dp_path = Path(dirpath)
-        if exts is None:
-            for fn in filenames:
-                out.append(dp_path / fn)
-        else:
-            for fn in filenames:
-                if os.path.splitext(fn)[1].lower() in exts:
-                    out.append(dp_path / fn)
+        for fn in filenames:
+            if exts is not None and os.path.splitext(fn)[1].lower() not in exts:
+                continue
+            out.append(dp_path / fn)
+            if max_files is not None and len(out) >= max_files:
+                return out
     return out
+
+
+def format_bytes(num_bytes: int, *, iec: bool = True, decimals: int = 2) -> str:
+    """Format a byte count into a human-readable string (IEC KiB/MiB or KB/MB)."""
+    units = ("B", "KiB", "MiB", "GiB") if iec else ("B", "KB", "MB", "GB")
+    val = float(max(0, int(num_bytes or 0)))
+    for unit in units:
+        if val < 1024.0 or unit == units[-1]:
+            return f"{int(val)} {unit}" if unit == "B" else f"{val:.{decimals}f} {unit}"
+        val /= 1024.0
+    return f"{val:.{decimals}f} {units[-1]}"
 
 
 def finalize_azu_backup(root: Path, dir_pattern: str, *, keep: int = 10) -> None:
@@ -372,7 +383,12 @@ def ensure_gitignore_entries(
     gi_path = root / ".gitignore"
     existing_text = gi_path.read_text(encoding="utf-8") if gi_path.is_file() else ""
     existing_lines = {line.strip() for line in existing_text.splitlines()}
-    to_add = [entry.strip() for entry in entries if entry.strip() and entry.strip() not in existing_lines]
+    to_add: list[str] = []
+    for entry in entries:
+        cleaned = entry.strip()
+        if cleaned and cleaned not in existing_lines:
+            existing_lines.add(cleaned)
+            to_add.append(cleaned)
     if not to_add:
         return []
     block = "\n" if existing_text and not existing_text.endswith("\n") else ""
@@ -422,7 +438,7 @@ def detect_base_version(repo_root: Path) -> tuple[str, str | None]:
             prefix = entry["detail_path"].parent.name[:1]
             tag_prefix = prefix if prefix in ("v", "V", "U", "u") else "v"
             return f"{tag_prefix}{entry['version']}", str(entry["detail_path"].relative_to(repo_root).as_posix())
-        except Exception:
+        except (OSError, ValueError, KeyError, TypeError):
             pass
 
     pyproject = repo_root / "pyproject.toml"
@@ -693,10 +709,11 @@ def inject_shared_ui(
 
     svgs_path = base / 'svgs.json'
     ui_js_path = base / 'shared_ui.js'
+    md_js_path = base / 'markdown.js'
     diff_js_path = base / 'diff_ui.js'
     css_path = base / 'base_ui.css'
     i18n_path = base / 'i18n_packs.json'
-    watched = (svgs_path, ui_js_path, css_path, i18n_path) + ((diff_js_path,) if want_diff else ())
+    watched = (svgs_path, ui_js_path, md_js_path, css_path, i18n_path) + ((diff_js_path,) if want_diff else ())
     cache_key = (str(base), want_css, want_diff)
     sig = _asset_stat_sig(watched)
     cached = _SHARED_UI_CACHE.get(cache_key)
@@ -705,6 +722,7 @@ def inject_shared_ui(
     else:
         svgs_json = _compact_json_for_script(svgs_path)
         ui_js = ui_js_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>') if ui_js_path.is_file() else ''
+        md_js = md_js_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>') if md_js_path.is_file() else ''
         diff_js = (
             diff_js_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
             if (want_diff and diff_js_path.is_file())
@@ -717,11 +735,15 @@ def inject_shared_ui(
                 css_tag = f'<style data-azu-wf-shared="css">{css_raw}</style>'
             else:
                 token_end = '/* === AZU_GLOBAL_TOKENS_END === */'
+                comp_start = '/* === AZU_SHARED_COMPONENTS_START === */'
                 token_css = css_raw.split(token_end, 1)[0] if token_end in css_raw else ''
-                if token_css:
-                    css_tag = f'<style data-azu-wf-shared="tokens">{token_css}</style>'
+                comp_css = css_raw.split(comp_start, 1)[1] if comp_start in css_raw else ''
+                combined = f'{token_css}\n{comp_css}'.strip()
+                if combined:
+                    css_tag = f'<style data-azu-wf-shared="tokens">{combined}</style>'
         i18n_json = _compact_json_for_script(i18n_path)
-        body_js = f'{ui_js}\n{diff_js}' if diff_js else ui_js
+        js_parts = [p for p in (ui_js, md_js, diff_js) if p]
+        body_js = '\n'.join(js_parts)
         snippet = f'{css_tag}<script data-azu-wf-shared="ui">window.AZU_WF_SVGS={svgs_json};window.AZU_I18N_PACKS={i18n_json};{body_js}</script>'.encode('utf-8')
         _SHARED_UI_CACHE[cache_key] = (sig, snippet)
 
@@ -871,7 +893,7 @@ def pick_folder_dialog(initial_dir: str | Path = "", title: str = "Select folder
         root_tk.withdraw()
         try:
             root_tk.attributes("-topmost", True)
-        except Exception:
+        except (tk.TclError, AttributeError, RuntimeError):
             pass
         start = str(initial_dir).strip() if initial_dir else ""
         if not start or not Path(start).is_dir():
@@ -977,7 +999,7 @@ def detect_github_slug(target_dir: str | Path, fallback_name: str = "") -> str:
             m = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$", url, re.I)
             if m:
                 return m.group(1)
-    except Exception:
+    except (OSError, subprocess.SubprocessError):
         pass
     return fb
 
@@ -993,7 +1015,7 @@ def detect_git_actor(target_dir: str | Path) -> str:
             r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=3)
             if r.returncode == 0 and r.stdout.strip():
                 return r.stdout.strip()
-        except Exception:
+        except (OSError, subprocess.SubprocessError):
             pass
     return ""
 

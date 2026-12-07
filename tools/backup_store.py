@@ -1,6 +1,7 @@
 """Unified timestamped file backup store with automatic pruning (stdlib only)."""
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -8,17 +9,30 @@ from pathlib import Path
 class BackupStore:
     """Manage timestamped backups for a single configuration or data file."""
 
-    def __init__(self, backup_dir: Path | str, prefix: str, *, ext: str = ".json", max_backups: int = 5):
+    def __init__(
+        self,
+        backup_dir: Path | str,
+        prefix: str,
+        *,
+        ext: str = ".json",
+        max_backups: int = 5,
+        name_pattern: str | None = None,
+    ):
         self.backup_dir = Path(backup_dir)
         self.prefix = str(prefix).strip("_")
         self.ext = ext if ext.startswith(".") else f".{ext}"
         self.max_backups = max(1, int(max_backups))
+        self._name_re = re.compile(name_pattern) if name_pattern else None
 
     def list_backups(self) -> list[Path]:
         if not self.backup_dir.is_dir():
             return []
         pattern = f"{self.prefix}_*{self.ext}"
-        return sorted(self.backup_dir.glob(pattern), key=lambda p: p.stat().st_mtime, reverse=True)
+        matches = (
+            p for p in self.backup_dir.glob(pattern)
+            if self._name_re is None or self._name_re.match(p.name)
+        )
+        return sorted(matches, key=lambda p: (p.stat().st_mtime, p.name), reverse=True)
 
     def create(self, source_path: Path | str) -> Path | None:
         src = Path(source_path)

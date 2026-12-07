@@ -69,3 +69,17 @@
 - 支援三種取用模式：**`bridge`**（僅放 `azu_bridge.py` 動態隔離載入）、**`vendor`**（直接下載／複製落地並寫入 schema v2 `manifest.json`）、**`hybrid`**（本機優先動態橋接，無相鄰 repo 時自動降級）。
 - 支援自訂 `path_map`（對應既有 `tools/common/` 等目錄）、本地修改偵測、`orphaned_files` 舊檔提示與備份後移除（`.azu-backups/shared_lib_*`），批次同步會保留各專案 `packs` 並自動略過純 `bridge` 專案。
 - CLI／GUI：`python -m tools.shared_lib [catalog | download <ids> -o <out> | inspect <dir> | sync <dir> [--dry-run] [--remove-orphans]]`。
+
+## 4. Workflow 進階擴充與 Release 打包控管
+
+- **Release 資產與 `.gitattributes` 控管**（安裝精靈步驟 3「Release 資產與 `.gitattributes` 打包控管」）：
+  - 以獨立標記區塊託管 `.gitattributes` 的 `export-ignore` 規則（保留既有換行設定），並可即時點擊 **預覽匯出／排除檔案** 查看保留與排除清單。
+  - 選擇資料夾或載入專案時會**自動導入**既有 `.gitattributes` 手寫規則與 `scripts/build_release_bundle.py` 打包常數作為參考（未勾選託管前不寫回磁碟、不污染追蹤狀態，避免誤判 `待同步`）。
+  - 可產生 **`.release_bundle.json`** 控管自訂 Release ZIP（`zip_name`、`include_paths`、`exclude_globs`、`wrap_root_dir`、`version_json`、`sha256`），並支援額外 `asset_files` Glob、`generate_release_notes`、自動產生 **`SHA256SUMS.txt`**，以及手動指定 **`tag_override`** 重建／補傳資產。
+- **GitHub Pages 檢查門檻**（`reusable-pages-deploy.yml`）：
+  - 支援 `dry_run` 預覽檢查模式、**`site_health_check`**（檢查 `index.html`、`404.html`、`CNAME`、`robots.txt`、`sitemap.xml`、檔案總數、總大小與前五大檔案並寫入 `$GITHUB_STEP_SUMMARY`）、`required_site_files`、EXIF／GPS 掃描（`check_exif` / `strict_exif`，預設保留純 `Artist`／`Copyright` 版權標籤不誤殺），以及大型未轉檔圖片警告（`check_webp` / `webp_warn_kb` / `strict_webp`，自動排除 `publish_dir` 避免重複計數）。
+- **Python CI 與 PyPI**（`reusable-python-ci.yml` / `reusable-pypi-publish.yml`）：
+  - 支援 `python_versions` 與 `os_list` 矩陣（`compileall` 排除正則相容 Windows／Linux）、可調 `timeout_minutes`、`paths-ignore`、選用 `run_ruff` / `run_pip_audit`、乾淨 venv wheel **`smoke_import`** 驗證，以及手動 **`TestPyPI`** 預覽發布（`publish-testpypi` 工作與 `testpypi` Environment）。
+- **Discord 通知與失敗告警**（`reusable-discord-release.yml` & `scripts/discord_notify_event.py`）：
+  - 支援 **`PRERELEASE_DISCORD_WEBHOOK`** 預覽版雙頻道分流、討論串（`thread_id`）與論壇頻道標題（`thread_name`）、靜音推播（`suppress_notifications` 或 `silent_tags`，Discord `flags: 4096`），以及自動附加 Release 附檔清單與下載連結（`include_assets`）。
+  - 可於 CI／Pages 啟用 `alert_on_failure` 搭配 **`ALERT_DISCORD_WEBHOOK`** 發送失敗告警，並於 Pages 啟用 `notify_pages_deploy` 在部署成功後推播即時網址。

@@ -291,7 +291,8 @@
   function bindCtrlS(handler) {
     if (typeof handler !== "function") return () => {};
     const listener = (e) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key || "").toLowerCase() === "s") {
+      const composing = typeof window.azuIsComposing === "function" ? window.azuIsComposing(e) : Boolean(e && (e.isComposing || e.keyCode === 229));
+      if (!composing && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && String(e.key || "").toLowerCase() === "s") {
         e.preventDefault();
         handler(e);
       }
