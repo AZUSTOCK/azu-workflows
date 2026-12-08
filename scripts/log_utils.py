@@ -429,6 +429,7 @@ def find_log_entry_by_version(logs_dir: Path, target_version: str) -> dict | Non
 _FALLBACK_UPDATE_MD = "\n\n".join(f"## {cat}\n1. " for cat in CANONICAL_CATEGORIES) + "\n"
 _FALLBACK_GUIDE_MD = (
     "# Version Log Convention (`logs/`)\n\n"
+    "Folder layout: `logs/vX.Y/vX.Y.Z/{detail.json, update.md}` (e.g. `logs/v0.0/v0.0.1/`).\n\n"
     "Canonical category order: "
     + " -> ".join(f"`{cat}`" for cat in CANONICAL_CATEGORIES)
     + ".\n\n"
