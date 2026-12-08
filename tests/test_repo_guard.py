@@ -303,5 +303,82 @@ class TestRepoGuard(unittest.TestCase):
         self.assertIn("AzuSaveGuard", html)
         self.assertNotIn("<svg", html.lower())
 
+
+    def test_blank_max_file_mb_treated_as_zero_disabled(self):
+        self.assertEqual(repo_guard._parse_max_file_mb(""), 0.0)
+        self.assertEqual(repo_guard._parse_max_file_mb("   "), 0.0)
+        self.assertEqual(repo_guard._parse_max_file_mb(None), repo_guard.DEFAULT_MAX_FILE_MB)
+        self.assertEqual(repo_guard._parse_max_file_mb(-5), 0.0)
+        self.assertEqual(repo_guard._normalize_mode("GIT"), "git")
+        self.assertEqual(repo_guard._normalize_mode("bogus"), "auto")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "big.bin").write_bytes(b"0" * (2 * 1024 * 1024))
+            res_blank = repo_guard.handle_guard_post("/api/repo-guard/scan", {
+                "target_dir": str(root),
+                "mode": "fs",
+                "max_file_mb": "",
+                "check_secrets": False,
+            })
+            self.assertTrue(res_blank["ok"])
+            self.assertEqual([f for f in res_blank["findings"] if f["code"] == "LARGE_FILE"], [])
+
+            saved = repo_guard.save_repo_config(root, {"mode": "fs", "max_file_mb": ""})
+            self.assertTrue(saved["ok"])
+            self.assertEqual(saved["config"]["max_file_mb"], 0.0)
+
+        html = (TOOLS_DIR / "repo_guard.html").read_text(encoding="utf-8")
+        self.assertIn("function getMaxFileMb()", html)
+        self.assertIn('placeholder="0（留空停用）"', html)
+        self.assertIn('class="azu-table-wrap is-empty"', html)
+
+
+    def test_preview_masks_secrets_blocks_traversal_and_reveal_missing(self):
+        from tools import tool_runtime
+
+        self.assertFalse(tool_runtime.reveal_path_in_os(Path("/nonexistent_azu_path_12345")))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake_tok = "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789"
+            (root / "sample.py").write_bytes(
+                ("\n".join([f"line_{i} = {i}" for i in range(1, 10)] + [f"tok = '{fake_tok}'", "after = 1"]) + "\n").encode("utf-8")
+            )
+            (root / "bin.dat").write_bytes(b"\x00\x01\x02\x03")
+            (root / "pic.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 16)
+
+            pv = repo_guard.handle_guard_post("/api/repo-guard/preview", {
+                "target_dir": str(root), "rel_path": "sample.py", "line": 10, "context": 2,
+            })
+            self.assertTrue(pv["ok"])
+            self.assertEqual(pv["kind"], "text")
+            self.assertTrue(pv["masked"])
+            focus_rows = [r for r in pv["lines"] if r["is_focus"]]
+            self.assertEqual(len(focus_rows), 1)
+            self.assertNotIn(fake_tok, focus_rows[0]["text"])
+            self.assertIn("ghp_••••89", focus_rows[0]["text"])
+
+            pv_bin = repo_guard.preview_repo_file(root, "bin.dat")
+            self.assertTrue(pv_bin["ok"])
+            self.assertEqual(pv_bin["kind"], "binary")
+
+            pv_img = repo_guard.preview_repo_file(root, "pic.png")
+            self.assertTrue(pv_img["ok"])
+            self.assertEqual(pv_img["kind"], "image")
+            self.assertTrue(pv_img["data_uri"].startswith("data:image/png;base64,"))
+
+            bad_pv = repo_guard.preview_repo_file(root, "../outside.txt")
+            self.assertFalse(bad_pv["ok"])
+            bad_rev = repo_guard.handle_guard_post("/api/repo-guard/reveal", {
+                "target_dir": str(root), "rel_path": "../outside.txt",
+            })
+            self.assertFalse(bad_rev["ok"])
+
+        html = (TOOLS_DIR / "repo_guard.html").read_text(encoding="utf-8")
+        self.assertIn('id="rgPreviewModal"', html)
+        self.assertIn('data-reveal=', html)
+        self.assertIn('data-ignore=', html)
+        self.assertNotIn("<svg", html.lower())
+
 if __name__ == "__main__":
     unittest.main()

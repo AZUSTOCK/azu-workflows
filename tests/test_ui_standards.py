@@ -613,5 +613,14 @@ vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), vm.createContext(win))
             self.assertIn("R4_JS_OK", proc.stdout)
 
 
+
+    def test_all_html_tools_adopt_base_ui_css(self):
+        html_files = sorted(list(TOOLS.glob("*.html")) + [ROOT / "scripts/version_log_studio/studio.html"])
+        self.assertGreaterEqual(len(html_files), 12)
+        for hf in html_files:
+            txt = hf.read_text(encoding="utf-8")
+            adopted = ('name="azu-base-ui"' in txt) or ("base_ui.css" in txt)
+            self.assertTrue(adopted, f"{hf.relative_to(ROOT)} missing azu-base-ui meta or base_ui.css link")
+
 if __name__ == "__main__":
     unittest.main()

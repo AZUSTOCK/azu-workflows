@@ -1979,5 +1979,260 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
             for kw in (".release_bundle.json", "SHA256SUMS.txt", "site_health_check", "smoke_import", "TestPyPI", "PRERELEASE_DISCORD_WEBHOOK", "ALERT_DISCORD_WEBHOOK"):
                 self.assertIn(kw, gtxt, f"{gname} missing {kw}")
 
+    def test_audit4_f1_f3_p1_p2_r1_r2_c1_regressions(self):
+        from tools import exif_inspector, release_bundle, tool_runtime, webp_converter
+        from tools.workflow_generator import generate_workflows
+
+        # F1: Disabled parent gates omit child inputs; thread_id suppresses thread_name
+        gen = generate_workflows({
+            "workflows": ["python_ci", "discord"],
+            "check_text_encoding": False,
+            "strict_text_warnings": True,
+            "check_repo_guard": False,
+            "forbid_ori": True,
+            "forbid_patterns": "*.psd",
+            "discord_thread_id": "123456789012345678",
+            "discord_thread_name": "Should Be Omitted",
+        })
+        ci_yml = gen["files"][".github/workflows/ci.yml"]
+        self.assertIn("check_text_encoding: false", ci_yml)
+        self.assertNotIn("strict_text_warnings:", ci_yml)
+        self.assertIn("check_repo_guard: false", ci_yml)
+        self.assertNotIn("forbid_ori:", ci_yml)
+        self.assertNotIn("forbid_patterns:", ci_yml)
+        dc_yml = gen["files"][".github/workflows/discord-release.yml"]
+        self.assertIn('thread_id: "123456789012345678"', dc_yml)
+        self.assertNotIn("thread_name:", dc_yml)
+
+        # F3: iter_repo_files prunes exclude_prefixes during os.walk (before max_files / image scan)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "dist" / "img").mkdir(parents=True)
+            (root / "src" / "img").mkdir(parents=True)
+            (root / "dist" / "img" / "a.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+            (root / "src" / "img" / "b.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+            pruned = tool_runtime.iter_repo_files(root, exclude_prefixes=("dist",))
+            rels = [p.relative_to(root).as_posix() for p in pruned]
+            self.assertEqual(rels, ["src/img/b.png"])
+            ex = exif_inspector.scan_directory(root, exclude_prefix="dist")
+            self.assertEqual([it["rel_path"] for it in ex["items"]], ["src/img/b.png"])
+            wb = webp_converter.scan_images(str(root), exclude_prefix="dist")
+            self.assertEqual([it["rel_path"] for it in wb["items"]], ["src/img/b.png"])
+
+        # P1: preview_release_export walks repository only ONCE even when bundle_config is provided
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "README.md").write_text("hi\n", encoding="utf-8")
+            with mock.patch.object(release_bundle, "iter_repo_files", wraps=release_bundle.iter_repo_files) as spy:
+                pv = release_bundle.preview_release_export(
+                    root, export_ignore="/tests/", bundle_config={"zip_name": "a.zip", "include_paths": ["README.md"]}
+                )
+            self.assertEqual(spy.call_count, 1)
+            self.assertEqual(pv["bundle"]["included_count"], 1)
+
+        # R2: tool_runtime.split_list_tokens
+        self.assertEqual(tool_runtime.split_list_tokens("a, b\n#c\na, d", skip_comments=True), ["a", "b", "d"])
+        self.assertEqual(tool_runtime.split_list_tokens("a, #c\nb"), ["a", "#c", "b"])
+
+        # F2, P2, C1 in init_workflow.html
+        iw = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
+        self.assertIn("if (el.disabled) return false;", iw)
+        self.assertNotIn("bindWizCollapseHelpers", iw)
+        idx_ei = iw.find('$("loadExistingEiBtn")')
+        self.assertIn('"/api/read-existing"', iw[idx_ei:idx_ei + 300])
+        self.assertNotIn('"/api/release-bundle-preview"', iw[idx_ei:idx_ei + 300])
+
+    def test_perf_s1_s5_caches_single_roundtrip_compiled_matcher_and_parallel_scans(self):
+        import os
+        from unittest import mock
+        from tools import hub_server, init_workflow, release_bundle, repo_guard, text_inspector, tool_runtime
+
+        # S1: detect_github_slug / detect_git_actor cache hit + invalidation on .git/HEAD mtime change
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            git_dir = root / ".git"
+            git_dir.mkdir()
+            head_file = git_dir / "HEAD"
+            cfg_file = git_dir / "config"
+            head_file.write_text("ref: refs/heads/main\n", encoding="utf-8")
+            cfg_file.write_text('[remote "origin"]\n\turl = https://github.com/AZUSTOCK/demo.git\n', encoding="utf-8")
+            tool_runtime._GIT_META_CACHE.clear()
+            fake_cp = mock.Mock(returncode=0, stdout="https://github.com/AZUSTOCK/demo.git\n")
+            with mock.patch.object(tool_runtime.subprocess, "run", return_value=fake_cp) as spy:
+                self.assertEqual(tool_runtime.detect_github_slug(root), "AZUSTOCK/demo")
+                self.assertEqual(tool_runtime.detect_github_slug(root), "AZUSTOCK/demo")
+                self.assertEqual(spy.call_count, 1)
+                st = head_file.stat()
+                os.utime(head_file, (st.st_atime, st.st_mtime + 10))
+                self.assertEqual(tool_runtime.detect_github_slug(root), "AZUSTOCK/demo")
+                self.assertEqual(spy.call_count, 2)
+
+        # S1: _wiz_generate with include_inspect=True returns target_info in 1 roundtrip
+        class _FakeHandler:
+            def __init__(self):
+                import io
+                self.wfile = io.BytesIO()
+                self.status = 200
+            def send_response(self, status):
+                self.status = status
+            def send_header(self, _k, _v):
+                pass
+            def end_headers(self):
+                pass
+            def _send_json(self, obj, status=200):
+                self.status = status
+                self.wfile.write(json.dumps(obj).encode("utf-8"))
+            @property
+            def payload(self):
+                return json.loads(self.wfile.getvalue().decode("utf-8"))
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            h = _FakeHandler()
+            handled = init_workflow.handle_wizard_post(
+                h, "/api/generate",
+                {"project_type": "python_lib", "workflows": ["python_ci"], "target_dir": str(root), "include_inspect": True},
+            )
+            self.assertTrue(handled)
+            self.assertTrue(h.payload["ok"])
+            self.assertIn("target_info", h.payload)
+            self.assertTrue(h.payload["target_info"]["exists"])
+        iw = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
+        self.assertIn("include_inspect: wantInspect", iw)
+        self.assertIn("_lastDcPreviewKey", iw)
+
+        # S2: discover_python_envs TTL cache hit avoids re-probing subprocesses
+        hub_server._PY_PROBE_CACHE.clear()
+        with mock.patch.object(hub_server.subprocess, "run", wraps=hub_server.subprocess.run) as spy:
+            envs1 = hub_server.discover_python_envs()
+            first_calls = spy.call_count
+            envs2 = hub_server.discover_python_envs()
+            self.assertGreaterEqual(len(envs1), 1)
+            self.assertEqual(len(envs1), len(envs2))
+            self.assertEqual(spy.call_count, first_calls)
+
+        # S3: _compile_git_patterns 100% equivalent to _match_git_pattern on edge cases
+        edge_patterns = (
+            "*.pyc", "**/*.pyc", "/docs/", "docs/", "sub/docs/", ".backups/",
+            "a/**/c.txt", "dir/**", "/tools/foo", ".env.*", "file?.txt",
+            "file[0-9].py", "file[!0-9].py", "/*_tmp/", "literal.dot.txt",
+        )
+        edge_paths = (
+            "a.pyc", "sub/a.pyc", "docs/a.md", "sub/docs/a.md", "docs",
+            ".backups/x.json", "sub/.backups/x.json", "a/c.txt", "a/b/c.txt",
+            "dir/a.txt", "tools/foo", "tools/foo/bar.py", ".env.local",
+            "file1.txt", "file/.txt", "file5.py", "filea.py",
+            "x_tmp/a", "x_tmp", "literalXdotXtxt", "literal.dot.txt",
+        )
+        for pat in edge_patterns:
+            rx = release_bundle._compile_git_patterns((pat,))
+            for rel in edge_paths:
+                slow = release_bundle._match_git_pattern(rel, pat)
+                fast = rx.search(rel) is not None if rx is not None else False
+                self.assertEqual(slow, fast, f"Mismatch for pattern={pat!r} path={rel!r}")
+
+        # S4: parallel diff-all & sync-all write registry only once
+        with tempfile.TemporaryDirectory() as td:
+            r1 = Path(td) / "repo1"
+            r2 = Path(td) / "repo2"
+            r1.mkdir()
+            r2.mkdir()
+            reg_entries = [
+                {"target_dir": str(r1), "repo_name": "repo1", "options": {"project_type": "python_lib", "workflows": ["python_ci"], "target_dir": str(r1)}},
+                {"target_dir": str(r2), "repo_name": "repo2", "options": {"project_type": "static_site", "workflows": ["pages"], "target_dir": str(r2)}},
+            ]
+            h_diff = _FakeHandler()
+            h_sync = _FakeHandler()
+            with mock.patch.object(init_workflow, "load_registry", return_value=reg_entries), \
+                 mock.patch.object(init_workflow, "load_registry_with_status", return_value=reg_entries), \
+                 mock.patch.object(init_workflow, "save_registry") as save_spy:
+                self.assertTrue(init_workflow._handle_registry_post(h_diff, "/api/registry/diff-all", {}))
+                self.assertTrue(h_diff.payload["ok"])
+                self.assertGreaterEqual(len(h_diff.payload["files"]), 2)
+                self.assertTrue(init_workflow._handle_registry_post(h_sync, "/api/registry/sync-all", {}))
+            self.assertTrue(h_sync.payload["ok"])
+            self.assertEqual(len(h_sync.payload["results"]), 2)
+            self.assertEqual(save_spy.call_count, 1)
+
+        # S5: repo_guard parallel scan (>= 64 files) preserves exact deterministic order
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            for idx in range(70):
+                content = "ok\n" if idx % 10 != 0 else "secret_token_1234567890 = '" + "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789'\n"
+                (root / f"f_{idx:03d}.py").write_text(content, encoding="utf-8")
+            par_res = repo_guard.scan_repository(root, mode="fs")
+            rels_found = [f["rel_path"] for f in par_res["findings"]]
+            self.assertEqual(rels_found, sorted(rels_found))
+            self.assertGreaterEqual(len(rels_found), 7)
+        ti_src = (ROOT / "tools" / "text_inspector.py").read_text(encoding="utf-8")
+        self.assertIn("threshold=64", ti_src)
+
+
+    def test_audit5_b1_b4_d1_d2_r1_r2_regressions(self):
+        import io
+        from unittest import mock
+        from tools import hub_server, init_workflow, release_bundle, tool_runtime
+
+        # B1: pip install success invalidates _PY_PROBE_CACHE
+        hub_src = (ROOT / "tools" / "hub_server.py").read_text(encoding="utf-8")
+        self.assertIn("_PY_PROBE_CACHE.clear()", hub_src)
+
+        # B2 & R2: sync_registered_repo(update_registry=True) does not leak _synced_opts,
+        # and _clean_registry_options strips unmanaged .gitattributes / bundle snapshots in sync-all
+        with tempfile.TemporaryDirectory() as td:
+            r1 = Path(td) / "repo1"
+            r1.mkdir()
+            opts = {
+                "workflows": ["python_ci"],
+                "manage_gitattributes": False,
+                "gitattributes_export_ignore": "/tests/",
+                "manage_release_bundle": False,
+                "bundle_zip_name": "stale.zip",
+                "scaffold_logs": True,
+                "_internal": 123,
+            }
+            cleaned = init_workflow._clean_registry_options(opts)
+            self.assertNotIn("_internal", cleaned)
+            self.assertFalse(cleaned["scaffold_logs"])
+            self.assertNotIn("gitattributes_export_ignore", cleaned)
+            self.assertNotIn("bundle_zip_name", cleaned)
+            with mock.patch.object(init_workflow, "upsert_registry_entry"):
+                res_one = init_workflow.sync_registered_repo(
+                    {"target_dir": str(r1), "repo_name": "repo1", "options": opts},
+                    update_registry=True,
+                )
+            self.assertTrue(res_one["ok"])
+            self.assertNotIn("_synced_opts", res_one)
+
+        # B3: refreshAllBtn resets _lastDcPreviewKey
+        iw_html = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
+        idx_ref = iw_html.find('$("refreshAllBtn")')
+        self.assertIn('_lastDcPreviewKey = "";', iw_html[idx_ref:idx_ref + 160])
+
+        # B4: _git_meta_stamp resolves gitdir from .git file (worktree/submodule)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "wt"
+            real_git = Path(td) / "real_git"
+            root.mkdir()
+            real_git.mkdir()
+            (real_git / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+            (real_git / "config").write_text("[core]\n", encoding="utf-8")
+            (root / ".git").write_text(f"gitdir: {real_git}\n", encoding="utf-8")
+            stamp = tool_runtime._git_meta_stamp(root)
+            self.assertGreater(stamp[0], 0)
+            self.assertGreater(stamp[1], 0)
+
+        # D1 & D2: _matches_any_include removed; _make_git_pattern_matcher works
+        self.assertFalse(hasattr(release_bundle, "_matches_any_include"))
+        m = release_bundle._make_git_pattern_matcher(["*.pyc", "docs/"])
+        self.assertTrue(m("a/b.pyc"))
+        self.assertTrue(m("docs/index.html"))
+        self.assertFalse(m("src/main.py"))
+
+        # R1: tool_runtime.parallel_map preserves exact order for both serial and parallel paths
+        self.assertEqual(tool_runtime.parallel_map(lambda x: x * 2, [1, 2, 3], threshold=10), [2, 4, 6])
+        self.assertEqual(tool_runtime.parallel_map(lambda x: x * 2, range(8), threshold=2, max_workers=4), [i * 2 for i in range(8)])
+
+
 if __name__ == "__main__":
     unittest.main()

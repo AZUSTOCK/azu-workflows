@@ -1,10 +1,12 @@
-"""Unified test runner for azu-workflows with azucout structured reporting & stdlib fallback."""
+"""Unified test runner for azu-workflows with grouped subcategories and emoji-free structured reporting."""
 from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 import time
+import unicodedata
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
@@ -13,7 +15,6 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-# Ensure UTF-8 output on Windows consoles / pipes
 try:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -22,8 +23,6 @@ try:
 except Exception:
     pass
 
-
-# ── azucout bridge with zero-dependency visual fallback ─────────────────────
 _ANSI = {
     "reset": "\033[0m",
     "bold": "\033[1m",
@@ -34,6 +33,67 @@ _ANSI = {
     "cyan": "\033[36m",
     "gray": "\033[90m",
 }
+_ANSI_RE = re.compile(r"\033\[[0-9;]*m")
+
+CATEGORY_ORDER = (
+    "Workflows & Release",
+    "Auditors & Guards",
+    "Media & UI",
+    "Shared Lib & i18n",
+    "Other",
+)
+MODULE_CATEGORIES = {
+    "test_workflows": "Workflows & Release",
+    "test_version_log_studio": "Workflows & Release",
+    "test_scoped_changelog": "Workflows & Release",
+    "test_repo_guard": "Auditors & Guards",
+    "test_site_health": "Auditors & Guards",
+    "test_svg_auditor": "Auditors & Guards",
+    "test_link_checker": "Auditors & Guards",
+    "test_text_inspector": "Auditors & Guards",
+    "test_webp_and_image_tool": "Media & UI",
+    "test_ui_standards": "Media & UI",
+    "test_shared_lib": "Shared Lib & i18n",
+    "test_i18n": "Shared Lib & i18n",
+}
+
+
+def _module_category(mod_name: str) -> str:
+    return MODULE_CATEGORIES.get(mod_name, "Other")
+
+
+def _category_rank(cat: str) -> tuple[int, str]:
+    try:
+        return (CATEGORY_ORDER.index(cat), cat)
+    except ValueError:
+        return (len(CATEGORY_ORDER), cat)
+
+
+def _iter_test_cases(suite: unittest.TestSuite):
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            yield from _iter_test_cases(item)
+        else:
+            yield item
+
+
+def _group_suite(suite: unittest.TestSuite, category_filter: str = "") -> unittest.TestSuite:
+    filt = category_filter.strip().lower()
+    cases = list(_iter_test_cases(suite))
+    if filt:
+        cases = [
+            tc for tc in cases
+            if filt in _module_category(tc.__class__.__module__.split(".")[-1]).lower()
+            or filt in tc.__class__.__module__.split(".")[-1].lower()
+        ]
+    cases.sort(
+        key=lambda tc: (
+            _category_rank(_module_category(tc.__class__.__module__.split(".")[-1])),
+            tc.__class__.__module__.split(".")[-1],
+            tc.id(),
+        )
+    )
+    return unittest.TestSuite(cases)
 
 
 def _use_color() -> bool:
@@ -56,12 +116,12 @@ def _fallback_styled(text: object, *styles: str) -> str:
 
 
 class _FallbackCout:
-    """Zero-dependency fallback mirroring azucout's stage / timer / table API."""
+    """Zero-dependency emoji-free renderer mirroring azucout's stage / timer / table API."""
 
     def stage(self, title: str, subtitle: str = "", icon_key: str = "") -> None:
-        line = "─" * 60
+        line = "-" * 60
         print(f"\n{_fallback_styled(line, 'cyan')}", flush=True)
-        head = f"▶ {title}" + (f"  ({subtitle})" if subtitle else "")
+        head = f"[STAGE] {title}" + (f"  ({subtitle})" if subtitle else "")
         print(_fallback_styled(head, "cyan", "bold"), flush=True)
         print(_fallback_styled(line, "cyan"), flush=True)
 
@@ -86,23 +146,15 @@ class _FallbackCout:
             dt = time.perf_counter() - t0
             self.info(f"{label}: {dt:.2f}s")
 
-    @staticmethod
-    def _strip_ansi(s: str) -> str:
-        import re
-        return re.sub(r"\033\[[0-9;]*m", "", s)
-
     @classmethod
     def _disp_width(cls, s: str) -> int:
-        import unicodedata
-        clean = cls._strip_ansi(str(s))
+        clean = _ANSI_RE.sub("", str(s))
         return sum(2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1 for ch in clean)
 
     @classmethod
     def _pad(cls, s: str, width: int, align: str = "left") -> str:
         gap = max(0, width - cls._disp_width(s))
-        if align == "right":
-            return (" " * gap) + s
-        return s + (" " * gap)
+        return ((" " * gap) + s) if align == "right" else (s + (" " * gap))
 
     def table(
         self,
@@ -133,41 +185,57 @@ class _FallbackCout:
         print(bot, flush=True)
 
 
-def _init_cout(mode: str = "azucout"):
+def _init_cout(mode: str = "azucout", icon_mode: str = "text"):
+    clean_icon = icon_mode if icon_mode in ("text", "none") else "text"
     if mode == "azucout":
         try:
             import azucout  # type: ignore
 
-            c = azucout.Cout()
+            try:
+                c = azucout.Cout(mode=clean_icon)
+            except TypeError:
+                c = azucout.Cout()
+                if callable(getattr(c, "set_icon_mode", None)):
+                    c.set_icon_mode(clean_icon)
             if all(callable(getattr(c, m, None)) for m in ("stage", "timer", "table", "success", "error")):
                 st_fn = getattr(azucout, "styled", None) or _fallback_styled
-                return c, st_fn, f"azucout {getattr(azucout, '__version__', '')}".strip()
+                ver = getattr(azucout, "__version__", "")
+                return c, st_fn, f"azucout {ver} ({clean_icon})".strip()
         except Exception:
             pass
         return _FallbackCout(), _fallback_styled, f"built-in table (azucout not installed in Python {sys.version_info.major}.{sys.version_info.minor})"
     return _FallbackCout(), _fallback_styled, "built-in table"
 
 
-cout, styled, BACKEND_TAG = _init_cout("azucout")
+cout, styled, BACKEND_TAG = _init_cout("table", "text")
 
 
 class CoutTestResult(unittest.TestResult):
-    """Per-module timing & status collector with clean azucout progress output."""
+    """Per-category and per-module timing/status collector with emoji-free progress output."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, quiet: bool = False) -> None:
         super().__init__()
+        self.quiet = quiet
         self.module_stats: dict[str, dict] = {}
         self._test_t0: float = 0.0
+        self._current_category: str = ""
 
     def _mod_key(self, test: unittest.TestCase) -> str:
         return test.__class__.__module__.split(".")[-1]
 
     def _bucket(self, test: unittest.TestCase) -> dict:
         key = self._mod_key(test)
-        return self.module_stats.setdefault(key, {"ok": 0, "skip": 0, "fail": 0, "err": 0, "time": 0.0})
+        return self.module_stats.setdefault(
+            key,
+            {"category": _module_category(key), "ok": 0, "skip": 0, "fail": 0, "err": 0, "time": 0.0},
+        )
 
     def startTest(self, test: unittest.TestCase) -> None:
         super().startTest(test)
+        cat = _module_category(self._mod_key(test))
+        if not self.quiet and cat != self._current_category:
+            self._current_category = cat
+            print(f"\n{styled(f'-- [{cat}] --', 'cyan', 'bold')}", flush=True)
         self._test_t0 = time.perf_counter()
 
     def _record_time(self, test: unittest.TestCase) -> float:
@@ -179,7 +247,8 @@ class CoutTestResult(unittest.TestResult):
         super().addSuccess(test)
         dt = self._record_time(test)
         self._bucket(test)["ok"] += 1
-        print(f"  {styled('OK  ', 'green', 'bold')} {test.id()} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
+        if not self.quiet:
+            print(f"  {styled('OK  ', 'green', 'bold')} {test.id()} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
 
     def addSkip(self, test: unittest.TestCase, reason: str) -> None:
         super().addSkip(test, reason)
@@ -200,40 +269,19 @@ class CoutTestResult(unittest.TestResult):
         print(f"  {styled('ERR ', 'red', 'bold')} {test.id()} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
 
 
-def main(argv: list[str] | None = None) -> int:
-    global cout, styled, BACKEND_TAG
-    ap = argparse.ArgumentParser(description="Run azu-workflows unit tests with selectable output format.")
-    ap.add_argument(
-        "--output",
-        choices=("azucout", "table", "unittest"),
-        default=os.environ.get("AZU_TEST_OUTPUT", "azucout").strip().lower() or "azucout",
-        help="Output renderer: azucout (default, graceful fallback), table (built-in table), or unittest (stdlib).",
-    )
-    args, _ = ap.parse_known_args(argv)
-    mode = args.output if args.output in ("azucout", "table", "unittest") else "azucout"
-
-    loader = unittest.TestLoader()
-    suite = loader.discover(start_dir=str(ROOT / "tests"), pattern="test_*.py")
-
-    if mode == "unittest":
-        print(f"[Output: unittest] Tests dir: {ROOT / 'tests'}", flush=True)
-        res = unittest.TextTestRunner(stream=sys.stdout, verbosity=2).run(suite)
-        return 0 if res.wasSuccessful() else 1
-
-    cout, styled, BACKEND_TAG = _init_cout(mode)
-    cout.stage("AZU-WORKFLOWS UNIT TESTS", f"Engine: {BACKEND_TAG}", icon_key="rocket")
-
-    total_tests = suite.countTestCases()
-    cout.info(f"Tests dir: {ROOT / 'tests'} | Discovered {total_tests} test(s)")
-
-    result = CoutTestResult()
-    with cout.timer("Total Duration", icon_key="timer"):
-        suite.run(result)
-
-    rows = []
-    for mod in sorted(result.module_stats):
-        st = result.module_stats[mod]
+def _build_summary_rows(module_stats: dict[str, dict]) -> list[list[object]]:
+    ordered = sorted(module_stats.items(), key=lambda kv: (_category_rank(kv[1]["category"]), kv[0]))
+    rows: list[list[object]] = []
+    tot_ok = tot_skip = tot_fail = tot_err = 0
+    tot_time = 0.0
+    for mod, st in ordered:
+        tot_ok += st["ok"]
+        tot_skip += st["skip"]
+        tot_fail += st["fail"]
+        tot_err += st["err"]
+        tot_time += st["time"]
         rows.append([
+            st["category"],
             mod,
             styled(st["ok"], "green", "bold") if st["ok"] else styled(0, "gray"),
             styled(st["skip"], "yellow") if st["skip"] else styled(0, "gray"),
@@ -241,12 +289,59 @@ def main(argv: list[str] | None = None) -> int:
             styled(st["err"], "red", "bold") if st["err"] else styled(0, "gray"),
             f"{st['time']:.2f}s",
         ])
+    rows.append([
+        styled("TOTAL", "bold"),
+        styled(f"{len(ordered)} module(s)", "bold"),
+        styled(tot_ok, "green", "bold") if tot_ok else styled(0, "gray"),
+        styled(tot_skip, "yellow", "bold") if tot_skip else styled(0, "gray"),
+        styled(tot_fail, "red", "bold") if tot_fail else styled(0, "gray"),
+        styled(tot_err, "red", "bold") if tot_err else styled(0, "gray"),
+        styled(f"{tot_time:.2f}s", "bold"),
+    ])
+    return rows
+
+
+def main(argv: list[str] | None = None) -> int:
+    global cout, styled, BACKEND_TAG
+    ap = argparse.ArgumentParser(description="Run azu-workflows unit tests with grouped subcategories.")
+    ap.add_argument(
+        "--output",
+        choices=("azucout", "table", "unittest"),
+        default=os.environ.get("AZU_TEST_OUTPUT", "table").strip().lower() or "table",
+        help="Output renderer: table (default, built-in table), azucout (no-emoji text mode), or unittest (stdlib).",
+    )
+    ap.add_argument("-c", "--category", default="", help="Filter tests by subcategory or module substring")
+    ap.add_argument("-q", "--quiet", action="store_true", help="Hide per-test OK lines and show summary table only")
+    ap.add_argument("-p", "--pattern", default="test_*.py", help="Test file glob pattern (default: test_*.py)")
+    args, _ = ap.parse_known_args(argv)
+    mode = args.output if args.output in ("azucout", "table", "unittest") else "table"
+    icon_mode = (os.environ.get("AZU_TEST_ICON_MODE") or "text").strip().lower()
+
+    loader = unittest.TestLoader()
+    raw_suite = loader.discover(start_dir=str(ROOT / "tests"), pattern=args.pattern)
+    suite = _group_suite(raw_suite, args.category)
+
+    if mode == "unittest":
+        print(f"[Output: unittest] Tests dir: {ROOT / 'tests'}", flush=True)
+        res = unittest.TextTestRunner(stream=sys.stdout, verbosity=2).run(suite)
+        return 0 if res.wasSuccessful() else 1
+
+    cout, styled, BACKEND_TAG = _init_cout(mode, icon_mode)
+    cout.stage("AZU-WORKFLOWS UNIT TESTS", f"Engine: {BACKEND_TAG}", icon_key="stage")
+
+    total_tests = suite.countTestCases()
+    cat_note = f" | Filter: {args.category}" if args.category else ""
+    cout.info(f"Tests dir: {ROOT / 'tests'} | Discovered {total_tests} test(s){cat_note}")
+
+    result = CoutTestResult(quiet=args.quiet)
+    with cout.timer("Total Duration", icon_key="timer"):
+        suite.run(result)
 
     cout.table(
-        headers=["Module", "Passed", "Skipped", "Failed", "Errors", "Duration"],
-        rows=rows,
-        title="Module Summary",
-        aligns=["left", "right", "right", "right", "right", "right"],
+        headers=["Category", "Module", "Passed", "Skipped", "Failed", "Errors", "Duration"],
+        rows=_build_summary_rows(result.module_stats),
+        title="Category & Module Summary",
+        aligns=["left", "left", "right", "right", "right", "right", "right"],
     )
 
     if result.failures or result.errors:
@@ -261,7 +356,7 @@ def main(argv: list[str] | None = None) -> int:
 
     cout.success(
         f"All {result.testsRun} test(s) passed ({len(result.skipped)} skipped)",
-        icon_key="party",
+        icon_key="success",
     )
     return 0
 

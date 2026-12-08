@@ -1,0 +1,107 @@
+name: Reusable External Link Check
+
+on:
+  workflow_call:
+    inputs:
+      target_dir:
+        description: "Directory to scan for external links (default: .)"
+        required: false
+        type: string
+        default: "."
+      include_html:
+        description: "Also check external href/src URLs in .html files"
+        required: false
+        type: boolean
+        default: false
+      ignore_paths:
+        description: "Comma- or newline-separated file path globs to skip"
+        required: false
+        type: string
+        default: ""
+      ignore_domains:
+        description: "Comma- or newline-separated domains to skip"
+        required: false
+        type: string
+        default: ""
+      ignore_urls:
+        description: "Comma- or newline-separated URL globs to skip"
+        required: false
+        type: string
+        default: ""
+      timeout:
+        description: "Per-request timeout in seconds (default: 10)"
+        required: false
+        type: number
+        default: 10
+      retries:
+        description: "Retries on transient 429/5xx/network errors (default: 1)"
+        required: false
+        type: number
+        default: 1
+      strict:
+        description: "Fail workflow when broken links are found (default: true)"
+        required: false
+        type: boolean
+        default: true
+      strict_warn:
+        description: "Also fail on 403/429 anti-bot warnings (default: false)"
+        required: false
+        type: boolean
+        default: false
+      python_version:
+        description: "Python version for running link_checker.py"
+        required: false
+        type: string
+        default: "3.12"
+
+permissions:
+  contents: read
+
+jobs:
+  link-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python_version }}
+
+      - name: Checkout shared link checker
+        uses: actions/checkout@v4
+        with:
+          repository: AZUSTOCK/azu-workflows
+          ref: main
+          path: .azu-shared-workflows
+          sparse-checkout: tools
+          persist-credentials: false
+
+      - name: Run external link check
+        env:
+          TARGET_DIR: ${{ inputs.target_dir }}
+          INCLUDE_HTML: ${{ inputs.include_html }}
+          IGNORE_PATHS: ${{ inputs.ignore_paths }}
+          IGNORE_DOMAINS: ${{ inputs.ignore_domains }}
+          IGNORE_URLS: ${{ inputs.ignore_urls }}
+          TIMEOUT: ${{ inputs.timeout }}
+          RETRIES: ${{ inputs.retries }}
+          STRICT: ${{ inputs.strict }}
+          STRICT_WARN: ${{ inputs.strict_warn }}
+        run: |
+          args=("${TARGET_DIR}" --timeout "${TIMEOUT}" --retries "${RETRIES}")
+          if [ "${INCLUDE_HTML}" = "true" ]; then args+=(--include-html); fi
+          if [ -n "${IGNORE_PATHS}" ]; then args+=(--ignore-path "${IGNORE_PATHS}"); fi
+          if [ -n "${IGNORE_DOMAINS}" ]; then args+=(--ignore-domain "${IGNORE_DOMAINS}"); fi
+          if [ -n "${IGNORE_URLS}" ]; then args+=(--ignore-url "${IGNORE_URLS}"); fi
+          if [ "${STRICT}" = "true" ]; then args+=(--strict); fi
+          if [ "${STRICT_WARN}" = "true" ]; then args+=(--strict-warn); fi
+          python .azu-shared-workflows/tools/link_checker.py "${args[@]}"
+
+      - name: Clean up shared tools checkout
+        if: always()
+        run: rm -rf .azu-shared-workflows

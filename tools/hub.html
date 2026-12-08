@@ -3,16 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="azu-base-ui" content="1" />
   <title>Azu-Workflows Tools Hub</title>
   <style>
     :root { --nav-bg: var(--code-bg); --card-sel: color-mix(in srgb, var(--panel-2) 82%, var(--accent) 18%); }
-    * { box-sizing: border-box; }
-    html, body {
-      margin: 0; height: 100%; overflow: hidden;
-      background: var(--bg); color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
-      font-size: 13.5px;
-    }
+    html, body { height: 100%; overflow: hidden; }
     .hub-shell { display: flex; flex-direction: column; height: 100vh; }
     .nav-bar {
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -211,7 +206,11 @@
       letter-spacing: .04em; color: var(--muted); text-transform: uppercase;
       user-select: none; border-radius: 7px; font-family: inherit;
     }
-    .cmd-palette-group:hover { background: rgba(148,163,184,.12); color: var(--text); }
+    .cmd-palette-group:hover, .cmd-palette-group:focus-visible { background: rgba(148,163,184,.16); color: var(--text); outline: 1px solid var(--accent); outline-offset: -1px; }
+  .cmd-palette-input:focus-visible, .cmd-palette-close:focus-visible, .cmd-palette-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+  .cmd-palette-foot { padding: 7px 14px; border-top: 1px solid var(--border); background: var(--panel-2); font-size: 11px; color: var(--muted); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .tab-ctx-menu { position: fixed; z-index: 420; min-width: 176px; padding: 5px; border-radius: 9px; border: 1px solid var(--border); background: var(--panel); box-shadow: 0 14px 36px rgba(0,0,0,.48); display: none; flex-direction: column; gap: 2px; }
+  .tab-ctx-menu.open { display: flex; }
     .cmd-palette-group .grp-chev { display: inline-flex; align-items: center; transition: transform .16s ease; }
     .cmd-palette-group .grp-chev svg { width: 12px; height: 12px; }
     .cmd-palette-group:not(.collapsed) .grp-chev { transform: rotate(90deg); }
@@ -509,11 +508,23 @@
 <div id="cmd-palette-backdrop" class="cmd-palette-backdrop" role="dialog" aria-modal="true">
   <div class="cmd-palette">
     <div class="cmd-palette-head">
-      <input id="cmd-palette-input" class="cmd-palette-input" placeholder="輸入編號、工具名稱、指令或指南關鍵字…（Enter 啟動、Esc 關閉）" autocomplete="off" />
+      <input id="cmd-palette-input" class="cmd-palette-input" placeholder="輸入編號、工具名稱、指令或指南關鍵字…" autocomplete="off" />
       <button type="button" id="cmd-palette-close" class="cmd-palette-close" title="關閉 (Esc)">關閉 ×</button>
     </div>
     <div id="cmd-palette-list" class="cmd-palette-list"></div>
+    <div class="cmd-palette-foot">
+      <span>Tab 切換焦點 · ↑↓ 移動 · Enter／Space 收合或開啟 · ←→ 展開收合 · Esc 關閉</span>
+    </div>
   </div>
+</div>
+
+<div id="tab-ctx-menu" class="tab-ctx-menu" role="menu" aria-label="分頁操作">
+  <button type="button" class="nav-menu-item" data-tab-act="reload"><span class="ico-svg" data-svg="refresh"></span><span>重載目前工具</span></button>
+  <button type="button" class="nav-menu-item" data-tab-act="newtab"><span class="ico-svg" data-svg="externalLink"></span><span>在新分頁開啟</span></button>
+  <div class="nav-menu-sep"></div>
+  <button type="button" class="nav-menu-item danger" data-tab-act="close"><span class="ico-svg" data-svg="x"></span><span>關閉此分頁</span></button>
+  <button type="button" class="nav-menu-item danger" data-tab-act="close-others"><span class="ico-svg" data-svg="trash"></span><span>關閉其他分頁</span></button>
+  <button type="button" class="nav-menu-item danger" data-tab-act="close-all"><span class="ico-svg" data-svg="trash"></span><span>關閉全部已開啟工具</span></button>
 </div>
 
 <script>
@@ -530,7 +541,8 @@ const hub = {
   focusedGroupKey: '',
   navFocusIdx: 0,
   collapsedCats: {},
-  openedFrames: {},   // toolId -> { iframe, url, loaded }
+  openedFrames: {},
+  mruStack: [],   // toolId -> { iframe, url, loaded }
   loadingTools: {},   // toolId -> true while starting subprocess or loading iframe
   depPromptedRuns: {}, // taskId -> run signature already prompted
   depModalCtx: null,   // { taskId, packages }
@@ -629,12 +641,30 @@ function renderQuickBar() {
     btn.type = 'button';
     btn.className = 'btn' + (t.id === hub.activeToolId ? ' active' : '');
     btn.innerHTML = `<span class="dot ${dotCls}"></span><span>[${esc(t.num)}] ${esc(t.name)}</span>${isOpen ? `<span class="q-close" data-close-tid="${esc(t.id)}" title="關閉 ${esc(t.name)}">×</span>` : ''}`;
+    btn.dataset.tid = t.id;
     btn.onclick = (e) => {
       const xBtn = e.target.closest('[data-close-tid]');
       if (xBtn) { e.stopPropagation(); closeTool(xBtn.dataset.closeTid); return; }
       openTool(t.id);
     };
+    btn.addEventListener('auxclick', (e) => {
+      if (e.button === 1 && hub.openedFrames[t.id]) {
+        e.preventDefault();
+        closeTool(t.id);
+      }
+    });
+    btn.addEventListener('mousedown', (e) => {
+      if (e.button === 1 && hub.openedFrames[t.id]) e.preventDefault();
+    });
+    btn.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      openTabContextMenu(t.id, e.clientX, e.clientY);
+    });
     bar.appendChild(btn);
+  }
+  const activeTabBtn = bar.querySelector('.btn.active');
+  if (activeTabBtn && typeof activeTabBtn.scrollIntoView === 'function') {
+    activeTabBtn.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
   }
   syncQuickBarArrows();
 }
@@ -660,6 +690,7 @@ async function openTool(toolId, extraQuery = '') {
   const tool = hub.tools.find(t => t.id === toolId);
   if (!tool) return;
   hub.activeToolId = toolId;
+  hub.mruStack = [toolId, ...(hub.mruStack || []).filter(id => id !== toolId)];
   document.getElementById('hub-home').style.display = 'none';
   document.getElementById('tool-stage').classList.add('active');
   updateNavMenuState();
@@ -754,8 +785,56 @@ async function closeTool(toolId) {
     delete hub.openedFrames[toolId];
     delete hub.loadingTools[toolId];
   }
-  if (hub.activeToolId === toolId) showHome();
-  else { renderQuickBar(); renderHomeGrids(); }
+  hub.mruStack = (hub.mruStack || []).filter(id => id !== toolId && hub.openedFrames[id]);
+  if (hub.activeToolId === toolId) {
+    const nextId = hub.mruStack[0] || Object.keys(hub.openedFrames)[0] || '';
+    if (nextId) openTool(nextId);
+    else showHome();
+  } else {
+    renderQuickBar();
+    renderHomeGrids();
+  }
+}
+
+let _tabCtxTargetId = '';
+function closeTabContextMenu() {
+  const m = document.getElementById('tab-ctx-menu');
+  if (m) m.classList.remove('open');
+  _tabCtxTargetId = '';
+}
+function openTabContextMenu(toolId, x, y) {
+  const m = document.getElementById('tab-ctx-menu');
+  if (!m) return;
+  _tabCtxTargetId = toolId;
+  const isOpen = Boolean(hub.openedFrames[toolId]);
+  const openIds = Object.keys(hub.openedFrames || {});
+  const setDis = (act, dis) => {
+    const b = m.querySelector(`[data-tab-act="${act}"]`);
+    if (b) b.disabled = dis;
+  };
+  setDis('reload', !isOpen);
+  setDis('newtab', !isOpen);
+  setDis('close', !isOpen);
+  setDis('close-others', openIds.filter(id => id !== toolId).length === 0);
+  setDis('close-all', openIds.length === 0);
+  m.classList.add('open');
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const rect = m.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(x, vw - rect.width - 8)) + 'px';
+  m.style.top = Math.max(8, Math.min(y, vh - rect.height - 8)) + 'px';
+  if (window.azuHydrateSvgs) window.azuHydrateSvgs(m);
+  if (window.azuApplyI18n) window.azuApplyI18n(m);
+}
+async function closeOtherTools(keepId) {
+  const ids = Object.keys(hub.openedFrames || {}).filter(id => id !== keepId);
+  for (const id of ids) await closeTool(id);
+}
+function cycleOpenToolTab(delta) {
+  const openOrdered = (hub.tools || []).map(t => t.id).filter(id => hub.openedFrames[id]);
+  if (openOrdered.length < 2) return;
+  const idx = openOrdered.indexOf(hub.activeToolId);
+  const nextIdx = idx < 0 ? 0 : (idx + delta + openOrdered.length) % openOrdered.length;
+  openTool(openOrdered[nextIdx]);
 }
 
 function taskBadgeHtml(task) {
@@ -787,10 +866,22 @@ function classifyToolCategory(t) {
   if (['template', 'i18n'].includes(tag) || id.includes('scaffolder') || id.includes('i18n')) return 'dev';
   return 'project';
 }
-function getVisibleToolList() {
+function groupToolsByCategory(list) {
   const grouped = new Map();
   for (const def of _TOOL_CAT_DEFS) grouped.set(def.key, []);
-  for (const t of hub.tools) grouped.get(classifyToolCategory(t)).push(t);
+  for (const t of (Array.isArray(list) ? list : [])) grouped.get(classifyToolCategory(t)).push(t);
+  return grouped;
+}
+function normalizeGroupedToolOrder(rawTools) {
+  const list = Array.isArray(rawTools) ? rawTools : [];
+  if (!list.length) return [];
+  const grouped = groupToolsByCategory(list);
+  const ordered = [];
+  for (const def of _TOOL_CAT_DEFS) ordered.push(...grouped.get(def.key));
+  return ordered.map((t, idx) => ({ ...t, num: String(idx + 1) }));
+}
+function getVisibleToolList() {
+  const grouped = groupToolsByCategory(hub.tools);
   const nonEmpty = _TOOL_CAT_DEFS.filter(d => (grouped.get(d.key) || []).length > 0);
   if (hub.activeToolCat !== 'all' && nonEmpty.some(d => d.key === hub.activeToolCat)) {
     return grouped.get(hub.activeToolCat) || [];
@@ -841,12 +932,7 @@ function renderHomeGrids() {
   const catBar = document.getElementById('tool-cat-bar');
   tGrid.innerHTML = '';
 
-  const grouped = new Map();
-  for (const def of _TOOL_CAT_DEFS) grouped.set(def.key, []);
-  for (const t of hub.tools) {
-    const k = classifyToolCategory(t);
-    grouped.get(k).push(t);
-  }
+  const grouped = groupToolsByCategory(hub.tools);
   const nonEmpty = _TOOL_CAT_DEFS.filter(d => (grouped.get(d.key) || []).length > 0);
   if (hub.activeToolCat !== 'all' && !nonEmpty.some(d => d.key === hub.activeToolCat)) {
     hub.activeToolCat = 'all';
@@ -1422,9 +1508,17 @@ async function initHub() {
 
   const st = await api('/api/hub/status');
   hub.brand = st.brand || hub.brand;
-  hub.tools = st.tools || [];
-  hub.tasks = st.tasks || [];
+  hub.tools = normalizeGroupedToolOrder(st.tools || []);
+  hub.tasks = (st.tasks || []).map((tk, idx) => ({ ...tk, num: String(hub.tools.length + idx + 1) }));
   hub.guides = st.guides || [];
+  if (st.i18n && typeof st.i18n === 'object' && window.AZU_I18N_PACKS) {
+    if (st.i18n.en && typeof st.i18n.en === 'object') {
+      window.AZU_I18N_PACKS.zh_to_en = Object.assign({}, window.AZU_I18N_PACKS.zh_to_en || {}, st.i18n.en);
+    }
+    if (st.i18n.ja && typeof st.i18n.ja === 'object') {
+      window.AZU_I18N_PACKS.shared_ui_ja = Object.assign({}, window.AZU_I18N_PACKS.shared_ui_ja || {}, st.i18n.ja);
+    }
+  }
   hub.statusLoaded = true;
   setupProjectHubMenu(Boolean(st.is_project_hub), st.has_scaffolder !== false || st.has_shared_lib === true);
   document.getElementById('home-brand-btn').textContent = hub.brand;
@@ -1680,6 +1774,14 @@ document.getElementById('console-close-btn').onclick = () => { hub.selectedTaskI
 window.addEventListener('message', (e) => {
   if (!e.data || typeof e.data !== 'object') return;
   if (e.data.type === 'azu-hub-home' && hub.activeToolId) showHome();
+  if (e.data.type === 'azu-hub-close-tool') {
+    let targetId = '';
+    for (const [tid, rec] of Object.entries(hub.openedFrames)) {
+      if (rec && rec.iframe && rec.iframe.contentWindow === e.source) { targetId = tid; break; }
+    }
+    if (!targetId && hub.activeToolId) targetId = hub.activeToolId;
+    if (targetId) closeTool(targetId);
+  }
   if (e.data.type === 'azu-hub-open' && e.data.tool) openTool(e.data.tool, e.data.query || '');
   if (e.data.type === 'azu-tool-loading') {
     for (const [tid, rec] of Object.entries(hub.openedFrames)) {
@@ -2448,9 +2550,14 @@ function _renderPalette() {
   list.querySelectorAll('[data-pal-grp]').forEach(btn => {
     btn.onclick = () => {
       const k = btn.dataset.palGrp;
+      const hadFocus = document.activeElement === btn;
       if (_collapsedPalGroups.has(k)) _collapsedPalGroups.delete(k);
       else _collapsedPalGroups.add(k);
       _renderPalette();
+      if (hadFocus) {
+        const same = list.querySelector(`[data-pal-grp="${k}"]`);
+        if (same) same.focus();
+      }
     };
   });
   list.querySelectorAll('[data-pal-idx]').forEach(btn => {
@@ -2482,16 +2589,128 @@ const _palBd = document.getElementById('cmd-palette-backdrop');
 if (_palBd) _palBd.addEventListener('click', (e) => { if (e.target === _palBd) closeCmdPalette(); });
 const _palCloseBtn = document.getElementById('cmd-palette-close');
 if (_palCloseBtn) _palCloseBtn.onclick = closeCmdPalette;
+function _getPaletteFocusables() {
+  const inp = document.getElementById('cmd-palette-input');
+  const closeBtn = document.getElementById('cmd-palette-close');
+  const list = document.getElementById('cmd-palette-list');
+  const nodes = [];
+  if (inp) nodes.push(inp);
+  if (closeBtn) nodes.push(closeBtn);
+  if (list) nodes.push(...Array.from(list.querySelectorAll('.cmd-palette-group, .cmd-palette-item')));
+  return nodes;
+}
+function _syncPaletteActiveFromEl(el) {
+  if (!el || !el.dataset || el.dataset.palIdx === undefined) return;
+  _paletteIdx = Number(el.dataset.palIdx);
+  const list = document.getElementById('cmd-palette-list');
+  if (list) {
+    list.querySelectorAll('.cmd-palette-item').forEach(b => b.classList.toggle('active', Number(b.dataset.palIdx) === _paletteIdx));
+  }
+  if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' });
+}
+const _palList = document.getElementById('cmd-palette-list');
+if (_palList) {
+  _palList.addEventListener('focusin', (e) => _syncPaletteActiveFromEl(e.target.closest('.cmd-palette-item')));
+}
 const _palInp = document.getElementById('cmd-palette-input');
 if (_palInp) {
   _palInp.addEventListener('input', () => { _paletteIdx = 0; _paletteItems = _buildPaletteItems(_palInp.value); _renderPalette(); });
   _palInp.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); closeCmdPalette(); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); _paletteIdx = Math.min(_paletteItems.length - 1, _paletteIdx + 1); _renderPalette(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); _paletteIdx = Math.max(0, _paletteIdx - 1); _renderPalette(); }
-    else if (window.azuIsPlainEnter(e) && _paletteItems[_paletteIdx]) { e.preventDefault(); const it = _paletteItems[_paletteIdx]; closeCmdPalette(); it.run(); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const rows = _palList ? Array.from(_palList.querySelectorAll('.cmd-palette-group, .cmd-palette-item')) : [];
+      if (rows.length) {
+        const target = e.key === 'ArrowDown' ? rows[0] : rows[rows.length - 1];
+        target.focus();
+        _syncPaletteActiveFromEl(target);
+      }
+    } else if (window.azuIsPlainEnter(e) && _paletteItems[_paletteIdx]) {
+      e.preventDefault();
+      const it = _paletteItems[_paletteIdx];
+      closeCmdPalette();
+      it.run();
+    }
   });
 }
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab' || !_palBd || !_palBd.classList.contains('show')) return;
+  const focusables = _getPaletteFocusables();
+  if (!focusables.length) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  const curIdx = focusables.indexOf(document.activeElement);
+  const next = e.shiftKey
+    ? (curIdx <= 0 ? focusables.length - 1 : curIdx - 1)
+    : (curIdx < 0 || curIdx >= focusables.length - 1 ? 0 : curIdx + 1);
+  focusables[next].focus();
+  _syncPaletteActiveFromEl(focusables[next]);
+}, true);
+if (_palBd) {
+  _palBd.addEventListener('keydown', (e) => {
+    if (!_palBd.classList.contains('show')) return;
+    const activeEl = document.activeElement;
+    if (activeEl && activeEl !== _palInp && _palList && _palList.contains(activeEl)) {
+      const rows = Array.from(_palList.querySelectorAll('.cmd-palette-group, .cmd-palette-item'));
+      const rIdx = rows.indexOf(activeEl);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const nextR = e.key === 'ArrowDown' ? (rIdx + 1) % rows.length : (rIdx - 1 + rows.length) % rows.length;
+        rows[nextR].focus();
+        _syncPaletteActiveFromEl(rows[nextR]);
+      } else if (activeEl.classList.contains('cmd-palette-group') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault();
+        const k = activeEl.dataset.palGrp;
+        if (e.key === 'ArrowLeft') _collapsedPalGroups.add(k);
+        else _collapsedPalGroups.delete(k);
+        _renderPalette();
+        const sameGrp = _palList.querySelector(`[data-pal-grp="${k}"]`);
+        if (sameGrp) sameGrp.focus();
+      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== ' ' && _palInp) {
+        _palInp.focus();
+      }
+    }
+  });
+}
+
+// Wire tab right-click context menu & Alt+[/]/W shortcuts
+const _tabCtxEl = document.getElementById('tab-ctx-menu');
+if (_tabCtxEl) {
+  _tabCtxEl.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-tab-act]');
+    if (!btn || btn.disabled) return;
+    const act = btn.dataset.tabAct;
+    const tid = _tabCtxTargetId;
+    closeTabContextMenu();
+    if (act === 'reload' && tid) {
+      if (hub.activeToolId !== tid) openTool(tid);
+      reloadActiveTool();
+    } else if (act === 'newtab' && tid && hub.openedFrames[tid]) {
+      window.open(hub.openedFrames[tid].url, '_blank', 'noopener');
+    } else if (act === 'close' && tid) {
+      await closeTool(tid);
+    } else if (act === 'close-others' && tid) {
+      await closeOtherTools(tid);
+    } else if (act === 'close-all') {
+      const allBtn = document.getElementById('close-all-tools-btn');
+      if (allBtn) allBtn.click();
+    }
+  });
+}
+document.addEventListener('click', (e) => {
+  if (_tabCtxEl && _tabCtxEl.classList.contains('open') && !_tabCtxEl.contains(e.target)) closeTabContextMenu();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && _tabCtxEl && _tabCtxEl.classList.contains('open')) {
+    e.preventDefault();
+    closeTabContextMenu();
+    return;
+  }
+  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (e.key === '[') { e.preventDefault(); cycleOpenToolTab(-1); }
+  else if (e.key === ']') { e.preventDefault(); cycleOpenToolTab(1); }
+  else if (e.key.toLowerCase() === 'w' && hub.activeToolId) { e.preventDefault(); closeTool(hub.activeToolId); }
+});
 document.addEventListener('keydown', (e) => {
   const palBd = document.getElementById('cmd-palette-backdrop');
   if (e.key === 'Escape' && palBd && palBd.classList.contains('show')) {

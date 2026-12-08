@@ -118,7 +118,7 @@ on:
         type: boolean
         default: false
       site_health_check:
-        description: "Inspect publish_dir (index.html, 404.html, CNAME, robots.txt, sitemap.xml, size summary)"
+        description: "Inspect publish_dir (index.html, 404.html, CNAME, robots.txt, sitemap.xml, feed.xml, size summary)"
         required: false
         type: boolean
         default: false
@@ -127,6 +127,31 @@ on:
         required: false
         type: string
         default: ""
+      size_baseline_json:
+        description: "Optional baseline snapshot JSON path to compare publish_dir size against"
+        required: false
+        type: string
+        default: ""
+      size_snapshot_out:
+        description: "Optional output path to save current publish_dir size snapshot JSON"
+        required: false
+        type: string
+        default: ""
+      size_warn_kb:
+        description: "Warn when publish_dir total growth >= KiB (0 disables; default 500)"
+        required: false
+        type: number
+        default: 500
+      size_warn_pct:
+        description: "Warn when publish_dir total growth >= percent (0 disables; default 20)"
+        required: false
+        type: number
+        default: 20
+      strict_size_diff:
+        description: "Fail build when publish_dir size growth exceeds size_warn_kb or size_warn_pct"
+        required: false
+        type: boolean
+        default: false
       notify_pages_deploy:
         description: "Send Discord notification with live URL when Pages deployment succeeds"
         required: false
@@ -171,6 +196,7 @@ jobs:
       should_deploy: ${{ steps.gate.outputs.should_deploy }}
       file_count: ${{ steps.health.outputs.file_count || '' }}
       total_size: ${{ steps.health.outputs.total_size || '' }}
+      size_delta: ${{ steps.health.outputs.size_delta || '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -220,7 +246,7 @@ jobs:
         run: pip install -r "${{ inputs.requirements_file }}"
 
       - name: Checkout shared inspector tools
-        if: (inputs.check_text_encoding || inputs.check_repo_guard || inputs.check_exif || inputs.check_webp || inputs.site_health_check || inputs.required_site_files != '') && inputs.python_version != ''
+        if: (inputs.check_text_encoding || inputs.check_repo_guard || inputs.check_exif || inputs.check_webp || inputs.site_health_check || inputs.required_site_files != '' || inputs.size_baseline_json != '' || inputs.size_snapshot_out != '') && inputs.python_version != ''
         uses: actions/checkout@v6
         with:
           repository: ${{ job.workflow_repository }}
@@ -267,11 +293,16 @@ jobs:
 
       - name: Run site health, EXIF and WebP checks
         id: health
-        if: (inputs.site_health_check || inputs.required_site_files != '' || inputs.check_exif || inputs.check_webp) && inputs.python_version != ''
+        if: (inputs.site_health_check || inputs.required_site_files != '' || inputs.size_baseline_json != '' || inputs.size_snapshot_out != '' || inputs.check_exif || inputs.check_webp) && inputs.python_version != ''
         env:
           PUBLISH_DIR: ${{ inputs.publish_dir }}
           SITE_HEALTH: ${{ inputs.site_health_check }}
           REQUIRED_FILES: ${{ inputs.required_site_files }}
+          SIZE_BASELINE_JSON: ${{ inputs.size_baseline_json }}
+          SIZE_SNAPSHOT_OUT: ${{ inputs.size_snapshot_out }}
+          SIZE_WARN_KB: ${{ inputs.size_warn_kb }}
+          SIZE_WARN_PCT: ${{ inputs.size_warn_pct }}
+          STRICT_SIZE_DIFF: ${{ inputs.strict_size_diff }}
           CHECK_EXIF: ${{ inputs.check_exif }}
           STRICT_EXIF: ${{ inputs.strict_exif }}
           CHECK_WEBP: ${{ inputs.check_webp }}
@@ -283,6 +314,9 @@ jobs:
           args=(--repo-root . --publish-dir "${PUBLISH_DIR}" --should-deploy "${SHOULD_DEPLOY}")
           if [ "${SITE_HEALTH}" = "true" ] || [ -n "${REQUIRED_FILES}" ]; then args+=(--site-health); fi
           if [ -n "${REQUIRED_FILES}" ]; then args+=(--required-files "${REQUIRED_FILES}"); fi
+          if [ -n "${SIZE_BASELINE_JSON}" ]; then args+=(--baseline-json "${SIZE_BASELINE_JSON}" --size-warn-kb "${SIZE_WARN_KB}" --size-warn-pct "${SIZE_WARN_PCT}"); fi
+          if [ "${STRICT_SIZE_DIFF}" = "true" ]; then args+=(--strict-size-diff); fi
+          if [ -n "${SIZE_SNAPSHOT_OUT}" ]; then args+=(--write-snapshot "${SIZE_SNAPSHOT_OUT}"); fi
           if [ "${CHECK_EXIF}" = "true" ]; then args+=(--check-exif); fi
           if [ "${STRICT_EXIF}" = "true" ]; then args+=(--strict-exif); fi
           if [ "${CHECK_WEBP}" = "true" ]; then args+=(--check-webp --webp-warn-kb "${WEBP_WARN_KB}"); fi

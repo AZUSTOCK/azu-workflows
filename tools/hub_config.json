@@ -171,17 +171,17 @@
       "option_select": {
         "param": "output_mode",
         "env": "AZU_TEST_OUTPUT",
-        "default": "azucout",
+        "default": "table",
         "label": "Output",
         "title": "Select test output renderer",
         "options": [
           {
-            "value": "azucout",
-            "label": "azucout"
-          },
-          {
             "value": "table",
             "label": "Built-in Table"
+          },
+          {
+            "value": "azucout",
+            "label": "azucout"
           },
           {
             "value": "unittest",
@@ -202,6 +202,43 @@
         "--tag-prefix",
         "U"
       ]
+    },
+    {
+      "id": "svg_audit",
+      "num": "14",
+      "name": "Audit SVG Icons (svg_auditor.py)",
+      "desc": "Audit svgs.json for unused keys, broken icon references, and lingering inline <svg> tags.",
+      "cmd": [
+        "tools/svg_auditor.py",
+        "."
+      ]
+    },
+    {
+      "id": "link_check",
+      "num": "15",
+      "name": "Check External Links (link_checker.py)",
+      "desc": "Scan Markdown and JSON files for external HTTP(S) links with dry-run listing or live HTTP verification.",
+      "cmd": [
+        "tools/link_checker.py",
+        "."
+      ],
+      "option_select": {
+        "param": "link_mode",
+        "env": "AZU_LINK_CHECK_MODE",
+        "default": "dry_run",
+        "label": "Mode",
+        "title": "Select link check mode",
+        "options": [
+          {
+            "value": "dry_run",
+            "label": "Dry Run (List Only)"
+          },
+          {
+            "value": "live",
+            "label": "Live HTTP Check"
+          }
+        ]
+      }
     }
   ],
   "guides": [

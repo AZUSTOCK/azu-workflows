@@ -312,6 +312,7 @@ def _build_project_hub_status(proj: Path) -> dict:
         "tools": [*(cfg.get("tools") or []), *_detect_repo_builtin_tools(proj, cfg.get("tools") or [])],
         "tasks": [hub_server.hub_task_snapshot(t) for t in (cfg.get("tasks") or [])],
         "guides": cfg.get("guides") or [],
+        "i18n": cfg.get("i18n") if isinstance(cfg.get("i18n"), dict) else {},
     }
 
 

@@ -2048,4 +2048,103 @@
       refresh: function () { syncBackingSelect(); syncTrigger(); renderList(searchInput ? searchInput.value : ''); },
     };
   };
+
+  global.azuRequestCloseTool = async function azuRequestCloseTool(shutdownUrl, closedMsg) {
+    if (global.self !== global.top) {
+      try { global.top.postMessage({ type: 'azu-hub-close-tool' }, '*'); } catch (_) {}
+      return true;
+    }
+    const url = shutdownUrl || '/api/shutdown';
+    try {
+      if (typeof global.azuFetch === 'function') {
+        await global.azuFetch(url, { method: 'POST', body: {}, label: false, silent: true, checkOk: false });
+      }
+    } catch (_) {}
+    if (closedMsg) {
+      document.body.innerHTML = '<div style="display:grid;place-items:center;height:100vh;color:#98a2b3;font-family:system-ui;">' + global.azuEsc(closedMsg) + '</div>';
+    }
+    return true;
+  };
+
+  const _AUTO_HDR_HOST_SEL = 'header .actions, header .topbar-right, header .hdr-right, header .nav-right, .topbar .actions, .topbar > .row:last-child, .top-bar > .azu-row:last-child, header > div:last-child, .topbar > div:last-child';
+
+  function _createAutoHeaderBtn(opts) {
+    const host = document.querySelector(_AUTO_HDR_HOST_SEL);
+    if (!host) return null;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = opts.id;
+    btn.setAttribute(opts.attr, '1');
+    const isAzu = Boolean(host.querySelector('.azu-btn'));
+    btn.className = (isAzu ? 'azu-btn small' : 'btn') + (opts.danger ? ' danger' : '');
+    const ico = document.createElement('span');
+    ico.setAttribute('data-svg', opts.svg);
+    const lbl = document.createElement('span');
+    const syncLbl = function () {
+      btn.title = uiStr(opts.titleKey || opts.labelKey, opts.titleFallback || opts.labelFallback);
+      const txt = uiStr(opts.labelKey, opts.labelFallback);
+      if (typeof global.azuSetText === 'function') global.azuSetText(lbl, txt);
+      else lbl.textContent = txt;
+    };
+    btn.appendChild(ico);
+    btn.appendChild(lbl);
+    syncLbl();
+    btn.addEventListener('click', opts.onClick);
+    global.addEventListener('message', function (ev) {
+      if (ev && ev.data && ev.data.type === 'azu-lang') setTimeout(syncLbl, 0);
+    });
+    const beforeEl = opts.insertBeforeId ? document.getElementById(opts.insertBeforeId) : null;
+    if (beforeEl && beforeEl.parentNode === host) host.insertBefore(btn, beforeEl);
+    else host.appendChild(btn);
+    if (typeof global.azuHydrateSvgs === 'function') global.azuHydrateSvgs(btn);
+    return btn;
+  }
+
+  function _mountAutoThemeToggleBtn() {
+    if (document.getElementById('shutdown-hub-btn') || document.getElementById('hub-theme-btn')) return;
+    if (
+      document.getElementById('azuAutoThemeBtn') ||
+      document.getElementById('themeBtn') ||
+      document.getElementById('theme-btn') ||
+      document.getElementById('btnTheme') ||
+      document.querySelector('[data-azu-theme-btn]')
+    ) return;
+    _createAutoHeaderBtn({
+      id: 'azuAutoThemeBtn',
+      attr: 'data-azu-theme-btn',
+      svg: 'sun',
+      labelKey: 'toggleTheme',
+      labelFallback: 'Theme',
+      insertBeforeId: 'azuHubCloseToolBtn',
+      onClick: function () {
+        if (global.azuTheme && typeof global.azuTheme.toggle === 'function') global.azuTheme.toggle();
+      },
+    });
+  }
+
+  function _mountHubIframeCloseBtn() {
+    if (global.self === global.top) return;
+    if (document.getElementById('shutdown-hub-btn') || document.getElementById('shutdownBtn') || document.getElementById('azuHubCloseToolBtn') || document.querySelector('[data-azu-close-tool]')) return;
+    _createAutoHeaderBtn({
+      id: 'azuHubCloseToolBtn',
+      attr: 'data-azu-close-tool',
+      svg: 'x',
+      labelKey: 'closeTool',
+      labelFallback: 'Close Tool',
+      titleKey: 'closeToolTitle',
+      titleFallback: 'Close this tool tab (keeps Hub running)',
+      danger: true,
+      onClick: function () { global.azuRequestCloseTool(); },
+    });
+  }
+
+  function _mountAutoHeaderBtns() {
+    _mountHubIframeCloseBtn();
+    _mountAutoThemeToggleBtn();
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', _mountAutoHeaderBtns);
+  } else {
+    setTimeout(_mountAutoHeaderBtns, 0);
+  }
 })(window);

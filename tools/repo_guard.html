@@ -9,7 +9,8 @@
     .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
     .card-title { font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
     .grid-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 10px; }
-    .opt-box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; }
+    .opt-box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; justify-content: flex-start; }
+    .azu-table-wrap.is-empty { min-height: 0; }
     .opt-label { font-size: 11.5px; color: var(--muted); font-weight: 600; }
     #forbidPanel.dimmed .rule-body { opacity: .48; pointer-events: none; }
     .chip-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; min-height: 28px; align-items: center; }
@@ -25,9 +26,18 @@
     .preset-btn.active { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 700; }
     .hint { font-size: 11.5px; color: var(--muted); }
     .path-cell { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; font-family: var(--mono, monospace); word-break: break-all; }
-    .row-rm-btn { flex-shrink: 0; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); border-radius: 5px; padding: 2px 5px; cursor: pointer; display: inline-flex; align-items: center; line-height: 1; opacity: .72; transition: opacity .13s, border-color .13s, color .13s; }
+    .row-acts { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .row-rm-btn { flex-shrink: 0; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); border-radius: 5px; padding: 2px 5px; cursor: pointer; display: inline-flex; align-items: center; line-height: 1; opacity: .76; transition: opacity .13s, border-color .13s, color .13s; }
     .row-rm-btn:hover { opacity: 1; border-color: var(--accent); color: var(--accent); }
+    .row-rm-btn.warn-act:hover { border-color: var(--warn); color: var(--warn); }
     .row-rm-btn svg { width: 12px; height: 12px; }
+    .rg-modal-title { font: 700 13px/1.3 var(--mono, ui-monospace, Consolas, monospace); color: var(--text); word-break: break-all; }
+    .rg-modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 14px; border-top: 1px solid var(--border); background: var(--panel-2); }
+    .rg-code-box { margin: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); overflow: auto; font: 12px/1.55 var(--mono, ui-monospace, Consolas, monospace); }
+    .rg-code-line { display: flex; gap: 10px; padding: 2px 10px; white-space: pre; }
+    .rg-code-line.focus { background: color-mix(in srgb, var(--err) 18%, transparent); border-left: 3px solid var(--err); padding-left: 7px; }
+    .rg-code-no { color: var(--muted); min-width: 42px; text-align: right; user-select: none; flex-shrink: 0; }
+    .rg-img-preview { max-width: 100%; max-height: 55vh; border-radius: 8px; border: 1px solid var(--border); display: block; margin: 0 auto; background: var(--bg); }
     .cli-preview { margin-top: 8px; padding: 7px 10px; border-radius: 7px; border: 1px dashed var(--border); background: var(--panel); font: 11.5px/1.45 var(--mono, ui-monospace, SFMono-Regular, Consolas, monospace); color: var(--muted); word-break: break-all; }
   </style>
 </head>
@@ -78,13 +88,14 @@
             </select>
           </div>
           <div class="opt-box">
-            <span class="opt-label">大檔警告上限（MiB，0 停用）</span>
-            <input id="maxFileMb" type="number" min="0" max="2048" step="0.5" value="10" class="azu-input" />
+            <span class="opt-label">大檔警告上限（MiB，留空或 0 停用）</span>
+            <input id="maxFileMb" type="number" min="0" max="2048" step="0.5" value="10" placeholder="0（留空停用）" class="azu-input" />
+            <span class="hint">留空與輸入 0 皆不限檔案大小</span>
           </div>
           <div class="opt-box">
             <span class="opt-label">安全掃描開關</span>
             <label class="azu-chk-row"><input type="checkbox" id="chkSecrets" checked /><span>掃描疑似密鑰／Token（不外洩原文）</span></label>
-            <label class="azu-chk-row"><input type="checkbox" id="chkForbidOri" /><span>內建媒體原圖檢查（*_ori.*）</span></label>
+            <label class="azu-chk-row" title="啟用內建原圖變體規則（*_ori.*、*_ori_*.*、*_ori-*.*、*_ori[0-9]*.*），獨立於下方自訂規則"><input type="checkbox" id="chkForbidOri" /><span>內建媒體原圖檢查（含 _ori 變體）</span></label>
           </div>
           <div class="opt-box">
             <span class="opt-label">忽略路徑（--ignore，逗號或換行分隔）</span>
@@ -159,9 +170,9 @@
 
     <div class="azu-row" style="justify-content:space-between;align-items:center;margin-top:8px;">
       <div id="statsRow" class="azu-stats" style="margin-top:0;flex:1;"></div>
-      <button type="button" class="azu-btn small" id="tblExpandBtn" style="white-space:nowrap;">完全展開</button>
+      <button type="button" class="azu-btn small" id="tblExpandBtn" style="white-space:nowrap;" disabled>完全展開</button>
     </div>
-    <div class="azu-table-wrap" id="resultTblWrap">
+    <div class="azu-table-wrap is-empty" id="resultTblWrap">
       <table class="azu-table">
         <thead>
           <tr>
@@ -176,6 +187,27 @@
           <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px;">設定路徑與禁用規則後，點右上角「開始掃描」。</td></tr>
         </tbody>
       </table>
+    </div>
+  </div>
+</div>
+
+<div id="rgPreviewModal" class="azu-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="rgPvTitle">
+  <div class="azu-modal" style="width:min(820px,96vw);max-height:84vh;">
+    <div class="azu-modal-head">
+      <div class="azu-row" style="gap:8px;min-width:0;">
+        <span data-svg="doc"></span>
+        <span id="rgPvTitle" class="rg-modal-title">預覽</span>
+        <span id="rgPvBadge" class="azu-pill" style="display:none;font-size:10.5px;"></span>
+      </div>
+      <button type="button" id="rgPvCloseBtn" class="azu-btn small" aria-label="關閉預覽"><span data-svg="x"></span></button>
+    </div>
+    <div id="rgPvBody" class="azu-modal-body"></div>
+    <div class="rg-modal-foot">
+      <span id="rgPvHint" class="hint"></span>
+      <div class="azu-row">
+        <button type="button" id="rgPvRevealBtn" class="azu-btn small"><span data-svg="folder"></span><span>開啟檔案位置</span></button>
+        <button type="button" id="rgPvIgnoreBtn" class="azu-btn small"><span data-svg="x"></span><span>加入忽略路徑</span></button>
+      </div>
     </div>
   </div>
 </div>
@@ -249,7 +281,7 @@ function loadPrefs() {
     const p = JSON.parse(raw);
     if (p && typeof p === 'object') {
       if (['auto', 'git', 'fs'].includes(p.mode)) $('scanMode').value = p.mode;
-      if (p.maxFileMb !== undefined && p.maxFileMb !== '') $('maxFileMb').value = p.maxFileMb;
+      if (typeof p.maxFileMb === 'string' || typeof p.maxFileMb === 'number') $('maxFileMb').value = String(p.maxFileMb);
       if (typeof p.checkSecrets === 'boolean') $('chkSecrets').checked = p.checkSecrets;
       if (typeof p.forbidOri === 'boolean') $('chkForbidOri').checked = p.forbidOri;
       if (typeof p.customForbidEnabled === 'boolean') $('chkCustomForbid').checked = p.customForbidEnabled;
@@ -263,13 +295,20 @@ function getActivePatterns() {
   return $('chkCustomForbid').checked ? state.patterns : [];
 }
 
+function getMaxFileMb() {
+  const raw = ($('maxFileMb').value || '').trim();
+  if (raw === '') return 0;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
 function buildCliCommand() {
   const target = ($('targetDir').value || '.').trim() || '.';
   const parts = ['python -m tools.repo_guard', /\s/.test(target) ? `"${target}"` : target];
   const mode = $('scanMode').value;
   if (mode !== 'auto') parts.push(`--mode ${mode}`);
-  const mb = $('maxFileMb').value.trim();
-  if (mb !== '' && Number.isFinite(Number(mb)) && Number(mb) !== DEFAULT_MAX_FILE_MB) parts.push(`--max-file-mb ${mb}`);
+  const mb = getMaxFileMb();
+  if (mb !== DEFAULT_MAX_FILE_MB) parts.push(`--max-file-mb ${mb}`);
   if (!$('chkSecrets').checked) parts.push('--no-secrets');
   if ($('chkForbidOri').checked) parts.push('--forbid-ori');
   for (const pat of getActivePatterns()) {
@@ -287,8 +326,8 @@ function updateCliPreview() {
   $('cliPreview').textContent = 'CLI: ' + buildCliCommand();
   const sEl = $('scanOptsSummary');
   if (sEl) {
-    const mb = $('maxFileMb').value.trim() || String(DEFAULT_MAX_FILE_MB);
-    const parts = [$('scanMode').value, Number(mb) > 0 ? `${mb} MiB` : 'no size limit'];
+    const mb = getMaxFileMb();
+    const parts = [$('scanMode').value, mb > 0 ? `${mb} MiB` : tr('不限大小')];
     if ($('chkSecrets').checked) parts.push('secrets');
     if ($('chkForbidOri').checked) parts.push('*_ori.*');
     const igCnt = splitPatterns($('ignoreInput').value).length;
@@ -454,6 +493,11 @@ function renderTable() {
   const rmBtn = $('copyGitRmBtn');
   if (rmBtn) rmBtn.disabled = !state.filteredPaths.length;
 
+  const tblWrap = $('resultTblWrap');
+  const expBtn = $('tblExpandBtn');
+  if (tblWrap) tblWrap.classList.toggle('is-empty', !rows.length);
+  if (expBtn) expBtn.disabled = !rows.length;
+
   if (!rows.length) {
     const emptyMsg = (report.findings || []).length
       ? '沒有符合篩選條件的項目。'
@@ -462,14 +506,34 @@ function renderTable() {
     return;
   }
 
-  tbody.innerHTML = rows.map(item => `<tr>
-    <td><div class="path-cell"><span>${esc(item.rel_path)}</span><button type="button" class="row-rm-btn" data-copy-rm="${esc(item.rel_path)}" title="${esc(tr('複製此檔 git rm --cached 指令'))}" aria-label="${esc(tr('複製此檔 git rm --cached 指令'))}"><span data-svg="copy"></span></button></div></td>
+  tbody.innerHTML = rows.map((item, idx) => `<tr>
+    <td><div class="path-cell">
+      <span>${esc(item.rel_path)}</span>
+      <span class="row-acts">
+        <button type="button" class="row-rm-btn" data-preview-idx="${idx}" title="${esc(tr('安全內容預覽（密鑰自動打碼）'))}" aria-label="${esc(tr('安全內容預覽'))}"><span data-svg="doc"></span></button>
+        <button type="button" class="row-rm-btn" data-reveal="${esc(item.rel_path)}" title="${esc(tr('在檔案總管中開啟位置'))}" aria-label="${esc(tr('開啟檔案位置'))}"><span data-svg="folder"></span></button>
+        <button type="button" class="row-rm-btn warn-act" data-ignore="${esc(item.rel_path)}" title="${esc(tr('將此檔案加入忽略路徑並重掃'))}" aria-label="${esc(tr('加入忽略路徑'))}"><span data-svg="x"></span></button>
+        <button type="button" class="row-rm-btn" data-copy-rm="${esc(item.rel_path)}" title="${esc(tr('複製此檔 git rm --cached 指令'))}" aria-label="${esc(tr('複製此檔 git rm --cached 指令'))}"><span data-svg="copy"></span></button>
+      </span>
+    </div></td>
     <td>${fmtSize(item.size)}</td>
     <td><span class="azu-badge ${esc(item.severity)}">${item.severity === 'error' ? '錯誤' : '警告'}</span></td>
     <td><span class="azu-badge ${item.severity === 'error' ? 'error' : 'warn'}">${esc(item.code)}</span></td>
     <td>${esc(item.detail)}</td>
   </tr>`).join('');
   if (window.azuHydrateSvgs) window.azuHydrateSvgs(tbody);
+  tbody.querySelectorAll('[data-preview-idx]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const item = rows[Number(btn.dataset.previewIdx)];
+      if (item) openFindingPreview(item);
+    });
+  });
+  tbody.querySelectorAll('[data-reveal]').forEach(btn => {
+    btn.addEventListener('click', () => revealFindingFile(btn.dataset.reveal));
+  });
+  tbody.querySelectorAll('[data-ignore]').forEach(btn => {
+    btn.addEventListener('click', () => addPathToIgnore(btn.dataset.ignore));
+  });
   tbody.querySelectorAll('[data-copy-rm]').forEach(btn => {
     btn.addEventListener('click', () => {
       const rp = btn.dataset.copyRm;
@@ -477,6 +541,102 @@ function renderTable() {
       copyText(buildGitRmCommand([rp]), '已複製 1 個檔案的 git rm --cached 指令（僅取消追蹤，不刪除本機檔案）');
     });
   });
+}
+
+let _pvCurrentItem = null;
+
+async function revealFindingFile(relPath) {
+  const dir = state.targetDir || $('targetDir').value.trim();
+  if (!dir || !relPath) return;
+  try {
+    const d = await window.azuFetch('/api/repo-guard/reveal', {
+      method: 'POST', body: { target_dir: dir, rel_path: relPath }, label: false, silent: true, checkOk: false,
+    });
+    if (!d.ok) toast(d.error || '無法開啟檔案位置', true);
+  } catch (e) {
+    toast(e.message || '無法開啟檔案位置', true);
+  }
+}
+
+async function addPathToIgnore(relPath) {
+  const clean = String(relPath || '').replace(/\\/g, '/').trim();
+  if (!clean) return;
+  const cur = splitPatterns($('ignoreInput').value);
+  if (cur.some(p => p.toLowerCase() === clean.toLowerCase())) {
+    toast(`已在忽略路徑中：${clean}`);
+    return;
+  }
+  cur.push(clean);
+  $('ignoreInput').value = cur.join(', ');
+  savePrefs();
+  updateCliPreview();
+  closeFindingPreview();
+  toast(`已將 ${clean} 加入忽略路徑（點「儲存至專案」可寫入 .repo_guard.json）`);
+  await runScan();
+}
+
+function closeFindingPreview() {
+  const modal = $('rgPreviewModal');
+  if (modal) modal.classList.remove('open');
+  _pvCurrentItem = null;
+}
+
+async function openFindingPreview(item) {
+  const dir = state.targetDir || $('targetDir').value.trim();
+  if (!dir || !item || !item.rel_path) return;
+  _pvCurrentItem = item;
+  const modal = $('rgPreviewModal');
+  const title = $('rgPvTitle');
+  const badge = $('rgPvBadge');
+  const body = $('rgPvBody');
+  const hint = $('rgPvHint');
+  title.textContent = item.line ? `${item.rel_path}:${item.line}` : item.rel_path;
+  badge.style.display = 'none';
+  hint.textContent = '';
+  body.innerHTML = `<div class="hint" style="padding:18px;text-align:center;">${esc(tr('載入預覽中…'))}</div>`;
+  modal.classList.add('open');
+  try {
+    const d = await window.azuFetch('/api/repo-guard/preview', {
+      method: 'POST',
+      body: { target_dir: dir, rel_path: item.rel_path, line: Number(item.line || 0), context: 5 },
+      label: false, silent: true, checkOk: false,
+    });
+    if (!d.ok) {
+      body.innerHTML = `<div class="hint" style="color:var(--err);padding:14px;">${esc(d.error || '無法載入預覽')}</div>`;
+      return;
+    }
+    if (d.kind === 'image') {
+      badge.textContent = `${fmtSize(d.size)}`;
+      badge.style.display = '';
+      if (d.too_large || !d.data_uri) {
+        body.innerHTML = `<div class="hint" style="padding:14px;">${esc(tr('圖片檔案超過 2 MiB，略過內嵌縮圖預覽；請點擊下方「開啟檔案位置」檢視。'))}</div>`;
+      } else {
+        body.innerHTML = `<img class="rg-img-preview" src="${esc(d.data_uri)}" alt="${esc(d.rel_path)}" />`;
+      }
+      hint.textContent = tr('圖片檔唯讀預覽');
+      return;
+    }
+    if (d.kind === 'binary') {
+      badge.textContent = `${d.ext} · ${fmtSize(d.size)}`;
+      badge.style.display = '';
+      body.innerHTML = `<div class="hint" style="padding:14px;">${esc(tr('此為二進位檔案，不顯示純文字內容；可點下方「開啟檔案位置」確認。'))}</div>`;
+      hint.textContent = tr('二進位檔摘要');
+      return;
+    }
+    if (d.masked) {
+      badge.textContent = tr('已自動打碼遮罩');
+      badge.style.display = '';
+    }
+    const rowsHtml = (d.lines || []).map(ln =>
+      `<div class="rg-code-line${ln.is_focus ? ' focus' : ''}"><span class="rg-code-no">${ln.no}</span><span>${esc(ln.text)}</span></div>`
+    ).join('');
+    body.innerHTML = `<div class="rg-code-box">${rowsHtml || '<div class="hint" style="padding:10px;">（空檔案）</div>'}</div>`;
+    hint.textContent = d.focus_line
+      ? tr(`顯示第 ${d.focus_line} 行前後脈絡（單行誤報可在該行尾端加上 # ${d.inline_ignore_marker || 'repo-guard: ignore'}）`)
+      : tr(`共 ${d.total_lines} 行，顯示前 ${(d.lines || []).length} 行`);
+  } catch (e) {
+    body.innerHTML = `<div class="hint" style="color:var(--err);padding:14px;">${esc(e.message || '載入失敗')}</div>`;
+  }
 }
 
 async function runScan() {
@@ -491,12 +651,7 @@ async function runScan() {
     const payload = {
       target_dir: dir,
       mode: $('scanMode').value,
-      max_file_mb: (() => {
-        const rawMb = $('maxFileMb').value.trim();
-        if (rawMb === '') return DEFAULT_MAX_FILE_MB;
-        const parsed = Number(rawMb);
-        return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_MAX_FILE_MB;
-      })(),
+      max_file_mb: getMaxFileMb(),
       forbid_ori: $('chkForbidOri').checked,
       forbid_patterns: getActivePatterns(),
       check_secrets: $('chkSecrets').checked,
@@ -578,11 +733,9 @@ async function loadRepoConfig(silentIfMissing = false) {
 async function saveRepoConfig() {
   const dir = $('targetDir').value.trim();
   if (!dir) { toast('請先輸入或選擇資料夾路徑', true); return; }
-  const rawMb = $('maxFileMb').value.trim();
-  const parsedMb = rawMb === '' ? DEFAULT_MAX_FILE_MB : Number(rawMb);
   const cfg = {
     mode: $('scanMode').value,
-    max_file_mb: Number.isFinite(parsedMb) && parsedMb >= 0 ? parsedMb : DEFAULT_MAX_FILE_MB,
+    max_file_mb: getMaxFileMb(),
     forbid_ori: $('chkForbidOri').checked,
     forbid_patterns: getActivePatterns(),
     check_secrets: $('chkSecrets').checked,
@@ -739,6 +892,12 @@ if (window.azuBindBrowseFolder) {
 }
 
 $('targetDir').addEventListener('keydown', e => { if (window.azuIsPlainEnter(e)) runScan(); });
+
+$('rgPvCloseBtn').addEventListener('click', closeFindingPreview);
+$('rgPreviewModal').addEventListener('click', e => { if (e.target === $('rgPreviewModal')) closeFindingPreview(); });
+$('rgPvRevealBtn').addEventListener('click', () => { if (_pvCurrentItem) revealFindingFile(_pvCurrentItem.rel_path); });
+$('rgPvIgnoreBtn').addEventListener('click', () => { if (_pvCurrentItem) addPathToIgnore(_pvCurrentItem.rel_path); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('rgPreviewModal').classList.contains('open')) closeFindingPreview(); });
 
 (async () => {
   let hasSavedPrefs = false;

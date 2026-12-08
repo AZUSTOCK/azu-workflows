@@ -69,8 +69,13 @@ def build_copyright_exif(
     return clean_exif.tobytes() if (author_s or artist_s or c_text) else b""
 
 
-def _iter_source_images(root: Path) -> list[Path]:
-    return tool_runtime.iter_repo_files(root, skip_dirs=SKIP_DIRS, exts=SOURCE_EXTS)
+def _iter_source_images(root: Path, *, exclude_prefix: str = "") -> list[Path]:
+    return tool_runtime.iter_repo_files(
+        root,
+        skip_dirs=SKIP_DIRS,
+        exts=SOURCE_EXTS,
+        exclude_prefixes=(exclude_prefix,) if exclude_prefix else None,
+    )
 
 
 def _should_ignore(path: Path, skip_token: str, *, root: Path | None = None) -> bool:
@@ -155,13 +160,13 @@ def convert_single_image(
         return ("ERROR", src_str, None, str(exc))
 
 
-def scan_images(target_dir: str, *, skip_token: str = DEFAULT_SKIP_TOKEN) -> dict:
+def scan_images(target_dir: str, *, skip_token: str = DEFAULT_SKIP_TOKEN, exclude_prefix: str = "") -> dict:
     """Scan a folder for PNG/JPG/JPEG files and report WebP conversion status."""
     root = Path(target_dir).expanduser().resolve()
     if not root.is_dir():
         return {"ok": False, "error": f"Folder not found: {root}", "has_pil": HAS_PIL}
     items: list[dict] = []
-    for p in _iter_source_images(root):
+    for p in _iter_source_images(root, exclude_prefix=exclude_prefix):
         rel = p.relative_to(root).as_posix()
         try:
             src_size = p.stat().st_size

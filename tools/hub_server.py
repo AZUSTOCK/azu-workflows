@@ -399,6 +399,107 @@ def set_project_python_override(root_dir: Path, python_exe: str) -> dict:
     return {"ok": True, "python_executable": exe, "python_version": ver, "saved_to": "tools/.azu_python"}
 
 
+_PY_PROBE_CACHE: dict[tuple, tuple[float, dict | list | None]] = {}
+_PY_PROBE_LOCK = threading.Lock()
+
+
+def _probe_python_env(
+    exe: str, *, active_key: str, probe_code: str, mods_json: str, clean_pkgs: list[str]
+) -> dict | None:
+    """Probe a single Python executable for version and package availability (60s TTL cache)."""
+    ekey = exe.lower() if os.name == "nt" else exe
+    try:
+        mtime_ns = Path(exe).stat().st_mtime_ns
+    except OSError:
+        return None
+    ck = (ekey, mtime_ns, tuple(clean_pkgs))
+    now = time.monotonic()
+    with _PY_PROBE_LOCK:
+        cached = _PY_PROBE_CACHE.get(ck)
+        if cached is not None and (now - cached[0]) < 60.0:
+            return None if cached[1] is None else {**cached[1], "active": ekey == active_key}
+    row: dict | None = None
+    try:
+        pr = subprocess.run(
+            [exe, "-c", probe_code, mods_json],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=4,
+        )
+        if pr.returncode == 0:
+            info = json.loads((pr.stdout or "").strip() or "{}")
+            avail = info.get("avail") or []
+            missing = [p for p in clean_pkgs if p not in avail]
+            row = {
+                "executable": exe,
+                "version": info.get("ver") or "",
+                "active": ekey == active_key,
+                "available": avail,
+                "missing": missing,
+                "has_all": len(missing) == 0,
+            }
+    except (OSError, subprocess.SubprocessError, ValueError):
+        row = None
+    with _PY_PROBE_LOCK:
+        if len(_PY_PROBE_CACHE) > 64:
+            _PY_PROBE_CACHE.clear()
+        _PY_PROBE_CACHE[ck] = (now, row)
+    return row
+
+
+def _discover_windows_python_candidates() -> list[str]:
+    """Query `py -0p` and `where python` on Windows with a 60s TTL cache."""
+    now = time.monotonic()
+    ck = ("__win_cands__",)
+    with _PY_PROBE_LOCK:
+        cached = _PY_PROBE_CACHE.get(ck)
+        if cached is not None and (now - cached[0]) < 60.0 and isinstance(cached[1], list):
+            return list(cached[1])
+    found: list[str] = []
+    try:
+        py_out = subprocess.run(
+            ["py", "-0p"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=4,
+        )
+        if py_out.returncode == 0:
+            for line in (py_out.stdout or "").splitlines():
+                m = re.search(r"([A-Za-z]:\\[^\r\n]+?python\.exe)", line, re.I)
+                if m:
+                    found.append(m.group(1))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        wh = subprocess.run(
+            ["where", "python"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=4,
+        )
+        if wh.returncode == 0:
+            for line in (wh.stdout or "").splitlines():
+                if "WindowsApps" not in line and line.strip():
+                    found.append(line.strip())
+    except (OSError, subprocess.SubprocessError):
+        pass
+    with _PY_PROBE_LOCK:
+        _PY_PROBE_CACHE[ck] = (now, list(found))
+    return found
+
+
 def discover_python_envs(root_dir: Path | None = None, check_packages: list[str] | None = None) -> list[dict]:
     """Scan local Python interpreters and check whether requested packages are installed in each."""
     candidates: list[str] = []
@@ -435,41 +536,8 @@ def discover_python_envs(root_dir: Path | None = None, check_packages: list[str]
             _add(found)
 
     if os.name == "nt":
-        try:
-            py_out = subprocess.run(
-                ["py", "-0p"],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=4,
-            )
-            if py_out.returncode == 0:
-                for line in (py_out.stdout or "").splitlines():
-                    m = re.search(r"([A-Za-z]:\\[^\r\n]+?python\.exe)", line, re.I)
-                    if m:
-                        _add(m.group(1))
-        except (OSError, subprocess.SubprocessError):
-            pass
-        try:
-            wh = subprocess.run(
-                ["where", "python"],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=4,
-            )
-            if wh.returncode == 0:
-                for line in (wh.stdout or "").splitlines():
-                    if "WindowsApps" not in line:
-                        _add(line.strip())
-        except (OSError, subprocess.SubprocessError):
-            pass
+        for cand in _discover_windows_python_candidates():
+            _add(cand)
 
     clean_pkgs = [str(p).strip() for p in (check_packages or []) if _RE_SAFE_PKG.match(str(p or "").strip())]
     check_mods = [(p, _PIP_TO_MODULE.get(p.lower(), p.replace("-", "_"))) for p in clean_pkgs]
@@ -482,36 +550,15 @@ def discover_python_envs(root_dir: Path | None = None, check_packages: list[str]
         "avail = [pkg for pkg, mod in mods if importlib.util.find_spec(mod) is not None]; "
         "print(json.dumps({'ver': f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}', 'avail': avail}))"
     )
-    results: list[dict] = []
-    for exe in candidates[:8]:
-        try:
-            pr = subprocess.run(
-                [exe, "-c", probe_code, json.dumps(check_mods)],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=4,
-            )
-            if pr.returncode != 0:
-                continue
-            info = json.loads((pr.stdout or "").strip() or "{}")
-            avail = info.get("avail") or []
-            missing = [p for p in clean_pkgs if p not in avail]
-            ekey = exe.lower() if os.name == "nt" else exe
-            results.append({
-                "executable": exe,
-                "version": info.get("ver") or "",
-                "active": ekey == active_key,
-                "available": avail,
-                "missing": missing,
-                "has_all": len(missing) == 0,
-            })
-        except (OSError, subprocess.SubprocessError, ValueError):
-            continue
-    return results
+    cands = candidates[:8]
+    if not cands:
+        return []
+    mods_json = json.dumps(check_mods)
+    probe = lambda exe: _probe_python_env(
+        exe, active_key=active_key, probe_code=probe_code, mods_json=mods_json, clean_pkgs=clean_pkgs
+    )
+    probed = tool_runtime.parallel_map(probe, cands, threshold=2, max_workers=8)
+    return [r for r in probed if r is not None]
 
 
 def start_pip_install(packages: list[str], *, root_dir: Path | None = None, python_exe: str | None = None) -> dict:
@@ -563,6 +610,9 @@ def start_pip_install(packages: list[str], *, root_dir: Path | None = None, pyth
                         state["output"] = "".join(chunks[-400:])
                         state["elapsed"] = round(time.monotonic() - t0, 1)
             rc = proc.wait()
+            if rc == 0:
+                with _PY_PROBE_LOCK:
+                    _PY_PROBE_CACHE.clear()
             with _HUB_LOCK:
                 state["status"] = "ok" if rc == 0 else "failed"
                 state["returncode"] = rc
@@ -656,9 +706,11 @@ def start_hub_task(task_id: str, *, root_dir: Path = ROOT_DIR, extra_env: dict[s
     def _runner():
         t0 = state["started_mono"]
         py_exe = get_project_python_override(Path(root_dir)) or sys.executable
-        cmd = [py_exe, *(task_def.get("cmd") or [])]
+        wf_dir = str(ROOT_DIR)
+        raw_args = [str(a).replace("{azu_workflows}", wf_dir) for a in (task_def.get("cmd") or [])]
+        cmd = [py_exe, *raw_args]
         env = os.environ.copy()
-        env.update({"PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "FORCE_COLOR": "1", "AZUCOUT_FORCE_COLOR": "1", "AZU_HUB_TASK": "1"})
+        env.update({"PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "FORCE_COLOR": "1", "AZUCOUT_FORCE_COLOR": "1", "AZU_HUB_TASK": "1", "AZU_WORKFLOWS_DIR": wf_dir})
         if extra_env:
             env.update({str(k): str(v) for k, v in extra_env.items() if v is not None})
         try:

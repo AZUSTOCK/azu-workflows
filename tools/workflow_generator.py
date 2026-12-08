@@ -11,7 +11,7 @@ for _p in (str(_ROOT_DIR), str(_TOOLS_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from tool_runtime import ensure_gitignore_entries as _ensure_gitignore_entries  # noqa: E402
+from tool_runtime import ensure_gitignore_entries as _ensure_gitignore_entries, split_list_tokens  # noqa: E402
 from release_bundle import (  # noqa: E402
     merge_gitattributes_export_ignore,
     normalize_export_ignore_entries,
@@ -61,9 +61,11 @@ def _build_discord_with_lines(options: dict, selected: set[str], tag_expr: str, 
         ("author_url", str(options.get("author_url") or "").strip()),
         ("author_icon_url", str(options.get("author_icon_url") or "").strip()),
     )
+    thread_id = str(options.get("discord_thread_id") or "").strip()
+    thread_name = "" if thread_id else str(options.get("discord_thread_name") or "").strip()
     extra_scalars = (
-        ("thread_id", str(options.get("discord_thread_id") or "").strip()),
-        ("thread_name", str(options.get("discord_thread_name") or "").strip()),
+        ("thread_id", thread_id),
+        ("thread_name", thread_name),
         ("silent_tags", str(options.get("discord_silent_tags") or "").strip()),
     )
     lines = [f"      {k}: {_yaml_quote(v)}" for k, v in (*scalar_fields, *extra_scalars) if v]
@@ -639,20 +641,23 @@ def _gen_pypi_workflow(
 def _inspection_gate_with_lines(options: dict) -> list[str]:
     """Emit non-default inspection gate inputs for reusable-pages-deploy / reusable-python-ci."""
     lines: list[str] = []
-    if options.get("check_text_encoding") is False:
+    text_enabled = options.get("check_text_encoding") is not False
+    if not text_enabled:
         lines.append("      check_text_encoding: false")
-    if bool(options.get("strict_text_warnings", False)):
+    elif bool(options.get("strict_text_warnings", False)):
         lines.append("      strict_text_warnings: true")
-    if options.get("check_repo_guard") is False:
+    guard_enabled = options.get("check_repo_guard") is not False
+    if not guard_enabled:
         lines.append("      check_repo_guard: false")
-    if bool(options.get("forbid_ori", False)):
-        lines.append("      forbid_ori: true")
-    forbid_patterns = str(options.get("forbid_patterns") or "").strip()
-    if forbid_patterns:
-        if "\n" in forbid_patterns:
-            lines.append("      forbid_patterns: |\n" + _indent_block(forbid_patterns, 8))
-        else:
-            lines.append(f"      forbid_patterns: {_yaml_quote(forbid_patterns)}")
+    else:
+        if bool(options.get("forbid_ori", False)):
+            lines.append("      forbid_ori: true")
+        forbid_patterns = str(options.get("forbid_patterns") or "").strip()
+        if forbid_patterns:
+            if "\n" in forbid_patterns:
+                lines.append("      forbid_patterns: |\n" + _indent_block(forbid_patterns, 8))
+            else:
+                lines.append(f"      forbid_patterns: {_yaml_quote(forbid_patterns)}")
     return lines
 
 
@@ -709,7 +714,7 @@ def _gen_python_ci_workflow(
     with_lines.extend(_extra_with_lines(options))
 
     raw_pi = str(options.get("ci_paths_ignore") or "").strip()
-    pi_items = [x.strip() for x in re.split(r"[\r\n,]+", raw_pi) if x.strip()]
+    pi_items = split_list_tokens(raw_pi)
     pi_block = ("    paths-ignore:\n" + "".join(f"      - {_yaml_quote(x)}\n" for x in pi_items)) if pi_items else ""
     secrets_block = ""
     if bool(options.get("ci_alert_webhook", False)):

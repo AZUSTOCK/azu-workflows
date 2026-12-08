@@ -24,7 +24,10 @@
     "status_unchanged": "無變更",
     "diffSubtitle": "{count} 個檔案有變更 (+{added} / -{removed})，取消可保留暫存變更",
     "guideToc": "目錄",
-    "disconnectRetryFailed": "仍無法連線到本機伺服器，請準備好後再點擊重試。"
+    "disconnectRetryFailed": "仍無法連線到本機伺服器，請準備好後再點擊重試。",
+    "closeTool": "關閉工具",
+    "closeToolTitle": "關閉此工具分頁（不關閉 Hub）",
+    "toggleTheme": "切換主題"
   },
   "zh_to_en": {
     "Azu-Workflows 本機工具中心": "Azu-Workflows Local Hub",
@@ -289,7 +292,7 @@
     "正在載入版本與發版日誌工作台": "Loading Version & Log Studio",
     "正在載入 Discord Embed 設定": "Loading Discord Embed config",
     "正在計算前後差異": "Computing file diff",
-    "載入預覽中…": "Loading preview...",
+    "載入預覽中…": "Loading preview…",
     "已儲存": "Saved",
     "有未儲存變更": "Unsaved changes",
     "尚未建立日誌": "No logs yet",
@@ -1407,7 +1410,36 @@
     "已啟用預覽版雙頻道": "Dual-channel prerelease",
     "已指定 thread_id，Discord 將略過此欄": "Ignored when thread_id is set",
     "檢查並寫入設定檔（含 .github/workflows/）": "Review & Write Config & Workflow Files",
-    "檢查並寫入專案設定檔": "Review & Write Project Config Files"
+    "檢查並寫入專案設定檔": "Review & Write Project Config Files",
+    "大檔警告上限（MiB，留空或 0 停用）": "Large-file warning limit (MiB, blank or 0 to disable)",
+    "0（留空停用）": "0 (blank to disable)",
+    "留空與輸入 0 皆不限檔案大小": "Blank or 0 disables the file size limit",
+    "不限大小": "no size limit",
+    "內建媒體原圖檢查（含 _ori 變體）": "Built-in original media check (_ori variants)",
+    "啟用內建原圖變體規則（*_ori.*、*_ori_*.*、*_ori-*.*、*_ori[0-9]*.*），獨立於下方自訂規則": "Enable built-in original media variants (*_ori.*, *_ori_*.*, *_ori-*.*, *_ori[0-9]*.*), independent of custom rules below",
+    "預覽": "Preview",
+    "關閉預覽": "Close preview",
+    "開啟檔案位置": "Reveal in Explorer",
+    "在檔案總管中開啟位置": "Reveal file in OS file explorer",
+    "加入忽略路徑": "Add to ignore paths",
+    "將此檔案加入忽略路徑並重掃": "Add this file to ignore paths and rescan",
+    "安全內容預覽": "Safe content preview",
+    "安全內容預覽（密鑰自動打碼）": "Safe content preview (secrets auto-masked)",
+    "無法開啟檔案位置": "Failed to reveal file location",
+    "無法載入預覽": "Failed to load preview",
+    "載入失敗": "Failed to load",
+    "圖片檔案超過 2 MiB，略過內嵌縮圖預覽；請點擊下方「開啟檔案位置」檢視。": "Image exceeds 2 MiB; inline thumbnail skipped. Click \"Reveal in Explorer\" below to view.",
+    "圖片檔唯讀預覽": "Read-only image preview",
+    "此為二進位檔案，不顯示純文字內容；可點下方「開啟檔案位置」確認。": "Binary file — text preview unavailable. Click \"Reveal in Explorer\" below to inspect.",
+    "二進位檔摘要": "Binary file summary",
+    "已自動打碼遮罩": "Secrets masked",
+    "（空檔案）": "(empty file)",
+    "關閉此工具分頁（不關閉 Hub）": "Close this tool tab (keeps Hub running)",
+    "分頁操作": "Tab actions",
+    "關閉此分頁": "Close this tab",
+    "關閉其他分頁": "Close other tabs",
+    "輸入編號、工具名稱、指令或指南關鍵字…": "Type number, tool name, command, or guide keyword…",
+    "Tab 切換焦點 · ↑↓ 移動 · Enter／Space 收合或開啟 · ←→ 展開收合 · Esc 關閉": "Tab: focus · ↑↓: move · Enter/Space: toggle or open · ←→: collapse/expand · Esc: close"
   },
   "zh_to_en_patterns": [
     [
@@ -2601,6 +2633,22 @@
     [
       "^論壇標題：(.+)$",
       "Forum title: $1"
+    ],
+    [
+      "^已在忽略路徑中：(.+)$",
+      "Already in ignore paths: $1"
+    ],
+    [
+      "^已將 (.+) 加入忽略路徑（點「儲存至專案」可寫入 \\.repo_guard\\.json）$",
+      "Added $1 to ignore paths (click \"Save to Repo\" to persist in .repo_guard.json)"
+    ],
+    [
+      "^顯示第 (\\d+) 行前後脈絡（單行誤報可在該行尾端加上 # (.+)）$",
+      "Showing context around line $1 (append # $2 to ignore a single line)"
+    ],
+    [
+      "^共 (\\d+) 行，顯示前 (\\d+) 行$",
+      "Total $1 line(s), showing first $2"
     ]
   ],
   "shared_ui_ja": {
@@ -2628,7 +2676,10 @@
     "status_unchanged": "変更なし",
     "diffSubtitle": "{count} ファイルに変更 (+{added} / -{removed})。キャンセルすると一時保存を維持します",
     "guideToc": "目次",
-    "disconnectRetryFailed": "ローカルサーバーにまだ接続できません。準備ができたら再試行してください。"
+    "disconnectRetryFailed": "ローカルサーバーにまだ接続できません。準備ができたら再試行してください。",
+    "closeTool": "ツールを閉じる",
+    "closeToolTitle": "このツールタブを閉じる（Hub は終了しません）",
+    "toggleTheme": "テーマ切替"
   },
   "wizard_messages": {
     "zh-TW": {
@@ -3540,7 +3591,15 @@
     "Expand": "展開",
     "Search...": "搜尋...",
     "Expand Full": "完全展開",
-    "Collapse Height": "收合高度"
+    "Collapse Height": "收合高度",
+    "Audit SVG Icons (svg_auditor.py)": "稽核 SVG 圖示 (svg_auditor.py)",
+    "Audit svgs.json for unused keys, broken icon references, and lingering inline <svg> tags.": "檢查 svgs.json 未使用鍵值、斷裂引用與殘留的 inline <svg> 標籤。",
+    "Check External Links (link_checker.py)": "檢查外部連結 (link_checker.py)",
+    "Scan Markdown and JSON files for external HTTP(S) links with dry-run listing or live HTTP verification.": "掃描 Markdown 與 JSON 中的外部 HTTP(S) 連結，支援乾跑清單或實際連線驗證。",
+    "Mode": "模式",
+    "Select link check mode": "選擇連結檢查模式",
+    "Dry Run (List Only)": "乾跑清單（不發請求）",
+    "Live HTTP Check": "實際連線檢查"
   },
   "en_to_ja": {
     "Quick switch tracked repo...": "追跡リポジトリを切替...",
@@ -3638,6 +3697,14 @@
     "Expand": "展開",
     "Search...": "検索...",
     "Expand Full": "すべて表示",
-    "Collapse Height": "高さを戻す"
+    "Collapse Height": "高さを戻す",
+    "Audit SVG Icons (svg_auditor.py)": "SVG アイコン監査 (svg_auditor.py)",
+    "Audit svgs.json for unused keys, broken icon references, and lingering inline <svg> tags.": "svgs.json の未使用キー、壊れた参照、残存インライン <svg> を監査します。",
+    "Check External Links (link_checker.py)": "外部リンクチェック (link_checker.py)",
+    "Scan Markdown and JSON files for external HTTP(S) links with dry-run listing or live HTTP verification.": "Markdown / JSON 内の外部 HTTP(S) リンクをドライラン一覧または実接続で検証します。",
+    "Mode": "モード",
+    "Select link check mode": "リンクチェックモードを選択",
+    "Dry Run (List Only)": "ドライラン（一覧のみ）",
+    "Live HTTP Check": "実接続チェック"
   }
 }

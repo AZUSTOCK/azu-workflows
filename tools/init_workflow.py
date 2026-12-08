@@ -7,7 +7,6 @@ import os
 import re
 import sys
 import webbrowser
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -87,16 +86,21 @@ def save_registry(entries: list[dict]) -> None:
     REGISTRY_PATH.write_text(json.dumps(entries, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def upsert_registry_entry(target_dir: str, options: dict, written: list[str]) -> list[dict]:
-    resolved = str(Path(target_dir).expanduser().resolve())
-    entries = load_registry()
-    clean_opts = {k: v for k, v in options.items() if not str(k).startswith("_")}
+def _clean_registry_options(options: dict) -> dict:
+    clean_opts = {k: v for k, v in (options or {}).items() if not str(k).startswith("_")}
     clean_opts["scaffold_logs"] = False  # Never re-scaffold initial logs on future syncs
     if not clean_opts.get("manage_gitattributes"):
         clean_opts.pop("gitattributes_export_ignore", None)
     if not clean_opts.get("manage_release_bundle"):
         for _bk in ("bundle_zip_name", "bundle_include_paths", "bundle_exclude_globs", "bundle_wrap_root_dir", "bundle_version_json"):
             clean_opts.pop(_bk, None)
+    return clean_opts
+
+
+def upsert_registry_entry(target_dir: str, options: dict, written: list[str]) -> list[dict]:
+    resolved = str(Path(target_dir).expanduser().resolve())
+    entries = load_registry()
+    clean_opts = _clean_registry_options(options)
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     record = {
         "target_dir": resolved,
@@ -390,12 +394,7 @@ def _enrich_registry_entry(entry: dict) -> dict:
 
 
 def load_registry_with_status() -> list[dict]:
-    entries = load_registry()
-    if len(entries) >= 2:
-        workers = min(8, len(entries))
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            return list(pool.map(_enrich_registry_entry, entries))
-    return [_enrich_registry_entry(e) for e in entries]
+    return tool_runtime.parallel_map(_enrich_registry_entry, load_registry(), threshold=2, max_workers=8)
 
 
 def rollback_registered_repo(entry: dict) -> dict:
@@ -440,7 +439,7 @@ def _remove_obsolete_workflows(target_root: Path, obsolete_rels: list[str]) -> l
     return removed
 
 
-def sync_registered_repo(entry: dict) -> dict:
+def sync_registered_repo(entry: dict, *, update_registry: bool = True) -> dict:
     target = entry.get("target_dir", "")
     if not Path(target).is_dir():
         return {"target_dir": target, "repo_name": entry.get("repo_name", ""), "ok": False, "error": "Folder not found"}
@@ -452,8 +451,9 @@ def sync_registered_repo(entry: dict) -> dict:
     backup_path = backup_existing_workflows(target_root, list(expected.keys()) + obsolete_present)
     report = write_workflows(target, expected, overwrite=True)
     removed = _remove_obsolete_workflows(target_root, obsolete_present)
-    upsert_registry_entry(target, opts, report["written"])
-    return {
+    if update_registry:
+        upsert_registry_entry(target, opts, report["written"])
+    result = {
         "target_dir": target,
         "repo_name": target_root.name,
         "ok": True,
@@ -461,6 +461,9 @@ def sync_registered_repo(entry: dict) -> dict:
         "removed": removed,
         "backup_path": backup_path,
     }
+    if not update_registry:
+        result["_synced_opts"] = opts
+    return result
 
 
 PY_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -997,10 +1000,20 @@ def _wiz_inspect_target(_send, _eff_target, data: dict) -> None:
 
 def _wiz_generate(_send, _eff_target, data: dict) -> None:
     lang = str(data.get("lang") or "zh-TW")
-    opts = _with_self_hosted_flag(_eff_target(), data)
+    target = _eff_target()
+    opts = _with_self_hosted_flag(target, data)
     errors = validate_options(opts, lang=lang)
     generated = generate_workflows(opts)
-    _send({"ok": len(errors) == 0, "errors": errors, "self_hosted": bool(opts.get("self_hosted")), **generated})
+    payload = {"ok": len(errors) == 0, "errors": errors, "self_hosted": bool(opts.get("self_hosted")), **generated}
+    if bool(data.get("include_inspect")) and target:
+        info = inspect_target_dir(
+            target,
+            list(generated["files"].keys()),
+            lang=lang,
+            obsolete_files=generated.get("obsolete_files"),
+        )
+        payload["target_info"] = {"ok": True, **info}
+    _send(payload)
 
 
 def _wiz_diff_preview(_send, _eff_target, data: dict) -> None:
@@ -1517,18 +1530,44 @@ def _handle_registry_post(handler, req_path: str, data: dict) -> bool:
         handler._send_json({"ok": res["ok"], "result": res, "repos": load_registry_with_status()})
         return True
     if req_path == "/api/registry/diff-all":
-        all_files = []
-        for e in load_registry():
+        entries = [e for e in load_registry() if e.get("target_dir") and Path(e.get("target_dir", "")).is_dir()]
+        def _diff_one(e: dict) -> list[dict]:
             tdir = e.get("target_dir", "")
-            if not tdir or not Path(tdir).is_dir():
-                continue
             rep = diff_file_map(tdir, _expected_files_for_repo(tdir, e.get("options") or {}))
             rname = e.get("repo_name") or Path(tdir).name
-            all_files.extend({**f, "rel_path": f"[{rname}] {f['rel_path']}"} for f in rep["files"])
+            return [{**f, "rel_path": f"[{rname}] {f['rel_path']}"} for f in rep["files"]]
+        chunks = tool_runtime.parallel_map(_diff_one, entries, threshold=2, max_workers=8)
+        all_files = [item for chunk in chunks for item in chunk]
         handler._send_json({"ok": True, "files": all_files})
         return True
     if req_path == "/api/registry/sync-all":
-        results = [sync_registered_repo(e) for e in load_registry()]
+        entries = load_registry()
+        raw_results = tool_runtime.parallel_map(
+            lambda e: sync_registered_repo(e, update_registry=False),
+            entries,
+            threshold=2,
+            max_workers=8,
+        )
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        updated_entries = []
+        results = []
+        for entry, res in zip(entries, raw_results):
+            clean_res = {k: v for k, v in res.items() if not k.startswith("_")}
+            results.append(clean_res)
+            if res.get("ok"):
+                synced_opts = _clean_registry_options(res.get("_synced_opts") or entry.get("options") or {})
+                updated_entries.append({
+                    **entry,
+                    "repo_name": res.get("repo_name") or entry.get("repo_name"),
+                    "workflows": list(synced_opts.get("workflows") or entry.get("workflows") or []),
+                    "options": synced_opts,
+                    "last_synced": now_str,
+                    "last_files": list(res.get("written") or []),
+                })
+            else:
+                updated_entries.append(entry)
+        if any(r.get("ok") for r in results):
+            save_registry(updated_entries)
         handler._send_json({"ok": True, "results": results, "repos": load_registry_with_status()})
         return True
     return False

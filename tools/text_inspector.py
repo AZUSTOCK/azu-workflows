@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import os
 import json
@@ -270,15 +269,11 @@ def scan_directory(target_dir: str) -> dict:
         candidates.append((path, path.relative_to(root).as_posix()))
 
     exists_cache: dict[tuple[str, str], bool] = {}
-    if len(candidates) >= 512:
-        workers = min(16, (os.cpu_count() or 4) + 2)
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            items = list(pool.map(
-                lambda pair: inspect_file(pair[0], pair[1], repo_root=root, _exists_cache=exists_cache),
-                candidates,
-            ))
-    else:
-        items = [inspect_file(p, rel, repo_root=root, _exists_cache=exists_cache) for p, rel in candidates]
+    items = tool_runtime.parallel_map(
+        lambda pair: inspect_file(pair[0], pair[1], repo_root=root, _exists_cache=exists_cache),
+        candidates,
+        threshold=64,
+    )
 
     summary = {
         "total": len(items),

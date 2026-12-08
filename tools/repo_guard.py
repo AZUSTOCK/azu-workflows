@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import argparse
+import base64
 from datetime import datetime
 from fnmatch import fnmatch
 import importlib
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -320,18 +322,30 @@ def load_repo_config(target_dir: str | Path) -> dict:
     return {"ok": True, "exists": True, "path": str(cfg_path), "config": cfg}
 
 
+def _normalize_mode(raw_mode: object) -> str:
+    mode = str(raw_mode or "auto").strip().lower()
+    return mode if mode in ("auto", "git", "fs") else "auto"
+
+
+def _parse_max_file_mb(raw_val: object, *, default: float = DEFAULT_MAX_FILE_MB) -> float:
+    """Parse max_file_mb: blank string -> 0.0 (disabled), None -> default."""
+    if raw_val is None:
+        return max(0.0, float(default))
+    if isinstance(raw_val, str) and not raw_val.strip():
+        return 0.0
+    try:
+        return max(0.0, float(raw_val))
+    except (TypeError, ValueError):
+        return max(0.0, float(default))
+
+
 def save_repo_config(target_dir: str | Path, raw_cfg: dict) -> dict:
     """Save normalized .repo_guard.json atomically into target_dir."""
     root = Path(target_dir).expanduser().resolve()
     if not root.is_dir():
         return {"ok": False, "error": f"Folder not found: {root}"}
-    mode = str(raw_cfg.get("mode") or "auto").strip().lower()
-    if mode not in ("auto", "git", "fs"):
-        mode = "auto"
-    try:
-        max_mb = max(0.0, float(raw_cfg.get("max_file_mb", DEFAULT_MAX_FILE_MB)))
-    except (TypeError, ValueError):
-        max_mb = DEFAULT_MAX_FILE_MB
+    mode = _normalize_mode(raw_cfg.get("mode"))
+    max_mb = _parse_max_file_mb(raw_cfg.get("max_file_mb"))
     payload = {
         "schema_version": 1,
         "mode": mode,
@@ -365,7 +379,7 @@ def _atomic_write_text(dest: Path, rendered: str) -> bool:
     changed = (not dest.is_file()) or (dest.read_text(encoding="utf-8", errors="replace") != rendered)
     if changed:
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(rendered, encoding="utf-8", newline="\n")
+        dest.write_bytes(rendered.encode("utf-8"))
     return changed
 
 
@@ -610,15 +624,10 @@ def scan_repository(
     raw_max_mb = repo_cfg.get("max_file_mb", DEFAULT_MAX_FILE_MB) if max_file_mb is None else max_file_mb
     ignores = normalize_patterns([*(repo_cfg.get("ignore_globs") or ()), *normalize_patterns(ignore_globs)])
     custom_forbids = normalize_patterns([*(repo_cfg.get("forbid_patterns") or ()), *normalize_patterns(forbid_patterns)])
-    try:
-        max_mb_val = max(0.0, float(raw_max_mb))
-    except (TypeError, ValueError):
-        max_mb_val = DEFAULT_MAX_FILE_MB
+    max_mb_val = _parse_max_file_mb(raw_max_mb)
     max_bytes = int(max_mb_val * 1024 * 1024)
 
-    findings: list[dict] = []
-    affected_files: set[str] = set()
-    scanned = 0
+    targets: list[tuple[Path, str]] = []
     ignored_count = 0
     for rel in rels:
         if _matches_ignore(rel, ignores):
@@ -627,15 +636,29 @@ def scan_repository(
         full = root / rel
         if not full.is_file() or full.is_symlink():
             continue
-        scanned += 1
-        hits = _inspect_repo_file(
-            full, rel,
+        targets.append((full, rel))
+
+    def _scan_one(pair: tuple[Path, str]) -> tuple[str, list[dict]]:
+        return pair[1], _inspect_repo_file(
+            pair[0], pair[1],
             forbid_ori=eff_forbid_ori,
             custom_forbids=custom_forbids,
             max_mb_val=max_mb_val,
             max_bytes=max_bytes,
             check_secrets=eff_check_secrets,
         )
+
+    if len(targets) >= 64:
+        workers = min(16, (os.cpu_count() or 4) + 2)
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            per_file = list(pool.map(_scan_one, targets))
+    else:
+        per_file = [_scan_one(pair) for pair in targets]
+
+    scanned = len(targets)
+    findings: list[dict] = []
+    affected_files: set[str] = set()
+    for rel, hits in per_file:
         if hits:
             affected_files.add(rel)
             findings.extend(hits)
@@ -658,12 +681,136 @@ def scan_repository(
     }
 
 
+_PREVIEW_IMAGE_MIMES: dict[str, str] = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".bmp": "image/bmp",
+    ".ico": "image/x-icon",
+    ".avif": "image/avif",
+}
+_PREVIEW_MAX_TEXT_BYTES = 512 * 1024
+_PREVIEW_MAX_IMAGE_BYTES = 2 * 1024 * 1024
+
+
+def _resolve_safe_target(target_dir: str | Path, rel_path: str) -> tuple[Path | None, str | None]:
+    """Resolve rel_path strictly inside target_dir without allowing traversal outside root."""
+    if not str(target_dir or "").strip() or not str(rel_path or "").strip():
+        return None, "Missing target_dir or rel_path"
+    root = Path(target_dir).expanduser().resolve()
+    if not root.is_dir():
+        return None, f"Folder not found: {root}"
+    clean_rel = str(rel_path).replace("\\", "/").lstrip("/")
+    cand = (root / clean_rel).resolve()
+    try:
+        cand.relative_to(root)
+    except ValueError:
+        return None, "Path escapes target repository root"
+    if not cand.exists():
+        return None, f"File not found: {clean_rel}"
+    return cand, None
+
+
+def _mask_secret_line(line: str) -> tuple[str, bool]:
+    """Mask any SECRET_RULES match in a single text line so credentials never leak in preview."""
+    masked = False
+    out = line
+
+    def _repl(match: re.Match[str]) -> str:
+        nonlocal masked
+        masked = True
+        token = match.group(0)
+        if len(token) <= 8:
+            return "*" * len(token)
+        return f"{token[:4]}••••{token[-2:]}"
+
+    for _, regex in SECRET_RULES:
+        out = regex.sub(_repl, out)
+    return out, masked
+
+
+def preview_repo_file(
+    target_dir: str | Path,
+    rel_path: str,
+    *,
+    line: int = 0,
+    context: int = 5,
+) -> dict:
+    """Return a safe, secret-masked preview payload for text, image, or binary findings."""
+    full, err = _resolve_safe_target(target_dir, rel_path)
+    if err or full is None:
+        return {"ok": False, "error": err or "Invalid path"}
+    if not full.is_file():
+        return {"ok": False, "error": "Target is not a regular file"}
+
+    size = full.stat().st_size
+    ext = full.suffix.lower()
+    norm_rel = str(rel_path).replace("\\", "/").lstrip("/")
+
+    if ext in _PREVIEW_IMAGE_MIMES:
+        if size > _PREVIEW_MAX_IMAGE_BYTES:
+            return {"ok": True, "kind": "image", "rel_path": norm_rel, "size": size, "too_large": True, "data_uri": ""}
+        b64 = base64.b64encode(full.read_bytes()).decode("ascii")
+        return {
+            "ok": True,
+            "kind": "image",
+            "rel_path": norm_rel,
+            "size": size,
+            "too_large": False,
+            "data_uri": f"data:{_PREVIEW_IMAGE_MIMES[ext]};base64,{b64}",
+        }
+
+    try:
+        with full.open("rb") as fh:
+            raw = fh.read(_PREVIEW_MAX_TEXT_BYTES + 1)
+    except OSError as exc:
+        return {"ok": False, "error": str(exc)}
+
+    truncated = len(raw) > _PREVIEW_MAX_TEXT_BYTES
+    if truncated:
+        raw = raw[:_PREVIEW_MAX_TEXT_BYTES]
+    if b"\x00" in raw[:4096]:
+        return {"ok": True, "kind": "binary", "rel_path": norm_rel, "size": size, "ext": ext or "(none)"}
+
+    all_lines = raw.decode("utf-8", errors="replace").splitlines()
+    total_lines = len(all_lines)
+    focus = max(0, int(line or 0))
+    ctx = max(1, min(20, int(context or 5)))
+    if focus > 0 and focus <= total_lines:
+        start_idx = max(1, focus - ctx)
+        end_idx = min(total_lines, focus + ctx)
+    else:
+        start_idx = 1
+        end_idx = min(total_lines, 30)
+
+    masked_any = False
+    preview_lines: list[dict] = []
+    for no in range(start_idx, end_idx + 1):
+        safe_txt, did_mask = _mask_secret_line(all_lines[no - 1])
+        if did_mask:
+            masked_any = True
+        preview_lines.append({"no": no, "text": safe_txt, "is_focus": no == focus})
+
+    return {
+        "ok": True,
+        "kind": "text",
+        "rel_path": norm_rel,
+        "size": size,
+        "focus_line": focus,
+        "total_lines": total_lines,
+        "truncated": truncated,
+        "masked": masked_any,
+        "inline_ignore_marker": INLINE_IGNORE_MARKER,
+        "lines": preview_lines,
+    }
+
+
 def handle_guard_post(sub_path: str, body: dict) -> dict | None:
     """Handle /api/repo-guard/* POST requests for Hub and standalone GUI mode."""
     if sub_path == "/api/repo-guard/scan":
-        mode = str(body.get("mode") or "auto").strip().lower()
-        if mode not in ("auto", "git", "fs"):
-            mode = "auto"
+        mode = _normalize_mode(body.get("mode"))
         return scan_repository(
             body.get("target_dir") or str(WF_ROOT),
             mode=mode,
@@ -692,6 +839,20 @@ def handle_guard_post(sub_path: str, body: dict) -> dict | None:
             include_forbid_ori=bool(body.get("forbid_ori", False)),
             backup=bool(body.get("backup", True)),
         )
+    if sub_path == "/api/repo-guard/preview":
+        return preview_repo_file(
+            body.get("target_dir") or str(WF_ROOT),
+            str(body.get("rel_path") or ""),
+            line=int(body.get("line") or 0),
+            context=int(body.get("context") or 5),
+        )
+    if sub_path == "/api/repo-guard/reveal":
+        full, err = _resolve_safe_target(body.get("target_dir") or str(WF_ROOT), str(body.get("rel_path") or ""))
+        if err or full is None:
+            return {"ok": False, "error": err or "Invalid path"}
+        tr = _import_tool_module("tool_runtime")
+        opened = bool(tr and tr.reveal_path_in_os(full))
+        return {"ok": opened, "path": str(full), "error": "" if opened else "Failed to reveal file in OS explorer"}
     return None
 
 

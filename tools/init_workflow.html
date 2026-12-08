@@ -3,17 +3,12 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="azu-base-ui" content="1" />
 <title>AZUSTOCK · Workflow 安裝精靈</title>
 <style>
   :root { --danger: var(--err); --radius: var(--radius-md); }
-  * { box-sizing: border-box; }
-
   html, body { height: 100%; overflow: hidden; }
-  body {
-    margin: 0; display: flex; flex-direction: column;
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    background: var(--bg); color: var(--text); line-height: 1.5;
-  }
+  body { display: flex; flex-direction: column; }
   header {
     flex: 0 0 auto; z-index: 20;
     display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
@@ -189,7 +184,7 @@
       border: 1px solid var(--border);
       border-left: 3px solid var(--accent);
       border-radius: 10px;
-      background: rgba(15, 23, 42, 0.45);
+      background: color-mix(in srgb, var(--panel-2) 70%, transparent);
       padding: 10px 12px;
       margin-bottom: 10px;
     }
@@ -1613,15 +1608,33 @@ async function refreshAll(inspectDir = true) {
   updateGroupVisibility();
   const opts = getOptions();
   const tDir = ($("targetDir") && $("targetDir").value || "").trim();
+  const wantInspect = Boolean(inspectDir && tDir);
   let data;
   try {
-    data = await _wizFetch("/api/generate", { ...opts, target_dir: tDir, lang: currentLang }, { checkOk: false });
+    data = await _wizFetch("/api/generate", { ...opts, target_dir: tDir, lang: currentLang, include_inspect: wantInspect }, { checkOk: false });
   } catch (err) {
     toast(err.message || "Generate failed", true);
     return;
   }
   generatedFiles = data.files || {};
   validationErrors = data.errors || [];
+  if (wantInspect) {
+    if (data.target_info) {
+      targetInfo = data.target_info;
+    } else {
+      try {
+        targetInfo = await _wizFetch("/api/inspect-target", { target_dir: tDir, options: opts, lang: currentLang }, { checkOk: false });
+      } catch (err) {
+        targetInfo = { valid: false, conflicts: [], warnings: [] };
+        toast(err.message || "Inspect failed", true);
+      }
+    }
+    if (targetInfo.valid && targetInfo.detected_package && !$("p_package_name").value.trim()) {
+      $("p_package_name").value = targetInfo.detected_package;
+    }
+  } else if (!tDir) {
+    targetInfo = { valid: false, conflicts: [], warnings: [] };
+  }
   renderTabs();
   const hasFiles = Object.keys(generatedFiles).length > 0;
   $("wfPreviewCard").classList.toggle("collapsed", !hasFiles || wfCardManualCollapsed);
@@ -1634,20 +1647,6 @@ async function refreshAll(inspectDir = true) {
     vBox.innerHTML = validationErrors.map((e) => `<div>${esc(e)}</div>`).join("");
   } else {
     vBox.style.display = "none";
-  }
-
-  if (inspectDir && $("targetDir").value.trim()) {
-    try {
-      targetInfo = await _wizFetch("/api/inspect-target", { target_dir: $("targetDir").value.trim(), options: opts, lang: currentLang }, { checkOk: false });
-      if (targetInfo.valid && targetInfo.detected_package && !$("p_package_name").value.trim()) {
-        $("p_package_name").value = targetInfo.detected_package;
-      }
-    } catch (err) {
-      targetInfo = { valid: false, conflicts: [], warnings: [] };
-      toast(err.message || "Inspect failed", true);
-    }
-  } else if (!$("targetDir").value.trim()) {
-    targetInfo = { valid: false, conflicts: [], warnings: [] };
   }
   renderTargetStatus();
   updateGroupVisibility();
@@ -1669,6 +1668,7 @@ if ($("dcSyncStyleBtn")) {
     _DC_AUTO_FILL_IDS.forEach((id) => {
       if ($(id)) delete $(id).dataset.userCleared;
     });
+    _lastDcPreviewKey = "";
     if (typeof refreshAll === "function") refreshAll(true);
   });
 }
@@ -1822,8 +1822,8 @@ $("loadExistingEiBtn").addEventListener("click", async () => {
   const dir = ($("targetDir").value || "").trim();
   if (!dir) { toast("請先選擇目標專案資料夾", true); return; }
   try {
-    const data = await _wizFetch("/api/release-bundle-preview", { target_dir: dir, options: getOptions() });
-    const rules = data.existing_export_ignore || [];
+    const data = await _wizFetch("/api/read-existing", { target_dir: dir });
+    const rules = data.detected_export_ignore || [];
     if (!rules.length) { toast("目標專案尚無 export-ignore 規則"); return; }
     $("p_gitattributes_ei").value = rules.join("\n");
     $("p_manage_gitattributes").checked = true;
@@ -1943,6 +1943,10 @@ $("confirmWriteBtn").addEventListener("click", async () => {
 });
 
 $("shutdownBtn").addEventListener("click", async () => {
+  if (window.azuRequestCloseTool) {
+    await window.azuRequestCloseTool("/api/shutdown", t("closed_msg"));
+    return;
+  }
   try { await _wizFetch("/api/shutdown", {}); } catch (e) {}
   document.body.innerHTML = `<div style="display:grid;place-items:center;height:100vh;color:#98a2b3;font-family:system-ui;">${esc(t("closed_msg"))}</div>`;
 });
@@ -2212,6 +2216,7 @@ async function deleteTrackedRepo(entry) {
 }
 
 $("refreshAllBtn").addEventListener("click", async () => {
+  _lastDcPreviewKey = "";
   await fetchRegistry();
   await refreshAll(true);
   toast(t("toast_refreshed"));
@@ -2325,6 +2330,7 @@ function renderDcDesc(desc) {
 }
 
 let _dcPreviewSeq = 0;
+let _lastDcPreviewKey = "";
 async function refreshDiscordEmbedPreview(opts) {
   const hasDiscord = $("wf_discord").checked || ($("wf_log").checked && $("p_chain_discord").checked);
   const dcCard = $("dcPreviewCard");
@@ -2333,11 +2339,23 @@ async function refreshDiscordEmbedPreview(opts) {
     return;
   }
   dcCard.classList.toggle("collapsed", dcCardManualCollapsed);
+  const tDir = (targetInfo && (targetInfo.path || targetInfo.target_dir)) || ($("targetDir") && $("targetDir").value.trim()) || "";
+  const repoNm = (targetInfo && targetInfo.repo_name) || opts.package_name || "project-repo";
+  const dcKey = JSON.stringify([
+    tDir, repoNm, opts.site_url, opts.banner_url, opts.thumbnail_url, opts.docs_url, opts.changelog_url,
+    opts.mention_role_id, opts.author_mode, opts.author_name, opts.author_url, opts.author_icon_url,
+    opts.package_name, opts.pypi_package, opts.logs_dir, opts.tag_prefix, opts.init_version,
+    opts.init_status, opts.init_description, opts.prerelease, opts.use_prerelease_webhook,
+    opts.discord_thread_id, opts.discord_thread_name, opts.discord_silent_tags,
+    opts.discord_suppress_notifications, opts.discord_include_assets, opts.bundle_zip_name,
+    opts.generate_sha256, opts.workflows,
+  ]);
+  if (dcKey === _lastDcPreviewKey) return;
+  _lastDcPreviewKey = dcKey;
   const seq = ++_dcPreviewSeq;
   const srcPill = $("dcSourcePill");
   try {
     if (srcPill) srcPill.textContent = "載入預覽中…";
-    const tDir = (targetInfo && targetInfo.target_dir) || ($("targetDir") && $("targetDir").value.trim()) || "";
     const data = await _wizFetch("/api/embed-preview", {
       options: opts,
       target_dir: tDir,
@@ -2403,6 +2421,7 @@ async function refreshDiscordEmbedPreview(opts) {
       footerSep: " • ",
     });
   } catch (e) {
+    _lastDcPreviewKey = "";
     if (seq === _dcPreviewSeq && srcPill) srcPill.textContent = "預覽載入失敗";
   }
 }
@@ -2427,6 +2446,7 @@ if (window.AzuSaveGuard) {
     document.querySelectorAll('details.opt-panel').forEach((det) => {
       const fields = det.querySelectorAll('input, textarea, select');
       const changed = Array.from(fields).some((el) => {
+        if (el.disabled) return false;
         if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
         if (el.tagName === 'SELECT') {
           const defOpt = Array.from(el.options).find((o) => o.defaultSelected) || el.options[0];
@@ -2747,7 +2767,7 @@ function showMissingWorkflowModal(repoName) {
 })();
 
 
-(function bindWizCollapseHelpers() {
+(() => {
   const tc = $('trackedCard');
   const tBtn = $('toggleTrackedBtn');
   if (tc && tBtn) {

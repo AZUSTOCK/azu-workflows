@@ -296,14 +296,18 @@ def inspect_image(path: Path, root: Path) -> dict:
     }
 
 
-def scan_directory(target_dir: Path | str, *, max_files: int = 1000) -> dict:
+def scan_directory(target_dir: Path | str, *, max_files: int = 1000, exclude_prefix: str = "") -> dict:
     """Scan a target repository or folder for images and report EXIF/metadata & copyright status."""
     root = Path(target_dir).expanduser().resolve()
     if not root.is_dir():
         raise FileNotFoundError(f"Directory not found: {root}")
     limit = max(1, int(max_files))
     all_paths = tool_runtime.iter_repo_files(
-        root, skip_dirs=SKIP_DIRS, skip_hidden_dirs=True, exts=IMAGE_EXTS
+        root,
+        skip_dirs=SKIP_DIRS,
+        skip_hidden_dirs=True,
+        exts=IMAGE_EXTS,
+        exclude_prefixes=(exclude_prefix,) if exclude_prefix else None,
     )
     truncated = len(all_paths) > limit
     paths = all_paths[:limit]

@@ -1,6 +1,7 @@
 """Shared runtime helpers for azu-workflows local web tools (heartbeat, HTTP, gitignore, version status)."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import mimetypes
@@ -301,6 +302,7 @@ def iter_repo_files(
     exts: set[str] | frozenset[str] | None = None,
     max_depth: int | None = None,
     max_files: int | None = None,
+    exclude_prefixes: tuple[str, ...] | list[str] | None = None,
 ) -> list[Path]:
     """Walk root using os.walk with in-place directory pruning (avoids entering .git/node_modules/.venv)."""
     base = Path(root)
@@ -308,16 +310,28 @@ def iter_repo_files(
         return []
     base_str = str(base)
     base_sep_count = base_str.rstrip(os.sep).count(os.sep)
+    norm_excludes = tuple(
+        str(x).replace("\\", "/").strip("/")
+        for x in (exclude_prefixes or ())
+        if str(x).replace("\\", "/").strip("/")
+    )
     out: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(base_str):
         depth = dirpath.rstrip(os.sep).count(os.sep) - base_sep_count
+        rel_dir = "" if dirpath == base_str else Path(dirpath).relative_to(base).as_posix().strip("/")
         if max_depth is not None and depth >= max_depth:
             dirnames[:] = []
         else:
-            dirnames[:] = sorted(
-                d for d in dirnames
-                if d not in skip_dirs and (not skip_hidden_dirs or not d.startswith("."))
-            )
+            kept_dirs = []
+            for d in sorted(dirnames):
+                if d in skip_dirs or (skip_hidden_dirs and d.startswith(".")):
+                    continue
+                if norm_excludes:
+                    cand_rel = f"{rel_dir}/{d}" if rel_dir else d
+                    if any(cand_rel == ep or cand_rel.startswith(ep + "/") for ep in norm_excludes):
+                        continue
+                kept_dirs.append(d)
+            dirnames[:] = kept_dirs
         filenames.sort()
         dp_path = Path(dirpath)
         for fn in filenames:
@@ -338,6 +352,25 @@ def format_bytes(num_bytes: int, *, iec: bool = True, decimals: int = 2) -> str:
             return f"{int(val)} {unit}" if unit == "B" else f"{val:.{decimals}f} {unit}"
         val /= 1024.0
     return f"{val:.{decimals}f} {units[-1]}"
+
+
+def split_list_tokens(
+    raw: str | list[str] | tuple[str, ...] | None, *, skip_comments: bool = False
+) -> list[str]:
+    """Split comma/newline-separated strings (or iterables) into deduplicated non-empty tokens."""
+    if raw is None:
+        return []
+    parts = [str(x) for x in raw] if isinstance(raw, (list, tuple)) else re.split(r"[\r\n,]+", str(raw))
+    out: list[str] = []
+    seen: set[str] = set()
+    for part in parts:
+        clean = part.strip()
+        if not clean or (skip_comments and clean.startswith("#")):
+            continue
+        if clean not in seen:
+            seen.add(clean)
+            out.append(clean)
+    return out
 
 
 def finalize_azu_backup(root: Path, dir_pattern: str, *, keep: int = 10) -> None:
@@ -974,6 +1007,25 @@ def open_folder_in_os(path: Path | str) -> bool:
         return False
 
 
+def reveal_path_in_os(path: Path | str) -> bool:
+    """Reveal a local file in the OS file explorer (or open directory if folder)."""
+    target = Path(path).expanduser().resolve()
+    if not target.exists():
+        return False
+    if target.is_dir():
+        return open_folder_in_os(target)
+    try:
+        if sys.platform.startswith("win"):
+            subprocess.Popen(["explorer", f"/select,{target}"])
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", "-R", str(target)])
+        else:
+            subprocess.Popen(["xdg-open", str(target.parent)])
+        return True
+    except OSError:
+        return False
+
+
 def record_workflows_root(wf_root: Path | str) -> Path | None:
     """Persist the current azu-workflows directory to ~/.azu_workflows_path for move/rename resilience."""
     try:
@@ -985,39 +1037,119 @@ def record_workflows_root(wf_root: Path | str) -> Path | None:
         return marker
     except OSError:
         return None
+_GIT_META_CACHE: dict[tuple[str, str], tuple[float, tuple[int, int], str]] = {}
+_GIT_META_LOCK = threading.Lock()
+_GIT_META_TTL_SEC = 60.0
+
+
+def parallel_map(fn, items, *, threshold: int = 2, max_workers: int | None = None) -> list:
+    """Map fn over items in order, using ThreadPoolExecutor when len(items) >= threshold."""
+    seq = list(items)
+    if len(seq) >= max(2, int(threshold)):
+        default_w = min(16, (os.cpu_count() or 4) + 2)
+        workers = min(len(seq), max(1, int(max_workers) if max_workers is not None else default_w))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            return list(pool.map(fn, seq))
+    return [fn(item) for item in seq]
+
+
+def _resolve_git_dir(root: Path) -> Path | None:
+    git_entry = root / ".git"
+    if git_entry.is_dir():
+        return git_entry
+    if git_entry.is_file():
+        try:
+            first = git_entry.read_text(encoding="utf-8", errors="ignore").splitlines()[0].strip()
+            if first.lower().startswith("gitdir:"):
+                raw = first.split(":", 1)[1].strip()
+                cand = (root / raw).resolve() if not Path(raw).is_absolute() else Path(raw).resolve()
+                if cand.is_dir():
+                    return cand
+        except (OSError, IndexError):
+            pass
+    return None
+
+
+def _git_meta_stamp(root: Path) -> tuple[int, int]:
+    git_dir = _resolve_git_dir(root)
+    if git_dir is None:
+        git_file = root / ".git"
+        if git_file.is_file():
+            try:
+                return (git_file.stat().st_mtime_ns, 0)
+            except OSError:
+                return (0, 0)
+        return (0, 0)
+    mtimes: list[int] = []
+    for name in ("HEAD", "config"):
+        try:
+            mtimes.append((git_dir / name).stat().st_mtime_ns)
+        except OSError:
+            mtimes.append(0)
+    return (mtimes[0], mtimes[1])
+
+
+def _get_git_meta_cached(kind: str, root: Path, loader) -> str:
+    try:
+        key_root = str(root.expanduser().resolve())
+    except OSError:
+        key_root = str(root)
+    stamp = _git_meta_stamp(Path(key_root))
+    now = time.monotonic()
+    key = (kind, key_root)
+    with _GIT_META_LOCK:
+        hit = _GIT_META_CACHE.get(key)
+        if hit is not None and hit[1] == stamp and (now - hit[0]) < _GIT_META_TTL_SEC:
+            return hit[2]
+    val = loader(Path(key_root))
+    with _GIT_META_LOCK:
+        if len(_GIT_META_CACHE) > 256:
+            _GIT_META_CACHE.clear()
+        _GIT_META_CACHE[key] = (now, stamp, val)
+    return val
+
+
 def detect_github_slug(target_dir: str | Path, fallback_name: str = "") -> str:
     """Return 'owner/repo' parsed from git remote origin URL, or fallback_name / folder name."""
     root = Path(target_dir)
     fb = fallback_name or root.name
-    try:
-        r = subprocess.run(
-            ["git", "-C", str(root), "remote", "get-url", "origin"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=4,
-        )
-        if r.returncode == 0:
-            url = r.stdout.strip()
-            m = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$", url, re.I)
-            if m:
-                return m.group(1)
-    except (OSError, subprocess.SubprocessError):
-        pass
-    return fb
+
+    def _load(resolved: Path) -> str:
+        try:
+            r = subprocess.run(
+                ["git", "-C", str(resolved), "remote", "get-url", "origin"],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=4,
+            )
+            if r.returncode == 0:
+                url = r.stdout.strip()
+                m = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$", url, re.I)
+                if m:
+                    return m.group(1)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return ""
+
+    return _get_git_meta_cached("slug", root, _load) or fb
 
 
 def detect_git_actor(target_dir: str | Path) -> str:
     """Return local git user.name (or latest commit author) for local Discord embed preview."""
     root = Path(target_dir)
-    for cmd in (
-        ["git", "-C", str(root), "config", "user.name"],
-        ["git", "-C", str(root), "log", "-1", "--format=%an"],
-    ):
-        try:
-            r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=3)
-            if r.returncode == 0 and r.stdout.strip():
-                return r.stdout.strip()
-        except (OSError, subprocess.SubprocessError):
-            pass
-    return ""
+
+    def _load(resolved: Path) -> str:
+        for cmd in (
+            ["git", "-C", str(resolved), "config", "user.name"],
+            ["git", "-C", str(resolved), "log", "-1", "--format=%an"],
+        ):
+            try:
+                r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=3)
+                if r.returncode == 0 and r.stdout.strip():
+                    return r.stdout.strip()
+            except (OSError, subprocess.SubprocessError):
+                pass
+        return ""
+
+    return _get_git_meta_cached("actor", root, _load)
 
 
 def atomic_write_text(
@@ -1069,3 +1201,41 @@ def atomic_write_json(path: Path | str, data, *, indent: int = 2) -> bool:
     """Atomically write formatted UTF-8 JSON with a trailing newline."""
     rendered = json.dumps(data, ensure_ascii=False, indent=indent) + "\n"
     return atomic_write_text(path, rendered)
+
+
+DEFAULT_AUDIT_SKIP_DIRS: frozenset[str] = frozenset({
+    ".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache",
+    ".azu-backups", ".azu-shared-workflows", ".backups", "backups",
+    ".gh-pages-temp", ".cache", "dist", "build", "tools/public-site-inventory",
+})
+
+
+def matches_any_glob(rel_posix: str, globs: tuple[str, ...] | list[str]) -> bool:
+    """Return True if a POSIX relative path matches any glob or folder-prefix rule."""
+    import fnmatch
+
+    for pat in globs:
+        clean = str(pat or "").replace("\\", "/").lstrip("/")
+        if not clean:
+            continue
+        if clean.endswith("/") and (rel_posix == clean.rstrip("/") or rel_posix.startswith(clean)):
+            return True
+        if fnmatch.fnmatch(rel_posix, clean) or fnmatch.fnmatch(Path(rel_posix).name, clean):
+            return True
+    return False
+
+
+def is_test_rel_path(rel_posix: str) -> bool:
+    """Return True if a POSIX relative path belongs to a test directory or test_* file."""
+    parts = [p.lower() for p in rel_posix.split("/")]
+    return "tests" in parts or Path(rel_posix).name.lower().startswith("test_")
+
+
+def append_step_summary(md: str) -> bool:
+    """Append Markdown content to GITHUB_STEP_SUMMARY when running in GitHub Actions."""
+    gh_sum = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
+    if not gh_sum:
+        return False
+    with open(gh_sum, "a", encoding="utf-8") as fh:
+        fh.write("\n" + md)
+    return True
