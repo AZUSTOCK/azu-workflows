@@ -696,8 +696,8 @@
     "切換此小節為數字編號或項目符號": "Toggle section between numbered list and bullet list",
     "刪除此 H2 小節": "Delete this H2 section",
     "拖曳排序": "Drag to reorder",
-    "上移": "Move up",
-    "下移": "Move down",
+    "上移": "Move Up",
+    "下移": "Move Down",
     "輸入更新項目內容...": "Enter changelog item...",
     "圖片說明 (alt)": "Image alt text",
     "圖片路徑或 URL": "Image path or URL",
@@ -1439,7 +1439,18 @@
     "關閉此分頁": "Close this tab",
     "關閉其他分頁": "Close other tabs",
     "輸入編號、工具名稱、指令或指南關鍵字…": "Type number, tool name, command, or guide keyword…",
-    "Tab 切換焦點 · ↑↓ 移動 · Enter／Space 收合或開啟 · ←→ 展開收合 · Esc 關閉": "Tab: focus · ↑↓: move · Enter/Space: toggle or open · ←→: collapse/expand · Esc: close"
+    "Tab 切換焦點 · ↑↓ 移動 · Enter／Space 收合或開啟 · ←→ 展開收合 · Esc 關閉": "Tab: focus · ↑↓: move · Enter/Space: toggle or open · ←→: collapse/expand · Esc: close",
+    "自訂工具順序與顯示…": "Customize Tools & Order…",
+    "自訂工具順序與顯示": "Customize Tools & Order",
+    "恢復預設（本地優先）": "Reset Default (Local First)",
+    "儲存設定": "Save Layout",
+    "本地工具": "Local Tool",
+    "共用工具": "Shared Tool",
+    "已儲存工具順序與顯示設定至 hub_config.json": "Saved tool order & visibility to hub_config.json",
+    "已恢復預設工具順序（本地優先）": "Reset to default tool order (Local First)",
+    "儲存工具設定失敗": "Failed to save tool layout",
+    "取消": "Cancel",
+    "勾選要顯示的工具並可拖曳或使用上下箭頭調整順序，儲存後寫入 hub_config.json。": "Check tools to show and drag or use arrows to reorder; saves directly to hub_config.json."
   },
   "zh_to_en_patterns": [
     [

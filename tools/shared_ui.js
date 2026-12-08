@@ -2079,15 +2079,19 @@
     btn.className = (isAzu ? 'azu-btn small' : 'btn') + (opts.danger ? ' danger' : '');
     const ico = document.createElement('span');
     ico.setAttribute('data-svg', opts.svg);
-    const lbl = document.createElement('span');
+    const lbl = opts.iconOnly ? null : document.createElement('span');
     const syncLbl = function () {
-      btn.title = uiStr(opts.titleKey || opts.labelKey, opts.titleFallback || opts.labelFallback);
-      const txt = uiStr(opts.labelKey, opts.labelFallback);
-      if (typeof global.azuSetText === 'function') global.azuSetText(lbl, txt);
-      else lbl.textContent = txt;
+      const ttl = uiStr(opts.titleKey || opts.labelKey, opts.titleFallback || opts.labelFallback);
+      btn.title = ttl;
+      btn.setAttribute('aria-label', ttl);
+      if (lbl) {
+        const txt = uiStr(opts.labelKey, opts.labelFallback);
+        if (typeof global.azuSetText === 'function') global.azuSetText(lbl, txt);
+        else lbl.textContent = txt;
+      }
     };
     btn.appendChild(ico);
-    btn.appendChild(lbl);
+    if (lbl) btn.appendChild(lbl);
     syncLbl();
     btn.addEventListener('click', opts.onClick);
     global.addEventListener('message', function (ev) {
@@ -2129,6 +2133,7 @@
       id: 'azuHubCloseToolBtn',
       attr: 'data-azu-close-tool',
       svg: 'x',
+      iconOnly: true,
       labelKey: 'closeTool',
       labelFallback: 'Close Tool',
       titleKey: 'closeToolTitle',
@@ -2142,6 +2147,35 @@
     _mountHubIframeCloseBtn();
     _mountAutoThemeToggleBtn();
   }
+  global.azuBindBeforeUnload = function azuBindBeforeUnload(isDirtyFn) {
+    if (typeof isDirtyFn !== 'function') return function () {};
+    const handler = function (e) {
+      let dirty = false;
+      try { dirty = Boolean(isDirtyFn()); } catch (_) {}
+      if (!dirty) return undefined;
+      e.preventDefault();
+      e.returnValue = '';
+      return '';
+    };
+    global.addEventListener('beforeunload', handler);
+    return function () { global.removeEventListener('beforeunload', handler); };
+  };
+
+  function _closeTopOpenModal(e) {
+    if (!e || e.key !== 'Escape' || e.defaultPrevented) return;
+    const modals = Array.prototype.slice.call(
+      document.querySelectorAll('.azu-modal-backdrop.open, .azu-modal-backdrop.show, .guide-backdrop.open')
+    );
+    const visibleFallback = Array.prototype.slice.call(document.querySelectorAll('.azu-modal-backdrop')).filter(function (el) {
+      return el && !el.hidden && el.style && el.style.display === 'flex';
+    });
+    const target = modals[modals.length - 1] || visibleFallback[visibleFallback.length - 1];
+    if (!target) return;
+    target.classList.remove('open', 'show');
+    if (target.style && target.style.display === 'flex') target.style.display = 'none';
+  }
+  document.addEventListener('keydown', _closeTopOpenModal);
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', _mountAutoHeaderBtns);
   } else {

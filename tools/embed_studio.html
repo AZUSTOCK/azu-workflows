@@ -665,6 +665,7 @@ function _configJson() {
   return JSON.stringify(config || {}, null, 2) + "\n";
 }
 function ensureSaveTracker() {
+  if (typeof window.azuBindBeforeUnload === 'function' && !window._esUnloadBound) { window._esUnloadBound = true; window.azuBindBeforeUnload(() => Boolean(saveTracker && saveTracker.isDirty())); }
   if (!saveTracker && window.AzuSaveGuard) {
     saveTracker = window.AzuSaveGuard.createTracker({
       getSnapshot: _configJson,

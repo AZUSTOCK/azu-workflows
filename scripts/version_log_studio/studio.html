@@ -1015,20 +1015,118 @@ function renderPreviewToc() {
   });
 }
 
+function _measureTextareaOffsetTop(ta, charIndex) {
+  const style = window.getComputedStyle(ta);
+  const mirror = document.createElement('div');
+  mirror.setAttribute('aria-hidden', 'true');
+  mirror.style.cssText = [
+    'position:fixed',
+    'top:-99999px',
+    'left:-99999px',
+    'visibility:hidden',
+    'pointer-events:none',
+    'white-space:pre-wrap',
+    'overflow-wrap:break-word',
+    'word-wrap:break-word',
+    'box-sizing:border-box',
+    `width:${ta.clientWidth}px`,
+    `font:${style.font}`,
+    `font-family:${style.fontFamily}`,
+    `font-size:${style.fontSize}`,
+    `font-weight:${style.fontWeight}`,
+    `line-height:${style.lineHeight}`,
+    `letter-spacing:${style.letterSpacing}`,
+    `tab-size:${style.tabSize || 4}`,
+    `padding:${style.paddingTop} ${style.paddingRight} ${style.paddingBottom} ${style.paddingLeft}`,
+    'border:0',
+  ].join(';');
+  mirror.appendChild(document.createTextNode(ta.value.slice(0, charIndex)));
+  const marker = document.createElement('span');
+  marker.textContent = '\u200b';
+  mirror.appendChild(marker);
+  document.body.appendChild(mirror);
+  const y = marker.offsetTop;
+  mirror.remove();
+  return y;
+}
+
+function scrollTextareaToChar(ta, start, end = start) {
+  if (!ta) return;
+  const exactY = _measureTextareaOffsetTop(ta, start);
+  ta.focus({ preventScroll: true });
+  ta.setSelectionRange(start, end);
+  const targetTop = Math.max(0, exactY - ta.clientHeight * 0.28);
+  ta.scrollTo({ top: targetTop, behavior: 'smooth' });
+}
+
+function _jumpBlocksViewToLine(lines, lineNo) {
+  const wrap = document.getElementById('log-blocks-wrap');
+  if (!wrap) return;
+  const txt = String(lines[lineNo - 1] || '').trim();
+  const findTarget = () => {
+    if (/^#\s+/.test(txt)) return wrap.querySelector('[data-lb-role="preamble"]');
+    const m = txt.match(/^(#{2,3})\s+(.+?)\s*$/);
+    if (!m) return null;
+    const level = m[1].length;
+    const title = m[2].trim();
+    const scopeGroups = Array.from(wrap.querySelectorAll('.azu-scope-group'));
+    if (level === 2 && scopeGroups.length) {
+      return scopeGroups.find(g => (g.querySelector('.azu-scope-title-inp')?.value || '').trim() === title) || null;
+    }
+    if (level === 3 && scopeGroups.length) {
+      let parentTitle = '';
+      for (let i = lineNo - 2; i >= 0; i--) {
+        const sm = String(lines[i] || '').trim().match(/^##\s+(.+?)\s*$/);
+        if (sm) { parentTitle = sm[1].trim(); break; }
+      }
+      const scopeEl = parentTitle
+        ? scopeGroups.find(g => (g.querySelector('.azu-scope-title-inp')?.value || '').trim() === parentTitle)
+        : null;
+      if (scopeEl) {
+        const hit = Array.from(scopeEl.querySelectorAll('.lb-card[data-lb-section]')).find(
+          c => (c.dataset.lbSection || '').trim() === title
+        );
+        if (hit) return hit;
+      }
+    }
+    return Array.from(wrap.querySelectorAll('.lb-card[data-lb-section]')).find(
+      c => (c.dataset.lbSection || '').trim() === title
+    ) || null;
+  };
+  let target = findTarget();
+  if (!target) return;
+  let needRerender = false;
+  const parentScope = target.closest('.azu-scope-group.collapsed');
+  if (parentScope && parentScope.dataset.lbCollapseKey) {
+    _lbCollapsedMap[parentScope.dataset.lbCollapseKey] = false;
+    needRerender = true;
+  }
+  if (target.classList.contains('collapsed') && target.dataset.lbCollapseKey) {
+    _lbCollapsedMap[target.dataset.lbCollapseKey] = false;
+    needRerender = true;
+  }
+  if (needRerender) {
+    renderLogBlocks();
+    target = findTarget();
+    if (!target) return;
+  }
+  target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  _flashPreviewNode(target);
+}
+
 function jumpEditorToLine(lineNo) {
   const ta = document.getElementById('log-editor');
   if (!ta) return;
   const lines = ta.value.split('\n');
   const clamped = Math.max(1, Math.min(lines.length, Number(lineNo) || 1));
+  if (state.edMode === 'blocks') {
+    _jumpBlocksViewToLine(lines, clamped);
+    return;
+  }
   let start = 0;
   for (let i = 0; i < clamped - 1; i++) start += lines[i].length + 1;
   const end = start + (lines[clamped - 1] || '').length;
-  ta.focus();
-  ta.setSelectionRange(start, end);
-  const style = window.getComputedStyle(ta);
-  const lineH = parseFloat(style.lineHeight) || 21.5;
-  const targetTop = Math.max(0, (clamped - 1) * lineH - ta.clientHeight * 0.35);
-  ta.scrollTo({ top: targetTop, behavior: 'smooth' });
+  scrollTextareaToChar(ta, start, end);
 }
 
 function syncPreviewScrollToCursor() {
@@ -1599,7 +1697,7 @@ function insertOrFocusCanonicalSection(secName, targetScopeIdx = 0) {
         if (inp) inp.focus();
       } else {
         const hit = _findHeadingOffsetInRawMd(ta.value, norm, { isScoped: true, scopeIdx: spIdx });
-        if (hit) { ta.focus(); ta.setSelectionRange(hit.start, hit.end); }
+        if (hit) scrollTextareaToChar(ta, hit.start, hit.end);
       }
       return;
     }
@@ -1628,7 +1726,7 @@ function insertOrFocusCanonicalSection(secName, targetScopeIdx = 0) {
       if (inp) inp.focus();
     } else {
       const hit = _findHeadingOffsetInRawMd(ta.value, norm, { isScoped: false });
-      if (hit) { ta.focus(); ta.setSelectionRange(hit.start, hit.end); }
+      if (hit) scrollTextareaToChar(ta, hit.start, hit.end);
     }
     return;
   }
@@ -1769,6 +1867,7 @@ function renderLogBlocks(preParsedDoc = null) {
   // Preamble card (optional H1 [TAG] summary + intro)
   const preCard = document.createElement('div');
   preCard.className = 'azu-block-card lb-card';
+  preCard.dataset.lbRole = 'preamble';
   preCard.innerHTML = `<div class="azu-block-head lb-head"><span class="lb-head-left"><span>標題與前言（H1 [TAG] 摘要）</span></span><span class="lb-type-pill">Header</span></div>
     <div class="azu-block-body lb-body"><div class="azu-block-main lb-main"><textarea rows="2" placeholder="選填前言或 # [FEATURE] 本次更新摘要...">${esc(doc.preamble || '')}</textarea></div></div>`;
   const preTa = preCard.querySelector('textarea');
@@ -1787,6 +1886,8 @@ function renderLogBlocks(preParsedDoc = null) {
     const secCol = getLogSectionColor(sec.heading);
     const card = document.createElement('div');
     card.className = 'azu-block-card lb-card' + (isCollapsed ? ' collapsed' : '');
+    card.dataset.lbSection = sec.heading;
+    card.dataset.lbCollapseKey = collapseKey;
     card.style.borderLeft = `3px solid ${secCol}`;
     const styleLbl = sec.listStyle === 'bullet' ? '• 符號' : '1.2.3 編號';
     const dragHint = isScoped ? '拖曳調整 H3 小節順序（可跨分組）' : '拖曳調整 H2 小節順序';
@@ -2067,6 +2168,7 @@ function renderLogBlocks(preParsedDoc = null) {
       const spItemCnt = scope.sections.reduce((a, s) => a + s.blocks.filter(b => b.type === 'item').length, 0);
       const grp = document.createElement('div');
       grp.className = 'azu-scope-group' + (spCollapsed ? ' collapsed' : '');
+      grp.dataset.lbCollapseKey = spKey;
       const tabLbl = mapScopeTabLabel(scope.heading);
       const optHtml = presets.map(p => `<option value="${esc(p.name)}">### ${esc(p.name)}</option>`).join('');
       grp.innerHTML = `
@@ -2449,7 +2551,8 @@ function _currentLogSnapshot() {
 }
 let logSaveTracker = null;
 function _ensureLogTracker() {
-  if (!logSaveTracker && window.AzuSaveGuard) {
+  if (typeof window.azuBindBeforeUnload === 'function' && !window._vlsUnloadBound) { window._vlsUnloadBound = true; window.azuBindBeforeUnload(() => Boolean(state.dirty || (logSaveTracker && logSaveTracker.isDirty()))); }
+    if (!logSaveTracker && window.AzuSaveGuard) {
     logSaveTracker = window.AzuSaveGuard.createTracker({
       getSnapshot: _currentLogSnapshot,
       onDirtyChange: setDirty,

@@ -300,6 +300,9 @@ def _serve_project_static_page(handler, req_path: str) -> bool:
 
 def _build_project_hub_status(proj: Path) -> dict:
     cfg = _load_target_hub_config(proj)
+    local_tools = [{**t, "category": t.get("category") or "project", "is_shared": False} for t in (cfg.get("tools") or [])]
+    shared_tools = [{**t, "is_shared": True} for t in _detect_repo_builtin_tools(proj, local_tools)]
+    visible_tools, tool_layout = hub_server.apply_tool_layout([*local_tools, *shared_tools], cfg)
     return {
         "ok": True,
         "brand": cfg.get("brand") or f"{proj.name.upper()} HUB",
@@ -309,7 +312,8 @@ def _build_project_hub_status(proj: Path) -> dict:
         "is_project_hub": True,
         "has_scaffolder": (TOOLS_DIR / "tool_scaffolder.py").is_file(),
         "has_shared_lib": (TOOLS_DIR / "shared_lib.py").is_file(),
-        "tools": [*(cfg.get("tools") or []), *_detect_repo_builtin_tools(proj, cfg.get("tools") or [])],
+        "tools": visible_tools,
+        "tool_layout": tool_layout,
         "tasks": [hub_server.hub_task_snapshot(t) for t in (cfg.get("tasks") or [])],
         "guides": cfg.get("guides") or [],
         "i18n": cfg.get("i18n") if isinstance(cfg.get("i18n"), dict) else {},

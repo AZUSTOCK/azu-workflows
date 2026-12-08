@@ -137,7 +137,7 @@
         <span style="position:relative;display:inline-flex;align-items:center;"><span class="ico-svg" data-svg="search" style="position:absolute;left:10px;width:14px;height:14px;color:var(--muted);pointer-events:none;display:inline-flex;align-items:center;"></span><input id="searchInput" class="azu-input" style="width:270px;padding-left:32px;" placeholder="搜尋原文、譯文或規則…" /></span>
       </div>
     </div>
-    <div id="comparePairBar" class="tool-filter-bar" style="justify-content:space-between;background:rgba(15,23,42,.55);"><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);font-weight:600;">語言對照：</span><select id="cmpLeftLang" class="azu-input" style="width:auto;padding:4px 10px;font-size:12px;"></select><span style="color:var(--muted);font-weight:700;">⇄</span><select id="cmpRightLang" class="azu-input" style="width:auto;padding:4px 10px;font-size:12px;"></select></div><span style="font-size:11.5px;color:var(--muted);">預設替代層級：EN → ZH → JA（留空自動沿用上層）</span></div>
+    <div id="comparePairBar" class="tool-filter-bar" style="justify-content:space-between;background:var(--panel-2,var(--panel));"><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);font-weight:600;">語言對照：</span><select id="cmpLeftLang" class="azu-input" style="width:auto;padding:4px 10px;font-size:12px;"></select><span style="color:var(--muted);font-weight:700;">⇄</span><select id="cmpRightLang" class="azu-input" style="width:auto;padding:4px 10px;font-size:12px;"></select></div><span style="font-size:11.5px;color:var(--muted);">預設替代層級：EN → ZH → JA（留空自動沿用上層）</span></div>
     <div id="toolFilterBar" class="tool-filter-bar"></div>
     <div class="tbl-wrap" id="dictTblWrap">
       <table>
@@ -161,7 +161,7 @@
   <button type="button" class="azu-btn default-option" id="keepEn"><strong>Use English</strong><code id="enPreview"></code><small id="sharedEnglishHint">Use the component’s English default.</small></button>
   <div class="dialog-foot"><button type="button" class="btn-cancel-ghost" id="cancelDefault" autofocus>Cancel</button></div>
 </dialog>
-<div id="guideModal" class="azu-modal-backdrop" style="display:none;position:fixed;inset:0;background:rgba(2,6,23,.72);align-items:center;justify-content:center;z-index:9998;padding:18px;">
+<div id="guideModal" class="azu-modal-backdrop" style="display:none;position:fixed;inset:0;background:var(--overlay-bg,rgba(2,6,23,.72));align-items:center;justify-content:center;z-index:9998;padding:18px;">
   <div style="background:var(--panel);border:1px solid var(--border);border-radius:12px;max-width:820px;width:100%;max-height:84vh;display:flex;flex-direction:column;overflow:hidden;">
     <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border);">
       <div style="display:flex;align-items:center;gap:8px;">
@@ -714,6 +714,7 @@ document.addEventListener('keydown', e => {
   }
 });
 if (window.AzuSaveGuard) window.AzuSaveGuard.bindCtrlS(saveWithDiff);
+  if (typeof window.azuBindBeforeUnload === 'function') window.azuBindBeforeUnload(() => Boolean(state.tracker && state.tracker.isDirty()));
 document.addEventListener('DOMContentLoaded', loadState);
 
 function syncPolicyUi() {

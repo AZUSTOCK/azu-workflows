@@ -1261,6 +1261,18 @@
       padding: 8px 10px;
     }
     .azu-modal-body, .guide-body { padding: 14px 16px 26px; }
+  .azu-modal-sub { margin-top: 3px; font-size: 12px; color: var(--muted); }
+  .azu-modal-foot {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    border-top: 1px solid var(--border);
+    background: var(--nav-bg, var(--panel-2));
+  }
   }
 
   /* 16. Feedback, Banners, Empty States, Loading & Toast */

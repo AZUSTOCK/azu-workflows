@@ -1369,11 +1369,13 @@ def dispatch_utility_tool_post(handler, req_path: str, data: dict, *, default_ro
 def _handle_hub_get(handler, req_path: str, req_qs: dict) -> bool:
     if req_path == "/api/hub/status":
         cfg = load_hub_config()
+        visible_tools, tool_layout = _hub_server.apply_tool_layout(cfg.get("tools", []), cfg)
         handler._send_json({
             "brand": cfg.get("brand", "AZU-WORKFLOWS HUB"),
             "title": cfg.get("title", "Azu-Workflows Local Tools Hub"),
             "subtitle": cfg.get("subtitle", ""),
-            "tools": cfg.get("tools", []),
+            "tools": visible_tools,
+            "tool_layout": tool_layout,
             "tasks": [_hub_task_snapshot(t) for t in (cfg.get("tasks") or [])],
             "guides": cfg.get("guides", []),
         })

@@ -858,6 +858,7 @@
         else previewAndCreateTool();
       });
     }
+    if (typeof window.azuBindBeforeUnload === 'function') window.azuBindBeforeUnload(() => Boolean(trackingTracker && trackingTracker.isDirty()));
 
     function resetToolForm() {
       $('toolId').value = '';

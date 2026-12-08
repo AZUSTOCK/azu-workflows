@@ -257,6 +257,28 @@
       border-radius: 10px; padding: 6px; box-shadow: 0 16px 40px rgba(0,0,0,.48);
     }
     .nav-menu-wrap.open .nav-menu-dropdown { display: flex; flex-direction: column; gap: 3px; }
+    #tool-layout-modal .azu-modal { width: min(580px, 94vw); height: min(76vh, 660px); max-height: 86vh; }
+    #tool-layout-modal .azu-modal-head h3 { margin: 0; font-size: 15px; line-height: 1.35; }
+    .tl-list { display: flex; flex-direction: column; gap: 8px; }
+    #tool-layout-modal .azu-modal-foot { justify-content: space-between; }
+    .tl-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2, var(--panel)); transition: border-color .14s; }
+    .tl-row { cursor: grab; }
+    .tl-row:active { cursor: grabbing; }
+    .tl-row.is-hidden { opacity: 0.56; }
+    .tl-row.is-dragging { opacity: 0.38; border-style: dashed; }
+    .tl-row.drag-over-top { box-shadow: inset 0 2px 0 0 var(--accent); border-top-color: var(--accent); }
+    .tl-row.drag-over-bottom { box-shadow: inset 0 -2px 0 0 var(--accent); border-bottom-color: var(--accent); }
+    .tl-grip { display: inline-flex; flex-direction: column; gap: 3px; padding: 2px 4px; color: var(--muted); flex-shrink: 0; opacity: 0.65; }
+    .tl-grip::before, .tl-grip::after { content: ''; display: block; width: 10px; height: 2px; border-radius: 1px; background: currentColor; box-shadow: 0 4px 0 currentColor; }
+    .tl-row:hover .tl-grip { opacity: 1; color: var(--text); }
+    .tl-row input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
+    .tl-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .tl-name { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tl-meta { font-size: 11px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+    .tl-pill { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); color: var(--muted); }
+    .tl-pill.local { color: var(--accent); border-color: var(--accent); }
+    .tl-acts { display: flex; gap: 4px; flex-shrink: 0; }
+    .tl-acts .btn { padding: 3px 8px; font-size: 12px; min-width: 28px; }
     .nav-menu-item {
       display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: 0;
       border-radius: 7px; background: transparent; color: var(--text); font: 500 12.5px/1.2 system-ui, sans-serif;
@@ -354,6 +376,7 @@
           <div class="nav-menu-sep"></div>
           <button type="button" id="hub-theme-btn" class="nav-menu-item"><span class="ico-svg" data-svg="sun"></span><span>切換深／淺色</span></button>
           <button type="button" id="hub-palette-btn" class="nav-menu-item"><span class="ico-svg" data-svg="palette"></span><span>主題調色盤…</span></button>
+          <button type="button" id="hub-customize-tools-btn" class="nav-menu-item"><span class="ico-svg" data-svg="palette"></span><span>自訂工具順序與顯示…</span></button>
           <button type="button" id="hub-uikit-btn" class="nav-menu-item"><span class="ico-svg" data-svg="doc"></span><span>UI 元件預覽…</span></button>
           <button type="button" id="hub-check-update-btn" class="nav-menu-item"><span class="ico-svg" data-svg="refresh"></span><span>檢查版本更新</span></button>
           <button type="button" id="hub-backups-btn" class="nav-menu-item danger"><span class="ico-svg" data-svg="trash"></span><span>管理／移除本機備份…</span></button>
@@ -526,6 +549,28 @@
   <button type="button" class="nav-menu-item danger" data-tab-act="close-others"><span class="ico-svg" data-svg="trash"></span><span>關閉其他分頁</span></button>
   <button type="button" class="nav-menu-item danger" data-tab-act="close-all"><span class="ico-svg" data-svg="trash"></span><span>關閉全部已開啟工具</span></button>
 </div>
+
+  <div class="azu-modal-backdrop" id="tool-layout-modal">
+    <div class="azu-modal" role="dialog" aria-modal="true" aria-labelledby="tl-modal-title">
+      <div class="azu-modal-head">
+        <div>
+          <h3 id="tl-modal-title">自訂工具順序與顯示</h3>
+          <div class="azu-modal-sub" id="tl-modal-sub">勾選要顯示的工具並可拖曳或使用上下箭頭調整順序，儲存後寫入 hub_config.json。</div>
+        </div>
+        <button type="button" class="btn" id="tl-close-btn" aria-label="Close"><span class="ico-svg" data-svg="x"></span></button>
+      </div>
+      <div class="azu-modal-body">
+        <div class="tl-list" id="tl-list"></div>
+      </div>
+      <div class="azu-modal-foot">
+        <button type="button" class="btn" id="tl-reset-btn">恢復預設（本地優先）</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn" id="tl-cancel-btn">取消</button>
+          <button type="button" class="btn primary" id="tl-save-btn">儲存設定</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
 <script>
 const hub = {
@@ -847,14 +892,26 @@ function taskBadgeHtml(task) {
 }
 
 const _TOOL_CAT_DEFS = [
+  { key: 'project', label: '專案工具' },
   { key: 'release', label: '流程與發版' },
   { key: 'guard', label: '檢查與防護' },
   { key: 'media', label: '媒體處理' },
   { key: 'dev', label: '維護工具' },
-  { key: 'project', label: '專案工具' },
 ];
 
 const _TOOL_CAT_KEYS = new Set(_TOOL_CAT_DEFS.map(d => d.key));
+function getOrderedCatDefs() {
+  const order = Array.isArray(hub.toolLayout && hub.toolLayout.category_order) ? hub.toolLayout.category_order : [];
+  if (!order.length) return _TOOL_CAT_DEFS;
+  const byKey = new Map(_TOOL_CAT_DEFS.map(d => [d.key, d]));
+  const out = [];
+  for (const k of order) {
+    const d = byKey.get(String(k || '').toLowerCase());
+    if (d && !out.includes(d)) out.push(d);
+  }
+  for (const d of _TOOL_CAT_DEFS) if (!out.includes(d)) out.push(d);
+  return out;
+}
 function classifyToolCategory(t) {
   const explicit = String((t && t.category) || '').trim().toLowerCase();
   if (explicit && _TOOL_CAT_KEYS.has(explicit)) return explicit;
@@ -868,21 +925,25 @@ function classifyToolCategory(t) {
 }
 function groupToolsByCategory(list) {
   const grouped = new Map();
-  for (const def of _TOOL_CAT_DEFS) grouped.set(def.key, []);
+  for (const def of getOrderedCatDefs()) grouped.set(def.key, []);
   for (const t of (Array.isArray(list) ? list : [])) grouped.get(classifyToolCategory(t)).push(t);
   return grouped;
 }
 function normalizeGroupedToolOrder(rawTools) {
   const list = Array.isArray(rawTools) ? rawTools : [];
   if (!list.length) return [];
+  const customOrd = Array.isArray(hub.toolLayout && hub.toolLayout.tool_order) ? hub.toolLayout.tool_order : [];
+  if (customOrd.length) {
+    return list.map((t, idx) => ({ ...t, num: String(idx + 1) }));
+  }
   const grouped = groupToolsByCategory(list);
   const ordered = [];
-  for (const def of _TOOL_CAT_DEFS) ordered.push(...grouped.get(def.key));
+  for (const def of getOrderedCatDefs()) ordered.push(...grouped.get(def.key));
   return ordered.map((t, idx) => ({ ...t, num: String(idx + 1) }));
 }
 function getVisibleToolList() {
   const grouped = groupToolsByCategory(hub.tools);
-  const nonEmpty = _TOOL_CAT_DEFS.filter(d => (grouped.get(d.key) || []).length > 0);
+  const nonEmpty = getOrderedCatDefs().filter(d => (grouped.get(d.key) || []).length > 0);
   if (hub.activeToolCat !== 'all' && nonEmpty.some(d => d.key === hub.activeToolCat)) {
     return grouped.get(hub.activeToolCat) || [];
   }
@@ -933,7 +994,7 @@ function renderHomeGrids() {
   tGrid.innerHTML = '';
 
   const grouped = groupToolsByCategory(hub.tools);
-  const nonEmpty = _TOOL_CAT_DEFS.filter(d => (grouped.get(d.key) || []).length > 0);
+  const nonEmpty = getOrderedCatDefs().filter(d => (grouped.get(d.key) || []).length > 0);
   if (hub.activeToolCat !== 'all' && !nonEmpty.some(d => d.key === hub.activeToolCat)) {
     hub.activeToolCat = 'all';
   }
@@ -1508,6 +1569,7 @@ async function initHub() {
 
   const st = await api('/api/hub/status');
   hub.brand = st.brand || hub.brand;
+  hub.toolLayout = st.tool_layout || { tool_order: [], hidden_tools: [], category_order: [], all_tools: [] };
   hub.tools = normalizeGroupedToolOrder(st.tools || []);
   hub.tasks = (st.tasks || []).map((tk, idx) => ({ ...tk, num: String(hub.tools.length + idx + 1) }));
   hub.guides = st.guides || [];
@@ -3221,6 +3283,137 @@ initHub();
   });
 })();
 </script>
-<script>document.getElementById('hub-uikit-btn')?.addEventListener('click', () => { document.getElementById('nav-menu-wrap')?.classList.remove('open'); window.open('/ui-kit', '_blank'); });</script>
+<script>document.getElementById('hub-uikit-btn')?.addEventListener('click', () => { document.getElementById('nav-menu-wrap')?.classList.remove('open'); window.open('/ui-kit', '_blank'); });
+/* ── Customize Tools Order & Visibility Modal ── */
+(function initToolLayoutModal() {
+  const modal = document.getElementById('tool-layout-modal');
+  const listEl = document.getElementById('tl-list');
+  const openBtn = document.getElementById('hub-customize-tools-btn');
+  const closeBtn = document.getElementById('tl-close-btn');
+  const cancelBtn = document.getElementById('tl-cancel-btn');
+  const saveBtn = document.getElementById('tl-save-btn');
+  const resetBtn = document.getElementById('tl-reset-btn');
+  if (!modal || !listEl || !openBtn) return;
+
+  let draft = [];
+  let dragFromIdx = -1;
+
+  function clearDropHints() {
+    listEl.querySelectorAll('.tl-row').forEach((r) => r.classList.remove('drag-over-top', 'drag-over-bottom', 'is-dragging'));
+  }
+
+  function renderDraft() {
+    listEl.innerHTML = draft.map((it, i) => `
+      <div class="tl-row${it.hidden ? ' is-hidden' : ''}" data-tl-idx="${i}" draggable="true">
+        <span class="tl-grip" aria-hidden="true"></span>
+        <input type="checkbox" data-tl-chk="${i}" ${it.hidden ? '' : 'checked'} aria-label="${esc(it.name)}" />
+        <div class="tl-info">
+          <div class="tl-name">${esc(it.name)}</div>
+          <div class="tl-meta">
+            <span class="tl-pill${it.is_shared ? '' : ' local'}">${it.is_shared ? '共用工具' : '本地工具'}</span>
+            <span>${esc(it.tag || it.category || '')}</span>
+          </div>
+        </div>
+        <div class="tl-acts">
+          <button type="button" class="btn" data-tl-up="${i}" ${i === 0 ? 'disabled' : ''} title="上移">↑</button>
+          <button type="button" class="btn" data-tl-dn="${i}" ${i === draft.length - 1 ? 'disabled' : ''} title="下移">↓</button>
+        </div>
+      </div>`).join('');
+    listEl.querySelectorAll('[data-tl-chk]').forEach((chk) => {
+      chk.onchange = () => { draft[Number(chk.dataset.tlChk)].hidden = !chk.checked; renderDraft(); };
+    });
+    listEl.querySelectorAll('[data-tl-up]').forEach((b) => {
+      b.onclick = () => {
+        const i = Number(b.dataset.tlUp);
+        if (i > 0) { [draft[i - 1], draft[i]] = [draft[i], draft[i - 1]]; renderDraft(); }
+      };
+    });
+    listEl.querySelectorAll('[data-tl-dn]').forEach((b) => {
+      b.onclick = () => {
+        const i = Number(b.dataset.tlDn);
+        if (i < draft.length - 1) { [draft[i], draft[i + 1]] = [draft[i + 1], draft[i]]; renderDraft(); }
+      };
+    });
+    listEl.querySelectorAll('.tl-row').forEach((row) => {
+      row.addEventListener('dragstart', (e) => {
+        if (e.target && e.target.closest('button, input')) { e.preventDefault(); return; }
+        dragFromIdx = Number(row.dataset.tlIdx);
+        row.classList.add('is-dragging');
+        if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(dragFromIdx)); }
+      });
+      row.addEventListener('dragover', (e) => {
+        if (dragFromIdx < 0) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        const rect = row.getBoundingClientRect();
+        const isTop = (e.clientY - rect.top) < rect.height / 2;
+        clearDropHints();
+        const srcRow = listEl.querySelector(`.tl-row[data-tl-idx="${dragFromIdx}"]`);
+        if (srcRow) srcRow.classList.add('is-dragging');
+        row.classList.add(isTop ? 'drag-over-top' : 'drag-over-bottom');
+      });
+      row.addEventListener('drop', (e) => {
+        e.preventDefault();
+        if (dragFromIdx < 0) return;
+        const targetIdx = Number(row.dataset.tlIdx);
+        const rect = row.getBoundingClientRect();
+        const insertAfter = (e.clientY - rect.top) >= rect.height / 2;
+        let dest = insertAfter ? targetIdx + 1 : targetIdx;
+        if (dragFromIdx < dest) dest -= 1;
+        if (dest !== dragFromIdx && dest >= 0 && dest < draft.length) {
+          const [moved] = draft.splice(dragFromIdx, 1);
+          draft.splice(dest, 0, moved);
+        }
+        dragFromIdx = -1;
+        renderDraft();
+      });
+      row.addEventListener('dragend', () => { dragFromIdx = -1; clearDropHints(); });
+    });
+  }
+
+  function closeModal() { modal.classList.remove('open'); }
+
+  async function applyAndReload(payload, toastMsg) {
+    try {
+      const res = await api('/api/hub/tool-layout', { method: 'POST', body: JSON.stringify(payload) });
+      if (!res || !res.ok) throw new Error((res && res.error) || 'Failed to save tool layout');
+      const st = await api('/api/hub/status');
+      hub.toolLayout = st.tool_layout || { tool_order: [], hidden_tools: [], category_order: [], all_tools: [] };
+      hub.tools = normalizeGroupedToolOrder(st.tools || []);
+      hub.tasks = (st.tasks || []).map((tk, idx) => ({ ...tk, num: String(hub.tools.length + idx + 1) }));
+      renderQuickBar();
+      renderHomeGrids();
+      updateHubTabBadges();
+      closeModal();
+      hubToast(toastMsg);
+    } catch (err) {
+      hubToast((err && err.message) || '儲存工具設定失敗', true);
+    }
+  }
+
+  openBtn.onclick = () => {
+    const navWrap = document.getElementById('nav-menu-wrap');
+    if (navWrap) navWrap.classList.remove('open');
+    const src = (hub.toolLayout && Array.isArray(hub.toolLayout.all_tools) && hub.toolLayout.all_tools.length)
+      ? hub.toolLayout.all_tools
+      : hub.tools.map((t) => ({ id: t.id, name: t.name, tag: t.tag, category: classifyToolCategory(t), is_shared: Boolean(t.is_shared), hidden: false }));
+    draft = src.map((x) => ({ ...x }));
+    renderDraft();
+    modal.classList.add('open');
+  };
+  closeBtn.onclick = closeModal;
+  cancelBtn.onclick = closeModal;
+  modal.onclick = (e) => { if (e.target === modal) closeModal(); };
+  saveBtn.onclick = () => {
+    const tool_order = draft.map((x) => x.id);
+    const hidden_tools = draft.filter((x) => x.hidden).map((x) => x.id);
+    applyAndReload({ tool_order, hidden_tools }, '已儲存工具順序與顯示設定至 hub_config.json');
+  };
+  resetBtn.onclick = () => {
+    applyAndReload({ reset: true }, '已恢復預設工具順序（本地優先）');
+  };
+})();
+
+</script>
 </body>
 </html>

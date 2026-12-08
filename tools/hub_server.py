@@ -1124,6 +1124,85 @@ def build_hub_version_targets(cfg: dict, hub_paths: list[str]) -> dict[str, list
     return targets
 
 
+DEFAULT_CATEGORY_ORDER = ["project", "release", "guard", "media", "dev"]
+
+
+def apply_tool_layout(all_tools: list[dict], cfg: dict) -> tuple[list[dict], dict]:
+    """Filter hidden tools and apply tool_order / category_order from hub_config.json."""
+    tool_order = [str(x).strip() for x in (cfg.get("tool_order") or []) if str(x).strip()]
+    hidden_raw = [str(x).strip() for x in (cfg.get("hidden_tools") or []) if str(x).strip()]
+    excl_raw = [str(x).strip() for x in (cfg.get("exclude_shared_tools") or []) if str(x).strip()]
+    cat_order = [str(x).strip().lower() for x in (cfg.get("category_order") or []) if str(x).strip()]
+    if not cat_order:
+        cat_order = list(DEFAULT_CATEGORY_ORDER)
+
+    hidden_set = set(hidden_raw) | set(excl_raw)
+    order_idx = {tid: i for i, tid in enumerate(tool_order)}
+
+    def _sort_key(item: tuple[int, dict]) -> tuple[int, int, int]:
+        orig_i, t = item
+        tid = str(t.get("id") or "")
+        if tid in order_idx:
+            return (0, order_idx[tid], orig_i)
+        cat = str(t.get("category") or "project").strip().lower()
+        c_rank = cat_order.index(cat) if cat in cat_order else len(cat_order)
+        return (1, c_rank, orig_i)
+
+    ordered_all = [t for _, t in sorted(enumerate(all_tools), key=_sort_key)]
+    visible = [t for t in ordered_all if str(t.get("id") or "") not in hidden_set]
+    meta_tools = [
+        {
+            "id": str(t.get("id") or ""),
+            "name": str(t.get("name") or t.get("id") or ""),
+            "tag": str(t.get("tag") or ""),
+            "category": str(t.get("category") or "project"),
+            "is_shared": bool(t.get("is_shared", False)),
+            "hidden": str(t.get("id") or "") in hidden_set,
+        }
+        for t in ordered_all
+    ]
+    layout = {
+        "tool_order": tool_order,
+        "hidden_tools": sorted(hidden_set),
+        "category_order": cat_order,
+        "all_tools": meta_tools,
+    }
+    return visible, layout
+
+
+def save_hub_tool_layout(config_path: Path, body: dict) -> dict:
+    """Persist tool_order / hidden_tools / category_order to tools/hub_config.json."""
+    cfg = {}
+    if config_path.is_file():
+        cfg = json.loads(config_path.read_text(encoding="utf-8-sig"))
+    if body.get("reset"):
+        cfg.pop("tool_order", None)
+        cfg.pop("hidden_tools", None)
+        cfg.pop("exclude_shared_tools", None)
+        cfg["category_order"] = list(DEFAULT_CATEGORY_ORDER)
+    else:
+        if isinstance(body.get("tool_order"), list):
+            clean_ord = [str(x).strip() for x in body["tool_order"] if str(x).strip()]
+            if clean_ord:
+                cfg["tool_order"] = clean_ord
+            else:
+                cfg.pop("tool_order", None)
+        if isinstance(body.get("hidden_tools"), list):
+            clean_hid = sorted({str(x).strip() for x in body["hidden_tools"] if str(x).strip()})
+            if clean_hid:
+                cfg["hidden_tools"] = clean_hid
+            else:
+                cfg.pop("hidden_tools", None)
+            cfg.pop("exclude_shared_tools", None)
+        if isinstance(body.get("category_order"), list):
+            clean_cat = [str(x).strip().lower() for x in body["category_order"] if str(x).strip()]
+            if clean_cat:
+                cfg["category_order"] = clean_cat
+    from tools import atomic_io
+    atomic_io.atomic_write_json(config_path, cfg, indent=2)
+    return {"ok": True, "config_path": str(config_path)}
+
+
 def dispatch_common_hub_get(
     handler,
     req_path: str,
@@ -1208,6 +1287,10 @@ def dispatch_common_hub_post(
         if req_path == "/api/hub/set-python":
             exe = str(body.get("python_executable") or "")
             tool_runtime.send_json(handler, set_project_python_override(root_dir, exe))
+            return True
+        if req_path == "/api/hub/tool-layout":
+            cfg_p = config_path or (Path(root_dir) / "tools" / "hub_config.json" if Path(root_dir).resolve() != ROOT_DIR.resolve() else HUB_CONFIG_PATH)
+            tool_runtime.send_json(handler, save_hub_tool_layout(cfg_p, body))
             return True
     except Exception as exc:
         tool_runtime.send_json(handler, {"ok": False, "error": str(exc)}, status=400)
