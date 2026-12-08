@@ -34,6 +34,10 @@ on:
         description: "Optional release tag override for verifying distribution version (e.g. from log-release output)."
         type: string
         default: ""
+      smoke_import:
+        description: "Install the built wheel into a clean temp venv and verify import outside the source tree."
+        type: boolean
+        default: false
     outputs:
       environment_name:
         description: "Environment for the caller's publish job."
@@ -89,6 +93,16 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name }}
           PACKAGE_NAME: ${{ inputs.package_name }}
         run: python -I "$GITHUB_WORKSPACE/shared-workflows/scripts/verify_distributions.py" "$RUNNER_TEMP/release-dists"
+      - name: Post-build wheel smoke import
+        if: inputs.smoke_import
+        working-directory: ${{ runner.temp }}
+        env:
+          PACKAGE_NAME: ${{ inputs.package_name }}
+        run: |
+          rm -rf "$RUNNER_TEMP/smoke-venv"
+          python -m venv "$RUNNER_TEMP/smoke-venv"
+          "$RUNNER_TEMP/smoke-venv/bin/python" -m pip install --quiet "$RUNNER_TEMP/release-dists/"*.whl
+          "$RUNNER_TEMP/smoke-venv/bin/python" -c "import importlib, os; m = importlib.import_module(os.environ['PACKAGE_NAME']); print('Smoke import OK:', m.__name__, getattr(m, '__version__', ''))"
       - name: Store verified distributions
         uses: actions/upload-artifact@v4
         with:

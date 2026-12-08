@@ -2,13 +2,17 @@
 
 > Language: **English** | [繁體中文](GUIDE.zh-Hant.md)
 
-This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embed Studio**, **Version & Log Studio**, **EXIF Inspector**, and **Text & Encoding Inspector**.
+This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embed Studio**, **Version & Log Studio**, **EXIF Inspector**, **Text & Encoding Inspector**, **Image Crop & Resize Tool**, **WebP Batch Converter**, and **Repository Guard**.
 
-## 1. Launch, Auto-Stop & Language Switching
+## 1. Launch, Auto-Stop, Updates & Language Switching
 
-- **Recommended Entry**: Double-click `azu_hub.bat` (or run `python -m tools.project_hub`) to open all tools in one unified top bar (`Menu` → `Language` switches between English and Traditional Chinese live without reload).
-- **Direct Launchers**: `init_workflow.bat`, `embed_studio.bat`, and `azu_version_log.bat` open their respective tools directly.
+- **Windows (Recommended)**: Double-click `azu_hub.bat` to open all tools in one unified top bar (`Menu` → `Language` switches between English and Traditional Chinese live without reload).
+- **macOS / Linux**: Run `./azu_hub.sh` (if needed, run `chmod +x *.sh` once). Direct launchers are `./init_workflow.sh`, `./embed_studio.sh`, and `./azu_version_log.sh`.
+- **Windows Direct Launchers**: `init_workflow.bat`, `embed_studio.bat`, and `azu_version_log.bat` open their respective tools directly.
+- **Single-Repo Project Hub**: Run `python -m tools.project_hub --root <repo_dir>` to launch a Hub locked to one repository (automatically mounts Version Log / Discord Studio when enabled, plus all 5 utility tools: EXIF, Text Inspector, Repository Guard, Image Tool, and WebP Converter).
 - **Auto-Stop**: Closing the browser tab (or pressing `Ctrl+C` in the terminal) automatically stops the local server after ~2 seconds. Switching tabs or refreshing (`F5`) keeps the server running.
+- **Check for Updates**: Offline-first by default. Open `Menu` → **Check for Updates** (or click the version pill → **Check Updates**) to query GitHub `releases/latest` on demand.
+- **Optional Dependencies**: Core tools run on Python 3.9+ stdlib only. For WebP batch conversion or colored test tables, run `pip install -r requirements-optional.txt` (`Pillow`, `azucout`).
 
 ## 2. Hub Keyboard Navigation
 
@@ -16,30 +20,66 @@ This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embe
 | :--- | :--- |
 | `1`–`9` / `0` | Select a tool/command card (`Enter` to open/run, `Shift+Enter` to stop) |
 | `Ctrl+K` or `/` | Open Quick Jump palette across tools, CLI commands, and guides (`Esc` to close) |
-| `↑` `↓` `←` `→` | Navigate between top nav bar, tabs, and cards |
+| `↑` `↓` `←` `→` | Navigate between top nav bar, tabs, and cards (empty tabs are hidden automatically) |
+| `[` / `]` | Cycle visible Hub tabs |
 | `Shift+Esc` | Return focus from a tool iframe back to the Hub |
 
 ## 3. Core Tools Overview
 
-### Workflow Setup Wizard (`init_workflow.bat`)
+### Workflow Setup Wizard (`init_workflow.bat` / `init_workflow.sh`)
 - Select any local repository folder to auto-detect existing `.github/workflows/*.yml`.
-- Configure `reusable-log-release`, `reusable-discord-release`, `reusable-pages-deploy`, and `reusable-pypi-publish`.
-- Supports per-repo Discord links (`site_url`, `banner_url`, `thumbnail_url`, `docs_url`, `changelog_url`, `mention_role_id`) and **per-repo author override** (`author_mode`: follow default / `actor` / `owner` / `custom` / `release`, plus `author_name`, `author_url`, `author_icon_url`).
-- Includes collapsible, drag-resizable YAML + live Discord Embed preview.
+- Configure `reusable-log-release`, `reusable-discord-release`, `reusable-pages-deploy`, `reusable-pypi-publish`, and `reusable-python-ci` (with inspection gates for `text_inspector`, `repo_guard`, `forbid_ori`, and custom `forbid_patterns`).
+- Supports per-repo Discord links (`site_url`, `banner_url`, `thumbnail_url`, `docs_url`, `changelog_url`, `mention_role_id`), `owner_repo`, `default_branch`, `title_format`, `require_ci`, and **per-repo author override** (`author_mode`: follow default / `actor` / `owner` / `custom` / `release`).
+- Includes collapsible, drag-resizable YAML + live Discord Embed preview, diff-gated saving, backups, and rollback.
 
-### Discord Embed Studio (`embed_studio.bat`)
+### Discord Embed Studio (`embed_studio.bat` / `embed_studio.sh`)
 - Edits shared `scripts/discord_embed_config.json` (status colors, layout labels, mention tags).
 - Supports **Pre-release styling** (`prerelease_title_suffix`, `prerelease_color`, `prerelease_footer_template`, `suppress_mention_on_prerelease`, `skip_prerelease`) and **global default `author_mode`**.
 - Every save opens a diff confirmation dialog and creates an automatic timestamped backup.
 
-### Version & Log Studio (`azu_version_log.bat`)
+### Version & Log Studio (`azu_version_log.bat` / `azu_version_log.sh`)
 - Unified 4-tab workspace: **Logs**, **Tracking**, **Embed Style**, and **Workflow Setup** (locked to the active repo).
 - Edit `logs/**/detail.json` (`status`, `date`, `version` override, `hidden` draft flag, `description`, `discord_description`, custom keys) and `update.md` with live Markdown + collapsible Discord Release preview.
 - When `hidden: true` or `no_track: true` is enabled, a warning badge confirms GitHub Release & Discord notifications will be skipped.
 - Supports 3- and 4-segment versions (`U1.0.1` → `U1.0.1.1`) and dynamic bridge auto-detection (`../azu-workflows`).
 
 ### EXIF Inspector
-- Inspect image metadata locally, browse any folder via **Choose Folder**, filter results by path/filename, and strip EXIF cleanly.
+- Inspect JPEG / PNG / WebP / SVG metadata (`EXIF`, `GPS`, `XMP`, `XPAuthor` / `XPComment` copyright tags) locally, filter by path/filename, and strip metadata cleanly with optional copyright preservation and automatic backup.
 
 ### Text & Encoding Inspector
-- Scan local repos via Hub (`[7]`) or CLI (`python -m tools.text_inspector <dir> [--fix]`) for NUL bytes, mixed UTF-16, `U+FFFD` mojibake, BOM, invisible characters, JSON syntax, and unclosed Markdown fences with automatic backup before fixing.
+- Scan local repos via Hub or CLI (`python -m tools.text_inspector <dir> [--fix]`) for NUL bytes, mixed UTF-16, `U+FFFD` mojibake, BOM, invisible characters, JSON syntax, broken local Markdown links, and unclosed fences with automatic backup before fixing.
+
+### Image Crop & Resize Tool
+- Pure offline in-browser image cropping, aspect-ratio locking, proportional resizing, safe margins, drag-and-drop batch support, JSON preset import/export, and PNG / JPEG / WebP export.
+- Standalone launch: `python -m tools.image_tool`.
+
+### WebP Batch Converter
+- Multi-core batch PNG / JPG / JPEG → WebP converter (requires optional `Pillow` from `requirements-optional.txt`).
+- Automatically skips `*_ori.*` original media files, optionally embeds copyright EXIF, and backs up overwritten files under `.azu-backups/`.
+- CLI / GUI: `python -m tools.webp_converter <dir> [--scan-only] [--gui]`.
+
+### Repository Guard
+- Read-only scanner (Hub or CLI `python -m tools.repo_guard <dir> [--gui]`) that flags tracked backups, local state files, `.env` / private keys, suspected secrets (without exposing values), and oversized files.
+- Supports **customizable, inline-editable multi-pattern forbidden filename/original-media rules** (e.g. `*_ori.*`, `*_raw.*`, `*.psd`, `originals/`), plus quick preset pills.
+- Share rules across GUI, CLI, and CI by saving **`.repo_guard.json`** into the target repository (CLI merges it automatically unless `--no-config` is passed).
+- Includes one-click **Write to `.gitignore`** (with diff preview, deduplication, and backup) and batch or per-row **`git rm --cached`** command copy (untracks from Git without deleting local files).
+
+### Shared Library
+- Dedicated 3-tab manager (**Catalog**, **Attach Project**, **Updates**) for distributing zero-reverse-dependency Python/JS utility modules (`atomic_io`, `json_utils`, `build_cache`, `markdown_code`, `path_utils`, `azu_bridge_template`, `markdown.js`, `diff_ui.js`, and utility tools).
+- Supports three consumption modes: **`bridge`** (drop-in `azu_bridge.py` dynamic isolated loading), **`vendor`** (direct file/ZIP download with schema v2 `manifest.json`), and **`hybrid`** (local dynamic bridge first with vendored offline fallback).
+- Supports custom `path_map` mappings, local-modification detection, `orphaned_files` warnings with backup-first cleanup (`.azu-backups/shared_lib_*`), and batch sync that preserves per-repo `packs` while skipping pure `bridge` repos.
+- CLI / GUI: `python -m tools.shared_lib [catalog | download <ids> -o <out> | inspect <dir> | sync <dir> [--dry-run] [--remove-orphans]]`.
+
+## 4. Workflow Extensions & Release Bundle Controls
+
+- **Release Assets & `.gitattributes` Control** (`init_workflow` Step 3 -> *Release Assets & .gitattributes Bundle Control*):
+  - Manage `.gitattributes` `export-ignore` rules inside a marked block (preserving existing EOL settings) and preview kept vs. excluded files via **Preview exported / excluded files**.
+  - Existing hand-written `.gitattributes` rules and built-in `scripts/build_release_bundle.py` constants are **auto-imported** as reference rules when selecting or loading a repository, staying unmanaged until explicitly checked so tracked repos are never falsely marked outdated.
+  - Generate **`.release_bundle.json`** for generic Release ZIP packaging (`zip_name`, `include_paths`, `exclude_globs`, `wrap_root_dir`, `version_json`, `sha256`), attach extra `asset_files` globs, append `generate_release_notes`, emit **`SHA256SUMS.txt`**, or pass **`tag_override`** on `workflow_dispatch` to rebuild/re-upload assets for a specific tag.
+- **GitHub Pages Gates** (`reusable-pages-deploy.yml`):
+  - Optional `dry_run` preview mode, **`site_health_check`** (checks `index.html`, `404.html`, `CNAME`, `robots.txt`, `sitemap.xml`, file count, total size, and top 5 largest files into `$GITHUB_STEP_SUMMARY`), `required_site_files`, EXIF/GPS gate (`check_exif` / `strict_exif` — preserves copyright-only `Artist`/`Copyright` tags by default), and large un-converted image gate (`check_webp` / `webp_warn_kb` / `strict_webp`, excluding `publish_dir` from double-counting).
+- **Python CI & PyPI** (`reusable-python-ci.yml` / `reusable-pypi-publish.yml`):
+  - Supports `python_versions` and `os_list` matrices (cross-platform `compileall` exclude regex), configurable `timeout_minutes`, `paths-ignore`, optional `run_ruff` / `run_pip_audit`, isolated-venv wheel **`smoke_import`**, and manual **`TestPyPI`** preview publish (`publish-testpypi` job, `testpypi` environment).
+- **Discord Notifications & Alerts** (`reusable-discord-release.yml` & `scripts/discord_notify_event.py`):
+  - Route pre-releases automatically via optional **`PRERELEASE_DISCORD_WEBHOOK`**, post into existing threads (`thread_id`) or Forum channels (`thread_name`), send silent notifications (`suppress_notifications` or `silent_tags`, Discord `flags: 4096`), and auto-attach Release asset lists (`include_assets`).
+  - Enable `alert_on_failure` with **`ALERT_DISCORD_WEBHOOK`** for CI/Pages failure alerts, and `notify_pages_deploy` with `DISCORD_WEBHOOK` to post the live Pages URL after deploy.

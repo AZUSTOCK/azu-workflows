@@ -31,7 +31,11 @@ permissions:
   contents: write
 
 jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
   log-release:
+    needs: [verify]
     uses: ./.github/workflows/reusable-log-release.yml
     with:
       logs_dir: "logs"
@@ -79,9 +83,9 @@ jobs:
       (github.event_name == 'workflow_dispatch' && inputs.send_discord == true))
     uses: ./.github/workflows/reusable-discord-release.yml
     with:
-      tag: ${{ needs.log-release.outputs.tag }}
       site_url: "https://github.com/AZUSTOCK/azu-workflows"
       author_mode: "owner"
+      tag: ${{ needs.log-release.outputs.tag }}
       send: true
     secrets:
       DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}

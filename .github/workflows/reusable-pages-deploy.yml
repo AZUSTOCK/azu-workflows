@@ -52,6 +52,11 @@ on:
         required: false
         type: boolean
         default: false
+      dry_run:
+        description: "Run build and checks without deploying to GitHub Pages (preview/check mode)"
+        required: false
+        type: boolean
+        default: false
       cache_paths:
         description: "Optional newline-separated paths to cache between builds (e.g. api/\ntools/.cache/)"
         required: false
@@ -62,9 +67,114 @@ on:
         required: false
         type: string
         default: "pages-build"
+      check_text_encoding:
+        description: "Run azu-workflows text_inspector gate when python_version is set"
+        required: false
+        type: boolean
+        default: true
+      strict_text_warnings:
+        description: "Fail build on text_inspector warnings (BOM, control chars, broken local Markdown links)"
+        required: false
+        type: boolean
+        default: false
+      check_repo_guard:
+        description: "Run azu-workflows repo_guard gate when python_version is set"
+        required: false
+        type: boolean
+        default: true
+      forbid_ori:
+        description: "Also fail repo_guard when *_ori.* original media files are tracked"
+        required: false
+        type: boolean
+        default: false
+      forbid_patterns:
+        description: "Optional comma- or newline-separated custom forbidden filename/path globs for repo_guard"
+        required: false
+        type: string
+        default: ""
+      check_exif:
+        description: "Scan repository images for EXIF/GPS metadata via exif_inspector"
+        required: false
+        type: boolean
+        default: false
+      strict_exif:
+        description: "Fail build when EXIF/GPS metadata is found (requires check_exif)"
+        required: false
+        type: boolean
+        default: false
+      check_webp:
+        description: "Warn on large un-converted PNG/JPG images via webp_converter"
+        required: false
+        type: boolean
+        default: false
+      webp_warn_kb:
+        description: "Image size threshold in KiB for check_webp warnings"
+        required: false
+        type: number
+        default: 500
+      strict_webp:
+        description: "Fail build when pending images meet webp_warn_kb (requires check_webp)"
+        required: false
+        type: boolean
+        default: false
+      site_health_check:
+        description: "Inspect publish_dir (index.html, 404.html, CNAME, robots.txt, sitemap.xml, feed.xml, size summary)"
+        required: false
+        type: boolean
+        default: false
+      required_site_files:
+        description: "Optional comma- or newline-separated filenames required inside publish_dir"
+        required: false
+        type: string
+        default: ""
+      size_baseline_json:
+        description: "Optional baseline snapshot JSON path to compare publish_dir size against"
+        required: false
+        type: string
+        default: ""
+      size_snapshot_out:
+        description: "Optional output path to save current publish_dir size snapshot JSON"
+        required: false
+        type: string
+        default: ""
+      size_warn_kb:
+        description: "Warn when publish_dir total growth >= KiB (0 disables; default 500)"
+        required: false
+        type: number
+        default: 500
+      size_warn_pct:
+        description: "Warn when publish_dir total growth >= percent (0 disables; default 20)"
+        required: false
+        type: number
+        default: 20
+      strict_size_diff:
+        description: "Fail build when publish_dir size growth exceeds size_warn_kb or size_warn_pct"
+        required: false
+        type: boolean
+        default: false
+      notify_pages_deploy:
+        description: "Send Discord notification with live URL when Pages deployment succeeds"
+        required: false
+        type: boolean
+        default: false
+      alert_on_failure:
+        description: "Send Discord failure alert via ALERT_DISCORD_WEBHOOK when build or deploy fails"
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      page_url:
+        description: "Deployed GitHub Pages live URL"
+        value: ${{ jobs.deploy.outputs.page_url }}
     secrets:
       GH_SYNC_TOKEN:
         description: "Optional token exposed to build_command for cross-repo sync"
+        required: false
+      ALERT_DISCORD_WEBHOOK:
+        description: "Optional Discord webhook URL notified if build or deploy fails"
+        required: false
+      DISCORD_WEBHOOK:
+        description: "Optional Discord webhook URL notified when notify_pages_deploy is true"
         required: false
 
 concurrency:
@@ -84,6 +194,9 @@ jobs:
       actions: read
     outputs:
       should_deploy: ${{ steps.gate.outputs.should_deploy }}
+      file_count: ${{ steps.health.outputs.file_count || '' }}
+      total_size: ${{ steps.health.outputs.total_size || '' }}
+      size_delta: ${{ steps.health.outputs.size_delta || '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -95,8 +208,11 @@ jobs:
         env:
           DEPLOY_BRANCH: ${{ inputs.deploy_branch }}
           FORCE_DEPLOY: ${{ inputs.force_deploy }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          if [ "${{ github.ref }}" = "refs/heads/${DEPLOY_BRANCH}" ] && { [ "${{ github.event_name }}" = "push" ] || [ "${FORCE_DEPLOY}" = "true" ]; }; then
+          if [ "${DRY_RUN}" = "true" ]; then
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.ref }}" = "refs/heads/${DEPLOY_BRANCH}" ] && { [ "${{ github.event_name }}" = "push" ] || [ "${FORCE_DEPLOY}" = "true" ]; }; then
             echo "should_deploy=true" >> "$GITHUB_OUTPUT"
           else
             echo "should_deploy=false" >> "$GITHUB_OUTPUT"
@@ -107,6 +223,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: ${{ inputs.python_version }}
+          cache: ${{ inputs.requirements_file != '' && 'pip' || '' }}
+          cache-dependency-path: ${{ inputs.requirements_file }}
 
       - name: Set up Node.js
         if: inputs.node_version != ''
@@ -127,6 +245,41 @@ jobs:
         if: inputs.requirements_file != ''
         run: pip install -r "${{ inputs.requirements_file }}"
 
+      - name: Checkout shared inspector tools
+        if: (inputs.check_text_encoding || inputs.check_repo_guard || inputs.check_exif || inputs.check_webp || inputs.site_health_check || inputs.required_site_files != '' || inputs.size_baseline_json != '' || inputs.size_snapshot_out != '') && inputs.python_version != ''
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .azu-shared-workflows
+          sparse-checkout: |
+            tools
+            scripts
+          persist-credentials: false
+
+      - name: Run shared inspection gates
+        if: (inputs.check_text_encoding || inputs.check_repo_guard) && inputs.python_version != ''
+        env:
+          CHECK_TEXT: ${{ inputs.check_text_encoding }}
+          STRICT_WARN: ${{ inputs.strict_text_warnings }}
+          CHECK_GUARD: ${{ inputs.check_repo_guard }}
+          FORBID_ORI: ${{ inputs.forbid_ori }}
+          FORBID_PATTERNS: ${{ inputs.forbid_patterns }}
+        run: |
+          if [ "${CHECK_TEXT}" = "true" ]; then
+            if [ "${STRICT_WARN}" = "true" ]; then
+              python .azu-shared-workflows/tools/text_inspector.py . --strict-warn
+            else
+              python .azu-shared-workflows/tools/text_inspector.py .
+            fi
+          fi
+          if [ "${CHECK_GUARD}" = "true" ]; then
+            guard_args=(.)
+            if [ "${FORBID_ORI}" = "true" ]; then guard_args+=(--forbid-ori); fi
+            if [ -n "${FORBID_PATTERNS}" ]; then guard_args+=(--forbid-pattern "${FORBID_PATTERNS}"); fi
+            python .azu-shared-workflows/tools/repo_guard.py "${guard_args[@]}"
+          fi
+
       - name: Run tests
         if: inputs.test_command != ''
         run: ${{ inputs.test_command }}
@@ -137,6 +290,43 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_SYNC_TOKEN: ${{ secrets.GH_SYNC_TOKEN }}
         run: ${{ inputs.build_command }}
+
+      - name: Run site health, EXIF and WebP checks
+        id: health
+        if: (inputs.site_health_check || inputs.required_site_files != '' || inputs.size_baseline_json != '' || inputs.size_snapshot_out != '' || inputs.check_exif || inputs.check_webp) && inputs.python_version != ''
+        env:
+          PUBLISH_DIR: ${{ inputs.publish_dir }}
+          SITE_HEALTH: ${{ inputs.site_health_check }}
+          REQUIRED_FILES: ${{ inputs.required_site_files }}
+          SIZE_BASELINE_JSON: ${{ inputs.size_baseline_json }}
+          SIZE_SNAPSHOT_OUT: ${{ inputs.size_snapshot_out }}
+          SIZE_WARN_KB: ${{ inputs.size_warn_kb }}
+          SIZE_WARN_PCT: ${{ inputs.size_warn_pct }}
+          STRICT_SIZE_DIFF: ${{ inputs.strict_size_diff }}
+          CHECK_EXIF: ${{ inputs.check_exif }}
+          STRICT_EXIF: ${{ inputs.strict_exif }}
+          CHECK_WEBP: ${{ inputs.check_webp }}
+          WEBP_WARN_KB: ${{ inputs.webp_warn_kb }}
+          STRICT_WEBP: ${{ inputs.strict_webp }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          SHOULD_DEPLOY: ${{ steps.gate.outputs.should_deploy }}
+        run: |
+          args=(--repo-root . --publish-dir "${PUBLISH_DIR}" --should-deploy "${SHOULD_DEPLOY}")
+          if [ "${SITE_HEALTH}" = "true" ] || [ -n "${REQUIRED_FILES}" ]; then args+=(--site-health); fi
+          if [ -n "${REQUIRED_FILES}" ]; then args+=(--required-files "${REQUIRED_FILES}"); fi
+          if [ -n "${SIZE_BASELINE_JSON}" ]; then args+=(--baseline-json "${SIZE_BASELINE_JSON}" --size-warn-kb "${SIZE_WARN_KB}" --size-warn-pct "${SIZE_WARN_PCT}"); fi
+          if [ "${STRICT_SIZE_DIFF}" = "true" ]; then args+=(--strict-size-diff); fi
+          if [ -n "${SIZE_SNAPSHOT_OUT}" ]; then args+=(--write-snapshot "${SIZE_SNAPSHOT_OUT}"); fi
+          if [ "${CHECK_EXIF}" = "true" ]; then args+=(--check-exif); fi
+          if [ "${STRICT_EXIF}" = "true" ]; then args+=(--strict-exif); fi
+          if [ "${CHECK_WEBP}" = "true" ]; then args+=(--check-webp --webp-warn-kb "${WEBP_WARN_KB}"); fi
+          if [ "${STRICT_WEBP}" = "true" ]; then args+=(--strict-webp); fi
+          if [ "${DRY_RUN}" = "true" ]; then args+=(--dry-run); fi
+          python .azu-shared-workflows/scripts/site_health_check.py "${args[@]}"
+
+      - name: Clean up shared tools checkout
+        if: always()
+        run: rm -rf .azu-shared-workflows
 
       - name: Upload public site inventory
         if: inputs.inventory_dir != ''
@@ -163,6 +353,8 @@ jobs:
     if: needs.build-and-verify.outputs.should_deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     permissions:
       pages: write
       id-token: write
@@ -173,3 +365,56 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  notify-pages:
+    needs: [build-and-verify, deploy]
+    if: inputs.notify_pages_deploy && needs.deploy.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Send Pages deployment notification
+        env:
+          WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK }}
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+          SITE_FILE_COUNT: ${{ needs.build-and-verify.outputs.file_count }}
+          SITE_TOTAL_SIZE: ${{ needs.build-and-verify.outputs.total_size }}
+        run: |
+          if [ -z "${WEBHOOK_URL}" ]; then
+            echo "DISCORD_WEBHOOK secret not set; skipping Pages deploy notification."
+            exit 0
+          fi
+          python scripts/discord_notify_event.py --event pages_success
+
+  alert-failure:
+    needs: [build-and-verify, deploy]
+    if: failure() && inputs.alert_on_failure
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Send Pages failure alert
+        env:
+          WEBHOOK_URL: ${{ secrets.ALERT_DISCORD_WEBHOOK }}
+        run: |
+          if [ -z "${WEBHOOK_URL}" ]; then
+            echo "ALERT_DISCORD_WEBHOOK secret not set; skipping failure alert."
+            exit 0
+          fi
+          python scripts/discord_notify_event.py --event failure --workflow "Pages Deploy"

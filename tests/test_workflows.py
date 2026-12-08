@@ -1,5 +1,6 @@
 """Unit tests for azu-workflows scripts, config, and workflow YAML files."""
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -454,29 +455,93 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             out_zip = Path(tmp) / "azu-workflows-local-tools-U0.0.1.zip"
-            bundled = brb.build_local_tools_bundle(Path(__file__).resolve().parent.parent, out_zip)
+            bundled = brb.build_local_tools_bundle(Path(__file__).resolve().parent.parent, out_zip, version_tag="U0.0.1")
             self.assertTrue(out_zip.is_file())
             self.assertIn("tools/project_hub.py", bundled)
             self.assertIn("tools/init_workflow.py", bundled)
             self.assertIn("scripts/discord_release.py", bundled)
             self.assertIn("azu_hub.bat", bundled)
+            self.assertIn("tools/repo_guard.py", bundled)
+            self.assertIn("tools/repo_guard.html", bundled)
+            self.assertIn("tools/shared_lib.py", bundled)
+            self.assertIn("tools/shared_lib.html", bundled)
+            self.assertIn("tools/atomic_io.py", bundled)
+            self.assertIn("tools/json_utils.py", bundled)
+            self.assertIn("tools/build_cache.py", bundled)
+            self.assertIn("tools/markdown.js", bundled)
             # Maintainer-only and personal files must be excluded
             for forbidden in (
+                "scripts/build_release_bundle.py",
+                "scripts/verify_distributions.py",
+                "scripts/log_release.py",
+                "scripts/sync_version_from_logs.py",
+                "tools/INTEGRATION_GUIDE.md",
                 "tools/i18n_studio.py",
                 "tools/tool_scaffolder.py",
+                "tools/ui_kit.html",
+                "tool_scaffolder.sh",
+                "tools/SELF_HOSTING_GUIDE.md",
+                "tools/.azu_versions.json",
                 "tools/.managed_repos.json",
                 "tool_scaffolder.bat",
             ):
                 self.assertNotIn(forbidden, bundled)
             self.assertFalse(any(p.startswith("tests/") or p.startswith("logs/") for p in bundled))
             self.assertFalse(any(p.startswith("examples/azustock.github.io/") for p in bundled))
-            # Bundled hub_config.json should filter out excluded maintainer tool cards
+            # Bundled hub_config.json should filter out excluded cards and renumber sequentially
             with zipfile.ZipFile(out_zip, "r") as zf:
+                hc_mode = (zf.getinfo("tools/hub_config.json").external_attr >> 16) & 0o777
+                vj_mode = (zf.getinfo("version.json").external_attr >> 16) & 0o777
+                self.assertEqual(hc_mode, 0o644)
+                self.assertEqual(vj_mode, 0o644)
                 hc = json.loads(zf.read("tools/hub_config.json").decode("utf-8"))
-            ids = {t.get("id") for t in hc.get("tools", [])}
+            tools_cfg = hc.get("tools", [])
+            ids = {t.get("id") for t in tools_cfg}
             self.assertNotIn("tool-scaffolder", ids)
             self.assertNotIn("i18n-studio", ids)
             self.assertIn("wizard", ids)
+            self.assertIn("shared-library", ids)
+            self.assertEqual([t.get("num") for t in tools_cfg], [str(i) for i in range(1, len(tools_cfg) + 1)])
+            task_ids = {t.get("id") for t in hc.get("tasks", [])}
+            self.assertNotIn("unittest", task_ids)
+            self.assertNotIn("log_check", task_ids)
+            guide_files = {g.get("file") for g in hc.get("guides", [])}
+            self.assertNotIn("tools/I18N_GUIDE.md", guide_files)
+            self.assertNotIn("tools/INTEGRATION_GUIDE.md", guide_files)
+            self.assertNotIn("tools/SELF_HOSTING_GUIDE.md", guide_files)
+            # Local clutter patterns should be excluded while env templates remain allowed
+            self.assertTrue(brb._should_exclude(Path("tools/.env")))
+            self.assertTrue(brb._should_exclude(Path("tools/.env.local")))
+            self.assertFalse(brb._should_exclude(Path("tools/.env.example")))
+            self.assertFalse(brb._should_exclude(Path("tools/.env.dist")))
+            self.assertFalse(brb._should_exclude(Path("tools/.env.schema")))
+            self.assertTrue(brb._should_exclude(Path("tools/.DS_Store")))
+            self.assertTrue(brb._should_exclude(Path("tools/Thumbs.db")))
+            # Root-prefixed bundle wraps every entry inside top-level directory
+            prefixed_zip = Path(tmp) / "prefixed.zip"
+            brb.build_local_tools_bundle(Path(__file__).resolve().parent.parent, prefixed_zip, root_prefix="azu-workflows-local-tools-U0.0.1", version_tag="U0.0.1")
+            with zipfile.ZipFile(prefixed_zip, "r") as pzf:
+                names = pzf.namelist()
+                self.assertTrue(all(n.startswith("azu-workflows-local-tools-U0.0.1/") for n in names))
+                vdata = json.loads(pzf.read("azu-workflows-local-tools-U0.0.1/version.json").decode("utf-8"))
+                self.assertEqual(vdata["version"], "U0.0.1")
+            # Extracted bundle must import core launchers without maintainer modules
+            extract_dir = Path(tmp) / "extracted"
+            with zipfile.ZipFile(out_zip, "r") as zf:
+                zf.extractall(extract_dir)
+            proc = subprocess.run(
+                [sys.executable, "-B", "-c", "import sys; sys.path.insert(0, '.'); import tools.init_workflow, tools.project_hub, tools.hub_server; assert tools.init_workflow.i18n_studio is None and tools.init_workflow.tool_scaffolder is None"],
+                cwd=extract_dir,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
+            guide_files = {g.get("file") for g in hc.get("guides", [])}
+            self.assertNotIn("tools/I18N_GUIDE.md", guide_files)
+            self.assertIn("tools/GUIDE.md", guide_files)
+            self.assertIn("tools/repo_guard.py", bundled)
 
 
 
@@ -499,7 +564,1674 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         self.assertIn("release-assets:", yml)
         self.assertIn("build_release_bundle.py", yml)
         self.assertIn('site_url: "https://github.com/AZUSTOCK/azu-workflows"', yml)
+        self.assertIn("verify:", yml)
+        self.assertIn("uses: ./.github/workflows/ci.yml", yml)
+        self.assertIn(".github/workflows/release-from-logs.yml", res.get("obsolete_files", []))
+        self.assertIn(".github/workflows/discord-release.yml", res.get("obsolete_files", []))
+
+    def test_self_hosted_custom_params_auto_detect_and_obsolete_cleanup(self):
+        import tempfile
+        from tools import hub_server, init_workflow
+        from tools.workflow_generator import generate_workflows
+
+        # Custom params on self_hosted workflow
+        res = generate_workflows({
+            "workflows": ["log_release", "discord"],
+            "self_hosted": True,
+            "logs_dir": "changelog",
+            "tag_prefix": "V",
+            "default_branch": "release",
+            "draft": True,
+            "prerelease": True,
+            "title_format": "summary",
+            "require_ci": False,
+            "extra_with_yaml": "custom_flag: true",
+            "site_url": "https://example.com",
+            "author_mode": "actor",
+        })
+        yml = res["files"][".github/workflows/release.yml"]
+        self.assertIn("branches: [release]", yml)
+        self.assertIn('logs_dir: "changelog"', yml)
+        self.assertIn('tag_prefix: "V"', yml)
+        self.assertIn('title_format: "summary"', yml)
+        self.assertIn("custom_flag: true", yml)
+        self.assertIn("inputs.draft || true", yml)
+        self.assertIn("inputs.prerelease || true", yml)
+        self.assertNotIn("\n  verify:\n", yml)
+
+        # Auto-detection, roundtrip parse, and obsolete duplicate cleanup
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "azu-workflows"
+            wf = repo / ".github" / "workflows"
+            wf.mkdir(parents=True)
+            (wf / "reusable-log-release.yml").write_text("name: Reusable\n", encoding="utf-8")
+            (wf / "release.yml").write_text(yml, encoding="utf-8")
+            (wf / "release-from-logs.yml").write_text("name: Legacy\n", encoding="utf-8")
+            (wf / "discord-release.yml").write_text("name: Legacy Discord\n", encoding="utf-8")
+
+            parsed = init_workflow.parse_existing_workflows(str(repo))
+            self.assertTrue(parsed["options"].get("self_hosted"))
+            self.assertEqual(parsed["options"].get("default_branch"), "release")
+            self.assertEqual(parsed["options"].get("title_format"), "summary")
+            self.assertTrue(parsed["options"].get("draft"))
+            self.assertTrue(parsed["options"].get("prerelease"))
+            self.assertEqual(
+                sorted(parsed["obsolete_files"]),
+                [".github/workflows/discord-release.yml", ".github/workflows/release-from-logs.yml"],
+            )
+
+            expected = init_workflow._expected_files_for_repo(str(repo), {
+                "workflows": ["log_release", "discord"],
+                "logs_dir": "logs",
+                "tag_prefix": "U",
+            })
+            self.assertIn(".github/workflows/release.yml", expected)
+            self.assertNotIn(".github/workflows/release-from-logs.yml", expected)
+            self.assertNotIn(".github/workflows/discord-release.yml", expected)
+
+            # Runtime hub_config filtering removes missing cards and renumbers
+            tdir = repo / "tools"
+            tdir.mkdir()
+            (tdir / "a.py").write_text("", encoding="utf-8")
+            (tdir / "a.html").write_text("", encoding="utf-8")
+            (repo / "LICENSE").write_text("MIT", encoding="utf-8")
+            hc_path = tdir / "hub_config.json"
+            hc_path.write_text(json.dumps({
+                "tools": [
+                    {"id": "missing", "num": "1", "paths": ["tools/gone.py", "tools/gone.html"]},
+                    {"id": "present", "num": "2", "paths": ["tools/a.py", "tools/a.html"]},
+                ],
+                "tasks": [
+                    {"id": "unittest", "num": "3", "cmd": ["-m", "tests.run_tests"]},
+                ],
+                "guides": [
+                    {"file": "tools/MISSING.md"},
+                    {"file": "LICENSE"},
+                ],
+            }), encoding="utf-8")
+            loaded = hub_server.load_hub_config(hc_path)
+            self.assertEqual([t["id"] for t in loaded["tools"]], ["present"])
+            self.assertEqual([t["num"] for t in loaded["tools"]], ["1"])
+            self.assertEqual(loaded["tasks"], [])
+            self.assertEqual([g["file"] for g in loaded["guides"]], ["LICENSE"])
         self.assertNotIn("changelog_url:", yml)
+
+
+    def test_python_ci_workflow_generation_gates_and_roundtrip(self):
+        import tempfile
+        from tools import init_workflow
+        from tools.workflow_generator import generate_workflows
+
+        gen = generate_workflows({
+            "workflows": ["python_ci", "pages", "log_release"],
+            "owner_repo": "MYORG/azu-workflows",
+            "ref": "U0.0.1",
+            "default_branch": "develop",
+            "title_format": "summary",
+            "ci_python_version": "3.11",
+            "ci_requirements_file": "requirements-dev.txt",
+            "install_editable": True,
+            "compile_paths": "src tests",
+            "ci_test_command": "pytest -q",
+            "check_text_encoding": False,
+            "strict_text_warnings": True,
+            "forbid_ori": True,
+            "forbid_patterns": "*_raw.*, *.psd",
+            "deploy_branch": "main",
+            "publish_dir": "dist",
+        })
+        ci_yml = gen["files"][".github/workflows/ci.yml"]
+        self.assertIn("uses: MYORG/azu-workflows/.github/workflows/reusable-python-ci.yml@U0.0.1", ci_yml)
+        self.assertIn("branches: [develop]", ci_yml)
+        self.assertIn('forbid_patterns: "*_raw.*, *.psd"', ci_yml)
+        self.assertIn("install_editable: true", ci_yml)
+        self.assertIn("check_text_encoding: false", ci_yml)
+        pages_yml = gen["files"][".github/workflows/deploy.yml"]
+        self.assertIn('forbid_patterns: "*_raw.*, *.psd"', pages_yml)
+        log_yml = gen["files"][".github/workflows/release-from-logs.yml"]
+        self.assertIn('title_format: "summary"', log_yml)
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            for rel, body in gen["files"].items():
+                fp = root / rel
+                fp.parent.mkdir(parents=True, exist_ok=True)
+                fp.write_text(body, encoding="utf-8")
+            parsed = init_workflow.parse_existing_workflows(str(root))
+            opts = parsed["options"]
+            self.assertIn("python_ci", opts["workflows"])
+            self.assertEqual(opts.get("owner_repo"), "MYORG/azu-workflows")
+            self.assertEqual(opts.get("ref"), "U0.0.1")
+            self.assertEqual(opts.get("forbid_patterns"), "*_raw.*, *.psd")
+            self.assertIs(opts.get("check_text_encoding"), False)
+            self.assertTrue(opts.get("forbid_ori"))
+            self.assertTrue(opts.get("install_editable"))
+            self.assertEqual(opts.get("ci_python_version"), "3.11")
+            self.assertEqual(opts.get("title_format"), "summary")
+
+        # Invalid owner_repo is rejected by validate_options
+        errs = init_workflow.validate_options({"workflows": ["python_ci"], "owner_repo": "not-a-slug"})
+        self.assertTrue(errs)
+
+
+    def test_project_hub_mounts_five_utility_tools_and_api_routes(self):
+        import json as _json
+        import tempfile
+        import threading
+        from http.server import ThreadingHTTPServer
+        from urllib.request import Request, urlopen
+        from tools import project_hub
+
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td).resolve()
+            (proj / "README.md").write_text("# Demo\n", encoding="utf-8")
+            (proj / "secret.env").write_text("ok=1\n", encoding="utf-8")
+            (proj / ".env").write_text("TOKEN=1\n", encoding="utf-8")
+            srv = ThreadingHTTPServer(("127.0.0.1", 0), project_hub.create_project_hub_handler(proj))
+            port = srv.server_address[1]
+            threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+            try:
+                with urlopen(f"http://127.0.0.1:{port}/api/hub/status") as resp:
+                    st = _json.loads(resp.read().decode("utf-8"))
+                tool_ids = {t["id"] for t in st["tools"]}
+                for expected_id in (
+                    "azu_exif_inspector",
+                    "azu_text_inspector",
+                    "azu_repo_guard",
+                    "azu_image_tool",
+                    "azu_webp_converter",
+                ):
+                    self.assertIn(expected_id, tool_ids)
+
+                for route in ("/exif-inspector", "/text-inspector", "/repo-guard", "/image-tool", "/webp-converter"):
+                    with urlopen(f"http://127.0.0.1:{port}{route}") as resp:
+                        self.assertEqual(resp.status, 200)
+                        body = resp.read().decode("utf-8")
+                        self.assertIn("AZU_WF_SVGS", body)
+
+                for dr in (
+                    "/api/exif/default-root",
+                    "/api/text-inspector/default-root",
+                    "/api/repo-guard/default-root",
+                    "/api/webp/default-root",
+                ):
+                    with urlopen(f"http://127.0.0.1:{port}{dr}") as resp:
+                        payload = _json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(payload["ok"])
+                    self.assertEqual(Path(payload["target_dir"]).resolve(), proj)
+
+                # POST /api/repo-guard/scan defaults target_dir to locked project
+                req = Request(
+                    f"http://127.0.0.1:{port}/api/repo-guard/scan",
+                    data=b'{"mode":"fs"}',
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen(req) as resp:
+                    rg = _json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(rg["ok"])
+                self.assertTrue(any(f["code"] == "FORBIDDEN_ENV" for f in rg["findings"]))
+
+                # POST /api/hub/delete-backups should not crash with NameError
+                req_bk = Request(
+                    f"http://127.0.0.1:{port}/api/hub/delete-backups",
+                    data=b'{"rel_paths":[],"use_trash":false}',
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen(req_bk) as resp:
+                    bk = _json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(bk["ok"])
+                self.assertEqual(bk["count"], 0)
+
+                # Versions endpoint includes mounted utility tools from WF_ROOT
+                with urlopen(f"http://127.0.0.1:{port}/api/hub/versions") as resp:
+                    vers = _json.loads(resp.read().decode("utf-8"))
+                self.assertIn("tool:azu_repo_guard", vers["targets"])
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+    def test_hub_update_checker_and_package_validator(self):
+        import json as _json
+        from urllib.error import HTTPError, URLError
+        from tools import hub_server
+
+        # _validate_package_names regression test (previously infinite recursion)
+        self.assertEqual(hub_server._validate_package_names(["Pillow", "pillow", "PyYAML"]), ["Pillow", "PyYAML"])
+        with self.assertRaises(ValueError):
+            hub_server._validate_package_names([])
+        with self.assertRaises(ValueError):
+            hub_server._validate_package_names(["bad;rm -rf /"])
+
+        # Version comparator cases
+        self.assertEqual(hub_server.compare_release_versions("U0.0.1", "U0.0.2"), "update_available")
+        self.assertEqual(hub_server.compare_release_versions("U0.0.1", "U0.0.1.1"), "update_available")
+        self.assertEqual(hub_server.compare_release_versions("U0.0.1", "U0.0.1"), "up_to_date")
+        self.assertEqual(hub_server.compare_release_versions("U0.0.1-dev", "U0.0.1"), "dev")
+        self.assertEqual(hub_server.compare_release_versions("U0.0.2", "U0.0.1"), "ahead")
+        self.assertEqual(hub_server.compare_release_versions("v1.0.0-rc.1", "v1.0.0"), "update_available")
+
+        class _FakeResp:
+            def __init__(self, payload: dict):
+                self._raw = _json.dumps(payload).encode("utf-8")
+            def read(self):
+                return self._raw
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+
+        hub_server._UPDATE_CHECK_CACHE.clear()
+        sample = {
+            "tag_name": "U0.0.2",
+            "name": "U0.0.2",
+            "published_at": "2026-12-06T00:00:00Z",
+            "html_url": "https://github.com/AZUSTOCK/azu-workflows/releases/tag/U0.0.2",
+            "assets": [{
+                "name": "azu-workflows-local-tools-U0.0.2.zip",
+                "size": 12345,
+                "browser_download_url": "https://github.com/AZUSTOCK/azu-workflows/releases/download/U0.0.2/azu-workflows-local-tools-U0.0.2.zip",
+            }],
+            "body": "Release notes",
+        }
+        with mock.patch("urllib.request.urlopen", return_value=_FakeResp(sample)):
+            r1 = hub_server.check_github_latest_release("AZUSTOCK/azu-workflows", "U0.0.1", force=True)
+            self.assertTrue(r1["ok"])
+            self.assertTrue(r1["update_available"])
+            self.assertEqual(r1["latest_tag"], "U0.0.2")
+            self.assertEqual(len(r1["assets"]), 1)
+            r_cached = hub_server.check_github_latest_release("AZUSTOCK/azu-workflows", "U0.0.1", force=False)
+            self.assertTrue(r_cached["cached"])
+
+        with mock.patch("urllib.request.urlopen", side_effect=HTTPError("https://api.github.com", 404, "Not Found", {}, None)):
+            r404 = hub_server.check_github_latest_release("AZUSTOCK/azu-workflows", "U0.0.1", force=True)
+            self.assertTrue(r404["ok"])
+            self.assertEqual(r404["status"], "no_release")
+
+        with mock.patch("urllib.request.urlopen", side_effect=URLError("offline")):
+            roff = hub_server.check_github_latest_release("AZUSTOCK/azu-workflows", "U0.0.1", force=True)
+            self.assertFalse(roff["ok"])
+            self.assertEqual(roff["status"], "error")
+
+        # Verify hub.html DOM hooks for P2-3 & P2-4
+        hub_html = (ROOT / "tools" / "hub.html").read_text(encoding="utf-8")
+        self.assertIn("getVisibleHubTabs", hub_html)
+        self.assertIn('id="hub-check-update-btn"', hub_html)
+        self.assertIn('id="ver-modal-check-update"', hub_html)
+        self.assertNotIn("<svg", hub_html.lower())
+
+    def test_shell_launchers_optional_reqs_and_bilingual_guides(self):
+        import tempfile
+        import zipfile
+        import scripts.build_release_bundle as brb
+
+        for sh_name in ("azu_hub.sh", "init_workflow.sh", "embed_studio.sh", "azu_version_log.sh"):
+            p = ROOT / sh_name
+            self.assertTrue(p.is_file(), f"Missing {sh_name}")
+            raw = p.read_bytes()
+            self.assertNotIn(b"\r\n", raw, f"{sh_name} must use LF line endings")
+            self.assertTrue(raw.startswith(b"#!/usr/bin/env sh\n"))
+
+        req = (ROOT / "requirements-optional.txt").read_text(encoding="utf-8")
+        self.assertIn("Pillow", req)
+        self.assertIn("azucout", req)
+
+        guide_en = (ROOT / "tools" / "GUIDE.md").read_text(encoding="utf-8")
+        guide_zh = (ROOT / "tools" / "GUIDE.zh-Hant.md").read_text(encoding="utf-8")
+        for kw in ("Image Crop & Resize Tool", "WebP Batch Converter", "Repository Guard", ".repo_guard.json", "azu_hub.sh", "requirements-optional.txt"):
+            self.assertIn(kw, guide_en)
+        for kw in ("圖片裁切與尺寸工具", "WebP 批次轉檔工具", "Repository Guard", ".repo_guard.json", "azu_hub.sh", "requirements-optional.txt"):
+            self.assertIn(kw, guide_zh)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_zip = Path(tmp) / "bundle.zip"
+            bundled = brb.build_local_tools_bundle(ROOT, out_zip, version_tag="U0.0.1")
+            self.assertIn("requirements-optional.txt", bundled)
+            with zipfile.ZipFile(out_zip, "r") as zf:
+                for sh_name in ("azu_hub.sh", "init_workflow.sh", "embed_studio.sh", "azu_version_log.sh"):
+                    self.assertIn(sh_name, bundled)
+                    mode = (zf.getinfo(sh_name).external_attr >> 16) & 0o777
+                    self.assertEqual(mode & 0o111, 0o111, f"{sh_name} must be executable inside ZIP")
+
+    def test_make_tool_handler_browse_folder_and_base_css_flag(self):
+        import json as _json
+        import tempfile
+        import threading
+        from http.server import ThreadingHTTPServer
+        from urllib.request import Request, urlopen
+        from tools import tool_runtime
+
+        with tempfile.TemporaryDirectory() as td:
+            html_p = Path(td) / "sample.html"
+            html_p.write_text("<!doctype html><html><head></head><body>ok</body></html>", encoding="utf-8")
+            h_cls = tool_runtime.make_tool_handler(
+                html_p,
+                root_dir=ROOT,
+                title="Custom Title",
+                include_base_css=False,
+            )
+            srv = ThreadingHTTPServer(("127.0.0.1", 0), h_cls)
+            port = srv.server_address[1]
+            threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+            try:
+                with urlopen(f"http://127.0.0.1:{port}/") as resp:
+                    body = resp.read().decode("utf-8")
+                self.assertNotIn('data-azu-wf-shared="css"', body)
+                captured = {}
+                def _fake_pick(init_dir, title=""):
+                    captured["title"] = title
+                    return {"ok": True, "path": str(init_dir)}
+                with mock.patch.object(tool_runtime, "pick_folder_dialog", side_effect=_fake_pick):
+                    req = Request(
+                        f"http://127.0.0.1:{port}/api/browse-folder",
+                        data=b"{}",
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urlopen(req) as resp:
+                        res = _json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(res["ok"])
+                self.assertEqual(captured["title"], "Custom Title - Select folder")
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+    def test_audit_regressions_py_launcher_regex_scaffolder_route_and_check_repo_update(self):
+        import re as _re
+        from tools import hub_server
+
+        import ast as _ast
+        hs_tree = _ast.parse((ROOT / "tools" / "hub_server.py").read_text(encoding="utf-8"))
+        py_pats = [
+            n.value for n in _ast.walk(hs_tree)
+            if isinstance(n, _ast.Constant) and isinstance(n.value, str) and "python" in n.value and ".exe" in n.value and "[A-Za-z]:" in n.value
+        ]
+        self.assertEqual(len(py_pats), 1)
+        sample = " -V:3.12 *        C:" + chr(92) + "Users" + chr(92) + "dev" + chr(92) + "Python312" + chr(92) + "python.exe"
+        m = _re.search(py_pats[0], sample, _re.I)
+        self.assertIsNotNone(m)
+        self.assertTrue(m.group(1).endswith("Python312" + chr(92) + "python.exe"))
+
+        ts_html = (ROOT / "tools" / "tool_scaffolder.html").read_text(encoding="utf-8")
+        self.assertNotIn("/api/browse-dir", ts_html)
+        self.assertIn("/api/browse-folder", ts_html)
+
+        with mock.patch.object(hub_server, "check_github_latest_release", return_value={"ok": True, "status": "up_to_date"}) as mk:
+            out = hub_server.check_repo_update(ROOT, force=True)
+        self.assertTrue(out["ok"])
+        mk.assert_called_once()
+        self.assertTrue(mk.call_args.kwargs.get("force"))
+
+    def test_cli_launchers_accept_both_no_open_and_no_browser(self):
+        from tools import embed_studio, init_workflow
+        from scripts.version_log_studio import studio_server
+
+        for rel in (
+            ROOT / "tools" / "init_workflow.py",
+            ROOT / "tools" / "embed_studio.py",
+            ROOT / "scripts" / "version_log_studio" / "studio_server.py",
+        ):
+            txt = rel.read_text(encoding="utf-8")
+            self.assertIn("--no-open", txt, f"{rel.name} must accept --no-open")
+            self.assertIn("--no-browser", txt, f"{rel.name} must accept --no-browser")
+
+        with mock.patch.object(init_workflow, "run_web_wizard") as mk_iw:
+            with mock.patch.object(sys, "argv", ["init_workflow.py", "--no-open", "--port", "8799"]):
+                init_workflow.main()
+        mk_iw.assert_called_once()
+        self.assertFalse(mk_iw.call_args.kwargs.get("open_browser", True))
+        self.assertTrue(callable(embed_studio.main) and callable(studio_server.main))
+
+    def test_project_hub_guide_favicon_stop_wf_hub_and_shared_dispatch(self):
+        import json as _json
+        import tempfile
+        import threading
+        from http.server import ThreadingHTTPServer
+        from urllib.request import urlopen
+        from tools import hub_server, project_hub
+
+        targets = hub_server.build_hub_version_targets(
+            {"tools": [{"id": "t1", "paths": ["a.py"]}], "guides": [{"file": "GUIDE.md"}]},
+            ["hub.html"],
+        )
+        self.assertEqual(targets, {"hub": ["hub.html"], "tool:t1": ["a.py"], "guide:GUIDE.md": ["GUIDE.md"]})
+
+        # Verify _stop_workflows_hub terminates active mock child and clears global slot
+        fake_proc = mock.Mock()
+        fake_proc.poll.return_value = None
+        project_hub._WF_HUB_PROC["proc"] = fake_proc
+        project_hub._WF_HUB_PROC["url"] = "http://127.0.0.1:8788/"
+        project_hub._stop_workflows_hub()
+        fake_proc.terminate.assert_called_once()
+        self.assertIsNone(project_hub._WF_HUB_PROC["proc"])
+        self.assertEqual(project_hub._WF_HUB_PROC["url"], "")
+
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td).resolve()
+            srv = ThreadingHTTPServer(("127.0.0.1", 0), project_hub.create_project_hub_handler(proj))
+            port = srv.server_address[1]
+            threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+            try:
+                with urlopen(f"http://127.0.0.1:{port}/api/guide?lang=en") as resp:
+                    self.assertEqual(resp.status, 200)
+                    g_en = _json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(g_en["ok"])
+                self.assertIn("GUIDE.md", g_en["path"])
+                with urlopen(f"http://127.0.0.1:{port}/api/guide?lang=zh-Hant") as resp:
+                    g_zh = _json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(g_zh["ok"])
+                self.assertIn("GUIDE.zh-Hant.md", g_zh["path"])
+                with urlopen(f"http://127.0.0.1:{port}/favicon.ico") as resp:
+                    self.assertEqual(resp.status, 204)
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+    def test_python39_annotations_and_subprocess_utf8_encoding(self):
+        import ast as _ast
+
+        for p in sorted(ROOT.rglob("*.py")):
+            if "__pycache__" in p.parts:
+                continue
+            tree = _ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
+            has_fut = any(
+                isinstance(n, _ast.ImportFrom) and n.module == "__future__" and any(a.name == "annotations" for a in n.names)
+                for n in tree.body
+            )
+            if not has_fut:
+                for n in _ast.walk(tree):
+                    if isinstance(n, (_ast.FunctionDef, _ast.AsyncFunctionDef)):
+                        anns = [n.returns] + [a.annotation for a in (*n.args.posonlyargs, *n.args.args, *n.args.kwonlyargs)]
+                        for ann in anns:
+                            if ann is not None:
+                                has_pipe = any(isinstance(sub, _ast.BinOp) and isinstance(sub.op, _ast.BitOr) for sub in _ast.walk(ann))
+                                self.assertFalse(has_pipe, f"{p.relative_to(ROOT)}:{n.lineno} uses PEP 604 union without future annotations")
+            if p.relative_to(ROOT).parts[0] != "tests":
+                for n in _ast.walk(tree):
+                    if isinstance(n, _ast.Call) and isinstance(n.func, _ast.Attribute) and n.func.attr in ("run", "Popen"):
+                        kws = {k.arg for k in n.keywords}
+                        is_text = any(k.arg == "text" and isinstance(k.value, _ast.Constant) and k.value.value is True for k in n.keywords)
+                        if is_text:
+                            self.assertIn("encoding", kws, f"{p.relative_to(ROOT)}:{n.lineno} subprocess.{n.func.attr}(text=True) missing encoding=")
+
+    def test_query_string_routing_and_standalone_studio_routes(self):
+        import json as _json
+        import tempfile
+        import threading
+        from http.server import ThreadingHTTPServer
+        from urllib.request import Request, urlopen
+        from scripts.version_log_studio import studio_server
+        from scripts.version_log_studio.version_engine import VersionLogEngine
+        from tools import embed_studio, init_workflow, tool_runtime
+
+        # embed_studio accepts query string on /, /api/versions, /api/backups
+        es_srv = ThreadingHTTPServer(("127.0.0.1", 0), embed_studio.make_handler())
+        threading.Thread(target=es_srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        try:
+            ep = es_srv.server_address[1]
+            for qp in ("/?t=1", "/api/versions?t=1", "/api/backups?t=1", "/api/config?t=1"):
+                with urlopen(f"http://127.0.0.1:{ep}{qp}") as r:
+                    self.assertEqual(r.status, 200)
+        finally:
+            es_srv.shutdown()
+            es_srv.server_close()
+
+        # init_workflow accepts query string on /api/versions, /api/backups, /api/config
+        iw_srv = ThreadingHTTPServer(("127.0.0.1", 0), init_workflow.make_handler(tool_runtime.make_auto_close_state()))
+        threading.Thread(target=iw_srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        try:
+            ip = iw_srv.server_address[1]
+            for qp in ("/api/versions?t=1", "/api/backups?t=1", "/api/config?t=1"):
+                with urlopen(f"http://127.0.0.1:{ip}{qp}") as r:
+                    self.assertEqual(r.status, 200)
+        finally:
+            iw_srv.shutdown()
+            iw_srv.server_close()
+
+        # studio_server standalone serves /api/guide, /api/versions, /api/registry, POST /api/browse-folder
+        with tempfile.TemporaryDirectory() as td:
+            eng = VersionLogEngine(Path(td))
+            st_srv = ThreadingHTTPServer(("127.0.0.1", 0), studio_server.create_handler(eng, "test-tok"))
+            threading.Thread(target=st_srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+            try:
+                sp = st_srv.server_address[1]
+                for qp in ("/api/guide?lang=en", "/api/versions", "/api/registry"):
+                    with urlopen(f"http://127.0.0.1:{sp}{qp}") as r:
+                        self.assertEqual(r.status, 200)
+                        data = _json.loads(r.read().decode("utf-8"))
+                        self.assertTrue(isinstance(data, dict))
+                with mock.patch.object(studio_server.tool_runtime, "pick_folder_dialog", return_value={"ok": True, "path": td}):
+                    req = Request(
+                        f"http://127.0.0.1:{sp}/api/browse-folder",
+                        data=b"{}",
+                        headers={"Content-Type": "application/json", "X-Studio-Token": "test-tok"},
+                        method="POST",
+                    )
+                    with urlopen(req) as r:
+                        bd = _json.loads(r.read().decode("utf-8"))
+                self.assertTrue(bd["ok"])
+                self.assertEqual(bd["path"], td)
+            finally:
+                st_srv.shutdown()
+                st_srv.server_close()
+
+    def test_ui_polish_grouping_collapsibles_sorting_and_labels(self):
+        hc = json.loads((ROOT / "tools" / "hub_config.json").read_text(encoding="utf-8"))
+        ids = [t["id"] for t in hc["tools"]]
+        self.assertEqual(ids[:3], ["wizard", "embed-studio", "version-log"])
+        self.assertEqual(ids[3:5], ["repo-guard", "text-inspector"])
+        self.assertEqual(ids[5:8], ["exif-inspector", "webp-converter", "image-tool"])
+        self.assertEqual([t["num"] for t in hc["tools"]], [str(i) for i in range(1, len(ids) + 1)])
+
+        hub_html = (ROOT / "tools" / "hub.html").read_text(encoding="utf-8")
+        self.assertIn('id="tool-cat-bar"', hub_html)
+        self.assertIn('id="qs-prev"', hub_html)
+        self.assertIn('id="qs-next"', hub_html)
+
+        studio_html = (ROOT / "scripts" / "version_log_studio" / "studio.html").read_text(encoding="utf-8")
+        self.assertIn("切換資料夾…", studio_html)
+        self.assertIn("在總管開啟", studio_html)
+        self.assertIn('id="studio-more-btn"', studio_html)
+        self.assertIn("@media (max-width: 860px)", studio_html)
+
+        for rel in ("exif_inspector.html", "text_inspector.html", "webp_converter.html", "repo_guard.html"):
+            h = (ROOT / "tools" / rel).read_text(encoding="utf-8")
+            self.assertIn('id="repoSelect"', h, f"{rel} missing repoSelect")
+            self.assertIn("data-sort-key=", h, f"{rel} missing sortable headers")
+            self.assertIn("azuBindTableSort", h, f"{rel} missing azuBindTableSort")
+            self.assertNotIn("<svg", h.lower(), f"{rel} must not have inline SVG")
+        self.assertIn('id="pilWarn"', (ROOT / "tools" / "exif_inspector.html").read_text(encoding="utf-8"))
+        self.assertIn('id="webpOptsDetails"', (ROOT / "tools" / "webp_converter.html").read_text(encoding="utf-8"))
+        self.assertIn('id="scanOptsDetails"', (ROOT / "tools" / "repo_guard.html").read_text(encoding="utf-8"))
+        self.assertIn('id="rgExportBtn"', (ROOT / "tools" / "repo_guard.html").read_text(encoding="utf-8"))
+
+        iw_html = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
+        for eid in ("toggleTrackedBtn", "wizExpandAllBtn", "wizCollapseAllBtn"):
+            self.assertIn(f'id="{eid}"', iw_html)
+
+        es_html = (ROOT / "tools" / "embed_studio.html").read_text(encoding="utf-8")
+        for key in ("tab_tags", "tab_layout", "tab_play", "btn_load_local", "sum_raw_json"):
+            self.assertIn(f'data-i18n="{key}"', es_html)
+
+    def test_r15_audit_fixes_routes_helpers_and_dedup(self):
+        import http.server
+        import threading
+        import urllib.request
+        from tools import tool_runtime
+
+        # 1. Standalone make_tool_handler serves /api/registry, /api/guide, and /favicon.ico
+        with tempfile.TemporaryDirectory() as td:
+            troot = Path(td)
+            hp = troot / "dummy.html"
+            hp.write_text("<html><body>ok</body></html>", encoding="utf-8")
+            gp = troot / "GUIDE.md"
+            gp.write_text("# Demo Guide", encoding="utf-8")
+            handler_cls = tool_runtime.make_tool_handler(hp, root_dir=troot, guide_path=gp, title="Demo")
+            srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
+            port = srv.server_address[1]
+            th = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
+            th.start()
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/registry", timeout=5) as r:
+                    reg = json.loads(r.read().decode("utf-8"))
+                    self.assertTrue(reg["ok"])
+                    self.assertEqual(len(reg["repos"]), 1)
+                    self.assertEqual(reg["repos"][0]["repo_name"], troot.name)
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/guide", timeout=5) as r:
+                    gd = json.loads(r.read().decode("utf-8"))
+                    self.assertTrue(gd["ok"])
+                    self.assertIn("Demo Guide", gd["content"])
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/favicon.ico", timeout=5) as r:
+                    self.assertEqual(r.status, 204)
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+        # 2. markdown.js / diff_ui.js delegate to azuEsc
+        md_js = (ROOT / "tools" / "markdown.js").read_text(encoding="utf-8")
+        self.assertIn("global.azuEsc", md_js)
+        self.assertNotIn("azuEscapeHtml", md_js)
+        self.assertIn("&#39;", md_js)
+        du_js = (ROOT / "tools" / "diff_ui.js").read_text(encoding="utf-8")
+        self.assertIn("window.azuEsc", du_js)
+        self.assertIn("&#39;", du_js)
+
+        # 3. Dead #toast containers removed & studio/hub reuse shared_ui primitives
+        for rel in (
+            "scripts/version_log_studio/studio.html",
+            "tools/embed_studio.html",
+            "tools/i18n_studio.html",
+            "tools/init_workflow.html",
+        ):
+            self.assertNotIn('id="toast"', (ROOT / rel).read_text(encoding="utf-8"), f"{rel} still has dead #toast")
+
+        studio_html = (ROOT / "scripts/version_log_studio/studio.html").read_text(encoding="utf-8")
+        self.assertIn("azuBindDropdownMenu", studio_html)
+        self.assertNotIn("st-more-menu", studio_html)
+
+        hub_html = (ROOT / "tools/hub.html").read_text(encoding="utf-8")
+        self.assertNotIn('id="hub-toast"', hub_html)
+        self.assertIn("getVisibleToolList", hub_html)
+        self.assertIn("!Array.isArray(_sc)", hub_html)
+
+        hc = json.loads((ROOT / "tools/hub_config.json").read_text(encoding="utf-8"))
+        for t in hc["tools"]:
+            self.assertIn(t.get("category"), {"release", "guard", "media", "dev"})
+
+        # 4. All 4 scanners reuse azuBindBrowseFolder; empty chkAll reset & WebP ratio null handling
+        for rel in ("exif_inspector.html", "text_inspector.html", "webp_converter.html", "repo_guard.html"):
+            self.assertIn("azuBindBrowseFolder", (ROOT / "tools" / rel).read_text(encoding="utf-8"), rel)
+        self.assertNotIn(") : -1;", (ROOT / "tools/webp_converter.html").read_text(encoding="utf-8"))
+        self.assertEqual(
+            (ROOT / "tools/text_inspector.html").read_text(encoding="utf-8").count("getElementById('chkAll').checked = false;"),
+            2,
+        )
+
+        # 5. init_workflow.html removed unused state_outdated & MutationObserver, added all missing keys
+        iw_html = (ROOT / "tools/init_workflow.html").read_text(encoding="utf-8")
+        self.assertNotIn("state_outdated", iw_html)
+        self.assertNotIn("MutationObserver", iw_html)
+        for k in ("wf_python_ci", "lbl_default_branch", "lbl_title_format", "lbl_require_ci", "grp_python_ci", "grp_gates", "lbl_forbid_patterns", "lbl_owner_repo"):
+            self.assertGreaterEqual(iw_html.count(f"{k}:"), 3, f"Missing {k} in 3 langs")
+
+
+    def test_r16_performance_optimizations_and_equivalence(self):
+        import shutil
+        from unittest import mock
+        from tools import hub_server, repo_guard, tool_runtime
+
+        # 1. resolve_repo_versions batches git calls (<= 8 subprocesses for 17 hub targets)
+        if shutil.which("git"):
+            with tempfile.TemporaryDirectory() as td:
+                gr = Path(td) / "repo"
+                gr.mkdir()
+                (gr / "tools").mkdir()
+                (gr / "logs" / "U0.0" / "U0.0.1").mkdir(parents=True)
+                (gr / "logs" / "U0.0" / "U0.0.1" / "update.md").write_text("# U0.0.1\n", encoding="utf-8")
+                cfg = json.loads((ROOT / "tools" / "hub_config.json").read_text(encoding="utf-8"))
+                targets = hub_server.build_hub_version_targets(cfg, ["tools/hub_config.json"])
+                for paths in targets.values():
+                    for rel in paths:
+                        fp = gr / rel
+                        if fp.suffix:
+                            fp.parent.mkdir(parents=True, exist_ok=True)
+                            fp.write_text("ok\n", encoding="utf-8")
+                        else:
+                            fp.mkdir(parents=True, exist_ok=True)
+                            (fp / "mod.py").write_text("x = 1\n", encoding="utf-8")
+                for cmd in (
+                    ["git", "init", "-q"],
+                    ["git", "config", "user.email", "t@example.com"],
+                    ["git", "config", "user.name", "Test"],
+                    ["git", "add", "."],
+                    ["git", "commit", "-q", "-m", "init"],
+                    ["git", "tag", "U0.0.1"],
+                ):
+                    subprocess.run(cmd, cwd=gr, check=True, capture_output=True)
+
+                git_calls = []
+                real_run = subprocess.run
+
+                def spy(cmd, *a, **kw):
+                    if isinstance(cmd, (list, tuple)) and cmd and cmd[0] == "git":
+                        git_calls.append(cmd)
+                    return real_run(cmd, *a, **kw)
+
+                with mock.patch.object(subprocess, "run", side_effect=spy):
+                    res = tool_runtime.resolve_repo_versions(gr, targets)
+                self.assertEqual(res["base_version"], "U0.0.1")
+                self.assertLessEqual(len(git_calls), 8, f"Too many git calls: {len(git_calls)}")
+                for info in res["targets"].values():
+                    self.assertEqual(info["status"], "released")
+
+                # Modify one file + commit: only matching targets become -dev
+                (gr / "tools" / "repo_guard.py").write_text("ok = 2\n", encoding="utf-8")
+                subprocess.run(["git", "add", "."], cwd=gr, check=True, capture_output=True)
+                subprocess.run(["git", "commit", "-q", "-m", "bump"], cwd=gr, check=True, capture_output=True)
+                res2 = tool_runtime.resolve_repo_versions(gr, targets)
+                self.assertEqual(res2["targets"]["tool:repo-guard"]["status"], "dev")
+                self.assertEqual(res2["targets"]["tool:text-inspector"]["status"], "released")
+
+        # 2. repo_guard per-rule literal pre-filter matches all 7 secret classes + skips oversized without read_bytes
+        with tempfile.TemporaryDirectory() as td:
+            tp = Path(td) / "secrets.txt"
+            samples = [
+                "gh" + "p_" + "A" * 36,
+                "https://discord.com/api/" + "webhooks/" + "1" * 18 + "/" + "B" * 32,
+                "AK" + "IA" + "0123456789ABCDEF",
+                "pypi-" + "AgEIcHlwaS5vcmc" + "C" * 42,
+                "xo" + "xb-" + "1234567890-abcdefghij",
+                "-----BEGIN RSA " + "PRIVATE KEY-----",
+                "AI" + "za" + "D" * 35,
+                ("gh" + "p_" + "Z" * 36) + " # repo-guard: ignore",
+            ]
+            tp.write_text("\n".join(samples) + "\n", encoding="utf-8")
+            hits = repo_guard._scan_text_secrets(tp)
+            self.assertEqual({rid for rid, _ in hits}, {rid for rid, _ in repo_guard.SECRET_RULES})
+            self.assertEqual(len(hits), 7)
+
+            big = Path(td) / "big.bin"
+            big.write_bytes(b"small")
+            with mock.patch.object(Path, "read_bytes", side_effect=AssertionError("must not read oversized")):
+                self.assertEqual(
+                    repo_guard._scan_text_secrets(big, file_size=repo_guard.MAX_SECRET_SCAN_BYTES + 1),
+                    [],
+                )
+
+        # 3. inject_shared_ui caches snippet & omits diff_ui.js when unused
+        plain = b"<html><head></head><body>hi</body></html>"
+        out_default = tool_runtime.inject_shared_ui(plain, ROOT)
+        self.assertIn(b"AzuDiffUI", out_default)
+        out_plain = tool_runtime.inject_shared_ui(plain, ROOT, include_diff_ui=None)
+        self.assertNotIn(b"AzuDiffUI", out_plain)
+        with_diff = b"<html><head></head><body><script>AzuSaveGuard</script></body></html>"
+        out_diff = tool_runtime.inject_shared_ui(with_diff, ROOT, include_diff_ui=None)
+        self.assertIn(b"AzuDiffUI", out_diff)
+        self.assertGreater(len(out_diff) - len(out_plain), 30000)
+
+        # 4. Frontend debounce & hub fast-path
+        su = (ROOT / "tools" / "shared_ui.js").read_text(encoding="utf-8")
+        self.assertIn("global.azuDebounce =", su)
+        self.assertIn("_lastHlVal", su)
+        self.assertIn("_syncCardSelectedClasses", (ROOT / "tools" / "hub.html").read_text(encoding="utf-8"))
+        for rel in ("exif_inspector.html", "text_inspector.html", "webp_converter.html", "repo_guard.html"):
+            self.assertIn("azuDebounce", (ROOT / "tools" / rel).read_text(encoding="utf-8"), rel)
+
+
+    def test_phase1_release_bundle_gitattributes_sha256_and_tag_override(self):
+        import hashlib
+        import http.server
+        import threading
+        import urllib.request
+        import zipfile
+        import scripts.build_release_bundle as brb
+        from tools import init_workflow, release_bundle, tool_runtime
+        from tools.workflow_generator import generate_workflows
+
+        # 1. .gitattributes export-ignore merge, dedupe, idempotency, and removal
+        existing_ga = "*.bat text eol=crlf\n*.sh text eol=lf\n/logs/ export-ignore\n/custom/ export-ignore\n"
+        merged = release_bundle.merge_gitattributes_export_ignore(existing_ga, ["/.github/", "/logs/", "/tests/"])
+        self.assertIn("*.bat text eol=crlf", merged)
+        self.assertIn("/custom/ export-ignore", merged)
+        self.assertEqual(merged.count("/logs/ export-ignore"), 1)
+        self.assertIn(release_bundle.EXPORT_IGNORE_BEGIN, merged)
+        parsed_ga = release_bundle.parse_gitattributes_export_ignore(merged)
+        self.assertTrue(parsed_ga["managed"])
+        self.assertEqual(parsed_ga["entries"], ["/.github/", "/logs/", "/tests/"])
+        self.assertIn("/custom/", parsed_ga["all_entries"])
+        # Re-merging same entries is strictly idempotent
+        self.assertEqual(
+            release_bundle.merge_gitattributes_export_ignore(merged, ["/.github/", "/logs/", "/tests/"]),
+            merged,
+        )
+        # Empty entries removes only the managed block
+        cleared = release_bundle.merge_gitattributes_export_ignore(merged, [])
+        self.assertNotIn(release_bundle.EXPORT_IGNORE_BEGIN, cleared)
+        self.assertIn("*.bat text eol=crlf", cleared)
+        self.assertIn("/custom/ export-ignore", cleared)
+
+        # 2. Generic release bundle build + SHA256SUMS.txt + CLI --config & preview
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td) / "demo-app"
+            (repo / "src").mkdir(parents=True)
+            (repo / "tests").mkdir()
+            (repo / ".github" / "workflows").mkdir(parents=True)
+            (repo / "README.md").write_text("# Demo\n", encoding="utf-8")
+            (repo / "run.sh").write_bytes(b"#!/usr/bin/env sh\necho hi\n")
+            (repo / "src" / "main.py").write_text("print('ok')\n", encoding="utf-8")
+            (repo / "src" / "secret.pyc").write_bytes(b"pyc")
+            (repo / "tests" / "test_a.py").write_text("pass\n", encoding="utf-8")
+            (repo / ".github" / "workflows" / "ci.yml").write_text("name: CI\n", encoding="utf-8")
+            (repo / ".gitattributes").write_text(existing_ga, encoding="utf-8")
+
+            cfg = {
+                "zip_name": "{repo}-dist-{tag}.zip",
+                "include_paths": ["README.md", "run.sh", "src/"],
+                "exclude_globs": ["*.pyc"],
+                "wrap_root_dir": True,
+                "version_json": True,
+                "sha256": True,
+            }
+            (repo / ".release_bundle.json").write_text(
+                release_bundle.render_bundle_config_json(cfg), encoding="utf-8"
+            )
+            out_dir = Path(td) / "dist"
+            manifest = Path(td) / "assets.list"
+            rc = brb.main([
+                "--repo-root", str(repo),
+                "--config", ".release_bundle.json",
+                "--tag", "v1.2.3",
+                "--out-dir", str(out_dir),
+                "--list-assets-out", str(manifest),
+            ])
+            self.assertEqual(rc, 0)
+            zip_path = out_dir / "demo-app-dist-v1.2.3.zip"
+            sha_path = out_dir / "SHA256SUMS.txt"
+            self.assertTrue(zip_path.is_file())
+            self.assertTrue(sha_path.is_file())
+            expected_hex = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+            self.assertEqual(sha_path.read_text(encoding="utf-8").strip(), f"{expected_hex}  {zip_path.name}")
+            listed = manifest.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(listed), 2)
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                names = set(zf.namelist())
+                self.assertIn("demo-app-dist-v1.2.3/README.md", names)
+                self.assertIn("demo-app-dist-v1.2.3/src/main.py", names)
+                self.assertIn("demo-app-dist-v1.2.3/version.json", names)
+                self.assertNotIn("demo-app-dist-v1.2.3/src/secret.pyc", names)
+                self.assertNotIn("demo-app-dist-v1.2.3/tests/test_a.py", names)
+                sh_mode = (zf.getinfo("demo-app-dist-v1.2.3/run.sh").external_attr >> 16) & 0o777
+                self.assertEqual(sh_mode & 0o111, 0o111)
+
+            # Preview counts & HTTP POST /api/release-bundle-preview
+            pv = release_bundle.preview_release_export(repo, export_ignore="/.github/\n/tests/", bundle_config=cfg)
+            self.assertGreaterEqual(pv["gitattributes"]["excluded_count"], 2)
+            self.assertEqual(pv["bundle"]["included_count"], 3)
+
+            srv = http.server.ThreadingHTTPServer(
+                ("127.0.0.1", 0), init_workflow.make_handler(tool_runtime.make_auto_close_state())
+            )
+            port = srv.server_address[1]
+            threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+            try:
+                body = json.dumps({
+                    "target_dir": str(repo),
+                    "options": {
+                        "gitattributes_export_ignore": "/.github/\n/tests/",
+                        "manage_release_bundle": True,
+                        "bundle_zip_name": "{repo}-dist-{tag}.zip",
+                        "bundle_include_paths": "README.md\nrun.sh\nsrc/",
+                        "bundle_exclude_globs": "*.pyc",
+                    },
+                }).encode("utf-8")
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/release-bundle-preview",
+                    data=body,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    hpv = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(hpv["ok"])
+                self.assertEqual(hpv["bundle"]["included_count"], 3)
+                self.assertEqual(hpv["existing_export_ignore"], ["/logs/", "/custom/"])
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+            # 3. Workflow generator + parse_existing_workflows roundtrip
+            self.assertEqual(init_workflow.validate_options({"workflows": [], "manage_gitattributes": True}), [])
+            gen = generate_workflows({
+                "workflows": ["log_release"],
+                "logs_dir": "logs",
+                "tag_prefix": "v",
+                "generate_release_notes": True,
+                "generate_sha256": True,
+                "allow_tag_override": True,
+                "asset_files": "dist/*.whl",
+                "manage_gitattributes": True,
+                "gitattributes_export_ignore": "/.github/\n/tests/",
+                "manage_release_bundle": True,
+                "bundle_zip_name": "{repo}-{tag}.zip",
+                "bundle_include_paths": "README.md\nsrc/",
+                "bundle_exclude_globs": "*.pyc",
+                "bundle_wrap_root_dir": False,
+                "bundle_version_json": True,
+                "_target_dir": str(repo),
+            })
+            wf_yml = gen["files"][".github/workflows/release-from-logs.yml"]
+            self.assertIn("generate_release_notes: true", wf_yml)
+            self.assertIn("generate_sha256: true", wf_yml)
+            self.assertIn('bundle_config: ".release_bundle.json"', wf_yml)
+            self.assertIn('asset_files: "dist/*.whl"', wf_yml)
+            self.assertIn("tag_override:", wf_yml)
+            self.assertIn("reupload_assets:", wf_yml)
+            self.assertIn("*.bat text eol=crlf", gen["files"][".gitattributes"])
+            self.assertIn("/.github/ export-ignore", gen["files"][".gitattributes"])
+            (repo / ".github" / "workflows" / "release-from-logs.yml").write_text(wf_yml, encoding="utf-8")
+            (repo / ".gitattributes").write_text(gen["files"][".gitattributes"], encoding="utf-8")
+            (repo / ".release_bundle.json").write_text(gen["files"][".release_bundle.json"], encoding="utf-8")
+
+            parsed = init_workflow.parse_existing_workflows(str(repo))
+            po = parsed["options"]
+            self.assertTrue(po.get("generate_release_notes"))
+            self.assertTrue(po.get("generate_sha256"))
+            self.assertTrue(po.get("allow_tag_override"))
+            self.assertEqual(po.get("asset_files"), "dist/*.whl")
+            self.assertTrue(po.get("manage_gitattributes"))
+            self.assertIn("/.github/", po.get("gitattributes_export_ignore", ""))
+            self.assertTrue(po.get("manage_release_bundle"))
+            self.assertFalse(po.get("bundle_wrap_root_dir"))
+            self.assertTrue(po.get("bundle_version_json"))
+
+        # 4. log_release.py --tag-override resolves specific older log and handles unknown tag
+        with tempfile.TemporaryDirectory() as td:
+            ldir = Path(td) / "logs"
+            for ver, summary in (("1.0.0", "first release"), ("1.1.0", "second release")):
+                vdir = ldir / f"v{ver[:3]}" / f"v{ver}"
+                vdir.mkdir(parents=True)
+                (vdir / "detail.json").write_text(
+                    json.dumps({"version": ver, "date": "2026-12-01", "status": "FEATURE", "description": summary}),
+                    encoding="utf-8",
+                )
+                (vdir / "update.md").write_text(f"## add\n1. {summary}\n", encoding="utf-8")
+            body_out = Path(td) / "notes.md"
+            p1 = subprocess.run(
+                [sys.executable, str(ROOT / "scripts" / "log_release.py"), "--logs-dir", str(ldir), "--tag-prefix", "v", "--tag-override", "v1.0.0", "--body-out", str(body_out)],
+                capture_output=True, text=True, encoding="utf-8", check=True,
+            )
+            o1 = json.loads(p1.stdout)
+            self.assertEqual(o1["tag"], "v1.0.0")
+            self.assertEqual(o1["found_log"], "true")
+            self.assertIn("first release", body_out.read_text(encoding="utf-8"))
+
+            p2 = subprocess.run(
+                [sys.executable, str(ROOT / "scripts" / "log_release.py"), "--logs-dir", str(ldir), "--tag-prefix", "v", "--tag-override", "v9.9.9", "--body-out", str(body_out)],
+                capture_output=True, text=True, encoding="utf-8", check=True,
+            )
+            o2 = json.loads(p2.stdout)
+            self.assertEqual(o2["tag"], "v9.9.9")
+            self.assertEqual(o2["found_log"], "false")
+
+        # 5. Self-hosted release.yml byte-for-byte roundtrip + Wizard HTML trilingual keys
+        parsed_self = init_workflow.parse_existing_workflows(str(ROOT))
+        gen_self = generate_workflows(parsed_self["options"])
+        self.assertEqual(
+            gen_self["files"][".github/workflows/release.yml"],
+            (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"),
+        )
+        reusable_txt = (ROOT / ".github" / "workflows" / "reusable-log-release.yml").read_text(encoding="utf-8")
+        for inp in ("tag_override:", "generate_release_notes:", "bundle_config:", "asset_files:", "generate_sha256:", "reupload_assets:"):
+            self.assertIn(inp, reusable_txt)
+        iw_html = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
+        for key in ("grp_release_bundle", "lbl_gen_release_notes", "lbl_gen_sha256", "lbl_allow_tag_override", "lbl_manage_gitattributes", "lbl_manage_bundle", "btn_preview_bundle"):
+            self.assertGreaterEqual(iw_html.count(f"{key}:"), 3, f"Missing {key} in 3 langs")
+        # Auto-import detection: unmanaged .gitattributes + scripts/build_release_bundle.py AST hint
+        self.assertGreaterEqual(len(parsed_self.get("detected_export_ignore") or []), 25)
+        self.assertFalse(parsed_self.get("gitattributes_managed"))
+        self.assertFalse(parsed_self["options"].get("manage_gitattributes", False))
+        det_b = parsed_self.get("detected_bundle") or {}
+        self.assertEqual(det_b.get("source"), "scripts/build_release_bundle.py")
+        self.assertEqual(det_b.get("zip_name"), "azu-workflows-local-tools-{tag}.zip")
+        self.assertIn("tools/ui_kit.html", det_b.get("exclude_globs") or [])
+        self.assertIn("applyDetectedReleaseConfig", iw_html)
+        self.assertIn('id="relBundleHintPill"', iw_html)
+        # Built-in local-tools CLI --sha256 smoke check
+        with tempfile.TemporaryDirectory() as td:
+            out_zip = Path(td) / "azu-local-U0.0.2.zip"
+            rc2 = brb.main(["--repo-root", str(ROOT), "--tag", "U0.0.2", "--out", str(out_zip), "--sha256"])
+            self.assertEqual(rc2, 0)
+            self.assertTrue((Path(td) / "SHA256SUMS.txt").is_file())
+
+    def test_phase2_3_4_pages_ci_pypi_and_discord_enhancements(self):
+        import scripts.discord_notify_event as dne
+        import scripts.discord_release as dr
+        import scripts.site_health_check as shc
+        from tools import init_workflow
+        from tools.workflow_generator import generate_workflows
+
+        # Phase 2: site_health_check publish_dir counting, required files & summary formatting
+        with tempfile.TemporaryDirectory() as td:
+            pub = Path(td) / "public"
+            pub.mkdir()
+            (pub / "index.html").write_text("<h1>Hi</h1>", encoding="utf-8")
+            (pub / "CNAME").write_text("azustock.com\n", encoding="utf-8")
+            h_ok = shc.check_publish_dir(pub, ["index.html", "CNAME"])
+            self.assertTrue(h_ok["exists"])
+            self.assertEqual(h_ok["file_count"], 2)
+            self.assertEqual(h_ok["missing_required"], [])
+            self.assertTrue(h_ok["standard"]["CNAME"])
+            self.assertFalse(h_ok["standard"]["404.html"])
+            md = shc.format_summary_md(h_ok, dry_run=True, should_deploy=False)
+            self.assertIn("Dry-run", md)
+            self.assertIn("`CNAME`: OK", md)
+            self.assertEqual(shc.main(["--publish-dir", str(pub), "--site-health", "--required-files", "index.html,robots.txt"]), 1)
+            self.assertEqual(shc.main(["--publish-dir", str(pub), "--site-health", "--required-files", "index.html,CNAME"]), 0)
+
+        # Phase 4: discord_release prerelease routing, thread query, forum thread_name, flags 4096, assets field
+        rel_pre = {
+            "tag_name": "v2.0.0-rc.1",
+            "name": "[PATCH] small fix",
+            "body": "## fix\n1. quick tweak",
+            "prerelease": True,
+            "html_url": "https://github.com/AZUSTOCK/demo/releases/tag/v2.0.0-rc.1",
+            "assets": [
+                {"name": "demo-v2.0.0-rc.1.zip", "size": 512000, "browser_download_url": "https://example.com/demo.zip"},
+                {"name": "SHA256SUMS.txt", "size": 96, "browser_download_url": "https://example.com/SHA256SUMS.txt"},
+            ],
+        }
+        wh_url, used_pre = dr.resolve_webhook_url(rel_pre, "https://discord.com/api/webhooks/1/a", "https://discord.com/api/webhooks/2/b")
+        self.assertTrue(used_pre)
+        self.assertTrue(wh_url.endswith("/2/b"))
+        wh_fallback, used_pre2 = dr.resolve_webhook_url(rel_pre, "https://discord.com/api/webhooks/1/a", "")
+        self.assertFalse(used_pre2)
+        self.assertTrue(wh_fallback.endswith("/1/a"))
+        self.assertIn("thread_id=987654321012345678", dr.append_thread_query(wh_url + "?wait=true", "987654321012345678"))
+
+        pl_forum = dr.build_payload(
+            rel_pre, "AZUSTOCK/demo",
+            include_assets=True, thread_name="Release v2.0.0-rc.1", silent_tags="PATCH, HOTFIX",
+        )
+        self.assertEqual(pl_forum.get("thread_name"), "Release v2.0.0-rc.1")
+        self.assertEqual(pl_forum.get("flags"), 4096)
+        asset_fields = [f for f in pl_forum["embeds"][0].get("fields", []) if f["name"] == "Assets"]
+        self.assertEqual(len(asset_fields), 1)
+        self.assertIn("demo-v2.0.0-rc.1.zip", asset_fields[0]["value"])
+        self.assertIn("SHA256SUMS.txt", asset_fields[0]["value"])
+
+        # thread_id suppresses thread_name (Discord rejects both)
+        pl_tid = dr.build_payload(rel_pre, "AZUSTOCK/demo", thread_id="123456789012345678", thread_name="Ignored", suppress_notifications=True)
+        self.assertNotIn("thread_name", pl_tid)
+        self.assertEqual(pl_tid.get("flags"), 4096)
+
+        # discord_notify_event payloads
+        fp = dne.build_failure_payload(repo="AZUSTOCK/demo", workflow="Python CI", branch="main", sha="abcdef123456", actor="dev", run_url="https://github.com/AZUSTOCK/demo/actions/runs/1")
+        self.assertEqual(fp["embeds"][0]["color"], dne.COLOR_FAILURE)
+        self.assertIn("Python CI", fp["embeds"][0]["description"])
+        pp = dne.build_pages_success_payload(repo="AZUSTOCK/site", page_url="https://azustock.com/", branch="main", sha="1234567890", file_count="42", total_size="3.10 MiB", silent=True)
+        self.assertEqual(pp["embeds"][0]["color"], dne.COLOR_PAGES_OK)
+        self.assertEqual(pp["flags"], 4096)
+        self.assertIn("https://azustock.com/", pp["embeds"][0]["description"])
+
+        # thread_id validation guard
+        self.assertTrue(init_workflow.validate_options({"workflows": ["discord"], "discord_thread_id": "bad"}))
+        self.assertEqual(init_workflow.validate_options({"workflows": ["discord"], "discord_thread_id": "123456789012345678"}), [])
+
+        # Full workflow generation + parse_existing_workflows roundtrip for Phases 2, 3, and 4
+        gen = generate_workflows({
+            "workflows": ["pages", "python_ci", "pypi", "discord"],
+            "package_name": "azucout",
+            "pypi_smoke_import": True,
+            "enable_testpypi": True,
+            "pages_dry_run": True,
+            "check_exif": True,
+            "strict_exif": True,
+            "check_webp": True,
+            "webp_warn_kb": "300",
+            "strict_webp": True,
+            "site_health_check": True,
+            "required_site_files": "CNAME, 404.html",
+            "notify_pages_deploy": True,
+            "pages_alert_webhook": True,
+            "ci_python_versions": "3.9, 3.11, 3.12",
+            "ci_os_list": "ubuntu-latest, windows-latest",
+            "ci_timeout_minutes": "20",
+            "ci_paths_ignore": "**.md, docs/**",
+            "ci_run_ruff": True,
+            "ci_run_pip_audit": True,
+            "ci_alert_webhook": True,
+            "use_prerelease_webhook": True,
+            "discord_thread_id": "123456789012345678",
+            "discord_silent_tags": "PATCH, HOTFIX",
+            "discord_suppress_notifications": True,
+            "discord_include_assets": True,
+        })
+        self.assertIn("publish-testpypi:", gen["files"][".github/workflows/release.yml"])
+        self.assertIn("smoke_import: true", gen["files"][".github/workflows/release.yml"])
+        self.assertIn("paths-ignore:", gen["files"][".github/workflows/ci.yml"])
+        self.assertIn("timeout_minutes: 20", gen["files"][".github/workflows/ci.yml"])
+        self.assertIn("run_ruff: true", gen["files"][".github/workflows/ci.yml"])
+        self.assertIn("run_pip_audit: true", gen["files"][".github/workflows/ci.yml"])
+        self.assertIn("ALERT_DISCORD_WEBHOOK", gen["files"][".github/workflows/ci.yml"])
+        self.assertIn("site_health_check: true", gen["files"][".github/workflows/deploy.yml"])
+        self.assertIn("webp_warn_kb: 300", gen["files"][".github/workflows/deploy.yml"])
+        self.assertIn("notify_pages_deploy: true", gen["files"][".github/workflows/deploy.yml"])
+        self.assertIn("PRERELEASE_DISCORD_WEBHOOK", gen["files"][".github/workflows/discord-release.yml"])
+        self.assertIn("include_assets: true", gen["files"][".github/workflows/discord-release.yml"])
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td) / "full"
+            wf = repo / ".github" / "workflows"
+            wf.mkdir(parents=True)
+            for rel, content in gen["files"].items():
+                dest = repo / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text(content, encoding="utf-8")
+            po = init_workflow.parse_existing_workflows(str(repo))["options"]
+            self.assertTrue(po.get("pypi_smoke_import"))
+            self.assertTrue(po.get("enable_testpypi"))
+            self.assertTrue(po.get("pages_dry_run"))
+            self.assertTrue(po.get("check_exif"))
+            self.assertTrue(po.get("strict_exif"))
+            self.assertTrue(po.get("check_webp"))
+            self.assertEqual(po.get("webp_warn_kb"), "300")
+            self.assertTrue(po.get("strict_webp"))
+            self.assertTrue(po.get("site_health_check"))
+            self.assertEqual(po.get("required_site_files"), "CNAME, 404.html")
+            self.assertTrue(po.get("notify_pages_deploy"))
+            self.assertTrue(po.get("pages_alert_webhook"))
+            self.assertEqual(po.get("ci_python_versions"), "3.9, 3.11, 3.12")
+            self.assertEqual(po.get("ci_os_list"), "ubuntu-latest, windows-latest")
+            self.assertEqual(po.get("ci_timeout_minutes"), "20")
+            self.assertEqual(po.get("ci_paths_ignore"), "**.md, docs/**")
+            self.assertTrue(po.get("ci_run_ruff"))
+            self.assertTrue(po.get("ci_run_pip_audit"))
+            self.assertTrue(po.get("ci_alert_webhook"))
+            self.assertTrue(po.get("use_prerelease_webhook"))
+            self.assertEqual(po.get("discord_thread_id"), "123456789012345678")
+            self.assertEqual(po.get("discord_silent_tags"), "PATCH, HOTFIX")
+            self.assertTrue(po.get("discord_suppress_notifications"))
+            self.assertTrue(po.get("discord_include_assets"))
+
+    def test_audit3_b1_b8_r1_r5_d1_d4_regressions(self):
+        import ast as _ast
+        import re as _re
+        try:
+            import yaml
+        except ImportError:
+            yaml = None
+        import scripts.build_release_bundle as brb
+        import scripts.discord_notify_event as dne
+        import scripts.discord_release as dr
+        import scripts.site_health_check as shc
+        from tools import build_cache, init_workflow, release_bundle, tool_runtime
+        from tools.workflow_generator import generate_workflows
+
+        # B1: No secrets.* in any job-level if: across all workflows + valid YAML
+        for yml_p in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+            txt = yml_p.read_text(encoding="utf-8")
+            self.assertIsNone(_re.search(r"(?m)^    if:.*secrets\.", txt), f"{yml_p.name} uses secrets.* in job if:")
+            if yaml is not None:
+                parsed = yaml.safe_load(txt)
+                self.assertIsInstance(parsed, dict, yml_p.name)
+                for jid, jdef in (parsed.get("jobs") or {}).items():
+                    if isinstance(jdef, dict) and "if" in jdef:
+                        self.assertNotIn("secrets.", str(jdef["if"]), f"{yml_p.name}:{jid} uses secrets.* in job if:")
+
+        # B2: Self-hosted release.yml defines inputs.reupload_assets when referenced
+        sh_gen = generate_workflows({
+            "workflows": ["log_release"],
+            "self_hosted": True,
+            "allow_tag_override": True,
+            "asset_files": "dist/*.zip",
+        })
+        sh_yml = sh_gen["files"][".github/workflows/release.yml"]
+        self.assertIn("reupload_assets:", sh_yml)
+        self.assertIn("      reupload_assets:\n        description:", sh_yml)
+        if yaml is not None:
+            sh_parsed = yaml.safe_load(sh_yml)
+            sh_on = sh_parsed.get("on") or sh_parsed.get(True)
+            self.assertIn("reupload_assets", sh_on["workflow_dispatch"]["inputs"])
+
+        # B3: site_health_check distinguishes copyright-only EXIF from sensitive/GPS metadata
+        safe_ids = frozenset((40093, 40092, 315, 33432))
+        png_safe = frozenset(("author", "artist", "creator", "copyright", "rights"))
+        item_copy = {
+            "rel_path": "art.webp",
+            "has_gps": False,
+            "has_metadata": True,
+            "has_copyright": True,
+            "exif_entries": [{"tag_id": 315, "name": "Artist", "value": "AZU"}, {"tag_id": 33432, "name": "Copyright", "value": "AZU"}],
+            "tags": {"Artist": "AZU", "Copyright": "AZU"},
+            "text_fields": [],
+            "chunks": ["EXIF"],
+        }
+        item_cam = {
+            "rel_path": "photo.jpg",
+            "has_gps": False,
+            "has_metadata": True,
+            "has_copyright": False,
+            "exif_entries": [{"tag_id": 271, "name": "Make", "value": "Canon"}],
+            "tags": {"Make": "Canon"},
+            "text_fields": [],
+            "chunks": ["APP1"],
+        }
+        item_gps = {**item_copy, "rel_path": "gps.jpg", "has_gps": True}
+        self.assertEqual(shc._classify_exif_item(item_copy, copyright_tag_ids=safe_ids, png_safe_keys=png_safe), "copyright_only")
+        self.assertEqual(shc._classify_exif_item(item_cam, copyright_tag_ids=safe_ids, png_safe_keys=png_safe), "sensitive")
+        self.assertEqual(shc._classify_exif_item(item_gps, copyright_tag_ids=safe_ids, png_safe_keys=png_safe), "sensitive")
+        fake_scan = {"total": 1, "with_metadata": 1, "with_gps": 0, "items": [item_copy]}
+        with mock.patch("tools.exif_inspector.scan_directory", return_value=fake_scan):
+            self.assertEqual(shc.main(["--check-exif", "--strict-exif"]), 0)
+            self.assertEqual(shc.main(["--check-exif", "--strict-exif", "--include-copyright"]), 1)
+
+        # B4 & B5: Windows compileall separator + log-release glob normalization/collision/traversal guard
+        rpc = (ROOT / ".github" / "workflows" / "reusable-python-ci.yml").read_text(encoding="utf-8")
+        m_rx = _re.search(r"compileall -q -x '([^']+)'", rpc)
+        self.assertIsNotNone(m_rx)
+        self.assertIsNotNone(_re.search(m_rx.group(1), "proj/.git/config"))
+        self.assertIsNotNone(_re.search(m_rx.group(1), "proj" + chr(92) + ".git" + chr(92) + "config"))
+        rlr = (ROOT / ".github" / "workflows" / "reusable-log-release.yml").read_text(encoding="utf-8")
+        self.assertIn('raw_pat.lstrip("/")', rlr)
+        self.assertIn("bundle_config escapes repository root", rlr)
+        self.assertIn('"__".join(rel.parts)', rlr)
+
+        # B6: required_site_files auto-enables site_health_check & unified Python release supports allow_tag_override
+        pg_gen = generate_workflows({"workflows": ["pages"], "required_site_files": "CNAME", "pages_alert_webhook": True})
+        self.assertIn("site_health_check: true", pg_gen["files"][".github/workflows/deploy.yml"])
+        self.assertIn("alert_on_failure: true", pg_gen["files"][".github/workflows/deploy.yml"])
+        uni_gen = generate_workflows({"workflows": ["pypi", "log_release"], "package_name": "demo", "allow_tag_override": True})
+        uni_yml = uni_gen["files"][".github/workflows/release.yml"]
+        self.assertIn("      tag:\n        description:", uni_yml)
+        if yaml is not None:
+            uni_parsed = yaml.safe_load(uni_yml)
+            uni_on = uni_parsed.get("on") or uni_parsed.get(True)
+            self.assertIn("tag", uni_on["workflow_dispatch"]["inputs"])
+        self.assertIn("tag_override:", uni_gen["files"][".github/workflows/release.yml"])
+
+        # B7: --config + --sha256-out works without --sha256 and leaves no stray SHA256SUMS.txt
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td) / "app"
+            repo.mkdir()
+            (repo / "README.md").write_text("hi\n", encoding="utf-8")
+            (repo / ".release_bundle.json").write_text(json.dumps({"zip_name": "app-{tag}.zip", "sha256": False}), encoding="utf-8")
+            out_dir = Path(td) / "dist"
+            custom_sha = Path(td) / "custom.sha256"
+            rc = brb.main(["--repo-root", str(repo), "--config", ".release_bundle.json", "--tag", "v1", "--out-dir", str(out_dir), "--sha256-out", str(custom_sha)])
+            self.assertEqual(rc, 0)
+            self.assertTrue(custom_sha.is_file())
+            self.assertFalse((out_dir / "SHA256SUMS.txt").exists())
+
+        # B8: numeric option validation for timeout_minutes and webp_warn_kb
+        self.assertTrue(init_workflow.validate_options({"workflows": ["python_ci"], "ci_timeout_minutes": "0"}))
+        self.assertTrue(init_workflow.validate_options({"workflows": ["python_ci"], "ci_timeout_minutes": "999"}))
+        self.assertTrue(init_workflow.validate_options({"workflows": ["python_ci"], "ci_timeout_minutes": "abc"}))
+        self.assertEqual(init_workflow.validate_options({"workflows": ["python_ci"], "ci_timeout_minutes": "15"}), [])
+        self.assertTrue(init_workflow.validate_options({"workflows": ["pages"], "check_webp": True, "webp_warn_kb": "0"}))
+        self.assertEqual(init_workflow.validate_options({"workflows": ["pages"], "check_webp": True, "webp_warn_kb": "250"}), [])
+
+        # R1, R3, R4, R5, D1, D3: shared helpers & zero bare except Exception: pass/continue
+        self.assertIs(release_bundle.sha256_file, build_cache.sha256_file)
+        self.assertIs(dne.append_thread_query, dr.append_thread_query)
+        self.assertFalse(hasattr(release_bundle, "DEFAULT_EXPORT_IGNORE_PRESETS"))
+        self.assertEqual(tool_runtime.format_bytes(1536, iec=True, decimals=2), "1.50 KiB")
+        self.assertEqual(tool_runtime.format_bytes(1536, iec=False, decimals=1), "1.5 KB")
+        iw_html = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
+        self.assertIn("const _WIZ_FIELDS =", iw_html)
+        self.assertIn("function applyOptionsToDom(", iw_html)
+        self.assertIn("data.total_scanned", iw_html)
+        self.assertIn("el.defaultValue", iw_html)
+        for pyf in sorted(ROOT.rglob("*.py")):
+            if "__pycache__" in pyf.parts or pyf.relative_to(ROOT).parts[0] == "tests":
+                continue
+            tree = _ast.parse(pyf.read_text(encoding="utf-8"), filename=str(pyf))
+            for node in _ast.walk(tree):
+                if isinstance(node, _ast.ExceptHandler):
+                    if node.type is None or (isinstance(node.type, _ast.Name) and node.type.id == "Exception"):
+                        if len(node.body) == 1 and isinstance(node.body[0], (_ast.Pass, _ast.Continue)):
+                            self.fail(f"Broad silent except in {pyf.relative_to(ROOT)}:{node.lineno}")
+
+    def test_ux_wiring_layout_w1_w5_u1_u3_and_guides(self):
+        import http.server
+        import threading
+        import urllib.request
+        import scripts.site_health_check as shc
+        from tools import init_workflow, tool_runtime
+
+        # W5: site_health_check excludes non-hidden publish_dir from EXIF/WebP scans
+        fake_exif = {
+            "total": 2, "with_metadata": 2, "with_gps": 1,
+            "items": [
+                {"rel_path": "assets/hero.jpg", "has_gps": False, "has_metadata": True, "has_copyright": True, "exif_entries": [{"tag_id": 315, "name": "Artist", "value": "A"}], "tags": {"Artist": "A"}, "text_fields": [], "chunks": ["EXIF"]},
+                {"rel_path": "public/assets/hero.jpg", "has_gps": True, "has_metadata": True, "has_copyright": False, "exif_entries": [], "tags": {}, "text_fields": [], "chunks": ["EXIF"]},
+            ],
+        }
+        with mock.patch("tools.exif_inspector.scan_directory", return_value=fake_exif):
+            ex_res = shc.run_exif_gate(ROOT, exclude_prefix="public")
+        self.assertEqual(ex_res["total"], 1)
+        self.assertEqual(ex_res["with_gps"], 0)
+        self.assertEqual(ex_res["copyright_only_count"], 1)
+
+        fake_webp = {
+            "items": [
+                {"rel_path": "img/a.png", "size": 600 * 1024, "status": "pending"},
+                {"rel_path": "dist/img/a.png", "size": 600 * 1024, "status": "pending"},
+            ],
+            "summary": {"total": 2, "pending": 2},
+        }
+        with mock.patch("tools.webp_converter.scan_images", return_value=fake_webp):
+            wb_res = shc.run_webp_gate(ROOT, warn_kb=500, exclude_prefix="dist")
+        self.assertEqual(wb_res["total"], 1)
+        self.assertEqual(wb_res["large_count"], 1)
+
+        # W3: upsert_registry_entry does not persist unmanaged auto-imported gitattributes/bundle snapshots
+        with tempfile.TemporaryDirectory() as td:
+            reg_p = Path(td) / ".managed_repos.json"
+            proj = Path(td) / "demo"
+            proj.mkdir()
+            with mock.patch.object(init_workflow, "REGISTRY_PATH", reg_p):
+                entries = init_workflow.upsert_registry_entry(str(proj), {
+                    "workflows": ["log_release"],
+                    "manage_gitattributes": False,
+                    "gitattributes_export_ignore": "/tests/\n/logs/",
+                    "manage_release_bundle": False,
+                    "bundle_include_paths": "README.md\nsrc/",
+                    "bundle_exclude_globs": "*.pyc",
+                }, [".github/workflows/release-from-logs.yml"])
+            saved = entries[0]["options"]
+            self.assertNotIn("gitattributes_export_ignore", saved)
+            self.assertNotIn("bundle_include_paths", saved)
+            self.assertNotIn("bundle_exclude_globs", saved)
+
+        # W1 + U3: HTTP /api/release-bundle-preview returns unmanaged builtin bundle preview & /api/embed-preview returns delivery meta + sample assets
+        srv = http.server.ThreadingHTTPServer(
+            ("127.0.0.1", 0), init_workflow.make_handler(tool_runtime.make_auto_close_state())
+        )
+        port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        try:
+            req_pv = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/release-bundle-preview",
+                data=json.dumps({"target_dir": str(ROOT), "options": {"manage_release_bundle": False}}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req_pv, timeout=8) as r:
+                pv = json.loads(r.read().decode("utf-8"))
+            self.assertTrue(pv["ok"])
+            self.assertIn("bundle", pv)
+            self.assertFalse(pv["bundle"]["managed"])
+            self.assertEqual(pv["bundle"]["source"], "scripts/build_release_bundle.py")
+            self.assertGreater(pv["bundle"]["included_count"], 20)
+
+            req_ep = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/embed-preview",
+                data=json.dumps({
+                    "options": {
+                        "prerelease": True,
+                        "use_prerelease_webhook": True,
+                        "discord_suppress_notifications": True,
+                        "discord_thread_name": "Release Thread",
+                        "discord_include_assets": True,
+                        "generate_sha256": True,
+                    },
+                    "repo_name": "demo",
+                }).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req_ep, timeout=8) as r:
+                ep = json.loads(r.read().decode("utf-8"))
+            self.assertTrue(ep["ok"])
+            dm = ep["meta"]["delivery"]
+            self.assertTrue(dm["silent"])
+            self.assertTrue(dm["prerelease_channel"])
+            self.assertEqual(dm["thread_name"], "Release Thread")
+            self.assertTrue(any(f["name"] == "Assets" and "SHA256SUMS.txt" in f["value"] for f in ep["payload"]["embeds"][0].get("fields", [])))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+        # L1, L2, W1, W2, W4, U1, U2, U3 HTML contracts
+        iw = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
+        for token in (
+            "details.opt-panel > summary > span { flex: 1 1 auto;",
+            "container-type: inline-size;",
+            "@container (max-width: 480px)",
+            "function syncDependentControls()",
+            "function updateReleaseBundlePill()",
+            "function resetDetectedReleaseFields()",
+            'id="toggleBundleRefBtn"',
+            'id="dcDeliveryBadges"',
+            'id="wrap_require_ci"',
+            'id="relLogReleaseOpts"',
+            'id="sha256NoAssetHint"',
+            'id="siteHealthAutoNote"',
+            "btn_write_mixed",
+            "btn_write_cfg",
+        ):
+            self.assertIn(token, iw, f"Missing UI token: {token}")
+
+        # DOC1: Bilingual guides document Phase 1-4 extensions
+        for gname in ("GUIDE.md", "GUIDE.zh-Hant.md"):
+            gtxt = (ROOT / "tools" / gname).read_text(encoding="utf-8")
+            for kw in (".release_bundle.json", "SHA256SUMS.txt", "site_health_check", "smoke_import", "TestPyPI", "PRERELEASE_DISCORD_WEBHOOK", "ALERT_DISCORD_WEBHOOK"):
+                self.assertIn(kw, gtxt, f"{gname} missing {kw}")
+
+    def test_audit4_f1_f3_p1_p2_r1_r2_c1_regressions(self):
+        from tools import exif_inspector, release_bundle, tool_runtime, webp_converter
+        from tools.workflow_generator import generate_workflows
+
+        # F1: Disabled parent gates omit child inputs; thread_id suppresses thread_name
+        gen = generate_workflows({
+            "workflows": ["python_ci", "discord"],
+            "check_text_encoding": False,
+            "strict_text_warnings": True,
+            "check_repo_guard": False,
+            "forbid_ori": True,
+            "forbid_patterns": "*.psd",
+            "discord_thread_id": "123456789012345678",
+            "discord_thread_name": "Should Be Omitted",
+        })
+        ci_yml = gen["files"][".github/workflows/ci.yml"]
+        self.assertIn("check_text_encoding: false", ci_yml)
+        self.assertNotIn("strict_text_warnings:", ci_yml)
+        self.assertIn("check_repo_guard: false", ci_yml)
+        self.assertNotIn("forbid_ori:", ci_yml)
+        self.assertNotIn("forbid_patterns:", ci_yml)
+        dc_yml = gen["files"][".github/workflows/discord-release.yml"]
+        self.assertIn('thread_id: "123456789012345678"', dc_yml)
+        self.assertNotIn("thread_name:", dc_yml)
+
+        # F3: iter_repo_files prunes exclude_prefixes during os.walk (before max_files / image scan)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "dist" / "img").mkdir(parents=True)
+            (root / "src" / "img").mkdir(parents=True)
+            (root / "dist" / "img" / "a.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+            (root / "src" / "img" / "b.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+            pruned = tool_runtime.iter_repo_files(root, exclude_prefixes=("dist",))
+            rels = [p.relative_to(root).as_posix() for p in pruned]
+            self.assertEqual(rels, ["src/img/b.png"])
+            ex = exif_inspector.scan_directory(root, exclude_prefix="dist")
+            self.assertEqual([it["rel_path"] for it in ex["items"]], ["src/img/b.png"])
+            wb = webp_converter.scan_images(str(root), exclude_prefix="dist")
+            self.assertEqual([it["rel_path"] for it in wb["items"]], ["src/img/b.png"])
+
+        # P1: preview_release_export walks repository only ONCE even when bundle_config is provided
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "README.md").write_text("hi\n", encoding="utf-8")
+            with mock.patch.object(release_bundle, "iter_repo_files", wraps=release_bundle.iter_repo_files) as spy:
+                pv = release_bundle.preview_release_export(
+                    root, export_ignore="/tests/", bundle_config={"zip_name": "a.zip", "include_paths": ["README.md"]}
+                )
+            self.assertEqual(spy.call_count, 1)
+            self.assertEqual(pv["bundle"]["included_count"], 1)
+
+        # R2: tool_runtime.split_list_tokens
+        self.assertEqual(tool_runtime.split_list_tokens("a, b\n#c\na, d", skip_comments=True), ["a", "b", "d"])
+        self.assertEqual(tool_runtime.split_list_tokens("a, #c\nb"), ["a", "#c", "b"])
+
+        # F2, P2, C1 in init_workflow.html
+        iw = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
+        self.assertIn("if (el.disabled) return false;", iw)
+        self.assertNotIn("bindWizCollapseHelpers", iw)
+        idx_ei = iw.find('$("loadExistingEiBtn")')
+        self.assertIn('"/api/read-existing"', iw[idx_ei:idx_ei + 300])
+        self.assertNotIn('"/api/release-bundle-preview"', iw[idx_ei:idx_ei + 300])
+
+    def test_perf_s1_s5_caches_single_roundtrip_compiled_matcher_and_parallel_scans(self):
+        import os
+        from unittest import mock
+        from tools import hub_server, init_workflow, release_bundle, repo_guard, text_inspector, tool_runtime
+
+        # S1: detect_github_slug / detect_git_actor cache hit + invalidation on .git/HEAD mtime change
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            git_dir = root / ".git"
+            git_dir.mkdir()
+            head_file = git_dir / "HEAD"
+            cfg_file = git_dir / "config"
+            head_file.write_text("ref: refs/heads/main\n", encoding="utf-8")
+            cfg_file.write_text('[remote "origin"]\n\turl = https://github.com/AZUSTOCK/demo.git\n', encoding="utf-8")
+            tool_runtime._GIT_META_CACHE.clear()
+            fake_cp = mock.Mock(returncode=0, stdout="https://github.com/AZUSTOCK/demo.git\n")
+            with mock.patch.object(tool_runtime.subprocess, "run", return_value=fake_cp) as spy:
+                self.assertEqual(tool_runtime.detect_github_slug(root), "AZUSTOCK/demo")
+                self.assertEqual(tool_runtime.detect_github_slug(root), "AZUSTOCK/demo")
+                self.assertEqual(spy.call_count, 1)
+                st = head_file.stat()
+                os.utime(head_file, (st.st_atime, st.st_mtime + 10))
+                self.assertEqual(tool_runtime.detect_github_slug(root), "AZUSTOCK/demo")
+                self.assertEqual(spy.call_count, 2)
+
+        # S1: _wiz_generate with include_inspect=True returns target_info in 1 roundtrip
+        class _FakeHandler:
+            def __init__(self):
+                import io
+                self.wfile = io.BytesIO()
+                self.status = 200
+            def send_response(self, status):
+                self.status = status
+            def send_header(self, _k, _v):
+                pass
+            def end_headers(self):
+                pass
+            def _send_json(self, obj, status=200):
+                self.status = status
+                self.wfile.write(json.dumps(obj).encode("utf-8"))
+            @property
+            def payload(self):
+                return json.loads(self.wfile.getvalue().decode("utf-8"))
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            h = _FakeHandler()
+            handled = init_workflow.handle_wizard_post(
+                h, "/api/generate",
+                {"project_type": "python_lib", "workflows": ["python_ci"], "target_dir": str(root), "include_inspect": True},
+            )
+            self.assertTrue(handled)
+            self.assertTrue(h.payload["ok"])
+            self.assertIn("target_info", h.payload)
+            self.assertTrue(h.payload["target_info"]["exists"])
+        iw = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
+        self.assertIn("include_inspect: wantInspect", iw)
+        self.assertIn("_lastDcPreviewKey", iw)
+
+        # S2: discover_python_envs TTL cache hit avoids re-probing subprocesses
+        hub_server._PY_PROBE_CACHE.clear()
+        with mock.patch.object(hub_server.subprocess, "run", wraps=hub_server.subprocess.run) as spy:
+            envs1 = hub_server.discover_python_envs()
+            first_calls = spy.call_count
+            envs2 = hub_server.discover_python_envs()
+            self.assertGreaterEqual(len(envs1), 1)
+            self.assertEqual(len(envs1), len(envs2))
+            self.assertEqual(spy.call_count, first_calls)
+
+        # S3: _compile_git_patterns 100% equivalent to _match_git_pattern on edge cases
+        edge_patterns = (
+            "*.pyc", "**/*.pyc", "/docs/", "docs/", "sub/docs/", ".backups/",
+            "a/**/c.txt", "dir/**", "/tools/foo", ".env.*", "file?.txt",
+            "file[0-9].py", "file[!0-9].py", "/*_tmp/", "literal.dot.txt",
+        )
+        edge_paths = (
+            "a.pyc", "sub/a.pyc", "docs/a.md", "sub/docs/a.md", "docs",
+            ".backups/x.json", "sub/.backups/x.json", "a/c.txt", "a/b/c.txt",
+            "dir/a.txt", "tools/foo", "tools/foo/bar.py", ".env.local",
+            "file1.txt", "file/.txt", "file5.py", "filea.py",
+            "x_tmp/a", "x_tmp", "literalXdotXtxt", "literal.dot.txt",
+        )
+        for pat in edge_patterns:
+            rx = release_bundle._compile_git_patterns((pat,))
+            for rel in edge_paths:
+                slow = release_bundle._match_git_pattern(rel, pat)
+                fast = rx.search(rel) is not None if rx is not None else False
+                self.assertEqual(slow, fast, f"Mismatch for pattern={pat!r} path={rel!r}")
+
+        # S4: parallel diff-all & sync-all write registry only once
+        with tempfile.TemporaryDirectory() as td:
+            r1 = Path(td) / "repo1"
+            r2 = Path(td) / "repo2"
+            r1.mkdir()
+            r2.mkdir()
+            reg_entries = [
+                {"target_dir": str(r1), "repo_name": "repo1", "options": {"project_type": "python_lib", "workflows": ["python_ci"], "target_dir": str(r1)}},
+                {"target_dir": str(r2), "repo_name": "repo2", "options": {"project_type": "static_site", "workflows": ["pages"], "target_dir": str(r2)}},
+            ]
+            h_diff = _FakeHandler()
+            h_sync = _FakeHandler()
+            with mock.patch.object(init_workflow, "load_registry", return_value=reg_entries), \
+                 mock.patch.object(init_workflow, "load_registry_with_status", return_value=reg_entries), \
+                 mock.patch.object(init_workflow, "save_registry") as save_spy:
+                self.assertTrue(init_workflow._handle_registry_post(h_diff, "/api/registry/diff-all", {}))
+                self.assertTrue(h_diff.payload["ok"])
+                self.assertGreaterEqual(len(h_diff.payload["files"]), 2)
+                self.assertTrue(init_workflow._handle_registry_post(h_sync, "/api/registry/sync-all", {}))
+            self.assertTrue(h_sync.payload["ok"])
+            self.assertEqual(len(h_sync.payload["results"]), 2)
+            self.assertEqual(save_spy.call_count, 1)
+
+        # S5: repo_guard parallel scan (>= 64 files) preserves exact deterministic order
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            for idx in range(70):
+                content = "ok\n" if idx % 10 != 0 else "secret_token_1234567890 = '" + "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789'\n"
+                (root / f"f_{idx:03d}.py").write_text(content, encoding="utf-8")
+            par_res = repo_guard.scan_repository(root, mode="fs")
+            rels_found = [f["rel_path"] for f in par_res["findings"]]
+            self.assertEqual(rels_found, sorted(rels_found))
+            self.assertGreaterEqual(len(rels_found), 7)
+        ti_src = (ROOT / "tools" / "text_inspector.py").read_text(encoding="utf-8")
+        self.assertIn("threshold=64", ti_src)
+
+
+    def test_audit5_b1_b4_d1_d2_r1_r2_regressions(self):
+        import io
+        from unittest import mock
+        from tools import hub_server, init_workflow, release_bundle, tool_runtime
+
+        # B1: pip install success invalidates _PY_PROBE_CACHE
+        hub_src = (ROOT / "tools" / "hub_server.py").read_text(encoding="utf-8")
+        self.assertIn("_PY_PROBE_CACHE.clear()", hub_src)
+
+        # B2 & R2: sync_registered_repo(update_registry=True) does not leak _synced_opts,
+        # and _clean_registry_options strips unmanaged .gitattributes / bundle snapshots in sync-all
+        with tempfile.TemporaryDirectory() as td:
+            r1 = Path(td) / "repo1"
+            r1.mkdir()
+            opts = {
+                "workflows": ["python_ci"],
+                "manage_gitattributes": False,
+                "gitattributes_export_ignore": "/tests/",
+                "manage_release_bundle": False,
+                "bundle_zip_name": "stale.zip",
+                "scaffold_logs": True,
+                "_internal": 123,
+            }
+            cleaned = init_workflow._clean_registry_options(opts)
+            self.assertNotIn("_internal", cleaned)
+            self.assertFalse(cleaned["scaffold_logs"])
+            self.assertNotIn("gitattributes_export_ignore", cleaned)
+            self.assertNotIn("bundle_zip_name", cleaned)
+            with mock.patch.object(init_workflow, "upsert_registry_entry"):
+                res_one = init_workflow.sync_registered_repo(
+                    {"target_dir": str(r1), "repo_name": "repo1", "options": opts},
+                    update_registry=True,
+                )
+            self.assertTrue(res_one["ok"])
+            self.assertNotIn("_synced_opts", res_one)
+
+        # B3: refreshAllBtn resets _lastDcPreviewKey
+        iw_html = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
+        idx_ref = iw_html.find('$("refreshAllBtn")')
+        self.assertIn('_lastDcPreviewKey = "";', iw_html[idx_ref:idx_ref + 160])
+
+        # B4: _git_meta_stamp resolves gitdir from .git file (worktree/submodule)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "wt"
+            real_git = Path(td) / "real_git"
+            root.mkdir()
+            real_git.mkdir()
+            (real_git / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+            (real_git / "config").write_text("[core]\n", encoding="utf-8")
+            (root / ".git").write_text(f"gitdir: {real_git}\n", encoding="utf-8")
+            stamp = tool_runtime._git_meta_stamp(root)
+            self.assertGreater(stamp[0], 0)
+            self.assertGreater(stamp[1], 0)
+
+        # D1 & D2: _matches_any_include removed; _make_git_pattern_matcher works
+        self.assertFalse(hasattr(release_bundle, "_matches_any_include"))
+        m = release_bundle._make_git_pattern_matcher(["*.pyc", "docs/"])
+        self.assertTrue(m("a/b.pyc"))
+        self.assertTrue(m("docs/index.html"))
+        self.assertFalse(m("src/main.py"))
+
+        # R1: tool_runtime.parallel_map preserves exact order for both serial and parallel paths
+        self.assertEqual(tool_runtime.parallel_map(lambda x: x * 2, [1, 2, 3], threshold=10), [2, 4, 6])
+        self.assertEqual(tool_runtime.parallel_map(lambda x: x * 2, range(8), threshold=2, max_workers=4), [i * 2 for i in range(8)])
 
 
 if __name__ == "__main__":

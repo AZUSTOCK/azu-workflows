@@ -6,7 +6,7 @@
   <meta name="azu-base-ui" content="1" />
   <title>AZUSTOCK · i18n Studio</title>
   <style>
-    .wrap { max-width: 1180px; margin: 0 auto; padding: 14px 18px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .wrap { max-width: 1520px; margin: 0 auto; padding: 14px 18px 28px; display: flex; flex-direction: column; gap: 12px; }
     .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
     .top-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -16,24 +16,23 @@
     .tabs-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
     .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
     .tab-btn { padding: 5px 11px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; }
-    .tab-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(56,189,248,.12); }
-    .tbl-wrap { max-height: 56vh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+    .tab-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    .tbl-wrap { max-height: 68vh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+    .tbl-wrap.expanded { max-height: none; overflow-y: visible; }
     table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
     th, td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
     th { position: sticky; top: 0; background: var(--panel-2); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; z-index: 1; }
     td input { width: 100%; padding: 5px 7px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 12px; font-family: ui-monospace, monospace; }
     td input:focus { outline: none; border-color: var(--accent); }
-    .miss-panel { display: none; margin-top: 8px; padding: 10px; border-radius: 8px; border: 1px solid rgba(245,158,11,.35); background: rgba(245,158,11,.06); }
+    .miss-panel { display: none; margin-top: 8px; padding: 10px; border-radius: 8px; border: 1px solid var(--warn-border); background: var(--warn-soft); }
     .miss-panel.show { display: block; }
-    .miss-list { display: flex; flex-direction: column; gap: 6px; max-height: 200px; overflow: auto; margin-top: 8px; }
+    .miss-list { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow: auto; margin-top: 8px; }
+    .miss-list > * { flex-shrink: 0; }
     .miss-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); font-size: 12px; }
-    .dirty-pill { display: none; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(245,158,11,.15); color: #f59e0b; border: 1px solid rgba(245,158,11,.4); font-weight: 600; }
+    .dirty-pill { display: none; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn-border); font-weight: 600; }
     .dirty-pill.show { display: inline-flex; }
-    .toast { position: fixed; right: 16px; bottom: 16px; padding: 9px 14px; border-radius: 8px; background: var(--panel); border: 1px solid var(--accent); color: var(--text); font-size: 12.5px; opacity: 0; pointer-events: none; transition: opacity .18s; z-index: 9999; }
-    .toast.show { opacity: 1; }
-    .toast.err { border-color: #ef4444; color: #f87171; }
     .row-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-    .choice-badge, .tester-help { color: var(--muted); font-size: 12px; }
+    .tester-help { color: var(--muted); font-size: 12px; }
     .tester-help { margin: 6px 0 0; }
     #defaultDialog { max-width: min(420px, 90vw); background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
     #defaultDialog::backdrop { background: rgba(0,0,0,.55); }
@@ -45,7 +44,7 @@
       background: var(--panel-2, var(--bg)); border: 1px solid var(--border);
       transition: border-color .16s ease, background .16s ease;
     }
-    .default-option:hover:not(:disabled) { border-color: var(--accent); background: rgba(56,189,248,.10); }
+    .default-option:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
     .default-option:disabled { opacity: .45; cursor: not-allowed; }
     .dialog-foot {
       display: flex; justify-content: flex-end; margin-top: 12px; padding-top: 10px;
@@ -56,18 +55,17 @@
       padding: 6px 14px; font-size: 12.5px; border-radius: 7px; cursor: pointer;
     }
     .btn-cancel-ghost:hover { color: var(--text); background: rgba(148,163,184,.12); border-color: var(--border); }
-    @keyframes azuRowFlash { 0% { background: rgba(56,189,248,.34); } 100% { background: transparent; } }
+    @keyframes azuRowFlash { 0% { background: var(--border-accent); } 100% { background: transparent; } }
     tr.row-flash td { animation: azuRowFlash 1.5s ease-out; }
     .fb-pill { font-size: 10.5px; padding: 2px 6px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
-    .fb-pill.bi { border-color: rgba(16,185,129,.4); color: #10b981; background: rgba(16,185,129,.08); }
-    .fb-pill.single { border-color: rgba(245,158,11,.45); color: #f59e0b; background: rgba(245,158,11,.1); }
+    .fb-pill.bi { border-color: var(--ok-border); color: var(--ok); background: var(--ok-soft); }
+    .fb-pill.single { border-color: var(--warn-border); color: var(--warn); background: var(--warn-soft); }
   
-  .tool-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--border); background: rgba(15,23,42,.35); }
+  .tool-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--border); background: var(--panel-2); }
   .tool-pill { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
   .tool-pill:hover { border-color: var(--accent); color: var(--text); }
-  .tool-pill.active { background: rgba(56,189,248,.16); border-color: var(--accent); color: var(--accent); }
-  .tool-pill .cnt { font-size: 11px; opacity: .8; }
-</style>
+  .tool-pill.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .tool-pill .cnt { font-size: 11px; opacity: .8; }</style>
 </head>
 <body>
 <div class="wrap">
@@ -134,11 +132,14 @@
         <button type="button" class="tab-btn" data-tab="shared_ui_zh">共用元件 (zh-Hant)</button>
         <button type="button" class="tab-btn" data-tab="shared_ui_ja">共用元件 (ja)</button>
       </div>
-      <span style="position:relative;display:inline-flex;align-items:center;"><span class="ico-svg" data-svg="search" style="position:absolute;left:10px;width:14px;height:14px;color:var(--muted);pointer-events:none;display:inline-flex;align-items:center;"></span><input id="searchInput" class="azu-input" style="width:270px;padding-left:32px;" placeholder="搜尋原文、譯文或規則…" /></span>
+      <div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="azu-btn small" id="tblExpandBtn">完全展開</button>
+        <span style="position:relative;display:inline-flex;align-items:center;"><span class="ico-svg" data-svg="search" style="position:absolute;left:10px;width:14px;height:14px;color:var(--muted);pointer-events:none;display:inline-flex;align-items:center;"></span><input id="searchInput" class="azu-input" style="width:270px;padding-left:32px;" placeholder="搜尋原文、譯文或規則…" /></span>
+      </div>
     </div>
-    <div id="comparePairBar" class="tool-filter-bar" style="justify-content:space-between;background:rgba(15,23,42,.55);"><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);font-weight:600;">語言對照：</span><select id="cmpLeftLang" class="azu-input" style="width:auto;padding:4px 10px;font-size:12px;"></select><span style="color:var(--muted);font-weight:700;">⇄</span><select id="cmpRightLang" class="azu-input" style="width:auto;padding:4px 10px;font-size:12px;"></select></div><span style="font-size:11.5px;color:var(--muted);">預設替代層級：EN → ZH → JA（留空自動沿用上層）</span></div>
+    <div id="comparePairBar" class="tool-filter-bar" style="justify-content:space-between;background:var(--panel-2,var(--panel));"><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);font-weight:600;">語言對照：</span><select id="cmpLeftLang" class="azu-input" style="width:auto;padding:4px 10px;font-size:12px;"></select><span style="color:var(--muted);font-weight:700;">⇄</span><select id="cmpRightLang" class="azu-input" style="width:auto;padding:4px 10px;font-size:12px;"></select></div><span style="font-size:11.5px;color:var(--muted);">預設替代層級：EN → ZH → JA（留空自動沿用上層）</span></div>
     <div id="toolFilterBar" class="tool-filter-bar"></div>
-    <div class="tbl-wrap">
+    <div class="tbl-wrap" id="dictTblWrap">
       <table>
         <thead>
           <tr>
@@ -160,7 +161,7 @@
   <button type="button" class="azu-btn default-option" id="keepEn"><strong>Use English</strong><code id="enPreview"></code><small id="sharedEnglishHint">Use the component’s English default.</small></button>
   <div class="dialog-foot"><button type="button" class="btn-cancel-ghost" id="cancelDefault" autofocus>Cancel</button></div>
 </dialog>
-<div id="guideModal" class="azu-modal-backdrop" style="display:none;position:fixed;inset:0;background:rgba(2,6,23,.72);align-items:center;justify-content:center;z-index:9998;padding:18px;">
+<div id="guideModal" class="azu-modal-backdrop" style="display:none;position:fixed;inset:0;background:var(--overlay-bg,rgba(2,6,23,.72));align-items:center;justify-content:center;z-index:9998;padding:18px;">
   <div style="background:var(--panel);border:1px solid var(--border);border-radius:12px;max-width:820px;width:100%;max-height:84vh;display:flex;flex-direction:column;overflow:hidden;">
     <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border);">
       <div style="display:flex;align-items:center;gap:8px;">
@@ -172,7 +173,6 @@
     <div id="guideBody" style="padding:16px 20px;overflow:auto;line-height:1.65;font-size:13.5px;">載入中…</div>
   </div>
 </div>
-<div id="toast" class="toast"></div>
 
 <script>
 window.azuRegisterPageMessages([
@@ -199,18 +199,8 @@ const state = {
   tracker: null,
 };
 
-function esc(s) {
-  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-}
-function toast(msg, isErr) {
-  if (window.azuToast) { window.azuToast(msg, Boolean(isErr)); return; }
-  const el = document.getElementById('toast');
-  if (!el) return;
-  window.azuSetText(el, msg);
-  el.className = 'toast show' + (isErr ? ' err' : '');
-  clearTimeout(toast._t);
-  toast._t = setTimeout(() => { el.className = 'toast'; }, 2800);
-}
+function esc(s) { return window.azuEsc(s); }
+function toast(msg, isErr) { if (window.azuToast) window.azuToast(msg, Boolean(isErr)); }
 
 function getSnapshot() {
   return JSON.stringify(state.packs);
@@ -714,7 +704,7 @@ byId('keepEn').onclick = () => finishChoice('en');
 byId('cancelDefault').onclick = () => finishChoice(null);
 byId('defaultDialog').onclose = () => { pendingChoice = null; };
 document.addEventListener('keydown', e => {
-  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing || byId('defaultDialog').open) return;
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || window.azuIsComposing(e) || byId('defaultDialog').open) return;
   if (e.target.closest?.('input,textarea,[contenteditable="true"]')) return;
   const key = e.key.toLowerCase();
   if (key === 'z' || key === 'y') {
@@ -724,6 +714,7 @@ document.addEventListener('keydown', e => {
   }
 });
 if (window.AzuSaveGuard) window.AzuSaveGuard.bindCtrlS(saveWithDiff);
+  if (typeof window.azuBindBeforeUnload === 'function') window.azuBindBeforeUnload(() => Boolean(state.tracker && state.tracker.isDirty()));
 document.addEventListener('DOMContentLoaded', loadState);
 
 function syncPolicyUi() {
@@ -752,7 +743,7 @@ if (_polSel) {
 const _locBtn = byId('testerLocateBtn');
 if (_locBtn) _locBtn.onclick = () => locateMatchedRow(_lastTesterMatch);
 const _tInp = byId('testerInput');
-if (_tInp) _tInp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); runTester(true); } });
+if (_tInp) _tInp.addEventListener('keydown', (e) => { if (window.azuIsPlainEnter(e)) { e.preventDefault(); runTester(true); } });
 
 
 
@@ -857,6 +848,9 @@ if (byId('addLocaleBtn')) {
     renderTable();
     toast(`已新增語言「${code}」（預設全留空，依 EN → ZH → JA 自動回退），按儲存即可寫入`);
   });
+}
+if (window.azuBindExpandToggle) {
+  window.azuBindExpandToggle({ btn: 'tblExpandBtn', target: 'dictTblWrap', labelExpand: '完全展開', labelCollapse: '收合高度' });
 }
 
 </script>

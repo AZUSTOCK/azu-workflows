@@ -8,10 +8,11 @@ import secrets
 import sys
 import threading
 import webbrowser
+import re
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 _ROOT = Path(__file__).resolve().parents[2]
 if str(_ROOT) not in sys.path:
@@ -34,6 +35,77 @@ def _full_state(engine: VersionLogEngine) -> dict:
     st = engine.resolve_all()
     st['logs'] = engine.list_logs(st['config'])
     return st
+
+
+
+_MEDIA_EXTS = {'.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.svg', '.ico'}
+_MAX_MEDIA_BYTES = 15 * 1024 * 1024
+
+
+def resolve_media_file(engine: VersionLogEngine, raw_rel: str, *, version: str = '') -> tuple[bytes, str, bool]:
+    """Safely read a log-relative or repo-relative image for Log Studio live thumbnail preview.
+
+    Returns (data_bytes, content_type, is_svg). Rejects path traversal and non-image files.
+    """
+    raw_s = str(raw_rel or '').strip()
+    if raw_s.startswith('<'):
+        end_gt = raw_s.find('>')
+        if end_gt != -1:
+            raw_s = raw_s[1:end_gt].strip()
+    else:
+        m_title = re.match(r'^(\S+)(?:\s+(?:"[^"]*"|\'[^\']*\'|\([^)]*\)))?$', raw_s)
+        if m_title:
+            raw_s = m_title.group(1)
+    clean = raw_s.replace('\\', '/').split('#', 1)[0].split('?', 1)[0].strip()
+    if not clean or clean.startswith(('/', 'http://', 'https://', 'data:')):
+        raise ValueError('Invalid relative media path')
+    rel_variants = [clean]
+    unquoted = unquote(clean)
+    if unquoted != clean and not unquoted.startswith('/'):
+        rel_variants.append(unquoted)
+
+    root_res = engine.root.resolve()
+    base_dirs: list[Path] = []
+    if version:
+        try:
+            md_p, _, _ = engine._resolve_log_target(version, engine.load_config())
+            base_dirs.append(md_p.parent)
+        except (OSError, ValueError, KeyError):
+            pass
+    base_dirs.append(root_res)
+
+    chosen: Path | None = None
+    saw_escape = False
+    for base in base_dirs:
+        for rel_v in rel_variants:
+            try:
+                res = (base / rel_v).resolve()
+            except OSError:
+                continue
+            if not res.is_relative_to(root_res):
+                saw_escape = True
+                continue
+            if res.is_file():
+                chosen = res
+                break
+        if chosen is not None:
+            break
+    if chosen is None:
+        if saw_escape:
+            raise ValueError('Media path escapes repository root')
+        raise FileNotFoundError('Media file not found')
+
+    return tool_runtime.read_safe_image(
+        chosen, root_res, allowed_exts=_MEDIA_EXTS, max_bytes=_MAX_MEDIA_BYTES
+    )
+
+
+def send_vls_media(handler, engine: VersionLogEngine, qs: dict) -> None:
+    """Write a safe media preview HTTP response (adds sandbox CSP for SVG)."""
+    raw_rel = (qs.get('rel') or [''])[0]
+    version = (qs.get('version') or [''])[0]
+    data, ctype, is_svg = resolve_media_file(engine, raw_rel, version=version)
+    tool_runtime.send_safe_image(handler, data, ctype, is_svg=is_svg)
 
 
 def handle_vls_get(engine: VersionLogEngine, sub_path: str, qs: dict) -> tuple[int, dict]:
@@ -138,12 +210,21 @@ def create_handler(engine: VersionLogEngine, token: str):
                         'text/html; charset=utf-8',
                         nosniff=True,
                     )
+                elif path == '/api/media':
+                    send_vls_media(self, engine, qs)
+                elif path == '/api/versions':
+                    tool_runtime.send_json(
+                        self,
+                        tool_runtime.resolve_repo_versions(_ROOT, {'tool': ['scripts/version_log_studio']}),
+                        nosniff=True,
+                    )
+                elif tool_runtime.dispatch_common_tool_get(
+                    self, path, qs, guide_path=_ROOT / 'tools' / 'GUIDE.md', registry_root=engine.root
+                ):
+                    pass
                 elif path.startswith('/api/'):
                     code, payload = handle_vls_get(engine, path[len('/api'):], qs)
                     tool_runtime.send_json(self, payload, status=code, nosniff=True)
-                elif path == '/favicon.ico':
-                    self.send_response(204)
-                    self.end_headers()
                 else:
                     tool_runtime.send_json(self, {'error': 'Not Found'}, status=HTTPStatus.NOT_FOUND, nosniff=True)
             except FileNotFoundError as exc:
@@ -162,7 +243,14 @@ def create_handler(engine: VersionLogEngine, token: str):
                 tool_runtime.record_heartbeat(state)
             try:
                 body = self._read_json()
-                if path.startswith('/api/'):
+                if path == '/api/browse-folder':
+                    init_dir = str((body or {}).get('initial_dir') or engine.root)
+                    tool_runtime.send_json(self, tool_runtime.pick_folder_dialog(init_dir, title='Version & Log Studio - Select folder'), nosniff=True)
+                elif path == '/api/repo-context':
+                    import embed_studio as _es
+                    ctx_body = body if (body or {}).get('target_dir') else {**(body or {}), 'target_dir': str(engine.root)}
+                    _es.handle_embed_post(self, '/api/repo-context', ctx_body)
+                elif path.startswith('/api/'):
                     code, payload = handle_vls_post(engine, path[len('/api'):], body, wf_root=_ROOT)
                     tool_runtime.send_json(self, payload, status=code, nosniff=True)
                 else:
@@ -181,7 +269,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description='Azu Version & Release Log Studio')
     parser.add_argument('--root', type=Path, default=Path.cwd(), help='Target repository root directory')
     parser.add_argument('--port', type=int, default=0, help='Port to bind (0 for automatic)')
-    parser.add_argument('--no-open', action='store_true', help='Do not open a browser automatically')
+    parser.add_argument('--no-open', '--no-browser', dest='no_open', action='store_true', help='Do not open a browser automatically')
     parser.add_argument('--write-snapshot', action='store_true', help='Write version snapshot via CLI and exit')
     parser.add_argument('--versions-json', action='store_true', help='Print standardized version JSON contract (schema_version: 1) and exit')
     parser.add_argument('--release-tag', default='', help='Target release tag used with --write-snapshot')

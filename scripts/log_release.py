@@ -1,10 +1,12 @@
-"""Resolve the latest tracked logs/**/detail.json entry for automated GitHub Releases."""
+"""Resolve the latest (or overridden) tracked logs/**/detail.json entry for automated GitHub Releases."""
+from __future__ import annotations
+
 import argparse
 import json
 import os
 import sys
-from pathlib import Path
 import time
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -13,7 +15,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from log_utils import find_latest_log_entry  # noqa: E402, F401
+from log_utils import assemble_release_body, find_latest_log_entry, find_log_entry_by_version  # noqa: E402, F401
 
 
 def _github_get_json(url: str, headers: dict, *, max_retries: int = 3, backoff_sec: float = 1.5):
@@ -65,18 +67,47 @@ def release_exists(repo: str, tag: str, token: str = "", *, max_retries: int = 3
     return False
 
 
+def _resolve_target_entry(logs_dir: Path, tag_prefix: str, tag_override: str) -> tuple[dict, str, bool]:
+    """Return (entry, tag, found_log) for either an explicit tag override or latest log."""
+    override = str(tag_override or "").strip()
+    if not override:
+        entry = find_latest_log_entry(logs_dir)
+        return entry, f"{tag_prefix}{entry['version']}", True
+
+    ver_cand = override
+    if tag_prefix and ver_cand.startswith(tag_prefix):
+        ver_cand = ver_cand[len(tag_prefix):]
+    matched = find_log_entry_by_version(logs_dir, ver_cand) if logs_dir.is_dir() else None
+    if matched is not None:
+        return matched, override, True
+    fallback = {
+        "version": ver_cand.lstrip("vVuU") or override,
+        "status": "",
+        "description": "",
+        "discord_description": "",
+        "body": f"Release {override}",
+        "release_body": f"Release {override}",
+        "mode": "flat",
+    }
+    return fallback, override, False
+
+
 def main():
     parser = argparse.ArgumentParser(description="Inspect latest logs/ entry for GitHub Release creation.")
     parser.add_argument("--logs-dir", default="logs", help="Path to logs directory")
     parser.add_argument("--tag-prefix", default="v", help="Prefix prepended to version (default: v)")
+    parser.add_argument("--tag-override", default="", help="Optional explicit tag override (e.g. for asset rebuilds)")
     parser.add_argument("--body-out", default="", help="Optional path to write release body markdown")
     parser.add_argument("--check-github", action="store_true", help="Check if release tag already exists on GitHub")
+    parser.add_argument("--title-format", choices=("tag", "summary"), default="tag", help="Release title format: tag (default) or summary")
     args = parser.parse_args()
 
-    entry = find_latest_log_entry(Path(args.logs_dir))
-    tag = f"{args.tag_prefix}{entry['version']}"
+    entry, tag, found_log = _resolve_target_entry(Path(args.logs_dir), args.tag_prefix, args.tag_override)
     release_desc = entry.get("discord_description") or entry["description"]
-    title = f"[{entry['status']}] {release_desc}" if entry["status"] and release_desc else (release_desc or tag)
+    if args.title_format == "summary":
+        title = f"[{entry['status']}] {release_desc}" if entry["status"] and release_desc else (release_desc or tag)
+    else:
+        title = tag
 
     should_release = True
     if args.check_github:
@@ -88,13 +119,18 @@ def main():
             should_release = False
 
     if args.body_out:
-        Path(args.body_out).write_text(entry["body"] + "\n", encoding="utf-8")
+        assembled = entry.get("release_body") or assemble_release_body(
+            entry["body"], status=entry["status"], summary=release_desc
+        )
+        Path(args.body_out).write_text(assembled + "\n", encoding="utf-8")
 
     output_file = os.environ.get("GITHUB_OUTPUT", "").strip()
     outputs = {
         "version": entry["version"],
         "tag": tag,
         "title": title,
+        "mode": entry.get("mode", "flat"),
+        "found_log": "true" if found_log else "false",
         "should_release": "true" if should_release else "false",
     }
     if output_file:

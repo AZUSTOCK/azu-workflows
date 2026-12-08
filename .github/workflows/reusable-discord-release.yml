@@ -41,6 +41,26 @@ on:
         description: "Optional custom Discord embed author icon URL"
         type: string
         default: ""
+      thread_id:
+        description: "Optional Discord thread ID (?thread_id=...) to post into an existing thread"
+        type: string
+        default: ""
+      thread_name:
+        description: "Optional Forum channel thread title (used when posting to a Discord Forum webhook)"
+        type: string
+        default: ""
+      suppress_notifications:
+        description: "Force silent Discord notification (SUPPRESS_NOTIFICATIONS flag 4096)"
+        type: boolean
+        default: false
+      silent_tags:
+        description: "Optional comma-separated status tags sent silently (e.g. 'PATCH, HOTFIX')"
+        type: string
+        default: ""
+      include_assets:
+        description: "Attach Release asset filenames, sizes, and download links as an Embed field"
+        type: boolean
+        default: false
       tag:
         type: string
         default: ""
@@ -49,6 +69,9 @@ on:
         default: false
     secrets:
       DISCORD_WEBHOOK:
+        required: false
+      PRERELEASE_DISCORD_WEBHOOK:
+        description: "Optional alternate webhook used automatically when the release is a prerelease"
         required: false
 
 permissions:
@@ -80,9 +103,15 @@ jobs:
           AUTHOR_NAME: ${{ inputs.author_name }}
           AUTHOR_URL: ${{ inputs.author_url }}
           AUTHOR_ICON_URL: ${{ inputs.author_icon_url }}
+          DISCORD_THREAD_ID: ${{ inputs.thread_id }}
+          DISCORD_THREAD_NAME: ${{ inputs.thread_name }}
+          SUPPRESS_NOTIFICATIONS: ${{ inputs.suppress_notifications }}
+          SILENT_TAGS: ${{ inputs.silent_tags }}
+          INCLUDE_ASSETS: ${{ inputs.include_assets }}
           GITHUB_ACTOR: ${{ github.actor }}
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_SEND: ${{ inputs.send }}
           GITHUB_TOKEN: ${{ github.token }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          PRERELEASE_DISCORD_WEBHOOK: ${{ secrets.PRERELEASE_DISCORD_WEBHOOK }}
         run: python scripts/discord_release.py

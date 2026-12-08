@@ -6,45 +6,30 @@
   <meta name="azu-base-ui" content="1" />
   <title>AZUSTOCK · Text &amp; Encoding Inspector</title>
   <style>
-    .wrap { max-width: 1180px; margin: 0 auto; padding: 14px 18px 28px; display: flex; flex-direction: column; gap: 12px; }
     .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 11px; padding: 12px 14px; }
-    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .stats { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-    .tbl-wrap { max-height: 58vh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; margin-top: 10px; }
-    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-    th, td { padding: 7px 9px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
-    th { position: sticky; top: 0; background: var(--panel-2); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; z-index: 1; }
     .issue-list { display: flex; flex-direction: column; gap: 4px; }
     .issue-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
-    .badge { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 700; }
-    .badge.error { background: rgba(239,68,68,.18); color: #f87171; border: 1px solid rgba(239,68,68,.4); }
-    .badge.warn { background: rgba(245,158,11,.18); color: #fbbf24; border: 1px solid rgba(245,158,11,.4); }
-    .badge.info { background: rgba(56,189,248,.18); color: #38bdf8; border: 1px solid rgba(56,189,248,.4); }
-    .badge.clean { background: rgba(34,197,94,.16); color: #4ade80; border: 1px solid rgba(34,197,94,.35); }
-    .toast { position: fixed; right: 16px; bottom: 16px; padding: 9px 14px; border-radius: 8px; background: var(--panel); border: 1px solid var(--accent); color: var(--text); font-size: 12.5px; opacity: 0; pointer-events: none; transition: opacity .18s; z-index: 9999; }
-    .toast.show { opacity: 1; }
-    .toast.err { border-color: #ef4444; color: #f87171; }
   </style>
 </head>
 <body>
-<div class="wrap">
+<div class="azu-scanner-wrap">
   <div class="top-bar">
-    <div class="row">
+    <div class="azu-row">
       <h1 style="margin:0;font-size:18px;display:flex;align-items:center;gap:8px;">
         <span data-svg="info"></span>
         <span>文字編碼與損毀檢查工具</span>
       </h1>
       <span id="toolVersionPill" class="azu-pill">工具 …</span>
     </div>
-    <div class="row">
+    <div class="azu-row">
       <button type="button" id="fixSelBtn" class="azu-btn danger" disabled><span data-svg="check"></span><span>一鍵安全修復已勾選</span></button>
       <button type="button" id="scanBtn" class="azu-btn primary"><span data-svg="refresh"></span><span>開始掃描檔案</span></button>
     </div>
   </div>
 
-  <div class="card">
-    <div class="row">
+  <div class="azu-card">
+    <div class="azu-row">
+      <select id="repoSelect" class="azu-input" style="width:auto;max-width:200px;display:none;" aria-label="快速切換已追蹤專案"></select>
       <input id="targetDir" class="azu-input" style="flex:1;min-width:240px;" placeholder="輸入要掃描的專案或資料夾路徑…" />
       <button type="button" class="azu-btn small" id="browseDirBtn" style="white-space:nowrap;display:inline-flex;align-items:center;gap:5px;"><span data-svg="folder"></span><span>選擇資料夾…</span></button>
       <input type="text" id="pathSearchInput" class="azu-input" placeholder="篩選路徑或檔名…" style="max-width:220px;" />
@@ -55,15 +40,19 @@
         <option value="all">顯示全部掃描檔案</option>
       </select>
     </div>
-    <div id="statsRow" class="stats"></div>
-    <div class="tbl-wrap">
-      <table>
+    <div style="font-size:11.5px;color:var(--muted);margin-top:6px;">檢查 UTF-8 編碼、BOM、NUL、亂碼、JSON 語法、未閉合 Markdown 圍欄與本機斷鏈／缺圖。</div>
+    <div class="azu-row" style="justify-content:space-between;align-items:center;margin-top:8px;">
+      <div id="statsRow" class="azu-stats" style="margin-top:0;flex:1;"></div>
+      <button type="button" class="azu-btn small" id="tblExpandBtn" style="white-space:nowrap;">完全展開</button>
+    </div>
+    <div class="azu-table-wrap" id="resultTblWrap">
+      <table class="azu-table">
         <thead>
           <tr>
             <th style="width:32px;"><input type="checkbox" id="chkAll" /></th>
-            <th style="width:34%;">檔案路徑</th>
-            <th style="width:10%;">大小</th>
-            <th style="width:12%;">狀態</th>
+            <th style="width:34%;" data-sort-key="path">檔案路徑</th>
+            <th style="width:10%;" data-sort-key="size" data-sort-default="desc">大小</th>
+            <th style="width:12%;" data-sort-key="status" data-sort-default="desc">狀態</th>
             <th style="width:44%;">偵測結果</th>
           </tr>
         </thead>
@@ -74,28 +63,13 @@
     </div>
   </div>
 </div>
-<div id="toast" class="toast"></div>
 
 <script>
-const state = { targetDir: '', items: [], filter: 'issues' };
+const state = { targetDir: '', items: [], filter: 'issues', sort: { key: '', dir: 'asc' } };
 
-function esc(s) {
-  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-}
-function fmtSize(n) {
-  if (n < 1024) return n + ' B';
-  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
-  return (n / (1024 * 1024)).toFixed(2) + ' MB';
-}
-function toast(msg, isErr) {
-  if (window.azuToast) { window.azuToast(msg, Boolean(isErr)); return; }
-  const el = document.getElementById('toast');
-  if (!el) return;
-  el.textContent = window.azuTranslateText ? window.azuTranslateText(msg) : msg;
-  el.className = 'toast show' + (isErr ? ' err' : '');
-  clearTimeout(toast._t);
-  toast._t = setTimeout(() => { el.className = 'toast'; }, 2800);
-}
+function esc(s) { return window.azuEsc(s); }
+function fmtSize(n) { return window.azuFmtSize(n); }
+function toast(msg, isErr) { if (window.azuToast) window.azuToast(msg, Boolean(isErr)); }
 function updateFixBtn() {
   const checked = document.querySelectorAll('.row-chk:checked').length;
   const btn = document.getElementById('fixSelBtn');
@@ -108,10 +82,10 @@ function renderStats(summary) {
   if (!summary) { el.innerHTML = ''; return; }
   el.innerHTML = [
     `<span class="azu-pill">總檔案：${summary.total}</span>`,
-    `<span class="azu-pill" style="color:#f87171;">錯誤：${summary.error}</span>`,
-    `<span class="azu-pill" style="color:#fbbf24;">警告：${summary.warn}</span>`,
-    `<span class="azu-pill" style="color:#38bdf8;">提示：${summary.info}</span>`,
-    `<span class="azu-pill" style="color:#4ade80;">正常：${summary.clean}</span>`,
+    `<span class="azu-pill" style="color:var(--err);">錯誤：${summary.error}</span>`,
+    `<span class="azu-pill" style="color:var(--warn);">警告：${summary.warn}</span>`,
+    `<span class="azu-pill" style="color:var(--info);">提示：${summary.info}</span>`,
+    `<span class="azu-pill" style="color:var(--ok);">正常：${summary.clean}</span>`,
     `<span class="azu-pill">可自動修復：${summary.fixable}</span>`,
   ].join('');
 }
@@ -126,21 +100,32 @@ function renderTable() {
     if (mode === 'fixable') return it.auto_fixable;
     return true;
   });
+  if (state.sort.key) {
+    const k = state.sort.key;
+    const mul = state.sort.dir === 'asc' ? 1 : -1;
+    const rank = { error: 3, warn: 2, info: 1, clean: 0 };
+    rows.sort((a, b) => {
+      if (k === 'size') return ((a.size || 0) - (b.size || 0)) * mul;
+      if (k === 'status') return ((rank[a.status] || 0) - (rank[b.status] || 0)) * mul;
+      return String(a.rel_path || '').localeCompare(String(b.rel_path || '')) * mul;
+    });
+  }
   if (!rows.length) {
     tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px;">${state.items.length ? '沒有符合篩選條件的異常檔案。' : '尚未掃描或資料夾內無文字檔案。'}</td></tr>`;
+    document.getElementById('chkAll').checked = false;
     updateFixBtn();
     return;
   }
   const statusLabel = { error: '錯誤', warn: '警告', info: '提示', clean: '正常' };
   tbody.innerHTML = rows.map(it => {
     const issueHtml = it.issues.length
-      ? '<div class="issue-list">' + it.issues.map(x => `<div class="issue-line"><span class="badge ${esc(x.severity)}">${esc(x.code)}</span><span>${esc(x.detail)}</span>${x.fixable ? '<span class="badge info">可修</span>' : ''}</div>`).join('') + '</div>'
+      ? '<div class="issue-list">' + it.issues.map(x => `<div class="issue-line"><span class="azu-badge ${esc(x.severity)}">${esc(x.code)}</span><span>${esc(x.detail)}</span>${x.fixable ? '<span class="azu-badge info">可修</span>' : ''}</div>`).join('') + '</div>'
       : '<span style="color:var(--muted);">無異常</span>';
     return `<tr>
       <td><input type="checkbox" class="row-chk" data-rel="${esc(it.rel_path)}" ${it.auto_fixable ? '' : 'disabled'} /></td>
       <td style="font-family:var(--mono,monospace);word-break:break-all;">${esc(it.rel_path)}</td>
       <td>${fmtSize(it.size)}</td>
-      <td><span class="badge ${esc(it.status)}">${statusLabel[it.status] || esc(it.status)}</span></td>
+      <td><span class="azu-badge ${esc(it.status)}">${statusLabel[it.status] || esc(it.status)}</span></td>
       <td>${issueHtml}</td>
     </tr>`;
   }).join('');
@@ -153,15 +138,14 @@ async function runScan() {
   const dir = document.getElementById('targetDir').value.trim();
   if (!dir) { toast('請先輸入或選擇資料夾路徑', true); return; }
   const btn = document.getElementById('scanBtn');
+  const tbody = document.getElementById('textBody');
   btn.disabled = true;
+  const _loadMsg = window.azuTranslateText ? window.azuTranslateText('正在掃描檔案，請稍候…') : '正在掃描檔案，請稍候…';
+  if (tbody) tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--accent);padding:18px;">${esc(_loadMsg)}</td></tr>`;
   try {
-    const r = await fetch('/api/text-inspector/scan', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ target_dir: dir }),
+    const d = await window.azuFetch('/api/text-inspector/scan', {
+      method: 'POST', body: { target_dir: dir }, label: false, silent: true,
     });
-    const d = await r.json();
-    if (!d.ok) { toast(d.error || '掃描失敗', true); return; }
     state.targetDir = d.target_dir;
     state.items = d.items || [];
     document.getElementById('targetDir').value = d.target_dir;
@@ -169,7 +153,9 @@ async function runScan() {
     renderTable();
     toast(`掃描完成：共 ${d.summary.total} 檔，錯誤 ${d.summary.error}、警告 ${d.summary.warn}`);
   } catch (e) {
-    toast(e.message || '掃描失敗', true);
+    const msg = e.message || '掃描失敗';
+    toast(msg, true);
+    if (tbody) tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--err);padding:18px;">${esc(msg)}</td></tr>`;
   } finally {
     btn.disabled = false;
   }
@@ -178,20 +164,24 @@ async function runScan() {
 async function runFix() {
   const rels = Array.from(document.querySelectorAll('.row-chk:checked')).map(c => c.dataset.rel);
   if (!rels.length) return;
+  const _cfm = window.azuTranslateText
+    ? window.azuTranslateText(`確定要修復已勾選的 ${rels.length} 個檔案嗎？（會自動備份至 .azu-backups/）`)
+    : `確定要修復已勾選的 ${rels.length} 個檔案嗎？（會自動備份至 .azu-backups/）`;
+  if (!window.confirm(_cfm)) return;
   const btn = document.getElementById('fixSelBtn');
+  const tbody = document.getElementById('textBody');
   btn.disabled = true;
+  const _fixMsg = window.azuTranslateText ? window.azuTranslateText('正在備份並安全修復檔案…') : '正在備份並安全修復檔案…';
+  if (tbody) tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--accent);padding:18px;">${esc(_fixMsg)}</td></tr>`;
   try {
-    const r = await fetch('/api/text-inspector/fix', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ target_dir: state.targetDir, rel_paths: rels }),
+    const d = await window.azuFetch('/api/text-inspector/fix', {
+      method: 'POST', body: { target_dir: state.targetDir, rel_paths: rels }, label: false, silent: true,
     });
-    const d = await r.json();
-    if (!d.ok) { toast(d.error || '修復失敗', true); return; }
     toast(d.count ? `已修復 ${d.count} 個檔案（備份於 ${d.backup_dir}）` : '沒有可套用的變更');
     await runScan();
   } catch (e) {
     toast(e.message || '修復失敗', true);
+    renderTable();
   } finally {
     btn.disabled = false;
   }
@@ -200,25 +190,34 @@ async function runFix() {
 document.getElementById('scanBtn').addEventListener('click', runScan);
 document.getElementById('fixSelBtn').addEventListener('click', runFix);
 document.getElementById('filterMode').addEventListener('change', e => { state.filter = e.target.value; renderTable(); });
-document.getElementById('pathSearchInput').addEventListener('input', renderTable);
+document.getElementById('pathSearchInput').addEventListener('input', window.azuDebounce ? window.azuDebounce(renderTable, 120) : renderTable);
 document.getElementById('chkAll').addEventListener('change', e => {
   document.querySelectorAll('.row-chk:not(:disabled)').forEach(c => { c.checked = e.target.checked; });
   updateFixBtn();
 });
-document.getElementById('browseDirBtn').addEventListener('click', async () => {
-  try {
-    const r = await fetch('/api/browse-folder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ initial_dir: document.getElementById('targetDir').value.trim() }) });
-    const d = await r.json();
-    if (d.ok && d.path) { document.getElementById('targetDir').value = d.path; await runScan(); }
-  } catch (e) { toast('開啟資料夾選擇器失敗', true); }
-});
+if (window.azuBindBrowseFolder) {
+  window.azuBindBrowseFolder(
+    document.getElementById('browseDirBtn'),
+    document.getElementById('targetDir'),
+    () => runScan()
+  );
+}
 
 (async () => {
   try {
-    const r = await fetch('/api/text-inspector/default-root');
-    const d = await r.json();
-    if (d.ok && d.target_dir) document.getElementById('targetDir').value = d.target_dir;
+    const d = await window.azuFetch('/api/text-inspector/default-root', { label: false, silent: true });
+    if (d.target_dir) document.getElementById('targetDir').value = d.target_dir;
   } catch {}
+  document.getElementById('targetDir').addEventListener('keydown', (e) => { if (window.azuIsPlainEnter(e)) runScan(); });
+  if (window.azuPopulateRepoSelect) {
+    await window.azuPopulateRepoSelect(document.getElementById('repoSelect'), document.getElementById('targetDir'), () => runScan());
+  }
+  if (window.azuBindTableSort) {
+    window.azuBindTableSort(document.querySelector('.azu-table-wrap table'), state.sort, () => renderTable());
+  }
+  if (window.azuBindExpandToggle) {
+    window.azuBindExpandToggle({ btn: 'tblExpandBtn', target: 'resultTblWrap', labelExpand: '完全展開', labelCollapse: '收合高度' });
+  }
 })();
 </script>
 </body>

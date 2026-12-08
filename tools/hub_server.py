@@ -79,6 +79,45 @@ def _auto_discover_tools(tools_root: Path, existing_tools: list[dict]) -> list[d
     return discovered
 
 
+def _tool_entry_available(repo_root: Path, entry: dict) -> bool:
+    paths = entry.get("paths")
+    if not isinstance(paths, list) or not paths:
+        return True
+    code_paths = [str(p) for p in paths if str(p).endswith((".py", ".html"))]
+    if code_paths:
+        return all((repo_root / p).exists() for p in code_paths)
+    return any((repo_root / str(p)).exists() for p in paths)
+
+
+def _task_entry_available(repo_root: Path, entry: dict) -> bool:
+    cmd = entry.get("cmd")
+    if not isinstance(cmd, list) or not cmd:
+        return True
+    first = str(cmd[0])
+    if first == "-m" and len(cmd) >= 2:
+        top_pkg = str(cmd[1]).split(".", 1)[0]
+        if top_pkg == "tests" and not (repo_root / "tests").is_dir():
+            return False
+    elif first.endswith(".py") and not (repo_root / first).is_file():
+        return False
+    if "--logs-dir" in cmd:
+        idx = cmd.index("--logs-dir")
+        if idx + 1 < len(cmd) and not (repo_root / str(cmd[idx + 1])).is_dir():
+            return False
+    return True
+
+
+def renumber_hub_entries(tools_list: list[dict], tasks_list: list[dict]) -> None:
+    """Sequentially renumber numeric ``num`` labels across hub tools and tasks in place."""
+    for idx, item in enumerate(tools_list, 1):
+        if isinstance(item, dict) and str(item.get("num", "")).isdigit():
+            item["num"] = str(idx)
+    base_task_num = len(tools_list) + 1
+    for offset, item in enumerate(tasks_list):
+        if isinstance(item, dict) and str(item.get("num", "")).isdigit():
+            item["num"] = str(base_task_num + offset)
+
+
 def load_hub_config(config_path: Path = HUB_CONFIG_PATH) -> dict:
     cfg = {
         "brand": "AZU-WORKFLOWS HUB",
@@ -95,9 +134,22 @@ def load_hub_config(config_path: Path = HUB_CONFIG_PATH) -> dict:
                 cfg = data
         except (OSError, ValueError):
             pass
-    tools_list = list(cfg.get("tools") or [])
+    repo_root = config_path.resolve().parent.parent
+    raw_tools = [t for t in (cfg.get("tools") or []) if isinstance(t, dict)]
+    tools_list = [t for t in raw_tools if _tool_entry_available(repo_root, t)]
+    raw_tasks = [t for t in (cfg.get("tasks") or []) if isinstance(t, dict)]
+    tasks_list = [t for t in raw_tasks if _task_entry_available(repo_root, t)]
+    raw_guides = [g for g in (cfg.get("guides") or []) if isinstance(g, dict)]
+    guides_list = [
+        g for g in raw_guides
+        if not g.get("file") or (repo_root / str(g["file"])).is_file()
+    ]
+    if len(tools_list) != len(raw_tools) or len(tasks_list) != len(raw_tasks):
+        renumber_hub_entries(tools_list, tasks_list)
     tools_list.extend(_auto_discover_tools(config_path.parent, tools_list))
     cfg["tools"] = tools_list
+    cfg["tasks"] = tasks_list
+    cfg["guides"] = guides_list
     return cfg
 
 
@@ -147,7 +199,7 @@ def start_hub_subproc_tool(tool_id: str, *, root_dir: Path = ROOT_DIR, config_pa
                 tail_lines.append(line.rstrip())
                 if len(tail_lines) > 25:
                     del tail_lines[:-25]
-        except Exception:
+        except (OSError, ValueError):
             pass
 
     threading.Thread(target=_drain_stdout, daemon=True).start()
@@ -261,7 +313,18 @@ def detect_missing_packages(output: str, root_dir: Path | None = None) -> tuple[
 
 
 def _validate_package_names(packages: list[str]) -> list[str]:
-    clean = _validate_package_names(packages)
+    clean: list[str] = []
+    seen: set[str] = set()
+    for raw in (packages or []):
+        name = str(raw or "").strip()
+        if not name or not _RE_SAFE_PKG.match(name):
+            raise ValueError(f"Invalid package name: {raw!r}")
+        key = name.lower()
+        if key not in seen:
+            seen.add(key)
+            clean.append(name)
+    if not clean:
+        raise ValueError("No valid Python packages specified.")
     return clean
 
 
@@ -323,6 +386,8 @@ def set_project_python_override(root_dir: Path, python_exe: str) -> dict:
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=5,
     )
     if probe.returncode != 0:
@@ -332,6 +397,107 @@ def set_project_python_override(root_dir: Path, python_exe: str) -> dict:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(exe + "\n", encoding="utf-8")
     return {"ok": True, "python_executable": exe, "python_version": ver, "saved_to": "tools/.azu_python"}
+
+
+_PY_PROBE_CACHE: dict[tuple, tuple[float, dict | list | None]] = {}
+_PY_PROBE_LOCK = threading.Lock()
+
+
+def _probe_python_env(
+    exe: str, *, active_key: str, probe_code: str, mods_json: str, clean_pkgs: list[str]
+) -> dict | None:
+    """Probe a single Python executable for version and package availability (60s TTL cache)."""
+    ekey = exe.lower() if os.name == "nt" else exe
+    try:
+        mtime_ns = Path(exe).stat().st_mtime_ns
+    except OSError:
+        return None
+    ck = (ekey, mtime_ns, tuple(clean_pkgs))
+    now = time.monotonic()
+    with _PY_PROBE_LOCK:
+        cached = _PY_PROBE_CACHE.get(ck)
+        if cached is not None and (now - cached[0]) < 60.0:
+            return None if cached[1] is None else {**cached[1], "active": ekey == active_key}
+    row: dict | None = None
+    try:
+        pr = subprocess.run(
+            [exe, "-c", probe_code, mods_json],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=4,
+        )
+        if pr.returncode == 0:
+            info = json.loads((pr.stdout or "").strip() or "{}")
+            avail = info.get("avail") or []
+            missing = [p for p in clean_pkgs if p not in avail]
+            row = {
+                "executable": exe,
+                "version": info.get("ver") or "",
+                "active": ekey == active_key,
+                "available": avail,
+                "missing": missing,
+                "has_all": len(missing) == 0,
+            }
+    except (OSError, subprocess.SubprocessError, ValueError):
+        row = None
+    with _PY_PROBE_LOCK:
+        if len(_PY_PROBE_CACHE) > 64:
+            _PY_PROBE_CACHE.clear()
+        _PY_PROBE_CACHE[ck] = (now, row)
+    return row
+
+
+def _discover_windows_python_candidates() -> list[str]:
+    """Query `py -0p` and `where python` on Windows with a 60s TTL cache."""
+    now = time.monotonic()
+    ck = ("__win_cands__",)
+    with _PY_PROBE_LOCK:
+        cached = _PY_PROBE_CACHE.get(ck)
+        if cached is not None and (now - cached[0]) < 60.0 and isinstance(cached[1], list):
+            return list(cached[1])
+    found: list[str] = []
+    try:
+        py_out = subprocess.run(
+            ["py", "-0p"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=4,
+        )
+        if py_out.returncode == 0:
+            for line in (py_out.stdout or "").splitlines():
+                m = re.search(r"([A-Za-z]:\\[^\r\n]+?python\.exe)", line, re.I)
+                if m:
+                    found.append(m.group(1))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        wh = subprocess.run(
+            ["where", "python"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=4,
+        )
+        if wh.returncode == 0:
+            for line in (wh.stdout or "").splitlines():
+                if "WindowsApps" not in line and line.strip():
+                    found.append(line.strip())
+    except (OSError, subprocess.SubprocessError):
+        pass
+    with _PY_PROBE_LOCK:
+        _PY_PROBE_CACHE[ck] = (now, list(found))
+    return found
 
 
 def discover_python_envs(root_dir: Path | None = None, check_packages: list[str] | None = None) -> list[dict]:
@@ -370,37 +536,8 @@ def discover_python_envs(root_dir: Path | None = None, check_packages: list[str]
             _add(found)
 
     if os.name == "nt":
-        try:
-            py_out = subprocess.run(
-                ["py", "-0p"],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                timeout=4,
-            )
-            if py_out.returncode == 0:
-                for line in (py_out.stdout or "").splitlines():
-                    m = re.search(r"([A-Za-z]:\[^\r\n]+?python\.exe)", line, re.I)
-                    if m:
-                        _add(m.group(1))
-        except Exception:
-            pass
-        try:
-            wh = subprocess.run(
-                ["where", "python"],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                timeout=4,
-            )
-            if wh.returncode == 0:
-                for line in (wh.stdout or "").splitlines():
-                    if "WindowsApps" not in line:
-                        _add(line.strip())
-        except Exception:
-            pass
+        for cand in _discover_windows_python_candidates():
+            _add(cand)
 
     clean_pkgs = [str(p).strip() for p in (check_packages or []) if _RE_SAFE_PKG.match(str(p or "").strip())]
     check_mods = [(p, _PIP_TO_MODULE.get(p.lower(), p.replace("-", "_"))) for p in clean_pkgs]
@@ -413,34 +550,15 @@ def discover_python_envs(root_dir: Path | None = None, check_packages: list[str]
         "avail = [pkg for pkg, mod in mods if importlib.util.find_spec(mod) is not None]; "
         "print(json.dumps({'ver': f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}', 'avail': avail}))"
     )
-    results: list[dict] = []
-    for exe in candidates[:8]:
-        try:
-            pr = subprocess.run(
-                [exe, "-c", probe_code, json.dumps(check_mods)],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                timeout=4,
-            )
-            if pr.returncode != 0:
-                continue
-            info = json.loads((pr.stdout or "").strip() or "{}")
-            avail = info.get("avail") or []
-            missing = [p for p in clean_pkgs if p not in avail]
-            ekey = exe.lower() if os.name == "nt" else exe
-            results.append({
-                "executable": exe,
-                "version": info.get("ver") or "",
-                "active": ekey == active_key,
-                "available": avail,
-                "missing": missing,
-                "has_all": len(missing) == 0,
-            })
-        except Exception:
-            continue
-    return results
+    cands = candidates[:8]
+    if not cands:
+        return []
+    mods_json = json.dumps(check_mods)
+    probe = lambda exe: _probe_python_env(
+        exe, active_key=active_key, probe_code=probe_code, mods_json=mods_json, clean_pkgs=clean_pkgs
+    )
+    probed = tool_runtime.parallel_map(probe, cands, threshold=2, max_workers=8)
+    return [r for r in probed if r is not None]
 
 
 def start_pip_install(packages: list[str], *, root_dir: Path | None = None, python_exe: str | None = None) -> dict:
@@ -492,6 +610,9 @@ def start_pip_install(packages: list[str], *, root_dir: Path | None = None, pyth
                         state["output"] = "".join(chunks[-400:])
                         state["elapsed"] = round(time.monotonic() - t0, 1)
             rc = proc.wait()
+            if rc == 0:
+                with _PY_PROBE_LOCK:
+                    _PY_PROBE_CACHE.clear()
             with _HUB_LOCK:
                 state["status"] = "ok" if rc == 0 else "failed"
                 state["returncode"] = rc
@@ -585,9 +706,11 @@ def start_hub_task(task_id: str, *, root_dir: Path = ROOT_DIR, extra_env: dict[s
     def _runner():
         t0 = state["started_mono"]
         py_exe = get_project_python_override(Path(root_dir)) or sys.executable
-        cmd = [py_exe, *(task_def.get("cmd") or [])]
+        wf_dir = str(ROOT_DIR)
+        raw_args = [str(a).replace("{azu_workflows}", wf_dir) for a in (task_def.get("cmd") or [])]
+        cmd = [py_exe, *raw_args]
         env = os.environ.copy()
-        env.update({"PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "FORCE_COLOR": "1", "AZUCOUT_FORCE_COLOR": "1", "AZU_HUB_TASK": "1"})
+        env.update({"PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "FORCE_COLOR": "1", "AZUCOUT_FORCE_COLOR": "1", "AZU_HUB_TASK": "1", "AZU_WORKFLOWS_DIR": wf_dir})
         if extra_env:
             env.update({str(k): str(v) for k, v in extra_env.items() if v is not None})
         try:
@@ -654,3 +777,522 @@ def clear_hub_task(task_id: str, *, config_path: Path | None = None) -> dict:
         if st and st.get("status") != "running":
             _HUB_TASKS_STATE.pop(task_id, None)
     return hub_task_snapshot(task_def)
+
+
+def _discover_backup_roots(root_dir: Path) -> list[Path]:
+    """Return all safe backup root directories under root_dir."""
+    root = Path(root_dir).resolve()
+    roots: list[Path] = []
+    seen: set[Path] = set()
+
+    def _add(p: Path) -> None:
+        if p.is_dir():
+            rp = p.resolve()
+            if rp.is_relative_to(root) and rp not in seen:
+                seen.add(rp)
+                roots.append(rp)
+
+    _add(root / ".azu-backups")
+    tools_dir = root / "tools"
+    if tools_dir.is_dir():
+        _add(tools_dir / ".backups")
+        _add(tools_dir / "backups")
+        skip = {".git", "node_modules", "__pycache__", ".venv", "venv"}
+        for p in sorted(tools_dir.rglob("*")):
+            if not p.is_dir():
+                continue
+            if any(part in skip for part in p.relative_to(tools_dir).parts[:-1]):
+                continue
+            if p.name in (".backups", "backups"):
+                _add(p)
+    return roots
+
+
+def _entry_stats(path: Path) -> tuple[int, int, float]:
+    if path.is_file():
+        st = path.stat()
+        return 1, st.st_size, st.st_mtime
+    total_files = 0
+    total_bytes = 0
+    latest_mtime = path.stat().st_mtime
+    for f in path.rglob("*"):
+        if f.is_file():
+            try:
+                st = f.stat()
+                total_files += 1
+                total_bytes += st.st_size
+                if st.st_mtime > latest_mtime:
+                    latest_mtime = st.st_mtime
+            except OSError:
+                pass
+    return total_files, total_bytes, latest_mtime
+
+
+def list_repo_backups(root_dir: Path) -> dict:
+    """List removable backup entries across .azu-backups, tools/.backups, and tools/**/backups."""
+    from datetime import datetime
+    root = Path(root_dir).resolve()
+    items: list[dict] = []
+    for broot in _discover_backup_roots(root):
+        broot_rel = broot.relative_to(root).as_posix()
+        try:
+            children = sorted(broot.iterdir(), key=lambda x: x.name, reverse=True)
+        except OSError:
+            continue
+        for child in children:
+            # Drill one level into init_workflow/<repo>/<ts> style grouping dirs when no files directly inside
+            if child.is_dir() and child.name == "init_workflow":
+                for sub_repo in sorted(child.iterdir()):
+                    if sub_repo.is_dir():
+                        for snap in sorted(sub_repo.iterdir(), reverse=True):
+                            fc, sz, mt = _entry_stats(snap)
+                            items.append({
+                                "rel_path": snap.relative_to(root).as_posix(),
+                                "root": broot_rel,
+                                "kind": "dir" if snap.is_dir() else "file",
+                                "files": fc,
+                                "size": sz,
+                                "modified": datetime.fromtimestamp(mt).strftime("%Y-%m-%d %H:%M:%S"),
+                                "_mt": mt,
+                            })
+                continue
+            fc, sz, mt = _entry_stats(child)
+            items.append({
+                "rel_path": child.relative_to(root).as_posix(),
+                "root": broot_rel,
+                "kind": "dir" if child.is_dir() else "file",
+                "files": fc,
+                "size": sz,
+                "modified": datetime.fromtimestamp(mt).strftime("%Y-%m-%d %H:%M:%S"),
+                "_mt": mt,
+            })
+    items.sort(key=lambda x: x["_mt"], reverse=True)
+    for it in items:
+        it.pop("_mt", None)
+    total_size = sum(it["size"] for it in items)
+    return {"ok": True, "root_dir": str(root), "items": items, "count": len(items), "total_size": total_size, "can_trash": tool_runtime.can_use_recycle_bin()}
+
+
+def delete_repo_backups(root_dir: Path, rel_paths: list[str], *, use_trash: bool = True) -> dict:
+    """Delete selected backup files/directories (strictly confined to discovered backup roots).
+
+    When use_trash=True on Windows, moves items to the Recycle Bin instead of permanently deleting.
+    Never falls back to permanent deletion if Recycle Bin fails.
+    """
+    import shutil as _shutil
+    root = Path(root_dir).resolve()
+    allowed_roots = _discover_backup_roots(root)
+    valid_targets: list[tuple[Path, int]] = []
+    seen_targets: set[Path] = set()
+    for rel in (rel_paths or []):
+        if not isinstance(rel, str) or not rel.strip():
+            continue
+        target = (root / rel.strip()).resolve()
+        if target in seen_targets or target in allowed_roots or target == root:
+            continue
+        if not any(target.is_relative_to(ar) for ar in allowed_roots):
+            continue
+        if not target.exists():
+            continue
+        seen_targets.add(target)
+        try:
+            _, sz, _ = _entry_stats(target)
+        except OSError:
+            sz = 0
+        valid_targets.append((target, sz))
+
+    deleted: list[str] = []
+    freed = 0
+    error_msg = ""
+    want_trash = bool(use_trash) and tool_runtime.can_use_recycle_bin()
+
+    if want_trash and valid_targets:
+        size_map = {t: sz for t, sz in valid_targets}
+        removed_paths, error_msg = tool_runtime.send_to_recycle_bin([t for t, _ in valid_targets])
+        for rp in removed_paths:
+            deleted.append(rp.relative_to(root).as_posix())
+            freed += size_map.get(rp, 0)
+    else:
+        for target, sz in valid_targets:
+            try:
+                if target.is_dir():
+                    _shutil.rmtree(target)
+                else:
+                    target.unlink(missing_ok=True)
+                deleted.append(target.relative_to(root).as_posix())
+                freed += sz
+            except OSError as exc:
+                error_msg = str(exc)
+
+    # Clean empty repo grouping subdirs under tools/.backups/init_workflow/
+    iw_bk = root / "tools" / ".backups" / "init_workflow"
+    if iw_bk.is_dir():
+        for sub in list(iw_bk.iterdir()):
+            if sub.is_dir():
+                try:
+                    if not any(sub.iterdir()):
+                        sub.rmdir()
+                except OSError:
+                    pass
+
+    after = list_repo_backups(root)
+    res = {
+        "ok": not (error_msg and not deleted),
+        "deleted": deleted,
+        "count": len(deleted),
+        "freed_bytes": freed,
+        "trashed": want_trash,
+        "permanent": not want_trash,
+        "can_trash": after["can_trash"],
+        "remaining": after["items"],
+        "total_size": after["total_size"],
+    }
+    if error_msg:
+        res["error"] = error_msg
+    return res
+DEFAULT_UPSTREAM_REPO = "AZUSTOCK/azu-workflows"
+_RE_REPO_SLUG = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+_RE_VER_NUMS = re.compile(r"^[vVuU]?(\d+(?:\.\d+)*)(.*)$")
+_UPDATE_CHECK_CACHE: dict[tuple[str, str], tuple[float, dict]] = {}
+_UPDATE_CACHE_TTL_SEC = 60.0
+
+
+def parse_version_tag(tag: str) -> tuple[tuple[int, ...], bool, str]:
+    """Parse a tag like 'U0.0.1-dev' into ((0, 0, 1), is_prerelease_or_dev, suffix)."""
+    clean = str(tag or "").strip()
+    m = _RE_VER_NUMS.match(clean)
+    if not m:
+        return (), False, clean
+    nums = tuple(int(part) for part in m.group(1).split("."))
+    rest = (m.group(2) or "").strip()
+    suffix = rest.lstrip("-+._ ").lower()
+    is_pre = bool(rest.startswith("-")) and bool(suffix)
+    return nums, is_pre, suffix
+
+
+def compare_release_versions(current_version: str, latest_tag: str) -> str:
+    """Compare current_version against latest_tag -> update_available | up_to_date | dev | ahead | unknown."""
+    cur_nums, cur_pre, cur_suf = parse_version_tag(current_version)
+    lat_nums, lat_pre, _ = parse_version_tag(latest_tag)
+    if not cur_nums or not lat_nums:
+        return "unknown"
+    width = max(len(cur_nums), len(lat_nums))
+    c_pad = cur_nums + (0,) * (width - len(cur_nums))
+    l_pad = lat_nums + (0,) * (width - len(lat_nums))
+    if l_pad > c_pad:
+        return "update_available"
+    if l_pad < c_pad:
+        return "ahead"
+    if cur_pre and cur_suf.startswith("dev"):
+        return "dev"
+    if cur_pre and not lat_pre:
+        return "update_available"
+    return "up_to_date"
+
+
+def check_github_latest_release(
+    repo_slug: str = DEFAULT_UPSTREAM_REPO,
+    current_version: str = "",
+    *,
+    timeout: float = 6.0,
+    force: bool = False,
+) -> dict:
+    """Query GitHub Releases API (releases/latest) with short TTL cache and graceful offline errors."""
+    from urllib.error import HTTPError, URLError
+    from urllib.request import Request, urlopen
+
+    slug = str(repo_slug or "").strip()
+    if not _RE_REPO_SLUG.match(slug):
+        slug = DEFAULT_UPSTREAM_REPO
+    cur = str(current_version or "").strip() or "0.0.0"
+    releases_url = f"https://github.com/{slug}/releases"
+    cache_key = (slug.lower(), cur)
+    now = time.monotonic()
+    if not force:
+        with _HUB_LOCK:
+            cached = _UPDATE_CHECK_CACHE.get(cache_key)
+            if cached and (now - cached[0]) < _UPDATE_CACHE_TTL_SEC:
+                return {**cached[1], "cached": True}
+
+    api_url = f"https://api.github.com/repos/{slug}/releases/latest"
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "azu-workflows-hub",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    req = Request(api_url, headers=headers, method="GET")
+    try:
+        with urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError("Unexpected GitHub API response")
+    except HTTPError as exc:
+        if exc.code == 404:
+            result = {
+                "ok": True,
+                "status": "no_release",
+                "update_available": False,
+                "repo": slug,
+                "current_version": cur,
+                "latest_tag": "",
+                "releases_url": releases_url,
+                "cached": False,
+            }
+            with _HUB_LOCK:
+                _UPDATE_CHECK_CACHE[cache_key] = (now, result)
+            return result
+        msg = "GitHub API rate limit exceeded (HTTP 403)" if exc.code == 403 else f"GitHub API HTTP {exc.code}"
+        return {
+            "ok": False,
+            "status": "error",
+            "update_available": False,
+            "repo": slug,
+            "current_version": cur,
+            "releases_url": releases_url,
+            "error": msg,
+        }
+    except (URLError, TimeoutError, OSError, ValueError) as exc:
+        return {
+            "ok": False,
+            "status": "error",
+            "update_available": False,
+            "repo": slug,
+            "current_version": cur,
+            "releases_url": releases_url,
+            "error": str(exc),
+        }
+
+    latest_tag = str(data.get("tag_name") or "").strip()
+    html_url = str(data.get("html_url") or releases_url).strip()
+    if not html_url.startswith("https://"):
+        html_url = releases_url
+    raw_assets = data.get("assets") if isinstance(data.get("assets"), list) else []
+    assets: list[dict] = []
+    for a in raw_assets[:12]:
+        if not isinstance(a, dict):
+            continue
+        dl = str(a.get("browser_download_url") or "").strip()
+        if not dl.startswith("https://"):
+            continue
+        assets.append({
+            "name": str(a.get("name") or "").strip(),
+            "size": int(a.get("size") or 0),
+            "download_url": dl,
+        })
+    status = compare_release_versions(cur, latest_tag)
+    body_text = str(data.get("body") or "").strip()
+    result = {
+        "ok": True,
+        "status": status,
+        "update_available": status == "update_available",
+        "repo": slug,
+        "current_version": cur,
+        "latest_tag": latest_tag,
+        "release_name": str(data.get("name") or latest_tag).strip(),
+        "published_at": str(data.get("published_at") or "").strip(),
+        "html_url": html_url,
+        "releases_url": releases_url,
+        "prerelease": bool(data.get("prerelease", False)),
+        "assets": assets,
+        "body_excerpt": body_text[:480] + ("…" if len(body_text) > 480 else ""),
+        "cached": False,
+    }
+    with _HUB_LOCK:
+        _UPDATE_CHECK_CACHE[cache_key] = (now, result)
+    return result
+def check_repo_update(repo_root: Path, *, force: bool = False, timeout: float = 6.0) -> dict:
+    """Resolve repo GitHub slug & local base version, then query releases/latest."""
+    slug = tool_runtime.detect_github_slug(repo_root, fallback_name="")
+    if "/" not in slug:
+        slug = DEFAULT_UPSTREAM_REPO
+    cur_ver = tool_runtime.detect_base_version(repo_root)[0]
+    return check_github_latest_release(slug, cur_ver, timeout=timeout, force=force)
+def build_hub_version_targets(cfg: dict, hub_paths: list[str]) -> dict[str, list[str]]:
+    """Build version-resolver target map from a loaded hub_config dict."""
+    targets: dict[str, list[str]] = {"hub": list(hub_paths)}
+    for t in (cfg.get("tools") or []):
+        if t.get("id") and t.get("paths"):
+            targets["tool:" + t["id"]] = t["paths"]
+    for g in (cfg.get("guides") or []):
+        if g.get("file"):
+            targets["guide:" + g["file"]] = [g["file"]]
+    return targets
+
+
+DEFAULT_CATEGORY_ORDER = ["project", "release", "guard", "media", "dev"]
+
+
+def apply_tool_layout(all_tools: list[dict], cfg: dict) -> tuple[list[dict], dict]:
+    """Filter hidden tools and apply tool_order / category_order from hub_config.json."""
+    tool_order = [str(x).strip() for x in (cfg.get("tool_order") or []) if str(x).strip()]
+    hidden_raw = [str(x).strip() for x in (cfg.get("hidden_tools") or []) if str(x).strip()]
+    excl_raw = [str(x).strip() for x in (cfg.get("exclude_shared_tools") or []) if str(x).strip()]
+    cat_order = [str(x).strip().lower() for x in (cfg.get("category_order") or []) if str(x).strip()]
+    if not cat_order:
+        cat_order = list(DEFAULT_CATEGORY_ORDER)
+
+    hidden_set = set(hidden_raw) | set(excl_raw)
+    order_idx = {tid: i for i, tid in enumerate(tool_order)}
+
+    def _sort_key(item: tuple[int, dict]) -> tuple[int, int, int]:
+        orig_i, t = item
+        tid = str(t.get("id") or "")
+        if tid in order_idx:
+            return (0, order_idx[tid], orig_i)
+        cat = str(t.get("category") or "project").strip().lower()
+        c_rank = cat_order.index(cat) if cat in cat_order else len(cat_order)
+        return (1, c_rank, orig_i)
+
+    ordered_all = [t for _, t in sorted(enumerate(all_tools), key=_sort_key)]
+    visible = [t for t in ordered_all if str(t.get("id") or "") not in hidden_set]
+    meta_tools = [
+        {
+            "id": str(t.get("id") or ""),
+            "name": str(t.get("name") or t.get("id") or ""),
+            "tag": str(t.get("tag") or ""),
+            "category": str(t.get("category") or "project"),
+            "is_shared": bool(t.get("is_shared", False)),
+            "hidden": str(t.get("id") or "") in hidden_set,
+        }
+        for t in ordered_all
+    ]
+    layout = {
+        "tool_order": tool_order,
+        "hidden_tools": sorted(hidden_set),
+        "category_order": cat_order,
+        "all_tools": meta_tools,
+    }
+    return visible, layout
+
+
+def save_hub_tool_layout(config_path: Path, body: dict) -> dict:
+    """Persist tool_order / hidden_tools / category_order to tools/hub_config.json."""
+    cfg = {}
+    if config_path.is_file():
+        cfg = json.loads(config_path.read_text(encoding="utf-8-sig"))
+    if body.get("reset"):
+        cfg.pop("tool_order", None)
+        cfg.pop("hidden_tools", None)
+        cfg.pop("exclude_shared_tools", None)
+        cfg["category_order"] = list(DEFAULT_CATEGORY_ORDER)
+    else:
+        if isinstance(body.get("tool_order"), list):
+            clean_ord = [str(x).strip() for x in body["tool_order"] if str(x).strip()]
+            if clean_ord:
+                cfg["tool_order"] = clean_ord
+            else:
+                cfg.pop("tool_order", None)
+        if isinstance(body.get("hidden_tools"), list):
+            clean_hid = sorted({str(x).strip() for x in body["hidden_tools"] if str(x).strip()})
+            if clean_hid:
+                cfg["hidden_tools"] = clean_hid
+            else:
+                cfg.pop("hidden_tools", None)
+            cfg.pop("exclude_shared_tools", None)
+        if isinstance(body.get("category_order"), list):
+            clean_cat = [str(x).strip().lower() for x in body["category_order"] if str(x).strip()]
+            if clean_cat:
+                cfg["category_order"] = clean_cat
+    from tools import atomic_io
+    atomic_io.atomic_write_json(config_path, cfg, indent=2)
+    return {"ok": True, "config_path": str(config_path)}
+
+
+def dispatch_common_hub_get(
+    handler,
+    req_path: str,
+    qs: dict,
+    *,
+    root_dir: Path,
+    load_cfg_fn=None,
+    update_root: Path | None = None,
+) -> bool:
+    """Handle common /api/hub/* GET endpoints shared by init_workflow and project_hub."""
+    if req_path == "/api/hub/backups":
+        tool_runtime.send_json(handler, list_repo_backups(root_dir))
+        return True
+    if req_path == "/api/hub/check-update":
+        force = (qs.get("force") or [""])[0].strip().lower() in ("1", "true", "yes")
+        tool_runtime.send_json(handler, check_repo_update(update_root or root_dir, force=force))
+        return True
+    if req_path == "/api/hub/install-status":
+        iid = (qs.get("id") or [""])[0]
+        try:
+            tool_runtime.send_json(handler, get_pip_install_status(iid))
+        except Exception as exc:
+            tool_runtime.send_json(handler, {"ok": False, "error": str(exc)}, status=400)
+        return True
+    if req_path == "/api/hub/python-envs":
+        raw_p = (qs.get("packages") or [""])[0]
+        pkgs = [x.strip() for x in raw_p.split(",") if x.strip()]
+        tool_runtime.send_json(handler, {"ok": True, "envs": discover_python_envs(root_dir, pkgs)})
+        return True
+    if req_path == "/api/hub/task-status":
+        tid = (qs.get("id") or [""])[0]
+        cfg = load_cfg_fn() if callable(load_cfg_fn) else load_hub_config()
+        tdef = next((t for t in (cfg.get("tasks") or []) if t.get("id") == tid), None)
+        if not tdef:
+            tool_runtime.send_json(handler, {"ok": False, "error": f"Task not found: {tid}"}, status=404)
+            return True
+        tool_runtime.send_json(handler, hub_task_snapshot(tdef))
+        return True
+    return False
+
+
+def dispatch_common_hub_post(
+    handler,
+    req_path: str,
+    body: dict,
+    *,
+    root_dir: Path,
+    config_path: Path | None = None,
+) -> bool:
+    """Handle common /api/hub/* POST endpoints shared by init_workflow and project_hub."""
+    tid = str(body.get("id") or "").strip()
+    try:
+        if req_path == "/api/hub/start-tool":
+            tool_runtime.send_json(handler, start_hub_subproc_tool(tid, root_dir=root_dir, config_path=config_path))
+            return True
+        if req_path == "/api/hub/stop-tool":
+            tool_runtime.send_json(handler, stop_hub_subproc_tool(tid))
+            return True
+        if req_path == "/api/hub/run-task":
+            extra_env = extract_safe_task_env(body)
+            tool_runtime.send_json(handler, start_hub_task(tid, root_dir=root_dir, extra_env=extra_env, config_path=config_path))
+            return True
+        if req_path == "/api/hub/stop-task":
+            tool_runtime.send_json(handler, stop_hub_task(tid, config_path=config_path))
+            return True
+        if req_path == "/api/hub/clear-task":
+            tool_runtime.send_json(handler, clear_hub_task(tid, config_path=config_path))
+            return True
+        if req_path == "/api/hub/install-packages":
+            pkgs = body.get("packages") if isinstance(body.get("packages"), list) else []
+            if body.get("stream", True):
+                tool_runtime.send_json(handler, start_pip_install(pkgs, root_dir=root_dir, python_exe=body.get("python_executable")))
+            else:
+                tool_runtime.send_json(handler, install_python_packages(pkgs))
+            return True
+        if req_path == "/api/hub/delete-backups":
+            tool_runtime.send_json(
+                handler,
+                delete_repo_backups(root_dir, list(body.get("rel_paths") or []), use_trash=bool(body.get("use_trash", True))),
+            )
+            return True
+        if req_path == "/api/hub/set-python":
+            exe = str(body.get("python_executable") or "")
+            tool_runtime.send_json(handler, set_project_python_override(root_dir, exe))
+            return True
+        if req_path == "/api/hub/tool-layout":
+            cfg_p = config_path or (Path(root_dir) / "tools" / "hub_config.json" if Path(root_dir).resolve() != ROOT_DIR.resolve() else HUB_CONFIG_PATH)
+            tool_runtime.send_json(handler, save_hub_tool_layout(cfg_p, body))
+            return True
+    except Exception as exc:
+        tool_runtime.send_json(handler, {"ok": False, "error": str(exc)}, status=400)
+        return True
+    return False

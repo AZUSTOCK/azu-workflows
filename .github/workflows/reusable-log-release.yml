@@ -17,6 +17,11 @@ on:
         required: false
         type: string
         default: "v"
+      tag_override:
+        description: "Optional explicit tag override (e.g. rebuild/re-upload assets for a specific tag)"
+        required: false
+        type: string
+        default: ""
       draft:
         description: "Create the GitHub release as a draft"
         required: false
@@ -24,6 +29,36 @@ on:
         default: false
       prerelease:
         description: "Mark the GitHub release as a prerelease"
+        required: false
+        type: boolean
+        default: false
+      title_format:
+        description: "GitHub release title format: tag (default) or summary"
+        required: false
+        type: string
+        default: "tag"
+      generate_release_notes:
+        description: "Append GitHub auto-generated release notes (--generate-notes)"
+        required: false
+        type: boolean
+        default: false
+      bundle_config:
+        description: "Optional path to .release_bundle.json relative to repo root to build a release ZIP"
+        required: false
+        type: string
+        default: ""
+      asset_files:
+        description: "Optional comma- or newline-separated glob patterns (relative to repo root) to upload as assets"
+        required: false
+        type: string
+        default: ""
+      generate_sha256:
+        description: "Generate and upload SHA256SUMS.txt covering uploaded release assets"
+        required: false
+        type: boolean
+        default: false
+      reupload_assets:
+        description: "Upload/clobber release assets even when the release tag already exists"
         required: false
         type: boolean
         default: false
@@ -41,7 +76,7 @@ permissions:
 jobs:
   log-release:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
       created: ${{ steps.create.outputs.created || 'false' }}
@@ -64,15 +99,18 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Resolve latest tracked version from logs
+      - name: Resolve target version from logs
         id: resolve
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          TAG_OVERRIDE: ${{ inputs.tag_override }}
         run: >
           python shared-workflows/scripts/log_release.py
           --logs-dir "project/${{ inputs.logs_dir }}"
           --tag-prefix "${{ inputs.tag_prefix }}"
+          --tag-override "$TAG_OVERRIDE"
           --body-out "$RUNNER_TEMP/release-notes.md"
+          --title-format "${{ inputs.title_format }}"
           --check-github
 
       - name: Create GitHub Release
@@ -85,10 +123,12 @@ jobs:
           TITLE: ${{ steps.resolve.outputs.title }}
           IS_DRAFT: ${{ inputs.draft }}
           IS_PRE: ${{ inputs.prerelease }}
+          GEN_NOTES: ${{ inputs.generate_release_notes }}
         run: |
           args=("$TAG" --title "$TITLE" --notes-file "$RUNNER_TEMP/release-notes.md" --target "${{ github.sha }}")
           if [ "$IS_DRAFT" = "true" ]; then args+=(--draft); fi
           if [ "$IS_PRE" = "true" ]; then args+=(--prerelease); fi
+          if [ "$GEN_NOTES" = "true" ]; then args+=(--generate-notes); fi
           err_log="$RUNNER_TEMP/gh-release-create.err"
           for attempt in 1 2 3; do
             if gh release create "${args[@]}" 2>"$err_log"; then
@@ -107,3 +147,99 @@ jobs:
             echo "gh release create failed (attempt $attempt), retrying in $((attempt * 3))s..."
             sleep $((attempt * 3))
           done
+
+      - name: Build and stage release assets
+        id: stage_assets
+        if: >-
+          steps.resolve.outputs.tag != '' &&
+          (steps.create.outputs.created == 'true' || inputs.reupload_assets == true) &&
+          (inputs.bundle_config != '' || inputs.asset_files != '')
+        env:
+          TAG: ${{ steps.resolve.outputs.tag }}
+          BUNDLE_CONFIG: ${{ inputs.bundle_config }}
+          ASSET_FILES: ${{ inputs.asset_files }}
+          GEN_SHA256: ${{ inputs.generate_sha256 }}
+        run: |
+          stage_dir="$RUNNER_TEMP/release-assets"
+          rm -rf "$stage_dir"
+          mkdir -p "$stage_dir"
+          if [ -n "$BUNDLE_CONFIG" ]; then
+            safe_cfg=$(python - << 'PYCFG'
+          import os, sys
+          from pathlib import Path
+          proj = Path("project").resolve()
+          raw = os.environ["BUNDLE_CONFIG"].strip().replace("\\", "/").lstrip("/")
+          cand = (proj / raw).resolve()
+          try:
+              cand.relative_to(proj)
+          except ValueError:
+              sys.exit(f"bundle_config escapes repository root: {raw}")
+          print(cand)
+          PYCFG
+            )
+            python shared-workflows/scripts/build_release_bundle.py \
+              --repo-root project \
+              --config "$safe_cfg" \
+              --tag "$TAG" \
+              --out-dir "$stage_dir"
+          fi
+          python - << 'PYEOF'
+          import os, re, shutil, sys
+          from pathlib import Path
+          sys.path.insert(0, str(Path("shared-workflows").resolve()))
+          from tools.release_bundle import write_sha256sums
+
+          project = Path("project").resolve()
+          stage = Path(os.environ["RUNNER_TEMP"]) / "release-assets"
+          raw_globs = os.environ.get("ASSET_FILES", "")
+          patterns = [p.strip().replace("\\", "/") for p in re.split(r"[\r\n,]+", raw_globs) if p.strip()]
+          copied_srcs = {}
+          for raw_pat in patterns:
+              pat = raw_pat.lstrip("/")
+              while pat.startswith("./"):
+                  pat = pat[2:]
+              if not pat:
+                  continue
+              for hit in sorted(project.glob(pat)):
+                  res = hit.resolve()
+                  try:
+                      rel = res.relative_to(project)
+                  except ValueError:
+                      continue
+                  if not res.is_file():
+                      continue
+                  dest_name = res.name
+                  if dest_name in copied_srcs and copied_srcs[dest_name] != res:
+                      dest_name = "__".join(rel.parts)
+                      print(f"[WARN] Duplicate asset filename '{res.name}'; staged as '{dest_name}'")
+                  elif dest_name in copied_srcs:
+                      continue
+                  elif (stage / dest_name).exists():
+                      dest_name = "__".join(rel.parts)
+                      print(f"[WARN] Asset filename collision '{res.name}'; staged as '{dest_name}'")
+                  copied_srcs[dest_name] = res
+                  shutil.copy2(res, stage / dest_name)
+
+          staged = [p for p in sorted(stage.iterdir()) if p.is_file() and p.name != "SHA256SUMS.txt"]
+          want_sha = os.environ.get("GEN_SHA256", "").lower() == "true" or (stage / "SHA256SUMS.txt").is_file()
+          if staged and want_sha:
+              write_sha256sums(staged, stage / "SHA256SUMS.txt")
+          all_files = [p for p in sorted(stage.iterdir()) if p.is_file()]
+          manifest = Path(os.environ["RUNNER_TEMP"]) / "release-assets.list"
+          manifest.write_text("\n".join(str(p) for p in all_files) + ("\n" if all_files else ""), encoding="utf-8")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"count={len(all_files)}\n")
+          print(f"Staged {len(all_files)} asset(s): {[p.name for p in all_files]}")
+          PYEOF
+
+      - name: Upload staged release assets
+        if: steps.stage_assets.outputs.count != '' && steps.stage_assets.outputs.count != '0'
+        working-directory: project
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          mapfile -t files < "$RUNNER_TEMP/release-assets.list"
+          if [ "${#files[@]}" -gt 0 ]; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          fi

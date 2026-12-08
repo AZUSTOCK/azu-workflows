@@ -19,4 +19,4 @@ First baseline release of the shared reusable GitHub Actions workflows, universa
 
 ### Packaging & Verification
 - **External Release Bundle (`scripts/build_release_bundle.py`)**: Automatically attaches a clean `azu-workflows-local-tools-<tag>.zip` asset to each GitHub Release containing external local tools and bilingual guides while excluding internal tests and maintainer-only utilities.
-- **Automated CI & Tests**: Self-hosted `ci.yml`, `release.yml`, and **48 unit tests** (`python -m tests.run_tests`).
+- **Automated CI & Tests**: Self-hosted `ci.yml`, `release.yml`, and **95 unit tests** (`python -m tests.run_tests`).

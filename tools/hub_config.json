@@ -1,16 +1,17 @@
 {
   "schema_version": 1,
   "brand": "AZU-WORKFLOWS HUB",
-  "title": "Azu-Workflows 本機工具中心",
-  "subtitle": "點選下方分頁切換工具、驗證指令或協議指南（數字鍵選取、方向鍵移動、Enter 啟動、Esc 返回；已開啟的工具互切不重載）。",
+  "title": "Azu-Workflows Local Tools Hub",
+  "subtitle": "Pick a tab below for tools, checks, or protocol guides (number keys select, arrow keys move, Enter launches, Esc returns; open tools stay alive when switching).",
   "tools": [
     {
       "id": "wizard",
       "num": "1",
-      "name": "Workflow 安裝精靈",
+      "name": "Workflow Setup Wizard",
       "tag": "CI/CD",
+      "category": "release",
       "url": "/wizard",
-      "desc": "跨專案安裝／同步 GitHub Actions 工作流、前後差異預覽、設定匯出與備份還原。",
+      "desc": "Install and sync GitHub Actions workflows across repositories with diff preview, config export, and backup restore.",
       "paths": [
         "init_workflow.bat",
         "tools/init_workflow.py",
@@ -23,8 +24,9 @@
       "num": "2",
       "name": "Discord Embed Studio",
       "tag": "Discord",
+      "category": "release",
       "url": "/embed-studio",
-      "desc": "編輯發版通知配色與版面、直接預覽本機未發版 update.md 與 GitHub Release。",
+      "desc": "Customize release notification colors and layout with live preview for local update.md drafts and GitHub Releases.",
       "paths": [
         "embed_studio.bat",
         "tools/embed_studio.py",
@@ -35,22 +37,106 @@
     {
       "id": "version-log",
       "num": "3",
-      "name": "版本＆發版日誌工作台",
+      "name": "Version & Release Log Studio",
       "tag": "Logs",
+      "category": "release",
       "url": "/version-log",
-      "desc": "管理多專案版本追蹤、彈性次版本封存、Git 草稿、發版前檢查與靜態快照。",
+      "desc": "Manage multi-repo version tracking, sub-version archiving, Git drafts, pre-release checks, and static snapshots.",
       "paths": [
         "azu_version_log.bat",
         "scripts/version_log_studio"
       ]
     },
     {
-      "id": "tool-scaffolder",
+      "id": "repo-guard",
       "num": "4",
-      "name": "工具模板建置器",
+      "name": "Repository Guard",
+      "tag": "Guard",
+      "category": "guard",
+      "url": "/repo-guard",
+      "desc": "Scan tracked backups, local state files, .env/keys, suspected secrets, and large files with custom forbidden filename rules.",
+      "paths": [
+        "tools/repo_guard.py",
+        "tools/repo_guard.html"
+      ]
+    },
+    {
+      "id": "text-inspector",
+      "num": "5",
+      "name": "Text & Encoding Inspector",
+      "tag": "Lint",
+      "category": "guard",
+      "url": "/text-inspector",
+      "desc": "Scan text, Markdown, and JSON for NUL bytes, mixed UTF-16, U+FFFD mojibake, BOM, and unclosed code fences with backup-protected fixes.",
+      "paths": [
+        "tools/text_inspector.py",
+        "tools/text_inspector.html"
+      ]
+    },
+    {
+      "id": "exif-inspector",
+      "num": "6",
+      "name": "EXIF & Copyright Inspector",
+      "tag": "Media",
+      "category": "media",
+      "url": "/exif-inspector",
+      "desc": "Inspect JPEG/PNG/WebP/SVG EXIF, GPS, XMP, and XPAuthor/XPComment copyright tags across repos with optional copyright preservation.",
+      "paths": [
+        "tools/exif_inspector.py",
+        "tools/exif_inspector.html"
+      ]
+    },
+    {
+      "id": "webp-converter",
+      "num": "7",
+      "name": "WebP Batch Converter",
+      "tag": "Media",
+      "category": "media",
+      "url": "/webp-converter",
+      "desc": "Multi-core batch PNG/JPG/JPEG to WebP converter with _ori protection, copyright EXIF, and pre-overwrite backups.",
+      "paths": [
+        "tools/webp_converter.py",
+        "tools/webp_converter.html"
+      ]
+    },
+    {
+      "id": "image-tool",
+      "num": "8",
+      "name": "Image Crop & Resize Tool",
+      "tag": "Media",
+      "category": "media",
+      "url": "/image-tool",
+      "desc": "Offline in-browser image cropping, proportional resizing, safe margins, and multi-format export with drag-and-drop batch support.",
+      "paths": [
+        "tools/image_tool.py",
+        "tools/image_tool.html"
+      ]
+    },
+    {
+      "id": "shared-library",
+      "num": "9",
+      "name": "Shared Library",
+      "tag": "Library",
+      "category": "dev",
+      "url": "/shared-library",
+      "desc": "Browse cross-repo Python/JS utility modules with single-file/ZIP download, dynamic bridge snippets, and diff-gated updates.",
+      "paths": [
+        "tools/shared_lib.py",
+        "tools/shared_lib.html",
+        "tools/atomic_io.py",
+        "tools/azu_bridge_template.py",
+        "tools/markdown_code.py",
+        "tools/path_utils.py"
+      ]
+    },
+    {
+      "id": "tool-scaffolder",
+      "num": "10",
+      "name": "Tool Scaffolder",
       "tag": "Template",
+      "category": "dev",
       "url": "/tool-scaffolder",
-      "desc": "在任意目標專案一鍵建立共用底座（tools/_azu_base/）與極簡客製工具骨架，自動註冊版本追蹤。",
+      "desc": "Create a shared base runtime (tools/_azu_base/) and minimal custom tool scaffold in any repo with automatic version tracking.",
       "paths": [
         "tools/tool_scaffolder.py",
         "tools/tool_scaffolder.html",
@@ -59,48 +145,25 @@
     },
     {
       "id": "i18n-studio",
-      "num": "5",
-      "name": "多語系對照工具",
+      "num": "11",
+      "name": "i18n Studio",
       "tag": "i18n",
+      "category": "dev",
       "url": "/i18n-studio",
-      "desc": "檢視與編輯全工具中英對照表與正則規則、即時測試轉換並一鍵掃描漏譯字串。",
+      "desc": "Inspect and edit translation maps and regex rules across all tools, test conversions live, and scan missing phrases.",
       "paths": [
         "tools/i18n_studio.py",
         "tools/i18n_studio.html",
         "tools/i18n_packs.json"
-      ]
-    },
-    {
-      "id": "exif-inspector",
-      "num": "6",
-      "name": "圖片 EXIF 檢查工具",
-      "tag": "Media",
-      "url": "/exif-inspector",
-      "desc": "跨專案掃描圖片 EXIF／GPS／XMP 中繼資料，並支援備份後安全清理。",
-      "paths": [
-        "tools/exif_inspector.py",
-        "tools/exif_inspector.html"
-      ]
-    },
-    {
-      "id": "text-inspector",
-      "num": "7",
-      "name": "文字編碼與損毀檢查工具",
-      "tag": "Lint",
-      "url": "/text-inspector",
-      "desc": "掃描專案文字／Markdown／JSON 的 NUL 位元組、UTF-16 混碼、U+FFFD 亂碼、BOM 與未閉合程式碼區塊，支援備份後安全修復。",
-      "paths": [
-        "tools/text_inspector.py",
-        "tools/text_inspector.html"
       ]
     }
   ],
   "tasks": [
     {
       "id": "unittest",
-      "num": "8",
-      "name": "執行全部單元測試",
-      "desc": "以 azucout 格式化報表執行 tests/ 全部單元測試（無 azucout 時自動降級標準輸出）。",
+      "num": "12",
+      "name": "Run All Unit Tests",
+      "desc": "Run all unit tests under tests/ with azucout formatted reporting (falls back to standard output when unavailable).",
       "cmd": [
         "-m",
         "tests.run_tests"
@@ -108,69 +171,106 @@
       "option_select": {
         "param": "output_mode",
         "env": "AZU_TEST_OUTPUT",
-        "default": "azucout",
-        "label": "輸出",
-        "title": "選擇測試輸出引擎",
+        "default": "table",
+        "label": "Output",
+        "title": "Select test output renderer",
         "options": [
+          {
+            "value": "table",
+            "label": "Built-in Table"
+          },
           {
             "value": "azucout",
             "label": "azucout"
           },
           {
-            "value": "table",
-            "label": "內建表格"
-          },
-          {
             "value": "unittest",
-            "label": "原生 unittest"
+            "label": "Native unittest"
           }
         ]
       }
     },
     {
       "id": "log_check",
-      "num": "9",
-      "name": "檢查最新發版日誌",
-      "desc": "以 scripts/log_release.py 解析目前最新可發版 Tag 與摘要。",
+      "num": "13",
+      "name": "Check Latest Release Log",
+      "desc": "Parse the latest releasable tag and summary via scripts/log_release.py.",
       "cmd": [
         "scripts/log_release.py",
         "--logs-dir",
         "logs",
         "--tag-prefix",
-        "v"
+        "U"
       ]
+    },
+    {
+      "id": "svg_audit",
+      "num": "14",
+      "name": "Audit SVG Icons (svg_auditor.py)",
+      "desc": "Audit svgs.json for unused keys, broken icon references, and lingering inline <svg> tags.",
+      "cmd": [
+        "tools/svg_auditor.py",
+        "."
+      ]
+    },
+    {
+      "id": "link_check",
+      "num": "15",
+      "name": "Check External Links (link_checker.py)",
+      "desc": "Scan Markdown and JSON files for external HTTP(S) links with dry-run listing or live HTTP verification.",
+      "cmd": [
+        "tools/link_checker.py",
+        "."
+      ],
+      "option_select": {
+        "param": "link_mode",
+        "env": "AZU_LINK_CHECK_MODE",
+        "default": "dry_run",
+        "label": "Mode",
+        "title": "Select link check mode",
+        "options": [
+          {
+            "value": "dry_run",
+            "label": "Dry Run (List Only)"
+          },
+          {
+            "value": "live",
+            "label": "Live HTTP Check"
+          }
+        ]
+      }
     }
   ],
   "guides": [
     {
       "file": "tools/GUIDE.md",
-      "title": "本機工具使用說明書",
-      "summary": "啟動方式、智慧關閉機制、Workflow 安裝精靈與版本膠囊邏輯。"
+      "title": "Local Tools User Guide",
+      "summary": "Launch instructions, smart auto-close, Workflow Setup Wizard, and version badge rules."
     },
     {
       "file": "tools/INTEGRATION_GUIDE.md",
-      "title": "介面協議與 .bat 整合指南",
-      "summary": ".bat 標準模板、HTML↔Python 智慧關閉協議、UI 注入與 schema_version: 1 版本接口。"
+      "title": "Integration & .bat Protocol Guide",
+      "summary": "Standard .bat template, HTML-to-Python auto-close protocol, UI injection, and schema_version: 1 version contract."
     },
     {
       "file": "scripts/version_log_studio/README.md",
-      "title": "Version & Release Log Studio 指南",
-      "summary": "跨專案導入 azu_log_manager.bat、多版面日誌撰寫與版本快照輸出說明。"
+      "title": "Version & Release Log Studio Guide",
+      "summary": "Cross-repo azu_log_manager.bat setup, multi-layout changelogs, and version snapshot generation."
     },
     {
       "file": "tools/SELF_HOSTING_GUIDE.md",
-      "title": "本專案自套用工作流指南",
-      "summary": "在 azu-workflows 本身啟用 Release+Discord 推播、版本監測與管理外部底座的完整步驟。"
+      "title": "Self-Hosting Workflow Guide",
+      "summary": "Enable Release+Discord notifications, version checks, and external base management inside azu-workflows itself."
     },
     {
       "file": "tools/I18N_GUIDE.md",
-      "title": "i18n 多語系對照與擴充指南",
-      "summary": "說明 i18n_packs.json 結構、統一顯示策略、掃描漏譯與未來擴充日文等語系的作法。"
+      "title": "i18n Translation & Extension Guide",
+      "summary": "i18n_packs.json structure, display defaults, missing-phrase scanning, and adding locales such as Japanese."
     },
     {
       "file": "LICENSE",
-      "title": "授權條款 (MIT License)",
-      "summary": "azu-workflows 專案之 MIT License 完整授權條款。"
+      "title": "License (MIT License)",
+      "summary": "Full MIT License text for the azu-workflows repository."
     }
   ]
 }

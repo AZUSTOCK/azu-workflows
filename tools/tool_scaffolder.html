@@ -6,21 +6,27 @@
   <meta name="azu-base-ui" content="1" />
   <title>工具模板建置器</title>
   <style>
-    .scaff-main { max-width: 1280px; margin: 0 auto; padding: 16px 20px 32px; }
-    .scaff-top-card { margin-bottom: 14px; }
+    html, body { height: 100%; overflow: hidden; }
+    body { display: flex; flex-direction: column; }
+    .scaff-main {
+      flex: 1 1 0; min-height: 0; width: 100%; max-width: 1560px; margin: 0 auto;
+      padding: 14px 20px 16px; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .scaff-top-card { flex: 0 0 auto; margin-bottom: 12px; }
     .scaff-update-banner {
       display: none; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
       margin-top: 10px; padding: 10px 12px; border-radius: 9px;
-      border: 1px solid rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.1);
+      border: 1px solid var(--warn-border); background: var(--warn-soft);
       font-size: 12.5px;
     }
     .scaff-update-banner.show { display: flex; }
     .scaff-update-banner.ok {
-      border-color: rgba(34, 197, 94, 0.35); background: rgba(34, 197, 94, 0.08);
+      border-color: var(--ok-border); background: var(--ok-soft);
     }
     .scaff-all-panel {
       display: none; margin-top: 10px; padding: 10px 12px; border-radius: 9px;
       border: 1px solid var(--border); background: var(--panel-2);
+      max-height: 32vh; overflow-y: auto; overscroll-behavior: contain;
     }
     .scaff-all-panel.show { display: block; }
     .scaff-all-row {
@@ -28,23 +34,36 @@
       padding: 6px 8px; border-bottom: 1px solid var(--border); font-size: 12.5px;
     }
     .scaff-all-row:last-child { border-bottom: none; }
-    .scaff-all-row.active { background: rgba(56, 189, 248, 0.1); border-radius: 7px; }
+    .scaff-all-row.active { background: var(--accent-soft); border-radius: 7px; }
     .scaff-grid {
+      flex: 1 1 0; min-height: 0; overflow: hidden;
       display: grid;
-      grid-template-columns: minmax(340px, 1fr) minmax(380px, 1.15fr);
-      gap: 16px;
-      align-items: start;
-    }
-    @media (max-width: 920px) {
-      .scaff-grid { grid-template-columns: 1fr; }
+      grid-template-columns: minmax(340px, 1fr) minmax(420px, 1.25fr);
+      gap: 14px;
+      align-items: stretch;
     }
     .scaff-left-card {
       display: flex; flex-direction: column;
-      max-height: calc(100vh - 210px); min-height: 360px;
-      margin-bottom: 0;
+      min-height: 0; height: 100%; margin-bottom: 0; overflow: hidden;
     }
     .scaff-list-scroll {
-      flex: 1; overflow-y: auto; padding-right: 4px; margin-top: 8px;
+      flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+      scrollbar-gutter: stable; padding-right: 4px; margin-top: 8px;
+    }
+    .scaff-right-col {
+      display: flex; flex-direction: column; gap: 12px;
+      min-width: 0; min-height: 0; height: 100%;
+      overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+      padding-right: 4px;
+    }
+    .scaff-right-col > * { flex-shrink: 0; }
+    #resultFiles.expanded { max-height: none !important; white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible !important; }
+    @media (max-width: 960px) {
+      html, body { height: auto; overflow: auto; }
+      .scaff-main { flex: none; overflow: visible; }
+      .scaff-grid { flex: none; overflow: visible; grid-template-columns: 1fr; }
+      .scaff-left-card { max-height: 460px; }
+      .scaff-right-col { height: auto; overflow: visible; padding-right: 0; }
     }
     .scaff-tool-item {
       padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px;
@@ -79,11 +98,11 @@
     .scaff-port-hint.warn { color: var(--warn); font-weight: 600; }
     .scaff-filter-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
     .scaff-filter-chip { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); font-size: 11.5px; font-weight: 600; cursor: pointer; }
-    .scaff-filter-chip.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.14); color: var(--accent); }
-    .scaff-staged-bar { display: none; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.1); margin-bottom: 8px; font-size: 12px; }
+    .scaff-filter-chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+    .scaff-staged-bar { display: none; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--warn-border); background: var(--warn-soft); margin-bottom: 8px; font-size: 12px; }
     .scaff-staged-bar.show { display: flex; }
-    .scaff-tool-item.staged-add { border-color: rgba(34, 197, 94, 0.5); }
-    .scaff-tool-item.staged-del { border-color: rgba(245, 158, 11, 0.55); }
+    .scaff-tool-item.staged-add { border-color: var(--ok-border); }
+    .scaff-tool-item.staged-del { border-color: var(--warn-border); }
   </style>
 </head>
 <body>
@@ -174,7 +193,7 @@
         </div>
       </section>
 
-      <div>
+      <div class="scaff-right-col">
         <section class="azu-card">
           <h2>在目標專案建立新工具模板（共用底座 <code>tools/_azu_base/</code>）</h2>
           <p style="margin:0 0 14px;color:var(--muted);font-size:12.5px;">
@@ -220,7 +239,10 @@
         </section>
 
         <section class="azu-card" id="resultCard" style="display:none;margin-bottom:0;">
-          <h3 style="margin-top:0;">最近一次套用結果</h3>
+          <div class="azu-row-between" style="margin-bottom:8px;">
+            <h3 style="margin:0;">最近一次套用結果</h3>
+            <button type="button" class="azu-btn small" id="resultExpandBtn">完全展開</button>
+          </div>
           <div id="resultSummary" style="margin-bottom:8px;font-size:13px;"></div>
           <pre id="resultFiles" style="margin:0;padding:10px;border-radius:8px;background:var(--panel-2);border:1px solid var(--border);font-size:12px;overflow:auto;max-height:220px;"></pre>
         </section>
@@ -295,15 +317,7 @@
     }
 
     async function apiPost(url, body = {}) {
-      if (window.azuFetch) {
-        return window.azuFetch(url, { method: 'POST', body, label: false, silent: true });
-      }
-      const res = await fetch(url, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-      });
-      const data = await res.json();
-      if (!res.ok || data.ok === false) throw new Error(data.error || '操作失敗');
-      return data;
+      return window.azuFetch(url, { method: 'POST', body, label: false, silent: true });
     }
 
     async function withLoad(label, fn) {
@@ -361,7 +375,7 @@
 
     async function loadTrackedChoices() {
       try {
-        const data = await (await fetch('/api/registry')).json();
+        const data = await window.azuFetch('/api/registry', { label: false, silent: true });
         const repos = (data && data.repos) || [];
         $('trackedSelect').innerHTML = '<option value="">從已追蹤專案快速選擇…</option>' + repos.map(r =>
           `<option value="${esc(r.target_dir || '')}">${esc(r.repo_name || r.target_dir || '')}</option>`
@@ -518,15 +532,16 @@
         return;
       }
       await withLoad('正在掃描目標專案工具與版本…', async () => {
-        const res = await fetch('/api/scaffold-tools?target_dir=' + encodeURIComponent(target_dir));
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
+        let data;
+        try {
+          data = await window.azuFetch('/api/scaffold-tools?target_dir=' + encodeURIComponent(target_dir), { label: false, silent: true });
+        } catch (err) {
           scannedTools = []; usedPorts = [];
           $('toolCountPill').textContent = '0';
           pill.className = 'azu-pill err'; pill.textContent = '讀取失敗';
           banner.classList.remove('show', 'ok');
           renderBackupControls([]);
-          box.innerHTML = `<div class="scaff-empty">${esc(data.error || '無法讀取目標目錄')}</div>`;
+          box.innerHTML = `<div class="scaff-empty">${esc(err.message || '無法讀取目標目錄')}</div>`;
           return;
         }
         const curVer = data.current_base_version || '未記錄';
@@ -629,7 +644,7 @@
           btn.onclick = async () => {
             const old_dir = btn.dataset.relocateRepo;
             try {
-              const picked = await apiPost('/api/browse-dir', {});
+              const picked = await apiPost('/api/browse-folder', { initial_dir: old_dir, lang: window.azuGetLang ? window.azuGetLang() : 'zh-TW' });
               const new_dir = (picked && picked.path) ? String(picked.path).trim() : '';
               if (!new_dir) return;
               const res = await apiPost('/api/registry/relocate', { old_dir, new_dir });
@@ -843,6 +858,7 @@
         else previewAndCreateTool();
       });
     }
+    if (typeof window.azuBindBeforeUnload === 'function') window.azuBindBeforeUnload(() => Boolean(trackingTracker && trackingTracker.isDirty()));
 
     function resetToolForm() {
       $('toolId').value = '';
@@ -880,42 +896,8 @@
   function getSelectedPacks() {
     return Array.from(document.querySelectorAll('.opt-pack-cb:checked')).map((el) => el.value);
   }
-  function setSelectedPacks(list) {
-    const s = new Set(Array.isArray(list) ? list : []);
-    document.querySelectorAll('.opt-pack-cb').forEach((el) => { el.checked = s.has(el.value); });
-  }
-
-  const _launchHubBtn = document.getElementById('launchProjHubBtn');
-  if (_launchHubBtn) {
-    _launchHubBtn.onclick = async () => {
-      const target_dir = (document.getElementById('targetDir')?.value || '').trim();
-      if (!target_dir) { toast('請先選擇目標專案資料夾', true); return; }
-      try {
-        const res = await apiPost('/api/scaffolder/launch-project-hub', { target_dir }, '正在啟動專案 Hub');
-        toast(`已在背景啟動專案 Hub（PID ${res.pid}）`);
-      } catch (err) { toast(err.message || '操作失敗', true); }
-    };
-  }
-  const _syncTplBtn = document.getElementById('syncTemplatesBtn');
-  if (_syncTplBtn) {
-    _syncTplBtn.onclick = async () => {
-      const target_dir = (document.getElementById('targetDir')?.value || '').trim();
-      if (!target_dir) { toast('請先選擇目標專案資料夾', true); return; }
-      try {
-        const diff = await apiPost('/api/scaffolder/preview-templates', { target_dir, include_project_hub_bat: true }, '正在比對範本差異');
-        window.AzuSaveGuard.confirmAndSave({
-          title: '同步專案範本（logs/_template/ 與 azu_project_hub.bat）',
-          files: diff.files || [],
-          emptyMessage: '所有範本與 azu-workflows 最新版完全一致，無須更新。',
-          confirmLabel: '確認套用範本更新',
-          onConfirm: async () => {
-            const res = await apiPost('/api/scaffolder/apply-templates', { target_dir, include_project_hub_bat: true }, '正在套用範本更新');
-            toast(`已更新 ${res.changed_count} 個範本檔案`);
-            return res;
-          },
-        });
-      } catch (err) { toast(err.message || '操作失敗', true); }
-    };
+  if (window.azuBindExpandToggle) {
+    window.azuBindExpandToggle({ btn: 'resultExpandBtn', target: 'resultFiles', labelExpand: '完全展開', labelCollapse: '收合高度' });
   }
 
 </script>

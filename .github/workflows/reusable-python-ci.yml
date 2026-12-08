@@ -1,0 +1,267 @@
+# Reusable Python CI Workflow (SyntaxWarning compile check, Text & Encoding gate, matrix, ruff/audit, unit tests)
+# Usage:
+#   uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-python-ci.yml@main
+
+name: Reusable Python CI
+
+on:
+  workflow_call:
+    inputs:
+      python_version:
+        description: "Default Python version to set up (used when python_versions is empty)"
+        required: false
+        type: string
+        default: "3.12"
+      python_versions:
+        description: "Optional comma-separated Python matrix versions (e.g. '3.9, 3.11, 3.12')"
+        required: false
+        type: string
+        default: ""
+      os_list:
+        description: "Optional comma-separated runner OS matrix (e.g. 'ubuntu-latest, windows-latest')"
+        required: false
+        type: string
+        default: ""
+      requirements_file:
+        description: "Optional pip requirements file path (e.g. requirements-dev.txt)"
+        required: false
+        type: string
+        default: ""
+      install_editable:
+        description: "Install current repository in editable mode (pip install -e .)"
+        required: false
+        type: boolean
+        default: false
+      compile_paths:
+        description: "Space-separated paths passed to compileall with SyntaxWarning as error (leave empty to skip)"
+        required: false
+        type: string
+        default: "."
+      check_text_encoding:
+        description: "Run azu-workflows text_inspector gate (fails on invalid UTF-8, NUL bytes, mojibake, broken JSON)"
+        required: false
+        type: boolean
+        default: true
+      strict_text_warnings:
+        description: "Also fail CI on text_inspector warnings (BOM, control/zero-width chars, broken local Markdown links)"
+        required: false
+        type: boolean
+        default: false
+      check_repo_guard:
+        description: "Run azu-workflows repo_guard gate (fails on tracked backups, local state, .env/keys, or secret patterns)"
+        required: false
+        type: boolean
+        default: true
+      forbid_ori:
+        description: "Also fail repo_guard when *_ori.* original media files are tracked"
+        required: false
+        type: boolean
+        default: false
+      forbid_patterns:
+        description: "Optional comma- or newline-separated custom forbidden filename/path globs for repo_guard"
+        required: false
+        type: string
+        default: ""
+      run_ruff:
+        description: "Install and run 'ruff check .' linter gate"
+        required: false
+        type: boolean
+        default: false
+      run_pip_audit:
+        description: "Install and run 'pip-audit' dependency vulnerability scan"
+        required: false
+        type: boolean
+        default: false
+      test_command:
+        description: "Test command to run (leave empty to skip)"
+        required: false
+        type: string
+        default: "python -m unittest discover -s tests"
+      timeout_minutes:
+        description: "Job timeout in minutes"
+        required: false
+        type: number
+        default: 10
+      alert_on_failure:
+        description: "Send Discord failure alert via ALERT_DISCORD_WEBHOOK when CI fails"
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      ALERT_DISCORD_WEBHOOK:
+        description: "Optional Discord webhook URL notified when CI fails"
+        required: false
+
+concurrency:
+  group: python-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  prepare-matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      python_versions: ${{ steps.calc.outputs.python_versions }}
+      os_list: ${{ steps.calc.outputs.os_list }}
+      primary_py: ${{ steps.calc.outputs.primary_py }}
+      primary_os: ${{ steps.calc.outputs.primary_os }}
+    steps:
+      - id: calc
+        env:
+          PY_SINGLE: ${{ inputs.python_version }}
+          PY_MULTI: ${{ inputs.python_versions }}
+          OS_MULTI: ${{ inputs.os_list }}
+        run: |
+          python3 - << 'PYEOF'
+          import json, os, re
+          def parse_csv(raw, fallback):
+              vals = [x.strip() for x in re.split(r"[\r\n,]+", raw or "") if x.strip()]
+              return vals or [fallback]
+          pys = parse_csv(os.environ.get("PY_MULTI"), (os.environ.get("PY_SINGLE") or "3.12").strip() or "3.12")
+          oss = parse_csv(os.environ.get("OS_MULTI"), "ubuntu-latest")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"python_versions={json.dumps(pys)}\n")
+              fh.write(f"os_list={json.dumps(oss)}\n")
+              fh.write(f"primary_py={pys[0]}\n")
+              fh.write(f"primary_os={oss[0]}\n")
+          PYEOF
+
+  ci:
+    needs: prepare-matrix
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ inputs.timeout_minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJson(needs.prepare-matrix.outputs.os_list) }}
+        python-version: ${{ fromJson(needs.prepare-matrix.outputs.python_versions) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: ${{ inputs.requirements_file != '' && 'pip' || '' }}
+          cache-dependency-path: ${{ inputs.requirements_file }}
+
+      - name: Install Python dependencies
+        if: inputs.requirements_file != ''
+        shell: bash
+        run: python -m pip install -r "${{ inputs.requirements_file }}"
+
+      - name: Install package in editable mode
+        if: inputs.install_editable
+        shell: bash
+        run: python -m pip install --no-build-isolation -e . || python -m pip install -e .
+
+      - name: Compile-check Python syntax
+        if: inputs.compile_paths != ''
+        shell: bash
+        env:
+          COMPILE_PATHS: ${{ inputs.compile_paths }}
+        run: |
+          python -W error::SyntaxWarning -m compileall -q -x '([\\/]\.git[\\/]|[\\/]\.venv[\\/]|[\\/]venv[\\/]|[\\/]node_modules[\\/]|[\\/]\.azu-shared-workflows[\\/]|[\\/]\.azu-backups[\\/])' ${COMPILE_PATHS}
+
+      - name: Checkout shared inspector tools
+        if: >-
+          (inputs.check_text_encoding || inputs.check_repo_guard) &&
+          matrix.os == needs.prepare-matrix.outputs.primary_os &&
+          matrix.python-version == needs.prepare-matrix.outputs.primary_py
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .azu-shared-workflows
+          sparse-checkout: tools
+          persist-credentials: false
+
+      - name: Run shared inspection gates
+        if: >-
+          (inputs.check_text_encoding || inputs.check_repo_guard) &&
+          matrix.os == needs.prepare-matrix.outputs.primary_os &&
+          matrix.python-version == needs.prepare-matrix.outputs.primary_py
+        shell: bash
+        env:
+          CHECK_TEXT: ${{ inputs.check_text_encoding }}
+          STRICT_WARN: ${{ inputs.strict_text_warnings }}
+          CHECK_GUARD: ${{ inputs.check_repo_guard }}
+          FORBID_ORI: ${{ inputs.forbid_ori }}
+          FORBID_PATTERNS: ${{ inputs.forbid_patterns }}
+        run: |
+          trap 'rm -rf .azu-shared-workflows' EXIT
+          if [ "${CHECK_TEXT}" = "true" ]; then
+            if [ "${STRICT_WARN}" = "true" ]; then
+              python .azu-shared-workflows/tools/text_inspector.py . --strict-warn
+            else
+              python .azu-shared-workflows/tools/text_inspector.py .
+            fi
+          fi
+          if [ "${CHECK_GUARD}" = "true" ]; then
+            guard_args=(.)
+            if [ "${FORBID_ORI}" = "true" ]; then guard_args+=(--forbid-ori); fi
+            if [ -n "${FORBID_PATTERNS}" ]; then guard_args+=(--forbid-pattern "${FORBID_PATTERNS}"); fi
+            python .azu-shared-workflows/tools/repo_guard.py "${guard_args[@]}"
+          fi
+
+      - name: Run ruff linter
+        if: >-
+          inputs.run_ruff &&
+          matrix.os == needs.prepare-matrix.outputs.primary_os &&
+          matrix.python-version == needs.prepare-matrix.outputs.primary_py
+        shell: bash
+        run: |
+          python -m pip install --quiet ruff
+          ruff check .
+
+      - name: Run pip-audit vulnerability scan
+        if: >-
+          inputs.run_pip_audit &&
+          matrix.os == needs.prepare-matrix.outputs.primary_os &&
+          matrix.python-version == needs.prepare-matrix.outputs.primary_py
+        shell: bash
+        env:
+          REQ_FILE: ${{ inputs.requirements_file }}
+        run: |
+          python -m pip install --quiet pip-audit
+          if [ -n "${REQ_FILE}" ]; then
+            pip-audit -r "${REQ_FILE}"
+          else
+            pip-audit
+          fi
+
+      - name: Run unit tests
+        if: inputs.test_command != ''
+        shell: bash
+        run: ${{ inputs.test_command }}
+
+  alert-failure:
+    needs: ci
+    if: failure() && inputs.alert_on_failure
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Send CI failure alert
+        env:
+          WEBHOOK_URL: ${{ secrets.ALERT_DISCORD_WEBHOOK }}
+        run: |
+          if [ -z "${WEBHOOK_URL}" ]; then
+            echo "ALERT_DISCORD_WEBHOOK secret not set; skipping CI failure alert."
+            exit 0
+          fi
+          python scripts/discord_notify_event.py --event failure --workflow "Python CI"

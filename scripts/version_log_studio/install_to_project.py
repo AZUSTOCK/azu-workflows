@@ -57,54 +57,11 @@ TEMPLATE_DETAIL = {
     "hidden": True,
 }
 
-TEMPLATE_UPDATE_MD = """# v0.0.0
-
-## refactor
-1. Structural refactors or architecture cleanup.
-
-## add
-1. New features or capabilities added.
-
-## change / update
-1. Behavior changes or dependency/content updates.
-
-## adjust
-1. UI, styling, or minor configuration adjustments.
-
-## fix
-1. Bug fixes and regressions resolved.
-
-## remove
-1. Deprecated or removed items.
-
-## notice
-1. Breaking changes, migration notes, or important notices.
-"""
-
-TEMPLATE_GUIDE_MD = """# Version Log Convention (`logs/`)
-
-This file and starter templates live in `logs/_template/` (ignored by `.gitignore` for local reference only).
-
-## Directory Layouts
-- Nested minor series (Python packages / general repos): `logs/vX.Y/vX.Y.Z/detail.json` + `update.md`
-- Flat version folder (static sites): `logs/UX.Y.Z/update.md`
-- Single file per release: `logs/vX.Y.Z.md`
-
-## Standard Section Order (`update.md`)
-Keep sections in the following order (omit unused sections):
-1. `## refactor`
-2. `## add`
-3. `## change / update`
-4. `## adjust`
-5. `## fix`
-6. `## remove`
-7. `## notice`
-
-## Authoring Rules
-1. Use `azu_log_manager.bat` to create and edit release logs with live Markdown and Discord Release Embed previews.
-2. `detail.json` sets `status` (e.g. `REFACTOR`, `FEATURE`, `FIX`) and `description` (site summary). Optionally set `discord_description` for an English GitHub Release title and Discord embed summary while keeping `description` in your site's primary language.
-3. If the final release version changes (e.g., `U1.7.6` -> `U1.8.0`), use Rename Version in the studio to rename the folder and update `detail.json` together.
-"""
+def _load_templates(wf_root: Path) -> dict[str, str]:
+    if str(wf_root) not in sys.path:
+        sys.path.insert(0, str(wf_root))
+    from scripts.log_utils import load_log_templates
+    return load_log_templates(wf_root)
 
 
 def install_to_project(target_dir: Path | str, *, wf_root: Path = AZU_WORKFLOWS_ROOT, overwrite_bat: bool = True) -> dict:
@@ -123,10 +80,11 @@ def install_to_project(target_dir: Path | str, *, wf_root: Path = AZU_WORKFLOWS_
     tpl_dir.mkdir(parents=True, exist_ok=True)
     if not (tpl_dir / 'detail.json').is_file():
         (tpl_dir / 'detail.json').write_text(json.dumps(TEMPLATE_DETAIL, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    templates = _load_templates(wf_root)
     if not (tpl_dir / 'update.md').is_file():
-        (tpl_dir / 'update.md').write_text(TEMPLATE_UPDATE_MD, encoding='utf-8')
+        (tpl_dir / 'update.md').write_text(templates['update.md'], encoding='utf-8')
     if not (tpl_dir / 'LOG_CONVENTION.md').is_file():
-        (tpl_dir / 'LOG_CONVENTION.md').write_text(TEMPLATE_GUIDE_MD, encoding='utf-8')
+        (tpl_dir / 'LOG_CONVENTION.md').write_text(templates['LOG_CONVENTION.md'], encoding='utf-8')
 
     bat_path = target / 'azu_log_manager.bat'
     if overwrite_bat or not bat_path.is_file():

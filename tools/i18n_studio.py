@@ -30,6 +30,11 @@ SCAN_HTML_FILES = [
     "tools/i18n_studio.html",
     "tools/exif_inspector.html",
     "tools/text_inspector.html",
+    "tools/image_tool.html",
+    "tools/webp_converter.html",
+    "tools/repo_guard.html",
+    "tools/shared_lib.html",
+    "tools/ui_kit.html",
     "scripts/version_log_studio/studio.html",
 ]
 
@@ -239,8 +244,20 @@ def _normalize_packs(payload: dict) -> dict:
                     re.compile(str(pair[0]))
                     extra_pats.append([str(x) for x in pair[:3]])
             clean[extra_k] = extra_pats
-        elif extra_k.startswith("zh_to_") and isinstance(extra_v, dict):
-            clean[extra_k] = {str(k).strip(): str(v) for k, v in extra_v.items() if str(k).strip()}
+        elif extra_k.startswith(("zh_to_", "en_to_")) and isinstance(extra_v, dict):
+            clean[extra_k] = {str(k): str(v) for k, v in extra_v.items() if str(k).strip()}
+        elif extra_k == "wizard_messages" and isinstance(extra_v, dict):
+            clean[extra_k] = {
+                str(loc).strip(): {str(k): str(v) for k, v in mp.items() if str(k).strip()}
+                for loc, mp in extra_v.items()
+                if str(loc).strip() and isinstance(mp, dict)
+            }
+        elif extra_k.endswith("_messages") and isinstance(extra_v, list):
+            clean[extra_k] = [
+                [str(x) for x in row[:3]]
+                for row in extra_v
+                if isinstance(row, (list, tuple)) and len(row) == 3
+            ]
 
     policy = payload.get("policy")
     if isinstance(policy, dict):
@@ -306,14 +323,16 @@ def save_packs(payload: dict, wf_root: Path = ROOT_DIR) -> dict:
 
 TOOL_GROUP_DEFS = [
     ("hub", "Hub", ["tools/hub.html", "tools/hub_config.json"]),
-    ("wizard", "安裝精靈", ["tools/init_workflow.html", "tools/init_workflow.py"]),
-    ("embed", "Embed 樣式", ["tools/embed_studio.html", "tools/embed_studio.py"]),
+    ("wizard", "Wizard", ["tools/init_workflow.html", "tools/init_workflow.py"]),
+    ("embed", "Embed Style", ["tools/embed_studio.html", "tools/embed_studio.py"]),
     ("vls", "Version & Log", ["scripts/version_log_studio/studio.html"]),
-    ("exif", "EXIF 檢查", ["tools/exif_inspector.html"]),
-    ("text_inspector", "文字編碼檢查", ["tools/text_inspector.html"]),
-    ("scaffolder", "工具建置器", ["tools/tool_scaffolder.html", "tools/tool_scaffolder.py"]),
-    ("i18n", "i18n 工具", ["tools/i18n_studio.html", "tools/i18n_studio.py"]),
-    ("shared", "共用 UI", ["tools/shared_ui.js", "tools/diff_ui.js"]),
+    ("exif", "EXIF Inspector", ["tools/exif_inspector.html"]),
+    ("text_inspector", "Text Inspector", ["tools/text_inspector.html"]),
+    ("image_tool", "Image Crop & Resize", ["tools/image_tool.html"]),
+    ("webp_converter", "WebP Converter", ["tools/webp_converter.html"]),
+    ("scaffolder", "Tool Scaffolder", ["tools/tool_scaffolder.html", "tools/tool_scaffolder.py"]),
+    ("i18n", "i18n Studio", ["tools/i18n_studio.html", "tools/i18n_studio.py"]),
+    ("shared", "Shared UI", ["tools/shared_ui.js", "tools/diff_ui.js"]),
 ]
 
 
@@ -335,7 +354,7 @@ def build_tool_index(packs: dict, wf_root: Path = ROOT_DIR) -> dict:
     for key in (packs.get("zh_to_en") or {}).keys():
         matched = [gid for gid, txt in file_texts.items() if key and key in txt]
         index[key] = matched if matched else ["other"]
-    groups = [{"id": gid, "label": lbl} for gid, lbl, _ in TOOL_GROUP_DEFS] + [{"id": "other", "label": "其他"}]
+    groups = [{"id": gid, "label": lbl} for gid, lbl, _ in TOOL_GROUP_DEFS] + [{"id": "other", "label": "Other"}]
     return {"groups": groups, "index": index}
 
 

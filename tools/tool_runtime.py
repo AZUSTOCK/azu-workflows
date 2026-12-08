@@ -1,12 +1,16 @@
 """Shared runtime helpers for azu-workflows local web tools (heartbeat, HTTP, gitignore, version status)."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
+import os
+import mimetypes
 import re
 import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from http import HTTPStatus
@@ -124,18 +128,58 @@ def find_open_port(host: str, preferred: int) -> int:
     raise RuntimeError(f"No available port found near {preferred}")
 
 
-def send_bytes(handler, data: bytes, content_type: str, status: int = HTTPStatus.OK, *, nosniff: bool = False) -> None:
+def send_bytes(
+    handler,
+    data: bytes,
+    content_type: str,
+    status: int = HTTPStatus.OK,
+    *,
+    nosniff: bool = False,
+    extra_headers: dict[str, str] | None = None,
+) -> None:
     handler.send_response(status)
     handler.send_header("Content-Type", content_type)
     handler.send_header("Content-Length", str(len(data)))
     handler.send_header("Cache-Control", "no-store")
     if nosniff:
         handler.send_header("X-Content-Type-Options", "nosniff")
+    if extra_headers:
+        for h_key, h_val in extra_headers.items():
+            handler.send_header(h_key, h_val)
     handler.end_headers()
     try:
         handler.wfile.write(data)
     except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
         pass
+
+
+def read_safe_image(
+    target: Path,
+    root: Path,
+    *,
+    allowed_exts: set[str] | frozenset[str],
+    max_bytes: int = 15 * 1024 * 1024,
+) -> tuple[bytes, str, bool]:
+    """Read an allowlisted image confined to root. Returns (data, content_type, is_svg)."""
+    root_res = root.resolve()
+    res = target.resolve()
+    if not res.is_relative_to(root_res):
+        raise ValueError("Image path escapes root directory")
+    if not res.is_file():
+        raise FileNotFoundError("Image file not found")
+    ext = res.suffix.lower()
+    if ext not in allowed_exts:
+        raise ValueError(f"Unsupported image extension: {ext}")
+    if res.stat().st_size > max_bytes:
+        raise ValueError(f"Image exceeds {max_bytes // (1024 * 1024)} MiB preview limit")
+    ctype = "image/svg+xml" if ext == ".svg" else (mimetypes.guess_type(res.name)[0] or "application/octet-stream")
+    return res.read_bytes(), ctype, (ext == ".svg")
+
+
+def send_safe_image(handler, data: bytes, content_type: str, *, is_svg: bool = False) -> None:
+    """Send image bytes with nosniff and sandbox CSP for SVG."""
+    extra = {"Content-Security-Policy": "default-src 'none'; sandbox"} if is_svg else None
+    send_bytes(handler, data, content_type, nosniff=True, extra_headers=extra)
 
 
 def resolve_localized_guide(guide_path: Path | None, lang: str = "") -> Path | None:
@@ -193,8 +237,148 @@ def handle_auto_close_post(handler, path: str, state: dict | None, *, shutdown_s
 
 
 # ---------------------------------------------------------------------------
-# Shared .gitignore helper
+# Windows Recycle Bin & repository file traversal helpers
 # ---------------------------------------------------------------------------
+
+def can_use_recycle_bin() -> bool:
+    """Return True when native Windows Recycle Bin deletion is available."""
+    return sys.platform == 'win32'
+
+
+def send_to_recycle_bin(paths: list[Path]) -> tuple[list[Path], str]:
+    """Send files/directories to the Windows Recycle Bin via PowerShell VisualBasic FileSystem (pure stdlib).
+
+    Never interpolates paths into script source (reads UTF-8 lines from stdin).
+    Returns (removed_paths, error_message). Does NOT permanently delete on failure.
+    """
+    if sys.platform != 'win32':
+        return [], 'Recycle Bin is only supported on Windows.'
+    targets = [Path(p).resolve() for p in paths if Path(p).exists()]
+    if not targets:
+        return [], ''
+    ps_script = (
+        "[Console]::InputEncoding = [System.Text.Encoding]::UTF8; "
+        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+        "Add-Type -AssemblyName Microsoft.VisualBasic; "
+        "while (($line = [Console]::In.ReadLine()) -ne $null) { "
+        "  $p = $line.Trim(); if (-not $p) { continue }; "
+        "  if (Test-Path -LiteralPath $p -PathType Container) { "
+        "    [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p, 'OnlyErrorDialogs', 'SendToRecycleBin') "
+        "  } elseif (Test-Path -LiteralPath $p -PathType Leaf) { "
+        "    [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p, 'OnlyErrorDialogs', 'SendToRecycleBin') "
+        "  } "
+        "}"
+    )
+    payload = "\n".join(str(t) for t in targets) + "\n"
+    try:
+        proc = subprocess.run(
+            ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', ps_script],
+            input=payload,
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=30,
+        )
+    except Exception as exc:
+        return [], f'Failed to invoke Windows Recycle Bin: {exc}'
+    removed = [t for t in targets if not t.exists()]
+    err = (proc.stderr or proc.stdout or '').strip() if proc.returncode != 0 else ''
+    return removed, err
+
+
+DEFAULT_SKIP_DIRS = frozenset({
+    ".git", "node_modules", "__pycache__", ".venv", "venv",
+    ".azu-backups", ".azu-shared-workflows", "backups", ".backups",
+    ".cache", "dist", "build", ".pytest_cache",
+})
+
+
+def iter_repo_files(
+    root: Path | str,
+    *,
+    skip_dirs: set[str] | frozenset[str] = DEFAULT_SKIP_DIRS,
+    skip_hidden_dirs: bool = False,
+    exts: set[str] | frozenset[str] | None = None,
+    max_depth: int | None = None,
+    max_files: int | None = None,
+    exclude_prefixes: tuple[str, ...] | list[str] | None = None,
+) -> list[Path]:
+    """Walk root using os.walk with in-place directory pruning (avoids entering .git/node_modules/.venv)."""
+    base = Path(root)
+    if not base.is_dir():
+        return []
+    base_str = str(base)
+    base_sep_count = base_str.rstrip(os.sep).count(os.sep)
+    norm_excludes = tuple(
+        str(x).replace("\\", "/").strip("/")
+        for x in (exclude_prefixes or ())
+        if str(x).replace("\\", "/").strip("/")
+    )
+    out: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(base_str):
+        depth = dirpath.rstrip(os.sep).count(os.sep) - base_sep_count
+        rel_dir = "" if dirpath == base_str else Path(dirpath).relative_to(base).as_posix().strip("/")
+        if max_depth is not None and depth >= max_depth:
+            dirnames[:] = []
+        else:
+            kept_dirs = []
+            for d in sorted(dirnames):
+                if d in skip_dirs or (skip_hidden_dirs and d.startswith(".")):
+                    continue
+                if norm_excludes:
+                    cand_rel = f"{rel_dir}/{d}" if rel_dir else d
+                    if any(cand_rel == ep or cand_rel.startswith(ep + "/") for ep in norm_excludes):
+                        continue
+                kept_dirs.append(d)
+            dirnames[:] = kept_dirs
+        filenames.sort()
+        dp_path = Path(dirpath)
+        for fn in filenames:
+            if exts is not None and os.path.splitext(fn)[1].lower() not in exts:
+                continue
+            out.append(dp_path / fn)
+            if max_files is not None and len(out) >= max_files:
+                return out
+    return out
+
+
+def format_bytes(num_bytes: int, *, iec: bool = True, decimals: int = 2) -> str:
+    """Format a byte count into a human-readable string (IEC KiB/MiB or KB/MB)."""
+    units = ("B", "KiB", "MiB", "GiB") if iec else ("B", "KB", "MB", "GB")
+    val = float(max(0, int(num_bytes or 0)))
+    for unit in units:
+        if val < 1024.0 or unit == units[-1]:
+            return f"{int(val)} {unit}" if unit == "B" else f"{val:.{decimals}f} {unit}"
+        val /= 1024.0
+    return f"{val:.{decimals}f} {units[-1]}"
+
+
+def split_list_tokens(
+    raw: str | list[str] | tuple[str, ...] | None, *, skip_comments: bool = False
+) -> list[str]:
+    """Split comma/newline-separated strings (or iterables) into deduplicated non-empty tokens."""
+    if raw is None:
+        return []
+    parts = [str(x) for x in raw] if isinstance(raw, (list, tuple)) else re.split(r"[\r\n,]+", str(raw))
+    out: list[str] = []
+    seen: set[str] = set()
+    for part in parts:
+        clean = part.strip()
+        if not clean or (skip_comments and clean.startswith("#")):
+            continue
+        if clean not in seen:
+            seen.add(clean)
+            out.append(clean)
+    return out
+
+
+def finalize_azu_backup(root: Path, dir_pattern: str, *, keep: int = 10) -> None:
+    """Ensure .azu-backups/ is gitignored (when repo uses git) and prune older snapshot folders."""
+    if (root / ".git").exists() or (root / ".gitignore").is_file():
+        ensure_gitignore_entries(root, [".azu-backups/"])
+    prune_old_backups(root / ".azu-backups", dir_pattern, keep=keep)
+
 
 def prune_old_backups(backup_root: Path | str, name_pattern: str, *, keep: int = 5) -> list[str]:
     """Keep only the newest `keep` backup files/directories matching `name_pattern` in `backup_root`."""
@@ -216,6 +400,10 @@ def prune_old_backups(backup_root: Path | str, name_pattern: str, *, keep: int =
     return removed
 
 
+# ---------------------------------------------------------------------------
+# Shared .gitignore helper
+# ---------------------------------------------------------------------------
+
 def ensure_gitignore_entries(
     target_dir: str | Path,
     entries: list[str],
@@ -228,7 +416,12 @@ def ensure_gitignore_entries(
     gi_path = root / ".gitignore"
     existing_text = gi_path.read_text(encoding="utf-8") if gi_path.is_file() else ""
     existing_lines = {line.strip() for line in existing_text.splitlines()}
-    to_add = [entry.strip() for entry in entries if entry.strip() and entry.strip() not in existing_lines]
+    to_add: list[str] = []
+    for entry in entries:
+        cleaned = entry.strip()
+        if cleaned and cleaned not in existing_lines:
+            existing_lines.add(cleaned)
+            to_add.append(cleaned)
     if not to_add:
         return []
     block = "\n" if existing_text and not existing_text.endswith("\n") else ""
@@ -278,7 +471,7 @@ def detect_base_version(repo_root: Path) -> tuple[str, str | None]:
             prefix = entry["detail_path"].parent.name[:1]
             tag_prefix = prefix if prefix in ("v", "V", "U", "u") else "v"
             return f"{tag_prefix}{entry['version']}", str(entry["detail_path"].relative_to(repo_root).as_posix())
-        except Exception:
+        except (OSError, ValueError, KeyError, TypeError):
             pass
 
     pyproject = repo_root / "pyproject.toml"
@@ -302,6 +495,62 @@ def detect_base_version(repo_root: Path) -> tuple[str, str | None]:
     return "0.0.0", None
 
 
+def _norm_target_paths(paths: list[str]) -> tuple[set[str], tuple[str, ...]]:
+    exact = {p.replace("\\", "/").lstrip("./").rstrip("/") for p in paths if p}
+    prefixes = tuple(t + "/" for t in exact if t)
+    return exact, prefixes
+
+
+def _any_path_matches(changed: set[str], exact: set[str], prefixes: tuple[str, ...]) -> bool:
+    for rel in changed:
+        if rel in exact or (prefixes and rel.startswith(prefixes)):
+            return True
+    return False
+
+
+def _batch_last_commits(
+    repo_root: Path,
+    target_specs: dict[str, tuple[set[str], tuple[str, ...]]],
+    *,
+    max_commits: int = 400,
+) -> dict[str, tuple[str, str]]:
+    """Resolve latest (short_hash, date) for multiple path targets via a single git log walk."""
+    if not target_specs:
+        return {}
+    rc, out = _git_output(
+        repo_root,
+        ["log", f"-n{max_commits}", "--format=@@@%h|%cs", "--name-only"],
+    )
+    if rc != 0 or not out:
+        return {}
+    remaining = set(target_specs.keys())
+    found: dict[str, tuple[str, str]] = {}
+    cur_info: tuple[str, str] | None = None
+    for raw_line in out.splitlines():
+        if raw_line.startswith("@@@"):
+            body = raw_line[3:]
+            if "|" in body:
+                sh, dt = body.split("|", 1)
+                cur_info = (sh, dt)
+            continue
+        if not raw_line or cur_info is None:
+            continue
+        rel = raw_line.strip().strip('"').replace("\\", "/")
+        if not rel:
+            continue
+        matched_keys = []
+        for key in remaining:
+            exact, prefixes = target_specs[key]
+            if rel in exact or (prefixes and rel.startswith(prefixes)):
+                found[key] = cur_info
+                matched_keys.append(key)
+        if matched_keys:
+            remaining.difference_update(matched_keys)
+            if not remaining:
+                break
+    return found
+
+
 def resolve_target_version(
     repo_root: Path,
     paths: list[str],
@@ -310,46 +559,84 @@ def resolve_target_version(
     dirty_paths: set[str],
     in_git: bool,
     latest_tag: str,
+    *,
+    log_hash: str | None = None,
+    changed_since_log: set[str] | None = None,
+    changed_since_tag: set[str] | None = None,
+    commit_info: tuple[str, str] | None = None,
 ) -> dict:
     if not in_git:
         return {"version": base_ver, "status": "local", "label": f"{base_ver} · local"}
 
-    norm_targets = {p.replace("\\", "/").lstrip("./") for p in paths}
-    is_dirty = any(
-        dp in norm_targets or any(dp.startswith(t.rstrip("/") + "/") for t in norm_targets)
-        for dp in dirty_paths
-    )
-    if is_dirty:
+    exact, prefixes = _norm_target_paths(paths)
+    if _any_path_matches(dirty_paths, exact, prefixes):
         return {"version": f"{base_ver}-dev", "status": "dev", "label": f"{base_ver}-dev"}
 
-    rc, log_out = _git_output(repo_root, ["log", "-1", "--format=%H|%h|%cs", "--", *paths])
-    if rc != 0 or "|" not in log_out:
-        return {"version": base_ver, "status": "local", "label": f"{base_ver} · local"}
-    full_hash, short_hash, commit_date = log_out.split("|", 2)
+    if commit_info is not None:
+        short_hash, commit_date = commit_info
+    else:
+        rc, log_out = _git_output(repo_root, ["log", "-1", "--format=%H|%h|%cs", "--", *paths])
+        if rc != 0 or "|" not in log_out:
+            return {"version": base_ver, "status": "local", "label": f"{base_ver} · local"}
+        _, short_hash, commit_date = log_out.split("|", 2)
 
     if log_ref:
-        rc_log, log_hash = _git_output(repo_root, ["log", "-1", "--format=%H", "--", log_ref])
-        if rc_log == 0 and log_hash:
-            rc_ahead, ahead = _git_output(repo_root, ["rev-list", "--count", f"{log_hash}..HEAD", "--", *paths])
-            if rc_ahead == 0 and ahead.isdigit() and int(ahead) > 0:
+        eff_log_hash = log_hash
+        if eff_log_hash is None:
+            rc_log, lh = _git_output(repo_root, ["log", "-1", "--format=%H", "--", log_ref])
+            eff_log_hash = lh if rc_log == 0 else ""
+        if eff_log_hash:
+            if changed_since_log is not None:
+                is_ahead = _any_path_matches(changed_since_log, exact, prefixes)
+            else:
+                rc_ahead, ahead = _git_output(repo_root, ["rev-list", "--count", f"{eff_log_hash}..HEAD", "--", *paths])
+                is_ahead = rc_ahead == 0 and ahead.isdigit() and int(ahead) > 0
+            if is_ahead:
                 return {"version": f"{base_ver}-dev", "status": "dev", "label": f"{base_ver}-dev ({short_hash})", "commit": short_hash, "date": commit_date}
             return {"version": base_ver, "status": "released", "label": f"{base_ver} ({short_hash})", "commit": short_hash, "date": commit_date}
 
     if latest_tag:
-        rc_ahead, ahead = _git_output(repo_root, ["rev-list", "--count", f"{latest_tag}..HEAD", "--", *paths])
-        if rc_ahead == 0 and ahead.isdigit() and int(ahead) > 0:
+        if changed_since_tag is not None:
+            is_ahead = _any_path_matches(changed_since_tag, exact, prefixes)
+        else:
+            rc_ahead, ahead = _git_output(repo_root, ["rev-list", "--count", f"{latest_tag}..HEAD", "--", *paths])
+            is_ahead = rc_ahead == 0 and ahead.isdigit() and int(ahead) > 0
+        if is_ahead:
             return {"version": f"{base_ver}-dev", "status": "dev", "label": f"{base_ver}-dev ({short_hash})", "commit": short_hash, "date": commit_date}
         return {"version": latest_tag, "status": "released", "label": f"{latest_tag} ({short_hash})", "commit": short_hash, "date": commit_date}
 
     return {"version": base_ver, "status": "released", "label": f"{base_ver} ({short_hash})", "commit": short_hash, "date": commit_date}
 
 
+def _changed_paths_since(repo_root: Path, base_ref: str) -> set[str] | None:
+    rc, out = _git_output(repo_root, ["log", "--format=", "--name-only", f"{base_ref}..HEAD"])
+    if rc != 0:
+        return None
+    if not out:
+        return set()
+    return {
+        ln.strip().strip('"').replace("\\", "/")
+        for ln in out.splitlines()
+        if ln.strip()
+    }
+
+
 def resolve_repo_versions(repo_root: Path, targets: dict[str, list[str]]) -> dict:
     base_ver, log_ref = detect_base_version(repo_root)
-    rc_top, _ = _git_output(repo_root, ["rev-parse", "--is-inside-work-tree"])
-    in_git = rc_top == 0
+    rc_head, head_hash = _git_output(repo_root, ["rev-parse", "HEAD"])
+    if rc_head != 0:
+        rc_top, _ = _git_output(repo_root, ["rev-parse", "--is-inside-work-tree"])
+        in_git = rc_top == 0
+        head_hash = ""
+    else:
+        in_git = True
     dirty_paths: set[str] = set()
     latest_tag = ""
+    log_hash: str | None = ""
+    changed_since_log: set[str] | None = None
+    changed_since_tag: set[str] | None = None
+    batch_commits: dict[str, tuple[str, str]] = {}
+
     if in_git:
         rc_st, st_out = _git_output(repo_root, ["status", "--porcelain"])
         if rc_st == 0 and st_out:
@@ -359,12 +646,38 @@ def resolve_repo_versions(repo_root: Path, targets: dict[str, list[str]]) -> dic
                     if " -> " in p:
                         p = p.split(" -> ", 1)[1].strip().strip('"')
                     dirty_paths.add(p.replace("\\", "/"))
-        rc_tag, tag_out = _git_output(repo_root, ["describe", "--tags", "--abbrev=0"])
-        if rc_tag == 0 and tag_out:
-            latest_tag = tag_out.splitlines()[0].strip()
+        if log_ref:
+            rc_log, lh = _git_output(repo_root, ["log", "-1", "--format=%H", "--", log_ref])
+            log_hash = lh.splitlines()[0].strip() if (rc_log == 0 and lh) else ""
+            if log_hash:
+                changed_since_log = set() if (head_hash and log_hash == head_hash) else _changed_paths_since(repo_root, log_hash)
+        if not log_hash:
+            rc_tag, tag_out = _git_output(repo_root, ["describe", "--tags", "--abbrev=0"])
+            if rc_tag == 0 and tag_out:
+                latest_tag = tag_out.splitlines()[0].strip()
+                changed_since_tag = _changed_paths_since(repo_root, latest_tag)
+        clean_specs: dict[str, tuple[set[str], tuple[str, ...]]] = {}
+        for key, paths in targets.items():
+            exact, prefixes = _norm_target_paths(paths)
+            if not _any_path_matches(dirty_paths, exact, prefixes):
+                clean_specs[key] = (exact, prefixes)
+        if len(clean_specs) > 1:
+            batch_commits = _batch_last_commits(repo_root, clean_specs)
 
     resolved = {
-        key: resolve_target_version(repo_root, paths, base_ver, log_ref, dirty_paths, in_git, latest_tag)
+        key: resolve_target_version(
+            repo_root,
+            paths,
+            base_ver,
+            log_ref,
+            dirty_paths,
+            in_git,
+            latest_tag,
+            log_hash=log_hash,
+            changed_since_log=changed_since_log,
+            changed_since_tag=changed_since_tag,
+            commit_info=batch_commits.get(key),
+        )
         for key, paths in targets.items()
     }
     return {"base_version": base_ver, "targets": resolved}
@@ -382,46 +695,141 @@ def _resolve_asset_dir(root_dir: Path | None = None) -> Path:
     return Path(__file__).resolve().parents[1] / 'tools'
 
 
-def inject_shared_ui(html_bytes: bytes, root_dir: Path | None = None, *, include_base_css: bool = False) -> bytes:
-    """Inject global SVG icon registry, shared UI scripts, and optional base_ui.css into tool HTML."""
+_SHARED_UI_CACHE: dict[tuple[str, bool, bool], tuple[tuple[tuple[int, int] | None, ...], bytes]] = {}
+
+
+def _asset_stat_sig(paths: tuple[Path, ...]) -> tuple[tuple[int, int] | None, ...]:
+    sig: list[tuple[int, int] | None] = []
+    for p in paths:
+        try:
+            st = p.stat()
+            sig.append((st.st_mtime_ns, st.st_size))
+        except OSError:
+            sig.append(None)
+    return tuple(sig)
+
+
+def _compact_json_for_script(path: Path) -> str:
+    if not path.is_file():
+        return '{}'
+    try:
+        return json.dumps(
+            json.loads(path.read_text(encoding='utf-8')),
+            ensure_ascii=False,
+            separators=(',', ':'),
+        ).replace('</', r'<\/')
+    except (OSError, ValueError):
+        return '{}'
+
+
+def inject_shared_ui(
+    html_bytes: bytes,
+    root_dir: Path | None = None,
+    *,
+    include_base_css: bool = False,
+    include_diff_ui: bool | None = True,
+) -> bytes:
+    """Inject global SVG registry, shared UI scripts, and optional base_ui.css / diff_ui.js (mtime-cached)."""
     if b'data-azu-wf-shared="ui"' in html_bytes:
         return html_bytes
     base = _resolve_asset_dir(root_dir)
+    want_css = bool(include_base_css or (b'name="azu-base-ui"' in html_bytes))
+    want_diff = bool(
+        (b'AzuDiffUI' in html_bytes or b'AzuSaveGuard' in html_bytes)
+        if include_diff_ui is None
+        else include_diff_ui
+    )
+
     svgs_path = base / 'svgs.json'
     ui_js_path = base / 'shared_ui.js'
-    svgs_json = '{}'
-    if svgs_path.is_file():
-        try:
-            svgs_json = json.dumps(json.loads(svgs_path.read_text(encoding='utf-8')), ensure_ascii=False).replace('</', r'<\/')
-        except (OSError, ValueError):
-            svgs_json = '{}'
-    ui_js = ui_js_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>') if ui_js_path.is_file() else ''
+    md_js_path = base / 'markdown.js'
     diff_js_path = base / 'diff_ui.js'
-    diff_js = diff_js_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>') if diff_js_path.is_file() else ''
-
-    want_css = include_base_css or (b'name="azu-base-ui"' in html_bytes)
-    css_tag = ''
-    if want_css and (base / 'base_ui.css').is_file():
-        css_raw = (base / 'base_ui.css').read_text(encoding='utf-8').replace('</style>', r'<\/style>')
-        css_tag = f'<style data-azu-wf-shared="css">{css_raw}</style>'
-
+    css_path = base / 'base_ui.css'
     i18n_path = base / 'i18n_packs.json'
-    i18n_json = '{}'
-    if i18n_path.is_file():
-        try:
-            i18n_json = json.dumps(json.loads(i18n_path.read_text(encoding='utf-8')), ensure_ascii=False).replace('</', r'<\/')
-        except (OSError, ValueError):
-            i18n_json = '{}'
-    snippet = f'{css_tag}<script data-azu-wf-shared="ui">window.AZU_WF_SVGS={svgs_json};window.AZU_I18N_PACKS={i18n_json};{ui_js}\n{diff_js}</script>'.encode('utf-8')
+    watched = (svgs_path, ui_js_path, md_js_path, css_path, i18n_path) + ((diff_js_path,) if want_diff else ())
+    cache_key = (str(base), want_css, want_diff)
+    sig = _asset_stat_sig(watched)
+    cached = _SHARED_UI_CACHE.get(cache_key)
+    if cached is not None and cached[0] == sig:
+        snippet = cached[1]
+    else:
+        svgs_json = _compact_json_for_script(svgs_path)
+        ui_js = ui_js_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>') if ui_js_path.is_file() else ''
+        md_js = md_js_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>') if md_js_path.is_file() else ''
+        diff_js = (
+            diff_js_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
+            if (want_diff and diff_js_path.is_file())
+            else ''
+        )
+        css_tag = ''
+        if css_path.is_file():
+            css_raw = css_path.read_text(encoding='utf-8').replace('</style>', r'<\/style>')
+            if want_css:
+                css_tag = f'<style data-azu-wf-shared="css">{css_raw}</style>'
+            else:
+                token_end = '/* === AZU_GLOBAL_TOKENS_END === */'
+                comp_start = '/* === AZU_SHARED_COMPONENTS_START === */'
+                token_css = css_raw.split(token_end, 1)[0] if token_end in css_raw else ''
+                comp_css = css_raw.split(comp_start, 1)[1] if comp_start in css_raw else ''
+                combined = f'{token_css}\n{comp_css}'.strip()
+                if combined:
+                    css_tag = f'<style data-azu-wf-shared="tokens">{combined}</style>'
+        i18n_json = _compact_json_for_script(i18n_path)
+        js_parts = [p for p in (ui_js, md_js, diff_js) if p]
+        body_js = '\n'.join(js_parts)
+        snippet = f'{css_tag}<script data-azu-wf-shared="ui">window.AZU_WF_SVGS={svgs_json};window.AZU_I18N_PACKS={i18n_json};{body_js}</script>'.encode('utf-8')
+        _SHARED_UI_CACHE[cache_key] = (sig, snippet)
+
     if b'</head>' in html_bytes:
         return html_bytes.replace(b'</head>', snippet + b'</head>', 1)
     return snippet + html_bytes
+
+
+def dispatch_common_tool_get(
+    handler,
+    req_path: str,
+    qs: dict[str, list[str]] | None = None,
+    *,
+    guide_path: Path | None = None,
+    guide_path_prefix: str = "tools/",
+    guide_missing_text: str = "# Guide not found",
+    registry_root: Path | None = None,
+    registry_loader=None,
+    nosniff: bool = True,
+) -> bool:
+    """Handle shared GET /favicon.ico, /api/guide, and /api/registry routes across local tool servers."""
+    if req_path == "/favicon.ico":
+        handler.send_response(HTTPStatus.NO_CONTENT)
+        handler.end_headers()
+        return True
+    if req_path == "/api/guide" and guide_path is not None:
+        base_gp = Path(guide_path)
+        req_lang = ((qs or {}).get("lang") or [""])[0]
+        eff_gp = resolve_localized_guide(base_gp, req_lang) or base_gp
+        content = eff_gp.read_text(encoding="utf-8", errors="replace") if eff_gp.is_file() else guide_missing_text
+        send_json(
+            handler,
+            {"ok": True, "path": f"{guide_path_prefix}{eff_gp.name}", "content": content},
+            nosniff=nosniff,
+        )
+        return True
+    if req_path == "/api/registry" and (callable(registry_loader) or registry_root is not None):
+        if callable(registry_loader):
+            repos = registry_loader()
+        else:
+            rp = Path(registry_root).expanduser().resolve()
+            repos = [{"repo_name": rp.name, "full_name": detect_github_slug(rp), "target_dir": str(rp)}]
+        send_json(handler, {"ok": True, "repos": repos}, nosniff=nosniff)
+        return True
+    return False
 
 
 def make_tool_handler(
     html_path: Path,
     *,
     root_dir: Path,
+    title: str = "Local Tool",
+    include_base_css: bool = True,
     on_get=None,
     on_post=None,
     guide_path: Path | None = None,
@@ -448,28 +856,30 @@ def make_tool_handler(
             if state is not None:
                 record_heartbeat(state)
             if path in ("/", "/index.html"):
-                body = inject_shared_ui(html_p.read_bytes(), root_p, include_base_css=True)
+                body = inject_shared_ui(html_p.read_bytes(), root_p, include_base_css=include_base_css, include_diff_ui=None)
                 send_bytes(self, body, "text/html; charset=utf-8", nosniff=True)
-                return
-            if path == "/favicon.ico":
-                self.send_response(HTTPStatus.NO_CONTENT)
-                self.end_headers()
                 return
             if path == "/api/versions":
                 send_json(self, resolve_repo_versions(root_p, v_targets), nosniff=True)
                 return
-            if path == "/api/guide":
-                req_lang = (qs.get("lang") or [""])[0]
-                eff_gp = resolve_localized_guide(guide_p, req_lang)
-                content = eff_gp.read_text(encoding="utf-8") if (eff_gp and eff_gp.is_file()) else "# Guide not found"
-                send_json(self, {"ok": True, "content": content}, nosniff=True)
+            if path == "/api/guide" and guide_p is None:
+                send_json(self, {"ok": True, "content": "# Guide not found"}, nosniff=True)
+                return
+            if dispatch_common_tool_get(self, path, qs, guide_path=guide_p, registry_root=root_p):
                 return
             if callable(on_get):
                 try:
                     res = on_get(path, qs)
                     if res is not None:
-                        code, payload = res
-                        send_json(self, payload, status=code, nosniff=True)
+                        if len(res) == 2:
+                            code, payload = res
+                            send_json(self, payload, status=code, nosniff=True)
+                        elif len(res) == 3:
+                            code, raw_b, ctype = res
+                            send_bytes(self, raw_b, ctype, status=code, nosniff=True)
+                        else:
+                            code, raw_b, ctype, extra_h = res
+                            send_bytes(self, raw_b, ctype, status=code, nosniff=True, extra_headers=extra_h)
                         return
                 except Exception as exc:
                     send_json(self, {"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST, nosniff=True)
@@ -477,7 +887,6 @@ def make_tool_handler(
             send_json(self, {"error": "Not found"}, status=HTTPStatus.NOT_FOUND, nosniff=True)
 
         def do_POST(self):
-            from urllib.parse import urlsplit
             path = urlsplit(self.path).path
             state = getattr(self.server, "_auto_close_state", None)
             if handle_auto_close_post(self, path, state):
@@ -517,7 +926,7 @@ def pick_folder_dialog(initial_dir: str | Path = "", title: str = "Select folder
         root_tk.withdraw()
         try:
             root_tk.attributes("-topmost", True)
-        except Exception:
+        except (tk.TclError, AttributeError, RuntimeError):
             pass
         start = str(initial_dir).strip() if initial_dir else ""
         if not start or not Path(start).is_dir():
@@ -535,6 +944,7 @@ def serve_tool(
     root_dir: Path,
     title: str = "Local Tool",
     default_port: int = 8780,
+    include_base_css: bool = True,
     on_get=None,
     on_post=None,
     guide_path: Path | None = None,
@@ -543,7 +953,6 @@ def serve_tool(
 ) -> int:
     """One-call local web tool server with --port, --no-open, auto-close watchdog, and shared UI injection."""
     import argparse
-    import os
     import webbrowser
     from http.server import ThreadingHTTPServer
 
@@ -558,6 +967,8 @@ def serve_tool(
     handler_cls = make_tool_handler(
         html_path,
         root_dir=root_dir,
+        title=title,
+        include_base_css=include_base_css,
         on_get=on_get,
         on_post=on_post,
         guide_path=guide_path,
@@ -586,12 +997,30 @@ def open_folder_in_os(path: Path | str) -> bool:
         return False
     try:
         if sys.platform.startswith("win"):
-            import os as _os
-            _os.startfile(str(target))  # type: ignore[attr-defined]
+            os.startfile(str(target))  # type: ignore[attr-defined]
         elif sys.platform == "darwin":
             subprocess.Popen(["open", str(target)])
         else:
             subprocess.Popen(["xdg-open", str(target)])
+        return True
+    except OSError:
+        return False
+
+
+def reveal_path_in_os(path: Path | str) -> bool:
+    """Reveal a local file in the OS file explorer (or open directory if folder)."""
+    target = Path(path).expanduser().resolve()
+    if not target.exists():
+        return False
+    if target.is_dir():
+        return open_folder_in_os(target)
+    try:
+        if sys.platform.startswith("win"):
+            subprocess.Popen(["explorer", f"/select,{target}"])
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", "-R", str(target)])
+        else:
+            subprocess.Popen(["xdg-open", str(target.parent)])
         return True
     except OSError:
         return False
@@ -608,36 +1037,205 @@ def record_workflows_root(wf_root: Path | str) -> Path | None:
         return marker
     except OSError:
         return None
+_GIT_META_CACHE: dict[tuple[str, str], tuple[float, tuple[int, int], str]] = {}
+_GIT_META_LOCK = threading.Lock()
+_GIT_META_TTL_SEC = 60.0
+
+
+def parallel_map(fn, items, *, threshold: int = 2, max_workers: int | None = None) -> list:
+    """Map fn over items in order, using ThreadPoolExecutor when len(items) >= threshold."""
+    seq = list(items)
+    if len(seq) >= max(2, int(threshold)):
+        default_w = min(16, (os.cpu_count() or 4) + 2)
+        workers = min(len(seq), max(1, int(max_workers) if max_workers is not None else default_w))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            return list(pool.map(fn, seq))
+    return [fn(item) for item in seq]
+
+
+def _resolve_git_dir(root: Path) -> Path | None:
+    git_entry = root / ".git"
+    if git_entry.is_dir():
+        return git_entry
+    if git_entry.is_file():
+        try:
+            first = git_entry.read_text(encoding="utf-8", errors="ignore").splitlines()[0].strip()
+            if first.lower().startswith("gitdir:"):
+                raw = first.split(":", 1)[1].strip()
+                cand = (root / raw).resolve() if not Path(raw).is_absolute() else Path(raw).resolve()
+                if cand.is_dir():
+                    return cand
+        except (OSError, IndexError):
+            pass
+    return None
+
+
+def _git_meta_stamp(root: Path) -> tuple[int, int]:
+    git_dir = _resolve_git_dir(root)
+    if git_dir is None:
+        git_file = root / ".git"
+        if git_file.is_file():
+            try:
+                return (git_file.stat().st_mtime_ns, 0)
+            except OSError:
+                return (0, 0)
+        return (0, 0)
+    mtimes: list[int] = []
+    for name in ("HEAD", "config"):
+        try:
+            mtimes.append((git_dir / name).stat().st_mtime_ns)
+        except OSError:
+            mtimes.append(0)
+    return (mtimes[0], mtimes[1])
+
+
+def _get_git_meta_cached(kind: str, root: Path, loader) -> str:
+    try:
+        key_root = str(root.expanduser().resolve())
+    except OSError:
+        key_root = str(root)
+    stamp = _git_meta_stamp(Path(key_root))
+    now = time.monotonic()
+    key = (kind, key_root)
+    with _GIT_META_LOCK:
+        hit = _GIT_META_CACHE.get(key)
+        if hit is not None and hit[1] == stamp and (now - hit[0]) < _GIT_META_TTL_SEC:
+            return hit[2]
+    val = loader(Path(key_root))
+    with _GIT_META_LOCK:
+        if len(_GIT_META_CACHE) > 256:
+            _GIT_META_CACHE.clear()
+        _GIT_META_CACHE[key] = (now, stamp, val)
+    return val
+
+
 def detect_github_slug(target_dir: str | Path, fallback_name: str = "") -> str:
     """Return 'owner/repo' parsed from git remote origin URL, or fallback_name / folder name."""
     root = Path(target_dir)
     fb = fallback_name or root.name
-    try:
-        r = subprocess.run(
-            ["git", "-C", str(root), "remote", "get-url", "origin"],
-            capture_output=True, text=True, timeout=4,
-        )
-        if r.returncode == 0:
-            url = r.stdout.strip()
-            m = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$", url, re.I)
-            if m:
-                return m.group(1)
-    except Exception:
-        pass
-    return fb
+
+    def _load(resolved: Path) -> str:
+        try:
+            r = subprocess.run(
+                ["git", "-C", str(resolved), "remote", "get-url", "origin"],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=4,
+            )
+            if r.returncode == 0:
+                url = r.stdout.strip()
+                m = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$", url, re.I)
+                if m:
+                    return m.group(1)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return ""
+
+    return _get_git_meta_cached("slug", root, _load) or fb
 
 
 def detect_git_actor(target_dir: str | Path) -> str:
     """Return local git user.name (or latest commit author) for local Discord embed preview."""
     root = Path(target_dir)
-    for cmd in (
-        ["git", "-C", str(root), "config", "user.name"],
-        ["git", "-C", str(root), "log", "-1", "--format=%an"],
-    ):
+
+    def _load(resolved: Path) -> str:
+        for cmd in (
+            ["git", "-C", str(resolved), "config", "user.name"],
+            ["git", "-C", str(resolved), "log", "-1", "--format=%an"],
+        ):
+            try:
+                r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=3)
+                if r.returncode == 0 and r.stdout.strip():
+                    return r.stdout.strip()
+            except (OSError, subprocess.SubprocessError):
+                pass
+        return ""
+
+    return _get_git_meta_cached("actor", root, _load)
+
+
+def atomic_write_text(
+    path: Path | str,
+    text: str,
+    *,
+    encoding: str = "utf-8",
+    newline: str = "\n",
+) -> bool:
+    """Atomically write text if content changed; returns True when written."""
+    try:
+        from . import atomic_io as _aio
+    except ImportError:
         try:
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=3)
-            if r.returncode == 0 and r.stdout.strip():
-                return r.stdout.strip()
-        except Exception:
+            import atomic_io as _aio  # type: ignore[no-redef]
+        except ImportError:
+            _aio = None  # type: ignore[assignment]
+    if _aio is not None:
+        return _aio.atomic_write_text(path, text, encoding=encoding, newline=newline)
+    p = Path(path)
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    if newline != "\n":
+        normalized = normalized.replace("\n", newline)
+    data = normalized.encode(encoding)
+    if p.is_file() and p.read_bytes() == data:
+        return False
+    p.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=str(p.parent), prefix=f".{p.name}.", suffix=".tmp")
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+        try:
+            tmp_path.chmod((p.stat().st_mode & 0o777) if p.exists() else 0o644)
+        except OSError:
             pass
-    return ""
+        os.replace(tmp_path, p)
+    except BaseException:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+    return True
+
+
+def atomic_write_json(path: Path | str, data, *, indent: int = 2) -> bool:
+    """Atomically write formatted UTF-8 JSON with a trailing newline."""
+    rendered = json.dumps(data, ensure_ascii=False, indent=indent) + "\n"
+    return atomic_write_text(path, rendered)
+
+
+DEFAULT_AUDIT_SKIP_DIRS: frozenset[str] = frozenset({
+    ".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache",
+    ".azu-backups", ".azu-shared-workflows", ".backups", "backups",
+    ".gh-pages-temp", ".cache", "dist", "build", "tools/public-site-inventory",
+})
+
+
+def matches_any_glob(rel_posix: str, globs: tuple[str, ...] | list[str]) -> bool:
+    """Return True if a POSIX relative path matches any glob or folder-prefix rule."""
+    import fnmatch
+
+    for pat in globs:
+        clean = str(pat or "").replace("\\", "/").lstrip("/")
+        if not clean:
+            continue
+        if clean.endswith("/") and (rel_posix == clean.rstrip("/") or rel_posix.startswith(clean)):
+            return True
+        if fnmatch.fnmatch(rel_posix, clean) or fnmatch.fnmatch(Path(rel_posix).name, clean):
+            return True
+    return False
+
+
+def is_test_rel_path(rel_posix: str) -> bool:
+    """Return True if a POSIX relative path belongs to a test directory or test_* file."""
+    parts = [p.lower() for p in rel_posix.split("/")]
+    return "tests" in parts or Path(rel_posix).name.lower().startswith("test_")
+
+
+def append_step_summary(md: str) -> bool:
+    """Append Markdown content to GITHUB_STEP_SUMMARY when running in GitHub Actions."""
+    gh_sum = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
+    if not gh_sum:
+        return False
+    with open(gh_sum, "a", encoding="utf-8") as fh:
+        fh.write("\n" + md)
+    return True

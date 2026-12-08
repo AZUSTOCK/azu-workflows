@@ -21,17 +21,35 @@ def list_js_modules(root: Path | str, *, src_rel: Path | str = DEFAULT_SRC_REL) 
     return sorted(p for p in src_dir.iterdir() if p.is_file() and p.suffix == ".js")
 
 
-def assemble_js(root: Path | str, *, src_rel: Path | str = DEFAULT_SRC_REL, overrides: dict[str, str] | None = None) -> str:
+def has_js_modules(root: Path | str, *, src_rel: Path | str = DEFAULT_SRC_REL, marker: str = "") -> bool:
+    """Return True when <root>/<src_rel> contains JS modules (and optional marker filename)."""
+    src_dir = Path(root) / src_rel
+    if marker:
+        return (src_dir / marker).is_file()
+    return bool(list_js_modules(root, src_rel=src_rel))
+
+
+def assemble_js(
+    root: Path | str,
+    *,
+    src_rel: Path | str = DEFAULT_SRC_REL,
+    overrides: dict[str, str] | None = None,
+    add_headers: bool = True,
+    _modules: list[Path] | None = None,
+) -> str:
     """Concatenate ordered JS modules with section headers; optional in-memory overrides by filename."""
-    modules = list_js_modules(root, src_rel=src_rel)
+    modules = list_js_modules(root, src_rel=src_rel) if _modules is None else _modules
     if not modules:
         raise FileNotFoundError(f"No JS modules found in {Path(root) / src_rel}")
     ov = overrides or {}
     chunks: list[str] = []
     for mod in modules:
         body = ov[mod.name] if mod.name in ov else mod.read_text(encoding="utf-8")
-        chunks.append(f"// === {mod.name} ===\n" + body.rstrip() + "\n")
-    return "\n".join(chunks)
+        if add_headers:
+            chunks.append(f"// === {mod.name} ===\n" + body.rstrip() + "\n")
+        else:
+            chunks.append(body)
+    return "\n".join(chunks) if add_headers else "".join(chunks)
 
 
 def bundle_frontend(
@@ -40,11 +58,13 @@ def bundle_frontend(
     src_rel: Path | str = DEFAULT_SRC_REL,
     out_rel: Path | str = DEFAULT_OUT_REL,
     check_only: bool = False,
+    add_headers: bool = True,
 ) -> dict:
     """Assemble modules and atomically write <root>/<out_rel> (or check sync when check_only=True)."""
     root_p = Path(root).resolve()
     out_path = root_p / out_rel
-    assembled = assemble_js(root_p, src_rel=src_rel)
+    modules = list_js_modules(root_p, src_rel=src_rel)
+    assembled = assemble_js(root_p, src_rel=src_rel, add_headers=add_headers, _modules=modules)
     existing = out_path.read_text(encoding="utf-8") if out_path.is_file() else None
     in_sync = existing == assembled
     written = False
@@ -53,7 +73,7 @@ def bundle_frontend(
     return {
         "ok": True,
         "output": out_path.relative_to(root_p).as_posix(),
-        "module_count": len(list_js_modules(root_p, src_rel=src_rel)),
+        "module_count": len(modules),
         "in_sync": in_sync,
         "written": written,
     }

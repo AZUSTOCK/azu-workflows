@@ -1,0 +1,22 @@
+name: Python CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-python-ci.yml@main
+    with:
+      python_version: "3.12"
+      test_command: "python -m unittest discover -s tests -v"
+      check_text_encoding: true
+      check_repo_guard: true
+      forbid_ori: false
+      forbid_patterns: ""

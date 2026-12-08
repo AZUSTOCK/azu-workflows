@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime
+import os
 import json
 from pathlib import Path
 import re
 import shutil
 import sys
+from urllib.parse import unquote
 
 TOOLS_DIR = Path(__file__).resolve().parent
 WF_ROOT = TOOLS_DIR.parent
@@ -25,15 +27,116 @@ TEXT_NAMES = {
     "LICENSE", "README", "CHANGELOG", "Makefile", "Dockerfile",
     ".gitignore", ".gitattributes", ".editorconfig", ".npmignore",
 }
-SKIP_DIRS = {
-    ".git", "node_modules", "__pycache__", ".venv", "venv",
-    ".azu-backups", "backups", ".backups", "dist", "build", ".pytest_cache",
-}
+SKIP_DIRS = tool_runtime.DEFAULT_SKIP_DIRS
 MAX_FILE_BYTES = 5 * 1024 * 1024
 
 RE_CTRL = re.compile(r"[\x01-\x08\x0b\x0c\x0e-\x1f\x7f]")
 RE_ZERO_WIDTH = re.compile(r"[\u200b-\u200d\u202a-\u202e\u2066-\u2069\ufeff]")
 RE_TRAILING_UTF16LE = re.compile(rb"(?:\xff\xfe|\xfe\xff)?(?:[\x20-\x7e\r\n\t]\x00){3,}$")
+RE_MD_INLINE_CODE = re.compile(r"(`+)(?!`)(?:(?!\1)[^\n])*\1")
+RE_MD_IMAGE = re.compile(r"!\[[^\]\n]*\]\(([^)\n]+)\)")
+RE_MD_LINK = re.compile(r"(?<!!)\[[^\]\n]*\]\(([^)\n]+)\)")
+RE_MD_SKIP_SCHEME = re.compile(r"^(?:https?:|mailto:|tel:|javascript:|data:|//|#)", re.IGNORECASE)
+MAX_BROKEN_LINKS_PER_FILE = 25
+
+
+def _clean_md_target(raw_target: str) -> str:
+    t = raw_target.strip()
+    if not t:
+        return ""
+    if t.startswith("<"):
+        end = t.find(">")
+        if end != -1:
+            t = t[1:end].strip()
+    else:
+        # Strip optional title suffix separated by whitespace: path/to/file "title"
+        m = re.match(r'^(\S+)(?:\s+(?:"[^"]*"|\'[^\']*\'|\([^)]*\)))?$', t)
+        if m:
+            t = m.group(1)
+        elif " " in t and not any(t.lower().endswith(ext) for ext in (".md", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".pdf")):
+            t = t.split()[0]
+    if not t or RE_MD_SKIP_SCHEME.match(t):
+        return ""
+    # Strip fragment and query string
+    t = t.split("#", 1)[0].split("?", 1)[0].strip()
+    if not t:
+        return ""
+    # Skip template placeholders / glob expressions
+    if any(ch in t for ch in ("{", "}", "<", ">", "*", "$")):
+        return ""
+    return unquote(t)
+
+
+def _inspect_markdown(path: Path, text: str, repo_root: Path | None, *, exists_cache: dict[tuple[str, str], bool] | None = None) -> list[tuple[str, str]]:
+    """Single-pass Markdown check for unclosed code fences (``` / ~~~) and broken local links/images."""
+    findings: list[tuple[str, str]] = []
+    link_count = 0
+    overflow = 0
+    fence_char = ""
+    fence_len = 0
+    open_line = 0
+    for idx, line in enumerate(text.splitlines(), 1):
+        stripped = line.lstrip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            ch = stripped[0]
+            run = len(stripped) - len(stripped.lstrip(ch))
+            if not fence_char:
+                fence_char = ch
+                fence_len = run
+                open_line = idx
+                continue
+            if ch == fence_char and run >= fence_len and stripped[run:].strip() == "":
+                fence_char = ""
+                fence_len = 0
+                open_line = 0
+                continue
+        if fence_char:
+            continue
+        cleaned_line = RE_MD_INLINE_CODE.sub("", line)
+        line_refs: list[tuple[str, str]] = []
+
+        def _collect_img(m: re.Match) -> str:
+            line_refs.append(("MD_BROKEN_IMAGE", m.group(1)))
+            return "IMG"
+
+        without_imgs = RE_MD_IMAGE.sub(_collect_img, cleaned_line)
+        for m in RE_MD_LINK.finditer(without_imgs):
+            line_refs.append(("MD_BROKEN_LINK", m.group(1)))
+
+        for code, raw_target in line_refs:
+            rel_target = _clean_md_target(raw_target)
+            if not rel_target:
+                continue
+            if rel_target.startswith("/"):
+                if repo_root is None:
+                    continue
+                base_dir = repo_root
+                lookup_rel = rel_target.lstrip("/")
+            else:
+                base_dir = path.parent
+                lookup_rel = rel_target
+            ck = (str(base_dir), lookup_rel)
+            if exists_cache is not None and ck in exists_cache:
+                exists = exists_cache[ck]
+            else:
+                try:
+                    exists = (base_dir / lookup_rel).resolve().exists()
+                except OSError:
+                    exists = False
+                if exists_cache is not None:
+                    exists_cache[ck] = exists
+            if not exists:
+                if link_count < MAX_BROKEN_LINKS_PER_FILE:
+                    kind = "image" if code == "MD_BROKEN_IMAGE" else "link"
+                    findings.append((code, f"Broken local {kind} '{rel_target}' at line {idx}"))
+                    link_count += 1
+                else:
+                    overflow += 1
+    if fence_char:
+        findings.insert(0, ("MD_FENCE_UNCLOSED", f"Unclosed code fence starting at line {open_line}"))
+    if overflow:
+        findings.append(("MD_BROKEN_LINK", f"... and {overflow} more broken local link(s)/image(s)"))
+    return findings
 
 
 def _is_text_candidate(path: Path) -> bool:
@@ -63,7 +166,7 @@ def _detect_full_utf16(raw: bytes) -> str | None:
     return None
 
 
-def inspect_file(path: Path, rel_path: str = "") -> dict:
+def inspect_file(path: Path, rel_path: str = "", repo_root: Path | None = None, *, _exists_cache: dict[tuple[str, str], bool] | None = None) -> dict:
     """Inspect a single text/code/Markdown file for encoding, NUL bytes, mojibake, and syntax issues."""
     raw = path.read_bytes()
     size = len(raw)
@@ -133,18 +236,8 @@ def inspect_file(path: Path, rel_path: str = "") -> dict:
                 _add("JSON_SYNTAX", "error", f"JSON error at L{exc.lineno}:C{exc.colno} ({exc.msg})", fixable=False)
 
         if path.suffix.lower() in (".md", ".markdown"):
-            fence_open = False
-            open_line = 0
-            for idx, line in enumerate(text.splitlines(), 1):
-                stripped = line.lstrip()
-                if stripped.startswith("```"):
-                    if not fence_open:
-                        fence_open = True
-                        open_line = idx
-                    else:
-                        fence_open = False
-            if fence_open:
-                _add("MD_FENCE_UNCLOSED", "warn", f"Unclosed code fence starting at line {open_line}", fixable=False)
+            for m_code, m_detail in _inspect_markdown(path, text, repo_root, exists_cache=_exists_cache):
+                _add(m_code, "warn", m_detail, fixable=False)
 
     severities = {it["severity"] for it in issues}
     status = "error" if "error" in severities else ("warn" if "warn" in severities else ("info" if "info" in severities else "clean"))
@@ -162,13 +255,9 @@ def scan_directory(target_dir: str) -> dict:
     root = Path(target_dir).expanduser().resolve()
     if not root.is_dir():
         return {"ok": False, "error": f"Folder not found: {root}"}
-    items: list[dict] = []
+    candidates: list[tuple[Path, str]] = []
     skipped_large = 0
-    for path in sorted(root.rglob("*")):
-        if not path.is_file():
-            continue
-        if any(part in SKIP_DIRS for part in path.relative_to(root).parts[:-1]):
-            continue
+    for path in tool_runtime.iter_repo_files(root, skip_dirs=SKIP_DIRS):
         if not _is_text_candidate(path):
             continue
         try:
@@ -177,8 +266,14 @@ def scan_directory(target_dir: str) -> dict:
                 continue
         except OSError:
             continue
-        rel = path.relative_to(root).as_posix()
-        items.append(inspect_file(path, rel))
+        candidates.append((path, path.relative_to(root).as_posix()))
+
+    exists_cache: dict[tuple[str, str], bool] = {}
+    items = tool_runtime.parallel_map(
+        lambda pair: inspect_file(pair[0], pair[1], repo_root=root, _exists_cache=exists_cache),
+        candidates,
+        threshold=64,
+    )
 
     summary = {
         "total": len(items),
@@ -197,16 +292,21 @@ def fix_files(target_dir: str, rel_paths: list[str]) -> dict:
     root = Path(target_dir).expanduser().resolve()
     if not root.is_dir():
         return {"ok": False, "error": f"Folder not found: {root}"}
-    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:18]
     backup_rel = f".azu-backups/text_fix_{ts}"
     backup_root = root / backup_rel
     fixed: list[str] = []
     skipped: list[str] = []
+    seen_canon: set[str] = set()
 
-    for rel in rel_paths:
-        target = (root / rel).resolve()
+    for raw_rel in rel_paths:
+        target = (root / str(raw_rel).replace("\\", "/")).resolve()
         if not target.is_file() or not target.is_relative_to(root):
             continue
+        rel = target.relative_to(root).as_posix()
+        if rel in seen_canon:
+            continue
+        seen_canon.add(rel)
         raw = target.read_bytes()
         full_utf16 = _detect_full_utf16(raw)
         if full_utf16:
@@ -245,6 +345,9 @@ def fix_files(target_dir: str, rel_paths: list[str]) -> dict:
         target.write_bytes(new_bytes)
         fixed.append(rel)
 
+    if fixed:
+        tool_runtime.finalize_azu_backup(root, r"^text_fix_\d{8}_\d{6}(?:_\d+)?$", keep=10)
+
     return {
         "ok": True,
         "fixed": fixed,
@@ -267,6 +370,7 @@ def main(argv=None) -> int:
     parser.add_argument("target", nargs="?", default="", help="Optional folder path for CLI scan mode")
     parser.add_argument("--fix", action="store_true", help="Auto-fix safe issues (with backup) in CLI mode")
     parser.add_argument("--json", action="store_true", help="Output JSON report in CLI mode")
+    parser.add_argument("--strict-warn", action="store_true", help="Exit with code 1 when warnings are present in CLI mode")
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="Default folder for GUI mode")
     parser.add_argument("--port", type=int, default=8779, help="Port to bind in GUI mode")
     parser.add_argument("--no-open", action="store_true", help="Do not open browser automatically")
@@ -300,7 +404,7 @@ def main(argv=None) -> int:
                     print(f"Skipped {len(fr['skipped'])} file(s): {', '.join(fr['skipped'])}")
                 else:
                     print("No auto-fixable issues found.")
-        return 1 if res["summary"]["error"] > 0 else 0
+        return 1 if (res["summary"]["error"] > 0 or (args.strict_warn and res["summary"]["warn"] > 0)) else 0
 
     def _on_get(path, _qs):
         if path == "/api/text-inspector/default-root":

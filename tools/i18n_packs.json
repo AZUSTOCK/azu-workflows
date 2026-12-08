@@ -22,7 +22,12 @@
     "status_modified": "已修改",
     "status_deleted": "刪除",
     "status_unchanged": "無變更",
-    "diffSubtitle": "{count} 個檔案有變更 (+{added} / -{removed})，取消可保留暫存變更"
+    "diffSubtitle": "{count} 個檔案有變更 (+{added} / -{removed})，取消可保留暫存變更",
+    "guideToc": "目錄",
+    "disconnectRetryFailed": "仍無法連線到本機伺服器，請準備好後再點擊重試。",
+    "closeTool": "關閉工具",
+    "closeToolTitle": "關閉此工具分頁（不關閉 Hub）",
+    "toggleTheme": "切換主題"
   },
   "zh_to_en": {
     "Azu-Workflows 本機工具中心": "Azu-Workflows Local Hub",
@@ -287,7 +292,7 @@
     "正在載入版本與發版日誌工作台": "Loading Version & Log Studio",
     "正在載入 Discord Embed 設定": "Loading Discord Embed config",
     "正在計算前後差異": "Computing file diff",
-    "載入預覽中…": "Loading preview...",
+    "載入預覽中…": "Loading preview…",
     "已儲存": "Saved",
     "有未儲存變更": "Unsaved changes",
     "尚未建立日誌": "No logs yet",
@@ -351,7 +356,7 @@
     "自動": "Auto",
     "請先填寫目標專案資料夾與工具 ID": "Enter target repository folder and Tool ID first",
     "請先從下拉選單選擇要還原的備份": "Select a backup from the dropdown first",
-    "請先選擇目標專案資料夾": "Select a target repository folder first",
+    "請先選擇目標專案資料夾": "Please select a target repository folder first",
     "追蹤設定與磁碟完全一致，無須儲存": "Tracking config matches disk; nothing to save",
     "無法讀取目標目錄": "Unable to read target directory",
     "暫存中：儲存後將加入追蹤": "Staged: will track after saving",
@@ -513,7 +518,7 @@
     "清理已勾選 EXIF": "Strip Selected EXIF",
     "開始掃描圖片": "Scan Images",
     "輸入要掃描圖片的專案或資料夾路徑…": "Enter repository or image folder path to scan...",
-    "顯示全部圖片": "Show All Images",
+    "顯示全部圖片": "Show all images",
     "僅顯示含 EXIF／中繼資料": "Metadata Only",
     "僅顯示含 GPS 座標": "GPS Only",
     "僅顯示乾淨圖片": "Clean Only",
@@ -669,7 +674,783 @@
     "原生 unittest": "Native unittest",
     "輸出": "Output",
     "建置模式": "Build Mode",
-    "選擇建置作業模式": "Select build mode"
+    "選擇建置作業模式": "Select build mode",
+    "自訂小節": "Custom Sections",
+    "自訂 H2 預設小節名稱、順序與色票": "Customize default H2 section names, order, and colors",
+    "自訂 H2 預設小節與色票（順序即自動排序基準）": "Customize H2 Section Presets & Colors (order controls auto-sort)",
+    "還原預設": "Reset Defaults",
+    "新增小節名稱（如 docs / perf）": "New section name (e.g. docs / perf)",
+    "+ 新增預設小節": "+ Add Preset Section",
+    "已還原預設 H2 小節與色票": "Reset H2 section presets and colors to defaults",
+    "該小節名稱已存在": "Section name already exists",
+    "整理 H2 順序": "Sort H2 Order",
+    "將所有 ## H2 小節依預設順序自動重排": "Auto-sort all ## H2 sections by preset order",
+    "文字檢視": "Raw View",
+    "積木檢視": "Block View",
+    "已依預設順序整理 H2 小節": "Sorted H2 sections by preset order",
+    "標題與前言（H1 [TAG] 摘要）": "Header & Intro (H1 [TAG] Summary)",
+    "# [NEW] 本次更新摘要...": "# [NEW] Release summary...",
+    "尚無 H2 分類小節，請點擊上方「## add / ## fix / ## refactor」按鈕新增。": "No H2 sections yet. Click a section chip above (e.g. ## add / ## fix) to add one.",
+    "1.2.3 編號": "1.2.3 Numbered",
+    "• 符號": "• Bullets",
+    "切換此小節為數字編號或項目符號": "Toggle section between numbered list and bullet list",
+    "刪除此 H2 小節": "Delete this H2 section",
+    "拖曳排序": "Drag to reorder",
+    "上移": "Move Up",
+    "下移": "Move Down",
+    "輸入更新項目內容...": "Enter changelog item...",
+    "圖片說明 (alt)": "Image alt text",
+    "圖片路徑或 URL": "Image path or URL",
+    "語言（如 bash / python / yaml）": "Language (e.g. bash / python / yaml)",
+    "程式碼內容...": "Code block content...",
+    "原始 HTML 或自訂 Markdown...": "Raw HTML or custom Markdown...",
+    "附屬上一條（縮排不中斷編號）": "Indent under previous item (keeps numbering)",
+    "輸入條目文字按 Enter 新增（自動編號）...": "Type item text and press Enter to add (auto-numbered)...",
+    "+ 條目": "+ Item",
+    "+ 媒體": "+ Media",
+    "+ 程式碼": "+ Code",
+    "+ HTML/原始": "+ HTML/Raw",
+    "正在掃描檔案，請稍候…": "Scanning files, please wait…",
+    "正在備份並安全修復檔案…": "Backing up and safely fixing files…",
+    "管理／移除本機備份…": "Manage / Remove Backups…",
+    "本機備份管理與移除": "Local Backup Manager",
+    "警告：移除備份會直接從硬碟永久刪除（不會進入資源回收筒），且無法復原！請確認後再操作。": "Warning: Deleting backups permanently removes them from disk (bypasses Recycle Bin) and cannot be undone.",
+    "正在讀取備份清單…": "Loading backup list…",
+    "正在掃描備份目錄…": "Scanning backup folders…",
+    "永久刪除已勾選": "Delete Selected Permanently",
+    "全部清空": "Clear All",
+    "備份路徑": "Backup Path",
+    "建立時間": "Modified",
+    "目前沒有可清理的本機備份。": "No local backups found.",
+    "讀取備份失敗": "Failed to load backups",
+    "刪除備份失敗": "Failed to delete backups",
+    "移至資源回收筒（Windows）": "Move to Recycle Bin (Windows)",
+    "移除已勾選": "Remove Selected",
+    "移至回收筒": "Move to Recycle Bin",
+    "提示：在 Windows 上預設會移至資源回收筒（可從回收筒還原）；取消勾選則會永久刪除且無法復原。": "Note: On Windows, backups move to the Recycle Bin by default. Uncheck to delete permanently.",
+    "提示：目前已啟用「移至資源回收筒」，刪除的備份可從 Windows 資源回收筒還原；若取消勾選將直接永久刪除。": "Note: Recycle Bin mode is ON. Deleted backups can be restored from Windows Recycle Bin. Uncheck to delete permanently.",
+    "主題調色盤…": "Theme Palette…",
+    "全域主題調色盤": "Global Theme Palette",
+    "即時覆寫共用 CSS 變數並同步套用至所有已開啟的工具分頁（儲存於本機瀏覽器）。": "Override shared CSS tokens live and sync across all open tool tabs (saved in browser storage).",
+    "快速預設色盤": "Quick Presets",
+    "自訂語意變數": "Custom Semantic Tokens",
+    "匯出／匯入覆寫 JSON": "Export / Import Override JSON",
+    "複製 JSON": "Copy JSON",
+    "套用 JSON": "Apply JSON",
+    "重設預設": "Reset Defaults",
+    "預設天藍": "Default Sky",
+    "靛紫霓虹": "Indigo Neon",
+    "翡翠薄荷": "Emerald Mint",
+    "玫瑰石英": "Rose Quartz",
+    "琥珀暖金": "Amber Gold",
+    "主要強調色": "Primary Accent",
+    "頁面底色": "Page Background",
+    "面板底色": "Panel Surface",
+    "語法 H1 標題": "Syntax H1 Heading",
+    "語法 H2 小節": "Syntax H2 Section",
+    "語法程式碼": "Syntax Code",
+    "語法狀態標籤": "Syntax Status Tag",
+    "已重設為預設主題色盤": "Reset to default theme palette",
+    "請輸入有效色碼（例如 #38bdf8）": "Please enter a valid hex color (e.g. #38bdf8)",
+    "已複製主題調色盤 JSON": "Copied theme palette JSON",
+    "JSON 格式錯誤：": "Invalid JSON: ",
+    "調色盤 JSON 必須為物件": "Palette JSON must be an object",
+    "目前 Git 分支": "Current Git branch",
+    "與遠端追蹤分支的提交差距": "Commits ahead/behind upstream branch",
+    "最新日誌版本尚未建立對應 Git Tag": "Latest log version has no matching Git tag yet",
+    "待發版": "Pending",
+    "不支援的圖片網址協定": "Unsupported image URL protocol",
+    "無法載入圖片，請確認路徑或 URL": "Failed to load image; check path or URL",
+    "無法自動複製，已全選請按 Ctrl+C 複製": "Auto-copy unavailable; selected text — press Ctrl+C to copy",
+    "檢查 UTF-8 編碼、BOM、NUL、亂碼、JSON 語法、未閉合 Markdown 圍欄與本機斷鏈／缺圖。": "Checks UTF-8 encoding, BOM, NUL bytes, mojibake, JSON syntax, unclosed Markdown fences, and broken local links/images.",
+    "檢查共用底座更新": "Check Shared Base Updates",
+    "開啟 Azu-Workflows Hub": "Open Azu-Workflows Hub",
+    "缺少 Python 套件警告": "Missing Python package warning",
+    "偵測到缺少 Python 套件": "Missing Python Package(s) Detected",
+    "目前執行環境（Python 直譯器）": "Current Runtime (Python Interpreter)",
+    "缺少的套件": "Missing Packages",
+    "將執行：": "Will run:",
+    "或切換為本機其他 Python 版本（專案記憶於 tools/.azu_python）": "Or switch to another local Python version (saved in tools/.azu_python)",
+    "暫不安裝": "Not Now",
+    "立即安裝並重新執行": "Install & Re-run Now",
+    "切換中…": "Switching…",
+    "改用此版本並重跑": "Use This Version & Re-run",
+    "正在透過 pip 安裝…": "Installing via pip…",
+    "安裝完成！正在重新執行…": "Installed! Re-running…",
+    "重試安裝": "Retry Install",
+    "安裝完成！": "Install complete!",
+    "套件安裝失敗，請查看終端輸出。": "Package installation failed. Check terminal output.",
+    "已關閉全部開啟中的工具": "Closed all open tools",
+    "＋ 快速加入預設可選參數…": "+ Quick-add optional preset field…",
+    "no_track — 不追蹤此版本號 (true)": "no_track — Exclude this version from tracking (true)",
+    "group — 指定主站更新紀錄分組 ID": "group — Assign site changelog group ID",
+    "prerelease — 標記為 GitHub Pre-release (true)": "prerelease — Mark as GitHub Pre-release (true)",
+    "draft — 建立為 GitHub Release 草稿 (true)": "draft — Create as draft GitHub Release (true)",
+    "skip_discord — 本次發版略過 Discord 推播 (true)": "skip_discord — Skip Discord notification for this release (true)",
+    "breaking — 標記含破壞性變更 (true)": "breaking — Mark as containing breaking changes (true)",
+    "選擇本機專案版本即時預覽": "Select a local project version for live preview",
+    "輸入未追蹤的 Repo 名稱（例如 owner/my-repo）：": "Enter an untracked repo name (e.g. owner/my-repo):",
+    "新增語系（預設留空，依 EN → ZH → JA 層級自動回退）": "Add locale (blank by default; falls back EN → ZH → JA)",
+    "請先輸入原文或 Key": "Please enter source text or key first",
+    "請輸入要新增的語言代碼（例如 ja、ko、fr、de；預設全留空，依 EN → ZH → JA 自動回退）：": "Enter locale code to add (e.g. ja, ko, fr, de; blank by default, falls back EN → ZH → JA):",
+    "請輸入尚未內建的有效語言代碼（例如 ko、fr、de）": "Please enter a valid locale code not already built in (e.g. ko, fr, de)",
+    "基準鍵為繁中原文，請於右側編輯目標語系": "Base key is Traditional Chinese source; edit target locales on the right",
+    "還原備份": "Restore Backup",
+    "圖片裁切與尺寸工具": "Image Crop & Resize Tool",
+    "純離線瀏覽器端圖片裁切、等比縮放、安全邊距與多格式匯出工具（支援拖放與批次處理）。": "Offline browser-based image crop, proportional resize, safe margin, and multi-format export tool.",
+    "WebP 批次轉檔工具": "WebP Batch Converter",
+    "跨專案多核心平行將 PNG／JPG／JPEG 轉為 WebP，支援原圖 _ori 保護、版權 EXIF 與複寫前自動備份。": "Multi-threaded PNG/JPG/JPEG to WebP batch converter with _ori protection, copyright EXIF, and automatic overwrite backups.",
+    "轉換已勾選": "Convert Selected",
+    "掃描圖片": "Scan Images",
+    "目前 Python 環境尚未安裝 Pillow，僅可掃描清單；請執行 pip install Pillow 後再進行轉檔。": "Pillow is not installed in the current Python environment (scan-only mode). Run `pip install Pillow` to convert.",
+    "輸入要掃描的圖片資料夾路徑…": "Enter image folder path to scan…",
+    "僅顯示待轉檔": "Pending only",
+    "僅顯示已有 WebP": "Existing WebP only",
+    "僅顯示已排除": "Ignored only",
+    "WebP 品質 (1-100)": "WebP Quality (1-100)",
+    "最大邊長 (px)": "Max Dimension (px)",
+    "縮放比例 (0.1-1.0)": "Scale Ratio (0.1-1.0)",
+    "排除關鍵字（原圖保護）": "Skip Token (Protect Originals)",
+    "例如 _ori": "e.g. _ori",
+    "版權作者 EXIF（選填）": "EXIF Author (optional)",
+    "留空不寫入 EXIF": "Leave blank to skip EXIF",
+    "Artist 標籤（選填 ASCII）": "Artist Tag (optional ASCII)",
+    "例如 Azustock": "e.g. Azustock",
+    "強制複寫已存在的 .webp": "Force overwrite existing .webp files",
+    "複寫前自動備份至 .azu-backups/": "Back up overwritten files to .azu-backups/",
+    "支援多核心平行將 PNG／JPG／JPEG 轉為 WebP，預設略過檔名含 _ori 的原圖；複寫備份會自動保留最近 10 批並加入 .gitignore。": "Parallel PNG/JPG/JPEG to WebP conversion; skips filenames containing _ori by default and keeps the latest 10 overwrite backups (.gitignore updated automatically).",
+    "圖片路徑": "Image Path",
+    "原圖大小": "Source Size",
+    "WebP 大小": "WebP Size",
+    "節省": "Saved",
+    "沒有符合條件的圖片": "No matching images found",
+    "待轉檔": "Pending",
+    "已有 WebP": "Exists",
+    "已排除": "Ignored",
+    "正在掃描圖片…": "Scanning images…",
+    "（已啟用強制複寫，舊檔會先備份至 .azu-backups/）": " (overwrite enabled; existing files will be backed up to .azu-backups/)",
+    "（警告：已啟用強制複寫且未備份！）": " (Warning: overwrite enabled WITHOUT backup!)",
+    "正在平行轉換 WebP…": "Converting images to WebP…",
+    "轉檔失敗": "Conversion failed",
+    "離線 · 本機處理": "Offline · Local Only",
+    "功能模組切換": "Module Switcher",
+    "圖片": "Image",
+    "裁切": "Crop",
+    "縮放": "Resize",
+    "匯出": "Export",
+    "收合或展開左側設定面板": "Collapse or expand left settings panel",
+    "左欄": "Left",
+    "收合或展開右側預覽面板": "Collapse or expand right preview panel",
+    "預覽欄": "Preview",
+    "切換深色或淺色主題": "Toggle dark or light theme",
+    "淺色模式": "Light Mode",
+    "深色模式": "Dark Mode",
+    "匯出下載": "Export",
+    "工具參數設定": "Tool Settings",
+    "圖片載入": "Load Image",
+    "收合左側面板": "Collapse left panel",
+    "選擇圖片": "Choose Image",
+    "拖曳圖片到此處或右側畫布": "Drop an image here or onto the canvas",
+    "尚未選擇圖片": "No image selected",
+    "換圖時保留裁切與縮放設定": "Keep crop & resize settings when replacing image",
+    "管線快速開關": "Pipeline Quick Toggles",
+    "前往裁切設定": "Go to Crop Settings",
+    "前往縮放設定": "Go to Resize Settings",
+    "重設全部參數": "Reset All Parameters",
+    "點選上方「圖片／裁切／縮放／匯出」可切換設定面板；再次點擊目前分頁可快速收合左側欄。": "Click \"Image / Crop / Resize / Export\" above to switch panels; click the active tab again to collapse the sidebar.",
+    "啟用裁切階段": "Enable Crop Stage",
+    "可拖拉紅框邊角": "Drag red frame corners/edges",
+    "已停用裁切：直接以完整原圖進入縮放與輸出階段。": "Crop disabled: full original image goes straight to resize and export.",
+    "裁切寬度（px）": "Crop Width (px)",
+    "裁切高度（px）": "Crop Height (px)",
+    "鎖定裁切長寬比（拖拉角落亦生效）": "Lock crop aspect ratio (applies when dragging corners)",
+    "裁切長寬比預設": "Crop Aspect Ratio Presets",
+    "原圖比例": "Original",
+    "中心 X（px）": "Center X (px)",
+    "中心 Y（px）": "Center Y (px)",
+    "點擊畫布定位中心、拖曳框內移動、拖拉四邊或四角調整大小（按住 Shift 維持比例）。": "Click canvas to set center, drag inside to move, drag edges/corners to resize (hold Shift to keep aspect ratio).",
+    "相對原圖對齊": "Align Relative to Source",
+    "左上": "Top Left",
+    "上中": "Top",
+    "右上": "Top Right",
+    "左中": "Left",
+    "置中": "Center",
+    "右中": "Right",
+    "左下": "Bottom Left",
+    "下中": "Bottom",
+    "右下": "Bottom Right",
+    "選取整張圖": "Select Full Image",
+    "交換長寬": "Swap W / H",
+    "裁切區超出原圖時": "When Crop Exceeds Image",
+    "保留指定大小，超出部分留白": "Keep size; pad overflow area",
+    "保持大小，自動移回原圖內": "Keep size; clamp inside image",
+    "禁止超出原圖（停止下載）": "Disallow overflow (block export)",
+    "啟用輸出縮放": "Enable Output Resize",
+    "關閉＝維持原像素": "Off = keep native pixels",
+    "未啟用縮放：輸出維持裁切後的原始像素（1:1）。點選下方快捷尺寸也會自動啟用。": "Resize disabled: output stays at cropped native pixels (1:1). Picking a preset below enables it automatically.",
+    "縮放方式": "Resize Mode",
+    "等比例縮放 — 長寬連動": "Proportional — linked W/H",
+    "等比例縮放 — 完整保留＋留白": "Contain — fit & pad",
+    "等比例縮放 — 填滿＋裁切": "Cover — fill & crop",
+    "自由拉伸 — 使用指定長寬": "Stretch — exact W/H",
+    "輸出寬度（px）": "Output Width (px)",
+    "輸出高度（px）": "Output Height (px)",
+    "依裁切後倍率縮放（%）": "Scale by Crop Ratio (%)",
+    "縮放倍率快捷鍵": "Scale Percentage Presets",
+    "還原尺寸": "Reset Size",
+    "縮放取樣": "Resampling",
+    "平滑（照片／插畫）": "Smooth (photos / illustrations)",
+    "最近鄰（像素圖）": "Nearest-neighbor (pixel art)",
+    "常用輸出尺寸快捷鍵": "Common Output Size Presets",
+    "OG 封面": "OG Cover",
+    "方形貼文": "Square Post",
+    "9:16 直式": "9:16 Vertical",
+    "頭像圖示": "Avatar Icon",
+    "將輸出比例套用至裁切區": "Apply Output Aspect to Crop",
+    "輸出格式": "Output Format",
+    "留白／背景色": "Padding / Background",
+    "留白與背景顏色": "Padding and background color",
+    "透明": "Transparent",
+    "壓縮品質": "Quality",
+    "無損": "Lossless",
+    "輸出檔名（不含副檔名，可留空）": "Output Filename (without extension, optional)",
+    "留空時依原檔名與裁切／縮放參數命名": "Leave blank to auto-name from source & crop/resize parameters",
+    "匯出並下載": "Export & Download",
+    "參數設定檔（JSON 匯入 / 匯出）": "Preset Profile (JSON Import / Export)",
+    "可保存目前的裁切、縮放與輸出設定，方便下次直接載入套用。": "Save current crop, resize, and export settings to reload later.",
+    "匯出設定 JSON": "Export Preset JSON",
+    "匯入設定 JSON": "Import Preset JSON",
+    "圖片定位工作區": "Image Positioning Workspace",
+    "原圖：": "Source:",
+    "游標：": "Cursor:",
+    "檢視：": "Zoom:",
+    "適合畫面": "Fit",
+    "縮小檢視": "Zoom Out",
+    "放大檢視": "Zoom In",
+    "檢視倍率（百分比）": "Zoom level (percent)",
+    "先載入一張圖片": "Load an image first",
+    "直接將圖片拖曳到此處，或在左側「圖片」分頁選擇檔案。": "Drop an image here, or choose a file in the \"Image\" tab on the left.",
+    "圖片裁切定位區，方向鍵移動 1 像素，Shift 加方向鍵移動 10 像素": "Crop canvas: arrow keys nudge 1px, Shift+Arrow nudges 10px",
+    "等待選擇圖片。": "Waiting for an image.",
+    "拖拉紅框四邊／四角可調大小 · Shift 等比例 · 方向鍵微調 1/10px · Ctrl+滾輪縮放": "Drag red frame edges/corners to resize · Shift keeps aspect · Arrow keys nudge 1/10px · Ctrl+Wheel to zoom",
+    "最終結果即時預覽": "Live Final Output Preview",
+    "即時結果預覽": "Live Output Preview",
+    "收合右側預覽欄": "Collapse right preview panel",
+    "最終輸出結果預覽": "Final output preview",
+    "載入圖片後即時預覽": "Preview appears after loading an image",
+    "原圖尺寸": "Source Size",
+    "裁切尺寸": "Crop Size",
+    "最終輸出": "Final Output",
+    "尚未載入圖片": "No image loaded",
+    "裁切邊界對齊整數像素；輸出不含原圖 EXIF、DPI 與 ICC 中繼資料。": "Crop bounds snap to integer pixels; exports strip original EXIF, DPI, and ICC metadata.",
+    "使用說明、限制與技術參考": "Guide, Limits & Technical References",
+    "流程：選圖 → 裁切（可停用或拖拉紅框四邊／四角）→ 縮放（可停用維持 1:1）→ 匯出下載。": "Workflow: Load → Crop (optional, drag red frame) → Resize (optional, 1:1 if off) → Export & download.",
+    "單一管線直接從原圖繪製，避免二次壓縮失真。": "Single-pass render straight from source image to avoid double-compression artifacts.",
+    "單邊上限 16,384 px、總像素上限 3,200 萬、原檔上限 50 MiB；動畫僅取靜態影格。": "Limits: 16,384 px per side, 32M total pixels, 50 MiB source file; animated images export a static frame.",
+    "PNG 無損且支援透明；JPG 透明區會填入背景色；品質僅套用於 JPG／WebP。": "PNG is lossless with alpha; JPG fills transparent regions with background color; quality applies to JPG/WebP only.",
+    "官方參考：": "References:",
+    "裁切範圍": "Crop Region",
+    "輸出尺寸縮放": "Output Resize",
+    "匯入 / 匯出": "Import / Export",
+    "請修正設定": "Please fix settings",
+    "目前參數無效": "Invalid parameters",
+    "JPG 不支援透明，透明區會填入背景色。": "JPG does not support transparency; transparent pixels use the background color.",
+    "PNG 為無損格式；品質滑桿不影響 PNG。": "PNG is lossless; the quality slider does not affect PNG.",
+    "WebP 支援透明；品質滑桿影響壓縮率。": "WebP supports transparency; the quality slider controls compression.",
+    "中心 X": "Center X",
+    "中心 Y": "Center Y",
+    "中心座標須介於 −1,000,000 與 1,000,000。": "Center coordinates must be between -1,000,000 and 1,000,000.",
+    "以完整原圖進入輸出階段。": "Passing full source image to output stage.",
+    "修改任一邊，另一邊會依裁切區比例自動計算；像素四捨五入。": "Editing either side recalculates the other from crop aspect ratio (rounded to integer px).",
+    "即時預覽已更新，可以下載。": "Live preview updated; ready to download.",
+    "原圖太大：單邊最多 16,384 px，總像素最多 3,200 萬。": "Source image too large: max 16,384 px per side and 32M total pixels.",
+    "原檔超過 50 MiB，請先減少檔案大小。": "Source file exceeds 50 MiB; please reduce file size first.",
+    "將畫面拉伸至指定長寬；比例不同時內容會變形。": "Stretches image to exact W/H; distorts when aspect ratios differ.",
+    "已匯出設定檔 image_tool_preset.json。": "Exported preset file image_tool_preset.json.",
+    "已將裁切與縮放參數重設為原圖尺寸。": "Reset crop and resize parameters to source dimensions.",
+    "未裁切（原圖）": "Uncropped (original)",
+    "檢視倍率": "Zoom level",
+    "正在產生圖檔…": "Generating image file…",
+    "正在讀取圖片…": "Reading image…",
+    "瀏覽器回傳了不支援的圖檔格式。": "Browser returned an unsupported image format.",
+    "無法建立中繼畫布，請縮小尺寸。": "Failed to create intermediate canvas; reduce dimensions.",
+    "無法建立畫布，請縮小尺寸或改用另一個瀏覽器。": "Failed to create canvas; reduce dimensions or try another browser.",
+    "無法產生圖檔，請降低尺寸再試。": "Failed to generate image file; reduce dimensions and retry.",
+    "無法解碼圖片。": "Unable to decode image.",
+    "無法讀取圖片，請嘗試較小檔案。": "Unable to read image; try a smaller file.",
+    "等比例縮放以填滿指定畫布，超出範圍的部分由中央裁切。": "Scales proportionally to fill target canvas; excess is center-cropped.",
+    "等比例縮放到指定畫布內，完整保留畫面，多出區域填入透明或背景色。": "Scales proportionally to fit inside canvas; extra space is padded with transparency or background color.",
+    "縮放倍率須大於 0，且不超過 10,000%。": "Scale percentage must be greater than 0 and at most 10,000%.",
+    "自訂檢視倍率須介於 1% 與 400%。": "Custom zoom must be between 1% and 400%.",
+    "裁切區太大：單邊最多 16,384 px，總像素最多 3,200 萬。": "Crop region too large: max 16,384 px per side and 32M total pixels.",
+    "裁切區完全位於原圖外，留白模式將輸出空白圖。": "Crop region is completely outside the image; pad mode will output a blank canvas.",
+    "裁切區完整位於原圖內。": "Crop region fits completely inside the image.",
+    "裁切區比原圖大，無法移回圖內。請縮小裁切區，或改為「超出部分留白」。": "Crop region is larger than the image and cannot be clamped inside. Shrink it or switch to \"pad overflow\".",
+    "裁切區超出原圖": "Crop exceeds image",
+    "裁切區超出原圖，已停止下載。請調整位置、縮小裁切區或切換邊界模式。": "Crop exceeds image; export stopped. Reposition, shrink, or change overflow mode.",
+    "裁切區超出原圖，請先調整設定。": "Crop exceeds image; adjust settings first.",
+    "裁切寬度": "Crop width",
+    "裁切寬高須為大於 0 的整數。": "Crop width and height must be positive integers.",
+    "裁切高度": "Crop height",
+    "設定檔格式無效，請確認為本工具匯出的 JSON 檔。": "Invalid preset file; select a JSON exported by this tool.",
+    "請先輸入有效的整數裁切寬度。": "Enter a valid integer crop width first.",
+    "請先輸入有效的輸出寬高。": "Enter valid output width and height first.",
+    "請選擇 PNG、JPG、WebP、GIF、BMP 或 AVIF 圖片。": "Choose a PNG, JPG, WebP, GIF, BMP, or AVIF image.",
+    "輸出寬度": "Output width",
+    "輸出寬高須為大於 0 的整數。": "Output width and height must be positive integers.",
+    "輸出尺寸大於裁切來源（放大處理）。": "Output size is larger than crop source (upscaling).",
+    "輸出尺寸過大：單邊最多 16,384 px，總像素最多 3,200 萬。": "Output size too large: max 16,384 px per side and 32M total pixels.",
+    "輸出高度": "Output height",
+    "（適合）": " (Fit)",
+    "圖片 EXIF 與版權檢查工具": "EXIF & Copyright Inspector",
+    "跨專案掃描 JPEG／PNG／WebP／SVG 的 EXIF、GPS、XMP、XPAuthor／XPComment 版權簽章，支援備份後安全清理（可保留版權）。": "Inspect EXIF, GPS, XMP, and XPAuthor/XPComment copyright signatures across JPEG/PNG/WebP/SVG with backup-safe stripping (optional copyright retention).",
+    "篩選路徑、作者或版權…": "Filter path, author, or copyright…",
+    "僅顯示含版權簽章": "With copyright signature only",
+    "僅顯示無版權簽章": "Without copyright signature only",
+    "清理時保留作者／版權簽章": "Preserve author / copyright signature when stripping",
+    "支援 JPEG／PNG／WebP／SVG（含 UTF-16LE XPAuthor／XPComment、PNG 文字欄位與 XMP／SVG Dublin Core）。": "Supports JPEG/PNG/WebP/SVG (including UTF-16LE XPAuthor/XPComment, PNG text fields, and XMP/SVG Dublin Core).",
+    "作者／版權簽章": "Author / Copyright",
+    "檢視": "Inspect",
+    "格式／尺寸": "Format / Size",
+    "作者": "Author",
+    "版權": "Copyright",
+    "未找到作者資訊": "No author metadata found",
+    "未找到版權資訊": "No copyright metadata found",
+    "資料區塊": "Chunks",
+    "EXIF 欄位": "EXIF Tags",
+    "文字中繼欄位": "Text Metadata Fields",
+    "SVG 僅供唯讀檢視": "SVG is read-only",
+    "有簽章": "Signed",
+    "詳情": "Details",
+    "（保留作者與版權簽章）": " (author & copyright signature will be preserved) ",
+    "（會一併清除作者與版權簽章）": " (author & copyright signature will ALSO be removed) ",
+    "已達掃描上限（部分圖片未顯示）": "Scan limit reached (truncated)",
+    "儲存庫安全與原圖檢查工具": "Repository Guard",
+    "掃描誤追蹤的備份、本機狀態檔、.env／金鑰、疑似密鑰與大檔，並支援自訂多筆禁用檔名／原圖規則。": "Scan tracked or local files for backups, local state, .env/keys, secret patterns, large files, and custom multi-pattern forbidden filenames.",
+    "複製 .gitignore 規則": "Copy .gitignore rules",
+    "複製 CLI 指令": "Copy CLI command",
+    "匯出 JSON": "Export JSON",
+    "開始掃描": "Start scan",
+    "已追蹤專案…": "Tracked repos…",
+    "快速切換已追蹤專案…": "Switch tracked repo…",
+    "掃描模式": "Scan mode",
+    "自動（Git 專案僅掃已追蹤檔）": "Auto (Git tracked files when inside a repo)",
+    "僅 Git 已追蹤檔案 (git ls-files)": "Git tracked files only (git ls-files)",
+    "整個資料夾 (filesystem)": "Full folder (filesystem)",
+    "大檔警告上限（MiB，0 停用）": "Large-file warning limit (MiB, 0 to disable)",
+    "安全掃描開關": "Security scan toggles",
+    "掃描疑似密鑰／Token（不外洩原文）": "Scan for potential secrets / tokens (values never leaked)",
+    "內建媒體原圖檢查（*_ori.*）": "Built-in original media check (*_ori.*)",
+    "忽略路徑（--ignore，逗號或換行分隔）": "Ignore paths (--ignore, comma or newline separated)",
+    "例如：dist/**, assets/demo/*.bin": "e.g. dist/**, assets/demo/*.bin",
+    "自訂禁用檔名／原圖規則": "Custom Forbidden Filename / Original Media Rules",
+    "自訂禁用檔名／原圖規則（支援多個，點擊標籤可修改）": "Custom forbidden filename / original-media rules (multiple supported; click chip to edit)",
+    "讀取專案設定": "Load repo config",
+    "儲存至專案": "Save to repo",
+    "已套用 .repo_guard.json": "Using .repo_guard.json",
+    "輸入禁用規則（可用逗號／分號／換行一次新增多個，例如：*_ori.*, *_raw.*, *.psd, originals/）": "Enter forbidden patterns (comma/semicolon/newline separated, e.g. *_ori.*, *_raw.*, *.psd, originals/)",
+    "新增規則": "Add rule",
+    "常用快捷：": "Presets:",
+    "尚未加入任何自訂禁用規則（點下方快捷或於上方輸入新增）。": "No custom forbidden patterns yet (click a preset below or enter above).",
+    "點擊修改此規則": "Click to edit rule",
+    "移除此規則": "Remove rule",
+    "篩選路徑、規則代碼或說明…": "Filter path, rule code, or detail…",
+    "顯示全部異常項目": "Show all findings",
+    "僅顯示錯誤 (error)": "Errors only",
+    "僅顯示警告 (warn)": "Warnings only",
+    "僅原圖／自訂禁用檔名": "Original media / forbidden patterns only",
+    "僅密鑰／憑證／.env": "Secrets / keys / .env only",
+    "唯讀掃描，不會自動修改或刪除任何檔案。": "Read-only scan; never modifies or deletes files.",
+    "等級": "Severity",
+    "規則代碼": "Rule code",
+    "偵測說明": "Detail",
+    "設定路徑與禁用規則後，點右上角「開始掃描」。": "Choose a folder and rules, then click Start scan.",
+    "正在掃描儲存庫，請稍候…": "Scanning repository, please wait…",
+    "沒有符合篩選條件的項目。": "No findings match the current filter.",
+    "全部通過：未發現禁用檔案、原圖、備份或疑似密鑰。": "All clean: no forbidden files, originals, backups, or potential secrets found.",
+    "規則已存在，未重複加入": "Pattern already exists; skipped duplicate",
+    "已重設為預設禁用規則 (*_ori.*)": "Reset to default forbidden pattern (*_ori.*)",
+    "已清空自訂禁用規則": "Cleared custom forbidden patterns",
+    "已複製 CLI 指令": "Copied CLI command",
+    "目前沒有啟用的禁用規則可複製": "No active forbidden rules to copy",
+    "已匯出 repo_guard_report.json": "Exported repo_guard_report.json",
+    "目標專案尚未建立 .repo_guard.json": "No .repo_guard.json found in target repo",
+    "已從目標專案載入 .repo_guard.json": "Loaded .repo_guard.json from target repo",
+    "讀取 .repo_guard.json 失敗": "Failed to read .repo_guard.json",
+    "已儲存 .repo_guard.json": "Saved .repo_guard.json",
+    ".repo_guard.json 內容無變更": ".repo_guard.json already up to date",
+    "確定要將目前規則寫入目標專案的 .repo_guard.json 嗎？（本機 GUI、CLI 與 CI 會共用此設定）": "Save current rules to .repo_guard.json in the target repository? (Shared by local GUI, CLI, and CI)",
+    "Python CI 檢查（語法／編碼／安全／測試）": "Python CI (syntax / encoding / guard / tests)",
+    "Python CI 檢查 (reusable-python-ci.yml)": "Python CI (reusable-python-ci.yml)",
+    "共用檢查門檻（文字編碼 & Repo Guard）": "Shared inspection gates (Text & Repo Guard)",
+    "啟用文字與編碼檢查 (check_text_encoding)": "Enable text & encoding check (check_text_encoding)",
+    "編碼警告視為失敗 (strict_text_warnings)": "Fail on text warnings (strict_text_warnings)",
+    "啟用安全與原圖檢查 (check_repo_guard)": "Enable repo guard check (check_repo_guard)",
+    "禁用 *_ori.* 媒體原圖 (forbid_ori)": "Forbid *_ori.* original media (forbid_ori)",
+    "自訂禁用檔名／路徑規則 (forbid_patterns，逗號或換行分隔)": "Custom forbidden filename/path globs (forbid_patterns, comma or newline separated)",
+    "主分支 (default_branch)": "Default branch (default_branch)",
+    "Release 標題格式 (title_format)": "Release title format (title_format)",
+    "發版前先執行 CI 驗證門檻（self-hosted）": "Run CI verify gate before release (self-hosted)",
+    "共用模板來源 Repo（Fork 用，預設 AZUSTOCK/azu-workflows）": "Shared workflow source repo (for forks, default AZUSTOCK/azu-workflows)",
+    "以可編輯模式安裝 (pip install -e .)": "Install in editable mode (pip install -e .)",
+    "已備份並移除重複工作流：": "Backed up and removed duplicate workflows: ",
+    "寫入 .gitignore": "Write to .gitignore",
+    "複製 git rm --cached": "Copy git rm --cached",
+    "複製目前篩選結果的 git rm --cached 指令（僅取消追蹤，不刪除本機檔案）": "Copy git rm --cached command for filtered results (untracks only, keeps local files)",
+    "複製此檔 git rm --cached 指令": "Copy git rm --cached for this file",
+    "唯讀掃描；寫入設定或 .gitignore 前會先確認。": "Read-only scan; prompts for confirmation before writing config or .gitignore.",
+    "目前沒有啟用的禁用規則可寫入": "No enabled forbidden patterns to write",
+    "預覽 .gitignore 失敗": "Failed to preview .gitignore",
+    "目標專案的 .gitignore 已包含所有啟用的規則": "Target .gitignore already contains all enabled patterns",
+    "寫入 .gitignore 失敗": "Failed to write .gitignore",
+    "寫入 .gitignore 前差異比對": "Diff Preview Before Writing .gitignore",
+    "確認寫入並備份": "Confirm Write & Backup",
+    "確認建立 .gitignore": "Confirm Create .gitignore",
+    "目前沒有可取消追蹤的異常檔案": "No flagged files available to untrack",
+    "已複製 1 個檔案的 git rm --cached 指令（僅取消追蹤，不刪除本機檔案）": "Copied git rm --cached for 1 file (untracks only, keeps local file)",
+    "檢查版本更新": "Check for Updates",
+    "檢查更新": "Check Updates",
+    "正在向 GitHub Releases 檢查最新版本…": "Checking GitHub Releases for latest version…",
+    "前往 GitHub Release": "Open GitHub Release",
+    "無法連線至 GitHub": "Unable to reach GitHub",
+    "尚未發布任何 GitHub Release": "No GitHub Release published yet",
+    "無法連線": "Connection failed",
+    "掃描 JPEG／PNG／WebP／SVG 的 EXIF、GPS、XMP 與版權簽章，支援備份後安全清理。": "Scan EXIF, GPS, XMP, and copyright metadata in JPEG/PNG/WebP/SVG with backup-safe stripping.",
+    "掃描文字／Markdown／JSON 的 NUL、UTF-16 混碼、U+FFFD 亂碼、BOM 與未閉合程式碼區塊。": "Scan text/Markdown/JSON for NUL bytes, mixed UTF-16, U+FFFD mojibake, BOM, and unclosed fences.",
+    "掃描誤追蹤備份、.env／金鑰、疑似密鑰與大檔，支援自訂禁用檔名規則與 .repo_guard.json。": "Scan tracked backups, .env/keys, suspected secrets, and large files with custom rules & .repo_guard.json.",
+    "純離線瀏覽器端圖片裁切、等比縮放、安全邊距與多格式匯出工具。": "Offline browser-side image crop, resize, safe margin, and multi-format export tool.",
+    "多核心平行將 PNG／JPG／JPEG 轉為 WebP，支援原圖 _ori 保護與覆寫前自動備份。": "Multi-core PNG/JPG/JPEG to WebP converter with _ori protection and auto-backup before overwrite.",
+    "流程與發版": "Workflows & Releases",
+    "檢查與防護": "Inspection & Guard",
+    "媒體處理": "Media Tools",
+    "維護工具": "Maintainer Tools",
+    "專案工具": "Project Tools",
+    "工具分類篩選": "Filter tools by category",
+    "向左捲動工具列": "Scroll toolbar left",
+    "向右捲動工具列": "Scroll toolbar right",
+    "向左捲動": "Scroll left",
+    "向右捲動": "Scroll right",
+    "切換資料夾…": "Switch Folder…",
+    "切換或瀏覽其他本機專案資料夾": "Switch to or browse another local repository folder",
+    "更多 ▾": "More ▾",
+    "專案資料夾與 .bat 工具動作": "Project folder & .bat launcher actions",
+    "在總管開啟": "Open in Explorer",
+    "在系統檔案總管開啟目前專案目錄": "Open current repository folder in system file explorer",
+    "目前 Python 環境尚未安裝 Pillow，僅可唯讀掃描；請執行 pip install -r requirements-optional.txt 後再清理 EXIF。": "Pillow is not installed in this Python environment (read-only scan). Run pip install -r requirements-optional.txt to strip EXIF.",
+    "轉檔參數與版權設定": "Conversion & Copyright Settings",
+    "匯出 / 指令 ▾": "Export / CLI ▾",
+    "匯出 JSON 報告": "Export JSON Report",
+    "掃描參數與安全開關": "Scan Options & Security Toggles",
+    "啟用自訂規則（點擊標籤可行內修改）": "Enable custom rules (click a chip to edit inline)",
+    "已暫停": "Paused",
+    "展開／收合已追蹤專案清單": "Expand / collapse tracked repositories list",
+    "全部展開": "Expand All",
+    "全部收合": "Collapse All",
+    "快速切換已追蹤專案": "Quick-switch tracked repository",
+    "tag（僅顯示版號）": "tag (version tag only)",
+    "summary（[狀態] 摘要）": "summary ([STATUS] summary)",
+    "requirements_file（選填）": "requirements_file (optional)",
+    "compile_paths（預設 .）": "compile_paths (default .)",
+    "共用函式庫（Shared Library）": "Shared Library",
+    "共用函式庫": "Shared Library",
+    "瀏覽跨專案通用 Python／JS 函式模組，支援單檔／ZIP 下載、動態橋接片段產生與跨專案差異更新。": "Browse cross-repo Python/JS utility modules with single-file/ZIP download, dynamic bridge snippets, and diff-gated sync.",
+    "函式庫目錄": "Catalog",
+    "專案接入": "Attach Project",
+    "更新總覽": "Updates",
+    "檢查遠端新版": "Check Remote Release",
+    "搜尋模組名稱、檔名或函式...": "Search module name, file, or symbol...",
+    "下載含相依模組": "Include dependencies",
+    "下載 ZIP": "Download ZIP",
+    "下載 azu_bridge.py": "Download azu_bridge.py",
+    "查看呼叫片段": "View Bridge Snippet",
+    "下載單檔": "Download File",
+    "橋接片段": "Bridge Snippet",
+    "收合 API": "Hide API",
+    "可用": "Available",
+    "部分檔案": "Partial",
+    "未隨附": "Not Bundled",
+    "目標專案": "Target Project",
+    "掃描專案": "Inspect Project",
+    "1. 選擇取用模式": "1. Select Consumption Mode",
+    "動態接口調用（bridge）": "Dynamic Bridge (bridge)",
+    "直接載檔落地（vendor）": "Direct Vendor Copy (vendor)",
+    "混合模式（hybrid）": "Hybrid Mode (hybrid)",
+    "落地目錄（vendor / hybrid）": "Vendor Directory (vendor / hybrid)",
+    "橋接檔路徑（bridge / hybrid）": "Bridge File Path (bridge / hybrid)",
+    "自動納入相依模組": "Include dependencies automatically",
+    "保留既有橋接檔（若已存在則不覆寫）": "Preserve existing bridge file",
+    "2. 勾選要接入的模組": "2. Select Modules",
+    "純函式精選": "Pure Utils",
+    "核心 Base": "Core Base",
+    "進階：自訂檔案路徑映射（path_map JSON）": "Advanced: Custom path mapping (path_map JSON)",
+    "複製呼叫片段": "Copy Bridge Snippet",
+    "預覽差異並套用": "Preview Diff & Apply",
+    "跨專案版本與同步總覽": "Cross-Repo Version & Sync Overview",
+    "掃描全部專案": "Scan All Repos",
+    "預覽批次差異": "Preview Batch Diff",
+    "一鍵同步全部": "Sync All",
+    "動態橋接呼叫範例": "Dynamic Bridge Usage Example",
+    "複製程式碼": "Copy Code",
+    "此專案的共用函式庫備份（.azu-backups/shared_lib_*）": "Shared Library Backups (.azu-backups/shared_lib_*)",
+    "Python 核心": "Python Core",
+    "建置與快取": "Build & Cache",
+    "文字與 Markdown": "Text & Markdown",
+    "前端 JS／CSS": "Frontend JS/CSS",
+    "獨立檢核與媒體工具": "Guard & Media Tools",
+    "瀏覽跨專案通用 Python／JS 函式模組，支援單檔／ZIP 下載、動態橋接與差異更新。": "Browse cross-repo Python/JS modules with single-file/ZIP download, dynamic bridge, and diff-gated sync.",
+    "可勾選多個模組打包 ZIP，或直接下載薄橋接檔進行動態調用。": "Select modules to export a ZIP bundle, or download azu_bridge.py for dynamic loading.",
+    "已選 0 個模組": "0 modules selected",
+    "支援既有工具目錄透過 path_map 對應，不必強制改名為 tools/_azu_base/": "Map existing folders via path_map without renaming to tools/_azu_base/.",
+    "輸入或選擇目標專案根目錄...": "Enter or browse target project root...",
+    "僅寫入薄橋接檔 azu_bridge.py，執行期隔離載入本機 azu-workflows，零重複程式碼。": "Writes only azu_bridge.py and loads local azu-workflows modules in isolation with zero duplicated files.",
+    "將所選模組與 manifest.json 複製到目標專案，可完全離線與獨立 CI 運作。": "Copies selected modules and manifest.json into the project for fully offline and standalone CI usage.",
+    "同時保留橋接檔與落地備援檔：本機優先調用新版，無相鄰 repo 時自動降級。": "Keeps both bridge and vendored fallback copies: loads latest local repo first and degrades cleanly offline.",
+    "全選": "Select All",
+    "清空": "Clear",
+    "格式為 {\"來源檔名\": \"目標相對路徑\"}，例如 {\"markdown.js\": \"tools/common/assets/markdown.js\"}。": "Format: {\"source_file\": \"target/rel/path\"}, e.g. {\"markdown.js\": \"tools/common/assets/markdown.js\"}.",
+    "套用結果": "Apply Result",
+    "請先掃描目標專案。": "Inspect a target project first.",
+    "預覽並批次同步": "Preview & Sync All",
+    "批次同步會保留各專案既有的 packs 與 path_map，並自動略過純 bridge 動態橋接專案。": "Batch sync preserves each project's packs and path_map, and skips pure bridge repositories.",
+    "模式": "Mode",
+    "目前版號": "Current Version",
+    "本地修改": "Local Edits",
+    "瀏覽": "Browse",
+    "切換主題": "Toggle Theme",
+    "沒有符合篩選條件的共用模組。": "No shared modules match the current filter.",
+    "尚無共用函式庫備份紀錄。": "No Shared Library backups found.",
+    "正在掃描所有追蹤專案...": "Scanning all tracked repositories...",
+    "尚未在 Workflow 安裝精靈中登錄任何追蹤專案。": "No tracked repositories registered in Workflow Setup Wizard yet.",
+    "目錄不存在": "Missing directory",
+    "尚未接入": "Not attached",
+    "設定": "Configure",
+    "前往 Release": "Open Release",
+    "移除取消勾選的舊追蹤檔（先自動備份）": "Remove deselected legacy tracked files (auto-backup first)",
+    "日誌與追蹤": "Logs & Tracking",
+    "編輯發版日誌與管理版本追蹤項目": "Edit release logs and manage tracked version items",
+    "版本中繼資料": "Metadata",
+    "隱藏草稿": "Hidden Draft",
+    "展開": "Expand",
+    "插入或跳轉至預設 ## H2 小節": "Insert or jump to a preset ## H2 section",
+    "插入狀態標籤（積木檢視會取代首行 H1 標籤）": "Insert status tag (replaces H1 tag in Block View)",
+    "自訂小節…": "Custom Sections…",
+    "整理 H2": "Sort H2",
+    "尚無 H2 分類小節，請從上方「## 插入小節」清單選擇新增。": "No H2 sections yet. Choose one from the \"## Insert Section\" menu above.",
+    "[封存]": "[Archived]",
+    "(尚無本機日誌)": "(No local logs)",
+    "專案資料夾、快照與 .bat 工具動作": "Project folder, snapshot, and .bat actions",
+    "前往版本追蹤側欄產出版本快照": "Open Tracking sidebar to write a version snapshot",
+    "產出版本快照…": "Write Snapshot…",
+    "版本快照 (tool_versions.json)": "Snapshot (tool_versions.json)",
+    "版本追蹤怎麼用？（點此展開）": "How does version tracking work? (expand)",
+    "發版前點上方「產出快照」，即會寫入": "Before releasing, click Write Snapshot above to update",
+    "獨立模式：Embed／Workflow 請從 Hub 開啟": "Standalone mode: open via Hub for Embed & Workflow",
+    "以 Hub 啟動即可使用 Embed Studio 與 Workflow 設定": "Launch via Hub to use Embed Studio and Workflow Setup",
+    "收合或展開左側日誌清單（Ctrl+Shift+B）": "Collapse or expand left sidebar (Ctrl+Shift+B)",
+    "收合或展開右側預覽區（Ctrl+\\，拖曳中間分隔線可調寬）": "Collapse or expand right preview (Ctrl+\\, drag divider to resize)",
+    "改名版本與複製全文": "Rename version & copy markdown",
+    "重命名目前版本": "Rename current version",
+    "改名": "Rename",
+    "拖曳調整 H2 小節順序": "Drag to reorder H2 section",
+    "將條目拖放至此，或在下方輸入新增": "Drop items here or type below to add",
+    "獨立模式不支援此分頁，請從 Hub 開啟以使用 Embed Studio 與 Workflow 設定": "Unavailable in standalone mode. Launch via Hub to use Embed Studio and Workflow Setup.",
+    "目前預覽專案": "Previewed repository",
+    "搜尋版本號...": "Filter versions...",
+    "活躍版本": "Active Versions",
+    "封存區": "Archived",
+    "無符合版本": "No matching versions",
+    "封存": "Archived",
+    "目前預覽套用全域預設": "Preview uses global defaults",
+    "此專案已有覆寫 → 切換編輯": "Override active → Edit repo",
+    "預覽與編輯對象不同 → 切換至預覽專案": "Editing another scope → Switch to previewed",
+    "UI 元件預覽…": "UI Component Kit…",
+    "Azu UI 元件預覽": "Azu UI Component Kit",
+    "測試提示": "Test Toast",
+    "開啟彈窗": "Open Modal",
+    "色彩與階層 Tokens": "Color & Elevation Tokens",
+    "按鈕與徽章": "Buttons & Badges",
+    "主要按鈕": "Primary",
+    "次要按鈕": "Secondary",
+    "危險操作": "Danger",
+    "幽靈": "Ghost",
+    "停用": "Disabled",
+    "已選篩選": "Active Filter",
+    "一般標籤": "Default Chip",
+    "輸入框、勾選與開關": "Inputs, Checkboxes & Switches",
+    "標準文字框與自動長高輸入列": "Standard Input & Auto-Resize Input Box",
+    "輸入內容自動調整高度...": "Type to auto-resize...",
+    "支援狀態發光圖示與字數顯示": "Supports status glow icon and character counter",
+    "標準勾選": "Checkbox",
+    "膠囊切換": "Toggle Pill",
+    "滑動開關": "Switch",
+    "頁籤、下拉選單與可搜尋清單": "Tabs, Menus & Searchable Picker",
+    "操作選單 ▾": "Actions ▾",
+    "新增項目": "Add Item",
+    "複製內容": "Copy Content",
+    "可收合區塊與提示條": "Collapsible Panels & Banners",
+    "成功：所有共用樣式已由 base_ui.css 統一提供。": "OK: shared styles are served centrally from base_ui.css.",
+    "提醒：切到淺色主題也能維持一致對比。": "Note: contrast stays consistent in light theme.",
+    "可收合設定面板": "Collapsible Settings Panel",
+    "2 選項": "2 options",
+    "展開內容自動套用統一邊框與內距。": "Expanded body inherits unified borders and padding.",
+    "側欄分割、拖曳分隔線與積木卡片": "Sidebar Split, Splitter & Block Cards",
+    "清單": "List",
+    "追蹤": "Tracking",
+    "側欄獨立捲動區": "Independent sidebar scroll area",
+    "拖曳調整寬度": "Drag to resize",
+    "標準化積木卡片與拖放區樣式": "Standardized block card and drop-zone styles",
+    "可排序資料表格": "Sortable Data Table",
+    "元件類別": "Component Class",
+    "所屬層級": "CSS Layer",
+    "標準彈窗範例": "Standard Modal Sample",
+    "標準 Toast 提示運作正常": "Standard toast notification works",
+    "(無項目)": "(No items)",
+    "無符合項目": "No matching items",
+    "搜尋...": "Search...",
+    "共用的": "Shared",
+    "與": "and",
+    "自動適配深／淺色主題與焦點層級。": "automatically adapt to dark/light themes and modal layering.",
+    "從目標專案讀取 .repo_guard.json": "Load .repo_guard.json from the target repository",
+    "儲存為目標專案 .repo_guard.json（本機與 CI 共用）": "Save as target repository .repo_guard.json (shared by local & CI)",
+    "已設定的禁用檔名規則": "Configured forbidden filename patterns",
+    "支援萬用字元": "Supports wildcards",
+    "（不分大小寫）：檔名如": "(case-insensitive): filename like",
+    "；路徑如": "; path like",
+    "；資料夾前綴如": "; folder prefix like",
+    "修改禁用規則": "Edit forbidden pattern",
+    "選擇新日誌 Markdown 結構（Flat 單層或 Scoped 雙層分組）": "Choose Markdown layout for the new log (Flat single-level or Scoped dual-level)",
+    "單層 Flat": "Flat (Single)",
+    "雙層 Scoped": "Scoped (Dual)",
+    "已依標準順序整理各分組 H3 小節": "Sorted H3 subsections across all scopes in canonical order",
+    "請輸入新分組 (Scope) 名稱：": "Enter new scope name:",
+    "已轉換為雙層 Scoped 分組格式": "Converted to dual-level Scoped format",
+    "每個 Scope 至少需保留 1 個 H3 小節以維持 Scoped 格式": "Each scope must keep at least one H3 subsection to preserve Scoped format",
+    "選填前言或 # [FEATURE] 本次更新摘要...": "Optional preamble or # [FEATURE] release summary...",
+    "新增一個 ## Scope 分組": "Add a new ## Scope group",
+    "+ 新增分組": "+ Add Scope",
+    "拖曳調整 Scope 分組順序": "Drag to reorder scope groups",
+    "Scope 名稱": "Scope name",
+    "頁籤名稱與條目數": "Tab label and item count",
+    "在此分組新增或跳轉至 ### 小節": "Insert or jump to a ### subsection in this scope",
+    "+ 小節…": "+ Section…",
+    "依標準順序整理此分組的 H3 小節": "Sort H3 subsections in this scope in canonical order",
+    "整理 H3": "Sort H3",
+    "刪除此 Scope 分組": "Delete this scope group",
+    "尚無 H2 分類小節，請從上方「## 插入小節」清單選擇新增，或建立雙層 Scoped 分組。": "No H2 category sections yet. Use the \"## Insert section\" menu above or create a dual-level Scoped group.",
+    "+ 新增分組 (Scope)": "+ Add Scope",
+    "將目前日誌升格為雙層 Scoped 分組格式": "Upgrade this log to dual-level Scoped format",
+    "新增 ## Scope 分組（雙層 Scoped Changelog 格式）": "Add a ## Scope group (dual-level Scoped Changelog format)",
+    "拖曳調整 H3 小節順序（可跨分組）": "Drag to reorder H3 subsection (supports cross-scope move)",
+    "刪除此 H3 小節": "Delete this H3 subsection",
+    "前端": "Frontend",
+    "工具與建置": "Tooling & Build",
+    "文件": "Docs",
+    "將各分組的 ### H3 小節依標準順序自動重排": "Sort ### H3 subsections across all scopes in canonical order",
+    "Hub 固定功能按鈕": "Hub pinned actions",
+    "完全展開": "Expand Full",
+    "收合高度": "Collapse Height",
+    "備份與還原": "Backups & Restore",
+    "預覽載入失敗": "Preview failed to load",
+    "無法預覽橫幅網址": "Banner URL preview unavailable",
+    "Release 資產與 .gitattributes 打包控管": "Release Assets & .gitattributes Bundle Control",
+    "附加 GitHub 自動產生 Notes": "Append GitHub auto-generated release notes",
+    "產生並上傳 SHA256SUMS.txt": "Generate and upload SHA256SUMS.txt",
+    "手動觸發支援指定 Tag 重建／補傳資產 (tag_override)": "Allow manual tag override to rebuild/re-upload assets (tag_override)",
+    "額外上傳資產 Glob (asset_files，逗號或換行分隔)": "Extra asset file globs (asset_files, comma or newline separated)",
+    "管理 .gitattributes 的 export-ignore 區塊（保留既有換行設定）": "Manage .gitattributes export-ignore block (preserves existing EOL rules)",
+    "載入現有規則": "Load existing rules",
+    "export-ignore 排除路徑（一行一個）": "export-ignore excluded paths (one per line)",
+    "產生 .release_bundle.json 自訂 Release ZIP 打包設定": "Generate .release_bundle.json for custom Release ZIP packaging",
+    "ZIP 檔名模板 (zip_name)": "ZIP filename template (zip_name)",
+    "包裝在頂層同名資料夾 (wrap_root_dir)": "Wrap inside top-level folder (wrap_root_dir)",
+    "自動寫入 version.json": "Auto-include version.json",
+    "包含路徑 (include_paths，留空表示全專案)": "Include paths (include_paths; blank = whole repo)",
+    "排除規則 (exclude_globs，一行一個)": "Exclude globs (exclude_globs, one per line)",
+    "依照上方規則模擬目標專案的匯出與排除檔案清單": "Simulate exported and excluded files on the target repository",
+    "預覽匯出／排除檔案": "Preview exported / excluded files",
+    "目標專案尚無 export-ignore 規則": "No export-ignore rules found in target .gitattributes",
+    "正在掃描專案檔案…": "Scanning repository files…",
+    "檢視排除清單": "View excluded files",
+    "檢視打包清單": "View bundled files",
+    "已達掃描上限，僅顯示部分結果": "Scan limit reached; partial preview shown",
+    "（無）": "(none)",
+    "thread_id（純數字，選填）": "thread_id (numeric, optional)",
+    "thread_name（論壇頻道標題，選填）": "thread_name (Forum thread title, optional)",
+    "silent_tags（靜音狀態標籤，逗號分隔）": "silent_tags (silent status tags, comma-separated)",
+    "預覽版分流至 PRERELEASE_DISCORD_WEBHOOK": "Route prereleases to PRERELEASE_DISCORD_WEBHOOK",
+    "強制靜音推播 (flags: 4096)": "Force silent notification (flags: 4096)",
+    "自動附加 Release 附檔清單、大小與下載連結": "Auto-attach Release asset list, sizes & download links",
+    "建置後在乾淨 venv 執行 smoke_import": "Run smoke_import in a clean venv after build",
+    "加入手動 TestPyPI 預覽發布工作": "Add manual TestPyPI preview publish job",
+    "僅建置與檢查，略過部署 (dry_run)": "Build and check only, skip deploy (dry_run)",
+    "輸出網站健康與大小摘要報告": "Write site health & size summary report",
+    "掃描圖片 EXIF／GPS (check_exif)": "Scan images for EXIF/GPS (check_exif)",
+    "EXIF 檢出視為失敗 (strict_exif)": "Fail on detected EXIF (strict_exif)",
+    "檢查大型未轉檔 WebP (check_webp)": "Check large un-converted WebP (check_webp)",
+    "超標圖片視為失敗 (strict_webp)": "Fail on oversized pending images (strict_webp)",
+    "webp_warn_kb（KiB 門檻，預設 500）": "webp_warn_kb (KiB threshold, default 500)",
+    "必要輸出檔 (required_site_files)": "Required output files (required_site_files)",
+    "部署成功後推播網址至 Discord": "Notify Discord with live URL after deploy",
+    "失敗告警至 ALERT_DISCORD_WEBHOOK": "Alert failures to ALERT_DISCORD_WEBHOOK",
+    "python_versions 矩陣（選填）": "python_versions matrix (optional)",
+    "os_list 矩陣（選填）": "os_list matrix (optional)",
+    "timeout_minutes（預設 10）": "timeout_minutes (default 10)",
+    "paths-ignore（逗號分隔，選填）": "paths-ignore (comma-separated, optional)",
+    "執行 ruff check 檢查 (run_ruff)": "Run ruff check linter (run_ruff)",
+    "執行 pip-audit 漏洞掃描": "Run pip-audit vulnerability scan",
+    "CI 失敗告警至 ALERT_DISCORD_WEBHOOK": "Alert CI failures to ALERT_DISCORD_WEBHOOK",
+    "內建打包腳本": "Built-in bundle script",
+    "檢視參考規則": "View reference rules",
+    "隱藏參考規則": "Hide reference rules",
+    "參考預覽": "Reference preview",
+    "自動啟用": "Auto-enabled",
+    "尚未設定任何 Release 資產（asset_files 或 .release_bundle.json），CI 將略過 SHA256SUMS.txt。": "No Release assets configured (asset_files or .release_bundle.json); CI will skip SHA256SUMS.txt.",
+    "靜音推播 (flags: 4096)": "Silent (flags: 4096)",
+    "預覽版分流頻道": "Prerelease channel",
+    "已啟用預覽版雙頻道": "Dual-channel prerelease",
+    "已指定 thread_id，Discord 將略過此欄": "Ignored when thread_id is set",
+    "檢查並寫入設定檔（含 .github/workflows/）": "Review & Write Config & Workflow Files",
+    "檢查並寫入專案設定檔": "Review & Write Project Config Files",
+    "大檔警告上限（MiB，留空或 0 停用）": "Large-file warning limit (MiB, blank or 0 to disable)",
+    "0（留空停用）": "0 (blank to disable)",
+    "留空與輸入 0 皆不限檔案大小": "Blank or 0 disables the file size limit",
+    "不限大小": "no size limit",
+    "內建媒體原圖檢查（含 _ori 變體）": "Built-in original media check (_ori variants)",
+    "啟用內建原圖變體規則（*_ori.*、*_ori_*.*、*_ori-*.*、*_ori[0-9]*.*），獨立於下方自訂規則": "Enable built-in original media variants (*_ori.*, *_ori_*.*, *_ori-*.*, *_ori[0-9]*.*), independent of custom rules below",
+    "預覽": "Preview",
+    "關閉預覽": "Close preview",
+    "開啟檔案位置": "Reveal in Explorer",
+    "在檔案總管中開啟位置": "Reveal file in OS file explorer",
+    "加入忽略路徑": "Add to ignore paths",
+    "將此檔案加入忽略路徑並重掃": "Add this file to ignore paths and rescan",
+    "安全內容預覽": "Safe content preview",
+    "安全內容預覽（密鑰自動打碼）": "Safe content preview (secrets auto-masked)",
+    "無法開啟檔案位置": "Failed to reveal file location",
+    "無法載入預覽": "Failed to load preview",
+    "載入失敗": "Failed to load",
+    "圖片檔案超過 2 MiB，略過內嵌縮圖預覽；請點擊下方「開啟檔案位置」檢視。": "Image exceeds 2 MiB; inline thumbnail skipped. Click \"Reveal in Explorer\" below to view.",
+    "圖片檔唯讀預覽": "Read-only image preview",
+    "此為二進位檔案，不顯示純文字內容；可點下方「開啟檔案位置」確認。": "Binary file — text preview unavailable. Click \"Reveal in Explorer\" below to inspect.",
+    "二進位檔摘要": "Binary file summary",
+    "已自動打碼遮罩": "Secrets masked",
+    "（空檔案）": "(empty file)",
+    "關閉此工具分頁（不關閉 Hub）": "Close this tool tab (keeps Hub running)",
+    "分頁操作": "Tab actions",
+    "關閉此分頁": "Close this tab",
+    "關閉其他分頁": "Close other tabs",
+    "輸入編號、工具名稱、指令或指南關鍵字…": "Type number, tool name, command, or guide keyword…",
+    "Tab 切換焦點 · ↑↓ 移動 · Enter／Space 收合或開啟 · ←→ 展開收合 · Esc 關閉": "Tab: focus · ↑↓: move · Enter/Space: toggle or open · ←→: collapse/expand · Esc: close",
+    "自訂工具順序與顯示…": "Customize Tools & Order…",
+    "自訂工具順序與顯示": "Customize Tools & Order",
+    "恢復預設（本地優先）": "Reset Default (Local First)",
+    "儲存設定": "Save Layout",
+    "本地工具": "Local Tool",
+    "共用工具": "Shared Tool",
+    "已儲存工具順序與顯示設定至 hub_config.json": "Saved tool order & visibility to hub_config.json",
+    "已恢復預設工具順序（本地優先）": "Reset to default tool order (Local First)",
+    "儲存工具設定失敗": "Failed to save tool layout",
+    "取消": "Cancel",
+    "勾選要顯示的工具並可拖曳或使用上下箭頭調整順序，儲存後寫入 hub_config.json。": "Check tools to show and drag or use arrows to reorder; saves directly to hub_config.json."
   },
   "zh_to_en_patterns": [
     [
@@ -1387,6 +2168,498 @@
     [
       "^已修復\\s*(\\d+)\\s*個檔案（備份於\\s*(.+?)）$",
       "Fixed $1 file(s) (backup: $2)"
+    ],
+    [
+      "^確定要修復已勾選的\\s*(\\d+)\\s*個檔案嗎？（會自動備份至 \\.azu-backups/）$",
+      "Fix $1 selected file(s)? (Automatic backup to .azu-backups/)"
+    ],
+    [
+      "^永久刪除已勾選\\s*\\((\\d+)\\)$",
+      "Delete Selected Permanently ($1)"
+    ],
+    [
+      "^共\\s*(\\d+)\\s*筆備份（合計\\s*(.+?)）$",
+      "$1 backup(s) (total $2)"
+    ],
+    [
+      "^已永久刪除\\s*(\\d+)\\s*筆備份（釋放\\s*(.+?)）$",
+      "Permanently deleted $1 backup(s) (freed $2)"
+    ],
+    [
+      "^警告：即將永久刪除\\s*(\\d+)\\s*筆備份（共\\s*(.+?)）。\\n檔案會直接從硬碟移除，不會進入資源回收筒且無法復原！\\n確定要繼續嗎？$",
+      "Warning: Permanently delete $1 backup(s) ($2)?\nFiles will be removed directly from disk (not sent to Recycle Bin) and cannot be undone!"
+    ],
+    [
+      "^移至回收筒\\s*\\((\\d+)\\)$",
+      "Move to Recycle Bin ($1)"
+    ],
+    [
+      "^警告：確定要將\\s*(\\d+)\\s*筆備份（共\\s*(.+?)）移至 Windows 資源回收筒嗎？$",
+      "Warning: Move $1 backup(s) ($2) to the Windows Recycle Bin?"
+    ],
+    [
+      "^警告：即將永久刪除\\s*(\\d+)\\s*筆備份（共\\s*(.+?)），不會進入資源回收筒且無法復原！確定要繼續嗎？$",
+      "Warning: Permanently delete $1 backup(s) ($2)? Files bypass the Recycle Bin and cannot be undone!"
+    ],
+    [
+      "^已將\\s*(\\d+)\\s*筆備份移至資源回收筒（(.+?)）$",
+      "Moved $1 backup(s) to Recycle Bin ($2)"
+    ],
+    [
+      "^已套用預設色盤：(.+)$",
+      "Applied preset palette: $1"
+    ],
+    [
+      "^已套用 (\\d+) 個主題變數$",
+      "Applied $1 theme token(s)"
+    ],
+    [
+      "^(\\d+) 未提交$",
+      "$1 dirty"
+    ],
+    [
+      "^有 (\\d+) 個尚未提交的本機變更檔$",
+      "$1 uncommitted local file change(s)"
+    ],
+    [
+      "^已帶入 (\\d+) 筆 commit 草稿（已自動依 Conventional Commits 分類）$",
+      "Imported $1 commit(s) grouped by Conventional Commits"
+    ],
+    [
+      "^已切換專案 Python 為 (.+?)，正在重新執行…$",
+      "Switched project Python to $1, re-running…"
+    ],
+    [
+      "^切換失敗：(.+)$",
+      "Switch failed: $1"
+    ],
+    [
+      "^任務「(.+?)」因缺少必要套件而中止(.*?)。可以直接安裝到目前環境，或切換成下方本機已裝好套件的 Python 版本。$",
+      "Task \"$1\" stopped due to missing required packages$2. Install into the current environment or switch to another local Python version below."
+    ],
+    [
+      "^啟動 pip 安裝：(.+?) \\.\\.\\.(?:\\\\n|\\n)?$",
+      "Starting pip install: $1 ...\n"
+    ],
+    [
+      "^安裝中 \\((.+?)s\\)…$",
+      "Installing ($1s)…"
+    ],
+    [
+      "^已安裝 (.+?)，正在重新執行任務…$",
+      "Installed $1, re-running task…"
+    ],
+    [
+      "^安裝失敗：(.+)$",
+      "Install failed: $1"
+    ],
+    [
+      "^共用底座 tools/_azu_base/ 已是最新版（(.*?)）$",
+      "Shared base tools/_azu_base/ is up to date ($1)"
+    ],
+    [
+      "^偵測到 (.+?) 個底座檔案可更新，請開啟 Azu-Workflows Hub 更新。$",
+      "Detected $1 shared base file update(s); open Azu-Workflows Hub to update."
+    ],
+    [
+      "^共用底座更新審查（(.+?) -> (.+?)）$",
+      "Shared Base Update Review ($1 -> $2)"
+    ],
+    [
+      "^檢查底座更新失敗：(.+)$",
+      "Failed to check base updates: $1"
+    ],
+    [
+      "^開啟 Azu-Workflows Hub 失敗：(.+)$",
+      "Failed to open Azu-Workflows Hub: $1"
+    ],
+    [
+      "^發版前檢查（(.+?) 提醒 · (.+?) 通過）$",
+      "Preflight Check ($1 warnings · $2 passed)"
+    ],
+    [
+      "^已新增語言「(.+?)」（預設全留空，依 EN → ZH → JA 自動回退），按儲存即可寫入$",
+      "Added locale \"$1\" (blank by default; falls back EN → ZH → JA). Click Save to write."
+    ],
+    [
+      "^已啟用語系：(.+)$",
+      "Enabled locale: $1"
+    ],
+    [
+      "^已重新定位至 (.+)$",
+      "Relocated to $1"
+    ],
+    [
+      "^重新定位失敗：(.+)$",
+      "Relocation failed: $1"
+    ],
+    [
+      "^共用底座已是最新版本（(.+?)）$",
+      "Shared base is already up to date ($1)"
+    ],
+    [
+      "^同步更新共用底座 tools/_azu_base/（(.+?) -> (.+?)）$",
+      "Sync shared base tools/_azu_base/ ($1 -> $2)"
+    ],
+    [
+      "^JSON 格式錯誤：(.+)$",
+      "Invalid JSON: $1"
+    ],
+    [
+      "^轉換已勾選 \\((.+?)\\)$",
+      "Convert Selected ($1)"
+    ],
+    [
+      "^共 (.+?) 張$",
+      "Total: $1"
+    ],
+    [
+      "^待轉檔 (.+?)$",
+      "Pending: $1"
+    ],
+    [
+      "^已有 WebP (.+?)$",
+      "Exists: $1"
+    ],
+    [
+      "^已排除 (.+?)$",
+      "Ignored: $1"
+    ],
+    [
+      "^原圖總計 (.+?)$",
+      "Source total: $1"
+    ],
+    [
+      "^確定要轉換 (.+?) 張圖片為 WebP 嗎？(.*)$",
+      "Convert $1 image(s) to WebP?$2"
+    ],
+    [
+      "^轉檔完成：成功 (.+?) 張，失敗 (.+?) 張$",
+      "Conversion finished: $1 succeeded, $2 failed"
+    ],
+    [
+      "^轉檔完成：新增 (.+?)、複寫 (.+?)、略過 (.+?)（(.+?)s）$",
+      "Done: $1 converted, $2 overwritten, $3 skipped ($4s)"
+    ],
+    [
+      "^左上：\\((.+?), (.+?)\\)\\s+中心：\\((.+?), (.+?)\\)\\n裁切：(.+?) × (.+?) px$",
+      "Top-left: ($1, $2)  Center: ($3, $4)\nCrop: $5 × $6 px"
+    ],
+    [
+      "^已匯入設定檔 (.+?)。$",
+      "Imported preset file $1."
+    ],
+    [
+      "^已套用 (.+?)×(.+?) px（因比例不同，已切換為「填滿＋裁切」模式）。$",
+      "Applied $1×$2 px (switched to \"Cover — fill & crop\" due to aspect mismatch)."
+    ],
+    [
+      "^已將裁切區長寬比對齊至 (.+?):(.+?)。$",
+      "Aligned crop aspect ratio to $1:$2."
+    ],
+    [
+      "^所選格式不受支援，已改用 (.+?)。$",
+      "Selected format unsupported; switched to $1."
+    ],
+    [
+      "^裁切：未啟用（(.+?) × (.+?) px）$",
+      "Crop: off ($1 × $2 px)"
+    ],
+    [
+      "^請輸入有效的(.+?)。$",
+      "Please enter a valid $1."
+    ],
+    [
+      "^超出原圖區域將留白；有效原圖區域為 (.+?) × (.+?) px。$",
+      "Overflow area will be padded; valid source area is $1 × $2 px."
+    ],
+    [
+      "^輸出：(.+?) × (.+?) px（1:1 原像素）$",
+      "Output: $1 × $2 px (1:1 native)"
+    ],
+    [
+      "^輸出：(.+?) × (.+?) px（(.+?)）$",
+      "Output: $1 × $2 px ($3)"
+    ],
+    [
+      "^清理已勾選 EXIF \\((.+?)\\)$",
+      "Strip Selected EXIF ($1)"
+    ],
+    [
+      "^有簽章：(.+?)$",
+      "Signed: $1"
+    ],
+    [
+      "^無簽章：(.+?)$",
+      "Unsigned: $1"
+    ],
+    [
+      "^確定要清理 (.+?) 張圖片的中繼資料嗎？(.*?)清理前會自動備份至 \\.azu-backups/。$",
+      "Strip metadata from $1 image(s)?$2Originals are backed up to .azu-backups/ first."
+    ],
+    [
+      "^略過 (.+?) 張唯讀／動態圖片，未修改任何檔案$",
+      "Skipped $1 read-only/animated image(s); no files modified"
+    ],
+    [
+      "^已清理 (.+?) 張（略過 (.+?) 張唯讀／動態圖，已備份至 (.+?)）$",
+      "Stripped $1 image(s) (skipped $2 read-only/animated; backup: $3)"
+    ],
+    [
+      "^已新增\\s*(\\d+)\\s*條禁用規則$",
+      "Added $1 forbidden pattern(s)"
+    ],
+    [
+      "^已複製\\s*(\\d+)\\s*條\\s*\\.gitignore\\s*規則$",
+      "Copied $1 .gitignore rule(s)"
+    ],
+    [
+      "^掃描完成：(\\d+)\\s*檔，錯誤\\s*(\\d+)、警告\\s*(\\d+)$",
+      "Scan complete: $1 file(s), $2 error(s), $3 warning(s)"
+    ],
+    [
+      "^模式：(.+)$",
+      "Mode: $1"
+    ],
+    [
+      "^已掃描：(\\d+)$",
+      "Scanned: $1"
+    ],
+    [
+      "^已忽略：(\\d+)$",
+      "Ignored: $1"
+    ],
+    [
+      "^自訂禁用規則：(\\d+)$",
+      "Custom rules: $1"
+    ],
+    [
+      "^已寫入 (\\d+) 條規則至 \\.gitignore（已自動備份）$",
+      "Wrote $1 rule(s) to .gitignore (backup created)"
+    ],
+    [
+      "^已寫入 (\\d+) 條規則至 \\.gitignore$",
+      "Wrote $1 rule(s) to .gitignore"
+    ],
+    [
+      "^確定要新增 (\\d+) 條規則至 \\.gitignore 嗎？$",
+      "Add $1 rule(s) to .gitignore?"
+    ],
+    [
+      "^已複製 (\\d+) 個檔案的 git rm --cached 指令（僅取消追蹤，不刪除本機檔案）$",
+      "Copied git rm --cached for $1 file(s) (untracks only, keeps local files)"
+    ],
+    [
+      "^發現新版本 ([^\\s（]+)（目前 ([^）]+)）$",
+      "New release available: $1 (current $2)"
+    ],
+    [
+      "^發現新版本 (.+)$",
+      "New release available: $1"
+    ],
+    [
+      "^目前已是最新版本 (.+)$",
+      "Up to date ($1)"
+    ],
+    [
+      "^已是最新版本（(.+)）$",
+      "Up to date ($1)"
+    ],
+    [
+      "^目前為開發版本 ([^\\s（]+)（最新正式版 ([^）]+)）$",
+      "Development build $1 (latest release $2)"
+    ],
+    [
+      "^目前版本 ([^\\s]+) 高於最新正式版 (.+)$",
+      "Current version $1 is ahead of latest release $2"
+    ],
+    [
+      "^檢查更新失敗：(.+)$",
+      "Update check failed: $1"
+    ],
+    [
+      "^下載 (.+)$",
+      "Download $1"
+    ],
+    [
+      "^(.+) 尚未發布任何 GitHub Release（目前 ([^）]+)）。$",
+      "$1 has no published GitHub Release yet (current $2)."
+    ],
+    [
+      "^(.+) · 有新版 (.+)$",
+      "$1 · Update $2"
+    ],
+    [
+      "^（目前 (.+)）$",
+      " (current $1)"
+    ],
+    [
+      "^發現新版本 ([^\\s（]+)（點擊查看）$",
+      "New release available: $1 (click to inspect)"
+    ],
+    [
+      "^目前 ([^\\s]+) ／ 最新 (.+)$",
+      "Current $1 / Latest $2"
+    ],
+    [
+      "^(\\d+) 條規則$",
+      "$1 rule(s)"
+    ],
+    [
+      "^已選 (\\d+) 個模組$",
+      "$1 module(s) selected"
+    ],
+    [
+      "^可更新 (\\d+) 檔$",
+      "$1 file(s) to update"
+    ],
+    [
+      "^(\\d+) 檔$",
+      "$1 file(s)"
+    ],
+    [
+      "^\\((\\d+) 檔\\)$",
+      "($1 file(s))"
+    ],
+    [
+      "^有 (\\d+) 檔可更新（(.+) -> (.+)）$",
+      "$1 file(s) to update ($2 -> $3)"
+    ],
+    [
+      "^已是最新（(.+)）$",
+      "Up to date ($1)"
+    ],
+    [
+      "^目前為動態橋接模式（bridge）$",
+      "Dynamic bridge mode (bridge)"
+    ],
+    [
+      "^動態橋接呼叫範例：(.+)$",
+      "Dynamic Bridge Usage Example: $1"
+    ],
+    [
+      "^已更新 (\\d+) 個檔案$",
+      "Updated $1 file(s)"
+    ],
+    [
+      "^已更新 (\\d+) 個檔案，移除 (\\d+) 個舊檔$",
+      "Updated $1 file(s), removed $2 legacy file(s)"
+    ],
+    [
+      "^還原完成（(\\d+) 檔）$",
+      "Restored $1 file(s)"
+    ],
+    [
+      "^批次同步完成：更新 (\\d+) 個專案$",
+      "Batch sync complete: updated $1 repo(s)"
+    ],
+    [
+      "^還原備份：(.+)$",
+      "Restore backup: $1"
+    ],
+    [
+      "^(.+)\\s+\\[封存\\]$",
+      "$1 [Archived]"
+    ],
+    [
+      "^## 插入小節 \\((\\d+)\\) ▾$",
+      "## Sections ($1) ▾"
+    ],
+    [
+      "^自訂此專案：(.+)（可更改）$",
+      "Custom for $1 (Editable)"
+    ],
+    [
+      "^(\\d+) 個小節 · (\\d+) 筆項目$",
+      "$1 sections · $2 items"
+    ],
+    [
+      "^已選擇\\s+(.+)$",
+      "Selected $1"
+    ],
+    [
+      "^移除\\s+(.+)$",
+      "Remove $1"
+    ],
+    [
+      "^已新增分組「(.+)」$",
+      "Added scope \"$1\""
+    ],
+    [
+      "^已整理「(.+)」的 H3 小節$",
+      "Sorted H3 subsections in \"$1\""
+    ],
+    [
+      "^刪除「(.+)」後分組數將少於 2 個並轉為單層 Flat，確定嗎？$",
+      "Deleting \"$1\" leaves fewer than 2 scopes and reverts to Flat mode. Continue?"
+    ],
+    [
+      "^確定刪除分組「(.+)」（含 (\\d+) 筆條目）？$",
+      "Delete scope \"$1\" ($2 items)?"
+    ],
+    [
+      "^(\\d+) 個分組 · (\\d+) 個小節 · (\\d+) 筆項目$",
+      "$1 scopes · $2 sections · $3 blocks"
+    ],
+    [
+      "^已載入 (\\d+) 條 export-ignore 規則$",
+      "Loaded $1 export-ignore rule(s)"
+    ],
+    [
+      "^已掃描 (\\d+) 檔$",
+      "Scanned $1 file(s)"
+    ],
+    [
+      "^保留 (\\d+) 檔$",
+      "Keep $1"
+    ],
+    [
+      "^排除 (\\d+) 檔$",
+      "Exclude $1"
+    ],
+    [
+      "^打包 (\\d+) 檔$",
+      "Pack $1"
+    ],
+    [
+      "^（僅顯示前 (\\d+) 筆）$",
+      "(showing first $1)"
+    ],
+    [
+      "^已託管 (\\d+) 條$",
+      "Managed ($1)"
+    ],
+    [
+      "^已自動帶入 (\\d+) 條規則$",
+      "Auto-imported $1 rule(s)"
+    ],
+    [
+      "^已自 (.+) 自動帶入參考規則（勾選上方即產生 \\.release_bundle\\.json）$",
+      "Auto-filled reference rules from $1 (check above to generate .release_bundle.json)"
+    ],
+    [
+      "^討論串 #(\\d+)$",
+      "Thread #$1"
+    ],
+    [
+      "^論壇標題：(.+)$",
+      "Forum title: $1"
+    ],
+    [
+      "^已在忽略路徑中：(.+)$",
+      "Already in ignore paths: $1"
+    ],
+    [
+      "^已將 (.+) 加入忽略路徑（點「儲存至專案」可寫入 \\.repo_guard\\.json）$",
+      "Added $1 to ignore paths (click \"Save to Repo\" to persist in .repo_guard.json)"
+    ],
+    [
+      "^顯示第 (\\d+) 行前後脈絡（單行誤報可在該行尾端加上 # (.+)）$",
+      "Showing context around line $1 (append # $2 to ignore a single line)"
+    ],
+    [
+      "^共 (\\d+) 行，顯示前 (\\d+) 行$",
+      "Total $1 line(s), showing first $2"
     ]
   ],
   "shared_ui_ja": {
@@ -1412,6 +2685,1037 @@
     "status_modified": "変更",
     "status_deleted": "削除",
     "status_unchanged": "変更なし",
-    "diffSubtitle": "{count} ファイルに変更 (+{added} / -{removed})。キャンセルすると一時保存を維持します"
+    "diffSubtitle": "{count} ファイルに変更 (+{added} / -{removed})。キャンセルすると一時保存を維持します",
+    "guideToc": "目次",
+    "disconnectRetryFailed": "ローカルサーバーにまだ接続できません。準備ができたら再試行してください。",
+    "closeTool": "ツールを閉じる",
+    "closeToolTitle": "このツールタブを閉じる（Hub は終了しません）",
+    "toggleTheme": "テーマ切替"
+  },
+  "wizard_messages": {
+    "zh-TW": {
+      "no_wf": "請至少勾選一個 Workflow。",
+      "pkg_req": "啟用 PyPI 發布時，package_name 為必填。",
+      "pkg_invalid": "package_name '{pkg}' 必須是合法的 Python 模組名稱（僅限英數底線，不可含連字號或空白）。",
+      "branch_req": "啟用 GitHub Pages 時，deploy_branch 不可為空。",
+      "pubdir_req": "啟用 GitHub Pages 時，publish_dir 不可為空。",
+      "logsdir_req": "啟用 Log Release 時，logs_dir 不可為空。",
+      "url_invalid": "{field} 必須為 http:// 或 https:// 開頭的完整網址。",
+      "role_invalid": "mention_role_id 必須為 15–22 碼純數字 Discord Role ID。",
+      "dir_empty": "請先選擇或輸入目標專案資料夾路徑。",
+      "dir_missing": "找不到資料夾：{path}",
+      "not_git": "此資料夾不含 .git 目錄，請確認是否選到正確的專案根目錄。",
+      "obsolete_wf": "偵測到重複的舊版工作流（{files}），勾選覆寫後將自動備份並移除，改由統一的 release.yml 執行。",
+      "dir_invalid": "目標資料夾無效。",
+      "owner_repo_invalid": "owner_repo 格式須為 owner/repo（例如 AZUSTOCK/azu-workflows）。",
+      "dialog_title": "選擇要套用 Workflow 的目標專案資料夾",
+      "thread_invalid": "thread_id 必須為 15–22 位純數字的 Discord Thread ID。",
+      "timeout_invalid": "timeout_minutes 必須為 1 到 360 之間的整數。",
+      "webp_kb_invalid": "webp_warn_kb 必須為正整數（KiB）。"
+    },
+    "ja": {
+      "no_wf": "少なくとも1つのワークフローを選択してください。",
+      "pkg_req": "PyPI 公開を有効にする場合、package_name は必須です。",
+      "pkg_invalid": "package_name '{pkg}' は有効な Python モジュール名（英数字とアンダースコアのみ）にしてください。",
+      "branch_req": "GitHub Pages を有効にする場合、deploy_branch は空にできません。",
+      "pubdir_req": "GitHub Pages を有効にする場合、publish_dir は空にできません。",
+      "logsdir_req": "Log Release を有効にする場合、logs_dir は空にできません。",
+      "url_invalid": "{field} は http:// または https:// で始まる完全な URL を入力してください。",
+      "role_invalid": "mention_role_id は 15〜22 桁の数字の Discord Role ID を入力してください。",
+      "dir_empty": "対象リポジトリのフォルダを選択または入力してください。",
+      "dir_missing": "フォルダが見つかりません：{path}",
+      "not_git": "このフォルダに .git が見つかりません。リポジトリのルートか確認してください。",
+      "obsolete_wf": "重複する旧ワークフロー（{files}）を検出しました。上書き時にバックアップして削除し、統合 release.yml に移行します。",
+      "dir_invalid": "対象フォルダが無効です。",
+      "owner_repo_invalid": "owner_repo は owner/repo 形式で指定してください（例: AZUSTOCK/azu-workflows）。",
+      "dialog_title": "ワークフローを適用する対象リポジトリを選択",
+      "thread_invalid": "thread_id は 15〜22 桁の数字の Discord Thread ID を指定してください。",
+      "timeout_invalid": "timeout_minutes は 1〜360 の整数で指定してください。",
+      "webp_kb_invalid": "webp_warn_kb は正の整数（KiB）で指定してください。"
+    }
+  },
+  "shared_lib_messages": [
+    [
+      "共用函式庫",
+      "Shared Library",
+      "共有ライブラリ"
+    ],
+    [
+      "重新整理",
+      "Refresh",
+      "再読み込み"
+    ],
+    [
+      "檢查遠端新版",
+      "Check Remote Release",
+      "リモート最新版を確認"
+    ],
+    [
+      "切換主題",
+      "Toggle Theme",
+      "テーマ切替"
+    ],
+    [
+      "函式庫目錄",
+      "Catalog",
+      "カタログ"
+    ],
+    [
+      "專案接入",
+      "Attach Project",
+      "プロジェクト導入"
+    ],
+    [
+      "更新總覽",
+      "Updates",
+      "更新一覧"
+    ],
+    [
+      "全部",
+      "All",
+      "すべて"
+    ],
+    [
+      "Python 核心",
+      "Python Core",
+      "Python コア"
+    ],
+    [
+      "建置與快取",
+      "Build & Cache",
+      "ビルド・キャッシュ"
+    ],
+    [
+      "文字與 Markdown",
+      "Text & Markdown",
+      "テキスト・Markdown"
+    ],
+    [
+      "Web Runtime",
+      "Web Runtime",
+      "Web ランタイム"
+    ],
+    [
+      "前端 JS／CSS",
+      "Frontend JS/CSS",
+      "フロントエンド JS/CSS"
+    ],
+    [
+      "獨立檢核與媒體工具",
+      "Utility Tools",
+      "検証・メディアツール"
+    ],
+    [
+      "搜尋模組名稱、檔名或函式...",
+      "Search module name, file, or symbol...",
+      "モジュール名・ファイル名・関数で検索..."
+    ],
+    [
+      "下載含相依模組",
+      "Include dependencies",
+      "依存モジュールを含める"
+    ],
+    [
+      "已選 0 個模組",
+      "0 module(s) selected",
+      "0 個のモジュールを選択中"
+    ],
+    [
+      "可勾選多個模組打包 ZIP，或直接下載薄橋接檔進行動態調用。",
+      "Select modules to export a ZIP bundle, or download azu_bridge.py for dynamic loading.",
+      "モジュールを選択して ZIP で書き出すか、azu_bridge.py をダウンロードして動的に呼び出します。"
+    ],
+    [
+      "下載 ZIP",
+      "Download ZIP",
+      "ZIP をダウンロード"
+    ],
+    [
+      "下載 azu_bridge.py",
+      "Download azu_bridge.py",
+      "azu_bridge.py をダウンロード"
+    ],
+    [
+      "查看呼叫片段",
+      "View Bridge Snippet",
+      "呼び出し例を見る"
+    ],
+    [
+      "清空",
+      "Clear",
+      "クリア"
+    ],
+    [
+      "沒有符合篩選條件的共用模組。",
+      "No shared modules match the current filter.",
+      "条件に一致する共有モジュールがありません。"
+    ],
+    [
+      "可用",
+      "Available",
+      "利用可能"
+    ],
+    [
+      "部分檔案",
+      "Partial",
+      "一部のみ"
+    ],
+    [
+      "未隨附",
+      "Not Bundled",
+      "未同梱"
+    ],
+    [
+      "缺檔",
+      "missing",
+      "欠落"
+    ],
+    [
+      "下載單檔",
+      "Download File",
+      "単体ダウンロード"
+    ],
+    [
+      "橋接片段",
+      "Bridge Snippet",
+      "ブリッジ例"
+    ],
+    [
+      "收合 API",
+      "Hide API",
+      "API を閉じる"
+    ],
+    [
+      "目標專案",
+      "Target Project",
+      "対象プロジェクト"
+    ],
+    [
+      "支援既有工具目錄透過 path_map 對應，不必強制改名為 tools/_azu_base/。",
+      "Map existing folders via path_map without renaming to tools/_azu_base/.",
+      "path_map で既存フォルダに対応付けでき、tools/_azu_base/ への改名は不要です。"
+    ],
+    [
+      "輸入或選擇目標專案根目錄...",
+      "Enter or browse target project root...",
+      "対象プロジェクトのルートを入力または選択..."
+    ],
+    [
+      "瀏覽",
+      "Browse",
+      "参照"
+    ],
+    [
+      "掃描專案",
+      "Inspect Project",
+      "プロジェクトを診断"
+    ],
+    [
+      "1. 選擇取用模式",
+      "1. Select Consumption Mode",
+      "1. 利用モードを選択"
+    ],
+    [
+      "動態接口調用（bridge）",
+      "Dynamic Bridge (bridge)",
+      "動的ブリッジ（bridge）"
+    ],
+    [
+      "僅寫入薄橋接檔 azu_bridge.py，執行期隔離載入本機 azu-workflows，零重複程式碼。",
+      "Writes only azu_bridge.py and loads local azu-workflows modules in isolation with zero duplicated files.",
+      "azu_bridge.py のみを配置し、ローカルの azu-workflows を分離ロードします（重複コードなし）。"
+    ],
+    [
+      "直接載檔落地（vendor）",
+      "Direct Vendor Copy (vendor)",
+      "直接コピー配置（vendor）"
+    ],
+    [
+      "將所選模組與 manifest.json 複製到目標專案，可完全離線與獨立 CI 運作。",
+      "Copies selected modules and manifest.json into the project for fully offline and standalone CI usage.",
+      "選択モジュールと manifest.json をコピーし、完全オフライン・独立 CI で動作します。"
+    ],
+    [
+      "混合模式（hybrid）",
+      "Hybrid Mode (hybrid)",
+      "ハイブリッド（hybrid）"
+    ],
+    [
+      "同時保留橋接檔與落地備援檔：本機優先調用新版，無相鄰 repo 時自動降級。",
+      "Keeps both bridge and vendored fallback copies: loads latest local repo first and degrades cleanly offline.",
+      "ブリッジとローカル複製を併用し、ローカル優先で不在時は自動フォールバックします。"
+    ],
+    [
+      "落地目錄（vendor / hybrid）",
+      "Vendor Directory (vendor / hybrid)",
+      "配置ディレクトリ（vendor / hybrid）"
+    ],
+    [
+      "橋接檔路徑（bridge / hybrid）",
+      "Bridge File Path (bridge / hybrid)",
+      "ブリッジファイルパス（bridge / hybrid）"
+    ],
+    [
+      "自動納入相依模組",
+      "Include dependencies automatically",
+      "依存モジュールを自動で含める"
+    ],
+    [
+      "保留既有橋接檔",
+      "Preserve existing bridge file",
+      "既存のブリッジファイルを保持"
+    ],
+    [
+      "移除取消勾選的舊追蹤檔（先自動備份）",
+      "Remove deselected legacy tracked files (auto-backup first)",
+      "選択解除された旧追跡ファイルを削除（事前バックアップ）"
+    ],
+    [
+      "2. 勾選要接入的模組",
+      "2. Select Modules",
+      "2. 導入するモジュールを選択"
+    ],
+    [
+      "純函式精選",
+      "Pure Utils",
+      "純粋ユーティリティ"
+    ],
+    [
+      "核心 Base",
+      "Core Base",
+      "コアベース"
+    ],
+    [
+      "全選",
+      "Select All",
+      "すべて選択"
+    ],
+    [
+      "進階：自訂檔案路徑映射（path_map JSON）",
+      "Advanced: Custom path mapping (path_map JSON)",
+      "詳細設定: カスタムパス対応表（path_map JSON）"
+    ],
+    [
+      "格式為 {\"來源檔名\": \"目標相對路徑\"}，例如 {\"markdown.js\": \"tools/common/assets/markdown.js\"}。",
+      "Format: {\"source_file\": \"target/rel/path\"}, e.g. {\"markdown.js\": \"tools/common/assets/markdown.js\"}.",
+      "形式: {\"元ファイル名\": \"配置先相対パス\"}（例: {\"markdown.js\": \"tools/common/assets/markdown.js\"}）。"
+    ],
+    [
+      "複製呼叫片段",
+      "Copy Bridge Snippet",
+      "ブリッジ例をコピー"
+    ],
+    [
+      "預覽差異並套用",
+      "Preview Diff & Apply",
+      "差分をプレビューして適用"
+    ],
+    [
+      "套用結果",
+      "Apply Result",
+      "適用結果"
+    ],
+    [
+      "此專案的共用函式庫備份（.azu-backups/shared_lib_*）",
+      "Shared Library Backups (.azu-backups/shared_lib_*)",
+      "共有ライブラリ バックアップ（.azu-backups/shared_lib_*）"
+    ],
+    [
+      "請先掃描目標專案。",
+      "Inspect a target project first.",
+      "先に対象プロジェクトを診断してください。"
+    ],
+    [
+      "尚無共用函式庫備份紀錄。",
+      "No Shared Library backups found.",
+      "共有ライブラリのバックアップはありません。"
+    ],
+    [
+      "預覽還原",
+      "Preview Restore",
+      "復元プレビュー"
+    ],
+    [
+      "跨專案版本與同步總覽",
+      "Cross-Repo Version & Sync Overview",
+      "リポジトリ横断バージョン・同期一覧"
+    ],
+    [
+      "掃描全部專案",
+      "Scan All Repos",
+      "全リポジトリをスキャン"
+    ],
+    [
+      "預覽並批次同步",
+      "Preview & Sync All",
+      "プレビューして一括同期"
+    ],
+    [
+      "批次同步會保留各專案既有的 packs 與 path_map，並自動略過純 bridge 動態橋接專案。",
+      "Batch sync preserves each project's packs and path_map, and skips pure bridge repositories.",
+      "一括同期は各プロジェクトの packs と path_map を維持し、bridge 専用リポジトリを自動スキップします。"
+    ],
+    [
+      "專案",
+      "Project",
+      "プロジェクト"
+    ],
+    [
+      "模式",
+      "Mode",
+      "モード"
+    ],
+    [
+      "目前版號",
+      "Current Version",
+      "現在のバージョン"
+    ],
+    [
+      "狀態",
+      "Status",
+      "状態"
+    ],
+    [
+      "本地修改",
+      "Local Edits",
+      "ローカル変更"
+    ],
+    [
+      "操作",
+      "Actions",
+      "操作"
+    ],
+    [
+      "尚未掃描",
+      "Not scanned yet",
+      "未スキャン"
+    ],
+    [
+      "正在掃描所有追蹤專案...",
+      "Scanning all tracked repositories...",
+      "追跡中の全リポジトリをスキャン中..."
+    ],
+    [
+      "尚未在 Workflow 安裝精靈中登錄任何追蹤專案。",
+      "No tracked repositories registered in Workflow Setup Wizard yet.",
+      "Workflow セットアップウィザードに追跡リポジトリが登録されていません。"
+    ],
+    [
+      "最新",
+      "Up to date",
+      "最新"
+    ],
+    [
+      "目錄不存在",
+      "Missing directory",
+      "フォルダなし"
+    ],
+    [
+      "尚未接入",
+      "Not attached",
+      "未導入"
+    ],
+    [
+      "舊版（無 manifest）",
+      "Legacy (no manifest)",
+      "旧版（manifest なし）"
+    ],
+    [
+      "動態橋接",
+      "Dynamic bridge",
+      "動的ブリッジ"
+    ],
+    [
+      "設定",
+      "Configure",
+      "設定"
+    ],
+    [
+      "同步",
+      "Sync",
+      "同期"
+    ],
+    [
+      "前往 Release",
+      "Open Release",
+      "Release を開く"
+    ],
+    [
+      "動態橋接呼叫範例",
+      "Dynamic Bridge Usage Example",
+      "動的ブリッジ呼び出し例"
+    ],
+    [
+      "複製程式碼",
+      "Copy Code",
+      "コードをコピー"
+    ],
+    [
+      "已複製",
+      "Copied",
+      "コピー済み"
+    ],
+    [
+      "複製失敗",
+      "Copy failed",
+      "コピー失敗"
+    ],
+    [
+      "關閉",
+      "Close",
+      "閉じる"
+    ],
+    [
+      "取消",
+      "Cancel",
+      "キャンセル"
+    ],
+    [
+      "保留",
+      "kept",
+      "保持"
+    ],
+    [
+      "[本地已修改]",
+      "[Local Modified]",
+      "[ローカル変更あり]"
+    ],
+    [
+      "尚未接入共用函式庫",
+      "Not attached to Shared Library",
+      "共有ライブラリ未導入"
+    ],
+    [
+      "目前為動態橋接模式（bridge）",
+      "Dynamic bridge mode (bridge)",
+      "動的ブリッジモード（bridge）"
+    ],
+    [
+      "請先輸入或選擇目標專案目錄",
+      "Please enter or select a target project directory",
+      "対象プロジェクトのフォルダを入力または選択してください"
+    ],
+    [
+      "path_map 必須是 JSON 物件，例如 {\"markdown.js\": \"tools/common/assets/markdown.js\"}",
+      "path_map must be a JSON object, e.g. {\"markdown.js\": \"tools/common/assets/markdown.js\"}",
+      "path_map は JSON オブジェクトで指定してください（例: {\"markdown.js\": \"tools/common/assets/markdown.js\"}）"
+    ],
+    [
+      "產生呼叫片段失敗",
+      "Failed to generate snippet",
+      "呼び出し例の生成に失敗しました"
+    ],
+    [
+      "目前檔案內容與該備份完全相同。",
+      "Current files are already identical to this backup.",
+      "現在のファイルはこのバックアップと同一です。"
+    ],
+    [
+      "確認還原",
+      "Confirm Restore",
+      "復元を確定"
+    ],
+    [
+      "還原失敗",
+      "Restore failed",
+      "復元に失敗しました"
+    ],
+    [
+      "掃描專案失敗",
+      "Project inspection failed",
+      "プロジェクト診断に失敗しました"
+    ],
+    [
+      "目標專案已是最新，無需寫入檔案。",
+      "Target project is already up to date.",
+      "対象プロジェクトはすでに最新です。"
+    ],
+    [
+      "確認套用勾選更新（自動備份）",
+      "Apply Selected Updates (Auto Backup)",
+      "選択した更新を適用（自動バックアップ）"
+    ],
+    [
+      "確認套用（自動備份）",
+      "Apply Updates (Auto Backup)",
+      "更新を適用（自動バックアップ）"
+    ],
+    [
+      "預覽／套用失敗",
+      "Preview/apply failed",
+      "プレビュー／適用に失敗しました"
+    ],
+    [
+      "掃描失敗",
+      "Scan failed",
+      "スキャンに失敗しました"
+    ],
+    [
+      "所有 vendor／hybrid 專案皆已是最新。",
+      "All vendor/hybrid projects are already up to date.",
+      "すべての vendor／hybrid プロジェクトは最新です。"
+    ],
+    [
+      "確認批次同步（自動備份）",
+      "Confirm Batch Sync (Auto Backup)",
+      "一括同期を実行（自動バックアップ）"
+    ],
+    [
+      "批次預覽失敗",
+      "Batch preview failed",
+      "一括プレビューに失敗しました"
+    ],
+    [
+      "發現新版本：",
+      "New release available:",
+      "新しいリリースがあります:"
+    ],
+    [
+      "遠端版本檢查：",
+      "Remote Version Check:",
+      "リモートバージョン確認:"
+    ],
+    [
+      "無法連線檢查 GitHub Release",
+      "Unable to reach GitHub Releases",
+      "GitHub Releases に接続できません"
+    ],
+    [
+      "載入函式庫目錄失敗",
+      "Failed to load module catalog",
+      "カタログの読み込みに失敗しました"
+    ],
+    [
+      "零依賴原子寫入工具（bytes／UTF-8 文字／JSON，自動比對變更並保留檔案權限）。",
+      "Zero-dependency atomic file writes (bytes, UTF-8 text, JSON) with change check and mode preservation.",
+      "依存ゼロの原子書き込みヘルパー（bytes／UTF-8／JSON、差分判定・パーミッション保持）。"
+    ],
+    [
+      "嚴格 RFC 8259 JSON 解析（拒絕 NaN／Infinity）、美化序列化與原子寫入，單檔可獨立運作。",
+      "Strict RFC 8259 JSON parser (rejects NaN/Infinity), pretty formatting, and atomic writes; standalone-safe.",
+      "厳格な RFC 8259 JSON 解析（NaN／Infinity 拒否）、整形出力、原子書き込み（単体動作可）。"
+    ],
+    [
+      "跨平台 PID 檔案鎖（自動清理殘留鎖）、SHA-256 簽章、mtime+size 磁碟快取與原子寫入。",
+      "Cross-platform PID file lock with stale recovery, SHA-256 build signatures, optional disk hash cache, and atomic writes.",
+      "クロスプラットフォーム PID ロック（残留自動回収）、SHA-256 署名、ディスクキャッシュ、原子書き込み。"
+    ],
+    [
+      "純 stdlib Markdown fenced block 與行內程式碼掃描、遮罩與程式碼外安全轉換。",
+      "Pure-stdlib Markdown code-fence and inline-code scanner, masker, and outside-code text transformer.",
+      "標準ライブラリのみの Markdown コードブロック・インラインコード走査／マスク／外側変換。"
+    ],
+    [
+      "通用掃描略過目錄、日期正則、_ori 原圖標記判定、數字排序前綴解析與 NFKC 模糊比對別名。",
+      "Reusable scan-skip directories, date regexes, _ori marker check, numeric folder prefix parser, and NFKC lookup aliases.",
+      "走査除外フォルダ、日付正規表現、_ori 判定、数値接頭辞解析、NFKC あいまい検索別名。"
+    ],
+    [
+      "薄橋接啟動檔（依序偵測 AZU_WORKFLOWS_DIR、~/.azu_workflows_path 與相鄰目錄，含快取與相容別名）。",
+      "Drop-in dynamic bridge (AZU_WORKFLOWS_DIR -> ~/.azu_workflows_path -> sibling folders) with caching and compatibility aliases.",
+      "動的ブリッジ（AZU_WORKFLOWS_DIR → ~/.azu_workflows_path → 隣接フォルダ、キャッシュ・互換エイリアス付）。"
+    ],
+    [
+      "通用檔案備份輪替與列表還原儲存庫。",
+      "Generic rotating file backup and restore snapshot store.",
+      "汎用ファイルバックアップ世代管理・復元ストア。"
+    ],
+    [
+      "多檔比對與 Unified Diff 報告產生器（供儲存前預覽與同步管線共用）。",
+      "Multi-file comparison and unified diff report builder for save previews and sync pipelines.",
+      "複数ファイル比較および Unified Diff レポート生成器。"
+    ],
+    [
+      "多檔開發（src/js/*.js）、單檔發布的確定性合併工具。",
+      "Deterministic multi-file dev (src/js/*.js) to single-file release JS bundler.",
+      "複数ファイル開発（src/js/*.js）から単一ファイル配布への決定的バンドラー。"
+    ],
+    [
+      "本機 HTTP 工具伺服器、前景／背景分頁自動關閉心跳、回收桶刪除、Git 版本解析與共享資產注入。",
+      "Local HTTP tool server, foreground/background auto-close heartbeat, Recycle Bin helper, Git version resolver, and shared UI injector.",
+      "ローカル HTTP サーバー、自動終了ハートビート、ごみ箱移動、Git バージョン解析、共通 UI 注入。"
+    ],
+    [
+      "統一樣式表、深淺主題同步、Toast、Fetch、表格排序、下拉選單、快捷鍵防護與三語 i18n 引擎。",
+      "Unified stylesheet, theme sync, toast, fetch, table sorting, dropdowns, shortcut save guard, and trilingual i18n engine.",
+      "共通 CSS、テーマ同期、Toast、Fetch、テーブル並び替え、ドロップダウン、保存ガード、3言語 i18n。"
+    ],
+    [
+      "瀏覽器端儲存前差異預覽、逐檔勾選審核與版本歷史視窗。",
+      "In-browser pre-save diff preview, per-file review modal, and history viewer.",
+      "ブラウザ上の保存前差分プレビュー、ファイル別レビューモーダル、履歴ビューア。"
+    ],
+    [
+      "零依賴本機指南 Markdown 轉 HTML 渲染器（防雙重跳脫與 XSS，優先委派 global.azuEsc）。",
+      "Zero-dependency guide Markdown-to-HTML renderer (XSS-safe, no double escaping, delegates to global.azuEsc).",
+      "依存ゼロの Markdown→HTML レンダラー（XSS 対策・二重エスケープ防止・azuEsc 委譲）。"
+    ],
+    [
+      "掃描誤追蹤備份、.env／疑似密鑰、禁用檔名（含 _ori）與大檔。",
+      "Scan tracked backups, .env/suspected secrets, forbidden filenames (including _ori), and oversized files.",
+      "誤追跡バックアップ、.env／機密情報候補、禁止ファイル名（_ori 含む）、大容量ファイルを検出。"
+    ],
+    [
+      "偵測 NUL 位元組、UTF-16 混碼、U+FFFD 亂碼、BOM 與未閉合程式碼區塊。",
+      "Detect NUL bytes, mixed UTF-16, U+FFFD mojibake, BOM, and unclosed Markdown code fences.",
+      "NUL バイト、UTF-16 混在、U+FFFD 文字化け、BOM、未閉鎖コードブロックを検出。"
+    ],
+    [
+      "跨格式圖片 EXIF／XMP／GPS／版權簽章讀取與安全清理（可保留版權欄位）。",
+      "Read and strip EXIF/XMP/GPS/copyright metadata across image formats with optional copyright preservation.",
+      "各種画像の EXIF／XMP／GPS／著作権タグを読み取り・安全削除（著作権保持可）。"
+    ],
+    [
+      "多核心平行 WebP 轉檔、原圖 _ori 保護與版權 EXIF 寫入。",
+      "Multi-core parallel WebP conversion with _ori original protection and copyright EXIF embedding.",
+      "マルチコア並列 WebP 変換（_ori 元画像保護・著作権 EXIF 埋め込み対応）。"
+    ],
+    [
+      "純瀏覽器端離線圖片裁切、等比縮放與格式匯出工具。",
+      "Offline in-browser image cropping, proportional resizing, and multi-format export tool.",
+      "完全オフラインのブラウザ画像トリミング・リサイズ・多形式書き出しツール。"
+    ],
+    [
+      "將還原 {0} 個檔案（還原前會先建立安全備份）",
+      "Will restore {0} file(s) (a safety backup is created first)",
+      "{0} 件のファイルを復元します（事前に安全バックアップを作成）"
+    ],
+    [
+      "有 {0} 檔可更新（{1} -> {2}，本地修改 {3} 檔）",
+      "{0} file(s) to update ({1} -> {2}, {3} locally modified)",
+      "{0} 件の更新あり（{1} -> {2}、ローカル変更 {3} 件）"
+    ],
+    [
+      "已更新 {0} 個檔案，移除 {1} 個舊檔",
+      "Updated {0} file(s), removed {1} legacy file(s)",
+      "{0} 件更新、旧ファイル {1} 件を削除しました"
+    ],
+    [
+      "批次同步預覽（{0} 個專案 / {1} 檔）",
+      "Batch Sync Preview ({0} repo(s) / {1} file(s))",
+      "一括同期プレビュー（{0} 件のリポジトリ / {1} 件のファイル）"
+    ],
+    [
+      "共用函式庫套用預覽（{0} 檔）",
+      "Shared Library Apply Preview ({0} file(s))",
+      "共有ライブラリ適用プレビュー（{0} 件）"
+    ],
+    [
+      "共用函式庫套用預覽（{0} · {1} -> {2}）",
+      "Shared Library Apply Preview ({0} · {1} -> {2})",
+      "共有ライブラリ適用プレビュー（{0} · {1} -> {2}）"
+    ],
+    [
+      "批次同步完成：更新 {0} 個專案",
+      "Batch sync complete: updated {0} repo(s)",
+      "一括同期完了: {0} 件のリポジトリを更新"
+    ],
+    [
+      "偵測到 {0} 個未再追蹤的舊檔",
+      "Detected {0} untracked legacy file(s)",
+      "未追跡の旧ファイル {0} 件を検出しました"
+    ],
+    [
+      "（另有 {0} 個已取消勾選的舊檔保留未刪）",
+      "({0} deselected legacy file(s) kept)",
+      "（選択解除された旧ファイル {0} 件を保持）"
+    ],
+    [
+      "（已自動略過 {0} 個純 bridge 專案）",
+      "(skipped {0} pure bridge repo(s))",
+      "（bridge 専用 {0} 件をスキップ）"
+    ],
+    [
+      "動態橋接呼叫範例：{0}",
+      "Dynamic Bridge Usage Example: {0}",
+      "動的ブリッジ呼び出し例: {0}"
+    ],
+    [
+      "本機 {0}（最新 Release：{1}）",
+      "Local {0} (latest release: {1})",
+      "ローカル {0}（最新 Release: {1}）"
+    ],
+    [
+      "有 {0} 檔可更新（{1} -> {2}）",
+      "{0} file(s) to update ({1} -> {2})",
+      "{0} 件の更新あり（{1} -> {2}）"
+    ],
+    [
+      "本機 {0}（無更新資訊）",
+      "Local {0} (no release info)",
+      "ローカル {0}（リリース情報なし）"
+    ],
+    [
+      "已選 {0} 個模組",
+      "{0} module(s) selected",
+      "{0} 個のモジュールを選択中"
+    ],
+    [
+      "已套用至 {0}（{1} · {2}）",
+      "Applied to {0} ({1} · {2})",
+      "{0} に適用しました（{1} · {2}）"
+    ],
+    [
+      "可更新 {0} 檔",
+      "{0} file(s) to update",
+      "{0} 件の更新あり"
+    ],
+    [
+      "還原完成（{0} 檔）",
+      "Restored {0} file(s)",
+      "{0} 件を復元しました"
+    ],
+    [
+      "已更新 {0} 個檔案",
+      "Updated {0} file(s)",
+      "{0} 件のファイルを更新しました"
+    ],
+    [
+      "還原備份：{0}",
+      "Restore backup: {0}",
+      "バックアップ復元: {0}"
+    ],
+    [
+      "已還原備份 {0}",
+      "Restored backup {0}",
+      "バックアップ {0} を復元しました"
+    ],
+    [
+      "略過純 bridge：{0}",
+      "skipped bridge: {0}",
+      "bridge スキップ: {0}"
+    ],
+    [
+      "已是最新（{0}）",
+      "Up to date ({0})",
+      "最新（{0}）"
+    ],
+    [
+      "({0} 檔)",
+      "({0} file(s))",
+      "({0} 件)"
+    ],
+    [
+      "{0} 檔",
+      "{0} file(s)",
+      "{0} 件"
+    ],
+    [
+      "依賴: {0}",
+      "deps: {0}",
+      "依存: {0}"
+    ]
+  ],
+  "en_to_zh": {
+    "Quick switch tracked repo...": "快速切換已追蹤專案…",
+    "Failed to open folder picker": "開啟資料夾選擇器失敗",
+    "Copied": "已複製",
+    "Copy failed": "複製失敗",
+    "Azu-Workflows Local Tools Hub": "Azu-Workflows 本機工具中心",
+    "Pick a tab below for tools, checks, or protocol guides (number keys select, arrow keys move, Enter launches, Esc returns; open tools stay alive when switching).": "點選下方分頁切換工具、驗證指令或協議指南（數字鍵選取、方向鍵移動、Enter 啟動、Esc 返回；已開啟的工具互切不重載）。",
+    "Workflow Setup Wizard": "Workflow 安裝精靈",
+    "Install and sync GitHub Actions workflows across repositories with diff preview, config export, and backup restore.": "跨專案安裝／同步 GitHub Actions 工作流、前後差異預覽、設定匯出與備份還原。",
+    "Customize release notification colors and layout with live preview for local update.md drafts and GitHub Releases.": "編輯發版通知配色與版面、直接預覽本機未發版 update.md 與 GitHub Release。",
+    "Version & Release Log Studio": "版本＆發版日誌工作台",
+    "Manage multi-repo version tracking, sub-version archiving, Git drafts, pre-release checks, and static snapshots.": "管理多專案版本追蹤、彈性次版本封存、Git 草稿、發版前檢查與靜態快照。",
+    "Repository Guard": "儲存庫安全與原圖檢查工具",
+    "Scan tracked backups, local state files, .env/keys, suspected secrets, and large files with custom forbidden filename rules.": "掃描誤追蹤的備份、本機狀態檔、.env／金鑰、疑似密鑰與大檔，並支援自訂多筆禁用檔名／原圖規則。",
+    "Scan tracked backups, .env/keys, suspected secrets, and large files with custom forbidden patterns and .repo_guard.json.": "掃描誤追蹤備份、.env／金鑰、疑似密鑰與大檔，支援自訂禁用檔名規則與 .repo_guard.json。",
+    "Text & Encoding Inspector": "文字編碼與損毀檢查工具",
+    "Scan text, Markdown, and JSON for NUL bytes, mixed UTF-16, U+FFFD mojibake, BOM, and unclosed code fences with backup-protected fixes.": "掃描專案文字／Markdown／JSON 的 NUL 位元組、UTF-16 混碼、U+FFFD 亂碼、BOM 與未閉合程式碼區塊，支援備份後安全修復。",
+    "Scan text, Markdown, and JSON for NUL bytes, mixed UTF-16, U+FFFD mojibake, BOM, and unclosed code fences.": "掃描文字／Markdown／JSON 的 NUL、UTF-16 混碼、U+FFFD 亂碼、BOM 與未閉合程式碼區塊。",
+    "EXIF & Copyright Inspector": "圖片 EXIF 與版權檢查工具",
+    "Inspect JPEG/PNG/WebP/SVG EXIF, GPS, XMP, and XPAuthor/XPComment copyright tags across repos with optional copyright preservation.": "跨專案掃描 JPEG／PNG／WebP／SVG 的 EXIF、GPS、XMP、XPAuthor／XPComment 版權簽章，支援備份後安全清理（可保留版權）。",
+    "Inspect JPEG/PNG/WebP/SVG EXIF, GPS, XMP, and copyright tags with backup-protected stripping.": "掃描 JPEG／PNG／WebP／SVG 的 EXIF、GPS、XMP 與版權簽章，支援備份後安全清理。",
+    "WebP Batch Converter": "WebP 批次轉檔工具",
+    "Multi-core batch PNG/JPG/JPEG to WebP converter with _ori protection, copyright EXIF, and pre-overwrite backups.": "跨專案多核心平行將 PNG／JPG／JPEG 轉為 WebP，支援原圖 _ori 保護、版權 EXIF 與複寫前自動備份。",
+    "Multi-core batch PNG/JPG/JPEG to WebP converter with _ori protection and pre-overwrite backups.": "多核心平行將 PNG／JPG／JPEG 轉為 WebP，支援原圖 _ori 保護與覆寫前自動備份。",
+    "Image Crop & Resize Tool": "圖片裁切與尺寸工具",
+    "Offline in-browser image cropping, proportional resizing, safe margins, and multi-format export with drag-and-drop batch support.": "純離線瀏覽器端圖片裁切、等比縮放、安全邊距與多格式匯出工具（支援拖放與批次處理）。",
+    "Offline in-browser image cropping, proportional resizing, safe margins, and multi-format export.": "純離線瀏覽器端圖片裁切、等比縮放、安全邊距與多格式匯出工具。",
+    "Shared Library": "共用函式庫（Shared Library）",
+    "Browse cross-repo Python/JS utility modules with single-file/ZIP download, dynamic bridge snippets, and diff-gated updates.": "瀏覽跨專案通用 Python／JS 函式模組，支援單檔／ZIP 下載、動態橋接片段產生與跨專案差異更新。",
+    "Browse shared Python/JS utility modules with single-file/ZIP download, dynamic bridge, and diff-gated sync.": "瀏覽跨專案通用 Python／JS 函式模組，支援單檔／ZIP 下載、動態橋接與差異更新。",
+    "Tool Scaffolder": "工具模板建置器",
+    "Create a shared base runtime (tools/_azu_base/) and minimal custom tool scaffold in any repo with automatic version tracking.": "在任意目標專案一鍵建立共用底座（tools/_azu_base/）與極簡客製工具骨架，自動註冊版本追蹤。",
+    "i18n Studio": "多語系對照工具",
+    "Inspect and edit translation maps and regex rules across all tools, test conversions live, and scan missing phrases.": "檢視與編輯全工具中英對照表與正則規則、即時測試轉換並一鍵掃描漏譯字串。",
+    "Run All Unit Tests": "執行全部單元測試",
+    "Run all unit tests under tests/ with azucout formatted reporting (falls back to standard output when unavailable).": "以 azucout 格式化報表執行 tests/ 全部單元測試（無 azucout 時自動降級標準輸出）。",
+    "Output": "輸出",
+    "Select test output renderer": "選擇測試輸出引擎",
+    "Built-in Table": "內建表格",
+    "Native unittest": "原生 unittest",
+    "Check Latest Release Log": "檢查最新發版日誌",
+    "Parse the latest releasable tag and summary via scripts/log_release.py.": "以 scripts/log_release.py 解析目前最新可發版 Tag 與摘要。",
+    "Local Tools User Guide": "本機工具使用說明書",
+    "Launch instructions, smart auto-close, Workflow Setup Wizard, and version badge rules.": "啟動方式、智慧關閉機制、Workflow 安裝精靈與版本膠囊邏輯。",
+    "Integration & .bat Protocol Guide": "介面協議與 .bat 整合指南",
+    "Standard .bat template, HTML-to-Python auto-close protocol, UI injection, and schema_version: 1 version contract.": ".bat 標準模板、HTML↔Python 智慧關閉協議、UI 注入與 schema_version: 1 版本接口。",
+    "Version & Release Log Studio Guide": "Version & Release Log Studio 指南",
+    "Cross-repo azu_log_manager.bat setup, multi-layout changelogs, and version snapshot generation.": "跨專案導入 azu_log_manager.bat、多版面日誌撰寫與版本快照輸出說明。",
+    "Self-Hosting Workflow Guide": "本專案自套用工作流指南",
+    "Enable Release+Discord notifications, version checks, and external base management inside azu-workflows itself.": "在 azu-workflows 本身啟用 Release+Discord 推播、版本監測與管理外部底座的完整步驟。",
+    "i18n Translation & Extension Guide": "i18n 多語系對照與擴充指南",
+    "i18n_packs.json structure, display defaults, missing-phrase scanning, and adding locales such as Japanese.": "說明 i18n_packs.json 結構、統一顯示策略、掃描漏譯與未來擴充日文等語系的作法。",
+    "License (MIT License)": "授權條款 (MIT License)",
+    "Full MIT License text for the azu-workflows repository.": "azu-workflows 專案之 MIT License 完整授權條款。",
+    "Tool": "工具",
+    "Legacy (no manifest)": "舊版（無 manifest）",
+    "Not installed": "尚未導入",
+    "Dynamic bridge (../azu-workflows)": "動態橋接 (../azu-workflows)",
+    "Custom Workspace": "客製功能工作區",
+    "Sample Input": "範例輸入",
+    "Run Custom Action": "執行自訂動作",
+    "Close Tool": "關閉工具",
+    "Theme": "深／淺色",
+    "Unsaved (staged)": "尚未儲存（暫存中）",
+    "Diff Preview Before Saving": "儲存前差異比對預覽",
+    "Save confirmed": "已確認儲存",
+    "Action completed": "執行完成",
+    "Ready...": "等待執行…",
+    "Wizard": "安裝精靈",
+    "Embed Style": "Embed 樣式",
+    "EXIF Inspector": "EXIF 檢查",
+    "Text Inspector": "文字編碼檢查",
+    "Image Crop & Resize": "圖片裁切與尺寸",
+    "WebP Converter": "WebP 轉檔",
+    "Shared UI": "共用 UI",
+    "Other": "其他",
+    "Logs & Tracking": "日誌與追蹤",
+    "Metadata": "版本中繼資料",
+    "Hidden Draft": "隱藏草稿",
+    "Sort H2": "整理 H2",
+    "Custom Sections…": "自訂小節…",
+    "(No local logs)": "(尚無本機日誌)",
+    "[Archived]": "[封存]",
+    "Write Snapshot…": "產出版本快照…",
+    "Rename": "改名",
+    "Rename current version": "重命名目前版本",
+    "Active Versions": "活躍版本",
+    "Filter versions...": "搜尋版本號...",
+    "UI Component Kit…": "UI 元件預覽…",
+    "Azu UI Component Kit": "Azu UI 元件預覽",
+    "(No items)": "(無項目)",
+    "No matching items": "無符合項目",
+    "Collapse": "收合",
+    "Expand": "展開",
+    "Search...": "搜尋...",
+    "Expand Full": "完全展開",
+    "Collapse Height": "收合高度",
+    "Audit SVG Icons (svg_auditor.py)": "稽核 SVG 圖示 (svg_auditor.py)",
+    "Audit svgs.json for unused keys, broken icon references, and lingering inline <svg> tags.": "檢查 svgs.json 未使用鍵值、斷裂引用與殘留的 inline <svg> 標籤。",
+    "Check External Links (link_checker.py)": "檢查外部連結 (link_checker.py)",
+    "Scan Markdown and JSON files for external HTTP(S) links with dry-run listing or live HTTP verification.": "掃描 Markdown 與 JSON 中的外部 HTTP(S) 連結，支援乾跑清單或實際連線驗證。",
+    "Mode": "模式",
+    "Select link check mode": "選擇連結檢查模式",
+    "Dry Run (List Only)": "乾跑清單（不發請求）",
+    "Live HTTP Check": "實際連線檢查"
+  },
+  "en_to_ja": {
+    "Quick switch tracked repo...": "追跡リポジトリを切替...",
+    "Failed to open folder picker": "フォルダ選択ダイアログを開けませんでした",
+    "Copied": "コピー済み",
+    "Copy failed": "コピー失敗",
+    "Azu-Workflows Local Tools Hub": "Azu-Workflows ローカルツールハブ",
+    "Pick a tab below for tools, checks, or protocol guides (number keys select, arrow keys move, Enter launches, Esc returns; open tools stay alive when switching).": "下のタブからツール・検証・ガイドを選択（数字キー選択、矢印移動、Enter 起動、Esc 戻る；起動中ツールは切替時も維持）。",
+    "Workflow Setup Wizard": "Workflow セットアップウィザード",
+    "Install and sync GitHub Actions workflows across repositories with diff preview, config export, and backup restore.": "GitHub Actions ワークフローを複数リポジトリへ導入・同期（差分プレビュー・設定書き出し・復元対応）。",
+    "Customize release notification colors and layout with live preview for local update.md drafts and GitHub Releases.": "リリース通知の配色・レイアウトを編集し、update.md 下書きや GitHub Release を即時プレビュー。",
+    "Version & Release Log Studio": "バージョン＆リリースログ Studio",
+    "Manage multi-repo version tracking, sub-version archiving, Git drafts, pre-release checks, and static snapshots.": "複数リポジトリのバージョン追跡、アーカイブ、Git 下書き、リリース前チェック、スナップショットを管理。",
+    "Repository Guard": "リポジトリガード",
+    "Scan tracked backups, local state files, .env/keys, suspected secrets, and large files with custom forbidden filename rules.": "誤追跡バックアップ、ローカル状態、.env／鍵、機密情報候補、大容量ファイル、禁止ファイル名ルールを検査。",
+    "Scan tracked backups, .env/keys, suspected secrets, and large files with custom forbidden patterns and .repo_guard.json.": "誤追跡バックアップ、.env／鍵、機密候補、大容量ファイルを検査（.repo_guard.json 対応）。",
+    "Text & Encoding Inspector": "テキスト・文字コード検査",
+    "Scan text, Markdown, and JSON for NUL bytes, mixed UTF-16, U+FFFD mojibake, BOM, and unclosed code fences with backup-protected fixes.": "NUL・UTF-16 混在・U+FFFD・BOM・未閉鎖コードブロックを検査し、バックアップ付きで修復。",
+    "Scan text, Markdown, and JSON for NUL bytes, mixed UTF-16, U+FFFD mojibake, BOM, and unclosed code fences.": "NUL・UTF-16 混在・U+FFFD 文字化け・BOM・未閉鎖コードブロックを検査。",
+    "EXIF & Copyright Inspector": "EXIF・著作権検査ツール",
+    "Inspect JPEG/PNG/WebP/SVG EXIF, GPS, XMP, and XPAuthor/XPComment copyright tags across repos with optional copyright preservation.": "JPEG/PNG/WebP/SVG の EXIF・GPS・XMP・著作権タグを検査し、著作権を保持したまま安全削除可能。",
+    "Inspect JPEG/PNG/WebP/SVG EXIF, GPS, XMP, and copyright tags with backup-protected stripping.": "EXIF・GPS・XMP・著作権タグを検査し、バックアップ付きで安全に削除。",
+    "WebP Batch Converter": "WebP 一括変換ツール",
+    "Multi-core batch PNG/JPG/JPEG to WebP converter with _ori protection, copyright EXIF, and pre-overwrite backups.": "マルチコア並列で PNG/JPG/JPEG を WebP 変換（_ori 保護・著作権 EXIF・上書き前バックアップ）。",
+    "Multi-core batch PNG/JPG/JPEG to WebP converter with _ori protection and pre-overwrite backups.": "マルチコア並列で WebP 変換（_ori 保護・上書き前バックアップ）。",
+    "Image Crop & Resize Tool": "画像トリミング・リサイズ",
+    "Offline in-browser image cropping, proportional resizing, safe margins, and multi-format export with drag-and-drop batch support.": "オフラインで画像トリミング・リサイズ・安全余白・多形式書き出し（ドラッグ＆一括対応）。",
+    "Offline in-browser image cropping, proportional resizing, safe margins, and multi-format export.": "オフラインのブラウザ画像トリミング・リサイズ・多形式書き出しツール。",
+    "Shared Library": "共有ライブラリ",
+    "Browse cross-repo Python/JS utility modules with single-file/ZIP download, dynamic bridge snippets, and diff-gated updates.": "共通 Python／JS モジュールを閲覧し、単体／ZIP ダウンロード・動的ブリッジ例・差分同期を提供。",
+    "Browse shared Python/JS utility modules with single-file/ZIP download, dynamic bridge, and diff-gated sync.": "共通 Python／JS モジュールのダウンロード・動的ブリッジ・差分同期。",
+    "Tool Scaffolder": "ツール雛形ジェネレーター",
+    "Create a shared base runtime (tools/_azu_base/) and minimal custom tool scaffold in any repo with automatic version tracking.": "任意リポジトリに共通ベース（tools/_azu_base/）とカスタムツール雛形を作成しバージョン追跡登録。",
+    "i18n Studio": "i18n スタジオ",
+    "Inspect and edit translation maps and regex rules across all tools, test conversions live, and scan missing phrases.": "全ツールの翻訳辞書と正規表現ルールを閲覧・編集し、即時テスト・未翻訳スキャンを実行。",
+    "Run All Unit Tests": "全ユニットテストを実行",
+    "Run all unit tests under tests/ with azucout formatted reporting (falls back to standard output when unavailable).": "tests/ 配下の全テストを azucout 形式で実行（未導入時は標準出力にフォールバック）。",
+    "Output": "出力",
+    "Select test output renderer": "テスト出力形式を選択",
+    "Built-in Table": "内蔵テーブル",
+    "Native unittest": "標準 unittest",
+    "Check Latest Release Log": "最新リリースログを確認",
+    "Parse the latest releasable tag and summary via scripts/log_release.py.": "scripts/log_release.py で最新のリリース可能タグと要約を解析。",
+    "Local Tools User Guide": "ローカルツール利用ガイド",
+    "Launch instructions, smart auto-close, Workflow Setup Wizard, and version badge rules.": "起動方法、スマート自動終了、セットアップウィザード、バージョンバッジ仕様。",
+    "Integration & .bat Protocol Guide": "連携・.bat プロトコルガイド",
+    "Standard .bat template, HTML-to-Python auto-close protocol, UI injection, and schema_version: 1 version contract.": "標準 .bat テンプレート、自動終了プロトコル、UI 注入、バージョン契約。",
+    "Version & Release Log Studio Guide": "Version & Release Log Studio ガイド",
+    "Cross-repo azu_log_manager.bat setup, multi-layout changelogs, and version snapshot generation.": "azu_log_manager.bat 導入、変更履歴レイアウト、スナップショット出力。",
+    "Self-Hosting Workflow Guide": "セルフホスティングガイド",
+    "Enable Release+Discord notifications, version checks, and external base management inside azu-workflows itself.": "azu-workflows 自身でのリリース通知・バージョン監視・外部ベース管理手順。",
+    "i18n Translation & Extension Guide": "i18n 翻訳・拡張ガイド",
+    "i18n_packs.json structure, display defaults, missing-phrase scanning, and adding locales such as Japanese.": "i18n_packs.json の構造、表示設定、未翻訳スキャン、言語追加手順。",
+    "License (MIT License)": "ライセンス (MIT License)",
+    "Full MIT License text for the azu-workflows repository.": "azu-workflows リポジトリの MIT License 全文。",
+    "Tool": "ツール",
+    "Legacy (no manifest)": "旧版（manifest なし）",
+    "Not installed": "未導入",
+    "Dynamic bridge (../azu-workflows)": "動的ブリッジ (../azu-workflows)",
+    "Custom Workspace": "カスタムワークスペース",
+    "Sample Input": "サンプル入力",
+    "Run Custom Action": "カスタムアクション実行",
+    "Close Tool": "ツールを閉じる",
+    "Theme": "テーマ",
+    "Unsaved (staged)": "未保存（一時保存中）",
+    "Diff Preview Before Saving": "保存前の差分プレビュー",
+    "Save confirmed": "保存を確認しました",
+    "Action completed": "実行完了",
+    "Ready...": "待機中...",
+    "Wizard": "ウィザード",
+    "Embed Style": "Embed スタイル",
+    "EXIF Inspector": "EXIF 検査",
+    "Text Inspector": "テキスト検査",
+    "Image Crop & Resize": "画像トリミング・リサイズ",
+    "WebP Converter": "WebP 変換",
+    "Shared UI": "共通 UI",
+    "Other": "その他",
+    "Logs & Tracking": "ログ＆追跡",
+    "Metadata": "メタデータ",
+    "Hidden Draft": "非公開下書き",
+    "Sort H2": "H2 並替",
+    "Custom Sections…": "セクション設定…",
+    "(No local logs)": "(ローカルログなし)",
+    "[Archived]": "[アーカイブ]",
+    "Write Snapshot…": "スナップショット作成…",
+    "Rename": "名前変更",
+    "Rename current version": "現在のバージョン名を変更",
+    "Active Versions": "アクティブ版",
+    "Filter versions...": "バージョンを検索...",
+    "UI Component Kit…": "UI コンポーネント一覧…",
+    "Azu UI Component Kit": "Azu UI コンポーネント一覧",
+    "(No items)": "(項目なし)",
+    "No matching items": "一致する項目がありません",
+    "Collapse": "折りたたむ",
+    "Expand": "展開",
+    "Search...": "検索...",
+    "Expand Full": "すべて表示",
+    "Collapse Height": "高さを戻す",
+    "Audit SVG Icons (svg_auditor.py)": "SVG アイコン監査 (svg_auditor.py)",
+    "Audit svgs.json for unused keys, broken icon references, and lingering inline <svg> tags.": "svgs.json の未使用キー、壊れた参照、残存インライン <svg> を監査します。",
+    "Check External Links (link_checker.py)": "外部リンクチェック (link_checker.py)",
+    "Scan Markdown and JSON files for external HTTP(S) links with dry-run listing or live HTTP verification.": "Markdown / JSON 内の外部 HTTP(S) リンクをドライラン一覧または実接続で検証します。",
+    "Mode": "モード",
+    "Select link check mode": "リンクチェックモードを選択",
+    "Dry Run (List Only)": "ドライラン（一覧のみ）",
+    "Live HTTP Check": "実接続チェック"
   }
 }

@@ -1,5 +1,7 @@
 """Visual web wizard (and optional CLI) for installing AZUSTOCK/azu-workflows into target repos."""
+from __future__ import annotations
 import argparse
+import ast
 import json
 import os
 import re
@@ -19,6 +21,7 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 from workflow_generator import generate_workflows, write_workflows  # noqa: E402
+import release_bundle  # noqa: E402
 SCRIPTS_DIR = ROOT_DIR / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
@@ -30,23 +33,34 @@ VERSION_LOG_HTML_PATH = ROOT_DIR / "scripts" / "version_log_studio" / "studio.ht
 
 HUB_HTML_PATH = TOOLS_DIR / "hub.html"
 SCAFFOLDER_HTML_PATH = TOOLS_DIR / "tool_scaffolder.html"
+SHARED_LIB_HTML_PATH = TOOLS_DIR / "shared_lib.html"
 I18N_HTML_PATH = TOOLS_DIR / "i18n_studio.html"
 EXIF_HTML_PATH = TOOLS_DIR / "exif_inspector.html"
 TEXT_INSPECTOR_HTML_PATH = TOOLS_DIR / "text_inspector.html"
+REPO_GUARD_HTML_PATH = TOOLS_DIR / "repo_guard.html"
+IMAGE_TOOL_HTML_PATH = TOOLS_DIR / "image_tool.html"
+WEBP_CONVERTER_HTML_PATH = TOOLS_DIR / "webp_converter.html"
 HTML_PATH = TOOLS_DIR / "init_workflow.html"
 GUIDE_PATH = TOOLS_DIR / "GUIDE.md"
 import hub_server as _hub_server  # noqa: E402
 import exif_inspector  # noqa: E402
 import text_inspector  # noqa: E402
-import i18n_studio  # noqa: E402
-import tool_scaffolder  # noqa: E402
+import repo_guard  # noqa: E402
+import webp_converter  # noqa: E402
+try:
+    import i18n_studio  # noqa: E402
+except ImportError:
+    i18n_studio = None  # type: ignore[assignment]
+try:
+    import tool_scaffolder  # noqa: E402
+except ImportError:
+    tool_scaffolder = None  # type: ignore[assignment]
+try:
+    import shared_lib  # noqa: E402
+except ImportError:
+    shared_lib = None  # type: ignore[assignment]
 load_hub_config = _hub_server.load_hub_config
-start_hub_subproc_tool = _hub_server.start_hub_subproc_tool
-stop_hub_subproc_tool = _hub_server.stop_hub_subproc_tool
 _hub_task_snapshot = _hub_server.hub_task_snapshot
-start_hub_task = _hub_server.start_hub_task
-stop_hub_task = _hub_server.stop_hub_task
-clear_hub_task = _hub_server.clear_hub_task
 BACKUP_ROOT = TOOLS_DIR / ".backups" / "init_workflow"
 try:
     from diff_utils import diff_file_map
@@ -72,11 +86,21 @@ def save_registry(entries: list[dict]) -> None:
     REGISTRY_PATH.write_text(json.dumps(entries, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def _clean_registry_options(options: dict) -> dict:
+    clean_opts = {k: v for k, v in (options or {}).items() if not str(k).startswith("_")}
+    clean_opts["scaffold_logs"] = False  # Never re-scaffold initial logs on future syncs
+    if not clean_opts.get("manage_gitattributes"):
+        clean_opts.pop("gitattributes_export_ignore", None)
+    if not clean_opts.get("manage_release_bundle"):
+        for _bk in ("bundle_zip_name", "bundle_include_paths", "bundle_exclude_globs", "bundle_wrap_root_dir", "bundle_version_json"):
+            clean_opts.pop(_bk, None)
+    return clean_opts
+
+
 def upsert_registry_entry(target_dir: str, options: dict, written: list[str]) -> list[dict]:
     resolved = str(Path(target_dir).expanduser().resolve())
     entries = load_registry()
-    clean_opts = dict(options)
-    clean_opts["scaffold_logs"] = False  # Never re-scaffold initial logs on future syncs
+    clean_opts = _clean_registry_options(options)
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     record = {
         "target_dir": resolved,
@@ -163,8 +187,8 @@ def _find_registry_entry(target_dir: str) -> dict | None:
 def find_latest_repo_backup(repo_name: str) -> Path | None:
     if not BACKUP_ROOT.is_dir() or not repo_name:
         return None
-    stamp_pat = re.compile(r"^\d{8}_\d{6}$")
-    legacy_pat = re.compile(rf"^{re.escape(repo_name)}_(\d{{8}}_\d{{6}})$")
+    stamp_pat = re.compile(r"^\d{8}_\d{6}(?:_\d{6})?$")
+    legacy_pat = re.compile(rf"^{re.escape(repo_name)}_(\d{{8}}_\d{{6}}(?:_\d{{6}})?)$")
     candidates: list[tuple[str, Path]] = []
     repo_dir = BACKUP_ROOT / repo_name
     if repo_dir.is_dir():
@@ -183,24 +207,35 @@ def find_latest_repo_backup(repo_name: str) -> Path | None:
 
 
 def _with_self_hosted_flag(target_dir: str | Path, options: dict) -> dict:
-    """Enable self_hosted workflow generation when target_dir hosts reusable-log-release.yml."""
+    """Attach resolved _target_dir and enable self_hosted when reusable-log-release.yml exists."""
     opts = dict(options or {})
     if target_dir:
         try:
             tp = Path(target_dir).expanduser().resolve()
+            if tp.is_dir():
+                opts["_target_dir"] = str(tp)
             if (tp / ".github" / "workflows" / "reusable-log-release.yml").is_file():
                 opts["self_hosted"] = True
-        except Exception:
+        except (OSError, RuntimeError, ValueError):
             pass
     return opts
 
 
-def _expected_files_for_repo(target: str, opts: dict) -> dict[str, str]:
-    o = dict(opts or {})
+def _plan_repo_sync(target: str, opts: dict) -> tuple[dict, dict[str, str], list[str]]:
+    o = _with_self_hosted_flag(target, opts)
     o["scaffold_logs"] = False
-    expected = dict(generate_workflows(o)["files"])
-    if target and (Path(target) / "tools" / "_azu_base").is_dir():
-        expected.update(tool_scaffolder.build_azu_base_files(ROOT_DIR))
+    gen = generate_workflows(o)
+    expected = dict(gen["files"])
+    if tool_scaffolder is not None and target and (Path(target) / "tools" / "_azu_base").is_dir():
+        _bm = tool_scaffolder.read_target_azu_base_manifest(target)
+        _bp = _bm.get("packs") if isinstance(_bm.get("packs"), list) else None
+        expected.update(tool_scaffolder.build_azu_base_files(ROOT_DIR, packs=_bp))
+    obsolete = list(gen.get("obsolete_files") or [])
+    return o, expected, obsolete
+
+
+def _expected_files_for_repo(target: str, opts: dict) -> dict[str, str]:
+    _, expected, _ = _plan_repo_sync(target, opts)
     return expected
 
 
@@ -230,19 +265,86 @@ def check_repo_sync_status(entry: dict) -> dict:
     }
 
 
+def _parse_git_status_porcelain_b(raw: str) -> tuple[str, int, int, int]:
+    """Parse `git status --porcelain=v1 -b` output into (branch, dirty_count, ahead, behind)."""
+    branch = ""
+    ahead = 0
+    behind = 0
+    dirty = 0
+    for ln in (raw or "").splitlines():
+        if not ln.strip():
+            continue
+        if ln.startswith("## "):
+            hdr = ln[3:].strip()
+            if hdr.startswith("HEAD (no branch)"):
+                branch = "HEAD"
+            else:
+                m_unborn = re.match(r"^(?:No commits yet|Initial commit) on (.+)$", hdr)
+                if m_unborn:
+                    branch = m_unborn.group(1).strip()
+                else:
+                    main_part = hdr.split("...", 1)[0].strip()
+                    branch = main_part.split(" [", 1)[0].strip()
+            m_br = re.search(r"\[([^\]]+)\]$", hdr)
+            if m_br:
+                info = m_br.group(1)
+                ma = re.search(r"ahead\s+(\d+)", info)
+                mb = re.search(r"behind\s+(\d+)", info)
+                if ma:
+                    ahead = int(ma.group(1))
+                if mb:
+                    behind = int(mb.group(1))
+        else:
+            dirty += 1
+    return branch, dirty, ahead, behind
+
+
 def _repo_version_summary(target_dir: str) -> dict:
+    empty = {
+        "latest_tag": "",
+        "dev_count": 0,
+        "git_branch": "",
+        "git_dirty": 0,
+        "git_ahead": 0,
+        "git_behind": 0,
+        "pending_release": False,
+    }
     if not target_dir or not Path(target_dir).is_dir():
-        return {"latest_tag": "", "dev_count": 0}
+        return empty
     try:
-        from scripts.version_log_studio.version_engine import VersionLogEngine
-        st = VersionLogEngine(target_dir).resolve_all()
+        from scripts.version_log_studio.version_engine import VersionLogEngine, _run_git, semver_tuple
+        repo_path = Path(target_dir)
+        st = VersionLogEngine(repo_path).resolve_all()
         dev_cnt = sum(
             1 for it in (st.get("items") or [])
             if (it.get("version_info") or {}).get("status") in ("dev", "pending_release")
         )
-        return {"latest_tag": st.get("latest_tag") or st.get("latest_log_version") or "", "dev_count": dev_cnt}
+        latest_tag = str(st.get("latest_tag") or "").strip()
+        latest_log = str(st.get("latest_log_version") or "").strip()
+        git_branch = ""
+        git_dirty = 0
+        git_ahead = 0
+        git_behind = 0
+        if st.get("in_git"):
+            porcelain = _run_git(repo_path, ["status", "--porcelain=v1", "-b"]) or ""
+            git_branch, git_dirty, git_ahead, git_behind = _parse_git_status_porcelain_b(porcelain)
+        lt = semver_tuple(latest_log)
+        tt = semver_tuple(latest_tag)
+        if lt is not None:
+            pending_release = tt is None or lt > tt
+        else:
+            pending_release = bool(latest_log and not latest_tag)
+        return {
+            "latest_tag": latest_tag or latest_log,
+            "dev_count": dev_cnt,
+            "git_branch": git_branch,
+            "git_dirty": git_dirty,
+            "git_ahead": git_ahead,
+            "git_behind": git_behind,
+            "pending_release": pending_release,
+        }
     except Exception:
-        return {"latest_tag": "", "dev_count": 0}
+        return empty
 
 
 def export_settings_bundle() -> dict:
@@ -272,7 +374,7 @@ def import_settings_bundle(bundle: dict) -> dict:
     if isinstance(bundle.get("discord_embed_config"), dict):
         norm = discord_release.normalize_config(bundle["discord_embed_config"])
         _embed_studio.create_backup()
-        _embed_studio.atomic_write_json(_embed_studio.CONFIG_PATH, norm)
+        tool_runtime.atomic_write_json(_embed_studio.CONFIG_PATH, norm)
     if isinstance(bundle.get("project_configs"), dict):
         cfg_dir = ROOT_DIR / "config" / "projects"
         cfg_dir.mkdir(parents=True, exist_ok=True)
@@ -284,14 +386,15 @@ def import_settings_bundle(bundle: dict) -> dict:
     return {"ok": True, "restored_projects": restored_projects, "repos": load_registry_with_status()}
 
 
+def _enrich_registry_entry(entry: dict) -> dict:
+    item = dict(entry)
+    item.update(check_repo_sync_status(entry))
+    item.update(_repo_version_summary(entry.get("target_dir", "")))
+    return item
+
+
 def load_registry_with_status() -> list[dict]:
-    enriched = []
-    for entry in load_registry():
-        item = dict(entry)
-        item.update(check_repo_sync_status(entry))
-        item.update(_repo_version_summary(entry.get("target_dir", "")))
-        enriched.append(item)
-    return enriched
+    return tool_runtime.parallel_map(_enrich_registry_entry, load_registry(), threshold=2, max_workers=8)
 
 
 def rollback_registered_repo(entry: dict) -> dict:
@@ -321,79 +424,95 @@ def rollback_registered_repo(entry: dict) -> dict:
     }
 
 
-def sync_registered_repo(entry: dict) -> dict:
+def _remove_obsolete_workflows(target_root: Path, obsolete_rels: list[str]) -> list[str]:
+    removed: list[str] = []
+    root = target_root.expanduser().resolve()
+    for rel in obsolete_rels:
+        dest = (root / rel).resolve()
+        try:
+            dest.relative_to(root)
+        except ValueError:
+            continue
+        if dest.is_file():
+            dest.unlink()
+            removed.append(rel)
+    return removed
+
+
+def sync_registered_repo(entry: dict, *, update_registry: bool = True) -> dict:
     target = entry.get("target_dir", "")
-    opts = dict(entry.get("options") or {})
-    opts["scaffold_logs"] = False
     if not Path(target).is_dir():
         return {"target_dir": target, "repo_name": entry.get("repo_name", ""), "ok": False, "error": "Folder not found"}
-    expected = _expected_files_for_repo(target, opts)
+    opts, expected, obsolete_candidates = _plan_repo_sync(target, entry.get("options") or {})
     if not expected:
         return {"target_dir": target, "repo_name": entry.get("repo_name", ""), "ok": False, "error": "No workflows configured"}
-    backup_path = backup_existing_workflows(Path(target), list(expected.keys()))
+    target_root = Path(target)
+    obsolete_present = [rel for rel in obsolete_candidates if (target_root / rel).is_file()]
+    backup_path = backup_existing_workflows(target_root, list(expected.keys()) + obsolete_present)
     report = write_workflows(target, expected, overwrite=True)
-    upsert_registry_entry(target, opts, report["written"])
-    return {
+    removed = _remove_obsolete_workflows(target_root, obsolete_present)
+    if update_registry:
+        upsert_registry_entry(target, opts, report["written"])
+    result = {
         "target_dir": target,
-        "repo_name": Path(target).name,
+        "repo_name": target_root.name,
         "ok": True,
         "written": report["written"],
+        "removed": removed,
         "backup_path": backup_path,
     }
+    if not update_registry:
+        result["_synced_opts"] = opts
+    return result
 
 
 PY_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 URL_RE = re.compile(r"^https?://[^\s]+$", re.IGNORECASE)
 ROLE_ID_RE = re.compile(r"^[0-9]{15,22}$")
 
-MSG = {
-    "zh-TW": {
-        "no_wf": "請至少勾選一個 Workflow。",
-        "pkg_req": "啟用 PyPI 發布時，package_name 為必填。",
-        "pkg_invalid": "package_name '{pkg}' 必須是合法的 Python 模組名稱（僅限英數底線，不可含連字號或空白）。",
-        "branch_req": "啟用 GitHub Pages 時，deploy_branch 不可為空。",
-        "pubdir_req": "啟用 GitHub Pages 時，publish_dir 不可為空。",
-        "logsdir_req": "啟用 Log Release 時，logs_dir 不可為空。",
-        "url_invalid": "{field} 必須為 http:// 或 https:// 開頭的完整網址。",
-        "role_invalid": "mention_role_id 必須為 15–22 碼純數字 Discord Role ID。",
-        "dir_empty": "請先選擇或輸入目標專案資料夾路徑。",
-        "dir_missing": "找不到資料夾：{path}",
-        "not_git": "此資料夾不含 .git 目錄，請確認是否選到正確的專案根目錄。",
-        "dir_invalid": "目標資料夾無效。",
-        "dialog_title": "選擇要套用 Workflow 的目標專案資料夾",
-    },
-    "en": {
-        "no_wf": "Please select at least one workflow.",
-        "pkg_req": "package_name is required when PyPI publishing is enabled.",
-        "pkg_invalid": "package_name '{pkg}' must be a valid Python identifier (letters, digits, underscores only).",
-        "branch_req": "deploy_branch cannot be empty when GitHub Pages is enabled.",
-        "pubdir_req": "publish_dir cannot be empty when GitHub Pages is enabled.",
-        "logsdir_req": "logs_dir cannot be empty when Log Release is enabled.",
-        "url_invalid": "{field} must be a full URL starting with http:// or https://.",
-        "role_invalid": "mention_role_id must be a 15–22 digit numeric Discord Role ID.",
-        "dir_empty": "Please choose or enter a target repository folder path.",
-        "dir_missing": "Folder not found: {path}",
-        "not_git": "No .git directory found in this folder. Please verify this is the repository root.",
-        "dir_invalid": "Invalid target folder.",
-        "dialog_title": "Select target repository folder",
-    },
-    "ja": {
-        "no_wf": "少なくとも1つのワークフローを選択してください。",
-        "pkg_req": "PyPI 公開を有効にする場合、package_name は必須です。",
-        "pkg_invalid": "package_name '{pkg}' は有効な Python モジュール名（英数字とアンダースコアのみ）にしてください。",
-        "branch_req": "GitHub Pages を有効にする場合、deploy_branch は空にできません。",
-        "pubdir_req": "GitHub Pages を有効にする場合、publish_dir は空にできません。",
-        "logsdir_req": "Log Release を有効にする場合、logs_dir は空にできません。",
-        "url_invalid": "{field} は http:// または https:// で始まる完全な URL を入力してください。",
-        "role_invalid": "mention_role_id は 15〜22 桁の数字の Discord Role ID を入力してください。",
-        "dir_empty": "対象リポジトリのフォルダを選択または入力してください。",
-        "dir_missing": "フォルダが見つかりません：{path}",
-        "not_git": "このフォルダに .git が見つかりません。リポジトリのルートか確認してください。",
-        "dir_invalid": "対象フォルダが無効です。",
-        "dialog_title": "ワークフローを適用する対象リポジトリを選択",
-    },
+_DEFAULT_EN_MSG: dict[str, str] = {
+    "no_wf": "Please select at least one workflow.",
+    "pkg_req": "package_name is required when PyPI publishing is enabled.",
+    "pkg_invalid": "package_name '{pkg}' must be a valid Python identifier (letters, digits, underscores only).",
+    "branch_req": "deploy_branch cannot be empty when GitHub Pages is enabled.",
+    "pubdir_req": "publish_dir cannot be empty when GitHub Pages is enabled.",
+    "logsdir_req": "logs_dir cannot be empty when Log Release is enabled.",
+    "url_invalid": "{field} must be a full URL starting with http:// or https://.",
+    "role_invalid": "mention_role_id must be a 15-22 digit numeric Discord Role ID.",
+    "thread_invalid": "thread_id must be a 15-22 digit numeric Discord Thread ID.",
+    "timeout_invalid": "timeout_minutes must be an integer between 1 and 360.",
+    "webp_kb_invalid": "webp_warn_kb must be a positive integer (KiB).",
+    "dir_empty": "Please choose or enter a target repository folder path.",
+    "dir_missing": "Folder not found: {path}",
+    "not_git": "No .git directory found in this folder. Please verify this is the repository root.",
+    "obsolete_wf": "Duplicate legacy workflow(s) detected ({files}). Overwrite mode will back up and remove them in favor of unified release.yml.",
+    "dir_invalid": "Invalid target folder.",
+    "owner_repo_invalid": "owner_repo must be in owner/repo format (e.g. AZUSTOCK/azu-workflows).",
+    "dialog_title": "Select target repository folder",
 }
 
+
+def _load_wizard_messages() -> dict[str, dict[str, str]]:
+    out: dict[str, dict[str, str]] = {"en": dict(_DEFAULT_EN_MSG)}
+    packs_path = TOOLS_DIR / "i18n_packs.json"
+    if packs_path.is_file():
+        try:
+            packs = json.loads(packs_path.read_text(encoding="utf-8"))
+            wm = packs.get("wizard_messages")
+            if isinstance(wm, dict):
+                for loc, table in wm.items():
+                    if isinstance(table, dict):
+                        merged = dict(_DEFAULT_EN_MSG)
+                        merged.update({str(k): str(v) for k, v in table.items()})
+                        out[str(loc)] = merged
+        except (OSError, ValueError):
+            pass
+    out.setdefault("zh-TW", dict(_DEFAULT_EN_MSG))
+    out.setdefault("ja", dict(_DEFAULT_EN_MSG))
+    return out
+
+
+MSG = _load_wizard_messages()
 
 def _tr(lang: str, key: str, **kwargs) -> str:
     table = MSG.get(lang) or MSG["zh-TW"]
@@ -407,7 +526,7 @@ find_open_port = tool_runtime.find_open_port
 def validate_options(options: dict, lang: str = "zh-TW") -> list[str]:
     errors = []
     selected = set(options.get("workflows") or [])
-    if not selected and not options.get("scaffold_logs"):
+    if not selected and not options.get("scaffold_logs") and not options.get("manage_gitattributes") and not options.get("manage_release_bundle"):
         errors.append(_tr(lang, "no_wf"))
     if "pypi" in selected:
         pkg = str(options.get("package_name") or "").strip()
@@ -423,6 +542,9 @@ def validate_options(options: dict, lang: str = "zh-TW") -> list[str]:
     if "log_release" in selected or options.get("scaffold_logs"):
         if "logs_dir" in options and not str(options.get("logs_dir") or "").strip():
             errors.append(_tr(lang, "logsdir_req"))
+    owner_repo = str(options.get("owner_repo") or "").strip()
+    if owner_repo and not re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", owner_repo):
+        errors.append(_tr(lang, "owner_repo_invalid"))
     for field in ("site_url", "banner_url", "thumbnail_url", "docs_url", "changelog_url", "author_url", "author_icon_url"):
         val = str(options.get(field) or "").strip()
         if val and not URL_RE.match(val):
@@ -430,6 +552,17 @@ def validate_options(options: dict, lang: str = "zh-TW") -> list[str]:
     role_id = str(options.get("mention_role_id") or "").strip()
     if role_id and not ROLE_ID_RE.match(role_id):
         errors.append(_tr(lang, "role_invalid"))
+    thread_id = str(options.get("discord_thread_id") or "").strip()
+    if thread_id and not ROLE_ID_RE.match(thread_id):
+        errors.append(_tr(lang, "thread_invalid"))
+    if "python_ci" in selected:
+        raw_tm = str(options.get("ci_timeout_minutes") or "").strip()
+        if raw_tm and (not raw_tm.isdigit() or not (1 <= int(raw_tm) <= 360)):
+            errors.append(_tr(lang, "timeout_invalid"))
+    if "pages" in selected and bool(options.get("check_webp", False)):
+        raw_kb = str(options.get("webp_warn_kb") or "").strip()
+        if raw_kb and (not raw_kb.isdigit() or int(raw_kb) < 1):
+            errors.append(_tr(lang, "webp_kb_invalid"))
     return errors
 
 
@@ -459,99 +592,320 @@ def _extract_yaml_block(text: str, key: str) -> str:
     return "\n".join(line[min_indent:] for line in lines).strip()
 
 
+def _parse_scalar_map(txt: str, opts: dict, keys) -> None:
+    for item in keys:
+        src_k, dst_k = item if isinstance(item, tuple) else (item, item)
+        v = _extract_yaml_scalar(txt, src_k)
+        if v:
+            opts[dst_k] = v
+
+
+def _add_wf_id(workflows: list[str], wf_id: str) -> None:
+    if wf_id not in workflows:
+        workflows.append(wf_id)
+
+
+def _parse_log_release_yml(txt: str, yml_name: str, is_self_hosted: bool, workflows: list[str], opts: dict) -> None:
+    _add_wf_id(workflows, "log_release")
+    _parse_scalar_map(txt, opts, ("logs_dir", "tag_prefix", "title_format"))
+    draft_val = _extract_yaml_scalar(txt, "draft").lower()
+    if draft_val == "true" or re.search(r"(?m)^\s*draft:\s*(?:true|\$\{\{[^}]*inputs\.draft\s*\|\|\s*true)", txt):
+        opts["draft"] = True
+    pre_val = _extract_yaml_scalar(txt, "prerelease").lower()
+    if pre_val == "true" or re.search(r"(?m)^\s*prerelease:\s*(?:true|\$\{\{[^}]*inputs\.prerelease\s*\|\|\s*true)", txt):
+        opts["prerelease"] = True
+    bm_rel = re.search(r"branches:\s*\[([^\]]+)\]", txt)
+    if bm_rel:
+        first_br = bm_rel.group(1).split(",")[0].strip().strip("'\"")
+        if first_br:
+            opts["default_branch"] = first_br
+    if "reusable-discord-release.yml" in txt:
+        opts["chain_discord_from_log"] = True
+    if _extract_yaml_scalar(txt, "generate_release_notes").lower() == "true":
+        opts["generate_release_notes"] = True
+    if _extract_yaml_scalar(txt, "generate_sha256").lower() == "true":
+        opts["generate_sha256"] = True
+    bcfg = _extract_yaml_scalar(txt, "bundle_config")
+    if bcfg:
+        opts["bundle_config"] = bcfg
+    af = _extract_yaml_block(txt, "asset_files") or _extract_yaml_scalar(txt, "asset_files")
+    if af:
+        opts["asset_files"] = af
+    if re.search(r"(?m)^\s*tag_override\s*:", txt):
+        opts["allow_tag_override"] = True
+    if yml_name == "release.yml" and is_self_hosted:
+        opts["require_ci"] = ("\n  verify:" in txt)
+        if "--sha256" in txt:
+            opts["generate_sha256"] = True
+
+
+def _parse_pages_yml(txt: str, workflows: list[str], opts: dict) -> None:
+    _add_wf_id(workflows, "pages")
+    _parse_scalar_map(txt, opts, (
+        "deploy_branch", "publish_dir",
+        ("python_version", "pages_python_version"),
+        ("node_version", "pages_node_version"),
+        "requirements_file", "inventory_dir", "cache_key_prefix",
+    ))
+    for blk_k, opt_k in (("test_command", "pages_test_command"), ("build_command", "build_command"), ("cache_paths", "cache_paths")):
+        val = _extract_yaml_block(txt, blk_k)
+        if val:
+            opts[opt_k] = val
+    if "skip_github" in txt:
+        opts["include_skip_github_input"] = True
+    if "GH_SYNC_TOKEN" in txt:
+        opts["use_gh_sync_token"] = True
+    if "ALERT_DISCORD_WEBHOOK" in txt or _extract_yaml_scalar(txt, "alert_on_failure").lower() == "true":
+        opts["pages_alert_webhook"] = True
+    for bool_k, opt_k in (
+        ("dry_run", "pages_dry_run"),
+        ("check_exif", "check_exif"),
+        ("strict_exif", "strict_exif"),
+        ("check_webp", "check_webp"),
+        ("strict_webp", "strict_webp"),
+        ("site_health_check", "site_health_check"),
+        ("notify_pages_deploy", "notify_pages_deploy"),
+    ):
+        if _extract_yaml_scalar(txt, bool_k).lower() == "true":
+            opts[opt_k] = True
+    _parse_scalar_map(txt, opts, ("webp_warn_kb",))
+    rsf = _extract_yaml_block(txt, "required_site_files") or _extract_yaml_scalar(txt, "required_site_files")
+    if rsf:
+        opts["required_site_files"] = rsf
+    bm = re.search(r"branches:\s*\[([^\]]+)\]", txt)
+    if bm:
+        opts["trigger_branches"] = ", ".join(b.strip() for b in bm.group(1).split(",") if b.strip())
+
+
+def _parse_python_ci_yml(txt: str, workflows: list[str], opts: dict) -> None:
+    _add_wf_id(workflows, "python_ci")
+    _parse_scalar_map(txt, opts, (
+        ("python_version", "ci_python_version"),
+        ("python_versions", "ci_python_versions"),
+        ("os_list", "ci_os_list"),
+        ("requirements_file", "ci_requirements_file"),
+        ("timeout_minutes", "ci_timeout_minutes"),
+        "compile_paths",
+    ))
+    for bool_k, opt_k in (("install_editable", "install_editable"), ("run_ruff", "ci_run_ruff"), ("run_pip_audit", "ci_run_pip_audit")):
+        if _extract_yaml_scalar(txt, bool_k).lower() == "true":
+            opts[opt_k] = True
+    if "ALERT_DISCORD_WEBHOOK" in txt or _extract_yaml_scalar(txt, "alert_on_failure").lower() == "true":
+        opts["ci_alert_webhook"] = True
+    pi_m = re.search(r"(?m)^    paths-ignore:\s*\n((?:      - .+\n?)+)", txt)
+    if pi_m:
+        pi_vals = [ln.strip()[2:].strip().strip("'\"") for ln in pi_m.group(1).splitlines() if ln.strip().startswith("- ")]
+        if pi_vals:
+            opts["ci_paths_ignore"] = ", ".join(pi_vals)
+    ctc = _extract_yaml_block(txt, "test_command") or _extract_yaml_scalar(txt, "test_command")
+    if ctc:
+        opts["ci_test_command"] = ctc
+    bm_ci = re.search(r"branches:\s*\[([^\]]+)\]", txt)
+    if bm_ci and not opts.get("default_branch"):
+        opts["default_branch"] = bm_ci.group(1).split(",")[0].strip().strip("'\"")
+
+
+def _parse_quality_gates_yml(txt: str, opts: dict) -> None:
+    if _extract_yaml_scalar(txt, "check_text_encoding").lower() == "false":
+        opts["check_text_encoding"] = False
+    if _extract_yaml_scalar(txt, "strict_text_warnings").lower() == "true":
+        opts["strict_text_warnings"] = True
+    if _extract_yaml_scalar(txt, "check_repo_guard").lower() == "false":
+        opts["check_repo_guard"] = False
+    if _extract_yaml_scalar(txt, "forbid_ori").lower() == "true":
+        opts["forbid_ori"] = True
+    fp = _extract_yaml_block(txt, "forbid_patterns") or _extract_yaml_scalar(txt, "forbid_patterns")
+    if fp:
+        opts["forbid_patterns"] = fp
+
+
+def _detect_builtin_bundle_script(root: Path) -> dict | None:
+    """Safely inspect scripts/build_release_bundle.py top-level literals without executing it."""
+    script_p = root / "scripts" / "build_release_bundle.py"
+    if not script_p.is_file():
+        return None
+    try:
+        src = script_p.read_text(encoding="utf-8", errors="ignore")
+        tree = ast.parse(src, filename=str(script_p))
+    except (OSError, SyntaxError):
+        return None
+    consts: dict[str, list[str]] = {}
+    wanted = {
+        "ROOT_FILES", "INCLUDE_DIRS", "EXCLUDED_SCRIPT_FILES",
+        "EXCLUDED_TOOL_FILES", "EXCLUDED_FILENAMES", "EXCLUDED_DIR_NAMES",
+    }
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            name = node.targets[0].id
+            if name in wanted:
+                try:
+                    val = ast.literal_eval(node.value)
+                    if isinstance(val, (list, tuple, set, frozenset)):
+                        consts[name] = [str(x) for x in val]
+                except (ValueError, TypeError):
+                    pass
+    if not consts.get("ROOT_FILES") and not consts.get("INCLUDE_DIRS"):
+        return None
+    includes = list(consts.get("ROOT_FILES") or []) + [f"{d.strip('/')}/" for d in (consts.get("INCLUDE_DIRS") or [])]
+    excludes = (
+        [f"scripts/{f}" for f in sorted(consts.get("EXCLUDED_SCRIPT_FILES") or [])]
+        + [f"tools/{f}" for f in sorted(consts.get("EXCLUDED_TOOL_FILES") or [])]
+        + [f"{d.strip('/')}/" for d in sorted(consts.get("EXCLUDED_DIR_NAMES") or [])]
+        + sorted(consts.get("EXCLUDED_FILENAMES") or [])
+        + ["*.pyc", "*.pyo", ".env", ".env.*"]
+    )
+    if "azustock.github.io" in src:
+        excludes.insert(0, "examples/azustock.github.io/")
+    m_stem = re.search(r'bundle_stem\s*=\s*f"([^"{]+)-\{args\.tag\}"', src)
+    zip_name = f"{m_stem.group(1)}-{{tag}}.zip" if m_stem else f"{root.name}-{{tag}}.zip"
+    return {
+        "source": "scripts/build_release_bundle.py",
+        "zip_name": zip_name,
+        "include_paths": includes,
+        "exclude_globs": excludes,
+        "wrap_root_dir": True,
+        "version_json": True,
+    }
+
+
+def _parse_release_config_files(root: Path, opts: dict, read_files: list[str]) -> dict:
+    """Load optional .release_bundle.json, .gitattributes export-ignore, and script hints."""
+    detected_ei: list[str] = []
+    ga_managed = False
+    detected_bundle: dict | None = None
+    rb_path = root / ".release_bundle.json"
+    if rb_path.is_file():
+        try:
+            raw_cfg = json.loads(rb_path.read_text(encoding="utf-8-sig"))
+            cfg = release_bundle.normalize_bundle_config(raw_cfg)
+            opts["manage_release_bundle"] = True
+            opts["bundle_zip_name"] = cfg["zip_name"]
+            opts["bundle_include_paths"] = "\n".join(cfg["include_paths"])
+            opts["bundle_exclude_globs"] = "\n".join(cfg["exclude_globs"])
+            opts["bundle_wrap_root_dir"] = cfg["wrap_root_dir"]
+            opts["bundle_version_json"] = cfg["version_json"]
+            if cfg["sha256"]:
+                opts["generate_sha256"] = True
+            read_files.append(".release_bundle.json")
+        except (OSError, ValueError):
+            pass
+    else:
+        detected_bundle = _detect_builtin_bundle_script(root)
+    ga_path = root / ".gitattributes"
+    if ga_path.is_file():
+        try:
+            parsed_ga = release_bundle.parse_gitattributes_export_ignore(
+                ga_path.read_text(encoding="utf-8", errors="ignore")
+            )
+            detected_ei = parsed_ga["all_entries"]
+            ga_managed = bool(parsed_ga["managed"])
+            if ga_managed:
+                opts["manage_gitattributes"] = True
+                opts["gitattributes_export_ignore"] = "\n".join(parsed_ga["entries"])
+                read_files.append(".gitattributes")
+        except OSError:
+            pass
+    return {
+        "detected_export_ignore": detected_ei,
+        "gitattributes_managed": ga_managed,
+        "detected_bundle": detected_bundle,
+    }
+
+
 def parse_existing_workflows(target_dir: str) -> dict:
     """Inspect actual .github/workflows/*.yml files on disk and reconstruct wizard options."""
     root = Path(target_dir).expanduser().resolve()
     wf_dir = root / ".github" / "workflows"
     if not wf_dir.is_dir():
-        return {"found": False, "files": [], "options": {"workflows": []}}
+        opts_only: dict = {"workflows": []}
+        read_only: list[str] = []
+        rel_meta = _parse_release_config_files(root, opts_only, read_only)
+        return {
+            "found": len(read_only) > 0,
+            "files": read_only,
+            "options": opts_only,
+            **rel_meta,
+        }
 
-    workflows = []
+    workflows: list[str] = []
     opts: dict = {}
-    read_files = []
+    read_files: list[str] = []
+    is_self_hosted = (wf_dir / "reusable-log-release.yml").is_file()
+    if is_self_hosted:
+        opts["self_hosted"] = True
 
-    for yml_path in sorted(wf_dir.glob("*.yml")):
+    yml_paths = sorted(
+        wf_dir.glob("*.yml"),
+        key=lambda p: (0 if p.name in ("release-from-logs.yml", "discord-release.yml") else 1 if p.name != "release.yml" else 2, p.name),
+    )
+    for yml_path in yml_paths:
         if yml_path.name.startswith("reusable-"):
             continue
         txt = yml_path.read_text(encoding="utf-8", errors="ignore")
         matched = False
         if "reusable-discord-release.yml" in txt:
             matched = True
-            if "discord" not in workflows:
-                workflows.append("discord")
-            for k in ("site_url", "banner_url", "thumbnail_url", "docs_url", "changelog_url", "mention_role_id", "author_mode", "author_name", "author_url", "author_icon_url", "pypi_package"):
-                v = _extract_yaml_scalar(txt, k)
-                if v:
-                    opts[k] = v
+            _add_wf_id(workflows, "discord")
+            _parse_scalar_map(txt, opts, (
+                "site_url", "banner_url", "thumbnail_url", "docs_url", "changelog_url", "mention_role_id",
+                "author_mode", "author_name", "author_url", "author_icon_url", "pypi_package",
+                ("thread_id", "discord_thread_id"), ("thread_name", "discord_thread_name"), ("silent_tags", "discord_silent_tags"),
+            ))
+            if _extract_yaml_scalar(txt, "suppress_notifications").lower() == "true":
+                opts["discord_suppress_notifications"] = True
+            if _extract_yaml_scalar(txt, "include_assets").lower() == "true":
+                opts["discord_include_assets"] = True
+            if "PRERELEASE_DISCORD_WEBHOOK" in txt:
+                opts["use_prerelease_webhook"] = True
             if opts.get("pypi_package") and not opts.get("package_name"):
                 opts["package_name"] = opts["pypi_package"]
         if "reusable-log-release.yml" in txt:
             matched = True
-            if "log_release" not in workflows:
-                workflows.append("log_release")
-            for k in ("logs_dir", "tag_prefix"):
-                v = _extract_yaml_scalar(txt, k)
-                if v:
-                    opts[k] = v
-            if _extract_yaml_scalar(txt, "draft").lower() == "true":
-                opts["draft"] = True
-            if _extract_yaml_scalar(txt, "prerelease").lower() == "true":
-                opts["prerelease"] = True
-            if "reusable-discord-release.yml" in txt:
-                opts["chain_discord_from_log"] = True
+            _parse_log_release_yml(txt, yml_path.name, is_self_hosted, workflows, opts)
         if "reusable-pypi-publish.yml" in txt:
             matched = True
-            if "pypi" not in workflows:
-                workflows.append("pypi")
-            for k in ("package_name", "environment_name", "exclude_dirs", "python_version", "test_command", "version_check_command"):
-                v = _extract_yaml_scalar(txt, k)
-                if v:
-                    opts[k] = v
+            _add_wf_id(workflows, "pypi")
+            _parse_scalar_map(txt, opts, ("package_name", "environment_name", "exclude_dirs", "python_version", "test_command", "version_check_command"))
             if _extract_yaml_scalar(txt, "sync_version_from_logs").lower() == "true":
                 opts["sync_version_from_logs"] = True
+            if _extract_yaml_scalar(txt, "smoke_import").lower() == "true":
+                opts["pypi_smoke_import"] = True
+            if "publish-testpypi:" in txt:
+                opts["enable_testpypi"] = True
         if "reusable-pages-deploy.yml" in txt:
             matched = True
-            if "pages" not in workflows:
-                workflows.append("pages")
-            for k, opt_k in (
-                ("deploy_branch", "deploy_branch"),
-                ("publish_dir", "publish_dir"),
-                ("python_version", "pages_python_version"),
-                ("node_version", "pages_node_version"),
-                ("requirements_file", "requirements_file"),
-                ("inventory_dir", "inventory_dir"),
-                ("cache_key_prefix", "cache_key_prefix"),
-            ):
-                v = _extract_yaml_scalar(txt, k)
-                if v:
-                    opts[opt_k] = v
-            tc = _extract_yaml_block(txt, "test_command")
-            if tc:
-                opts["pages_test_command"] = tc
-            bc = _extract_yaml_block(txt, "build_command")
-            if bc:
-                opts["build_command"] = bc
-            if "skip_github" in txt:
-                opts["include_skip_github_input"] = True
-            cp = _extract_yaml_block(txt, "cache_paths")
-            if cp:
-                opts["cache_paths"] = cp
-            if "GH_SYNC_TOKEN" in txt:
-                opts["use_gh_sync_token"] = True
-            bm = re.search(r'branches:\s*\[([^\]]+)\]', txt)
-            if bm:
-                opts["trigger_branches"] = ", ".join(b.strip() for b in bm.group(1).split(",") if b.strip())
+            _parse_pages_yml(txt, workflows, opts)
+        if "reusable-python-ci.yml" in txt:
+            matched = True
+            _parse_python_ci_yml(txt, workflows, opts)
+        if "reusable-pages-deploy.yml" in txt or "reusable-python-ci.yml" in txt:
+            _parse_quality_gates_yml(txt, opts)
         if matched:
-            rm = re.search(r'azu-workflows/\.github/workflows/[A-Za-z0-9_.-]+\.yml@([^\s]+)', txt)
-            if rm and rm.group(1) != "main":
-                opts["ref"] = rm.group(1)
+            om = re.search(r"uses:\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/\.github/workflows/reusable-[A-Za-z0-9_.-]+\.yml@([^\s]+)", txt)
+            if om:
+                if om.group(1) != "AZUSTOCK/azu-workflows":
+                    opts["owner_repo"] = om.group(1)
+                if om.group(2) != "main":
+                    opts["ref"] = om.group(2)
             read_files.append(f".github/workflows/{yml_path.name}")
 
     opts["workflows"] = workflows
-    return {"found": len(workflows) > 0, "files": read_files, "options": opts}
+    rel_meta = _parse_release_config_files(root, opts, read_files)
+    obsolete = [
+        f".github/workflows/{legacy}"
+        for legacy in ("release-from-logs.yml", "discord-release.yml")
+        if is_self_hosted and (wf_dir / "release.yml").is_file() and (wf_dir / legacy).is_file()
+    ]
+    return {
+        "found": len(workflows) > 0 or len(read_files) > 0,
+        "files": read_files,
+        "options": opts,
+        "obsolete_files": obsolete,
+        **rel_meta,
+    }
 
 
-def inspect_target_dir(target_dir: str, planned_files: list[str] | None = None, lang: str = "zh-TW") -> dict:
+def inspect_target_dir(target_dir: str, planned_files: list[str] | None = None, lang: str = "zh-TW", obsolete_files: list[str] | None = None) -> dict:
     raw = str(target_dir or "").strip()
     if not raw:
         return {"valid": False, "exists": False, "error": _tr(lang, "dir_empty")}
@@ -579,7 +933,10 @@ def inspect_target_dir(target_dir: str, planned_files: list[str] | None = None, 
                         break
 
     conflicts = [rel for rel in (planned_files or []) if (resolved / rel).exists()]
+    obsolete_present = [rel for rel in (obsolete_files or []) if (resolved / rel).is_file()]
     warnings = [_tr(lang, "not_git")] if not is_git else []
+    if obsolete_present:
+        warnings.append(_tr(lang, "obsolete_wf", files=", ".join(Path(p).name for p in obsolete_present)))
 
     return {
         "valid": True,
@@ -592,6 +949,8 @@ def inspect_target_dir(target_dir: str, planned_files: list[str] | None = None, 
         "detected_package": detected_pkg,
         "existing_workflows": existing_wfs,
         "conflicts": conflicts,
+        "obsolete_files": obsolete_present,
+        "self_hosted": (wf_dir / "reusable-log-release.yml").is_file(),
         "warnings": warnings,
     }
 
@@ -600,7 +959,7 @@ def backup_existing_workflows(target_root: Path, rel_paths: list[str]) -> str | 
     existing = [rel for rel in rel_paths if (target_root / rel).is_file()]
     if not existing:
         return None
-    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     repo_backup_root = BACKUP_ROOT / target_root.name
     dest_root = repo_backup_root / stamp
     for rel in existing:
@@ -608,8 +967,8 @@ def backup_existing_workflows(target_root: Path, rel_paths: list[str]) -> str | 
         dst = dest_root / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_bytes(src.read_bytes())
-    tool_runtime.prune_old_backups(repo_backup_root, r"^\d{8}_\d{6}$", keep=5)
-    tool_runtime.prune_old_backups(BACKUP_ROOT, rf"^{re.escape(target_root.name)}_\d{{8}}_\d{{6}}$", keep=0)
+    tool_runtime.prune_old_backups(repo_backup_root, r"^\d{8}_\d{6}(?:_\d{6})?$", keep=5)
+    tool_runtime.prune_old_backups(BACKUP_ROOT, rf"^{re.escape(target_root.name)}_\d{{8}}_\d{{6}}(?:_\d{{6}})?$", keep=0)
     return str(dest_root)
 
 
@@ -620,8 +979,292 @@ def open_folder_dialog(initial_dir: str = "", lang: str = "zh-TW") -> str:
 
 
 
+def _wiz_read_existing(_send, _eff_target, data: dict) -> None:
+    target = _eff_target()
+    if not target or not Path(target).expanduser().is_dir():
+        _send({"ok": False, "error": "Folder not found."}, status=HTTPStatus.BAD_REQUEST)
+        return
+    parsed = parse_existing_workflows(target)
+    _send({"ok": True, **parsed})
+
+
+def _wiz_inspect_target(_send, _eff_target, data: dict) -> None:
+    target = _eff_target()
+    options = _with_self_hosted_flag(target, data.get("options") or {})
+    gen = generate_workflows(options) if (options.get("workflows") or options.get("scaffold_logs") or options.get("manage_gitattributes") or options.get("manage_release_bundle")) else {"files": {}, "obsolete_files": []}
+    planned = list(gen["files"].keys())
+    lang = str(data.get("lang") or "zh-TW")
+    info = inspect_target_dir(target, planned, lang=lang, obsolete_files=gen.get("obsolete_files"))
+    _send({"ok": True, **info})
+
+
+def _wiz_generate(_send, _eff_target, data: dict) -> None:
+    lang = str(data.get("lang") or "zh-TW")
+    target = _eff_target()
+    opts = _with_self_hosted_flag(target, data)
+    errors = validate_options(opts, lang=lang)
+    generated = generate_workflows(opts)
+    payload = {"ok": len(errors) == 0, "errors": errors, "self_hosted": bool(opts.get("self_hosted")), **generated}
+    if bool(data.get("include_inspect")) and target:
+        info = inspect_target_dir(
+            target,
+            list(generated["files"].keys()),
+            lang=lang,
+            obsolete_files=generated.get("obsolete_files"),
+        )
+        payload["target_info"] = {"ok": True, **info}
+    _send(payload)
+
+
+def _wiz_diff_preview(_send, _eff_target, data: dict) -> None:
+    target = _eff_target()
+    options = _with_self_hosted_flag(target, data.get("options") or {})
+    if not target or not Path(target).is_dir():
+        _send({"ok": False, "error": "Target folder not found."}, status=HTTPStatus.BAD_REQUEST)
+        return
+    gen = generate_workflows(options)
+    obsolete_present = [rel for rel in (gen.get("obsolete_files") or []) if (Path(target) / rel).is_file()]
+    _send({"ok": True, "diff": diff_file_map(target, gen["files"]), "obsolete_files": obsolete_present})
+
+
+def _wiz_write(_send, _eff_target, data: dict) -> None:
+    target_dir = _eff_target()
+    overwrite = bool(data.get("overwrite", False))
+    options = _with_self_hosted_flag(target_dir, data.get("options") or {})
+    lang = str(data.get("lang") or "zh-TW")
+    errors = validate_options(options, lang=lang)
+    if errors:
+        _send({"ok": False, "error": errors[0], "errors": errors}, status=HTTPStatus.BAD_REQUEST)
+        return
+    generated = generate_workflows(options)
+    info = inspect_target_dir(
+        target_dir,
+        list(generated["files"].keys()),
+        lang=lang,
+        obsolete_files=generated.get("obsolete_files"),
+    )
+    if not info.get("valid"):
+        _send({"ok": False, "error": info.get("error", _tr(lang, "dir_invalid"))}, status=HTTPStatus.BAD_REQUEST)
+        return
+    obsolete_present = info.get("obsolete_files") or []
+    backup_targets = list(info.get("conflicts") or []) + list(obsolete_present)
+    backup_path = None
+    if overwrite and backup_targets:
+        backup_path = backup_existing_workflows(Path(info["path"]), backup_targets)
+    report = write_workflows(info["path"], generated["files"], overwrite=overwrite, gitignore_entries=generated.get("gitignore_entries"))
+    removed = _remove_obsolete_workflows(Path(info["path"]), obsolete_present) if overwrite else []
+    if options.get("workflows"):
+        upsert_registry_entry(info["path"], options, report["written"])
+    repos = load_registry_with_status()
+    _send({
+        "ok": True,
+        **report,
+        "removed": removed,
+        "backup_path": backup_path,
+        "checklist": generated["checklist"],
+        "repos": repos,
+    })
+
+
+def _apply_preview_release_extras(release: dict, opts: dict, repo_slug: str, tag: str) -> dict:
+    """Attach optional prerelease flag and sample asset list for live Discord embed preview."""
+    is_pre = bool(opts.get("prerelease", False))
+    if is_pre:
+        release["prerelease"] = True
+    if bool(opts.get("discord_include_assets", False)):
+        repo_short = repo_slug.split("/")[-1] if "/" in repo_slug else (repo_slug or "project")
+        zip_tpl = str(opts.get("bundle_zip_name") or "{repo}-{tag}.zip").strip() or "{repo}-{tag}.zip"
+        zip_nm = release_bundle.resolve_bundle_zip_name(zip_tpl, repo_short, tag)
+        tag_url = release["html_url"]
+        assets = [{"name": zip_nm, "size": 524288, "browser_download_url": tag_url}]
+        if bool(opts.get("generate_sha256", False)):
+            assets.append({"name": "SHA256SUMS.txt", "size": 128, "browser_download_url": tag_url})
+        release["assets"] = assets
+    return {
+        "include_assets": bool(opts.get("discord_include_assets", False)),
+        "thread_id": str(opts.get("discord_thread_id") or "").strip(),
+        "thread_name": str(opts.get("discord_thread_name") or "").strip(),
+        "suppress_notifications": bool(opts.get("discord_suppress_notifications", False)),
+        "silent_tags": str(opts.get("discord_silent_tags") or "").strip(),
+        "prerelease_routing": bool(opts.get("use_prerelease_webhook", False)),
+        "prerelease_channel": bool(opts.get("use_prerelease_webhook", False) and is_pre),
+    }
+
+
+def _wiz_embed_preview(_send, _eff_target, data: dict) -> None:
+    try:
+        cfg = discord_release.load_config(_embed_studio.CONFIG_PATH)
+        opts = data.get("options") or data
+        target_dir_raw = _eff_target()
+        repo_name = str(data.get("repo_name") or (Path(target_dir_raw).name if target_dir_raw else "") or opts.get("package_name") or "project-repo").strip()
+        prefix = str(opts.get("tag_prefix") or "v").strip()
+        raw_ver = str(opts.get("init_version") or "0.0.1").strip().lstrip("vVuU") or "0.0.1"
+        tag = f"{prefix}{raw_ver}"
+        status_tag = str(opts.get("init_status") or "MAJOR").strip().upper() or "MAJOR"
+        desc_line = str(opts.get("init_description") or "project online").strip() or "project online"
+        body_md = f"## [{status_tag}] {desc_line}\n\n- Preview generated from current Discord options"
+        source_kind = "sample"
+        logs_dir_name = str(opts.get("logs_dir") or "logs").strip() or "logs"
+        if target_dir_raw:
+            tp = Path(target_dir_raw).expanduser()
+            cand_logs = tp / logs_dir_name
+            if not cand_logs.is_dir() and (tp / "log").is_dir():
+                cand_logs = tp / "log"
+                logs_dir_name = "log"
+            if cand_logs.is_dir():
+                try:
+                    import log_utils
+                    latest = log_utils.find_latest_log_entry(cand_logs)
+                    if latest:
+                        ver_str = str(latest.get("version") or "").strip()
+                        tag = ver_str if ver_str.lower().startswith(prefix.lower()) else f"{prefix}{ver_str}"
+                        status_tag = str(latest.get("status") or status_tag).strip().upper() or status_tag
+                        desc_line = str(latest.get("description") or desc_line).strip() or desc_line
+                        body_md = str(latest.get("body") or body_md)
+                        source_kind = "local_log"
+                except (ImportError, OSError, ValueError, KeyError, TypeError):
+                    pass
+        eff_site = str(opts.get("site_url") or "").strip()
+        m_site = re.match(r"^https?://(?:www\.)?github\.com/([^/\s]+)/([^/\s#?]+?)(?:\.git)?/?$", eff_site, re.IGNORECASE)
+        site_slug = f"{m_site.group(1)}/{m_site.group(2)}" if m_site else ""
+        detected_slug = tool_runtime.detect_github_slug(Path(target_dir_raw).expanduser()) if target_dir_raw else ""
+        valid_slug = detected_slug if "/" in detected_slug else ""
+        repo_slug = str(data.get("repo_slug") or valid_slug or site_slug or (repo_name if "/" in repo_name else f"owner/{repo_name}")).strip()
+        detected_actor = tool_runtime.detect_git_actor(Path(target_dir_raw).expanduser()) if target_dir_raw else ""
+        repo_owner = repo_slug.split("/")[0] if "/" in repo_slug else "owner"
+        resolved_cfg = discord_release.resolve_config_for_repo(cfg, repo_slug)
+        eff_banner = str(opts.get("banner_url") or "").strip()
+        eff_thumb = str(opts.get("thumbnail_url") or "").strip()
+        eff_docs = str(opts.get("docs_url") or "").strip()
+        eff_changelog = str(opts.get("changelog_url") or "").strip()
+        eff_role = str(opts.get("mention_role_id") or "").strip()
+        wfs = set(data.get("workflows") or opts.get("workflows") or [])
+        eff_pypi = str(opts.get("pypi_package") or (opts.get("package_name") if ("pypi" in wfs or "pypi-publish" in wfs) else "") or "").strip()
+        release = {
+            "tag_name": tag,
+            "name": f"[{status_tag}] {desc_line}",
+            "body": body_md,
+            "html_url": f"https://github.com/{repo_slug}/releases/tag/{tag}",
+            "published_at": "2026-12-01T10:13:00Z",
+            "author": {"login": repo_owner, "avatar_url": ""},
+        }
+        dc_ext = _apply_preview_release_extras(release, opts, repo_slug, tag)
+        payload = discord_release.build_payload(
+            release,
+            repo_slug,
+            site_url=eff_site,
+            banner_url=eff_banner,
+            pypi_package=eff_pypi,
+            thumbnail_url=eff_thumb,
+            docs_url=eff_docs,
+            changelog_url=eff_changelog,
+            mention_role_id=eff_role,
+            author_mode=str(opts.get("author_mode") or "").strip(),
+            author_name=str(opts.get("author_name") or "").strip(),
+            author_url=str(opts.get("author_url") or "").strip(),
+            author_icon_url=str(opts.get("author_icon_url") or "").strip(),
+            github_actor=detected_actor,
+            config=resolved_cfg,
+            include_assets=dc_ext["include_assets"],
+            thread_id=dc_ext["thread_id"],
+            thread_name=dc_ext["thread_name"],
+            suppress_notifications=dc_ext["suppress_notifications"],
+            silent_tags=dc_ext["silent_tags"],
+        )
+        embed = payload["embeds"][0]
+        resolved_layout = resolved_cfg.get("layout") if isinstance(resolved_cfg, dict) else {}
+        resolved_defaults = {
+            k: str(resolved_layout.get(k) or "").strip()
+            for k in ("author_mode", "author_name", "author_url", "author_icon_url")
+            if isinstance(resolved_layout, dict) and str(resolved_layout.get(k) or "").strip()
+        }
+        _send({
+            "ok": True,
+            "payload": payload,
+            "meta": {
+                "color_hex": f"#{embed['color']:06X}",
+                "tag": tag,
+                "source": source_kind,
+                "resolved_defaults": resolved_defaults,
+                "delivery": {
+                    "silent": bool(int(payload.get("flags") or 0) & discord_release.DISCORD_SUPPRESS_NOTIFICATIONS_FLAG),
+                    "thread_id": dc_ext["thread_id"],
+                    "thread_name": str(payload.get("thread_name") or ""),
+                    "prerelease_routing": dc_ext["prerelease_routing"],
+                    "prerelease_channel": dc_ext["prerelease_channel"],
+                    "include_assets": dc_ext["include_assets"],
+                },
+            },
+        })
+    except Exception as exc:
+        _send({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+
+
+def _wiz_release_bundle_preview(_send, _eff_target, data: dict) -> None:
+    target = _eff_target()
+    if not target or not Path(target).expanduser().is_dir():
+        _send({"ok": False, "error": "Target folder not found."}, status=HTTPStatus.BAD_REQUEST)
+        return
+    root = Path(target).expanduser().resolve()
+    opts = data.get("options") if isinstance(data.get("options"), dict) else data
+    ei_raw = opts.get("gitattributes_export_ignore") if "gitattributes_export_ignore" in opts else data.get("export_ignore")
+    managed_bundle = bool(opts.get("manage_release_bundle"))
+    has_bundle_json = (root / ".release_bundle.json").is_file()
+    det_bundle = None if has_bundle_json else _detect_builtin_bundle_script(root)
+    b_cfg = data.get("bundle_config") if isinstance(data.get("bundle_config"), dict) else None
+    bundle_source = ".release_bundle.json"
+    if b_cfg is None and (managed_bundle or det_bundle is not None):
+        has_form_inc = bool(str(opts.get("bundle_include_paths") or "").strip())
+        if managed_bundle or has_form_inc:
+            b_cfg = {
+                "zip_name": str(opts.get("bundle_zip_name") or "{repo}-{tag}.zip"),
+                "include_paths": opts.get("bundle_include_paths") or "",
+                "exclude_globs": opts.get("bundle_exclude_globs") or "",
+                "wrap_root_dir": bool(opts.get("bundle_wrap_root_dir", True)),
+                "version_json": bool(opts.get("bundle_version_json", False)),
+                "sha256": bool(opts.get("generate_sha256", False)),
+            }
+            if not managed_bundle and det_bundle is not None:
+                bundle_source = det_bundle.get("source") or "scripts/build_release_bundle.py"
+        elif det_bundle is not None:
+            b_cfg = dict(det_bundle)
+            bundle_source = det_bundle.get("source") or "scripts/build_release_bundle.py"
+    try:
+        res = release_bundle.preview_release_export(root, export_ignore=ei_raw or "", bundle_config=b_cfg)
+        if isinstance(res.get("bundle"), dict):
+            res["bundle"]["managed"] = managed_bundle or isinstance(data.get("bundle_config"), dict)
+            res["bundle"]["source"] = bundle_source
+        ga_path = root / ".gitattributes"
+        if ga_path.is_file():
+            res["existing_export_ignore"] = release_bundle.parse_gitattributes_export_ignore(
+                ga_path.read_text(encoding="utf-8", errors="ignore")
+            )["all_entries"]
+        else:
+            res["existing_export_ignore"] = []
+        if det_bundle is not None:
+            res["detected_bundle"] = det_bundle
+        _send(res)
+    except Exception as exc:
+        _send({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+
+
+_WIZARD_POST_ROUTES = {
+    "/api/read-existing": _wiz_read_existing,
+    "/api/inspect-target": _wiz_inspect_target,
+    "/api/generate": _wiz_generate,
+    "/api/diff-preview": _wiz_diff_preview,
+    "/api/write": _wiz_write,
+    "/api/embed-preview": _wiz_embed_preview,
+    "/api/release-bundle-preview": _wiz_release_bundle_preview,
+}
+
+
 def handle_wizard_post(handler, req_path: str, data: dict, locked_target_dir: str | Path | None = None) -> bool:
     """Handle core workflow wizard POST endpoints (reusable by both init_workflow and project_hub)."""
+    fn = _WIZARD_POST_ROUTES.get(req_path)
+    if fn is None:
+        return False
+
     def _send(payload: dict, status: HTTPStatus = HTTPStatus.OK):
         tool_runtime.send_json(handler, payload, status=status)
 
@@ -630,159 +1273,351 @@ def handle_wizard_post(handler, req_path: str, data: dict, locked_target_dir: st
             return str(Path(locked_target_dir).resolve())
         return str(data.get("target_dir") or "").strip()
 
-    if req_path == "/api/read-existing":
-        target = _eff_target()
-        if not target or not Path(target).expanduser().is_dir():
-            _send({"ok": False, "error": "Folder not found."}, status=HTTPStatus.BAD_REQUEST)
-            return True
-        parsed = parse_existing_workflows(target)
-        _send({"ok": True, **parsed})
-        return True
+    fn(_send, _eff_target, data)
+    return True
 
-    if req_path == "/api/inspect-target":
-        options = data.get("options") or {}
-        planned = list(generate_workflows(options)["files"].keys()) if (options.get("workflows") or options.get("scaffold_logs")) else []
-        lang = str(data.get("lang") or "zh-TW")
-        info = inspect_target_dir(_eff_target(), planned, lang=lang)
-        _send({"ok": True, **info})
-        return True
 
-    if req_path == "/api/generate":
-        lang = str(data.get("lang") or "zh-TW")
-        errors = validate_options(data, lang=lang)
-        generated = generate_workflows(data)
-        _send({"ok": len(errors) == 0, "errors": errors, **generated})
+def _serve_static_tool_page(handler, req_path: str) -> bool:
+    """Serve static HTML tool pages with shared UI injection via a declarative route map."""
+    norm = "/" if req_path in ("/", "/index.html") else req_path.rstrip("/")
+    static_pages = {
+        "/": (HUB_HTML_PATH, None),
+        "/hub": (HUB_HTML_PATH, None),
+        "/wizard": (HTML_PATH, None),
+        "/embed-studio": (EMBED_STUDIO_HTML_PATH, None),
+        "/exif-inspector": (EXIF_HTML_PATH, True),
+        "/text-inspector": (TEXT_INSPECTOR_HTML_PATH, True),
+        "/repo-guard": (REPO_GUARD_HTML_PATH, True),
+        "/image-tool": (IMAGE_TOOL_HTML_PATH, False),
+        "/webp-converter": (WEBP_CONVERTER_HTML_PATH, True),
+        "/ui-kit": (TOOLS_DIR / "ui_kit.html", True),
+    }
+    entry = static_pages.get(norm)
+    if entry is not None:
+        html_path, inc_css = entry
+        raw = html_path.read_bytes()
+        body = tool_runtime.inject_shared_ui(raw, ROOT_DIR) if inc_css is None else tool_runtime.inject_shared_ui(raw, ROOT_DIR, include_base_css=inc_css, include_diff_ui=None)
+        tool_runtime.send_bytes(handler, body, "text/html; charset=utf-8")
         return True
-
-    if req_path == "/api/diff-preview":
-        target = _eff_target()
-        options = data.get("options") or {}
-        if not target or not Path(target).is_dir():
-            _send({"ok": False, "error": "Target folder not found."}, status=HTTPStatus.BAD_REQUEST)
+    optional_pages = {
+        "/i18n-studio": ("i18n_studio", i18n_studio, I18N_HTML_PATH),
+        "/tool-scaffolder": ("tool_scaffolder", tool_scaffolder, SCAFFOLDER_HTML_PATH),
+        "/shared-library": ("shared_lib", shared_lib, SHARED_LIB_HTML_PATH),
+    }
+    opt = optional_pages.get(norm)
+    if opt is not None:
+        mod_name, mod_obj, html_path = opt
+        if mod_obj is None or not html_path.is_file():
+            handler._send_json({"ok": False, "error": f"{mod_name} is not included in this package."}, status=HTTPStatus.NOT_FOUND)
             return True
-        expected = generate_workflows(options)["files"]
-        _send({"ok": True, "diff": diff_file_map(target, expected)})
+        body = tool_runtime.inject_shared_ui(html_path.read_bytes(), ROOT_DIR, include_base_css=True)
+        tool_runtime.send_bytes(handler, body, "text/html; charset=utf-8")
         return True
+    return False
 
-    if req_path == "/api/write":
-        target_dir = _eff_target()
-        overwrite = bool(data.get("overwrite", False))
-        options = data.get("options") or {}
-        lang = str(data.get("lang") or "zh-TW")
-        errors = validate_options(options, lang=lang)
-        if errors:
-            _send({"ok": False, "error": errors[0], "errors": errors}, status=HTTPStatus.BAD_REQUEST)
-            return True
-        generated = generate_workflows(options)
-        info = inspect_target_dir(target_dir, list(generated["files"].keys()), lang=lang)
-        if not info.get("valid"):
-            _send({"ok": False, "error": info.get("error", _tr(lang, "dir_invalid"))}, status=HTTPStatus.BAD_REQUEST)
-            return True
-        backup_path = None
-        if overwrite and info.get("conflicts"):
-            backup_path = backup_existing_workflows(Path(info["path"]), info["conflicts"])
-        report = write_workflows(info["path"], generated["files"], overwrite=overwrite, gitignore_entries=generated.get("gitignore_entries"))
-        if options.get("workflows"):
-            upsert_registry_entry(info["path"], options, report["written"])
-        repos = load_registry_with_status()
-        _send({
+
+def _serve_default_root(handler, req_path: str, default_root: Path | None = None) -> bool:
+    """Serve /api/*/default-root JSON payloads for integrated local tools."""
+    base = str(default_root if default_root is not None else ROOT_DIR)
+    if req_path == "/api/exif/default-root":
+        handler._send_json({"ok": True, "target_dir": base, "has_pil": exif_inspector.HAS_PIL})
+        return True
+    if req_path == "/api/text-inspector/default-root":
+        handler._send_json({"ok": True, "target_dir": base})
+        return True
+    if req_path == "/api/lib/default-root":
+        handler._send_json({"ok": True, "target_dir": base, "locked": default_root is not None})
+        return True
+    if req_path == "/api/repo-guard/default-root":
+        handler._send_json({
             "ok": True,
-            **report,
-            "backup_path": backup_path,
-            "checklist": generated["checklist"],
-            "repos": repos,
+            "target_dir": base,
+            "defaults": list(repo_guard.DEFAULT_FORBID_PATTERNS),
+            "presets": list(repo_guard.PRESET_FORBID_PATTERNS),
+            "default_max_file_mb": repo_guard.DEFAULT_MAX_FILE_MB,
         })
         return True
-
-    if req_path == "/api/embed-preview":
-        try:
-            cfg = discord_release.load_config(_embed_studio.CONFIG_PATH)
-            opts = data.get("options") or data
-            target_dir_raw = _eff_target()
-            repo_name = str(data.get("repo_name") or (Path(target_dir_raw).name if target_dir_raw else "") or opts.get("package_name") or "project-repo").strip()
-            prefix = str(opts.get("tag_prefix") or "v").strip()
-            raw_ver = str(opts.get("init_version") or "0.0.1").strip().lstrip("vVuU") or "0.0.1"
-            tag = f"{prefix}{raw_ver}"
-            status_tag = str(opts.get("init_status") or "MAJOR").strip().upper() or "MAJOR"
-            desc_line = str(opts.get("init_description") or "project online").strip() or "project online"
-            body_md = f"## [{status_tag}] {desc_line}\n\n- Preview generated from current Discord options"
-            source_kind = "sample"
-            logs_dir_name = str(opts.get("logs_dir") or "logs").strip() or "logs"
-            if target_dir_raw:
-                tp = Path(target_dir_raw).expanduser()
-                cand_logs = tp / logs_dir_name
-                if not cand_logs.is_dir() and (tp / "log").is_dir():
-                    cand_logs = tp / "log"
-                    logs_dir_name = "log"
-                if cand_logs.is_dir():
-                    try:
-                        import log_utils
-                        latest = log_utils.find_latest_log_entry(cand_logs)
-                        if latest:
-                            ver_str = str(latest.get("version") or "").strip()
-                            tag = ver_str if ver_str.lower().startswith(prefix.lower()) else f"{prefix}{ver_str}"
-                            status_tag = str(latest.get("status") or status_tag).strip().upper() or status_tag
-                            desc_line = str(latest.get("description") or desc_line).strip() or desc_line
-                            body_md = str(latest.get("body") or body_md)
-                            source_kind = "local_log"
-                    except Exception:
-                        pass
-            eff_site = str(opts.get("site_url") or "").strip()
-            m_site = re.match(r"^https?://(?:www\.)?github\.com/([^/\s]+)/([^/\s#?]+?)(?:\.git)?/?$", eff_site, re.IGNORECASE)
-            site_slug = f"{m_site.group(1)}/{m_site.group(2)}" if m_site else ""
-            detected_slug = tool_runtime.detect_github_slug(Path(target_dir_raw).expanduser()) if target_dir_raw else ""
-            valid_slug = detected_slug if "/" in detected_slug else ""
-            repo_slug = str(data.get("repo_slug") or valid_slug or site_slug or (repo_name if "/" in repo_name else f"owner/{repo_name}")).strip()
-            detected_actor = tool_runtime.detect_git_actor(Path(target_dir_raw).expanduser()) if target_dir_raw else ""
-            repo_owner = repo_slug.split("/")[0] if "/" in repo_slug else "owner"
-            resolved_cfg = discord_release.resolve_config_for_repo(cfg, repo_slug)
-            eff_banner = str(opts.get("banner_url") or "").strip()
-            eff_thumb = str(opts.get("thumbnail_url") or "").strip()
-            eff_docs = str(opts.get("docs_url") or "").strip()
-            eff_changelog = str(opts.get("changelog_url") or "").strip()
-            eff_role = str(opts.get("mention_role_id") or "").strip()
-            wfs = set(data.get("workflows") or opts.get("workflows") or [])
-            eff_pypi = str(opts.get("pypi_package") or (opts.get("package_name") if ("pypi" in wfs or "pypi-publish" in wfs) else "") or "").strip()
-            release = {
-                "tag_name": tag,
-                "name": f"[{status_tag}] {desc_line}",
-                "body": body_md,
-                "html_url": f"https://github.com/{repo_slug}/releases/tag/{tag}",
-                "published_at": "2026-12-01T10:13:00Z",
-                "author": {"login": repo_owner, "avatar_url": ""},
-            }
-            payload = discord_release.build_payload(
-                release,
-                repo_slug,
-                site_url=eff_site,
-                banner_url=eff_banner,
-                pypi_package=eff_pypi,
-                thumbnail_url=eff_thumb,
-                docs_url=eff_docs,
-                changelog_url=eff_changelog,
-                mention_role_id=eff_role,
-                author_mode=str(opts.get("author_mode") or "").strip(),
-                author_name=str(opts.get("author_name") or "").strip(),
-                author_url=str(opts.get("author_url") or "").strip(),
-                author_icon_url=str(opts.get("author_icon_url") or "").strip(),
-                github_actor=detected_actor,
-                config=resolved_cfg,
-            )
-            embed = payload["embeds"][0]
-            _send({
-                "ok": True,
-                "payload": payload,
-                "meta": {
-                    "color_hex": f"#{embed['color']:06X}",
-                    "tag": tag,
-                    "source": source_kind,
-                },
-            })
-        except Exception as exc:
-            _send({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+    if req_path == "/api/webp/default-root":
+        handler._send_json({"ok": True, "target_dir": base, "has_pil": webp_converter.HAS_PIL})
         return True
-
     return False
+
+
+def dispatch_utility_tool_post(handler, req_path: str, data: dict, *, default_root: Path | None = None) -> bool:
+    """Dispatch POST requests for shared utility tools (exif, text-inspector, repo-guard, webp)."""
+    for _prefix, _handler in (
+        ("/api/exif/", exif_inspector.handle_exif_post),
+        ("/api/text-inspector/", text_inspector.handle_text_post),
+        ("/api/repo-guard/", repo_guard.handle_guard_post),
+        ("/api/webp/", webp_converter.handle_webp_post),
+    ):
+        if req_path.startswith(_prefix):
+            payload = data
+            if default_root is not None and not str(data.get("target_dir") or "").strip():
+                payload = {**data, "target_dir": str(default_root)}
+            try:
+                res = _handler(req_path, payload)
+            except Exception as exc:
+                handler._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                return True
+            if res is not None:
+                handler._send_json(res)
+                return True
+    return False
+
+
+def _handle_hub_get(handler, req_path: str, req_qs: dict) -> bool:
+    if req_path == "/api/hub/status":
+        cfg = load_hub_config()
+        visible_tools, tool_layout = _hub_server.apply_tool_layout(cfg.get("tools", []), cfg)
+        handler._send_json({
+            "brand": cfg.get("brand", "AZU-WORKFLOWS HUB"),
+            "title": cfg.get("title", "Azu-Workflows Local Tools Hub"),
+            "subtitle": cfg.get("subtitle", ""),
+            "tools": visible_tools,
+            "tool_layout": tool_layout,
+            "tasks": [_hub_task_snapshot(t) for t in (cfg.get("tasks") or [])],
+            "guides": cfg.get("guides", []),
+        })
+        return True
+    if _hub_server.dispatch_common_hub_get(handler, req_path, req_qs, root_dir=ROOT_DIR, load_cfg_fn=load_hub_config):
+        return True
+    if req_path == "/api/hub/versions":
+        cfg = load_hub_config()
+        targets = _hub_server.build_hub_version_targets(
+            cfg,
+            ["tools/hub.html", "tools/hub_config.json", "tools/tool_runtime.py", "tools/shared_ui.js"],
+        )
+        handler._send_json(tool_runtime.resolve_repo_versions(ROOT_DIR, targets))
+        return True
+    if req_path == "/api/hub/guide":
+        cfg = load_hub_config()
+        req_file = (req_qs.get("file") or [""])[0]
+        allowed = {g.get("file") for g in (cfg.get("guides") or []) if g.get("file")}
+        if req_file not in allowed:
+            handler._send_json({"error": "Guide not found"}, status=HTTPStatus.NOT_FOUND)
+            return True
+        gp = (ROOT_DIR / req_file).resolve()
+        content = gp.read_text(encoding="utf-8") if gp.is_file() else "# Guide not found"
+        handler._send_json({"ok": True, "file": req_file, "content": content})
+        return True
+    return False
+
+
+def _handle_vls_get(handler, req_path: str, req_qs: dict) -> None:
+    from scripts.version_log_studio.studio_server import handle_vls_get, send_vls_media
+    from scripts.version_log_studio.version_engine import VersionLogEngine
+    target_root = Path((req_qs.get("root") or [str(ROOT_DIR)])[0]).expanduser().resolve()
+    eng = VersionLogEngine(target_root)
+    sub = req_path[len("/api/vls"):]
+    try:
+        if sub == "/media":
+            send_vls_media(handler, eng, req_qs)
+            return
+        code, payload = handle_vls_get(eng, sub, req_qs)
+        handler._send_json(payload, status=code)
+    except FileNotFoundError as exc:
+        handler._send_json({"error": str(exc)}, status=HTTPStatus.NOT_FOUND)
+    except Exception as exc:
+        handler._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+
+
+def _handle_optional_tool_get(handler, req_path: str, req_qs: dict) -> bool:
+    if req_path.startswith("/api/i18n-studio/"):
+        if i18n_studio is None:
+            handler._send_json({"ok": False, "error": "i18n_studio is not included in this package."}, status=HTTPStatus.NOT_FOUND)
+            return True
+        res = i18n_studio.handle_i18n_get(req_path, ROOT_DIR)
+        if res is not None:
+            handler._send_json(res)
+            return True
+    if req_path.startswith("/api/lib/"):
+        if shared_lib is None:
+            handler._send_json({"ok": False, "error": "shared_lib is not included in this package."}, status=HTTPStatus.NOT_FOUND)
+            return True
+        if shared_lib.handle_shared_lib_get(handler, req_path, req_qs, wf_root=ROOT_DIR):
+            return True
+    if req_path == "/api/scaffold-tools":
+        if tool_scaffolder is None:
+            handler._send_json({"ok": False, "error": "tool_scaffolder is not included in this package."}, status=HTTPStatus.NOT_FOUND)
+            return True
+        target = (req_qs.get("target_dir") or [""])[0].strip()
+        if not target:
+            handler._send_json({"ok": False, "error": "target_dir is required"}, status=HTTPStatus.BAD_REQUEST)
+            return True
+        try:
+            handler._send_json(tool_scaffolder.list_project_tools(target, wf_root=ROOT_DIR))
+        except Exception as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+        return True
+    return False
+
+
+def _handle_misc_get(handler, req_path: str, req_qs: dict) -> bool:
+    if req_path == "/api/exif/preview":
+        try:
+            exif_inspector.send_exif_preview(handler, req_qs)
+        except FileNotFoundError as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.NOT_FOUND)
+        except ValueError as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+        return True
+    if req_path in ("/version-log", "/version-log/"):
+        raw_html = VERSION_LOG_HTML_PATH.read_text(encoding="utf-8")
+        body = tool_runtime.inject_shared_ui(raw_html.replace("__VLS_API_PREFIX__", "/api/vls").replace("__STUDIO_TOKEN__", "").encode("utf-8"), ROOT_DIR)
+        tool_runtime.send_bytes(handler, body, "text/html; charset=utf-8")
+        return True
+    if req_path == "/api/config":
+        handler._send_json({
+            "config": discord_release.load_config(_embed_studio.CONFIG_PATH),
+            "config_path": str(_embed_studio.CONFIG_PATH.relative_to(ROOT_DIR).as_posix()),
+            "backups": _embed_studio.list_backups(),
+            "tracked_repos": _embed_studio.load_tracked_repo_choices(),
+        })
+        return True
+    if req_path == "/api/backups":
+        handler._send_json({"backups": _embed_studio.list_backups()})
+        return True
+    if req_path in ("/api/guide", "/api/registry", "/favicon.ico"):
+        ref = handler.headers.get("Referer") or ""
+        use_i18n = "/i18n-studio" in ref or (req_qs.get("tool") or [""])[0] == "i18n-studio"
+        base_gp = (TOOLS_DIR / "I18N_GUIDE.md") if (use_i18n and (TOOLS_DIR / "I18N_GUIDE.md").is_file()) else GUIDE_PATH
+        return bool(tool_runtime.dispatch_common_tool_get(
+            handler, req_path, req_qs, guide_path=base_gp, guide_missing_text="", registry_loader=load_registry_with_status,
+        ))
+    if req_path == "/api/versions":
+        handler._send_json(tool_runtime.resolve_repo_versions(ROOT_DIR, {
+            "tool": ["init_workflow.bat", "tools/init_workflow.py", "tools/init_workflow.html", "tools/tool_runtime.py"],
+            "guide": ["tools/GUIDE.md"],
+        }))
+        return True
+    if req_path == "/api/wizard-context":
+        req_target = (req_qs.get("target") or [""])[0].strip()
+        tpath = Path(req_target).expanduser().resolve() if req_target else ROOT_DIR.resolve()
+        handler._send_json({"ok": True, "locked_target_dir": str(tpath), "repo_name": tpath.name})
+        return True
+    if req_path == "/api/export-bundle":
+        handler._send_json({"ok": True, "bundle": export_settings_bundle()})
+        return True
+    return False
+
+
+def _handle_registry_post(handler, req_path: str, data: dict) -> bool:
+    if req_path == "/api/registry/relocate":
+        try:
+            handler._send_json(relocate_registry_entry(str(data.get("old_dir") or ""), str(data.get("new_dir") or "")))
+        except Exception as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+        return True
+    if req_path == "/api/registry/delete":
+        remove_registry_entry(str(data.get("target_dir") or ""))
+        handler._send_json({"ok": True, "repos": load_registry_with_status()})
+        return True
+    if req_path == "/api/registry/diff":
+        target = str(data.get("target_dir") or "").strip()
+        match = _find_registry_entry(target)
+        if not match:
+            handler._send_json({"ok": False, "error": "Tracked repository not found."}, status=HTTPStatus.NOT_FOUND)
+            return True
+        expected = _expected_files_for_repo(target, match.get("options") or {})
+        handler._send_json({"ok": True, "repo_name": match.get("repo_name") or Path(target).name, "target_dir": target, "diff": diff_file_map(target, expected)})
+        return True
+    if req_path in ("/api/registry/sync-one", "/api/registry/rollback"):
+        target = str(data.get("target_dir") or "")
+        match = _find_registry_entry(target)
+        if not match:
+            handler._send_json({"ok": False, "error": "Tracked repo not found."}, status=HTTPStatus.NOT_FOUND)
+            return True
+        res = sync_registered_repo(match) if req_path.endswith("sync-one") else rollback_registered_repo(match)
+        handler._send_json({"ok": res["ok"], "result": res, "repos": load_registry_with_status()})
+        return True
+    if req_path == "/api/registry/diff-all":
+        entries = [e for e in load_registry() if e.get("target_dir") and Path(e.get("target_dir", "")).is_dir()]
+        def _diff_one(e: dict) -> list[dict]:
+            tdir = e.get("target_dir", "")
+            rep = diff_file_map(tdir, _expected_files_for_repo(tdir, e.get("options") or {}))
+            rname = e.get("repo_name") or Path(tdir).name
+            return [{**f, "rel_path": f"[{rname}] {f['rel_path']}"} for f in rep["files"]]
+        chunks = tool_runtime.parallel_map(_diff_one, entries, threshold=2, max_workers=8)
+        all_files = [item for chunk in chunks for item in chunk]
+        handler._send_json({"ok": True, "files": all_files})
+        return True
+    if req_path == "/api/registry/sync-all":
+        entries = load_registry()
+        raw_results = tool_runtime.parallel_map(
+            lambda e: sync_registered_repo(e, update_registry=False),
+            entries,
+            threshold=2,
+            max_workers=8,
+        )
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        updated_entries = []
+        results = []
+        for entry, res in zip(entries, raw_results):
+            clean_res = {k: v for k, v in res.items() if not k.startswith("_")}
+            results.append(clean_res)
+            if res.get("ok"):
+                synced_opts = _clean_registry_options(res.get("_synced_opts") or entry.get("options") or {})
+                updated_entries.append({
+                    **entry,
+                    "repo_name": res.get("repo_name") or entry.get("repo_name"),
+                    "workflows": list(synced_opts.get("workflows") or entry.get("workflows") or []),
+                    "options": synced_opts,
+                    "last_synced": now_str,
+                    "last_files": list(res.get("written") or []),
+                })
+            else:
+                updated_entries.append(entry)
+        if any(r.get("ok") for r in results):
+            save_registry(updated_entries)
+        handler._send_json({"ok": True, "results": results, "repos": load_registry_with_status()})
+        return True
+    return False
+
+
+def _handle_optional_tool_post(handler, req_path: str, data: dict) -> bool:
+    if req_path.startswith("/api/i18n-studio/"):
+        if i18n_studio is None:
+            handler._send_json({"ok": False, "error": "i18n_studio is not included in this package."}, status=HTTPStatus.NOT_FOUND)
+            return True
+        try:
+            res = i18n_studio.handle_i18n_post(req_path, data, ROOT_DIR)
+        except (ValueError, re.error) as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return True
+        if res is not None:
+            handler._send_json(res)
+            return True
+    if req_path.startswith("/api/lib/"):
+        if shared_lib is None:
+            handler._send_json({"ok": False, "error": "shared_lib is not included in this package."}, status=HTTPStatus.NOT_FOUND)
+            return True
+        lib_res = shared_lib.handle_shared_lib_post(
+            req_path, data, wf_root=ROOT_DIR, load_registry_fn=load_registry, load_registry_status_fn=load_registry_with_status,
+        )
+        if lib_res is not None:
+            handler._send_json(lib_res[1], status=lib_res[0])
+            return True
+    if tool_scaffolder is not None:
+        scaff_res = tool_scaffolder.handle_scaffolder_post(
+            req_path, data, wf_root=ROOT_DIR, load_registry_fn=load_registry, load_registry_status_fn=load_registry_with_status,
+        )
+        if scaff_res is not None:
+            handler._send_json(scaff_res[1], status=scaff_res[0])
+            return True
+    return False
+
+
+def _handle_vls_post(handler, req_path: str, data: dict) -> None:
+    from scripts.version_log_studio.studio_server import handle_vls_post
+    from scripts.version_log_studio.version_engine import VersionLogEngine
+    target_root = Path(str(data.get("root") or ROOT_DIR)).expanduser().resolve()
+    eng = VersionLogEngine(target_root)
+    try:
+        code, payload = handle_vls_post(eng, req_path[len("/api/vls"):], data, wf_root=ROOT_DIR)
+        handler._send_json(payload, status=code)
+    except Exception as exc:
+        handler._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
 
 
 def make_handler(server_ref: dict):
@@ -802,182 +1637,23 @@ def make_handler(server_ref: dict):
         def do_GET(self):
             self._touch()
             parsed_req = urlsplit(self.path)
-            req_path = parsed_req.path
-            req_qs = parse_qs(parsed_req.query)
-            if req_path in ("/", "/index.html", "/hub", "/hub/"):
-                body = tool_runtime.inject_shared_ui(HUB_HTML_PATH.read_bytes(), ROOT_DIR)
-                tool_runtime.send_bytes(self, body, "text/html; charset=utf-8")
-                return
-            if req_path in ("/wizard", "/wizard/"):
-                body = tool_runtime.inject_shared_ui(HTML_PATH.read_bytes(), ROOT_DIR)
-                tool_runtime.send_bytes(self, body, "text/html; charset=utf-8")
-                return
-            if req_path in ("/exif-inspector", "/exif-inspector/"):
-                raw = EXIF_HTML_PATH.read_bytes()
-                body = tool_runtime.inject_shared_ui(raw, ROOT_DIR, include_base_css=True)
-                tool_runtime.send_bytes(self, body, "text/html; charset=utf-8")
-                return
-            if req_path == "/api/exif/default-root":
-                self._send_json({"ok": True, "target_dir": str(ROOT_DIR), "has_pil": exif_inspector.HAS_PIL})
-                return
-            if req_path in ("/text-inspector", "/text-inspector/"):
-                raw = TEXT_INSPECTOR_HTML_PATH.read_bytes()
-                body = tool_runtime.inject_shared_ui(raw, ROOT_DIR, include_base_css=True)
-                tool_runtime.send_bytes(self, body, "text/html; charset=utf-8")
-                return
-            if req_path == "/api/text-inspector/default-root":
-                self._send_json({"ok": True, "target_dir": str(ROOT_DIR)})
-                return
-            if req_path in ("/i18n-studio", "/i18n-studio/"):
-                raw = I18N_HTML_PATH.read_bytes()
-                body = tool_runtime.inject_shared_ui(raw, ROOT_DIR, include_base_css=True)
-                tool_runtime.send_bytes(self, body, "text/html; charset=utf-8")
-                return
-            if req_path.startswith("/api/i18n-studio/"):
-                res = i18n_studio.handle_i18n_get(req_path, ROOT_DIR)
-                if res is not None:
-                    self._send_json(res)
-                    return
-            if req_path in ("/tool-scaffolder", "/tool-scaffolder/"):
-                body = tool_runtime.inject_shared_ui(SCAFFOLDER_HTML_PATH.read_bytes(), ROOT_DIR, include_base_css=True)
-                tool_runtime.send_bytes(self, body, "text/html; charset=utf-8")
-                return
-            if req_path == "/api/hub/status":
-                cfg = load_hub_config()
-                self._send_json({
-                    "brand": cfg.get("brand", "AZU-WORKFLOWS HUB"),
-                    "title": cfg.get("title", "Azu-Workflows 本機工具中心"),
-                    "subtitle": cfg.get("subtitle", ""),
-                    "tools": cfg.get("tools", []),
-                    "tasks": [_hub_task_snapshot(t) for t in (cfg.get("tasks") or [])],
-                    "guides": cfg.get("guides", []),
-                })
-                return
-            if req_path == "/api/hub/versions":
-                cfg = load_hub_config()
-                targets = {"hub": ["tools/hub.html", "tools/hub_config.json", "tools/tool_runtime.py", "tools/shared_ui.js"]}
-                for t in (cfg.get("tools") or []):
-                    if t.get("id") and t.get("paths"):
-                        targets["tool:" + t["id"]] = t["paths"]
-                for g in (cfg.get("guides") or []):
-                    if g.get("file"):
-                        targets["guide:" + g["file"]] = [g["file"]]
-                self._send_json(tool_runtime.resolve_repo_versions(ROOT_DIR, targets))
-                return
-            if req_path == "/api/hub/guide":
-                cfg = load_hub_config()
-                req_file = (req_qs.get("file") or [""])[0]
-                allowed = {g.get("file") for g in (cfg.get("guides") or []) if g.get("file")}
-                if req_file not in allowed:
-                    self._send_json({"error": "Guide not found"}, status=HTTPStatus.NOT_FOUND)
-                    return
-                gp = (ROOT_DIR / req_file).resolve()
-                content = gp.read_text(encoding="utf-8") if gp.is_file() else "# Guide not found"
-                self._send_json({"ok": True, "file": req_file, "content": content})
-                return
-            if req_path == "/api/hub/install-status":
-                iid = (parse_qs(urlsplit(self.path).query).get("id") or [""])[0]
-                try:
-                    from tools.hub_server import get_pip_install_status
-                    self._send_json(get_pip_install_status(iid))
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
-                return
-            if req_path == "/api/hub/python-envs":
-                raw_p = (parse_qs(urlsplit(self.path).query).get("packages") or [""])[0]
-                pkgs = [x.strip() for x in raw_p.split(",") if x.strip()]
-                from tools.hub_server import discover_python_envs
-                self._send_json({"ok": True, "envs": discover_python_envs(ROOT_DIR, pkgs)})
-                return
-            if req_path == "/api/hub/task-status":
-                tid = (req_qs.get("id") or [""])[0]
-                cfg = load_hub_config()
-                tdef = next((t for t in cfg.get("tasks") or [] if t.get("id") == tid), None)
-                if not tdef:
-                    self._send_json({"error": "Task not found"}, status=HTTPStatus.NOT_FOUND)
-                    return
-                self._send_json(_hub_task_snapshot(tdef))
-                return
-            if req_path in ("/version-log", "/version-log/"):
-                raw_html = VERSION_LOG_HTML_PATH.read_text(encoding="utf-8")
-                body = tool_runtime.inject_shared_ui(raw_html.replace("__VLS_API_PREFIX__", "/api/vls").replace("__STUDIO_TOKEN__", "").encode("utf-8"), ROOT_DIR)
-                tool_runtime.send_bytes(self, body, "text/html; charset=utf-8")
+            req_path, req_qs = parsed_req.path, parse_qs(parsed_req.query)
+            if _serve_static_tool_page(self, req_path) or _serve_default_root(self, req_path):
                 return
             if req_path.startswith("/api/vls/"):
-                from scripts.version_log_studio.studio_server import handle_vls_get
-                from scripts.version_log_studio.version_engine import VersionLogEngine
-                target_root = Path((req_qs.get("root") or [str(ROOT_DIR)])[0]).expanduser().resolve()
-                eng = VersionLogEngine(target_root)
-                try:
-                    code, payload = handle_vls_get(eng, req_path[len("/api/vls"):], req_qs)
-                    self._send_json(payload, status=code)
-                except Exception as exc:
-                    self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                _handle_vls_get(self, req_path, req_qs)
                 return
-            if req_path in ("/embed-studio", "/embed-studio/"):
-                body = tool_runtime.inject_shared_ui(EMBED_STUDIO_HTML_PATH.read_bytes(), ROOT_DIR)
-                tool_runtime.send_bytes(self, body, "text/html; charset=utf-8")
-                return
-            if self.path == "/api/config":
-                self._send_json({
-                    "config": discord_release.load_config(_embed_studio.CONFIG_PATH),
-                    "config_path": str(_embed_studio.CONFIG_PATH.relative_to(ROOT_DIR).as_posix()),
-                    "backups": _embed_studio.list_backups(),
-                    "tracked_repos": _embed_studio.load_tracked_repo_choices(),
-                })
-                return
-            if self.path == "/api/backups":
-                self._send_json({"backups": _embed_studio.list_backups()})
-                return
-            if req_path == "/api/guide":
-                ref = self.headers.get("Referer") or ""
-                use_i18n = "/i18n-studio" in ref or (req_qs.get("tool") or [""])[0] == "i18n-studio"
-                base_gp = (TOOLS_DIR / "I18N_GUIDE.md") if use_i18n else GUIDE_PATH
-                req_lang = (req_qs.get("lang") or [""])[0]
-                gp = tool_runtime.resolve_localized_guide(base_gp, req_lang) or base_gp
-                rel_gp = f"tools/{gp.name}"
-                content = gp.read_text(encoding="utf-8") if gp.is_file() else ""
-                self._send_json({"ok": True, "path": rel_gp, "content": content})
-                return
-            if self.path == "/api/versions":
-                self._send_json(tool_runtime.resolve_repo_versions(ROOT_DIR, {
-                    "tool": ["init_workflow.bat", "tools/init_workflow.py", "tools/init_workflow.html", "tools/tool_runtime.py"],
-                    "guide": ["tools/GUIDE.md"],
-                }))
-                return
-            if req_path == "/api/wizard-context":
-                req_target = (req_qs.get("target") or [""])[0].strip()
-                tpath = Path(req_target).expanduser().resolve() if req_target else ROOT_DIR.resolve()
-                self._send_json({
-                    "ok": True,
-                    "locked_target_dir": str(tpath),
-                    "repo_name": tpath.name,
-                })
-                return
-            if req_path == "/api/registry":
-                self._send_json({"ok": True, "repos": load_registry_with_status()})
-                return
-            if req_path == "/api/export-bundle":
-                self._send_json({"ok": True, "bundle": export_settings_bundle()})
-                return
-            if req_path == "/api/scaffold-tools":
-                target = (req_qs.get("target_dir") or [""])[0].strip()
-                if not target:
-                    self._send_json({"ok": False, "error": "target_dir is required"}, status=HTTPStatus.BAD_REQUEST)
-                    return
-                try:
-                                self._send_json(tool_scaffolder.list_project_tools(target, wf_root=ROOT_DIR))
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
-                return
-            if req_path == "/favicon.ico":
-                self.send_response(HTTPStatus.NO_CONTENT)
-                self.end_headers()
+            if (
+                _handle_hub_get(self, req_path, req_qs)
+                or _handle_misc_get(self, req_path, req_qs)
+                or _handle_optional_tool_get(self, req_path, req_qs)
+            ):
                 return
             self._send_json({"error": "Not found"}, status=HTTPStatus.NOT_FOUND)
 
         def do_POST(self):
-            if tool_runtime.handle_auto_close_post(self, self.path, server_ref, shutdown_server=server_ref.get("server")):
+            req_path = urlsplit(self.path).path
+            if tool_runtime.handle_auto_close_post(self, req_path, server_ref, shutdown_server=server_ref.get("server")):
                 return
             self._touch()
             try:
@@ -985,213 +1661,58 @@ def make_handler(server_ref: dict):
             except ValueError as exc:
                 self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
                 return
-
-            if self.path == "/api/browse-folder":
-                lang = str(data.get("lang") or "zh-TW")
-                chosen = open_folder_dialog(str(data.get("initial_dir") or ""), lang=lang)
+            if req_path == "/api/browse-folder":
+                chosen = open_folder_dialog(str(data.get("initial_dir") or ""), lang=str(data.get("lang") or "zh-TW"))
                 self._send_json({"ok": True, "path": chosen})
                 return
-
-            if handle_wizard_post(self, self.path, data):
-                return
-
-            if self.path == "/api/registry/relocate":
-                try:
-                    res = relocate_registry_entry(str(data.get("old_dir") or ""), str(data.get("new_dir") or ""))
-                    self._send_json(res)
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
-                return
-
-            if self.path == "/api/registry/delete":
-                remove_registry_entry(str(data.get("target_dir") or ""))
-                repos = load_registry_with_status()
-                self._send_json({"ok": True, "repos": repos})
-                return
-
-            if self.path == "/api/registry/diff":
-                target = str(data.get("target_dir") or "").strip()
-                match = _find_registry_entry(target)
-                if not match:
-                    self._send_json({"ok": False, "error": "Tracked repository not found."}, status=HTTPStatus.NOT_FOUND)
-                    return
-                expected = _expected_files_for_repo(target, match.get("options") or {})
-                self._send_json({
-                    "ok": True,
-                    "repo_name": match.get("repo_name") or Path(target).name,
-                    "target_dir": target,
-                    "diff": diff_file_map(target, expected),
-                })
-                return
-            if self.path == "/api/registry/sync-one":
-                target = str(data.get("target_dir") or "")
-                match = _find_registry_entry(target)
-                if not match:
-                    self._send_json({"ok": False, "error": "Tracked repo not found."}, status=HTTPStatus.NOT_FOUND)
-                    return
-                res = sync_registered_repo(match)
-                self._send_json({"ok": res["ok"], "result": res, "repos": load_registry_with_status()})
-                return
-
-            if self.path == "/api/registry/rollback":
-                target = str(data.get("target_dir") or "")
-                match = _find_registry_entry(target)
-                if not match:
-                    self._send_json({"ok": False, "error": "Tracked repo not found."}, status=HTTPStatus.NOT_FOUND)
-                    return
-                res = rollback_registered_repo(match)
-                self._send_json({"ok": res["ok"], "result": res, "repos": load_registry_with_status()})
-                return
-
-            if self.path in ("/api/hub/start-tool", "/api/hub/stop-tool"):
-                tid = str(data.get("id") or "").strip()
-                try:
-                    res = start_hub_subproc_tool(tid) if self.path == "/api/hub/start-tool" else stop_hub_subproc_tool(tid)
-                    self._send_json(res)
-                except ValueError as exc:
-                    self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
-                return
-
-            if self.path in ("/api/hub/run-task", "/api/hub/stop-task", "/api/hub/clear-task"):
-                tid = str(data.get("id") or "").strip()
-                try:
-                    if self.path == "/api/hub/run-task":
-                        from tools.hub_server import extract_safe_task_env
-                        self._send_json(start_hub_task(tid, extra_env=extract_safe_task_env(data)))
-                    elif self.path == "/api/hub/stop-task":
-                        self._send_json(stop_hub_task(tid))
-                    else:
-                        self._send_json(clear_hub_task(tid))
-                except ValueError as exc:
-                    self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
-                return
-
-            if self.path == "/api/hub/install-packages":
-                try:
-                    pkgs = data.get("packages") if isinstance(data.get("packages"), list) else []
-                    from tools.hub_server import install_python_packages, start_pip_install
-                    if data.get("stream", True):
-                        self._send_json(start_pip_install(pkgs, root_dir=ROOT_DIR, python_exe=data.get("python_executable")))
-                    else:
-                        self._send_json(install_python_packages(pkgs))
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
-                return
-            if self.path == "/api/hub/set-python":
-                try:
-                    from tools.hub_server import set_project_python_override
-                    self._send_json(set_project_python_override(ROOT_DIR, str(data.get("python_executable") or "")))
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
-                return
-
-            req_path = urlsplit(self.path).path
-            if req_path.startswith("/api/exif/"):
-                try:
-                    res = exif_inspector.handle_exif_post(req_path, data)
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
-                    return
-                if res is not None:
-                    self._send_json(res)
-                    return
-            if req_path.startswith("/api/text-inspector/"):
-                try:
-                    res = text_inspector.handle_text_post(req_path, data)
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
-                    return
-                if res is not None:
-                    self._send_json(res)
-                    return
-            if req_path.startswith("/api/i18n-studio/"):
-                try:
-                    res = i18n_studio.handle_i18n_post(req_path, data, ROOT_DIR)
-                except (ValueError, re.error) as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
-                    return
-                if res is not None:
-                    self._send_json(res)
-                    return
-            scaff_res = tool_scaffolder.handle_scaffolder_post(
-                self.path,
-                data,
-                wf_root=ROOT_DIR,
-                load_registry_fn=load_registry,
-                load_registry_status_fn=load_registry_with_status,
-            )
-            if scaff_res is not None:
-                self._send_json(scaff_res[1], status=scaff_res[0])
-                return
-
-            if self.path == "/api/open-folder":
+            if req_path == "/api/open-folder":
                 target = str(data.get("target_dir") or ROOT_DIR).strip()
                 self._send_json({"ok": tool_runtime.open_folder_in_os(target), "path": target})
                 return
-
-            if self.path == "/api/import-bundle":
+            if req_path == "/api/import-bundle":
                 try:
-                    res = import_settings_bundle(data.get("bundle") or data)
-                    self._send_json(res)
+                    self._send_json(import_settings_bundle(data.get("bundle") or data))
                 except Exception as exc:
                     self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
                 return
-
-            if self.path == "/api/registry/diff-all":
-                all_files = []
-                for e in load_registry():
-                    tdir = e.get("target_dir", "")
-                    if not tdir or not Path(tdir).is_dir():
-                        continue
-                    rep = diff_file_map(tdir, _expected_files_for_repo(tdir, e.get("options") or {}))
-                    rname = e.get("repo_name") or Path(tdir).name
-                    for f in rep["files"]:
-                        item = dict(f)
-                        item["rel_path"] = f"[{rname}] {f['rel_path']}"
-                        all_files.append(item)
-                self._send_json({"ok": True, "files": all_files})
+            if (
+                handle_wizard_post(self, req_path, data)
+                or _handle_registry_post(self, req_path, data)
+                or _hub_server.dispatch_common_hub_post(self, req_path, data, root_dir=ROOT_DIR)
+                or dispatch_utility_tool_post(self, req_path, data)
+                or _handle_optional_tool_post(self, req_path, data)
+                or _embed_studio.handle_embed_post(self, req_path, data)
+            ):
                 return
-
-            if self.path == "/api/registry/sync-all":
-                results = [sync_registered_repo(e) for e in load_registry()]
-                self._send_json({"ok": True, "results": results, "repos": load_registry_with_status()})
+            if req_path.startswith("/api/vls/"):
+                _handle_vls_post(self, req_path, data)
                 return
-
-            if _embed_studio.handle_embed_post(self, req_path, data):
-                return
-            if self.path.startswith("/api/vls/"):
-                from scripts.version_log_studio.studio_server import handle_vls_post
-                from scripts.version_log_studio.version_engine import VersionLogEngine
-                target_root = Path(str(data.get("root") or ROOT_DIR)).expanduser().resolve()
-                eng = VersionLogEngine(target_root)
-                try:
-                    code, payload = handle_vls_post(eng, self.path[len("/api/vls"):], data, wf_root=ROOT_DIR)
-                    self._send_json(payload, status=code)
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
-                return
-
             self._send_json({"error": "Not found"}, status=HTTPStatus.NOT_FOUND)
 
     return WizardHandler
 
 
+_HUB_TOOL_PAGES: tuple[str, ...] = (
+    "wizard",
+    "embed-studio",
+    "version-log",
+    "shared-library",
+    "tool-scaffolder",
+    "i18n-studio",
+    "exif-inspector",
+    "text-inspector",
+    "repo-guard",
+    "image-tool",
+    "webp-converter",
+)
+
+
 def run_web_wizard(host: str, port: int, open_browser: bool, open_page: str = "hub", initial_root: str = ""):
     actual_port = find_open_port(host, port)
-    if open_page == "embed-studio":
-        suffix = "?tool=embed-studio"
-    elif open_page == "version-log":
-        suffix = f"?tool=version-log&root={quote(initial_root)}" if initial_root else "?tool=version-log"
-    elif open_page == "wizard":
-        suffix = "?tool=wizard"
-    elif open_page == "exif-inspector":
-        suffix = "?tool=exif-inspector"
-    elif open_page == "text-inspector":
-        suffix = "?tool=text-inspector"
-    elif open_page == "i18n-studio":
-        suffix = "?tool=i18n-studio"
-    elif open_page == "tool-scaffolder":
-        suffix = "?tool=tool-scaffolder"
+    if open_page == "version-log" and initial_root:
+        suffix = f"?tool=version-log&root={quote(initial_root)}"
+    elif open_page in _HUB_TOOL_PAGES:
+        suffix = f"?tool={open_page}"
     else:
         suffix = ""
     url = f"http://{host}:{actual_port}/{suffix}"
@@ -1218,7 +1739,7 @@ def run_web_wizard(host: str, port: int, open_browser: bool, open_page: str = "h
 def main():
     parser = argparse.ArgumentParser(description="Launch the AZUSTOCK/azu-workflows setup wizard.")
     parser.add_argument("--target", help="Target repository directory (enables non-interactive CLI mode)")
-    parser.add_argument("--workflows", default="discord", help="Comma-separated: discord,log_release,pypi,pages")
+    parser.add_argument("--workflows", default="discord", help="Comma-separated: discord,log_release,pypi,pages,python_ci")
     parser.add_argument("--package-name", default="", help="Python package name for pypi/discord")
     parser.add_argument("--site-url", default="", help="Public site URL for Discord embed")
     parser.add_argument("--banner-url", default="", help="Public banner URL for Discord embed")
@@ -1230,8 +1751,8 @@ def main():
     parser.add_argument("--port", type=int, default=8770, help="Web wizard preferred port")
     parser.add_argument("--root", default="", help="Initial project root for version-log page")
     parser.add_argument("pos_root", nargs="?", default="", help="Optional dragged folder path for version-log page")
-    parser.add_argument("--no-browser", action="store_true", help="Do not auto-open browser tab")
-    parser.add_argument("--open", "--page", dest="open_page", choices=["hub", "wizard", "embed-studio", "version-log", "tool-scaffolder", "i18n-studio", "exif-inspector", "text-inspector"], default="hub", help="Initial page to open")
+    parser.add_argument("--no-browser", "--no-open", dest="no_browser", action="store_true", help="Do not auto-open browser tab")
+    parser.add_argument("--open", "--page", dest="open_page", choices=["hub", *_HUB_TOOL_PAGES], default="hub", help="Initial page to open")
     args = parser.parse_args()
 
     if not args.target:
@@ -1255,11 +1776,19 @@ def main():
             print(f"[ERROR] {err}", file=sys.stderr)
         sys.exit(1)
 
+    opts = _with_self_hosted_flag(args.target, opts)
     result = generate_workflows(opts)
+    target_root = Path(args.target).expanduser().resolve()
+    obsolete_present = [rel for rel in (result.get("obsolete_files") or []) if (target_root / rel).is_file()]
+    if args.overwrite and obsolete_present:
+        backup_existing_workflows(target_root, obsolete_present)
     report = write_workflows(args.target, result["files"], overwrite=args.overwrite)
+    removed = _remove_obsolete_workflows(target_root, obsolete_present) if args.overwrite else []
     print(f"Target: {report['target_dir']}")
     for path in report["written"]:
         print(f"  [WRITTEN] {path}")
+    for path in removed:
+        print(f"  [REMOVED] {path} (backed up)")
     for path in report["skipped"]:
         print(f"  [SKIPPED] {path} (already exists; pass --overwrite to replace)")
     if result["checklist"]:
