@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "logs/**"
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       draft:
@@ -32,10 +34,12 @@ permissions:
 
 jobs:
   verify:
+    if: github.event_name != 'release'
     uses: ./.github/workflows/ci.yml
 
   log-release:
     needs: [verify]
+    if: github.event_name != 'release'
     uses: ./.github/workflows/reusable-log-release.yml
     with:
       logs_dir: "logs"
@@ -78,14 +82,18 @@ jobs:
   discord-notify:
     needs: [log-release]
     if: >-
-      !(github.event_name == 'workflow_dispatch' && inputs.draft == true) &&
-      (needs.log-release.outputs.created == 'true' ||
-      (github.event_name == 'workflow_dispatch' && inputs.send_discord == true))
+      always() && !cancelled() && (
+        github.event_name == 'release' ||
+        (needs.log-release.result == 'success' &&
+          !(github.event_name == 'workflow_dispatch' && inputs.draft == true) &&
+          (needs.log-release.outputs.created == 'true' ||
+            (github.event_name == 'workflow_dispatch' && inputs.send_discord == true)))
+      )
     uses: ./.github/workflows/reusable-discord-release.yml
     with:
       site_url: "https://github.com/AZUSTOCK/azu-workflows"
       author_mode: "owner"
-      tag: ${{ needs.log-release.outputs.tag }}
+      tag: ${{ github.event_name == 'release' && github.event.release.tag_name || needs.log-release.outputs.tag }}
       send: true
     secrets:
       DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}

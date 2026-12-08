@@ -248,16 +248,21 @@ def _build_self_hosted_log_with(options: dict, logs_dir: str, tag_prefix: str, d
 
 
 def _build_self_hosted_discord_job(options: dict, selected: set[str], draft_default: bool) -> str:
-    with_block = "\n".join(_build_discord_with_lines(options, selected, "${{ needs.log-release.outputs.tag }}", "true"))
-    push_draft_guard = "      !(github.event_name == 'push') &&\n" if draft_default else ""
+    tag_expr = "${{ github.event_name == 'release' && github.event.release.tag_name || needs.log-release.outputs.tag }}"
+    with_block = "\n".join(_build_discord_with_lines(options, selected, tag_expr, "true"))
+    push_draft_guard = "          !(github.event_name == 'push') &&\n" if draft_default else ""
     return (
         "\n  discord-notify:\n"
         "    needs: [log-release]\n"
         "    if: >-\n"
+        "      always() && !cancelled() && (\n"
+        "        github.event_name == 'release' ||\n"
+        "        (needs.log-release.result == 'success' &&\n"
         f"{push_draft_guard}"
-        "      !(github.event_name == 'workflow_dispatch' && inputs.draft == true) &&\n"
-        "      (needs.log-release.outputs.created == 'true' ||\n"
-        "      (github.event_name == 'workflow_dispatch' && inputs.send_discord == true))\n"
+        "          !(github.event_name == 'workflow_dispatch' && inputs.draft == true) &&\n"
+        "          (needs.log-release.outputs.created == 'true' ||\n"
+        "            (github.event_name == 'workflow_dispatch' && inputs.send_discord == true)))\n"
+        "      )\n"
         "    uses: ./.github/workflows/reusable-discord-release.yml\n"
         "    with:\n"
         f"{with_block}\n"
@@ -279,7 +284,8 @@ def _gen_self_hosted_release(
     include_discord = ("discord" in selected) and bool(options.get("chain_discord_from_log", True))
 
     log_with_block = _build_self_hosted_log_with(options, logs_dir, tag_prefix, draft_yaml, pre_yaml)
-    verify_job = "  verify:\n    uses: ./.github/workflows/ci.yml\n\n" if require_ci else ""
+    non_release_if = "    if: github.event_name != 'release'\n" if include_discord else ""
+    verify_job = f"  verify:\n{non_release_if}    uses: ./.github/workflows/ci.yml\n\n" if require_ci else ""
     log_needs = "    needs: [verify]\n" if require_ci else ""
     discord_job = ""
     if include_discord:
@@ -298,7 +304,8 @@ def _gen_self_hosted_release(
         f"    branches: [{default_branch}]\n"
         "    paths:\n"
         f'      - "{logs_dir}/**"\n'
-        "  workflow_dispatch:\n"
+        + ("  release:\n    types: [published]\n" if include_discord else "")
+        + "  workflow_dispatch:\n"
         "    inputs:\n"
         f"{tag_input_yaml}"
         "      draft:\n"
@@ -325,6 +332,7 @@ def _gen_self_hosted_release(
         f"{verify_job}"
         "  log-release:\n"
         f"{log_needs}"
+        f"{non_release_if}"
         "    uses: ./.github/workflows/reusable-log-release.yml\n"
         "    with:\n"
         f"{log_with_block}\n\n"
