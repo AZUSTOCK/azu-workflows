@@ -1378,6 +1378,7 @@ def _handle_hub_get(handler, req_path: str, req_qs: dict) -> bool:
             "tool_layout": tool_layout,
             "tasks": [_hub_task_snapshot(t) for t in (cfg.get("tasks") or [])],
             "guides": cfg.get("guides", []),
+            "repo_url": _hub_server.resolve_github_repo_url(ROOT_DIR, cfg),
         })
         return True
     if _hub_server.dispatch_common_hub_get(handler, req_path, req_qs, root_dir=ROOT_DIR, load_cfg_fn=load_hub_config):

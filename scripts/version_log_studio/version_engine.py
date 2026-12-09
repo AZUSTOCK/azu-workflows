@@ -17,6 +17,9 @@ import os
 import re
 import shutil
 import subprocess
+import sys
+import secrets
+import threading
 import time
 from datetime import date
 from pathlib import Path
@@ -34,7 +37,6 @@ _RE_TAG_HEADING = re.compile(r'^#{1,3}\s+\[([A-Za-z0-9_/-]+)\]\s*(.+)$')
 
 
 def _load_discord_release_module():
-    import sys
     scripts_dir = str(WF_ROOT / 'scripts')
     if scripts_dir not in sys.path:
         sys.path.insert(0, scripts_dir)
@@ -73,6 +75,107 @@ def minor_group_name(ver: str) -> str:
     if not m:
         return ''
     return f"{m.group('pre')}{m.group('maj')}.{m.group('min')}"
+
+
+_BUILD_JOBS_LOCK = threading.Lock()
+_BUILD_JOBS: dict[str, dict] = {}
+
+
+def get_build_job_status(job_id: str) -> dict:
+    jid = str(job_id or '').strip()
+    with _BUILD_JOBS_LOCK:
+        job = _BUILD_JOBS.get(jid)
+        if job is None:
+            raise FileNotFoundError(f'Build job not found: {jid}')
+        elapsed = job['duration_sec'] if job['done'] else round(time.monotonic() - job['t0'], 2)
+        return {
+            'job_id': jid,
+            'done': job['done'],
+            'ok': job['ok'],
+            'action_id': job['action_id'],
+            'label': job['label'],
+            'mode': job['mode'],
+            'returncode': job['returncode'],
+            'duration_sec': elapsed,
+            'command': job['command'],
+            'output': ''.join(job['chunks'])[-48000:],
+        }
+
+
+def _prune_build_jobs() -> None:
+    if len(_BUILD_JOBS) <= 20:
+        return
+    done_ids = [k for k, v in _BUILD_JOBS.items() if v.get('done')]
+    for k in done_ids[:-10]:
+        _BUILD_JOBS.pop(k, None)
+
+
+def _validate_build_cmd(raw_cmd, root: Path) -> list[str]:
+    if isinstance(raw_cmd, str):
+        raw_cmd = [raw_cmd]
+    if not isinstance(raw_cmd, list) or not raw_cmd:
+        return []
+    cmd = [str(x).strip() for x in raw_cmd if str(x).strip()]
+    if not cmd:
+        return []
+    root_res = root.resolve()
+    expect_mod = False
+    for arg in cmd:
+        if expect_mod:
+            if not re.match(r'^[A-Za-z_][A-Za-z0-9_.]*$', arg):
+                return []
+            expect_mod = False
+            continue
+        if arg in ('-c', '--command') or arg.startswith('-c'):
+            return []
+        if arg == '-m':
+            expect_mod = True
+            continue
+        if arg.startswith('-'):
+            continue
+        if arg.endswith('.py'):
+            cand = (root_res / arg).resolve()
+            if not cand.is_relative_to(root_res) or not cand.is_file():
+                return []
+    return [] if expect_mod else cmd
+
+
+def _normalize_build_action(raw: dict, root: Path, source: str) -> dict | None:
+    if not isinstance(raw, dict):
+        return None
+    aid = str(raw.get('id') or '').strip()
+    cmd = _validate_build_cmd(raw.get('cmd'), root)
+    if not aid or not cmd:
+        return None
+    label = str(raw.get('label') or raw.get('name') or aid).strip()
+    desc = str(raw.get('desc') or '').strip()
+    opt = raw.get('option_select') if isinstance(raw.get('option_select'), dict) else {}
+    env_key = str(raw.get('env_key') or opt.get('env') or '').strip()
+    if env_key and not re.match(r'^[A-Za-z_][A-Za-z0-9_]*$', env_key):
+        env_key = ''
+    raw_modes = raw.get('modes') if isinstance(raw.get('modes'), list) else (
+        opt.get('options') if isinstance(opt.get('options'), list) else []
+    )
+    modes = []
+    for m in raw_modes:
+        if isinstance(m, dict):
+            val = str(m.get('value') or '').strip()
+            mlbl = str(m.get('label') or val).strip()
+            if val:
+                modes.append({'value': val, 'label': mlbl})
+    default_mode = str(raw.get('default_mode') or opt.get('default') or '').strip()
+    if not default_mode and modes:
+        default_mode = modes[0]['value']
+    return {
+        'id': aid,
+        'label': label,
+        'desc': desc,
+        'cmd': cmd,
+        'env_key': env_key,
+        'default_mode': default_mode,
+        'modes': modes,
+        'source': source,
+    }
 
 
 def _norm_rel_path(path_str: str) -> str:
@@ -652,6 +755,175 @@ class VersionLogEngine:
             'groups': active_groups,
             'markdown': '\n'.join(lines) + '\n',
         }
+
+    def list_build_actions(self, cfg: dict | None = None) -> list[dict]:
+        """Discover repo build hooks from `.azu_versions.json` (`extensions.build_actions`) or `tools/hub_config.json`."""
+        cfg = cfg if isinstance(cfg, dict) else self.load_config()
+        ext = cfg.get('extensions') if isinstance(cfg.get('extensions'), dict) else {}
+        raw_actions = ext.get('build_actions') if isinstance(ext.get('build_actions'), list) else []
+        out: list[dict] = []
+        seen: set[str] = set()
+
+        def _add(entry, source: str) -> None:
+            norm = _normalize_build_action(entry, self.root, source)
+            if norm and norm['id'] not in seen:
+                seen.add(norm['id'])
+                out.append(norm)
+
+        for entry in raw_actions:
+            _add(entry, 'extensions')
+        if out:
+            return out
+        hub_cfg_path = self.root / 'tools' / 'hub_config.json'
+        if hub_cfg_path.is_file():
+            try:
+                hub_raw = json.loads(hub_cfg_path.read_text(encoding='utf-8-sig'))
+            except (OSError, ValueError):
+                hub_raw = {}
+            for task in (hub_raw.get('tasks') or []):
+                if isinstance(task, dict) and (task.get('vls_expose') is True or str(task.get('id') or '').strip() == 'build'):
+                    _add(task, 'hub_config')
+        return out
+
+    def _prepare_build_action(self, action_id: str, mode: str) -> tuple[dict, str, list[str], dict]:
+        aid = str(action_id or '').strip()
+        actions = {a['id']: a for a in self.list_build_actions()}
+        action = actions.get(aid)
+        if action is None:
+            raise ValueError(f'Unknown or unavailable build action: {aid}')
+        chosen_mode = str(mode or '').strip() or action.get('default_mode', '')
+        allowed_modes = {m['value'] for m in (action.get('modes') or [])}
+        if allowed_modes and chosen_mode and chosen_mode not in allowed_modes:
+            raise ValueError(f'Invalid build mode: {chosen_mode}')
+        env = os.environ.copy()
+        env['PYTHONUTF8'] = '1'
+        env['PYTHONIOENCODING'] = 'utf-8'
+        if action.get('env_key') and chosen_mode:
+            env[action['env_key']] = chosen_mode
+        full_cmd = [sys.executable, '-u', *action['cmd']]
+        return action, chosen_mode, full_cmd, env
+
+    def start_build_action(self, action_id: str, *, mode: str = '', timeout: int = 300) -> dict:
+        """Start a whitelisted build hook asynchronously and stream combined stdout/stderr into a pollable job."""
+        action, chosen_mode, full_cmd, env = self._prepare_build_action(action_id, mode)
+        jid = secrets.token_hex(8)
+        cmd_str = ' '.join([Path(sys.executable).name, *action['cmd']])
+        job = {
+            't0': time.monotonic(),
+            'done': False,
+            'ok': False,
+            'action_id': action['id'],
+            'label': action['label'],
+            'mode': chosen_mode,
+            'returncode': None,
+            'duration_sec': 0.0,
+            'command': cmd_str,
+            'chunks': [],
+        }
+        with _BUILD_JOBS_LOCK:
+            _prune_build_jobs()
+            _BUILD_JOBS[jid] = job
+
+        def _worker() -> None:
+            rc = 1
+            timed_out = threading.Event()
+            timer = None
+            proc = None
+            try:
+                proc = subprocess.Popen(
+                    full_cmd,
+                    cwd=str(self.root),
+                    env=env,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    encoding='utf-8',
+                    errors='replace',
+                    bufsize=1,
+                )
+                def _on_timeout() -> None:
+                    timed_out.set()
+                    try:
+                        proc.kill()
+                    except OSError:
+                        pass
+                timer = threading.Timer(max(10, int(timeout)), _on_timeout)
+                timer.daemon = True
+                timer.start()
+                assert proc.stdout is not None
+                for line in proc.stdout:
+                    with _BUILD_JOBS_LOCK:
+                        job['chunks'].append(line)
+                rc = int(proc.wait())
+                if timed_out.is_set():
+                    with _BUILD_JOBS_LOCK:
+                        job['chunks'].append(f'\n[TIMEOUT] Build timed out after {timeout}s.\n')
+                    rc = 124
+            except Exception as exc:
+                with _BUILD_JOBS_LOCK:
+                    job['chunks'].append(f'\n[ERROR] {exc}\n')
+                rc = 1
+            finally:
+                if timer is not None:
+                    timer.cancel()
+                if proc is not None and proc.stdout is not None:
+                    try:
+                        proc.stdout.close()
+                    except OSError:
+                        pass
+                clear_version_cache()
+                with _BUILD_JOBS_LOCK:
+                    job['returncode'] = rc
+                    job['ok'] = rc == 0
+                    job['duration_sec'] = round(time.monotonic() - job['t0'], 2)
+                    job['done'] = True
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return {
+            'ok': True,
+            'job_id': jid,
+            'action_id': action['id'],
+            'label': action['label'],
+            'mode': chosen_mode,
+            'command': cmd_str,
+        }
+
+    def run_build_action(self, action_id: str, *, mode: str = '', timeout: int = 300) -> dict:
+        """Execute a whitelisted build hook declared by the target repository."""
+        action, chosen_mode, full_cmd, env = self._prepare_build_action(action_id, mode)
+        t0 = time.monotonic()
+        try:
+            proc = subprocess.run(
+                full_cmd,
+                cwd=str(self.root),
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding='utf-8',
+                errors='replace',
+                timeout=max(10, int(timeout)),
+            )
+            rc = int(proc.returncode)
+            stdout_s = (proc.stdout or '')[-32000:]
+            stderr_s = (proc.stderr or '')[-16000:]
+        except subprocess.TimeoutExpired as exc:
+            rc = 124
+            stdout_s = (exc.stdout.decode('utf-8', 'replace') if isinstance(exc.stdout, bytes) else (exc.stdout or ''))[-32000:]
+            stderr_s = f'Build timed out after {timeout}s.'
+        elapsed = round(time.monotonic() - t0, 2)
+        clear_version_cache()
+        return {
+            'ok': rc == 0,
+            'action_id': action['id'],
+            'label': action['label'],
+            'mode': chosen_mode,
+            'returncode': rc,
+            'duration_sec': elapsed,
+            'command': ' '.join([Path(sys.executable).name, *action['cmd']]),
+            'stdout': stdout_s,
+            'stderr': stderr_s,
+        }
+
 
     def preflight_check(self) -> dict:
         st = self.resolve_all()

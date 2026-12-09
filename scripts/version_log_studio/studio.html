@@ -215,6 +215,13 @@
     transform: rotate(-45deg); transition: transform .15s ease; margin-right: 2px;
   }
   .series-group[open] > summary .series-chev { transform: rotate(45deg); border-color: var(--accent); }
+  dialog.build-dialog { padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text); width: min(760px, 92vw); max-height: 82vh; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+  dialog.build-dialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(4px); }
+  .build-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  .build-dialog-body { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .build-dialog-cmd { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); word-break: break-all; }
+  .build-dialog-log { margin: 0; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; max-height: 52vh; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+  .build-dialog-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); }
   .preflight-details > summary {
     list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between;
     font-weight: 700; font-size: 11.5px; color: var(--text); user-select: none;
@@ -288,12 +295,13 @@
 <div class="shell">
   <header class="topbar">
     <div class="brand">
-      <a id="back-wizard-link" href="/" class="btn" style="padding:4px 8px;" title="返回 Workflow 安裝精靈">
+      <a id="back-wizard-link" href="/wizard" class="btn" style="padding:4px 8px;" title="開啟 Workflow 安裝精靈">
         <span class="ico" data-svg="arrowLeft"></span>
         <span>安裝精靈</span>
       </a>
       <span class="ico" data-svg="doc" data-size="17px"></span>
       <span>Version &amp; Log Studio</span>
+      <span id="locked-project-pill" class="pill" style="display:none;"></span>
       <select id="project-select" style="width:auto;min-width:165px;max-width:250px;padding:4px 8px;font-weight:700;" title="切換管理的專案"></select>
       <button id="browse-proj-btn" class="btn" type="button" title="切換或瀏覽其他本機專案資料夾">
         <span class="ico" data-svg="folder"></span>
@@ -305,9 +313,20 @@
       <span id="git-tag-pill" class="pill ok">Tag -</span>
     </div>
     <div class="row">
+      <div class="azu-menu-wrap" id="build-action-wrap" style="display:none;">
+        <button id="build-action-btn" class="btn primary" type="button" title="執行此專案註冊的建置指令">
+          <span class="ico" data-svg="sparkle"></span>
+          <span id="build-action-label">執行建置</span>
+        </button>
+        <div class="azu-menu-pop" id="build-action-menu" role="menu"></div>
+      </div>
       <button id="preflight-btn" class="btn" type="button" title="檢查工作目錄、版號同步、快照與日誌標籤">
         <span class="ico" data-svg="check"></span>
         <span>發版前檢查</span>
+      </button>
+      <button id="openGuideBtn" class="btn" type="button" title="工具使用說明書">
+        <span class="ico" data-svg="book"></span>
+        <span>使用說明書</span>
       </button>
       <div class="azu-menu-wrap" id="studio-more-wrap">
         <button id="studio-more-btn" class="btn" type="button" title="專案資料夾、快照與 .bat 工具動作"><span>更多 ▾</span></button>
@@ -326,7 +345,7 @@
           </button>
         </div>
       </div>
-      <button id="theme-toggle-btn" class="btn" type="button" title="切換深淺色主題">
+      <button id="theme-toggle-btn" class="btn" type="button" data-azu-theme-btn title="切換深淺色主題">
         <span class="ico" data-svg="sun"></span>
       </button>
     </div>
@@ -500,6 +519,10 @@
                 <span class="ico" data-svg="copy"></span>
                 <span>複製全文</span>
               </button>
+              <button id="copy-release-body-btn" class="btn" type="button" title="組裝含 # [TAG] 摘要的完整 GitHub Release 內文並複製">
+                <span class="ico" data-svg="copy"></span>
+                <span>複製 Release 內文</span>
+              </button>
             </div>
           </div>
           <button id="save-log-btn" class="btn primary" type="button">
@@ -633,6 +656,38 @@
   </div>
 </div>
 
+  <dialog id="build-output-dialog" class="build-dialog">
+    <div class="build-dialog-head">
+      <div class="row" style="gap:8px;align-items:center;">
+        <span id="build-output-badge" class="pill ok">OK</span>
+        <strong id="build-output-title">建置輸出</strong>
+        <span id="build-output-meta" class="muted" style="font-size:12px;"></span>
+      </div>
+      <button id="build-output-close-x" class="btn" type="button" title="關閉"><span class="ico" data-svg="x"></span></button>
+    </div>
+    <div class="build-dialog-body">
+      <div id="build-output-cmd" class="build-dialog-cmd"></div>
+      <pre id="build-output-log" class="build-dialog-log"></pre>
+    </div>
+    <div class="build-dialog-foot">
+      <button id="build-output-rerun" class="btn primary" type="button"><span class="ico" data-svg="refresh"></span><span>重新執行</span></button>
+      <button id="build-output-close" class="btn" type="button"><span>關閉</span></button>
+    </div>
+  </dialog>
+
+  <div class="guide-backdrop" id="guideModal" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+    <div class="guide-modal">
+      <div class="guide-head">
+        <div class="guide-head-left">
+          <strong id="guideModalTitle">工具使用說明書</strong>
+          <span class="ver-pill" id="guideVersionPill">…</span>
+        </div>
+        <button type="button" class="btn" id="closeGuideBtn">關閉</button>
+      </div>
+      <div class="guide-body" id="guideBody">載入中…</div>
+    </div>
+  </div>
+
 <script>
 const TOKEN = '__STUDIO_TOKEN__';
 const API_PREFIX = '__VLS_API_PREFIX__';
@@ -673,9 +728,18 @@ function syncWorkflowTabTarget() {
   }
 }
 
+const _bkLink = document.getElementById('back-wizard-link');
+if (_bkLink) {
+  _bkLink.addEventListener('click', (e) => {
+    const wfTab = document.querySelector('.mode-tabs .tab[data-tab="workflow"]');
+    if (IS_HOSTED && wfTab && !wfTab.disabled && wfTab.style.display !== 'none') {
+      e.preventDefault();
+      wfTab.click();
+    }
+  });
+}
 if (!IS_HOSTED) {
-  const bk = document.getElementById('back-wizard-link');
-  if (bk) bk.style.display = 'none';
+  if (_bkLink) _bkLink.style.display = 'none';
   document.querySelectorAll('.mode-tabs .tab[data-tab="embed"], .mode-tabs .tab[data-tab="workflow"]').forEach((b) => {
     b.style.display = 'none';
     b.disabled = true;
@@ -1063,35 +1127,75 @@ function _jumpBlocksViewToLine(lines, lineNo) {
   const wrap = document.getElementById('log-blocks-wrap');
   if (!wrap) return;
   const txt = String(lines[lineNo - 1] || '').trim();
-  const findTarget = () => {
-    if (/^#\s+/.test(txt)) return wrap.querySelector('[data-lb-role="preamble"]');
-    const m = txt.match(/^(#{2,3})\s+(.+?)\s*$/);
-    if (!m) return null;
-    const level = m[1].length;
-    const title = m[2].trim();
-    const scopeGroups = Array.from(wrap.querySelectorAll('.azu-scope-group'));
-    if (level === 2 && scopeGroups.length) {
-      return scopeGroups.find(g => (g.querySelector('.azu-scope-title-inp')?.value || '').trim() === title) || null;
-    }
-    if (level === 3 && scopeGroups.length) {
-      let parentTitle = '';
-      for (let i = lineNo - 2; i >= 0; i--) {
-        const sm = String(lines[i] || '').trim().match(/^##\s+(.+?)\s*$/);
-        if (sm) { parentTitle = sm[1].trim(); break; }
-      }
-      const scopeEl = parentTitle
-        ? scopeGroups.find(g => (g.querySelector('.azu-scope-title-inp')?.value || '').trim() === parentTitle)
-        : null;
+  const findSectionCard = (scopeGroups, parentTitle, secTitle) => {
+    if (parentTitle && scopeGroups.length) {
+      const scopeEl = scopeGroups.find(g => (g.querySelector('.azu-scope-title-inp')?.value || '').trim() === parentTitle);
       if (scopeEl) {
         const hit = Array.from(scopeEl.querySelectorAll('.lb-card[data-lb-section]')).find(
-          c => (c.dataset.lbSection || '').trim() === title
+          c => (c.dataset.lbSection || '').trim() === secTitle
         );
         if (hit) return hit;
       }
     }
     return Array.from(wrap.querySelectorAll('.lb-card[data-lb-section]')).find(
-      c => (c.dataset.lbSection || '').trim() === title
+      c => (c.dataset.lbSection || '').trim() === secTitle
     ) || null;
+  };
+  const findTarget = () => {
+    const scopeGroups = Array.from(wrap.querySelectorAll('.azu-scope-group'));
+    if (/^#\s+/.test(txt)) return wrap.querySelector('[data-lb-role="preamble"]');
+    const hm = txt.match(/^(#{2,3})\s+(.+?)\s*$/);
+    if (hm) {
+      const level = hm[1].length;
+      const title = hm[2].trim();
+      if (level === 2 && scopeGroups.length) {
+        return scopeGroups.find(g => (g.querySelector('.azu-scope-title-inp')?.value || '').trim() === title) || null;
+      }
+      let parentTitle = '';
+      if (level === 3 && scopeGroups.length) {
+        for (let i = lineNo - 2; i >= 0; i--) {
+          const sm = String(lines[i] || '').trim().match(/^##\s+(.+?)\s*$/);
+          if (sm) { parentTitle = sm[1].trim(); break; }
+        }
+      }
+      return findSectionCard(scopeGroups, parentTitle, title);
+    }
+    let secTitle = '';
+    let secLineIdx = -1;
+    let parentTitle = '';
+    for (let i = lineNo - 2; i >= 0; i--) {
+      const cur = String(lines[i] || '').trim();
+      const h3 = cur.match(/^###\s+(.+?)\s*$/);
+      const h2 = cur.match(/^##\s+(.+?)\s*$/);
+      if (!secTitle && (h3 || (h2 && !scopeGroups.length))) {
+        secTitle = (h3 || h2)[1].trim();
+        secLineIdx = i;
+        if (!scopeGroups.length) break;
+      } else if (h2 && scopeGroups.length) {
+        parentTitle = h2[1].trim();
+        break;
+      }
+    }
+    if (!secTitle) return wrap.querySelector('[data-lb-role="preamble"]');
+    const card = findSectionCard(scopeGroups, parentTitle, secTitle);
+    if (!card) return null;
+    const rows = Array.from(card.querySelectorAll('.lb-row'));
+    if (!rows.length) return card;
+    const stripped = txt.replace(/^(?:\d+\.|[-*+])\s+/, '').trim();
+    if (stripped) {
+      const byText = rows.find((r) => {
+        const val = (r.querySelector('[data-lb-txt], [data-lb-raw], [data-lb-code]')?.value || '').trim();
+        if (val && (val === stripped || val.startsWith(stripped) || stripped.startsWith(val.split('\n')[0].trim()))) return true;
+        const src = (r.querySelector('[data-lb-src]')?.value || '').trim();
+        return Boolean(src && stripped.includes(src));
+      });
+      if (byText) return byText;
+    }
+    let itemOrd = -1;
+    for (let i = secLineIdx + 1; i < lineNo; i++) {
+      if (/^\s*(?:\d+\.|[-*+])\s+/.test(String(lines[i] || ''))) itemOrd++;
+    }
+    return rows[itemOrd] || card;
   };
   let target = findTarget();
   if (!target) return;
@@ -1101,8 +1205,9 @@ function _jumpBlocksViewToLine(lines, lineNo) {
     _lbCollapsedMap[parentScope.dataset.lbCollapseKey] = false;
     needRerender = true;
   }
-  if (target.classList.contains('collapsed') && target.dataset.lbCollapseKey) {
-    _lbCollapsedMap[target.dataset.lbCollapseKey] = false;
+  const parentCard = target.closest('.lb-card.collapsed');
+  if (parentCard && parentCard.dataset.lbCollapseKey) {
+    _lbCollapsedMap[parentCard.dataset.lbCollapseKey] = false;
     needRerender = true;
   }
   if (needRerender) {
@@ -1110,7 +1215,10 @@ function _jumpBlocksViewToLine(lines, lineNo) {
     target = findTarget();
     if (!target) return;
   }
-  target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const wrapRect = wrap.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  const nextTop = Math.max(0, wrap.scrollTop + (targetRect.top - wrapRect.top) - 12);
+  wrap.scrollTo({ top: nextTop, behavior: 'smooth' });
   _flashPreviewNode(target);
 }
 
@@ -2734,8 +2842,30 @@ function renderLists() {
 
 async function loadManagedProjects() {
   const sel = document.getElementById('project-select');
+  const browseBtn = document.getElementById('browse-proj-btn');
+  const lockedPill = document.getElementById('locked-project-pill');
   const qRoot = new URLSearchParams(location.search).get('root') || '';
   if (qRoot) state.root = qRoot;
+  if (IS_HOSTED) {
+    try {
+      const mp = await api('/managed-projects');
+      if (mp && Array.isArray(mp.projects) && mp.projects.length === 1 && mp.projects[0].locked) {
+        state.root = '';
+        if (sel) sel.style.display = 'none';
+        if (browseBtn) browseBtn.style.display = 'none';
+        if (_bkLink) _bkLink.style.display = 'none';
+        if (lockedPill) {
+          lockedPill.textContent = mp.projects[0].name || '目前專案';
+          lockedPill.style.display = '';
+        }
+        return;
+      }
+    } catch {}
+  }
+  if (sel) sel.style.display = '';
+  if (browseBtn) browseBtn.style.display = '';
+  if (_bkLink && IS_HOSTED) _bkLink.style.display = '';
+  if (lockedPill) lockedPill.style.display = 'none';
   let repos = [];
   if (IS_HOSTED) {
     try {
@@ -2774,6 +2904,7 @@ async function refreshState() {
     if (prevSig !== nextSig) bumpEmbedSyncSeq();
     state.palette = state.data.palette || {};
     renderTagPaletteControls();
+    renderBuildActions();
     if (state.data.latest_log_version) {
       document.getElementById('snap-tag-input').value = state.data.latest_log_version;
     }
@@ -3106,8 +3237,30 @@ document.getElementById('write-snap-btn').onclick = async () => {
   finally { setLoading(false); }
 };
 
+function assembleReleaseBodyForCopy(md, status, summary) {
+  const body = String(md || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trim();
+  const st = String(status || '').trim().toUpperCase();
+  const sm = String(summary || '').trim();
+  const hasTaggedHeading = /^#{1,6}\s+(?:\*\*)?\[[A-Za-z][A-Za-z0-9_-]*\]/m.test(body);
+  if (body && hasTaggedHeading) return body;
+  if (st && sm) {
+    const header = /^\[[A-Za-z][A-Za-z0-9_-]*\]/.test(sm) ? `# ${sm}` : `# [${st}] ${sm}`;
+    return body ? `${header}\n\n${body}` : header;
+  }
+  return body || sm;
+}
+
 document.getElementById('copy-md-btn').onclick = async () => {
   if (await window.azuCopyText(document.getElementById('log-editor').value)) toast('已複製日誌內容');
+  else toast('複製失敗', true);
+};
+
+document.getElementById('copy-release-body-btn').onclick = async () => {
+  const md = document.getElementById('log-editor').value;
+  const status = (document.getElementById('det-status')?.value || '').trim();
+  const summary = (document.getElementById('det-discord-desc')?.value || '').trim() || (document.getElementById('det-desc')?.value || '').trim();
+  const assembled = assembleReleaseBodyForCopy(md, status, summary);
+  if (await window.azuCopyText(assembled)) toast('已複製 Release 內文（含標題摘要）');
   else toast('複製失敗', true);
 };
 
@@ -3150,14 +3303,20 @@ document.getElementById('redo-btn').onclick = () => applyEditorStep(1);
 
 
 document.getElementById('theme-toggle-btn').onclick = () => {
+  if (window.azuTheme && typeof window.azuTheme.toggle === 'function') {
+    window.azuTheme.toggle();
+    return;
+  }
   const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
   document.documentElement.setAttribute('data-theme', cur);
   try { localStorage.setItem('azu_log_studio_theme', cur); } catch {}
 };
-try {
-  const savedT = localStorage.getItem('azu_log_studio_theme');
-  if (savedT === 'light' || savedT === 'dark') document.documentElement.setAttribute('data-theme', savedT);
-} catch {}
+if (!window.azuTheme) {
+  try {
+    const savedT = localStorage.getItem('azu_log_studio_theme');
+    if (savedT === 'light' || savedT === 'dark') document.documentElement.setAttribute('data-theme', savedT);
+  } catch {}
+}
 
 document.getElementById('next-ver-btns').onclick = (e) => {
   const b = e.target.closest('[data-ver]');
@@ -3601,6 +3760,129 @@ document.addEventListener('keydown', (e) => {
     if (msb) msb.open = !msb.open;
   }
 });
+let _lastBuildRun = null;
+
+function renderBuildActions() {
+  const wrap = document.getElementById('build-action-wrap');
+  const btn = document.getElementById('build-action-btn');
+  const lbl = document.getElementById('build-action-label');
+  const menu = document.getElementById('build-action-menu');
+  if (!wrap || !btn || !menu) return;
+  const actions = (state.data && Array.isArray(state.data.build_actions)) ? state.data.build_actions : [];
+  if (!actions.length) {
+    wrap.style.display = 'none';
+    menu.innerHTML = '';
+    return;
+  }
+  wrap.style.display = '';
+  const singleDirect = actions.length === 1 && !(actions[0].modes && actions[0].modes.length);
+  lbl.textContent = singleDirect ? '執行建置' : '執行建置 ▾';
+  btn.title = actions[0].desc || '執行此專案註冊的建置指令';
+  if (singleDirect) {
+    menu.innerHTML = '';
+    menu.style.display = 'none';
+    wrap.classList.remove('open');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.onclick = (e) => {
+      if (e && typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+      wrap.classList.remove('open');
+      runBuildAction(actions[0].id, '');
+    };
+    return;
+  }
+  menu.style.display = '';
+  btn.onclick = null;
+  if (window.azuBindDropdownMenu) window.azuBindDropdownMenu(wrap, btn);
+  const rows = [];
+  for (const act of actions) {
+    const modes = Array.isArray(act.modes) ? act.modes : [];
+    if (modes.length) {
+      for (const m of modes) {
+        const prefix = actions.length > 1 ? `${act.label} · ` : '';
+        const suffix = m.value === act.default_mode ? ' (預設)' : '';
+        rows.push(`<button class="btn" type="button" data-build-id="${esc(act.id)}" data-build-mode="${esc(m.value)}" title="${esc(act.desc || act.label)}"><span>${esc(prefix + m.label + suffix)}</span></button>`);
+      }
+    } else {
+      rows.push(`<button class="btn" type="button" data-build-id="${esc(act.id)}" data-build-mode="" title="${esc(act.desc || act.label)}"><span>${esc(act.label)}</span></button>`);
+    }
+  }
+  menu.innerHTML = rows.join('');
+  menu.querySelectorAll('button[data-build-id]').forEach(b => {
+    b.onclick = () => {
+      wrap.classList.remove('open');
+      runBuildAction(b.dataset.buildId, b.dataset.buildMode || '');
+    };
+  });
+}
+
+async function runBuildAction(actionId, mode) {
+  const btn = document.getElementById('build-action-btn');
+  const rerunBtn = document.getElementById('build-output-rerun');
+  const dlg = document.getElementById('build-output-dialog');
+  const badge = document.getElementById('build-output-badge');
+  const title = document.getElementById('build-output-title');
+  const meta = document.getElementById('build-output-meta');
+  const cmdEl = document.getElementById('build-output-cmd');
+  const logEl = document.getElementById('build-output-log');
+  _lastBuildRun = { actionId, mode };
+  if (btn) btn.disabled = true;
+  if (rerunBtn) rerunBtn.disabled = true;
+  const actObj = ((state.data && state.data.build_actions) || []).find(a => a.id === actionId);
+  if (badge) { badge.className = 'pill warn'; badge.textContent = '執行中…'; }
+  if (title) title.textContent = (actObj && actObj.label) || '建置輸出';
+  if (meta) meta.textContent = `${mode ? `[${mode}] ` : ''}0.0s`;
+  if (cmdEl) cmdEl.textContent = '$ ...';
+  if (logEl) logEl.textContent = '正在啟動建置程序…';
+  if (dlg && typeof dlg.showModal === 'function' && !dlg.open) dlg.showModal();
+  try {
+    const start = await api('/run-action', 'POST', { action_id: actionId, mode: mode || '', async: true });
+    if (!start || start.error) throw new Error((start && start.error) || '建置失敗');
+    if (title && start.label) title.textContent = start.label;
+    if (cmdEl && start.command) cmdEl.textContent = `$ ${start.command}`;
+    let st = null;
+    if (!start.job_id) {
+      const combined = [start.stdout || '', start.stderr ? `\n--- stderr ---\n${start.stderr}` : ''].join('').trim();
+      st = { ok: Boolean(start.ok), returncode: start.returncode, duration_sec: start.duration_sec || 0, mode: start.mode || mode || '', output: combined, done: true };
+      if (meta) meta.textContent = `${st.mode ? `[${st.mode}] ` : ''}${st.duration_sec}s`;
+      if (logEl) logEl.textContent = st.output || '(無輸出)';
+    } else {
+      while (true) {
+        await new Promise(r => setTimeout(r, 350));
+        st = await api('/action-status?job_id=' + encodeURIComponent(start.job_id));
+        if (!st || st.error) throw new Error((st && st.error) || '建置失敗');
+        if (meta) meta.textContent = `${st.mode ? `[${st.mode}] ` : ''}${st.duration_sec}s`;
+        if (logEl) {
+          const atBottom = (logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight) < 40;
+          logEl.textContent = (st.output || '').trim() || '正在執行中…';
+          if (atBottom) logEl.scrollTop = logEl.scrollHeight;
+        }
+        if (st.done) break;
+      }
+    }
+    if (badge) {
+      badge.className = 'pill ' + (st.ok ? 'ok' : 'err');
+      badge.textContent = st.ok ? 'OK' : `EXIT ${st.returncode}`;
+    }
+    if (logEl && !(st.output || '').trim()) logEl.textContent = '(無輸出)';
+    toast(st.ok ? '建置完成' : '建置失敗', !st.ok);
+    await refreshState();
+  } catch (e) {
+    if (badge) { badge.className = 'pill err'; badge.textContent = 'ERROR'; }
+    if (logEl) logEl.textContent = e.message || '建置失敗';
+    toast(e.message || '建置失敗', true);
+  } finally {
+    if (btn) btn.disabled = false;
+    if (rerunBtn) rerunBtn.disabled = false;
+  }
+}
+
+document.getElementById('build-output-close')?.addEventListener('click', () => document.getElementById('build-output-dialog')?.close());
+document.getElementById('build-output-close-x')?.addEventListener('click', () => document.getElementById('build-output-dialog')?.close());
+document.getElementById('build-output-dialog')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+document.getElementById('build-output-rerun')?.addEventListener('click', () => {
+  if (_lastBuildRun) runBuildAction(_lastBuildRun.actionId, _lastBuildRun.mode);
+});
+
 if (window.azuBindDropdownMenu) {
   window.azuBindDropdownMenu(document.getElementById('studio-more-wrap'), document.getElementById('studio-more-btn'));
   window.azuBindDropdownMenu(document.getElementById('ed-more-wrap'), document.getElementById('ed-more-btn'));

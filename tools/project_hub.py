@@ -316,6 +316,8 @@ def _build_project_hub_status(proj: Path) -> dict:
         "tool_layout": tool_layout,
         "tasks": [hub_server.hub_task_snapshot(t) for t in (cfg.get("tasks") or [])],
         "guides": cfg.get("guides") or [],
+        "repo_url": hub_server.resolve_github_repo_url(proj, cfg),
+        "wf_repo_url": hub_server.resolve_github_repo_url(WF_ROOT),
         "i18n": cfg.get("i18n") if isinstance(cfg.get("i18n"), dict) else {},
     }
 

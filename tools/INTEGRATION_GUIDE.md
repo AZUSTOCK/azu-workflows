@@ -151,6 +151,13 @@ endlocal
    - 子資料夾啟動檔使用 `render_standard_bat("-m tools.<tool_id>.<tool_id>", chdir_rel="..\\..")`。
    - 建置腳本呼叫 `sync_version_snapshot_for_build(ROOT)`：僅當 `logs/` 最新版號大於最新 Git Tag 時才更新 `tools/tool_versions.json`，平常開發不汙染工作目錄。
 
+### Version & Log Studio 建置動作接口（Build Action Hook）
+若希望在版本＆發版日誌工作台右上角直接執行專案建置腳本（例如主站的 `generate_projects.py`），有兩種零重複接入方式（優先序由高到低）：
+1. **顯式宣告（`tools/.azu_versions.json` → `extensions.build_actions`）**：以陣列宣告 `id`、`label`、`desc`、`cmd`（傳給 `sys.executable -u` 的參數清單），並可選填 `env_key`、`default_mode` 與 `modes`（`[{value, label}]`）。
+2. **自動銜接（`tools/hub_config.json` → `tasks[]`）**：若未設定 `extensions.build_actions`，引擎會自動橋接 `id == "build"` 或標記 `"vls_expose": true` 的 Hub 任務，並自動轉換其 `option_select` 選項。
+- **安全性與自動同步**：`POST /run-action` 採嚴格白名單驗證（僅允許執行專案設定檔宣告的 `action_id` 與 `mode`，並阻擋跳脫 repo root 的腳本路徑），執行完成後自動清除版本快取並重整工作台狀態。
+- **單庫鎖定隔離**：在目標專案的 Project Hub（`project_hub.py`）開啟工作台時，`/api/vls/managed-projects` 會回傳 `locked: true`，前端自動隱藏跨庫下拉選單與「切換資料夾…」按鈕並顯示唯讀專案標籤；僅 `azu-workflows` 本庫 Hub 允許同時操作多專案。
+
 ## 7. 一鍵建立新工具與 `tools/_azu_base/` 自動同步
 
 使用 `tools/tool_scaffolder.py`（或在 Workflow 安裝精靈展開「建立新工具模板」）即可在任意目標專案產生只含客製邏輯的新工具：

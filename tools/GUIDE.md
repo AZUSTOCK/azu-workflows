@@ -38,10 +38,11 @@ This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embe
 - Every save opens a diff confirmation dialog and creates an automatic timestamped backup.
 
 ### Version & Log Studio (`azu_version_log.bat` / `azu_version_log.sh`)
-- Unified 4-tab workspace: **Logs**, **Tracking**, **Embed Style**, and **Workflow Setup** (locked to the active repo).
+- Unified 4-tab workspace: **Logs**, **Tracking**, **Embed Style**, and **Workflow Setup** (locked to the active repo in Project Hub with multi-repo switching hidden; multi-repo management is exclusive to `azu-workflows` Hub).
 - Edit `logs/**/detail.json` (`status`, `date`, `version` override, `hidden` draft flag, `description`, `discord_description`, custom keys) and `update.md` with live Markdown + collapsible Discord Release preview.
 - When `hidden: true` or `no_track: true` is enabled, a warning badge confirms GitHub Release & Discord notifications will be skipped.
 - Supports 3- and 4-segment versions (`U1.0.1` → `U1.0.1.1`) and dynamic bridge auto-detection (`../azu-workflows`).
+- Built-in **Run Build** hook: automatically surfaces whitelisted build commands from `tools/.azu_versions.json` (`extensions.build_actions`) or `tools/hub_config.json` (`id: "build"` / `vls_expose: true`), displays stdout/stderr in a modal dialog, and refreshes version/snapshot state after completion.
 
 ### EXIF Inspector
 - Inspect JPEG / PNG / WebP / SVG metadata (`EXIF`, `GPS`, `XMP`, `XPAuthor` / `XPComment` copyright tags) locally, filter by path/filename, and strip metadata cleanly with optional copyright preservation and automatic backup.

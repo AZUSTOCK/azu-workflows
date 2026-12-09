@@ -253,7 +253,7 @@
     .nav-menu-wrap { position: relative; }
     .nav-menu-dropdown {
       display: none; position: absolute; right: 0; top: calc(100% + 6px); z-index: 940;
-      min-width: 185px; background: var(--panel); border: 1px solid var(--border);
+      min-width: 250px; background: var(--panel); border: 1px solid var(--border);
       border-radius: 10px; padding: 6px; box-shadow: 0 16px 40px rgba(0,0,0,.48);
     }
     .nav-menu-wrap.open .nav-menu-dropdown { display: flex; flex-direction: column; gap: 3px; }
@@ -282,13 +282,14 @@
     .nav-menu-item {
       display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: 0;
       border-radius: 7px; background: transparent; color: var(--text); font: 500 12.5px/1.2 system-ui, sans-serif;
-      text-align: left; cursor: pointer;
+      text-align: left; white-space: nowrap; cursor: pointer;
     }
     .nav-menu-item:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
     .nav-menu-item.danger:hover:not(:disabled) { background: var(--err-soft); color: var(--err); }
     .nav-menu-item:disabled { opacity: .42; cursor: not-allowed; }
     .nav-menu-sep { height: 1px; background: var(--border); margin: 4px 2px; }
-  .nav-menu-lbl { display: flex; align-items: center; gap: 6px; padding: 3px 9px; font-size: 11px; color: var(--muted); user-select: none; }
+  .nav-menu-sub { opacity: .72; font-size: .9em; overflow: hidden; text-overflow: ellipsis; max-width: 145px; }
+    .nav-menu-lbl { display: flex; align-items: center; gap: 6px; padding: 3px 9px; font-size: 11px; color: var(--muted); user-select: none; }
   .nav-menu-item .lang-chk { margin-left: auto; opacity: 0; font-weight: 700; color: var(--accent); }
   .nav-menu-item.active-lang .lang-chk { opacity: 1; }
   .qs-wrap {
@@ -377,12 +378,15 @@
           <button type="button" id="hub-theme-btn" class="nav-menu-item"><span class="ico-svg" data-svg="sun"></span><span>切換深／淺色</span></button>
           <button type="button" id="hub-palette-btn" class="nav-menu-item"><span class="ico-svg" data-svg="palette"></span><span>主題調色盤…</span></button>
           <button type="button" id="hub-customize-tools-btn" class="nav-menu-item"><span class="ico-svg" data-svg="palette"></span><span>自訂工具順序與顯示…</span></button>
+          <button type="button" id="hub-open-repo-btn" class="nav-menu-item" style="display:none;"><span class="ico-svg" data-svg="github"></span><span>前往 GitHub</span><span id="hub-repo-name" class="nav-menu-sub"></span></button>
+          <button type="button" id="hub-backups-btn" class="nav-menu-item danger"><span class="ico-svg" data-svg="trash"></span><span>管理／移除本機備份…</span></button>
+          <div class="nav-menu-sep"></div>
+          <div class="nav-menu-lbl"><span class="ico-svg" data-svg="sparkle"></span><span>Azu-Workflows</span></div>
           <button type="button" id="hub-uikit-btn" class="nav-menu-item"><span class="ico-svg" data-svg="doc"></span><span>UI 元件預覽…</span></button>
           <button type="button" id="hub-check-update-btn" class="nav-menu-item"><span class="ico-svg" data-svg="refresh"></span><span>檢查版本更新</span></button>
-          <button type="button" id="hub-backups-btn" class="nav-menu-item danger"><span class="ico-svg" data-svg="trash"></span><span>管理／移除本機備份…</span></button>
-          <div class="nav-menu-sep" id="hub-wf-sep" style="display:none;"></div>
           <button type="button" id="hub-check-base-btn" class="nav-menu-item" style="display:none;"><span class="ico-svg" data-svg="download"></span><span>檢查共用底座更新</span></button>
           <button type="button" id="hub-open-wf-btn" class="nav-menu-item" style="display:none;"><span class="ico-svg" data-svg="externalLink"></span><span>開啟 Azu-Workflows Hub</span></button>
+          <button type="button" id="hub-open-wf-repo-btn" class="nav-menu-item" style="display:none;"><span class="ico-svg" data-svg="github"></span><span>前往 Azu-Workflows GitHub</span></button>
           <div class="nav-menu-sep"></div>
           <div class="nav-menu-lbl"><span class="ico-svg" data-svg="globe"></span><span>Language</span></div>
           <button type="button" class="nav-menu-item nav-lang-opt" data-lang-opt="en"><span>English (EN)</span><span class="ico-svg lang-chk" data-svg="check"></span></button>
@@ -1583,9 +1587,30 @@ async function initHub() {
   }
   hub.statusLoaded = true;
   setupProjectHubMenu(Boolean(st.is_project_hub), st.has_scaffolder !== false || st.has_shared_lib === true);
+  hub.title = st.title || 'Azu-Workflows 本機工具中心';
   document.getElementById('home-brand-btn').textContent = hub.brand;
-  document.getElementById('hub-title-text').textContent = st.title || 'Azu-Workflows 本機工具中心';
+  document.getElementById('hub-title-text').textContent = hub.title;
+  syncHubDocumentTitle();
   document.getElementById('hub-subtitle-text').textContent = st.subtitle || '';
+  hub.repoUrl = String(st.repo_url || '').trim();
+  hub.wfRepoUrl = String(st.wf_repo_url || '').trim();
+  const _repoMenuBtn = document.getElementById('hub-open-repo-btn');
+  const _repoNameEl = document.getElementById('hub-repo-name');
+  if (_repoMenuBtn) {
+    const _hasRepo = /^https?:\/\//i.test(hub.repoUrl);
+    _repoMenuBtn.style.display = _hasRepo ? '' : 'none';
+    _repoMenuBtn.title = hub.repoUrl || '';
+    if (_repoNameEl) {
+      const _seg = _hasRepo ? hub.repoUrl.replace(/\/+$/, '').split('/').pop() : '';
+      _repoNameEl.textContent = _seg ? `(${_seg})` : '';
+    }
+  }
+  const _wfRepoBtn = document.getElementById('hub-open-wf-repo-btn');
+  if (_wfRepoBtn) {
+    const _showWfRepo = Boolean(st.is_project_hub) && /^https?:\/\//i.test(hub.wfRepoUrl) && hub.wfRepoUrl !== hub.repoUrl;
+    _wfRepoBtn.style.display = _showWfRepo ? '' : 'none';
+    _wfRepoBtn.title = hub.wfRepoUrl || '';
+  }
   for (const t of hub.tasks) hub.taskCache[t.id] = { ...(hub.taskCache[t.id] || {}), ...t };
 
   renderQuickBar();
@@ -1603,6 +1628,11 @@ async function initHub() {
     }
     renderHomeGrids();
   }).catch(() => {});
+
+  if (!hub._titleLangBound) {
+    hub._titleLangBound = true;
+    window.addEventListener('azu:langchange', syncHubDocumentTitle);
+  }
 
   // Deep-link support: ?tool=version-log&root=...
   const qs = new URLSearchParams(window.location.search);
@@ -2814,10 +2844,8 @@ window.addEventListener('azu-reconnected', () => { hub.pollFailCount = 0; ensure
 function setupProjectHubMenu(isProjectHub, hasScaffolder = true) {
   const show = Boolean(isProjectHub);
   const showBase = show && Boolean(hasScaffolder);
-  const sep = document.getElementById('hub-wf-sep');
   const chk = document.getElementById('hub-check-base-btn');
   const op = document.getElementById('hub-open-wf-btn');
-  if (sep) sep.style.display = show ? '' : 'none';
   if (chk) chk.style.display = showBase ? '' : 'none';
   if (op) op.style.display = show ? '' : 'none';
 }
@@ -2850,6 +2878,21 @@ if (_chkBaseBtn) {
     }
   };
 }
+function syncHubDocumentTitle() {
+  if (!hub.title) return;
+  document.title = window.azuTranslateText ? window.azuTranslateText(hub.title) : hub.title;
+}
+function bindExternalMenuLink(btnId, getUrl) {
+  const btn = document.getElementById(btnId);
+  if (!btn) return;
+  btn.onclick = () => {
+    if (typeof closeNavMenu === 'function') closeNavMenu();
+    const url = String(getUrl() || '');
+    if (/^https?:\/\//i.test(url)) window.open(url, '_blank', 'noopener,noreferrer');
+  };
+}
+bindExternalMenuLink('hub-open-repo-btn', () => hub.repoUrl);
+bindExternalMenuLink('hub-open-wf-repo-btn', () => hub.wfRepoUrl);
 const _openWfBtn = document.getElementById('hub-open-wf-btn');
 if (_openWfBtn) {
   _openWfBtn.onclick = async () => {
