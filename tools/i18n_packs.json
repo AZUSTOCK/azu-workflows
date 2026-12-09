@@ -1457,7 +1457,20 @@
     "組裝含 # [TAG] 摘要的完整 GitHub Release 內文並複製": "Assemble and copy full GitHub Release body with # [TAG] summary",
     "已複製 Release 內文（含標題摘要）": "Copied Release body (with heading summary)",
     "前往 GitHub": "Open GitHub",
-    "前往 Azu-Workflows GitHub": "Open Azu-Workflows GitHub"
+    "前往 Azu-Workflows GitHub": "Open Azu-Workflows GitHub",
+    "執行此專案註冊的建置指令": "Run registered build command for this repository",
+    "執行建置": "Run Build",
+    "執行建置 ▾": "Run Build ▾",
+    "正在執行建置": "Running build",
+    "建置輸出": "Build Output",
+    "重新執行": "Re-run",
+    "建置完成": "Build completed",
+    "建置失敗": "Build failed",
+    "(無輸出)": "(No output)",
+    "開啟 Workflow 安裝精靈": "Open Workflow Setup Wizard",
+    "執行中…": "Running...",
+    "正在啟動建置程序…": "Starting build process...",
+    "正在執行中…": "Running..."
   },
   "zh_to_en_patterns": [
     [
@@ -3621,7 +3634,19 @@
     "Dry Run (List Only)": "乾跑清單（不發請求）",
     "Live HTTP Check": "實際連線檢查",
     "Open GitHub": "前往 GitHub",
-    "Open Azu-Workflows GitHub": "前往 Azu-Workflows GitHub"
+    "Open Azu-Workflows GitHub": "前往 Azu-Workflows GitHub",
+    "Run registered build command for this repository": "執行此專案註冊的建置指令",
+    "Run Build": "執行建置",
+    "Run Build ▾": "執行建置 ▾",
+    "Running build": "正在執行建置",
+    "Build Output": "建置輸出",
+    "Re-run": "重新執行",
+    "Build completed": "建置完成",
+    "Build failed": "建置失敗",
+    "(No output)": "(無輸出)",
+    "Open Workflow Setup Wizard": "開啟 Workflow 安裝精靈",
+    "Running...": "正在執行中…",
+    "Starting build process...": "正在啟動建置程序…"
   },
   "en_to_ja": {
     "Quick switch tracked repo...": "追跡リポジトリを切替...",
@@ -3732,6 +3757,18 @@
     "Assemble and copy full GitHub Release body with # [TAG] summary": "# [TAG] 要約付きの完全な GitHub Release 本文を組み立ててコピー",
     "Copy Release Body": "リリース本文をコピー",
     "Open GitHub": "GitHub を開く",
-    "Open Azu-Workflows GitHub": "Azu-Workflows GitHub を開く"
+    "Open Azu-Workflows GitHub": "Azu-Workflows GitHub を開く",
+    "Run registered build command for this repository": "このリポジトリに登録されたビルドコマンドを実行",
+    "Run Build": "ビルド実行",
+    "Run Build ▾": "ビルド実行 ▾",
+    "Running build": "ビルドを実行中",
+    "Build Output": "ビルド出力",
+    "Re-run": "再実行",
+    "Build completed": "ビルドが完了しました",
+    "Build failed": "ビルドに失敗しました",
+    "(No output)": "(出力なし)",
+    "Open Workflow Setup Wizard": "Workflow セットアップウィザードを開く",
+    "Running...": "実行中…",
+    "Starting build process...": "ビルドプロセスを起動中…"
   }
 }

@@ -160,5 +160,33 @@
         "tools/repo_guard.html"
       ]
     }
-  ]
+  ],
+  "extensions": {
+    "build_actions": [
+      {
+        "id": "pre_release",
+        "label": "產出快照與發版檢查",
+        "desc": "比對最新日誌與 Git Tag 同步 tools/tool_versions.json，並執行完整單元測試（含 SVG／i18n／UI 守衛）。",
+        "cmd": [
+          "-m",
+          "scripts.version_log_studio.studio_server",
+          "--root",
+          ".",
+          "--pre-release"
+        ],
+        "env_key": "AZU_BUILD_MODE",
+        "default_mode": "full",
+        "modes": [
+          {
+            "value": "full",
+            "label": "產出快照＋單元測試"
+          },
+          {
+            "value": "snapshot",
+            "label": "僅同步版本快照"
+          }
+        ]
+      }
+    ]
+  }
 }

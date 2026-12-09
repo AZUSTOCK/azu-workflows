@@ -20,10 +20,10 @@ if str(_ROOT) not in sys.path:
 
 try:
     from .install_to_project import install_to_project
-    from .version_engine import VersionLogEngine, preview_discord_embed, resolve_project_versions
+    from .version_engine import VersionLogEngine, get_build_job_status, preview_discord_embed, resolve_project_versions, sync_version_snapshot_for_build
 except ImportError:
     from scripts.version_log_studio.install_to_project import install_to_project
-    from scripts.version_log_studio.version_engine import VersionLogEngine, preview_discord_embed, resolve_project_versions
+    from scripts.version_log_studio.version_engine import VersionLogEngine, get_build_job_status, preview_discord_embed, resolve_project_versions, sync_version_snapshot_for_build
 
 from tools import tool_runtime  # noqa: E402
 
@@ -34,6 +34,7 @@ HTML_PATH = HERE / 'studio.html'
 def _full_state(engine: VersionLogEngine) -> dict:
     st = engine.resolve_all()
     st['logs'] = engine.list_logs(st['config'])
+    st['build_actions'] = engine.list_build_actions(st['config'])
     return st
 
 
@@ -122,6 +123,9 @@ def handle_vls_get(engine: VersionLogEngine, sub_path: str, qs: dict) -> tuple[i
         return HTTPStatus.OK, {'paths': engine.list_repo_paths(prefix=q)}
     if sub_path == '/preflight':
         return HTTPStatus.OK, engine.preflight_check()
+    if sub_path == '/action-status':
+        jid = (qs.get('job_id') or [''])[0]
+        return HTTPStatus.OK, get_build_job_status(jid)
     return HTTPStatus.NOT_FOUND, {'error': 'Not Found'}
 
 
@@ -178,6 +182,18 @@ def handle_vls_post(engine: VersionLogEngine, sub_path: str, body: dict, *, wf_r
     if sub_path == '/snapshot':
         res = engine.write_snapshot(release_tag=str(body.get('release_tag') or ''))
         return HTTPStatus.OK, {'ok': True, **res}
+    if sub_path == '/run-action':
+        if body.get('async'):
+            res = engine.start_build_action(
+                str(body.get('action_id') or ''),
+                mode=str(body.get('mode') or ''),
+            )
+            return HTTPStatus.OK, res
+        res = engine.run_build_action(
+            str(body.get('action_id') or ''),
+            mode=str(body.get('mode') or ''),
+        )
+        return HTTPStatus.OK, res
     return HTTPStatus.NOT_FOUND, {'error': 'Not Found'}
 
 
@@ -265,6 +281,20 @@ def create_handler(engine: VersionLogEngine, token: str):
     return StudioHandler
 
 
+def _run_pre_release_cli(root: Path) -> int:
+    import subprocess
+    mode = (os.environ.get('AZU_BUILD_MODE') or 'full').strip().lower()
+    updated, snap_path = sync_version_snapshot_for_build(root)
+    if updated and snap_path is not None:
+        print(f'[OK] Version snapshot synced: {snap_path.relative_to(root)}', flush=True)
+    else:
+        print('[SKIP] Version snapshot already up to date (or latest log <= latest tag).', flush=True)
+    if mode == 'snapshot':
+        return 0
+    proc = subprocess.run([sys.executable, '-u', '-m', 'tests.run_tests'], cwd=str(root))
+    return int(proc.returncode)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description='Azu Version & Release Log Studio')
     parser.add_argument('--root', type=Path, default=Path.cwd(), help='Target repository root directory')
@@ -273,6 +303,7 @@ def main(argv=None) -> int:
     parser.add_argument('--write-snapshot', action='store_true', help='Write version snapshot via CLI and exit')
     parser.add_argument('--versions-json', action='store_true', help='Print standardized version JSON contract (schema_version: 1) and exit')
     parser.add_argument('--release-tag', default='', help='Target release tag used with --write-snapshot')
+    parser.add_argument('--pre-release', action='store_true', help='Sync version snapshot if ahead of git tag and run checks/tests')
     args = parser.parse_args(argv)
 
     engine = VersionLogEngine(args.root)
@@ -283,6 +314,8 @@ def main(argv=None) -> int:
         out = engine.write_snapshot(release_tag=args.release_tag)
         print(f"[OK] Version snapshot written: {out['path']} ({out['count']} items)")
         return 0
+    if args.pre_release:
+        return _run_pre_release_cli(args.root.expanduser().resolve())
 
     token = secrets.token_hex(16)
     server = ThreadingHTTPServer(('127.0.0.1', args.port), create_handler(engine, token))

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "site_version": "U0.0.3",
+  "release_tag": "U0.0.3",
+  "versions": {
+    "hub": "U0.0.3",
+    "wizard": "U0.0.3",
+    "embed_studio": "U0.0.3",
+    "version_log": "U0.0.3",
+    "shared_library": "U0.0.2",
+    "tool_scaffolder": "U0.0.2",
+    "azu_base": "U0.0.3",
+    "reusable_workflows": "U0.0.3",
+    "i18n_studio": "U0.0.3",
+    "exif_inspector": "U0.0.2",
+    "text_inspector": "U0.0.2",
+    "image_tool": "U0.0.2",
+    "webp_converter": "U0.0.2",
+    "repo_guard": "U0.0.2"
+  }
+}

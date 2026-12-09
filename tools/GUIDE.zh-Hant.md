@@ -38,10 +38,11 @@
 - 儲存前均會顯示差異比對確認框並自動備份。
 
 ### 版本＆發版日誌工作台（`azu_version_log.bat` / `azu_version_log.sh`）
-- 整合 4 個頂部分頁：**發版日誌**、**版本追蹤**、**Embed 樣式**、**Workflow 設定**（自動鎖定目前專案）。
+- 整合 4 個頂部分頁：**發版日誌**、**版本追蹤**、**Embed 樣式**、**Workflow 設定**（於各專案 Project Hub 內自動鎖定單一儲存庫並隱藏多庫切換選單；多庫切換僅限 `azu-workflows` 本庫 Hub 使用）。
 - 支援編輯 `detail.json`（`status`、`date`、對外版號 `version` 覆寫、隱藏草稿 `hidden`、`description`、`discord_description` 與自訂擴充鍵值）與 `update.md`，右側同步呈現可收合的 Discord 預覽與即時 Markdown 預覽。
 - 勾選 `hidden: true`（或 `no_track: true`）時會顯示提醒橫幅，明確標示正式發版時將略過 GitHub Release 與 Discord 推播。
 - 完整支援三段與四段版號（如 `U1.0.1` → `U1.0.1.1`）；跨專案整合時若目標專案已使用動態橋接（`tools/common/version_bridge.py`），會自動偵測並不提示重複安裝 `_azu_base/`。
+- 內建 **執行建置（Build Action Hook）** 接口：會自動讀取目標專案 `tools/.azu_versions.json` 的 `extensions.build_actions`，或自動銜接 `tools/hub_config.json` 中 `id: "build"`（或標記 `vls_expose: true`）的任務與建置模式；執行結果以彈窗顯示 stdout/stderr 並自動重整版本與快照狀態。
 
 ### 圖片 EXIF 與版權檢查工具
 - 掃描 JPEG／PNG／WebP／SVG 的 `EXIF`、`GPS`、`XMP` 與 `XPAuthor`／`XPComment` 版權簽章，支援依路徑與檔名即時篩選，清理前自動備份並可選擇保留版權欄位。
