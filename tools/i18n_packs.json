@@ -27,7 +27,9 @@
     "disconnectRetryFailed": "仍無法連線到本機伺服器，請準備好後再點擊重試。",
     "closeTool": "關閉工具",
     "closeToolTitle": "關閉此工具分頁（不關閉 Hub）",
-    "toggleTheme": "切換主題"
+    "toggleTheme": "切換主題",
+    "expandTextarea": "展開文字區塊",
+    "collapseTextarea": "收合文字區塊"
   },
   "zh_to_en": {
     "Azu-Workflows 本機工具中心": "Azu-Workflows Local Hub",
@@ -1450,7 +1452,12 @@
     "已恢復預設工具順序（本地優先）": "Reset to default tool order (Local First)",
     "儲存工具設定失敗": "Failed to save tool layout",
     "取消": "Cancel",
-    "勾選要顯示的工具並可拖曳或使用上下箭頭調整順序，儲存後寫入 hub_config.json。": "Check tools to show and drag or use arrows to reorder; saves directly to hub_config.json."
+    "勾選要顯示的工具並可拖曳或使用上下箭頭調整順序，儲存後寫入 hub_config.json。": "Check tools to show and drag or use arrows to reorder; saves directly to hub_config.json.",
+    "複製 Release 內文": "Copy Release Body",
+    "組裝含 # [TAG] 摘要的完整 GitHub Release 內文並複製": "Assemble and copy full GitHub Release body with # [TAG] summary",
+    "已複製 Release 內文（含標題摘要）": "Copied Release body (with heading summary)",
+    "前往 GitHub": "Open GitHub",
+    "前往 Azu-Workflows GitHub": "Open Azu-Workflows GitHub"
   },
   "zh_to_en_patterns": [
     [
@@ -2690,7 +2697,9 @@
     "disconnectRetryFailed": "ローカルサーバーにまだ接続できません。準備ができたら再試行してください。",
     "closeTool": "ツールを閉じる",
     "closeToolTitle": "このツールタブを閉じる（Hub は終了しません）",
-    "toggleTheme": "テーマ切替"
+    "toggleTheme": "テーマ切替",
+    "expandTextarea": "テキスト欄を展開",
+    "collapseTextarea": "テキスト欄を折りたたむ"
   },
   "wizard_messages": {
     "zh-TW": {
@@ -3610,7 +3619,9 @@
     "Mode": "模式",
     "Select link check mode": "選擇連結檢查模式",
     "Dry Run (List Only)": "乾跑清單（不發請求）",
-    "Live HTTP Check": "實際連線檢查"
+    "Live HTTP Check": "實際連線檢查",
+    "Open GitHub": "前往 GitHub",
+    "Open Azu-Workflows GitHub": "前往 Azu-Workflows GitHub"
   },
   "en_to_ja": {
     "Quick switch tracked repo...": "追跡リポジトリを切替...",
@@ -3716,6 +3727,11 @@
     "Mode": "モード",
     "Select link check mode": "リンクチェックモードを選択",
     "Dry Run (List Only)": "ドライラン（一覧のみ）",
-    "Live HTTP Check": "実接続チェック"
+    "Live HTTP Check": "実接続チェック",
+    "Copied Release body (with heading summary)": "リリース本文をコピーしました（見出し要約付き）",
+    "Assemble and copy full GitHub Release body with # [TAG] summary": "# [TAG] 要約付きの完全な GitHub Release 本文を組み立ててコピー",
+    "Copy Release Body": "リリース本文をコピー",
+    "Open GitHub": "GitHub を開く",
+    "Open Azu-Workflows GitHub": "Azu-Workflows GitHub を開く"
   }
 }

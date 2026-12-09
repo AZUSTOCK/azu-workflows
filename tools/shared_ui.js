@@ -1529,6 +1529,12 @@
   global.azuAttachMdHighlighter = function (ta, opts) {
     if (!ta || ta._azuMdHl) return ta && ta._azuMdHl;
     opts = opts || {};
+    ta.setAttribute('data-azu-no-expand', '1');
+    if (ta.parentElement && ta.parentElement.classList.contains('azu-ta-wrap') && ta.parentElement.parentNode) {
+      var oldWrap = ta.parentElement;
+      oldWrap.parentNode.insertBefore(ta, oldWrap);
+      oldWrap.remove();
+    }
     var wrap = document.createElement('div');
     wrap.className = 'azu-md-hl-wrap';
     var backdrop = document.createElement('pre');
@@ -2176,9 +2182,130 @@
   }
   document.addEventListener('keydown', _closeTopOpenModal);
 
+
+  function azuGetTaToggleSvg(expanded) {
+    const key = expanded ? 'textareaCollapse' : 'textareaExpand';
+    const raw = global.AZU_WF_SVGS && global.AZU_WF_SVGS[key];
+    return (typeof raw === 'string' && raw.trim().startsWith('<svg'))
+      ? raw
+      : uiStr(expanded ? 'collapseTextarea' : 'expandTextarea', expanded ? 'Collapse' : 'Expand');
+  }
+
+  function azuSyncTaToggleBtn(btn, expanded, opts) {
+    if (!btn) return;
+    const isExp = Boolean(expanded);
+    const label = isExp
+      ? uiStr('collapseTextarea', 'Collapse text area')
+      : uiStr('expandTextarea', 'Expand text area');
+    if (!(opts && opts.labelOnly)) btn.innerHTML = azuGetTaToggleSvg(isExp);
+    btn.setAttribute('data-tooltip', label);
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('aria-expanded', String(isExp));
+  }
+
+  function _attachTextareaToggle(ta) {
+    if (!ta || ta.nodeType !== 1 || ta.tagName !== 'TEXTAREA') return;
+    if (ta.dataset.azuTaBound === '1' || ta.hasAttribute('data-azu-no-expand')) return;
+    if (ta._azuMdHl || ta.classList.contains('azu-md-hl-ta') || (ta.closest && ta.closest('.azu-md-hl-wrap'))) return;
+    if (ta.getAttribute('rows') === '1') return;
+    if (typeof global.getComputedStyle === 'function' && global.getComputedStyle(ta).resize === 'none') return;
+    const parent = ta.parentElement;
+    if (!parent) return;
+
+    ta.dataset.azuTaBound = '1';
+    const wrap = document.createElement('div');
+    wrap.className = 'azu-ta-wrap';
+    const syncVis = function () {
+      const hidden = ta.hidden || ta.style.display === 'none' ||
+        (typeof global.getComputedStyle === 'function' && global.getComputedStyle(ta).display === 'none');
+      wrap.style.display = hidden ? 'none' : '';
+    };
+    parent.insertBefore(wrap, ta);
+    wrap.appendChild(ta);
+    syncVis();
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(syncVis).observe(ta, { attributes: true, attributeFilter: ['style', 'hidden', 'class'] });
+    }
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'azu-ta-toggle-btn';
+    let expanded = false;
+    let savedHeight = '';
+    let savedMaxHeight = '';
+
+    btn.addEventListener('click', function () {
+      if (!expanded) {
+        savedHeight = ta.style.height;
+        savedMaxHeight = ta.style.maxHeight;
+        const curH = ta.getBoundingClientRect().height || ta.offsetHeight || 120;
+        const targetH = Math.min(6000, Math.max(ta.scrollHeight + 24, Math.round(curH) + 180, 360));
+        ta.style.height = targetH + 'px';
+        ta.style.maxHeight = 'none';
+        expanded = true;
+      } else {
+        ta.style.height = savedHeight;
+        ta.style.maxHeight = savedMaxHeight;
+        expanded = false;
+      }
+      azuSyncTaToggleBtn(btn, expanded);
+    });
+
+    azuSyncTaToggleBtn(btn, false);
+    wrap.appendChild(btn);
+  }
+
+  function azuEnhanceTextareas(root) {
+    if (typeof document === 'undefined') return;
+    const scope = root && root.querySelectorAll ? root : document;
+    const list = scope.querySelectorAll('textarea');
+    for (let i = 0; i < list.length; i++) _attachTextareaToggle(list[i]);
+  }
+
+  function _hasUnboundTextarea(nodes) {
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (!n || n.nodeType !== 1) continue;
+      if (n.tagName === 'TEXTAREA' && n.dataset.azuTaBound !== '1') return true;
+      if (n.querySelector && n.querySelector('textarea:not([data-azu-ta-bound="1"])')) return true;
+    }
+    return false;
+  }
+
+  function _refreshAllTaToggleLabels() {
+    document.querySelectorAll('.azu-ta-toggle-btn').forEach(function (btn) {
+      azuSyncTaToggleBtn(btn, btn.getAttribute('aria-expanded') === 'true', { labelOnly: true });
+    });
+  }
+
+  function _initTextareaAutoEnhance() {
+    azuEnhanceTextareas(document);
+    if (typeof MutationObserver === 'function' && document.body) {
+      const scanDebounced = global.azuDebounce(function () { azuEnhanceTextareas(document); }, 16);
+      const obs = new MutationObserver(function (muts) {
+        for (let i = 0; i < muts.length; i++) {
+          if (muts[i].addedNodes && muts[i].addedNodes.length && _hasUnboundTextarea(muts[i].addedNodes)) {
+            scanDebounced();
+            return;
+          }
+        }
+      });
+      obs.observe(document.body, { childList: true, subtree: true });
+    }
+    global.addEventListener('azu:langchange', _refreshAllTaToggleLabels);
+  }
+
+  global.azuGetTaToggleSvg = azuGetTaToggleSvg;
+  global.azuSyncTaToggleBtn = azuSyncTaToggleBtn;
+  global.azuEnhanceTextareas = azuEnhanceTextareas;
+
+  function _initSharedAutoWidgets() {
+    _mountAutoHeaderBtns();
+    _initTextareaAutoEnhance();
+  }
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', _mountAutoHeaderBtns);
+    document.addEventListener('DOMContentLoaded', _initSharedAutoWidgets);
   } else {
-    setTimeout(_mountAutoHeaderBtns, 0);
+    setTimeout(_initSharedAutoWidgets, 0);
   }
 })(window);

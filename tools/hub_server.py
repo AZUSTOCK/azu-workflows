@@ -24,6 +24,17 @@ import tool_runtime  # noqa: E402
 
 HUB_CONFIG_PATH = TOOLS_DIR / "hub_config.json"
 
+
+def resolve_github_repo_url(root_dir: Path, cfg: dict | None = None) -> str:
+    """Resolve GitHub repository web URL from hub_config override or git remote origin."""
+    explicit = str((cfg or {}).get("repo_url") or (cfg or {}).get("github_url") or "").strip()
+    if explicit.startswith(("https://", "http://")):
+        return explicit
+    slug = tool_runtime.detect_github_slug(root_dir, fallback_name="__none__")
+    if slug and slug != "__none__" and "/" in slug:
+        return f"https://github.com/{slug}"
+    return ""
+
 _HUB_TASKS_STATE: dict[str, dict] = {}
 _HUB_SUBPROCS: dict[str, dict] = {}
 _HUB_LOCK = threading.Lock()

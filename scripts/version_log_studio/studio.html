@@ -500,6 +500,10 @@
                 <span class="ico" data-svg="copy"></span>
                 <span>複製全文</span>
               </button>
+              <button id="copy-release-body-btn" class="btn" type="button" title="組裝含 # [TAG] 摘要的完整 GitHub Release 內文並複製">
+                <span class="ico" data-svg="copy"></span>
+                <span>複製 Release 內文</span>
+              </button>
             </div>
           </div>
           <button id="save-log-btn" class="btn primary" type="button">
@@ -3106,8 +3110,30 @@ document.getElementById('write-snap-btn').onclick = async () => {
   finally { setLoading(false); }
 };
 
+function assembleReleaseBodyForCopy(md, status, summary) {
+  const body = String(md || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trim();
+  const st = String(status || '').trim().toUpperCase();
+  const sm = String(summary || '').trim();
+  const hasTaggedHeading = /^#{1,6}\s+(?:\*\*)?\[[A-Za-z][A-Za-z0-9_-]*\]/m.test(body);
+  if (body && hasTaggedHeading) return body;
+  if (st && sm) {
+    const header = /^\[[A-Za-z][A-Za-z0-9_-]*\]/.test(sm) ? `# ${sm}` : `# [${st}] ${sm}`;
+    return body ? `${header}\n\n${body}` : header;
+  }
+  return body || sm;
+}
+
 document.getElementById('copy-md-btn').onclick = async () => {
   if (await window.azuCopyText(document.getElementById('log-editor').value)) toast('已複製日誌內容');
+  else toast('複製失敗', true);
+};
+
+document.getElementById('copy-release-body-btn').onclick = async () => {
+  const md = document.getElementById('log-editor').value;
+  const status = (document.getElementById('det-status')?.value || '').trim();
+  const summary = (document.getElementById('det-discord-desc')?.value || '').trim() || (document.getElementById('det-desc')?.value || '').trim();
+  const assembled = assembleReleaseBodyForCopy(md, status, summary);
+  if (await window.azuCopyText(assembled)) toast('已複製 Release 內文（含標題摘要）');
   else toast('複製失敗', true);
 };
 
