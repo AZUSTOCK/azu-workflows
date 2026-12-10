@@ -43,7 +43,7 @@
     "diffRevertBlock": "還原此區塊"
   },
   "zh_to_en": {
-    "Azu-Workflows 本機工具中心": "Azu-Workflows Local Hub",
+    "AzuWorkflows 本機工具中心": "AzuWorkflows Local Tools Hub",
     "點選下方分頁切換工具、驗證指令或協議指南（數字鍵選取、方向鍵移動、Enter 啟動、Esc 返回；已開啟的工具互切不重載）。": "Switch between local tools, CLI checks, and guides below (Number keys select, Arrows navigate, Enter opens, Esc returns; open tools stay live).",
     "Workflow 安裝精靈": "Setup Wizard",
     "版本＆發版日誌工作台": "Log Studio",
@@ -777,7 +777,7 @@
     "無法自動複製，已全選請按 Ctrl+C 複製": "Auto-copy unavailable; selected text — press Ctrl+C to copy",
     "檢查 UTF-8 編碼、BOM、NUL、亂碼、JSON 語法、未閉合 Markdown 圍欄與本機斷鏈／缺圖。": "Checks UTF-8 encoding, BOM, NUL bytes, mojibake, JSON syntax, unclosed Markdown fences, and broken local links/images.",
     "檢查共用底座更新": "Check Shared Base Updates",
-    "開啟 Azu-Workflows Hub": "Open Azu-Workflows Hub",
+    "開啟 AzuWorkflows": "Open AzuWorkflows",
     "缺少 Python 套件警告": "Missing Python package warning",
     "偵測到缺少 Python 套件": "Missing Python Package(s) Detected",
     "目前執行環境（Python 直譯器）": "Current Runtime (Python Interpreter)",
@@ -1469,7 +1469,7 @@
     "組裝含 # [TAG] 摘要的完整 GitHub Release 內文並複製": "Assemble and copy full GitHub Release body with # [TAG] summary",
     "已複製 Release 內文（含標題摘要）": "Copied Release body (with heading summary)",
     "前往 GitHub": "Open GitHub",
-    "前往 Azu-Workflows GitHub": "Open Azu-Workflows GitHub",
+    "前往 AzuWorkflows GitHub": "Open AzuWorkflows GitHub",
     "執行此專案註冊的建置指令": "Run registered build command for this repository",
     "執行建置": "Run Build",
     "執行建置 ▾": "Run Build ▾",
@@ -2483,8 +2483,8 @@
       "Shared base tools/_azu_base/ is up to date ($1)"
     ],
     [
-      "^偵測到 (.+?) 個底座檔案可更新，請開啟 Azu-Workflows Hub 更新。$",
-      "Detected $1 shared base file update(s); open Azu-Workflows Hub to update."
+      "^偵測到 (.+?) 個底座檔案可更新，請開啟 AzuWorkflows 更新。$",
+      "Detected $1 shared base file update(s); open AzuWorkflows to update."
     ],
     [
       "^共用底座更新審查（(.+?) -> (.+?)）$",
@@ -2495,8 +2495,8 @@
       "Failed to check base updates: $1"
     ],
     [
-      "^開啟 Azu-Workflows Hub 失敗：(.+)$",
-      "Failed to open Azu-Workflows Hub: $1"
+      "^開啟 AzuWorkflows 失敗：(.+)$",
+      "Failed to open AzuWorkflows: $1"
     ],
     [
       "^發版前檢查（(.+?) 提醒 · (.+?) 通過）$",
@@ -3801,7 +3801,7 @@
     "Failed to open folder picker": "開啟資料夾選擇器失敗",
     "Copied": "已複製",
     "Copy failed": "複製失敗",
-    "Azu-Workflows Local Tools Hub": "Azu-Workflows 本機工具中心",
+    "AzuWorkflows Local Tools Hub": "AzuWorkflows 本機工具中心",
     "Pick a tab below for tools, checks, or protocol guides (number keys select, arrow keys move, Enter launches, Esc returns; open tools stay alive when switching).": "點選下方分頁切換工具、驗證指令或協議指南（數字鍵選取、方向鍵移動、Enter 啟動、Esc 返回；已開啟的工具互切不重載）。",
     "Workflow Setup Wizard": "Workflow 安裝精靈",
     "Install and sync GitHub Actions workflows across repositories with diff preview, config export, and backup restore.": "跨專案安裝／同步 GitHub Actions 工作流、前後差異預覽、設定匯出與備份還原。",
@@ -3902,7 +3902,7 @@
     "Dry Run (List Only)": "乾跑清單（不發請求）",
     "Live HTTP Check": "實際連線檢查",
     "Open GitHub": "前往 GitHub",
-    "Open Azu-Workflows GitHub": "前往 Azu-Workflows GitHub",
+    "Open AzuWorkflows GitHub": "前往 AzuWorkflows GitHub",
     "Run registered build command for this repository": "執行此專案註冊的建置指令",
     "Run Build": "執行建置",
     "Run Build ▾": "執行建置 ▾",
@@ -3928,7 +3928,7 @@
     "Failed to open folder picker": "フォルダ選択ダイアログを開けませんでした",
     "Copied": "コピー済み",
     "Copy failed": "コピー失敗",
-    "Azu-Workflows Local Tools Hub": "Azu-Workflows ローカルツールハブ",
+    "AzuWorkflows Local Tools Hub": "AzuWorkflows ローカルツールハブ",
     "Pick a tab below for tools, checks, or protocol guides (number keys select, arrow keys move, Enter launches, Esc returns; open tools stay alive when switching).": "下のタブからツール・検証・ガイドを選択（数字キー選択、矢印移動、Enter 起動、Esc 戻る；起動中ツールは切替時も維持）。",
     "Workflow Setup Wizard": "Workflow セットアップウィザード",
     "Install and sync GitHub Actions workflows across repositories with diff preview, config export, and backup restore.": "GitHub Actions ワークフローを複数リポジトリへ導入・同期（差分プレビュー・設定書き出し・復元対応）。",
@@ -4032,7 +4032,7 @@
     "Assemble and copy full GitHub Release body with # [TAG] summary": "# [TAG] 要約付きの完全な GitHub Release 本文を組み立ててコピー",
     "Copy Release Body": "リリース本文をコピー",
     "Open GitHub": "GitHub を開く",
-    "Open Azu-Workflows GitHub": "Azu-Workflows GitHub を開く",
+    "Open AzuWorkflows GitHub": "AzuWorkflows GitHub を開く",
     "Run registered build command for this repository": "このリポジトリに登録されたビルドコマンドを実行",
     "Run Build": "ビルド実行",
     "Run Build ▾": "ビルド実行 ▾",

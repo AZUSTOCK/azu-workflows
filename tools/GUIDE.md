@@ -1,4 +1,4 @@
-# azu-workflows Local Tools Guide
+# AzuWorkflows Local Tools Guide
 
 > Language: **English** | [繁體中文](GUIDE.zh-Hant.md)
 
@@ -14,7 +14,7 @@ This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embe
 - **Check for Updates**: Offline-first by default. Open `Menu` → **Check for Updates** (or click the version pill → **Check Updates**) to query GitHub `releases/latest` on demand.
 - **Optional Dependencies**: Core tools run on Python 3.9+ stdlib only. For WebP batch conversion or colored test tables, run `pip install -r requirements-optional.txt` (`Pillow`, `azucout`).
 
-## 2. Using Azu-Workflows Hub
+## 2. Using AzuWorkflows
 
 - **Top Tool Bar**: Opened tools appear as tabs along the top bar and switch **instantly without reloading**. Right-click any tab to reload the tool, open it in a new browser tab, close this tool, close other tools, or close all opened tools.
 - **Three Home Tabs**: Browse **Interactive Web Tools** (with category filter pills), **Build & Verification Tasks** (with inline output panel), and **Development & Protocol Guides**.

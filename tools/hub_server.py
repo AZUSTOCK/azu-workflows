@@ -131,8 +131,8 @@ def renumber_hub_entries(tools_list: list[dict], tasks_list: list[dict]) -> None
 
 def load_hub_config(config_path: Path = HUB_CONFIG_PATH) -> dict:
     cfg = {
-        "brand": "AZU-WORKFLOWS HUB",
-        "title": "Azu-Workflows Local Hub",
+        "brand": "AzuWorkflows",
+        "title": "AzuWorkflows Local Tools Hub",
         "subtitle": "",
         "tools": [],
         "tasks": [],

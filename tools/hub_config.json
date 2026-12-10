@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "brand": "AZU-WORKFLOWS HUB",
-  "title": "Azu-Workflows Local Tools Hub",
+  "brand": "AzuWorkflows",
+  "title": "AzuWorkflows Local Tools Hub",
   "subtitle": "Pick a tab below for tools, checks, or protocol guides (number keys select, arrow keys move, Enter launches, Esc returns; open tools stay alive when switching).",
   "tools": [
     {

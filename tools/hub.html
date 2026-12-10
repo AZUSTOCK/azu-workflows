@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="azu-base-ui" content="1" />
-  <title>Azu-Workflows Tools Hub</title>
+  <title>AzuWorkflows Local Tools Hub</title>
   <style>
     :root { --nav-bg: var(--code-bg); --card-sel: color-mix(in srgb, var(--panel-2) 82%, var(--accent) 18%); }
     html, body { height: 100%; overflow: hidden; }
@@ -127,7 +127,8 @@
     .guide-modal-title-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
     .guide-select { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 5px 10px; font-size: 12.5px; font-weight: 600; max-width: 340px; cursor: pointer; }
     .guide-file-pill { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--accent); background: var(--accent-soft); border: 1px solid var(--border-accent); border-radius: var(--radius-pill); padding: 2px 8px; }
-    .guide-content { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 22px 28px 40px; }
+    .guide-content { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 28px 40px; }
+  .guide-content::before { content: ""; display: block; height: 22px; }
     .ver-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-bottom: 16px; }
     .ver-table th, .ver-table td { border-bottom: 1px solid var(--border); padding: 7px 8px; text-align: left; }
     .ver-table th { color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .04em; }
@@ -226,7 +227,7 @@
 <div class="hub-shell">
   <header class="nav-bar" id="hub-nav-bar">
     <div class="nav-group">
-      <span class="brand" id="home-brand-btn" role="button" tabindex="0" title="返回工具選單 (Esc)">AZU-WORKFLOWS HUB</span>
+      <span class="brand" id="home-brand-btn" role="button" tabindex="0" title="返回工具選單 (Esc)">AzuWorkflows</span>
       <div class="qs-wrap">
         <button type="button" id="qs-prev" class="qs-scroll-btn" title="向左捲動工具列" aria-label="向左捲動">&lsaquo;</button>
         <div id="quick-switch-bar" class="nav-group"></div>
@@ -250,14 +251,14 @@
           <button type="button" id="hub-open-repo-btn" class="nav-menu-item" style="display:none;"><span class="ico-svg" data-svg="github"></span><span>前往 GitHub</span><span id="hub-repo-name" class="nav-menu-sub"></span></button>
           <button type="button" id="hub-backups-btn" class="nav-menu-item danger"><span class="ico-svg" data-svg="trash"></span><span>管理／移除本機備份…</span></button>
           <div class="nav-menu-sep"></div>
-          <div class="nav-menu-lbl"><span class="ico-svg" data-svg="sparkle"></span><span>Azu-Workflows</span></div>
+          <div class="nav-menu-lbl"><span class="ico-svg" data-svg="sparkle"></span><span>AzuWorkflows</span></div>
           <button type="button" id="hub-drift-btn" class="nav-menu-item"><span class="ico-svg" data-svg="refresh"></span><span>多庫同步總覽…</span></button>
           <button type="button" id="hub-guide-btn" class="nav-menu-item"><span class="ico-svg" data-svg="book"></span><span>工具中心使用指南</span></button>
           <button type="button" id="hub-uikit-btn" class="nav-menu-item"><span class="ico-svg" data-svg="doc"></span><span>UI 元件預覽…</span></button>
           <button type="button" id="hub-check-update-btn" class="nav-menu-item"><span class="ico-svg" data-svg="refresh"></span><span>檢查版本更新</span></button>
           <button type="button" id="hub-check-base-btn" class="nav-menu-item" style="display:none;"><span class="ico-svg" data-svg="download"></span><span>檢查共用底座更新</span></button>
-          <button type="button" id="hub-open-wf-btn" class="nav-menu-item" style="display:none;"><span class="ico-svg" data-svg="externalLink"></span><span>開啟 Azu-Workflows Hub</span></button>
-          <button type="button" id="hub-open-wf-repo-btn" class="nav-menu-item" style="display:none;"><span class="ico-svg" data-svg="github"></span><span>前往 Azu-Workflows GitHub</span></button>
+          <button type="button" id="hub-open-wf-btn" class="nav-menu-item" style="display:none;"><span class="ico-svg" data-svg="externalLink"></span><span>開啟 AzuWorkflows</span></button>
+          <button type="button" id="hub-open-wf-repo-btn" class="nav-menu-item" style="display:none;"><span class="ico-svg" data-svg="github"></span><span>前往 AzuWorkflows GitHub</span></button>
           <div class="nav-menu-sep"></div>
           <div class="nav-menu-lbl"><span class="ico-svg" data-svg="globe"></span><span>Language</span></div>
           <button type="button" class="nav-menu-item nav-lang-opt" data-lang-opt="en"><span>English (EN)</span><span class="ico-svg lang-chk" data-svg="check"></span></button>
@@ -270,7 +271,7 @@
 
   <main id="hub-home" class="hub-home">
     <div class="hub-container">
-      <h1 class="hub-title"><span id="hub-title-text">Azu-Workflows 本機工具中心</span><span id="hub-ver-pill" class="ver-pill">v--</span></h1>
+      <h1 class="hub-title"><span id="hub-title-text">AzuWorkflows 本機工具中心</span><span id="hub-ver-pill" class="ver-pill">v--</span></h1>
       <p class="hub-sub" id="hub-subtitle-text">載入工具中心設定中…</p>
 
       <div class="hub-tabs" id="hub-tabs" role="tablist">
@@ -449,7 +450,7 @@
 
 <script>
 const hub = {
-  brand: 'AZU-WORKFLOWS HUB',
+  brand: 'AzuWorkflows',
   tools: [],
   tasks: [],
   guides: [],
@@ -1491,7 +1492,7 @@ async function initHub() {
   }
   hub.statusLoaded = true;
   setupProjectHubMenu(Boolean(st.is_project_hub), st.has_scaffolder !== false || st.has_shared_lib === true);
-  hub.title = st.title || 'Azu-Workflows 本機工具中心';
+  hub.title = st.title || 'AzuWorkflows 本機工具中心';
   document.getElementById('home-brand-btn').textContent = hub.brand;
   document.getElementById('hub-title-text').textContent = hub.title;
   syncHubDocumentTitle();
@@ -2805,7 +2806,7 @@ if (_chkBaseBtn) {
         return;
       }
       if (!window.AzuDiffUI || typeof window.AzuDiffUI.openReviewModal !== 'function') {
-        hubToast(`偵測到 ${changed.length} 個底座檔案可更新，請開啟 Azu-Workflows Hub 更新。`);
+        hubToast(`偵測到 ${changed.length} 個底座檔案可更新，請開啟 AzuWorkflows 更新。`);
         return;
       }
       const items = window.AzuDiffUI.buildFileReviewItems(changed, { stripPrefix: 'tools/_azu_base/', localModifiedTag: '[本地已修改] ' });
@@ -2841,12 +2842,12 @@ bindExternalMenuLink('hub-open-wf-repo-btn', () => hub.wfRepoUrl);
 const _openWfBtn = document.getElementById('hub-open-wf-btn');
 if (_openWfBtn) {
   _openWfBtn.onclick = async () => {
-    hubToast('正在啟動 Azu-Workflows Hub…');
+    hubToast('正在啟動 AzuWorkflows…');
     try {
       const res = await api('/api/hub/open-workflows-hub', 'POST', {});
       if (res && res.url) window.open(res.url, '_blank', 'noopener');
     } catch (err) {
-      hubToast(`開啟 Azu-Workflows Hub 失敗：${err.message}`, true);
+      hubToast(`開啟 AzuWorkflows 失敗：${err.message}`, true);
     }
   };
 }

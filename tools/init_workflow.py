@@ -1462,8 +1462,8 @@ def _handle_hub_get(handler, req_path: str, req_qs: dict) -> bool:
         cfg = load_hub_config()
         visible_tools, tool_layout = _hub_server.apply_tool_layout(cfg.get("tools", []), cfg)
         handler._send_json({
-            "brand": cfg.get("brand", "AZU-WORKFLOWS HUB"),
-            "title": cfg.get("title", "Azu-Workflows Local Tools Hub"),
+            "brand": cfg.get("brand", "AzuWorkflows"),
+            "title": cfg.get("title", "AzuWorkflows Local Tools Hub"),
             "subtitle": cfg.get("subtitle", ""),
             "tools": visible_tools,
             "tool_layout": tool_layout,
