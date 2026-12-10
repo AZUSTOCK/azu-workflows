@@ -59,43 +59,59 @@ def load_packs(wf_root: Path = ROOT_DIR) -> dict:
     return {"shared_ui_zh": {}, "zh_to_en": {}, "zh_to_en_patterns": []}
 
 
-def _compile_patterns(raw_patterns: list) -> list[re.Pattern]:
+def _compile_patterns(raw_patterns: list) -> list[tuple[re.Pattern, str, str]]:
     out = []
     for pair in raw_patterns or []:
         if isinstance(pair, (list, tuple)) and len(pair) >= 2 and (pair[1] or (len(pair) > 2 and pair[2] == "zh")):
             try:
-                out.append(re.compile(str(pair[0])))
+                rep = re.sub(r"\$(\d+)", r"\\\1", str(pair[1]))
+                mode = str(pair[2]) if len(pair) > 2 and pair[2] in ("en", "zh") else "en"
+                out.append((re.compile(str(pair[0])), rep, mode))
             except re.error:
                 continue
     return out
 
 
-def _is_covered(text: str, zh2en: dict, patterns: list[re.Pattern]) -> bool:
+def _is_covered(text: str, zh2en: dict, patterns: list) -> bool:
     t = text.strip()
     if not t or not CJK_RE.search(t):
         return True
-    if t in ("\u7e41\u9ad4\u4e2d\u6587", "\u65e5\u672c\u8a9e"):
+    if t in ("\u7e41\u9ad4\u4e2d\u6587", "\u65e5\u672c\u8a9e", "\u7e41"):
         return True
     if zh2en.get(t) and zh2en[t] != t:
         return True
     m = re.match(r"^\[\d+\]\s+(.+)$", t)
     if m and zh2en.get(m.group(1)):
         return True
-    return any(p.search(t) for p in patterns)
+    cur = t
+    for item in patterns:
+        if isinstance(item, tuple):
+            pat, rep, mode = item
+            if mode == "zh" and pat.search(cur):
+                return True
+            if pat.search(cur):
+                try:
+                    cur = pat.sub(rep, cur)
+                except re.error:
+                    return True
+        elif item.search(cur):
+            return True
+    return not CJK_RE.search(cur)
 
 
-# The application runs on the Python standard library. Scan literal UI sinks and
-# HTML fragments without evaluating scripts or importing code from scanned projects.
-_JS_LITERAL = r'''"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`'''
-_UI_LITERAL = re.compile(
-    r"(?:\b(?:hubToast|showToast|azuToast|toast|withLoad|azuTranslateText|confirm|prompt|alert)\(\s*"
-    r"|\b(?:azuLoading|azuPageLoading|setLoading)\(\s*true\s*,\s*"
-    r"|\b(?:label|title|confirmLabel|emptyMessage|emptyText|subtitle)\s*:\s*"
-    r"|\.(?:textContent|placeholder|title)\s*=\s*)(" + _JS_LITERAL + ")"
-)
-_HTML_LITERAL = re.compile(r"(?:\.innerHTML\s*=\s*|\breturn\s+|\.push\(\s*)(" + _JS_LITERAL + ")")
+# The application runs on the Python standard library. Scan all non-comment,
+# non-dictionary JS string/template literals and HTML markup without evaluating scripts.
 _UI_ATTRS = {"placeholder", "title", "label", "aria-label", "alt"}
 _VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+_REGEX_PREV = set("(=,:;[!&|?{}+-*~^%<>")
+_REGEX_KW = {"return", "case", "throw", "in", "of", "typeof", "void", "delete", "new", "else", "do"}
+_SKIP_BLOCK_RE = re.compile(
+    r"(?:\b(?:const|let|var)\s+\w*I18N\w*\s*=\s*\{"
+    r"|\bazuRegisterPageMessages\s*\("
+    r"|\bconsole\.(?:log|warn|error|info|debug)\s*\("
+    r"|\bnew\s+RegExp\s*\()"
+)
+_ATTR_FRAG_RE = re.compile(r'''\b(?:placeholder|title|label|aria-label|alt)\s*=\s*(?:"([^"\n]+)"|'([^'\n]+)')''')
 
 
 class _MarkupScanner(HTMLParser):
@@ -132,20 +148,230 @@ class _MarkupScanner(HTMLParser):
             self.emit(data, "text")
 
 
-def _scan_script(js, emit):
-    for pattern, markup in ((_UI_LITERAL, False), (_HTML_LITERAL, True)):
-        for match in pattern.finditer(js):
-            raw = match[1][1:-1]
-            raw = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), raw)
-            if not CJK_RE.search(raw):
-                continue
-            # Keep interpolations visible in the report; use sample values only
-            # to check whether a dictionary pattern can handle the sentence.
-            if markup:
-                if "<" in raw:
-                    _MarkupScanner(emit).feed(raw)
+def _extract_balanced_template(js: str, start: int) -> tuple[str, list[str], int]:
+    """Extract a JS backtick template literal with nested ${...} expressions."""
+    n = len(js)
+    i = start + 1
+    out: list[str] = []
+    exprs: list[str] = []
+    while i < n:
+        ch = js[i]
+        if ch == "\\" and i + 1 < n:
+            out.append(js[i:i + 2])
+            i += 2
+            continue
+        if ch == "`":
+            return "".join(out), exprs, i + 1
+        if ch == "$" and i + 1 < n and js[i + 1] == "{":
+            depth = 1
+            j = i + 2
+            in_q = ""
+            while j < n and depth > 0:
+                c = js[j]
+                if in_q:
+                    if c == "\\" and j + 1 < n:
+                        j += 2
+                        continue
+                    if c == in_q:
+                        in_q = ""
+                else:
+                    if c == "`":
+                        _, _, j = _extract_balanced_template(js, j)
+                        continue
+                    if c in ("'", '"'):
+                        in_q = c
+                    elif c == "{":
+                        depth += 1
+                    elif c == "}":
+                        depth -= 1
+                j += 1
+            expr_body = js[i + 2:j - 1]
+            exprs.append(expr_body)
+            if "{" in expr_body or "}" in expr_body or "\n" in expr_body or len(expr_body) > 32:
+                out.append("${expr}")
             else:
-                emit(raw, "script")
+                out.append("${" + expr_body + "}")
+            i = j
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out), exprs, n
+
+
+def _skip_js_comment(js: str, i: int) -> int:
+    """If js[i:] starts a // or /* */ comment, return the index after it; else i."""
+    n = len(js)
+    if js[i] == "/" and i + 1 < n:
+        if js[i + 1] == "/":
+            nl = js.find("\n", i + 2)
+            return n if nl == -1 else nl + 1
+        if js[i + 1] == "*":
+            end = js.find("*/", i + 2)
+            return n if end == -1 else end + 2
+    return i
+
+
+def _scan_js_quoted(js: str, i: int) -> tuple[str | None, int]:
+    """Scan a single- or double-quoted JS string starting at i; return (content_or_None, next_idx)."""
+    n = len(js)
+    q = js[i]
+    j = i + 1
+    while j < n:
+        if js[j] == "\\" and j + 1 < n:
+            j += 2
+            continue
+        if js[j] in (q, "\n"):
+            break
+        j += 1
+    if j < n and js[j] == q:
+        return js[i + 1:j], j + 1
+    return None, j + 1
+
+
+def _skip_balanced_group(js: str, open_pos: int) -> int:
+    """Skip a balanced {...} or (...) block in JS, respecting strings and comments."""
+    n = len(js)
+    open_ch = js[open_pos]
+    close_ch = "}" if open_ch == "{" else ")"
+    depth = 1
+    i = open_pos + 1
+    while i < n and depth > 0:
+        nxt = _skip_js_comment(js, i)
+        if nxt != i:
+            i = nxt
+            continue
+        ch = js[i]
+        if ch == "`":
+            _, _, i = _extract_balanced_template(js, i)
+            continue
+        if ch in ("'", '"'):
+            _, i = _scan_js_quoted(js, i)
+            continue
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+        i += 1
+    return i
+
+
+def _iter_js_literals(js: str):
+    """Yield (text, plus_before, plus_after) for all JS string/template literals."""
+    n = len(js)
+    i = 0
+    last_sig = ""
+    last_word = ""
+    while i < n:
+        ch = js[i]
+        if ch.isspace():
+            i += 1
+            continue
+        nxt = _skip_js_comment(js, i)
+        if nxt != i:
+            i = nxt
+            continue
+        if ch == "/" and (last_sig in _REGEX_PREV or last_word in _REGEX_KW or not last_sig):
+            j = i + 1
+            in_cls = False
+            while j < n:
+                c = js[j]
+                if c == "\\" and j + 1 < n:
+                    j += 2
+                    continue
+                if c == "[":
+                    in_cls = True
+                elif c == "]":
+                    in_cls = False
+                elif c == "/" and not in_cls:
+                    j += 1
+                    while j < n and js[j].isalpha():
+                        j += 1
+                    break
+                elif c == "\n":
+                    break
+                j += 1
+            i, last_sig, last_word = j, ")", ""
+            continue
+        if ch.isalpha() or ch in ("_", "$"):
+            bm = _SKIP_BLOCK_RE.match(js, i)
+            if bm:
+                i = _skip_balanced_group(js, bm.end() - 1)
+                last_sig, last_word = ")", ""
+                continue
+            j = i + 1
+            while j < n and (js[j].isalnum() or js[j] in ("_", "$")):
+                j += 1
+            last_word, last_sig, i = js[i:j], "id", j
+            continue
+        if ch in ("'", '"'):
+            plus_before = last_sig == "+"
+            lit, nxt = _scan_js_quoted(js, i)
+            if lit is not None:
+                yield lit, plus_before, js[nxt:nxt + 10].lstrip().startswith("+")
+            i, last_sig, last_word = nxt, ")", ""
+            continue
+        if ch == "`":
+            plus_before = last_sig == "+"
+            body, exprs, nxt = _extract_balanced_template(js, i)
+            yield body, plus_before, js[nxt:nxt + 10].lstrip().startswith("+")
+            for ex in exprs:
+                yield from _iter_js_literals(ex)
+            i, last_sig, last_word = nxt, ")", ""
+            continue
+        last_sig, last_word, i = ch, "", i + 1
+
+
+_JS_ESC_MAP = {"n": "\n", "r": "\r", "t": "\t", "\\": "\\", "'": "'", '"': '"', "`": "`"}
+_JS_ESC_RE = re.compile(r'''\\(?:u([0-9a-fA-F]{4})|([nrt\\'"`]))''')
+_PAGE_MSG_CALL_RE = re.compile(r"\bazuRegisterPageMessages\s*\(")
+_PAGE_MSG_PAIR_RE = re.compile(r'''\[\s*(?:"((?:\\.|[^"\\\n])+)"|'((?:\\.|[^'\\\n])+)')\s*,\s*(?:"((?:\\.|[^"\\\n])+)"|'((?:\\.|[^'\\\n])+)')''')
+
+
+def _unescape_js(raw: str) -> str:
+    def _rep(m: re.Match) -> str:
+        if m.group(1):
+            return chr(int(m.group(1), 16))
+        return _JS_ESC_MAP.get(m.group(2), m.group(0))
+    return _JS_ESC_RE.sub(_rep, raw)
+
+
+def _extract_page_messages(js: str) -> set[str]:
+    covered: set[str] = set()
+    for m in _PAGE_MSG_CALL_RE.finditer(js):
+        end = _skip_balanced_group(js, m.end() - 1)
+        block = js[m.end():end]
+        for pm in _PAGE_MSG_PAIR_RE.finditer(block):
+            zh = _unescape_js(pm.group(1) or pm.group(2) or "").strip()
+            en = _unescape_js(pm.group(3) or pm.group(4) or "").strip()
+            if zh and en and zh != en:
+                covered.add(zh)
+    return covered
+
+
+def _scan_script(js: str, emit) -> None:
+    page_covered = _extract_page_messages(js)
+    for raw, plus_before, plus_after in _iter_js_literals(js):
+        text = _unescape_js(raw)
+        if not CJK_RE.search(text):
+            continue
+        if "<" in text and ">" in text:
+            _MarkupScanner(emit).feed(text)
+            continue
+        attr_hits = [m.group(1) or m.group(2) for m in _ATTR_FRAG_RE.finditer(text)]
+        if attr_hits:
+            for val in attr_hits:
+                if CJK_RE.search(val) and val.strip() not in page_covered:
+                    emit(val, "script")
+            continue
+        if plus_before and plus_after:
+            text = "${expr} " + text.strip() + " ${expr}"
+        elif plus_before:
+            text = "${expr} " + text.lstrip()
+        elif plus_after:
+            text = text.rstrip() + " ${expr}"
+        if text.strip() in page_covered:
+            continue
+        emit(text, "script")
 
 
 def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
@@ -159,13 +385,29 @@ def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
 
     def _add(text: str, source: str, kind: str) -> None:
         t = text.strip()
-        example = re.sub(r"\$\{[^{}]*\}", "1", t)
-        if t in seen or example in fixed_phrases or _is_covered(example, zh2en, patterns):
+        if not t or t in seen:
             return
         seen.add(t)
+        example = re.sub(r"\$\{[^{}]*\}", "1", t) if "${" in t else t
+        if example in fixed_phrases or _is_covered(example, zh2en, patterns):
+            return
         missing.append({"text": t, "source": source, "kind": kind})
 
-    for rel in SCAN_HTML_FILES:
+    html_rels = list(SCAN_HTML_FILES)
+    seen_rels = set(html_rels)
+    for base_sub in ("tools", "scripts"):
+        sub_dir = root / base_sub
+        if not sub_dir.is_dir():
+            continue
+        for cand in sorted(sub_dir.rglob("*.html")):
+            if any(part.startswith(".") or part == "node_modules" for part in cand.parts):
+                continue
+            rel_s = cand.relative_to(root).as_posix()
+            if rel_s not in seen_rels:
+                seen_rels.add(rel_s)
+                html_rels.append(rel_s)
+
+    for rel in html_rels:
         p = root / rel
         if not p.is_file():
             continue
@@ -188,19 +430,21 @@ def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
                 emit = lambda text, kind: _add(text, rel, "template " + kind)
                 _MarkupScanner(emit, lambda js: _scan_script(js, emit)).feed(node.value)
 
-    hc_path = root / "tools/hub_config.json"
-    if hc_path.is_file():
+    for cfg_rel in ("tools/hub_config.json", "tools/.azu_versions.json"):
+        hc_path = root / cfg_rel
+        if not hc_path.is_file():
+            continue
         try:
             hc = json.loads(hc_path.read_text(encoding="utf-8"))
-            def _walk(obj):
+            def _walk(obj, _rel=cfg_rel):
                 if isinstance(obj, dict):
                     for v in obj.values():
-                        _walk(v)
+                        _walk(v, _rel)
                 elif isinstance(obj, list):
                     for v in obj:
-                        _walk(v)
+                        _walk(v, _rel)
                 elif isinstance(obj, str) and CJK_RE.search(obj):
-                    _add(obj, "tools/hub_config.json", "config")
+                    _add(obj, _rel, "config")
             _walk(hc)
         except (OSError, ValueError):
             pass
@@ -365,7 +609,20 @@ def handle_i18n_get(sub_path: str, wf_root: Path = ROOT_DIR) -> dict | None:
         return {"ok": True, "packs": packs, "packs_path": "tools/i18n_packs.json", "tool_groups": ti["groups"], "tool_index": ti["index"]}
     if sub_path == "/api/i18n-studio/scan":
         items = scan_untranslated(wf_root)
-        return {"ok": True, "missing": items, "count": len(items)}
+        html_cnt = (
+            len(list((wf_root / "tools").glob("*.html")))
+            + len(list((wf_root / "scripts").rglob("*.html")))
+            if (wf_root / "tools").is_dir() else len(SCAN_HTML_FILES)
+        )
+        scanned_files = html_cnt + 5
+        affected = len({it.get("source") for it in items if it.get("source")})
+        summary = {
+            "scanned_files": scanned_files,
+            "missing": len(items),
+            "affected_files": affected,
+            "clean_files": max(0, scanned_files - affected),
+        }
+        return {"ok": True, "missing": items, "count": len(items), "summary": summary}
     return None
 
 

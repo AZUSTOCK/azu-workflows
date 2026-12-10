@@ -9,43 +9,36 @@
   html, body { height: 100%; overflow: hidden; line-height: 1.55; }
   .ico { width: 14px; height: 14px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .shell { display: flex; flex-direction: column; height: 100vh; min-height: 0; overflow: hidden; }
-  .topbar { position: relative; z-index: 30; flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 6px 8px; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .topbar { position: relative; z-index: var(--z-topbar); flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 6px 8px; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
   .brand { font-weight: 800; font-size: 14.5px; color: var(--accent); display: flex; align-items: center; gap: 8px; }
-  .pill { font: 700 11px/1.3 ui-monospace, Consolas, monospace; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border-accent); background: var(--accent-soft); color: var(--accent); }
+  .pill { font: 700 11px/1.3 var(--font-mono); padding: 2px 8px; border-radius: var(--radius-pill); border: 1px solid var(--border-accent); background: var(--accent-soft); color: var(--accent); }
   .pill.dev { border-color: var(--warn-border); background: var(--warn-soft); color: var(--warn); }
   .pill.ok { border-color: var(--ok-border); background: var(--ok-soft); color: var(--ok); }
   .pill.muted { border-color: var(--border); background: transparent; color: var(--muted); }
-  .btn { display: inline-flex; align-items: center; gap: 5px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none; }
+  .btn { display: inline-flex; align-items: center; gap: 5px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 5px 10px; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; text-decoration: none; }
   .btn:hover:not(:disabled) { border-color: var(--accent); }
   .btn:disabled { opacity: .4; cursor: default; }
   .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
   .btn.danger { color: var(--err); border-color: var(--err-border); }
   .pane, #log-editor, #md-preview { scrollbar-gutter: stable; }
-  .mode-bar {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    padding: 4px 12px; background: var(--panel); border-bottom: 1px solid var(--border); flex: 0 0 auto;
-  }
-  .standalone-hint { display: none; font-size: 11px; color: var(--muted); padding: 2px 9px; border-radius: 999px; border: 1px dashed var(--border); white-space: nowrap; }
+
+  .mode-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 12px; background: var(--panel); border-bottom: 1px solid var(--border); flex: 0 0 auto; }
+  .standalone-hint { display: none; font-size: var(--fs-xs); color: var(--muted); padding: 2px 9px; border-radius: var(--radius-pill); border: 1px dashed var(--border); white-space: nowrap; }
   .standalone-hint.show { display: inline-flex; align-items: center; gap: 5px; }
-  .mode-tabs { display: inline-flex; align-items: center; gap: 4px; background: var(--bg); padding: 3px; border-radius: 10px; border: 1px solid var(--border); }
-  .mode-tabs .tab {
-    display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 7px;
-    border: 0; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 600;
-    cursor: pointer; white-space: nowrap; transition: background .15s, color .15s;
-  }
-  .mode-tabs .tab:hover { color: var(--text); background: rgba(148,163,184,.12); }
-  .mode-tabs .tab.active { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--border-accent); }
+  .mode-tabs { display: inline-flex; align-items: center; gap: 4px; background: var(--bg); padding: 3px; border-radius: var(--radius-md); border: 1px solid var(--border); }
+  .mode-tabs .tab { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 7px; border: 0; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s; }
+  .mode-tabs .tab:hover, .side-tab:hover { color: var(--text); background: rgba(148,163,184,.12); }
+  .mode-tabs .tab.active, .side-tab.active { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--border-accent); }
   .mode-actions { display: inline-flex; align-items: center; gap: 6px; }
-  .mode-toggle-btn {
-    display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 7px;
-    border: 1px solid var(--border); background: var(--bg); color: var(--muted); font-size: 12px; cursor: pointer; white-space: nowrap;
-  }
+  .mode-toggle-btn { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--muted); font-size: var(--fs-sm); cursor: pointer; white-space: nowrap; }
   .mode-toggle-btn:hover { color: var(--text); border-color: var(--accent); }
   .mode-toggle-btn.active { color: var(--accent); border-color: var(--border-accent); background: var(--accent-soft); }
+
   .body { display: grid; grid-template-columns: var(--vls-side-w, 340px) 6px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); flex: 1 1 0; min-height: 0; overflow: hidden; }
   .body.side-collapsed { grid-template-columns: minmax(0, 1fr) !important; gap: 0 !important; }
-  .body.side-collapsed > aside.sidebar, .body.side-collapsed > #body-splitter { display: none !important; }
-  .body:not(.side-collapsed) #side-expand-inline-btn { display: none !important; }
+  .body.side-collapsed > aside.sidebar, .body.side-collapsed > #body-splitter,
+  .body:not(.side-collapsed) #side-expand-inline-btn,
+  .body.full-pane-mode > aside.sidebar, .body.full-pane-mode > #body-splitter, .body.full-pane-mode > main.workspace { display: none !important; }
   .body.full-pane-mode { display: flex !important; grid-template-columns: 1fr !important; }
   @media (max-width: 1120px) {
     header { flex-wrap: wrap; row-gap: 6px; padding: 6px 10px; }
@@ -53,59 +46,61 @@
   }
   @media (max-width: 860px) {
     .body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(180px, 34vh) minmax(0, 1fr); }
-    .body.side-collapsed { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) !important; }
-    #body-splitter { display: none; }
+    .body.side-collapsed, .split.pv-collapsed { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) !important; }
+    #body-splitter, #split-resizer { display: none; }
     .split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(180px, 42%); }
-    .split.pv-collapsed { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) !important; }
-    #split-resizer { display: none; }
     .mode-bar { flex-wrap: wrap; }
   }
-  .body.full-pane-mode > aside.sidebar, .body.full-pane-mode > #body-splitter, .body.full-pane-mode > main.workspace { display: none !important; }
   .full-pane { display: none; flex: 1; width: 100%; height: 100%; min-width: 0; min-height: 0; }
   .full-pane.active { display: flex; flex-direction: column; }
   .full-pane iframe { width: 100%; flex: 1; border: 0; background: var(--bg); min-height: 0; }
+
   .sidebar { background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
   .side-head { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 7px 9px; border-bottom: 1px solid var(--border); background: var(--panel-2); }
   .side-tabs { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 3px; background: var(--bg); padding: 2px; border-radius: 8px; border: 1px solid var(--border); }
-  .side-tab { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 4px 6px; border-radius: 6px; border: 0; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background .15s, color .15s; }
-  .side-tab:hover { color: var(--text); background: rgba(148,163,184,.12); }
-  .side-tab.active { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--border-accent); }
+  .side-tab { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 4px 6px; border-radius: var(--radius-sm); border: 0; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background .15s, color .15s; }
   .side-collapse-btn { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--muted); cursor: pointer; transition: border-color .14s, color .14s; }
   .side-collapse-btn:hover { border-color: var(--accent); color: var(--accent); }
   .pane { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 12px; display: none; }
   .pane.active { display: block; }
-  .card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .card { background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; margin-bottom: 8px; }
   .card.clickable { cursor: pointer; }
   .card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .series-group .series-body { padding: 8px 8px 2px; }
-  .series-act { font-size: 11px; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--muted); cursor: pointer; }
+  .series-act { font-size: var(--fs-xs); padding: 2px 7px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg); color: var(--muted); cursor: pointer; }
   .series-act:hover { border-color: var(--accent); color: var(--accent); }
   .archive-section { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
-  .archive-section > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 700; color: var(--muted); padding: 4px 2px 8px; }
-  .archive-section > summary::-webkit-details-marker { display: none; }
-  .help-box { background: var(--accent-soft); border: 1px solid var(--border-accent); border-radius: 10px; padding: 9px 11px; margin-bottom: 10px; font-size: 12px; color: var(--muted); }
+  .archive-section > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-sm); font-weight: 700; color: var(--muted); padding: 4px 2px 8px; }
+  .archive-section > summary::-webkit-details-marker,
+  .meta-strip-summary::-webkit-details-marker,
+  .dc-preview-box > summary::-webkit-details-marker,
+  .create-log-sticky > summary::-webkit-details-marker,
+  .series-group > summary::-webkit-details-marker,
+  .preflight-details > summary::-webkit-details-marker,
+  .det-extra-box > summary::-webkit-details-marker { display: none; }
+  .help-box { background: var(--accent-soft); border: 1px solid var(--border-accent); border-radius: var(--radius-md); padding: 9px 11px; margin-bottom: 10px; font-size: var(--fs-sm); color: var(--muted); }
   .help-box summary { cursor: pointer; font-weight: 700; color: var(--accent); display: flex; align-items: center; gap: 6px; list-style: none; }
   .help-box ol { margin: 6px 0 0; padding-left: 18px; }
   .discover-box { background: var(--bg); border: 1px dashed var(--accent); border-radius: 9px; padding: 10px; margin-bottom: 10px; display: none; }
   .discover-box.show { display: block; }
-  .discover-row { display: flex; align-items: center; gap: 7px; padding: 4px 2px; font-size: 12px; border-bottom: 1px solid var(--border); }
+  .discover-row { display: flex; align-items: center; gap: 7px; padding: 4px 2px; font-size: var(--fs-sm); border-bottom: 1px solid var(--border); }
   .discover-row input[type="checkbox"] { width: auto; margin: 0; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-  input, textarea, select { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; font: 12.5px/1.45 ui-monospace, Consolas, monospace; }
+  input, textarea, select { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; font: 12.5px/1.45 var(--font-mono); }
   select option { background: var(--panel); color: var(--text); }
   .field { margin-bottom: 8px; }
   .field label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 3px; font-weight: 600; }
+
   .workspace { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
-  .ed-bar { position: relative; z-index: 25; flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 14px; background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .ed-bar { position: relative; z-index: var(--z-bar); flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 14px; background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
   .meta-strip-box { flex: 0 0 auto; background: var(--panel-2); border-bottom: 1px solid var(--border); max-height: 46vh; overflow-y: auto; }
   .meta-strip-summary { list-style: none; cursor: pointer; user-select: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 14px; font-size: 11.5px; color: var(--muted); transition: background .14s; }
-  .meta-strip-summary::-webkit-details-marker { display: none; }
   .meta-strip-summary:hover { background: rgba(148,163,184,.08); }
   .meta-sum-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; overflow: hidden; }
   .meta-sum-chev { display: inline-block; width: 6px; height: 6px; border-right: 1.8px solid var(--muted); border-bottom: 1.8px solid var(--muted); transform: rotate(-45deg); transition: transform .15s ease, border-color .15s ease; flex-shrink: 0; margin-right: 1px; }
   .meta-strip-box[open] > .meta-strip-summary .meta-sum-chev { transform: rotate(45deg); border-color: var(--accent); }
-  .meta-sum-title { font-weight: 700; color: var(--text-soft, var(--text)); white-space: nowrap; flex-shrink: 0; }
-  .meta-sum-date { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
+  .meta-sum-title { font-weight: 700; color: var(--text-soft); white-space: nowrap; flex-shrink: 0; }
+  .meta-sum-date { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; flex-shrink: 0; }
   .meta-sum-desc { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .meta-sum-hint { font-size: 10.5px; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
   .meta-strip { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; padding: 8px 14px 10px; background: var(--panel-2); border-top: 1px solid var(--border); align-items: start; }
@@ -119,176 +114,169 @@
   [data-theme="light"] .det-field.has-value .det-field-ico.discord { color: var(--discord-blurple); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--discord-blurple) 42%, transparent)); }
   .det-field textarea { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: 12.5px/1.45 inherit; padding: 1px 0; resize: none; overflow-y: auto; min-height: 20px; max-height: 76px; word-break: break-word; }
   .det-field textarea:focus { outline: none; }
-  .det-char-count { font-size: 10.5px; font-family: ui-monospace, monospace; color: var(--muted); white-space: nowrap; align-self: center; display: none; padding-left: 4px; }
+  .det-char-count { font-size: 10.5px; font-family: var(--font-mono); color: var(--muted); white-space: nowrap; align-self: center; display: none; padding-left: 4px; }
   .det-char-count.show { display: inline; }
   .det-char-count.warn { color: var(--warn); font-weight: 600; }
   .det-char-count.over { color: var(--err); font-weight: 700; }
+
   .split { display: grid; grid-template-columns: minmax(0, 1fr) 6px var(--vls-pv-w, 48%); grid-template-rows: minmax(0, 1fr); flex: 1 1 0; min-height: 0; overflow: hidden; }
   .split.pv-collapsed { grid-template-columns: minmax(0, 1fr) !important; gap: 0 !important; }
   .split.pv-collapsed > #split-resizer, .split.pv-collapsed > #preview-col { display: none !important; }
   .editor-col { display: flex; flex-direction: column; border-right: 1px solid var(--border); min-width: 0; min-height: 0; overflow: hidden; }
   .tag-bar { flex: 0 0 auto; display: flex; gap: 6px; padding: 5px 10px; border-bottom: 1px solid var(--border); background: var(--panel-2); flex-wrap: wrap; align-items: center; position: relative; z-index: 15; }
-  .tag-menu-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: border-color .14s, color .14s; }
+  .tag-menu-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: border-color .14s, color .14s; }
   .tag-menu-btn:hover, .azu-menu-wrap.open > .tag-menu-btn { border-color: var(--accent); color: var(--accent); }
   .tag-menu-pop { min-width: 210px; max-height: 290px; overflow-y: auto; overscroll-behavior: contain; }
-  .tag-menu-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 5px 8px; border-radius: 6px; border: 1px solid transparent; background: transparent; color: var(--text); font: 600 12px/1.3 ui-monospace, Consolas, monospace; cursor: pointer; text-align: left; }
+  .tag-menu-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 5px 8px; border-radius: var(--radius-sm); border: 1px solid transparent; background: transparent; color: var(--text); font: 600 12px/1.3 var(--font-mono); cursor: pointer; text-align: left; }
   .tag-menu-item:hover { background: var(--panel-2); border-color: var(--border); color: var(--accent); }
   .tag-menu-item .tm-left { display: inline-flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tag-menu-item .tm-dot { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
   .tag-menu-item .tm-hex { font-size: 10.5px; font-weight: 500; color: var(--muted); flex-shrink: 0; }
-  .tag-menu-item.ui-font { font-family: system-ui, "Noto Sans TC", sans-serif; font-size: 11.5px; color: var(--muted); }
+  .tag-menu-item.ui-font { font-family: var(--font-sans); font-size: 11.5px; color: var(--muted); }
   .tag-menu-item.ui-font:hover { color: var(--accent); }
   .tag-menu-div { height: 1px; background: var(--border); margin: 3px 4px; flex-shrink: 0; }
-  #log-editor { flex: 1 1 0; min-height: 0; border: 0; border-radius: 0; resize: none; padding: 14px; font: 13px/1.65 ui-monospace, Consolas, monospace; }
+  #log-editor { flex: 1 1 0; min-height: 0; border: 0; border-radius: 0; resize: none; padding: 14px; font: 13px/1.65 var(--font-mono); }
   #log-editor:focus { outline: none; }
+
   .preview-col { display: flex; flex-direction: column; overflow: hidden; padding: 0; min-width: 0; min-height: 0; }
   .dc-preview-box { flex: 0 0 auto; border-bottom: 1px solid var(--border); background: var(--panel); padding: 8px 16px 10px; }
   .dc-preview-body { max-height: 42vh; overflow-y: auto; padding-top: 6px; padding-right: 4px; }
-  .dc-preview-box > summary {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    cursor: pointer; list-style: none; user-select: none;
-    font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 2px 0;
-  }
-  .dc-preview-box > summary::-webkit-details-marker { display: none; }
+  .dc-preview-box > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; list-style: none; user-select: none; font-size: var(--fs-xs); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 2px 0; }
   .dc-preview-box > summary .dc-sum-left { display: inline-flex; align-items: center; gap: 7px; }
   .dc-preview-box > summary .dc-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: 0 0 auto; }
-  .dc-preview-box > summary::after {
-    content: ""; width: 7px; height: 7px; border-right: 1.6px solid var(--muted); border-bottom: 1.6px solid var(--muted);
-    transform: rotate(-45deg); transition: transform .16s ease; margin-left: 6px;
-  }
+  .dc-preview-box > summary::after { content: ""; width: 7px; height: 7px; border-right: 1.6px solid var(--muted); border-bottom: 1.6px solid var(--muted); transform: rotate(-45deg); transition: transform .16s ease; margin-left: 6px; }
   .dc-preview-box[open] > summary::after { transform: rotate(45deg); }
   .md-preview-scroll { flex: 1; overflow: auto; padding: 0 18px 18px; min-height: 0; scroll-behavior: smooth; position: relative; }
   .md-preview-scroll > :first-child { margin-top: 12px; }
   .md-preview-scroll .azu-preview-tabs { margin-left: -18px; margin-right: -18px; padding-left: 18px; padding-right: 18px; }
-  .sync-flash { background: var(--accent-soft); border-radius: 5px; transition: background .45s ease; }
+  .sync-flash { background: var(--accent-soft); border-radius: var(--radius-xs); transition: background .45s ease; }
   .md-preview [data-src-line] { cursor: pointer; border-radius: 4px; transition: background .15s ease; }
   .md-preview [data-src-line]:hover { background: var(--accent-soft); }
-  .preview-toc-float { flex: 0 0 auto; z-index: 25; display: none; align-items: center; justify-content: flex-end; padding: 5px 16px; border-bottom: 1px solid var(--border); background: var(--panel-2); }
+  .preview-toc-float { flex: 0 0 auto; z-index: var(--z-bar); display: none; align-items: center; justify-content: flex-end; padding: 5px 16px; border-bottom: 1px solid var(--border); background: var(--panel-2); }
   .preview-toc-float.show { display: flex; }
   .toc-wrap { position: relative; pointer-events: auto; }
-  .toc-trigger-btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font: 600 11.5px/1.2 system-ui, sans-serif; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.28); backdrop-filter: blur(8px); transition: border-color .15s ease, color .15s ease; }
+  .toc-trigger-btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: var(--radius-pill); border: 1px solid var(--border); background: var(--panel); color: var(--text); font: 600 11.5px/1.2 var(--font-sans); cursor: pointer; box-shadow: var(--shadow-pop); backdrop-filter: blur(8px); transition: border-color .15s ease, color .15s ease; }
   .toc-trigger-btn:hover, .toc-wrap.open .toc-trigger-btn { border-color: var(--accent); color: var(--accent); }
-  .toc-dropdown { display: none; position: absolute; right: 0; left: auto; top: calc(100% + 6px); width: 250px; max-width: 72vw; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 8px; box-shadow: 0 14px 36px rgba(0,0,0,.45); }
+  .toc-dropdown { display: none; position: absolute; right: 0; left: auto; top: calc(100% + 6px); width: 250px; max-width: 72vw; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 8px; box-shadow: var(--shadow-pop); }
   .toc-wrap.open .toc-dropdown { display: block; }
-  .toc-dropdown-head { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--muted); padding: 2px 6px 6px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+  .toc-dropdown-head { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-xs); color: var(--muted); padding: 2px 6px 6px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
   .preview-toc-list { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow-y: auto; }
   .preview-toc-list > * { flex-shrink: 0; }
-  .preview-toc-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: var(--muted); font: 500 12px/1.45 system-ui, sans-serif; padding: 4px 7px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .preview-toc-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: var(--muted); font: 500 12px/1.45 var(--font-sans); padding: 4px 7px; border-radius: var(--radius-sm); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .preview-toc-item:hover { background: var(--accent-soft); color: var(--text); }
   .preview-toc-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
   .preview-toc-item.lvl-2 { padding-left: 16px; }
   .preview-toc-item.lvl-3 { padding-left: 26px; font-size: 11.5px; }
 
   #pane-logs.pane.active { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
-  .create-log-sticky {
-    flex-shrink: 0; border-bottom: 1px solid var(--border); background: var(--panel);
-    padding: 8px 10px; z-index: 4;
-  }
-  .create-log-sticky > summary {
-    list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between;
-    font-size: 12.5px; font-weight: 700; color: var(--text); user-select: none; padding: 2px 0;
-  }
-  .create-log-sticky > summary::-webkit-details-marker { display: none; }
-  .create-log-sticky > summary::after {
-    content: ""; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
-    transform: rotate(45deg); transition: transform .15s ease; margin-right: 4px;
-  }
+  .create-log-sticky { flex-shrink: 0; border-bottom: 1px solid var(--border); background: var(--panel); padding: 8px 10px; z-index: 4; }
+  .create-log-sticky > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 700; color: var(--text); user-select: none; padding: 2px 0; }
+  .create-log-sticky > summary::after { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .15s ease; margin-right: 4px; }
   .create-log-sticky:not([open]) > summary::after { transform: rotate(-45deg); }
   .create-log-sticky[open] > summary { margin-bottom: 8px; }
   #logs-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px 10px; }
   #logs-list > :first-child { margin-top: 10px; }
-  .series-group { border: 1px solid var(--border); border-radius: 10px; margin-bottom: 9px; background: color-mix(in srgb, var(--panel-2) 55%, transparent); overflow: visible; position: relative; }
+  .series-group { border: 1px solid var(--border); border-radius: var(--radius-md); margin-bottom: 9px; background: color-mix(in srgb, var(--panel-2) 55%, transparent); overflow: visible; position: relative; }
   .series-group > summary {
-    position: sticky; top: 0; z-index: 5;
-    display: flex; align-items: center; justify-content: space-between; gap: 6px; cursor: pointer;
-    padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border);
-    font-size: 12.5px; font-weight: 700; color: var(--text);
-    background: var(--panel-2); backdrop-filter: blur(8px);
-    box-shadow: 0 -8px 0 0 var(--panel);
-    transition: border-color .15s ease, background .15s ease;
-    list-style: none; user-select: none;
+    position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    cursor: pointer; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border); font-size: 12.5px; font-weight: 700;
+    color: var(--text); background: var(--panel-2); backdrop-filter: blur(8px); box-shadow: 0 -8px 0 0 var(--panel);
+    transition: border-color .15s ease, background .15s ease; list-style: none; user-select: none;
   }
-  .series-group > summary::-webkit-details-marker { display: none; }
   .series-group[open] > summary { border-color: var(--border-accent); background: color-mix(in srgb, var(--panel-2) 82%, var(--accent) 18%); box-shadow: 0 -8px 0 0 var(--panel), 0 4px 12px rgba(2,6,23,0.18); }
-  .series-chev {
-    display: inline-block; width: 6px; height: 6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
-    transform: rotate(-45deg); transition: transform .15s ease; margin-right: 2px;
-  }
+  .series-chev { display: inline-block; width: 6px; height: 6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .15s ease; margin-right: 2px; }
   .series-group[open] > summary .series-chev { transform: rotate(45deg); border-color: var(--accent); }
-  dialog.build-dialog { padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text); width: min(760px, 92vw); max-height: 82vh; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+
+  dialog.build-dialog { padding: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--panel); color: var(--text); width: min(760px, 92vw); max-height: 82vh; box-shadow: var(--shadow-modal); }
   dialog.build-dialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(4px); }
   .build-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
   .build-dialog-body { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
-  .build-dialog-cmd { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); word-break: break-all; }
-  .build-dialog-log { margin: 0; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; max-height: 52vh; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+  .build-dialog-cmd { font: 12px/1.4 var(--font-mono); color: var(--muted); word-break: break-all; }
+  .build-dialog-log { margin: 0; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: 12px/1.5 var(--font-mono); max-height: 52vh; overflow: auto; white-space: pre-wrap; word-break: break-word; }
   .build-dialog-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); }
-  .preflight-details > summary {
-    list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between;
-    font-weight: 700; font-size: 11.5px; color: var(--text); user-select: none;
-  }
-  .preflight-details > summary::-webkit-details-marker { display: none; }
-  .preflight-details > summary::after {
-    content: ""; width: 6px; height: 6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
-    transform: rotate(45deg); transition: transform .15s ease;
-  }
+  dialog.pf-dialog { width: min(780px, calc(100vw - 24px)); max-height: min(88vh, 840px); overflow: hidden; }
+  dialog.pf-dialog[open] { display: flex; flex-direction: column; }
+  dialog.pf-dialog > .build-dialog-head,
+  dialog.pf-dialog > .build-dialog-foot { flex: 0 0 auto; }
+  dialog.pf-dialog > .build-dialog-body { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
+  dialog.pf-dialog .pf-stepper,
+  dialog.pf-dialog .pf-term-wrap { flex: 0 0 auto; }
+  .pf-stepper { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .pf-step-pill { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); font-size: 11.5px; font-weight: 600; color: var(--muted); }
+  .pf-step-pill.ok { border-color: var(--ok-border, var(--ok)); background: var(--ok-soft); color: var(--ok); }
+  .pf-step-pill.warn { border-color: var(--warn-border); background: var(--warn-soft); color: var(--warn); }
+  .pf-step-pill.err { border-color: var(--err-border, var(--err)); background: var(--err-soft); color: var(--err); }
+  .pf-step-num { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 999px; border: 1px solid currentColor; font-size: 10.5px; flex: 0 0 auto; }
+  .pf-cards { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; padding: 2px 4px 2px 0; }
+  .pf-busy-pill { display: none; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border: 1px solid var(--border-accent); border-radius: 999px; padding: 2px 10px; }
+  .pf-busy-pill.show { display: inline-flex; }
+  .pf-term-wrap.collapsed .pf-term-log { display: none; }
+  .pf-card { border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; }
+  .pf-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .pf-card-title { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 12.5px; color: var(--text); }
+  .pf-card-desc { font-size: 12px; color: var(--muted); line-height: 1.45; }
+  .pf-card-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .pf-files-details { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); padding: 6px 9px; }
+  .pf-files-details > summary { cursor: pointer; font-size: 11.5px; font-weight: 600; color: var(--text); }
+  .pf-files-list { margin: 6px 0 0; padding: 0; list-style: none; max-height: 140px; overflow: auto; font: 11.5px/1.5 var(--font-mono); }
+  .pf-files-list li { display: flex; gap: 8px; padding: 1px 0; }
+  .pf-file-st { width: 22px; flex: 0 0 auto; color: var(--warn); font-weight: 700; }
+  .pf-commit-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .pf-commit-row input { flex: 1; min-width: 220px; }
+  .pf-git-out { margin: 0; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: 11.5px/1.45 var(--font-mono); max-height: 110px; overflow: auto; white-space: pre-wrap; word-break: break-word; display: none; }
+  .pf-hint-banner { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--warn-border); background: var(--warn-soft); color: var(--warn); font-size: 11.5px; line-height: 1.45; }
+  .pf-hero-btn { font-weight: 700; box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent), 0 4px 14px color-mix(in srgb, var(--accent) 24%, transparent); }
+  .pf-term-wrap { display: none; flex-direction: column; gap: 5px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); padding: 8px 10px; margin-top: 2px; }
+  .pf-term-wrap.open { display: flex; }
+  .pf-term-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; font-weight: 700; color: var(--muted); }
+  .pf-term-log { margin: 0; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--code-bg, var(--panel)); color: var(--text); font: 11.5px/1.5 var(--font-mono); max-height: 185px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+
+  .preflight-details > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; font-weight: 700; font-size: 11.5px; color: var(--text); user-select: none; }
+  .preflight-details > summary::after { content: ""; width: 6px; height: 6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .15s ease; }
   .preflight-details:not([open]) > summary::after { transform: rotate(-45deg); }
-  .det-extra-box {
-    grid-column: 1 / -1; width: 100%; box-sizing: border-box;
-    margin-top: 4px; border: 1px solid var(--border); border-radius: 8px;
-    background: color-mix(in srgb, var(--panel-2) 60%, transparent); padding: 8px 12px;
-  }
-  .det-extra-box > summary {
-    list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between;
-    font-size: 12px; font-weight: 600; color: var(--muted); user-select: none;
-  }
-  .det-extra-box > summary::-webkit-details-marker { display: none; }
+  .det-extra-box { grid-column: 1 / -1; width: 100%; box-sizing: border-box; margin-top: 4px; border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--panel-2) 60%, transparent); padding: 8px 12px; }
+  .det-extra-box > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-sm); font-weight: 600; color: var(--muted); user-select: none; }
   .det-extra-box[open] > summary { color: var(--accent); margin-bottom: 8px; }
   .det-kv-row { display: flex; gap: 6px; align-items: center; margin-bottom: 5px; }
-  .det-kv-row input { font-size: 12px; padding: 4px 8px; }
-
-
-
-
+  .det-kv-row input { font-size: var(--fs-sm); padding: 4px 8px; }
   .det-core-col { display: flex; flex-direction: column; gap: 6px; flex: 0 0 auto; }
   .det-core-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .det-ver-wrap { display: inline-flex; align-items: center; gap: 4px; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 2px 6px; }
-  .det-ver-wrap label { font-size: 11px; color: var(--muted); white-space: nowrap; }
-  .det-ver-wrap input { width: 92px; border: 0; background: transparent; padding: 3px 4px; font-family: ui-monospace, monospace; font-size: 12.5px; font-weight: 700; color: var(--accent); outline: none; }
-  .det-sync-ver { font-size: 10.5px; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--warn-border); background: var(--warn-soft); color: var(--warn); cursor: pointer; white-space: nowrap; }
-  .det-sync-ver:hover { background: var(--warn-soft); }
-  .det-hidden-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; white-space: nowrap; }
+  .det-ver-wrap label { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+  .det-ver-wrap input { width: 92px; border: 0; background: transparent; padding: 3px 4px; font-family: var(--font-mono); font-size: 12.5px; font-weight: 700; color: var(--accent); outline: none; }
+  .det-sync-ver { font-size: 10.5px; padding: 2px 6px; border-radius: var(--radius-xs); border: 1px solid var(--warn-border); background: var(--warn-soft); color: var(--warn); cursor: pointer; white-space: nowrap; }
+  .det-hidden-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); font-size: var(--fs-sm); color: var(--muted); cursor: pointer; user-select: none; white-space: nowrap; }
   .det-hidden-toggle.is-hidden { border-color: var(--warn-border); background: var(--warn-soft); color: var(--warn); font-weight: 600; }
-  .dc-hidden-notice { margin-top: 8px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--warn-border); background: var(--warn-soft); color: var(--warn); font-size: 12px; line-height: 1.45; display: none; }
-  .dc-hidden-pill { display: none; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--warn-border); background: var(--warn-soft); color: var(--warn); }
+  .dc-hidden-notice { margin-top: 8px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--warn-border); background: var(--warn-soft); color: var(--warn); font-size: var(--fs-sm); line-height: 1.45; display: none; }
+  .dc-hidden-pill { display: none; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: var(--radius-pill); border: 1px solid var(--warn-border); background: var(--warn-soft); color: var(--warn); }
 
-.ed-mode-group { display: inline-flex; gap: 4px; margin-left: auto; align-items: center; }
-.ed-mode-btn { padding: 3px 9px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); font-size: 11.5px; cursor: pointer; font-weight: 600; }
-.ed-mode-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-.log-blocks-wrap { display: none; }
-.log-blocks-wrap.active { display: flex; }
-.lb-toolbar-acts { display: inline-flex; align-items: center; gap: 5px; }
-.lb-head-left { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 12.5px; }
-.lb-head-right { display: flex; align-items: center; gap: 5px; }
-.ed-more-pop { min-width: 245px; padding: 8px; gap: 6px; }
-.ed-rename-row { display: flex; align-items: center; gap: 5px; }
-.ed-rename-row input { flex: 1; min-width: 0; padding: 4px 7px; font-size: 12px; }
-.ed-rename-lbl { font-size: 11px; font-weight: 600; color: var(--muted); padding: 0 2px; }
-.snap-card { background: var(--panel-2); border: 1px solid var(--border-accent); border-radius: 10px; padding: 8px 10px; margin-bottom: 9px; }
-.snap-card-head { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 700; color: var(--accent); margin-bottom: 5px; }
-.lb-media-preview { display: flex; align-items: center; gap: 8px; margin-top: 2px; min-height: 0; }
-.lb-media-thumb { max-width: 140px; max-height: 76px; border-radius: 6px; border: 1px solid var(--border); background: var(--code-bg); object-fit: contain; display: none; }
-.lb-media-thumb.loaded { display: block; }
-.lb-media-hint { font-size: 11px; color: var(--muted); }
-.lb-media-hint.err { color: var(--warn); }
-.lb-add-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding-top: 4px; border-top: 1px dashed var(--border); }
-.lb-add-inp { flex: 1; min-width: 120px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 5px 8px; font-size: 12.5px; }
-.sec-cfg-panel > * { flex-shrink: 0; }
-  .sec-cfg-panel { flex: 0 0 auto; max-height: 220px; overflow-y: auto; display: none; flex-direction: column; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border); background: var(--panel); font-size: 12px; }
-.sec-cfg-panel.open { display: flex; }
-.sec-cfg-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.sec-cfg-row input[type="color"] { width: 26px; height: 24px; padding: 1px; border: 1px solid var(--border); border-radius: 5px; background: var(--panel-2); cursor: pointer; }
-.sec-cfg-row input[type="text"] { width: 150px; padding: 3px 7px; font-size: 12px; }
-.lb-type-pill { font-size: 10px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); text-transform: uppercase; font-weight: 700; }
+  .ed-mode-group { display: inline-flex; gap: 4px; margin-left: auto; align-items: center; }
+  .ed-mode-btn { padding: 3px 9px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--panel); color: var(--muted); font-size: 11.5px; cursor: pointer; font-weight: 600; }
+  .ed-mode-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .log-blocks-wrap { display: none; }
+  .log-blocks-wrap.active { display: flex; }
+  .lb-toolbar-acts, .lb-head-right { display: inline-flex; align-items: center; gap: 5px; }
+  .lb-head-left { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 12.5px; }
+  .ed-more-pop { min-width: 245px; padding: 8px; gap: 6px; }
+  .ed-rename-row { display: flex; align-items: center; gap: 5px; }
+  .ed-rename-row input { flex: 1; min-width: 0; padding: 4px 7px; font-size: var(--fs-sm); }
+  .ed-rename-lbl { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); padding: 0 2px; }
+  .snap-card { background: var(--panel-2); border: 1px solid var(--border-accent); border-radius: var(--radius-md); padding: 8px 10px; margin-bottom: 9px; }
+  .snap-card-head { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 700; color: var(--accent); margin-bottom: 5px; }
+  .lb-media-preview { display: flex; align-items: center; gap: 8px; margin-top: 2px; min-height: 0; }
+  .lb-media-thumb { max-width: 140px; max-height: 76px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--code-bg); object-fit: contain; display: none; }
+  .lb-media-thumb.loaded { display: block; }
+  .lb-media-hint { font-size: var(--fs-xs); color: var(--muted); }
+  .lb-media-hint.err { color: var(--warn); }
+  .lb-add-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding-top: 4px; border-top: 1px dashed var(--border); }
+  .lb-add-inp { flex: 1; min-width: 120px; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); padding: 5px 8px; font-size: 12.5px; }
+  .sec-cfg-panel { flex: 0 0 auto; max-height: 220px; overflow-y: auto; display: none; flex-direction: column; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border); background: var(--panel); font-size: var(--fs-sm); }
+  .sec-cfg-panel > * { flex-shrink: 0; }
+  .sec-cfg-panel.open { display: flex; }
+  .sec-cfg-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .sec-cfg-row input[type="color"] { width: 26px; height: 24px; padding: 1px; border: 1px solid var(--border); border-radius: var(--radius-xs); background: var(--panel-2); cursor: pointer; }
+  .sec-cfg-row input[type="text"] { width: 150px; padding: 3px 7px; font-size: var(--fs-sm); }
+  .lb-type-pill { font-size: 10px; padding: 1px 6px; border-radius: var(--radius-pill); border: 1px solid var(--border); color: var(--muted); text-transform: uppercase; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -313,18 +301,18 @@
       <span id="git-tag-pill" class="pill ok">Tag -</span>
     </div>
     <div class="row">
+      <button id="preflight-btn" class="btn primary pf-hero-btn" type="button" title="開啟發版前檢查與一條龍精靈（版號、快照、建置、Commit 與 Push）">
+        <span class="ico" data-svg="check"></span>
+        <span>發版前檢查</span>
+      </button>
       <div class="azu-menu-wrap" id="build-action-wrap" style="display:none;">
-        <button id="build-action-btn" class="btn primary" type="button" title="執行此專案註冊的建置指令">
+        <button id="build-action-btn" class="btn" type="button" title="執行此專案註冊的建置指令">
           <span class="ico" data-svg="sparkle"></span>
           <span id="build-action-label">執行建置</span>
         </button>
         <div class="azu-menu-pop" id="build-action-menu" role="menu"></div>
       </div>
-      <button id="preflight-btn" class="btn" type="button" title="檢查工作目錄、版號同步、快照與日誌標籤">
-        <span class="ico" data-svg="check"></span>
-        <span>發版前檢查</span>
-      </button>
-      <button id="openGuideBtn" class="btn" type="button" title="工具使用說明書">
+      <button id="openGuideBtn" class="btn" type="button" title="工具使用說明書" data-guide-tool="version-log" data-guide-section="1.">
         <span class="ico" data-svg="book"></span>
         <span>使用說明書</span>
       </button>
@@ -675,6 +663,50 @@
     </div>
   </dialog>
 
+  <dialog id="preflightModal" class="build-dialog pf-dialog">
+    <div class="build-dialog-head">
+      <div class="row" style="gap:8px;align-items:center;">
+        <span class="ico" data-svg="check"></span>
+        <strong>發版前檢查與一條龍精靈</strong>
+        <span id="pf-overall-pill" class="pill">檢查中</span>
+      </div>
+      <div class="row" style="gap:6px;">
+        <button id="pf-prepare-btn" class="btn primary" type="button" title="自動同步版號、更新版本快照並執行建置驗證">
+          <span class="ico" data-svg="sparkle"></span>
+          <span>一鍵準備（步驟 1～3）</span>
+        </button>
+        <button id="pf-recheck-btn" class="btn" type="button" title="重新掃描發版前狀態">
+          <span class="ico" data-svg="refresh"></span>
+          <span>重新檢查</span>
+        </button>
+        <button id="pf-close-x" class="btn" type="button" title="關閉"><span class="ico" data-svg="x"></span></button>
+      </div>
+    </div>
+    <div class="build-dialog-body">
+      <div id="pf-stepper" class="pf-stepper"></div>
+      <div id="pf-term-wrap" class="pf-term-wrap">
+        <div class="pf-term-head">
+          <div class="row" style="gap:7px;align-items:center;">
+            <span>終端機即時輸出預覽</span>
+            <span id="pf-term-status" class="pill">待機</span>
+          </div>
+          <div class="row" style="gap:6px;">
+            <button id="pf-term-stop" class="btn danger" type="button" style="display:none;padding:2px 9px;font-size:11px;">停止</button>
+            <button id="pf-term-toggle" class="btn" type="button" style="padding:2px 8px;font-size:11px;">收合</button>
+            <button id="pf-term-clear" class="btn" type="button" style="padding:2px 8px;font-size:11px;">清除</button>
+          </div>
+        </div>
+        <pre id="pf-live-term" class="pf-term-log"></pre>
+      </div>
+      <div id="pf-cards" class="pf-cards"></div>
+    </div>
+    <div class="build-dialog-foot">
+      <span id="pf-foot-note" class="muted" style="font-size:11.5px;margin-right:auto;">建議依序完成 1～4 步後再推送至遠端</span>
+      <span id="pf-busy-pill" class="pf-busy-pill"><span id="pf-busy-label">處理中</span><span class="loading-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></span>
+      <button id="pf-close-btn" class="btn" type="button"><span>關閉</span></button>
+    </div>
+  </dialog>
+
   <div class="guide-backdrop" id="guideModal" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
     <div class="guide-modal">
       <div class="guide-head">
@@ -765,9 +797,16 @@ let _loadingCount = 0;
 function setLoading(on, label = '正在處理') {
   const bar = document.getElementById('loading-bar');
   const lbl = document.getElementById('loading-label');
+  const pfDlg = document.getElementById('preflightModal');
+  const pfPill = document.getElementById('pf-busy-pill');
+  const pfLbl = document.getElementById('pf-busy-label');
   _loadingCount = Math.max(0, _loadingCount + (on ? 1 : -1));
+  const active = _loadingCount > 0;
+  const inPf = Boolean(pfDlg && pfDlg.open);
   if (on && lbl) window.azuSetText(lbl, label);
-  if (bar) bar.classList.toggle('show', _loadingCount > 0);
+  if (on && pfLbl) window.azuSetText(pfLbl, label);
+  if (pfPill) pfPill.classList.toggle('show', active && inPf);
+  if (bar) bar.classList.toggle('show', active && !inPf);
 }
 
 function toast(msg, isErr = false) { if (window.azuToast) window.azuToast(msg, Boolean(isErr)); }
@@ -1237,22 +1276,44 @@ function jumpEditorToLine(lineNo) {
   scrollTextareaToChar(ta, start, end);
 }
 
-function syncPreviewScrollToCursor() {
-  const ta = document.getElementById('log-editor');
+function syncPreviewScrollToLine(lineNo, { scopeIdx = null, flash = true, onlyIfOffscreen = false } = {}) {
   const pv = document.getElementById('md-preview');
-  const pos = ta.selectionStart || 0;
-  const curLine = ta.value.slice(0, pos).split('\n').length;
-  _highlightTocForLine(curLine);
+  if (!pv) return;
+  const targetLine = Math.max(1, Number(lineNo) || 1);
+  if (scopeIdx !== null && scopeIdx !== undefined && _pvActiveScopeTab !== 'all' && _pvActiveScopeTab !== String(scopeIdx)) {
+    const tabBtn = pv.querySelector(`.azu-preview-tab[data-scope-tab="${CSS.escape(String(scopeIdx))}"]`);
+    if (tabBtn) tabBtn.click();
+  }
+  _highlightTocForLine(targetLine);
   const nodes = Array.from(pv.querySelectorAll('[data-src-line]')).filter(n => !n.closest('[hidden]'));
   if (!nodes.length) return;
   let target = nodes[0];
   for (const n of nodes) {
     const ln = Number(n.getAttribute('data-src-line') || 0);
-    if (ln <= curLine) target = n;
+    if (ln <= targetLine) target = n;
     else break;
   }
-  _scrollPreviewColTo(target);
-  _flashPreviewNode(target);
+  const scroller = document.getElementById('md-preview-scroll') || document.getElementById('preview-col');
+  let shouldScroll = true;
+  if (onlyIfOffscreen && scroller && target && !target.closest('[hidden]')) {
+    const tabBar = scroller.querySelector('.azu-preview-tabs');
+    const stickyOffset = tabBar ? (tabBar.offsetHeight + 8) : 0;
+    const sRect = scroller.getBoundingClientRect();
+    const tRect = target.getBoundingClientRect();
+    if (tRect.top >= sRect.top + stickyOffset + 8 && tRect.bottom <= sRect.bottom - 16) {
+      shouldScroll = false;
+    }
+  }
+  if (shouldScroll) _scrollPreviewColTo(target);
+  if (flash) _flashPreviewNode(target);
+}
+
+function syncPreviewScrollToCursor() {
+  const ta = document.getElementById('log-editor');
+  if (!ta || ta.offsetParent === null) return;
+  const pos = ta.selectionStart || 0;
+  const curLine = ta.value.slice(0, pos).split('\n').length;
+  syncPreviewScrollToLine(curLine, { flash: true, onlyIfOffscreen: false });
 }
 
 function renderTagPaletteControls() {
@@ -1558,29 +1619,71 @@ function _parseSectionBlocks(sLines) {
   return { listStyle, collapsed: false, blocks };
 }
 
+function _serializeSingleBlock(blk, isBullet, itemNum) {
+  const pad = blk.indent ? '   ' : '';
+  if (blk.type === 'item') {
+    const lines = String(blk.text || '').split('\n');
+    const prefix = isBullet ? '- ' : `${itemNum}. `;
+    const contPad = ' '.repeat(prefix.length);
+    return prefix + (lines[0] || '') + (lines.length > 1 ? '\n' + lines.slice(1).map(l => contPad + l).join('\n') : '');
+  }
+  if (blk.type === 'media') return `${pad}![${blk.alt || ''}](${blk.src || ''})`;
+  if (blk.type === 'code') {
+    const fence = (blk.fence && /^(?:`{3,}|~{3,})$/.test(blk.fence)) ? blk.fence : '```';
+    const codeBody = String(blk.code || '').split('\n').map(l => pad + l).join('\n');
+    return `${pad}${fence}${blk.lang || ''}\n${codeBody}\n${pad}${fence}`;
+  }
+  return String(blk.text || '').split('\n').map(l => pad + l).join('\n');
+}
+
 function _serializeSectionBlocks(sec, headingPrefix) {
   const out = [`${headingPrefix} ${sec.heading}`];
   let num = 1;
   const isBullet = sec.listStyle === 'bullet';
   for (const blk of (sec.blocks || [])) {
-    const pad = blk.indent ? '   ' : '';
-    if (blk.type === 'item') {
-      const lines = String(blk.text || '').split('\n');
-      const prefix = isBullet ? '- ' : `${num++}. `;
-      const contPad = ' '.repeat(prefix.length);
-      out.push(prefix + (lines[0] || '') + (lines.length > 1 ? '\n' + lines.slice(1).map(l => contPad + l).join('\n') : ''));
-    } else if (blk.type === 'media') {
-      out.push(`${pad}![${blk.alt || ''}](${blk.src || ''})`);
-    } else if (blk.type === 'code') {
-      const fence = (blk.fence && /^(?:`{3,}|~{3,})$/.test(blk.fence)) ? blk.fence : '```';
-      const codeBody = String(blk.code || '').split('\n').map(l => pad + l).join('\n');
-      out.push(`${pad}${fence}${blk.lang || ''}\n${codeBody}\n${pad}${fence}`);
-    } else {
-      const rawBody = String(blk.text || '').split('\n').map(l => pad + l).join('\n');
-      out.push(rawBody);
-    }
+    out.push(_serializeSingleBlock(blk, isBullet, blk.type === 'item' ? num++ : num));
   }
   return out.join('\n');
+}
+
+function _computeBlockLineMap(doc) {
+  const map = new Map();
+  let line = 1;
+  let hasPart = false;
+  const stepPart = (str) => {
+    if (hasPart) line += 1; // blank separator line from '\n\n'
+    const startLine = line;
+    line += String(str).split('\n').length;
+    hasPart = true;
+    return startLine;
+  };
+  const walkSection = (sec, scopeKey, sIdx) => {
+    if (hasPart) line += 1;
+    map.set(`sec:${scopeKey}:${sIdx}`, line);
+    line += 1; // heading line
+    let num = 1;
+    const isBullet = sec.listStyle === 'bullet';
+    (sec.blocks || []).forEach((blk, bIdx) => {
+      map.set(`blk:${scopeKey}:${sIdx}:${bIdx}`, line);
+      const txt = _serializeSingleBlock(blk, isBullet, blk.type === 'item' ? num++ : num);
+      line += txt.split('\n').length;
+    });
+    hasPart = true;
+  };
+  const pre = String(doc.preamble || '').trimEnd();
+  if (pre) map.set('preamble', stepPart(pre));
+  if (doc.mode === 'scoped' && Array.isArray(doc.scopes)) {
+    doc.scopes.forEach((scope, spIdx) => {
+      const safeTitle = String(scope.heading || '').trim() || 'Untitled Scope';
+      map.set(`scope:${spIdx}`, stepPart(`## ${safeTitle}`));
+      const sp = String(scope.preamble || '').trim();
+      if (sp) stepPart(sp);
+      (scope.sections || []).forEach((sec, sIdx) => walkSection(sec, String(spIdx), sIdx));
+    });
+  } else {
+    (doc.sections || []).forEach((sec, sIdx) => walkSection(sec, 'flat', sIdx));
+  }
+  return map;
 }
 
 function _splitScopeH3(sLines) {
@@ -1948,20 +2051,38 @@ function renderLogBlocks(preParsedDoc = null) {
   };
   const getSiblings = (scopeIdx) => (isScoped ? (doc.scopes[scopeIdx]?.sections || []) : doc.sections);
 
-  const commitDoc = (reRender = false) => {
+  const syncBlockTarget = (target, opts = {}) => {
+    if (!target) return;
+    const lineMap = _computeBlockLineMap(doc);
+    const scopeKey = (target.scopeIdx === null || target.scopeIdx === undefined) ? 'flat' : String(target.scopeIdx);
+    let key = 'preamble';
+    if (target.type === 'blk') key = `blk:${scopeKey}:${target.sIdx}:${target.bIdx}`;
+    else if (target.type === 'sec') key = `sec:${scopeKey}:${target.sIdx}`;
+    else if (target.type === 'scope') key = `scope:${target.scopeIdx}`;
+    const ln = lineMap.get(key);
+    if (ln) syncPreviewScrollToLine(ln, { scopeIdx: target.scopeIdx ?? null, flash: opts.flash !== false, onlyIfOffscreen: true });
+  };
+
+  const commitDoc = (reRender = false, focusTarget = null, syncOpts = {}) => {
     const nextMd = serializeLogDocToMd(doc);
     ta.value = nextMd;
     if (ta._azuMdHl) ta._azuMdHl.sync();
     pushEditorSnapshot(reRender);
     syncLogDirty();
-    updateLivePreview(true);
+    updateLivePreview(false);
     if (reRender) renderLogBlocks(doc);
+    if (focusTarget) syncBlockTarget(focusTarget, syncOpts);
   };
 
   const prevScrollTop = wrap.scrollTop;
   const autoSizeTa = (el, minPx = 30, maxPx = 220) => {
-    if (window.azuAutoResizeTextarea) { window.azuAutoResizeTextarea(el, { minPx, maxPx }); return; }
     if (!el) return;
+    if (el.dataset.azuTaExpanded === '1') {
+      el.style.height = 'auto';
+      el.style.height = Math.min(6000, Math.max((el.scrollHeight || minPx) + 2, minPx)) + 'px';
+      return;
+    }
+    if (window.azuAutoResizeTextarea) { window.azuAutoResizeTextarea(el, { minPx, maxPx }); return; }
     el.style.height = 'auto';
     el.style.height = Math.max(minPx, Math.min((el.scrollHeight || minPx) + 2, maxPx)) + 'px';
   };
@@ -1977,9 +2098,10 @@ function renderLogBlocks(preParsedDoc = null) {
   preCard.className = 'azu-block-card lb-card';
   preCard.dataset.lbRole = 'preamble';
   preCard.innerHTML = `<div class="azu-block-head lb-head"><span class="lb-head-left"><span>標題與前言（H1 [TAG] 摘要）</span></span><span class="lb-type-pill">Header</span></div>
-    <div class="azu-block-body lb-body"><div class="azu-block-main lb-main"><textarea rows="2" placeholder="選填前言或 # [FEATURE] 本次更新摘要...">${esc(doc.preamble || '')}</textarea></div></div>`;
+    <div class="azu-block-body lb-body"><div class="azu-block-main lb-main"><textarea rows="2" data-azu-expand="overflow" placeholder="選填前言或 # [FEATURE] 本次更新摘要...">${esc(doc.preamble || '')}</textarea></div></div>`;
   const preTa = preCard.querySelector('textarea');
-  preTa.addEventListener('input', () => { autoSizeTa(preTa, 44, 180); doc.preamble = preTa.value; commitDoc(false); });
+  preTa.addEventListener('input', () => { autoSizeTa(preTa, 44, 180); doc.preamble = preTa.value; commitDoc(false, { type: 'preamble', scopeIdx: null }, { flash: false }); });
+  preTa.addEventListener('focus', () => syncBlockTarget({ type: 'preamble', scopeIdx: null }));
   wrap.appendChild(preCard);
   autoSizeTa(preTa, 44, 180);
 
@@ -2064,7 +2186,7 @@ function renderLogBlocks(preParsedDoc = null) {
         const [movedSec] = fromList.splice(fromIdx, 1);
         const insIdx = (sameList && fromIdx < sIdx) ? sIdx - 1 : sIdx;
         toList.splice(insIdx, 0, movedSec);
-        commitDoc(true);
+        commitDoc(true, { type: 'sec', scopeIdx, sIdx: insIdx });
         return;
       }
       if (_lbDragInfo && isCollapsed) {
@@ -2076,7 +2198,7 @@ function renderLogBlocks(preParsedDoc = null) {
         sec.blocks.push(movedBlk);
         _lbDragInfo = null;
         _lbCollapsedMap[collapseKey] = false;
-        commitDoc(true);
+        commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: sec.blocks.length - 1 });
       }
     });
     card.querySelector('.lb-head').addEventListener('click', (e) => {
@@ -2120,7 +2242,7 @@ function renderLogBlocks(preParsedDoc = null) {
       const [moved] = fromSec.blocks.splice(_lbDragInfo.bIdx, 1);
       sec.blocks.push(moved);
       _lbDragInfo = null;
-      commitDoc(true);
+      commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: sec.blocks.length - 1 });
     });
     if (!sec.blocks.length) {
       const hint = document.createElement('div');
@@ -2163,7 +2285,7 @@ function renderLogBlocks(preParsedDoc = null) {
         const insIdx = (sameSec && _lbDragInfo.bIdx < bIdx) ? bIdx - 1 : bIdx;
         sec.blocks.splice(insIdx, 0, moved);
         _lbDragInfo = null;
-        commitDoc(true);
+        commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: insIdx });
       });
 
       const badge = blk.type === 'item'
@@ -2173,13 +2295,13 @@ function renderLogBlocks(preParsedDoc = null) {
       const indentHtml = `<label style="font-size:11px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" data-lb-ind ${blk.indent ? 'checked' : ''} style="width:auto;" /> 附屬上一條（縮排不中斷編號）</label>`;
       let innerHtml = '';
       if (blk.type === 'item') {
-        innerHtml = `<textarea rows="1" data-lb-txt placeholder="輸入更新項目內容...">${esc(blk.text || '')}</textarea>`;
+        innerHtml = `<textarea rows="1" data-azu-expand="overflow" data-lb-txt placeholder="輸入更新項目內容...">${esc(blk.text || '')}</textarea>`;
       } else if (blk.type === 'media') {
         innerHtml = `<div style="display:flex;gap:6px;"><input data-lb-alt placeholder="圖片說明 (alt)" value="${esc(blk.alt || '')}" style="flex:1;" /><input data-lb-src placeholder="圖片路徑或 URL" value="${esc(blk.src || '')}" style="flex:2;" /></div><div class="lb-media-preview"><img class="lb-media-thumb" data-lb-thumb alt="" loading="lazy" /><span class="lb-media-hint" data-lb-mhint></span></div>` + indentHtml;
       } else if (blk.type === 'code') {
-        innerHtml = `<input data-lb-lang placeholder="語言（如 bash / python / yaml）" value="${esc(blk.lang || '')}" /><textarea rows="3" class="mono" data-lb-code placeholder="程式碼內容...">${esc(blk.code || '')}</textarea>` + indentHtml;
+        innerHtml = `<input data-lb-lang placeholder="語言（如 bash / python / yaml）" value="${esc(blk.lang || '')}" /><textarea rows="1" class="mono" data-azu-expand="overflow" data-lb-code placeholder="程式碼內容...">${esc(blk.code || '')}</textarea>` + indentHtml;
       } else {
-        innerHtml = `<textarea rows="3" class="mono" data-lb-raw placeholder="原始 HTML 或自訂 Markdown...">${esc(blk.text || '')}</textarea>` + indentHtml;
+        innerHtml = `<textarea rows="1" class="mono" data-azu-expand="overflow" data-lb-raw placeholder="原始 HTML 或自訂 Markdown...">${esc(blk.text || '')}</textarea>` + indentHtml;
       }
 
       row.innerHTML = `<span class="azu-block-handle lb-handle" title="拖曳排序">::</span><span class="azu-block-num lb-num">${esc(badge)}</span><div class="azu-block-main lb-main">${innerHtml}</div>
@@ -2189,29 +2311,42 @@ function renderLogBlocks(preParsedDoc = null) {
           <button type="button" class="azu-block-btn lb-act-btn del" data-lb-del title="刪除">×</button>
         </div>`;
 
+      let _lastRowSyncTs = 0;
+      const syncThisRow = (ev) => {
+        if (ev && ev.target && ev.target.closest && ev.target.closest('[data-lb-up], [data-lb-dn], [data-lb-del], .azu-ta-toggle-btn')) return;
+        const now = Date.now();
+        if (now - _lastRowSyncTs < 150) return;
+        _lastRowSyncTs = now;
+        syncBlockTarget({ type: 'blk', scopeIdx, sIdx, bIdx });
+      };
+      row.addEventListener('click', syncThisRow);
+      row.addEventListener('focusin', syncThisRow);
+
       if (blk.type === 'item') {
         const t = row.querySelector('[data-lb-txt]');
-        t.addEventListener('input', () => { autoSizeTa(t, 30, 220); blk.text = t.value; commitDoc(false); });
+        t.addEventListener('input', () => { autoSizeTa(t, 30, 220); blk.text = t.value; commitDoc(false, { type: 'blk', scopeIdx, sIdx, bIdx }, { flash: false }); });
       } else if (blk.type === 'media') {
         _bindMediaBlockPreview(row, blk, commitDoc);
       } else if (blk.type === 'code') {
+        const cTa = row.querySelector('[data-lb-code]');
         row.querySelector('[data-lb-lang]').addEventListener('input', (e) => { blk.lang = e.target.value; commitDoc(false); });
-        row.querySelector('[data-lb-code]').addEventListener('input', (e) => { blk.code = e.target.value; commitDoc(false); });
+        cTa.addEventListener('input', () => { autoSizeTa(cTa, 30, 220); blk.code = cTa.value; commitDoc(false, { type: 'blk', scopeIdx, sIdx, bIdx }, { flash: false }); });
       } else {
-        row.querySelector('[data-lb-raw]').addEventListener('input', (e) => { blk.text = e.target.value; commitDoc(false); });
+        const rTa = row.querySelector('[data-lb-raw]');
+        rTa.addEventListener('input', () => { autoSizeTa(rTa, 30, 220); blk.text = rTa.value; commitDoc(false, { type: 'blk', scopeIdx, sIdx, bIdx }, { flash: false }); });
       }
       const indCb = row.querySelector('[data-lb-ind]');
-      if (indCb) indCb.addEventListener('change', (e) => { blk.indent = e.target.checked; commitDoc(true); });
+      if (indCb) indCb.addEventListener('change', (e) => { blk.indent = e.target.checked; commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx }); });
 
       row.querySelector('[data-lb-up]').addEventListener('click', () => {
         if (bIdx === 0) return;
         [sec.blocks[bIdx - 1], sec.blocks[bIdx]] = [sec.blocks[bIdx], sec.blocks[bIdx - 1]];
-        commitDoc(true);
+        commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: bIdx - 1 });
       });
       row.querySelector('[data-lb-dn]').addEventListener('click', () => {
         if (bIdx >= sec.blocks.length - 1) return;
         [sec.blocks[bIdx + 1], sec.blocks[bIdx]] = [sec.blocks[bIdx], sec.blocks[bIdx + 1]];
-        commitDoc(true);
+        commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: bIdx + 1 });
       });
       row.querySelector('[data-lb-del]').addEventListener('click', () => {
         sec.blocks.splice(bIdx, 1);
@@ -2233,15 +2368,15 @@ function renderLogBlocks(preParsedDoc = null) {
       if (!txt) return;
       sec.blocks.push({ type: 'item', text: txt });
       addInp.value = '';
-      commitDoc(true);
+      commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: sec.blocks.length - 1 });
       const nextInp = document.querySelector(`[data-lb-sec-add="${CSS.escape(addKey)}"]`);
       if (nextInp) nextInp.focus();
     };
     addInp.addEventListener('keydown', (e) => { if (_isPlainEnter(e)) { e.preventDefault(); doAddItem(); } });
     addBar.querySelector('[data-add-item]').addEventListener('click', doAddItem);
-    addBar.querySelector('[data-add-media]').addEventListener('click', () => { sec.blocks.push({ type: 'media', alt: '', src: '', indent: false }); commitDoc(true); });
-    addBar.querySelector('[data-add-code]').addEventListener('click', () => { sec.blocks.push({ type: 'code', lang: '', fence: '```', code: '', indent: false }); commitDoc(true); });
-    addBar.querySelector('[data-add-raw]').addEventListener('click', () => { sec.blocks.push({ type: 'raw', text: '', indent: false }); commitDoc(true); });
+    addBar.querySelector('[data-add-media]').addEventListener('click', () => { sec.blocks.push({ type: 'media', alt: '', src: '', indent: false }); commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: sec.blocks.length - 1 }); });
+    addBar.querySelector('[data-add-code]').addEventListener('click', () => { sec.blocks.push({ type: 'code', lang: '', fence: '```', code: '', indent: false }); commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: sec.blocks.length - 1 }); });
+    addBar.querySelector('[data-add-raw]').addEventListener('click', () => { sec.blocks.push({ type: 'raw', text: '', indent: false }); commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: sec.blocks.length - 1 }); });
     body.appendChild(addBar);
     return card;
   };
@@ -2333,7 +2468,7 @@ function renderLogBlocks(preParsedDoc = null) {
           const [movedSp] = doc.scopes.splice(fromIdx, 1);
           const insIdx = fromIdx < spIdx ? spIdx - 1 : spIdx;
           doc.scopes.splice(insIdx, 0, movedSp);
-          commitDoc(true);
+          commitDoc(true, { type: 'scope', scopeIdx: insIdx });
           return;
         }
         if (_lbSecDragInfo && _lbSecDragInfo.scopeIdx !== spIdx && !e.target.closest('.lb-card')) {
@@ -2350,7 +2485,7 @@ function renderLogBlocks(preParsedDoc = null) {
           const [movedSec] = fromList.splice(fromIdx, 1);
           scope.sections.push(movedSec);
           _lbCollapsedMap[spKey] = false;
-          commitDoc(true);
+          commitDoc(true, { type: 'sec', scopeIdx: spIdx, sIdx: scope.sections.length - 1 });
         }
       });
 
@@ -2444,7 +2579,7 @@ function renderLogBlocks(preParsedDoc = null) {
     }
   }
 
-  wrap.querySelectorAll('textarea[data-lb-txt]').forEach((t) => autoSizeTa(t, 30, 220));
+  wrap.querySelectorAll('textarea[data-lb-txt], textarea[data-lb-code], textarea[data-lb-raw]').forEach((t) => autoSizeTa(t, 30, 220));
   wrap.scrollTop = prevScrollTop;
 }
 
@@ -3130,8 +3265,8 @@ document.getElementById('create-log-btn').onclick = async () => {
 
 async function saveActiveLogWithDiff() {
   if (!state.activeVer) return toast('請先選擇或建立版本日誌', true);
-  const md = document.getElementById('log-editor').value;
-  const detObj = _currentDetailObj();
+  let curMd = document.getElementById('log-editor').value;
+  let curDetObj = _currentDetailObj();
   const detJson = _currentDetailJson();
   const mdRel = document.getElementById('active-log-path').textContent.trim() || `logs/${state.activeVer}/update.md`;
   const detRel = mdRel.endsWith('.md') ? mdRel.replace(/[^/\\]+\.md$/, 'detail.json') : `logs/${state.activeVer}/detail.json`;
@@ -3139,7 +3274,7 @@ async function saveActiveLogWithDiff() {
   const doWrite = async () => {
     setLoading(true, `正在儲存 ${state.activeVer}`);
     try {
-      await api('/logs/save', 'POST', { version: state.activeVer, markdown: md, detail: detObj });
+      await api('/logs/save', 'POST', { version: state.activeVer, markdown: curMd, detail: curDetObj });
       markLogClean();
       bumpEmbedSyncSeq();
       toast(`已儲存 ${state.activeVer}`);
@@ -3157,12 +3292,44 @@ async function saveActiveLogWithDiff() {
       title: `儲存版本日誌前差異比對：${state.activeVer}`,
       previewHtml: `<strong>Discord 推播預覽：</strong>[${esc(tagPreview)}] ${esc(titlePreview)} — ${esc(sumPreview)}`,
       files: [
-        { rel_path: mdRel, old_text: state.origMd, new_text: md },
+        { rel_path: mdRel, old_text: state.origMd, new_text: curMd },
         { rel_path: detRel, old_text: state.origDetailJson, new_text: detJson },
       ],
       confirmLabel: `確認儲存 ${state.activeVer}`,
       emptyMessage: `${state.activeVer} 目前內容與磁碟完全一致，無須儲存`,
       onEmpty: (m) => toast(m),
+      onFileChange: (relPath, nextText) => {
+        if (relPath === mdRel) {
+          curMd = nextText;
+          const ed = document.getElementById('log-editor');
+          if (ed) {
+            ed.value = nextText;
+            if (ed._azuMdHl) ed._azuMdHl.sync();
+          }
+          if (typeof renderLogBlocks === 'function' && typeof parseLogMdToDoc === 'function') {
+            renderLogBlocks(parseLogMdToDoc(nextText));
+          }
+          syncLogDirty();
+          updateLivePreview(false);
+        } else if (relPath === detRel) {
+          try {
+            const parsed = JSON.parse(nextText);
+            if (parsed && typeof parsed === 'object') {
+              curDetObj = { ...parsed, __replace_extra__: true };
+              const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ''; };
+              setVal('det-version', parsed.version || '');
+              setVal('det-status', parsed.status || '');
+              setVal('det-date', parsed.date || '');
+              setVal('det-desc', parsed.description || '');
+              setVal('det-discord-desc', parsed.discord_description || '');
+              const hEl = document.getElementById('det-hidden');
+              if (hEl) hEl.checked = Boolean(parsed.hidden);
+              syncLogDirty();
+              updateLivePreview(false);
+            }
+          } catch (_) {}
+        }
+      },
       onConfirm: doWrite,
     });
     return;
@@ -3333,27 +3500,432 @@ document.getElementById('open-folder-btn').onclick = async () => {
   } catch (err) { toast(err.message, true); }
 };
 
-document.getElementById('preflight-btn').onclick = async () => {
+let _lastPreflight = null;
+let _pfBuildState = { status: 'idle', label: '', detail: '' };
+
+function renderPreflightSidebar(res) {
+  const box = document.getElementById('preflight-box');
+  if (!box || !res) return;
+  const colorMap = { ok: 'var(--ok)', warn: 'var(--warn)', error: 'var(--err)' };
+  const checks = res.checks || [];
+  const warnN = checks.filter(c => c.level === 'warn' || c.level === 'error').length;
+  const okN = checks.filter(c => c.level === 'ok').length;
+  const rowsHtml = checks.map(c =>
+    `<div style="margin:4px 0;"><b style="color:${colorMap[c.level] || 'var(--muted)'};">[${esc(c.level.toUpperCase())}]</b> ${esc(c.title)}${c.detail ? ' — ' + esc(c.detail) : ''}</div>`
+  ).join('') || '無檢查項目';
+  box.innerHTML = `<details class="preflight-details" open><summary><span>發版前檢查（${warnN} 提醒 · ${okN} 通過）</span></summary><div style="margin-top:6px;">${rowsHtml}</div></details>`;
+  box.style.display = 'block';
+}
+
+function renderPreflightWizard(res) {
+  _lastPreflight = res;
+  renderPreflightSidebar(res);
+  const s = (res && res.summary) || {};
+  const pill = document.getElementById('pf-overall-pill');
+  const st = res ? res.status : 'warn';
+  if (pill) {
+    pill.className = 'pill ' + (st === 'ok' ? 'ok' : (st === 'error' ? 'err' : 'warn'));
+    pill.textContent = st === 'ok' ? '已就緒' : (st === 'error' ? '有錯誤項目' : '尚有待處理項目');
+  }
+  const step1Ok = !s.latest_hidden && (s.version_synced !== false);
+  const step2Ok = !s.has_items || Boolean(s.snapshot_synced);
+  const hasBuilds = Array.isArray(s.build_actions) && s.build_actions.length > 0;
+  const step3Ok = !hasBuilds || _pfBuildState.status === 'ok';
+  const step3Cls = !hasBuilds ? 'ok' : (_pfBuildState.status === 'ok' ? 'ok' : (_pfBuildState.status === 'error' ? 'err' : 'warn'));
+  const step4Ok = !s.in_git || (s.dirty_count === 0);
+  const step5Ok = !s.in_git || (s.dirty_count === 0 && (s.ahead_count || 0) === 0);
+
+  const steps = [
+    { num: 1, label: '狀態與版號', cls: step1Ok ? 'ok' : 'warn' },
+    { num: 2, label: '版本快照', cls: step2Ok ? 'ok' : 'warn' },
+    { num: 3, label: '建置驗證', cls: step3Cls },
+    { num: 4, label: '檢視並 Commit', cls: step4Ok ? 'ok' : 'warn' },
+    { num: 5, label: 'Push 遠端', cls: step5Ok ? 'ok' : 'warn' },
+  ];
+  const stepper = document.getElementById('pf-stepper');
+  if (stepper) {
+    stepper.innerHTML = steps.map(x =>
+      `<div class="pf-step-pill ${x.cls}"><span class="pf-step-num">${x.num}</span><span>${esc(x.label)}</span></div>`
+    ).join('');
+  }
+
+  const cardsEl = document.getElementById('pf-cards');
+  if (!cardsEl) return;
+  const verInfo = s.latest_log ? `<span>最新日誌</span> <code>${esc(s.latest_log)}</code>` : '<span>尚未建立發版日誌</span>';
+  const verSyncTxt = (s.has_version_json && s.site_version)
+    ? (s.version_synced ? `<code>version.json</code> <span>已同步</span> (${esc(s.site_version)})` : `<code>version.json</code> (${esc(s.site_version)}) <span>與最新日誌不同步</span> (${esc(s.latest_log)})`)
+    : '<span>無 version.json（略過）</span>';
+  const hiddenTxt = s.latest_hidden
+    ? '<span>目前標記為「隱藏草稿（hidden: true）」，正式發版會略過 Release 與 Discord 推播</span>'
+    : '<span>目前為「正式待發佈」狀態</span>';
+
+  const snapDesc = !s.has_items
+    ? '<span>未設定版本追蹤項目（已略過）</span>'
+    : (s.snapshot_synced
+      ? `<code>${esc(s.snapshot_file)}</code> <span>已同步至</span> <code>${esc(s.snapshot_tag || s.latest_log)}</code>`
+      : `<code>${esc(s.snapshot_file)}</code> <span>目前為</span> <code>${esc(s.snapshot_tag || '-')}</code><span>，落後於最新日誌</span> <code>${esc(s.latest_log || '-')}</code>`);
+
+  const buildBtnsHtml = hasBuilds
+    ? s.build_actions.map(a => `<button class="btn pf-run-build-btn" type="button" data-action-id="${esc(a.id)}">${esc(a.label || a.id)}</button>`).join('')
+    : '';
+  const buildStatusTxt = !hasBuilds
+    ? '<span>此專案未設定建置掛鉤（已略過）</span>'
+    : (_pfBuildState.status === 'ok'
+      ? `<span>已通過：</span><span>${esc(_pfBuildState.label)}</span>`
+      : (_pfBuildState.status === 'error' ? `<span>失敗：</span><span>${esc(_pfBuildState.detail || _pfBuildState.label)}</span>` : '<span>尚未於本次精靈中執行建置／驗證</span>'));
+
+  const dirtyList = Array.isArray(s.dirty_files) ? s.dirty_files : [];
+  const dirtyListHtml = dirtyList.length
+    ? `<details class="pf-files-details"><summary>檢視未提交檔案清單（${s.dirty_count} 筆）</summary><ul class="pf-files-list">${dirtyList.map(f => `<li><span class="pf-file-st">${esc(f.status)}</span><span>${esc(f.path)}</span></li>`).join('')}</ul></details>`
+    : '';
+
+  const draftHintHtml = s.draft_release_hint === true
+    ? '<div class="pf-hint-banner">偵測到 Workflow 啟用 <code>draft: true</code>：Push 後會先建立 GitHub 草稿 Release，待手動改為正式發布才會推播 Discord。</div>'
+    : '';
+
+  const branchTxt = s.in_git
+    ? `<span>目前分支：</span><code>${esc(s.branch || '-')}</code> · <span>遠端：</span><code>${esc(s.upstream || 'origin/' + (s.branch || 'main'))}</code> · <span>領先</span> <b>${s.ahead_count || 0}</b> <span>個 commit</span>`
+    : '<span>目前目錄非 Git 儲存庫</span>';
+
+  cardsEl.innerHTML = `
+    <div class="pf-card">
+      <div class="pf-card-head">
+        <div class="pf-card-title"><span>1. 發佈狀態與版號同步</span><span class="pill ${step1Ok ? 'ok' : 'warn'}">${step1Ok ? 'OK' : '待處理'}</span></div>
+        <div class="pf-card-actions">
+          ${s.latest_hidden ? '<button id="pf-unhide-btn" class="btn" type="button">取消隱藏、轉為正式待發佈</button>' : ''}
+          ${(s.has_version_json && s.version_synced === false) ? `<button id="pf-syncver-btn" class="btn" type="button">同步 version.json 至 ${esc(s.latest_log)}</button>` : ''}
+        </div>
+      </div>
+      <div class="pf-card-desc">${verInfo} · ${verSyncTxt}<br>${hiddenTxt}</div>
+    </div>
+
+    <div class="pf-card">
+      <div class="pf-card-head">
+        <div class="pf-card-title"><span>2. 更新版本快照</span><span class="pill ${step2Ok ? 'ok' : 'warn'}">${step2Ok ? 'OK' : '待更新'}</span></div>
+        <div class="pf-card-actions">
+          ${s.has_items ? `<button id="pf-snap-btn" class="btn ${step2Ok ? '' : 'primary'}" type="button">${step2Ok ? '重新寫入快照' : '立即更新快照至 ' + esc(s.latest_log || '')}</button>` : ''}
+        </div>
+      </div>
+      <div class="pf-card-desc">${snapDesc}</div>
+    </div>
+
+    <div class="pf-card">
+      <div class="pf-card-head">
+        <div class="pf-card-title"><span>3. 建置／驗證門檻（選用）</span><span class="pill ${step3Cls}">${!hasBuilds ? '略過' : (_pfBuildState.status === 'ok' ? '已通過' : (_pfBuildState.status === 'error' ? '失敗' : '待執行'))}</span></div>
+        <div class="pf-card-actions">${buildBtnsHtml}</div>
+      </div>
+      <div class="pf-card-desc">${buildStatusTxt}</div>
+    </div>
+
+    <div class="pf-card">
+      <div class="pf-card-head">
+        <div class="pf-card-title"><span>4. 檢視變更並 Commit</span><span class="pill ${step4Ok ? 'ok' : 'warn'}">${step4Ok ? '工作區乾淨' : esc(String(s.dirty_count || 0)) + ' 筆未提交'}</span></div>
+      </div>
+      ${dirtyListHtml}
+      ${s.in_git ? `
+        <div class="pf-commit-row">
+          <input id="pf-commit-msg" type="text" value="${esc(s.suggested_commit_msg || '')}" placeholder="輸入 Commit 訊息…" ${s.dirty_count ? '' : 'disabled'}>
+          <button id="pf-commit-btn" class="btn primary" type="button" ${s.dirty_count ? '' : 'disabled'}>暫存全部並 Commit</button>
+        </div>
+        <pre id="pf-commit-out" class="pf-git-out"></pre>
+      ` : '<div class="pf-card-desc">非 Git 儲存庫，略過 Commit</div>'}
+    </div>
+
+    <div class="pf-card">
+      <div class="pf-card-head">
+        <div class="pf-card-title"><span>5. 推送至遠端分支</span><span class="pill ${step5Ok ? 'ok' : 'warn'}">${s.ahead_count ? `待推送 ${s.ahead_count} 筆` : (s.dirty_count ? '請先 Commit' : '已同步')}</span></div>
+        <div class="pf-card-actions">
+          ${s.in_git ? `<button id="pf-push-btn" class="btn primary" type="button" ${s.dirty_count ? 'title="尚有未提交變更，建議先完成第 4 步"' : ''}>Push 到遠端</button>` : ''}
+        </div>
+      </div>
+      <div class="pf-card-desc">${branchTxt}</div>
+      ${draftHintHtml}
+      <pre id="pf-push-out" class="pf-git-out"></pre>
+    </div>
+  `;
+
+  const unhideBtn = document.getElementById('pf-unhide-btn');
+  if (unhideBtn) unhideBtn.onclick = async () => {
+    setLoading(true, '正在取消隱藏草稿');
+    try {
+      const r = await api('/preflight/unhide', 'POST', { version: s.latest_log || '' });
+      await refreshState();
+      renderPreflightWizard(r.preflight);
+      toast('已取消隱藏，轉為正式待發佈');
+    } catch (err) { toast(err.message, true); }
+    finally { setLoading(false); }
+  };
+
+  const syncVerBtn = document.getElementById('pf-syncver-btn');
+  if (syncVerBtn) syncVerBtn.onclick = async () => {
+    setLoading(true, '正在同步 version.json');
+    try {
+      const r = await api('/preflight/sync-version', 'POST', { version: s.latest_log || '' });
+      renderPreflightWizard(r.preflight);
+      toast('已同步 version.json 至 ' + (s.latest_log || ''));
+    } catch (err) { toast(err.message, true); }
+    finally { setLoading(false); }
+  };
+
+  const snapBtn = document.getElementById('pf-snap-btn');
+  if (snapBtn) snapBtn.onclick = async () => {
+    setLoading(true, '正在更新版本快照');
+    try {
+      const r = await api('/snapshot', 'POST', { release_tag: s.latest_log || '' });
+      renderPreflightWizard(r.preflight || await api('/preflight'));
+      toast('已更新版本快照至 ' + (s.latest_log || ''));
+    } catch (err) { toast(err.message, true); }
+    finally { setLoading(false); }
+  };
+
+  cardsEl.querySelectorAll('.pf-run-build-btn').forEach(btn => {
+    btn.onclick = async () => {
+      const aid = btn.dataset.actionId || '';
+      await runPreflightBuildLive(aid, btn.textContent);
+    };
+  });
+
+  const commitBtn = document.getElementById('pf-commit-btn');
+  if (commitBtn) commitBtn.onclick = async () => {
+    const msg = (document.getElementById('pf-commit-msg')?.value || '').trim();
+    if (!msg) { toast('請輸入 Commit 訊息', true); return; }
+    pfTermReset('Commit 中', 'warn');
+    pfTermAppend('$ git add -A && git commit -m ' + JSON.stringify(msg));
+    setLoading(true, '正在暫存並 Commit');
+    try {
+      const r = await api('/preflight/commit', 'POST', { message: msg });
+      if (r.preflight) renderPreflightWizard(r.preflight);
+      const outEl = document.getElementById('pf-commit-out');
+      if (outEl) {
+        outEl.textContent = [r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? 'Commit 完成' : 'Commit 失敗');
+        outEl.style.display = 'block';
+      }
+      pfTermAppend([r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? 'Commit 完成' : 'Commit 失敗'), r.ok ? 'OK' : '失敗', r.ok ? 'ok' : 'err');
+      toast(r.ok ? `已完成 Commit ${r.commit_hash || ''}` : 'Commit 失敗', !r.ok);
+    } catch (err) { toast(err.message, true); }
+    finally { setLoading(false); }
+  };
+
+  const pushBtn = document.getElementById('pf-push-btn');
+  if (pushBtn) pushBtn.onclick = async () => {
+    const targetBranch = s.branch || 'main';
+    const targetRemote = s.upstream || ('origin/' + targetBranch);
+    if (s.dirty_count > 0 && !confirm('目前仍有未提交檔案，確定仍要直接推送目前分支到遠端嗎？')) return;
+    if (s.dirty_count === 0 && !confirm('確定要將目前分支推送至遠端？')) return;
+    pfTermReset('Push 中', 'warn');
+    pfTermAppend(`$ git push (${targetBranch} -> ${targetRemote})`);
+    setLoading(true, '正在推送至遠端分支');
+    try {
+      const r = await api('/preflight/push', 'POST', {});
+      if (r.preflight) renderPreflightWizard(r.preflight);
+      const outEl = document.getElementById('pf-push-out');
+      if (outEl) {
+        outEl.textContent = [r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? 'Push 完成' : 'Push 失敗');
+        outEl.style.display = 'block';
+      }
+      await refreshState();
+      pfTermAppend([r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? 'Push 完成' : 'Push 失敗'), r.ok ? 'OK' : '失敗', r.ok ? 'ok' : 'err');
+      toast(r.ok ? `已推送至 ${r.upstream || targetRemote}` : 'Push 失敗', !r.ok);
+    } catch (err) { toast(err.message, true); }
+    finally { setLoading(false); }
+  };
+  const pfDlgEl = document.getElementById('preflightModal');
+  if (pfDlgEl && window.azuApplyI18n) window.azuApplyI18n(pfDlgEl);
+}
+window.addEventListener('azu:langchange', () => {
+  const pfDlgEl = document.getElementById('preflightModal');
+  if (pfDlgEl && pfDlgEl.open && _lastPreflight) renderPreflightWizard(_lastPreflight);
+});
+
+async function openPreflightWizard() {
   setLoading(true, '正在執行發版前檢查');
   try {
     const res = await api('/preflight');
-    const box = document.getElementById('preflight-box');
-    const colorMap = { ok: '#10b981', warn: '#f59e0b', error: '#ef4444' };
-    const checks = res.checks || [];
-    const warnN = checks.filter(c => c.level === 'warn' || c.level === 'error').length;
-    const okN = checks.filter(c => c.level === 'ok').length;
-    const rowsHtml = checks.map(c =>
-      `<div style="margin:4px 0;"><b style="color:${colorMap[c.level] || '#94a3b8'};">[${esc(c.level.toUpperCase())}]</b> ${esc(c.title)}${c.detail ? ' — ' + esc(c.detail) : ''}</div>`
-    ).join('') || '無檢查項目';
-    box.innerHTML = `<details class="preflight-details" open><summary><span>發版前檢查（${warnN} 提醒 · ${okN} 通過）</span></summary><div style="margin-top:6px;">${rowsHtml}</div></details>`;
-    box.style.display = 'block';
-    const cbox = document.getElementById('create-log-box');
-    if (cbox) cbox.open = true;
-    if (typeof window._revealLogsSidebar === 'function') window._revealLogsSidebar();
-    toast(res.status === 'ok' ? '發版前檢查全數通過' : '發版前檢查發現提醒項目', res.status === 'error');
+    renderPreflightWizard(res);
+    const dlg = document.getElementById('preflightModal');
+    if (dlg && typeof dlg.showModal === 'function' && !dlg.open) dlg.showModal();
   } catch (err) { toast(err.message, true); }
   finally { setLoading(false); }
+}
+
+document.getElementById('preflight-btn').onclick = openPreflightWizard;
+document.getElementById('pf-recheck-btn').onclick = async () => {
+  setLoading(true, '正在重新檢查');
+  try { renderPreflightWizard(await api('/preflight')); }
+  catch (err) { toast(err.message, true); }
+  finally { setLoading(false); }
 };
+let _activePfJobId = '';
+let _pfAbortRequested = false;
+
+function setPfTermCollapsed(collapsed) {
+  const wrap = document.getElementById('pf-term-wrap');
+  const btn = document.getElementById('pf-term-toggle');
+  if (wrap) wrap.classList.toggle('collapsed', Boolean(collapsed));
+  if (btn) {
+    const lbl = collapsed ? '展開' : '收合';
+    if (window.azuSetText) window.azuSetText(btn, lbl); else btn.textContent = lbl;
+  }
+}
+
+function setPfStopVisible(show, disabled = false) {
+  const btn = document.getElementById('pf-term-stop');
+  if (!btn) return;
+  btn.style.display = show ? '' : 'none';
+  btn.disabled = Boolean(disabled);
+}
+
+function pfTermReset(statusText, cls) {
+  const wrap = document.getElementById('pf-term-wrap');
+  const logEl = document.getElementById('pf-live-term');
+  const stEl = document.getElementById('pf-term-status');
+  if (wrap) wrap.classList.add('open');
+  setPfTermCollapsed(false);
+  if (logEl) logEl.textContent = '';
+  if (stEl) { stEl.className = 'pill ' + (cls || 'warn'); stEl.textContent = statusText || '執行中'; }
+}
+
+function pfTermAppend(line, statusText, cls) {
+  const wrap = document.getElementById('pf-term-wrap');
+  const logEl = document.getElementById('pf-live-term');
+  const stEl = document.getElementById('pf-term-status');
+  if (wrap) wrap.classList.add('open');
+  if (logEl && line !== undefined && line !== null) {
+    logEl.textContent += (logEl.textContent ? '\n' : '') + String(line);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+  if (stEl && statusText) {
+    stEl.className = 'pill ' + (cls || '');
+    stEl.textContent = statusText;
+  }
+}
+
+async function runPreflightBuildLive(actionId, label, opts = {}) {
+  const keepLog = Boolean(opts.keepLog);
+  if (!keepLog) pfTermReset('執行中', 'warn');
+  pfTermAppend(`$ [BUILD] ${label || actionId}`, '執行中', 'warn');
+  setLoading(true, '正在執行建置／驗證');
+  try {
+    const start = await api('/run-action', 'POST', { action_id: actionId, async: true });
+    let st = start;
+    if (start && start.command) pfTermAppend('$ ' + start.command);
+    const logEl = document.getElementById('pf-live-term');
+    const basePrefix = logEl ? logEl.textContent : '';
+    if (start && start.job_id) {
+      _activePfJobId = start.job_id;
+      setPfStopVisible(true, false);
+      while (true) {
+        await new Promise(r => setTimeout(r, 350));
+        st = await api('/action-status?job_id=' + encodeURIComponent(start.job_id));
+        if (!st || st.error) throw new Error((st && st.error) || '建置失敗');
+        const outTxt = (st.output || '').trim();
+        if (logEl && outTxt) {
+          logEl.textContent = (basePrefix ? basePrefix + '\n' : '') + outTxt;
+          logEl.scrollTop = logEl.scrollHeight;
+        }
+        const statusTxt = st.done
+          ? (st.cancelled ? '已停止' : (st.ok ? 'OK' : `EXIT ${st.returncode}`))
+          : `執行中 (${st.duration_sec}s)`;
+        pfTermAppend(null, statusTxt, st.done ? (st.ok ? 'ok' : 'err') : 'warn');
+        if (st.done) break;
+      }
+    }
+    _activePfJobId = '';
+    setPfStopVisible(false, false);
+    _pfBuildState = st.ok
+      ? { status: 'ok', label: label || actionId, detail: '' }
+      : { status: 'error', label: label || actionId, detail: st.cancelled ? '已手動停止' : (st.stderr || st.error || `EXIT ${st.returncode}`) };
+    if (!keepLog) {
+      renderPreflightWizard(await api('/preflight'));
+      toast(st.ok ? '建置／驗證通過' : '建置／驗證失敗', !st.ok);
+    }
+    return st;
+  } catch (err) {
+    _pfBuildState = { status: 'error', label: label || actionId, detail: err.message };
+    pfTermAppend('[ERROR] ' + err.message, '失敗', 'err');
+    if (!keepLog) toast(err.message, true);
+    return { ok: false, error: err.message };
+  } finally {
+    _activePfJobId = '';
+    setPfStopVisible(false, false);
+    setLoading(false);
+  }
+}
+
+document.getElementById('pf-term-toggle')?.addEventListener('click', () => {
+  const wrap = document.getElementById('pf-term-wrap');
+  setPfTermCollapsed(!(wrap && wrap.classList.contains('collapsed')));
+});
+
+document.getElementById('pf-term-stop')?.addEventListener('click', async () => {
+  _pfAbortRequested = true;
+  setPfStopVisible(true, true);
+  if (_activePfJobId) {
+    try {
+      await api('/action-cancel', 'POST', { job_id: _activePfJobId });
+      pfTermAppend('[STOP] Cancelling running build job...', '已停止', 'err');
+      toast('已送出停止指令');
+    } catch (err) { toast(err.message, true); }
+  }
+});
+
+document.getElementById('pf-term-clear')?.addEventListener('click', () => {
+  const wrap = document.getElementById('pf-term-wrap');
+  const logEl = document.getElementById('pf-live-term');
+  if (logEl) logEl.textContent = '';
+  if (wrap) wrap.classList.remove('open');
+});
+
+document.getElementById('pf-prepare-btn').onclick = async () => {
+  _pfAbortRequested = false;
+  pfTermReset('執行中', 'warn');
+  pfTermAppend('[1/3] Checking release status & version sync...');
+  setLoading(true, '正在執行一鍵準備（步驟 1～3）');
+  try {
+    let res = await api('/preflight');
+    const s = res.summary || {};
+    if (s.has_version_json && s.version_synced === false && s.latest_log) {
+      pfTermAppend(`-> Syncing version.json to ${s.latest_log}`);
+      res = (await api('/preflight/sync-version', 'POST', { version: s.latest_log })).preflight;
+      pfTermAppend('[OK] version.json synced');
+    } else {
+      pfTermAppend('[OK] Version sync check complete');
+    }
+    pfTermAppend('[2/3] Checking & updating version snapshot...');
+    if (s.has_items && !s.snapshot_synced && s.latest_log) {
+      pfTermAppend(`-> Writing snapshot ${s.snapshot_file || ''} (${s.latest_log})`);
+      res = (await api('/snapshot', 'POST', { release_tag: s.latest_log })).preflight || await api('/preflight');
+      pfTermAppend('[OK] Version snapshot updated');
+    } else {
+      pfTermAppend('[OK] Version snapshot is up to date');
+    }
+    const actions = (res.summary && res.summary.build_actions) || [];
+    if (actions.length) {
+      pfTermAppend('[3/3] Running build / verification gate...');
+      const r = await runPreflightBuildLive(actions[0].id, actions[0].label || actions[0].id, { keepLog: true });
+      res = await api('/preflight');
+      pfTermAppend(r.ok ? '[DONE] Steps 1-3 complete. Review files in Step 4 before committing.' : '[FAIL] Step 3 build / verification failed. Inspect output above.', r.ok ? '已完成' : '失敗', r.ok ? 'ok' : 'err');
+    } else {
+      pfTermAppend('[3/3] No build hooks configured (skipped)');
+      pfTermAppend('[DONE] Steps 1-3 complete. Review files in Step 4 before committing.', '已完成', 'ok');
+    }
+    renderPreflightWizard(res);
+    toast('已完成步驟 1～3 準備，請確認第 4 步檔案清單後 Commit');
+  } catch (err) {
+    pfTermAppend('[ERROR] ' + err.message, '失敗', 'err');
+    toast(err.message, true);
+  }
+  finally { setLoading(false); }
+};
+['pf-close-x', 'pf-close-btn'].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.onclick = () => {
+    const dlg = document.getElementById('preflightModal');
+    if (dlg && dlg.open) dlg.close();
+    const p = document.getElementById('pf-busy-pill');
+    if (p) p.classList.remove('show');
+  };
+});
 
 document.getElementById('git-draft-btn').onclick = async () => {
   setLoading(true, '正在從 Git Commits 產生草稿');
@@ -3557,6 +4129,8 @@ function collectExtraDetailMap() {
       loadRealEmbedConfig();
     } else if (d.type === 'azu-switch-tab' && d.tab) {
       if (typeof activateModeTab === 'function') activateModeTab(d.tab);
+    } else if (d.type === 'azu-vls-switch-tab') {
+      activateModeTab(d.tab || 'workspace');
     } else if (d.type === 'azu-workflow-saved') {
       loadRealEmbedConfig();
       const emb = document.getElementById('embed-tab-iframe');
@@ -3596,6 +4170,8 @@ function collectExtraDetailMap() {
     }
     if (mode !== 'embed' && mode !== 'workflow') mode = 'workspace';
     document.querySelectorAll('.mode-tabs .tab[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === mode));
+    const guideBtn = document.getElementById('openGuideBtn');
+    if (guideBtn) guideBtn.dataset.guideSection = (mode === 'embed') ? '2.' : (mode === 'workflow') ? '3.' : '1.';
     const isFull = (mode === 'embed' || mode === 'workflow');
     const bodyEl = document.getElementById('studio-body');
     const actEl = document.getElementById('mode-layout-actions');
@@ -3798,9 +4374,9 @@ function renderBuildActions() {
     const modes = Array.isArray(act.modes) ? act.modes : [];
     if (modes.length) {
       for (const m of modes) {
-        const prefix = actions.length > 1 ? `${act.label} · ` : '';
-        const suffix = m.value === act.default_mode ? ' (預設)' : '';
-        rows.push(`<button class="btn" type="button" data-build-id="${esc(act.id)}" data-build-mode="${esc(m.value)}" title="${esc(act.desc || act.label)}"><span>${esc(prefix + m.label + suffix)}</span></button>`);
+        const prefixHtml = actions.length > 1 ? `<span>${esc(act.label)}</span><span> · </span>` : '';
+        const suffixHtml = m.value === act.default_mode ? ' <span>(預設)</span>' : '';
+        rows.push(`<button class="btn" type="button" data-build-id="${esc(act.id)}" data-build-mode="${esc(m.value)}" title="${esc(act.desc || act.label)}">${prefixHtml}<span>${esc(m.label)}</span>${suffixHtml}</button>`);
       }
     } else {
       rows.push(`<button class="btn" type="button" data-build-id="${esc(act.id)}" data-build-mode="" title="${esc(act.desc || act.label)}"><span>${esc(act.label)}</span></button>`);

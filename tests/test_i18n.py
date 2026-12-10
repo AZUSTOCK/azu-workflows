@@ -61,3 +61,25 @@ class TestInterfaceTranslations(unittest.TestCase):
             with self.assertRaises(ValueError):
                 i18n_studio.save_packs(packs, root)
             self.assertEqual(i18n_studio.load_packs(root)["display_defaults"]["phrases"]["未翻譯"], "zh")
+
+    def test_scan_catches_variables_ternaries_and_skips_dictionaries_and_comments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tools = root / "tools"
+            tools.mkdir()
+            (tools / "hub.html").write_text(
+                "<script>"
+                "// 註解內的中文應略過\n"
+                "/* 區塊註解中文也應略過 */\n"
+                "const I18N = { 'zh-TW': { a: '字典中文略過' } };\n"
+                "window.azuRegisterPageMessages([['已註冊詞條', 'Registered']]);\n"
+                "console.log('除錯訊息略過');\n"
+                "const re = /正則中文略過/;\n"
+                "const suffix = isDef ? ' (預設)' : '';\n"
+                "const registered = azuFmt('已註冊詞條');\n"
+                "const tpl = `<span>${ok ? '完成狀態' : '待處理'}</span>`;\n"
+                "</script>",
+                encoding="utf-8",
+            )
+            found = {item["text"] for item in i18n_studio.scan_untranslated(root)}
+            self.assertEqual(found, {"(預設)", "完成狀態", "待處理"})

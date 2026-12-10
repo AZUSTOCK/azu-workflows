@@ -30,7 +30,7 @@ HTML_PATH = Path(__file__).resolve().with_name("embed_studio.html")
 CONFIG_PATH = SCRIPTS_DIR / "discord_embed_config.json"
 BACKUP_DIR = Path(__file__).resolve().parent / ".backups"
 README_PATH = ROOT / "README.md"
-GUIDE_PATH = Path(__file__).resolve().with_name("GUIDE.md")
+GUIDE_PATH = Path(__file__).resolve().with_name("guides") / "embed_studio.md"
 PREVIEW_SVG_PATH = ROOT / "docs" / "discord-release-preview.svg"
 MAX_BACKUPS = 15
 

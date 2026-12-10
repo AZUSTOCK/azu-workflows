@@ -15,6 +15,7 @@ def build_unified_diff(
     rel_path: str,
     *,
     context_lines: int = 3,
+    include_content: bool = False,
 ) -> dict:
     """Compare old and new file content and return a unified diff with line counts."""
     old_exists = old_text is not None
@@ -52,7 +53,7 @@ def build_unified_diff(
     )
     added = sum(1 for ln in diff_lines if ln.startswith("+") and not ln.startswith("+++"))
     removed = sum(1 for ln in diff_lines if ln.startswith("-") and not ln.startswith("---"))
-    return {
+    out = {
         "rel_path": rel_path,
         "status": status,
         "has_changes": True,
@@ -60,6 +61,10 @@ def build_unified_diff(
         "removed": removed,
         "diff_text": "".join(diff_lines),
     }
+    if include_content:
+        out["old_text"] = old_norm if old_exists else None
+        out["new_text"] = new_norm if new_exists else None
+    return out
 
 
 def diff_file_map(
@@ -68,6 +73,7 @@ def diff_file_map(
     *,
     context_lines: int = 3,
     include_unchanged: bool = False,
+    include_content: bool = False,
 ) -> dict:
     """Diff a map of expected files against a target directory and return a structured report."""
     root = Path(target_root)
@@ -79,7 +85,7 @@ def diff_file_map(
     for rel, new_content in expected_files.items():
         dest = root / rel
         old_content = dest.read_text(encoding="utf-8", errors="replace") if dest.is_file() else None
-        entry = build_unified_diff(old_content, new_content, rel, context_lines=context_lines)
+        entry = build_unified_diff(old_content, new_content, rel, context_lines=context_lines, include_content=include_content)
         if entry["has_changes"]:
             changed_files.append(rel)
             added_total += entry["added"]

@@ -566,7 +566,7 @@ def main(argv=None) -> int:
         argv=["--no-open"] if args.no_open else [],
         on_get=_on_get,
         on_post=_on_post,
-        guide_path=TOOLS_DIR / "GUIDE.md",
+        guide_path=TOOLS_DIR / "guides" / "exif_inspector.md",
         version_targets={"tool": ["tools/exif_inspector.py", "tools/exif_inspector.html"]},
     )
 

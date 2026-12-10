@@ -1214,6 +1214,104 @@ def save_hub_tool_layout(config_path: Path, body: dict) -> dict:
     return {"ok": True, "config_path": str(config_path)}
 
 
+
+
+def _scan_draft_logs(repo_root: Path) -> list[str]:
+    """Return versions of hidden (draft) log entries under logs/."""
+    logs_dir = repo_root / "logs"
+    if not logs_dir.is_dir():
+        return []
+    drafts: list[str] = []
+    for detail_p in sorted(logs_dir.rglob("detail.json")):
+        rel_parts = detail_p.relative_to(logs_dir).parts
+        if any(p.startswith("_") for p in rel_parts):
+            continue
+        try:
+            data = json.loads(detail_p.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get("hidden") is True and not data.get("no_track"):
+            drafts.append(str(data.get("version") or detail_p.parent.name))
+    return drafts
+
+
+def build_multi_repo_drift_overview(wf_root: Path = ROOT_DIR) -> dict:
+    """Aggregate workflow drift, shared-library drift, and draft logs across managed repos."""
+    from concurrent.futures import ThreadPoolExecutor
+    from tools import init_workflow, shared_lib, tool_runtime
+
+    raw_reg = init_workflow.load_registry()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_wf = pool.submit(init_workflow.load_registry_with_status)
+        f_lib = pool.submit(shared_lib.check_all_projects, raw_reg, wf_root=wf_root)
+        wf_entries = f_wf.result()
+        lib_report = f_lib.result()
+    lib_by_path: dict[str, dict] = {}
+    for proj in lib_report.get("repos") or []:
+        tdir = str(proj.get("target_dir") or "")
+        if tdir:
+            lib_by_path[str(Path(tdir).resolve())] = proj
+
+    rows: list[dict] = []
+    wf_drift_count = 0
+    lib_drift_count = 0
+    draft_repo_count = 0
+
+    drafts_by_idx = tool_runtime.parallel_map(
+        lambda e: _scan_draft_logs(Path(str(e.get('target_dir') or '')).resolve()) if e.get('target_dir') and Path(str(e.get('target_dir') or '')).is_dir() else [],
+        wf_entries,
+        threshold=2,
+        max_workers=8,
+    )
+    for idx, entry in enumerate(wf_entries):
+        tdir = str(entry.get("target_dir") or "")
+        repo_path = Path(tdir).resolve() if tdir else None
+        exists = bool(repo_path and repo_path.is_dir())
+        wf_status = str(entry.get("sync_state") or ("missing" if not exists else "unknown"))
+        wf_changed = int((entry.get("diff_summary") or {}).get("changed_count") or len(entry.get("changed_files") or []))
+        if wf_status == "outdated" or wf_changed > 0:
+            wf_drift_count += 1
+
+        lib_info = lib_by_path.get(str(repo_path), {}) if repo_path else {}
+        lib_mode = str(lib_info.get("mode") or "")
+        lib_changed = int(lib_info.get("changed_count") or 0)
+        lib_outdated = bool(lib_info.get("outdated")) or lib_changed > 0
+        if not exists:
+            lib_status = "missing"
+        elif not lib_info or lib_mode in ("", "none", "unmanaged", "missing"):
+            lib_status = "unmanaged"
+        else:
+            lib_status = "outdated" if lib_outdated else "up_to_date"
+        if lib_status == "outdated":
+            lib_drift_count += 1
+
+        drafts = drafts_by_idx[idx]
+        if drafts:
+            draft_repo_count += 1
+
+        rows.append({
+            "repo_name": str(entry.get("repo_name") or (repo_path.name if repo_path else tdir)),
+            "target_dir": tdir,
+            "exists": exists,
+            "wf_status": wf_status,
+            "wf_changed": wf_changed,
+            "lib_status": lib_status,
+            "lib_changed": lib_changed,
+            "draft_logs": drafts,
+        })
+
+    return {
+        "ok": True,
+        "summary": {
+            "total": len(rows),
+            "wf_drift": wf_drift_count,
+            "lib_drift": lib_drift_count,
+            "with_drafts": draft_repo_count,
+        },
+        "repos": rows,
+    }
+
+
 def dispatch_common_hub_get(
     handler,
     req_path: str,
@@ -1224,6 +1322,9 @@ def dispatch_common_hub_get(
     update_root: Path | None = None,
 ) -> bool:
     """Handle common /api/hub/* GET endpoints shared by init_workflow and project_hub."""
+    if req_path == "/api/hub/drift":
+        send_json(build_multi_repo_drift_overview(root_dir))
+        return True
     if req_path == "/api/hub/backups":
         tool_runtime.send_json(handler, list_repo_backups(root_dir))
         return True

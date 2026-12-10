@@ -439,7 +439,10 @@ def _dispatch_project_hub_get(handler, proj: Path, req_path: str, qs: dict) -> N
             return
         handler._send_json({"ok": True, "file": rel, "content": target.read_text(encoding="utf-8", errors="replace")})
         return
-    if tool_runtime.dispatch_common_tool_get(handler, req_path, qs, guide_path=TOOLS_DIR / "GUIDE.md", registry_root=proj):
+    _guide_gp = tool_runtime.resolve_tool_guide_path(
+        WF_ROOT, handler.headers.get("Referer") or "", (qs.get("tool") or [""])[0], default_path=TOOLS_DIR / "GUIDE.md"
+    )
+    if tool_runtime.dispatch_common_tool_get(handler, req_path, qs, guide_path=_guide_gp, registry_root=proj):
         return
     if req_path == "/api/versions":
         handler._send_json(tool_runtime.resolve_repo_versions(WF_ROOT, {"tool": ["tools/embed_studio.py", "tools/embed_studio.html"]}))

@@ -45,7 +45,31 @@ def _indent_block(text: str, spaces: int) -> str:
     return "\n".join(pad + line for line in text.strip().splitlines())
 
 
-def _build_discord_with_lines(options: dict, selected: set[str], tag_expr: str, send_expr: str) -> list[str]:
+def _append_dispatch_with_lines(lines: list[str], options: dict) -> None:
+    dispatch_repo = str(options.get("dispatch_repo") or "").strip()
+    if dispatch_repo:
+        lines.append(f"      dispatch_repo: {_yaml_quote(dispatch_repo)}")
+        dispatch_event = str(options.get("dispatch_event_type") or "").strip()
+        if dispatch_event and dispatch_event != "sync-github-metadata":
+            lines.append(f"      dispatch_event_type: {_yaml_quote(dispatch_event)}")
+
+
+def _resolve_dispatch_secret_name(options: dict, checklist: list[str] | None = None) -> str:
+    dispatch_repo = str(options.get("dispatch_repo") or "").strip()
+    if not dispatch_repo:
+        return ""
+    raw_secret = str(options.get("dispatch_token_secret") or "").strip()
+    secret_name = raw_secret if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", raw_secret) else "MAIN_PAGE_DISPATCH_TOKEN"
+    if checklist is not None:
+        note = f"Set repository-level Actions secret {secret_name} (Fine-grained PAT with Contents: Write on {dispatch_repo})."
+        if note not in checklist:
+            checklist.append(note)
+    return secret_name
+
+
+def _build_discord_with_lines(
+    options: dict, selected: set[str], tag_expr: str, send_expr: str, include_dispatch: bool = False
+) -> list[str]:
     """Build YAML ``with:`` lines for reusable-discord-release.yml from wizard options."""
     pypi_package = str(options.get("pypi_package") or (options.get("package_name") if "pypi" in selected else "") or "").strip()
     scalar_fields = (
@@ -75,16 +99,24 @@ def _build_discord_with_lines(options: dict, selected: set[str], tag_expr: str, 
         lines.append("      include_assets: true")
     lines.append(f"      tag: {tag_expr}")
     lines.append(f"      send: {send_expr}")
+    if include_dispatch:
+        _append_dispatch_with_lines(lines, options)
     return lines
 
 
-def _build_discord_secrets_block(options: dict, checklist: list[str] | None = None) -> str:
+def _build_discord_secrets_block(
+    options: dict, checklist: list[str] | None = None, include_dispatch: bool = False
+) -> str:
     lines = ["    secrets:", "      DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}"]
     if bool(options.get("use_prerelease_webhook", False)):
         lines.append("      PRERELEASE_DISCORD_WEBHOOK: ${{ secrets.PRERELEASE_DISCORD_WEBHOOK }}")
         note = "Set optional secret PRERELEASE_DISCORD_WEBHOOK to route pre-releases to a separate Discord channel."
         if checklist is not None and note not in checklist:
             checklist.append(note)
+    if include_dispatch:
+        secret_name = _resolve_dispatch_secret_name(options, checklist)
+        if secret_name:
+            lines.append(f"      dispatch_token: ${{{{ secrets.{secret_name} }}}}")
     return "\n".join(lines) + "\n"
 
 
@@ -186,25 +218,14 @@ def _log_release_extra_with_lines(
         lines.append("      generate_sha256: true")
     if allow_tag_override and (bundle_cfg or asset_files):
         lines.append("      reupload_assets: ${{ github.event_name == 'workflow_dispatch' && inputs.reupload_assets || false }}")
-    dispatch_repo = str(options.get("dispatch_repo") or "").strip()
-    if dispatch_repo:
-        lines.append(f"      dispatch_repo: {_yaml_quote(dispatch_repo)}")
-        dispatch_event = str(options.get("dispatch_event_type") or "").strip()
-        if dispatch_event and dispatch_event != "sync-github-metadata":
-            lines.append(f"      dispatch_event_type: {_yaml_quote(dispatch_event)}")
+    _append_dispatch_with_lines(lines, options)
     return lines
 
 
 def _build_log_release_secrets_block(options: dict, checklist: list[str] | None = None) -> str:
-    dispatch_repo = str(options.get("dispatch_repo") or "").strip()
-    if not dispatch_repo:
+    secret_name = _resolve_dispatch_secret_name(options, checklist)
+    if not secret_name:
         return ""
-    raw_secret = str(options.get("dispatch_token_secret") or "").strip()
-    secret_name = raw_secret if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", raw_secret) else "MAIN_PAGE_DISPATCH_TOKEN"
-    if checklist is not None:
-        note = f"Set repository-level Actions secret {secret_name} (Fine-grained PAT with Contents: Write on {dispatch_repo})."
-        if note not in checklist:
-            checklist.append(note)
     return f"    secrets:\n      dispatch_token: ${{{{ secrets.{secret_name} }}}}\n"
 
 
@@ -289,6 +310,36 @@ def _build_self_hosted_discord_job(options: dict, selected: set[str], draft_defa
     )
 
 
+def _build_ci_verify_gate(
+    options: dict,
+    selected: set[str],
+    *,
+    self_hosted: bool = False,
+    non_release_if: str = "",
+    checklist: list[str] | None = None,
+) -> tuple[str, str]:
+    """Return (verify_job_yaml, log_needs_yaml) when CI release gate is enabled."""
+    if self_hosted:
+        if not bool(options.get("require_ci", True)):
+            return "", ""
+        return f"  verify:\n{non_release_if}    uses: ./.github/workflows/ci.yml\n\n", "    needs: [verify]\n"
+    if not bool(options.get("require_ci", False)):
+        return "", ""
+    jobs_parts: list[str] = []
+    need_ids: list[str] = []
+    if "python_ci" in selected:
+        jobs_parts.append(f"  verify:\n{non_release_if}    uses: ./.github/workflows/ci.yml\n\n")
+        need_ids.append("verify")
+    if "node_ci" in selected:
+        jobs_parts.append(f"  verify-node:\n{non_release_if}    uses: ./.github/workflows/node-ci.yml\n\n")
+        need_ids.append("verify-node")
+    if not need_ids:
+        return "", ""
+    if checklist is not None:
+        checklist.append("Release from logs runs local CI verification gate(s) before creating a Release.")
+    return "".join(jobs_parts), f"    needs: [{', '.join(need_ids)}]\n"
+
+
 def _gen_self_hosted_release(
     options: dict, selected: set[str], files: dict[str, str], checklist: list[str], obsolete_files: list[str]
 ) -> None:
@@ -299,13 +350,11 @@ def _gen_self_hosted_release(
     draft_default = bool(options.get("draft", False))
     draft_yaml = "true" if draft_default else "false"
     pre_yaml = "true" if bool(options.get("prerelease", False)) else "false"
-    require_ci = bool(options.get("require_ci", True))
     include_discord = ("discord" in selected) and bool(options.get("chain_discord_from_log", True))
 
     log_with_block = _build_self_hosted_log_with(options, logs_dir, tag_prefix, draft_yaml, pre_yaml)
     non_release_if = "    if: github.event_name != 'release'\n" if include_discord else ""
-    verify_job = f"  verify:\n{non_release_if}    uses: ./.github/workflows/ci.yml\n\n" if require_ci else ""
-    log_needs = "    needs: [verify]\n" if require_ci else ""
+    verify_job, log_needs = _build_ci_verify_gate(options, selected, self_hosted=True, non_release_if=non_release_if)
     discord_job = ""
     if include_discord:
         discord_job = _build_self_hosted_discord_job(options, selected, draft_default)
@@ -446,6 +495,9 @@ def _gen_unified_python_release(
         )
         checklist.append("Set repository-level Actions secret DISCORD_WEBHOOK for this repo's Discord channel.")
 
+    verify_job, log_needs = _build_ci_verify_gate(
+        options, selected, non_release_if="    if: github.event_name != 'release'\n", checklist=checklist
+    )
     files[".github/workflows/release.yml"] = (
         "name: Release & Publish\n\n"
         "on:\n"
@@ -467,7 +519,9 @@ def _gen_unified_python_release(
         "permissions:\n"
         "  contents: write\n\n"
         "jobs:\n"
+        f"{verify_job}"
         "  log-release:\n"
+        f"{log_needs}"
         f"    if: {log_if_expr}\n"
         f"    uses: {base_uses}/reusable-log-release.yml@{ref}\n"
         "    with:\n"
@@ -519,7 +573,7 @@ def _gen_discord_workflow(
     options: dict, selected: set[str], base_uses: str, ref: str, files: dict[str, str], checklist: list[str]
 ) -> None:
     """Generate standalone .github/workflows/discord-release.yml."""
-    with_block = "\n".join(_build_discord_with_lines(options, selected, "${{ inputs.tag || '' }}", "${{ inputs.send || false }}"))
+    with_block = "\n".join(_build_discord_with_lines(options, selected, "${{ inputs.tag || '' }}", "${{ inputs.send || false }}", include_dispatch=True))
     files[".github/workflows/discord-release.yml"] = (
         "name: Discord Release Notification\n\n"
         "on:\n"
@@ -542,7 +596,7 @@ def _gen_discord_workflow(
         f"    uses: {base_uses}/reusable-discord-release.yml@{ref}\n"
         "    with:\n"
         f"{with_block}\n"
-        f"{_build_discord_secrets_block(options, checklist)}"
+        f"{_build_discord_secrets_block(options, checklist, include_dispatch=True)}"
     )
     checklist.append("Set repository-level Actions secret DISCORD_WEBHOOK for this repo's Discord channel.")
 
@@ -591,6 +645,8 @@ def _gen_log_release_workflow(
         if "Set repository-level Actions secret DISCORD_WEBHOOK for this repo's Discord channel." not in checklist:
             checklist.append("Set repository-level Actions secret DISCORD_WEBHOOK for this repo's Discord channel.")
 
+    verify_block, log_needs_line = _build_ci_verify_gate(options, selected, checklist=checklist)
+
     files[".github/workflows/release-from-logs.yml"] = (
         "name: Create Release from logs\n\n"
         "on:\n"
@@ -602,7 +658,9 @@ def _gen_log_release_workflow(
         "permissions:\n"
         "  contents: write\n\n"
         "jobs:\n"
+        f"{verify_block}"
         "  log-release:\n"
+        f"{log_needs_line}"
         f"    uses: {base_uses}/reusable-log-release.yml@{ref}\n"
         "    with:\n"
         f"      logs_dir: {_yaml_quote(logs_dir)}\n"
@@ -762,7 +820,8 @@ def _gen_python_ci_workflow(
         "  pull_request:\n"
         f"    branches: [{branches_yaml}]\n"
         f"{pi_block}"
-        "  workflow_dispatch:\n\n"
+        "  workflow_dispatch:\n"
+        "  workflow_call:\n\n"
         "permissions:\n"
         "  contents: read\n\n"
         "jobs:\n"
@@ -842,6 +901,8 @@ def _gen_pages_workflow(
     inventory_dir = str(options.get("inventory_dir") or "").strip()
     cache_paths = str(options.get("cache_paths") or "").strip()
     cache_key_prefix = str(options.get("cache_key_prefix") or "").strip()
+    raw_disp = str(options.get("pages_dispatch_types") or "").strip()
+    disp_types = [t.strip() for t in re.split(r"[\s,]+", raw_disp) if t.strip()]
     has_skip_gh = bool(options.get("include_skip_github_input")) or ("inputs.skip_github" in build_cmd)
 
     with_lines = [f"      deploy_branch: {_yaml_quote(deploy_branch)}"]
@@ -871,7 +932,12 @@ def _gen_pages_workflow(
     pg_extra, secrets_block = _pages_extra_with_and_secrets(options, checklist)
     with_lines.extend(pg_extra)
     with_lines.extend(_extra_with_lines(options))
-    with_lines.append("      force_deploy: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy }}")
+    force_expr = (
+        "github.event_name == 'workflow_dispatch' && inputs.deploy && inputs.skip_github != true"
+        if has_skip_gh else
+        "github.event_name == 'workflow_dispatch' && inputs.deploy"
+    )
+    with_lines.append(f"      force_deploy: ${{{{ {force_expr} }}}}")
 
     files[".github/workflows/deploy.yml"] = (
         "name: Build and deploy Pages\n\n"
@@ -893,6 +959,11 @@ def _gen_pages_workflow(
             "        default: false\n"
             if has_skip_gh else ""
         )
+        + (
+            "  repository_dispatch:\n"
+            f"    types: [{', '.join(disp_types)}]\n"
+            if disp_types else ""
+        )
         + "\n"
         "permissions:\n"
         "  contents: read\n"
@@ -910,6 +981,90 @@ def _gen_pages_workflow(
         + secrets_block
     )
     checklist.append("In repository Settings -> Pages, set Build and deployment source to 'GitHub Actions'.")
+
+
+
+
+def _gen_node_ci_workflow(
+    options: dict, base_uses: str, ref: str, files: dict[str, str], checklist: list[str]
+) -> None:
+    """Generate .github/workflows/node-ci.yml calling reusable-node-ci.yml."""
+    branch = str(options.get("default_branch") or "main").strip()
+    node_ver = str(options.get("node_ci_version") or "22").strip()
+    pm = str(options.get("node_ci_pm") or "npm").strip()
+    if pm not in ("npm", "pnpm", "yarn"):
+        pm = "npm"
+    work_dir = str(options.get("node_ci_workdir") or ".").strip() or "."
+    install_cmd = str(options.get("node_ci_install_cmd") or "").strip()
+    lint_cmd = str(options.get("node_ci_lint_cmd") or "").strip()
+    test_cmd = str(options.get("node_ci_test_cmd") if options.get("node_ci_test_cmd") is not None else "npm test").strip()
+    build_cmd = str(options.get("node_ci_build_cmd") or "").strip()
+
+    with_lines = [f"      node_version: {_yaml_quote(node_ver)}"]
+    if pm != "npm":
+        with_lines.append(f"      package_manager: {_yaml_quote(pm)}")
+    if work_dir != ".":
+        with_lines.append(f"      working_directory: {_yaml_quote(work_dir)}")
+    if install_cmd:
+        with_lines.append(f"      install_command: {_yaml_quote(install_cmd)}")
+    if lint_cmd:
+        with_lines.append(f"      lint_command: {_yaml_quote(lint_cmd)}")
+    with_lines.append(f"      test_command: {_yaml_quote(test_cmd)}")
+    if build_cmd:
+        with_lines.append(f"      build_command: {_yaml_quote(build_cmd)}")
+    with_lines.extend(_inspection_gate_with_lines(options))
+    with_lines.extend(_extra_with_lines(options))
+
+    files[".github/workflows/node-ci.yml"] = (
+        "name: Node.js CI\n\n"
+        "on:\n"
+        "  push:\n"
+        f"    branches: [{branch}]\n"
+        "  pull_request:\n"
+        f"    branches: [{branch}]\n"
+        "  workflow_dispatch:\n"
+        "  workflow_call:\n\n"
+        "permissions:\n"
+        "  contents: read\n\n"
+        "jobs:\n"
+        "  ci:\n"
+        f"    uses: {base_uses}/reusable-node-ci.yml@{ref}\n"
+        "    with:\n"
+        + "\n".join(with_lines) + "\n"
+    )
+    checklist.append("Node.js CI (.github/workflows/node-ci.yml) runs on push/PR via reusable-node-ci.yml.")
+
+
+def _gen_dependabot_config(
+    options: dict, selected: set[str], files: dict[str, str], checklist: list[str]
+) -> None:
+    """Generate .github/dependabot.yml for GitHub Actions and active package ecosystems."""
+    interval = str(options.get("dependabot_interval") or "weekly").strip()
+    if interval not in ("daily", "weekly", "monthly"):
+        interval = "weekly"
+    ecosystems = ["github-actions"]
+    want_pip = bool(options.get("dependabot_pip")) or bool(
+        {"python_ci", "pypi"} & selected or str(options.get("requirements_file") or "").strip()
+    )
+    want_npm = bool(options.get("dependabot_npm")) or bool(
+        "node_ci" in selected or str(options.get("pages_node_version") or "").strip()
+    )
+    if want_pip:
+        ecosystems.append("pip")
+    if want_npm:
+        ecosystems.append("npm")
+
+    blocks = []
+    for eco in ecosystems:
+        blocks.append(
+            f'  - package-ecosystem: "{eco}"\n'
+            '    directory: "/"\n'
+            "    schedule:\n"
+            f'      interval: "{interval}"\n'
+            "    open-pull-requests-limit: 5\n"
+        )
+    files[".github/dependabot.yml"] = "version: 2\nupdates:\n" + "\n".join(blocks)
+    checklist.append(f"Dependabot (.github/dependabot.yml) monitors {', '.join(ecosystems)} ({interval}).")
 
 
 def generate_workflows(options: dict) -> dict:
@@ -937,6 +1092,10 @@ def generate_workflows(options: dict) -> dict:
         _gen_pages_workflow(options, base_uses, ref, files, checklist)
     if "python_ci" in selected:
         _gen_python_ci_workflow(options, base_uses, ref, files, checklist)
+    if "node_ci" in selected:
+        _gen_node_ci_workflow(options, base_uses, ref, files, checklist)
+    if "dependabot" in selected:
+        _gen_dependabot_config(options, selected, files, checklist)
 
     log_files, gi_entries, log_checks = build_log_scaffold(options)
     files.update(log_files)

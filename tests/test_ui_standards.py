@@ -62,6 +62,8 @@ class TestUIStandards(unittest.TestCase):
         base_sample = b'<!DOCTYPE html><html><head><meta name="azu-base-ui" content="1" /></head><body>ok</body></html>'
         out_full = tool_runtime.inject_shared_ui(base_sample, ROOT).decode("utf-8")
         self.assertIn('data-azu-wf-shared="css"', out_full)
+        self.assertIn('data-azu-wf-shared="theme-boot"', out_full)
+        self.assertLess(out_full.index('data-azu-wf-shared="theme-boot"'), out_full.index('data-azu-wf-shared="css"'))
         self.assertIn("@layer azu.base", out_full)
 
     def test_no_duplicated_shared_component_css_in_tool_htmls(self):
@@ -88,6 +90,7 @@ class TestUIStandards(unittest.TestCase):
             "tools/hub.html",
             "scripts/version_log_studio/studio.html",
             "tools/ui_kit.html",
+            "tools/image_tool.html",
         ):
             css = _extract_style_css(ROOT / rel).lower()
             for hx in legacy_dark_hex:

@@ -270,26 +270,4 @@ jobs:
           DISPATCH_EVENT: ${{ inputs.dispatch_event_type }}
           SOURCE_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ steps.resolve.outputs.tag }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::dispatch_repo ($DISPATCH_REPO) is set, but secrets.dispatch_token is missing; skipping repository_dispatch."
-            exit 0
-          fi
-          if ! printf '%s' "$DISPATCH_REPO" | grep -Eq '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'; then
-            echo "::warning::Invalid dispatch_repo format '$DISPATCH_REPO' (expected owner/repo); skipping."
-            exit 0
-          fi
-          payload=$(python - << 'PYEOF'
-          import json, os
-          print(json.dumps({
-              "event_type": os.environ["DISPATCH_EVENT"].strip() or "sync-github-metadata",
-              "client_payload": {
-                  "source_repo": os.environ["SOURCE_REPO"],
-                  "tag": os.environ["RELEASE_TAG"],
-              },
-          }))
-          PYEOF
-          )
-          if ! printf '%s' "$payload" | gh api -X POST "repos/${DISPATCH_REPO}/dispatches"             --input -             -H "Accept: application/vnd.github+json"             -H "X-GitHub-Api-Version: 2022-11-28"; then
-            echo "::warning::Failed to send repository_dispatch to $DISPATCH_REPO (release itself succeeded)."
-          fi
+        run: python shared-workflows/scripts/notify_dispatch.py

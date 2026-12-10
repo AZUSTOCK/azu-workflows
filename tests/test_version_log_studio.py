@@ -740,9 +740,24 @@ class TestVersionLogStudio(unittest.TestCase):
         self.assertIn('global.azuPageLoading', shared_js)
         self.assertIn('global.azuFetch', shared_js)
         self.assertNotIn("document.getElementById('save-log-btn').click()", studio_html)
+        self.assertIn('data-azu-expand="overflow"', studio_html)
+        self.assertIn('function syncPreviewScrollToLine(', studio_html)
+        self.assertIn('function _computeBlockLineMap(', studio_html)
+        self.assertIn("getAttribute('data-azu-expand') === 'overflow'", shared_js)
+        self.assertTrue((WF_ROOT / 'scripts' / 'version_log_studio' / 'GUIDE.md').is_file())
+        self.assertTrue((WF_ROOT / 'scripts' / 'version_log_studio' / 'GUIDE.zh-Hant.md').is_file())
+        self.assertIn('id="p_log_draft" checked', (WF_ROOT / 'tools' / 'init_workflow.html').read_text(encoding='utf-8'))
+        for _g in ('init_workflow', 'embed_studio', 'exif_inspector', 'text_inspector', 'image_tool', 'webp_converter', 'repo_guard'):
+            self.assertTrue((WF_ROOT / 'tools' / 'guides' / f'{_g}.md').is_file())
+            self.assertTrue((WF_ROOT / 'tools' / 'guides' / f'{_g}.zh-Hant.md').is_file())
         self.assertIn('id="toolIdHint"', (WF_ROOT / 'tools' / 'tool_scaffolder.html').read_text(encoding='utf-8'))
-        self.assertIn('.hidden, .section-group.hidden', (WF_ROOT / 'tools' / 'init_workflow.html').read_text(encoding='utf-8'))
+        self.assertIn('.hidden { display: none !important; }', (WF_ROOT / 'tools' / 'init_workflow.html').read_text(encoding='utf-8'))
         hub_txt = (WF_ROOT / 'tools' / 'hub.html').read_text(encoding='utf-8')
+        self.assertIn('id="hub-guide-btn"', hub_txt)
+        self.assertIn('關閉此工具', hub_txt)
+        self.assertIn('關閉其他工具', hub_txt)
+        self.assertNotIn('<span>關閉此分頁</span>', hub_txt)
+        self.assertNotIn('<span>關閉其他分頁</span>', hub_txt)
         self.assertIn('id="cmd-palette-close"', hub_txt)
         self.assertIn('id="nav-menu-dropdown"', hub_txt)
         self.assertIn('function enterNavBarFocus(', hub_txt)
@@ -1004,6 +1019,92 @@ class TestVersionLogStudio(unittest.TestCase):
             self.assertIn(token, es_html, f'embed_studio.html missing round-2 {token}')
         self.assertGreaterEqual(es_html.count('grp_active_vers:'), 3)
         self.assertGreaterEqual(es_html.count('scope_hint_override:'), 3)
+
+
+    def test_preflight_wizard_and_guide_section_jump(self):
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td)
+            subprocess.run(['git', 'init'], cwd=r, check=True, capture_output=True)
+            subprocess.run(['git', 'config', 'user.email', 'test@example.com'], cwd=r, check=True, capture_output=True)
+            subprocess.run(['git', 'config', 'user.name', 'Tester'], cwd=r, check=True, capture_output=True)
+            (r / 'version.json').write_text('{"version": "U0.0.3"}\n', encoding='utf-8')
+            (r / 'logs' / 'U0.0' / 'U0.0.4').mkdir(parents=True)
+            (r / 'logs' / 'U0.0' / 'U0.0.4' / 'update.md').write_text('# [FEATURE] Test\n\n## add\n1. Item\n', encoding='utf-8')
+            (r / 'logs' / 'U0.0' / 'U0.0.4' / 'detail.json').write_text(
+                '{"version": "U0.0.4", "status": "feature", "hidden": true, "description": "Demo"}\n',
+                encoding='utf-8',
+            )
+            eng = VersionLogEngine(r, config_store_dir=r / '.cfg')
+            eng.save_config({'items': [{'id': 'app', 'label': 'App', 'paths': ['version.json']}]})
+            pf1 = eng.preflight_check()
+            self.assertTrue(pf1['summary']['latest_hidden'])
+            self.assertFalse(pf1['summary']['version_synced'])
+            self.assertFalse(pf1['summary']['snapshot_synced'])
+            self.assertGreater(pf1['summary']['dirty_count'], 0)
+
+            res_unhide = eng.unhide_latest_log()
+            self.assertFalse(res_unhide['preflight']['summary']['latest_hidden'])
+            res_sync = eng.sync_site_version()
+            self.assertTrue(res_sync['preflight']['summary']['version_synced'])
+            eng.write_snapshot(release_tag='U0.0.4')
+            pf2 = eng.preflight_check()
+            self.assertTrue(pf2['summary']['snapshot_synced'])
+
+            res_commit = eng.git_commit_all('chore(release): U0.0.4')
+            self.assertTrue(res_commit['ok'])
+            self.assertEqual(res_commit['preflight']['summary']['dirty_count'], 0)
+
+        repo_root = Path(__file__).resolve().parent.parent
+        studio_html = (repo_root / 'scripts' / 'version_log_studio' / 'studio.html').read_text(encoding='utf-8')
+        for token in (
+            'data-guide-tool="version-log"',
+            'data-guide-section="1."',
+            'id="preflightModal"',
+            'id="pf-prepare-btn"',
+            '/preflight/commit',
+            '/preflight/push',
+        ):
+            self.assertIn(token, studio_html)
+
+        shared_js = (repo_root / 'tools' / 'shared_ui.js').read_text(encoding='utf-8')
+        self.assertIn('jumpToGuideSection', shared_js)
+        self.assertIn('guideTool', shared_js)
+        import shutil
+        if shutil.which('node'):
+            for idx, blk in enumerate(re.findall(r'<script\b[^>]*>([\s\S]*?)</script>', studio_html)):
+                if not blk.strip():
+                    continue
+                with tempfile.NamedTemporaryFile('w', suffix='.js', encoding='utf-8', delete=True) as tf:
+                    tf.write(blk)
+                    tf.flush()
+                    chk = subprocess.run(['node', '--check', tf.name], capture_output=True, text=True)
+                    self.assertEqual(chk.returncode, 0, f'studio.html script {idx} JS syntax error: {chk.stderr}')
+        self.assertIn('id="preflight-btn" class="btn primary pf-hero-btn"', studio_html)
+        self.assertIn('id="pf-live-term"', studio_html)
+        self.assertIn("d.type === 'azu-vls-switch-tab'", studio_html)
+        for tok in ('id="pf-busy-pill"', 'id="pf-term-toggle"', 'id="pf-term-stop"', '/action-cancel', 'window.azuApplyI18n(pfDlgEl)'):
+            self.assertIn(tok, studio_html)
+        i18n_html = (repo_root / 'tools' / 'i18n_studio.html').read_text(encoding='utf-8')
+        self.assertIn('class="guide-modal"', i18n_html)
+        self.assertIn('data-guide-tool="i18n-studio"', i18n_html)
+        en_i18n_g = tool_runtime.resolve_localized_guide(repo_root / 'tools' / 'I18N_GUIDE.md', 'en')
+        zh_i18n_g = tool_runtime.resolve_localized_guide(repo_root / 'tools' / 'I18N_GUIDE.md', 'zh-TW')
+        self.assertEqual(en_i18n_g.name, 'I18N_GUIDE.md')
+        self.assertEqual(zh_i18n_g.name, 'I18N_GUIDE.zh-Hant.md')
+        self.assertIn('Localization Dictionary', en_i18n_g.read_text(encoding='utf-8'))
+        self.assertIn('多語系對照與擴充指南', zh_i18n_g.read_text(encoding='utf-8'))
+        iw_html = (repo_root / 'tools' / 'init_workflow.html').read_text(encoding='utf-8')
+        for token in ('id="embBackBtn"', 'id="embUndoBtn"', 'class="azu-ta-toggle-btn" id="codeExpandBtn"', 'Write & Sync .github/workflows/'):
+            self.assertIn(token, iw_html)
+        if shutil.which('node'):
+            for idx, blk in enumerate(re.findall(r'<script\b[^>]*>([\s\S]*?)</script>', iw_html)):
+                if not blk.strip():
+                    continue
+                with tempfile.NamedTemporaryFile('w', suffix='.js', encoding='utf-8', delete=True) as tf:
+                    tf.write(blk)
+                    tf.flush()
+                    chk2 = subprocess.run(['node', '--check', tf.name], capture_output=True, text=True)
+                    self.assertEqual(chk2.returncode, 0, f'init_workflow.html script {idx} JS syntax error: {chk2.stderr}')
 
 
 if __name__ == '__main__':

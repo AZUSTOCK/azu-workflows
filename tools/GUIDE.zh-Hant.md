@@ -14,7 +14,15 @@
 - **檢查版本更新**：預設純離線不主動連線；點選「選單 ▾ → 檢查版本更新」（或點擊版本膠囊 →「檢查更新」）才會向 GitHub `releases/latest` 查詢。
 - **選用套件**：核心工具僅依賴 Python 3.9+ 標準函式庫；如需 WebP 批次轉檔或彩色測試報表，執行 `pip install -r requirements-optional.txt`（`Pillow`、`azucout`）。
 
-## 2. Hub 鍵盤快捷鍵
+## 2. Azu-Workflows Hub 操作說明
+
+- **頂部工具列**：開啟工具後會出現在頂部標籤列，點擊可在多個工具間**即時切換且背景不重載**；對標籤按**右鍵**可選擇「重載目前工具」、「在新分頁開啟」、「關閉此工具」、「關閉其他工具」或「關閉全部已開啟工具」。
+- **三大主頁籤**：首頁分為 **網頁互動工具**（支援依分類膠囊篩選）、**建置與驗證指令**（執行測試／稽核並於內嵌面板查看輸出）與 **開發與協議指南**（瀏覽專案技術文件）。
+- **快速跳轉（`Ctrl+K` / `/`）**：隨時開啟全域搜尋面板，輸入關鍵字即可快速啟動工具、執行指令或開啟指南。
+- **右上角「選單 ▾」**：整合目前工具操作、深／淺色主題與調色盤、自訂工具順序與顯示、本機備份管理、開啟本 **工具中心使用指南**、手動檢查版本更新與介面語系切換。
+- **各工具專屬說明書**：進入個別工具後，點工具頁內的「使用說明書」會開啟該工具專屬的獨立說明；本份全域指南隨時可從 Hub 右上角「選單 ▾ → 工具中心使用指南」開啟。
+
+## 3. Hub 鍵盤快捷鍵
 
 | 快捷鍵 | 功能 |
 | :--- | :--- |
@@ -24,7 +32,7 @@
 | `[` / `]` | 循環切換目前顯示的分頁 |
 | `Shift+Esc` | 從工具內嵌畫面將焦點切回 Hub |
 
-## 3. 主要工具功能速查
+## 4. 主要工具功能速查
 
 ### Workflow 安裝精靈（`init_workflow.bat` / `init_workflow.sh`）
 - 選擇本機專案資料夾後會自動偵測既有 `.github/workflows/*.yml`。
@@ -71,7 +79,7 @@
 - 支援自訂 `path_map`（對應既有 `tools/common/` 等目錄）、本地修改偵測、`orphaned_files` 舊檔提示與備份後移除（`.azu-backups/shared_lib_*`），批次同步會保留各專案 `packs` 並自動略過純 `bridge` 專案。
 - CLI／GUI：`python -m tools.shared_lib [catalog | download <ids> -o <out> | inspect <dir> | sync <dir> [--dry-run] [--remove-orphans]]`。
 
-## 4. Workflow 進階擴充與 Release 打包控管
+## 5. Workflow 進階擴充與 Release 打包控管
 
 - **Release 資產與 `.gitattributes` 控管**（安裝精靈步驟 3「Release 資產與 `.gitattributes` 打包控管」）：
   - 以獨立標記區塊託管 `.gitattributes` 的 `export-ignore` 規則（保留既有換行設定），並可即時點擊 **預覽匯出／排除檔案** 查看保留與排除清單。
@@ -84,3 +92,25 @@
 - **Discord 通知與失敗告警**（`reusable-discord-release.yml` & `scripts/discord_notify_event.py`）：
   - 支援 **`PRERELEASE_DISCORD_WEBHOOK`** 預覽版雙頻道分流、討論串（`thread_id`）與論壇頻道標題（`thread_name`）、靜音推播（`suppress_notifications` 或 `silent_tags`，Discord `flags: 4096`），以及自動附加 Release 附檔清單與下載連結（`include_assets`）。
   - 可於 CI／Pages 啟用 `alert_on_failure` 搭配 **`ALERT_DISCORD_WEBHOOK`** 發送失敗告警，並於 Pages 啟用 `notify_pages_deploy` 在部署成功後推播即時網址。
+
+## 6. GitHub Secrets 與 Discord Webhook 完整設定流程
+
+### 步驟 1：建立並複製 Discord Webhook URL
+1. 進入目標 Discord 頻道 → 點擊右側 **齒輪圖示（編輯頻道）** → **整合（Integrations） → Webhook**。
+2. 點擊 **新 Webhook**，設定名稱（如 `Release Bot`）與頭像後，按 **複製 Webhook 網址**。
+3. 請勿將 Webhook URL 寫入任何程式碼或公開檔案，一律透過 GitHub Secrets 保管。
+
+### 步驟 2：在 GitHub 儲存庫加入 Secret
+1. 開啟目標 GitHub 儲存庫 → **Settings → Secrets and variables → Actions**。
+2. 點擊 **New repository secret**，**Name** 填 `DISCORD_WEBHOOK`，**Secret** 貼上剛才複製的 Webhook URL 並儲存。
+
+### 步驟 3：常用進階 Secrets 與設定
+- **`PRERELEASE_DISCORD_WEBHOOK`**（選用）：勾選預覽版分流時，將 Pre-release 推播至獨立頻道。
+- **`ALERT_DISCORD_WEBHOOK`**（選用）：於 CI 或 Pages 啟用失敗告警時接收通知。
+- **`GH_SYNC_TOKEN`**（選用）：供 Pages 建置腳本讀取跨庫資料的 PAT。
+- **`MAIN_PAGE_DISPATCH_TOKEN`**（選用）：設定 `dispatch_repo` 時用於觸發跨庫 `repository_dispatch` 的 Fine-grained PAT（目標庫需 `Contents: Read and write` 權限）。
+- **`mention_role_id` / `thread_id`**：開啟 Discord「開發者模式」後右鍵複製純數字 ID 填入安裝精靈；論壇頻道欲開新貼文則改填 `thread_name`。
+
+### 步驟 4：草稿 Release（`draft: true`）與 Discord 推播時機
+- 在安裝精靈勾選 **`logs/ 自動建 Release`** 時，預設會一併勾選 **`建立為草稿 (draft)`**。
+- 推送非隱藏（非 `hidden: true`）的 `logs/` 更新後，CI 只會先建立 **GitHub Draft Release**（上傳資產，**不推播 Discord**）；等你到 GitHub Releases 確認無誤並點 **Publish release** 正式發布後，才會觸發 Discord 推播（Python 套件則於 PyPI 上架成功後推播）。

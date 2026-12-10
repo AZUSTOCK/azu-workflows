@@ -16,6 +16,7 @@ TOOLS_DIR = Path(__file__).resolve().parent
 WF_ROOT = TOOLS_DIR.parent
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
+import path_utils  # noqa: E402
 import tool_runtime  # noqa: E402
 
 try:
@@ -69,10 +70,15 @@ def build_copyright_exif(
     return clean_exif.tobytes() if (author_s or artist_s or c_text) else b""
 
 
-def _iter_source_images(root: Path, *, exclude_prefix: str = "") -> list[Path]:
+def _iter_source_images(
+    root: Path,
+    *,
+    exclude_prefix: str = "",
+    skip_dirs: set[str] | frozenset[str] | None = None,
+) -> list[Path]:
     return tool_runtime.iter_repo_files(
         root,
-        skip_dirs=SKIP_DIRS,
+        skip_dirs=SKIP_DIRS if skip_dirs is None else skip_dirs,
         exts=SOURCE_EXTS,
         exclude_prefixes=(exclude_prefix,) if exclude_prefix else None,
     )
@@ -81,12 +87,17 @@ def _iter_source_images(root: Path, *, exclude_prefix: str = "") -> list[Path]:
 def _should_ignore(path: Path, skip_token: str, *, root: Path | None = None) -> bool:
     if not skip_token:
         return False
+    use_ori_rule = skip_token.lower() == DEFAULT_SKIP_TOKEN
     if root is not None:
         try:
             rel = path.resolve().relative_to(root.resolve())
+            if use_ori_rule:
+                return any(path_utils.is_ori_stem(part) for part in rel.with_suffix("").parts)
             return skip_token in rel.with_suffix("").as_posix()
         except ValueError:
             pass
+    if use_ori_rule:
+        return path_utils.is_ori_stem(path.stem)
     return skip_token in path.stem
 
 
@@ -211,6 +222,7 @@ def convert_directory(
     backup_overwritten: bool = True,
     max_workers: int | None = None,
     on_result: Callable[[str, str, str | None, str | None], None] | None = None,
+    skip_dirs: set[str] | frozenset[str] | None = None,
 ) -> dict:
     """Batch-convert PNG/JPG/JPEG files under target_dir to WebP using a thread pool."""
     root = Path(target_dir).expanduser().resolve()
@@ -233,7 +245,7 @@ def convert_directory(
                 seen_paths.add(cand)
                 targets.append(cand)
     else:
-        targets = _iter_source_images(root)
+        targets = _iter_source_images(root, skip_dirs=skip_dirs)
 
     ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:18]
     backup_rel = f".azu-backups/webp_conv_{ts}"
@@ -461,7 +473,7 @@ def main(argv=None) -> int:
         argv=["--no-open"] if args.no_open else [],
         on_get=_on_get,
         on_post=_on_post,
-        guide_path=TOOLS_DIR / "GUIDE.md",
+        guide_path=TOOLS_DIR / "guides" / "webp_converter.md",
         version_targets={"tool": ["tools/webp_converter.py", "tools/webp_converter.html"]},
     )
 

@@ -417,11 +417,11 @@
     }
     .code-box.expanded { max-height: none; white-space: pre-wrap; overflow-wrap: anywhere; }
     .tbl-wrap { overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
-    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-    th, td { padding: 9px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
-    tbody tr:last-child td { border-bottom: 0; }
-    tbody tr:hover td { background: color-mix(in srgb, var(--panel-2) 65%, transparent); }
-    th {
+    .tbl-wrap table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .tbl-wrap th, .tbl-wrap td { padding: 9px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+    .tbl-wrap tbody tr:last-child td { border-bottom: 0; }
+    .tbl-wrap tbody tr:hover td { background: color-mix(in srgb, var(--panel-2) 65%, transparent); }
+    .tbl-wrap th {
       background: var(--panel-2);
       color: var(--muted);
       font-size: 11px;
@@ -1289,8 +1289,13 @@
     }
     try {
       const dr = await apiGet('/api/lib/default-root');
+      const qsDir = new URLSearchParams(location.search).get('target_dir') || '';
       if (dr && dr.locked && dr.target_dir) {
         $('targetDir').value = dr.target_dir;
+        await inspectProject();
+      } else if (qsDir) {
+        $('targetDir').value = qsDir;
+        if (typeof switchTab === 'function') switchTab('project');
         await inspectProject();
       }
     } catch (err) {}

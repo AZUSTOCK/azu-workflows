@@ -29,7 +29,18 @@
     "closeToolTitle": "關閉此工具分頁（不關閉 Hub）",
     "toggleTheme": "切換主題",
     "expandTextarea": "展開文字區塊",
-    "collapseTextarea": "收合文字區塊"
+    "collapseTextarea": "收合文字區塊",
+    "diffModeUnified": "單欄檢視",
+    "diffModeSplit": "左右對比",
+    "diffPrevChange": "上一個變更",
+    "diffNextChange": "下一個變更",
+    "diffDiscardChanges": "捨棄變更",
+    "diffRestoreChanges": "恢復變更",
+    "status_unapplied": "未套用",
+    "status_discarded": "已捨棄",
+    "diffUnappliedBanner": "此為已存在檔案：請勾選下方「允許修改已存在的 Workflow」才會套用變更。",
+    "diffDiscardedBanner": "已捨棄變更：本次寫入將略過此檔案，也不會產生備份。",
+    "diffRevertBlock": "還原此區塊"
   },
   "zh_to_en": {
     "Azu-Workflows 本機工具中心": "Azu-Workflows Local Hub",
@@ -403,7 +414,7 @@
     "搜尋原文、譯文或規則…": "Search source, translation, or pattern...",
     "中文原文 / Key": "Source / Key",
     "英文譯文 / Value": "English / Value",
-    "操作": "Action",
+    "操作": "Actions",
     "正在載入多語系對照表": "Loading i18n dictionary",
     "正在掃描未翻譯中文": "Scanning for untranslated strings",
     "正在儲存多語系對照表": "Saving i18n dictionary",
@@ -428,13 +439,13 @@
     "其他 Repo 覆寫": "Other repository overrides",
     "切換指南文件": "Switch guide",
     "匯入失敗": "Import failed",
-    "專案": "project",
+    "專案": "Repository",
     "尚未儲存（暫存中）": "Unsaved (staged)",
     "已儲存設定並自動建立備份": "Settings saved and backed up",
     "已匯出設定備份檔": "Settings backup exported",
     "已追蹤專案": "Tracked repositories",
     "建立此專案覆寫": "Create an override for this repository",
-    "待執行": "Idle",
+    "待執行": "Not Run",
     "所有已追蹤專案皆為最新，無需同步": "All tracked projects are up to date",
     "文件目錄": "Table of contents",
     "新版本": "New version",
@@ -469,7 +480,7 @@
     "# 尚無說明書內容": "# No guide content available",
     "載入說明書失敗：": "Failed to load guide:",
     "載入中": "Loading",
-    "處理中": "Processing",
+    "處理中": "Working",
     "載入資料": "Loading data",
     "請求失敗": "Request failed",
     "（與目前磁碟檔案完全一致，無差異）": "Identical to disk; no changes",
@@ -1470,9 +1481,191 @@
     "開啟 Workflow 安裝精靈": "Open Workflow Setup Wizard",
     "執行中…": "Running...",
     "正在啟動建置程序…": "Starting build process...",
-    "正在執行中…": "Running..."
+    "正在執行中…": "Running...",
+    "關閉此工具": "Close this tool",
+    "關閉其他工具": "Close other tools",
+    "工具中心使用指南": "Hub user guide",
+    "發版前檢查與一條龍精靈": "Pre-Release Check & Release Wizard",
+    "檢查中": "Checking",
+    "自動同步版號、更新版本快照並執行建置驗證": "Auto-sync version, update snapshot, and run build verification",
+    "一鍵準備（步驟 1～3）": "Quick Prepare (Steps 1-3)",
+    "重新掃描發版前狀態": "Re-scan pre-release status",
+    "重新檢查": "Re-check",
+    "建議依序完成 1～4 步後再推送至遠端": "Recommended: complete steps 1-4 in order before pushing to remote",
+    "狀態與版號": "Status & Version",
+    "版本快照": "Version Snapshot",
+    "建置驗證": "Build Check",
+    "檢視並 Commit": "Review & Commit",
+    "Push 遠端": "Push Remote",
+    "正在取消隱藏草稿": "Unhiding draft log",
+    "已取消隱藏，轉為正式待發佈": "Unhidden; ready for release",
+    "已同步 version.json 至": "Synced version.json to",
+    "正在更新版本快照": "Updating version snapshot",
+    "已更新版本快照至": "Updated version snapshot to",
+    "正在執行建置／驗證": "Running build / verification",
+    "請輸入 Commit 訊息": "Please enter a commit message",
+    "正在暫存並 Commit": "Staging and committing",
+    "正在推送至遠端分支": "Pushing to remote branch",
+    "正在重新檢查": "Re-checking",
+    "正在執行一鍵準備（步驟 1～3）": "Running Quick Prepare (Steps 1-3)",
+    "已完成步驟 1～3 準備，請確認第 4 步檔案清單後 Commit": "Steps 1-3 prepared; review file list in step 4 before committing",
+    "1. 發佈狀態與版號同步": "1. Release Status & Version Sync",
+    "取消隱藏、轉為正式待發佈": "Unhide & mark ready for release",
+    "目前仍有未提交檔案，確定仍要直接推送目前分支到遠端嗎？": "There are still uncommitted files. Push the current branch to remote anyway?",
+    "確定要將目前分支推送至遠端？": "Push the current branch to remote?",
+    "返回日誌與追蹤": "Back to Logs & Tracking",
+    "返回": "Back",
+    "套用範本同步": "Sync Template",
+    "開啟發版前檢查與一條龍精靈（版號、快照、建置、Commit 與 Push）": "Open Pre-Release Check & Release Wizard (version, snapshot, build, commit & push)",
+    "終端機即時輸出預覽": "Live Terminal Output Preview",
+    "待機": "Idle",
+    "已送出停止指令": "Stop signal sent",
+    "已手動停止": "Stopped by user",
+    "已就緒": "Ready",
+    "有錯誤項目": "Has Errors",
+    "尚有待處理項目": "Action Needed",
+    "待處理": "Pending",
+    "待更新": "Outdated",
+    "已通過": "Passed",
+    "略過": "Skipped",
+    "工作區乾淨": "Clean Tree",
+    "請先 Commit": "Commit First",
+    "已同步": "Synced",
+    "2. 更新版本快照": "2. Update Version Snapshot",
+    "3. 建置／驗證門檻（選用）": "3. Build / Verification Gate (Optional)",
+    "4. 檢視變更並 Commit": "4. Review Changes & Commit",
+    "5. 推送至遠端分支": "5. Push to Remote Branch",
+    "重新寫入快照": "Rewrite Snapshot",
+    "暫存全部並 Commit": "Stage All & Commit",
+    "Push 到遠端": "Push to Remote",
+    "輸入 Commit 訊息…": "Enter commit message...",
+    "目前為「正式待發佈」狀態": "Ready for public release (not hidden)",
+    "目前標記為「隱藏草稿（hidden: true）」，正式發版會略過 Release 與 Discord 推播": "Marked as hidden draft (hidden: true); GitHub Release and Discord push will be skipped",
+    "未設定版本追蹤項目（已略過）": "No tracked version items configured (skipped)",
+    "此專案未設定建置掛鉤（已略過）": "No build hooks configured for this repo (skipped)",
+    "尚未於本次精靈中執行建置／驗證": "Build / verification has not been run in this session yet",
+    "非 Git 儲存庫，略過 Commit": "Not a Git repository; commit skipped",
+    "目前目錄非 Git 儲存庫": "Current directory is not a Git repository",
+    "偵測到 Workflow 啟用 draft: true：Push 後會先建立 GitHub 草稿 Release，待手動改為正式發布才會推播 Discord。": "Workflow uses draft: true: pushing creates a GitHub Draft Release first; Discord notifies only when published.",
+    "複製目前 YAML": "Copy current YAML",
+    "最新日誌": "Latest log",
+    "尚未建立發版日誌": "No release log created yet",
+    "無 version.json（略過）": "No version.json (skipped)",
+    "與最新日誌不同步": "out of sync with latest log",
+    "已同步至": "synced to",
+    "目前為": "currently at",
+    "，落後於最新日誌": ", behind latest log",
+    "目前分支：": "Branch: ",
+    "遠端：": "Remote: ",
+    "領先": "Ahead by",
+    "個 commit": "commit(s)",
+    "已通過：": "Passed: ",
+    "失敗：": "Failed: ",
+    "產出快照與發版檢查": "Build Snapshot & Release Check",
+    "比對最新日誌與 Git Tag 同步 tools/tool_versions.json，並執行完整單元測試（含 SVG／i18n／UI 守衛）。": "Sync tools/tool_versions.json against latest log & Git tag and run the full unit test suite (including SVG, i18n, and UI guards).",
+    "產出快照＋單元測試": "Build Snapshot + Unit Tests",
+    "僅同步版本快照": "Sync Version Snapshot Only",
+    "掃描檔案：": "Scanned Files: ",
+    "漏譯項目：": "Missing: ",
+    "受影響檔案：": "Affected Files: ",
+    "正常檔案：": "Clean Files: ",
+    "來源檔案": "Source File",
+    "類型": "Kind",
+    "未翻譯字串": "Untranslated String",
+    "(預設)": "(Default)",
+    "產出快照＋單元測試 (預設)": "Build Snapshot + Unit Tests (Default)",
+    "選擇執行選項": "Select run option",
+    "已具備所需套件": "All required packages installed",
+    "安裝完成。": "Installation complete.",
+    "[完成] 套件安裝成功，即將關閉視窗並重新執行任務...": "[OK] Packages installed successfully; closing dialog and re-running task...",
+    "[本地已修改]": "[Locally modified]",
+    "確認套用勾選更新（自動備份）": "Apply Selected Updates (Auto-backup)",
+    "尚未建立 AZUSTOCK GitHub Actions Workflow，要從哪種範本快速開始？": "has no AZUSTOCK GitHub Actions workflow yet. Which template would you like to start with?",
+    "重新定位資料夾": "Relocate Folder",
+    "輸入正則樣式（例：^共\\s*(\\d+)\\s*筆$）": "Enter regex pattern (e.g. ^Total\\s*(\\d+)$)",
+    "輸入元件鍵名 (Key)": "Enter component key",
+    "輸入中文原文 / Key": "Enter Chinese source / key",
+    "輸入英文替換格式（例：Total $1）": "Enter English replacement (e.g. Total $1)",
+    "加入暫存（儲存時可比對差異）": "Stage change (diff on save)",
+    "(留空回退)": "(blank = fallback)",
+    "讀取設定失敗": "Failed to load settings",
+    "儲存失敗": "Save failed",
+    "偵測到 Workflow 啟用": "Detected workflow setting",
+    "：Push 後會先建立 GitHub 草稿 Release，待手動改為正式發布才會推播 Discord。": ": Pushing will create a GitHub Draft Release first; Discord will only be notified after you publish it.",
+    "尚有未提交變更，建議先完成第 4 步": "Uncommitted changes remain; complete Step 4 first",
+    "Commit 中": "Committing",
+    "Commit 完成": "Commit complete",
+    "Commit 失敗": "Commit failed",
+    "Push 中": "Pushing",
+    "Push 完成": "Push complete",
+    "Push 失敗": "Push failed",
+    "建置／驗證通過": "Build / verification passed",
+    "建置／驗證失敗": "Build / verification failed",
+    "刪除此鍵值": "Delete this key-value pair",
+    "發版前先執行 CI 驗證門檻（ci.yml）": "Run CI verification gate before release (ci.yml)",
+    "repository_dispatch 事件（選填，逗號分隔）": "repository_dispatch events (optional, comma-separated)",
+    "允許修改已存在的 Workflow": "Allow modifying existing workflows",
+    "與磁碟現有檔案完全一致，無須寫入。": "Identical to existing files on disk; nothing to write.",
+    "多庫同步總覽…": "Multi-Repo Drift Overview...",
+    "多庫同步與漂移總覽": "Multi-Repo Sync & Drift Overview",
+    "重新掃描": "Rescan",
+    "正在掃描所有已登記專案…": "Scanning all registered repositories...",
+    "尚未登記任何專案，請先於 Workflow Setup Wizard 開啟並套用專案。": "No repositories registered yet. Open and apply a project in Workflow Setup Wizard first.",
+    "找不到目錄": "Folder missing",
+    "未託管": "Unmanaged",
+    "無草稿": "No drafts",
+    "Node.js CI 檢查（Lint／測試／建置）": "Node.js CI checks (lint / test / build)",
+    "Dependabot 自動依賴更新（.github/dependabot.yml）": "Dependabot dependency updates (.github/dependabot.yml)",
+    "Node.js CI 檢查 (reusable-node-ci.yml)": "Node.js CI checks (reusable-node-ci.yml)",
+    "Dependabot 自動依賴更新 (.github/dependabot.yml)": "Dependabot dependency updates (.github/dependabot.yml)",
+    "套件管理器 (package_manager)": "Package manager (package_manager)",
+    "工作目錄 (working_directory)": "Working directory (working_directory)",
+    "自訂安裝指令（選填）": "Custom install command (optional)",
+    "lint_command（選填）": "lint_command (optional)",
+    "test_command（留空則略過）": "test_command (leave blank to skip)",
+    "build_command（選填）": "build_command (optional)",
+    "檢查週期 (schedule.interval)": "Check interval (schedule.interval)",
+    "weekly（每週）": "weekly",
+    "daily（每日）": "daily",
+    "monthly（每月）": "monthly",
+    "同時追蹤 pip 套件": "Also monitor pip packages",
+    "同時追蹤 npm 套件": "Also monitor npm packages",
+    "有差異": "Drift",
+    "落後": "Behind",
+    "受管專案": "Managed repos",
+    "Workflow 待同步": "Workflow drift",
+    "共用程式庫落後": "Shared lib behind",
+    "含草稿日誌": "With draft logs",
+    "開精靈": "Open Wizard",
+    "開共用庫": "Open Shared Lib",
+    "本機預跑 CI 檢查": "Run Local CI Dry-Run",
+    "依序執行文字編碼檢查、倉庫安全守衛與專案測試套件（即時輸出）": "Run text/encoding check, repo guard, and project tests sequentially with live output"
   },
   "zh_to_en_patterns": [
+    [
+      "^已更新版本快照至\\s+(.+)$",
+      "Updated version snapshot to $1"
+    ],
+    [
+      "^已同步\\s+version\\.json\\s+至\\s+(.+)$",
+      "Synced version.json to $1"
+    ],
+    [
+      "^已完成\\s+Commit\\s*(.*)$",
+      "Committed $1"
+    ],
+    [
+      "^已推送至\\s+(.+)$",
+      "Pushed to $1"
+    ],
+    [
+      "^發現新版本\\s+(.+?)（點擊查看）$",
+      "New version $1 available (click to view)"
+    ],
+    [
+      "^已更新\\s+(\\d+)\\s+個底座檔案至\\s*(.*)$",
+      "Updated $1 base file(s) to $2"
+    ],
     [
       "^已清理\\s*(\\d+)\\s*張圖片中繼資料（已備份至\\s*(.+?)）$",
       "Stripped metadata from $1 image(s) (backed up to $2)"
@@ -1632,6 +1825,10 @@
     [
       "^已將 (.+) 移出封存資料夾$",
       "Restored $1 from the archive"
+    ],
+    [
+      "^已更新共用底座 tools/_azu_base/ 至\\s*(.+?)（套用\\s*(\\d+)\\s*檔）$",
+      "Updated shared base tools/_azu_base/ to $1 ($2 file(s) applied)"
     ],
     [
       "^已更新共用底座 tools/_azu_base/ 至 (.+)$",
@@ -2680,6 +2877,58 @@
     [
       "^共 (\\d+) 行，顯示前 (\\d+) 行$",
       "Total $1 line(s), showing first $2"
+    ],
+    [
+      "^有\\s+(\\d+)\\s+個已追蹤工具／指南自上次發版後有尚未發版的本機變更$",
+      "$1 tracked tool/guide item(s) have unreleased local changes since the last release"
+    ],
+    [
+      "^同步\\s+version\\.json\\s+至\\s+(.+)$",
+      "Sync version.json to $1"
+    ],
+    [
+      "^立即更新快照至\\s+(.+)$",
+      "Update snapshot to $1"
+    ],
+    [
+      "^(\\d+)\\s+筆未提交$",
+      "$1 uncommitted"
+    ],
+    [
+      "^檢視未提交檔案清單（(\\d+)\\s+筆）$",
+      "Review uncommitted files ($1)"
+    ],
+    [
+      "^待推送\\s+(\\d+)\\s+筆$",
+      "$1 to push"
+    ],
+    [
+      "^仍缺\\s*(.+)$",
+      "Missing $1"
+    ],
+    [
+      "^（已一併比對\\s*(.+?)\\s*缺少的依賴）$",
+      "(Also checked missing dependencies from $1)"
+    ],
+    [
+      "^\\((\\d+)\\s*檔\\s*\\+(\\d+)/-(\\d+)\\)$",
+      "($1 files +$2/-$3)"
+    ],
+    [
+      "^有修改 / 待同步\\s*(.+)$",
+      "Modified / pending sync $1"
+    ],
+    [
+      "^輸入目標譯文 \\((.+?)\\)，留空將依 EN → ZH → JA 回退$",
+      "Enter target translation ($1); leave blank to fall back EN → ZH → JA"
+    ],
+    [
+      "^已開始下載\\s*(.+?)（(\\d+)\\s*×\\s*(\\d+)\\s*px，([0-9.]+)\\s*MiB）。(.*)$",
+      "Download started: $1 ($2 × $3 px, $4 MiB). $5"
+    ],
+    [
+      "^依標準順序插入或跳轉至 ## (.+?) 小節$",
+      "Insert or jump to ## $1 section in standard order"
     ]
   ],
   "shared_ui_ja": {
@@ -2712,7 +2961,18 @@
     "closeToolTitle": "このツールタブを閉じる（Hub は終了しません）",
     "toggleTheme": "テーマ切替",
     "expandTextarea": "テキスト欄を展開",
-    "collapseTextarea": "テキスト欄を折りたたむ"
+    "collapseTextarea": "テキスト欄を折りたたむ",
+    "diffModeUnified": "ユニファイド",
+    "diffModeSplit": "左右比較",
+    "diffPrevChange": "前の変更",
+    "diffNextChange": "次の変更",
+    "diffDiscardChanges": "変更を破棄",
+    "diffRestoreChanges": "変更を復元",
+    "status_unapplied": "未適用",
+    "status_discarded": "破棄済み",
+    "diffUnappliedBanner": "既存ファイルです。下の「既存のワークフローの変更を許可する」にチェックを入れると適用されます。",
+    "diffDiscardedBanner": "変更を破棄しました。このファイルは書き込まれず、バックアップも作成されません。",
+    "diffRevertBlock": "このブロックを元に戻す"
   },
   "wizard_messages": {
     "zh-TW": {

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import fnmatch
 import hashlib
+from datetime import datetime, timezone
 import json
 import os
 import re
@@ -96,10 +97,35 @@ def get_build_job_status(job_id: str) -> dict:
             'label': job['label'],
             'mode': job['mode'],
             'returncode': job['returncode'],
+            'cancelled': bool(job.get('cancelled')),
             'duration_sec': elapsed,
             'command': job['command'],
             'output': ''.join(job['chunks'])[-48000:],
         }
+
+
+def cancel_build_job(job_id: str) -> dict:
+    jid = str(job_id or '').strip()
+    proc = None
+    with _BUILD_JOBS_LOCK:
+        job = _BUILD_JOBS.get(jid)
+        if job is None:
+            raise FileNotFoundError(f'Build job not found: {jid}')
+        if job.get('done'):
+            return {'ok': True, 'job_id': jid, 'already_done': True, 'cancelled': bool(job.get('cancelled'))}
+        job['cancelled'] = True
+        proc = job.get('proc')
+        job['chunks'].append('\n[CANCELLED] Build stopped by user.\n')
+    if proc is not None:
+        try:
+            proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        except OSError:
+            pass
+    return {'ok': True, 'job_id': jid, 'cancelled': True}
 
 
 def _prune_build_jobs() -> None:
@@ -242,6 +268,22 @@ def _run_git(root_dir: Path, args: list[str]) -> str | None:
         return None
 
 
+def _run_git_full(root_dir: Path, args: list[str], *, timeout: int = 30) -> tuple[int, str, str]:
+    try:
+        res = subprocess.run(
+            ['git', '-c', 'core.quotepath=false', *args],
+            cwd=str(root_dir),
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=timeout,
+        )
+        return int(res.returncode), (res.stdout or ''), (res.stderr or '')
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 1, '', str(exc)
+
+
 def preview_discord_embed(markdown: str, version: str = '', repo_name: str = '', detail: dict | None = None) -> dict:
     palette = load_discord_tag_palette()
     tag = str((detail or {}).get('status') or '').strip().upper()
@@ -293,6 +335,75 @@ def preview_discord_embed(markdown: str, version: str = '', repo_name: str = '',
         'title': f'{repo_name or "Project"} {version}'.strip(),
         'mode': mode,
     }
+
+
+
+
+_SECRET_REF_RE = re.compile(r"\$\{\{\s*secrets\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
+
+
+def audit_workflow_secrets(root_dir: Path, *, check_gh: bool = True, stale_days: int = 300) -> dict:
+    """Scan .github/workflows/*.yml for secret refs and optionally verify them via gh CLI."""
+    wf_dir = Path(root_dir) / ".github" / "workflows"
+    required_set: set[str] = set()
+    if wf_dir.is_dir():
+        for wf in sorted(wf_dir.glob("*.yml")):
+            if wf.name.startswith("reusable-"):
+                continue
+            try:
+                txt = wf.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            for name in _SECRET_REF_RE.findall(txt):
+                if name != "GITHUB_TOKEN":
+                    required_set.add(name)
+    required = sorted(required_set)
+    result = {
+        "required": required,
+        "configured": [],
+        "missing": [],
+        "stale": [],
+        "gh_available": False,
+    }
+    if not required or not check_gh or not shutil.which("gh"):
+        return result
+    try:
+        proc = subprocess.run(
+            ["gh", "secret", "list", "--json", "name,updatedAt"],
+            cwd=str(root_dir),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=6,
+            check=False,
+        )
+        if proc.returncode != 0:
+            return result
+        items = json.loads(proc.stdout or "[]")
+        if not isinstance(items, list):
+            return result
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return result
+
+    result["gh_available"] = True
+    by_name = {str(it.get("name") or ""): str(it.get("updatedAt") or "") for it in items if isinstance(it, dict)}
+    now_dt = datetime.now(timezone.utc)
+    for name in required:
+        if name not in by_name:
+            result["missing"].append(name)
+            continue
+        result["configured"].append(name)
+        raw_ts = by_name[name]
+        if raw_ts:
+            try:
+                upd_dt = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
+                age_days = (now_dt - upd_dt).days
+                if age_days >= stale_days:
+                    result["stale"].append({"name": name, "age_days": age_days})
+            except ValueError:
+                pass
+    return result
 
 
 def project_config_slug(root_dir: Path) -> str:
@@ -772,10 +883,8 @@ class VersionLogEngine:
 
         for entry in raw_actions:
             _add(entry, 'extensions')
-        if out:
-            return out
         hub_cfg_path = self.root / 'tools' / 'hub_config.json'
-        if hub_cfg_path.is_file():
+        if not out and hub_cfg_path.is_file():
             try:
                 hub_raw = json.loads(hub_cfg_path.read_text(encoding='utf-8-sig'))
             except (OSError, ValueError):
@@ -783,6 +892,18 @@ class VersionLogEngine:
             for task in (hub_raw.get('tasks') or []):
                 if isinstance(task, dict) and (task.get('vls_expose') is True or str(task.get('id') or '').strip() == 'build'):
                     _add(task, 'hub_config')
+        ci_script = Path(__file__).resolve().parents[1] / 'local_ci_check.py'
+        if 'local_ci_dry_run' not in seen and ci_script.is_file():
+            out.append({
+                'id': 'local_ci_dry_run',
+                'label': '本機預跑 CI 檢查',
+                'description': '依序執行文字編碼檢查、倉庫安全守衛與專案測試套件（即時輸出）',
+                'cmd': [str(ci_script), str(self.root)],
+                'source': 'builtin',
+                'env_key': '',
+                'default_mode': '',
+                'modes': [],
+            })
         return out
 
     def _prepare_build_action(self, action_id: str, mode: str) -> tuple[dict, str, list[str], dict]:
@@ -819,6 +940,8 @@ class VersionLogEngine:
             'duration_sec': 0.0,
             'command': cmd_str,
             'chunks': [],
+            'cancelled': False,
+            'proc': None,
         }
         with _BUILD_JOBS_LOCK:
             _prune_build_jobs()
@@ -841,6 +964,8 @@ class VersionLogEngine:
                     errors='replace',
                     bufsize=1,
                 )
+                with _BUILD_JOBS_LOCK:
+                    job['proc'] = proc
                 def _on_timeout() -> None:
                     timed_out.set()
                     try:
@@ -873,8 +998,11 @@ class VersionLogEngine:
                         pass
                 clear_version_cache()
                 with _BUILD_JOBS_LOCK:
+                    if job.get('cancelled') and rc == 0:
+                        rc = 130
+                    job['proc'] = None
                     job['returncode'] = rc
-                    job['ok'] = rc == 0
+                    job['ok'] = (rc == 0) and (not job.get('cancelled'))
                     job['duration_sec'] = round(time.monotonic() - job['t0'], 2)
                     job['done'] = True
 
@@ -925,10 +1053,79 @@ class VersionLogEngine:
         }
 
 
+    def _detect_draft_release_hint(self) -> bool | None:
+        wf_dir = self.root / '.github' / 'workflows'
+        if not wf_dir.is_dir():
+            return None
+        for p in sorted(wf_dir.glob('*.yml')) + sorted(wf_dir.glob('*.yaml')):
+            try:
+                txt = p.read_text(encoding='utf-8', errors='replace')
+            except OSError:
+                continue
+            if 'reusable-log-release' in txt:
+                if re.search(r'^\s*draft:\s*true\b', txt, re.M):
+                    return True
+                if re.search(r'^\s*draft:\s*false\b', txt, re.M):
+                    return False
+        return None
+
+    def _build_preflight_summary(
+        self,
+        st: dict,
+        cfg: dict,
+        latest_log: str,
+        site_ver: str,
+        snap_tag: str,
+        snap_synced: bool,
+        dirty_lines: list[str],
+        latest_detail: dict,
+    ) -> dict:
+        branch = (_run_git(self.root, ['rev-parse', '--abbrev-ref', 'HEAD']) or '').strip() if st['in_git'] else ''
+        upstream = (_run_git(self.root, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']) or '').strip() if st['in_git'] else ''
+        ahead_count = 0
+        if st['in_git'] and upstream:
+            cnt_txt = (_run_git(self.root, ['rev-list', '--count', f'{upstream}..HEAD']) or '').strip()
+            ahead_count = int(cnt_txt) if cnt_txt.isdigit() else 0
+        dirty_files = [
+            {'status': (ln[:2].strip() or 'M'), 'path': ln[3:].strip()}
+            for ln in dirty_lines[:200]
+        ]
+        desc = str(latest_detail.get('description') or '').strip()
+        suggested_msg = f'chore(release): {latest_log}' if latest_log else 'chore: update release logs'
+        if desc and latest_log:
+            suggested_msg = f'{suggested_msg} - {desc}'
+        has_vjson = (self.root / 'version.json').is_file()
+        ver_synced = (not latest_log or not site_ver) or (latest_log.lstrip('vVuU') == site_ver.lstrip('vVuU'))
+        return {
+            'latest_log': latest_log,
+            'site_version': site_ver,
+            'has_version_json': has_vjson,
+            'version_synced': ver_synced,
+            'latest_hidden': bool(latest_detail.get('hidden')),
+            'latest_description': desc,
+            'snapshot_file': str(cfg.get('snapshot_file') or DEFAULT_SNAPSHOT_REL),
+            'snapshot_tag': snap_tag,
+            'snapshot_synced': snap_synced,
+            'has_items': bool(st.get('items')),
+            'in_git': bool(st['in_git']),
+            'branch': branch,
+            'upstream': upstream,
+            'ahead_count': ahead_count,
+            'dirty_count': len(dirty_lines),
+            'dirty_files': dirty_files,
+            'suggested_commit_msg': suggested_msg,
+            'build_actions': [
+                {'id': a.get('id'), 'label': a.get('label'), 'modes': a.get('modes') or []}
+                for a in self.list_build_actions(cfg)
+            ],
+            'draft_release_hint': self._detect_draft_release_hint(),
+        }
+
     def preflight_check(self) -> dict:
         st = self.resolve_all()
         cfg = st['config']
         checks: list[dict] = []
+        dirty_lines: list[str] = []
 
         # 1. Working tree cleanliness
         if st['in_git']:
@@ -950,24 +1147,31 @@ class VersionLogEngine:
 
         # 3. Snapshot freshness
         snap_path = self.root / str(cfg.get('snapshot_file') or DEFAULT_SNAPSHOT_REL)
+        snap_tag = ''
+        snap_synced = True
         if st.get('items'):
             if not snap_path.is_file():
+                snap_synced = False
                 checks.append({'level': 'warn', 'title': 'Version snapshot not generated yet', 'detail': f'Generate {snap_path.relative_to(self.root).as_posix()} before release'})
             else:
                 try:
                     snap_data = json.loads(snap_path.read_text(encoding='utf-8-sig'))
                     snap_tag = str(snap_data.get('release_tag') or snap_data.get('site_version') or '')
                     if latest_log and snap_tag != latest_log:
+                        snap_synced = False
                         checks.append({'level': 'warn', 'title': 'Version snapshot behind latest log', 'detail': f'snapshot={snap_tag or "-"}, latest_log={latest_log}'})
                     else:
                         checks.append({'level': 'ok', 'title': 'Version snapshot in sync', 'detail': snap_tag or 'OK'})
                 except (OSError, ValueError):
+                    snap_synced = False
                     checks.append({'level': 'error', 'title': 'Version snapshot JSON is invalid', 'detail': str(snap_path.name)})
 
-        # 4. Latest log [TAG] validity
+        # 4. Latest log [TAG] validity & draft status
+        latest_detail: dict = {}
         if latest_log:
             try:
                 log_data = self.read_log(latest_log)
+                latest_detail = dict(log_data.get('detail') or {})
                 tag = (log_data.get('discord_preview') or {}).get('tag') or ''
                 palette = load_discord_tag_palette()
                 if tag in palette:
@@ -982,9 +1186,91 @@ class VersionLogEngine:
         if missing_items:
             checks.append({'level': 'error', 'title': 'Tracked item path missing', 'detail': ', '.join(missing_items)})
 
+        # 6. GitHub Actions Secrets & PAT expiry check
+        sec_audit = audit_workflow_secrets(self.root)
+        if sec_audit['required']:
+            if sec_audit['gh_available']:
+                if sec_audit['missing']:
+                    checks.append({'level': 'warn', 'title': 'Missing GitHub Actions secret(s)', 'detail': ', '.join(sec_audit['missing'])})
+                elif sec_audit['stale']:
+                    stale_txt = ', '.join(f"{s['name']} ({s['age_days']}d)" for s in sec_audit['stale'])
+                    checks.append({'level': 'warn', 'title': 'GitHub secret(s) nearing PAT expiry (>300d)', 'detail': stale_txt})
+                else:
+                    checks.append({'level': 'ok', 'title': 'GitHub Actions secrets verified', 'detail': ', '.join(sec_audit['configured'])})
+            else:
+                checks.append({'level': 'ok', 'title': 'Required workflow secrets detected', 'detail': ', '.join(sec_audit['required'])})
+
         has_err = any(c['level'] == 'error' for c in checks)
         has_warn = any(c['level'] == 'warn' for c in checks)
-        return {'ok': not has_err, 'status': 'error' if has_err else ('warn' if has_warn else 'ok'), 'checks': checks}
+        summary = self._build_preflight_summary(
+            st, cfg, latest_log, site_ver, snap_tag, snap_synced, dirty_lines, latest_detail,
+        )
+        return {
+            'ok': not has_err,
+            'status': 'error' if has_err else ('warn' if has_warn else 'ok'),
+            'checks': checks,
+            'summary': summary,
+            'secrets_audit': sec_audit,
+        }
+
+    def unhide_latest_log(self, version: str = '') -> dict:
+        st = self.resolve_all()
+        target = str(version or st.get('latest_log_version') or '').strip()
+        if not target:
+            raise ValueError('No release log found')
+        log_data = self.read_log(target)
+        detail = dict(log_data.get('detail') or {})
+        detail['hidden'] = False
+        self.save_log(target, str(log_data.get('markdown') or ''), detail)
+        return {'ok': True, 'version': target, 'preflight': self.preflight_check()}
+
+    def sync_site_version(self, version: str = '') -> dict:
+        st = self.resolve_all()
+        target = str(version or st.get('latest_log_version') or '').strip()
+        if not target:
+            raise ValueError('No target version available')
+        vf = self.root / 'version.json'
+        if not vf.is_file():
+            raise FileNotFoundError('version.json not found')
+        data = json.loads(vf.read_text(encoding='utf-8-sig'))
+        if not isinstance(data, dict):
+            raise ValueError('version.json must be a JSON object')
+        data['version'] = target
+        vf.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        return {'ok': True, 'version': target, 'preflight': self.preflight_check()}
+
+    def git_commit_all(self, message: str) -> dict:
+        msg = str(message or '').strip()
+        if not msg:
+            raise ValueError('Commit message is required')
+        rc_add, out_add, err_add = _run_git_full(self.root, ['add', '-A'], timeout=30)
+        if rc_add != 0:
+            return {'ok': False, 'stdout': out_add, 'stderr': err_add or 'git add failed', 'preflight': self.preflight_check()}
+        rc, out, err = _run_git_full(self.root, ['commit', '-m', msg], timeout=30)
+        commit_hash = (_run_git(self.root, ['rev-parse', '--short', 'HEAD']) or '').strip() if rc == 0 else ''
+        return {
+            'ok': rc == 0,
+            'commit_hash': commit_hash,
+            'stdout': out.strip(),
+            'stderr': err.strip(),
+            'preflight': self.preflight_check(),
+        }
+
+    def git_push_current(self) -> dict:
+        branch = (_run_git(self.root, ['rev-parse', '--abbrev-ref', 'HEAD']) or '').strip()
+        if not branch or branch == 'HEAD':
+            raise ValueError('Cannot push from detached HEAD')
+        upstream = (_run_git(self.root, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']) or '').strip()
+        args = ['push'] if upstream else ['push', '-u', 'origin', branch]
+        rc, out, err = _run_git_full(self.root, args, timeout=60)
+        return {
+            'ok': rc == 0,
+            'branch': branch,
+            'upstream': upstream or f'origin/{branch}',
+            'stdout': out.strip(),
+            'stderr': err.strip(),
+            'preflight': self.preflight_check(),
+        }
 
     def write_snapshot(self, *, release_tag: str = '', _state: dict | None = None) -> dict:
         state = _state if _state is not None else self.resolve_all()

@@ -1201,20 +1201,18 @@ def _iter_valid_repos(repos: list[dict]):
 def check_all_projects(repos: list[dict], *, wf_root: Path = WF_ROOT) -> dict:
     """Batch-check Shared Library status across tracked repos (respecting each repo's mode/packs/path_map)."""
     root = Path(wf_root).resolve()
-    rows: list[dict] = []
-    outdated_count = 0
-    for rname, tdir, tp in _iter_valid_repos(repos):
+    items = list(_iter_valid_repos(repos))
+
+    def _inspect_one(item: tuple[str, str, Path]) -> dict:
+        rname, tdir, tp = item
         if not tp.is_dir():
-            rows.append({
+            return {
                 "repo_name": rname, "target_dir": tdir, "exists": False,
                 "mode": "missing", "outdated": False, "changed_count": 0,
                 "current_version": "", "locally_modified": [],
-            })
-            continue
+            }
         info = inspect_project(tp, wf_root=root)
-        if info["outdated"]:
-            outdated_count += 1
-        rows.append({
+        return {
             "repo_name": rname,
             "target_dir": info["target_dir"],
             "exists": True,
@@ -1225,7 +1223,14 @@ def check_all_projects(repos: list[dict], *, wf_root: Path = WF_ROOT) -> dict:
             "packs": info["packs"],
             "modules": info["modules"],
             "locally_modified": info["locally_modified"],
-        })
+        }
+
+    try:
+        from tools import tool_runtime
+        rows = tool_runtime.parallel_map(_inspect_one, items, threshold=2, max_workers=8)
+    except Exception:
+        rows = [_inspect_one(it) for it in items]
+    outdated_count = sum(1 for r in rows if r.get("outdated"))
     return {
         "ok": True,
         "latest_version": get_latest_library_version(root),
