@@ -1,0 +1,152 @@
+name: Reusable Node.js CI
+
+on:
+  workflow_call:
+    inputs:
+      node_version:
+        description: "Node.js version"
+        type: string
+        default: "22"
+      package_manager:
+        description: "Package manager: npm, pnpm, or yarn"
+        type: string
+        default: "npm"
+      working_directory:
+        description: "Directory containing package.json"
+        type: string
+        default: "."
+      install_command:
+        description: "Optional custom install command (auto-detected from package_manager if blank)"
+        type: string
+        default: ""
+      lint_command:
+        description: "Optional lint/typecheck command (e.g. npm run lint)"
+        type: string
+        default: ""
+      test_command:
+        description: "Test command (leave blank to skip)"
+        type: string
+        default: "npm test"
+      build_command:
+        description: "Optional build verification command (e.g. npm run build)"
+        type: string
+        default: ""
+      check_text_encoding:
+        description: "Run shared text/encoding/newline inspector"
+        type: boolean
+        default: true
+      strict_text_warnings:
+        description: "Fail text_inspector on warnings as well as errors"
+        type: boolean
+        default: false
+      check_repo_guard:
+        description: "Run shared repository guard (backups/secrets/_ori)"
+        type: boolean
+        default: true
+      forbid_ori:
+        description: "Fail repo_guard if *_ori.* files are tracked"
+        type: boolean
+        default: false
+      forbid_patterns:
+        description: "Comma/newline-separated extra forbidden path patterns for repo_guard"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        if: inputs.package_manager == 'pnpm'
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+          cache: ${{ inputs.package_manager }}
+
+      - name: Set up Python for shared inspectors
+        if: inputs.check_text_encoding || inputs.check_repo_guard
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Checkout shared inspector tools
+        if: inputs.check_text_encoding || inputs.check_repo_guard
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .azu-shared-workflows
+          sparse-checkout: tools
+          persist-credentials: false
+
+      - name: Run shared inspection gates
+        if: inputs.check_text_encoding || inputs.check_repo_guard
+        env:
+          CHECK_TEXT: ${{ inputs.check_text_encoding }}
+          STRICT_WARN: ${{ inputs.strict_text_warnings }}
+          CHECK_GUARD: ${{ inputs.check_repo_guard }}
+          FORBID_ORI: ${{ inputs.forbid_ori }}
+          FORBID_PATTERNS: ${{ inputs.forbid_patterns }}
+        run: |
+          if [ "${CHECK_TEXT}" = "true" ]; then
+            if [ "${STRICT_WARN}" = "true" ]; then
+              python .azu-shared-workflows/tools/text_inspector.py . --strict-warn
+            else
+              python .azu-shared-workflows/tools/text_inspector.py .
+            fi
+          fi
+          if [ "${CHECK_GUARD}" = "true" ]; then
+            guard_args=(.)
+            if [ "${FORBID_ORI}" = "true" ]; then guard_args+=(--forbid-ori); fi
+            if [ -n "${FORBID_PATTERNS}" ]; then guard_args+=(--forbid-pattern "${FORBID_PATTERNS}"); fi
+            python .azu-shared-workflows/tools/repo_guard.py "${guard_args[@]}"
+          fi
+
+      - name: Clean up shared tools checkout
+        if: always() && (inputs.check_text_encoding || inputs.check_repo_guard)
+        run: rm -rf .azu-shared-workflows
+
+      - name: Install dependencies
+        working-directory: ${{ inputs.working_directory }}
+        env:
+          PM: ${{ inputs.package_manager }}
+          CUSTOM_INSTALL: ${{ inputs.install_command }}
+        run: |
+          if [ -n "${CUSTOM_INSTALL}" ]; then
+            eval "${CUSTOM_INSTALL}"
+          elif [ "${PM}" = "pnpm" ]; then
+            pnpm install --frozen-lockfile || pnpm install
+          elif [ "${PM}" = "yarn" ]; then
+            yarn install --frozen-lockfile || yarn install
+          elif [ -f package-lock.json ]; then
+            npm ci
+          elif [ -f package.json ]; then
+            npm install
+          fi
+
+      - name: Run lint
+        if: inputs.lint_command != ''
+        working-directory: ${{ inputs.working_directory }}
+        run: ${{ inputs.lint_command }}
+
+      - name: Run tests
+        if: inputs.test_command != ''
+        working-directory: ${{ inputs.working_directory }}
+        run: ${{ inputs.test_command }}
+
+      - name: Run build
+        if: inputs.build_command != ''
+        working-directory: ${{ inputs.working_directory }}
+        run: ${{ inputs.build_command }}

@@ -62,6 +62,20 @@ on:
         required: false
         type: boolean
         default: false
+      dispatch_repo:
+        description: "Optional target repo (owner/repo) to notify via repository_dispatch after creating a release"
+        required: false
+        type: string
+        default: ""
+      dispatch_event_type:
+        description: "repository_dispatch event_type sent to dispatch_repo"
+        required: false
+        type: string
+        default: "sync-github-metadata"
+    secrets:
+      dispatch_token:
+        description: "Fine-grained PAT with Contents: Write on dispatch_repo (required when dispatch_repo is set)"
+        required: false
     outputs:
       tag:
         description: "Resolved release tag"
@@ -243,3 +257,17 @@ jobs:
           if [ "${#files[@]}" -gt 0 ]; then
             gh release upload "$TAG" "${files[@]}" --clobber
           fi
+
+      - name: Notify target repository via repository_dispatch
+        if: >-
+          steps.create.outputs.created == 'true' &&
+          inputs.draft != true &&
+          inputs.dispatch_repo != '' &&
+          inputs.dispatch_repo != github.repository
+        env:
+          GH_TOKEN: ${{ secrets.dispatch_token }}
+          DISPATCH_REPO: ${{ inputs.dispatch_repo }}
+          DISPATCH_EVENT: ${{ inputs.dispatch_event_type }}
+          SOURCE_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ steps.resolve.outputs.tag }}
+        run: python shared-workflows/scripts/notify_dispatch.py

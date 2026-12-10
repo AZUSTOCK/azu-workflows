@@ -26,7 +26,7 @@ def main(argv=None) -> int:
         default_port=args.port,
         include_base_css=False,
         argv=["--no-open"] if args.no_open else [],
-        guide_path=TOOLS_DIR / "GUIDE.md",
+        guide_path=TOOLS_DIR / "guides" / "image_tool.md",
         version_targets={"tool": ["tools/image_tool.py", "tools/image_tool.html"]},
     )
 

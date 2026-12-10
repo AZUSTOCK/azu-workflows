@@ -48,14 +48,28 @@ class WebpAndImageToolTests(unittest.TestCase):
             parsed = json.loads(buf.getvalue())
             self.assertEqual(parsed["summary"]["total"], 3)
 
-            # Ancestor directory containing "_ori" must NOT skip images inside target root
+            # Ancestor directory containing "_ori" must NOT skip images inside target root;
+            # "_ori" matching uses path_utils.is_ori_stem (protects _ORI, avoids false positives on origin/original)
             ori_parent = root / "my_origin_project"
             (ori_parent / "sub_ori").mkdir(parents=True)
+            (ori_parent / "art_origin").mkdir(parents=True)
             (ori_parent / "ok.png").write_bytes(b"png")
+            (ori_parent / "sketch_original.png").write_bytes(b"png")
+            (ori_parent / "upper_ORI.png").write_bytes(b"png")
+            (ori_parent / "art_origin" / "cover.png").write_bytes(b"png")
             (ori_parent / "sub_ori" / "protected.png").write_bytes(b"png")
             res_anc = webp_converter.scan_images(str(ori_parent))
             anc_map = {it["rel_path"]: it["status"] for it in res_anc["items"]}
-            self.assertEqual(anc_map, {"ok.png": "pending", "sub_ori/protected.png": "ignored"})
+            self.assertEqual(
+                anc_map,
+                {
+                    "ok.png": "pending",
+                    "sketch_original.png": "pending",
+                    "upper_ORI.png": "ignored",
+                    "art_origin/cover.png": "pending",
+                    "sub_ori/protected.png": "ignored",
+                },
+            )
 
     def test_convert_directory_and_thumbnail_with_pillow_or_graceful_error(self):
         with tempfile.TemporaryDirectory() as td:

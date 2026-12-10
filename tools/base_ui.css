@@ -234,6 +234,7 @@
 
 @layer azu.base {
   * { box-sizing: border-box; }
+  html { scrollbar-gutter: stable; }
   html, body {
     margin: 0;
     min-height: 100%;
@@ -486,18 +487,31 @@
   }
   :is(.azu-md, .guide-body, .guide-content, .md-preview) table {
     width: 100%;
-    border-collapse: collapse;
+    border-collapse: separate;
+    border-spacing: 0;
     margin: 12px 0;
     font-size: 12.5px;
   }
   :is(.azu-md, .guide-body, .guide-content, .md-preview) th,
   :is(.azu-md, .guide-body, .guide-content, .md-preview) td {
-    border: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
     padding: 7px 10px;
     text-align: left;
     vertical-align: top;
   }
+  :is(.azu-md, .guide-body, .guide-content, .md-preview) :is(th, td):first-child {
+    border-left: 1px solid var(--border);
+  }
+  :is(.azu-md, .guide-body, .guide-content, .md-preview) thead tr:first-child th,
+  :is(.azu-md, .guide-body, .guide-content, .md-preview) table > tr:first-child > :is(th, td),
+  :is(.azu-md, .guide-body, .guide-content, .md-preview) table > tbody:first-child > tr:first-child > :is(th, td) {
+    border-top: 1px solid var(--border);
+  }
   :is(.azu-md, .guide-body, .guide-content, .md-preview) th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
     background: var(--panel-2);
     font-weight: 600;
     color: var(--text);
@@ -880,6 +894,11 @@
     gap: 2px;
   }
   .azu-menu-pop.left { left: 0; right: auto; }
+  .azu-menu-pop.azu-menu-fixed {
+    position: fixed;
+    z-index: var(--z-pop, 400);
+    margin: 0;
+  }
   .azu-menu-wrap.open .azu-menu-pop { display: flex; }
   .azu-menu-pop > .azu-btn,
   .azu-menu-pop > .btn,
@@ -1126,7 +1145,7 @@
     margin-top: 10px;
   }
   .azu-table-wrap.expanded { max-height: none; overflow-y: visible; }
-  .azu-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .azu-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
   .azu-table th, .azu-table td {
     padding: 7px 9px;
     border-bottom: 1px solid var(--border);
@@ -1171,7 +1190,15 @@
     padding: 20px;
     z-index: var(--z-modal);
   }
-  .azu-modal-backdrop.open, .azu-modal-backdrop.show, .guide-backdrop.open { display: flex; }
+  .azu-modal-backdrop.open, .azu-modal-backdrop.show, .guide-backdrop.open {
+    display: flex;
+    overscroll-behavior: contain;
+  }
+  dialog[open] { overscroll-behavior: contain; }
+  :is(html, body):has(dialog[open], .azu-modal-backdrop.open, .azu-modal-backdrop.show, .guide-backdrop.open, .modal-backdrop.open, .modal-backdrop.show, .azu-diff-backdrop.open, .azu-diff-modal-backdrop.open, .cmd-palette-backdrop.open) {
+    overflow: hidden !important;
+    overscroll-behavior: none;
+  }
   .azu-modal, .guide-modal {
     width: min(780px, 96vw);
     max-height: 86vh;
@@ -1247,9 +1274,14 @@
     flex: 1 1 0;
     min-width: 0;
     min-height: 0;
-    padding: 20px 26px 36px;
+    padding: 0 26px 36px;
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+  .azu-modal-body::before, .guide-body::before {
+    content: "";
+    display: block;
+    height: 20px;
   }
   @media (max-width: 760px) {
     .guide-shell, .guide-modal-body { flex-direction: column; }
@@ -1260,7 +1292,9 @@
       border-bottom: 1px solid var(--border);
       padding: 8px 10px;
     }
-    .azu-modal-body, .guide-body { padding: 14px 16px 26px; }
+    .azu-modal-body, .guide-body { padding: 0 16px 26px; }
+    .azu-modal-body::before, .guide-body::before { height: 14px; }
+  }
   .azu-modal-sub { margin-top: 3px; font-size: 12px; color: var(--muted); }
   .azu-modal-foot {
     flex: 0 0 auto;
@@ -1272,7 +1306,6 @@
     padding: 12px 16px;
     border-top: 1px solid var(--border);
     background: var(--nav-bg, var(--panel-2));
-  }
   }
 
   /* 16. Feedback, Banners, Empty States, Loading & Toast */
@@ -1513,20 +1546,51 @@
   body.azu-embedded .azu-hide-embedded { display: none !important; }
 
   /* 18. Textarea Expand / Collapse Toggle */
-  .azu-ta-wrap { position: relative; width: 100%; display: block; }
-  .azu-ta-wrap > textarea { width: 100%; box-sizing: border-box; }
-  .azu-ta-toggle-btn {
-    position: absolute;
-    top: 8px;
-    right: 20px;
+  .azu-ta-wrap {
+    position: relative;
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .azu-ta-wrap > textarea,
+  .azu-ta-wrap > pre.code {
+    grid-area: 1 / 1;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+  .azu-code-corner-actions {
+    grid-area: 1 / 1;
+    align-self: start;
+    justify-self: end;
+    position: sticky;
+    top: var(--azu-ta-sticky-top, 0px);
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 6px;
+  }
+  .azu-code-corner-actions > .azu-ta-toggle-btn {
+    position: static;
+    margin: 0;
+  }
+    .azu-ta-toggle-btn {
+    grid-area: 1 / 1;
+    align-self: start;
+    justify-self: end;
+    position: sticky;
+    top: var(--azu-ta-sticky-top, 0px);
     z-index: 6;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 28px;
     height: 28px;
+    margin: 0;
     padding: 0;
-    border-radius: 7px;
+    box-sizing: border-box;
+    border-radius: 0 7px 0 7px;
     border: 1px solid rgba(148, 163, 184, 0.30);
     background: rgba(15, 23, 42, 0.78);
     color: var(--text-soft, #94a3b8);

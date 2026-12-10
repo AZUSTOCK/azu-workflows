@@ -182,6 +182,38 @@ def send_safe_image(handler, data: bytes, content_type: str, *, is_svg: bool = F
     send_bytes(handler, data, content_type, nosniff=True, extra_headers=extra)
 
 
+def resolve_tool_guide_path(
+    wf_root: Path,
+    ref: str = "",
+    tool_hint: str = "",
+    default_path: Path | None = None,
+) -> Path:
+    """Resolve per-tool guide Markdown path from explicit tool query or Referer URL."""
+    hint = f"{tool_hint} {ref}".lower()
+    tools_dir = wf_root / "tools"
+    guides_dir = tools_dir / "guides"
+    if tool_hint.strip().lower() == "hub":
+        return tools_dir / "GUIDE.md"
+    mapping = (
+        ("version-log", wf_root / "scripts" / "version_log_studio" / "GUIDE.md"),
+        ("embed-studio", guides_dir / "embed_studio.md"),
+        ("i18n-studio", tools_dir / "I18N_GUIDE.md"),
+        ("wizard", guides_dir / "init_workflow.md"),
+        ("init-workflow", guides_dir / "init_workflow.md"),
+        ("exif", guides_dir / "exif_inspector.md"),
+        ("text-inspector", guides_dir / "text_inspector.md"),
+        ("image-tool", guides_dir / "image_tool.md"),
+        ("webp", guides_dir / "webp_converter.md"),
+        ("repo-guard", guides_dir / "repo_guard.md"),
+    )
+    for token, cand in mapping:
+        if token in hint and cand.is_file():
+            return cand
+    if default_path is not None and default_path.is_file():
+        return default_path
+    return tools_dir / "GUIDE.md"
+
+
 def resolve_localized_guide(guide_path: Path | None, lang: str = "") -> Path | None:
     """Resolve localized sibling guide file (e.g. GUIDE.zh-Hant.md) with fallback to English default."""
     if not guide_path:
@@ -777,7 +809,15 @@ def inject_shared_ui(
         i18n_json = _compact_json_for_script(i18n_path)
         js_parts = [p for p in (ui_js, md_js, diff_js) if p]
         body_js = '\n'.join(js_parts)
-        snippet = f'{css_tag}<script data-azu-wf-shared="ui">window.AZU_WF_SVGS={svgs_json};window.AZU_I18N_PACKS={i18n_json};{body_js}</script>'.encode('utf-8')
+        theme_boot = (
+            '<script data-azu-wf-shared="theme-boot">'
+            '(function(){try{var p=new URLSearchParams(location.search).get("theme");'
+            'var t=(p==="light"||p==="dark")?p:(localStorage.getItem("azu-theme")||localStorage.getItem("azu-tool-theme")||localStorage.getItem("azu_theme")||"");'
+            'if(t==="light"||t==="dark"){document.documentElement.setAttribute("data-theme",t);}'
+            '}catch(e){}})();'
+            '</script>'
+        )
+        snippet = f'{theme_boot}{css_tag}<script data-azu-wf-shared="ui">window.AZU_WF_SVGS={svgs_json};window.AZU_I18N_PACKS={i18n_json};{body_js}</script>'.encode('utf-8')
         _SHARED_UI_CACHE[cache_key] = (sig, snippet)
 
     if b'</head>' in html_bytes:

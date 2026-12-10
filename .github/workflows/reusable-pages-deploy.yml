@@ -212,7 +212,7 @@ jobs:
         run: |
           if [ "${DRY_RUN}" = "true" ]; then
             echo "should_deploy=false" >> "$GITHUB_OUTPUT"
-          elif [ "${{ github.ref }}" = "refs/heads/${DEPLOY_BRANCH}" ] && { [ "${{ github.event_name }}" = "push" ] || [ "${FORCE_DEPLOY}" = "true" ]; }; then
+          elif [ "${{ github.ref }}" = "refs/heads/${DEPLOY_BRANCH}" ] && { [ "${{ github.event_name }}" = "push" ] || [ "${{ github.event_name }}" = "repository_dispatch" ] || [ "${FORCE_DEPLOY}" = "true" ]; }; then
             echo "should_deploy=true" >> "$GITHUB_OUTPUT"
           else
             echo "should_deploy=false" >> "$GITHUB_OUTPUT"
@@ -282,6 +282,8 @@ jobs:
 
       - name: Run tests
         if: inputs.test_command != ''
+        env:
+          AZU_WORKFLOWS_DIR: ${{ github.workspace }}/.azu-shared-workflows
         run: ${{ inputs.test_command }}
 
       - name: Build and stage public site
@@ -289,6 +291,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_SYNC_TOKEN: ${{ secrets.GH_SYNC_TOKEN }}
+          AZU_WORKFLOWS_DIR: ${{ github.workspace }}/.azu-shared-workflows
+          DISPATCH_SOURCE_REPO: ${{ github.event.client_payload.source_repo }}
+          DISPATCH_TAG: ${{ github.event.client_payload.tag }}
         run: ${{ inputs.build_command }}
 
       - name: Run site health, EXIF and WebP checks

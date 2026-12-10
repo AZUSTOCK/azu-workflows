@@ -1,4 +1,4 @@
-# azu-workflows Local Tools Guide
+# AzuWorkflows Local Tools Guide
 
 > Language: **English** | [繁體中文](GUIDE.zh-Hant.md)
 
@@ -14,7 +14,15 @@ This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embe
 - **Check for Updates**: Offline-first by default. Open `Menu` → **Check for Updates** (or click the version pill → **Check Updates**) to query GitHub `releases/latest` on demand.
 - **Optional Dependencies**: Core tools run on Python 3.9+ stdlib only. For WebP batch conversion or colored test tables, run `pip install -r requirements-optional.txt` (`Pillow`, `azucout`).
 
-## 2. Hub Keyboard Navigation
+## 2. Using AzuWorkflows
+
+- **Top Tool Bar**: Opened tools appear as tabs along the top bar and switch **instantly without reloading**. Right-click any tab to reload the tool, open it in a new browser tab, close this tool, close other tools, or close all opened tools.
+- **Three Home Tabs**: Browse **Interactive Web Tools** (with category filter pills), **Build & Verification Tasks** (with inline output panel), and **Development & Protocol Guides**.
+- **Quick Jump (`Ctrl+K` / `/`)**: Fuzzy-search across all tools, tasks, and guides from anywhere in the Hub.
+- **Top-Right Menu (`Menu ▾`)**: Access active tool actions, Light/Dark theme & palette customization, custom tool ordering/visibility, local backup management, this **Hub User Guide**, manual update checks, and language switching.
+- **Per-Tool Guides**: Clicking **User Guide** inside an individual tool opens that tool's dedicated guide; open this global Hub guide anytime from **Menu ▾ -> Hub user guide**.
+
+## 3. Hub Keyboard Navigation
 
 | Shortcut | Action |
 | :--- | :--- |
@@ -24,7 +32,7 @@ This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embe
 | `[` / `]` | Cycle visible Hub tabs |
 | `Shift+Esc` | Return focus from a tool iframe back to the Hub |
 
-## 3. Core Tools Overview
+## 4. Core Tools Overview
 
 ### Workflow Setup Wizard (`init_workflow.bat` / `init_workflow.sh`)
 - Select any local repository folder to auto-detect existing `.github/workflows/*.yml`.
@@ -71,7 +79,7 @@ This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embe
 - Supports custom `path_map` mappings, local-modification detection, `orphaned_files` warnings with backup-first cleanup (`.azu-backups/shared_lib_*`), and batch sync that preserves per-repo `packs` while skipping pure `bridge` repos.
 - CLI / GUI: `python -m tools.shared_lib [catalog | download <ids> -o <out> | inspect <dir> | sync <dir> [--dry-run] [--remove-orphans]]`.
 
-## 4. Workflow Extensions & Release Bundle Controls
+## 5. Workflow Extensions & Release Bundle Controls
 
 - **Release Assets & `.gitattributes` Control** (`init_workflow` Step 3 -> *Release Assets & .gitattributes Bundle Control*):
   - Manage `.gitattributes` `export-ignore` rules inside a marked block (preserving existing EOL settings) and preview kept vs. excluded files via **Preview exported / excluded files**.
@@ -84,3 +92,25 @@ This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embe
 - **Discord Notifications & Alerts** (`reusable-discord-release.yml` & `scripts/discord_notify_event.py`):
   - Route pre-releases automatically via optional **`PRERELEASE_DISCORD_WEBHOOK`**, post into existing threads (`thread_id`) or Forum channels (`thread_name`), send silent notifications (`suppress_notifications` or `silent_tags`, Discord `flags: 4096`), and auto-attach Release asset lists (`include_assets`).
   - Enable `alert_on_failure` with **`ALERT_DISCORD_WEBHOOK`** for CI/Pages failure alerts, and `notify_pages_deploy` with `DISCORD_WEBHOOK` to post the live Pages URL after deploy.
+
+## 6. GitHub Secrets & Discord Webhook Setup Guide
+
+### Step 1: Create & Copy a Discord Webhook URL
+1. Open the target Discord channel -> click **Edit Channel (gear icon)** -> **Integrations -> Webhooks**.
+2. Click **New Webhook**, configure its name (e.g., `Release Bot`) and avatar, then click **Copy Webhook URL**.
+3. Never commit Webhook URLs to source code or public files; always store them in GitHub Actions Secrets.
+
+### Step 2: Add `DISCORD_WEBHOOK` in GitHub
+1. Open the target GitHub repository -> **Settings -> Secrets and variables -> Actions**.
+2. Click **New repository secret**, set **Name** to `DISCORD_WEBHOOK`, paste the copied URL into **Secret**, and save.
+
+### Step 3: Optional Advanced Secrets & Fields
+- **`PRERELEASE_DISCORD_WEBHOOK`** (optional): Routes pre-release announcements to a separate Discord channel.
+- **`ALERT_DISCORD_WEBHOOK`** (optional): Receives CI or Pages failure alerts.
+- **`GH_SYNC_TOKEN`** (optional): PAT passed to Pages `build_command` for cross-repo metadata sync.
+- **`MAIN_PAGE_DISPATCH_TOKEN`** (optional): Fine-grained PAT (`Contents: Read and write` on target repo) for post-release `dispatch_repo` notifications.
+- **`mention_role_id` / `thread_id`**: Enable Discord **Developer Mode** to copy numeric IDs; use `thread_name` instead when creating a new forum post.
+
+### Step 4: Draft Releases (`draft: true`) & Discord Trigger Timing
+- Enabling **`Log-Driven Release (logs/)`** in the Setup Wizard defaults **`Create as draft (draft)`** to checked.
+- Pushing a non-hidden `logs/` entry creates a **GitHub Draft Release** (with assets attached) **without notifying Discord**. Once you review the draft on GitHub Releases and click **Publish release**, GitHub triggers `release: published` and sends the Discord announcement (or after PyPI publish succeeds for Python packages).

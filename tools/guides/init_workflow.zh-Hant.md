@@ -1,0 +1,29 @@
+# Workflow 安裝精靈 使用說明書
+
+> 語言：[English](init_workflow.md) | **繁體中文**
+
+為本機專案一鍵產生、檢查、比對並同步 `.github/workflows/*.yml`，無須手寫複雜 YAML。
+
+## 1. 四步驟操作流程
+1. **選擇目標專案資料夾**：點「選擇資料夾...」或直接貼上路徑後點「檢查」，工具會自動偵測既有的 `.github/workflows/`、`logs/`、`pyproject.toml` 與 `.gitattributes`。
+2. **選擇要套用的流程**：可點右上角預設範本（**靜態網站** / **Python 套件** / **一般專案**），或自行勾選：
+   - **Discord Release 推播**：監聽 GitHub Release 正式發布並推播格式化 Embed。
+   - **logs/ 自動建 Release**：監聽 `logs/**` 變更自動建立 Release。**預設會一併勾選「建立為草稿 (draft)」**，讓你在 GitHub 確認後再按「Publish release」觸發 Discord。
+   - **Python 套件 (PyPI)**：使用 OIDC Trusted Publishing，可選用乾淨 venv `smoke_import` 與手動 `TestPyPI` 預覽發布。
+   - **GitHub Pages 部署**：支援建置快取、`site_health_check`、EXIF/GPS 掃描與未轉檔大圖（WebP）檢查。
+   - **Python CI 檢查**：執行語法檢查、文字編碼（`text_inspector`）、安全與原圖防護（`repo_guard` / `forbid_ori`）與單元測試。
+3. **參數設定**：只會顯示已勾選流程所需的面板，左側點亮綠點代表有修改過預設值。
+4. **檢查並寫入**：寫入前會顯示完整前後差異比對，覆寫舊檔前自動備份至 `azu-workflows/tools/.backups/`，並支援一鍵還原。
+
+## 2. 草稿 Release（`draft: true`）與 Discord 推播時機
+- **勾選 `建立為草稿 (draft)`（預設）**：推送非隱藏的 `logs/` 更新後，CI 只會建立 **GitHub Draft Release**（附帶打包資產與 `SHA256SUMS.txt`），**不會立即推播 Discord**，也不會觸發跨庫 `repository_dispatch`。到 GitHub Releases 檢視無誤後點 **Publish release**，才會觸發 Discord 推播（Python 套件則於 PyPI 上架成功後推播）。
+- **取消勾選 `draft`**：推送 `logs/` 後直接建立正式 Release 並緊接著推播 Discord。
+
+## 3. Release 資產與 `.gitattributes` 控管
+- 展開步驟 3 的「Release 資產與 `.gitattributes` 打包控管」，可託管 `.gitattributes` 的 `export-ignore` 區塊、產生 `.release_bundle.json` 自訂 Release ZIP、自動產生 `SHA256SUMS.txt`，並點擊「預覽匯出／排除檔案」即時試算結果。
+- 可設定 `dispatch_repo` 在正式發版後透過 `repository_dispatch` 通知其他儲存庫（如主站）自動重建。
+
+## 4. GitHub Secrets 與 Discord Webhook 設定
+1. 在目標 Discord 頻道開啟 **編輯頻道 → 整合 → Webhook → 新 Webhook**，複製 Webhook URL。
+2. 到目標 GitHub 儲存庫 **Settings → Secrets and variables → Actions → New repository secret**，新增 **`DISCORD_WEBHOOK`** 並貼上 URL。
+3. 選用 Secrets：`PRERELEASE_DISCORD_WEBHOOK`（預覽版雙頻道分流）、`ALERT_DISCORD_WEBHOOK`（CI／Pages 失敗告警）、`GH_SYNC_TOKEN`（Pages 建置同步）、`MAIN_PAGE_DISPATCH_TOKEN`（跨庫通知重建）。

@@ -17,23 +17,16 @@
     .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
     .tab-btn { padding: 5px 11px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; }
     .tab-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-    .tbl-wrap { max-height: 68vh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
-    .tbl-wrap.expanded { max-height: none; overflow-y: visible; }
-    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-    th, td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
-    th { position: sticky; top: 0; background: var(--panel-2); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; z-index: 1; }
-    td input { width: 100%; padding: 5px 7px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 12px; font-family: ui-monospace, monospace; }
-    td input:focus { outline: none; border-color: var(--accent); }
+    #dictTblWrap { max-height: 68vh; margin-top: 0; }
+    #dictTblWrap.expanded { max-height: none; }
+    .azu-table td input { width: 100%; padding: 5px 7px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 12px; font-family: ui-monospace, monospace; }
+    .azu-table td input:focus { outline: none; border-color: var(--accent); }
     .miss-panel { display: none; margin-top: 8px; padding: 10px; border-radius: 8px; border: 1px solid var(--warn-border); background: var(--warn-soft); }
     .miss-panel.show { display: block; }
-    .miss-list { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow: auto; margin-top: 8px; }
-    .miss-list > * { flex-shrink: 0; }
-    .miss-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); font-size: 12px; }
     .dirty-pill { display: none; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn-border); font-weight: 600; }
     .dirty-pill.show { display: inline-flex; }
     .row-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-    .tester-help { color: var(--muted); font-size: 12px; }
-    .tester-help { margin: 6px 0 0; }
+    .tester-help { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
     #defaultDialog { max-width: min(420px, 90vw); background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
     #defaultDialog::backdrop { background: rgba(0,0,0,.55); }
     #defaultDialog h2 { font-size: 16px; margin: 0; }
@@ -81,7 +74,7 @@
     <div class="top-actions">
       <button type="button" id="undoBtn" class="azu-btn" title="Undo (Ctrl+Z)" disabled>Undo</button>
       <button type="button" id="redoBtn" class="azu-btn" title="Redo (Ctrl+Shift+Z / Ctrl+Y)" disabled>Redo</button>
-      <button type="button" id="openGuideBtn" class="azu-btn"><span data-svg="book"></span><span>使用說明書</span></button>
+      <button type="button" id="openGuideBtn" class="azu-btn" data-guide-tool="i18n-studio"><span data-svg="book"></span><span>使用說明書</span></button>
       <button type="button" id="scanBtn" class="azu-btn"><span data-svg="sparkle"></span><span>掃描未翻譯中文</span></button>
       <button type="button" id="addRowBtn" class="azu-btn"><span data-svg="plus"></span><span>新增條目</span></button>
       <button type="button" id="reloadBtn" class="azu-btn"><span data-svg="refresh"></span><span>重新讀取</span></button>
@@ -98,11 +91,14 @@
     </div>
     <p class="tester-help"><span>支援中→英與英→中雙向查詢；找到後按 Enter 或點「定位到該列」自動切換分頁並捲動至該列。任一語言留空會自動沿用另一語言（不可全部留空）。</span></p>
     <div id="missPanel" class="miss-panel">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-        <strong id="missTitle" style="font-size:12.5px;">未翻譯字串掃描結果</strong>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex:1;">
+          <strong id="missTitle" style="font-size:12.5px;">未翻譯字串掃描結果</strong>
+          <div id="missStatsRow" class="azu-stats" style="margin-top:0;"></div>
+        </div>
         <button type="button" id="closeMissBtn" class="azu-btn small">關閉</button>
       </div>
-      <div id="missList" class="miss-list"></div>
+      <div id="missList" class="azu-table-wrap" style="max-height:280px;overflow:auto;"></div>
     </div>
   </div>
 
@@ -139,8 +135,8 @@
     </div>
     <div id="comparePairBar" class="tool-filter-bar" style="justify-content:space-between;background:var(--panel-2,var(--panel));"><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);font-weight:600;">語言對照：</span><select id="cmpLeftLang" class="azu-input" style="width:auto;padding:4px 10px;font-size:12px;"></select><span style="color:var(--muted);font-weight:700;">⇄</span><select id="cmpRightLang" class="azu-input" style="width:auto;padding:4px 10px;font-size:12px;"></select></div><span style="font-size:11.5px;color:var(--muted);">預設替代層級：EN → ZH → JA（留空自動沿用上層）</span></div>
     <div id="toolFilterBar" class="tool-filter-bar"></div>
-    <div class="tbl-wrap" id="dictTblWrap">
-      <table>
+    <div class="azu-table-wrap" id="dictTblWrap">
+      <table class="azu-table vmid">
         <thead>
           <tr>
             <th id="colKeyHdr" style="width:46%;">中文原文 / Key</th>
@@ -161,16 +157,16 @@
   <button type="button" class="azu-btn default-option" id="keepEn"><strong>Use English</strong><code id="enPreview"></code><small id="sharedEnglishHint">Use the component’s English default.</small></button>
   <div class="dialog-foot"><button type="button" class="btn-cancel-ghost" id="cancelDefault" autofocus>Cancel</button></div>
 </dialog>
-<div id="guideModal" class="azu-modal-backdrop" style="display:none;position:fixed;inset:0;background:var(--overlay-bg,rgba(2,6,23,.72));align-items:center;justify-content:center;z-index:9998;padding:18px;">
-  <div style="background:var(--panel);border:1px solid var(--border);border-radius:12px;max-width:820px;width:100%;max-height:84vh;display:flex;flex-direction:column;overflow:hidden;">
-    <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border);">
-      <div style="display:flex;align-items:center;gap:8px;">
-        <strong>i18n 多語系對照與擴充指南</strong>
-        <span id="guideVersionPill" class="azu-pill">指南 …</span>
+<div id="guideModal" class="guide-backdrop" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+  <div class="guide-modal">
+    <div class="guide-head">
+      <div class="guide-head-left">
+        <strong id="guideModalTitle">i18n 多語系對照與擴充指南</strong>
+        <span id="guideVersionPill" class="ver-pill">指南 …</span>
       </div>
       <button type="button" id="closeGuideBtn" class="azu-btn small">關閉</button>
     </div>
-    <div id="guideBody" style="padding:16px 20px;overflow:auto;line-height:1.65;font-size:13.5px;">載入中…</div>
+    <div id="guideBody" class="guide-body">載入中…</div>
   </div>
 </div>
 
@@ -623,14 +619,30 @@ async function scanMissing() {
   const list = document.getElementById('missList');
   const title = document.getElementById('missTitle');
   const items = res.missing || [];
+  const sum = res.summary || {
+    scanned_files: 0,
+    missing: items.length,
+    affected_files: new Set(items.map(it => it.source)).size,
+    clean_files: 0,
+  };
   title.textContent = `未翻譯字串（${items.length}）`;
+  const statsEl = document.getElementById('missStatsRow');
+  if (statsEl) {
+    statsEl.innerHTML = [
+      `<span class="azu-pill"><span>掃描檔案：</span>${sum.scanned_files}</span>`,
+      `<span class="azu-pill ${sum.missing ? 'err' : 'ok'}"><span>漏譯項目：</span>${sum.missing}</span>`,
+      `<span class="azu-pill ${sum.affected_files ? 'warn' : 'ok'}"><span>受影響檔案：</span>${sum.affected_files}</span>`,
+      `<span class="azu-pill ok"><span>正常檔案：</span>${sum.clean_files}</span>`,
+    ].join('');
+  }
   if (!items.length) {
-    list.innerHTML = '<div style="font-size:12px;color:#10b981;">掃描範圍內未發現缺少對照的介面字串。</div>';
+    list.innerHTML = '<table><thead><tr><th style="width:28%;">來源檔案</th><th style="width:12%;">類型</th><th>未翻譯字串</th><th style="width:14%;">操作</th></tr></thead><tbody><tr><td colspan="4" style="text-align:center;color:var(--ok);padding:16px;">掃描範圍內未發現缺少對照的介面字串。</td></tr></tbody></table>';
   } else {
-    list.innerHTML = items.map((it, idx) =>
-      `<div class="miss-item"><div><code>${esc(it.text)}</code> <span style="color:var(--muted);font-size:11px;">(${esc(it.source)} · ${esc(it.kind)})</span></div>` +
-      `<button type="button" class="azu-btn small primary" data-add-miss="${idx}">+ 加入對照</button></div>`
+    const rows = items.map((it, idx) =>
+      `<tr><td><code>${esc(it.source)}</code></td><td><span class="azu-pill">${esc(it.kind)}</span></td><td><code>${esc(it.text)}</code></td>` +
+      `<td><button type="button" class="azu-btn small primary" data-add-miss="${idx}">+ 加入對照</button></td></tr>`
     ).join('');
+    list.innerHTML = `<table><thead><tr><th style="width:28%;">來源檔案</th><th style="width:12%;">類型</th><th>未翻譯字串</th><th style="width:14%;">操作</th></tr></thead><tbody>${rows}</tbody></table>`;
     list.querySelectorAll('[data-add-miss]').forEach((b) => {
       b.onclick = () => {
         const it = items[Number(b.dataset.addMiss)];

@@ -20,10 +20,10 @@ if str(_ROOT) not in sys.path:
 
 try:
     from .install_to_project import install_to_project
-    from .version_engine import VersionLogEngine, get_build_job_status, preview_discord_embed, resolve_project_versions, sync_version_snapshot_for_build
+    from .version_engine import VersionLogEngine, cancel_build_job, get_build_job_status, preview_discord_embed, resolve_project_versions, sync_version_snapshot_for_build
 except ImportError:
     from scripts.version_log_studio.install_to_project import install_to_project
-    from scripts.version_log_studio.version_engine import VersionLogEngine, get_build_job_status, preview_discord_embed, resolve_project_versions, sync_version_snapshot_for_build
+    from scripts.version_log_studio.version_engine import VersionLogEngine, cancel_build_job, get_build_job_status, preview_discord_embed, resolve_project_versions, sync_version_snapshot_for_build
 
 from tools import tool_runtime  # noqa: E402
 
@@ -181,7 +181,17 @@ def handle_vls_post(engine: VersionLogEngine, sub_path: str, body: dict, *, wf_r
         return HTTPStatus.OK, {'ok': opened, 'path': str(engine.root)}
     if sub_path == '/snapshot':
         res = engine.write_snapshot(release_tag=str(body.get('release_tag') or ''))
-        return HTTPStatus.OK, {'ok': True, **res}
+        return HTTPStatus.OK, {'ok': True, **res, 'preflight': engine.preflight_check()}
+    if sub_path == '/preflight/unhide':
+        return HTTPStatus.OK, engine.unhide_latest_log(version=str(body.get('version') or ''))
+    if sub_path == '/preflight/sync-version':
+        return HTTPStatus.OK, engine.sync_site_version(version=str(body.get('version') or ''))
+    if sub_path == '/preflight/commit':
+        res = engine.git_commit_all(str(body.get('message') or ''))
+        return (HTTPStatus.OK if res.get('ok') else HTTPStatus.BAD_REQUEST), res
+    if sub_path == '/preflight/push':
+        res = engine.git_push_current()
+        return (HTTPStatus.OK if res.get('ok') else HTTPStatus.BAD_REQUEST), res
     if sub_path == '/run-action':
         if body.get('async'):
             res = engine.start_build_action(
@@ -194,6 +204,8 @@ def handle_vls_post(engine: VersionLogEngine, sub_path: str, body: dict, *, wf_r
             mode=str(body.get('mode') or ''),
         )
         return HTTPStatus.OK, res
+    if sub_path == '/action-cancel':
+        return HTTPStatus.OK, cancel_build_job(str(body.get('job_id') or ''))
     return HTTPStatus.NOT_FOUND, {'error': 'Not Found'}
 
 
@@ -231,11 +243,11 @@ def create_handler(engine: VersionLogEngine, token: str):
                 elif path == '/api/versions':
                     tool_runtime.send_json(
                         self,
-                        tool_runtime.resolve_repo_versions(_ROOT, {'tool': ['scripts/version_log_studio']}),
+                        tool_runtime.resolve_repo_versions(_ROOT, {'tool': ['scripts/version_log_studio'], 'guide': ['scripts/version_log_studio/GUIDE.md', 'scripts/version_log_studio/GUIDE.zh-Hant.md']}),
                         nosniff=True,
                     )
                 elif tool_runtime.dispatch_common_tool_get(
-                    self, path, qs, guide_path=_ROOT / 'tools' / 'GUIDE.md', registry_root=engine.root
+                    self, path, qs, guide_path=Path(__file__).resolve().with_name('GUIDE.md'), guide_path_prefix='scripts/version_log_studio/', registry_root=engine.root
                 ):
                     pass
                 elif path.startswith('/api/'):

@@ -923,7 +923,7 @@ def main(argv: list[str] | None = None) -> int:
             argv=["--no-open"] if args.no_open else [],
             on_get=_on_get,
             on_post=_on_post,
-            guide_path=TOOLS_DIR / "GUIDE.md",
+            guide_path=TOOLS_DIR / "guides" / "repo_guard.md",
             version_targets={"tool": ["tools/repo_guard.py", "tools/repo_guard.html"]},
         )
 

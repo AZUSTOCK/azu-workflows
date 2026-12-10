@@ -9,7 +9,7 @@
   "items": [
     {
       "id": "hub",
-      "name": "Azu-Workflows Hub",
+      "name": "AzuWorkflows",
       "category": "tool",
       "paths": [
         "azu_hub.bat",

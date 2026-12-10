@@ -605,12 +605,26 @@ def _add_wf_id(workflows: list[str], wf_id: str) -> None:
         workflows.append(wf_id)
 
 
+def _parse_dispatch_opts(txt: str, opts: dict) -> None:
+    d_repo = _extract_yaml_scalar(txt, "dispatch_repo")
+    if d_repo:
+        opts["dispatch_repo"] = d_repo
+    d_evt = _extract_yaml_scalar(txt, "dispatch_event_type")
+    if d_evt:
+        opts["dispatch_event_type"] = d_evt
+    m_dtok = re.search(r"dispatch_token:\s*\$\{\{\s*secrets\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}", txt)
+    if m_dtok:
+        opts["dispatch_token_secret"] = m_dtok.group(1)
+
+
 def _parse_log_release_yml(txt: str, yml_name: str, is_self_hosted: bool, workflows: list[str], opts: dict) -> None:
     _add_wf_id(workflows, "log_release")
     _parse_scalar_map(txt, opts, ("logs_dir", "tag_prefix", "title_format"))
     draft_val = _extract_yaml_scalar(txt, "draft").lower()
     if draft_val == "true" or re.search(r"(?m)^\s*draft:\s*(?:true|\$\{\{[^}]*inputs\.draft\s*\|\|\s*true)", txt):
         opts["draft"] = True
+    else:
+        opts["draft"] = False
     pre_val = _extract_yaml_scalar(txt, "prerelease").lower()
     if pre_val == "true" or re.search(r"(?m)^\s*prerelease:\s*(?:true|\$\{\{[^}]*inputs\.prerelease\s*\|\|\s*true)", txt):
         opts["prerelease"] = True
@@ -633,6 +647,15 @@ def _parse_log_release_yml(txt: str, yml_name: str, is_self_hosted: bool, workfl
         opts["asset_files"] = af
     if re.search(r"(?m)^\s*tag_override\s*:", txt):
         opts["allow_tag_override"] = True
+    d_repo = _extract_yaml_scalar(txt, "dispatch_repo")
+    if d_repo:
+        opts["dispatch_repo"] = d_repo
+    d_evt = _extract_yaml_scalar(txt, "dispatch_event_type")
+    if d_evt:
+        opts["dispatch_event_type"] = d_evt
+    m_dtok = re.search(r"dispatch_token:\s*\$\{\{\s*secrets\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}", txt)
+    if m_dtok:
+        opts["dispatch_token_secret"] = m_dtok.group(1)
     if yml_name == "release.yml" and is_self_hosted:
         opts["require_ci"] = ("\n  verify:" in txt)
         if "--sha256" in txt:
@@ -675,6 +698,14 @@ def _parse_pages_yml(txt: str, workflows: list[str], opts: dict) -> None:
     bm = re.search(r"branches:\s*\[([^\]]+)\]", txt)
     if bm:
         opts["trigger_branches"] = ", ".join(b.strip() for b in bm.group(1).split(",") if b.strip())
+    dm = re.search(r"repository_dispatch:\s*\n\s*types:\s*(?:\[([^\]]+)\]|((?:\n\s*-\s*[^\n]+)+))", txt)
+    if dm:
+        if dm.group(1):
+            dtypes = [t.strip().strip("\"'") for t in dm.group(1).split(",") if t.strip()]
+        else:
+            dtypes = [re.sub(r"^\s*-\s*", "", ln).strip().strip("\"'") for ln in dm.group(2).splitlines() if ln.strip()]
+        if dtypes:
+            opts["pages_dispatch_types"] = ", ".join(dtypes)
 
 
 def _parse_python_ci_yml(txt: str, workflows: list[str], opts: dict) -> None:
@@ -859,6 +890,7 @@ def parse_existing_workflows(target_dir: str) -> dict:
                 opts["use_prerelease_webhook"] = True
             if opts.get("pypi_package") and not opts.get("package_name"):
                 opts["package_name"] = opts["pypi_package"]
+            _parse_dispatch_opts(txt, opts)
         if "reusable-log-release.yml" in txt:
             matched = True
             _parse_log_release_yml(txt, yml_path.name, is_self_hosted, workflows, opts)
@@ -875,6 +907,18 @@ def parse_existing_workflows(target_dir: str) -> dict:
         if "reusable-pages-deploy.yml" in txt:
             matched = True
             _parse_pages_yml(txt, workflows, opts)
+        if "reusable-node-ci.yml" in txt:
+            matched = True
+            _add_wf_id(workflows, "node_ci")
+            _parse_scalar_map(txt, opts, (
+                ("node_version", "node_ci_version"),
+                ("package_manager", "node_ci_pm"),
+                ("working_directory", "node_ci_workdir"),
+                ("install_command", "node_ci_install_cmd"),
+                ("lint_command", "node_ci_lint_cmd"),
+                ("test_command", "node_ci_test_cmd"),
+                ("build_command", "node_ci_build_cmd"),
+            ))
         if "reusable-python-ci.yml" in txt:
             matched = True
             _parse_python_ci_yml(txt, workflows, opts)
@@ -890,6 +934,18 @@ def parse_existing_workflows(target_dir: str) -> dict:
             read_files.append(f".github/workflows/{yml_path.name}")
 
     opts["workflows"] = workflows
+    dep_path = root / ".github" / "dependabot.yml"
+    if dep_path.is_file():
+        dep_txt = dep_path.read_text(encoding="utf-8", errors="ignore")
+        _add_wf_id(workflows, "dependabot")
+        read_files.append(".github/dependabot.yml")
+        dep_iv = _extract_yaml_scalar(dep_txt, "interval")
+        if dep_iv in ("daily", "weekly", "monthly"):
+            opts["dependabot_interval"] = dep_iv
+        if '"pip"' in dep_txt or "package-ecosystem: pip" in dep_txt:
+            opts["dependabot_pip"] = True
+        if '"npm"' in dep_txt or "package-ecosystem: npm" in dep_txt:
+            opts["dependabot_npm"] = True
     rel_meta = _parse_release_config_files(root, opts, read_files)
     obsolete = [
         f".github/workflows/{legacy}"
@@ -1024,7 +1080,7 @@ def _wiz_diff_preview(_send, _eff_target, data: dict) -> None:
         return
     gen = generate_workflows(options)
     obsolete_present = [rel for rel in (gen.get("obsolete_files") or []) if (Path(target) / rel).is_file()]
-    _send({"ok": True, "diff": diff_file_map(target, gen["files"]), "obsolete_files": obsolete_present})
+    _send({"ok": True, "diff": diff_file_map(target, gen["files"], include_content=True), "obsolete_files": obsolete_present})
 
 
 def _wiz_write(_send, _eff_target, data: dict) -> None:
@@ -1046,13 +1102,48 @@ def _wiz_write(_send, _eff_target, data: dict) -> None:
     if not info.get("valid"):
         _send({"ok": False, "error": info.get("error", _tr(lang, "dir_invalid"))}, status=HTTPStatus.BAD_REQUEST)
         return
-    obsolete_present = info.get("obsolete_files") or []
-    backup_targets = list(info.get("conflicts") or []) + list(obsolete_present)
+    root_path = Path(info["path"])
+    skip_files = {
+        str(item).replace("\\", "/").removeprefix("./")
+        for item in (data.get("skip_files") or [])
+        if str(item).strip()
+    }
+    raw_overrides = data.get("file_overrides") or {}
+    file_overrides = {
+        str(k).replace("\\", "/").removeprefix("./"): str(v)
+        for k, v in raw_overrides.items()
+        if isinstance(v, str)
+    } if isinstance(raw_overrides, dict) else {}
+    changed_files: dict[str, str] = {}
+    unchanged_files: list[str] = []
+    discarded_files: list[str] = []
+    for rel_path, content in generated["files"].items():
+        norm_rel = rel_path.replace("\\", "/")
+        if norm_rel in skip_files:
+            discarded_files.append(rel_path)
+            continue
+        if norm_rel in file_overrides:
+            content = file_overrides[norm_rel]
+        dest = root_path / rel_path
+        if dest.is_file() and dest.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n") == content.replace("\r\n", "\n").replace("\r", "\n"):
+            unchanged_files.append(rel_path)
+        else:
+            changed_files[rel_path] = content
+    obsolete_present = [
+        rel for rel in (info.get("obsolete_files") or [])
+        if rel.replace("\\", "/") not in skip_files
+    ]
+    modified_conflicts = [rel for rel in (info.get("conflicts") or []) if rel in changed_files]
+    backup_targets = modified_conflicts + list(obsolete_present)
     backup_path = None
     if overwrite and backup_targets:
-        backup_path = backup_existing_workflows(Path(info["path"]), backup_targets)
-    report = write_workflows(info["path"], generated["files"], overwrite=overwrite, gitignore_entries=generated.get("gitignore_entries"))
-    removed = _remove_obsolete_workflows(Path(info["path"]), obsolete_present) if overwrite else []
+        backup_path = backup_existing_workflows(root_path, backup_targets)
+    report = write_workflows(info["path"], changed_files, overwrite=overwrite, gitignore_entries=generated.get("gitignore_entries"))
+    if discarded_files:
+        report["skipped"] = list(report.get("skipped") or []) + discarded_files
+    report["unchanged"] = unchanged_files
+    report["discarded"] = discarded_files
+    removed = _remove_obsolete_workflows(root_path, obsolete_present) if overwrite else []
     if options.get("workflows"):
         upsert_registry_entry(info["path"], options, report["written"])
     repos = load_registry_with_status()
@@ -1371,8 +1462,8 @@ def _handle_hub_get(handler, req_path: str, req_qs: dict) -> bool:
         cfg = load_hub_config()
         visible_tools, tool_layout = _hub_server.apply_tool_layout(cfg.get("tools", []), cfg)
         handler._send_json({
-            "brand": cfg.get("brand", "AZU-WORKFLOWS HUB"),
-            "title": cfg.get("title", "Azu-Workflows Local Tools Hub"),
+            "brand": cfg.get("brand", "AzuWorkflows"),
+            "title": cfg.get("title", "AzuWorkflows Local Tools Hub"),
             "subtitle": cfg.get("subtitle", ""),
             "tools": visible_tools,
             "tool_layout": tool_layout,
@@ -1399,7 +1490,9 @@ def _handle_hub_get(handler, req_path: str, req_qs: dict) -> bool:
             handler._send_json({"error": "Guide not found"}, status=HTTPStatus.NOT_FOUND)
             return True
         gp = (ROOT_DIR / req_file).resolve()
-        content = gp.read_text(encoding="utf-8") if gp.is_file() else "# Guide not found"
+        req_lang = (req_qs.get("lang") or [""])[0]
+        eff_gp = tool_runtime.resolve_localized_guide(gp, req_lang) or gp
+        content = eff_gp.read_text(encoding="utf-8") if eff_gp.is_file() else "# Guide not found"
         handler._send_json({"ok": True, "file": req_file, "content": content})
         return True
     return False
@@ -1481,8 +1574,10 @@ def _handle_misc_get(handler, req_path: str, req_qs: dict) -> bool:
         return True
     if req_path in ("/api/guide", "/api/registry", "/favicon.ico"):
         ref = handler.headers.get("Referer") or ""
-        use_i18n = "/i18n-studio" in ref or (req_qs.get("tool") or [""])[0] == "i18n-studio"
-        base_gp = (TOOLS_DIR / "I18N_GUIDE.md") if (use_i18n and (TOOLS_DIR / "I18N_GUIDE.md").is_file()) else GUIDE_PATH
+        tool_hint = (req_qs.get("tool") or [""])[0]
+        base_gp = tool_runtime.resolve_tool_guide_path(
+            ROOT_DIR, ref, tool_hint, default_path=TOOLS_DIR / "guides" / "init_workflow.md"
+        )
         return bool(tool_runtime.dispatch_common_tool_get(
             handler, req_path, req_qs, guide_path=base_gp, guide_missing_text="", registry_loader=load_registry_with_status,
         ))

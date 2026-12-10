@@ -1489,7 +1489,7 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
             self.assertIn("reupload_assets:", wf_yml)
             self.assertIn("*.bat text eol=crlf", gen["files"][".gitattributes"])
             self.assertIn("/.github/ export-ignore", gen["files"][".gitattributes"])
-            (repo / ".github" / "workflows" / "release-from-logs.yml").write_text(wf_yml, encoding="utf-8")
+            (repo / ".github" / "workflows" / "release.yml").write_text(wf_yml, encoding="utf-8")
             (repo / ".gitattributes").write_text(gen["files"][".gitattributes"], encoding="utf-8")
             (repo / ".release_bundle.json").write_text(gen["files"][".release_bundle.json"], encoding="utf-8")
 
@@ -1898,7 +1898,7 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
                     "manage_release_bundle": False,
                     "bundle_include_paths": "README.md\nsrc/",
                     "bundle_exclude_globs": "*.pyc",
-                }, [".github/workflows/release-from-logs.yml"])
+                }, [".github/workflows/release.yml"])
             saved = entries[0]["options"]
             self.assertNotIn("gitattributes_export_ignore", saved)
             self.assertNotIn("bundle_include_paths", saved)
@@ -2232,6 +2232,519 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         # R1: tool_runtime.parallel_map preserves exact order for both serial and parallel paths
         self.assertEqual(tool_runtime.parallel_map(lambda x: x * 2, [1, 2, 3], threshold=10), [2, 4, 6])
         self.assertEqual(tool_runtime.parallel_map(lambda x: x * 2, range(8), threshold=2, max_workers=4), [i * 2 for i in range(8)])
+
+
+    def test_non_self_hosted_python_ci_gate_on_log_release_and_combined_pypi(self):
+        from tools import workflow_generator
+        res = workflow_generator.generate_workflows({
+            "workflows": ["log_release", "python_ci"],
+            "require_ci": True,
+            "logs_dir": "logs",
+            "tag_prefix": "v",
+        })
+        ci_yml = res["files"][".github/workflows/ci.yml"]
+        log_yml = res["files"][".github/workflows/release-from-logs.yml"]
+        self.assertIn("workflow_call:", ci_yml)
+        self.assertIn("uses: ./.github/workflows/ci.yml", log_yml)
+        self.assertIn("needs: [verify]", log_yml)
+
+        # Without python_ci selected, log_release must not emit verify gate
+        res_no_ci = workflow_generator.generate_workflows({
+            "workflows": ["log_release"],
+            "require_ci": True,
+            "logs_dir": "logs",
+            "tag_prefix": "v",
+        })
+        self.assertNotIn("needs: [verify]", res_no_ci["files"][".github/workflows/release-from-logs.yml"])
+
+        # Combined PyPI + log_release + python_ci with require_ci
+        res_comb = workflow_generator.generate_workflows({
+            "workflows": ["pypi", "log_release", "python_ci"],
+            "require_ci": True,
+            "package_name": "demo_pkg",
+        })
+        rel_yml = res_comb["files"][".github/workflows/release.yml"]
+        self.assertIn("uses: ./.github/workflows/ci.yml", rel_yml)
+        self.assertIn("needs: [verify]", rel_yml)
+
+
+    def test_pages_workflow_repository_dispatch_and_roundtrip(self):
+        import tempfile
+        from tools import init_workflow, workflow_generator
+
+        res = workflow_generator.generate_workflows({
+            "workflows": ["pages"],
+            "deploy_branch": "main",
+            "trigger_branches": "main",
+            "publish_dir": ".gh-pages-temp",
+            "pages_python_version": "3.12",
+            "pages_node_version": "22",
+            "requirements_file": "tools/requirements.txt",
+            "pages_dispatch_types": "sync-github-metadata",
+            "include_skip_github_input": True,
+            "use_gh_sync_token": True,
+        })
+        deploy_yml = res["files"][".github/workflows/deploy.yml"]
+        self.assertIn("repository_dispatch:", deploy_yml)
+        self.assertIn("types: [sync-github-metadata]", deploy_yml)
+        self.assertIn("inputs.skip_github != true", deploy_yml)
+
+        # Reusable workflow must support repository_dispatch & AZU_WORKFLOWS_DIR
+        reusable = (Path(__file__).resolve().parents[1] / ".github/workflows/reusable-pages-deploy.yml").read_text(encoding="utf-8")
+        self.assertIn('"repository_dispatch"', reusable)
+        self.assertIn("AZU_WORKFLOWS_DIR:", reusable)
+        self.assertIn("DISPATCH_SOURCE_REPO:", reusable)
+
+        # Round-trip parse via init_workflow (inline array)
+        with tempfile.TemporaryDirectory() as td:
+            wf_dir = Path(td) / ".github" / "workflows"
+            wf_dir.mkdir(parents=True)
+            (wf_dir / "deploy.yml").write_text(deploy_yml, encoding="utf-8", newline="\n")
+            parsed = init_workflow.parse_existing_workflows(Path(td))
+            self.assertEqual(parsed["options"].get("pages_dispatch_types"), "sync-github-metadata")
+            self.assertTrue(parsed["options"].get("include_skip_github_input"))
+
+            # Multi-line YAML list format
+            multiline = deploy_yml.replace(
+                "types: [sync-github-metadata]",
+                "types:\n      - sync-github-metadata\n      - manual-sync",
+            )
+            (wf_dir / "deploy.yml").write_text(multiline, encoding="utf-8", newline="\n")
+            parsed2 = init_workflow.parse_existing_workflows(Path(td))
+            self.assertEqual(parsed2["options"].get("pages_dispatch_types"), "sync-github-metadata, manual-sync")
+
+
+    def test_discord_release_repository_dispatch_and_roundtrip(self):
+        import tempfile
+        from tools import init_workflow, workflow_generator
+
+        reusable = (Path(__file__).resolve().parents[1] / ".github/workflows/reusable-discord-release.yml").read_text(encoding="utf-8")
+        self.assertIn("dispatch_repo:", reusable)
+        self.assertIn("dispatch_event_type:", reusable)
+        self.assertIn("dispatch_token:", reusable)
+        self.assertIn("Notify target repository via repository_dispatch", reusable)
+
+        # Standalone discord-release.yml gets dispatch_repo + dispatch_token
+        res = workflow_generator.generate_workflows({
+            "workflows": ["discord", "log_release"],
+            "draft": True,
+            "dispatch_repo": "AZUSTOCK/azustock.github.io",
+            "dispatch_event_type": "sync-github-metadata",
+            "dispatch_token_secret": "MAIN_PAGE_DISPATCH_TOKEN",
+        })
+        disc_yml = res["files"][".github/workflows/discord-release.yml"]
+        self.assertIn('dispatch_repo: "AZUSTOCK/azustock.github.io"', disc_yml)
+        self.assertIn("dispatch_token: ${{ secrets.MAIN_PAGE_DISPATCH_TOKEN }}", disc_yml)
+
+        # Chained discord-notify inside release-from-logs.yml must NOT duplicate dispatch_repo
+        res_chain = workflow_generator.generate_workflows({
+            "workflows": ["discord", "log_release"],
+            "draft": False,
+            "chain_discord_from_log": True,
+            "dispatch_repo": "AZUSTOCK/azustock.github.io",
+        })
+        log_yml = res_chain["files"][".github/workflows/release-from-logs.yml"]
+        self.assertEqual(log_yml.count("dispatch_repo:"), 1)
+
+        # Round-trip parse from standalone discord-release.yml
+        with tempfile.TemporaryDirectory() as td:
+            wf_dir = Path(td) / ".github" / "workflows"
+            wf_dir.mkdir(parents=True)
+            (wf_dir / "discord-release.yml").write_text(disc_yml, encoding="utf-8", newline="\n")
+            parsed = init_workflow.parse_existing_workflows(Path(td))
+            self.assertEqual(parsed["options"].get("dispatch_repo"), "AZUSTOCK/azustock.github.io")
+            self.assertEqual(parsed["options"].get("dispatch_token_secret"), "MAIN_PAGE_DISPATCH_TOKEN")
+
+
+    def test_wiz_write_only_writes_and_backs_up_changed_files(self):
+        import tempfile
+        from tools import init_workflow, workflow_generator
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            opts = {"workflows": ["pages"], "deploy_branch": "main", "publish_dir": ".gh-pages-temp"}
+            gen = workflow_generator.generate_workflows(opts)
+            workflow_generator.write_workflows(repo, gen["files"], overwrite=True)
+
+            # Modify only one extra file to simulate partial change, or test unchanged skip
+            sent = {}
+            def fake_send(payload, status=200):
+                sent["payload"] = payload
+                sent["status"] = status
+
+            init_workflow._wiz_write(fake_send, lambda: str(repo), {"options": opts, "overwrite": True})
+            p = sent["payload"]
+            self.assertTrue(p["ok"])
+            self.assertEqual(p["written"], [])
+            self.assertEqual(p["unchanged"], [".github/workflows/deploy.yml"])
+            self.assertIsNone(p["backup_path"])
+
+            # Now change deploy.yml on disk and verify overwrite=False skips vs overwrite=True backs up & writes
+            (repo / ".github/workflows/deploy.yml").write_text("name: old\n", encoding="utf-8")
+            init_workflow._wiz_write(fake_send, lambda: str(repo), {"options": opts, "overwrite": False})
+            self.assertEqual(sent["payload"]["skipped"], [".github/workflows/deploy.yml"])
+            self.assertIsNone(sent["payload"]["backup_path"])
+
+            init_workflow._wiz_write(fake_send, lambda: str(repo), {"options": opts, "overwrite": True})
+            self.assertEqual(sent["payload"]["written"], [".github/workflows/deploy.yml"])
+            self.assertIsNotNone(sent["payload"]["backup_path"])
+
+
+    def test_notify_dispatch_validation_and_payload(self):
+        import json
+        from unittest import mock
+        from scripts import notify_dispatch
+
+        self.assertFalse(notify_dispatch.send_dispatch("AZUSTOCK/azustock.github.io", ""))
+        self.assertFalse(notify_dispatch.send_dispatch("bad repo", "tok"))
+
+        captured = {}
+        class _DummyResp:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        def fake_urlopen(req, timeout=20):
+            captured["url"] = req.full_url
+            captured["body"] = json.loads(req.data.decode("utf-8"))
+            return _DummyResp()
+
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            ok = notify_dispatch.send_dispatch(
+                "AZUSTOCK/azustock.github.io",
+                "tok_123",
+                event_type="",
+                source_repo="AZUSTOCK/azusvg",
+                tag="v1.0.0",
+            )
+        self.assertTrue(ok)
+        self.assertEqual(captured["url"], "https://api.github.com/repos/AZUSTOCK/azustock.github.io/dispatches")
+        self.assertEqual(captured["body"]["event_type"], "sync-github-metadata")
+        self.assertEqual(captured["body"]["client_payload"], {"source_repo": "AZUSTOCK/azusvg", "tag": "v1.0.0"})
+
+
+    def test_multi_repo_drift_overview_and_draft_scan(self):
+        import json, tempfile
+        from unittest import mock
+        from tools import hub_server
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            draft_dir = repo / "logs" / "v0.1" / "v0.1.0"
+            draft_dir.mkdir(parents=True)
+            (draft_dir / "detail.json").write_text(
+                json.dumps({"version": "v0.1.0", "hidden": True}), encoding="utf-8"
+            )
+            pub_dir = repo / "logs" / "v0.0" / "v0.0.1"
+            pub_dir.mkdir(parents=True)
+            (pub_dir / "detail.json").write_text(
+                json.dumps({"version": "v0.0.1", "hidden": False}), encoding="utf-8"
+            )
+            self.assertEqual(hub_server._scan_draft_logs(repo), ["v0.1.0"])
+
+            fake_entries = [{
+                "repo_name": "demo",
+                "target_dir": str(repo),
+                "sync_state": "outdated",
+                "changed_files": [".github/workflows/ci.yml", ".github/workflows/deploy.yml"],
+                "diff_summary": {"changed_count": 2, "added_total": 4, "removed_total": 1},
+            }]
+            fake_lib = {"repos": [{"target_dir": str(repo), "mode": "hybrid", "outdated": True, "changed_count": 1}]}
+            with mock.patch("tools.init_workflow.load_registry_with_status", return_value=fake_entries), \
+                 mock.patch("tools.shared_lib.check_all_projects", return_value=fake_lib):
+                ov = hub_server.build_multi_repo_drift_overview()
+            self.assertTrue(ov["ok"])
+            self.assertEqual(ov["summary"]["total"], 1)
+            self.assertEqual(ov["summary"]["wf_drift"], 1)
+            self.assertEqual(ov["summary"]["lib_drift"], 1)
+            self.assertEqual(ov["summary"]["with_drafts"], 1)
+            self.assertEqual(ov["repos"][0]["draft_logs"], ["v0.1.0"])
+
+    def test_audit_workflow_secrets_missing_and_stale(self):
+        import json, tempfile
+        from datetime import datetime, timedelta, timezone
+        from unittest import mock
+        from scripts.version_log_studio import version_engine
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            wf = repo / ".github" / "workflows" / "deploy.yml"
+            wf.parent.mkdir(parents=True)
+            wf.write_text(
+                "secrets:\n  GH_SYNC_TOKEN: ${{ secrets.GH_SYNC_TOKEN }}\n  MAIN_PAGE_DISPATCH_TOKEN: ${{ secrets.MAIN_PAGE_DISPATCH_TOKEN }}\n  TOK: ${{ secrets.GITHUB_TOKEN }}\n",
+                encoding="utf-8",
+            )
+            old_ts = (datetime.now(timezone.utc) - timedelta(days=320)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            fake_proc = mock.Mock(returncode=0, stdout=json.dumps([{"name": "GH_SYNC_TOKEN", "updatedAt": old_ts}]))
+            with mock.patch("shutil.which", return_value="/usr/bin/gh"), \
+                 mock.patch("subprocess.run", return_value=fake_proc):
+                res = version_engine.audit_workflow_secrets(repo)
+            self.assertTrue(res["gh_available"])
+            self.assertEqual(res["required"], ["GH_SYNC_TOKEN", "MAIN_PAGE_DISPATCH_TOKEN"])
+            self.assertEqual(res["missing"], ["MAIN_PAGE_DISPATCH_TOKEN"])
+            self.assertEqual(len(res["stale"]), 1)
+            self.assertEqual(res["stale"][0]["name"], "GH_SYNC_TOKEN")
+
+    def test_node_ci_and_dependabot_generation_and_roundtrip(self):
+        import tempfile
+        from tools import init_workflow, workflow_generator
+
+        reusable = (Path(__file__).resolve().parents[1] / ".github/workflows/reusable-node-ci.yml").read_text(encoding="utf-8")
+        self.assertIn("package_manager:", reusable)
+        self.assertIn("lint_command:", reusable)
+
+        res = workflow_generator.generate_workflows({
+            "workflows": ["node_ci", "log_release", "dependabot"],
+            "require_ci": True,
+            "node_ci_version": "22",
+            "node_ci_pm": "pnpm",
+            "node_ci_lint_cmd": "pnpm lint",
+            "node_ci_test_cmd": "pnpm test",
+            "node_ci_build_cmd": "pnpm build",
+            "dependabot_interval": "monthly",
+            "dependabot_pip": True,
+        })
+        node_yml = res["files"][".github/workflows/node-ci.yml"]
+        self.assertIn("reusable-node-ci.yml@main", node_yml)
+        self.assertIn('package_manager: "pnpm"', node_yml)
+        self.assertIn("workflow_call:", node_yml)
+
+        log_yml = res["files"][".github/workflows/release-from-logs.yml"]
+        self.assertIn("verify-node:", log_yml)
+        self.assertIn("uses: ./.github/workflows/node-ci.yml", log_yml)
+        self.assertIn("needs: [verify-node]", log_yml)
+
+        dep_yml = res["files"][".github/dependabot.yml"]
+        self.assertIn('package-ecosystem: "github-actions"', dep_yml)
+        self.assertIn('package-ecosystem: "pip"', dep_yml)
+        self.assertIn('package-ecosystem: "npm"', dep_yml)
+        self.assertIn('interval: "monthly"', dep_yml)
+
+        with tempfile.TemporaryDirectory() as td:
+            workflow_generator.write_workflows(td, res["files"], overwrite=True)
+            parsed = init_workflow.parse_existing_workflows(td)
+            self.assertIn("node_ci", parsed["options"]["workflows"])
+            self.assertIn("dependabot", parsed["options"]["workflows"])
+            self.assertEqual(parsed["options"].get("node_ci_pm"), "pnpm")
+            self.assertEqual(parsed["options"].get("dependabot_interval"), "monthly")
+            self.assertTrue(parsed["options"].get("dependabot_pip"))
+            self.assertTrue(parsed["options"].get("dependabot_npm"))
+
+
+    def test_local_ci_check_detection_and_builtin_build_action(self):
+        import tempfile
+        from scripts import local_ci_check
+        from scripts.version_log_studio import version_engine
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            (repo / "tests").mkdir()
+            det = local_ci_check.detect_test_command(repo)
+            self.assertIsNotNone(det)
+            self.assertIn("unittest", det[1])
+
+            eng = version_engine.VersionLogEngine(repo)
+            actions = eng.list_build_actions()
+            ids = [a["id"] for a in actions]
+            self.assertIn("local_ci_dry_run", ids)
+
+
+    def test_diff_ui_core_highlights_line_numbers_and_revert_blocks(self):
+        import json, shutil, subprocess
+        if not shutil.which("node"):
+            self.skipTest("node not installed")
+        js_path = Path(__file__).resolve().parents[1] / "tools" / "diff_ui.js"
+        code = (
+            "const fs = require('fs');"
+            "global.window = { azuUiString: (k, fb) => fb };"
+            f"eval(fs.readFileSync({json.dumps(str(js_path))}, 'utf8'));"
+            "const nl = String.fromCharCode(10);"
+            # 1. 600-line prefix/suffix trim
+            "const a = Array.from({length: 600}, (_, i) => 'line-' + i);"
+            "const b = a.slice();"
+            "b[300] = 'line-300-changed'; b[301] = 'line-301-changed'; b[302] = 'line-302-changed';"
+            "const bigRes = window.AzuDiffUI.buildLocalDiff(a.join(nl), b.join(nl), 'big.txt');"
+            # 2. Multi-spot inline token highlight (2 separate edits on 1 line)
+            "const sOld = 'alpha beta gamma delta epsilon';"
+            "const sNew = 'alpha BETA gamma DELTA epsilon';"
+            "const dInline = window.AzuDiffUI.buildLocalDiff(sOld, sNew, 'a.yml');"
+            "const splitInline = window.AzuDiffUI.renderDiffHtml(dInline.diff_text, 'split', { allowRevert: true });"
+            "const uniInline = window.AzuDiffUI.renderDiffHtml(dInline.diff_text, 'unified', { allowRevert: true });"
+            # 3. Multi-hunk revertDiffBlock
+            "const oldTxt = ['a1','a2','a3','a4','a5','a6','a7','a8','a9','a10'].join(nl) + nl;"
+            "const newTxt = ['a1','X2','a3','a4','a5','a6','a7','a8','Y9','a10'].join(nl) + nl;"
+            "const d1 = window.AzuDiffUI.buildLocalDiff(oldTxt, newTxt, 'f.yml');"
+            "const splitMulti = window.AzuDiffUI.renderDiffHtml(d1.diff_text, 'split', { allowRevert: true });"
+            "const uniMulti = window.AzuDiffUI.renderDiffHtml(d1.diff_text, 'unified', { allowRevert: true });"
+            "const rev0 = window.AzuDiffUI.revertDiffBlock(oldTxt, newTxt, d1.diff_text, 0);"
+            "const d2 = window.AzuDiffUI.buildLocalDiff(oldTxt, rev0, 'f.yml');"
+            "const revAll = window.AzuDiffUI.revertDiffBlock(oldTxt, rev0, d2.diff_text, 0);"
+            "console.log(JSON.stringify({bigRes: {added: bigRes.added, removed: bigRes.removed, has_changes: bigRes.has_changes}, splitInline, uniInline, splitMulti, uniMulti, rev0, revAll, oldTxt, d2Has: d2.has_changes}));"
+        )
+        proc = subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8", check=True)
+        out = json.loads(proc.stdout.strip())
+        self.assertTrue(out["bigRes"]["has_changes"])
+        self.assertEqual(out["bigRes"]["added"], 3)
+        self.assertEqual(out["bigRes"]["removed"], 3)
+        # Multi-spot word highlight: 'beta' and 'delta' highlighted separately, 'gamma' stays unhighlighted
+        self.assertIn('<span class="azu-diff-hl-del">beta</span> gamma <span class="azu-diff-hl-del">delta</span>', out["splitInline"])
+        self.assertIn('<span class="azu-diff-hl-add">BETA</span> gamma <span class="azu-diff-hl-add">DELTA</span>', out["splitInline"])
+        self.assertIn('<span class="azu-diff-hl-del">beta</span> gamma <span class="azu-diff-hl-del">delta</span>', out["uniInline"])
+        self.assertIn('<span class="azu-diff-hl-add">BETA</span> gamma <span class="azu-diff-hl-add">DELTA</span>', out["uniInline"])
+        # Unified mode has table with line numbers and far-left downward arrow (&#8595;)
+        self.assertIn("azu-diff-uni", out["uniInline"])
+        self.assertIn("azu-diff-ln", out["uniInline"])
+        self.assertIn("&#8595;", out["uniInline"])
+        self.assertIn("&#8594;", out["splitInline"])
+        # Multi-hunk markers & revert
+        self.assertIn('data-azu-revert-block="0"', out["splitMulti"])
+        self.assertIn('data-azu-revert-block="1"', out["splitMulti"])
+        self.assertIn('data-azu-revert-block="0"', out["uniMulti"])
+        self.assertIn('data-azu-revert-block="1"', out["uniMulti"])
+        self.assertIn("a2", out["rev0"])
+        self.assertIn("Y9", out["rev0"])
+        self.assertTrue(out["d2Has"])
+        self.assertEqual(out["revAll"], out["oldTxt"])
+        self.assertIn('data-azu-ui-title="diffRevertBlock"', out["splitInline"])
+        self.assertIn('data-azu-ui-title="diffRevertBlock"', out["uniInline"])
+
+
+    def test_wiz_write_respects_skip_files(self):
+        import tempfile
+        from tools import init_workflow
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            (repo / ".github" / "workflows").mkdir(parents=True)
+            keep_path = repo / ".github" / "workflows" / "release-from-logs.yml"
+            keep_path.write_text("original: true\n", encoding="utf-8")
+            sent = []
+            def _send(payload, status=None):
+                sent.append((payload, status))
+            data = {
+                "overwrite": True,
+                "skip_files": [".github/workflows/release-from-logs.yml"],
+                "options": {"workflows": ["log_release", "dependabot"], "dependabot_pip": True},
+                "lang": "zh-TW",
+            }
+            init_workflow._wiz_write(_send, lambda: str(repo), data)
+            self.assertEqual(len(sent), 1)
+            payload = sent[0][0]
+            self.assertTrue(payload["ok"])
+            self.assertEqual(keep_path.read_text(encoding="utf-8"), "original: true\n")
+            self.assertIn(".github/workflows/release-from-logs.yml", payload["skipped"])
+            self.assertIn(".github/workflows/release-from-logs.yml", payload["discarded"])
+            self.assertIn(".github/dependabot.yml", payload["written"])
+
+
+    def test_shared_ui_pointer_drag_supports_wheel_and_reorder(self):
+        import shutil
+        if not shutil.which("node"):
+            self.skipTest("node not installed")
+        js = r'''
+const fs = require("fs");
+const vm = require("vm");
+const assert = require("assert");
+const listeners = {};
+const bodyCls = new Set();
+const makeEl = (tag) => {
+  const el = {
+    tagName: (tag || "DIV").toUpperCase(),
+    nodeType: 1,
+    style: {},
+    dataset: {},
+    children: [],
+    scrollTop: 0,
+    scrollLeft: 0,
+    scrollHeight: 800,
+    clientHeight: 200,
+    _ls: {},
+    classList: {
+      add: (...c) => c.forEach((x) => el._cls.add(x)),
+      remove: (...c) => c.forEach((x) => el._cls.delete(x)),
+      contains: (x) => el._cls.has(x),
+      toggle: (x, f) => (f ? el._cls.add(x) : el._cls.delete(x)),
+    },
+    _cls: new Set(),
+    addEventListener: (t, fn) => { (el._ls[t] = el._ls[t] || []).push(fn); },
+    removeEventListener: (t, fn) => { el._ls[t] = (el._ls[t] || []).filter((f) => f !== fn); },
+    appendChild: (c) => { c.parentNode = el; c.parentElement = el; el.children.push(c); return c; },
+    contains: (c) => el === c || el.children.includes(c),
+    closest: (sel) => (sel === ".row" && el._cls.has("row") ? el : null),
+    querySelector: () => null,
+    querySelectorAll: (sel) => (sel === ".row" ? el.children : []),
+    getBoundingClientRect: () => ({ top: el._top || 0, bottom: (el._top || 0) + 40, left: 0, right: 200, width: 200, height: 40 }),
+    removeAttribute: () => {},
+  };
+  return el;
+};
+const list = makeEl("DIV");
+const r0 = makeEl("DIV"); r0._cls.add("row"); r0._top = 0; list.appendChild(r0);
+const r1 = makeEl("DIV"); r1._cls.add("row"); r1._top = 40; list.appendChild(r1);
+let hitEl = r1;
+const doc = {
+  readyState: "loading",
+  querySelector: () => null,
+  body: { classList: { add: (c) => bodyCls.add(c), remove: (c) => bodyCls.delete(c) }, appendChild: () => {} },
+  head: { appendChild: () => {} },
+  documentElement: { style: {}, dataset: {}, getAttribute: () => "dark", setAttribute: () => {}, scrollTop: 0, clientHeight: 400, scrollHeight: 800 },
+  createElement: makeEl,
+  getElementById: () => null,
+  querySelectorAll: () => [],
+  elementFromPoint: () => hitEl,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+};
+doc.scrollingElement = doc.documentElement;
+const win = {
+  document: doc,
+  innerWidth: 1024,
+  innerHeight: 768,
+  localStorage: { getItem: () => null, setItem: () => {} },
+  getComputedStyle: (el) => ({ overflowY: el === list ? "auto" : "visible" }),
+  addEventListener: (t, fn) => { (listeners[t] = listeners[t] || []).push(fn); },
+  removeEventListener: (t, fn) => { listeners[t] = (listeners[t] || []).filter((f) => f !== fn); },
+  requestAnimationFrame: () => 1,
+  cancelAnimationFrame: () => {},
+  setTimeout,
+};
+vm.runInNewContext(fs.readFileSync(process.argv[1], "utf8"), { window: win, document: doc, setTimeout, clearTimeout, Math, Number, Array, Set, Date });
+let moved = null;
+win.azuBindDragReorder(list, ".row", (from, to) => { moved = [from, to]; });
+list._ls.pointerdown[0]({ button: 0, isPrimary: true, clientX: 10, clientY: 10, target: r0 });
+listeners.pointermove[0]({ clientX: 10, clientY: 70, preventDefault: () => {} });
+assert.strictEqual(bodyCls.has("azu-dragging-sort"), true);
+listeners.wheel[0]({ deltaY: 120, deltaX: 0, deltaMode: 0, preventDefault: () => {}, stopPropagation: () => {} });
+assert.strictEqual(list.scrollTop, 120);
+listeners.pointerup[0]({ clientX: 10, clientY: 70 });
+assert.deepStrictEqual(moved, [0, 1]);
+assert.strictEqual(bodyCls.has("azu-dragging-sort"), false);
+'''
+        proc = subprocess.run(
+            ["node", "-e", js, str(ROOT / "tools" / "shared_ui.js")],
+            capture_output=True, text=True, encoding="utf-8", check=True,
+        )
+        self.assertEqual(proc.returncode, 0)
+
+    def test_shared_ui_tooltip_keycap_formatter(self):
+        import json, shutil, subprocess
+        if not shutil.which("node"):
+            self.skipTest("node not installed")
+        js_path = Path(__file__).resolve().parents[1] / "tools" / "shared_ui.js"
+        code = (
+            "const fs = require('fs');"
+            "const noop = () => {};"
+            "global.window = { addEventListener: noop, dispatchEvent: noop, location: { search: '', pathname: '/' }, matchMedia: () => ({ matches: false, addEventListener: noop }) };"
+            "global.document = { readyState: 'loading', addEventListener: noop, documentElement: { lang: '', setAttribute: noop, getAttribute: () => '' }, head: { appendChild: noop }, querySelectorAll: () => [], querySelector: () => null, getElementById: () => null, createElement: () => ({ style: {}, setAttribute: noop, querySelector: () => ({}) }) };"
+            "global.localStorage = { getItem: () => null, setItem: noop };"
+            f"eval(fs.readFileSync({json.dumps(str(js_path))}, 'utf8'));"
+            "const a = window.azuFormatTooltipHtml('Save changes (Ctrl+S)');"
+            "const b = window.azuFormatTooltipHtml('Overwrite (auto-backup)');"
+            "console.log(JSON.stringify({a, b}));"
+        )
+        proc = subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8", check=True)
+        out = json.loads(proc.stdout.strip())
+        self.assertIn('<kbd class="azu-tip-kbd">Ctrl+S</kbd>', out["a"])
+        self.assertNotIn('<kbd', out["b"])
+        self.assertIn('(auto-backup)', out["b"])
 
 
 if __name__ == "__main__":
