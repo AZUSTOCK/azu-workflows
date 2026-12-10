@@ -633,6 +633,15 @@ def _parse_log_release_yml(txt: str, yml_name: str, is_self_hosted: bool, workfl
         opts["asset_files"] = af
     if re.search(r"(?m)^\s*tag_override\s*:", txt):
         opts["allow_tag_override"] = True
+    d_repo = _extract_yaml_scalar(txt, "dispatch_repo")
+    if d_repo:
+        opts["dispatch_repo"] = d_repo
+    d_evt = _extract_yaml_scalar(txt, "dispatch_event_type")
+    if d_evt:
+        opts["dispatch_event_type"] = d_evt
+    m_dtok = re.search(r"dispatch_token:\s*\$\{\{\s*secrets\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}", txt)
+    if m_dtok:
+        opts["dispatch_token_secret"] = m_dtok.group(1)
     if yml_name == "release.yml" and is_self_hosted:
         opts["require_ci"] = ("\n  verify:" in txt)
         if "--sha256" in txt:

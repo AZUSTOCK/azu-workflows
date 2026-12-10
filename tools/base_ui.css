@@ -880,6 +880,11 @@
     gap: 2px;
   }
   .azu-menu-pop.left { left: 0; right: auto; }
+  .azu-menu-pop.azu-menu-fixed {
+    position: fixed;
+    z-index: var(--z-pop, 400);
+    margin: 0;
+  }
   .azu-menu-wrap.open .azu-menu-pop { display: flex; }
   .azu-menu-pop > .azu-btn,
   .azu-menu-pop > .btn,
@@ -1513,20 +1518,34 @@
   body.azu-embedded .azu-hide-embedded { display: none !important; }
 
   /* 18. Textarea Expand / Collapse Toggle */
-  .azu-ta-wrap { position: relative; width: 100%; display: block; }
-  .azu-ta-wrap > textarea { width: 100%; box-sizing: border-box; }
+  .azu-ta-wrap {
+    position: relative;
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .azu-ta-wrap > textarea {
+    grid-area: 1 / 1;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
   .azu-ta-toggle-btn {
-    position: absolute;
-    top: 8px;
-    right: 20px;
+    grid-area: 1 / 1;
+    align-self: start;
+    justify-self: end;
+    position: sticky;
+    top: var(--azu-ta-sticky-top, 0px);
     z-index: 6;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 28px;
     height: 28px;
+    margin: 0;
     padding: 0;
-    border-radius: 7px;
+    box-sizing: border-box;
+    border-radius: 0 7px 0 7px;
     border: 1px solid rgba(148, 163, 184, 0.30);
     background: rgba(15, 23, 42, 0.78);
     color: var(--text-soft, #94a3b8);

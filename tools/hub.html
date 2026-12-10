@@ -82,6 +82,7 @@
     }
     .card:hover { border-color: var(--accent); box-shadow: 0 8px 24px var(--accent-soft); }
     .card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); background: var(--card-sel); }
+    .card:focus { outline: none; }
     .card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .num-pill {
       font-family: ui-monospace, Menlo, monospace; font-size: 12px; font-weight: 700;
@@ -207,7 +208,8 @@
       user-select: none; border-radius: 7px; font-family: inherit;
     }
     .cmd-palette-group:hover, .cmd-palette-group:focus-visible { background: rgba(148,163,184,.16); color: var(--text); outline: 1px solid var(--accent); outline-offset: -1px; }
-  .cmd-palette-input:focus-visible, .cmd-palette-close:focus-visible, .cmd-palette-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+  .cmd-palette-input:focus, .cmd-palette-input:focus-visible, .cmd-palette-close:focus, .cmd-palette-close:focus-visible, .cmd-palette-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+  .cmd-palette-close:focus, .cmd-palette-close:focus-visible { border-color: var(--accent); color: var(--text); }
   .cmd-palette-foot { padding: 7px 14px; border-top: 1px solid var(--border); background: var(--panel-2); font-size: 11px; color: var(--muted); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .tab-ctx-menu { position: fixed; z-index: 420; min-width: 176px; padding: 5px; border-radius: 9px; border: 1px solid var(--border); background: var(--panel); box-shadow: 0 14px 36px rgba(0,0,0,.48); display: none; flex-direction: column; gap: 2px; }
   .tab-ctx-menu.open { display: flex; }
@@ -969,6 +971,7 @@ function buildToolCardEl(t) {
   const card = document.createElement('div');
   card.className = 'card' + (hub.selectedToolId === t.id ? ' selected' : '');
   card.dataset.toolCard = t.id;
+  card.tabIndex = -1;
   const vi = hub.versions && hub.versions.targets && hub.versions.targets['tool:' + t.id];
   card.innerHTML = `
     <div>
@@ -1071,6 +1074,7 @@ function renderHomeGrids() {
     const card = document.createElement('div');
     card.className = 'card' + (hub.selectedTaskId === task.id ? ' selected' : '');
     card.dataset.taskCard = task.id;
+    card.tabIndex = -1;
     card.innerHTML = `
       <div>
         <div class="card-top">
@@ -1109,6 +1113,7 @@ function renderHomeGrids() {
     const card = document.createElement('div');
     card.className = 'card' + (hub.selectedGuideFile === g.file ? ' selected' : '');
     card.dataset.guideCard = g.file;
+    card.tabIndex = -1;
     const vi = hub.versions && hub.versions.targets && hub.versions.targets['guide:' + g.file];
     card.innerHTML = `
       <div>
@@ -1261,14 +1266,37 @@ function ensurePolling() {
   }, 400);
 }
 
+function _focusCardEl(cardEl) {
+  if (!cardEl) return;
+  const act = document.activeElement;
+  if (act && cardEl.contains(act) && act !== cardEl) return;
+  if (typeof cardEl.focus === 'function') cardEl.focus({ preventScroll: true });
+}
+
 async function selectTask(taskId) {
   if (hub.activeToolId) showHome();
   switchHubTab('tasks');
+  hub.focusZone = 'grid';
+  hub.selectedToolId = '';
+  hub.selectedGuideFile = '';
   hub.selectedTaskId = taskId;
+  updateTabKbFocus();
+  _syncCardSelectedClasses();
+  const prevCard = document.querySelector(`[data-task-card="${CSS.escape(taskId)}"]`);
+  if (prevCard) {
+    prevCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    _focusCardEl(prevCard);
+  }
   try { hub.taskCache[taskId] = await api(`/api/hub/task-status?id=${encodeURIComponent(taskId)}`); } catch {}
+  const curAct = document.activeElement;
+  const hadInnerFocus = Boolean(prevCard && curAct && prevCard.contains(curAct) && curAct !== prevCard);
   renderHomeGrids();
   renderConsole();
   ensurePolling();
+  if (!hadInnerFocus && hub.selectedTaskId === taskId && hub.focusZone === 'grid') {
+    const freshCard = document.querySelector(`[data-task-card="${CSS.escape(taskId)}"]`);
+    _focusCardEl(freshCard);
+  }
 }
 const DEFAULT_TEST_OPTION_SPEC = {
   param: 'output_mode',
@@ -2032,7 +2060,12 @@ function selectToolCard(toolId, { toast = true } = {}) {
   } else {
     _syncCardSelectedClasses();
   }
-  if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  hub.focusZone = 'grid';
+  updateTabKbFocus();
+  if (cardEl) {
+    cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    _focusCardEl(cardEl);
+  }
   if (toast && pickedTool) hubToast(`已選取 [${pickedTool.num}] ${pickedTool.name} — 按 Enter 啟動 / Esc 取消`);
 }
 
@@ -2048,7 +2081,12 @@ function selectGuideCard(filename, { toast = true } = {}) {
   } else {
     _syncCardSelectedClasses();
   }
-  if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  hub.focusZone = 'grid';
+  updateTabKbFocus();
+  if (cardEl) {
+    cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    _focusCardEl(cardEl);
+  }
   const g = hub.guides.find(x => x.file === filename);
   if (toast && g) hubToast(`已選取指南：${g.title} — 按 Enter 閱讀 / Esc 取消`);
 }
@@ -2667,6 +2705,7 @@ function openCmdPalette() {
   bd.classList.add('show');
   inp.value = '';
   _paletteIdx = 0;
+  _lastPalListEl = null;
   _paletteItems = _buildPaletteItems('');
   _renderPalette();
   inp.focus();
@@ -2681,15 +2720,22 @@ const _palBd = document.getElementById('cmd-palette-backdrop');
 if (_palBd) _palBd.addEventListener('click', (e) => { if (e.target === _palBd) closeCmdPalette(); });
 const _palCloseBtn = document.getElementById('cmd-palette-close');
 if (_palCloseBtn) _palCloseBtn.onclick = closeCmdPalette;
-function _getPaletteFocusables() {
+let _lastPalListEl = null;
+function _getPaletteListTarget() {
+  const list = document.getElementById('cmd-palette-list');
+  if (!list) return null;
+  if (_lastPalListEl && list.contains(_lastPalListEl)) return _lastPalListEl;
+  return list.querySelector('.cmd-palette-item.active') || list.querySelector('.cmd-palette-group, .cmd-palette-item');
+}
+function _getPaletteZoneStops() {
   const inp = document.getElementById('cmd-palette-input');
   const closeBtn = document.getElementById('cmd-palette-close');
-  const list = document.getElementById('cmd-palette-list');
-  const nodes = [];
-  if (inp) nodes.push(inp);
-  if (closeBtn) nodes.push(closeBtn);
-  if (list) nodes.push(...Array.from(list.querySelectorAll('.cmd-palette-group, .cmd-palette-item')));
-  return nodes;
+  const listTarget = _getPaletteListTarget();
+  const stops = [];
+  if (inp) stops.push({ zone: 'input', el: inp });
+  if (closeBtn) stops.push({ zone: 'close', el: closeBtn });
+  if (listTarget) stops.push({ zone: 'list', el: listTarget });
+  return stops;
 }
 function _syncPaletteActiveFromEl(el) {
   if (!el || !el.dataset || el.dataset.palIdx === undefined) return;
@@ -2702,11 +2748,15 @@ function _syncPaletteActiveFromEl(el) {
 }
 const _palList = document.getElementById('cmd-palette-list');
 if (_palList) {
-  _palList.addEventListener('focusin', (e) => _syncPaletteActiveFromEl(e.target.closest('.cmd-palette-item')));
+  _palList.addEventListener('focusin', (e) => {
+    const row = e.target.closest('.cmd-palette-group, .cmd-palette-item');
+    if (row) _lastPalListEl = row;
+    _syncPaletteActiveFromEl(e.target.closest('.cmd-palette-item'));
+  });
 }
 const _palInp = document.getElementById('cmd-palette-input');
 if (_palInp) {
-  _palInp.addEventListener('input', () => { _paletteIdx = 0; _paletteItems = _buildPaletteItems(_palInp.value); _renderPalette(); });
+  _palInp.addEventListener('input', () => { _paletteIdx = 0; _lastPalListEl = null; _paletteItems = _buildPaletteItems(_palInp.value); _renderPalette(); });
   _palInp.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); closeCmdPalette(); }
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -2727,21 +2777,40 @@ if (_palInp) {
 }
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Tab' || !_palBd || !_palBd.classList.contains('show')) return;
-  const focusables = _getPaletteFocusables();
-  if (!focusables.length) return;
+  const stops = _getPaletteZoneStops();
+  if (!stops.length) return;
   e.preventDefault();
   e.stopImmediatePropagation();
-  const curIdx = focusables.indexOf(document.activeElement);
+  const act = document.activeElement;
+  let curZoneIdx = -1;
+  if (act === _palInp) curZoneIdx = stops.findIndex(s => s.zone === 'input');
+  else if (act === _palCloseBtn) curZoneIdx = stops.findIndex(s => s.zone === 'close');
+  else if (_palList && _palList.contains(act)) {
+    _lastPalListEl = act.closest('.cmd-palette-group, .cmd-palette-item') || act;
+    curZoneIdx = stops.findIndex(s => s.zone === 'list');
+  }
   const next = e.shiftKey
-    ? (curIdx <= 0 ? focusables.length - 1 : curIdx - 1)
-    : (curIdx < 0 || curIdx >= focusables.length - 1 ? 0 : curIdx + 1);
-  focusables[next].focus();
-  _syncPaletteActiveFromEl(focusables[next]);
+    ? (curZoneIdx <= 0 ? stops.length - 1 : curZoneIdx - 1)
+    : (curZoneIdx < 0 || curZoneIdx >= stops.length - 1 ? 0 : curZoneIdx + 1);
+  const target = stops[next].el;
+  target.focus();
+  _syncPaletteActiveFromEl(target);
 }, true);
 if (_palBd) {
   _palBd.addEventListener('keydown', (e) => {
     if (!_palBd.classList.contains('show')) return;
     const activeEl = document.activeElement;
+    if (activeEl === _palCloseBtn) {
+      if (e.key === 'ArrowLeft' && _palInp) {
+        e.preventDefault();
+        _palInp.focus();
+      } else if (e.key === 'ArrowDown' && _palList) {
+        e.preventDefault();
+        const firstRow = _palList.querySelector('.cmd-palette-group, .cmd-palette-item');
+        if (firstRow) { firstRow.focus(); _syncPaletteActiveFromEl(firstRow); }
+      }
+      return;
+    }
     if (activeEl && activeEl !== _palInp && _palList && _palList.contains(activeEl)) {
       const rows = Array.from(_palList.querySelectorAll('.cmd-palette-group, .cmd-palette-item'));
       const rIdx = rows.indexOf(activeEl);

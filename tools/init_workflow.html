@@ -461,6 +461,22 @@
               <input type="text" id="p_asset_files" placeholder="EX: dist/*.zip, dist/*.whl" />
             </div>
               <div id="sha256NoAssetHint" class="sub hidden" style="margin-top:6px;color:var(--warn);">尚未設定任何 Release 資產（asset_files 或 .release_bundle.json），CI 將略過 SHA256SUMS.txt。</div>
+              <div class="bundle-subbox" style="margin-top:10px;">
+                <div class="field">
+                  <label data-i18n="lbl_dispatch_repo">發版後自動通知目標倉庫重建 (dispatch_repo，留空停用)</label>
+                  <input type="text" id="p_dispatch_repo" placeholder="EX: AZUSTOCK/main_page" />
+                </div>
+                <div class="grid-2" style="margin-top:8px;">
+                  <div class="field">
+                    <label data-i18n="lbl_dispatch_secret">跨庫通知 Secret 名稱 (dispatch_token)</label>
+                    <input type="text" id="p_dispatch_token_secret" placeholder="MAIN_PAGE_DISPATCH_TOKEN" />
+                  </div>
+                  <div class="field">
+                    <label data-i18n="lbl_dispatch_event">Dispatch 事件名稱 (dispatch_event_type)</label>
+                    <input type="text" id="p_dispatch_event_type" placeholder="sync-github-metadata" />
+                  </div>
+                </div>
+              </div>
             </div>
 
             <div class="bundle-subbox">
@@ -823,6 +839,9 @@ const I18N = {
     lbl_gen_sha256: "產生並上傳 SHA256SUMS.txt",
     lbl_allow_tag_override: "手動觸發支援指定 Tag 重建／補傳資產 (tag_override)",
     lbl_asset_files: "額外上傳資產 Glob (asset_files，逗號或換行分隔)",
+    lbl_dispatch_repo: "發版後自動通知目標倉庫重建 (dispatch_repo，留空停用)",
+    lbl_dispatch_secret: "跨庫通知 Secret 名稱 (dispatch_token)",
+    lbl_dispatch_event: "Dispatch 事件名稱 (dispatch_event_type)",
     lbl_manage_gitattributes: "管理 .gitattributes 的 export-ignore 區塊（保留既有換行設定）",
     btn_load_existing_ei: "載入現有規則",
     lbl_gitattributes_ei: "export-ignore 排除路徑（一行一個）",
@@ -979,6 +998,9 @@ const I18N = {
     lbl_gen_sha256: "Generate and upload SHA256SUMS.txt",
     lbl_allow_tag_override: "Allow manual tag override to rebuild/re-upload assets (tag_override)",
     lbl_asset_files: "Extra asset file globs (asset_files, comma or newline separated)",
+    lbl_dispatch_repo: "Notify target repo on release (dispatch_repo, blank to disable)",
+    lbl_dispatch_secret: "Cross-repo dispatch secret name (dispatch_token)",
+    lbl_dispatch_event: "Dispatch event type (dispatch_event_type)",
     lbl_manage_gitattributes: "Manage .gitattributes export-ignore block (preserves existing EOL rules)",
     btn_load_existing_ei: "Load existing rules",
     lbl_gitattributes_ei: "export-ignore excluded paths (one per line)",
@@ -1135,6 +1157,9 @@ const I18N = {
     lbl_gen_sha256: "SHA256SUMS.txt を生成してアップロード",
     lbl_allow_tag_override: "手動実行時にタグ指定でアセット再ビルド／再アップロード (tag_override)",
     lbl_asset_files: "追加アセット Glob (asset_files、カンマまたは改行区切り)",
+    lbl_dispatch_repo: "リリース後に再ビルド通知する対象リポジトリ (dispatch_repo、空欄で無効)",
+    lbl_dispatch_secret: "クロスリポジトリ通知 Secret 名 (dispatch_token)",
+    lbl_dispatch_event: "Dispatch イベント名 (dispatch_event_type)",
     lbl_manage_gitattributes: ".gitattributes の export-ignore ブロックを管理（既存の改行設定を維持）",
     btn_load_existing_ei: "既存ルールを読込",
     lbl_gitattributes_ei: "export-ignore 除外パス（1行1件）",
@@ -1358,6 +1383,9 @@ const _WIZ_FIELDS = [
   ["p_gen_sha256", "generate_sha256", "chk", false],
   ["p_allow_tag_override", "allow_tag_override", "chk", false],
   ["p_asset_files", "asset_files", "trim", ""],
+  ["p_dispatch_repo", "dispatch_repo", "trim", ""],
+  ["p_dispatch_token_secret", "dispatch_token_secret", "trim", "MAIN_PAGE_DISPATCH_TOKEN"],
+  ["p_dispatch_event_type", "dispatch_event_type", "trim", "sync-github-metadata"],
   ["p_manage_gitattributes", "manage_gitattributes", "chk", false],
   ["p_gitattributes_ei", "gitattributes_export_ignore", "val", ""],
   ["p_manage_bundle", "manage_release_bundle", "chk", false],

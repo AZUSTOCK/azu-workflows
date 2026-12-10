@@ -118,6 +118,26 @@
       if (typeof el._azuOnClose === 'function') el._azuOnClose();
     });
   }
+  function _findClippingAncestor(el) {
+    if (!el || typeof global.getComputedStyle !== 'function') return null;
+    let p = el.parentElement;
+    while (p && p !== document.body && p !== document.documentElement) {
+      const cs = global.getComputedStyle(p);
+      const ox = cs ? cs.overflowX : '';
+      const oy = cs ? cs.overflowY : '';
+      if (ox === 'auto' || ox === 'scroll' || ox === 'hidden' || ox === 'clip' ||
+          oy === 'auto' || oy === 'scroll' || oy === 'hidden' || oy === 'clip') {
+        return p;
+      }
+      p = p.parentElement;
+    }
+    return null;
+  }
+  function _repositionOpenFixedMenus() {
+    document.querySelectorAll('.azu-menu-wrap.open').forEach(function (el) {
+      if (typeof el._azuReposition === 'function') el._azuReposition();
+    });
+  }
   let _menuDocBound = false;
   function _ensurePopoverDocListeners() {
     if (_menuDocBound) return;
@@ -134,11 +154,55 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') _closeAllAzuMenus(null);
     });
+    global.addEventListener('resize', _repositionOpenFixedMenus, { passive: true });
+    global.addEventListener('scroll', _repositionOpenFixedMenus, { passive: true, capture: true });
   }
-  global.azuBindDropdownMenu = function (wrapEl, btnEl) {
+  global.azuBindDropdownMenu = function (wrapEl, btnEl, opts) {
     if (!wrapEl || !btnEl || wrapEl._azuMenuBound) return;
     wrapEl._azuMenuBound = true;
     wrapEl._azuMenuBtn = btnEl;
+    const cfg = opts || {};
+    const fixedMode = (cfg.fixed === true || cfg.fixed === false) ? cfg.fixed : 'auto';
+    const offset = (typeof cfg.offset === 'number' && isFinite(cfg.offset)) ? cfg.offset : 5;
+    const popEl = wrapEl.querySelector('.azu-menu-pop');
+    const clearFixedStyles = function () {
+      if (!popEl) return;
+      popEl.classList.remove('azu-menu-fixed');
+      popEl.style.top = '';
+      popEl.style.left = '';
+      popEl.style.right = '';
+    };
+    const shouldUseFixed = function () {
+      if (!popEl) return false;
+      if (fixedMode === true) return true;
+      if (fixedMode === false) return false;
+      return Boolean(_findClippingAncestor(wrapEl));
+    };
+    const positionMenu = function () {
+      if (!popEl || !wrapEl.classList.contains('open')) return;
+      if (!shouldUseFixed()) {
+        clearFixedStyles();
+        return;
+      }
+      popEl.classList.add('azu-menu-fixed');
+      const r = btnEl.getBoundingClientRect();
+      const alignLeft = cfg.align === 'left' || (cfg.align !== 'right' && popEl.classList.contains('left'));
+      if (alignLeft) {
+        popEl.style.left = Math.max(8, Math.round(r.left)) + 'px';
+        popEl.style.right = 'auto';
+      } else {
+        popEl.style.right = Math.max(8, Math.round(global.innerWidth - r.right)) + 'px';
+        popEl.style.left = 'auto';
+      }
+      const popH = popEl.offsetHeight || 0;
+      let topPos = Math.round(r.bottom + offset);
+      if (popH > 0 && topPos + popH > global.innerHeight - 8 && r.top - offset - popH >= 8) {
+        topPos = Math.round(r.top - offset - popH);
+      }
+      popEl.style.top = Math.max(8, topPos) + 'px';
+    };
+    wrapEl._azuReposition = positionMenu;
+    wrapEl._azuOnClose = clearFixedStyles;
     btnEl.setAttribute('aria-haspopup', 'menu');
     btnEl.setAttribute('aria-expanded', wrapEl.classList.contains('open') ? 'true' : 'false');
     btnEl.addEventListener('click', function (e) {
@@ -147,11 +211,14 @@
       _closeAllAzuMenus(willOpen ? wrapEl : null);
       wrapEl.classList.toggle('open', willOpen);
       btnEl.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      if (willOpen) positionMenu();
+      else clearFixedStyles();
     });
     wrapEl.querySelectorAll('.azu-menu-pop button').forEach(function (b) {
       b.addEventListener('click', function () {
         wrapEl.classList.remove('open');
         btnEl.setAttribute('aria-expanded', 'false');
+        clearFixedStyles();
       });
     });
     _ensurePopoverDocListeners();

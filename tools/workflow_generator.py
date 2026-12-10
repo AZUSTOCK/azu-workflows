@@ -186,7 +186,26 @@ def _log_release_extra_with_lines(
         lines.append("      generate_sha256: true")
     if allow_tag_override and (bundle_cfg or asset_files):
         lines.append("      reupload_assets: ${{ github.event_name == 'workflow_dispatch' && inputs.reupload_assets || false }}")
+    dispatch_repo = str(options.get("dispatch_repo") or "").strip()
+    if dispatch_repo:
+        lines.append(f"      dispatch_repo: {_yaml_quote(dispatch_repo)}")
+        dispatch_event = str(options.get("dispatch_event_type") or "").strip()
+        if dispatch_event and dispatch_event != "sync-github-metadata":
+            lines.append(f"      dispatch_event_type: {_yaml_quote(dispatch_event)}")
     return lines
+
+
+def _build_log_release_secrets_block(options: dict, checklist: list[str] | None = None) -> str:
+    dispatch_repo = str(options.get("dispatch_repo") or "").strip()
+    if not dispatch_repo:
+        return ""
+    raw_secret = str(options.get("dispatch_token_secret") or "").strip()
+    secret_name = raw_secret if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", raw_secret) else "MAIN_PAGE_DISPATCH_TOKEN"
+    if checklist is not None:
+        note = f"Set repository-level Actions secret {secret_name} (Fine-grained PAT with Contents: Write on {dispatch_repo})."
+        if note not in checklist:
+            checklist.append(note)
+    return f"    secrets:\n      dispatch_token: ${{{{ secrets.{secret_name} }}}}\n"
 
 
 def _build_tag_dispatch_inputs_yaml(allow_tag: bool, has_assets: bool) -> str:
@@ -335,7 +354,8 @@ def _gen_self_hosted_release(
         f"{non_release_if}"
         "    uses: ./.github/workflows/reusable-log-release.yml\n"
         "    with:\n"
-        f"{log_with_block}\n\n"
+        f"{log_with_block}\n"
+        f"{_build_log_release_secrets_block(options, checklist)}\n"
         f"{assets_job}"
         f"{discord_job}"
     )
@@ -453,7 +473,8 @@ def _gen_unified_python_release(
         "    with:\n"
         f"      logs_dir: {_yaml_quote(logs_dir)}\n"
         f"      tag_prefix: {_yaml_quote(tag_prefix)}\n"
-        f"{log_extra_flags}\n"
+        f"{log_extra_flags}"
+        f"{_build_log_release_secrets_block(options, checklist)}\n"
         "  build:\n"
         "    needs: [log-release]\n"
         "    if: |\n"
@@ -587,6 +608,7 @@ def _gen_log_release_workflow(
         f"      logs_dir: {_yaml_quote(logs_dir)}\n"
         f"      tag_prefix: {_yaml_quote(tag_prefix)}\n"
         f"{extra_flags}"
+        f"{_build_log_release_secrets_block(options, checklist)}"
         f"{notify_job}"
     )
     checklist.append(f"Track versions in {logs_dir}/vX.Y/vX.Y.Z/detail.json + update.md (tag prefix: '{tag_prefix}').")
