@@ -3285,15 +3285,10 @@ document.getElementById('hub-uikit-btn')?.addEventListener('click', () => { docu
   if (!modal || !listEl || !openBtn) return;
 
   let draft = [];
-  let dragFromIdx = -1;
-
-  function clearDropHints() {
-    listEl.querySelectorAll('.tl-row').forEach((r) => r.classList.remove('drag-over-top', 'drag-over-bottom', 'is-dragging'));
-  }
 
   function renderDraft() {
     listEl.innerHTML = draft.map((it, i) => `
-      <div class="tl-row${it.hidden ? ' is-hidden' : ''}" data-tl-idx="${i}" draggable="true">
+      <div class="tl-row${it.hidden ? ' is-hidden' : ''}" data-tl-idx="${i}">
         <span class="tl-grip" aria-hidden="true"></span>
         <input type="checkbox" data-tl-chk="${i}" ${it.hidden ? '' : 'checked'} aria-label="${esc(it.name)}" />
         <div class="tl-info">
@@ -3323,41 +3318,16 @@ document.getElementById('hub-uikit-btn')?.addEventListener('click', () => { docu
         if (i < draft.length - 1) { [draft[i], draft[i + 1]] = [draft[i + 1], draft[i]]; renderDraft(); }
       };
     });
-    listEl.querySelectorAll('.tl-row').forEach((row) => {
-      row.addEventListener('dragstart', (e) => {
-        if (e.target && e.target.closest('button, input')) { e.preventDefault(); return; }
-        dragFromIdx = Number(row.dataset.tlIdx);
-        row.classList.add('is-dragging');
-        if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(dragFromIdx)); }
-      });
-      row.addEventListener('dragover', (e) => {
-        if (dragFromIdx < 0) return;
-        e.preventDefault();
-        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-        const rect = row.getBoundingClientRect();
-        const isTop = (e.clientY - rect.top) < rect.height / 2;
-        clearDropHints();
-        const srcRow = listEl.querySelector(`.tl-row[data-tl-idx="${dragFromIdx}"]`);
-        if (srcRow) srcRow.classList.add('is-dragging');
-        row.classList.add(isTop ? 'drag-over-top' : 'drag-over-bottom');
-      });
-      row.addEventListener('drop', (e) => {
-        e.preventDefault();
-        if (dragFromIdx < 0) return;
-        const targetIdx = Number(row.dataset.tlIdx);
-        const rect = row.getBoundingClientRect();
-        const insertAfter = (e.clientY - rect.top) >= rect.height / 2;
-        let dest = insertAfter ? targetIdx + 1 : targetIdx;
-        if (dragFromIdx < dest) dest -= 1;
-        if (dest !== dragFromIdx && dest >= 0 && dest < draft.length) {
-          const [moved] = draft.splice(dragFromIdx, 1);
-          draft.splice(dest, 0, moved);
-        }
-        dragFromIdx = -1;
+    if (typeof window.azuBindDragReorder === 'function') {
+      window.azuBindDragReorder(listEl, '.tl-row', (fromIdx, destIdx) => {
+        const [moved] = draft.splice(fromIdx, 1);
+        draft.splice(destIdx, 0, moved);
         renderDraft();
+      }, {
+        ignoreSelector: 'button, input',
+        getLabel: (row) => (row.querySelector('.tl-name')?.textContent || '').trim(),
       });
-      row.addEventListener('dragend', () => { dragFromIdx = -1; clearDropHints(); });
-    });
+    }
   }
 
   function closeModal() { modal.classList.remove('open'); }

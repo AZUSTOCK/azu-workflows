@@ -1,7 +1,6 @@
 {
   "version": "U0.0.4",
-  "date": "2026-12-10",
   "status": "FEATURE",
-  "description": "Repository Dispatch, Side-by-Side Diff, CI Release Gate, Sticky UI & i18n Scanner Upgrades",
-  "hidden": false
+  "date": "2026-12-10",
+  "description": "Repository Dispatch, Side-by-Side Diff, CI Release Gate, Sticky UI & i18n Scanner Upgrades"
 }

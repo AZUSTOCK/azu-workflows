@@ -1266,6 +1266,7 @@
     "改名": "Rename",
     "拖曳調整 H2 小節順序": "Drag to reorder H2 section",
     "將條目拖放至此，或在下方輸入新增": "Drop items here or type below to add",
+    "將條目拖放至此，或在下方點選新增": "Drop items here or click below to add",
     "獨立模式不支援此分頁，請從 Hub 開啟以使用 Embed Studio 與 Workflow 設定": "Unavailable in standalone mode. Launch via Hub to use Embed Studio and Workflow Setup.",
     "目前預覽專案": "Previewed repository",
     "搜尋版本號...": "Filter versions...",
@@ -1639,7 +1640,14 @@
     "開精靈": "Open Wizard",
     "開共用庫": "Open Shared Lib",
     "本機預跑 CI 檢查": "Run Local CI Dry-Run",
-    "依序執行文字編碼檢查、倉庫安全守衛與專案測試套件（即時輸出）": "Run text/encoding check, repo guard, and project tests sequentially with live output"
+    "依序執行文字編碼檢查、倉庫安全守衛與專案測試套件（即時輸出）": "Run text/encoding check, repo guard, and project tests sequentially with live output",
+    "編輯器有未儲存變更": "Unsaved Editor Changes",
+    "編輯器尚有未儲存變更": "Unsaved editor changes",
+    "：發版前檢查、建置驗證與 Git 操作皆以磁碟檔案為準，建議先儲存再繼續。": ": Preflight checks, build verification, and Git operations read from disk. Save before continuing.",
+    "儲存並重新檢查": "Save & Recheck",
+    "編輯器暫存為「隱藏草稿」，與磁碟狀態不一致（尚未儲存）": "Editor staged as Hidden Draft — differs from disk (unsaved)",
+    "編輯器暫存為「正式待發佈」，與磁碟狀態不一致（尚未儲存）": "Editor staged as Ready to Publish — differs from disk (unsaved)",
+    "編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？": "The editor has unsaved changes that will not be included in this action. Continue anyway?"
   },
   "zh_to_en_patterns": [
     [
@@ -3906,7 +3914,14 @@
     "(No output)": "(無輸出)",
     "Open Workflow Setup Wizard": "開啟 Workflow 安裝精靈",
     "Running...": "正在執行中…",
-    "Starting build process...": "正在啟動建置程序…"
+    "Starting build process...": "正在啟動建置程序…",
+    "Unsaved Editor Changes": "編輯器有未儲存變更",
+    "Unsaved editor changes": "編輯器尚有未儲存變更",
+    ": Preflight checks, build verification, and Git operations read from disk. Save before continuing.": "：發版前檢查、建置驗證與 Git 操作皆以磁碟檔案為準，建議先儲存再繼續。",
+    "Save & Recheck": "儲存並重新檢查",
+    "Editor staged as Hidden Draft — differs from disk (unsaved)": "編輯器暫存為「隱藏草稿」，與磁碟狀態不一致（尚未儲存）",
+    "Editor staged as Ready to Publish — differs from disk (unsaved)": "編輯器暫存為「正式待發佈」，與磁碟狀態不一致（尚未儲存）",
+    "The editor has unsaved changes that will not be included in this action. Continue anyway?": "編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？"
   },
   "en_to_ja": {
     "Quick switch tracked repo...": "追跡リポジトリを切替...",
@@ -4029,6 +4044,13 @@
     "(No output)": "(出力なし)",
     "Open Workflow Setup Wizard": "Workflow セットアップウィザードを開く",
     "Running...": "実行中…",
-    "Starting build process...": "ビルドプロセスを起動中…"
+    "Starting build process...": "ビルドプロセスを起動中…",
+    "Unsaved Editor Changes": "エディタに未保存の変更あり",
+    "Unsaved editor changes": "エディタに未保存の変更があります",
+    ": Preflight checks, build verification, and Git operations read from disk. Save before continuing.": "：リリース前チェック・ビルド検証・Git 操作はディスク上のファイルを参照します。先に保存することをおすすめします。",
+    "Save & Recheck": "保存して再チェック",
+    "Editor staged as Hidden Draft — differs from disk (unsaved)": "エディタは「非公開下書き」として一時変更中（ディスク状態と不一致・未保存）",
+    "Editor staged as Ready to Publish — differs from disk (unsaved)": "エディタは「公開待ち」として一時変更中（ディスク状態と不一致・未保存）",
+    "The editor has unsaved changes that will not be included in this action. Continue anyway?": "エディタに未保存の変更があり、この操作には含まれません。このまま続行しますか？"
   }
 }

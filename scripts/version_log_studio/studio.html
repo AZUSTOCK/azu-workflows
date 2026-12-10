@@ -12,8 +12,9 @@
   .topbar { position: relative; z-index: var(--z-topbar); flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 6px 8px; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
   .brand { font-weight: 800; font-size: 14.5px; color: var(--accent); display: flex; align-items: center; gap: 8px; }
   .pill { font: 700 11px/1.3 var(--font-mono); padding: 2px 8px; border-radius: var(--radius-pill); border: 1px solid var(--border-accent); background: var(--accent-soft); color: var(--accent); }
-  .pill.dev { border-color: var(--warn-border); background: var(--warn-soft); color: var(--warn); }
+  .pill.dev, .pill.warn { border-color: var(--warn-border); background: var(--warn-soft); color: var(--warn); }
   .pill.ok { border-color: var(--ok-border); background: var(--ok-soft); color: var(--ok); }
+  .pill.err { border-color: var(--err-border, var(--err)); background: var(--err-soft); color: var(--err); }
   .pill.muted { border-color: var(--border); background: transparent; color: var(--muted); }
   .btn { display: inline-flex; align-items: center; gap: 5px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 5px 10px; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; text-decoration: none; }
   .btn:hover:not(:disabled) { border-color: var(--accent); }
@@ -225,6 +226,9 @@
   .pf-commit-row input { flex: 1; min-width: 220px; }
   .pf-git-out { margin: 0; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: 11.5px/1.45 var(--font-mono); max-height: 110px; overflow: auto; white-space: pre-wrap; word-break: break-word; display: none; }
   .pf-hint-banner { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--warn-border); background: var(--warn-soft); color: var(--warn); font-size: 11.5px; line-height: 1.45; }
+  .pf-unsaved-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 11px; border-radius: 8px; border: 1px solid var(--warn-border); background: var(--warn-soft); color: var(--warn); font-size: 12px; line-height: 1.45; }
+  .pf-unsaved-banner strong { color: var(--warn); }
+  .pf-unsaved-inline { margin-top: 5px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--warn-border); background: var(--warn-soft); color: var(--warn); font-size: 11.5px; font-weight: 600; }
   .pf-hero-btn { font-weight: 700; box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent), 0 4px 14px color-mix(in srgb, var(--accent) 24%, transparent); }
   .pf-term-wrap { display: none; flex-direction: column; gap: 5px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); padding: 8px 10px; margin-top: 2px; }
   .pf-term-wrap.open { display: flex; }
@@ -269,7 +273,6 @@
   .lb-media-hint { font-size: var(--fs-xs); color: var(--muted); }
   .lb-media-hint.err { color: var(--warn); }
   .lb-add-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding-top: 4px; border-top: 1px dashed var(--border); }
-  .lb-add-inp { flex: 1; min-width: 120px; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); padding: 5px 8px; font-size: 12.5px; }
   .sec-cfg-panel { flex: 0 0 auto; max-height: 220px; overflow-y: auto; display: none; flex-direction: column; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border); background: var(--panel); font-size: var(--fs-sm); }
   .sec-cfg-panel > * { flex-shrink: 0; }
   .sec-cfg-panel.open { display: flex; }
@@ -2031,9 +2034,6 @@ function _bindMediaBlockPreview(row, blk, commitDoc) {
 }
 
 let _lbCollapsedMap = {};
-let _lbDragInfo = null;      // { scopeIdx: number|null, sIdx: number, bIdx: number }
-let _lbSecDragInfo = null;   // { scopeIdx: number|null, sIdx: number }
-let _lbScopeDragIdx = null;  // number|null
 
 function renderLogBlocks(preParsedDoc = null) {
   const wrap = document.getElementById('log-blocks-wrap');
@@ -2118,6 +2118,8 @@ function renderLogBlocks(preParsedDoc = null) {
     card.className = 'azu-block-card lb-card' + (isCollapsed ? ' collapsed' : '');
     card.dataset.lbSection = sec.heading;
     card.dataset.lbCollapseKey = collapseKey;
+    card.dataset.lbSecScope = scopeIdx === null ? '' : String(scopeIdx);
+    card.dataset.lbSecIdx = String(sIdx);
     card.style.borderLeft = `3px solid ${secCol}`;
     const styleLbl = sec.listStyle === 'bullet' ? '• 符號' : '1.2.3 編號';
     const dragHint = isScoped ? '拖曳調整 H3 小節順序（可跨分組）' : '拖曳調整 H2 小節順序';
@@ -2125,7 +2127,7 @@ function renderLogBlocks(preParsedDoc = null) {
     card.innerHTML = `
       <div class="azu-block-head lb-head">
         <span class="lb-head-left">
-          <span class="azu-block-handle lb-sec-handle" draggable="true" title="${dragHint}">::</span>
+          <span class="azu-block-handle lb-sec-handle" title="${dragHint}">::</span>
           <span style="color:${esc(secCol)};">${isCollapsed ? '▸' : '▾'}</span>
           <span style="color:${esc(secCol)};">${prefix} ${esc(sec.heading)}</span>
           <span class="lb-type-pill">${sec.blocks.length}</span>
@@ -2138,69 +2140,7 @@ function renderLogBlocks(preParsedDoc = null) {
       <div class="azu-block-body lb-body"></div>`;
 
     const secHandle = card.querySelector('.lb-sec-handle');
-    if (secHandle) {
-      secHandle.addEventListener('click', (e) => e.stopPropagation());
-      secHandle.addEventListener('dragstart', (e) => {
-        e.stopPropagation();
-        _lbDragInfo = null;
-        _lbScopeDragIdx = null;
-        _lbSecDragInfo = { scopeIdx, sIdx };
-        try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', `${scopeIdx}:${sIdx}`); } catch {}
-      });
-      secHandle.addEventListener('dragend', () => {
-        _lbSecDragInfo = null;
-        clearDragClasses();
-      });
-    }
-    card.addEventListener('dragover', (e) => {
-      if (_lbSecDragInfo && !(_lbSecDragInfo.scopeIdx === scopeIdx && _lbSecDragInfo.sIdx === sIdx)) {
-        e.preventDefault();
-        e.stopPropagation();
-        card.classList.add('sec-drag-over');
-      } else if (_lbDragInfo && isCollapsed) {
-        e.preventDefault();
-        e.stopPropagation();
-        card.classList.add('block-drag-into');
-      }
-    });
-    card.addEventListener('dragleave', (e) => {
-      if (!card.contains(e.relatedTarget)) {
-        card.classList.remove('sec-drag-over', 'block-drag-into');
-      }
-    });
-    card.addEventListener('drop', (e) => {
-      card.classList.remove('sec-drag-over', 'block-drag-into');
-      if (_lbSecDragInfo) {
-        e.preventDefault();
-        e.stopPropagation();
-        const fromList = getSiblings(_lbSecDragInfo.scopeIdx);
-        const toList = getSiblings(scopeIdx);
-        const fromIdx = _lbSecDragInfo.sIdx;
-        const sameList = _lbSecDragInfo.scopeIdx === scopeIdx;
-        _lbSecDragInfo = null;
-        if (!fromList[fromIdx] || (sameList && fromIdx === sIdx)) return;
-        if (!sameList && isScoped && fromList.length <= 1) {
-          toast('每個 Scope 至少需保留 1 個 H3 小節以維持 Scoped 格式', true);
-          return;
-        }
-        const [movedSec] = fromList.splice(fromIdx, 1);
-        const insIdx = (sameList && fromIdx < sIdx) ? sIdx - 1 : sIdx;
-        toList.splice(insIdx, 0, movedSec);
-        commitDoc(true, { type: 'sec', scopeIdx, sIdx: insIdx });
-        return;
-      }
-      if (_lbDragInfo && isCollapsed) {
-        e.preventDefault();
-        e.stopPropagation();
-        const fromSec = getSectionRef(_lbDragInfo.scopeIdx, _lbDragInfo.sIdx);
-        if (!fromSec) { _lbDragInfo = null; return; }
-        const [movedBlk] = fromSec.blocks.splice(_lbDragInfo.bIdx, 1);
-        sec.blocks.push(movedBlk);
-        _lbDragInfo = null;
-        _lbCollapsedMap[collapseKey] = false;
-        commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: sec.blocks.length - 1 });
-      }
-    });
+    if (secHandle) secHandle.addEventListener('click', (e) => e.stopPropagation());
     card.querySelector('.lb-head').addEventListener('click', (e) => {
       if (e.target.closest('button') || e.target.closest('.lb-sec-handle')) return;
       _lbCollapsedMap[collapseKey] = !isCollapsed;
@@ -2223,70 +2163,20 @@ function renderLogBlocks(preParsedDoc = null) {
     });
 
     const body = card.querySelector('.lb-body');
-    body.addEventListener('dragover', (e) => {
-      if (!_lbDragInfo || e.target.closest('.lb-row')) return;
-      e.preventDefault();
-      e.stopPropagation();
-      body.classList.add('drop-tail');
-    });
-    body.addEventListener('dragleave', (e) => {
-      if (!body.contains(e.relatedTarget)) body.classList.remove('drop-tail');
-    });
-    body.addEventListener('drop', (e) => {
-      if (!_lbDragInfo || e.target.closest('.lb-row')) return;
-      e.preventDefault();
-      e.stopPropagation();
-      body.classList.remove('drop-tail');
-      const fromSec = getSectionRef(_lbDragInfo.scopeIdx, _lbDragInfo.sIdx);
-      if (!fromSec) { _lbDragInfo = null; return; }
-      const [moved] = fromSec.blocks.splice(_lbDragInfo.bIdx, 1);
-      sec.blocks.push(moved);
-      _lbDragInfo = null;
-      commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: sec.blocks.length - 1 });
-    });
     if (!sec.blocks.length) {
       const hint = document.createElement('div');
       hint.className = 'azu-empty-drop lb-empty-drop';
-      hint.textContent = '將條目拖放至此，或在下方輸入新增';
+      hint.textContent = '將條目拖放至此，或在下方點選新增';
       body.appendChild(hint);
     }
     let itemNum = 1;
     sec.blocks.forEach((blk, bIdx) => {
       const row = document.createElement('div');
       row.className = 'azu-block-row lb-row' + (blk.indent ? ' indented' : '');
-      row.draggable = true;
-      row.addEventListener('dragstart', (e) => {
-        e.stopPropagation();
-        _lbSecDragInfo = null;
-        _lbScopeDragIdx = null;
-        _lbDragInfo = { scopeIdx, sIdx, bIdx };
-      });
-      row.addEventListener('dragend', () => {
-        _lbDragInfo = null;
-        clearDragClasses();
-      });
-      row.addEventListener('dragover', (e) => {
-        if (!_lbDragInfo) return;
-        e.preventDefault();
-        e.stopPropagation();
-        row.classList.add('drag-over');
-      });
-      row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
-      row.addEventListener('drop', (e) => {
-        if (!_lbDragInfo) return;
-        e.preventDefault();
-        e.stopPropagation();
-        row.classList.remove('drag-over');
-        const fromSec = getSectionRef(_lbDragInfo.scopeIdx, _lbDragInfo.sIdx);
-        if (!fromSec) { _lbDragInfo = null; return; }
-        const sameSec = _lbDragInfo.scopeIdx === scopeIdx && _lbDragInfo.sIdx === sIdx;
-        if (sameSec && _lbDragInfo.bIdx === bIdx) { _lbDragInfo = null; return; }
-        const [moved] = fromSec.blocks.splice(_lbDragInfo.bIdx, 1);
-        const insIdx = (sameSec && _lbDragInfo.bIdx < bIdx) ? bIdx - 1 : bIdx;
-        sec.blocks.splice(insIdx, 0, moved);
-        _lbDragInfo = null;
-        commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: insIdx });
-      });
+      row.dataset.lbBlkKey = `${addKey}:${bIdx}`;
+      row.dataset.lbBlkScope = scopeIdx === null ? '' : String(scopeIdx);
+      row.dataset.lbBlkSec = String(sIdx);
+      row.dataset.lbBlkIdx = String(bIdx);
 
       const badge = blk.type === 'item'
         ? (sec.listStyle === 'bullet' ? '•' : `${itemNum++}.`)
@@ -2357,26 +2247,25 @@ function renderLogBlocks(preParsedDoc = null) {
 
     const addBar = document.createElement('div');
     addBar.className = 'lb-add-bar';
-    addBar.innerHTML = `<input class="lb-add-inp" data-lb-sec-add="${esc(addKey)}" placeholder="輸入條目文字按 Enter 新增（自動編號）..." />
-      <button type="button" class="azu-block-btn lb-act-btn" data-add-item>+ 條目</button>
+    addBar.innerHTML = `<button type="button" class="azu-block-btn lb-act-btn" data-add-item>+ 條目</button>
       <button type="button" class="azu-block-btn lb-act-btn" data-add-media>+ 媒體</button>
       <button type="button" class="azu-block-btn lb-act-btn" data-add-code>+ 程式碼</button>
       <button type="button" class="azu-block-btn lb-act-btn" data-add-raw>+ HTML/原始</button>`;
-    const addInp = addBar.querySelector('.lb-add-inp');
-    const doAddItem = () => {
-      const txt = addInp.value.trim();
-      if (!txt) return;
-      sec.blocks.push({ type: 'item', text: txt });
-      addInp.value = '';
-      commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: sec.blocks.length - 1 });
-      const nextInp = document.querySelector(`[data-lb-sec-add="${CSS.escape(addKey)}"]`);
-      if (nextInp) nextInp.focus();
+    const addBlockAndFocus = (blk, focusSel) => {
+      sec.blocks.push(blk);
+      const nextIdx = sec.blocks.length - 1;
+      commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: nextIdx });
+      const nextRow = document.querySelector(`.lb-row[data-lb-blk-key="${CSS.escape(`${addKey}:${nextIdx}`)}"]`);
+      const field = nextRow && nextRow.querySelector(focusSel);
+      if (field) {
+        field.focus();
+        field.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
     };
-    addInp.addEventListener('keydown', (e) => { if (_isPlainEnter(e)) { e.preventDefault(); doAddItem(); } });
-    addBar.querySelector('[data-add-item]').addEventListener('click', doAddItem);
-    addBar.querySelector('[data-add-media]').addEventListener('click', () => { sec.blocks.push({ type: 'media', alt: '', src: '', indent: false }); commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: sec.blocks.length - 1 }); });
-    addBar.querySelector('[data-add-code]').addEventListener('click', () => { sec.blocks.push({ type: 'code', lang: '', fence: '```', code: '', indent: false }); commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: sec.blocks.length - 1 }); });
-    addBar.querySelector('[data-add-raw]').addEventListener('click', () => { sec.blocks.push({ type: 'raw', text: '', indent: false }); commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: sec.blocks.length - 1 }); });
+    addBar.querySelector('[data-add-item]').addEventListener('click', () => addBlockAndFocus({ type: 'item', text: '' }, '[data-lb-txt]'));
+    addBar.querySelector('[data-add-media]').addEventListener('click', () => addBlockAndFocus({ type: 'media', alt: '', src: '', indent: false }, '[data-lb-alt]'));
+    addBar.querySelector('[data-add-code]').addEventListener('click', () => addBlockAndFocus({ type: 'code', lang: '', fence: '```', code: '', indent: false }, '[data-lb-code]'));
+    addBar.querySelector('[data-add-raw]').addEventListener('click', () => addBlockAndFocus({ type: 'raw', text: '', indent: false }, '[data-lb-raw]'));
     body.appendChild(addBar);
     return card;
   };
@@ -2412,12 +2301,13 @@ function renderLogBlocks(preParsedDoc = null) {
       const grp = document.createElement('div');
       grp.className = 'azu-scope-group' + (spCollapsed ? ' collapsed' : '');
       grp.dataset.lbCollapseKey = spKey;
+      grp.dataset.lbScopeIdx = String(spIdx);
       const tabLbl = mapScopeTabLabel(scope.heading);
       const optHtml = presets.map(p => `<option value="${esc(p.name)}">### ${esc(p.name)}</option>`).join('');
       grp.innerHTML = `
         <div class="azu-scope-head">
           <span class="azu-scope-head-left">
-            <span class="azu-block-handle lb-scope-handle" draggable="true" title="拖曳調整 Scope 分組順序">::</span>
+            <span class="azu-block-handle lb-scope-handle" title="拖曳調整 Scope 分組順序">::</span>
             <span style="color:var(--accent);font-weight:700;">${spCollapsed ? '▸' : '▾'}</span>
             <span style="font-size:11.5px;color:var(--muted);font-family:var(--font-mono);">##</span>
             <input type="text" class="azu-scope-title-inp" value="${esc(scope.heading)}" aria-label="Scope 名稱" />
@@ -2436,58 +2326,6 @@ function renderLogBlocks(preParsedDoc = null) {
 
       const scopeHandle = grp.querySelector('.lb-scope-handle');
       scopeHandle.addEventListener('click', (e) => e.stopPropagation());
-      scopeHandle.addEventListener('dragstart', (e) => {
-        e.stopPropagation();
-        _lbDragInfo = null;
-        _lbSecDragInfo = null;
-        _lbScopeDragIdx = spIdx;
-        try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(spIdx)); } catch {}
-      });
-      scopeHandle.addEventListener('dragend', () => { _lbScopeDragIdx = null; clearDragClasses(); });
-
-      grp.addEventListener('dragover', (e) => {
-        if (_lbScopeDragIdx !== null && _lbScopeDragIdx !== spIdx) {
-          e.preventDefault();
-          grp.classList.add('scope-drag-over');
-        } else if (_lbSecDragInfo && _lbSecDragInfo.scopeIdx !== spIdx && !e.target.closest('.lb-card')) {
-          e.preventDefault();
-          grp.classList.add('sec-drag-into');
-        }
-      });
-      grp.addEventListener('dragleave', (e) => {
-        if (!grp.contains(e.relatedTarget)) grp.classList.remove('scope-drag-over', 'sec-drag-into');
-      });
-      grp.addEventListener('drop', (e) => {
-        grp.classList.remove('scope-drag-over', 'sec-drag-into');
-        if (_lbScopeDragIdx !== null) {
-          e.preventDefault();
-          e.stopPropagation();
-          const fromIdx = _lbScopeDragIdx;
-          _lbScopeDragIdx = null;
-          if (fromIdx === spIdx || !doc.scopes[fromIdx]) return;
-          const [movedSp] = doc.scopes.splice(fromIdx, 1);
-          const insIdx = fromIdx < spIdx ? spIdx - 1 : spIdx;
-          doc.scopes.splice(insIdx, 0, movedSp);
-          commitDoc(true, { type: 'scope', scopeIdx: insIdx });
-          return;
-        }
-        if (_lbSecDragInfo && _lbSecDragInfo.scopeIdx !== spIdx && !e.target.closest('.lb-card')) {
-          e.preventDefault();
-          e.stopPropagation();
-          const fromList = doc.scopes[_lbSecDragInfo.scopeIdx]?.sections;
-          const fromIdx = _lbSecDragInfo.sIdx;
-          _lbSecDragInfo = null;
-          if (!fromList || !fromList[fromIdx]) return;
-          if (fromList.length <= 1) {
-            toast('每個 Scope 至少需保留 1 個 H3 小節以維持 Scoped 格式', true);
-            return;
-          }
-          const [movedSec] = fromList.splice(fromIdx, 1);
-          scope.sections.push(movedSec);
-          _lbCollapsedMap[spKey] = false;
-          commitDoc(true, { type: 'sec', scopeIdx: spIdx, sIdx: scope.sections.length - 1 });
-        }
-      });
 
       const titleInp = grp.querySelector('.azu-scope-title-inp');
       const pillEl = grp.querySelector('[data-sp-pill]');
@@ -2580,6 +2418,184 @@ function renderLogBlocks(preParsedDoc = null) {
   }
 
   wrap.querySelectorAll('textarea[data-lb-txt], textarea[data-lb-code], textarea[data-lb-raw]').forEach((t) => autoSizeTa(t, 30, 220));
+  wrap._azuDragCtx = { doc, isScoped, getSiblings, getSectionRef, commitDoc, clearDragClasses };
+  if (!wrap.dataset.azuPtrDragBound && typeof window.azuBindPointerDrag === 'function') {
+    wrap.dataset.azuPtrDragBound = '1';
+    const parseOptInt = (v) => (v === '' || v === undefined || v === null ? null : Number(v));
+    window.azuBindPointerDrag(wrap, {
+      ignoreSelector: 'input, textarea, select, option, button, a, label',
+      scrollTarget: wrap,
+      onStart: (downEv) => {
+        const ctx = wrap._azuDragCtx;
+        if (!ctx) return false;
+        const scHandle = downEv.target.closest('.lb-scope-handle');
+        if (scHandle) {
+          const grp = scHandle.closest('.azu-scope-group');
+          if (!grp) return false;
+          const spIdx = Number(grp.dataset.lbScopeIdx);
+          const title = grp.querySelector('.azu-scope-title-inp')?.value || 'Scope';
+          return { kind: 'scope', scopeIdx: spIdx, label: `## ${title}` };
+        }
+        const secHandle = downEv.target.closest('.lb-sec-handle');
+        if (secHandle) {
+          const card = secHandle.closest('.lb-card[data-lb-sec-idx]');
+          if (!card) return false;
+          return {
+            kind: 'sec',
+            scopeIdx: parseOptInt(card.dataset.lbSecScope),
+            sIdx: Number(card.dataset.lbSecIdx),
+            label: card.dataset.lbSection || 'Section',
+          };
+        }
+        const row = downEv.target.closest('.lb-row[data-lb-blk-idx]');
+        if (row) {
+          const numTxt = row.querySelector('.lb-num')?.textContent || '';
+          const rawVal = (row.querySelector('[data-lb-txt], [data-lb-code], [data-lb-raw], [data-lb-alt]')?.value || '').replace(/\s+/g, ' ').trim();
+          const preview = rawVal.length > 22 ? `${rawVal.slice(0, 22).trimEnd()}...` : rawVal;
+          const blkLabel = preview ? `${numTxt} ${preview}`.trim() : (numTxt || 'Block');
+          row.classList.add('is-dragging');
+          return {
+            kind: 'blk',
+            scopeIdx: parseOptInt(row.dataset.lbBlkScope),
+            sIdx: Number(row.dataset.lbBlkSec),
+            bIdx: Number(row.dataset.lbBlkIdx),
+            label: blkLabel,
+          };
+        }
+        return false;
+      },
+      onMove: (x, y, hitEl, session) => {
+        const ctx = wrap._azuDragCtx;
+        if (!ctx) return;
+        ctx.clearDragClasses();
+        if (!hitEl) return;
+        if (session.kind === 'scope') {
+          const grp = hitEl.closest('.azu-scope-group');
+          if (grp && Number(grp.dataset.lbScopeIdx) !== session.scopeIdx) grp.classList.add('scope-drag-over');
+        } else if (session.kind === 'sec') {
+          const card = hitEl.closest('.lb-card[data-lb-sec-idx]');
+          if (card) {
+            const tScope = parseOptInt(card.dataset.lbSecScope);
+            const tIdx = Number(card.dataset.lbSecIdx);
+            if (!(tScope === session.scopeIdx && tIdx === session.sIdx)) card.classList.add('sec-drag-over');
+          } else {
+            const grp = hitEl.closest('.azu-scope-group');
+            if (grp && Number(grp.dataset.lbScopeIdx) !== session.scopeIdx) grp.classList.add('sec-drag-into');
+          }
+        } else if (session.kind === 'blk') {
+          const row = hitEl.closest('.lb-row[data-lb-blk-idx]');
+          if (row) {
+            row.classList.add('drag-over');
+            return;
+          }
+          const card = hitEl.closest('.lb-card[data-lb-sec-idx]');
+          if (card && card.classList.contains('collapsed')) {
+            card.classList.add('block-drag-into');
+            return;
+          }
+          const body = hitEl.closest('.lb-body');
+          if (body && body.closest('.lb-card[data-lb-sec-idx]')) body.classList.add('drop-tail');
+        }
+      },
+      onDrop: (x, y, hitEl, session) => {
+        const ctx = wrap._azuDragCtx;
+        if (!ctx) return;
+        ctx.clearDragClasses();
+        wrap.querySelectorAll('.lb-row.is-dragging').forEach(el => el.classList.remove('is-dragging'));
+        if (!hitEl) return;
+        if (session.kind === 'scope') {
+          const grp = hitEl.closest('.azu-scope-group');
+          if (!grp) return;
+          const spIdx = Number(grp.dataset.lbScopeIdx);
+          if (session.scopeIdx === spIdx || !ctx.doc.scopes[session.scopeIdx]) return;
+          const [movedSp] = ctx.doc.scopes.splice(session.scopeIdx, 1);
+          const insIdx = session.scopeIdx < spIdx ? spIdx - 1 : spIdx;
+          ctx.doc.scopes.splice(insIdx, 0, movedSp);
+          ctx.commitDoc(true, { type: 'scope', scopeIdx: insIdx });
+        } else if (session.kind === 'sec') {
+          const card = hitEl.closest('.lb-card[data-lb-sec-idx]');
+          if (card) {
+            const tScope = parseOptInt(card.dataset.lbSecScope);
+            const tIdx = Number(card.dataset.lbSecIdx);
+            const fromList = ctx.getSiblings(session.scopeIdx);
+            const toList = ctx.getSiblings(tScope);
+            const sameList = session.scopeIdx === tScope;
+            if (!fromList[session.sIdx] || (sameList && session.sIdx === tIdx)) return;
+            if (!sameList && ctx.isScoped && fromList.length <= 1) {
+              toast('每個 Scope 至少需保留 1 個 H3 小節以維持 Scoped 格式', true);
+              return;
+            }
+            const [movedSec] = fromList.splice(session.sIdx, 1);
+            const insIdx = (sameList && session.sIdx < tIdx) ? tIdx - 1 : tIdx;
+            toList.splice(insIdx, 0, movedSec);
+            ctx.commitDoc(true, { type: 'sec', scopeIdx: tScope, sIdx: insIdx });
+            return;
+          }
+          const grp = hitEl.closest('.azu-scope-group');
+          if (grp) {
+            const spIdx = Number(grp.dataset.lbScopeIdx);
+            if (session.scopeIdx === spIdx) return;
+            const fromList = ctx.doc.scopes[session.scopeIdx]?.sections;
+            const toScope = ctx.doc.scopes[spIdx];
+            if (!fromList || !fromList[session.sIdx] || !toScope) return;
+            if (fromList.length <= 1) {
+              toast('每個 Scope 至少需保留 1 個 H3 小節以維持 Scoped 格式', true);
+              return;
+            }
+            const [movedSec] = fromList.splice(session.sIdx, 1);
+            toScope.sections.push(movedSec);
+            if (grp.dataset.lbCollapseKey) _lbCollapsedMap[grp.dataset.lbCollapseKey] = false;
+            ctx.commitDoc(true, { type: 'sec', scopeIdx: spIdx, sIdx: toScope.sections.length - 1 });
+          }
+        } else if (session.kind === 'blk') {
+          const fromSec = ctx.getSectionRef(session.scopeIdx, session.sIdx);
+          if (!fromSec || !fromSec.blocks[session.bIdx]) return;
+          const row = hitEl.closest('.lb-row[data-lb-blk-idx]');
+          if (row) {
+            const tScope = parseOptInt(row.dataset.lbBlkScope);
+            const tSecIdx = Number(row.dataset.lbBlkSec);
+            const tBlkIdx = Number(row.dataset.lbBlkIdx);
+            const toSec = ctx.getSectionRef(tScope, tSecIdx);
+            if (!toSec) return;
+            const sameSec = session.scopeIdx === tScope && session.sIdx === tSecIdx;
+            if (sameSec && session.bIdx === tBlkIdx) return;
+            const [moved] = fromSec.blocks.splice(session.bIdx, 1);
+            const insIdx = (sameSec && session.bIdx < tBlkIdx) ? tBlkIdx - 1 : tBlkIdx;
+            toSec.blocks.splice(insIdx, 0, moved);
+            ctx.commitDoc(true, { type: 'blk', scopeIdx: tScope, sIdx: tSecIdx, bIdx: insIdx });
+            return;
+          }
+          const card = hitEl.closest('.lb-card[data-lb-sec-idx]');
+          if (card && card.classList.contains('collapsed')) {
+            const tScope = parseOptInt(card.dataset.lbSecScope);
+            const tSecIdx = Number(card.dataset.lbSecIdx);
+            const toSec = ctx.getSectionRef(tScope, tSecIdx);
+            if (!toSec) return;
+            const [moved] = fromSec.blocks.splice(session.bIdx, 1);
+            toSec.blocks.push(moved);
+            if (card.dataset.lbCollapseKey) _lbCollapsedMap[card.dataset.lbCollapseKey] = false;
+            ctx.commitDoc(true, { type: 'blk', scopeIdx: tScope, sIdx: tSecIdx, bIdx: toSec.blocks.length - 1 });
+            return;
+          }
+          const body = hitEl.closest('.lb-body');
+          const parentCard = body && body.closest('.lb-card[data-lb-sec-idx]');
+          if (parentCard) {
+            const tScope = parseOptInt(parentCard.dataset.lbSecScope);
+            const tSecIdx = Number(parentCard.dataset.lbSecIdx);
+            const toSec = ctx.getSectionRef(tScope, tSecIdx);
+            if (!toSec) return;
+            const [moved] = fromSec.blocks.splice(session.bIdx, 1);
+            toSec.blocks.push(moved);
+            ctx.commitDoc(true, { type: 'blk', scopeIdx: tScope, sIdx: tSecIdx, bIdx: toSec.blocks.length - 1 });
+          }
+        }
+      },
+      onCancel: () => {
+        if (wrap._azuDragCtx) wrap._azuDragCtx.clearDragClasses();
+        wrap.querySelectorAll('.lb-row.is-dragging').forEach(el => el.classList.remove('is-dragging'));
+      },
+    });
+  }
   wrap.scrollTop = prevScrollTop;
 }
 
@@ -3263,8 +3279,9 @@ document.getElementById('create-log-btn').onclick = async () => {
   el.addEventListener('change', () => { syncLogDirty(); updateLivePreview(false); });
 });
 
-async function saveActiveLogWithDiff() {
+async function saveActiveLogWithDiff(opts) {
   if (!state.activeVer) return toast('請先選擇或建立版本日誌', true);
+  const onSaved = (opts && typeof opts.onSaved === 'function') ? opts.onSaved : null;
   let curMd = document.getElementById('log-editor').value;
   let curDetObj = _currentDetailObj();
   const detJson = _currentDetailJson();
@@ -3273,6 +3290,7 @@ async function saveActiveLogWithDiff() {
 
   const doWrite = async () => {
     setLoading(true, `正在儲存 ${state.activeVer}`);
+    let savedOk = false;
     try {
       await api('/logs/save', 'POST', { version: state.activeVer, markdown: curMd, detail: curDetObj });
       markLogClean();
@@ -3280,8 +3298,10 @@ async function saveActiveLogWithDiff() {
       toast(`已儲存 ${state.activeVer}`);
       await refreshState();
       syncEmbedTabTarget(true);
+      savedOk = true;
     } catch (err) { toast(err.message, true); }
     finally { setLoading(false); }
+    if (savedOk && onSaved) setTimeout(() => { onSaved(); }, 0);
   };
 
   if (window.AzuSaveGuard) {
@@ -3297,7 +3317,7 @@ async function saveActiveLogWithDiff() {
       ],
       confirmLabel: `確認儲存 ${state.activeVer}`,
       emptyMessage: `${state.activeVer} 目前內容與磁碟完全一致，無須儲存`,
-      onEmpty: (m) => toast(m),
+      onEmpty: (m) => { markLogClean(); toast(m); if (onSaved) setTimeout(() => { onSaved(); }, 0); },
       onFileChange: (relPath, nextText) => {
         if (relPath === mdRel) {
           curMd = nextText;
@@ -3517,17 +3537,42 @@ function renderPreflightSidebar(res) {
   box.style.display = 'block';
 }
 
+function getEditorStagedPreflightInfo(s) {
+  const hasDirty = Boolean(state.dirty);
+  const activeVer = state.activeVer || '';
+  const latestVer = (s && s.latest_log) || '';
+  const isSameVer = Boolean(activeVer && latestVer && activeVer === latestVer);
+  const hEl = document.getElementById('det-hidden');
+  const editorHidden = Boolean(hEl && hEl.checked);
+  const diskHidden = Boolean(s && s.latest_hidden);
+  const hiddenMismatch = Boolean(hasDirty && isSameVer && editorHidden !== diskHidden);
+  return { hasDirty, activeVer, isSameVer, editorHidden, diskHidden, hiddenMismatch };
+}
+
 function renderPreflightWizard(res) {
   _lastPreflight = res;
   renderPreflightSidebar(res);
   const s = (res && res.summary) || {};
+  const staged = getEditorStagedPreflightInfo(s);
   const pill = document.getElementById('pf-overall-pill');
   const st = res ? res.status : 'warn';
   if (pill) {
-    pill.className = 'pill ' + (st === 'ok' ? 'ok' : (st === 'error' ? 'err' : 'warn'));
-    pill.textContent = st === 'ok' ? '已就緒' : (st === 'error' ? '有錯誤項目' : '尚有待處理項目');
+    if (st === 'error') {
+      pill.className = 'pill err';
+      pill.textContent = '有錯誤項目';
+    } else if (staged.hasDirty) {
+      pill.className = 'pill warn';
+      pill.textContent = '編輯器有未儲存變更';
+    } else if (st === 'ok') {
+      pill.className = 'pill ok';
+      pill.textContent = '已就緒';
+    } else {
+      pill.className = 'pill warn';
+      pill.textContent = '尚有待處理項目';
+    }
   }
-  const step1Ok = !s.latest_hidden && (s.version_synced !== false);
+  const effectiveHidden = staged.isSameVer ? staged.editorHidden : Boolean(s.latest_hidden);
+  const step1Ok = !effectiveHidden && !staged.hiddenMismatch && (s.version_synced !== false);
   const step2Ok = !s.has_items || Boolean(s.snapshot_synced);
   const hasBuilds = Array.isArray(s.build_actions) && s.build_actions.length > 0;
   const step3Ok = !hasBuilds || _pfBuildState.status === 'ok';
@@ -3587,7 +3632,18 @@ function renderPreflightWizard(res) {
     ? `<span>目前分支：</span><code>${esc(s.branch || '-')}</code> · <span>遠端：</span><code>${esc(s.upstream || 'origin/' + (s.branch || 'main'))}</code> · <span>領先</span> <b>${s.ahead_count || 0}</b> <span>個 commit</span>`
     : '<span>目前目錄非 Git 儲存庫</span>';
 
+  const unsavedBannerHtml = staged.hasDirty
+    ? `<div class="pf-unsaved-banner">
+        <div><strong>編輯器尚有未儲存變更</strong>${staged.activeVer ? ` (<code>${esc(staged.activeVer)}</code>)` : ''}<span>：發版前檢查、建置驗證與 Git 操作皆以磁碟檔案為準，建議先儲存再繼續。</span></div>
+        <button id="pf-save-recheck-btn" class="btn primary" type="button">儲存並重新檢查</button>
+      </div>`
+    : '';
+  const hiddenMismatchHtml = staged.hiddenMismatch
+    ? `<div class="pf-unsaved-inline">${staged.editorHidden ? '編輯器暫存為「隱藏草稿」，與磁碟狀態不一致（尚未儲存）' : '編輯器暫存為「正式待發佈」，與磁碟狀態不一致（尚未儲存）'}</div>`
+    : '';
+
   cardsEl.innerHTML = `
+    ${unsavedBannerHtml}
     <div class="pf-card">
       <div class="pf-card-head">
         <div class="pf-card-title"><span>1. 發佈狀態與版號同步</span><span class="pill ${step1Ok ? 'ok' : 'warn'}">${step1Ok ? 'OK' : '待處理'}</span></div>
@@ -3596,7 +3652,7 @@ function renderPreflightWizard(res) {
           ${(s.has_version_json && s.version_synced === false) ? `<button id="pf-syncver-btn" class="btn" type="button">同步 version.json 至 ${esc(s.latest_log)}</button>` : ''}
         </div>
       </div>
-      <div class="pf-card-desc">${verInfo} · ${verSyncTxt}<br>${hiddenTxt}</div>
+      <div class="pf-card-desc">${verInfo} · ${verSyncTxt}<br>${hiddenTxt}${hiddenMismatchHtml}</div>
     </div>
 
     <div class="pf-card">
@@ -3644,11 +3700,34 @@ function renderPreflightWizard(res) {
     </div>
   `;
 
+  const saveRecheckBtn = document.getElementById('pf-save-recheck-btn');
+  if (saveRecheckBtn) saveRecheckBtn.onclick = async () => {
+    const dlg = document.getElementById('preflightModal');
+    if (dlg && dlg.open) dlg.close();
+    flushEditorSnapshot();
+    await saveActiveLogWithDiff({
+      onSaved: () => openPreflightWizard(),
+    });
+  };
+
   const unhideBtn = document.getElementById('pf-unhide-btn');
   if (unhideBtn) unhideBtn.onclick = async () => {
     setLoading(true, '正在取消隱藏草稿');
     try {
       const r = await api('/preflight/unhide', 'POST', { version: s.latest_log || '' });
+      if (state.activeVer && s.latest_log && state.activeVer === s.latest_log) {
+        const hEl = document.getElementById('det-hidden');
+        if (hEl) hEl.checked = false;
+        try {
+          const origObj = JSON.parse(state.origDetailJson || '{}');
+          if (origObj && typeof origObj === 'object') {
+            delete origObj.hidden;
+            state.origDetailJson = JSON.stringify(origObj, null, 2);
+          }
+        } catch (_) {}
+        syncLogDirty();
+        updateLivePreview(false);
+      }
       await refreshState();
       renderPreflightWizard(r.preflight);
       toast('已取消隱藏，轉為正式待發佈');
@@ -3687,6 +3766,7 @@ function renderPreflightWizard(res) {
 
   const commitBtn = document.getElementById('pf-commit-btn');
   if (commitBtn) commitBtn.onclick = async () => {
+    if (state.dirty && !confirm(window.azuTranslateText('編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？'))) return;
     const msg = (document.getElementById('pf-commit-msg')?.value || '').trim();
     if (!msg) { toast('請輸入 Commit 訊息', true); return; }
     pfTermReset('Commit 中', 'warn');
@@ -3708,6 +3788,7 @@ function renderPreflightWizard(res) {
 
   const pushBtn = document.getElementById('pf-push-btn');
   if (pushBtn) pushBtn.onclick = async () => {
+    if (state.dirty && !confirm(window.azuTranslateText('編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？'))) return;
     const targetBranch = s.branch || 'main';
     const targetRemote = s.upstream || ('origin/' + targetBranch);
     if (s.dirty_count > 0 && !confirm('目前仍有未提交檔案，確定仍要直接推送目前分支到遠端嗎？')) return;
@@ -3880,6 +3961,7 @@ document.getElementById('pf-prepare-btn').onclick = async () => {
   _pfAbortRequested = false;
   pfTermReset('執行中', 'warn');
   pfTermAppend('[1/3] Checking release status & version sync...');
+  if (state.dirty && !confirm(window.azuTranslateText('編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？'))) return;
   setLoading(true, '正在執行一鍵準備（步驟 1～3）');
   try {
     let res = await api('/preflight');
@@ -4315,7 +4397,7 @@ document.addEventListener('keydown', (e) => {
   // Unified Undo / Redo for both Raw mode (#log-editor / non-text focus) and Block View (excludes quick-add drafts & unrelated sidebar/meta inputs)
   if (k === 'z' || (k === 'y' && !e.shiftKey)) {
     const isRawEditor = active === logEditorEl;
-    const isBlockField = Boolean(state.edMode === 'blocks' && active && active.closest && active.closest('#log-blocks-wrap') && !active.classList.contains('lb-add-inp'));
+    const isBlockField = Boolean(state.edMode === 'blocks' && active && active.closest && active.closest('#log-blocks-wrap'));
     if (isRawEditor || isBlockField || !inText) {
       e.preventDefault();
       if (k === 'z' && !e.shiftKey) applyEditorStep(-1);

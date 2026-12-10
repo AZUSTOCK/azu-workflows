@@ -1107,5 +1107,22 @@ class TestVersionLogStudio(unittest.TestCase):
                     self.assertEqual(chk2.returncode, 0, f'init_workflow.html script {idx} JS syntax error: {chk2.stderr}')
 
 
+    def test_preflight_syncs_unsaved_editor_state_and_unhide_bidirectionally(self):
+        html = (WF_ROOT / 'scripts' / 'version_log_studio' / 'studio.html').read_text(encoding='utf-8')
+        self.assertNotIn('lb-add-inp', html)
+        self.assertIn('const addBlockAndFocus = (blk, focusSel) =>', html)
+        self.assertIn('window.azuBindPointerDrag(wrap', html)
+        for token in (
+            'function getEditorStagedPreflightInfo(s)',
+            'pf-unsaved-banner',
+            'pf-save-recheck-btn',
+            'pf-unsaved-inline',
+            'delete origObj.hidden;',
+            'syncLogDirty();',
+            'onSaved: () => openPreflightWizard()',
+        ):
+            self.assertIn(token, html)
+        self.assertNotIn('await saveActiveLogWithDiff();\n    await openPreflightWizard();', html)
+
 if __name__ == '__main__':
     unittest.main()

@@ -2635,6 +2635,95 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
             self.assertIn(".github/dependabot.yml", payload["written"])
 
 
+    def test_shared_ui_pointer_drag_supports_wheel_and_reorder(self):
+        import shutil
+        if not shutil.which("node"):
+            self.skipTest("node not installed")
+        js = r'''
+const fs = require("fs");
+const vm = require("vm");
+const assert = require("assert");
+const listeners = {};
+const bodyCls = new Set();
+const makeEl = (tag) => {
+  const el = {
+    tagName: (tag || "DIV").toUpperCase(),
+    nodeType: 1,
+    style: {},
+    dataset: {},
+    children: [],
+    scrollTop: 0,
+    scrollLeft: 0,
+    scrollHeight: 800,
+    clientHeight: 200,
+    _ls: {},
+    classList: {
+      add: (...c) => c.forEach((x) => el._cls.add(x)),
+      remove: (...c) => c.forEach((x) => el._cls.delete(x)),
+      contains: (x) => el._cls.has(x),
+      toggle: (x, f) => (f ? el._cls.add(x) : el._cls.delete(x)),
+    },
+    _cls: new Set(),
+    addEventListener: (t, fn) => { (el._ls[t] = el._ls[t] || []).push(fn); },
+    removeEventListener: (t, fn) => { el._ls[t] = (el._ls[t] || []).filter((f) => f !== fn); },
+    appendChild: (c) => { c.parentNode = el; c.parentElement = el; el.children.push(c); return c; },
+    contains: (c) => el === c || el.children.includes(c),
+    closest: (sel) => (sel === ".row" && el._cls.has("row") ? el : null),
+    querySelector: () => null,
+    querySelectorAll: (sel) => (sel === ".row" ? el.children : []),
+    getBoundingClientRect: () => ({ top: el._top || 0, bottom: (el._top || 0) + 40, left: 0, right: 200, width: 200, height: 40 }),
+    removeAttribute: () => {},
+  };
+  return el;
+};
+const list = makeEl("DIV");
+const r0 = makeEl("DIV"); r0._cls.add("row"); r0._top = 0; list.appendChild(r0);
+const r1 = makeEl("DIV"); r1._cls.add("row"); r1._top = 40; list.appendChild(r1);
+let hitEl = r1;
+const doc = {
+  readyState: "loading",
+  querySelector: () => null,
+  body: { classList: { add: (c) => bodyCls.add(c), remove: (c) => bodyCls.delete(c) }, appendChild: () => {} },
+  head: { appendChild: () => {} },
+  documentElement: { style: {}, dataset: {}, getAttribute: () => "dark", setAttribute: () => {}, scrollTop: 0, clientHeight: 400, scrollHeight: 800 },
+  createElement: makeEl,
+  getElementById: () => null,
+  querySelectorAll: () => [],
+  elementFromPoint: () => hitEl,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+};
+doc.scrollingElement = doc.documentElement;
+const win = {
+  document: doc,
+  innerWidth: 1024,
+  innerHeight: 768,
+  localStorage: { getItem: () => null, setItem: () => {} },
+  getComputedStyle: (el) => ({ overflowY: el === list ? "auto" : "visible" }),
+  addEventListener: (t, fn) => { (listeners[t] = listeners[t] || []).push(fn); },
+  removeEventListener: (t, fn) => { listeners[t] = (listeners[t] || []).filter((f) => f !== fn); },
+  requestAnimationFrame: () => 1,
+  cancelAnimationFrame: () => {},
+  setTimeout,
+};
+vm.runInNewContext(fs.readFileSync(process.argv[1], "utf8"), { window: win, document: doc, setTimeout, clearTimeout, Math, Number, Array, Set, Date });
+let moved = null;
+win.azuBindDragReorder(list, ".row", (from, to) => { moved = [from, to]; });
+list._ls.pointerdown[0]({ button: 0, isPrimary: true, clientX: 10, clientY: 10, target: r0 });
+listeners.pointermove[0]({ clientX: 10, clientY: 70, preventDefault: () => {} });
+assert.strictEqual(bodyCls.has("azu-dragging-sort"), true);
+listeners.wheel[0]({ deltaY: 120, deltaX: 0, deltaMode: 0, preventDefault: () => {}, stopPropagation: () => {} });
+assert.strictEqual(list.scrollTop, 120);
+listeners.pointerup[0]({ clientX: 10, clientY: 70 });
+assert.deepStrictEqual(moved, [0, 1]);
+assert.strictEqual(bodyCls.has("azu-dragging-sort"), false);
+'''
+        proc = subprocess.run(
+            ["node", "-e", js, str(ROOT / "tools" / "shared_ui.js")],
+            capture_output=True, text=True, encoding="utf-8", check=True,
+        )
+        self.assertEqual(proc.returncode, 0)
+
     def test_shared_ui_tooltip_keycap_formatter(self):
         import json, shutil, subprocess
         if not shutil.which("node"):
