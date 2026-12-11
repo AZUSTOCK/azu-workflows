@@ -1,4 +1,4 @@
-# azu-workflows
+# AzuWorkflows
 
 > Language: **English** | [繁體中文](README.zh-Hant.md)
 
@@ -63,7 +63,7 @@ More templates are available under [`examples/`](examples/).
 
 ## Release Artifacts
 
-Every GitHub Release provides three ways to adopt `azu-workflows`:
+Every GitHub Release provides three ways to adopt **AzuWorkflows**:
 - **GitHub Actions only (no download)**: Reference `uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-*.yml@<tag>` directly.
 - **External Local Tools Bundle (`azu-workflows-local-tools-<tag>.zip`)**: Standalone package wrapped in a versioned folder with pre-filtered Hub config, Setup Wizard, Embed Studio, Version & Log Studio, EXIF Inspector, Text Inspector, Repository Guard, Image Tool, WebP Converter, and bilingual guides (excludes internal tests and maintainer-only tools).
 - **Release Source (`Source code (zip)`)**: Slim Git archive exported via `.gitattributes` `export-ignore` (Hub automatically hides omitted maintainer cards at runtime). For full source including `tests/` and maintainer utilities, clone the repository with `git clone`.

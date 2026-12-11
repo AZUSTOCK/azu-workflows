@@ -610,28 +610,75 @@ def _gen_log_release_workflow(
     default_branch = str(options.get("default_branch") or "main").strip()
     draft = bool(options.get("draft", False))
     prerelease = bool(options.get("prerelease", False))
-    chain_discord = bool(options.get("chain_discord_from_log", "discord" in selected))
+    manual_only = bool(options.get("log_release_manual_only", False))
+    chain_discord = bool(options.get("chain_discord_from_log", ("discord" in selected) and not manual_only))
 
     title_format = str(options.get("title_format") or "").strip()
     allow_tag = bool(options.get("allow_tag_override", False))
     has_assets = bool(_resolve_bundle_config_path(options) or str(options.get("asset_files") or "").strip())
-    flag_lines = [
-        *(["      draft: true"] if draft else []),
-        *(["      prerelease: true"] if prerelease else []),
-        *([f"      title_format: {_yaml_quote(title_format)}"] if (title_format and title_format != "tag") else []),
-        *_log_release_extra_with_lines(options, allow_tag_override=allow_tag),
-    ]
-    extra_flags = ("\n".join(flag_lines) + "\n") if flag_lines else ""
-    dispatch_block = "  workflow_dispatch:\n\n"
-    if allow_tag:
-        dispatch_block = (
-            "  workflow_dispatch:\n"
-            "    inputs:\n"
-            f"{_build_tag_dispatch_inputs_yaml(True, has_assets)}\n"
-        )
+
+    if manual_only:
+        manual_inputs = [
+            (
+                "      draft:\n"
+                '        description: "Create as draft release (review before publishing)"\n'
+                "        required: false\n"
+                "        type: boolean\n"
+                f"        default: {'true' if draft else 'false'}"
+            ),
+            (
+                "      prerelease:\n"
+                '        description: "Mark as pre-release"\n'
+                "        required: false\n"
+                "        type: boolean\n"
+                f"        default: {'true' if prerelease else 'false'}"
+            ),
+        ]
+        if allow_tag:
+            manual_inputs.append(
+                "      tag_override:\n"
+                '        description: "Optional tag override (leave blank for latest log entry)"\n'
+                "        required: false\n"
+                "        type: string\n"
+                '        default: ""'
+            )
+            if has_assets:
+                manual_inputs.append(
+                    "      overwrite_assets:\n"
+                    '        description: "Overwrite existing release assets if tag already exists"\n'
+                    "        required: false\n"
+                    "        type: boolean\n"
+                    "        default: false"
+                )
+        dispatch_block = "  workflow_dispatch:\n    inputs:\n" + "\n".join(manual_inputs) + "\n\n"
+        extra_with = _log_release_extra_with_lines(options, allow_tag_override=False)
+        flag_lines = [
+            *(["      tag_override: ${{ inputs.tag_override || '' }}"] if allow_tag else []),
+            *(["      overwrite_assets: ${{ inputs.overwrite_assets == true }}"] if (allow_tag and has_assets) else []),
+            "      draft: ${{ inputs.draft }}",
+            "      prerelease: ${{ inputs.prerelease }}",
+            *([f"      title_format: {_yaml_quote(title_format)}"] if (title_format and title_format != "tag") else []),
+            *extra_with,
+        ]
+        extra_flags = ("\n".join(flag_lines) + "\n") if flag_lines else ""
+    else:
+        flag_lines = [
+            *(["      draft: true"] if draft else []),
+            *(["      prerelease: true"] if prerelease else []),
+            *([f"      title_format: {_yaml_quote(title_format)}"] if (title_format and title_format != "tag") else []),
+            *_log_release_extra_with_lines(options, allow_tag_override=allow_tag),
+        ]
+        extra_flags = ("\n".join(flag_lines) + "\n") if flag_lines else ""
+        dispatch_block = "  workflow_dispatch:\n\n"
+        if allow_tag:
+            dispatch_block = (
+                "  workflow_dispatch:\n"
+                "    inputs:\n"
+                f"{_build_tag_dispatch_inputs_yaml(True, has_assets)}\n"
+            )
 
     notify_job = ""
-    if chain_discord and not draft:
+    if chain_discord and not draft and not manual_only:
         with_block = "\n".join(_build_discord_with_lines(options, selected, "${{ needs.log-release.outputs.tag }}", "true"))
         notify_job = (
             "\n  notify:\n"
@@ -647,13 +694,20 @@ def _gen_log_release_workflow(
 
     verify_block, log_needs_line = _build_ci_verify_gate(options, selected, checklist=checklist)
 
+    push_block = (
+        ""
+        if manual_only
+        else (
+            "  push:\n"
+            f"    branches: [{default_branch}]\n"
+            "    paths:\n"
+            f'      - "{logs_dir}/**"\n'
+        )
+    )
     files[".github/workflows/release-from-logs.yml"] = (
         "name: Create Release from logs\n\n"
         "on:\n"
-        "  push:\n"
-        f"    branches: [{default_branch}]\n"
-        "    paths:\n"
-        f'      - "{logs_dir}/**"\n'
+        f"{push_block}"
         f"{dispatch_block}"
         "permissions:\n"
         "  contents: write\n\n"

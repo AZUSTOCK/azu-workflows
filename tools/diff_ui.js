@@ -625,7 +625,7 @@
           (discarded ? " is-discarded" : "");
         return `<button type="button" class="${tabCls}" data-azu-diff-idx="${idx}">` +
           `<span class="azu-diff-badge ${esc(badgeCls)}">${esc(badgeText)}</span>` +
-          `<span>${esc(f.rel_path)}</span>` +
+          `<span>${esc(f.rel_path || f.path || "")}</span>` +
           `<span class="azu-diff-stat-add">+${Number(f.added || 0)}</span>` +
           `<span class="azu-diff-stat-del">-${Number(f.removed || 0)}</span>` +
           `</button>`;
@@ -656,7 +656,7 @@
       container.innerHTML =
         `<div class="azu-diff-bar"><div class="azu-diff-tabs">${tabsHtml}</div><div class="azu-diff-actions">${navHtml}${discardHtml}${modeHtml}</div></div>` +
         bannerHtml +
-        renderDiffHtml(cur.diff_text, viewMode, { allowRevert: canRevert });
+        renderDiffHtml(cur.diff_text !== undefined ? cur.diff_text : cur.diff, viewMode, { allowRevert: canRevert });
 
       if (preserveScrollTop !== null) {
         const scroller = container.querySelector(".azu-diff-split-wrap, .azu-diff-uni-wrap, .azu-diff-pre");
@@ -1046,12 +1046,12 @@
             </div>
             <div style="display:flex;align-items:center;gap:6px;">
               ${renderPreview ? `
-                <button type="button" class="azu-diff-btn" data-view-mode="diff">Code Diff</button>
-                <button type="button" class="azu-diff-btn" data-view-mode="preview">Preview</button>
+                <button type="button" class="azu-diff-btn" data-view-mode="diff">${esc(tx('Code Diff'))}</button>
+                <button type="button" class="azu-diff-btn" data-view-mode="preview">${esc(tx('Preview'))}</button>
               ` : ''}
-              <button type="button" class="azu-diff-btn" data-accept-all>Accept All</button>
-              <button type="button" class="azu-diff-btn" data-keep-all>Keep All Original</button>
-              <button type="button" class="azu-diff-btn" data-act="cancel">Close (Esc)</button>
+              <button type="button" class="azu-diff-btn" data-accept-all>${esc(tx('Accept All'))}</button>
+              <button type="button" class="azu-diff-btn" data-keep-all>${esc(tx('Keep All Original'))}</button>
+              <button type="button" class="azu-diff-btn" data-act="cancel">${esc(tx('Close (Esc)'))}</button>
             </div>
           </div>
           <div class="azu-diff-rev-split">
@@ -1077,10 +1077,10 @@
       const updateSummary = () => {
         let acc = 0, kept = 0;
         items.forEach((it) => { if (decisions.get(it.id)) acc += 1; else kept += 1; });
-        sumEl.textContent = `${acc} accepted / ${kept} kept original`;
+        sumEl.textContent = tx('{0} accepted / {1} kept original').replace('{0}', String(acc)).replace('{1}', String(kept));
         footEl.textContent = kept > 0
-          ? `Apply ${acc} item(s); ${kept} item(s) will keep original.`
-          : `Ready to apply ${acc} staged item(s).`;
+          ? tx('Apply {0} item(s); {1} item(s) will keep original.').replace('{0}', String(acc)).replace('{1}', String(kept))
+          : tx('Ready to apply {0} staged item(s).').replace('{0}', String(acc));
         confirmBtn.disabled = acc === 0 && kept === 0;
         backdrop.querySelectorAll('[data-view-mode]').forEach((b) => {
           const isAct = b.dataset.viewMode === viewMode;
@@ -1096,7 +1096,7 @@
           return `<div data-rev-item="${esc(it.id)}" class="azu-diff-rev-item${isSel ? ' is-selected' : ''}" style="opacity:${acc ? '1' : '0.68'};">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
               <span class="azu-diff-badge ${b.cls}">${b.label}</span>
-              <button type="button" class="azu-diff-btn ${acc ? 'is-accept' : 'is-keep'}" data-toggle-id="${esc(it.id)}" style="padding:2px 8px;font-size:11px;">${acc ? 'Accept Change' : 'Keep Original'}</button>
+              <button type="button" class="azu-diff-btn ${acc ? 'is-accept' : 'is-keep'}" data-toggle-id="${esc(it.id)}" style="padding:2px 8px;font-size:11px;">${esc(tx(acc ? 'Accept Change' : 'Keep Original'))}</button>
             </div>
             <div style="font-size:12.5px;font-weight:600;color:var(--text,#e2e8f0);word-break:break-word;">${esc(it.title || it.relPath || it.id)}</div>
             <div style="font-size:11px;font-family:ui-monospace,Consolas,monospace;color:var(--muted,#94a3b8);word-break:break-all;">${esc(it.relPath || it.id)}</div>
@@ -1141,7 +1141,7 @@
         paneEl.onscroll = null;
         if (viewMode === 'preview' && renderPreview) {
           const it = items.find((x) => x.id === activeId) || items[0];
-          if (!it) { paneEl.innerHTML = '<div style="color:var(--muted);">No item selected.</div>'; return; }
+          if (!it) { paneEl.innerHTML = `<div style="color:var(--muted);">${esc(tx('No item selected.'))}</div>`; return; }
           paneEl.innerHTML = '';
           const node = renderPreview(it);
           if (typeof node === 'string') paneEl.innerHTML = node;
@@ -1150,7 +1150,7 @@
         }
         // Continuous Git-style vertical diff stack with ScrollSpy alignment
         paneEl.innerHTML = '';
-        if (!items.length) { paneEl.innerHTML = '<div style="color:var(--muted);">No staged changes.</div>'; return; }
+        if (!items.length) { paneEl.innerHTML = `<div style="color:var(--muted);">${esc(tx('No staged changes.'))}</div>`; return; }
         const secNodes = [];
         for (const it of items) {
           const b = opBadge(it.op);
@@ -1161,7 +1161,7 @@
           const hdr = document.createElement('div');
           hdr.className = 'azu-diff-rev-sec-hdr';
           hdr.innerHTML = `<div style="display:flex;align-items:center;gap:8px;min-width:0;"><span class="azu-diff-badge ${b.cls}">${b.label}</span><strong style="font-size:12.5px;color:var(--text,#e2e8f0);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(it.title || it.relPath || it.id)}</strong></div>` +
-            `<button type="button" class="azu-diff-btn ${acc ? 'is-accept' : 'is-keep'}" data-sec-toggle="${esc(it.id)}" style="padding:2px 8px;font-size:11px;">${acc ? 'Accept Change' : 'Keep Original'}</button>`;
+            `<button type="button" class="azu-diff-btn ${acc ? 'is-accept' : 'is-keep'}" data-sec-toggle="${esc(it.id)}" style="padding:2px 8px;font-size:11px;">${esc(tx(acc ? 'Accept Change' : 'Keep Original'))}</button>`;
           hdr.querySelector('[data-sec-toggle]').onclick = () => {
             decisions.set(it.id, !decisions.get(it.id));
             renderList(); updateSummary(); renderPane();
@@ -1170,7 +1170,7 @@
           body.style.cssText = 'padding:10px 12px;';
           const diffs = Array.isArray(it.fileDiffs) ? it.fileDiffs : [];
           if (diffs.length) renderFileDiffs(body, diffs, { showSummary: false });
-          else body.innerHTML = `<div style="color:var(--muted);font-size:12.5px;">Operation: <strong>${esc(it.op)}</strong> — ${esc(it.relPath || it.id)}</div>`;
+          else body.innerHTML = `<div style="color:var(--muted);font-size:12.5px;">${esc(tx('Operation:'))} <strong>${esc(it.op)}</strong> — ${esc(it.relPath || it.id)}</div>`;
           sec.appendChild(hdr);
           sec.appendChild(body);
           paneEl.appendChild(sec);
@@ -1376,12 +1376,12 @@
           <div class="azu-diff-head">
             <div style="display:flex;align-items:center;gap:10px;">
               <h3>${esc(tx(opts.title || 'Backup History & Restore'))}</h3>
-              <span class="azu-diff-badge upd">${backups.length} snapshot(s)</span>
+              <span class="azu-diff-badge upd">${esc(tx('{0} snapshot(s)').replace('{0}', String(backups.length)))}</span>
             </div>
             <div style="display:flex;align-items:center;gap:6px;">
-              <button type="button" class="azu-diff-btn primary" data-h-view="diff">Code Diff</button>
-              <button type="button" class="azu-diff-btn" data-h-view="preview">Preview</button>
-              <button type="button" class="azu-diff-btn" data-h-act="close">Close (Esc)</button>
+              <button type="button" class="azu-diff-btn primary" data-h-view="diff">${esc(tx('Code Diff'))}</button>
+              <button type="button" class="azu-diff-btn" data-h-view="preview">${esc(tx('Preview'))}</button>
+              <button type="button" class="azu-diff-btn" data-h-act="close">${esc(tx('Close (Esc)'))}</button>
             </div>
           </div>
           <div class="azu-diff-rev-split">
@@ -1389,7 +1389,7 @@
             <div data-h-pane class="azu-diff-rev-pane"></div>
           </div>
           <div class="azu-diff-foot">
-            <span class="azu-diff-foot-info" data-h-foot>Select a backup snapshot to inspect diff before restoring.</span>
+            <span class="azu-diff-foot-info" data-h-foot>${esc(tx('Select a backup snapshot to inspect diff before restoring.'))}</span>
             <div style="display:flex;gap:8px;">
               <button type="button" class="azu-diff-btn" data-h-act="close">${esc(tx(opts.cancelText || 'Close'))}</button>
               <button type="button" class="azu-diff-btn primary" data-h-act="restore" ${backups.length ? '' : 'disabled'}>${esc(tx(opts.confirmText || 'Restore Selected Backup'))}</button>
@@ -1405,7 +1405,7 @@
 
       const renderList = () => {
         if (!backups.length) {
-          listEl.innerHTML = '<div style="color:var(--muted);font-size:12.5px;padding:8px;">No backup snapshots found.</div>';
+          listEl.innerHTML = `<div style="color:var(--muted);font-size:12.5px;padding:8px;">${esc(tx('No backup snapshots found.'))}</div>`;
           return;
         }
         listEl.innerHTML = backups.map((b, i) => {
@@ -1425,7 +1425,7 @@
       const renderPane = () => {
         backdrop.querySelectorAll('[data-h-view]').forEach((b) => b.classList.toggle('primary', b.dataset.hView === viewMode));
         if (!currentPreviewData) {
-          paneEl.innerHTML = '<div style="color:var(--muted);font-size:13px;">No preview data available.</div>';
+          paneEl.innerHTML = `<div style="color:var(--muted);font-size:13px;">${esc(tx('No preview data available.'))}</div>`;
           return;
         }
         if (viewMode === 'preview') {
@@ -1438,19 +1438,19 @@
         const diffs = Array.isArray(currentPreviewData.fileDiffs) ? currentPreviewData.fileDiffs : [];
         if (diffs.length) renderFileDiffs(paneEl, diffs, { showSummary: true });
         else if (currentPreviewData.diff) paneEl.innerHTML = renderDiffHtml(currentPreviewData.diff);
-        else paneEl.innerHTML = '<div style="color:var(--muted);font-size:13px;">Backup matches current disk content (no diff).</div>';
+        else paneEl.innerHTML = `<div style="color:var(--muted);font-size:13px;">${esc(tx('Backup matches current disk content (no diff).'))}</div>`;
       };
 
       const loadActive = async () => {
         if (activeIdx < 0 || !backups[activeIdx]) { currentPreviewData = null; renderPane(); return; }
         const bk = backups[activeIdx];
         if (!onPreview) { currentPreviewData = bk; renderPane(); return; }
-        paneEl.innerHTML = '<div style="color:var(--muted);font-size:13px;">Loading backup diff...</div>';
+        paneEl.innerHTML = `<div style="color:var(--muted);font-size:13px;">${esc(tx('Loading backup diff...'))}</div>`;
         try {
           currentPreviewData = await onPreview(bk);
           renderPane();
         } catch (err) {
-          paneEl.innerHTML = `<div style="color:#fca5a5;font-size:13px;">Failed to load diff: ${esc(err.message || String(err))}</div>`;
+          paneEl.innerHTML = `<div style="color:#fca5a5;font-size:13px;">${esc(tx('Failed to load diff:'))} ${esc(err.message || String(err))}</div>`;
         }
       };
 
@@ -1470,12 +1470,12 @@
         const bk = backups[activeIdx];
         if (onRestore) {
           restoreBtn.disabled = true;
-          footEl.textContent = 'Restoring backup...';
+          footEl.textContent = tx('Restoring backup...');
           try {
             const res = await onRestore(bk);
             finish({ restored: true, backup: bk, result: res });
           } catch (err) {
-            footEl.textContent = `Restore failed: ${err.message || String(err)}`;
+            footEl.textContent = `${tx('Restore failed:')} ${err.message || String(err)}`;
             restoreBtn.disabled = false;
           }
         } else {
@@ -1507,7 +1507,18 @@
           relPath: p,
           beforeText: f.before_text,
           afterText: f.after_text,
-          fileDiffs: [{ path: p, status: f.status, diff: f.diff_text || f.diff || '' }],
+          fileDiffs: [{
+            rel_path: p,
+            path: p,
+            status: f.status,
+            diff_text: f.diff_text || f.diff || '',
+            diff: f.diff_text || f.diff || '',
+            added: Number(f.added || 0),
+            removed: Number(f.removed || 0),
+            has_changes: f.has_changes !== undefined ? f.has_changes : (f.status !== 'unchanged'),
+            old_text: f.old_text !== undefined ? f.old_text : f.before_text,
+            new_text: f.new_text !== undefined ? f.new_text : f.after_text,
+          }],
         };
       });
   }

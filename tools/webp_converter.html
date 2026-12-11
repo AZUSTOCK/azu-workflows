@@ -23,6 +23,7 @@
       <span id="toolVersionPill" class="azu-pill">工具 …</span>
     </div>
     <div class="azu-row">
+      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="webp-converter"><span data-svg="book"></span><span>使用說明書</span></button>
       <button type="button" id="convSelBtn" class="azu-btn" disabled><span data-svg="check"></span><span>轉換已勾選</span></button>
       <button type="button" id="scanBtn" class="azu-btn primary"><span data-svg="refresh"></span><span>掃描圖片</span></button>
     </div>
@@ -234,7 +235,7 @@
     const warnNote = overwrite
       ? (backup ? '（已啟用強制複寫，舊檔會先備份至 .azu-backups/）' : '（警告：已啟用強制複寫且未備份！）')
       : '';
-    if (!window.confirm(_tr(`確定要轉換 ${rels.length} 張圖片為 WebP 嗎？${warnNote ? _tr(warnNote) : ''}`))) return;
+    if (!(await window.azuConfirm(_tr(`確定要轉換 ${rels.length} 張圖片為 WebP 嗎？${warnNote ? _tr(warnNote) : ''}`)))) return;
 
     if (window.azuPageLoading) window.azuPageLoading(true, '正在平行轉換 WebP…');
     $('convSelBtn').disabled = true;
@@ -317,5 +318,17 @@
   })();
 })();
 </script>
+
+<div id="guideModal" class="guide-backdrop" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+  <div class="guide-modal">
+    <div class="guide-head">
+      <div class="guide-head-left">
+        <strong id="guideModalTitle">WebP 批次轉檔工具 使用說明書</strong>
+      </div>
+      <button type="button" id="closeGuideBtn" class="azu-btn small">關閉</button>
+    </div>
+    <div id="guideBody" class="guide-body">載入中…</div>
+  </div>
+</div>
 </body>
 </html>

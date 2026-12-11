@@ -127,6 +127,67 @@ def find_open_port(host: str, preferred: int) -> int:
                 continue
     raise RuntimeError(f"No available port found near {preferred}")
 
+def start_managed_http_subproc(
+    registry: dict,
+    key: str | None = None,
+    *,
+    cmd_prefix: list[str],
+    cwd: Path,
+    preferred_port: int,
+    label: str = "Server",
+    timeout: float = 8.0,
+    lock: threading.Lock | None = None,
+) -> dict:
+    """Start (or reuse) a local HTTP server subprocess and wait until its port accepts connections."""
+    def _run() -> dict:
+        slot = registry if key is None else registry.get(key)
+        if isinstance(slot, dict):
+            cur_proc = slot.get("proc")
+            if cur_proc is not None and cur_proc.poll() is None and slot.get("url"):
+                return {"ok": True, "url": slot["url"], "reused": True}
+
+        port = find_open_port("127.0.0.1", preferred_port)
+        cmd = [*cmd_prefix, "--port", str(port), "--no-open"]
+        env = os.environ.copy()
+        env["PYTHONUTF8"] = "1"
+        proc = subprocess.Popen(
+            cmd,
+            cwd=str(cwd),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        deadline = time.monotonic() + timeout
+        ready = False
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                raise RuntimeError(f"{label} exited early (code {proc.returncode})")
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.25):
+                    ready = True
+                    break
+            except OSError:
+                time.sleep(0.05)
+        if not ready:
+            try:
+                proc.terminate()
+            except OSError:
+                pass
+            raise RuntimeError(f"Timed out starting {label}")
+        url = f"http://127.0.0.1:{port}/"
+        if key is None:
+            registry["proc"] = proc
+            registry["url"] = url
+        else:
+            registry[key] = {"proc": proc, "url": url}
+        return {"ok": True, "url": url, "reused": False}
+
+    if lock is not None:
+        with lock:
+            return _run()
+    return _run()
+
 
 def send_bytes(
     handler,
@@ -205,6 +266,10 @@ def resolve_tool_guide_path(
         ("image-tool", guides_dir / "image_tool.md"),
         ("webp", guides_dir / "webp_converter.md"),
         ("repo-guard", guides_dir / "repo_guard.md"),
+        ("shared-library", guides_dir / "shared_lib.md"),
+        ("shared-lib", guides_dir / "shared_lib.md"),
+        ("tool-scaffolder", guides_dir / "tool_scaffolder.md"),
+        ("scaffolder", guides_dir / "tool_scaffolder.md"),
     )
     for token, cand in mapping:
         if token in hint and cand.is_file():
@@ -847,6 +912,14 @@ def dispatch_common_tool_get(
         req_lang = ((qs or {}).get("lang") or [""])[0]
         eff_gp = resolve_localized_guide(base_gp, req_lang) or base_gp
         content = eff_gp.read_text(encoding="utf-8", errors="replace") if eff_gp.is_file() else guide_missing_text
+        if base_gp.name == "shared_lib.md":
+            try:
+                import shared_lib as _shared_lib_mod
+                content = _shared_lib_mod.append_catalog_reference_markdown(
+                    content, lang=req_lang, wf_root=base_gp.parents[2]
+                )
+            except (ImportError, OSError, ValueError):
+                pass
         send_json(
             handler,
             {"ok": True, "path": f"{guide_path_prefix}{eff_gp.name}", "content": content},
@@ -902,10 +975,19 @@ def make_tool_handler(
             if path == "/api/versions":
                 send_json(self, resolve_repo_versions(root_p, v_targets), nosniff=True)
                 return
-            if path == "/api/guide" and guide_p is None:
-                send_json(self, {"ok": True, "content": "# Guide not found"}, nosniff=True)
-                return
-            if dispatch_common_tool_get(self, path, qs, guide_path=guide_p, registry_root=root_p):
+            eff_guide = guide_p
+            if path == "/api/guide" and eff_guide is None:
+                cand = resolve_tool_guide_path(
+                    root_p,
+                    self.headers.get("Referer") or "",
+                    (qs.get("tool") or [""])[0],
+                    default_path=root_p / "tools" / "GUIDE.md",
+                )
+                eff_guide = cand if cand.is_file() else None
+                if eff_guide is None:
+                    send_json(self, {"ok": True, "content": "# Guide not found"}, nosniff=True)
+                    return
+            if dispatch_common_tool_get(self, path, qs, guide_path=eff_guide, registry_root=root_p):
                 return
             if callable(on_get):
                 try:

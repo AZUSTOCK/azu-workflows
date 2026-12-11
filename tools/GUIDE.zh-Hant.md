@@ -46,7 +46,7 @@
 - 儲存前均會顯示差異比對確認框並自動備份。
 
 ### 版本＆發版日誌工作台（`azu_version_log.bat` / `azu_version_log.sh`）
-- 整合 4 個頂部分頁：**發版日誌**、**版本追蹤**、**Embed 樣式**、**Workflow 設定**（於各專案 Project Hub 內自動鎖定單一儲存庫並隱藏多庫切換選單；多庫切換僅限 `azu-workflows` 本庫 Hub 使用）。
+- 整合 4 個頂部分頁：**發版日誌**、**版本追蹤**、**Embed 樣式**、**Workflow 設定**（於各專案 Project Hub 內自動鎖定單一儲存庫並隱藏多庫切換選單；多庫切換僅限 AzuWorkflows 本庫 Hub 使用）。
 - 支援編輯 `detail.json`（`status`、`date`、對外版號 `version` 覆寫、隱藏草稿 `hidden`、`description`、`discord_description` 與自訂擴充鍵值）與 `update.md`，右側同步呈現可收合的 Discord 預覽與即時 Markdown 預覽。
 - 勾選 `hidden: true`（或 `no_track: true`）時會顯示提醒橫幅，明確標示正式發版時將略過 GitHub Release 與 Discord 推播。
 - 完整支援三段與四段版號（如 `U1.0.1` → `U1.0.1.1`）；跨專案整合時若目標專案已使用動態橋接（`tools/common/version_bridge.py`），會自動偵測並不提示重複安裝 `_azu_base/`。

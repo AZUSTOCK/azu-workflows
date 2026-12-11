@@ -147,7 +147,7 @@
     margin: 0; padding: 12px; border-radius: 8px; background: var(--code-bg); border: 1px solid var(--border);
     font-size: var(--fs-sm); font-family: var(--font-mono); flex: 1 1 320px; overflow: auto; max-height: 70vh; min-height: 220px; resize: vertical; white-space: pre;
   }
-  pre.code.expanded { flex: none; height: auto !important; max-height: none; overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
+  pre.code.azu-expanded { flex: none; height: auto !important; max-height: none; overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
   ul.list { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--text-soft); }
   ul.list li { margin: 4px 0; }
   .hidden { display: none !important; }
@@ -212,8 +212,8 @@
     <span class="ver-pill" id="toolVersionPill">工具 …</span>
   </div>
   <div class="row">
-    <button class="small" type="button" id="wizUndoBtn" disabled title="Undo (Ctrl+Z)">復原</button>
-    <button class="small" type="button" id="wizRedoBtn" disabled title="Redo (Ctrl+Y)">重做</button>
+    <button class="small" type="button" id="wizUndoBtn" disabled title="復原 (Ctrl+Z)" aria-label="復原" style="display:inline-flex;align-items:center;padding:4px 8px;"><span class="ico" data-svg="undo"></span></button>
+    <button class="small" type="button" id="wizRedoBtn" disabled title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" style="display:inline-flex;align-items:center;padding:4px 8px;"><span class="ico" data-svg="redo"></span></button>
     <button class="small" type="button" id="openGuideBtn" style="display:inline-flex;align-items:center;gap:5px;"><span data-svg="book"></span><span>使用說明書</span></button>
     <a href="/embed-studio" style="text-decoration:none;"><button class="small" type="button" style="display:inline-flex;align-items:center;gap:5px;"><span data-svg="palette"></span><span data-i18n="btn_embed_studio">Embed 樣式編輯器</span></button></a>
     <a href="/version-log" style="text-decoration:none;"><button class="small" type="button" style="display:inline-flex;align-items:center;gap:5px;"><span data-svg="doc"></span><span>版本與日誌管理</span></button></a>
@@ -234,8 +234,8 @@
     <span id="embRepoPath" style="font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:520px;"></span>
   </div>
   <div class="row" id="embRepoActions" style="gap:6px;flex-shrink:0;margin-left:auto;">
-    <button type="button" class="small" id="embUndoBtn" disabled title="復原 (Ctrl+Z)" style="display:inline-flex;align-items:center;padding:4px 7px;"><span class="ico" data-svg="undo"></span></button>
-    <button type="button" class="small" id="embRedoBtn" disabled title="重做 (Ctrl+Y)" style="display:inline-flex;align-items:center;padding:4px 7px;"><span class="ico" data-svg="redo"></span></button>
+    <button type="button" class="small" id="embUndoBtn" disabled title="復原 (Ctrl+Z)" aria-label="復原" style="display:inline-flex;align-items:center;padding:4px 7px;"><span class="ico" data-svg="undo"></span></button>
+    <button type="button" class="small" id="embRedoBtn" disabled title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" style="display:inline-flex;align-items:center;padding:4px 7px;"><span class="ico" data-svg="redo"></span></button>
     <button type="button" class="small" id="embDiffBtn" style="display:none;">預覽差異</button>
     <button type="button" class="small" id="embSyncBtn" style="display:none;">套用範本同步</button>
     <button type="button" class="small" id="embRollbackBtn" style="display:none;" disabled>還原備份</button>
@@ -260,6 +260,7 @@
             <div class="azu-menu-pop" role="menu">
               <button type="button" class="small" id="exportBundleBtn" title="匯出所有追蹤專案與配色設定為備份 JSON">匯出設定</button>
               <button type="button" class="small" id="importBundleBtn" title="從備份 JSON 還原所有追蹤專案與配色設定">匯入設定</button>
+              <button type="button" class="small danger" id="pruneMissingBtn" title="移除所有本機目錄已不存在的追蹤專案">清理失效專案</button>
             </div>
           </div>
           <input type="file" id="importBundleFile" accept=".json" style="display:none;" />
@@ -392,6 +393,7 @@
               <div class="field"><label data-i18n="lbl_default_branch">主分支 (default_branch)</label><input type="text" id="p_default_branch" value="main" placeholder="main" /></div>
               <div class="field"><label data-i18n="lbl_title_format">Release 標題格式 (title_format)</label><select id="p_title_format"><option value="tag">tag（僅顯示版號）</option><option value="summary">summary（[狀態] 摘要）</option></select></div>
             </div>
+            <label class="toggle" style="margin-top:8px;"><input type="checkbox" id="p_log_release_manual_only" /> <span data-i18n="lbl_log_manual_only">純手動觸發（不監聽 push，改於 workflow_dispatch 執行時自選 draft／prerelease）</span></label>
             <label class="toggle" style="margin-top:8px;"><input type="checkbox" id="p_chain_discord" checked /> <span data-i18n="lbl_chain">建立 Release 後緊接著推播 Discord（防 GITHUB_TOKEN 不連鎖）</span></label>
             <div class="toggles" style="margin-top:8px;">
               <label class="toggle"><input type="checkbox" id="p_log_draft" checked /> <span data-i18n="lbl_log_draft">建立為草稿 (draft)</span></label>
@@ -652,7 +654,7 @@
           <pre class="code" id="codePreview"># 請在左側勾選流程</pre>
           <div class="azu-code-corner-actions">
             <button type="button" class="azu-ta-toggle-btn" id="copyBtn" data-tooltip="複製目前 YAML" aria-label="複製目前 YAML"><span data-svg="copy"></span></button>
-            <button type="button" class="azu-ta-toggle-btn" id="codeExpandBtn" aria-label="Expand text area" aria-expanded="false"></button>
+            <button type="button" class="azu-ta-toggle-btn" id="codeExpandBtn" aria-label="展開預覽區塊" aria-expanded="false"></button>
           </div>
         </div>
         <div style="margin-top:14px;">
@@ -691,7 +693,7 @@
                     <div class="dc-desc" translate="no" id="dcDesc"></div>
                     <div translate="no" id="dcFields" class="dc-fields" style="display:none;"></div>
                   </div>
-                  <img id="dcThumb" class="dc-thumb" style="display:none;" alt="Thumbnail" />
+                  <img id="dcThumb" class="dc-thumb" style="display:none;" alt="縮圖" />
                 </div>
                 <div class="dc-banner" id="dcBanner" style="display:none;"></div>
                 <div class="dc-footer" translate="no" id="dcFooter"></div>
@@ -855,7 +857,8 @@ const I18N = {
     grp_release_bundle: "Release 資產與 .gitattributes 打包控管",
     lbl_gen_release_notes: "附加 GitHub 自動產生 Notes",
     lbl_gen_sha256: "產生並上傳 SHA256SUMS.txt",
-    lbl_allow_tag_override: "手動觸發支援指定 Tag 重建／補傳資產 (tag_override)",
+    lbl_log_manual_only: "純手動觸發（不監聽 push，改於 workflow_dispatch 執行時自選 draft／prerelease）",
+      lbl_allow_tag_override: "手動觸發支援指定 Tag 重建／補傳資產 (tag_override)",
     lbl_asset_files: "額外上傳資產 Glob (asset_files，逗號或換行分隔)",
     lbl_dispatch_repo: "發版後自動通知目標倉庫重建 (dispatch_repo，留空停用)",
     lbl_dispatch_secret: "跨庫通知 Secret 名稱 (dispatch_token)",
@@ -1032,7 +1035,8 @@ const I18N = {
     grp_release_bundle: "Release Assets & .gitattributes Bundle Control",
     lbl_gen_release_notes: "Append GitHub auto-generated release notes",
     lbl_gen_sha256: "Generate and upload SHA256SUMS.txt",
-    lbl_allow_tag_override: "Allow manual tag override to rebuild/re-upload assets (tag_override)",
+    lbl_log_manual_only: "Manual dispatch only (disable push trigger; choose draft/prerelease at runtime)",
+      lbl_allow_tag_override: "Allow manual tag override to rebuild/re-upload assets (tag_override)",
     lbl_asset_files: "Extra asset file globs (asset_files, comma or newline separated)",
     lbl_dispatch_repo: "Notify target repo on release (dispatch_repo, blank to disable)",
     lbl_dispatch_secret: "Cross-repo dispatch secret name (dispatch_token)",
@@ -1209,7 +1213,8 @@ const I18N = {
     grp_release_bundle: "Release アセット & .gitattributes パッケージ管理",
     lbl_gen_release_notes: "GitHub 自動生成ノートを追加",
     lbl_gen_sha256: "SHA256SUMS.txt を生成してアップロード",
-    lbl_allow_tag_override: "手動実行時にタグ指定でアセット再ビルド／再アップロード (tag_override)",
+    lbl_log_manual_only: "手動実行のみ（push トリガー無効、実行時に draft／prerelease を選択）",
+      lbl_allow_tag_override: "手動実行時にタグ指定でアセット再ビルド／再アップロード (tag_override)",
     lbl_asset_files: "追加アセット Glob (asset_files、カンマまたは改行区切り)",
     lbl_dispatch_repo: "リリース後に再ビルド通知する対象リポジトリ (dispatch_repo、空欄で無効)",
     lbl_dispatch_secret: "クロスリポジトリ通知 Secret 名 (dispatch_token)",
@@ -1429,7 +1434,8 @@ const _WIZ_FIELDS = [
   ["p_extra_with", "extra_with_yaml", "val", ""],
   ["p_logs_dir", "logs_dir", "val", "logs"],
   ["p_tag_prefix", "tag_prefix", "val", "v"],
-  ["p_chain_discord", "chain_discord_from_log", "chk", true],
+  ["p_log_release_manual_only", "log_release_manual_only", "chk", false],
+    ["p_chain_discord", "chain_discord_from_log", "chk", true],
   ["p_deploy_branch", "deploy_branch", "val", "main"],
   ["p_trigger_branches", "trigger_branches", "val", "main"],
   ["p_publish_dir", "publish_dir", "val", ".gh-pages-temp"],
@@ -1712,7 +1718,7 @@ async function refreshAll(inspectDir = true) {
   try {
     data = await _wizFetch("/api/generate", { ...opts, target_dir: tDir, lang: currentLang, include_inspect: wantInspect }, { checkOk: false });
   } catch (err) {
-    toast(err.message || "Generate failed", true);
+    toast(err.message || "產生失敗", true);
     return;
   }
   generatedFiles = data.files || {};
@@ -1725,7 +1731,7 @@ async function refreshAll(inspectDir = true) {
         targetInfo = await _wizFetch("/api/inspect-target", { target_dir: tDir, options: opts, lang: currentLang }, { checkOk: false });
       } catch (err) {
         targetInfo = { valid: false, conflicts: [], warnings: [] };
-        toast(err.message || "Inspect failed", true);
+        toast(err.message || "檢查失敗", true);
       }
     }
     if (targetInfo.valid && targetInfo.detected_package && !$("p_package_name").value.trim()) {
@@ -1930,7 +1936,7 @@ $("loadExistingEiBtn").addEventListener("click", async () => {
     scheduleRefresh();
     toast(window.azuFmt ? window.azuFmt("已載入 {0} 條 export-ignore 規則", rules.length) : `已載入 ${rules.length} 條 export-ignore 規則`);
   } catch (err) {
-    toast(err.message || "Load failed", true);
+    toast(err.message || "載入失敗", true);
   }
 });
 
@@ -2080,7 +2086,7 @@ $("confirmWriteBtn").addEventListener("click", async () => {
       lang: currentLang,
     }, { checkOk: false });
   } catch (err) {
-    toast(err.message || "Write failed", true);
+    toast(err.message || "寫入失敗", true);
     return;
   }
   if (data.ok) {
@@ -2092,7 +2098,7 @@ $("confirmWriteBtn").addEventListener("click", async () => {
   const doneMsg = t("write_done").replace("{w}", data.written.length).replace("{s}", data.skipped.length);
   box.innerHTML = `
     <div>${esc(doneMsg)}</div>
-    ${data.removed && data.removed.length ? `<div class="sub">${esc(currentLang === "en" ? "Removed duplicate workflows (backed up): " : "已備份並移除重複工作流：")}${esc(data.removed.join(", "))}</div>` : ""}
+    ${data.removed && data.removed.length ? `<div class="sub">${esc(typeof azuTr === "function" ? azuTr("已備份並移除重複工作流：") : "已備份並移除重複工作流：")}${esc(data.removed.join(", "))}</div>` : ""}
     ${data.gitignore_added && data.gitignore_added.length ? `<div class="sub">${esc(t("gi_added"))}${esc(data.gitignore_added.join(", "))}</div>` : ""}
     ${data.backup_path ? `<div class="sub">${esc(t("backup_at"))}${esc(data.backup_path)}</div>` : ""}
   `;
@@ -2371,7 +2377,7 @@ async function deleteTrackedRepo(entry) {
     trackedRepos = data.repos || [];
     renderTrackedRepos();
   } catch (err) {
-    toast(err.message || "Delete failed", true);
+    toast(err.message || "刪除失敗", true);
   }
 }
 
@@ -2385,7 +2391,7 @@ $("refreshAllBtn").addEventListener("click", async () => {
 $("exportBundleBtn").addEventListener("click", async () => {
   try {
     const data = await _wizFetch("/api/export-bundle", undefined, { checkOk: false });
-    if (!data.ok) { toast(data.error || "Export failed", true); return; }
+    if (!data.ok) { toast(data.error || "匯出失敗", true); return; }
     const blob = new Blob([JSON.stringify(data.bundle, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -2394,7 +2400,7 @@ $("exportBundleBtn").addEventListener("click", async () => {
     URL.revokeObjectURL(a.href);
     toast("已匯出設定備份檔");
   } catch (err) {
-    toast(err.message || "Export failed", true);
+    toast(err.message || "匯出失敗", true);
   }
 });
 $("importBundleBtn").addEventListener("click", () => $("importBundleFile").click());
@@ -2434,7 +2440,7 @@ async function runSyncAllNow() {
     showSyncBanner(msg, okCount !== results.length);
     toast(t("toast_synced_all").replace("{ok}", okCount).replace("{total}", results.length), okCount !== results.length);
   } catch (err) {
-    toast(err.message || "Sync failed", true);
+    toast(err.message || "同步失敗", true);
   }
 }
 
@@ -2760,6 +2766,28 @@ function showMissingWorkflowModal(repoName) {
   if (window.azuBindDropdownMenu) {
     window.azuBindDropdownMenu(document.getElementById("trackedMoreWrap"), document.getElementById("trackedMoreBtn"));
   }
+  const _pruneBtn = document.getElementById("pruneMissingBtn");
+  if (_pruneBtn) {
+    _pruneBtn.addEventListener("click", async () => {
+      try {
+        const res = await _wizFetch("/api/registry/prune-missing", {});
+        const removed = Number(res && res.removed_count || 0);
+        if (Array.isArray(res && res.repos)) {
+          trackedRepos = res.repos;
+          renderTrackedRepos();
+        }
+        _lastDcPreviewKey = "";
+        await refreshAll(true);
+        const msg = removed > 0
+          ? (typeof azuTr === "function" ? azuTr("已清理 {0} 個失效專案", removed) : "已清理 {0} 個失效專案".replace("{0}", String(removed)))
+          : (typeof azuTr === "function" ? azuTr("目前沒有失效的追蹤專案") : "目前沒有失效的追蹤專案");
+        showSyncBanner(msg, false);
+        toast(msg);
+      } catch (err) {
+        toast(err.message || "清理失敗", true);
+      }
+    });
+  }
   const _codeExpBtn = document.getElementById("codeExpandBtn");
   const _codePreEl = document.getElementById("codePreview");
   if (_codeExpBtn && _codePreEl) {
@@ -2942,16 +2970,9 @@ function showMissingWorkflowModal(repoName) {
   document.addEventListener("change", (e) => {
     if (e.target && e.target.closest("main")) commitWizHistory();
   });
-  window.addEventListener("keydown", (e) => {
-    if (!(e.ctrlKey || e.metaKey)) return;
-    const tag = (e.target && e.target.tagName || "").toLowerCase();
-    const isText = tag === "input" || tag === "textarea";
-    if (e.key.toLowerCase() === "z" && !e.shiftKey && !isText) {
-      e.preventDefault(); doUndo();
-    } else if ((e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey)) && !isText) {
-      e.preventDefault(); doRedo();
-    }
-  });
+  if (window.azuBindUndoRedoKeys) {
+    window.azuBindUndoRedoKeys({ undo: doUndo, redo: doRedo });
+  }
   setTimeout(resetWizHistory, 120);
 })();
 

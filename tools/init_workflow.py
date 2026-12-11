@@ -1,6 +1,8 @@
 """Visual web wizard (and optional CLI) for installing AZUSTOCK/azu-workflows into target repos."""
 from __future__ import annotations
 import argparse
+import atexit
+import threading
 import ast
 import json
 import os
@@ -120,6 +122,22 @@ def upsert_registry_entry(target_dir: str, options: dict, written: list[str]) ->
         entries.append(record)
     save_registry(entries)
     return entries
+
+
+def prune_missing_registry_entries() -> tuple[list[dict], int]:
+    """Remove tracked repository entries whose target_dir no longer exists on disk."""
+    entries = load_registry()
+    kept: list[dict] = []
+    removed = 0
+    for item in entries:
+        tdir = str(item.get("target_dir") or "").strip()
+        if tdir and Path(tdir).is_dir():
+            kept.append(item)
+        else:
+            removed += 1
+    if removed:
+        save_registry(kept)
+    return kept, removed
 
 
 def remove_registry_entry(target_dir: str) -> list[dict]:
@@ -620,13 +638,18 @@ def _parse_dispatch_opts(txt: str, opts: dict) -> None:
 def _parse_log_release_yml(txt: str, yml_name: str, is_self_hosted: bool, workflows: list[str], opts: dict) -> None:
     _add_wf_id(workflows, "log_release")
     _parse_scalar_map(txt, opts, ("logs_dir", "tag_prefix", "title_format"))
+    is_manual_only = (yml_name == "release-from-logs.yml") and not bool(re.search(r"(?m)^\s{2}push\s*:", txt))
+    if is_manual_only:
+        opts["log_release_manual_only"] = True
     draft_val = _extract_yaml_scalar(txt, "draft").lower()
-    if draft_val == "true" or re.search(r"(?m)^\s*draft:\s*(?:true|\$\{\{[^}]*inputs\.draft\s*\|\|\s*true)", txt):
+    draft_input_default_true = bool(re.search(r"(?ms)^\s{6}draft:\s*\n(?:\s{8}[^\n]+\n)*?\s{8}default:\s*true\b", txt))
+    if draft_val == "true" or draft_input_default_true or re.search(r"(?m)^\s*draft:\s*(?:true|\$\{\{[^}]*inputs\.draft\s*\|\|\s*true)", txt):
         opts["draft"] = True
     else:
         opts["draft"] = False
     pre_val = _extract_yaml_scalar(txt, "prerelease").lower()
-    if pre_val == "true" or re.search(r"(?m)^\s*prerelease:\s*(?:true|\$\{\{[^}]*inputs\.prerelease\s*\|\|\s*true)", txt):
+    pre_input_default_true = bool(re.search(r"(?ms)^\s{6}prerelease:\s*\n(?:\s{8}[^\n]+\n)*?\s{8}default:\s*true\b", txt))
+    if pre_val == "true" or pre_input_default_true or re.search(r"(?m)^\s*prerelease:\s*(?:true|\$\{\{[^}]*inputs\.prerelease\s*\|\|\s*true)", txt):
         opts["prerelease"] = True
     bm_rel = re.search(r"branches:\s*\[([^\]]+)\]", txt)
     if bm_rel:
@@ -635,6 +658,8 @@ def _parse_log_release_yml(txt: str, yml_name: str, is_self_hosted: bool, workfl
             opts["default_branch"] = first_br
     if "reusable-discord-release.yml" in txt:
         opts["chain_discord_from_log"] = True
+    elif yml_name == "release-from-logs.yml":
+        opts["chain_discord_from_log"] = False
     if _extract_yaml_scalar(txt, "generate_release_notes").lower() == "true":
         opts["generate_release_notes"] = True
     if _extract_yaml_scalar(txt, "generate_sha256").lower() == "true":
@@ -1472,6 +1497,23 @@ def _handle_hub_get(handler, req_path: str, req_qs: dict) -> bool:
             "repo_url": _hub_server.resolve_github_repo_url(ROOT_DIR, cfg),
         })
         return True
+    if req_path == "/api/hub/managed-projects":
+        rows = []
+        for entry in load_registry():
+            raw_dir = str(entry.get("target_dir") or "").strip()
+            if not raw_dir:
+                continue
+            p = Path(raw_dir)
+            exists = p.is_dir()
+            rows.append({
+                "repo_name": str(entry.get("repo_name") or p.name),
+                "target_dir": raw_dir,
+                "exists": exists,
+                "has_site": exists and ((p / "index_local.html").is_file() or (p / "index.html").is_file()),
+                "has_logs": exists and ((p / "logs").is_dir() or (p / "log").is_dir()),
+            })
+        handler._send_json({"ok": True, "projects": rows})
+        return True
     if _hub_server.dispatch_common_hub_get(handler, req_path, req_qs, root_dir=ROOT_DIR, load_cfg_fn=load_hub_config):
         return True
     if req_path == "/api/hub/versions":
@@ -1598,6 +1640,38 @@ def _handle_misc_get(handler, req_path: str, req_qs: dict) -> bool:
     return False
 
 
+_PROJECT_HUB_PROCS: dict[str, dict] = {}
+_PROJECT_HUB_LOCK = threading.Lock()
+
+
+def _stop_managed_project_hubs() -> None:
+    with _PROJECT_HUB_LOCK:
+        for rec in list(_PROJECT_HUB_PROCS.values()):
+            proc = rec.get("proc")
+            if proc is not None and proc.poll() is None:
+                try:
+                    proc.terminate()
+                except OSError:
+                    pass
+        _PROJECT_HUB_PROCS.clear()
+
+
+atexit.register(_stop_managed_project_hubs)
+
+
+def _start_managed_project_hub(proj_dir: Path) -> dict:
+    key = str(proj_dir.resolve())
+    return tool_runtime.start_managed_http_subproc(
+        _PROJECT_HUB_PROCS,
+        key,
+        cmd_prefix=[sys.executable, "-m", "tools.project_hub", "--root", key],
+        cwd=ROOT_DIR,
+        preferred_port=8790,
+        label="Project Hub",
+        lock=_PROJECT_HUB_LOCK,
+    )
+
+
 def _handle_registry_post(handler, req_path: str, data: dict) -> bool:
     if req_path == "/api/registry/relocate":
         try:
@@ -1608,6 +1682,10 @@ def _handle_registry_post(handler, req_path: str, data: dict) -> bool:
     if req_path == "/api/registry/delete":
         remove_registry_entry(str(data.get("target_dir") or ""))
         handler._send_json({"ok": True, "repos": load_registry_with_status()})
+        return True
+    if req_path == "/api/registry/prune-missing":
+        _, removed = prune_missing_registry_entries()
+        handler._send_json({"ok": True, "removed_count": removed, "repos": load_registry_with_status()})
         return True
     if req_path == "/api/registry/diff":
         target = str(data.get("target_dir") or "").strip()
@@ -1769,6 +1847,25 @@ def make_handler(server_ref: dict):
                 try:
                     self._send_json(import_settings_bundle(data.get("bundle") or data))
                 except Exception as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                return
+            if req_path in ("/api/hub/open-project-hub", "/api/hub/open-project-preview"):
+                try:
+                    raw_dir = str(data.get("target_dir") or "").strip()
+                    if not raw_dir:
+                        raise ValueError("Missing target_dir")
+                    proj_dir = Path(raw_dir).resolve()
+                    if not proj_dir.is_dir():
+                        raise FileNotFoundError(f"Directory not found: {proj_dir}")
+                    if req_path == "/api/hub/open-project-preview":
+                        try:
+                            from tools import site_preview as _sp
+                        except ImportError:
+                            import site_preview as _sp
+                        self._send_json(_sp.start_background_preview(proj_dir, port=8786))
+                    else:
+                        self._send_json(_start_managed_project_hub(proj_dir))
+                except (OSError, RuntimeError, ValueError) as exc:
                     self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
                 return
             if (

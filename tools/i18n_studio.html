@@ -72,8 +72,8 @@
       <span id="dirtyPill" class="dirty-pill">尚未儲存</span>
     </div>
     <div class="top-actions">
-      <button type="button" id="undoBtn" class="azu-btn" title="Undo (Ctrl+Z)" disabled>Undo</button>
-      <button type="button" id="redoBtn" class="azu-btn" title="Redo (Ctrl+Shift+Z / Ctrl+Y)" disabled>Redo</button>
+      <button type="button" id="undoBtn" class="azu-btn" title="復原 (Ctrl+Z)" aria-label="復原" disabled><span class="ico" data-svg="undo"></span></button>
+      <button type="button" id="redoBtn" class="azu-btn" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" disabled><span class="ico" data-svg="redo"></span></button>
       <button type="button" id="openGuideBtn" class="azu-btn" data-guide-tool="i18n-studio"><span data-svg="book"></span><span>使用說明書</span></button>
       <button type="button" id="scanBtn" class="azu-btn"><span data-svg="sparkle"></span><span>掃描未翻譯中文</span></button>
       <button type="button" id="addRowBtn" class="azu-btn"><span data-svg="plus"></span><span>新增條目</span></button>
@@ -515,11 +515,11 @@ byId('dictBody').addEventListener('change', e => {
   }
   const map = state.packs[tab], mode = getChoice(tab, key);
   if (isKey && (!value || (key !== value && Object.hasOwn(map, value)))) {
-    input.value = key; toast('Choose a unique, nonempty key.', true); return;
+    input.value = key; toast('請輸入不重複且非空白的鍵值。', true); return;
   }
   if (isKey && key === value) return;
   if (!isKey && !value && ((tab === 'zh_to_en' && mode === 'en') || (tab === 'shared_ui_zh' && mode === 'zh'))) {
-    input.value = map[key]; toast('The selected default needs a value.', true); return;
+    input.value = map[key]; toast('目前的預設語系欄位不可為空。', true); return;
   }
   changeDraft(() => {
     if (!isKey) { map[key] = value; return; }
@@ -715,16 +715,13 @@ byId('keepZh').onclick = () => finishChoice('zh');
 byId('keepEn').onclick = () => finishChoice('en');
 byId('cancelDefault').onclick = () => finishChoice(null);
 byId('defaultDialog').onclose = () => { pendingChoice = null; };
-document.addEventListener('keydown', e => {
-  if (!(e.ctrlKey || e.metaKey) || e.altKey || window.azuIsComposing(e) || byId('defaultDialog').open) return;
-  if (e.target.closest?.('input,textarea,[contenteditable="true"]')) return;
-  const key = e.key.toLowerCase();
-  if (key === 'z' || key === 'y') {
-    e.preventDefault();
-    if (key === 'y' || e.shiftKey) byId('redoBtn').click();
-    else byId('undoBtn').click();
-  }
-});
+if (window.azuBindUndoRedoKeys) {
+  window.azuBindUndoRedoKeys({
+    undo: () => byId('undoBtn').click(),
+    redo: () => byId('redoBtn').click(),
+    shouldIgnore: () => byId('defaultDialog').open,
+  });
+}
 if (window.AzuSaveGuard) window.AzuSaveGuard.bindCtrlS(saveWithDiff);
   if (typeof window.azuBindBeforeUnload === 'function') window.azuBindBeforeUnload(() => Boolean(state.tracker && state.tracker.isDirty()));
 document.addEventListener('DOMContentLoaded', loadState);
@@ -840,8 +837,8 @@ function renderLocaleControls() {
   }
 }
 if (byId('addLocaleBtn')) {
-  byId('addLocaleBtn').addEventListener('click', () => {
-    const raw = prompt('請輸入要新增的語言代碼（例如 ja、ko、fr、de；預設全留空，依 EN → ZH → JA 自動回退）：', 'ko');
+  byId('addLocaleBtn').addEventListener('click', async () => {
+    const raw = await window.azuPrompt('請輸入要新增的語言代碼（例如 ja、ko、fr、de；預設全留空，依 EN → ZH → JA 自動回退）：', 'ko');
     if (!raw) return;
     const code = raw.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
     if (!code || code === 'zh' || code === 'en') {

@@ -2360,7 +2360,8 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         import tempfile
         from tools import init_workflow, workflow_generator
 
-        with tempfile.TemporaryDirectory() as td:
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(init_workflow, "REGISTRY_PATH", Path(td) / ".managed_repos.json"):
             repo = Path(td)
             opts = {"workflows": ["pages"], "deploy_branch": "main", "publish_dir": ".gh-pages-temp"}
             gen = workflow_generator.generate_workflows(opts)
@@ -2611,7 +2612,8 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
     def test_wiz_write_respects_skip_files(self):
         import tempfile
         from tools import init_workflow
-        with tempfile.TemporaryDirectory() as td:
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(init_workflow, "REGISTRY_PATH", Path(td) / ".managed_repos.json"):
             repo = Path(td)
             (repo / ".github" / "workflows").mkdir(parents=True)
             keep_path = repo / ".github" / "workflows" / "release-from-logs.yml"
@@ -2745,6 +2747,149 @@ assert.strictEqual(bodyCls.has("azu-dragging-sort"), false);
         self.assertIn('<kbd class="azu-tip-kbd">Ctrl+S</kbd>', out["a"])
         self.assertNotIn('<kbd', out["b"])
         self.assertIn('(auto-backup)', out["b"])
+
+
+    def test_site_preview_shell_raw_404_and_project_hub_automount(self):
+        import urllib.error
+        import urllib.request
+        from tools import project_hub, site_preview
+
+        with tempfile.TemporaryDirectory() as tmp:
+            site_dir = Path(tmp)
+            (site_dir / "index.html").write_text("<!doctype html><html><body>HELLO_SITE</body></html>", encoding="utf-8")
+            (site_dir / "404.html").write_text("<!doctype html><html><body>CUSTOM_404</body></html>", encoding="utf-8")
+
+            # Project Hub auto-mounts azu_site_preview when index.html exists
+            mounted = project_hub._detect_repo_builtin_tools(site_dir, [])
+            self.assertTrue(any(t["id"] == "azu_site_preview" for t in mounted))
+            # Skips duplicate mount if site_preview is already registered locally
+            deduped = project_hub._detect_repo_builtin_tools(site_dir, [{"id": "site_preview", "url": "/sp"}])
+            self.assertFalse(any(t["id"] == "azu_site_preview" for t in deduped))
+
+            res = site_preview.start_background_preview(site_dir, port=0)
+            self.assertTrue(res["ok"])
+            base_url = res["url"]
+            try:
+                with urllib.request.urlopen(base_url, timeout=3) as resp:
+                    shell_html = resp.read().decode("utf-8")
+                self.assertIn("Site Live Preview", shell_html)
+                self.assertIn("/index.html", shell_html)
+
+                with urllib.request.urlopen(base_url + "?raw=1", timeout=3) as resp:
+                    raw_html = resp.read().decode("utf-8")
+                self.assertIn("HELLO_SITE", raw_html)
+
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(base_url + "does-not-exist.html", timeout=3)
+                self.assertEqual(ctx.exception.code, 404)
+                self.assertIn("CUSTOM_404", ctx.exception.read().decode("utf-8"))
+            finally:
+                site_preview.stop_background_preview()
+
+
+    def test_hub_managed_projects_and_open_project_preview_routes(self):
+        import threading
+        import urllib.request
+        from http.server import ThreadingHTTPServer
+        from tools import init_workflow, site_preview, tool_runtime
+
+        with tempfile.TemporaryDirectory() as tmp:
+            site_dir = Path(tmp) / "new_site"
+            site_dir.mkdir()
+            (site_dir / "index.html").write_text("<!doctype html><html><body>NEW_SITE</body></html>", encoding="utf-8")
+
+            orig_reg = init_workflow.REGISTRY_PATH
+            reg_file = Path(tmp) / ".managed_repos.json"
+            reg_file.write_text(
+                json.dumps([{"repo_name": "new_site", "target_dir": str(site_dir)}]),
+                encoding="utf-8",
+            )
+            init_workflow.REGISTRY_PATH = reg_file
+            srv = ThreadingHTTPServer(("127.0.0.1", 0), init_workflow.make_handler(tool_runtime.make_auto_close_state()))
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/hub/managed-projects", timeout=3) as resp:
+                    listed = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(listed["ok"])
+                self.assertEqual(len(listed["projects"]), 1)
+                self.assertTrue(listed["projects"][0]["has_site"])
+                self.assertFalse(listed["projects"][0]["has_logs"])
+
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/hub/open-project-preview",
+                    data=json.dumps({"target_dir": str(site_dir)}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=3) as resp:
+                    launched = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(launched["ok"])
+                with urllib.request.urlopen(launched["url"] + "?raw=1", timeout=3) as resp:
+                    self.assertIn("NEW_SITE", resp.read().decode("utf-8"))
+            finally:
+                site_preview.stop_background_preview()
+                srv.shutdown()
+                srv.server_close()
+                init_workflow.REGISTRY_PATH = orig_reg
+
+
+    def test_hub_metadata_save_and_reset(self):
+        from tools import hub_server
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_p = Path(tmp) / "tools" / "hub_config.json"
+            self.assertFalse(cfg_p.exists())
+
+            res = hub_server.save_hub_metadata(cfg_p, {
+                "brand": "MY SITE HUB",
+                "title": "我的新網站工具中心",
+                "subtitle": "管理靜態網站與預覽",
+            })
+            self.assertTrue(res["ok"])
+            self.assertTrue(cfg_p.is_file())
+            saved = json.loads(cfg_p.read_text(encoding="utf-8"))
+            self.assertEqual(saved["brand"], "MY SITE HUB")
+            self.assertEqual(saved["title"], "我的新網站工具中心")
+            self.assertEqual(saved["subtitle"], "管理靜態網站與預覽")
+
+            res_reset = hub_server.save_hub_metadata(cfg_p, {"reset": True})
+            self.assertTrue(res_reset["ok"])
+            after_reset = json.loads(cfg_p.read_text(encoding="utf-8"))
+            self.assertNotIn("brand", after_reset)
+            self.assertNotIn("title", after_reset)
+            self.assertNotIn("subtitle", after_reset)
+
+
+class TestDiscordStatusSafeguard(unittest.TestCase):
+    def test_multi_tag_status_falls_back_to_primary_token(self):
+        self.assertEqual(discord_release.normalize_primary_status("REFACTOR, FEATURE"), "REFACTOR")
+        self.assertEqual(discord_release.normalize_primary_status(" , fix / ui "), "FIX")
+        self.assertEqual(discord_release.normalize_primary_status(""), "")
+
+        status, summary = discord_release.resolve_summary(
+            "## add\n- item",
+            "U0.1.0",
+            "U0.1.0",
+            detail={"status": "REFACTOR, FEATURE", "description": "Workflow refactor"},
+        )
+        self.assertEqual(status, "REFACTOR")
+        self.assertEqual(summary, "[REFACTOR] Workflow refactor")
+
+        payload = discord_release.build_payload(
+            {"tag_name": "U0.1.0", "name": "U0.1.0", "body": "## add\n- item", "draft": False},
+            "AZUSTOCK/azusvg",
+            mention_role_id="123456789012345678",
+            config={
+                "colors": {"REFACTOR": "#123456"},
+                "default_color": "#44D4BE",
+                "layout": {"mention_tags": ["REFACTOR"]},
+            },
+            detail={"status": "REFACTOR, FEATURE", "description": "Workflow refactor"},
+        )
+        self.assertEqual(payload["embeds"][0]["color"], 0x123456)
+        self.assertEqual(payload.get("content"), "<@&123456789012345678>")
 
 
 if __name__ == "__main__":

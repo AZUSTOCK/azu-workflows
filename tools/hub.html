@@ -135,7 +135,7 @@
 
     #quick-switch-bar { flex: 1; min-width: 0; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; gap: 3px; padding: 0 2px; scroll-behavior: smooth; }
     #quick-switch-bar::-webkit-scrollbar { display: none; }
-    #quick-switch-bar .btn { flex: 0 0 auto; white-space: nowrap; height: 28px; min-height: 28px; padding: 0 10px; border-radius: 7px; background: transparent; border-color: transparent; color: var(--text-soft); font-weight: 500; }
+    #quick-switch-bar .btn { flex: 0 0 auto; white-space: nowrap; height: 28px; min-height: 28px; padding: 0 10px; gap: 5px; scroll-margin-inline: 28px; border-radius: 7px; background: transparent; border-color: transparent; color: var(--text-soft); font-weight: 500; }
     #quick-switch-bar .btn:hover { background: var(--panel-2); border-color: var(--border); color: var(--text); }
     #quick-switch-bar .btn.active { background: var(--accent-soft); border-color: var(--border-accent); color: var(--accent); font-weight: 700; box-shadow: inset 0 -2px 0 var(--accent); }
     .digit-hud { position: fixed; right: 20px; bottom: 20px; z-index: 2147483001; padding: 8px 14px; border-radius: var(--radius-md); background: var(--panel); border: 1px solid var(--accent); color: var(--accent); font: 700 13px/1.2 var(--font-mono); box-shadow: var(--shadow-pop); pointer-events: none; display: none; }
@@ -144,7 +144,7 @@
     /* Command Palette */
     .cmd-palette-backdrop { position: fixed; inset: 0; z-index: 960; background: var(--overlay-bg); backdrop-filter: blur(5px); display: none; align-items: flex-start; justify-content: center; padding-top: 12vh; }
     .cmd-palette-backdrop.show { display: flex; }
-    .cmd-palette { width: min(560px, 92vw); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-modal); }
+    .cmd-palette { width: min(680px, 94vw); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-modal); }
     .cmd-palette-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--panel-2); }
     .cmd-palette-input { flex: 1; padding: 6px 4px; border: 0; background: transparent; color: var(--text); font: 500 14px/1.4 var(--font-sans); outline: none; }
     .cmd-palette-close { padding: 4px 9px; border-radius: 7px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); font: 600 12px/1.2 var(--font-sans); cursor: pointer; }
@@ -155,7 +155,13 @@
     .cmd-palette-group .grp-chev { display: inline-flex; align-items: center; transition: transform .16s ease; }
     .cmd-palette-group .grp-chev svg { width: 12px; height: 12px; }
     .cmd-palette-group:not(.collapsed) .grp-chev { transform: rotate(90deg); }
-    .cmd-palette-list { max-height: 320px; overflow-y: auto; padding: 6px; }
+    .cmd-palette-list { max-height: 340px; overflow-y: auto; padding: 6px; }
+    .cmd-palette-list.split-mode { display: grid; grid-template-columns: 196px minmax(0, 1fr); height: 340px; max-height: 340px; padding: 0; overflow: hidden; }
+    .cmd-palette-cats { border-right: 1px solid var(--border); background: var(--panel-2); padding: 6px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+    .cmd-palette-cats .cmd-palette-group { padding: 8px 10px; border-radius: 7px; font-size: 12.5px; color: var(--text); justify-content: space-between; text-transform: none; letter-spacing: 0; }
+    .cmd-palette-cats .cmd-palette-group.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    .cmd-palette-items { padding: 6px 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+    @media (max-width: 560px) { .cmd-palette-list.split-mode { grid-template-columns: 142px minmax(0, 1fr); } }
     .cmd-palette-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); text-align: left; cursor: pointer; font: 500 13px/1.3 var(--font-sans); }
     .cmd-palette-item:hover, .cmd-palette-item.active { background: var(--accent-soft); color: var(--accent); }
     .cmd-palette-foot { padding: 7px 14px; border-top: 1px solid var(--border); background: var(--panel-2); font-size: var(--fs-xs); color: var(--muted); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
@@ -172,9 +178,14 @@
     .nav-menu-item:disabled { opacity: .42; cursor: not-allowed; }
     .nav-menu-sep { height: 1px; background: var(--border); margin: 4px 2px; }
     .nav-menu-sub { opacity: .72; font-size: .9em; overflow: hidden; text-overflow: ellipsis; max-width: 145px; }
-    .nav-menu-lbl { display: flex; align-items: center; gap: 6px; padding: 3px 9px; font-size: var(--fs-xs); color: var(--muted); user-select: none; }
     .nav-menu-item .lang-chk { margin-left: auto; opacity: 0; font-weight: 700; color: var(--accent); }
     .nav-menu-item.active-lang .lang-chk { opacity: 1; }
+    .nav-menu-group { position: relative; }
+    .nav-cat-btn.cat-active { background: var(--accent-soft); color: var(--accent); }
+    .nav-cat-arrow { margin-left: auto; opacity: .72; transition: transform .12s ease, opacity .12s ease; }
+    .nav-cat-btn.cat-active .nav-cat-arrow { opacity: 1; transform: translateX(-2px); color: var(--accent); }
+    .nav-submenu-panel { display: none; position: fixed; z-index: 950; min-width: 248px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 6px; box-shadow: var(--shadow-pop); flex-direction: column; gap: 3px; }
+    .nav-menu-group.sub-open > .nav-submenu-panel { display: flex; }
 
     #tool-layout-modal .azu-modal { width: min(580px, 94vw); height: min(76vh, 660px); max-height: 86vh; }
     #tool-layout-modal .azu-modal-head h3 { margin: 0; font-size: var(--fs-lg); line-height: 1.35; }
@@ -239,30 +250,53 @@
       <div class="nav-menu-wrap" id="nav-menu-wrap">
         <button type="button" id="nav-menu-btn" class="btn" title="工具操作與外觀設定"><span>選單 ▾</span></button>
         <div class="nav-menu-dropdown" id="nav-menu-dropdown" role="menu">
-          <button type="button" id="back-menu-btn" class="nav-menu-item" disabled><span class="ico-svg" data-svg="arrowLeft"></span><span>返回工具首頁</span></button>
-          <button type="button" id="reload-tool-btn" class="nav-menu-item" disabled><span class="ico-svg" data-svg="refresh"></span><span>重載目前工具</span></button>
-          <button type="button" id="open-newtab-btn" class="nav-menu-item" disabled><span class="ico-svg" data-svg="externalLink"></span><span>在新分頁開啟</span></button>
-          <button type="button" id="close-tool-btn" class="nav-menu-item danger" disabled><span class="ico-svg" data-svg="x"></span><span>關閉目前工具</span></button>
-          <button type="button" id="close-all-tools-btn" class="nav-menu-item danger" disabled><span class="ico-svg" data-svg="trash"></span><span>關閉全部已開啟工具</span></button>
-          <div class="nav-menu-sep"></div>
-          <button type="button" id="hub-theme-btn" class="nav-menu-item"><span class="ico-svg" data-svg="sun"></span><span>切換深／淺色</span></button>
-          <button type="button" id="hub-palette-btn" class="nav-menu-item"><span class="ico-svg" data-svg="palette"></span><span>主題調色盤…</span></button>
-          <button type="button" id="hub-customize-tools-btn" class="nav-menu-item"><span class="ico-svg" data-svg="palette"></span><span>自訂工具順序與顯示…</span></button>
-          <button type="button" id="hub-open-repo-btn" class="nav-menu-item" style="display:none;"><span class="ico-svg" data-svg="github"></span><span>前往 GitHub</span><span id="hub-repo-name" class="nav-menu-sub"></span></button>
-          <button type="button" id="hub-backups-btn" class="nav-menu-item danger"><span class="ico-svg" data-svg="trash"></span><span>管理／移除本機備份…</span></button>
-          <div class="nav-menu-sep"></div>
-          <div class="nav-menu-lbl"><span class="ico-svg" data-svg="sparkle"></span><span>AzuWorkflows</span></div>
-          <button type="button" id="hub-drift-btn" class="nav-menu-item"><span class="ico-svg" data-svg="refresh"></span><span>多庫同步總覽…</span></button>
-          <button type="button" id="hub-guide-btn" class="nav-menu-item"><span class="ico-svg" data-svg="book"></span><span>工具中心使用指南</span></button>
-          <button type="button" id="hub-uikit-btn" class="nav-menu-item"><span class="ico-svg" data-svg="doc"></span><span>UI 元件預覽…</span></button>
-          <button type="button" id="hub-check-update-btn" class="nav-menu-item"><span class="ico-svg" data-svg="refresh"></span><span>檢查版本更新</span></button>
-          <button type="button" id="hub-check-base-btn" class="nav-menu-item" style="display:none;"><span class="ico-svg" data-svg="download"></span><span>檢查共用底座更新</span></button>
-          <button type="button" id="hub-open-wf-btn" class="nav-menu-item" style="display:none;"><span class="ico-svg" data-svg="externalLink"></span><span>開啟 AzuWorkflows</span></button>
-          <button type="button" id="hub-open-wf-repo-btn" class="nav-menu-item" style="display:none;"><span class="ico-svg" data-svg="github"></span><span>前往 AzuWorkflows GitHub</span></button>
-          <div class="nav-menu-sep"></div>
-          <div class="nav-menu-lbl"><span class="ico-svg" data-svg="globe"></span><span>Language</span></div>
-          <button type="button" class="nav-menu-item nav-lang-opt" data-lang-opt="en"><span>English (EN)</span><span class="ico-svg lang-chk" data-svg="check"></span></button>
-          <button type="button" class="nav-menu-item nav-lang-opt" data-lang-opt="zh-Hant"><span>繁體中文</span><span class="ico-svg lang-chk" data-svg="check"></span></button>
+          <div class="nav-menu-group" data-sub-group="tools">
+            <button type="button" class="nav-menu-item nav-cat-btn" data-cat="tools" role="menuitem" aria-haspopup="menu" aria-expanded="false"><span class="ico-svg" data-svg="doc"></span><span>工具分頁</span><span class="ico-svg nav-cat-arrow" data-svg="arrowLeft"></span></button>
+            <div class="nav-submenu-panel" role="menu">
+              <button type="button" id="back-menu-btn" class="nav-menu-item" disabled><span class="ico-svg" data-svg="arrowLeft"></span><span>返回工具首頁</span></button>
+              <button type="button" id="reload-tool-btn" class="nav-menu-item" disabled><span class="ico-svg" data-svg="refresh"></span><span>重載目前工具</span></button>
+              <button type="button" id="open-newtab-btn" class="nav-menu-item" disabled><span class="ico-svg" data-svg="externalLink"></span><span>在新分頁開啟</span></button>
+              <div class="nav-menu-sep"></div>
+              <button type="button" id="close-tool-btn" class="nav-menu-item danger" disabled><span class="ico-svg" data-svg="x"></span><span>關閉目前工具</span></button>
+              <button type="button" id="close-all-tools-btn" class="nav-menu-item danger" disabled><span class="ico-svg" data-svg="trash"></span><span>關閉全部已開啟工具</span></button>
+            </div>
+          </div>
+          <div class="nav-menu-group" data-sub-group="appearance">
+            <button type="button" class="nav-menu-item nav-cat-btn" data-cat="appearance" role="menuitem" aria-haspopup="menu" aria-expanded="false"><span class="ico-svg" data-svg="palette"></span><span>外觀與排版</span><span class="ico-svg nav-cat-arrow" data-svg="arrowLeft"></span></button>
+            <div class="nav-submenu-panel" role="menu">
+              <button type="button" id="hub-theme-btn" class="nav-menu-item"><span class="ico-svg" data-svg="sun"></span><span>切換深／淺色</span></button>
+              <button type="button" id="hub-palette-btn" class="nav-menu-item"><span class="ico-svg" data-svg="palette"></span><span>主題調色盤…</span></button>
+              <button type="button" id="hub-customize-tools-btn" class="nav-menu-item"><span class="ico-svg" data-svg="palette"></span><span>自訂工具順序與顯示…</span></button>
+              <button type="button" id="hub-edit-meta-btn" class="nav-menu-item"><span class="ico-svg" data-svg="doc"></span><span>編輯 Hub 標題與說明…</span></button>
+            </div>
+          </div>
+          <div class="nav-menu-group" data-sub-group="project">
+            <button type="button" class="nav-menu-item nav-cat-btn" data-cat="project" role="menuitem" aria-haspopup="menu" aria-expanded="false"><span class="ico-svg" data-svg="folder"></span><span>專案與備份</span><span class="ico-svg nav-cat-arrow" data-svg="arrowLeft"></span></button>
+            <div class="nav-submenu-panel" role="menu">
+              <button type="button" id="hub-open-project-btn" class="nav-menu-item"><span class="ico-svg" data-svg="folder"></span><span>開啟專案 Hub／預覽…</span></button>
+              <button type="button" id="hub-open-repo-btn" class="nav-menu-item" style="display:none;"><span class="ico-svg" data-svg="github"></span><span>前往 GitHub</span><span id="hub-repo-name" class="nav-menu-sub"></span></button>
+              <button type="button" id="hub-backups-btn" class="nav-menu-item danger"><span class="ico-svg" data-svg="trash"></span><span>管理／移除本機備份…</span></button>
+            </div>
+          </div>
+          <div class="nav-menu-group" data-sub-group="azu">
+            <button type="button" class="nav-menu-item nav-cat-btn" data-cat="azu" role="menuitem" aria-haspopup="menu" aria-expanded="false"><span class="ico-svg" data-svg="sparkle"></span><span>AzuWorkflows</span><span class="ico-svg nav-cat-arrow" data-svg="arrowLeft"></span></button>
+            <div class="nav-submenu-panel" role="menu">
+              <button type="button" id="hub-drift-btn" class="nav-menu-item"><span class="ico-svg" data-svg="refresh"></span><span>多庫同步總覽…</span></button>
+              <button type="button" id="hub-guide-btn" class="nav-menu-item"><span class="ico-svg" data-svg="book"></span><span>工具中心使用指南</span></button>
+              <button type="button" id="hub-uikit-btn" class="nav-menu-item"><span class="ico-svg" data-svg="doc"></span><span>UI 元件預覽…</span></button>
+              <button type="button" id="hub-check-update-btn" class="nav-menu-item"><span class="ico-svg" data-svg="refresh"></span><span>檢查版本更新</span></button>
+              <button type="button" id="hub-check-base-btn" class="nav-menu-item" style="display:none;"><span class="ico-svg" data-svg="download"></span><span>檢查共用底座更新</span></button>
+              <button type="button" id="hub-open-wf-btn" class="nav-menu-item" style="display:none;"><span class="ico-svg" data-svg="externalLink"></span><span>開啟 AzuWorkflows</span></button>
+              <button type="button" id="hub-open-wf-repo-btn" class="nav-menu-item" style="display:none;"><span class="ico-svg" data-svg="github"></span><span>前往 AzuWorkflows GitHub</span></button>
+            </div>
+          </div>
+          <div class="nav-menu-group" data-sub-group="lang">
+            <button type="button" class="nav-menu-item nav-cat-btn" data-cat="lang" role="menuitem" aria-haspopup="menu" aria-expanded="false"><span class="ico-svg" data-svg="globe"></span><span>Language</span><span class="ico-svg nav-cat-arrow" data-svg="arrowLeft"></span></button>
+            <div class="nav-submenu-panel" role="menu">
+              <button type="button" class="nav-menu-item nav-lang-opt" data-lang-opt="en"><span>English (EN)</span><span class="ico-svg lang-chk" data-svg="check"></span></button>
+              <button type="button" class="nav-menu-item nav-lang-opt" data-lang-opt="zh-Hant"><span>繁體中文</span><span class="ico-svg lang-chk" data-svg="check"></span></button>
+            </div>
+          </div>
         </div>
       </div>
       <button type="button" id="shutdown-hub-btn" class="btn danger" title="關閉本機伺服器與 .bat"><span class="ico-svg" data-svg="x"></span><span>結束</span></button>
@@ -522,21 +556,178 @@ function updateNavMenuState() {
     if (el) el.disabled = !hasTool;
   });
 }
+function _azuPointInTriangle(p, a, b, c) {
+  return window.azuPointInTriangle ? window.azuPointInTriangle(p, a, b, c) : false;
+}
+let _resetNavSubmenus = () => {};
 function closeNavMenu() {
   const w = document.getElementById('nav-menu-wrap');
   if (w) w.classList.remove('open');
+  _resetNavSubmenus();
 }
 const _navMenuBtn = document.getElementById('nav-menu-btn');
 const _navMenuWrap = document.getElementById('nav-menu-wrap');
 if (_navMenuBtn && _navMenuWrap) {
+  const _navDropdown = document.getElementById('nav-menu-dropdown');
+  const _subGroups = Array.from(_navMenuWrap.querySelectorAll('.nav-menu-group'));
+  let _activeCat = '';
+  let _clickLocked = false;
+  let _anchorPt = null;
+  let _pendingCat = '';
+  let _hoverTimer = null;
+
+
+  const _getActivePanel = () => {
+    const grp = _subGroups.find((g) => g.getAttribute('data-sub-group') === _activeCat);
+    return grp ? grp.querySelector('.nav-submenu-panel') : null;
+  };
+
+  const _getSafeTri = () => {
+    if (!_navMenuWrap.classList.contains('open') || !_activeCat || !_navDropdown) return null;
+    const panel = _getActivePanel();
+    const btn = _navMenuWrap.querySelector(`.nav-cat-btn[data-cat="${_activeCat}"]`);
+    if (!panel || !btn) return null;
+    const subRect = panel.getBoundingClientRect();
+    const menuRect = _navDropdown.getBoundingClientRect();
+    if (!subRect.width) return null;
+    const isLeft = subRect.right <= menuRect.left + 8;
+    const cornerX = isLeft ? subRect.right : subRect.left;
+    const padY = 14;
+    const p1 = { x: cornerX, y: Math.max(8, subRect.top - padY) };
+    const p2 = { x: cornerX, y: Math.min(window.innerHeight - 8, subRect.bottom + padY) };
+    let p0 = _anchorPt;
+    if (!p0) {
+      const r = btn.getBoundingClientRect();
+      p0 = { x: isLeft ? r.right - 14 : r.left + 14, y: r.top + r.height / 2 };
+    }
+    return { p0, p1, p2 };
+  };
+
+  const _positionActiveSubmenu = () => {
+    if (!_navMenuWrap.classList.contains('open') || !_activeCat || !_navDropdown) return;
+    const panel = _getActivePanel();
+    const btn = _navMenuWrap.querySelector(`.nav-cat-btn[data-cat="${_activeCat}"]`);
+    if (!panel || !btn) return;
+    const menuRect = _navDropdown.getBoundingClientRect();
+    const btnRect = btn.getBoundingClientRect();
+    const subRect = panel.getBoundingClientRect();
+    const gap = 8;
+    let left = menuRect.left - subRect.width - gap;
+    if (left < 10) left = Math.min(window.innerWidth - subRect.width - 10, menuRect.right + gap);
+    let top = btnRect.top - 6;
+    if (top + subRect.height > window.innerHeight - 12) {
+      top = Math.max(58, window.innerHeight - subRect.height - 12);
+    }
+    panel.style.left = `${Math.round(left)}px`;
+    panel.style.top = `${Math.round(top)}px`;
+  };
+
+  const _activateCat = (cid) => {
+    _activeCat = cid;
+    _pendingCat = '';
+    _subGroups.forEach((grp) => {
+      const on = grp.getAttribute('data-sub-group') === cid;
+      grp.classList.toggle('sub-open', on);
+      const btn = grp.querySelector('.nav-cat-btn');
+      if (btn) {
+        btn.classList.toggle('cat-active', on);
+        btn.setAttribute('aria-expanded', String(on));
+      }
+    });
+    if (cid) _positionActiveSubmenu();
+  };
+
+  _resetNavSubmenus = () => {
+    clearTimeout(_hoverTimer);
+    _activeCat = '';
+    _clickLocked = false;
+    _anchorPt = null;
+    _pendingCat = '';
+    _subGroups.forEach((grp) => {
+      grp.classList.remove('sub-open');
+      const btn = grp.querySelector('.nav-cat-btn');
+      if (btn) {
+        btn.classList.remove('cat-active');
+        btn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  };
+
+  _subGroups.forEach((grp) => {
+    const cid = grp.getAttribute('data-sub-group') || '';
+    const btn = grp.querySelector('.nav-cat-btn');
+    if (!btn) return;
+    btn.addEventListener('mouseenter', (e) => {
+      if (cid === _activeCat) {
+        clearTimeout(_hoverTimer);
+        _pendingCat = '';
+        _anchorPt = { x: e.clientX, y: e.clientY };
+        return;
+      }
+      if (_clickLocked) return;
+      const pt = { x: e.clientX, y: e.clientY };
+      const tri = _getSafeTri();
+      if (tri && _azuPointInTriangle(pt, tri.p0, tri.p1, tri.p2)) {
+        _pendingCat = cid;
+        clearTimeout(_hoverTimer);
+        _hoverTimer = setTimeout(() => {
+          if (_pendingCat === cid && !_clickLocked && _navMenuWrap.classList.contains('open')) {
+            _anchorPt = pt;
+            _activateCat(cid);
+          }
+        }, 300);
+        return;
+      }
+      clearTimeout(_hoverTimer);
+      _anchorPt = pt;
+      _activateCat(cid);
+    });
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      clearTimeout(_hoverTimer);
+      if (_activeCat === cid && _clickLocked) {
+        _clickLocked = false;
+        return;
+      }
+      _clickLocked = true;
+      _anchorPt = { x: e.clientX, y: e.clientY };
+      _activateCat(cid);
+    });
+  });
+
+  document.addEventListener('mousemove', (e) => {
+    if (!_navMenuWrap.classList.contains('open') || !_activeCat) return;
+    const pt = { x: e.clientX, y: e.clientY };
+    const tgt = e.target;
+    if (tgt && tgt.closest && tgt.closest(`.nav-cat-btn[data-cat="${_activeCat}"]`)) {
+      _anchorPt = pt;
+      return;
+    }
+    if (tgt && tgt.closest && tgt.closest('.nav-submenu-panel')) {
+      clearTimeout(_hoverTimer);
+      _pendingCat = '';
+      return;
+    }
+    const tri = _getSafeTri();
+    if (tri && _pendingCat && !_clickLocked && !_azuPointInTriangle(pt, tri.p0, tri.p1, tri.p2)) {
+      clearTimeout(_hoverTimer);
+      const nextCid = _pendingCat;
+      _anchorPt = pt;
+      _activateCat(nextCid);
+    }
+  });
+
+  window.addEventListener('resize', _positionActiveSubmenu);
+
   _navMenuBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    _navMenuWrap.classList.toggle('open');
+    const isOpen = _navMenuWrap.classList.toggle('open');
+    if (!isOpen) _resetNavSubmenus();
   });
   document.addEventListener('click', (e) => {
-    if (!_navMenuWrap.contains(e.target)) _navMenuWrap.classList.remove('open');
+    if (!_navMenuWrap.contains(e.target)) closeNavMenu();
   });
-  _navMenuWrap.querySelectorAll('.nav-menu-item').forEach(item => {
+  _navMenuWrap.querySelectorAll('.nav-menu-item:not(.nav-cat-btn)').forEach(item => {
     item.addEventListener('click', () => closeNavMenu());
   });
 }
@@ -561,7 +752,9 @@ function renderQuickBar() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn' + (t.id === hub.activeToolId ? ' active' : '');
-    btn.innerHTML = `<span class="dot ${dotCls}"></span><span>[${esc(t.num)}] ${esc(t.name)}</span>${isOpen ? `<span class="q-close" data-close-tid="${esc(t.id)}" title="關閉 ${esc(t.name)}">×</span>` : ''}`;
+    const tName = typeof window.azuTranslateText === 'function' ? window.azuTranslateText(t.name) : t.name;
+    const closeVerb = typeof window.azuTranslateText === 'function' ? window.azuTranslateText('關閉') : '關閉';
+    btn.innerHTML = `<span class="dot ${dotCls}"></span><span class="q-num">[${esc(t.num)}]</span><span class="q-name">${esc(t.name)}</span>${isOpen ? `<span class="q-close" data-close-tid="${esc(t.id)}" title="${esc(closeVerb + ' ' + tName)}">×</span>` : ''}`;
     btn.dataset.tid = t.id;
     btn.onclick = (e) => {
       const xBtn = e.target.closest('[data-close-tid]');
@@ -583,9 +776,28 @@ function renderQuickBar() {
     });
     bar.appendChild(btn);
   }
+  if (window.azuApplyI18n) window.azuApplyI18n(bar);
   const activeTabBtn = bar.querySelector('.btn.active');
-  if (activeTabBtn && typeof activeTabBtn.scrollIntoView === 'function') {
-    activeTabBtn.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
+  if (activeTabBtn) {
+    const pad = 28;
+    const barRect = bar.getBoundingClientRect();
+    const btnRect = activeTabBtn.getBoundingClientRect();
+    let nextScroll = null;
+    if (btnRect.left < barRect.left + pad) {
+      nextScroll = Math.max(0, bar.scrollLeft + (btnRect.left - barRect.left) - pad);
+    } else if (btnRect.right > barRect.right - pad) {
+      nextScroll = Math.min(
+        Math.max(0, bar.scrollWidth - bar.clientWidth),
+        bar.scrollLeft + (btnRect.right - barRect.right) + pad
+      );
+    }
+    if (nextScroll !== null) {
+      if (typeof bar.scrollTo === 'function') {
+        bar.scrollTo({ left: nextScroll, behavior: 'smooth' });
+      } else {
+        bar.scrollLeft = nextScroll;
+      }
+    }
   }
   syncQuickBarArrows();
 }
@@ -1486,6 +1698,9 @@ async function initHub() {
     if (st.i18n.en && typeof st.i18n.en === 'object') {
       window.AZU_I18N_PACKS.zh_to_en = Object.assign({}, window.AZU_I18N_PACKS.zh_to_en || {}, st.i18n.en);
     }
+    if (st.i18n.zh && typeof st.i18n.zh === 'object') {
+      window.AZU_I18N_PACKS.en_to_zh = Object.assign({}, window.AZU_I18N_PACKS.en_to_zh || {}, st.i18n.zh);
+    }
     if (st.i18n.ja && typeof st.i18n.ja === 'object') {
       window.AZU_I18N_PACKS.shared_ui_ja = Object.assign({}, window.AZU_I18N_PACKS.shared_ui_ja || {}, st.i18n.ja);
     }
@@ -1536,7 +1751,7 @@ async function initHub() {
 
   if (!hub._titleLangBound) {
     hub._titleLangBound = true;
-    window.addEventListener('azu:langchange', syncHubDocumentTitle);
+    window.addEventListener('azu:langchange', () => { syncHubDocumentTitle(); renderQuickBar(); });
   }
 
   // Deep-link support: ?tool=version-log&root=...
@@ -2523,43 +2738,112 @@ const _PAL_GROUPS = [
   { kind: '指令', title: '建置與驗證指令' },
   { kind: '指南', title: '開發與協議指南' },
 ];
-const _collapsedPalGroups = new Set(['工具', '指令', '指南']);
+let _activePalGroup = '工具';
+let _palAnchorPt = null;
+let _palPendingGroup = '';
+let _palHoverTimer = null;
+
+function _getPalSafeTri() {
+  const bd = document.getElementById('cmd-palette-backdrop');
+  const inp = document.getElementById('cmd-palette-input');
+  const list = document.getElementById('cmd-palette-list');
+  if (!bd || !bd.classList.contains('show') || (inp && inp.value.trim()) || !list) return null;
+  const itemsEl = list.querySelector('.cmd-palette-items');
+  const activeGrp = list.querySelector(`.cmd-palette-group[data-pal-grp="${_activePalGroup}"]`);
+  if (!itemsEl || !activeGrp) return null;
+  const rightRect = itemsEl.getBoundingClientRect();
+  if (!rightRect.width) return null;
+  const p1 = { x: rightRect.left, y: rightRect.top };
+  const p2 = { x: rightRect.left, y: rightRect.bottom };
+  let p0 = _palAnchorPt;
+  if (!p0) {
+    const r = activeGrp.getBoundingClientRect();
+    p0 = { x: r.left + 14, y: r.top + r.height / 2 };
+  }
+  return { p0, p1, p2 };
+}
+
 function _renderPalette() {
   const list = document.getElementById('cmd-palette-list');
   if (!list) return;
   if (!_paletteItems.length) {
+    list.classList.remove('split-mode');
     list.innerHTML = '<div style="padding:14px;text-align:center;color:var(--muted);font-size:12.5px;">找不到符合的工具、指令或指南</div>';
     if (window.azuApplyI18n) window.azuApplyI18n(list);
     return;
   }
-  _paletteIdx = Math.max(0, Math.min(_paletteIdx, _paletteItems.length - 1));
   const inp = document.getElementById('cmd-palette-input');
   const searching = !!(inp && inp.value.trim());
-  const chunks = [];
-  for (const grp of _PAL_GROUPS) {
-    const entries = _paletteItems
-      .map((it, idx) => ({ it, idx }))
-      .filter(x => x.it.kind === grp.kind);
-    if (!entries.length) continue;
-    const isCollapsed = !searching && _collapsedPalGroups.has(grp.kind);
-    chunks.push(`<button type="button" class="cmd-palette-group${isCollapsed ? ' collapsed' : ''}" data-pal-grp="${esc(grp.kind)}"><span class="grp-chev" data-svg="chevronRight"></span><span>${esc(grp.title)}（${entries.length}）</span></button>`);
-    if (!isCollapsed) {
-      for (const { it, idx } of entries) {
-        chunks.push(`<button type="button" class="cmd-palette-item${idx === _paletteIdx ? ' active' : ''}" data-pal-idx="${idx}"><span>${esc(it.label)}</span><span style="font-size:11px;color:var(--muted);">${esc(it.sub || it.kind)}</span></button>`);
-      }
+
+  if (searching) {
+    list.classList.remove('split-mode');
+    _paletteIdx = Math.max(0, Math.min(_paletteIdx, _paletteItems.length - 1));
+    list.innerHTML = _paletteItems.map((it, idx) =>
+      `<button type="button" class="cmd-palette-item${idx === _paletteIdx ? ' active' : ''}" data-pal-idx="${idx}"><span>${esc(it.label)}</span><span style="font-size:11px;color:var(--muted);">${esc(it.sub || it.kind)}</span></button>`
+    ).join('');
+  } else {
+    const grouped = _PAL_GROUPS
+      .map(grp => ({ ...grp, entries: _paletteItems.map((it, idx) => ({ it, idx })).filter(x => x.it.kind === grp.kind) }))
+      .filter(g => g.entries.length > 0);
+    if (!grouped.some(g => g.kind === _activePalGroup) && grouped.length) {
+      _activePalGroup = grouped[0].kind;
     }
+    const activeGrpObj = grouped.find(g => g.kind === _activePalGroup) || grouped[0];
+    const activeEntries = activeGrpObj ? activeGrpObj.entries : [];
+    if (activeEntries.length && !activeEntries.some(e => e.idx === _paletteIdx)) {
+      _paletteIdx = activeEntries[0].idx;
+    }
+    list.classList.add('split-mode');
+    const catsHtml = grouped.map(g =>
+      `<button type="button" class="cmd-palette-group${g.kind === _activePalGroup ? ' active' : ''}" data-pal-grp="${esc(g.kind)}"><span>${esc(g.title)}</span><span style="font-size:11px;opacity:.75;">${g.entries.length}</span></button>`
+    ).join('');
+    const itemsHtml = activeEntries.map(({ it, idx }) =>
+      `<button type="button" class="cmd-palette-item${idx === _paletteIdx ? ' active' : ''}" data-pal-idx="${idx}"><span>${esc(it.label)}</span><span style="font-size:11px;color:var(--muted);">${esc(it.sub || it.kind)}</span></button>`
+    ).join('');
+    list.innerHTML = `<div class="cmd-palette-cats">${catsHtml}</div><div class="cmd-palette-items">${itemsHtml}</div>`;
   }
-  list.innerHTML = chunks.join('');
+
   if (window.azuHydrateSvgs) window.azuHydrateSvgs(list);
   if (window.azuApplyI18n) window.azuApplyI18n(list);
   const act = list.querySelector('.cmd-palette-item.active');
   if (act && act.scrollIntoView) act.scrollIntoView({ block: 'nearest' });
+
   list.querySelectorAll('[data-pal-grp]').forEach(btn => {
-    btn.onclick = () => {
-      const k = btn.dataset.palGrp;
+    const k = btn.dataset.palGrp;
+    btn.addEventListener('mouseenter', (e) => {
+      if (k === _activePalGroup) {
+        clearTimeout(_palHoverTimer);
+        _palPendingGroup = '';
+        _palAnchorPt = { x: e.clientX, y: e.clientY };
+        return;
+      }
+      const pt = { x: e.clientX, y: e.clientY };
+      const tri = _getPalSafeTri();
+      if (tri && _azuPointInTriangle(pt, tri.p0, tri.p1, tri.p2)) {
+        _palPendingGroup = k;
+        clearTimeout(_palHoverTimer);
+        _palHoverTimer = setTimeout(() => {
+          if (_palPendingGroup === k) {
+            _palPendingGroup = '';
+            _palAnchorPt = pt;
+            _activePalGroup = k;
+            _renderPalette();
+          }
+        }, 280);
+        return;
+      }
+      clearTimeout(_palHoverTimer);
+      _palPendingGroup = '';
+      _palAnchorPt = pt;
+      _activePalGroup = k;
+      _renderPalette();
+    });
+    btn.onclick = (e) => {
+      clearTimeout(_palHoverTimer);
+      _palPendingGroup = '';
+      _palAnchorPt = { x: e.clientX, y: e.clientY };
       const hadFocus = document.activeElement === btn;
-      if (_collapsedPalGroups.has(k)) _collapsedPalGroups.delete(k);
-      else _collapsedPalGroups.add(k);
+      _activePalGroup = k;
       _renderPalette();
       if (hadFocus) {
         const same = list.querySelector(`[data-pal-grp="${k}"]`);
@@ -2568,6 +2852,7 @@ function _renderPalette() {
     };
   });
   list.querySelectorAll('[data-pal-idx]').forEach(btn => {
+    btn.addEventListener('mouseenter', () => _syncPaletteActiveFromEl(btn));
     btn.onclick = () => {
       const it = _paletteItems[Number(btn.dataset.palIdx)];
       closeCmdPalette();
@@ -2575,6 +2860,33 @@ function _renderPalette() {
     };
   });
 }
+
+document.addEventListener('mousemove', (e) => {
+  const bd = document.getElementById('cmd-palette-backdrop');
+  const inp = document.getElementById('cmd-palette-input');
+  if (!bd || !bd.classList.contains('show') || (inp && inp.value.trim())) return;
+  const pt = { x: e.clientX, y: e.clientY };
+  const tgt = e.target;
+  if (tgt && tgt.closest && tgt.closest(`.cmd-palette-group[data-pal-grp="${_activePalGroup}"]`)) {
+    _palAnchorPt = pt;
+    return;
+  }
+  if (tgt && tgt.closest && tgt.closest('.cmd-palette-items')) {
+    clearTimeout(_palHoverTimer);
+    _palPendingGroup = '';
+    return;
+  }
+  const tri = _getPalSafeTri();
+  if (tri && _palPendingGroup && !_azuPointInTriangle(pt, tri.p0, tri.p1, tri.p2)) {
+    clearTimeout(_palHoverTimer);
+    const nextK = _palPendingGroup;
+    _palPendingGroup = '';
+    _palAnchorPt = pt;
+    _activePalGroup = nextK;
+    _renderPalette();
+  }
+});
+
 function openCmdPalette() {
   const bd = document.getElementById('cmd-palette-backdrop');
   const inp = document.getElementById('cmd-palette-input');
@@ -2582,12 +2894,18 @@ function openCmdPalette() {
   bd.classList.add('show');
   inp.value = '';
   _paletteIdx = 0;
+  _activePalGroup = '工具';
+  _palAnchorPt = null;
+  _palPendingGroup = '';
+  clearTimeout(_palHoverTimer);
   _lastPalListEl = null;
   _paletteItems = _buildPaletteItems('');
   _renderPalette();
   inp.focus();
 }
 function closeCmdPalette() {
+  clearTimeout(_palHoverTimer);
+  _palPendingGroup = '';
   const bd = document.getElementById('cmd-palette-backdrop');
   if (bd) bd.classList.remove('show');
 }
@@ -2689,21 +3007,33 @@ if (_palBd) {
       return;
     }
     if (activeEl && activeEl !== _palInp && _palList && _palList.contains(activeEl)) {
-      const rows = Array.from(_palList.querySelectorAll('.cmd-palette-group, .cmd-palette-item'));
-      const rIdx = rows.indexOf(activeEl);
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const inCats = activeEl.classList.contains('cmd-palette-group');
+      const isSplit = _palList.classList.contains('split-mode');
+      const colRows = isSplit
+        ? Array.from(_palList.querySelectorAll(inCats ? '.cmd-palette-group' : '.cmd-palette-item'))
+        : Array.from(_palList.querySelectorAll('.cmd-palette-item'));
+      const rIdx = colRows.indexOf(activeEl);
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && colRows.length) {
         e.preventDefault();
-        const nextR = e.key === 'ArrowDown' ? (rIdx + 1) % rows.length : (rIdx - 1 + rows.length) % rows.length;
-        rows[nextR].focus();
-        _syncPaletteActiveFromEl(rows[nextR]);
-      } else if (activeEl.classList.contains('cmd-palette-group') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        const nextR = e.key === 'ArrowDown' ? (rIdx + 1) % colRows.length : (rIdx - 1 + colRows.length) % colRows.length;
+        const target = colRows[nextR];
+        if (inCats && isSplit) {
+          _activePalGroup = target.dataset.palGrp || _activePalGroup;
+          _renderPalette();
+          const refreshed = _palList.querySelector(`.cmd-palette-group[data-pal-grp="${_activePalGroup}"]`);
+          if (refreshed) refreshed.focus();
+        } else {
+          target.focus();
+          _syncPaletteActiveFromEl(target);
+        }
+      } else if (isSplit && e.key === 'ArrowRight' && inCats) {
         e.preventDefault();
-        const k = activeEl.dataset.palGrp;
-        if (e.key === 'ArrowLeft') _collapsedPalGroups.add(k);
-        else _collapsedPalGroups.delete(k);
-        _renderPalette();
-        const sameGrp = _palList.querySelector(`[data-pal-grp="${k}"]`);
-        if (sameGrp) sameGrp.focus();
+        const firstIt = _palList.querySelector('.cmd-palette-item.active') || _palList.querySelector('.cmd-palette-item');
+        if (firstIt) { firstIt.focus(); _syncPaletteActiveFromEl(firstIt); }
+      } else if (isSplit && e.key === 'ArrowLeft' && !inCats) {
+        e.preventDefault();
+        const actGrp = _palList.querySelector(`.cmd-palette-group[data-pal-grp="${_activePalGroup}"]`) || _palList.querySelector('.cmd-palette-group');
+        if (actGrp) actGrp.focus();
       } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== ' ' && _palInp) {
         _palInp.focus();
       }
@@ -2792,8 +3122,10 @@ function setupProjectHubMenu(isProjectHub, hasScaffolder = true) {
   const showBase = show && Boolean(hasScaffolder);
   const chk = document.getElementById('hub-check-base-btn');
   const op = document.getElementById('hub-open-wf-btn');
+  const opp = document.getElementById('hub-open-project-btn');
   if (chk) chk.style.display = showBase ? '' : 'none';
   if (op) op.style.display = show ? '' : 'none';
+  if (opp) opp.style.display = show ? 'none' : '';
 }
 const _chkBaseBtn = document.getElementById('hub-check-base-btn');
 if (_chkBaseBtn) {
@@ -2902,7 +3234,7 @@ initHub();
           <button type="button" id="bk-del-all-btn" class="btn danger" disabled>全部清空</button>
         </span>
       </div>
-      <div style="flex:1;overflow:auto;margin:0 16px 16px;border:1px solid var(--border);border-radius:8px;">
+      <div style="flex:1 1 auto;min-height:0;overflow:auto;margin:0 16px 16px;border:1px solid var(--border);border-radius:8px;">
         <table class="ver-table" style="width:100%;border-collapse:collapse;font-size:12px;">
           <thead>
             <tr>
@@ -3000,7 +3332,7 @@ initHub();
     const msg = toTrash
       ? _tr(`警告：確定要將 ${rels.length} 筆備份（共 ${_fmtBytes(totalBytes)}）移至 Windows 資源回收筒嗎？`)
       : _tr(`警告：即將永久刪除 ${rels.length} 筆備份（共 ${_fmtBytes(totalBytes)}），不會進入資源回收筒且無法復原！確定要繼續嗎？`);
-    if (!window.confirm(msg)) return;
+    if (!(await window.azuConfirm(msg, { danger: true }))) return;
     delSelBtn.disabled = true;
     delAllBtn.disabled = true;
     try {
@@ -3385,63 +3717,242 @@ document.getElementById('hub-uikit-btn')?.addEventListener('click', () => { docu
         <button type="button" class="btn" id="hub-drift-close-btn">關閉</button>
       </div>
     </div>
-    <div class="azu-modal-body" id="hub-drift-body" style="overflow:auto;flex:1;min-height:180px;"></div>
+    <div class="azu-modal-body" id="hub-drift-body" style="overflow:auto;flex:1 1 auto;min-height:220px;"></div>
+  </div>
+</div>
+<div id="hub-meta-backdrop" class="azu-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="hub-meta-title">
+  <div class="azu-modal" style="width:min(640px,95vw);max-height:86vh;display:flex;flex-direction:column;">
+    <div class="azu-modal-head">
+      <h3 id="hub-meta-title" style="margin:0;">編輯 Hub 標題與說明</h3>
+      <button type="button" class="btn" id="hub-meta-close-btn">關閉</button>
+    </div>
+    <div class="azu-modal-body" style="flex:1 1 auto;display:flex;flex-direction:column;gap:14px;padding:0 22px 20px;">
+      <label style="display:flex;flex-direction:column;gap:6px;">
+        <span style="font-size:12.5px;color:var(--muted);">左上角品牌名稱（Brand）</span>
+        <input type="text" id="hub-meta-brand" class="azu-input" placeholder="留空則使用預設品牌名稱" />
+      </label>
+      <label style="display:flex;flex-direction:column;gap:6px;">
+        <span style="font-size:12.5px;color:var(--muted);">主標題（Title）</span>
+        <input type="text" id="hub-meta-title-input" class="azu-input" placeholder="留空則使用專案資料夾名稱" />
+      </label>
+      <label style="display:flex;flex-direction:column;gap:6px;">
+        <span style="font-size:12.5px;color:var(--muted);">副標題說明（Subtitle）</span>
+        <textarea id="hub-meta-subtitle" class="azu-textarea" rows="3" placeholder="可選填工具中心用途簡介"></textarea>
+      </label>
+      <div style="font-size:11.5px;color:var(--muted);">儲存時會寫入專案的 tools/hub_config.json（若尚無此檔會自動建立）。</div>
+    </div>
+    <div class="azu-modal-foot" style="justify-content:space-between;">
+      <button type="button" class="btn" id="hub-meta-reset-btn">還原預設</button>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn" id="hub-meta-cancel-btn">取消</button>
+        <button type="button" class="btn primary" id="hub-meta-save-btn">儲存設定</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="hub-projects-backdrop" class="azu-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="hub-projects-title">
+  <div class="azu-modal" style="width:min(820px,95vw);max-height:85vh;display:flex;flex-direction:column;">
+    <div class="azu-modal-head">
+      <h3 id="hub-projects-title">開啟專案 Hub／網站預覽</h3>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button type="button" class="btn primary" id="hub-projects-browse-btn">瀏覽資料夾…</button>
+        <button type="button" class="btn" id="hub-projects-refresh-btn">重新整理</button>
+        <button type="button" class="btn" id="hub-projects-close-btn">關閉</button>
+      </div>
+    </div>
+    <div class="azu-modal-body" id="hub-projects-body" style="overflow:auto;flex:1 1 auto;min-height:220px;"></div>
   </div>
 </div>
 <script>
 (() => {
-  const openBtn = document.getElementById('hub-drift-btn');
-  const modal = document.getElementById('hub-drift-backdrop');
-  const bodyEl = document.getElementById('hub-drift-body');
-  const closeBtn = document.getElementById('hub-drift-close-btn');
-  const refreshBtn = document.getElementById('hub-drift-refresh-btn');
-  if (!openBtn || !modal || !bodyEl) return;
-  const escH = (s) => (typeof window.azuEsc === 'function' ? window.azuEsc(s) : String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
-  const closeModal = () => modal.classList.remove('open');
-  async function loadDrift() {
-    bodyEl.innerHTML = '<div style="padding:18px;text-align:center;color:var(--muted);">正在掃描所有已登記專案…</div>';
-    try {
-      const data = await window.azuFetch('/api/hub/drift', { checkOk: false });
-      const rows = data.repos || [];
-      if (!rows.length) {
-        bodyEl.innerHTML = '<div style="padding:18px;text-align:center;color:var(--muted);">尚未登記任何專案，請先於 Workflow Setup Wizard 開啟並套用專案。</div>';
-        return;
-      }
-      const s = data.summary || {};
-      const pill = (text, cls, cnt) => `<span class="pill ${cls}" style="font-size:11px;"><span>${escH(text)}</span>${cnt ? ` (${cnt})` : ''}</span>`;
-      const trHtml = rows.map((row) => {
-        const wfBadge = !row.exists ? pill('找不到目錄', 'err') : (row.wf_changed > 0 || row.wf_status === 'outdated' || row.wf_status === 'drift' ? pill('有差異', 'warn', row.wf_changed || 1) : pill('最新', 'ok'));
-        const libBadge = !row.exists ? pill('-', '') : (row.lib_status === 'unmanaged' ? pill('未託管', '') : (row.lib_changed > 0 || row.lib_status === 'outdated' || row.lib_status === 'drift' ? pill('落後', 'warn', row.lib_changed || 1) : pill('最新', 'ok')));
-        const draftBadge = (row.draft_logs && row.draft_logs.length) ? pill(row.draft_logs.join(', '), 'warn') : pill('無草稿', 'ok');
-        const acts = row.exists
-          ? `<div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn" style="padding:3px 8px;font-size:11.5px;" data-drift-tool="wizard" data-drift-dir="${escH(row.target_dir)}">${escH('開精靈')}</button><button type="button" class="btn" style="padding:3px 8px;font-size:11.5px;" data-drift-tool="shared-library" data-drift-dir="${escH(row.target_dir)}">${escH('開共用庫')}</button></div>`
-          : '-';
-        return `<tr><td><strong>${escH(row.repo_name)}</strong><div style="font-size:11px;color:var(--muted);">${escH(row.target_dir)}</div></td><td>${wfBadge}</td><td>${libBadge}</td><td>${draftBadge}</td><td>${acts}</td></tr>`;
-      }).join('');
-      const sumBar = `<span>${escH('受管專案')}</span>: <strong>${s.total || 0}</strong> ｜ <span>${escH('Workflow 待同步')}</span>: <strong>${s.wf_drift || 0}</strong> ｜ <span>${escH('共用程式庫落後')}</span>: <strong>${s.lib_drift || 0}</strong> ｜ <span>${escH('含草稿日誌')}</span>: <strong>${s.with_drafts || 0}</strong>`;
-      bodyEl.innerHTML = `<div style="margin-bottom:10px;font-size:12.5px;color:var(--muted);">${sumBar}</div>` +
-        `<table class="azu-table"><thead><tr><th>專案</th><th>Workflows</th><th>Shared Lib</th><th>Draft Logs</th><th>操作</th></tr></thead><tbody>${trHtml}</tbody></table>`;
-      bodyEl.querySelectorAll('[data-drift-tool]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const tid = btn.getAttribute('data-drift-tool');
-          const dir = btn.getAttribute('data-drift-dir') || '';
-          closeModal();
-          if (typeof openTool === 'function' && tid) openTool(tid, dir ? ('target_dir=' + encodeURIComponent(dir)) : '');
-        });
-      });
-      if (typeof window.azuApplyI18n === 'function') window.azuApplyI18n(bodyEl);
-    } catch (err) {
-      bodyEl.innerHTML = `<div style="padding:16px;color:#f87171;"><span>${escH('載入失敗')}</span>: ${escH(err && err.message || String(err))}</div>`;
-    }
+  const hubPill = (text, cls, cnt) => `<span class="pill ${cls}" style="font-size:11px;"><span>${esc(text)}</span>${cnt ? ` (${cnt})` : ''}</span>`;
+  function bindHubModal(openBtn, modal, closeBtn, refreshBtn, onOpen) {
+    if (!openBtn || !modal) return () => {};
+    const closeModal = () => modal.classList.remove('open');
+    openBtn.addEventListener('click', () => {
+      document.getElementById('nav-menu-wrap')?.classList.remove('open');
+      modal.classList.add('open');
+      if (onOpen) onOpen();
+    });
+    refreshBtn?.addEventListener('click', () => { if (onOpen) onOpen(); });
+    closeBtn?.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+    return closeModal;
   }
-  openBtn.addEventListener('click', () => {
-    document.getElementById('nav-menu-wrap')?.classList.remove('open');
-    modal.classList.add('open');
-    loadDrift();
-  });
-  refreshBtn?.addEventListener('click', loadDrift);
-  closeBtn?.addEventListener('click', closeModal);
-  modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+
+  // Drift modal
+  (() => {
+    const openBtn = document.getElementById('hub-drift-btn');
+    const modal = document.getElementById('hub-drift-backdrop');
+    const bodyEl = document.getElementById('hub-drift-body');
+    if (!openBtn || !modal || !bodyEl) return;
+    let closeModal = () => modal.classList.remove('open');
+    async function loadDrift() {
+      bodyEl.innerHTML = '<div style="padding:18px;text-align:center;color:var(--muted);">正在掃描所有已登記專案…</div>';
+      try {
+        const data = await window.azuFetch('/api/hub/drift', { checkOk: false });
+        const rows = data.repos || [];
+        if (!rows.length) {
+          bodyEl.innerHTML = '<div style="padding:18px;text-align:center;color:var(--muted);">尚未登記任何專案，請先於 Workflow Setup Wizard 開啟並套用專案。</div>';
+          return;
+        }
+        const s = data.summary || {};
+        const trHtml = rows.map((row) => {
+          const wfBadge = !row.exists ? hubPill('找不到目錄', 'err') : (row.wf_changed > 0 || row.wf_status === 'outdated' || row.wf_status === 'drift' ? hubPill('有差異', 'warn', row.wf_changed || 1) : hubPill('最新', 'ok'));
+          const libBadge = !row.exists ? hubPill('-', '') : (row.lib_status === 'unmanaged' ? hubPill('未託管', '') : (row.lib_changed > 0 || row.lib_status === 'outdated' || row.lib_status === 'drift' ? hubPill('落後', 'warn', row.lib_changed || 1) : hubPill('最新', 'ok')));
+          const draftBadge = (row.draft_logs && row.draft_logs.length) ? hubPill(row.draft_logs.join(', '), 'warn') : hubPill('無草稿', 'ok');
+          const acts = row.exists
+            ? `<div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn" style="padding:3px 8px;font-size:11.5px;" data-drift-tool="wizard" data-drift-dir="${esc(row.target_dir)}">${esc('開精靈')}</button><button type="button" class="btn" style="padding:3px 8px;font-size:11.5px;" data-drift-tool="shared-library" data-drift-dir="${esc(row.target_dir)}">${esc('開共用庫')}</button></div>`
+            : '-';
+          return `<tr><td><strong>${esc(row.repo_name)}</strong><div style="font-size:11px;color:var(--muted);">${esc(row.target_dir)}</div></td><td>${wfBadge}</td><td>${libBadge}</td><td>${draftBadge}</td><td>${acts}</td></tr>`;
+        }).join('');
+        const sumBar = `<span>${esc('受管專案')}</span>: <strong>${s.total || 0}</strong> ｜ <span>${esc('Workflow 待同步')}</span>: <strong>${s.wf_drift || 0}</strong> ｜ <span>${esc('共用程式庫落後')}</span>: <strong>${s.lib_drift || 0}</strong> ｜ <span>${esc('含草稿日誌')}</span>: <strong>${s.with_drafts || 0}</strong>`;
+        bodyEl.innerHTML = `<div style="margin-bottom:10px;font-size:12.5px;color:var(--muted);">${sumBar}</div>` +
+          `<table class="azu-table"><thead><tr><th>專案</th><th>Workflow 同步</th><th>共用函式庫</th><th>草稿日誌</th><th>操作</th></tr></thead><tbody>${trHtml}</tbody></table>`;
+        bodyEl.querySelectorAll('[data-drift-tool]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const tid = btn.getAttribute('data-drift-tool');
+            const dir = btn.getAttribute('data-drift-dir') || '';
+            closeModal();
+            if (typeof openTool === 'function' && tid) openTool(tid, dir ? ('target_dir=' + encodeURIComponent(dir)) : '');
+          });
+        });
+        if (typeof window.azuApplyI18n === 'function') window.azuApplyI18n(bodyEl);
+      } catch (err) {
+        bodyEl.innerHTML = `<div style="padding:16px;color:#f87171;"><span>${esc('載入失敗')}</span>: ${esc(err && err.message || String(err))}</div>`;
+      }
+    }
+    closeModal = bindHubModal(openBtn, modal, document.getElementById('hub-drift-close-btn'), document.getElementById('hub-drift-refresh-btn'), loadDrift);
+  })();
+
+  // Project Hub / Site Preview launcher modal
+  (() => {
+    const openBtn = document.getElementById('hub-open-project-btn');
+    const modal = document.getElementById('hub-projects-backdrop');
+    const bodyEl = document.getElementById('hub-projects-body');
+    const browseBtn = document.getElementById('hub-projects-browse-btn');
+    if (!openBtn || !modal || !bodyEl) return;
+    let pickedDir = '';
+
+    async function launchAction(kind, dir) {
+      if (!dir) return;
+      const isPreview = kind === 'preview';
+      hubToast(isPreview ? '正在啟動網站預覽…' : '正在啟動專案 Hub…');
+      try {
+        const endpoint = isPreview ? '/api/hub/open-project-preview' : '/api/hub/open-project-hub';
+        const res = await api(endpoint, 'POST', { target_dir: dir });
+        if (res && res.url) window.open(res.url, '_blank', 'noopener');
+      } catch (err) {
+        hubToast(`${isPreview ? '啟動網站預覽失敗' : '啟動專案 Hub 失敗'}：` + err.message, true);
+      }
+    }
+
+    async function loadProjects() {
+      bodyEl.innerHTML = '<div style="padding:18px;text-align:center;color:var(--muted);">正在載入已登記專案…</div>';
+      try {
+        const data = await window.azuFetch('/api/hub/managed-projects', { checkOk: false });
+        const rows = (data && data.projects) || [];
+        let html = '';
+        if (pickedDir) {
+          html += `<div style="margin-bottom:12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--card-2);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div><div style="font-size:11.5px;color:var(--muted);">已選擇資料夾</div><div style="font-weight:600;word-break:break-all;">${esc(pickedDir)}</div></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn primary" style="padding:4px 10px;font-size:12px;" data-proj-act="hub" data-proj-dir="${esc(pickedDir)}">${esc('開啟專案 Hub')}</button>
+              <button type="button" class="btn" style="padding:4px 10px;font-size:12px;" data-proj-act="preview" data-proj-dir="${esc(pickedDir)}">${esc('預覽網站')}</button>
+            </div>
+          </div>`;
+        }
+        if (!rows.length) {
+          html += '<div style="padding:18px;text-align:center;color:var(--muted);">尚未登記任何專案，請點擊上方「瀏覽資料夾…」直接選擇網站或專案目錄。</div>';
+        } else {
+          const trHtml = rows.map((row) => {
+            let badges = '';
+            if (!row.exists) {
+              badges = hubPill('找不到目錄', 'err');
+            } else {
+              const parts = [];
+              if (row.has_site) parts.push(hubPill('含網站', 'ok'));
+              if (row.has_logs) parts.push(hubPill('含日誌', ''));
+              if (!parts.length) parts.push(hubPill('純資料夾', ''));
+              badges = parts.join(' ');
+            }
+            const acts = row.exists
+              ? `<div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn primary" style="padding:3px 9px;font-size:11.5px;" data-proj-act="hub" data-proj-dir="${esc(row.target_dir)}">${esc('開啟 Hub')}</button>${row.has_site ? `<button type="button" class="btn" style="padding:3px 9px;font-size:11.5px;" data-proj-act="preview" data-proj-dir="${esc(row.target_dir)}">${esc('預覽網站')}</button>` : ''}</div>`
+              : '-';
+            return `<tr><td><strong>${esc(row.repo_name)}</strong><div style="font-size:11px;color:var(--muted);">${esc(row.target_dir)}</div></td><td>${badges}</td><td>${acts}</td></tr>`;
+          }).join('');
+          html += `<table class="azu-table"><thead><tr><th>專案</th><th>網站／日誌</th><th>操作</th></tr></thead><tbody>${trHtml}</tbody></table>`;
+        }
+        bodyEl.innerHTML = html;
+        bodyEl.querySelectorAll('[data-proj-act]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            launchAction(btn.getAttribute('data-proj-act'), btn.getAttribute('data-proj-dir') || '');
+          });
+        });
+        if (typeof window.azuApplyI18n === 'function') window.azuApplyI18n(bodyEl);
+      } catch (err) {
+        bodyEl.innerHTML = `<div style="padding:16px;color:#f87171;"><span>${esc('載入失敗')}</span>: ${esc(err && err.message || String(err))}</div>`;
+      }
+    }
+
+    bindHubModal(openBtn, modal, document.getElementById('hub-projects-close-btn'), document.getElementById('hub-projects-refresh-btn'), loadProjects);
+    browseBtn?.addEventListener('click', async () => {
+      try {
+        const res = await api('/api/browse-folder', 'POST', {});
+        if (res && res.path) {
+          pickedDir = res.path;
+          loadProjects();
+        }
+      } catch (err) {
+        hubToast(`${'選擇資料夾失敗'}：${err.message}`, true);
+      }
+    });
+  })();
+
+  // Hub metadata (brand / title / subtitle) editor modal
+  (() => {
+    const openBtn = document.getElementById('hub-edit-meta-btn');
+    const modal = document.getElementById('hub-meta-backdrop');
+    const brandEl = document.getElementById('hub-meta-brand');
+    const titleEl = document.getElementById('hub-meta-title-input');
+    const subEl = document.getElementById('hub-meta-subtitle');
+    const saveBtn = document.getElementById('hub-meta-save-btn');
+    const resetBtn = document.getElementById('hub-meta-reset-btn');
+    const cancelBtn = document.getElementById('hub-meta-cancel-btn');
+    if (!openBtn || !modal || !brandEl || !titleEl || !subEl) return;
+
+    const fillFields = () => {
+      brandEl.value = (document.getElementById('home-brand-btn')?.textContent || '').trim();
+      titleEl.value = (document.getElementById('hub-title-text')?.textContent || '').trim();
+      subEl.value = (document.getElementById('hub-subtitle-text')?.textContent || '').trim();
+    };
+    const closeModal = bindHubModal(openBtn, modal, document.getElementById('hub-meta-close-btn'), null, fillFields);
+    cancelBtn?.addEventListener('click', closeModal);
+
+    async function submitMeta(payload) {
+      try {
+        await api('/api/hub/metadata', 'POST', payload);
+        const st = await api('/api/hub/status');
+        hub.brand = st.brand || hub.brand;
+        hub.title = st.title || hub.title;
+        document.getElementById('home-brand-btn').textContent = hub.brand;
+        document.getElementById('hub-title-text').textContent = hub.title;
+        document.getElementById('hub-subtitle-text').textContent = st.subtitle || '';
+        syncHubDocumentTitle();
+        closeModal();
+        hubToast(payload.reset ? '已還原預設 Hub 標題與說明' : '已儲存 Hub 標題與說明');
+      } catch (err) {
+        hubToast(`${'儲存設定失敗'}：` + err.message, true);
+      }
+    }
+
+    saveBtn?.addEventListener('click', () => {
+      submitMeta({ brand: brandEl.value, title: titleEl.value, subtitle: subEl.value });
+    });
+    resetBtn?.addEventListener('click', () => {
+      submitMeta({ reset: true });
+    });
+  })();
 })();
 </script>
 </body>

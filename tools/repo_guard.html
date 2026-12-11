@@ -32,7 +32,7 @@
     .row-rm-btn.warn-act:hover { border-color: var(--warn); color: var(--warn); }
     .row-rm-btn svg { width: 12px; height: 12px; }
     .rg-modal-title { font: 700 13px/1.3 var(--mono, ui-monospace, Consolas, monospace); color: var(--text); word-break: break-all; }
-    .rg-modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 14px; border-top: 1px solid var(--border); background: var(--panel-2); }
+    .rg-modal-foot { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 14px; border-top: 1px solid var(--border); background: var(--panel-2); }
     .rg-code-box { margin: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); overflow: auto; font: 12px/1.55 var(--mono, ui-monospace, Consolas, monospace); }
     .rg-code-line { display: flex; gap: 10px; padding: 2px 10px; white-space: pre; }
     .rg-code-line.focus { background: color-mix(in srgb, var(--err) 18%, transparent); border-left: 3px solid var(--err); padding-left: 7px; }
@@ -59,6 +59,7 @@
           <button type="button" id="exportJsonBtn" class="azu-btn small" disabled><span data-svg="download"></span><span>匯出 JSON 報告</span></button>
         </div>
       </div>
+      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="repo-guard"><span data-svg="book"></span><span>使用說明書</span></button>
       <button type="button" id="scanBtn" class="azu-btn primary"><span data-svg="refresh"></span><span>開始掃描</span></button>
     </div>
   </div>
@@ -741,7 +742,7 @@ async function saveRepoConfig() {
     check_secrets: $('chkSecrets').checked,
     ignore_globs: splitPatterns($('ignoreInput').value),
   };
-  if (!window.confirm(tr('確定要將目前規則寫入目標專案的 .repo_guard.json 嗎？（本機 GUI、CLI 與 CI 會共用此設定）'))) return;
+  if (!(await window.azuConfirm(tr('確定要將目前規則寫入目標專案的 .repo_guard.json 嗎？（本機 GUI、CLI 與 CI 會共用此設定）')))) return;
   try {
     const d = await window.azuFetch('/api/repo-guard/save-config', {
       method: 'POST', body: { target_dir: dir, config: cfg }, label: false, silent: true, checkOk: false,
@@ -850,7 +851,7 @@ $('writeGitignoreBtn').addEventListener('click', async () => {
       });
       return;
     }
-    if (window.confirm(tr(`確定要新增 ${(plan.added || []).length} 條規則至 .gitignore 嗎？`))) {
+    if (await window.azuConfirm(tr(`確定要新增 ${(plan.added || []).length} 條規則至 .gitignore 嗎？`))) {
       await doApply();
     }
   } catch (e) {
@@ -932,5 +933,17 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('rgPrevi
   await loadRepoConfig(true);
 })();
 </script>
+
+<div id="guideModal" class="guide-backdrop" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+  <div class="guide-modal">
+    <div class="guide-head">
+      <div class="guide-head-left">
+        <strong id="guideModalTitle">儲存庫安全與原圖檢查工具 使用說明書</strong>
+      </div>
+      <button type="button" id="closeGuideBtn" class="azu-btn small">關閉</button>
+    </div>
+    <div id="guideBody" class="guide-body">載入中…</div>
+  </div>
+</div>
 </body>
 </html>

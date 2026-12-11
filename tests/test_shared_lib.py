@@ -474,5 +474,15 @@ class TestSharedLibEngine(unittest.TestCase):
             self.assertIn(entry["desc"], e2z, entry["id"])
             self.assertIn(entry["desc"], e2j, entry["id"])
 
+    def test_check_remote_release_update_signature(self):
+        from unittest import mock
+        fake_res = {"ok": True, "current": "U0.0.4", "latest": "U0.0.4", "update_available": False}
+        with mock.patch.object(shared_lib._hub_server, "check_github_latest_release", return_value=fake_res) as mocked:
+            out = shared_lib.check_remote_release_update(ROOT, force=True)
+        self.assertTrue(out.get("ok"), out)
+        self.assertEqual(out.get("latest"), "U0.0.4")
+        mocked.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -288,6 +288,7 @@ a{color:var(--accent)}
     <div class="top-actions">
       <button type="button" id="toggle-left" class="icon-btn active" title="收合或展開左側設定面板">左欄</button>
       <button type="button" id="toggle-right" class="icon-btn active" title="收合或展開右側預覽面板">預覽欄</button>
+      <button type="button" id="openGuideBtn" class="icon-btn" data-guide-tool="image-tool"><span data-svg="book"></span><span>使用說明書</span></button>
       <button type="button" id="theme-toggle" class="icon-btn" aria-label="切換深色或淺色主題">淺色模式</button>
       <button type="button" id="btn-export-top" class="primary top-export" disabled>匯出下載</button>
     </div>
@@ -1811,5 +1812,17 @@ const App = {
 
 App.init();
 </script>
+
+<div id="guideModal" class="guide-backdrop" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+  <div class="guide-modal">
+    <div class="guide-head">
+      <div class="guide-head-left">
+        <strong id="guideModalTitle">圖片裁切與尺寸工具 使用說明書</strong>
+      </div>
+      <button type="button" id="closeGuideBtn" class="azu-btn small">關閉</button>
+    </div>
+    <div id="guideBody" class="guide-body">載入中…</div>
+  </div>
+</div>
 </body>
 </html>

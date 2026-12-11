@@ -260,7 +260,7 @@
     {
       "file": "tools/SELF_HOSTING_GUIDE.md",
       "title": "Self-Hosting Workflow Guide",
-      "summary": "Enable Release+Discord notifications, version checks, and external base management inside azu-workflows itself."
+      "summary": "Enable Release+Discord notifications, version checks, and external base management inside AzuWorkflows itself."
     },
     {
       "file": "tools/I18N_GUIDE.md",
@@ -270,7 +270,7 @@
     {
       "file": "LICENSE",
       "title": "License (MIT License)",
-      "summary": "Full MIT License text for the azu-workflows repository."
+      "summary": "Full MIT License text for the AzuWorkflows repository."
     }
   ]
 }

@@ -545,7 +545,7 @@ def main():
     port = tool_runtime.find_open_port(args.host, args.port)
     url = f"http://{args.host}:{port}/"
     server = ThreadingHTTPServer((args.host, port), make_handler())
-    print(f"azu-workflows Embed Studio running at {url}")
+    print(f"AzuWorkflows Embed Studio running at {url}")
     print(f"Editing: {CONFIG_PATH}")
     print("Press Ctrl+C to stop.")
     if not args.no_browser:

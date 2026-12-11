@@ -1,17 +1,17 @@
-# 在 `azu-workflows` 專案本身套用三大工作流指南
+# 在 AzuWorkflows 專案本身套用三大工作流指南
 
 本文件說明如何在 `AZUSTOCK/azu-workflows` 自身啟用與操作 **Release + Discord 推播**、**版本監測（Version & Log Studio）** 與 **工具模板建置（Tool Scaffolder）**。
 
 ## 1. Release 自動發版與 Discord 推播
 
-`azu-workflows` 本身已內建 `.github/workflows/release.yml`，會以本機相對路徑串接自家的 `reusable-log-release.yml` 與 `reusable-discord-release.yml`（含 `concurrency` 防併發、`draft` 草稿不誤推播與 3 次 API 重試）。
+AzuWorkflows 本身已內建 `.github/workflows/release.yml`，會以本機相對路徑串接自家的 `reusable-log-release.yml` 與 `reusable-discord-release.yml`（含 `concurrency` 防併發、`draft` 草稿不誤推播與 3 次 API 重試）。
 
 ### 初次設定（只需做一次）
 1. 前往 GitHub Repo 的 **Settings → Actions → General → Workflow permissions**，選擇 **Read and write permissions** 並儲存。
 2. 前往 **Settings → Secrets and variables → Actions**，新增 Repository Secret：
    - Name：`DISCORD_WEBHOOK`
    - Value：你的 Discord 頻道 Webhook URL。
-3. **注意**：請勿再使用 Workflow 安裝精靈為 `azu-workflows` 另建 `discord-release.yml`，否則推版時會觸發兩次 Discord 通知。
+3. **注意**：請勿再使用 Workflow 安裝精靈為 AzuWorkflows 另建 `discord-release.yml`，否則推版時會觸發兩次 Discord 通知。
 
 ### 日常發版步驟
 1. 雙擊 `azu_hub.bat` 開啟工具中心，進入 **[3] 版本＆發版日誌工作台**。
@@ -34,14 +34,14 @@
 | 在 `logs/` 新增新版號（例如 `U1.3.0`） | `U1.3.0` | 立即以新 log 版號作為目標版本 |
 | 將 `logs/` 新版號改名（例如改為 `U1.2.1`） | `U1.2.1` | 儲存／改名後自動清快取並即時更新 |
 
-### 在 `azu-workflows` 內操作方式
+### 在 AzuWorkflows 內操作方式
 - 開啟 **[3] 版本＆發版日誌工作台**（或雙擊 `azu_version_log.bat`），選取 `azu-workflows`。
 - 在左側「版本追蹤項目」管理各工具路徑（可設定 `exclude_paths` 排除測試或文件）。
 - 編輯日誌時支援「編輯器 ↔ 右側預覽雙向跳轉」與右上角懸浮目錄（TOC），按 `Ctrl+S` 會先彈出 `update.md` 與 `detail.json` 前後差異比對框再寫入。
 
 ## 3. 工具模板建置（Tool Scaffolder）
 
-- **`azu-workflows` 本身是共用底座的唯一來源**：`tools/` 目錄直接維護 `tool_runtime.py`、`base_ui.css`、`shared_ui.js`、`diff_ui.js`、`svgs.json`，因此**本專案內不需要建立 `tools/_azu_base/`**。
+- **AzuWorkflows 本身是共用底座的唯一來源**：`tools/` 目錄直接維護 `tool_runtime.py`、`base_ui.css`、`shared_ui.js`、`diff_ui.js`、`svgs.json`，因此**本專案內不需要建立 `tools/_azu_base/`**。
 - **管理外部追蹤專案（如 `git_page`、`azucout`、`azubar`）**：
   1. 開啟 **[4] 工具模板建置器**（或雙擊 `tool_scaffolder.bat`）。
   2. 點頂部「檢查全部專案底座」，可一鍵預覽差異並批次導入／更新各專案的 `tools/_azu_base/`（自動寫入 `manifest.json` 並備份舊檔至 `.azu-backups/`）。

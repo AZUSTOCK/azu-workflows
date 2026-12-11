@@ -389,6 +389,27 @@
       background: color-mix(in srgb, var(--accent) 7%, var(--bg));
     }
     .chk-box input { margin-top: 2px; }
+    .chk-box-info { flex: 1; min-width: 0; }
+    .chk-guide-btn {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: color .14s ease, border-color .14s ease, background-color .14s ease;
+    }
+    .chk-guide-btn:hover, .chk-guide-btn:focus-visible {
+      color: var(--accent);
+      border-color: var(--border-accent);
+      background: var(--panel);
+    }
     .banner {
       display: flex;
       align-items: center;
@@ -492,6 +513,7 @@
       <span id="libVerBadge" class="badge accent mono">-</span>
     </div>
     <div class="row">
+      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="shared-library"><span class="icon-inline" data-svg="book"></span><span>User Guide</span></button>
       <button type="button" class="azu-btn small" id="btnReloadCatalog">
         <span class="icon-inline" data-svg="refresh"></span>
         <span>Refresh</span>
@@ -499,9 +521,6 @@
       <button type="button" class="azu-btn small" id="btnRemoteCheck">
         <span class="icon-inline" data-svg="globe"></span>
         <span>Check Remote Release</span>
-      </button>
-      <button type="button" class="azu-btn small icon" id="btnThemeToggle" title="Toggle Theme">
-        <span class="icon-inline" data-svg="sun"></span>
       </button>
     </div>
   </header>
@@ -590,7 +609,7 @@
       <div class="mode-grid" id="modeGrid" role="radiogroup">
         <div class="mode-card" data-mode="bridge" role="radio" aria-checked="false" tabindex="-1">
           <strong><span class="icon-inline" data-svg="externalLink"></span><span>Dynamic Bridge (bridge)</span></strong>
-          <span>Writes only azu_bridge.py and loads local azu-workflows modules in isolation with zero duplicated files.</span>
+          <span>Writes only azu_bridge.py and loads local AzuWorkflows modules in isolation with zero duplicated files.</span>
         </div>
         <div class="mode-card active" data-mode="vendor" role="radio" aria-checked="true" tabindex="0">
           <strong><span class="icon-inline" data-svg="download"></span><span>Direct Vendor Copy (vendor)</span></strong>
@@ -673,6 +692,13 @@
     <div class="card">
       <div class="card-title">
         <span>Shared Library Backups (.azu-backups/shared_lib_*)</span>
+        <div id="backupsToolbar" class="row" style="display:none;">
+          <button type="button" class="azu-btn small" id="btnBkSelectAll">Select All</button>
+          <button type="button" class="azu-btn small danger" id="btnBkDeleteSelected" disabled>
+            <span class="icon-inline" data-svg="trash"></span>
+            <span id="btnBkDeleteSelectedLbl">Delete Selected</span>
+          </button>
+        </div>
       </div>
       <div id="backupsList" class="hint">Inspect a target project first.</div>
     </div>
@@ -755,6 +781,36 @@
 
   const toast = (msg, isErr) => window.azuToast(msg, isErr);
 
+  const MODE_META = {
+    hybrid: {
+      label: 'Hybrid',
+      tip: 'Keeps both dynamic bridge and offline copy: loads latest local AzuWorkflows first and falls back offline or in CI',
+    },
+    vendor: {
+      label: 'Vendor Copy',
+      tip: 'Copies selected modules and manifest into the project for fully offline and standalone CI usage',
+    },
+    bridge: {
+      label: 'Dynamic Bridge',
+      tip: 'Writes only azu_bridge.py to load local AzuWorkflows dynamically with zero duplicated files',
+    },
+    none: {
+      label: 'Not attached',
+      tip: 'This project is not attached to Shared Library yet',
+    },
+  };
+  function formatModeLabel(mode) {
+    const meta = MODE_META[mode];
+    return meta ? t(meta.label) : String(mode || '-');
+  }
+  function renderModeBadge(mode, cls) {
+    const meta = MODE_META[mode];
+    const lbl = formatModeLabel(mode);
+    const tip = meta ? t(meta.tip) : '';
+    const tipAttr = tip ? ' title="' + esc(tip) + '"' : '';
+    return '<span class="' + (cls || 'badge accent') + '" translate="no"' + tipAttr + '>' + esc(lbl) + '</span>';
+  }
+
   let catalogData = { version: '', categories: [], items: [] };
   let activeCategory = 'all';
   const selectedIds = new Set();
@@ -764,6 +820,8 @@
   let updatesLoaded = false;
   let lastInspectedInfo = null;
   let lastUpdatesData = null;
+  let lastApplyRenderer = null;
+  let lastRemoteData = null;
 
   let activeTabId = 'catalog';
   function switchTab(tabId) {
@@ -880,6 +938,7 @@
               ? '<button type="button" class="azu-btn small act-dl-zip" data-id="' + esc(it.id) + '"><span class="icon-inline" data-svg="download"></span><span translate="no">ZIP</span></button>'
               : '') +
             '<button type="button" class="azu-btn small act-snip" data-id="' + esc(it.id) + '"><span class="icon-inline" data-svg="copy"></span><span>Bridge Snippet</span></button>' +
+            '<button type="button" class="azu-btn small ghost act-guide" data-id="' + esc(it.id) + '"><span class="icon-inline" data-svg="book"></span><span>Guide</span></button>' +
             ((it.symbols || []).length
               ? '<button type="button" class="azu-btn small ' + (symOpen ? 'active ' : 'ghost ') + 'act-sym" data-id="' + esc(it.id) + '"><span>' + (symOpen ? 'Hide API' : ('API (' + it.symbols.length + ')')) + '</span></button>'
               : '') +
@@ -906,6 +965,11 @@
     });
     grid.querySelectorAll('.act-snip').forEach((b) => {
       b.addEventListener('click', () => openSnippetModal([b.dataset.id]));
+    });
+    grid.querySelectorAll('.act-guide').forEach((b) => {
+      b.addEventListener('click', () => {
+        if (typeof window.azuOpenGuide === 'function') window.azuOpenGuide('(' + b.dataset.id + ')');
+      });
     });
     grid.querySelectorAll('.act-sym').forEach((b) => {
       b.addEventListener('click', () => {
@@ -935,16 +999,25 @@
       return '' +
         '<label class="chk-box" tabindex="' + (idx === 0 ? '0' : '-1') + '" style="' + (disabled ? 'opacity:.55;' : '') + '">' +
           '<input type="checkbox" tabindex="-1" class="azu-check att-chk" value="' + esc(it.id) + '"' + (on ? ' checked' : '') + (disabled ? ' disabled' : '') + ' />' +
-          '<div>' +
+          '<div class="chk-box-info">' +
             '<div style="font-weight:700;" translate="no">' + esc(it.name) + '</div>' +
             '<div class="hint mono" translate="no">' + esc(it.id + depPart + missPart) + '</div>' +
           '</div>' +
+          '<button type="button" class="chk-guide-btn" data-id="' + esc(it.id) + '" title="' + esc(t('Module Guide')) + '" aria-label="' + esc(t('Module Guide')) + '"><span class="icon-inline" data-svg="book"></span></button>' +
         '</label>';
     }).join('');
+    hydrate(box);
     box.querySelectorAll('.att-chk').forEach((chk) => {
       chk.addEventListener('change', () => {
         if (chk.checked) attachSelected.add(chk.value);
         else attachSelected.delete(chk.value);
+      });
+    });
+    box.querySelectorAll('.chk-guide-btn').forEach((b) => {
+      b.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof window.azuOpenGuide === 'function') window.azuOpenGuide('(' + b.dataset.id + ')');
       });
     });
   }
@@ -981,28 +1054,103 @@
     return parsed;
   }
 
-  function showApplyResult(title, lines) {
-    window.azuSetText($('applyResultTitle'), title);
-    $('applyResultLog').textContent = (lines || []).join('\n');
+  function showApplyResult(titleOrRender, lines) {
+    lastApplyRenderer = typeof titleOrRender === 'function'
+      ? titleOrRender
+      : () => ({ title: titleOrRender, lines: lines || [] });
+    const out = lastApplyRenderer();
+    window.azuSetText($('applyResultTitle'), out.title || '');
+    $('applyResultLog').textContent = (out.lines || []).join('\n');
     $('applyResultCard').style.display = 'block';
+  }
+
+  const selectedBackupIds = new Set();
+  let currentBackupTarget = '';
+  let currentBackups = [];
+
+  function updateBackupsToolbar() {
+    const tb = $('backupsToolbar');
+    const delBtn = $('btnBkDeleteSelected');
+    const delLbl = $('btnBkDeleteSelectedLbl');
+    const allBtn = $('btnBkSelectAll');
+    if (!tb) return;
+    if (!currentBackups.length) {
+      tb.style.display = 'none';
+      return;
+    }
+    tb.style.display = 'flex';
+    const cnt = selectedBackupIds.size;
+    if (delBtn) delBtn.disabled = cnt === 0;
+    if (delLbl) {
+      delLbl.setAttribute('translate', 'no');
+      delLbl.textContent = cnt > 0 ? t('Delete Selected ({0})', cnt) : t('Delete Selected');
+    }
+    if (allBtn) {
+      allBtn.setAttribute('translate', 'no');
+      allBtn.textContent = cnt === currentBackups.length ? t('Clear') : t('Select All');
+    }
+  }
+
+  async function deleteBackups(targetDir, ids) {
+    const list = (ids || []).filter(Boolean);
+    if (!list.length) return;
+    const msg = list.length === 1
+      ? t('Delete backup {0}?', list[0])
+      : t('Delete {0} selected backup(s)?', list.length);
+    if (!(await window.azuConfirm(msg, { danger: true }))) return;
+    try {
+      const res = await apiPost('/api/lib/backups/delete', { target_dir: targetDir, backup_ids: list, use_trash: true });
+      if (res.error && !res.deleted_count) throw new Error(res.error);
+      list.forEach((id) => selectedBackupIds.delete(id));
+      toast(t('Deleted {0} backup(s)', res.deleted_count || 0));
+      if (lastInspectedInfo && lastInspectedInfo.target_dir === targetDir) {
+        lastInspectedInfo.backups = res.backups || [];
+      }
+      renderBackups(targetDir, res.backups || []);
+    } catch (err) {
+      toast(err.message || t('Delete failed'), true);
+    }
   }
 
   function renderBackups(targetDir, backups) {
     const box = $('backupsList');
-    if (!backups || !backups.length) {
+    currentBackupTarget = targetDir || '';
+    currentBackups = Array.isArray(backups) ? backups : [];
+    const validSet = new Set(currentBackups.map((b) => b.id));
+    Array.from(selectedBackupIds).forEach((id) => { if (!validSet.has(id)) selectedBackupIds.delete(id); });
+    if (!currentBackups.length) {
       box.innerHTML = '<span class="hint">No Shared Library backups found.</span>';
+      updateBackupsToolbar();
       return;
     }
-    box.innerHTML = backups.map((b) =>
-      '<div class="backup-row">' +
-        '<div><span class="mono" style="font-weight:600;" translate="no">' + esc(b.id) + '</span> <span class="hint">(' + b.file_count + ' file(s))</span></div>' +
-        '<button type="button" class="azu-btn small act-restore" data-bid="' + esc(b.id) + '"><span class="icon-inline" data-svg="undo"></span><span>Preview Restore</span></button>' +
-      '</div>'
-    ).join('');
+    box.innerHTML = currentBackups.map((b) => {
+      const checked = selectedBackupIds.has(b.id) ? ' checked' : '';
+      return '<div class="backup-row">' +
+        '<label class="row" style="cursor:pointer;gap:8px;">' +
+          '<input type="checkbox" class="azu-check bk-chk" data-bid="' + esc(b.id) + '"' + checked + ' />' +
+          '<span><span class="mono" style="font-weight:600;" translate="no">' + esc(b.id) + '</span> <span class="hint" translate="no">(' + esc(t('{0} file(s)', b.file_count)) + ')</span></span>' +
+        '</label>' +
+        '<div class="row">' +
+          '<button type="button" class="azu-btn small act-restore" data-bid="' + esc(b.id) + '"><span class="icon-inline" data-svg="undo"></span><span>Preview Restore</span></button>' +
+          '<button type="button" class="azu-btn small ghost act-bk-del" data-bid="' + esc(b.id) + '"><span class="icon-inline" data-svg="trash"></span><span>Delete</span></button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
     hydrate(box);
+    box.querySelectorAll('.bk-chk').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        if (chk.checked) selectedBackupIds.add(chk.dataset.bid);
+        else selectedBackupIds.delete(chk.dataset.bid);
+        updateBackupsToolbar();
+      });
+    });
     box.querySelectorAll('.act-restore').forEach((btn) => {
       btn.addEventListener('click', () => previewRestore(targetDir, btn.dataset.bid));
     });
+    box.querySelectorAll('.act-bk-del').forEach((btn) => {
+      btn.addEventListener('click', () => deleteBackups(targetDir, [btn.dataset.bid]));
+    });
+    updateBackupsToolbar();
   }
 
   async function previewRestore(targetDir, backupId) {
@@ -1014,10 +1162,13 @@
       }
       const doRestore = async () => {
         const res = await apiPost('/api/lib/backups/restore', { target_dir: targetDir, backup_id: backupId });
-        showApplyResult(t('Restored backup {0}', backupId), [
-          ...(res.safety_backup ? ['[SAFETY BACKUP] ' + res.safety_backup] : []),
-          ...(res.restored || []).map((f) => '[RESTORED] ' + f),
-        ]);
+        showApplyResult(() => ({
+          title: t('Restored backup {0}', backupId),
+          lines: [
+            ...(res.safety_backup ? ['[SAFETY BACKUP] ' + res.safety_backup] : []),
+            ...(res.restored || []).map((f) => '[RESTORED] ' + f),
+          ],
+        }));
         toast(t('Restored {0} file(s)', (res.restored || []).length));
         await inspectProject();
       };
@@ -1052,7 +1203,7 @@
     banner.innerHTML =
       '<div><strong translate="no">' + esc(info.repo_name) + '</strong> · <span translate="no">' + esc(statusText) + '</span>' +
       (info.manifest_rel ? ' <span class="badge mono" translate="no">' + esc(info.manifest_rel) + '</span>' : '') + '</div>' +
-      '<span class="badge accent" translate="no">' + esc(info.mode) + '</span>';
+      renderModeBadge(info.mode, 'badge accent');
   }
 
   async function inspectProject() {
@@ -1082,13 +1233,18 @@
   async function commitApply(payload, selectedFiles) {
     const body = selectedFiles ? Object.assign({}, payload, { selected_files: selectedFiles }) : payload;
     const res = await apiPost('/api/lib/project/apply', body);
-    const keptTag = ' (' + t('kept') + ')';
-    showApplyResult(t('Applied to {0} ({1} · {2})', res.target_dir, res.mode, res.version), [
-      ...(res.backup_dir ? ['[BACKUP]  ' + res.backup_dir] : []),
-      ...(res.written || []).map((f) => '[WRITTEN] ' + f),
-      ...(res.removed || []).map((f) => '[REMOVED] ' + f),
-      ...(res.orphaned_files || []).map((f) => '[ORPHAN]  ' + f + keptTag),
-    ]);
+    showApplyResult(() => {
+      const keptTag = ' (' + t('kept') + ')';
+      return {
+        title: t('Applied to {0} ({1} · {2})', res.target_dir, formatModeLabel(res.mode), res.version),
+        lines: [
+          ...(res.backup_dir ? ['[BACKUP]  ' + res.backup_dir] : []),
+          ...(res.written || []).map((f) => '[WRITTEN] ' + f),
+          ...(res.removed || []).map((f) => '[REMOVED] ' + f),
+          ...(res.orphaned_files || []).map((f) => '[ORPHAN]  ' + f + keptTag),
+        ],
+      };
+    });
     const wCnt = (res.written || []).length;
     const rmCnt = (res.removed || []).length;
     toast(rmCnt ? t('Updated {0} file(s), removed {1} legacy file(s)', wCnt, rmCnt) : t('Updated {0} file(s)', wCnt));
@@ -1125,7 +1281,10 @@
       const orphanNote = orphanCnt ? (' ' + t('({0} deselected legacy file(s) kept)', orphanCnt)) : '';
       if (!changedFiles.length) {
         if (orphanCnt) {
-          showApplyResult(t('Detected {0} untracked legacy file(s)', orphanCnt), diff.orphaned_files.map((f) => '[ORPHAN]  ' + f));
+          showApplyResult(() => ({
+            title: t('Detected {0} untracked legacy file(s)', orphanCnt),
+            lines: diff.orphaned_files.map((f) => '[ORPHAN]  ' + f),
+          }));
         }
         toast(t('Target project is already up to date.') + orphanNote);
         return;
@@ -1133,7 +1292,7 @@
       if (window.AzuDiffUI && typeof window.AzuDiffUI.openReviewModal === 'function') {
         const items = window.AzuDiffUI.buildFileReviewItems(changedFiles, { localModifiedTag: t('[Local Modified]') + ' ' });
         const review = await window.AzuDiffUI.openReviewModal({
-          title: t('Shared Library Apply Preview ({0} · {1} -> {2})', diff.mode, diff.current_version, diff.latest_version) + orphanNote,
+          title: t('Shared Library Apply Preview ({0} · {1} -> {2})', formatModeLabel(diff.mode), diff.current_version, diff.latest_version) + orphanNote,
           items,
           confirmText: t('Apply Selected Updates (Auto Backup)'),
           cancelText: t('Cancel'),
@@ -1144,7 +1303,7 @@
       }
       window.AzuDiffUI.openDiffModal({
         title: t('Shared Library Apply Preview ({0} file(s))', diff.changed_count) + orphanNote,
-        subtitle: diff.mode + ' · ' + diff.current_version + ' -> ' + diff.latest_version,
+        subtitle: formatModeLabel(diff.mode) + ' · ' + diff.current_version + ' -> ' + diff.latest_version,
         files: diff.files,
         confirmLabel: t('Apply Updates (Auto Backup)'),
         onConfirm: () => commitApply(payload, null),
@@ -1170,56 +1329,54 @@
   function renderUpdatesTable(d) {
     if (!d) return;
     const tb = $('updatesTbody');
-    {
-      const pill = $('outdatedPill');
-      if (d.outdated_count > 0) {
-        pill.textContent = String(d.outdated_count);
-        pill.style.display = 'inline-flex';
-      } else {
-        pill.style.display = 'none';
-      }
-      const rows = d.repos || [];
-      if (!rows.length) {
-        tb.innerHTML = '<tr><td colspan="6" class="hint">No tracked repositories registered in Workflow Setup Wizard yet.</td></tr>';
-        return;
-      }
-      tb.innerHTML = rows.map((r, idx) => {
-        const modeBadge = '<span class="badge mono" translate="no">' + esc(r.mode) + '</span>';
-        let st = '<span class="badge ok status-dot">Up to date</span>';
-        if (!r.exists) st = '<span class="badge err status-dot">Missing directory</span>';
-        else if (r.mode === 'none') st = '<span class="badge">Not attached</span>';
-        else if (r.mode === 'bridge') st = '<span class="badge accent">Dynamic bridge</span>';
-        else if (r.outdated) st = '<span class="badge warn" translate="no">' + esc(t('{0} file(s) to update', r.changed_count)) + '</span>';
-        const modCnt = (r.locally_modified || []).length;
-        const modCell = modCnt ? ('<span class="badge warn" translate="no">' + esc(t('{0} file(s)', modCnt)) + '</span>') : '<span class="hint">0</span>';
-        const actions = r.exists
-          ? ('<div class="row">' +
-              '<button type="button" class="azu-btn small act-open-proj" data-dir="' + esc(r.target_dir) + '">Configure</button>' +
-              ((r.mode === 'vendor' || r.mode === 'hybrid') && r.outdated
-                ? '<button type="button" class="azu-btn small primary act-sync-one" data-dir="' + esc(r.target_dir) + '">Sync</button>'
-                : '') +
-             '</div>')
-          : '<span class="hint">-</span>';
-        return '<tr tabindex="' + (idx === 0 ? '0' : '-1') + '">' +
-          '<td><strong translate="no">' + esc(r.repo_name) + '</strong><div class="hint mono" translate="no">' + esc(r.target_dir) + '</div></td>' +
-          '<td>' + modeBadge + '</td>' +
-          '<td class="mono" translate="no">' + esc(t(r.current_version || '-')) + '</td>' +
-          '<td>' + st + '</td>' +
-          '<td>' + modCell + '</td>' +
-          '<td>' + actions + '</td>' +
-        '</tr>';
-      }).join('');
-      tb.querySelectorAll('.act-open-proj').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          $('targetDir').value = btn.dataset.dir;
-          switchTab('attach');
-          await inspectProject();
-        });
-      });
-      tb.querySelectorAll('.act-sync-one').forEach((btn) => {
-        btn.addEventListener('click', () => previewAndApplyProject(btn.dataset.dir));
-      });
+    const pill = $('outdatedPill');
+    if (d.outdated_count > 0) {
+      pill.textContent = String(d.outdated_count);
+      pill.style.display = 'inline-flex';
+    } else {
+      pill.style.display = 'none';
     }
+    const rows = d.repos || [];
+    if (!rows.length) {
+      tb.innerHTML = '<tr><td colspan="6" class="hint" translate="no">' + esc(t('No tracked repositories registered in Workflow Setup Wizard yet.')) + '</td></tr>';
+      return;
+    }
+    tb.innerHTML = rows.map((r, idx) => {
+      const modeBadge = renderModeBadge(r.mode, r.mode === 'none' ? 'badge' : 'badge accent');
+      let st = '<span class="badge ok status-dot" translate="no">' + esc(t('Up to date')) + '</span>';
+      if (!r.exists) st = '<span class="badge err status-dot" translate="no">' + esc(t('Missing directory')) + '</span>';
+      else if (r.mode === 'none') st = '<span class="badge" translate="no">' + esc(t('Not attached')) + '</span>';
+      else if (r.mode === 'bridge') st = '<span class="badge accent" translate="no">' + esc(t('Dynamic bridge')) + '</span>';
+      else if (r.outdated) st = '<span class="badge warn" translate="no">' + esc(t('{0} file(s) to update', r.changed_count)) + '</span>';
+      const modCnt = (r.locally_modified || []).length;
+      const modCell = modCnt ? ('<span class="badge warn" translate="no">' + esc(t('{0} file(s)', modCnt)) + '</span>') : '<span class="hint">0</span>';
+      const actions = r.exists
+        ? ('<div class="row">' +
+            '<button type="button" class="azu-btn small act-open-proj" data-dir="' + esc(r.target_dir) + '" translate="no">' + esc(t('Configure')) + '</button>' +
+            ((r.mode === 'vendor' || r.mode === 'hybrid') && r.outdated
+              ? '<button type="button" class="azu-btn small primary act-sync-one" data-dir="' + esc(r.target_dir) + '" translate="no">' + esc(t('Sync')) + '</button>'
+              : '') +
+           '</div>')
+        : '<span class="hint">-</span>';
+      return '<tr tabindex="' + (idx === 0 ? '0' : '-1') + '">' +
+        '<td><strong translate="no">' + esc(r.repo_name) + '</strong><div class="hint mono" translate="no">' + esc(r.target_dir) + '</div></td>' +
+        '<td>' + modeBadge + '</td>' +
+        '<td class="mono" translate="no">' + esc(t(r.current_version || '-')) + '</td>' +
+        '<td>' + st + '</td>' +
+        '<td>' + modCell + '</td>' +
+        '<td>' + actions + '</td>' +
+      '</tr>';
+    }).join('');
+    tb.querySelectorAll('.act-open-proj').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        $('targetDir').value = btn.dataset.dir;
+        switchTab('attach');
+        await inspectProject();
+      });
+    });
+    tb.querySelectorAll('.act-sync-one').forEach((btn) => {
+      btn.addEventListener('click', () => previewAndApplyProject(btn.dataset.dir));
+    });
   }
 
   async function previewAllSync() {
@@ -1248,22 +1405,28 @@
     }
   }
 
-  async function checkRemoteUpdate(force) {
+  function renderRemoteBanner(d) {
+    if (!d) return;
     const banner = $('remoteBanner');
+    banner.style.display = 'flex';
+    if (d.update_available) {
+      banner.className = 'banner warn';
+      banner.innerHTML =
+        '<div><strong translate="no">' + esc(t('New release available:')) + '</strong> <span translate="no">' + esc(d.current || '-') + ' -> <strong>' + esc(d.latest || '-') + '</strong></span></div>' +
+        (d.url ? '<a class="azu-btn small primary" href="' + esc(d.url) + '" target="_blank" rel="noopener noreferrer" translate="no">' + esc(t('Open Release')) + '</a>' : '');
+    } else {
+      banner.className = 'banner ok';
+      const cur = d.current || catalogData.version || '-';
+      const detail = d.latest ? t('Local {0} (latest release: {1})', cur, d.latest) : t('Local {0} (no release info)', cur);
+      banner.innerHTML = '<div><strong translate="no">' + esc(t('Remote Version Check:')) + '</strong> <span translate="no">' + esc(detail) + '</span></div>';
+    }
+  }
+
+  async function checkRemoteUpdate(force) {
     try {
       const d = await apiGet('/api/lib/remote-update?force=' + (force ? '1' : '0'));
-      banner.style.display = 'flex';
-      if (d.update_available) {
-        banner.className = 'banner warn';
-        banner.innerHTML =
-          '<div><strong>' + esc(t('New release available:')) + '</strong> <span translate="no">' + esc(d.current || '-') + ' -> <strong>' + esc(d.latest || '-') + '</strong></span></div>' +
-          (d.url ? '<a class="azu-btn small primary" href="' + esc(d.url) + '" target="_blank" rel="noopener noreferrer">Open Release</a>' : '');
-      } else {
-        banner.className = 'banner ok';
-        const cur = d.current || catalogData.version || '-';
-        const detail = d.latest ? t('Local {0} (latest release: {1})', cur, d.latest) : t('Local {0} (no release info)', cur);
-        banner.innerHTML = '<div><strong>' + esc(t('Remote Version Check:')) + '</strong> <span translate="no">' + esc(detail) + '</span></div>';
-      }
+      lastRemoteData = d;
+      renderRemoteBanner(d);
       if (force) switchTab('updates');
     } catch (err) {
       if (force) toast(err.message || t('Unable to reach GitHub Releases'), true);
@@ -1295,7 +1458,7 @@
         await inspectProject();
       } else if (qsDir) {
         $('targetDir').value = qsDir;
-        if (typeof switchTab === 'function') switchTab('project');
+        if (typeof switchTab === 'function') switchTab('attach');
         await inspectProject();
       }
     } catch (err) {}
@@ -1309,8 +1472,15 @@
   });
   $('catSearch').addEventListener('input', renderCatalogGrid);
   $('btnReloadCatalog').addEventListener('click', loadCatalog);
+  $('btnBkSelectAll').addEventListener('click', () => {
+    if (selectedBackupIds.size === currentBackups.length) selectedBackupIds.clear();
+    else currentBackups.forEach((b) => selectedBackupIds.add(b.id));
+    renderBackups(currentBackupTarget, currentBackups);
+  });
+  $('btnBkDeleteSelected').addEventListener('click', () => {
+    deleteBackups(currentBackupTarget, Array.from(selectedBackupIds));
+  });
   $('btnRemoteCheck').addEventListener('click', () => checkRemoteUpdate(true));
-  $('btnThemeToggle').addEventListener('click', () => window.azuToggleTheme());
   $('btnDlZip').addEventListener('click', () => triggerDownload(Array.from(selectedIds), 'zip'));
   $('btnDlBridge').addEventListener('click', () => triggerDownload(Array.from(selectedIds), 'bridge'));
   $('btnShowSnippet').addEventListener('click', () => openSnippetModal(Array.from(selectedIds)));
@@ -1351,7 +1521,7 @@
   $('btnPresetNone').addEventListener('click', () => { attachSelected.clear(); renderAttachModGrid(); });
   $('btnAttachSnippet').addEventListener('click', () => openSnippetModal(Array.from(attachSelected)));
   $('btnPreviewApply').addEventListener('click', () => previewAndApplyProject());
-  $('btnCloseResult').addEventListener('click', () => { $('applyResultCard').style.display = 'none'; });
+  $('btnCloseResult').addEventListener('click', () => { $('applyResultCard').style.display = 'none'; lastApplyRenderer = null; });
   $('btnCheckAll').addEventListener('click', checkAllProjects);
   $('btnSyncAll').addEventListener('click', previewAllSync);
 
@@ -1365,6 +1535,8 @@
       renderBackups(lastInspectedInfo.target_dir, lastInspectedInfo.backups || []);
     }
     if (lastUpdatesData) renderUpdatesTable(lastUpdatesData);
+    if (lastApplyRenderer && $('applyResultCard').style.display !== 'none') showApplyResult(lastApplyRenderer);
+    if (lastRemoteData) renderRemoteBanner(lastRemoteData);
   });
 
 
@@ -1633,5 +1805,17 @@
   initProjectContext();
 })();
 </script>
+
+<div id="guideModal" class="guide-backdrop" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+  <div class="guide-modal">
+    <div class="guide-head">
+      <div class="guide-head-left">
+        <strong id="guideModalTitle">Shared Library Guide</strong>
+      </div>
+      <button type="button" id="closeGuideBtn" class="azu-btn small">Close</button>
+    </div>
+    <div id="guideBody" class="guide-body">Loading...</div>
+  </div>
+</div>
 </body>
 </html>

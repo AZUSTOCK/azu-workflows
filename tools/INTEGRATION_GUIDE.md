@@ -112,7 +112,7 @@ endlocal
 2. 找不到時讀取專案內的靜態快照 `tools/tool_versions.json`（保留在 Git 內，發版前點「產出快照」更新）。
 3. 最後回退讀取根目錄 `version.json`。
 
-### B. `azu-workflows` 自身工具列 `/api/versions`
+### B. AzuWorkflows 自身工具列 `/api/versions`
 來源：`tools/tool_runtime.py` 的 `resolve_repo_versions(ROOT, targets)`，回傳格式為：
 ```json
 {
@@ -198,7 +198,7 @@ python -m tools.tool_scaffolder "<目標專案路徑>" --id my_tool --name "My T
 
 ## 9. 統一暫存、真實差異判定與 `Ctrl+S` 差異預覽儲存協議（`AzuSaveGuard`）
 
-透過 `tools/_azu_base/diff_ui.js`（由 `tool_runtime.serve_tool()` 自動注入），`azu-workflows` 與所有使用共用底座模板的追蹤庫工具皆可直接呼叫全域 `window.AzuSaveGuard` 與 `window.AzuDiffUI`。
+透過 `tools/_azu_base/diff_ui.js`（由 `tool_runtime.serve_tool()` 自動注入），AzuWorkflows 與所有使用共用底座模板的追蹤庫工具皆可直接呼叫全域 `window.AzuSaveGuard` 與 `window.AzuDiffUI`。
 
 ### 核心行為規範（所有本機工具一致遵守）
 1. **未確認前皆為暫存**：使用者在畫面上的任何輸入、Undo／Redo、拖拉或草稿套用都只停留在前端暫存狀態，**絕不靜默寫入磁碟**。
