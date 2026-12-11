@@ -1214,6 +1214,33 @@ def save_hub_tool_layout(config_path: Path, body: dict) -> dict:
     return {"ok": True, "config_path": str(config_path)}
 
 
+def save_hub_metadata(config_path: Path, body: dict) -> dict:
+    """Persist brand / title / subtitle to tools/hub_config.json (creating it if absent)."""
+    cfg = {}
+    if config_path.is_file():
+        cfg = json.loads(config_path.read_text(encoding="utf-8-sig"))
+    if body.get("reset"):
+        for key in ("brand", "title", "subtitle"):
+            cfg.pop(key, None)
+    else:
+        for key in ("brand", "title", "subtitle"):
+            if key in body:
+                val = str(body.get(key) or "").strip()
+                if val:
+                    cfg[key] = val
+                else:
+                    cfg.pop(key, None)
+    from tools import atomic_io
+    atomic_io.atomic_write_json(config_path, cfg, indent=2)
+    return {
+        "ok": True,
+        "config_path": str(config_path),
+        "brand": str(cfg.get("brand") or ""),
+        "title": str(cfg.get("title") or ""),
+        "subtitle": str(cfg.get("subtitle") or ""),
+    }
+
+
 
 
 def _scan_draft_logs(repo_root: Path) -> list[str]:
@@ -1323,7 +1350,7 @@ def dispatch_common_hub_get(
 ) -> bool:
     """Handle common /api/hub/* GET endpoints shared by init_workflow and project_hub."""
     if req_path == "/api/hub/drift":
-        send_json(build_multi_repo_drift_overview(root_dir))
+        tool_runtime.send_json(handler, build_multi_repo_drift_overview(root_dir))
         return True
     if req_path == "/api/hub/backups":
         tool_runtime.send_json(handler, list_repo_backups(root_dir))
@@ -1400,9 +1427,10 @@ def dispatch_common_hub_post(
             exe = str(body.get("python_executable") or "")
             tool_runtime.send_json(handler, set_project_python_override(root_dir, exe))
             return True
-        if req_path == "/api/hub/tool-layout":
+        if req_path in ("/api/hub/tool-layout", "/api/hub/metadata"):
             cfg_p = config_path or (Path(root_dir) / "tools" / "hub_config.json" if Path(root_dir).resolve() != ROOT_DIR.resolve() else HUB_CONFIG_PATH)
-            tool_runtime.send_json(handler, save_hub_tool_layout(cfg_p, body))
+            res = save_hub_tool_layout(cfg_p, body) if req_path == "/api/hub/tool-layout" else save_hub_metadata(cfg_p, body)
+            tool_runtime.send_json(handler, res)
             return True
     except Exception as exc:
         tool_runtime.send_json(handler, {"ok": False, "error": str(exc)}, status=400)

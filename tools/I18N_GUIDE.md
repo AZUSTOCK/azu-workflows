@@ -1,6 +1,6 @@
 # i18n Studio — Localization Dictionary & Extension Guide
 
-This guide explains the frontend localization architecture of `azu-workflows`, the schema of `tools/i18n_packs.json`, unified display defaults, and how to extend support to additional locales (such as Japanese `ja`).
+This guide explains the frontend localization architecture of **AzuWorkflows**, the schema of `tools/i18n_packs.json`, unified display defaults, and how to extend support to additional locales (such as Japanese `ja`).
 
 ## 1. Architecture Overview (Zero CJK in Reusable Core)
 

@@ -22,6 +22,7 @@
       <span id="toolVersionPill" class="azu-pill">工具 …</span>
     </div>
     <div class="azu-row">
+      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="text-inspector"><span data-svg="book"></span><span>使用說明書</span></button>
       <button type="button" id="fixSelBtn" class="azu-btn danger" disabled><span data-svg="check"></span><span>一鍵安全修復已勾選</span></button>
       <button type="button" id="scanBtn" class="azu-btn primary"><span data-svg="refresh"></span><span>開始掃描檔案</span></button>
     </div>
@@ -220,5 +221,17 @@ if (window.azuBindBrowseFolder) {
   }
 })();
 </script>
+
+<div id="guideModal" class="guide-backdrop" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+  <div class="guide-modal">
+    <div class="guide-head">
+      <div class="guide-head-left">
+        <strong id="guideModalTitle">文字編碼與損毀檢查工具 使用說明書</strong>
+      </div>
+      <button type="button" id="closeGuideBtn" class="azu-btn small">關閉</button>
+    </div>
+    <div id="guideBody" class="guide-body">載入中…</div>
+  </div>
+</div>
 </body>
 </html>

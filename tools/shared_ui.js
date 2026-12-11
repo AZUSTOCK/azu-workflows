@@ -392,9 +392,19 @@
     }
     if (bodyEl) bodyEl.classList.add('azu-md');
 
+    let activeSectionHint = '';
     const jumpToGuideSection = function (sectionHint) {
-      const hint = String(sectionHint || (openBtn && openBtn.dataset ? openBtn.dataset.guideSection : '') || '').trim().toLowerCase();
-      if (!hint || !bodyEl) return;
+      const hint = String(sectionHint || activeSectionHint || (openBtn && openBtn.dataset ? openBtn.dataset.guideSection : '') || '').trim().toLowerCase();
+      if (!bodyEl) return;
+      if (!hint) {
+        bodyEl.scrollTop = 0;
+        if (tocList) {
+          const items = tocList.querySelectorAll('.guide-toc-item');
+          items.forEach(function (b, idx) { b.classList.toggle('active', idx === 0); });
+          if (items[0] && items[0].scrollIntoView) items[0].scrollIntoView({ block: 'nearest' });
+        }
+        return;
+      }
       const headings = bodyEl.querySelectorAll('h1, h2, h3, h4');
       let targetEl = null;
       for (let i = 0; i < headings.length; i += 1) {
@@ -408,7 +418,9 @@
       if (targetEl.scrollIntoView) targetEl.scrollIntoView({ behavior: 'auto', block: 'start' });
       if (tocList && targetEl.id) {
         tocList.querySelectorAll('.guide-toc-item').forEach(function (b) {
-          b.classList.toggle('active', b.dataset.tocTarget === targetEl.id);
+          const on = b.dataset.tocTarget === targetEl.id;
+          b.classList.toggle('active', on);
+          if (on && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' });
         });
       }
     };
@@ -449,10 +461,14 @@
         if (modalCard) modalCard.classList.remove('has-toc');
       });
     };
-    const open = function () {
+    const open = function (sectionHint) {
+      activeSectionHint = typeof sectionHint === 'string' ? sectionHint : '';
       modal.classList.add('open');
       modal.style.display = 'flex';
       loadGuide();
+    };
+    global.azuOpenGuide = function (sectionHint) {
+      open(String(sectionHint || ''));
     };
     global.addEventListener('azu:langchange', function () {
       if (bodyEl) { delete bodyEl.dataset.loadedLang; delete bodyEl.dataset.loadedKey; }
@@ -462,7 +478,7 @@
       modal.classList.remove('open');
       modal.style.display = 'none';
     };
-    openBtn.addEventListener('click', open);
+    openBtn.addEventListener('click', function () { open(''); });
     if (closeBtn) closeBtn.addEventListener('click', close);
     modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
     global.addEventListener('keydown', function (e) {
@@ -492,11 +508,15 @@
         bar.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:10px;background:#1e1b2e;border:1px solid rgba(245,158,11,0.65);color:#fef3c7;font:500 13px/1.4 system-ui,-apple-system,sans-serif;box-shadow:0 12px 32px rgba(0,0,0,0.45);max-width:92vw;';
         const msg = document.createElement('span');
         msg.id = 'azu-disconnect-msg';
-        msg.textContent = 'Disconnected from local server (polling paused).';
+        msg.textContent = typeof global.azuTranslateText === 'function'
+          ? global.azuTranslateText('Disconnected from local server (polling paused).')
+          : 'Disconnected from local server (polling paused).';
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.id = 'azu-disconnect-retry';
-        btn.textContent = 'Retry Connection';
+        btn.textContent = typeof global.azuTranslateText === 'function'
+          ? global.azuTranslateText('Retry Connection')
+          : 'Retry Connection';
         btn.style.cssText = 'padding:5px 11px;border-radius:7px;border:1px solid rgba(245,158,11,0.7);background:#f59e0b;color:#0b1120;font-weight:700;font-size:12px;cursor:pointer;white-space:nowrap;';
         btn.onclick = function () { retryConnection(); };
         bar.appendChild(msg);
@@ -2242,6 +2262,10 @@
       document.getElementById('themeBtn') ||
       document.getElementById('theme-btn') ||
       document.getElementById('btnTheme') ||
+      document.getElementById('btnThemeToggle') ||
+      document.getElementById('theme-toggle') ||
+      document.getElementById('site-theme-btn') ||
+      document.getElementById('kitThemeBtn') ||
       document.querySelector('[data-azu-theme-btn]')
     ) return;
     _createAutoHeaderBtn({

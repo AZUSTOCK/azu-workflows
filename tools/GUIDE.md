@@ -46,7 +46,7 @@ This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embe
 - Every save opens a diff confirmation dialog and creates an automatic timestamped backup.
 
 ### Version & Log Studio (`azu_version_log.bat` / `azu_version_log.sh`)
-- Unified 4-tab workspace: **Logs**, **Tracking**, **Embed Style**, and **Workflow Setup** (locked to the active repo in Project Hub with multi-repo switching hidden; multi-repo management is exclusive to `azu-workflows` Hub).
+- Unified 4-tab workspace: **Logs**, **Tracking**, **Embed Style**, and **Workflow Setup** (locked to the active repo in Project Hub with multi-repo switching hidden; multi-repo management is exclusive to AzuWorkflows Hub).
 - Edit `logs/**/detail.json` (`status`, `date`, `version` override, `hidden` draft flag, `description`, `discord_description`, custom keys) and `update.md` with live Markdown + collapsible Discord Release preview.
 - When `hidden: true` or `no_track: true` is enabled, a warning badge confirms GitHub Release & Discord notifications will be skipped.
 - Supports 3- and 4-segment versions (`U1.0.1` → `U1.0.1.1`) and dynamic bridge auto-detection (`../azu-workflows`).

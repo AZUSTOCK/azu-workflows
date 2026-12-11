@@ -28,6 +28,24 @@ import tool_runtime  # noqa: E402
 HUB_HTML_PATH = TOOLS_DIR / "hub.html"
 
 
+def _extract_md_title(md_path: Path) -> str:
+    """Extract first Markdown H1 heading from a guide file, falling back to stem title."""
+    try:
+        with md_path.open("r", encoding="utf-8", errors="ignore") as fh:
+            for _ in range(12):
+                line = fh.readline()
+                if not line:
+                    break
+                s = line.strip()
+                if s.startswith("# "):
+                    title = s[2:].strip().replace("`", "")
+                    if title:
+                        return title
+    except OSError:
+        pass
+    return md_path.stem.replace("_", " ").title()
+
+
 def _load_target_hub_config(project_root: Path) -> dict:
     cfg_path = project_root / "tools" / "hub_config.json"
     cfg = hub_server.load_hub_config(cfg_path)
@@ -38,7 +56,7 @@ def _load_target_hub_config(project_root: Path) -> dict:
         guide_dir = project_root / "guide"
         if guide_dir.is_dir():
             cfg["guides"] = [
-                {"file": f"guide/{p.name}", "title": p.stem.replace("_", " ").title(), "summary": f"guide/{p.name}"}
+                {"file": f"guide/{p.name}", "title": _extract_md_title(p), "summary": f"guide/{p.name}"}
                 for p in sorted(guide_dir.glob("*.md"), key=lambda x: x.name.lower())
             ]
     return cfg
@@ -46,6 +64,7 @@ def _load_target_hub_config(project_root: Path) -> dict:
 
 
 _WF_HUB_PROC: dict = {"proc": None, "url": ""}
+_WF_HUB_LOCK = threading.Lock()
 
 
 def _stop_workflows_hub() -> None:
@@ -137,7 +156,8 @@ _BUILTIN_UTILITY_TOOLS: tuple[dict, ...] = (
     },
 )
 _BUILTIN_UTILITY_WF_PATHS: dict[str, list[str]] = {
-    spec["id"]: list(spec["wf_paths"]) for spec in _BUILTIN_UTILITY_TOOLS
+    **{spec["id"]: list(spec["wf_paths"]) for spec in _BUILTIN_UTILITY_TOOLS},
+    "azu_site_preview": ["tools/site_preview.py", "tools/site_preview_shell.html"],
 }
 
 
@@ -155,9 +175,28 @@ def _detect_repo_builtin_tools(proj: Path, existing_tools: list[dict]) -> list[d
                 pass
     has_logs = (proj / "logs").is_dir() or (proj / "log").is_dir() or ("reusable-log-release" in wf_text)
     has_discord = ("reusable-discord-release" in wf_text) or ("DISCORD_WEBHOOK" in wf_text)
+    has_site = (proj / "index_local.html").is_file() or (proj / "index.html").is_file()
 
     added: list[dict] = []
     next_num = len(existing_tools) + 1
+    if (
+        has_site
+        and (TOOLS_DIR / "site_preview.py").is_file()
+        and not ({"azu_site_preview", "site_preview", "site-preview"} & existing_ids)
+        and "/site-preview" not in existing_urls
+    ):
+        added.append({
+            "id": "azu_site_preview",
+            "num": str(next_num),
+            "name": "Site Live Preview",
+            "tag": "Preview",
+            "category": "project",
+            "mode": "subprocess",
+            "port": 8786,
+            "desc": "Start a local zero-cache static server to preview the site (with PC/Tablet/Mobile shell and 404.html fallback).",
+            "paths": ["tools/site_preview.py", "tools/site_preview_shell.html"],
+        })
+        next_num += 1
     if has_logs and "azu_version_log" not in existing_ids and "version-log" not in existing_ids:
         added.append({
             "id": "azu_version_log",
@@ -207,43 +246,14 @@ def _detect_repo_builtin_tools(proj: Path, existing_tools: list[dict]) -> list[d
 
 def _start_workflows_hub() -> dict:
     """Start (or reuse) azu-workflows' own Hub server on a free local port."""
-    import socket
-    import subprocess
-    import time
-
-    proc = _WF_HUB_PROC.get("proc")
-    if proc is not None and proc.poll() is None and _WF_HUB_PROC.get("url"):
-        return {"ok": True, "url": _WF_HUB_PROC["url"], "reused": True}
-
-    port = tool_runtime.find_open_port("127.0.0.1", 8788)
-    cmd = [sys.executable, "-m", "tools.init_workflow", "--port", str(port), "--no-open"]
-    env = os.environ.copy()
-    env["PYTHONUTF8"] = "1"
-    proc = subprocess.Popen(
-        cmd,
-        cwd=str(WF_ROOT),
-        env=env,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+    return tool_runtime.start_managed_http_subproc(
+        _WF_HUB_PROC,
+        cmd_prefix=[sys.executable, "-m", "tools.init_workflow"],
+        cwd=WF_ROOT,
+        preferred_port=8788,
+        label="azu-workflows Hub",
+        lock=_WF_HUB_LOCK,
     )
-    deadline = time.monotonic() + 8.0
-    ready = False
-    while time.monotonic() < deadline:
-        if proc.poll() is not None:
-            raise RuntimeError(f"azu-workflows Hub exited early (code {proc.returncode})")
-        try:
-            with socket.create_connection(("127.0.0.1", port), timeout=0.25):
-                ready = True
-                break
-        except OSError:
-            time.sleep(0.05)
-    if not ready:
-        raise RuntimeError("Timed out starting azu-workflows Hub")
-    url = f"http://127.0.0.1:{port}/"
-    _WF_HUB_PROC["proc"] = proc
-    _WF_HUB_PROC["url"] = url
-    return {"ok": True, "url": url, "reused": False}
 
 
 _PROJECT_HUB_STATIC_PAGES: dict[str, tuple[Path, bool | None]] = {
@@ -451,6 +461,13 @@ def _dispatch_project_hub_get(handler, proj: Path, req_path: str, qs: dict) -> N
 
 
 def _dispatch_project_hub_post(handler, proj: Path, cfg_path: Path, req_path: str, body: dict) -> None:
+    if req_path in ("/api/hub/start-tool", "/api/hub/stop-tool") and str(body.get("id") or "").strip() == "azu_site_preview":
+        try:
+            from tools import site_preview as _sp
+        except ImportError:
+            import site_preview as _sp
+        handler._send_json(_sp.start_background_preview(proj, port=8786) if req_path.endswith("/start-tool") else _sp.stop_background_preview())
+        return
     if hub_server.dispatch_common_hub_post(handler, req_path, body, root_dir=proj, config_path=cfg_path):
         return
     if req_path.startswith("/api/lib/"):

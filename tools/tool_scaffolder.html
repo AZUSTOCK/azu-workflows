@@ -112,6 +112,7 @@
       <span class="azu-pill" id="toolVersionPill">工具 …</span>
     </div>
     <div class="azu-row">
+      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="tool-scaffolder"><span data-svg="book"></span><span>使用說明書</span></button>
       <button type="button" class="azu-btn small" id="checkAllBasesBtn"><span data-svg="refresh"></span><span>檢查全部專案底座</span></button>
       <button type="button" class="azu-btn small" id="themeBtn"><span data-svg="sun"></span><span>深／淺色</span></button>
     </div>
@@ -550,7 +551,7 @@
         if (data.uses_dynamic_bridge) {
           pill.className = 'azu-pill ok'; pill.textContent = '動態橋接 (../azu-workflows)';
           banner.className = 'scaff-update-banner show ok';
-          $('baseBannerText').textContent = `此專案已自動橋接 ../azu-workflows（最新來源版號：${latVer}），免安裝 _azu_base/，更新 azu-workflows 即自動生效。`;
+          $('baseBannerText').textContent = `此專案已自動橋接 ../azu-workflows（最新來源版號：${latVer}），免安裝 _azu_base/，更新 AzuWorkflows 即自動生效。`;
           $('syncBaseBtn').style.display = 'none';
         } else if (!data.has_azu_base) {
           pill.className = 'azu-pill warn'; pill.textContent = '尚未導入 _azu_base';
@@ -901,5 +902,17 @@
   }
 
 </script>
+
+<div id="guideModal" class="guide-backdrop" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+  <div class="guide-modal">
+    <div class="guide-head">
+      <div class="guide-head-left">
+        <strong id="guideModalTitle">工具模板建置器 使用說明書</strong>
+      </div>
+      <button type="button" id="closeGuideBtn" class="azu-btn small">關閉</button>
+    </div>
+    <div id="guideBody" class="guide-body">載入中…</div>
+  </div>
+</div>
 </body>
 </html>

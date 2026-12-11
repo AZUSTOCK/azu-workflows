@@ -1,6 +1,6 @@
 # i18n Studio 多語系對照與擴充指南
 
-本指南說明 `azu-workflows` 的前端多語系架構、`tools/i18n_packs.json` 資料格式、統一顯示設定，以及未來擴充新語系（如日文 `ja`）的標準作法。
+本指南說明 **AzuWorkflows** 的前端多語系架構、`tools/i18n_packs.json` 資料格式、統一顯示設定，以及未來擴充新語系（如日文 `ja`）的標準作法。
 
 ## 1. 架構概覽（守住 Reusable 層零中文）
 

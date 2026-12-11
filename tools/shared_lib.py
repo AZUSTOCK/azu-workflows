@@ -87,6 +87,7 @@ OPTIONAL_PACKS: dict[str, tuple[str, ...]] = {
     "image_tool": ("image_tool.py", "image_tool.html"),
     "webp_converter": ("webp_converter.py", "webp_converter.html"),
     "repo_guard": ("repo_guard.py", "repo_guard.html"),
+    "site_preview": ("site_preview.py", "site_preview_shell.html"),
 }
 
 
@@ -218,6 +219,12 @@ SHARED_CATALOG: tuple[dict, ...] = (
         "Offline in-browser image cropping, proportional resizing, and multi-format export tool.",
         "run_azu_tool(ROOT, 'image_tool')",
         deps=("tool_runtime",),
+    ),
+    _mod(
+        "site_preview", "Site Live Preview", "utility_tool",
+        ("site_preview.py", "site_preview_shell.html"), "site_preview",
+        "Local no-cache static site preview server with responsive device frames, PWA banner simulation, and raw 404 testing.",
+        "python site_preview.py --dir . --port 8786",
     ),
 )
 
@@ -508,6 +515,130 @@ def list_catalog(wf_root: Path = WF_ROOT, *, include_symbols: bool = True) -> di
     }
 
 
+def _load_guide_i18n(lang: str, wf_root: Path = WF_ROOT) -> dict[str, str]:
+    """Load localized UI/module strings from tools/i18n_packs.json for auto-generated guide Markdown."""
+    norm = str(lang or "").strip().lower()
+    idx = 0 if norm.startswith("zh") else (2 if norm.startswith("ja") else -1)
+    if idx < 0:
+        return {}
+    packs_file = Path(wf_root).resolve() / "tools" / "i18n_packs.json"
+    if not packs_file.is_file():
+        return {}
+    try:
+        data = json.loads(packs_file.read_text(encoding="utf-8"))
+        rows = data.get("shared_lib_messages", [])
+        out: dict[str, str] = {}
+        for row in rows:
+            if isinstance(row, list) and len(row) > max(1, idx) and row[1] and row[idx]:
+                out[str(row[1])] = str(row[idx])
+        return out
+    except (OSError, ValueError):
+        return {}
+
+
+def _demote_guide_headings(md_text: str) -> str:
+    """Strip top H1 and demote remaining Markdown headings so embedded tool guides stay under H4+."""
+    out: list[str] = []
+    in_fence = False
+    for line in md_text.splitlines():
+        stripped = line.lstrip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            in_fence = not in_fence
+            out.append(line)
+            continue
+        if not in_fence:
+            if line.startswith("# "):
+                continue
+            if line.startswith("## "):
+                out.append("#### " + line[3:])
+                continue
+            if line.startswith("### "):
+                out.append("##### " + line[4:])
+                continue
+        out.append(line)
+    return "\n".join(out).strip()
+
+
+def append_catalog_reference_markdown(base_md: str, *, lang: str = "en", wf_root: Path = WF_ROOT) -> str:
+    """Append an auto-generated, localized per-module reference section to the Shared Library guide."""
+    root = Path(wf_root).resolve()
+    tr = _load_guide_i18n(lang, root)
+
+    def _t(key: str) -> str:
+        return str(tr.get(key) or key)
+
+    cat = list_catalog(root)
+    items = cat.get("items") or []
+    cat_labels = {str(c.get("id") or ""): str(c.get("label") or "") for c in (cat.get("categories") or [])}
+    guides_dir = root / "tools" / "guides"
+    lines = [
+        base_md.rstrip(),
+        "",
+        f"## {_t('Module Reference')}",
+        "",
+    ]
+    for it in items:
+        mid = str(it.get("id") or "")
+        name = str(it.get("name") or mid)
+        summary = _t(str(it.get("summary") or ""))
+        cat_id = str(it.get("category") or "")
+        cat_label = _t(cat_labels.get(cat_id) or cat_id)
+        pack = str(it.get("pack") or "")
+        files = it.get("files") or []
+        file_desc = ", ".join(
+            f"`{f['name']}` ({f['lines']}L)" if f.get("exists") else f"`{f['name']}`"
+            for f in files
+        )
+        deps = it.get("deps") or []
+        pip_pkgs = it.get("optional_pip") or []
+        lines.append(f"### {name} ({mid})")
+        lines.append("")
+        if summary:
+            lines.append(summary)
+            lines.append("")
+        lines.append(f"- **{_t('Category')}**: {cat_label} | **{_t('Pack')}**: `{pack}`")
+        if file_desc:
+            lines.append(f"- **{_t('Files')}**: {file_desc}")
+        if deps:
+            dep_str = ", ".join(f"`{d}`" for d in deps)
+            lines.append(f"- **{_t('Dependencies')}**: {dep_str}")
+        if pip_pkgs:
+            pip_str = ", ".join(f"`{p}`" for p in pip_pkgs)
+            lines.append(f"- **{_t('Optional Packages')}**: {pip_str}")
+        symbols = it.get("symbols") or []
+        if symbols:
+            lines.append("")
+            lines.append(f"#### {_t('Exported API')}")
+            lines.append("")
+            for sym in symbols:
+                sig = str(sym.get("signature") or sym.get("name") or "")
+                doc = str(sym.get("doc") or "").strip()
+                if doc:
+                    lines.append(f"- `{sig}` — {doc}")
+                else:
+                    lines.append(f"- `{sig}`")
+        snippet = render_bridge_snippet([mid]).rstrip()
+        if snippet:
+            lines.append("")
+            lines.append(f"#### {_t('Bridge Usage Example')}")
+            lines.append("")
+            lines.append("```python")
+            lines.append(snippet)
+            lines.append("```")
+        tool_guide = guides_dir / f"{mid}.md"
+        if tool_guide.is_file():
+            eff_tg = tool_runtime.resolve_localized_guide(tool_guide, lang) or tool_guide
+            if eff_tg.is_file():
+                embedded = _demote_guide_headings(eff_tg.read_text(encoding="utf-8", errors="replace"))
+                if embedded:
+                    lines.append("")
+                    lines.append(f"#### {_t('Standalone Tool Guide')}")
+                    lines.append("")
+                    lines.append(embedded)
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
 def render_bridge_snippet(module_ids: list[str] | tuple[str, ...]) -> str:
     """Render ready-to-copy Python snippet demonstrating dynamic bridge calls for selected modules."""
     resolved = _resolve_module_ids(module_ids, include_deps=False) or ["json_utils"]
@@ -744,7 +875,7 @@ def build_project_expected_files(
     return expected, {"manifest": manifest, "manifest_rel": eff_manifest_rel, "file_to_dest": file_to_dest}
 
 
-def backup_files(target: Path, rel_paths: list[str], *, prefix: str = BACKUP_PREFIX, keep: int = 8) -> str | None:
+def backup_files(target: Path, rel_paths: list[str], *, prefix: str = BACKUP_PREFIX, keep: int = 5) -> str | None:
     """Backup existing files into <target>/.azu-backups/<prefix><ts>/ and prune older snapshots."""
     existing = [rel for rel in rel_paths if (target / rel).is_file()]
     if not existing:
@@ -1158,6 +1289,57 @@ def _read_backup_bytes_map(bdir: Path) -> dict[str, bytes]:
     }
 
 
+def delete_backups(
+    target_dir: Path | str,
+    backup_ids: list[str] | tuple[str, ...],
+    *,
+    prefix: str = BACKUP_PREFIX,
+    use_trash: bool = True,
+) -> dict:
+    """Delete one or more backup snapshots under <target>/.azu-backups/<prefix>* (preferring Recycle Bin)."""
+    import shutil as _shutil
+
+    target = Path(target_dir).expanduser().resolve()
+    valid_dirs: list[tuple[str, Path]] = []
+    seen: set[str] = set()
+    for raw_id in (backup_ids or []):
+        bid = str(raw_id or "").strip()
+        if not bid or bid in seen:
+            continue
+        bdir = _resolve_backup_dir(target, bid, prefix=prefix)
+        seen.add(bid)
+        valid_dirs.append((bid, bdir))
+    if not valid_dirs:
+        raise ValueError("Please select at least one valid backup snapshot.")
+
+    deleted: list[str] = []
+    error_msg = ""
+    want_trash = bool(use_trash) and tool_runtime.can_use_recycle_bin()
+    if want_trash:
+        dir_to_id = {bdir: bid for bid, bdir in valid_dirs}
+        removed_paths, error_msg = tool_runtime.send_to_recycle_bin([bdir for _, bdir in valid_dirs])
+        for rp in removed_paths:
+            bid = dir_to_id.get(rp) or rp.name
+            deleted.append(bid)
+    else:
+        for bid, bdir in valid_dirs:
+            try:
+                _shutil.rmtree(bdir)
+                deleted.append(bid)
+            except OSError as exc:
+                error_msg = str(exc)
+
+    return {
+        "ok": not error_msg or bool(deleted),
+        "target_dir": str(target),
+        "deleted": deleted,
+        "deleted_count": len(deleted),
+        "use_trash": want_trash,
+        "error": error_msg,
+        "backups": list_backups(target, prefix=prefix),
+    }
+
+
 def preview_restore_backup(target_dir: Path | str, backup_id: str, *, prefix: str = BACKUP_PREFIX) -> dict:
     target = Path(target_dir).expanduser().resolve()
     bdir = _resolve_backup_dir(target, backup_id, prefix=prefix)
@@ -1324,7 +1506,7 @@ def check_remote_release_update(wf_root: Path = WF_ROOT, *, force: bool = False)
     root = Path(wf_root).resolve()
     if _hub_server is not None and hasattr(_hub_server, "check_repo_update"):
         try:
-            return _hub_server.check_repo_update(root, "AZUSTOCK/azu-workflows", force=force)
+            return _hub_server.check_repo_update(root, force=force)
         except Exception as exc:
             return {"ok": False, "error": str(exc), "current": get_latest_library_version(root)}
     return {"ok": True, "current": get_latest_library_version(root), "latest": "", "update_available": False}
@@ -1446,6 +1628,12 @@ def handle_shared_lib_post(
             return 200, preview_restore_backup(target_dir, str(data.get("backup_id") or "").strip())
         if path == "/api/lib/backups/restore":
             return 200, restore_backup(target_dir, str(data.get("backup_id") or "").strip())
+        if path == "/api/lib/backups/delete":
+            raw_ids = data.get("backup_ids")
+            if not isinstance(raw_ids, list):
+                single_id = str(data.get("backup_id") or "").strip()
+                raw_ids = [single_id] if single_id else []
+            return 200, delete_backups(target_dir, raw_ids, use_trash=bool(data.get("use_trash", True)))
         return None
     except Exception as exc:
         return 400, {"ok": False, "error": str(exc)}

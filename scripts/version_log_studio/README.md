@@ -4,7 +4,7 @@ Cross-repository local version tracking and release log studio built with pure P
 
 ## Quick Install into a Target Repository
 
-Run once from the `azu-workflows` root (replace the target path with your repository path):
+Run once from the AzuWorkflows root (replace the target path with your repository path):
 
 ```bash
 python -m scripts.version_log_studio.install_to_project "C:\Projects\my-repo"
@@ -22,7 +22,7 @@ You can also drag any repository folder onto `azu-workflows/azu_version_log.bat`
 - **Dynamic Path Version Tracking**: Manage tracked items in `tools/.azu_versions.json` and compute live statuses (`released`, `-dev`, `+dev`, `snapshot`) in a single `git log` pass.
 - **Release Log Authoring & Live Preview**: Create and edit release logs with synchronized Markdown rendering and `azu-workflows` Discord Release Embed preview.
 - **One-Click Version Rename**: Rename a draft version (e.g., `U0.0.1` -> `U0.1.0`) across folders and `detail.json` in one step.
-- **Single-Repo Lock in Project Hub**: When opened inside a host repository's Project Hub, the studio automatically locks to that repository and hides the multi-repo dropdown/folder switcher (multi-repo switching is exclusive to the `azu-workflows` Hub).
+- **Single-Repo Lock in Project Hub**: When opened inside a host repository's Project Hub, the studio automatically locks to that repository and hides the multi-repo dropdown/folder switcher (multi-repo switching is exclusive to the AzuWorkflows Hub).
 - **Static Version Snapshots**: Export `tools/tool_versions.json` via the UI or CLI:
 
 ```bash

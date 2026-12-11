@@ -59,6 +59,7 @@
           <button type="button" id="exportJsonBtn" class="azu-btn small" disabled><span data-svg="download"></span><span>匯出 JSON 報告</span></button>
         </div>
       </div>
+      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="repo-guard"><span data-svg="book"></span><span>使用說明書</span></button>
       <button type="button" id="scanBtn" class="azu-btn primary"><span data-svg="refresh"></span><span>開始掃描</span></button>
     </div>
   </div>
@@ -932,5 +933,17 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('rgPrevi
   await loadRepoConfig(true);
 })();
 </script>
+
+<div id="guideModal" class="guide-backdrop" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+  <div class="guide-modal">
+    <div class="guide-head">
+      <div class="guide-head-left">
+        <strong id="guideModalTitle">儲存庫安全與原圖檢查工具 使用說明書</strong>
+      </div>
+      <button type="button" id="closeGuideBtn" class="azu-btn small">關閉</button>
+    </div>
+    <div id="guideBody" class="guide-body">載入中…</div>
+  </div>
+</div>
 </body>
 </html>

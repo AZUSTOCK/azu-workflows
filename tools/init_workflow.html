@@ -392,6 +392,7 @@
               <div class="field"><label data-i18n="lbl_default_branch">主分支 (default_branch)</label><input type="text" id="p_default_branch" value="main" placeholder="main" /></div>
               <div class="field"><label data-i18n="lbl_title_format">Release 標題格式 (title_format)</label><select id="p_title_format"><option value="tag">tag（僅顯示版號）</option><option value="summary">summary（[狀態] 摘要）</option></select></div>
             </div>
+            <label class="toggle" style="margin-top:8px;"><input type="checkbox" id="p_log_release_manual_only" /> <span data-i18n="lbl_log_manual_only">純手動觸發（不監聽 push，改於 workflow_dispatch 執行時自選 draft／prerelease）</span></label>
             <label class="toggle" style="margin-top:8px;"><input type="checkbox" id="p_chain_discord" checked /> <span data-i18n="lbl_chain">建立 Release 後緊接著推播 Discord（防 GITHUB_TOKEN 不連鎖）</span></label>
             <div class="toggles" style="margin-top:8px;">
               <label class="toggle"><input type="checkbox" id="p_log_draft" checked /> <span data-i18n="lbl_log_draft">建立為草稿 (draft)</span></label>
@@ -855,7 +856,8 @@ const I18N = {
     grp_release_bundle: "Release 資產與 .gitattributes 打包控管",
     lbl_gen_release_notes: "附加 GitHub 自動產生 Notes",
     lbl_gen_sha256: "產生並上傳 SHA256SUMS.txt",
-    lbl_allow_tag_override: "手動觸發支援指定 Tag 重建／補傳資產 (tag_override)",
+    lbl_log_manual_only: "純手動觸發（不監聽 push，改於 workflow_dispatch 執行時自選 draft／prerelease）",
+      lbl_allow_tag_override: "手動觸發支援指定 Tag 重建／補傳資產 (tag_override)",
     lbl_asset_files: "額外上傳資產 Glob (asset_files，逗號或換行分隔)",
     lbl_dispatch_repo: "發版後自動通知目標倉庫重建 (dispatch_repo，留空停用)",
     lbl_dispatch_secret: "跨庫通知 Secret 名稱 (dispatch_token)",
@@ -1032,7 +1034,8 @@ const I18N = {
     grp_release_bundle: "Release Assets & .gitattributes Bundle Control",
     lbl_gen_release_notes: "Append GitHub auto-generated release notes",
     lbl_gen_sha256: "Generate and upload SHA256SUMS.txt",
-    lbl_allow_tag_override: "Allow manual tag override to rebuild/re-upload assets (tag_override)",
+    lbl_log_manual_only: "Manual dispatch only (disable push trigger; choose draft/prerelease at runtime)",
+      lbl_allow_tag_override: "Allow manual tag override to rebuild/re-upload assets (tag_override)",
     lbl_asset_files: "Extra asset file globs (asset_files, comma or newline separated)",
     lbl_dispatch_repo: "Notify target repo on release (dispatch_repo, blank to disable)",
     lbl_dispatch_secret: "Cross-repo dispatch secret name (dispatch_token)",
@@ -1209,7 +1212,8 @@ const I18N = {
     grp_release_bundle: "Release アセット & .gitattributes パッケージ管理",
     lbl_gen_release_notes: "GitHub 自動生成ノートを追加",
     lbl_gen_sha256: "SHA256SUMS.txt を生成してアップロード",
-    lbl_allow_tag_override: "手動実行時にタグ指定でアセット再ビルド／再アップロード (tag_override)",
+    lbl_log_manual_only: "手動実行のみ（push トリガー無効、実行時に draft／prerelease を選択）",
+      lbl_allow_tag_override: "手動実行時にタグ指定でアセット再ビルド／再アップロード (tag_override)",
     lbl_asset_files: "追加アセット Glob (asset_files、カンマまたは改行区切り)",
     lbl_dispatch_repo: "リリース後に再ビルド通知する対象リポジトリ (dispatch_repo、空欄で無効)",
     lbl_dispatch_secret: "クロスリポジトリ通知 Secret 名 (dispatch_token)",
@@ -1429,7 +1433,8 @@ const _WIZ_FIELDS = [
   ["p_extra_with", "extra_with_yaml", "val", ""],
   ["p_logs_dir", "logs_dir", "val", "logs"],
   ["p_tag_prefix", "tag_prefix", "val", "v"],
-  ["p_chain_discord", "chain_discord_from_log", "chk", true],
+  ["p_log_release_manual_only", "log_release_manual_only", "chk", false],
+    ["p_chain_discord", "chain_discord_from_log", "chk", true],
   ["p_deploy_branch", "deploy_branch", "val", "main"],
   ["p_trigger_branches", "trigger_branches", "val", "main"],
   ["p_publish_dir", "publish_dir", "val", ".gh-pages-temp"],
