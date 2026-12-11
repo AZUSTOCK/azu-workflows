@@ -289,7 +289,14 @@
       b.dataset.tocTarget = h.id;
       b.onclick = function () {
         const el = document.getElementById(h.id);
-        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (el) {
+          if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          el.classList.remove('azu-heading-flash');
+          void el.offsetWidth;
+          el.classList.add('azu-heading-flash');
+          if (el._azuFlashTid) clearTimeout(el._azuFlashTid);
+          el._azuFlashTid = setTimeout(function () { el.classList.remove('azu-heading-flash'); }, 1200);
+        }
         tocListEl.querySelectorAll('.guide-toc-item').forEach(function (x) {
           x.classList.toggle('active', x === b);
         });
@@ -548,6 +555,7 @@
         hideDisconnectBanner();
         if (!timer && !closing) timer = setInterval(ping, 2500);
         try { global.dispatchEvent(new CustomEvent('azu-reconnected')); } catch (e) {}
+        try { if (global.location && typeof global.location.reload === 'function') global.location.reload(); } catch (e) {}
       }).catch(function () {
         if (msg) msg.textContent = uiStr('disconnectRetryFailed', 'Still unable to reach local server. Click Retry when ready.');
       }).finally(function () {
@@ -714,6 +722,14 @@
         box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38); opacity: 0; pointer-events: none; transition: opacity .16s ease, transform .16s ease;
       }
       .azu-fetch-pill.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+      .azu-fetch-pill.has-cancel.show { pointer-events: auto; padding-right: 8px; }
+      .azu-fetch-cancel {
+        margin-left: 4px; padding: 2px 9px; border-radius: 999px;
+        border: 1px solid var(--border); background: var(--panel-2); color: var(--text-soft);
+        font: 600 11px/1.3 inherit; cursor: pointer; transition: border-color .12s, color .12s, background .12s;
+      }
+      .azu-fetch-cancel:hover:not(:disabled) { border-color: var(--err, #ef4444); color: var(--err, #ef4444); background: var(--err-soft, rgba(239,68,68,.12)); }
+      .azu-fetch-cancel:disabled { opacity: .55; cursor: not-allowed; }
       .azu-loading-dots { display: inline-flex; width: 1.4em; text-align: left; }
       .azu-loading-dots span { opacity: 0.2; animation: azuDotWave 1.2s infinite; }
       .azu-loading-dots span:nth-child(2) { animation-delay: 0.2s; }
@@ -750,8 +766,9 @@
   };
 
   let _azuLoadCount = 0;
-  global.azuLoading = function (on, label) {
+  global.azuLoading = function (on, label, opts) {
     _ensureLoadingStyles();
+    const o = opts && typeof opts === 'object' ? opts : {};
     let pill = document.getElementById('azu-shared-loading');
     if (!pill) {
       pill = document.createElement('div');
@@ -760,12 +777,44 @@
       pill.innerHTML = '<span id="azu-shared-loading-text">' + escHtml(uiStr('loading', 'Loading')) + '</span><span class="azu-loading-dots"><span>.</span><span>.</span><span>.</span></span>';
       document.body.appendChild(pill);
     }
-    _azuLoadCount = Math.max(0, _azuLoadCount + (on ? 1 : -1));
+    if (!(on && o.updateOnly)) {
+      _azuLoadCount = Math.max(0, _azuLoadCount + (on ? 1 : -1));
+    }
     if (on) {
       const txt = pill.querySelector('#azu-shared-loading-text');
       if (txt) setLoadingLabel(txt, label, 'processing', 'Processing');
+      if (typeof o.onCancel === 'function') {
+        let cancelBtn = pill.querySelector('.azu-fetch-cancel');
+        if (!cancelBtn) {
+          cancelBtn = document.createElement('button');
+          cancelBtn.type = 'button';
+          cancelBtn.className = 'azu-fetch-cancel';
+          pill.appendChild(cancelBtn);
+        }
+        cancelBtn.disabled = false;
+        const cLabel = o.cancelLabel || (typeof global.azuTranslateText === 'function' ? global.azuTranslateText('Cancel') : 'Cancel');
+        cancelBtn.textContent = cLabel;
+        cancelBtn.onclick = function () {
+          cancelBtn.disabled = true;
+          const cancellingText = typeof global.azuTranslateText === 'function' ? global.azuTranslateText('Cancelling') : 'Cancelling';
+          if (txt) txt.textContent = cancellingText;
+          try { o.onCancel(); } catch (_) {}
+        };
+        pill.classList.add('has-cancel');
+      }
     }
-    pill.classList.toggle('show', _azuLoadCount > 0);
+    const active = _azuLoadCount > 0;
+    pill.classList.toggle('show', active);
+    if (!active) {
+      pill.classList.remove('has-cancel');
+      const cancelBtn = pill.querySelector('.azu-fetch-cancel');
+      if (cancelBtn) cancelBtn.remove();
+    }
+  };
+
+  global.azuLoadingUpdate = function (label) {
+    if (_azuLoadCount <= 0) return;
+    global.azuLoading(true, label, { updateOnly: true });
   };
 
 
@@ -832,6 +881,62 @@
         else global.azuLoading(false);
       }
     }
+  };
+
+  global.azuRunBatched = async function azuRunBatched(opts) {
+    var o = opts || {};
+    var items = Array.isArray(o.items) ? o.items : [];
+    if (!items.length || !o.url) return { cancelled: false, aborted: true, completed: 0 };
+    var chunkSize = Math.max(1, Number(o.chunkSize || 6));
+    var total = items.length;
+    var baseLabel = String(o.baseLabel || '');
+    var fmtProg = function (done) {
+      var pct = total > 0 ? Math.round((done / total) * 100) : 0;
+      return baseLabel ? (baseLabel + ' (' + done + ' / ' + total + ' \u00b7 ' + pct + '%)') : (done + ' / ' + total + ' (' + pct + '%)');
+    };
+    var cancelled = false;
+    var completed = 0;
+    var abortCtrl = typeof AbortController === 'function' ? new AbortController() : null;
+    if (typeof global.azuLoading === 'function') {
+      global.azuLoading(true, fmtProg(0), {
+        onCancel: function () {
+          cancelled = true;
+          if (abortCtrl) abortCtrl.abort();
+        },
+      });
+    }
+    try {
+      for (var i = 0; i < total; i += chunkSize) {
+        if (cancelled) break;
+        var batch = items.slice(i, i + chunkSize);
+        var res;
+        try {
+          res = await global.azuFetch(o.url, {
+            method: o.method || 'POST',
+            body: typeof o.buildBody === 'function' ? o.buildBody(batch, i) : batch,
+            label: false,
+            silent: true,
+            signal: abortCtrl ? abortCtrl.signal : undefined,
+          });
+        } catch (err) {
+          if (cancelled || (err && err.name === 'AbortError')) break;
+          if (typeof o.onError === 'function') {
+            o.onError(err);
+          } else if (typeof global.azuToast === 'function') {
+            global.azuToast((err && err.message) || o.errorFallback || uiStr('requestFailed', 'Request failed'), true);
+          }
+          break;
+        }
+        completed = Math.min(i + batch.length, total);
+        if (typeof o.onBatchResult === 'function') o.onBatchResult(res, batch);
+        if (!cancelled && typeof global.azuLoadingUpdate === 'function') {
+          global.azuLoadingUpdate(fmtProg(completed));
+        }
+      }
+    } finally {
+      if (typeof global.azuLoading === 'function') global.azuLoading(false);
+    }
+    return { cancelled: cancelled, aborted: false, completed: completed };
   };
 
   global.azuToggleTheme = function (explicitTheme) {
@@ -1862,6 +1967,96 @@
     return Boolean(e && e.key === 'Enter' && !global.azuIsComposing(e));
   };
 
+  global.azuBindUndoRedoKeys = function azuBindUndoRedoKeys(opts) {
+    var cfg = opts || {};
+    var onUndo = typeof cfg.undo === 'function' ? cfg.undo : null;
+    var onRedo = typeof cfg.redo === 'function' ? cfg.redo : null;
+    if (!onUndo && !onRedo) return function () {};
+    var target = cfg.target || document;
+    var ignoreSelector = cfg.ignoreSelector !== undefined ? cfg.ignoreSelector : 'input,textarea,[contenteditable="true"]';
+    var shouldIgnore = typeof cfg.shouldIgnore === 'function' ? cfg.shouldIgnore : null;
+    var handler = function (e) {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || global.azuIsComposing(e)) return;
+      if (shouldIgnore && shouldIgnore(e)) return;
+      if (ignoreSelector && e.target && typeof e.target.closest === 'function' && e.target.closest(ignoreSelector)) return;
+      var k = (e.key || '').toLowerCase();
+      if (k === 'z' && !e.shiftKey && onUndo) {
+        e.preventDefault();
+        onUndo(e);
+      } else if (((k === 'y' && !e.shiftKey) || (k === 'z' && e.shiftKey)) && onRedo) {
+        e.preventDefault();
+        onRedo(e);
+      }
+    };
+    target.addEventListener('keydown', handler);
+    return function () { target.removeEventListener('keydown', handler); };
+  };
+
+  var _azuInputUndoMap = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function _azuPushInputUndo(el, maxLen) {
+    if (!el || !_azuInputUndoMap) return;
+    var limit = Math.max(10, Number(maxLen || 60));
+    var h = _azuInputUndoMap.get(el);
+    if (!h) {
+      _azuInputUndoMap.set(el, { stack: [el.value], idx: 0, maxLen: limit });
+      return;
+    }
+    if (h.stack[h.idx] === el.value) return;
+    h.stack = h.stack.slice(0, h.idx + 1);
+    h.stack.push(el.value);
+    if (h.stack.length > h.maxLen) h.stack.shift();
+    h.idx = h.stack.length - 1;
+  }
+
+  global.azuResetInputUndo = function azuResetInputUndo(el, maxLen) {
+    if (!el || !_azuInputUndoMap) return;
+    _azuInputUndoMap.set(el, { stack: [el.value], idx: 0, maxLen: Math.max(10, Number(maxLen || 60)) });
+  };
+
+  global.azuSetInputValWithUndo = function azuSetInputValWithUndo(el, nextVal) {
+    if (!el) return;
+    _azuPushInputUndo(el);
+    el.value = nextVal;
+    _azuPushInputUndo(el);
+  };
+
+  global.azuBindInputUndo = function azuBindInputUndo(el, onApply, opts) {
+    if (!el) return function () {};
+    var cfg = opts || {};
+    var maxLen = Math.max(10, Number(cfg.maxLen || 60));
+    var apply = typeof onApply === 'function' ? onApply : function () {};
+    global.azuResetInputUndo(el, maxLen);
+    var onInput = function () {
+      _azuPushInputUndo(el, maxLen);
+      apply();
+    };
+    var onKeydown = function (e) {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || global.azuIsComposing(e)) return;
+      var k = String(e.key || '').toLowerCase();
+      var isUndo = k === 'z' && !e.shiftKey;
+      var isRedo = (k === 'z' && e.shiftKey) || (k === 'y' && !e.shiftKey);
+      if (!isUndo && !isRedo) return;
+      var h = _azuInputUndoMap ? _azuInputUndoMap.get(el) : null;
+      if (!h) return;
+      e.preventDefault();
+      if (isUndo && h.idx > 0) {
+        h.idx -= 1;
+        el.value = h.stack[h.idx];
+        apply();
+      } else if (isRedo && h.idx < h.stack.length - 1) {
+        h.idx += 1;
+        el.value = h.stack[h.idx];
+        apply();
+      }
+    };
+    el.addEventListener('input', onInput);
+    el.addEventListener('keydown', onKeydown);
+    return function () {
+      el.removeEventListener('input', onInput);
+      el.removeEventListener('keydown', onKeydown);
+    };
+  };
+
   global.azuNextRovingIndex = function azuNextRovingIndex(len, curIdx, key, wrap) {
     var n = Number(len) || 0;
     if (n <= 0) return -1;
@@ -1973,6 +2168,17 @@
     return { setCollapsed: setCollapsed, sync: sync, isCollapsed: function () { return target.classList.contains(cls); } };
   };
 
+  global.azuPointInTriangle = function azuPointInTriangle(p, a, b, c) {
+    if (!p || !a || !b || !c) return false;
+    var sign = function (p1, p2, p3) {
+      return (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
+    };
+    var d1 = sign(p, a, b);
+    var d2 = sign(p, b, c);
+    var d3 = sign(p, c, a);
+    return !(((d1 < 0) || (d2 < 0) || (d3 < 0)) && ((d1 > 0) || (d2 > 0) || (d3 > 0)));
+  };
+
   global.azuBindSearchPicker = function azuBindSearchPicker(opts) {
     var cfg = opts || {};
     var wrap = cfg.wrap;
@@ -1986,6 +2192,11 @@
     var _items = [];
     var _value = '';
     var _focusIdx = -1;
+    var _sidebarThreshold = Math.max(0, Number(cfg.sidebarThreshold || 0));
+    var _activeGroup = '';
+    var _hoverTimer = null;
+    var _pendingGroup = '';
+    var _anchorPt = null;
     var _str = function (k, fb) {
       if (typeof cfg.getStrings === 'function') {
         var map = cfg.getStrings() || {};
@@ -1994,10 +2205,18 @@
       return global.azuTranslateText(fb);
     };
 
+    function resetTransientState() {
+      _focusIdx = -1;
+      clearTimeout(_hoverTimer);
+      _pendingGroup = '';
+      _anchorPt = null;
+      _activeGroup = '';
+    }
+
     function close() {
       wrap.classList.remove('open');
       trigger.setAttribute('aria-expanded', 'false');
-      _focusIdx = -1;
+      resetTransientState();
     }
 
     function syncTrigger() {
@@ -2065,12 +2284,16 @@
 
     function renderList(filterText) {
       var q = String(filterText || '').trim().toLowerCase();
+      clearTimeout(_hoverTimer);
+      _pendingGroup = '';
+      var pop = wrap.querySelector('.azu-picker-pop');
       var filtered = q ? _items.filter(function (it) {
         var hay = ((it.label || '') + ' ' + (it.value || '') + ' ' + (it.search || '')).toLowerCase();
         return hay.indexOf(q) !== -1;
       }) : _items;
       _focusIdx = -1;
       if (!filtered.length) {
+        if (pop) pop.classList.remove('has-sidebar');
         listEl.innerHTML = '<div class="azu-picker-empty">' + escHtml(_items.length ? _str('noMatch', 'No matching items') : _str('empty', '(No items)')) + '</div>';
         return;
       }
@@ -2085,15 +2308,119 @@
         var badge = it.badge ? '<span class="azu-picker-badge">' + escHtml(it.badge) + '</span>' : '';
         return '<button type="button" class="azu-picker-opt' + (isAct ? ' active' : '') + '" data-azu-pick="' + escHtml(it.value) + '" role="option" aria-selected="' + (isAct ? 'true' : 'false') + '"><span>' + escHtml(it.label) + '</span>' + badge + '</button>';
       };
-      var html = '';
+      var bindPickBtns = function (scope) {
+        scope.querySelectorAll('[data-azu-pick]').forEach(function (b) {
+          b.addEventListener('click', function () { selectValue(b.getAttribute('data-azu-pick'), false); });
+        });
+      };
+      var useSidebar = !q && _sidebarThreshold > 0 && groups.size > _sidebarThreshold && !groups.has('');
+      if (pop) {
+        var prevSide = pop.classList.contains('has-sidebar');
+        pop.classList.toggle('has-sidebar', useSidebar);
+        if (prevSide !== useSidebar && wrap.classList.contains('open')) alignPopover();
+      }
+      if (!useSidebar) {
+        var html = '';
+        groups.forEach(function (arr, gName) {
+          if (gName) html += '<div class="azu-picker-grp">' + escHtml(gName) + ' (' + arr.length + ')</div>';
+          html += arr.map(rowHtml).join('');
+        });
+        listEl.innerHTML = html;
+        bindPickBtns(listEl);
+        return;
+      }
+      if (!_activeGroup || !groups.has(_activeGroup)) {
+        var valHit = filtered.find(function (it) { return it.value === _value; });
+        _activeGroup = (valHit && valHit.group && groups.has(valHit.group))
+          ? valHit.group
+          : groups.keys().next().value;
+      }
+      var catsHtml = '';
       groups.forEach(function (arr, gName) {
-        if (gName) html += '<div class="azu-picker-grp">' + escHtml(gName) + ' (' + arr.length + ')</div>';
-        html += arr.map(rowHtml).join('');
+        var isAct = gName === _activeGroup;
+        catsHtml += '<button type="button" class="azu-picker-cat' + (isAct ? ' active' : '') + '" data-azu-cat="' + escHtml(gName) + '"><span>' + escHtml(gName) + '</span><span class="azu-picker-cat-cnt">' + arr.length + '</span></button>';
       });
-      listEl.innerHTML = html;
-      listEl.querySelectorAll('[data-azu-pick]').forEach(function (b) {
-        b.addEventListener('click', function () { selectValue(b.getAttribute('data-azu-pick'), false); });
+      var renderItemsPane = function (paneEl, gName) {
+        var arr = groups.get(gName) || [];
+        paneEl.innerHTML = '<div class="azu-picker-grp">' + escHtml(gName) + ' (' + arr.length + ')</div>' + arr.map(rowHtml).join('');
+        _focusIdx = -1;
+        bindPickBtns(paneEl);
+      };
+      listEl.innerHTML = '<div class="azu-picker-split"><div class="azu-picker-cats">' + catsHtml + '</div><div class="azu-picker-items"></div></div>';
+      var splitEl = listEl.querySelector('.azu-picker-split');
+      var catsEl = listEl.querySelector('.azu-picker-cats');
+      var itemsEl = listEl.querySelector('.azu-picker-items');
+      renderItemsPane(itemsEl, _activeGroup);
+
+      var switchCat = function (nextCat, pt) {
+        if (!nextCat || !groups.has(nextCat)) return;
+        _activeGroup = nextCat;
+        _pendingGroup = '';
+        if (pt) _anchorPt = pt;
+        catsEl.querySelectorAll('.azu-picker-cat').forEach(function (cBtn) {
+          cBtn.classList.toggle('active', cBtn.getAttribute('data-azu-cat') === nextCat);
+        });
+        renderItemsPane(itemsEl, nextCat);
+      };
+      var getSafeTri = function () {
+        if (!_anchorPt || !itemsEl || typeof itemsEl.getBoundingClientRect !== 'function') return null;
+        var r = itemsEl.getBoundingClientRect();
+        if (!r || r.width <= 0 || r.height <= 0) return null;
+        return { p0: _anchorPt, p1: { x: r.left, y: r.top - 8 }, p2: { x: r.left, y: r.bottom + 8 } };
+      };
+      catsEl.querySelectorAll('.azu-picker-cat').forEach(function (cBtn) {
+        var catKey = cBtn.getAttribute('data-azu-cat') || '';
+        cBtn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          clearTimeout(_hoverTimer);
+          switchCat(catKey, { x: e.clientX, y: e.clientY });
+        });
+        cBtn.addEventListener('mouseenter', function (e) {
+          var pt = { x: e.clientX, y: e.clientY };
+          if (catKey === _activeGroup) {
+            clearTimeout(_hoverTimer);
+            _pendingGroup = '';
+            _anchorPt = pt;
+            return;
+          }
+          var tri = getSafeTri();
+          if (tri && global.azuPointInTriangle(pt, tri.p0, tri.p1, tri.p2)) {
+            _pendingGroup = catKey;
+            clearTimeout(_hoverTimer);
+            _hoverTimer = setTimeout(function () {
+              if (_pendingGroup === catKey && wrap.classList.contains('open')) {
+                switchCat(catKey, pt);
+              }
+            }, 260);
+            return;
+          }
+          clearTimeout(_hoverTimer);
+          switchCat(catKey, pt);
+        });
       });
+      if (splitEl) {
+        splitEl.addEventListener('mousemove', function (e) {
+          var pt = { x: e.clientX, y: e.clientY };
+          var tgt = e.target;
+          if (tgt && tgt.closest) {
+            var activeCatEl = tgt.closest('.azu-picker-cat.active');
+            if (activeCatEl) {
+              _anchorPt = pt;
+              return;
+            }
+            if (tgt.closest('.azu-picker-items')) {
+              clearTimeout(_hoverTimer);
+              _pendingGroup = '';
+              return;
+            }
+          }
+          var tri = getSafeTri();
+          if (tri && _pendingGroup && !global.azuPointInTriangle(pt, tri.p0, tri.p1, tri.p2)) {
+            clearTimeout(_hoverTimer);
+            switchCat(_pendingGroup, pt);
+          }
+        });
+      }
     }
 
     function alignPopover() {
@@ -2126,7 +2453,7 @@
     }
 
     wrap._azuMenuBtn = trigger;
-    wrap._azuOnClose = function () { _focusIdx = -1; };
+    wrap._azuOnClose = resetTransientState;
     _ensurePopoverDocListeners();
     trigger.setAttribute('aria-haspopup', 'listbox');
     trigger.setAttribute('aria-expanded', 'false');
@@ -2138,14 +2465,16 @@
       wrap.classList.toggle('open', willOpen);
       trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
       if (willOpen) {
-        alignPopover();
         if (searchInput) {
           searchInput.value = '';
           searchInput.placeholder = _str('search', 'Search...');
         }
         renderList('');
+        alignPopover();
         setTimeout(function () {
           if (searchInput) searchInput.focus();
+          var actCat = listEl.querySelector('.azu-picker-cat.active');
+          if (actCat && actCat.scrollIntoView) actCat.scrollIntoView({ block: 'nearest' });
           var act = listEl.querySelector('.azu-picker-opt.active');
           if (act && act.scrollIntoView) act.scrollIntoView({ block: 'nearest' });
         }, 0);
@@ -2181,6 +2510,7 @@
     return {
       setItems: function (items, preferredVal) {
         _items = Array.isArray(items) ? items : [];
+        resetTransientState();
         if (preferredVal !== undefined && preferredVal !== null) {
           _value = _items.some(function (it) { return it.value === preferredVal; })
             ? preferredVal
@@ -2316,18 +2646,117 @@
     return function () { global.removeEventListener('beforeunload', handler); };
   };
 
+  const _OPEN_MODAL_SEL = [
+    '.azu-modal-backdrop.open',
+    '.azu-modal-backdrop.show',
+    '.guide-backdrop.open',
+    '.modal-backdrop.open',
+    '.modal-backdrop.show',
+    '.detail-bd.show',
+    '.azu-diff-backdrop.open',
+    '.azu-diff-modal-backdrop.open',
+    '.cmd-palette-backdrop.open',
+    'dialog[open]',
+  ].join(', ');
+
+  function _getOpenModals() {
+    if (!document || !document.querySelectorAll) return [];
+    const list = Array.prototype.slice.call(document.querySelectorAll(_OPEN_MODAL_SEL));
+    const flexFallback = Array.prototype.slice.call(
+      document.querySelectorAll('.azu-modal-backdrop, #backup-modal')
+    ).filter(function (el) {
+      return el && !el.hidden && el.style && el.style.display === 'flex' && list.indexOf(el) === -1;
+    });
+    return list.concat(flexFallback);
+  }
+
+  let _lastModalPrevFocus = null;
+  let _activeModalRoot = null;
+  function _syncModalInertLock() {
+    if (!document || !document.body) return;
+    const openModals = _getOpenModals();
+    const topModal = openModals.length ? openModals[openModals.length - 1] : null;
+    if (!topModal) {
+      if (_activeModalRoot) {
+        _activeModalRoot = null;
+        Array.prototype.slice.call(document.querySelectorAll('[data-azu-modal-inert="1"]')).forEach(function (el) {
+          el.inert = false;
+          el.removeAttribute('data-azu-modal-inert');
+        });
+        if (_lastModalPrevFocus && _lastModalPrevFocus.isConnected && typeof _lastModalPrevFocus.focus === 'function') {
+          try { _lastModalPrevFocus.focus({ preventScroll: true }); } catch (_) {}
+        }
+        _lastModalPrevFocus = null;
+      }
+      return;
+    }
+    let rootEl = topModal;
+    while (rootEl && rootEl.parentElement && rootEl.parentElement !== document.body) {
+      rootEl = rootEl.parentElement;
+    }
+    if (!rootEl || rootEl.parentElement !== document.body) return;
+    if (_activeModalRoot !== rootEl) {
+      if (!_activeModalRoot && document.activeElement && !topModal.contains(document.activeElement)) {
+        _lastModalPrevFocus = document.activeElement;
+      }
+      _activeModalRoot = rootEl;
+    }
+    Array.prototype.slice.call(document.body.children).forEach(function (child) {
+      if (!child || child === rootEl) {
+        if (child && child.getAttribute('data-azu-modal-inert') === '1') {
+          child.inert = false;
+          child.removeAttribute('data-azu-modal-inert');
+        }
+        return;
+      }
+      const tag = child.tagName;
+      if (tag === 'SCRIPT' || tag === 'STYLE' || child.classList.contains('azu-tip') || child.classList.contains('azu-toast-wrap') || child.classList.contains('azu-fetch-pill')) {
+        return;
+      }
+      if (!child.inert) {
+        child.inert = true;
+        child.setAttribute('data-azu-modal-inert', '1');
+      }
+    });
+    if (document.activeElement && document.activeElement !== document.body && !topModal.contains(document.activeElement)) {
+      const focusable = topModal.querySelector('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+      if (focusable && typeof focusable.focus === 'function') {
+        try { focusable.focus({ preventScroll: true }); } catch (_) {}
+      } else if (typeof topModal.focus === 'function') {
+        if (!topModal.hasAttribute('tabindex')) topModal.setAttribute('tabindex', '-1');
+        try { topModal.focus({ preventScroll: true }); } catch (_) {}
+      }
+    }
+  }
+
+  if (typeof MutationObserver === 'function' && document && document.body) {
+    let _modalLockQueued = false;
+    const _queueModalLock = function () {
+      if (_modalLockQueued) return;
+      _modalLockQueued = true;
+      Promise.resolve().then(function () {
+        _modalLockQueued = false;
+        _syncModalInertLock();
+      });
+    };
+    new MutationObserver(_queueModalLock).observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['class', 'style', 'open', 'hidden'],
+    });
+  }
+
   function _closeTopOpenModal(e) {
     if (!e || e.key !== 'Escape' || e.defaultPrevented) return;
-    const modals = Array.prototype.slice.call(
-      document.querySelectorAll('.azu-modal-backdrop.open, .azu-modal-backdrop.show, .guide-backdrop.open')
-    );
-    const visibleFallback = Array.prototype.slice.call(document.querySelectorAll('.azu-modal-backdrop')).filter(function (el) {
-      return el && !el.hidden && el.style && el.style.display === 'flex';
+    const openModals = _getOpenModals().filter(function (el) {
+      return el && el.tagName !== 'DIALOG';
     });
-    const target = modals[modals.length - 1] || visibleFallback[visibleFallback.length - 1];
+    const target = openModals[openModals.length - 1];
     if (!target) return;
     target.classList.remove('open', 'show');
     if (target.style && target.style.display === 'flex') target.style.display = 'none';
+    _syncModalInertLock();
   }
   document.addEventListener('keydown', _closeTopOpenModal);
 
@@ -2533,7 +2962,7 @@
     const findTipTarget = function (node) {
       if (!node || !node.closest) return null;
       const el = node.closest('[title], [data-azu-tip], [data-azu-ui-title]');
-      if (!el || el.classList.contains('azu-ta-toggle-btn')) return null;
+      if (!el || el.tagName === 'IFRAME' || el.classList.contains('azu-ta-toggle-btn')) return null;
       return el;
     };
 

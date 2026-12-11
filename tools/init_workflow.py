@@ -124,6 +124,22 @@ def upsert_registry_entry(target_dir: str, options: dict, written: list[str]) ->
     return entries
 
 
+def prune_missing_registry_entries() -> tuple[list[dict], int]:
+    """Remove tracked repository entries whose target_dir no longer exists on disk."""
+    entries = load_registry()
+    kept: list[dict] = []
+    removed = 0
+    for item in entries:
+        tdir = str(item.get("target_dir") or "").strip()
+        if tdir and Path(tdir).is_dir():
+            kept.append(item)
+        else:
+            removed += 1
+    if removed:
+        save_registry(kept)
+    return kept, removed
+
+
 def remove_registry_entry(target_dir: str) -> list[dict]:
     resolved = str(Path(target_dir).expanduser().resolve()) if target_dir else ""
     entries = [
@@ -1666,6 +1682,10 @@ def _handle_registry_post(handler, req_path: str, data: dict) -> bool:
     if req_path == "/api/registry/delete":
         remove_registry_entry(str(data.get("target_dir") or ""))
         handler._send_json({"ok": True, "repos": load_registry_with_status()})
+        return True
+    if req_path == "/api/registry/prune-missing":
+        _, removed = prune_missing_registry_entries()
+        handler._send_json({"ok": True, "removed_count": removed, "repos": load_registry_with_status()})
         return True
     if req_path == "/api/registry/diff":
         target = str(data.get("target_dir") or "").strip()

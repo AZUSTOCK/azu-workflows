@@ -2360,7 +2360,8 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         import tempfile
         from tools import init_workflow, workflow_generator
 
-        with tempfile.TemporaryDirectory() as td:
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(init_workflow, "REGISTRY_PATH", Path(td) / ".managed_repos.json"):
             repo = Path(td)
             opts = {"workflows": ["pages"], "deploy_branch": "main", "publish_dir": ".gh-pages-temp"}
             gen = workflow_generator.generate_workflows(opts)
@@ -2611,7 +2612,8 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
     def test_wiz_write_respects_skip_files(self):
         import tempfile
         from tools import init_workflow
-        with tempfile.TemporaryDirectory() as td:
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(init_workflow, "REGISTRY_PATH", Path(td) / ".managed_repos.json"):
             repo = Path(td)
             (repo / ".github" / "workflows").mkdir(parents=True)
             keep_path = repo / ".github" / "workflows" / "release-from-logs.yml"

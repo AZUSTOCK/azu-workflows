@@ -1347,7 +1347,7 @@ def preview_restore_backup(target_dir: Path | str, backup_id: str, *, prefix: st
     return {"ok": True, "target_dir": str(target), "backup_id": backup_id, **report}
 
 
-def restore_backup(target_dir: Path | str, backup_id: str, *, prefix: str = BACKUP_PREFIX, keep: int = 8) -> dict:
+def restore_backup(target_dir: Path | str, backup_id: str, *, prefix: str = BACKUP_PREFIX, keep: int = 5) -> dict:
     target = Path(target_dir).expanduser().resolve()
     bdir = _resolve_backup_dir(target, backup_id, prefix=prefix)
     raw_map = _read_backup_bytes_map(bdir)

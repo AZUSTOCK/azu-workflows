@@ -491,8 +491,8 @@
           <span id="dirty-pill" class="pill dev" style="display:none;">尚未儲存</span>
         </div>
         <div class="row">
-          <button id="undo-btn" class="btn" type="button" title="復原 (Ctrl+Z)" disabled><span class="ico" data-svg="undo"></span></button>
-          <button id="redo-btn" class="btn" type="button" title="重做 (Ctrl+Shift+Z)" disabled><span class="ico" data-svg="redo"></span></button>
+          <button id="undo-btn" class="btn" type="button" title="復原 (Ctrl+Z)" aria-label="復原" disabled><span class="ico" data-svg="undo"></span></button>
+          <button id="redo-btn" class="btn" type="button" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" disabled><span class="ico" data-svg="redo"></span></button>
           <button id="git-draft-btn" class="btn" type="button" title="從上個 Tag 以來的 Git Commits 自動帶入草稿">
             <span class="ico" data-svg="sparkle"></span>
             <span>帶入 Git 草稿</span>
@@ -541,7 +541,7 @@
         <div class="det-core-col">
           <div class="det-core-row">
             <select id="det-status" title="detail.json status 標籤"></select>
-            <input id="det-date" type="date" title="detail.json date" />
+            <input id="det-date" type="date" title="detail.json 日期" />
           </div>
           <div class="det-core-row">
             <div class="det-ver-wrap" title="detail.json 對外版號（留空則同目錄名稱；修改不會重命名資料夾）">
@@ -639,7 +639,7 @@
       </div>
     </main>
     <section id="full-embed-pane" class="full-pane">
-      <iframe id="embed-tab-iframe" title="Discord Embed Studio"></iframe>
+      <iframe id="embed-tab-iframe" title="Discord Embed 樣式編輯器"></iframe>
     </section>
     <section id="full-workflow-pane" class="full-pane">
       <iframe id="workflow-tab-iframe" title="Workflow Setup Wizard"></iframe>

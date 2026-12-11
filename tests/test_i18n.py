@@ -83,3 +83,18 @@ class TestInterfaceTranslations(unittest.TestCase):
             )
             found = {item["text"] for item in i18n_studio.scan_untranslated(root)}
             self.assertEqual(found, {"(預設)", "完成狀態", "待處理"})
+
+    def test_scan_catches_hardcoded_english_tooltips_and_toasts_on_cjk_pages(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tools = root / "tools"
+            tools.mkdir()
+            (tools / "hub.html").write_text(
+                '<button title="Undo (Ctrl+Z)" data-tooltip="Restore previous backup">復原</button>'
+                '<script>showToast("Fetch failed", true);</script>',
+                encoding="utf-8",
+            )
+            found = {(item["text"], item["kind"]) for item in i18n_studio.scan_untranslated(root)}
+            self.assertIn(("Undo (Ctrl+Z)", "hardcoded-en title"), found)
+            self.assertIn(("Restore previous backup", "hardcoded-en data-tooltip"), found)
+            self.assertIn(("Fetch failed", "hardcoded-en toast"), found)

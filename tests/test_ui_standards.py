@@ -625,5 +625,60 @@ vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), vm.createContext(win))
             adopted = ('name="azu-base-ui"' in txt) or ("base_ui.css" in txt)
             self.assertTrue(adopted, f"{hf.relative_to(ROOT)} missing azu-base-ui meta or base_ui.css link")
 
+    def test_modal_bodies_do_not_collapse_with_zero_flex_basis(self) -> None:
+        """Modals with height:auto + max-height must use flex-basis:auto on scrollable bodies."""
+        css = (ROOT / "tools" / "base_ui.css").read_text(encoding="utf-8")
+        m_body = re.search(r"\.azu-modal-body,\s*\.guide-body\s*\{([^}]*)\}", css)
+        self.assertIsNotNone(m_body, "Missing .azu-modal-body, .guide-body rule in base_ui.css")
+        self.assertIn("flex: 1 1 auto;", m_body.group(1))
+        m_shell = re.search(r"\.guide-shell,\s*\.guide-modal-body\s*\{([^}]*)\}", css)
+        self.assertIsNotNone(m_shell, "Missing .guide-shell, .guide-modal-body rule in base_ui.css")
+        self.assertIn("flex: 1 1 auto;", m_shell.group(1))
+        hub = (ROOT / "tools" / "hub.html").read_text(encoding="utf-8")
+        self.assertIn(
+            'style="flex:1 1 auto;min-height:0;overflow:auto;margin:0 16px 16px;',
+            hub,
+        )
+        self.assertIn("@keyframes azu-heading-flash", css)
+        self.assertIn(".detail-bd.show", css)
+        shared_js = (ROOT / "tools" / "shared_ui.js").read_text(encoding="utf-8")
+        self.assertIn("azu-heading-flash", shared_js)
+        self.assertIn("data-azu-modal-inert", shared_js)
+
+    def test_all_tool_html_inline_scripts_pass_node_syntax_check(self) -> None:
+        """Guard against JS syntax errors breaking tool boot scripts."""
+        import shutil
+        import subprocess
+        import tempfile
+        if shutil.which("node") is None:
+            self.skipTest("node not available")
+        html_files = sorted((ROOT / "tools").glob("*.html")) + [
+            ROOT / "scripts" / "version_log_studio" / "studio.html",
+        ]
+        failures: list[str] = []
+        for hf in html_files:
+            txt = hf.read_text(encoding="utf-8")
+            scripts = re.findall(r"<script(?:\s+[^>]*)?>(.*?)</script>", txt, re.S | re.I)
+            for idx, sc in enumerate(scripts):
+                if not sc.strip():
+                    continue
+                with tempfile.NamedTemporaryFile(
+                    "w", suffix=".js", encoding="utf-8", delete=False
+                ) as tf:
+                    tf.write(sc)
+                    tmp_path = Path(tf.name)
+                try:
+                    res = subprocess.run(
+                        ["node", "--check", str(tmp_path)],
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                    )
+                    if res.returncode != 0:
+                        failures.append(f"{hf.relative_to(ROOT)} script#{idx}: {res.stderr.strip()}")
+                finally:
+                    tmp_path.unlink(missing_ok=True)
+        self.assertFalse(failures, "Inline JS syntax errors found:\n" + "\n".join(failures))
+
 if __name__ == "__main__":
     unittest.main()

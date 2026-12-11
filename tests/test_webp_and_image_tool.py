@@ -297,7 +297,9 @@ class WebpAndImageToolTests(unittest.TestCase):
             sr_abs = exif_inspector.strip_image_metadata(root, [str(sub_p), "./nested/pic.png", "nested\\pic.png"])
             self.assertEqual(sr_abs["count"], 1)
             self.assertEqual(sr_abs["stripped"], ["nested/pic.png"])
-            self.assertTrue((root / sr_abs["backup_dir"] / "nested/pic.png").is_file())
+            self.assertEqual(sr_abs["backup_dir"], exif_inspector.META_BACKUP_REL)
+            self.assertTrue((root / exif_inspector.META_BACKUP_REL).is_file())
+            self.assertIn("nested/pic.png", {b["rel_path"] for b in exif_inspector.list_metadata_backups(root)["items"]})
 
     def test_webp_exif_transpose_equiv_dedup_and_empty_ratio(self):
         res_bad = webp_converter.handle_webp_post("/api/webp/convert", {"target_dir": "/nonexistent_azu_dir", "ratio": ""})
@@ -325,6 +327,195 @@ class WebpAndImageToolTests(unittest.TestCase):
             self.assertTrue(ok, err)
             with Image.open(thumb) as tout:
                 self.assertEqual(tout.size, (20, 40))
+
+
+
+    def test_exif_sign_svg_raster_and_third_party_ownership_guard(self):
+        from tools import exif_inspector
+        self.assertEqual(exif_inspector.classify_ownership("", "", owner_author="Me"), "unclaimed")
+        self.assertEqual(exif_inspector.classify_ownership("Me", "", owner_author="me"), "mine")
+        self.assertEqual(exif_inspector.classify_ownership("OldAlias", "", owner_author="Me", owner_aliases="oldalias, Other"), "mine")
+        self.assertEqual(exif_inspector.classify_ownership("SomeoneElse", "", owner_author="Me"), "third_party")
+        self.assertEqual(exif_inspector.classify_ownership("SomeoneElse", "", owner_author=""), "third_party")
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            unclaimed_svg = root / "unclaimed.svg"
+            unclaimed_svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64"/></svg>\n', encoding="utf-8")
+            third_svg = root / "third_party.svg"
+            third_svg.write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" xmlns:dc="http://purl.org/dc/elements/1.1/" width="32" height="32">'
+                '<metadata><dc:creator>OtherArtist</dc:creator><dc:rights>Other Rights</dc:rights></metadata></svg>\n',
+                encoding="utf-8",
+            )
+            mine_svg = root / "mine_old.svg"
+            mine_svg.write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" xmlns:dc="http://purl.org/dc/elements/1.1/" width="32" height="32">'
+                '<metadata><dc:creator>MyOldName</dc:creator></metadata></svg>\n',
+                encoding="utf-8",
+            )
+
+            res = exif_inspector.sign_image_metadata(
+                root,
+                ["unclaimed.svg", "third_party.svg", "mine_old.svg"],
+                author="MyBrand",
+                copyright_text="© {year} {author}",
+                aliases="MyOldName",
+            )
+            self.assertTrue(res["ok"])
+            self.assertEqual(sorted(res["signed"]), ["mine_old.svg", "unclaimed.svg"])
+            self.assertEqual(res["skipped_third_party"], ["third_party.svg"])
+            self.assertEqual(res["backup_dir"], exif_inspector.META_BACKUP_REL)
+            self.assertTrue((root / exif_inspector.META_BACKUP_REL).is_file())
+            self.assertFalse((root / ".azu-backups" / "unclaimed.svg").exists())
+
+            u_meta = exif_inspector.read_image_metadata(unclaimed_svg)
+            self.assertEqual(u_meta["author"], "MyBrand")
+            self.assertIn("MyBrand", u_meta["copyright"])
+
+            t_meta = exif_inspector.read_image_metadata(third_svg)
+            self.assertEqual(t_meta["author"], "OtherArtist")
+            self.assertEqual(t_meta["copyright"], "Other Rights")
+
+            m_meta = exif_inspector.read_image_metadata(mine_svg)
+            self.assertEqual(m_meta["author"], "MyBrand")
+
+            if exif_inspector.HAS_PIL and exif_inspector.Image is not None:
+                from PIL import PngImagePlugin
+                img = exif_inspector.Image.new("RGB", (16, 16), (20, 40, 60))
+                jpg_p = root / "photo.jpg"
+                img.save(jpg_p, format="JPEG")
+                png_p = root / "art.png"
+                img.save(png_p, format="PNG")
+                other_png = root / "other.png"
+                pi = PngImagePlugin.PngInfo()
+                pi.add_text("Author", "ExternalCreator")
+                img.save(other_png, format="PNG", pnginfo=pi)
+
+                r2 = exif_inspector.sign_image_metadata(
+                    root,
+                    ["photo.jpg", "art.png", "other.png"],
+                    author="MyBrand",
+                    copyright_text="© 2026 {author}",
+                )
+                self.assertEqual(sorted(r2["signed"]), ["art.png", "photo.jpg"])
+                self.assertEqual(r2["skipped_third_party"], ["other.png"])
+                self.assertEqual(exif_inspector.read_image_metadata(jpg_p)["author"], "MyBrand")
+                self.assertEqual(exif_inspector.read_image_metadata(png_p)["author"], "MyBrand")
+                self.assertEqual(exif_inspector.read_image_metadata(other_png)["author"], "ExternalCreator")
+
+                # Non-ASCII CJK + © symbol must round-trip losslessly (no '???' replacement) in WebP/JPEG/PNG
+                cjk_webp = root / "cjk_sig.webp"
+                img.save(cjk_webp, format="WEBP")
+                cjk_author = "風川梓 (Azustock)"
+                cjk_copy = "Copyright © 2026 風川梓 (Azustock). All rights reserved."
+                r_cjk = exif_inspector.sign_image_metadata(
+                    root,
+                    ["cjk_sig.webp"],
+                    author=cjk_author,
+                    copyright_text=cjk_copy,
+                )
+                self.assertEqual(r_cjk["count"], 1)
+                cjk_meta = exif_inspector.read_image_metadata(cjk_webp)
+                self.assertEqual(cjk_meta["author"], cjk_author)
+                self.assertEqual(cjk_meta["copyright"], cjk_copy)
+                exif_by_name = {e["name"]: e["value"] for e in cjk_meta["exif"]}
+                self.assertEqual(exif_by_name.get("Artist"), cjk_author)
+                self.assertEqual(exif_by_name.get("Copyright"), cjk_copy)
+                # Backup comparison must include EXIF tag diffs (Artist/Copyright), not just top-level fields
+                cjk_cmp = exif_inspector.compare_metadata_backup(root, "cjk_sig.webp")
+                cmp_fields = {d["field"] for d in cjk_cmp["diffs"]}
+                self.assertIn("exif:Artist", cmp_fields)
+                self.assertIn("exif:Copyright", cmp_fields)
+                # preserve_copyright=True strip on WebP must also keep UTF-8 Artist/Copyright without '???'
+                r_cjk_strip = exif_inspector.strip_image_metadata(root, ["cjk_sig.webp"], preserve_copyright=True)
+                self.assertEqual(r_cjk_strip["count"], 1)
+                cjk_after_strip = exif_inspector.read_image_metadata(cjk_webp)
+                self.assertEqual(cjk_after_strip["author"], cjk_author)
+                self.assertEqual(cjk_after_strip["copyright"], cjk_copy)
+                exif_after = {e["name"]: e["value"] for e in cjk_after_strip["exif"]}
+                self.assertEqual(exif_after.get("Artist"), cjk_author)
+                self.assertEqual(exif_after.get("Copyright"), cjk_copy)
+
+                # PNG with CJK Author/Copyright must survive both strip(preserve_copyright=True) and backup restore
+                cjk_png = root / "cjk_sig.png"
+                img.save(cjk_png, format="PNG")
+                exif_inspector.sign_image_metadata(root, ["cjk_sig.png"], author=cjk_author, copyright_text=cjk_copy)
+                exif_inspector.strip_image_metadata(root, ["cjk_sig.png"], preserve_copyright=True)
+                self.assertEqual(exif_inspector.read_image_metadata(cjk_png)["author"], cjk_author)
+                rst_png = exif_inspector.restore_metadata_backups(root, ["cjk_sig.png"])
+                self.assertEqual(rst_png["count"], 1)
+                self.assertEqual(exif_inspector.read_image_metadata(cjk_png)["copyright"], cjk_copy)
+
+                s_res = exif_inspector.strip_image_metadata(
+                    root,
+                    ["other.png", "photo.jpg"],
+                    owner_author="MyBrand",
+                    protect_third_party=True,
+                )
+                self.assertEqual(s_res["stripped"], ["photo.jpg"])
+                self.assertEqual(s_res["skipped_third_party"], ["other.png"])
+
+            # Unresolved {author} placeholder with empty author must raise ValueError
+            with self.assertRaises(ValueError):
+                exif_inspector.sign_image_metadata(
+                    root,
+                    ["unclaimed.svg"],
+                    author="",
+                    copyright_text="Copyright (c) {year} {author}. All rights reserved.",
+                )
+
+            # Custom copyright template with suffix resolves cleanly
+            res_suf = exif_inspector.sign_image_metadata(
+                root,
+                ["unclaimed.svg"],
+                author="MyBrand",
+                copyright_text="Copyright (c) {year} {author}. All rights reserved.",
+                allow_update_mine=True,
+            )
+            self.assertEqual(res_suf["count"], 1)
+            svg_suf = exif_inspector.read_image_metadata(root / "unclaimed.svg")
+            self.assertTrue(
+                svg_suf["copyright"].startswith("Copyright (c) ")
+                and svg_suf["copyright"].endswith("MyBrand. All rights reserved.")
+            )
+
+            # Per-image 1-entry metadata-only backup: list, compare, restore (adopt), and delete
+            bk_list = exif_inspector.list_metadata_backups(root)
+            self.assertEqual(bk_list["backup_file"], exif_inspector.META_BACKUP_REL)
+            self.assertIn("unclaimed.svg", {x["rel_path"] for x in bk_list["items"]})
+            # Re-signing same image keeps strictly 1 backup entry per image (no duplicates)
+            count_before = bk_list["count"]
+            exif_inspector.sign_image_metadata(
+                root,
+                ["unclaimed.svg"],
+                author="MyBrand",
+                copyright_text="© 2026 MyBrand Updated",
+                allow_update_mine=True,
+            )
+            self.assertEqual(exif_inspector.list_metadata_backups(root)["count"], count_before)
+
+            cmp_res = exif_inspector.compare_metadata_backup(root, "unclaimed.svg")
+            self.assertTrue(cmp_res["exists"])
+            self.assertTrue(cmp_res["has_diff"])
+            copy_diff = next(d for d in cmp_res["diffs"] if d["field"] == "copyright")
+            self.assertEqual(copy_diff["status"], "changed")
+            self.assertIn("All rights reserved.", copy_diff["backup"])
+            self.assertEqual(copy_diff["current"], "© 2026 MyBrand Updated")
+
+            # Adopt (restore) backup and verify metadata matches backup again
+            rst_res = exif_inspector.restore_metadata_backups(root, ["unclaimed.svg"])
+            self.assertEqual(rst_res["count"], 1)
+            after_rst = exif_inspector.read_image_metadata(root / "unclaimed.svg")
+            self.assertIn("All rights reserved.", after_rst["copyright"])
+            self.assertFalse(exif_inspector.compare_metadata_backup(root, "unclaimed.svg")["has_diff"])
+
+            # Delete single backup and delete_all clears manifest file
+            del_one = exif_inspector.delete_metadata_backups(root, ["unclaimed.svg"])
+            self.assertEqual(del_one["deleted"], 1)
+            del_all = exif_inspector.delete_metadata_backups(root, delete_all=True)
+            self.assertEqual(del_all["remaining"], 0)
+            self.assertFalse((root / exif_inspector.META_BACKUP_REL).exists())
 
 
 if __name__ == "__main__":

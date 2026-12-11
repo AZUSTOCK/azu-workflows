@@ -101,7 +101,7 @@ def _is_covered(text: str, zh2en: dict, patterns: list) -> bool:
 
 # The application runs on the Python standard library. Scan all non-comment,
 # non-dictionary JS string/template literals and HTML markup without evaluating scripts.
-_UI_ATTRS = {"placeholder", "title", "label", "aria-label", "alt"}
+_UI_ATTRS = {"placeholder", "title", "label", "aria-label", "alt", "data-tooltip"}
 _VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
 _REGEX_PREV = set("(=,:;[!&|?{}+-*~^%<>")
 _REGEX_KW = {"return", "case", "throw", "in", "of", "typeof", "void", "delete", "new", "else", "do"}
@@ -111,7 +111,37 @@ _SKIP_BLOCK_RE = re.compile(
     r"|\bconsole\.(?:log|warn|error|info|debug)\s*\("
     r"|\bnew\s+RegExp\s*\()"
 )
-_ATTR_FRAG_RE = re.compile(r'''\b(?:placeholder|title|label|aria-label|alt)\s*=\s*(?:"([^"\n]+)"|'([^'\n]+)')''')
+_ATTR_FRAG_RE = re.compile(r'''\b(?:placeholder|title|label|aria-label|alt|data-tooltip)\s*=\s*(?:"([^"\n]+)"|'([^'\n]+)')''')
+_EN_UI_WORD_RE = re.compile(r"[A-Za-z]{2,}")
+_EN_TOAST_CALL_RE = re.compile(
+    r"""\b(?:toast|showToast|showSyncBanner|azuToast|alert|confirm)\s*\(\s*(?:[A-Za-z0-9_.]+\s*\|\|\s*)?["']([A-Za-z][^"'\n]{2,})["']"""
+)
+_EN_ALLOWED_ATTR_TOKENS = {
+    "language", "github", "discord", "pypi", "json", "yaml", "utf-8", "html", "css", "js", "svg",
+    "url", "cli", "api", "exif", "webp", "sha-256", "pwa", "toc", "main", "azustock",
+    "site live preview", "azu-workflows", "azuworkflows", "close",
+}
+
+
+def _is_hardcoded_en_ui(text: str, kind: str, en_covered: set[str]) -> bool:
+    t = text.strip()
+    if not t or CJK_RE.search(t) or not _EN_UI_WORD_RE.search(t):
+        return False
+    if kind == "placeholder":
+        return False
+    low = t.lower()
+    if low in _EN_ALLOWED_ATTR_TOKENS:
+        return False
+    if low.startswith(("http://", "https://", "/", "api/", "ex:", "azu", "tools/", "scripts/", "#")):
+        return False
+    if t in en_covered:
+        return False
+    # Ignore pure technical identifiers (snake_case, kebab-case, UPPER_SNAKE, camelCase single token)
+    if " " not in t and (
+        "_" in t or "-" in t or "." in t or "/" in t or t.isupper() or (t[0].islower() and any(c.isupper() for c in t))
+    ):
+        return False
+    return True
 
 
 class _MarkupScanner(HTMLParser):
@@ -407,13 +437,44 @@ def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
                 seen_rels.add(rel_s)
                 html_rels.append(rel_s)
 
+    en_covered: set[str] = set((packs.get("en_to_zh") or {}).keys())
+    for pair in packs.get("shared_lib_messages") or []:
+        if isinstance(pair, (list, tuple)) and len(pair) >= 2 and str(pair[1]).strip():
+            en_covered.add(str(pair[1]).strip())
+    for v in (packs.get("shared_ui_zh") or {}).keys():
+        en_covered.add(str(v).strip())
+
+    def _add_en(text: str, source: str, kind: str) -> None:
+        t = text.strip()
+        if not t or t in seen or not _is_hardcoded_en_ui(t, kind, en_covered):
+            return
+        seen.add(t)
+        missing.append({"text": t, "source": source, "kind": kind})
+
     for rel in html_rels:
         p = root / rel
         if not p.is_file():
             continue
         html = p.read_text(encoding="utf-8", errors="ignore")
-        emit = lambda text, kind: _add(text, rel, kind)
-        _MarkupScanner(emit, lambda js: _scan_script(js, emit)).feed(html)
+        is_cjk_page = bool(CJK_RE.search(html))
+        page_en_covered = set(en_covered)
+        if is_cjk_page:
+            for js_m in re.finditer(r"<script\b[^>]*>(.*?)</script>", html, re.S | re.I):
+                js_body = js_m.group(1)
+                page_en_covered.update(_extract_page_messages(js_body))
+                for m in _EN_TOAST_CALL_RE.finditer(js_body):
+                    val = m.group(1).strip()
+                    if val not in page_en_covered:
+                        _add_en(val, rel, "hardcoded-en toast")
+
+        def _emit_html(text: str, kind: str, _rel=rel, _is_cjk=is_cjk_page, _pec=page_en_covered) -> None:
+            if CJK_RE.search(text):
+                _add(text, _rel, kind)
+            elif _is_cjk and kind in (_UI_ATTRS - {"placeholder"}):
+                if text.strip() not in _pec:
+                    _add_en(text, _rel, "hardcoded-en " + kind)
+
+        _MarkupScanner(_emit_html, lambda js, _rel=rel: _scan_script(js, lambda tx, kd: _add(tx, _rel, kd))).feed(html)
 
     for rel in ("tools/shared_ui.js", "tools/diff_ui.js"):
         p = root / rel

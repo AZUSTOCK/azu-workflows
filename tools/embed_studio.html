@@ -209,18 +209,18 @@
       <option value="en">English</option>
       <option value="ja">日本語</option>
     </select>
-    <button id="undoBtn" title="Undo (Ctrl+Z)" disabled data-i18n="btn_undo">↶ Undo</button>
-    <button id="redoBtn" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled data-i18n="btn_redo">↷ Redo</button>
+    <button id="undoBtn" type="button" class="small" title="復原 (Ctrl+Z)" aria-label="復原" disabled style="display:inline-flex;align-items:center;padding:5px 8px;"><span class="ico" data-svg="undo"></span></button>
+    <button id="redoBtn" type="button" class="small" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" disabled style="display:inline-flex;align-items:center;padding:5px 8px;"><span class="ico" data-svg="redo"></span></button>
     <div class="azu-menu-wrap" id="embMoreWrap">
       <button type="button" class="small" id="embMoreBtn" data-i18n="btn_more">更多 ▾</button>
       <div class="azu-menu-pop emb-more-pop" role="menu" onclick="event.stopPropagation()">
         <div class="emb-more-lbl" data-i18n="lbl_backups">備份與還原</div>
         <div class="emb-more-row">
-          <select id="backupSelect" title="Restore previous backup"><option value="">Backups (0)</option></select>
-          <button type="button" class="small" id="restoreBtn" title="Restore selected backup" data-i18n="btn_restore">Restore</button>
+          <select id="backupSelect" title="還原先前的備份"><option value="">備份 (0)</option></select>
+          <button type="button" class="small" id="restoreBtn" title="還原所選備份" data-i18n="btn_restore">Restore</button>
         </div>
         <div class="emb-more-div"></div>
-        <button type="button" class="small" id="syncDocsBtn" title="Sync palette table to README.md and preview SVG" data-i18n="btn_sync_docs">Sync README &amp; SVG</button>
+        <button type="button" class="small" id="syncDocsBtn" title="將配色表同步至 README.md 與預覽 SVG" data-i18n="btn_sync_docs">Sync README &amp; SVG</button>
         <button type="button" class="small" id="reloadBtn" data-i18n="btn_reload">Reload</button>
       </div>
     </div>
@@ -240,7 +240,7 @@
       <button type="button" class="emb-scope-hint" id="embScopeHintBtn"></button>
     </div>
 
-    <nav class="panel-tabs" aria-label="Editor sections">
+    <nav class="panel-tabs" aria-label="編輯區分頁">
       <button class="tab-btn active" data-panel-tab="sec-tags"><span class="tab-dot"></span><span data-i18n="tab_tags">Tags &amp; Colors</span></button>
       <button class="tab-btn active" data-panel-tab="sec-layout"><span class="tab-dot"></span><span data-i18n="tab_layout">Layout &amp; Behavior</span></button>
       <button class="tab-btn active" data-panel-tab="sec-playground"><span class="tab-dot"></span><span data-i18n="tab_play">Sample Playground</span></button>
@@ -330,7 +330,7 @@
         <div style="display:flex;gap:6px;" onclick="event.stopPropagation()">
           <select id="localVersionSelect" title="選擇本機專案版本即時預覽" style="max-width:170px;font-size:12px;padding:4px 8px;display:none;"></select>
           <button class="small" id="loadLocalLogBtn" data-i18n="btn_load_local" title="從已追蹤的本機專案載入最新未發版 update.md">載入本機日誌</button>
-          <button class="small" id="fetchGhBtn" title="Fetch real release from GitHub API using Repo & Tag below" data-i18n="btn_fetch_gh">Load from GitHub</button>
+          <button class="small" id="fetchGhBtn" title="依據下方 Repo 與 Tag 從 GitHub API 抓取實際發版內容" data-i18n="btn_fetch_gh">Load from GitHub</button>
         </div>
       </div>
       <div class="card-body">
@@ -378,7 +378,7 @@
         <h2 data-i18n="sec_preview">Live Discord Embed Preview</h2>
         <div style="display:flex;align-items:center;gap:8px;">
           <span class="sub" id="embedSizeReadout">460 × auto px</span>
-          <button class="small" id="resetSizeBtn" title="Reset embed preview size" data-i18n="btn_reset_size">Reset Size</button>
+          <button class="small" id="resetSizeBtn" title="重設 Embed 預覽尺寸" data-i18n="btn_reset_size">Reset Size</button>
         </div>
       </div>
       <div class="card-body">
@@ -408,7 +408,7 @@
                 <span class="dc-time">Today at 10:36 AM</span>
               </div>
               <div translate="no" id="dcMention" class="dc-mention" style="display:none;"></div>
-              <div class="dc-embed-wrap" id="dcEmbedWrap" title="Drag bottom-right corner to resize (max 520 × 760 px)">
+              <div class="dc-embed-wrap" id="dcEmbedWrap" title="拖曳右下角調整尺寸（上限 520 × 760 px）">
                 <div class="dc-embed" id="dcEmbed">
                   <div class="dc-embed-top">
                     <div class="dc-embed-main">
@@ -416,7 +416,7 @@
                       <div class="dc-desc" translate="no" id="dcDesc"></div>
                       <div class="dc-fields" translate="no" id="dcFields" style="display:none;"></div>
                     </div>
-                    <img id="dcThumb" class="dc-thumb" style="display:none;" alt="Thumbnail" />
+                    <img id="dcThumb" class="dc-thumb" style="display:none;" alt="縮圖" />
                   </div>
                   <div class="dc-banner" id="dcBanner" style="display:none;"></div>
                   <div class="dc-footer" translate="no" id="dcFooter"></div>
@@ -514,7 +514,7 @@ function performUndo() {
   syncDirtyState();
   updateHistoryButtons();
   schedulePreview();
-  showToast("Undone");
+  showToast("已復原");
 }
 function performRedo() {
   clearTimeout(historyTimer);
@@ -527,7 +527,7 @@ function performRedo() {
   syncDirtyState();
   updateHistoryButtons();
   schedulePreview();
-  showToast("Redone");
+  showToast("已重做");
 }
 const $ = (id) => document.getElementById(id);
 
@@ -768,7 +768,7 @@ async function loadConfig() {
   renderBackups(data.backups || []);
   resetHistory(config); populateForm(); markCleanState(); await hydrateRealRepoContext(); await refreshPreview();
   } catch (err) {
-    showToast(err.message || "Fetch failed", true);
+    showToast(err.message || "讀取失敗", true);
   } finally { if (window.azuPageLoading) window.azuPageLoading(false); }
 }
 
@@ -779,7 +779,7 @@ async function saveConfig() {
   const doWrite = async () => {
     let data;
     try { data = await _esFetch("/api/config", { config }); }
-    catch (err) { showToast(err.message || "Save failed", true); return; }
+    catch (err) { showToast(err.message || "儲存失敗", true); return; }
     config = data.config; renderBackups(data.backups || []);
     populateForm(); markCleanState(); showToast("已儲存設定並自動建立備份");
     try { window.parent && window.parent !== window && window.parent.postMessage({ type: "azu-embed-config-saved" }, "*"); } catch {}
@@ -804,16 +804,9 @@ function bindEvents() {
   if (window.AzuSaveGuard) window.AzuSaveGuard.bindCtrlS(() => saveConfig());
   $("undoBtn").addEventListener("click", performUndo);
   $("redoBtn").addEventListener("click", performRedo);
-  document.addEventListener("keydown", (e) => {
-    if (window.azuIsComposing(e)) return;
-    const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
-    if (tag === "input" || tag === "textarea") return;
-    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
-      const k = e.key.toLowerCase();
-      if (k === "z" && !e.shiftKey) { e.preventDefault(); performUndo(); }
-      else if ((k === "y" && !e.shiftKey) || (k === "z" && e.shiftKey)) { e.preventDefault(); performRedo(); }
-    }
-  });
+  if (window.azuBindUndoRedoKeys) {
+    window.azuBindUndoRedoKeys({ undo: performUndo, redo: performRedo });
+  }
 
   $("defaultColorPicker").addEventListener("input", (e) => {
     const v = e.target.value.toUpperCase(); $("defaultColorHex").value = v; getActiveTarget().default_color = v; markChanged();
@@ -846,8 +839,8 @@ function bindEvents() {
   $("addTagBtn").addEventListener("click", () => {
     const tag = $("newTagName").value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
     const hex = $("newTagHex").value.trim().toUpperCase();
-    if (!tag) { showToast("Enter a tag name first", true); return; }
-    if (!/^#[0-9A-Fa-f]{6}$/.test(hex)) { showToast("Enter a valid #RRGGBB color", true); return; }
+    if (!tag) { showToast("請先輸入標籤名稱", true); return; }
+    if (!/^#[0-9A-Fa-f]{6}$/.test(hex)) { showToast("請輸入有效的 #RRGGBB 色碼", true); return; }
     getActiveTarget().colors[tag] = hex; $("newTagName").value = ""; renderTagList(); markChanged();
   });
 
@@ -868,27 +861,27 @@ function bindEvents() {
   });
 
   $("saveBtn").addEventListener("click", saveConfig);
-  $("reloadBtn").addEventListener("click", () => loadConfig().then(() => showToast("Reloaded from disk")));
+  $("reloadBtn").addEventListener("click", () => loadConfig().then(() => showToast("已從磁碟重新載入")));
   $("restoreBtn").addEventListener("click", async () => {
     const name = $("backupSelect").value;
-    if (!name) { showToast("Select a backup first", true); return; }
+    if (!name) { showToast("請先選擇備份", true); return; }
     let data;
     try { data = await _esFetch("/api/backups/restore", { name }); }
-    catch (err) { showToast(err.message || "Restore failed", true); return; }
+    catch (err) { showToast(err.message || "還原失敗", true); return; }
     commitHistoryNow();
     config = data.config; commitHistoryNow(); renderBackups(data.backups || []);
-    populateForm(); markCleanState(); await refreshPreview(); showToast("Backup restored");
+    populateForm(); markCleanState(); await refreshPreview(); showToast("已還原備份");
   });
   $("syncDocsBtn").addEventListener("click", async () => {
     let data;
     try { data = await _esFetch("/api/sync-docs", { config }); }
-    catch (err) { showToast(err.message || "Sync failed", true); return; }
-    showToast("Synced: " + (data.updated || []).join(", "));
+    catch (err) { showToast(err.message || "同步失敗", true); return; }
+    showToast((typeof azuTr === "function" ? azuTr("已同步：{0}", (data.updated || []).join(", ")) : "已同步：{0}".replace("{0}", (data.updated || []).join(", "))));
   });
   $("fetchGhBtn").addEventListener("click", async () => {
     let data;
     try { data = await _esFetch("/api/fetch-release", { repo: $("s_repo").value.trim(), tag: $("s_tag").value.trim() }); }
-    catch (err) { showToast(err.message || "Fetch failed", true); return; }
+    catch (err) { showToast(err.message || "讀取失敗", true); return; }
     const r = data.release;
     loadedLocalDetail = null;
     $("s_tag").value = r.tag || $("s_tag").value;
@@ -917,17 +910,17 @@ function bindEvents() {
         ? pinnedTargetDir
         : ((matched && matched.target_dir) || _lastResolvedTargetDir || ((trackedRepos || [])[0] && trackedRepos[0].target_dir) || "");
       const ok = await loadLocalVersion(targetDir, "");
-      if (!ok) { showToast("Failed to load local log", true); return; }
+      if (!ok) { showToast("載入本機日誌失敗", true); return; }
       const label = (matched && matched.repo_name) || _lastPreviewRepoSlug || $("s_repo").value || "local";
       showToast(`Loaded local ${$("s_tag").value} from ${label}`);
     });
   }
   $("sendTestBtn").addEventListener("click", async () => {
     const url = $("testWebhookUrl").value.trim();
-    if (!url || !lastPayload) { showToast("Enter a webhook URL first", true); return; }
+    if (!url || !lastPayload) { showToast("請先輸入 Webhook 網址", true); return; }
     let data;
     try { data = await _esFetch("/api/test-webhook", { webhook_url: url, payload: lastPayload }); }
-    catch (err) { showToast(err.message || "Webhook test failed", true); return; }
+    catch (err) { showToast(err.message || "Webhook 測試失敗", true); return; }
     showToast(`Test message sent (HTTP ${data.status})`);
   });
 }
@@ -937,8 +930,6 @@ const ES_I18N = {
   "zh-TW": {
     btn_back_wizard: "← 返回 Workflow 安裝精靈",
     es_title: "Embed 樣式編輯器",
-    btn_undo: "↶ 復原",
-    btn_redo: "↷ 重做",
     btn_restore: "還原備份",
     btn_sync_docs: "同步 README & SVG",
     btn_reload: "重新載入",
@@ -995,8 +986,6 @@ const ES_I18N = {
   "en": {
     btn_back_wizard: "← Back to Setup Wizard",
     es_title: "Embed Studio",
-    btn_undo: "↶ Undo",
-    btn_redo: "↷ Redo",
     btn_restore: "Restore",
     btn_sync_docs: "Sync README & SVG",
     btn_reload: "Reload",
@@ -1053,8 +1042,6 @@ const ES_I18N = {
   "ja": {
     btn_back_wizard: "← セットアップウィザードに戻る",
     es_title: "Embed スタイル編集",
-    btn_undo: "↶ 元に戻す",
-    btn_redo: "↷ やり直す",
     btn_restore: "復元",
     btn_sync_docs: "README & SVG 同期",
     btn_reload: "再読込",
@@ -1185,7 +1172,7 @@ window.azuRegisterPageMessages([
   ["儲存失敗", "Save failed", "保存に失敗しました"],
   ["編輯區段", "Editor sections", "編集セクション"],
   ["復原 (Ctrl+Z)", "Undo (Ctrl+Z)", "元に戻す (Ctrl+Z)"],
-  ["重做 (Ctrl+Y / Ctrl+Shift+Z)", "Redo (Ctrl+Y / Ctrl+Shift+Z)", "やり直す (Ctrl+Y / Ctrl+Shift+Z)"],
+  ["重做 (Ctrl+Shift+Z / Ctrl+Y)", "Redo (Ctrl+Shift+Z / Ctrl+Y)", "やり直す (Ctrl+Shift+Z / Ctrl+Y)"],
   ["還原之前的備份", "Restore previous backup", "以前のバックアップを復元"],
   ["還原選取的備份", "Restore selected backup", "選んだバックアップを復元"],
   ["將配色表同步至 README.md 和預覽 SVG", "Sync palette table to README.md and preview SVG", "配色表を README.md とプレビュー SVG に同期"],
@@ -1499,6 +1486,7 @@ function _ensureEmbVerPicker() {
       searchInput: $("embVerSearchInput"),
       listEl: $("embVerPickerList"),
       backingSelect: $("embInlineVerSelect"),
+      sidebarThreshold: 3,
       getStrings: () => ({
         empty: esT("no_local_logs"),
         noMatch: esT("ver_no_match"),
@@ -1518,13 +1506,20 @@ function renderVersionSelectOptions(preferredVal = null) {
   const inl = $("embInlineVerSelect");
   const vers = Array.isArray(_lastRepoVersions) ? _lastRepoVersions : [];
   const archSuffix = " " + esT("tag_archived");
+  const minorSeriesOf = (verStr) => {
+    const m = String(verStr || "").trim().match(/^([A-Za-z]*\d+\.\d+)/);
+    return m ? m[1] : "";
+  };
+  const distinctSeries = new Set(vers.map(v => minorSeriesOf(v.version)).filter(Boolean));
+  const useMinorGroups = distinctSeries.size > 3;
   const items = vers.map(v => {
     const base = (v.display_version && v.display_version !== v.version)
       ? `${v.version} (${v.display_version})` : v.version;
+    const fallbackGrp = v.archived ? esT("grp_archived_vers") : esT("grp_active_vers");
     return {
       value: v.version,
       label: base,
-      group: v.archived ? esT("grp_archived_vers") : esT("grp_active_vers"),
+      group: useMinorGroups ? (minorSeriesOf(v.version) || fallbackGrp) : fallbackGrp,
       badge: v.archived ? esT("lbl_archived_short") : "",
       triggerLabel: base + (v.archived ? archSuffix : ""),
       optionLabel: base + (v.archived ? archSuffix : ""),

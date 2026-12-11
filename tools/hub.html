@@ -135,7 +135,7 @@
 
     #quick-switch-bar { flex: 1; min-width: 0; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; gap: 3px; padding: 0 2px; scroll-behavior: smooth; }
     #quick-switch-bar::-webkit-scrollbar { display: none; }
-    #quick-switch-bar .btn { flex: 0 0 auto; white-space: nowrap; height: 28px; min-height: 28px; padding: 0 10px; border-radius: 7px; background: transparent; border-color: transparent; color: var(--text-soft); font-weight: 500; }
+    #quick-switch-bar .btn { flex: 0 0 auto; white-space: nowrap; height: 28px; min-height: 28px; padding: 0 10px; gap: 5px; scroll-margin-inline: 28px; border-radius: 7px; background: transparent; border-color: transparent; color: var(--text-soft); font-weight: 500; }
     #quick-switch-bar .btn:hover { background: var(--panel-2); border-color: var(--border); color: var(--text); }
     #quick-switch-bar .btn.active { background: var(--accent-soft); border-color: var(--border-accent); color: var(--accent); font-weight: 700; box-shadow: inset 0 -2px 0 var(--accent); }
     .digit-hud { position: fixed; right: 20px; bottom: 20px; z-index: 2147483001; padding: 8px 14px; border-radius: var(--radius-md); background: var(--panel); border: 1px solid var(--accent); color: var(--accent); font: 700 13px/1.2 var(--font-mono); box-shadow: var(--shadow-pop); pointer-events: none; display: none; }
@@ -557,9 +557,7 @@ function updateNavMenuState() {
   });
 }
 function _azuPointInTriangle(p, a, b, c) {
-  const sign = (p1, p2, p3) => (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
-  const d1 = sign(p, a, b), d2 = sign(p, b, c), d3 = sign(p, c, a);
-  return !(((d1 < 0) || (d2 < 0) || (d3 < 0)) && ((d1 > 0) || (d2 > 0) || (d3 > 0)));
+  return window.azuPointInTriangle ? window.azuPointInTriangle(p, a, b, c) : false;
 }
 let _resetNavSubmenus = () => {};
 function closeNavMenu() {
@@ -754,7 +752,9 @@ function renderQuickBar() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn' + (t.id === hub.activeToolId ? ' active' : '');
-    btn.innerHTML = `<span class="dot ${dotCls}"></span><span>[${esc(t.num)}] ${esc(t.name)}</span>${isOpen ? `<span class="q-close" data-close-tid="${esc(t.id)}" title="關閉 ${esc(t.name)}">×</span>` : ''}`;
+    const tName = typeof window.azuTranslateText === 'function' ? window.azuTranslateText(t.name) : t.name;
+    const closeVerb = typeof window.azuTranslateText === 'function' ? window.azuTranslateText('關閉') : '關閉';
+    btn.innerHTML = `<span class="dot ${dotCls}"></span><span class="q-num">[${esc(t.num)}]</span><span class="q-name">${esc(t.name)}</span>${isOpen ? `<span class="q-close" data-close-tid="${esc(t.id)}" title="${esc(closeVerb + ' ' + tName)}">×</span>` : ''}`;
     btn.dataset.tid = t.id;
     btn.onclick = (e) => {
       const xBtn = e.target.closest('[data-close-tid]');
@@ -776,9 +776,28 @@ function renderQuickBar() {
     });
     bar.appendChild(btn);
   }
+  if (window.azuApplyI18n) window.azuApplyI18n(bar);
   const activeTabBtn = bar.querySelector('.btn.active');
-  if (activeTabBtn && typeof activeTabBtn.scrollIntoView === 'function') {
-    activeTabBtn.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
+  if (activeTabBtn) {
+    const pad = 28;
+    const barRect = bar.getBoundingClientRect();
+    const btnRect = activeTabBtn.getBoundingClientRect();
+    let nextScroll = null;
+    if (btnRect.left < barRect.left + pad) {
+      nextScroll = Math.max(0, bar.scrollLeft + (btnRect.left - barRect.left) - pad);
+    } else if (btnRect.right > barRect.right - pad) {
+      nextScroll = Math.min(
+        Math.max(0, bar.scrollWidth - bar.clientWidth),
+        bar.scrollLeft + (btnRect.right - barRect.right) + pad
+      );
+    }
+    if (nextScroll !== null) {
+      if (typeof bar.scrollTo === 'function') {
+        bar.scrollTo({ left: nextScroll, behavior: 'smooth' });
+      } else {
+        bar.scrollLeft = nextScroll;
+      }
+    }
   }
   syncQuickBarArrows();
 }
@@ -1732,7 +1751,7 @@ async function initHub() {
 
   if (!hub._titleLangBound) {
     hub._titleLangBound = true;
-    window.addEventListener('azu:langchange', syncHubDocumentTitle);
+    window.addEventListener('azu:langchange', () => { syncHubDocumentTitle(); renderQuickBar(); });
   }
 
   // Deep-link support: ?tool=version-log&root=...
@@ -3215,7 +3234,7 @@ initHub();
           <button type="button" id="bk-del-all-btn" class="btn danger" disabled>全部清空</button>
         </span>
       </div>
-      <div style="flex:1;overflow:auto;margin:0 16px 16px;border:1px solid var(--border);border-radius:8px;">
+      <div style="flex:1 1 auto;min-height:0;overflow:auto;margin:0 16px 16px;border:1px solid var(--border);border-radius:8px;">
         <table class="ver-table" style="width:100%;border-collapse:collapse;font-size:12px;">
           <thead>
             <tr>
