@@ -3332,7 +3332,7 @@ initHub();
     const msg = toTrash
       ? _tr(`警告：確定要將 ${rels.length} 筆備份（共 ${_fmtBytes(totalBytes)}）移至 Windows 資源回收筒嗎？`)
       : _tr(`警告：即將永久刪除 ${rels.length} 筆備份（共 ${_fmtBytes(totalBytes)}），不會進入資源回收筒且無法復原！確定要繼續嗎？`);
-    if (!window.confirm(msg)) return;
+    if (!(await window.azuConfirm(msg, { danger: true }))) return;
     delSelBtn.disabled = true;
     delAllBtn.disabled = true;
     try {

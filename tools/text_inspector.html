@@ -168,7 +168,7 @@ async function runFix() {
   const _cfm = window.azuTranslateText
     ? window.azuTranslateText(`確定要修復已勾選的 ${rels.length} 個檔案嗎？（會自動備份至 .azu-backups/）`)
     : `確定要修復已勾選的 ${rels.length} 個檔案嗎？（會自動備份至 .azu-backups/）`;
-  if (!window.confirm(_cfm)) return;
+  if (!(await window.azuConfirm(_cfm))) return;
   const btn = document.getElementById('fixSelBtn');
   const tbody = document.getElementById('textBody');
   btn.disabled = true;

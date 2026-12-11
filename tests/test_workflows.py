@@ -2862,5 +2862,35 @@ assert.strictEqual(bodyCls.has("azu-dragging-sort"), false);
             self.assertNotIn("subtitle", after_reset)
 
 
+class TestDiscordStatusSafeguard(unittest.TestCase):
+    def test_multi_tag_status_falls_back_to_primary_token(self):
+        self.assertEqual(discord_release.normalize_primary_status("REFACTOR, FEATURE"), "REFACTOR")
+        self.assertEqual(discord_release.normalize_primary_status(" , fix / ui "), "FIX")
+        self.assertEqual(discord_release.normalize_primary_status(""), "")
+
+        status, summary = discord_release.resolve_summary(
+            "## add\n- item",
+            "U0.1.0",
+            "U0.1.0",
+            detail={"status": "REFACTOR, FEATURE", "description": "Workflow refactor"},
+        )
+        self.assertEqual(status, "REFACTOR")
+        self.assertEqual(summary, "[REFACTOR] Workflow refactor")
+
+        payload = discord_release.build_payload(
+            {"tag_name": "U0.1.0", "name": "U0.1.0", "body": "## add\n- item", "draft": False},
+            "AZUSTOCK/azusvg",
+            mention_role_id="123456789012345678",
+            config={
+                "colors": {"REFACTOR": "#123456"},
+                "default_color": "#44D4BE",
+                "layout": {"mention_tags": ["REFACTOR"]},
+            },
+            detail={"status": "REFACTOR, FEATURE", "description": "Workflow refactor"},
+        )
+        self.assertEqual(payload["embeds"][0]["color"], 0x123456)
+        self.assertEqual(payload.get("content"), "<@&123456789012345678>")
+
+
 if __name__ == "__main__":
     unittest.main()

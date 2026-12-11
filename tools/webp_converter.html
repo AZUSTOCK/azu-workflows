@@ -235,7 +235,7 @@
     const warnNote = overwrite
       ? (backup ? '（已啟用強制複寫，舊檔會先備份至 .azu-backups/）' : '（警告：已啟用強制複寫且未備份！）')
       : '';
-    if (!window.confirm(_tr(`確定要轉換 ${rels.length} 張圖片為 WebP 嗎？${warnNote ? _tr(warnNote) : ''}`))) return;
+    if (!(await window.azuConfirm(_tr(`確定要轉換 ${rels.length} 張圖片為 WebP 嗎？${warnNote ? _tr(warnNote) : ''}`)))) return;
 
     if (window.azuPageLoading) window.azuPageLoading(true, '正在平行轉換 WebP…');
     $('convSelBtn').disabled = true;

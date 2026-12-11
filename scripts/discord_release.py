@@ -270,6 +270,18 @@ def parse_summary(body, title, tag, layout=None):
     return "", ""
 
 
+def normalize_primary_status(raw: str | None) -> str:
+    """Normalize a status string to its single primary uppercase tag (first comma-separated token)."""
+    text = str(raw or "").strip().upper()
+    if not text:
+        return ""
+    for part in re.split(r"[,;/|]+", text):
+        token = part.strip()
+        if token:
+            return token
+    return ""
+
+
 def resolve_summary(body, title, tag, *, layout=None, detail=None, prefer_detail: bool = True) -> tuple[str, str]:
     """Resolve (status, summary) from body + optional detail.json.
 
@@ -280,7 +292,7 @@ def resolve_summary(body, title, tag, *, layout=None, detail=None, prefer_detail
     body_status, body_summary = parse_summary(body, title, tag, layout=layout)
     if not isinstance(detail, dict):
         return body_status, body_summary
-    det_status = str(detail.get("status") or "").strip().upper()
+    det_status = normalize_primary_status(detail.get("status"))
     det_desc = str(detail.get("discord_description") or detail.get("description") or "").strip()
     if not prefer_detail and body_status:
         return body_status, body_summary

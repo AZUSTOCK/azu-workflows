@@ -1798,12 +1798,12 @@ function sortLogSectionsCanonical() {
   toast('已依預設順序整理 H2 小節');
 }
 
-function addNewLogScope(customTitle = '') {
+async function addNewLogScope(customTitle = '') {
   const ta = document.getElementById('log-editor');
   if (!ta) return;
   const doc = parseLogMdToDoc(ta.value);
   if (doc.mode === 'scoped') {
-    const title = (customTitle || prompt(window.azuTranslateText('請輸入新分組 (Scope) 名稱：'), 'Docs & Guides') || '').trim();
+    const title = (customTitle || await window.azuPrompt(window.azuTranslateText('請輸入新分組 (Scope) 名稱：'), 'Docs & Guides') || '').trim();
     if (!title) return;
     doc.scopes.push({
       heading: title,
@@ -2369,12 +2369,12 @@ function renderLogBlocks(preParsedDoc = null) {
         commitDoc(true);
         toast(`已整理「${scope.heading}」的 H3 小節`);
       });
-      grp.querySelector('[data-sp-del]').addEventListener('click', (e) => {
+      grp.querySelector('[data-sp-del]').addEventListener('click', async (e) => {
         e.stopPropagation();
         if (doc.scopes.length <= 2) {
-          if (!confirm(window.azuTranslateText(`刪除「${scope.heading}」後分組數將少於 2 個並轉為單層 Flat，確定嗎？`))) return;
+          if (!(await window.azuConfirm(window.azuTranslateText(`刪除「${scope.heading}」後分組數將少於 2 個並轉為單層 Flat，確定嗎？`), { danger: true }))) return;
         } else if (spItemCnt > 0) {
-          if (!confirm(window.azuTranslateText(`確定刪除分組「${scope.heading}」（含 ${spItemCnt} 筆條目）？`))) return;
+          if (!(await window.azuConfirm(window.azuTranslateText(`確定刪除分組「${scope.heading}」（含 ${spItemCnt} 筆條目）？`), { danger: true }))) return;
         }
         doc.scopes.splice(spIdx, 1);
         const nextMd = serializeLogDocToMd(doc);
@@ -2839,7 +2839,7 @@ function setDirty(flag) {
 }
 
 async function openLog(ver) {
-  if (state.dirty && !confirm(window.azuTranslateText('目前日誌尚未儲存，確定要切換嗎？'))) return;
+  if (state.dirty && !(await window.azuConfirm(window.azuTranslateText('目前日誌尚未儲存，確定要切換嗎？')))) return;
   setLoading(true, `正在載入 ${ver} 日誌`);
   try {
     const d = await api('/log?version=' + encodeURIComponent(ver));
@@ -3117,7 +3117,7 @@ document.getElementById('discover-import-btn').onclick = async () => {
 };
 
 document.getElementById('project-select').onchange = async (e) => {
-  if (state.dirty && !confirm(window.azuTranslateText('目前日誌尚未儲存，確定要切換專案？'))) {
+  if (state.dirty && !(await window.azuConfirm(window.azuTranslateText('目前日誌尚未儲存，確定要切換專案？')))) {
     e.target.value = state.root;
     return;
   }
@@ -3188,7 +3188,7 @@ document.getElementById('logs-list').onclick = async (e) => {
     const toArch = archBtn.getAttribute('data-to-archived') === '1';
     const verb = toArch ? '移入封存資料夾' : '移出封存資料夾';
     const question = toArch ? `確定要將次版本「${series}」移入封存資料夾嗎？` : `確定要將次版本「${series}」移出封存資料夾嗎？`;
-    if (!confirm(window.azuTranslateText(question))) return;
+    if (!(await window.azuConfirm(window.azuTranslateText(question)))) return;
     setLoading(true, `正在將 ${series} ${verb}`);
     try {
       const archDirVal = (document.getElementById('archive-dir-input')?.value || '').trim();
@@ -3225,7 +3225,7 @@ document.getElementById('items-list').onclick = async (e) => {
     return;
   }
   const delBtn = e.target.closest('[data-del-item]');
-  if (delBtn && confirm(window.azuTranslateText(`確定移除追蹤項目 ${delBtn.dataset.delItem}？`))) {
+  if (delBtn && await window.azuConfirm(window.azuTranslateText(`確定移除追蹤項目 ${delBtn.dataset.delItem}？`), { danger: true })) {
     try {
       await api('/items/delete', 'POST', { id: delBtn.dataset.delItem });
       toast('已移除追蹤項目');
@@ -3766,7 +3766,7 @@ function renderPreflightWizard(res) {
 
   const commitBtn = document.getElementById('pf-commit-btn');
   if (commitBtn) commitBtn.onclick = async () => {
-    if (state.dirty && !confirm(window.azuTranslateText('編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？'))) return;
+    if (state.dirty && !(await window.azuConfirm(window.azuTranslateText('編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？')))) return;
     const msg = (document.getElementById('pf-commit-msg')?.value || '').trim();
     if (!msg) { toast('請輸入 Commit 訊息', true); return; }
     pfTermReset('Commit 中', 'warn');
@@ -3788,11 +3788,11 @@ function renderPreflightWizard(res) {
 
   const pushBtn = document.getElementById('pf-push-btn');
   if (pushBtn) pushBtn.onclick = async () => {
-    if (state.dirty && !confirm(window.azuTranslateText('編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？'))) return;
+    if (state.dirty && !(await window.azuConfirm(window.azuTranslateText('編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？')))) return;
     const targetBranch = s.branch || 'main';
     const targetRemote = s.upstream || ('origin/' + targetBranch);
-    if (s.dirty_count > 0 && !confirm('目前仍有未提交檔案，確定仍要直接推送目前分支到遠端嗎？')) return;
-    if (s.dirty_count === 0 && !confirm('確定要將目前分支推送至遠端？')) return;
+    if (s.dirty_count > 0 && !(await window.azuConfirm(window.azuTranslateText('目前仍有未提交檔案，確定仍要直接推送目前分支到遠端嗎？')))) return;
+    if (s.dirty_count === 0 && !(await window.azuConfirm(window.azuTranslateText('確定要將目前分支推送至遠端？')))) return;
     pfTermReset('Push 中', 'warn');
     pfTermAppend(`$ git push (${targetBranch} -> ${targetRemote})`);
     setLoading(true, '正在推送至遠端分支');
@@ -3961,7 +3961,7 @@ document.getElementById('pf-prepare-btn').onclick = async () => {
   _pfAbortRequested = false;
   pfTermReset('執行中', 'warn');
   pfTermAppend('[1/3] Checking release status & version sync...');
-  if (state.dirty && !confirm(window.azuTranslateText('編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？'))) return;
+  if (state.dirty && !(await window.azuConfirm(window.azuTranslateText('編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？')))) return;
   setLoading(true, '正在執行一鍵準備（步驟 1～3）');
   try {
     let res = await api('/preflight');

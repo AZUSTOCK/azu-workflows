@@ -837,8 +837,8 @@ function renderLocaleControls() {
   }
 }
 if (byId('addLocaleBtn')) {
-  byId('addLocaleBtn').addEventListener('click', () => {
-    const raw = prompt('請輸入要新增的語言代碼（例如 ja、ko、fr、de；預設全留空，依 EN → ZH → JA 自動回退）：', 'ko');
+  byId('addLocaleBtn').addEventListener('click', async () => {
+    const raw = await window.azuPrompt('請輸入要新增的語言代碼（例如 ja、ko、fr、de；預設全留空，依 EN → ZH → JA 自動回退）：', 'ko');
     if (!raw) return;
     const code = raw.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
     if (!code || code === 'zh' || code === 'en') {

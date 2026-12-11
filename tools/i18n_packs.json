@@ -4400,7 +4400,9 @@
     "Cancel": "取消",
     "Filter by author/copyright signature": "依作者／版權簽章篩選",
     "All Author Signatures": "全部作者簽章",
-    "Error while restoring EXIF metadata": "還原 EXIF 中繼資料時發生錯誤"
+    "Error while restoring EXIF metadata": "還原 EXIF 中繼資料時發生錯誤",
+    "Confirm": "確認",
+    "Input": "輸入內容"
   },
   "en_to_ja": {
     "Quick switch tracked repo...": "追跡リポジトリを切替...",
@@ -4723,6 +4725,8 @@
     "Cancel": "キャンセル",
     "Filter by author/copyright signature": "作成者・著作権署名で絞り込み",
     "All Author Signatures": "すべての作成者署名",
-    "Error while restoring EXIF metadata": "EXIF メタデータの復元中にエラーが発生しました"
+    "Error while restoring EXIF metadata": "EXIF メタデータの復元中にエラーが発生しました",
+    "Confirm": "確認",
+    "Input": "入力"
   }
 }

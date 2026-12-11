@@ -652,7 +652,7 @@ async function runStrip() {
   if (!rel_paths.length) return;
   const preserve = document.getElementById('preserveCopyCb').checked;
   const note = preserve ? _tr('（保留作者與版權簽章）') : _tr('（會一併清除作者與版權簽章）');
-  if (!window.confirm(_tr(`確定要清理 ${rel_paths.length} 張圖片的中繼資料嗎？${note}清理前會自動備份至 .azu-backups/。`) + '\n\n' + _tr(LEGAL_DISCLAIMER_ZH))) return;
+  if (!(await window.azuConfirm(_tr(`確定要清理 ${rel_paths.length} 張圖片的中繼資料嗎？${note}清理前會自動備份至 .azu-backups/。`) + '\n\n' + _tr(LEGAL_DISCLAIMER_ZH)))) return;
   let totalCount = 0;
   let skipRo = 0;
   let backupDir = '';
@@ -708,7 +708,7 @@ async function runSign(relPaths) {
       return it && canSignItem(it);
     });
   if (!paths.length) return;
-  if (!window.confirm(_tr(`確定要為 ${paths.length} 張圖片寫入作者／版權資訊嗎？寫入前會自動備份至 .azu-backups/，他人版權檔案將自動跳過。`) + '\n\n' + _tr(LEGAL_DISCLAIMER_ZH))) return;
+  if (!(await window.azuConfirm(_tr(`確定要為 ${paths.length} 張圖片寫入作者／版權資訊嗎？寫入前會自動備份至 .azu-backups/，他人版權檔案將自動跳過。`) + '\n\n' + _tr(LEGAL_DISCLAIMER_ZH)))) return;
   let totalCount = 0;
   let skipTp = 0;
   let skipRo = 0;
@@ -978,7 +978,7 @@ async function compareBackupItem(relPath) {
 
 async function restoreBackupPaths(relPaths) {
   if (state.busy || !relPaths || !relPaths.length) return;
-  if (!window.confirm(_tr(`確定要採用 ${relPaths.length} 張圖片的 EXIF 備份並覆寫目前中繼資料嗎？`))) return;
+  if (!(await window.azuConfirm(_tr(`確定要採用 ${relPaths.length} 張圖片的 EXIF 備份並覆寫目前中繼資料嗎？`)))) return;
   let totalCount = 0;
   let failCnt = 0;
   const { cancelled } = await runBatchedExifOp({
@@ -1012,7 +1012,7 @@ async function deleteBackupPaths(relPaths, deleteAll) {
   const msg = deleteAll
     ? _tr('確定要清空此資料夾的全部 EXIF 備份嗎？此動作無法復原。')
     : _tr(`確定要刪除 ${relPaths.length} 筆 EXIF 備份嗎？`);
-  if (!window.confirm(msg)) return;
+  if (!(await window.azuConfirm(msg, { danger: true }))) return;
   state.busy = true;
   let res;
   try {

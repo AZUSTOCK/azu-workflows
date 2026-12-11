@@ -742,7 +742,7 @@ async function saveRepoConfig() {
     check_secrets: $('chkSecrets').checked,
     ignore_globs: splitPatterns($('ignoreInput').value),
   };
-  if (!window.confirm(tr('確定要將目前規則寫入目標專案的 .repo_guard.json 嗎？（本機 GUI、CLI 與 CI 會共用此設定）'))) return;
+  if (!(await window.azuConfirm(tr('確定要將目前規則寫入目標專案的 .repo_guard.json 嗎？（本機 GUI、CLI 與 CI 會共用此設定）')))) return;
   try {
     const d = await window.azuFetch('/api/repo-guard/save-config', {
       method: 'POST', body: { target_dir: dir, config: cfg }, label: false, silent: true, checkOk: false,
@@ -851,7 +851,7 @@ $('writeGitignoreBtn').addEventListener('click', async () => {
       });
       return;
     }
-    if (window.confirm(tr(`確定要新增 ${(plan.added || []).length} 條規則至 .gitignore 嗎？`))) {
+    if (await window.azuConfirm(tr(`確定要新增 ${(plan.added || []).length} 條規則至 .gitignore 嗎？`))) {
       await doApply();
     }
   } catch (e) {

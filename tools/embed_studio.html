@@ -1356,7 +1356,7 @@ function bindScopeControls() {
       schedulePreview();
     }
   });
-  $("addRepoScopeBtn").addEventListener("click", () => {
+  $("addRepoScopeBtn").addEventListener("click", async () => {
     const ovMap = (config && config.repo_overrides) || {};
     if (activeScope !== "__global__" && !Object.prototype.hasOwnProperty.call(ovMap, activeScope)) {
       getActiveTarget(true);
@@ -1366,7 +1366,7 @@ function bindScopeControls() {
       showToast(`已為 ${activeScope} 建立專屬覆寫`);
       return;
     }
-    const repo = prompt(window.azuTranslateText("輸入未追蹤的 Repo 名稱（例如 owner/my-repo）："), $("s_repo").value || "owner/");
+    const repo = await window.azuPrompt(window.azuTranslateText("輸入未追蹤的 Repo 名稱（例如 owner/my-repo）："), $("s_repo").value || "owner/");
     const clean = (repo || "").trim();
     if (!clean) return;
     activeScope = clean;

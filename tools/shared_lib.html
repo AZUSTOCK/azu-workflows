@@ -1097,7 +1097,7 @@
     const msg = list.length === 1
       ? t('Delete backup {0}?', list[0])
       : t('Delete {0} selected backup(s)?', list.length);
-    if (!window.confirm(msg)) return;
+    if (!(await window.azuConfirm(msg, { danger: true }))) return;
     try {
       const res = await apiPost('/api/lib/backups/delete', { target_dir: targetDir, backup_ids: list, use_trash: true });
       if (res.error && !res.deleted_count) throw new Error(res.error);
