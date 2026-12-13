@@ -486,3 +486,25 @@ class TestSharedLibEngine(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_azuworkflows_dir_resolution_across_hub_shared_lib_and_versions(self):
+        from tools import hub_server, tool_runtime
+        from scripts.version_log_studio import version_engine
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp)
+            azu = proj / ".azuworkflows"
+            azu.mkdir()
+            (azu / "hub_config.json").write_text('{"brand": "AZU TEST", "tools": []}\n', encoding="utf-8")
+            (azu / ".azu_versions.json").write_text('{"project": "test", "items": []}\n', encoding="utf-8")
+            (azu / ".azu_lib_manifest.json").write_text('{"schema": 2, "mode": "bridge", "packs": ["core"], "files": {}}\n', encoding="utf-8")
+
+            self.assertEqual(hub_server.resolve_target_hub_config(proj), azu / "hub_config.json")
+            self.assertEqual(hub_server.resolve_target_hub_config(proj, for_write=True), azu / "hub_config.json")
+            self.assertEqual(tool_runtime.resolve_azu_write_path(proj, ".azu_python"), azu / ".azu_python")
+
+            manifest, m_rel = shared_lib.read_project_manifest(proj)
+            self.assertEqual(m_rel, ".azuworkflows/.azu_lib_manifest.json")
+            self.assertEqual(manifest["mode"], "bridge")
+
+            eng = version_engine.VersionEngine(proj)
+            self.assertEqual(eng.resolve_config_path(), azu / ".azu_versions.json")

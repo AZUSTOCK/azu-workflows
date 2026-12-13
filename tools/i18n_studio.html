@@ -82,6 +82,18 @@
     </div>
   </div>
 
+  <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 14px;">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;min-width:260px;">
+      <strong style="font-size:12.5px;white-space:nowrap;">目標專案</strong>
+      <select id="repoSelect" class="azu-input" style="width:auto;min-width:170px;max-width:220px;padding:4px 8px;font-size:12px;display:none;"></select>
+      <input id="targetDir" class="azu-input" style="flex:1;min-width:200px;padding:5px 8px;font-size:12px;" placeholder="留空使用 AzuWorkflows 內建詞庫，或選擇外部專案資料夾…" />
+      <button type="button" id="browseDirBtn" class="azu-btn small">瀏覽</button>
+      <button type="button" id="loadTargetBtn" class="azu-btn small primary">載入專案</button>
+      <button type="button" id="resetTargetBtn" class="azu-btn small" style="display:none;">切回內建</button>
+    </div>
+    <span id="projectModePill" class="azu-pill ok" translate="no">tools/i18n_packs.json</span>
+  </div>
+
   <div class="card">
     <div style="font-size:11.5px;color:var(--muted);margin-bottom:6px;font-weight:600;">即時轉換測試器（驗證精確對照與正則規則）</div>
     <div class="tester-row">
@@ -103,7 +115,7 @@
   </div>
 
   <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;">
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+    <div id="unifiedPolicyWrap" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <span data-svg="globe" style="color:var(--accent);"></span>
       <strong style="font-size:12.5px;">統一顯示設定</strong>
       <select id="unifiedPolicySel" class="azu-input" style="width:auto;min-width:190px;padding:4px 8px;font-size:12px;">
@@ -186,6 +198,12 @@ window.azuRegisterPageMessages([
   ["沒有符合的項目", "No entries"],
   ["請填寫未使用的鍵名。", "Choose a unique, nonempty key."],
   ["採用的預設版本需要有內容。", "The selected default needs a value."],
+  ["目標專案", "Target Project"],
+  ["留空使用 AzuWorkflows 內建詞庫，或選擇外部專案資料夾…", "Leave blank for AzuWorkflows built-in dictionary, or pick an external project folder…"],
+  ["瀏覽", "Browse"],
+  ["載入專案", "Load Project"],
+  ["切回內建", "Reset to Built-in"],
+  ["尚有未儲存的修改，確定要切換專案並捨棄目前的變更嗎？", "You have unsaved changes. Switch project and discard them?"],
 ]);
 
 const state = {
@@ -193,7 +211,35 @@ const state = {
   tab: 'zh_to_en',
   query: '',
   tracker: null,
+  targetDir: '',
+  projectMode: 'azu_packs',
+  packsPath: 'tools/i18n_packs.json',
 };
+
+function apiUrl(base) {
+  return state.targetDir ? `${base}?target_dir=${encodeURIComponent(state.targetDir)}` : base;
+}
+
+function syncProjectModeUi() {
+  const isPhrase = state.projectMode === 'phrase_table_js' || state.projectMode === 'phrase_table_json';
+  const polWrap = byId('unifiedPolicyWrap');
+  if (polWrap) polWrap.style.display = isPhrase ? 'none' : 'flex';
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    const t = btn.dataset.tab;
+    if (t !== 'zh_to_en') btn.style.display = isPhrase ? 'none' : '';
+  });
+  if (isPhrase && state.tab !== 'zh_to_en') {
+    state.tab = 'zh_to_en';
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === 'zh_to_en'));
+  }
+  const pill = byId('projectModePill');
+  if (pill) {
+    pill.textContent = state.packsPath || 'tools/i18n_packs.json';
+    pill.className = 'azu-pill ' + (isPhrase ? 'warn' : 'ok');
+  }
+  const resetBtn = byId('resetTargetBtn');
+  if (resetBtn) resetBtn.style.display = state.targetDir ? '' : 'none';
+}
 
 function esc(s) { return window.azuEsc(s); }
 function toast(msg, isErr) { if (window.azuToast) window.azuToast(msg, Boolean(isErr)); }
@@ -589,21 +635,32 @@ function addEntry() {
   kIn.focus();
 }
 
-async function loadState() {
+async function loadState(resetHistory = false) {
   if (loadState.pending) return;
   loading = loadState.pending = true;
   document.querySelector('.wrap').inert = true;
   try {
-    const res = await window.azuFetch('/api/i18n-studio/state', { mask: true, label: '正在載入多語系對照表' });
-  state.toolGroup = state.toolGroup || 'all';
-  state.toolGroups = (res && res.tool_groups) || [];
-  state.toolIndex = (res && res.tool_index) || {};
-    if (state.tracker && getSnapshot() !== JSON.stringify(res.packs)) {
+    const res = await window.azuFetch(apiUrl('/api/i18n-studio/state'), { mask: true, label: '正在載入多語系對照表' });
+    state.projectMode = (res && res.project_mode) || 'azu_packs';
+    state.packsPath = (res && res.packs_path) || 'tools/i18n_packs.json';
+    state.targetDir = (res && res.target_dir) || '';
+    const tdIn = byId('targetDir');
+    if (tdIn && tdIn.value.trim() !== state.targetDir) tdIn.value = state.targetDir;
+    state.toolGroup = resetHistory ? 'all' : (state.toolGroup || 'all');
+    state.toolGroups = (res && res.tool_groups) || [];
+    state.toolIndex = (res && res.tool_index) || {};
+    if (resetHistory) {
+      undoStack.length = 0;
+      redoStack.length = 0;
+      const mp = byId('missPanel');
+      if (mp) mp.classList.remove('show');
+    } else if (state.tracker && getSnapshot() !== JSON.stringify(res.packs)) {
       undoStack.push(getSnapshot());
       if (undoStack.length > historyLimit) undoStack.shift();
       redoStack.length = 0;
     }
     state.packs = res.packs;
+    syncProjectModeUi();
     syncDirty();
     state.tracker.markClean();
   } finally {
@@ -613,8 +670,26 @@ async function loadState() {
   }
 }
 
+async function switchTargetProject(nextDir) {
+  const cleanDir = String(nextDir || '').trim();
+  if (state.tracker && state.tracker.isDirty()) {
+    const ok = await window.azuConfirm('尚有未儲存的修改，確定要切換專案並捨棄目前的變更嗎？');
+    if (!ok) return;
+  }
+  const prevDir = state.targetDir;
+  state.targetDir = cleanDir;
+  try {
+    await loadState(true);
+  } catch (err) {
+    state.targetDir = prevDir;
+    const tdIn = byId('targetDir');
+    if (tdIn) tdIn.value = prevDir;
+    syncProjectModeUi();
+  }
+}
+
 async function scanMissing() {
-  const res = await window.azuFetch('/api/i18n-studio/scan', { label: '正在掃描未翻譯中文' });
+  const res = await window.azuFetch(apiUrl('/api/i18n-studio/scan'), { label: '正在掃描未翻譯中文' });
   const panel = document.getElementById('missPanel');
   const list = document.getElementById('missList');
   const title = document.getElementById('missTitle');
@@ -646,7 +721,8 @@ async function scanMissing() {
     list.querySelectorAll('[data-add-miss]').forEach((b) => {
       b.onclick = () => {
         const it = items[Number(b.dataset.addMiss)];
-        const dynamic = /\$\{[^{}]*\}/.test(it.text);
+        const isPhrase = state.projectMode === 'phrase_table_js' || state.projectMode === 'phrase_table_json';
+        const dynamic = !isPhrase && /\$\{[^{}]*\}/.test(it.text);
         state.tab = dynamic ? 'zh_to_en_patterns' : 'zh_to_en';
         document.querySelectorAll('.tab-btn').forEach(tb => tb.classList.toggle('active', tb.dataset.tab === state.tab));
         changeDraft(() => {
@@ -677,19 +753,22 @@ async function saveWithDiff() {
   if (document.activeElement?.closest('#dictBody')) document.activeElement.blur();
   const snapshot = getSnapshot();
   const packs = JSON.parse(snapshot);
-  const prev = await window.azuFetch('/api/i18n-studio/preview', { method: 'POST', body: { packs }, label: '正在產生差異預覽' });
+  const body = state.targetDir ? { packs, target_dir: state.targetDir } : { packs };
+  const prev = await window.azuFetch('/api/i18n-studio/preview', { method: 'POST', body, label: '正在產生差異預覽' });
   window.AzuSaveGuard.confirmAndSave({
-    title: '儲存多語系對照表 (tools/i18n_packs.json)',
+    title: `儲存多語系對照表 (${state.packsPath || 'tools/i18n_packs.json'})`,
     files: prev.files || [],
     emptyMessage: '目前內容與磁碟完全一致，無須儲存',
     confirmLabel: '確認儲存',
     onConfirm: async () => {
-      const saved = await window.azuFetch('/api/i18n-studio/save', { method: 'POST', body: { packs }, label: '正在儲存多語系對照表' });
-      window.AZU_I18N_PACKS = packs;
+      const saved = await window.azuFetch('/api/i18n-studio/save', { method: 'POST', body, label: '正在儲存多語系對照表' });
+      if (!state.targetDir) {
+        window.AZU_I18N_PACKS = packs;
+        if (window.azuApplyI18n) window.azuApplyI18n();
+      }
       state.tracker.markClean(snapshot);
       state.tracker.sync();
       toast('已儲存多語系對照表');
-      if (window.azuApplyI18n) window.azuApplyI18n();
       return saved;
     },
   });
@@ -706,7 +785,7 @@ document.getElementById('searchInput').addEventListener('input', (e) => { state.
 document.getElementById('testerInput').addEventListener('input', runTester);
 document.getElementById('scanBtn').onclick = scanMissing;
 document.getElementById('closeMissBtn').onclick = () => document.getElementById('missPanel').classList.remove('show');
-document.getElementById('reloadBtn').onclick = loadState;
+document.getElementById('reloadBtn').onclick = () => loadState(false);
 document.getElementById('saveBtn').onclick = saveWithDiff;
 byId('addRowBtn').onclick = addEntry;
 byId('undoBtn').onclick = () => stepHistory(undoStack, redoStack);
@@ -724,7 +803,37 @@ if (window.azuBindUndoRedoKeys) {
 }
 if (window.AzuSaveGuard) window.AzuSaveGuard.bindCtrlS(saveWithDiff);
   if (typeof window.azuBindBeforeUnload === 'function') window.azuBindBeforeUnload(() => Boolean(state.tracker && state.tracker.isDirty()));
-document.addEventListener('DOMContentLoaded', loadState);
+document.addEventListener('DOMContentLoaded', async () => {
+  await loadState(false);
+  if (window.azuBindBrowseFolder) {
+    window.azuBindBrowseFolder(byId('browseDirBtn'), byId('targetDir'), async (picked) => {
+      if (picked) await switchTargetProject(picked);
+    });
+  }
+  if (window.azuPopulateRepoSelect) {
+    await window.azuPopulateRepoSelect(byId('repoSelect'), byId('targetDir'), async (picked) => {
+      if (picked) await switchTargetProject(picked);
+    });
+  }
+  if (byId('loadTargetBtn')) {
+    byId('loadTargetBtn').onclick = () => switchTargetProject(byId('targetDir').value);
+  }
+  if (byId('resetTargetBtn')) {
+    byId('resetTargetBtn').onclick = () => {
+      if (byId('repoSelect')) byId('repoSelect').value = '';
+      if (byId('targetDir')) byId('targetDir').value = '';
+      switchTargetProject('');
+    };
+  }
+  if (byId('targetDir')) {
+    byId('targetDir').addEventListener('keydown', (e) => {
+      if (window.azuIsPlainEnter && window.azuIsPlainEnter(e)) {
+        e.preventDefault();
+        switchTargetProject(byId('targetDir').value);
+      }
+    });
+  }
+});
 
 function syncPolicyUi() {
   const sel = document.getElementById('unifiedPolicySel');

@@ -5,7 +5,7 @@
 
 ## 三種接入模式
 - **混合模式（`hybrid`，推薦）**：同時保留動態橋接檔與離線副本；本機優先載入最新版 **AzuWorkflows**，離線或 CI 環境自動退回專案內嵌副本。
-- **獨立複製（`vendor`）**：將勾選的模組直接複製進目標專案（預設 `tools/_azu_base/`，亦可用 `path_map` 對應既有目錄），並於 `.azu_lib_manifest.json` 記錄版號與雜湊。
+- **獨立複製（`vendor`）**：將勾選的模組直接複製進目標專案（預設 `tools/_azu_base/`，亦可用 `path_map` 對應既有目錄），並於 `.azuworkflows/.azu_lib_manifest.json`（向下相容舊路徑 `tools/.azu_lib_manifest.json`）記錄版號與雜湊。
 - **動態橋接（`bridge`）**：僅寫入輕薄的 `azu_bridge.py`，執行期隔離載入本機 **AzuWorkflows** 模組，專案內零重複檔案。
 
 ## 快速操作步驟

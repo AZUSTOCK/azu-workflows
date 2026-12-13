@@ -1830,7 +1830,11 @@
     "正在取消": "Cancelling",
     "依作者／版權簽章篩選": "Filter by author/copyright signature",
     "全部作者簽章": "All Author Signatures",
-    "還原 EXIF 中繼資料時發生錯誤": "Error while restoring EXIF metadata"
+    "還原 EXIF 中繼資料時發生錯誤": "Error while restoring EXIF metadata",
+    "留空使用 AzuWorkflows 內建詞庫，或選擇外部專案資料夾…": "Leave blank for AzuWorkflows built-in dictionary, or pick an external project folder…",
+    "載入專案": "Load Project",
+    "切回內建": "Reset to Built-in",
+    "尚有未儲存的修改，確定要切換專案並捨棄目前的變更嗎？": "You have unsaved changes. Switch project and discard them?"
   },
   "zh_to_en_patterns": [
     [
@@ -3172,6 +3176,10 @@
     [
       "^已取消還原（已完成 (\\d+) 張）$",
       "Restore cancelled ($1 completed)"
+    ],
+    [
+      "^儲存多語系對照表 \\((.+)\\)$",
+      "Save i18n dictionary ($1)"
     ]
   ],
   "shared_ui_ja": {

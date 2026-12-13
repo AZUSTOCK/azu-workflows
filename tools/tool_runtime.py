@@ -786,7 +786,7 @@ def _resolve_asset_dir(root_dir: Path | None = None) -> Path:
         return here
     if root_dir is not None:
         r = Path(root_dir)
-        for cand in (r / 'tools' / '_azu_base', r / 'tools'):
+        for cand in (r / '.azuworkflows' / '_azu_base', r / 'tools' / '_azu_base', r / 'tools'):
             if (cand / 'shared_ui.js').is_file():
                 return cand
     return Path(__file__).resolve().parents[1] / 'tools'
@@ -1229,6 +1229,31 @@ def _get_git_meta_cached(kind: str, root: Path, loader) -> str:
             _GIT_META_CACHE.clear()
         _GIT_META_CACHE[key] = (now, stamp, val)
     return val
+
+
+AZU_WORKFLOWS_DIR = ".azuworkflows"
+
+
+def resolve_azu_file(root_dir: Path | str, filename: str, *, legacy_rels: tuple[str, ...] = ()) -> Path:
+    """Resolve a managed config/manifest file, preferring .azuworkflows/ then tools/ then legacy_rels."""
+    root = Path(root_dir)
+    for rel in (f"{AZU_WORKFLOWS_DIR}/{filename}", f"tools/{filename}", *legacy_rels):
+        cand = root / rel
+        if cand.is_file():
+            return cand
+    return root / AZU_WORKFLOWS_DIR / filename
+
+
+def resolve_azu_write_path(root_dir: Path | str, filename: str, *, wf_root: Path | str | None = None) -> Path:
+    """Resolve target write path: tools/ for azu-workflows itself or legacy-only repos; .azuworkflows/ otherwise."""
+    root = Path(root_dir).resolve()
+    if wf_root is not None and root == Path(wf_root).resolve():
+        return root / "tools" / filename
+    azu_dir = root / AZU_WORKFLOWS_DIR
+    legacy_p = root / "tools" / filename
+    if azu_dir.is_dir() or not legacy_p.is_file():
+        return azu_dir / filename
+    return legacy_p
 
 
 def detect_github_slug(target_dir: str | Path, fallback_name: str = "") -> str:

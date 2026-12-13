@@ -47,7 +47,7 @@ def _extract_md_title(md_path: Path) -> str:
 
 
 def _load_target_hub_config(project_root: Path) -> dict:
-    cfg_path = project_root / "tools" / "hub_config.json"
+    cfg_path = hub_server.resolve_target_hub_config(project_root)
     cfg = hub_server.load_hub_config(cfg_path)
     if not cfg_path.is_file():
         cfg["brand"] = f"{project_root.name.upper()} HUB"
@@ -336,7 +336,7 @@ def _build_project_hub_versions(proj: Path) -> dict:
     cfg = _load_target_hub_config(proj)
     targets = hub_server.build_hub_version_targets(
         cfg,
-        ["tools/hub_config.json", "tools/.azu_versions.json", "azu_project_hub.bat"],
+        [hub_server.resolve_target_hub_config(proj).relative_to(proj).as_posix(), tool_runtime.resolve_azu_file(proj, ".azu_versions.json").relative_to(proj).as_posix(), "azu_project_hub.bat"],
     )
     res = tool_runtime.resolve_repo_versions(proj, targets)
     wf_targets: dict[str, list[str]] = {}
@@ -519,7 +519,7 @@ def _dispatch_project_hub_post(handler, proj: Path, cfg_path: Path, req_path: st
 
 def create_project_hub_handler(project_root: Path):
     proj = project_root.resolve()
-    cfg_path = proj / "tools" / "hub_config.json"
+    cfg_path = hub_server.resolve_target_hub_config(proj)
 
     class ProjectHubHandler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):

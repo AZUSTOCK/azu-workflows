@@ -1563,7 +1563,11 @@ def _handle_optional_tool_get(handler, req_path: str, req_qs: dict) -> bool:
         if i18n_studio is None:
             handler._send_json({"ok": False, "error": "i18n_studio is not included in this package."}, status=HTTPStatus.NOT_FOUND)
             return True
-        res = i18n_studio.handle_i18n_get(req_path, ROOT_DIR)
+        try:
+            res = i18n_studio.handle_i18n_get(req_path, ROOT_DIR, req_qs)
+        except ValueError as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return True
         if res is not None:
             handler._send_json(res)
             return True

@@ -6,10 +6,10 @@
 
 ## 1. 啟動、自動停止、更新檢查與語系切換
 
-- **Windows（推薦入口）**：雙擊 `azu_hub.bat` 即可在單一視窗內切換全部工具；右上角「選單 ▾ → Language」可即時切換英文／繁體中文（指南視窗也會自動跟著切換）。
+- **Windows（推薦入口）**：雙擊 `azu_hub.bat` 即可在單一視窗內切換全部工具；右上角「選單 ▾ → Language」可即時切換英文／繁體中文／日文（指南視窗也會自動跟著切換）。
 - **macOS / Linux**：執行 `./azu_hub.sh`（首次使用若無執行權限，先執行 `chmod +x *.sh`）；獨立啟動腳本為 `./init_workflow.sh`、`./embed_studio.sh`、`./azu_version_log.sh`。
 - **Windows 獨立啟動器**：`init_workflow.bat`、`embed_studio.bat`、`azu_version_log.bat` 可直接開啟對應工具。
-- **單一專案 Hub**：執行 `python -m tools.project_hub --root <專案目錄>` 可鎖定單一儲存庫（依專案自動掛載發版日誌／Discord Studio，並內建 EXIF、文字編碼、儲存庫安全、圖片裁切與 WebP 轉檔 5 個通用工具）。
+- **單一專案 Hub**：執行 `python -m tools.project_hub --root <專案目錄>` 可鎖定單一儲存庫（依專案自動掛載發版日誌／Discord Studio，並內建 EXIF、文字編碼、儲存庫安全、圖片裁切、WebP 轉檔與共用函式庫 6 個通用工具，靜態網站亦會自動掛載 Site Live Preview）。
 - **自動停止**：關閉瀏覽器分頁或在終端機按 `Ctrl+C` 約 2 秒後會自動結束背景伺服器；切換分頁或按 `F5` 重整不會中斷服務。
 - **檢查版本更新**：預設純離線不主動連線；點選「選單 ▾ → 檢查版本更新」（或點擊版本膠囊 →「檢查更新」）才會向 GitHub `releases/latest` 查詢。
 - **選用套件**：核心工具僅依賴 Python 3.9+ 標準函式庫；如需 WebP 批次轉檔或彩色測試報表，執行 `pip install -r requirements-optional.txt`（`Pillow`、`azucout`）。
@@ -50,10 +50,11 @@
 - 支援編輯 `detail.json`（`status`、`date`、對外版號 `version` 覆寫、隱藏草稿 `hidden`、`description`、`discord_description` 與自訂擴充鍵值）與 `update.md`，右側同步呈現可收合的 Discord 預覽與即時 Markdown 預覽。
 - 勾選 `hidden: true`（或 `no_track: true`）時會顯示提醒橫幅，明確標示正式發版時將略過 GitHub Release 與 Discord 推播。
 - 完整支援三段與四段版號（如 `U1.0.1` → `U1.0.1.1`）；跨專案整合時若目標專案已使用動態橋接（`tools/common/version_bridge.py`），會自動偵測並不提示重複安裝 `_azu_base/`。
-- 內建 **執行建置（Build Action Hook）** 接口：會自動讀取目標專案 `tools/.azu_versions.json` 的 `extensions.build_actions`，或自動銜接 `tools/hub_config.json` 中 `id: "build"`（或標記 `vls_expose: true`）的任務與建置模式；執行結果以彈窗顯示 stdout/stderr 並自動重整版本與快照狀態。
+- 內建 **執行建置（Build Action Hook）** 接口：會自動讀取目標專案 `.azuworkflows/.azu_versions.json`（向下相容 `tools/.azu_versions.json`）的 `extensions.build_actions`，或自動銜接 `.azuworkflows/hub_config.json`（向下相容 `tools/hub_config.json`） 中 `id: "build"`（或標記 `vls_expose: true`）的任務與建置模式；執行結果以彈窗顯示 stdout/stderr 並自動重整版本與快照狀態。
 
 ### 圖片 EXIF 與版權檢查工具
 - 掃描 JPEG／PNG／WebP／SVG 的 `EXIF`、`GPS`、`XMP` 與 `XPAuthor`／`XPComment` 版權簽章，支援依路徑與檔名即時篩選，清理前自動備份並可選擇保留版權欄位。
+- 支援 **批次作者／版權署名**（內建 `©` 常用模板，並自動略過既有第三方版權避免誤覆寫）以及 **中繼資料備份管理員**（`.azu-backups/exif_meta_backups.json`），可單筆或整批一鍵還原。
 
 ### 文字編碼與損毀檢查工具
 - 可透過 Hub 或 CLI（`python -m tools.text_inspector <目錄> [--fix]`）掃描 NUL 位元組、UTF-16 混碼、`U+FFFD` 亂碼、BOM、隱形字元、JSON 語法、失效的本機 Markdown 連結與未閉合程式碼區塊，修復前自動備份。

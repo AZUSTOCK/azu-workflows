@@ -12,14 +12,14 @@ python -m scripts.version_log_studio.install_to_project "C:\Projects\my-repo"
 
 This creates:
 1. **`azu_log_manager.bat`**: Double-click launcher for that repository's Version & Release Log Studio.
-2. **`.azu_versions.json`** (or `tools/.azu_versions.json`): Tracks monitored paths, log layout (`nested`, `folder`, or `file`), and snapshot output path.
+2. **`.azuworkflows/.azu_versions.json`** (fallback: `tools/.azu_versions.json` or `.azu_versions.json`): Tracks monitored paths, log layout (`nested`, `folder`, or `file`), and snapshot output path.
 3. **`logs/_template/`**: Local starter templates (`detail.json`, `update.md`, `LOG_CONVENTION.md`), automatically ignored via `.gitignore`.
 
 You can also drag any repository folder onto `azu-workflows/azu_version_log.bat` to open it directly.
 
 ## Core Capabilities
 
-- **Dynamic Path Version Tracking**: Manage tracked items in `tools/.azu_versions.json` and compute live statuses (`released`, `-dev`, `+dev`, `snapshot`) in a single `git log` pass.
+- **Dynamic Path Version Tracking**: Manage tracked items in `.azuworkflows/.azu_versions.json` (fallback: `tools/.azu_versions.json`) and compute live statuses (`released`, `-dev`, `+dev`, `snapshot`) in a single `git log` pass.
 - **Release Log Authoring & Live Preview**: Create and edit release logs with synchronized Markdown rendering and `azu-workflows` Discord Release Embed preview.
 - **One-Click Version Rename**: Rename a draft version (e.g., `U0.0.1` -> `U0.1.0`) across folders and `detail.json` in one step.
 - **Single-Repo Lock in Project Hub**: When opened inside a host repository's Project Hub, the studio automatically locks to that repository and hides the multi-repo dropdown/folder switcher (multi-repo switching is exclusive to the AzuWorkflows Hub).
@@ -38,7 +38,7 @@ python -m scripts.version_log_studio.studio_server --root . --write-snapshot --r
 
 Repositories can expose whitelisted local build commands directly in the Version & Log Studio header (**Run Build** button next to **Preflight**):
 
-1. **Explicit hook (`tools/.azu_versions.json` -> `extensions.build_actions`)**:
+1. **Explicit hook (`.azuworkflows/.azu_versions.json`, fallback `tools/.azu_versions.json` -> `extensions.build_actions`)**:
 
 ```json
 "extensions": {
@@ -59,6 +59,6 @@ Repositories can expose whitelisted local build commands directly in the Version
 }
 ```
 
-2. **Automatic Hub bridge (`tools/hub_config.json`)**: If `extensions.build_actions` is not set, any task in `tools/hub_config.json` with `"id": "build"` or `"vls_expose": true` (including its `option_select` modes) is bridged automatically.
+2. **Automatic Hub bridge (`.azuworkflows/hub_config.json`, fallback `tools/hub_config.json`)**: If `extensions.build_actions` is not set, any task in `hub_config.json` with `"id": "build"` or `"vls_expose": true` (including its `option_select` modes) is bridged automatically.
 
 Only actions and modes declared in the repository's config are executable via `POST /run-action`; script paths are validated inside the repository root and studio state refreshes automatically on completion.

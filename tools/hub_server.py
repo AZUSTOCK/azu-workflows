@@ -180,7 +180,7 @@ atexit.register(stop_all_hub_subprocs)
 
 
 def start_hub_subproc_tool(tool_id: str, *, root_dir: Path = ROOT_DIR, config_path: Path | None = None) -> dict:
-    cfg = load_hub_config(config_path or (Path(root_dir) / 'tools' / 'hub_config.json' if Path(root_dir).resolve() != ROOT_DIR.resolve() else HUB_CONFIG_PATH))
+    cfg = load_hub_config(resolve_target_hub_config(root_dir, config_path))
     tdef = next((t for t in (cfg.get("tools") or []) if t.get("id") == tool_id), None)
     if not tdef or tdef.get("mode") != "subprocess" or not tdef.get("module"):
         raise ValueError(f"Tool '{tool_id}' is not a subprocess tool.")
@@ -370,11 +370,23 @@ def install_python_packages(packages: list[str]) -> dict:
 _PIP_INSTALLS: dict[str, dict] = {}
 
 
+def resolve_target_hub_config(root_dir: Path | str, config_path: Path | None = None, *, for_write: bool = False) -> Path:
+    """Resolve hub_config.json path, preferring .azuworkflows/hub_config.json for external projects."""
+    if config_path is not None:
+        return Path(config_path)
+    root = Path(root_dir).resolve()
+    if root == ROOT_DIR.resolve():
+        return HUB_CONFIG_PATH
+    if for_write:
+        return tool_runtime.resolve_azu_write_path(root, "hub_config.json", wf_root=ROOT_DIR)
+    return tool_runtime.resolve_azu_file(root, "hub_config.json")
+
+
 def get_project_python_override(root_dir: Path | None) -> str:
     """Read optional per-project Python interpreter path from tools/.azu_python."""
     if root_dir is None:
         return ""
-    p = Path(root_dir) / "tools" / ".azu_python"
+    p = tool_runtime.resolve_azu_file(root_dir, ".azu_python")
     if not p.is_file():
         return ""
     try:
@@ -404,10 +416,11 @@ def set_project_python_override(root_dir: Path, python_exe: str) -> dict:
     if probe.returncode != 0:
         raise ValueError(f"Not a valid Python executable: {exe}")
     ver = (probe.stdout or "").strip()
-    target = Path(root_dir) / "tools" / ".azu_python"
+    target = tool_runtime.resolve_azu_write_path(root_dir, ".azu_python", wf_root=ROOT_DIR)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(exe + "\n", encoding="utf-8")
-    return {"ok": True, "python_executable": exe, "python_version": ver, "saved_to": "tools/.azu_python"}
+    saved_rel = target.relative_to(Path(root_dir).resolve()).as_posix()
+    return {"ok": True, "python_executable": exe, "python_version": ver, "saved_to": saved_rel}
 
 
 _PY_PROBE_CACHE: dict[tuple, tuple[float, dict | list | None]] = {}
@@ -703,7 +716,7 @@ def extract_safe_task_env(body: dict | None) -> dict[str, str] | None:
 
 
 def start_hub_task(task_id: str, *, root_dir: Path = ROOT_DIR, extra_env: dict[str, str] | None = None, config_path: Path | None = None) -> dict:
-    cfg = load_hub_config(config_path or (Path(root_dir) / 'tools' / 'hub_config.json' if Path(root_dir).resolve() != ROOT_DIR.resolve() else HUB_CONFIG_PATH))
+    cfg = load_hub_config(resolve_target_hub_config(root_dir, config_path))
     task_def = next((t for t in cfg.get("tasks") or [] if t.get("id") == task_id), None)
     if not task_def:
         raise ValueError(f"Unknown task: {task_id}")
@@ -1428,7 +1441,7 @@ def dispatch_common_hub_post(
             tool_runtime.send_json(handler, set_project_python_override(root_dir, exe))
             return True
         if req_path in ("/api/hub/tool-layout", "/api/hub/metadata"):
-            cfg_p = config_path or (Path(root_dir) / "tools" / "hub_config.json" if Path(root_dir).resolve() != ROOT_DIR.resolve() else HUB_CONFIG_PATH)
+            cfg_p = resolve_target_hub_config(root_dir, config_path)
             res = save_hub_tool_layout(cfg_p, body) if req_path == "/api/hub/tool-layout" else save_hub_metadata(cfg_p, body)
             tool_runtime.send_json(handler, res)
             return True

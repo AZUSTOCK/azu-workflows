@@ -203,7 +203,7 @@ def _plan_hub_config_update(
     desc: str,
 ) -> str | None:
     """Return updated tools/hub_config.json text if target has hub_config.json and lacks clean_id."""
-    hub_cfg_path = target / "tools" / "hub_config.json"
+    hub_cfg_path = tool_runtime.resolve_azu_file(target, "hub_config.json")
     if not hub_cfg_path.is_file():
         return None
     try:
@@ -1208,7 +1208,9 @@ if not exist "%AZU_WF_DIR%\tools\project_hub.py" (
 )
 
 set "AZU_PY="
-if exist "%PROJECT_ROOT%\tools\.azu_python" (
+if exist "%PROJECT_ROOT%\.azuworkflows\.azu_python" (
+    set /p AZU_PY=<"%PROJECT_ROOT%\.azuworkflows\.azu_python"
+) else if exist "%PROJECT_ROOT%\tools\.azu_python" (
     set /p AZU_PY=<"%PROJECT_ROOT%\tools\.azu_python"
 )
 if defined AZU_PY (

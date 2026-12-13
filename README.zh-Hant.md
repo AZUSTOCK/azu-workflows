@@ -11,7 +11,7 @@
 - **日誌驅動自動發版**：自動掃描 `logs/**/detail.json` 最新公開版本（支援三段／四段版號如 `U1.0.1.1`），略過草稿（`hidden: true`／`no_track: true`）並建立帶重試機制的 GitHub Release。
 - **Discord Release Embed 推播**：支援狀態配色、Pre-release 專屬樣式（`prerelease_color`、`skip_prerelease`、`suppress_mention_on_prerelease`）、身分組提及與通用作者來源（`author_mode`: `actor` / `owner` / `custom` / `release`）。
 - **GitHub Pages 與 PyPI 自動化**：防並行衝突的靜態網站部署，以及支援日誌版號同步與套件結構檢查的 PyPI Trusted Publishing（OIDC）。
-- **統一本機 GUI 工具中心（Python 3.9+ 標準函式庫）**：單一視窗整合所有本機工具，支援即時英文／繁體中文切換、儲存前差異比對、自動備份與關閉分頁自動停止。
+- **統一本機 GUI 工具中心（Python 3.9+ 標準函式庫）**：單一視窗整合所有本機工具，支援即時英文／繁體中文／日文切換、儲存前差異比對、自動備份與關閉分頁自動停止。
 
 ## 可重用 Workflows
 
@@ -41,7 +41,7 @@ permissions:
 
 jobs:
   log-release:
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.0.1
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.0.5
     with:
       logs_dir: "logs"
       tag_prefix: "v"
@@ -49,7 +49,7 @@ jobs:
   discord-notify:
     needs: [log-release]
     if: needs.log-release.outputs.created == 'true'
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.0.1
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.0.5
     with:
       tag: ${{ needs.log-release.outputs.tag }}
       author_mode: "actor" # actor | owner | custom | release
@@ -73,15 +73,17 @@ jobs:
 需求 **Python 3.9+**（核心零外部依賴；選用套件見 `requirements-optional.txt`）。雙擊 `azu_hub.bat`（Windows）／執行 `./azu_hub.sh`（macOS／Linux），或直接執行：
 
 ```bash
-python -m tools.project_hub
+python tools/init_workflow.py
 ```
+
+若要針對單一外部專案開啟 Project Hub，請執行 `python -m tools.project_hub --root <專案目錄>`。
 
 | 工具 | 啟動檔 | 說明 |
 | :--- | :--- | :--- |
 | **Workflow 安裝精靈** | `init_workflow.bat` / `.sh` | 視覺化產生、差異預覽、寫入與一鍵同步各專案 `.github/workflows/*.yml`，附即時 YAML 與 Discord 預覽。 |
 | **Discord Embed Studio** | `embed_studio.bat` / `.sh` | 編輯共用 `scripts/discord_embed_config.json`（狀態色票、版面文字、Pre-release 規則、預設 `author_mode`）。 |
 | **版本＆發版日誌工作台** | `azu_version_log.bat` / `.sh` | 4 分頁整合工作台（發版日誌、版本追蹤、Embed 樣式、Workflow 設定），含即時 Markdown 目錄、Discord 預覽與隱藏草稿提醒。 |
-| **圖片 EXIF 檢查工具** | 由 Hub 開啟 | 選擇本機資料夾掃描、依路徑／檔名篩選，並一鍵清除圖片 EXIF 資訊。 |
+| **圖片 EXIF 檢查工具** | 由 Hub 開啟 | 選擇本機資料夾掃描、依路徑／檔名篩選、批次署名作者與版權（自動略過第三方版權）、安全清除 EXIF，並支援中繼資料備份還原。 |
 | **文字編碼與損毀檢查工具** | 由 Hub / CLI 開啟 | 掃描文字／Markdown／JSON 的 NUL 位元組、UTF-16 混碼、U+FFFD 亂碼、BOM 與未閉合程式碼區塊，支援備份後安全修復。 |
 | **圖片裁切與尺寸工具** | 由 Hub 開啟 | 純離線瀏覽器端圖片裁切、等比縮放與 PNG／JPG／WebP 匯出工具，支援參數 JSON 匯入匯出。 |
 | **WebP 批次轉檔工具** | 由 Hub 開啟 | 多核心批次將 PNG／JPG／JPEG 轉為 WebP，支援 `_ori` 原圖保護、版權 EXIF 與覆寫前自動備份。 |

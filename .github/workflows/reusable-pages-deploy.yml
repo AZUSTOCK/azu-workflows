@@ -178,7 +178,7 @@ on:
         required: false
 
 concurrency:
-  group: pages-${{ github.ref }}
+  group: reusable-pages-deploy-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:

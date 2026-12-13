@@ -6,10 +6,10 @@ This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embe
 
 ## 1. Launch, Auto-Stop, Updates & Language Switching
 
-- **Windows (Recommended)**: Double-click `azu_hub.bat` to open all tools in one unified top bar (`Menu` → `Language` switches between English and Traditional Chinese live without reload).
+- **Windows (Recommended)**: Double-click `azu_hub.bat` to open all tools in one unified top bar (`Menu` → `Language` switches between English, Traditional Chinese, and Japanese live without reload).
 - **macOS / Linux**: Run `./azu_hub.sh` (if needed, run `chmod +x *.sh` once). Direct launchers are `./init_workflow.sh`, `./embed_studio.sh`, and `./azu_version_log.sh`.
 - **Windows Direct Launchers**: `init_workflow.bat`, `embed_studio.bat`, and `azu_version_log.bat` open their respective tools directly.
-- **Single-Repo Project Hub**: Run `python -m tools.project_hub --root <repo_dir>` to launch a Hub locked to one repository (automatically mounts Version Log / Discord Studio when enabled, plus all 5 utility tools: EXIF, Text Inspector, Repository Guard, Image Tool, and WebP Converter).
+- **Single-Repo Project Hub**: Run `python -m tools.project_hub --root <repo_dir>` to launch a Hub locked to one repository (automatically mounts Version Log / Discord Studio when enabled, plus 6 built-in utility tools: EXIF Inspector, Text Inspector, Repository Guard, Image Tool, WebP Converter, and Shared Library — and auto-mounts Site Live Preview for static sites).
 - **Auto-Stop**: Closing the browser tab (or pressing `Ctrl+C` in the terminal) automatically stops the local server after ~2 seconds. Switching tabs or refreshing (`F5`) keeps the server running.
 - **Check for Updates**: Offline-first by default. Open `Menu` → **Check for Updates** (or click the version pill → **Check Updates**) to query GitHub `releases/latest` on demand.
 - **Optional Dependencies**: Core tools run on Python 3.9+ stdlib only. For WebP batch conversion or colored test tables, run `pip install -r requirements-optional.txt` (`Pillow`, `azucout`).
@@ -50,10 +50,11 @@ This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embe
 - Edit `logs/**/detail.json` (`status`, `date`, `version` override, `hidden` draft flag, `description`, `discord_description`, custom keys) and `update.md` with live Markdown + collapsible Discord Release preview.
 - When `hidden: true` or `no_track: true` is enabled, a warning badge confirms GitHub Release & Discord notifications will be skipped.
 - Supports 3- and 4-segment versions (`U1.0.1` → `U1.0.1.1`) and dynamic bridge auto-detection (`../azu-workflows`).
-- Built-in **Run Build** hook: automatically surfaces whitelisted build commands from `tools/.azu_versions.json` (`extensions.build_actions`) or `tools/hub_config.json` (`id: "build"` / `vls_expose: true`), displays stdout/stderr in a modal dialog, and refreshes version/snapshot state after completion.
+- Built-in **Run Build** hook: automatically surfaces whitelisted build commands from `.azuworkflows/.azu_versions.json` (fallback: `tools/.azu_versions.json`, `extensions.build_actions`) or `.azuworkflows/hub_config.json` (fallback: `tools/hub_config.json`) (`id: "build"` / `vls_expose: true`), displays stdout/stderr in a modal dialog, and refreshes version/snapshot state after completion.
 
 ### EXIF Inspector
-- Inspect JPEG / PNG / WebP / SVG metadata (`EXIF`, `GPS`, `XMP`, `XPAuthor` / `XPComment` copyright tags) locally, filter by path/filename, and strip metadata cleanly with optional copyright preservation and automatic backup.
+- Inspect JPEG / PNG / WebP / SVG metadata (`EXIF`, `GPS`, `XMP`, `XPAuthor` / `XPComment` copyright tags) locally, filter by path/filename, and strip metadata cleanly with optional copyright preservation.
+- Supports **batch author/copyright signing** (with quick `©` templates and automatic skipping of existing third-party copyrights) and a built-in **metadata backup manager** (`.azu-backups/exif_meta_backups.json`) for one-click restore.
 
 ### Text & Encoding Inspector
 - Scan local repos via Hub or CLI (`python -m tools.text_inspector <dir> [--fix]`) for NUL bytes, mixed UTF-16, `U+FFFD` mojibake, BOM, invisible characters, JSON syntax, broken local Markdown links, and unclosed fences with automatic backup before fixing.

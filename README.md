@@ -11,7 +11,7 @@ Reusable GitHub Actions workflows, a universal log-driven release & version engi
 - **Log-Driven GitHub Releases**: Automatically detect the latest public version in `logs/**/detail.json` (3- or 4-segment versions such as `U1.0.1.1`), skip drafts (`hidden: true` / `no_track: true`), and create tagged releases with retry protection.
 - **Styled Discord Release Embeds**: Status-based color palette, pre-release styling (`prerelease_color`, `skip_prerelease`, `suppress_mention_on_prerelease`), role mentions, and generic author resolution (`author_mode`: `actor` / `owner` / `custom` / `release`).
 - **Pages & PyPI Automation**: Concurrency-safe GitHub Pages deployment and PyPI Trusted Publishing (OIDC) with distribution verification and log-to-`__version__` sync.
-- **Unified Local GUI Hub (Python 3.9+ stdlib)**: Single-window tools hub with live `en` / `zh-Hant` i18n switching, diff-gated saves, automatic backups, and auto-stop on tab close.
+- **Unified Local GUI Hub (Python 3.9+ stdlib)**: Single-window tools hub with live `en` / `zh-Hant` / `ja` i18n switching, diff-gated saves, automatic backups, and auto-stop on tab close.
 
 ## Reusable Workflows
 
@@ -41,7 +41,7 @@ permissions:
 
 jobs:
   log-release:
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.0.1
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.0.5
     with:
       logs_dir: "logs"
       tag_prefix: "v"
@@ -49,7 +49,7 @@ jobs:
   discord-notify:
     needs: [log-release]
     if: needs.log-release.outputs.created == 'true'
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.0.1
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.0.5
     with:
       tag: ${{ needs.log-release.outputs.tag }}
       author_mode: "actor" # actor | owner | custom | release
@@ -73,15 +73,17 @@ Every GitHub Release provides three ways to adopt **AzuWorkflows**:
 Requires **Python 3.9+** (pure stdlib core; optional extras in `requirements-optional.txt`). Launch `azu_hub.bat` (Windows) / `./azu_hub.sh` (macOS/Linux) or run:
 
 ```bash
-python -m tools.project_hub
+python tools/init_workflow.py
 ```
+
+To launch a Project Hub locked to a single external repository, run `python -m tools.project_hub --root <project_dir>`.
 
 | Tool | Launcher | Summary |
 | :--- | :--- | :--- |
 | **Workflow Setup Wizard** | `init_workflow.bat` / `.sh` | Generate, diff-preview, write, and one-click sync `.github/workflows/*.yml` across local repos with live YAML + Discord preview. |
 | **Discord Embed Studio** | `embed_studio.bat` / `.sh` | Visually edit `scripts/discord_embed_config.json` (status palette, layout, pre-release rules, default `author_mode`). |
 | **Version & Log Studio** | `azu_version_log.bat` / `.sh` | 4-tab workspace (`Logs`, `Tracking`, `Embed Style`, `Workflow Setup`) with live Markdown TOC, Discord preview, and `hidden` draft guard. |
-| **EXIF Inspector** | Via Hub | Browse local image folders, filter by path/filename, inspect metadata, and strip EXIF cleanly. |
+| **EXIF Inspector** | Via Hub | Browse local image folders, filter by path/filename, inspect metadata, batch-sign author/copyright tags (auto-skipping third-party copyrights), strip EXIF cleanly, and restore metadata backups. |
 | **Text & Encoding Inspector** | Via Hub / CLI | Scan text, Markdown, and JSON for NUL bytes, mixed UTF-16, U+FFFD mojibake, BOM, and unclosed fences with backup-protected auto-fix. |
 | **Image Crop & Resize Tool** | Via Hub | Pure offline in-browser image cropping, aspect-ratio locking, resizing, and PNG/JPG/WebP export with JSON preset import/export. |
 | **WebP Batch Converter** | Via Hub | Multi-core batch PNG/JPG/JPEG to WebP converter with `_ori` original protection, copyright EXIF support, and pre-overwrite backups. |

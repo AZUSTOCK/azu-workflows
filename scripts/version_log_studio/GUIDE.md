@@ -26,9 +26,9 @@ Open the **Version Metadata** strip above the editor to configure:
   - **`draft: true`** (in Workflow Setup): Once `hidden: true` is removed and pushed to the default branch, CI creates a **GitHub Draft Release** (with assets attached) **without sending Discord notifications**. Review the draft on GitHub and click **Publish release** to trigger Discord (and PyPI publishing).
 
 ### 1.3 Version Tracking, Preflight & Build Action Hook
-- **Version Tracking**: Reads `tools/.azu_versions.json` and computes live statuses (`released`, `-dev`, `+dev`, `snapshot`) in a single `git log` pass.
+- **Version Tracking**: Reads `.azuworkflows/.azu_versions.json` (fallback: `tools/.azu_versions.json`) and computes live statuses (`released`, `-dev`, `+dev`, `snapshot`) in a single `git log` pass.
 - **Preflight**: Checks whether `tools/tool_versions.json` is behind the latest log and validates the status tag before writing a static snapshot.
-- **Run Build**: Automatically exposes whitelisted build commands from `extensions.build_actions` or `tools/hub_config.json` and refreshes statuses after completion.
+- **Run Build**: Automatically exposes whitelisted build commands from `extensions.build_actions` or `.azuworkflows/hub_config.json` (fallback: `tools/hub_config.json`) and refreshes statuses after completion.
 
 ## 2. Embed Studio (Discord Release Embed Editor)
 

@@ -381,7 +381,7 @@ def has_dynamic_bridge(target_dir: Path | str, wf_root: Path = WF_ROOT) -> bool:
 def read_project_manifest(target_dir: Path | str) -> tuple[dict, str]:
     """Read project's shared library manifest and return (dict, relative_path_or_empty)."""
     tp = Path(target_dir).expanduser().resolve()
-    for rel in (ALT_MANIFEST_REL, f"{DEFAULT_VENDOR_DIR}/manifest.json"):
+    for rel in (".azuworkflows/.azu_lib_manifest.json", ALT_MANIFEST_REL, ".azuworkflows/_azu_base/manifest.json", f"{DEFAULT_VENDOR_DIR}/manifest.json"):
         cand = tp / rel
         if cand.is_file():
             try:
@@ -909,7 +909,7 @@ def _detect_bridge_rel(target: Path) -> str:
 
 def _infer_project_config(target: Path, wf_root: Path) -> dict:
     manifest, manifest_rel = read_project_manifest(target)
-    has_base_dir = (target / DEFAULT_VENDOR_DIR).is_dir()
+    has_base_dir = (target / ".azuworkflows" / "_azu_base").is_dir() or (target / DEFAULT_VENDOR_DIR).is_dir()
     bridge_detected = has_dynamic_bridge(target, wf_root)
     if manifest:
         mode = str(manifest.get("mode") or ("vendor" if has_base_dir else ("bridge" if bridge_detected else "vendor")))
@@ -993,6 +993,8 @@ def _prepare_project_plan(
     eff_mods = modules if modules is not None else cfg["modules"]
     eff_packs = packs if packs is not None else cfg["packs"]
     keep_manifest_rel = cfg["manifest_rel"] if (path_map is None and vendor_dir is None) else ""
+    if not keep_manifest_rel and (target / ".azuworkflows").is_dir() and (eff_mode == "bridge" or eff_map or eff_vdir != DEFAULT_VENDOR_DIR):
+        keep_manifest_rel = ".azuworkflows/.azu_lib_manifest.json"
     expected, meta = build_project_expected_files(
         mode=eff_mode,
         modules=eff_mods,

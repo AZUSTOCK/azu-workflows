@@ -417,6 +417,7 @@ class VersionLogEngine:
         self.config_store_dir = Path(config_store_dir).resolve() if config_store_dir else (WF_ROOT / 'config' / 'projects')
         self.config_path = self._resolve_config_path()
         self.legacy_config_paths = (
+            self.root / '.azuworkflows' / '.azu_versions.json',
             self.root / DEFAULT_CONFIG_REL,
             self.root / LEGACY_CONFIG_REL,
         )
@@ -883,7 +884,7 @@ class VersionLogEngine:
 
         for entry in raw_actions:
             _add(entry, 'extensions')
-        hub_cfg_path = self.root / 'tools' / 'hub_config.json'
+        hub_cfg_path = next((p for p in (self.root / '.azuworkflows' / 'hub_config.json', self.root / 'tools' / 'hub_config.json') if p.is_file()), self.root / 'tools' / 'hub_config.json')
         if not out and hub_cfg_path.is_file():
             try:
                 hub_raw = json.loads(hub_cfg_path.read_text(encoding='utf-8-sig'))
