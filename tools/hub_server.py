@@ -171,8 +171,18 @@ def stop_all_hub_subprocs() -> None:
             if proc is not None and proc.poll() is None:
                 try:
                     proc.terminate()
-                except OSError:
-                    pass
+                    proc.wait(timeout=2)
+                except (OSError, subprocess.TimeoutExpired):
+                    try:
+                        proc.kill()
+                        proc.wait(timeout=1)
+                    except (OSError, subprocess.TimeoutExpired):
+                        pass
+                if proc.stdout:
+                    try:
+                        proc.stdout.close()
+                    except OSError:
+                        pass
         _HUB_SUBPROCS.clear()
 
 
@@ -182,7 +192,7 @@ atexit.register(stop_all_hub_subprocs)
 def start_hub_subproc_tool(tool_id: str, *, root_dir: Path = ROOT_DIR, config_path: Path | None = None) -> dict:
     cfg = load_hub_config(resolve_target_hub_config(root_dir, config_path))
     tdef = next((t for t in (cfg.get("tools") or []) if t.get("id") == tool_id), None)
-    if not tdef or tdef.get("mode") != "subprocess" or not tdef.get("module"):
+    if not tdef or tdef.get("mode") != "subprocess" or not (tdef.get("module") or tdef.get("script")):
         raise ValueError(f"Tool '{tool_id}' is not a subprocess tool.")
     with _HUB_LOCK:
         cur = _HUB_SUBPROCS.get(tool_id)
@@ -194,7 +204,18 @@ def start_hub_subproc_tool(tool_id: str, *, root_dir: Path = ROOT_DIR, config_pa
     env["AZU_HUB_MANAGED"] = "1"
     env.update({"PYTHONUTF8": "1", "AZUSTOCK_NO_BROWSER": "1", "PYTHONUNBUFFERED": "1"})
     py_exe = get_project_python_override(Path(root_dir)) or sys.executable
-    cmd = [py_exe, "-u", "-m", str(tdef["module"]), *(tdef.get("base_args") or []), "--port", str(port), "--no-open"]
+    if tdef.get("script"):
+        root_resolved = Path(root_dir).resolve()
+        script_path = (root_resolved / str(tdef["script"])).resolve()
+        try:
+            script_path.relative_to(root_resolved)
+        except ValueError as exc:
+            raise ValueError(f"Tool '{tool_id}' script escapes project root: {tdef['script']}") from exc
+        if not script_path.is_file():
+            raise ValueError(f"Tool '{tool_id}' script not found: {tdef['script']}")
+        cmd = [py_exe, "-u", str(script_path), *(tdef.get("base_args") or []), "--port", str(port), "--no-open"]
+    else:
+        cmd = [py_exe, "-u", "-m", str(tdef["module"]), *(tdef.get("base_args") or []), "--port", str(port), "--no-open"]
     proc = subprocess.Popen(
         cmd, cwd=str(root_dir), env=env,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

@@ -229,6 +229,9 @@
   .pf-unsaved-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 11px; border-radius: 8px; border: 1px solid var(--warn-border); background: var(--warn-soft); color: var(--warn); font-size: 12px; line-height: 1.45; }
   .pf-unsaved-banner strong { color: var(--warn); }
   .pf-unsaved-inline { margin-top: 5px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--warn-border); background: var(--warn-soft); color: var(--warn); font-size: 11.5px; font-weight: 600; }
+  .pf-error-banner { padding: 8px 11px; border-radius: 8px; border: 1px solid var(--err-border, var(--err)); background: var(--err-soft); color: var(--err); font-size: 12px; line-height: 1.45; display: flex; flex-direction: column; gap: 4px; }
+  .pf-error-banner strong { color: var(--err); }
+  .pf-error-banner ul { margin: 2px 0 0; padding-left: 18px; font-size: 11.5px; }
   .pf-hero-btn { font-weight: 700; box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent), 0 4px 14px color-mix(in srgb, var(--accent) 24%, transparent); }
   .pf-term-wrap { display: none; flex-direction: column; gap: 5px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); padding: 8px 10px; margin-top: 2px; }
   .pf-term-wrap.open { display: flex; }
@@ -3522,6 +3525,30 @@ document.getElementById('open-folder-btn').onclick = async () => {
 
 let _lastPreflight = null;
 let _pfBuildState = { status: 'idle', label: '', detail: '' };
+let _pfGitOp = '';
+
+function syncPfGitControls() {
+  const busy = Boolean(_pfGitOp);
+  const s = (_lastPreflight && _lastPreflight.summary) || {};
+  const commitBtn = document.getElementById('pf-commit-btn');
+  const commitMsg = document.getElementById('pf-commit-msg');
+  const pushBtn = document.getElementById('pf-push-btn');
+  const prepBtn = document.getElementById('pf-prepare-btn');
+  const recheckBtn = document.getElementById('pf-recheck-btn');
+  if (commitBtn) {
+    commitBtn.disabled = busy || !s.dirty_count;
+    const lbl = _pfGitOp === 'commit' ? 'Commit 中…' : '暫存全部並 Commit';
+    if (window.azuSetText) window.azuSetText(commitBtn, lbl); else commitBtn.textContent = lbl;
+  }
+  if (commitMsg) commitMsg.disabled = busy || !s.dirty_count;
+  if (pushBtn) {
+    pushBtn.disabled = busy;
+    const lbl = _pfGitOp === 'push' ? 'Push 中…' : 'Push 到遠端';
+    if (window.azuSetText) window.azuSetText(pushBtn, lbl); else pushBtn.textContent = lbl;
+  }
+  if (prepBtn) prepBtn.disabled = busy;
+  if (recheckBtn) recheckBtn.disabled = busy;
+}
 
 function renderPreflightSidebar(res) {
   const box = document.getElementById('preflight-box');
@@ -3554,10 +3581,12 @@ function renderPreflightWizard(res) {
   renderPreflightSidebar(res);
   const s = (res && res.summary) || {};
   const staged = getEditorStagedPreflightInfo(s);
+  const errChecks = ((res && res.checks) || []).filter(c => c.level === 'error');
+  const step2HasErr = errChecks.some(c => /Tracked item path missing|Version snapshot/i.test(c.title || ''));
   const pill = document.getElementById('pf-overall-pill');
   const st = res ? res.status : 'warn';
   if (pill) {
-    if (st === 'error') {
+    if (st === 'error' || _pfBuildState.status === 'error') {
       pill.className = 'pill err';
       pill.textContent = '有錯誤項目';
     } else if (staged.hasDirty) {
@@ -3573,7 +3602,8 @@ function renderPreflightWizard(res) {
   }
   const effectiveHidden = staged.isSameVer ? staged.editorHidden : Boolean(s.latest_hidden);
   const step1Ok = !effectiveHidden && !staged.hiddenMismatch && (s.version_synced !== false);
-  const step2Ok = !s.has_items || Boolean(s.snapshot_synced);
+  const step2Ok = !step2HasErr && (!s.has_items || Boolean(s.snapshot_synced));
+  const step2Cls = step2HasErr ? 'err' : (step2Ok ? 'ok' : 'warn');
   const hasBuilds = Array.isArray(s.build_actions) && s.build_actions.length > 0;
   const step3Ok = !hasBuilds || _pfBuildState.status === 'ok';
   const step3Cls = !hasBuilds ? 'ok' : (_pfBuildState.status === 'ok' ? 'ok' : (_pfBuildState.status === 'error' ? 'err' : 'warn'));
@@ -3582,7 +3612,7 @@ function renderPreflightWizard(res) {
 
   const steps = [
     { num: 1, label: '狀態與版號', cls: step1Ok ? 'ok' : 'warn' },
-    { num: 2, label: '版本快照', cls: step2Ok ? 'ok' : 'warn' },
+    { num: 2, label: '版本快照', cls: step2Cls },
     { num: 3, label: '建置驗證', cls: step3Cls },
     { num: 4, label: '檢視並 Commit', cls: step4Ok ? 'ok' : 'warn' },
     { num: 5, label: 'Push 遠端', cls: step5Ok ? 'ok' : 'warn' },
@@ -3642,7 +3672,15 @@ function renderPreflightWizard(res) {
     ? `<div class="pf-unsaved-inline">${staged.editorHidden ? '編輯器暫存為「隱藏草稿」，與磁碟狀態不一致（尚未儲存）' : '編輯器暫存為「正式待發佈」，與磁碟狀態不一致（尚未儲存）'}</div>`
     : '';
 
+  const errBannerHtml = errChecks.length
+    ? `<div class="pf-error-banner">
+        <strong>發版前檢查發現錯誤項目（${errChecks.length} 筆）</strong>
+        <ul>${errChecks.map(c => `<li><b>${esc(c.title || 'Error')}</b>${c.detail ? ' — ' + esc(c.detail) : ''}</li>`).join('')}</ul>
+      </div>`
+    : '';
+
   cardsEl.innerHTML = `
+    ${errBannerHtml}
     ${unsavedBannerHtml}
     <div class="pf-card">
       <div class="pf-card-head">
@@ -3657,7 +3695,7 @@ function renderPreflightWizard(res) {
 
     <div class="pf-card">
       <div class="pf-card-head">
-        <div class="pf-card-title"><span>2. 更新版本快照</span><span class="pill ${step2Ok ? 'ok' : 'warn'}">${step2Ok ? 'OK' : '待更新'}</span></div>
+        <div class="pf-card-title"><span>2. 更新版本快照</span><span class="pill ${step2Cls}">${step2HasErr ? '有錯誤' : (step2Ok ? 'OK' : '待更新')}</span></div>
         <div class="pf-card-actions">
           ${s.has_items ? `<button id="pf-snap-btn" class="btn ${step2Ok ? '' : 'primary'}" type="button">${step2Ok ? '重新寫入快照' : '立即更新快照至 ' + esc(s.latest_log || '')}</button>` : ''}
         </div>
@@ -3766,9 +3804,12 @@ function renderPreflightWizard(res) {
 
   const commitBtn = document.getElementById('pf-commit-btn');
   if (commitBtn) commitBtn.onclick = async () => {
+    if (_pfGitOp) return;
     if (state.dirty && !(await window.azuConfirm(window.azuTranslateText('編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？')))) return;
     const msg = (document.getElementById('pf-commit-msg')?.value || '').trim();
     if (!msg) { toast('請輸入 Commit 訊息', true); return; }
+    _pfGitOp = 'commit';
+    syncPfGitControls();
     pfTermReset('Commit 中', 'warn');
     pfTermAppend('$ git add -A && git commit -m ' + JSON.stringify(msg));
     setLoading(true, '正在暫存並 Commit');
@@ -3783,16 +3824,23 @@ function renderPreflightWizard(res) {
       pfTermAppend([r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? 'Commit 完成' : 'Commit 失敗'), r.ok ? 'OK' : '失敗', r.ok ? 'ok' : 'err');
       toast(r.ok ? `已完成 Commit ${r.commit_hash || ''}` : 'Commit 失敗', !r.ok);
     } catch (err) { toast(err.message, true); }
-    finally { setLoading(false); }
+    finally {
+      _pfGitOp = '';
+      syncPfGitControls();
+      setLoading(false);
+    }
   };
 
   const pushBtn = document.getElementById('pf-push-btn');
   if (pushBtn) pushBtn.onclick = async () => {
+    if (_pfGitOp) return;
     if (state.dirty && !(await window.azuConfirm(window.azuTranslateText('編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？')))) return;
     const targetBranch = s.branch || 'main';
     const targetRemote = s.upstream || ('origin/' + targetBranch);
     if (s.dirty_count > 0 && !(await window.azuConfirm(window.azuTranslateText('目前仍有未提交檔案，確定仍要直接推送目前分支到遠端嗎？')))) return;
     if (s.dirty_count === 0 && !(await window.azuConfirm(window.azuTranslateText('確定要將目前分支推送至遠端？')))) return;
+    _pfGitOp = 'push';
+    syncPfGitControls();
     pfTermReset('Push 中', 'warn');
     pfTermAppend(`$ git push (${targetBranch} -> ${targetRemote})`);
     setLoading(true, '正在推送至遠端分支');
@@ -3808,8 +3856,13 @@ function renderPreflightWizard(res) {
       pfTermAppend([r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? 'Push 完成' : 'Push 失敗'), r.ok ? 'OK' : '失敗', r.ok ? 'ok' : 'err');
       toast(r.ok ? `已推送至 ${r.upstream || targetRemote}` : 'Push 失敗', !r.ok);
     } catch (err) { toast(err.message, true); }
-    finally { setLoading(false); }
+    finally {
+      _pfGitOp = '';
+      syncPfGitControls();
+      setLoading(false);
+    }
   };
+  syncPfGitControls();
   const pfDlgEl = document.getElementById('preflightModal');
   if (pfDlgEl && window.azuApplyI18n) window.azuApplyI18n(pfDlgEl);
 }

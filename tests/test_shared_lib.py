@@ -484,9 +484,6 @@ class TestSharedLibEngine(unittest.TestCase):
         mocked.assert_called_once()
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_azuworkflows_dir_resolution_across_hub_shared_lib_and_versions(self):
         from tools import hub_server, tool_runtime
         from scripts.version_log_studio import version_engine
@@ -506,5 +503,52 @@ if __name__ == "__main__":
             self.assertEqual(m_rel, ".azuworkflows/.azu_lib_manifest.json")
             self.assertEqual(manifest["mode"], "bridge")
 
-            eng = version_engine.VersionEngine(proj)
-            self.assertEqual(eng.resolve_config_path(), azu / ".azu_versions.json")
+            eng = version_engine.VersionLogEngine(proj)
+            self.assertEqual(eng.legacy_config_paths[0], azu / ".azu_versions.json")
+            self.assertEqual(eng.load_config().get("project"), "test")
+
+    def test_start_hub_subproc_tool_supports_script_path(self):
+        from tools import hub_server
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp)
+            azu = proj / ".azuworkflows"
+            azu.mkdir()
+            dummy_script = azu / "dummy_srv.py"
+            dummy_script.write_text(
+                "import argparse\n"
+                "from http.server import BaseHTTPRequestHandler, HTTPServer\n"
+                "ap = argparse.ArgumentParser()\n"
+                "ap.add_argument('--port', type=int, default=0)\n"
+                "ap.add_argument('--no-open', action='store_true')\n"
+                "args = ap.parse_args()\n"
+                "class H(BaseHTTPRequestHandler):\n"
+                "    def do_GET(self):\n"
+                "        self.send_response(200); self.end_headers(); self.wfile.write(b'ok')\n"
+                "    def log_message(self, *a): pass\n"
+                "HTTPServer(('127.0.0.1', args.port), H).serve_forever()\n",
+                encoding="utf-8",
+            )
+            (azu / "hub_config.json").write_text(
+                json.dumps({
+                    "brand": "AZU TEST",
+                    "tools": [{
+                        "id": "dummy_preview",
+                        "name": "Dummy Preview",
+                        "mode": "subprocess",
+                        "script": ".azuworkflows/dummy_srv.py",
+                        "port": 0,
+                        "paths": [".azuworkflows/dummy_srv.py"],
+                    }],
+                }),
+                encoding="utf-8",
+            )
+            try:
+                res = hub_server.start_hub_subproc_tool("dummy_preview", root_dir=proj)
+                self.assertTrue(res.get("ok"), res)
+                self.assertTrue(str(res.get("url", "")).startswith("http://127.0.0.1:"))
+            finally:
+                hub_server.stop_all_hub_subprocs()
+
+
+if __name__ == "__main__":
+    unittest.main()
