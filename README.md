@@ -22,6 +22,8 @@ Reusable GitHub Actions workflows, a universal log-driven release & version engi
 | `.github/workflows/reusable-pages-deploy.yml` | Builds, verifies, caches, and deploys static sites to GitHub Pages. |
 | `.github/workflows/reusable-pypi-publish.yml` | Tests, syncs `__version__`, builds sdist/wheel, verifies archives, and prepares PyPI OIDC publish. |
 | `.github/workflows/reusable-python-ci.yml` | Runs Python syntax compile check, text/encoding gate, repo guard, and unit tests. |
+| `.github/workflows/reusable-node-ci.yml` | Runs Node.js dependency install, build/lint checks, and test suites. |
+| `.github/workflows/reusable-link-check.yml` | Scans Markdown, JSON, and HTML files for broken external links with HTTP status verification. |
 
 ## Quick Start (GitHub Actions)
 
@@ -89,6 +91,17 @@ To launch a Project Hub locked to a single external repository, run `python -m t
 | **WebP Batch Converter** | Via Hub | Multi-core batch PNG/JPG/JPEG to WebP converter with `_ori` original protection, copyright EXIF support, and pre-overwrite backups. |
 | **Repository Guard** | Via Hub / CLI | Scan tracked or local files for backups, `.env`/keys, secret patterns, large files, and customizable multi-pattern forbidden filenames (e.g. `*_ori.*`, `*_raw.*`, `*.psd`). |
 | **Shared Library** | Via Hub / CLI | Browse shared Python/JS utility modules with single-file/ZIP download, dynamic bridge (`azu_bridge.py`), `path_map` vendoring, and diff-gated multi-repo sync. |
+| **Tool Scaffolder** | Via Hub | Create a shared base runtime (`tools/_azu_base/`) and minimal custom tool scaffold in any repo with automatic version tracking. |
+| **i18n Studio** | Via Hub | Inspect and edit translation maps and regex rules across all tools, test conversions live, and scan missing UI phrases. |
+| **SVG Icon Studio** | Via Hub / CLI | Browse `svgs.json` icons visually, trace file references, remove unused keys, and optimize SVG markup with `currentColor`. |
+| **Meta / OG & SEO Inspector** | Via Hub / CLI | Audit static HTML OG/Twitter/Canonical tags, PWA Manifest & Service Worker caches, `robots.txt` AI guards, and `sitemap.xml`. |
+| **Workflow & Dependency Auditor** | Via Hub / CLI | Audit `.github/workflows` Actions (including reusable workflows) and Python/Node dependencies with one-click major upgrades. |
+| **External Link Checker** | Via Hub / CLI | Scan Markdown, JSON, and HTML external links with live HTTP status checks, single-link retry, and report export. |
+| **Windows Launcher & PWA Bridge** | Via Hub / CLI | Compile lightweight native `.exe` launchers via Windows `csc.exe`, register the allowlisted `azu://` protocol for PWA launching, and unblock scripts. |
+| **Git Workbench** | Via Hub / CLI | Manage Git stashes, branches & merged cleanup, annotated tags, commit diffs, backup-protected file discard, unpushed undo, safe revert, and `.gitignore` untrack. |
+| **Release Bundle Studio** | Via Hub / CLI | Preview `.release_bundle.json` inclusion & folder sizes, switch Full/Slim presets, build ZIP + merged `SHA256SUMS.txt`, and create GitHub Draft Releases (`gh` CLI). |
+
+> Hub also includes one-click **Rerun Failed** on failed GitHub Actions runs (`gh` CLI) and **Prune Backups >30d** in the Backup Manager.
 
 See [Local Tools Guide (EN)](tools/GUIDE.md) | [本機工具指南 (繁體中文)](tools/GUIDE.zh-Hant.md) for shortcuts and detailed usage.
 

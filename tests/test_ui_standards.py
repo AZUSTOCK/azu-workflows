@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import sys
 import unittest
+from tools.tool_runtime import read_html_bundle as _read_html_bundle
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -225,8 +226,8 @@ console.log('VM_OK');
         self.assertIn("VM_OK", proc.stdout)
 
     def test_hub_and_shared_lib_keyboard_audit_contracts(self):
-        hub = (TOOLS / "hub.html").read_text(encoding="utf-8")
-        sl = (TOOLS / "shared_lib.html").read_text(encoding="utf-8")
+        hub = _read_html_bundle((TOOLS / "hub.html"))
+        sl = _read_html_bundle(TOOLS / "shared_lib.html")
         # D1: no unreachable bubble 1-9 digit handler
         self.assertNotIn("/^[1-9]$/.test(e.key)", hub)
         # D3: single .nav-bar base rule without duplicate !important override
@@ -246,8 +247,8 @@ console.log('VM_OK');
         self.assertGreaterEqual(hub.count("window.azuNextRovingIndex("), 3)
         self.assertGreaterEqual(sl.count("window.azuNextRovingIndex("), 4)
         # Independent split-pane scrollbars: flex children must not shrink inside overflow-y: auto .col
-        emb = (TOOLS / "embed_studio.html").read_text(encoding="utf-8")
-        wiz = (TOOLS / "init_workflow.html").read_text(encoding="utf-8")
+        emb = _read_html_bundle((TOOLS / "embed_studio.html"))
+        wiz = _read_html_bundle((TOOLS / "init_workflow.html"))
         self.assertIn(".col > *", emb)
         self.assertIn("flex-shrink: 0;", emb)
         self.assertIn(".col > * { flex-shrink: 0; }", wiz)
@@ -260,10 +261,10 @@ console.log('VM_OK');
         self.assertIn("id=\"tagListExpandBtn\"", emb)
         # Cross-tool layout audit L1-L7
         scaff = (TOOLS / "tool_scaffolder.html").read_text(encoding="utf-8")
-        i18n_h = (TOOLS / "i18n_studio.html").read_text(encoding="utf-8")
+        i18n_h = _read_html_bundle((TOOLS / "i18n_studio.html"))
         exif_h = (TOOLS / "exif_inspector.html").read_text(encoding="utf-8")
-        hub_h = (TOOLS / "hub.html").read_text(encoding="utf-8")
-        studio_h = (ROOT / "scripts" / "version_log_studio" / "studio.html").read_text(encoding="utf-8")
+        hub_h = _read_html_bundle((TOOLS / "hub.html"))
+        studio_h = _read_html_bundle((ROOT / "scripts" / "version_log_studio" / "studio.html"))
         bcss = (TOOLS / "base_ui.css").read_text(encoding="utf-8")
         self.assertIn("class=\"scaff-right-col\"", scaff)
         self.assertIn("resultExpandBtn", scaff)
@@ -299,11 +300,11 @@ console.log('VM_OK');
         injected = tool_runtime.inject_shared_ui(b"<html><head></head><body></body></html>", ROOT).decode("utf-8")
         for tok in ("azuRenderMarkdown", "azuRenderDiscordInline", "azuRenderDiscordMd", "azuMountGuideToc", ".guide-modal.has-toc"):
             self.assertIn(tok, injected, f"inject_shared_ui missing {tok}")
-        self.assertNotIn("function renderMdWithToc(", (TOOLS / "hub.html").read_text(encoding="utf-8"))
-        self.assertIn("azuRenderMarkdown", (TOOLS / "hub.html").read_text(encoding="utf-8"))
-        self.assertIn("azuRenderMarkdown", (ROOT / "scripts" / "version_log_studio" / "studio.html").read_text(encoding="utf-8"))
-        self.assertIn("azuRenderDiscordMd", (TOOLS / "embed_studio.html").read_text(encoding="utf-8"))
-        self.assertIn("azuRenderDiscordMd", (TOOLS / "init_workflow.html").read_text(encoding="utf-8"))
+        self.assertNotIn("function renderMdWithToc(", _read_html_bundle((TOOLS / "hub.html")))
+        self.assertIn("azuRenderMarkdown", _read_html_bundle((TOOLS / "hub.html")))
+        self.assertIn("azuRenderMarkdown", _read_html_bundle((ROOT / "scripts" / "version_log_studio" / "studio.html")))
+        self.assertIn("azuRenderDiscordMd", _read_html_bundle((TOOLS / "embed_studio.html")))
+        self.assertIn("azuRenderDiscordMd", _read_html_bundle((TOOLS / "init_workflow.html")))
         self.assertNotIn("color:#e2e8f0", (TOOLS / "shared_ui.js").read_text(encoding="utf-8"))
         if not shutil.which("node"):
             return
@@ -366,8 +367,8 @@ console.log("MD_OK");
         self.assertNotIn("_FENCE_RE as FENCE", dr_src)
 
         # D2: no dead renderDcMd in init_workflow.html; shared azuFillDiscordEmbedEls used by both pages
-        wiz_html = (TOOLS / "init_workflow.html").read_text(encoding="utf-8")
-        emb_html = (TOOLS / "embed_studio.html").read_text(encoding="utf-8")
+        wiz_html = _read_html_bundle((TOOLS / "init_workflow.html"))
+        emb_html = _read_html_bundle((TOOLS / "embed_studio.html"))
         self.assertNotIn("function renderDcMd(", wiz_html)
         self.assertIn("azuFillDiscordEmbedEls", wiz_html)
         self.assertIn("azuFillDiscordEmbedEls", emb_html)
@@ -567,7 +568,7 @@ console.log('AUDIT_JS_OK');
             self.assertEqual(dres["freed_bytes"], 10)
 
         # Digit HUD replaces active selection toast immediately without stacking
-        hub_src = (TOOLS / "hub.html").read_text(encoding="utf-8")
+        hub_src = _read_html_bundle((TOOLS / "hub.html"))
         self.assertIn("window.azuDismissToast(true)", hub_src)
         self.assertIn("global.azuDismissToast =", (TOOLS / "shared_ui.js").read_text(encoding="utf-8"))
 
@@ -634,7 +635,7 @@ vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), vm.createContext(win))
         m_shell = re.search(r"\.guide-shell,\s*\.guide-modal-body\s*\{([^}]*)\}", css)
         self.assertIsNotNone(m_shell, "Missing .guide-shell, .guide-modal-body rule in base_ui.css")
         self.assertIn("flex: 1 1 auto;", m_shell.group(1))
-        hub = (ROOT / "tools" / "hub.html").read_text(encoding="utf-8")
+        hub = _read_html_bundle((ROOT / "tools" / "hub.html"))
         self.assertIn(
             'style="flex:1 1 auto;min-height:0;overflow:auto;margin:0 16px 16px;',
             hub,

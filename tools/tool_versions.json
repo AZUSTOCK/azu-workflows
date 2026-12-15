@@ -16,6 +16,9 @@
     "text_inspector": "U0.0.5",
     "image_tool": "U0.0.5",
     "webp_converter": "U0.0.5",
-    "repo_guard": "U0.0.5"
+    "repo_guard": "U0.0.5",
+    "svg_studio": "U0.0.5",
+    "seo_inspector": "U0.0.5",
+    "dep_auditor": "U0.0.5"
   }
 }

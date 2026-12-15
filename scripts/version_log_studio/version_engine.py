@@ -1099,8 +1099,15 @@ class VersionLogEngine:
             suggested_msg = f'{suggested_msg} - {desc}'
         has_vjson = (self.root / 'version.json').is_file()
         ver_synced = (not latest_log or not site_ver) or (latest_log.lstrip('vVuU') == site_ver.lstrip('vVuU'))
+        local_tags: list[str] = []
+        if st['in_git']:
+            t_raw = _run_git(self.root, ['tag', '--sort=-v:refname']) or ''
+            local_tags = [t.strip() for t in t_raw.splitlines() if t.strip()][:15]
         return {
             'latest_log': latest_log,
+            'latest_local_tag': local_tags[0] if local_tags else '',
+            'local_tags': local_tags,
+            'changelog_exists': (self.root / 'CHANGELOG.md').is_file(),
             'site_version': site_ver,
             'has_version_json': has_vjson,
             'version_synced': ver_synced,
@@ -1270,11 +1277,99 @@ class VersionLogEngine:
         vf.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
         return {'ok': True, 'version': target, 'preflight': self.preflight_check()}
 
-    def git_commit_all(self, message: str) -> dict:
+    def git_file_diff(self, rel_path: str) -> dict:
+        clean = re.sub(r'^(?:\./)+', '', str(rel_path or '').strip().replace('\\', '/'))
+        if not clean:
+            raise ValueError('File path is required')
+        full = (self.root / clean).resolve()
+        try:
+            full.relative_to(self.root.resolve())
+        except ValueError as exc:
+            raise ValueError('Path escapes repository root') from exc
+        rc, out, err = _run_git_full(self.root, ['diff', '--', clean], timeout=15)
+        diff_txt = out
+        if not diff_txt.strip():
+            rc_c, out_c, _ = _run_git_full(self.root, ['diff', '--cached', '--', clean], timeout=15)
+            if rc_c == 0 and out_c.strip():
+                diff_txt = out_c
+        if not diff_txt.strip() and full.is_file():
+            try:
+                raw = full.read_bytes()[:16384]
+                if b'\x00' in raw:
+                    diff_txt = '[Binary file]'
+                else:
+                    diff_txt = raw.decode('utf-8', errors='replace')
+            except OSError as exc:
+                diff_txt = f'[Unable to read file: {exc}]'
+        return {'ok': True, 'path': clean, 'diff': diff_txt[:32000]}
+
+    def _list_dirty_paths_for_guard(self) -> list[str]:
+        raw = _run_git(self.root, ['status', '--porcelain=v1', '-uall', '-z'])
+        if not raw:
+            return []
+        paths: list[str] = []
+        tokens = raw.split('\x00')
+        idx = 0
+        while idx < len(tokens):
+            entry = tokens[idx]
+            idx += 1
+            if len(entry) < 4:
+                continue
+            code = entry[:2]
+            rel = entry[3:].replace('\\', '/')
+            if code[0] in ('R', 'C') or code[1] in ('R', 'C'):
+                idx += 1
+            if code.strip() == 'D':
+                continue
+            if rel and (self.root / rel).is_file():
+                paths.append(rel)
+        return sorted(set(paths))
+
+    def _run_commit_guard(self, paths: list[str]) -> dict | None:
+        if not paths:
+            return None
+        try:
+            wf_tools = str(Path(__file__).resolve().parents[2] / 'tools')
+            if wf_tools not in sys.path:
+                sys.path.insert(0, wf_tools)
+            import repo_guard  # noqa: E402
+        except ImportError:
+            return None
+        return repo_guard.scan_repository(self.root, only_paths=paths, use_config=True)
+
+    def git_commit_all(
+        self,
+        message: str,
+        *,
+        paths: list[str] | None = None,
+        run_guard: bool = True,
+    ) -> dict:
         msg = str(message or '').strip()
         if not msg:
             raise ValueError('Commit message is required')
-        rc_add, out_add, err_add = _run_git_full(self.root, ['add', '-A'], timeout=30)
+        clean_paths = [
+            str(x).strip().replace('\\', '/')
+            for x in (paths or [])
+            if str(x).strip()
+        ]
+        if paths is not None and not clean_paths:
+            raise ValueError('Select at least one file to commit')
+        if run_guard:
+            guard_targets = clean_paths if clean_paths else self._list_dirty_paths_for_guard()
+            g_rep = self._run_commit_guard(guard_targets)
+            if g_rep and g_rep.get('ok') and int((g_rep.get('summary') or {}).get('error') or 0) > 0:
+                errs = [f for f in (g_rep.get('findings') or []) if f.get('severity') == 'error']
+                lines = [f"[{f.get('code')}] {f.get('rel_path')}: {f.get('detail')}" for f in errs[:12]]
+                return {
+                    'ok': False,
+                    'blocked_by_guard': True,
+                    'guard_findings': errs[:20],
+                    'stdout': '',
+                    'stderr': 'Blocked by Repo Guard:\n' + '\n'.join(lines),
+                    'preflight': self.preflight_check(),
+                }
+        add_cmd = ['add', '--', *clean_paths] if clean_paths else ['add', '-A']
+        rc_add, out_add, err_add = _run_git_full(self.root, add_cmd, timeout=30)
         if rc_add != 0:
             return {'ok': False, 'stdout': out_add, 'stderr': err_add or 'git add failed', 'preflight': self.preflight_check()}
         rc, out, err = _run_git_full(self.root, ['commit', '-m', msg], timeout=30)
@@ -1286,6 +1381,60 @@ class VersionLogEngine:
             'stderr': err.strip(),
             'preflight': self.preflight_check(),
         }
+
+    def git_tag_create(self, tag: str, message: str = '', *, push: bool = False) -> dict:
+        t = str(tag or '').strip()
+        if not t or any(ch.isspace() for ch in t):
+            raise ValueError('Invalid tag name')
+        rc_chk, _, _ = _run_git_full(self.root, ['check-ref-format', f'refs/tags/{t}'], timeout=10)
+        if rc_chk != 0:
+            raise ValueError(f'Invalid Git tag format: {t}')
+        msg = str(message or '').strip() or f'Release {t}'
+        rc, out, err = _run_git_full(self.root, ['tag', '-a', t, '-m', msg], timeout=15)
+        if rc != 0:
+            return {'ok': False, 'tag': t, 'stdout': out.strip(), 'stderr': err.strip(), 'preflight': self.preflight_check()}
+        pushed = False
+        if push:
+            rc_p, out_p, err_p = _run_git_full(self.root, ['push', 'origin', t], timeout=60)
+            pushed = rc_p == 0
+            out = (out + '\n' + out_p).strip()
+            err = (err + '\n' + err_p).strip()
+            if rc_p != 0:
+                return {'ok': False, 'tag': t, 'pushed': False, 'stdout': out, 'stderr': err, 'preflight': self.preflight_check()}
+        return {'ok': True, 'tag': t, 'pushed': pushed, 'stdout': out.strip(), 'stderr': err.strip(), 'preflight': self.preflight_check()}
+
+    def git_tag_delete(self, tag: str, *, remote: bool = False) -> dict:
+        t = str(tag or '').strip()
+        if not t or any(ch.isspace() for ch in t):
+            raise ValueError('Invalid tag name')
+        rc, out, err = _run_git_full(self.root, ['tag', '-d', t], timeout=15)
+        remote_deleted = False
+        if remote:
+            rc_r, out_r, err_r = _run_git_full(self.root, ['push', 'origin', f':refs/tags/{t}'], timeout=60)
+            remote_deleted = rc_r == 0
+            out = (out + '\n' + out_r).strip()
+            err = (err + '\n' + err_r).strip()
+            ok = (rc == 0 or remote_deleted) and rc_r == 0
+        else:
+            ok = rc == 0
+        return {
+            'ok': ok,
+            'tag': t,
+            'remote_deleted': remote_deleted,
+            'stdout': out.strip(),
+            'stderr': err.strip(),
+            'preflight': self.preflight_check(),
+        }
+
+    def generate_changelog(self) -> dict:
+        scripts_dir = str(Path(__file__).resolve().parents[1])
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        import build_changelog  # noqa: E402
+        cfg = self.load_config()
+        ldir = self._logs_root(cfg)
+        res = build_changelog.write_changelog(self.root, logs_dir=str(ldir), output='CHANGELOG.md')
+        return {**res, 'preflight': self.preflight_check()}
 
     def git_push_current(self) -> dict:
         branch = (_run_git(self.root, ['rev-parse', '--abbrev-ref', 'HEAD']) or '').strip()

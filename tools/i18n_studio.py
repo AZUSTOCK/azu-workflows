@@ -45,10 +45,6 @@ _SKIP_DIRS = {".git", "node_modules", ".gh-pages-temp", ".azu-backups", ".backup
 _JS_PATTERN_RE = re.compile(r"\bre\s*:\s*/((?:\\.|[^/\n])+)/")
 
 
-def _packs_path(wf_root: Path = ROOT_DIR) -> Path:
-    return Path(wf_root) / PACKS_REL
-
-
 def detect_project_i18n(target_root: Path = ROOT_DIR) -> dict:
     """Detect whether target_root uses azu_packs (tools/i18n_packs.json) or a phrase-table JS/JSON file."""
     root = Path(target_root).resolve()
@@ -635,7 +631,7 @@ def _scan_phrase_table_project(root: Path, info: dict) -> tuple[list[dict], int]
         p = root / rel
         if not p.is_file():
             continue
-        html = p.read_text(encoding="utf-8", errors="ignore")
+        html = tool_runtime.read_html_bundle(p, wf_root=root)
         _MarkupScanner(
             lambda tx, kd, _rel=rel: _add(tx, _rel, kd),
             lambda js, _rel=rel: _scan_script(js, lambda tx, kd: _add(tx, _rel, kd)),
@@ -957,13 +953,13 @@ def save_packs(payload: dict, wf_root: Path = ROOT_DIR) -> dict:
 
 
 TOOL_GROUP_DEFS = [
-    ("hub", "Hub", ["tools/hub.html", "tools/hub_config.json", "tools/project_hub.py"]),
-    ("wizard", "Wizard", ["tools/init_workflow.html", "tools/init_workflow.py"]),
-    ("embed", "Embed Style", ["tools/embed_studio.html", "tools/embed_studio.py"]),
-    ("vls", "Version & Log", ["scripts/version_log_studio/studio.html"]),
+    ("hub", "Hub", ["tools/hub.html", "tools/hub_assets", "tools/hub_config.json", "tools/project_hub.py"]),
+    ("wizard", "Wizard", ["tools/init_workflow.html", "tools/init_workflow_assets", "tools/init_workflow.py"]),
+    ("embed", "Embed Style", ["tools/embed_studio.html", "tools/embed_studio_assets", "tools/embed_studio.py"]),
+    ("vls", "Version & Log", ["scripts/version_log_studio/studio.html", "scripts/version_log_studio/assets"]),
     ("exif", "EXIF Inspector", ["tools/exif_inspector.html"]),
     ("text_inspector", "Text Inspector", ["tools/text_inspector.html"]),
-    ("image_tool", "Image Crop & Resize", ["tools/image_tool.html"]),
+    ("image_tool", "Image Crop & Resize", ["tools/image_tool.html", "tools/image_tool_assets"]),
     ("webp_converter", "WebP Converter", ["tools/webp_converter.html"]),
     ("scaffolder", "Tool Scaffolder", ["tools/tool_scaffolder.html", "tools/tool_scaffolder.py"]),
     ("i18n", "i18n Studio", ["tools/i18n_studio.html", "tools/i18n_studio.py"]),

@@ -22,6 +22,8 @@
 | `.github/workflows/reusable-pages-deploy.yml` | 靜態網站建置、驗證、快取與 GitHub Pages 部署。 |
 | `.github/workflows/reusable-pypi-publish.yml` | 執行測試、同步 `__version__`、打包驗證並銜接 PyPI OIDC 發佈。 |
 | `.github/workflows/reusable-python-ci.yml` | 執行 Python 語法檢查、文字編碼門檻、repo guard 與單元測試。 |
+| `.github/workflows/reusable-node-ci.yml` | 執行 Node.js 相依安裝、建置／語法檢查與自動化測試。 |
+| `.github/workflows/reusable-link-check.yml` | 掃描 Markdown、JSON 與 HTML 外部連結並驗證即時 HTTP 狀態。 |
 
 ## 快速開始（GitHub Actions）
 
@@ -89,6 +91,17 @@ python tools/init_workflow.py
 | **WebP 批次轉檔工具** | 由 Hub 開啟 | 多核心批次將 PNG／JPG／JPEG 轉為 WebP，支援 `_ori` 原圖保護、版權 EXIF 與覆寫前自動備份。 |
 | **儲存庫安全與原圖檢查工具** | 由 Hub / CLI 開啟 | 掃描誤追蹤備份、`.env`／金鑰、疑似密鑰與大檔，並支援自訂多筆禁用檔名／原圖規則（如 `*_ori.*`、`*_raw.*`、`*.psd`）。 |
 | **共用函式庫（Shared Library）** | 由 Hub / CLI 開啟 | 瀏覽跨專案通用 Python／JS 函式模組，支援單檔／ZIP 下載、動態橋接（`azu_bridge.py`）、`path_map` 落地與跨專案差異更新。 |
+| **工具模板建置器（Tool Scaffolder）** | 由 Hub 開啟 | 在任意專案建立共用基礎執行環境（`tools/_azu_base/`）與輕量自訂工具骨架，附自動版本追蹤。 |
+| **多語系對照工具（i18n Studio）** | 由 Hub 開啟 | 檢視與編輯全工具翻譯對照表與正規規則、即時測試轉換並掃描未翻譯介面字串。 |
+| **SVG 圖示工作台** | 由 Hub / CLI 開啟 | 視覺化瀏覽 `svgs.json` 圖示、追蹤全專案引用、清理未使用 Key，並以 `currentColor` 最佳化 SVG。 |
+| **Meta / OG 與 SEO／PWA 檢查工具** | 由 Hub / CLI 開啟 | 稽核靜態網頁 OG／Twitter／Canonical 標籤、PWA Manifest 與 Service Worker 快取、`robots.txt` AI 防護與 `sitemap.xml`。 |
+| **Workflow 與相依套件稽核工具** | 由 Hub / CLI 開啟 | 稽核 `.github/workflows` Actions（含 Reusable Workflows）與 Python／Node 相依套件並支援一鍵主版本升級。 |
+| **外部連結檢查工具** | 由 Hub / CLI 開啟 | 掃描 Markdown、JSON 與 HTML 外部連結並執行即時 HTTP 狀態檢查，支援單筆重試與報告匯出。 |
+| **Windows 啟動器與 PWA 橋接工具** | 由 Hub / CLI 開啟 | 透過 Windows `csc.exe` 編譯無黑窗原生 `.exe` 啟動器、註冊白名單 `azu://` 協議供 PWA 喚起工具，並批次解除下載驗證。 |
+| **Git 工作台** | 由 Hub / CLI 開啟 | 集中處理 Stash 暫存、分支與已合併清理、Tag 管理、Commit Diff、備份還原、未推送撤銷、安全 Revert 與 `.gitignore` 取消追蹤。 |
+| **發版壓縮包工作台** | 由 Hub / CLI 開啟 | 預覽 `.release_bundle.json` 收錄檔案與體積分布、切換完整／精簡預設、建立 ZIP＋合併 `SHA256SUMS.txt` 與 GitHub Draft Release（`gh` CLI）。 |
+
+> Hub 另內建 GitHub Actions 失敗紀錄一鍵「重跑失敗」（`gh` CLI）與備份管理中心「清理 30 天前舊備份」。
 
 快捷鍵與進階操作請見 [本機工具使用指南（繁體中文）](tools/GUIDE.zh-Hant.md) | [Local Tools Guide (EN)](tools/GUIDE.md)。
 

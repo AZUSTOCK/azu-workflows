@@ -125,6 +125,7 @@
           <div class="azu-row">
             <button type="button" id="copyGitignoreBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 .gitignore 規則</span></button>
             <button type="button" id="writeGitignoreBtn" class="azu-btn small"><span data-svg="save"></span><span>寫入 .gitignore</span></button>
+            <button type="button" id="toggleHookBtn" class="azu-btn small" title="在目標 Git 專案安裝或移除 .githooks/pre-commit"><span data-svg="tag"></span><span id="toggleHookLabel">安裝 Pre-Commit Hook</span></button>
             <button type="button" id="loadRepoCfgBtn" class="azu-btn small" title="從目標專案讀取 .repo_guard.json"><span data-svg="folder"></span><span>讀取專案設定</span></button>
             <button type="button" id="saveRepoCfgBtn" class="azu-btn small" title="儲存為目標專案 .repo_guard.json（本機與 CI 共用）"><span data-svg="save"></span><span>儲存至專案</span></button>
             <button type="button" id="resetPatternsBtn" class="azu-btn small"><span data-svg="undo"></span><span>重設預設</span></button>
@@ -815,6 +816,49 @@ $('copyGitignoreBtn').addEventListener('click', () => {
   copyText(lines.join('\n') + '\n', `已複製 ${active.length} 條 .gitignore 規則`);
 });
 
+let _hookInstalled = false;
+async function refreshHookStatus() {
+  const btn = $('toggleHookBtn');
+  const lbl = $('toggleHookLabel');
+  if (!btn || !lbl) return;
+  const dir = ($('targetDir')?.value || '').trim();
+  if (!dir) { btn.disabled = true; return; }
+  try {
+    const res = await window.azuFetch('/api/repo-guard/hook-status', {
+      method: 'POST', body: { target_dir: dir }, label: false, silent: true, checkOk: false,
+    });
+    if (!res || !res.ok || !res.in_git) {
+      _hookInstalled = false;
+      btn.disabled = true;
+      lbl.textContent = '安裝 Pre-Commit Hook';
+      return;
+    }
+    btn.disabled = false;
+    _hookInstalled = !!res.installed;
+    lbl.textContent = _hookInstalled ? '移除 Pre-Commit Hook' : '安裝 Pre-Commit Hook';
+    btn.classList.toggle('primary', _hookInstalled);
+  } catch (_) {
+    btn.disabled = true;
+  }
+}
+$('toggleHookBtn')?.addEventListener('click', async () => {
+  const dir = ($('targetDir')?.value || '').trim();
+  if (!dir) return;
+  const endpoint = _hookInstalled ? '/api/repo-guard/uninstall-hook' : '/api/repo-guard/install-hook';
+  try {
+    const res = await window.azuFetch(endpoint, {
+      method: 'POST', body: { target_dir: dir }, label: false, silent: true, checkOk: false,
+    });
+    if (!res || !res.ok) { toast((res && res.error) || 'Pre-Commit Hook 操作失敗', true); return; }
+    toast(_hookInstalled ? '已移除 Pre-Commit Hook' : '已安裝 .githooks/pre-commit');
+    await refreshHookStatus();
+  } catch (err) {
+    toast(err.message || 'Pre-Commit Hook 操作失敗', true);
+  }
+});
+$('targetDir')?.addEventListener('change', () => { refreshHookStatus(); });
+setTimeout(refreshHookStatus, 250);
+
 $('writeGitignoreBtn').addEventListener('click', async () => {
   const dir = $('targetDir').value.trim();
   if (!dir) { toast('請先輸入或選擇資料夾路徑', true); return; }
@@ -876,15 +920,7 @@ $('copyGitRmBtn').addEventListener('click', () => {
 
 $('exportJsonBtn').addEventListener('click', () => {
   if (!state.lastReport) return;
-  const blob = new Blob([JSON.stringify(state.lastReport, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'repo_guard_report.json';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  window.azuDownloadFile('repo_guard_report.json', state.lastReport, 'application/json');
   toast('已匯出 repo_guard_report.json');
 });
 

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="azu-base-ui" content="1" />
+  <title>AZUSTOCK · Workflow 與依賴版本稽核器</title>
+</head>
+<body>
+  <div class="azu-page">
+    <div class="azu-card">
+      <div class="azu-row" style="justify-content:space-between;align-items:center;">
+        <div>
+          <h1 style="margin:0;font-size:17px;display:flex;align-items:center;gap:8px;">
+            <span data-svg="github"></span><span>Workflow Action 與依賴版本稽核器</span>
+          </h1>
+          <div style="font-size:12px;color:var(--muted);margin-top:3px;">掃描 <code>.github/workflows/*.yml</code>（區分第三方 Action 與內部 Reusable Workflow）及 <code>pyproject.toml</code> / <code>package.json</code>，支援一鍵升級過舊主版本。</div>
+        </div>
+        <div class="azu-row" style="gap:6px;"><button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="dep-auditor"><span data-svg="book"></span><span>使用說明書</span></button><button type="button" id="copyMdBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 Markdown</span></button><button type="button" id="dlJsonBtn" class="azu-btn small"><span data-svg="download"></span><span>下載 JSON</span></button><button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span>重新掃描</span></button></div>
+      </div>
+      <div class="azu-row" style="margin-top:10px;gap:8px;flex-wrap:wrap;">
+        <select id="repoSel" class="azu-select" style="max-width:260px;"></select>
+        <input id="targetDir" class="azu-input mono" style="flex:1;min-width:220px;" placeholder="輸入專案目錄路徑…" />
+      </div>
+      <div id="statsRow" class="azu-stats" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="azu-card" style="margin-top:12px;">
+      <strong style="font-size:13px;">GitHub Actions <code>uses:</code> 版本稽核</strong>
+      <div class="azu-table-wrap" style="margin-top:8px;">
+        <table class="azu-table">
+          <thead>
+            <tr>
+              <th>Workflow 檔案</th>
+              <th>類型</th>
+              <th>引用目標</th>
+              <th>狀態與建議</th>
+              <th style="text-align:right;">操作</th>
+            </tr>
+          </thead>
+          <tbody id="wfTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="azu-card" style="margin-top:12px;">
+      <strong style="font-size:13px;">專案宣告依賴（Python / Node）</strong>
+      <div class="azu-table-wrap" style="margin-top:8px;">
+        <table class="azu-table">
+          <thead>
+            <tr>
+              <th>來源檔案</th>
+              <th>生態系</th>
+              <th>套件名稱</th>
+              <th>版本規格</th>
+              <th>群組</th>
+            </tr>
+          </thead>
+          <tbody id="pkgTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  const $ = (id) => document.getElementById(id);
+  let _lastDepReport = null;
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function toast(msg, err) { if (window.azuToast) window.azuToast(msg, !!err); }
+  const api = (url, body) => window.azuApiJson(url, body);
+
+  async function runScan() {
+    const target_dir = ($('targetDir').value || '').trim();
+    try {
+      const r = await api('/api/dep-auditor/scan', { target_dir });
+      _lastDepReport = r;
+      const s = r.summary || {};
+      $('statsRow').innerHTML = `
+        <div class="azu-stat"><b>${s.workflow_uses || 0}</b><span>Action 引用數</span></div>
+        <div class="azu-stat"><b>${s.outdated_or_warn || 0}</b><span>可升級／警示</span></div>
+        <div class="azu-stat"><b>${s.reusable_workflows || 0}</b><span>Reusable Workflow</span></div>
+        <div class="azu-stat"><b>${s.packages || 0}</b><span>宣告依賴數</span></div>
+      `;
+      const wfs = r.workflows || [];
+      $('wfTbody').innerHTML = wfs.length ? wfs.map(w => {
+        const cls = w.status === 'ok' ? 'ok' : (w.status === 'info' ? '' : 'warn');
+        const kindLabel = w.kind === 'reusable_workflow' ? 'Reusable' : 'Action';
+        return `<tr>
+          <td class="mono">${esc(w.file)}:${w.line}</td>
+          <td><span class="azu-pill">${kindLabel}</span></td>
+          <td class="mono">${esc(w.raw_ref)}</td>
+          <td><span class="azu-pill ${cls}" style="margin-right:6px;">${esc(w.status)}</span><span>${esc(w.note)}</span></td>
+          <td style="text-align:right;">
+            ${w.upgrade_to ? `<button type="button" class="azu-btn primary small upg-btn" data-file="${esc(w.file)}" data-old="${esc(w.raw_ref)}" data-new="${esc(w.upgrade_to)}">升至 ${esc(w.upgrade_to.split('@')[1])}</button>` : '<span style="color:var(--muted);font-size:11.5px;">-</span>'}
+          </td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:14px;">查無 .github/workflows/*.yml 引用。</td></tr>';
+
+      $('wfTbody').querySelectorAll('.upg-btn').forEach(btn => {
+        btn.onclick = async () => {
+          const msg = `確定將 ${btn.dataset.file} 中的 ${btn.dataset.old} 升級為 ${btn.dataset.new} 嗎？`;
+          if (!(await window.azuConfirm(msg))) return;
+          try {
+            const ur = await api('/api/dep-auditor/upgrade', {
+              target_dir: $('targetDir').value,
+              file: btn.dataset.file,
+              old_ref: btn.dataset.old,
+              new_ref: btn.dataset.new,
+            });
+            toast(`已更新 ${ur.file}（${ur.replaced} 處）`);
+            await runScan();
+          } catch (err) { toast(err.message, true); }
+        };
+      });
+
+      const pkgs = r.packages || [];
+      $('pkgTbody').innerHTML = pkgs.length ? pkgs.map(p => `<tr>
+        <td class="mono">${esc(p.source)}</td>
+        <td><span class="azu-pill">${esc(p.ecosystem)}</span></td>
+        <td class="mono"><b>${esc(p.name)}</b></td>
+        <td class="mono">${esc(p.spec)}</td>
+        <td>${esc(p.group)}</td>
+      </tr>`).join('') : '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:14px;">查無 pyproject.toml / requirements.txt / package.json 宣告依賴（純標準函式庫或靜態專案）。</td></tr>';
+    } catch (err) { toast(err.message || '掃描失敗', true); }
+  }
+
+  $('copyMdBtn').onclick = async () => {
+    const r = _lastDepReport;
+    if (!r) { toast('請先執行掃描', true); return; }
+    const s = r.summary || {};
+    const rows = (r.workflows || []).map(w => `| \`${w.file}:${w.line}\` | \`${w.raw_ref}\` | ${w.status} | ${w.note} |`);
+    const md = [
+      '## Workflow Action 與依賴稽核報告',
+      `- Action 引用：${s.workflow_uses || 0}｜可升級／警示：${s.outdated_or_warn || 0}｜Reusable：${s.reusable_workflows || 0}｜依賴套件：${s.packages || 0}`,
+      ...(rows.length ? ['', '| Workflow | 引用 | 狀態 | 說明 |', '| :--- | :--- | :--- | :--- |', ...rows] : []),
+    ].join('\n');
+    const ok = await window.azuCopyText(md);
+    toast(ok ? '已複製 Markdown 報告' : '無法存取剪貼簿', !ok);
+  };
+  $('dlJsonBtn').onclick = () => {
+    if (!_lastDepReport) { toast('請先執行掃描', true); return; }
+    window.azuDownloadFile('dep_auditor_report.json', _lastDepReport, 'application/json');
+    toast('已下載 JSON 報告');
+  };
+  $('scanBtn').onclick = runScan;
+  window.azuInitRepoTool({ defaultRootUrl: '/api/dep-auditor/default-root', repoSel: 'repoSel', targetInput: 'targetDir', onScan: runScan });
+  </script>
+</body>
+</html>

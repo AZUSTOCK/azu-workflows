@@ -14,6 +14,7 @@ from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parent
 SHELL_HTML_PATH = TOOLS_DIR / "site_preview_shell.html"
+SVGS_JSON_PATH = TOOLS_DIR / "svgs.json"
 
 _BG_LOCK = threading.Lock()
 _BG_PREVIEW: dict[str, object] = {"server": None, "thread": None, "root": "", "url": ""}
@@ -56,7 +57,12 @@ class SitePreviewHandler(SimpleHTTPRequestHandler):
     def _serve_preview_shell(self) -> bool:
         if not SHELL_HTML_PATH.is_file():
             return False
-        html = SHELL_HTML_PATH.read_text(encoding="utf-8").replace("__SITE_ENTRY__", self._resolve_site_entry())
+        svgs_raw = SVGS_JSON_PATH.read_text(encoding="utf-8").replace("</", "<\\/") if SVGS_JSON_PATH.is_file() else "{}"
+        html = (
+            SHELL_HTML_PATH.read_text(encoding="utf-8")
+            .replace("__SITE_ENTRY__", self._resolve_site_entry())
+            .replace("__AZU_SVGS__", svgs_raw)
+        )
         body = html.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")

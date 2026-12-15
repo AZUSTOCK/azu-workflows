@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="azu-base-ui" content="1" />
+  <title>AZUSTOCK · Windows 啟動器打包與 PWA 橋接工具</title>
+  <style>
+    .lb-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+    .lb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; margin-top: 12px; }
+    .lb-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+    .lb-field label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .lb-code { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; font-family: var(--font-mono); font-size: 11.5px; white-space: pre-wrap; word-break: break-all; max-height: 300px; overflow: auto; }
+    .lb-preset-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    .lb-preset-row:last-child { border-bottom: none; }
+    .lb-panel { display: none; }
+    .lb-panel.active { display: block; }
+  </style>
+</head>
+<body>
+  <div class="azu-page">
+    <div class="azu-card">
+      <div class="azu-row" style="justify-content:space-between;align-items:center;">
+        <div>
+          <h1 style="margin:0;font-size:17px;display:flex;align-items:center;gap:8px;">
+            <span data-svg="monitor"></span><span>Windows 啟動器打包與 PWA 橋接工具</span>
+          </h1>
+          <div style="font-size:12px;color:var(--muted);margin-top:3px;">使用 Windows 內建 <code>csc.exe</code> 將 <code>.bat</code> / <code>.py</code> 編譯為無黑窗輕量原生 <code>.exe</code>、註冊 <code>azu://</code> 供 PWA 一鍵喚起本機工具，並批次解除下載驗證（<code>Zone.Identifier</code>）。</div>
+        </div>
+        <div class="azu-row" style="gap:6px;">
+          <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="launcher-builder"><span data-svg="book"></span><span>使用說明書</span></button><button type="button" id="unblockBtn" class="azu-btn small"><span data-svg="check"></span><span>解除下載驗證 (Unblock)</span></button>
+          <button type="button" id="refreshBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span>重新偵測環境</span></button>
+        </div>
+      </div>
+      <div class="azu-row" style="margin-top:10px;gap:8px;flex-wrap:wrap;">
+        <select id="repoSel" class="azu-select" style="max-width:260px;"></select>
+        <input id="targetDir" class="azu-input mono" style="flex:1;min-width:220px;" placeholder="輸入專案根目錄路徑…" />
+      </div>
+      <div id="statsRow" class="azu-stats" style="margin-top:10px;"></div>
+      <div class="lb-tabs">
+        <button type="button" class="azu-btn small primary" data-tab="exe"><span data-svg="save"></span><span>原生 .exe 打包</span></button>
+        <button type="button" class="azu-btn small" data-tab="pwa"><span data-svg="externalLink"></span><span>PWA 協定橋接 (azu://)</span></button>
+        <button type="button" class="azu-btn small" data-tab="shortcut"><span data-svg="folder"></span><span>桌面捷徑 (.lnk) 與 Unblock</span></button>
+      </div>
+    </div>
+
+    <div id="panel-exe" class="lb-panel active">
+      <div class="lb-grid">
+        <div class="azu-card">
+          <h2 style="margin:0 0 10px;font-size:14px;">編譯輕量原生 Windows 啟動器（~10 KB）</h2>
+          <div class="lb-field">
+            <label for="presetSel">快速套用內建工具 / 偵測到的 .bat</label>
+            <select id="presetSel" class="azu-select"></select>
+          </div>
+          <div class="lb-field">
+            <label for="appName">輸出執行檔名稱（不含 .exe）</label>
+            <input id="appName" class="azu-input mono" value="AzuHub" placeholder="例如 AzuHub" />
+          </div>
+          <div class="lb-field">
+            <label for="targetPath">目標腳本（.bat / .py 完整路徑）</label>
+            <input id="targetPath" class="azu-input mono" placeholder="例如 D:\azu-workflows\tools\project_hub.py" />
+          </div>
+          <div class="azu-row" style="gap:8px;">
+            <div class="lb-field" style="flex:1;">
+              <label for="modeSel">啟動模式</label>
+              <select id="modeSel" class="azu-select">
+                <option value="auto">自動偵測（依副檔名）</option>
+                <option value="python">Python（pythonw / python）</option>
+                <option value="bat">批次檔（cmd /c）</option>
+                <option value="command">自訂執行檔</option>
+              </select>
+            </div>
+            <div class="lb-field" style="flex:1;">
+              <label for="extraArgs">額外參數（選填）</label>
+              <input id="extraArgs" class="azu-input mono" placeholder="例如 --serve" />
+            </div>
+          </div>
+          <div class="lb-field">
+            <label for="outputDir">輸出資料夾</label>
+            <input id="outputDir" class="azu-input mono" placeholder="預設為 <專案>/dist/launchers" />
+          </div>
+          <div class="lb-field">
+            <label for="iconPath">自訂 .ico 圖示路徑（選填）</label>
+            <input id="iconPath" class="azu-input mono" placeholder="例如 assets/favicon.ico" />
+          </div>
+          <div class="azu-row" style="gap:14px;margin-bottom:10px;">
+            <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;">
+              <input id="hideConsoleChk" type="checkbox" checked /><span>無黑窗靜默啟動（WinExe）</span>
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;">
+              <input id="keepSourceChk" type="checkbox" /><span>保留產生的 .cs 原始碼</span>
+            </label>
+          </div>
+          <div class="azu-row" style="gap:6px;">
+            <button type="button" id="buildExeBtn" class="azu-btn primary small"><span data-svg="save"></span><span>立即編譯 .exe</span></button>
+            <button type="button" id="previewCsBtn" class="azu-btn small"><span data-svg="doc"></span><span>預覽 C# 原始碼</span></button>
+          </div>
+          <div id="buildResult" style="margin-top:10px;font-size:12px;"></div>
+        </div>
+
+        <div class="azu-card">
+          <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <strong style="font-size:13px;">C# 啟動器原始碼預覽</strong>
+            <button type="button" id="copyCsBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製原始碼</span></button>
+          </div>
+          <div id="csPreview" class="lb-code">點擊左側「預覽 C# 原始碼」或「立即編譯 .exe」即可檢視產生的極簡 WinExe 原始碼。</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="panel-pwa" class="lb-panel">
+      <div class="lb-grid">
+        <div class="azu-card">
+          <h2 style="margin:0 0 8px;font-size:14px;">自訂 URL 協定註冊（免系統管理員）</h2>
+          <p style="font-size:12px;color:var(--muted);margin:0 0 10px;">將 <code>azu://</code> 寫入目前使用者的 <code>HKCU\Software\Classes\azu</code>，讓 PWA 或網頁點擊連結即可直接無黑窗喚起本機工具（僅允許白名單內的工具，不會執行任意指令）。</p>
+          <div id="protoStatus" style="font-size:12px;margin-bottom:10px;"></div>
+          <div class="azu-row" style="gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+            <button type="button" id="regProtoBtn" class="azu-btn primary small"><span data-svg="check"></span><span>一鍵註冊 azu://</span></button>
+            <button type="button" id="unregProtoBtn" class="azu-btn small"><span data-svg="trash"></span><span>解除註冊</span></button>
+            <button type="button" id="dlRegBtn" class="azu-btn small"><span data-svg="download"></span><span>下載 .reg 檔</span></button>
+          </div>
+          <strong style="font-size:12.5px;">可用協定路由清單</strong>
+          <div id="presetLinks" style="margin-top:6px;border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden;"></div>
+        </div>
+
+        <div class="azu-card">
+          <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <strong style="font-size:13px;">PWA 端呼叫範例（HTML / JS）</strong>
+            <button type="button" id="copyPwaBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製程式碼</span></button>
+          </div>
+          <div id="pwaSnippet" class="lb-code"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="panel-shortcut" class="lb-panel">
+      <div class="lb-grid">
+        <div class="azu-card">
+          <h2 style="margin:0 0 10px;font-size:14px;">建立靜默桌面 / 開始功能表捷徑（.lnk）</h2>
+          <div class="lb-field">
+            <label for="scPresetSel">選擇要建立捷徑的工具</label>
+            <select id="scPresetSel" class="azu-select"></select>
+          </div>
+          <div class="lb-field">
+            <label for="scName">捷徑名稱</label>
+            <input id="scName" class="azu-input" value="AZUSTOCK Project Hub" />
+          </div>
+          <div class="lb-field">
+            <label for="scLocation">建立位置</label>
+            <select id="scLocation" class="azu-select">
+              <option value="desktop">桌面（Desktop）</option>
+              <option value="start_menu">開始功能表（Start Menu）</option>
+            </select>
+          </div>
+          <button type="button" id="createScBtn" class="azu-btn primary small"><span data-svg="plus"></span><span>建立 .lnk 捷徑</span></button>
+          <div id="scResult" style="margin-top:10px;font-size:12px;"></div>
+        </div>
+
+        <div class="azu-card">
+          <h2 style="margin:0 0 8px;font-size:14px;">Mark-of-the-Web（下載驗證標記）檢查</h2>
+          <p style="font-size:12px;color:var(--muted);margin:0 0 8px;">從網路下載的壓縮包解壓後會附帶 <code>Zone.Identifier</code>，導致每次執行 <code>.bat</code> 跳出安全性確認。可在此批次解除。</p>
+          <div id="blockedList" style="font-size:12px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => window.azuEsc ? window.azuEsc(s) : String(s == null ? '' : s);
+  const toast = (msg, err) => { if (window.azuToast) window.azuToast(msg, !!err); };
+  const api = (url, body) => window.azuApiJson(url, body);
+  const state = { env: null, lastCs: '' };
+
+  function switchTab(tab) {
+    document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('primary', b.dataset.tab === tab));
+    document.querySelectorAll('.lb-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + tab));
+  }
+
+  function applyPreset(val) {
+    if (!state.env) return;
+    const root = state.env.target_dir || '';
+    const sep = root.includes('\\') ? '\\' : '/';
+    if (val.startsWith('preset:')) {
+      const id = val.slice(7);
+      const p = (state.env.presets || []).find(x => x.id === id);
+      if (!p) return;
+      $('appName').value = p.name;
+      $('targetPath').value = root + sep + p.script.replace(/\//g, sep);
+      $('modeSel').value = 'python';
+      $('extraArgs').value = (p.args || []).join(' ');
+      $('hideConsoleChk').checked = p.hide_console !== false;
+    } else if (val.startsWith('bat:')) {
+      const rel = val.slice(4);
+      const stem = rel.split('/').pop().replace(/\.(bat|cmd)$/i, '');
+      $('appName').value = stem;
+      $('targetPath').value = root + sep + rel.replace(/\//g, sep);
+      $('modeSel').value = 'bat';
+      $('extraArgs').value = '';
+    }
+    if (!$('outputDir').value.trim()) {
+      $('outputDir').value = root + sep + 'dist' + sep + 'launchers';
+    }
+  }
+
+  function renderEnv(env) {
+    state.env = env;
+    const s = env.summary || {};
+    const pr = env.protocol || {};
+    $('statsRow').innerHTML = `
+      <div class="azu-stat"><b>${esc(env.platform)}</b><span>執行平台</span></div>
+      <div class="azu-stat"><b>${s.csc_available ? '可用' : '匯出模式'}</b><span>內建 csc.exe</span></div>
+      <div class="azu-stat"><b>${s.protocol_registered ? '已註冊' : '未註冊'}</b><span>azu:// 協定</span></div>
+      <div class="azu-stat"><b>${s.bat_count || 0}</b><span>偵測 .bat 數</span></div>
+      <div class="azu-stat"><b>${s.blocked_count || 0}</b><span>帶驗證標記檔</span></div>
+    `;
+
+    const opts = ['<option value="">-- 選擇內建工具或 .bat 快速帶入 --</option>'];
+    (env.presets || []).forEach(p => {
+      opts.push(`<option value="preset:${esc(p.id)}">[工具] ${esc(p.name)} (${esc(p.script)})</option>`);
+    });
+    (env.bat_files || []).forEach(b => {
+      opts.push(`<option value="bat:${esc(b)}">[BAT] ${esc(b)}</option>`);
+    });
+    $('presetSel').innerHTML = opts.join('');
+    $('scPresetSel').innerHTML = (env.presets || []).map(p => `<option value="${esc(p.id)}">${esc(p.title)} (${esc(p.script)})</option>`).join('');
+
+    if (!$('targetPath').value.trim() && (env.presets || []).length) {
+      applyPreset('preset:hub');
+    }
+
+    $('protoStatus').innerHTML = pr.registered
+      ? `<span class="azu-pill ok">已註冊 azu://</span> <code style="margin-left:6px;">${esc(pr.command || '')}</code>`
+      : `<span class="azu-pill warn">尚未註冊 azu://</span> ${env.is_windows ? '點擊下方按鈕即可免管理員權限寫入 HKCU。' : '目前非 Windows 環境，可先下載 .reg 檔到 Windows 匯入。'}`;
+
+    $('presetLinks').innerHTML = (env.presets || []).map(p => `
+      <div class="lb-preset-row">
+        <div>
+          <div style="font-weight:700;font-size:12.5px;">${esc(p.title)}</div>
+          <div class="mono" style="font-size:11.5px;color:var(--muted);">${esc(p.protocol_url)}</div>
+        </div>
+        <button type="button" class="azu-btn small" data-copy-url="${esc(p.protocol_url)}"><span data-svg="copy"></span><span>複製</span></button>
+      </div>
+    `).join('');
+    $('presetLinks').querySelectorAll('[data-copy-url]').forEach(btn => {
+      btn.onclick = async () => {
+        const ok = await window.azuCopyText(btn.dataset.copyUrl);
+        toast(ok ? ('已複製 ' + btn.dataset.copyUrl) : '無法存取剪貼簿', !ok);
+      };
+    });
+    $('pwaSnippet').textContent = pr.pwa_snippet || '';
+
+    const blocked = env.blocked_files || [];
+    $('blockedList').innerHTML = blocked.length
+      ? `<div style="color:var(--warn);margin-bottom:6px;">偵測到 ${blocked.length} 個檔案帶有下載驗證標記：</div><ul style="margin:0;padding-left:18px;">${blocked.map(f => `<li class="mono">${esc(f)}</li>`).join('')}</ul>`
+      : `<div style="color:var(--ok);">目前未偵測到帶有 Zone.Identifier 下載驗證標記的腳本檔。</div>`;
+  }
+
+  async function inspectEnv() {
+    try {
+      const res = await api('/api/launcher/inspect', { target_dir: ($('targetDir').value || '').trim() });
+      renderEnv(res);
+    } catch (err) { toast(err.message || '偵測失敗', true); }
+  }
+
+  async function previewCs() {
+    try {
+      const res = await api('/api/launcher/preview-cs', {
+        target_path: $('targetPath').value.trim(),
+        mode: $('modeSel').value,
+        extra_args: $('extraArgs').value.trim(),
+        working_dir: $('targetDir').value.trim(),
+        hide_console: $('hideConsoleChk').checked,
+      });
+      state.lastCs = res.cs_source || '';
+      $('csPreview').textContent = state.lastCs;
+      toast('已產生 C# 原始碼預覽');
+    } catch (err) { toast(err.message || '預覽失敗', true); }
+  }
+
+  async function buildExe() {
+    try {
+      const res = await api('/api/launcher/build-exe', {
+        target_dir: $('targetDir').value.trim(),
+        output_dir: $('outputDir').value.trim(),
+        app_name: $('appName').value.trim(),
+        target_path: $('targetPath').value.trim(),
+        mode: $('modeSel').value,
+        extra_args: $('extraArgs').value.trim(),
+        working_dir: $('targetDir').value.trim(),
+        icon_path: $('iconPath').value.trim(),
+        hide_console: $('hideConsoleChk').checked,
+        keep_source: $('keepSourceChk').checked,
+      });
+      if (res.compiled) {
+        $('buildResult').innerHTML = `<span class="azu-pill ok">編譯成功</span> <code class="mono">${esc(res.exe_path)}</code>（${res.size_bytes} bytes）`;
+        toast('已編譯原生 .exe 啟動器');
+      } else {
+        $('buildResult').innerHTML = `<span class="azu-pill warn">已匯出建置套件</span> <code>${esc(res.cs_path)}</code><div style="margin-top:4px;color:var(--muted);">${esc(res.note || '')}</div>`;
+        toast('已匯出 .cs 與編譯腳本');
+      }
+      await previewCs();
+    } catch (err) { toast(err.message || '編譯失敗', true); }
+  }
+
+  document.querySelectorAll('[data-tab]').forEach(btn => { btn.onclick = () => switchTab(btn.dataset.tab); });
+  $('presetSel').onchange = (e) => applyPreset(e.target.value);
+  $('refreshBtn').onclick = inspectEnv;
+  $('previewCsBtn').onclick = previewCs;
+  $('buildExeBtn').onclick = buildExe;
+  $('copyCsBtn').onclick = async () => {
+    if (!state.lastCs) { toast('尚未產生原始碼', true); return; }
+    const ok = await window.azuCopyText(state.lastCs);
+    toast(ok ? '已複製 C# 原始碼' : '無法存取剪貼簿', !ok);
+  };
+  $('copyPwaBtn').onclick = async () => {
+    const txt = $('pwaSnippet').textContent || '';
+    if (!txt) return;
+    const ok = await window.azuCopyText(txt);
+    toast(ok ? '已複製 PWA 橋接程式碼' : '無法存取剪貼簿', !ok);
+  };
+  $('regProtoBtn').onclick = async () => {
+    try { await api('/api/launcher/register-protocol', { scheme: 'azu' }); toast('已註冊 azu:// 協定'); await inspectEnv(); }
+    catch (err) { toast(err.message || '註冊失敗', true); }
+  };
+  $('unregProtoBtn').onclick = async () => {
+    try { await api('/api/launcher/unregister-protocol', { scheme: 'azu' }); toast('已解除 azu:// 協定'); await inspectEnv(); }
+    catch (err) { toast(err.message || '解除失敗', true); }
+  };
+  $('dlRegBtn').onclick = async () => {
+    try {
+      const r = await api('/api/launcher/export-reg', { scheme: 'azu' });
+      window.azuDownloadFile('register_azu_protocol.reg', r.reg_content, 'text/plain;charset=utf-8');
+      toast('已下載 register_azu_protocol.reg');
+    } catch (err) { toast(err.message || '匯出失敗', true); }
+  };
+  $('unblockBtn').onclick = async () => {
+    try {
+      const r = await api('/api/launcher/unblock', { target_dir: $('targetDir').value.trim() });
+      toast(r.note || `已解除 ${r.unblocked_count || 0} 個檔案的下載驗證標記`);
+      await inspectEnv();
+    } catch (err) { toast(err.message || '解除失敗', true); }
+  };
+  $('createScBtn').onclick = async () => {
+    const id = $('scPresetSel').value;
+    const p = (state.env && state.env.presets || []).find(x => x.id === id);
+    if (!p) return;
+    const root = state.env.target_dir || '';
+    const sep = root.includes('\\') ? '\\' : '/';
+    const scriptPath = root + sep + p.script.replace(/\//g, sep);
+    const args = `"${scriptPath}"` + ((p.args || []).length ? ' ' + p.args.join(' ') : '');
+    try {
+      const r = await api('/api/launcher/create-shortcut', {
+        shortcut_name: $('scName').value.trim() || p.title,
+        target_path: state.env.pythonw_exe || state.env.python_exe,
+        arguments: args,
+        working_dir: root,
+        icon_path: $('iconPath').value.trim(),
+        location: $('scLocation').value,
+      });
+      $('scResult').innerHTML = `<span class="azu-pill ok">已建立</span> <code>${esc(r.shortcut_path)}</code>`;
+      toast('已建立桌面捷徑');
+    } catch (err) { toast(err.message || '建立捷徑失敗', true); }
+  };
+
+  window.azuInitRepoTool({ defaultRootUrl: '/api/launcher/default-root', repoSel: 'repoSel', targetInput: 'targetDir', onScan: inspectEnv });
+  </script>
+</body>
+</html>

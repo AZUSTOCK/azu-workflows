@@ -80,6 +80,35 @@ This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embe
 - Supports custom `path_map` mappings, local-modification detection, `orphaned_files` warnings with backup-first cleanup (`.azu-backups/shared_lib_*`), and batch sync that preserves per-repo `packs` while skipping pure `bridge` repos.
 - CLI / GUI: `python -m tools.shared_lib [catalog | download <ids> -o <out> | inspect <dir> | sync <dir> [--dry-run] [--remove-orphans]]`.
 
+### Tool Scaffolder (`/tool-scaffolder`)
+- Generate a shared base runtime (`tools/_azu_base/`) and minimal custom tool scaffold in any target repository with automatic version tracking.
+
+### i18n Studio (`/i18n-studio`)
+- Inspect and edit `tools/i18n_packs.json` translation dictionaries and regex rules, test live conversions, and scan all HTML/JS tools for untranslated phrases.
+
+### SVG Icon Studio (`/svg-studio`)
+- Visually browse `tools/svgs.json`, trace icon references across files, remove unused keys, and optimize SVG markup with `currentColor`.
+
+### Meta / OG & SEO Inspector (`/seo-inspector`)
+- Audit static HTML Open Graph / Twitter / Canonical tags, PWA Manifest & Service Worker caches, `robots.txt` AI crawler guards, and `sitemap.xml`.
+
+### Workflow & Dependency Auditor (`/dep-auditor`)
+- Audit `.github/workflows` GitHub Actions versions (including reusable workflows) and Python/Node dependencies with one-click upgrades.
+
+### External Link Checker (`/link-checker`)
+- Scan Markdown, JSON, and HTML external URLs with live HTTP status checks, single-link retry, and report export.
+
+### Windows Launcher & PWA Bridge (`/launcher-builder`)
+- Compile lightweight native `.exe` launchers via Windows `csc.exe`, register the allowlisted `azu://` protocol for PWA launching, create Desktop/Start Menu shortcuts, and run `Unblock-File`.
+
+### Git Workbench (`/git-workbench`)
+- Manage Git stashes, branches (with safe merged-branch cleanup), annotated tags (create/push/delete), commit history diffs, backup-protected file discard (`.azu-backups/git_discard/`), unpushed soft undo, safe revert, and `.gitignore` untrack.
+
+### Release Bundle Studio (`/release-bundle`)
+- Visually configure `.release_bundle.json`, switch Full/Slim variant presets, inspect folder size breakdowns, build ZIP + merged `SHA256SUMS.txt`, and create GitHub Draft Releases via `gh` CLI.
+
+> **Hub Operations**: AzuWorkflows Hub also supports one-click **Rerun Failed** on failed GitHub Actions runs (`gh` CLI) and **Prune Backups >30d** in the Backup Manager.
+
 ## 5. Workflow Extensions & Release Bundle Controls
 
 - **Release Assets & `.gitattributes` Control** (`init_workflow` Step 3 -> *Release Assets & .gitattributes Bundle Control*):

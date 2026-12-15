@@ -11,9 +11,11 @@ import zipfile
 from pathlib import Path
 
 try:
+    from tools import tool_runtime as _tr
     from tools.build_cache import sha256_file
     from tools.tool_runtime import iter_repo_files as _rt_iter_repo_files, list_git_tracked_files, split_list_tokens
 except ImportError:
+    import tool_runtime as _tr
     from build_cache import sha256_file
     from tool_runtime import iter_repo_files as _rt_iter_repo_files, list_git_tracked_files, split_list_tokens
 
@@ -261,6 +263,55 @@ def _match_compiled_rule(
     return ""
 
 
+def _resolve_rule_tree_inputs(
+    root: Path,
+    eff_mode: str,
+    managed_rules: str | list[str] | tuple[str, ...] | None,
+    include_paths: str | list[str] | tuple[str, ...] | None,
+):
+    """Resolve (managed, manual, inc_matcher) for preview_repo_rule_tree."""
+    if eff_mode == "gitattributes":
+        managed = normalize_export_ignore_entries(managed_rules)
+        ga_p = root / ".gitattributes"
+        parsed = parse_gitattributes_export_ignore(ga_p.read_text(encoding="utf-8", errors="ignore")) if ga_p.is_file() else {"manual_entries": []}
+        managed_set = set(managed)
+        return managed, [p for p in parsed.get("manual_entries", []) if p not in managed_set], None
+    if eff_mode == "bundle":
+        managed = normalize_pattern_list(managed_rules)
+        inc_list = normalize_pattern_list(include_paths)
+        return managed, [], (_build_include_matcher(inc_list) if inc_list else None)
+    managed = normalize_gitignore_entries(managed_rules)
+    gi_p = root / ".gitignore"
+    parsed = parse_gitignore_entries(gi_p.read_text(encoding="utf-8", errors="ignore")) if gi_p.is_file() else {"manual_entries": []}
+    managed_set = set(managed)
+    return managed, [p for p in parsed.get("manual_entries", []) if p not in managed_set], None
+
+
+def _scan_dir_entries(cur_dir: str, skip_dirs: set[str]) -> list[tuple]:
+    """Scan and sort directory entries (dirs first, case-insensitive) while skipping excluded folders."""
+    raw_entries: list[tuple] = []
+    try:
+        with os.scandir(cur_dir) as it:
+            for de in it:
+                try:
+                    d_flag = de.is_dir(follow_symlinks=False)
+                except OSError:
+                    d_flag = False
+                if d_flag and de.name in skip_dirs:
+                    continue
+                f_size = 0
+                if not d_flag:
+                    try:
+                        f_size = de.stat(follow_symlinks=False).st_size
+                    except OSError:
+                        f_size = 0
+                raw_entries.append((not d_flag, de.name.lower(), de.name, de.path, d_flag, f_size))
+    except OSError:
+        return []
+    raw_entries.sort()
+    return raw_entries
+
+
 def preview_repo_rule_tree(
     repo_root: Path | str,
     *,
@@ -274,28 +325,8 @@ def preview_repo_rule_tree(
     raw_mode = str(mode or "").strip().lower()
     eff_mode = raw_mode if raw_mode in ("gitignore", "gitattributes", "bundle") else "gitignore"
     skip_dirs = {".git", "node_modules", ".venv", "venv", ".gh-pages-temp"}
-    inc_matcher = None
+    managed, manual, inc_matcher = _resolve_rule_tree_inputs(root, eff_mode, managed_rules, include_paths)
 
-    if eff_mode == "gitattributes":
-        managed = normalize_export_ignore_entries(managed_rules)
-        ga_p = root / ".gitattributes"
-        parsed = parse_gitattributes_export_ignore(ga_p.read_text(encoding="utf-8", errors="ignore")) if ga_p.is_file() else {"manual_entries": [], "all_entries": [], "managed": False}
-        managed_set = set(managed)
-        manual = [p for p in parsed.get("manual_entries", []) if p not in managed_set]
-    elif eff_mode == "bundle":
-        managed = normalize_pattern_list(managed_rules)
-        manual = []
-        inc_list = normalize_pattern_list(include_paths)
-        if inc_list:
-            inc_matcher = _build_include_matcher(inc_list)
-    else:
-        managed = normalize_gitignore_entries(managed_rules)
-        gi_p = root / ".gitignore"
-        parsed = parse_gitignore_entries(gi_p.read_text(encoding="utf-8", errors="ignore")) if gi_p.is_file() else {"manual_entries": [], "all_entries": [], "managed": False}
-        managed_set = set(managed)
-        manual = [p for p in parsed.get("manual_entries", []) if p not in managed_set]
-
-    # Evaluate manual rules first, then managed rules (reverse scan = early exit, supporting !negation)
     compiled_rules = _compile_rule_entries(manual, "manual") + _compile_rule_entries(managed, "managed")
     has_negation = any(neg for _, _, neg, _, _ in compiled_rules)
     rev_rules = list(reversed(compiled_rules))
@@ -323,30 +354,10 @@ def preview_repo_rule_tree(
         return {"ignored": False, "kind": "", "direct": False, "rule": ""}
 
     tree: list[dict] = []
-    # Queue tuples: (dir_path_str, rel_prefix, depth, target_list, parent_eval)
     queue: deque[tuple[str, str, int, list[dict], dict | None]] = deque([(str(root), "", 0, tree, None)])
     while queue:
         cur_dir, rel_prefix, depth, target_list, parent_ev = queue.popleft()
-        try:
-            with os.scandir(cur_dir) as it:
-                raw_entries = []
-                for de in it:
-                    try:
-                        d_flag = de.is_dir(follow_symlinks=False)
-                    except OSError:
-                        d_flag = False
-                    if d_flag and de.name in skip_dirs:
-                        continue
-                    f_size = 0
-                    if not d_flag:
-                        try:
-                            f_size = de.stat(follow_symlinks=False).st_size
-                        except OSError:
-                            f_size = 0
-                    raw_entries.append((not d_flag, de.name.lower(), de.name, de.path, d_flag, f_size))
-        except OSError:
-            continue
-        raw_entries.sort()
+        raw_entries = _scan_dir_entries(cur_dir, skip_dirs)
         for _, _, name, full_path, is_dir, f_size in raw_entries:
             if node_count >= max_nodes:
                 truncated = True
@@ -749,7 +760,10 @@ def build_generic_release_bundle(
     sha_path_str = ""
     if want_sha:
         sha_path = zip_path.parent / "SHA256SUMS.txt"
-        write_sha256sums([zip_path], sha_path)
+        targets = sorted(zip_path.parent.glob("*.zip")) if (sha256 == "all") else [zip_path]
+        if zip_path not in targets:
+            targets.append(zip_path)
+        write_sha256sums(targets, sha_path)
         sha_path_str = str(sha_path)
 
     return {
@@ -759,3 +773,178 @@ def build_generic_release_bundle(
         "size_bytes": zip_path.stat().st_size,
         "sha256_path": sha_path_str,
     }
+
+
+RELEASE_BUNDLE_HTML = Path(__file__).resolve().parent / "release_bundle_studio.html"
+
+
+def load_repo_bundle_config(repo_root: Path) -> tuple[dict, bool]:
+    """Load .release_bundle.json from repo_root if present, returning (config, exists)."""
+    cfg_path = Path(repo_root).resolve() / ".release_bundle.json"
+    if not cfg_path.is_file():
+        return normalize_bundle_config({}), False
+    try:
+        raw = json.loads(cfg_path.read_text(encoding="utf-8"))
+        return normalize_bundle_config(raw if isinstance(raw, dict) else {}), True
+    except Exception:
+        return normalize_bundle_config({}), False
+
+
+def save_repo_bundle_config(repo_root: str | Path, config: dict) -> dict:
+    """Persist normalized .release_bundle.json atomically in repo_root."""
+    root = Path(repo_root).expanduser().resolve()
+    if not root.is_dir():
+        return {"ok": False, "error": f"Target directory does not exist: {root}"}
+    cfg = normalize_bundle_config(config)
+    cfg_path = root / ".release_bundle.json"
+    _tr.atomic_write_text(cfg_path, render_bundle_config_json(cfg))
+    return {"ok": True, "path": str(cfg_path), "config": cfg}
+
+
+def preview_release_bundle(
+    repo_root: str | Path,
+    *,
+    config: dict | None = None,
+    version_tag: str = "",
+    sample_limit: int = 200,
+) -> dict:
+    """Preview included/excluded files, folder size breakdown, and resolved zip name."""
+    root = Path(repo_root).expanduser().resolve()
+    if not root.is_dir():
+        return {"ok": False, "error": f"Target directory does not exist: {root}"}
+    disk_cfg, cfg_exists = load_repo_bundle_config(root)
+    cfg = normalize_bundle_config(config) if isinstance(config, dict) else disk_cfg
+    included, excluded, truncated = collect_bundle_files(root, cfg, max_scan=50000)
+
+    total_bytes = 0
+    folder_stats: dict[str, list[int]] = {}
+    sized_files: list[tuple[int, str]] = []
+    for rel in included:
+        fp = root / rel
+        try:
+            sz = fp.stat().st_size if fp.is_file() else 0
+        except OSError:
+            sz = 0
+        total_bytes += sz
+        top = rel.split("/", 1)[0] if "/" in rel else "(root)"
+        bucket = folder_stats.setdefault(top, [0, 0])
+        bucket[0] += 1
+        bucket[1] += sz
+        sized_files.append((sz, rel))
+
+    folder_breakdown = [
+        {"folder": k, "files": v[0], "bytes": v[1]}
+        for k, v in sorted(folder_stats.items(), key=lambda kv: (-kv[1][1], kv[0]))
+    ]
+    sized_files.sort(key=lambda t: (-t[0], t[1]))
+    largest = [{"path": p, "bytes": sz} for sz, p in sized_files[:15]]
+    zip_name = resolve_bundle_zip_name(cfg["zip_name"], root.name, version_tag or "v0.0.0")
+    return {
+        "ok": True,
+        "target_dir": str(root),
+        "repo_name": root.name,
+        "config": cfg,
+        "config_exists": cfg_exists,
+        "zip_name": zip_name,
+        "included_count": len(included),
+        "excluded_count": len(excluded),
+        "total_bytes": total_bytes,
+        "truncated": truncated,
+        "folder_breakdown": folder_breakdown[:40],
+        "largest_files": largest,
+        "included_sample": included[:sample_limit],
+        "excluded_sample": excluded[:sample_limit],
+    }
+
+
+def _resolve_safe_out_dir(root: Path, raw_out: str) -> Path:
+    text = str(raw_out or "dist").strip() or "dist"
+    cand = Path(text).expanduser()
+    return (cand if cand.is_absolute() else (root / cand)).resolve()
+
+
+def handle_release_bundle_post(
+    handler,
+    req_path: str,
+    body: dict,
+    *,
+    default_root: Path,
+) -> bool:
+    """Handle /api/release-bundle/* POST requests for standalone or Hub mounting."""
+    if not req_path.startswith("/api/release-bundle/"):
+        return False
+    target = str(body.get("target_dir") or default_root).strip() or str(default_root)
+    if req_path == "/api/release-bundle/preview":
+        cfg = body.get("config") if isinstance(body.get("config"), dict) else None
+        res = preview_release_bundle(
+            target, config=cfg, version_tag=str(body.get("version_tag") or ""),
+        )
+        _tr.send_json(handler, res, status=200 if res.get("ok") else 400)
+        return True
+    if req_path == "/api/release-bundle/save-config":
+        cfg = body.get("config") if isinstance(body.get("config"), dict) else {}
+        res = save_repo_bundle_config(target, cfg)
+        _tr.send_json(handler, res, status=200 if res.get("ok") else 400)
+        return True
+    if req_path == "/api/release-bundle/build":
+        root = Path(target).expanduser().resolve()
+        if not root.is_dir():
+            _tr.send_json(handler, {"ok": False, "error": f"Target directory does not exist: {root}"}, status=400)
+            return True
+        cfg = body.get("config") if isinstance(body.get("config"), dict) else load_repo_bundle_config(root)[0]
+        out_dir = _resolve_safe_out_dir(root, str(body.get("out_dir") or "dist"))
+        sha_mode = "all" if body.get("merge_sha256") else None
+        res = build_generic_release_bundle(
+            root, cfg, out_dir, version_tag=str(body.get("version_tag") or ""), sha256=sha_mode,
+        )
+        res["ok"] = True
+        _tr.send_json(handler, res)
+        return True
+    if req_path == "/api/release-bundle/draft-release":
+        try:
+            from tools import git_workbench as _gw
+        except ImportError:
+            import git_workbench as _gw
+        res = _gw.gh_create_draft_release(
+            target,
+            str(body.get("tag") or ""),
+            title=str(body.get("title") or ""),
+            notes=str(body.get("notes") or ""),
+            files=body.get("files") if isinstance(body.get("files"), list) else [],
+        )
+        _tr.send_json(handler, res, status=200 if res.get("ok") else 400)
+        return True
+    return False
+
+
+def create_handler(default_root: Path):
+    return _tr.make_tool_handler(
+        default_root=default_root,
+        html_path=RELEASE_BUNDLE_HTML,
+        default_root_path="/api/release-bundle/default-root",
+        extra_html_paths=("/release-bundle",),
+        on_post_direct=lambda h, p, b: handle_release_bundle_post(h, p, b, default_root=default_root),
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    return _tr.run_audit_tool_cli(
+        argv,
+        description="Release Bundle Studio & ZIP packager.",
+        label="Release Bundle Studio",
+        default_root=Path(__file__).resolve().parent.parent,
+        scan_fn=preview_release_bundle,
+        format_summary=lambda rep: (
+            f"Release Bundle ({rep.get('zip_name') or '-'}): "
+            f"included={rep.get('included_count', 0)} "
+            f"excluded={rep.get('excluded_count', 0)} "
+            f"bytes={rep.get('total_bytes', 0)}"
+        ),
+        has_failure=lambda rep: not rep.get("ok"),
+        create_handler_fn=create_handler,
+        check_help="Preview release bundle inclusion and exit non-zero on error",
+    )
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

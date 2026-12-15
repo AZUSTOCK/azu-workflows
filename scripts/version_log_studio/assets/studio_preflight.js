@@ -1,0 +1,749 @@
+async function openPreflightWizard() {
+  setLoading(true, '正在執行發版前檢查');
+  try {
+    const res = await api('/preflight');
+    renderPreflightWizard(res);
+    const dlg = document.getElementById('preflightModal');
+    if (dlg && typeof dlg.showModal === 'function' && !dlg.open) dlg.showModal();
+  } catch (err) { toast(err.message, true); }
+  finally { setLoading(false); }
+}
+
+document.getElementById('preflight-btn').onclick = openPreflightWizard;
+document.getElementById('pf-recheck-btn').onclick = async () => {
+  setLoading(true, '正在重新檢查');
+  try { renderPreflightWizard(await api('/preflight')); }
+  catch (err) { toast(err.message, true); }
+  finally { setLoading(false); }
+};
+let _activePfJobId = '';
+let _pfAbortRequested = false;
+
+function setPfTermCollapsed(collapsed) {
+  const wrap = document.getElementById('pf-term-wrap');
+  const btn = document.getElementById('pf-term-toggle');
+  if (wrap) wrap.classList.toggle('collapsed', Boolean(collapsed));
+  if (btn) {
+    const lbl = collapsed ? '展開' : '收合';
+    if (window.azuSetText) window.azuSetText(btn, lbl); else btn.textContent = lbl;
+  }
+}
+
+function setPfStopVisible(show, disabled = false) {
+  const btn = document.getElementById('pf-term-stop');
+  if (!btn) return;
+  btn.style.display = show ? '' : 'none';
+  btn.disabled = Boolean(disabled);
+}
+
+function pfTermReset(statusText, cls) {
+  const wrap = document.getElementById('pf-term-wrap');
+  const logEl = document.getElementById('pf-live-term');
+  const stEl = document.getElementById('pf-term-status');
+  if (wrap) wrap.classList.add('open');
+  setPfTermCollapsed(false);
+  if (logEl) logEl.textContent = '';
+  if (stEl) { stEl.className = 'pill ' + (cls || 'warn'); stEl.textContent = statusText || '執行中'; }
+}
+
+function pfTermAppend(line, statusText, cls) {
+  const wrap = document.getElementById('pf-term-wrap');
+  const logEl = document.getElementById('pf-live-term');
+  const stEl = document.getElementById('pf-term-status');
+  if (wrap) wrap.classList.add('open');
+  if (logEl && line !== undefined && line !== null) {
+    logEl.textContent += (logEl.textContent ? '\n' : '') + String(line);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+  if (stEl && statusText) {
+    stEl.className = 'pill ' + (cls || '');
+    stEl.textContent = statusText;
+  }
+}
+
+async function runPreflightBuildLive(actionId, label, opts = {}) {
+  const keepLog = Boolean(opts.keepLog);
+  if (!keepLog) pfTermReset('執行中', 'warn');
+  pfTermAppend(`$ [BUILD] ${label || actionId}`, '執行中', 'warn');
+  setLoading(true, '正在執行建置／驗證');
+  try {
+    const start = await api('/run-action', 'POST', { action_id: actionId, async: true });
+    let st = start;
+    if (start && start.command) pfTermAppend('$ ' + start.command);
+    const logEl = document.getElementById('pf-live-term');
+    const basePrefix = logEl ? logEl.textContent : '';
+    if (start && start.job_id) {
+      _activePfJobId = start.job_id;
+      setPfStopVisible(true, false);
+      while (true) {
+        await new Promise(r => setTimeout(r, 350));
+        st = await api('/action-status?job_id=' + encodeURIComponent(start.job_id));
+        if (!st || st.error) throw new Error((st && st.error) || '建置失敗');
+        const outTxt = (st.output || '').trim();
+        if (logEl && outTxt) {
+          logEl.textContent = (basePrefix ? basePrefix + '\n' : '') + outTxt;
+          logEl.scrollTop = logEl.scrollHeight;
+        }
+        const statusTxt = st.done
+          ? (st.cancelled ? '已停止' : (st.ok ? 'OK' : `EXIT ${st.returncode}`))
+          : `執行中 (${st.duration_sec}s)`;
+        pfTermAppend(null, statusTxt, st.done ? (st.ok ? 'ok' : 'err') : 'warn');
+        if (st.done) break;
+      }
+    }
+    _activePfJobId = '';
+    setPfStopVisible(false, false);
+    _pfBuildState = st.ok
+      ? { status: 'ok', label: label || actionId, detail: '' }
+      : { status: 'error', label: label || actionId, detail: st.cancelled ? '已手動停止' : (st.stderr || st.error || `EXIT ${st.returncode}`) };
+    if (!keepLog) {
+      renderPreflightWizard(await api('/preflight'));
+      toast(st.ok ? '建置／驗證通過' : '建置／驗證失敗', !st.ok);
+    }
+    return st;
+  } catch (err) {
+    _pfBuildState = { status: 'error', label: label || actionId, detail: err.message };
+    pfTermAppend('[ERROR] ' + err.message, '失敗', 'err');
+    if (!keepLog) toast(err.message, true);
+    return { ok: false, error: err.message };
+  } finally {
+    _activePfJobId = '';
+    setPfStopVisible(false, false);
+    setLoading(false);
+  }
+}
+
+document.getElementById('pf-term-toggle')?.addEventListener('click', () => {
+  const wrap = document.getElementById('pf-term-wrap');
+  setPfTermCollapsed(!(wrap && wrap.classList.contains('collapsed')));
+});
+
+document.getElementById('pf-term-stop')?.addEventListener('click', async () => {
+  _pfAbortRequested = true;
+  setPfStopVisible(true, true);
+  if (_activePfJobId) {
+    try {
+      await api('/action-cancel', 'POST', { job_id: _activePfJobId });
+      pfTermAppend('[STOP] Cancelling running build job...', '已停止', 'err');
+      toast('已送出停止指令');
+    } catch (err) { toast(err.message, true); }
+  }
+});
+
+document.getElementById('pf-term-clear')?.addEventListener('click', () => {
+  const wrap = document.getElementById('pf-term-wrap');
+  const logEl = document.getElementById('pf-live-term');
+  if (logEl) logEl.textContent = '';
+  if (wrap) wrap.classList.remove('open');
+});
+
+document.getElementById('pf-prepare-btn').onclick = async () => {
+  _pfAbortRequested = false;
+  pfTermReset('執行中', 'warn');
+  pfTermAppend('[1/3] Checking release status & version sync...');
+  if (state.dirty && !(await window.azuConfirm(window.azuTranslateText('編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？')))) return;
+  setLoading(true, '正在執行一鍵準備（步驟 1～3）');
+  try {
+    let res = await api('/preflight');
+    const s = res.summary || {};
+    if (s.has_version_json && s.version_synced === false && s.latest_log) {
+      pfTermAppend(`-> Syncing version.json to ${s.latest_log}`);
+      res = (await api('/preflight/sync-version', 'POST', { version: s.latest_log })).preflight;
+      pfTermAppend('[OK] version.json synced');
+    } else {
+      pfTermAppend('[OK] Version sync check complete');
+    }
+    pfTermAppend('[2/3] Checking & updating version snapshot...');
+    if (s.has_items && !s.snapshot_synced && s.latest_log) {
+      pfTermAppend(`-> Writing snapshot ${s.snapshot_file || ''} (${s.latest_log})`);
+      res = (await api('/snapshot', 'POST', { release_tag: s.latest_log })).preflight || await api('/preflight');
+      pfTermAppend('[OK] Version snapshot updated');
+    } else {
+      pfTermAppend('[OK] Version snapshot is up to date');
+    }
+    const actions = (res.summary && res.summary.build_actions) || [];
+    if (actions.length) {
+      pfTermAppend('[3/3] Running build / verification gate...');
+      const r = await runPreflightBuildLive(actions[0].id, actions[0].label || actions[0].id, { keepLog: true });
+      res = await api('/preflight');
+      pfTermAppend(r.ok ? '[DONE] Steps 1-3 complete. Review files in Step 4 before committing.' : '[FAIL] Step 3 build / verification failed. Inspect output above.', r.ok ? '已完成' : '失敗', r.ok ? 'ok' : 'err');
+    } else {
+      pfTermAppend('[3/3] No build hooks configured (skipped)');
+      pfTermAppend('[DONE] Steps 1-3 complete. Review files in Step 4 before committing.', '已完成', 'ok');
+    }
+    renderPreflightWizard(res);
+    toast('已完成步驟 1～3 準備，請確認第 4 步檔案清單後 Commit');
+  } catch (err) {
+    pfTermAppend('[ERROR] ' + err.message, '失敗', 'err');
+    toast(err.message, true);
+  }
+  finally { setLoading(false); }
+};
+['pf-close-x', 'pf-close-btn'].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.onclick = () => {
+    const dlg = document.getElementById('preflightModal');
+    if (dlg && dlg.open) dlg.close();
+    const p = document.getElementById('pf-busy-pill');
+    if (p) p.classList.remove('show');
+  };
+});
+
+document.getElementById('git-draft-btn').onclick = async () => {
+  setLoading(true, '正在從 Git Commits 產生草稿');
+  try {
+    const res = await api('/logs/draft', 'POST', { version: state.activeVer || '' });
+    const ed = document.getElementById('log-editor');
+    flushEditorSnapshot();
+    const draft = res.markdown || '';
+    if (ed.value.trim()) {
+      const appendBody = /^#\s+/m.test(ed.value) ? draft.replace(/^#[^\n]*\n+/, '') : draft;
+      ed.value = ed.value.trimEnd() + '\n\n' + appendBody.trimStart();
+    } else {
+      ed.value = draft;
+    }
+    if (ed._azuMdHl) ed._azuMdHl.sync();
+    if (state.edMode === 'blocks') renderLogBlocks();
+    pushEditorSnapshot(true);
+    syncLogDirty();
+    updateLivePreview(true);
+    toast(`已帶入 ${res.commit_count || 0} 筆 commit 草稿（已自動依 Conventional Commits 分類）`);
+  } catch (err) { toast(err.message, true); }
+  finally { setLoading(false); }
+};
+
+document.getElementById('refresh-btn').onclick = async () => {
+  bumpEmbedSyncSeq();
+  await refreshState();
+  if (typeof window._reloadRealEmbedConfig === 'function') await window._reloadRealEmbedConfig();
+  syncEmbedTabTarget(true);
+};
+
+
+
+const _CORE_DET_KEYS = new Set(['version', 'status', 'date', 'description', 'discord_description', 'hidden']);
+function parseDetailVal(raw) {
+  const s = String(raw ?? '').trim();
+  if (s === 'true') return true;
+  if (s === 'false') return false;
+  if (/^-?\d+(\.\d+)?$/.test(s)) return Number(s);
+  if ((s.startsWith('[') && s.endsWith(']')) || (s.startsWith('{') && s.endsWith('}'))) {
+    try { return JSON.parse(s); } catch {}
+  }
+  return s;
+}
+function formatDetailVal(val) {
+  if (val === null || val === undefined) return '';
+  if (typeof val === 'object') return JSON.stringify(val);
+  return String(val);
+}
+function renderExtraDetailRows(detObj) {
+  const mount = document.getElementById('det-extra-rows');
+  const cnt = document.getElementById('det-extra-cnt');
+  if (!mount) return;
+  mount.innerHTML = '';
+  const entries = Object.entries(detObj || {}).filter(([k]) => !_CORE_DET_KEYS.has(k));
+  const updateExtraCount = () => {
+    const n = mount.querySelectorAll('.det-kv-row').length;
+    if (cnt) cnt.textContent = String(n);
+    const exEl = document.getElementById('meta-sum-extra');
+    if (exEl) {
+      exEl.style.display = n > 0 ? 'inline-block' : 'none';
+      if (n > 0) exEl.textContent = `+${n}`;
+    }
+  };
+  const addRow = (k = '', v = '') => {
+    const row = document.createElement('div');
+    row.className = 'det-kv-row';
+    row.innerHTML = `<input class="det-kv-k" style="width:36%;" placeholder="鍵名 (例: hidden, group)" value="${esc(k)}" />` +
+      `<input class="det-kv-v" style="flex:1;" placeholder="值 (true / 數字 / 文字)" value="${esc(v)}" />` +
+      `<button type="button" class="series-act det-kv-del" title="刪除此鍵值">×</button>`;
+    row.querySelector('.det-kv-k').oninput = () => syncLogDirty(true);
+    row.querySelector('.det-kv-v').oninput = () => syncLogDirty(true);
+    row.querySelector('.det-kv-del').onclick = () => { row.remove(); updateExtraCount(); syncLogDirty(true); };
+    mount.appendChild(row);
+    updateExtraCount();
+  };
+  entries.forEach(([k, v]) => addRow(k, formatDetailVal(v)));
+  updateExtraCount();
+  const addBtn = document.getElementById('det-add-kv-btn');
+  if (addBtn) addBtn.onclick = () => { addRow('', ''); syncLogDirty(true); };
+  const presetSel = document.getElementById('det-preset-sel');
+  if (presetSel) {
+    presetSel.onchange = () => {
+      const raw = presetSel.value;
+      presetSel.value = '';
+      if (!raw) return;
+      const [pk, pv] = raw.split('|');
+      const existing = Array.from(mount.querySelectorAll('.det-kv-k')).find(inp => inp.value.trim() === pk);
+      if (existing) { existing.focus(); return; }
+      addRow(pk, pv ?? '');
+      syncLogDirty(true);
+    };
+  }
+}
+function collectExtraDetailMap() {
+  const out = {};
+  document.querySelectorAll('#det-extra-rows .det-kv-row').forEach(row => {
+    const k = (row.querySelector('.det-kv-k')?.value || '').trim();
+    const v = row.querySelector('.det-kv-v')?.value ?? '';
+    if (k && !_CORE_DET_KEYS.has(k)) out[k] = parseDetailVal(v);
+  });
+  return out;
+}
+(() => {
+  const msb = document.getElementById('meta-strip-box');
+  const msh = document.getElementById('meta-sum-hint');
+  const syncMetaHint = () => {
+    if (!msb || !msh) return;
+    const lbl = msb.open ? '收合' : '展開';
+    if (window.azuSetText) window.azuSetText(msh, lbl);
+    else msh.textContent = lbl;
+  };
+  if (msb) {
+    try { if (localStorage.getItem('azu_vls_meta_open') === '0') msb.open = false; } catch {}
+    syncMetaHint();
+    msb.addEventListener('toggle', () => {
+      try { localStorage.setItem('azu_vls_meta_open', msb.open ? '1' : '0'); } catch {}
+      syncMetaHint();
+    });
+    window.addEventListener('azu:langchange', syncMetaHint);
+  }
+  const cb = document.getElementById('create-log-box');
+  if (cb) {
+    try {
+      const saved = localStorage.getItem('azu_vls_create_open');
+      if (saved === '0' || (saved === null && window.innerWidth <= 860)) cb.open = false;
+    } catch {}
+    cb.addEventListener('toggle', () => { try { localStorage.setItem('azu_vls_create_open', cb.open ? '1' : '0'); } catch {} });
+  }
+  const dcb = document.getElementById('dc-preview-box');
+  if (dcb) {
+    try { if (localStorage.getItem('azu_vls_dc_preview_open') === '0') dcb.open = false; } catch {}
+    dcb.addEventListener('toggle', () => { try { localStorage.setItem('azu_vls_dc_preview_open', dcb.open ? '1' : '0'); } catch {} });
+  }
+  const lb = document.getElementById('logs-list');
+  if (lb) {
+    lb.addEventListener('toggle', (e) => {
+      const det = e.target;
+      if (det && det.matches && det.matches('details.series-group[data-series-key]')) {
+        try {
+          const cur = JSON.parse(sessionStorage.getItem('azu_vls_series_open') || '{}');
+          cur[det.dataset.seriesKey] = det.open;
+          sessionStorage.setItem('azu_vls_series_open', JSON.stringify(cur));
+        } catch {}
+      }
+    }, true);
+  }
+})();
+
+(async () => {
+  if (window.azuPageLoading) window.azuPageLoading(true, '正在載入版本與發版日誌工作台');
+  try {
+    await Promise.all([loadManagedProjects(), refreshState()]);
+  } finally {
+    if (window.azuPageLoading) window.azuPageLoading(false);
+  }
+  // Load secondary path picker & first log asynchronously without blocking the main page mask
+  refreshPathPicker('').catch(() => {});
+  if (!state.activeVer && state.data && Array.isArray(state.data.logs) && state.data.logs.length) {
+    openLog(state.data.logs[0].version).catch(() => {});
+  }
+
+  // Unified Discord Embed 3rd tab + real config preview sync
+  async function loadRealEmbedConfig() {
+    try {
+      const data = await window.azuFetch('/api/config', { label: false, silent: true });
+      const raw = data && data.config;
+      if (!raw) return;
+      _embedRawCfg = raw;
+      try {
+        const cd = await window.azuFetch('/api/repo-context', {
+          method: 'POST', body: { target_dir: state.root || '' }, label: false, silent: true,
+        });
+        if (cd && cd.context) _repoCtx = cd.context;
+      } catch {
+        _repoCtx = null;
+      }
+      const dcBox = document.getElementById('dc-preview-box');
+      if (dcBox) {
+        const showDc = !(_repoCtx && _repoCtx.has_discord_workflow === false);
+        dcBox.style.display = showDc ? '' : 'none';
+      }
+      const locked = ((_repoCtx && _repoCtx.repo) || data.locked_repo || '').toLowerCase();
+      const ovs = raw.repo_overrides || {};
+      let ov = null;
+      for (const [k, v] of Object.entries(ovs)) {
+        if (k.toLowerCase() === locked || k.toLowerCase() === locked.split('/').pop()) { ov = v; break; }
+      }
+      _embedCfg = {
+        default_color: (ov && ov.default_color) || raw.default_color || '#44D4BE',
+        colors: { ...(raw.colors || {}), ...((ov && ov.colors) || {}) },
+        layout: { ...(raw.layout || {}), ...((ov && ov.layout) || {}) },
+      };
+      if (state.palette) Object.assign(state.palette, _embedCfg.colors);
+      if (typeof updateLivePreview === 'function') updateLivePreview(false);
+    } catch {}
+  }
+  window._reloadRealEmbedConfig = loadRealEmbedConfig;
+  loadRealEmbedConfig();
+  window.addEventListener('message', (ev) => {
+    const d = ev && ev.data;
+    if (!d) return;
+    if (d.type === 'azu-embed-config-saved') {
+      loadRealEmbedConfig();
+    } else if (d.type === 'azu-switch-tab' && d.tab) {
+      if (typeof activateModeTab === 'function') activateModeTab(d.tab);
+    } else if (d.type === 'azu-vls-switch-tab') {
+      activateModeTab(d.tab || 'workspace');
+    } else if (d.type === 'azu-workflow-saved') {
+      loadRealEmbedConfig();
+      const emb = document.getElementById('embed-tab-iframe');
+      if (emb && emb.contentWindow) {
+        try { emb.contentWindow.postMessage({ type: 'azu-refresh-context', target_dir: state.root || '', version: state.activeVer || '' }, '*'); } catch {}
+      }
+    }
+  });
+  let activeSideTab = (() => {
+    try { return sessionStorage.getItem('azu_vls_side_tab') === 'items' ? 'items' : 'logs'; } catch { return 'logs'; }
+  })();
+  function activateSidebarTab(st) {
+    activeSideTab = (st === 'items') ? 'items' : 'logs';
+    try { sessionStorage.setItem('azu_vls_side_tab', activeSideTab); } catch {}
+    document.querySelectorAll('.side-tabs .side-tab[data-side-tab]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.sideTab === activeSideTab);
+    });
+    ['logs', 'items'].forEach((k) => {
+      const p = document.getElementById('pane-' + k);
+      if (p) p.classList.toggle('active', k === activeSideTab);
+    });
+  }
+  document.querySelectorAll('.side-tabs .side-tab[data-side-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => activateSidebarTab(btn.dataset.sideTab));
+  });
+  activateSidebarTab(activeSideTab);
+
+  function activateModeTab(t) {
+    let mode = t;
+    if (t === 'logs' || t === 'items') {
+      activateSidebarTab(t);
+      mode = 'workspace';
+    }
+    if (!IS_HOSTED && (mode === 'embed' || mode === 'workflow')) {
+      toast('獨立模式不支援此分頁，請從 Hub 開啟以使用 Embed Studio 與 Workflow 設定', true);
+      mode = 'workspace';
+    }
+    if (mode !== 'embed' && mode !== 'workflow') mode = 'workspace';
+    document.querySelectorAll('.mode-tabs .tab[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === mode));
+    const guideBtn = document.getElementById('openGuideBtn');
+    if (guideBtn) guideBtn.dataset.guideSection = (mode === 'embed') ? '2.' : (mode === 'workflow') ? '3.' : '1.';
+    const isFull = (mode === 'embed' || mode === 'workflow');
+    const bodyEl = document.getElementById('studio-body');
+    const actEl = document.getElementById('mode-layout-actions');
+    if (bodyEl) bodyEl.classList.toggle('full-pane-mode', isFull);
+    if (actEl) actEl.style.display = isFull ? 'none' : 'inline-flex';
+    if (!isFull) activateSidebarTab(activeSideTab);
+    const embPane = document.getElementById('full-embed-pane');
+    const wfPane = document.getElementById('full-workflow-pane');
+    if (embPane) embPane.classList.toggle('active', mode === 'embed');
+    if (wfPane) wfPane.classList.toggle('active', mode === 'workflow');
+
+    if (mode === 'embed') {
+      const ifr = document.getElementById('embed-tab-iframe');
+      if (ifr && !ifr.dataset.loaded) {
+        const targetDir = state.root || '';
+        ifr.dataset.loaded = '1';
+        ifr.dataset.loadedTarget = targetDir;
+        ifr.dataset.syncedSeq = String(_embedSyncSeq);
+        ifr.dataset.syncedVer = state.activeVer || '';
+        ifr.src = '/embed-studio?embedded_tab=1&target=' + encodeURIComponent(targetDir);
+        ifr.addEventListener('load', () => {
+          try {
+            if (window.azuGetLang) ifr.contentWindow.postMessage({ type: 'azu-lang', lang: window.azuGetLang() }, '*');
+          } catch {}
+          syncEmbedTabTarget(true);
+        });
+      } else {
+        syncEmbedTabTarget(false);
+      }
+    } else if (mode === 'workflow') {
+      const wfr = document.getElementById('workflow-tab-iframe');
+      if (wfr && (!wfr.dataset.loaded || wfr.dataset.loadedTarget !== (state.root || ''))) {
+        wfr.dataset.loaded = '1';
+        wfr.src = '/wizard?embedded_tab=1&locked_repo=1&target=' + encodeURIComponent(state.root || '');
+        wfr.dataset.loadedTarget = state.root || '';
+      }
+    }
+  }
+  document.querySelectorAll('.mode-tabs .tab[data-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => activateModeTab(btn.dataset.tab));
+  });
+
+  // Sidebar & Preview collapse toggles + draggable splitters (persisted in localStorage)
+  const bodyEl = document.getElementById('studio-body');
+  const splitEl = document.querySelector('.split');
+  const sideBtn = document.getElementById('toggle-side-btn');
+  const sideInlineCollapseBtn = document.getElementById('side-collapse-btn');
+  const sideInlineExpandBtn = document.getElementById('side-expand-inline-btn');
+  const pvBtn = document.getElementById('toggle-pv-btn');
+  const syncVerBtn = document.getElementById('det-sync-ver-btn');
+  if (syncVerBtn) {
+    syncVerBtn.onclick = () => {
+      const inp = document.getElementById('det-version');
+      if (inp && state.activeVer) {
+        inp.value = state.activeVer;
+        syncLogDirty(true);
+        updateLivePreview(false);
+      }
+    };
+  }
+  const sideCtrl = window.azuBindCollapse && bodyEl ? window.azuBindCollapse({
+    target: bodyEl,
+    className: 'side-collapsed',
+    storageKey: 'azu_vls_side_collapsed',
+    toggleBtn: sideBtn,
+    collapseBtn: sideInlineCollapseBtn,
+    expandBtn: sideInlineExpandBtn,
+    labelOpen: '收合側欄',
+    labelClosed: '展開側欄',
+  }) : null;
+  if (window.azuBindCollapse && splitEl) {
+    window.azuBindCollapse({
+      target: splitEl,
+      className: 'pv-collapsed',
+      storageKey: 'azu_vls_pv_collapsed',
+      toggleBtn: pvBtn,
+      labelOpen: '收合預覽',
+      labelClosed: '展開預覽',
+    });
+    if (pvBtn) {
+      pvBtn.addEventListener('click', () => {
+        if (!splitEl.classList.contains('pv-collapsed') && _previewMdDirty) {
+          updateLivePreview(false);
+        }
+      });
+    }
+  }
+  window._revealLogsSidebar = () => {
+    activateModeTab('workspace');
+    activateSidebarTab('logs');
+    if (sideCtrl) sideCtrl.setCollapsed(false);
+  };
+  window._revealTrackingSidebar = () => {
+    activateModeTab('workspace');
+    activateSidebarTab('items');
+    if (sideCtrl) sideCtrl.setCollapsed(false);
+  };
+  if (window.azuBindSplitter && bodyEl && splitEl) {
+    window.azuBindSplitter({
+      handle: document.getElementById('body-splitter'),
+      target: bodyEl,
+      measureEl: document.getElementById('studio-sidebar'),
+      cssVar: '--vls-side-w',
+      side: 'left', min: 220, max: 560, defaultValue: '340px',
+      storageKey: 'azu_vls_side_w',
+    });
+    window.azuBindSplitter({
+      handle: document.getElementById('split-resizer'),
+      target: splitEl,
+      measureEl: document.getElementById('preview-col'),
+      cssVar: '--vls-pv-w',
+      side: 'right', min: 260, max: 960, defaultValue: '48%',
+      storageKey: 'azu_vls_pv_w',
+    });
+  }
+
+})();
+
+const _gotoSnapBtn = document.getElementById('goto-snap-btn');
+if (_gotoSnapBtn) {
+  _gotoSnapBtn.onclick = () => {
+    if (typeof window._revealTrackingSidebar === 'function') window._revealTrackingSidebar();
+    const inp = document.getElementById('snap-tag-input');
+    if (inp) { inp.focus(); inp.select(); }
+  };
+}
+const _renameInp = document.getElementById('rename-ver-input');
+if (_renameInp) {
+  _renameInp.addEventListener('keydown', (e) => {
+    if (_isPlainEnter(e)) {
+      e.preventDefault();
+      document.getElementById('rename-log-btn')?.click();
+    }
+  });
+}
+document.addEventListener('keydown', (e) => {
+  if (_isComposing(e)) return;
+  const mod = e.ctrlKey || e.metaKey;
+  if (!mod || e.altKey) return;
+  const k = String(e.key || '').toLowerCase();
+  const active = document.activeElement;
+  const tag = (active && active.tagName || '').toUpperCase();
+  const inText = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (active && active.isContentEditable);
+  const bodyEl = document.getElementById('studio-body');
+  if (!bodyEl || bodyEl.classList.contains('full-pane-mode')) return;
+  if (document.querySelector('.azu-diff-backdrop, dialog[open], .guide-backdrop.open')) return;
+
+  // Unified Undo / Redo for both Raw mode (#log-editor / non-text focus) and Block View (excludes quick-add drafts & unrelated sidebar/meta inputs)
+  if (k === 'z' || (k === 'y' && !e.shiftKey)) {
+    const isRawEditor = active === logEditorEl;
+    const isBlockField = Boolean(state.edMode === 'blocks' && active && active.closest && active.closest('#log-blocks-wrap'));
+    if (isRawEditor || isBlockField || !inText) {
+      e.preventDefault();
+      if (k === 'z' && !e.shiftKey) applyEditorStep(-1);
+      else applyEditorStep(1);
+      return;
+    }
+  }
+
+  if (k === 'b' && (e.shiftKey || !inText)) {
+    e.preventDefault();
+    document.getElementById('toggle-side-btn')?.click();
+  } else if ((e.key === '\\' || e.code === 'Backslash') && !e.shiftKey) {
+    e.preventDefault();
+    document.getElementById('toggle-pv-btn')?.click();
+  } else if (k === 'm' && e.shiftKey) {
+    e.preventDefault();
+    const msb = document.getElementById('meta-strip-box');
+    if (msb) msb.open = !msb.open;
+  }
+});
+let _lastBuildRun = null;
+
+function renderBuildActions() {
+  const wrap = document.getElementById('build-action-wrap');
+  const btn = document.getElementById('build-action-btn');
+  const lbl = document.getElementById('build-action-label');
+  const menu = document.getElementById('build-action-menu');
+  if (!wrap || !btn || !menu) return;
+  const actions = (state.data && Array.isArray(state.data.build_actions)) ? state.data.build_actions : [];
+  if (!actions.length) {
+    wrap.style.display = 'none';
+    menu.innerHTML = '';
+    return;
+  }
+  wrap.style.display = '';
+  const singleDirect = actions.length === 1 && !(actions[0].modes && actions[0].modes.length);
+  lbl.textContent = singleDirect ? '執行建置' : '執行建置 ▾';
+  btn.title = actions[0].desc || '執行此專案註冊的建置指令';
+  if (singleDirect) {
+    menu.innerHTML = '';
+    menu.style.display = 'none';
+    wrap.classList.remove('open');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.onclick = (e) => {
+      if (e && typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+      wrap.classList.remove('open');
+      runBuildAction(actions[0].id, '');
+    };
+    return;
+  }
+  menu.style.display = '';
+  btn.onclick = null;
+  if (window.azuBindDropdownMenu) window.azuBindDropdownMenu(wrap, btn);
+  const rows = [];
+  for (const act of actions) {
+    const modes = Array.isArray(act.modes) ? act.modes : [];
+    if (modes.length) {
+      for (const m of modes) {
+        const prefixHtml = actions.length > 1 ? `<span>${esc(act.label)}</span><span> · </span>` : '';
+        const suffixHtml = m.value === act.default_mode ? ' <span>(預設)</span>' : '';
+        rows.push(`<button class="btn" type="button" data-build-id="${esc(act.id)}" data-build-mode="${esc(m.value)}" title="${esc(act.desc || act.label)}">${prefixHtml}<span>${esc(m.label)}</span>${suffixHtml}</button>`);
+      }
+    } else {
+      rows.push(`<button class="btn" type="button" data-build-id="${esc(act.id)}" data-build-mode="" title="${esc(act.desc || act.label)}"><span>${esc(act.label)}</span></button>`);
+    }
+  }
+  menu.innerHTML = rows.join('');
+  menu.querySelectorAll('button[data-build-id]').forEach(b => {
+    b.onclick = () => {
+      wrap.classList.remove('open');
+      runBuildAction(b.dataset.buildId, b.dataset.buildMode || '');
+    };
+  });
+}
+
+async function runBuildAction(actionId, mode) {
+  const btn = document.getElementById('build-action-btn');
+  const rerunBtn = document.getElementById('build-output-rerun');
+  const dlg = document.getElementById('build-output-dialog');
+  const badge = document.getElementById('build-output-badge');
+  const title = document.getElementById('build-output-title');
+  const meta = document.getElementById('build-output-meta');
+  const cmdEl = document.getElementById('build-output-cmd');
+  const logEl = document.getElementById('build-output-log');
+  _lastBuildRun = { actionId, mode };
+  if (btn) btn.disabled = true;
+  if (rerunBtn) rerunBtn.disabled = true;
+  const actObj = ((state.data && state.data.build_actions) || []).find(a => a.id === actionId);
+  if (badge) { badge.className = 'pill warn'; badge.textContent = '執行中…'; }
+  if (title) title.textContent = (actObj && actObj.label) || '建置輸出';
+  if (meta) meta.textContent = `${mode ? `[${mode}] ` : ''}0.0s`;
+  if (cmdEl) cmdEl.textContent = '$ ...';
+  if (logEl) logEl.textContent = '正在啟動建置程序…';
+  if (dlg && typeof dlg.showModal === 'function' && !dlg.open) dlg.showModal();
+  try {
+    const start = await api('/run-action', 'POST', { action_id: actionId, mode: mode || '', async: true });
+    if (!start || start.error) throw new Error((start && start.error) || '建置失敗');
+    if (title && start.label) title.textContent = start.label;
+    if (cmdEl && start.command) cmdEl.textContent = `$ ${start.command}`;
+    let st = null;
+    if (!start.job_id) {
+      const combined = [start.stdout || '', start.stderr ? `\n--- stderr ---\n${start.stderr}` : ''].join('').trim();
+      st = { ok: Boolean(start.ok), returncode: start.returncode, duration_sec: start.duration_sec || 0, mode: start.mode || mode || '', output: combined, done: true };
+      if (meta) meta.textContent = `${st.mode ? `[${st.mode}] ` : ''}${st.duration_sec}s`;
+      if (logEl) logEl.textContent = st.output || '(無輸出)';
+    } else {
+      while (true) {
+        await new Promise(r => setTimeout(r, 350));
+        st = await api('/action-status?job_id=' + encodeURIComponent(start.job_id));
+        if (!st || st.error) throw new Error((st && st.error) || '建置失敗');
+        if (meta) meta.textContent = `${st.mode ? `[${st.mode}] ` : ''}${st.duration_sec}s`;
+        if (logEl) {
+          const atBottom = (logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight) < 40;
+          logEl.textContent = (st.output || '').trim() || '正在執行中…';
+          if (atBottom) logEl.scrollTop = logEl.scrollHeight;
+        }
+        if (st.done) break;
+      }
+    }
+    if (badge) {
+      badge.className = 'pill ' + (st.ok ? 'ok' : 'err');
+      badge.textContent = st.ok ? 'OK' : `EXIT ${st.returncode}`;
+    }
+    if (logEl && !(st.output || '').trim()) logEl.textContent = '(無輸出)';
+    toast(st.ok ? '建置完成' : '建置失敗', !st.ok);
+    await refreshState();
+  } catch (e) {
+    if (badge) { badge.className = 'pill err'; badge.textContent = 'ERROR'; }
+    if (logEl) logEl.textContent = e.message || '建置失敗';
+    toast(e.message || '建置失敗', true);
+  } finally {
+    if (btn) btn.disabled = false;
+    if (rerunBtn) rerunBtn.disabled = false;
+  }
+}
+
+document.getElementById('build-output-close')?.addEventListener('click', () => document.getElementById('build-output-dialog')?.close());
+document.getElementById('build-output-close-x')?.addEventListener('click', () => document.getElementById('build-output-dialog')?.close());
+document.getElementById('build-output-dialog')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+document.getElementById('build-output-rerun')?.addEventListener('click', () => {
+  if (_lastBuildRun) runBuildAction(_lastBuildRun.actionId, _lastBuildRun.mode);
+});
+
+if (window.azuBindDropdownMenu) {
+  window.azuBindDropdownMenu(document.getElementById('studio-more-wrap'), document.getElementById('studio-more-btn'));
+  window.azuBindDropdownMenu(document.getElementById('ed-more-wrap'), document.getElementById('ed-more-btn'));
+}
+if (typeof window.azuOnActiveRepo === 'function') {
+  window.azuOnActiveRepo((dir) => {
+    const sel = document.getElementById('project-select');
+    if (!sel) return;
+    const target = window.azuNormPath(dir);
+    const hit = Array.from(sel.options || []).find((o) => window.azuNormPath(o.value) === target);
+    if (hit && sel.value !== hit.value) {
+      sel.value = hit.value;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  });
+}

@@ -90,6 +90,13 @@
       .azu-diff-split td.azu-diff-code:last-child { border-right: 0; }
       .azu-diff-split td.azu-diff-empty-cell { background: rgba(15,23,42,.3); }
       .azu-diff-split tr.azu-diff-split-hunk td { background: rgba(56,189,248,.08); color: #38bdf8; font-weight: 700; padding: 4px 8px; border-bottom: 1px solid rgba(56,189,248,.2); }
+      .azu-diff-split thead th { position: sticky; top: 0; z-index: 2; padding: 4px 8px; font: 600 11px/1.3 system-ui, sans-serif; text-align: left; color: #94a3b8; background: rgba(15,23,42,.95); border-bottom: 1px solid rgba(148,163,184,.2); border-right: 1px solid rgba(148,163,184,.14); user-select: none; }
+      .azu-diff-split thead th:last-child { border-right: 0; }
+      .azu-diff-split thead th.azu-diff-th-act { text-align: center; padding: 4px 2px; }
+      .azu-diff-badge.reverted { color: #38bdf8; border-color: rgba(56,189,248,.4); background: rgba(56,189,248,.12); }
+      .azu-diff-banner.is-reverted { border-color: rgba(56,189,248,.4); background: rgba(56,189,248,.1); color: #bae6fd; }
+      .azu-diff-reset-btn { padding: 4px 9px; border-radius: 7px; border: 1px solid rgba(56,189,248,.4); background: rgba(56,189,248,.12); color: #7dd3fc; font: 600 11.5px/1.3 system-ui, sans-serif; cursor: pointer; white-space: nowrap; transition: background .15s ease, border-color .15s ease; }
+      .azu-diff-reset-btn:hover { background: rgba(56,189,248,.22); border-color: #38bdf8; }
       :root[data-theme="light"] .azu-diff-mode-btn { background: #f1f5f9; color: #475569; }
       :root[data-theme="light"] .azu-diff-nav-grp { background: #f1f5f9; border-color: rgba(15,23,42,.18); }
       :root[data-theme="light"] .azu-diff-nav-btn { color: #334155; }
@@ -116,6 +123,11 @@
       :root[data-theme="light"] .azu-diff-split td.azu-diff-act { background: #f1f5f9; border-right-color: rgba(15,23,42,.12); }
       :root[data-theme="light"] .azu-diff-revert-btn { background: #ffffff; color: #334155; border-color: rgba(15,23,42,.22); }
       :root[data-theme="light"] .azu-diff-revert-btn:hover { background: #e0f2fe; border-color: #0284c7; color: #0369a1; }
+      :root[data-theme="light"] .azu-diff-split thead th { background: #f1f5f9; color: #475569; border-bottom-color: rgba(15,23,42,.15); border-right-color: rgba(15,23,42,.12); }
+      :root[data-theme="light"] .azu-diff-badge.reverted { color: #0369a1; border-color: rgba(2,132,199,.35); background: rgba(2,132,199,.1); }
+      :root[data-theme="light"] .azu-diff-banner.is-reverted { border-color: rgba(2,132,199,.35); background: #e0f2fe; color: #0369a1; }
+      :root[data-theme="light"] .azu-diff-reset-btn { border-color: rgba(2,132,199,.4); background: #e0f2fe; color: #0369a1; }
+      :root[data-theme="light"] .azu-diff-reset-btn:hover { background: #bae6fd; border-color: #0284c7; }
       .azu-diff-empty { padding: 12px; border-radius: 8px; border: 1px dashed rgba(148,163,184,.28); color: #94a3b8; font-size: 12.5px; text-align: center; }
       .azu-diff-preview-box { flex: 0 0 auto; margin-bottom: 10px; padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(56,189,248,.3); background: rgba(56,189,248,.06); font-size: 12.5px; }
       .azu-diff-backdrop { position: fixed; inset: 0; background: rgba(2,6,23,.76); z-index: 9990; display: flex; align-items: center; justify-content: center; padding: 18px; }
@@ -467,8 +479,12 @@
     const colGroup = allowRevert
       ? `<colgroup><col class="ln"><col class="code"><col class="act"><col class="ln"><col class="code"></colgroup>`
       : `<colgroup><col class="ln"><col class="code"><col class="ln"><col class="code"></colgroup>`;
+    const oldHdr = esc(uiStr("diffColOld", "Current (Disk)"));
+    const newHdr = esc(uiStr("diffColNew", "Incoming (New)"));
+    const actTh = allowRevert ? `<th class="azu-diff-th-act" title="${revertTitle}">&#8594;</th>` : "";
+    const theadHtml = `<thead><tr><th colspan="2">${oldHdr}</th>${actTh}<th colspan="2">${newHdr}</th></tr></thead>`;
     return `<div translate="no" class="azu-diff-split-wrap"><table class="azu-diff-split${allowRevert ? " has-act" : ""}">` +
-      colGroup + `<tbody>${rows.join("")}</tbody></table></div>`;
+      colGroup + theadHtml + `<tbody>${rows.join("")}</tbody></table></div>`;
   }
 
   function renderUnifiedDiffHtml(diffText, opts = {}) {
@@ -570,8 +586,33 @@
     const list = (fileDiffs || []).filter((f) => f && f.has_changes !== false);
     if (!list.length) {
       container.innerHTML = `<div class="azu-diff-empty">${esc(opts.emptyText || uiStr("diffEmpty", "No differences found."))}</div>`;
-      return { rerender: () => {}, getDiscarded: () => [] };
+      return { rerender: () => {}, getDiscarded: () => [], resetAllReverts: () => {} };
     }
+    list.forEach((f) => {
+      if (!f._orig) {
+        f._orig = {
+          new_text: f.new_text,
+          diff_text: f.diff_text,
+          added: f.added,
+          removed: f.removed,
+          has_changes: f.has_changes,
+          status: f.status,
+        };
+      }
+      if (typeof f._revertCount !== "number") f._revertCount = 0;
+    });
+    const restoreFileOrig = (f) => {
+      if (!f || !f._orig) return false;
+      const hadRevert = (f._revertCount || 0) > 0;
+      f.new_text = f._orig.new_text;
+      f.diff_text = f._orig.diff_text;
+      f.added = f._orig.added;
+      f.removed = f._orig.removed;
+      f.has_changes = f._orig.has_changes;
+      f.status = f._orig.status;
+      f._revertCount = 0;
+      return hadRevert;
+    };
     let activeIdx = 0;
     let activeChgIdx = 0;
     let viewMode = opts.mode || getSavedDiffMode("unified");
@@ -606,6 +647,8 @@
     };
 
     const render = (preserveScrollTop = null) => {
+      const prevTabsEl = container.querySelector(".azu-diff-tabs");
+      const prevTabScrollLeft = prevTabsEl ? prevTabsEl.scrollLeft : null;
       const cur = list[activeIdx] || list[0];
       const tabsHtml = list.map((f, idx) => {
         const st = f.status || "modified";
@@ -619,6 +662,9 @@
         } else if (discarded) {
           badgeCls = "discarded";
           badgeText = uiStr("status_discarded", "Discarded");
+        } else if (f.has_changes === false && (f._revertCount || 0) > 0) {
+          badgeCls = "reverted";
+          badgeText = uiStr("status_reverted", "Reverted");
         }
         const tabCls = "azu-diff-tab" +
           (idx === activeIdx ? " active" : "") +
@@ -643,22 +689,38 @@
         `<span class="azu-diff-nav-count">0/0</span>` +
         `<button type="button" class="azu-diff-nav-btn" data-azu-chg-dir="1" data-azu-ui-title="diffNextChange" data-azu-ui-title-fb="Next change" title="${esc(uiStr("diffNextChange", "Next change"))}">&#8595;</button>` +
         `</div>`;
-      const discardHtml = (opts.allowDiscard && !curUnapplied)
+      const curRevCount = cur._revertCount || 0;
+      const resetRevHtml = (!curUnapplied && curRevCount > 0)
+        ? `<button type="button" class="azu-diff-reset-btn" data-azu-reset-reverts="1">${esc(uiStr("diffResetReverts", "Reset Reverts"))}</button>`
+        : "";
+      const discardHtml = (opts.allowDiscard && !curUnapplied && cur.has_changes !== false)
         ? `<button type="button" class="azu-diff-discard-btn${curDiscarded ? " is-restore" : ""}" data-azu-discard-toggle="1">${esc(curDiscarded ? uiStr("diffRestoreChanges", "Restore Changes") : uiStr("diffDiscardChanges", "Discard Changes"))}</button>`
         : "";
       const modeHtml = `<div class="azu-diff-mode-grp">` +
         `<button type="button" class="azu-diff-mode-btn${viewMode === "unified" ? " active" : ""}" data-azu-diff-mode="unified">${esc(uiStr("diffModeUnified", "Unified"))}</button>` +
         `<button type="button" class="azu-diff-mode-btn${viewMode === "split" ? " active" : ""}" data-azu-diff-mode="split">${esc(uiStr("diffModeSplit", "Side-by-Side"))}</button>` +
         `</div>`;
-      const bannerHtml = curUnapplied
-        ? `<div class="azu-diff-banner is-unapplied">${esc(uiStr("diffUnappliedBanner", 'Existing file: check "Allow modifying existing workflows" below to apply this change.'))}</div>`
-        : (curDiscarded ? `<div class="azu-diff-banner is-discarded">${esc(uiStr("diffDiscardedBanner", "Changes discarded: this file will not be written or backed up."))}</div>` : "");
+      let bannerHtml = "";
+      if (curUnapplied) {
+        bannerHtml = `<div class="azu-diff-banner is-unapplied">${esc(uiStr("diffUnappliedBanner", 'Existing file: check "Allow modifying existing workflows" below to apply this change.'))}</div>`;
+      } else if (curDiscarded) {
+        bannerHtml = `<div class="azu-diff-banner is-discarded">${esc(uiStr("diffDiscardedBanner", "Changes discarded: this file will not be written or backed up."))}</div>`;
+      } else if (curRevCount > 0 && cur.has_changes === false) {
+        bannerHtml = `<div class="azu-diff-banner is-reverted">${esc(uiStr("diffAllRevertedBanner", "All change blocks reverted: this file matches disk and will not be written."))}</div>`;
+      } else if (curRevCount > 0) {
+        const msg = uiStr("diffPartialRevertedBanner", "Reverted {n} block(s) to current disk version; remaining changes will still be written.").replace("{n}", String(curRevCount));
+        bannerHtml = `<div class="azu-diff-banner is-reverted">${esc(msg)}</div>`;
+      }
 
       container.innerHTML =
-        `<div class="azu-diff-bar"><div class="azu-diff-tabs">${tabsHtml}</div><div class="azu-diff-actions">${navHtml}${discardHtml}${modeHtml}</div></div>` +
+        `<div class="azu-diff-bar"><div class="azu-diff-tabs">${tabsHtml}</div><div class="azu-diff-actions">${navHtml}${resetRevHtml}${discardHtml}${modeHtml}</div></div>` +
         bannerHtml +
         renderDiffHtml(cur.diff_text !== undefined ? cur.diff_text : cur.diff, viewMode, { allowRevert: canRevert });
 
+      if (prevTabScrollLeft !== null) {
+        const nextTabsEl = container.querySelector(".azu-diff-tabs");
+        if (nextTabsEl) nextTabsEl.scrollLeft = prevTabScrollLeft;
+      }
       if (preserveScrollTop !== null) {
         const scroller = container.querySelector(".azu-diff-split-wrap, .azu-diff-uni-wrap, .azu-diff-pre");
         if (scroller) scroller.scrollTop = preserveScrollTop;
@@ -691,10 +753,20 @@
           cur.removed = nextDiff.removed;
           cur.has_changes = nextDiff.has_changes;
           cur.status = nextDiff.status;
-          if (onFileChange) onFileChange(cur.rel_path, nextNewText, cur, list);
+          cur._revertCount = (cur._revertCount || 0) + 1;
+          if (onFileChange) onFileChange(cur.rel_path, nextNewText, cur, list, { reset: false });
           render(prevScroll);
         });
       });
+      const resetRevBtn = container.querySelector("[data-azu-reset-reverts]");
+      if (resetRevBtn) {
+        resetRevBtn.addEventListener("click", () => {
+          if (restoreFileOrig(cur)) {
+            if (onFileChange) onFileChange(cur.rel_path, cur.new_text, cur, list, { reset: true });
+            render();
+          }
+        });
+      }
       const discardBtn = container.querySelector("[data-azu-discard-toggle]");
       if (discardBtn) {
         discardBtn.addEventListener("click", () => {
@@ -716,6 +788,16 @@
     return {
       rerender: () => render(),
       getDiscarded: () => Array.from(discardedSet),
+      resetAllReverts: () => {
+        let changed = false;
+        list.forEach((f) => {
+          if (restoreFileOrig(f)) {
+            changed = true;
+            if (onFileChange) onFileChange(f.rel_path, f.new_text, f, list, { reset: true });
+          }
+        });
+        if (changed) render();
+      },
     };
   }
 
@@ -756,21 +838,31 @@
     const confirmBtn = backdrop.querySelector("#azuDiffConfirmBtn");
     const subEl = backdrop.querySelector("#azuDiffSub");
     const modalFiles = opts.files || [];
+    const modalDiscarded = opts.discardedSet instanceof Set ? opts.discardedSet : new Set();
+    const modalOverrides = {};
+    const updateModalSummary = (allFiles) => {
+      const active = (allFiles || modalFiles).filter((f) => f && f.has_changes !== false && !modalDiscarded.has(f.rel_path));
+      const addTot = active.reduce((s, d) => s + Number(d.added || 0), 0);
+      const remTot = active.reduce((s, d) => s + Number(d.removed || 0), 0);
+      if (subEl && !opts.fixedSubtitle) {
+        subEl.style.display = "";
+        subEl.textContent = uiStr("diffSubtitle", "{count} file(s) changed (+{added} / -{removed}); cancel to keep staged changes")
+          .replace("{count}", active.length).replace("{added}", addTot).replace("{removed}", remTot);
+      }
+      if (confirmBtn) confirmBtn.disabled = active.length === 0;
+    };
     renderFileDiffs(backdrop.querySelector("#azuDiffMount"), modalFiles, {
       emptyText: opts.emptyText,
       fillHeight: true,
+      allowDiscard: Boolean(opts.allowDiscard),
+      discardedSet: modalDiscarded,
       allowRevertBlock: opts.allowRevertBlock !== false,
-      onFileChange: (relPath, nextText, fileObj, allFiles) => {
-        if (typeof opts.onFileChange === "function") opts.onFileChange(relPath, nextText, fileObj, allFiles);
-        const changed = allFiles.filter((f) => f && f.has_changes !== false);
-        const addTot = changed.reduce((s, d) => s + Number(d.added || 0), 0);
-        const remTot = changed.reduce((s, d) => s + Number(d.removed || 0), 0);
-        if (subEl && !opts.fixedSubtitle) {
-          subEl.style.display = "";
-          subEl.textContent = uiStr("diffSubtitle", "{count} file(s) changed (+{added} / -{removed}); cancel to keep staged changes")
-            .replace("{count}", changed.length).replace("{added}", addTot).replace("{removed}", remTot);
-        }
-        if (confirmBtn) confirmBtn.disabled = changed.length === 0;
+      onDiscardChange: () => updateModalSummary(modalFiles),
+      onFileChange: (relPath, nextText, fileObj, allFiles, meta) => {
+        if (meta && meta.reset) delete modalOverrides[relPath];
+        else modalOverrides[relPath] = nextText;
+        if (typeof opts.onFileChange === "function") opts.onFileChange(relPath, nextText, fileObj, allFiles, meta);
+        updateModalSummary(allFiles);
       },
     });
     const close = () => {
@@ -786,7 +878,10 @@
       confirmBtn.addEventListener("click", async () => {
         confirmBtn.disabled = true;
         try {
-          await opts.onConfirm(modalFiles);
+          await opts.onConfirm(modalFiles, {
+            discarded: Array.from(modalDiscarded),
+            overrides: { ...modalOverrides },
+          });
         } catch (err) {
           if (window.azuToast) window.azuToast((err && err.message) || "Action failed", true);
         } finally {

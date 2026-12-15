@@ -38,6 +38,14 @@ on:
         description: "Install the built wheel into a clean temp venv and verify import outside the source tree."
         type: boolean
         default: false
+      discord_thread_id:
+        description: "Optional Discord thread ID for the PyPI ready notification."
+        type: string
+        default: ""
+    secrets:
+      DISCORD_WEBHOOK:
+        description: "Optional Discord webhook URL to announce verified PyPI distributions."
+        required: false
     outputs:
       environment_name:
         description: "Environment for the caller's publish job."
@@ -109,3 +117,14 @@ jobs:
           name: release-dists
           path: ${{ runner.temp }}/release-dists/
           if-no-files-found: error
+      - name: Notify Discord on PyPI distributions ready
+        if: ${{ secrets.DISCORD_WEBHOOK != '' }}
+        continue-on-error: true
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          DISCORD_THREAD_ID: ${{ inputs.discord_thread_id }}
+          PACKAGE_NAME: ${{ inputs.package_name }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name }}
+        run: |
+          DIST_COUNT=$(ls -1 "$RUNNER_TEMP/release-dists/" 2>/dev/null | wc -l | tr -d ' ')
+          python "$GITHUB_WORKSPACE/shared-workflows/scripts/discord_notify_event.py" --event pypi_success --stage verified --workflow "$GITHUB_WORKFLOW" --package "${PACKAGE_NAME}" --version "${RELEASE_TAG}" --dist-count "${DIST_COUNT}"

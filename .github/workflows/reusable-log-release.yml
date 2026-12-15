@@ -62,6 +62,11 @@ on:
         required: false
         type: boolean
         default: false
+      generate_changelog:
+        description: "Generate root CHANGELOG.md from logs/ using scripts/build_changelog.py"
+        required: false
+        type: boolean
+        default: false
       dispatch_repo:
         description: "Optional target repo (owner/repo) to notify via repository_dispatch after creating a release"
         required: false
@@ -257,6 +262,12 @@ jobs:
           if [ "${#files[@]}" -gt 0 ]; then
             gh release upload "$TAG" "${files[@]}" --clobber
           fi
+
+      - name: Generate CHANGELOG.md from logs/
+        if: inputs.generate_changelog == true && steps.resolve.outputs.tag != ''
+        env:
+          LOGS_DIR: ${{ inputs.logs_dir }}
+        run: python shared-workflows/scripts/build_changelog.py project --logs-dir "$LOGS_DIR"
 
       - name: Notify target repository via repository_dispatch
         if: >-

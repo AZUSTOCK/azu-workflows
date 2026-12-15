@@ -2,9 +2,7 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
-import tempfile
 
 try:
     from . import atomic_io as _atomic_io
@@ -68,31 +66,9 @@ def format_json_pretty(data, *, indent: int = 2) -> str:
 
 def atomic_write_text(path: Path | str, text: str, *, encoding: str = "utf-8", newline: str = "\n") -> bool:
     """Atomically write UTF-8 text if content changed; returns True when written."""
-    if _atomic_io is not None:
-        return _atomic_io.atomic_write_text(path, text, encoding=encoding, newline=newline)
-    p = Path(path)
-    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
-    if newline != "\n":
-        normalized = normalized.replace("\n", newline)
-    data = normalized.encode(encoding)
-    if p.is_file() and p.read_bytes() == data:
-        return False
-    p.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(dir=str(p.parent), prefix=f".{p.name}.", suffix=".tmp")
-    tmp_path = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(data)
-            stream.flush()
-        try:
-            tmp_path.chmod((p.stat().st_mode & 0o777) if p.exists() else 0o644)
-        except OSError:
-            pass
-        os.replace(tmp_path, p)
-    except BaseException:
-        tmp_path.unlink(missing_ok=True)
-        raise
-    return True
+    if _atomic_io is None:
+        raise RuntimeError("tools.atomic_io is required for atomic_write_text")
+    return _atomic_io.atomic_write_text(path, text, encoding=encoding, newline=newline)
 
 
 def atomic_write_json(path: Path | str, data, *, indent: int = 2) -> bool:

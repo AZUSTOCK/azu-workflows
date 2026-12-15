@@ -1123,6 +1123,56 @@ def _gen_dependabot_config(
     checklist.append(f"Dependabot (.github/dependabot.yml) monitors {', '.join(ecosystems)} ({interval}).")
 
 
+
+
+def _gen_community_files(options: dict, files: dict[str, str], checklist: list[str]) -> None:
+    """Generate Issue/PR templates and SECURITY.md for open-source repositories."""
+    owner_repo = str(options.get("owner_repo") or "").strip() or "OWNER/REPO"
+    files[".github/ISSUE_TEMPLATE/bug_report.md"] = (
+        "---\n"
+        "name: Bug Report\n"
+        "about: Report a reproducible bug or unexpected behavior\n"
+        "title: '[BUG] '\n"
+        "labels: bug\n"
+        "---\n\n"
+        "### Describe the bug\n"
+        "A clear and concise description of what happened.\n\n"
+        "### Steps to reproduce\n"
+        "1. ...\n2. ...\n\n"
+        "### Expected behavior\n"
+        "What you expected to happen.\n\n"
+        "### Environment\n"
+        "- OS: \n- Version / Commit: \n"
+    )
+    files[".github/ISSUE_TEMPLATE/feature_request.md"] = (
+        "---\n"
+        "name: Feature Request\n"
+        "about: Suggest an improvement or new capability\n"
+        "title: '[FEATURE] '\n"
+        "labels: enhancement\n"
+        "---\n\n"
+        "### Summary\n"
+        "Describe the feature or improvement you would like.\n\n"
+        "### Motivation / Use case\n"
+        "Why is this helpful?\n"
+    )
+    files[".github/PULL_REQUEST_TEMPLATE.md"] = (
+        "## Summary\n"
+        "- Describe what changed and why.\n\n"
+        "## Checklist\n"
+        "- [ ] Tests / local checks pass\n"
+        "- [ ] No sensitive files, original assets (`*_ori.*`), or unintended secrets included\n"
+        "- [ ] Changelog / docs updated if applicable\n"
+    )
+    files["SECURITY.md"] = (
+        f"# Security Policy ({owner_repo})\n\n"
+        "## Reporting a Vulnerability\n"
+        "Please do **not** open a public GitHub issue for security vulnerabilities.\n"
+        "Instead, report them privately via GitHub Security Advisories or contact the repository maintainer directly.\n"
+    )
+    checklist.append("Community governance templates (.github/ISSUE_TEMPLATE/*, PULL_REQUEST_TEMPLATE.md, SECURITY.md) added.")
+
+
 def generate_workflows(options: dict) -> dict:
     """Return {'files': {rel_path: yaml_text}, 'checklist': [str], 'gitignore_entries': [str], 'obsolete_files': [str]}."""
     selected = set(options.get("workflows") or [])
@@ -1152,6 +1202,8 @@ def generate_workflows(options: dict) -> dict:
         _gen_node_ci_workflow(options, base_uses, ref, files, checklist)
     if "dependabot" in selected:
         _gen_dependabot_config(options, selected, files, checklist)
+    if "community" in selected:
+        _gen_community_files(options, files, checklist)
 
     log_files, gi_entries, log_checks = build_log_scaffold(options)
     files.update(log_files)

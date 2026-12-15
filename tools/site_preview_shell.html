@@ -133,9 +133,10 @@
       width: 16px;
       height: 16px;
     }
+    .ico { display: inline-flex; align-items: center; justify-content: center; }
     #rotate-ico-landscape { display: none; }
     #rotate-btn.is-landscape #rotate-ico-portrait { display: none; }
-    #rotate-btn.is-landscape #rotate-ico-landscape { display: block; }
+    #rotate-btn.is-landscape #rotate-ico-landscape { display: inline-flex; }
     .btn svg,
     .seg button svg {
       width: 14px;
@@ -263,22 +264,22 @@
       <div class="tb-group">
         <div class="seg" id="device-seg" role="group" aria-label="裝置尺寸">
           <button type="button" data-device="pc" class="active">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            <span class="ico" data-svg="monitor" aria-hidden="true"></span>
             <span data-i18n="pc">PC</span>
           </button>
           <button type="button" data-device="tablet">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+            <span class="ico" data-svg="tablet" aria-hidden="true"></span>
             <span data-i18n="tablet">平板</span>
           </button>
           <button type="button" data-device="mobile">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+            <span class="ico" data-svg="smartphone" aria-hidden="true"></span>
             <span data-i18n="mobile">手機</span>
           </button>
         </div>
 
         <button type="button" id="rotate-btn" class="btn icon-only" disabled aria-label="直向（點擊切換橫向）">
-          <svg id="rotate-ico-portrait" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.2"/><line x1="10" y1="18.5" x2="14" y2="18.5"/></svg>
-          <svg id="rotate-ico-landscape" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.2"/><line x1="18.5" y1="10" x2="18.5" y2="14"/></svg>
+          <span id="rotate-ico-portrait" class="ico" data-svg="portrait" aria-hidden="true"></span>
+          <span id="rotate-ico-landscape" class="ico" data-svg="landscape" aria-hidden="true"></span>
         </button>
 
         <div class="dim-box" id="dim-box">
@@ -289,7 +290,7 @@
         </div>
 
         <button type="button" id="safe-area-btn" class="btn" disabled>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><line x1="9" y1="5" x2="15" y2="5"/><line x1="9" y1="19" x2="15" y2="19"/></svg>
+          <span class="ico" data-svg="safeArea" aria-hidden="true"></span>
           <span data-i18n="safeArea">安全區</span>
         </button>
       </div>
@@ -307,17 +308,17 @@
         </label>
 
         <button type="button" id="site-theme-btn" class="btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          <span class="ico" data-svg="sun" aria-hidden="true"></span>
           <span data-i18n="siteTheme">站內深／淺</span>
         </button>
 
         <button type="button" id="reload-btn" class="btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          <span class="ico" data-svg="refresh" aria-hidden="true"></span>
           <span data-i18n="reload">重整</span>
         </button>
 
         <button type="button" id="open-raw-btn" class="btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          <span class="ico" data-svg="externalLink" aria-hidden="true"></span>
           <span data-i18n="openRaw">純頁面開啟</span>
         </button>
       </div>
@@ -333,6 +334,11 @@
   <script>
     (function () {
       const SITE_ENTRY = '__SITE_ENTRY__';
+      const AZU_SVGS = __AZU_SVGS__;
+      document.querySelectorAll('[data-svg]').forEach(function (el) {
+        const key = el.getAttribute('data-svg');
+        if (key && AZU_SVGS && AZU_SVGS[key]) el.innerHTML = AZU_SVGS[key];
+      });
       const STATE_KEY = 'azu_site_preview_shell_v1';
       const PRESETS = {
         pc: { w: 0, h: 0 },

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import shutil
@@ -75,8 +76,12 @@ def run_local_ci(repo_root: Path) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = argv if argv is not None else sys.argv[1:]
-    target = Path(args[0]) if args else Path.cwd()
+    parser = argparse.ArgumentParser(
+        description="Run local CI dry-run checks (text_inspector, repo_guard, and detected test suite)."
+    )
+    parser.add_argument("target", nargs="?", default=None, help="Target repository directory (default: current directory)")
+    ns = parser.parse_args(argv)
+    target = Path(ns.target) if ns.target else Path.cwd()
     return run_local_ci(target)
 
 

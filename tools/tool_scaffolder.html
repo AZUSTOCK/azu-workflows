@@ -38,7 +38,7 @@
     .scaff-grid {
       flex: 1 1 0; min-height: 0; overflow: hidden;
       display: grid;
-      grid-template-columns: minmax(340px, 1fr) minmax(420px, 1.25fr);
+      grid-template-columns: minmax(min(100%, 320px), 1fr) minmax(min(100%, 360px), 1.25fr);
       gap: 14px;
       align-items: stretch;
     }
@@ -899,6 +899,14 @@
   }
   if (window.azuBindExpandToggle) {
     window.azuBindExpandToggle({ btn: 'resultExpandBtn', target: 'resultFiles', labelExpand: '完全展開', labelCollapse: '收合高度' });
+  }
+  if (typeof window.azuOnActiveRepo === 'function') {
+    window.azuOnActiveRepo((dir) => {
+      const inp = document.getElementById('targetDir');
+      if (!inp || inp.value.trim() === dir) return;
+      inp.value = dir;
+      if (typeof scanProjectTools === 'function') scanProjectTools();
+    });
   }
 
 </script>

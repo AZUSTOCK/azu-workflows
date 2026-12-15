@@ -84,7 +84,7 @@ OPTIONAL_PACKS: dict[str, tuple[str, ...]] = {
     "i18n_studio": ("i18n_studio.py", "i18n_studio.html"),
     "exif_inspector": ("exif_inspector.py", "exif_inspector.html"),
     "text_inspector": ("text_inspector.py", "text_inspector.html"),
-    "image_tool": ("image_tool.py", "image_tool.html"),
+    "image_tool": ("image_tool.py", "image_tool.html", "image_tool_assets/image_tool.css", "image_tool_assets/image_tool.js"),
     "webp_converter": ("webp_converter.py", "webp_converter.html"),
     "repo_guard": ("repo_guard.py", "repo_guard.html"),
     "site_preview": ("site_preview.py", "site_preview_shell.html"),
@@ -215,7 +215,7 @@ SHARED_CATALOG: tuple[dict, ...] = (
     ),
     _mod(
         "image_tool", "Image Crop & Resize", "utility_tool",
-        ("image_tool.py", "image_tool.html"), "image_tool",
+        ("image_tool.py", "image_tool.html", "image_tool_assets/image_tool.css", "image_tool_assets/image_tool.js"), "image_tool",
         "Offline in-browser image cropping, proportional resizing, and multi-format export tool.",
         "run_azu_tool(ROOT, 'image_tool')",
         deps=("tool_runtime",),
@@ -1706,7 +1706,7 @@ def main(argv=None) -> int:
         include_base_css=True,
         on_get=lambda p, qs: resolve_shared_lib_get(p, qs, wf_root=WF_ROOT),
         on_post=lambda p, d: handle_shared_lib_post(p, d, wf_root=WF_ROOT, load_registry_fn=_load_default_registry),
-        version_targets={"shared_library": ["tools/shared_lib.py", "tools/shared_lib.html"]},
+        version_targets={"shared_library": ["tools/shared_lib.py", "tools/shared_lib.html", "tools/shared_lib_assets"]},
         argv=srv_argv,
     )
     return 0

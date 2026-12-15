@@ -80,6 +80,35 @@
 - 支援自訂 `path_map`（對應既有 `tools/common/` 等目錄）、本地修改偵測、`orphaned_files` 舊檔提示與備份後移除（`.azu-backups/shared_lib_*`），批次同步會保留各專案 `packs` 並自動略過純 `bridge` 專案。
 - CLI／GUI：`python -m tools.shared_lib [catalog | download <ids> -o <out> | inspect <dir> | sync <dir> [--dry-run] [--remove-orphans]]`。
 
+### 工具模板建置器（`/tool-scaffolder`）
+- 在目標專案快速建立共用基礎執行環境（`tools/_azu_base/`）與輕量自訂工具骨架，並自動納入版本追蹤。
+
+### 多語系對照工具（`/i18n-studio`）
+- 檢視與編輯 `tools/i18n_packs.json` 翻譯字典與正規規則、即時測試語系轉換，並掃描全工具未翻譯的介面字串。
+
+### SVG 圖示工作台（`/svg-studio`）
+- 視覺化瀏覽 `tools/svgs.json`、追蹤全專案圖示引用、一鍵清理未使用圖示，並以 `currentColor` 最佳化 SVG 標記。
+
+### Meta / OG 與 SEO／PWA 檢查工具（`/seo-inspector`）
+- 稽核靜態網站 Open Graph／Twitter／Canonical 標籤、PWA Manifest 與 Service Worker 快取、`robots.txt` AI 爬蟲防護與 `sitemap.xml`。
+
+### Workflow 與相依套件稽核工具（`/dep-auditor`）
+- 掃描 `.github/workflows` 的 GitHub Actions 版本（含 Reusable Workflows）與 Python／Node 相依套件，並支援一鍵升級主版本。
+
+### 外部連結檢查工具（`/link-checker`）
+- 掃描 Markdown、JSON 與 HTML 中的外部連結並執行即時 HTTP 狀態檢查，支援單筆重試與報告匯出。
+
+### Windows 啟動器與 PWA 橋接工具（`/launcher-builder`）
+- 透過 Windows 內建 `csc.exe` 編譯輕量原生 `.exe` 啟動器、註冊白名單 `azu://` 協議供 PWA 喚起本機工具、建立桌面／開始功能表捷徑與執行 `Unblock-File`。
+
+### Git 工作台（`/git-workbench`）
+- 集中處理 Stash 暫存、分支切換與已合併分支清理、Tag 建立／推送／刪除、Commit 歷史與 Diff 預覽、附帶 `.azu-backups/git_discard/` 備份的檔案還原、未推送軟撤銷、安全 Revert 與 `.gitignore` 取消追蹤。
+
+### 發版壓縮包工作台（`/release-bundle`）
+- 視覺化編輯 `.release_bundle.json`、切換完整版／精簡版變體預設、分析資料夾體積佔比、產出 ZIP 與合併版 `SHA256SUMS.txt`，並可透過 `gh` CLI 建立 GitHub Draft Release。
+
+> **Hub 進階操作**：Hub 內建 GitHub Actions 失敗紀錄一鍵「重跑失敗」（`gh` CLI），以及備份管理中心「清理 30 天前舊備份」。
+
 ## 5. Workflow 進階擴充與 Release 打包控管
 
 - **Release 資產與 `.gitattributes` 控管**（安裝精靈步驟 3「Release 資產與 `.gitattributes` 打包控管」）：

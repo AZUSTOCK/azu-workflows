@@ -1097,7 +1097,7 @@
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 9px;
-    overflow: hidden;
+    overflow: clip;
     transition: border-color 0.14s ease, box-shadow 0.14s ease;
   }
   .azu-block-card.sec-drag-over { border-top: 3px solid var(--accent); box-shadow: 0 -2px 0 var(--accent); }
@@ -1154,7 +1154,7 @@
     text-align: right;
   }
   .azu-block-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
-  .azu-block-main textarea, .azu-block-main input { width: 100%; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); padding: 5px 8px; font-size: 12.5px; font-family: inherit; resize: vertical; }
+  .azu-block-main textarea, .azu-block-main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]) { width: 100%; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); padding: 5px 8px; font-size: 12.5px; font-family: inherit; resize: vertical; }
   .azu-block-main textarea.mono { font-family: var(--font-mono); font-size: var(--fs-sm); }
   .azu-block-acts { display: flex; gap: 3px; flex-shrink: 0; }
   .azu-block-btn {
@@ -1616,12 +1616,12 @@
     align-self: start;
     justify-self: end;
     position: sticky;
-    top: var(--azu-ta-sticky-top, 0px);
+    top: var(--azu-ta-sticky-top, 4px);
     z-index: 3;
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    margin: 6px;
+    margin: 4px;
   }
   .azu-code-corner-actions > .azu-ta-toggle-btn {
     position: static;
@@ -1632,14 +1632,14 @@
     align-self: start;
     justify-self: end;
     position: sticky;
-    top: var(--azu-ta-sticky-top, 6px);
+    top: var(--azu-ta-sticky-top, 4px);
     z-index: 6;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 26px;
     height: 26px;
-    margin: 5px 16px 0 0;
+    margin: 3px 6px 0 0;
     padding: 0;
     box-sizing: border-box;
     border-radius: 6px;
@@ -1712,6 +1712,133 @@
     color: #f8fafc;
     border-color: rgba(148, 163, 184, 0.4);
   }
+
+  /* 19. Reusable Draggable Block Cards (.azu-block-*) */
+  .azu-block-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .azu-block-list.is-drag-over-empty {
+    outline: 2px dashed var(--accent);
+    border-radius: var(--radius-sm, 8px);
+    background: var(--accent-soft);
+  }
+  .azu-block {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    transition: opacity 0.15s ease, border-color 0.15s ease;
+  }
+  .azu-block.is-dragging {
+    opacity: 0.4;
+  }
+  .azu-block.is-drop-before {
+    border-top: 3px solid var(--accent);
+  }
+  .azu-block.is-drop-after {
+    border-bottom: 3px solid var(--accent);
+  }
+  .azu-block.is-collapsed > .azu-block-body {
+    display: none;
+  }
+  .azu-block-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: nowrap;
+    cursor: grab;
+    user-select: none;
+  }
+  .azu-block-head:active {
+    cursor: grabbing;
+  }
+  .azu-block-head:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 5px;
+  }
+  .azu-block-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .azu-block-grip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 20px;
+    flex: 0 0 auto;
+    border-radius: 4px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1;
+    cursor: grab;
+  }
+  .azu-block-head:hover .azu-block-grip {
+    color: var(--text);
+    background: var(--accent-soft);
+  }
+  .azu-block-badge {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    flex: 0 0 auto;
+    border-radius: var(--radius-pill, 999px);
+    background: var(--accent-soft);
+    color: var(--accent);
+    border: 1px solid var(--border-accent);
+  }
+  .azu-block-badge.is-info {
+    background: var(--info-soft);
+    color: var(--info);
+    border-color: var(--info-border);
+  }
+  .azu-block-badge.is-warn {
+    background: var(--warn-soft);
+    color: var(--warn);
+    border-color: var(--warn-border);
+  }
+  .azu-block-summary {
+    font-size: 11.5px;
+    font-family: var(--font-mono);
+    color: var(--muted);
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .azu-block-acts {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+  }
+  .azu-block-acts button {
+    padding: 2px 6px;
+    font-size: 11px;
+    min-width: 24px;
+  }
+  .azu-block-body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .azu-block-palette-btn {
+    cursor: grab;
+  }
+  .azu-block-palette-btn:active {
+    cursor: grabbing;
+  }
 }
 
   /* Sticky Filter / Action Bar inside scrollable cards */
@@ -1727,4 +1854,64 @@
   .azu-scanner-wrap > .azu-card > .azu-sticky-bar {
     padding: 10px 14px 8px;
     margin: -12px -14px 8px;
+  }
+
+  /* ── Unified Canonical .pill & Button Tokens (shared across main tools) ── */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--fs-xs);
+    padding: 2px 9px;
+    border-radius: var(--radius-pill);
+    background: var(--panel-2);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  .pill.ok, .pill.saved { background: var(--ok-soft); color: var(--ok); border-color: var(--ok-border); }
+  .pill.warn, .pill.dev, .pill.dirty { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-border); }
+  .pill.err { background: var(--err-soft); color: var(--err); border-color: var(--err-border); }
+  .pill.info { background: var(--info-soft); color: var(--info); border-color: var(--info-border); }
+  .pill.muted { background: transparent; color: var(--muted); border-color: var(--border); }
+  .pill.is-refreshing { opacity: 0.58; transition: opacity 0.15s ease; }
+
+  /* Standalone / Hub-embedded utility page container & KPI stat tiles */
+  .azu-page {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 14px 18px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .azu-page > .azu-card { margin-bottom: 0; }
+  .azu-stat {
+    flex: 1 1 130px;
+    min-width: 110px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .azu-stat b {
+    font-size: 17px;
+    line-height: 1.2;
+    font-family: var(--font-mono);
+    color: var(--text);
+  }
+  .azu-stat span {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .azu-row > .azu-select,
+  .azu-row > .azu-input {
+    min-width: 0;
+  }
+  @media (max-width: 640px) {
+    .azu-page { padding: 10px 10px 20px; gap: 10px; }
+    .azu-stat { flex: 1 1 110px; padding: 7px 10px; }
   }

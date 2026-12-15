@@ -11,7 +11,6 @@ import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from http import HTTPStatus
@@ -271,6 +270,16 @@ def resolve_tool_guide_path(
         ("shared-lib", guides_dir / "shared_lib.md"),
         ("tool-scaffolder", guides_dir / "tool_scaffolder.md"),
         ("scaffolder", guides_dir / "tool_scaffolder.md"),
+        ("svg-studio", guides_dir / "svg_studio.md"),
+        ("seo-inspector", guides_dir / "seo_inspector.md"),
+        ("dep-auditor", guides_dir / "dep_auditor.md"),
+        ("link-checker", guides_dir / "link_checker.md"),
+        ("launcher-builder", guides_dir / "launcher_builder.md"),
+        ("launcher", guides_dir / "launcher_builder.md"),
+        ("git-workbench", guides_dir / "git_workbench.md"),
+        ("git_workbench", guides_dir / "git_workbench.md"),
+        ("release-bundle", guides_dir / "release_bundle.md"),
+        ("release_bundle", guides_dir / "release_bundle.md"),
     )
     for token, cand in mapping:
         if token in hint and cand.is_file():
@@ -891,6 +900,82 @@ def inject_shared_ui(
     return snippet + html_bytes
 
 
+_UI_ASSET_MOUNTS: dict[str, str] = {
+    "vls": "scripts/version_log_studio/assets",
+    "hub": "tools/hub_assets",
+    "wizard": "tools/init_workflow_assets",
+    "embed": "tools/embed_studio_assets",
+    "image": "tools/image_tool_assets",
+    "shared_lib": "tools/shared_lib_assets",
+}
+
+_UI_ASSET_MIME: dict[str, str] = {
+    ".css": "text/css; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+}
+
+_UI_ASSET_TAG_RE = re.compile(
+    r"""(?:href|src)=["'](/assets/(?:vls|hub|wizard|embed|image|shared_lib)/[A-Za-z0-9._-]+\.(?:css|js))["']"""
+)
+
+
+def resolve_ui_asset_path(req_path: str, wf_root: Path | None = None) -> Path | None:
+    """Resolve /assets/<namespace>/<filename> to a safe local .css/.js file, or None."""
+    if not req_path or not req_path.startswith("/assets/"):
+        return None
+    parts = [p for p in req_path.split("/") if p]
+    if len(parts) != 3 or parts[0] != "assets":
+        return None
+    ns, fname = parts[1], parts[2]
+    rel_dir = _UI_ASSET_MOUNTS.get(ns)
+    if not rel_dir or not fname or "/" in fname or "\\" in fname or ".." in fname:
+        return None
+    base_root = Path(wf_root).resolve() if wf_root is not None else Path(__file__).resolve().parents[1]
+    mount_dir = (base_root / rel_dir).resolve()
+    target = (mount_dir / fname).resolve()
+    try:
+        target.relative_to(mount_dir)
+    except ValueError:
+        return None
+    if target.suffix.lower() not in _UI_ASSET_MIME or not target.is_file():
+        return None
+    return target
+
+
+def serve_ui_asset(handler, req_path: str, wf_root: Path | None = None) -> bool:
+    """Serve modular UI .css/.js files mounted under /assets/<namespace>/<filename>."""
+    if not req_path or not req_path.startswith("/assets/"):
+        return False
+    target = resolve_ui_asset_path(req_path, wf_root=wf_root)
+    if target is None:
+        return False
+    mime = _UI_ASSET_MIME[target.suffix.lower()]
+    send_bytes(handler, target.read_bytes(), mime)
+    return True
+
+
+def read_html_bundle(html_path: Path | str, wf_root: Path | None = None) -> str:
+    """Read an HTML file together with any linked local /assets/<ns>/*.{css,js} files (for tests/audits)."""
+    hp = Path(html_path)
+    raw = hp.read_text(encoding="utf-8", errors="ignore")
+    parts = [raw]
+    base_root = Path(wf_root).resolve() if wf_root is not None else Path(__file__).resolve().parents[1]
+    seen: set[str] = set()
+    for m in _UI_ASSET_TAG_RE.finditer(raw):
+        url = m.group(1)
+        if url in seen:
+            continue
+        seen.add(url)
+        ap = resolve_ui_asset_path(url, wf_root=base_root)
+        if ap is not None and ap.is_file():
+            txt = ap.read_text(encoding="utf-8", errors="ignore")
+            if ap.suffix.lower() == ".css":
+                parts.append(f"\n<style data-asset=\"{url}\">\n{txt}\n</style>")
+            else:
+                parts.append(f"\n<script data-asset=\"{url}\">\n{txt}\n</script>")
+    return "".join(parts)
+
+
 def dispatch_common_tool_get(
     handler,
     req_path: str,
@@ -944,8 +1029,11 @@ def make_tool_handler(
     root_dir: Path,
     title: str = "Local Tool",
     include_base_css: bool = True,
+    extra_html_paths: tuple[str, ...] = (),
     on_get=None,
     on_post=None,
+    on_get_direct=None,
+    on_post_direct=None,
     guide_path: Path | None = None,
     version_targets: dict[str, list[str]] | None = None,
 ):
@@ -969,7 +1057,9 @@ def make_tool_handler(
             state = getattr(self.server, "_auto_close_state", None)
             if state is not None:
                 record_heartbeat(state)
-            if path in ("/", "/index.html"):
+            if serve_ui_asset(self, path, root_p):
+                return
+            if path in ("/", "/index.html") or path in extra_html_paths:
                 body = inject_shared_ui(html_p.read_bytes(), root_p, include_base_css=include_base_css, include_diff_ui=None)
                 send_bytes(self, body, "text/html; charset=utf-8", nosniff=True)
                 return
@@ -1007,6 +1097,8 @@ def make_tool_handler(
                 except Exception as exc:
                     send_json(self, {"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST, nosniff=True)
                     return
+            if callable(on_get_direct) and on_get_direct(self, path, qs):
+                return
             send_json(self, {"error": "Not found"}, status=HTTPStatus.NOT_FOUND, nosniff=True)
 
         def do_POST(self):
@@ -1021,6 +1113,13 @@ def make_tool_handler(
             except ValueError as exc:
                 send_json(self, {"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST, nosniff=True)
                 return
+            if callable(on_post_direct):
+                try:
+                    if on_post_direct(self, path, data):
+                        return
+                except Exception as exc:
+                    send_json(self, {"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST, nosniff=True)
+                    return
             if callable(on_post):
                 try:
                     res = on_post(path, data)
@@ -1300,55 +1399,10 @@ def detect_git_actor(target_dir: str | Path) -> str:
     return _get_git_meta_cached("actor", root, _load)
 
 
-def atomic_write_text(
-    path: Path | str,
-    text: str,
-    *,
-    encoding: str = "utf-8",
-    newline: str = "\n",
-) -> bool:
-    """Atomically write text if content changed; returns True when written."""
-    try:
-        from . import atomic_io as _aio
-    except ImportError:
-        try:
-            import atomic_io as _aio  # type: ignore[no-redef]
-        except ImportError:
-            _aio = None  # type: ignore[assignment]
-    if _aio is not None:
-        return _aio.atomic_write_text(path, text, encoding=encoding, newline=newline)
-    p = Path(path)
-    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
-    if newline != "\n":
-        normalized = normalized.replace("\n", newline)
-    data = normalized.encode(encoding)
-    if p.is_file() and p.read_bytes() == data:
-        return False
-    p.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(dir=str(p.parent), prefix=f".{p.name}.", suffix=".tmp")
-    tmp_path = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(data)
-            stream.flush()
-        try:
-            tmp_path.chmod((p.stat().st_mode & 0o777) if p.exists() else 0o644)
-        except OSError:
-            pass
-        os.replace(tmp_path, p)
-    except BaseException:
-        try:
-            tmp_path.unlink(missing_ok=True)
-        except OSError:
-            pass
-        raise
-    return True
-
-
-def atomic_write_json(path: Path | str, data, *, indent: int = 2) -> bool:
-    """Atomically write formatted UTF-8 JSON with a trailing newline."""
-    rendered = json.dumps(data, ensure_ascii=False, indent=indent) + "\n"
-    return atomic_write_text(path, rendered)
+try:
+    from .atomic_io import atomic_write_json, atomic_write_text
+except ImportError:
+    from atomic_io import atomic_write_json, atomic_write_text  # type: ignore[no-redef]
 
 
 DEFAULT_AUDIT_SKIP_DIRS: frozenset[str] = frozenset({
@@ -1387,6 +1441,24 @@ def append_step_summary(md: str) -> bool:
     with open(gh_sum, "a", encoding="utf-8") as fh:
         fh.write("\n" + md)
     return True
+def run_git(root: Path, args: list[str], *, timeout: int = 15) -> tuple[int, str, str]:
+    """Run a git subcommand in root safely and return (returncode, stdout, stderr)."""
+    try:
+        proc = subprocess.run(
+            ["git", "-c", "core.quotepath=false", *args],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
+        )
+        return proc.returncode, proc.stdout or "", proc.stderr or ""
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 1, "", str(exc)
+
+
 def _run_git_ls_files(repo_str: str) -> frozenset[str]:
     try:
         r = subprocess.run(
@@ -1423,3 +1495,43 @@ def list_git_tracked_files(repo_root: Path | str) -> frozenset[str]:
     except OSError:
         pass
     return _run_git_ls_files(str(root))
+
+
+def run_audit_tool_cli(
+    argv,
+    *,
+    description: str,
+    label: str,
+    default_root: Path,
+    scan_fn,
+    format_summary,
+    has_failure,
+    create_handler_fn,
+    check_help: str = "Run CLI audit and exit non-zero on findings",
+) -> int:
+    """Shared CLI + local GUI launcher for standalone audit tools (--root/--port/--no-browser/--check/--json)."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("--root", type=Path, default=default_root)
+    parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--check", action="store_true", help=check_help)
+    parser.add_argument("--json", action="store_true", dest="as_json", help="Output CLI audit report as JSON")
+    args = parser.parse_args(argv)
+    resolved_root = args.root.resolve()
+    if args.check or args.as_json:
+        rep = scan_fn(str(resolved_root))
+        if args.as_json:
+            print(json.dumps(rep, ensure_ascii=False, indent=2))
+        else:
+            print(format_summary(rep))
+        if args.check and has_failure(rep):
+            return 1
+        return 0
+    return run_tool_server(
+        create_handler_fn(resolved_root),
+        port=args.port,
+        open_browser=not args.no_browser,
+        label=label,
+    )

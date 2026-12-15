@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from tools.tool_runtime import read_html_bundle as _read_html_bundle
 from unittest import mock
 from urllib.request import Request, urlopen
 import zipfile
@@ -267,7 +268,7 @@ class TestSharedLibEngine(unittest.TestCase):
             self.assertIn("mask_markdown_code", (vendor_repo / "tools/_azu_base/markdown_code.py").read_text(encoding="utf-8"))
 
     def test_shared_lib_html_conventions_and_ui_contracts(self):
-        html = (TOOLS / "shared_lib.html").read_text(encoding="utf-8")
+        html = _read_html_bundle(TOOLS / "shared_lib.html")
         self.assertNotRegex(html, re.compile(r"<svg\b", re.IGNORECASE))
         self.assertIsNone(re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]").search(html))
         allowed = {
@@ -284,7 +285,7 @@ class TestSharedLibEngine(unittest.TestCase):
         self.assertIn("azuBindBrowseFolder($('btnBrowseDir'), $('targetDir'), inspectProject)", html)
         self.assertNotIn("btnPreviewAll", html)
         self.assertIn("azu:langchange", html)
-        hub_html = (TOOLS / "hub.html").read_text(encoding="utf-8")
+        hub_html = _read_html_bundle((TOOLS / "hub.html"))
         self.assertIn("st.has_shared_lib === true", hub_html)
 
         # 0-CJK check across all pure code/config files in azu-workflows
@@ -329,7 +330,7 @@ class TestSharedLibEngine(unittest.TestCase):
         for cat in shared_lib.CATEGORIES:
             self.assertIn(cat["label"], en_keys, f"Missing category i18n: {cat['id']}")
         # Every t('...') key in shared_lib.html script must exist in shared_lib_messages
-        script_part = html.split("<script>", 1)[1]
+        script_part = "\n".join(re.findall(r"<script\b[^>]*>(.*?)</script>", html, re.S))
         for lit in re.findall(r"\bt\('([^'\\]+)'", script_part):
             self.assertIn(lit, en_keys, f"Missing t() i18n key: {lit!r}")
         # Template ordering: specific templates must precede generic '{0} file(s)'

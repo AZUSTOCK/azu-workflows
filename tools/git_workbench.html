@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="azu-base-ui" content="1" />
+  <title>AZUSTOCK · Git 工作台</title>
+  <style>
+    .gw-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+    .gw-panel { display: none; }
+    .gw-panel.active { display: block; }
+    .gw-split { display: grid; grid-template-columns: minmax(min(100%, 320px), 1fr) minmax(min(100%, 340px), 1.15fr); gap: 12px; align-items: start; }
+    @media (max-width: 900px) { .gw-split { grid-template-columns: 1fr; } }
+    .gw-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    .gw-row:last-child { border-bottom: none; }
+    .gw-row.clickable { cursor: pointer; }
+    .gw-row.clickable:hover { background: var(--panel-2); }
+    .gw-row.active { background: var(--accent-soft); }
+    .gw-diff { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; font-family: var(--font-mono); font-size: 11.5px; white-space: pre-wrap; word-break: break-all; max-height: 460px; overflow: auto; }
+  </style>
+</head>
+<body>
+  <div class="azu-page">
+    <div class="azu-card">
+      <div class="azu-row" style="justify-content:space-between;align-items:center;">
+        <div style="min-width:0;flex:1 1 280px;">
+          <h1 style="margin:0;font-size:17px;display:flex;align-items:center;gap:8px;">
+            <span data-svg="github"></span><span>Git 工作台</span>
+          </h1>
+          <div style="font-size:12px;color:var(--muted);margin-top:3px;">集中處理 Stash 暫存、分支建立與合併清理、Commit 歷史 Diff、自動備份還原（Discard）、安全撤銷與忽略取消追蹤。</div>
+        </div>
+        <div class="azu-row" style="gap:6px;">
+          <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="git-workbench"><span data-svg="book"></span><span>使用說明書</span></button>
+          <button type="button" id="dlJsonBtn" class="azu-btn small"><span data-svg="download"></span><span>下載 JSON</span></button>
+          <button type="button" id="refreshBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span>重新掃描</span></button>
+        </div>
+      </div>
+
+      <div class="azu-row" style="margin-top:10px;gap:8px;flex-wrap:wrap;">
+        <select id="repoSel" class="azu-select" style="max-width:260px;"></select>
+        <input id="targetDir" class="azu-input mono" style="flex:1;min-width:220px;" placeholder="輸入 Git 專案根目錄路徑…" />
+      </div>
+
+      <div id="statsRow" class="azu-stats" style="margin-top:10px;"></div>
+
+      <div class="gw-tabs">
+        <button type="button" class="azu-btn small primary" data-tab="changes"><span data-svg="doc"></span><span>工作區變更</span></button>
+        <button type="button" class="azu-btn small" data-tab="stash"><span data-svg="save"></span><span>Stash 暫存</span></button>
+        <button type="button" class="azu-btn small" data-tab="branches"><span data-svg="tag"></span><span>分支管理</span></button>
+        <button type="button" class="azu-btn small" data-tab="commits"><span data-svg="clock"></span><span>Commit 歷史與 Diff</span></button>
+        <button type="button" class="azu-btn small" data-tab="tags"><span data-svg="tag"></span><span>Tag 管理</span></button>
+      </div>
+    </div>
+
+    <div id="panel-changes" class="gw-panel active">
+      <div class="azu-card">
+        <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <strong style="font-size:13.5px;">未提交變更清單（還原前自動備份至 <code>.azu-backups/</code>）</strong>
+          <button type="button" id="undoCommitBtn" class="azu-btn small"><span data-svg="undo"></span><span>撤銷上一筆未 Push Commit</span></button>
+        </div>
+        <div id="changesList" style="border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden;"></div>
+      </div>
+    </div>
+
+    <div id="panel-stash" class="gw-panel">
+      <div class="gw-split">
+        <div class="azu-card">
+          <strong style="font-size:13.5px;">建立與管理 Stash 暫存</strong>
+          <div class="azu-row" style="margin-top:8px;gap:6px;">
+            <input id="stashMsg" class="azu-input" style="flex:1;" placeholder="暫存備註（選填）…" />
+            <button type="button" id="stashPushBtn" class="azu-btn primary small"><span data-svg="save"></span><span>建立 Stash</span></button>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;margin-top:6px;cursor:pointer;">
+            <input id="stashUntrackedChk" type="checkbox" checked /><span>包含未追蹤檔案（-u）</span>
+          </label>
+          <div id="stashList" style="margin-top:10px;border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden;"></div>
+        </div>
+        <div class="azu-card">
+          <strong style="font-size:13.5px;">Stash Diff 預覽</strong>
+          <div id="stashDiff" class="gw-diff" style="margin-top:8px;">點選左側任一筆 Stash 檢視內容。</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="panel-branches" class="gw-panel">
+      <div class="azu-card">
+        <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <strong style="font-size:13.5px;">本地分支管理</strong>
+          <button type="button" id="cleanMergedBtn" class="azu-btn small"><span data-svg="trash"></span><span>清理已合併分支</span></button>
+        </div>
+        <div class="azu-row" style="gap:6px;margin-bottom:10px;">
+          <input id="newBranchName" class="azu-input mono" style="max-width:300px;" placeholder="輸入新分支名稱（如 feat/ui-polish）" />
+          <button type="button" id="createBranchBtn" class="azu-btn primary small"><span data-svg="plus"></span><span>建立並切換</span></button>
+        </div>
+        <div id="branchList" style="border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden;"></div>
+      </div>
+    </div>
+
+    <div id="panel-commits" class="gw-panel">
+      <div class="gw-split">
+        <div class="azu-card" style="padding:0;overflow:hidden;">
+          <div style="padding:10px 12px;border-bottom:1px solid var(--border);font-weight:700;font-size:13px;">最近 Commit 紀錄</div>
+          <div id="commitList" style="max-height:480px;overflow-y:auto;"></div>
+        </div>
+        <div class="azu-card">
+          <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <strong style="font-size:13.5px;">Commit Diff 預覽</strong>
+            <button type="button" id="revertCommitBtn" class="azu-btn small" disabled><span data-svg="undo"></span><span>安全 Revert 此筆</span></button>
+          </div>
+          <div id="commitDiff" class="gw-diff">點選左側任一筆 Commit 檢視變更內容。</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="panel-tags" class="gw-panel">
+      <div class="azu-card">
+        <div class="azu-row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <input id="newTagName" type="text" placeholder="新 Tag 名稱（如 v1.2.0）" style="width:180px;">
+          <input id="newTagMsg" type="text" placeholder="Tag 說明（選填）" style="flex:1;min-width:180px;">
+          <button type="button" id="createTagBtn" class="azu-btn small primary"><span data-svg="plus"></span><span>建立 Tag</span></button>
+        </div>
+        <div id="tagList" style="max-height:420px;overflow-y:auto;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => window.azuEsc ? window.azuEsc(s) : String(s == null ? '' : s);
+  const toast = (msg, err) => { if (window.azuToast) window.azuToast(msg, !!err); };
+  const api = (url, body) => window.azuApiJson(url, body);
+  const state = { data: null, selectedCommit: '' };
+
+  function switchTab(tab) {
+    document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('primary', b.dataset.tab === tab));
+    document.querySelectorAll('.gw-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + tab));
+  }
+
+  function renderAll(d) {
+    state.data = d;
+    const s = d.summary || {};
+    $('statsRow').innerHTML = `
+      <div class="azu-stat"><b>${esc(d.branch || '-')}</b><span>目前分支</span></div>
+      <div class="azu-stat"><b>${s.dirty_files || 0}</b><span>未提交變更</span></div>
+      <div class="azu-stat"><b>${s.stash_count || 0}</b><span>Stash 暫存</span></div>
+      <div class="azu-stat"><b>+${s.ahead || 0} / -${s.behind || 0}</b><span>領先 / 落後</span></div>
+      <div class="azu-stat"><b>${s.merged_cleanable || 0}</b><span>可清理已合併分支</span></div>
+    `;
+
+    const files = d.files || [];
+    $('changesList').innerHTML = files.length
+      ? files.map(f => `<div class="gw-row">
+          <div style="min-width:0;flex:1;">
+            <span class="azu-pill ${f.untracked ? 'warn' : 'local'}" style="font-size:10.5px;">${esc(f.code)}</span>
+            <span class="mono" style="font-size:12px;margin-left:6px;word-break:break-all;">${esc(f.path)}</span>
+          </div>
+          <div class="azu-row" style="gap:4px;">
+            <button type="button" class="azu-btn small" data-ignore="${esc(f.path)}">忽略並取消追蹤</button>
+            <button type="button" class="azu-btn small" data-discard="${esc(f.path)}">備份並還原</button>
+          </div>
+        </div>`).join('')
+      : '<div style="padding:16px;text-align:center;color:var(--muted);font-size:12px;">工作區目前乾淨，沒有未提交變更。</div>';
+
+    $('changesList').querySelectorAll('[data-discard]').forEach(b => {
+      b.onclick = async () => {
+        try {
+          const r = await api('/api/git-wb/discard-file', { target_dir: $('targetDir').value.trim(), path: b.dataset.discard });
+          toast(r.backup_rel ? `已備份至 ${r.backup_rel} 並還原` : '已還原檔案');
+          await inspectRepo();
+        } catch (err) { toast(err.message || '還原失敗', true); }
+      };
+    });
+    $('changesList').querySelectorAll('[data-ignore]').forEach(b => {
+      b.onclick = async () => {
+        try {
+          await api('/api/git-wb/ignore-untrack', { target_dir: $('targetDir').value.trim(), path: b.dataset.ignore });
+          toast('已加入 .gitignore 並取消追蹤');
+          await inspectRepo();
+        } catch (err) { toast(err.message || '操作失敗', true); }
+      };
+    });
+
+    const stashes = d.stashes || [];
+    $('stashList').innerHTML = stashes.length
+      ? stashes.map(st => `<div class="gw-row clickable" data-stash-show="${esc(st.ref)}">
+          <div style="min-width:0;flex:1;">
+            <div class="mono" style="font-size:12px;font-weight:700;">${esc(st.ref)}</div>
+            <div style="font-size:11.5px;color:var(--muted);">${esc(st.message)}</div>
+          </div>
+          <div class="azu-row" style="gap:4px;">
+            <button type="button" class="azu-btn small" data-stash-act="apply" data-ref="${esc(st.ref)}">Apply</button>
+            <button type="button" class="azu-btn small" data-stash-act="pop" data-ref="${esc(st.ref)}">Pop</button>
+            <button type="button" class="azu-btn small" data-stash-act="drop" data-ref="${esc(st.ref)}">Drop</button>
+          </div>
+        </div>`).join('')
+      : '<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">目前沒有任何 Stash 暫存。</div>';
+
+    $('stashList').querySelectorAll('[data-stash-show]').forEach(row => {
+      row.onclick = async (e) => {
+        if (e.target.closest('button')) return;
+        try {
+          const r = await api('/api/git-wb/stash-show', { target_dir: $('targetDir').value.trim(), ref: row.dataset.stashShow });
+          $('stashDiff').textContent = r.diff || '(無差異)';
+        } catch (err) { toast(err.message || '載入 Stash Diff 失敗', true); }
+      };
+    });
+    $('stashList').querySelectorAll('[data-stash-act]').forEach(b => {
+      b.onclick = async () => {
+        try {
+          await api('/api/git-wb/stash-action', { target_dir: $('targetDir').value.trim(), ref: b.dataset.ref, action: b.dataset.stashAct });
+          toast(`已執行 stash ${b.dataset.stashAct}`);
+          await inspectRepo();
+        } catch (err) { toast(err.message || 'Stash 操作失敗', true); }
+      };
+    });
+
+    const branches = d.branches || [];
+    const mergedSet = new Set(d.merged_cleanable || []);
+    $('branchList').innerHTML = branches.map(br => `<div class="gw-row">
+      <div>
+        <strong class="mono" style="font-size:12.5px;">${esc(br.name)}</strong>
+        ${br.current ? '<span class="azu-pill ok" style="margin-left:6px;font-size:10.5px;">目前</span>' : ''}
+        ${mergedSet.has(br.name) ? '<span class="azu-pill warn" style="margin-left:6px;font-size:10.5px;">已合併可清理</span>' : ''}
+      </div>
+      <div>${br.current ? '' : `<button type="button" class="azu-btn small" data-sw-branch="${esc(br.name)}">切換分支</button>`}</div>
+    </div>`).join('');
+    $('branchList').querySelectorAll('[data-sw-branch]').forEach(b => {
+      b.onclick = async () => {
+        try {
+          await api('/api/git-wb/branch-switch', { target_dir: $('targetDir').value.trim(), name: b.dataset.swBranch });
+          toast(`已切換至分支 ${b.dataset.swBranch}`);
+          await inspectRepo();
+        } catch (err) { toast(err.message || '切換分支失敗', true); }
+      };
+    });
+
+    const commits = d.commits || [];
+    $('commitList').innerHTML = commits.length
+      ? commits.map(c => `<div class="gw-row clickable${c.hash === state.selectedCommit ? ' active' : ''}" data-commit="${esc(c.hash)}">
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:12.5px;font-weight:600;">${esc(c.subject)}</div>
+            <div class="mono" style="font-size:11px;color:var(--muted);">${esc(c.short)} · ${esc(c.author)} · ${esc(c.date)}</div>
+          </div>
+        </div>`).join('')
+      : '<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">尚無 Commit 紀錄。</div>';
+    $('commitList').querySelectorAll('[data-commit]').forEach(row => {
+      row.onclick = async () => {
+        state.selectedCommit = row.dataset.commit;
+        $('revertCommitBtn').disabled = false;
+        $('commitList').querySelectorAll('[data-commit]').forEach(r => r.classList.toggle('active', r.dataset.commit === state.selectedCommit));
+        try {
+          const r = await api('/api/git-wb/commit-diff', { target_dir: $('targetDir').value.trim(), hash: state.selectedCommit });
+          $('commitDiff').textContent = r.diff || '(無差異)';
+        } catch (err) { toast(err.message || '載入 Diff 失敗', true); }
+      };
+    });
+
+    const tags = d.tags || [];
+    $('tagList').innerHTML = tags.length ? tags.map(t => `
+      <div class="gw-list-item" style="display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap;">
+        <div><b>${esc(t.name)}</b> <span style="color:var(--muted);font-size:12px;">${esc(t.date || '')}</span><div style="font-size:12px;color:var(--muted);">${esc(t.subject || '')}</div></div>
+        <div class="azu-row" style="gap:6px;">
+          <button type="button" class="azu-btn small" data-push-tag="${esc(t.name)}">推送 Tag</button>
+          <button type="button" class="azu-btn small" data-del-tag="${esc(t.name)}">刪除本機 Tag</button>
+        </div>
+      </div>
+    `).join('') : '<div style="padding:12px;color:var(--muted);font-size:13px;">尚無本機 Tag。</div>';
+
+    $('tagList').querySelectorAll('[data-push-tag]').forEach(btn => {
+      btn.onclick = async () => {
+        try {
+          await api('/api/git-wb/tag-push', { target_dir: $('targetDir').value.trim(), name: btn.dataset.pushTag });
+          toast(`已推送 Tag ${btn.dataset.pushTag}`);
+        } catch (err) { toast(err.message || '推送 Tag 失敗', true); }
+      };
+    });
+    $('tagList').querySelectorAll('[data-del-tag]').forEach(btn => {
+      btn.onclick = async () => {
+        try {
+          await api('/api/git-wb/tag-delete', { target_dir: $('targetDir').value.trim(), name: btn.dataset.delTag });
+          toast(`已刪除本機 Tag ${btn.dataset.delTag}`);
+          await inspectRepo();
+        } catch (err) { toast(err.message || '刪除 Tag 失敗', true); }
+      };
+    });
+  }
+
+  async function inspectRepo() {
+    try {
+      const res = await api('/api/git-wb/inspect', { target_dir: $('targetDir').value.trim() });
+      renderAll(res);
+    } catch (err) { toast(err.message || '掃描失敗', true); }
+  }
+
+  document.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
+  $('refreshBtn').onclick = inspectRepo;
+  $('dlJsonBtn').onclick = () => {
+    if (!state.data) { toast('請先執行掃描', true); return; }
+    window.azuDownloadFile('git_workbench_report.json', state.data, 'application/json');
+    toast('已下載 JSON 報告');
+  };
+  $('stashPushBtn').onclick = async () => {
+    try {
+      await api('/api/git-wb/stash-push', { target_dir: $('targetDir').value.trim(), message: $('stashMsg').value.trim(), include_untracked: $('stashUntrackedChk').checked });
+      $('stashMsg').value = '';
+      toast('已建立 Stash 暫存');
+      await inspectRepo();
+    } catch (err) { toast(err.message || '建立 Stash 失敗', true); }
+  };
+  $('createTagBtn').onclick = async () => {
+    const name = $('newTagName').value.trim();
+    if (!name) { toast('請輸入 Tag 名稱', true); return; }
+    try {
+      await api('/api/git-wb/tag-create', { target_dir: $('targetDir').value.trim(), name, message: $('newTagMsg').value.trim() });
+      $('newTagName').value = '';
+      $('newTagMsg').value = '';
+      toast(`已建立 Tag ${name}`);
+      await inspectRepo();
+    } catch (err) { toast(err.message || '建立 Tag 失敗', true); }
+  };
+  $('createBranchBtn').onclick = async () => {
+    const name = $('newBranchName').value.trim();
+    if (!name) { toast('請輸入分支名稱', true); return; }
+    try {
+      await api('/api/git-wb/branch-create', { target_dir: $('targetDir').value.trim(), name, checkout: true });
+      $('newBranchName').value = '';
+      toast(`已建立並切換至 ${name}`);
+      await inspectRepo();
+    } catch (err) { toast(err.message || '建立分支失敗', true); }
+  };
+  $('cleanMergedBtn').onclick = async () => {
+    try {
+      const r = await api('/api/git-wb/branch-clean-merged', { target_dir: $('targetDir').value.trim() });
+      toast(`已清理 ${(r.deleted || []).length} 個已合併分支`);
+      await inspectRepo();
+    } catch (err) { toast(err.message || '清理分支失敗', true); }
+  };
+  $('undoCommitBtn').onclick = async () => {
+    try {
+      await api('/api/git-wb/undo-last-commit', { target_dir: $('targetDir').value.trim() });
+      toast('已撤銷上一筆未 Push Commit（變更保留於暫存區）');
+      await inspectRepo();
+    } catch (err) { toast(err.message || '撤銷失敗', true); }
+  };
+  $('revertCommitBtn').onclick = async () => {
+    if (!state.selectedCommit) return;
+    try {
+      await api('/api/git-wb/revert-commit', { target_dir: $('targetDir').value.trim(), hash: state.selectedCommit });
+      toast('已完成安全 Revert 提交');
+      await inspectRepo();
+    } catch (err) { toast(err.message || 'Revert 失敗', true); }
+  };
+
+  window.azuInitRepoTool({ defaultRootUrl: '/api/git-wb/default-root', repoSel: 'repoSel', targetInput: 'targetDir', onScan: inspectRepo });
+  </script>
+</body>
+</html>
