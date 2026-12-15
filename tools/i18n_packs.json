@@ -402,7 +402,6 @@
     "與磁碟現有檔案完全一致，無內容差異。": "Identical to existing files on disk; no differences.",
     "多語系對照工具": "i18n Studio",
     "檢視與編輯全工具中英對照表與正則規則、即時測試轉換並一鍵掃描漏譯字串。": "Edit exact & regex i18n dictionaries, test translations live, and scan for missing strings.",
-    "掃描未翻譯中文": "Scan Missing",
     "新增條目": "Add Entry",
     "即時轉換測試器（驗證精確對照與正則規則）": "Live Translation Tester (Exact & Regex)",
     "輸入任意中文介面文字測試，例如：[執行中] [5] 執行全部單元測試 (2.8s)": "Enter a Chinese UI phrase to test, e.g. [執行中] [5] 執行全部單元測試 (2.8s)",
@@ -416,7 +415,6 @@
     "英文譯文 / Value": "English / Value",
     "操作": "Actions",
     "正在載入多語系對照表": "Loading i18n dictionary",
-    "正在掃描未翻譯中文": "Scanning for untranslated strings",
     "正在儲存多語系對照表": "Saving i18n dictionary",
     "儲存多語系對照表 (tools/i18n_packs.json)": "Save i18n Dictionary (tools/i18n_packs.json)",
     "已儲存多語系對照表": "Saved i18n dictionary",
@@ -604,8 +602,6 @@
     "已加入暫存列，按下儲存即可檢視差異並寫入": "Added to staging; click Save to review diff and write",
     "選擇資料夾…": "Browse Folder…",
     "篩選路徑或檔名…": "Filter path or filename…",
-    "共用元件 (zh-Hant)": "Shared UI (zh-Hant)",
-    "共用元件 (ja)": "Shared UI (ja)",
     "新增語言": "Add Language",
     "語言對照：": "Compare Pair:",
     "預設替代層級：EN → ZH → JA（留空自動沿用上層）": "Fallback hierarchy: EN → ZH → JA (blank inherits fallback)",
@@ -1834,7 +1830,28 @@
     "留空使用 AzuWorkflows 內建詞庫，或選擇外部專案資料夾…": "Leave blank for AzuWorkflows built-in dictionary, or pick an external project folder…",
     "載入專案": "Load Project",
     "切回內建": "Reset to Built-in",
-    "尚有未儲存的修改，確定要切換專案並捨棄目前的變更嗎？": "You have unsaved changes. Switch project and discard them?"
+    "尚有未儲存的修改，確定要切換專案並捨棄目前的變更嗎？": "You have unsaved changes. Switch project and discard them?",
+    "搜尋或選擇…": "Search or select...",
+    "搜尋備份…": "Search backups...",
+    "搜尋專案版本…": "Search project versions...",
+    "狀態快選：": "Quick status:",
+    "狀態標籤快選": "Quick status tags",
+    "掃描未翻譯字串": "Scan Untranslated Strings",
+    "正在掃描未翻譯字串": "Scanning untranslated strings",
+    "共用元件": "Shared UI",
+    "元件語系：": "Component language:",
+    "切換要檢視與編輯的共用元件語系（留空將沿用元件預設英文）": "Switch the shared component language to view and edit (blank falls back to English default)",
+    "英翻對照 (en_to_*)": "English Source (en_to_*)",
+    "目標語系：": "Target language:",
+    "編輯英文源頁面（如共用函式庫與元件）的目標語系翻譯": "Edit target-language translations for English-source pages (e.g. Shared Library & components)",
+    "僅顯示缺譯文": "Missing only",
+    "只顯示右側譯文為空的條目": "Show only entries with an empty translation",
+    "+ 全部加入對照": "+ Add All to Dictionary",
+    "缺譯文": "Missing",
+    "英文原文 (EN)": "English Source (EN)",
+    "輸入英文原文 (EN)": "Enter English source text (EN)",
+    "注意重複發版：Git Tag": "Duplicate release warning: Git Tag",
+    "已存在，請先建立新版本日誌再發佈": "already exists; create a new version log before releasing"
   },
   "zh_to_en_patterns": [
     [
@@ -3180,6 +3197,18 @@
     [
       "^儲存多語系對照表 \\((.+)\\)$",
       "Save i18n dictionary ($1)"
+    ],
+    [
+      "^僅顯示缺譯文 \\((\\d+)\\)$",
+      "Missing only ($1)"
+    ],
+    [
+      "^已全部加入對照（共 (\\d+) 筆），已自動篩選缺譯文$",
+      "Added all $1 entries; filtered to missing translations"
+    ],
+    [
+      "^(.+) 譯文$",
+      "$1 Translation"
     ]
   ],
   "shared_ui_ja": {
@@ -4162,6 +4191,11 @@
       "刪除備份失敗",
       "Delete failed",
       "バックアップの削除に失敗しました"
+    ],
+    [
+      "動態橋接 (bridge)",
+      "Dynamic Bridge (bridge)",
+      "動的ブリッジ (bridge)"
     ]
   ],
   "en_to_zh": {
@@ -4238,7 +4272,7 @@
     "Text Inspector": "文字編碼檢查",
     "Image Crop & Resize": "圖片裁切與尺寸",
     "WebP Converter": "WebP 轉檔",
-    "Shared UI": "共用 UI",
+    "Shared UI": "共用元件",
     "Other": "其他",
     "Logs & Tracking": "日誌與追蹤",
     "Metadata": "中繼資料",
@@ -4410,7 +4444,21 @@
     "All Author Signatures": "全部作者簽章",
     "Error while restoring EXIF metadata": "還原 EXIF 中繼資料時發生錯誤",
     "Confirm": "確認",
-    "Input": "輸入內容"
+    "Input": "輸入內容",
+    "Dynamic Bridge (bridge)": "動態橋接 (bridge)",
+    "Loading...": "載入中…",
+    "Fetch failed": "讀取失敗",
+    "Removed duplicate workflows (backed up): ": "已移除重複的工作流程（已備份）：",
+    "Scan Untranslated Strings": "掃描未翻譯字串",
+    "Remove": "移除",
+    "Search or select...": "搜尋或選擇…",
+    "Duplicate release tag detected": "偵測到重複的發版 Tag",
+    "No duplicate release tag": "無重複發版 Tag",
+    "Version & Release Log": "版本＆發版日誌",
+    "Start a local zero-cache static server to preview the site (with PC/Tablet/Mobile shell and 404.html fallback).": "啟動本機無快取靜態伺服器即時預覽完整網站（支援電腦／平板／手機外框與 404.html 測試）。",
+    "Manage release logs, version tracking, and Discord Embed styles for this repository.": "管理此專案的發版日誌、版本追蹤與 Discord Embed 樣式。",
+    "Customize Discord release embed style and preview for this repository only.": "僅針對此專案自訂並即時預覽 Discord 發版推播樣式。",
+    "Discord Embed Studio": "Discord Embed 樣式編輯器"
   },
   "en_to_ja": {
     "Quick switch tracked repo...": "追跡リポジトリを切替...",
@@ -4486,7 +4534,7 @@
     "Text Inspector": "テキスト検査",
     "Image Crop & Resize": "画像トリミング・リサイズ",
     "WebP Converter": "WebP 変換",
-    "Shared UI": "共通 UI",
+    "Shared UI": "共通コンポーネント",
     "Other": "その他",
     "Logs & Tracking": "ログ＆追跡",
     "Metadata": "メタデータ",
@@ -4633,7 +4681,7 @@
     "Fetch real release from GitHub API using Repo & Tag below": "下の Repo と Tag から GitHub API で実際のリリースを取得",
     "Drag bottom-right corner to resize (max 520 × 760 px)": "右下をドラッグしてサイズ調整（最大 520 × 760 px）",
     "detail.json date": "detail.json の日付",
-    "Discord Embed Studio": "Discord Embed エディタ",
+    "Discord Embed Studio": "Discord Embed スタイルエディタ",
     "Write Author Info": "作者情報を書き込む",
     "Only my works": "自分の作品のみ表示",
     "Only third-party (locked)": "他者の著作権のみ表示（ロック済み）",
@@ -4735,6 +4783,17 @@
     "All Author Signatures": "すべての作成者署名",
     "Error while restoring EXIF metadata": "EXIF メタデータの復元中にエラーが発生しました",
     "Confirm": "確認",
-    "Input": "入力"
+    "Input": "入力",
+    "Search or select...": "検索または選択…",
+    "Search backups...": "バックアップを検索…",
+    "Search project versions...": "プロジェクトバージョンを検索…",
+    "Quick status:": "ステータス選択：",
+    "Quick status tags": "ステータスタグクイック選択",
+    "Scan Untranslated Strings": "未翻訳文字列をスキャン",
+    "Remove": "削除",
+    "Version & Release Log": "バージョン＆リリースログ",
+    "Start a local zero-cache static server to preview the site (with PC/Tablet/Mobile shell and 404.html fallback).": "ローカルのキャッシュなし静的サーバーを起動してサイトをプレビューします（PC／タブレット／モバイル枠・404.html対応）。",
+    "Manage release logs, version tracking, and Discord Embed styles for this repository.": "このリポジトリのリリースログ、バージョン追跡、Discord Embed スタイルを管理します。",
+    "Customize Discord release embed style and preview for this repository only.": "このリポジトリ専用の Discord リリース Embed スタイルをカスタマイズ・プレビューします。"
   }
 }

@@ -149,3 +149,19 @@ class TestInterfaceTranslations(unittest.TestCase):
                 i18n_studio.handle_i18n_post("/api/i18n-studio/preview", {"target_dir": str(root), "packs": packs})["files"],
                 [],
             )
+
+    def test_scan_catches_english_source_pages_and_respects_page_en_messages(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tools = root / "tools"
+            tools.mkdir()
+            (tools / "shared_lib.html").write_text(
+                '<button title="Untranslated Tooltip">Dynamic Bridge (bridge)</button>'
+                '<script>window.azuRegisterPageMessages([["已註冊", "Registered Button"]]);</script>'
+                '<button>Registered Button</button>',
+                encoding="utf-8",
+            )
+            found = {(item["text"], item["direction"]) for item in i18n_studio.scan_untranslated(root)}
+            self.assertIn(("Dynamic Bridge (bridge)", "en_to_zh"), found)
+            self.assertIn(("Untranslated Tooltip", "en_to_zh"), found)
+            self.assertNotIn(("Registered Button", "en_to_zh"), found)

@@ -2038,9 +2038,10 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         iw = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
         self.assertIn("if (el.disabled) return false;", iw)
         self.assertNotIn("bindWizCollapseHelpers", iw)
-        idx_ei = iw.find('$("loadExistingEiBtn")')
-        self.assertIn('"/api/read-existing"', iw[idx_ei:idx_ei + 300])
-        self.assertNotIn('"/api/release-bundle-preview"', iw[idx_ei:idx_ei + 300])
+        idx_ei = iw.find('function _bindRulePresetGroup')
+        self.assertGreater(idx_ei, 0)
+        self.assertIn('"/api/read-existing"', iw[idx_ei:idx_ei + 1600])
+        self.assertNotIn('"/api/release-bundle-preview"', iw[idx_ei:idx_ei + 1600])
 
     def test_perf_s1_s5_caches_single_roundtrip_compiled_matcher_and_parallel_scans(self):
         import os
@@ -2891,6 +2892,170 @@ class TestDiscordStatusSafeguard(unittest.TestCase):
         self.assertEqual(payload["embeds"][0]["color"], 0x123456)
         self.assertEqual(payload.get("content"), "<@&123456789012345678>")
 
+
+
+class TestGitignoreAndRuleTree(unittest.TestCase):
+    def test_merge_and_parse_gitignore_managed_block(self):
+        import release_bundle
+
+        existing = "# manual rules\nnode_modules/\n.env\n"
+        merged = release_bundle.merge_gitignore_managed_block(existing, ["__pycache__/", "*.py[cod]", ".backups/"])
+        self.assertIn("node_modules/", merged)
+        self.assertIn(release_bundle.GITIGNORE_BEGIN, merged)
+        self.assertIn("__pycache__/", merged)
+
+        parsed = release_bundle.parse_gitignore_entries(merged)
+        self.assertTrue(parsed["managed"])
+        self.assertEqual(parsed["entries"], ["__pycache__/", "*.py[cod]", ".backups/"])
+        self.assertIn("node_modules/", parsed["manual_entries"])
+        self.assertIn(".env", parsed["manual_entries"])
+
+        # Re-merging with updated rules replaces only managed block
+        updated = release_bundle.merge_gitignore_managed_block(merged, ["desktop.ini"])
+        self.assertIn("node_modules/", updated)
+        self.assertNotIn("__pycache__/", updated)
+        self.assertIn("desktop.ini", updated)
+
+    def test_workflow_generator_builds_managed_gitignore(self):
+        import release_bundle
+        import workflow_generator
+
+        files, checklist = workflow_generator.build_release_bundle_files({
+            "manage_gitignore": True,
+            "gitignore_entries": "desktop.ini\n*.min.*\n",
+            "_existing_gitignore": "node_modules/\n",
+        })
+        self.assertIn(".gitignore", files)
+        self.assertIn("node_modules/", files[".gitignore"])
+        self.assertIn(release_bundle.GITIGNORE_BEGIN, files[".gitignore"])
+        self.assertIn("desktop.ini", files[".gitignore"])
+        self.assertIn("*.min.*", files[".gitignore"])
+
+    def test_preview_repo_rule_tree_and_wizard_route(self):
+        import tempfile
+        import release_bundle
+        import init_workflow
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "README.md").write_text("# hi\n", encoding="utf-8")
+            (root / "desktop.ini").write_text("x", encoding="utf-8")
+            (root / "local.log").write_text("log", encoding="utf-8")
+            (root / "docs").mkdir()
+            (root / "docs" / "guide.md").write_text("doc", encoding="utf-8")
+            (root / ".gitignore").write_text("*.log\n", encoding="utf-8")
+            (root / ".gitattributes").write_text("* text=auto\n", encoding="utf-8")
+
+            res_gi = release_bundle.preview_repo_rule_tree(
+                root, mode="gitignore", managed_rules="desktop.ini\n"
+            )
+            self.assertTrue(res_gi["ok"])
+            self.assertEqual(res_gi["mode"], "gitignore")
+            by_path = {n["path"]: n for n in res_gi["tree"]}
+            self.assertTrue(by_path["desktop.ini"]["ignored"])
+            self.assertEqual(by_path["desktop.ini"]["kind"], "managed")
+            self.assertTrue(by_path["local.log"]["ignored"])
+            self.assertEqual(by_path["local.log"]["kind"], "manual")
+            self.assertFalse(by_path["README.md"]["ignored"])
+
+            res_ga = release_bundle.preview_repo_rule_tree(
+                root, mode="gitattributes", managed_rules="/docs/\n"
+            )
+            self.assertTrue(res_ga["ok"])
+            by_path_ga = {n["path"]: n for n in res_ga["tree"]}
+            self.assertTrue(by_path_ga["docs"]["ignored"])
+            self.assertEqual(by_path_ga["docs"]["kind"], "managed")
+            self.assertTrue(by_path_ga["docs"]["children"][0]["ignored"])
+
+            # Verify POST /api/repo-rule-tree route signature via _wiz_repo_rule_tree
+            captured = {}
+            def _fake_send(payload, status=200):
+                captured["payload"] = payload
+                captured["status"] = status
+            init_workflow._wiz_repo_rule_tree(
+                _fake_send, lambda: str(root), {"mode": "gitignore", "managed_rules": "desktop.ini"}
+            )
+            self.assertTrue(captured["payload"]["ok"])
+            self.assertGreaterEqual(captured["payload"]["ignored_count"], 2)
+
+
+    def test_preview_rule_tree_bfs_keeps_root_files_and_scoped_ext_patterns(self):
+        import tempfile
+        import release_bundle
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            big = root / "aaa_big_dir"
+            big.mkdir()
+            for i in range(40):
+                (big / f"f_{i:02d}.png").write_text("x", encoding="utf-8")
+            (root / "assets").mkdir()
+            (root / "assets" / "hero.png").write_text("x", encoding="utf-8")
+            (root / "assets" / "note.txt").write_text("x", encoding="utf-8")
+            (root / "README.md").write_text("# hi\n", encoding="utf-8")
+
+            # Small max_nodes still guarantees root files appear first via BFS
+            res = release_bundle.preview_repo_rule_tree(
+                root, mode="gitignore", managed_rules="assets/*.png\n", max_nodes=15
+            )
+            top_names = [n["name"] for n in res["tree"]]
+            self.assertIn("README.md", top_names)
+            self.assertIn("assets", top_names)
+
+            # Scoped folder extension pattern matches only assets/*.png
+            res_full = release_bundle.preview_repo_rule_tree(
+                root, mode="gitignore", managed_rules="assets/*.png\n", max_nodes=200
+            )
+            assets_node = next(n for n in res_full["tree"] if n["name"] == "assets")
+            kids = {c["name"]: c for c in assets_node["children"]}
+            self.assertTrue(kids["hero.png"]["ignored"])
+            self.assertEqual(kids["hero.png"]["rule"], "assets/*.png")
+            self.assertFalse(kids["note.txt"]["ignored"])
+            big_node = next(n for n in res_full["tree"] if n["name"] == "aaa_big_dir")
+            self.assertFalse(big_node["children"][0]["ignored"])
+
+    def test_preview_rule_tree_supports_negation_rules(self):
+        import tempfile
+        import release_bundle
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "a.json").write_text("{}", encoding="utf-8")
+            (root / "keep.json").write_text("{}", encoding="utf-8")
+            (root / ".gitignore").write_text("*.json\n!keep.json\n", encoding="utf-8")
+
+            res = release_bundle.preview_repo_rule_tree(root, mode="gitignore", managed_rules="")
+            by_name = {n["name"]: n for n in res["tree"]}
+            self.assertTrue(by_name["a.json"]["ignored"])
+            self.assertFalse(by_name["keep.json"]["ignored"])
+
+    def test_preview_rule_tree_bundle_mode_include_and_exclude(self):
+        import tempfile
+        import release_bundle
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "src").mkdir()
+            (root / "src" / "app.py").write_text("print(1)\n", encoding="utf-8")
+            (root / "src" / "temp.pyc").write_bytes(b"0")
+            (root / "README.md").write_text("# hi\n", encoding="utf-8")
+            (root / "secret.env").write_text("k=v\n", encoding="utf-8")
+
+            res = release_bundle.preview_repo_rule_tree(
+                root,
+                mode="bundle",
+                managed_rules="*.pyc\n",
+                include_paths="src/\nREADME.md\n",
+            )
+            self.assertEqual(res["mode"], "bundle")
+            by_name = {n["name"]: n for n in res["tree"]}
+            self.assertFalse(by_name["README.md"]["ignored"])
+            self.assertTrue(by_name["secret.env"]["ignored"])
+            self.assertEqual(by_name["secret.env"]["rule"], "outside include_paths")
+            src_kids = {c["name"]: c for c in by_name["src"]["children"]}
+            self.assertFalse(src_kids["app.py"]["ignored"])
+            self.assertTrue(src_kids["temp.pyc"]["ignored"])
+            self.assertEqual(src_kids["temp.pyc"]["kind"], "managed")
 
 if __name__ == "__main__":
     unittest.main()

@@ -564,8 +564,8 @@ def _unescape_js(raw: str) -> str:
     return _JS_ESC_RE.sub(_rep, raw)
 
 
-def _extract_page_messages(js: str) -> set[str]:
-    covered: set[str] = set()
+def _extract_page_message_pairs(js: str) -> list[tuple[str, str]]:
+    pairs: list[tuple[str, str]] = []
     for m in _PAGE_MSG_CALL_RE.finditer(js):
         end = _skip_balanced_group(js, m.end() - 1)
         block = js[m.end():end]
@@ -573,8 +573,16 @@ def _extract_page_messages(js: str) -> set[str]:
             zh = _unescape_js(pm.group(1) or pm.group(2) or "").strip()
             en = _unescape_js(pm.group(3) or pm.group(4) or "").strip()
             if zh and en and zh != en:
-                covered.add(zh)
-    return covered
+                pairs.append((zh, en))
+    return pairs
+
+
+def _extract_page_messages(js: str) -> set[str]:
+    return {zh for zh, _ in _extract_page_message_pairs(js)}
+
+
+def _extract_page_en_messages(js: str) -> set[str]:
+    return {en for _, en in _extract_page_message_pairs(js)}
 
 
 def _scan_script(js: str, emit) -> None:
@@ -640,6 +648,50 @@ def _scan_phrase_table_project(root: Path, info: dict) -> tuple[list[dict], int]
     return missing, len(html_rels) + len(js_rels)
 
 
+def _scan_project_hub_injected(root: Path, add_zh, add_en) -> None:
+    for cfg_rel in (".azuworkflows/hub_config.json", ".azuworkflows/.azu_versions.json", "tools/hub_config.json", "tools/.azu_versions.json"):
+        hc_path = root / cfg_rel
+        if not hc_path.is_file():
+            continue
+        try:
+            hc = json.loads(hc_path.read_text(encoding="utf-8"))
+            def _walk(obj, _rel=cfg_rel):
+                if isinstance(obj, dict):
+                    for v in obj.values():
+                        _walk(v, _rel)
+                elif isinstance(obj, list):
+                    for v in obj:
+                        _walk(v, _rel)
+                elif isinstance(obj, str) and CJK_RE.search(obj):
+                    add_zh(obj, _rel, "config")
+            _walk(hc)
+        except (OSError, ValueError):
+            pass
+    ph_rel = "tools/project_hub.py"
+    ph_path = root / ph_rel
+    if not ph_path.is_file():
+        return
+    try:
+        ph_tree = ast.parse(ph_path.read_text(encoding="utf-8"))
+        for node in ast.walk(ph_tree):
+            if not isinstance(node, ast.Dict):
+                continue
+            for k_node, v_node in zip(node.keys, node.values):
+                if (
+                    isinstance(k_node, ast.Constant)
+                    and k_node.value in ("name", "desc")
+                    and isinstance(v_node, ast.Constant)
+                    and isinstance(v_node.value, str)
+                ):
+                    val = v_node.value.strip()
+                    if CJK_RE.search(val):
+                        add_zh(val, ph_rel, f"project_hub {k_node.value}")
+                    else:
+                        add_en(val, ph_rel, f"project_hub {k_node.value}")
+    except (OSError, SyntaxError):
+        pass
+
+
 def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
     root = Path(wf_root)
     info = detect_project_i18n(root)
@@ -661,7 +713,7 @@ def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
         example = re.sub(r"\$\{[^{}]*\}", "1", t) if "${" in t else t
         if example in fixed_phrases or _is_covered(example, zh2en, patterns):
             return
-        missing.append({"text": t, "source": source, "kind": kind})
+        missing.append({"text": t, "source": source, "kind": kind, "direction": "zh_to_en"})
 
     html_rels = list(SCAN_HTML_FILES)
     seen_rels = set(html_rels)
@@ -684,35 +736,52 @@ def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
     for v in (packs.get("shared_ui_zh") or {}).keys():
         en_covered.add(str(v).strip())
 
-    def _add_en(text: str, source: str, kind: str) -> None:
-        t = text.strip()
-        if not t or t in seen or not _is_hardcoded_en_ui(t, kind, en_covered):
+    en_template_pats: list[re.Pattern] = []
+    for pair in packs.get("shared_lib_messages") or []:
+        if isinstance(pair, (list, tuple)) and len(pair) >= 2 and "{" in str(pair[1]):
+            pat_s = re.sub(r"\\\{\d+\\\}", ".+", re.escape(str(pair[1]).strip()))
+            try:
+                en_template_pats.append(re.compile("^" + pat_s + "$"))
+            except re.error:
+                pass
+
+    def _add_en(text: str, source: str, kind: str, page_cov: set[str] | None = None) -> None:
+        t = " ".join(text.split())
+        cov = page_cov if page_cov is not None else en_covered
+        if not t or t in seen or not _is_hardcoded_en_ui(t, kind, cov):
+            return
+        if any(ep.match(t) for ep in en_template_pats):
             return
         seen.add(t)
-        missing.append({"text": t, "source": source, "kind": kind})
+        missing.append({"text": t, "source": source, "kind": kind, "direction": "en_to_zh"})
 
     for rel in html_rels:
         p = root / rel
         if not p.is_file():
             continue
         html = p.read_text(encoding="utf-8", errors="ignore")
-        is_cjk_page = bool(CJK_RE.search(html))
+        html_no_script = re.sub(r"<(script|style)\b[^>]*>.*?</\1>", "", html, flags=re.S | re.I)
+        is_cjk_page = bool(CJK_RE.search(html_no_script))
         page_en_covered = set(en_covered)
-        if is_cjk_page:
-            for js_m in re.finditer(r"<script\b[^>]*>(.*?)</script>", html, re.S | re.I):
-                js_body = js_m.group(1)
-                page_en_covered.update(_extract_page_messages(js_body))
+        for js_m in re.finditer(r"<script\b[^>]*>(.*?)</script>", html, re.S | re.I):
+            js_body = js_m.group(1)
+            page_en_covered.update(_extract_page_en_messages(js_body))
+            if is_cjk_page:
                 for m in _EN_TOAST_CALL_RE.finditer(js_body):
                     val = m.group(1).strip()
                     if val not in page_en_covered:
-                        _add_en(val, rel, "hardcoded-en toast")
+                        _add_en(val, rel, "hardcoded-en toast", page_en_covered)
 
         def _emit_html(text: str, kind: str, _rel=rel, _is_cjk=is_cjk_page, _pec=page_en_covered) -> None:
             if CJK_RE.search(text):
                 _add(text, _rel, kind)
             elif _is_cjk and kind in (_UI_ATTRS - {"placeholder"}):
                 if text.strip() not in _pec:
-                    _add_en(text, _rel, "hardcoded-en " + kind)
+                    _add_en(text, _rel, "hardcoded-en " + kind, _pec)
+            elif (not _is_cjk) and kind in ({"text"} | (_UI_ATTRS - {"placeholder"})):
+                norm = " ".join(text.split())
+                if norm and norm not in _pec:
+                    _add_en(norm, _rel, "hardcoded-en " + kind, _pec)
 
         _MarkupScanner(_emit_html, lambda js, _rel=rel: _scan_script(js, lambda tx, kd: _add(tx, _rel, kd))).feed(html)
 
@@ -731,24 +800,7 @@ def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
                 emit = lambda text, kind: _add(text, rel, "template " + kind)
                 _MarkupScanner(emit, lambda js: _scan_script(js, emit)).feed(node.value)
 
-    for cfg_rel in (".azuworkflows/hub_config.json", ".azuworkflows/.azu_versions.json", "tools/hub_config.json", "tools/.azu_versions.json"):
-        hc_path = root / cfg_rel
-        if not hc_path.is_file():
-            continue
-        try:
-            hc = json.loads(hc_path.read_text(encoding="utf-8"))
-            def _walk(obj, _rel=cfg_rel):
-                if isinstance(obj, dict):
-                    for v in obj.values():
-                        _walk(v, _rel)
-                elif isinstance(obj, list):
-                    for v in obj:
-                        _walk(v, _rel)
-                elif isinstance(obj, str) and CJK_RE.search(obj):
-                    _add(obj, _rel, "config")
-            _walk(hc)
-        except (OSError, ValueError):
-            pass
+    _scan_project_hub_injected(root, _add, _add_en)
 
     return missing
 
@@ -905,7 +957,7 @@ def save_packs(payload: dict, wf_root: Path = ROOT_DIR) -> dict:
 
 
 TOOL_GROUP_DEFS = [
-    ("hub", "Hub", ["tools/hub.html", "tools/hub_config.json"]),
+    ("hub", "Hub", ["tools/hub.html", "tools/hub_config.json", "tools/project_hub.py"]),
     ("wizard", "Wizard", ["tools/init_workflow.html", "tools/init_workflow.py"]),
     ("embed", "Embed Style", ["tools/embed_studio.html", "tools/embed_studio.py"]),
     ("vls", "Version & Log", ["scripts/version_log_studio/studio.html"]),

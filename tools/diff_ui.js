@@ -393,13 +393,14 @@
     flush();
     const blk = blocks[Number(blockIdx)];
     if (!blk) return newNorm;
-    const hadTrailingNl = newNorm.endsWith("\n") || (!newNorm && oldNorm.endsWith("\n"));
-    const body = newNorm.endsWith("\n") ? newNorm.slice(0, -1) : newNorm;
-    const newLines = body === "" ? [] : body.split("\n");
+    const newLines = newNorm === "" ? [] : newNorm.split("\n");
     const insertAt = Math.max(0, Math.min(newLines.length, blk.rightStart - 1));
     newLines.splice(insertAt, blk.addLines.length, ...blk.delLines);
     if (!newLines.length) return "";
-    return newLines.join("\n") + (hadTrailingNl ? "\n" : "");
+    if (oldNorm === "" && newLines.length === 1 && newLines[0] === "") return "";
+    let out = newLines.join("\n");
+    if (newNorm === "" && oldNorm.endsWith("\n") && !out.endsWith("\n")) out += "\n";
+    return out;
   }
 
   function renderSplitDiffHtml(diffText, opts = {}) {
@@ -454,7 +455,7 @@
       if (line.startsWith("+")) { addBuf.push(line.slice(1)); continue; }
       flush();
       const txt = line.startsWith(" ") ? line.slice(1) : line;
-      if (line === "" && rows.length === 0) continue;
+      if (line === "") continue;
       const actEmpty = allowRevert ? `<td class="azu-diff-act"></td>` : "";
       rows.push(
         `<tr><td class="azu-diff-ln">${leftNo++}</td><td class="azu-diff-code">${esc(txt) || " "}</td>` +
@@ -533,7 +534,7 @@
       if (line.startsWith("+")) { addBuf.push(line.slice(1)); continue; }
       flush();
       const txt = line.startsWith(" ") ? line.slice(1) : line;
-      if (line === "" && rows.length === 0) continue;
+      if (line === "") continue;
       const actEmpty = allowRevert ? `<td class="azu-diff-act"></td>` : "";
       rows.push(
         `<tr>${actEmpty}<td class="azu-diff-ln">${leftNo++}</td><td class="azu-diff-ln">${rightNo++}</td>` +
@@ -751,7 +752,7 @@
       </div>
     `;
     document.body.appendChild(backdrop);
-    window.azuApplyI18n(backdrop);
+    if (typeof window.azuApplyI18n === "function") window.azuApplyI18n(backdrop);
     const confirmBtn = backdrop.querySelector("#azuDiffConfirmBtn");
     const subEl = backdrop.querySelector("#azuDiffSub");
     const modalFiles = opts.files || [];

@@ -152,7 +152,7 @@
   </div>
 
   <div class="azu-card">
-    <div class="azu-row" style="justify-content:space-between;">
+    <div class="azu-row azu-sticky-bar" style="justify-content:space-between;">
       <div class="azu-row" style="flex:1;min-width:240px;">
         <input type="text" id="pathSearchInput" class="azu-input" placeholder="篩選路徑、規則代碼或說明…" style="max-width:280px;" />
         <select id="filterMode" class="azu-input" style="width:auto;min-width:190px;">
@@ -286,7 +286,7 @@ function loadPrefs() {
       if (typeof p.checkSecrets === 'boolean') $('chkSecrets').checked = p.checkSecrets;
       if (typeof p.forbidOri === 'boolean') $('chkForbidOri').checked = p.forbidOri;
       if (typeof p.customForbidEnabled === 'boolean') $('chkCustomForbid').checked = p.customForbidEnabled;
-      if (typeof p.ignore === 'string') $('ignoreInput').value = p.ignore;
+      if (typeof p.ignore === 'string') { $('ignoreInput').value = p.ignore; if (window._rgIgnoreWidget) window._rgIgnoreWidget.syncFromInput(); }
       if (Array.isArray(p.patterns)) state.patterns = dedupePatterns(p.patterns);
     }
   } catch {}
@@ -569,6 +569,7 @@ async function addPathToIgnore(relPath) {
   }
   cur.push(clean);
   $('ignoreInput').value = cur.join(', ');
+  if (window._rgIgnoreWidget) window._rgIgnoreWidget.syncFromInput();
   savePrefs();
   updateCliPreview();
   closeFindingPreview();
@@ -697,7 +698,7 @@ function applyRepoConfigObj(cfg) {
     state.patterns = dedupePatterns(cfg.forbid_patterns);
     $('chkCustomForbid').checked = state.patterns.length > 0;
   }
-  if (Array.isArray(cfg.ignore_globs)) $('ignoreInput').value = cfg.ignore_globs.join(', ');
+  if (Array.isArray(cfg.ignore_globs)) { $('ignoreInput').value = cfg.ignore_globs.join(', '); if (window._rgIgnoreWidget) window._rgIgnoreWidget.syncFromInput(); }
   state.editingIdx = -1;
   renderPatterns();
 }
@@ -779,6 +780,9 @@ $('clearPatternsBtn').addEventListener('click', () => {
   toast('已清空自訂禁用規則');
 });
 
+if (window.azuCreateTagInput && !window._rgIgnoreWidget) {
+  window._rgIgnoreWidget = window.azuCreateTagInput('ignoreInput', { uppercase: false, prefix: '', splitRe: /[,，\r\n]+/, suggestions: ['dist/**', 'assets/**', 'tests/**'] });
+}
 const onPrefChange = () => { savePrefs(); updateCliPreview(); };
 for (const id of ['maxFileMb', 'ignoreInput', 'targetDir']) $(id).addEventListener('input', onPrefChange);
 for (const id of ['scanMode', 'chkSecrets', 'chkForbidOri', 'chkCustomForbid']) $(id).addEventListener('change', onPrefChange);

@@ -74,7 +74,7 @@
   <div id="pilWarn" class="azu-warn-banner">目前 Python 環境尚未安裝 Pillow，僅可唯讀掃描；請執行 pip install -r requirements-optional.txt 後再清理 EXIF。</div>
 
   <div class="azu-card">
-    <div class="azu-row">
+    <div class="azu-row azu-sticky-bar">
       <select id="repoSelect" class="azu-input" style="width:auto;max-width:200px;display:none;" aria-label="快速切換已追蹤專案"></select>
       <input id="targetDir" class="azu-input" style="flex:1;min-width:240px;" placeholder="輸入要掃描圖片的專案或資料夾路徑…" />
       <button type="button" class="azu-btn small" id="browseDirBtn" style="white-space:nowrap;display:inline-flex;align-items:center;gap:5px;"><span data-svg="folder"></span><span>選擇資料夾…</span></button>
@@ -246,7 +246,13 @@ function loadAuthorProfile() {
   const alEl = document.getElementById('authorAliasesInput');
   if (aEl) aEl.value = state.profile.author;
   if (cEl) cEl.value = state.profile.copyright;
-  if (alEl) alEl.value = state.profile.aliases;
+  if (alEl) {
+    alEl.value = state.profile.aliases;
+    if (window.azuCreateTagInput && !window._exifAliasWidget) {
+      window._exifAliasWidget = window.azuCreateTagInput(alEl, { uppercase: false, prefix: '', splitRe: /[,，\r\n]+/ });
+    }
+    if (window._exifAliasWidget) window._exifAliasWidget.syncFromInput();
+  }
   ['authorNameInput', 'copyrightTplInput', 'authorAliasesInput'].forEach(id => { if (window.azuResetInputUndo) window.azuResetInputUndo(document.getElementById(id)); });
   syncAuthorStatusPill();
 }

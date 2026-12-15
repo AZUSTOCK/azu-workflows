@@ -202,7 +202,113 @@
   .bundle-pv-list { margin: 4px 0 0; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--code-bg); border: 1px solid var(--border); max-height: 150px; overflow: auto; font-size: 11.5px; font-family: var(--font-mono); white-space: pre; }
   main.pv-collapsed { grid-template-columns: minmax(0, 1fr) !important; gap: 0 !important; }
   main.pv-collapsed > #wiz-splitter, main.pv-collapsed > .preview-col { display: none !important; }
-</style>
+
+    /* VS Code-style Interactive Rule Tree */
+    .azu-rt-box {
+      margin-top: 10px; border: 1px solid var(--border); border-radius: 10px;
+      background: rgba(15,23,42,0.38); overflow: hidden;
+    }
+    .azu-rt-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      flex-wrap: wrap; padding: 8px 10px; border-bottom: 1px solid var(--border);
+      background: rgba(15,23,42,0.45);
+    }
+    .azu-rt-tabs { display: inline-flex; gap: 4px; }
+    .azu-rt-tab {
+      padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: transparent; color: var(--muted);
+      cursor: pointer; transition: all .15s ease;
+    }
+    .azu-rt-tab.active {
+      background: var(--accent); color: #0b1120; border-color: var(--accent);
+    }
+    .azu-rt-pat-bar {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
+      padding: 7px 10px; border-bottom: 1px solid var(--border);
+    }
+    .azu-rt-pat-input {
+      width: 130px !important; flex: 0 0 130px; padding: 3px 8px !important; font-size: 12px !important;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .azu-rt-stats {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      flex-wrap: wrap; padding: 6px 10px; font-size: 11px; color: var(--muted);
+    }
+    .azu-rt-bar {
+      height: 4px; width: 100%; background: rgba(148,163,184,0.18); overflow: hidden;
+    }
+    .azu-rt-bar-fill {
+      height: 100%; background: var(--accent); transition: width .2s ease;
+    }
+    .azu-rt-tree {
+      max-height: 290px; overflow-y: auto; padding: 4px 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+    .azu-rt-row {
+      display: flex; align-items: center; gap: 5px; padding: 3px 10px;
+      cursor: pointer; user-select: none; transition: background .1s ease, opacity .15s ease;
+    }
+    .azu-rt-row:hover { background: rgba(148,163,184,0.12); }
+    .azu-rt-row.is-muted { opacity: .46; }
+    .azu-rt-row.is-muted .azu-rt-name { text-decoration: line-through; text-decoration-color: rgba(148,163,184,0.5); }
+    .azu-rt-chev {
+      width: 14px; text-align: center; font-size: 10px; opacity: .75; flex-shrink: 0;
+    }
+    .azu-rt-icon { width: 14px; text-align: center; flex-shrink: 0; opacity: .85; }
+    .azu-rt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .azu-rt-badge {
+      font-size: 10px; padding: 1px 6px; border-radius: 999px; font-family: system-ui, sans-serif;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .azu-rt-badge.managed { background: rgba(56,189,248,0.16); color: #38bdf8; border: 1px solid rgba(56,189,248,0.35); }
+    .azu-rt-badge.manual { background: rgba(148,163,184,0.16); color: #94a3b8; border: 1px solid rgba(148,163,184,0.3); }
+    .azu-rt-badge.warn { background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.4); }
+    .azu-rt-acts {
+      display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+      opacity: 0; transition: opacity .12s ease;
+    }
+    .azu-rt-row:hover .azu-rt-acts, .azu-rt-acts.has-active { opacity: 1; }
+    .azu-rt-act-btn {
+      padding: 1px 6px; border-radius: 5px; font-size: 10px; line-height: 1.4;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      border: 1px solid var(--border); background: rgba(15,23,42,0.7); color: var(--muted);
+      cursor: pointer; transition: all .12s ease;
+    }
+    .azu-rt-act-btn:hover { border-color: var(--accent); color: var(--text); }
+    .azu-rt-act-btn.active { background: rgba(56,189,248,0.2); border-color: var(--accent); color: #38bdf8; }
+    .azu-rt-enable-btn {
+      padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+      border: 1px solid rgba(245,158,11,0.45); background: rgba(245,158,11,0.14); color: #fbbf24;
+      cursor: pointer; transition: all .12s ease;
+    }
+    .azu-rt-enable-btn:hover { background: rgba(245,158,11,0.26); }
+    .azu-rt-filter-bar {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
+      padding: 6px 10px; border-bottom: 1px solid var(--border);
+      background: rgba(15,23,42,0.25);
+    }
+    .azu-rt-search {
+      width: 150px !important; flex: 1 1 130px; max-width: 240px;
+      padding: 3px 8px !important; font-size: 12px !important;
+    }
+    .azu-rt-flt-btn {
+      padding: 2px 8px; border-radius: 6px; font-size: 11px;
+      border: 1px solid var(--border); background: transparent; color: var(--muted);
+      cursor: pointer; transition: all .12s ease;
+    }
+    .azu-rt-flt-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(56,189,248,0.12); }
+    .azu-rt-size {
+      font-size: 10.5px; color: var(--muted); opacity: .78; flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .azu-rt-size.is-large { color: #fbbf24; opacity: 1; font-weight: 600; }
+    button.azu-rt-badge.warn { cursor: pointer; }
+    button.azu-rt-badge.warn:hover { background: rgba(245,158,11,0.3); }
+    .azu-rt-empty {
+      padding: 18px 12px; text-align: center; color: var(--muted); font-family: system-ui, sans-serif; font-size: 12px;
+    }
+  </style>
 </head>
 <body data-azu-own-i18n="1">
 <header>
@@ -342,7 +448,7 @@
               <div class="field"><label>author_icon_url</label><input type="url" id="p_author_icon_url" placeholder="留空自動取 GitHub 頭像" /></div>
               <div class="field"><label data-i18n="lbl_dc_thread_id">thread_id（純數字，選填）</label><input type="text" id="p_dc_thread_id" placeholder="EX: 123456789012345678" /></div>
               <div class="field"><label data-i18n="lbl_dc_thread_name">thread_name（論壇頻道標題，選填）</label><input type="text" id="p_dc_thread_name" placeholder="EX: Release Notes" /></div>
-              <div class="field" style="grid-column:span 2;"><label data-i18n="lbl_dc_silent_tags">silent_tags（靜音狀態標籤，逗號分隔）</label><input type="text" id="p_dc_silent_tags" placeholder="EX: PATCH, HOTFIX" /></div>
+              <div class="field" style="grid-column:span 2;"><label data-i18n="lbl_dc_silent_tags">silent_tags（靜音狀態標籤，按 Enter 新增）</label><input type="text" id="p_dc_silent_tags" placeholder="EX: PATCH, FIX (Enter)" /></div>
             </div>
             <div class="toggles" style="margin-top:8px;">
               <label class="toggle"><input type="checkbox" id="p_dc_prerelease_wh" /> <span data-i18n="lbl_dc_prerelease_wh">預覽版分流至 PRERELEASE_DISCORD_WEBHOOK</span></label>
@@ -451,6 +557,66 @@
               <div class="field" style="margin-top:8px;">
                 <label data-i18n="lbl_gitattributes_ei">export-ignore 排除路徑（一行一個）</label>
                 <textarea id="p_gitattributes_ei" placeholder="EX: /.github/&#10;/tests/&#10;/logs/&#10;/tools/ui_kit.html"></textarea>
+              </div>
+            </div>
+
+            <div class="bundle-subbox">
+              <label class="toggle"><input type="checkbox" id="p_manage_gitignore" /> <span data-i18n="lbl_manage_gitignore">管理 .gitignore 的託管區塊（保留既有手動規則）</span></label>
+              <div class="ei-presets" id="giPresetRow">
+                <button type="button" class="small ei-chip" data-gi-preset="__pycache__/">__pycache__/</button>
+                <button type="button" class="small ei-chip" data-gi-preset="*.py[cod]">*.py[cod]</button>
+                <button type="button" class="small ei-chip" data-gi-preset=".DS_Store">.DS_Store</button>
+                <button type="button" class="small ei-chip" data-gi-preset="Thumbs.db">Thumbs.db</button>
+                <button type="button" class="small ei-chip" data-gi-preset="desktop.ini">desktop.ini</button>
+                <button type="button" class="small ei-chip" data-gi-preset=".env">.env</button>
+                <button type="button" class="small ei-chip" data-gi-preset="*.min.*">*.min.*</button>
+                <button type="button" class="small ei-chip" data-gi-preset=".backups/">.backups/</button>
+                <button type="button" class="small" id="loadExistingGiBtn" data-i18n="btn_load_existing_gi">載入現有規則</button>
+              </div>
+              <div class="field" style="margin-top:8px;">
+                <label data-i18n="lbl_gitignore_entries">.gitignore 託管規則（一行一個）</label>
+                <textarea id="p_gitignore_entries" placeholder="EX: __pycache__/&#10;*.py[cod]&#10;desktop.ini&#10;.backups/"></textarea>
+              </div>
+            </div>
+
+            <div class="azu-rt-box" id="ruleTreeBox">
+              <div class="azu-rt-head">
+                <div class="azu-rt-tabs">
+                  <button type="button" class="azu-rt-tab active" data-rt-mode="gitignore">.gitignore</button>
+                  <button type="button" class="azu-rt-tab" data-rt-mode="gitattributes">.gitattributes (export-ignore)</button>
+                  <button type="button" class="azu-rt-tab" data-rt-mode="bundle">.release_bundle.json</button>
+                </div>
+                <button type="button" class="small" id="rtRefreshBtn" data-i18n="btn_rt_refresh">重新掃描檔案樹</button>
+              </div>
+              <div class="azu-rt-pat-bar" id="rtPatBar">
+                <span class="sub" data-i18n="lbl_rt_quick_pat">格式快選：</span>
+                <button type="button" class="small ei-chip" data-rt-pat="*.bat">*.bat</button>
+                <button type="button" class="small ei-chip" data-rt-pat="*.zip">*.zip</button>
+                <button type="button" class="small ei-chip" data-rt-pat="*.py[cod]">*.py[cod]</button>
+                <button type="button" class="small ei-chip" data-rt-pat="*_ori.*">*_ori.*</button>
+                <button type="button" class="small ei-chip" data-rt-pat="*.log">*.log</button>
+                <input type="text" class="azu-rt-pat-input" id="rtCustomPat" placeholder="*.tmp / dir/*.ext" />
+                <button type="button" class="small" id="rtAddPatBtn" data-i18n="btn_rt_add_pat">加入規則</button>
+              </div>
+              <div class="azu-rt-stats" id="rtStatsRow">
+                <span id="rtStatsText" data-i18n="rt_empty_hint">選擇目標專案後即可點選檔案或資料夾切換忽略狀態</span>
+                <span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <button type="button" id="rtEnableManagedBtn" class="azu-rt-enable-btn hidden" data-i18n="btn_rt_enable_managed">尚未勾選託管 · 點此加入預覽</button>
+                  <button type="button" id="rtTrackedWarn" class="azu-rt-badge warn hidden"></button>
+                </span>
+              </div>
+              <div class="azu-rt-bar"><div class="azu-rt-bar-fill" id="rtBarFill" style="width:100%;"></div></div>
+              <div class="azu-rt-filter-bar" id="rtFilterBar">
+                <input type="text" class="azu-rt-search" id="rtSearchInput" placeholder="filter..." />
+                <button type="button" class="azu-rt-flt-btn active" data-rt-filter="all" data-i18n="rt_flt_all">全部</button>
+                <button type="button" class="azu-rt-flt-btn" data-rt-filter="kept" data-i18n="rt_flt_kept">僅保留</button>
+                <button type="button" class="azu-rt-flt-btn" data-rt-filter="ignored" data-i18n="rt_flt_ignored">僅忽略</button>
+                <button type="button" class="azu-rt-flt-btn" data-rt-filter="warn" data-i18n="rt_flt_warn">僅警告</button>
+                <button type="button" class="azu-rt-flt-btn" id="rtExpandAllBtn" data-i18n="rt_expand_all">展開</button>
+                <button type="button" class="azu-rt-flt-btn" id="rtCollapseAllBtn" data-i18n="rt_collapse_all">收合</button>
+              </div>
+              <div class="azu-rt-tree" id="rtTreeList">
+                <div class="azu-rt-empty" data-i18n="rt_empty_hint">選擇目標專案後即可點選檔案或資料夾切換忽略狀態</div>
               </div>
             </div>
 
@@ -864,6 +1030,29 @@ const I18N = {
     lbl_dispatch_secret: "跨庫通知 Secret 名稱 (dispatch_token)",
     lbl_dispatch_event: "Dispatch 事件名稱 (dispatch_event_type)",
     lbl_manage_gitattributes: "管理 .gitattributes 的 export-ignore 區塊（保留既有換行設定）",
+    lbl_manage_gitignore: "管理 .gitignore 的託管區塊（保留既有手動規則）",
+    btn_load_existing_gi: "載入現有規則",
+    lbl_gitignore_entries: ".gitignore 託管規則（一行一個）",
+    btn_rt_refresh: "重新掃描檔案樹",
+    lbl_rt_quick_pat: "格式快選：",
+    btn_rt_add_pat: "加入規則",
+    rt_empty_hint: "選擇目標專案後即可點選檔案或資料夾切換忽略狀態",
+    rt_badge_managed: "託管",
+    rt_badge_manual: "手動",
+    rt_badge_tracked: "已追蹤",
+    rt_manual_ro: "此項目由既有手動規則控制，請直接編輯原檔",
+    rt_no_files: "（無可顯示檔案）",
+    rt_load_err: "無法載入檔案樹（若剛更新程式，請重啟本地伺服器後再試）",
+    btn_rt_enable_managed: "尚未勾選託管 · 點此加入預覽",
+    rt_flt_all: "全部",
+    rt_flt_kept: "僅保留",
+    rt_flt_ignored: "僅忽略",
+    rt_flt_warn: "僅警告",
+    rt_expand_all: "展開",
+    rt_collapse_all: "收合",
+    rt_copied_rm: "已複製 git rm --cached 指令（{0} 個檔案）",
+    gi_none_found: "目標專案尚無 .gitignore 規則",
+    gi_loaded_tpl: "已載入 {0} 條 .gitignore 規則",
     btn_load_existing_ei: "載入現有規則",
     lbl_gitattributes_ei: "export-ignore 排除路徑（一行一個）",
     lbl_manage_bundle: "產生 .release_bundle.json 自訂 Release ZIP 打包設定",
@@ -876,7 +1065,7 @@ const I18N = {
     btn_preview_bundle: "預覽匯出／排除檔案",
     lbl_dc_thread_id: "thread_id（純數字，選填）",
     lbl_dc_thread_name: "thread_name（論壇頻道標題，選填）",
-    lbl_dc_silent_tags: "silent_tags（靜音狀態標籤，逗號分隔）",
+    lbl_dc_silent_tags: "silent_tags（靜音狀態標籤，按 Enter 新增）",
     lbl_dc_prerelease_wh: "預覽版分流至 PRERELEASE_DISCORD_WEBHOOK",
     lbl_dc_suppress: "強制靜音推播 (flags: 4096)",
     lbl_dc_include_assets: "自動附加 Release 附檔清單、大小與下載連結",
@@ -1042,6 +1231,29 @@ const I18N = {
     lbl_dispatch_secret: "Cross-repo dispatch secret name (dispatch_token)",
     lbl_dispatch_event: "Dispatch event type (dispatch_event_type)",
     lbl_manage_gitattributes: "Manage .gitattributes export-ignore block (preserves existing EOL rules)",
+    lbl_manage_gitignore: "Manage .gitignore managed block (preserves manual rules)",
+    btn_load_existing_gi: "Load existing rules",
+    lbl_gitignore_entries: ".gitignore managed rules (one per line)",
+    btn_rt_refresh: "Rescan file tree",
+    lbl_rt_quick_pat: "Quick patterns:",
+    btn_rt_add_pat: "Add rule",
+    rt_empty_hint: "Select a target project to click files or folders and toggle ignore rules",
+    rt_badge_managed: "Managed",
+    rt_badge_manual: "Manual",
+    rt_badge_tracked: "Tracked",
+    rt_manual_ro: "Controlled by an existing manual rule; edit the file directly",
+    rt_no_files: "(No files to display)",
+    rt_load_err: "Failed to load file tree (if you just updated, restart the local server and try again)",
+    btn_rt_enable_managed: "Not managed yet · Click to preview",
+    rt_flt_all: "All",
+    rt_flt_kept: "Kept",
+    rt_flt_ignored: "Ignored",
+    rt_flt_warn: "Warnings",
+    rt_expand_all: "Expand",
+    rt_collapse_all: "Collapse",
+    rt_copied_rm: "Copied git rm --cached command ({0} file(s))",
+    gi_none_found: "No .gitignore rules found in target project",
+    gi_loaded_tpl: "Loaded {0} .gitignore rule(s)",
     btn_load_existing_ei: "Load existing rules",
     lbl_gitattributes_ei: "export-ignore excluded paths (one per line)",
     lbl_manage_bundle: "Generate .release_bundle.json for custom Release ZIP packaging",
@@ -1054,7 +1266,7 @@ const I18N = {
     btn_preview_bundle: "Preview exported / excluded files",
     lbl_dc_thread_id: "thread_id (numeric, optional)",
     lbl_dc_thread_name: "thread_name (Forum thread title, optional)",
-    lbl_dc_silent_tags: "silent_tags (silent status tags, comma-separated)",
+    lbl_dc_silent_tags: "silent_tags (silent status tags, press Enter to add)",
     lbl_dc_prerelease_wh: "Route prereleases to PRERELEASE_DISCORD_WEBHOOK",
     lbl_dc_suppress: "Force silent notification (flags: 4096)",
     lbl_dc_include_assets: "Auto-attach Release asset list, sizes & download links",
@@ -1220,6 +1432,29 @@ const I18N = {
     lbl_dispatch_secret: "クロスリポジトリ通知 Secret 名 (dispatch_token)",
     lbl_dispatch_event: "Dispatch イベント名 (dispatch_event_type)",
     lbl_manage_gitattributes: ".gitattributes の export-ignore ブロックを管理（既存の改行設定を維持）",
+    lbl_manage_gitignore: ".gitignore の管理ブロックを管理（手動ルールを維持）",
+    btn_load_existing_gi: "既存ルールを読込",
+    lbl_gitignore_entries: ".gitignore 管理ルール（1行に1つ）",
+    btn_rt_refresh: "ファイルツリーを再スキャン",
+    lbl_rt_quick_pat: "形式クイック追加：",
+    btn_rt_add_pat: "ルール追加",
+    rt_empty_hint: "対象プロジェクトを選択するとファイル／フォルダをクリックして除外切替できます",
+    rt_badge_managed: "管理",
+    rt_badge_manual: "手動",
+    rt_badge_tracked: "追跡中",
+    rt_manual_ro: "既存の手動ルールで制御されています（元ファイルを直接編集してください）",
+    rt_no_files: "（表示できるファイルがありません）",
+    rt_load_err: "ファイルツリーを読み込めませんでした（更新直後の場合はローカルサーバーを再起動してください）",
+    btn_rt_enable_managed: "未管理 · クリックしてプレビューに追加",
+    rt_flt_all: "すべて",
+    rt_flt_kept: "保持のみ",
+    rt_flt_ignored: "除外のみ",
+    rt_flt_warn: "警告のみ",
+    rt_expand_all: "展開",
+    rt_collapse_all: "折畳",
+    rt_copied_rm: "git rm --cached コマンドをコピーしました（{0} 件）",
+    gi_none_found: "対象プロジェクトに .gitignore ルールがありません",
+    gi_loaded_tpl: ".gitignore ルールを {0} 件読み込みました",
     btn_load_existing_ei: "既存ルールを読込",
     lbl_gitattributes_ei: "export-ignore 除外パス（1行1件）",
     lbl_manage_bundle: ".release_bundle.json を生成してカスタム Release ZIP を作成",
@@ -1232,7 +1467,7 @@ const I18N = {
     btn_preview_bundle: "出力／除外ファイルをプレビュー",
     lbl_dc_thread_id: "thread_id（数字のみ・任意）",
     lbl_dc_thread_name: "thread_name（フォーラムスレッド名・任意）",
-    lbl_dc_silent_tags: "silent_tags（サイレント通知タグ・カンマ区切り）",
+    lbl_dc_silent_tags: "silent_tags（サイレント通知タグ・Enter で追加）",
     lbl_dc_prerelease_wh: "プレリリースを PRERELEASE_DISCORD_WEBHOOK に振分",
     lbl_dc_suppress: "サイレント通知を強制 (flags: 4096)",
     lbl_dc_include_assets: "Release アセット一覧・サイズ・DL リンクを自動添付",
@@ -1461,6 +1696,8 @@ const _WIZ_FIELDS = [
   ["p_dispatch_event_type", "dispatch_event_type", "trim", "sync-github-metadata"],
   ["p_manage_gitattributes", "manage_gitattributes", "chk", false],
   ["p_gitattributes_ei", "gitattributes_export_ignore", "val", ""],
+  ["p_manage_gitignore", "manage_gitignore", "chk", false],
+  ["p_gitignore_entries", "gitignore_entries", "val", ""],
   ["p_manage_bundle", "manage_release_bundle", "chk", false],
   ["p_bundle_zip_name", "bundle_zip_name", "trim", "{repo}-{tag}.zip"],
   ["p_bundle_wrap_root", "bundle_wrap_root_dir", "chk", true],
@@ -1538,6 +1775,8 @@ function applyOptionsToDom(o, { includeScaffold = false } = {}) {
     }
   }
   if (typeof syncEiPresetChips === "function") syncEiPresetChips();
+  if (typeof syncGiPresetChips === "function") syncGiPresetChips();
+  if (typeof syncSilentTagsFromHidden === "function") syncSilentTagsFromHidden();
   if (typeof syncOptPanelGlow === "function") syncOptPanelGlow();
 }
 
@@ -1592,11 +1831,15 @@ function updateReleaseBundlePill() {
   const pill = $("relBundleHintPill");
   if (!pill) return;
   const gaManaged = Boolean($("p_manage_gitattributes") && $("p_manage_gitattributes").checked);
+  const giManaged = Boolean($("p_manage_gitignore") && $("p_manage_gitignore").checked);
   const bundleManaged = Boolean($("p_manage_bundle") && $("p_manage_bundle").checked);
   const eiCount = typeof _getEiLines === "function" ? _getEiLines().length : 0;
+  const giCount = typeof _getGiLines === "function" ? _getGiLines().length : 0;
   const badges = [];
-  if (gaManaged && eiCount) badges.push(["ok", `已託管 ${eiCount} 條`]);
-  else if (eiCount) badges.push(["info", `已自動帶入 ${eiCount} 條規則`]);
+  if (gaManaged && eiCount) badges.push(["ok", `export-ignore ${eiCount}`]);
+  else if (eiCount) badges.push(["info", `export-ignore ${eiCount}`]);
+  if (giManaged && giCount) badges.push(["ok", `.gitignore ${giCount}`]);
+  else if (giCount) badges.push(["info", `.gitignore ${giCount}`]);
   if (bundleManaged) badges.push(["ok", ".release_bundle.json"]);
   else if (_detectedBundleSource) badges.push(["info", "內建打包腳本"]);
   if (badges.length) {
@@ -1635,6 +1878,7 @@ function updateGroupVisibility() {
   }
   const hasBat = $("wf_scaffold_bat") ? $("wf_scaffold_bat").checked : false;
   const hasGa = $("p_manage_gitattributes") ? $("p_manage_gitattributes").checked : false;
+  const hasGi = $("p_manage_gitignore") ? $("p_manage_gitignore").checked : false;
   const hasBundle = $("p_manage_bundle") ? $("p_manage_bundle").checked : false;
   if ($("bundleConfigFields")) $("bundleConfigFields").classList.toggle("hidden", !hasBundle && !_bundleRefOpen);
   if ($("bundleAutoHintWrap")) $("bundleAutoHintWrap").style.display = (!hasBundle && _detectedBundleSource) ? "flex" : "none";
@@ -1643,7 +1887,7 @@ function updateGroupVisibility() {
     const lbl = _bundleRefOpen ? "隱藏參考規則" : "檢視參考規則";
     if (window.azuSetText) window.azuSetText(refBtn, lbl); else refBtn.textContent = lbl;
   }
-  const anyOn = hasDiscord || hasPypi || hasLog || hasScaffold || hasPages || hasPyCi || hasGa || hasBundle;
+  const anyOn = hasDiscord || hasPypi || hasLog || hasScaffold || hasPages || hasPyCi || hasGa || hasGi || hasBundle;
   const anyPreview = anyOn || hasBat;
   if ($("noOptHint")) $("noOptHint").classList.toggle("hidden", anyOn);
   if ($("wfPreviewCard")) $("wfPreviewCard").classList.toggle("hidden", !anyPreview);
@@ -1756,6 +2000,9 @@ async function refreshAll(inspectDir = true) {
   renderTargetStatus();
   updateGroupVisibility();
   updateWriteButtonState();
+  if (tDir && typeof refreshRuleTree === "function" && _rtLoadedDir !== tDir) {
+    refreshRuleTree();
+  }
 }
 
 function scheduleRefresh() {
@@ -1763,7 +2010,8 @@ function scheduleRefresh() {
   refreshTimer = setTimeout(() => refreshAll(true), 120);
 }
 
-$("langSelect").addEventListener("change", (e) => window.azuSetLang(e.target.value));
+if (typeof window.azuPopulateLangSelect === "function") window.azuPopulateLangSelect($("langSelect"), { zhValue: "zh-TW" });
+  $("langSelect").addEventListener("change", (e) => window.azuSetLang(e.target.value));
 
 const _DC_AUTO_FILL_IDS = [
   "p_author_mode", "p_author_name", "p_author_url", "p_author_icon_url",
@@ -1791,6 +2039,8 @@ _DC_AUTO_FILL_IDS.forEach((id) => {
 function resetDetectedReleaseFields() {
   $("p_manage_gitattributes").checked = false;
   $("p_gitattributes_ei").value = "";
+  if ($("p_manage_gitignore")) $("p_manage_gitignore").checked = false;
+  if ($("p_gitignore_entries")) $("p_gitignore_entries").value = "";
   $("p_manage_bundle").checked = false;
   $("p_bundle_zip_name").value = "{repo}-{tag}.zip";
   $("p_bundle_include").value = "";
@@ -1813,6 +2063,12 @@ function applyDetectedReleaseConfig(parsed, opts) {
     $("p_gitattributes_ei").value = detEi.join("\n");
     $("p_manage_gitattributes").checked = false;
   }
+  const detGi = Array.isArray(p.detected_gitignore) ? p.detected_gitignore : [];
+  const giManaged = Boolean(p.gitignore_managed || o.manage_gitignore);
+  if (!giManaged && !String(o.gitignore_entries || "").trim() && detGi.length && $("p_gitignore_entries")) {
+    $("p_gitignore_entries").value = detGi.join("\n");
+    if ($("p_manage_gitignore")) $("p_manage_gitignore").checked = false;
+  }
 
   const detB = p.detected_bundle && typeof p.detected_bundle === "object" ? p.detected_bundle : null;
   _detectedBundleSource = (!o.manage_release_bundle && detB) ? (detB.source || "scripts/build_release_bundle.py") : "";
@@ -1829,6 +2085,8 @@ function applyDetectedReleaseConfig(parsed, opts) {
     }
   }
   syncEiPresetChips();
+  if (typeof syncGiPresetChips === "function") syncGiPresetChips();
+  if (typeof scheduleRuleTreeRefresh === "function") scheduleRuleTreeRefresh();
   updateGroupVisibility();
   if (typeof syncOptPanelGlow === "function") syncOptPanelGlow();
 }
@@ -1891,54 +2149,522 @@ document.querySelectorAll("[data-preset]").forEach((btn) => {
   el.addEventListener("change", scheduleRefresh);
 });
 
-function _getEiLines() {
-  return String($("p_gitattributes_ei").value || "")
-    .split(/[\r\n]+/)
-    .map((s) => s.replace(/\s+export-ignore\s*$/, "").trim())
-    .filter(Boolean);
-}
-
-function syncEiPresetChips() {
-  const active = new Set(_getEiLines());
-  document.querySelectorAll("[data-ei-preset]").forEach((btn) => {
-    btn.classList.toggle("active", active.has(btn.dataset.eiPreset));
+function _bindRulePresetGroup(cfg) {
+  const getLines = () => {
+    const el = $(cfg.textareaId);
+    return String(el ? el.value : "")
+      .split(/[\r\n]+/)
+      .map(cfg.normalizeLine)
+      .filter(Boolean);
+  };
+  const syncChips = () => {
+    const active = new Set(getLines());
+    document.querySelectorAll(`[${cfg.presetAttr}]`).forEach((btn) => {
+      btn.classList.toggle("active", active.has(btn.getAttribute(cfg.presetAttr)));
+    });
+    updateReleaseBundlePill();
+  };
+  document.querySelectorAll(`[${cfg.presetAttr}]`).forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const val = btn.getAttribute(cfg.presetAttr);
+      const lines = getLines();
+      const idx = lines.indexOf(val);
+      if (idx >= 0) lines.splice(idx, 1);
+      else lines.push(val);
+      $(cfg.textareaId).value = lines.join("\n");
+      if (lines.length && !$(cfg.checkboxId).checked) $(cfg.checkboxId).checked = true;
+      syncChips();
+      scheduleRefresh();
+      if (typeof scheduleRuleTreeRefresh === "function") scheduleRuleTreeRefresh();
+    });
   });
-  updateReleaseBundlePill();
-}
-
-document.querySelectorAll("[data-ei-preset]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const val = btn.dataset.eiPreset;
-    const lines = _getEiLines();
-    const idx = lines.indexOf(val);
-    if (idx >= 0) lines.splice(idx, 1);
-    else lines.push(val);
-    $("p_gitattributes_ei").value = lines.join("\n");
-    if (lines.length && !$("p_manage_gitattributes").checked) {
-      $("p_manage_gitattributes").checked = true;
-    }
-    syncEiPresetChips();
-    scheduleRefresh();
-  });
-});
-$("p_gitattributes_ei").addEventListener("input", syncEiPresetChips);
-
-$("loadExistingEiBtn").addEventListener("click", async () => {
-  const dir = ($("targetDir").value || "").trim();
-  if (!dir) { toast("請先選擇目標專案資料夾", true); return; }
-  try {
-    const data = await _wizFetch("/api/read-existing", { target_dir: dir });
-    const rules = data.detected_export_ignore || [];
-    if (!rules.length) { toast("目標專案尚無 export-ignore 規則"); return; }
-    $("p_gitattributes_ei").value = rules.join("\n");
-    $("p_manage_gitattributes").checked = true;
-    syncEiPresetChips();
-    scheduleRefresh();
-    toast(window.azuFmt ? window.azuFmt("已載入 {0} 條 export-ignore 規則", rules.length) : `已載入 ${rules.length} 條 export-ignore 規則`);
-  } catch (err) {
-    toast(err.message || "載入失敗", true);
+  if ($(cfg.textareaId)) {
+    $(cfg.textareaId).addEventListener("input", () => {
+      syncChips();
+      if (typeof scheduleRuleTreeRefresh === "function") scheduleRuleTreeRefresh();
+    });
   }
+  if ($(cfg.loadBtnId)) {
+    $(cfg.loadBtnId).addEventListener("click", async () => {
+      const dir = ($("targetDir").value || "").trim();
+      if (!dir) { toast("請先選擇目標專案資料夾", true); return; }
+      try {
+        const data = await _wizFetch("/api/read-existing", { target_dir: dir });
+        const rules = data[cfg.detectedKey] || [];
+        if (!rules.length) { toast(cfg.emptyMsg()); return; }
+        $(cfg.textareaId).value = rules.join("\n");
+        $(cfg.checkboxId).checked = true;
+        syncChips();
+        scheduleRefresh();
+        if (typeof scheduleRuleTreeRefresh === "function") scheduleRuleTreeRefresh();
+        toast(cfg.loadedMsg(rules.length));
+      } catch (err) {
+        toast(err.message || "載入失敗", true);
+      }
+    });
+  }
+  return { getLines, syncChips };
+}
+
+const _eiGroup = _bindRulePresetGroup({
+  textareaId: "p_gitattributes_ei",
+  checkboxId: "p_manage_gitattributes",
+  presetAttr: "data-ei-preset",
+  loadBtnId: "loadExistingEiBtn",
+  detectedKey: "detected_export_ignore",
+  normalizeLine: (s) => s.replace(/\s+export-ignore\s*$/, "").trim(),
+  emptyMsg: () => "目標專案尚無 export-ignore 規則",
+  loadedMsg: (n) => (window.azuFmt ? window.azuFmt("已載入 {0} 條 export-ignore 規則", n) : `已載入 ${n} 條 export-ignore 規則`),
 });
+const _getEiLines = _eiGroup.getLines;
+const syncEiPresetChips = _eiGroup.syncChips;
+
+const _giGroup = _bindRulePresetGroup({
+  textareaId: "p_gitignore_entries",
+  checkboxId: "p_manage_gitignore",
+  presetAttr: "data-gi-preset",
+  loadBtnId: "loadExistingGiBtn",
+  detectedKey: "detected_gitignore",
+  normalizeLine: (s) => { const c = s.trim(); return (c && !c.startsWith("#")) ? c : ""; },
+  emptyMsg: () => t("gi_none_found"),
+  loadedMsg: (n) => t("gi_loaded_tpl").replace("{0}", String(n)),
+});
+const _getGiLines = _giGroup.getLines;
+const syncGiPresetChips = _giGroup.syncChips;
+
+// --- Shared Pixiv-style Tag Inputs (powered by shared_ui.js) ---
+const _DEFAULT_STATUS_COLORS = {
+  PATCH: "#64748B", FIX: "#FB923C", HOTFIX: "#FF5722",
+  DEV: "#3B82F6", REFACTOR: "#6366F1", UPDATED: "#38BDF8",
+  FEATURE: "#10B981", MAJOR: "#E11D48", WIP: "#F59E0B",
+};
+const _wizTagWidgets = [];
+const _silentTagWidget = window.azuCreateTagInput ? window.azuCreateTagInput("p_dc_silent_tags", {
+  uppercase: true,
+  prefix: "#",
+  stripHash: true,
+  splitRe: /[,，\s]+/,
+  colors: _DEFAULT_STATUS_COLORS,
+  suggestions: ["PATCH", "FIX", "HOTFIX", "DEV", "REFACTOR", "UPDATED"],
+}) : null;
+if (_silentTagWidget) _wizTagWidgets.push(_silentTagWidget);
+
+[
+  ["p_forbid_patterns", { suggestions: ["*_ori.*", "*_raw.*", "*.psd", "originals/"] }],
+  ["p_ci_paths_ignore", { suggestions: ["**.md", "docs/**", "logs/**"] }],
+  ["p_trigger_branches", { suggestions: ["main", "master", "dev"] }],
+].forEach(([id, cfg]) => {
+  const w = window.azuCreateTagInput ? window.azuCreateTagInput(id, {
+    uppercase: false,
+    prefix: "",
+    splitRe: /[,，\r\n]+/,
+    ...cfg,
+  }) : null;
+  if (w) _wizTagWidgets.push(w);
+});
+
+function syncSilentTagsFromHidden() {
+  _wizTagWidgets.forEach((w) => w.syncFromInput());
+}
+
+// --- VS Code-style Interactive Rule Tree ---
+let _rtMode = "gitignore";
+let _rtExpanded = new Set();
+let _rtTimer = null;
+let _rtLastData = null;
+let _rtNodeMap = new Map();
+let _rtLoadedDir = "";
+let _rtReqSeq = 0;
+let _rtFilter = "all";
+let _rtQuery = "";
+
+const _RT_MODE_CFG = {
+  gitignore: {
+    label: ".gitignore",
+    textareaId: "p_gitignore_entries",
+    checkboxId: "p_manage_gitignore",
+    rootSlash: false,
+    getLines: () => _getGiLines(),
+    afterSet: () => syncGiPresetChips(),
+  },
+  gitattributes: {
+    label: "export-ignore",
+    textareaId: "p_gitattributes_ei",
+    checkboxId: "p_manage_gitattributes",
+    rootSlash: true,
+    getLines: () => _getEiLines(),
+    afterSet: () => syncEiPresetChips(),
+  },
+  bundle: {
+    label: ".release_bundle.json",
+    textareaId: "p_bundle_exclude",
+    checkboxId: "p_manage_bundle",
+    rootSlash: false,
+    getLines: () => String($("p_bundle_exclude") ? $("p_bundle_exclude").value : "").split(/[\r\n]+/).map((s) => s.trim()).filter((s) => s && !s.startsWith("#")),
+    afterSet: () => updateGroupVisibility(),
+  },
+};
+function _rtCfg() { return _RT_MODE_CFG[_rtMode] || _RT_MODE_CFG.gitignore; }
+function _rtGetActiveLines() { return _rtCfg().getLines(); }
+function _rtSetActiveLines(lines) {
+  const c = _rtCfg();
+  if ($(c.textareaId)) $(c.textareaId).value = lines.join("\n");
+  if (lines.length && $(c.checkboxId) && !$(c.checkboxId).checked) $(c.checkboxId).checked = true;
+  c.afterSet();
+  scheduleRefresh();
+  scheduleRuleTreeRefresh();
+}
+
+function _rtSyncPatChips() {
+  const active = new Set(_rtGetActiveLines());
+  document.querySelectorAll("[data-rt-pat]").forEach((btn) => {
+    btn.classList.toggle("active", active.has(btn.dataset.rtPat));
+  });
+}
+
+function _rtCanonicalRuleForNode(node) {
+  const pre = _rtCfg().rootSlash ? "/" : "";
+  return node.dir ? `${pre}${node.path}/` : `${pre}${node.path}`;
+}
+
+function _rtToggleNodeRule(node) {
+  if (node.ignored && node.kind === "manual") {
+    toast(t("rt_manual_ro"));
+    return;
+  }
+  const lines = _rtGetActiveLines();
+  if (node.ignored && node.kind === "managed" && node.rule) {
+    const idx = lines.indexOf(node.rule);
+    if (idx >= 0) {
+      lines.splice(idx, 1);
+      _rtSetActiveLines(lines);
+      return;
+    }
+  }
+  const rule = _rtCanonicalRuleForNode(node);
+  const idx = lines.indexOf(rule);
+  if (idx >= 0) lines.splice(idx, 1);
+  else lines.push(rule);
+  _rtSetActiveLines(lines);
+}
+
+function _rtFileExtPatterns(node) {
+  if (node.dir) return [];
+  const name = node.name || "";
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0 || dot >= name.length - 1) return [];
+  const ext = name.slice(dot);
+  const slash = (node.path || "").lastIndexOf("/");
+  const out = [`*${ext}`];
+  if (slash > 0) {
+    const dir = node.path.slice(0, slash);
+    out.unshift(`${_rtCfg().rootSlash ? "/" : ""}${dir}/*${ext}`);
+  }
+  return out;
+}
+
+function _rtFmtSize(bytes) {
+  const b = Number(bytes || 0);
+  if (b < 1024) return `${b} B`;
+  if (b < 1048576) return `${(b / 1024).toFixed(b >= 102400 ? 0 : 1)} KB`;
+  return `${(b / 1048576).toFixed(1)} MB`;
+}
+
+function _rtMatchesFilter(node, q, filt) {
+  if (q && !(node.path || "").toLowerCase().includes(q)) return false;
+  if (filt === "kept") return !node.ignored;
+  if (filt === "ignored") return Boolean(node.ignored);
+  if (filt === "warn") return Boolean(node.tracked && node.ignored && _rtMode === "gitignore");
+  return true;
+}
+
+function _rtFilterTree(nodes, q, filt) {
+  if (!q && filt === "all") return nodes || [];
+  const out = [];
+  for (const node of nodes || []) {
+    if (node.dir) {
+      const kids = _rtFilterTree(node.children || [], q, filt);
+      if (kids.length || (!q && filt === "all") || (q && (node.path || "").toLowerCase().includes(q) && filt === "all")) {
+        out.push({ ...node, children: kids, _forceOpen: kids.length > 0 });
+      }
+    } else if (_rtMatchesFilter(node, q, filt)) {
+      out.push(node);
+    }
+  }
+  return out;
+}
+
+function _renderRuleTreeNodes(nodes, depth, outArr, activeSet) {
+  const act = activeSet || new Set(_rtGetActiveLines());
+  const showSize = _rtMode === "gitattributes" || _rtMode === "bundle";
+  for (const node of nodes || []) {
+    const hasKids = node.dir && Array.isArray(node.children) && node.children.length > 0;
+    const isExp = Boolean(node._forceOpen || _rtExpanded.has(node.path));
+    const pad = 10 + depth * 16;
+    const chev = node.dir ? (hasKids ? (isExp ? "▾" : "▸") : "·") : "";
+    const icon = `<span data-svg="${node.dir ? "folder" : "doc"}"></span>`;
+    const badges = [];
+    if (showSize && !node.dir && typeof node.size === "number") {
+      const large = node.size >= 512000 ? " is-large" : "";
+      badges.push(`<span class="azu-rt-size${large}">${_rtFmtSize(node.size)}</span>`);
+    }
+    if (node.ignored && node.kind === "managed") {
+      badges.push(`<span class="azu-rt-badge managed" title="${esc(node.rule)}">${esc(t("rt_badge_managed"))} · ${esc(node.rule)}</span>`);
+    } else if (node.ignored && node.kind === "manual") {
+      badges.push(`<span class="azu-rt-badge manual" title="${esc(node.rule)}">${esc(t("rt_badge_manual"))} · ${esc(node.rule)}</span>`);
+    }
+    if (node.tracked && node.ignored && _rtMode === "gitignore") {
+      badges.push(`<span class="azu-rt-badge warn" title="git rm --cached">${esc(t("rt_badge_tracked"))} · git rm --cached</span>`);
+    }
+    const extPats = _rtFileExtPatterns(node);
+    let actsHtml = "";
+    if (extPats.length) {
+      const anyAct = extPats.some((ep) => act.has(ep));
+      actsHtml = `<span class="azu-rt-acts${anyAct ? " has-active" : ""}">` +
+        extPats.map((ep) => `<button type="button" class="azu-rt-act-btn${act.has(ep) ? " active" : ""}" data-rt-quick-pat="${esc(ep)}">${esc(ep)}</button>`).join("") +
+        `</span>`;
+    }
+    outArr.push(
+      `<div class="azu-rt-row${node.ignored ? " is-muted" : ""}" style="padding-left:${pad}px;" data-rt-path="${esc(node.path)}" data-rt-dir="${node.dir ? "1" : "0"}">` +
+      `<span class="azu-rt-chev" data-rt-chev="${esc(node.path)}">${chev}</span>` +
+      `<span class="azu-rt-icon">${icon}</span>` +
+      `<span class="azu-rt-name">${esc(node.name)}</span>` +
+      actsHtml +
+      badges.join("") +
+      `</div>`
+    );
+    if (hasKids && isExp) {
+      _renderRuleTreeNodes(node.children, depth + 1, outArr, act);
+    }
+  }
+}
+
+function _rtIndexNodes(nodes, map) {
+  for (const n of nodes || []) {
+    map.set(n.path, n);
+    if (n.children) _rtIndexNodes(n.children, map);
+  }
+}
+
+function _renderRuleTreeView(data, errMsg = "") {
+  const listEl = $("rtTreeList");
+  const statsEl = $("rtStatsText");
+  const warnEl = $("rtTrackedWarn");
+  const barEl = $("rtBarFill");
+  if (!listEl) return;
+  _rtSyncPatChips();
+  if (!data || !data.ok) {
+    const msg = errMsg || t("rt_empty_hint");
+    listEl.innerHTML = `<div class="azu-rt-empty">${esc(msg)}</div>`;
+    if (statsEl) statsEl.textContent = msg;
+    if (warnEl) warnEl.classList.add("hidden");
+    if (barEl) barEl.style.width = "100%";
+    return;
+  }
+  const kept = Number(data.kept_count || 0);
+  const ignored = Number(data.ignored_count || 0);
+  const total = kept + ignored;
+  const pct = total > 0 ? Math.round((kept / total) * 100) : 100;
+  if (barEl) barEl.style.width = `${pct}%`;
+  if (statsEl) {
+    statsEl.textContent = `${_rtCfg().label} · ${kept} / ${total} (${pct}%) · -${ignored}`;
+  }
+  const trk = Number(data.tracked_ignored_count || 0);
+  if (warnEl) {
+    if (trk > 0 && _rtMode === "gitignore") {
+      warnEl.textContent = `${t("rt_badge_tracked")}: ${trk} (git rm --cached)`;
+      warnEl.classList.remove("hidden");
+    } else {
+      warnEl.classList.add("hidden");
+    }
+  }
+  const enBtn = $("rtEnableManagedBtn");
+  if (enBtn) {
+    const chk = $(_rtCfg().checkboxId);
+    const isManagedChk = Boolean(chk && chk.checked);
+    enBtn.classList.toggle("hidden", isManagedChk);
+  }
+  const rows = [];
+  const visibleTree = _rtFilterTree(data.tree || [], _rtQuery, _rtFilter);
+  _renderRuleTreeNodes(visibleTree, 0, rows, new Set(_rtGetActiveLines()));
+  listEl.innerHTML = rows.length ? rows.join("") : `<div class="azu-rt-empty">${esc(t("rt_no_files"))}</div>`;
+  if (window.azuHydrateSvgs) window.azuHydrateSvgs(listEl);
+
+}
+
+if ($("rtTreeList")) {
+  $("rtTreeList").addEventListener("click", (e) => {
+    const qBtn = e.target && e.target.closest("[data-rt-quick-pat]");
+    if (qBtn) {
+      e.stopPropagation();
+      const pat = qBtn.dataset.rtQuickPat;
+      const lines = _rtGetActiveLines();
+      const idx = lines.indexOf(pat);
+      if (idx >= 0) lines.splice(idx, 1);
+      else lines.push(pat);
+      _rtSetActiveLines(lines);
+      return;
+    }
+    const row = e.target && e.target.closest(".azu-rt-row");
+    if (!row) return;
+    const path = row.dataset.rtPath;
+    const node = _rtNodeMap.get(path);
+    if (!node) return;
+    if (e.target && e.target.closest("[data-rt-chev]") && node.dir) {
+      if (_rtExpanded.has(path)) _rtExpanded.delete(path);
+      else _rtExpanded.add(path);
+      _renderRuleTreeView(_rtLastData);
+      return;
+    }
+    _rtToggleNodeRule(node);
+  });
+}
+
+async function refreshRuleTree() {
+  const dir = ($("targetDir") && $("targetDir").value || "").trim();
+  const seq = ++_rtReqSeq;
+  if (!dir) {
+    _rtLoadedDir = "";
+    _rtLastData = null;
+    _rtNodeMap = new Map();
+    _renderRuleTreeView(null);
+    return;
+  }
+  _rtLoadedDir = dir;
+  try {
+    const managedRules = _rtGetActiveLines().join("\n");
+    const reqPayload = { target_dir: dir, mode: _rtMode, managed_rules: managedRules };
+    if (_rtMode === "bundle" && $("p_bundle_include")) reqPayload.include_paths = $("p_bundle_include").value;
+    const data = await _wizFetch("/api/repo-rule-tree", reqPayload, { checkOk: false });
+    if (seq !== _rtReqSeq) return;
+    if (!data || !data.ok) {
+      const errDetail = (data && data.error) ? `${t("rt_load_err")} (${data.error})` : t("rt_load_err");
+      _rtLastData = null;
+      _rtNodeMap = new Map();
+      _renderRuleTreeView(null, errDetail);
+      return;
+    }
+    _rtLastData = data;
+    _rtNodeMap = new Map();
+    _rtIndexNodes(data.tree || [], _rtNodeMap);
+    _renderRuleTreeView(data);
+  } catch (err) {
+    if (seq !== _rtReqSeq) return;
+    const errDetail = (err && err.message) ? `${t("rt_load_err")} (${err.message})` : t("rt_load_err");
+    _rtLastData = null;
+    _rtNodeMap = new Map();
+    _renderRuleTreeView(null, errDetail);
+  }
+}
+
+function scheduleRuleTreeRefresh() {
+  clearTimeout(_rtTimer);
+  _rtTimer = setTimeout(refreshRuleTree, 180);
+}
+
+document.querySelectorAll("[data-rt-mode]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    _rtMode = btn.dataset.rtMode;
+    document.querySelectorAll("[data-rt-mode]").forEach((b) => b.classList.toggle("active", b.dataset.rtMode === _rtMode));
+    _rtSyncPatChips();
+    refreshRuleTree();
+  });
+});
+
+document.querySelectorAll("[data-rt-pat]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const pat = btn.dataset.rtPat;
+    const lines = _rtGetActiveLines();
+    const idx = lines.indexOf(pat);
+    if (idx >= 0) lines.splice(idx, 1);
+    else lines.push(pat);
+    _rtSetActiveLines(lines);
+  });
+});
+
+if ($("rtAddPatBtn") && $("rtCustomPat")) {
+  const _addCustomRtPat = () => {
+    const pat = $("rtCustomPat").value.trim();
+    if (!pat) return;
+    const lines = _rtGetActiveLines();
+    if (!lines.includes(pat)) {
+      lines.push(pat);
+      _rtSetActiveLines(lines);
+    }
+    $("rtCustomPat").value = "";
+  };
+  $("rtAddPatBtn").addEventListener("click", _addCustomRtPat);
+  $("rtCustomPat").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      _addCustomRtPat();
+    }
+  });
+}
+
+if ($("rtRefreshBtn")) {
+  $("rtRefreshBtn").addEventListener("click", refreshRuleTree);
+}
+if ($("rtEnableManagedBtn")) {
+  $("rtEnableManagedBtn").addEventListener("click", () => {
+    const chk = $(_rtCfg().checkboxId);
+    if (chk && !chk.checked) {
+      chk.checked = true;
+      updateGroupVisibility();
+      scheduleRefresh();
+      _renderRuleTreeView(_rtLastData);
+    }
+  });
+}
+["p_manage_gitattributes", "p_manage_gitignore", "p_manage_bundle"].forEach((id) => {
+  if ($(id)) $(id).addEventListener("change", () => {
+    if (_rtLastData) _renderRuleTreeView(_rtLastData);
+  });
+});
+["p_bundle_include", "p_bundle_exclude"].forEach((id) => {
+  if ($(id)) $(id).addEventListener("input", () => {
+    if (_rtMode === "bundle") scheduleRuleTreeRefresh();
+  });
+});
+
+if ($("rtSearchInput")) {
+  $("rtSearchInput").addEventListener("input", (e) => {
+    _rtQuery = String(e.target.value || "").trim().toLowerCase();
+    if (_rtLastData) _renderRuleTreeView(_rtLastData);
+  });
+}
+document.querySelectorAll("[data-rt-filter]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    _rtFilter = btn.dataset.rtFilter || "all";
+    document.querySelectorAll("[data-rt-filter]").forEach((b) => b.classList.toggle("active", b.dataset.rtFilter === _rtFilter));
+    if (_rtLastData) _renderRuleTreeView(_rtLastData);
+  });
+});
+if ($("rtExpandAllBtn")) {
+  $("rtExpandAllBtn").addEventListener("click", () => {
+    _rtNodeMap.forEach((n, path) => { if (n.dir) _rtExpanded.add(path); });
+    if (_rtLastData) _renderRuleTreeView(_rtLastData);
+  });
+}
+if ($("rtCollapseAllBtn")) {
+  $("rtCollapseAllBtn").addEventListener("click", () => {
+    _rtExpanded.clear();
+    if (_rtLastData) _renderRuleTreeView(_rtLastData);
+  });
+}
+if ($("rtTrackedWarn")) {
+  $("rtTrackedWarn").addEventListener("click", async () => {
+    const paths = (_rtLastData && Array.isArray(_rtLastData.tracked_ignored_paths)) ? _rtLastData.tracked_ignored_paths : [];
+    if (!paths.length) return;
+    const cmd = "git rm --cached " + paths.map((fp) => `"${fp.replace(/"/g, '\\"')}"`).join(" ");
+    try {
+      await navigator.clipboard.writeText(cmd);
+      toast(t("rt_copied_rm").replace("{0}", String(paths.length)));
+    } catch {
+      toast(cmd);
+    }
+  });
+}
 
 $("previewBundleBtn").addEventListener("click", async () => {
   const dir = ($("targetDir").value || "").trim();
@@ -2530,6 +3256,10 @@ async function refreshDiscordEmbedPreview(opts) {
     if (seq !== _dcPreviewSeq) return;
 
     // Auto-fill blank Discord author inputs from Embed Studio / repo_overrides layout defaults
+    const liveColors = (data.meta && data.meta.status_colors) || null;
+    if (liveColors && typeof liveColors === "object" && _silentTagWidget) {
+      _silentTagWidget.setColors(liveColors);
+    }
     const defs = (data.meta && data.meta.resolved_defaults) || {};
     const autoMap = [
       ["p_author_mode", defs.author_mode],

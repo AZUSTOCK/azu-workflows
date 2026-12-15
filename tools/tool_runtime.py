@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 import json
 import os
 import mimetypes
@@ -1386,3 +1387,39 @@ def append_step_summary(md: str) -> bool:
     with open(gh_sum, "a", encoding="utf-8") as fh:
         fh.write("\n" + md)
     return True
+def _run_git_ls_files(repo_str: str) -> frozenset[str]:
+    try:
+        r = subprocess.run(
+            ["git", "-c", "core.quotepath=false", "ls-files", "-z"],
+            cwd=repo_str,
+            capture_output=True,
+            timeout=5,
+        )
+        if r.returncode != 0:
+            return frozenset()
+        raw = r.stdout.decode("utf-8", errors="ignore")
+        return frozenset(p.replace("\\", "/") for p in raw.split("\x00") if p)
+    except Exception:
+        return frozenset()
+
+
+@lru_cache(maxsize=16)
+def _cached_git_tracked_files(repo_str: str, index_mtime_ns: int, index_size: int) -> frozenset[str]:
+    del index_mtime_ns, index_size
+    return _run_git_ls_files(repo_str)
+
+
+def list_git_tracked_files(repo_root: Path | str) -> frozenset[str]:
+    """Return POSIX relative paths tracked by Git, cached by .git/index mtime/size."""
+    root = Path(repo_root).expanduser().resolve()
+    git_dir = root / ".git"
+    if not git_dir.exists():
+        return frozenset()
+    idx_file = git_dir / "index"
+    try:
+        if idx_file.is_file():
+            st = idx_file.stat()
+            return _cached_git_tracked_files(str(root), st.st_mtime_ns, st.st_size)
+    except OSError:
+        pass
+    return _run_git_ls_files(str(root))

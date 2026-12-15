@@ -673,6 +673,10 @@ function populateForm() {
   $("description_limit").value = target.description_limit;
   $("max_bullets").value = target.layout.max_bullets ?? 5;
   $("mention_tags").value = (target.layout.mention_tags || []).join(", ");
+  if (window._mentionTagsWidget) {
+    window._mentionTagsWidget.setColors(target.colors || {});
+    window._mentionTagsWidget.syncFromInput();
+  }
   TEXT_FIELDS.forEach((k) => { $(k).value = target.layout[k] ?? ""; });
   const preCol = (target.layout.prerelease_color || "").trim();
   if ($("preColorPicker")) $("preColorPicker").value = /^#[0-9A-Fa-f]{6}$/.test(preCol) ? preCol : "#F59E0B";
@@ -817,6 +821,13 @@ function bindEvents() {
   });
   $("description_limit").addEventListener("input", (e) => { getActiveTarget().description_limit = Number(e.target.value) || 4000; markChanged(); });
   $("max_bullets").addEventListener("input", (e) => { getActiveTarget().layout.max_bullets = Number(e.target.value) || 5; markChanged(); });
+  if (window.azuCreateTagInput && !window._mentionTagsWidget) {
+    window._mentionTagsWidget = window.azuCreateTagInput("mention_tags", {
+      uppercase: true, prefix: "#", stripHash: true, splitRe: /[,，\s]+/,
+      colors: { MAJOR: "#E11D48", HOTFIX: "#FF5722", FEATURE: "#10B981", FIX: "#FB923C", PATCH: "#64748B", UPDATED: "#38BDF8" },
+      suggestions: ["MAJOR", "HOTFIX", "FEATURE", "FIX", "PATCH"],
+    });
+  }
   $("mention_tags").addEventListener("input", (e) => {
     getActiveTarget().layout.mention_tags = e.target.value.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
     markChanged();
@@ -1204,6 +1215,9 @@ function applyEsI18n() {
 }
 
 function initEsI18n() {
+  if (typeof window.azuPopulateLangSelect === "function") {
+    window.azuPopulateLangSelect($("esLangSelect"), { zhValue: "zh-TW" });
+  }
   const lang = window.azuGetLang();
   esLang = lang === "zh-Hant" ? "zh-TW" : lang;
   $("esLangSelect").addEventListener("change", (e) => window.azuSetLang(e.target.value));
@@ -1722,6 +1736,11 @@ async function hydrateRealRepoContext(preferredVersion = "") {
   }
 })();
 
+
+if (window.azuEnhanceSelect) {
+  if ($('backupSelect')) window.azuEnhanceSelect('backupSelect', { placeholder: '搜尋備份…', minWidth: '130px', maxWidth: '210px' });
+  if ($('localVersionSelect')) window.azuEnhanceSelect('localVersionSelect', { placeholder: '搜尋專案版本…', minWidth: '135px', maxWidth: '190px' });
+}
 </script>
 
 <div class="guide-backdrop" id="guideModal" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">

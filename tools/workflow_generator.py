@@ -14,7 +14,9 @@ for _p in (str(_ROOT_DIR), str(_TOOLS_DIR)):
 from tool_runtime import ensure_gitignore_entries as _ensure_gitignore_entries, split_list_tokens  # noqa: E402
 from release_bundle import (  # noqa: E402
     merge_gitattributes_export_ignore,
+    merge_gitignore_managed_block,
     normalize_export_ignore_entries,
+    normalize_gitignore_entries,
     render_bundle_config_json,
 )
 from scripts.version_log_studio.version_engine import render_standard_bat  # noqa: E402
@@ -1165,24 +1167,37 @@ def generate_workflows(options: dict) -> dict:
     return {"files": files, "checklist": checklist, "gitignore_entries": gi_entries, "obsolete_files": obsolete_files}
 
 
+def _read_existing_repo_file(options: dict, opt_key: str, filename: str) -> str:
+    """Read an existing root config file from options cache or target_dir."""
+    existing = str(options.get(opt_key) or "")
+    if not existing and options.get("_target_dir"):
+        fp = Path(str(options["_target_dir"])).expanduser() / filename
+        if fp.is_file():
+            try:
+                existing = fp.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                existing = ""
+    return existing
+
+
 def build_release_bundle_files(options: dict) -> tuple[dict[str, str], list[str]]:
-    """Generate optional managed .gitattributes (export-ignore) and .release_bundle.json."""
+    """Generate optional managed .gitattributes (export-ignore), .gitignore, and .release_bundle.json."""
     files: dict[str, str] = {}
     checklist: list[str] = []
     if bool(options.get("manage_gitattributes", False)):
         entries = normalize_export_ignore_entries(options.get("gitattributes_export_ignore"))
-        existing = str(options.get("_existing_gitattributes") or "")
-        if not existing and options.get("_target_dir"):
-            ga_path = Path(str(options["_target_dir"])).expanduser() / ".gitattributes"
-            if ga_path.is_file():
-                try:
-                    existing = ga_path.read_text(encoding="utf-8", errors="ignore")
-                except OSError:
-                    existing = ""
+        existing = _read_existing_repo_file(options, "_existing_gitattributes", ".gitattributes")
         merged = merge_gitattributes_export_ignore(existing, entries)
         if merged:
             files[".gitattributes"] = merged
             checklist.append(f"Commit .gitattributes ({len(entries)} export-ignore rule(s) slim GitHub Source code archives).")
+    if bool(options.get("manage_gitignore", False)):
+        gi_entries = normalize_gitignore_entries(options.get("gitignore_entries"))
+        existing_gi = _read_existing_repo_file(options, "_existing_gitignore", ".gitignore")
+        merged_gi = merge_gitignore_managed_block(existing_gi, gi_entries)
+        if merged_gi:
+            files[".gitignore"] = merged_gi
+            checklist.append(f"Commit .gitignore ({len(gi_entries)} managed ignore rule(s)).")
     if bool(options.get("manage_release_bundle", False)):
         cfg = {
             "zip_name": str(options.get("bundle_zip_name") or "{repo}-{tag}.zip").strip() or "{repo}-{tag}.zip",
@@ -1282,7 +1297,7 @@ def write_workflows(target_dir: str | Path, files: dict[str, str], *, overwrite:
             continue
         dest.write_text(content, encoding="utf-8", newline="\n")
         written.append(rel_path)
-    gitignore_added = ensure_gitignore_entries(root, gitignore_entries or [])
+    gitignore_added = [] if ".gitignore" in written else ensure_gitignore_entries(root, gitignore_entries or [])
     return {"target_dir": str(root), "written": written, "skipped": skipped, "gitignore_added": gitignore_added}
 
 

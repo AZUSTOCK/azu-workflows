@@ -6,11 +6,11 @@
   <meta name="azu-base-ui" content="1" />
   <title>AZUSTOCK · i18n Studio</title>
   <style>
-    .wrap { max-width: 1520px; margin: 0 auto; padding: 14px 18px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .wrap { max-width: 1160px; margin: 0 auto; padding: 10px 14px 24px; display: flex; flex-direction: column; gap: 10px; }
     .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
     .top-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 11px; padding: 12px 14px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
     .tester-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .tester-out { flex: 1; min-width: 220px; padding: 7px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); font-family: ui-monospace, monospace; font-size: 12.5px; color: var(--accent); }
     .tabs-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
@@ -27,18 +27,34 @@
     .dirty-pill.show { display: inline-flex; }
     .row-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
     .tester-help { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
-    #defaultDialog { max-width: min(420px, 90vw); background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
-    #defaultDialog::backdrop { background: rgba(0,0,0,.55); }
-    #defaultDialog h2 { font-size: 16px; margin: 0; }
+    #defaultDialog {
+      margin: auto; width: min(440px, 92vw); max-width: 92vw;
+      background: var(--panel); color: var(--text);
+      border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px;
+      box-shadow: 0 20px 50px rgba(0,0,0,.45);
+    }
+    #defaultDialog::backdrop { background: rgba(0,0,0,.58); backdrop-filter: blur(2px); }
+    #defaultDialog h2 { font-size: 15.5px; margin: 0 0 10px; line-height: 1.35; }
+    #defaultDialog p { margin: 6px 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+    #defaultDialog #defaultKey {
+      display: inline-block; padding: 2px 8px; border-radius: 6px;
+      background: var(--bg); border: 1px solid var(--border);
+      color: var(--accent); font-size: 12px; overflow-wrap: anywhere;
+    }
     #defaultDialog code { overflow-wrap: anywhere; }
-    .default-option {
-      display: grid; width: 100%; text-align: left; margin: 8px 0; gap: 4px;
-      white-space: normal; padding: 10px 12px; border-radius: 9px;
+    #defaultDialog .default-option {
+      display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start;
+      width: 100%; height: auto; text-align: left; margin: 8px 0; gap: 4px;
+      white-space: normal; padding: 11px 14px; border-radius: 9px;
       background: var(--panel-2, var(--bg)); border: 1px solid var(--border);
       transition: border-color .16s ease, background .16s ease;
     }
-    .default-option:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
-    .default-option:disabled { opacity: .45; cursor: not-allowed; }
+    #defaultDialog .default-option strong { font-size: 13px; color: var(--text); }
+    #defaultDialog .default-option code,
+    #defaultDialog .default-option small { font-size: 12px; color: var(--muted); font-weight: 400; text-align: left; }
+    #defaultDialog .default-option:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+    #defaultDialog .default-option:disabled { opacity: .45; cursor: not-allowed; }
+    .only-empty-btn.active { border-color: var(--warn-border); color: var(--warn); background: var(--warn-soft); }
     .dialog-foot {
       display: flex; justify-content: flex-end; margin-top: 12px; padding-top: 10px;
       border-top: 1px solid var(--border);
@@ -75,7 +91,7 @@
       <button type="button" id="undoBtn" class="azu-btn" title="復原 (Ctrl+Z)" aria-label="復原" disabled><span class="ico" data-svg="undo"></span></button>
       <button type="button" id="redoBtn" class="azu-btn" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" disabled><span class="ico" data-svg="redo"></span></button>
       <button type="button" id="openGuideBtn" class="azu-btn" data-guide-tool="i18n-studio"><span data-svg="book"></span><span>使用說明書</span></button>
-      <button type="button" id="scanBtn" class="azu-btn"><span data-svg="sparkle"></span><span>掃描未翻譯中文</span></button>
+      <button type="button" id="scanBtn" class="azu-btn"><span data-svg="sparkle"></span><span>掃描未翻譯字串</span></button>
       <button type="button" id="addRowBtn" class="azu-btn"><span data-svg="plus"></span><span>新增條目</span></button>
       <button type="button" id="reloadBtn" class="azu-btn"><span data-svg="refresh"></span><span>重新讀取</span></button>
       <button type="button" id="saveBtn" class="azu-btn primary"><span data-svg="save"></span><span>儲存 (Ctrl+S)</span></button>
@@ -108,7 +124,7 @@
           <strong id="missTitle" style="font-size:12.5px;">未翻譯字串掃描結果</strong>
           <div id="missStatsRow" class="azu-stats" style="margin-top:0;"></div>
         </div>
-        <button type="button" id="closeMissBtn" class="azu-btn small">關閉</button>
+        <div style="display:inline-flex;align-items:center;gap:6px;"><button type="button" id="addAllMissBtn" class="azu-btn small primary" style="display:none;">+ 全部加入對照</button><button type="button" id="closeMissBtn" class="azu-btn small">關閉</button></div>
       </div>
       <div id="missList" class="azu-table-wrap" style="max-height:280px;overflow:auto;"></div>
     </div>
@@ -133,19 +149,22 @@
   </div>
 
   <div class="card">
-    <div class="tabs-bar">
+    <div class="tabs-bar azu-sticky-bar">
       <div class="tabs">
         <button type="button" class="tab-btn active" data-tab="zh_to_en">精確對照 (zh_to_en)</button>
+        <button type="button" class="tab-btn" data-tab="en_to_lang">英翻對照 (en_to_*)</button>
         <button type="button" class="tab-btn" data-tab="zh_to_en_patterns">正則規則 (patterns)</button>
-        <button type="button" class="tab-btn" data-tab="shared_ui_zh">共用元件 (zh-Hant)</button>
-        <button type="button" class="tab-btn" data-tab="shared_ui_ja">共用元件 (ja)</button>
+        <button type="button" class="tab-btn" data-tab="shared_ui">共用元件</button>
       </div>
       <div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="azu-btn small only-empty-btn" id="onlyEmptyBtn" title="只顯示右側譯文為空的條目">僅顯示缺譯文</button>
         <button type="button" class="azu-btn small" id="tblExpandBtn">完全展開</button>
         <span style="position:relative;display:inline-flex;align-items:center;"><span class="ico-svg" data-svg="search" style="position:absolute;left:10px;width:14px;height:14px;color:var(--muted);pointer-events:none;display:inline-flex;align-items:center;"></span><input id="searchInput" class="azu-input" style="width:270px;padding-left:32px;" placeholder="搜尋原文、譯文或規則…" /></span>
       </div>
     </div>
     <div id="comparePairBar" class="tool-filter-bar" style="justify-content:space-between;background:var(--panel-2,var(--panel));"><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);font-weight:600;">語言對照：</span><select id="cmpLeftLang" class="azu-input" style="width:auto;padding:4px 10px;font-size:12px;"></select><span style="color:var(--muted);font-weight:700;">⇄</span><select id="cmpRightLang" class="azu-input" style="width:auto;padding:4px 10px;font-size:12px;"></select></div><span style="font-size:11.5px;color:var(--muted);">預設替代層級：EN → ZH → JA（留空自動沿用上層）</span></div>
+    <div id="enToLangBar" class="tool-filter-bar" style="display:none;justify-content:space-between;background:var(--panel-2,var(--panel));"><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);font-weight:600;">目標語系：</span><select id="enToLangSel" class="azu-input" style="width:auto;padding:4px 10px;font-size:12px;"></select></div><span style="font-size:11.5px;color:var(--muted);">編輯英文源頁面（如共用函式庫與元件）的目標語系翻譯</span></div>
+    <div id="sharedUiLangBar" class="tool-filter-bar" style="display:none;justify-content:space-between;background:var(--panel-2,var(--panel));"><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);font-weight:600;">元件語系：</span><select id="sharedUiLangSel" class="azu-input" style="width:auto;padding:4px 10px;font-size:12px;"></select></div><span style="font-size:11.5px;color:var(--muted);">切換要檢視與編輯的共用元件語系（留空將沿用元件預設英文）</span></div>
     <div id="toolFilterBar" class="tool-filter-bar"></div>
     <div class="azu-table-wrap" id="dictTblWrap">
       <table class="azu-table vmid">
@@ -209,6 +228,9 @@ window.azuRegisterPageMessages([
 const state = {
   packs: { shared_ui_zh: {}, zh_to_en: {}, zh_to_en_patterns: [] },
   tab: 'zh_to_en',
+  enToLang: 'zh',
+  sharedUiLang: 'zh',
+  onlyEmpty: false,
   query: '',
   tracker: null,
   targetDir: '',
@@ -228,10 +250,7 @@ function syncProjectModeUi() {
     const t = btn.dataset.tab;
     if (t !== 'zh_to_en') btn.style.display = isPhrase ? 'none' : '';
   });
-  if (isPhrase && state.tab !== 'zh_to_en') {
-    state.tab = 'zh_to_en';
-    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === 'zh_to_en'));
-  }
+  if (isPhrase && state.tab !== 'zh_to_en') setActiveTab('zh_to_en');
   const pill = byId('projectModePill');
   if (pill) {
     pill.textContent = state.packsPath || 'tools/i18n_packs.json';
@@ -294,21 +313,19 @@ function stepHistory(from, to) {
 }
 
 let _lastTesterMatch = null;
-function locateMatchedRow(hit) {
-  if (!hit) return;
-  if (state.tab !== hit.tab) {
-    state.tab = hit.tab;
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === hit.tab));
-  }
-  if (state.query) {
-    state.query = '';
-    const si = byId('searchInput');
-    if (si) si.value = '';
-  }
-  renderTable();
+function activePackTab() {
+  if (state.tab === 'shared_ui') return 'shared_ui_' + (state.sharedUiLang || 'zh');
+  if (state.tab === 'en_to_lang') return 'en_to_' + (state.enToLang || 'zh');
+  return state.tab;
+}
+function setActiveTab(tab) {
+  state.tab = tab;
+  document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+}
+function focusRowValue(key) {
   const body = byId('dictBody');
   const rows = body ? Array.from(body.querySelectorAll('tr[data-key]')) : [];
-  const targetTr = rows.find(tr => tr.dataset.key === String(hit.key));
+  const targetTr = rows.find(tr => tr.dataset.key === String(key));
   if (targetTr) {
     targetTr.scrollIntoView({ behavior: 'smooth', block: 'center' });
     targetTr.classList.remove('row-flash');
@@ -317,6 +334,25 @@ function locateMatchedRow(hit) {
     const inp = targetTr.querySelector('.in-v') || targetTr.querySelector('.in-k');
     if (inp) inp.focus({ preventScroll: true });
   }
+}
+function locateMatchedRow(hit) {
+  if (!hit) return;
+  let targetTab = hit.tab;
+  if (targetTab && targetTab.startsWith('shared_ui_')) {
+    state.sharedUiLang = targetTab.slice(10) || 'zh';
+    targetTab = 'shared_ui';
+  } else if (targetTab && targetTab.startsWith('en_to_')) {
+    state.enToLang = targetTab.slice(6) || 'zh';
+    targetTab = 'en_to_lang';
+  }
+  if (state.tab !== targetTab) setActiveTab(targetTab);
+  if (state.query) {
+    state.query = '';
+    const si = byId('searchInput');
+    if (si) si.value = '';
+  }
+  renderTable();
+  focusRowValue(hit.key);
 }
 
 function runTester(autoLocate = false) {
@@ -375,12 +411,16 @@ function runTester(autoLocate = false) {
     }
   }
   if (!_lastTesterMatch) {
-    for (const tabName of ['shared_ui_zh', 'shared_ui_ja']) {
+    const packKeys = Object.keys(state.packs || {});
+    const enToTabs = packKeys.filter(k => k.startsWith('en_to_'));
+    const sharedTabs = packKeys.filter(k => k.startsWith('shared_ui_'));
+    const extraTabs = [...enToTabs, ...(sharedTabs.length ? sharedTabs : ['shared_ui_zh', 'shared_ui_ja'])];
+    for (const tabName of extraTabs) {
       const obj = state.packs[tabName] || {};
       for (const [k, v] of Object.entries(obj)) {
-        if (k.toLowerCase() === low || String(v || '').toLowerCase() === low || k.toLowerCase().includes(low) || String(v || '').toLowerCase().includes(low)) {
+        if (k.toLowerCase().includes(low) || String(v || '').toLowerCase().includes(low)) {
           _lastTesterMatch = { tab: tabName, key: k };
-          out.textContent = `[${tabName}] ${k} -> ${v}`;
+          out.textContent = `[${tabName}] ${k} -> ${v || '(blank)'}`;
           break;
         }
       }
@@ -400,11 +440,13 @@ function groupFor(tab) {
   return tab === 'zh_to_en' ? 'phrases' : 'shared';
 }
 function getChoice(tab, key) {
+  if (!tab || tab.startsWith('en_to_')) return null;
   if (tab === patternTab) return state.packs[tab][key][2];
   const choices = state.packs.display_defaults?.[groupFor(tab)] || {};
   return Object.hasOwn(choices, key) ? choices[key] : null;
 }
 function setChoice(tab, key, lang) {
+  if (!tab || tab.startsWith('en_to_')) return;
   if (tab === patternTab) {
     // Replace the array as well as the tuple to invalidate the regex cache.
     state.packs[tab] = state.packs[tab].map((row, i) => {
@@ -476,7 +518,7 @@ function renderToolFilterBar() {
 function renderTable() {
   renderLocaleControls();
   renderToolFilterBar();
-  const tab = state.tab, isPattern = tab === patternTab;
+  const tab = activePackTab(), isPattern = tab === patternTab;
   const curTg = state.toolGroup || 'all';
   const lLang = state.cmpLeft || 'zh';
   const rLang = state.cmpRight || 'en';
@@ -488,6 +530,20 @@ function renderTable() {
         isCustomPair ? getLocaleValue(key, lLang) : key,
         isCustomPair ? getLocaleValue(key, rLang) : val,
       ]);
+  const isEnTo = tab.startsWith('en_to_');
+  let emptyCount = 0;
+  for (const [key, source, value] of entries) {
+    if (tab === 'zh_to_en' && curTg !== 'all') {
+      const gs = (state.toolIndex && state.toolIndex[key]) || ['other'];
+      if (!gs.includes(curTg)) continue;
+    }
+    if (!String(value || '').trim()) emptyCount++;
+  }
+  const oeBtn = byId('onlyEmptyBtn');
+  if (oeBtn) {
+    oeBtn.classList.toggle('active', Boolean(state.onlyEmpty));
+    oeBtn.textContent = emptyCount > 0 ? `僅顯示缺譯文 (${emptyCount})` : '僅顯示缺譯文';
+  }
   const body = byId('dictBody');
   const rows = [];
   for (const [key, source, value] of entries) {
@@ -495,20 +551,21 @@ function renderTable() {
       const gs = (state.toolIndex && state.toolIndex[key]) || ['other'];
       if (!gs.includes(curTg)) continue;
     }
+    if (state.onlyEmpty && String(value || '').trim()) continue;
     if (q && !String(key).toLowerCase().includes(q) && !String(source).toLowerCase().includes(q) && !String(value).toLowerCase().includes(q)) continue;
-    const mode = getChoice(tab, key);
+    const mode = isEnTo ? null : getChoice(tab, key);
     const hasSrc = Boolean(String(source || '').trim());
     const hasVal = Boolean(String(value || '').trim());
     const fbLabel = mode
       ? (mode === 'zh' ? '固定繁中' : '固定英文')
-      : (hasSrc && hasVal ? '雙語' : (hasSrc ? '僅繁中' : '僅英文'));
+      : (hasSrc && hasVal ? '雙語' : (isEnTo ? '缺譯文' : (hasSrc ? '僅繁中' : '僅英文')));
     const fbCls = mode ? 'single' : (hasSrc && hasVal ? 'bi' : 'single');
     const action = mode ? 'Follow Switcher' : 'Pin Display Language';
+    const actBtn = isEnTo ? '' : `<button type="button" class="azu-btn small btn-del" aria-label="${action}" title="${action}"><span data-svg="globe"></span></button>`;
     rows.push(`<tr data-key="${esc(key)}">
       <td><input class="in-k" value="${esc(source)}"${isCustomPair && lLang !== 'zh' ? ' readonly title="基準鍵為繁中原文，請於右側編輯目標語系"' : ''}></td>
       <td><input class="in-v" value="${esc(value)}" placeholder="${isCustomPair ? esc(getFallbackHint(key, rLang)) : ''}"></td>
-      <td><div class="row-actions"><span class="fb-pill ${fbCls}">${fbLabel}</span><button type="button" class="azu-btn small btn-del"
-        aria-label="${action}" title="${action}"><span data-svg="globe"></span></button></div></td></tr>`);
+      <td><div class="row-actions"><span class="fb-pill ${fbCls}">${fbLabel}</span>${actBtn}</div></td></tr>`);
   }
   body.innerHTML = rows.join('') || '<tr><td colspan="3">No entries</td></tr>';
   window.azuHydrateSvgs(body);
@@ -519,12 +576,12 @@ function rowKey(tr) {
 byId('dictBody').addEventListener('click', e => {
   const button = e.target.closest('.btn-del');
   if (!button) return;
-  const key = rowKey(button.closest('tr')), tab = state.tab;
+  const key = rowKey(button.closest('tr')), tab = activePackTab();
   if (getChoice(tab, key)) changeDraft(() => setChoice(tab, key, null));
   else chooseDefault(tab, key);
 });
 byId('dictBody').addEventListener('change', e => {
-  const input = e.target, tab = state.tab, tr = input.closest('tr');
+  const input = e.target, tab = activePackTab(), tr = input.closest('tr');
   if (!tr || !input.matches('.in-k,.in-v')) return;
   const key = rowKey(tr), isKey = input.classList.contains('in-k');
   const otherEl = tr.querySelector(isKey ? '.in-v' : '.in-k');
@@ -559,7 +616,7 @@ byId('dictBody').addEventListener('change', e => {
     }, false);
     return;
   }
-  const map = state.packs[tab], mode = getChoice(tab, key);
+  const map = (state.packs[tab] = state.packs[tab] || {}), mode = getChoice(tab, key);
   if (isKey && (!value || (key !== value && Object.hasOwn(map, value)))) {
     input.value = key; toast('請輸入不重複且非空白的鍵值。', true); return;
   }
@@ -582,7 +639,7 @@ byId('dictBody').addEventListener('change', e => {
 });
 
 function addEntry() {
-  const tab = state.tab;
+  const tab = activePackTab();
   const body = byId('dictBody');
   if (!body) return;
   const existingNew = body.querySelector('tr[data-new-row="1"]');
@@ -597,8 +654,8 @@ function addEntry() {
   const rLang = (state.cmpRight || 'en').toLowerCase();
   const isPair = tab === 'zh_to_en';
   tr.innerHTML =
-    `<td><input class="in-new-k" placeholder="${tab === patternTab ? '輸入正則樣式（例：^共\\s*(\\d+)\\s*筆$）' : (tab.startsWith('shared_ui_') ? '輸入元件鍵名 (Key)' : '輸入中文原文 / Key')}" /></td>` +
-    `<td><input class="in-new-v" placeholder="${tab === patternTab ? '輸入英文替換格式（例：Total $1）' : `輸入目標譯文 (${isPair ? rLang.toUpperCase() : tab.replace('shared_ui_', '')})，留空將依 EN → ZH → JA 回退`}" /></td>` +
+    `<td><input class="in-new-k" placeholder="${tab === patternTab ? '輸入正則樣式（例：^共\\s*(\\d+)\\s*筆$）' : (tab.startsWith('shared_ui_') ? '輸入元件鍵名 (Key)' : (tab.startsWith('en_to_') ? '輸入英文原文 (EN)' : '輸入中文原文 / Key'))}" /></td>` +
+    `<td><input class="in-new-v" placeholder="${tab === patternTab ? '輸入英文替換格式（例：Total $1）' : `輸入目標譯文 (${isPair ? rLang.toUpperCase() : tab.replace(/^(?:shared_ui_|en_to_)/, '').toUpperCase()})，留空將依 EN → ZH → JA 回退`}" /></td>` +
     `<td><div class="row-actions">` +
       `<button type="button" class="azu-btn small primary btn-commit-new" title="加入暫存（儲存時可比對差異）">加入</button>` +
       `<button type="button" class="azu-btn small btn-cancel-new" title="取消">×</button>` +
@@ -689,7 +746,7 @@ async function switchTargetProject(nextDir) {
 }
 
 async function scanMissing() {
-  const res = await window.azuFetch(apiUrl('/api/i18n-studio/scan'), { label: '正在掃描未翻譯中文' });
+  const res = await window.azuFetch(apiUrl('/api/i18n-studio/scan'), { label: '正在掃描未翻譯字串' });
   const panel = document.getElementById('missPanel');
   const list = document.getElementById('missList');
   const title = document.getElementById('missTitle');
@@ -710,6 +767,29 @@ async function scanMissing() {
       `<span class="azu-pill ok"><span>正常檔案：</span>${sum.clean_files}</span>`,
     ].join('');
   }
+  const addAllBtn = byId('addAllMissBtn');
+  if (addAllBtn) addAllBtn.style.display = items.length > 1 ? '' : 'none';
+  function insertMissingItem(it) {
+    const isPhrase = state.projectMode === 'phrase_table_js' || state.projectMode === 'phrase_table_json';
+    const isEnMissing = !isPhrase && (it.direction === 'en_to_zh' || String(it.kind || '').startsWith('hardcoded-en'));
+    const dynamic = !isPhrase && !isEnMissing && /\$\{[^{}]*\}/.test(it.text);
+    if (isEnMissing) {
+      state.packs.en_to_zh = state.packs.en_to_zh || {};
+      if (!Object.hasOwn(state.packs.en_to_zh, it.text)) state.packs.en_to_zh = { [it.text]: '', ...state.packs.en_to_zh };
+      return { tab: 'en_to_lang', key: it.text, query: it.text };
+    }
+    if (dynamic) {
+      const source = it.text.split(/(\$\{[^{}]*\})/).map(part =>
+        part.startsWith('${') ? '(.+?)' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('');
+      const pattern = '^' + source + '$';
+      if (!state.packs.zh_to_en_patterns.some(row => row[0] === pattern)) {
+        state.packs.zh_to_en_patterns = [[pattern, ''], ...state.packs.zh_to_en_patterns];
+      }
+      return { tab: 'zh_to_en_patterns', key: 0, query: source };
+    }
+    if (!Object.hasOwn(state.packs.zh_to_en, it.text)) state.packs.zh_to_en = { [it.text]: '', ...state.packs.zh_to_en };
+    return { tab: 'zh_to_en', key: it.text, query: it.text };
+  }
   if (!items.length) {
     list.innerHTML = '<table><thead><tr><th style="width:28%;">來源檔案</th><th style="width:12%;">類型</th><th>未翻譯字串</th><th style="width:14%;">操作</th></tr></thead><tbody><tr><td colspan="4" style="text-align:center;color:var(--ok);padding:16px;">掃描範圍內未發現缺少對照的介面字串。</td></tr></tbody></table>';
   } else {
@@ -721,28 +801,39 @@ async function scanMissing() {
     list.querySelectorAll('[data-add-miss]').forEach((b) => {
       b.onclick = () => {
         const it = items[Number(b.dataset.addMiss)];
-        const isPhrase = state.projectMode === 'phrase_table_js' || state.projectMode === 'phrase_table_json';
-        const dynamic = !isPhrase && /\$\{[^{}]*\}/.test(it.text);
-        state.tab = dynamic ? 'zh_to_en_patterns' : 'zh_to_en';
-        document.querySelectorAll('.tab-btn').forEach(tb => tb.classList.toggle('active', tb.dataset.tab === state.tab));
-        changeDraft(() => {
-          if (dynamic) {
-            const source = it.text.split(/(\$\{[^{}]*\})/).map(part =>
-              part.startsWith('${') ? '(.+?)' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('');
-            const pattern = '^' + source + '$';
-            if (!state.packs.zh_to_en_patterns.some(row => row[0] === pattern)) {
-              state.packs.zh_to_en_patterns = [[pattern, ''], ...state.packs.zh_to_en_patterns];
-            }
-            state.query = source;
-          } else {
-            if (!Object.hasOwn(state.packs.zh_to_en, it.text)) state.packs.zh_to_en[it.text] = '';
-            state.query = it.text;
-          }
-          document.getElementById('searchInput').value = state.query;
-        }, false);
+        let resInfo = null;
+        changeDraft(() => { resInfo = insertMissingItem(it); }, false);
+        if (!resInfo) return;
+        if (resInfo.tab === 'en_to_lang') state.enToLang = 'zh';
+        state.onlyEmpty = false;
+        state.query = resInfo.query;
+        document.getElementById('searchInput').value = state.query;
+        setActiveTab(resInfo.tab);
         renderTable();
+        focusRowValue(resInfo.key);
       };
     });
+    if (addAllBtn) {
+      addAllBtn.onclick = () => {
+        let firstInfo = null;
+        changeDraft(() => {
+          for (const it of items) {
+            const info = insertMissingItem(it);
+            if (!firstInfo) firstInfo = info;
+          }
+        }, false);
+        if (firstInfo) {
+          if (firstInfo.tab === 'en_to_lang') state.enToLang = 'zh';
+          state.onlyEmpty = true;
+          state.query = '';
+          document.getElementById('searchInput').value = '';
+          setActiveTab(firstInfo.tab);
+          renderTable();
+          focusRowValue(firstInfo.key);
+          toast(`已全部加入對照（共 ${items.length} 筆），已自動篩選缺譯文`);
+        }
+      };
+    }
   }
   panel.classList.add('show');
   if (window.azuApplyI18n) window.azuApplyI18n(panel);
@@ -776,12 +867,12 @@ async function saveWithDiff() {
 
 document.querySelectorAll('.tab-btn').forEach((btn) => {
   btn.onclick = () => {
-    state.tab = btn.dataset.tab;
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+    setActiveTab(btn.dataset.tab);
     renderTable();
   };
 });
 document.getElementById('searchInput').addEventListener('input', (e) => { state.query = e.target.value; renderTable(); });
+if (byId('onlyEmptyBtn')) byId('onlyEmptyBtn').onclick = () => { state.onlyEmpty = !state.onlyEmpty; renderTable(); };
 document.getElementById('testerInput').addEventListener('input', runTester);
 document.getElementById('scanBtn').onclick = scanMissing;
 document.getElementById('closeMissBtn').onclick = () => document.getElementById('missPanel').classList.remove('show');
@@ -928,6 +1019,19 @@ function renderLocaleControls() {
     lSel.onchange = () => { state.cmpLeft = lSel.value; renderTable(); };
     rSel.onchange = () => { state.cmpRight = rSel.value; renderTable(); };
   }
+  const nonEnLocs = locs.filter((c) => c !== 'en');
+  function renderSingleLangBar(barId, selId, visible, stateKey) {
+    const b = byId(barId), s = byId(selId);
+    if (!b || !s) return;
+    b.style.display = visible ? 'flex' : 'none';
+    if (!nonEnLocs.includes(state[stateKey])) state[stateKey] = nonEnLocs[0] || 'zh';
+    const html = nonEnLocs.map((c) => `<option value="${esc(c)}">${esc(localeLabel(c))}</option>`).join('');
+    if (s.innerHTML !== html) s.innerHTML = html;
+    s.value = state[stateKey];
+    s.onchange = () => { state[stateKey] = s.value; renderTable(); };
+  }
+  renderSingleLangBar('enToLangBar', 'enToLangSel', state.tab === 'en_to_lang', 'enToLang');
+  renderSingleLangBar('sharedUiLangBar', 'sharedUiLangSel', state.tab === 'shared_ui', 'sharedUiLang');
   // Update column headers cleanly per tab (#4)
   const kh = byId('colKeyHdr');
   const vh = byId('colValHdr');
@@ -935,8 +1039,12 @@ function renderLocaleControls() {
     if (state.tab === patternTab) {
       kh.textContent = '正則樣式 (Pattern)';
       vh.textContent = '替換格式 (Replacement)';
-    } else if (state.tab.startsWith('shared_ui_')) {
-      const lc = state.tab.slice(10);
+    } else if (state.tab === 'en_to_lang') {
+      const lc = state.enToLang || 'zh';
+      kh.textContent = '英文原文 (EN)';
+      vh.textContent = `${localeLabel(lc)} 譯文`;
+    } else if (state.tab === 'shared_ui') {
+      const lc = state.sharedUiLang || 'zh';
       kh.textContent = '元件鍵名 (Key)';
       vh.textContent = `${localeLabel(lc)} 顯示文字`;
     } else {
@@ -956,6 +1064,7 @@ if (byId('addLocaleBtn')) {
     }
     changeDraft(() => {
       state.packs['zh_to_' + code] = state.packs['zh_to_' + code] || {};
+      state.packs['en_to_' + code] = state.packs['en_to_' + code] || {};
       state.packs['shared_ui_' + code] = state.packs['shared_ui_' + code] || {};
       state.packs.policy = state.packs.policy || { default_display: 'auto' };
       const curLocs = Array.isArray(state.packs.policy.locales) ? state.packs.policy.locales.slice() : ['en', 'zh-Hant', 'ja'];

@@ -10,7 +10,7 @@
   .ico { width: 14px; height: 14px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .shell { display: flex; flex-direction: column; height: 100vh; min-height: 0; overflow: hidden; }
   .topbar { position: relative; z-index: var(--z-topbar); flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 6px 8px; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-  .brand { font-weight: 800; font-size: 14.5px; color: var(--accent); display: flex; align-items: center; gap: 8px; }
+  .brand { font-weight: 800; font-size: 14.5px; color: var(--accent); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
   .pill { font: 700 11px/1.3 var(--font-mono); padding: 2px 8px; border-radius: var(--radius-pill); border: 1px solid var(--border-accent); background: var(--accent-soft); color: var(--accent); }
   .pill.dev, .pill.warn { border-color: var(--warn-border); background: var(--warn-soft); color: var(--warn); }
   .pill.ok { border-color: var(--ok-border); background: var(--ok-soft); color: var(--ok); }
@@ -40,18 +40,7 @@
   .body.side-collapsed > aside.sidebar, .body.side-collapsed > #body-splitter,
   .body:not(.side-collapsed) #side-expand-inline-btn,
   .body.full-pane-mode > aside.sidebar, .body.full-pane-mode > #body-splitter, .body.full-pane-mode > main.workspace { display: none !important; }
-  .body.full-pane-mode { display: flex !important; grid-template-columns: 1fr !important; }
-  @media (max-width: 1120px) {
-    header { flex-wrap: wrap; row-gap: 6px; padding: 6px 10px; }
-    .body { grid-template-columns: var(--vls-side-w, 268px) 6px minmax(0, 1fr); }
-  }
-  @media (max-width: 860px) {
-    .body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(180px, 34vh) minmax(0, 1fr); }
-    .body.side-collapsed, .split.pv-collapsed { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) !important; }
-    #body-splitter, #split-resizer { display: none; }
-    .split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(180px, 42%); }
-    .mode-bar { flex-wrap: wrap; }
-  }
+  .body.full-pane-mode { display: flex !important; }
   .full-pane { display: none; flex: 1; width: 100%; height: 100%; min-width: 0; min-height: 0; }
   .full-pane.active { display: flex; flex-direction: column; }
   .full-pane iframe { width: 100%; flex: 1; border: 0; background: var(--bg); min-height: 0; }
@@ -283,6 +272,68 @@
   .sec-cfg-row input[type="color"] { width: 26px; height: 24px; padding: 1px; border: 1px solid var(--border); border-radius: var(--radius-xs); background: var(--panel-2); cursor: pointer; }
   .sec-cfg-row input[type="text"] { width: 150px; padding: 3px 7px; font-size: var(--fs-sm); }
   .lb-type-pill { font-size: 10px; padding: 1px 6px; border-radius: var(--radius-pill); border: 1px solid var(--border); color: var(--muted); text-transform: uppercase; font-weight: 700; }
+
+  /* Content Studio-aligned status quick-pick bar */
+  .vls-status-quick-bar{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:6px;}
+  .vls-status-quick-label{font-size:11px;color:var(--muted,#94a3b8);margin-right:2px;user-select:none;}
+  .vls-status-pill{display:inline-flex !important;align-items:center !important;gap:5px !important;padding:2px 9px !important;min-height:0 !important;height:auto !important;border-radius:999px !important;font-size:11px !important;font-weight:700 !important;line-height:1.35 !important;border:1px solid var(--border,rgba(148,163,184,0.3)) !important;background:rgba(15,23,42,0.45) !important;color:var(--text,#e2e8f0) !important;cursor:pointer !important;box-shadow:none !important;transition:background .14s ease,border-color .14s ease,color .14s ease !important;}
+  [data-theme="light"] .vls-status-pill{background:rgba(15,23,42,0.04) !important;color:#334155 !important;}
+  .vls-status-pill:hover{border-color:var(--accent,#38bdf8) !important;background:rgba(56,189,248,0.14) !important;}
+  .vls-status-pill.active{background:var(--tag-col,#38bdf8) !important;border-color:transparent !important;color:#ffffff !important;}
+  .vls-status-pill .vls-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;display:inline-block;}
+  .vls-status-pill.active .vls-dot{display:none;}
+
+  #project-select { width: auto; min-width: 165px; max-width: 250px; padding: 4px 8px; font-weight: 700; }
+  #det-preset-sel { min-width: 250px; max-width: 340px; font-size: 12px; padding: 4px 8px; }
+
+  /* Responsive narrow-viewport layout (must stay after base .body/.split/.meta-strip rules) */
+  @media (max-width: 1120px) {
+    .topbar { padding: 6px 10px; }
+    .body { grid-template-columns: min(var(--vls-side-w, 268px), 34vw) 6px minmax(0, 1fr); }
+    .split { grid-template-columns: minmax(0, 1fr) 6px min(var(--vls-pv-w, 46%), 46%); }
+  }
+  @media (max-width: 860px) {
+    html, body { height: auto; min-height: 100%; overflow-y: auto; overflow-x: hidden; }
+    .shell { height: auto; min-height: 100vh; overflow: visible; }
+    .shell:has(.body.full-pane-mode) { height: 100vh; overflow: hidden; }
+    .mode-bar { flex-wrap: wrap; padding: 6px 10px; gap: 6px; }
+    .mode-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+    .mode-tabs::-webkit-scrollbar { display: none; }
+    .mode-actions { margin-left: auto; }
+    .body { display: flex; flex-direction: column; flex: 1 0 auto; overflow: visible; }
+    .body.full-pane-mode { flex: 1 1 0; min-height: 0; overflow: hidden; }
+    #body-splitter, #split-resizer { display: none !important; }
+    .sidebar { width: 100%; height: auto; max-height: 44vh; border-right: 0; border-bottom: 1px solid var(--border); flex: 0 0 auto; }
+    .sidebar .pane.active { flex: 0 1 auto; max-height: calc(44vh - 46px); }
+    #pane-logs.pane.active { display: block; overflow-y: auto; padding: 0; }
+    #logs-list { flex: none; overflow: visible; }
+    .series-group > summary { position: static; box-shadow: none; }
+    .workspace { flex: 1 0 auto; overflow: visible; }
+    .ed-bar { padding: 7px 10px; gap: 6px; }
+    .ed-bar > .row { flex-wrap: wrap; min-width: 0; }
+    #active-log-path { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .meta-strip-box { max-height: none; overflow: visible; }
+    .meta-strip-summary { padding: 6px 10px; }
+    .meta-strip { grid-template-columns: minmax(0, 1fr); padding: 8px 10px 10px; }
+    #det-preset-sel { min-width: 0; width: 100%; max-width: 100%; }
+    .split { display: flex; flex-direction: column; flex: 1 0 auto; overflow: visible; }
+    .editor-col { border-right: 0; border-bottom: 1px solid var(--border); height: clamp(360px, 56vh, 68vh); flex: 0 0 auto; }
+    .split.pv-collapsed .editor-col { border-bottom: 0; height: clamp(460px, 72vh, 84vh); }
+    .preview-col { height: clamp(300px, 50vh, 62vh); flex: 0 0 auto; }
+    .md-preview-scroll { padding: 0 12px 14px; }
+    .md-preview-scroll .azu-preview-tabs { margin-left: -12px; margin-right: -12px; padding-left: 12px; padding-right: 12px; }
+    .dc-preview-box { padding: 8px 12px 10px; }
+    .pf-stepper { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+  }
+  @media (max-width: 600px) {
+    .topbar .row { flex-wrap: wrap; }
+    #project-select { min-width: 120px; max-width: 100%; flex: 1 1 140px; }
+    .mode-tabs .tab { padding: 4px 9px; font-size: 12px; }
+    .tag-bar { padding: 5px 8px; gap: 4px; }
+    .ed-mode-group { margin-left: 0; }
+    .pf-commit-row input { min-width: 0; }
+    .azu-block-row.indented { margin-left: 12px; }
+  }
 </style>
 </head>
 <body>
@@ -296,7 +347,7 @@
       <span class="ico" data-svg="doc" data-size="17px"></span>
       <span>Version &amp; Log Studio</span>
       <span id="locked-project-pill" class="pill" style="display:none;"></span>
-      <select id="project-select" style="width:auto;min-width:165px;max-width:250px;padding:4px 8px;font-weight:700;" title="切換管理的專案"></select>
+      <select id="project-select" title="切換管理的專案"></select>
       <button id="browse-proj-btn" class="btn" type="button" title="切換或瀏覽其他本機專案資料夾">
         <span class="ico" data-svg="folder"></span>
         <span>切換資料夾…</span>
@@ -546,6 +597,7 @@
             <select id="det-status" title="detail.json status 標籤"></select>
             <input id="det-date" type="date" title="detail.json 日期" />
           </div>
+          <div id="det-status-pills" class="vls-status-quick-bar" aria-label="狀態標籤快選"></div>
           <div class="det-core-row">
             <div class="det-ver-wrap" title="detail.json 對外版號（留空則同目錄名稱；修改不會重命名資料夾）">
               <label for="det-version">對外版號</label>
@@ -580,7 +632,7 @@
           </summary>
           <div id="det-extra-rows" style="margin-top:6px;"></div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">
-            <select id="det-preset-sel" style="min-width:250px;max-width:340px;font-size:12px;padding:4px 8px;">
+            <select id="det-preset-sel">
               <option value="">＋ 快速加入預設可選參數…</option>
               <option value="no_track|true">no_track — 不追蹤此版本號 (true)</option>
               <option value="group|">group — 指定主站更新紀錄分組 ID</option>
@@ -642,10 +694,10 @@
       </div>
     </main>
     <section id="full-embed-pane" class="full-pane">
-      <iframe id="embed-tab-iframe" title="Discord Embed 樣式編輯器"></iframe>
+      <iframe id="embed-tab-iframe" aria-label="Discord Embed 樣式編輯器"></iframe>
     </section>
     <section id="full-workflow-pane" class="full-pane">
-      <iframe id="workflow-tab-iframe" title="Workflow Setup Wizard"></iframe>
+      <iframe id="workflow-tab-iframe" aria-label="Workflow Setup Wizard"></iframe>
     </section>
   </div>
 </div>
@@ -1033,6 +1085,7 @@ function enhancePreviewScopeTabs(pv) {
         const hide = t.key !== 'all' && String(sIdx) !== t.key;
         sec.hidden = hide;
       });
+      _refreshPreviewLineCache(pv);
       renderPreviewToc();
       const scroller = document.getElementById('md-preview-scroll') || document.getElementById('preview-col');
       if (scroller) {
@@ -1080,15 +1133,35 @@ function _scrollPreviewColTo(node) {
   scroller.scrollTo({ top: Math.max(0, nextTop), behavior: 'smooth' });
 }
 
-function _highlightTocForLine(curLine) {
-  const tocBtns = Array.from(document.querySelectorAll('#preview-toc-list .preview-toc-item'));
-  if (!tocBtns.length) return;
-  let active = tocBtns[0];
-  for (const b of tocBtns) {
-    if (Number(b.dataset.tocLine || 0) <= curLine) active = b;
-    else break;
+let _tocBtnEntries = [];
+let _activeTocBtn = null;
+let _pvLineEntries = [];
+
+function _bsearchFloor(entries, targetLine) {
+  let lo = 0, hi = entries.length - 1, ans = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (entries[mid].line <= targetLine) { ans = mid; lo = mid + 1; }
+    else hi = mid - 1;
   }
-  tocBtns.forEach(b => b.classList.toggle('active', b === active));
+  return entries[ans] || null;
+}
+
+function _refreshPreviewLineCache(pv) {
+  if (!pv) { _pvLineEntries = []; return; }
+  _pvLineEntries = Array.from(pv.querySelectorAll('[data-src-line]'))
+    .filter(n => !n.closest('[hidden]'))
+    .map(el => ({ el, line: Number(el.getAttribute('data-src-line') || 0) }));
+}
+
+function _highlightTocForLine(curLine) {
+  if (!_tocBtnEntries.length) return;
+  const hit = _bsearchFloor(_tocBtnEntries, curLine);
+  const nextEl = hit ? hit.el : null;
+  if (_activeTocBtn === nextEl) return;
+  if (_activeTocBtn) _activeTocBtn.classList.remove('active');
+  if (nextEl) nextEl.classList.add('active');
+  _activeTocBtn = nextEl;
 }
 
 function renderPreviewToc() {
@@ -1097,8 +1170,10 @@ function renderPreviewToc() {
   const tocCount = document.getElementById('preview-toc-count');
   const pv = document.getElementById('md-preview');
   if (!tocBox || !tocList || !pv) return;
+  _activeTocBtn = null;
   const headings = Array.from(pv.querySelectorAll('h1[data-src-line], h2[data-src-line], h3[data-src-line]')).filter(h => !h.closest('[hidden]'));
   if (!headings.length) {
+    _tocBtnEntries = [];
     tocBox.classList.remove('show');
     tocList.innerHTML = '';
     return;
@@ -1110,9 +1185,9 @@ function renderPreviewToc() {
     const ln = Number(h.getAttribute('data-src-line') || 1);
     return `<button type="button" class="preview-toc-item lvl-${lvl}" data-toc-line="${ln}" data-toc-idx="${idx}" title="跳至第 ${ln} 行">${esc(h.textContent.trim())}</button>`;
   }).join('');
-  tocList.querySelectorAll('.preview-toc-item').forEach(btn => {
+  _tocBtnEntries = Array.from(tocList.querySelectorAll('.preview-toc-item')).map(btn => {
+    const ln = Number(btn.dataset.tocLine || 1);
     btn.onclick = () => {
-      const ln = Number(btn.dataset.tocLine || 1);
       const targetHeading = headings[Number(btn.dataset.tocIdx || 0)];
       _scrollPreviewColTo(targetHeading);
       _flashPreviewNode(targetHeading);
@@ -1121,6 +1196,7 @@ function renderPreviewToc() {
       const wrap = document.getElementById('toc-wrap');
       if (wrap) wrap.classList.remove('open');
     };
+    return { el: btn, line: ln };
   });
 }
 
@@ -1291,14 +1367,10 @@ function syncPreviewScrollToLine(lineNo, { scopeIdx = null, flash = true, onlyIf
     if (tabBtn) tabBtn.click();
   }
   _highlightTocForLine(targetLine);
-  const nodes = Array.from(pv.querySelectorAll('[data-src-line]')).filter(n => !n.closest('[hidden]'));
-  if (!nodes.length) return;
-  let target = nodes[0];
-  for (const n of nodes) {
-    const ln = Number(n.getAttribute('data-src-line') || 0);
-    if (ln <= targetLine) target = n;
-    else break;
-  }
+  if (!_pvLineEntries.length) _refreshPreviewLineCache(pv);
+  if (!_pvLineEntries.length) return;
+  const hit = _bsearchFloor(_pvLineEntries, targetLine);
+  const target = hit ? hit.el : _pvLineEntries[0].el;
   const scroller = document.getElementById('md-preview-scroll') || document.getElementById('preview-col');
   let shouldScroll = true;
   if (onlyIfOffscreen && scroller && target && !target.closest('[hidden]')) {
@@ -1329,6 +1401,32 @@ function renderTagPaletteControls() {
   const prev = sel.value;
   sel.innerHTML = keys.map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join('');
   if (prev && keys.includes(prev)) sel.value = prev;
+  window.syncVlsStatusPills = function syncVlsStatusPills() {
+    const wrap = document.getElementById('det-status-pills');
+    const curSel = document.getElementById('det-status');
+    if (!wrap || !curSel) return;
+    const curVal = String(curSel.value || '').trim().toUpperCase();
+    const curPal = state.palette || {};
+    const curKeys = Object.keys(curPal).length ? Object.keys(curPal) : ['FEATURE','UPDATED','PATCH','FIX','MAJOR','REFACTOR','WIP'];
+    wrap.innerHTML = '<span class="vls-status-quick-label">狀態快選：</span>' + curKeys.map(k => {
+      const col = curPal[k] || '#38bdf8';
+      const isAct = curVal === String(k).toUpperCase();
+      return `<button type="button" class="vls-status-pill${isAct ? ' active' : ''}" style="--tag-col:${esc(col)};" data-vls-status="${esc(k)}"><span class="vls-dot" style="background:${esc(col)};"></span><span>${esc(k)}</span></button>`;
+    }).join('');
+    wrap.querySelectorAll('[data-vls-status]').forEach(btn => {
+      btn.onclick = () => {
+        curSel.value = btn.dataset.vlsStatus;
+        curSel.dispatchEvent(new Event('change', { bubbles: true }));
+        curSel.dispatchEvent(new Event('input', { bubbles: true }));
+        window.syncVlsStatusPills();
+      };
+    });
+  };
+  if (!sel._vlsPillBound) {
+    sel._vlsPillBound = true;
+    sel.addEventListener('change', () => { if (typeof window.syncVlsStatusPills === 'function') window.syncVlsStatusPills(); });
+  }
+  window.syncVlsStatusPills();
   const presets = getLogSectionPresets();
   const bar = document.getElementById('tag-bar');
   const secItems = presets.map(sec =>
@@ -1438,33 +1536,47 @@ const DEFAULT_LOG_SECTIONS = [
 function normalizeLogCategory(heading) {
   return String(heading || '').trim().replace(/[ \t]+#+[ \t]*$/, '').trim().toLowerCase().replace(/\s*\/\s*/g, ' / ').replace(/[ \t]+/g, ' ');
 }
-function getLogSectionPresets() {
+let _sectionPresetsCache = null;
+function _invalidateSectionPresetsCache() { _sectionPresetsCache = null; }
+function _getSectionPresetsCache() {
+  if (_sectionPresetsCache) return _sectionPresetsCache;
+  let list = null;
   try {
     const raw = JSON.parse(localStorage.getItem('azu_vls_h2_presets') || 'null');
     if (Array.isArray(raw) && raw.length) {
-      return raw.filter(x => x && String(x.name || '').trim()).map(x => ({
+      list = raw.filter(x => x && String(x.name || '').trim()).map(x => ({
         name: String(x.name).trim(),
         color: /^#[0-9a-fA-F]{6}$/.test(String(x.color || '')) ? String(x.color) : '#14b8a6',
       }));
     }
   } catch {}
-  return DEFAULT_LOG_SECTIONS.map(x => ({ ...x }));
+  if (!list || !list.length) list = DEFAULT_LOG_SECTIONS.map(x => ({ ...x }));
+  const colorMap = new Map();
+  const rankMap = new Map();
+  list.forEach((item, idx) => {
+    const norm = normalizeLogCategory(item.name);
+    if (!colorMap.has(norm)) colorMap.set(norm, item.color);
+    if (!rankMap.has(norm)) rankMap.set(norm, idx);
+  });
+  _sectionPresetsCache = { list, colorMap, rankMap };
+  return _sectionPresetsCache;
+}
+function getLogSectionPresets() {
+  return _getSectionPresetsCache().list.map(x => ({ ...x }));
 }
 function saveLogSectionPresets(list) {
   try { localStorage.setItem('azu_vls_h2_presets', JSON.stringify(list)); } catch {}
+  _invalidateSectionPresetsCache();
   renderTagPaletteControls();
   if (state.edMode === 'blocks') renderLogBlocks();
   const _ed = document.getElementById('log-editor'); if (_ed && _ed._azuMdHl) _ed._azuMdHl.sync();
 }
 function getLogSectionColor(heading) {
-  const norm = normalizeLogCategory(heading);
-  const hit = getLogSectionPresets().find(s => normalizeLogCategory(s.name) === norm);
-  return hit ? hit.color : '#14b8a6';
+  return _getSectionPresetsCache().colorMap.get(normalizeLogCategory(heading)) || '#14b8a6';
 }
 function _h2Rank(heading) {
-  const norm = normalizeLogCategory(heading);
-  const idx = getLogSectionPresets().findIndex(s => normalizeLogCategory(s.name) === norm);
-  return idx >= 0 ? idx : 999;
+  const idx = _getSectionPresetsCache().rankMap.get(normalizeLogCategory(heading));
+  return idx === undefined ? 999 : idx;
 }
 function toggleSectionPresetsPanel(forceOpen = null) {
   const panel = document.getElementById('sec-cfg-panel');
@@ -1499,6 +1611,7 @@ function renderSectionPresetsPanel() {
   panel.querySelector('#sec-cfg-close').onclick = () => toggleSectionPresetsPanel(false);
   panel.querySelector('#sec-cfg-reset').onclick = () => {
     try { localStorage.removeItem('azu_vls_h2_presets'); } catch {}
+    _invalidateSectionPresetsCache();
     renderTagPaletteControls();
     if (state.edMode === 'blocks') renderLogBlocks();
     renderSectionPresetsPanel();
@@ -2054,9 +2167,10 @@ function renderLogBlocks(preParsedDoc = null) {
   };
   const getSiblings = (scopeIdx) => (isScoped ? (doc.scopes[scopeIdx]?.sections || []) : doc.sections);
 
+  let _cachedLineMap = null;
   const syncBlockTarget = (target, opts = {}) => {
     if (!target) return;
-    const lineMap = _computeBlockLineMap(doc);
+    const lineMap = _cachedLineMap || (_cachedLineMap = _computeBlockLineMap(doc));
     const scopeKey = (target.scopeIdx === null || target.scopeIdx === undefined) ? 'flat' : String(target.scopeIdx);
     let key = 'preamble';
     if (target.type === 'blk') key = `blk:${scopeKey}:${target.sIdx}:${target.bIdx}`;
@@ -2068,12 +2182,17 @@ function renderLogBlocks(preParsedDoc = null) {
 
   const commitDoc = (reRender = false, focusTarget = null, syncOpts = {}) => {
     const nextMd = serializeLogDocToMd(doc);
+    _cachedLineMap = null;
     ta.value = nextMd;
     if (ta._azuMdHl) ta._azuMdHl.sync();
     pushEditorSnapshot(reRender);
     syncLogDirty();
-    updateLivePreview(false);
-    if (reRender) renderLogBlocks(doc);
+    if (reRender) {
+      updateLivePreview(false);
+      renderLogBlocks(doc);
+    } else {
+      scheduleLivePreview(false);
+    }
     if (focusTarget) syncBlockTarget(focusTarget, syncOpts);
   };
 
@@ -2437,7 +2556,7 @@ function renderLogBlocks(preParsedDoc = null) {
           if (!grp) return false;
           const spIdx = Number(grp.dataset.lbScopeIdx);
           const title = grp.querySelector('.azu-scope-title-inp')?.value || 'Scope';
-          return { kind: 'scope', scopeIdx: spIdx, label: `## ${title}` };
+          return { kind: 'scope', scopeIdx: spIdx, label: `## ${title}`, collapseSelector: '.azu-scope-group > .azu-scope-body' };
         }
         const secHandle = downEv.target.closest('.lb-sec-handle');
         if (secHandle) {
@@ -2448,6 +2567,7 @@ function renderLogBlocks(preParsedDoc = null) {
             scopeIdx: parseOptInt(card.dataset.lbSecScope),
             sIdx: Number(card.dataset.lbSecIdx),
             label: card.dataset.lbSection || 'Section',
+            collapseSelector: '.lb-card > .azu-block-body',
           };
         }
         const row = downEv.target.closest('.lb-row[data-lb-blk-idx]');
@@ -2663,22 +2783,43 @@ function syncMetaFieldVisuals() {
   }
 }
 
+let _lastRenderedMd = null;
+let _previewMdDirty = false;
+let _livePreviewTimer = null;
+function scheduleLivePreview(scrollSync = false, delayMs = 80) {
+  clearTimeout(_livePreviewTimer);
+  _livePreviewTimer = setTimeout(() => {
+    _livePreviewTimer = null;
+    updateLivePreview(scrollSync);
+  }, delayMs);
+}
+
 function updateLivePreview(scrollSync = false) {
+  clearTimeout(_livePreviewTimer);
+  _livePreviewTimer = null;
   syncMetaFieldVisuals();
   const md = document.getElementById('log-editor').value;
   const pvEl = document.getElementById('md-preview');
-  pvEl.innerHTML = renderMd(md);
-  enhancePreviewScopeTabs(pvEl);
-  const sortBtnEl = document.getElementById('sort-h2-btn');
-  if (sortBtnEl) {
-    const isPvScoped = Boolean(pvEl.querySelector('.azu-preview-tabs'));
-    const lblText = isPvScoped ? '整理 H3' : '整理 H2';
-    const tipText = isPvScoped ? '將各分組的 ### H3 小節依標準順序自動重排' : '將所有 ## H2 小節依預設順序自動重排';
-    const sp = sortBtnEl.querySelector('span');
-    if (sp) sp.textContent = window.azuTranslateText ? window.azuTranslateText(lblText) : lblText;
-    sortBtnEl.title = window.azuTranslateText ? window.azuTranslateText(tipText) : tipText;
+  const pvCollapsed = Boolean(document.querySelector('.split.pv-collapsed'));
+  if (pvCollapsed) {
+    if (md !== _lastRenderedMd) _previewMdDirty = true;
+  } else if (md !== _lastRenderedMd || _previewMdDirty) {
+    pvEl.innerHTML = renderMd(md);
+    enhancePreviewScopeTabs(pvEl);
+    _refreshPreviewLineCache(pvEl);
+    const sortBtnEl = document.getElementById('sort-h2-btn');
+    if (sortBtnEl) {
+      const isPvScoped = Boolean(pvEl.querySelector('.azu-preview-tabs'));
+      const lblText = isPvScoped ? '整理 H3' : '整理 H2';
+      const tipText = isPvScoped ? '將各分組的 ### H3 小節依標準順序自動重排' : '將所有 ## H2 小節依預設順序自動重排';
+      const sp = sortBtnEl.querySelector('span');
+      if (sp) sp.textContent = window.azuTranslateText ? window.azuTranslateText(lblText) : lblText;
+      sortBtnEl.title = window.azuTranslateText ? window.azuTranslateText(tipText) : tipText;
+    }
+    renderPreviewToc();
+    _lastRenderedMd = md;
+    _previewMdDirty = false;
   }
-  renderPreviewToc();
   let tag = (document.getElementById('det-status').value || '').trim().toUpperCase() || 'RELEASE';
   let summary = (document.getElementById('det-discord-desc') && document.getElementById('det-discord-desc').value.trim()) || document.getElementById('det-desc').value.trim();
   let fenceMark = '';
@@ -2747,6 +2888,11 @@ function updateLivePreview(scrollSync = false) {
       });
     }
   };
+  if (pvCollapsed) {
+    _previewMdDirty = true;
+    clearTimeout(_dcPreviewTimer);
+    return;
+  }
   renderLocalFallback();
   clearTimeout(_dcPreviewTimer);
   _dcPreviewTimer = setTimeout(async () => {
@@ -2804,8 +2950,15 @@ function _currentDetailObj() {
   if (isHidden) out.hidden = true;
   return out;
 }
+let _cachedDetailJson = '';
+let _detailJsonDirty = true;
+function invalidateDetailJsonCache() { _detailJsonDirty = true; }
 function _currentDetailJson() {
-  return JSON.stringify(_currentDetailObj(), null, 2) + '\n';
+  if (_detailJsonDirty) {
+    _cachedDetailJson = JSON.stringify(_currentDetailObj(), null, 2) + '\n';
+    _detailJsonDirty = false;
+  }
+  return _cachedDetailJson;
 }
 function _currentLogSnapshot() {
   const md = (document.getElementById('log-editor') && document.getElementById('log-editor').value) || '';
@@ -2823,16 +2976,18 @@ function _ensureLogTracker() {
   return logSaveTracker;
 }
 function markLogClean() {
+  invalidateDetailJsonCache();
   state.origMd = (document.getElementById('log-editor') && document.getElementById('log-editor').value) || '';
   state.origDetailJson = _currentDetailJson();
   const tr = _ensureLogTracker();
-  if (tr) tr.markClean(_currentLogSnapshot());
+  if (tr) tr.markClean(state.origMd + '\n__AZU_DETAIL__\n' + state.origDetailJson);
   else setDirty(false);
 }
-function syncLogDirty() {
-  const tr = _ensureLogTracker();
-  if (tr) return tr.sync();
-  const dirty = _currentLogSnapshot() !== (state.origMd + '\n__AZU_DETAIL__\n' + state.origDetailJson);
+function syncLogDirty(detailChanged = false) {
+  if (detailChanged) invalidateDetailJsonCache();
+  _ensureLogTracker();
+  const md = (document.getElementById('log-editor') && document.getElementById('log-editor').value) || '';
+  const dirty = md !== state.origMd || _currentDetailJson() !== state.origDetailJson;
   setDirty(dirty);
   return dirty;
 }
@@ -2859,6 +3014,7 @@ async function openLog(ver) {
     resetEditorHistory(d.markdown);
     const det = d.detail || {};
     if (det.status) document.getElementById('det-status').value = String(det.status).toUpperCase();
+    if (typeof window.syncVlsStatusPills === 'function') window.syncVlsStatusPills();
     document.getElementById('det-date').value = det.date || new Date().toISOString().slice(0, 10);
     if (document.getElementById('det-version')) document.getElementById('det-version').value = det.version || state.activeVer || '';
     if (document.getElementById('det-hidden')) document.getElementById('det-hidden').checked = Boolean(det.hidden);
@@ -3223,7 +3379,10 @@ document.getElementById('items-list').onclick = async (e) => {
       document.getElementById('item-name').value = it.name;
       document.getElementById('item-paths').value = (it.paths || []).join('\n');
       const exEl = document.getElementById('item-excludes');
-      if (exEl) exEl.value = (it.exclude_paths || []).join(', ');
+      if (exEl) {
+        exEl.value = (it.exclude_paths || []).join(', ');
+        if (window._vlsExcludesWidget) window._vlsExcludesWidget.syncFromInput();
+      }
     }
     return;
   }
@@ -3273,13 +3432,13 @@ document.getElementById('create-log-btn').onclick = async () => {
     });
     el.addEventListener('input', () => {
       if (/[\r\n]/.test(el.value)) el.value = el.value.replace(/[\r\n]+/g, ' ');
-      syncLogDirty();
+      syncLogDirty(true);
       updateLivePreview(false);
     });
   } else {
-    el.addEventListener('input', () => { syncLogDirty(); updateLivePreview(false); });
+    el.addEventListener('input', () => { syncLogDirty(true); updateLivePreview(false); });
   }
-  el.addEventListener('change', () => { syncLogDirty(); updateLivePreview(false); });
+  el.addEventListener('change', () => { syncLogDirty(true); updateLivePreview(false); });
 });
 
 async function saveActiveLogWithDiff(opts) {
@@ -3342,12 +3501,13 @@ async function saveActiveLogWithDiff(opts) {
               const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ''; };
               setVal('det-version', parsed.version || '');
               setVal('det-status', parsed.status || '');
+              if (typeof window.syncVlsStatusPills === 'function') window.syncVlsStatusPills();
               setVal('det-date', parsed.date || '');
               setVal('det-desc', parsed.description || '');
               setVal('det-discord-desc', parsed.discord_description || '');
               const hEl = document.getElementById('det-hidden');
               if (hEl) hEl.checked = Boolean(parsed.hidden);
-              syncLogDirty();
+              syncLogDirty(true);
               updateLivePreview(false);
             }
           } catch (_) {}
@@ -3415,7 +3575,6 @@ document.getElementById('add-path-btn').onclick = () => {
   const ta = document.getElementById('item-paths');
   ta.value = ta.value.trim() ? (ta.value.trim() + '\n' + val) : val;
 };
-document.getElementById('path-search').oninput = (e) => refreshPathPicker(e.target.value);
 
 document.getElementById('write-snap-btn').onclick = async () => {
   setLoading(true, '正在產出版本快照');
@@ -3458,7 +3617,7 @@ const logEditorEl = document.getElementById('log-editor');
 logEditorEl.addEventListener('input', () => {
   pushEditorSnapshot(false);
   syncLogDirty();
-  updateLivePreview(true);
+  scheduleLivePreview(true);
 });
 logEditorEl.addEventListener('click', () => syncPreviewScrollToCursor());
 const tocWrapEl = document.getElementById('toc-wrap');
@@ -3537,13 +3696,13 @@ function syncPfGitControls() {
   const recheckBtn = document.getElementById('pf-recheck-btn');
   if (commitBtn) {
     commitBtn.disabled = busy || !s.dirty_count;
-    const lbl = _pfGitOp === 'commit' ? 'Commit 中…' : '暫存全部並 Commit';
+    const lbl = _pfGitOp === 'commit' ? 'Commit 中' : '暫存全部並 Commit';
     if (window.azuSetText) window.azuSetText(commitBtn, lbl); else commitBtn.textContent = lbl;
   }
   if (commitMsg) commitMsg.disabled = busy || !s.dirty_count;
   if (pushBtn) {
     pushBtn.disabled = busy;
-    const lbl = _pfGitOp === 'push' ? 'Push 中…' : 'Push 到遠端';
+    const lbl = _pfGitOp === 'push' ? 'Push 中' : 'Push 到遠端';
     if (window.azuSetText) window.azuSetText(pushBtn, lbl); else pushBtn.textContent = lbl;
   }
   if (prepBtn) prepBtn.disabled = busy;
@@ -3601,7 +3760,7 @@ function renderPreflightWizard(res) {
     }
   }
   const effectiveHidden = staged.isSameVer ? staged.editorHidden : Boolean(s.latest_hidden);
-  const step1Ok = !effectiveHidden && !staged.hiddenMismatch && (s.version_synced !== false);
+  const step1Ok = !effectiveHidden && !staged.hiddenMismatch && (s.version_synced !== false) && !s.duplicate_release;
   const step2Ok = !step2HasErr && (!s.has_items || Boolean(s.snapshot_synced));
   const step2Cls = step2HasErr ? 'err' : (step2Ok ? 'ok' : 'warn');
   const hasBuilds = Array.isArray(s.build_actions) && s.build_actions.length > 0;
@@ -3630,9 +3789,13 @@ function renderPreflightWizard(res) {
   const verSyncTxt = (s.has_version_json && s.site_version)
     ? (s.version_synced ? `<code>version.json</code> <span>已同步</span> (${esc(s.site_version)})` : `<code>version.json</code> (${esc(s.site_version)}) <span>與最新日誌不同步</span> (${esc(s.latest_log)})`)
     : '<span>無 version.json（略過）</span>';
-  const hiddenTxt = s.latest_hidden
+  const dupTag = s.duplicate_release_tag || s.latest_log || '';
+  const dupWarnHtml = s.duplicate_release
+    ? `<div style="margin-top:4px;color:var(--warn);font-weight:600;"><span>注意重複發版：Git Tag</span> <code>${esc(dupTag)}</code> <span>已存在，請先建立新版本日誌再發佈</span></div>`
+    : '';
+  const hiddenTxt = (s.latest_hidden
     ? '<span>目前標記為「隱藏草稿（hidden: true）」，正式發版會略過 Release 與 Discord 推播</span>'
-    : '<span>目前為「正式待發佈」狀態</span>';
+    : '<span>目前為「正式待發佈」狀態</span>') + dupWarnHtml;
 
   const snapDesc = !s.has_items
     ? '<span>未設定版本追蹤項目（已略過）</span>'
@@ -3674,7 +3837,7 @@ function renderPreflightWizard(res) {
 
   const errBannerHtml = errChecks.length
     ? `<div class="pf-error-banner">
-        <strong>發版前檢查發現錯誤項目（${errChecks.length} 筆）</strong>
+        <strong><span>發版前檢查</span> · <span>有錯誤項目</span> (${errChecks.length})</strong>
         <ul>${errChecks.map(c => `<li><b>${esc(c.title || 'Error')}</b>${c.detail ? ' — ' + esc(c.detail) : ''}</li>`).join('')}</ul>
       </div>`
     : '';
@@ -3695,7 +3858,7 @@ function renderPreflightWizard(res) {
 
     <div class="pf-card">
       <div class="pf-card-head">
-        <div class="pf-card-title"><span>2. 更新版本快照</span><span class="pill ${step2Cls}">${step2HasErr ? '有錯誤' : (step2Ok ? 'OK' : '待更新')}</span></div>
+        <div class="pf-card-title"><span>2. 更新版本快照</span><span class="pill ${step2Cls}">${step2HasErr ? '有錯誤項目' : (step2Ok ? 'OK' : '待更新')}</span></div>
         <div class="pf-card-actions">
           ${s.has_items ? `<button id="pf-snap-btn" class="btn ${step2Ok ? '' : 'primary'}" type="button">${step2Ok ? '重新寫入快照' : '立即更新快照至 ' + esc(s.latest_log || '')}</button>` : ''}
         </div>
@@ -3760,10 +3923,10 @@ function renderPreflightWizard(res) {
           const origObj = JSON.parse(state.origDetailJson || '{}');
           if (origObj && typeof origObj === 'object') {
             delete origObj.hidden;
-            state.origDetailJson = JSON.stringify(origObj, null, 2);
+            state.origDetailJson = JSON.stringify(origObj, null, 2) + '\n';
           }
         } catch (_) {}
-        syncLogDirty();
+        syncLogDirty(true);
         updateLivePreview(false);
       }
       await refreshState();
@@ -4131,16 +4294,16 @@ function renderExtraDetailRows(detObj) {
     row.innerHTML = `<input class="det-kv-k" style="width:36%;" placeholder="鍵名 (例: hidden, group)" value="${esc(k)}" />` +
       `<input class="det-kv-v" style="flex:1;" placeholder="值 (true / 數字 / 文字)" value="${esc(v)}" />` +
       `<button type="button" class="series-act det-kv-del" title="刪除此鍵值">×</button>`;
-    row.querySelector('.det-kv-k').oninput = () => syncLogDirty();
-    row.querySelector('.det-kv-v').oninput = () => syncLogDirty();
-    row.querySelector('.det-kv-del').onclick = () => { row.remove(); updateExtraCount(); syncLogDirty(); };
+    row.querySelector('.det-kv-k').oninput = () => syncLogDirty(true);
+    row.querySelector('.det-kv-v').oninput = () => syncLogDirty(true);
+    row.querySelector('.det-kv-del').onclick = () => { row.remove(); updateExtraCount(); syncLogDirty(true); };
     mount.appendChild(row);
     updateExtraCount();
   };
   entries.forEach(([k, v]) => addRow(k, formatDetailVal(v)));
   updateExtraCount();
   const addBtn = document.getElementById('det-add-kv-btn');
-  if (addBtn) addBtn.onclick = () => { addRow('', ''); syncLogDirty(); };
+  if (addBtn) addBtn.onclick = () => { addRow('', ''); syncLogDirty(true); };
   const presetSel = document.getElementById('det-preset-sel');
   if (presetSel) {
     presetSel.onchange = () => {
@@ -4151,7 +4314,7 @@ function renderExtraDetailRows(detObj) {
       const existing = Array.from(mount.querySelectorAll('.det-kv-k')).find(inp => inp.value.trim() === pk);
       if (existing) { existing.focus(); return; }
       addRow(pk, pv ?? '');
-      syncLogDirty();
+      syncLogDirty(true);
     };
   }
 }
@@ -4184,7 +4347,10 @@ function collectExtraDetailMap() {
   }
   const cb = document.getElementById('create-log-box');
   if (cb) {
-    try { if (localStorage.getItem('azu_vls_create_open') === '0') cb.open = false; } catch {}
+    try {
+      const saved = localStorage.getItem('azu_vls_create_open');
+      if (saved === '0' || (saved === null && window.innerWidth <= 860)) cb.open = false;
+    } catch {}
     cb.addEventListener('toggle', () => { try { localStorage.setItem('azu_vls_create_open', cb.open ? '1' : '0'); } catch {} });
   }
   const dcb = document.getElementById('dc-preview-box');
@@ -4362,7 +4528,7 @@ function collectExtraDetailMap() {
       const inp = document.getElementById('det-version');
       if (inp && state.activeVer) {
         inp.value = state.activeVer;
-        syncLogDirty();
+        syncLogDirty(true);
         updateLivePreview(false);
       }
     };
@@ -4386,6 +4552,13 @@ function collectExtraDetailMap() {
       labelOpen: '收合預覽',
       labelClosed: '展開預覽',
     });
+    if (pvBtn) {
+      pvBtn.addEventListener('click', () => {
+        if (!splitEl.classList.contains('pv-collapsed') && _previewMdDirty) {
+          updateLivePreview(false);
+        }
+      });
+    }
   }
   window._revealLogsSidebar = () => {
     activateModeTab('workspace');

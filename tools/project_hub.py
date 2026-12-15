@@ -332,24 +332,72 @@ def _build_project_hub_status(proj: Path) -> dict:
     }
 
 
+def _resolve_wf_paths_for_tool(tool_spec: dict) -> list[str] | None:
+    """Return azu-workflows repo-relative paths if tool_spec is borrowed from azu-workflows."""
+    tid = str(tool_spec.get("id") or "").strip().lower()
+    if tid in ("azu_version_log", "version-log", "version_log"):
+        return ["scripts/version_log_studio"]
+    if tid in ("azu_embed_studio", "embed-studio", "embed_studio"):
+        return ["tools/embed_studio.py", "tools/embed_studio.html"]
+    if tid in ("azu_site_preview", "site_preview", "site-preview"):
+        return list(_BUILTIN_UTILITY_WF_PATHS["azu_site_preview"])
+    if tid in ("wizard", "init_workflow", "init-workflow"):
+        return ["tools/init_workflow.py", "tools/init_workflow.html", "tools/workflow_generator.py"]
+    for spec in _BUILTIN_UTILITY_TOOLS:
+        names = {spec["id"].lower(), *(a.lower() for a in spec.get("aliases", ()))}
+        if tid in names:
+            return list(spec["wf_paths"])
+    # Detect tools synced into .azuworkflows/ inside the target project
+    raw_paths = []
+    if tool_spec.get("script"):
+        raw_paths.append(str(tool_spec["script"]))
+    for p in (tool_spec.get("paths") or []):
+        raw_paths.append(str(p))
+    mapped: list[str] = []
+    for rp in raw_paths:
+        norm = rp.replace("\\", "/").removeprefix("./")
+        if norm.startswith(".azuworkflows/"):
+            rel = norm[len(".azuworkflows/"):]
+            if (WF_ROOT / "tools" / rel).exists():
+                cand = f"tools/{rel}"
+            elif (WF_ROOT / rel).exists():
+                cand = rel
+            else:
+                cand = f"tools/{rel}"
+            if cand not in mapped:
+                mapped.append(cand)
+    return mapped or None
+
+
 def _build_project_hub_versions(proj: Path) -> dict:
     cfg = _load_target_hub_config(proj)
     targets = hub_server.build_hub_version_targets(
         cfg,
         [hub_server.resolve_target_hub_config(proj).relative_to(proj).as_posix(), tool_runtime.resolve_azu_file(proj, ".azu_versions.json").relative_to(proj).as_posix(), "azu_project_hub.bat"],
     )
-    res = tool_runtime.resolve_repo_versions(proj, targets)
     wf_targets: dict[str, list[str]] = {}
+    # Re-route any hub_config.json tool borrowed from azu-workflows so its version follows azu-workflows
+    for t in (cfg.get("tools") or []):
+        tid = str(t.get("id") or "").strip()
+        if not tid:
+            continue
+        wf_paths = _resolve_wf_paths_for_tool(t)
+        if wf_paths:
+            targets.pop(f"tool:{tid}", None)
+            wf_targets[f"tool:{tid}"] = wf_paths
+    res = tool_runtime.resolve_repo_versions(proj, targets)
     for bt in _detect_repo_builtin_tools(proj, cfg.get("tools") or []):
-        bid = bt.get("id")
-        if bid == "azu_version_log":
-            wf_targets["tool:azu_version_log"] = ["scripts/version_log_studio"]
-        elif bid == "azu_embed_studio":
-            wf_targets["tool:azu_embed_studio"] = ["tools/embed_studio.py", "tools/embed_studio.html"]
-        elif bid in _BUILTIN_UTILITY_WF_PATHS:
-            wf_targets[f"tool:{bid}"] = _BUILTIN_UTILITY_WF_PATHS[bid]
+        bid = str(bt.get("id") or "").strip()
+        if not bid:
+            continue
+        wf_paths = _resolve_wf_paths_for_tool(bt)
+        if wf_paths:
+            wf_targets[f"tool:{bid}"] = wf_paths
     if wf_targets:
         wf_tmap = tool_runtime.resolve_repo_versions(WF_ROOT, wf_targets).get("targets") or {}
+        for rec in wf_tmap.values():
+            if isinstance(rec, dict):
+                rec["version_source"] = "azu-workflows"
         if isinstance(res.get("targets"), dict):
             res["targets"].update(wf_tmap)
         else:

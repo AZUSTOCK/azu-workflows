@@ -49,19 +49,19 @@
     @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
     .hub-home {
-      flex: 1; overflow-y: auto; scrollbar-gutter: stable; padding: 24px 28px 40px;
+      flex: 1; overflow-y: auto; scrollbar-gutter: stable; padding: 16px 20px 32px;
       background: radial-gradient(900px 420px at 15% -10%, var(--accent-soft), transparent),
                   radial-gradient(700px 380px at 90% 10%, rgba(245,213,71,0.08), transparent);
     }
-    .hub-container { max-width: 1260px; margin: 0 auto; }
+    .hub-container { max-width: 1120px; margin: 0 auto; }
     .hub-title { margin: 0 0 6px; font-size: 22px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .hub-sub { margin: 0 0 22px; color: var(--muted); font-size: var(--fs-md); }
+    .hub-sub { margin: 0 0 14px; color: var(--muted); font-size: var(--fs-md); }
     .ico-svg { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; flex-shrink: 0; }
     .ico-svg svg { width: 100%; height: 100%; display: block; }
     .hub-tab-chev { display: inline-flex; width: 13px; height: 13px; transition: transform .18s ease; opacity: .75; }
     .hub-tab.active .hub-tab-chev { transform: rotate(90deg); opacity: 1; }
 
-    .hub-tabs { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .hub-tabs { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
     .hub-tab {
       display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 9px;
       font-size: var(--fs-md); font-weight: 700; background: var(--panel); color: var(--muted);
@@ -217,7 +217,7 @@
     .qs-scroll-btn { display: none; flex: 0 0 auto; width: 22px; height: 26px; padding: 0; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--panel); color: var(--text-soft); cursor: pointer; align-items: center; justify-content: center; font-size: var(--fs-md); font-weight: 700; line-height: 1; transition: border-color .13s ease, color .13s ease, background-color .13s ease; }
     .qs-scroll-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
     .qs-scroll-btn.show { display: inline-flex; }
-    .tool-cat-bar { display: none; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .tool-cat-bar { display: none; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
     .tool-cat-bar.show { display: flex; }
     .cat-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: var(--radius-pill); border: 1px solid var(--border); background: var(--panel); color: var(--muted); font-size: 11.5px; font-weight: 600; cursor: pointer; transition: border-color .13s, color .13s, background .13s; }
     .cat-chip:hover { border-color: var(--accent); color: var(--text); }
@@ -232,6 +232,18 @@
     .tool-group.collapsed .tool-group-head .grp-chev { transform: rotate(0deg); }
     .tool-group.collapsed .grid { display: none; }
     .tool-group-cnt { font-size: 10.5px; color: var(--muted); font-weight: 600; padding: 0 6px; border-radius: var(--radius-pill); background: var(--panel-2); border: 1px solid var(--border); }
+
+    @media (max-width: 820px) {
+      .hub-shell > .nav-bar { padding: 0 8px; gap: 6px; }
+      .nav-bar > .nav-group:first-child { gap: 6px; }
+      .nav-bar > .nav-actions { gap: 4px; padding-left: 7px; }
+      .nav-bar .brand { font-size: 12.5px; margin-right: 0; padding: 0 4px; }
+      .nav-bar .btn { padding: 0 8px; }
+      .nav-kbd { display: none; }
+    }
+    @media (max-width: 600px) {
+      .nav-bar .brand { display: inline-block; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 30px; }
+    }
   </style>
 </head>
 <body>
@@ -292,10 +304,7 @@
           </div>
           <div class="nav-menu-group" data-sub-group="lang">
             <button type="button" class="nav-menu-item nav-cat-btn" data-cat="lang" role="menuitem" aria-haspopup="menu" aria-expanded="false"><span class="ico-svg" data-svg="globe"></span><span>Language</span><span class="ico-svg nav-cat-arrow" data-svg="arrowLeft"></span></button>
-            <div class="nav-submenu-panel" role="menu">
-              <button type="button" class="nav-menu-item nav-lang-opt" data-lang-opt="en"><span>English (EN)</span><span class="ico-svg lang-chk" data-svg="check"></span></button>
-              <button type="button" class="nav-menu-item nav-lang-opt" data-lang-opt="zh-Hant"><span>繁體中文</span><span class="ico-svg lang-chk" data-svg="check"></span></button>
-            </div>
+            <div class="nav-submenu-panel" id="hub-lang-submenu" role="menu"></div>
           </div>
         </div>
       </div>
@@ -1704,6 +1713,7 @@ async function initHub() {
     if (st.i18n.ja && typeof st.i18n.ja === 'object') {
       window.AZU_I18N_PACKS.shared_ui_ja = Object.assign({}, window.AZU_I18N_PACKS.shared_ui_ja || {}, st.i18n.ja);
     }
+    if (typeof renderHubLangMenu === 'function') renderHubLangMenu();
   }
   hub.statusLoaded = true;
   setupProjectHubMenu(Boolean(st.is_project_hub), st.has_scaffolder !== false || st.has_shared_lib === true);
@@ -3199,14 +3209,29 @@ if (_closeAllBtn) {
 
 initHub();
 
-  document.querySelectorAll('.nav-lang-opt').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (window.azuSetLang) window.azuSetLang(btn.getAttribute('data-lang-opt'));
-      closeNavMenu();
+  function renderHubLangMenu() {
+    const panel = document.getElementById('hub-lang-submenu');
+    if (!panel) return;
+    const langs = typeof window.azuGetAvailableLangs === 'function'
+      ? window.azuGetAvailableLangs()
+      : [{ code: 'en', label: 'English (EN)' }, { code: 'zh-Hant', label: '繁體中文' }];
+    const curLang = window.azuGetLang ? window.azuGetLang() : 'en';
+    panel.innerHTML = langs.map((l) =>
+      `<button type="button" class="nav-menu-item nav-lang-opt${l.code === curLang ? ' active-lang' : ''}" data-lang-opt="${l.code}"><span translate="no">${l.label}</span><span class="ico-svg lang-chk" data-svg="check"></span></button>`
+    ).join('');
+    if (window.azuHydrateSvgs) window.azuHydrateSvgs(panel);
+    panel.querySelectorAll('.nav-lang-opt').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (window.azuSetLang) window.azuSetLang(btn.getAttribute('data-lang-opt'));
+        closeNavMenu();
+      });
     });
+  }
+  renderHubLangMenu();
+  window.addEventListener('azu:langchange', () => {
+    const curLang = window.azuGetLang ? window.azuGetLang() : 'en';
+    document.querySelectorAll('.nav-lang-opt').forEach((b) => b.classList.toggle('active-lang', b.getAttribute('data-lang-opt') === curLang));
   });
-  const _curHubLang = window.azuGetLang ? window.azuGetLang() : 'en';
-  document.querySelectorAll('.nav-lang-opt').forEach((b) => b.classList.toggle('active-lang', b.getAttribute('data-lang-opt') === _curHubLang));
 
 </script>
 

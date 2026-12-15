@@ -93,6 +93,8 @@ def _clean_registry_options(options: dict) -> dict:
     clean_opts["scaffold_logs"] = False  # Never re-scaffold initial logs on future syncs
     if not clean_opts.get("manage_gitattributes"):
         clean_opts.pop("gitattributes_export_ignore", None)
+    if not clean_opts.get("manage_gitignore"):
+        clean_opts.pop("gitignore_entries", None)
     if not clean_opts.get("manage_release_bundle"):
         for _bk in ("bundle_zip_name", "bundle_include_paths", "bundle_exclude_globs", "bundle_wrap_root_dir", "bundle_version_json"):
             clean_opts.pop(_bk, None)
@@ -544,7 +546,7 @@ find_open_port = tool_runtime.find_open_port
 def validate_options(options: dict, lang: str = "zh-TW") -> list[str]:
     errors = []
     selected = set(options.get("workflows") or [])
-    if not selected and not options.get("scaffold_logs") and not options.get("manage_gitattributes") and not options.get("manage_release_bundle"):
+    if not selected and not options.get("scaffold_logs") and not options.get("manage_gitattributes") and not options.get("manage_gitignore") and not options.get("manage_release_bundle"):
         errors.append(_tr(lang, "no_wf"))
     if "pypi" in selected:
         pkg = str(options.get("package_name") or "").strip()
@@ -861,9 +863,27 @@ def _parse_release_config_files(root: Path, opts: dict, read_files: list[str]) -
                 read_files.append(".gitattributes")
         except OSError:
             pass
+    detected_gi: list[str] = []
+    gi_managed = False
+    gi_path = root / ".gitignore"
+    if gi_path.is_file():
+        try:
+            parsed_gi = release_bundle.parse_gitignore_entries(
+                gi_path.read_text(encoding="utf-8", errors="ignore")
+            )
+            detected_gi = parsed_gi["all_entries"]
+            gi_managed = bool(parsed_gi["managed"])
+            if gi_managed:
+                opts["manage_gitignore"] = True
+                opts["gitignore_entries"] = "\n".join(parsed_gi["entries"])
+                read_files.append(".gitignore")
+        except OSError:
+            pass
     return {
         "detected_export_ignore": detected_ei,
         "gitattributes_managed": ga_managed,
+        "detected_gitignore": detected_gi,
+        "gitignore_managed": gi_managed,
         "detected_bundle": detected_bundle,
     }
 
@@ -1072,7 +1092,7 @@ def _wiz_read_existing(_send, _eff_target, data: dict) -> None:
 def _wiz_inspect_target(_send, _eff_target, data: dict) -> None:
     target = _eff_target()
     options = _with_self_hosted_flag(target, data.get("options") or {})
-    gen = generate_workflows(options) if (options.get("workflows") or options.get("scaffold_logs") or options.get("manage_gitattributes") or options.get("manage_release_bundle")) else {"files": {}, "obsolete_files": []}
+    gen = generate_workflows(options) if (options.get("workflows") or options.get("scaffold_logs") or options.get("manage_gitattributes") or options.get("manage_gitignore") or options.get("manage_release_bundle")) else {"files": {}, "obsolete_files": []}
     planned = list(gen["files"].keys())
     lang = str(data.get("lang") or "zh-TW")
     info = inspect_target_dir(target, planned, lang=lang, obsolete_files=gen.get("obsolete_files"))
@@ -1301,6 +1321,7 @@ def _wiz_embed_preview(_send, _eff_target, data: dict) -> None:
                 "color_hex": f"#{embed['color']:06X}",
                 "tag": tag,
                 "source": source_kind,
+                "status_colors": (resolved_cfg.get("colors") if isinstance(resolved_cfg, dict) else None) or cfg.get("colors") or {},
                 "resolved_defaults": resolved_defaults,
                 "delivery": {
                     "silent": bool(int(payload.get("flags") or 0) & discord_release.DISCORD_SUPPRESS_NOTIFICATIONS_FLAG),
@@ -1364,6 +1385,34 @@ def _wiz_release_bundle_preview(_send, _eff_target, data: dict) -> None:
         _send({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
 
 
+def _wiz_repo_rule_tree(_send, _eff_target, data):
+    target = _eff_target()
+    if not target or not Path(target).expanduser().is_dir():
+        _send({"ok": False, "error": "Target folder not found."}, status=HTTPStatus.BAD_REQUEST)
+        return
+    root = Path(target).expanduser().resolve()
+    mode = str(data.get("mode") or "gitignore").strip().lower()
+    opts = data.get("options") if isinstance(data.get("options"), dict) else {}
+    managed_rules = data.get("managed_rules")
+    if managed_rules is None:
+        if mode == "gitattributes":
+            managed_rules = opts.get("gitattributes_export_ignore")
+        elif mode == "bundle":
+            managed_rules = opts.get("bundle_exclude_globs")
+        else:
+            managed_rules = opts.get("gitignore_entries")
+    include_paths = data.get("include_paths")
+    if include_paths is None and mode == "bundle":
+        include_paths = opts.get("bundle_include_paths")
+    try:
+        res = release_bundle.preview_repo_rule_tree(
+            root, mode=mode, managed_rules=managed_rules or "", include_paths=include_paths or ""
+        )
+        _send(res)
+    except Exception as exc:
+        _send({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+
+
 _WIZARD_POST_ROUTES = {
     "/api/read-existing": _wiz_read_existing,
     "/api/inspect-target": _wiz_inspect_target,
@@ -1372,6 +1421,7 @@ _WIZARD_POST_ROUTES = {
     "/api/write": _wiz_write,
     "/api/embed-preview": _wiz_embed_preview,
     "/api/release-bundle-preview": _wiz_release_bundle_preview,
+    "/api/repo-rule-tree": _wiz_repo_rule_tree,
 }
 
 

@@ -1,22 +1,26 @@
 """Shared .gitattributes export-ignore and .release_bundle.json helpers."""
 from __future__ import annotations
 
+from collections import deque
 import fnmatch
 from functools import lru_cache
 import json
+import os
 import re
 import zipfile
 from pathlib import Path
 
 try:
     from tools.build_cache import sha256_file
-    from tools.tool_runtime import iter_repo_files as _rt_iter_repo_files, split_list_tokens
+    from tools.tool_runtime import iter_repo_files as _rt_iter_repo_files, list_git_tracked_files, split_list_tokens
 except ImportError:
     from build_cache import sha256_file
-    from tool_runtime import iter_repo_files as _rt_iter_repo_files, split_list_tokens
+    from tool_runtime import iter_repo_files as _rt_iter_repo_files, list_git_tracked_files, split_list_tokens
 
 EXPORT_IGNORE_BEGIN = "# >>> AZUSTOCK release export-ignore >>>"
 EXPORT_IGNORE_END = "# <<< AZUSTOCK release export-ignore <<<"
+GITIGNORE_BEGIN = "# >>> AZUSTOCK managed gitignore >>>"
+GITIGNORE_END = "# <<< AZUSTOCK managed gitignore <<<"
 
 DEFAULT_SYSTEM_EXCLUDE_DIRS: frozenset[str] = frozenset({
     ".git",
@@ -70,37 +74,87 @@ def normalize_pattern_list(raw: str | list[str] | tuple[str, ...] | None) -> lis
     return out
 
 
-def parse_gitattributes_export_ignore(text: str) -> dict:
-    """Extract export-ignore entries from .gitattributes and detect managed marker block."""
+def _parse_managed_block(
+    text: str,
+    begin_marker: str,
+    end_marker: str,
+    extract_fn,
+) -> dict:
+    """Parse manual and managed entries from a marker-delimited rule file."""
     src = str(text or "").replace("\r\n", "\n")
-    has_begin = EXPORT_IGNORE_BEGIN in src
-    has_end = EXPORT_IGNORE_END in src
-    managed = has_begin and has_end and src.index(EXPORT_IGNORE_BEGIN) < src.index(EXPORT_IGNORE_END)
+    has_begin = begin_marker in src
+    has_end = end_marker in src
+    managed = has_begin and has_end and src.index(begin_marker) < src.index(end_marker)
     managed_entries: list[str] = []
+    manual_entries: list[str] = []
     all_entries: list[str] = []
     in_block = False
     for line in src.splitlines():
         stripped = line.strip()
-        if stripped == EXPORT_IGNORE_BEGIN:
+        if stripped == begin_marker:
             in_block = True
             continue
-        if stripped == EXPORT_IGNORE_END:
+        if stripped == end_marker:
             in_block = False
             continue
         if not stripped or stripped.startswith("#"):
             continue
-        m = _EXPORT_IGNORE_LINE_RE.match(line)
-        if m:
-            pat = m.group(1).strip()
-            if pat not in all_entries:
-                all_entries.append(pat)
-            if in_block and pat not in managed_entries:
+        pat = extract_fn(line, stripped)
+        if not pat:
+            continue
+        if pat not in all_entries:
+            all_entries.append(pat)
+        if in_block:
+            if pat not in managed_entries:
                 managed_entries.append(pat)
+        else:
+            if pat not in manual_entries:
+                manual_entries.append(pat)
     return {
         "managed": managed,
         "entries": managed_entries if managed else all_entries,
         "all_entries": all_entries,
+        "manual_entries": manual_entries,
     }
+
+
+def _merge_managed_block(
+    existing_text: str,
+    clean_entries: list[str],
+    begin_marker: str,
+    end_marker: str,
+    format_line_fn,
+    extract_key_fn,
+) -> str:
+    """Merge a managed marker block into an existing rule file while preserving manual lines."""
+    src = str(existing_text or "").replace("\r\n", "\n")
+    block = (
+        f"{begin_marker}\n" + "\n".join(format_line_fn(p) for p in clean_entries) + f"\n{end_marker}\n"
+        if clean_entries
+        else ""
+    )
+    pat = re.compile(
+        rf"(?ms)^{re.escape(begin_marker)}\n.*?^{re.escape(end_marker)}[ \t]*\n?"
+    )
+    if pat.search(src):
+        merged = pat.sub(block if block else "", src, count=1)
+        merged = re.sub(r"\n{3,}", "\n\n", merged).strip("\n")
+        return (merged + "\n") if merged else ""
+    if not block:
+        return src
+    clean_set = set(clean_entries)
+    kept_lines = [ln for ln in src.splitlines() if extract_key_fn(ln) not in clean_set]
+    prefix = "\n".join(kept_lines).rstrip("\n")
+    return f"{prefix}\n\n{block}" if prefix else block
+
+
+def parse_gitattributes_export_ignore(text: str) -> dict:
+    """Extract export-ignore entries from .gitattributes and detect managed marker block."""
+    def _extract(line: str, _stripped: str) -> str:
+        m = _EXPORT_IGNORE_LINE_RE.match(line)
+        return m.group(1).strip() if m else ""
+
+    return _parse_managed_block(text, EXPORT_IGNORE_BEGIN, EXPORT_IGNORE_END, _extract)
 
 
 def render_gitattributes_export_block(entries: list[str]) -> str:
@@ -114,34 +168,227 @@ def render_gitattributes_export_block(entries: list[str]) -> str:
 
 def merge_gitattributes_export_ignore(existing_text: str, entries: list[str]) -> str:
     """Merge managed export-ignore block into existing .gitattributes without losing other rules."""
-    src = str(existing_text or "").replace("\r\n", "\n")
     clean = normalize_export_ignore_entries(entries)
-    block = render_gitattributes_export_block(clean)
-    pat = re.compile(
-        rf"(?ms)^{re.escape(EXPORT_IGNORE_BEGIN)}\n.*?^{re.escape(EXPORT_IGNORE_END)}[ \t]*\n?"
-    )
-    if pat.search(src):
-        if block:
-            merged = pat.sub(block, src, count=1)
-        else:
-            merged = pat.sub("", src, count=1)
-        merged = re.sub(r"\n{3,}", "\n\n", merged).strip("\n")
-        return (merged + "\n") if merged else ""
 
-    if not block:
-        return src
-
-    clean_set = set(clean)
-    kept_lines: list[str] = []
-    for line in src.splitlines():
+    def _key(line: str) -> str:
         m = _EXPORT_IGNORE_LINE_RE.match(line)
-        if m and m.group(1).strip() in clean_set:
+        return m.group(1).strip() if m else ""
+
+    return _merge_managed_block(
+        existing_text, clean, EXPORT_IGNORE_BEGIN, EXPORT_IGNORE_END,
+        lambda pat: f"{pat} export-ignore", _key,
+    )
+
+
+def normalize_gitignore_entries(raw: str | list[str] | tuple[str, ...] | None) -> list[str]:
+    """Normalize .gitignore entries (strip whitespace, skip comments/blanks, preserve order)."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in _split_raw_items(raw):
+        cleaned = item.strip()
+        if not cleaned or cleaned.startswith("#"):
             continue
-        kept_lines.append(line)
-    prefix = "\n".join(kept_lines).rstrip("\n")
-    if prefix:
-        return f"{prefix}\n\n{block}"
-    return block
+        if cleaned not in seen:
+            seen.add(cleaned)
+            out.append(cleaned)
+    return out
+
+
+def parse_gitignore_entries(text: str) -> dict:
+    """Extract .gitignore entries and detect managed marker block."""
+    return _parse_managed_block(text, GITIGNORE_BEGIN, GITIGNORE_END, lambda _ln, st: st)
+
+
+def render_gitignore_managed_block(entries: list[str]) -> str:
+    """Render the managed marker block for .gitignore."""
+    clean = normalize_gitignore_entries(entries)
+    if not clean:
+        return ""
+    return f"{GITIGNORE_BEGIN}\n" + "\n".join(clean) + f"\n{GITIGNORE_END}\n"
+
+
+def merge_gitignore_managed_block(existing_text: str, entries: list[str]) -> str:
+    """Merge managed .gitignore block into existing .gitignore without losing hand-written rules."""
+    clean = normalize_gitignore_entries(entries)
+    return _merge_managed_block(
+        existing_text, clean, GITIGNORE_BEGIN, GITIGNORE_END,
+        lambda pat: pat, lambda ln: ln.strip(),
+    )
+
+
+_list_git_tracked_files = list_git_tracked_files
+
+
+def _compile_rule_entries(rules: list[str], kind: str) -> list[tuple[str, str, bool, bool, re.Pattern]]:
+    """Precompile gitignore/export-ignore rules using _git_pattern_to_regex for fast tree evaluation."""
+    compiled: list[tuple[str, str, bool, bool, re.Pattern]] = []
+    for raw_pat in rules:
+        pat = str(raw_pat or "").strip()
+        if not pat or pat.startswith("#"):
+            continue
+        negated = pat.startswith("!")
+        eff = pat[1:].strip() if negated else pat
+        if not eff:
+            continue
+        dir_only = eff.endswith("/")
+        rx_str = _git_pattern_to_regex(eff)
+        if not rx_str:
+            continue
+        compiled.append((pat, kind, negated, dir_only, re.compile(rx_str)))
+    return compiled
+
+
+def _match_compiled_rule(
+    rel_posix: str, is_dir: bool, dir_only: bool, rx: re.Pattern
+) -> str:
+    """Return 'direct', 'inherited', or '' for a single precompiled pattern."""
+    if is_dir:
+        if rx.match(rel_posix) or rx.match(rel_posix + "/__probe__"):
+            parts = rel_posix.split("/")
+            for i in range(1, len(parts)):
+                if rx.match("/".join(parts[:i]) + "/__probe__"):
+                    return "inherited"
+            return "direct"
+        return ""
+    if dir_only:
+        return "inherited" if rx.match(rel_posix) else ""
+    if rx.match(rel_posix):
+        parts = rel_posix.split("/")
+        for i in range(1, len(parts)):
+            if rx.match("/".join(parts[:i]) + "/__probe__"):
+                return "inherited"
+        return "direct"
+    return ""
+
+
+def preview_repo_rule_tree(
+    repo_root: Path | str,
+    *,
+    mode: str = "gitignore",
+    managed_rules: str | list[str] | tuple[str, ...] | None = None,
+    include_paths: str | list[str] | tuple[str, ...] | None = None,
+    max_nodes: int = 3000,
+) -> dict:
+    """Build a VS Code-style repo tree annotated with .gitignore, .gitattributes, or .release_bundle.json rule hits."""
+    root = Path(repo_root).expanduser().resolve()
+    raw_mode = str(mode or "").strip().lower()
+    eff_mode = raw_mode if raw_mode in ("gitignore", "gitattributes", "bundle") else "gitignore"
+    skip_dirs = {".git", "node_modules", ".venv", "venv", ".gh-pages-temp"}
+    inc_matcher = None
+
+    if eff_mode == "gitattributes":
+        managed = normalize_export_ignore_entries(managed_rules)
+        ga_p = root / ".gitattributes"
+        parsed = parse_gitattributes_export_ignore(ga_p.read_text(encoding="utf-8", errors="ignore")) if ga_p.is_file() else {"manual_entries": [], "all_entries": [], "managed": False}
+        managed_set = set(managed)
+        manual = [p for p in parsed.get("manual_entries", []) if p not in managed_set]
+    elif eff_mode == "bundle":
+        managed = normalize_pattern_list(managed_rules)
+        manual = []
+        inc_list = normalize_pattern_list(include_paths)
+        if inc_list:
+            inc_matcher = _build_include_matcher(inc_list)
+    else:
+        managed = normalize_gitignore_entries(managed_rules)
+        gi_p = root / ".gitignore"
+        parsed = parse_gitignore_entries(gi_p.read_text(encoding="utf-8", errors="ignore")) if gi_p.is_file() else {"manual_entries": [], "all_entries": [], "managed": False}
+        managed_set = set(managed)
+        manual = [p for p in parsed.get("manual_entries", []) if p not in managed_set]
+
+    # Evaluate manual rules first, then managed rules (reverse scan = early exit, supporting !negation)
+    compiled_rules = _compile_rule_entries(manual, "manual") + _compile_rule_entries(managed, "managed")
+    has_negation = any(neg for _, _, neg, _, _ in compiled_rules)
+    rev_rules = list(reversed(compiled_rules))
+    tracked_files = _list_git_tracked_files(root) if eff_mode == "gitignore" else frozenset()
+    node_count = 0
+    truncated = False
+    kept_files = 0
+    ignored_files = 0
+    tracked_ignored = 0
+    tracked_ignored_paths: list[str] = []
+
+    def _eval(rel_posix: str, is_dir: bool, parent_ev: dict | None) -> dict:
+        if not has_negation and parent_ev is not None and parent_ev["ignored"] and parent_ev["rule"] != "outside include_paths":
+            return {"ignored": True, "kind": parent_ev["kind"], "direct": False, "rule": parent_ev["rule"]}
+        for pat, kind, negated, dir_only, rx in rev_rules:
+            m = _match_compiled_rule(rel_posix, is_dir, dir_only, rx)
+            if not m:
+                continue
+            if negated:
+                return {"ignored": False, "kind": "", "direct": False, "rule": ""}
+            is_direct = (m == "direct") and not (parent_ev is not None and parent_ev["ignored"] and parent_ev["rule"] == pat)
+            return {"ignored": True, "kind": kind, "direct": is_direct, "rule": pat}
+        if inc_matcher is not None and not is_dir and not inc_matcher(rel_posix):
+            return {"ignored": True, "kind": "manual", "direct": False, "rule": "outside include_paths"}
+        return {"ignored": False, "kind": "", "direct": False, "rule": ""}
+
+    tree: list[dict] = []
+    # Queue tuples: (dir_path_str, rel_prefix, depth, target_list, parent_eval)
+    queue: deque[tuple[str, str, int, list[dict], dict | None]] = deque([(str(root), "", 0, tree, None)])
+    while queue:
+        cur_dir, rel_prefix, depth, target_list, parent_ev = queue.popleft()
+        try:
+            with os.scandir(cur_dir) as it:
+                raw_entries = []
+                for de in it:
+                    try:
+                        d_flag = de.is_dir(follow_symlinks=False)
+                    except OSError:
+                        d_flag = False
+                    if d_flag and de.name in skip_dirs:
+                        continue
+                    f_size = 0
+                    if not d_flag:
+                        try:
+                            f_size = de.stat(follow_symlinks=False).st_size
+                        except OSError:
+                            f_size = 0
+                    raw_entries.append((not d_flag, de.name.lower(), de.name, de.path, d_flag, f_size))
+        except OSError:
+            continue
+        raw_entries.sort()
+        for _, _, name, full_path, is_dir, f_size in raw_entries:
+            if node_count >= max_nodes:
+                truncated = True
+                break
+            rel = f"{rel_prefix}/{name}" if rel_prefix else name
+            node_count += 1
+            ev = _eval(rel, is_dir, parent_ev)
+            is_tracked = (rel in tracked_files) if not is_dir else False
+            if not is_dir:
+                if ev["ignored"]:
+                    ignored_files += 1
+                    if is_tracked:
+                        tracked_ignored += 1
+                        tracked_ignored_paths.append(rel)
+                else:
+                    kept_files += 1
+            node: dict = {
+                "name": name,
+                "path": rel,
+                "dir": is_dir,
+                "size": f_size,
+                "tracked": is_tracked,
+                **ev,
+            }
+            if is_dir and depth < 4:
+                children: list[dict] = []
+                node["children"] = children
+                queue.append((full_path, rel, depth + 1, children, ev))
+            target_list.append(node)
+
+    return {
+        "ok": True,
+        "mode": eff_mode,
+        "tree": tree,
+        "kept_count": kept_files,
+        "ignored_count": ignored_files,
+        "tracked_ignored_count": tracked_ignored,
+        "tracked_ignored_paths": tracked_ignored_paths,
+        "truncated": truncated,
+        "manual_entries": manual,
+        "managed_entries": managed,
+    }
 
 
 def normalize_bundle_config(raw: dict | None) -> dict:

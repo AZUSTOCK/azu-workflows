@@ -1080,6 +1080,8 @@ class VersionLogEngine:
         snap_synced: bool,
         dirty_lines: list[str],
         latest_detail: dict,
+        duplicate_release: bool = False,
+        duplicate_release_tag: str = '',
     ) -> dict:
         branch = (_run_git(self.root, ['rev-parse', '--abbrev-ref', 'HEAD']) or '').strip() if st['in_git'] else ''
         upstream = (_run_git(self.root, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']) or '').strip() if st['in_git'] else ''
@@ -1102,6 +1104,8 @@ class VersionLogEngine:
             'site_version': site_ver,
             'has_version_json': has_vjson,
             'version_synced': ver_synced,
+            'duplicate_release': bool(duplicate_release),
+            'duplicate_release_tag': duplicate_release_tag,
             'latest_hidden': bool(latest_detail.get('hidden')),
             'latest_description': desc,
             'snapshot_file': str(cfg.get('snapshot_file') or DEFAULT_SNAPSHOT_REL),
@@ -1201,10 +1205,36 @@ class VersionLogEngine:
             else:
                 checks.append({'level': 'ok', 'title': 'Required workflow secrets detected', 'detail': ', '.join(sec_audit['required'])})
 
+        # 7. Duplicate release tag guard
+        duplicate_release = False
+        duplicate_release_tag = ''
+        if st['in_git'] and latest_log:
+            tag_candidates = [latest_log]
+            if not latest_log.startswith(('v', 'V')):
+                tag_candidates.append('v' + latest_log)
+            existing_tags = (_run_git(self.root, ['tag', '-l', *tag_candidates]) or '').splitlines()
+            existing_tags = [t.strip() for t in existing_tags if t.strip()]
+            if existing_tags:
+                duplicate_release = True
+                duplicate_release_tag = existing_tags[0]
+                checks.append({
+                    'level': 'warn',
+                    'title': 'Duplicate release tag detected',
+                    'detail': f'Tag {duplicate_release_tag} already exists; create a new version log before releasing again',
+                })
+            else:
+                checks.append({
+                    'level': 'ok',
+                    'title': 'No duplicate release tag',
+                    'detail': f'{latest_log} is not tagged yet',
+                })
+
         has_err = any(c['level'] == 'error' for c in checks)
         has_warn = any(c['level'] == 'warn' for c in checks)
         summary = self._build_preflight_summary(
             st, cfg, latest_log, site_ver, snap_tag, snap_synced, dirty_lines, latest_detail,
+            duplicate_release=duplicate_release,
+            duplicate_release_tag=duplicate_release_tag,
         )
         return {
             'ok': not has_err,

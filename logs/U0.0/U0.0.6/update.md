@@ -1,0 +1,11 @@
+## add
+1. Added `resolve_azu_asset()` and `bind_azu_module(..., fallback_loader, required)` to `tools/azu_bridge_template.py` so downstream sites can dynamically resolve shared frontend assets and Python utilities from a local `azu-workflows` checkout with offline fallback support.
+2. Expanded `tools/shared_ui.js` with `window.AZU_SHARED_UI_OPTS` (including configurable `textareaWrapClass` with zero downstream site identifiers), `window.azuAlert()`, optional `durationMs` on `window.azuToast()`, self-injected textarea expand-toggle styles, and superset `azuCreateTagInput` / `azuCreateCombobox` helpers.
+
+## change / update
+1. Added narrow-viewport responsive rules to `tools/hub.html` (`<= 820px` / `<= 600px`), compacting `.hub-shell > .nav-bar` spacing and hiding `.nav-kbd` hints to give `#quick-switch-bar` more horizontal room on narrow windows.
+2. Default-collapsed `#create-log-box` on narrow viewports (`<= 860px`) when no saved `azu_vls_create_open` preference exists in `scripts/version_log_studio/studio.html`, and switched `#pane-logs` to a single scrollable container on narrow layouts so the version list remains immediately accessible.
+3. Optimized Version & Log Studio (`scripts/version_log_studio/studio.html`) editing hot paths with in-memory `Map` caching for section presets/ranks, debounced and collapse-deferred Markdown/Discord preview rendering, cached block-view line maps, binary-search (`O(log N)`) cursor/TOC scroll sync, and cached `detail.json` dirty checks.
+
+## fix
+1. Fixed a CSS cascade bug in `scripts/version_log_studio/studio.html` where base `.split` rules declared after `@media (max-width: 860px)` overrode vertical stacking and clipped the preview pane off the right edge; relocated and consolidated all responsive breakpoints (`<= 1120px`, `<= 860px`, `<= 600px`) after base rules with full-width vertical stacking, natural page scrolling (preserving `100vh` for full-pane iframes), wrapping `.brand` / `.ed-bar` / `.mode-bar` controls, single-column `.meta-strip`, and auto-fit `.pf-stepper`.
