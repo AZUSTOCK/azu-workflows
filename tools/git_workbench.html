@@ -316,6 +316,7 @@
               <div class="azu-row" style="gap:4px;">
                 <button type="button" id="stageAllBtn" class="azu-btn xs" title="暫存全部變更（git add -A）">+ 全部暫存</button>
                 <button type="button" id="unstageAllBtn" class="azu-btn xs" title="取消全部暫存（git reset HEAD）">- 取消暫存</button>
+                <button type="button" id="stageCommitBtn" class="azu-btn small" title="一鍵全部暫存並提交（git add -A &amp;&amp; commit）">全部暫存並提交</button>
                 <button type="button" id="commitBtn" class="azu-btn small primary" title="提交變更（Ctrl+Enter）">Commit</button>
                 <button type="button" id="pushBtn" class="azu-btn small ok" title="推送至遠端倉庫" disabled>Push</button>
               </div>
@@ -455,10 +456,15 @@
       </div>
       <div id="ghPanelsGrid" class="gw-gh-grid">
         <div class="azu-card gw-gh-card" data-gh-card="pr">
-          <div class="gw-gh-card-hd"><strong style="font-size:13px;">Pull Requests（建立與合併）</strong><button type="button" class="azu-btn small" data-gh-focus="pr">展開</button></div>
-          <div class="azu-row" style="gap:6px;margin-top:8px;flex-wrap:wrap;">
-            <input id="ghPrTitle" class="azu-input" style="flex:1;min-width:140px;" placeholder="PR 標題" />
-            <input id="ghPrBase" class="azu-input mono" style="width:110px;" placeholder="Base 分支" />
+          <div class="gw-gh-card-hd"><strong style="font-size:13px;">Pull Requests（建立與合併）</strong><div class="azu-row" style="gap:6px;"><button type="button" id="ghQuickPrBtn" class="azu-btn small primary" title="開啟四步驟快速 PR 與合併精靈"><span data-svg="sparkle"></span><span>快速 PR 流程</span></button><button type="button" class="azu-btn small" data-gh-focus="pr">展開</button></div></div>
+          <div class="azu-row" style="gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center;">
+            <input id="ghPrTitle" class="azu-input" style="flex:1;min-width:150px;" placeholder="PR 標題" />
+            <div class="azu-row" style="gap:4px;align-items:center;">
+              <select id="ghPrHead" class="azu-input mono" style="width:auto;min-width:96px;max-width:145px;padding:4px 6px;font-size:11.5px;" title="來源分支 (Head)" aria-label="來源分支 (Head)"></select>
+              <span style="color:var(--muted);font-size:12px;">→</span>
+              <select id="ghPrBase" class="azu-input mono" style="width:auto;min-width:96px;max-width:145px;padding:4px 6px;font-size:11.5px;" title="目標分支 (Base)" aria-label="目標分支 (Base)"></select>
+            </div>
+            <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;" title="從分支 Commit 自動帶入 PR 說明（--fill）"><input id="ghPrFill" type="checkbox" checked /><span>帶入說明</span></label>
             <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;"><input id="ghPrDraft" type="checkbox" /><span>Draft</span></label>
             <button type="button" id="ghPrCreateBtn" class="azu-btn small primary"><span data-svg="plus"></span><span>建立 PR</span></button>
           </div>
@@ -686,6 +692,54 @@
   };
   const confirmDialog = (msg, opts) => (typeof window.azuConfirm === 'function' ? window.azuConfirm(msg, opts) : Promise.resolve(window.confirm(msg)));
   const promptDialog = (msg, defVal, opts) => (typeof window.azuPrompt === 'function' ? window.azuPrompt(msg, defVal || '', opts) : Promise.resolve(window.prompt(msg, defVal || '')));
+
+  async function withBtnBusy(btn, busyText, fn) {
+    if (!btn) return fn();
+    const prevHtml = btn.innerHTML;
+    const prevDis = btn.disabled;
+    btn.disabled = true;
+    if (busyText) btn.textContent = busyText;
+    try {
+      return await fn();
+    } finally {
+      if (document.body.contains(btn)) {
+        btn.innerHTML = prevHtml;
+        btn.disabled = prevDis;
+      }
+    }
+  }
+
+  function classifyPrCheck(c) {
+    const raw = String((c && (c.conclusion || c.state || c.status)) || '').toUpperCase();
+    const name = (c && (c.name || c.context)) || 'Check';
+    if (raw === 'SUCCESS' || raw === 'NEUTRAL' || raw === 'SKIPPED') return { bucket: 'pass', cls: 'ok', label: raw, name };
+    if (raw === 'FAILURE' || raw === 'ERROR' || raw === 'TIMED_OUT' || raw === 'CANCELLED' || raw === 'ACTION_REQUIRED' || raw === 'STARTUP_FAILURE') {
+      return { bucket: 'fail', cls: 'warn', label: raw, name };
+    }
+    return { bucket: 'pending', cls: 'info', label: raw || 'PENDING', name };
+  }
+
+  function summarizePrChecks(rollup) {
+    const list = Array.isArray(rollup) ? rollup : [];
+    let pass = 0, fail = 0, pending = 0;
+    const tipLines = [];
+    for (const c of list) {
+      const info = classifyPrCheck(c);
+      if (info.bucket === 'pass') pass++;
+      else if (info.bucket === 'fail') fail++;
+      else pending++;
+      tipLines.push(info.name + ': ' + info.label);
+    }
+    const total = list.length;
+    if (!total) return { total: 0, html: '' };
+    let cls = 'ok', text = ['檢查通過', pass + '/' + total].join(' ');
+    if (fail > 0) { cls = 'warn'; text = ['檢查失敗', fail + '/' + total].join(' '); }
+    else if (pending > 0) { cls = 'info'; text = ['檢查中…', pass + '/' + total].join(' '); }
+    return {
+      total,
+      html: `<span class="azu-pill ${cls}" style="font-size:10px;" title="${esc(tipLines.join('\n'))}">${esc(text)}</span>`,
+    };
+  }
   const savedView = (() => { try { const v = localStorage.getItem('azu_gw_changes_view'); return (v === 'flat' || v === 'tree' || v === 'explorer') ? v : 'flat'; } catch (_) { return 'flat'; } })();
   const state = { data: null, selectedCommit: '', selectedCommitFiles: 0, selectedChangePath: '', activeTab: 'changes', graphLayout: null, changesViewMode: savedView, collapsedDirs: new Set(), repoTreeFiles: null, repoTreeRoot: '', pendingPartialRevert: null, ghDetailCache: new Map(), ghDetailReqId: 0, tagRemoteLoaded: false, ruleTreeMode: 'gitignore', ruleTreeEdMode: 'blocks', ruleTreeFilter: 'all', ruleTreeSearch: '', ruleTreeData: null, ruleTreeDirty: true, ruleTreeCollapsed: new Set(), ruleSavedText: '', ruleDraftText: '', ruleHighlightPat: '', ruleSelectedPath: '', rulePreviewTimer: null, ruleUndoStack: [], ruleRedoStack: [], ruleRawSnapTimer: null, ruleRawSnapBase: null, ruleHoverExpandTimer: null, ruleBlockFilter: 'all', ruleCollapsedGroups: new Set(), ruleDragLine: -1, ruleDragType: '', ruleDragGrpStart: -1, ruleDragGrpEnd: -1 };
   const GRAPH_COLORS = ['#38bdf8', '#a78bfa', '#34d399', '#fbbf24', '#f472b6', '#fb923c', '#2dd4bf', '#818cf8'];
@@ -1445,7 +1499,7 @@
               <div class="gw-branch-meta" title="${esc(metaLine)}">${esc(metaLine)}</div>
             </div>
             <div class="azu-row" style="gap:6px;flex-shrink:0;">
-              ${isCur ? '' : `<button type="button" class="azu-btn small" data-merge-branch="${esc(br.name)}">合併至目前分支</button><span style="font-size:11px;color:var(--muted);">點擊切換</span>`}
+              ${isCur ? '' : `<button type="button" class="azu-btn small" data-merge-branch="${esc(br.name)}" title="${esc(['將', br.name, '合併進目前分支', d.branch || 'HEAD'].join(' '))}">← 合入目前</button><button type="button" class="azu-btn small" data-merge-into="${esc(br.name)}" title="${esc(['將目前分支', d.branch || 'HEAD', '合併進', br.name].join(' '))}">合進此分支 →</button><span style="font-size:11px;color:var(--muted);">點擊切換</span>`}
             </div>
           </div>`;
         }).join('')
@@ -1492,21 +1546,69 @@
         switchBranchSmart(card.dataset.swBranch);
       };
     });
+    const syncPrBranchSelects = () => {
+      const names = (d.branches || []).map(b => b.name).filter(Boolean);
+      const curBr = d.branch || '';
+      const curRepo = ($('targetDir').value || '').trim();
+      const headSel = $('ghPrHead');
+      const baseSel = $('ghPrBase');
+      if (!headSel || !baseSel) return;
+      const contextChanged = state.prLastRepo !== curRepo || state.prLastBranch !== curBr;
+      const prevHead = contextChanged ? '' : headSel.value;
+      const prevBase = contextChanged ? '' : baseSel.value;
+      state.prLastRepo = curRepo;
+      state.prLastBranch = curBr;
+      const opts = names.length
+        ? names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')
+        : '<option value="">—</option>';
+      headSel.innerHTML = opts;
+      baseSel.innerHTML = opts;
+      if (names.includes(prevHead)) headSel.value = prevHead;
+      else if (names.includes(curBr)) headSel.value = curBr;
+      const defBase = names.find(n => (n === 'main' || n === 'master') && n !== headSel.value) || names.find(n => n !== headSel.value) || names[0] || '';
+      if (names.includes(prevBase) && prevBase !== headSel.value) baseSel.value = prevBase;
+      else if (defBase) baseSel.value = defBase;
+    };
+    syncPrBranchSelects();
+
     $('branchList').querySelectorAll('[data-merge-branch]').forEach(btn => {
       btn.onclick = async (e) => {
         e.stopPropagation();
         const src = btn.dataset.mergeBranch;
         const curBr = (state.data && state.data.branch) || 'HEAD';
         const ok = await confirmDialog(
-          ['將把分支', src, '合併至目前分支', curBr, '。若發生衝突會自動中止（git merge --abort）以保持工作區乾淨。'].join(' '),
+          ['方向：', src, '→', curBr, '\n將把分支', src, '合併至目前分支', curBr, '。若發生衝突會自動中止（git merge --abort）以保持工作區乾淨。'].join(' '),
           { title: '確認合併本地分支', confirmText: '執行合併', cancelText: '取消' }
         );
         if (!ok) return;
-        try {
-          await api('/api/git-wb/branch-merge', { target_dir: $('targetDir').value.trim(), name: src });
-          toast(['已完成合併', src].join(' '));
-          await inspectRepo();
-        } catch (err) { toast(err.message || '合併分支失敗', true); }
+        await withBtnBusy(btn, '合併中…', async () => {
+          toast(['正在合併分支', src, '→', curBr, '…'].join(' '));
+          try {
+            await api('/api/git-wb/branch-merge', { target_dir: $('targetDir').value.trim(), name: src, into_target: false });
+            toast(['已成功合併', src, '→', curBr].join(' '));
+            await inspectRepo();
+          } catch (err) { toast(err.message || '合併分支失敗', true); }
+        });
+      };
+    });
+    $('branchList').querySelectorAll('[data-merge-into]').forEach(btn => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        const dst = btn.dataset.mergeInto;
+        const curBr = (state.data && state.data.branch) || 'HEAD';
+        const ok = await confirmDialog(
+          ['方向：', curBr, '→', dst, '\n將自動切換至目標分支', dst, '並把目前分支', curBr, '合併進去（需工作區乾淨；若衝突將自動中止並切回原分支）。'].join(' '),
+          { title: '確認合併至目標分支', confirmText: '執行合併', cancelText: '取消', danger: true }
+        );
+        if (!ok) return;
+        await withBtnBusy(btn, '合併中…', async () => {
+          toast(['正在合併分支', curBr, '→', dst, '…'].join(' '));
+          try {
+            await api('/api/git-wb/branch-merge', { target_dir: $('targetDir').value.trim(), name: dst, into_target: true });
+            toast(['已成功合併', curBr, '→', dst].join(' '));
+            await inspectRepo();
+          } catch (err) { toast(err.message || '合併分支失敗', true); }
+        });
       };
     });
 
@@ -1777,31 +1879,38 @@
       await inspectRepo();
     } catch (err) { toast(err.message || '取消暫存失敗', true); }
   };
-  const runCommitAction = async () => {
+  const runCommitAction = async (forceStageAll = false) => {
     const msg = $('commitMsgInp').value.trim();
     if (!msg) return toast('請輸入 Commit 訊息', true);
     const curFiles = (state.data && state.data.files) || [];
     const hasStaged = curFiles.some(f => f.staged);
-    let stageAll = false;
-    if (!hasStaged) {
+    let stageAll = !!forceStageAll;
+    if (stageAll) {
+      if (!curFiles.length) return toast('目前沒有可提交的變更', true);
+    } else if (!hasStaged) {
       if (!curFiles.length) return toast('目前沒有可提交的變更', true);
       const ok = await confirmDialog(`目前尚未暫存任何檔案，要自動暫存全部 ${curFiles.length} 個變更並 Commit 嗎？`, { title: '全部暫存並 Commit', confirmText: '全部暫存並提交' });
       if (!ok) return;
       stageAll = true;
     }
-    const btn = $('commitBtn');
-    btn.disabled = true;
-    btn.classList.add('is-busy');
+    const btn = forceStageAll ? $('stageCommitBtn') : $('commitBtn');
+    const otherBtn = forceStageAll ? $('commitBtn') : $('stageCommitBtn');
+    if (btn) { btn.disabled = true; btn.classList.add('is-busy'); }
+    if (otherBtn) otherBtn.disabled = true;
     try {
       await api('/api/git-wb/commit', { target_dir: $('targetDir').value.trim(), message: msg, stage_all: stageAll });
       $('commitMsgInp').value = ''; syncCommitLen();
       state.repoTreeFiles = null;
-      toast('Commit 成功');
+      toast(stageAll ? '已暫存全部變更並 Commit 成功' : 'Commit 成功');
       await inspectRepo();
     } catch (err) { toast(err.message || 'Commit 失敗', true); }
-    finally { btn.classList.remove('is-busy'); btn.disabled = false; }
+    finally {
+      if (btn) { btn.classList.remove('is-busy'); btn.disabled = false; }
+      if (otherBtn) otherBtn.disabled = false;
+    }
   };
-  $('commitBtn').onclick = runCommitAction;
+  $('commitBtn').onclick = () => runCommitAction(false);
+  if ($('stageCommitBtn')) $('stageCommitBtn').onclick = () => runCommitAction(true);
   $('commitMsgInp').addEventListener('input', syncCommitLen);
   $('commitMsgInp').addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runCommitAction(); }
@@ -1926,26 +2035,64 @@
       }
 
       const prs = r.prs || [];
-      $('ghPrList').innerHTML = prs.length ? prs.map(pr => `
+      $('ghPrList').innerHTML = prs.length ? prs.map(pr => {
+        const chk = summarizePrChecks(pr.statusCheckRollup);
+        const dirText = [pr.headRefName || '', '→', pr.baseRefName || ''].join(' ');
+        return `
         <div class="gw-row clickable" data-gh-detail-kind="pr" data-gh-detail-ref="${esc(pr.number)}" data-gh-detail-title="#${esc(pr.number)} ${esc(pr.title)}" data-gh-detail-url="${esc(pr.url || '')}">
           <div style="min-width:0;flex:1;">
-            <div style="font-size:12.5px;font-weight:600;">#${esc(pr.number)} ${esc(pr.title)} ${pr.isDraft ? '<span class="azu-pill warn" style="font-size:10px;">Draft</span>' : ''}</div>
-            <div class="mono" style="font-size:11px;color:var(--muted);">${esc(pr.headRefName)} → ${esc(pr.baseRefName)}</div>
+            <div style="font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+              <span>#${esc(pr.number)} ${esc(pr.title)}</span>
+              ${pr.isDraft ? '<span class="azu-pill warn" style="font-size:10px;">Draft</span>' : ''}
+              ${chk.html}
+            </div>
+            <div class="mono" style="font-size:11px;color:var(--muted);">${esc(dirText)}</div>
           </div>
-          <button type="button" class="azu-btn small primary" data-gh-pr-merge="${esc(pr.number)}">合併 PR</button>
+          <div class="azu-row" style="gap:4px;flex-shrink:0;" onclick="event.stopPropagation()">
+            <select class="azu-input mono" data-gh-pr-method="${esc(pr.number)}" style="width:auto;padding:2px 5px;font-size:11px;" title="合併方式">
+              <option value="merge">Merge</option>
+              <option value="squash">Squash</option>
+              <option value="rebase">Rebase</option>
+            </select>
+            <button type="button" class="azu-btn small primary" data-gh-pr-merge="${esc(pr.number)}" data-gh-pr-dir="${esc(dirText)}">合併 PR</button>
+            <button type="button" class="azu-btn small danger" data-gh-pr-close="${esc(pr.number)}" title="關閉此 PR">關閉</button>
+          </div>
         </div>
-      `).join('') : '<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">目前沒有開啟中的 PR。</div>';
+      `;
+      }).join('') : '<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">目前沒有開啟中的 PR。</div>';
       $('ghPrList').querySelectorAll('[data-gh-pr-merge]').forEach(btn => {
         btn.onclick = async (e) => {
           e.stopPropagation();
           const num = btn.dataset.ghPrMerge;
-          const ok = await confirmDialog(['確定要在 GitHub 上合併 PR', '#' + num].join(' '), { title: '確認合併 PR', confirmText: '確認合併', cancelText: '取消', danger: true, confirmKey: 'git_wb.merge_pr', allowDontAsk: true });
+          const dir = btn.dataset.ghPrDir || '';
+          const mSel = $('ghPrList').querySelector(`[data-gh-pr-method="${CSS.escape(num)}"]`);
+          const method = mSel ? mSel.value : 'merge';
+          const ok = await confirmDialog(['確定要在 GitHub 上以', method.toUpperCase(), '方式合併 PR', '#' + num, dir ? '(' + dir + ')' : ''].filter(Boolean).join(' '), { title: '確認合併 PR', confirmText: '確認合併', cancelText: '取消', danger: true, confirmKey: 'git_wb.merge_pr', allowDontAsk: true });
           if (!ok) return;
-          try {
-            await api('/api/git-wb/gh-pr-merge', { target_dir: $('targetDir').value.trim(), number: num, method: 'merge' });
-            toast('已合併 PR');
-            await loadGithubOverview();
-          } catch (err) { toast(err.message || '合併 PR 失敗', true); }
+          await withBtnBusy(btn, '合併中…', async () => {
+            toast(['正在合併 PR', '#' + num, '…'].join(' '));
+            try {
+              await api('/api/git-wb/gh-pr-merge', { target_dir: $('targetDir').value.trim(), number: num, method });
+              toast(['已成功合併 PR', '#' + num, dir ? '(' + dir + ')' : ''].filter(Boolean).join(' '));
+              await loadGithubOverview();
+            } catch (err) { toast(err.message || '合併 PR 失敗', true); }
+          });
+        };
+      });
+      $('ghPrList').querySelectorAll('[data-gh-pr-close]').forEach(btn => {
+        btn.onclick = async (e) => {
+          e.stopPropagation();
+          const num = btn.dataset.ghPrClose;
+          const ok = await confirmDialog(['確定要在 GitHub 上關閉 PR', '#' + num, '（不會合併變更）？'].join(' '), { title: '確認關閉 PR', confirmText: '關閉 PR', cancelText: '取消', danger: true, confirmKey: 'git_wb.close_pr', allowDontAsk: true });
+          if (!ok) return;
+          await withBtnBusy(btn, '關閉中…', async () => {
+            toast(['正在關閉 PR', '#' + num, '…'].join(' '));
+            try {
+              await api('/api/git-wb/gh-pr-close', { target_dir: $('targetDir').value.trim(), number: num });
+              toast(['已關閉 PR', '#' + num].join(' '));
+              await loadGithubOverview();
+            } catch (err) { toast(err.message || '關閉 PR 失敗', true); }
+          });
         };
       });
 
@@ -1983,18 +2130,51 @@
       const rels = r.releases || [];
       $('ghRelList').innerHTML = rels.length ? rels.map(rel => `
         <div class="gw-row clickable" data-gh-detail-kind="release" data-gh-detail-ref="${esc(rel.tagName)}" data-gh-detail-title="Release ${esc(rel.tagName)}" data-gh-detail-url="${esc(rel.url || '')}">
-          <div><strong class="mono" style="font-size:12px;">${esc(rel.tagName)}</strong> ${rel.isDraft ? '<span class="azu-pill warn" style="font-size:10px;">Draft</span>' : ''} <span style="font-size:12px;color:var(--muted);">${esc(rel.name || '')}</span></div>
-          <span class="mono" style="font-size:11px;color:var(--muted);">${esc((rel.publishedAt || '').slice(0, 10))}</span>
+          <div style="min-width:0;flex:1;"><strong class="mono" style="font-size:12px;">${esc(rel.tagName)}</strong> ${rel.isDraft ? '<span class="azu-pill warn" style="font-size:10px;">Draft</span>' : ''} <span style="font-size:12px;color:var(--muted);">${esc(rel.name || '')}</span></div>
+          <div class="azu-row" style="gap:6px;flex-shrink:0;">
+            ${rel.isDraft ? `<button type="button" class="azu-btn small primary" data-gh-rel-publish="${esc(rel.tagName)}">正式發佈</button>` : ''}
+            <span class="mono" style="font-size:11px;color:var(--muted);">${esc((rel.publishedAt || '').slice(0, 10))}</span>
+          </div>
         </div>
       `).join('') : '<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">尚無 Release 紀錄。</div>';
+      $('ghRelList').querySelectorAll('[data-gh-rel-publish]').forEach(btn => {
+        btn.onclick = async (e) => {
+          e.stopPropagation();
+          const tag = btn.dataset.ghRelPublish;
+          const ok = await confirmDialog(['確定要將草稿 Release', tag, '轉為正式發佈？公開發佈後將觸發 GitHub Release 通知且無法退回草稿。'].join(' '), { title: '確認正式發佈 Release', confirmText: '正式發佈', cancelText: '取消', danger: true });
+          if (!ok) return;
+          try {
+            await api('/api/git-wb/gh-release-publish', { target_dir: $('targetDir').value.trim(), tag });
+            toast(['已正式發佈 Release', tag].join(' '));
+            await loadGithubOverview();
+          } catch (err) { toast(err.message || '正式發佈 Release 失敗', true); }
+        };
+      });
 
       const secs = r.secrets || [];
       $('ghSecList').innerHTML = secs.length ? secs.map(sc => `
         <div class="gw-row clickable" data-gh-detail-kind="secret" data-gh-detail-ref="${esc(sc.name)}" data-gh-detail-title="Secret: ${esc(sc.name)}" data-gh-detail-extra="${esc((sc.updatedAt || '').slice(0, 10))}" data-gh-detail-url="${esc(sc.url || '')}">
-          <strong class="mono" style="font-size:12px;">${esc(sc.name)}</strong>
-          <span class="mono" style="font-size:11px;color:var(--muted);">${esc((sc.updatedAt || '').slice(0, 10))}</span>
+          <strong class="mono" style="font-size:12px;flex:1;">${esc(sc.name)}</strong>
+          <div class="azu-row" style="gap:6px;flex-shrink:0;">
+            <span class="mono" style="font-size:11px;color:var(--muted);">${esc((sc.updatedAt || '').slice(0, 10))}</span>
+            <button type="button" class="azu-btn small danger" data-gh-sec-del="${esc(sc.name)}" title="刪除 Secret"><span data-svg="trash"></span></button>
+          </div>
         </div>
       `).join('') : '<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">尚無 Repository Secrets。</div>';
+      if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs($('ghSecList'));
+      $('ghSecList').querySelectorAll('[data-gh-sec-del]').forEach(btn => {
+        btn.onclick = async (e) => {
+          e.stopPropagation();
+          const nm = btn.dataset.ghSecDel;
+          const ok = await confirmDialog(['確定要永久刪除 Repository Secret', nm, '？刪除後無法還原原本的密鑰值。'].join(' '), { title: '確認刪除 Secret', confirmText: '永久刪除', cancelText: '取消', danger: true });
+          if (!ok) return;
+          try {
+            await api('/api/git-wb/gh-secret-delete', { target_dir: $('targetDir').value.trim(), name: nm });
+            toast(['已刪除 Secret', nm].join(' '));
+            await loadGithubOverview();
+          } catch (err) { toast(err.message || '刪除 Secret 失敗', true); }
+        };
+      });
 
       ['ghPrList', 'ghRunList', 'ghRelList', 'ghSecList'].forEach(lid => {
         $(lid).querySelectorAll('[data-gh-detail-kind]').forEach(row => {
@@ -2020,14 +2200,380 @@
   };
   $('ghPrCreateBtn').onclick = async () => {
     const title = $('ghPrTitle').value.trim();
-    if (!title) { toast('請輸入 PR 標題', true); return; }
+    const fill = $('ghPrFill') ? $('ghPrFill').checked : false;
+    const head = $('ghPrHead') ? $('ghPrHead').value.trim() : '';
+    const base = $('ghPrBase') ? $('ghPrBase').value.trim() : '';
+    if (!title && !fill) { toast('請輸入 PR 標題', true); return; }
+    if (head && base && head === base) { toast('來源分支與目標分支不可相同', true); return; }
     try {
-      await api('/api/git-wb/gh-pr-create', { target_dir: $('targetDir').value.trim(), title, base: $('ghPrBase').value.trim(), draft: $('ghPrDraft').checked });
+      await api('/api/git-wb/gh-pr-create', { target_dir: $('targetDir').value.trim(), title, head, base, fill, draft: $('ghPrDraft').checked });
       $('ghPrTitle').value = '';
       toast('已建立 Pull Request');
       await loadGithubOverview();
     } catch (err) { toast(err.message || '建立 PR 失敗', true); }
   };
+
+  function openQuickPrWizard() {
+    if (typeof window.azuOpenStepperModal !== 'function') {
+      toast('精靈元件尚未載入', true);
+      return;
+    }
+    const tgt = $('targetDir').value.trim();
+    const curFiles = (state.data && state.data.files) || [];
+    const curBranch = (state.data && state.data.branch && state.data.branch !== '-') ? state.data.branch : '';
+    const branches = (state.data && state.data.branches) || [];
+    const branchNames = branches.map(b => b.name).filter(Boolean);
+    if (curBranch && !branchNames.includes(curBranch)) branchNames.unshift(curBranch);
+    const defaultBase = branchNames.includes('main') ? 'main' : (branchNames.includes('master') ? 'master' : (branchNames.find(n => n !== curBranch) || branchNames[0] || 'main'));
+    const initHead = ($('ghPrHead') && $('ghPrHead').value) || curBranch || branchNames[0] || '';
+    const initBase = ($('ghPrBase') && $('ghPrBase').value) || defaultBase;
+    const initCommitMsg = ($('commitMsgInp') && $('commitMsgInp').value.trim()) || '';
+    const initPrTitle = ($('ghPrTitle') && $('ghPrTitle').value.trim()) || '';
+    const isCleanInit = curFiles.length === 0;
+
+    const existingPrs = (state.ghData && Array.isArray(state.ghData.prs)) ? state.ghData.prs : [];
+    let activePr = existingPrs.find(p => p.headRefName === initHead && (!initBase || p.baseRefName === initBase)) || null;
+    let pollTimer = null;
+    let didMutate = false;
+    let lastCheckSig = '';
+
+    const branchOptsHtml = (selected) => {
+      const list = branchNames.length ? branchNames : (selected ? [selected] : ['main']);
+      return list.map(n => `<option value="${esc(n)}"${n === selected ? ' selected' : ''}>${esc(n)}</option>`).join('');
+    };
+
+    window.azuOpenStepperModal({
+      id: 'gwQuickPrBackdrop',
+      title: '快速 PR 與合併精靈',
+      icon: 'gitBranch',
+      overallBadge: activePr ? { text: 'PR #' + activePr.number, cls: 'ok' } : { text: isCleanInit ? '準備 Push / PR' : [curFiles.length, '個未提交變更'].join(' '), cls: isCleanInit ? '' : 'warn' },
+      headerActionsHtml: '<button type="button" id="gwQpOneClickBtn" class="azu-btn small primary">一鍵執行 1→2</button>',
+      splitKey: 'gw_quick_pr_left',
+      initialLog: isCleanInit
+        ? '工作區乾淨，可直接進行步驟 2（Push & 建立 PR）或於步驟 3 檢查現有 PR。'
+        : ['偵測到', curFiles.length, '個未提交變更', '(' + (curBranch || '-') + ')', '— 請輸入 Commit 訊息並執行步驟 1，或點擊右上角「一鍵執行 1→2」。'].join(' '),
+      footHint: '執行過程中所有指令與 CI 檢查結果會即時顯示於右側終端機。',
+      steps: [
+        {
+          id: '1',
+          label: 'add . & Commit',
+          title: '全部暫存並提交（add . & Commit）',
+          state: isCleanInit ? 'ok' : 'warn',
+          badge: isCleanInit ? '工作區乾淨' : (curFiles.length + ' ' + '個變更'),
+          badgeCls: isCleanInit ? 'ok' : 'warn',
+          desc: '一鍵執行 git add -A 與 git commit，無需額外確認彈窗。',
+          bodyHtml: [
+            `<input id="gwQpCommitMsg" class="azu-input" placeholder="輸入 Commit 訊息…" value="${esc(initCommitMsg)}"${isCleanInit ? ' disabled' : ''} />`,
+            '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
+              `<button type="button" id="gwQpStep1Btn" class="azu-btn small primary"${isCleanInit ? ' disabled' : ''}>全部暫存並提交</button>`,
+            '</div>',
+          ].join(''),
+        },
+        {
+          id: '2',
+          label: 'Push & 建立 PR',
+          title: '推送分支並建立 PR',
+          state: activePr ? 'ok' : '',
+          badge: activePr ? ('PR #' + activePr.number) : '待執行',
+          badgeCls: activePr ? 'ok' : '',
+          desc: '自動推送目前分支至遠端，並建立 Head → Base Pull Request。',
+          bodyHtml: [
+            '<div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">',
+              `<select id="gwQpHead" class="azu-input mono" style="width:auto;min-width:96px;padding:4px 6px;font-size:11.5px;">${branchOptsHtml(initHead)}</select>`,
+              '<span style="color:var(--muted);font-size:12px;">→</span>',
+              `<select id="gwQpBase" class="azu-input mono" style="width:auto;min-width:96px;padding:4px 6px;font-size:11.5px;">${branchOptsHtml(initBase)}</select>`,
+              '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;"><input id="gwQpFill" type="checkbox" checked /><span>帶入說明</span></label>',
+              '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;"><input id="gwQpDraft" type="checkbox" /><span>Draft</span></label>',
+            '</div>',
+            `<input id="gwQpTitle" class="azu-input" placeholder="PR 標題（勾選帶入說明時可留空）" value="${esc(initPrTitle)}" />`,
+            '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
+              '<button type="button" id="gwQpStep2Btn" class="azu-btn small primary">Push 並建立 PR</button>',
+            '</div>',
+          ].join(''),
+        },
+        {
+          id: '3',
+          label: 'CI 檢查 & 合併 PR',
+          title: 'CI 檢查與合併 PR',
+          state: activePr ? 'warn' : '',
+          badge: activePr ? '檢查中' : '等待 PR',
+          badgeCls: activePr ? 'warn' : '',
+          desc: '自動輪詢 GitHub Actions 建置/測試狀態，完成後可直接選擇方式合併 PR。',
+          bodyHtml: [
+            `<div id="gwQpPrInfo" class="azu-gh-cmd">${activePr ? esc(`#${activePr.number} ${activePr.title || ''} (${activePr.headRefName || ''} → ${activePr.baseRefName || ''})`) : '尚未建立或選定 PR'}</div>`,
+            '<div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">',
+              `<button type="button" id="gwQpRecheckBtn" class="azu-btn small"${activePr ? '' : ' disabled'}>重新整理檢查</button>`,
+              '<select id="gwQpMergeMethod" class="azu-input" style="width:auto;padding:4px 6px;font-size:11.5px;"><option value="merge">Merge</option><option value="squash">Squash</option><option value="rebase">Rebase</option></select>',
+              `<button type="button" id="gwQpMergeBtn" class="azu-btn small primary"${activePr ? '' : ' disabled'}>合併 PR</button>`,
+            '</div>',
+          ].join(''),
+        },
+        {
+          id: '4',
+          label: '同步本機 main',
+          title: '同步本機目標分支（選用）',
+          state: '',
+          badge: '選用',
+          badgeCls: '',
+          desc: '合併完成後可一鍵切換回目標分支並執行 git pull --ff-only 同步最新進度。',
+          bodyHtml: [
+            '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
+              '<button type="button" id="gwQpSyncBtn" class="azu-btn small">切換分支並 Pull</button>',
+            '</div>',
+          ].join(''),
+        },
+      ],
+      onClose: () => {
+        if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+        if (didMutate) {
+          inspectRepo();
+          loadGithubOverview();
+        }
+      },
+      onMount: (ctrl) => {
+        const q = (sel) => ctrl.q(sel);
+        let step1Done = isCleanInit;
+
+        const stopPoll = () => {
+          if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+        };
+
+        const updateSyncLabel = () => {
+          const base = (q('#gwQpBase') && q('#gwQpBase').value) || initBase || 'main';
+          if (q('#gwQpSyncBtn')) q('#gwQpSyncBtn').title = base;
+        };
+        if (q('#gwQpBase')) q('#gwQpBase').addEventListener('change', updateSyncLabel);
+
+        const pollPrChecks = async (once) => {
+          stopPoll();
+          if (!activePr || !activePr.number || ctrl.isClosed()) return;
+          try {
+            const res = await api('/api/git-wb/gh-item-detail', { target_dir: tgt, kind: 'pr', ref: String(activePr.number), include_log: false });
+            if (ctrl.isClosed()) return;
+            const d = res.detail || {};
+            const checks = Array.isArray(d.statusCheckRollup) ? d.statusCheckRollup : [];
+            const sum = summarizePrChecks(checks);
+            if (!sum) {
+              ctrl.setStepState('3', '', '無 CI 檢查', '');
+              ctrl.setTermState('就緒', '');
+              return;
+            }
+            const sig = checks.map(c => `${c.name || c.context || ''}:${c.status || c.state || ''}:${c.conclusion || ''}`).join('|');
+            if (sig !== lastCheckSig) {
+              lastCheckSig = sig;
+              ctrl.appendLog([['[CI] PR #' + activePr.number, sum.label].join(' · ')].concat(
+                checks.map(c => {
+                  const info = classifyPrCheck(c);
+                  return `  - [${info.label}] ${c.name || c.context || 'check'}`;
+                })
+              ));
+            }
+            if (sum.cls === 'ok') {
+              ctrl.setStepState('3', 'ok', sum.label, 'ok');
+              ctrl.setTermState('CI 通過', 'ok');
+            } else if (sum.cls === 'err') {
+              ctrl.setStepState('3', 'err', sum.label, 'err');
+              ctrl.setTermState('CI 失敗', 'err');
+            } else {
+              ctrl.setStepState('3', 'warn', sum.label, 'warn');
+              ctrl.setTermState('CI 檢查中…', 'warn');
+              if (!once && !ctrl.isClosed()) {
+                pollTimer = setTimeout(() => pollPrChecks(false), 4000);
+              }
+            }
+          } catch (err) {
+            if (!ctrl.isClosed()) {
+              ctrl.appendLog(['[CI]', '讀取檢查狀態失敗', err.message || err].join(' '));
+            }
+          }
+        };
+
+        const runStep1 = async () => {
+          if (step1Done) return true;
+          const msg = (q('#gwQpCommitMsg') && q('#gwQpCommitMsg').value.trim()) || '';
+          if (!msg) {
+            toast('請輸入 Commit 訊息', true);
+            if (q('#gwQpCommitMsg')) q('#gwQpCommitMsg').focus();
+            return false;
+          }
+          const btn = q('#gwQpStep1Btn');
+          if (btn) { btn.disabled = true; btn.classList.add('is-busy'); }
+          ctrl.setStepState('1', 'warn', '提交中…', 'warn');
+          ctrl.setTermState('執行中…', 'warn');
+          ctrl.appendLog([`$ git add -A && git commit -m ${JSON.stringify(msg)}`]);
+          try {
+            const res = await api('/api/git-wb/commit', { target_dir: tgt, message: msg, stage_all: true });
+            didMutate = true;
+            step1Done = true;
+            if (res && res.output) ctrl.appendLog(res.output);
+            ctrl.setStepState('1', 'ok', '已提交', 'ok');
+            ctrl.setTermState('完成', 'ok');
+            if ($('commitMsgInp')) { $('commitMsgInp').value = ''; syncCommitLen(); }
+            if (q('#gwQpCommitMsg')) q('#gwQpCommitMsg').disabled = true;
+            if (btn) btn.disabled = true;
+            return true;
+          } catch (err) {
+            ctrl.appendLog(['[ERROR]', err.message || 'Commit 失敗'].join(' '));
+            ctrl.setStepState('1', 'err', '失敗', 'err');
+            ctrl.setTermState('失敗', 'err');
+            toast(err.message || 'Commit 失敗', true);
+            if (btn) btn.disabled = false;
+            return false;
+          } finally {
+            if (btn) btn.classList.remove('is-busy');
+          }
+        };
+
+        const runStep2 = async () => {
+          const head = (q('#gwQpHead') && q('#gwQpHead').value.trim()) || '';
+          const base = (q('#gwQpBase') && q('#gwQpBase').value.trim()) || '';
+          const title = (q('#gwQpTitle') && q('#gwQpTitle').value.trim()) || '';
+          const fill = !!(q('#gwQpFill') && q('#gwQpFill').checked);
+          const draft = !!(q('#gwQpDraft') && q('#gwQpDraft').checked);
+          if (!title && !fill) { toast('請輸入 PR 標題', true); return false; }
+          if (head && base && head === base) { toast('來源分支與目標分支不可相同', true); return false; }
+
+          const btn = q('#gwQpStep2Btn');
+          if (btn) { btn.disabled = true; btn.classList.add('is-busy'); }
+          ctrl.setStepState('2', 'warn', '推送與建立中…', 'warn');
+          ctrl.setTermState('執行中…', 'warn');
+          try {
+            if (!head || head === curBranch) {
+              ctrl.appendLog(`$ git push origin ${curBranch || ''}`.trim());
+              const prPush = await api('/api/git-wb/push', { target_dir: tgt });
+              didMutate = true;
+              if (prPush && prPush.output) ctrl.appendLog(prPush.output);
+            }
+            const cmdParts = ['gh pr create'];
+            if (head) cmdParts.push('--head', head);
+            if (base) cmdParts.push('--base', base);
+            if (title) cmdParts.push('--title', JSON.stringify(title));
+            if (fill) cmdParts.push('--fill');
+            if (draft) cmdParts.push('--draft');
+            ctrl.appendLog(`$ ${cmdParts.join(' ')}`);
+
+            const res = await api('/api/git-wb/gh-pr-create', { target_dir: tgt, title, head, base, fill, draft });
+            didMutate = true;
+            const outText = String((res && res.output) || '').trim();
+            if (outText) ctrl.appendLog(outText);
+
+            let prNum = null;
+            const m = outText.match(/\/pull\/(\d+)/);
+            if (m) prNum = Number(m[1]);
+            if (!prNum) {
+              const ov = await api('/api/git-wb/gh-overview', { target_dir: tgt });
+              const found = ((ov && ov.prs) || []).find(p => p.headRefName === head && (!base || p.baseRefName === base));
+              if (found) activePr = found;
+            } else {
+              activePr = { number: prNum, title: title || head, headRefName: head, baseRefName: base };
+            }
+
+            ctrl.setStepState('2', 'ok', activePr ? ('#' + activePr.number) : '已建立 PR', 'ok');
+            ctrl.setOverallBadge(activePr ? ('PR #' + activePr.number) : 'PR 已建立', 'ok');
+            ctrl.setTermState('完成', 'ok');
+
+            if (activePr && q('#gwQpPrInfo')) {
+              q('#gwQpPrInfo').textContent = `#${activePr.number} ${activePr.title || ''} (${activePr.headRefName || head} → ${activePr.baseRefName || base})`;
+            }
+            if (q('#gwQpRecheckBtn')) q('#gwQpRecheckBtn').disabled = !activePr;
+            if (q('#gwQpMergeBtn')) q('#gwQpMergeBtn').disabled = !activePr;
+            if (activePr) {
+              lastCheckSig = '';
+              pollPrChecks(false);
+            }
+            return true;
+          } catch (err) {
+            ctrl.appendLog(['[ERROR]', err.message || 'Push / 建立 PR 失敗'].join(' '));
+            ctrl.setStepState('2', 'err', '失敗', 'err');
+            ctrl.setTermState('失敗', 'err');
+            toast(err.message || '建立 PR 失敗', true);
+            return false;
+          } finally {
+            if (btn) { btn.classList.remove('is-busy'); btn.disabled = false; }
+          }
+        };
+
+        if (q('#gwQpStep1Btn')) q('#gwQpStep1Btn').onclick = runStep1;
+        if (q('#gwQpStep2Btn')) q('#gwQpStep2Btn').onclick = runStep2;
+        if (q('#gwQpOneClickBtn')) {
+          q('#gwQpOneClickBtn').onclick = async () => {
+            const btn = q('#gwQpOneClickBtn');
+            btn.disabled = true; btn.classList.add('is-busy');
+            try {
+              const ok1 = await runStep1();
+              if (ok1) await runStep2();
+            } finally {
+              btn.classList.remove('is-busy'); btn.disabled = false;
+            }
+          };
+        }
+        if (q('#gwQpRecheckBtn')) q('#gwQpRecheckBtn').onclick = () => { lastCheckSig = ''; pollPrChecks(false); };
+        if (q('#gwQpMergeBtn')) {
+          q('#gwQpMergeBtn').onclick = async () => {
+            if (!activePr || !activePr.number) return;
+            const method = (q('#gwQpMergeMethod') && q('#gwQpMergeMethod').value) || 'merge';
+            const dirLabel = `${activePr.headRefName || ''} → ${activePr.baseRefName || ''}`;
+            const ok = await confirmDialog(['確定合併', 'PR #' + activePr.number, '(' + dirLabel + ', ' + method.toUpperCase() + ')', '？合併後將刪除遠端來源分支。'].join(' '), { title: '確認合併 Pull Request', confirmText: '合併 PR', danger: true, confirmKey: 'git_wb.merge_pr', allowDontAsk: true });
+            if (!ok) return;
+            stopPoll();
+            const btn = q('#gwQpMergeBtn');
+            btn.disabled = true; btn.classList.add('is-busy');
+            ctrl.setStepState('3', 'warn', '合併中…', 'warn');
+            ctrl.setTermState('合併中…', 'warn');
+            ctrl.appendLog(`$ gh pr merge #${activePr.number} --${method} --delete-branch`);
+            try {
+              const res = await api('/api/git-wb/gh-pr-merge', { target_dir: tgt, number: activePr.number, method });
+              didMutate = true;
+              if (res && res.output) ctrl.appendLog(res.output);
+              ctrl.appendLog(['PR #' + activePr.number, '已合併完成'].join(' '));
+              ctrl.setStepState('3', 'ok', '已合併', 'ok');
+              ctrl.setOverallBadge('已合併', 'ok');
+              ctrl.setTermState('合併成功', 'ok');
+              toast(['PR #' + activePr.number, '已合併完成'].join(' '));
+            } catch (err) {
+              ctrl.appendLog(['[ERROR]', err.message || '合併 PR 失敗'].join(' '));
+              ctrl.setStepState('3', 'err', '合併失敗', 'err');
+              ctrl.setTermState('失敗', 'err');
+              toast(err.message || '合併 PR 失敗', true);
+              btn.disabled = false;
+            } finally {
+              btn.classList.remove('is-busy');
+            }
+          };
+        }
+        if (q('#gwQpSyncBtn')) {
+          q('#gwQpSyncBtn').onclick = async () => {
+            const base = (q('#gwQpBase') && q('#gwQpBase').value) || initBase || 'main';
+            const btn = q('#gwQpSyncBtn');
+            btn.disabled = true; btn.classList.add('is-busy');
+            ctrl.setStepState('4', 'warn', '同步中…', 'warn');
+            ctrl.setTermState('同步中…', 'warn');
+            try {
+              ctrl.appendLog(`$ git checkout ${base}`);
+              const sw = await api('/api/git-wb/branch-switch', { target_dir: tgt, name: base });
+              didMutate = true;
+              if (sw && sw.output) ctrl.appendLog(sw.output);
+              ctrl.appendLog(`$ git pull --ff-only origin ${base}`);
+              const pl = await api('/api/git-wb/pull', { target_dir: tgt });
+              if (pl && pl.output) ctrl.appendLog(pl.output);
+              ctrl.setStepState('4', 'ok', '已同步', 'ok');
+              ctrl.setTermState('全部完成', 'ok');
+              toast([base, '已同步完成'].join(' '));
+            } catch (err) {
+              ctrl.appendLog(['[ERROR]', err.message || '同步失敗'].join(' '));
+              ctrl.setStepState('4', 'err', '失敗', 'err');
+              ctrl.setTermState('失敗', 'err');
+              toast(err.message || '同步失敗', true);
+            } finally {
+              btn.classList.remove('is-busy'); btn.disabled = false;
+            }
+          };
+        }
+        if (activePr) pollPrChecks(false);
+      },
+    });
+  }
+  if ($('ghQuickPrBtn')) $('ghQuickPrBtn').onclick = openQuickPrWizard;
   $('ghRelCreateBtn').onclick = async () => {
     const tag = $('ghRelTag').value.trim();
     if (!tag) { toast('請輸入 Release Tag', true); return; }
@@ -2553,9 +3099,7 @@
     btn.onclick = () => applyGhPanelView(ghFocusedView === btn.dataset.ghFocus ? 'all' : btn.dataset.ghFocus);
   });
   $('ghLogoutBtn').onclick = async () => {
-    const okGo = typeof window.azuConfirm === 'function'
-      ? await window.azuConfirm('確定要登出目前的 GitHub CLI 帳戶（github.com）嗎？', { title: '登出 GitHub CLI', danger: true })
-      : true;
+    const okGo = await confirmDialog('確定要登出目前的 GitHub CLI 帳戶（github.com）嗎？', { title: '登出 GitHub CLI', confirmText: '登出', cancelText: '取消', danger: true, confirmKey: 'git_wb.gh_logout', allowDontAsk: true });
     if (!okGo) return;
     try {
       const res = await api('/api/git-wb/gh-logout', { target_dir: $('targetDir').value.trim(), user: (state.ghStatus && state.ghStatus.user) || '' });
@@ -2710,8 +3254,8 @@
         const checks = Array.isArray(d.statusCheckRollup) ? d.statusCheckRollup : [];
         const checksHtml = checks.length
           ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">` + checks.map(c => {
-              const ok = String(c.conclusion || c.state || '').toUpperCase() === 'SUCCESS';
-              return `<span class="azu-pill ${ok ? 'ok' : 'warn'}" style="font-size:11px;">${esc(c.name || c.context || 'Check')} (${esc(c.conclusion || c.state || '')})</span>`;
+              const info = classifyPrCheck(c);
+              return `<span class="azu-pill ${info.cls}" style="font-size:11px;">${esc(info.name)} (${esc(info.label)})</span>`;
             }).join('') + `</div>`
           : '';
         body.innerHTML = [
@@ -2763,12 +3307,20 @@
     state.ruleRedoStack = [];
   }
 
-  function ruleUndo() {
+  function flushRuleRawSnap() {
     if (state.ruleRawSnapBase !== null && state.ruleRawSnapBase !== state.ruleDraftText) {
       pushRuleHistory(state.ruleRawSnapBase);
-      state.ruleRawSnapBase = null;
-      if (state.ruleRawSnapTimer) { clearTimeout(state.ruleRawSnapTimer); state.ruleRawSnapTimer = null; }
     }
+    state.ruleRawSnapBase = null;
+    if (state.ruleRawSnapTimer) { clearTimeout(state.ruleRawSnapTimer); state.ruleRawSnapTimer = null; }
+  }
+
+  function canRuleUndo() {
+    return state.ruleUndoStack.length > 0 || (state.ruleRawSnapBase !== null && state.ruleRawSnapBase !== state.ruleDraftText);
+  }
+
+  function ruleUndo() {
+    flushRuleRawSnap();
     if (!state.ruleUndoStack.length) return;
     const prev = state.ruleUndoStack.pop();
     state.ruleRedoStack.push(state.ruleDraftText);
@@ -2787,7 +3339,7 @@
   function updateRuleDirtyUi() {
     const dirty = isRuleDraftDirty();
     if ($('gwRtDirtyBadge')) $('gwRtDirtyBadge').style.display = dirty ? '' : 'none';
-    if ($('gwRtUndoBtn')) $('gwRtUndoBtn').disabled = !state.ruleUndoStack.length && !(state.ruleRawSnapBase !== null && state.ruleRawSnapBase !== state.ruleDraftText);
+    if ($('gwRtUndoBtn')) $('gwRtUndoBtn').disabled = !canRuleUndo();
     if ($('gwRtRedoBtn')) $('gwRtRedoBtn').disabled = !state.ruleRedoStack.length;
     if ($('gwRtRevertBtn')) $('gwRtRevertBtn').disabled = !dirty;
     if ($('gwRtSaveBtn')) $('gwRtSaveBtn').disabled = !dirty;
@@ -2806,6 +3358,7 @@
   }
 
   function setRuleEdMode(mode) {
+    flushRuleRawSnap();
     state.ruleTreeEdMode = mode;
     document.querySelectorAll('[data-gw-rt-ed]').forEach(b => b.classList.toggle('primary', b.dataset.gwRtEd === mode));
     if ($('gwRtBlocksView')) $('gwRtBlocksView').style.display = mode === 'blocks' ? '' : 'none';
@@ -2824,11 +3377,7 @@
 
   function applyDraftChange(nextText, immediate, skipHistory) {
     if (!skipHistory && nextText !== state.ruleDraftText) {
-      if (state.ruleRawSnapBase !== null && state.ruleRawSnapBase !== state.ruleDraftText) {
-        pushRuleHistory(state.ruleRawSnapBase);
-        state.ruleRawSnapBase = null;
-        if (state.ruleRawSnapTimer) { clearTimeout(state.ruleRawSnapTimer); state.ruleRawSnapTimer = null; }
-      }
+      flushRuleRawSnap();
       pushRuleHistory(state.ruleDraftText);
     }
     state.ruleDraftText = nextText;
@@ -3609,7 +4158,7 @@
     const inEditable = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable);
     if (inEditable) return;
     if (k === 'z' && !e.shiftKey) {
-      if (state.ruleUndoStack.length) { e.preventDefault(); ruleUndo(); }
+      if (canRuleUndo()) { e.preventDefault(); ruleUndo(); }
     } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
       if (state.ruleRedoStack.length) { e.preventDefault(); ruleRedo(); }
     }

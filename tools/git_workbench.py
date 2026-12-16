@@ -30,6 +30,8 @@ if str(REPO_ROOT) not in sys.path:
 from tools import release_bundle, tool_runtime  # noqa: E402
 
 _BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,120}$")
+_SECRET_NAME_RE = re.compile(r"^[A-Z_][A-Z0-9_]{0,127}$")
+_RELEASE_TAG_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _HASH_RE = re.compile(r"^[0-9a-fA-F]{6,40}$")
 _STASH_RE = re.compile(r"^stash@\{\d+\}$")
 _PROTECTED_BRANCHES = frozenset({"main", "master", "develop", "gh-pages"})
@@ -522,6 +524,23 @@ def git_push(target_dir: str | Path, remote: str = "origin") -> dict:
     return {"ok": True, "branch": branch, "output": (out or stderr).strip()}
 
 
+def git_pull(target_dir: str | Path, remote: str = "origin") -> dict:
+    """Fast-forward pull current branch from remote."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    st = _parse_status(root)
+    branch = st.get("branch") or ""
+    if not branch or branch == "-":
+        return {"ok": False, "error": "Cannot pull on detached HEAD"}
+    rem = str(remote or "origin").strip() or "origin"
+    args = ["pull", "--ff-only"] if st.get("upstream") else ["pull", "--ff-only", rem, branch]
+    rc, out, stderr = _run_git(root, args, timeout=60)
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or "git pull failed").strip()}
+    return {"ok": True, "branch": branch, "output": (out or stderr).strip()}
+
+
 _EXPLORER_SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv", "venv", ".azu-backups", ".pytest_cache", ".mypy_cache"}
 
 
@@ -699,18 +718,39 @@ def git_branch_switch(target_dir: str | Path, name: str, *, auto_stash: bool = F
     return {"ok": True, "branch": bname, "auto_stashed": stashed, "output": (out or stderr).strip()}
 
 
-def git_branch_merge(target_dir: str | Path, name: str) -> dict:
+def git_branch_merge(target_dir: str | Path, name: str, *, into_target: bool = False) -> dict:
     root, err = _resolve_git_root(target_dir)
     if root is None:
         return {"ok": False, "error": err}
     bname = str(name or "").strip()
     if not _BRANCH_RE.match(bname):
         return {"ok": False, "error": f"Invalid branch name: {bname}"}
-    rc, out, stderr = _run_git(root, ["merge", "--no-edit", bname], timeout=30)
+    if not into_target:
+        rc, out, stderr = _run_git(root, ["merge", "--no-edit", bname], timeout=30)
+        if rc != 0:
+            _run_git(root, ["merge", "--abort"])
+            return {"ok": False, "error": (stderr or out or "git merge failed (aborted cleanly)").strip()}
+        return {"ok": True, "branch": bname, "into_target": False, "output": (out or stderr).strip()}
+
+    st = _parse_status(root)
+    if not st.get("ok"):
+        return st
+    orig_branch = str(st.get("branch") or "").strip()
+    if not orig_branch or orig_branch == "HEAD" or orig_branch.startswith("("):
+        return {"ok": False, "error": "Cannot merge from detached HEAD into target branch"}
+    if orig_branch == bname:
+        return {"ok": False, "error": f"Already on branch {bname}"}
+    if st.get("files"):
+        return {"ok": False, "error": "Working tree has uncommitted changes; commit or stash before merging into another branch"}
+    rc_co, out_co, err_co = _run_git(root, ["checkout", bname], timeout=20)
+    if rc_co != 0:
+        return {"ok": False, "error": (err_co or out_co or f"Failed to checkout {bname}").strip()}
+    rc, out, stderr = _run_git(root, ["merge", "--no-edit", orig_branch], timeout=30)
     if rc != 0:
         _run_git(root, ["merge", "--abort"])
-        return {"ok": False, "error": (stderr or out or "git merge failed (aborted cleanly)").strip()}
-    return {"ok": True, "branch": bname, "output": (out or stderr).strip()}
+        _run_git(root, ["checkout", orig_branch], timeout=20)
+        return {"ok": False, "error": (stderr or out or "git merge failed (aborted and restored original branch)").strip()}
+    return {"ok": True, "branch": bname, "source": orig_branch, "target": bname, "into_target": True, "output": (out or stderr).strip()}
 
 
 def git_branch_delete_merged(target_dir: str | Path, names: list[str] | None = None) -> dict:
@@ -1089,7 +1129,7 @@ def gh_overview(target_dir: str | Path) -> dict:
     if not authenticated:
         return {"ok": True, "gh_available": True, "authenticated": False, "active_user": "", "accounts": [], "repo_url": repo_url, "auth_note": auth_text, "prs": [], "runs": [], "releases": [], "secrets": []}
     queries = {
-        "prs": ["pr", "list", "--limit", "15", "--json", "number,title,headRefName,baseRefName,isDraft,url"],
+        "prs": ["pr", "list", "--limit", "15", "--json", "number,title,headRefName,baseRefName,isDraft,url,statusCheckRollup"],
         "runs": ["run", "list", "--limit", "12", "--json", "databaseId,name,displayTitle,status,conclusion,headBranch,createdAt,url"],
         "releases": ["release", "list", "--limit", "10", "--json", "tagName,name,isDraft,publishedAt"],
         "secrets": ["secret", "list", "--json", "name,updatedAt"],
@@ -1134,14 +1174,37 @@ def gh_auth_switch(target_dir: str | Path, user: str) -> dict:
     return {"ok": True, "user": uname, "output": (out or stderr).strip()}
 
 
-def gh_pr_create(target_dir: str | Path, title: str, body: str = "", base: str = "", *, draft: bool = False) -> dict:
+def gh_pr_create(
+    target_dir: str | Path,
+    title: str,
+    body: str = "",
+    base: str = "",
+    *,
+    head: str = "",
+    draft: bool = False,
+    fill: bool = False,
+) -> dict:
     root, err = _resolve_git_root(target_dir)
     if root is None:
         return {"ok": False, "error": err}
     ttl = str(title or "").strip()
-    if not ttl:
+    if not ttl and not fill:
         return {"ok": False, "error": "PR title is required"}
-    cmd = ["pr", "create", "--title", ttl, "--body", str(body or "").strip()]
+    cmd = ["pr", "create"]
+    if ttl:
+        cmd.extend(["--title", ttl])
+    clean_body = str(body or "").strip()
+    if clean_body:
+        cmd.extend(["--body", clean_body])
+    elif fill:
+        cmd.append("--fill")
+    else:
+        cmd.extend(["--body", ""])
+    h = str(head or "").strip()
+    if h:
+        if not _BRANCH_RE.match(h):
+            return {"ok": False, "error": f"Invalid head branch: {head}"}
+        cmd.extend(["--head", h])
     b = str(base or "").strip()
     if b:
         if not _BRANCH_RE.match(b):
@@ -1153,6 +1216,19 @@ def gh_pr_create(target_dir: str | Path, title: str, body: str = "", base: str =
     if rc != 0:
         return {"ok": False, "error": (stderr or out or "gh pr create failed").strip()}
     return {"ok": True, "url": out.strip(), "output": (out or stderr).strip()}
+
+
+def gh_pr_close(target_dir: str | Path, number: str | int) -> dict:
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    num = str(number or "").strip()
+    if not num.isdigit():
+        return {"ok": False, "error": "Invalid PR number"}
+    rc, out, stderr = _run_gh(root, ["pr", "close", num], timeout=25)
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or "gh pr close failed").strip()}
+    return {"ok": True, "number": int(num), "output": (out or stderr).strip()}
 
 
 def gh_pr_merge(target_dir: str | Path, number: str | int, method: str = "merge") -> dict:
@@ -1174,13 +1250,26 @@ def gh_secret_set(target_dir: str | Path, name: str, value: str) -> dict:
     if root is None:
         return {"ok": False, "error": err}
     sname = str(name or "").strip()
-    if not re.match(r"^[A-Z_][A-Z0-9_]{0,127}$", sname):
+    if not _SECRET_NAME_RE.match(sname):
         return {"ok": False, "error": "Invalid secret name (use UPPER_SNAKE_CASE)"}
     if not str(value or ""):
         return {"ok": False, "error": "Secret value cannot be empty"}
     rc, out, stderr = _run_gh(root, ["secret", "set", sname], timeout=25, stdin_text=str(value))
     if rc != 0:
         return {"ok": False, "error": (stderr or out or "gh secret set failed").strip()}
+    return {"ok": True, "name": sname}
+
+
+def gh_secret_delete(target_dir: str | Path, name: str) -> dict:
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    sname = str(name or "").strip()
+    if not _SECRET_NAME_RE.match(sname):
+        return {"ok": False, "error": "Invalid secret name (use UPPER_SNAKE_CASE)"}
+    rc, out, stderr = _run_gh(root, ["secret", "delete", sname], timeout=25)
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or "gh secret delete failed").strip()}
     return {"ok": True, "name": sname}
 
 
@@ -1212,7 +1301,7 @@ def gh_create_draft_release(
     if root is None:
         return {"ok": False, "error": err}
     clean_tag = str(tag or "").strip()
-    if not clean_tag or not re.match(r"^[A-Za-z0-9._-]{1,64}$", clean_tag):
+    if not clean_tag or not _RELEASE_TAG_RE.match(clean_tag):
         return {"ok": False, "error": f"Invalid release tag: {tag}"}
     cmd = ["release", "create", clean_tag]
     attached: list[str] = []
@@ -1230,6 +1319,19 @@ def gh_create_draft_release(
     if rc != 0:
         return {"ok": False, "error": (stderr or out or "gh release create failed").strip()}
     return {"ok": True, "tag": clean_tag, "url": out.strip(), "files": attached}
+
+
+def gh_publish_release(target_dir: str | Path, tag: str) -> dict:
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    clean_tag = str(tag or "").strip()
+    if not clean_tag or not _RELEASE_TAG_RE.match(clean_tag):
+        return {"ok": False, "error": f"Invalid release tag: {tag}"}
+    rc, out, stderr = _run_gh(root, ["release", "edit", clean_tag, "--draft=false"], timeout=30)
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or "gh release edit failed").strip()}
+    return {"ok": True, "tag": clean_tag, "url": out.strip(), "output": (out or stderr).strip()}
 
 
 def git_init_repo(
@@ -1576,13 +1678,14 @@ def handle_git_workbench_post(handler, req_path: str, data: dict, *, default_roo
         "/api/git-wb/stash-action": lambda: git_stash_action(tgt, str(data.get("ref") or ""), str(data.get("action") or "")),
         "/api/git-wb/branch-create": lambda: git_branch_create(tgt, str(data.get("name") or ""), checkout=bool(data.get("checkout", True))),
         "/api/git-wb/branch-switch": lambda: git_branch_switch(tgt, str(data.get("name") or ""), auto_stash=bool(data.get("auto_stash", False))),
-        "/api/git-wb/branch-merge": lambda: git_branch_merge(tgt, str(data.get("name") or "")),
+        "/api/git-wb/branch-merge": lambda: git_branch_merge(tgt, str(data.get("name") or ""), into_target=bool(data.get("into_target", False))),
         "/api/git-wb/branch-clean-merged": lambda: git_branch_delete_merged(tgt, data.get("names")),
         "/api/git-wb/file-diff": lambda: git_working_file_diff(tgt, str(data.get("path") or "")),
         "/api/git-wb/apply-file-text": lambda: git_apply_file_text(tgt, str(data.get("path") or ""), str(data.get("content") if data.get("content") is not None else "")),
         "/api/git-wb/stage": lambda: git_stage_files(tgt, data.get("paths") if isinstance(data.get("paths"), list) else ([str(data.get("path"))] if data.get("path") else None), unstage=bool(data.get("unstage", False)), stage_all=bool(data.get("stage_all", False))),
         "/api/git-wb/commit": lambda: git_commit(tgt, str(data.get("message") or ""), stage_all=bool(data.get("stage_all", False)), amend=bool(data.get("amend", False))),
         "/api/git-wb/push": lambda: git_push(tgt, str(data.get("remote") or "origin")),
+        "/api/git-wb/pull": lambda: git_pull(tgt, str(data.get("remote") or "origin")),
         "/api/git-wb/repo-tree": lambda: git_list_repo_tree(tgt),
         "/api/git-wb/file-preview": lambda: git_read_file_preview(tgt, str(data.get("path") or "")),
         "/api/git-wb/commit-diff": lambda: git_commit_diff(tgt, str(data.get("hash") or "")),
@@ -1604,11 +1707,14 @@ def handle_git_workbench_post(handler, req_path: str, data: dict, *, default_roo
         "/api/git-wb/check-ignore": lambda: git_check_ignore(tgt, str(data.get("path") or "")),
         "/api/git-wb/gh-overview": lambda: gh_overview(tgt),
         "/api/git-wb/gh-auth-switch": lambda: gh_auth_switch(tgt, str(data.get("user") or "")),
-        "/api/git-wb/gh-pr-create": lambda: gh_pr_create(tgt, str(data.get("title") or ""), str(data.get("body") or ""), str(data.get("base") or ""), draft=bool(data.get("draft", False))),
+        "/api/git-wb/gh-pr-create": lambda: gh_pr_create(tgt, str(data.get("title") or ""), str(data.get("body") or ""), str(data.get("base") or ""), head=str(data.get("head") or ""), draft=bool(data.get("draft", False)), fill=bool(data.get("fill", False))),
         "/api/git-wb/gh-pr-merge": lambda: gh_pr_merge(tgt, data.get("number") or "", str(data.get("method") or "merge")),
+        "/api/git-wb/gh-pr-close": lambda: gh_pr_close(tgt, data.get("number") or ""),
         "/api/git-wb/gh-secret-set": lambda: gh_secret_set(tgt, str(data.get("name") or ""), str(data.get("value") or "")),
+        "/api/git-wb/gh-secret-delete": lambda: gh_secret_delete(tgt, str(data.get("name") or "")),
         "/api/git-wb/gh-rerun": lambda: gh_rerun_failed_run(tgt, str(data.get("run_id") or ""), failed_only=bool(data.get("failed_only", True))),
         "/api/git-wb/gh-draft-release": lambda: gh_create_draft_release(tgt, str(data.get("tag") or ""), str(data.get("title") or ""), str(data.get("notes") or ""), files=data.get("files") if isinstance(data.get("files"), list) else None),
+        "/api/git-wb/gh-release-publish": lambda: gh_publish_release(tgt, str(data.get("tag") or "")),
         "/api/git-wb/gh-status": lambda: tool_runtime.get_gh_status(tgt),
         "/api/git-wb/gh-install": lambda: gh_install_cli(tgt),
         "/api/git-wb/gh-launch-login": lambda: gh_launch_web_login(tgt),

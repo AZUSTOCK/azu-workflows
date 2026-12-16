@@ -3621,6 +3621,7 @@
     { key: 'git_wb.untrack_file', group: 'Git Workbench', label: 'Untrack file (git rm --cached)', desc: 'Ask before removing a tracked file from the Git index while keeping the local file.' },
     { key: 'git_wb.delete_local_tag', group: 'Git Workbench', label: 'Delete local tag', desc: 'Ask before deleting a local Git tag.' },
     { key: 'git_wb.merge_pr', group: 'Git Workbench', label: 'Merge pull request', desc: 'Ask before merging a Pull Request on GitHub.' },
+    { key: 'git_wb.close_pr', group: 'Git Workbench', label: 'Close pull request', desc: 'Ask before closing an open Pull Request on GitHub without merging.' },
     { key: 'git_wb.gh_logout', group: 'Git Workbench', label: 'Sign out GitHub CLI', desc: 'Ask before signing out of the active gh CLI account.' },
   ];
 
@@ -4996,12 +4997,13 @@
     const st = document.createElement('style');
     st.id = 'azuGhWizStyle';
     st.textContent = [
-      '#azuGhWizBackdrop .azu-modal{width:min(1220px,95vw);height:min(720px,90vh);max-height:90vh;}',
-      '.azu-gh-stepper{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--panel-2,rgba(15,23,42,.55));flex:0 0 auto;}',
+      '#azuGhWizBackdrop .azu-modal,.azu-stepper-backdrop .azu-modal{width:min(1220px,95vw);height:min(720px,90vh);max-height:90vh;}',
+      '.azu-gh-stepper{display:grid;grid-template-columns:repeat(var(--azu-step-cols,3),minmax(0,1fr));gap:8px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--panel-2,rgba(15,23,42,.55));flex:0 0 auto;}',
       '.azu-gh-step-pill{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(148,163,184,.05);font-size:12px;font-weight:600;color:var(--muted);transition:border-color .15s,background .15s,color .15s;}',
       '.azu-gh-step-pill .num{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;border:1px solid currentColor;flex:0 0 auto;}',
       '.azu-gh-step-pill.ok{border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.12);color:var(--ok,#10b981);}',
       '.azu-gh-step-pill.warn{border-color:rgba(245,158,11,.5);background:rgba(245,158,11,.12);color:var(--warn,#f59e0b);}',
+      '.azu-gh-step-pill.err{border-color:rgba(239,68,68,.5);background:rgba(239,68,68,.12);color:var(--err,#f87171);}',
       '.azu-gh-split{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:var(--gh-wiz-left,440px) 10px minmax(0,1fr);gap:0;padding:12px 16px;overflow:hidden;}',
       '.azu-gh-left{display:flex;flex-direction:column;gap:10px;overflow:auto;padding-right:2px;}',
       '.azu-gh-card{padding:11px 13px;border-radius:10px;border:1px solid var(--border);background:rgba(148,163,184,.04);display:flex;flex-direction:column;gap:7px;}',
@@ -5014,7 +5016,7 @@
       '.azu-gh-device-bar{display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 12px;background:rgba(245,158,11,.14);border-bottom:1px solid rgba(245,158,11,.4);}',
       '.azu-gh-device-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:16px;font-weight:800;letter-spacing:1.5px;color:var(--warn,#fbbf24);}',
       '.azu-gh-term-pre{flex:1 1 auto;min-height:0;margin:0;padding:12px;overflow:auto;color:#cbd5e1;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;}',
-      '@media (max-width:780px){.azu-gh-stepper{grid-template-columns:1fr;}.azu-gh-split{grid-template-columns:1fr;gap:10px;overflow:auto;}.azu-gh-split>.azu-splitter{display:none;}#azuGhWizBackdrop .azu-modal{height:auto;max-height:92vh;}.azu-gh-right{min-height:220px;}}',
+      '@media (max-width:780px){.azu-gh-stepper{grid-template-columns:1fr;}.azu-gh-split{grid-template-columns:1fr;gap:10px;overflow:auto;}.azu-gh-split>.azu-splitter{display:none;}#azuGhWizBackdrop .azu-modal,.azu-stepper-backdrop .azu-modal{height:auto;max-height:92vh;}.azu-gh-right{min-height:220px;}}',
     ].join('');
     document.head.appendChild(st);
   }
@@ -5375,7 +5377,7 @@
       q('azuGhLogoutBtn').onclick = async () => {
         if (isRunning) return;
         const okGo = typeof global.azuConfirm === 'function'
-          ? await global.azuConfirm(_ghTr('Sign out from GitHub CLI (github.com)?'), { title: _ghTr('Sign Out'), danger: true })
+          ? await global.azuConfirm(_ghTr('Sign out from GitHub CLI (github.com)?'), { title: _ghTr('Sign Out'), danger: true, confirmKey: 'git_wb.gh_logout', allowDontAsk: true })
           : true;
         if (!okGo) return;
         setTermState(_ghTr('Running...'), 'warn');
@@ -5417,6 +5419,170 @@
     refreshStatus();
   }
   global.azuOpenGhSetupModal = azuOpenGhSetupModal;
+
+  function azuOpenStepperModal(opts) {
+    _ensureGhWizardCss();
+    const cfg = Object.assign({
+      id: 'azuStepperBackdrop',
+      title: 'Workflow Wizard',
+      icon: 'gitBranch',
+      overallBadge: { text: _ghTr('Ready'), cls: '' },
+      headerActionsHtml: '',
+      steps: [],
+      splitKey: 'azu_stepper_left',
+      termTitle: _ghTr('Live Terminal Output'),
+      initialLog: '',
+      footHint: '',
+      doneText: _ghTr('Apply & Close'),
+      onMount: null,
+      onClose: null,
+    }, opts || {});
+
+    const oldBd = document.getElementById(cfg.id);
+    if (oldBd && oldBd.parentNode) oldBd.parentNode.removeChild(oldBd);
+
+    const steps = Array.isArray(cfg.steps) ? cfg.steps : [];
+    const escHtml = (s) => String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    const bd = document.createElement('div');
+    bd.id = cfg.id;
+    bd.className = 'azu-modal-backdrop azu-stepper-backdrop';
+    bd.setAttribute('role', 'dialog');
+    bd.setAttribute('aria-modal', 'true');
+
+    const stepperHtml = steps.map((st, idx) => {
+      const cls = st.state ? (' ' + escHtml(st.state)) : '';
+      return '<div class="azu-gh-step-pill' + cls + '" data-stepper-pill="' + escHtml(st.id || (idx + 1)) + '">'
+        + '<span class="num">' + (idx + 1) + '</span><span>' + escHtml(st.label || '') + '</span></div>';
+    }).join('');
+
+    const cardsHtml = steps.map((st, idx) => {
+      const sid = escHtml(st.id || (idx + 1));
+      const bCls = st.badgeCls ? (' ' + escHtml(st.badgeCls)) : '';
+      return '<div class="azu-gh-card" data-stepper-card="' + sid + '">'
+        + '<div class="azu-gh-card-hd">'
+          + '<span>' + (idx + 1) + '. ' + escHtml(st.title || st.label || '') + '</span>'
+          + '<span class="azu-pill' + bCls + '" data-stepper-badge="' + sid + '">' + escHtml(st.badge || '') + '</span>'
+        + '</div>'
+        + (st.desc ? '<div class="azu-gh-card-desc">' + escHtml(st.desc) + '</div>' : '')
+        + (st.bodyHtml || '')
+      + '</div>';
+    }).join('');
+
+    const ob = cfg.overallBadge || {};
+    bd.innerHTML = [
+      '<div class="azu-modal">',
+        '<div class="azu-modal-head">',
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">',
+            '<span data-svg="' + escHtml(cfg.icon || 'gitBranch') + '"></span>',
+            '<strong style="font-size:14.5px;">' + escHtml(cfg.title) + '</strong>',
+            '<span data-stepper-overall class="azu-pill' + (ob.cls ? (' ' + escHtml(ob.cls)) : '') + '">' + escHtml(ob.text || '') + '</span>',
+          '</div>',
+          '<div class="azu-row" style="gap:6px;">',
+            cfg.headerActionsHtml || '',
+            '<button type="button" data-stepper-close class="azu-btn small" aria-label="Close"><span data-svg="x"></span></button>',
+          '</div>',
+        '</div>',
+        '<div class="azu-gh-stepper" style="--azu-step-cols:' + Math.max(1, steps.length) + ';">',
+          stepperHtml,
+        '</div>',
+        '<div class="azu-gh-split">',
+          '<div class="azu-gh-left">',
+            cardsHtml,
+          '</div>',
+          '<div class="azu-splitter" data-split-key="' + escHtml(cfg.splitKey) + '" data-split-var="--gh-wiz-left" data-split-min="300" data-split-other-min="320" data-tooltip="Drag to resize panels (double-click to reset)"></div>',
+          '<div class="azu-gh-right">',
+            '<div class="azu-gh-term-hd">',
+              '<div style="display:flex;align-items:center;gap:8px;">',
+                '<span>' + escHtml(cfg.termTitle) + '</span>',
+                '<span data-stepper-term-state class="azu-pill">' + escHtml(_ghTr('Idle')) + '</span>',
+              '</div>',
+              '<button type="button" data-stepper-term-clear class="azu-btn small">' + escHtml(_ghTr('Clear')) + '</button>',
+            '</div>',
+            '<pre data-stepper-term-out class="azu-gh-term-pre"></pre>',
+          '</div>',
+        '</div>',
+        '<div class="azu-modal-foot" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid var(--border);">',
+          '<span data-stepper-foot-hint style="font-size:12px;color:var(--muted);">' + escHtml(cfg.footHint || '') + '</span>',
+          '<button type="button" data-stepper-done class="azu-btn small primary">' + escHtml(cfg.doneText) + '</button>',
+        '</div>',
+      '</div>',
+    ].join('');
+
+    document.body.appendChild(bd);
+    if (typeof global.azuHydrateSvgs === 'function') global.azuHydrateSvgs(bd);
+    if (typeof global.azuApplyI18n === 'function') global.azuApplyI18n(bd);
+    if (typeof global.azuInitSplitters === 'function') global.azuInitSplitters();
+
+    const termOut = bd.querySelector('[data-stepper-term-out]');
+    const termStateEl = bd.querySelector('[data-stepper-term-state]');
+    const overallEl = bd.querySelector('[data-stepper-overall]');
+    const footHintEl = bd.querySelector('[data-stepper-foot-hint]');
+    if (cfg.initialLog) termOut.textContent = String(cfg.initialLog);
+
+    let closed = false;
+    const onEscKey = (e) => {
+      if (e.key === 'Escape' && !closed) close();
+    };
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      bd.classList.remove('open');
+      document.removeEventListener('keydown', onEscKey);
+      if (typeof cfg.onClose === 'function') {
+        try { cfg.onClose(); } catch (_) {}
+      }
+      if (bd.parentNode) bd.parentNode.removeChild(bd);
+    };
+
+    bd.querySelector('[data-stepper-close]').onclick = close;
+    bd.querySelector('[data-stepper-done]').onclick = close;
+    bd.querySelector('[data-stepper-term-clear]').onclick = () => { termOut.textContent = ''; };
+    bd.addEventListener('click', (e) => { if (e.target === bd) close(); });
+
+    const ctrl = {
+      backdrop: bd,
+      isClosed: () => closed,
+      q: (sel) => bd.querySelector(sel),
+      setStepState: (stepId, state, badgeText, badgeCls) => {
+        const pill = bd.querySelector('[data-stepper-pill="' + stepId + '"]');
+        if (pill) pill.className = 'azu-gh-step-pill' + (state ? (' ' + state) : '');
+        const badge = bd.querySelector('[data-stepper-badge="' + stepId + '"]');
+        if (badge) {
+          if (badgeText != null) badge.textContent = String(badgeText);
+          if (badgeCls != null) badge.className = 'azu-pill' + (badgeCls ? (' ' + badgeCls) : '');
+        }
+      },
+      setOverallBadge: (text, cls) => {
+        if (!overallEl) return;
+        overallEl.textContent = String(text || '');
+        overallEl.className = 'azu-pill' + (cls ? (' ' + cls) : '');
+      },
+      setTermState: (text, cls) => {
+        if (!termStateEl) return;
+        termStateEl.textContent = String(text || '');
+        termStateEl.className = 'azu-pill' + (cls ? (' ' + cls) : '');
+      },
+      appendLog: (lines) => {
+        if (!termOut) return;
+        const arr = Array.isArray(lines) ? lines : [String(lines == null ? '' : lines)];
+        const cleaned = arr.filter((x) => x !== '');
+        if (!cleaned.length) return;
+        termOut.textContent += (termOut.textContent ? '\n' : '') + cleaned.join('\n');
+        termOut.scrollTop = termOut.scrollHeight;
+      },
+      clearLog: () => { if (termOut) termOut.textContent = ''; },
+      setFootHint: (text) => { if (footHintEl) footHintEl.textContent = String(text || ''); },
+      close,
+    };
+
+    bd.classList.add('open');
+    document.addEventListener('keydown', onEscKey);
+    if (typeof cfg.onMount === 'function') cfg.onMount(ctrl);
+    return ctrl;
+  }
+  global.azuOpenStepperModal = azuOpenStepperModal;
   global.azuGetConfirmPrefs = azuGetConfirmPrefs;
   global.azuSetConfirmSuppressed = azuSetConfirmSuppressed;
   global.azuResetConfirmPrefs = azuResetConfirmPrefs;
