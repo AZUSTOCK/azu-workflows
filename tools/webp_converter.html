@@ -32,7 +32,7 @@
   <div id="pilWarn" class="azu-warn-banner">目前 Python 環境尚未安裝 Pillow，僅可掃描清單；請執行 pip install Pillow 後再進行轉檔。</div>
 
   <div class="azu-card">
-    <div class="azu-row">
+    <div class="azu-row azu-sticky-bar">
       <select id="repoSelect" class="azu-input" style="width:auto;max-width:200px;display:none;" aria-label="快速切換已追蹤專案"></select>
       <input id="targetDir" class="azu-input" style="flex:1;min-width:240px;" placeholder="輸入要掃描的圖片資料夾路徑…" />
       <button type="button" id="browseDirBtn" class="azu-btn small" style="white-space:nowrap;display:inline-flex;align-items:center;gap:5px;"><span data-svg="folder"></span><span>選擇資料夾…</span></button>
@@ -74,7 +74,7 @@
     </details>
     <div class="azu-row" style="justify-content:space-between;align-items:center;margin-top:8px;">
       <div id="statsRow" class="azu-stats" style="margin-top:0;flex:1;"></div>
-      <button type="button" class="azu-btn small" id="tblExpandBtn" style="white-space:nowrap;">完全展開</button>
+      <button type="button" class="azu-btn small" id="tblExpandBtn" style="white-space:nowrap;">展開</button>
     </div>
     <div class="azu-table-wrap" id="resultTblWrap">
       <table class="azu-table vmid">
@@ -106,7 +106,7 @@
   let _lastRoot = '';
 
   const _sort = { key: '', dir: 'asc' };
-  function fmtBytes(n) { const v = Number(n || 0); return v ? window.azuFmtSize(v) : '—'; }
+  function fmtBytes(n) { return window.azuFmtSize ? window.azuFmtSize(n) : String(n ?? 0); }
   function updateOptsSummary() {
     const el = $('webpOptsSummary');
     if (!el) return;
@@ -311,7 +311,7 @@
       window.azuBindTableSort(document.querySelector('.azu-table-wrap table'), _sort, () => renderTable());
     }
     if (window.azuBindExpandToggle) {
-      window.azuBindExpandToggle({ btn: 'tblExpandBtn', target: 'resultTblWrap', labelExpand: '完全展開', labelCollapse: '收合高度' });
+      window.azuBindExpandToggle({ btn: 'tblExpandBtn', target: 'resultTblWrap' });
     }
     if (window.azuHydrateSvgs) window.azuHydrateSvgs();
     if (window.azuApplyI18n) window.azuApplyI18n();

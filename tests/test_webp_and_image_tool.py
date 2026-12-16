@@ -9,6 +9,7 @@ import re
 import sys
 import tempfile
 import unittest
+from tools.tool_runtime import read_html_bundle as _read_html_bundle
 
 WF_ROOT = Path(__file__).resolve().parent.parent
 TOOLS_DIR = WF_ROOT / "tools"

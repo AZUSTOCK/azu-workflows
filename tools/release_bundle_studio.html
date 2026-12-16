@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="azu-base-ui" content="1">
+<title>發版壓縮包工作台 — Azu Workflows</title>
+<style>
+  .rb-grid { display: grid; grid-template-columns: var(--split-left, 48%) 10px minmax(0, 1fr); gap: 0; align-items: stretch; }
+    @media (max-width: 920px) { .rb-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; } .rb-grid > .azu-splitter { display: none; } }
+  .rb-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
+  .rb-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .rb-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+  .rb-field label { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .rb-preset { font-size: 11.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface, var(--panel)); color: var(--text); cursor: pointer; }
+  .rb-preset.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.14); color: var(--accent); }
+  .rb-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .rb-tab { padding: 5px 12px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; font-size: 12.5px; }
+  .rb-tab.active { background: var(--accent); color: #06121f; border-color: var(--accent); font-weight: 600; }
+  .rb-list { max-height: 300px; overflow: auto; font-family: var(--font-mono); font-size: 12px; line-height: 1.55; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+  .rb-table-wrap { overflow-x: auto; }
+  .rb-table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 420px; }
+  .rb-table th, .rb-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  .rb-table th { color: var(--muted); font-weight: 600; }
+  .rb-mono { font-family: var(--font-mono); font-size: 12px; word-break: break-all; }
+  .rb-result { margin-top: 12px; padding: 12px; border-radius: 10px; border: 1px solid var(--accent); background: rgba(56, 189, 248, 0.08); }
+  .rb-muted { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="azu-page">
+  <div class="azu-card">
+    <div class="azu-row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div>
+        <h1 style="margin:0;font-size:18px;display:flex;align-items:center;gap:8px;"><span data-svg="download"></span><span>發版壓縮包工作台</span></h1>
+      </div>
+      <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
+        <button type="button" class="azu-btn small" id="openGuideBtn" data-guide-tool="release-bundle"><span data-svg="book"></span><span>使用指南</span></button>
+        <button type="button" class="azu-btn small" id="btnSaveCfg"><span data-svg="save"></span><span>儲存 .release_bundle.json</span></button>
+        <button type="button" class="azu-btn primary small" id="btnBuild"><span data-svg="download"></span><span>建立發版壓縮包</span></button>
+      </div>
+    </div>
+
+    <div class="rb-row" style="margin-top:12px;">
+      <select id="repoSel" style="min-width:180px;"></select>
+      <input id="targetInput" type="text" placeholder="目標專案路徑" style="flex:1;min-width:220px;">
+      <button type="button" class="azu-btn small" id="btnLoadDisk"><span data-svg="refresh"></span><span>讀取設定並預覽</span></button>
+      <button type="button" class="azu-btn small" id="btnPreview"><span data-svg="search"></span><span>套用表單預覽</span></button>
+    </div>
+  </div>
+
+  <div class="rb-stats">
+    <div class="azu-stat"><b id="stInc">-</b><span>收錄檔案</span></div>
+    <div class="azu-stat"><b id="stExc">-</b><span>排除檔案</span></div>
+    <div class="azu-stat"><b id="stSize">-</b><span>原始總大小</span></div>
+    <div class="azu-stat"><b id="stZip" style="font-size:13px;word-break:break-all;">-</b><span>產出檔名</span></div>
+  </div>
+
+  <div class="rb-grid">
+    <div class="azu-card">
+      <h2 style="margin:0 0 10px;font-size:15px;">打包規則與輸出選項</h2>
+      <div class="rb-row">
+        <div class="rb-field" style="flex:1;min-width:160px;">
+          <label for="zipNameInput">壓縮檔名模板</label>
+          <input id="zipNameInput" type="text" value="{repo}-{tag}.zip">
+        </div>
+        <div class="rb-field" style="width:130px;">
+          <label for="versionTagInput">版本標籤</label>
+          <input id="versionTagInput" type="text" value="v1.0.0" placeholder="v1.0.0">
+        </div>
+        <div class="rb-field" style="width:130px;">
+          <label for="outDirInput">輸出資料夾</label>
+          <input id="outDirInput" type="text" value="dist">
+        </div>
+      </div>
+
+      <div class="rb-row" style="margin-bottom:10px;">
+        <label class="rb-row" style="font-size:12.5px;cursor:pointer;"><input id="chkWrapRoot" type="checkbox" checked> 包一層同名根目錄</label>
+        <label class="rb-row" style="font-size:12.5px;cursor:pointer;"><input id="chkSha256" type="checkbox" checked> 產生 SHA256SUMS.txt</label>
+        <label class="rb-row" style="font-size:12.5px;cursor:pointer;"><input id="chkVerJson" type="checkbox"> 寫入 version.json</label>
+        <label class="rb-row" style="font-size:12.5px;cursor:pointer;"><input id="chkMergeSha" type="checkbox"> 合併同目錄所有 ZIP 至 SHA256SUMS.txt</label>
+      </div>
+
+      <div class="rb-field">
+        <label>打包變體預設</label>
+        <div class="rb-row" id="profileBar">
+          <button type="button" class="rb-preset" data-profile="full">完整版</button>
+          <button type="button" class="rb-preset" data-profile="slim">精簡版（排除 tests/ 與 guides/）</button>
+        </div>
+      </div>
+
+      <div class="rb-field">
+        <label>快速排除預設</label>
+        <div class="rb-row" id="presetBar">
+          <button type="button" class="rb-preset" data-pat="tests/">tests/</button>
+          <button type="button" class="rb-preset" data-pat=".github/">.github/</button>
+          <button type="button" class="rb-preset" data-pat="docs/">docs/</button>
+          <button type="button" class="rb-preset" data-pat="dist/">dist/</button>
+          <button type="button" class="rb-preset" data-pat="*.map">*.map</button>
+          <button type="button" class="rb-preset" data-pat="*.log">*.log</button>
+        </div>
+      </div>
+
+      <div class="rb-field">
+        <label for="includeInput">收錄規則（每行一條，留空代表全部檔案）</label>
+        <textarea id="includeInput" rows="3" placeholder="留空表示收錄全部檔案"></textarea>
+      </div>
+
+      <div class="rb-field" style="margin-bottom:0;">
+        <label for="excludeInput">排除規則（每行一條）</label>
+        <textarea id="excludeInput" rows="5" placeholder="tests/&#10;.github/&#10;dist/"></textarea>
+      </div>
+
+      <div id="buildResultBox" class="rb-result" style="display:none;"></div>
+    </div>
+
+    <div class="azu-splitter" data-split-key="rb-main" data-split-min="300" data-split-max="680" data-split-other-min="300" title="拖曳調整欄寬（雙擊重設）"></div>
+    <div class="azu-card">
+      <h2 style="margin:0 0 10px;font-size:15px;">體積分析與檔案預覽</h2>
+      <div class="rb-tabs">
+        <button type="button" class="rb-tab active" data-tab="folders">資料夾體積</button>
+        <button type="button" class="rb-tab" data-tab="largest">最大檔案</button>
+        <button type="button" class="rb-tab" data-tab="included">收錄清單</button>
+        <button type="button" class="rb-tab" data-tab="excluded">排除清單</button>
+      </div>
+      <div id="tabFolders" class="rb-table-wrap"></div>
+      <div id="tabLargest" class="rb-table-wrap" style="display:none;"></div>
+      <div id="tabIncluded" style="display:none;">
+        <input id="filterInc" type="text" placeholder="篩選收錄檔案路徑..." style="width:100%;margin-bottom:8px;">
+        <div id="listInc" class="rb-list"></div>
+      </div>
+      <div id="tabExcluded" style="display:none;">
+        <input id="filterExc" type="text" placeholder="篩選排除檔案路徑..." style="width:100%;margin-bottom:8px;">
+        <div id="listExc" class="rb-list"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = window.azuEsc || ((s) => String(s ?? ''));
+  let lastPreview = null;
+  let lastBuild = null;
+
+  const fmtBytes = (n) => (window.azuFmtSize ? window.azuFmtSize(Number(n || 0)) : String(n || 0) + ' B');
+
+  function parseLines(text) {
+    return String(text || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  }
+
+  function readFormConfig() {
+    return {
+      zip_name: ($('zipNameInput').value || '{repo}-{tag}.zip').trim(),
+      wrap_root_dir: $('chkWrapRoot').checked,
+      sha256: $('chkSha256').checked,
+      version_json: $('chkVerJson').checked,
+      include_paths: parseLines($('includeInput').value),
+      exclude_globs: parseLines($('excludeInput').value),
+    };
+  }
+
+  function applyConfigToForm(cfg) {
+    if (!cfg) return;
+    $('zipNameInput').value = cfg.zip_name || '{repo}-{tag}.zip';
+    $('chkWrapRoot').checked = cfg.wrap_root_dir !== false;
+    $('chkSha256').checked = cfg.sha256 !== false;
+    $('chkVerJson').checked = !!cfg.version_json;
+    $('includeInput').value = (cfg.include_paths || []).join('\n');
+    $('excludeInput').value = (cfg.exclude_globs || []).join('\n');
+    syncPresetChips();
+  }
+
+  function syncPresetChips() {
+    const ex = new Set(parseLines($('excludeInput').value));
+    document.querySelectorAll('#presetBar .rb-preset').forEach(btn => {
+      btn.classList.toggle('active', ex.has(btn.dataset.pat));
+    });
+  }
+
+  function renderFileList(elId, files, filterVal) {
+    const q = String(filterVal || '').trim().toLowerCase();
+    const list = (files || []).filter(p => !q || p.toLowerCase().includes(q));
+    $(elId).innerHTML = list.length
+      ? list.map(p => `<div>${esc(p)}</div>`).join('')
+      : '<div class="rb-muted">沒有符合條件的檔案。</div>';
+  }
+
+  function renderPreview(data) {
+    lastPreview = data;
+    $('stInc').textContent = String(data.included_count ?? 0);
+    $('stExc').textContent = String(data.excluded_count ?? 0);
+    const rawBytes = Number(data.total_bytes || 0);
+    const stSizeEl = $('stSize');
+    stSizeEl.textContent = fmtBytes(rawBytes);
+    if (rawBytes >= 100 * 1024 * 1024) {
+      stSizeEl.style.color = 'var(--err)';
+      stSizeEl.title = '原始大小超過 100 MB，建議排除大型素材再打包';
+    } else if (rawBytes >= 25 * 1024 * 1024) {
+      stSizeEl.style.color = 'var(--warn)';
+      stSizeEl.title = '原始大小超過 25 MB，請確認是否有未排除的暫存或媒體檔';
+    } else {
+      stSizeEl.style.color = 'var(--ok)';
+      stSizeEl.title = '大小適中';
+    }
+    $('stZip').textContent = data.zip_name || '-';
+
+    const total = Math.max(1, Number(data.total_bytes || 0));
+    const fRows = (data.folder_breakdown || []).map(row => {
+      const pct = ((row.bytes / total) * 100).toFixed(1) + '%';
+      return `<tr><td class="rb-mono">${esc(row.folder)}</td><td>${row.files}</td><td>${fmtBytes(row.bytes)}</td><td>${pct}</td></tr>`;
+    }).join('');
+    $('tabFolders').innerHTML = fRows
+      ? `<table class="rb-table"><thead><tr><th>資料夾</th><th>檔案數</th><th>大小</th><th>佔比</th></tr></thead><tbody>${fRows}</tbody></table>`
+      : '<p class="rb-muted">尚無可分析的收錄檔案。</p>';
+
+    const lRows = (data.largest_files || []).map(row =>
+      `<tr><td class="rb-mono">${esc(row.path)}</td><td>${fmtBytes(row.bytes)}</td></tr>`
+    ).join('');
+    $('tabLargest').innerHTML = lRows
+      ? `<table class="rb-table"><thead><tr><th>檔案路徑</th><th>大小</th></tr></thead><tbody>${lRows}</tbody></table>`
+      : '<p class="rb-muted">尚無資料。</p>';
+
+    renderFileList('listInc', data.included_sample, $('filterInc').value);
+    renderFileList('listExc', data.excluded_sample, $('filterExc').value);
+  }
+
+  async function runPreview(useFormConfig) {
+    const target_dir = $('targetInput').value.trim();
+    if (!target_dir) return;
+    const payload = { target_dir, version_tag: $('versionTagInput').value.trim() };
+    if (useFormConfig) payload.config = readFormConfig();
+    try {
+      const res = await window.azuApiJson('/api/release-bundle/preview', payload);
+      if (!useFormConfig) applyConfigToForm(res.config);
+      renderPreview(res);
+    } catch (err) {
+      window.azuToast(err.message || '預覽失敗', true);
+    }
+  }
+
+  async function saveConfig() {
+    const target_dir = $('targetInput').value.trim();
+    if (!target_dir) return;
+    try {
+      await window.azuApiJson('/api/release-bundle/save-config', { target_dir, config: readFormConfig() });
+      window.azuToast('已儲存 .release_bundle.json');
+    } catch (err) {
+      window.azuToast(err.message || '儲存失敗', true);
+    }
+  }
+
+  async function buildBundle() {
+    const target_dir = $('targetInput').value.trim();
+    if (!target_dir) return;
+    try {
+      const res = await window.azuApiJson('/api/release-bundle/build', {
+        target_dir,
+        config: readFormConfig(),
+        version_tag: $('versionTagInput').value.trim(),
+        out_dir: $('outDirInput').value.trim() || 'dist',
+        merge_sha256: $('chkMergeSha').checked,
+      });
+      lastBuild = res;
+      const box = $('buildResultBox');
+      box.style.display = 'block';
+      box.innerHTML = `
+        <div style="font-weight:600;margin-bottom:6px;">壓縮包建立完成</div>
+        <div class="rb-mono">ZIP：${esc(res.zip_path)}（${fmtBytes(res.size_bytes)}，${(res.files || []).length} 個檔案）</div>
+        ${res.sha256_path ? `<div class="rb-mono" style="margin-top:4px;">SHA256：${esc(res.sha256_path)}</div>` : ''}
+        <div class="rb-row" style="margin-top:10px;">
+          <button type="button" class="azu-btn small" id="btnDraftRelease"><span data-svg="github"></span><span>建立 GitHub Draft Release</span></button>
+        </div>
+      `;
+      if (window.azuHydrateSvgs) window.azuHydrateSvgs(box);
+      const draftBtn = $('btnDraftRelease');
+      if (draftBtn) draftBtn.onclick = createDraftRelease;
+      window.azuToast('已建立發版壓縮包');
+    } catch (err) {
+      window.azuToast(err.message || '建立失敗', true);
+    }
+  }
+
+  async function createDraftRelease() {
+    if (!lastBuild) return;
+    const target_dir = $('targetInput').value.trim();
+    const tag = $('versionTagInput').value.trim();
+    if (!tag) { window.azuToast('請先填寫版本標籤', true); return; }
+    const files = [lastBuild.zip_path];
+    if (lastBuild.sha256_path) files.push(lastBuild.sha256_path);
+    try {
+      const res = await window.azuApiJson('/api/release-bundle/draft-release', {
+        target_dir,
+        tag,
+        title: tag,
+        notes: 'Release bundle generated by Azu Workflows.',
+        files,
+      });
+      window.azuToast('已建立 GitHub Draft Release');
+      if (res.url) {
+        const box = $('buildResultBox');
+        const link = document.createElement('div');
+        link.style.marginTop = '6px';
+        link.innerHTML = `<a href="${esc(res.url)}" target="_blank" rel="noopener">開啟 Draft Release</a>`;
+        box.appendChild(link);
+      }
+    } catch (err) {
+      window.azuToast(err.message || '建立 Draft Release 失敗', true);
+    }
+  }
+
+  document.querySelectorAll('#profileBar .rb-preset').forEach(btn => {
+    btn.onclick = () => {
+      if (btn.dataset.profile === 'slim') {
+        $('zipNameInput').value = '{repo}-{tag}-slim.zip';
+        $('excludeInput').value = ['tests/', '.github/', 'docs/', 'tools/guides/', 'dist/'].join('\n');
+      } else {
+        $('zipNameInput').value = '{repo}-{tag}.zip';
+        $('excludeInput').value = ['dist/'].join('\n');
+      }
+      syncPresetChips();
+      runPreview(true);
+    };
+  });
+
+  document.querySelectorAll('#presetBar .rb-preset').forEach(btn => {
+    btn.onclick = () => {
+      const pat = btn.dataset.pat;
+      const list = parseLines($('excludeInput').value);
+      const idx = list.indexOf(pat);
+      if (idx >= 0) list.splice(idx, 1);
+      else list.push(pat);
+      $('excludeInput').value = list.join('\n');
+      syncPresetChips();
+      runPreview(true);
+    };
+  });
+
+  $('excludeInput').addEventListener('input', syncPresetChips);
+  $('filterInc').addEventListener('input', () => lastPreview && renderFileList('listInc', lastPreview.included_sample, $('filterInc').value));
+  $('filterExc').addEventListener('input', () => lastPreview && renderFileList('listExc', lastPreview.excluded_sample, $('filterExc').value));
+
+  document.querySelectorAll('.rb-tab').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('.rb-tab').forEach(b => b.classList.toggle('active', b === btn));
+      const t = btn.dataset.tab;
+      $('tabFolders').style.display = t === 'folders' ? '' : 'none';
+      $('tabLargest').style.display = t === 'largest' ? '' : 'none';
+      $('tabIncluded').style.display = t === 'included' ? '' : 'none';
+      $('tabExcluded').style.display = t === 'excluded' ? '' : 'none';
+    };
+  });
+
+  $('btnLoadDisk').onclick = () => runPreview(false);
+  $('btnPreview').onclick = () => runPreview(true);
+  $('btnSaveCfg').onclick = saveConfig;
+  $('btnBuild').onclick = buildBundle;
+
+  window.azuInitRepoTool({
+    defaultRootUrl: '/api/release-bundle/default-root',
+    repoSel: $('repoSel'),
+    targetInput: $('targetInput'),
+    onScan: () => runPreview(false),
+  });
+})();
+</script>
+</body>
+</html>

@@ -29,7 +29,7 @@
   </div>
 
   <div class="azu-card">
-    <div class="azu-row">
+    <div class="azu-row azu-sticky-bar">
       <select id="repoSelect" class="azu-input" style="width:auto;max-width:200px;display:none;" aria-label="快速切換已追蹤專案"></select>
       <input id="targetDir" class="azu-input" style="flex:1;min-width:240px;" placeholder="輸入要掃描的專案或資料夾路徑…" />
       <button type="button" class="azu-btn small" id="browseDirBtn" style="white-space:nowrap;display:inline-flex;align-items:center;gap:5px;"><span data-svg="folder"></span><span>選擇資料夾…</span></button>
@@ -44,7 +44,7 @@
     <div style="font-size:11.5px;color:var(--muted);margin-top:6px;">檢查 UTF-8 編碼、BOM、NUL、亂碼、JSON 語法、未閉合 Markdown 圍欄與本機斷鏈／缺圖。</div>
     <div class="azu-row" style="justify-content:space-between;align-items:center;margin-top:8px;">
       <div id="statsRow" class="azu-stats" style="margin-top:0;flex:1;"></div>
-      <button type="button" class="azu-btn small" id="tblExpandBtn" style="white-space:nowrap;">完全展開</button>
+      <button type="button" class="azu-btn small" id="tblExpandBtn" style="white-space:nowrap;">展開</button>
     </div>
     <div class="azu-table-wrap" id="resultTblWrap">
       <table class="azu-table">
@@ -69,7 +69,7 @@
 const state = { targetDir: '', items: [], filter: 'issues', sort: { key: '', dir: 'asc' } };
 
 function esc(s) { return window.azuEsc(s); }
-function fmtSize(n) { return window.azuFmtSize(n); }
+function fmtSize(n) { return window.azuFmtSize ? window.azuFmtSize(n) : String(n ?? 0); }
 function toast(msg, isErr) { if (window.azuToast) window.azuToast(msg, Boolean(isErr)); }
 function updateFixBtn() {
   const checked = document.querySelectorAll('.row-chk:checked').length;
@@ -217,7 +217,7 @@ if (window.azuBindBrowseFolder) {
     window.azuBindTableSort(document.querySelector('.azu-table-wrap table'), state.sort, () => renderTable());
   }
   if (window.azuBindExpandToggle) {
-    window.azuBindExpandToggle({ btn: 'tblExpandBtn', target: 'resultTblWrap', labelExpand: '完全展開', labelCollapse: '收合高度' });
+    window.azuBindExpandToggle({ btn: 'tblExpandBtn', target: 'resultTblWrap' });
   }
 })();
 </script>

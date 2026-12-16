@@ -6,10 +6,10 @@ This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embe
 
 ## 1. Launch, Auto-Stop, Updates & Language Switching
 
-- **Windows (Recommended)**: Double-click `azu_hub.bat` to open all tools in one unified top bar (`Menu` → `Language` switches between English and Traditional Chinese live without reload).
+- **Windows (Recommended)**: Double-click `azu_hub.bat` to open all tools in one unified top bar (`Menu` → `Language` switches between English, Traditional Chinese, and Japanese live without reload).
 - **macOS / Linux**: Run `./azu_hub.sh` (if needed, run `chmod +x *.sh` once). Direct launchers are `./init_workflow.sh`, `./embed_studio.sh`, and `./azu_version_log.sh`.
 - **Windows Direct Launchers**: `init_workflow.bat`, `embed_studio.bat`, and `azu_version_log.bat` open their respective tools directly.
-- **Single-Repo Project Hub**: Run `python -m tools.project_hub --root <repo_dir>` to launch a Hub locked to one repository (automatically mounts Version Log / Discord Studio when enabled, plus all 5 utility tools: EXIF, Text Inspector, Repository Guard, Image Tool, and WebP Converter).
+- **Single-Repo Project Hub**: Run `python -m tools.project_hub --root <repo_dir>` to launch a Hub locked to one repository (automatically mounts Version Log / Discord Studio when enabled, plus 6 built-in utility tools: EXIF Inspector, Text Inspector, Repository Guard, Image Tool, WebP Converter, and Shared Library — and auto-mounts Site Live Preview for static sites).
 - **Auto-Stop**: Closing the browser tab (or pressing `Ctrl+C` in the terminal) automatically stops the local server after ~2 seconds. Switching tabs or refreshing (`F5`) keeps the server running.
 - **Check for Updates**: Offline-first by default. Open `Menu` → **Check for Updates** (or click the version pill → **Check Updates**) to query GitHub `releases/latest` on demand.
 - **Optional Dependencies**: Core tools run on Python 3.9+ stdlib only. For WebP batch conversion or colored test tables, run `pip install -r requirements-optional.txt` (`Pillow`, `azucout`).
@@ -50,10 +50,11 @@ This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embe
 - Edit `logs/**/detail.json` (`status`, `date`, `version` override, `hidden` draft flag, `description`, `discord_description`, custom keys) and `update.md` with live Markdown + collapsible Discord Release preview.
 - When `hidden: true` or `no_track: true` is enabled, a warning badge confirms GitHub Release & Discord notifications will be skipped.
 - Supports 3- and 4-segment versions (`U1.0.1` → `U1.0.1.1`) and dynamic bridge auto-detection (`../azu-workflows`).
-- Built-in **Run Build** hook: automatically surfaces whitelisted build commands from `tools/.azu_versions.json` (`extensions.build_actions`) or `tools/hub_config.json` (`id: "build"` / `vls_expose: true`), displays stdout/stderr in a modal dialog, and refreshes version/snapshot state after completion.
+- Built-in **Run Build** hook: automatically surfaces whitelisted build commands from `.azuworkflows/.azu_versions.json` (fallback: `tools/.azu_versions.json`, `extensions.build_actions`) or `.azuworkflows/hub_config.json` (fallback: `tools/hub_config.json`) (`id: "build"` / `vls_expose: true`), displays stdout/stderr in a modal dialog, and refreshes version/snapshot state after completion.
 
 ### EXIF Inspector
-- Inspect JPEG / PNG / WebP / SVG metadata (`EXIF`, `GPS`, `XMP`, `XPAuthor` / `XPComment` copyright tags) locally, filter by path/filename, and strip metadata cleanly with optional copyright preservation and automatic backup.
+- Inspect JPEG / PNG / WebP / SVG metadata (`EXIF`, `GPS`, `XMP`, `XPAuthor` / `XPComment` copyright tags) locally, filter by path/filename, and strip metadata cleanly with optional copyright preservation.
+- Supports **batch author/copyright signing** (with quick `©` templates and automatic skipping of existing third-party copyrights) and a built-in **metadata backup manager** (`.azu-backups/exif_meta_backups.json`) for one-click restore.
 
 ### Text & Encoding Inspector
 - Scan local repos via Hub or CLI (`python -m tools.text_inspector <dir> [--fix]`) for NUL bytes, mixed UTF-16, `U+FFFD` mojibake, BOM, invisible characters, JSON syntax, broken local Markdown links, and unclosed fences with automatic backup before fixing.
@@ -78,6 +79,35 @@ This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embe
 - Supports three consumption modes: **`bridge`** (drop-in `azu_bridge.py` dynamic isolated loading), **`vendor`** (direct file/ZIP download with schema v2 `manifest.json`), and **`hybrid`** (local dynamic bridge first with vendored offline fallback).
 - Supports custom `path_map` mappings, local-modification detection, `orphaned_files` warnings with backup-first cleanup (`.azu-backups/shared_lib_*`), and batch sync that preserves per-repo `packs` while skipping pure `bridge` repos.
 - CLI / GUI: `python -m tools.shared_lib [catalog | download <ids> -o <out> | inspect <dir> | sync <dir> [--dry-run] [--remove-orphans]]`.
+
+### Tool Scaffolder (`/tool-scaffolder`)
+- Generate a shared base runtime (`tools/_azu_base/`) and minimal custom tool scaffold in any target repository with automatic version tracking.
+
+### i18n Studio (`/i18n-studio`)
+- Inspect and edit `tools/i18n_packs.json` translation dictionaries and regex rules, test live conversions, and scan all HTML/JS tools for untranslated phrases.
+
+### SVG Icon Studio (`/svg-studio`)
+- Visually browse `tools/svgs.json`, trace icon references across files, remove unused keys, and optimize SVG markup with `currentColor`.
+
+### Meta / OG & SEO Inspector (`/seo-inspector`)
+- Audit static HTML Open Graph / Twitter / Canonical tags, PWA Manifest & Service Worker caches, `robots.txt` AI crawler guards, and `sitemap.xml`.
+
+### Workflow & Dependency Auditor (`/dep-auditor`)
+- Audit `.github/workflows` GitHub Actions versions (including reusable workflows) and Python/Node dependencies with one-click upgrades.
+
+### External Link Checker (`/link-checker`)
+- Scan Markdown, JSON, and HTML external URLs with live HTTP status checks, single-link retry, and report export.
+
+### Windows Launcher & PWA Bridge (`/launcher-builder`)
+- Compile lightweight native `.exe` launchers via Windows `csc.exe`, register the allowlisted `azu://` protocol for PWA launching, create Desktop/Start Menu shortcuts, and run `Unblock-File`.
+
+### Git Workbench (`/git-workbench`)
+- Manage Git stashes, branches (with safe merged-branch cleanup), annotated tags (create/push/delete), commit history diffs, backup-protected file discard (`.azu-backups/git_discard/`), unpushed soft undo, safe revert, and `.gitignore` untrack.
+
+### Release Bundle Studio (`/release-bundle`)
+- Visually configure `.release_bundle.json`, switch Full/Slim variant presets, inspect folder size breakdowns, build ZIP + merged `SHA256SUMS.txt`, and create GitHub Draft Releases via `gh` CLI.
+
+> **Hub Operations**: AzuWorkflows Hub also supports one-click **Rerun Failed** on failed GitHub Actions runs (`gh` CLI) and **Prune Backups >30d** in the Backup Manager.
 
 ## 5. Workflow Extensions & Release Bundle Controls
 

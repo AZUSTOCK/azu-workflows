@@ -153,8 +153,8 @@ endlocal
 
 ### Version & Log Studio 建置動作接口（Build Action Hook）
 若希望在版本＆發版日誌工作台右上角直接執行專案建置腳本（例如主站的 `generate_projects.py`），有兩種零重複接入方式（優先序由高到低）：
-1. **顯式宣告（`tools/.azu_versions.json` → `extensions.build_actions`）**：以陣列宣告 `id`、`label`、`desc`、`cmd`（傳給 `sys.executable -u` 的參數清單），並可選填 `env_key`、`default_mode` 與 `modes`（`[{value, label}]`）。
-2. **自動銜接（`tools/hub_config.json` → `tasks[]`）**：若未設定 `extensions.build_actions`，引擎會自動橋接 `id == "build"` 或標記 `"vls_expose": true` 的 Hub 任務，並自動轉換其 `option_select` 選項。
+1. **顯式宣告（`.azuworkflows/.azu_versions.json`，向下相容 `tools/.azu_versions.json` → `extensions.build_actions`）**：以陣列宣告 `id`、`label`、`desc`、`cmd`（傳給 `sys.executable -u` 的參數清單），並可選填 `env_key`、`default_mode` 與 `modes`（`[{value, label}]`）。
+2. **自動銜接（`.azuworkflows/hub_config.json`，向下相容 `tools/hub_config.json` → `tasks[]`）**：若未設定 `extensions.build_actions`，引擎會自動橋接 `id == "build"` 或標記 `"vls_expose": true` 的 Hub 任務，並自動轉換其 `option_select` 選項。
 - **安全性與自動同步**：`POST /run-action` 採嚴格白名單驗證（僅允許執行專案設定檔宣告的 `action_id` 與 `mode`，並阻擋跳脫 repo root 的腳本路徑），執行完成後自動清除版本快取並重整工作台狀態。
 - **單庫鎖定隔離**：在目標專案的 Project Hub（`project_hub.py`）開啟工作台時，`/api/vls/managed-projects` 會回傳 `locked: true`，前端自動隱藏跨庫下拉選單與「切換資料夾…」按鈕並顯示唯讀專案標籤；僅 `azu-workflows` 本庫 Hub 允許同時操作多專案。
 
@@ -274,3 +274,23 @@ const full = await window.azuFetch('/api/scan', { label: '掃描專案目錄', m
 ## 11. 共用介面多語系（`window.AZU_UI_STRINGS`，選用）
 
 `tools/_azu_base/` 中的 `shared_ui.js` 與 `diff_ui.js` 預設使用純英文介面字串，以確保被複製到公開／英文專案時不含硬編碼中文；若本機工具 HTML 想顯示繁體中文（或其他語言），可在載入共用腳本前於 `<script>` 定義 `window.AZU_UI_STRINGS` 覆寫對應鍵值（例如 `loading`、`confirmSave`、`cancelKeepStaged`、`diffTitle`、`close`、`status_added`、`status_modified` 等）。
+
+## 12. `.azuworkflows/` 集中託管目錄協議
+
+外部專案可將向 **AzuWorkflows** 借用的設定檔、記錄檔與託管工具集中放置於專案根目錄的 `.azuworkflows/` 資料夾，與專案自有腳本（`tools/`）清楚分離：
+- **解析順序（`tools/tool_runtime.py`）**：`resolve_azu_file(root, filename)` 優先讀取 `<root>/.azuworkflows/<filename>`，找不到時自動向下相容讀取 `<root>/tools/<filename>`（或根目錄舊路徑）。
+- **寫入路徑**：`resolve_azu_write_path(root, filename)` 若 `.azuworkflows/` 已存在則寫入 `.azuworkflows/`，否則沿用既有位置，確保既有專案無痛相容。
+- **適用檔案**：`hub_config.json`、`.azu_versions.json`、`.azu_lib_manifest.json`、`site_preview.py`、`site_preview_shell.html`、`TOOL_SETUP_GUIDE.md`。
+
+## 13. 統一 Top-Layer `<dialog>` 確認與輸入視窗（`azuConfirm` / `azuPrompt`）
+
+`tools/shared_ui.js` 內建基於原生 HTML `<dialog>` Top-Layer（`showModal()`）的非阻塞式確認與輸入介面，供所有工具取代瀏覽器原生 `window.confirm()` / `window.prompt()`：
+- **`await window.azuConfirm(message, opts)`**：顯示帶深／淺色主題同步與多語系按鈕的確認視窗，回傳 `Promise<boolean>`（支援 `title`、`confirmLabel`、`cancelLabel`、`danger` 樣式）。
+- **`await window.azuPrompt(message, opts)`**：顯示單行輸入視窗，回傳 `Promise<string | null>`（支援 `title`、`defaultValue`、`placeholder`、`confirmLabel`、`cancelLabel`）。
+- 由於使用原生 `<dialog>` Top-Layer，即使在既有遮罩或全螢幕 Modal 上方開啟，也能保持正確層級與鍵盤焦點（`Enter` 確認、`Esc` 取消）。
+
+
+## UI 排版與互動守則（Wave 49）
+1. **靜態說明不佔版面**：不會隨狀態變動的介紹文字一律移入 `tools/guides/<tool>.md`（或改掛標題/按鈕 `title` tooltip），僅保留即時動態狀態、計數與操作前警示。
+2. **全寬 10px 留白與統一元件**：所有工具採用全寬容器（`max-width: none; width: 100%`）與左右 `10px` 內距，並統一使用 `tools/base_ui.css` 的 `.azu-list` / `.azu-list-group` / `.azu-list-item` / `.azu-icon-btn` / `.azu-stats.is-compact`。
+3. **主從清單支援再次點擊取消選取**：單選清單點擊已選取項目時須清除選取態並回復右側預覽預設提示；`diff_ui.js` 捲動僅操作內部容器，禁止使用會連帶捲動外層頁面的 `scrollIntoView()`。

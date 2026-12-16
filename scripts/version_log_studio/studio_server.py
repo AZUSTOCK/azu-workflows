@@ -123,6 +123,17 @@ def handle_vls_get(engine: VersionLogEngine, sub_path: str, qs: dict) -> tuple[i
         return HTTPStatus.OK, {'paths': engine.list_repo_paths(prefix=q)}
     if sub_path == '/preflight':
         return HTTPStatus.OK, engine.preflight_check()
+    if sub_path == '/preflight/gh-runs':
+        from tools import init_workflow as _iw
+        lim = int((qs.get('limit') or ['5'])[0] or 5)
+        return HTTPStatus.OK, _iw.fetch_gh_runs(str(engine.root), limit=lim)
+    if sub_path == '/preflight/gh-run-log':
+        from tools import init_workflow as _iw
+        rid = str((qs.get('run_id') or [''])[0]).strip()
+        return HTTPStatus.OK, _iw.fetch_gh_run_failed_log(str(engine.root), rid)
+    if sub_path == '/preflight/diff':
+        rel_p = (qs.get('path') or [''])[0]
+        return HTTPStatus.OK, engine.git_file_diff(rel_p)
     if sub_path == '/action-status':
         jid = (qs.get('job_id') or [''])[0]
         return HTTPStatus.OK, get_build_job_status(jid)
@@ -187,11 +198,33 @@ def handle_vls_post(engine: VersionLogEngine, sub_path: str, body: dict, *, wf_r
     if sub_path == '/preflight/sync-version':
         return HTTPStatus.OK, engine.sync_site_version(version=str(body.get('version') or ''))
     if sub_path == '/preflight/commit':
-        res = engine.git_commit_all(str(body.get('message') or ''))
+        raw_paths = body.get('paths')
+        paths = raw_paths if isinstance(raw_paths, list) else None
+        res = engine.git_commit_all(
+            str(body.get('message') or ''),
+            paths=paths,
+            run_guard=bool(body.get('run_guard', True)),
+        )
         return (HTTPStatus.OK if res.get('ok') else HTTPStatus.BAD_REQUEST), res
     if sub_path == '/preflight/push':
         res = engine.git_push_current()
         return (HTTPStatus.OK if res.get('ok') else HTTPStatus.BAD_REQUEST), res
+    if sub_path == '/preflight/tag/create':
+        res = engine.git_tag_create(
+            str(body.get('tag') or ''),
+            str(body.get('message') or ''),
+            push=bool(body.get('push', False)),
+        )
+        return (HTTPStatus.OK if res.get('ok') else HTTPStatus.BAD_REQUEST), res
+    if sub_path == '/preflight/tag/delete':
+        res = engine.git_tag_delete(
+            str(body.get('tag') or ''),
+            remote=bool(body.get('remote', False)),
+        )
+        return (HTTPStatus.OK if res.get('ok') else HTTPStatus.BAD_REQUEST), res
+    if sub_path == '/preflight/changelog':
+        res = engine.generate_changelog()
+        return HTTPStatus.OK, res
     if sub_path == '/run-action':
         if body.get('async'):
             res = engine.start_build_action(
@@ -230,6 +263,8 @@ def create_handler(engine: VersionLogEngine, token: str):
             if state is not None:
                 tool_runtime.record_heartbeat(state)
             try:
+                if tool_runtime.serve_ui_asset(self, path, _ROOT):
+                    return
                 if path in ('/', '/index.html'):
                     html = HTML_PATH.read_text(encoding='utf-8').replace('__STUDIO_TOKEN__', token).replace('__VLS_API_PREFIX__', '/api')
                     tool_runtime.send_bytes(
@@ -263,6 +298,8 @@ def create_handler(engine: VersionLogEngine, token: str):
                 tool_runtime.send_json(self, {'error': str(exc)}, status=HTTPStatus.INTERNAL_SERVER_ERROR, nosniff=True)
 
         def do_POST(self):
+            if not tool_runtime.guard_local_post(self):
+                return
             path = urlsplit(self.path).path
             state = getattr(self.server, '_auto_close_state', None)
             if tool_runtime.handle_auto_close_post(self, path, state):

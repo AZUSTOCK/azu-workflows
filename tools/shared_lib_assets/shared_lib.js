@@ -1,0 +1,1047 @@
+(function () {
+  'use strict';
+
+  const packs = window.AZU_I18N_PACKS || {};
+  if (typeof window.azuRegisterPageMessages === 'function' && Array.isArray(packs.shared_lib_messages)) {
+    window.azuRegisterPageMessages(packs.shared_lib_messages);
+  }
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => window.azuEsc(s);
+  const fmtSize = (n) => window.azuFmtSize(n);
+  const hydrate = (root) => window.azuHydrateSvgs(root || document);
+  const apiGet = (url) => window.azuFetch(url);
+  const apiPost = (url, body) => window.azuFetch(url, { method: 'POST', body: body || {} });
+
+  function t(enTemplate) {
+    const args = Array.prototype.slice.call(arguments, 1);
+    const filled = args.length
+      ? String(enTemplate).replace(/\{(\d+)\}/g, (_, i) => (args[Number(i)] == null ? '' : String(args[Number(i)])))
+      : String(enTemplate);
+    return typeof window.azuTranslateText === 'function' ? window.azuTranslateText(filled) : filled;
+  }
+
+  const toast = (msg, isErr) => window.azuToast(msg, isErr);
+
+  const MODE_META = {
+    hybrid: {
+      label: 'Hybrid',
+      tip: 'Keeps both dynamic bridge and offline copy: loads latest local AzuWorkflows first and falls back offline or in CI',
+    },
+    vendor: {
+      label: 'Vendor Copy',
+      tip: 'Copies selected modules and manifest into the project for fully offline and standalone CI usage',
+    },
+    bridge: {
+      label: 'Dynamic Bridge',
+      tip: 'Writes only azu_bridge.py to load local AzuWorkflows dynamically with zero duplicated files',
+    },
+    none: {
+      label: 'Not attached',
+      tip: 'This project is not attached to Shared Library yet',
+    },
+  };
+  function formatModeLabel(mode) {
+    const meta = MODE_META[mode];
+    return meta ? t(meta.label) : String(mode || '-');
+  }
+  function renderModeBadge(mode, cls) {
+    const meta = MODE_META[mode];
+    const lbl = formatModeLabel(mode);
+    const tip = meta ? t(meta.tip) : '';
+    const tipAttr = tip ? ' title="' + esc(tip) + '"' : '';
+    return '<span class="' + (cls || 'badge accent') + '" translate="no"' + tipAttr + '>' + esc(lbl) + '</span>';
+  }
+
+  let catalogData = { version: '', categories: [], items: [] };
+  let activeCategory = 'all';
+  const selectedIds = new Set();
+  const expandedSymbols = new Set();
+  let currentMode = 'vendor';
+  const attachSelected = new Set(['atomic_io', 'json_utils', 'build_cache', 'markdown_code', 'path_utils']);
+  let updatesLoaded = false;
+  let lastInspectedInfo = null;
+  let lastUpdatesData = null;
+  let lastApplyRenderer = null;
+  let lastRemoteData = null;
+
+  let activeTabId = 'catalog';
+  function switchTab(tabId) {
+    activeTabId = tabId;
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      const on = btn.dataset.tab === tabId;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', String(on));
+      btn.tabIndex = on ? 0 : -1;
+    });
+    document.querySelectorAll('.tab-panel').forEach((panel) => {
+      panel.classList.toggle('active', panel.id === 'tab-' + tabId);
+    });
+    if (tabId === 'updates' && !updatesLoaded) {
+      checkAllProjects();
+    }
+  }
+
+  function setMode(mode) {
+    currentMode = (mode === 'bridge' || mode === 'hybrid' || mode === 'vendor') ? mode : 'vendor';
+    document.querySelectorAll('#modeGrid .mode-card').forEach((card) => {
+      const on = card.dataset.mode === currentMode;
+      card.classList.toggle('active', on);
+      card.setAttribute('aria-checked', String(on));
+      card.tabIndex = on ? 0 : -1;
+    });
+  }
+
+  function updateSelBar() {
+    const has = selectedIds.size > 0;
+    window.azuSetText($('selCountLabel'), selectedIds.size + ' module(s) selected');
+    $('btnDlZip').disabled = !has;
+    if ($('btnClearSel')) $('btnClearSel').disabled = !has;
+    if ($('selBar')) $('selBar').classList.toggle('has-selection', has);
+  }
+
+  function renderCategoryPills() {
+    const box = $('catPills');
+    const items = catalogData.items || [];
+    box.innerHTML = (catalogData.categories || []).map((c) => {
+      const cls = c.id === activeCategory ? 'cat-pill active' : 'cat-pill';
+      const cnt = c.id === 'all' ? items.length : items.filter((it) => it.category === c.id).length;
+      const tIdx = c.id === activeCategory ? '0' : '-1';
+      return '<button type="button" class="' + cls + '" data-cat="' + esc(c.id) + '" role="tab" aria-selected="' + String(c.id === activeCategory) + '" tabindex="' + tIdx + '"><span>' + esc(c.label) + '</span><span class="cat-cnt" translate="no">' + cnt + '</span></button>';
+    }).join('');
+    box.querySelectorAll('.cat-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeCategory = btn.dataset.cat;
+        renderCategoryPills();
+        renderCatalogGrid();
+      });
+    });
+  }
+
+  function renderCatalogGrid() {
+    const q = String($('catSearch').value || '').trim().toLowerCase();
+    const list = (catalogData.items || []).filter((it) => {
+      if (activeCategory !== 'all' && it.category !== activeCategory) return false;
+      if (!q) return true;
+      const hay = [
+        it.id, it.name, it.summary, t(it.summary),
+        ...(it.file_names || []),
+        ...(it.symbols || []).map((s) => s.name),
+      ].join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+
+    if (!list.length) {
+      $('catalogGrid').innerHTML = '<div class="empty-state">' + esc('No shared modules match the current filter.') + '</div>';
+      return;
+    }
+
+    $('catalogGrid').innerHTML = list.map((it, idx) => {
+      const checked = selectedIds.has(it.id);
+      const cls = 'mod-card' + (checked ? ' selected' : '') + (it.available ? '' : ' missing');
+      const isSingle = (it.file_names || []).length === 1;
+      const symOpen = expandedSymbols.has(it.id);
+      const statusBadge = it.available
+        ? '<span class="badge ok status-dot">Available</span>'
+        : (it.partial ? '<span class="badge warn status-dot">Partial</span>' : '<span class="badge err status-dot">Not Bundled</span>');
+      const depBadges = (it.deps || []).map((d) => '<span class="badge dep mono" translate="no">dep: ' + esc(d) + '</span>').join('');
+      const pipBadges = (it.optional_pip || []).map((p) => '<span class="badge warn mono" translate="no">pip: ' + esc(p) + '</span>').join('');
+      const filesLine = (it.files || []).map((f) =>
+        f.exists ? (esc(f.name) + ' · ' + f.lines + 'L · ' + fmtSize(f.size)) : (esc(f.name) + ' (' + esc(t('missing')) + ')')
+      ).join(' | ');
+      const symHtml = symOpen && (it.symbols || []).length
+        ? '<div class="mod-sym-box" translate="no">' + it.symbols.map((s) =>
+            '<div><code>' + esc(s.signature) + '</code>' + (s.doc ? ' — ' + esc(s.doc) : '') + '</div>'
+          ).join('') + '</div>'
+        : '';
+
+      return '' +
+        '<div class="' + cls + '" data-mod="' + esc(it.id) + '" tabindex="' + (idx === 0 ? '0' : '-1') + '">' +
+          '<div class="mod-head">' +
+            '<label class="mod-title">' +
+              '<input type="checkbox" class="azu-check mod-chk" data-id="' + esc(it.id) + '"' + (checked ? ' checked' : '') + (it.available || it.partial ? '' : ' disabled') + ' />' +
+              '<span translate="no">' + esc(it.name) + '</span>' +
+            '</label>' +
+            statusBadge +
+          '</div>' +
+          '<div class="meta-tags">' +
+            '<span class="badge mono" translate="no">' + esc(it.id) + '</span>' +
+            '<span class="badge pack" translate="no">pack: ' + esc(it.pack) + '</span>' +
+            depBadges + pipBadges +
+          '</div>' +
+          '<div class="mod-desc">' + esc(it.summary) + '</div>' +
+          '<div class="mod-files" translate="no">' + filesLine + '</div>' +
+          symHtml +
+          '<div class="mod-actions">' +
+            (it.available && isSingle
+              ? '<button type="button" class="azu-btn small act-dl-file" data-id="' + esc(it.id) + '"><span class="icon-inline" data-svg="download"></span><span>Download File</span></button>'
+              : '') +
+            (it.available || it.partial
+              ? '<button type="button" class="azu-btn small act-dl-zip" data-id="' + esc(it.id) + '"><span class="icon-inline" data-svg="download"></span><span translate="no">ZIP</span></button>'
+              : '') +
+            '<button type="button" class="azu-btn small act-snip" data-id="' + esc(it.id) + '"><span class="icon-inline" data-svg="copy"></span><span>Bridge Snippet</span></button>' +
+            '<button type="button" class="azu-btn small ghost act-guide" data-id="' + esc(it.id) + '"><span class="icon-inline" data-svg="book"></span><span>Guide</span></button>' +
+            ((it.symbols || []).length
+              ? '<button type="button" class="azu-btn small ' + (symOpen ? 'active ' : 'ghost ') + 'act-sym" data-id="' + esc(it.id) + '"><span>' + (symOpen ? 'Hide API' : ('API (' + it.symbols.length + ')')) + '</span></button>'
+              : '') +
+          '</div>' +
+        '</div>';
+    }).join('');
+
+    const grid = $('catalogGrid');
+    hydrate(grid);
+
+    grid.querySelectorAll('.mod-chk').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        if (chk.checked) selectedIds.add(chk.dataset.id);
+        else selectedIds.delete(chk.dataset.id);
+        chk.closest('.mod-card').classList.toggle('selected', chk.checked);
+        updateSelBar();
+      });
+    });
+    grid.querySelectorAll('.act-dl-file').forEach((b) => {
+      b.addEventListener('click', () => triggerDownload([b.dataset.id], 'file'));
+    });
+    grid.querySelectorAll('.act-dl-zip').forEach((b) => {
+      b.addEventListener('click', () => triggerDownload([b.dataset.id], 'zip'));
+    });
+    grid.querySelectorAll('.act-snip').forEach((b) => {
+      b.addEventListener('click', () => openSnippetModal([b.dataset.id]));
+    });
+    grid.querySelectorAll('.act-guide').forEach((b) => {
+      b.addEventListener('click', () => {
+        if (typeof window.azuOpenGuide === 'function') window.azuOpenGuide('(' + b.dataset.id + ')');
+      });
+    });
+    grid.querySelectorAll('.act-sym').forEach((b) => {
+      b.addEventListener('click', () => {
+        const id = b.dataset.id;
+        const hadFocus = document.activeElement === b;
+        if (expandedSymbols.has(id)) expandedSymbols.delete(id);
+        else expandedSymbols.add(id);
+        renderCatalogGrid();
+        const cards = Array.from(document.querySelectorAll('#catalogGrid .mod-card'));
+        const card = cards.find((c) => c.dataset.mod === id);
+        if (card) {
+          cards.forEach((c) => { c.tabIndex = c === card ? 0 : -1; });
+          const nextBtn = hadFocus ? card.querySelector('.act-sym') : null;
+          if (nextBtn) nextBtn.focus({ preventScroll: true });
+        }
+      });
+    });
+  }
+
+  function renderAttachModGrid() {
+    const box = $('attachModGrid');
+    box.innerHTML = (catalogData.items || []).map((it, idx) => {
+      const on = attachSelected.has(it.id);
+      const disabled = !(it.available || it.partial);
+      const depPart = (it.deps || []).length ? (' · ' + t('deps: {0}', it.deps.join(', '))) : '';
+      const missPart = disabled ? (' (' + t('missing') + ')') : '';
+      return '' +
+        '<label class="chk-box" tabindex="' + (idx === 0 ? '0' : '-1') + '" style="' + (disabled ? 'opacity:.55;' : '') + '">' +
+          '<input type="checkbox" tabindex="-1" class="azu-check att-chk" value="' + esc(it.id) + '"' + (on ? ' checked' : '') + (disabled ? ' disabled' : '') + ' />' +
+          '<div class="chk-box-info">' +
+            '<div style="font-weight:700;" translate="no">' + esc(it.name) + '</div>' +
+            '<div class="hint mono" translate="no">' + esc(it.id + depPart + missPart) + '</div>' +
+          '</div>' +
+          '<button type="button" class="chk-guide-btn" data-id="' + esc(it.id) + '" title="' + esc(t('Module Guide')) + '" aria-label="' + esc(t('Module Guide')) + '"><span class="icon-inline" data-svg="book"></span></button>' +
+        '</label>';
+    }).join('');
+    hydrate(box);
+    box.querySelectorAll('.att-chk').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        if (chk.checked) attachSelected.add(chk.value);
+        else attachSelected.delete(chk.value);
+      });
+    });
+    box.querySelectorAll('.chk-guide-btn').forEach((b) => {
+      b.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof window.azuOpenGuide === 'function') window.azuOpenGuide('(' + b.dataset.id + ')');
+      });
+    });
+  }
+
+  function triggerDownload(ids, fmt) {
+    const incDeps = $('chkIncludeDeps').checked ? '1' : '0';
+    const q = new URLSearchParams({ ids: ids.join(','), format: fmt, deps: incDeps });
+    window.location.href = '/api/lib/download?' + q.toString();
+  }
+
+  async function openSnippetModal(ids) {
+    try {
+      const list = ids && ids.length ? ids : Array.from(selectedIds);
+      const q = new URLSearchParams({ ids: list.join(',') });
+      const d = await apiGet('/api/lib/snippet?' + q.toString());
+      $('snipCode').textContent = d.snippet || '';
+      window.azuSetText(
+        $('snipTitle'),
+        list.length ? ('Dynamic Bridge Usage Example: ' + list.join(', ')) : 'Dynamic Bridge Usage Example'
+      );
+      $('snippetDialog').showModal();
+    } catch (err) {
+      toast(err.message || t('Failed to generate snippet'), true);
+    }
+  }
+
+  function parsePathMapInput() {
+    const raw = String($('pathMapInput').value || '').trim();
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error(t('path_map must be a JSON object, e.g. {"markdown.js": "tools/common/assets/markdown.js"}'));
+    }
+    return parsed;
+  }
+
+  function showApplyResult(titleOrRender, lines) {
+    lastApplyRenderer = typeof titleOrRender === 'function'
+      ? titleOrRender
+      : () => ({ title: titleOrRender, lines: lines || [] });
+    const out = lastApplyRenderer();
+    window.azuSetText($('applyResultTitle'), out.title || '');
+    $('applyResultLog').textContent = (out.lines || []).join('\n');
+    $('applyResultCard').style.display = 'block';
+  }
+
+  const selectedBackupIds = new Set();
+  let currentBackupTarget = '';
+  let currentBackups = [];
+
+  function updateBackupsToolbar() {
+    const tb = $('backupsToolbar');
+    const delBtn = $('btnBkDeleteSelected');
+    const delLbl = $('btnBkDeleteSelectedLbl');
+    const allBtn = $('btnBkSelectAll');
+    if (!tb) return;
+    if (!currentBackups.length) {
+      tb.style.display = 'none';
+      return;
+    }
+    tb.style.display = 'flex';
+    const cnt = selectedBackupIds.size;
+    if (delBtn) delBtn.disabled = cnt === 0;
+    if (delLbl) {
+      delLbl.setAttribute('translate', 'no');
+      delLbl.textContent = cnt > 0 ? t('Delete Selected ({0})', cnt) : t('Delete Selected');
+    }
+    if (allBtn) {
+      allBtn.setAttribute('translate', 'no');
+      allBtn.textContent = cnt === currentBackups.length ? t('Clear') : t('Select All');
+    }
+  }
+
+  async function deleteBackups(targetDir, ids) {
+    const list = (ids || []).filter(Boolean);
+    if (!list.length) return;
+    const msg = list.length === 1
+      ? t('Delete backup {0}?', list[0])
+      : t('Delete {0} selected backup(s)?', list.length);
+    if (!(await window.azuConfirm(msg, { danger: true }))) return;
+    try {
+      const res = await apiPost('/api/lib/backups/delete', { target_dir: targetDir, backup_ids: list, use_trash: true });
+      if (res.error && !res.deleted_count) throw new Error(res.error);
+      list.forEach((id) => selectedBackupIds.delete(id));
+      toast(t('Deleted {0} backup(s)', res.deleted_count || 0));
+      if (lastInspectedInfo && lastInspectedInfo.target_dir === targetDir) {
+        lastInspectedInfo.backups = res.backups || [];
+      }
+      renderBackups(targetDir, res.backups || []);
+    } catch (err) {
+      toast(err.message || t('Delete failed'), true);
+    }
+  }
+
+  function renderBackups(targetDir, backups) {
+    const box = $('backupsList');
+    currentBackupTarget = targetDir || '';
+    currentBackups = Array.isArray(backups) ? backups : [];
+    const validSet = new Set(currentBackups.map((b) => b.id));
+    Array.from(selectedBackupIds).forEach((id) => { if (!validSet.has(id)) selectedBackupIds.delete(id); });
+    if (!currentBackups.length) {
+      box.innerHTML = '<span class="hint">No Shared Library backups found.</span>';
+      updateBackupsToolbar();
+      return;
+    }
+    box.innerHTML = currentBackups.map((b) => {
+      const checked = selectedBackupIds.has(b.id) ? ' checked' : '';
+      return '<div class="backup-row">' +
+        '<label class="row" style="cursor:pointer;gap:8px;">' +
+          '<input type="checkbox" class="azu-check bk-chk" data-bid="' + esc(b.id) + '"' + checked + ' />' +
+          '<span><span class="mono" style="font-weight:600;" translate="no">' + esc(b.id) + '</span> <span class="hint" translate="no">(' + esc(t('{0} file(s)', b.file_count)) + ')</span></span>' +
+        '</label>' +
+        '<div class="row">' +
+          '<button type="button" class="azu-btn small act-restore" data-bid="' + esc(b.id) + '"><span class="icon-inline" data-svg="undo"></span><span>Preview Restore</span></button>' +
+          '<button type="button" class="azu-btn small ghost act-bk-del" data-bid="' + esc(b.id) + '"><span class="icon-inline" data-svg="trash"></span><span>Delete</span></button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+    hydrate(box);
+    box.querySelectorAll('.bk-chk').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        if (chk.checked) selectedBackupIds.add(chk.dataset.bid);
+        else selectedBackupIds.delete(chk.dataset.bid);
+        updateBackupsToolbar();
+      });
+    });
+    box.querySelectorAll('.act-restore').forEach((btn) => {
+      btn.addEventListener('click', () => previewRestore(targetDir, btn.dataset.bid));
+    });
+    box.querySelectorAll('.act-bk-del').forEach((btn) => {
+      btn.addEventListener('click', () => deleteBackups(targetDir, [btn.dataset.bid]));
+    });
+    updateBackupsToolbar();
+  }
+
+  async function previewRestore(targetDir, backupId) {
+    try {
+      const diff = await apiPost('/api/lib/backups/preview', { target_dir: targetDir, backup_id: backupId });
+      if (!diff.has_changes) {
+        toast(t('Current files are already identical to this backup.'));
+        return;
+      }
+      const doRestore = async () => {
+        const res = await apiPost('/api/lib/backups/restore', { target_dir: targetDir, backup_id: backupId });
+        showApplyResult(() => ({
+          title: t('Restored backup {0}', backupId),
+          lines: [
+            ...(res.safety_backup ? ['[SAFETY BACKUP] ' + res.safety_backup] : []),
+            ...(res.restored || []).map((f) => '[RESTORED] ' + f),
+          ],
+        }));
+        toast(t('Restored {0} file(s)', (res.restored || []).length));
+        await inspectProject();
+      };
+      window.AzuDiffUI.openDiffModal({
+        title: t('Restore backup: {0}', backupId),
+        subtitle: t('Will restore {0} file(s) (a safety backup is created first)', diff.changed_count),
+        files: diff.files,
+        confirmLabel: t('Confirm Restore'),
+        onConfirm: doRestore,
+      });
+    } catch (err) {
+      toast(err.message || t('Restore failed'), true);
+    }
+  }
+
+  function renderProjectBanner(info) {
+    if (!info) return;
+    const banner = $('projectStatusBanner');
+    banner.style.display = 'flex';
+    banner.className = 'banner ' + (info.outdated ? 'warn' : (info.mode !== 'none' ? 'ok' : ''));
+    const modCount = (info.locally_modified || []).length;
+    let statusText = t('Not attached to Shared Library');
+    if (info.mode === 'bridge') {
+      statusText = t('Dynamic bridge mode (bridge)');
+    } else if (info.mode !== 'none') {
+      statusText = info.outdated
+        ? (modCount
+          ? t('{0} file(s) to update ({1} -> {2}, {3} locally modified)', info.changed_count, info.current_version, info.latest_version, modCount)
+          : t('{0} file(s) to update ({1} -> {2})', info.changed_count, info.current_version, info.latest_version))
+        : t('Up to date ({0})', info.current_version);
+    }
+    banner.innerHTML =
+      '<div><strong translate="no">' + esc(info.repo_name) + '</strong> · <span translate="no">' + esc(statusText) + '</span>' +
+      (info.manifest_rel ? ' <span class="badge mono" translate="no">' + esc(info.manifest_rel) + '</span>' : '') + '</div>' +
+      renderModeBadge(info.mode, 'badge accent');
+  }
+
+  async function inspectProject() {
+    const tdir = $('targetDir').value.trim();
+    if (!tdir) return toast(t('Please enter or select a target project directory'), true);
+    try {
+      const info = await apiPost('/api/lib/project/inspect', { target_dir: tdir });
+      lastInspectedInfo = info;
+      renderProjectBanner(info);
+
+      if (info.mode !== 'none') setMode(info.mode);
+      if (info.vendor_dir) $('vendorDirInput').value = info.vendor_dir;
+      if (info.bridge_path) $('bridgePathInput').value = info.bridge_path;
+      $('chkPreserveBridge').checked = Boolean(info.preserve_bridge);
+      $('pathMapInput').value = JSON.stringify(info.path_map || {}, null, 2);
+      if (info.modules && info.modules.length) {
+        attachSelected.clear();
+        info.modules.forEach((m) => attachSelected.add(m));
+        renderAttachModGrid();
+      }
+      renderBackups(info.target_dir, info.backups || []);
+    } catch (err) {
+      toast(err.message || t('Project inspection failed'), true);
+    }
+  }
+
+  async function commitApply(payload, selectedFiles) {
+    const body = selectedFiles ? Object.assign({}, payload, { selected_files: selectedFiles }) : payload;
+    const res = await apiPost('/api/lib/project/apply', body);
+    showApplyResult(() => {
+      const keptTag = ' (' + t('kept') + ')';
+      return {
+        title: t('Applied to {0} ({1} · {2})', res.target_dir, formatModeLabel(res.mode), res.version),
+        lines: [
+          ...(res.backup_dir ? ['[BACKUP]  ' + res.backup_dir] : []),
+          ...(res.written || []).map((f) => '[WRITTEN] ' + f),
+          ...(res.removed || []).map((f) => '[REMOVED] ' + f),
+          ...(res.orphaned_files || []).map((f) => '[ORPHAN]  ' + f + keptTag),
+        ],
+      };
+    });
+    const wCnt = (res.written || []).length;
+    const rmCnt = (res.removed || []).length;
+    toast(rmCnt ? t('Updated {0} file(s), removed {1} legacy file(s)', wCnt, rmCnt) : t('Updated {0} file(s)', wCnt));
+    if ($('targetDir').value.trim() === res.target_dir) await inspectProject();
+    if (updatesLoaded) await checkAllProjects();
+  }
+
+  async function previewAndApplyProject(overrideTarget) {
+    const tdir = (overrideTarget || $('targetDir').value).trim();
+    if (!tdir) return toast(t('Please enter or select a target project directory'), true);
+    let pmap;
+    try {
+      pmap = overrideTarget ? undefined : parsePathMapInput();
+    } catch (err) {
+      return toast(err.message, true);
+    }
+    const payload = overrideTarget
+      ? { target_dir: tdir }
+      : {
+          target_dir: tdir,
+          mode: currentMode,
+          modules: Array.from(attachSelected),
+          vendor_dir: $('vendorDirInput').value.trim() || 'tools/_azu_base',
+          bridge_path: $('bridgePathInput').value.trim() || 'tools/common/azu_bridge.py',
+          path_map: pmap,
+          include_deps: $('chkAttachDeps').checked,
+          preserve_bridge: $('chkPreserveBridge').checked,
+          remove_orphans: $('chkRemoveOrphans').checked,
+        };
+    try {
+      const diff = await apiPost('/api/lib/project/preview', payload);
+      const changedFiles = (diff.files || []).filter((f) => f.status !== 'unchanged');
+      const orphanCnt = (!diff.remove_orphans && Array.isArray(diff.orphaned_files)) ? diff.orphaned_files.length : 0;
+      const orphanNote = orphanCnt ? (' ' + t('({0} deselected legacy file(s) kept)', orphanCnt)) : '';
+      if (!changedFiles.length) {
+        if (orphanCnt) {
+          showApplyResult(() => ({
+            title: t('Detected {0} untracked legacy file(s)', orphanCnt),
+            lines: diff.orphaned_files.map((f) => '[ORPHAN]  ' + f),
+          }));
+        }
+        toast(t('Target project is already up to date.') + orphanNote);
+        return;
+      }
+      if (window.AzuDiffUI && typeof window.AzuDiffUI.openReviewModal === 'function') {
+        const items = window.AzuDiffUI.buildFileReviewItems(changedFiles, { localModifiedTag: t('[Local Modified]') + ' ' });
+        const review = await window.AzuDiffUI.openReviewModal({
+          title: t('Shared Library Apply Preview ({0} · {1} -> {2})', formatModeLabel(diff.mode), diff.current_version, diff.latest_version) + orphanNote,
+          items,
+          confirmText: t('Apply Selected Updates (Auto Backup)'),
+          cancelText: t('Cancel'),
+        });
+        if (!review || !review.accepted.length) return;
+        await commitApply(payload, review.accepted.map((x) => x.id));
+        return;
+      }
+      window.AzuDiffUI.openDiffModal({
+        title: t('Shared Library Apply Preview ({0} file(s))', diff.changed_count) + orphanNote,
+        subtitle: formatModeLabel(diff.mode) + ' · ' + diff.current_version + ' -> ' + diff.latest_version,
+        files: diff.files,
+        confirmLabel: t('Apply Updates (Auto Backup)'),
+        onConfirm: () => commitApply(payload, null),
+      });
+    } catch (err) {
+      toast(err.message || t('Preview/apply failed'), true);
+    }
+  }
+
+  async function checkAllProjects() {
+    updatesLoaded = true;
+    const tb = $('updatesTbody');
+    tb.innerHTML = '<tr><td colspan="6" class="hint">Scanning all tracked repositories...</td></tr>';
+    try {
+      const d = await apiPost('/api/lib/check-all', {});
+      lastUpdatesData = d;
+      renderUpdatesTable(d);
+    } catch (err) {
+      tb.innerHTML = '<tr><td colspan="6" class="hint">' + esc(err.message || t('Scan failed')) + '</td></tr>';
+    }
+  }
+
+  function renderUpdatesTable(d) {
+    if (!d) return;
+    const tb = $('updatesTbody');
+    const pill = $('outdatedPill');
+    if (d.outdated_count > 0) {
+      pill.textContent = String(d.outdated_count);
+      pill.style.display = 'inline-flex';
+    } else {
+      pill.style.display = 'none';
+    }
+    const rows = d.repos || [];
+    if (!rows.length) {
+      tb.innerHTML = '<tr><td colspan="6" class="hint" translate="no">' + esc(t('No tracked repositories registered in Workflow Setup Wizard yet.')) + '</td></tr>';
+      return;
+    }
+    tb.innerHTML = rows.map((r, idx) => {
+      const modeBadge = renderModeBadge(r.mode, r.mode === 'none' ? 'badge' : 'badge accent');
+      let st = '<span class="badge ok status-dot" translate="no">' + esc(t('Up to date')) + '</span>';
+      if (!r.exists) st = '<span class="badge err status-dot" translate="no">' + esc(t('Missing directory')) + '</span>';
+      else if (r.mode === 'none') st = '<span class="badge" translate="no">' + esc(t('Not attached')) + '</span>';
+      else if (r.mode === 'bridge') st = '<span class="badge accent" translate="no">' + esc(t('Dynamic bridge')) + '</span>';
+      else if (r.outdated) st = '<span class="badge warn" translate="no">' + esc(t('{0} file(s) to update', r.changed_count)) + '</span>';
+      const modCnt = (r.locally_modified || []).length;
+      const modCell = modCnt ? ('<span class="badge warn" translate="no">' + esc(t('{0} file(s)', modCnt)) + '</span>') : '<span class="hint">0</span>';
+      const actions = r.exists
+        ? ('<div class="row">' +
+            '<button type="button" class="azu-btn small act-open-proj" data-dir="' + esc(r.target_dir) + '" translate="no">' + esc(t('Configure')) + '</button>' +
+            ((r.mode === 'vendor' || r.mode === 'hybrid') && r.outdated
+              ? '<button type="button" class="azu-btn small primary act-sync-one" data-dir="' + esc(r.target_dir) + '" translate="no">' + esc(t('Sync')) + '</button>'
+              : '') +
+           '</div>')
+        : '<span class="hint">-</span>';
+      return '<tr tabindex="' + (idx === 0 ? '0' : '-1') + '">' +
+        '<td><strong translate="no">' + esc(r.repo_name) + '</strong><div class="hint mono" translate="no">' + esc(r.target_dir) + '</div></td>' +
+        '<td>' + modeBadge + '</td>' +
+        '<td class="mono" translate="no">' + esc(t(r.current_version || '-')) + '</td>' +
+        '<td>' + st + '</td>' +
+        '<td>' + modCell + '</td>' +
+        '<td>' + actions + '</td>' +
+      '</tr>';
+    }).join('');
+    tb.querySelectorAll('.act-open-proj').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        $('targetDir').value = btn.dataset.dir;
+        switchTab('attach');
+        await inspectProject();
+      });
+    });
+    tb.querySelectorAll('.act-sync-one').forEach((btn) => {
+      btn.addEventListener('click', () => previewAndApplyProject(btn.dataset.dir));
+    });
+  }
+
+  async function previewAllSync() {
+    try {
+      const diff = await apiPost('/api/lib/preview-all', {});
+      const skipList = diff.skipped_bridge || [];
+      if (!diff.has_changes) {
+        const sk = skipList.length ? (' ' + t('(skipped {0} pure bridge repo(s))', skipList.length)) : '';
+        toast(t('All vendor/hybrid projects are already up to date.') + sk);
+        return;
+      }
+      const skipNote = skipList.length ? (' · ' + t('skipped bridge: {0}', skipList.join(', '))) : '';
+      window.AzuDiffUI.openDiffModal({
+        title: t('Batch Sync Preview ({0} repo(s) / {1} file(s))', diff.target_count, diff.changed_count),
+        subtitle: '+' + diff.added_total + ' / -' + diff.removed_total + skipNote,
+        files: diff.files,
+        confirmLabel: t('Confirm Batch Sync (Auto Backup)'),
+        onConfirm: async () => {
+          const res = await apiPost('/api/lib/sync-all', {});
+          toast(t('Batch sync complete: updated {0} repo(s)', res.updated_count));
+          await checkAllProjects();
+        },
+      });
+    } catch (err) {
+      toast(err.message || t('Batch preview failed'), true);
+    }
+  }
+
+  function renderRemoteBanner(d) {
+    if (!d) return;
+    const banner = $('remoteBanner');
+    banner.style.display = 'flex';
+    if (d.update_available) {
+      banner.className = 'banner warn';
+      banner.innerHTML =
+        '<div><strong translate="no">' + esc(t('New release available:')) + '</strong> <span translate="no">' + esc(d.current || '-') + ' -> <strong>' + esc(d.latest || '-') + '</strong></span></div>' +
+        (d.url ? '<a class="azu-btn small primary" href="' + esc(d.url) + '" target="_blank" rel="noopener noreferrer" translate="no">' + esc(t('Open Release')) + '</a>' : '');
+    } else {
+      banner.className = 'banner ok';
+      const cur = d.current || catalogData.version || '-';
+      const detail = d.latest ? t('Local {0} (latest release: {1})', cur, d.latest) : t('Local {0} (no release info)', cur);
+      banner.innerHTML = '<div><strong translate="no">' + esc(t('Remote Version Check:')) + '</strong> <span translate="no">' + esc(detail) + '</span></div>';
+    }
+  }
+
+  async function checkRemoteUpdate(force) {
+    try {
+      const d = await apiGet('/api/lib/remote-update?force=' + (force ? '1' : '0'));
+      lastRemoteData = d;
+      renderRemoteBanner(d);
+      if (force) switchTab('updates');
+    } catch (err) {
+      if (force) toast(err.message || t('Unable to reach GitHub Releases'), true);
+    }
+  }
+
+  async function loadCatalog() {
+    try {
+      catalogData = await apiGet('/api/lib/catalog');
+      $('libVerBadge').textContent = catalogData.version || 'dev';
+      renderCategoryPills();
+      renderCatalogGrid();
+      renderAttachModGrid();
+      updateSelBar();
+    } catch (err) {
+      toast(err.message || t('Failed to load module catalog'), true);
+    }
+  }
+
+  async function initProjectContext() {
+    if (typeof window.azuPopulateRepoSelect === 'function') {
+      window.azuPopulateRepoSelect($('repoSelect'), $('targetDir'), inspectProject);
+    }
+    try {
+      const dr = await apiGet('/api/lib/default-root');
+      const qsDir = new URLSearchParams(location.search).get('target_dir') || '';
+      if (dr && dr.locked && dr.target_dir) {
+        $('targetDir').value = dr.target_dir;
+        await inspectProject();
+      } else if (qsDir) {
+        $('targetDir').value = qsDir;
+        if (typeof switchTab === 'function') switchTab('attach');
+        await inspectProject();
+      }
+    } catch (err) {}
+  }
+
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+  document.querySelectorAll('#modeGrid .mode-card').forEach((card) => {
+    card.addEventListener('click', () => setMode(card.dataset.mode));
+  });
+  $('catSearch').addEventListener('input', renderCatalogGrid);
+  $('btnReloadCatalog').addEventListener('click', loadCatalog);
+  $('btnBkSelectAll').addEventListener('click', () => {
+    if (selectedBackupIds.size === currentBackups.length) selectedBackupIds.clear();
+    else currentBackups.forEach((b) => selectedBackupIds.add(b.id));
+    renderBackups(currentBackupTarget, currentBackups);
+  });
+  $('btnBkDeleteSelected').addEventListener('click', () => {
+    deleteBackups(currentBackupTarget, Array.from(selectedBackupIds));
+  });
+  $('btnRemoteCheck').addEventListener('click', () => checkRemoteUpdate(true));
+  $('btnDlZip').addEventListener('click', () => triggerDownload(Array.from(selectedIds), 'zip'));
+  $('btnDlBridge').addEventListener('click', () => triggerDownload(Array.from(selectedIds), 'bridge'));
+  $('btnShowSnippet').addEventListener('click', () => openSnippetModal(Array.from(selectedIds)));
+  $('btnClearSel').addEventListener('click', () => { selectedIds.clear(); renderCatalogGrid(); updateSelBar(); });
+  $('btnCloseSnip').addEventListener('click', () => $('snippetDialog').close());
+  if (window.azuBindExpandToggle) {
+    window.azuBindExpandToggle({ btn: 'btnExpandResult', target: 'applyResultLog' });
+    window.azuBindExpandToggle({
+      btn: 'btnExpandSnip', target: 'snipCode',
+      onChange: (exp) => { const d = $('snippetDialog'); if (d) d.classList.toggle('wide', exp); },
+    });
+  }
+  $('btnCopySnip').addEventListener('click', () => {
+    window.azuCopyWithReset('btnCopySnip', $('snipCode').textContent, {
+      copiedText: t('Copied'),
+      failedText: t('Copy failed'),
+      resetText: t('Copy Code'),
+    });
+  });
+  window.azuBindBrowseFolder($('btnBrowseDir'), $('targetDir'), inspectProject);
+  $('btnInspectProject').addEventListener('click', inspectProject);
+  $('btnPresetPure').addEventListener('click', () => {
+    attachSelected.clear();
+    ['atomic_io', 'json_utils', 'build_cache', 'markdown_code', 'path_utils'].forEach((id) => attachSelected.add(id));
+    renderAttachModGrid();
+  });
+  $('btnPresetCore').addEventListener('click', () => {
+    attachSelected.clear();
+    (catalogData.items || []).filter((i) => i.pack === 'core' && (i.available || i.partial)).forEach((i) => attachSelected.add(i.id));
+    renderAttachModGrid();
+  });
+  $('btnPresetAll').addEventListener('click', () => {
+    attachSelected.clear();
+    (catalogData.items || []).filter((i) => i.available || i.partial).forEach((i) => attachSelected.add(i.id));
+    renderAttachModGrid();
+  });
+  $('btnPresetNone').addEventListener('click', () => { attachSelected.clear(); renderAttachModGrid(); });
+  $('btnAttachSnippet').addEventListener('click', () => openSnippetModal(Array.from(attachSelected)));
+  $('btnPreviewApply').addEventListener('click', () => previewAndApplyProject());
+  $('btnCloseResult').addEventListener('click', () => { $('applyResultCard').style.display = 'none'; lastApplyRenderer = null; });
+  $('btnCheckAll').addEventListener('click', checkAllProjects);
+  $('btnSyncAll').addEventListener('click', previewAllSync);
+
+  window.addEventListener('azu:langchange', () => {
+    renderCategoryPills();
+    renderCatalogGrid();
+    renderAttachModGrid();
+    updateSelBar();
+    if (lastInspectedInfo) {
+      renderProjectBanner(lastInspectedInfo);
+      renderBackups(lastInspectedInfo.target_dir, lastInspectedInfo.backups || []);
+    }
+    if (lastUpdatesData) renderUpdatesTable(lastUpdatesData);
+    if (lastApplyRenderer && $('applyResultCard').style.display !== 'none') showApplyResult(lastApplyRenderer);
+    if (lastRemoteData) renderRemoteBanner(lastRemoteData);
+  });
+
+
+  // === Keyboard Navigation (Roving Tab + 2D Arrow Grid + Enter/Space) ===
+  function _focusRoving(list, target) {
+    if (!target) return;
+    list.forEach((el) => { el.tabIndex = el === target ? 0 : -1; });
+    target.focus({ preventScroll: false });
+    if (typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }
+  function _findGridNeighbor(items, curIdx, key) {
+    if (!items.length || curIdx < 0) return null;
+    if (key === 'Home') return items[0];
+    if (key === 'End') return items[items.length - 1];
+    if (key === 'ArrowRight') return items[Math.min(items.length - 1, curIdx + 1)];
+    if (key === 'ArrowLeft') return items[Math.max(0, curIdx - 1)];
+    const curRect = items[curIdx].getBoundingClientRect();
+    const curCx = (curRect.left + curRect.right) / 2;
+    const isDown = key === 'ArrowDown';
+    const candidates = [];
+    for (let i = 0; i < items.length; i++) {
+      if (i === curIdx) continue;
+      const r = items[i].getBoundingClientRect();
+      if (isDown ? (r.top >= curRect.bottom - 6) : (r.bottom <= curRect.top + 6)) {
+        candidates.push({ el: items[i], dy: isDown ? (r.top - curRect.bottom) : (curRect.top - r.bottom), dx: Math.abs(((r.left + r.right) / 2) - curCx) });
+      }
+    }
+    if (!candidates.length) return null;
+    const minDy = Math.min.apply(null, candidates.map((c) => c.dy));
+    const sameRow = candidates.filter((c) => Math.abs(c.dy - minDy) <= 18);
+    sameRow.sort((a, b) => a.dx - b.dx);
+    return sameRow[0].el;
+  }
+  function _focusActiveTabBtn() {
+    const tabs = Array.from(document.querySelectorAll('.tab-btn'));
+    const cur = tabs.find((b) => b.dataset.tab === activeTabId) || tabs[0];
+    _focusRoving(tabs, cur);
+  }
+  function _focusActivePanelEntry() {
+    if (activeTabId === 'catalog') {
+      const pills = Array.from(document.querySelectorAll('#catPills .cat-pill'));
+      const cur = pills.find((b) => b.classList.contains('active')) || pills[0];
+      if (cur) { _focusRoving(pills, cur); return; }
+      const firstCard = document.querySelector('#catalogGrid .mod-card');
+      if (firstCard) _focusRoving(Array.from(document.querySelectorAll('#catalogGrid .mod-card')), firstCard);
+    } else if (activeTabId === 'attach') {
+      const modes = Array.from(document.querySelectorAll('#modeGrid .mode-card'));
+      const cur = modes.find((m) => m.classList.contains('active')) || modes[0];
+      if (cur) _focusRoving(modes, cur);
+    } else if (activeTabId === 'updates') {
+      const rows = Array.from(document.querySelectorAll('#updatesTbody tr[tabindex]'));
+      if (rows.length) _focusRoving(rows, rows[0]);
+      else if ($('btnCheckAll')) $('btnCheckAll').focus();
+    }
+  }
+  function _toggleModCardSelection(card) {
+    const chk = card && card.querySelector('.mod-chk');
+    if (!chk || chk.disabled) return;
+    chk.checked = !chk.checked;
+    chk.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  $('catSearch').addEventListener('keydown', (e) => {
+    if (window.azuIsComposing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'ArrowDown') {
+      const cards = Array.from(document.querySelectorAll('#catalogGrid .mod-card'));
+      if (cards.length) { e.preventDefault(); _focusRoving(cards, cards[0]); }
+    } else if (e.key === 'Escape' && $('catSearch').value) {
+      e.preventDefault();
+      $('catSearch').value = '';
+      renderCatalogGrid();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (window.azuIsComposing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    const dlg = $('snippetDialog');
+    if (dlg && dlg.open) return;
+    if (document.querySelector('.azu-diff-backdrop, .guide-backdrop.open')) return;
+
+    const active = document.activeElement;
+    const tag = (active && active.tagName || '').toUpperCase();
+    const isTextField = (tag === 'INPUT' && active.type !== 'checkbox' && active.type !== 'radio') || tag === 'TEXTAREA' || tag === 'SELECT' || (active && active.isContentEditable);
+    if (isTextField) return;
+
+    // Quick main-tab cycling via [ / ] or Shift+ArrowLeft / Shift+ArrowRight
+    if (e.key === '[' || e.key === ']' || (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) {
+      const tabs = Array.from(document.querySelectorAll('.tab-btn'));
+      if (!tabs.length) return;
+      const curIdx = Math.max(0, tabs.findIndex((b) => b.dataset.tab === activeTabId));
+      const step = (e.key === '[' || e.key === 'ArrowLeft') ? -1 : 1;
+      const next = tabs[(curIdx + step + tabs.length) % tabs.length];
+      e.preventDefault();
+      switchTab(next.dataset.tab);
+      _focusRoving(tabs, next);
+      return;
+    }
+
+    const isNavKey = e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Home' || e.key === 'End';
+    const isActKey = e.key === 'Enter' || e.key === ' ';
+
+    const isHorizKey = e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End';
+
+    // Zone 1: Main .tab-bar
+    if (active && active.classList && active.classList.contains('tab-btn')) {
+      const tabs = Array.from(document.querySelectorAll('.tab-btn'));
+      if (isHorizKey) {
+        const nextIdx = window.azuNextRovingIndex(tabs.length, tabs.indexOf(active), e.key, true);
+        if (nextIdx >= 0) {
+          e.preventDefault();
+          const nextBtn = tabs[nextIdx];
+          switchTab(nextBtn.dataset.tab);
+          _focusRoving(tabs, nextBtn);
+        }
+        return;
+      }
+      if (e.key === 'ArrowDown' || isActKey) {
+        e.preventDefault();
+        if (active.dataset.tab !== activeTabId) switchTab(active.dataset.tab);
+        _focusActivePanelEntry();
+        return;
+      }
+    }
+
+    // Zone 2 (Catalog): #catPills
+    if (active && active.classList && active.classList.contains('cat-pill')) {
+      const pills = Array.from(document.querySelectorAll('#catPills .cat-pill'));
+      if (isHorizKey) {
+        const nextIdx = window.azuNextRovingIndex(pills.length, pills.indexOf(active), e.key, true);
+        if (nextIdx >= 0) { e.preventDefault(); _focusRoving(pills, pills[nextIdx]); }
+        return;
+      }
+      if (isActKey) {
+        e.preventDefault();
+        const targetCat = active.dataset.cat;
+        activeCategory = targetCat;
+        renderCategoryPills();
+        renderCatalogGrid();
+        const refreshed = Array.from(document.querySelectorAll('#catPills .cat-pill'));
+        const hit = refreshed.find((b) => b.dataset.cat === targetCat) || refreshed[0];
+        _focusRoving(refreshed, hit);
+        return;
+      }
+      if (e.key === 'ArrowUp') { e.preventDefault(); _focusActiveTabBtn(); return; }
+      if (e.key === 'ArrowDown') {
+        const cards = Array.from(document.querySelectorAll('#catalogGrid .mod-card'));
+        if (cards.length) { e.preventDefault(); _focusRoving(cards, cards[0]); }
+        return;
+      }
+    }
+
+    // Zone 3 (Catalog): #catalogGrid .mod-card (including inner .mod-chk for arrow keys)
+    const modCard = active && active.classList
+      ? (active.classList.contains('mod-card') ? active : (active.classList.contains('mod-chk') ? active.closest('.mod-card') : null))
+      : null;
+    if (modCard) {
+      const cards = Array.from(document.querySelectorAll('#catalogGrid .mod-card'));
+      const curIdx = cards.indexOf(modCard);
+      const onInnerChk = active !== modCard;
+      if (isNavKey) {
+        e.preventDefault();
+        const target = _findGridNeighbor(cards, curIdx, e.key);
+        if (target) {
+          _focusRoving(cards, target);
+        } else if (e.key === 'ArrowUp') {
+          const pills = Array.from(document.querySelectorAll('#catPills .cat-pill'));
+          const curPill = pills.find((b) => b.classList.contains('active')) || pills[0];
+          if (curPill) _focusRoving(pills, curPill);
+          else _focusActiveTabBtn();
+        }
+        return;
+      }
+      if ((isActKey && !onInnerChk) || (e.key === 'Enter' && onInnerChk)) {
+        e.preventDefault();
+        _toggleModCardSelection(modCard);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        const pills = Array.from(document.querySelectorAll('#catPills .cat-pill'));
+        const curPill = pills.find((b) => b.classList.contains('active')) || pills[0];
+        if (curPill) _focusRoving(pills, curPill);
+        return;
+      }
+    }
+
+    // Zone 2 (Attach): #modeGrid .mode-card
+    if (active && active.classList && active.classList.contains('mode-card')) {
+      const modes = Array.from(document.querySelectorAll('#modeGrid .mode-card'));
+      if (isHorizKey) {
+        const nextIdx = window.azuNextRovingIndex(modes.length, modes.indexOf(active), e.key, true);
+        if (nextIdx >= 0) { e.preventDefault(); _focusRoving(modes, modes[nextIdx]); }
+        return;
+      }
+      if (isActKey) { e.preventDefault(); setMode(active.dataset.mode); _focusRoving(modes, active); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); _focusActiveTabBtn(); return; }
+      if (e.key === 'ArrowDown') {
+        const chks = Array.from(document.querySelectorAll('#attachModGrid .chk-box'));
+        if (chks.length) { e.preventDefault(); _focusRoving(chks, chks[0]); }
+        return;
+      }
+    }
+
+    // Zone 3 (Attach): #attachModGrid .chk-box (including inner .att-chk)
+    const chkBox = active && active.classList
+      ? (active.classList.contains('chk-box') ? active : (active.classList.contains('att-chk') ? active.closest('.chk-box') : null))
+      : null;
+    if (chkBox) {
+      const chks = Array.from(document.querySelectorAll('#attachModGrid .chk-box'));
+      const curIdx = chks.indexOf(chkBox);
+      const onInnerChk = active !== chkBox;
+      if (isNavKey) {
+        e.preventDefault();
+        const target = _findGridNeighbor(chks, curIdx, e.key);
+        if (target) {
+          _focusRoving(chks, target);
+        } else if (e.key === 'ArrowUp') {
+          const modes = Array.from(document.querySelectorAll('#modeGrid .mode-card'));
+          const curMode = modes.find((m) => m.classList.contains('active')) || modes[0];
+          if (curMode) _focusRoving(modes, curMode);
+        }
+        return;
+      }
+      if ((isActKey && !onInnerChk) || (e.key === 'Enter' && onInnerChk)) {
+        e.preventDefault();
+        const inp = chkBox.querySelector('.att-chk');
+        if (inp && !inp.disabled) {
+          inp.checked = !inp.checked;
+          inp.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        return;
+      }
+    }
+
+    // Zone 2 (Updates): #updatesTbody tr
+    if (active && active.tagName === 'TR' && active.closest && active.closest('#updatesTbody')) {
+      const rows = Array.from(document.querySelectorAll('#updatesTbody tr[tabindex]'));
+      const curIdx = rows.indexOf(active);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+        e.preventDefault();
+        if (e.key === 'ArrowUp' && curIdx <= 0) { _focusActiveTabBtn(); return; }
+        const nextIdx = window.azuNextRovingIndex(rows.length, curIdx, e.key, false);
+        if (nextIdx >= 0) _focusRoving(rows, rows[nextIdx]);
+        return;
+      }
+      if (e.key === 'Enter') {
+        const cfgBtn = active.querySelector('.act-open-proj');
+        if (cfgBtn) { e.preventDefault(); cfgBtn.click(); }
+        return;
+      }
+    }
+
+    // Global entry when focus is on document.body (no specific button focused yet)
+    if (isNavKey && (!active || active === document.body || active === document.documentElement)) {
+      e.preventDefault();
+      if (e.key === 'ArrowDown') _focusActivePanelEntry();
+      else _focusActiveTabBtn();
+    }
+  });
+
+  hydrate(document);
+  if (typeof window.azuApplyI18n === 'function') window.azuApplyI18n(document.body);
+  loadCatalog();
+  initProjectContext();
+})();

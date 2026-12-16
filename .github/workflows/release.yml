@@ -30,7 +30,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   verify:
@@ -40,15 +40,14 @@ jobs:
   log-release:
     needs: [verify]
     if: github.event_name != 'release'
+    permissions:
+      contents: write
     uses: ./.github/workflows/reusable-log-release.yml
     with:
       logs_dir: "logs"
       tag_prefix: "U"
       draft: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || true }}
       prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || false }}
-      dispatch_repo: "AZUSTOCK/azustock.github.io"
-    secrets:
-      dispatch_token: ${{ secrets.MAIN_PAGE_DISPATCH_TOKEN }}
 
   release-assets:
     needs: [log-release]
@@ -99,5 +98,7 @@ jobs:
       author_mode: "owner"
       tag: ${{ github.event_name == 'release' && github.event.release.tag_name || needs.log-release.outputs.tag }}
       send: true
+      dispatch_repo: "AZUSTOCK/azustock.github.io"
     secrets:
       DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+      dispatch_token: ${{ secrets.MAIN_PAGE_DISPATCH_TOKEN }}

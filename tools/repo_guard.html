@@ -125,10 +125,11 @@
           <div class="azu-row">
             <button type="button" id="copyGitignoreBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 .gitignore 規則</span></button>
             <button type="button" id="writeGitignoreBtn" class="azu-btn small"><span data-svg="save"></span><span>寫入 .gitignore</span></button>
+            <button type="button" id="toggleHookBtn" class="azu-btn small" title="在目標 Git 專案安裝或移除 .githooks/pre-commit"><span data-svg="tag"></span><span id="toggleHookLabel">安裝 Pre-Commit Hook</span></button>
             <button type="button" id="loadRepoCfgBtn" class="azu-btn small" title="從目標專案讀取 .repo_guard.json"><span data-svg="folder"></span><span>讀取專案設定</span></button>
             <button type="button" id="saveRepoCfgBtn" class="azu-btn small" title="儲存為目標專案 .repo_guard.json（本機與 CI 共用）"><span data-svg="save"></span><span>儲存至專案</span></button>
-            <button type="button" id="resetPatternsBtn" class="azu-btn small"><span data-svg="undo"></span><span>重設預設</span></button>
-            <button type="button" id="clearPatternsBtn" class="azu-btn small"><span data-svg="trash"></span><span>全部清空</span></button>
+            <button type="button" id="resetPatternsBtn" class="azu-btn small danger"><span data-svg="undo"></span><span>重設預設</span></button>
+            <button type="button" id="clearPatternsBtn" class="azu-btn small danger"><span data-svg="trash"></span><span>全部清空</span></button>
           </div>
         </div>
 
@@ -152,7 +153,7 @@
   </div>
 
   <div class="azu-card">
-    <div class="azu-row" style="justify-content:space-between;">
+    <div class="azu-row azu-sticky-bar" style="justify-content:space-between;">
       <div class="azu-row" style="flex:1;min-width:240px;">
         <input type="text" id="pathSearchInput" class="azu-input" placeholder="篩選路徑、規則代碼或說明…" style="max-width:280px;" />
         <select id="filterMode" class="azu-input" style="width:auto;min-width:190px;">
@@ -171,7 +172,7 @@
 
     <div class="azu-row" style="justify-content:space-between;align-items:center;margin-top:8px;">
       <div id="statsRow" class="azu-stats" style="margin-top:0;flex:1;"></div>
-      <button type="button" class="azu-btn small" id="tblExpandBtn" style="white-space:nowrap;" disabled>完全展開</button>
+      <button type="button" class="azu-btn small" id="tblExpandBtn" style="white-space:nowrap;" disabled>展開</button>
     </div>
     <div class="azu-table-wrap is-empty" id="resultTblWrap">
       <table class="azu-table">
@@ -237,7 +238,7 @@ function tr(msg) {
 }
 
 function esc(s) { return window.azuEsc(s); }
-function fmtSize(n) { return window.azuFmtSize(n); }
+function fmtSize(b) { return window.azuFmtSize ? window.azuFmtSize(b) : String(b ?? 0); }
 function toast(msg, isErr = false) { if (window.azuToast) window.azuToast(msg, Boolean(isErr)); }
 
 function splitPatterns(raw) {
@@ -286,7 +287,7 @@ function loadPrefs() {
       if (typeof p.checkSecrets === 'boolean') $('chkSecrets').checked = p.checkSecrets;
       if (typeof p.forbidOri === 'boolean') $('chkForbidOri').checked = p.forbidOri;
       if (typeof p.customForbidEnabled === 'boolean') $('chkCustomForbid').checked = p.customForbidEnabled;
-      if (typeof p.ignore === 'string') $('ignoreInput').value = p.ignore;
+      if (typeof p.ignore === 'string') { $('ignoreInput').value = p.ignore; if (window._rgIgnoreWidget) window._rgIgnoreWidget.syncFromInput(); }
       if (Array.isArray(p.patterns)) state.patterns = dedupePatterns(p.patterns);
     }
   } catch {}
@@ -375,10 +376,11 @@ function renderPatterns() {
       }
       return `<span class="pat-chip">
         <span class="pat-text" data-idx="${idx}" title="${esc(tr('點擊修改此規則'))}">${esc(pat)}</span>
-        <button type="button" class="pat-del" data-del="${idx}" title="${esc(tr('移除此規則'))}" aria-label="移除 ${esc(pat)}">&times;</button>
+        <button type="button" class="pat-del" data-del="${idx}" title="${esc(tr('移除此規則'))}" aria-label="移除 ${esc(pat)}"><span data-svg="x"></span></button>
       </span>`;
     }).join('');
 
+    if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(box);
     box.querySelectorAll('.pat-text').forEach(el => {
       el.addEventListener('click', () => {
         state.editingIdx = Number(el.dataset.idx);
@@ -569,6 +571,7 @@ async function addPathToIgnore(relPath) {
   }
   cur.push(clean);
   $('ignoreInput').value = cur.join(', ');
+  if (window._rgIgnoreWidget) window._rgIgnoreWidget.syncFromInput();
   savePrefs();
   updateCliPreview();
   closeFindingPreview();
@@ -697,7 +700,7 @@ function applyRepoConfigObj(cfg) {
     state.patterns = dedupePatterns(cfg.forbid_patterns);
     $('chkCustomForbid').checked = state.patterns.length > 0;
   }
-  if (Array.isArray(cfg.ignore_globs)) $('ignoreInput').value = cfg.ignore_globs.join(', ');
+  if (Array.isArray(cfg.ignore_globs)) { $('ignoreInput').value = cfg.ignore_globs.join(', '); if (window._rgIgnoreWidget) window._rgIgnoreWidget.syncFromInput(); }
   state.editingIdx = -1;
   renderPatterns();
 }
@@ -779,6 +782,9 @@ $('clearPatternsBtn').addEventListener('click', () => {
   toast('已清空自訂禁用規則');
 });
 
+if (window.azuCreateTagInput && !window._rgIgnoreWidget) {
+  window._rgIgnoreWidget = window.azuCreateTagInput('ignoreInput', { uppercase: false, prefix: '', splitRe: /[,，\r\n]+/, suggestions: ['dist/**', 'assets/**', 'tests/**'] });
+}
 const onPrefChange = () => { savePrefs(); updateCliPreview(); };
 for (const id of ['maxFileMb', 'ignoreInput', 'targetDir']) $(id).addEventListener('input', onPrefChange);
 for (const id of ['scanMode', 'chkSecrets', 'chkForbidOri', 'chkCustomForbid']) $(id).addEventListener('change', onPrefChange);
@@ -810,6 +816,49 @@ $('copyGitignoreBtn').addEventListener('click', () => {
   const lines = ['# Custom forbidden patterns (repo_guard)', ...active];
   copyText(lines.join('\n') + '\n', `已複製 ${active.length} 條 .gitignore 規則`);
 });
+
+let _hookInstalled = false;
+async function refreshHookStatus() {
+  const btn = $('toggleHookBtn');
+  const lbl = $('toggleHookLabel');
+  if (!btn || !lbl) return;
+  const dir = ($('targetDir')?.value || '').trim();
+  if (!dir) { btn.disabled = true; return; }
+  try {
+    const res = await window.azuFetch('/api/repo-guard/hook-status', {
+      method: 'POST', body: { target_dir: dir }, label: false, silent: true, checkOk: false,
+    });
+    if (!res || !res.ok || !res.in_git) {
+      _hookInstalled = false;
+      btn.disabled = true;
+      lbl.textContent = '安裝 Pre-Commit Hook';
+      return;
+    }
+    btn.disabled = false;
+    _hookInstalled = !!res.installed;
+    lbl.textContent = _hookInstalled ? '移除 Pre-Commit Hook' : '安裝 Pre-Commit Hook';
+    btn.classList.toggle('primary', _hookInstalled);
+  } catch (_) {
+    btn.disabled = true;
+  }
+}
+$('toggleHookBtn')?.addEventListener('click', async () => {
+  const dir = ($('targetDir')?.value || '').trim();
+  if (!dir) return;
+  const endpoint = _hookInstalled ? '/api/repo-guard/uninstall-hook' : '/api/repo-guard/install-hook';
+  try {
+    const res = await window.azuFetch(endpoint, {
+      method: 'POST', body: { target_dir: dir }, label: false, silent: true, checkOk: false,
+    });
+    if (!res || !res.ok) { toast((res && res.error) || 'Pre-Commit Hook 操作失敗', true); return; }
+    toast(_hookInstalled ? '已移除 Pre-Commit Hook' : '已安裝 .githooks/pre-commit');
+    await refreshHookStatus();
+  } catch (err) {
+    toast(err.message || 'Pre-Commit Hook 操作失敗', true);
+  }
+});
+$('targetDir')?.addEventListener('change', () => { refreshHookStatus(); });
+setTimeout(refreshHookStatus, 250);
 
 $('writeGitignoreBtn').addEventListener('click', async () => {
   const dir = $('targetDir').value.trim();
@@ -872,15 +921,7 @@ $('copyGitRmBtn').addEventListener('click', () => {
 
 $('exportJsonBtn').addEventListener('click', () => {
   if (!state.lastReport) return;
-  const blob = new Blob([JSON.stringify(state.lastReport, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'repo_guard_report.json';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  window.azuDownloadFile('repo_guard_report.json', state.lastReport, 'application/json');
   toast('已匯出 repo_guard_report.json');
 });
 
@@ -928,7 +969,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('rgPrevi
   }
   if (window.azuBindDropdownMenu) window.azuBindDropdownMenu($('rgExportWrap'), $('rgExportBtn'));
   if (window.azuBindTableSort) window.azuBindTableSort(document.querySelector('.azu-table-wrap table'), state.sort, renderTable);
-  if (window.azuBindExpandToggle) window.azuBindExpandToggle({ btn: 'tblExpandBtn', target: 'resultTblWrap', labelExpand: '完全展開', labelCollapse: '收合高度' });
+  if (window.azuBindExpandToggle) window.azuBindExpandToggle({ btn: 'tblExpandBtn', target: 'resultTblWrap' });
   renderPatterns();
   await loadRepoConfig(true);
 })();

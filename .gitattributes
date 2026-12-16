@@ -20,6 +20,7 @@
 /tools/i18n_studio.py export-ignore
 /tools/i18n_studio.html export-ignore
 /tools/I18N_GUIDE.md export-ignore
+/tools/I18N_GUIDE.zh-Hant.md export-ignore
 /tools/INTEGRATION_GUIDE.md export-ignore
 /tools/SELF_HOSTING_GUIDE.md export-ignore
 /tools/.azu_versions.json export-ignore
@@ -35,3 +36,9 @@ backups/ export-ignore
 .cache/ export-ignore
 tools/.managed_repos.json export-ignore
 tools/.azu_python export-ignore
+
+# === Defense-in-depth: never export local secrets/keys ===
+.env export-ignore
+.env.* export-ignore
+*.pem export-ignore
+*.key export-ignore

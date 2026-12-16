@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="azu-base-ui" content="1" />
+  <title>AZUSTOCK · SVG 圖示工作台</title>
+  <style>
+    .svg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 10px; margin-top: 10px; }
+    .svg-card {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius-md);
+      padding: 10px; display: flex; flex-direction: column; gap: 6px; cursor: pointer;
+      transition: border-color .14s ease, box-shadow .14s ease; min-width: 0;
+    }
+    .svg-card:hover { border-color: var(--accent); }
+    .svg-card.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+    .svg-card.unused { border-color: var(--warn-border); }
+    .svg-preview-box {
+      height: 54px; display: flex; align-items: center; justify-content: center;
+      background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm);
+      color: var(--text);
+    }
+    .svg-preview-box svg { width: 28px; height: 28px; max-width: 40px; max-height: 40px; }
+    .svg-key { font-family: var(--font-mono); font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .svg-meta { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 11px; color: var(--muted); }
+    .editor-grid { display: grid; grid-template-columns: minmax(0, 1fr) 10px var(--split-right, 260px); gap: 0; align-items: stretch; }
+    @media (max-width: 820px) { .editor-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; } .editor-grid > .azu-splitter { display: none; } }
+    .big-preview {
+      height: 110px; display: flex; align-items: center; justify-content: center; gap: 18px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--text);
+    }
+    .big-preview .sz-sm svg { width: 16px; height: 16px; }
+    .big-preview .sz-md svg { width: 28px; height: 28px; }
+    .big-preview .sz-lg svg { width: 48px; height: 48px; color: var(--accent); }
+    .ref-list { margin: 6px 0 0; padding-left: 16px; font: 11.5px/1.55 var(--font-mono); color: var(--muted); max-height: 140px; overflow-y: auto; }
+  </style>
+</head>
+<body>
+  <div class="azu-page">
+    <div class="azu-card">
+      <div class="azu-row" style="justify-content:space-between;align-items:center;">
+        <div>
+          <h1 style="margin:0;font-size:17px;display:flex;align-items:center;gap:8px;">
+            <span data-svg="palette"></span><span>SVG 圖示工作台 (SVG Studio)</span>
+            <span id="regBadge" class="azu-pill" style="display:none;font-family:var(--font-mono);font-size:11px;"></span>
+          </h1>
+        </div>
+        <div class="azu-row" style="gap:6px;">
+          <button type="button" id="cleanUnusedBtn" class="azu-btn small" style="display:none;"><span data-svg="trash"></span><span>清理未使用 Key</span></button>
+          <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="svg-studio"><span data-svg="book"></span><span>使用說明書</span></button><button type="button" id="copyMdBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 Markdown</span></button>
+          <button type="button" id="dlJsonBtn" class="azu-btn small"><span data-svg="download"></span><span>下載 JSON</span></button>
+          <button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span>重新掃描</span></button>
+        </div>
+      </div>
+      <div class="azu-row" style="margin-top:10px;gap:8px;flex-wrap:wrap;">
+        <select id="repoSel" class="azu-select" style="max-width:260px;"></select>
+        <input id="targetDir" class="azu-input mono" style="flex:1;min-width:220px;" placeholder="輸入專案目錄路徑…" />
+        <input id="searchInput" class="azu-input" style="max-width:220px;" placeholder="搜尋圖示 Key 或引用檔…" />
+        <select id="filterSel" class="azu-select" style="max-width:140px;">
+          <option value="all">全部圖示</option>
+          <option value="used">僅已使用</option>
+          <option value="unused">僅未使用</option>
+        </select>
+      </div>
+      <div id="statsRow" class="azu-stats" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="azu-card" style="margin-top:12px;">
+      <div class="editor-grid">
+        <div>
+          <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <div class="azu-row" style="gap:6px;"><strong style="font-size:13px;"><span data-svg="plus"></span> 新增／編輯 SVG Key</strong><span id="svgDirtyPill" class="azu-pill warn" style="display:none;">尚未儲存</span></div>
+            <div class="azu-row" style="gap:6px;">
+              <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--muted);cursor:pointer;">
+                <input id="optCurrentColor" type="checkbox" checked /><span>轉為 currentColor</span>
+              </label>
+              <button type="button" id="optBtn" class="azu-btn small"><span data-svg="sparkle"></span><span>清理最佳化</span></button>
+              <button type="button" id="saveSvgBtn" class="azu-btn primary small"><span data-svg="save"></span><span>寫入 svgs.json</span></button>
+            </div>
+          </div>
+          <div class="azu-row" style="gap:8px;margin-bottom:6px;">
+            <input id="editKey" class="azu-input mono" style="max-width:220px;" placeholder="Key 名稱（例如 starIcon）" />
+            <button type="button" id="copyRefBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 data-svg</span></button>
+            <button type="button" id="delKeyBtn" class="azu-btn small danger" style="display:none;"><span data-svg="trash"></span><span>刪除此 Key</span></button>
+          </div>
+          <textarea id="editSvg" class="azu-textarea mono" rows="4" placeholder="貼上 SVG 原始碼（viewBox 建議 0 0 24 24）"></textarea>
+        </div>
+        <div class="azu-splitter" data-split-key="svg-editor" data-split-side="right" data-split-min="200" data-split-max="480" data-split-other-min="280" title="拖曳調整欄寬（雙擊重設）"></div>
+        <div>
+          <div style="font-size:11.5px;color:var(--muted);margin-bottom:5px;">即時尺寸預覽（16px / 28px / 48px）</div>
+          <div class="big-preview" id="livePreview">
+            <span class="sz-sm"></span><span class="sz-md"></span><span class="sz-lg"></span>
+          </div>
+          <div id="refBox" style="margin-top:8px;font-size:11.5px;color:var(--muted);"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="azu-card" style="margin-top:12px;">
+      <div class="azu-row" style="justify-content:space-between;align-items:center;">
+        <strong style="font-size:13px;">圖示清冊 <span id="gridCount" style="color:var(--muted);font-weight:400;"></span></strong>
+        <span id="auditAlerts" style="font-size:11.5px;color:var(--warn);"></span>
+      </div>
+      <div id="svgGrid" class="svg-grid"></div>
+    </div>
+  </div>
+
+  <script>
+  const $ = (id) => document.getElementById(id);
+  const state = { items: [], registryRel: '', selectedKey: '', lastReport: null, dirty: false };
+  const setDirty = (flag) => {
+    state.dirty = Boolean(flag);
+    const pill = $('svgDirtyPill');
+    if (pill) pill.style.display = state.dirty ? '' : 'none';
+  };
+  window.addEventListener('beforeunload', (e) => { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function toast(msg, err) {
+    if (window.azuToast) window.azuToast(msg, !!err);
+  }
+  const api = (url, body) => window.azuApiJson(url, body);
+
+  function updateLivePreview() {
+    const raw = ($('editSvg').value || '').trim();
+    const box = $('livePreview');
+    const safe = raw.toLowerCase().startsWith('<svg') && raw.toLowerCase().includes('</svg>') ? raw : '';
+    box.querySelectorAll('span').forEach(sp => { sp.innerHTML = safe; });
+  }
+
+  function selectItem(it) {
+    state.selectedKey = it ? it.key : '';
+    setDirty(false);
+    $('editKey').value = it ? it.key : '';
+    $('editSvg').value = it ? it.svg : '';
+    $('delKeyBtn').style.display = it ? '' : 'none';
+    updateLivePreview();
+    const refBox = $('refBox');
+    if (it) {
+      if (it.refs && it.refs.length) {
+        refBox.innerHTML = `<div>引用位置（${it.ref_count} 檔）：</div><ul class="ref-list">${it.refs.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`;
+      } else {
+        refBox.innerHTML = '<span style="color:var(--warn);">目前無任何檔案引用此 Key。</span>';
+      }
+    } else {
+      refBox.textContent = '';
+    }
+    document.querySelectorAll('.svg-card').forEach(c => c.classList.toggle('active', c.dataset.key === state.selectedKey));
+  }
+
+  function renderGrid() {
+    const q = ($('searchInput').value || '').trim().toLowerCase();
+    const flt = $('filterSel').value || 'all';
+    const list = state.items.filter(it => {
+      if (flt === 'used' && !it.used) return false;
+      if (flt === 'unused' && it.used) return false;
+      if (!q) return true;
+      return it.key.toLowerCase().includes(q) || (it.refs || []).some(r => r.toLowerCase().includes(q));
+    });
+    $('gridCount').textContent = `（顯示 ${list.length} / ${state.items.length}）`;
+    const grid = $('svgGrid');
+    if (!list.length) {
+      grid.innerHTML = '<div style="grid-column:1/-1;padding:18px;text-align:center;color:var(--muted);">沒有符合條件的圖示。</div>';
+      return;
+    }
+    grid.innerHTML = list.map(it => `
+      <div class="svg-card${it.used ? '' : ' unused'}${it.key === state.selectedKey ? ' active' : ''}" data-key="${esc(it.key)}">
+        <div class="svg-preview-box">${it.svg}</div>
+        <div class="svg-key" title="${esc(it.key)}">${esc(it.key)}</div>
+        <div class="svg-meta">
+          <span class="azu-pill ${it.used ? 'ok' : 'warn'}" style="font-size:10px;padding:1px 6px;">${it.used ? `${it.ref_count} 檔引用` : '未使用'}</span>
+          <span>${it.bytes} B</span>
+        </div>
+      </div>
+    `).join('');
+    grid.querySelectorAll('.svg-card').forEach(card => {
+      card.onclick = async () => {
+        if (state.dirty) {
+          const ok = await window.azuConfirm('目前編輯內容尚未儲存，確定要放棄未儲存變更並切換嗎？');
+          if (!ok) return;
+        }
+        if (state.selectedKey === card.dataset.key) {
+          selectItem(null);
+          return;
+        }
+        const found = state.items.find(x => x.key === card.dataset.key);
+        if (found) selectItem(found);
+      };
+    });
+  }
+
+  async function scanWorkspace() {
+    const target_dir = ($('targetDir').value || '').trim();
+    try {
+      const r = await api('/api/svg-studio/scan', { target_dir });
+      state.lastReport = r;
+      state.items = r.items || [];
+      state.registryRel = r.registry_rel || '';
+      const b = $('regBadge');
+      if (r.found) { b.textContent = r.registry_rel; b.style.display = ''; }
+      else { b.style.display = 'none'; }
+      const s = r.summary || {};
+      $('statsRow').innerHTML = `
+        <div class="azu-stat"><b>${s.total || 0}</b><span>總圖示數</span></div>
+        <div class="azu-stat"><b>${s.used || 0}</b><span>已使用</span></div>
+        <div class="azu-stat"><b>${s.unused || 0}</b><span>未使用</span></div>
+        <div class="azu-stat"><b>${s.missing_refs || 0}</b><span>缺漏引用</span></div>
+        <div class="azu-stat"><b>${s.inline_svgs || 0}</b><span>Inline SVG</span></div>
+      `;
+      $('cleanUnusedBtn').style.display = (s.unused || 0) > 0 ? '' : 'none';
+      const alertParts = [];
+      if (s.missing_refs) alertParts.push(`缺漏 Key：${s.missing_refs} 處`);
+      if (s.inline_svgs) alertParts.push(`Inline SVG：${s.inline_svgs} 處`);
+      $('auditAlerts').textContent = alertParts.join(' · ');
+      renderGrid();
+      if (state.selectedKey) {
+        const cur = state.items.find(x => x.key === state.selectedKey);
+        if (cur) selectItem(cur);
+      }
+    } catch (err) {
+      toast(err.message || '掃描失敗', true);
+    }
+  }
+
+  $('copyMdBtn').onclick = async () => {
+    const r = state.lastReport;
+    if (!r) { toast('請先執行掃描', true); return; }
+    const s = r.summary || {};
+    const unused = (r.items || []).filter(x => !x.used).map(x => '`' + x.key + '`');
+    const md = [
+      `## SVG 圖示稽核報告 (${r.registry_rel || 'svgs.json'})`,
+      `- 總計：${s.total || 0}｜已使用：${s.used || 0}｜未使用：${s.unused || 0}｜缺漏引用：${s.missing_refs || 0}｜Inline SVG：${s.inline_svgs || 0}`,
+      unused.length ? `- 未使用 Key：${unused.join(', ')}` : '- 未使用 Key：無',
+    ].join('\n');
+    const ok = await window.azuCopyText(md);
+    toast(ok ? '已複製 Markdown 報告' : '無法存取剪貼簿', !ok);
+  };
+  $('dlJsonBtn').onclick = () => {
+    if (!state.lastReport) { toast('請先執行掃描', true); return; }
+    window.azuDownloadFile('svg_studio_report.json', state.lastReport, 'application/json');
+    toast('已下載 JSON 報告');
+  };
+  $('scanBtn').onclick = scanWorkspace;
+  $('searchInput').oninput = renderGrid;
+  $('filterSel').onchange = renderGrid;
+  $('editSvg').oninput = () => { setDirty(true); updateLivePreview(); };
+  $('editKey').oninput = () => { setDirty(true); };
+  $('optBtn').onclick = async () => {
+    try {
+      const prevSvg = $('editSvg').value;
+      const r = await api('/api/svg-studio/optimize', { svg: prevSvg, to_current_color: $('optCurrentColor').checked });
+      $('editSvg').value = r.svg || '';
+      if ($('editSvg').value !== prevSvg) setDirty(true);
+      updateLivePreview();
+      toast(`已最佳化（${r.bytes} B）`);
+    } catch (err) { toast(err.message, true); }
+  };
+  $('saveSvgBtn').onclick = async () => {
+    const key = ($('editKey').value || '').trim();
+    const svg = ($('editSvg').value || '').trim();
+    if (!key || !svg) { toast('請填寫 Key 名稱與 SVG 內容', true); return; }
+    try {
+      const r = await api('/api/svg-studio/save', {
+        target_dir: $('targetDir').value,
+        registry_rel: state.registryRel,
+        key, svg, optimize: true, to_current_color: $('optCurrentColor').checked,
+      });
+      state.selectedKey = r.key;
+      setDirty(false);
+      toast(r.updated ? `已更新 ${r.key}` : `已新增 ${r.key}`);
+      await scanWorkspace();
+    } catch (err) { toast(err.message, true); }
+  };
+  $('delKeyBtn').onclick = async () => {
+    if (!state.selectedKey) return;
+    if (!(await window.azuConfirm(`確定要從 ${state.registryRel || 'svgs.json'} 刪除「${state.selectedKey}」嗎？`))) return;
+    try {
+      await api('/api/svg-studio/delete', { target_dir: $('targetDir').value, registry_rel: state.registryRel, keys: [state.selectedKey] });
+      setDirty(false);
+      toast(`已刪除 ${state.selectedKey}`);
+      selectItem(null);
+      await scanWorkspace();
+    } catch (err) { toast(err.message, true); }
+  };
+  $('cleanUnusedBtn').onclick = async () => {
+    const unused = state.items.filter(x => !x.used).map(x => x.key);
+    if (!unused.length) return;
+    if (!(await window.azuConfirm(`確定要一次移除 ${unused.length} 個未使用的 SVG Key 嗎？`))) return;
+    try {
+      const r = await api('/api/svg-studio/delete', { target_dir: $('targetDir').value, registry_rel: state.registryRel, keys: unused });
+      toast(`已清理 ${r.count} 個未使用 Key`);
+      await scanWorkspace();
+    } catch (err) { toast(err.message, true); }
+  };
+  $('copyRefBtn').onclick = async () => {
+    const k = ($('editKey').value || '').trim();
+    if (!k) { toast('請先選擇或輸入 Key', true); return; }
+    const ok = await window.azuCopyText(`<span data-svg="${k}"></span>`);
+    toast(ok ? `已複製 data-svg="${k}"` : '無法存取剪貼簿', !ok);
+  };
+
+  window.azuInitRepoTool({ defaultRootUrl: '/api/svg-studio/default-root', repoSel: 'repoSel', targetInput: 'targetDir', onScan: scanWorkspace });
+  </script>
+</body>
+</html>

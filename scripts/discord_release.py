@@ -5,6 +5,7 @@ import json
 import os
 import re
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -296,10 +297,11 @@ def resolve_summary(body, title, tag, *, layout=None, detail=None, prefer_detail
     det_desc = str(detail.get("discord_description") or detail.get("description") or "").strip()
     if not prefer_detail and body_status:
         return body_status, body_summary
-    status = det_status or body_status
     if det_desc:
+        status = det_status or body_status
         summary = det_desc if STATUS.match(det_desc) else (f"[{status}] {det_desc}" if status else det_desc)
     else:
+        status = body_status or det_status
         summary = body_summary
     return status, summary
 
@@ -631,6 +633,7 @@ def _build_footer_links(
     pypi_package: str = "",
     docs_url: str = "",
     changelog_url: str = "",
+    compare_url: str = "",
 ) -> str:
     links = []
     if site_url:
@@ -650,6 +653,9 @@ def _build_footer_links(
     if changelog_url:
         changelog_label = layout.get("changelog_label", "Changelog") or "Changelog"
         links.append(f"[{changelog_label}]({changelog_url})")
+    if compare_url:
+        compare_label = layout.get("compare_label", "Compare ↗") or "Compare ↗"
+        links.append(f"[{compare_label}]({compare_url})")
     sep = layout.get("link_separator", " · ")
     return "\n" + sep.join(links) if links else ""
 
@@ -688,12 +694,133 @@ def _build_assets_field(release: dict, *, max_assets: int = 6) -> dict | None:
 def append_thread_query(webhook_url: str, thread_id: str) -> str:
     """Attach ?thread_id=<id> safely to a Discord webhook URL."""
     clean_id = str(thread_id or "").strip()
-    if not clean_id:
-        return webhook_url
-    parts = urlsplit(webhook_url)
-    params = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "thread_id"]
-    params.append(("thread_id", clean_id))
+    return _set_query_param(webhook_url, "thread_id", clean_id) if clean_id else webhook_url
+
+
+def _set_query_param(url: str, key: str, value: str) -> str:
+    parts = urlsplit(url)
+    params = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != key]
+    params.append((key, value))
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(params), parts.fragment))
+
+
+def _build_webhook_message_url(webhook_url: str, message_id: str, thread_id: str = "") -> str:
+    parts = urlsplit(webhook_url.strip())
+    base_path = parts.path.rstrip("/")
+    msg_path = f"{base_path}/messages/{quote(message_id.strip(), safe='')}"
+    url = urlunsplit((parts.scheme, parts.netloc, msg_path, parts.query, parts.fragment))
+    return append_thread_query(url, thread_id)
+
+
+def format_discord_http_error(err: HTTPError) -> tuple[str, float | None]:
+    """Extract human-readable Discord JSON error detail and optional retry_after seconds."""
+    detail = ""
+    retry_after: float | None = None
+    try:
+        hdr_ra = err.headers.get("Retry-After") if err.headers else None
+        if hdr_ra is not None:
+            retry_after = float(hdr_ra)
+    except (TypeError, ValueError):
+        retry_after = None
+    try:
+        raw = err.read(2048).decode("utf-8", errors="replace").strip()
+        if raw:
+            try:
+                parsed = json.loads(raw)
+                if isinstance(parsed, dict):
+                    if retry_after is None and parsed.get("retry_after") is not None:
+                        try:
+                            retry_after = float(parsed["retry_after"])
+                        except (TypeError, ValueError):
+                            pass
+                    msg = str(parsed.get("message") or "").strip()
+                    fields = parsed.get("errors")
+                    if msg and isinstance(fields, dict) and fields:
+                        detail = f"{msg} ({', '.join(str(k) for k in list(fields.keys())[:4])})"
+                    else:
+                        detail = msg or raw[:200]
+                else:
+                    detail = raw[:200]
+            except ValueError:
+                detail = raw[:200]
+    except Exception:
+        detail = ""
+    text = f"Discord returned HTTP {err.code}: {detail}" if detail else f"Discord returned HTTP {err.code}."
+    return text, retry_after
+
+
+def send_discord_webhook(
+    webhook_url: str,
+    payload: dict,
+    *,
+    thread_id: str = "",
+    message_id: str = "",
+    wait: bool = True,
+    max_retries: int = 3,
+    timeout: int = 15,
+    opener=None,
+) -> dict:
+    """POST (or PATCH when message_id is set) a Discord webhook payload with 429/5xx retry."""
+    clean_mid = str(message_id or "").strip()
+    if clean_mid:
+        target_url = _build_webhook_message_url(webhook_url, clean_mid, thread_id=thread_id)
+        method = "PATCH"
+    else:
+        target_url = append_thread_query(webhook_url.strip(), thread_id)
+        if wait:
+            target_url = _set_query_param(target_url, "wait", "true")
+        method = "POST"
+    encoded = json.dumps(payload).encode("utf-8")
+    headers = {"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
+
+    open_fn = opener or urlopen
+    last_err: Exception | None = None
+    for attempt in range(max(1, int(max_retries))):
+        req = Request(target_url, data=encoded, headers=headers, method=method)
+        try:
+            with open_fn(req, timeout=timeout) as resp:
+                raw_body = resp.read().decode("utf-8", errors="replace").strip()
+                parsed_body = None
+                if raw_body:
+                    try:
+                        parsed_body = json.loads(raw_body)
+                    except ValueError:
+                        parsed_body = None
+                ret_mid = str(parsed_body.get("id") or clean_mid) if isinstance(parsed_body, dict) else clean_mid
+                return {"status": int(resp.status), "message_id": ret_mid, "method": method, "body": parsed_body}
+        except HTTPError as err:
+            err_text, retry_after = format_discord_http_error(err)
+            is_retryable = err.code == 429 or (500 <= err.code < 600)
+            if is_retryable and attempt + 1 < max_retries:
+                delay = min(10.0, max(0.2, retry_after if retry_after is not None else (1.5 * (attempt + 1))))
+                time.sleep(delay)
+                last_err = RuntimeError(err_text)
+                continue
+            raise RuntimeError(err_text) from err
+    raise last_err or RuntimeError("Discord webhook delivery failed.")
+
+
+def delete_discord_webhook_message(
+    webhook_url: str,
+    message_id: str,
+    *,
+    thread_id: str = "",
+    timeout: int = 15,
+    opener=None,
+) -> dict:
+    """DELETE a previously sent Discord webhook message by ID."""
+    clean_mid = str(message_id or "").strip()
+    if not clean_mid:
+        raise ValueError("message_id is required")
+    target_url = _build_webhook_message_url(webhook_url, clean_mid, thread_id=thread_id)
+    open_fn = opener or urlopen
+    req = Request(target_url, headers={"User-Agent": "Mozilla/5.0"}, method="DELETE")
+    try:
+        with open_fn(req, timeout=timeout) as resp:
+            return {"ok": True, "status": int(resp.status), "message_id": clean_mid}
+    except HTTPError as err:
+        err_text, _ = format_discord_http_error(err)
+        raise RuntimeError(err_text) from err
 
 
 def resolve_webhook_url(release: dict, stable_webhook: str, prerelease_webhook: str = "") -> tuple[str, bool]:
@@ -780,6 +907,7 @@ def build_payload(
     thread_name="",
     suppress_notifications=False,
     silent_tags="",
+    compare_url="",
 ):
     raw_cfg = normalize_config(config) if config is not None else load_config()
     cfg = resolve_config_for_repo(raw_cfg, repo)
@@ -801,7 +929,8 @@ def build_payload(
 
     prerelease = is_prerelease(release)
     footer_links = _build_footer_links(
-        tag, layout, site_url=site_url, pypi_package=pypi_package, docs_url=docs_url, changelog_url=changelog_url,
+        tag, layout, site_url=site_url, pypi_package=pypi_package, docs_url=docs_url,
+        changelog_url=changelog_url, compare_url=compare_url,
     )
     description = _build_embed_description(
         tag=tag, url=url, repo=repo, body=body, summary=summary, prerelease=prerelease,
@@ -918,10 +1047,20 @@ def main():
         thread_name=env.get("DISCORD_THREAD_NAME", "").strip(),
         suppress_notifications=env.get("SUPPRESS_NOTIFICATIONS", "").lower() == "true",
         silent_tags=env.get("SILENT_TAGS", "").strip(),
+        compare_url=(
+            env.get("COMPARE_URL", "").strip()
+            or (
+                f"https://github.com/{repo}/compare/{quote(env.get('PREVIOUS_TAG', '').strip(), safe='')}...{quote(str(release.get('tag_name') or '').strip(), safe='')}"
+                if env.get("PREVIOUS_TAG", "").strip() and str(release.get("tag_name") or "").strip()
+                else ""
+            )
+        ),
     )
     desc = payload["embeds"][0]["description"]
+    sent_mid = ""
     if send:
         thread_id = env.get("DISCORD_THREAD_ID", "").strip()
+        message_id = env.get("DISCORD_MESSAGE_ID", "").strip()
         webhook, used_pre = resolve_webhook_url(
             release,
             env.get("DISCORD_WEBHOOK", "").strip(),
@@ -929,14 +1068,22 @@ def main():
         )
         if not webhook:
             raise ValueError("DISCORD_WEBHOOK is required to send a notification.")
-        target_url = append_thread_query(webhook, thread_id)
-        request = Request(target_url, data=json.dumps(payload).encode(), headers={
-            "Content-Type": "application/json", "User-Agent": "Mozilla/5.0",
-        })
-        with urlopen(request, timeout=15) as response:
-            ch_note = " [prerelease channel]" if used_pre else ""
-            print(f"Discord notification sent{ch_note} (HTTP {response.status}).")
-        mode = "Sent to Discord (prerelease channel)" if used_pre else "Sent to Discord"
+        res = send_discord_webhook(webhook, payload, thread_id=thread_id, message_id=message_id, wait=True)
+        sent_mid = str(res.get("message_id") or "")
+        ch_note = " [prerelease channel]" if used_pre else ""
+        verb = "updated" if res.get("method") == "PATCH" else "sent"
+        mid_note = f" (message_id={sent_mid})" if sent_mid else ""
+        print(f"Discord notification {verb}{ch_note} (HTTP {res['status']}){mid_note}.")
+        if sent_mid and env.get("GITHUB_OUTPUT"):
+            with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as gh_out:
+                gh_out.write(f"message_id={sent_mid}\n")
+        mode = (
+            f"Updated Discord message `{sent_mid}`"
+            if res.get("method") == "PATCH"
+            else ("Sent to Discord (prerelease channel)" if used_pre else "Sent to Discord")
+        )
+        if sent_mid and res.get("method") != "PATCH":
+            mode = f"{mode} (`message_id={sent_mid}`)"
     else:
         print(desc)
         print(f"Embed color: #{payload['embeds'][0]['color']:06X}")
@@ -955,5 +1102,5 @@ if __name__ == "__main__":
         sys.exit(f"Request failed (HTTP {error.code}).")
     except (URLError, TimeoutError):
         sys.exit("Network request failed. Check the channel before retrying a send.")
-    except (KeyError, ValueError, OSError) as error:
+    except (KeyError, ValueError, OSError, RuntimeError) as error:
         sys.exit(str(error))

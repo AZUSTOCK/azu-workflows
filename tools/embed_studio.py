@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
 
 TOOLS_DIR = Path(__file__).resolve().parent
 ROOT = TOOLS_DIR.parent
@@ -376,31 +376,78 @@ def _ep_preview(handler, data: dict) -> None:
         tool_runtime.send_json(handler, {"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
 
 
-def _ep_test_webhook(handler, data: dict) -> None:
+_VALID_WEBHOOK_PREFIXES = (
+    "https://discord.com/api/webhooks/",
+    "https://discordapp.com/api/webhooks/",
+    "https://canary.discord.com/api/webhooks/",
+    "https://ptb.discord.com/api/webhooks/",
+)
+
+
+def _parse_webhook_target(handler, data: dict) -> tuple[str, str, str] | None:
     webhook = str(data.get("webhook_url") or "").strip()
-    payload = data.get("payload")
-    if not webhook.startswith(("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")):
+    if not webhook.startswith(_VALID_WEBHOOK_PREFIXES):
         tool_runtime.send_json(
             handler,
             {"error": "Please enter a valid Discord webhook URL (https://discord.com/api/webhooks/...)."},
             status=HTTPStatus.BAD_REQUEST,
         )
+        return None
+    return (
+        webhook,
+        str(data.get("thread_id") or "").strip(),
+        str(data.get("message_id") or "").strip(),
+    )
+
+
+def _run_webhook_request(handler, action) -> None:
+    try:
+        tool_runtime.send_json(handler, action())
+    except RuntimeError as err:
+        tool_runtime.send_json(handler, {"error": str(err)}, status=HTTPStatus.BAD_GATEWAY)
+    except (URLError, TimeoutError) as err:
+        tool_runtime.send_json(handler, {"error": f"Network error: {err}"}, status=HTTPStatus.BAD_GATEWAY)
+
+
+def _ep_test_webhook(handler, data: dict) -> None:
+    parsed = _parse_webhook_target(handler, data)
+    if parsed is None:
         return
+    webhook, thread_id, message_id = parsed
+    payload = data.get("payload")
     if not isinstance(payload, dict):
         tool_runtime.send_json(handler, {"error": "Invalid payload."}, status=HTTPStatus.BAD_REQUEST)
         return
-    try:
-        req = Request(
-            webhook,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"},
+
+    def _send() -> dict:
+        res = discord_release.send_discord_webhook(
+            webhook, payload, thread_id=thread_id, message_id=message_id, wait=True, timeout=15, opener=urlopen,
         )
-        with urlopen(req, timeout=15) as resp:
-            tool_runtime.send_json(handler, {"ok": True, "status": resp.status})
-    except HTTPError as err:
-        tool_runtime.send_json(handler, {"error": f"Discord returned HTTP {err.code}."}, status=HTTPStatus.BAD_GATEWAY)
-    except (URLError, TimeoutError) as err:
-        tool_runtime.send_json(handler, {"error": f"Network error: {err}"}, status=HTTPStatus.BAD_GATEWAY)
+        return {"ok": True, "status": res["status"], "message_id": res.get("message_id", "")}
+
+    _run_webhook_request(handler, _send)
+
+
+def _ep_delete_webhook_message(handler, data: dict) -> None:
+    parsed = _parse_webhook_target(handler, data)
+    if parsed is None:
+        return
+    webhook, thread_id, message_id = parsed
+    if not message_id or not message_id.isdigit():
+        tool_runtime.send_json(
+            handler,
+            {"error": "A valid numeric Discord message_id is required."},
+            status=HTTPStatus.BAD_REQUEST,
+        )
+        return
+
+    def _delete() -> dict:
+        res = discord_release.delete_discord_webhook_message(
+            webhook, message_id, thread_id=thread_id, timeout=15, opener=urlopen,
+        )
+        return {"ok": True, "status": int(res["status"]), "message_id": message_id}
+
+    _run_webhook_request(handler, _delete)
 
 
 def _ep_repo_context(handler, data: dict) -> None:
@@ -462,6 +509,7 @@ _EMBED_POST_ROUTES = {
     "/api/fetch-release": _ep_fetch_release,
     "/api/preview": _ep_preview,
     "/api/test-webhook": _ep_test_webhook,
+    "/api/delete-webhook-message": _ep_delete_webhook_message,
     "/api/repo-context": _ep_repo_context,
     "/api/load-local-log": _ep_load_local_log,
 }
@@ -487,6 +535,8 @@ def make_handler():
             state = getattr(self.server, "_auto_close_state", None)
             if state is not None:
                 tool_runtime.record_heartbeat(state)
+            if tool_runtime.serve_ui_asset(self, req_path, ROOT):
+                return
             if req_path in ("/", "/index.html"):
                 body = tool_runtime.inject_shared_ui(HTML_PATH.read_bytes(), ROOT)
                 tool_runtime.send_bytes(self, body, "text/html; charset=utf-8")
@@ -505,7 +555,7 @@ def make_handler():
                 return
             if req_path == "/api/versions":
                 tool_runtime.send_json(self, tool_runtime.resolve_repo_versions(ROOT, {
-                    "tool": ["embed_studio.bat", "tools/embed_studio.py", "tools/embed_studio.html", "tools/tool_runtime.py"],
+                    "tool": ["embed_studio.bat", "tools/embed_studio.py", "tools/embed_studio.html", "tools/embed_studio_assets", "tools/tool_runtime.py"],
                     "guide": ["tools/GUIDE.md"],
                 }))
                 return
@@ -515,6 +565,8 @@ def make_handler():
             tool_runtime.send_json(self, {"error": "Not found"}, status=HTTPStatus.NOT_FOUND)
 
         def do_POST(self):
+            if not tool_runtime.guard_local_post(self):
+                return
             req_path = urlsplit(self.path).path
             state = getattr(self.server, "_auto_close_state", None)
             if tool_runtime.handle_auto_close_post(self, req_path, state):

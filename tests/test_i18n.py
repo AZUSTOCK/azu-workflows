@@ -98,3 +98,70 @@ class TestInterfaceTranslations(unittest.TestCase):
             self.assertIn(("Undo (Ctrl+Z)", "hardcoded-en title"), found)
             self.assertIn(("Restore previous backup", "hardcoded-en data-tooltip"), found)
             self.assertIn(("Fetch failed", "hardcoded-en toast"), found)
+
+    def test_phrase_table_js_external_project_roundtrip_and_scan(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            js_dir = root / "src" / "js"
+            js_dir.mkdir(parents=True)
+            (root / "draw_svg.html").write_text(
+                '<button>匯出</button><button title="檢視：100%">新增畫板</button>',
+                encoding="utf-8",
+            )
+            (js_dir / "app.js").write_text("const msg = '未收錄提示';", encoding="utf-8")
+            (js_dir / "draw_svg_i18n.js").write_text(
+                "(function () {\n"
+                "  const PHRASES = /* AZU_I18N_PHRASES_START */ {\n"
+                '    "匯出": {\n'
+                '      "en": "Export",\n'
+                '      "ja": "書出"\n'
+                "    }\n"
+                "  } /* AZU_I18N_PHRASES_END */;\n"
+                "  const PATTERNS = [\n"
+                "    { re: /^檢視：(.+)$/, en: (_, v) => `Zoom: ${v}` },\n"
+                "  ];\n"
+                "})();\n",
+                encoding="utf-8",
+            )
+            state = i18n_studio.handle_i18n_get("/api/i18n-studio/state", qs={"target_dir": [str(root)]})
+            self.assertEqual(state["project_mode"], "phrase_table_js")
+            self.assertEqual(state["packs_path"], "src/js/draw_svg_i18n.js")
+            self.assertEqual(state["packs"]["zh_to_en"]["匯出"], "Export")
+            self.assertEqual(state["packs"]["zh_to_ja"]["匯出"], "書出")
+
+            scan = i18n_studio.handle_i18n_get("/api/i18n-studio/scan", qs={"target_dir": [str(root)]})
+            missing_texts = {item["text"] for item in scan["missing"]}
+            self.assertEqual(missing_texts, {"新增畫板", "未收錄提示"})
+
+            packs = state["packs"]
+            packs["zh_to_en"]["新增畫板"] = "New Artboard"
+            packs["zh_to_ja"]["新增畫板"] = "新規アートボード"
+            prev = i18n_studio.handle_i18n_post("/api/i18n-studio/preview", {"target_dir": str(root), "packs": packs})
+            self.assertEqual(len(prev["files"]), 1)
+            saved = i18n_studio.handle_i18n_post("/api/i18n-studio/save", {"target_dir": str(root), "packs": packs})
+            self.assertTrue(saved["ok"])
+            self.assertTrue(saved["backup"].startswith(".azu-backups/"))
+
+            updated_js = (js_dir / "draw_svg_i18n.js").read_text(encoding="utf-8")
+            self.assertIn("const PATTERNS = [", updated_js)
+            self.assertIn("New Artboard", updated_js)
+            self.assertEqual(
+                i18n_studio.handle_i18n_post("/api/i18n-studio/preview", {"target_dir": str(root), "packs": packs})["files"],
+                [],
+            )
+
+    def test_scan_catches_english_source_pages_and_respects_page_en_messages(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tools = root / "tools"
+            tools.mkdir()
+            (tools / "shared_lib.html").write_text(
+                '<button title="Untranslated Tooltip">Dynamic Bridge (bridge)</button>'
+                '<script>window.azuRegisterPageMessages([["已註冊", "Registered Button"]]);</script>'
+                '<button>Registered Button</button>',
+                encoding="utf-8",
+            )
+            found = {(item["text"], item["direction"]) for item in i18n_studio.scan_untranslated(root)}
+            self.assertIn(("Dynamic Bridge (bridge)", "en_to_zh"), found)
+            self.assertIn(("Untranslated Tooltip", "en_to_zh"), found)
+            self.assertNotIn(("Registered Button", "en_to_zh"), found)

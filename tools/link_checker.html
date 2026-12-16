@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="azu-base-ui" content="1" />
+  <title>AZUSTOCK · 外連與死鏈巡檢工具</title>
+  <style>
+    .lc-filters { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+    .lc-table-wrap { margin-top: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: auto; max-height: 580px; }
+    .lc-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 12px; }
+    .lc-table th, .lc-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    .lc-table th { position: sticky; top: 0; background: var(--panel); z-index: 1; font-weight: 700; }
+    .lc-url { font-family: var(--font-mono); word-break: break-all; color: var(--accent); text-decoration: none; }
+    .lc-url:hover { text-decoration: underline; }
+    .lc-loc { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="azu-page">
+    <div class="azu-card">
+      <div class="azu-row" style="justify-content:space-between;align-items:center;">
+        <div>
+          <h1 style="margin:0;font-size:17px;display:flex;align-items:center;gap:8px;">
+            <span data-svg="externalLink"></span><span>外連與死鏈巡檢工具</span>
+          </h1>
+        </div>
+        <div class="azu-row" style="gap:6px;">
+          <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="link-checker"><span data-svg="book"></span><span>使用說明書</span></button><button type="button" id="copyMdBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 Markdown</span></button>
+          <button type="button" id="dlJsonBtn" class="azu-btn small"><span data-svg="download"></span><span>下載 JSON</span></button>
+          <button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span>開始巡檢</span></button>
+        </div>
+      </div>
+
+      <div class="azu-row" style="margin-top:10px;gap:8px;flex-wrap:wrap;">
+        <select id="repoSel" class="azu-select" style="max-width:260px;"></select>
+        <input id="targetDir" class="azu-input mono" style="flex:1;min-width:220px;" placeholder="輸入專案根目錄路徑…" />
+        <input id="ignoreDomains" class="azu-input mono" style="max-width:220px;" placeholder="略過網域（逗號分隔）" />
+      </div>
+
+      <div class="azu-row" style="margin-top:8px;gap:14px;flex-wrap:wrap;font-size:12px;">
+        <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+          <input id="includeHtmlChk" type="checkbox" checked /><span>包含 HTML 頁面</span>
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+          <input id="includeTestsChk" type="checkbox" /><span>包含 tests/ 目錄</span>
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+          <input id="dryRunChk" type="checkbox" checked /><span>快速 Dry-run（僅列出連結，不發送 HTTP 請求）</span>
+        </label>
+      </div>
+
+      <div id="statsRow" class="azu-stats" style="margin-top:10px;"></div>
+
+      <div class="lc-filters">
+        <button type="button" class="azu-btn small primary" data-state="all">全部</button>
+        <button type="button" class="azu-btn small" data-state="broken">失效 Broken</button>
+        <button type="button" class="azu-btn small" data-state="warn">警告 403/429</button>
+        <button type="button" class="azu-btn small" data-state="ok">正常 OK</button>
+        <button type="button" class="azu-btn small" data-state="skipped">未請求 Dry-run</button>
+        <input id="searchBox" class="azu-input" style="max-width:240px;margin-left:auto;" placeholder="搜尋網址或檔案路徑…" />
+      </div>
+
+      <div class="lc-table-wrap">
+        <table class="lc-table">
+          <thead>
+            <tr>
+              <th style="width:96px;">狀態</th>
+              <th>外部連結 URL</th>
+              <th style="width:240px;">出處檔案</th>
+              <th style="width:86px;">操作</th>
+            </tr>
+          </thead>
+          <tbody id="resultBody">
+            <tr><td colspan="4" style="text-align:center;color:var(--muted);padding:20px;">點擊「開始巡檢」掃描專案內的外部連結。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => window.azuEsc ? window.azuEsc(s) : String(s == null ? '' : s);
+  const toast = (msg, err) => { if (window.azuToast) window.azuToast(msg, !!err); };
+  const api = (url, body) => window.azuApiJson(url, body);
+  const state = { report: null, filter: 'all' };
+
+  function pillClass(st) {
+    if (st === 'ok') return 'ok';
+    if (st === 'warn') return 'warn';
+    if (st === 'broken') return 'err';
+    return '';
+  }
+
+  function renderStats(rep) {
+    const s = (rep && rep.summary) || {};
+    $('statsRow').innerHTML = `
+      <div class="azu-stat"><b>${rep ? rep.scanned_files || 0 : 0}</b><span>掃描檔案數</span></div>
+      <div class="azu-stat"><b>${s.total_urls || 0}</b><span>唯一連結數</span></div>
+      <div class="azu-stat"><b>${s.ok || 0}</b><span>正常 OK</span></div>
+      <div class="azu-stat"><b>${s.warn || 0}</b><span>警告 403/429</span></div>
+      <div class="azu-stat"><b>${s.broken || 0}</b><span>失效 Broken</span></div>
+    `;
+  }
+
+  function renderTable() {
+    const body = $('resultBody');
+    const items = (state.report && state.report.results) || [];
+    const q = ($('searchBox').value || '').trim().toLowerCase();
+    const rows = items.filter(it => {
+      if (state.filter !== 'all' && it.state !== state.filter) return false;
+      if (!q) return true;
+      const locs = (it.locations || []).map(l => l.rel_path || '').join(' ');
+      return (it.url || '').toLowerCase().includes(q) || locs.toLowerCase().includes(q) || (it.error || '').toLowerCase().includes(q);
+    });
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:18px;">目前篩選條件下無連結資料。</td></tr>';
+      return;
+    }
+    body.innerHTML = rows.map(it => {
+      const badgeText = it.state === 'skipped' ? 'DRY-RUN' : `${it.state.toUpperCase()}${it.status ? ' ' + it.status : ''}`;
+      const locs = (it.locations || []).slice(0, 3).map(l => `${esc(l.rel_path)}${l.line ? ':' + l.line : ''}`).join('<br>');
+      const more = (it.locations || []).length > 3 ? `<div class="lc-loc">…另有 ${it.locations.length - 3} 處</div>` : '';
+      return `<tr>
+        <td><span class="azu-pill ${pillClass(it.state)}" style="font-size:11px;">${esc(badgeText)}</span></td>
+        <td>
+          <a class="lc-url" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${esc(it.url)}</a>
+          ${it.error ? `<div style="font-size:11px;color:var(--warn);margin-top:2px;">${esc(it.error)}</div>` : ''}
+        </td>
+        <td class="lc-loc">${locs}${more}</td>
+        <td><button type="button" class="azu-btn small" data-recheck="${esc(it.url)}"><span data-svg="refresh"></span><span>重試</span></button></td>
+      </tr>`;
+    }).join('');
+    body.querySelectorAll('[data-recheck]').forEach(btn => {
+      btn.onclick = () => recheckSingle(btn.dataset.recheck, btn);
+    });
+  }
+
+  async function recheckSingle(url, btn) {
+    btn.disabled = true;
+    try {
+      const res = await api('/api/link-checker/recheck', { url, timeout: 10 });
+      const items = (state.report && state.report.results) || [];
+      const found = items.find(x => x.url === url);
+      if (found) {
+        found.state = res.state;
+        found.status = res.status;
+        found.error = res.error;
+        const s = state.report.summary;
+        s.ok = items.filter(x => x.state === 'ok').length;
+        s.warn = items.filter(x => x.state === 'warn').length;
+        s.broken = items.filter(x => x.state === 'broken').length;
+        state.report.dry_run = false;
+        renderStats(state.report);
+        renderTable();
+      }
+      toast(`重試完成：${res.state.toUpperCase()}${res.status ? ' (' + res.status + ')' : ''}`);
+    } catch (err) {
+      toast(err.message || '重試失敗', true);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function runScan() {
+    $('scanBtn').disabled = true;
+    try {
+      const rep = await api('/api/link-checker/scan', {
+        target_dir: $('targetDir').value.trim(),
+        include_html: $('includeHtmlChk').checked,
+        include_tests: $('includeTestsChk').checked,
+        dry_run: $('dryRunChk').checked,
+        ignore_domains: $('ignoreDomains').value.trim(),
+      });
+      state.report = rep;
+      renderStats(rep);
+      renderTable();
+      toast(rep.dry_run ? `Dry-run 完成，找到 ${(rep.summary || {}).total_urls || 0} 條連結` : '外部連結巡檢完成');
+    } catch (err) {
+      toast(err.message || '巡檢失敗', true);
+    } finally {
+      $('scanBtn').disabled = false;
+    }
+  }
+
+  document.querySelectorAll('[data-state]').forEach(btn => {
+    btn.onclick = () => {
+      state.filter = btn.dataset.state;
+      document.querySelectorAll('[data-state]').forEach(b => b.classList.toggle('primary', b === btn));
+      renderTable();
+    };
+  });
+  $('scanBtn').onclick = runScan;
+  $('searchBox').oninput = renderTable;
+  $('copyMdBtn').onclick = async () => {
+    if (!state.report) { toast('請先執行巡檢', true); return; }
+    const s = state.report.summary || {};
+    const broken = (state.report.results || []).filter(r => r.state === 'broken')
+      .map(r => `- **[BROKEN]** \`${r.url}\` (${r.error || r.status || ''})`);
+    const md = [
+      '## 外連與死鏈巡檢報告',
+      `- 掃描檔案：${state.report.scanned_files || 0}｜唯一連結：${s.total_urls || 0}｜OK：${s.ok || 0}｜警告：${s.warn || 0}｜失效：${s.broken || 0}`,
+      ...(broken.length ? ['', '### 失效連結', ...broken] : []),
+    ].join('\n');
+    const ok = await window.azuCopyText(md);
+    toast(ok ? '已複製 Markdown 報告' : '無法存取剪貼簿', !ok);
+  };
+  $('dlJsonBtn').onclick = () => {
+    if (!state.report) { toast('請先執行巡檢', true); return; }
+    window.azuDownloadFile('link_checker_report.json', state.report, 'application/json');
+    toast('已下載 JSON 報告');
+  };
+
+  window.azuInitRepoTool({ defaultRootUrl: '/api/link-checker/default-root', repoSel: 'repoSel', targetInput: 'targetDir', onScan: runScan });
+  </script>
+</body>
+</html>

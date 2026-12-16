@@ -39,12 +39,207 @@ SCAN_HTML_FILES = [
 ]
 
 
-def _packs_path(wf_root: Path = ROOT_DIR) -> Path:
-    return Path(wf_root) / PACKS_REL
+PHRASES_START_MARKER = "/* AZU_I18N_PHRASES_START */"
+PHRASES_END_MARKER = "/* AZU_I18N_PHRASES_END */"
+_SKIP_DIRS = {".git", "node_modules", ".gh-pages-temp", ".azu-backups", ".backups", "backups", "__pycache__", ".venv", "venv"}
+_JS_PATTERN_RE = re.compile(r"\bre\s*:\s*/((?:\\.|[^/\n])+)/")
+
+
+def detect_project_i18n(target_root: Path = ROOT_DIR) -> dict:
+    """Detect whether target_root uses azu_packs (tools/i18n_packs.json) or a phrase-table JS/JSON file."""
+    root = Path(target_root).resolve()
+    packs_p = root / PACKS_REL
+    if packs_p.is_file() or root == ROOT_DIR.resolve():
+        return {"mode": "azu_packs", "dict_rel": PACKS_REL, "dict_path": packs_p}
+
+    # Priority search for JS files with AZU_I18N_PHRASES_START / END markers
+    candidates: list[Path] = []
+    seen_c: set[Path] = set()
+    for pat in ("src/js/*i18n*.js", "js/*i18n*.js", "tools/*i18n*.js", "src/js/*.js", "js/*.js"):
+        for cand in sorted(root.glob(pat)):
+            if cand.is_file() and not cand.name.endswith(".min.js") and cand not in seen_c:
+                seen_c.add(cand)
+                candidates.append(cand)
+    for cand in candidates:
+        try:
+            txt = cand.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if PHRASES_START_MARKER in txt and PHRASES_END_MARKER in txt:
+            return {
+                "mode": "phrase_table_js",
+                "dict_rel": cand.relative_to(root).as_posix(),
+                "dict_path": cand,
+            }
+
+    # Fallback: standalone phrase-table JSON file
+    for rel in ("src/js/i18n_phrases.json", "i18n_phrases.json"):
+        jp = root / rel
+        if jp.is_file():
+            return {"mode": "phrase_table_json", "dict_rel": rel, "dict_path": jp}
+
+    return {"mode": "azu_packs", "dict_rel": PACKS_REL, "dict_path": packs_p}
+
+
+def _resolve_target_root(target_dir: str | None, wf_root: Path = ROOT_DIR) -> tuple[Path, bool]:
+    raw = str(target_dir or "").strip()
+    if not raw:
+        return Path(wf_root).resolve(), True
+    cand = Path(raw).expanduser().resolve()
+    if not cand.is_dir():
+        raise ValueError(f"Target directory does not exist: {raw}")
+    is_builtin = cand == Path(wf_root).resolve()
+    return cand, is_builtin
+
+
+def _extract_phrase_table_from_js(raw_text: str) -> dict:
+    s_idx = raw_text.find(PHRASES_START_MARKER)
+    e_idx = raw_text.find(PHRASES_END_MARKER, s_idx + len(PHRASES_START_MARKER)) if s_idx != -1 else -1
+    if s_idx == -1 or e_idx == -1:
+        raise ValueError("Missing AZU_I18N_PHRASES_START / AZU_I18N_PHRASES_END markers.")
+    json_str = raw_text[s_idx + len(PHRASES_START_MARKER):e_idx].strip()
+    data = json.loads(json_str)
+    if not isinstance(data, dict):
+        raise ValueError("Phrase table JSON must be an object.")
+    return data
+
+
+def _extract_js_regex_patterns(raw_text: str) -> list[re.Pattern]:
+    out: list[re.Pattern] = []
+    m = re.search(r"\b(?:const|let|var)\s+PATTERNS\s*=\s*\[", raw_text)
+    if not m:
+        return out
+    block = raw_text[m.end():]
+    end_idx = block.find("];")
+    if end_idx != -1:
+        block = block[:end_idx]
+    for pm in _JS_PATTERN_RE.finditer(block):
+        try:
+            out.append(re.compile(pm.group(1)))
+        except re.error:
+            continue
+    return out
+
+
+def _phrase_table_to_packs(phrases: dict) -> dict:
+    langs: list[str] = ["en"]
+    seen_l = {"en"}
+    if any(isinstance(v, dict) and "ja" in v for v in phrases.values()):
+        langs.append("ja")
+        seen_l.add("ja")
+    for v in phrases.values():
+        if isinstance(v, dict):
+            for lk in v.keys():
+                code = str(lk).strip()
+                if code and code != "zh" and code not in seen_l:
+                    seen_l.add(code)
+                    langs.append(code)
+    packs: dict = {
+        "shared_ui_zh": {},
+        "zh_to_en": {},
+        "zh_to_en_patterns": [],
+        "policy": {"default_display": "auto", "locales": ["zh-Hant"] + langs},
+    }
+    for lang in langs:
+        packs[f"zh_to_{lang}"] = {}
+    for zh_key, entry in phrases.items():
+        k = str(zh_key).strip()
+        if not k:
+            continue
+        emap = entry if isinstance(entry, dict) else {}
+        for lang in langs:
+            packs[f"zh_to_{lang}"][k] = str(emap.get(lang) or "")
+    return packs
+
+
+def _packs_to_phrase_table(payload: dict) -> dict:
+    lang_maps: dict[str, dict] = {}
+    ordered_langs: list[str] = []
+    for k, v in payload.items():
+        if k.startswith("zh_to_") and not k.endswith("_patterns") and isinstance(v, dict):
+            lang = k[6:].strip()
+            if lang and lang != "zh":
+                lang_maps[lang] = v
+                ordered_langs.append(lang)
+    # Keep deterministic order: en, ja, then remaining in insertion order
+    langs: list[str] = []
+    for pref in ("en", "ja"):
+        if pref in lang_maps:
+            langs.append(pref)
+    for lang in ordered_langs:
+        if lang not in langs:
+            langs.append(lang)
+    if not langs:
+        langs = ["en"]
+        lang_maps["en"] = {}
+
+    ordered_keys: list[str] = []
+    seen_k: set[str] = set()
+    for lang in langs:
+        for raw_k in lang_maps.get(lang, {}).keys():
+            k = str(raw_k).strip()
+            if k and k not in seen_k:
+                seen_k.add(k)
+                ordered_keys.append(k)
+
+    phrases: dict[str, dict[str, str]] = {}
+    for k in ordered_keys:
+        entry: dict[str, str] = {}
+        for lang in langs:
+            val = str(lang_maps.get(lang, {}).get(k) or "")
+            if val or lang in ("en", "ja"):
+                entry[lang] = val
+        phrases[k] = entry
+    return phrases
+
+
+def _render_phrase_table_js(old_text: str, phrases: dict) -> str:
+    s_idx = old_text.find(PHRASES_START_MARKER)
+    e_idx = old_text.find(PHRASES_END_MARKER, s_idx + len(PHRASES_START_MARKER)) if s_idx != -1 else -1
+    if s_idx == -1 or e_idx == -1:
+        raise ValueError("Missing AZU_I18N_PHRASES_START / AZU_I18N_PHRASES_END markers.")
+    line_start = old_text.rfind("\n", 0, s_idx) + 1
+    indent_m = re.match(r"[ \t]*", old_text[line_start:s_idx])
+    indent = indent_m.group(0) if indent_m else ""
+    json_lines = json.dumps(phrases, ensure_ascii=False, indent=2).splitlines()
+    formatted = json_lines[0] + "\n" + "\n".join(indent + ln for ln in json_lines[1:])
+    return old_text[:s_idx] + f"{PHRASES_START_MARKER} {formatted} {PHRASES_END_MARKER}" + old_text[e_idx + len(PHRASES_END_MARKER):]
+
+
+def _iter_phrase_project_sources(root: Path, dict_rel: str) -> tuple[list[str], list[str]]:
+    """Return (html_rels, js_rels) for a phrase-table frontend project."""
+    html_rels: list[str] = []
+    top_htmls = sorted(cand.relative_to(root).as_posix() for cand in root.glob("*.html") if cand.is_file())
+    if len(top_htmls) > 1 and "index.html" in top_htmls:
+        top_htmls = [h for h in top_htmls if h != "index.html"]
+    html_rels.extend(top_htmls)
+
+    js_rels: list[str] = []
+    for sub in ("src/js", "js"):
+        sub_dir = root / sub
+        if not sub_dir.is_dir():
+            continue
+        for cand in sorted(sub_dir.rglob("*.js")):
+            if any(part in _SKIP_DIRS or part.startswith(".") for part in cand.parts):
+                continue
+            if cand.name.endswith(".min.js"):
+                continue
+            rel = cand.relative_to(root).as_posix()
+            if rel == dict_rel:
+                continue
+            js_rels.append(rel)
+    return html_rels, js_rels
 
 
 def load_packs(wf_root: Path = ROOT_DIR) -> dict:
-    p = _packs_path(wf_root)
+    info = detect_project_i18n(wf_root)
+    if info["mode"] == "phrase_table_js":
+        raw = info["dict_path"].read_text(encoding="utf-8")
+        return _phrase_table_to_packs(_extract_phrase_table_from_js(raw))
+    if info["mode"] == "phrase_table_json":
+        data = json.loads(info["dict_path"].read_text(encoding="utf-8"))
+        return _phrase_table_to_packs(data if isinstance(data, dict) else {})
+    p = info["dict_path"]
     if not p.is_file():
         return {"shared_ui_zh": {}, "zh_to_en": {}, "zh_to_en_patterns": []}
     try:
@@ -365,8 +560,8 @@ def _unescape_js(raw: str) -> str:
     return _JS_ESC_RE.sub(_rep, raw)
 
 
-def _extract_page_messages(js: str) -> set[str]:
-    covered: set[str] = set()
+def _extract_page_message_pairs(js: str) -> list[tuple[str, str]]:
+    pairs: list[tuple[str, str]] = []
     for m in _PAGE_MSG_CALL_RE.finditer(js):
         end = _skip_balanced_group(js, m.end() - 1)
         block = js[m.end():end]
@@ -374,8 +569,16 @@ def _extract_page_messages(js: str) -> set[str]:
             zh = _unescape_js(pm.group(1) or pm.group(2) or "").strip()
             en = _unescape_js(pm.group(3) or pm.group(4) or "").strip()
             if zh and en and zh != en:
-                covered.add(zh)
-    return covered
+                pairs.append((zh, en))
+    return pairs
+
+
+def _extract_page_messages(js: str) -> set[str]:
+    return {zh for zh, _ in _extract_page_message_pairs(js)}
+
+
+def _extract_page_en_messages(js: str) -> set[str]:
+    return {en for _, en in _extract_page_message_pairs(js)}
 
 
 def _scan_script(js: str, emit) -> None:
@@ -404,8 +607,93 @@ def _scan_script(js: str, emit) -> None:
         emit(text, "script")
 
 
+def _scan_phrase_table_project(root: Path, info: dict) -> tuple[list[dict], int]:
+    packs = load_packs(root)
+    zh2en = packs.get("zh_to_en") or {}
+    patterns: list = []
+    if info["mode"] == "phrase_table_js" and info["dict_path"].is_file():
+        patterns = _extract_js_regex_patterns(info["dict_path"].read_text(encoding="utf-8", errors="ignore"))
+    seen: set[str] = set()
+    missing: list[dict] = []
+
+    def _add(text: str, source: str, kind: str) -> None:
+        t = text.strip()
+        if not t or t in seen or not CJK_RE.search(t):
+            return
+        seen.add(t)
+        example = re.sub(r"\$\{[^{}]*\}", "1", t) if "${" in t else t
+        if _is_covered(example, zh2en, patterns):
+            return
+        missing.append({"text": t, "source": source, "kind": kind})
+
+    html_rels, js_rels = _iter_phrase_project_sources(root, info["dict_rel"])
+    for rel in html_rels:
+        p = root / rel
+        if not p.is_file():
+            continue
+        html = tool_runtime.read_html_bundle(p, wf_root=root)
+        _MarkupScanner(
+            lambda tx, kd, _rel=rel: _add(tx, _rel, kd),
+            lambda js, _rel=rel: _scan_script(js, lambda tx, kd: _add(tx, _rel, kd)),
+        ).feed(html)
+    for rel in js_rels:
+        p = root / rel
+        if not p.is_file():
+            continue
+        _scan_script(p.read_text(encoding="utf-8", errors="ignore"), lambda tx, kd, _rel=rel: _add(tx, _rel, kd))
+    return missing, len(html_rels) + len(js_rels)
+
+
+def _scan_project_hub_injected(root: Path, add_zh, add_en) -> None:
+    for cfg_rel in (".azuworkflows/hub_config.json", ".azuworkflows/.azu_versions.json", "tools/hub_config.json", "tools/.azu_versions.json"):
+        hc_path = root / cfg_rel
+        if not hc_path.is_file():
+            continue
+        try:
+            hc = json.loads(hc_path.read_text(encoding="utf-8"))
+            def _walk(obj, _rel=cfg_rel):
+                if isinstance(obj, dict):
+                    for v in obj.values():
+                        _walk(v, _rel)
+                elif isinstance(obj, list):
+                    for v in obj:
+                        _walk(v, _rel)
+                elif isinstance(obj, str) and CJK_RE.search(obj):
+                    add_zh(obj, _rel, "config")
+            _walk(hc)
+        except (OSError, ValueError):
+            pass
+    ph_rel = "tools/project_hub.py"
+    ph_path = root / ph_rel
+    if not ph_path.is_file():
+        return
+    try:
+        ph_tree = ast.parse(ph_path.read_text(encoding="utf-8"))
+        for node in ast.walk(ph_tree):
+            if not isinstance(node, ast.Dict):
+                continue
+            for k_node, v_node in zip(node.keys, node.values):
+                if (
+                    isinstance(k_node, ast.Constant)
+                    and k_node.value in ("name", "desc")
+                    and isinstance(v_node, ast.Constant)
+                    and isinstance(v_node.value, str)
+                ):
+                    val = v_node.value.strip()
+                    if CJK_RE.search(val):
+                        add_zh(val, ph_rel, f"project_hub {k_node.value}")
+                    else:
+                        add_en(val, ph_rel, f"project_hub {k_node.value}")
+    except (OSError, SyntaxError):
+        pass
+
+
 def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
     root = Path(wf_root)
+    info = detect_project_i18n(root)
+    if info["mode"] in ("phrase_table_js", "phrase_table_json"):
+        missing, _ = _scan_phrase_table_project(root, info)
+        return missing
     packs = load_packs(root)
     zh2en = packs.get("zh_to_en") or {}
     fixed_phrases = (packs.get("display_defaults") or {}).get("phrases", {})
@@ -421,7 +709,7 @@ def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
         example = re.sub(r"\$\{[^{}]*\}", "1", t) if "${" in t else t
         if example in fixed_phrases or _is_covered(example, zh2en, patterns):
             return
-        missing.append({"text": t, "source": source, "kind": kind})
+        missing.append({"text": t, "source": source, "kind": kind, "direction": "zh_to_en"})
 
     html_rels = list(SCAN_HTML_FILES)
     seen_rels = set(html_rels)
@@ -444,35 +732,52 @@ def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
     for v in (packs.get("shared_ui_zh") or {}).keys():
         en_covered.add(str(v).strip())
 
-    def _add_en(text: str, source: str, kind: str) -> None:
-        t = text.strip()
-        if not t or t in seen or not _is_hardcoded_en_ui(t, kind, en_covered):
+    en_template_pats: list[re.Pattern] = []
+    for pair in packs.get("shared_lib_messages") or []:
+        if isinstance(pair, (list, tuple)) and len(pair) >= 2 and "{" in str(pair[1]):
+            pat_s = re.sub(r"\\\{\d+\\\}", ".+", re.escape(str(pair[1]).strip()))
+            try:
+                en_template_pats.append(re.compile("^" + pat_s + "$"))
+            except re.error:
+                pass
+
+    def _add_en(text: str, source: str, kind: str, page_cov: set[str] | None = None) -> None:
+        t = " ".join(text.split())
+        cov = page_cov if page_cov is not None else en_covered
+        if not t or t in seen or not _is_hardcoded_en_ui(t, kind, cov):
+            return
+        if any(ep.match(t) for ep in en_template_pats):
             return
         seen.add(t)
-        missing.append({"text": t, "source": source, "kind": kind})
+        missing.append({"text": t, "source": source, "kind": kind, "direction": "en_to_zh"})
 
     for rel in html_rels:
         p = root / rel
         if not p.is_file():
             continue
         html = p.read_text(encoding="utf-8", errors="ignore")
-        is_cjk_page = bool(CJK_RE.search(html))
+        html_no_script = re.sub(r"<(script|style)\b[^>]*>.*?</\1>", "", html, flags=re.S | re.I)
+        is_cjk_page = bool(CJK_RE.search(html_no_script))
         page_en_covered = set(en_covered)
-        if is_cjk_page:
-            for js_m in re.finditer(r"<script\b[^>]*>(.*?)</script>", html, re.S | re.I):
-                js_body = js_m.group(1)
-                page_en_covered.update(_extract_page_messages(js_body))
+        for js_m in re.finditer(r"<script\b[^>]*>(.*?)</script>", html, re.S | re.I):
+            js_body = js_m.group(1)
+            page_en_covered.update(_extract_page_en_messages(js_body))
+            if is_cjk_page:
                 for m in _EN_TOAST_CALL_RE.finditer(js_body):
                     val = m.group(1).strip()
                     if val not in page_en_covered:
-                        _add_en(val, rel, "hardcoded-en toast")
+                        _add_en(val, rel, "hardcoded-en toast", page_en_covered)
 
         def _emit_html(text: str, kind: str, _rel=rel, _is_cjk=is_cjk_page, _pec=page_en_covered) -> None:
             if CJK_RE.search(text):
                 _add(text, _rel, kind)
             elif _is_cjk and kind in (_UI_ATTRS - {"placeholder"}):
                 if text.strip() not in _pec:
-                    _add_en(text, _rel, "hardcoded-en " + kind)
+                    _add_en(text, _rel, "hardcoded-en " + kind, _pec)
+            elif (not _is_cjk) and kind in ({"text"} | (_UI_ATTRS - {"placeholder"})):
+                norm = " ".join(text.split())
+                if norm and norm not in _pec:
+                    _add_en(norm, _rel, "hardcoded-en " + kind, _pec)
 
         _MarkupScanner(_emit_html, lambda js, _rel=rel: _scan_script(js, lambda tx, kd: _add(tx, _rel, kd))).feed(html)
 
@@ -491,24 +796,7 @@ def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
                 emit = lambda text, kind: _add(text, rel, "template " + kind)
                 _MarkupScanner(emit, lambda js: _scan_script(js, emit)).feed(node.value)
 
-    for cfg_rel in ("tools/hub_config.json", "tools/.azu_versions.json"):
-        hc_path = root / cfg_rel
-        if not hc_path.is_file():
-            continue
-        try:
-            hc = json.loads(hc_path.read_text(encoding="utf-8"))
-            def _walk(obj, _rel=cfg_rel):
-                if isinstance(obj, dict):
-                    for v in obj.values():
-                        _walk(v, _rel)
-                elif isinstance(obj, list):
-                    for v in obj:
-                        _walk(v, _rel)
-                elif isinstance(obj, str) and CJK_RE.search(obj):
-                    _add(obj, _rel, "config")
-            _walk(hc)
-        except (OSError, ValueError):
-            pass
+    _scan_project_hub_injected(root, _add, _add_en)
 
     return missing
 
@@ -536,7 +824,7 @@ def _normalize_packs(payload: dict) -> dict:
         "zh_to_en": {str(k).strip(): str(v) for k, v in zh2en.items() if str(k).strip()},
         "zh_to_en_patterns": clean_pats,
     }
-    # Preserve extensible future locale maps (e.g. shared_ui_ja, zh_to_ja, zh_to_ja_patterns)
+    # Preserve extensible locale maps (e.g. shared_ui_ja, en_to_ja, en_to_<lang>, and legacy zh_to_<lang>)
     for extra_k, extra_v in payload.items():
         if extra_k in clean or extra_k in ("display_defaults", "policy"):
             continue
@@ -567,7 +855,7 @@ def _normalize_packs(payload: dict) -> dict:
     policy = payload.get("policy")
     if isinstance(policy, dict):
         mode = str(policy.get("default_display") or "auto").strip()
-        if mode not in ("auto", "en", "zh"):
+        if mode != "auto" and not re.fullmatch(r"[A-Za-z0-9_-]{2,16}", mode):
             raise ValueError("Invalid unified display mode.")
         clean_policy = {"default_display": mode}
         if isinstance(policy.get("locales"), list):
@@ -597,21 +885,59 @@ def _normalize_packs(payload: dict) -> dict:
 
 
 def preview_save_packs(payload: dict, wf_root: Path = ROOT_DIR) -> dict:
+    root = Path(wf_root)
+    info = detect_project_i18n(root)
+    p = info["dict_path"]
+    old_text = p.read_text(encoding="utf-8") if p.is_file() else None
+    if info["mode"] == "phrase_table_js":
+        phrases = _packs_to_phrase_table(payload)
+        if old_text is None:
+            raise ValueError(f"Dictionary file not found: {info['dict_rel']}")
+        new_text = _render_phrase_table_js(old_text, phrases)
+        diff = diff_utils.build_unified_diff(old_text, new_text, info["dict_rel"])
+        return {"ok": True, "diff": diff, "files": [diff] if diff["has_changes"] else []}
+    if info["mode"] == "phrase_table_json":
+        phrases = _packs_to_phrase_table(payload)
+        new_text = json.dumps(phrases, ensure_ascii=False, indent=2) + "\n"
+        diff = diff_utils.build_unified_diff(old_text, new_text, info["dict_rel"])
+        return {"ok": True, "diff": diff, "files": [diff] if diff["has_changes"] else []}
     clean = _normalize_packs(payload)
     new_text = json.dumps(clean, ensure_ascii=False, indent=2) + "\n"
-    p = _packs_path(wf_root)
-    old_text = p.read_text(encoding="utf-8") if p.is_file() else None
     diff = diff_utils.build_unified_diff(old_text, new_text, PACKS_REL)
     return {"ok": True, "diff": diff, "files": [diff] if diff["has_changes"] else []}
 
 
 def save_packs(payload: dict, wf_root: Path = ROOT_DIR) -> dict:
+    root = Path(wf_root)
+    info = detect_project_i18n(root)
+    p = info["dict_path"]
+    if info["mode"] in ("phrase_table_js", "phrase_table_json"):
+        phrases = _packs_to_phrase_table(payload)
+        if info["mode"] == "phrase_table_js":
+            if not p.is_file():
+                raise ValueError(f"Dictionary file not found: {info['dict_rel']}")
+            new_text = _render_phrase_table_js(p.read_text(encoding="utf-8"), phrases)
+        else:
+            new_text = json.dumps(phrases, ensure_ascii=False, indent=2) + "\n"
+        store = backup_store.BackupStore(root / ".azu-backups", "i18n_phrases", max_backups=5)
+        bpath = store.create(p)
+        backup_rel = bpath.relative_to(root).as_posix() if bpath else ""
+        json_utils.atomic_write_text(p, new_text)
+        return {
+            "ok": True,
+            "path": info["dict_rel"],
+            "backup": backup_rel,
+            "counts": {
+                "zh_to_en": len(phrases),
+                "zh_to_en_patterns": 0,
+                "shared_ui_zh": 0,
+            },
+        }
     clean = _normalize_packs(payload)
     new_text = json.dumps(clean, ensure_ascii=False, indent=2) + "\n"
-    p = _packs_path(wf_root)
-    store = backup_store.BackupStore(Path(wf_root) / "tools" / ".backups", "i18n_packs", max_backups=5)
+    store = backup_store.BackupStore(root / "tools" / ".backups", "i18n_packs", max_backups=5)
     bpath = store.create(p)
-    backup_rel = bpath.relative_to(Path(wf_root)).as_posix() if bpath else ""
+    backup_rel = bpath.relative_to(root).as_posix() if bpath else ""
     json_utils.atomic_write_text(p, new_text)
     return {
         "ok": True,
@@ -627,13 +953,13 @@ def save_packs(payload: dict, wf_root: Path = ROOT_DIR) -> dict:
 
 
 TOOL_GROUP_DEFS = [
-    ("hub", "Hub", ["tools/hub.html", "tools/hub_config.json"]),
-    ("wizard", "Wizard", ["tools/init_workflow.html", "tools/init_workflow.py"]),
-    ("embed", "Embed Style", ["tools/embed_studio.html", "tools/embed_studio.py"]),
-    ("vls", "Version & Log", ["scripts/version_log_studio/studio.html"]),
+    ("hub", "Hub", ["tools/hub.html", "tools/hub_assets", "tools/hub_config.json", "tools/project_hub.py"]),
+    ("wizard", "Wizard", ["tools/init_workflow.html", "tools/init_workflow_assets", "tools/init_workflow.py"]),
+    ("embed", "Embed Style", ["tools/embed_studio.html", "tools/embed_studio_assets", "tools/embed_studio.py"]),
+    ("vls", "Version & Log", ["scripts/version_log_studio/studio.html", "scripts/version_log_studio/assets"]),
     ("exif", "EXIF Inspector", ["tools/exif_inspector.html"]),
     ("text_inspector", "Text Inspector", ["tools/text_inspector.html"]),
-    ("image_tool", "Image Crop & Resize", ["tools/image_tool.html"]),
+    ("image_tool", "Image Crop & Resize", ["tools/image_tool.html", "tools/image_tool_assets"]),
     ("webp_converter", "WebP Converter", ["tools/webp_converter.html"]),
     ("scaffolder", "Tool Scaffolder", ["tools/tool_scaffolder.html", "tools/tool_scaffolder.py"]),
     ("i18n", "i18n Studio", ["tools/i18n_studio.html", "tools/i18n_studio.py"]),
@@ -643,11 +969,39 @@ TOOL_GROUP_DEFS = [
 
 def build_tool_index(packs: dict, wf_root: Path = ROOT_DIR) -> dict:
     """Map each zh_to_en key to the list of tool group IDs where it appears."""
-    file_texts: dict[str, str] = {}
+    root = Path(wf_root)
+    info = detect_project_i18n(root)
+    if info["mode"] in ("phrase_table_js", "phrase_table_json"):
+        html_rels, js_rels = _iter_phrase_project_sources(root, info["dict_rel"])
+        all_rels = html_rels + js_rels
+        file_texts: dict[str, str] = {}
+        for rel in all_rels:
+            p = root / rel
+            try:
+                file_texts[rel] = p.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                file_texts[rel] = ""
+        index: dict[str, list[str]] = {}
+        active_gids: set[str] = set()
+        for key in (packs.get("zh_to_en") or {}).keys():
+            matched = [rel for rel, txt in file_texts.items() if key and key in txt]
+            if matched:
+                active_gids.update(matched)
+                index[key] = matched
+            else:
+                index[key] = ["other"]
+        groups = [
+            {"id": rel, "label": Path(rel).name}
+            for rel in all_rels
+            if rel in active_gids
+        ] + [{"id": "other", "label": "Other"}]
+        return {"groups": groups, "index": index}
+
+    file_texts = {}
     for gid, _label, rels in TOOL_GROUP_DEFS:
         buf = []
         for rel in rels:
-            p = wf_root / rel
+            p = root / rel
             if p.is_file():
                 try:
                     buf.append(p.read_text(encoding="utf-8", errors="ignore"))
@@ -655,7 +1009,7 @@ def build_tool_index(packs: dict, wf_root: Path = ROOT_DIR) -> dict:
                     pass
         file_texts[gid] = "\n".join(buf)
 
-    index: dict[str, list[str]] = {}
+    index = {}
     for key in (packs.get("zh_to_en") or {}).keys():
         matched = [gid for gid, txt in file_texts.items() if key and key in txt]
         index[key] = matched if matched else ["other"]
@@ -663,19 +1017,40 @@ def build_tool_index(packs: dict, wf_root: Path = ROOT_DIR) -> dict:
     return {"groups": groups, "index": index}
 
 
-def handle_i18n_get(sub_path: str, wf_root: Path = ROOT_DIR) -> dict | None:
+def handle_i18n_get(sub_path: str, wf_root: Path = ROOT_DIR, qs: dict | None = None) -> dict | None:
+    target_param = ((qs or {}).get("target_dir") or [""])[0]
+    target_root, is_builtin = _resolve_target_root(target_param, wf_root)
     if sub_path == "/api/i18n-studio/state":
-        packs = load_packs(wf_root)
-        ti = build_tool_index(packs, wf_root)
-        return {"ok": True, "packs": packs, "packs_path": "tools/i18n_packs.json", "tool_groups": ti["groups"], "tool_index": ti["index"]}
+        info = detect_project_i18n(target_root)
+        if not is_builtin and not info["dict_path"].is_file():
+            raise ValueError(
+                "No supported i18n dictionary found in target folder "
+                "(expected tools/i18n_packs.json or a JS file with AZU_I18N_PHRASES_START/END markers)."
+            )
+        packs = load_packs(target_root)
+        ti = build_tool_index(packs, target_root)
+        return {
+            "ok": True,
+            "packs": packs,
+            "packs_path": info["dict_rel"],
+            "project_mode": info["mode"],
+            "target_dir": "" if is_builtin else str(target_root),
+            "project_name": target_root.name,
+            "tool_groups": ti["groups"],
+            "tool_index": ti["index"],
+        }
     if sub_path == "/api/i18n-studio/scan":
-        items = scan_untranslated(wf_root)
-        html_cnt = (
-            len(list((wf_root / "tools").glob("*.html")))
-            + len(list((wf_root / "scripts").rglob("*.html")))
-            if (wf_root / "tools").is_dir() else len(SCAN_HTML_FILES)
-        )
-        scanned_files = html_cnt + 5
+        info = detect_project_i18n(target_root)
+        if info["mode"] in ("phrase_table_js", "phrase_table_json"):
+            items, scanned_files = _scan_phrase_table_project(target_root, info)
+        else:
+            items = scan_untranslated(target_root)
+            html_cnt = (
+                len(list((target_root / "tools").glob("*.html")))
+                + len(list((target_root / "scripts").rglob("*.html")))
+                if (target_root / "tools").is_dir() else len(SCAN_HTML_FILES)
+            )
+            scanned_files = html_cnt + 5
         affected = len({it.get("source") for it in items if it.get("source")})
         summary = {
             "scanned_files": scanned_files,
@@ -688,16 +1063,20 @@ def handle_i18n_get(sub_path: str, wf_root: Path = ROOT_DIR) -> dict | None:
 
 
 def handle_i18n_post(sub_path: str, body: dict, wf_root: Path = ROOT_DIR) -> dict | None:
+    target_root, _ = _resolve_target_root(body.get("target_dir"), wf_root)
     if sub_path == "/api/i18n-studio/preview":
-        return preview_save_packs(body.get("packs") or body, wf_root=wf_root)
+        return preview_save_packs(body.get("packs") or body, wf_root=target_root)
     if sub_path == "/api/i18n-studio/save":
-        return save_packs(body.get("packs") or body, wf_root=wf_root)
+        return save_packs(body.get("packs") or body, wf_root=target_root)
     return None
 
 
 def main(argv=None) -> int:
     def _on_get(path, _qs):
-        result = handle_i18n_get(path, ROOT_DIR)
+        try:
+            result = handle_i18n_get(path, ROOT_DIR, _qs)
+        except ValueError as exc:
+            return (400, {"ok": False, "error": str(exc)})
         return (200, result) if result is not None else None
 
     def _on_post(path, body):

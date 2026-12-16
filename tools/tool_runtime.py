@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 import json
 import os
 import mimetypes
@@ -10,7 +11,6 @@ import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from http import HTTPStatus
@@ -270,6 +270,16 @@ def resolve_tool_guide_path(
         ("shared-lib", guides_dir / "shared_lib.md"),
         ("tool-scaffolder", guides_dir / "tool_scaffolder.md"),
         ("scaffolder", guides_dir / "tool_scaffolder.md"),
+        ("svg-studio", guides_dir / "svg_studio.md"),
+        ("seo-inspector", guides_dir / "seo_inspector.md"),
+        ("dep-auditor", guides_dir / "dep_auditor.md"),
+        ("link-checker", guides_dir / "link_checker.md"),
+        ("launcher-builder", guides_dir / "launcher_builder.md"),
+        ("launcher", guides_dir / "launcher_builder.md"),
+        ("git-workbench", guides_dir / "git_workbench.md"),
+        ("git_workbench", guides_dir / "git_workbench.md"),
+        ("release-bundle", guides_dir / "release_bundle.md"),
+        ("release_bundle", guides_dir / "release_bundle.md"),
     )
     for token, cand in mapping:
         if token in hint and cand.is_file():
@@ -786,7 +796,7 @@ def _resolve_asset_dir(root_dir: Path | None = None) -> Path:
         return here
     if root_dir is not None:
         r = Path(root_dir)
-        for cand in (r / 'tools' / '_azu_base', r / 'tools'):
+        for cand in (r / '.azuworkflows' / '_azu_base', r / 'tools' / '_azu_base', r / 'tools'):
             if (cand / 'shared_ui.js').is_file():
                 return cand
     return Path(__file__).resolve().parents[1] / 'tools'
@@ -890,6 +900,82 @@ def inject_shared_ui(
     return snippet + html_bytes
 
 
+_UI_ASSET_MOUNTS: dict[str, str] = {
+    "vls": "scripts/version_log_studio/assets",
+    "hub": "tools/hub_assets",
+    "wizard": "tools/init_workflow_assets",
+    "embed": "tools/embed_studio_assets",
+    "image": "tools/image_tool_assets",
+    "shared_lib": "tools/shared_lib_assets",
+}
+
+_UI_ASSET_MIME: dict[str, str] = {
+    ".css": "text/css; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+}
+
+_UI_ASSET_TAG_RE = re.compile(
+    r"""(?:href|src)=["'](/assets/(?:vls|hub|wizard|embed|image|shared_lib)/[A-Za-z0-9._-]+\.(?:css|js))["']"""
+)
+
+
+def resolve_ui_asset_path(req_path: str, wf_root: Path | None = None) -> Path | None:
+    """Resolve /assets/<namespace>/<filename> to a safe local .css/.js file, or None."""
+    if not req_path or not req_path.startswith("/assets/"):
+        return None
+    parts = [p for p in req_path.split("/") if p]
+    if len(parts) != 3 or parts[0] != "assets":
+        return None
+    ns, fname = parts[1], parts[2]
+    rel_dir = _UI_ASSET_MOUNTS.get(ns)
+    if not rel_dir or not fname or "/" in fname or "\\" in fname or ".." in fname:
+        return None
+    base_root = Path(wf_root).resolve() if wf_root is not None else Path(__file__).resolve().parents[1]
+    mount_dir = (base_root / rel_dir).resolve()
+    target = (mount_dir / fname).resolve()
+    try:
+        target.relative_to(mount_dir)
+    except ValueError:
+        return None
+    if target.suffix.lower() not in _UI_ASSET_MIME or not target.is_file():
+        return None
+    return target
+
+
+def serve_ui_asset(handler, req_path: str, wf_root: Path | None = None) -> bool:
+    """Serve modular UI .css/.js files mounted under /assets/<namespace>/<filename>."""
+    if not req_path or not req_path.startswith("/assets/"):
+        return False
+    target = resolve_ui_asset_path(req_path, wf_root=wf_root)
+    if target is None:
+        return False
+    mime = _UI_ASSET_MIME[target.suffix.lower()]
+    send_bytes(handler, target.read_bytes(), mime)
+    return True
+
+
+def read_html_bundle(html_path: Path | str, wf_root: Path | None = None) -> str:
+    """Read an HTML file together with any linked local /assets/<ns>/*.{css,js} files (for tests/audits)."""
+    hp = Path(html_path)
+    raw = hp.read_text(encoding="utf-8", errors="ignore")
+    parts = [raw]
+    base_root = Path(wf_root).resolve() if wf_root is not None else Path(__file__).resolve().parents[1]
+    seen: set[str] = set()
+    for m in _UI_ASSET_TAG_RE.finditer(raw):
+        url = m.group(1)
+        if url in seen:
+            continue
+        seen.add(url)
+        ap = resolve_ui_asset_path(url, wf_root=base_root)
+        if ap is not None and ap.is_file():
+            txt = ap.read_text(encoding="utf-8", errors="ignore")
+            if ap.suffix.lower() == ".css":
+                parts.append(f"\n<style data-asset=\"{url}\">\n{txt}\n</style>")
+            else:
+                parts.append(f"\n<script data-asset=\"{url}\">\n{txt}\n</script>")
+    return "".join(parts)
+
+
 def dispatch_common_tool_get(
     handler,
     req_path: str,
@@ -937,14 +1023,59 @@ def dispatch_common_tool_get(
     return False
 
 
+_LOCAL_HTTP_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _extract_host_name(raw: str) -> str:
+    val = str(raw or "").strip().lower()
+    if not val:
+        return ""
+    if val.startswith("["):
+        end = val.find("]")
+        return val[1:end] if end > 1 else ""
+    return val.split(":", 1)[0]
+
+
+def guard_local_post(handler) -> bool:
+    """Reject cross-origin / non-local POST requests to protect local-only tool APIs."""
+    headers = getattr(handler, "headers", None)
+    if headers is None:
+        return True
+    host_name = _extract_host_name(headers.get("Host") or "")
+    if host_name and host_name not in _LOCAL_HTTP_HOSTS:
+        send_json(handler, {"ok": False, "error": "Forbidden: non-local Host header."}, status=HTTPStatus.FORBIDDEN, nosniff=True)
+        return False
+    sec_fetch = str(headers.get("Sec-Fetch-Site") or "").strip().lower()
+    if sec_fetch == "cross-site":
+        send_json(handler, {"ok": False, "error": "Forbidden: cross-site POST blocked."}, status=HTTPStatus.FORBIDDEN, nosniff=True)
+        return False
+    for hdr in ("Origin", "Referer"):
+        raw_ref = str(headers.get(hdr) or "").strip()
+        if not raw_ref:
+            continue
+        if raw_ref.lower() == "null":
+            send_json(handler, {"ok": False, "error": "Forbidden: null Origin blocked."}, status=HTTPStatus.FORBIDDEN, nosniff=True)
+            return False
+        from urllib.parse import urlsplit as _urlsplit
+        parsed = _urlsplit(raw_ref)
+        ref_host = str(parsed.hostname or "").strip().lower()
+        if ref_host not in _LOCAL_HTTP_HOSTS:
+            send_json(handler, {"ok": False, "error": f"Forbidden: cross-origin {hdr} blocked."}, status=HTTPStatus.FORBIDDEN, nosniff=True)
+            return False
+    return True
+
+
 def make_tool_handler(
     html_path: Path,
     *,
     root_dir: Path,
     title: str = "Local Tool",
     include_base_css: bool = True,
+    extra_html_paths: tuple[str, ...] = (),
     on_get=None,
     on_post=None,
+    on_get_direct=None,
+    on_post_direct=None,
     guide_path: Path | None = None,
     version_targets: dict[str, list[str]] | None = None,
 ):
@@ -968,7 +1099,9 @@ def make_tool_handler(
             state = getattr(self.server, "_auto_close_state", None)
             if state is not None:
                 record_heartbeat(state)
-            if path in ("/", "/index.html"):
+            if serve_ui_asset(self, path, root_p):
+                return
+            if path in ("/", "/index.html") or path in extra_html_paths:
                 body = inject_shared_ui(html_p.read_bytes(), root_p, include_base_css=include_base_css, include_diff_ui=None)
                 send_bytes(self, body, "text/html; charset=utf-8", nosniff=True)
                 return
@@ -1006,9 +1139,13 @@ def make_tool_handler(
                 except Exception as exc:
                     send_json(self, {"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST, nosniff=True)
                     return
+            if callable(on_get_direct) and on_get_direct(self, path, qs):
+                return
             send_json(self, {"error": "Not found"}, status=HTTPStatus.NOT_FOUND, nosniff=True)
 
         def do_POST(self):
+            if not guard_local_post(self):
+                return
             path = urlsplit(self.path).path
             state = getattr(self.server, "_auto_close_state", None)
             if handle_auto_close_post(self, path, state):
@@ -1020,6 +1157,13 @@ def make_tool_handler(
             except ValueError as exc:
                 send_json(self, {"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST, nosniff=True)
                 return
+            if callable(on_post_direct):
+                try:
+                    if on_post_direct(self, path, data):
+                        return
+                except Exception as exc:
+                    send_json(self, {"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST, nosniff=True)
+                    return
             if callable(on_post):
                 try:
                     res = on_post(path, data)
@@ -1231,6 +1375,31 @@ def _get_git_meta_cached(kind: str, root: Path, loader) -> str:
     return val
 
 
+AZU_WORKFLOWS_DIR = ".azuworkflows"
+
+
+def resolve_azu_file(root_dir: Path | str, filename: str, *, legacy_rels: tuple[str, ...] = ()) -> Path:
+    """Resolve a managed config/manifest file, preferring .azuworkflows/ then tools/ then legacy_rels."""
+    root = Path(root_dir)
+    for rel in (f"{AZU_WORKFLOWS_DIR}/{filename}", f"tools/{filename}", *legacy_rels):
+        cand = root / rel
+        if cand.is_file():
+            return cand
+    return root / AZU_WORKFLOWS_DIR / filename
+
+
+def resolve_azu_write_path(root_dir: Path | str, filename: str, *, wf_root: Path | str | None = None) -> Path:
+    """Resolve target write path: tools/ for azu-workflows itself or legacy-only repos; .azuworkflows/ otherwise."""
+    root = Path(root_dir).resolve()
+    if wf_root is not None and root == Path(wf_root).resolve():
+        return root / "tools" / filename
+    azu_dir = root / AZU_WORKFLOWS_DIR
+    legacy_p = root / "tools" / filename
+    if azu_dir.is_dir() or not legacy_p.is_file():
+        return azu_dir / filename
+    return legacy_p
+
+
 def detect_github_slug(target_dir: str | Path, fallback_name: str = "") -> str:
     """Return 'owner/repo' parsed from git remote origin URL, or fallback_name / folder name."""
     root = Path(target_dir)
@@ -1274,55 +1443,10 @@ def detect_git_actor(target_dir: str | Path) -> str:
     return _get_git_meta_cached("actor", root, _load)
 
 
-def atomic_write_text(
-    path: Path | str,
-    text: str,
-    *,
-    encoding: str = "utf-8",
-    newline: str = "\n",
-) -> bool:
-    """Atomically write text if content changed; returns True when written."""
-    try:
-        from . import atomic_io as _aio
-    except ImportError:
-        try:
-            import atomic_io as _aio  # type: ignore[no-redef]
-        except ImportError:
-            _aio = None  # type: ignore[assignment]
-    if _aio is not None:
-        return _aio.atomic_write_text(path, text, encoding=encoding, newline=newline)
-    p = Path(path)
-    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
-    if newline != "\n":
-        normalized = normalized.replace("\n", newline)
-    data = normalized.encode(encoding)
-    if p.is_file() and p.read_bytes() == data:
-        return False
-    p.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(dir=str(p.parent), prefix=f".{p.name}.", suffix=".tmp")
-    tmp_path = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(data)
-            stream.flush()
-        try:
-            tmp_path.chmod((p.stat().st_mode & 0o777) if p.exists() else 0o644)
-        except OSError:
-            pass
-        os.replace(tmp_path, p)
-    except BaseException:
-        try:
-            tmp_path.unlink(missing_ok=True)
-        except OSError:
-            pass
-        raise
-    return True
-
-
-def atomic_write_json(path: Path | str, data, *, indent: int = 2) -> bool:
-    """Atomically write formatted UTF-8 JSON with a trailing newline."""
-    rendered = json.dumps(data, ensure_ascii=False, indent=indent) + "\n"
-    return atomic_write_text(path, rendered)
+try:
+    from .atomic_io import atomic_write_json, atomic_write_text
+except ImportError:
+    from atomic_io import atomic_write_json, atomic_write_text  # type: ignore[no-redef]
 
 
 DEFAULT_AUDIT_SKIP_DIRS: frozenset[str] = frozenset({
@@ -1361,3 +1485,541 @@ def append_step_summary(md: str) -> bool:
     with open(gh_sum, "a", encoding="utf-8") as fh:
         fh.write("\n" + md)
     return True
+def find_winget_bin() -> str | None:
+    """Locate winget.exe on Windows, checking WindowsApps when PATH is stale."""
+    found = shutil.which("winget")
+    if found:
+        return found
+    if sys.platform.startswith("win"):
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        if local_app:
+            cand = Path(local_app) / "Microsoft" / "WindowsApps" / "winget.exe"
+            if cand.is_file():
+                return str(cand)
+    return None
+
+
+def _ensure_dir_in_path(dir_path: Path) -> None:
+    """Prepend dir_path to current process PATH if not already present (no Hub restart needed)."""
+    d = str(dir_path)
+    cur = os.environ.get("PATH", "")
+    parts = [p for p in cur.split(os.pathsep) if p]
+    norm_d = os.path.normcase(os.path.normpath(d))
+    if not any(os.path.normcase(os.path.normpath(p)) == norm_d for p in parts):
+        os.environ["PATH"] = d + (os.pathsep + cur if cur else "")
+
+
+def find_gh_bin() -> str | None:
+    """Locate GitHub CLI (gh) executable, checking common Windows install paths when PATH is stale."""
+    found = shutil.which("gh")
+    if found:
+        return found
+    if sys.platform.startswith("win"):
+        candidates = [
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "GitHub CLI" / "gh.exe",
+            Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "GitHub CLI" / "gh.exe",
+            Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "GitHub CLI" / "gh.exe",
+        ]
+        for cand in candidates:
+            if cand.is_file():
+                _ensure_dir_in_path(cand.parent)
+                return str(cand)
+    return None
+
+
+def _default_gh_install_command() -> tuple[str, bool]:
+    if sys.platform.startswith("win"):
+        return "winget install --id GitHub.cli -e --accept-source-agreements --accept-package-agreements", bool(find_winget_bin())
+    if sys.platform == "darwin":
+        return "brew install gh", False
+    return "sudo apt install gh", False
+
+
+def get_gh_status(target_dir: str | Path = "") -> dict:
+    """Inspect GitHub CLI installation & OAuth login state across tools."""
+    gh_bin = find_gh_bin()
+    install_cmd, can_auto_install = _default_gh_install_command()
+    login_cmd = "gh auth login --web -h github.com -p https"
+    base = {
+        "ok": True,
+        "gh_available": bool(gh_bin),
+        "gh_bin": gh_bin or "",
+        "authenticated": False,
+        "gh_authenticated": False,
+        "active_user": "",
+        "gh_user": "",
+        "platform": sys.platform,
+        "install_cmd": install_cmd,
+        "can_auto_install": can_auto_install,
+        "login_cmd": login_cmd,
+    }
+    if not gh_bin:
+        return base
+    cwd = None
+    if str(target_dir or "").strip():
+        cand = Path(str(target_dir)).expanduser().resolve()
+        if cand.is_dir():
+            cwd = str(cand)
+    try:
+        proc = subprocess.run(
+            [gh_bin, "auth", "status"],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=8,
+            check=False,
+        )
+        out = (proc.stdout or "") + "\n" + (proc.stderr or "")
+        if proc.returncode == 0:
+            base["authenticated"] = True
+            base["gh_authenticated"] = True
+            m = re.search(r"account\s+([A-Za-z0-9_.-]+)", out, re.IGNORECASE)
+            if m:
+                base["active_user"] = m.group(1)
+                base["gh_user"] = m.group(1)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return base
+
+
+def install_gh_cli(target_dir: str | Path = "") -> dict:
+    """Install GitHub CLI via winget on Windows (returns OS command on other platforms)."""
+    install_cmd, _can_auto = _default_gh_install_command()
+    if not sys.platform.startswith("win"):
+        err_msg = f"Auto-install is supported on Windows via winget. Run manually: {install_cmd}"
+        return {
+            "ok": False,
+            "ran": False,
+            "supported": False,
+            "command": install_cmd,
+            "output": "",
+            "error": err_msg,
+            "stdout": "",
+            "stderr": err_msg,
+            "returncode": 1,
+            "gh_available": bool(find_gh_bin()),
+        }
+    winget = find_winget_bin()
+    if not winget:
+        err_msg = "winget not found in PATH. Please install GitHub CLI from https://cli.github.com/."
+        return {
+            "ok": False,
+            "ran": False,
+            "supported": False,
+            "command": install_cmd,
+            "output": "",
+            "error": err_msg,
+            "stdout": "",
+            "stderr": err_msg,
+            "returncode": 1,
+            "gh_available": bool(find_gh_bin()),
+        }
+    cwd = None
+    if str(target_dir or "").strip():
+        cand = Path(str(target_dir)).expanduser().resolve()
+        if cand.is_dir():
+            cwd = str(cand)
+    args = [winget, "install", "--id", "GitHub.cli", "-e", "--accept-source-agreements", "--accept-package-agreements"]
+    try:
+        proc = subprocess.run(
+            args,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=150,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {
+            "ok": False,
+            "ran": True,
+            "supported": True,
+            "command": install_cmd,
+            "output": "",
+            "error": str(exc),
+            "stdout": "",
+            "stderr": str(exc),
+            "returncode": 1,
+            "gh_available": bool(find_gh_bin()),
+        }
+    gh_bin = find_gh_bin()
+    out_s = (proc.stdout or "").strip()
+    err_s = (proc.stderr or "").strip()
+    ok = proc.returncode == 0 or bool(gh_bin)
+    return {
+        "ok": ok,
+        "ran": True,
+        "supported": True,
+        "command": install_cmd,
+        "output": "\n".join(p for p in (out_s, err_s) if p),
+        "error": "" if ok else (err_s or f"winget exited with code {proc.returncode}"),
+        "stdout": out_s,
+        "stderr": err_s,
+        "returncode": int(proc.returncode),
+        "gh_available": bool(gh_bin),
+        "gh_bin": gh_bin or "",
+    }
+
+
+def logout_gh_cli(target_dir: str | Path = "", user: str = "") -> dict:
+    """Sign out of GitHub CLI (gh) for github.com without hanging on interactive prompts."""
+    gh_bin = find_gh_bin()
+    if not gh_bin:
+        return {"ok": False, "error": "GitHub CLI (gh) is not installed."}
+    st = get_gh_status(target_dir)
+    target_user = str(user or st.get("active_user") or "").strip()
+    args = [gh_bin, "auth", "logout", "-h", "github.com"]
+    if target_user:
+        args.extend(["-u", target_user])
+    cwd = None
+    if str(target_dir or "").strip():
+        cand = Path(str(target_dir)).expanduser().resolve()
+        if cand.is_dir():
+            cwd = str(cand)
+    try:
+        proc = subprocess.run(
+            args,
+            cwd=cwd,
+            input="Y\n",
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=20,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"ok": False, "error": str(exc), "gh_status": get_gh_status(target_dir)}
+    out_s = (proc.stdout or "").strip()
+    err_s = (proc.stderr or "").strip()
+    after = get_gh_status(target_dir)
+    ok = proc.returncode == 0 or not after.get("authenticated")
+    return {
+        "ok": ok,
+        "user": target_user,
+        "output": "\n".join(p for p in (out_s, err_s) if p),
+        "error": "" if ok else (err_s or out_s or "gh auth logout failed"),
+        "gh_status": after,
+    }
+
+
+def launch_gh_login(target_dir: str | Path = "") -> dict:
+    """Launch interactive 'gh auth login' window on Windows or return the command on other OS."""
+    gh_bin = find_gh_bin()
+    login_cmd = "gh auth login --web -h github.com -p https"
+    if not gh_bin:
+        return {"ok": False, "launched": False, "command": login_cmd, "error": "GitHub CLI (gh) is not installed yet."}
+    cwd = None
+    if str(target_dir or "").strip():
+        cand = Path(str(target_dir)).expanduser().resolve()
+        if cand.is_dir():
+            cwd = str(cand)
+    if sys.platform.startswith("win"):
+        exe_cmd = f'"{gh_bin}" auth login --web -h github.com -p https' if " " in gh_bin else f"{gh_bin} auth login --web -h github.com -p https"
+        try:
+            subprocess.Popen(
+                ["cmd", "/c", "start", "GitHub CLI Login", "cmd", "/k", exe_cmd],
+                cwd=cwd,
+            )
+            return {"ok": True, "launched": True, "command": login_cmd}
+        except OSError as exc:
+            return {"ok": False, "launched": False, "command": login_cmd, "error": str(exc)}
+    return {"ok": True, "launched": False, "command": login_cmd}
+
+
+_GH_JOB_LOCK = threading.Lock()
+_GH_JOBS: dict[str, dict] = {}
+_GH_JOB_SEQ = 0
+_GH_DEVICE_CODE_RE = re.compile(r"\b([A-Z0-9]{4}-[A-Z0-9]{4})\b")
+_GH_DEVICE_URL_RE = re.compile(r"(https://github\.com/login/device\S*)", re.IGNORECASE)
+_ANSI_ESC_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def _clean_term_chunk(text: str) -> list[str]:
+    cleaned = _ANSI_ESC_RE.sub("", text or "")
+    out: list[str] = []
+    for raw_line in cleaned.replace("\r\n", "\n").split("\n"):
+        if "\r" in raw_line:
+            segs = [s.strip() for s in raw_line.split("\r") if s.strip()]
+            if segs:
+                out.append(segs[-1])
+        else:
+            s = raw_line.rstrip()
+            if s:
+                out.append(s)
+    return out
+
+
+def start_gh_setup_job(action: str, target_dir: str | Path = "") -> dict:
+    """Start an async streaming job ('install' or 'login') for the unified gh setup wizard."""
+    global _GH_JOB_SEQ
+    act = str(action or "").strip().lower()
+    if act not in ("install", "login"):
+        return {"ok": False, "error": f"Unsupported action: {act}"}
+
+    cwd = None
+    if str(target_dir or "").strip():
+        cand = Path(str(target_dir)).expanduser().resolve()
+        if cand.is_dir():
+            cwd = str(cand)
+
+    install_cmd, _can_auto = _default_gh_install_command()
+    login_cmd = "gh auth login --web -h github.com -p https"
+
+    if act == "install":
+        if not sys.platform.startswith("win"):
+            return {
+                "ok": False,
+                "supported": False,
+                "command": install_cmd,
+                "error": f"Auto-install is supported on Windows via winget. Run manually: {install_cmd}",
+            }
+        winget = find_winget_bin()
+        if not winget:
+            return {
+                "ok": False,
+                "supported": False,
+                "command": install_cmd,
+                "error": "winget.exe not found. Please install GitHub CLI from https://cli.github.com/.",
+            }
+        argv = [winget, "install", "--id", "GitHub.cli", "-e", "--accept-source-agreements", "--accept-package-agreements"]
+        display_cmd = install_cmd
+    else:
+        gh_bin = find_gh_bin()
+        if not gh_bin:
+            return {"ok": False, "error": "GitHub CLI (gh) is not installed yet.", "command": login_cmd}
+        argv = [gh_bin, "auth", "login", "--web", "-h", "github.com", "-p", "https"]
+        display_cmd = login_cmd
+
+    with _GH_JOB_LOCK:
+        _GH_JOB_SEQ += 1
+        job_id = f"ghjob_{_GH_JOB_SEQ}"
+        job = {
+            "id": job_id,
+            "action": act,
+            "command": display_cmd,
+            "status": "running",
+            "lines": [f"$ {display_cmd}"],
+            "returncode": None,
+            "device_code": "",
+            "device_url": "",
+            "error": "",
+            "gh_status": None,
+        }
+        _GH_JOBS[job_id] = job
+        # Keep at most 20 recent jobs
+        if len(_GH_JOBS) > 20:
+            oldest = list(_GH_JOBS.keys())[0]
+            _GH_JOBS.pop(oldest, None)
+
+    threading.Thread(
+        target=_run_gh_setup_job_thread,
+        args=(job, argv, cwd, act, target_dir),
+        daemon=True,
+    ).start()
+    return {"ok": True, "job_id": job_id, "action": act, "command": display_cmd}
+
+
+def _run_gh_setup_job_thread(job: dict, argv: list[str], cwd: str | None, act: str, target_dir: str | Path) -> None:
+    try:
+        proc = subprocess.Popen(
+            argv,
+            cwd=cwd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+        )
+    except OSError as exc:
+        with _GH_JOB_LOCK:
+            job["lines"].append(f"[ERROR] {exc}")
+            job["error"] = str(exc)
+            job["returncode"] = 1
+            job["status"] = "failed"
+            job["gh_status"] = get_gh_status(target_dir)
+        return
+
+    sent_enter = False
+    try:
+        assert proc.stdout is not None
+        for chunk in proc.stdout:
+            new_lines = _clean_term_chunk(chunk)
+            with _GH_JOB_LOCK:
+                for ln in new_lines:
+                    job["lines"].append(ln)
+                    if act == "login":
+                        mc = _GH_DEVICE_CODE_RE.search(ln)
+                        if mc and not job["device_code"]:
+                            job["device_code"] = mc.group(1)
+                        mu = _GH_DEVICE_URL_RE.search(ln)
+                        if mu and not job["device_url"]:
+                            job["device_url"] = mu.group(1)
+                        if (not sent_enter) and ("press enter" in ln.lower() or "one-time code" in ln.lower()):
+                            sent_enter = True
+                            if not job["device_url"]:
+                                job["device_url"] = "https://github.com/login/device"
+                            try:
+                                if proc.stdin:
+                                    proc.stdin.write("\n")
+                                    proc.stdin.flush()
+                            except OSError:
+                                pass
+        rc = proc.wait(timeout=300)
+    except Exception as exc:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+        with _GH_JOB_LOCK:
+            job["lines"].append(f"[ERROR] {exc}")
+            job["error"] = str(exc)
+            job["returncode"] = 1
+            job["status"] = "failed"
+            job["gh_status"] = get_gh_status(target_dir)
+        return
+
+    st = get_gh_status(target_dir)
+    ok = (rc == 0) or (act == "install" and bool(st.get("gh_available"))) or (act == "login" and bool(st.get("authenticated")))
+    with _GH_JOB_LOCK:
+        job["returncode"] = int(rc)
+        job["gh_status"] = st
+        if ok:
+            job["status"] = "done"
+            msg = (
+                "[OK] GitHub CLI (gh) detected and PATH refreshed (no Hub restart required)."
+                if act == "install"
+                else f"[OK] Signed in to GitHub as {st.get('active_user') or 'GitHub'}."
+            )
+            job["lines"].append(msg)
+        else:
+            job["status"] = "failed"
+            job["error"] = f"Command exited with code {rc}"
+            job["lines"].append(f"[FAILED] Process exited with code {rc}.")
+
+
+def poll_gh_setup_job(job_id: str, offset: int = 0) -> dict:
+    """Poll streaming terminal output and status for a running gh setup job."""
+    jid = str(job_id or "").strip()
+    off = max(0, int(offset or 0))
+    with _GH_JOB_LOCK:
+        job = _GH_JOBS.get(jid)
+        if not job:
+            return {"ok": False, "error": "Job not found."}
+        lines = job["lines"][off:]
+        return {
+            "ok": True,
+            "job_id": jid,
+            "action": job["action"],
+            "command": job["command"],
+            "status": job["status"],
+            "lines": lines,
+            "next_offset": len(job["lines"]),
+            "returncode": job["returncode"],
+            "device_code": job["device_code"],
+            "device_url": job["device_url"],
+            "error": job["error"],
+            "gh_status": job["gh_status"],
+        }
+
+
+def run_git(root: Path, args: list[str], *, timeout: int = 15) -> tuple[int, str, str]:
+    """Run a git subcommand in root safely and return (returncode, stdout, stderr)."""
+    try:
+        proc = subprocess.run(
+            ["git", "-c", "core.quotepath=false", *args],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
+        )
+        return proc.returncode, proc.stdout or "", proc.stderr or ""
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 1, "", str(exc)
+
+
+def _run_git_ls_files(repo_str: str) -> frozenset[str]:
+    try:
+        r = subprocess.run(
+            ["git", "-c", "core.quotepath=false", "ls-files", "-z"],
+            cwd=repo_str,
+            capture_output=True,
+            timeout=5,
+        )
+        if r.returncode != 0:
+            return frozenset()
+        raw = r.stdout.decode("utf-8", errors="ignore")
+        return frozenset(p.replace("\\", "/") for p in raw.split("\x00") if p)
+    except Exception:
+        return frozenset()
+
+
+@lru_cache(maxsize=16)
+def _cached_git_tracked_files(repo_str: str, index_mtime_ns: int, index_size: int) -> frozenset[str]:
+    del index_mtime_ns, index_size
+    return _run_git_ls_files(repo_str)
+
+
+def list_git_tracked_files(repo_root: Path | str) -> frozenset[str]:
+    """Return POSIX relative paths tracked by Git, cached by .git/index mtime/size."""
+    root = Path(repo_root).expanduser().resolve()
+    git_dir = root / ".git"
+    if not git_dir.exists():
+        return frozenset()
+    idx_file = git_dir / "index"
+    try:
+        if idx_file.is_file():
+            st = idx_file.stat()
+            return _cached_git_tracked_files(str(root), st.st_mtime_ns, st.st_size)
+    except OSError:
+        pass
+    return _run_git_ls_files(str(root))
+
+
+def run_audit_tool_cli(
+    argv,
+    *,
+    description: str,
+    label: str,
+    default_root: Path,
+    scan_fn,
+    format_summary,
+    has_failure,
+    create_handler_fn,
+    check_help: str = "Run CLI audit and exit non-zero on findings",
+) -> int:
+    """Shared CLI + local GUI launcher for standalone audit tools (--root/--port/--no-browser/--check/--json)."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("--root", type=Path, default=default_root)
+    parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--check", action="store_true", help=check_help)
+    parser.add_argument("--json", action="store_true", dest="as_json", help="Output CLI audit report as JSON")
+    args = parser.parse_args(argv)
+    resolved_root = args.root.resolve()
+    if args.check or args.as_json:
+        rep = scan_fn(str(resolved_root))
+        if args.as_json:
+            print(json.dumps(rep, ensure_ascii=False, indent=2))
+        else:
+            print(format_summary(rep))
+        if args.check and has_failure(rep):
+            return 1
+        return 0
+    return run_tool_server(
+        create_handler_fn(resolved_root),
+        port=args.port,
+        open_browser=not args.no_browser,
+        label=label,
+    )

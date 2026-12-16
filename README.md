@@ -1,6 +1,6 @@
 # AzuWorkflows
 
-> Language: **English** | [繁體中文](README.zh-Hant.md)
+> Language: **English** | [繁體中文](README.zh-Hant.md) | [日本語](README.ja.md)
 
 Reusable GitHub Actions workflows, a universal log-driven release & version engine, and a zero-dependency local GUI tools hub built for `AZUSTOCK` repositories and any external GitHub project.
 
@@ -11,7 +11,7 @@ Reusable GitHub Actions workflows, a universal log-driven release & version engi
 - **Log-Driven GitHub Releases**: Automatically detect the latest public version in `logs/**/detail.json` (3- or 4-segment versions such as `U1.0.1.1`), skip drafts (`hidden: true` / `no_track: true`), and create tagged releases with retry protection.
 - **Styled Discord Release Embeds**: Status-based color palette, pre-release styling (`prerelease_color`, `skip_prerelease`, `suppress_mention_on_prerelease`), role mentions, and generic author resolution (`author_mode`: `actor` / `owner` / `custom` / `release`).
 - **Pages & PyPI Automation**: Concurrency-safe GitHub Pages deployment and PyPI Trusted Publishing (OIDC) with distribution verification and log-to-`__version__` sync.
-- **Unified Local GUI Hub (Python 3.9+ stdlib)**: Single-window tools hub with live `en` / `zh-Hant` i18n switching, diff-gated saves, automatic backups, and auto-stop on tab close.
+- **Unified Local GUI Hub (Python 3.9+ stdlib)**: Single-window tools hub with live `en` / `zh-Hant` / `ja` i18n switching, diff-gated saves, automatic backups, and auto-stop on tab close.
 
 ## Reusable Workflows
 
@@ -22,6 +22,8 @@ Reusable GitHub Actions workflows, a universal log-driven release & version engi
 | `.github/workflows/reusable-pages-deploy.yml` | Builds, verifies, caches, and deploys static sites to GitHub Pages. |
 | `.github/workflows/reusable-pypi-publish.yml` | Tests, syncs `__version__`, builds sdist/wheel, verifies archives, and prepares PyPI OIDC publish. |
 | `.github/workflows/reusable-python-ci.yml` | Runs Python syntax compile check, text/encoding gate, repo guard, and unit tests. |
+| `.github/workflows/reusable-node-ci.yml` | Runs Node.js dependency install, build/lint checks, and test suites. |
+| `.github/workflows/reusable-link-check.yml` | Scans Markdown, JSON, and HTML files for broken external links with HTTP status verification. |
 
 ## Quick Start (GitHub Actions)
 
@@ -41,7 +43,7 @@ permissions:
 
 jobs:
   log-release:
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.0.1
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.0.5
     with:
       logs_dir: "logs"
       tag_prefix: "v"
@@ -49,7 +51,7 @@ jobs:
   discord-notify:
     needs: [log-release]
     if: needs.log-release.outputs.created == 'true'
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.0.1
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.0.5
     with:
       tag: ${{ needs.log-release.outputs.tag }}
       author_mode: "actor" # actor | owner | custom | release
@@ -73,20 +75,33 @@ Every GitHub Release provides three ways to adopt **AzuWorkflows**:
 Requires **Python 3.9+** (pure stdlib core; optional extras in `requirements-optional.txt`). Launch `azu_hub.bat` (Windows) / `./azu_hub.sh` (macOS/Linux) or run:
 
 ```bash
-python -m tools.project_hub
+python tools/init_workflow.py
 ```
+
+To launch a Project Hub locked to a single external repository, run `python -m tools.project_hub --root <project_dir>`.
 
 | Tool | Launcher | Summary |
 | :--- | :--- | :--- |
 | **Workflow Setup Wizard** | `init_workflow.bat` / `.sh` | Generate, diff-preview, write, and one-click sync `.github/workflows/*.yml` across local repos with live YAML + Discord preview. |
 | **Discord Embed Studio** | `embed_studio.bat` / `.sh` | Visually edit `scripts/discord_embed_config.json` (status palette, layout, pre-release rules, default `author_mode`). |
 | **Version & Log Studio** | `azu_version_log.bat` / `.sh` | 4-tab workspace (`Logs`, `Tracking`, `Embed Style`, `Workflow Setup`) with live Markdown TOC, Discord preview, and `hidden` draft guard. |
-| **EXIF Inspector** | Via Hub | Browse local image folders, filter by path/filename, inspect metadata, and strip EXIF cleanly. |
+| **EXIF Inspector** | Via Hub | Browse local image folders, filter by path/filename, inspect metadata, batch-sign author/copyright tags (auto-skipping third-party copyrights), strip EXIF cleanly, and restore metadata backups. |
 | **Text & Encoding Inspector** | Via Hub / CLI | Scan text, Markdown, and JSON for NUL bytes, mixed UTF-16, U+FFFD mojibake, BOM, and unclosed fences with backup-protected auto-fix. |
 | **Image Crop & Resize Tool** | Via Hub | Pure offline in-browser image cropping, aspect-ratio locking, resizing, and PNG/JPG/WebP export with JSON preset import/export. |
 | **WebP Batch Converter** | Via Hub | Multi-core batch PNG/JPG/JPEG to WebP converter with `_ori` original protection, copyright EXIF support, and pre-overwrite backups. |
 | **Repository Guard** | Via Hub / CLI | Scan tracked or local files for backups, `.env`/keys, secret patterns, large files, and customizable multi-pattern forbidden filenames (e.g. `*_ori.*`, `*_raw.*`, `*.psd`). |
 | **Shared Library** | Via Hub / CLI | Browse shared Python/JS utility modules with single-file/ZIP download, dynamic bridge (`azu_bridge.py`), `path_map` vendoring, and diff-gated multi-repo sync. |
+| **Tool Scaffolder** | Via Hub | Create a shared base runtime (`tools/_azu_base/`) and minimal custom tool scaffold in any repo with automatic version tracking. |
+| **i18n Studio** | Via Hub | Inspect and edit translation maps and regex rules across all tools, test conversions live, and scan missing UI phrases. |
+| **SVG Icon Studio** | Via Hub / CLI | Browse `svgs.json` icons visually, trace file references, remove unused keys, and optimize SVG markup with `currentColor`. |
+| **Meta / OG & SEO Inspector** | Via Hub / CLI | Audit static HTML OG/Twitter/Canonical tags, PWA Manifest & Service Worker caches, `robots.txt` AI guards, and `sitemap.xml`. |
+| **Workflow & Dependency Auditor** | Via Hub / CLI | Audit `.github/workflows` Actions (including reusable workflows) and Python/Node dependencies with one-click major upgrades. |
+| **External Link Checker** | Via Hub / CLI | Scan Markdown, JSON, and HTML external links with live HTTP status checks, single-link retry, and report export. |
+| **Windows Launcher & PWA Bridge** | Via Hub / CLI | Compile lightweight native `.exe` launchers via Windows `csc.exe`, register the allowlisted `azu://` protocol for PWA launching, and unblock scripts. |
+| **Git Workbench** | Via Hub / CLI | Manage Git stashes, branches & merged cleanup, annotated tags, commit diffs, backup-protected file discard, unpushed undo, safe revert, and `.gitignore` untrack. |
+| **Release Bundle Studio** | Via Hub / CLI | Preview `.release_bundle.json` inclusion & folder sizes, switch Full/Slim presets, build ZIP + merged `SHA256SUMS.txt`, and create GitHub Draft Releases (`gh` CLI). |
+
+> Hub also includes one-click **Rerun Failed** on failed GitHub Actions runs (`gh` CLI) and **Prune Backups >30d** in the Backup Manager.
 
 See [Local Tools Guide (EN)](tools/GUIDE.md) | [本機工具指南 (繁體中文)](tools/GUIDE.zh-Hant.md) for shortcuts and detailed usage.
 
@@ -96,6 +111,19 @@ See [Local Tools Guide (EN)](tools/GUIDE.md) | [本機工具指南 (繁體中文
 python -m tests.run_tests
 ```
 
+## Privacy & Access Policy
+
+- **Local-Only Web Tools & Zero Telemetry**: All local studio and hub servers bind strictly to `127.0.0.1`, reject cross-origin or cross-site `POST` requests (`Host` / `Origin` / `Sec-Fetch-Site` checks), and never collect or upload usage telemetry.
+- **Local State & Backups**: Machine-specific paths (`tools/.managed_repos.json`) and pre-write safety backups (`.azu-backups/`, `tools/.backups/`) are excluded via `.gitignore` and never tracked in Git.
+- **Least-Privilege CI/CD & Secrets**: GitHub Actions workflows default to `contents: read` with `persist-credentials: false`, elevating to `contents: write`, `pages: write`, or `id-token: write` only on release/deploy jobs. Optional cross-repo `MAIN_PAGE_DISPATCH_TOKEN` should be a Fine-grained PAT scoped strictly to the target repository's `Contents: Read and write` permission.
+- **Optional GitHub CLI (`gh`) Sign-In**: Signing in through the local Hub wizard invokes the official `gh auth login --web` OAuth device flow; credentials are managed exclusively by `gh` and your OS credential store (Windows Credential Manager / macOS Keychain). AzuWorkflows never reads, stores, or transmits GitHub passwords or OAuth tokens, only queries GitHub when you trigger an action, and can be revoked anytime via `gh auth logout`.
+
 ## License
 
 Released under the [MIT License](LICENSE).
+
+### Third-Party Credits
+
+- **[CodeMirror 6](https://codemirror.net/) & [Lezer](https://lezer.codemirror.net/)** (MIT License, Copyright (C) Marijn Haverbeke and contributors) — bundled offline in `scripts/version_log_studio/assets/cm6_md_editor.min.js` for Markdown syntax highlighting and soft-wrap hanging indentation.
+- **[Pillow](https://python-pillow.org/)** (MIT-CMU License) — optional Python imaging backend for WebP batch conversion and EXIF stripping (`requirements-optional.txt`).
+- **[packaging](https://packaging.pypa.io/)** (Apache-2.0 / BSD-2-Clause License) — optional Python PEP 440 version comparison utility.

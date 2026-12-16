@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
+from tools.tool_runtime import read_html_bundle as _read_html_bundle
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -33,7 +34,7 @@ class TestVersionLogStudio(unittest.TestCase):
             self.assertEqual(emoji_re.findall(html), [], f'Emoji found in {rel}')
             self.assertIn('data-svg=', html, f'Missing data-svg in {rel}')
 
-        studio_html = (WF_ROOT / 'scripts/version_log_studio/studio.html').read_text(encoding='utf-8')
+        studio_html = _read_html_bundle((WF_ROOT / 'scripts/version_log_studio/studio.html'))
         self.assertNotIn('<svg', studio_html, 'studio.html should load all SVGs from tools/svgs.json')
         self.assertIn('archive-dir-input', studio_html)
 
@@ -456,7 +457,7 @@ class TestVersionLogStudio(unittest.TestCase):
 
 
     def test_hub_http_routes_and_zero_inline_svg(self):
-        hub_html = (WF_ROOT / 'tools/hub.html').read_text(encoding='utf-8')
+        hub_html = _read_html_bundle((WF_ROOT / 'tools/hub.html'))
         self.assertNotIn('<svg', hub_html, 'hub.html should load all SVGs from tools/svgs.json')
         state = tool_runtime.make_auto_close_state()
         srv = ThreadingHTTPServer(('127.0.0.1', 0), init_workflow.make_handler(state))
@@ -472,7 +473,7 @@ class TestVersionLogStudio(unittest.TestCase):
                 self.assertEqual(resp.status, 200)
             with urlopen(f'http://127.0.0.1:{port}/api/hub/status') as resp:
                 st = json.loads(resp.read().decode('utf-8'))
-            self.assertEqual(len(st['tools']), 11)
+            self.assertEqual(len(st['tools']), 18)
             self.assertGreaterEqual(len(st['guides']), 3)
             with urlopen(f'http://127.0.0.1:{port}/api/hub/versions') as resp:
                 vers = json.loads(resp.read().decode('utf-8'))
@@ -719,10 +720,10 @@ class TestVersionLogStudio(unittest.TestCase):
         self.assertIn('DISCORD_WEBHOOK', txt)
         self.assertIn('logs/**', txt)
         self.assertIn("inputs.draft == true", txt)
-        hub_html = (WF_ROOT / 'tools' / 'hub.html').read_text(encoding='utf-8')
+        hub_html = _read_html_bundle((WF_ROOT / 'tools' / 'hub.html'))
         self.assertIn('function renderAnsiHtml(', hub_html)
         self.assertIn('concurrency:', txt)
-        studio_html = (WF_ROOT / 'scripts' / 'version_log_studio' / 'studio.html').read_text(encoding='utf-8')
+        studio_html = _read_html_bundle((WF_ROOT / 'scripts' / 'version_log_studio' / 'studio.html'))
         self.assertIn('id="preview-toc"', studio_html)
         self.assertIn('class="toc-dropdown"', studio_html)
         self.assertIn('concurrency:', (WF_ROOT / '.github' / 'workflows' / 'reusable-pages-deploy.yml').read_text(encoding='utf-8'))
@@ -734,7 +735,7 @@ class TestVersionLogStudio(unittest.TestCase):
         self.assertIn('window.AzuSaveGuard', diff_js)
         self.assertIn('buildLocalDiff', diff_js)
         for rel_html in ('tools/embed_studio.html', 'scripts/version_log_studio/studio.html', 'tools/tool_scaffolder.html', 'tools/init_workflow.html'):
-            self.assertIn('AzuSaveGuard', (WF_ROOT / rel_html).read_text(encoding='utf-8'))
+            self.assertIn('AzuSaveGuard', _read_html_bundle(WF_ROOT / rel_html))
         self.assertIn('AzuSaveGuard', (WF_ROOT / 'tools' / 'INTEGRATION_GUIDE.md').read_text(encoding='utf-8'))
         shared_js = (WF_ROOT / 'tools' / 'shared_ui.js').read_text(encoding='utf-8')
         self.assertIn('global.azuPageLoading', shared_js)
@@ -746,13 +747,13 @@ class TestVersionLogStudio(unittest.TestCase):
         self.assertIn("getAttribute('data-azu-expand') === 'overflow'", shared_js)
         self.assertTrue((WF_ROOT / 'scripts' / 'version_log_studio' / 'GUIDE.md').is_file())
         self.assertTrue((WF_ROOT / 'scripts' / 'version_log_studio' / 'GUIDE.zh-Hant.md').is_file())
-        self.assertIn('id="p_log_draft" checked', (WF_ROOT / 'tools' / 'init_workflow.html').read_text(encoding='utf-8'))
+        self.assertIn('id="p_log_draft" checked', _read_html_bundle((WF_ROOT / 'tools' / 'init_workflow.html')))
         for _g in ('init_workflow', 'embed_studio', 'exif_inspector', 'text_inspector', 'image_tool', 'webp_converter', 'repo_guard'):
             self.assertTrue((WF_ROOT / 'tools' / 'guides' / f'{_g}.md').is_file())
             self.assertTrue((WF_ROOT / 'tools' / 'guides' / f'{_g}.zh-Hant.md').is_file())
         self.assertIn('id="toolIdHint"', (WF_ROOT / 'tools' / 'tool_scaffolder.html').read_text(encoding='utf-8'))
-        self.assertIn('.hidden { display: none !important; }', (WF_ROOT / 'tools' / 'init_workflow.html').read_text(encoding='utf-8'))
-        hub_txt = (WF_ROOT / 'tools' / 'hub.html').read_text(encoding='utf-8')
+        self.assertIn('.hidden { display: none !important; }', _read_html_bundle((WF_ROOT / 'tools' / 'init_workflow.html')))
+        hub_txt = _read_html_bundle((WF_ROOT / 'tools' / 'hub.html'))
         self.assertIn('id="hub-guide-btn"', hub_txt)
         self.assertIn('關閉此工具', hub_txt)
         self.assertIn('關閉其他工具', hub_txt)
@@ -949,7 +950,7 @@ class TestVersionLogStudio(unittest.TestCase):
         self.assertTrue(payload.get('release', {}).get('folder_version'))
 
         # 2. studio.html 3-tab structure, sidebar sub-tabs, collapsible meta-strip, dropdown tag-bar, scroll chain
-        studio_html = (WF_ROOT / 'scripts' / 'version_log_studio' / 'studio.html').read_text(encoding='utf-8')
+        studio_html = _read_html_bundle((WF_ROOT / 'scripts' / 'version_log_studio' / 'studio.html'))
         for token in (
             'data-tab="workspace"',
             'data-tab="embed"',
@@ -972,7 +973,7 @@ class TestVersionLogStudio(unittest.TestCase):
         self.assertNotIn('renderPaletteUI()', studio_html)
 
         # 3. embed_studio.html target sync & trilingual archived/empty labels
-        es_html = (WF_ROOT / 'tools' / 'embed_studio.html').read_text(encoding='utf-8')
+        es_html = _read_html_bundle((WF_ROOT / 'tools' / 'embed_studio.html'))
         for token in (
             'azu-set-target',
             'renderVersionSelectOptions',
@@ -1055,7 +1056,7 @@ class TestVersionLogStudio(unittest.TestCase):
             self.assertEqual(res_commit['preflight']['summary']['dirty_count'], 0)
 
         repo_root = Path(__file__).resolve().parent.parent
-        studio_html = (repo_root / 'scripts' / 'version_log_studio' / 'studio.html').read_text(encoding='utf-8')
+        studio_html = _read_html_bundle((repo_root / 'scripts' / 'version_log_studio' / 'studio.html'))
         for token in (
             'data-guide-tool="version-log"',
             'data-guide-section="1."',
@@ -1079,12 +1080,12 @@ class TestVersionLogStudio(unittest.TestCase):
                     tf.flush()
                     chk = subprocess.run(['node', '--check', tf.name], capture_output=True, text=True)
                     self.assertEqual(chk.returncode, 0, f'studio.html script {idx} JS syntax error: {chk.stderr}')
-        self.assertIn('id="preflight-btn" class="btn primary pf-hero-btn"', studio_html)
+        self.assertIn('id="preflight-btn" class="azu-btn primary pf-hero-btn"', studio_html)
         self.assertIn('id="pf-live-term"', studio_html)
         self.assertIn("d.type === 'azu-vls-switch-tab'", studio_html)
         for tok in ('id="pf-busy-pill"', 'id="pf-term-toggle"', 'id="pf-term-stop"', '/action-cancel', 'window.azuApplyI18n(pfDlgEl)'):
             self.assertIn(tok, studio_html)
-        i18n_html = (repo_root / 'tools' / 'i18n_studio.html').read_text(encoding='utf-8')
+        i18n_html = _read_html_bundle((repo_root / 'tools' / 'i18n_studio.html'))
         self.assertIn('class="guide-modal"', i18n_html)
         self.assertIn('data-guide-tool="i18n-studio"', i18n_html)
         en_i18n_g = tool_runtime.resolve_localized_guide(repo_root / 'tools' / 'I18N_GUIDE.md', 'en')
@@ -1093,7 +1094,7 @@ class TestVersionLogStudio(unittest.TestCase):
         self.assertEqual(zh_i18n_g.name, 'I18N_GUIDE.zh-Hant.md')
         self.assertIn('Localization Dictionary', en_i18n_g.read_text(encoding='utf-8'))
         self.assertIn('多語系對照與擴充指南', zh_i18n_g.read_text(encoding='utf-8'))
-        iw_html = (repo_root / 'tools' / 'init_workflow.html').read_text(encoding='utf-8')
+        iw_html = _read_html_bundle((repo_root / 'tools' / 'init_workflow.html'))
         for token in ('id="embBackBtn"', 'id="embUndoBtn"', 'class="azu-ta-toggle-btn" id="codeExpandBtn"', 'Write & Sync .github/workflows/'):
             self.assertIn(token, iw_html)
         if shutil.which('node'):
@@ -1108,7 +1109,7 @@ class TestVersionLogStudio(unittest.TestCase):
 
 
     def test_preflight_syncs_unsaved_editor_state_and_unhide_bidirectionally(self):
-        html = (WF_ROOT / 'scripts' / 'version_log_studio' / 'studio.html').read_text(encoding='utf-8')
+        html = _read_html_bundle((WF_ROOT / 'scripts' / 'version_log_studio' / 'studio.html'))
         self.assertNotIn('lb-add-inp', html)
         self.assertIn('const addBlockAndFocus = (blk, focusSel) =>', html)
         self.assertIn('window.azuBindPointerDrag(wrap', html)

@@ -318,11 +318,73 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--strict", action="store_true", help="Exit 1 when broken links are found")
     parser.add_argument("--strict-warn", action="store_true", help="Exit 1 when 403/429 warnings are found")
     parser.add_argument("--json", action="store_true", help="Print JSON report to stdout")
+    parser.add_argument("--serve", action="store_true", help="Launch local web GUI for link checking")
+    parser.add_argument("--port", type=int, default=0, help="Port for --serve web GUI (default: auto)")
+    parser.add_argument("--no-browser", action="store_true", help="Do not open browser automatically with --serve")
     return parser
+
+
+LINK_CHECKER_HTML = Path(__file__).resolve().parent / "link_checker.html"
+
+
+def handle_link_checker_post(handler, req_path: str, data: dict, *, default_root: Path | None = None) -> bool:
+    from http import HTTPStatus
+    from tools import tool_runtime
+
+    if req_path == "/api/link-checker/scan":
+        tgt = str(data.get("target_dir") or (default_root or _REPO_ROOT)).strip()
+        ig_doms = split_list_tokens(str(data.get("ignore_domains") or ""))
+        ig_paths = split_list_tokens(str(data.get("ignore_paths") or ""))
+        res = check_repository_links(
+            tgt,
+            include_html=bool(data.get("include_html", True)),
+            include_tests=bool(data.get("include_tests", False)),
+            ignore_paths=ig_paths,
+            ignore_domains=ig_doms,
+            timeout=float(data.get("timeout") or 10.0),
+            retries=int(data.get("retries") if data.get("retries") is not None else 1),
+            workers=int(data.get("workers") or 8),
+            dry_run=bool(data.get("dry_run", False)),
+        )
+        tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
+        return True
+    if req_path == "/api/link-checker/recheck":
+        url = str(data.get("url") or "").strip()
+        norm = _normalize_url(url)
+        if not norm:
+            tool_runtime.send_json(handler, {"ok": False, "error": "Invalid HTTP(S) URL"}, HTTPStatus.BAD_REQUEST)
+            return True
+        res = check_url(norm, timeout=float(data.get("timeout") or 10.0), retries=1)
+        tool_runtime.send_json(handler, {"ok": True, **res})
+        return True
+    return False
+
+
+def create_handler(default_root: Path):
+    from http import HTTPStatus
+    from tools import tool_runtime
+
+    return tool_runtime.make_tool_handler(
+        LINK_CHECKER_HTML,
+        root_dir=_REPO_ROOT,
+        title="External Link Checker",
+        extra_html_paths=("/link-checker",),
+        on_get=lambda p, _qs: (HTTPStatus.OK, {"ok": True, "root": str(default_root)}) if p == "/api/link-checker/default-root" else None,
+        on_post_direct=lambda h, p, d: handle_link_checker_post(h, p, d, default_root=default_root),
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
+    if args.serve:
+        from tools import tool_runtime
+
+        return tool_runtime.run_tool_server(
+            create_handler(Path(args.target_dir).expanduser().resolve()),
+            port=args.port,
+            open_browser=not args.no_browser,
+            label="External Link Checker",
+        )
     if not args.dry_run and (os.environ.get("AZU_LINK_CHECK_MODE") or "").strip().lower() == "dry_run":
         args.dry_run = True
     ig_paths = [tok for raw in args.ignore_path for tok in split_list_tokens(raw)]

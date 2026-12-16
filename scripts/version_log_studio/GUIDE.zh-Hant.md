@@ -26,9 +26,9 @@
   - **`draft: true`**（在 Workflow 設定勾選）：當日誌取消 `hidden: true` 並推送到主分支時，CI 會自動在 GitHub 建立一筆 **Draft（草稿）Release**（並上傳打包資產），但**此時不會推播 Discord**。你可以先在 GitHub 檢查內容與附檔，確認無誤後按 **「Publish release」** 正式發布，才會觸發 Discord 推播與 PyPI 上架。
 
 ### 1.3 版本追蹤、發版前檢查與建置掛鉤
-- **版本追蹤分頁**：讀取 `tools/.azu_versions.json`，以單次 `git log` 計算各模組與工具的狀態（`已發布`、`-dev` 有未發版改動、`+dev` 本機未提交、`snapshot` 靜態快照）。
+- **版本追蹤分頁**：讀取 `.azuworkflows/.azu_versions.json`（向下相容 `tools/.azu_versions.json`），以單次 `git log` 計算各模組與工具的狀態（`已發布`、`-dev` 有未發版改動、`+dev` 本機未提交、`snapshot` 靜態快照）。
 - **發版前檢查（Preflight）**：檢查 `tools/tool_versions.json` 快照是否落後最新日誌、狀態標籤是否合法，並可在確認後寫入靜態快照。
-- **執行建置（Build Action Hook）**：自動讀取目標專案的 `extensions.build_actions` 或 `tools/hub_config.json` 中標記的建置任務（例如主站建置），執行後會自動重整狀態。
+- **執行建置（Build Action Hook）**：自動讀取目標專案的 `extensions.build_actions` 或 `.azuworkflows/hub_config.json`（向下相容 `tools/hub_config.json`）中標記的建置任務（例如主站建置），執行後會自動重整狀態。
 
 ## 2. Embed Studio（Discord 推播樣式編輯器）
 

@@ -27,7 +27,7 @@ def main(argv=None) -> int:
         include_base_css=False,
         argv=["--no-open"] if args.no_open else [],
         guide_path=TOOLS_DIR / "guides" / "image_tool.md",
-        version_targets={"tool": ["tools/image_tool.py", "tools/image_tool.html"]},
+        version_targets={"tool": ["tools/image_tool.py", "tools/image_tool.html", "tools/image_tool_assets"]},
     )
 
 

@@ -47,7 +47,7 @@ def _extract_md_title(md_path: Path) -> str:
 
 
 def _load_target_hub_config(project_root: Path) -> dict:
-    cfg_path = project_root / "tools" / "hub_config.json"
+    cfg_path = hub_server.resolve_target_hub_config(project_root)
     cfg = hub_server.load_hub_config(cfg_path)
     if not cfg_path.is_file():
         cfg["brand"] = f"{project_root.name.upper()} HUB"
@@ -88,6 +88,83 @@ _detect_repo_full_name = tool_runtime.detect_github_slug
 
 
 _BUILTIN_UTILITY_TOOLS: tuple[dict, ...] = (
+    {
+        "id": "azu_svg_studio",
+        "aliases": ("svg-studio", "svg_studio"),
+        "name": "SVG Icon Studio",
+        "tag": "Media",
+        "category": "media",
+        "url": "/svg-studio",
+        "desc": "Browse svgs.json icons visually, trace file references, remove unused keys, and optimize SVG markup with currentColor.",
+        "html": "svg_studio.html",
+        "wf_paths": ["tools/svg_studio.py", "tools/svg_studio.html"],
+    },
+    {
+        "id": "azu_seo_inspector",
+        "aliases": ("seo-inspector", "seo_inspector"),
+        "name": "Meta / OG & SEO Inspector",
+        "tag": "Lint",
+        "category": "guard",
+        "url": "/seo-inspector",
+        "desc": "Audit static site HTML OG/Twitter/Canonical tags, robots.txt AI crawler guards, and sitemap.xml with live social card previews.",
+        "html": "seo_inspector.html",
+        "wf_paths": ["tools/seo_inspector.py", "tools/seo_inspector.html"],
+    },
+    {
+        "id": "azu_dep_auditor",
+        "aliases": ("dep-auditor", "dep_auditor"),
+        "name": "Workflow & Dependency Auditor",
+        "tag": "CI/CD",
+        "category": "guard",
+        "url": "/dep-auditor",
+        "desc": "Audit .github/workflows Actions (including reusable workflows) and Python/Node dependencies with one-click major upgrades.",
+        "html": "dep_auditor.html",
+        "wf_paths": ["tools/dep_auditor.py", "tools/dep_auditor.html"],
+    },
+    {
+        "id": "azu_link_checker",
+        "aliases": ("link-checker", "link_checker"),
+        "name": "External Link Checker",
+        "tag": "Lint",
+        "category": "guard",
+        "url": "/link-checker",
+        "desc": "Scan Markdown, JSON, and HTML external links with live HTTP status checks, single-link retry, and report export.",
+        "html": "link_checker.html",
+        "wf_paths": ["tools/link_checker.py", "tools/link_checker.html"],
+    },
+    {
+        "id": "azu_launcher_builder",
+        "aliases": ("launcher-builder", "launcher_builder", "launcher"),
+        "name": "Windows Launcher & PWA Bridge",
+        "tag": "Desktop",
+        "category": "dev",
+        "url": "/launcher-builder",
+        "desc": "Compile lightweight native .exe launchers via Windows csc.exe, register azu:// protocol for PWA launching, and unblock scripts.",
+        "html": "launcher_builder.html",
+        "wf_paths": ["tools/launcher_builder.py", "tools/launcher_builder.html"],
+    },
+    {
+        "id": "azu_git_workbench",
+        "aliases": ("git-workbench", "git_workbench"),
+        "name": "Git Workbench",
+        "tag": "Git",
+        "category": "dev",
+        "url": "/git-workbench",
+        "desc": "Manage Git stash, branches, commit diffs, backup-protected file discard, unpushed undo, safe revert, and .gitignore untrack.",
+        "html": "git_workbench.html",
+        "wf_paths": ["tools/git_workbench.py", "tools/git_workbench.html"],
+    },
+    {
+        "id": "azu_release_bundle",
+        "aliases": ("release-bundle", "release_bundle"),
+        "name": "Release Bundle Studio",
+        "tag": "Release",
+        "category": "release",
+        "url": "/release-bundle",
+        "desc": "Preview .release_bundle.json file inclusion and size breakdown, build ZIP + SHA256SUMS.txt, and create GitHub Draft Releases.",
+        "html": "release_bundle_studio.html",
+        "wf_paths": ["tools/release_bundle.py", "tools/release_bundle_studio.html"],
+    },
     {
         "id": "azu_repo_guard",
         "aliases": ("repo-guard", "repo_guard"),
@@ -141,7 +218,7 @@ _BUILTIN_UTILITY_TOOLS: tuple[dict, ...] = (
         "url": "/shared-library",
         "desc": "Browse shared Python/JS utility modules with single-file/ZIP download, dynamic bridge, and diff-gated sync.",
         "html": "shared_lib.html",
-        "wf_paths": ["tools/shared_lib.py", "tools/shared_lib.html"],
+        "wf_paths": ["tools/shared_lib.py", "tools/shared_lib.html", "tools/shared_lib_assets"],
     },
     {
         "id": "azu_image_tool",
@@ -152,7 +229,7 @@ _BUILTIN_UTILITY_TOOLS: tuple[dict, ...] = (
         "url": "/image-tool",
         "desc": "Offline in-browser image cropping, proportional resizing, safe margins, and multi-format export.",
         "html": "image_tool.html",
-        "wf_paths": ["tools/image_tool.py", "tools/image_tool.html"],
+        "wf_paths": ["tools/image_tool.py", "tools/image_tool.html", "tools/image_tool_assets"],
     },
 )
 _BUILTIN_UTILITY_WF_PATHS: dict[str, list[str]] = {
@@ -236,7 +313,7 @@ def _detect_repo_builtin_tools(proj: Path, existing_tools: list[dict]) -> list[d
             "tag": spec["tag"],
             "category": spec["category"],
             "mode": "route",
-            "url": spec["url"],
+            "url": f"{spec['url']}?locked_repo=1",
             "desc": spec["desc"],
             "paths": list(spec["wf_paths"]),
         })
@@ -268,6 +345,13 @@ _PROJECT_HUB_STATIC_PAGES: dict[str, tuple[Path, bool | None]] = {
     "/exif-inspector": (TOOLS_DIR / "exif_inspector.html", True),
     "/text-inspector": (TOOLS_DIR / "text_inspector.html", True),
     "/repo-guard": (TOOLS_DIR / "repo_guard.html", True),
+    "/svg-studio": (TOOLS_DIR / "svg_studio.html", True),
+    "/seo-inspector": (TOOLS_DIR / "seo_inspector.html", True),
+    "/dep-auditor": (TOOLS_DIR / "dep_auditor.html", True),
+    "/link-checker": (TOOLS_DIR / "link_checker.html", True),
+    "/launcher-builder": (TOOLS_DIR / "launcher_builder.html", True),
+    "/git-workbench": (TOOLS_DIR / "git_workbench.html", True),
+    "/release-bundle": (TOOLS_DIR / "release_bundle_studio.html", True),
     "/image-tool": (TOOLS_DIR / "image_tool.html", False),
     "/webp-converter": (TOOLS_DIR / "webp_converter.html", True),
     "/shared-library": (TOOLS_DIR / "shared_lib.html", True),
@@ -324,7 +408,7 @@ def _build_project_hub_status(proj: Path) -> dict:
         "has_shared_lib": (TOOLS_DIR / "shared_lib.py").is_file(),
         "tools": visible_tools,
         "tool_layout": tool_layout,
-        "tasks": [hub_server.hub_task_snapshot(t) for t in (cfg.get("tasks") or [])],
+        "tasks": [hub_server.hub_task_snapshot(t) for t in hub_server.merge_builtin_hub_tasks(cfg.get("tasks"))],
         "guides": cfg.get("guides") or [],
         "repo_url": hub_server.resolve_github_repo_url(proj, cfg),
         "wf_repo_url": hub_server.resolve_github_repo_url(WF_ROOT),
@@ -332,24 +416,72 @@ def _build_project_hub_status(proj: Path) -> dict:
     }
 
 
+def _resolve_wf_paths_for_tool(tool_spec: dict) -> list[str] | None:
+    """Return azu-workflows repo-relative paths if tool_spec is borrowed from azu-workflows."""
+    tid = str(tool_spec.get("id") or "").strip().lower()
+    if tid in ("azu_version_log", "version-log", "version_log"):
+        return ["scripts/version_log_studio"]
+    if tid in ("azu_embed_studio", "embed-studio", "embed_studio"):
+        return ["tools/embed_studio.py", "tools/embed_studio.html", "tools/embed_studio_assets"]
+    if tid in ("azu_site_preview", "site_preview", "site-preview"):
+        return list(_BUILTIN_UTILITY_WF_PATHS["azu_site_preview"])
+    if tid in ("wizard", "init_workflow", "init-workflow"):
+        return ["tools/init_workflow.py", "tools/init_workflow.html", "tools/init_workflow_assets", "tools/workflow_generator.py"]
+    for spec in _BUILTIN_UTILITY_TOOLS:
+        names = {spec["id"].lower(), *(a.lower() for a in spec.get("aliases", ()))}
+        if tid in names:
+            return list(spec["wf_paths"])
+    # Detect tools synced into .azuworkflows/ inside the target project
+    raw_paths = []
+    if tool_spec.get("script"):
+        raw_paths.append(str(tool_spec["script"]))
+    for p in (tool_spec.get("paths") or []):
+        raw_paths.append(str(p))
+    mapped: list[str] = []
+    for rp in raw_paths:
+        norm = rp.replace("\\", "/").removeprefix("./")
+        if norm.startswith(".azuworkflows/"):
+            rel = norm[len(".azuworkflows/"):]
+            if (WF_ROOT / "tools" / rel).exists():
+                cand = f"tools/{rel}"
+            elif (WF_ROOT / rel).exists():
+                cand = rel
+            else:
+                cand = f"tools/{rel}"
+            if cand not in mapped:
+                mapped.append(cand)
+    return mapped or None
+
+
 def _build_project_hub_versions(proj: Path) -> dict:
     cfg = _load_target_hub_config(proj)
     targets = hub_server.build_hub_version_targets(
         cfg,
-        ["tools/hub_config.json", "tools/.azu_versions.json", "azu_project_hub.bat"],
+        [hub_server.resolve_target_hub_config(proj).relative_to(proj).as_posix(), tool_runtime.resolve_azu_file(proj, ".azu_versions.json").relative_to(proj).as_posix(), "azu_project_hub.bat"],
     )
-    res = tool_runtime.resolve_repo_versions(proj, targets)
     wf_targets: dict[str, list[str]] = {}
+    # Re-route any hub_config.json tool borrowed from azu-workflows so its version follows azu-workflows
+    for t in (cfg.get("tools") or []):
+        tid = str(t.get("id") or "").strip()
+        if not tid:
+            continue
+        wf_paths = _resolve_wf_paths_for_tool(t)
+        if wf_paths:
+            targets.pop(f"tool:{tid}", None)
+            wf_targets[f"tool:{tid}"] = wf_paths
+    res = tool_runtime.resolve_repo_versions(proj, targets)
     for bt in _detect_repo_builtin_tools(proj, cfg.get("tools") or []):
-        bid = bt.get("id")
-        if bid == "azu_version_log":
-            wf_targets["tool:azu_version_log"] = ["scripts/version_log_studio"]
-        elif bid == "azu_embed_studio":
-            wf_targets["tool:azu_embed_studio"] = ["tools/embed_studio.py", "tools/embed_studio.html"]
-        elif bid in _BUILTIN_UTILITY_WF_PATHS:
-            wf_targets[f"tool:{bid}"] = _BUILTIN_UTILITY_WF_PATHS[bid]
+        bid = str(bt.get("id") or "").strip()
+        if not bid:
+            continue
+        wf_paths = _resolve_wf_paths_for_tool(bt)
+        if wf_paths:
+            wf_targets[f"tool:{bid}"] = wf_paths
     if wf_targets:
         wf_tmap = tool_runtime.resolve_repo_versions(WF_ROOT, wf_targets).get("targets") or {}
+        for rec in wf_tmap.values():
+            if isinstance(rec, dict):
+                rec["version_source"] = "azu-workflows"
         if isinstance(res.get("targets"), dict):
             res["targets"].update(wf_tmap)
         else:
@@ -385,6 +517,8 @@ def _run_project_base_sync(
 
 
 def _dispatch_project_hub_get(handler, proj: Path, req_path: str, qs: dict) -> None:
+    if tool_runtime.serve_ui_asset(handler, req_path, WF_ROOT):
+        return
     if req_path in ("/version-log", "/version-log/", "/azu-version-log", "/azu-version-log/"):
         vls_html = (WF_ROOT / "scripts" / "version_log_studio" / "studio.html").read_text(encoding="utf-8")
         body = tool_runtime.inject_shared_ui(
@@ -406,6 +540,10 @@ def _dispatch_project_hub_get(handler, proj: Path, req_path: str, qs: dict) -> N
         import init_workflow as _iw
         if _iw._serve_default_root(handler, req_path, default_root=proj):
             return
+    if req_path == "/api/seo/asset":
+        from tools import seo_inspector as _si
+        _si.send_seo_asset(handler, qs, default_root=proj)
+        return
     if req_path == "/api/exif/preview":
         import exif_inspector as _ei
         _ei.send_exif_preview(handler, qs)
@@ -455,7 +593,7 @@ def _dispatch_project_hub_get(handler, proj: Path, req_path: str, qs: dict) -> N
     if tool_runtime.dispatch_common_tool_get(handler, req_path, qs, guide_path=_guide_gp, registry_root=proj):
         return
     if req_path == "/api/versions":
-        handler._send_json(tool_runtime.resolve_repo_versions(WF_ROOT, {"tool": ["tools/embed_studio.py", "tools/embed_studio.html"]}))
+        handler._send_json(tool_runtime.resolve_repo_versions(WF_ROOT, {"tool": ["tools/embed_studio.py", "tools/embed_studio.html", "tools/embed_studio_assets"]}))
         return
     handler._send_json({"ok": False, "error": "Not Found"}, HTTPStatus.NOT_FOUND)
 
@@ -510,6 +648,16 @@ def _dispatch_project_hub_post(handler, proj: Path, cfg_path: Path, req_path: st
         chosen = _iw.open_folder_dialog(str(body.get("initial_dir") or proj), lang=lang)
         handler._send_json({"ok": True, "path": chosen})
         return
+    raw_tgt = str(body.get("target_dir") or "").strip()
+    if not raw_tgt:
+        body = {**body, "target_dir": str(proj)}
+    else:
+        try:
+            resolved_tgt = Path(raw_tgt).expanduser().resolve()
+            if not resolved_tgt.is_relative_to(proj):
+                body = {**body, "target_dir": str(proj)}
+        except (OSError, ValueError):
+            body = {**body, "target_dir": str(proj)}
     if _iw.dispatch_utility_tool_post(handler, req_path, body, default_root=proj):
         return
     if _iw.handle_wizard_post(handler, req_path, body, locked_target_dir=proj):
@@ -519,7 +667,7 @@ def _dispatch_project_hub_post(handler, proj: Path, cfg_path: Path, req_path: st
 
 def create_project_hub_handler(project_root: Path):
     proj = project_root.resolve()
-    cfg_path = proj / "tools" / "hub_config.json"
+    cfg_path = hub_server.resolve_target_hub_config(proj)
 
     class ProjectHubHandler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
@@ -544,6 +692,8 @@ def create_project_hub_handler(project_root: Path):
                 self._send_json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
 
         def do_POST(self):
+            if not tool_runtime.guard_local_post(self):
+                return
             req_path = urlsplit(self.path).path
             state = getattr(self.server, "_auto_close_state", None)
             if req_path == "/api/shutdown":

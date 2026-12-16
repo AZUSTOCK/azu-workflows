@@ -156,6 +156,98 @@
         "tools/i18n_studio.html",
         "tools/i18n_packs.json"
       ]
+    },
+    {
+      "num": "12",
+      "id": "svg-studio",
+      "name": "SVG Icon Studio",
+      "tag": "Media",
+      "category": "media",
+      "url": "/svg-studio",
+      "desc": "Browse svgs.json icons visually, trace file references, remove unused keys, and optimize SVG markup with currentColor.",
+      "paths": [
+        "tools/svg_studio.py",
+        "tools/svg_studio.html",
+        "tools/svgs.json"
+      ]
+    },
+    {
+      "num": "13",
+      "id": "seo-inspector",
+      "name": "Meta / OG & SEO Inspector",
+      "tag": "Lint",
+      "category": "guard",
+      "url": "/seo-inspector",
+      "desc": "Audit static site HTML OG/Twitter/Canonical tags, PWA manifest & Service Worker, robots.txt AI guards, and sitemap.xml.",
+      "paths": [
+        "tools/seo_inspector.py",
+        "tools/seo_inspector.html"
+      ]
+    },
+    {
+      "num": "14",
+      "id": "dep-auditor",
+      "name": "Workflow & Dependency Auditor",
+      "tag": "CI/CD",
+      "category": "guard",
+      "url": "/dep-auditor",
+      "desc": "Audit .github/workflows Actions (including reusable workflows) and Python/Node dependencies with one-click major upgrades.",
+      "paths": [
+        "tools/dep_auditor.py",
+        "tools/dep_auditor.html"
+      ]
+    },
+    {
+      "num": "15",
+      "id": "link-checker",
+      "name": "External Link Checker",
+      "tag": "Lint",
+      "category": "guard",
+      "url": "/link-checker",
+      "desc": "Scan Markdown, JSON, and HTML external links with live HTTP status checks, single-link retry, and report export.",
+      "paths": [
+        "tools/link_checker.py",
+        "tools/link_checker.html"
+      ]
+    },
+    {
+      "num": "16",
+      "id": "launcher-builder",
+      "name": "Windows Launcher & PWA Bridge",
+      "tag": "Desktop",
+      "category": "dev",
+      "url": "/launcher-builder",
+      "desc": "Compile lightweight native .exe launchers via Windows csc.exe, register azu:// protocol for PWA launching, and unblock scripts.",
+      "paths": [
+        "tools/launcher_builder.py",
+        "tools/launcher_builder.html"
+      ]
+    },
+    {
+      "num": "17",
+      "id": "git-workbench",
+      "name": "Git Workbench",
+      "tag": "Git",
+      "category": "dev",
+      "url": "/git-workbench",
+      "desc": "Manage Git stash, branches, commit diffs, backup-protected file discard, unpushed undo, safe revert, and .gitignore untrack.",
+      "paths": [
+        "tools/git_workbench.py",
+        "tools/git_workbench.html"
+      ]
+    },
+    {
+      "num": "18",
+      "id": "release-bundle",
+      "name": "Release Bundle Studio",
+      "tag": "Release",
+      "category": "release",
+      "url": "/release-bundle",
+      "desc": "Preview .release_bundle.json file inclusion and size breakdown, build ZIP + SHA256SUMS.txt, and create GitHub Draft Releases.",
+      "paths": [
+        "tools/release_bundle.py",
+        "tools/release_bundle_studio.html"
+      ]
     }
   ],
   "tasks": [
@@ -236,6 +328,37 @@
           {
             "value": "live",
             "label": "Live HTTP Check"
+          }
+        ]
+      }
+    },
+    {
+      "id": "clean_pycache",
+      "num": "16",
+      "name": "Clean Python Cache (__pycache__)",
+      "desc": "Remove __pycache__ directories and .pyc/.pyo files (skips .git, .venv, node_modules, and .azu-backups).",
+      "cmd": [
+        "scripts/clean_pycache.py",
+        "."
+      ],
+      "option_select": {
+        "param": "clean_mode",
+        "env": "AZU_CLEAN_PYCACHE_MODE",
+        "default": "clean",
+        "label": "Mode",
+        "title": "Select Python cache cleanup mode",
+        "options": [
+          {
+            "value": "clean",
+            "label": "Clean (__pycache__)"
+          },
+          {
+            "value": "dry_run",
+            "label": "Dry Run (Preview)"
+          },
+          {
+            "value": "deep",
+            "label": "Deep (+ .pytest_cache)"
           }
         ]
       }

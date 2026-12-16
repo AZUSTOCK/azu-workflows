@@ -93,7 +93,7 @@ on:
         required: false
 
 concurrency:
-  group: python-ci-${{ github.ref }}
+  group: reusable-python-ci-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:

@@ -53,6 +53,15 @@ on:
         required: false
         type: string
         default: "3.12"
+      discord_thread_id:
+        description: "Optional Discord thread ID for broken link alerts"
+        required: false
+        type: string
+        default: ""
+    secrets:
+      DISCORD_WEBHOOK:
+        description: "Optional Discord webhook URL to notify when broken external links are found"
+        required: false
 
 permissions:
   contents: read
@@ -78,7 +87,9 @@ jobs:
           repository: AZUSTOCK/azu-workflows
           ref: main
           path: .azu-shared-workflows
-          sparse-checkout: tools
+          sparse-checkout: |
+            tools
+            scripts
           persist-credentials: false
 
       - name: Run external link check
@@ -101,6 +112,15 @@ jobs:
           if [ "${STRICT}" = "true" ]; then args+=(--strict); fi
           if [ "${STRICT_WARN}" = "true" ]; then args+=(--strict-warn); fi
           python .azu-shared-workflows/tools/link_checker.py "${args[@]}"
+
+      - name: Notify Discord on broken links
+        if: ${{ failure() && secrets.DISCORD_WEBHOOK != '' }}
+        continue-on-error: true
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          DISCORD_THREAD_ID: ${{ inputs.discord_thread_id }}
+        run: |
+          python .azu-shared-workflows/scripts/discord_notify_event.py --event link_check_failed --workflow "$GITHUB_WORKFLOW"
 
       - name: Clean up shared tools checkout
         if: always()

@@ -8,7 +8,6 @@ import sys
 from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
 from pathlib import Path
-from urllib.request import Request, urlopen
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
@@ -17,12 +16,14 @@ if str(_SCRIPTS_DIR) not in sys.path:
 try:
     from scripts.discord_release import (  # noqa: E402, F401
         DISCORD_SUPPRESS_NOTIFICATIONS_FLAG,
-        append_thread_query,
+        append_thread_query,  # re-exported for callers
+        send_discord_webhook,
     )
 except ImportError:
     from discord_release import (  # noqa: E402, F401
         DISCORD_SUPPRESS_NOTIFICATIONS_FLAG,
-        append_thread_query,
+        append_thread_query,  # re-exported for callers
+        send_discord_webhook,
     )
 
 COLOR_FAILURE = 0xEF4444
@@ -124,24 +125,99 @@ def build_pages_success_payload(
     return apply_discord_delivery_options(payload, thread_id=thread_id, thread_name=thread_name, silent=silent)
 
 
-def send_webhook(webhook_url: str, payload: dict, *, thread_id: str = "") -> int:
-    url = append_thread_query(webhook_url.strip(), thread_id)
-    req = Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"},
+def build_pypi_success_payload(
+    *,
+    repo: str,
+    package: str,
+    version: str = "",
+    dist_count: str = "",
+    run_url: str = "",
+    stage: str = "published",
+    thread_id: str = "",
+    thread_name: str = "",
+    silent: bool = False,
+) -> dict:
+    """Build a Discord embed payload for a PyPI build verification or publish event."""
+    pkg = (package or repo.split("/")[-1]).strip()
+    ver = (version or "").strip()
+    pypi_url = f"https://pypi.org/project/{pkg}/" + (f"{ver.lstrip('vVuU')}/" if ver else "")
+    is_verified_only = str(stage or "").strip().lower() == "verified"
+    fields = [{"name": "Package", "value": f"[`{pkg}`]({pypi_url})", "inline": True}]
+    if ver:
+        fields.append({"name": "Version", "value": f"`{ver}`", "inline": True})
+    if str(dist_count or "").strip():
+        fields.append({"name": "Distributions", "value": str(dist_count).strip(), "inline": True})
+    desc = (
+        f"Verified distributions for **`{pkg}`** are ready for PyPI publish."
+        if is_verified_only
+        else f"Package **`{pkg}`** has been published to PyPI."
     )
-    with urlopen(req, timeout=15) as resp:
-        return int(resp.status)
+    if run_url:
+        desc += f"\n[View Workflow Run ↗]({run_url})"
+    embed = {
+        "title": f"[PYPI BUILD VERIFIED] {repo}" if is_verified_only else f"[PYPI PUBLISHED] {repo}",
+        "url": run_url or pypi_url if is_verified_only else pypi_url,
+        "description": desc,
+        "color": 0x10B981,
+        "fields": fields,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "footer": {"text": "AzuWorkflows PyPI Publisher"},
+    }
+    return apply_discord_delivery_options(
+        {"embeds": [embed]}, thread_id=thread_id, thread_name=thread_name, silent=silent,
+    )
+
+
+def build_link_check_failed_payload(
+    *,
+    repo: str,
+    branch: str = "",
+    broken_count: str = "",
+    run_url: str = "",
+    thread_id: str = "",
+    thread_name: str = "",
+    silent: bool = False,
+) -> dict:
+    """Build a Discord embed payload when external link checking detects broken URLs."""
+    fields = []
+    if branch:
+        fields.append({"name": "Branch", "value": f"`{branch}`", "inline": True})
+    if str(broken_count or "").strip():
+        fields.append({"name": "Broken Links", "value": str(broken_count).strip(), "inline": True})
+    desc = f"External link check detected broken link(s) in **{repo}**."
+    if run_url:
+        desc += f"\n[Inspect Link Check Logs ↗]({run_url})"
+    embed = {
+        "title": f"[BROKEN LINKS] {repo}",
+        "url": run_url or f"https://github.com/{repo}",
+        "description": desc,
+        "color": 0xF59E0B,
+        "fields": fields,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "footer": {"text": "AzuWorkflows Link Checker"},
+    }
+    return apply_discord_delivery_options(
+        {"embeds": [embed]}, thread_id=thread_id, thread_name=thread_name, silent=silent,
+    )
+
+
+def send_webhook(webhook_url: str, payload: dict, *, thread_id: str = "") -> int:
+    res = send_discord_webhook(webhook_url, payload, thread_id=thread_id, wait=False)
+    return int(res["status"])
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Send CI failure or Pages deploy notification to Discord.")
-    parser.add_argument("--event", choices=("failure", "pages_success"), required=True)
+    parser.add_argument("--event", choices=("failure", "pages_success", "pypi_success", "link_check_failed"), required=True)
     parser.add_argument("--workflow", default=os.environ.get("GITHUB_WORKFLOW", ""))
     parser.add_argument("--page-url", default=os.environ.get("PAGE_URL", ""))
     parser.add_argument("--file-count", default=os.environ.get("SITE_FILE_COUNT", ""))
     parser.add_argument("--total-size", default=os.environ.get("SITE_TOTAL_SIZE", ""))
+    parser.add_argument("--package", default=os.environ.get("PACKAGE_NAME", ""))
+    parser.add_argument("--version", default=os.environ.get("RELEASE_TAG", ""))
+    parser.add_argument("--dist-count", default=os.environ.get("DIST_COUNT", ""))
+    parser.add_argument("--stage", choices=("published", "verified"), default="published")
+    parser.add_argument("--broken-count", default=os.environ.get("BROKEN_LINK_COUNT", ""))
     parser.add_argument("--reason", default="")
     parser.add_argument("--thread-id", default=os.environ.get("DISCORD_THREAD_ID", ""))
     parser.add_argument("--thread-name", default=os.environ.get("DISCORD_THREAD_NAME", ""))
@@ -164,6 +240,16 @@ def main(argv: list[str] | None = None) -> int:
             repo=repo, workflow=args.workflow, branch=branch, sha=sha, actor=actor,
             run_url=run_url, reason=args.reason, thread_id=args.thread_id, thread_name=args.thread_name, silent=silent,
         )
+    elif args.event == "pypi_success":
+        payload = build_pypi_success_payload(
+            repo=repo, package=args.package, version=args.version, dist_count=args.dist_count,
+            run_url=run_url, stage=args.stage, thread_id=args.thread_id, thread_name=args.thread_name, silent=silent,
+        )
+    elif args.event == "link_check_failed":
+        payload = build_link_check_failed_payload(
+            repo=repo, branch=branch, broken_count=args.broken_count,
+            run_url=run_url, thread_id=args.thread_id, thread_name=args.thread_name, silent=silent,
+        )
     else:
         payload = build_pages_success_payload(
             repo=repo, page_url=args.page_url, branch=branch, sha=sha,
@@ -179,7 +265,7 @@ def main(argv: list[str] | None = None) -> int:
         status = send_webhook(webhook, payload, thread_id=args.thread_id)
         print(f"Discord event '{args.event}' sent (HTTP {status}).")
         return 0
-    except (HTTPError, URLError, TimeoutError) as exc:
+    except (HTTPError, URLError, TimeoutError, RuntimeError) as exc:
         print(f"[WARN] Failed to deliver Discord notification: {exc}", file=sys.stderr)
         return 0
 

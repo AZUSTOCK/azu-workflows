@@ -9,7 +9,7 @@
     html, body { height: 100%; overflow: hidden; }
     body { display: flex; flex-direction: column; }
     .scaff-main {
-      flex: 1 1 0; min-height: 0; width: 100%; max-width: 1560px; margin: 0 auto;
+      flex: 1 1 0; min-height: 0; width: 100%; max-width: none; margin: 0 auto;
       padding: 14px 20px 16px; display: flex; flex-direction: column; overflow: hidden;
     }
     .scaff-top-card { flex: 0 0 auto; margin-bottom: 12px; }
@@ -38,8 +38,8 @@
     .scaff-grid {
       flex: 1 1 0; min-height: 0; overflow: hidden;
       display: grid;
-      grid-template-columns: minmax(340px, 1fr) minmax(420px, 1.25fr);
-      gap: 14px;
+      grid-template-columns: var(--split-left, minmax(min(100%, 320px), 0.9fr)) 10px minmax(0, 1fr);
+      gap: 0;
       align-items: stretch;
     }
     .scaff-left-card {
@@ -61,16 +61,17 @@
     @media (max-width: 960px) {
       html, body { height: auto; overflow: auto; }
       .scaff-main { flex: none; overflow: visible; }
-      .scaff-grid { flex: none; overflow: visible; grid-template-columns: 1fr; }
+      .scaff-grid { flex: none; overflow: visible; grid-template-columns: minmax(0, 1fr); gap: 12px; } .scaff-grid > .azu-splitter { display: none; }
       .scaff-left-card { max-height: 460px; }
       .scaff-right-col { height: auto; overflow: visible; padding-right: 0; }
     }
     .scaff-tool-item {
       padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px;
-      margin-bottom: 8px; background: var(--panel-2);
-      transition: border-color 0.15s ease;
+      margin-bottom: 8px; background: var(--panel-2); cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
     }
     .scaff-tool-item:hover { border-color: var(--accent); }
+    .scaff-tool-item.selected { border-color: var(--accent); background: var(--accent-soft); }
     .scaff-tool-head {
       display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
     }
@@ -177,7 +178,7 @@
         <div class="scaff-staged-bar" id="trackingStagedBar">
           <span id="trackingStagedText" style="color:var(--warn);font-weight:600;">尚未儲存追蹤變更</span>
           <div class="azu-row" style="gap:6px;">
-            <button type="button" class="azu-btn small" id="discardTrackingBtn"><span data-svg="undo"></span><span>還原暫存</span></button>
+            <button type="button" class="azu-btn small danger" id="discardTrackingBtn"><span data-svg="undo"></span><span>還原暫存</span></button>
             <button type="button" class="azu-btn primary small" id="saveTrackingBtn"><span data-svg="save"></span><span>儲存追蹤變更</span></button>
           </div>
         </div>
@@ -193,14 +194,11 @@
           <div class="scaff-empty">選擇或輸入目標專案資料夾後，將自動列出 <code>tools/</code> 下已建立的工具與版本狀態。</div>
         </div>
       </section>
+      <div class="azu-splitter" data-split-key="scaff-main" data-split-min="280" data-split-max="640" data-split-other-min="340" title="拖曳調整欄寬（雙擊重設）"></div>
 
       <div class="scaff-right-col">
         <section class="azu-card">
           <h2>在目標專案建立新工具模板（共用底座 <code>tools/_azu_base/</code>）</h2>
-          <p style="margin:0 0 14px;color:var(--muted);font-size:12.5px;">
-            自動寫入共用樣式（<code>base_ui.css</code>）、共用 UI／智慧關閉／SVG 注入（<code>tool_runtime.py</code> + <code>shared_ui.js</code>）、版本清單（<code>manifest.json</code>）與極簡客製骨架；套用前皆會顯示差異預覽（含 <code>hub_config.json</code>）並自動備份覆寫的舊檔。
-          </p>
-
           <div class="scaff-form-grid">
             <div class="azu-field">
               <label for="toolId">工具 ID（小寫英文與底線）</label>
@@ -234,7 +232,7 @@
           </div>
 
           <div class="azu-row" style="justify-content:space-between;margin-top:14px;">
-            <button type="button" class="azu-btn" id="resetFormBtn"><span data-svg="undo"></span><span>清空表單</span></button>
+            <button type="button" class="azu-btn danger" id="resetFormBtn"><span data-svg="undo"></span><span>清空表單</span></button>
             <button type="button" class="azu-btn primary" id="createToolBtn"><span data-svg="plus"></span><span>預覽差異並建立模板</span></button>
           </div>
         </section>
@@ -242,7 +240,7 @@
         <section class="azu-card" id="resultCard" style="display:none;margin-bottom:0;">
           <div class="azu-row-between" style="margin-bottom:8px;">
             <h3 style="margin:0;">最近一次套用結果</h3>
-            <button type="button" class="azu-btn small" id="resultExpandBtn">完全展開</button>
+            <button type="button" class="azu-btn small" id="resultExpandBtn">展開</button>
           </div>
           <div id="resultSummary" style="margin-bottom:8px;font-size:13px;"></div>
           <pre id="resultFiles" style="margin:0;padding:10px;border-radius:8px;background:var(--panel-2);border:1px solid var(--border);font-size:12px;overflow:auto;max-height:220px;"></pre>
@@ -258,6 +256,7 @@
     const setLoad = (on, label) => { if (window.azuLoading) window.azuLoading(on, label); };
 
     let scannedTools = [];
+    let selectedToolId = '';
     let usedPorts = [];
     let suggestedPort = 8780;
     let trackFilter = 'all';
@@ -434,10 +433,10 @@
         const hasBat = t.bat_files && t.bat_files.length > 0;
         const batPill = hasBat ? '<span class="azu-pill">.bat</span>' : '<span class="azu-pill warn">無 .bat</span>';
         const hasPy = t.py_files && t.py_files.length > 0;
-        const itemCls = 'scaff-tool-item' + (isPendingAdd ? ' staged-add' : (isPendingDel ? ' staged-del' : ''));
+        const itemCls = 'scaff-tool-item' + (selectedToolId === t.id ? ' selected' : '') + (isPendingAdd ? ' staged-add' : (isPendingDel ? ' staged-del' : ''));
 
         return `
-          <div class="${itemCls}">
+          <div class="${itemCls}" data-tool-card="${esc(t.id)}">
             <div class="scaff-tool-head">
               <div class="azu-row" style="gap:6px;">
                 <strong>${esc(t.name)}</strong>
@@ -463,17 +462,35 @@
 
       if (window.azuHydrateSvgs) window.azuHydrateSvgs(box);
 
+      const toggleSelectTool = (tid) => {
+        if (selectedToolId === tid) {
+          selectedToolId = '';
+          resetToolForm(true);
+          renderToolList();
+          return;
+        }
+        const t = scannedTools.find(x => x.id === tid);
+        if (!t) return;
+        selectedToolId = t.id;
+        $('toolId').value = t.id;
+        $('toolName').value = t.name;
+        $('toolTag').value = t.tag || 'Tool';
+        $('toolPort').value = t.port || suggestedPort;
+        $('toolDesc').value = t.desc || '';
+        updatePortHint();
+        renderToolList();
+        toast(`已帶入 ${t.id} 設定`);
+      };
+      box.querySelectorAll('[data-tool-card]').forEach(card => {
+        card.onclick = (e) => {
+          if (e.target.closest('button, a, input, select')) return;
+          toggleSelectTool(card.dataset.toolCard);
+        };
+      });
       box.querySelectorAll('[data-load-tool]').forEach(btn => {
-        btn.onclick = () => {
-          const t = scannedTools.find(x => x.id === btn.dataset.loadTool);
-          if (!t) return;
-          $('toolId').value = t.id;
-          $('toolName').value = t.name;
-          $('toolTag').value = t.tag || 'Tool';
-          $('toolPort').value = t.port || suggestedPort;
-          $('toolDesc').value = t.desc || '';
-          updatePortHint();
-          toast(`已帶入 ${t.id} 設定`);
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          toggleSelectTool(btn.dataset.loadTool);
         };
       });
 
@@ -524,7 +541,7 @@
       const pill = $('baseStatusPill');
       const banner = $('baseUpdateBanner');
       if (!target_dir) {
-        scannedTools = []; usedPorts = []; suggestedPort = 8780; resetTrackingStage([]);
+        scannedTools = []; selectedToolId = ''; usedPorts = []; suggestedPort = 8780; resetTrackingStage([]);
         $('toolCountPill').textContent = '0';
         pill.className = 'azu-pill'; pill.textContent = '尚未選擇專案';
         banner.classList.remove('show', 'ok');
@@ -537,7 +554,7 @@
         try {
           data = await window.azuFetch('/api/scaffold-tools?target_dir=' + encodeURIComponent(target_dir), { label: false, silent: true });
         } catch (err) {
-          scannedTools = []; usedPorts = [];
+          scannedTools = []; selectedToolId = ''; usedPorts = [];
           $('toolCountPill').textContent = '0';
           pill.className = 'azu-pill err'; pill.textContent = '讀取失敗';
           banner.classList.remove('show', 'ok');
@@ -573,6 +590,7 @@
         if (window.azuHydrateSvgs) window.azuHydrateSvgs(banner);
 
         scannedTools = data.tools || [];
+        if (selectedToolId && !scannedTools.some(x => x.id === selectedToolId)) selectedToolId = '';
         resetTrackingStage(scannedTools);
         usedPorts = data.used_ports || [];
         suggestedPort = Number(data.next_suggested_port || 8780);
@@ -861,7 +879,8 @@
     }
     if (typeof window.azuBindBeforeUnload === 'function') window.azuBindBeforeUnload(() => Boolean(trackingTracker && trackingTracker.isDirty()));
 
-    function resetToolForm() {
+    function resetToolForm(silent) {
+      selectedToolId = '';
       $('toolId').value = '';
       $('toolName').value = '';
       $('toolTag').value = 'Tool';
@@ -871,9 +890,12 @@
       $('overwriteBase').checked = true;
       $('overwriteTool').checked = false;
       updatePortHint();
-      toast('已清空表單並帶入建議 Port');
+      if (!silent) {
+        renderToolList();
+        toast('已清空表單並帶入建議 Port');
+      }
     }
-    $('resetFormBtn').onclick = resetToolForm;
+    $('resetFormBtn').onclick = () => resetToolForm(false);
 
     // Hide duplicate theme button when embedded inside Hub iframe
     try {
@@ -898,7 +920,15 @@
     return Array.from(document.querySelectorAll('.opt-pack-cb:checked')).map((el) => el.value);
   }
   if (window.azuBindExpandToggle) {
-    window.azuBindExpandToggle({ btn: 'resultExpandBtn', target: 'resultFiles', labelExpand: '完全展開', labelCollapse: '收合高度' });
+    window.azuBindExpandToggle({ btn: 'resultExpandBtn', target: 'resultFiles' });
+  }
+  if (typeof window.azuOnActiveRepo === 'function') {
+    window.azuOnActiveRepo((dir) => {
+      const inp = document.getElementById('targetDir');
+      if (!inp || inp.value.trim() === dir) return;
+      inp.value = dir;
+      if (typeof scanProjectTools === 'function') scanProjectTools();
+    });
   }
 
 </script>

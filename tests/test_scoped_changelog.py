@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from tools.tool_runtime import read_html_bundle as _read_html_bundle
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -469,7 +470,7 @@ class TestDiscordScopedEmbedAndLimits(unittest.TestCase):
 class TestStudioRoundTrip(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "node is required for Studio JS round-trip test")
     def test_7_studio_parse_serialize_round_trip(self):
-        studio_html = (ROOT / "scripts" / "version_log_studio" / "studio.html").read_text(encoding="utf-8")
+        studio_html = _read_html_bundle((ROOT / "scripts" / "version_log_studio" / "studio.html"))
         # Extract helper functions directly from studio.html so we test the real shipped code
         m_fence = re.search(r"function _matchFenceLine\(line\).*?function mapScopeTabLabel\(title\)\s*\{.*?\n\}", studio_html, re.S)
         m_norm = re.search(r"function normalizeLogCategory\(heading\)\s*\{.*?\n\}", studio_html, re.S)
@@ -561,7 +562,7 @@ console.log(JSON.stringify({{
 
     @unittest.skipUnless(shutil.which("node"), "node is required for Studio keyboard test")
     def test_studio_keyboard_undo_redo_and_shortcut_guards(self):
-        studio_html = (ROOT / "scripts" / "version_log_studio" / "studio.html").read_text(encoding="utf-8")
+        studio_html = _read_html_bundle((ROOT / "scripts" / "version_log_studio" / "studio.html"))
         shared_js = (ROOT / "tools" / "shared_ui.js").read_text(encoding="utf-8")
         diff_js = (ROOT / "tools" / "diff_ui.js").read_text(encoding="utf-8")
 

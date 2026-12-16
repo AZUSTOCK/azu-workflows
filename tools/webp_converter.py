@@ -206,6 +206,25 @@ def scan_images(target_dir: str, *, skip_token: str = DEFAULT_SKIP_TOKEN, exclud
     return {"ok": True, "target_dir": str(root), "has_pil": HAS_PIL, "items": items, "summary": summary}
 
 
+def _resolve_convert_targets(
+    root: Path,
+    *,
+    rel_paths: list[str] | None = None,
+    skip_dirs: set[str] | frozenset[str] | None = None,
+) -> list[Path]:
+    """Resolve deduplicated source image paths under root for batch WebP conversion."""
+    if rel_paths is None:
+        return _iter_source_images(root, skip_dirs=skip_dirs)
+    targets: list[Path] = []
+    seen_paths: set[Path] = set()
+    for raw_rel in rel_paths:
+        cand = (root / str(raw_rel).replace("\\", "/")).resolve()
+        if cand not in seen_paths and cand.is_file() and cand.is_relative_to(root) and cand.suffix.lower() in SOURCE_EXTS:
+            seen_paths.add(cand)
+            targets.append(cand)
+    return targets
+
+
 def convert_directory(
     target_dir: str,
     *,
@@ -236,16 +255,7 @@ def convert_directory(
         }
 
     t0 = time.perf_counter()
-    targets: list[Path] = []
-    if rel_paths is not None:
-        seen_paths: set[Path] = set()
-        for raw_rel in rel_paths:
-            cand = (root / str(raw_rel).replace("\\", "/")).resolve()
-            if cand not in seen_paths and cand.is_file() and cand.is_relative_to(root) and cand.suffix.lower() in SOURCE_EXTS:
-                seen_paths.add(cand)
-                targets.append(cand)
-    else:
-        targets = _iter_source_images(root, skip_dirs=skip_dirs)
+    targets = _resolve_convert_targets(root, rel_paths=rel_paths, skip_dirs=skip_dirs)
 
     ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:18]
     backup_rel = f".azu-backups/webp_conv_{ts}"

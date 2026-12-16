@@ -5,7 +5,7 @@ Browse, download, attach, and synchronize reusable Python and JavaScript utility
 
 ## Integration Modes
 - **Hybrid (`hybrid`, recommended)**: Combines a lightweight dynamic bridge (`azu_bridge.py` / `version_bridge.py`) with offline copies. Locally it loads the latest **AzuWorkflows** modules first; in CI or offline environments it falls back to the bundled copies automatically.
-- **Vendor Copy (`vendor`)**: Copies selected modules directly into the target repository (e.g. `tools/_azu_base/` or custom paths via `path_map`) and tracks versions in `.azu_lib_manifest.json`.
+- **Vendor Copy (`vendor`)**: Copies selected modules directly into the target repository (e.g. `tools/_azu_base/` or custom paths via `path_map`) and tracks versions in `.azuworkflows/.azu_lib_manifest.json` (automatic fallback to legacy `tools/.azu_lib_manifest.json`).
 - **Dynamic Bridge (`bridge`)**: Writes only `azu_bridge.py` and loads local **AzuWorkflows** modules at runtime with zero duplicated files.
 
 ## Quick Steps

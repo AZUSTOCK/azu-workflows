@@ -1,0 +1,1214 @@
+// --- Shared Pixiv-style Tag Inputs (powered by shared_ui.js) ---
+const _DEFAULT_STATUS_COLORS = {
+  PATCH: "#64748B", FIX: "#FB923C", HOTFIX: "#FF5722",
+  DEV: "#3B82F6", REFACTOR: "#6366F1", UPDATED: "#38BDF8",
+  FEATURE: "#10B981", MAJOR: "#E11D48", WIP: "#F59E0B",
+};
+const _wizTagWidgets = [];
+const _silentTagWidget = window.azuCreateTagInput ? window.azuCreateTagInput("p_dc_silent_tags", {
+  uppercase: true,
+  prefix: "#",
+  stripHash: true,
+  splitRe: /[,，\s]+/,
+  colors: _DEFAULT_STATUS_COLORS,
+  suggestions: ["PATCH", "FIX", "HOTFIX", "DEV", "REFACTOR", "UPDATED"],
+}) : null;
+if (_silentTagWidget) _wizTagWidgets.push(_silentTagWidget);
+
+[
+  ["p_forbid_patterns", { suggestions: ["*_ori.*", "*_raw.*", "*.psd", "originals/"] }],
+  ["p_ci_paths_ignore", { suggestions: ["**.md", "docs/**", "logs/**"] }],
+  ["p_trigger_branches", { suggestions: ["main", "master", "dev"] }],
+  ["p_ci_py_matrix", { suggestions: ["3.9", "3.10", "3.11", "3.12", "3.13"], separator: ", " }],
+  ["p_exclude_dirs", { suggestions: ["logs", "tests", "docs", "tools"], separator: "," }],
+  ["p_cache_paths", { suggestions: ["api/", "tools/.cache/", ".cache/", "dist/"], separator: "\n" }],
+].forEach(([id, cfg]) => {
+  const w = window.azuCreateTagInput ? window.azuCreateTagInput(id, {
+    uppercase: false,
+    prefix: "",
+    splitRe: /[,，\r\n]+/,
+    ...cfg,
+  }) : null;
+  if (w) _wizTagWidgets.push(w);
+});
+const _dispatchTagWidget = window.azuCreateTagInput ? window.azuCreateTagInput("p_dispatch_repo", {
+  uppercase: false,
+  prefix: "",
+  separator: ", ",
+  splitRe: /[,，;\r\n]+/,
+  caseInsensitive: true,
+  normalize: (v) => (typeof normalizeDispatchRepo === "function" ? normalizeDispatchRepo(v) : String(v || "").trim()),
+  getColor: (v) => {
+    const valid = typeof _DISPATCH_REPO_RE !== "undefined" ? _DISPATCH_REPO_RE.test(v) : /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(v);
+    if (!valid) return "#F59E0B";
+    const selfSlug = (typeof targetInfo === "object" && targetInfo && targetInfo.github_slug)
+      ? String(targetInfo.github_slug).trim().toLowerCase() : "";
+    if (selfSlug && v.toLowerCase() === selfSlug) return "#F59E0B";
+    return "#10B981";
+  },
+  suggestions: [],
+  placeholder: "EX: owner/repo-a, owner/repo-b",
+  onChange: () => {
+    if (typeof updateReleaseBundlePill === "function") updateReleaseBundlePill();
+    if (typeof scheduleRefresh === "function") scheduleRefresh();
+  },
+}) : null;
+if (_dispatchTagWidget) {
+  _wizTagWidgets.push(_dispatchTagWidget);
+  window._dispatchTagWidget = _dispatchTagWidget;
+}
+
+// --- Visual build_command Pipeline Builder ---
+const _BUILD_COND_PRESETS = [
+  { val: '[ "${{ github.event_name }}" = "repository_dispatch" ]', label: "repository_dispatch" },
+  { val: '[ "${{ inputs.skip_github }}" = "true" ]', label: "inputs.skip_github == true" },
+];
+let _buildVisualMode = "visual";
+let _buildSteps = [];
+
+function parseBuildCommandToSteps(raw) {
+  const text = String(raw || "").replace(/\r\n/g, "\n").trim();
+  if (!text) return [];
+  const lines = text.split("\n");
+  const steps = [];
+  let i = 0;
+  while (i < lines.length) {
+    const rawLine = lines[i];
+    const trimmed = rawLine.trim();
+    if (!trimmed) { i++; continue; }
+    if (/^(?:for|while|until|case)\b/.test(trimmed) || trimmed.includes("<<")) return null;
+    const mIf = trimmed.match(/^if\s+(.+?)(?:;\s*then|\s*;\s*then)$/);
+    if (mIf) {
+      const cond = mIf[1].trim();
+      const thenLines = [];
+      const elseLines = [];
+      let inElse = false;
+      let closed = false;
+      i++;
+      while (i < lines.length) {
+        const t = lines[i].trim();
+        if (/^if\s+/.test(t) || /^elif\s+/.test(t)) return null;
+        if (t === "else") { inElse = true; i++; continue; }
+        if (t === "fi") { closed = true; i++; break; }
+        if (t) (inElse ? elseLines : thenLines).push(t);
+        i++;
+      }
+      if (!closed) return null;
+      steps.push({ type: "if", cond, thenCmd: thenLines.join("\n"), elseCmd: elseLines.join("\n") });
+      continue;
+    }
+    if (trimmed === "then" || trimmed === "else" || trimmed === "fi") return null;
+    steps.push({ type: "cmd", cmd: trimmed });
+    i++;
+  }
+  return steps;
+}
+
+function serializeBuildSteps(steps) {
+  const out = [];
+  for (const s of (steps || [])) {
+    if (s.type === "if") {
+      const cond = String(s.cond || "").trim();
+      const thenBody = String(s.thenCmd || "").trim();
+      const elseBody = String(s.elseCmd || "").trim();
+      if (!cond && !thenBody && !elseBody) continue;
+      out.push(`if ${cond || '[ "${{ inputs.skip_github }}" = "true" ]'}; then`);
+      (thenBody ? thenBody.split("\n") : [":"]).forEach((l) => out.push("  " + l.trim()));
+      if (elseBody) {
+        out.push("else");
+        elseBody.split("\n").forEach((l) => out.push("  " + l.trim()));
+      }
+      out.push("fi");
+    } else {
+      const c = String(s.cmd || "").trim();
+      if (c) out.push(c);
+    }
+  }
+  return out.join("\n");
+}
+
+function _setBuildMode(mode) {
+  _buildVisualMode = mode === "raw" ? "raw" : "visual";
+  const wrap = $("buildVisualWrap"), ta = $("p_build_cmd");
+  const vBtn = $("buildModeVisualBtn"), rBtn = $("buildModeRawBtn");
+  if (wrap) wrap.classList.toggle("hidden", _buildVisualMode !== "visual");
+  if (ta) ta.classList.toggle("hidden", _buildVisualMode === "visual");
+  if (vBtn) vBtn.classList.toggle("active", _buildVisualMode === "visual");
+  if (rBtn) rBtn.classList.toggle("active", _buildVisualMode === "raw");
+}
+
+function _commitBuildSteps() {
+  const ta = $("p_build_cmd");
+  if (!ta) return;
+  ta.value = serializeBuildSteps(_buildSteps);
+  scheduleRefresh();
+}
+
+function _buildStepSummary(st) {
+  if (!st) return "";
+  if (st.type === "if") {
+    const c = String(st.cond || "").trim();
+    const th = String(st.thenCmd || "").trim().split(/\r?\n/)[0] || "";
+    return (c ? `if ${c}` : "") + (th ? ` -> ${th}` : "");
+  }
+  return String(st.cmd || "").trim().split(/\r?\n/)[0] || "";
+}
+
+function _renderBuildSteps() {
+  const listEl = $("buildStepsList");
+  if (!listEl) return;
+  if (!_buildSteps.length) {
+    const emptyTxt = window.azuTranslateText ? window.azuTranslateText("尚未新增建置步驟，點擊下方按鈕新增指令或條件分支。") : "No build steps yet.";
+    listEl.innerHTML = `<div class="vbuild-empty">${esc(emptyTxt)}</div>`;
+    return;
+  }
+  const gripTitle = window.azuTranslateText ? window.azuTranslateText("拖曳調整步驟順序") : "Drag to reorder step";
+  const foldTitle = window.azuTranslateText ? window.azuTranslateText("折疊／展開此步驟") : "Collapse / expand step";
+  const dupTitle = window.azuTranslateText ? window.azuTranslateText("複製此步驟") : "Duplicate step";
+  listEl.innerHTML = _buildSteps.map((st, idx) => {
+    const isIf = st.type === "if";
+    const badge = isIf ? "IF / ELSE" : "CMD";
+    const summary = _buildStepSummary(st);
+    const folded = Boolean(st._folded);
+    const presetOpts = _BUILD_COND_PRESETS.map((p) =>
+      `<option value="${esc(p.val)}"${p.val === st.cond ? " selected" : ""}>${esc(p.label)}</option>`
+    ).join("");
+    const bodyHtml = isIf
+      ? `<div class="vbuild-row"><span class="vbuild-lbl">IF</span><select data-b-preset="${idx}"><option value="">--</option>${presetOpts}</select><input type="text" data-b-field="cond" data-b-idx="${idx}" value="${esc(st.cond || "")}" placeholder='[ "\${{ inputs.skip_github }}" = "true" ]' /></div>` +
+        `<div class="vbuild-row"><span class="vbuild-lbl">THEN</span><textarea data-b-field="thenCmd" data-b-idx="${idx}" placeholder="python -u generate_projects.py --skip-github">${esc(st.thenCmd || "")}</textarea></div>` +
+        `<div class="vbuild-row"><span class="vbuild-lbl">ELSE</span><textarea data-b-field="elseCmd" data-b-idx="${idx}" placeholder="python -u generate_projects.py">${esc(st.elseCmd || "")}</textarea></div>`
+      : `<div class="vbuild-row"><input type="text" data-b-field="cmd" data-b-idx="${idx}" value="${esc(st.cmd || "")}" placeholder="EX: python -u -m tools.deployment.prepare_public_site --compare-previous" /></div>`;
+    return `<div class="azu-block${folded ? " is-collapsed" : ""}" data-b-step="${idx}">` +
+      `<div class="azu-block-head" tabindex="0">` +
+      `<div class="azu-block-title"><span class="azu-block-grip" title="${esc(gripTitle)}">&#10303;</span><span class="azu-block-badge${isIf ? " is-info" : ""}">${badge} #${idx + 1}</span><span class="azu-block-summary" data-b-sum="${idx}" title="${esc(summary)}">${esc(summary)}</span></div>` +
+      `<div class="azu-block-acts">` +
+      `<button type="button" class="small" data-b-fold="${idx}" title="${esc(foldTitle)}">${folded ? "+" : "&#8722;"}</button>` +
+      `<button type="button" class="small" data-b-dup="${idx}" title="${esc(dupTitle)}">&#10697;</button>` +
+      `<button type="button" class="small" data-b-move="-1" data-b-idx="${idx}"${idx === 0 ? " disabled" : ""}>&#8593;</button>` +
+      `<button type="button" class="small" data-b-move="1" data-b-idx="${idx}"${idx === _buildSteps.length - 1 ? " disabled" : ""}>&#8595;</button>` +
+      `<button type="button" class="small danger" data-b-del="${idx}">&#215;</button>` +
+      `</div></div><div class="azu-block-body">${bodyHtml}</div></div>`;
+  }).join("");
+
+  const syncSummary = (idx) => {
+    const sumEl = listEl.querySelector(`[data-b-sum="${idx}"]`);
+    if (sumEl && _buildSteps[idx]) {
+      const s = _buildStepSummary(_buildSteps[idx]);
+      sumEl.textContent = s;
+      sumEl.title = s;
+    }
+  };
+  listEl.querySelectorAll("[data-b-preset]").forEach((sel) => {
+    sel.addEventListener("change", () => {
+      const idx = Number(sel.dataset.bPreset);
+      if (!sel.value || !_buildSteps[idx]) return;
+      _buildSteps[idx].cond = sel.value;
+      const inp = listEl.querySelector(`[data-b-field="cond"][data-b-idx="${idx}"]`);
+      if (inp) inp.value = sel.value;
+      syncSummary(idx);
+      _commitBuildSteps();
+    });
+  });
+  listEl.querySelectorAll("[data-b-field]").forEach((el) => {
+    el.addEventListener("input", () => {
+      const idx = Number(el.dataset.bIdx);
+      if (_buildSteps[idx]) {
+        _buildSteps[idx][el.dataset.bField] = el.value;
+        syncSummary(idx);
+        _commitBuildSteps();
+      }
+    });
+  });
+  listEl.querySelectorAll("[data-b-fold]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.dataset.bFold);
+      if (!_buildSteps[idx]) return;
+      _buildSteps[idx]._folded = !_buildSteps[idx]._folded;
+      _renderBuildSteps();
+    });
+  });
+  listEl.querySelectorAll("[data-b-dup]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.dataset.bDup);
+      if (!_buildSteps[idx]) return;
+      const copy = { ..._buildSteps[idx], _folded: false };
+      _buildSteps.splice(idx + 1, 0, copy);
+      _renderBuildSteps();
+      _commitBuildSteps();
+    });
+  });
+  listEl.querySelectorAll("[data-b-move]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.dataset.bIdx), delta = Number(btn.dataset.bMove);
+      const next = idx + delta;
+      if (next < 0 || next >= _buildSteps.length) return;
+      const tmp = _buildSteps[idx];
+      _buildSteps[idx] = _buildSteps[next];
+      _buildSteps[next] = tmp;
+      _renderBuildSteps();
+      _commitBuildSteps();
+    });
+  });
+  listEl.querySelectorAll("[data-b-del]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      _buildSteps.splice(Number(btn.dataset.bDel), 1);
+      _renderBuildSteps();
+      _commitBuildSteps();
+    });
+  });
+}
+
+function syncBuildVisualFromTextarea() {
+  const ta = $("p_build_cmd");
+  if (!ta) return;
+  const parsed = parseBuildCommandToSteps(ta.value);
+  if (parsed === null) {
+    _setBuildMode("raw");
+    return;
+  }
+  _buildSteps = parsed;
+  _renderBuildSteps();
+  _setBuildMode("visual");
+}
+
+if ($("buildModeVisualBtn")) {
+  $("buildModeVisualBtn").addEventListener("click", () => {
+    const parsed = parseBuildCommandToSteps($("p_build_cmd") ? $("p_build_cmd").value : "");
+    if (parsed === null) {
+      toast("目前腳本包含進階語法，已保留於原始腳本模式", true);
+      _setBuildMode("raw");
+      return;
+    }
+    _buildSteps = parsed;
+    _renderBuildSteps();
+    _setBuildMode("visual");
+  });
+}
+if ($("buildModeRawBtn")) {
+  $("buildModeRawBtn").addEventListener("click", () => _setBuildMode("raw"));
+}
+if ($("buildAddCmdBtn")) {
+  $("buildAddCmdBtn").addEventListener("click", () => {
+    _buildSteps.push({ type: "cmd", cmd: "" });
+    _renderBuildSteps();
+    _commitBuildSteps();
+  });
+}
+if ($("buildAddIfBtn")) {
+  $("buildAddIfBtn").addEventListener("click", () => {
+    _buildSteps.push({ type: "if", cond: _BUILD_COND_PRESETS[1].val, thenCmd: "", elseCmd: "" });
+    _renderBuildSteps();
+    _commitBuildSteps();
+  });
+}
+if (typeof window.azuBindBlockSort === "function" && $("buildStepsList")) {
+  window.azuBindBlockSort($("buildStepsList"), {
+    getIndex: (el) => Number(el.dataset.bStep),
+    getLabel: (el, idx) => {
+      const st = _buildSteps[idx];
+      if (!st) return `#${idx + 1}`;
+      const sum = _buildStepSummary(st);
+      const tag = `${st.type === "if" ? "IF / ELSE" : "CMD"} #${idx + 1}`;
+      return sum ? `${tag} · ${sum.slice(0, 32)}` : tag;
+    },
+    onReorder: (fromIdx, toIdx) => {
+      const [moved] = _buildSteps.splice(fromIdx, 1);
+      _buildSteps.splice(toIdx, 0, moved);
+      _renderBuildSteps();
+      _commitBuildSteps();
+    },
+    paletteButtons: [
+      { el: $("buildAddCmdBtn"), type: "cmd" },
+      { el: $("buildAddIfBtn"), type: "if" },
+    ],
+    onPaletteDrop: (pType, dest) => {
+      const newStep = pType === "if"
+        ? { type: "if", cond: _BUILD_COND_PRESETS[1].val, thenCmd: "", elseCmd: "" }
+        : { type: "cmd", cmd: "" };
+      _buildSteps.splice(dest, 0, newStep);
+      _renderBuildSteps();
+      _commitBuildSteps();
+    },
+  });
+}
+
+// --- Visual extra_with_yaml Key/Value Table ---
+let _extraKvMode = "visual";
+let _extraKvRows = [];
+
+function parseExtraWithKv(raw) {
+  const text = String(raw || "").replace(/\r\n/g, "\n").trim();
+  if (!text) return [];
+  const rows = [];
+  for (const line of text.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    if (/^\s+/.test(line)) return null;
+    const idx = trimmed.indexOf(":");
+    if (idx <= 0) return null;
+    const key = trimmed.slice(0, idx).trim();
+    const val = trimmed.slice(idx + 1).trim();
+    if (!/^[A-Za-z0-9_-]+$/.test(key) || val === "|" || val === ">") return null;
+    rows.push({ key, val });
+  }
+  return rows;
+}
+
+function serializeExtraWithKv(rows) {
+  return (rows || [])
+    .filter((r) => String(r.key || "").trim())
+    .map((r) => `${String(r.key).trim()}: ${String(r.val || "").trim()}`.trimEnd())
+    .join("\n");
+}
+
+function _setExtraKvMode(mode) {
+  _extraKvMode = mode === "raw" ? "raw" : "visual";
+  const wrap = $("extraKvWrap"), ta = $("p_extra_with");
+  const vBtn = $("extraModeVisualBtn"), rBtn = $("extraModeRawBtn");
+  if (wrap) wrap.classList.toggle("hidden", _extraKvMode !== "visual");
+  if (ta) ta.classList.toggle("hidden", _extraKvMode === "visual");
+  if (vBtn) vBtn.classList.toggle("active", _extraKvMode === "visual");
+  if (rBtn) rBtn.classList.toggle("active", _extraKvMode === "raw");
+}
+
+function _commitExtraKv() {
+  const ta = $("p_extra_with");
+  if (!ta) return;
+  ta.value = serializeExtraWithKv(_extraKvRows);
+  scheduleRefresh();
+}
+
+function _moveExtraKv(fromIdx, destIdx) {
+  if (fromIdx === destIdx || fromIdx < 0 || fromIdx >= _extraKvRows.length) return;
+  const [item] = _extraKvRows.splice(fromIdx, 1);
+  const clamped = Math.max(0, Math.min(_extraKvRows.length, destIdx));
+  _extraKvRows.splice(clamped, 0, item);
+  _renderExtraKv();
+  _commitExtraKv();
+}
+
+function _renderExtraKv() {
+  const listEl = $("extraKvList");
+  if (!listEl) return;
+  if (!_extraKvRows.length) {
+    const emptyTxt = window.azuTranslateText ? window.azuTranslateText("尚未新增額外 with 參數。") : "No extra with parameters yet.";
+    listEl.innerHTML = `<div class="vbuild-empty">${esc(emptyTxt)}</div>`;
+    return;
+  }
+  const gripTitle = window.azuTranslateText ? window.azuTranslateText("拖曳調整順序（聚焦後可按 Alt + ↑ / ↓）") : "Drag to reorder (Alt + Up/Down when focused)";
+  listEl.innerHTML = _extraKvRows.map((row, idx) =>
+    `<div class="azu-block vbuild-kv-row" data-kv-row="${idx}" tabindex="0">` +
+    `<span class="azu-block-grip" title="${esc(gripTitle)}">&#10303;</span>` +
+    `<input type="text" data-kv-f="key" data-kv-i="${idx}" value="${esc(row.key || "")}" placeholder="custom_flag" />` +
+    `<input type="text" data-kv-f="val" data-kv-i="${idx}" value="${esc(row.val || "")}" placeholder="true" />` +
+    `<div class="vbuild-kv-acts">` +
+    `<button type="button" class="small" data-kv-move="-1" data-kv-i="${idx}"${idx === 0 ? " disabled" : ""}>&#8593;</button>` +
+    `<button type="button" class="small" data-kv-move="1" data-kv-i="${idx}"${idx === _extraKvRows.length - 1 ? " disabled" : ""}>&#8595;</button>` +
+    `<button type="button" class="small danger" data-kv-del="${idx}">&#215;</button>` +
+    `</div>` +
+    `</div>`
+  ).join("");
+  listEl.querySelectorAll("[data-kv-f]").forEach((inp) => {
+    inp.addEventListener("input", () => {
+      const idx = Number(inp.dataset.kvI);
+      if (_extraKvRows[idx]) {
+        _extraKvRows[idx][inp.dataset.kvF] = inp.value;
+        _commitExtraKv();
+      }
+    });
+  });
+  listEl.querySelectorAll("[data-kv-move]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.dataset.kvI);
+      const next = idx + Number(btn.dataset.kvMove);
+      if (next >= 0 && next < _extraKvRows.length) _moveExtraKv(idx, next);
+    });
+  });
+  listEl.querySelectorAll("[data-kv-del]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      _extraKvRows.splice(Number(btn.dataset.kvDel), 1);
+      _renderExtraKv();
+      _commitExtraKv();
+    });
+  });
+  if (!listEl.dataset.azuKvSortBound && typeof window.azuBindBlockSort === "function") {
+    listEl.dataset.azuKvSortBound = "1";
+    window.azuBindBlockSort(listEl, {
+      itemSelector: ".vbuild-kv-row",
+      headSelector: ".vbuild-kv-row",
+      collapseOnDrag: false,
+      getIndex: (el) => Number(el.dataset.kvRow),
+      getLabel: (el, idx) => {
+        const k = (el.querySelector('[data-kv-f="key"]')?.value || "").trim();
+        return k ? `${k}` : `with #${idx + 1}`;
+      },
+      onReorder: (fromIdx, destIdx) => _moveExtraKv(fromIdx, destIdx),
+    });
+  }
+}
+
+function syncExtraKvFromTextarea() {
+  const ta = $("p_extra_with");
+  if (!ta) return;
+  const parsed = parseExtraWithKv(ta.value);
+  if (parsed === null) {
+    _setExtraKvMode("raw");
+    return;
+  }
+  _extraKvRows = parsed;
+  _renderExtraKv();
+  _setExtraKvMode("visual");
+}
+
+if ($("extraModeVisualBtn")) {
+  $("extraModeVisualBtn").addEventListener("click", () => {
+    const parsed = parseExtraWithKv($("p_extra_with") ? $("p_extra_with").value : "");
+    if (parsed === null) {
+      toast("目前 YAML 包含巢狀或多行語法，已保留於原始 YAML 模式", true);
+      _setExtraKvMode("raw");
+      return;
+    }
+    _extraKvRows = parsed;
+    _renderExtraKv();
+    _setExtraKvMode("visual");
+  });
+}
+if ($("extraModeRawBtn")) {
+  $("extraModeRawBtn").addEventListener("click", () => _setExtraKvMode("raw"));
+}
+if ($("extraKvAddBtn")) {
+  $("extraKvAddBtn").addEventListener("click", () => {
+    _extraKvRows.push({ key: "", val: "" });
+    _renderExtraKv();
+  });
+}
+
+function syncSilentTagsFromHidden() {
+  _wizTagWidgets.forEach((w) => w.syncFromInput());
+  syncBuildVisualFromTextarea();
+  syncExtraKvFromTextarea();
+}
+syncBuildVisualFromTextarea();
+syncExtraKvFromTextarea();
+
+// --- VS Code-style Interactive Rule Tree ---
+let _rtMode = "gitignore";
+let _rtExpanded = new Set();
+let _rtTimer = null;
+let _rtLastData = null;
+let _rtNodeMap = new Map();
+let _rtLoadedDir = "";
+let _rtReqSeq = 0;
+let _rtFilter = "all";
+let _rtQuery = "";
+
+const _RT_MODE_CFG = {
+  gitignore: {
+    label: ".gitignore",
+    textareaId: "p_gitignore_entries",
+    checkboxId: "p_manage_gitignore",
+    rootSlash: false,
+    getLines: () => _getGiLines(),
+    afterSet: () => syncGiPresetChips(),
+  },
+  gitattributes: {
+    label: "export-ignore",
+    textareaId: "p_gitattributes_ei",
+    checkboxId: "p_manage_gitattributes",
+    rootSlash: true,
+    getLines: () => _getEiLines(),
+    afterSet: () => syncEiPresetChips(),
+  },
+  bundle: {
+    label: ".release_bundle.json",
+    textareaId: "p_bundle_exclude",
+    checkboxId: "p_manage_bundle",
+    rootSlash: false,
+    getLines: () => String($("p_bundle_exclude") ? $("p_bundle_exclude").value : "").split(/[\r\n]+/).map((s) => s.trim()).filter((s) => s && !s.startsWith("#")),
+    afterSet: () => updateGroupVisibility(),
+  },
+};
+function _rtCfg() { return _RT_MODE_CFG[_rtMode] || _RT_MODE_CFG.gitignore; }
+function _rtGetActiveLines() { return _rtCfg().getLines(); }
+function _rtSetActiveLines(lines) {
+  const c = _rtCfg();
+  if ($(c.textareaId)) $(c.textareaId).value = lines.join("\n");
+  if (lines.length && $(c.checkboxId) && !$(c.checkboxId).checked) $(c.checkboxId).checked = true;
+  c.afterSet();
+  scheduleRefresh();
+  scheduleRuleTreeRefresh();
+}
+
+function _rtSyncPatChips() {
+  const active = new Set(_rtGetActiveLines());
+  document.querySelectorAll("[data-rt-pat]").forEach((btn) => {
+    btn.classList.toggle("active", active.has(btn.dataset.rtPat));
+  });
+}
+
+function _rtCanonicalRuleForNode(node) {
+  const pre = _rtCfg().rootSlash ? "/" : "";
+  return node.dir ? `${pre}${node.path}/` : `${pre}${node.path}`;
+}
+
+function _rtToggleNodeRule(node) {
+  if (node.ignored && node.kind === "manual") {
+    toast(t("rt_manual_ro"));
+    return;
+  }
+  const lines = _rtGetActiveLines();
+  if (node.ignored && node.kind === "managed" && node.rule) {
+    const idx = lines.indexOf(node.rule);
+    if (idx >= 0) {
+      lines.splice(idx, 1);
+      _rtSetActiveLines(lines);
+      return;
+    }
+  }
+  const rule = _rtCanonicalRuleForNode(node);
+  const idx = lines.indexOf(rule);
+  if (idx >= 0) lines.splice(idx, 1);
+  else lines.push(rule);
+  _rtSetActiveLines(lines);
+}
+
+function _rtFileExtPatterns(node) {
+  if (node.dir) return [];
+  const name = node.name || "";
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0 || dot >= name.length - 1) return [];
+  const ext = name.slice(dot);
+  const slash = (node.path || "").lastIndexOf("/");
+  const out = [`*${ext}`];
+  if (slash > 0) {
+    const dir = node.path.slice(0, slash);
+    out.unshift(`${_rtCfg().rootSlash ? "/" : ""}${dir}/*${ext}`);
+  }
+  return out;
+}
+
+function _rtFmtSize(bytes) {
+  const b = Number(bytes || 0);
+  if (b < 1024) return `${b} B`;
+  if (b < 1048576) return `${(b / 1024).toFixed(b >= 102400 ? 0 : 1)} KB`;
+  return `${(b / 1048576).toFixed(1)} MB`;
+}
+
+function _rtMatchesFilter(node, q, filt) {
+  if (q && !(node.path || "").toLowerCase().includes(q)) return false;
+  if (filt === "kept") return !node.ignored;
+  if (filt === "ignored") return Boolean(node.ignored);
+  if (filt === "warn") return Boolean(node.tracked && node.ignored && _rtMode === "gitignore");
+  return true;
+}
+
+function _rtFilterTree(nodes, q, filt) {
+  if (!q && filt === "all") return nodes || [];
+  const out = [];
+  for (const node of nodes || []) {
+    if (node.dir) {
+      const kids = _rtFilterTree(node.children || [], q, filt);
+      if (kids.length || (!q && filt === "all") || (q && (node.path || "").toLowerCase().includes(q) && filt === "all")) {
+        out.push({ ...node, children: kids, _forceOpen: kids.length > 0 });
+      }
+    } else if (_rtMatchesFilter(node, q, filt)) {
+      out.push(node);
+    }
+  }
+  return out;
+}
+
+function _renderRuleTreeNodes(nodes, depth, outArr, activeSet) {
+  const act = activeSet || new Set(_rtGetActiveLines());
+  const showSize = _rtMode === "gitattributes" || _rtMode === "bundle";
+  for (const node of nodes || []) {
+    const hasKids = node.dir && Array.isArray(node.children) && node.children.length > 0;
+    const isExp = Boolean(node._forceOpen || _rtExpanded.has(node.path));
+    const pad = 10 + depth * 16;
+    const chev = node.dir ? (hasKids ? (isExp ? "▾" : "▸") : "·") : "";
+    const icon = `<span data-svg="${node.dir ? "folder" : "doc"}"></span>`;
+    const badges = [];
+    if (showSize && !node.dir && typeof node.size === "number") {
+      const large = node.size >= 512000 ? " is-large" : "";
+      badges.push(`<span class="azu-rt-size${large}">${_rtFmtSize(node.size)}</span>`);
+    }
+    if (node.ignored && node.kind === "managed") {
+      badges.push(`<span class="azu-rt-badge managed" title="${esc(node.rule)}">${esc(t("rt_badge_managed"))} · ${esc(node.rule)}</span>`);
+    } else if (node.ignored && node.kind === "manual") {
+      badges.push(`<span class="azu-rt-badge manual" title="${esc(node.rule)}">${esc(t("rt_badge_manual"))} · ${esc(node.rule)}</span>`);
+    }
+    if (node.tracked && node.ignored && _rtMode === "gitignore") {
+      badges.push(`<span class="azu-rt-badge warn" title="git rm --cached">${esc(t("rt_badge_tracked"))} · git rm --cached</span>`);
+    }
+    const extPats = _rtFileExtPatterns(node);
+    let actsHtml = "";
+    if (extPats.length) {
+      const anyAct = extPats.some((ep) => act.has(ep));
+      actsHtml = `<span class="azu-rt-acts${anyAct ? " has-active" : ""}">` +
+        extPats.map((ep) => `<button type="button" class="azu-rt-act-btn${act.has(ep) ? " active" : ""}" data-rt-quick-pat="${esc(ep)}">${esc(ep)}</button>`).join("") +
+        `</span>`;
+    }
+    outArr.push(
+      `<div class="azu-rt-row${node.ignored ? " is-muted" : ""}" style="padding-left:${pad}px;" data-rt-path="${esc(node.path)}" data-rt-dir="${node.dir ? "1" : "0"}">` +
+      `<span class="azu-rt-chev" data-rt-chev="${esc(node.path)}">${chev}</span>` +
+      `<span class="azu-rt-icon">${icon}</span>` +
+      `<span class="azu-rt-name">${esc(node.name)}</span>` +
+      actsHtml +
+      badges.join("") +
+      `</div>`
+    );
+    if (hasKids && isExp) {
+      _renderRuleTreeNodes(node.children, depth + 1, outArr, act);
+    }
+  }
+}
+
+function _rtIndexNodes(nodes, map) {
+  for (const n of nodes || []) {
+    map.set(n.path, n);
+    if (n.children) _rtIndexNodes(n.children, map);
+  }
+}
+
+function _renderRuleTreeView(data, errMsg = "") {
+  const listEl = $("rtTreeList");
+  const statsEl = $("rtStatsText");
+  const warnEl = $("rtTrackedWarn");
+  const barEl = $("rtBarFill");
+  if (!listEl) return;
+  _rtSyncPatChips();
+  if (!data || !data.ok) {
+    const msg = errMsg || t("rt_empty_hint");
+    listEl.innerHTML = `<div class="azu-rt-empty">${esc(msg)}</div>`;
+    if (statsEl) statsEl.textContent = msg;
+    if (warnEl) warnEl.classList.add("hidden");
+    if (barEl) barEl.style.width = "100%";
+    return;
+  }
+  const kept = Number(data.kept_count || 0);
+  const ignored = Number(data.ignored_count || 0);
+  const total = kept + ignored;
+  const pct = total > 0 ? Math.round((kept / total) * 100) : 100;
+  if (barEl) barEl.style.width = `${pct}%`;
+  if (statsEl) {
+    statsEl.textContent = `${_rtCfg().label} · ${kept} / ${total} (${pct}%) · -${ignored}`;
+  }
+  const trk = Number(data.tracked_ignored_count || 0);
+  if (warnEl) {
+    if (trk > 0 && _rtMode === "gitignore") {
+      warnEl.textContent = `${t("rt_badge_tracked")}: ${trk} (git rm --cached)`;
+      warnEl.classList.remove("hidden");
+    } else {
+      warnEl.classList.add("hidden");
+    }
+  }
+  const enBtn = $("rtEnableManagedBtn");
+  if (enBtn) {
+    const chk = $(_rtCfg().checkboxId);
+    const isManagedChk = Boolean(chk && chk.checked);
+    enBtn.classList.toggle("hidden", isManagedChk);
+  }
+  const rows = [];
+  const visibleTree = _rtFilterTree(data.tree || [], _rtQuery, _rtFilter);
+  _renderRuleTreeNodes(visibleTree, 0, rows, new Set(_rtGetActiveLines()));
+  listEl.innerHTML = rows.length ? rows.join("") : `<div class="azu-rt-empty">${esc(t("rt_no_files"))}</div>`;
+  if (window.azuHydrateSvgs) window.azuHydrateSvgs(listEl);
+
+}
+
+if ($("rtTreeList")) {
+  $("rtTreeList").addEventListener("click", (e) => {
+    const qBtn = e.target && e.target.closest("[data-rt-quick-pat]");
+    if (qBtn) {
+      e.stopPropagation();
+      const pat = qBtn.dataset.rtQuickPat;
+      const lines = _rtGetActiveLines();
+      const idx = lines.indexOf(pat);
+      if (idx >= 0) lines.splice(idx, 1);
+      else lines.push(pat);
+      _rtSetActiveLines(lines);
+      return;
+    }
+    const row = e.target && e.target.closest(".azu-rt-row");
+    if (!row) return;
+    const path = row.dataset.rtPath;
+    const node = _rtNodeMap.get(path);
+    if (!node) return;
+    if (e.target && e.target.closest("[data-rt-chev]") && node.dir) {
+      if (_rtExpanded.has(path)) _rtExpanded.delete(path);
+      else _rtExpanded.add(path);
+      _renderRuleTreeView(_rtLastData);
+      return;
+    }
+    _rtToggleNodeRule(node);
+  });
+}
+
+async function refreshRuleTree() {
+  const dir = ($("targetDir") && $("targetDir").value || "").trim();
+  const seq = ++_rtReqSeq;
+  if (!dir) {
+    _rtLoadedDir = "";
+    _rtLastData = null;
+    _rtNodeMap = new Map();
+    _renderRuleTreeView(null);
+    return;
+  }
+  _rtLoadedDir = dir;
+  try {
+    const managedRules = _rtGetActiveLines().join("\n");
+    const reqPayload = { target_dir: dir, mode: _rtMode, managed_rules: managedRules };
+    if (_rtMode === "bundle" && $("p_bundle_include")) reqPayload.include_paths = $("p_bundle_include").value;
+    const data = await _wizFetch("/api/repo-rule-tree", reqPayload, { checkOk: false });
+    if (seq !== _rtReqSeq) return;
+    if (!data || !data.ok) {
+      const errDetail = (data && data.error) ? `${t("rt_load_err")} (${data.error})` : t("rt_load_err");
+      _rtLastData = null;
+      _rtNodeMap = new Map();
+      _renderRuleTreeView(null, errDetail);
+      return;
+    }
+    _rtLastData = data;
+    _rtNodeMap = new Map();
+    _rtIndexNodes(data.tree || [], _rtNodeMap);
+    _renderRuleTreeView(data);
+  } catch (err) {
+    if (seq !== _rtReqSeq) return;
+    const errDetail = (err && err.message) ? `${t("rt_load_err")} (${err.message})` : t("rt_load_err");
+    _rtLastData = null;
+    _rtNodeMap = new Map();
+    _renderRuleTreeView(null, errDetail);
+  }
+}
+
+function scheduleRuleTreeRefresh() {
+  clearTimeout(_rtTimer);
+  _rtTimer = setTimeout(refreshRuleTree, 180);
+}
+
+document.querySelectorAll("[data-rt-mode]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    _rtMode = btn.dataset.rtMode;
+    document.querySelectorAll("[data-rt-mode]").forEach((b) => b.classList.toggle("active", b.dataset.rtMode === _rtMode));
+    _rtSyncPatChips();
+    refreshRuleTree();
+  });
+});
+
+document.querySelectorAll("[data-rt-pat]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const pat = btn.dataset.rtPat;
+    const lines = _rtGetActiveLines();
+    const idx = lines.indexOf(pat);
+    if (idx >= 0) lines.splice(idx, 1);
+    else lines.push(pat);
+    _rtSetActiveLines(lines);
+  });
+});
+
+if ($("rtAddPatBtn") && $("rtCustomPat")) {
+  const _addCustomRtPat = () => {
+    const pat = $("rtCustomPat").value.trim();
+    if (!pat) return;
+    const lines = _rtGetActiveLines();
+    if (!lines.includes(pat)) {
+      lines.push(pat);
+      _rtSetActiveLines(lines);
+    }
+    $("rtCustomPat").value = "";
+  };
+  $("rtAddPatBtn").addEventListener("click", _addCustomRtPat);
+  $("rtCustomPat").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      _addCustomRtPat();
+    }
+  });
+}
+
+if ($("rtRefreshBtn")) {
+  $("rtRefreshBtn").addEventListener("click", refreshRuleTree);
+}
+if ($("rtEnableManagedBtn")) {
+  $("rtEnableManagedBtn").addEventListener("click", () => {
+    const chk = $(_rtCfg().checkboxId);
+    if (chk && !chk.checked) {
+      chk.checked = true;
+      updateGroupVisibility();
+      scheduleRefresh();
+      _renderRuleTreeView(_rtLastData);
+    }
+  });
+}
+["p_manage_gitattributes", "p_manage_gitignore", "p_manage_bundle"].forEach((id) => {
+  if ($(id)) $(id).addEventListener("change", () => {
+    if (_rtLastData) _renderRuleTreeView(_rtLastData);
+  });
+});
+["p_bundle_include", "p_bundle_exclude"].forEach((id) => {
+  if ($(id)) $(id).addEventListener("input", () => {
+    if (_rtMode === "bundle") scheduleRuleTreeRefresh();
+  });
+});
+
+if ($("rtSearchInput")) {
+  $("rtSearchInput").addEventListener("input", (e) => {
+    _rtQuery = String(e.target.value || "").trim().toLowerCase();
+    if (_rtLastData) _renderRuleTreeView(_rtLastData);
+  });
+}
+document.querySelectorAll("[data-rt-filter]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    _rtFilter = btn.dataset.rtFilter || "all";
+    document.querySelectorAll("[data-rt-filter]").forEach((b) => b.classList.toggle("active", b.dataset.rtFilter === _rtFilter));
+    if (_rtLastData) _renderRuleTreeView(_rtLastData);
+  });
+});
+if ($("rtExpandAllBtn")) {
+  $("rtExpandAllBtn").addEventListener("click", () => {
+    _rtNodeMap.forEach((n, path) => { if (n.dir) _rtExpanded.add(path); });
+    if (_rtLastData) _renderRuleTreeView(_rtLastData);
+  });
+}
+if ($("rtCollapseAllBtn")) {
+  $("rtCollapseAllBtn").addEventListener("click", () => {
+    _rtExpanded.clear();
+    if (_rtLastData) _renderRuleTreeView(_rtLastData);
+  });
+}
+if ($("rtTrackedWarn")) {
+  $("rtTrackedWarn").addEventListener("click", async () => {
+    const paths = (_rtLastData && Array.isArray(_rtLastData.tracked_ignored_paths)) ? _rtLastData.tracked_ignored_paths : [];
+    if (!paths.length) return;
+    const cmd = "git rm --cached " + paths.map((fp) => `"${fp.replace(/"/g, '\\"')}"`).join(" ");
+    try {
+      await navigator.clipboard.writeText(cmd);
+      toast(t("rt_copied_rm").replace("{0}", String(paths.length)));
+    } catch {
+      toast(cmd);
+    }
+  });
+}
+
+$("previewBundleBtn").addEventListener("click", async () => {
+  const dir = ($("targetDir").value || "").trim();
+  if (!dir) { toast("請先選擇目標專案資料夾", true); return; }
+  const box = $("bundlePreviewBox");
+  box.style.display = "flex";
+  box.className = "status-box";
+  box.textContent = "正在掃描專案檔案…";
+  try {
+    const opts = getOptions();
+    const data = await _wizFetch("/api/release-bundle-preview", { target_dir: dir, options: opts });
+    const ga = data.gitattributes || {};
+    const bd = data.bundle || null;
+    const _listHtml = (items, total, label) => {
+      const cap = total > items.length ? ` <span class="sub">（僅顯示前 ${items.length} 筆）</span>` : "";
+      const body = items.length ? items.join("\n") : "（無）";
+      return `<details style="margin-top:4px;"><summary style="cursor:pointer;font-size:12px;">${esc(label)} (${total})${cap}</summary><pre class="bundle-pv-list">${esc(body)}</pre></details>`;
+    };
+    const parts = [
+      `<div class="badges"><span class="pill">已掃描 ${data.total_scanned ?? ((ga.included_count || 0) + (ga.excluded_count || 0))} 檔</span>${data.truncated ? '<span class="pill warn">已達掃描上限，僅顯示部分結果</span>' : ""}</div>`,
+      `<div style="font-size:12px;"><strong>.gitattributes (Source Archive)</strong>： <span class="pill ok">保留 ${ga.included_count || 0} 檔</span> <span class="pill warn">排除 ${ga.excluded_count || 0} 檔</span></div>`,
+      _listHtml(ga.excluded_sample || [], ga.excluded_count || 0, "檢視排除清單"),
+    ];
+    if (bd) {
+      const bSrc = esc(bd.source || ".release_bundle.json");
+      const refTag = bd.managed === false ? ' <span class="pill info">參考預覽</span>' : "";
+      parts.push(`<div style="font-size:12px;margin-top:6px;"><strong>${bSrc}</strong>${refTag} (<code>${esc(bd.zip_name || "")}</code>)： <span class="pill ok">打包 ${bd.included_count || 0} 檔</span> <span class="pill">排除 ${bd.excluded_count || 0} 檔</span></div>`);
+      parts.push(_listHtml(bd.included_sample || [], bd.included_count || 0, "檢視打包清單"));
+    }
+    box.className = "status-box ok";
+    box.innerHTML = parts.join("");
+    if (window.azuApplyI18n) window.azuApplyI18n(box);
+  } catch (err) {
+    box.className = "status-box err";
+    box.textContent = err.message || "預覽載入失敗";
+  }
+});
+
+$("copyBtn").addEventListener("click", async () => {
+  if (!activeFile || !generatedFiles[activeFile]) return;
+  if (await window.azuCopyText(generatedFiles[activeFile])) toast(t("toast_copied") + activeFile);
+});
+
+let _confirmChangedFiles = [];
+let _confirmHasObs = false;
+let _confirmDiscarded = new Set();
+let _confirmOverrides = {};
+let _confirmDiffCtrl = null;
+function _isModifiedConfirmFile(f) {
+  const fp = f.rel_path || f.path || f;
+  const conflicts = new Set(targetInfo.conflicts || []);
+  return f.status === "modified" || (f.status !== "added" && conflicts.has(fp));
+}
+function _updateConfirmState() {
+  const overwrite = $("overwriteToggle").checked;
+  let unappliedCount = 0;
+  let discardedCount = 0;
+  let willWriteCount = 0;
+  for (const f of _confirmChangedFiles) {
+    if (f && f.has_changes === false) continue;
+    const fp = f.rel_path || f.path || f;
+    const unapplied = !overwrite && _isModifiedConfirmFile(f);
+    if (unapplied) { unappliedCount++; continue; }
+    if (_confirmDiscarded.has(fp)) { discardedCount++; continue; }
+    willWriteCount++;
+  }
+  const hintParts = [];
+  if (unappliedCount > 0) hintParts.push(t("hint_unapplied").replace("{n}", unappliedCount));
+  if (discardedCount > 0) hintParts.push(t("hint_skipped").replace("{n}", discardedCount));
+  const hintEl = $("overwriteSkipHint");
+  if (hintEl) hintEl.textContent = hintParts.join(" ");
+  const restoreBtn = $("restoreAllDiscardBtn");
+  if (restoreBtn) restoreBtn.style.display = (_confirmDiscarded.size > 0 || Object.keys(_confirmOverrides).length > 0) ? "inline-flex" : "none";
+  const btn = $("confirmWriteBtn");
+  if (btn) {
+    btn.textContent = t("btn_confirm_count").replace("{n}", willWriteCount);
+    btn.disabled = willWriteCount === 0 && !(_confirmHasObs && overwrite);
+  }
+}
+$("overwriteToggle").addEventListener("change", () => {
+  _updateConfirmState();
+  if (_confirmDiffCtrl && typeof _confirmDiffCtrl.rerender === "function") _confirmDiffCtrl.rerender();
+});
+$("restoreAllDiscardBtn").addEventListener("click", () => {
+  _confirmDiscarded.clear();
+  _confirmOverrides = {};
+  if (_confirmDiffCtrl && typeof _confirmDiffCtrl.resetAllReverts === "function") _confirmDiffCtrl.resetAllReverts();
+  _updateConfirmState();
+  if (_confirmDiffCtrl && typeof _confirmDiffCtrl.rerender === "function") _confirmDiffCtrl.rerender();
+});
+$("openConfirmBtn").addEventListener("click", async () => {
+  await refreshAll(true);
+  if ($("openConfirmBtn").disabled) return;
+  $("overwriteToggle").checked = false;
+  _confirmDiscarded = new Set();
+  _confirmOverrides = {};
+  let diffFiles = [];
+  let hasObs = false;
+  try {
+    const ddata = await _wizFetch("/api/diff-preview", { target_dir: $("targetDir").value.trim(), options: getOptions() }, { checkOk: false });
+    if (ddata.ok && ddata.diff) {
+      diffFiles = ddata.diff.files || [];
+      hasObs = Array.isArray(ddata.obsolete_files) && ddata.obsolete_files.length > 0;
+    }
+  } catch (_) {}
+  _confirmChangedFiles = diffFiles;
+  _confirmHasObs = hasObs;
+  const hasMod = diffFiles.some(_isModifiedConfirmFile);
+  $("overwriteWrap").style.display = (hasMod || diffFiles.length > 0) ? "inline-flex" : "none";
+  const nonGitWarn = !targetInfo.is_git
+    ? `<p style="color:#fbbf24;margin:4px 0 0;flex:0 0 auto;">${esc(t("modal_non_git"))}</p>` : "";
+  $("confirmBody").innerHTML = `
+    <div style="flex:0 0 auto;">${esc(t("modal_target"))}<code>${esc(targetInfo.path)}</code></div>
+    ${nonGitWarn}
+    <div id="confirmDiffMount" style="margin-top:8px;"></div>
+  `;
+  if (window.AzuDiffUI) {
+    _confirmDiffCtrl = window.AzuDiffUI.renderFileDiffs($("confirmDiffMount"), diffFiles, {
+      emptyText: "與磁碟現有檔案完全一致，無內容差異。",
+      fillHeight: true,
+      allowDiscard: true,
+      discardedSet: _confirmDiscarded,
+      isUnapplied: (f) => !$("overwriteToggle").checked && _isModifiedConfirmFile(f),
+      onDiscardChange: () => _updateConfirmState(),
+      onFileChange: (relPath, nextText, fileObj, allFiles, meta) => {
+        if (meta && meta.reset) delete _confirmOverrides[relPath];
+        else _confirmOverrides[relPath] = nextText;
+        _updateConfirmState();
+      },
+    });
+  }
+  _updateConfirmState();
+  $("confirmModal").classList.add("open");
+});
+
+$("cancelModalBtn").addEventListener("click", () => $("confirmModal").classList.remove("open"));
+
+$("confirmWriteBtn").addEventListener("click", async () => {
+  $("confirmModal").classList.remove("open");
+  let data;
+  try {
+    data = await _wizFetch("/api/write", {
+      target_dir: $("targetDir").value.trim(),
+      overwrite: $("overwriteToggle").checked,
+      skip_files: Array.from(_confirmDiscarded),
+      file_overrides: _confirmOverrides,
+      options: getOptions(),
+      lang: currentLang,
+    }, { checkOk: false });
+  } catch (err) {
+    toast(err.message || "寫入失敗", true);
+    return;
+  }
+  if (data.ok) {
+    try { window.parent && window.parent !== window && window.parent.postMessage({ type: "azu-workflow-saved" }, "*"); } catch {}
+    if (window._wizResetHistory) window._wizResetHistory();
+  }
+  const box = $("writeResultBox");
+  box.style.display = "flex";
+  const doneMsg = t("write_done").replace("{w}", data.written.length).replace("{s}", data.skipped.length);
+  box.innerHTML = `
+    <div>${esc(doneMsg)}</div>
+    ${data.removed && data.removed.length ? `<div class="sub">${esc(typeof azuTr === "function" ? azuTr("已備份並移除重複工作流：") : "已備份並移除重複工作流：")}${esc(data.removed.join(", "))}</div>` : ""}
+    ${data.gitignore_added && data.gitignore_added.length ? `<div class="sub">${esc(t("gi_added"))}${esc(data.gitignore_added.join(", "))}</div>` : ""}
+    ${data.backup_path ? `<div class="sub">${esc(t("backup_at"))}${esc(data.backup_path)}</div>` : ""}
+  `;
+  activeRepoDir = data.target_dir || $("targetDir").value.trim();
+  if (data.repos) { trackedRepos = data.repos; renderTrackedRepos(); }
+  toast(t("toast_written").replace("{n}", data.written.length));
+  await refreshAll(true);
+});
+
+$("shutdownBtn").addEventListener("click", async () => {
+  if (window.azuRequestCloseTool) {
+    await window.azuRequestCloseTool("/api/shutdown", t("closed_msg"));
+    return;
+  }
+  try { await _wizFetch("/api/shutdown", {}); } catch (e) {}
+  document.body.innerHTML = `<div style="display:grid;place-items:center;height:100vh;color:#98a2b3;font-family:system-ui;">${esc(t("closed_msg"))}</div>`;
+});
+
+
+let trackedRepos = [];
+let activeRepoDir = "";
+
+function renderTrackedRepos() {
+  if (typeof syncDispatchRepoDatalist === "function") syncDispatchRepoDatalist();
+  const card = $("trackedCard");
+  const list = $("trackedList");
+  const pillEl = $("trackedCountPill");
+  if (pillEl) {
+    pillEl.textContent = String(trackedRepos.length);
+    pillEl.style.display = trackedRepos.length > 0 ? "" : "none";
+  }
+  if (!trackedRepos.length) { card.style.display = "none"; return; }
+  card.style.display = "block";
+  const outdatedRepos = trackedRepos.filter((r) => r.sync_state === "outdated");
+  const hintBox = $("trackedSyncHint");
+  const syncAllBtn = $("syncAllBtn");
+  if (syncAllBtn) syncAllBtn.classList.toggle("primary", outdatedRepos.length > 0);
+  if (hintBox) {
+    if (outdatedRepos.length > 0) {
+      hintBox.style.display = "flex";
+      const hintTxt = `有 ${outdatedRepos.length} 個已追蹤專案與最新模板有差異，建議點擊「預覽差異」或「Sync」同步更新。`;
+      if (window.azuSetText) window.azuSetText(hintBox, hintTxt);
+      else hintBox.textContent = hintTxt;
+    } else {
+      hintBox.style.display = "none";
+    }
+  }
+  list.innerHTML = trackedRepos.map((r, idx) => {
+    const st = r.sync_state || "up_to_date";
+    const stCls = st === "up_to_date" ? "ok" : (st === "outdated" ? "warn" : "err");
+    const ds = r.diff_summary || {};
+    const diffMeta = (st === "outdated" && ds.changed_count)
+      ? ` (${ds.changed_count} 檔 +${ds.added_total || 0}/-${ds.removed_total || 0})`
+      : "";
+    const stLabel = st === "up_to_date" ? t("state_ok") : (st === "outdated" ? ("有修改 / 待同步" + diffMeta) : t("state_missing"));
+    const stTitle = (r.changed_files && r.changed_files.length) ? ` title="${esc(r.changed_files.join(", "))}"` : "";
+    const rbDisabled = r.has_backup ? "" : " disabled";
+    const diffBtn = st === "outdated"
+      ? `<button class="small" data-reg-diff="${idx}">預覽差異</button>`
+      : "";
+    const syncBtn = st === "outdated"
+      ? `<button class="small primary" data-reg-sync="${idx}">${esc(t("btn_sync_one"))}</button>`
+      : `<button class="small" data-reg-sync="${idx}" title="目前已是最新，仍可強制重新同步">${esc(t("btn_sync_one"))}</button>`;
+    return `
+    <div class="repo-row${st === "outdated" ? " outdated" : ""}${(activeRepoDir && activeRepoDir.toLowerCase() === String(r.target_dir || "").toLowerCase()) ? " active" : ""}">
+      <div class="repo-head">
+        <div class="repo-name">
+          <strong>${esc(r.repo_name)}</strong>
+          <span class="pill ${stCls}"${stTitle}>${esc(stLabel)}</span>
+          <span class="pill">${esc((r.workflows || []).join(", "))}</span>
+        </div>
+        <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+          ${r.git_branch ? `<span class="pill" title="目前 Git 分支">${esc(r.git_branch)}</span>` : ""}
+          ${r.git_dirty ? `<span class="pill warn" title="有 ${r.git_dirty} 個尚未提交的本機變更檔">${r.git_dirty} 未提交</span>` : ""}
+          ${(r.git_ahead || r.git_behind) ? `<span class="pill info" title="與遠端追蹤分支的提交差距">${r.git_ahead ? `↑${r.git_ahead}` : ""}${r.git_ahead && r.git_behind ? " " : ""}${r.git_behind ? `↓${r.git_behind}` : ""}</span>` : ""}
+          ${r.latest_tag ? `<span class="pill">${esc(r.latest_tag)}</span>` : ""}
+          ${r.pending_release ? `<span class="pill info" title="最新日誌版本尚未建立對應 Git Tag">待發版</span>` : ""}
+          ${r.dev_count ? `<span class="pill warn" title="有 ${r.dev_count} 個已追蹤工具／指南自上次發版後有尚未發版的本機變更">${r.dev_count} dev</span>` : ""}
+        </div>
+      </div>
+      <div class="repo-foot">
+        <div class="repo-path" title="${esc(r.target_dir)}">${esc(r.target_dir)} · ${esc(r.last_synced || "")}</div>
+        <div class="row" style="gap:6px;flex-shrink:0;">
+          <a class="small" style="text-decoration:none;padding:4px 8px;border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;" href="/version-log?root=${encodeURIComponent(r.target_dir || "")}">日誌</a>
+          ${diffBtn}
+          <button class="small" data-reg-load="${idx}">${esc(t("btn_load"))}</button>
+          ${syncBtn}
+          <button class="small" data-reg-rb="${idx}"${rbDisabled}>${esc(t("btn_rollback"))}</button>
+          <button class="small danger" data-reg-del="${idx}">${esc(t("btn_remove"))}</button>
+        </div>
+      </div>
+    </div>`;
+  }).join("");
+  list.querySelectorAll("[data-reg-diff]").forEach((b) => {
+    b.addEventListener("click", () => previewRepoDiff(trackedRepos[Number(b.dataset.regDiff)]));
+  });
+  list.querySelectorAll("[data-reg-load]").forEach((b) => {
+    b.addEventListener("click", () => loadRepoFromRegistry(trackedRepos[Number(b.dataset.regLoad)]));
+  });
+  list.querySelectorAll("[data-reg-sync]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const targetRepo = trackedRepos[Number(b.dataset.regSync)];
+      if (targetRepo && targetRepo.sync_state === "outdated" && window.AzuDiffUI) {
+        previewRepoDiff(targetRepo);
+      } else {
+        syncOneRepo(targetRepo);
+      }
+    });
+  });
+  list.querySelectorAll("[data-reg-rb]").forEach((b) => {
+    b.addEventListener("click", () => rollbackOneRepo(trackedRepos[Number(b.dataset.regRb)]));
+  });
+  const embBar = $("embeddedRepoBar");
+  if (embBar && new URLSearchParams(location.search).get("locked_repo") === "1") {
+    const curDir = ($("targetDir") && $("targetDir").value.trim()) || activeRepoDir || "";
+    const norm = window.azuNormPath;
+    const matched = trackedRepos.find((r) => norm(r.target_dir) === norm(curDir));
+    const infoEl = $("embRepoInfo");
+    if (infoEl) infoEl.style.display = curDir ? "flex" : "none";
+    if (!document.body.classList.contains("embedded-tab")) embBar.style.display = curDir ? "flex" : "none";
+    if ($("embSyncBtn")) $("embSyncBtn").style.display = "none";
+    if ($("embRollbackBtn")) $("embRollbackBtn").style.display = curDir ? "" : "none";
+    const nmEl = $("embRepoName"), stEl = $("embRepoState"), pEl = $("embRepoPath");
+    const diffB = $("embDiffBtn"), syncB = $("embSyncBtn"), rbB = $("embRollbackBtn");
+    if (nmEl) nmEl.textContent = (matched && matched.repo_name) || curDir.split(/[\\/]/).pop() || "-";
+    if (pEl) { pEl.textContent = curDir; pEl.title = curDir; }
+    if (matched) {
+      const st = matched.sync_state || "up_to_date";
+      if (stEl) {
+        stEl.className = "pill " + (st === "up_to_date" ? "ok" : (st === "outdated" ? "warn" : "err"));
+        const ds = matched.diff_summary || {};
+        const dm = (st === "outdated" && ds.changed_count) ? ` (${ds.changed_count} 檔 +${ds.added_total || 0}/-${ds.removed_total || 0})` : "";
+        const lbl = st === "up_to_date" ? t("state_ok") : (st === "outdated" ? ("有修改 / 待同步" + dm) : t("state_missing"));
+        if (window.azuSetText) window.azuSetText(stEl, lbl); else stEl.textContent = lbl;
+      }
+      if (diffB) { diffB.style.display = st === "outdated" ? "" : "none"; diffB.onclick = () => previewRepoDiff(matched); }
+      if (syncB) {
+        syncB.style.display = st === "outdated" ? "" : "none";
+        syncB.classList.toggle("primary", st === "outdated");
+        syncB.onclick = () => (st === "outdated" && window.AzuDiffUI) ? previewRepoDiff(matched) : syncOneRepo(matched);
+      }
+      if (rbB) { rbB.disabled = !matched.has_backup; rbB.onclick = () => rollbackOneRepo(matched); }
+    } else {
+      if (stEl) { stEl.className = "pill"; stEl.textContent = "尚未追蹤（寫入後自動加入）"; }
+      if (diffB) diffB.style.display = "none";
+      if (syncB) syncB.style.display = "none";
+      if (rbB) rbB.disabled = true;
+    }
+    const sepEl = $("embBarSep");
+    if (sepEl) {
+      const anyAct = [diffB, syncB, rbB].some((b) => b && b.style.display !== "none");
+      sepEl.style.display = anyAct ? "" : "none";
+    }
+    if (window.azuApplyI18n) window.azuApplyI18n(embBar);
+  }
+    list.querySelectorAll("[data-reg-del]").forEach((b) => {
+    b.addEventListener("click", () => deleteTrackedRepo(trackedRepos[Number(b.dataset.regDel)]));
+  });
+}
+

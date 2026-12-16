@@ -10,17 +10,18 @@
     .tag-list { display: flex; gap: 4px; flex-wrap: wrap; }
     .copy-meta { font-size: 11.5px; line-height: 1.45; word-break: break-word; }
     .copy-src { font-size: 10.5px; color: var(--muted); }
-    .detail-bd { display: none; position: fixed; inset: 0; z-index: 960; background: var(--overlay-bg); backdrop-filter: blur(4px); align-items: center; justify-content: center; padding: 18px; }
+    .detail-bd { display: none; position: fixed; inset: 0; z-index: var(--z-modal); background: var(--overlay-bg); backdrop-filter: blur(4px); align-items: center; justify-content: center; padding: 18px; }
     .detail-bd.show { display: flex; }
     .detail-box { width: min(780px, 96vw); max-height: 86vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
     .detail-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 16px; border-bottom: 1px solid var(--border); background: var(--panel-2); }
     .detail-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
     .detail-body > * { flex-shrink: 0; }
-    .detail-kv { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; font-size: 12.5px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+    .detail-kv { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 6px 12px; font-size: 12.5px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+    .detail-kv > div { min-width: 0; word-break: break-word; }
     .detail-kv .k { color: var(--muted); font-weight: 600; }
     .detail-preview { max-width: 100%; max-height: 220px; object-fit: contain; border-radius: 8px; border: 1px solid var(--border); background: var(--code-bg); display: none; }
     .detail-preview.loaded { display: block; }
-    .author-panel { margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); padding: 8px 12px; }
+    .author-panel { margin-top: 10px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 10px; background: var(--panel-2); padding: 8px 12px; }
     .author-panel summary { cursor: pointer; font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 8px; user-select: none; list-style: none; }
     .author-panel summary::-webkit-details-marker { display: none; }
     .author-panel summary .author-chev { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; color: var(--muted); transition: transform 0.16s ease, color 0.16s ease; flex-shrink: 0; }
@@ -74,7 +75,7 @@
   <div id="pilWarn" class="azu-warn-banner">目前 Python 環境尚未安裝 Pillow，僅可唯讀掃描；請執行 pip install -r requirements-optional.txt 後再清理 EXIF。</div>
 
   <div class="azu-card">
-    <div class="azu-row">
+    <div class="azu-row azu-sticky-bar">
       <select id="repoSelect" class="azu-input" style="width:auto;max-width:200px;display:none;" aria-label="快速切換已追蹤專案"></select>
       <input id="targetDir" class="azu-input" style="flex:1;min-width:240px;" placeholder="輸入要掃描圖片的專案或資料夾路徑…" />
       <button type="button" class="azu-btn small" id="browseDirBtn" style="white-space:nowrap;display:inline-flex;align-items:center;gap:5px;"><span data-svg="folder"></span><span>選擇資料夾…</span></button>
@@ -135,7 +136,7 @@
       <div class="legal-note">【免責聲明】使用本工具寫入或變更中繼資料前，請確認您為該圖片之合法權利人或已取得適當授權；因擅自篡改、移除或冒用他人著作權標示所衍生之一切法律責任，概由使用者自行承擔，與本工具提供者無涉。另請留意，EXIF／XMP／SVG 權屬欄位均屬明文中繼資料，僅供標示與聲明之用，寫入後不具防止第三方修改、覆寫或移除之技術效力。</div>
       <div class="author-actions">
         <div class="azu-row" style="gap:6px;">
-          <button type="button" class="azu-btn small" id="clearAuthorBtn">清空設定</button>
+          <button type="button" class="azu-btn small danger" id="clearAuthorBtn">清空設定</button>
         </div>
         <div class="azu-row" style="gap:6px;">
           <button type="button" class="azu-btn small" id="selUnsignedBtn" disabled>全選未簽章圖片</button>
@@ -145,7 +146,7 @@
     </details>
     <div class="azu-row" style="justify-content:space-between;align-items:center;margin-top:8px;">
       <div id="statsRow" class="azu-stats" style="margin-top:0;flex:1;"></div>
-      <button type="button" class="azu-btn small" id="tblExpandBtn" style="white-space:nowrap;">完全展開</button>
+      <button type="button" class="azu-btn small" id="tblExpandBtn" style="white-space:nowrap;">展開</button>
     </div>
     <div class="azu-table-wrap" id="resultTblWrap">
       <table class="azu-table">
@@ -246,7 +247,13 @@ function loadAuthorProfile() {
   const alEl = document.getElementById('authorAliasesInput');
   if (aEl) aEl.value = state.profile.author;
   if (cEl) cEl.value = state.profile.copyright;
-  if (alEl) alEl.value = state.profile.aliases;
+  if (alEl) {
+    alEl.value = state.profile.aliases;
+    if (window.azuCreateTagInput && !window._exifAliasWidget) {
+      window._exifAliasWidget = window.azuCreateTagInput(alEl, { uppercase: false, prefix: '', splitRe: /[,，\r\n]+/ });
+    }
+    if (window._exifAliasWidget) window._exifAliasWidget.syncFromInput();
+  }
   ['authorNameInput', 'copyrightTplInput', 'authorAliasesInput'].forEach(id => { if (window.azuResetInputUndo) window.azuResetInputUndo(document.getElementById(id)); });
   syncAuthorStatusPill();
 }
@@ -1089,7 +1096,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 if (window.azuBindExpandToggle) {
-  window.azuBindExpandToggle({ btn: 'tblExpandBtn', target: 'resultTblWrap', labelExpand: '完全展開', labelCollapse: '收合高度' });
+  window.azuBindExpandToggle({ btn: 'tblExpandBtn', target: 'resultTblWrap' });
 }
 if (window.azuBindBrowseFolder) {
   window.azuBindBrowseFolder(

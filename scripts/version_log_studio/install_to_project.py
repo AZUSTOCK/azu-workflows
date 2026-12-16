@@ -6,7 +6,13 @@ import json
 import sys
 from pathlib import Path
 
-from .version_engine import VersionLogEngine
+try:
+    from .version_engine import VersionLogEngine
+except ImportError:
+    _VLS_DIR = str(Path(__file__).resolve().parent)
+    if _VLS_DIR not in sys.path:
+        sys.path.insert(0, _VLS_DIR)
+    from version_engine import VersionLogEngine
 
 AZU_WORKFLOWS_ROOT = Path(__file__).resolve().parents[2]
 if str(AZU_WORKFLOWS_ROOT) not in sys.path:

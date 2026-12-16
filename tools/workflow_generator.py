@@ -14,7 +14,9 @@ for _p in (str(_ROOT_DIR), str(_TOOLS_DIR)):
 from tool_runtime import ensure_gitignore_entries as _ensure_gitignore_entries, split_list_tokens  # noqa: E402
 from release_bundle import (  # noqa: E402
     merge_gitattributes_export_ignore,
+    merge_gitignore_managed_block,
     normalize_export_ignore_entries,
+    normalize_gitignore_entries,
     render_bundle_config_json,
 )
 from scripts.version_log_studio.version_engine import render_standard_bat  # noqa: E402
@@ -198,7 +200,12 @@ def _resolve_bundle_config_path(options: dict) -> str:
 
 
 def _log_release_extra_with_lines(
-    options: dict, *, allow_tag_override: bool = False, include_bundle_config: bool = True, emit_sha256: bool = True
+    options: dict,
+    *,
+    allow_tag_override: bool = False,
+    include_bundle_config: bool = True,
+    emit_sha256: bool = True,
+    include_dispatch: bool = True,
 ) -> list[str]:
     lines: list[str] = []
     if allow_tag_override:
@@ -218,7 +225,8 @@ def _log_release_extra_with_lines(
         lines.append("      generate_sha256: true")
     if allow_tag_override and (bundle_cfg or asset_files):
         lines.append("      reupload_assets: ${{ github.event_name == 'workflow_dispatch' && inputs.reupload_assets || false }}")
-    _append_dispatch_with_lines(lines, options)
+    if include_dispatch:
+        _append_dispatch_with_lines(lines, options)
     return lines
 
 
@@ -266,7 +274,9 @@ def _build_self_hosted_assets_job(options: dict) -> str:
     )
 
 
-def _build_self_hosted_log_with(options: dict, logs_dir: str, tag_prefix: str, draft_yaml: str, pre_yaml: str) -> str:
+def _build_self_hosted_log_with(
+    options: dict, logs_dir: str, tag_prefix: str, draft_yaml: str, pre_yaml: str, *, include_dispatch: bool = True
+) -> str:
     title_format = str(options.get("title_format") or "").strip()
     lines = [
         f"      logs_dir: {_yaml_quote(logs_dir)}",
@@ -282,14 +292,17 @@ def _build_self_hosted_log_with(options: dict, logs_dir: str, tag_prefix: str, d
         allow_tag_override=bool(options.get("allow_tag_override", False)),
         include_bundle_config=bool(options.get("bundle_config")),
         emit_sha256=has_extra_assets,
+        include_dispatch=include_dispatch,
     ))
     lines.extend(_extra_with_lines(options))
     return "\n".join(lines)
 
 
-def _build_self_hosted_discord_job(options: dict, selected: set[str], draft_default: bool) -> str:
+def _build_self_hosted_discord_job(
+    options: dict, selected: set[str], draft_default: bool, checklist: list[str] | None = None
+) -> str:
     tag_expr = "${{ github.event_name == 'release' && github.event.release.tag_name || needs.log-release.outputs.tag }}"
-    with_block = "\n".join(_build_discord_with_lines(options, selected, tag_expr, "true"))
+    with_block = "\n".join(_build_discord_with_lines(options, selected, tag_expr, "true", include_dispatch=True))
     push_draft_guard = "          !(github.event_name == 'push') &&\n" if draft_default else ""
     return (
         "\n  discord-notify:\n"
@@ -306,7 +319,7 @@ def _build_self_hosted_discord_job(options: dict, selected: set[str], draft_defa
         "    uses: ./.github/workflows/reusable-discord-release.yml\n"
         "    with:\n"
         f"{with_block}\n"
-        f"{_build_discord_secrets_block(options)}"
+        f"{_build_discord_secrets_block(options, checklist, include_dispatch=True)}"
     )
 
 
@@ -352,15 +365,15 @@ def _gen_self_hosted_release(
     pre_yaml = "true" if bool(options.get("prerelease", False)) else "false"
     include_discord = ("discord" in selected) and bool(options.get("chain_discord_from_log", True))
 
-    log_with_block = _build_self_hosted_log_with(options, logs_dir, tag_prefix, draft_yaml, pre_yaml)
+    log_with_block = _build_self_hosted_log_with(
+        options, logs_dir, tag_prefix, draft_yaml, pre_yaml, include_dispatch=not include_discord
+    )
     non_release_if = "    if: github.event_name != 'release'\n" if include_discord else ""
     verify_job, log_needs = _build_ci_verify_gate(options, selected, self_hosted=True, non_release_if=non_release_if)
     discord_job = ""
     if include_discord:
-        discord_job = _build_self_hosted_discord_job(options, selected, draft_default)
+        discord_job = _build_self_hosted_discord_job(options, selected, draft_default, checklist)
         checklist.append("Set repository-level Actions secret DISCORD_WEBHOOK for this repo's Discord channel.")
-        if bool(options.get("use_prerelease_webhook", False)):
-            checklist.append("Set optional secret PRERELEASE_DISCORD_WEBHOOK to route pre-releases to a separate Discord channel.")
 
     has_extra_assets = bool(str(options.get("asset_files") or "").strip() or str(options.get("bundle_config") or "").strip())
     tag_input_yaml = _build_tag_dispatch_inputs_yaml(bool(options.get("allow_tag_override", False)), has_extra_assets)
@@ -395,16 +408,18 @@ def _gen_self_hosted_release(
         "  group: release-${{ github.ref }}\n"
         "  cancel-in-progress: false\n\n"
         "permissions:\n"
-        "  contents: write\n\n"
+        "  contents: read\n\n"
         "jobs:\n"
         f"{verify_job}"
         "  log-release:\n"
         f"{log_needs}"
         f"{non_release_if}"
+        "    permissions:\n"
+        "      contents: write\n"
         "    uses: ./.github/workflows/reusable-log-release.yml\n"
         "    with:\n"
         f"{log_with_block}\n"
-        f"{_build_log_release_secrets_block(options, checklist)}\n"
+        f"{'' if include_discord else _build_log_release_secrets_block(options, checklist)}\n"
         f"{assets_job}"
         f"{discord_job}"
     )
@@ -1025,7 +1040,7 @@ def _gen_pages_workflow(
         "  pages: write\n"
         "  id-token: write\n\n"
         "concurrency:\n"
-        "  group: pages-${{ github.ref }}\n"
+        "  group: site-pages-${{ github.ref }}\n"
         f"  cancel-in-progress: ${{{{ github.ref != 'refs/heads/{deploy_branch}' }}}}\n\n"
         "jobs:\n"
         "  pages:\n"
@@ -1089,6 +1104,65 @@ def _gen_node_ci_workflow(
     checklist.append("Node.js CI (.github/workflows/node-ci.yml) runs on push/PR via reusable-node-ci.yml.")
 
 
+
+
+def _gen_link_check_workflow(
+    options: dict, base_uses: str, ref: str, files: dict[str, str], checklist: list[str]
+) -> None:
+    """Generate .github/workflows/link-check.yml calling reusable-link-check.yml."""
+    target_dir = str(options.get("link_check_target_dir") or ".").strip() or "."
+    include_html = bool(options.get("link_check_include_html"))
+    strict = bool(options.get("link_check_strict", True))
+    strict_warn = bool(options.get("link_check_strict_warn"))
+    ignore_paths = str(options.get("link_check_ignore_paths") or "").strip()
+    ignore_domains = str(options.get("link_check_ignore_domains") or "").strip()
+    schedule_cron = str(
+        options.get("link_check_schedule")
+        if options.get("link_check_schedule") is not None
+        else "0 2 * * 1"
+    ).strip()
+    discord_alert = bool(options.get("link_check_discord_alert"))
+
+    with_lines = [f"      target_dir: {_yaml_quote(target_dir)}"]
+    if include_html:
+        with_lines.append("      include_html: true")
+    if ignore_paths:
+        with_lines.append(f"      ignore_paths: {_yaml_quote(ignore_paths)}")
+    if ignore_domains:
+        with_lines.append(f"      ignore_domains: {_yaml_quote(ignore_domains)}")
+    if not strict:
+        with_lines.append("      strict: false")
+    if strict_warn:
+        with_lines.append("      strict_warn: true")
+
+    on_lines = ["on:"]
+    if schedule_cron:
+        on_lines.append("  schedule:")
+        on_lines.append(f"    - cron: {_yaml_quote(schedule_cron)}")
+    on_lines.append("  workflow_dispatch:")
+
+    secrets_block = ""
+    if discord_alert:
+        secrets_block = (
+            "    secrets:\n"
+            "      DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}\n"
+        )
+
+    files[".github/workflows/link-check.yml"] = (
+        "name: Link Check\n\n"
+        + "\n".join(on_lines) + "\n\n"
+        "permissions:\n"
+        "  contents: read\n\n"
+        "jobs:\n"
+        "  link-check:\n"
+        f"    uses: {base_uses}/reusable-link-check.yml@{ref}\n"
+        "    with:\n"
+        + "\n".join(with_lines) + "\n"
+        + secrets_block
+    )
+    checklist.append("Link Check (.github/workflows/link-check.yml) scans Markdown/HTML links via reusable-link-check.yml.")
+
+
 def _gen_dependabot_config(
     options: dict, selected: set[str], files: dict[str, str], checklist: list[str]
 ) -> None:
@@ -1121,6 +1195,56 @@ def _gen_dependabot_config(
     checklist.append(f"Dependabot (.github/dependabot.yml) monitors {', '.join(ecosystems)} ({interval}).")
 
 
+
+
+def _gen_community_files(options: dict, files: dict[str, str], checklist: list[str]) -> None:
+    """Generate Issue/PR templates and SECURITY.md for open-source repositories."""
+    owner_repo = str(options.get("owner_repo") or "").strip() or "OWNER/REPO"
+    files[".github/ISSUE_TEMPLATE/bug_report.md"] = (
+        "---\n"
+        "name: Bug Report\n"
+        "about: Report a reproducible bug or unexpected behavior\n"
+        "title: '[BUG] '\n"
+        "labels: bug\n"
+        "---\n\n"
+        "### Describe the bug\n"
+        "A clear and concise description of what happened.\n\n"
+        "### Steps to reproduce\n"
+        "1. ...\n2. ...\n\n"
+        "### Expected behavior\n"
+        "What you expected to happen.\n\n"
+        "### Environment\n"
+        "- OS: \n- Version / Commit: \n"
+    )
+    files[".github/ISSUE_TEMPLATE/feature_request.md"] = (
+        "---\n"
+        "name: Feature Request\n"
+        "about: Suggest an improvement or new capability\n"
+        "title: '[FEATURE] '\n"
+        "labels: enhancement\n"
+        "---\n\n"
+        "### Summary\n"
+        "Describe the feature or improvement you would like.\n\n"
+        "### Motivation / Use case\n"
+        "Why is this helpful?\n"
+    )
+    files[".github/PULL_REQUEST_TEMPLATE.md"] = (
+        "## Summary\n"
+        "- Describe what changed and why.\n\n"
+        "## Checklist\n"
+        "- [ ] Tests / local checks pass\n"
+        "- [ ] No sensitive files, original assets (`*_ori.*`), or unintended secrets included\n"
+        "- [ ] Changelog / docs updated if applicable\n"
+    )
+    files["SECURITY.md"] = (
+        f"# Security Policy ({owner_repo})\n\n"
+        "## Reporting a Vulnerability\n"
+        "Please do **not** open a public GitHub issue for security vulnerabilities.\n"
+        "Instead, report them privately via GitHub Security Advisories or contact the repository maintainer directly.\n"
+    )
+    checklist.append("Community governance templates (.github/ISSUE_TEMPLATE/*, PULL_REQUEST_TEMPLATE.md, SECURITY.md) added.")
+
+
 def generate_workflows(options: dict) -> dict:
     """Return {'files': {rel_path: yaml_text}, 'checklist': [str], 'gitignore_entries': [str], 'obsolete_files': [str]}."""
     selected = set(options.get("workflows") or [])
@@ -1148,8 +1272,12 @@ def generate_workflows(options: dict) -> dict:
         _gen_python_ci_workflow(options, base_uses, ref, files, checklist)
     if "node_ci" in selected:
         _gen_node_ci_workflow(options, base_uses, ref, files, checklist)
+    if "link_check" in selected:
+        _gen_link_check_workflow(options, base_uses, ref, files, checklist)
     if "dependabot" in selected:
         _gen_dependabot_config(options, selected, files, checklist)
+    if "community" in selected:
+        _gen_community_files(options, files, checklist)
 
     log_files, gi_entries, log_checks = build_log_scaffold(options)
     files.update(log_files)
@@ -1165,24 +1293,37 @@ def generate_workflows(options: dict) -> dict:
     return {"files": files, "checklist": checklist, "gitignore_entries": gi_entries, "obsolete_files": obsolete_files}
 
 
+def _read_existing_repo_file(options: dict, opt_key: str, filename: str) -> str:
+    """Read an existing root config file from options cache or target_dir."""
+    existing = str(options.get(opt_key) or "")
+    if not existing and options.get("_target_dir"):
+        fp = Path(str(options["_target_dir"])).expanduser() / filename
+        if fp.is_file():
+            try:
+                existing = fp.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                existing = ""
+    return existing
+
+
 def build_release_bundle_files(options: dict) -> tuple[dict[str, str], list[str]]:
-    """Generate optional managed .gitattributes (export-ignore) and .release_bundle.json."""
+    """Generate optional managed .gitattributes (export-ignore), .gitignore, and .release_bundle.json."""
     files: dict[str, str] = {}
     checklist: list[str] = []
     if bool(options.get("manage_gitattributes", False)):
         entries = normalize_export_ignore_entries(options.get("gitattributes_export_ignore"))
-        existing = str(options.get("_existing_gitattributes") or "")
-        if not existing and options.get("_target_dir"):
-            ga_path = Path(str(options["_target_dir"])).expanduser() / ".gitattributes"
-            if ga_path.is_file():
-                try:
-                    existing = ga_path.read_text(encoding="utf-8", errors="ignore")
-                except OSError:
-                    existing = ""
+        existing = _read_existing_repo_file(options, "_existing_gitattributes", ".gitattributes")
         merged = merge_gitattributes_export_ignore(existing, entries)
         if merged:
             files[".gitattributes"] = merged
             checklist.append(f"Commit .gitattributes ({len(entries)} export-ignore rule(s) slim GitHub Source code archives).")
+    if bool(options.get("manage_gitignore", False)):
+        gi_entries = normalize_gitignore_entries(options.get("gitignore_entries"))
+        existing_gi = _read_existing_repo_file(options, "_existing_gitignore", ".gitignore")
+        merged_gi = merge_gitignore_managed_block(existing_gi, gi_entries)
+        if merged_gi:
+            files[".gitignore"] = merged_gi
+            checklist.append(f"Commit .gitignore ({len(gi_entries)} managed ignore rule(s)).")
     if bool(options.get("manage_release_bundle", False)):
         cfg = {
             "zip_name": str(options.get("bundle_zip_name") or "{repo}-{tag}.zip").strip() or "{repo}-{tag}.zip",
@@ -1282,7 +1423,7 @@ def write_workflows(target_dir: str | Path, files: dict[str, str], *, overwrite:
             continue
         dest.write_text(content, encoding="utf-8", newline="\n")
         written.append(rel_path)
-    gitignore_added = ensure_gitignore_entries(root, gitignore_entries or [])
+    gitignore_added = [] if ".gitignore" in written else ensure_gitignore_entries(root, gitignore_entries or [])
     return {"target_dir": str(root), "written": written, "skipped": skipped, "gitignore_added": gitignore_added}
 
 

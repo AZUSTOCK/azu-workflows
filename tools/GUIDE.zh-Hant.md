@@ -6,10 +6,10 @@
 
 ## 1. 啟動、自動停止、更新檢查與語系切換
 
-- **Windows（推薦入口）**：雙擊 `azu_hub.bat` 即可在單一視窗內切換全部工具；右上角「選單 ▾ → Language」可即時切換英文／繁體中文（指南視窗也會自動跟著切換）。
+- **Windows（推薦入口）**：雙擊 `azu_hub.bat` 即可在單一視窗內切換全部工具；右上角「選單 ▾ → Language」可即時切換英文／繁體中文／日文（指南視窗也會自動跟著切換）。
 - **macOS / Linux**：執行 `./azu_hub.sh`（首次使用若無執行權限，先執行 `chmod +x *.sh`）；獨立啟動腳本為 `./init_workflow.sh`、`./embed_studio.sh`、`./azu_version_log.sh`。
 - **Windows 獨立啟動器**：`init_workflow.bat`、`embed_studio.bat`、`azu_version_log.bat` 可直接開啟對應工具。
-- **單一專案 Hub**：執行 `python -m tools.project_hub --root <專案目錄>` 可鎖定單一儲存庫（依專案自動掛載發版日誌／Discord Studio，並內建 EXIF、文字編碼、儲存庫安全、圖片裁切與 WebP 轉檔 5 個通用工具）。
+- **單一專案 Hub**：執行 `python -m tools.project_hub --root <專案目錄>` 可鎖定單一儲存庫（依專案自動掛載發版日誌／Discord Studio，並內建 EXIF、文字編碼、儲存庫安全、圖片裁切、WebP 轉檔與共用函式庫 6 個通用工具，靜態網站亦會自動掛載 Site Live Preview）。
 - **自動停止**：關閉瀏覽器分頁或在終端機按 `Ctrl+C` 約 2 秒後會自動結束背景伺服器；切換分頁或按 `F5` 重整不會中斷服務。
 - **檢查版本更新**：預設純離線不主動連線；點選「選單 ▾ → 檢查版本更新」（或點擊版本膠囊 →「檢查更新」）才會向 GitHub `releases/latest` 查詢。
 - **選用套件**：核心工具僅依賴 Python 3.9+ 標準函式庫；如需 WebP 批次轉檔或彩色測試報表，執行 `pip install -r requirements-optional.txt`（`Pillow`、`azucout`）。
@@ -19,7 +19,7 @@
 - **頂部工具列**：開啟工具後會出現在頂部標籤列，點擊可在多個工具間**即時切換且背景不重載**；對標籤按**右鍵**可選擇「重載目前工具」、「在新分頁開啟」、「關閉此工具」、「關閉其他工具」或「關閉全部已開啟工具」。
 - **三大主頁籤**：首頁分為 **網頁互動工具**（支援依分類膠囊篩選）、**建置與驗證指令**（執行測試／稽核並於內嵌面板查看輸出）與 **開發與協議指南**（瀏覽專案技術文件）。
 - **快速跳轉（`Ctrl+K` / `/`）**：隨時開啟全域搜尋面板，輸入關鍵字即可快速啟動工具、執行指令或開啟指南。
-- **右上角「選單 ▾」**：整合目前工具操作、深／淺色主題與調色盤、自訂工具順序與顯示、本機備份管理、開啟本 **工具中心使用指南**、手動檢查版本更新與介面語系切換。
+- **右上角「選單 ▾」**：整合目前工具操作、深／淺色主題與調色盤、自訂工具順序與顯示、本機備份管理、**AzuWorkflows 設定（確認提示偏好管理）**、開啟本 **工具中心使用指南**、手動檢查版本更新與介面語系切換。
 - **各工具專屬說明書**：進入個別工具後，點工具頁內的「使用說明書」會開啟該工具專屬的獨立說明；本份全域指南隨時可從 Hub 右上角「選單 ▾ → 工具中心使用指南」開啟。
 
 ## 3. Hub 鍵盤快捷鍵
@@ -50,10 +50,11 @@
 - 支援編輯 `detail.json`（`status`、`date`、對外版號 `version` 覆寫、隱藏草稿 `hidden`、`description`、`discord_description` 與自訂擴充鍵值）與 `update.md`，右側同步呈現可收合的 Discord 預覽與即時 Markdown 預覽。
 - 勾選 `hidden: true`（或 `no_track: true`）時會顯示提醒橫幅，明確標示正式發版時將略過 GitHub Release 與 Discord 推播。
 - 完整支援三段與四段版號（如 `U1.0.1` → `U1.0.1.1`）；跨專案整合時若目標專案已使用動態橋接（`tools/common/version_bridge.py`），會自動偵測並不提示重複安裝 `_azu_base/`。
-- 內建 **執行建置（Build Action Hook）** 接口：會自動讀取目標專案 `tools/.azu_versions.json` 的 `extensions.build_actions`，或自動銜接 `tools/hub_config.json` 中 `id: "build"`（或標記 `vls_expose: true`）的任務與建置模式；執行結果以彈窗顯示 stdout/stderr 並自動重整版本與快照狀態。
+- 內建 **執行建置（Build Action Hook）** 接口：會自動讀取目標專案 `.azuworkflows/.azu_versions.json`（向下相容 `tools/.azu_versions.json`）的 `extensions.build_actions`，或自動銜接 `.azuworkflows/hub_config.json`（向下相容 `tools/hub_config.json`） 中 `id: "build"`（或標記 `vls_expose: true`）的任務與建置模式；執行結果以彈窗顯示 stdout/stderr 並自動重整版本與快照狀態。
 
 ### 圖片 EXIF 與版權檢查工具
 - 掃描 JPEG／PNG／WebP／SVG 的 `EXIF`、`GPS`、`XMP` 與 `XPAuthor`／`XPComment` 版權簽章，支援依路徑與檔名即時篩選，清理前自動備份並可選擇保留版權欄位。
+- 支援 **批次作者／版權署名**（內建 `©` 常用模板，並自動略過既有第三方版權避免誤覆寫）以及 **中繼資料備份管理員**（`.azu-backups/exif_meta_backups.json`），可單筆或整批一鍵還原。
 
 ### 文字編碼與損毀檢查工具
 - 可透過 Hub 或 CLI（`python -m tools.text_inspector <目錄> [--fix]`）掃描 NUL 位元組、UTF-16 混碼、`U+FFFD` 亂碼、BOM、隱形字元、JSON 語法、失效的本機 Markdown 連結與未閉合程式碼區塊，修復前自動備份。
@@ -78,6 +79,35 @@
 - 支援三種取用模式：**`bridge`**（僅放 `azu_bridge.py` 動態隔離載入）、**`vendor`**（直接下載／複製落地並寫入 schema v2 `manifest.json`）、**`hybrid`**（本機優先動態橋接，無相鄰 repo 時自動降級）。
 - 支援自訂 `path_map`（對應既有 `tools/common/` 等目錄）、本地修改偵測、`orphaned_files` 舊檔提示與備份後移除（`.azu-backups/shared_lib_*`），批次同步會保留各專案 `packs` 並自動略過純 `bridge` 專案。
 - CLI／GUI：`python -m tools.shared_lib [catalog | download <ids> -o <out> | inspect <dir> | sync <dir> [--dry-run] [--remove-orphans]]`。
+
+### 工具模板建置器（`/tool-scaffolder`）
+- 在目標專案快速建立共用基礎執行環境（`tools/_azu_base/`）與輕量自訂工具骨架，並自動納入版本追蹤。
+
+### 多語系對照工具（`/i18n-studio`）
+- 檢視與編輯 `tools/i18n_packs.json` 翻譯字典與正規規則、即時測試語系轉換，並掃描全工具未翻譯的介面字串。
+
+### SVG 圖示工作台（`/svg-studio`）
+- 視覺化瀏覽 `tools/svgs.json`、追蹤全專案圖示引用、一鍵清理未使用圖示，並以 `currentColor` 最佳化 SVG 標記。
+
+### Meta / OG 與 SEO／PWA 檢查工具（`/seo-inspector`）
+- 稽核靜態網站 Open Graph／Twitter／Canonical 標籤、PWA Manifest 與 Service Worker 快取、`robots.txt` AI 爬蟲防護與 `sitemap.xml`。
+
+### Workflow 與相依套件稽核工具（`/dep-auditor`）
+- 掃描 `.github/workflows` 的 GitHub Actions 版本（含 Reusable Workflows）與 Python／Node 相依套件，並支援一鍵升級主版本。
+
+### 外部連結檢查工具（`/link-checker`）
+- 掃描 Markdown、JSON 與 HTML 中的外部連結並執行即時 HTTP 狀態檢查，支援單筆重試與報告匯出。
+
+### Windows 啟動器與 PWA 橋接工具（`/launcher-builder`）
+- 透過 Windows 內建 `csc.exe` 編譯輕量原生 `.exe` 啟動器、註冊白名單 `azu://` 協議供 PWA 喚起本機工具、建立桌面／開始功能表捷徑與執行 `Unblock-File`。
+
+### Git 工作台（`/git-workbench`）
+- 集中處理 Stash 暫存、分支切換與已合併分支清理、Tag 建立／推送／刪除、Commit 歷史與 Diff 預覽、附帶 `.azu-backups/git_discard/` 備份的檔案還原、未推送軟撤銷、安全 Revert 與 `.gitignore` 取消追蹤。
+
+### 發版壓縮包工作台（`/release-bundle`）
+- 視覺化編輯 `.release_bundle.json`、切換完整版／精簡版變體預設、分析資料夾體積佔比、產出 ZIP 與合併版 `SHA256SUMS.txt`，並可透過 `gh` CLI 建立 GitHub Draft Release。
+
+> **Hub 進階操作**：Hub 內建 GitHub Actions 失敗紀錄一鍵「重跑失敗」（`gh` CLI），以及備份管理中心「清理 30 天前舊備份」。
 
 ## 5. Workflow 進階擴充與 Release 打包控管
 

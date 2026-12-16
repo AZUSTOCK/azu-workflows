@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime
-import os
 import json
 from pathlib import Path
 import re

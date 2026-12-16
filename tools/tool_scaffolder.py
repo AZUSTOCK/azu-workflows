@@ -203,7 +203,7 @@ def _plan_hub_config_update(
     desc: str,
 ) -> str | None:
     """Return updated tools/hub_config.json text if target has hub_config.json and lacks clean_id."""
-    hub_cfg_path = target / "tools" / "hub_config.json"
+    hub_cfg_path = tool_runtime.resolve_azu_file(target, "hub_config.json")
     if not hub_cfg_path.is_file():
         return None
     try:
@@ -917,6 +917,57 @@ def scaffold_tool_to_project(
     }
 
 
+def _inspect_single_tool_dir(
+    child: Path,
+    hub_meta: dict[str, dict],
+    tracked_by_id: dict[str, dict],
+    tracked_by_rel: dict[str, dict],
+) -> dict | None:
+    """Inspect a single tools/<id>/ directory and return its descriptor dict, or None if not a tool."""
+    py_files = sorted(p.name for p in child.glob("*.py") if p.name != "__init__.py")
+    html_files = sorted(p.name for p in child.glob("*.html"))
+    bat_files = sorted(p.name for p in child.glob("*.bat"))
+    if not py_files and not html_files:
+        return None
+    uses_base = False
+    has_web_entry = False
+    detected_port: int | None = None
+    for pf in py_files:
+        src = (child / pf).read_text(encoding="utf-8", errors="ignore")
+        if "_azu_base" in src or "serve_tool(" in src:
+            uses_base = True
+            has_web_entry = True
+        elif any(k in src for k in ("HTTPServer", "ThreadingHTTPServer", "web_server")):
+            has_web_entry = True
+        pm = re.search(r"default_port\s*=\s*(\d+)", src)
+        if pm:
+            detected_port = int(pm.group(1))
+    if not html_files and not bat_files and not has_web_entry and child.name not in hub_meta:
+        return None
+    hm = hub_meta.get(child.name, {})
+    final_port = int(hm["port"]) if hm.get("port") else detected_port
+    rel_dir = f"tools/{child.name}"
+    tracked = tracked_by_id.get(child.name) or tracked_by_rel.get(rel_dir)
+    vinfo = (tracked or {}).get("version_info") or {}
+    return {
+        "id": child.name,
+        "name": str(hm.get("name") or (tracked or {}).get("name") or child.name.replace("_", " ").title()),
+        "tag": str(hm.get("tag") or "Tool"),
+        "desc": str(hm.get("desc") or ""),
+        "port": final_port,
+        "rel_dir": rel_dir,
+        "abs_dir": str(child),
+        "py_files": py_files,
+        "html_files": html_files,
+        "bat_files": bat_files,
+        "uses_azu_base": uses_base,
+        "in_hub_config": child.name in hub_meta,
+        "is_tracked": bool(tracked),
+        "version": str(vinfo.get("version") or ""),
+        "version_status": str(vinfo.get("status") or ("untracked" if not tracked else "unknown")),
+    }
+
+
 def list_project_tools(target_dir: Path | str, *, wf_root: Path = WF_ROOT) -> dict:
     """Scan existing tools under target/tools/, their versions, ports, backups, and base update status."""
     target = _resolve_target_dir(target_dir)
@@ -970,51 +1021,12 @@ def list_project_tools(target_dir: Path | str, *, wf_root: Path = WF_ROOT) -> di
         for child in sorted(tools_dir.iterdir(), key=lambda p: p.name.lower()):
             if not child.is_dir() or child.name.startswith(".") or child.name in skip_dirs:
                 continue
-            py_files = sorted(p.name for p in child.glob("*.py") if p.name != "__init__.py")
-            html_files = sorted(p.name for p in child.glob("*.html"))
-            bat_files = sorted(p.name for p in child.glob("*.bat"))
-            if not py_files and not html_files:
+            item = _inspect_single_tool_dir(child, hub_meta, tracked_by_id, tracked_by_rel)
+            if item is None:
                 continue
-            uses_base = False
-            has_web_entry = False
-            detected_port: int | None = None
-            for pf in py_files:
-                src = (child / pf).read_text(encoding="utf-8", errors="ignore")
-                if "_azu_base" in src or "serve_tool(" in src:
-                    uses_base = True
-                    has_web_entry = True
-                elif any(k in src for k in ("HTTPServer", "ThreadingHTTPServer", "web_server")):
-                    has_web_entry = True
-                pm = re.search(r"default_port\s*=\s*(\d+)", src)
-                if pm:
-                    detected_port = int(pm.group(1))
-            # Skip pure helper library directories (no HTML, no .bat, no web server, not in hub_config)
-            if not html_files and not bat_files and not has_web_entry and child.name not in hub_meta:
-                continue
-            hm = hub_meta.get(child.name, {})
-            final_port = int(hm["port"]) if hm.get("port") else detected_port
-            if final_port:
-                used_ports_set.add(final_port)
-            rel_dir = f"tools/{child.name}"
-            tracked = tracked_by_id.get(child.name) or tracked_by_rel.get(rel_dir)
-            vinfo = (tracked or {}).get("version_info") or {}
-            items.append({
-                "id": child.name,
-                "name": str(hm.get("name") or (tracked or {}).get("name") or child.name.replace("_", " ").title()),
-                "tag": str(hm.get("tag") or "Tool"),
-                "desc": str(hm.get("desc") or ""),
-                "port": final_port,
-                "rel_dir": rel_dir,
-                "abs_dir": str(child),
-                "py_files": py_files,
-                "html_files": html_files,
-                "bat_files": bat_files,
-                "uses_azu_base": uses_base,
-                "in_hub_config": child.name in hub_meta,
-                "is_tracked": bool(tracked),
-                "version": str(vinfo.get("version") or ""),
-                "version_status": str(vinfo.get("status") or ("untracked" if not tracked else "unknown")),
-            })
+            if item["port"]:
+                used_ports_set.add(item["port"])
+            items.append(item)
 
     next_port = 8780
     while next_port in used_ports_set:
@@ -1208,7 +1220,9 @@ if not exist "%AZU_WF_DIR%\tools\project_hub.py" (
 )
 
 set "AZU_PY="
-if exist "%PROJECT_ROOT%\tools\.azu_python" (
+if exist "%PROJECT_ROOT%\.azuworkflows\.azu_python" (
+    set /p AZU_PY=<"%PROJECT_ROOT%\.azuworkflows\.azu_python"
+) else if exist "%PROJECT_ROOT%\tools\.azu_python" (
     set /p AZU_PY=<"%PROJECT_ROOT%\tools\.azu_python"
 )
 if defined AZU_PY (

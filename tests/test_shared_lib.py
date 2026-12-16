@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from tools.tool_runtime import read_html_bundle as _read_html_bundle
 from unittest import mock
 from urllib.request import Request, urlopen
 import zipfile
@@ -267,7 +268,7 @@ class TestSharedLibEngine(unittest.TestCase):
             self.assertIn("mask_markdown_code", (vendor_repo / "tools/_azu_base/markdown_code.py").read_text(encoding="utf-8"))
 
     def test_shared_lib_html_conventions_and_ui_contracts(self):
-        html = (TOOLS / "shared_lib.html").read_text(encoding="utf-8")
+        html = _read_html_bundle(TOOLS / "shared_lib.html")
         self.assertNotRegex(html, re.compile(r"<svg\b", re.IGNORECASE))
         self.assertIsNone(re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]").search(html))
         allowed = {
@@ -284,7 +285,7 @@ class TestSharedLibEngine(unittest.TestCase):
         self.assertIn("azuBindBrowseFolder($('btnBrowseDir'), $('targetDir'), inspectProject)", html)
         self.assertNotIn("btnPreviewAll", html)
         self.assertIn("azu:langchange", html)
-        hub_html = (TOOLS / "hub.html").read_text(encoding="utf-8")
+        hub_html = _read_html_bundle((TOOLS / "hub.html"))
         self.assertIn("st.has_shared_lib === true", hub_html)
 
         # 0-CJK check across all pure code/config files in azu-workflows
@@ -329,7 +330,7 @@ class TestSharedLibEngine(unittest.TestCase):
         for cat in shared_lib.CATEGORIES:
             self.assertIn(cat["label"], en_keys, f"Missing category i18n: {cat['id']}")
         # Every t('...') key in shared_lib.html script must exist in shared_lib_messages
-        script_part = html.split("<script>", 1)[1]
+        script_part = "\n".join(re.findall(r"<script\b[^>]*>(.*?)</script>", html, re.S))
         for lit in re.findall(r"\bt\('([^'\\]+)'", script_part):
             self.assertIn(lit, en_keys, f"Missing t() i18n key: {lit!r}")
         # Template ordering: specific templates must precede generic '{0} file(s)'
@@ -482,6 +483,72 @@ class TestSharedLibEngine(unittest.TestCase):
         self.assertTrue(out.get("ok"), out)
         self.assertEqual(out.get("latest"), "U0.0.4")
         mocked.assert_called_once()
+
+
+    def test_azuworkflows_dir_resolution_across_hub_shared_lib_and_versions(self):
+        from tools import hub_server, tool_runtime
+        from scripts.version_log_studio import version_engine
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp)
+            azu = proj / ".azuworkflows"
+            azu.mkdir()
+            (azu / "hub_config.json").write_text('{"brand": "AZU TEST", "tools": []}\n', encoding="utf-8")
+            (azu / ".azu_versions.json").write_text('{"project": "test", "items": []}\n', encoding="utf-8")
+            (azu / ".azu_lib_manifest.json").write_text('{"schema": 2, "mode": "bridge", "packs": ["core"], "files": {}}\n', encoding="utf-8")
+
+            self.assertEqual(hub_server.resolve_target_hub_config(proj), azu / "hub_config.json")
+            self.assertEqual(hub_server.resolve_target_hub_config(proj, for_write=True), azu / "hub_config.json")
+            self.assertEqual(tool_runtime.resolve_azu_write_path(proj, ".azu_python"), azu / ".azu_python")
+
+            manifest, m_rel = shared_lib.read_project_manifest(proj)
+            self.assertEqual(m_rel, ".azuworkflows/.azu_lib_manifest.json")
+            self.assertEqual(manifest["mode"], "bridge")
+
+            eng = version_engine.VersionLogEngine(proj)
+            self.assertEqual(eng.legacy_config_paths[0], azu / ".azu_versions.json")
+            self.assertEqual(eng.load_config().get("project"), "test")
+
+    def test_start_hub_subproc_tool_supports_script_path(self):
+        from tools import hub_server
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp)
+            azu = proj / ".azuworkflows"
+            azu.mkdir()
+            dummy_script = azu / "dummy_srv.py"
+            dummy_script.write_text(
+                "import argparse\n"
+                "from http.server import BaseHTTPRequestHandler, HTTPServer\n"
+                "ap = argparse.ArgumentParser()\n"
+                "ap.add_argument('--port', type=int, default=0)\n"
+                "ap.add_argument('--no-open', action='store_true')\n"
+                "args = ap.parse_args()\n"
+                "class H(BaseHTTPRequestHandler):\n"
+                "    def do_GET(self):\n"
+                "        self.send_response(200); self.end_headers(); self.wfile.write(b'ok')\n"
+                "    def log_message(self, *a): pass\n"
+                "HTTPServer(('127.0.0.1', args.port), H).serve_forever()\n",
+                encoding="utf-8",
+            )
+            (azu / "hub_config.json").write_text(
+                json.dumps({
+                    "brand": "AZU TEST",
+                    "tools": [{
+                        "id": "dummy_preview",
+                        "name": "Dummy Preview",
+                        "mode": "subprocess",
+                        "script": ".azuworkflows/dummy_srv.py",
+                        "port": 0,
+                        "paths": [".azuworkflows/dummy_srv.py"],
+                    }],
+                }),
+                encoding="utf-8",
+            )
+            try:
+                res = hub_server.start_hub_subproc_tool("dummy_preview", root_dir=proj)
+                self.assertTrue(res.get("ok"), res)
+                self.assertTrue(str(res.get("url", "")).startswith("http://127.0.0.1:"))
+            finally:
+                hub_server.stop_all_hub_subprocs()
 
 
 if __name__ == "__main__":

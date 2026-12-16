@@ -210,24 +210,16 @@ def _match_forbidden_patterns(rel: str, name: str, patterns: tuple[str, ...]) ->
     return [pat for pat in patterns if _match_glob(rel, name, pat, case_sensitive=False, match_basename=True)]
 
 
-def _git_tracked_files(root: Path) -> list[str] | None:
-    """Return sorted repo-relative POSIX paths from `git ls-files -z`, or None if not in Git."""
+def _run_git_null_paths(root: Path, git_args: list[str]) -> list[str] | None:
+    """Run a NUL-delimited Git file-listing command in a Git work tree, or return None."""
     try:
         chk = subprocess.run(
             ["git", "-C", str(root), "rev-parse", "--is-inside-work-tree"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=5,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
         )
         if chk.returncode != 0 or chk.stdout.strip().lower() != "true":
             return None
-        res = subprocess.run(
-            ["git", "-C", str(root), "ls-files", "-z"],
-            capture_output=True,
-            timeout=15,
-        )
+        res = subprocess.run(["git", "-C", str(root), *git_args], capture_output=True, timeout=15)
         if res.returncode != 0:
             return None
         items = [
@@ -240,6 +232,15 @@ def _git_tracked_files(root: Path) -> list[str] | None:
     except (OSError, subprocess.SubprocessError):
         return None
 
+
+def _git_tracked_files(root: Path) -> list[str] | None:
+    """Return sorted repo-relative POSIX paths tracked by Git, or None if not in a Git work tree."""
+    return _run_git_null_paths(root, ["ls-files", "-z"])
+
+
+def _git_staged_files(root: Path) -> list[str] | None:
+    """Return sorted repo-relative POSIX paths currently staged in Git index, or None if not in Git."""
+    return _run_git_null_paths(root, ["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"])
 
 def _fs_files(root: Path) -> list[str]:
     """Walk root on disk while intentionally keeping backup/cache dirs visible for auditing."""
@@ -324,7 +325,7 @@ def load_repo_config(target_dir: str | Path) -> dict:
 
 def _normalize_mode(raw_mode: object) -> str:
     mode = str(raw_mode or "auto").strip().lower()
-    return mode if mode in ("auto", "git", "fs") else "auto"
+    return mode if mode in ("auto", "git", "fs", "staged") else "auto"
 
 
 def _parse_max_file_mb(raw_val: object, *, default: float = DEFAULT_MAX_FILE_MB) -> float:
@@ -520,6 +521,8 @@ def apply_gitignore_update(
 
 
 def _collect_scan_files(root: Path, eff_mode: str) -> tuple[str, list[str] | None]:
+    if eff_mode == "staged":
+        return "staged", _git_staged_files(root)
     if eff_mode == "git":
         return "git", _git_tracked_files(root)
     if eff_mode == "fs":
@@ -598,6 +601,7 @@ def scan_repository(
     check_secrets: bool | None = None,
     ignore_globs: list[str] | tuple[str, ...] | str = (),
     use_config: bool = True,
+    only_paths: list[str] | tuple[str, ...] | None = None,
 ) -> dict:
     """Inspect tracked (or filesystem) files for backups, local state, secrets, forbidden patterns, and large files."""
     root = Path(target_dir).expanduser().resolve()
@@ -614,8 +618,16 @@ def scan_repository(
             repo_cfg = loaded_cfg.get("config") or {}
             config_used = True
 
-    eff_mode = mode if mode in ("git", "fs") else str(repo_cfg.get("mode") or "auto")
-    used_mode, rels = _collect_scan_files(root, eff_mode)
+    eff_mode = mode if mode in ("git", "fs", "staged") else str(repo_cfg.get("mode") or "auto")
+    if only_paths is not None:
+        used_mode = "selected"
+        rels = sorted({
+            _strip_leading_dot_slash(str(x).strip().replace("\\", "/"))
+            for x in only_paths
+            if str(x).strip()
+        })
+    else:
+        used_mode, rels = _collect_scan_files(root, eff_mode)
     if rels is None:
         return {"ok": False, "error": f"Not a Git work tree: {root}"}
 
@@ -807,6 +819,117 @@ def preview_repo_file(
     }
 
 
+_HOOK_MARKER = "# azu-workflows-pre-commit"
+_HOOK_DIR_NAME = ".githooks"
+
+
+def _render_precommit_hook(wf_root: Path) -> str:
+    wf_posix = wf_root.resolve().as_posix()
+    return (
+        "#!/usr/bin/env sh\n"
+        f"{_HOOK_MARKER}\n"
+        "set -e\n"
+        f'WF_DIR="${{AZU_WORKFLOWS_DIR:-{wf_posix}}}"\n'
+        'if [ ! -f "$WF_DIR/tools/repo_guard.py" ]; then\n'
+        '  echo "[azu-pre-commit] AzuWorkflows not found at $WF_DIR; skipping."\n'
+        "  exit 0\n"
+        "fi\n"
+        "PY_BIN=python3\n"
+        "command -v python3 >/dev/null 2>&1 || PY_BIN=python\n"
+        '"$PY_BIN" "$WF_DIR/tools/repo_guard.py" . --staged\n'
+        'if [ "${AZU_PRECOMMIT_TEXT_INSPECT:-0}" = "1" ] && [ -f "$WF_DIR/tools/text_inspector.py" ]; then\n'
+        '  "$PY_BIN" "$WF_DIR/tools/text_inspector.py" .\n'
+        "fi\n"
+    )
+
+
+def get_precommit_hook_status(target_dir: str | Path) -> dict:
+    """Inspect whether target_dir is a Git repo with an AzuWorkflows-managed pre-commit hook."""
+    root = Path(target_dir).expanduser().resolve()
+    if not root.is_dir():
+        return {"ok": False, "in_git": False, "installed": False, "error": f"Directory not found: {root}"}
+    chk = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--is-inside-work-tree"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
+    )
+    if chk.returncode != 0 or chk.stdout.strip().lower() != "true":
+        return {"ok": True, "in_git": False, "installed": False, "hooks_path": "", "hook_file": ""}
+    hp_res = subprocess.run(
+        ["git", "-C", str(root), "config", "--local", "--get", "core.hooksPath"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
+    )
+    hooks_path = hp_res.stdout.strip() if hp_res.returncode == 0 else ""
+    hook_file = root / _HOOK_DIR_NAME / "pre-commit"
+    managed = False
+    if hook_file.is_file():
+        try:
+            managed = _HOOK_MARKER in hook_file.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            managed = False
+    installed = managed and hooks_path.rstrip("/") == _HOOK_DIR_NAME
+    return {
+        "ok": True,
+        "in_git": True,
+        "installed": installed,
+        "managed_file_exists": managed,
+        "hooks_path": hooks_path,
+        "hook_file": f"{_HOOK_DIR_NAME}/pre-commit",
+    }
+
+
+def install_precommit_hook(target_dir: str | Path, *, wf_root: Path = WF_ROOT) -> dict:
+    """Install .githooks/pre-commit and set local git core.hooksPath."""
+    st = get_precommit_hook_status(target_dir)
+    if not st.get("ok"):
+        return st
+    if not st.get("in_git"):
+        return {"ok": False, "error": "Target directory is not a Git repository."}
+    root = Path(target_dir).expanduser().resolve()
+    hook_dir = root / _HOOK_DIR_NAME
+    hook_file = hook_dir / "pre-commit"
+    if hook_file.is_file() and not st.get("managed_file_exists"):
+        return {"ok": False, "error": f"Existing custom {hook_file.relative_to(root).as_posix()} is not managed by AzuWorkflows."}
+    hook_dir.mkdir(parents=True, exist_ok=True)
+    hook_file.write_bytes(_render_precommit_hook(wf_root).encode("utf-8"))
+    try:
+        os.chmod(hook_file, 0o755)
+    except OSError:
+        pass
+    cfg_res = subprocess.run(
+        ["git", "-C", str(root), "config", "--local", "core.hooksPath", _HOOK_DIR_NAME],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
+    )
+    if cfg_res.returncode != 0:
+        return {"ok": False, "error": cfg_res.stderr.strip() or "Failed to set git core.hooksPath"}
+    return {**get_precommit_hook_status(root), "ok": True, "action": "installed"}
+
+
+def uninstall_precommit_hook(target_dir: str | Path) -> dict:
+    """Remove AzuWorkflows-managed .githooks/pre-commit and unset core.hooksPath when matching."""
+    st = get_precommit_hook_status(target_dir)
+    if not st.get("ok"):
+        return st
+    if not st.get("in_git"):
+        return {"ok": False, "error": "Target directory is not a Git repository."}
+    root = Path(target_dir).expanduser().resolve()
+    hook_file = root / _HOOK_DIR_NAME / "pre-commit"
+    if hook_file.is_file():
+        if not st.get("managed_file_exists"):
+            return {"ok": False, "error": "Existing pre-commit hook is not managed by AzuWorkflows."}
+        hook_file.unlink()
+        try:
+            if not any((root / _HOOK_DIR_NAME).iterdir()):
+                (root / _HOOK_DIR_NAME).rmdir()
+        except OSError:
+            pass
+    if st.get("hooks_path", "").rstrip("/") == _HOOK_DIR_NAME:
+        subprocess.run(
+            ["git", "-C", str(root), "config", "--local", "--unset", "core.hooksPath"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
+        )
+    return {**get_precommit_hook_status(root), "ok": True, "action": "uninstalled"}
+
+
 def handle_guard_post(sub_path: str, body: dict) -> dict | None:
     """Handle /api/repo-guard/* POST requests for Hub and standalone GUI mode."""
     if sub_path == "/api/repo-guard/scan":
@@ -853,7 +976,48 @@ def handle_guard_post(sub_path: str, body: dict) -> dict | None:
         tr = _import_tool_module("tool_runtime")
         opened = bool(tr and tr.reveal_path_in_os(full))
         return {"ok": opened, "path": str(full), "error": "" if opened else "Failed to reveal file in OS explorer"}
+    if sub_path == "/api/repo-guard/hook-status":
+        return get_precommit_hook_status(body.get("target_dir") or str(WF_ROOT))
+    if sub_path == "/api/repo-guard/install-hook":
+        return install_precommit_hook(body.get("target_dir") or str(WF_ROOT))
+    if sub_path == "/api/repo-guard/uninstall-hook":
+        return uninstall_precommit_hook(body.get("target_dir") or str(WF_ROOT))
     return None
+
+
+def _run_guard_gui(args) -> int:
+    """Launch Repository Guard local web GUI."""
+    tool_runtime = _import_tool_module("tool_runtime")
+    if tool_runtime is None:
+        raise RuntimeError("tool_runtime.py is required for --gui mode.")
+    default_root = str(args.root.expanduser().resolve())
+
+    def _on_get(path, _qs):
+        if path == "/api/repo-guard/default-root":
+            return (200, {
+                "ok": True,
+                "target_dir": default_root,
+                "defaults": list(DEFAULT_FORBID_PATTERNS),
+                "presets": list(PRESET_FORBID_PATTERNS),
+                "default_max_file_mb": DEFAULT_MAX_FILE_MB,
+            })
+        return None
+
+    def _on_post(path, body):
+        res = handle_guard_post(path, body)
+        return (200, res) if res is not None else None
+
+    return tool_runtime.serve_tool(
+        TOOLS_DIR / "repo_guard.html",
+        root_dir=WF_ROOT,
+        title="Repository Guard",
+        default_port=args.port,
+        argv=["--no-open"] if args.no_open else [],
+        on_get=_on_get,
+        on_post=_on_post,
+        guide_path=TOOLS_DIR / "guides" / "repo_guard.md",
+        version_targets={"tool": ["tools/repo_guard.py", "tools/repo_guard.html"]},
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -861,7 +1025,10 @@ def main(argv: list[str] | None = None) -> int:
         description="Lightweight CI & GUI guard for backups, local state, secrets, custom forbidden filenames, and large files."
     )
     parser.add_argument("target", nargs="?", default=".", help="Repository directory to scan (default: .)")
-    parser.add_argument("--mode", choices=("auto", "git", "fs"), default="auto", help="File discovery mode")
+    parser.add_argument("--mode", choices=("auto", "git", "fs", "staged"), default="auto", help="File discovery mode")
+    parser.add_argument("--staged", action="store_true", help="Scan only Git staged files (alias for --mode staged)")
+    parser.add_argument("--install-hook", action="store_true", help="Install AzuWorkflows pre-commit hook into target Git repo")
+    parser.add_argument("--uninstall-hook", action="store_true", help="Remove AzuWorkflows pre-commit hook from target Git repo")
     parser.add_argument(
         "--max-file-mb",
         type=float,
@@ -892,40 +1059,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=8789, help="Port to bind in GUI mode")
     parser.add_argument("--no-open", action="store_true", help="Do not open browser automatically in GUI mode")
     args = parser.parse_args(argv)
+    if args.install_hook:
+        res = install_precommit_hook(args.target)
+        print(json.dumps(res, ensure_ascii=False) if args.json else (f"[OK] Installed {res.get('hook_file')}" if res.get("ok") else f"[ERROR] {res.get('error')}"))
+        return 0 if res.get("ok") else 1
+    if args.uninstall_hook:
+        res = uninstall_precommit_hook(args.target)
+        print(json.dumps(res, ensure_ascii=False) if args.json else ("[OK] Uninstalled pre-commit hook" if res.get("ok") else f"[ERROR] {res.get('error')}"))
+        return 0 if res.get("ok") else 1
+    if args.staged:
+        args.mode = "staged"
 
     if args.gui:
-        tool_runtime = _import_tool_module("tool_runtime")
-        if tool_runtime is None:
-            raise RuntimeError("tool_runtime.py is required for --gui mode.")
-
-        default_root = str(args.root.expanduser().resolve())
-
-        def _on_get(path, _qs):
-            if path == "/api/repo-guard/default-root":
-                return (200, {
-                    "ok": True,
-                    "target_dir": default_root,
-                    "defaults": list(DEFAULT_FORBID_PATTERNS),
-                    "presets": list(PRESET_FORBID_PATTERNS),
-                    "default_max_file_mb": DEFAULT_MAX_FILE_MB,
-                })
-            return None
-
-        def _on_post(path, body):
-            res = handle_guard_post(path, body)
-            return (200, res) if res is not None else None
-
-        return tool_runtime.serve_tool(
-            TOOLS_DIR / "repo_guard.html",
-            root_dir=WF_ROOT,
-            title="Repository Guard",
-            default_port=args.port,
-            argv=["--no-open"] if args.no_open else [],
-            on_get=_on_get,
-            on_post=_on_post,
-            guide_path=TOOLS_DIR / "guides" / "repo_guard.md",
-            version_targets={"tool": ["tools/repo_guard.py", "tools/repo_guard.html"]},
-        )
+        return _run_guard_gui(args)
 
     res = scan_repository(
         args.target,

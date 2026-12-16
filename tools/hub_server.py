@@ -171,8 +171,18 @@ def stop_all_hub_subprocs() -> None:
             if proc is not None and proc.poll() is None:
                 try:
                     proc.terminate()
-                except OSError:
-                    pass
+                    proc.wait(timeout=2)
+                except (OSError, subprocess.TimeoutExpired):
+                    try:
+                        proc.kill()
+                        proc.wait(timeout=1)
+                    except (OSError, subprocess.TimeoutExpired):
+                        pass
+                if proc.stdout:
+                    try:
+                        proc.stdout.close()
+                    except OSError:
+                        pass
         _HUB_SUBPROCS.clear()
 
 
@@ -180,9 +190,9 @@ atexit.register(stop_all_hub_subprocs)
 
 
 def start_hub_subproc_tool(tool_id: str, *, root_dir: Path = ROOT_DIR, config_path: Path | None = None) -> dict:
-    cfg = load_hub_config(config_path or (Path(root_dir) / 'tools' / 'hub_config.json' if Path(root_dir).resolve() != ROOT_DIR.resolve() else HUB_CONFIG_PATH))
+    cfg = load_hub_config(resolve_target_hub_config(root_dir, config_path))
     tdef = next((t for t in (cfg.get("tools") or []) if t.get("id") == tool_id), None)
-    if not tdef or tdef.get("mode") != "subprocess" or not tdef.get("module"):
+    if not tdef or tdef.get("mode") != "subprocess" or not (tdef.get("module") or tdef.get("script")):
         raise ValueError(f"Tool '{tool_id}' is not a subprocess tool.")
     with _HUB_LOCK:
         cur = _HUB_SUBPROCS.get(tool_id)
@@ -194,7 +204,18 @@ def start_hub_subproc_tool(tool_id: str, *, root_dir: Path = ROOT_DIR, config_pa
     env["AZU_HUB_MANAGED"] = "1"
     env.update({"PYTHONUTF8": "1", "AZUSTOCK_NO_BROWSER": "1", "PYTHONUNBUFFERED": "1"})
     py_exe = get_project_python_override(Path(root_dir)) or sys.executable
-    cmd = [py_exe, "-u", "-m", str(tdef["module"]), *(tdef.get("base_args") or []), "--port", str(port), "--no-open"]
+    if tdef.get("script"):
+        root_resolved = Path(root_dir).resolve()
+        script_path = (root_resolved / str(tdef["script"])).resolve()
+        try:
+            script_path.relative_to(root_resolved)
+        except ValueError as exc:
+            raise ValueError(f"Tool '{tool_id}' script escapes project root: {tdef['script']}") from exc
+        if not script_path.is_file():
+            raise ValueError(f"Tool '{tool_id}' script not found: {tdef['script']}")
+        cmd = [py_exe, "-u", str(script_path), *(tdef.get("base_args") or []), "--port", str(port), "--no-open"]
+    else:
+        cmd = [py_exe, "-u", "-m", str(tdef["module"]), *(tdef.get("base_args") or []), "--port", str(port), "--no-open"]
     proc = subprocess.Popen(
         cmd, cwd=str(root_dir), env=env,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -370,11 +391,23 @@ def install_python_packages(packages: list[str]) -> dict:
 _PIP_INSTALLS: dict[str, dict] = {}
 
 
+def resolve_target_hub_config(root_dir: Path | str, config_path: Path | None = None, *, for_write: bool = False) -> Path:
+    """Resolve hub_config.json path, preferring .azuworkflows/hub_config.json for external projects."""
+    if config_path is not None:
+        return Path(config_path)
+    root = Path(root_dir).resolve()
+    if root == ROOT_DIR.resolve():
+        return HUB_CONFIG_PATH
+    if for_write:
+        return tool_runtime.resolve_azu_write_path(root, "hub_config.json", wf_root=ROOT_DIR)
+    return tool_runtime.resolve_azu_file(root, "hub_config.json")
+
+
 def get_project_python_override(root_dir: Path | None) -> str:
     """Read optional per-project Python interpreter path from tools/.azu_python."""
     if root_dir is None:
         return ""
-    p = Path(root_dir) / "tools" / ".azu_python"
+    p = tool_runtime.resolve_azu_file(root_dir, ".azu_python")
     if not p.is_file():
         return ""
     try:
@@ -404,10 +437,11 @@ def set_project_python_override(root_dir: Path, python_exe: str) -> dict:
     if probe.returncode != 0:
         raise ValueError(f"Not a valid Python executable: {exe}")
     ver = (probe.stdout or "").strip()
-    target = Path(root_dir) / "tools" / ".azu_python"
+    target = tool_runtime.resolve_azu_write_path(root_dir, ".azu_python", wf_root=ROOT_DIR)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(exe + "\n", encoding="utf-8")
-    return {"ok": True, "python_executable": exe, "python_version": ver, "saved_to": "tools/.azu_python"}
+    saved_rel = target.relative_to(Path(root_dir).resolve()).as_posix()
+    return {"ok": True, "python_executable": exe, "python_version": ver, "saved_to": saved_rel}
 
 
 _PY_PROBE_CACHE: dict[tuple, tuple[float, dict | list | None]] = {}
@@ -702,9 +736,49 @@ def extract_safe_task_env(body: dict | None) -> dict[str, str] | None:
     return extra_env or None
 
 
+BUILTIN_HUB_TASKS: tuple[dict, ...] = (
+    {
+        "id": "clean_pycache",
+        "num": "",
+        "name": "Clean Python Cache (__pycache__)",
+        "desc": "Remove __pycache__ directories and .pyc/.pyo files (skips .git, .venv, node_modules, and .azu-backups).",
+        "cmd": [
+            "{azu_workflows}/scripts/clean_pycache.py",
+            ".",
+        ],
+        "option_select": {
+            "param": "clean_mode",
+            "env": "AZU_CLEAN_PYCACHE_MODE",
+            "default": "clean",
+            "label": "Mode",
+            "title": "Select Python cache cleanup mode",
+            "options": [
+                {"value": "clean", "label": "Clean (__pycache__)"},
+                {"value": "dry_run", "label": "Dry Run (Preview)"},
+                {"value": "deep", "label": "Deep (+ .pytest_cache)"},
+            ],
+        },
+    },
+)
+
+
+def merge_builtin_hub_tasks(tasks: list[dict] | None) -> list[dict]:
+    """Append built-in maintenance tasks (such as clean_pycache) unless already declared by the project."""
+    merged = [dict(t) for t in (tasks or []) if isinstance(t, dict)]
+    existing_ids = {str(t.get("id") or "").strip() for t in merged}
+    for spec in BUILTIN_HUB_TASKS:
+        if spec["id"] not in existing_ids and (ROOT_DIR / "scripts" / "clean_pycache.py").is_file():
+            merged.append(dict(spec))
+    return merged
+
+
+def _find_hub_task(cfg: dict, task_id: str) -> dict | None:
+    return next((t for t in merge_builtin_hub_tasks(cfg.get("tasks")) if t.get("id") == task_id), None)
+
+
 def start_hub_task(task_id: str, *, root_dir: Path = ROOT_DIR, extra_env: dict[str, str] | None = None, config_path: Path | None = None) -> dict:
-    cfg = load_hub_config(config_path or (Path(root_dir) / 'tools' / 'hub_config.json' if Path(root_dir).resolve() != ROOT_DIR.resolve() else HUB_CONFIG_PATH))
-    task_def = next((t for t in cfg.get("tasks") or [] if t.get("id") == task_id), None)
+    cfg = load_hub_config(resolve_target_hub_config(root_dir, config_path))
+    task_def = _find_hub_task(cfg, task_id)
     if not task_def:
         raise ValueError(f"Unknown task: {task_id}")
     with _HUB_LOCK:
@@ -763,7 +837,7 @@ def start_hub_task(task_id: str, *, root_dir: Path = ROOT_DIR, extra_env: dict[s
 
 def stop_hub_task(task_id: str, *, config_path: Path | None = None) -> dict:
     cfg = load_hub_config(config_path or HUB_CONFIG_PATH)
-    task_def = next((t for t in cfg.get("tasks") or [] if t.get("id") == task_id), None)
+    task_def = _find_hub_task(cfg, task_id)
     if not task_def:
         raise ValueError(f"Unknown task: {task_id}")
     with _HUB_LOCK:
@@ -780,7 +854,7 @@ def stop_hub_task(task_id: str, *, config_path: Path | None = None) -> dict:
 
 def clear_hub_task(task_id: str, *, config_path: Path | None = None) -> dict:
     cfg = load_hub_config(config_path or HUB_CONFIG_PATH)
-    task_def = next((t for t in cfg.get("tasks") or [] if t.get("id") == task_id), None)
+    task_def = _find_hub_task(cfg, task_id)
     if not task_def:
         raise ValueError(f"Unknown task: {task_id}")
     with _HUB_LOCK:
@@ -852,6 +926,19 @@ def list_repo_backups(root_dir: Path) -> dict:
             continue
         for child in children:
             # Drill one level into init_workflow/<repo>/<ts> style grouping dirs when no files directly inside
+            if child.is_dir() and child.name == "git_discard":
+                for snap in sorted(child.iterdir(), reverse=True):
+                    fc, sz, mt = _entry_stats(snap)
+                    items.append({
+                        "rel_path": snap.relative_to(root).as_posix(),
+                        "root": broot_rel,
+                        "kind": "dir" if snap.is_dir() else "file",
+                        "files": fc,
+                        "size": sz,
+                        "modified": datetime.fromtimestamp(mt).strftime("%Y-%m-%d %H:%M:%S"),
+                        "_mt": mt,
+                    })
+                continue
             if child.is_dir() and child.name == "init_workflow":
                 for sub_repo in sorted(child.iterdir()):
                     if sub_repo.is_dir():
@@ -1078,26 +1165,31 @@ def check_github_latest_release(
             "error": str(exc),
         }
 
+    result = _format_github_release_result(data, slug, cur, releases_url)
+    with _HUB_LOCK:
+        _UPDATE_CHECK_CACHE[cache_key] = (now, result)
+    return result
+
+
+def _format_github_release_result(data: dict, slug: str, cur: str, releases_url: str) -> dict:
+    """Normalize a GitHub releases/latest JSON payload into Hub update-check format."""
     latest_tag = str(data.get("tag_name") or "").strip()
     html_url = str(data.get("html_url") or releases_url).strip()
     if not html_url.startswith("https://"):
         html_url = releases_url
     raw_assets = data.get("assets") if isinstance(data.get("assets"), list) else []
-    assets: list[dict] = []
-    for a in raw_assets[:12]:
-        if not isinstance(a, dict):
-            continue
-        dl = str(a.get("browser_download_url") or "").strip()
-        if not dl.startswith("https://"):
-            continue
-        assets.append({
+    assets = [
+        {
             "name": str(a.get("name") or "").strip(),
             "size": int(a.get("size") or 0),
-            "download_url": dl,
-        })
+            "download_url": str(a.get("browser_download_url") or "").strip(),
+        }
+        for a in raw_assets[:12]
+        if isinstance(a, dict) and str(a.get("browser_download_url") or "").strip().startswith("https://")
+    ]
     status = compare_release_versions(cur, latest_tag)
     body_text = str(data.get("body") or "").strip()
-    result = {
+    return {
         "ok": True,
         "status": status,
         "update_available": status == "update_available",
@@ -1113,9 +1205,35 @@ def check_github_latest_release(
         "body_excerpt": body_text[:480] + ("…" if len(body_text) > 480 else ""),
         "cached": False,
     }
-    with _HUB_LOCK:
-        _UPDATE_CHECK_CACHE[cache_key] = (now, result)
-    return result
+def prune_old_backups(root_dir: Path, *, older_than_days: int = 30, use_trash: bool = True) -> dict:
+    """Remove discovered backup snapshots whose mtime is older than older_than_days."""
+    from datetime import datetime
+    days = max(1, int(older_than_days or 30))
+    cutoff = time.time() - (days * 86400)
+    listed = list_repo_backups(root_dir)
+    stale: list[str] = []
+    for it in listed.get("items") or []:
+        try:
+            dt = datetime.strptime(it["modified"], "%Y-%m-%d %H:%M:%S")
+            if dt.timestamp() < cutoff:
+                stale.append(it["rel_path"])
+        except (ValueError, KeyError):
+            continue
+    if not stale:
+        return {
+            "ok": True,
+            "count": 0,
+            "freed_bytes": 0,
+            "older_than_days": days,
+            "remaining": listed.get("items") or [],
+            "total_size": listed.get("total_size", 0),
+            "can_trash": listed.get("can_trash", False),
+        }
+    res = delete_repo_backups(root_dir, stale, use_trash=use_trash)
+    res["older_than_days"] = days
+    return res
+
+
 def check_repo_update(repo_root: Path, *, force: bool = False, timeout: float = 6.0) -> dict:
     """Resolve repo GitHub slug & local base version, then query releases/latest."""
     slug = tool_runtime.detect_github_slug(repo_root, fallback_name="")
@@ -1262,6 +1380,120 @@ def _scan_draft_logs(repo_root: Path) -> list[str]:
     return drafts
 
 
+def _probe_repo_git_summary(repo_path: Path | None) -> dict:
+    """Return lightweight Git branch, ahead/behind, dirty, and stash counts for a repo."""
+    from tools import init_workflow
+
+    empty = {"in_git": False, "branch": "", "ahead": 0, "behind": 0, "dirty": 0, "stash": 0}
+    if not repo_path or not repo_path.is_dir():
+        return empty
+    try:
+        st = subprocess.run(
+            ["git", "-C", str(repo_path), "status", "--porcelain=v1", "-b"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=8,
+        )
+        if st.returncode != 0:
+            return empty
+        branch, dirty, ahead, behind = init_workflow._parse_git_status_porcelain_b(st.stdout)
+        stash_cnt = 0
+        sh = subprocess.run(
+            ["git", "-C", str(repo_path), "stash", "list"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
+        )
+        if sh.returncode == 0:
+            stash_cnt = sum(1 for ln in sh.stdout.splitlines() if ln.strip())
+        return {
+            "in_git": True,
+            "branch": branch,
+            "ahead": ahead,
+            "behind": behind,
+            "dirty": dirty,
+            "stash": stash_cnt,
+        }
+    except (OSError, subprocess.SubprocessError):
+        return empty
+
+
+def _run_on_managed_git_repos(worker, wf_root: Path = ROOT_DIR) -> list[dict]:
+    """Run a per-repo Git worker in parallel across all managed registry entries."""
+    from tools import init_workflow, tool_runtime
+
+    entries = init_workflow.load_registry()
+
+    def _run_one(entry: dict) -> dict:
+        tdir = str(entry.get("target_dir") or "").strip()
+        name = str(entry.get("repo_name") or (Path(tdir).name if tdir else ""))
+        p_dir = Path(tdir).resolve() if tdir else None
+        if not p_dir or not p_dir.is_dir():
+            return {"repo_name": name, "target_dir": tdir, "ok": False, "skipped": True, "reason": "Directory not found"}
+        g = _probe_repo_git_summary(p_dir)
+        if not g.get("in_git"):
+            return {"repo_name": name, "target_dir": tdir, "ok": False, "skipped": True, "reason": "Not a Git repo"}
+        try:
+            outcome = worker(p_dir, g)
+            return {"repo_name": name, "target_dir": tdir, **outcome}
+        except (OSError, subprocess.SubprocessError) as exc:
+            return {"repo_name": name, "target_dir": tdir, "ok": False, "skipped": False, "reason": str(exc)}
+
+    return tool_runtime.parallel_map(_run_one, entries, threshold=2, max_workers=6)
+
+
+def fetch_all_managed_repos(wf_root: Path = ROOT_DIR) -> dict:
+    """Run `git fetch --prune` in parallel across all existing managed Git repos."""
+    def _fetch(p_dir: Path, _g: dict) -> dict:
+        proc = subprocess.run(
+            ["git", "-C", str(p_dir), "fetch", "--prune"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=25,
+        )
+        return {
+            "ok": proc.returncode == 0,
+            "skipped": False,
+            "reason": "" if proc.returncode == 0 else (proc.stderr.strip() or "git fetch failed"),
+        }
+
+    results = _run_on_managed_git_repos(_fetch, wf_root)
+    fetched = sum(1 for r in results if r.get("ok") and not r.get("skipped"))
+    failed = sum(1 for r in results if not r.get("ok") and not r.get("skipped"))
+    return {
+        "ok": True,
+        "fetched": fetched,
+        "failed": failed,
+        "results": results,
+        "drift": build_multi_repo_drift_overview(wf_root),
+    }
+
+
+def pull_all_managed_repos(wf_root: Path = ROOT_DIR) -> dict:
+    """Safely run `git pull --ff-only` only on clean managed repos that are behind upstream."""
+    def _pull(p_dir: Path, g: dict) -> dict:
+        if g.get("dirty", 0) > 0:
+            return {"ok": False, "skipped": True, "reason": f"Working tree dirty ({g['dirty']})"}
+        if g.get("behind", 0) <= 0:
+            return {"ok": True, "skipped": True, "reason": "Already up to date"}
+        proc = subprocess.run(
+            ["git", "-C", str(p_dir), "pull", "--ff-only"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+        )
+        return {
+            "ok": proc.returncode == 0,
+            "skipped": False,
+            "reason": proc.stdout.strip() if proc.returncode == 0 else (proc.stderr.strip() or "git pull --ff-only failed"),
+        }
+
+    results = _run_on_managed_git_repos(_pull, wf_root)
+    pulled = sum(1 for r in results if r.get("ok") and not r.get("skipped"))
+    skipped = sum(1 for r in results if r.get("skipped"))
+    failed = sum(1 for r in results if not r.get("ok") and not r.get("skipped"))
+    return {
+        "ok": True,
+        "pulled": pulled,
+        "skipped": skipped,
+        "failed": failed,
+        "results": results,
+        "drift": build_multi_repo_drift_overview(wf_root),
+    }
+
+
 def build_multi_repo_drift_overview(wf_root: Path = ROOT_DIR) -> dict:
     """Aggregate workflow drift, shared-library drift, and draft logs across managed repos."""
     from concurrent.futures import ThreadPoolExecutor
@@ -1286,6 +1518,12 @@ def build_multi_repo_drift_overview(wf_root: Path = ROOT_DIR) -> dict:
 
     drafts_by_idx = tool_runtime.parallel_map(
         lambda e: _scan_draft_logs(Path(str(e.get('target_dir') or '')).resolve()) if e.get('target_dir') and Path(str(e.get('target_dir') or '')).is_dir() else [],
+        wf_entries,
+        threshold=2,
+        max_workers=8,
+    )
+    git_by_idx = tool_runtime.parallel_map(
+        lambda e: _probe_repo_git_summary(Path(str(e.get('target_dir') or '')).resolve() if e.get('target_dir') else None),
         wf_entries,
         threshold=2,
         max_workers=8,
@@ -1325,6 +1563,7 @@ def build_multi_repo_drift_overview(wf_root: Path = ROOT_DIR) -> dict:
             "lib_status": lib_status,
             "lib_changed": lib_changed,
             "draft_logs": drafts,
+            "git": git_by_idx[idx],
         })
 
     return {
@@ -1339,6 +1578,131 @@ def build_multi_repo_drift_overview(wf_root: Path = ROOT_DIR) -> dict:
     }
 
 
+
+def _probe_single_repo_health(repo_path: Path, display_name: str = "") -> dict:
+    """Inspect a single local repo's git branch/dirty/ahead/behind and version sync."""
+    rec = {
+        "name": display_name or repo_path.name,
+        "path": str(repo_path),
+        "exists": repo_path.is_dir(),
+        "in_git": False,
+        "branch": "-",
+        "dirty_count": 0,
+        "ahead": 0,
+        "behind": 0,
+        "tool_version": "",
+        "latest_log_version": "",
+        "version_synced": True,
+    }
+    if not repo_path.is_dir():
+        return rec
+    try:
+        proc = subprocess.run(
+            ["git", "status", "--porcelain=v1", "-b"],
+            cwd=str(repo_path),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=3,
+            check=False,
+        )
+        if proc.returncode == 0:
+            rec["in_git"] = True
+            lines = proc.stdout.splitlines()
+            if lines and lines[0].startswith("## "):
+                hdr = lines[0][3:]
+                branch = hdr.split("...")[0].strip()
+                if branch.startswith("No commits yet on "):
+                    branch = branch[len("No commits yet on "):]
+                rec["branch"] = branch or "-"
+                m_a = re.search(r"ahead\s+(\d+)", hdr)
+                m_b = re.search(r"behind\s+(\d+)", hdr)
+                rec["ahead"] = int(m_a.group(1)) if m_a else 0
+                rec["behind"] = int(m_b.group(1)) if m_b else 0
+            rec["dirty_count"] = sum(1 for ln in lines[1:] if ln.strip())
+    except (OSError, subprocess.SubprocessError, ValueError):
+        rec["in_git"] = False
+    tv_path = repo_path / "tools" / "tool_versions.json"
+    if tv_path.is_file():
+        try:
+            tv_data = json.loads(tv_path.read_text(encoding="utf-8"))
+            rec["tool_version"] = str(tv_data.get("site_version") or tv_data.get("release_tag") or "").strip()
+        except (OSError, ValueError):
+            rec["tool_version"] = rec.get("tool_version", "")
+    def _ver_sort_key(v: str):
+        return tuple(int(tok) if tok.isdigit() else tok.lower() for tok in re.split(r"(\d+)", str(v)))
+
+    for log_dir_name in ("version_logs", "logs", "changelogs"):
+        ld = repo_path / log_dir_name
+        if not ld.is_dir():
+            continue
+        found_vers: list[str] = []
+        # Support hierarchical logs/<series>/<ver>/detail.json (azu-workflows convention)
+        for det in ld.rglob("detail.json"):
+            rel_parts = det.relative_to(ld).parts
+            if any(part.startswith((".", "_")) for part in rel_parts[:-1]):
+                continue
+            ver_name = det.parent.name
+            if ver_name and not ver_name.startswith((".", "_")):
+                found_vers.append(ver_name)
+        if not found_vers:
+            found_vers = [
+                p.stem for p in ld.glob("*.json")
+                if not p.stem.startswith((".", "_")) and p.stem.lower() != "index"
+            ]
+        if found_vers:
+            rec["latest_log_version"] = max(found_vers, key=_ver_sort_key)
+            break
+    if not rec["latest_log_version"]:
+        cl = repo_path / "CHANGELOG.md"
+        if cl.is_file():
+            try:
+                for ln in cl.read_text(encoding="utf-8", errors="ignore").splitlines()[:40]:
+                    m_v = re.match(r"^##\s+\[?([^\]\s]+)", ln.strip())
+                    if m_v and m_v.group(1).lower() not in ("unreleased",):
+                        rec["latest_log_version"] = m_v.group(1)
+                        break
+            except (OSError, ValueError):
+                rec["latest_log_version"] = rec.get("latest_log_version", "")
+    if rec["tool_version"] and rec["latest_log_version"]:
+        rec["version_synced"] = rec["tool_version"].lstrip("vV") == rec["latest_log_version"].lstrip("vV")
+    return rec
+
+
+def inspect_tracked_repos_health(root_dir: Path) -> dict:
+    """Return a multi-repo health matrix for all tracked repos + current root_dir."""
+    candidates: list[tuple[Path, str]] = []
+    seen: set[str] = set()
+
+    def _add(p: Path, label: str = "") -> None:
+        try:
+            rp = p.expanduser().resolve()
+        except OSError:
+            return
+        key = str(rp).lower()
+        if key in seen:
+            return
+        seen.add(key)
+        candidates.append((rp, label or rp.name))
+
+    _add(root_dir, root_dir.name)
+    try:
+        from tools import init_workflow as _iw
+        reg = _iw.list_tracked_repos() if hasattr(_iw, "list_tracked_repos") else []
+        for item in (reg or []):
+            if isinstance(item, dict) and item.get("path"):
+                _add(Path(str(item["path"])), str(item.get("name") or ""))
+    except (ImportError, OSError, ValueError):
+        reg = []
+    if len(candidates) <= 1:
+        repos = [_probe_single_repo_health(p, nm) for p, nm in candidates]
+    else:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=min(6, len(candidates))) as pool:
+            repos = list(pool.map(lambda pair: _probe_single_repo_health(pair[0], pair[1]), candidates))
+    return {"ok": True, "count": len(repos), "repos": repos}
+
 def dispatch_common_hub_get(
     handler,
     req_path: str,
@@ -1349,6 +1713,21 @@ def dispatch_common_hub_get(
     update_root: Path | None = None,
 ) -> bool:
     """Handle common /api/hub/* GET endpoints shared by init_workflow and project_hub."""
+    if req_path == "/api/hub/repos-health":
+        tool_runtime.send_json(handler, inspect_tracked_repos_health(root_dir))
+        return True
+    if req_path == "/api/hub/gh-runs":
+        from tools import init_workflow as _iw
+        tgt = str((qs.get("target_dir") or [str(root_dir)])[0]).strip() or str(root_dir)
+        lim = int((qs.get("limit") or ["5"])[0] or 5)
+        tool_runtime.send_json(handler, _iw.fetch_gh_runs(tgt, limit=lim))
+        return True
+    if req_path == "/api/hub/gh-run-log":
+        from tools import init_workflow as _iw
+        tgt = str((qs.get("target_dir") or [str(root_dir)])[0]).strip() or str(root_dir)
+        rid = str((qs.get("run_id") or [""])[0]).strip()
+        tool_runtime.send_json(handler, _iw.fetch_gh_run_failed_log(tgt, rid))
+        return True
     if req_path == "/api/hub/drift":
         tool_runtime.send_json(handler, build_multi_repo_drift_overview(root_dir))
         return True
@@ -1374,7 +1753,7 @@ def dispatch_common_hub_get(
     if req_path == "/api/hub/task-status":
         tid = (qs.get("id") or [""])[0]
         cfg = load_cfg_fn() if callable(load_cfg_fn) else load_hub_config()
-        tdef = next((t for t in (cfg.get("tasks") or []) if t.get("id") == tid), None)
+        tdef = _find_hub_task(cfg, tid)
         if not tdef:
             tool_runtime.send_json(handler, {"ok": False, "error": f"Task not found: {tid}"}, status=404)
             return True
@@ -1397,6 +1776,31 @@ def dispatch_common_hub_post(
         if req_path == "/api/hub/start-tool":
             tool_runtime.send_json(handler, start_hub_subproc_tool(tid, root_dir=root_dir, config_path=config_path))
             return True
+        if req_path == "/api/hub/git-fetch-all":
+            tool_runtime.send_json(handler, fetch_all_managed_repos(root_dir))
+            return True
+        if req_path == "/api/hub/git-pull-all":
+            tool_runtime.send_json(handler, pull_all_managed_repos(root_dir))
+            return True
+        if req_path == "/api/hub/gh-rerun":
+            from tools import git_workbench as _gw
+            tgt = str(body.get("target_dir") or root_dir).strip() or str(root_dir)
+            rid = str(body.get("run_id") or "").strip()
+            res = _gw.gh_rerun_failed_run(tgt, rid, failed_only=bool(body.get("failed_only", True)))
+            tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
+            return True
+        if req_path == "/api/hub/gh-draft-release":
+            from tools import git_workbench as _gw
+            tgt = str(body.get("target_dir") or root_dir).strip() or str(root_dir)
+            res = _gw.gh_create_draft_release(
+                tgt,
+                str(body.get("tag") or ""),
+                title=str(body.get("title") or ""),
+                notes=str(body.get("notes") or ""),
+                files=body.get("files") if isinstance(body.get("files"), list) else [],
+            )
+            tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
+            return True
         if req_path == "/api/hub/stop-tool":
             tool_runtime.send_json(handler, stop_hub_subproc_tool(tid))
             return True
@@ -1417,6 +1821,11 @@ def dispatch_common_hub_post(
             else:
                 tool_runtime.send_json(handler, install_python_packages(pkgs))
             return True
+        if req_path == "/api/hub/prune-backups":
+            days = int(body.get("older_than_days") or 30)
+            use_trash = bool(body.get("use_trash", True))
+            tool_runtime.send_json(handler, prune_old_backups(root_dir, older_than_days=days, use_trash=use_trash))
+            return True
         if req_path == "/api/hub/delete-backups":
             tool_runtime.send_json(
                 handler,
@@ -1428,7 +1837,7 @@ def dispatch_common_hub_post(
             tool_runtime.send_json(handler, set_project_python_override(root_dir, exe))
             return True
         if req_path in ("/api/hub/tool-layout", "/api/hub/metadata"):
-            cfg_p = config_path or (Path(root_dir) / "tools" / "hub_config.json" if Path(root_dir).resolve() != ROOT_DIR.resolve() else HUB_CONFIG_PATH)
+            cfg_p = resolve_target_hub_config(root_dir, config_path)
             res = save_hub_tool_layout(cfg_p, body) if req_path == "/api/hub/tool-layout" else save_hub_metadata(cfg_p, body)
             tool_runtime.send_json(handler, res)
             return True

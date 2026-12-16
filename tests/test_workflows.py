@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from tools.tool_runtime import read_html_bundle as _read_html_bundle
 from unittest import mock
 from pathlib import Path
 
@@ -855,7 +856,7 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
             self.assertEqual(roff["status"], "error")
 
         # Verify hub.html DOM hooks for P2-3 & P2-4
-        hub_html = (ROOT / "tools" / "hub.html").read_text(encoding="utf-8")
+        hub_html = _read_html_bundle((ROOT / "tools" / "hub.html"))
         self.assertIn("getVisibleHubTabs", hub_html)
         self.assertIn('id="hub-check-update-btn"', hub_html)
         self.assertIn('id="ver-modal-check-update"', hub_html)
@@ -1124,12 +1125,12 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         self.assertEqual(ids[5:8], ["exif-inspector", "webp-converter", "image-tool"])
         self.assertEqual([t["num"] for t in hc["tools"]], [str(i) for i in range(1, len(ids) + 1)])
 
-        hub_html = (ROOT / "tools" / "hub.html").read_text(encoding="utf-8")
+        hub_html = _read_html_bundle((ROOT / "tools" / "hub.html"))
         self.assertIn('id="tool-cat-bar"', hub_html)
         self.assertIn('id="qs-prev"', hub_html)
         self.assertIn('id="qs-next"', hub_html)
 
-        studio_html = (ROOT / "scripts" / "version_log_studio" / "studio.html").read_text(encoding="utf-8")
+        studio_html = _read_html_bundle((ROOT / "scripts" / "version_log_studio" / "studio.html"))
         self.assertIn("切換資料夾…", studio_html)
         self.assertIn("在總管開啟", studio_html)
         self.assertIn('id="studio-more-btn"', studio_html)
@@ -1146,11 +1147,11 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         self.assertIn('id="scanOptsDetails"', (ROOT / "tools" / "repo_guard.html").read_text(encoding="utf-8"))
         self.assertIn('id="rgExportBtn"', (ROOT / "tools" / "repo_guard.html").read_text(encoding="utf-8"))
 
-        iw_html = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
+        iw_html = _read_html_bundle((ROOT / "tools" / "init_workflow.html"))
         for eid in ("toggleTrackedBtn", "wizExpandAllBtn", "wizCollapseAllBtn"):
             self.assertIn(f'id="{eid}"', iw_html)
 
-        es_html = (ROOT / "tools" / "embed_studio.html").read_text(encoding="utf-8")
+        es_html = _read_html_bundle((ROOT / "tools" / "embed_studio.html"))
         for key in ("tab_tags", "tab_layout", "tab_play", "btn_load_local", "sum_raw_json"):
             self.assertIn(f'data-i18n="{key}"', es_html)
 
@@ -1206,11 +1207,11 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         ):
             self.assertNotIn('id="toast"', (ROOT / rel).read_text(encoding="utf-8"), f"{rel} still has dead #toast")
 
-        studio_html = (ROOT / "scripts/version_log_studio/studio.html").read_text(encoding="utf-8")
+        studio_html = _read_html_bundle((ROOT / "scripts/version_log_studio/studio.html"))
         self.assertIn("azuBindDropdownMenu", studio_html)
         self.assertNotIn("st-more-menu", studio_html)
 
-        hub_html = (ROOT / "tools/hub.html").read_text(encoding="utf-8")
+        hub_html = _read_html_bundle((ROOT / "tools/hub.html"))
         self.assertNotIn('id="hub-toast"', hub_html)
         self.assertIn("getVisibleToolList", hub_html)
         self.assertIn("!Array.isArray(_sc)", hub_html)
@@ -1229,7 +1230,7 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         )
 
         # 5. init_workflow.html removed unused state_outdated & MutationObserver, added all missing keys
-        iw_html = (ROOT / "tools/init_workflow.html").read_text(encoding="utf-8")
+        iw_html = _read_html_bundle((ROOT / "tools/init_workflow.html"))
         self.assertNotIn("state_outdated", iw_html)
         self.assertNotIn("MutationObserver", iw_html)
         for k in ("wf_python_ci", "lbl_default_branch", "lbl_title_format", "lbl_require_ci", "grp_python_ci", "grp_gates", "lbl_forbid_patterns", "lbl_owner_repo"):
@@ -1334,7 +1335,7 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         su = (ROOT / "tools" / "shared_ui.js").read_text(encoding="utf-8")
         self.assertIn("global.azuDebounce =", su)
         self.assertIn("_lastHlVal", su)
-        self.assertIn("_syncCardSelectedClasses", (ROOT / "tools" / "hub.html").read_text(encoding="utf-8"))
+        self.assertIn("_syncCardSelectedClasses", _read_html_bundle((ROOT / "tools" / "hub.html")))
         for rel in ("exif_inspector.html", "text_inspector.html", "webp_converter.html", "repo_guard.html"):
             self.assertIn("azuDebounce", (ROOT / "tools" / rel).read_text(encoding="utf-8"), rel)
 
@@ -1544,7 +1545,7 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         reusable_txt = (ROOT / ".github" / "workflows" / "reusable-log-release.yml").read_text(encoding="utf-8")
         for inp in ("tag_override:", "generate_release_notes:", "bundle_config:", "asset_files:", "generate_sha256:", "reupload_assets:"):
             self.assertIn(inp, reusable_txt)
-        iw_html = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
+        iw_html = _read_html_bundle((ROOT / "tools" / "init_workflow.html"))
         for key in ("grp_release_bundle", "lbl_gen_release_notes", "lbl_gen_sha256", "lbl_allow_tag_override", "lbl_manage_gitattributes", "lbl_manage_bundle", "btn_preview_bundle"):
             self.assertGreaterEqual(iw_html.count(f"{key}:"), 3, f"Missing {key} in 3 langs")
         # Auto-import detection: unmanaged .gitattributes + scripts/build_release_bundle.py AST hint
@@ -1837,7 +1838,7 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         self.assertFalse(hasattr(release_bundle, "DEFAULT_EXPORT_IGNORE_PRESETS"))
         self.assertEqual(tool_runtime.format_bytes(1536, iec=True, decimals=2), "1.50 KiB")
         self.assertEqual(tool_runtime.format_bytes(1536, iec=False, decimals=1), "1.5 KB")
-        iw_html = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
+        iw_html = _read_html_bundle((ROOT / "tools" / "init_workflow.html"))
         self.assertIn("const _WIZ_FIELDS =", iw_html)
         self.assertIn("function applyOptionsToDom(", iw_html)
         self.assertIn("data.total_scanned", iw_html)
@@ -1954,7 +1955,7 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
             srv.server_close()
 
         # L1, L2, W1, W2, W4, U1, U2, U3 HTML contracts
-        iw = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
+        iw = _read_html_bundle((ROOT / "tools" / "init_workflow.html"))
         for token in (
             "details.opt-panel > summary > span { flex: 1 1 auto;",
             "container-type: inline-size;",
@@ -2035,12 +2036,13 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         self.assertEqual(tool_runtime.split_list_tokens("a, #c\nb"), ["a", "#c", "b"])
 
         # F2, P2, C1 in init_workflow.html
-        iw = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
+        iw = _read_html_bundle((ROOT / "tools" / "init_workflow.html"))
         self.assertIn("if (el.disabled) return false;", iw)
         self.assertNotIn("bindWizCollapseHelpers", iw)
-        idx_ei = iw.find('$("loadExistingEiBtn")')
-        self.assertIn('"/api/read-existing"', iw[idx_ei:idx_ei + 300])
-        self.assertNotIn('"/api/release-bundle-preview"', iw[idx_ei:idx_ei + 300])
+        idx_ei = iw.find('function _bindRulePresetGroup')
+        self.assertGreater(idx_ei, 0)
+        self.assertIn('"/api/read-existing"', iw[idx_ei:idx_ei + 1600])
+        self.assertNotIn('"/api/release-bundle-preview"', iw[idx_ei:idx_ei + 1600])
 
     def test_perf_s1_s5_caches_single_roundtrip_compiled_matcher_and_parallel_scans(self):
         import os
@@ -2097,7 +2099,7 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
             self.assertTrue(h.payload["ok"])
             self.assertIn("target_info", h.payload)
             self.assertTrue(h.payload["target_info"]["exists"])
-        iw = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
+        iw = _read_html_bundle((ROOT / "tools" / "init_workflow.html"))
         self.assertIn("include_inspect: wantInspect", iw)
         self.assertIn("_lastDcPreviewKey", iw)
 
@@ -2205,7 +2207,7 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
             self.assertNotIn("_synced_opts", res_one)
 
         # B3: refreshAllBtn resets _lastDcPreviewKey
-        iw_html = (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8")
+        iw_html = _read_html_bundle((ROOT / "tools" / "init_workflow.html"))
         idx_ref = iw_html.find('$("refreshAllBtn")')
         self.assertIn('_lastDcPreviewKey = "";', iw_html[idx_ref:idx_ref + 160])
 
@@ -2361,7 +2363,7 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         from tools import init_workflow, workflow_generator
 
         from unittest import mock
-        with tempfile.TemporaryDirectory() as td, mock.patch.object(init_workflow, "REGISTRY_PATH", Path(td) / ".managed_repos.json"):
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(init_workflow, "REGISTRY_PATH", Path(td) / ".managed_repos.json"), mock.patch.object(init_workflow, "BACKUP_ROOT", Path(td) / ".backups"):
             repo = Path(td)
             opts = {"workflows": ["pages"], "deploy_branch": "main", "publish_dir": ".gh-pages-temp"}
             gen = workflow_generator.generate_workflows(opts)
@@ -2391,6 +2393,59 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
             self.assertIsNotNone(sent["payload"]["backup_path"])
 
 
+    def test_discord_embed_preview_description_priority_unified(self):
+        import json, tempfile
+        from tools import init_workflow
+        from scripts.version_log_studio.version_engine import preview_discord_embed
+
+        with tempfile.TemporaryDirectory() as td:
+            log_dir = Path(td) / "logs" / "U1.0" / "U1.0.0"
+            log_dir.mkdir(parents=True)
+            md_body = "## [FIX] Body fallback summary\n\n- Detail bullet\n"
+            (log_dir / "update.md").write_text(md_body, encoding="utf-8")
+
+            def run_wiz():
+                out = {}
+                init_workflow._wiz_embed_preview(lambda p, **kw: out.update(p), lambda: td, {"options": {"tag_prefix": "U"}})
+                return out["payload"]["embeds"][0]["description"]
+
+            # 1) discord_description wins over description and body
+            det1 = {"version": "U1.0.0", "status": "MAJOR", "description": "中文摘要", "discord_description": "English Discord Summary"}
+            (log_dir / "detail.json").write_text(json.dumps(det1, ensure_ascii=False), encoding="utf-8")
+            self.assertIn("English Discord Summary", run_wiz())
+            self.assertEqual(preview_discord_embed(md_body, "U1.0.0", "demo", detail=det1)["summary"], "English Discord Summary")
+
+            # 2) description wins over body when discord_description is blank
+            det2 = {"version": "U1.0.0", "status": "MAJOR", "description": "中文摘要", "discord_description": ""}
+            (log_dir / "detail.json").write_text(json.dumps(det2, ensure_ascii=False), encoding="utf-8")
+            self.assertIn("中文摘要", run_wiz())
+            self.assertEqual(preview_discord_embed(md_body, "U1.0.0", "demo", detail=det2)["summary"], "中文摘要")
+
+            # 3) body fallback when both discord_description and description are blank
+            det3 = {"version": "U1.0.0", "status": "MAJOR", "description": "", "discord_description": ""}
+            (log_dir / "detail.json").write_text(json.dumps(det3, ensure_ascii=False), encoding="utf-8")
+            self.assertIn("Body fallback summary", run_wiz())
+            self.assertEqual(preview_discord_embed(md_body, "U1.0.0", "demo", detail=det3)["summary"], "Body fallback summary")
+
+    def test_guard_local_post_csrf_protection(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from tools import tool_runtime
+
+        def make_req(headers: dict):
+            return SimpleNamespace(headers=headers)
+
+        with mock.patch.object(tool_runtime, "send_json") as m_send:
+            self.assertTrue(tool_runtime.guard_local_post(make_req({"Host": "127.0.0.1:8787"})))
+            self.assertTrue(tool_runtime.guard_local_post(make_req({"Host": "localhost:8787", "Origin": "http://127.0.0.1:8787"})))
+            self.assertEqual(m_send.call_count, 0)
+
+            self.assertFalse(tool_runtime.guard_local_post(make_req({"Host": "evil.example:8787"})))
+            self.assertFalse(tool_runtime.guard_local_post(make_req({"Host": "127.0.0.1:8787", "Sec-Fetch-Site": "cross-site"})))
+            self.assertFalse(tool_runtime.guard_local_post(make_req({"Host": "127.0.0.1:8787", "Origin": "https://evil.example"})))
+            self.assertFalse(tool_runtime.guard_local_post(make_req({"Host": "127.0.0.1:8787", "Origin": "null"})))
+            self.assertEqual(m_send.call_count, 4)
+
     def test_notify_dispatch_validation_and_payload(self):
         import json
         from unittest import mock
@@ -2409,15 +2464,22 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
             captured["body"] = json.loads(req.data.decode("utf-8"))
             return _DummyResp()
 
-        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
-            ok = notify_dispatch.send_dispatch(
-                "AZUSTOCK/azustock.github.io",
-                "tok_123",
-                event_type="",
-                source_repo="AZUSTOCK/azusvg",
-                tag="v1.0.0",
-            )
-        self.assertTrue(ok)
+        import io, os, tempfile
+        from contextlib import redirect_stdout
+        with tempfile.TemporaryDirectory() as td:
+            summary_file = Path(td) / "summary.md"
+            buf = io.StringIO()
+            with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary_file)}),                  mock.patch("urllib.request.urlopen", side_effect=fake_urlopen),                  redirect_stdout(buf):
+                ok = notify_dispatch.send_dispatch(
+                    "AZUSTOCK/azustock.github.io",
+                    "tok_123",
+                    event_type="",
+                    source_repo="AZUSTOCK/azusvg",
+                    tag="v1.0.0",
+                )
+            self.assertTrue(ok)
+            self.assertIn("Sent repository_dispatch 'sync-github-metadata' to AZUSTOCK/azustock.github.io", buf.getvalue())
+            self.assertIn("Cross-Repo Dispatch", summary_file.read_text(encoding="utf-8"))
         self.assertEqual(captured["url"], "https://api.github.com/repos/AZUSTOCK/azustock.github.io/dispatches")
         self.assertEqual(captured["body"]["event_type"], "sync-github-metadata")
         self.assertEqual(captured["body"]["client_payload"], {"source_repo": "AZUSTOCK/azusvg", "tag": "v1.0.0"})
@@ -2613,7 +2675,7 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         import tempfile
         from tools import init_workflow
         from unittest import mock
-        with tempfile.TemporaryDirectory() as td, mock.patch.object(init_workflow, "REGISTRY_PATH", Path(td) / ".managed_repos.json"):
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(init_workflow, "REGISTRY_PATH", Path(td) / ".managed_repos.json"), mock.patch.object(init_workflow, "BACKUP_ROOT", Path(td) / ".backups"):
             repo = Path(td)
             (repo / ".github" / "workflows").mkdir(parents=True)
             keep_path = repo / ".github" / "workflows" / "release-from-logs.yml"
@@ -2890,6 +2952,358 @@ class TestDiscordStatusSafeguard(unittest.TestCase):
         )
         self.assertEqual(payload["embeds"][0]["color"], 0x123456)
         self.assertEqual(payload.get("content"), "<@&123456789012345678>")
+
+
+
+class TestGitignoreAndRuleTree(unittest.TestCase):
+    def test_merge_and_parse_gitignore_managed_block(self):
+        import release_bundle
+
+        existing = "# manual rules\nnode_modules/\n.env\n"
+        merged = release_bundle.merge_gitignore_managed_block(existing, ["__pycache__/", "*.py[cod]", ".backups/"])
+        self.assertIn("node_modules/", merged)
+        self.assertIn(release_bundle.GITIGNORE_BEGIN, merged)
+        self.assertIn("__pycache__/", merged)
+
+        parsed = release_bundle.parse_gitignore_entries(merged)
+        self.assertTrue(parsed["managed"])
+        self.assertEqual(parsed["entries"], ["__pycache__/", "*.py[cod]", ".backups/"])
+        self.assertIn("node_modules/", parsed["manual_entries"])
+        self.assertIn(".env", parsed["manual_entries"])
+
+        # Re-merging with updated rules replaces only managed block
+        updated = release_bundle.merge_gitignore_managed_block(merged, ["desktop.ini"])
+        self.assertIn("node_modules/", updated)
+        self.assertNotIn("__pycache__/", updated)
+        self.assertIn("desktop.ini", updated)
+
+    def test_workflow_generator_builds_managed_gitignore(self):
+        import release_bundle
+        import workflow_generator
+
+        files, checklist = workflow_generator.build_release_bundle_files({
+            "manage_gitignore": True,
+            "gitignore_entries": "desktop.ini\n*.min.*\n",
+            "_existing_gitignore": "node_modules/\n",
+        })
+        self.assertIn(".gitignore", files)
+        self.assertIn("node_modules/", files[".gitignore"])
+        self.assertIn(release_bundle.GITIGNORE_BEGIN, files[".gitignore"])
+        self.assertIn("desktop.ini", files[".gitignore"])
+        self.assertIn("*.min.*", files[".gitignore"])
+
+    def test_preview_repo_rule_tree_and_wizard_route(self):
+        import tempfile
+        import release_bundle
+        import init_workflow
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "README.md").write_text("# hi\n", encoding="utf-8")
+            (root / "desktop.ini").write_text("x", encoding="utf-8")
+            (root / "local.log").write_text("log", encoding="utf-8")
+            (root / "docs").mkdir()
+            (root / "docs" / "guide.md").write_text("doc", encoding="utf-8")
+            (root / ".gitignore").write_text("*.log\n", encoding="utf-8")
+            (root / ".gitattributes").write_text("* text=auto\n", encoding="utf-8")
+
+            res_gi = release_bundle.preview_repo_rule_tree(
+                root, mode="gitignore", managed_rules="desktop.ini\n"
+            )
+            self.assertTrue(res_gi["ok"])
+            self.assertEqual(res_gi["mode"], "gitignore")
+            by_path = {n["path"]: n for n in res_gi["tree"]}
+            self.assertTrue(by_path["desktop.ini"]["ignored"])
+            self.assertEqual(by_path["desktop.ini"]["kind"], "managed")
+            self.assertTrue(by_path["local.log"]["ignored"])
+            self.assertEqual(by_path["local.log"]["kind"], "manual")
+            self.assertFalse(by_path["README.md"]["ignored"])
+
+            res_ga = release_bundle.preview_repo_rule_tree(
+                root, mode="gitattributes", managed_rules="/docs/\n"
+            )
+            self.assertTrue(res_ga["ok"])
+            by_path_ga = {n["path"]: n for n in res_ga["tree"]}
+            self.assertTrue(by_path_ga["docs"]["ignored"])
+            self.assertEqual(by_path_ga["docs"]["kind"], "managed")
+            self.assertTrue(by_path_ga["docs"]["children"][0]["ignored"])
+
+            # Verify POST /api/repo-rule-tree route signature via _wiz_repo_rule_tree
+            captured = {}
+            def _fake_send(payload, status=200):
+                captured["payload"] = payload
+                captured["status"] = status
+            init_workflow._wiz_repo_rule_tree(
+                _fake_send, lambda: str(root), {"mode": "gitignore", "managed_rules": "desktop.ini"}
+            )
+            self.assertTrue(captured["payload"]["ok"])
+            self.assertGreaterEqual(captured["payload"]["ignored_count"], 2)
+
+
+    def test_preview_rule_tree_bfs_keeps_root_files_and_scoped_ext_patterns(self):
+        import tempfile
+        import release_bundle
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            big = root / "aaa_big_dir"
+            big.mkdir()
+            for i in range(40):
+                (big / f"f_{i:02d}.png").write_text("x", encoding="utf-8")
+            (root / "assets").mkdir()
+            (root / "assets" / "hero.png").write_text("x", encoding="utf-8")
+            (root / "assets" / "note.txt").write_text("x", encoding="utf-8")
+            (root / "README.md").write_text("# hi\n", encoding="utf-8")
+
+            # Small max_nodes still guarantees root files appear first via BFS
+            res = release_bundle.preview_repo_rule_tree(
+                root, mode="gitignore", managed_rules="assets/*.png\n", max_nodes=15
+            )
+            top_names = [n["name"] for n in res["tree"]]
+            self.assertIn("README.md", top_names)
+            self.assertIn("assets", top_names)
+
+            # Scoped folder extension pattern matches only assets/*.png
+            res_full = release_bundle.preview_repo_rule_tree(
+                root, mode="gitignore", managed_rules="assets/*.png\n", max_nodes=200
+            )
+            assets_node = next(n for n in res_full["tree"] if n["name"] == "assets")
+            kids = {c["name"]: c for c in assets_node["children"]}
+            self.assertTrue(kids["hero.png"]["ignored"])
+            self.assertEqual(kids["hero.png"]["rule"], "assets/*.png")
+            self.assertFalse(kids["note.txt"]["ignored"])
+            big_node = next(n for n in res_full["tree"] if n["name"] == "aaa_big_dir")
+            self.assertFalse(big_node["children"][0]["ignored"])
+
+    def test_preview_rule_tree_supports_negation_rules(self):
+        import tempfile
+        import release_bundle
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "a.json").write_text("{}", encoding="utf-8")
+            (root / "keep.json").write_text("{}", encoding="utf-8")
+            (root / ".gitignore").write_text("*.json\n!keep.json\n", encoding="utf-8")
+
+            res = release_bundle.preview_repo_rule_tree(root, mode="gitignore", managed_rules="")
+            by_name = {n["name"]: n for n in res["tree"]}
+            self.assertTrue(by_name["a.json"]["ignored"])
+            self.assertFalse(by_name["keep.json"]["ignored"])
+
+    def test_preview_rule_tree_bundle_mode_include_and_exclude(self):
+        import tempfile
+        import release_bundle
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "src").mkdir()
+            (root / "src" / "app.py").write_text("print(1)\n", encoding="utf-8")
+            (root / "src" / "temp.pyc").write_bytes(b"0")
+            (root / "README.md").write_text("# hi\n", encoding="utf-8")
+            (root / "secret.env").write_text("k=v\n", encoding="utf-8")
+
+            res = release_bundle.preview_repo_rule_tree(
+                root,
+                mode="bundle",
+                managed_rules="*.pyc\n",
+                include_paths="src/\nREADME.md\n",
+            )
+            self.assertEqual(res["mode"], "bundle")
+            by_name = {n["name"]: n for n in res["tree"]}
+            self.assertFalse(by_name["README.md"]["ignored"])
+            self.assertTrue(by_name["secret.env"]["ignored"])
+            self.assertEqual(by_name["secret.env"]["rule"], "outside include_paths")
+            src_kids = {c["name"]: c for c in by_name["src"]["children"]}
+            self.assertFalse(src_kids["app.py"]["ignored"])
+            self.assertTrue(src_kids["temp.pyc"]["ignored"])
+            self.assertEqual(src_kids["temp.pyc"]["kind"], "managed")
+
+
+    def test_audit6_cli_webhook_svg_and_backup_isolation_fixes(self):
+        import io
+        import subprocess
+        from unittest import mock
+        from urllib.error import HTTPError
+        from tools import embed_studio, svg_auditor
+
+        # 1. install_to_project.py works when invoked directly as a standalone script
+        proc_inst = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "version_log_studio" / "install_to_project.py"), "--help"],
+            capture_output=True, text=True, encoding="utf-8", check=False,
+        )
+        self.assertEqual(proc_inst.returncode, 0, proc_inst.stderr)
+
+        # 2. local_ci_check.py supports --help cleanly
+        proc_ci = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "local_ci_check.py"), "--help"],
+            capture_output=True, text=True, encoding="utf-8", check=False,
+        )
+        self.assertEqual(proc_ci.returncode, 0, proc_ci.stderr)
+        self.assertIn("target", proc_ci.stdout.lower())
+
+        # 3. _ep_test_webhook appends thread_id, allows canary/ptb, and surfaces Discord HTTP error JSON
+        captured = {}
+        class _FakeResp:
+            status = 200
+            def read(self): return b'{"id": "555"}'
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        def _fake_urlopen(req, timeout=15):
+            captured["url"] = req.full_url
+            return _FakeResp()
+        sent = []
+        with mock.patch.object(embed_studio, "urlopen", side_effect=_fake_urlopen), \
+             mock.patch.object(embed_studio.tool_runtime, "send_json", side_effect=lambda h, d, status=200: sent.append((status, d))):
+            embed_studio._ep_test_webhook(None, {
+                "webhook_url": "https://canary.discord.com/api/webhooks/123/abc",
+                "thread_id": "987654321",
+                "payload": {"embeds": [{"title": "ok"}]},
+            })
+        self.assertEqual(captured["url"], "https://canary.discord.com/api/webhooks/123/abc?thread_id=987654321&wait=true")
+        self.assertTrue(sent[-1][1]["ok"])
+
+        err_body = io.BytesIO(b'{"message": "Invalid Form Body", "errors": {"embeds": {}}}')
+        http_err = HTTPError("https://discord.com/api/webhooks/1/2", 400, "Bad Request", {}, err_body)
+        with mock.patch.object(embed_studio, "urlopen", side_effect=http_err), \
+             mock.patch.object(embed_studio.tool_runtime, "send_json", side_effect=lambda h, d, status=200: sent.append((status, d))):
+            embed_studio._ep_test_webhook(None, {
+                "webhook_url": "https://ptb.discord.com/api/webhooks/1/2",
+                "payload": {"embeds": [{}]},
+            })
+        self.assertIn("Invalid Form Body", sent[-1][1]["error"])
+        self.assertIn("embeds", sent[-1][1]["error"])
+
+        # 4. Zero inline <svg> across the entire repository (including site_preview_shell.html)
+        rep = svg_auditor.audit_svgs(ROOT)
+        self.assertEqual(rep["inline_svgs"], [])
+        self.assertEqual(rep["missing_refs"], [])
+        self.assertEqual(rep["unused_keys"], [])
+
+
+
+
+class TestWorkflowFullEnhancements(unittest.TestCase):
+    def test_community_governance_files_generated(self):
+        from tools import workflow_generator
+        res = workflow_generator.generate_workflows({"workflows": ["community"], "owner_repo": "AZUSTOCK/demo"})
+        files = res["files"]
+        self.assertIn(".github/ISSUE_TEMPLATE/bug_report.md", files)
+        self.assertIn(".github/ISSUE_TEMPLATE/feature_request.md", files)
+        self.assertIn(".github/PULL_REQUEST_TEMPLATE.md", files)
+        self.assertIn("SECURITY.md", files)
+        self.assertIn("AZUSTOCK/demo", files["SECURITY.md"])
+
+    def test_pre_commit_hook_install_status_uninstall(self):
+        import tempfile
+        from tools import init_workflow
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / ".git" / "hooks").mkdir(parents=True)
+            st0 = init_workflow.get_pre_commit_status(str(root))
+            self.assertTrue(st0["ok"] and st0["is_git"] and not st0["installed"])
+            ins = init_workflow.install_pre_commit_hook(str(root), action="install")
+            self.assertTrue(ins["ok"] and ins["installed"] and ins["managed"])
+            rem = init_workflow.install_pre_commit_hook(str(root), action="uninstall")
+            self.assertTrue(rem["ok"] and not rem["installed"])
+
+    def test_gh_health_extracts_required_secrets(self):
+        import tempfile
+        from unittest import mock
+        from tools import init_workflow
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            wf = root / ".github" / "workflows"
+            wf.mkdir(parents=True)
+            (wf / "release.yml").write_text(
+                "env:\n  A: ${{ secrets.DISCORD_WEBHOOK }}\n  B: ${{ secrets.GITHUB_TOKEN }}\n",
+                encoding="utf-8",
+            )
+            with mock.patch("tools.init_workflow.tool_runtime.find_gh_bin", return_value=None):
+                res = init_workflow.check_repo_gh_health(str(root))
+            self.assertTrue(res["ok"])
+            self.assertFalse(res["gh_available"])
+            self.assertFalse(res["gh_authenticated"])
+            self.assertEqual(res["required_secrets"], ["DISCORD_WEBHOOK"])
+
+    def test_notify_dispatch_multi_repo_parse_and_summary(self):
+        import os, tempfile
+        from unittest import mock
+        from scripts import notify_dispatch
+
+        repos = notify_dispatch.parse_dispatch_repos(
+            "AZUSTOCK/site-a, https://github.com/AZUSTOCK/site-b.git\nazustock/site-a ; AZUSTOCK/site-c"
+        )
+        self.assertEqual(repos, ["AZUSTOCK/site-a", "AZUSTOCK/site-b", "AZUSTOCK/site-c"])
+
+        called_urls = []
+
+        class _DummyResp:
+            status = 204
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        def _fake_urlopen(req, timeout=20):
+            called_urls.append(req.full_url)
+            return _DummyResp()
+
+        with tempfile.TemporaryDirectory() as td:
+            summary_file = Path(td) / "summary.md"
+            env = {
+                "GH_TOKEN": "ghp_test_token",
+                "DISPATCH_REPO": "AZUSTOCK/self-repo, AZUSTOCK/target-1, AZUSTOCK/target-2",
+                "DISPATCH_EVENT": "sync-github-metadata",
+                "SOURCE_REPO": "AZUSTOCK/self-repo",
+                "RELEASE_TAG": "U1.0.0",
+                "GITHUB_STEP_SUMMARY": str(summary_file),
+            }
+            with mock.patch.dict(os.environ, env, clear=False), mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen):
+                rc = notify_dispatch.main()
+            self.assertEqual(rc, 0)
+            self.assertEqual(
+                called_urls,
+                [
+                    "https://api.github.com/repos/AZUSTOCK/target-1/dispatches",
+                    "https://api.github.com/repos/AZUSTOCK/target-2/dispatches",
+                ],
+            )
+            summary_txt = summary_file.read_text(encoding="utf-8")
+            self.assertIn("AZUSTOCK/target-1", summary_txt)
+            self.assertIn("AZUSTOCK/target-2", summary_txt)
+            self.assertIn("Skipped self-dispatch", summary_txt)
+
+    def test_tool_runtime_gh_status_and_install_fallback(self):
+        from unittest import mock
+        from tools import tool_runtime
+
+        with mock.patch("tools.tool_runtime.find_gh_bin", return_value=None):
+            st = tool_runtime.get_gh_status()
+            self.assertTrue(st["ok"])
+            self.assertFalse(st["gh_available"])
+            self.assertFalse(st["authenticated"])
+            self.assertTrue(bool(st["install_cmd"]))
+            self.assertIn("gh auth login", st["login_cmd"])
+
+        with mock.patch("sys.platform", "linux"), mock.patch("tools.tool_runtime.find_gh_bin", return_value=None):
+            res = tool_runtime.install_gh_cli()
+            self.assertFalse(res["ok"])
+            self.assertFalse(res["ran"])
+            self.assertIn("apt", res["command"])
+
+            job = tool_runtime.start_gh_setup_job("install")
+            self.assertFalse(job["ok"])
+            self.assertFalse(job["supported"])
+
+            bad = tool_runtime.start_gh_setup_job("unknown")
+            self.assertFalse(bad["ok"])
+
+            miss = tool_runtime.poll_gh_setup_job("nonexistent_job", 0)
+            self.assertFalse(miss["ok"])
+
+            cleaned = tool_runtime._clean_term_chunk("Downloading 10%\rDownloading 100%\n\x1b[32mDone\x1b[0m\n")
+            self.assertEqual(cleaned, ["Downloading 100%", "Done"])
+
+            lo = tool_runtime.logout_gh_cli()
+            self.assertFalse(lo["ok"])
 
 
 if __name__ == "__main__":
