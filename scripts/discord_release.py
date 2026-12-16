@@ -297,10 +297,11 @@ def resolve_summary(body, title, tag, *, layout=None, detail=None, prefer_detail
     det_desc = str(detail.get("discord_description") or detail.get("description") or "").strip()
     if not prefer_detail and body_status:
         return body_status, body_summary
-    status = det_status or body_status
     if det_desc:
+        status = det_status or body_status
         summary = det_desc if STATUS.match(det_desc) else (f"[{status}] {det_desc}" if status else det_desc)
     else:
+        status = body_status or det_status
         summary = body_summary
     return status, summary
 

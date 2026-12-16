@@ -498,7 +498,6 @@
 
     const modalCard = modal.querySelector('.guide-modal');
     let tocAside = modal.querySelector('.guide-toc');
-    let tocLabel = tocAside ? tocAside.querySelector('.guide-toc-label') : null;
     let tocList = tocAside ? tocAside.querySelector('.guide-toc-list') : null;
     if (bodyEl && !tocAside && bodyEl.parentNode) {
       const shell = document.createElement('div');
@@ -506,11 +505,8 @@
       tocAside = document.createElement('aside');
       tocAside.className = 'guide-toc hidden';
       tocAside.setAttribute('aria-label', 'Contents');
-      tocLabel = document.createElement('div');
-      tocLabel.className = 'guide-toc-label';
       tocList = document.createElement('div');
       tocList.className = 'guide-toc-list';
-      tocAside.appendChild(tocLabel);
       tocAside.appendChild(tocList);
       bodyEl.parentNode.insertBefore(shell, bodyEl);
       shell.appendChild(tocAside);
@@ -555,7 +551,7 @@
       const curLang = (typeof global.azuGetLang === 'function') ? global.azuGetLang() : 'en';
       const toolHint = (openBtn && openBtn.dataset && openBtn.dataset.guideTool) ? String(openBtn.dataset.guideTool).trim() : '';
       const cacheKey = curLang + '|' + toolHint;
-      if (tocLabel) tocLabel.textContent = uiStr('guideToc', 'Contents');
+      if (tocAside) tocAside.setAttribute('aria-label', uiStr('guideToc', 'Contents'));
       if (bodyEl.dataset.loadedKey === cacheKey) {
         jumpToGuideSection();
         return;
@@ -1153,7 +1149,7 @@
 
   global.azuGetLang = function () {
     const policyMode = global.AZU_I18N_PACKS && global.AZU_I18N_PACKS.policy && global.AZU_I18N_PACKS.policy.default_display;
-    if (policyMode === 'en' || policyMode === 'zh') return _normLang(policyMode);
+    if (policyMode && policyMode !== 'auto') return _normLang(policyMode);
     try {
       const saved = localStorage.getItem('azu_ui_lang') || localStorage.getItem('azu_wizard_lang');
       if (saved) return _normLang(saved);
@@ -1280,9 +1276,11 @@
     const _zhDict = (lang && lang !== 'en' && lang !== 'zh-Hant') ? packs['zh_to_' + lang] : null;
     const _lookup = (dict, key) => {
       if (!dict || !key) return null;
-      if (Object.hasOwn(dict, key)) return dict[key];
+      if (Object.hasOwn(dict, key) && typeof dict[key] === 'string' && dict[key].trim()) return dict[key];
       const _numM = key.match(/^(\[\d+\]\s+)(.+)$/);
-      if (_numM && Object.hasOwn(dict, _numM[2])) return _numM[1] + dict[_numM[2]];
+      if (_numM && Object.hasOwn(dict, _numM[2]) && typeof dict[_numM[2]] === 'string' && dict[_numM[2]].trim()) {
+        return _numM[1] + dict[_numM[2]];
+      }
       return null;
     };
     const byLang = _lookup(_zhDict, phrase) ?? _lookup(_enDict, phrase) ?? (match.text !== phrase ? _lookup(_enDict, match.text) : null);
@@ -2979,7 +2977,7 @@
     st.textContent = [
       '.azu-ta-wrap{position:relative;width:100%;display:grid;grid-template-columns:minmax(0,1fr);}',
       '.azu-ta-wrap>textarea' + (_sharedOpts().textareaWrapClass ? ',.azu-ta-wrap>.' + _sharedOpts().textareaWrapClass : '') + '{grid-area:1/1;width:100%;min-width:0;box-sizing:border-box;}',
-      '.azu-ta-toggle-btn{grid-area:1/1;align-self:start;justify-self:end;position:sticky;top:var(--azu-ta-sticky-top,4px);z-index:6;margin:3px 6px 0 0;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border-radius:6px;border:1px solid rgba(148,163,184,.30);background:rgba(15,23,42,.78);color:#94a3b8;backdrop-filter:blur(4px);cursor:pointer;opacity:.78;transition:opacity .15s ease,color .15s ease,border-color .15s ease,background .15s ease;}',
+      '.azu-ta-toggle-btn{grid-area:1/1;align-self:start;justify-self:end;position:sticky;top:var(--azu-ta-sticky-top,4px);z-index:2;margin:3px 6px 0 0;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border-radius:6px;border:1px solid rgba(148,163,184,.30);background:rgba(15,23,42,.78);color:#94a3b8;backdrop-filter:blur(4px);cursor:pointer;opacity:.78;transition:opacity .15s ease,color .15s ease,border-color .15s ease,background .15s ease;}',
       '.azu-ta-toggle-btn:hover,.azu-ta-toggle-btn:focus-visible{opacity:1;color:var(--accent,#38bdf8);border-color:rgba(56,189,248,.58);background:rgba(15,23,42,.94);}',
       '.azu-ta-toggle-btn[aria-expanded="true"]{color:var(--accent,#38bdf8);border-color:rgba(56,189,248,.46);}',
       ':root[data-theme="light"] .azu-ta-toggle-btn{background:rgba(255,255,255,.88);color:#475569;border-color:rgba(100,116,139,.32);}',
@@ -3616,12 +3614,52 @@
 
   let _activeAzuDialog = null;
 
+  const AZU_CONFIRM_PREFS_KEY = 'azu_confirm_prefs';
+  const AZU_CONFIRM_REGISTRY = [
+    { key: 'git_wb.rule_delete_block', group: 'Git Workbench', label: 'Remove rule block', desc: 'Ask before removing a rule block from .gitignore / .gitattributes / .release_bundle.json draft.' },
+    { key: 'git_wb.rule_discard_draft', group: 'Git Workbench', label: 'Discard unsaved rule draft', desc: 'Ask before switching files or reverting when rule draft has unsaved changes.' },
+    { key: 'git_wb.untrack_file', group: 'Git Workbench', label: 'Untrack file (git rm --cached)', desc: 'Ask before removing a tracked file from the Git index while keeping the local file.' },
+    { key: 'git_wb.delete_local_tag', group: 'Git Workbench', label: 'Delete local tag', desc: 'Ask before deleting a local Git tag.' },
+    { key: 'git_wb.merge_pr', group: 'Git Workbench', label: 'Merge pull request', desc: 'Ask before merging a Pull Request on GitHub.' },
+    { key: 'git_wb.gh_logout', group: 'Git Workbench', label: 'Sign out GitHub CLI', desc: 'Ask before signing out of the active gh CLI account.' },
+  ];
+
+  function azuGetConfirmPrefs() {
+    try {
+      const raw = global.localStorage ? global.localStorage.getItem(AZU_CONFIRM_PREFS_KEY) : '';
+      const parsed = raw ? JSON.parse(raw) : {};
+      return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function azuSetConfirmSuppressed(key, suppressed) {
+    if (!key) return;
+    const prefs = azuGetConfirmPrefs();
+    if (suppressed) prefs[key] = true;
+    else delete prefs[key];
+    try {
+      if (global.localStorage) global.localStorage.setItem(AZU_CONFIRM_PREFS_KEY, JSON.stringify(prefs));
+    } catch (_) {}
+  }
+
+  function azuResetConfirmPrefs() {
+    try {
+      if (global.localStorage) global.localStorage.removeItem(AZU_CONFIRM_PREFS_KEY);
+    } catch (_) {}
+  }
+
   function _openAzuDialog(mode, message, defaultValue, opts) {
     _ensureAzuDialogStyles();
     const cfg = (opts && typeof opts === 'object') ? opts : {};
     const tr = (s) => (typeof global.azuTranslateText === 'function' && s ? global.azuTranslateText(s) : s);
     const isPrompt = mode === 'prompt';
     const isAlert = mode === 'alert';
+    const canSkip = mode === 'confirm' && Boolean(cfg.confirmKey) && Boolean(cfg.allowDontAsk);
+    if (canSkip && azuGetConfirmPrefs()[cfg.confirmKey] === true) {
+      return Promise.resolve(true);
+    }
     if (_activeAzuDialog && _activeAzuDialog.isConnected) {
       return Promise.resolve(isPrompt ? null : (isAlert ? true : false));
     }
@@ -3663,6 +3701,19 @@
         body.appendChild(errEl);
       }
 
+      let dontAskChk = null;
+      if (canSkip) {
+        const skipWrap = document.createElement('label');
+        skipWrap.style.cssText = 'display:flex;align-items:center;gap:7px;margin-top:12px;font-size:12px;color:var(--muted,#94a3b8);cursor:pointer;user-select:none;';
+        dontAskChk = document.createElement('input');
+        dontAskChk.type = 'checkbox';
+        const skipTxt = document.createElement('span');
+        skipTxt.textContent = tr("Don't show this confirmation again (re-enable in Settings)");
+        skipWrap.appendChild(dontAskChk);
+        skipWrap.appendChild(skipTxt);
+        body.appendChild(skipWrap);
+      }
+
       const foot = document.createElement('div');
       foot.className = 'azu-dlg-foot';
       const cancelBtn = document.createElement('button');
@@ -3691,7 +3742,7 @@
         resolve(val);
       };
       const submit = () => {
-        if (!isPrompt) { finish(true); return; }
+        if (!isPrompt) { if (canSkip && dontAskChk && dontAskChk.checked) azuSetConfirmSuppressed(cfg.confirmKey, true); finish(true); return; }
         const val = inputEl.value;
         if (typeof cfg.validate === 'function') {
           const msg = cfg.validate(val);
@@ -4219,8 +4270,412 @@
     return api;
   }
 
+  let _azuCustomPickerCssInjected = false;
+  function _ensureCustomPickerCss() {
+    if (_azuCustomPickerCssInjected || document.getElementById('azu-custom-picker-style')) {
+      _azuCustomPickerCssInjected = true;
+      return;
+    }
+    _azuCustomPickerCssInjected = true;
+    const st = document.createElement('style');
+    st.id = 'azu-custom-picker-style';
+    st.textContent = [
+      '.azu-csel-btn{display:inline-flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px;padding:4px 10px;border-radius:8px;border:1px solid var(--border,#273144);background:var(--bg,#0b0f17);color:var(--text,#e6edf7);font:600 12.5px/1.3 var(--font-sans,system-ui,sans-serif);cursor:pointer;transition:border-color .15s ease,background .15s ease,box-shadow .15s ease;flex:1 1 130px;min-width:110px;text-align:left;}',
+      '.azu-csel-btn:hover,.azu-csel-btn[aria-expanded="true"]{border-color:var(--border-accent,rgba(56,189,248,.5));background:color-mix(in srgb,var(--bg,#0b0f17) 85%,var(--accent,#38bdf8) 15%);}',
+      '.azu-csel-btn:focus-visible{outline:2px solid var(--accent,#38bdf8);outline-offset:1px;}',
+      '.azu-csel-btn:disabled{opacity:.48;cursor:not-allowed;}',
+      '.azu-csel-val{display:inline-flex;align-items:center;gap:7px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+      '.azu-csel-dot{width:8px;height:8px;border-radius:999px;flex:0 0 auto;box-shadow:0 0 0 2px color-mix(in srgb,currentColor 20%,transparent);}',
+      '.azu-csel-chev{width:6px;height:6px;border-right:1.8px solid var(--muted,#8fa0b8);border-bottom:1.8px solid var(--muted,#8fa0b8);transform:rotate(45deg) translateY(-1px);flex:0 0 auto;transition:transform .15s ease;}',
+      '.azu-csel-btn[aria-expanded="true"] .azu-csel-chev{transform:rotate(-135deg) translateY(-1px);border-color:var(--accent,#38bdf8);}',
+      '.azu-csel-pop{position:fixed;z-index:9500;min-width:180px;max-width:280px;max-height:280px;overflow-y:auto;padding:6px;border-radius:10px;border:1px solid var(--border,#273144);background:var(--panel,#111722);color:var(--text,#e6edf7);box-shadow:0 14px 36px rgba(2,6,23,.52);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;}',
+      '.azu-csel-pop.is-single{grid-template-columns:minmax(0,1fr);}',
+      '.azu-csel-opt{display:inline-flex;align-items:center;gap:7px;padding:6px 8px;border-radius:7px;border:1px solid transparent;background:transparent;color:var(--text,#e6edf7);font:600 11.5px/1.25 var(--font-sans,system-ui,sans-serif);cursor:pointer;text-align:left;min-width:0;transition:background .12s ease,border-color .12s ease;}',
+      '.azu-csel-opt span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+      '.azu-csel-opt:hover,.azu-csel-opt.is-focus{background:var(--panel-2,#171f2e);border-color:var(--border,#273144);}',
+      '.azu-csel-opt.is-active{background:color-mix(in srgb,var(--opt-col,var(--accent,#38bdf8)) 18%,var(--panel-2,#171f2e));border-color:color-mix(in srgb,var(--opt-col,var(--accent,#38bdf8)) 55%,transparent);color:var(--text,#e6edf7);}',
+      '.azu-date-wrap{position:relative;display:inline-flex;align-items:center;flex:1 1 130px;min-width:128px;}',
+      '.azu-date-wrap > input.azu-date-inp{width:100%;min-height:30px;padding:4px 30px 4px 10px !important;border-radius:8px;border:1px solid var(--border,#273144);background:var(--bg,#0b0f17);color:var(--text,#e6edf7);font:600 12.5px/1.3 var(--font-mono,ui-monospace,monospace);letter-spacing:.02em;transition:border-color .15s ease;}',
+      '.azu-date-wrap > input.azu-date-inp:hover,.azu-date-wrap > input.azu-date-inp:focus{border-color:var(--border-accent,rgba(56,189,248,.5));outline:none;}',
+      '.azu-date-btn{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:22px;height:22px;border:0;border-radius:6px;background:transparent;color:var(--muted,#8fa0b8);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:background .14s ease,color .14s ease;}',
+      '.azu-date-btn:hover,.azu-date-btn[aria-expanded="true"]{background:var(--accent-soft,rgba(56,189,248,.14));color:var(--accent,#38bdf8);}',
+      '.azu-date-btn:disabled{opacity:.38;cursor:not-allowed;pointer-events:none;}',
+      '.azu-date-ico{position:relative;display:inline-block;width:13px;height:12px;border:1.5px solid currentColor;border-radius:2.5px;box-sizing:border-box;}',
+      '.azu-date-ico::before{content:"";position:absolute;left:-1.5px;right:-1.5px;top:2.5px;height:1.5px;background:currentColor;}',
+      '.azu-date-ico::after{content:"";position:absolute;left:2px;top:-3px;width:1.5px;height:3px;background:currentColor;box-shadow:5px 0 0 currentColor;}',
+      '.azu-date-pop{position:fixed;z-index:9500;width:262px;padding:10px;border-radius:12px;border:1px solid var(--border,#273144);background:var(--panel,#111722);color:var(--text,#e6edf7);box-shadow:0 16px 40px rgba(2,6,23,.55);font-family:var(--font-sans,system-ui,sans-serif);user-select:none;}',
+      '.azu-date-head{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:8px;}',
+      '.azu-date-title{font:700 13px/1.2 var(--font-sans,system-ui,sans-serif);color:var(--text,#e6edf7);letter-spacing:.02em;}',
+      '.azu-date-nav{display:inline-flex;gap:3px;}',
+      '.azu-date-nav button{width:24px;height:24px;border-radius:6px;border:1px solid var(--border,#273144);background:var(--bg,#0b0f17);color:var(--muted,#8fa0b8);font:700 12px/1 var(--font-mono,monospace);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:border-color .12s ease,color .12s ease,background .12s ease;}',
+      '.azu-date-nav button:hover{border-color:var(--border-accent,rgba(56,189,248,.5));color:var(--accent,#38bdf8);background:var(--panel-2,#171f2e);}',
+      '.azu-date-wds{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin-bottom:4px;text-align:center;font:600 10.5px/1.4 var(--font-sans,system-ui,sans-serif);color:var(--muted,#8fa0b8);}',
+      '.azu-date-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;}',
+      '.azu-date-day{height:28px;border-radius:7px;border:1px solid transparent;background:transparent;color:var(--text,#e6edf7);font:500 12px/1 var(--font-mono,ui-monospace,monospace);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:background .12s ease,border-color .12s ease,color .12s ease;}',
+      '.azu-date-day:hover{background:var(--panel-2,#171f2e);border-color:var(--border,#273144);}',
+      '.azu-date-day.is-out{color:var(--muted,#8fa0b8);opacity:.42;}',
+      '.azu-date-day.is-today{border-color:color-mix(in srgb,var(--accent,#38bdf8) 55%,transparent);color:var(--accent,#38bdf8);font-weight:700;}',
+      '.azu-date-day.is-sel{background:var(--accent,#38bdf8);color:#06101b;border-color:var(--accent,#38bdf8);font-weight:700;}',
+      '.azu-date-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid var(--border,#273144);}',
+      '.azu-date-foot button{padding:3px 9px;border-radius:6px;border:1px solid var(--border,#273144);background:var(--bg,#0b0f17);color:var(--muted,#8fa0b8);font:600 11.5px/1.3 var(--font-sans,system-ui,sans-serif);cursor:pointer;transition:border-color .12s ease,color .12s ease,background .12s ease;}',
+      '.azu-date-foot button:hover{border-color:var(--border-accent,rgba(56,189,248,.5));color:var(--accent,#38bdf8);background:var(--panel-2,#171f2e);}',
+      ':root[data-theme="light"] .azu-csel-pop,:root[data-theme="light"] .azu-date-pop{box-shadow:0 12px 30px rgba(15,23,42,.16);}',
+      ':root[data-theme="light"] .azu-date-day.is-sel{color:#ffffff;}',
+    ].join('');
+    document.head.appendChild(st);
+  }
+
+  function _placeFixedPopover(anchorEl, popEl, preferAlignRight) {
+    const r = anchorEl.getBoundingClientRect();
+    const pw = popEl.offsetWidth || 240;
+    const ph = popEl.offsetHeight || 260;
+    const vw = global.innerWidth;
+    const vh = global.innerHeight;
+    let left = preferAlignRight ? (r.right - pw) : r.left;
+    if (left + pw > vw - 8) left = vw - pw - 8;
+    if (left < 8) left = 8;
+    let top = r.bottom + 5;
+    if (top + ph > vh - 8 && r.top - ph - 5 >= 8) {
+      top = r.top - ph - 5;
+    }
+    popEl.style.left = Math.round(left) + 'px';
+    popEl.style.top = Math.round(top) + 'px';
+  }
+
+  function _bindPopoverDismiss(anchorEl, getPop, closeFn, focusEl) {
+    const onOutside = (e) => {
+      const pop = getPop();
+      if (anchorEl.contains(e.target) || (pop && pop.contains(e.target))) return;
+      closeFn();
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { closeFn(); if (focusEl) focusEl.focus(); }
+    };
+    const onScroll = (e) => {
+      const pop = getPop();
+      if (pop && (e.target === pop || pop.contains(e.target))) return;
+      closeFn();
+    };
+    return {
+      attach: () => {
+        document.addEventListener('pointerdown', onOutside, true);
+        document.addEventListener('keydown', onKey, true);
+        global.addEventListener('resize', closeFn);
+        global.addEventListener('scroll', onScroll, true);
+      },
+      detach: () => {
+        document.removeEventListener('pointerdown', onOutside, true);
+        document.removeEventListener('keydown', onKey, true);
+        global.removeEventListener('resize', closeFn);
+        global.removeEventListener('scroll', onScroll, true);
+      },
+    };
+  }
+
+  function azuEnhanceColorSelect(selectOrId, opts) {
+    const sel = typeof selectOrId === 'string' ? document.getElementById(selectOrId) : selectOrId;
+    if (!sel) return null;
+    if (sel._azuColorSelect) {
+      if (opts && typeof opts.getColor === 'function') sel._azuColorSelect._setGetColor(opts.getColor);
+      sel._azuColorSelect.refresh();
+      return sel._azuColorSelect;
+    }
+    _ensureCustomPickerCss();
+    const cfg = Object.assign({ getColor: null, columns: 2 }, opts || {});
+    let getColorFn = typeof cfg.getColor === 'function' ? cfg.getColor : () => '';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'azu-csel-btn';
+    btn.setAttribute('aria-haspopup', 'listbox');
+    btn.setAttribute('aria-expanded', 'false');
+    if (sel.title) btn.setAttribute('aria-label', sel.title);
+    btn.innerHTML = '<span class="azu-csel-val"><span class="azu-csel-dot"></span><span class="azu-csel-txt"></span></span><span class="azu-csel-chev" aria-hidden="true"></span>';
+
+    sel.style.display = 'none';
+    sel.parentNode.insertBefore(btn, sel.nextSibling);
+
+    let pop = null;
+    const closePop = () => {
+      if (pop && pop.parentNode) pop.parentNode.removeChild(pop);
+      pop = null;
+      btn.setAttribute('aria-expanded', 'false');
+      dismiss.detach();
+    };
+    const dismiss = _bindPopoverDismiss(btn, () => pop, closePop, btn);
+
+    const sync = () => {
+      const opt = sel.selectedOptions && sel.selectedOptions[0];
+      const val = opt ? opt.value : (sel.value || '');
+      const lbl = opt ? (opt.textContent || val).trim() : val;
+      const col = getColorFn(val) || (opt && opt.dataset && opt.dataset.color) || 'var(--accent,#38bdf8)';
+      const dot = btn.querySelector('.azu-csel-dot');
+      const txt = btn.querySelector('.azu-csel-txt');
+      if (dot) { dot.style.background = col; dot.style.color = col; }
+      if (txt) txt.textContent = lbl || '-';
+      btn.disabled = Boolean(sel.disabled);
+    };
+
+    const openPop = () => {
+      if (pop) { closePop(); return; }
+      const options = Array.from(sel.options || []);
+      pop = document.createElement('div');
+      pop.className = 'azu-csel-pop' + (options.length <= 6 || cfg.columns === 1 ? ' is-single' : '');
+      pop.setAttribute('role', 'listbox');
+      const curVal = sel.value;
+      options.forEach((o) => {
+        const col = getColorFn(o.value) || (o.dataset && o.dataset.color) || 'var(--accent,#38bdf8)';
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'azu-csel-opt' + (o.value === curVal ? ' is-active' : '');
+        item.style.setProperty('--opt-col', col);
+        item.setAttribute('role', 'option');
+        item.setAttribute('aria-selected', String(o.value === curVal));
+        item.innerHTML = '<span class="azu-csel-dot"></span><span></span>';
+        item.querySelector('.azu-csel-dot').style.background = col;
+        item.querySelector('span:last-child').textContent = (o.textContent || o.value || '').trim();
+        item.addEventListener('click', () => {
+          sel.value = o.value;
+          sync();
+          closePop();
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+          sel.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        pop.appendChild(item);
+      });
+      document.body.appendChild(pop);
+      _placeFixedPopover(btn, pop, false);
+      btn.setAttribute('aria-expanded', 'true');
+      dismiss.attach();
+    };
+
+    btn.addEventListener('click', (e) => { e.stopPropagation(); openPop(); });
+    sel.addEventListener('change', sync);
+    let mo = null;
+    if (typeof MutationObserver !== 'undefined') {
+      mo = new MutationObserver(sync);
+      mo.observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+    }
+    sync();
+    const api = {
+      button: btn,
+      sync,
+      refresh: sync,
+      close: closePop,
+      _setGetColor: (fn) => { getColorFn = fn; },
+      destroy: () => {
+        closePop();
+        if (mo) mo.disconnect();
+        if (btn.parentNode) btn.parentNode.removeChild(btn);
+        sel.style.display = '';
+        delete sel._azuColorSelect;
+      },
+    };
+    sel._azuColorSelect = api;
+    return api;
+  }
+
+  function azuEnhanceDateInput(inputOrId, opts) {
+    const inp = typeof inputOrId === 'string' ? document.getElementById(inputOrId) : inputOrId;
+    if (!inp) return null;
+    if (inp._azuDatePicker) return inp._azuDatePicker;
+    _ensureCustomPickerCss();
+
+    const wrap = document.createElement('span');
+    wrap.className = 'azu-date-wrap';
+    if (inp.style && inp.style.width) {
+      wrap.style.width = inp.style.width;
+      wrap.style.flex = '0 0 auto';
+      inp.style.width = '';
+    }
+    inp.parentNode.insertBefore(wrap, inp);
+    wrap.appendChild(inp);
+
+    const initVal = inp.value || '';
+    try { inp.type = 'text'; } catch (_) {}
+    inp.value = initVal;
+    inp.classList.add('azu-date-inp');
+    inp.placeholder = (opts && opts.placeholder) || inp.placeholder || 'YYYY-MM-DD';
+    inp.autocomplete = 'off';
+    inp.maxLength = 10;
+    inp.inputMode = 'numeric';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'azu-date-btn';
+    btn.setAttribute('aria-haspopup', 'dialog');
+    btn.setAttribute('aria-expanded', 'false');
+    const _tr = (s) => (typeof global.azuTranslateText === 'function' ? global.azuTranslateText(s) : s);
+    btn.setAttribute('aria-label', inp.title || _tr('Select date'));
+    btn.innerHTML = '<span class="azu-date-ico" aria-hidden="true"></span>';
+    wrap.appendChild(btn);
+
+    const pad2 = (n) => (n < 10 ? '0' + n : String(n));
+    const fmtYmd = (y, m, d) => `${y}-${pad2(m + 1)}-${pad2(d)}`;
+    const parseYmd = (s) => {
+      const m = String(s || '').trim().match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+      if (!m) return null;
+      const y = Number(m[1]), mo = Number(m[2]) - 1, d = Number(m[3]);
+      const dt = new Date(y, mo, d);
+      if (dt.getFullYear() !== y || dt.getMonth() !== mo || dt.getDate() !== d) return null;
+      return { y, m: mo, d };
+    };
+
+    let pop = null;
+    let viewY = new Date().getFullYear();
+    let viewM = new Date().getMonth();
+
+    const closePop = () => {
+      if (pop && pop.parentNode) pop.parentNode.removeChild(pop);
+      pop = null;
+      btn.setAttribute('aria-expanded', 'false');
+      dismiss.detach();
+    };
+    const dismiss = _bindPopoverDismiss(wrap, () => pop, closePop, inp);
+
+    const emitVal = (nextVal) => {
+      inp.value = nextVal;
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    const renderPop = () => {
+      if (!pop) return;
+      const lang = String((global.azuGetLang && global.azuGetLang()) || document.documentElement.lang || 'zh-TW');
+      const fmtLocale = lang.toLowerCase().startsWith('en') ? 'en-US' : (lang.toLowerCase().startsWith('ja') ? 'ja-JP' : 'zh-TW');
+      const wdFmt = new Intl.DateTimeFormat(fmtLocale, { weekday: 'narrow' });
+      const wds = Array.from({ length: 7 }, (_, i) => wdFmt.format(new Date(2024, 0, 7 + i)));
+      const titleTxt = new Intl.DateTimeFormat(fmtLocale, { year: 'numeric', month: 'short' }).format(new Date(viewY, viewM, 1));
+      const today = new Date();
+      const todayStr = fmtYmd(today.getFullYear(), today.getMonth(), today.getDate());
+      const selParsed = parseYmd(inp.value);
+      const selStr = selParsed ? fmtYmd(selParsed.y, selParsed.m, selParsed.d) : '';
+
+      const firstDow = new Date(viewY, viewM, 1).getDay();
+      const daysInCur = new Date(viewY, viewM + 1, 0).getDate();
+      const daysInPrev = new Date(viewY, viewM, 0).getDate();
+
+      const cells = [];
+      for (let i = firstDow - 1; i >= 0; i--) {
+        const d = daysInPrev - i;
+        const dt = new Date(viewY, viewM - 1, d);
+        cells.push({ y: dt.getFullYear(), m: dt.getMonth(), d: dt.getDate(), out: true });
+      }
+      for (let d = 1; d <= daysInCur; d++) {
+        cells.push({ y: viewY, m: viewM, d, out: false });
+      }
+      let nextD = 1;
+      while (cells.length < 42) {
+        const dt = new Date(viewY, viewM + 1, nextD++);
+        cells.push({ y: dt.getFullYear(), m: dt.getMonth(), d: dt.getDate(), out: true });
+      }
+
+      const clearLbl = _tr('Clear');
+      const todayLbl = _tr('Today');
+      pop.innerHTML =
+        '<div class="azu-date-head">' +
+          '<span class="azu-date-nav">' +
+            '<button type="button" data-dp-act="py" title="-1Y">&laquo;</button>' +
+            '<button type="button" data-dp-act="pm" title="-1M">&lsaquo;</button>' +
+          '</span>' +
+          '<span class="azu-date-title">' + titleTxt + '</span>' +
+          '<span class="azu-date-nav">' +
+            '<button type="button" data-dp-act="nm" title="+1M">&rsaquo;</button>' +
+            '<button type="button" data-dp-act="ny" title="+1Y">&raquo;</button>' +
+          '</span>' +
+        '</div>' +
+        '<div class="azu-date-wds">' + wds.map(w => '<span>' + w + '</span>').join('') + '</div>' +
+        '<div class="azu-date-grid">' +
+          cells.map(c => {
+            const ds = fmtYmd(c.y, c.m, c.d);
+            const cls = 'azu-date-day' + (c.out ? ' is-out' : '') + (ds === todayStr ? ' is-today' : '') + (ds === selStr ? ' is-sel' : '');
+            return '<button type="button" class="' + cls + '" data-dp-val="' + ds + '">' + c.d + '</button>';
+          }).join('') +
+        '</div>' +
+        '<div class="azu-date-foot">' +
+          '<button type="button" data-dp-act="clear">' + clearLbl + '</button>' +
+          '<button type="button" data-dp-act="today">' + todayLbl + '</button>' +
+        '</div>';
+
+      pop.querySelectorAll('[data-dp-act]').forEach((b) => {
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const act = b.dataset.dpAct;
+          if (act === 'py') viewY--;
+          else if (act === 'ny') viewY++;
+          else if (act === 'pm') { viewM--; if (viewM < 0) { viewM = 11; viewY--; } }
+          else if (act === 'nm') { viewM++; if (viewM > 11) { viewM = 0; viewY++; } }
+          else if (act === 'clear') { emitVal(''); closePop(); return; }
+          else if (act === 'today') { emitVal(todayStr); closePop(); return; }
+          renderPop();
+        });
+      });
+      pop.querySelectorAll('[data-dp-val]').forEach((b) => {
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          emitVal(b.dataset.dpVal);
+          closePop();
+        });
+      });
+    };
+
+    const syncDisabled = () => {
+      btn.disabled = Boolean(inp.disabled);
+      if (inp.disabled && pop) closePop();
+    };
+
+    const openPop = () => {
+      if (inp.disabled) return;
+      if (pop) { closePop(); return; }
+      const p = parseYmd(inp.value);
+      const now = new Date();
+      viewY = p ? p.y : now.getFullYear();
+      viewM = p ? p.m : now.getMonth();
+      pop = document.createElement('div');
+      pop.className = 'azu-date-pop';
+      pop.setAttribute('role', 'dialog');
+      document.body.appendChild(pop);
+      renderPop();
+      _placeFixedPopover(wrap, pop, true);
+      btn.setAttribute('aria-expanded', 'true');
+      dismiss.attach();
+    };
+
+    btn.addEventListener('click', (e) => { e.stopPropagation(); openPop(); });
+    inp.addEventListener('blur', () => {
+      const p = parseYmd(inp.value);
+      if (p) {
+        const norm = fmtYmd(p.y, p.m, p.d);
+        if (inp.value !== norm) emitVal(norm);
+      }
+    });
+    let mo = null;
+    if (typeof MutationObserver !== 'undefined') {
+      mo = new MutationObserver(syncDisabled);
+      mo.observe(inp, { attributes: true, attributeFilter: ['disabled'] });
+    }
+    syncDisabled();
+
+    const api = {
+      wrap,
+      input: inp,
+      button: btn,
+      open: openPop,
+      close: closePop,
+      sync: syncDisabled,
+      destroy: () => {
+        closePop();
+        if (mo) mo.disconnect();
+      },
+    };
+    inp._azuDatePicker = api;
+    return api;
+  }
+
   global.azuCreateCombobox = azuCreateCombobox;
   global.azuEnhanceSelect = azuEnhanceSelect;
+  global.azuEnhanceColorSelect = azuEnhanceColorSelect;
+  global.azuEnhanceDateInput = azuEnhanceDateInput;
 
   global.azuConfirm = azuConfirm;
   global.azuPrompt = azuPrompt;
@@ -4530,6 +4985,552 @@
   };
   global.azuDownloadFile = azuDownloadFile;
   global.azuApiJson = azuApiJson;
+
+  // -- Shared GitHub CLI (gh) Install & Login Setup Modal (Preflight Style) ---
+  function _ghTr(s) {
+    return typeof global.azuTr === 'function' ? global.azuTr(s) : s;
+  }
+
+  function _ensureGhWizardCss() {
+    if (document.getElementById('azuGhWizStyle')) return;
+    const st = document.createElement('style');
+    st.id = 'azuGhWizStyle';
+    st.textContent = [
+      '#azuGhWizBackdrop .azu-modal{width:min(1220px,95vw);height:min(720px,90vh);max-height:90vh;}',
+      '.azu-gh-stepper{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--panel-2,rgba(15,23,42,.55));flex:0 0 auto;}',
+      '.azu-gh-step-pill{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(148,163,184,.05);font-size:12px;font-weight:600;color:var(--muted);transition:border-color .15s,background .15s,color .15s;}',
+      '.azu-gh-step-pill .num{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;border:1px solid currentColor;flex:0 0 auto;}',
+      '.azu-gh-step-pill.ok{border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.12);color:var(--ok,#10b981);}',
+      '.azu-gh-step-pill.warn{border-color:rgba(245,158,11,.5);background:rgba(245,158,11,.12);color:var(--warn,#f59e0b);}',
+      '.azu-gh-split{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:var(--gh-wiz-left,440px) 10px minmax(0,1fr);gap:0;padding:12px 16px;overflow:hidden;}',
+      '.azu-gh-left{display:flex;flex-direction:column;gap:10px;overflow:auto;padding-right:2px;}',
+      '.azu-gh-card{padding:11px 13px;border-radius:10px;border:1px solid var(--border);background:rgba(148,163,184,.04);display:flex;flex-direction:column;gap:7px;}',
+      '.azu-gh-card-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:700;}',
+      '.azu-gh-card-desc{font-size:12px;color:var(--muted);line-height:1.45;}',
+      '.azu-gh-privacy{font-size:11px;color:var(--muted);line-height:1.4;padding:6px 8px;border-radius:7px;background:rgba(56,189,248,.07);border:1px solid rgba(56,189,248,.22);}',
+      '.azu-gh-cmd{padding:5px 8px;border-radius:7px;background:rgba(2,6,23,.6);border:1px solid var(--border);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;overflow-x:auto;white-space:nowrap;color:var(--text);}',
+      '.azu-gh-right{display:flex;flex-direction:column;min-height:0;border:1px solid var(--border);border-radius:10px;background:#020617;overflow:hidden;}',
+      '.azu-gh-term-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border);background:rgba(15,23,42,.9);font-size:12px;font-weight:600;}',
+      '.azu-gh-device-bar{display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 12px;background:rgba(245,158,11,.14);border-bottom:1px solid rgba(245,158,11,.4);}',
+      '.azu-gh-device-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:16px;font-weight:800;letter-spacing:1.5px;color:var(--warn,#fbbf24);}',
+      '.azu-gh-term-pre{flex:1 1 auto;min-height:0;margin:0;padding:12px;overflow:auto;color:#cbd5e1;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;}',
+      '@media (max-width:780px){.azu-gh-stepper{grid-template-columns:1fr;}.azu-gh-split{grid-template-columns:1fr;gap:10px;overflow:auto;}.azu-gh-split>.azu-splitter{display:none;}#azuGhWizBackdrop .azu-modal{height:auto;max-height:92vh;}.azu-gh-right{min-height:220px;}}',
+    ].join('');
+    document.head.appendChild(st);
+  }
+
+  function _ensureGhSetupDialog() {
+    _ensureGhWizardCss();
+    let bd = document.getElementById('azuGhWizBackdrop');
+    if (bd) return bd;
+    bd = document.createElement('div');
+    bd.id = 'azuGhWizBackdrop';
+    bd.className = 'azu-modal-backdrop';
+    bd.setAttribute('role', 'dialog');
+    bd.setAttribute('aria-modal', 'true');
+    bd.innerHTML = [
+      '<div class="azu-modal">',
+        '<div class="azu-modal-head">',
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">',
+            '<span data-svg="help"></span>',
+            '<strong style="font-size:14.5px;">GitHub CLI (gh) Install &amp; Login Wizard</strong>',
+            '<span id="azuGhOverallBadge" class="azu-pill warn">Checking</span>',
+          '</div>',
+          '<div class="azu-row" style="gap:6px;">',
+            '<button type="button" id="azuGhOneClickBtn" class="azu-btn small primary">Install &amp; Sign In</button>',
+            '<button type="button" id="azuGhRecheckBtn" class="azu-btn small"><span data-svg="refresh"></span><span>Re-check Status</span></button>',
+            '<button type="button" id="azuGhCloseBtn" class="azu-btn small" aria-label="Close"><span data-svg="x"></span></button>',
+          '</div>',
+        '</div>',
+        '<div class="azu-gh-stepper">',
+          '<div id="azuGhStepper1" class="azu-gh-step-pill warn"><span class="num">1</span><span>Install gh CLI</span></div>',
+          '<div id="azuGhStepper2" class="azu-gh-step-pill"><span class="num">2</span><span>Sign in to GitHub</span></div>',
+          '<div id="azuGhStepper3" class="azu-gh-step-pill"><span class="num">3</span><span>Apply &amp; Verify</span></div>',
+        '</div>',
+        '<div class="azu-gh-split">',
+          '<div class="azu-gh-left">',
+            '<div class="azu-gh-card">',
+              '<div class="azu-gh-card-hd">',
+                '<span>1. Install GitHub CLI (gh)</span>',
+                '<span id="azuGhStep1Badge" class="azu-pill warn">Not installed</span>',
+              '</div>',
+              '<div id="azuGhStep1Desc" class="azu-gh-card-desc">Runs the OS install command directly and streams progress in the terminal panel.</div>',
+              '<div id="azuGhInstallCmdText" class="azu-gh-cmd">winget install --id GitHub.cli -e --accept-source-agreements --accept-package-agreements</div>',
+              '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
+                '<button type="button" id="azuGhAutoInstallBtn" class="azu-btn small primary">Install gh via winget</button>',
+                '<button type="button" id="azuGhCopyInstallBtn" class="azu-btn small"><span data-svg="copy"></span><span>Copy Install Command</span></button>',
+                '<a href="https://cli.github.com/" target="_blank" rel="noopener noreferrer" class="azu-btn small" style="text-decoration:none;"><span data-svg="externalLink"></span><span>Official Download Page</span></a>',
+              '</div>',
+            '</div>',
+            '<div class="azu-gh-card">',
+              '<div class="azu-gh-card-hd">',
+                '<span>2. Sign in to GitHub</span>',
+                '<span id="azuGhStep2Badge" class="azu-pill warn">Not signed in</span>',
+              '</div>',
+              '<div class="azu-gh-card-desc">Starts official browser OAuth device login directly in this wizard and extracts your one-time code.</div>',
+              '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
+                '<button type="button" id="azuGhRunLoginBtn" class="azu-btn small primary">Start Browser Sign-In</button>',
+                '<button type="button" id="azuGhCopyLoginBtn" class="azu-btn small"><span data-svg="copy"></span><span>Copy Login Command</span></button>',
+                '<button type="button" id="azuGhLogoutBtn" class="azu-btn small danger" style="display:none;">Sign Out</button>',
+              '</div>',
+              '<div class="azu-gh-privacy">Privacy: Uses official GitHub CLI OAuth stored in your OS credential store. AzuWorkflows never reads or stores passwords or tokens; revoke anytime with <code>gh auth logout</code>.</div>',
+            '</div>',
+            '<div class="azu-gh-card">',
+              '<div class="azu-gh-card-hd">',
+                '<span>3. Apply &amp; Re-verify</span>',
+                '<span id="azuGhStep3Badge" class="azu-pill">Pending</span>',
+              '</div>',
+              '<div class="azu-gh-card-desc">Detected gh paths are added to the current Hub process PATH automatically (no Hub restart required).</div>',
+              '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
+                '<button type="button" id="azuGhApplyNowBtn" class="azu-btn small">Apply &amp; Re-check Now</button>',
+              '</div>',
+            '</div>',
+          '</div>',
+          '<div class="azu-splitter" data-split-key="gh_wiz_left" data-split-var="--gh-wiz-left" data-split-min="300" data-split-other-min="320" data-tooltip="Drag to resize panels (double-click to reset)"></div>',
+          '<div class="azu-gh-right">',
+            '<div class="azu-gh-term-hd">',
+              '<div style="display:flex;align-items:center;gap:8px;">',
+                '<span>Live Terminal Output</span>',
+                '<span id="azuGhTermState" class="azu-pill">Idle</span>',
+              '</div>',
+              '<button type="button" id="azuGhTermClearBtn" class="azu-btn small">Clear</button>',
+            '</div>',
+            '<div id="azuGhDeviceBar" class="azu-gh-device-bar">',
+              '<div><div style="font-size:11px;color:var(--muted);">One-time verification code</div><div id="azuGhDeviceCode" class="azu-gh-device-code">----</div></div>',
+              '<button type="button" id="azuGhDeviceOpenBtn" class="azu-btn small primary"><span data-svg="externalLink"></span><span>Copy Code &amp; Open GitHub</span></button>',
+            '</div>',
+            '<pre id="azuGhTermOut" class="azu-gh-term-pre"></pre>',
+          '</div>',
+        '</div>',
+        '<div class="azu-modal-foot" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid var(--border);">',
+          '<span id="azuGhFootHint" style="font-size:12px;color:var(--muted);">Follow steps 1-2, then apply to refresh the panel.</span>',
+          '<button type="button" id="azuGhDoneBtn" class="azu-btn small primary">Apply &amp; Close</button>',
+        '</div>',
+      '</div>',
+    ].join('');
+    document.body.appendChild(bd);
+    if (typeof global.azuHydrateSvgs === 'function') global.azuHydrateSvgs(bd);
+    if (typeof global.azuApplyI18n === 'function') global.azuApplyI18n(bd);
+    if (typeof global.azuInitSplitters === 'function') global.azuInitSplitters();
+    return bd;
+  }
+
+  function azuOpenGhSetupModal(opts) {
+    const cfg = Object.assign({
+      statusUrl: '/api/gh-status',
+      installUrl: '/api/gh-install',
+      loginUrl: '/api/gh-launch-login',
+      logoutUrl: '/api/gh-logout',
+      jobStartUrl: '/api/gh-job-start',
+      jobPollUrl: '/api/gh-job-poll',
+      targetDir: '',
+      initialStatus: null,
+      onDone: null,
+      onToast: null,
+    }, opts || {});
+    const bd = _ensureGhSetupDialog();
+    const q = (id) => bd.querySelector('#' + id);
+    const notify = (msg, isErr) => {
+      if (typeof cfg.onToast === 'function') cfg.onToast(msg, !!isErr);
+      else if (typeof global.azuToast === 'function') global.azuToast(msg, !!isErr);
+    };
+    const getTargetDir = () => (typeof cfg.targetDir === 'function' ? cfg.targetDir() : String(cfg.targetDir || ''));
+    const postJson = async (url, body) => {
+      if (typeof global.azuFetch === 'function') {
+        return await global.azuFetch(url, {
+          method: 'POST',
+          body: body || {},
+          checkOk: false,
+          silent: true,
+          label: false,
+        });
+      }
+      const r = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body || {}),
+      });
+      return await r.json();
+    };
+
+    let pollTimer = null;
+    let isRunning = false;
+    let currentDeviceCode = '';
+    let currentDeviceUrl = 'https://github.com/login/device';
+    let latestStatus = Object.assign({
+      gh_available: false,
+      authenticated: false,
+      active_user: '',
+      platform: '',
+      install_cmd: 'winget install --id GitHub.cli -e --accept-source-agreements --accept-package-agreements',
+      can_auto_install: true,
+      login_cmd: 'gh auth login --web -h github.com -p https',
+    }, cfg.initialStatus || {});
+
+    const termOut = q('azuGhTermOut');
+    const termState = q('azuGhTermState');
+    const deviceBar = q('azuGhDeviceBar');
+    const deviceCodeEl = q('azuGhDeviceCode');
+
+    const stopPolling = () => {
+      if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+      isRunning = false;
+    };
+
+    const closeModal = () => {
+      stopPolling();
+      bd.classList.remove('open');
+      document.removeEventListener('keydown', onEscKey);
+    };
+
+    const onEscKey = (e) => {
+      if (e.key === 'Escape' && bd.classList.contains('open')) closeModal();
+    };
+
+    const setTermState = (label, cls) => {
+      termState.textContent = label;
+      termState.className = 'azu-pill' + (cls ? ' ' + cls : '');
+    };
+
+    const appendLines = (lines) => {
+      if (!lines || !lines.length) return;
+      const prefix = termOut.textContent ? '\n' : '';
+      termOut.textContent += prefix + lines.join('\n');
+      termOut.scrollTop = termOut.scrollHeight;
+    };
+
+    const showDeviceBanner = (code, url) => {
+      if (!code) return;
+      currentDeviceCode = code;
+      currentDeviceUrl = url || 'https://github.com/login/device';
+      deviceCodeEl.textContent = code;
+      deviceBar.style.display = 'flex';
+    };
+
+    const renderStatus = (st) => {
+      latestStatus = Object.assign({}, latestStatus, st || {});
+      const installed = !!latestStatus.gh_available;
+      const authed = !!(latestStatus.authenticated || latestStatus.gh_authenticated);
+      const user = latestStatus.active_user || latestStatus.gh_user || '';
+      const ready = installed && authed;
+
+      const overall = q('azuGhOverallBadge');
+      overall.textContent = ready ? _ghTr('Ready') : (installed ? _ghTr('Not signed in') : _ghTr('Not installed'));
+      overall.className = 'azu-pill ' + (ready ? 'ok' : 'warn');
+
+      q('azuGhStep1Badge').textContent = installed ? _ghTr('Installed') : _ghTr('Not installed');
+      q('azuGhStep1Badge').className = 'azu-pill ' + (installed ? 'ok' : 'warn');
+      q('azuGhStep2Badge').textContent = authed ? (_ghTr('Signed in') + (user ? ' · ' + user : '')) : _ghTr('Not signed in');
+      q('azuGhStep2Badge').className = 'azu-pill ' + (authed ? 'ok' : 'warn');
+      q('azuGhStep3Badge').textContent = ready ? _ghTr('Ready') : _ghTr('Pending');
+      q('azuGhStep3Badge').className = 'azu-pill ' + (ready ? 'ok' : '');
+
+      q('azuGhStepper1').className = 'azu-gh-step-pill ' + (installed ? 'ok' : 'warn');
+      q('azuGhStepper2').className = 'azu-gh-step-pill ' + (authed ? 'ok' : (installed ? 'warn' : ''));
+      q('azuGhStepper3').className = 'azu-gh-step-pill ' + (ready ? 'ok' : '');
+
+      if (latestStatus.install_cmd) q('azuGhInstallCmdText').textContent = latestStatus.install_cmd;
+
+      const autoBtn = q('azuGhAutoInstallBtn');
+      const isWinOrUnknown = !latestStatus.platform || String(latestStatus.platform).toLowerCase().indexOf('win') === 0;
+      autoBtn.style.display = (latestStatus.can_auto_install || isWinOrUnknown) ? '' : 'none';
+      autoBtn.textContent = installed ? _ghTr('Upgrade / Reinstall gh via winget') : _ghTr('Install gh via winget');
+      autoBtn.disabled = isRunning;
+
+      q('azuGhRunLoginBtn').disabled = isRunning || !installed;
+      const logoutBtn = q('azuGhLogoutBtn');
+      if (logoutBtn) {
+        logoutBtn.style.display = authed ? '' : 'none';
+        logoutBtn.disabled = isRunning || !authed;
+      }
+      q('azuGhOneClickBtn').disabled = isRunning;
+      q('azuGhOneClickBtn').textContent = ready
+        ? _ghTr('Apply & Close')
+        : (installed ? _ghTr('Start Browser Sign-In') : _ghTr('Install & Sign In'));
+
+      q('azuGhFootHint').textContent = ready
+        ? _ghTr('gh CLI is ready. Click Apply & Close to refresh the current tool.')
+        : (installed ? _ghTr('Step 1 complete. Start browser sign-in in Step 2.') : _ghTr('Run Step 1 to install gh CLI directly inside this wizard.'));
+    };
+
+    const refreshStatus = async () => {
+      try {
+        const res = await postJson(cfg.statusUrl, { target_dir: getTargetDir() });
+        if (res && typeof res === 'object' && res.ok !== false) renderStatus(res);
+      } catch (_) {}
+    };
+
+    const copyText = async (txt, okMsg) => {
+      try {
+        await navigator.clipboard.writeText(txt);
+        notify(okMsg, false);
+      } catch (_) {
+        notify(txt, false);
+      }
+    };
+
+    const runStreamingJob = async (action, chainLogin) => {
+      if (isRunning) return;
+      isRunning = true;
+      deviceBar.style.display = 'none';
+      setTermState(_ghTr('Running...'), 'warn');
+      renderStatus(latestStatus);
+
+      let startRes = null;
+      try {
+        startRes = await postJson(cfg.jobStartUrl, { action: action, target_dir: getTargetDir() });
+      } catch (err) {
+        startRes = { ok: false, error: err && err.message ? err.message : String(err) };
+      }
+
+      if (!startRes || !startRes.ok || !startRes.job_id) {
+        isRunning = false;
+        const rawErr = String((startRes && startRes.error) || '');
+        const msg = /not found|404/i.test(rawErr)
+          ? _ghTr('API route not found (404). Please restart this Hub server so the updated backend routes load.')
+          : (rawErr || _ghTr('Failed to start command. Restart Hub if you just updated files.'));
+        appendLines(['[ERROR] ' + msg]);
+        setTermState(_ghTr('Failed'), 'err');
+        notify(msg, true);
+        renderStatus(latestStatus);
+        return;
+      }
+
+      const jobId = startRes.job_id;
+      let offset = 0;
+
+      const pollOnce = async () => {
+        if (!bd.classList.contains('open')) { stopPolling(); return; }
+        try {
+          const p = await postJson(cfg.jobPollUrl, { job_id: jobId, offset: offset });
+          if (p && p.ok) {
+            if (Array.isArray(p.lines) && p.lines.length) appendLines(p.lines);
+            offset = Number(p.next_offset || offset);
+            if (p.device_code) showDeviceBanner(p.device_code, p.device_url);
+            if (p.status === 'running') {
+              pollTimer = setTimeout(pollOnce, 300);
+              return;
+            }
+            stopPolling();
+            if (p.gh_status) renderStatus(p.gh_status);
+            else await refreshStatus();
+            if (p.status === 'done') {
+              setTermState(_ghTr('Completed'), 'ok');
+              if (action === 'install') {
+                notify(_ghTr('GitHub CLI (gh) installed. Proceed to Step 2 to sign in.'), false);
+                if (chainLogin && latestStatus.gh_available && !latestStatus.authenticated) {
+                  setTimeout(() => runStreamingJob('login', false), 350);
+                }
+              } else {
+                deviceBar.style.display = 'none';
+                notify(_ghTr('gh CLI is installed and signed in.'), false);
+              }
+            } else {
+              setTermState(_ghTr('Failed'), 'err');
+              notify(p.error || _ghTr('Command failed. Check terminal output.'), true);
+            }
+            renderStatus(latestStatus);
+            return;
+          }
+        } catch (err) {
+          stopPolling();
+          appendLines(['[ERROR] ' + (err && err.message ? err.message : String(err))]);
+          setTermState(_ghTr('Failed'), 'err');
+          renderStatus(latestStatus);
+          return;
+        }
+        pollTimer = setTimeout(pollOnce, 400);
+      };
+      pollOnce();
+    };
+
+    bd.onclick = (e) => { if (e.target === bd) closeModal(); };
+    q('azuGhCloseBtn').onclick = closeModal;
+    q('azuGhTermClearBtn').onclick = () => {
+      termOut.textContent = '';
+      deviceBar.style.display = 'none';
+      if (!isRunning) setTermState(_ghTr('Idle'), '');
+    };
+    q('azuGhRecheckBtn').onclick = async () => {
+      await refreshStatus();
+      notify(
+        latestStatus.gh_available
+          ? (latestStatus.authenticated ? _ghTr('gh CLI is installed and signed in.') : _ghTr('gh CLI detected. Proceed to Step 2 to sign in.'))
+          : _ghTr('gh CLI not detected yet.'),
+        !latestStatus.gh_available
+      );
+    };
+    const applyAndClose = async () => {
+      await refreshStatus();
+      closeModal();
+      if (typeof cfg.onDone === 'function') await cfg.onDone(latestStatus);
+    };
+    q('azuGhDoneBtn').onclick = applyAndClose;
+    q('azuGhApplyNowBtn').onclick = applyAndClose;
+    q('azuGhCopyInstallBtn').onclick = () => copyText(latestStatus.install_cmd || q('azuGhInstallCmdText').textContent, _ghTr('Install command copied'));
+    q('azuGhCopyLoginBtn').onclick = () => copyText(latestStatus.login_cmd || 'gh auth login --web -h github.com -p https', _ghTr('Login command copied'));
+    q('azuGhAutoInstallBtn').onclick = () => runStreamingJob('install', false);
+    q('azuGhRunLoginBtn').onclick = () => runStreamingJob('login', false);
+    if (q('azuGhLogoutBtn')) {
+      q('azuGhLogoutBtn').onclick = async () => {
+        if (isRunning) return;
+        const okGo = typeof global.azuConfirm === 'function'
+          ? await global.azuConfirm(_ghTr('Sign out from GitHub CLI (github.com)?'), { title: _ghTr('Sign Out'), danger: true })
+          : true;
+        if (!okGo) return;
+        setTermState(_ghTr('Running...'), 'warn');
+        appendLines(['$ gh auth logout -h github.com']);
+        try {
+          const res = await postJson(cfg.logoutUrl, { target_dir: getTargetDir(), user: latestStatus.active_user || '' });
+          if (res && res.output) appendLines([res.output]);
+          if (res && res.gh_status) renderStatus(res.gh_status);
+          else await refreshStatus();
+          if (res && res.ok) {
+            setTermState(_ghTr('Completed'), 'ok');
+            notify(_ghTr('Signed out from GitHub CLI.'), false);
+          } else {
+            setTermState(_ghTr('Failed'), 'err');
+            notify((res && res.error) || _ghTr('Sign out failed.'), true);
+          }
+        } catch (err) {
+          setTermState(_ghTr('Failed'), 'err');
+          notify(err && err.message ? err.message : String(err), true);
+        }
+      };
+    }
+    q('azuGhOneClickBtn').onclick = () => {
+      if (latestStatus.gh_available && latestStatus.authenticated) { applyAndClose(); return; }
+      if (!latestStatus.gh_available) runStreamingJob('install', true);
+      else runStreamingJob('login', false);
+    };
+    q('azuGhDeviceOpenBtn').onclick = async () => {
+      if (currentDeviceCode) await copyText(currentDeviceCode, _ghTr('Verification code copied. Paste it on GitHub to authorize.'));
+      global.open(currentDeviceUrl || 'https://github.com/login/device', '_blank', 'noopener,noreferrer');
+    };
+
+    termOut.textContent = _ghTr('Ready. Click Install gh via winget or Start Browser Sign-In to run commands with live output.');
+    deviceBar.style.display = 'none';
+    setTermState(_ghTr('Idle'), '');
+    renderStatus(latestStatus);
+    bd.classList.add('open');
+    document.addEventListener('keydown', onEscKey);
+    refreshStatus();
+  }
+  global.azuOpenGhSetupModal = azuOpenGhSetupModal;
+  global.azuGetConfirmPrefs = azuGetConfirmPrefs;
+  global.azuSetConfirmSuppressed = azuSetConfirmSuppressed;
+  global.azuResetConfirmPrefs = azuResetConfirmPrefs;
+
+  function _ensureSettingsModalCss() {
+    if (document.getElementById('azu-settings-modal-css')) return;
+    const st = document.createElement('style');
+    st.id = 'azu-settings-modal-css';
+    st.textContent = [
+      '.azu-set-modal{width:min(820px,94vw);height:min(560px,86vh);display:flex;flex-direction:column;overflow:hidden;}',
+      '.azu-set-body{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:190px minmax(0,1fr);overflow:hidden;}',
+      '@media(max-width:700px){.azu-set-body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);}}',
+      '.azu-set-nav{border-right:1px solid var(--border);padding:10px;display:flex;flex-direction:column;gap:4px;background:rgba(15,23,42,.28);}',
+      '.azu-set-nav-btn{display:flex;align-items:center;gap:7px;width:100%;text-align:left;padding:7px 10px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--muted);font-size:12.5px;font-weight:600;cursor:pointer;transition:all .14s ease;}',
+      '.azu-set-nav-btn:hover{background:rgba(148,163,184,.1);color:var(--text);}',
+      '.azu-set-nav-btn.active{background:var(--accent-soft,rgba(56,189,248,.16));border-color:rgba(56,189,248,.4);color:var(--accent);}',
+      '.azu-set-main{min-height:0;overflow-y:auto;padding:14px 18px;display:flex;flex-direction:column;gap:10px;}',
+      '.azu-set-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 11px;border-radius:9px;border:1px solid var(--border);background:rgba(15,23,42,.3);}',
+      ':root[data-theme="light"] .azu-set-nav{background:rgba(241,245,249,.8);}',
+      ':root[data-theme="light"] .azu-set-item{background:rgba(248,250,252,.9);}',
+    ].join('');
+    document.head.appendChild(st);
+  }
+
+  function azuOpenSettingsModal(opts) {
+    _ensureSettingsModalCss();
+    const cfg = (opts && typeof opts === 'object') ? opts : {};
+    const tr = (str) => (typeof global.azuTranslateText === 'function' && str ? global.azuTranslateText(str) : str);
+    const esc = (str) => (typeof global.azuEsc === 'function' ? global.azuEsc(str) : String(str == null ? '' : str));
+    let bd = document.getElementById('azuSettingsBackdrop');
+    if (!bd) {
+      bd = document.createElement('div');
+      bd.id = 'azuSettingsBackdrop';
+      bd.className = 'azu-modal-backdrop';
+      bd.setAttribute('role', 'dialog');
+      bd.setAttribute('aria-modal', 'true');
+      bd.innerHTML = [
+        '<div class="azu-modal azu-set-modal">',
+          '<div class="azu-modal-head" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 16px;border-bottom:1px solid var(--border);">',
+            '<div style="display:flex;align-items:center;gap:8px;"><span data-svg="sparkle"></span><strong style="font-size:14.5px;">AzuWorkflows Settings</strong></div>',
+            '<button type="button" id="azuSetCloseBtn" class="azu-btn small" aria-label="Close"><span data-svg="x"></span></button>',
+          '</div>',
+          '<div class="azu-set-body">',
+            '<div class="azu-set-nav">',
+              '<button type="button" class="azu-set-nav-btn active" data-set-sec="confirmations"><span data-svg="warn"></span><span>Confirmations</span></button>',
+            '</div>',
+            '<div id="azuSetMain" class="azu-set-main"></div>',
+          '</div>',
+        '</div>',
+      ].join('');
+      document.body.appendChild(bd);
+      if (typeof global.azuHydrateSvgs === 'function') global.azuHydrateSvgs(bd);
+      if (typeof global.azuApplyI18n === 'function') global.azuApplyI18n(bd);
+    }
+
+    const renderConfirmSection = () => {
+      const main = document.getElementById('azuSetMain');
+      if (!main) return;
+      const prefs = azuGetConfirmPrefs();
+      const rows = AZU_CONFIRM_REGISTRY.map(item => {
+        const ask = prefs[item.key] !== true;
+        return [
+          '<div class="azu-set-item">',
+            '<div style="min-width:0;">',
+              '<div style="font-size:12.5px;font-weight:600;">' + esc(tr(item.label)) + ' <span class="azu-pill" style="font-size:10px;margin-left:4px;">' + esc(tr(item.group)) + '</span></div>',
+              '<div style="font-size:11.5px;color:var(--muted);margin-top:2px;">' + esc(tr(item.desc)) + '</div>',
+            '</div>',
+            '<label style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;font-size:12px;cursor:pointer;white-space:nowrap;">',
+              '<input type="checkbox" data-set-confirm-key="' + esc(item.key) + '"' + (ask ? ' checked' : '') + ' />',
+              '<span>' + esc(tr(ask ? 'Ask before running' : 'Skipped')) + '</span>',
+            '</label>',
+          '</div>',
+        ].join('');
+      }).join('');
+      main.innerHTML = [
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">',
+          '<div>',
+            '<div style="font-size:13.5px;font-weight:700;">' + esc(tr('Confirmation Prompts')) + '</div>',
+            '<div style="font-size:11.5px;color:var(--muted);margin-top:2px;">' + esc(tr('High-risk irreversible actions (e.g. deleting remote tags or discarding working tree changes) always require confirmation.')) + '</div>',
+          '</div>',
+          '<button type="button" id="azuSetResetConfirmsBtn" class="azu-btn small">' + esc(tr('Reset All to Ask')) + '</button>',
+        '</div>',
+        '<div style="display:flex;flex-direction:column;gap:7px;">' + rows + '</div>',
+      ].join('');
+      main.querySelectorAll('[data-set-confirm-key]').forEach(chk => {
+        chk.onchange = () => {
+          azuSetConfirmSuppressed(chk.dataset.setConfirmKey, !chk.checked);
+          renderConfirmSection();
+        };
+      });
+      const resetBtn = document.getElementById('azuSetResetConfirmsBtn');
+      if (resetBtn) {
+        resetBtn.onclick = () => {
+          azuResetConfirmPrefs();
+          renderConfirmSection();
+          if (typeof global.azuToast === 'function') global.azuToast(tr('All confirmation prompts restored'));
+        };
+      }
+    };
+
+    const close = () => {
+      bd.classList.remove('open');
+      document.removeEventListener('keydown', onEsc);
+      if (typeof cfg.onClose === 'function') cfg.onClose();
+    };
+    const onEsc = (e) => { if (e.key === 'Escape' && bd.classList.contains('open')) close(); };
+    const closeBtn = document.getElementById('azuSetCloseBtn');
+    if (closeBtn) closeBtn.onclick = close;
+    bd.onclick = (e) => { if (e.target === bd) close(); };
+    renderConfirmSection();
+    bd.classList.add('open');
+    document.addEventListener('keydown', onEsc);
+  }
+  global.azuOpenSettingsModal = azuOpenSettingsModal;
 
 
   function _initSharedAutoWidgets() {

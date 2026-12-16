@@ -331,6 +331,37 @@
           }
         ]
       }
+    },
+    {
+      "id": "clean_pycache",
+      "num": "16",
+      "name": "Clean Python Cache (__pycache__)",
+      "desc": "Remove __pycache__ directories and .pyc/.pyo files (skips .git, .venv, node_modules, and .azu-backups).",
+      "cmd": [
+        "scripts/clean_pycache.py",
+        "."
+      ],
+      "option_select": {
+        "param": "clean_mode",
+        "env": "AZU_CLEAN_PYCACHE_MODE",
+        "default": "clean",
+        "label": "Mode",
+        "title": "Select Python cache cleanup mode",
+        "options": [
+          {
+            "value": "clean",
+            "label": "Clean (__pycache__)"
+          },
+          {
+            "value": "dry_run",
+            "label": "Dry Run (Preview)"
+          },
+          {
+            "value": "deep",
+            "label": "Deep (+ .pytest_cache)"
+          }
+        ]
+      }
     }
   ],
   "guides": [

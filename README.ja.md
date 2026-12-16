@@ -1,0 +1,129 @@
+# AzuWorkflows
+
+> 言語：[English](README.md) | [繁體中文](README.zh-Hant.md) | **日本語**
+
+`AZUSTOCK` リポジトリおよび任意の外部 GitHub プロジェクト向けに設計された、再利用可能な GitHub Actions ワークフロー、汎用ログ駆動リリース＆バージョン管理エンジン、そして外部依存ゼロのローカル GUI ツールハブです。
+
+![Discord Release Preview](docs/discord-release-preview.svg)
+
+## 主な機能
+
+- **ログ駆動 GitHub Releases**：`logs/**/detail.json` から最新の公開バージョン（`U1.0.1.1` など 3〜4 セグメント形式に対応）を自動検出し、下書き（`hidden: true` / `no_track: true`）をスキップしてリトライ保護付きでタグ＆リリースを作成します。
+- **スタイル付き Discord Release Embed**：ステータス別カラー配色、プレリリース用スタイル（`prerelease_color`、`skip_prerelease`、`suppress_mention_on_prerelease`）、ロールメンション、汎用作成者解決（`author_mode`: `actor` / `owner` / `custom` / `release`）に対応。
+- **Pages ＆ PyPI 自動化**：同時実行競合を防ぐ GitHub Pages デプロイと、ログからの `__version__` 同期・配布物検証を含む PyPI Trusted Publishing（OIDC）。
+- **統合ローカル GUI ハブ（Python 3.9+ 標準ライブラリ）**：単一ウィンドウで全ツールを統合し、リアルタイムの日／英／繁中切り替え、保存前 Diff 確認、自動バックアップ、タブ終了時の自動停止を備えています。
+
+## 再利用可能ワークフロー
+
+| ワークフロー | 用途 |
+| :--- | :--- |
+| `.github/workflows/reusable-log-release.yml` | 最新の公開 `logs/` エントリを解決し、GitHub Release と Git タグを作成。 |
+| `.github/workflows/reusable-discord-release.yml` | リポジトリ別設定と `author_mode` を用いて Discord Release Embed を送信。 |
+| `.github/workflows/reusable-pages-deploy.yml` | 静的サイトをビルド・検証・キャッシュし、GitHub Pages へデプロイ。 |
+| `.github/workflows/reusable-pypi-publish.yml` | テスト、`__version__` 同期、sdist/wheel ビルド・検証、PyPI OIDC 公開を実行。 |
+| `.github/workflows/reusable-python-ci.yml` | Python 構文チェック、テキスト／文字コード検査、Repo Guard、単体テストを実行。 |
+| `.github/workflows/reusable-node-ci.yml` | Node.js 依存関係インストール、ビルド／Lint 検査、テストスイートを実行。 |
+| `.github/workflows/reusable-link-check.yml` | Markdown・JSON・HTML 内の外部リンク切れを HTTP ステータス確認付きでスキャン。 |
+
+## クイックスタート（GitHub Actions）
+
+リポジトリに `.github/workflows/release.yml` を作成します（`init_workflow.bat` から GUI で生成することも可能です）：
+
+```yaml
+name: Release & Discord Notify
+
+on:
+  push:
+    branches: [main]
+    paths: ["logs/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  log-release:
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.0.5
+    with:
+      logs_dir: "logs"
+      tag_prefix: "v"
+
+  discord-notify:
+    needs: [log-release]
+    if: needs.log-release.outputs.created == 'true'
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.0.5
+    with:
+      tag: ${{ needs.log-release.outputs.tag }}
+      author_mode: "actor" # actor | owner | custom | release
+      site_url: "https://example.com"
+      send: true
+    secrets:
+      DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+```
+
+その他のテンプレートは [`examples/`](examples/) に収録されています。
+
+## リリース配布物
+
+各 GitHub Release では **AzuWorkflows** を 3 通りの方法で導入できます：
+- **GitHub Actions のみ（ダウンロード不要）**：`uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-*.yml@<tag>` を直接参照。
+- **外部ローカルツールバンドル（`azu-workflows-local-tools-<tag>.zip`）**：バージョン付きフォルダ内に事前構成済みのハブ設定、セットアップウィザード、Embed スタジオ、バージョン＆ログスタジオ、EXIF インスペクター、テキスト検査、Repo Guard、画像ツール、WebP 変換、バイリンガルガイドを同梱（内部テストとメンテナー専用ツールは除外）。
+- **リリースソース（`Source code (zip)`）**：`.gitattributes` の `export-ignore` により軽量化された Git アーカイブ（除外されたメンテナー用カードは実行時にハブが自動で非表示化）。`tests/` を含む完全なソースが必要な場合は `git clone` をご利用ください。
+
+## ローカルツールハブ
+
+**Python 3.9+** が必要です（コアは標準ライブラリのみ。任意機能は `requirements-optional.txt` を参照）。`azu_hub.bat`（Windows）または `./azu_hub.sh`（macOS/Linux）を起動するか、次を実行してください：
+
+```bash
+python tools/init_workflow.py
+```
+
+単一の外部リポジトリに固定してプロジェクトハブを起動する場合は `python -m tools.project_hub --root <project_dir>` を実行します。
+
+| ツール | 起動方法 | 概要 |
+| :--- | :--- | :--- |
+| **Workflow セットアップウィザード** | `init_workflow.bat` / `.sh` | `.github/workflows/*.yml` を生成・Diff プレビュー・書き込みし、リアルタイム YAML＋Discord プレビュー付きでローカル複数リポジトリへ一括同期。 |
+| **Discord Embed スタジオ** | `embed_studio.bat` / `.sh` | `scripts/discord_embed_config.json`（ステータス配色、レイアウト、プレリリース規則、既定 `author_mode`）を視覚的に編集。 |
+| **バージョン＆ログスタジオ** | `azu_version_log.bat` / `.sh` | 4 タブ作業画面（`ログ`、`追跡`、`Embed スタイル`、`Workflow 設定`）に目次付き Markdown プレビュー、Discord プレビュー、`hidden` 下書き保護を統合。 |
+| **EXIF インスペクター** | ハブ経由 | 画像フォルダの閲覧・フィルタ、メタデータ確認、作者／著作権タグの一括署名（第三者著作権は自動スキップ）、EXIF 安全削除、バックアップ復元に対応。 |
+| **テキスト＆文字コード検査** | ハブ / CLI | テキスト・Markdown・JSON の NUL バイト、UTF-16 混在、U+FFFD 文字化け、BOM、未閉鎖コードブロックを検出しバックアップ付きで自動修復。 |
+| **画像トリミング＆リサイズ** | ハブ経由 | ブラウザ完結の完全オフライン画像トリミング、縦横比固定、リサイズ、PNG/JPG/WebP 出力、JSON プリセット入出力に対応。 |
+| **WebP 一括変換ツール** | ハブ経由 | マルチコアによる PNG/JPG/JPEG → WebP 一括変換。`_ori` 元画像保護、著作権 EXIF 引き継ぎ、上書き前バックアップに対応。 |
+| **リポジトリガード** | ハブ / CLI | 追跡中・ローカルファイルからバックアップ、`.env`/鍵、シークレットパターン、大容量ファイル、禁止ファイル名（`*_ori.*`、`*_raw.*`、`*.psd` など）をスキャン。 |
+| **共有ライブラリ** | ハブ / CLI | 共通 Python/JS モジュールの閲覧、単体／ZIP ダウンロード、動的ブリッジ（`azu_bridge.py`）、`path_map` ベンダリング、Diff 確認付き複数リポジトリ同期。 |
+| **ツール雛形ビルダー** | ハブ経由 | 任意のリポジトリに共通基盤（`tools/_azu_base/`）と最小カスタムツール雛形を自動バージョン追跡付きで生成。 |
+| **i18n スタジオ** | ハブ経由 | 全ツールの翻訳マップと正規表現ルールを閲覧・編集し、リアルタイム変換テストや未翻訳 UI 文字列のスキャンを実行。 |
+| **SVG アイコンスタジオ** | ハブ / CLI | `svgs.json` アイコンの視覚的閲覧、参照元ファイルの追跡、未使用キー削除、`currentColor` 最適化を実行。 |
+| **Meta / OG ＆ SEO インスペクター** | ハブ / CLI | 静的 HTML の OG/Twitter/Canonical タグ、PWA Manifest と Service Worker キャッシュ、`robots.txt` AI 保護、`sitemap.xml` を監査。 |
+| **Workflow ＆ 依存関係監査** | ハブ / CLI | `.github/workflows` の Actions（再利用ワークフロー含む）と Python/Node 依存関係を監査し、メジャー更新をワンクリック適用。 |
+| **外部リンクチェッカー** | ハブ / CLI | Markdown・JSON・HTML 内の外部リンクをライブ HTTP ステータス検査付きでスキャンし、個別再試行とレポート出力に対応。 |
+| **Windows ランチャー＆PWA ブリッジ** | ハブ / CLI | Windows `csc.exe` で軽量ネイティブ `.exe` ランチャーをビルドし、PWA 起動用 `azu://` プロトコル登録とスクリプトブロック解除を実行。 |
+| **Git ワークベンチ** | ハブ / CLI | Stash、ブランチ＆マージ済み整理、注釈付きタグ、Commit Diff、バックアップ付き変更破棄、未プッシュ取り消し、安全 Revert、`.gitignore` 追跡解除、ルール双方向管理を統合。 |
+| **Release Bundle スタジオ** | ハブ / CLI | `.release_bundle.json` の収録内容とサイズをプレビューし、Full/Slim 切替、ZIP＋統合 `SHA256SUMS.txt` 生成、GitHub Draft Release 作成（`gh` CLI）を実行。 |
+
+> ハブには失敗した GitHub Actions 実行のワンクリック **失敗を再実行（Rerun Failed）**（`gh` CLI）や、バックアップ管理の **30 日超のバックアップ削除（Prune Backups >30d）** も搭載されています。
+
+ショートカットや詳細な使い方は [Local Tools Guide (EN)](tools/GUIDE.md) | [本機工具指南 (繁體中文)](tools/GUIDE.zh-Hant.md) をご覧ください。
+
+## テスト実行
+
+```bash
+python -m tests.run_tests
+```
+
+## プライバシーとアクセス方針
+
+- **ローカル専用 Web ツール＆テレメトリゼロ**：すべてのローカルスタジオ／ハブサーバーは `127.0.0.1` のみにバインドし、クロスオリジン／クロスサイトの `POST` リクエスト（`Host` / `Origin` / `Sec-Fetch-Site` 検証）を拒否します。利用統計の収集・送信は一切行いません。
+- **ローカル状態とバックアップ**：環境固有パス（`tools/.managed_repos.json`）や書き込み前バックアップ（`.azu-backups/`、`tools/.backups/`）は `.gitignore` により除外され、Git で追跡されません。
+- **最小権限 CI/CD とシークレット**：GitHub Actions ワークフローは既定で `contents: read`・`persist-credentials: false` とし、リリース／デプロイジョブのみ `contents: write`、`pages: write`、`id-token: write` を付与します。クロスリポジトリ通知用の `MAIN_PAGE_DISPATCH_TOKEN` には、対象リポジトリの `Contents: Read and write` のみを許可した Fine-grained PAT の使用を推奨します。
+- **任意機能 GitHub CLI（`gh`）サインイン**：ローカルハブのウィザードからサインインする場合は公式の `gh auth login --web` OAuth デバイスフローを呼び出し、認証情報は `gh` と OS の資格情報ストア（Windows 資格情報マネージャー / macOS キーチェーン）のみが管理します。AzuWorkflows が GitHub のパスワードや OAuth トークンを読み取り・保存・送信することはなく、操作を実行したときのみ GitHub へ問い合わせます（いつでも `gh auth logout` で取り消せます）。
+
+## ライセンス
+
+[MIT License](LICENSE) の下で公開されています。
+
+### サードパーティ謝辞
+
+- **[CodeMirror 6](https://codemirror.net/) & [Lezer](https://lezer.codemirror.net/)**（MIT License, Copyright (C) Marijn Haverbeke and contributors）— `scripts/version_log_studio/assets/cm6_md_editor.min.js` にオフライン同梱され、Markdown 構文ハイライトと折り返しインデントを提供。
+- **[Pillow](https://python-pillow.org/)**（MIT-CMU License）— WebP 一括変換および EXIF 削除用の任意 Python 画像処理バックエンド（`requirements-optional.txt`）。
+- **[packaging](https://packaging.pypa.io/)**（Apache-2.0 / BSD-2-Clause License）— 任意の Python PEP 440 バージョン比較ユーティリティ。

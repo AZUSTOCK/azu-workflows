@@ -2393,6 +2393,59 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
             self.assertIsNotNone(sent["payload"]["backup_path"])
 
 
+    def test_discord_embed_preview_description_priority_unified(self):
+        import json, tempfile
+        from tools import init_workflow
+        from scripts.version_log_studio.version_engine import preview_discord_embed
+
+        with tempfile.TemporaryDirectory() as td:
+            log_dir = Path(td) / "logs" / "U1.0" / "U1.0.0"
+            log_dir.mkdir(parents=True)
+            md_body = "## [FIX] Body fallback summary\n\n- Detail bullet\n"
+            (log_dir / "update.md").write_text(md_body, encoding="utf-8")
+
+            def run_wiz():
+                out = {}
+                init_workflow._wiz_embed_preview(lambda p, **kw: out.update(p), lambda: td, {"options": {"tag_prefix": "U"}})
+                return out["payload"]["embeds"][0]["description"]
+
+            # 1) discord_description wins over description and body
+            det1 = {"version": "U1.0.0", "status": "MAJOR", "description": "中文摘要", "discord_description": "English Discord Summary"}
+            (log_dir / "detail.json").write_text(json.dumps(det1, ensure_ascii=False), encoding="utf-8")
+            self.assertIn("English Discord Summary", run_wiz())
+            self.assertEqual(preview_discord_embed(md_body, "U1.0.0", "demo", detail=det1)["summary"], "English Discord Summary")
+
+            # 2) description wins over body when discord_description is blank
+            det2 = {"version": "U1.0.0", "status": "MAJOR", "description": "中文摘要", "discord_description": ""}
+            (log_dir / "detail.json").write_text(json.dumps(det2, ensure_ascii=False), encoding="utf-8")
+            self.assertIn("中文摘要", run_wiz())
+            self.assertEqual(preview_discord_embed(md_body, "U1.0.0", "demo", detail=det2)["summary"], "中文摘要")
+
+            # 3) body fallback when both discord_description and description are blank
+            det3 = {"version": "U1.0.0", "status": "MAJOR", "description": "", "discord_description": ""}
+            (log_dir / "detail.json").write_text(json.dumps(det3, ensure_ascii=False), encoding="utf-8")
+            self.assertIn("Body fallback summary", run_wiz())
+            self.assertEqual(preview_discord_embed(md_body, "U1.0.0", "demo", detail=det3)["summary"], "Body fallback summary")
+
+    def test_guard_local_post_csrf_protection(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from tools import tool_runtime
+
+        def make_req(headers: dict):
+            return SimpleNamespace(headers=headers)
+
+        with mock.patch.object(tool_runtime, "send_json") as m_send:
+            self.assertTrue(tool_runtime.guard_local_post(make_req({"Host": "127.0.0.1:8787"})))
+            self.assertTrue(tool_runtime.guard_local_post(make_req({"Host": "localhost:8787", "Origin": "http://127.0.0.1:8787"})))
+            self.assertEqual(m_send.call_count, 0)
+
+            self.assertFalse(tool_runtime.guard_local_post(make_req({"Host": "evil.example:8787"})))
+            self.assertFalse(tool_runtime.guard_local_post(make_req({"Host": "127.0.0.1:8787", "Sec-Fetch-Site": "cross-site"})))
+            self.assertFalse(tool_runtime.guard_local_post(make_req({"Host": "127.0.0.1:8787", "Origin": "https://evil.example"})))
+            self.assertFalse(tool_runtime.guard_local_post(make_req({"Host": "127.0.0.1:8787", "Origin": "null"})))
+            self.assertEqual(m_send.call_count, 4)
+
     def test_notify_dispatch_validation_and_payload(self):
         import json
         from unittest import mock
@@ -2411,15 +2464,22 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
             captured["body"] = json.loads(req.data.decode("utf-8"))
             return _DummyResp()
 
-        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
-            ok = notify_dispatch.send_dispatch(
-                "AZUSTOCK/azustock.github.io",
-                "tok_123",
-                event_type="",
-                source_repo="AZUSTOCK/azusvg",
-                tag="v1.0.0",
-            )
-        self.assertTrue(ok)
+        import io, os, tempfile
+        from contextlib import redirect_stdout
+        with tempfile.TemporaryDirectory() as td:
+            summary_file = Path(td) / "summary.md"
+            buf = io.StringIO()
+            with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary_file)}),                  mock.patch("urllib.request.urlopen", side_effect=fake_urlopen),                  redirect_stdout(buf):
+                ok = notify_dispatch.send_dispatch(
+                    "AZUSTOCK/azustock.github.io",
+                    "tok_123",
+                    event_type="",
+                    source_repo="AZUSTOCK/azusvg",
+                    tag="v1.0.0",
+                )
+            self.assertTrue(ok)
+            self.assertIn("Sent repository_dispatch 'sync-github-metadata' to AZUSTOCK/azustock.github.io", buf.getvalue())
+            self.assertIn("Cross-Repo Dispatch", summary_file.read_text(encoding="utf-8"))
         self.assertEqual(captured["url"], "https://api.github.com/repos/AZUSTOCK/azustock.github.io/dispatches")
         self.assertEqual(captured["body"]["event_type"], "sync-github-metadata")
         self.assertEqual(captured["body"]["client_payload"], {"source_repo": "AZUSTOCK/azusvg", "tag": "v1.0.0"})
@@ -3158,11 +3218,92 @@ class TestWorkflowFullEnhancements(unittest.TestCase):
                 "env:\n  A: ${{ secrets.DISCORD_WEBHOOK }}\n  B: ${{ secrets.GITHUB_TOKEN }}\n",
                 encoding="utf-8",
             )
-            with mock.patch("tools.init_workflow.shutil.which", return_value=None):
+            with mock.patch("tools.init_workflow.tool_runtime.find_gh_bin", return_value=None):
                 res = init_workflow.check_repo_gh_health(str(root))
             self.assertTrue(res["ok"])
             self.assertFalse(res["gh_available"])
+            self.assertFalse(res["gh_authenticated"])
             self.assertEqual(res["required_secrets"], ["DISCORD_WEBHOOK"])
+
+    def test_notify_dispatch_multi_repo_parse_and_summary(self):
+        import os, tempfile
+        from unittest import mock
+        from scripts import notify_dispatch
+
+        repos = notify_dispatch.parse_dispatch_repos(
+            "AZUSTOCK/site-a, https://github.com/AZUSTOCK/site-b.git\nazustock/site-a ; AZUSTOCK/site-c"
+        )
+        self.assertEqual(repos, ["AZUSTOCK/site-a", "AZUSTOCK/site-b", "AZUSTOCK/site-c"])
+
+        called_urls = []
+
+        class _DummyResp:
+            status = 204
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        def _fake_urlopen(req, timeout=20):
+            called_urls.append(req.full_url)
+            return _DummyResp()
+
+        with tempfile.TemporaryDirectory() as td:
+            summary_file = Path(td) / "summary.md"
+            env = {
+                "GH_TOKEN": "ghp_test_token",
+                "DISPATCH_REPO": "AZUSTOCK/self-repo, AZUSTOCK/target-1, AZUSTOCK/target-2",
+                "DISPATCH_EVENT": "sync-github-metadata",
+                "SOURCE_REPO": "AZUSTOCK/self-repo",
+                "RELEASE_TAG": "U1.0.0",
+                "GITHUB_STEP_SUMMARY": str(summary_file),
+            }
+            with mock.patch.dict(os.environ, env, clear=False), mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen):
+                rc = notify_dispatch.main()
+            self.assertEqual(rc, 0)
+            self.assertEqual(
+                called_urls,
+                [
+                    "https://api.github.com/repos/AZUSTOCK/target-1/dispatches",
+                    "https://api.github.com/repos/AZUSTOCK/target-2/dispatches",
+                ],
+            )
+            summary_txt = summary_file.read_text(encoding="utf-8")
+            self.assertIn("AZUSTOCK/target-1", summary_txt)
+            self.assertIn("AZUSTOCK/target-2", summary_txt)
+            self.assertIn("Skipped self-dispatch", summary_txt)
+
+    def test_tool_runtime_gh_status_and_install_fallback(self):
+        from unittest import mock
+        from tools import tool_runtime
+
+        with mock.patch("tools.tool_runtime.find_gh_bin", return_value=None):
+            st = tool_runtime.get_gh_status()
+            self.assertTrue(st["ok"])
+            self.assertFalse(st["gh_available"])
+            self.assertFalse(st["authenticated"])
+            self.assertTrue(bool(st["install_cmd"]))
+            self.assertIn("gh auth login", st["login_cmd"])
+
+        with mock.patch("sys.platform", "linux"), mock.patch("tools.tool_runtime.find_gh_bin", return_value=None):
+            res = tool_runtime.install_gh_cli()
+            self.assertFalse(res["ok"])
+            self.assertFalse(res["ran"])
+            self.assertIn("apt", res["command"])
+
+            job = tool_runtime.start_gh_setup_job("install")
+            self.assertFalse(job["ok"])
+            self.assertFalse(job["supported"])
+
+            bad = tool_runtime.start_gh_setup_job("unknown")
+            self.assertFalse(bad["ok"])
+
+            miss = tool_runtime.poll_gh_setup_job("nonexistent_job", 0)
+            self.assertFalse(miss["ok"])
+
+            cleaned = tool_runtime._clean_term_chunk("Downloading 10%\rDownloading 100%\n\x1b[32mDone\x1b[0m\n")
+            self.assertEqual(cleaned, ["Downloading 100%", "Done"])
+
+            lo = tool_runtime.logout_gh_cli()
+            self.assertFalse(lo["ok"])
 
 
 if __name__ == "__main__":

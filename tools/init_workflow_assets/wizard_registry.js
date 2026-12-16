@@ -826,21 +826,71 @@ async function checkGhHealth() {
     const missSec = res.missing_secrets || [];
     const cfgSec = res.configured_secrets || [];
     const runs = res.recent_runs || [];
+    const needGhSetup = !res.gh_available || res.gh_authenticated === false;
+    const ghGuideBtnHtml = needGhSetup
+      ? ` <button type="button" id="wizGhSetupGuideBtn" class="btn small" style="border-color:var(--warn);color:var(--warn);background:rgba(245,158,11,.12);padding:3px 10px;font-size:11.5px;display:inline-flex;align-items:center;gap:5px;"><span data-svg="help"></span><span>${esc(t("gh_setup_guide_btn"))}</span></button>`
+      : "";
     const secHtml = !res.gh_available
-      ? `<div style="color:var(--warn);"><span>未偵測到 gh CLI；需要 Secrets：</span> ${reqSec.map(s => `<code>${esc(s)}</code>`).join(" ") || "-"}</div>`
-      : `<div><strong>Secrets</strong> (${cfgSec.length}/${reqSec.length})` +
+      ? `<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;color:var(--warn);"><span>未偵測到 gh CLI；需要 Secrets： ${reqSec.map(s => `<code>${esc(s)}</code>`).join(" ") || "-"}</span>${ghGuideBtnHtml}</div>`
+      : `<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;"><span><strong>Secrets</strong> (${cfgSec.length}/${reqSec.length})` +
         (missSec.length ? ` · <span style="color:var(--err);"><span>缺少</span>: ${missSec.map(s => `<code>${esc(s)}</code>`).join(", ")}</span>` : ` · <span style="color:var(--ok);">全數齊備</span>`) +
-        `</div>`;
-    const runHtml = runs.length
-      ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:6px;">` + runs.map(r => {
-          const ok = r.conclusion === "success";
-          const cls = r.status !== "completed" ? "warn" : (ok ? "ok" : "err");
-          const label = `${r.workflowName || r.displayTitle || "Run"} (${r.conclusion || r.status})`;
-          return `<a class="pill ${cls}" href="${esc(r.url || "#")}" target="_blank" rel="noopener" style="text-decoration:none;">${esc(label)}</a>`;
-        }).join("") + `</div>`
-      : (res.error ? `<div style="color:var(--muted);margin-top:4px;">${esc(res.error)}</div>` : `<div style="color:var(--muted);margin-top:4px;">尚無近期 Actions 執行紀錄</div>`);
-    box.className = "status-box " + (missSec.length ? "warn" : "ok");
-    box.innerHTML = secHtml + runHtml;
+        `</span>${ghGuideBtnHtml}</div>`;
+    const runHtml = res.error ? `<div style="color:var(--muted);margin-top:4px;">${esc(res.error)}</div>` : "";
+    const st = typeof getDispatchLinkState === "function" ? getDispatchLinkState() : { repo: "", repos: [], validRepos: [], invalidRepos: [], selfRepos: [], valid: false, isSelf: false, secret: "MAIN_PAGE_DISPATCH_TOKEN", currentSlug: "" };
+    const secretsUrl = st.currentSlug ? `https://github.com/${encodeURI(st.currentSlug)}/settings/secrets/actions` : "";
+    const openSecLink = secretsUrl
+      ? ` <a class="pill info" href="${esc(secretsUrl)}" target="_blank" rel="noopener" style="text-decoration:none;font-size:11px;">${esc(t("btn_open_gh_secrets"))}</a>`
+      : "";
+    let dispatchHtml = "";
+    const dispLabel = st.validRepos && st.validRepos.length > 1
+      ? `${st.validRepos.length} 個倉庫 (${st.validRepos.join(", ")})`
+      : (st.validRepos && st.validRepos[0]) || st.repo;
+    const tokPill = $("dispatchTokenStatusPill");
+    if (tokPill) {
+      if (st.validRepos && st.validRepos.length && res.gh_available) {
+        const hasTok = cfgSec.includes(st.secret);
+        tokPill.className = "pill " + (hasTok ? "ok" : "warn");
+        tokPill.textContent = hasTok ? "已設定" : "尚未設定";
+      } else {
+        tokPill.className = "pill hidden";
+        tokPill.textContent = "";
+      }
+    }
+    if (st.validRepos && st.validRepos.length && res.gh_available) {
+      const hasDispSec = cfgSec.includes(st.secret);
+      dispatchHtml = hasDispSec
+        ? `<div style="margin-top:4px;"><span class="pill ok" style="font-size:11px;">${esc(t("dispatch_ready").replace("{repo}", dispLabel))}</span></div>`
+        : `<div style="margin-top:4px;display:flex;align-items:center;flex-wrap:wrap;gap:6px;"><span class="pill warn" style="font-size:11px;">${esc(t("dispatch_missing_secret").replace("{secret}", st.secret).replace("{repo}", dispLabel))}</span>${openSecLink}</div>`;
+    } else if (st.repo && st.isSelf) {
+      dispatchHtml = `<div style="margin-top:4px;"><span class="pill warn" style="font-size:11px;">${esc(t("dispatch_self_warn"))}</span></div>`;
+    }
+    const secRowHtml = (missSec.length && !dispatchHtml && secretsUrl)
+      ? secHtml.replace("</div>", `${openSecLink}</div>`)
+      : secHtml;
+    box.className = "status-box " + ((missSec.length || needGhSetup) ? "warn" : "ok");
+    box.innerHTML = secRowHtml + dispatchHtml + runHtml;
+    if (typeof window.azuHydrateSvgs === "function") window.azuHydrateSvgs(box);
+    const guideBtn = $("wizGhSetupGuideBtn");
+    if (guideBtn && typeof window.azuOpenGhSetupModal === "function") {
+      guideBtn.onclick = () => window.azuOpenGhSetupModal({
+        statusUrl: "/api/gh-status",
+        installUrl: "/api/gh-install",
+        loginUrl: "/api/gh-launch-login",
+        logoutUrl: "/api/gh-logout",
+        jobStartUrl: "/api/gh-job-start",
+        jobPollUrl: "/api/gh-job-poll",
+        targetDir: () => ($("targetDir") && $("targetDir").value || "").trim(),
+        initialStatus: {
+          gh_available: !!res.gh_available,
+          authenticated: !!res.gh_authenticated,
+          install_cmd: res.install_cmd || "",
+          can_auto_install: !!res.can_auto_install,
+          login_cmd: res.login_cmd || "",
+        },
+        onDone: async () => { await checkGhHealth(); },
+        onToast: toast,
+      });
+    }
   } catch (err) {
     box.className = "status-box err";
     box.textContent = err.message || String(err);
@@ -850,6 +900,8 @@ async function checkGhHealth() {
 (function bindExtraWizardEnhancements() {
   const ghBtn = $("ghHealthBtn");
   if (ghBtn) ghBtn.addEventListener("click", checkGhHealth);
+  const embGhBtn = $("embGhHealthBtn");
+  if (embGhBtn) embGhBtn.addEventListener("click", checkGhHealth);
   const pcIns = $("preCommitInstallBtn");
   const pcRem = $("preCommitRemoveBtn");
   if (pcIns) pcIns.addEventListener("click", () => runPreCommitAction("install"));

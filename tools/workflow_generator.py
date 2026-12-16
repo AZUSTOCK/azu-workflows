@@ -200,7 +200,12 @@ def _resolve_bundle_config_path(options: dict) -> str:
 
 
 def _log_release_extra_with_lines(
-    options: dict, *, allow_tag_override: bool = False, include_bundle_config: bool = True, emit_sha256: bool = True
+    options: dict,
+    *,
+    allow_tag_override: bool = False,
+    include_bundle_config: bool = True,
+    emit_sha256: bool = True,
+    include_dispatch: bool = True,
 ) -> list[str]:
     lines: list[str] = []
     if allow_tag_override:
@@ -220,7 +225,8 @@ def _log_release_extra_with_lines(
         lines.append("      generate_sha256: true")
     if allow_tag_override and (bundle_cfg or asset_files):
         lines.append("      reupload_assets: ${{ github.event_name == 'workflow_dispatch' && inputs.reupload_assets || false }}")
-    _append_dispatch_with_lines(lines, options)
+    if include_dispatch:
+        _append_dispatch_with_lines(lines, options)
     return lines
 
 
@@ -268,7 +274,9 @@ def _build_self_hosted_assets_job(options: dict) -> str:
     )
 
 
-def _build_self_hosted_log_with(options: dict, logs_dir: str, tag_prefix: str, draft_yaml: str, pre_yaml: str) -> str:
+def _build_self_hosted_log_with(
+    options: dict, logs_dir: str, tag_prefix: str, draft_yaml: str, pre_yaml: str, *, include_dispatch: bool = True
+) -> str:
     title_format = str(options.get("title_format") or "").strip()
     lines = [
         f"      logs_dir: {_yaml_quote(logs_dir)}",
@@ -284,14 +292,17 @@ def _build_self_hosted_log_with(options: dict, logs_dir: str, tag_prefix: str, d
         allow_tag_override=bool(options.get("allow_tag_override", False)),
         include_bundle_config=bool(options.get("bundle_config")),
         emit_sha256=has_extra_assets,
+        include_dispatch=include_dispatch,
     ))
     lines.extend(_extra_with_lines(options))
     return "\n".join(lines)
 
 
-def _build_self_hosted_discord_job(options: dict, selected: set[str], draft_default: bool) -> str:
+def _build_self_hosted_discord_job(
+    options: dict, selected: set[str], draft_default: bool, checklist: list[str] | None = None
+) -> str:
     tag_expr = "${{ github.event_name == 'release' && github.event.release.tag_name || needs.log-release.outputs.tag }}"
-    with_block = "\n".join(_build_discord_with_lines(options, selected, tag_expr, "true"))
+    with_block = "\n".join(_build_discord_with_lines(options, selected, tag_expr, "true", include_dispatch=True))
     push_draft_guard = "          !(github.event_name == 'push') &&\n" if draft_default else ""
     return (
         "\n  discord-notify:\n"
@@ -308,7 +319,7 @@ def _build_self_hosted_discord_job(options: dict, selected: set[str], draft_defa
         "    uses: ./.github/workflows/reusable-discord-release.yml\n"
         "    with:\n"
         f"{with_block}\n"
-        f"{_build_discord_secrets_block(options)}"
+        f"{_build_discord_secrets_block(options, checklist, include_dispatch=True)}"
     )
 
 
@@ -354,15 +365,15 @@ def _gen_self_hosted_release(
     pre_yaml = "true" if bool(options.get("prerelease", False)) else "false"
     include_discord = ("discord" in selected) and bool(options.get("chain_discord_from_log", True))
 
-    log_with_block = _build_self_hosted_log_with(options, logs_dir, tag_prefix, draft_yaml, pre_yaml)
+    log_with_block = _build_self_hosted_log_with(
+        options, logs_dir, tag_prefix, draft_yaml, pre_yaml, include_dispatch=not include_discord
+    )
     non_release_if = "    if: github.event_name != 'release'\n" if include_discord else ""
     verify_job, log_needs = _build_ci_verify_gate(options, selected, self_hosted=True, non_release_if=non_release_if)
     discord_job = ""
     if include_discord:
-        discord_job = _build_self_hosted_discord_job(options, selected, draft_default)
+        discord_job = _build_self_hosted_discord_job(options, selected, draft_default, checklist)
         checklist.append("Set repository-level Actions secret DISCORD_WEBHOOK for this repo's Discord channel.")
-        if bool(options.get("use_prerelease_webhook", False)):
-            checklist.append("Set optional secret PRERELEASE_DISCORD_WEBHOOK to route pre-releases to a separate Discord channel.")
 
     has_extra_assets = bool(str(options.get("asset_files") or "").strip() or str(options.get("bundle_config") or "").strip())
     tag_input_yaml = _build_tag_dispatch_inputs_yaml(bool(options.get("allow_tag_override", False)), has_extra_assets)
@@ -397,16 +408,18 @@ def _gen_self_hosted_release(
         "  group: release-${{ github.ref }}\n"
         "  cancel-in-progress: false\n\n"
         "permissions:\n"
-        "  contents: write\n\n"
+        "  contents: read\n\n"
         "jobs:\n"
         f"{verify_job}"
         "  log-release:\n"
         f"{log_needs}"
         f"{non_release_if}"
+        "    permissions:\n"
+        "      contents: write\n"
         "    uses: ./.github/workflows/reusable-log-release.yml\n"
         "    with:\n"
         f"{log_with_block}\n"
-        f"{_build_log_release_secrets_block(options, checklist)}\n"
+        f"{'' if include_discord else _build_log_release_secrets_block(options, checklist)}\n"
         f"{assets_job}"
         f"{discord_job}"
     )

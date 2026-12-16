@@ -1215,17 +1215,34 @@ function openVersionModal() {
   const sitePill = document.getElementById('ver-modal-site-pill');
   const v = hub.versions || { base_version: '-', targets: {} };
   sitePill.textContent = `基準 ${v.base_version || '-'}`;
-  const renderSec = (title, rows) => `
-    <h4 style="margin:0 0 8px;font-size:13px;color:var(--accent);">${esc(title)}</h4>
+  const isBorrowedTool = (t, vi) => Boolean((t && t.is_shared) || (vi && vi.version_source === 'azu-workflows'));
+  const renderSec = (title, rows, badgeText = '') => {
+    if (!rows.length) return '';
+    const badge = badgeText
+      ? `<span class="guide-file-pill" style="margin-left:6px;font-size:10.5px;vertical-align:middle;">${esc(badgeText)}</span>`
+      : '';
+    return `
+    <h4 style="margin:0 0 8px;font-size:13px;color:var(--accent);display:flex;align-items:center;gap:6px;">
+      <span>${esc(title)}</span>
+      <span style="font-size:11.5px;color:var(--muted);font-weight:500;">(${rows.length})</span>${badge}
+    </h4>
     <table class="ver-table"><thead><tr><th>項目</th><th>版本</th><th>狀態</th></tr></thead><tbody>
       ${rows.map(r => `<tr><td>${esc(r.name)}</td><td>${renderVerPill(r.vi)}</td><td style="color:var(--muted);">${esc((r.vi && r.vi.status) || '-')}</td></tr>`).join('')}
     </tbody></table>`;
+  };
+  const localToolRows = [{ name: hub.brand, vi: v.targets.hub }];
+  const borrowedToolRows = [];
+  hub.tools.forEach(t => {
+    const vi = v.targets['tool:' + t.id];
+    if (isBorrowedTool(t, vi)) borrowedToolRows.push({ name: t.name, vi });
+    else localToolRows.push({ name: t.name, vi });
+  });
+  const toolsHtml = borrowedToolRows.length
+    ? renderSec('本專案工具', localToolRows) + renderSec('AzuWorkflows 共用工具', borrowedToolRows, 'AzuWorkflows')
+    : renderSec('網頁互動工具', localToolRows);
   body.innerHTML =
     '<div id="ver-update-banner" style="display:none;margin-bottom:14px;padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--panel-2);font-size:12.5px;line-height:1.55;"></div>' +
-    renderSec('網頁互動工具', [
-      { name: hub.brand, vi: v.targets.hub },
-      ...hub.tools.map(t => ({ name: t.name, vi: v.targets['tool:' + t.id] })),
-    ]) +
+    toolsHtml +
     renderSec('開發與協議指南', hub.guides.map(g => ({ name: `${g.title} (${g.file})`, vi: v.targets['guide:' + g.file] })));
   renderUpdateBanner();
   if (window.azuHydrateSvgs) window.azuHydrateSvgs(overlay);
@@ -1363,6 +1380,7 @@ async function initHub() {
   }
   hub.statusLoaded = true;
   setupProjectHubMenu(Boolean(st.is_project_hub), st.has_scaffolder !== false || st.has_shared_lib === true);
+  if (typeof window.loadHubRepoSwitcher === 'function') window.loadHubRepoSwitcher(Boolean(st.is_project_hub));
   hub.title = st.title || 'AzuWorkflows 本機工具中心';
   document.getElementById('home-brand-btn').textContent = hub.brand;
   document.getElementById('hub-title-text').textContent = hub.title;

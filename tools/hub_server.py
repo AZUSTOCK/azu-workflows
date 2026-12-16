@@ -736,9 +736,49 @@ def extract_safe_task_env(body: dict | None) -> dict[str, str] | None:
     return extra_env or None
 
 
+BUILTIN_HUB_TASKS: tuple[dict, ...] = (
+    {
+        "id": "clean_pycache",
+        "num": "",
+        "name": "Clean Python Cache (__pycache__)",
+        "desc": "Remove __pycache__ directories and .pyc/.pyo files (skips .git, .venv, node_modules, and .azu-backups).",
+        "cmd": [
+            "{azu_workflows}/scripts/clean_pycache.py",
+            ".",
+        ],
+        "option_select": {
+            "param": "clean_mode",
+            "env": "AZU_CLEAN_PYCACHE_MODE",
+            "default": "clean",
+            "label": "Mode",
+            "title": "Select Python cache cleanup mode",
+            "options": [
+                {"value": "clean", "label": "Clean (__pycache__)"},
+                {"value": "dry_run", "label": "Dry Run (Preview)"},
+                {"value": "deep", "label": "Deep (+ .pytest_cache)"},
+            ],
+        },
+    },
+)
+
+
+def merge_builtin_hub_tasks(tasks: list[dict] | None) -> list[dict]:
+    """Append built-in maintenance tasks (such as clean_pycache) unless already declared by the project."""
+    merged = [dict(t) for t in (tasks or []) if isinstance(t, dict)]
+    existing_ids = {str(t.get("id") or "").strip() for t in merged}
+    for spec in BUILTIN_HUB_TASKS:
+        if spec["id"] not in existing_ids and (ROOT_DIR / "scripts" / "clean_pycache.py").is_file():
+            merged.append(dict(spec))
+    return merged
+
+
+def _find_hub_task(cfg: dict, task_id: str) -> dict | None:
+    return next((t for t in merge_builtin_hub_tasks(cfg.get("tasks")) if t.get("id") == task_id), None)
+
+
 def start_hub_task(task_id: str, *, root_dir: Path = ROOT_DIR, extra_env: dict[str, str] | None = None, config_path: Path | None = None) -> dict:
     cfg = load_hub_config(resolve_target_hub_config(root_dir, config_path))
-    task_def = next((t for t in cfg.get("tasks") or [] if t.get("id") == task_id), None)
+    task_def = _find_hub_task(cfg, task_id)
     if not task_def:
         raise ValueError(f"Unknown task: {task_id}")
     with _HUB_LOCK:
@@ -797,7 +837,7 @@ def start_hub_task(task_id: str, *, root_dir: Path = ROOT_DIR, extra_env: dict[s
 
 def stop_hub_task(task_id: str, *, config_path: Path | None = None) -> dict:
     cfg = load_hub_config(config_path or HUB_CONFIG_PATH)
-    task_def = next((t for t in cfg.get("tasks") or [] if t.get("id") == task_id), None)
+    task_def = _find_hub_task(cfg, task_id)
     if not task_def:
         raise ValueError(f"Unknown task: {task_id}")
     with _HUB_LOCK:
@@ -814,7 +854,7 @@ def stop_hub_task(task_id: str, *, config_path: Path | None = None) -> dict:
 
 def clear_hub_task(task_id: str, *, config_path: Path | None = None) -> dict:
     cfg = load_hub_config(config_path or HUB_CONFIG_PATH)
-    task_def = next((t for t in cfg.get("tasks") or [] if t.get("id") == task_id), None)
+    task_def = _find_hub_task(cfg, task_id)
     if not task_def:
         raise ValueError(f"Unknown task: {task_id}")
     with _HUB_LOCK:
@@ -1713,7 +1753,7 @@ def dispatch_common_hub_get(
     if req_path == "/api/hub/task-status":
         tid = (qs.get("id") or [""])[0]
         cfg = load_cfg_fn() if callable(load_cfg_fn) else load_hub_config()
-        tdef = next((t for t in (cfg.get("tasks") or []) if t.get("id") == tid), None)
+        tdef = _find_hub_task(cfg, tid)
         if not tdef:
             tool_runtime.send_json(handler, {"ok": False, "error": f"Task not found: {tid}"}, status=404)
             return True

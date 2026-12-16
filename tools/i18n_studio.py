@@ -824,7 +824,7 @@ def _normalize_packs(payload: dict) -> dict:
         "zh_to_en": {str(k).strip(): str(v) for k, v in zh2en.items() if str(k).strip()},
         "zh_to_en_patterns": clean_pats,
     }
-    # Preserve extensible future locale maps (e.g. shared_ui_ja, zh_to_ja, zh_to_ja_patterns)
+    # Preserve extensible locale maps (e.g. shared_ui_ja, en_to_ja, en_to_<lang>, and legacy zh_to_<lang>)
     for extra_k, extra_v in payload.items():
         if extra_k in clean or extra_k in ("display_defaults", "policy"):
             continue
@@ -855,7 +855,7 @@ def _normalize_packs(payload: dict) -> dict:
     policy = payload.get("policy")
     if isinstance(policy, dict):
         mode = str(policy.get("default_display") or "auto").strip()
-        if mode not in ("auto", "en", "zh"):
+        if mode != "auto" and not re.fullmatch(r"[A-Za-z0-9_-]{2,16}", mode):
             raise ValueError("Invalid unified display mode.")
         clean_policy = {"default_display": mode}
         if isinstance(policy.get("locales"), list):

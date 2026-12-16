@@ -13,7 +13,7 @@
 | :--- | :--- |
 | `zh_to_en` | 精確文字對照表（靜態文字、placeholder、title、按鈕與 Toast）。支援自動剝離 `[N] ` 編號前綴。 |
 | `zh_to_en_patterns` | 正則規則陣列 `[pattern, replacement, optionalFixedLang]`，用於含動態數字／版號／路徑的字串。 |
-| `zh_to_ja` / `zh_to_ja_patterns` | 內建日文精確與正則對照表（格式同 `zh_to_en`／`zh_to_en_patterns`；其他自訂語系 `<code>` 亦沿用 `zh_to_<code>`／`zh_to_<code>_patterns`）。 |
+| `en_to_ja` / `en_to_<code>` | 統一以英文為樞紐（English Pivot）的日文與擴充語系對照表（以 `zh_to_en` 的英文為鍵值，讓所有多語系共用單一對照基準）。 |
 | `shared_ui_zh` / `shared_ui_ja` | 共用元件（`shared_ui.js`、`diff_ui.js`）的各語系介面字串覆寫表。 |
 | `display_defaults` | 單一詞條的固定顯示語言（`phrases` / `shared`，如 `"en"`、`"zh"`、`"ja"`），不刪除詞條即可固定呈現特定語言。 |
 | `policy`（選用） | 統一顯示策略與語系註冊表：`default_display`（`"auto"`／`"en"`／`"zh"`／`"ja"`）、`locales`（目前啟用語系，預設 `["en", "zh", "ja"]`）與 `planned_locales`。 |

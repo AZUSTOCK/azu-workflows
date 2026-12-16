@@ -16,7 +16,9 @@
         "tools/hub_server.py",
         "tools/hub.html",
         "tools/hub_config.json",
-        "tools/project_hub.py"
+        "tools/project_hub.py",
+        "tools/GUIDE.md",
+        "tools/GUIDE.zh-Hant.md"
       ]
     },
     {
@@ -27,7 +29,9 @@
         "init_workflow.bat",
         "tools/init_workflow.py",
         "tools/init_workflow.html",
-        "tools/workflow_generator.py"
+        "tools/workflow_generator.py",
+        "tools/guides/init_workflow.md",
+        "tools/guides/init_workflow.zh-Hant.md"
       ]
     },
     {
@@ -39,7 +43,9 @@
         "tools/embed_studio.py",
         "tools/embed_studio.html",
         "scripts/discord_release.py",
-        "scripts/discord_embed_config.json"
+        "scripts/discord_embed_config.json",
+        "tools/guides/embed_studio.md",
+        "tools/guides/embed_studio.zh-Hant.md"
       ]
     },
     {
@@ -57,7 +63,9 @@
       "category": "tool",
       "paths": [
         "tools/shared_lib.py",
-        "tools/shared_lib.html"
+        "tools/shared_lib.html",
+        "tools/guides/shared_lib.md",
+        "tools/guides/shared_lib.zh-Hant.md"
       ]
     },
     {
@@ -67,7 +75,9 @@
       "paths": [
         "tool_scaffolder.bat",
         "tools/tool_scaffolder.py",
-        "tools/tool_scaffolder.html"
+        "tools/tool_scaffolder.html",
+        "tools/guides/tool_scaffolder.md",
+        "tools/guides/tool_scaffolder.zh-Hant.md"
       ]
     },
     {
@@ -113,7 +123,8 @@
         "tools/i18n_studio.py",
         "tools/i18n_studio.html",
         "tools/i18n_packs.json",
-        "tools/I18N_GUIDE.md"
+        "tools/I18N_GUIDE.md",
+        "tools/I18N_GUIDE.zh-Hant.md"
       ]
     },
     {
@@ -122,7 +133,9 @@
       "category": "tool",
       "paths": [
         "tools/exif_inspector.py",
-        "tools/exif_inspector.html"
+        "tools/exif_inspector.html",
+        "tools/guides/exif_inspector.md",
+        "tools/guides/exif_inspector.zh-Hant.md"
       ]
     },
     {
@@ -130,7 +143,9 @@
       "name": "Text & Encoding Inspector",
       "paths": [
         "tools/text_inspector.py",
-        "tools/text_inspector.html"
+        "tools/text_inspector.html",
+        "tools/guides/text_inspector.md",
+        "tools/guides/text_inspector.zh-Hant.md"
       ]
     },
     {
@@ -139,7 +154,9 @@
       "category": "tool",
       "paths": [
         "tools/image_tool.py",
-        "tools/image_tool.html"
+        "tools/image_tool.html",
+        "tools/guides/image_tool.md",
+        "tools/guides/image_tool.zh-Hant.md"
       ]
     },
     {
@@ -148,7 +165,9 @@
       "category": "tool",
       "paths": [
         "tools/webp_converter.py",
-        "tools/webp_converter.html"
+        "tools/webp_converter.html",
+        "tools/guides/webp_converter.md",
+        "tools/guides/webp_converter.zh-Hant.md"
       ]
     },
     {
@@ -157,7 +176,86 @@
       "category": "tool",
       "paths": [
         "tools/repo_guard.py",
-        "tools/repo_guard.html"
+        "tools/repo_guard.html",
+        "tools/guides/repo_guard.md",
+        "tools/guides/repo_guard.zh-Hant.md"
+      ]
+    },
+    {
+      "id": "git_workbench",
+      "name": "Git Workbench",
+      "category": "tool",
+      "paths": [
+        "tools/git_workbench.py",
+        "tools/git_workbench.html",
+        "tools/guides/git_workbench.md",
+        "tools/guides/git_workbench.zh-Hant.md"
+      ]
+    },
+    {
+      "id": "svg_studio",
+      "name": "SVG Icon Studio",
+      "category": "tool",
+      "paths": [
+        "tools/svg_studio.py",
+        "tools/svg_studio.html",
+        "tools/guides/svg_studio.md",
+        "tools/guides/svg_studio.zh-Hant.md"
+      ]
+    },
+    {
+      "id": "seo_inspector",
+      "name": "Meta / OG & SEO Inspector",
+      "category": "tool",
+      "paths": [
+        "tools/seo_inspector.py",
+        "tools/seo_inspector.html",
+        "tools/guides/seo_inspector.md",
+        "tools/guides/seo_inspector.zh-Hant.md"
+      ]
+    },
+    {
+      "id": "dep_auditor",
+      "name": "Workflow & Dependency Auditor",
+      "category": "tool",
+      "paths": [
+        "tools/dep_auditor.py",
+        "tools/dep_auditor.html",
+        "tools/guides/dep_auditor.md",
+        "tools/guides/dep_auditor.zh-Hant.md"
+      ]
+    },
+    {
+      "id": "link_checker",
+      "name": "External Link Checker",
+      "category": "tool",
+      "paths": [
+        "tools/link_checker.py",
+        "tools/link_checker.html",
+        "tools/guides/link_checker.md",
+        "tools/guides/link_checker.zh-Hant.md"
+      ]
+    },
+    {
+      "id": "launcher_builder",
+      "name": "Windows Launcher & PWA Bridge",
+      "category": "tool",
+      "paths": [
+        "tools/launcher_builder.py",
+        "tools/launcher_builder.html",
+        "tools/guides/launcher_builder.md",
+        "tools/guides/launcher_builder.zh-Hant.md"
+      ]
+    },
+    {
+      "id": "release_bundle_studio",
+      "name": "Release Bundle Studio",
+      "category": "tool",
+      "paths": [
+        "tools/release_bundle_studio.html",
+        "tools/release_bundle.py",
+        "tools/guides/release_bundle.md",
+        "tools/guides/release_bundle.zh-Hant.md"
       ]
     }
   ],

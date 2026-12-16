@@ -202,8 +202,8 @@ function applyEditorStep(dir) {
     ta.focus();
     const sPos = Math.min(snap.selStart ?? snap.pos ?? 0, snap.val.length);
     const ePos = Math.min(snap.selEnd ?? sPos, snap.val.length);
-    ta.selectionStart = sPos;
-    ta.selectionEnd = ePos;
+    if (typeof ta.setSelectionRange === 'function') ta.setSelectionRange(sPos, ePos);
+    else { ta.selectionStart = sPos; ta.selectionEnd = ePos; }
     ta.scrollTop = snap.scrollTop || 0;
     if (ta._azuMdHl) ta._azuMdHl.sync();
   }
@@ -333,13 +333,56 @@ function renderMd(md) {
   return window.azuRenderMarkdown(md, { headingPrefix: 'vls-h-', sourceLineAttr: true }).html;
 }
 
+function setUiText(el, text) {
+  if (!el) return;
+  if (window.azuSetText) window.azuSetText(el, text);
+  else el.textContent = text;
+}
 let _lastFlashEl = null;
+let _lastFlashTimer = 0;
 function _flashPreviewNode(node) {
   if (!node) return;
+  if (_lastFlashTimer) clearTimeout(_lastFlashTimer);
   if (_lastFlashEl) _lastFlashEl.classList.remove('sync-flash');
+  void node.offsetWidth;
   node.classList.add('sync-flash');
   _lastFlashEl = node;
-  setTimeout(() => node.classList.remove('sync-flash'), 750);
+  _lastFlashTimer = setTimeout(() => {
+    node.classList.remove('sync-flash');
+    if (_lastFlashEl === node) _lastFlashEl = null;
+    _lastFlashTimer = 0;
+  }, 750);
+}
+let _lastEdFlashEl = null;
+let _lastEdFlashTimer = 0;
+function _flashEditorLine(ta, charPos) {
+  const cm = ta && ta._azuCm6;
+  if (!cm || !cm.view) return;
+  const tryFlash = (attempt) => {
+    try {
+      const view = cm.view;
+      const pos = Math.max(0, Math.min(view.state.doc.length, Number(charPos) || 0));
+      const domInfo = view.domAtPos(pos);
+      const rawNode = domInfo && domInfo.node;
+      const el = rawNode && (rawNode.nodeType === 1 ? rawNode : rawNode.parentElement);
+      const lineEl = el && el.closest ? el.closest('.cm-line') : null;
+      if (!lineEl) {
+        if (attempt < 4) requestAnimationFrame(() => tryFlash(attempt + 1));
+        return;
+      }
+      if (_lastEdFlashTimer) clearTimeout(_lastEdFlashTimer);
+      if (_lastEdFlashEl) _lastEdFlashEl.classList.remove('azu-cm-line-flash');
+      void lineEl.offsetWidth;
+      lineEl.classList.add('azu-cm-line-flash');
+      _lastEdFlashEl = lineEl;
+      _lastEdFlashTimer = setTimeout(() => {
+        lineEl.classList.remove('azu-cm-line-flash');
+        if (_lastEdFlashEl === lineEl) _lastEdFlashEl = null;
+        _lastEdFlashTimer = 0;
+      }, 950);
+    } catch {}
+  };
+  requestAnimationFrame(() => requestAnimationFrame(() => tryFlash(0)));
 }
 
 function _scrollPreviewColTo(node) {
@@ -456,8 +499,14 @@ function _measureTextareaOffsetTop(ta, charIndex) {
   return y;
 }
 
-function scrollTextareaToChar(ta, start, end = start) {
+function scrollTextareaToChar(ta, start, end = start, opts = {}) {
   if (!ta) return;
+  const doFlash = Boolean(opts && opts.flash);
+  if (ta._azuCm6 && typeof ta._azuCm6.scrollToRange === 'function') {
+    ta._azuCm6.scrollToRange(start, end);
+    if (doFlash) _flashEditorLine(ta, start);
+    return;
+  }
   const exactY = _measureTextareaOffsetTop(ta, start);
   ta.focus({ preventScroll: true });
   ta.setSelectionRange(start, end);
@@ -575,8 +624,7 @@ function jumpEditorToLine(lineNo) {
   }
   let start = 0;
   for (let i = 0; i < clamped - 1; i++) start += lines[i].length + 1;
-  const end = start + (lines[clamped - 1] || '').length;
-  scrollTextareaToChar(ta, start, end);
+  scrollTextareaToChar(ta, start, start, { flash: true });
 }
 
 function syncPreviewScrollToLine(lineNo, { scopeIdx = null, flash = true, onlyIfOffscreen = false } = {}) {
@@ -626,6 +674,7 @@ function renderTagPaletteControls() {
     const wrap = document.getElementById('det-status-pills');
     const curSel = document.getElementById('det-status');
     if (!wrap || !curSel) return;
+    if (curSel._azuColorSelect) curSel._azuColorSelect.sync();
     const curVal = String(curSel.value || '').trim().toUpperCase();
     const curPal = state.palette || {};
     const curKeys = Object.keys(curPal).length ? Object.keys(curPal) : ['FEATURE','UPDATED','PATCH','FIX','MAJOR','REFACTOR','WIP'];
@@ -643,10 +692,19 @@ function renderTagPaletteControls() {
       };
     });
   };
+  if (typeof window.azuEnhanceColorSelect === 'function') {
+    window.azuEnhanceColorSelect(sel, {
+      getColor: (v) => (state.palette && state.palette[String(v || '').toUpperCase()]) || '#38bdf8',
+    });
+  }
   if (!sel._vlsPillBound) {
     sel._vlsPillBound = true;
-    sel.addEventListener('change', () => { if (typeof window.syncVlsStatusPills === 'function') window.syncVlsStatusPills(); });
+    sel.addEventListener('change', () => {
+      if (sel._azuColorSelect) sel._azuColorSelect.sync();
+      if (typeof window.syncVlsStatusPills === 'function') window.syncVlsStatusPills();
+    });
   }
+  if (sel._azuColorSelect) sel._azuColorSelect.sync();
   window.syncVlsStatusPills();
   const presets = getLogSectionPresets();
   const bar = document.getElementById('tag-bar');
@@ -659,7 +717,7 @@ function renderTagPaletteControls() {
       ${secItems}
       <div class="tag-menu-div"></div>
       <button type="button" id="add-scope-menu-btn" class="tag-menu-item ui-font" title="新增 ## Scope 分組（雙層 Scoped Changelog 格式）"><span>+ 新增分組 (Scope)</span></button>
-      <button type="button" id="sec-cfg-btn" class="tag-menu-item ui-font" title="自訂 H2 預設小節名稱、順序與色票"><span>自訂小節…</span></button>
+      <button type="button" id="sec-cfg-btn" class="tag-menu-item ui-font" title="自訂預設小節色票與分組 (Scope) 模板"><span>自訂小節與分組…</span></button>
     </div>
   </div>`;
   const tagItems = keys.map(k => {
@@ -734,8 +792,11 @@ function renderTagPaletteControls() {
   const blkBtn = document.getElementById('mode-blocks-btn');
   if (rawBtn) rawBtn.onclick = () => setLogEditorMode('raw');
   if (blkBtn) blkBtn.onclick = () => setLogEditorMode('blocks');
-  if (window.azuAttachMdHighlighter && document.getElementById('log-editor')) {
-    window.azuAttachMdHighlighter(document.getElementById('log-editor'), {
+  const _logEd = document.getElementById('log-editor');
+  if (_logEd && window.AzuCm6MdEditor && typeof window.AzuCm6MdEditor.attach === 'function') {
+    window.AzuCm6MdEditor.attach(_logEd);
+  } else if (_logEd && window.azuAttachMdHighlighter) {
+    window.azuAttachMdHighlighter(_logEd, {
       getSectionColor: getLogSectionColor,
       onBeforeEdit: () => pushEditorSnapshot(true),
       onAfterEdit: () => pushEditorSnapshot(true),
@@ -799,23 +860,75 @@ function _h2Rank(heading) {
   const idx = _getSectionPresetsCache().rankMap.get(normalizeLogCategory(heading));
   return idx === undefined ? 999 : idx;
 }
-function toggleSectionPresetsPanel(forceOpen = null) {
+const DEFAULT_LOG_SCOPES = [
+  'Frontend (Site & UX)',
+  'Tooling & Build Pipeline',
+  'Docs & Guides',
+];
+let _scopePresetsCache = null;
+function _invalidateScopePresetsCache() { _scopePresetsCache = null; }
+function getLogScopePresets() {
+  if (_scopePresetsCache) return _scopePresetsCache.slice();
+  try {
+    const raw = JSON.parse(localStorage.getItem('azu_vls_scope_presets') || 'null');
+    if (Array.isArray(raw) && raw.length) {
+      const clean = raw.map(s => String(s || '').trim()).filter(Boolean);
+      if (clean.length) {
+        _scopePresetsCache = clean;
+        return _scopePresetsCache.slice();
+      }
+    }
+  } catch {}
+  _scopePresetsCache = DEFAULT_LOG_SCOPES.slice();
+  return _scopePresetsCache.slice();
+}
+function saveLogScopePresets(list) {
+  const clean = (Array.isArray(list) ? list : []).map(s => String(s || '').trim()).filter(Boolean);
+  if (!clean.length) return;
+  try { localStorage.setItem('azu_vls_scope_presets', JSON.stringify(clean)); } catch {}
+  _scopePresetsCache = clean;
+}
+
+function toggleSectionPresetsPanel(forceOpen = null, focusTarget = '') {
+  const dlg = document.getElementById('sec-cfg-dialog');
   const panel = document.getElementById('sec-cfg-panel');
   if (!panel) return;
-  const open = forceOpen === null ? !panel.classList.contains('open') : Boolean(forceOpen);
-  panel.classList.toggle('open', open);
-  if (open) renderSectionPresetsPanel();
+  const isOpen = dlg ? dlg.open : panel.classList.contains('open');
+  const open = forceOpen === null ? !isOpen : Boolean(forceOpen);
+  if (dlg) {
+    if (!dlg.dataset.azuBound) {
+      dlg.dataset.azuBound = '1';
+      dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+      const xBtn = document.getElementById('sec-cfg-x-btn');
+      const closeBtn = document.getElementById('sec-cfg-close');
+      if (xBtn) xBtn.onclick = () => dlg.close();
+      if (closeBtn) closeBtn.onclick = () => dlg.close();
+    }
+    if (open) {
+      renderSectionPresetsPanel();
+      if (!dlg.open) {
+        if (typeof dlg.showModal === 'function') dlg.showModal();
+        else dlg.setAttribute('open', '');
+      }
+      if (focusTarget === 'scope') {
+        const target = panel.querySelector('#scope-cfg-reset') || panel.querySelector('#scope-cfg-list');
+        if (target) target.scrollIntoView({ block: 'start' });
+      }
+    } else if (dlg.open) {
+      dlg.close();
+    }
+  }
 }
 function renderSectionPresetsPanel() {
   const panel = document.getElementById('sec-cfg-panel');
   if (!panel) return;
+  const scrollHost = panel.closest('.build-dialog-body') || panel;
+  const prevScrollTop = scrollHost.scrollTop;
   const list = getLogSectionPresets();
+  const scopeList = getLogScopePresets();
   panel.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
       <strong>自訂 H2 預設小節與色票（順序即自動排序基準）</strong>
-      <span style="display:inline-flex;gap:6px;">
-        <button type="button" class="azu-block-btn lb-act-btn" id="sec-cfg-reset">還原預設</button>
-        <button type="button" class="azu-block-btn lb-act-btn" id="sec-cfg-close">關閉</button>
-      </span>
+      <button type="button" class="azu-block-btn lb-act-btn" id="sec-cfg-reset">還原預設</button>
     </div>` +
     `<div class="azu-block-list" id="sec-cfg-list">` +
     list.map((s, idx) => `<div class="azu-block sec-cfg-row" data-sec-idx="${idx}" tabindex="0">
@@ -830,8 +943,76 @@ function renderSectionPresetsPanel() {
       <input type="color" id="sec-cfg-new-col" value="#14b8a6" />
       <input type="text" id="sec-cfg-new-name" placeholder="新增小節名稱（如 docs / perf）" />
       <button type="button" class="azu-block-btn lb-act-btn" id="sec-cfg-add">+ 新增預設小節</button>
+    </div>` +
+    `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+      <strong>自訂分組 (Scope) 預設模板（升格雙層時依序套用前兩項）</strong>
+      <button type="button" class="azu-block-btn lb-act-btn" id="scope-cfg-reset">還原預設分組</button>
+    </div>` +
+    `<div class="azu-block-list" id="scope-cfg-list">` +
+    scopeList.map((sc, idx, arr) => `<div class="azu-block sec-cfg-row" data-scope-cfg-idx="${idx}" tabindex="0">
+      <span class="azu-block-grip" title="拖曳調整順序（聚焦後可按 Alt + ↑ / ↓）">&#10303;</span>
+      <span style="opacity:.55;font-size:11px;min-width:18px;text-align:center;flex:0 0 auto;">#${idx + 1}</span>
+      <input type="text" value="${esc(sc)}" data-scope-name="${idx}" />
+      <button type="button" class="azu-block-btn lb-act-btn" data-scope-up="${idx}" ${idx === 0 ? 'disabled' : ''}>↑</button>
+      <button type="button" class="azu-block-btn lb-act-btn" data-scope-dn="${idx}" ${idx === arr.length - 1 ? 'disabled' : ''}>↓</button>
+      <button type="button" class="azu-block-btn lb-act-btn del" data-scope-del="${idx}" ${arr.length <= 1 ? 'disabled' : ''}>×</button>
+    </div>`).join('') + `</div>` +
+    `<div class="sec-cfg-row" style="padding-top:4px;border-top:1px dashed var(--border);">
+      <input type="text" id="scope-cfg-new-name" placeholder="新增預設分組名稱（如 Backend / UI）" />
+      <button type="button" class="azu-block-btn lb-act-btn" id="scope-cfg-add">+ 新增預設分組</button>
     </div>`;
-  panel.querySelector('#sec-cfg-close').onclick = () => toggleSectionPresetsPanel(false);
+
+  const bindPresetListOps = (items, saveFn, cfg) => {
+    const commit = () => { saveFn(items); renderSectionPresetsPanel(); };
+    panel.querySelectorAll(`[data-${cfg.prefix}-name]`).forEach(el => {
+      el.onchange = () => {
+        const v = el.value.trim();
+        if (!v) return;
+        cfg.setName(items, Number(el.dataset[cfg.nameKey]), v);
+        commit();
+      };
+    });
+    panel.querySelectorAll(`[data-${cfg.prefix}-up]`).forEach(el => {
+      el.onclick = () => {
+        const i = Number(el.dataset[cfg.upKey]);
+        if (i <= 0) return;
+        [items[i - 1], items[i]] = [items[i], items[i - 1]];
+        commit();
+      };
+    });
+    panel.querySelectorAll(`[data-${cfg.prefix}-dn]`).forEach(el => {
+      el.onclick = () => {
+        const i = Number(el.dataset[cfg.dnKey]);
+        if (i >= items.length - 1) return;
+        [items[i + 1], items[i]] = [items[i], items[i + 1]];
+        commit();
+      };
+    });
+    panel.querySelectorAll(`[data-${cfg.prefix}-del]`).forEach(el => {
+      el.onclick = () => {
+        if (items.length <= 1) return;
+        items.splice(Number(el.dataset[cfg.delKey]), 1);
+        commit();
+      };
+    });
+    const listEl = panel.querySelector(cfg.listSel);
+    if (listEl && typeof window.azuBindBlockSort === 'function') {
+      window.azuBindBlockSort(listEl, {
+        itemSelector: cfg.rowSel,
+        headSelector: cfg.rowSel,
+        collapseOnDrag: false,
+        scrollTarget: scrollHost,
+        getIndex: (el) => Number(el.dataset[cfg.idxKey]),
+        getLabel: (el, idx) => (el.querySelector(`[data-${cfg.prefix}-name]`)?.value || '').trim() || `${cfg.fallbackLabel} #${idx + 1}`,
+        onReorder: (fromIdx, destIdx) => {
+          const [moved] = items.splice(fromIdx, 1);
+          items.splice(destIdx, 0, moved);
+          commit();
+        },
+      });
+    }
+  };
+
   panel.querySelector('#sec-cfg-reset').onclick = () => {
     try { localStorage.removeItem('azu_vls_h2_presets'); } catch {}
     _invalidateSectionPresetsCache();
@@ -843,57 +1024,39 @@ function renderSectionPresetsPanel() {
   panel.querySelectorAll('[data-sc-col]').forEach(el => {
     el.onchange = () => { list[Number(el.dataset.scCol)].color = el.value; saveLogSectionPresets(list); };
   });
-  panel.querySelectorAll('[data-sc-name]').forEach(el => {
-    el.onchange = () => {
-      const v = el.value.trim();
+  bindPresetListOps(list, saveLogSectionPresets, {
+    prefix: 'sc', nameKey: 'scName', upKey: 'scUp', dnKey: 'scDn', delKey: 'scDel',
+    listSel: '#sec-cfg-list', rowSel: '.sec-cfg-row[data-sec-idx]', idxKey: 'secIdx',
+    fallbackLabel: 'H2', setName: (arr, i, v) => { arr[i].name = v; },
+  });
+
+  const scopeResetBtn = panel.querySelector('#scope-cfg-reset');
+  if (scopeResetBtn) {
+    scopeResetBtn.onclick = () => {
+      try { localStorage.removeItem('azu_vls_scope_presets'); } catch {}
+      _invalidateScopePresetsCache();
+      renderSectionPresetsPanel();
+      toast('已還原預設分組模板');
+    };
+  }
+  bindPresetListOps(scopeList, saveLogScopePresets, {
+    prefix: 'scope', nameKey: 'scopeName', upKey: 'scopeUp', dnKey: 'scopeDn', delKey: 'scopeDel',
+    listSel: '#scope-cfg-list', rowSel: '.sec-cfg-row[data-scope-cfg-idx]', idxKey: 'scopeCfgIdx',
+    fallbackLabel: 'Scope', setName: (arr, i, v) => { arr[i] = v; },
+  });
+
+  const addScopePresetBtn = panel.querySelector('#scope-cfg-add');
+  const addScopePresetInp = panel.querySelector('#scope-cfg-new-name');
+  if (addScopePresetBtn && addScopePresetInp) {
+    const commitScopePreset = () => {
+      const v = addScopePresetInp.value.trim();
       if (!v) return;
-      list[Number(el.dataset.scName)].name = v;
-      saveLogSectionPresets(list);
+      scopeList.push(v);
+      saveLogScopePresets(scopeList);
       renderSectionPresetsPanel();
     };
-  });
-  panel.querySelectorAll('[data-sc-up]').forEach(el => {
-    el.onclick = () => {
-      const i = Number(el.dataset.scUp);
-      if (i <= 0) return;
-      [list[i - 1], list[i]] = [list[i], list[i - 1]];
-      saveLogSectionPresets(list);
-      renderSectionPresetsPanel();
-    };
-  });
-  panel.querySelectorAll('[data-sc-dn]').forEach(el => {
-    el.onclick = () => {
-      const i = Number(el.dataset.scDn);
-      if (i >= list.length - 1) return;
-      [list[i + 1], list[i]] = [list[i], list[i + 1]];
-      saveLogSectionPresets(list);
-      renderSectionPresetsPanel();
-    };
-  });
-  panel.querySelectorAll('[data-sc-del]').forEach(el => {
-    el.onclick = () => {
-      if (list.length <= 1) return;
-      list.splice(Number(el.dataset.scDel), 1);
-      saveLogSectionPresets(list);
-      renderSectionPresetsPanel();
-    };
-  });
-  const secListEl = panel.querySelector('#sec-cfg-list');
-  if (secListEl && typeof window.azuBindBlockSort === 'function') {
-    window.azuBindBlockSort(secListEl, {
-      itemSelector: '.sec-cfg-row[data-sec-idx]',
-      headSelector: '.sec-cfg-row[data-sec-idx]',
-      collapseOnDrag: false,
-      scrollTarget: panel,
-      getIndex: (el) => Number(el.dataset.secIdx),
-      getLabel: (el, idx) => (el.querySelector('[data-sc-name]')?.value || '').trim() || `H2 #${idx + 1}`,
-      onReorder: (fromIdx, destIdx) => {
-        const [moved] = list.splice(fromIdx, 1);
-        list.splice(destIdx, 0, moved);
-        saveLogSectionPresets(list);
-        renderSectionPresetsPanel();
-      },
-    });
+    addScopePresetBtn.onclick = commitScopePreset;
+    addScopePresetInp.addEventListener('keydown', (e) => { if (_isPlainEnter(e)) { e.preventDefault(); commitScopePreset(); } });
   }
   const doAddSec = () => {
     const name = panel.querySelector('#sec-cfg-new-name').value.trim();
@@ -906,12 +1069,20 @@ function renderSectionPresetsPanel() {
   };
   panel.querySelector('#sec-cfg-add').onclick = doAddSec;
   panel.querySelector('#sec-cfg-new-name').addEventListener('keydown', e => { if (_isPlainEnter(e)) { e.preventDefault(); doAddSec(); } });
+  scrollHost.scrollTop = prevScrollTop;
 }
 
 function _parseSectionBlocks(sLines) {
   const blocks = [];
-  let orderedCnt = 0, bulletCnt = 0;
+  const orderedByLvl = [0, 0, 0, 0];
+  const bulletByLvl = [0, 0, 0, 0];
+  let indentStack = [0];
   let i = 0;
+  const _indentCols = (s) => {
+    let n = 0;
+    for (let k = 0; k < s.length; k++) n += (s[k] === '\t' ? 2 : 1);
+    return n;
+  };
   while (i < sLines.length) {
     const ln = sLines[i];
     if (!ln.trim()) { i++; continue; }
@@ -943,21 +1114,36 @@ function _parseSectionBlocks(sLines) {
       continue;
     }
 
-    // Ordered or bullet list item
-    const om = ln.match(/^\s*(\d+)\.\s+(.*)$/);
-    const bm = !om ? ln.match(/^\s*[-*+]\s+(.*)$/) : null;
+    // Ordered or bullet list item (preserving nesting level & style)
+    const om = ln.match(/^([ \t]*)(\d+)\.\s+(.*)$/);
+    const bm = !om ? ln.match(/^([ \t]*)[-*+]\s+(.*)$/) : null;
     if (om || bm) {
-      if (om) orderedCnt++; else bulletCnt++;
-      const itemLines = [om ? om[2] : bm[1]];
+      const rawIndent = _indentCols(om ? om[1] : bm[1]);
+      let level = 0;
+      if (rawIndent === 0) {
+        indentStack = [0];
+        level = 0;
+      } else if (rawIndent > indentStack[indentStack.length - 1]) {
+        if (indentStack.length < 4) indentStack.push(rawIndent);
+        level = indentStack.length - 1;
+      } else {
+        while (indentStack.length > 1 && indentStack[indentStack.length - 1] > rawIndent) indentStack.pop();
+        if (rawIndent > indentStack[indentStack.length - 1] && indentStack.length < 4) indentStack.push(rawIndent);
+        level = indentStack.length - 1;
+      }
+      const parsedStyle = om ? 'ordered' : 'bullet';
+      if (om) orderedByLvl[level]++; else bulletByLvl[level]++;
+      const stripRe = new RegExp(`^[ \\t]{0,${rawIndent + (om ? om[2].length + 2 : 2)}}`);
+      const itemLines = [om ? om[3] : bm[2]];
       i++;
       while (i < sLines.length && sLines[i].trim() !== '' &&
-             !/^\s*(\d+\.\s+|[-*+]\s+)/.test(sLines[i]) &&
+             !/^[ \t]*(\d+\.\s+|[-*+]\s+)/.test(sLines[i]) &&
              !/^[ ]{0,4}(?:`{3,}|~{3,})/.test(sLines[i]) &&
              !/^[ ]{0,4}!\[[^\]]*\]\([^)]+\)\s*$/.test(sLines[i])) {
-        itemLines.push(sLines[i].replace(/^\s{2,4}/, ''));
+        itemLines.push(sLines[i].replace(stripRe, ''));
         i++;
       }
-      blocks.push({ type: 'item', text: itemLines.join('\n') });
+      blocks.push({ type: 'item', text: itemLines.join('\n'), level, _parsedStyle: parsedStyle });
       continue;
     }
 
@@ -966,7 +1152,7 @@ function _parseSectionBlocks(sLines) {
     const rawLines = [indent ? ln.replace(/^[ ]{2,4}/, '') : ln];
     i++;
     while (i < sLines.length && sLines[i].trim() !== '' &&
-           !/^\s*(\d+\.\s+|[-*+]\s+)/.test(sLines[i]) &&
+           !/^[ \t]*(\d+\.\s+|[-*+]\s+)/.test(sLines[i]) &&
            !/^[ ]{0,4}(?:`{3,}|~{3,})/.test(sLines[i]) &&
            !/^[ ]{0,4}!\[[^\]]*\]\([^)]+\)\s*$/.test(sLines[i])) {
       rawLines.push(indent ? sLines[i].replace(/^[ ]{2,4}/, '') : sLines[i]);
@@ -974,17 +1160,77 @@ function _parseSectionBlocks(sLines) {
     }
     blocks.push({ type: 'raw', text: rawLines.join('\n'), indent });
   }
-  const listStyle = (bulletCnt > orderedCnt) ? 'bullet' : 'ordered';
-  return { listStyle, collapsed: false, blocks };
+  const levelStyles = [0, 1, 2, 3].map((lvl) => {
+    if (bulletByLvl[lvl] > orderedByLvl[lvl]) return 'bullet';
+    if (orderedByLvl[lvl] > 0) return 'ordered';
+    return lvl === 0 ? 'ordered' : 'bullet';
+  });
+  _normalizeSectionLevels(blocks);
+  blocks.forEach((blk) => {
+    if (blk.type === 'item') {
+      const defStyle = levelStyles[blk.level || 0];
+      if (blk._parsedStyle && blk._parsedStyle !== defStyle) blk.style = blk._parsedStyle;
+      delete blk._parsedStyle;
+    }
+  });
+  const listStyle = _detectSectionListStyle(levelStyles);
+  return { listStyle, levelStyles, collapsed: false, blocks };
 }
 
-function _serializeSingleBlock(blk, isBullet, itemNum) {
+function _normalizeSectionLevels(blocks) {
+  let prevLvl = -1;
+  for (const blk of (blocks || [])) {
+    if (blk.type !== 'item') continue;
+    let lvl = Math.max(0, Math.min(3, Number(blk.level) || 0));
+    if (prevLvl < 0) lvl = 0;
+    else if (lvl > prevLvl + 1) lvl = prevLvl + 1;
+    blk.level = lvl;
+    prevLvl = lvl;
+  }
+}
+
+function _detectSectionListStyle(levelStyles) {
+  const ls = Array.isArray(levelStyles) && levelStyles.length >= 4 ? levelStyles : ['ordered', 'bullet', 'bullet', 'bullet'];
+  if (ls.every(s => s === 'bullet')) return 'bullet';
+  if (ls.every(s => s === 'ordered')) return 'ordered';
+  if (ls[0] === 'ordered' && ls[1] === 'bullet' && ls[2] === 'bullet' && ls[3] === 'bullet') return 'mixed';
+  return 'custom';
+}
+
+function _ensureSectionLevelStyles(sec) {
+  if (!Array.isArray(sec.levelStyles) || sec.levelStyles.length < 4) {
+    if (sec.listStyle === 'bullet') sec.levelStyles = ['bullet', 'bullet', 'bullet', 'bullet'];
+    else if (sec.listStyle === 'ordered') sec.levelStyles = ['ordered', 'ordered', 'ordered', 'ordered'];
+    else sec.levelStyles = ['ordered', 'bullet', 'bullet', 'bullet'];
+  }
+  return sec.levelStyles;
+}
+
+function _resolveSectionLevelStyle(sec, lvl) {
+  const idx = Math.max(0, Math.min(3, Number(lvl) || 0));
+  return _ensureSectionLevelStyles(sec)[idx] || (idx === 0 ? 'ordered' : 'bullet');
+}
+
+function _effectiveItemStyle(sec, blk) {
+  if (blk && (blk.style === 'ordered' || blk.style === 'bullet')) return blk.style;
+  return _resolveSectionLevelStyle(sec, (blk && blk.level) || 0);
+}
+
+function _sectionStyleBadge(sec) {
+  const mode = _detectSectionListStyle(_ensureSectionLevelStyles(sec));
+  if (mode === 'bullet') return '• 符號';
+  if (mode === 'ordered') return '1.2.3 編號';
+  if (mode === 'mixed') return '1. → • 混合';
+  return '自訂層級';
+}
+
+function _serializeSingleBlock(blk, isBullet, itemNum, leadPad = '') {
   const pad = blk.indent ? '   ' : '';
   if (blk.type === 'item') {
     const lines = String(blk.text || '').split('\n');
     const prefix = isBullet ? '- ' : `${itemNum}. `;
-    const contPad = ' '.repeat(prefix.length);
-    return prefix + (lines[0] || '') + (lines.length > 1 ? '\n' + lines.slice(1).map(l => contPad + l).join('\n') : '');
+    const contPad = ' '.repeat(leadPad.length + prefix.length);
+    return leadPad + prefix + (lines[0] || '') + (lines.length > 1 ? '\n' + lines.slice(1).map(l => contPad + l).join('\n') : '');
   }
   if (blk.type === 'media') return `${pad}![${blk.alt || ''}](${blk.src || ''})`;
   if (blk.type === 'code') {
@@ -995,13 +1241,32 @@ function _serializeSingleBlock(blk, isBullet, itemNum) {
   return String(blk.text || '').split('\n').map(l => pad + l).join('\n');
 }
 
+function _walkSectionItemMeta(sec, onBlock) {
+  _normalizeSectionLevels(sec.blocks);
+  const nums = [1, 1, 1, 1];
+  const indentCols = [0, 0, 0, 0];
+  (sec.blocks || []).forEach((blk, bIdx) => {
+    if (blk.type === 'item') {
+      const lvl = Math.max(0, Math.min(3, Number(blk.level) || 0));
+      for (let d = lvl + 1; d < 4; d++) nums[d] = 1;
+      const isBullet = _effectiveItemStyle(sec, blk) === 'bullet';
+      const itemNum = isBullet ? 0 : nums[lvl]++;
+      const leadLen = lvl === 0 ? 0 : indentCols[lvl];
+      const leadPad = ' '.repeat(leadLen);
+      const markerWidth = isBullet ? 2 : (`${itemNum}. `).length;
+      if (lvl + 1 < 4) indentCols[lvl + 1] = leadLen + markerWidth;
+      onBlock(blk, bIdx, { lvl, isBullet, itemNum, leadPad });
+    } else {
+      onBlock(blk, bIdx, { lvl: 0, isBullet: false, itemNum: 0, leadPad: '' });
+    }
+  });
+}
+
 function _serializeSectionBlocks(sec, headingPrefix) {
   const out = [`${headingPrefix} ${sec.heading}`];
-  let num = 1;
-  const isBullet = sec.listStyle === 'bullet';
-  for (const blk of (sec.blocks || [])) {
-    out.push(_serializeSingleBlock(blk, isBullet, blk.type === 'item' ? num++ : num));
-  }
+  _walkSectionItemMeta(sec, (blk, _idx, m) => {
+    out.push(_serializeSingleBlock(blk, m.isBullet, m.itemNum, m.leadPad));
+  });
   return out.join('\n');
 }
 
@@ -1020,11 +1285,9 @@ function _computeBlockLineMap(doc) {
     if (hasPart) line += 1;
     map.set(`sec:${scopeKey}:${sIdx}`, line);
     line += 1; // heading line
-    let num = 1;
-    const isBullet = sec.listStyle === 'bullet';
-    (sec.blocks || []).forEach((blk, bIdx) => {
+    _walkSectionItemMeta(sec, (blk, bIdx, m) => {
       map.set(`blk:${scopeKey}:${sIdx}:${bIdx}`, line);
-      const txt = _serializeSingleBlock(blk, isBullet, blk.type === 'item' ? num++ : num);
+      const txt = _serializeSingleBlock(blk, m.isBullet, m.itemNum, m.leadPad);
       line += txt.split('\n').length;
     });
     hasPart = true;
@@ -1158,8 +1421,11 @@ async function addNewLogScope(customTitle = '') {
   const ta = document.getElementById('log-editor');
   if (!ta) return;
   const doc = parseLogMdToDoc(ta.value);
+  const scopePresets = getLogScopePresets();
   if (doc.mode === 'scoped') {
-    const title = (customTitle || await window.azuPrompt(window.azuTranslateText('請輸入新分組 (Scope) 名稱：'), 'Docs & Guides') || '').trim();
+    const used = new Set((doc.scopes || []).map(s => String(s.heading || '').trim().toLowerCase()));
+    const suggested = scopePresets.find(p => !used.has(p.toLowerCase())) || scopePresets[scopePresets.length - 1] || 'Docs & Guides';
+    const title = (customTitle || await window.azuPrompt(window.azuTranslateText('請輸入新分組 (Scope) 名稱：'), suggested) || '').trim();
     if (!title) return;
     doc.scopes.push({
       heading: title,
@@ -1174,12 +1440,13 @@ async function addNewLogScope(customTitle = '') {
   const existingSecs = doc.sections.length
     ? doc.sections
     : [{ heading: 'add', listStyle: 'ordered', collapsed: false, blocks: [{ type: 'item', text: '' }] }];
-  const secondTitle = (customTitle || 'Tooling & Build Pipeline').trim();
+  const firstTitle = scopePresets[0] || 'Frontend (Site & UX)';
+  const secondTitle = (customTitle || scopePresets[1] || 'Tooling & Build Pipeline').trim();
   const upgraded = {
     mode: 'scoped',
     preamble: doc.preamble || '',
     scopes: [
-      { heading: 'Frontend (Site & UX)', preamble: '', sections: existingSecs },
+      { heading: firstTitle, preamble: '', sections: existingSecs },
       { heading: secondTitle, preamble: '', sections: [{ heading: 'add', listStyle: 'ordered', collapsed: false, blocks: [{ type: 'item', text: '' }] }] },
     ],
     sections: [],
@@ -1267,7 +1534,7 @@ function insertOrFocusCanonicalSection(secName, targetScopeIdx = 0) {
         if (inp) inp.focus();
       } else {
         const hit = _findHeadingOffsetInRawMd(ta.value, norm, { isScoped: true, scopeIdx: spIdx });
-        if (hit) scrollTextareaToChar(ta, hit.start, hit.end);
+        if (hit) scrollTextareaToChar(ta, hit.start, hit.start, { flash: true });
       }
       return;
     }
@@ -1296,7 +1563,7 @@ function insertOrFocusCanonicalSection(secName, targetScopeIdx = 0) {
       if (inp) inp.focus();
     } else {
       const hit = _findHeadingOffsetInRawMd(ta.value, norm, { isScoped: false });
-      if (hit) scrollTextareaToChar(ta, hit.start, hit.end);
+      if (hit) scrollTextareaToChar(ta, hit.start, hit.start, { flash: true });
     }
     return;
   }
@@ -1465,7 +1732,6 @@ function renderLogBlocks(preParsedDoc = null) {
   preTa.addEventListener('input', () => { autoSizeTa(preTa, 44, 180); doc.preamble = preTa.value; commitDoc(false, { type: 'preamble', scopeIdx: null }, { flash: false }); });
   preTa.addEventListener('focus', () => syncBlockTarget({ type: 'preamble', scopeIdx: null }));
   wrap.appendChild(preCard);
-  autoSizeTa(preTa, 44, 180);
 
   // Shared section card builder (renders ## in Flat mode, ### inside Scope in Scoped mode)
   const buildSectionCard = (sec, scopeIdx, sIdx) => {
@@ -1483,7 +1749,9 @@ function renderLogBlocks(preParsedDoc = null) {
     card.dataset.lbSecScope = scopeIdx === null ? '' : String(scopeIdx);
     card.dataset.lbSecIdx = String(sIdx);
     card.style.borderLeft = `3px solid ${secCol}`;
-    const styleLbl = sec.listStyle === 'bullet' ? '• 符號' : '1.2.3 編號';
+    const lvStyles = _ensureSectionLevelStyles(sec);
+    const curMode = _detectSectionListStyle(lvStyles);
+    const styleLbl = _sectionStyleBadge(sec);
     const dragHint = isScoped ? '拖曳調整 H3 小節順序（可跨分組）' : '拖曳調整 H2 小節順序';
     const delHint = isScoped ? '刪除此 H3 小節' : '刪除此 H2 小節';
     card.innerHTML = `
@@ -1495,7 +1763,26 @@ function renderLogBlocks(preParsedDoc = null) {
           <span class="lb-type-pill">${sec.blocks.length}</span>
         </span>
         <span class="lb-head-right">
-          <button type="button" class="azu-block-btn lb-act-btn" data-lb-style title="切換此小節為數字編號或項目符號">${styleLbl}</button>
+          <span class="lb-style-wrap">
+            <button type="button" class="azu-block-btn lb-act-btn" data-lb-style aria-haspopup="true" aria-expanded="false" title="設定此小節的各層編號與項目符號">${esc(styleLbl)} ▾</button>
+            <div class="lb-style-menu" hidden>
+              <div class="lb-style-presets">
+                <button type="button" class="lb-style-opt${curMode === 'mixed' ? ' active' : ''}" data-lb-preset="mixed">1. → • 混合層級</button>
+                <button type="button" class="lb-style-opt${curMode === 'ordered' ? ' active' : ''}" data-lb-preset="ordered">1. → 1. 全部編號</button>
+                <button type="button" class="lb-style-opt${curMode === 'bullet' ? ' active' : ''}" data-lb-preset="bullet">• → • 全部符號</button>
+              </div>
+              <div class="lb-style-levels">
+                ${[0, 1, 2].map((lv) => `
+                  <div class="lb-style-lv-row">
+                    <span>L${lv + 1}</span>
+                    <span class="lb-style-lv-btns">
+                      <button type="button" class="lb-style-lv-btn${lvStyles[lv] === 'ordered' ? ' active' : ''}" data-lb-lv="${lv}" data-lb-lv-val="ordered">1.2.3</button>
+                      <button type="button" class="lb-style-lv-btn${lvStyles[lv] === 'bullet' ? ' active' : ''}" data-lb-lv="${lv}" data-lb-lv-val="bullet">•</button>
+                    </span>
+                  </div>`).join('')}
+              </div>
+            </div>
+          </span>
           <button type="button" class="azu-block-btn lb-act-btn del" data-lb-del-sec title="${delHint}">×</button>
         </span>
       </div>
@@ -1504,14 +1791,47 @@ function renderLogBlocks(preParsedDoc = null) {
     const secHandle = card.querySelector('.lb-sec-handle');
     if (secHandle) secHandle.addEventListener('click', (e) => e.stopPropagation());
     card.querySelector('.lb-head').addEventListener('click', (e) => {
-      if (e.target.closest('button') || e.target.closest('.lb-sec-handle')) return;
+      if (e.target.closest('button') || e.target.closest('.lb-sec-handle') || e.target.closest('.lb-style-wrap')) return;
       _lbCollapsedMap[collapseKey] = !isCollapsed;
       renderLogBlocks(doc);
     });
-    card.querySelector('[data-lb-style]').addEventListener('click', (e) => {
+    const styleWrap = card.querySelector('.lb-style-wrap');
+    const styleBtn = card.querySelector('[data-lb-style]');
+    const styleMenu = card.querySelector('.lb-style-menu');
+    styleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      sec.listStyle = sec.listStyle === 'bullet' ? 'ordered' : 'bullet';
-      commitDoc(true);
+      const willOpen = styleMenu.hidden;
+      document.querySelectorAll('.lb-style-menu:not([hidden])').forEach((m) => {
+        m.hidden = true;
+        const b = m.parentElement && m.parentElement.querySelector('[data-lb-style]');
+        if (b) b.setAttribute('aria-expanded', 'false');
+      });
+      styleMenu.hidden = !willOpen;
+      styleBtn.setAttribute('aria-expanded', String(willOpen));
+    });
+    styleWrap.addEventListener('click', (e) => e.stopPropagation());
+    styleMenu.querySelectorAll('[data-lb-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = btn.dataset.lbPreset;
+        sec.listStyle = p;
+        sec.levelStyles = p === 'bullet'
+          ? ['bullet', 'bullet', 'bullet', 'bullet']
+          : (p === 'ordered' ? ['ordered', 'ordered', 'ordered', 'ordered'] : ['ordered', 'bullet', 'bullet', 'bullet']);
+        (sec.blocks || []).forEach((b) => { if (b.type === 'item') delete b.style; });
+        commitDoc(true);
+      });
+    });
+    styleMenu.querySelectorAll('[data-lb-lv]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const lv = Number(btn.dataset.lbLv);
+        const val = btn.dataset.lbLvVal;
+        const ls = _ensureSectionLevelStyles(sec);
+        ls[lv] = val;
+        if (lv === 2) ls[3] = val;
+        sec.listStyle = _detectSectionListStyle(ls);
+        (sec.blocks || []).forEach((b) => { if (b.type === 'item' && (b.level || 0) === lv) delete b.style; });
+        commitDoc(true);
+      });
     });
     card.querySelector('[data-lb-del-sec]').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1531,22 +1851,30 @@ function renderLogBlocks(preParsedDoc = null) {
       hint.textContent = '將條目拖放至此，或在下方點選新增';
       body.appendChild(hint);
     }
-    let itemNum = 1;
-    sec.blocks.forEach((blk, bIdx) => {
+    let prevItemLvl = -1;
+    _walkSectionItemMeta(sec, (blk, bIdx, m) => {
       const row = document.createElement('div');
+      const isItem = blk.type === 'item';
+      const lvl = isItem ? m.lvl : 0;
+      const canOutdent = isItem && lvl > 0;
+      const canIndent = isItem && prevItemLvl >= 0 && lvl < 3 && lvl <= prevItemLvl;
+      if (isItem) prevItemLvl = lvl;
+
       row.className = 'azu-block-row lb-row' + (blk.indent ? ' indented' : '');
+      if (isItem && lvl > 0) row.dataset.lbLevel = String(lvl);
       row.dataset.lbBlkKey = `${addKey}:${bIdx}`;
       row.dataset.lbBlkScope = scopeIdx === null ? '' : String(scopeIdx);
       row.dataset.lbBlkSec = String(sIdx);
       row.dataset.lbBlkIdx = String(bIdx);
 
-      const badge = blk.type === 'item'
-        ? (sec.listStyle === 'bullet' ? '•' : `${itemNum++}.`)
-        : blk.type.toUpperCase();
+      const badge = isItem ? (m.isBullet ? '•' : `${m.itemNum}.`) : blk.type.toUpperCase();
+      const badgeHtml = isItem
+        ? `<button type="button" class="azu-block-num lb-num lb-num-btn${blk.style ? ' is-override' : ''}" data-lb-item-style title="點擊切換此條目為編號或符號">${esc(badge)}</button>`
+        : `<span class="azu-block-num lb-num">${esc(badge)}</span>`;
 
       const indentHtml = `<label style="font-size:11px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" data-lb-ind ${blk.indent ? 'checked' : ''} style="width:auto;" /> 附屬上一條（縮排不中斷編號）</label>`;
       let innerHtml = '';
-      if (blk.type === 'item') {
+      if (isItem) {
         innerHtml = `<textarea rows="1" data-azu-expand="overflow" data-lb-txt placeholder="輸入更新項目內容...">${esc(blk.text || '')}</textarea>`;
       } else if (blk.type === 'media') {
         innerHtml = `<div style="display:flex;gap:6px;"><input data-lb-alt placeholder="圖片說明 (alt)" value="${esc(blk.alt || '')}" style="flex:1;" /><input data-lb-src placeholder="圖片路徑或 URL" value="${esc(blk.src || '')}" style="flex:2;" /></div><div class="lb-media-preview"><img class="lb-media-thumb" data-lb-thumb alt="" loading="lazy" /><span class="lb-media-hint" data-lb-mhint></span></div>` + indentHtml;
@@ -1556,8 +1884,14 @@ function renderLogBlocks(preParsedDoc = null) {
         innerHtml = `<textarea rows="1" class="mono" data-azu-expand="overflow" data-lb-raw placeholder="原始 HTML 或自訂 Markdown...">${esc(blk.text || '')}</textarea>` + indentHtml;
       }
 
-      row.innerHTML = `<span class="azu-block-handle lb-handle" title="拖曳排序">::</span><span class="azu-block-num lb-num">${esc(badge)}</span><div class="azu-block-main lb-main">${innerHtml}</div>
+      const levelBtnsHtml = isItem
+        ? `<button type="button" class="azu-block-btn lb-act-btn" data-lb-outdent title="減少縮排 (Shift+Tab)" ${canOutdent ? '' : 'disabled'}>←</button>
+           <button type="button" class="azu-block-btn lb-act-btn" data-lb-indent title="增加縮排 (Tab)" ${canIndent ? '' : 'disabled'}>→</button>`
+        : '';
+
+      row.innerHTML = `<span class="azu-block-handle lb-handle" title="拖曳排序">::</span>${badgeHtml}<div class="azu-block-main lb-main">${innerHtml}</div>
         <div class="azu-block-acts lb-acts">
+          ${levelBtnsHtml}
           <button type="button" class="azu-block-btn lb-act-btn" data-lb-up title="上移" ${bIdx === 0 ? 'disabled' : ''}>↑</button>
           <button type="button" class="azu-block-btn lb-act-btn" data-lb-dn title="下移" ${bIdx === sec.blocks.length - 1 ? 'disabled' : ''}>↓</button>
           <button type="button" class="azu-block-btn lb-act-btn del" data-lb-del title="刪除">×</button>
@@ -1565,7 +1899,7 @@ function renderLogBlocks(preParsedDoc = null) {
 
       let _lastRowSyncTs = 0;
       const syncThisRow = (ev) => {
-        if (ev && ev.target && ev.target.closest && ev.target.closest('[data-lb-up], [data-lb-dn], [data-lb-del], .azu-ta-toggle-btn')) return;
+        if (ev && ev.target && ev.target.closest && ev.target.closest('[data-lb-up], [data-lb-dn], [data-lb-del], [data-lb-outdent], [data-lb-indent], [data-lb-item-style], .azu-ta-toggle-btn')) return;
         const now = Date.now();
         if (now - _lastRowSyncTs < 150) return;
         _lastRowSyncTs = now;
@@ -1574,9 +1908,36 @@ function renderLogBlocks(preParsedDoc = null) {
       row.addEventListener('click', syncThisRow);
       row.addEventListener('focusin', syncThisRow);
 
-      if (blk.type === 'item') {
+      const refocusThisItem = () => {
+        const nextRow = document.querySelector(`.lb-row[data-lb-blk-key="${CSS.escape(`${addKey}:${bIdx}`)}"]`);
+        const field = nextRow && nextRow.querySelector('[data-lb-txt]');
+        if (field) field.focus();
+      };
+
+      if (isItem) {
         const t = row.querySelector('[data-lb-txt]');
         t.addEventListener('input', () => { autoSizeTa(t, 30, 220); blk.text = t.value; commitDoc(false, { type: 'blk', scopeIdx, sIdx, bIdx }, { flash: false }); });
+        t.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Tab' && !ev.ctrlKey && !ev.altKey && !ev.metaKey) {
+            ev.preventDefault();
+            if (ev.shiftKey) {
+              if (canOutdent) { blk.level = Math.max(0, lvl - 1); commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx }); refocusThisItem(); }
+            } else {
+              if (canIndent) { blk.level = Math.min(3, lvl + 1); commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx }); refocusThisItem(); }
+            }
+          }
+        });
+        const outBtn = row.querySelector('[data-lb-outdent]');
+        const inBtn = row.querySelector('[data-lb-indent]');
+        if (outBtn) outBtn.addEventListener('click', () => { if (!canOutdent) return; blk.level = Math.max(0, lvl - 1); commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx }); refocusThisItem(); });
+        if (inBtn) inBtn.addEventListener('click', () => { if (!canIndent) return; blk.level = Math.min(3, lvl + 1); commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx }); refocusThisItem(); });
+        const itemStyleBtn = row.querySelector('[data-lb-item-style]');
+        if (itemStyleBtn) itemStyleBtn.addEventListener('click', () => {
+          const next = m.isBullet ? 'ordered' : 'bullet';
+          const def = _resolveSectionLevelStyle(sec, lvl);
+          if (next === def) delete blk.style; else blk.style = next;
+          commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx });
+        });
       } else if (blk.type === 'media') {
         _bindMediaBlockPreview(row, blk, commitDoc);
       } else if (blk.type === 'code') {
@@ -1647,10 +2008,12 @@ function renderLogBlocks(preParsedDoc = null) {
     tb.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;"><span class="azu-scope-pill">Scoped</span><span>${doc.scopes.length} 個分組 · ${totalSecs} 個小節 · ${totalBlocks} 筆項目</span></span>
       <span class="lb-toolbar-acts">
         <button type="button" class="azu-block-btn lb-act-btn" id="lb-add-scope-btn" title="新增一個 ## Scope 分組">+ 新增分組</button>
+        <button type="button" class="azu-block-btn lb-act-btn" id="lb-cfg-scope-btn" title="自訂預設小節與分組 (Scope) 模板">分組模板</button>
         <button type="button" class="azu-block-btn lb-act-btn" id="lb-expand-all-btn" ${anyCollapsed ? '' : 'disabled'}>全部展開</button>
         <button type="button" class="azu-block-btn lb-act-btn" id="lb-collapse-all-btn" ${anyExpanded ? '' : 'disabled'}>全部收合</button>
       </span>`;
     tb.querySelector('#lb-add-scope-btn').onclick = () => addNewLogScope();
+    tb.querySelector('#lb-cfg-scope-btn').onclick = () => toggleSectionPresetsPanel(true, 'scope');
     tb.querySelector('#lb-expand-all-btn').onclick = () => { allKeys.forEach(k => { _lbCollapsedMap[k] = false; }); renderLogBlocks(doc); };
     tb.querySelector('#lb-collapse-all-btn').onclick = () => { allKeys.forEach(k => { _lbCollapsedMap[k] = true; }); renderLogBlocks(doc); };
     wrap.appendChild(tb);
@@ -1766,10 +2129,12 @@ function renderLogBlocks(preParsedDoc = null) {
       tb.innerHTML = `<span>${doc.sections.length} 個小節 · ${totalBlocks} 筆項目</span>
         <span class="lb-toolbar-acts">
           <button type="button" class="azu-block-btn lb-act-btn" id="lb-add-scope-btn" title="將目前日誌升格為雙層 Scoped 分組格式">+ 新增分組 (Scope)</button>
+          <button type="button" class="azu-block-btn lb-act-btn" id="lb-cfg-scope-btn" title="自訂預設小節與分組 (Scope) 模板">分組模板</button>
           <button type="button" class="azu-block-btn lb-act-btn" id="lb-expand-all-btn" ${anyCollapsed ? '' : 'disabled'}>全部展開</button>
           <button type="button" class="azu-block-btn lb-act-btn" id="lb-collapse-all-btn" ${anyExpanded ? '' : 'disabled'}>全部收合</button>
         </span>`;
       tb.querySelector('#lb-add-scope-btn').onclick = () => addNewLogScope();
+      tb.querySelector('#lb-cfg-scope-btn').onclick = () => toggleSectionPresetsPanel(true, 'scope');
       tb.querySelector('#lb-expand-all-btn').onclick = () => { flatKeys.forEach(k => { _lbCollapsedMap[k] = false; }); renderLogBlocks(doc); };
       tb.querySelector('#lb-collapse-all-btn').onclick = () => { flatKeys.forEach(k => { _lbCollapsedMap[k] = true; }); renderLogBlocks(doc); };
       wrap.appendChild(tb);
@@ -1779,7 +2144,37 @@ function renderLogBlocks(preParsedDoc = null) {
     }
   }
 
-  wrap.querySelectorAll('textarea[data-lb-txt], textarea[data-lb-code], textarea[data-lb-raw]').forEach((t) => autoSizeTa(t, 30, 220));
+  const resizeAllBlockTas = () => {
+    if (!wrap.isConnected || wrap.offsetParent === null) return;
+    const pTa = wrap.querySelector('[data-lb-role="preamble"] textarea');
+    if (pTa) autoSizeTa(pTa, 44, 180);
+    wrap.querySelectorAll('textarea[data-lb-txt], textarea[data-lb-code], textarea[data-lb-raw]').forEach((t) => autoSizeTa(t, 30, 220));
+  };
+  wrap._azuResizeBlockTas = resizeAllBlockTas;
+  resizeAllBlockTas();
+  requestAnimationFrame(resizeAllBlockTas);
+  if (!wrap.dataset.azuFontsBound && document.fonts && document.fonts.ready) {
+    wrap.dataset.azuFontsBound = '1';
+    document.fonts.ready.then(() => requestAnimationFrame(() => {
+      if (typeof wrap._azuResizeBlockTas === 'function') wrap._azuResizeBlockTas();
+    })).catch(() => {});
+  }
+  if (!wrap.dataset.azuResizeBound && typeof ResizeObserver === 'function') {
+    wrap.dataset.azuResizeBound = '1';
+    let lastW = wrap.clientWidth;
+    let rafId = 0;
+    const ro = new ResizeObserver(() => {
+      const w = wrap.clientWidth;
+      if (!w || Math.abs(w - lastW) < 2) return;
+      lastW = w;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        if (typeof wrap._azuResizeBlockTas === 'function') wrap._azuResizeBlockTas();
+      });
+    });
+    ro.observe(wrap);
+  }
   wrap._azuDragCtx = { doc, isScoped, getSiblings, getSectionRef, commitDoc, clearDragClasses };
   if (!wrap.dataset.azuPtrDragBound && typeof window.azuBindPointerDrag === 'function') {
     wrap.dataset.azuPtrDragBound = '1';
@@ -1957,6 +2352,16 @@ function renderLogBlocks(preParsedDoc = null) {
         if (wrap._azuDragCtx) wrap._azuDragCtx.clearDragClasses();
         wrap.querySelectorAll('.lb-row.is-dragging').forEach(el => el.classList.remove('is-dragging'));
       },
+    });
+  }
+  if (!document._azuLbStyleMenuBound) {
+    document._azuLbStyleMenuBound = true;
+    document.addEventListener('click', () => {
+      document.querySelectorAll('.lb-style-menu:not([hidden])').forEach((m) => {
+        m.hidden = true;
+        const b = m.parentElement && m.parentElement.querySelector('[data-lb-style]');
+        if (b) b.setAttribute('aria-expanded', 'false');
+      });
     });
   }
   wrap.scrollTop = prevScrollTop;

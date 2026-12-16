@@ -151,7 +151,14 @@ document.getElementById('dep-modal-install').onclick = async () => {
 document.getElementById('ver-modal-overlay').onclick = (e) => { if (e.target.id === 'ver-modal-overlay') closeVersionModal(); };
 document.getElementById('ver-modal-copy').onclick = async () => {
   const v = hub.versions || { base_version: '-', targets: {} };
-  const rows = [
+  const hasBorrowed = hub.tools.some(t => Boolean(t.is_shared || (v.targets['tool:' + t.id] && v.targets['tool:' + t.id].version_source === 'azu-workflows')));
+  const srcLabel = (t, vi) => (t && (t.is_shared || (vi && vi.version_source === 'azu-workflows'))) ? 'AzuWorkflows' : window.azuTranslateText('本專案');
+  const rows = hasBorrowed ? [
+    window.azuTranslateText(`# ${hub.brand} 版本總覽（${v.base_version}）`), '',
+    window.azuTranslateText('| 項目 | 來源 | 版本 | 狀態 |'), '| :--- | :--- | :--- | :--- |',
+    ...hub.tools.map(t => { const vi = v.targets['tool:' + t.id] || {}; return `| ${window.azuTranslateText(t.name)} | ${srcLabel(t, vi)} | \`${vi.version || '-'}\` | ${vi.status || '-'} |`; }),
+    ...hub.guides.map(g => { const vi = v.targets['guide:' + g.file] || {}; return `| ${window.azuTranslateText(g.title)} | ${window.azuTranslateText('本專案')} | \`${vi.version || '-'}\` | ${vi.status || '-'} |`; }),
+  ].join('\n') : [
     window.azuTranslateText(`# ${hub.brand} 版本總覽（${v.base_version}）`), '',
     window.azuTranslateText('| 項目 | 版本 | 狀態 |'), '| :--- | :--- | :--- |',
     ...hub.tools.map(t => { const vi = v.targets['tool:' + t.id] || {}; return `| ${window.azuTranslateText(t.name)} | \`${vi.version || '-'}\` | ${vi.status || '-'} |`; }),

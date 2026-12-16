@@ -41,6 +41,7 @@
     <button type="button" class="azu-btn small" id="embRedoBtn" disabled title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" style="display:inline-flex;align-items:center;padding:4px 7px;"><span class="ico" data-svg="redo"></span></button>
     <button type="button" class="azu-btn small" id="embDiffBtn" style="display:none;">預覽差異</button>
     <button type="button" class="azu-btn small" id="embSyncBtn" style="display:none;">套用範本同步</button>
+    <button type="button" class="azu-btn small" id="embGhHealthBtn" title="使用 gh CLI 檢查遠端 Secrets 設定狀態">檢查 Secrets</button>
     <button type="button" class="azu-btn small danger" id="embRollbackBtn" style="display:none;" disabled>還原備份</button>
   </div>
 </div>
@@ -85,12 +86,13 @@
         <div class="row">
           <input type="text" id="targetDir" placeholder="EX: C:\Projects\azucout" />
           <button class="azu-btn small" id="inspectBtn" data-i18n="btn_inspect">檢查</button>
-          <button class="azu-btn small" id="ghHealthBtn" title="使用 gh CLI 檢查遠端 Secrets 與最近 Actions 狀態">Secrets / Actions</button>
+          <button class="azu-btn small" id="ghHealthBtn" title="使用 gh CLI 檢查遠端 Secrets 設定狀態">檢查 Secrets</button>
         </div>
         <div id="targetStatus" class="status-box" style="display:none;"></div>
-        <div id="ghHealthBox" class="status-box" style="display:none;margin-top:6px;"></div>
       </div>
     </section>
+
+    <div id="ghHealthBox" class="status-box" style="display:none;margin-bottom:10px;"></div>
 
     <section class="card">
       <div class="card-head">
@@ -126,7 +128,7 @@
           <span class="sub" data-i18n="step3_sub">只顯示已勾選流程所需的欄位</span>
         </div>
         <div class="row" style="gap:6px;">
-          <input type="search" id="wizOptSearch" placeholder="搜尋設定欄位..." style="width:150px;padding:4px 8px;font-size:11.5px;" />
+          <input type="search" id="wizOptSearch" class="wiz-opt-search" placeholder="搜尋設定欄位..." />
           <button type="button" class="azu-btn small" id="wizExpandAllBtn">全部展開</button>
           <button type="button" class="azu-btn small" id="wizCollapseAllBtn">全部收合</button>
         </div>
@@ -211,6 +213,26 @@
           </div>
         </details>
 
+        <details id="grp-dispatch" class="opt-panel opt-log">
+          <summary><span style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span data-i18n="grp_dispatch">跨庫通知 (repository_dispatch)</span><span id="dispatchSummaryPill" class="pill hidden" style="font-size:11px;font-weight:500;"></span></span></summary>
+          <div class="opt-body" id="relDispatchOpts">
+            <div class="field">
+              <label data-i18n="lbl_dispatch_repo">發版後通知目標倉庫 (dispatch_repo，可多筆、留空停用)</label>
+              <input type="text" id="p_dispatch_repo" placeholder="EX: owner/repo-a, owner/repo-b" />
+            </div>
+            <div id="dispatchExtraFields" class="grid-2 hidden" style="margin-top:8px;">
+              <div class="field">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><label data-i18n="lbl_dispatch_secret">跨庫通知 Secret 名稱 (dispatch_token)</label><span id="dispatchTokenStatusPill" class="pill hidden" style="font-size:10.5px;"></span></div>
+                <input type="text" id="p_dispatch_token_secret" placeholder="MAIN_PAGE_DISPATCH_TOKEN" />
+              </div>
+              <div class="field">
+                <label data-i18n="lbl_dispatch_event">Dispatch 事件名稱 (dispatch_event_type)</label>
+                <input type="text" id="p_dispatch_event_type" placeholder="sync-github-metadata" />
+              </div>
+            </div>
+          </div>
+        </details>
+
         <details id="grp-release-bundle" class="opt-panel opt-log">
           <summary><span style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span data-i18n="grp_release_bundle">Release 資產與 .gitattributes 打包控管</span><span id="relBundleHintPill" style="display:none;align-items:center;gap:5px;flex-wrap:wrap;"></span></span></summary>
           <div class="opt-body">
@@ -225,23 +247,9 @@
               <input type="text" id="p_asset_files" placeholder="EX: dist/*.zip, dist/*.whl" />
             </div>
               <div id="sha256NoAssetHint" class="sub hidden" style="margin-top:6px;color:var(--warn);">尚未設定任何 Release 資產（asset_files 或 .release_bundle.json），CI 將略過 SHA256SUMS.txt。</div>
-              <div class="bundle-subbox" style="margin-top:10px;">
-                <div class="field">
-                  <label data-i18n="lbl_dispatch_repo">發版後自動通知目標倉庫重建 (dispatch_repo，留空停用)</label>
-                  <input type="text" id="p_dispatch_repo" placeholder="EX: AZUSTOCK/main_page" />
-                </div>
-                <div class="grid-2" style="margin-top:8px;">
-                  <div class="field">
-                    <label data-i18n="lbl_dispatch_secret">跨庫通知 Secret 名稱 (dispatch_token)</label>
-                    <input type="text" id="p_dispatch_token_secret" placeholder="MAIN_PAGE_DISPATCH_TOKEN" />
-                  </div>
-                  <div class="field">
-                    <label data-i18n="lbl_dispatch_event">Dispatch 事件名稱 (dispatch_event_type)</label>
-                    <input type="text" id="p_dispatch_event_type" placeholder="sync-github-metadata" />
-                  </div>
-                </div>
-              </div>
             </div>
+
+
 
             <div class="bundle-subbox">
               <label class="toggle"><input type="checkbox" id="p_manage_gitattributes" /> <span data-i18n="lbl_manage_gitattributes">管理 .gitattributes 的 export-ignore 區塊（保留既有換行設定）</span></label>

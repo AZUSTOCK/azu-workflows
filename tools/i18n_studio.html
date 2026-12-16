@@ -150,7 +150,7 @@
   <div class="card">
     <div class="tabs-bar azu-sticky-bar">
       <div class="tabs">
-        <button type="button" class="tab-btn active" data-tab="zh_to_en">精確對照 (zh_to_en)</button>
+        <button type="button" class="tab-btn active" data-tab="zh_to_en">精確對照</button>
         <button type="button" class="tab-btn" data-tab="en_to_lang">英翻對照 (en_to_*)</button>
         <button type="button" class="tab-btn" data-tab="zh_to_en_patterns">正則規則 (patterns)</button>
         <button type="button" class="tab-btn" data-tab="shared_ui">共用元件</button>
@@ -555,9 +555,11 @@ function renderTable() {
     const mode = isEnTo ? null : getChoice(tab, key);
     const hasSrc = Boolean(String(source || '').trim());
     const hasVal = Boolean(String(value || '').trim());
+    const srcTag = isCustomPair ? lLang.toUpperCase() : '繁中';
+    const valTag = isCustomPair ? rLang.toUpperCase() : '英文';
     const fbLabel = mode
-      ? (mode === 'zh' ? '固定繁中' : '固定英文')
-      : (hasSrc && hasVal ? '雙語' : (isEnTo ? '缺譯文' : (hasSrc ? '僅繁中' : '僅英文')));
+      ? (mode === 'zh' ? '固定繁中' : (mode === 'en' ? '固定英文' : `固定 ${mode.toUpperCase()}`))
+      : (hasSrc && hasVal ? '雙語' : (isEnTo ? '缺譯文' : (hasSrc ? `僅${srcTag}` : `僅${valTag}`)));
     const fbCls = mode ? 'single' : (hasSrc && hasVal ? 'bi' : 'single');
     const action = mode ? 'Follow Switcher' : 'Pin Display Language';
     const actBtn = isEnTo ? '' : `<button type="button" class="azu-btn small btn-del" aria-label="${action}" title="${action}"><span data-svg="globe"></span></button>`;
@@ -593,12 +595,28 @@ byId('dictBody').addEventListener('change', e => {
   if (tab === 'zh_to_en' && !isKey && (state.cmpRight || 'en') !== 'en') {
     const rLang = state.cmpRight;
     if (rLang === 'zh') { renderTable(); return; }
-    changeDraft(() => {
-      const mapName = 'zh_to_' + rLang;
-      state.packs[mapName] = { ...(state.packs[mapName] || {}) };
-      if (value) state.packs[mapName][key] = value;
-      else delete state.packs[mapName][key];
-    });
+    const isPhraseMode = state.projectMode === 'phrase_table_js' || state.projectMode === 'phrase_table_json';
+    if (isPhraseMode) {
+      changeDraft(() => {
+        const mapName = 'zh_to_' + rLang;
+        state.packs[mapName] = { ...(state.packs[mapName] || {}) };
+        if (value) state.packs[mapName][key] = value;
+        else delete state.packs[mapName][key];
+      });
+    } else {
+      const enKey = String((state.packs.zh_to_en && state.packs.zh_to_en[key]) || '').trim();
+      if (!enKey) {
+        renderTable();
+        toast('請先填寫此項目的英文譯文 (EN)，再填寫其他語系', true);
+        return;
+      }
+      changeDraft(() => {
+        const mapName = 'en_to_' + rLang;
+        state.packs[mapName] = { ...(state.packs[mapName] || {}) };
+        if (value) state.packs[mapName][enKey] = value;
+        else delete state.packs[mapName][enKey];
+      });
+    }
     return;
   }
   if (tab === patternTab) {
@@ -657,9 +675,10 @@ function addEntry() {
     `<td><input class="in-new-v" placeholder="${tab === patternTab ? '輸入英文替換格式（例：Total $1）' : `輸入目標譯文 (${isPair ? rLang.toUpperCase() : tab.replace(/^(?:shared_ui_|en_to_)/, '').toUpperCase()})，留空將依 EN → ZH → JA 回退`}" /></td>` +
     `<td><div class="row-actions">` +
       `<button type="button" class="azu-btn small primary btn-commit-new" title="加入暫存（儲存時可比對差異）">加入</button>` +
-      `<button type="button" class="azu-btn small btn-cancel-new" title="取消">×</button>` +
+      `<button type="button" class="azu-btn small btn-cancel-new" title="取消"><span data-svg="x"></span></button>` +
     `</div></td>`;
   body.prepend(tr);
+  if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(tr);
   const kIn = tr.querySelector('.in-new-k');
   const vIn = tr.querySelector('.in-new-v');
   const commitNew = () => {
@@ -670,9 +689,16 @@ function addEntry() {
       if (tab === patternTab) {
         state.packs[tab] = [[k, v], ...(state.packs[tab] || [])];
       } else if (isPair && rLang !== 'en' && rLang !== 'zh') {
-        const tgtMap = 'zh_to_' + rLang;
-        state.packs[tgtMap] = { [k]: v, ...(state.packs[tgtMap] || {}) };
-        if (!(k in (state.packs.zh_to_en || {}))) state.packs.zh_to_en = { [k]: '', ...(state.packs.zh_to_en || {}) };
+        const isPhraseMode = state.projectMode === 'phrase_table_js' || state.projectMode === 'phrase_table_json';
+        if (isPhraseMode) {
+          const tgtMap = 'zh_to_' + rLang;
+          state.packs[tgtMap] = { [k]: v, ...(state.packs[tgtMap] || {}) };
+          if (!(k in (state.packs.zh_to_en || {}))) state.packs.zh_to_en = { [k]: '', ...(state.packs.zh_to_en || {}) };
+        } else {
+          const enKey = String((state.packs.zh_to_en && state.packs.zh_to_en[k]) || k).trim();
+          const tgtMap = 'en_to_' + rLang;
+          state.packs[tgtMap] = { [enKey]: v, ...(state.packs[tgtMap] || {}) };
+        }
       } else {
         state.packs[tab] = { [k]: v, ...(state.packs[tab] || {}) };
         if (tab === 'zh_to_en' && state.toolGroup && state.toolGroup !== 'all') {
@@ -928,22 +954,32 @@ document.addEventListener('DOMContentLoaded', async () => {
 function syncPolicyUi() {
   const sel = document.getElementById('unifiedPolicySel');
   if (!sel) return;
-  const mode = (state.packs.policy && state.packs.policy.default_display) || 'auto';
-  sel.value = (mode === 'en' || mode === 'zh') ? mode : 'auto';
+  const locs = getAvailableLocales();
+  const optsHtml = '<option value="auto">跟隨語系切換（預設）</option>'
+    + locs.map((c) => `<option value="${esc(c)}">統一以 ${esc(localeLabel(c))} 顯示</option>`).join('');
+  if (sel.innerHTML !== optsHtml) sel.innerHTML = optsHtml;
+  const rawMode = String((state.packs.policy && state.packs.policy.default_display) || 'auto').trim();
+  const normMode = rawMode === 'zh-Hant' ? 'zh' : rawMode;
+  sel.value = (normMode === 'auto' || locs.includes(normMode)) ? normMode : 'auto';
 }
 const _polSel = document.getElementById('unifiedPolicySel');
 if (_polSel) {
   _polSel.addEventListener('change', () => {
     const v = _polSel.value;
-    if (v === 'auto') {
-      if (state.packs.policy) {
-        delete state.packs.policy.default_display;
-        if (!Object.keys(state.packs.policy).length) delete state.packs.policy;
+    changeDraft(() => {
+      if (v === 'auto') {
+        if (state.packs.policy) {
+          const nextPol = { ...state.packs.policy };
+          delete nextPol.default_display;
+          if (!Object.keys(nextPol).length) delete state.packs.policy;
+          else state.packs.policy = nextPol;
+        }
+      } else {
+        const curLocs = getAvailableLocales().map((c) => (c === 'zh' ? 'zh-Hant' : c));
+        state.packs.policy = Object.assign({ locales: curLocs }, state.packs.policy || {}, { default_display: v });
       }
-    } else {
-      state.packs.policy = Object.assign({ locales: ['en', 'zh-Hant'], planned_locales: ['ja'] }, state.packs.policy || {}, { default_display: v });
-    }
-    syncDirty();
+    }, false);
+    syncPolicyUi();
   });
 }
 
@@ -961,6 +997,7 @@ function getAvailableLocales() {
   const set = new Set(['en', 'zh', 'ja']);
   const p = state.packs || {};
   Object.keys(p).forEach((k) => {
+    if (k.startsWith('en_to_')) set.add(k.slice(6));
     if (k.startsWith('zh_to_') && !k.endsWith('_patterns')) set.add(k.slice(6));
     if (k.startsWith('shared_ui_')) set.add(k.slice(10));
   });
@@ -976,9 +1013,12 @@ function localeLabel(code) {
 }
 function getLocaleValue(zhKey, lang) {
   if (lang === 'zh') return zhKey;
-  if (lang === 'en') return (state.packs.zh_to_en && state.packs.zh_to_en[zhKey]) || '';
-  const m = state.packs['zh_to_' + lang];
-  return (m && m[zhKey]) || '';
+  const enVal = (state.packs.zh_to_en && state.packs.zh_to_en[zhKey]) || '';
+  if (lang === 'en') return enVal;
+  const enMap = state.packs['en_to_' + lang];
+  if (enVal && enMap && enMap[enVal]) return enMap[enVal];
+  const zhMap = state.packs['zh_to_' + lang];
+  return (zhMap && zhMap[zhKey]) || '';
 }
 function getFallbackHint(zhKey, targetLang) {
   // Fallback hierarchy: EN -> ZH -> JA
@@ -996,11 +1036,13 @@ function renderLocaleControls() {
   if (!locs.includes(state.cmpLeft)) state.cmpLeft = 'zh';
   if (!locs.includes(state.cmpRight)) state.cmpRight = 'en';
 
+  syncPolicyUi();
   const slots = byId('extraLocaleSlots');
   if (slots) {
     const extras = locs.filter((c) => c !== 'en' && c !== 'zh');
     slots.innerHTML = extras.map((c) => {
-      const hasAny = Object.values((state.packs && state.packs['zh_to_' + c]) || {}).some(Boolean)
+      const hasAny = Object.values((state.packs && state.packs['en_to_' + c]) || {}).some(Boolean)
+        || Object.values((state.packs && state.packs['zh_to_' + c]) || {}).some(Boolean)
         || Object.values((state.packs && state.packs['shared_ui_' + c]) || {}).some(Boolean);
       return `<span class="azu-pill" title="已啟用語系：${esc(c)}">${esc(c)}${hasAny ? '' : ' (留空回退)'}</span>`;
     }).join('');
@@ -1062,7 +1104,8 @@ if (byId('addLocaleBtn')) {
       return;
     }
     changeDraft(() => {
-      state.packs['zh_to_' + code] = state.packs['zh_to_' + code] || {};
+      const isPhraseMode = state.projectMode === 'phrase_table_js' || state.projectMode === 'phrase_table_json';
+      if (isPhraseMode) state.packs['zh_to_' + code] = state.packs['zh_to_' + code] || {};
       state.packs['en_to_' + code] = state.packs['en_to_' + code] || {};
       state.packs['shared_ui_' + code] = state.packs['shared_ui_' + code] || {};
       state.packs.policy = state.packs.policy || { default_display: 'auto' };

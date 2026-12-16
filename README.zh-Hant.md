@@ -1,6 +1,6 @@
 # AzuWorkflows
 
-> 語言：[English](README.md) | **繁體中文**
+> 語言：[English](README.md) | **繁體中文** | [日本語](README.ja.md)
 
 提供 `AZUSTOCK` 與外部 GitHub 專案共用的可重用 GitHub Actions Workflows、通用日誌發版與版本追蹤引擎，以及零外部依賴的本機 GUI 工具中心（Project Hub）。
 
@@ -111,6 +111,19 @@ python tools/init_workflow.py
 python -m tests.run_tests
 ```
 
+## 隱私權與存取權聲明
+
+- **純本機工具與零遙測**：所有本機 Studio 與 Hub 伺服器預設僅綁定 `127.0.0.1`，並對 `POST` 請求檢查 `Host`／`Origin`／`Sec-Fetch-Site` 以阻擋跨站請求，絕不收集或上傳任何遙測資料。
+- **本機狀態與備份隔離**：含本機目錄路徑的 `tools/.managed_repos.json` 與寫入前安全備份（`.azu-backups/`、`tools/.backups/`）均已透過 `.gitignore` 排除，不會進入 Git 版本追蹤。
+- **最小權限 CI/CD 與 Secret 原則**：GitHub Actions 預設僅授予 `contents: read` 並關閉 `persist-credentials`，僅在實際建立 Release 或部署 Pages 的 Job 才開啟 `contents: write`、`pages: write` 或 `id-token: write`；選用的 `MAIN_PAGE_DISPATCH_TOKEN` 建議使用 Fine-grained PAT，並僅限縮於目標倉庫的 `Contents: Read and write` 權限。
+- **選配 GitHub CLI（`gh`）授權登入**：透過本機 Hub 精靈登入 GitHub 時，係直接呼叫官方 `gh auth login --web` 瀏覽器 OAuth 裝置授權流程，憑證由官方 `gh` CLI 存於作業系統憑證管理員（Windows Credential Manager／macOS Keychain）；AzuWorkflows 絕不讀取、儲存或傳輸你的 GitHub 密碼與 Token，僅於你主動點選功能時透過 `gh` 查詢或執行，隨時可執行 `gh auth logout` 撤銷。
+
 ## 授權條款
 
 本專案採 [MIT License](LICENSE) 授權。
+
+### 第三方開源致謝
+
+- **[CodeMirror 6](https://codemirror.net/) 與 [Lezer](https://lezer.codemirror.net/)**（MIT License，Copyright (C) Marijn Haverbeke and contributors）— 以離線單檔打包於 `scripts/version_log_studio/assets/cm6_md_editor.min.js`，提供 Markdown 語法高亮與軟換行懸掛縮排。
+- **[Pillow](https://python-pillow.org/)**（MIT-CMU License）— 選配 Python 影像處理套件，用於 WebP 批次轉檔與 EXIF 清除（見 `requirements-optional.txt`）。
+- **[packaging](https://packaging.pypa.io/)**（Apache-2.0 / BSD-2-Clause License）— 選配 Python PEP 440 版本號比對工具。

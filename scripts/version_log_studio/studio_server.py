@@ -298,6 +298,8 @@ def create_handler(engine: VersionLogEngine, token: str):
                 tool_runtime.send_json(self, {'error': str(exc)}, status=HTTPStatus.INTERNAL_SERVER_ERROR, nosniff=True)
 
         def do_POST(self):
+            if not tool_runtime.guard_local_post(self):
+                return
             path = urlsplit(self.path).path
             state = getattr(self.server, '_auto_close_state', None)
             if tool_runtime.handle_auto_close_post(self, path, state):

@@ -31,6 +31,32 @@ if (_silentTagWidget) _wizTagWidgets.push(_silentTagWidget);
   }) : null;
   if (w) _wizTagWidgets.push(w);
 });
+const _dispatchTagWidget = window.azuCreateTagInput ? window.azuCreateTagInput("p_dispatch_repo", {
+  uppercase: false,
+  prefix: "",
+  separator: ", ",
+  splitRe: /[,，;\r\n]+/,
+  caseInsensitive: true,
+  normalize: (v) => (typeof normalizeDispatchRepo === "function" ? normalizeDispatchRepo(v) : String(v || "").trim()),
+  getColor: (v) => {
+    const valid = typeof _DISPATCH_REPO_RE !== "undefined" ? _DISPATCH_REPO_RE.test(v) : /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(v);
+    if (!valid) return "#F59E0B";
+    const selfSlug = (typeof targetInfo === "object" && targetInfo && targetInfo.github_slug)
+      ? String(targetInfo.github_slug).trim().toLowerCase() : "";
+    if (selfSlug && v.toLowerCase() === selfSlug) return "#F59E0B";
+    return "#10B981";
+  },
+  suggestions: [],
+  placeholder: "EX: owner/repo-a, owner/repo-b",
+  onChange: () => {
+    if (typeof updateReleaseBundlePill === "function") updateReleaseBundlePill();
+    if (typeof scheduleRefresh === "function") scheduleRefresh();
+  },
+}) : null;
+if (_dispatchTagWidget) {
+  _wizTagWidgets.push(_dispatchTagWidget);
+  window._dispatchTagWidget = _dispatchTagWidget;
+}
 
 // --- Visual build_command Pipeline Builder ---
 const _BUILD_COND_PRESETS = [
@@ -1049,6 +1075,7 @@ let trackedRepos = [];
 let activeRepoDir = "";
 
 function renderTrackedRepos() {
+  if (typeof syncDispatchRepoDatalist === "function") syncDispatchRepoDatalist();
   const card = $("trackedCard");
   const list = $("trackedList");
   const pillEl = $("trackedCountPill");

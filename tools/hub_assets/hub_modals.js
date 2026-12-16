@@ -335,6 +335,7 @@
   });
 })();
 
+document.getElementById('hub-settings-btn')?.addEventListener('click', () => { document.getElementById('nav-menu-wrap')?.classList.remove('open'); if (typeof window.azuOpenSettingsModal === 'function') window.azuOpenSettingsModal(); });
 document.getElementById('hub-guide-btn')?.addEventListener('click', () => { document.getElementById('nav-menu-wrap')?.classList.remove('open'); openGuideModal('__hub_global__'); });
 document.getElementById('hub-uikit-btn')?.addEventListener('click', () => { document.getElementById('nav-menu-wrap')?.classList.remove('open'); window.open('/ui-kit', '_blank'); });
 /* ── Customize Tools Order & Visibility Modal ── */

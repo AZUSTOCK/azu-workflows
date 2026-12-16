@@ -750,15 +750,7 @@ def _parse_log_release_yml(txt: str, yml_name: str, is_self_hosted: bool, workfl
         opts["asset_files"] = af
     if re.search(r"(?m)^\s*tag_override\s*:", txt):
         opts["allow_tag_override"] = True
-    d_repo = _extract_yaml_scalar(txt, "dispatch_repo")
-    if d_repo:
-        opts["dispatch_repo"] = d_repo
-    d_evt = _extract_yaml_scalar(txt, "dispatch_event_type")
-    if d_evt:
-        opts["dispatch_event_type"] = d_evt
-    m_dtok = re.search(r"dispatch_token:\s*\$\{\{\s*secrets\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}", txt)
-    if m_dtok:
-        opts["dispatch_token_secret"] = m_dtok.group(1)
+    _parse_dispatch_opts(txt, opts)
     if yml_name == "release.yml" and is_self_hosted:
         opts["require_ci"] = ("\n  verify:" in txt)
         if "--sha256" in txt:
@@ -1322,6 +1314,7 @@ def _wiz_embed_preview(_send, _eff_target, data: dict) -> None:
         desc_line = str(opts.get("init_description") or "project online").strip() or "project online"
         body_md = f"## [{status_tag}] {desc_line}\n\n- Preview generated from current Discord options"
         source_kind = "sample"
+        latest_detail = None
         logs_dir_name = str(opts.get("logs_dir") or "logs").strip() or "logs"
         if target_dir_raw:
             tp = Path(target_dir_raw).expanduser()
@@ -1336,9 +1329,14 @@ def _wiz_embed_preview(_send, _eff_target, data: dict) -> None:
                     if latest:
                         ver_str = str(latest.get("version") or "").strip()
                         tag = ver_str if ver_str.lower().startswith(prefix.lower()) else f"{prefix}{ver_str}"
-                        status_tag = str(latest.get("status") or status_tag).strip().upper() or status_tag
-                        desc_line = str(latest.get("description") or desc_line).strip() or desc_line
-                        body_md = str(latest.get("body") or body_md)
+                        status_tag = str(latest.get("status") or "").strip().upper()
+                        desc_line = str(latest.get("discord_description") or latest.get("description") or "").strip()
+                        body_md = str(latest.get("body") or "")
+                        latest_detail = {
+                            "status": latest.get("status") or "",
+                            "description": latest.get("description") or "",
+                            "discord_description": latest.get("discord_description") or "",
+                        }
                         source_kind = "local_log"
                 except (ImportError, OSError, ValueError, KeyError, TypeError):
                     pass
@@ -1358,9 +1356,10 @@ def _wiz_embed_preview(_send, _eff_target, data: dict) -> None:
         eff_role = str(opts.get("mention_role_id") or "").strip()
         wfs = set(data.get("workflows") or opts.get("workflows") or [])
         eff_pypi = str(opts.get("pypi_package") or (opts.get("package_name") if ("pypi" in wfs or "pypi-publish" in wfs) else "") or "").strip()
+        release_name = f"[{status_tag}] {desc_line}".strip() if (status_tag and desc_line) else (desc_line or tag)
         release = {
             "tag_name": tag,
-            "name": f"[{status_tag}] {desc_line}",
+            "name": release_name,
             "body": body_md,
             "html_url": f"https://github.com/{repo_slug}/releases/tag/{tag}",
             "published_at": "2026-12-01T10:13:00Z",
@@ -1388,6 +1387,7 @@ def _wiz_embed_preview(_send, _eff_target, data: dict) -> None:
             thread_name=dc_ext["thread_name"],
             suppress_notifications=dc_ext["suppress_notifications"],
             silent_tags=dc_ext["silent_tags"],
+            detail=latest_detail,
         )
         embed = payload["embeds"][0]
         resolved_layout = resolved_cfg.get("layout") if isinstance(resolved_cfg, dict) else {}
@@ -1611,11 +1611,16 @@ def check_repo_gh_health(target_dir: str) -> dict:
                 name = m.group(1)
                 if name != "GITHUB_TOKEN":
                     required_secrets.add(name)
-    gh_bin = shutil.which("gh")
+    gh_status = tool_runtime.get_gh_status(root)
+    gh_bin = gh_status.get("gh_bin") or ""
     if not gh_bin:
         return {
             "ok": True,
             "gh_available": False,
+            "gh_authenticated": False,
+            "install_cmd": gh_status.get("install_cmd", ""),
+            "can_auto_install": bool(gh_status.get("can_auto_install", False)),
+            "login_cmd": gh_status.get("login_cmd", ""),
             "required_secrets": sorted(required_secrets),
             "configured_secrets": [],
             "missing_secrets": sorted(required_secrets),
@@ -1664,6 +1669,10 @@ def check_repo_gh_health(target_dir: str) -> dict:
     return {
         "ok": True,
         "gh_available": True,
+        "gh_authenticated": bool(gh_status.get("authenticated", False)),
+        "install_cmd": gh_status.get("install_cmd", ""),
+        "can_auto_install": bool(gh_status.get("can_auto_install", False)),
+        "login_cmd": gh_status.get("login_cmd", ""),
         "required_secrets": sorted(required_secrets),
         "configured_secrets": sorted(set(configured)),
         "missing_secrets": missing,
@@ -1677,7 +1686,7 @@ def fetch_gh_runs(target_dir: str, limit: int = 5) -> dict:
     root = Path(target_dir).expanduser().resolve() if str(target_dir or "").strip() else None
     if not root or not root.is_dir():
         return {"ok": False, "error": "Target directory does not exist."}
-    gh_bin = shutil.which("gh")
+    gh_bin = tool_runtime.find_gh_bin()
     if not gh_bin:
         return {"ok": True, "gh_available": False, "runs": [], "error": "GitHub CLI (gh) not found in PATH."}
     lim = max(1, min(20, int(limit or 5)))
@@ -1711,7 +1720,7 @@ def fetch_gh_run_failed_log(target_dir: str, run_id: str | int) -> dict:
     rid = str(run_id or "").strip()
     if not rid.isdigit():
         return {"ok": False, "error": "Invalid run_id (must be numeric)."}
-    gh_bin = shutil.which("gh")
+    gh_bin = tool_runtime.find_gh_bin()
     if not gh_bin:
         return {"ok": False, "error": "GitHub CLI (gh) not found in PATH."}
     proc = subprocess.run(
@@ -1736,6 +1745,30 @@ def fetch_gh_run_failed_log(target_dir: str, run_id: str | int) -> dict:
 
 def _wiz_gh_health(_send, _eff_target, data: dict) -> None:
     _send(check_repo_gh_health(_eff_target()))
+
+
+def _wiz_gh_status(_send, _eff_target, data: dict) -> None:
+    _send(tool_runtime.get_gh_status(_eff_target()))
+
+
+def _wiz_gh_install(_send, _eff_target, data: dict) -> None:
+    _send(tool_runtime.install_gh_cli())
+
+
+def _wiz_gh_launch_login(_send, _eff_target, data: dict) -> None:
+    _send(tool_runtime.launch_gh_login(_eff_target()))
+
+
+def _wiz_gh_job_start(_send, _eff_target, data: dict) -> None:
+    _send(tool_runtime.start_gh_setup_job(str(data.get("action") or ""), _eff_target()))
+
+
+def _wiz_gh_job_poll(_send, _eff_target, data: dict) -> None:
+    _send(tool_runtime.poll_gh_setup_job(str(data.get("job_id") or ""), int(data.get("offset") or 0)))
+
+
+def _wiz_gh_logout(_send, _eff_target, data: dict) -> None:
+    _send(tool_runtime.logout_gh_cli(_eff_target(), str(data.get("user") or "")))
 
 
 def _wiz_gh_runs(_send, _eff_target, data: dict) -> None:
@@ -1763,6 +1796,12 @@ _WIZARD_POST_ROUTES = {
     "/api/release-bundle-preview": _wiz_release_bundle_preview,
     "/api/repo-rule-tree": _wiz_repo_rule_tree,
     "/api/gh-health": _wiz_gh_health,
+    "/api/gh-status": _wiz_gh_status,
+    "/api/gh-install": _wiz_gh_install,
+    "/api/gh-launch-login": _wiz_gh_launch_login,
+    "/api/gh-job-start": _wiz_gh_job_start,
+    "/api/gh-job-poll": _wiz_gh_job_poll,
+    "/api/gh-logout": _wiz_gh_logout,
     "/api/gh-runs": _wiz_gh_runs,
     "/api/gh-run-log": _wiz_gh_run_log,
     "/api/pre-commit": _wiz_pre_commit,
@@ -1915,7 +1954,7 @@ def _handle_hub_get(handler, req_path: str, req_qs: dict) -> bool:
             "subtitle": cfg.get("subtitle", ""),
             "tools": visible_tools,
             "tool_layout": tool_layout,
-            "tasks": [_hub_task_snapshot(t) for t in (cfg.get("tasks") or [])],
+            "tasks": [_hub_task_snapshot(t) for t in _hub_server.merge_builtin_hub_tasks(cfg.get("tasks"))],
             "guides": cfg.get("guides", []),
             "repo_url": _hub_server.resolve_github_repo_url(ROOT_DIR, cfg),
         })
@@ -2276,6 +2315,8 @@ def make_handler(server_ref: dict):
             self._send_json({"error": "Not found"}, status=HTTPStatus.NOT_FOUND)
 
         def do_POST(self):
+            if not tool_runtime.guard_local_post(self):
+                return
             req_path = urlsplit(self.path).path
             if tool_runtime.handle_auto_close_post(self, req_path, server_ref, shutdown_server=server_ref.get("server")):
                 return

@@ -80,7 +80,7 @@ on:
         type: boolean
         default: false
       dispatch_repo:
-        description: "Optional target repo (owner/repo) to notify via repository_dispatch on publish"
+        description: "Optional target repo(s) (owner/repo, comma-separated) to notify via repository_dispatch on publish"
         type: string
         default: ""
       dispatch_event_type:

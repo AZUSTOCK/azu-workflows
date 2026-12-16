@@ -1,6 +1,6 @@
 # AzuWorkflows
 
-> Language: **English** | [繁體中文](README.zh-Hant.md)
+> Language: **English** | [繁體中文](README.zh-Hant.md) | [日本語](README.ja.md)
 
 Reusable GitHub Actions workflows, a universal log-driven release & version engine, and a zero-dependency local GUI tools hub built for `AZUSTOCK` repositories and any external GitHub project.
 
@@ -111,6 +111,19 @@ See [Local Tools Guide (EN)](tools/GUIDE.md) | [本機工具指南 (繁體中文
 python -m tests.run_tests
 ```
 
+## Privacy & Access Policy
+
+- **Local-Only Web Tools & Zero Telemetry**: All local studio and hub servers bind strictly to `127.0.0.1`, reject cross-origin or cross-site `POST` requests (`Host` / `Origin` / `Sec-Fetch-Site` checks), and never collect or upload usage telemetry.
+- **Local State & Backups**: Machine-specific paths (`tools/.managed_repos.json`) and pre-write safety backups (`.azu-backups/`, `tools/.backups/`) are excluded via `.gitignore` and never tracked in Git.
+- **Least-Privilege CI/CD & Secrets**: GitHub Actions workflows default to `contents: read` with `persist-credentials: false`, elevating to `contents: write`, `pages: write`, or `id-token: write` only on release/deploy jobs. Optional cross-repo `MAIN_PAGE_DISPATCH_TOKEN` should be a Fine-grained PAT scoped strictly to the target repository's `Contents: Read and write` permission.
+- **Optional GitHub CLI (`gh`) Sign-In**: Signing in through the local Hub wizard invokes the official `gh auth login --web` OAuth device flow; credentials are managed exclusively by `gh` and your OS credential store (Windows Credential Manager / macOS Keychain). AzuWorkflows never reads, stores, or transmits GitHub passwords or OAuth tokens, only queries GitHub when you trigger an action, and can be revoked anytime via `gh auth logout`.
+
 ## License
 
 Released under the [MIT License](LICENSE).
+
+### Third-Party Credits
+
+- **[CodeMirror 6](https://codemirror.net/) & [Lezer](https://lezer.codemirror.net/)** (MIT License, Copyright (C) Marijn Haverbeke and contributors) — bundled offline in `scripts/version_log_studio/assets/cm6_md_editor.min.js` for Markdown syntax highlighting and soft-wrap hanging indentation.
+- **[Pillow](https://python-pillow.org/)** (MIT-CMU License) — optional Python imaging backend for WebP batch conversion and EXIF stripping (`requirements-optional.txt`).
+- **[packaging](https://packaging.pypa.io/)** (Apache-2.0 / BSD-2-Clause License) — optional Python PEP 440 version comparison utility.

@@ -565,6 +565,8 @@ def make_handler():
             tool_runtime.send_json(self, {"error": "Not found"}, status=HTTPStatus.NOT_FOUND)
 
         def do_POST(self):
+            if not tool_runtime.guard_local_post(self):
+                return
             req_path = urlsplit(self.path).path
             state = getattr(self.server, "_auto_close_state", None)
             if tool_runtime.handle_auto_close_post(self, req_path, state):

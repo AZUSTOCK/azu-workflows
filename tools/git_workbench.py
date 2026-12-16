@@ -6,6 +6,7 @@ unpushed-only soft undo, safe revert, ignore+untrack, and optional gh rerun/draf
 """
 from __future__ import annotations
 
+import difflib
 import json
 import re
 import shutil
@@ -26,7 +27,7 @@ GIT_WORKBENCH_HTML = TOOLS_DIR / "git_workbench.html"
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from tools import tool_runtime  # noqa: E402
+from tools import release_bundle, tool_runtime  # noqa: E402
 
 _BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,120}$")
 _HASH_RE = re.compile(r"^[0-9a-fA-F]{6,40}$")
@@ -310,7 +311,7 @@ def inspect_git_workbench(target_dir: str | Path) -> dict:
             "stashes": [],
             "commits": [],
             "tags": [],
-            "gh_available": bool(shutil.which("gh")),
+            "gh_available": bool(tool_runtime.find_gh_bin()),
             "summary": {
                 "dirty_files": 0,
                 "branch_count": 0,
@@ -342,7 +343,7 @@ def inspect_git_workbench(target_dir: str | Path) -> dict:
         "stashes": stashes,
         "commits": commits,
         "tags": tags,
-        "gh_available": bool(shutil.which("gh")),
+        "gh_available": bool(tool_runtime.find_gh_bin()),
         "summary": {
             "dirty_files": len(st["files"]),
             "branch_count": len(branches["local"]),
@@ -912,12 +913,106 @@ def git_tag_delete(target_dir: str | Path, name: str) -> dict:
     return {"ok": True, "tag": tname, "output": (out or stderr).strip()}
 
 
+def _list_remote_tags(root: Path, remote: str = "origin") -> tuple[bool, set[str], str]:
+    rc, out, err = _run_git(root, ["ls-remote", "--tags", "--refs", remote], timeout=10)
+    if rc != 0:
+        return False, set(), (err or out).strip()
+    names: set[str] = set()
+    for ln in out.splitlines():
+        parts = ln.strip().split()
+        if len(parts) >= 2 and parts[1].startswith("refs/tags/"):
+            names.add(parts[1][len("refs/tags/"):])
+    return True, names, ""
+
+
+def git_tag_remote_status(target_dir: str | Path, remote: str = "origin") -> dict:
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    local_tags = _collect_tags(root, limit=80)
+    ok_rem, remote_names, rem_err = _list_remote_tags(root, remote=remote)
+    seen: set[str] = set()
+    merged: list[dict] = []
+    for t in local_tags:
+        name = str(t.get("name") or "")
+        seen.add(name)
+        sync = ("synced" if name in remote_names else "local_only") if ok_rem else "local"
+        merged.append({**t, "sync": sync})
+    if ok_rem:
+        for rname in sorted(remote_names - seen, reverse=True):
+            merged.append({"name": rname, "date": "", "subject": "(remote only)", "sync": "remote_only"})
+    return {"ok": True, "remote_checked": ok_rem, "remote_error": rem_err, "tags": merged}
+
+
+def git_tag_sync(target_dir: str | Path, remote: str = "origin") -> dict:
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    rc, out, stderr = _run_git(root, ["fetch", remote, "--tags", "--prune-tags"], timeout=30)
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or "git fetch --tags failed").strip()}
+    st = git_tag_remote_status(root, remote=remote)
+    st["output"] = (out or stderr).strip()
+    return st
+
+
+def git_tag_detail(target_dir: str | Path, name: str) -> dict:
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    tname = str(name or "").strip()
+    if not tname or ".." in tname or tname.startswith("-"):
+        return {"ok": False, "error": "Invalid tag name."}
+    rc, out, stderr = _run_git(
+        root,
+        ["show", "--stat", "--date=short", "--format=%H%x1f%an%x1f%ad%x1f%s%x1f%b%x1e", tname],
+        timeout=15,
+    )
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or "git show failed").strip()}
+    meta_part, _, stat_part = out.partition("\x1e")
+    # Annotated tags emit a header before the commit format; keep the last 5-field segment
+    fields = meta_part.split("\x1f")
+    if len(fields) >= 5:
+        sha_raw = fields[0].splitlines()[-1].strip()
+        tag_header = "\n".join(fields[0].splitlines()[:-1]).strip()
+        author, date, subject, body = fields[1].strip(), fields[2].strip(), fields[3].strip(), fields[4].strip()
+    else:
+        sha_raw, tag_header, author, date, subject, body = "", "", "", "", tname, meta_part.strip()
+    return {
+        "ok": True,
+        "name": tname,
+        "sha": sha_raw,
+        "short_sha": sha_raw[:8],
+        "author": author,
+        "date": date,
+        "subject": subject,
+        "body": body,
+        "tag_header": tag_header,
+        "stat": stat_part.strip(),
+    }
+
+
+def git_tag_delete_remote(target_dir: str | Path, name: str, remote: str = "origin") -> dict:
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    tname = str(name or "").strip()
+    if not tname or ".." in tname or tname.startswith("-"):
+        return {"ok": False, "error": "Invalid tag name."}
+    rc, out, stderr = _run_git(root, ["push", remote, f":refs/tags/{tname}"], timeout=25)
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or "git push delete tag failed").strip()}
+    return {"ok": True, "tag": tname, "output": (out or stderr).strip()}
+
+
 def _run_gh(root: Path, args: list[str], *, timeout: int = 30, stdin_text: str | None = None) -> tuple[int, str, str]:
-    if not shutil.which("gh"):
+    gh_bin = tool_runtime.find_gh_bin()
+    if not gh_bin:
         return 1, "", "GitHub CLI (gh) is not installed on PATH."
     try:
         proc = subprocess.run(
-            ["gh", *args],
+            [gh_bin, *args],
             cwd=str(root),
             input=stdin_text,
             capture_output=True,
@@ -968,18 +1063,31 @@ def _gh_json_list(root: Path, args: list[str], *, timeout: int = 20) -> list[dic
         return []
 
 
+def _resolve_github_repo_url(root: Path) -> str:
+    """Resolve https://github.com/owner/repo from origin remote URL if available."""
+    rc, out, _ = tool_runtime.run_git(root, ["remote", "get-url", "origin"], timeout=5)
+    if rc != 0:
+        return ""
+    raw = (out or "").strip()
+    m = re.match(r"^(?:https?://github\.com/|git@github\.com:)([^/]+/[^/]+?)(?:\.git)?/?$", raw)
+    if not m:
+        return ""
+    return f"https://github.com/{m.group(1)}"
+
+
 def gh_overview(target_dir: str | Path) -> dict:
     root, err = _resolve_git_root(target_dir)
     if root is None:
         return {"ok": False, "error": err}
-    if not shutil.which("gh"):
-        return {"ok": True, "gh_available": False, "authenticated": False, "active_user": "", "accounts": [], "prs": [], "runs": [], "releases": [], "secrets": []}
+    repo_url = _resolve_github_repo_url(root)
+    if not tool_runtime.find_gh_bin():
+        return {"ok": True, "gh_available": False, "authenticated": False, "active_user": "", "accounts": [], "repo_url": repo_url, "prs": [], "runs": [], "releases": [], "secrets": []}
     rc_a, out_a, err_a = _run_gh(root, ["auth", "status"], timeout=15)
     auth_text = (out_a + "\n" + err_a).strip()
     active_user, accounts = _parse_gh_accounts(auth_text)
     authenticated = rc_a == 0 or bool(accounts)
     if not authenticated:
-        return {"ok": True, "gh_available": True, "authenticated": False, "active_user": "", "accounts": [], "auth_note": auth_text, "prs": [], "runs": [], "releases": [], "secrets": []}
+        return {"ok": True, "gh_available": True, "authenticated": False, "active_user": "", "accounts": [], "repo_url": repo_url, "auth_note": auth_text, "prs": [], "runs": [], "releases": [], "secrets": []}
     queries = {
         "prs": ["pr", "list", "--limit", "15", "--json", "number,title,headRefName,baseRefName,isDraft,url"],
         "runs": ["run", "list", "--limit", "12", "--json", "databaseId,name,displayTitle,status,conclusion,headBranch,createdAt,url"],
@@ -992,12 +1100,20 @@ def gh_overview(target_dir: str | Path) -> dict:
         runs = futs["runs"].result()
         releases = futs["releases"].result()
         secrets = futs["secrets"].result()
+    if repo_url:
+        for rel in releases:
+            if isinstance(rel, dict) and not rel.get("url") and rel.get("tagName"):
+                rel["url"] = f"{repo_url}/releases/tag/{rel['tagName']}"
+        for sc in secrets:
+            if isinstance(sc, dict) and not sc.get("url"):
+                sc["url"] = f"{repo_url}/settings/secrets/actions"
     return {
         "ok": True,
         "gh_available": True,
         "authenticated": True,
         "active_user": active_user,
         "accounts": accounts,
+        "repo_url": repo_url,
         "prs": prs,
         "runs": runs,
         "releases": releases,
@@ -1241,25 +1357,207 @@ def git_term_exec(target_dir: str | Path, command: str) -> dict:
         return {"ok": True, "rc": 1, "entry": entry}
 
 
+def gh_item_detail(target_dir: str | Path, kind: str, ref: str, *, include_log: bool = False) -> dict:
+    """Fetch structured detail for a GitHub PR, Actions run, Release, or Repository Secret."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    k = str(kind or "").strip().lower()
+    r = str(ref or "").strip()
+    if not r or r.startswith("-"):
+        return {"ok": False, "error": "Invalid item reference."}
+    if k == "secret":
+        used_in: list[str] = []
+        wf_dir = root / ".github" / "workflows"
+        if wf_dir.is_dir():
+            pat = re.compile(rf"secrets\.{re.escape(r)}\b")
+            for yml in sorted(wf_dir.glob("*.y*ml")):
+                txt = yml.read_text(encoding="utf-8", errors="ignore")
+                if pat.search(txt):
+                    used_in.append(f".github/workflows/{yml.name}")
+        repo_url = _resolve_github_repo_url(root)
+        sec_url = f"{repo_url}/settings/secrets/actions" if repo_url else ""
+        return {"ok": True, "kind": "secret", "data": {"name": r, "used_in": used_in, "url": sec_url}}
+    spec = {
+        "run": ["run", "view", r, "--json", "databaseId,displayTitle,workflowName,status,conclusion,headBranch,headSha,event,url,createdAt,updatedAt,jobs"],
+        "release": ["release", "view", r, "--json", "tagName,name,body,isDraft,isPrerelease,publishedAt,createdAt,url,assets"],
+        "pr": ["pr", "view", r, "--json", "number,title,body,state,isDraft,headRefName,baseRefName,additions,deletions,changedFiles,url,statusCheckRollup,author"],
+    }.get(k)
+    if not spec:
+        return {"ok": False, "error": f"Unsupported kind: {k}"}
+    rc, out, err_s = _run_gh(root, spec, timeout=20)
+    if rc != 0:
+        return {"ok": False, "error": (err_s or out or f"gh {k} view failed").strip()}
+    try:
+        data = json.loads(out or "{}")
+    except ValueError:
+        return {"ok": False, "error": "Failed to parse gh JSON output."}
+    has_failed = k == "run" and str(data.get("conclusion") or "").lower() in ("failure", "timed_out", "cancelled")
+    failed_log = ""
+    if has_failed and include_log:
+        log_res = gh_run_failed_log(root, r)
+        failed_log = str(log_res.get("failed_log") or "")
+    return {"ok": True, "kind": k, "data": data, "has_failed_log": has_failed, "failed_log": failed_log}
+
+
+def gh_run_failed_log(target_dir: str | Path, run_id: str) -> dict:
+    """Fetch truncated failed-step log for a GitHub Actions run separately to avoid blocking detail open."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    rid = str(run_id or "").strip()
+    if not rid or not rid.isdigit():
+        return {"ok": False, "error": "Invalid run ID."}
+    rc_l, out_l, err_l = _run_gh(root, ["run", "view", rid, "--log-failed"], timeout=25)
+    raw_log = (out_l or err_l or "").strip()
+    if rc_l != 0 and not raw_log:
+        return {"ok": False, "error": "Failed to load run failed log."}
+    if len(raw_log) > 8000:
+        raw_log = "...(truncated)...\n" + raw_log[-8000:]
+    return {"ok": True, "run_id": rid, "failed_log": raw_log}
+
+
+_RULE_MODE_FILES = {
+    "gitignore": ".gitignore",
+    "gitattributes": ".gitattributes",
+    "bundle": ".release_bundle.json",
+}
+
+
+def _parse_rule_draft(mode: str, eff_text: str) -> tuple[list[str], list[str], list[str], str]:
+    """Parse draft rule text into (managed_entries, manual_entries, include_paths, parse_error)."""
+    if mode == "gitattributes":
+        parsed = release_bundle.parse_gitattributes_export_ignore(eff_text)
+        managed = list(parsed.get("managed_entries") or [])
+        mset = set(managed)
+        return managed, [x for x in (parsed.get("manual_entries") or []) if x not in mset], [], ""
+    if mode == "bundle":
+        if not eff_text.strip():
+            return [], [], [], ""
+        try:
+            obj = json.loads(eff_text)
+            if not isinstance(obj, dict):
+                return [], [], [], "JSON root must be an object."
+        except ValueError as exc:
+            return [], [], [], f"Invalid JSON: {exc}"
+        excl = release_bundle.normalize_pattern_list(obj.get("exclude_globs") or [])
+        incl = release_bundle.normalize_pattern_list(obj.get("include_paths") or [])
+        return excl, [], incl, ""
+    parsed = release_bundle.parse_gitignore_entries(eff_text)
+    managed = list(parsed.get("managed_entries") or [])
+    mset = set(managed)
+    return managed, [x for x in (parsed.get("manual_entries") or []) if x not in mset], [], ""
+
+
+def git_repo_rule_tree(
+    target_dir: str | Path,
+    mode: str = "gitignore",
+    *,
+    draft_text: str | None = None,
+    max_nodes: int = 3000,
+) -> dict:
+    """Preview .gitignore, .gitattributes, or .release_bundle.json rule hits (supports unsaved draft preview)."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    raw_mode = str(mode or "").strip().lower()
+    eff_mode = raw_mode if raw_mode in _RULE_MODE_FILES else "gitignore"
+    fname = _RULE_MODE_FILES[eff_mode]
+    fpath = root / fname
+    exists = fpath.is_file()
+    saved_text = fpath.read_text(encoding="utf-8", errors="ignore") if exists else ""
+    eff_text = saved_text if draft_text is None else str(draft_text)
+    managed, manual, incl, parse_err = _parse_rule_draft(eff_mode, eff_text)
+    res = release_bundle.preview_repo_rule_tree(
+        root,
+        mode=eff_mode,
+        managed_rules=managed,
+        manual_rules=manual,
+        include_paths=incl,
+        max_nodes=max_nodes,
+    )
+    diff_text = ""
+    if eff_text != saved_text:
+        diff_text = "".join(difflib.unified_diff(
+            saved_text.splitlines(keepends=True),
+            eff_text.splitlines(keepends=True),
+            fromfile=f"a/{fname}",
+            tofile=f"b/{fname}",
+            lineterm="\n",
+        ))
+    res.update({"file_name": fname, "exists": exists, "saved_text": saved_text, "parse_error": parse_err, "diff_text": diff_text})
+    return res
+
+
+def git_rule_file_save(target_dir: str | Path, mode: str, content: str) -> dict:
+    """Atomically save .gitignore, .gitattributes, or .release_bundle.json."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    eff_mode = str(mode or "").strip().lower()
+    if eff_mode not in _RULE_MODE_FILES:
+        return {"ok": False, "error": f"Unsupported rule mode: {mode}"}
+    fname = _RULE_MODE_FILES[eff_mode]
+    text = str(content if content is not None else "")
+    if eff_mode == "bundle" and text.strip():
+        try:
+            obj = json.loads(text)
+            if not isinstance(obj, dict):
+                return {"ok": False, "error": "JSON root must be an object."}
+        except ValueError as exc:
+            return {"ok": False, "error": f"Invalid JSON: {exc}"}
+    tool_runtime.atomic_write_text(root / fname, text)
+    return {"ok": True, "mode": eff_mode, "file_name": fname}
+
+
+def git_check_ignore(target_dir: str | Path, rel_path: str) -> dict:
+    """Run git check-ignore -v on a relative path to show exact matching rule & source file."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    rel = str(rel_path or "").strip().replace("\\", "/").lstrip("/")
+    if not rel or rel.startswith("-") or ".." in rel.split("/"):
+        return {"ok": False, "error": "Invalid path."}
+    rc, out, _ = tool_runtime.run_git(root, ["check-ignore", "-v", "--", rel], timeout=5)
+    line = (out or "").strip().splitlines()[0] if (out or "").strip() else ""
+    if rc != 0 or not line:
+        return {"ok": True, "path": rel, "ignored": False, "source": "", "line": "", "pattern": ""}
+    left, _, _ = line.partition("\t")
+    parts = left.rsplit(":", 2)
+    src_file = parts[0] if len(parts) == 3 else ""
+    src_line = parts[1] if len(parts) == 3 else ""
+    pat = parts[2] if len(parts) == 3 else left
+    return {"ok": True, "path": rel, "ignored": True, "source": src_file, "line": src_line, "pattern": pat}
+
+
 def gh_launch_web_login(target_dir: str | Path) -> dict:
     raw_dir = str(target_dir or "").strip()
     root = Path(raw_dir).expanduser().resolve() if raw_dir else REPO_ROOT
     if not root.is_dir():
         root = REPO_ROOT
-    if not shutil.which("gh"):
-        return {"ok": False, "error": "GitHub CLI (gh) is not installed yet."}
-    login_cmd = "gh auth login --web -h github.com -p https"
-    if sys.platform.startswith("win"):
-        try:
-            subprocess.Popen(
-                ["cmd", "/c", "start", "GitHub CLI Login", "cmd", "/k", login_cmd],
-                cwd=str(root),
-            )
-            _record_cmd(root, "gh", ["auth", "login", "--web", "-h", "github.com", "-p", "https"], 0, "Launched interactive login console window.", "", source="ui")
-            return {"ok": True, "launched": True, "command": login_cmd}
-        except OSError as exc:
-            return {"ok": False, "error": str(exc)}
-    return {"ok": True, "launched": False, "command": login_cmd}
+    res = tool_runtime.launch_gh_login(root)
+    if res.get("launched"):
+        _record_cmd(root, "gh", ["auth", "login", "--web", "-h", "github.com", "-p", "https"], 0, "Launched interactive login console window.", "", source="ui")
+    return res
+
+
+def gh_install_cli(target_dir: str | Path) -> dict:
+    raw_dir = str(target_dir or "").strip()
+    root = Path(raw_dir).expanduser().resolve() if raw_dir else REPO_ROOT
+    if not root.is_dir():
+        root = REPO_ROOT
+    res = tool_runtime.install_gh_cli()
+    if res.get("ran"):
+        _record_cmd(
+            root,
+            "winget",
+            ["install", "--id", "GitHub.cli", "-e"],
+            0 if res.get("ok") else 1,
+            str(res.get("output") or ""),
+            str(res.get("error") or ""),
+            source="ui",
+        )
+    return res
 
 
 def handle_git_workbench_post(handler, req_path: str, data: dict, *, default_root: Path | None = None) -> bool:
@@ -1295,6 +1593,15 @@ def handle_git_workbench_post(handler, req_path: str, data: dict, *, default_roo
         "/api/git-wb/tag-create": lambda: git_tag_create(tgt, str(data.get("name") or ""), str(data.get("message") or "")),
         "/api/git-wb/tag-push": lambda: git_tag_push(tgt, str(data.get("name") or ""), str(data.get("remote") or "origin")),
         "/api/git-wb/tag-delete": lambda: git_tag_delete(tgt, str(data.get("name") or "")),
+        "/api/git-wb/tag-remote-status": lambda: git_tag_remote_status(tgt),
+        "/api/git-wb/tag-sync": lambda: git_tag_sync(tgt),
+        "/api/git-wb/tag-detail": lambda: git_tag_detail(tgt, str(data.get("name") or "")),
+        "/api/git-wb/tag-delete-remote": lambda: git_tag_delete_remote(tgt, str(data.get("name") or "")),
+        "/api/git-wb/gh-item-detail": lambda: gh_item_detail(tgt, str(data.get("kind") or ""), str(data.get("ref") or ""), include_log=bool(data.get("include_log", False))),
+        "/api/git-wb/gh-run-failed-log": lambda: gh_run_failed_log(tgt, str(data.get("run_id") or "")),
+        "/api/git-wb/rule-tree": lambda: git_repo_rule_tree(tgt, str(data.get("mode") or "gitignore"), draft_text=data.get("draft_text")),
+        "/api/git-wb/rule-save": lambda: git_rule_file_save(tgt, str(data.get("mode") or "gitignore"), str(data.get("content") if data.get("content") is not None else "")),
+        "/api/git-wb/check-ignore": lambda: git_check_ignore(tgt, str(data.get("path") or "")),
         "/api/git-wb/gh-overview": lambda: gh_overview(tgt),
         "/api/git-wb/gh-auth-switch": lambda: gh_auth_switch(tgt, str(data.get("user") or "")),
         "/api/git-wb/gh-pr-create": lambda: gh_pr_create(tgt, str(data.get("title") or ""), str(data.get("body") or ""), str(data.get("base") or ""), draft=bool(data.get("draft", False))),
@@ -1302,7 +1609,12 @@ def handle_git_workbench_post(handler, req_path: str, data: dict, *, default_roo
         "/api/git-wb/gh-secret-set": lambda: gh_secret_set(tgt, str(data.get("name") or ""), str(data.get("value") or "")),
         "/api/git-wb/gh-rerun": lambda: gh_rerun_failed_run(tgt, str(data.get("run_id") or ""), failed_only=bool(data.get("failed_only", True))),
         "/api/git-wb/gh-draft-release": lambda: gh_create_draft_release(tgt, str(data.get("tag") or ""), str(data.get("title") or ""), str(data.get("notes") or ""), files=data.get("files") if isinstance(data.get("files"), list) else None),
+        "/api/git-wb/gh-status": lambda: tool_runtime.get_gh_status(tgt),
+        "/api/git-wb/gh-install": lambda: gh_install_cli(tgt),
         "/api/git-wb/gh-launch-login": lambda: gh_launch_web_login(tgt),
+        "/api/git-wb/gh-job-start": lambda: tool_runtime.start_gh_setup_job(str(data.get("action") or ""), tgt),
+        "/api/git-wb/gh-job-poll": lambda: tool_runtime.poll_gh_setup_job(str(data.get("job_id") or ""), int(data.get("offset") or 0)),
+        "/api/git-wb/gh-logout": lambda: tool_runtime.logout_gh_cli(tgt, str(data.get("user") or "")),
         "/api/git-wb/term-log": lambda: git_term_log(int(data.get("since_seq") or 0)),
         "/api/git-wb/term-clear": lambda: git_term_clear(),
         "/api/git-wb/term-exec": lambda: git_term_exec(tgt, str(data.get("command") or "")),

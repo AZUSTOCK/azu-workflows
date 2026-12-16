@@ -376,10 +376,11 @@ function renderPatterns() {
       }
       return `<span class="pat-chip">
         <span class="pat-text" data-idx="${idx}" title="${esc(tr('點擊修改此規則'))}">${esc(pat)}</span>
-        <button type="button" class="pat-del" data-del="${idx}" title="${esc(tr('移除此規則'))}" aria-label="移除 ${esc(pat)}">&times;</button>
+        <button type="button" class="pat-del" data-del="${idx}" title="${esc(tr('移除此規則'))}" aria-label="移除 ${esc(pat)}"><span data-svg="x"></span></button>
       </span>`;
     }).join('');
 
+    if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(box);
     box.querySelectorAll('.pat-text').forEach(el => {
       el.addEventListener('click', () => {
         state.editingIdx = Number(el.dataset.idx);

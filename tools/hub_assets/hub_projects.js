@@ -242,19 +242,24 @@
     try { localStorage.setItem('azu_hub_active_repo', val); } catch {}
     if (val) broadcast(val);
   });
-  api('/api/registry/list').then((data) => {
-    const repos = (data && Array.isArray(data.repos)) ? data.repos : [];
-    if (!repos.length) return;
-    sel.innerHTML = `<option value="">-- 切換專案 --</option>` + repos.map((r) =>
-      `<option value="${esc(r.target_dir || '')}">${esc(r.repo_name || r.target_dir || '')}</option>`
-    ).join('');
-    let saved = '';
-    try { saved = localStorage.getItem('azu_hub_active_repo') || ''; } catch {}
-    if (saved && repos.some((r) => r.target_dir === saved)) {
-      sel.value = saved;
-    }
-    sel.style.display = '';
-  }).catch(() => {});
+  let _repoSwitcherLoaded = false;
+  window.loadHubRepoSwitcher = function loadHubRepoSwitcher(isProjectHub) {
+    if (isProjectHub || _repoSwitcherLoaded) return;
+    _repoSwitcherLoaded = true;
+    api('/api/registry/list').then((data) => {
+      const repos = (data && Array.isArray(data.repos)) ? data.repos : [];
+      if (!repos.length) return;
+      sel.innerHTML = `<option value="">-- 切換專案 --</option>` + repos.map((r) =>
+        `<option value="${esc(r.target_dir || '')}">${esc(r.repo_name || r.target_dir || '')}</option>`
+      ).join('');
+      let saved = '';
+      try { saved = localStorage.getItem('azu_hub_active_repo') || ''; } catch {}
+      if (saved && repos.some((r) => r.target_dir === saved)) {
+        sel.value = saved;
+      }
+      sel.style.display = '';
+    }).catch(() => {});
+  };
 })();
 
 (function initConsoleLogFilter() {

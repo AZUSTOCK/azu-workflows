@@ -408,7 +408,7 @@ def _build_project_hub_status(proj: Path) -> dict:
         "has_shared_lib": (TOOLS_DIR / "shared_lib.py").is_file(),
         "tools": visible_tools,
         "tool_layout": tool_layout,
-        "tasks": [hub_server.hub_task_snapshot(t) for t in (cfg.get("tasks") or [])],
+        "tasks": [hub_server.hub_task_snapshot(t) for t in hub_server.merge_builtin_hub_tasks(cfg.get("tasks"))],
         "guides": cfg.get("guides") or [],
         "repo_url": hub_server.resolve_github_repo_url(proj, cfg),
         "wf_repo_url": hub_server.resolve_github_repo_url(WF_ROOT),
@@ -692,6 +692,8 @@ def create_project_hub_handler(project_root: Path):
                 self._send_json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
 
         def do_POST(self):
+            if not tool_runtime.guard_local_post(self):
+                return
             req_path = urlsplit(self.path).path
             state = getattr(self.server, "_auto_close_state", None)
             if req_path == "/api/shutdown":

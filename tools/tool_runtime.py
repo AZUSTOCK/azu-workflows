@@ -1023,6 +1023,48 @@ def dispatch_common_tool_get(
     return False
 
 
+_LOCAL_HTTP_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _extract_host_name(raw: str) -> str:
+    val = str(raw or "").strip().lower()
+    if not val:
+        return ""
+    if val.startswith("["):
+        end = val.find("]")
+        return val[1:end] if end > 1 else ""
+    return val.split(":", 1)[0]
+
+
+def guard_local_post(handler) -> bool:
+    """Reject cross-origin / non-local POST requests to protect local-only tool APIs."""
+    headers = getattr(handler, "headers", None)
+    if headers is None:
+        return True
+    host_name = _extract_host_name(headers.get("Host") or "")
+    if host_name and host_name not in _LOCAL_HTTP_HOSTS:
+        send_json(handler, {"ok": False, "error": "Forbidden: non-local Host header."}, status=HTTPStatus.FORBIDDEN, nosniff=True)
+        return False
+    sec_fetch = str(headers.get("Sec-Fetch-Site") or "").strip().lower()
+    if sec_fetch == "cross-site":
+        send_json(handler, {"ok": False, "error": "Forbidden: cross-site POST blocked."}, status=HTTPStatus.FORBIDDEN, nosniff=True)
+        return False
+    for hdr in ("Origin", "Referer"):
+        raw_ref = str(headers.get(hdr) or "").strip()
+        if not raw_ref:
+            continue
+        if raw_ref.lower() == "null":
+            send_json(handler, {"ok": False, "error": "Forbidden: null Origin blocked."}, status=HTTPStatus.FORBIDDEN, nosniff=True)
+            return False
+        from urllib.parse import urlsplit as _urlsplit
+        parsed = _urlsplit(raw_ref)
+        ref_host = str(parsed.hostname or "").strip().lower()
+        if ref_host not in _LOCAL_HTTP_HOSTS:
+            send_json(handler, {"ok": False, "error": f"Forbidden: cross-origin {hdr} blocked."}, status=HTTPStatus.FORBIDDEN, nosniff=True)
+            return False
+    return True
+
+
 def make_tool_handler(
     html_path: Path,
     *,
@@ -1102,6 +1144,8 @@ def make_tool_handler(
             send_json(self, {"error": "Not found"}, status=HTTPStatus.NOT_FOUND, nosniff=True)
 
         def do_POST(self):
+            if not guard_local_post(self):
+                return
             path = urlsplit(self.path).path
             state = getattr(self.server, "_auto_close_state", None)
             if handle_auto_close_post(self, path, state):
@@ -1441,6 +1485,450 @@ def append_step_summary(md: str) -> bool:
     with open(gh_sum, "a", encoding="utf-8") as fh:
         fh.write("\n" + md)
     return True
+def find_winget_bin() -> str | None:
+    """Locate winget.exe on Windows, checking WindowsApps when PATH is stale."""
+    found = shutil.which("winget")
+    if found:
+        return found
+    if sys.platform.startswith("win"):
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        if local_app:
+            cand = Path(local_app) / "Microsoft" / "WindowsApps" / "winget.exe"
+            if cand.is_file():
+                return str(cand)
+    return None
+
+
+def _ensure_dir_in_path(dir_path: Path) -> None:
+    """Prepend dir_path to current process PATH if not already present (no Hub restart needed)."""
+    d = str(dir_path)
+    cur = os.environ.get("PATH", "")
+    parts = [p for p in cur.split(os.pathsep) if p]
+    norm_d = os.path.normcase(os.path.normpath(d))
+    if not any(os.path.normcase(os.path.normpath(p)) == norm_d for p in parts):
+        os.environ["PATH"] = d + (os.pathsep + cur if cur else "")
+
+
+def find_gh_bin() -> str | None:
+    """Locate GitHub CLI (gh) executable, checking common Windows install paths when PATH is stale."""
+    found = shutil.which("gh")
+    if found:
+        return found
+    if sys.platform.startswith("win"):
+        candidates = [
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "GitHub CLI" / "gh.exe",
+            Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "GitHub CLI" / "gh.exe",
+            Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "GitHub CLI" / "gh.exe",
+        ]
+        for cand in candidates:
+            if cand.is_file():
+                _ensure_dir_in_path(cand.parent)
+                return str(cand)
+    return None
+
+
+def _default_gh_install_command() -> tuple[str, bool]:
+    if sys.platform.startswith("win"):
+        return "winget install --id GitHub.cli -e --accept-source-agreements --accept-package-agreements", bool(find_winget_bin())
+    if sys.platform == "darwin":
+        return "brew install gh", False
+    return "sudo apt install gh", False
+
+
+def get_gh_status(target_dir: str | Path = "") -> dict:
+    """Inspect GitHub CLI installation & OAuth login state across tools."""
+    gh_bin = find_gh_bin()
+    install_cmd, can_auto_install = _default_gh_install_command()
+    login_cmd = "gh auth login --web -h github.com -p https"
+    base = {
+        "ok": True,
+        "gh_available": bool(gh_bin),
+        "gh_bin": gh_bin or "",
+        "authenticated": False,
+        "gh_authenticated": False,
+        "active_user": "",
+        "gh_user": "",
+        "platform": sys.platform,
+        "install_cmd": install_cmd,
+        "can_auto_install": can_auto_install,
+        "login_cmd": login_cmd,
+    }
+    if not gh_bin:
+        return base
+    cwd = None
+    if str(target_dir or "").strip():
+        cand = Path(str(target_dir)).expanduser().resolve()
+        if cand.is_dir():
+            cwd = str(cand)
+    try:
+        proc = subprocess.run(
+            [gh_bin, "auth", "status"],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=8,
+            check=False,
+        )
+        out = (proc.stdout or "") + "\n" + (proc.stderr or "")
+        if proc.returncode == 0:
+            base["authenticated"] = True
+            base["gh_authenticated"] = True
+            m = re.search(r"account\s+([A-Za-z0-9_.-]+)", out, re.IGNORECASE)
+            if m:
+                base["active_user"] = m.group(1)
+                base["gh_user"] = m.group(1)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return base
+
+
+def install_gh_cli(target_dir: str | Path = "") -> dict:
+    """Install GitHub CLI via winget on Windows (returns OS command on other platforms)."""
+    install_cmd, _can_auto = _default_gh_install_command()
+    if not sys.platform.startswith("win"):
+        err_msg = f"Auto-install is supported on Windows via winget. Run manually: {install_cmd}"
+        return {
+            "ok": False,
+            "ran": False,
+            "supported": False,
+            "command": install_cmd,
+            "output": "",
+            "error": err_msg,
+            "stdout": "",
+            "stderr": err_msg,
+            "returncode": 1,
+            "gh_available": bool(find_gh_bin()),
+        }
+    winget = find_winget_bin()
+    if not winget:
+        err_msg = "winget not found in PATH. Please install GitHub CLI from https://cli.github.com/."
+        return {
+            "ok": False,
+            "ran": False,
+            "supported": False,
+            "command": install_cmd,
+            "output": "",
+            "error": err_msg,
+            "stdout": "",
+            "stderr": err_msg,
+            "returncode": 1,
+            "gh_available": bool(find_gh_bin()),
+        }
+    cwd = None
+    if str(target_dir or "").strip():
+        cand = Path(str(target_dir)).expanduser().resolve()
+        if cand.is_dir():
+            cwd = str(cand)
+    args = [winget, "install", "--id", "GitHub.cli", "-e", "--accept-source-agreements", "--accept-package-agreements"]
+    try:
+        proc = subprocess.run(
+            args,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=150,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {
+            "ok": False,
+            "ran": True,
+            "supported": True,
+            "command": install_cmd,
+            "output": "",
+            "error": str(exc),
+            "stdout": "",
+            "stderr": str(exc),
+            "returncode": 1,
+            "gh_available": bool(find_gh_bin()),
+        }
+    gh_bin = find_gh_bin()
+    out_s = (proc.stdout or "").strip()
+    err_s = (proc.stderr or "").strip()
+    ok = proc.returncode == 0 or bool(gh_bin)
+    return {
+        "ok": ok,
+        "ran": True,
+        "supported": True,
+        "command": install_cmd,
+        "output": "\n".join(p for p in (out_s, err_s) if p),
+        "error": "" if ok else (err_s or f"winget exited with code {proc.returncode}"),
+        "stdout": out_s,
+        "stderr": err_s,
+        "returncode": int(proc.returncode),
+        "gh_available": bool(gh_bin),
+        "gh_bin": gh_bin or "",
+    }
+
+
+def logout_gh_cli(target_dir: str | Path = "", user: str = "") -> dict:
+    """Sign out of GitHub CLI (gh) for github.com without hanging on interactive prompts."""
+    gh_bin = find_gh_bin()
+    if not gh_bin:
+        return {"ok": False, "error": "GitHub CLI (gh) is not installed."}
+    st = get_gh_status(target_dir)
+    target_user = str(user or st.get("active_user") or "").strip()
+    args = [gh_bin, "auth", "logout", "-h", "github.com"]
+    if target_user:
+        args.extend(["-u", target_user])
+    cwd = None
+    if str(target_dir or "").strip():
+        cand = Path(str(target_dir)).expanduser().resolve()
+        if cand.is_dir():
+            cwd = str(cand)
+    try:
+        proc = subprocess.run(
+            args,
+            cwd=cwd,
+            input="Y\n",
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=20,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"ok": False, "error": str(exc), "gh_status": get_gh_status(target_dir)}
+    out_s = (proc.stdout or "").strip()
+    err_s = (proc.stderr or "").strip()
+    after = get_gh_status(target_dir)
+    ok = proc.returncode == 0 or not after.get("authenticated")
+    return {
+        "ok": ok,
+        "user": target_user,
+        "output": "\n".join(p for p in (out_s, err_s) if p),
+        "error": "" if ok else (err_s or out_s or "gh auth logout failed"),
+        "gh_status": after,
+    }
+
+
+def launch_gh_login(target_dir: str | Path = "") -> dict:
+    """Launch interactive 'gh auth login' window on Windows or return the command on other OS."""
+    gh_bin = find_gh_bin()
+    login_cmd = "gh auth login --web -h github.com -p https"
+    if not gh_bin:
+        return {"ok": False, "launched": False, "command": login_cmd, "error": "GitHub CLI (gh) is not installed yet."}
+    cwd = None
+    if str(target_dir or "").strip():
+        cand = Path(str(target_dir)).expanduser().resolve()
+        if cand.is_dir():
+            cwd = str(cand)
+    if sys.platform.startswith("win"):
+        exe_cmd = f'"{gh_bin}" auth login --web -h github.com -p https' if " " in gh_bin else f"{gh_bin} auth login --web -h github.com -p https"
+        try:
+            subprocess.Popen(
+                ["cmd", "/c", "start", "GitHub CLI Login", "cmd", "/k", exe_cmd],
+                cwd=cwd,
+            )
+            return {"ok": True, "launched": True, "command": login_cmd}
+        except OSError as exc:
+            return {"ok": False, "launched": False, "command": login_cmd, "error": str(exc)}
+    return {"ok": True, "launched": False, "command": login_cmd}
+
+
+_GH_JOB_LOCK = threading.Lock()
+_GH_JOBS: dict[str, dict] = {}
+_GH_JOB_SEQ = 0
+_GH_DEVICE_CODE_RE = re.compile(r"\b([A-Z0-9]{4}-[A-Z0-9]{4})\b")
+_GH_DEVICE_URL_RE = re.compile(r"(https://github\.com/login/device\S*)", re.IGNORECASE)
+_ANSI_ESC_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def _clean_term_chunk(text: str) -> list[str]:
+    cleaned = _ANSI_ESC_RE.sub("", text or "")
+    out: list[str] = []
+    for raw_line in cleaned.replace("\r\n", "\n").split("\n"):
+        if "\r" in raw_line:
+            segs = [s.strip() for s in raw_line.split("\r") if s.strip()]
+            if segs:
+                out.append(segs[-1])
+        else:
+            s = raw_line.rstrip()
+            if s:
+                out.append(s)
+    return out
+
+
+def start_gh_setup_job(action: str, target_dir: str | Path = "") -> dict:
+    """Start an async streaming job ('install' or 'login') for the unified gh setup wizard."""
+    global _GH_JOB_SEQ
+    act = str(action or "").strip().lower()
+    if act not in ("install", "login"):
+        return {"ok": False, "error": f"Unsupported action: {act}"}
+
+    cwd = None
+    if str(target_dir or "").strip():
+        cand = Path(str(target_dir)).expanduser().resolve()
+        if cand.is_dir():
+            cwd = str(cand)
+
+    install_cmd, _can_auto = _default_gh_install_command()
+    login_cmd = "gh auth login --web -h github.com -p https"
+
+    if act == "install":
+        if not sys.platform.startswith("win"):
+            return {
+                "ok": False,
+                "supported": False,
+                "command": install_cmd,
+                "error": f"Auto-install is supported on Windows via winget. Run manually: {install_cmd}",
+            }
+        winget = find_winget_bin()
+        if not winget:
+            return {
+                "ok": False,
+                "supported": False,
+                "command": install_cmd,
+                "error": "winget.exe not found. Please install GitHub CLI from https://cli.github.com/.",
+            }
+        argv = [winget, "install", "--id", "GitHub.cli", "-e", "--accept-source-agreements", "--accept-package-agreements"]
+        display_cmd = install_cmd
+    else:
+        gh_bin = find_gh_bin()
+        if not gh_bin:
+            return {"ok": False, "error": "GitHub CLI (gh) is not installed yet.", "command": login_cmd}
+        argv = [gh_bin, "auth", "login", "--web", "-h", "github.com", "-p", "https"]
+        display_cmd = login_cmd
+
+    with _GH_JOB_LOCK:
+        _GH_JOB_SEQ += 1
+        job_id = f"ghjob_{_GH_JOB_SEQ}"
+        job = {
+            "id": job_id,
+            "action": act,
+            "command": display_cmd,
+            "status": "running",
+            "lines": [f"$ {display_cmd}"],
+            "returncode": None,
+            "device_code": "",
+            "device_url": "",
+            "error": "",
+            "gh_status": None,
+        }
+        _GH_JOBS[job_id] = job
+        # Keep at most 20 recent jobs
+        if len(_GH_JOBS) > 20:
+            oldest = list(_GH_JOBS.keys())[0]
+            _GH_JOBS.pop(oldest, None)
+
+    threading.Thread(
+        target=_run_gh_setup_job_thread,
+        args=(job, argv, cwd, act, target_dir),
+        daemon=True,
+    ).start()
+    return {"ok": True, "job_id": job_id, "action": act, "command": display_cmd}
+
+
+def _run_gh_setup_job_thread(job: dict, argv: list[str], cwd: str | None, act: str, target_dir: str | Path) -> None:
+    try:
+        proc = subprocess.Popen(
+            argv,
+            cwd=cwd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+        )
+    except OSError as exc:
+        with _GH_JOB_LOCK:
+            job["lines"].append(f"[ERROR] {exc}")
+            job["error"] = str(exc)
+            job["returncode"] = 1
+            job["status"] = "failed"
+            job["gh_status"] = get_gh_status(target_dir)
+        return
+
+    sent_enter = False
+    try:
+        assert proc.stdout is not None
+        for chunk in proc.stdout:
+            new_lines = _clean_term_chunk(chunk)
+            with _GH_JOB_LOCK:
+                for ln in new_lines:
+                    job["lines"].append(ln)
+                    if act == "login":
+                        mc = _GH_DEVICE_CODE_RE.search(ln)
+                        if mc and not job["device_code"]:
+                            job["device_code"] = mc.group(1)
+                        mu = _GH_DEVICE_URL_RE.search(ln)
+                        if mu and not job["device_url"]:
+                            job["device_url"] = mu.group(1)
+                        if (not sent_enter) and ("press enter" in ln.lower() or "one-time code" in ln.lower()):
+                            sent_enter = True
+                            if not job["device_url"]:
+                                job["device_url"] = "https://github.com/login/device"
+                            try:
+                                if proc.stdin:
+                                    proc.stdin.write("\n")
+                                    proc.stdin.flush()
+                            except OSError:
+                                pass
+        rc = proc.wait(timeout=300)
+    except Exception as exc:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+        with _GH_JOB_LOCK:
+            job["lines"].append(f"[ERROR] {exc}")
+            job["error"] = str(exc)
+            job["returncode"] = 1
+            job["status"] = "failed"
+            job["gh_status"] = get_gh_status(target_dir)
+        return
+
+    st = get_gh_status(target_dir)
+    ok = (rc == 0) or (act == "install" and bool(st.get("gh_available"))) or (act == "login" and bool(st.get("authenticated")))
+    with _GH_JOB_LOCK:
+        job["returncode"] = int(rc)
+        job["gh_status"] = st
+        if ok:
+            job["status"] = "done"
+            msg = (
+                "[OK] GitHub CLI (gh) detected and PATH refreshed (no Hub restart required)."
+                if act == "install"
+                else f"[OK] Signed in to GitHub as {st.get('active_user') or 'GitHub'}."
+            )
+            job["lines"].append(msg)
+        else:
+            job["status"] = "failed"
+            job["error"] = f"Command exited with code {rc}"
+            job["lines"].append(f"[FAILED] Process exited with code {rc}.")
+
+
+def poll_gh_setup_job(job_id: str, offset: int = 0) -> dict:
+    """Poll streaming terminal output and status for a running gh setup job."""
+    jid = str(job_id or "").strip()
+    off = max(0, int(offset or 0))
+    with _GH_JOB_LOCK:
+        job = _GH_JOBS.get(jid)
+        if not job:
+            return {"ok": False, "error": "Job not found."}
+        lines = job["lines"][off:]
+        return {
+            "ok": True,
+            "job_id": jid,
+            "action": job["action"],
+            "command": job["command"],
+            "status": job["status"],
+            "lines": lines,
+            "next_offset": len(job["lines"]),
+            "returncode": job["returncode"],
+            "device_code": job["device_code"],
+            "device_url": job["device_url"],
+            "error": job["error"],
+            "gh_status": job["gh_status"],
+        }
+
+
 def run_git(root: Path, args: list[str], *, timeout: int = 15) -> tuple[int, str, str]:
     """Run a git subcommand in root safely and return (returncode, stdout, stderr)."""
     try:

@@ -47,6 +47,10 @@
       <div class="azu-menu-wrap" id="studio-more-wrap">
         <button id="studio-more-btn" class="azu-btn" type="button" title="專案資料夾、快照與 .bat 工具動作"><span>更多 ▾</span></button>
         <div class="azu-menu-pop" role="menu">
+          <button id="more-presets-btn" class="azu-btn" type="button" title="自訂預設小節與分組 (Scope) 模板">
+            <span class="ico" data-svg="palette"></span>
+            <span>小節與分組模板…</span>
+          </button>
           <button id="goto-snap-btn" class="azu-btn" type="button" title="前往版本追蹤側欄產出版本快照">
             <span class="ico" data-svg="clock"></span>
             <span>產出版本快照…</span>
@@ -218,6 +222,10 @@
         <div class="row">
           <button id="undo-btn" class="azu-btn" type="button" title="復原 (Ctrl+Z)" aria-label="復原" disabled><span class="ico" data-svg="undo"></span></button>
           <button id="redo-btn" class="azu-btn" type="button" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" disabled><span class="ico" data-svg="redo"></span></button>
+          <button id="reload-log-btn" class="azu-btn" type="button" title="重新載入目前日誌">
+            <span class="ico" data-svg="refresh"></span>
+            <span>重整</span>
+          </button>
           <button id="git-draft-btn" class="azu-btn" type="button" title="從上個 Tag 以來的 Git Commits 自動帶入草稿">
             <span class="ico" data-svg="sparkle"></span>
             <span>帶入 Git 草稿</span>
@@ -321,23 +329,48 @@
       <div class="split">
         <section class="editor-col">
           <div id="tag-bar" class="tag-bar"></div>
-          <div id="sec-cfg-panel" class="sec-cfg-panel"></div>
-          <div id="ed-char-meter" class="ed-char-meter"><span>日誌字數與 Discord 上限</span><span id="ed-char-meter-val" class="ed-meter-val ok">0 / 4000</span></div>
+          <div id="ed-char-meter" class="ed-char-meter"><span>日誌字數（無上限）</span><span id="ed-char-meter-val" class="ed-meter-val">0 字 · 0 行</span></div>
           <textarea id="log-editor" placeholder="選擇左側版本日誌或新增新版，即可在此撰寫並即時預覽 Markdown 與 Discord 發版通知..."></textarea>
           <div id="log-blocks-wrap" class="azu-block-wrap log-blocks-wrap"></div>
         </section>
         <div id="split-resizer" class="azu-splitter" title="拖曳調整欄寬（雙擊重設）"></div>
         <section id="preview-col" class="preview-col">
-          <details id="dc-preview-box" class="dc-preview-box" open>
-            <summary>
-              <span class="dc-sum-left">
+          <div class="side-head preview-head">
+            <div class="side-tabs preview-tabs" role="tablist" aria-label="預覽模式切換">
+              <button class="side-tab active" id="pv-tab-md" data-pv-tab="md" type="button" role="tab" aria-selected="true">
+                <span class="ico" data-svg="book"></span>
+                <span>Markdown 即時渲染</span>
+              </button>
+              <button class="side-tab" id="pv-tab-dc" data-pv-tab="discord" type="button" role="tab" aria-selected="false">
                 <span class="dc-dot" id="dp-dot"></span>
-                <span>Discord Release 通知即時預覽</span>
-                <span class="d-tag" id="dp-tag" style="margin:0;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.35);color:var(--accent);">RELEASE</span>
-                <span class="dc-hidden-pill" id="dp-hidden-pill">隱藏不推播</span>
-              </span>
-            </summary>
+                <span>Discord 預覽</span>
+                <span class="d-tag" id="dp-tag" style="margin:0;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.35);color:var(--accent);">RELEASE</span>
+              </button>
+            </div>
+          </div>
+          <div class="md-preview-stage pv-pane active" data-pv-pane="md">
+            <div id="preview-toc" class="preview-toc-float">
+              <div class="toc-wrap" id="toc-wrap">
+                <button type="button" class="toc-trigger-btn" id="toc-trigger-btn" title="展開／收合版本目錄">
+                  <span class="ico" data-svg="book" data-size="13px"></span>
+                  <span>目錄</span>
+                  <span id="preview-toc-count" style="color:var(--accent);"></span>
+                </button>
+                <div class="toc-dropdown" id="toc-dropdown">
+                  <div class="toc-dropdown-head"><span>版本日誌目錄</span><span style="font-size:10.5px;">點擊跳轉</span></div>
+                  <div id="preview-toc-list" class="preview-toc-list"></div>
+                </div>
+              </div>
+            </div>
+            <div id="md-preview-scroll" class="md-preview-scroll">
+              <article translate="no" id="md-preview" class="md-preview"></article>
+            </div>
+          </div>
+          <div id="dc-preview-box" class="dc-preview-box pv-pane" data-pv-pane="discord">
             <div class="dc-preview-body">
+              <div class="dc-pane-head">
+                <span class="dc-hidden-pill" id="dp-hidden-pill">隱藏不推播</span>
+              </div>
               <div id="dc-hidden-notice" class="dc-hidden-notice">此版本已設為隱藏草稿（hidden: true 或 no_track: true），正式發版時將略過 GitHub Release 與 Discord 推播，以下僅供預覽。</div>
               <div class="dc-limit-row" id="dc-limit-row">
                 <span class="dc-limit-pill ok" id="dcLimTotalPill">總字數 <strong id="dcLimTotal">0 / 6000</strong></span>
@@ -348,23 +381,6 @@
             </div>
             <span id="dp-title" style="display:none;"></span>
             <span id="dp-summary" style="display:none;"></span>
-          </details>
-          <div id="preview-toc" class="preview-toc-float">
-            <div class="toc-wrap" id="toc-wrap">
-              <button type="button" class="toc-trigger-btn" id="toc-trigger-btn" title="展開／收合版本目錄">
-                <span class="ico" data-svg="book" data-size="13px"></span>
-                <span>目錄</span>
-                <span id="preview-toc-count" style="color:var(--accent);"></span>
-              </button>
-              <div class="toc-dropdown" id="toc-dropdown">
-                <div class="toc-dropdown-head"><span>版本日誌目錄</span><span style="font-size:10.5px;">點擊跳轉</span></div>
-                <div id="preview-toc-list" class="preview-toc-list"></div>
-              </div>
-            </div>
-          </div>
-          <div id="md-preview-scroll" class="md-preview-scroll">
-            <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;">Markdown 即時渲染預覽（點擊任一區塊可反向跳回左側原碼）</div>
-            <article translate="no" id="md-preview" class="md-preview"></article>
           </div>
         </section>
       </div>
@@ -416,28 +432,60 @@
         <button id="pf-close-x" class="azu-btn" type="button" title="關閉"><span class="ico" data-svg="x"></span></button>
       </div>
     </div>
-    <div class="build-dialog-body">
+    <div class="build-dialog-body pf-body">
       <div id="pf-stepper" class="pf-stepper"></div>
-      <div id="pf-term-wrap" class="pf-term-wrap">
-        <div class="pf-term-head">
-          <div class="row" style="gap:7px;align-items:center;">
-            <span>終端機即時輸出預覽</span>
-            <span id="pf-term-status" class="pill">待機</span>
+      <div id="pf-split" class="pf-split">
+        <div id="pf-left" class="pf-left">
+          <div id="pf-cards" class="pf-cards"></div>
+        </div>
+        <div id="pf-main-splitter" class="azu-splitter pf-main-splitter" data-split-key="vls_pf_left_w" data-split-var="--pf-left-w" data-split-min="280" data-split-max="560" data-split-other-min="420" title="拖曳調整左右寬度（雙擊重設）"></div>
+        <div id="pf-right" class="pf-right">
+          <div class="pf-right-tabs" role="tablist">
+            <button id="pf-tab-diff" class="pf-right-tab active" type="button" role="tab" aria-selected="true" data-pf-tab="diff">
+              <span>變更檢視 &amp; Diff</span>
+              <span id="pf-tab-diff-cnt" class="pill">0</span>
+            </button>
+            <button id="pf-tab-term" class="pf-right-tab" type="button" role="tab" aria-selected="false" data-pf-tab="term">
+              <span>終端機即時輸出</span>
+              <span id="pf-term-status" class="pill">待機</span>
+            </button>
           </div>
-          <div class="row" style="gap:6px;">
-            <button id="pf-term-stop" class="azu-btn danger" type="button" style="display:none;padding:2px 9px;font-size:11px;">停止</button>
-            <button id="pf-term-toggle" class="azu-btn" type="button" style="padding:2px 8px;font-size:11px;">收合</button>
-            <button id="pf-term-clear" class="azu-btn" type="button" style="padding:2px 8px;font-size:11px;">清除</button>
+          <div id="pf-pane-diff" class="pf-right-pane active" data-pf-pane="diff"></div>
+          <div id="pf-pane-term" class="pf-right-pane" data-pf-pane="term">
+            <div id="pf-term-wrap" class="pf-term-wrap">
+              <div class="pf-term-head">
+                <span>終端機即時輸出預覽</span>
+                <div class="row" style="gap:6px;">
+                  <button id="pf-term-stop" class="azu-btn danger" type="button" style="display:none;padding:2px 9px;font-size:11px;">停止</button>
+                  <button id="pf-term-toggle" class="azu-btn" type="button" style="padding:2px 8px;font-size:11px;">收合</button>
+                  <button id="pf-term-clear" class="azu-btn" type="button" style="padding:2px 8px;font-size:11px;">清除</button>
+                </div>
+              </div>
+              <pre id="pf-live-term" class="pf-term-log"></pre>
+            </div>
           </div>
         </div>
-        <pre id="pf-live-term" class="pf-term-log"></pre>
       </div>
-      <div id="pf-cards" class="pf-cards"></div>
     </div>
     <div class="build-dialog-foot">
       <span id="pf-foot-note" class="muted" style="font-size:11.5px;margin-right:auto;">建議依序完成 1～4 步後再推送至遠端</span>
       <span id="pf-busy-pill" class="pf-busy-pill"><span id="pf-busy-label">處理中</span><span class="loading-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></span>
       <button id="pf-close-btn" class="azu-btn" type="button"><span>關閉</span></button>
+    </div>
+  </dialog>
+
+  <dialog id="sec-cfg-dialog" class="build-dialog sec-cfg-dialog" aria-labelledby="sec-cfg-dialog-title">
+    <div class="build-dialog-head">
+      <strong id="sec-cfg-dialog-title">自訂小節與分組模板</strong>
+      <button type="button" class="azu-btn" id="sec-cfg-x-btn" title="關閉" aria-label="關閉">
+        <span class="ico" data-svg="x"></span>
+      </button>
+    </div>
+    <div class="build-dialog-body">
+      <div id="sec-cfg-panel" class="sec-cfg-panel"></div>
+    </div>
+    <div class="build-dialog-foot">
+      <button type="button" class="azu-btn" id="sec-cfg-close"><span>關閉</span></button>
     </div>
   </dialog>
 
@@ -455,6 +503,7 @@
   </div>
 
 <script>window.AZU_VLS_TOKEN = '__STUDIO_TOKEN__'; window.AZU_VLS_API_PREFIX = '__VLS_API_PREFIX__';</script>
+<script src="/assets/vls/cm6_md_editor.min.js"></script>
 <script src="/assets/vls/studio_core.js"></script>
 <script src="/assets/vls/studio_workspace.js"></script>
 <script src="/assets/vls/studio_preflight.js"></script>

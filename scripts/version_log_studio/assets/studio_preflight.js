@@ -1,3 +1,18 @@
+window.setPfRightTab = function setPfRightTab(tab) {
+  const next = tab === 'term' ? 'term' : 'diff';
+  document.querySelectorAll('#preflightModal [data-pf-tab]').forEach((btn) => {
+    const on = btn.dataset.pfTab === next;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-selected', String(on));
+  });
+  document.querySelectorAll('#preflightModal [data-pf-pane]').forEach((pane) => {
+    pane.classList.toggle('active', pane.dataset.pfPane === next);
+  });
+};
+document.querySelectorAll('#preflightModal [data-pf-tab]').forEach((btn) => {
+  btn.addEventListener('click', () => window.setPfRightTab(btn.dataset.pfTab));
+});
+
 async function openPreflightWizard() {
   setLoading(true, '正在執行發版前檢查');
   try {
@@ -5,6 +20,7 @@ async function openPreflightWizard() {
     renderPreflightWizard(res);
     const dlg = document.getElementById('preflightModal');
     if (dlg && typeof dlg.showModal === 'function' && !dlg.open) dlg.showModal();
+    if (window.azuInitSplitters) window.azuInitSplitters();
   } catch (err) { toast(err.message, true); }
   finally { setLoading(false); }
 }
@@ -17,7 +33,6 @@ document.getElementById('pf-recheck-btn').onclick = async () => {
   finally { setLoading(false); }
 };
 let _activePfJobId = '';
-let _pfAbortRequested = false;
 
 function setPfTermCollapsed(collapsed) {
   const wrap = document.getElementById('pf-term-wrap');
@@ -25,7 +40,7 @@ function setPfTermCollapsed(collapsed) {
   if (wrap) wrap.classList.toggle('collapsed', Boolean(collapsed));
   if (btn) {
     const lbl = collapsed ? '展開' : '收合';
-    if (window.azuSetText) window.azuSetText(btn, lbl); else btn.textContent = lbl;
+    setUiText(btn, lbl);
   }
 }
 
@@ -37,20 +52,17 @@ function setPfStopVisible(show, disabled = false) {
 }
 
 function pfTermReset(statusText, cls) {
-  const wrap = document.getElementById('pf-term-wrap');
   const logEl = document.getElementById('pf-live-term');
   const stEl = document.getElementById('pf-term-status');
-  if (wrap) wrap.classList.add('open');
   setPfTermCollapsed(false);
+  if (window.setPfRightTab) window.setPfRightTab('term');
   if (logEl) logEl.textContent = '';
   if (stEl) { stEl.className = 'pill ' + (cls || 'warn'); stEl.textContent = statusText || '執行中'; }
 }
 
 function pfTermAppend(line, statusText, cls) {
-  const wrap = document.getElementById('pf-term-wrap');
   const logEl = document.getElementById('pf-live-term');
   const stEl = document.getElementById('pf-term-status');
-  if (wrap) wrap.classList.add('open');
   if (logEl && line !== undefined && line !== null) {
     logEl.textContent += (logEl.textContent ? '\n' : '') + String(line);
     logEl.scrollTop = logEl.scrollHeight;
@@ -119,7 +131,6 @@ document.getElementById('pf-term-toggle')?.addEventListener('click', () => {
 });
 
 document.getElementById('pf-term-stop')?.addEventListener('click', async () => {
-  _pfAbortRequested = true;
   setPfStopVisible(true, true);
   if (_activePfJobId) {
     try {
@@ -131,14 +142,13 @@ document.getElementById('pf-term-stop')?.addEventListener('click', async () => {
 });
 
 document.getElementById('pf-term-clear')?.addEventListener('click', () => {
-  const wrap = document.getElementById('pf-term-wrap');
   const logEl = document.getElementById('pf-live-term');
+  const stEl = document.getElementById('pf-term-status');
   if (logEl) logEl.textContent = '';
-  if (wrap) wrap.classList.remove('open');
+  if (stEl) { stEl.className = 'pill'; stEl.textContent = '待機'; }
 });
 
 document.getElementById('pf-prepare-btn').onclick = async () => {
-  _pfAbortRequested = false;
   pfTermReset('執行中', 'warn');
   pfTermAppend('[1/3] Checking release status & version sync...');
   if (state.dirty && !(await window.azuConfirm(window.azuTranslateText('編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？')))) return;
@@ -212,12 +222,28 @@ document.getElementById('git-draft-btn').onclick = async () => {
   finally { setLoading(false); }
 };
 
-document.getElementById('refresh-btn').onclick = async () => {
+async function reloadCurrentStudioData(forceActiveReload) {
   bumpEmbedSyncSeq();
-  await refreshState();
+  await refreshState(forceActiveReload);
   if (typeof window._reloadRealEmbedConfig === 'function') await window._reloadRealEmbedConfig();
   syncEmbedTabTarget(true);
-};
+}
+
+document.getElementById('refresh-btn').onclick = () => reloadCurrentStudioData(!state.dirty);
+
+const reloadLogBtn = document.getElementById('reload-log-btn');
+if (reloadLogBtn) {
+  reloadLogBtn.onclick = async () => {
+    if (state.dirty) {
+      const ok = typeof window.azuConfirm === 'function'
+        ? await window.azuConfirm('目前日誌有未儲存變更，重新載入將捨棄草稿，確定繼續？', { title: '重新載入目前日誌', confirmText: '重新載入', cancelText: '取消', danger: true })
+        : window.confirm('目前日誌有未儲存變更，重新載入將捨棄草稿，確定繼續？');
+      if (!ok) return;
+    }
+    await reloadCurrentStudioData(true);
+    toast('已重新載入目前日誌');
+  };
+}
 
 
 
@@ -297,8 +323,7 @@ function collectExtraDetailMap() {
   const syncMetaHint = () => {
     if (!msb || !msh) return;
     const lbl = msb.open ? '收合' : '展開';
-    if (window.azuSetText) window.azuSetText(msh, lbl);
-    else msh.textContent = lbl;
+    setUiText(msh, lbl);
   };
   if (msb) {
     try { if (localStorage.getItem('azu_vls_meta_open') === '0') msb.open = false; } catch {}
@@ -317,10 +342,32 @@ function collectExtraDetailMap() {
     } catch {}
     cb.addEventListener('toggle', () => { try { localStorage.setItem('azu_vls_create_open', cb.open ? '1' : '0'); } catch {} });
   }
-  const dcb = document.getElementById('dc-preview-box');
-  if (dcb) {
-    try { if (localStorage.getItem('azu_vls_dc_preview_open') === '0') dcb.open = false; } catch {}
-    dcb.addEventListener('toggle', () => { try { localStorage.setItem('azu_vls_dc_preview_open', dcb.open ? '1' : '0'); } catch {} });
+  const pvCol = document.getElementById('preview-col');
+  const pvTabs = Array.from(document.querySelectorAll('[data-pv-tab]'));
+  const pvPanes = Array.from(document.querySelectorAll('[data-pv-pane]'));
+  window.setPreviewTab = function setPreviewTab(tab, persist = true) {
+    const next = tab === 'discord' ? 'discord' : 'md';
+    if (pvCol) pvCol.setAttribute('data-pv-active', next);
+    pvTabs.forEach((b) => {
+      const on = b.dataset.pvTab === next;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    pvPanes.forEach((p) => p.classList.toggle('active', p.dataset.pvPane === next));
+    const tocWrap = document.getElementById('toc-wrap');
+    if (next !== 'md' && tocWrap) tocWrap.classList.remove('open');
+    if (persist) {
+      try { localStorage.setItem('azu_vls_pv_tab', next); } catch {}
+    }
+  };
+  if (pvTabs.length) {
+    pvTabs.forEach((b) => b.addEventListener('click', () => window.setPreviewTab(b.dataset.pvTab, true)));
+    let initPvTab = 'md';
+    try {
+      const savedPv = localStorage.getItem('azu_vls_pv_tab');
+      if (savedPv === 'discord' || savedPv === 'md') initPvTab = savedPv;
+    } catch {}
+    window.setPreviewTab(initPvTab, false);
   }
   const lb = document.getElementById('logs-list');
   if (lb) {
@@ -365,10 +412,13 @@ function collectExtraDetailMap() {
       } catch {
         _repoCtx = null;
       }
-      const dcBox = document.getElementById('dc-preview-box');
-      if (dcBox) {
+      const dcTabBtn = document.getElementById('pv-tab-dc');
+      const pvTabWrap = document.querySelector('.preview-tabs');
+      if (dcTabBtn) {
         const showDc = !(_repoCtx && _repoCtx.has_discord_workflow === false);
-        dcBox.style.display = showDc ? '' : 'none';
+        dcTabBtn.style.display = showDc ? '' : 'none';
+        if (pvTabWrap) pvTabWrap.classList.toggle('single-tab', !showDc);
+        if (!showDc && typeof window.setPreviewTab === 'function') window.setPreviewTab('md', false);
       }
       const locked = ((_repoCtx && _repoCtx.repo) || data.locked_repo || '').toLowerCase();
       const ovs = raw.repo_overrides || {};
@@ -555,6 +605,13 @@ function collectExtraDetailMap() {
 
 })();
 
+const _morePresetsBtn = document.getElementById('more-presets-btn');
+if (_morePresetsBtn) {
+  _morePresetsBtn.onclick = () => {
+    document.getElementById('studio-more-wrap')?.classList.remove('open');
+    if (typeof toggleSectionPresetsPanel === 'function') toggleSectionPresetsPanel(true);
+  };
+}
 const _gotoSnapBtn = document.getElementById('goto-snap-btn');
 if (_gotoSnapBtn) {
   _gotoSnapBtn.onclick = () => {
@@ -586,7 +643,7 @@ document.addEventListener('keydown', (e) => {
 
   // Unified Undo / Redo for both Raw mode (#log-editor / non-text focus) and Block View (excludes quick-add drafts & unrelated sidebar/meta inputs)
   if (k === 'z' || (k === 'y' && !e.shiftKey)) {
-    const isRawEditor = active === logEditorEl;
+    const isRawEditor = active === logEditorEl || Boolean(active && active.closest && active.closest('.azu-cm6-host'));
     const isBlockField = Boolean(state.edMode === 'blocks' && active && active.closest && active.closest('#log-blocks-wrap'));
     if (isRawEditor || isBlockField || !inText) {
       e.preventDefault();

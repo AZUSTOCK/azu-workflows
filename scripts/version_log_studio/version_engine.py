@@ -291,11 +291,11 @@ def preview_discord_embed(markdown: str, version: str = '', repo_name: str = '',
     dr = _load_discord_release_module()
     fallback_title = f'[{tag}] {summary}'.strip() if tag else summary
     if dr is not None:
-        parsed_tag, parsed_summary = dr.resolve_summary(str(markdown or ''), fallback_title, version, detail=detail, prefer_detail=False)
+        parsed_tag, parsed_summary = dr.resolve_summary(str(markdown or ''), fallback_title, version, detail=detail, prefer_detail=True)
         if parsed_tag:
             tag = parsed_tag.upper()
-            prefix = f'[{tag}]'
-            summary = parsed_summary[len(prefix):].strip() if parsed_summary.upper().startswith(prefix) else parsed_summary
+            m_tag = dr.STATUS.match(parsed_summary)
+            summary = m_tag.group(2).strip() if m_tag else parsed_summary
         elif parsed_summary and not summary:
             summary = parsed_summary
     else:

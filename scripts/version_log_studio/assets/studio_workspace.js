@@ -35,11 +35,14 @@ function syncMetaStripSummary(tag, color, dispVer, isHiddenDraft, extraMap) {
 }
 
 function syncMetaFieldVisuals() {
+  const descEl = document.getElementById('det-desc');
+  const dcEl = document.getElementById('det-discord-desc');
+  const hasDiscordDesc = Boolean(dcEl && dcEl.value.trim().length > 0);
   const pairs = [
-    ['det-desc', 'det-desc-wrap', 'det-desc-cnt'],
-    ['det-discord-desc', 'det-discord-desc-wrap', 'det-discord-desc-cnt'],
+    ['det-desc', 'det-desc-wrap', 'det-desc-cnt', !hasDiscordDesc],
+    ['det-discord-desc', 'det-discord-desc-wrap', 'det-discord-desc-cnt', hasDiscordDesc],
   ];
-  for (const [id, wrapId, cntId] of pairs) {
+  for (const [id, wrapId, cntId, isDiscordActive] of pairs) {
     const el = document.getElementById(id);
     const wrap = document.getElementById(wrapId);
     const cnt = document.getElementById(cntId);
@@ -50,11 +53,29 @@ function syncMetaFieldVisuals() {
     else { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight || 20, 76) + 'px'; }
     if (cnt) {
       const len = val.length;
-      cnt.textContent = len > 0 ? `${len}/240` : '';
-      cnt.classList.toggle('show', len >= 60);
-      cnt.classList.toggle('warn', len >= 180 && len <= 240);
-      cnt.classList.toggle('over', len > 240);
-      cnt.title = len > 240 ? '已超過建議長度（GitHub Release 標題上限約 255 字元）' : '目前字數';
+      if (isDiscordActive) {
+        cnt.textContent = len > 0 ? `${len}/240` : '';
+        cnt.classList.toggle('show', len > 0);
+        cnt.classList.toggle('warn', len >= 180 && len <= 240);
+        cnt.classList.toggle('over', len > 240);
+        cnt.title = id === 'det-desc'
+          ? (len > 240
+              ? '目前由 Discord／Release 沿用，已超過建議長度（標題上限約 255 字元）'
+              : '目前由 Discord／Release 沿用（建議 ≤ 240 字，標題上限約 255 字元）')
+          : (len > 240
+              ? '已超過建議長度（GitHub Release 標題上限約 255 字元）'
+              : 'Discord／Release 專用摘要字數（建議 ≤ 240 字）');
+      } else if (id === 'det-desc') {
+        cnt.textContent = len > 0 ? `${len} 字` : '';
+        cnt.classList.toggle('show', len > 0);
+        cnt.classList.remove('warn', 'over');
+        cnt.title = '主站摘要字數（Discord／Release 已改用下方專用摘要）';
+      } else {
+        cnt.textContent = (descEl && descEl.value.trim().length > 0) ? '沿用主摘要' : '';
+        cnt.classList.toggle('show', Boolean(descEl && descEl.value.trim().length > 0));
+        cnt.classList.remove('warn', 'over');
+        cnt.title = '留空時由上方 description 沿用至 Discord／Release';
+      }
     }
   }
 }
@@ -162,18 +183,18 @@ function updateLivePreview(scrollSync = false) {
     const descLim = (meta && meta.description_limit) || 4000;
     const totalLim = (meta && meta.total_limit) || 6000;
     const fieldsLim = (meta && meta.max_fields) || 25;
-    const descCnt = (meta && typeof meta.description_units === 'number') ? meta.description_units : md.length;
-    const totalCnt = (meta && typeof meta.total_units === 'number') ? meta.total_units : (md.length + (formattedSummary || '').length);
+    const summaryLen = (formattedSummary || '').length;
+    const descCnt = (meta && typeof meta.description_units === 'number') ? meta.description_units : summaryLen;
+    const totalCnt = (meta && typeof meta.total_units === 'number') ? meta.total_units : summaryLen;
     const fieldCnt = (meta && typeof meta.field_count === 'number') ? meta.field_count : 0;
     _setDcLimPill('dcLimTotalPill', 'dcLimTotal', totalCnt, totalLim);
     _setDcLimPill('dcLimDescPill', 'dcLimDesc', descCnt, descLim);
     _setDcLimPill('dcLimFieldsPill', 'dcLimFields', fieldCnt, fieldsLim);
     const edVal = document.getElementById('ed-char-meter-val');
     if (edVal) {
-      const rem = descLim - descCnt;
-      edVal.textContent = rem >= 0 ? `${descCnt} / ${descLim}（剩餘 ${rem} 字）` : `${descCnt} / ${descLim}（超出 ${Math.abs(rem)} 字）`;
+      const lineCnt = md ? md.split('\n').length : 0;
+      edVal.textContent = `${md.length.toLocaleString()} 字 · ${lineCnt} 行`;
       edVal.classList.remove('ok', 'warn', 'err');
-      edVal.classList.add(descCnt > descLim ? 'err' : (descCnt >= Math.floor(descLim * 0.85) ? 'warn' : 'ok'));
     }
   };
   _syncDcMeters(null);
@@ -513,7 +534,7 @@ async function loadManagedProjects() {
   }).join('');
 }
 
-async function refreshState() {
+async function refreshState(reloadActive = false) {
   setLoading(true, '正在讀取專案版本與日誌');
   try {
     const prevSig = JSON.stringify(((state.data && state.data.logs) || []).map(l => [l.version, Boolean(l.archived)]));
@@ -530,6 +551,7 @@ async function refreshState() {
     if (state.data.logs && state.data.logs.length) {
       const stillExists = state.data.logs.some(l => l.version === state.activeVer);
       if (!stillExists) await openLog(state.data.logs[0].version);
+      else if (reloadActive && state.activeVer) await openLog(state.activeVer);
     } else {
       state.activeVer = '';
       document.getElementById('active-log-label').textContent = '尚未建立日誌';
@@ -731,6 +753,9 @@ document.getElementById('create-log-btn').onclick = async () => {
   finally { setLoading(false); }
 };
 
+if (typeof window.azuEnhanceDateInput === 'function') {
+  window.azuEnhanceDateInput('det-date');
+}
 ['det-version', 'det-hidden', 'det-status', 'det-date', 'det-desc', 'det-discord-desc'].forEach((id) => {
   const el = document.getElementById(id);
   if (!el) return;
@@ -922,6 +947,213 @@ document.getElementById('copy-release-body-btn').onclick = async () => {
 };
 
 const logEditorEl = document.getElementById('log-editor');
+function _applyLogEditorEdit(ta, nextVal, selStart, selEnd) {
+  if (typeof pushEditorSnapshot === 'function') pushEditorSnapshot(true);
+  ta.value = nextVal;
+  ta.selectionStart = selStart;
+  ta.selectionEnd = selEnd;
+  if (ta._azuMdHl) ta._azuMdHl.sync();
+  syncLogDirty(true);
+  scheduleLivePreview();
+}
+function _indentColsStr(s) {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) n += (s[i] === '\t' ? 2 : 1);
+  return n;
+}
+function _findPrevListLine(lines, idx) {
+  for (let i = idx - 1; i >= 0; i--) {
+    const l = lines[i];
+    if (!l.trim()) continue;
+    const m = l.match(/^([ \t]*)(\d+\.|[-*+])(\s+)/);
+    if (m) return { line: l, indent: m[1], cols: _indentColsStr(m[1]), marker: m[2], step: m[2].endsWith('.') ? (m[2].length + 1) : 2 };
+    if (/^#{1,6}\s/.test(l)) return null;
+  }
+  return null;
+}
+function _renumberOrderedSiblings(lines, startIdx, indentCols, nextNum) {
+  let num = nextNum;
+  for (let i = startIdx; i < lines.length; i++) {
+    const l = lines[i];
+    if (!l.trim()) break;
+    if (/^#{1,6}\s/.test(l)) break;
+    const m = l.match(/^([ \t]*)(\d+)\.(\s+)(.*)$/);
+    if (m) {
+      const c = _indentColsStr(m[1]);
+      if (c < indentCols) break;
+      if (c === indentCols) {
+        lines[i] = `${m[1]}${num++}.${m[3]}${m[4]}`;
+      }
+      continue;
+    }
+    const bm = l.match(/^([ \t]*)[-*+]\s+/);
+    if (bm && _indentColsStr(bm[1]) <= indentCols) break;
+  }
+}
+logEditorEl.addEventListener('keydown', (e) => {
+  if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+  const ta = logEditorEl;
+  const val = ta.value;
+  const start = ta.selectionStart;
+  const end = ta.selectionEnd;
+
+  // Smart Tab / Shift+Tab indentation
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+    const endPos = val.indexOf('\n', end);
+    const lineEnd = endPos < 0 ? val.length : endPos;
+    const selectedBlock = val.slice(lineStart, lineEnd);
+
+    // Multi-line selection: batch indent / outdent by 2 spaces
+    if (start !== end && val.slice(start, end).includes('\n')) {
+      const blockLines = selectedBlock.split('\n');
+      let firstDelta = 0, totalDelta = 0;
+      const updated = blockLines.map((ln, idx) => {
+        if (e.shiftKey) {
+          const rm = ln.match(/^(?: {1,2}|\t)/);
+          const d = rm ? rm[0].length : 0;
+          if (idx === 0) firstDelta = -d;
+          totalDelta -= d;
+          return ln.slice(d);
+        }
+        if (!ln.length) return ln;
+        if (idx === 0) firstDelta = 2;
+        totalDelta += 2;
+        return '  ' + ln;
+      }).join('\n');
+      const nextVal = val.slice(0, lineStart) + updated + val.slice(lineEnd);
+      _applyLogEditorEdit(ta, nextVal, Math.max(lineStart, start + firstDelta), Math.max(lineStart, end + totalDelta));
+      return;
+    }
+
+    // Single-line smart list indent / outdent
+    const curLine = val.slice(lineStart, lineEnd);
+    const lm = curLine.match(/^([ \t]*)(\d+\.|[-*+])(\s+)(.*)$/);
+    if (lm) {
+      const allLines = val.split('\n');
+      const curLineIdx = val.slice(0, lineStart).split('\n').length - 1;
+      const curCols = _indentColsStr(lm[1]);
+      if (e.shiftKey) {
+        if (curCols === 0) return;
+        let targetCols = Math.max(0, curCols - 2);
+        for (let i = curLineIdx - 1; i >= 0; i--) {
+          const pm = allLines[i].match(/^([ \t]*)(\d+\.|[-*+])(\s+)/);
+          if (pm && _indentColsStr(pm[1]) < curCols) {
+            targetCols = _indentColsStr(pm[1]);
+            break;
+          }
+          if (/^#{1,6}\s/.test(allLines[i])) break;
+        }
+        const newIndent = ' '.repeat(targetCols);
+        const newLine = `${newIndent}${lm[2]}${lm[3]}${lm[4]}`;
+        const delta = newLine.length - curLine.length;
+        const nextVal = val.slice(0, lineStart) + newLine + val.slice(lineEnd);
+        _applyLogEditorEdit(ta, nextVal, Math.max(lineStart, start + delta), Math.max(lineStart, end + delta));
+      } else {
+        const prev = _findPrevListLine(allLines, curLineIdx);
+        const step = (prev && prev.cols === curCols) ? prev.step : 2;
+        const newIndent = ' '.repeat(curCols + step);
+        const switchToBullet = lm[2].endsWith('.') && !lm[4].trim() && prev && prev.cols <= curCols;
+        const nextMarker = switchToBullet ? '-' : lm[2];
+        const newLine = `${newIndent}${nextMarker} ${lm[4]}`;
+        const delta = newLine.length - curLine.length;
+        const nextVal = val.slice(0, lineStart) + newLine + val.slice(lineEnd);
+        _applyLogEditorEdit(ta, nextVal, Math.max(lineStart, start + delta), Math.max(lineStart, end + delta));
+      }
+      return;
+    }
+
+    // Non-list single line
+    if (e.shiftKey) {
+      const rm = curLine.match(/^(?: {1,2}|\t)/);
+      if (!rm) return;
+      const d = rm[0].length;
+      const nextVal = val.slice(0, lineStart) + curLine.slice(d) + val.slice(lineEnd);
+      _applyLogEditorEdit(ta, nextVal, Math.max(lineStart, start - d), Math.max(lineStart, end - d));
+    } else {
+      const nextVal = val.slice(0, start) + '  ' + val.slice(end);
+      _applyLogEditorEdit(ta, nextVal, start + 2, start + 2);
+    }
+    return;
+  }
+
+  // Smart Enter: continue list item or outdent/clear empty list item
+  if (e.key === 'Enter' && !e.shiftKey && start === end) {
+    const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+    const endPos = val.indexOf('\n', start);
+    const lineEnd = endPos < 0 ? val.length : endPos;
+    const beforeCursor = val.slice(lineStart, start);
+    const afterCursor = val.slice(start, lineEnd);
+    const lm = beforeCursor.match(/^([ \t]*)(\d+\.|[-*+])(\s+)(.*)$/);
+    if (!lm) return;
+
+    e.preventDefault();
+    const indent = lm[1];
+    const marker = lm[2];
+    const contentBefore = lm[4];
+    const isEmptyItem = !contentBefore.trim() && !afterCursor.trim();
+
+    if (isEmptyItem) {
+      const curCols = _indentColsStr(indent);
+      if (curCols > 0) {
+        const allLines = val.split('\n');
+        const curLineIdx = val.slice(0, lineStart).split('\n').length - 1;
+        let targetCols = Math.max(0, curCols - 2);
+        let parentMarker = '-';
+        for (let i = curLineIdx - 1; i >= 0; i--) {
+          const pm = allLines[i].match(/^([ \t]*)(\d+\.|[-*+])(\s+)/);
+          if (pm && _indentColsStr(pm[1]) < curCols) {
+            targetCols = _indentColsStr(pm[1]);
+            parentMarker = pm[2].endsWith('.') ? `${parseInt(pm[2], 10) + 1}.` : pm[2];
+            break;
+          }
+          if (/^#{1,6}\s/.test(allLines[i])) break;
+        }
+        const replacement = `${' '.repeat(targetCols)}${parentMarker} `;
+        const nextVal = val.slice(0, lineStart) + replacement + val.slice(lineEnd);
+        const nextPos = lineStart + replacement.length;
+        _applyLogEditorEdit(ta, nextVal, nextPos, nextPos);
+      } else {
+        const nextVal = val.slice(0, lineStart) + val.slice(lineEnd);
+        _applyLogEditorEdit(ta, nextVal, lineStart, lineStart);
+      }
+      return;
+    }
+
+    const isOrdered = marker.endsWith('.');
+    const nextNum = isOrdered ? (parseInt(marker, 10) + 1) : 0;
+    const nextPrefix = isOrdered ? `${indent}${nextNum}. ` : `${indent}${marker} `;
+    const curCols = _indentColsStr(indent);
+    const allLines = val.split('\n');
+    const curLineIdx = val.slice(0, lineStart).split('\n').length - 1;
+    allLines[curLineIdx] = beforeCursor;
+    allLines.splice(curLineIdx + 1, 0, nextPrefix + afterCursor);
+    if (isOrdered) {
+      _renumberOrderedSiblings(allLines, curLineIdx + 2, curCols, nextNum + 1);
+    }
+    const nextVal = allLines.join('\n');
+    const nextPos = start + 1 + nextPrefix.length;
+    _applyLogEditorEdit(ta, nextVal, nextPos, nextPos);
+    return;
+  }
+
+  // Smart Backspace: outdent one level when cursor sits right after an indented empty list marker
+  if (e.key === 'Backspace' && start === end) {
+    const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+    const beforeCursor = val.slice(lineStart, start);
+    const bm = beforeCursor.match(/^([ \t]+)(\d+\.|[-*+]) $/);
+    if (bm) {
+      e.preventDefault();
+      const curCols = _indentColsStr(bm[1]);
+      const nextCols = Math.max(0, curCols - 2);
+      const replacement = `${' '.repeat(nextCols)}${bm[2]} `;
+      const nextVal = val.slice(0, lineStart) + replacement + val.slice(start);
+      const nextPos = lineStart + replacement.length;
+      _applyLogEditorEdit(ta, nextVal, nextPos, nextPos);
+    }
+  }
+});
 logEditorEl.addEventListener('input', () => {
   pushEditorSnapshot(false);
   syncLogDirty();
@@ -993,6 +1225,8 @@ document.getElementById('open-folder-btn').onclick = async () => {
 let _lastPreflight = null;
 let _pfBuildState = { status: 'idle', label: '', detail: '' };
 let _pfGitOp = '';
+let _pfDiffMode = 'unified';
+let _pfActivePath = '';
 
 function syncPfGitControls() {
   const busy = Boolean(_pfGitOp);
@@ -1005,13 +1239,13 @@ function syncPfGitControls() {
   if (commitBtn) {
     commitBtn.disabled = busy || !s.dirty_count;
     const lbl = _pfGitOp === 'commit' ? 'Commit 中' : '暫存全部並 Commit';
-    if (window.azuSetText) window.azuSetText(commitBtn, lbl); else commitBtn.textContent = lbl;
+    setUiText(commitBtn, lbl);
   }
   if (commitMsg) commitMsg.disabled = busy || !s.dirty_count;
   if (pushBtn) {
     pushBtn.disabled = busy;
     const lbl = _pfGitOp === 'push' ? 'Push 中' : 'Push 到遠端';
-    if (window.azuSetText) window.azuSetText(pushBtn, lbl); else pushBtn.textContent = lbl;
+    setUiText(pushBtn, lbl);
   }
   if (prepBtn) prepBtn.disabled = busy;
   if (recheckBtn) recheckBtn.disabled = busy;
@@ -1087,8 +1321,15 @@ function renderPreflightWizard(res) {
   const stepper = document.getElementById('pf-stepper');
   if (stepper) {
     stepper.innerHTML = steps.map(x =>
-      `<div class="pf-step-pill ${x.cls}"><span class="pf-step-num">${x.num}</span><span>${esc(x.label)}</span></div>`
+      `<div class="pf-step-pill ${x.cls}" data-step="${x.num}"><span class="pf-step-num">${x.num}</span><span>${esc(x.label)}</span></div>`
     ).join('');
+    stepper.querySelectorAll('.pf-step-pill[data-step]').forEach(el => {
+      el.onclick = () => {
+        const card = document.getElementById('pf-card-step-' + el.dataset.step);
+        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        if (el.dataset.step === '4' && window.setPfRightTab) window.setPfRightTab('diff');
+      };
+    });
   }
 
   const cardsEl = document.getElementById('pf-cards');
@@ -1129,23 +1370,34 @@ function renderPreflightWizard(res) {
   const dirChipsHtml = topDirs.length > 1
     ? topDirs.slice(0, 8).map(d => `<button type="button" class="btn pf-dir-chip" data-dir="${esc(d)}" style="padding:1px 6px;font-size:10.5px;">僅勾 ${esc(d)}</button>`).join('')
     : '';
-  const dirtyListHtml = dirtyList.length
-    ? `<details class="pf-files-details" open><summary>檢視與勾選提交檔案（<span id="pf-file-sel-count">${dirtyList.length}</span> / ${s.dirty_count} 筆）</summary>
-        <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:6px 0 4px;">
+  const diffCntEl = document.getElementById('pf-tab-diff-cnt');
+  if (diffCntEl) {
+    diffCntEl.textContent = String(dirtyList.length || 0);
+    diffCntEl.className = 'pill ' + (dirtyList.length ? 'warn' : 'ok');
+  }
+  const diffPaneWrap = document.getElementById('pf-pane-diff');
+  if (diffPaneWrap) {
+    let filesCollapsed = false;
+    try { filesCollapsed = localStorage.getItem('azu_vls_pf_files_collapsed') === '1'; } catch {}
+    diffPaneWrap.innerHTML = dirtyList.length
+      ? `<div class="pf-diff-toolbar">
+          <button type="button" class="btn" id="pf-files-toggle-btn" style="padding:2px 7px;font-size:10.5px;">${filesCollapsed ? '展開清單' : '收合清單'}</button>
+          <span class="muted" style="font-size:11px;white-space:nowrap;">已勾選 <b id="pf-file-sel-count">${dirtyList.length}</b> / ${s.dirty_count}</span>
           <button type="button" class="btn" id="pf-sel-all-btn" style="padding:2px 7px;font-size:10.5px;">全選</button>
           <button type="button" class="btn" id="pf-sel-none-btn" style="padding:2px 7px;font-size:10.5px;">全不選</button>
           <button type="button" class="btn" id="pf-sel-inv-btn" style="padding:2px 7px;font-size:10.5px;">反選</button>
           ${dirChipsHtml}
           <input id="pf-file-filter" type="text" placeholder="篩選檔名或路徑…" style="flex:1;min-width:130px;padding:3px 7px;font-size:11px;" />
         </div>
-        <div class="pf-files-split">
-          <div class="pf-files-pane">
+        <div id="pf-files-split" class="pf-files-split${filesCollapsed ? ' files-collapsed' : ''}">
+          <div id="pf-files-pane" class="pf-files-pane">
             <ul class="pf-files-list">${dirtyList.map((f, idx) => {
               const fp = String(f.path || '');
               const grp = fp.includes('/') ? fp.slice(0, fp.indexOf('/') + 1) : '(根目錄)';
               return `<li class="pf-file-row${idx === 0 ? ' active' : ''}" data-path="${esc(fp)}" data-file-path="${esc(fp.toLowerCase())}" data-file-dir="${esc(grp)}"><input type="checkbox" class="pf-file-chk" value="${esc(fp)}" checked onclick="event.stopPropagation()" /><span class="pf-file-st">${esc(f.status)}</span><span title="${esc(fp)}" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(fp)}</span></li>`;
             }).join('')}</ul>
           </div>
+          <div id="pf-files-splitter" class="azu-splitter pf-files-splitter" data-split-key="vls_pf_files_w" data-split-var="--pf-files-w" data-split-min="160" data-split-max="460" data-split-other-min="240" title="拖曳調整檔案清單寬度（雙擊重設）"></div>
           <div class="pf-diff-pane" id="pf-diff-pane">
             <div class="pf-diff-head">
               <span class="pf-diff-title" id="pf-diff-title">請選擇左側檔案檢視 Diff</span><span id="pf-diff-stat" style="display:inline-flex;gap:4px;font:600 11px/1.2 var(--font-mono);flex-shrink:0;"></span>
@@ -1159,8 +1411,14 @@ function renderPreflightWizard(res) {
             </div>
             <div class="pf-diff-body" id="pf-diff-view">點選左側任一檔案即可即時載入差異內容。</div>
           </div>
-        </div>
-      </details>`
+        </div>`
+      : '<div class="pf-diff-empty">工作區乾淨，目前無未提交變更。</div>';
+  }
+  const dirtyListHtml = dirtyList.length
+    ? `<div class="pf-card-desc" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <span>已勾選 <b id="pf-left-sel-count">${dirtyList.length}</b> / ${s.dirty_count} 筆（於右側檢視與篩選）</span>
+        <button type="button" class="btn" id="pf-focus-diff-btn" style="padding:2px 8px;font-size:11px;">檢視 Diff</button>
+      </div>`
     : '';
 
   const draftHintHtml = s.draft_release_hint === true
@@ -1191,7 +1449,7 @@ function renderPreflightWizard(res) {
   cardsEl.innerHTML = `
     ${errBannerHtml}
     ${unsavedBannerHtml}
-    <div class="pf-card">
+    <div class="pf-card" id="pf-card-step-1">
       <div class="pf-card-head">
         <div class="pf-card-title"><span>1. 發佈狀態與版號同步</span><span class="pill ${step1Ok ? 'ok' : 'warn'}">${step1Ok ? 'OK' : '待處理'}</span></div>
         <div class="pf-card-actions">
@@ -1202,7 +1460,7 @@ function renderPreflightWizard(res) {
       <div class="pf-card-desc">${verInfo} · ${verSyncTxt}<br>${hiddenTxt}${hiddenMismatchHtml}</div>
     </div>
 
-    <div class="pf-card">
+    <div class="pf-card" id="pf-card-step-2">
       <div class="pf-card-head">
         <div class="pf-card-title"><span>2. 更新版本快照</span><span class="pill ${step2Cls}">${step2HasErr ? '有錯誤項目' : (step2Ok ? 'OK' : '待更新')}</span></div>
         <div class="pf-card-actions">
@@ -1213,7 +1471,7 @@ function renderPreflightWizard(res) {
       <div class="pf-card-desc">${snapDesc}</div>
     </div>
 
-    <div class="pf-card">
+    <div class="pf-card" id="pf-card-step-3">
       <div class="pf-card-head">
         <div class="pf-card-title"><span>3. 建置／驗證門檻（選用）</span><span class="pill ${step3Cls}">${!hasBuilds ? '略過' : (_pfBuildState.status === 'ok' ? '已通過' : (_pfBuildState.status === 'error' ? '失敗' : '待執行'))}</span></div>
         <div class="pf-card-actions">${buildBtnsHtml}</div>
@@ -1221,7 +1479,7 @@ function renderPreflightWizard(res) {
       <div class="pf-card-desc">${buildStatusTxt}</div>
     </div>
 
-    <div class="pf-card">
+    <div class="pf-card" id="pf-card-step-4">
       <div class="pf-card-head">
         <div class="pf-card-title"><span>4. 檢視變更並 Commit</span><span class="pill ${step4Ok ? 'ok' : 'warn'}">${step4Ok ? '工作區乾淨' : esc(String(s.dirty_count || 0)) + ' 筆未提交'}</span></div>
       </div>
@@ -1238,7 +1496,7 @@ function renderPreflightWizard(res) {
       ` : '<div class="pf-card-desc">非 Git 儲存庫，略過 Commit</div>'}
     </div>
 
-    <div class="pf-card">
+    <div class="pf-card" id="pf-card-step-5">
       <div class="pf-card-head">
         <div class="pf-card-title"><span>5. 推送至遠端分支</span><span class="pill ${step5Ok ? 'ok' : 'warn'}">${s.ahead_count ? `待推送 ${s.ahead_count} 筆` : (s.dirty_count ? '請先 Commit' : '已同步')}</span></div>
         <div class="pf-card-actions">
@@ -1339,36 +1597,49 @@ function renderPreflightWizard(res) {
     finally { setLoading(false); }
   };
 
+  const diffScope = diffPaneWrap || cardsEl;
+  const focusDiffBtn = document.getElementById('pf-focus-diff-btn');
+  if (focusDiffBtn) focusDiffBtn.onclick = () => {
+    if (window.setPfRightTab) window.setPfRightTab('diff');
+  };
+  const filesToggleBtn = document.getElementById('pf-files-toggle-btn');
+  const filesSplitEl = document.getElementById('pf-files-split');
+  if (filesToggleBtn && filesSplitEl) {
+    filesToggleBtn.setAttribute('aria-expanded', String(!filesSplitEl.classList.contains('files-collapsed')));
+    filesToggleBtn.onclick = () => {
+      const collapsed = filesSplitEl.classList.toggle('files-collapsed');
+      try { localStorage.setItem('azu_vls_pf_files_collapsed', collapsed ? '1' : '0'); } catch {}
+      filesToggleBtn.setAttribute('aria-expanded', String(!collapsed));
+      setUiText(filesToggleBtn, collapsed ? '展開清單' : '收合清單');
+    };
+  }
   const updatePfSelCount = () => {
+    const n = String(diffScope.querySelectorAll('.pf-file-chk:checked').length);
     const cntEl = document.getElementById('pf-file-sel-count');
-    if (cntEl) cntEl.textContent = String(cardsEl.querySelectorAll('.pf-file-chk:checked').length);
+    if (cntEl) cntEl.textContent = n;
+    const leftCntEl = document.getElementById('pf-left-sel-count');
+    if (leftCntEl) leftCntEl.textContent = n;
   };
-  cardsEl.querySelectorAll('.pf-file-chk').forEach(chk => { chk.onchange = updatePfSelCount; });
+  const setVisiblePfChecks = (nextCheckedFn) => {
+    diffScope.querySelectorAll('.pf-files-list li').forEach(li => {
+      if (li.style.display !== 'none') {
+        const c = li.querySelector('.pf-file-chk');
+        if (c) c.checked = Boolean(nextCheckedFn(c.checked));
+      }
+    });
+    updatePfSelCount();
+  };
+  diffScope.querySelectorAll('.pf-file-chk').forEach(chk => { chk.onchange = updatePfSelCount; });
   const selAllBtn = document.getElementById('pf-sel-all-btn');
-  if (selAllBtn) selAllBtn.onclick = () => {
-    cardsEl.querySelectorAll('.pf-files-list li').forEach(li => {
-      if (li.style.display !== 'none') { const c = li.querySelector('.pf-file-chk'); if (c) c.checked = true; }
-    });
-    updatePfSelCount();
-  };
+  if (selAllBtn) selAllBtn.onclick = () => setVisiblePfChecks(() => true);
   const selNoneBtn = document.getElementById('pf-sel-none-btn');
-  if (selNoneBtn) selNoneBtn.onclick = () => {
-    cardsEl.querySelectorAll('.pf-files-list li').forEach(li => {
-      if (li.style.display !== 'none') { const c = li.querySelector('.pf-file-chk'); if (c) c.checked = false; }
-    });
-    updatePfSelCount();
-  };
+  if (selNoneBtn) selNoneBtn.onclick = () => setVisiblePfChecks(() => false);
   const selInvBtn = document.getElementById('pf-sel-inv-btn');
-  if (selInvBtn) selInvBtn.onclick = () => {
-    cardsEl.querySelectorAll('.pf-files-list li').forEach(li => {
-      if (li.style.display !== 'none') { const c = li.querySelector('.pf-file-chk'); if (c) c.checked = !c.checked; }
-    });
-    updatePfSelCount();
-  };
-  cardsEl.querySelectorAll('.pf-dir-chip').forEach(btn => {
+  if (selInvBtn) selInvBtn.onclick = () => setVisiblePfChecks(cur => !cur);
+  diffScope.querySelectorAll('.pf-dir-chip').forEach(btn => {
     btn.onclick = () => {
       const dir = btn.dataset.dir || '';
-      cardsEl.querySelectorAll('.pf-files-list li').forEach(li => {
+      diffScope.querySelectorAll('.pf-files-list li').forEach(li => {
         const c = li.querySelector('.pf-file-chk');
         if (c) c.checked = (li.dataset.fileDir === dir);
       });
@@ -1378,7 +1649,7 @@ function renderPreflightWizard(res) {
   const pfFilter = document.getElementById('pf-file-filter');
   if (pfFilter) pfFilter.oninput = () => {
     const q = (pfFilter.value || '').trim().toLowerCase();
-    cardsEl.querySelectorAll('.pf-files-list li').forEach(li => {
+    diffScope.querySelectorAll('.pf-files-list li').forEach(li => {
       li.style.display = (!q || (li.dataset.filePath || '').includes(q)) ? 'flex' : 'none';
     });
   };
@@ -1432,8 +1703,6 @@ function renderPreflightWizard(res) {
     }
   };
 
-  let _pfDiffMode = 'unified';
-  let _pfActivePath = '';
   let _pfActiveRawDiff = '';
   const _pfDiffCache = Object.create(null);
 
@@ -1490,7 +1759,7 @@ function renderPreflightWizard(res) {
     if (!rel || !box) return;
     _pfActivePath = rel;
     if (ttl) { ttl.textContent = rel; ttl.title = rel; }
-    cardsEl.querySelectorAll('.pf-file-row').forEach(li => li.classList.toggle('active', li.dataset.path === rel));
+    diffScope.querySelectorAll('.pf-file-row').forEach(li => li.classList.toggle('active', li.dataset.path === rel));
     const updatePfDiffStat = (raw) => {
       const stEl = document.getElementById('pf-diff-stat');
       if (!stEl) return;
@@ -1525,7 +1794,7 @@ function renderPreflightWizard(res) {
     }
   }
 
-  cardsEl.querySelectorAll('.pf-file-row').forEach(li => {
+  diffScope.querySelectorAll('.pf-file-row').forEach(li => {
     li.onclick = () => showPfFileDiff(li.dataset.path || '');
   });
 
@@ -1541,7 +1810,7 @@ function renderPreflightWizard(res) {
   if (sbsBtn) sbsBtn.onclick = () => { _pfDiffMode = 'sbs'; syncDiffModeBtns(); };
 
   const stepVisibleFile = (delta) => {
-    const visible = Array.from(cardsEl.querySelectorAll('.pf-file-row')).filter(li => li.style.display !== 'none');
+    const visible = Array.from(diffScope.querySelectorAll('.pf-file-row')).filter(li => li.style.display !== 'none');
     if (!visible.length) return;
     const curIdx = Math.max(0, visible.findIndex(li => li.dataset.path === _pfActivePath));
     const next = visible[(curIdx + delta + visible.length) % visible.length];
@@ -1579,8 +1848,14 @@ function renderPreflightWizard(res) {
       else if (ev.key === 'ArrowUp') { ev.preventDefault(); stepVisibleFile(-1); }
     };
   }
-  if (dirtyList.length && dirtyList[0].path) {
-    showPfFileDiff(String(dirtyList[0].path));
+  if (uniBtn) uniBtn.classList.toggle('primary', _pfDiffMode === 'unified');
+  if (sbsBtn) sbsBtn.classList.toggle('primary', _pfDiffMode === 'sbs');
+  if (dirtyList.length) {
+    const preserved = _pfActivePath && dirtyList.some(f => String(f.path || '') === _pfActivePath);
+    const initPath = preserved ? _pfActivePath : String(dirtyList[0].path || '');
+    if (initPath) showPfFileDiff(initPath);
+  } else {
+    _pfActivePath = '';
   }
 
   cardsEl.querySelectorAll('.pf-run-build-btn').forEach(btn => {
@@ -1599,7 +1874,7 @@ function renderPreflightWizard(res) {
     _pfGitOp = 'commit';
     syncPfGitControls();
     pfTermReset('Commit 中', 'warn');
-    const selectedPaths = Array.from(cardsEl.querySelectorAll('.pf-file-chk:checked')).map(el => el.value).filter(Boolean);
+    const selectedPaths = Array.from(diffScope.querySelectorAll('.pf-file-chk:checked')).map(el => el.value).filter(Boolean);
     const guardEnabled = !!(document.getElementById('pf-guard-chk')?.checked);
     if (dirtyList.length > 0 && !selectedPaths.length) {
       _pfGitOp = '';
@@ -1690,6 +1965,7 @@ function renderPreflightWizard(res) {
   };
 
   syncPfGitControls();
+  if (window.azuInitSplitters) window.azuInitSplitters();
   const pfDlgEl = document.getElementById('preflightModal');
   if (pfDlgEl && window.azuApplyI18n) window.azuApplyI18n(pfDlgEl);
 }

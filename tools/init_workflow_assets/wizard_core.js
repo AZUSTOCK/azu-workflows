@@ -146,15 +146,24 @@ const I18N = {
     toast_written: "完成寫入（{n} 個檔案）",
     write_done: "寫入完成：新增／更新 {w} 個、略過 {s} 個",
     backup_at: "舊檔備份位置：",
+    grp_dispatch: "跨庫通知 (repository_dispatch)",
     grp_release_bundle: "Release 資產與 .gitattributes 打包控管",
     lbl_gen_release_notes: "附加 GitHub 自動產生 Notes",
     lbl_gen_sha256: "產生並上傳 SHA256SUMS.txt",
     lbl_log_manual_only: "純手動觸發（不監聽 push，改於 workflow_dispatch 執行時自選 draft／prerelease）",
       lbl_allow_tag_override: "手動觸發支援指定 Tag 重建／補傳資產 (tag_override)",
     lbl_asset_files: "額外上傳資產 Glob (asset_files，逗號或換行分隔)",
-    lbl_dispatch_repo: "發版後自動通知目標倉庫重建 (dispatch_repo，留空停用)",
+    lbl_dispatch_repo: "發版後通知目標倉庫 (dispatch_repo，可多筆、留空停用)",
     lbl_dispatch_secret: "跨庫通知 Secret 名稱 (dispatch_token)",
     lbl_dispatch_event: "Dispatch 事件名稱 (dispatch_event_type)",
+    dispatch_linked: "已連結：{repo}",
+    dispatch_linked_multi: "已連結 {n} 項",
+    gh_setup_guide_btn: "安裝與登入引導",
+    dispatch_invalid: "格式應為 owner/repo",
+    dispatch_self_warn: "目標與目前倉庫相同（CI 將略過）",
+    dispatch_ready: "跨庫通知已就緒 → {repo}",
+    dispatch_missing_secret: "跨庫通知缺少 Secret: {secret} → {repo}",
+    btn_open_gh_secrets: "前往設定 Secrets ↗",
     lbl_manage_gitattributes: "管理 .gitattributes 的 export-ignore 區塊（保留既有換行設定）",
     lbl_manage_gitignore: "管理 .gitignore 的託管區塊（保留既有手動規則）",
     btn_load_existing_gi: "載入現有規則",
@@ -361,15 +370,24 @@ const I18N = {
     toast_written: "Written {n} file(s)",
     write_done: "Done: written {w}, skipped {s}",
     backup_at: "Backup saved to: ",
+    grp_dispatch: "Cross-Repo Dispatch (repository_dispatch)",
     grp_release_bundle: "Release Assets & .gitattributes Bundle Control",
     lbl_gen_release_notes: "Append GitHub auto-generated release notes",
     lbl_gen_sha256: "Generate and upload SHA256SUMS.txt",
     lbl_log_manual_only: "Manual dispatch only (disable push trigger; choose draft/prerelease at runtime)",
       lbl_allow_tag_override: "Allow manual tag override to rebuild/re-upload assets (tag_override)",
     lbl_asset_files: "Extra asset file globs (asset_files, comma or newline separated)",
-    lbl_dispatch_repo: "Notify target repo on release (dispatch_repo, blank to disable)",
+    lbl_dispatch_repo: "Notify target repo(s) on release (dispatch_repo, comma-separated, blank to disable)",
     lbl_dispatch_secret: "Cross-repo dispatch secret name (dispatch_token)",
     lbl_dispatch_event: "Dispatch event type (dispatch_event_type)",
+    dispatch_linked: "Linked: {repo}",
+    dispatch_linked_multi: "Linked {n}",
+    gh_setup_guide_btn: "Install & Login Guide",
+    dispatch_invalid: "Use owner/repo format",
+    dispatch_self_warn: "Same as current repo (CI will skip)",
+    dispatch_ready: "Cross-repo dispatch ready → {repo}",
+    dispatch_missing_secret: "Missing dispatch secret: {secret} → {repo}",
+    btn_open_gh_secrets: "Open Repo Secrets ↗",
     lbl_manage_gitattributes: "Manage .gitattributes export-ignore block (preserves existing EOL rules)",
     lbl_manage_gitignore: "Manage .gitignore managed block (preserves manual rules)",
     btn_load_existing_gi: "Load existing rules",
@@ -576,15 +594,24 @@ const I18N = {
     toast_written: "{n} 件のファイルを書き込みました",
     write_done: "完了：書き込み {w} 件、スキップ {s} 件",
     backup_at: "バックアップ保存先：",
+    grp_dispatch: "クロスリポジトリ通知 (repository_dispatch)",
     grp_release_bundle: "Release アセット & .gitattributes パッケージ管理",
     lbl_gen_release_notes: "GitHub 自動生成ノートを追加",
     lbl_gen_sha256: "SHA256SUMS.txt を生成してアップロード",
     lbl_log_manual_only: "手動実行のみ（push トリガー無効、実行時に draft／prerelease を選択）",
       lbl_allow_tag_override: "手動実行時にタグ指定でアセット再ビルド／再アップロード (tag_override)",
     lbl_asset_files: "追加アセット Glob (asset_files、カンマまたは改行区切り)",
-    lbl_dispatch_repo: "リリース後に再ビルド通知する対象リポジトリ (dispatch_repo、空欄で無効)",
+    lbl_dispatch_repo: "リリース後に通知する対象リポジトリ (dispatch_repo、複数指定可・空欄で無効)",
     lbl_dispatch_secret: "クロスリポジトリ通知 Secret 名 (dispatch_token)",
     lbl_dispatch_event: "Dispatch イベント名 (dispatch_event_type)",
+    dispatch_linked: "連携済み：{repo}",
+    dispatch_linked_multi: "{n} 件連携済み",
+    gh_setup_guide_btn: "インストール・ログイン案内",
+    dispatch_invalid: "owner/repo 形式で入力",
+    dispatch_self_warn: "現在のリポジトリと同一（CI でスキップ）",
+    dispatch_ready: "クロスリポジトリ通知準備完了 → {repo}",
+    dispatch_missing_secret: "通知用 Secret 未設定: {secret} → {repo}",
+    btn_open_gh_secrets: "Secrets 設定を開く ↗",
     lbl_manage_gitattributes: ".gitattributes の export-ignore ブロックを管理（既存の改行設定を維持）",
     lbl_manage_gitignore: ".gitignore の管理ブロックを管理（手動ルールを維持）",
     btn_load_existing_gi: "既存ルールを読込",
@@ -992,6 +1019,78 @@ function syncDependentControls() {
   }
 }
 
+const _DISPATCH_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+function normalizeDispatchRepo(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  const m = s.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(?:\.git)?(?:[\/?#].*)?$/i);
+  return m ? m[1] : s;
+}
+
+function parseDispatchRepos(raw) {
+  const seen = new Set();
+  const out = [];
+  String(raw || "")
+    .split(/[,，;\r\n]+/)
+    .forEach((part) => {
+      const norm = normalizeDispatchRepo(part);
+      if (!norm) return;
+      const key = norm.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(norm);
+    });
+  return out;
+}
+
+function getDispatchLinkState() {
+  const raw = ($("p_dispatch_repo") && $("p_dispatch_repo").value || "").trim();
+  const repos = parseDispatchRepos(raw);
+  const currentSlug = (typeof targetInfo === "object" && targetInfo && targetInfo.github_slug) ? String(targetInfo.github_slug).trim() : "";
+  const selfKey = currentSlug.toLowerCase();
+  const validRepos = [];
+  const invalidRepos = [];
+  const selfRepos = [];
+  repos.forEach((r) => {
+    if (!_DISPATCH_REPO_RE.test(r)) invalidRepos.push(r);
+    else if (selfKey && r.toLowerCase() === selfKey) selfRepos.push(r);
+    else validRepos.push(r);
+  });
+  const repo = validRepos.length ? validRepos.join(", ") : repos.join(", ");
+  const valid = repos.length > 0 && invalidRepos.length === 0;
+  const isSelf = repos.length > 0 && validRepos.length === 0 && selfRepos.length > 0;
+  const secret = ($("p_dispatch_token_secret") && $("p_dispatch_token_secret").value || "").trim() || "MAIN_PAGE_DISPATCH_TOKEN";
+  return { repo, repos, validRepos, invalidRepos, selfRepos, valid, isSelf, secret, currentSlug };
+}
+
+function syncDispatchRepoDatalist() {
+  const selfSlug = (typeof targetInfo === "object" && targetInfo && targetInfo.github_slug)
+    ? String(targetInfo.github_slug).trim().toLowerCase() : "";
+  const seen = new Set();
+  const candidates = [];
+  const addSlug = (raw) => {
+    parseDispatchRepos(raw).forEach((s) => {
+      if (!_DISPATCH_REPO_RE.test(s)) return;
+      const key = s.toLowerCase();
+      if (key === selfSlug || seen.has(key)) return;
+      seen.add(key);
+      candidates.push(s);
+    });
+  };
+  (typeof trackedRepos !== "undefined" && trackedRepos ? trackedRepos : []).forEach((r) => {
+    if (!r) return;
+    addSlug(r.github_slug);
+    if (r.options) {
+      addSlug(r.options.dispatch_repo);
+      if (String(r.options.site_url || "").includes("github.com/")) addSlug(r.options.site_url);
+    }
+  });
+  if (window._dispatchTagWidget && typeof window._dispatchTagWidget.setSuggestions === "function") {
+    window._dispatchTagWidget.setSuggestions(candidates);
+  }
+}
+
 function updateReleaseBundlePill() {
   const pill = $("relBundleHintPill");
   if (!pill) return;
@@ -1007,6 +1106,21 @@ function updateReleaseBundlePill() {
   else if (giCount) badges.push(["info", `.gitignore ${giCount}`]);
   if (bundleManaged) badges.push(["ok", ".release_bundle.json"]);
   else if (_detectedBundleSource) badges.push(["info", "內建打包腳本"]);
+  const st = getDispatchLinkState();
+  if ($("dispatchExtraFields")) $("dispatchExtraFields").classList.toggle("hidden", !st.repo);
+  const linkBadge = $("dispatchLinkBadge");
+  const sumPill = $("dispatchSummaryPill");
+  const setDispPills = (cls, txt) => {
+    if (linkBadge) { linkBadge.className = cls ? `pill ${cls}` : "pill hidden"; linkBadge.textContent = txt; }
+    if (sumPill) { sumPill.className = cls ? `pill ${cls}` : "pill hidden"; sumPill.textContent = txt; }
+  };
+  if (st.repos && st.repos.length) {
+    if (st.invalidRepos.length) setDispPills("warn", t("dispatch_invalid"));
+    else if (!st.validRepos.length && st.selfRepos.length) setDispPills("warn", t("dispatch_self_warn"));
+    else setDispPills("ok", t("dispatch_linked_multi").replace("{n}", String(st.validRepos.length)));
+  } else {
+    setDispPills("", "");
+  }
   if (badges.length) {
     pill.style.display = "inline-flex";
     pill.innerHTML = badges.map(([cls, txt]) => `<span class="pill ${cls}" style="font-size:11px;font-weight:500;">${esc(txt)}</span>`).join("");
@@ -1040,6 +1154,7 @@ function updateGroupVisibility() {
   $("grp-dependabot").classList.toggle("hidden", !hasDependabot);
   $("grp-gates").classList.toggle("hidden", !hasPages && !hasPyCi);
   if ($("relLogReleaseOpts")) $("relLogReleaseOpts").classList.toggle("hidden", !hasLog);
+  if ($("grp-dispatch")) $("grp-dispatch").classList.toggle("hidden", !hasLog && !hasDiscord);
   if ($("wrap_require_ci")) {
     const isSelfHosted = Boolean(targetInfo && targetInfo.self_hosted);
     $("wrap_require_ci").classList.toggle("hidden", !(isSelfHosted || hasPyCi || hasNodeCi));
@@ -1062,6 +1177,7 @@ function updateGroupVisibility() {
   if ($("rightEmptyHint")) $("rightEmptyHint").classList.toggle("hidden", anyPreview);
   syncDependentControls();
   updateReleaseBundlePill();
+  syncDispatchRepoDatalist();
 }
 
 function updateWriteButtonState() {
@@ -1316,6 +1432,10 @@ document.querySelectorAll("[data-preset]").forEach((btn) => {
   el.addEventListener("input", scheduleRefresh);
   el.addEventListener("change", scheduleRefresh);
 });
+if ($("p_dispatch_repo")) {
+  $("p_dispatch_repo").addEventListener("input", updateReleaseBundlePill);
+  $("p_dispatch_repo").addEventListener("change", updateReleaseBundlePill);
+}
 
 function _bindRulePresetGroup(cfg) {
   const getLines = () => {

@@ -317,6 +317,7 @@ def preview_repo_rule_tree(
     *,
     mode: str = "gitignore",
     managed_rules: str | list[str] | tuple[str, ...] | None = None,
+    manual_rules: list[str] | tuple[str, ...] | None = None,
     include_paths: str | list[str] | tuple[str, ...] | None = None,
     max_nodes: int = 3000,
 ) -> dict:
@@ -325,7 +326,13 @@ def preview_repo_rule_tree(
     raw_mode = str(mode or "").strip().lower()
     eff_mode = raw_mode if raw_mode in ("gitignore", "gitattributes", "bundle") else "gitignore"
     skip_dirs = {".git", "node_modules", ".venv", "venv", ".gh-pages-temp"}
-    managed, manual, inc_matcher = _resolve_rule_tree_inputs(root, eff_mode, managed_rules, include_paths)
+    if manual_rules is not None:
+        managed = list(managed_rules or []) if isinstance(managed_rules, (list, tuple)) else normalize_pattern_list(managed_rules)
+        manual = list(manual_rules)
+        inc_list = normalize_pattern_list(include_paths) if eff_mode == "bundle" else []
+        inc_matcher = _build_include_matcher(inc_list) if inc_list else None
+    else:
+        managed, manual, inc_matcher = _resolve_rule_tree_inputs(root, eff_mode, managed_rules, include_paths)
 
     compiled_rules = _compile_rule_entries(manual, "manual") + _compile_rule_entries(managed, "managed")
     has_negation = any(neg for _, _, neg, _, _ in compiled_rules)
@@ -333,10 +340,10 @@ def preview_repo_rule_tree(
     tracked_files = _list_git_tracked_files(root) if eff_mode == "gitignore" else frozenset()
     node_count = 0
     truncated = False
-    kept_files = 0
-    ignored_files = 0
-    tracked_ignored = 0
+    kept_files = ignored_files = tracked_ignored = kept_bytes = ignored_bytes = large_kept = 0
     tracked_ignored_paths: list[str] = []
+    rule_hits: dict[str, int] = {}
+    large_threshold = 5 * 1024 * 1024
 
     def _eval(rel_posix: str, is_dir: bool, parent_ev: dict | None) -> dict:
         if not has_negation and parent_ev is not None and parent_ev["ignored"] and parent_ev["rule"] != "outside include_paths":
@@ -369,11 +376,17 @@ def preview_repo_rule_tree(
             if not is_dir:
                 if ev["ignored"]:
                     ignored_files += 1
+                    ignored_bytes += f_size
+                    if ev["rule"]:
+                        rule_hits[ev["rule"]] = rule_hits.get(ev["rule"], 0) + 1
                     if is_tracked:
                         tracked_ignored += 1
                         tracked_ignored_paths.append(rel)
                 else:
                     kept_files += 1
+                    kept_bytes += f_size
+                    if f_size >= large_threshold:
+                        large_kept += 1
             node: dict = {
                 "name": name,
                 "path": rel,
@@ -394,6 +407,10 @@ def preview_repo_rule_tree(
         "tree": tree,
         "kept_count": kept_files,
         "ignored_count": ignored_files,
+        "kept_bytes": kept_bytes,
+        "ignored_bytes": ignored_bytes,
+        "large_kept_count": large_kept,
+        "rule_hits": rule_hits,
         "tracked_ignored_count": tracked_ignored,
         "tracked_ignored_paths": tracked_ignored_paths,
         "truncated": truncated,

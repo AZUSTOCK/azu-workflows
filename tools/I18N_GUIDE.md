@@ -13,7 +13,7 @@ This guide explains the frontend localization architecture of **AzuWorkflows**, 
 | :--- | :--- |
 | `zh_to_en` | Exact-match translation map for static UI text, placeholders, tooltips, buttons, and toasts (automatically strips `[N] ` index prefixes). |
 | `zh_to_en_patterns` | Regex rule array `[pattern, replacement, optionalFixedLang]` for dynamic strings containing numbers, versions, or file paths. |
-| `zh_to_ja` / `zh_to_ja_patterns` | Built-in Japanese exact-match and regex translation tables (same structure as `zh_to_en` / `zh_to_en_patterns`; any additional locale `<code>` uses `zh_to_<code>` / `zh_to_<code>_patterns`). |
+| `en_to_ja` / `en_to_<code>` | Unified English-pivot translation tables for Japanese and any additional locale `<code>` (keyed by English string from `zh_to_en` so all non-ZH locales share one canonical pivot). |
 | `shared_ui_zh` / `shared_ui_ja` | Locale string overrides for shared components (`shared_ui.js`, `diff_ui.js`). |
 | `display_defaults` | Per-entry fixed display language (`phrases` / `shared`, e.g. `"en"`, `"zh"`, `"ja"`) without deleting translations. |
 | `policy` (optional) | Global display policy and locale registry: `default_display` (`"auto"` / `"en"` / `"zh"` / `"ja"`), `locales` (active, default `["en", "zh", "ja"]`), and `planned_locales`. |

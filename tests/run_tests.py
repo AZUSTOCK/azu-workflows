@@ -5,6 +5,7 @@ import argparse
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -79,8 +80,136 @@ def _iter_test_cases(suite: unittest.TestSuite):
             yield item
 
 
-def _group_suite(suite: unittest.TestSuite, category_filter: str = "") -> unittest.TestSuite:
+
+_LAST_FAILED_CACHE = ROOT / ".azu-backups" / ".last_failed_tests.json"
+_REQUIRED_CORE_FILES = (
+    "tools/shared_ui.js",
+    "tools/base_ui.css",
+    "tools/i18n_packs.json",
+    "tools/svgs.json",
+    "tools/hub_config.json",
+    "scripts/version_log_studio/studio.html",
+    "scripts/version_log_studio/assets/studio.css",
+    "scripts/version_log_studio/assets/studio_core.js",
+    "scripts/version_log_studio/assets/cm6_md_editor.min.js",
+)
+
+
+def _run_preflight_checks() -> list[str]:
+    """Fast (<50ms) repository integrity check before running tests."""
+    warnings: list[str] = []
+    missing = [rel for rel in _REQUIRED_CORE_FILES if not (ROOT / rel).is_file()]
+    if missing:
+        warnings.append(f"Missing required core file(s): {', '.join(missing)}")
+    return warnings
+
+
+def _load_last_failed() -> set[str]:
+    try:
+        data = json.loads(_LAST_FAILED_CACHE.read_text(encoding="utf-8"))
+        if isinstance(data, list):
+            return {str(x) for x in data if isinstance(x, str)}
+    except Exception:
+        pass
+    return set()
+
+
+def _save_last_failed(failed_ids: list[str], *, full_run: bool) -> None:
+    try:
+        if failed_ids:
+            _LAST_FAILED_CACHE.parent.mkdir(parents=True, exist_ok=True)
+            _LAST_FAILED_CACHE.write_text(json.dumps(sorted(set(failed_ids)), indent=2) + "\n", encoding="utf-8")
+        elif full_run and _LAST_FAILED_CACHE.is_file():
+            _LAST_FAILED_CACHE.unlink()
+    except Exception:
+        pass
+
+
+def _extract_error_signature(tb: str) -> tuple[str, str]:
+    lines = [ln.strip() for ln in tb.strip().splitlines() if ln.strip()]
+    last = lines[-1] if lines else "UnknownError"
+    exc_type = last.split(":", 1)[0].strip() if ":" in last else last
+    return exc_type, last
+
+
+def _diagnose_error_hint(exc_type: str, last_line: str) -> str:
+    low = last_line.lower()
+    if exc_type == "FileNotFoundError" or "no such file or directory" in low:
+        return "Hint: Missing file on disk — check if a patch/ZIP was not extracted or a build step was skipped."
+    if exc_type in ("ModuleNotFoundError", "ImportError"):
+        return "Hint: Missing module or import — check sys.path, virtual environment, or deleted helper files."
+    if exc_type == "AttributeError" and "does not have the attribute" in low:
+        return "Hint: Missing module attribute/re-export — check if an IDE or linter removed an 'unused' import."
+    if exc_type == "JSONDecodeError":
+        return "Hint: Invalid JSON syntax — check trailing commas or unescaped characters in config/data files."
+    if exc_type == "PermissionError":
+        return "Hint: File locked or permission denied — close any process holding the file and retry."
+    return ""
+
+
+def _categorize_skip_reason(reason: str) -> str:
+    low = (reason or "").strip().lower()
+    if "node" in low:
+        return "Env: Node.js unavailable"
+    if "symlink" in low:
+        return "Env: Symlinks unavailable"
+    if "gh " in low or "github cli" in low:
+        return "Env: gh CLI unavailable"
+    if "windows" in low or "posix" in low or "linux" in low:
+        return "Env: OS-specific"
+    return f"Other: {reason.strip() or 'unspecified'}"
+
+
+def _print_skip_breakdown(skip_reasons: list[tuple[str, str]]) -> None:
+    if not skip_reasons:
+        return
+    counts: dict[str, int] = {}
+    for _, reason in skip_reasons:
+        label = _categorize_skip_reason(reason)
+        counts[label] = counts.get(label, 0) + 1
+    parts = [f"{k} ({v})" for k, v in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+    cout.info(f"Skipped breakdown ({len(skip_reasons)}): {', '.join(parts)}")
+
+
+def _print_grouped_failures(fail_err_list: list[tuple[str, str]], *, all_tracebacks: bool = False) -> None:
+    def _emit_single(tid: str, tb: str) -> None:
+        exc_type, last_line = _extract_error_signature(tb)
+        cout.error(tid)
+        hint = _diagnose_error_hint(exc_type, last_line)
+        if hint:
+            cout.warn(hint)
+        print(tb, flush=True)
+
+    if all_tracebacks or len(fail_err_list) <= 1:
+        for tid, tb in fail_err_list:
+            _emit_single(tid, tb)
+        return
+    groups: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    for tid, tb in fail_err_list:
+        sig = _extract_error_signature(tb)
+        groups.setdefault(sig, []).append((tid, tb))
+    for (exc_type, last_line), items in groups.items():
+        if len(items) == 1:
+            _emit_single(*items[0])
+        else:
+            cout.error(f"[x{len(items)} tests with identical root cause] {last_line}")
+            hint = _diagnose_error_hint(exc_type, last_line)
+            if hint:
+                cout.warn(hint)
+            for tid, _ in items:
+                print(f"  - {tid}", flush=True)
+            print(f"{styled('Representative traceback (use --all-tracebacks to show all):', 'gray')}", flush=True)
+            print(items[0][1], flush=True)
+
+
+def _group_suite(
+    suite: unittest.TestSuite,
+    category_filter: str = "",
+    keyword_filter: str = "",
+    only_ids: set[str] | None = None,
+) -> unittest.TestSuite:
     filt = category_filter.strip().lower()
+    kw = keyword_filter.strip().lower()
     cases = list(_iter_test_cases(suite))
     if filt:
         cases = [
@@ -88,6 +217,14 @@ def _group_suite(suite: unittest.TestSuite, category_filter: str = "") -> unitte
             if filt in _module_category(tc.__class__.__module__.split(".")[-1]).lower()
             or filt in tc.__class__.__module__.split(".")[-1].lower()
         ]
+    if kw:
+        cases = [
+            tc for tc in cases
+            if kw in tc.id().lower()
+            or kw in _module_category(tc.__class__.__module__.split(".")[-1]).lower()
+        ]
+    if only_ids is not None:
+        cases = [tc for tc in cases if tc.id() in only_ids]
     cases.sort(
         key=lambda tc: (
             _category_rank(_module_category(tc.__class__.__module__.split(".")[-1])),
@@ -345,7 +482,7 @@ def _run_module_worker(mod_name: str, tests_dir: str, root_dir: str, test_ids: l
     }
 
 
-def _build_work_chunks(suite: unittest.TestSuite) -> list[tuple[str, list[str] | None]]:
+def _build_work_chunks(suite: unittest.TestSuite, *, filtered: bool = False) -> list[tuple[str, list[str] | None]]:
     """Split large test modules into balanced test-ID chunks while keeping setUpClass classes intact."""
     mod_cases: dict[str, list[unittest.TestCase]] = {}
     for tc in _iter_test_cases(suite):
@@ -357,7 +494,7 @@ def _build_work_chunks(suite: unittest.TestSuite) -> list[tuple[str, list[str] |
     for mod in ordered_mods:
         cases = mod_cases[mod]
         if len(cases) <= _CHUNK_THRESHOLD:
-            chunks.append((mod, None))
+            chunks.append((mod, [tc.id() for tc in cases] if filtered else None))
             continue
         # Keep classes with custom setUpClass/tearDownClass together so fixtures run once.
         base_setup = getattr(unittest.TestCase.setUpClass, "__func__", unittest.TestCase.setUpClass)
@@ -368,7 +505,7 @@ def _build_work_chunks(suite: unittest.TestSuite) -> list[tuple[str, list[str] |
             for tc in cases
         )
         if has_class_fixture:
-            chunks.append((mod, None))
+            chunks.append((mod, [tc.id() for tc in cases] if filtered else None))
             continue
         ids = [tc.id() for tc in cases]
         for i in range(0, len(ids), _CHUNK_SIZE):
@@ -408,13 +545,14 @@ def _run_parallel_modules(
     root_dir: str,
     jobs: int,
     quiet: bool,
-) -> tuple[dict[str, dict], int, int, list[tuple[str, str]]]:
+) -> tuple[dict[str, dict], int, int, list[tuple[str, str]], list[tuple[str, str]]]:
     module_stats: dict[str, dict] = {}
     pending_chunks: dict[str, int] = {}
     buffered_events: dict[str, list[tuple[str, str, float, str]]] = {}
     for mod, _ in chunks:
         pending_chunks[mod] = pending_chunks.get(mod, 0) + 1
     failures_and_errors: list[tuple[str, str]] = []
+    skip_reasons: list[tuple[str, str]] = []
     tests_run = 0
     skipped = 0
     with ProcessPoolExecutor(max_workers=jobs) as pool:
@@ -439,11 +577,14 @@ def _run_parallel_modules(
             failures_and_errors.extend(rec["failures"])
             failures_and_errors.extend(rec["errors"])
             buffered_events.setdefault(mod, []).extend(rec["events"])
+            for st_ev, tid_ev, _, reason_ev in rec["events"]:
+                if st_ev == "skip":
+                    skip_reasons.append((tid_ev, reason_ev))
             pending_chunks[mod] -= 1
             if pending_chunks[mod] == 0:
                 evs = sorted(buffered_events.pop(mod, []), key=lambda e: e[1])
                 _print_module_events(mod, st["category"], evs, quiet)
-    return module_stats, tests_run, skipped, failures_and_errors
+    return module_stats, tests_run, skipped, failures_and_errors, skip_reasons
 
 
 def _build_summary_rows(module_stats: dict[str, dict]) -> list[list[object]]:
@@ -488,16 +629,26 @@ def main(argv: list[str] | None = None) -> int:
         help="Output renderer: table (default, built-in table), azucout (no-emoji text mode), or unittest (stdlib).",
     )
     ap.add_argument("-c", "--category", default="", help="Filter tests by subcategory or module substring")
+    ap.add_argument("-k", "--keyword", default="", help="Filter tests by module/class/method substring")
+    ap.add_argument("--lf", "--last-failed", dest="last_failed", action="store_true", help="Re-run only tests that failed in the previous run")
+    ap.add_argument("--no-preflight", action="store_true", help="Skip fast repository integrity preflight check")
+    ap.add_argument("--all-tracebacks", action="store_true", help="Print every individual traceback without root-cause grouping")
     ap.add_argument("-q", "--quiet", action="store_true", help="Hide per-test OK lines and show summary table only")
     ap.add_argument("-p", "--pattern", default="test_*.py", help="Test file glob pattern (default: test_*.py)")
     ap.add_argument("-j", "--jobs", type=int, default=0, help="Parallel worker processes (0=auto, 1=sequential)")
+    ap.add_argument("filter_terms", nargs="*", help="Optional positional keyword filter(s)")
     args, _ = ap.parse_known_args(argv)
     mode = args.output if args.output in ("azucout", "table", "unittest") else "table"
     icon_mode = (os.environ.get("AZU_TEST_ICON_MODE") or "text").strip().lower()
 
+    kw_filter = args.keyword.strip() or (" ".join(args.filter_terms).strip() if args.filter_terms else "")
+    only_ids: set[str] | None = None
+    if args.last_failed:
+        only_ids = _load_last_failed()
+
     loader = unittest.TestLoader()
     raw_suite = loader.discover(start_dir=str(ROOT / "tests"), pattern=args.pattern)
-    suite = _group_suite(raw_suite, args.category)
+    suite = _group_suite(raw_suite, args.category, kw_filter, only_ids if only_ids else None)
 
     if mode == "unittest":
         print(f"[Output: unittest] Tests dir: {ROOT / 'tests'}", flush=True)
@@ -507,23 +658,38 @@ def main(argv: list[str] | None = None) -> int:
     cout, styled, BACKEND_TAG = _init_cout(mode, icon_mode)
     cout.stage("AZU-WORKFLOWS UNIT TESTS", f"Engine: {BACKEND_TAG}", icon_key="stage")
 
-    work_chunks = _build_work_chunks(suite)
+    if not args.no_preflight:
+        for w in _run_preflight_checks():
+            cout.warn(f"[Preflight] {w}")
+
+    if args.last_failed and not only_ids:
+        cout.info("No previously failed tests recorded — running full discovered suite.")
+
+    is_filtered = bool(args.category or kw_filter or (args.last_failed and only_ids))
+    work_chunks = _build_work_chunks(suite, filtered=is_filtered)
     jobs = _resolve_jobs(args.jobs, len(work_chunks))
     total_tests = suite.countTestCases()
     cat_note = f" | Filter: {args.category}" if args.category else ""
+    kw_note = f" | Keyword: {kw_filter}" if kw_filter else ""
+    lf_note = f" | Last-Failed: {len(only_ids)}" if (args.last_failed and only_ids) else ""
     par_note = f" | Parallel: {jobs} workers ({len(work_chunks)} chunks)" if jobs > 1 else ""
-    cout.info(f"Tests dir: {ROOT / 'tests'} | Discovered {total_tests} test(s){cat_note}{par_note}")
+    cout.info(f"Tests dir: {ROOT / 'tests'} | Discovered {total_tests} test(s){cat_note}{kw_note}{lf_note}{par_note}")
+
+    if total_tests == 0:
+        cout.warn("No tests matched the current filter.")
+        return 0
 
     module_stats: dict[str, dict] = {}
     tests_run = 0
     skipped = 0
     fail_err_list: list[tuple[str, str]] = []
+    skip_reasons: list[tuple[str, str]] = []
     used_parallel = False
 
     with cout.timer("Total Duration", icon_key="timer"):
         if jobs > 1:
             try:
-                module_stats, tests_run, skipped, fail_err_list = _run_parallel_modules(
+                module_stats, tests_run, skipped, fail_err_list, skip_reasons = _run_parallel_modules(
                     work_chunks, str(ROOT / "tests"), str(ROOT), jobs, args.quiet
                 )
                 used_parallel = True
@@ -535,6 +701,7 @@ def main(argv: list[str] | None = None) -> int:
             module_stats = result.module_stats
             tests_run = result.testsRun
             skipped = len(result.skipped)
+            skip_reasons = [(t.id(), r) for t, r in result.skipped]
             fail_err_list = [(t.id(), tb) for t, tb in result.failures + result.errors]
 
     cout.table(
@@ -543,15 +710,16 @@ def main(argv: list[str] | None = None) -> int:
         title="Category & Module Summary",
         aligns=["left", "left", "right", "right", "right", "right", "right"],
     )
+    _print_skip_breakdown(skip_reasons)
+
+    _save_last_failed([tid for tid, _ in fail_err_list], full_run=not is_filtered)
 
     if fail_err_list:
         fail_n = sum(st["fail"] for st in module_stats.values())
         err_n = sum(st["err"] for st in module_stats.values())
         cout.stage("FAILURES & ERRORS", icon_key="error")
-        for tid, tb in fail_err_list:
-            cout.error(tid)
-            print(tb, flush=True)
-        cout.error(f"Ran {tests_run} test(s): {fail_n} failed, {err_n} errors, {skipped} skipped")
+        _print_grouped_failures(fail_err_list, all_tracebacks=args.all_tracebacks)
+        cout.error(f"Ran {tests_run} test(s): {fail_n} failed, {err_n} errors, {skipped} skipped (re-run with --lf)")
         return 1
 
     cout.success(f"All {tests_run} test(s) passed ({skipped} skipped)", icon_key="success")
