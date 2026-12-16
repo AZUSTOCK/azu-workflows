@@ -112,7 +112,7 @@ document.getElementById('dep-modal-install').onclick = async () => {
         logEl.textContent = st.output || '';
         logEl.scrollTop = logEl.scrollHeight;
         if (st.status === 'running') {
-          instBtn.textContent = `安裝中 (${st.elapsed ?? 0}s)…`;
+          instBtn.textContent = `安裝中 (${fmtElapsed(st.elapsed)}s)…`;
           return;
         }
         stopDepPoll();
@@ -1304,7 +1304,7 @@ document.addEventListener('keydown', (e) => {
 }, true);
 
 if (window.azuBindExpandToggle) {
-  window.azuBindExpandToggle({ btn: 'console-expand-btn', target: 'console-pre', labelExpand: '完全展開', labelCollapse: '收合高度' });
+  window.azuBindExpandToggle({ btn: 'console-expand-btn', target: 'console-pre' });
 }
 window.addEventListener('azu-reconnected', () => { hub.pollFailCount = 0; ensurePolling(); });
 

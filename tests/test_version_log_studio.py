@@ -1080,7 +1080,7 @@ class TestVersionLogStudio(unittest.TestCase):
                     tf.flush()
                     chk = subprocess.run(['node', '--check', tf.name], capture_output=True, text=True)
                     self.assertEqual(chk.returncode, 0, f'studio.html script {idx} JS syntax error: {chk.stderr}')
-        self.assertIn('id="preflight-btn" class="btn primary pf-hero-btn"', studio_html)
+        self.assertIn('id="preflight-btn" class="azu-btn primary pf-hero-btn"', studio_html)
         self.assertIn('id="pf-live-term"', studio_html)
         self.assertIn("d.type === 'azu-vls-switch-tab'", studio_html)
         for tok in ('id="pf-busy-pill"', 'id="pf-term-toggle"', 'id="pf-term-stop"', '/action-cancel', 'window.azuApplyI18n(pfDlgEl)'):

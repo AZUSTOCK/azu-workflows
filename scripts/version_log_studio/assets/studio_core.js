@@ -1,5 +1,7 @@
-const TOKEN = window.__STUDIO_TOKEN__ || '';
-const API_PREFIX = window.__VLS_API_PREFIX__ || '/api';
+const _rawTok = window.AZU_VLS_TOKEN;
+const TOKEN = (_rawTok && _rawTok !== '__STUDIO_TOKEN__') ? _rawTok : '';
+const _rawPrefix = window.AZU_VLS_API_PREFIX;
+const API_PREFIX = (_rawPrefix && _rawPrefix !== '__VLS_API_PREFIX__') ? _rawPrefix : '/api';
 const IS_HOSTED = API_PREFIX === '/api/vls';
 const state = { root: '', data: null, activeVer: '', origMd: '', origDetailJson: '', dirty: false,
   edMode: (function(){ try { return localStorage.getItem('azu_vls_ed_mode') === 'blocks' ? 'blocks' : 'raw'; } catch { return 'raw'; } })(), palette: {}, discoverList: [] };

@@ -6,10 +6,16 @@ unpushed-only soft undo, safe revert, ignore+untrack, and optional gh rerun/draf
 """
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import subprocess
 import sys
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+import os
+import shlex
+import threading
 from datetime import datetime
 from http import HTTPStatus
 from pathlib import Path
@@ -28,8 +34,62 @@ _STASH_RE = re.compile(r"^stash@\{\d+\}$")
 _PROTECTED_BRANCHES = frozenset({"main", "master", "develop", "gh-pages"})
 
 
-def _run_git(root: Path, args: list[str], *, timeout: int = 15) -> tuple[int, str, str]:
-    return tool_runtime.run_git(root, args, timeout=timeout)
+_CMD_LOCK = threading.Lock()
+_CMD_LOG: deque[dict] = deque(maxlen=160)
+_CMD_SEQ = 0
+_READONLY_GIT_SUBS = frozenset({"status", "rev-parse", "log", "cat-file", "rev-list", "diff", "ls-files"})
+
+
+def _is_background_probe(exe: str, args: list[str]) -> bool:
+    i = 0
+    while exe == "git" and i + 1 < len(args) and args[i] == "-c":
+        i += 2
+    if i >= len(args):
+        return True
+    sub = args[i]
+    args = args[i:]
+    if exe == "git":
+        if sub in _READONLY_GIT_SUBS:
+            return True
+        if sub == "branch" and any(a.startswith("--format=") or a == "--merged" for a in args[1:]):
+            return True
+        if sub == "stash" and len(args) > 1 and args[1] == "list":
+            return True
+        if sub == "tag" and any(a.startswith("--sort=") or a.startswith("--format=") for a in args[1:]):
+            return True
+        return False
+    if exe == "gh":
+        if sub == "auth" and len(args) > 1 and args[1] == "status":
+            return True
+        if sub in ("pr", "run", "release", "secret") and len(args) > 1 and args[1] == "list":
+            return True
+    return False
+
+
+def _record_cmd(root: Path, exe: str, args: list[str], rc: int, out: str, stderr: str, *, source: str = "ui") -> dict:
+    global _CMD_SEQ
+    cmd_str = " ".join([exe] + [shlex.quote(a) if (" " in a or not a) else a for a in args])
+    with _CMD_LOCK:
+        _CMD_SEQ += 1
+        entry = {
+            "seq": _CMD_SEQ,
+            "ts": datetime.now().strftime("%H:%M:%S"),
+            "source": source,
+            "cwd": str(root),
+            "cmd": cmd_str,
+            "rc": int(rc),
+            "stdout": (out or "")[:4000],
+            "stderr": (stderr or "")[:4000],
+        }
+        _CMD_LOG.append(entry)
+        return entry
+
+
+def _run_git(root: Path, args: list[str], *, timeout: int = 15, log_source: str = "ui") -> tuple[int, str, str]:
+    rc, out, err = tool_runtime.run_git(root, args, timeout=timeout)
+    if log_source == "term" or not _is_background_probe("git", args):
+        _record_cmd(root, "git", args, rc, out, err, source=log_source)
+    return rc, out, err
 
 
 def _resolve_git_root(target_dir: str | Path) -> tuple[Path | None, str]:
@@ -43,7 +103,7 @@ def _resolve_git_root(target_dir: str | Path) -> tuple[Path | None, str]:
 
 
 def _parse_status(root: Path) -> dict:
-    rc, out, err = _run_git(root, ["status", "--porcelain=v1", "-b"])
+    rc, out, err = _run_git(root, ["-c", "core.quotepath=false", "status", "--porcelain=v1", "-b"])
     if rc != 0:
         return {"ok": False, "error": err.strip() or "git status failed"}
     lines = out.splitlines()
@@ -70,6 +130,8 @@ def _parse_status(root: Path) -> dict:
         path = ln[3:].strip()
         if " -> " in path:
             path = path.split(" -> ", 1)[1].strip()
+        if len(path) >= 2 and path[0] == '"' and path[-1] == '"':
+            path = path[1:-1]
         files.append({
             "path": path.replace("\\", "/"),
             "code": code.strip() or "?",
@@ -81,11 +143,12 @@ def _parse_status(root: Path) -> dict:
 
 
 def _collect_branches(root: Path, current_branch: str) -> dict:
-    rc, out, _ = _run_git(root, ["branch", "--format=%(refname:short)\t%(HEAD)\t%(upstream:short)"])
+    fmt = "%(refname:short)\t%(HEAD)\t%(upstream:short)\t%(upstream:track,nobracket)\t%(objectname:short)\t%(committerdate:format:%Y-%m-%d %H:%M)\t%(authorname)\t%(subject)"
+    rc, out, _ = _run_git(root, ["branch", f"--format={fmt}"])
     local = []
     if rc == 0:
         for ln in out.splitlines():
-            parts = ln.split("\t")
+            parts = ln.split("\t", 7)
             if not parts or not parts[0].strip():
                 continue
             name = parts[0].strip()
@@ -93,6 +156,11 @@ def _collect_branches(root: Path, current_branch: str) -> dict:
                 "name": name,
                 "current": (len(parts) > 1 and parts[1].strip() == "*") or name == current_branch,
                 "upstream": parts[2].strip() if len(parts) > 2 else "",
+                "track": parts[3].strip() if len(parts) > 3 else "",
+                "short_hash": parts[4].strip() if len(parts) > 4 else "",
+                "date": parts[5].strip() if len(parts) > 5 else "",
+                "author": parts[6].strip() if len(parts) > 6 else "",
+                "subject": parts[7].strip() if len(parts) > 7 else "",
             })
     rc_m, out_m, _ = _run_git(root, ["branch", "--merged"])
     merged = []
@@ -104,7 +172,67 @@ def _collect_branches(root: Path, current_branch: str) -> dict:
     return {"local": local, "merged_cleanable": merged}
 
 
-def _collect_stashes_and_commits(root: Path, *, limit: int = 35) -> tuple[list[dict], list[dict]]:
+def _parse_ref_badges(raw_refs: str) -> list[dict]:
+    badges: list[dict] = []
+    for item in (raw_refs or "").split(","):
+        tok = item.strip()
+        if not tok:
+            continue
+        if tok.startswith("HEAD -> "):
+            badges.append({"label": tok[len("HEAD -> "):].strip(), "kind": "head"})
+        elif tok == "HEAD":
+            badges.append({"label": "HEAD", "kind": "head"})
+        elif tok.startswith("tag: "):
+            badges.append({"label": tok[len("tag: "):].strip(), "kind": "tag"})
+        elif "/" in tok:
+            badges.append({"label": tok, "kind": "remote"})
+        else:
+            badges.append({"label": tok, "kind": "branch"})
+    return badges
+
+
+def _parse_unified_diff_files(raw_diff: str) -> list[dict]:
+    """Split a git unified diff into per-file objects compatible with AzuDiffUI.renderFileDiffs."""
+    text = str(raw_diff or "")
+    if not text.strip():
+        return []
+    matches = list(re.finditer(r"(?m)^diff --git a/(.+?) b/(.+)$", text))
+    if not matches:
+        return []
+    items: list[dict] = []
+    for idx, m in enumerate(matches):
+        start = m.start()
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
+        block = text[start:end]
+        a_path = m.group(1).strip().strip('"')
+        b_path = m.group(2).strip().strip('"')
+        status = "modified"
+        if "\nnew file mode " in block or "\n--- /dev/null" in block:
+            status = "added"
+        elif "\ndeleted file mode " in block or "\n+++ /dev/null" in block:
+            status = "deleted"
+        elif "\nrename from " in block and "\nrename to " in block:
+            status = "renamed"
+        hdr_pos = block.find("\n--- ")
+        diff_body = block[hdr_pos + 1:] if hdr_pos != -1 else block
+        added, removed = 0, 0
+        for ln in diff_body.splitlines():
+            if ln.startswith("+") and not ln.startswith("+++ "):
+                added += 1
+            elif ln.startswith("-") and not ln.startswith("--- "):
+                removed += 1
+        items.append({
+            "rel_path": b_path or a_path,
+            "status": status,
+            "added": added,
+            "removed": removed,
+            "has_changes": True,
+            "diff_text": diff_body.rstrip("\n"),
+        })
+    return items
+
+
+def _collect_stashes_and_commits(root: Path, *, limit: int = 60) -> tuple[list[dict], list[dict]]:
     stashes = []
     rc_s, out_s, _ = _run_git(root, ["stash", "list", "--format=%gd\t%ci\t%gs"])
     if rc_s == 0:
@@ -112,19 +240,28 @@ def _collect_stashes_and_commits(root: Path, *, limit: int = 35) -> tuple[list[d
             parts = ln.split("\t", 2)
             if len(parts) >= 3:
                 stashes.append({"ref": parts[0].strip(), "date": parts[1].strip()[:19], "message": parts[2].strip()})
+    rc_h, out_h, _ = _run_git(root, ["rev-parse", "HEAD"])
+    head_hash = out_h.strip() if rc_h == 0 else ""
     commits = []
-    rc_c, out_c, _ = _run_git(root, ["log", f"-n{int(limit)}", "--format=%H\t%h\t%ci\t%an\t%D\t%s"])
+    rc_c, out_c, _ = _run_git(
+        root,
+        ["log", "--all", "--topo-order", f"-n{int(limit)}", "--format=%H\t%h\t%P\t%ci\t%an\t%D\t%s"],
+    )
     if rc_c == 0:
         for ln in out_c.splitlines():
-            parts = ln.split("\t", 5)
-            if len(parts) >= 6:
+            parts = ln.split("\t", 6)
+            if len(parts) >= 7:
+                h_full = parts[0]
                 commits.append({
-                    "hash": parts[0],
+                    "hash": h_full,
                     "short": parts[1],
-                    "date": parts[2][:19],
-                    "author": parts[3],
-                    "refs": parts[4],
-                    "subject": parts[5],
+                    "parents": [p for p in parts[2].split() if p],
+                    "date": parts[3][:19],
+                    "author": parts[4],
+                    "refs": parts[5],
+                    "ref_badges": _parse_ref_badges(parts[5]),
+                    "subject": parts[6],
+                    "is_head": bool(head_hash and h_full == head_hash),
                 })
     return stashes, commits
 
@@ -154,9 +291,37 @@ def _collect_tags(root: Path, *, limit: int = 40) -> list[dict]:
 
 def inspect_git_workbench(target_dir: str | Path) -> dict:
     """Return full Git workbench snapshot (status, branches, stashes, commits, gh status)."""
-    root, err = _resolve_git_root(target_dir)
+    raw_root = Path(target_dir).expanduser().resolve() if str(target_dir or "").strip() else REPO_ROOT
+    if not raw_root.is_dir():
+        return {"ok": False, "error": f"Folder not found: {raw_root}"}
+    root, _err = _resolve_git_root(raw_root)
     if root is None:
-        return {"ok": False, "error": err}
+        return {
+            "ok": True,
+            "is_git_repo": False,
+            "target_dir": str(raw_root),
+            "branch": "",
+            "upstream": "",
+            "ahead": 0,
+            "behind": 0,
+            "files": [],
+            "branches": [],
+            "merged_cleanable": [],
+            "stashes": [],
+            "commits": [],
+            "tags": [],
+            "gh_available": bool(shutil.which("gh")),
+            "summary": {
+                "dirty_files": 0,
+                "branch_count": 0,
+                "merged_cleanable": 0,
+                "stash_count": 0,
+                "commit_count": 0,
+                "tag_count": 0,
+                "ahead": 0,
+                "behind": 0,
+            },
+        }
     st = _parse_status(root)
     if not st.get("ok"):
         return st
@@ -165,6 +330,7 @@ def inspect_git_workbench(target_dir: str | Path) -> dict:
     tags = _collect_tags(root)
     return {
         "ok": True,
+        "is_git_repo": True,
         "target_dir": str(root),
         "branch": st["branch"],
         "upstream": st["upstream"],
@@ -190,6 +356,248 @@ def inspect_git_workbench(target_dir: str | Path) -> dict:
     }
 
 
+def _safe_rel_path(root: Path, rel_path: str) -> tuple[str, Path | None, str]:
+    clean = str(rel_path or "").strip().replace("\\", "/").lstrip("/")
+    if not clean or ".." in Path(clean).parts:
+        return "", None, f"Invalid file path: {rel_path}"
+    full = (root / clean).resolve()
+    try:
+        full.relative_to(root)
+    except ValueError:
+        return "", None, f"Path escapes repository root: {rel_path}"
+    return clean, full, ""
+
+
+def _norm_lf(text: str) -> str:
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _read_text_if_small(path: Path, max_bytes: int = 200000) -> str | None:
+    if not path.is_file():
+        return ""
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return None
+    if len(raw) > max_bytes or b"\x00" in raw[:4096]:
+        return None
+    return _norm_lf(raw.decode("utf-8", errors="replace"))
+
+
+def git_working_file_diff(target_dir: str | Path, rel_path: str) -> dict:
+    """Return unified diff, parsed file_diffs, and old/new text for block-level revert."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    clean, full, perr = _safe_rel_path(root, rel_path)
+    if full is None:
+        return {"ok": False, "error": perr}
+
+    rc_ls, _, _ = _run_git(root, ["ls-files", "--error-unmatch", "--", clean])
+    if rc_ls != 0 and full.is_file():
+        new_txt = _read_text_if_small(full, 150000)
+        if new_txt is None:
+            return {"ok": True, "path": clean, "diff": "", "file_diffs": []}
+        lines = new_txt.splitlines()
+        body = [f"diff --git a/{clean} b/{clean}", "new file mode 100644", "--- /dev/null", f"+++ b/{clean}", f"@@ -0,0 +1,{len(lines)} @@"]
+        body.extend("+" + ln for ln in lines)
+        clipped = "\n".join(body)[:200000]
+        fdiffs = _parse_unified_diff_files(clipped)
+        if fdiffs:
+            fdiffs[0]["old_text"] = ""
+            fdiffs[0]["new_text"] = new_txt
+        return {"ok": True, "path": clean, "diff": clipped, "file_diffs": fdiffs}
+
+    rc, out, _ = _run_git(root, ["-c", "core.quotepath=false", "diff", "HEAD", "--", clean])
+    if rc != 0:
+        _, out1, _ = _run_git(root, ["-c", "core.quotepath=false", "diff", "--cached", "--", clean])
+        _, out2, _ = _run_git(root, ["-c", "core.quotepath=false", "diff", "--", clean])
+        out = (out1 or "") + ("\n" if out1 and out2 else "") + (out2 or "")
+    clipped = (out or "")[:200000]
+    fdiffs = _parse_unified_diff_files(clipped)
+    if fdiffs:
+        new_txt = _read_text_if_small(full)
+        rc_show, head_txt, _ = _run_git(root, ["show", f"HEAD:{clean}"])
+        old_txt = (
+            _norm_lf(head_txt)
+            if rc_show == 0 and len(head_txt) <= 200000 and "\x00" not in head_txt[:4096]
+            else ("" if rc_show != 0 else None)
+        )
+        if old_txt is not None and new_txt is not None:
+            fdiffs[0]["old_text"] = old_txt
+            fdiffs[0]["new_text"] = new_txt
+    return {"ok": True, "path": clean, "diff": clipped, "file_diffs": fdiffs}
+
+
+def _backup_discard_file(root: Path, clean: str, full: Path) -> str:
+    if not full.is_file():
+        return ""
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    bpath = root / ".azu-backups" / "git_discard" / stamp / clean
+    bpath.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(full, bpath)
+    return bpath.relative_to(root).as_posix()
+
+
+def git_apply_file_text(target_dir: str | Path, rel_path: str, content: str) -> dict:
+    """Apply partially reverted text to a working-tree file after backing up to .azu-backups/."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    clean, full, perr = _safe_rel_path(root, rel_path)
+    if full is None:
+        return {"ok": False, "error": perr}
+    backup_rel = _backup_discard_file(root, clean, full)
+    full.parent.mkdir(parents=True, exist_ok=True)
+    full.write_text(str(content), encoding="utf-8", newline="")
+    return {"ok": True, "path": clean, "backup_rel": backup_rel}
+
+
+def git_stage_files(target_dir: str | Path, paths: list[str] | None = None, *, unstage: bool = False, stage_all: bool = False) -> dict:
+    """Stage or unstage specific files/folders or all working-tree changes."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    if stage_all:
+        args = ["reset", "HEAD"] if unstage else ["add", "-A"]
+        rc, out, stderr = _run_git(root, args)
+        if rc != 0:
+            return {"ok": False, "error": (stderr or out or "git stage failed").strip()}
+        return {"ok": True, "unstage": unstage, "stage_all": True}
+    clean_paths: list[str] = []
+    for raw in (paths or []):
+        clean, full, perr = _safe_rel_path(root, raw)
+        if full is None:
+            return {"ok": False, "error": perr}
+        clean_paths.append(clean)
+    if not clean_paths:
+        return {"ok": False, "error": "No file paths provided"}
+    args = (["reset", "HEAD", "--"] if unstage else ["add", "--"]) + clean_paths
+    rc, out, stderr = _run_git(root, args)
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or "git stage failed").strip()}
+    return {"ok": True, "paths": clean_paths, "unstage": unstage}
+
+
+def git_commit(target_dir: str | Path, message: str, *, stage_all: bool = False, amend: bool = False) -> dict:
+    """Create a Git commit (optionally staging all changes or amending an unpushed commit)."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    msg = str(message or "").strip()
+    if not msg:
+        return {"ok": False, "error": "Commit message is required"}
+    if stage_all:
+        rc_add, out_add, err_add = _run_git(root, ["add", "-A"])
+        if rc_add != 0:
+            return {"ok": False, "error": (err_add or out_add or "git add -A failed").strip()}
+    args = ["commit"]
+    if amend:
+        st = _parse_status(root)
+        if st.get("upstream") and int(st.get("ahead") or 0) <= 0:
+            return {"ok": False, "error": "Refusing to amend an already pushed commit"}
+        args.append("--amend")
+    args.extend(["-m", msg])
+    rc, out, stderr = _run_git(root, args, timeout=30)
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or "git commit failed").strip()}
+    return {"ok": True, "output": (out or stderr).strip()}
+
+
+def git_push(target_dir: str | Path, remote: str = "origin") -> dict:
+    """Push current branch to remote (auto-setting upstream if missing)."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    st = _parse_status(root)
+    branch = st.get("branch") or ""
+    if not branch or branch == "-":
+        return {"ok": False, "error": "Cannot push from detached HEAD"}
+    rem = str(remote or "origin").strip() or "origin"
+    args = ["push"] if st.get("upstream") else ["push", "-u", rem, branch]
+    rc, out, stderr = _run_git(root, args, timeout=60)
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or "git push failed").strip()}
+    return {"ok": True, "branch": branch, "output": (out or stderr).strip()}
+
+
+_EXPLORER_SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv", "venv", ".azu-backups", ".pytest_cache", ".mypy_cache"}
+
+
+def git_list_repo_tree(target_dir: str | Path, *, max_files: int = 1500) -> dict:
+    """List repository files with VS Code-style tracked and ignored status overlays."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    rc_ls, out_ls, _ = _run_git(root, ["ls-files"])
+    tracked = sorted({ln.strip() for ln in out_ls.splitlines() if ln.strip()}) if rc_ls == 0 else []
+
+    rc_ig, out_ig, _ = _run_git(root, ["status", "--porcelain=v1", "--ignored"])
+    ignored_dirs_set: set[str] = set()
+    ignored_files_set: set[str] = set()
+    if rc_ig == 0:
+        for ln in out_ig.splitlines():
+            if not ln.startswith("!! "):
+                continue
+            raw_p = ln[3:].strip().strip('"')
+            if raw_p.endswith("/"):
+                ignored_dirs_set.add(raw_p.rstrip("/"))
+            elif raw_p:
+                ignored_files_set.add(raw_p)
+
+    items: list[str] = []
+    truncated = False
+    for dirpath, dirnames, filenames in os.walk(root):
+        rel_dir = Path(dirpath).relative_to(root)
+        kept_dirs: list[str] = []
+        for d in sorted(dirnames):
+            if d == ".git":
+                continue
+            d_rel = (rel_dir / d).as_posix() if rel_dir != Path(".") else d
+            if d_rel in ignored_dirs_set or d in _EXPLORER_SKIP_DIRS:
+                ignored_dirs_set.add(d_rel)
+                continue
+            kept_dirs.append(d)
+        dirnames[:] = kept_dirs
+        for fn in sorted(filenames):
+            rel = (rel_dir / fn).as_posix() if rel_dir != Path(".") else fn
+            items.append(rel)
+            if len(items) >= max_files:
+                truncated = True
+                break
+        if truncated:
+            break
+    return {
+        "ok": True,
+        "files": items,
+        "tracked": tracked,
+        "ignored_files": sorted(ignored_files_set),
+        "ignored_dirs": sorted(ignored_dirs_set),
+        "truncated": truncated,
+    }
+
+
+def git_read_file_preview(target_dir: str | Path, rel_path: str) -> dict:
+    """Read a UTF-8 repository file for read-only Explorer preview."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    clean, full, perr = _safe_rel_path(root, rel_path)
+    if full is None:
+        return {"ok": False, "error": perr}
+    if not full.is_file():
+        return {"ok": False, "error": f"File not found: {clean}"}
+    try:
+        raw = full.read_bytes()
+    except OSError as exc:
+        return {"ok": False, "error": str(exc)}
+    if b"\x00" in raw[:4096]:
+        return {"ok": True, "path": clean, "binary": True, "size": len(raw), "content": ""}
+    truncated = len(raw) > 150000
+    text = raw[:150000].decode("utf-8", errors="replace")
+    return {"ok": True, "path": clean, "binary": False, "size": len(raw), "truncated": truncated, "content": text}
+
+
 def git_stash_push(target_dir: str | Path, message: str = "", *, include_untracked: bool = True) -> dict:
     root, err = _resolve_git_root(target_dir)
     if root is None:
@@ -212,10 +620,11 @@ def git_stash_show(target_dir: str | Path, ref: str) -> dict:
         return {"ok": False, "error": err}
     if not _STASH_RE.match(str(ref or "").strip()):
         return {"ok": False, "error": f"Invalid stash ref: {ref}"}
-    rc, out, stderr = _run_git(root, ["stash", "show", "-p", "--stat", ref])
+    rc, out, stderr = _run_git(root, ["-c", "core.quotepath=false", "stash", "show", "-p", "--stat", ref])
     if rc != 0:
         return {"ok": False, "error": (stderr or "git stash show failed").strip()}
-    return {"ok": True, "ref": ref, "diff": out[:200000]}
+    clipped = out[:200000]
+    return {"ok": True, "ref": ref, "diff": clipped, "file_diffs": _parse_unified_diff_files(clipped)}
 
 
 def git_stash_action(target_dir: str | Path, ref: str, action: str) -> dict:
@@ -245,16 +654,61 @@ def git_branch_create(target_dir: str | Path, name: str, *, checkout: bool = Tru
     return {"ok": True, "branch": bname, "output": (out or stderr).strip()}
 
 
-def git_branch_switch(target_dir: str | Path, name: str) -> dict:
+def _parse_overwrite_files(stderr_text: str) -> list[str]:
+    files: list[str] = []
+    capture = False
+    for raw in str(stderr_text or "").splitlines():
+        ln = raw.strip()
+        if "would be overwritten by" in ln:
+            capture = True
+            continue
+        if capture:
+            if not ln or ln.startswith(("Please ", "Aborting", "error:", "hint:")):
+                if files:
+                    break
+                continue
+            files.append(ln)
+    return files
+
+
+def git_branch_switch(target_dir: str | Path, name: str, *, auto_stash: bool = False) -> dict:
     root, err = _resolve_git_root(target_dir)
     if root is None:
         return {"ok": False, "error": err}
     bname = str(name or "").strip()
     if not _BRANCH_RE.match(bname):
         return {"ok": False, "error": f"Invalid branch name: {bname}"}
+    stashed = False
+    if auto_stash:
+        rc_s, out_s, err_s = _run_git(root, ["stash", "push", "-u", "-m", f"auto-stash before switching to {bname}"])
+        if rc_s != 0:
+            return {"ok": False, "error": (err_s or out_s or "Auto-stash failed").strip()}
+        stashed = "No local changes to save" not in (out_s + err_s)
     rc, out, stderr = _run_git(root, ["checkout", bname])
     if rc != 0:
-        return {"ok": False, "error": (stderr or out or "Failed to switch branch").strip()}
+        detail = (stderr or out or "Failed to switch branch").strip()
+        if ("would be overwritten by checkout" in detail) or ("Please commit your changes or stash them" in detail):
+            return {
+                "ok": False,
+                "code": "DIRTY_OVERWRITE",
+                "conflict_files": _parse_overwrite_files(detail),
+                "error": detail,
+            }
+        return {"ok": False, "error": detail}
+    return {"ok": True, "branch": bname, "auto_stashed": stashed, "output": (out or stderr).strip()}
+
+
+def git_branch_merge(target_dir: str | Path, name: str) -> dict:
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    bname = str(name or "").strip()
+    if not _BRANCH_RE.match(bname):
+        return {"ok": False, "error": f"Invalid branch name: {bname}"}
+    rc, out, stderr = _run_git(root, ["merge", "--no-edit", bname], timeout=30)
+    if rc != 0:
+        _run_git(root, ["merge", "--abort"])
+        return {"ok": False, "error": (stderr or out or "git merge failed (aborted cleanly)").strip()}
     return {"ok": True, "branch": bname, "output": (out or stderr).strip()}
 
 
@@ -284,10 +738,28 @@ def git_commit_diff(target_dir: str | Path, commit_hash: str) -> dict:
     h = str(commit_hash or "").strip()
     if not _HASH_RE.match(h):
         return {"ok": False, "error": f"Invalid commit hash: {h}"}
-    rc, out, stderr = _run_git(root, ["show", "--stat", "--patch", h])
+    rc, out, stderr = _run_git(root, ["-c", "core.quotepath=false", "show", "--stat", "--patch", h])
     if rc != 0:
         return {"ok": False, "error": (stderr or "git show failed").strip()}
-    return {"ok": True, "hash": h, "diff": out[:200000]}
+    clipped = out[:200000]
+    return {"ok": True, "hash": h, "diff": clipped, "file_diffs": _parse_unified_diff_files(clipped)}
+
+
+def _discard_one(root: Path, rel_path: str) -> tuple[dict | None, str]:
+    rel, abs_p, perr = _safe_rel_path(root, rel_path)
+    if abs_p is None:
+        return None, perr
+    backup_rel = _backup_discard_file(root, rel, abs_p)
+    rc_head, _, _ = _run_git(root, ["cat-file", "-e", f"HEAD:{rel}"])
+    if rc_head == 0:
+        rc, out, stderr = _run_git(root, ["checkout", "HEAD", "--", rel])
+        if rc != 0:
+            return None, (stderr or out or "git checkout HEAD failed").strip()
+    else:
+        _run_git(root, ["rm", "--cached", "--ignore-unmatch", "--", rel])
+        if abs_p.is_file():
+            abs_p.unlink()
+    return {"path": rel, "backup_rel": backup_rel}, ""
 
 
 def git_discard_file(target_dir: str | Path, rel_path: str) -> dict:
@@ -295,34 +767,30 @@ def git_discard_file(target_dir: str | Path, rel_path: str) -> dict:
     root, err = _resolve_git_root(target_dir)
     if root is None:
         return {"ok": False, "error": err}
-    rel = str(rel_path or "").replace("\\", "/").lstrip("/")
-    if not rel or ".." in Path(rel).parts:
-        return {"ok": False, "error": "Invalid relative file path"}
-    abs_p = (root / rel).resolve()
-    try:
-        abs_p.relative_to(root)
-    except ValueError:
-        return {"ok": False, "error": "Path escapes repository root"}
+    res, derr = _discard_one(root, rel_path)
+    if res is None:
+        return {"ok": False, "error": derr}
+    return {"ok": True, **res}
 
-    backup_rel = ""
-    if abs_p.is_file():
-        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        bdir = root / ".azu-backups" / "git_discard" / stamp
-        bpath = bdir / rel
-        bpath.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(abs_p, bpath)
-        backup_rel = bpath.relative_to(root).as_posix()
 
-    rc_head, _, _ = _run_git(root, ["cat-file", "-e", f"HEAD:{rel}"])
-    if rc_head == 0:
-        rc, out, stderr = _run_git(root, ["checkout", "HEAD", "--", rel])
-        if rc != 0:
-            return {"ok": False, "error": (stderr or out or "git checkout HEAD failed").strip()}
-    else:
-        _run_git(root, ["rm", "--cached", "--ignore-unmatch", "--", rel])
-        if abs_p.is_file():
-            abs_p.unlink()
-    return {"ok": True, "path": rel, "backup_rel": backup_rel}
+def git_discard_paths(target_dir: str | Path, paths: list[str]) -> dict:
+    """Safely discard uncommitted changes across multiple files (e.g. a folder) with backups."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    clean_list = [str(p or "").strip() for p in (paths or []) if str(p or "").strip()]
+    if not clean_list:
+        return {"ok": False, "error": "No file paths provided."}
+    done: list[str] = []
+    backups: list[str] = []
+    for rel_p in clean_list:
+        res, derr = _discard_one(root, rel_p)
+        if res is None:
+            return {"ok": False, "error": f"{rel_p}: {derr}", "paths": done, "backups": backups}
+        done.append(res["path"])
+        if res["backup_rel"]:
+            backups.append(res["backup_rel"])
+    return {"ok": True, "count": len(done), "paths": done, "backups": backups}
 
 
 def git_undo_last_commit(target_dir: str | Path) -> dict:
@@ -358,26 +826,46 @@ def git_revert_commit(target_dir: str | Path, commit_hash: str) -> dict:
     return {"ok": True, "hash": h, "output": (out or stderr).strip()}
 
 
-def git_ignore_and_untrack(target_dir: str | Path, rel_path: str) -> dict:
-    """Append rel_path to .gitignore and untrack via git rm --cached without deleting local file."""
+def git_ignore_and_untrack(
+    target_dir: str | Path,
+    rel_path: str,
+    *,
+    is_dir: bool = False,
+    untrack: bool = True,
+) -> dict:
+    """Append file or folder rule to .gitignore and optionally untrack via git rm --cached."""
     root, err = _resolve_git_root(target_dir)
     if root is None:
         return {"ok": False, "error": err}
-    rel = str(rel_path or "").replace("\\", "/").lstrip("/")
-    if not rel or ".." in Path(rel).parts:
-        return {"ok": False, "error": "Invalid relative path"}
+    rel, full_p, perr = _safe_rel_path(root, rel_path)
+    if full_p is None:
+        return {"ok": False, "error": perr}
+    target_is_dir = bool(is_dir or full_p.is_dir())
+    rule = rel.rstrip("/") + "/" if target_is_dir else rel
     gi = root / ".gitignore"
     existing = gi.read_text(encoding="utf-8", errors="ignore") if gi.is_file() else ""
     lines = [ln.strip() for ln in existing.splitlines()]
     added = False
-    if rel not in lines:
+    if rule not in lines:
         sep = "" if (not existing or existing.endswith("\n")) else "\n"
-        tool_runtime.atomic_write_text(gi, existing + sep + rel + "\n")
+        tool_runtime.atomic_write_text(gi, existing + sep + rule + "\n")
         added = True
-    rc, out, stderr = _run_git(root, ["rm", "--cached", "--ignore-unmatch", "--", rel])
-    if rc != 0:
-        return {"ok": False, "error": (stderr or out or "git rm --cached failed").strip()}
-    return {"ok": True, "path": rel, "added_to_gitignore": added, "output": (out or stderr).strip()}
+    out_msg = ""
+    if untrack:
+        rm_args = ["rm", "-r", "--cached", "--ignore-unmatch", "--", rel] if target_is_dir else ["rm", "--cached", "--ignore-unmatch", "--", rel]
+        rc, out, stderr = _run_git(root, rm_args)
+        if rc != 0:
+            return {"ok": False, "error": (stderr or out or "git rm --cached failed").strip()}
+        out_msg = (out or stderr).strip()
+    return {
+        "ok": True,
+        "path": rel,
+        "rule": rule,
+        "is_dir": target_is_dir,
+        "added_to_gitignore": added,
+        "untracked": bool(untrack),
+        "output": out_msg,
+    }
 
 
 def git_tag_create(target_dir: str | Path, name: str, message: str = "") -> dict:
@@ -424,13 +912,14 @@ def git_tag_delete(target_dir: str | Path, name: str) -> dict:
     return {"ok": True, "tag": tname, "output": (out or stderr).strip()}
 
 
-def _run_gh(root: Path, args: list[str], *, timeout: int = 30) -> tuple[int, str, str]:
+def _run_gh(root: Path, args: list[str], *, timeout: int = 30, stdin_text: str | None = None) -> tuple[int, str, str]:
     if not shutil.which("gh"):
         return 1, "", "GitHub CLI (gh) is not installed on PATH."
     try:
         proc = subprocess.run(
             ["gh", *args],
             cwd=str(root),
+            input=stdin_text,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -438,9 +927,145 @@ def _run_gh(root: Path, args: list[str], *, timeout: int = 30) -> tuple[int, str
             timeout=timeout,
             check=False,
         )
-        return proc.returncode, proc.stdout or "", proc.stderr or ""
+        out_s, err_s = proc.stdout or "", proc.stderr or ""
+        if not _is_background_probe("gh", args):
+            _record_cmd(root, "gh", args, proc.returncode, out_s, err_s, source="ui")
+        return proc.returncode, out_s, err_s
     except (OSError, subprocess.SubprocessError) as exc:
         return 1, "", str(exc)
+
+
+def _parse_gh_accounts(auth_output: str) -> tuple[str, list[dict]]:
+    active_user = ""
+    accounts: list[dict] = []
+    cur: dict | None = None
+    for raw in str(auth_output or "").splitlines():
+        ln = raw.strip()
+        m = re.search(r"Logged in to\s+\S+\s+account\s+([A-Za-z0-9-]+)", ln)
+        if m:
+            cur = {"user": m.group(1), "active": False}
+            accounts.append(cur)
+            continue
+        if cur is not None and "Active account:" in ln:
+            is_act = "true" in ln.lower()
+            cur["active"] = is_act
+            if is_act:
+                active_user = cur["user"]
+    if not active_user and accounts:
+        active_user = accounts[0]["user"]
+        accounts[0]["active"] = True
+    return active_user, accounts
+
+
+def _gh_json_list(root: Path, args: list[str], *, timeout: int = 20) -> list[dict]:
+    rc, out, _ = _run_gh(root, args, timeout=timeout)
+    if rc != 0 or not out.strip():
+        return []
+    try:
+        parsed = json.loads(out)
+        return parsed if isinstance(parsed, list) else []
+    except json.JSONDecodeError:
+        return []
+
+
+def gh_overview(target_dir: str | Path) -> dict:
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    if not shutil.which("gh"):
+        return {"ok": True, "gh_available": False, "authenticated": False, "active_user": "", "accounts": [], "prs": [], "runs": [], "releases": [], "secrets": []}
+    rc_a, out_a, err_a = _run_gh(root, ["auth", "status"], timeout=15)
+    auth_text = (out_a + "\n" + err_a).strip()
+    active_user, accounts = _parse_gh_accounts(auth_text)
+    authenticated = rc_a == 0 or bool(accounts)
+    if not authenticated:
+        return {"ok": True, "gh_available": True, "authenticated": False, "active_user": "", "accounts": [], "auth_note": auth_text, "prs": [], "runs": [], "releases": [], "secrets": []}
+    queries = {
+        "prs": ["pr", "list", "--limit", "15", "--json", "number,title,headRefName,baseRefName,isDraft,url"],
+        "runs": ["run", "list", "--limit", "12", "--json", "databaseId,name,displayTitle,status,conclusion,headBranch,createdAt,url"],
+        "releases": ["release", "list", "--limit", "10", "--json", "tagName,name,isDraft,publishedAt"],
+        "secrets": ["secret", "list", "--json", "name,updatedAt"],
+    }
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futs = {k: pool.submit(_gh_json_list, root, args) for k, args in queries.items()}
+        prs = futs["prs"].result()
+        runs = futs["runs"].result()
+        releases = futs["releases"].result()
+        secrets = futs["secrets"].result()
+    return {
+        "ok": True,
+        "gh_available": True,
+        "authenticated": True,
+        "active_user": active_user,
+        "accounts": accounts,
+        "prs": prs,
+        "runs": runs,
+        "releases": releases,
+        "secrets": secrets,
+    }
+
+
+def gh_auth_switch(target_dir: str | Path, user: str) -> dict:
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    uname = str(user or "").strip()
+    if not re.match(r"^[A-Za-z0-9-]{1,64}$", uname):
+        return {"ok": False, "error": f"Invalid GitHub username: {user}"}
+    rc, out, stderr = _run_gh(root, ["auth", "switch", "--user", uname], timeout=20)
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or "gh auth switch failed").strip()}
+    return {"ok": True, "user": uname, "output": (out or stderr).strip()}
+
+
+def gh_pr_create(target_dir: str | Path, title: str, body: str = "", base: str = "", *, draft: bool = False) -> dict:
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    ttl = str(title or "").strip()
+    if not ttl:
+        return {"ok": False, "error": "PR title is required"}
+    cmd = ["pr", "create", "--title", ttl, "--body", str(body or "").strip()]
+    b = str(base or "").strip()
+    if b:
+        if not _BRANCH_RE.match(b):
+            return {"ok": False, "error": f"Invalid base branch: {base}"}
+        cmd.extend(["--base", b])
+    if draft:
+        cmd.append("--draft")
+    rc, out, stderr = _run_gh(root, cmd, timeout=30)
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or "gh pr create failed").strip()}
+    return {"ok": True, "url": out.strip(), "output": (out or stderr).strip()}
+
+
+def gh_pr_merge(target_dir: str | Path, number: str | int, method: str = "merge") -> dict:
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    num = str(number or "").strip()
+    if not num.isdigit():
+        return {"ok": False, "error": "Invalid PR number"}
+    flag = {"merge": "--merge", "squash": "--squash", "rebase": "--rebase"}.get(str(method or "merge").lower(), "--merge")
+    rc, out, stderr = _run_gh(root, ["pr", "merge", num, flag], timeout=30)
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or "gh pr merge failed").strip()}
+    return {"ok": True, "number": int(num), "output": (out or stderr).strip()}
+
+
+def gh_secret_set(target_dir: str | Path, name: str, value: str) -> dict:
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    sname = str(name or "").strip()
+    if not re.match(r"^[A-Z_][A-Z0-9_]{0,127}$", sname):
+        return {"ok": False, "error": "Invalid secret name (use UPPER_SNAKE_CASE)"}
+    if not str(value or ""):
+        return {"ok": False, "error": "Secret value cannot be empty"}
+    rc, out, stderr = _run_gh(root, ["secret", "set", sname], timeout=25, stdin_text=str(value))
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or "gh secret set failed").strip()}
+    return {"ok": True, "name": sname}
 
 
 def gh_rerun_failed_run(target_dir: str | Path, run_id: str, *, failed_only: bool = True) -> dict:
@@ -491,26 +1116,196 @@ def gh_create_draft_release(
     return {"ok": True, "tag": clean_tag, "url": out.strip(), "files": attached}
 
 
+def git_init_repo(
+    target_dir: str | Path,
+    *,
+    default_branch: str = "main",
+    remote_url: str = "",
+    initial_commit: bool = False,
+    commit_message: str = "Initial commit",
+) -> dict:
+    """Initialize a new Git repository in an existing non-Git folder."""
+    raw = str(target_dir or "").strip()
+    root = Path(raw).expanduser().resolve() if raw else REPO_ROOT
+    if not root.is_dir():
+        return {"ok": False, "error": f"Folder not found: {root}"}
+    if (root / ".git").exists():
+        return {"ok": False, "error": f"Already a Git repository: {root}"}
+    branch = str(default_branch or "main").strip()
+    if not _BRANCH_RE.match(branch) or ".." in branch or branch.endswith(".lock"):
+        return {"ok": False, "error": f"Invalid initial branch name: {branch}"}
+    clean_remote = str(remote_url or "").strip()
+    if clean_remote and (
+        any(ch.isspace() for ch in clean_remote)
+        or not clean_remote.startswith(("https://", "http://", "git@", "ssh://"))
+    ):
+        return {"ok": False, "error": "Invalid remote URL (must start with https://, http://, git@, or ssh://)"}
+    rc, out, stderr = _run_git(root, ["init", "-b", branch])
+    if rc != 0:
+        rc2, out2, stderr2 = _run_git(root, ["init"])
+        if rc2 != 0:
+            return {"ok": False, "error": (stderr2 or out2 or stderr or "git init failed").strip()}
+        _run_git(root, ["symbolic-ref", "HEAD", f"refs/heads/{branch}"])
+        out = out2 or out
+    logs = [(out or stderr).strip()]
+    if clean_remote:
+        rc_r, out_r, err_r = _run_git(root, ["remote", "add", "origin", clean_remote])
+        if rc_r != 0:
+            return {"ok": False, "error": (err_r or out_r or "git remote add origin failed").strip()}
+        logs.append(f"origin -> {clean_remote}")
+    committed = False
+    if initial_commit:
+        msg = str(commit_message or "Initial commit").strip() or "Initial commit"
+        _run_git(root, ["add", "-A"])
+        _, st_out, _ = _run_git(root, ["status", "--porcelain"])
+        c_args = ["commit", "-m", msg] if st_out.strip() else ["commit", "--allow-empty", "-m", msg]
+        rc_c, out_c, err_c = _run_git(root, c_args)
+        if rc_c != 0:
+            return {
+                "ok": True,
+                "target_dir": str(root),
+                "branch": branch,
+                "remote_url": clean_remote,
+                "initial_commit": False,
+                "warning": (err_c or out_c or "Initial commit skipped (check git user.name/user.email)").strip(),
+                "output": " | ".join(x for x in logs if x),
+            }
+        committed = True
+        logs.append(f"Initial commit: {msg}")
+    return {
+        "ok": True,
+        "target_dir": str(root),
+        "branch": branch,
+        "remote_url": clean_remote,
+        "initial_commit": committed,
+        "output": " | ".join(x for x in logs if x),
+    }
+
+
+def git_term_log(since_seq: int = 0) -> dict:
+    with _CMD_LOCK:
+        items = [e for e in _CMD_LOG if e["seq"] > int(since_seq or 0)]
+        last_seq = _CMD_SEQ
+    return {"ok": True, "entries": items, "last_seq": last_seq}
+
+
+def git_term_clear() -> dict:
+    with _CMD_LOCK:
+        _CMD_LOG.clear()
+        last_seq = _CMD_SEQ
+    return {"ok": True, "last_seq": last_seq}
+
+
+def git_term_exec(target_dir: str | Path, command: str) -> dict:
+    raw_dir = str(target_dir or "").strip()
+    root = Path(raw_dir).expanduser().resolve() if raw_dir else REPO_ROOT
+    if not root.is_dir():
+        return {"ok": False, "error": f"Folder not found: {root}"}
+    raw_cmd = str(command or "").strip()
+    if not raw_cmd:
+        return {"ok": False, "error": "Command cannot be empty"}
+    try:
+        tokens = shlex.split(raw_cmd, posix=(os.name != "nt"))
+    except ValueError as exc:
+        return {"ok": False, "error": f"Command parse error: {exc}"}
+    if not tokens:
+        return {"ok": False, "error": "Command cannot be empty"}
+    exe = tokens[0].lower()
+    if exe.endswith(".exe"):
+        exe = exe[:-4]
+    args = tokens[1:]
+    if exe not in ("git", "gh", "winget"):
+        return {"ok": False, "error": "Only git, gh, and winget (GitHub.cli install) commands are allowed in Git Workbench terminal."}
+    if exe == "winget":
+        low = " ".join(args).lower()
+        if "install" not in low or "github.cli" not in low:
+            return {"ok": False, "error": "winget is restricted to installing GitHub.cli (e.g. winget install --id GitHub.cli -e)."}
+    if not shutil.which(exe):
+        entry = _record_cmd(root, exe, args, 127, "", f"{exe} is not installed or not on PATH.", source="term")
+        return {"ok": True, "rc": 127, "entry": entry}
+    try:
+        proc = subprocess.run(
+            [exe, *args],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=90 if exe == "winget" else 30,
+            check=False,
+        )
+        entry = _record_cmd(root, exe, args, proc.returncode, proc.stdout or "", proc.stderr or "", source="term")
+        return {"ok": True, "rc": proc.returncode, "entry": entry}
+    except (OSError, subprocess.SubprocessError) as exc:
+        entry = _record_cmd(root, exe, args, 1, "", str(exc), source="term")
+        return {"ok": True, "rc": 1, "entry": entry}
+
+
+def gh_launch_web_login(target_dir: str | Path) -> dict:
+    raw_dir = str(target_dir or "").strip()
+    root = Path(raw_dir).expanduser().resolve() if raw_dir else REPO_ROOT
+    if not root.is_dir():
+        root = REPO_ROOT
+    if not shutil.which("gh"):
+        return {"ok": False, "error": "GitHub CLI (gh) is not installed yet."}
+    login_cmd = "gh auth login --web -h github.com -p https"
+    if sys.platform.startswith("win"):
+        try:
+            subprocess.Popen(
+                ["cmd", "/c", "start", "GitHub CLI Login", "cmd", "/k", login_cmd],
+                cwd=str(root),
+            )
+            _record_cmd(root, "gh", ["auth", "login", "--web", "-h", "github.com", "-p", "https"], 0, "Launched interactive login console window.", "", source="ui")
+            return {"ok": True, "launched": True, "command": login_cmd}
+        except OSError as exc:
+            return {"ok": False, "error": str(exc)}
+    return {"ok": True, "launched": False, "command": login_cmd}
+
+
 def handle_git_workbench_post(handler, req_path: str, data: dict, *, default_root: Path | None = None) -> bool:
     tgt = str(data.get("target_dir") or (default_root or REPO_ROOT)).strip()
     routes = {
         "/api/git-wb/inspect": lambda: inspect_git_workbench(tgt),
+        "/api/git-wb/init-repo": lambda: git_init_repo(
+            tgt,
+            default_branch=str(data.get("default_branch") or "main"),
+            remote_url=str(data.get("remote_url") or ""),
+            initial_commit=bool(data.get("initial_commit", False)),
+            commit_message=str(data.get("commit_message") or "Initial commit"),
+        ),
         "/api/git-wb/stash-push": lambda: git_stash_push(tgt, str(data.get("message") or ""), include_untracked=bool(data.get("include_untracked", True))),
         "/api/git-wb/stash-show": lambda: git_stash_show(tgt, str(data.get("ref") or "")),
         "/api/git-wb/stash-action": lambda: git_stash_action(tgt, str(data.get("ref") or ""), str(data.get("action") or "")),
         "/api/git-wb/branch-create": lambda: git_branch_create(tgt, str(data.get("name") or ""), checkout=bool(data.get("checkout", True))),
-        "/api/git-wb/branch-switch": lambda: git_branch_switch(tgt, str(data.get("name") or "")),
+        "/api/git-wb/branch-switch": lambda: git_branch_switch(tgt, str(data.get("name") or ""), auto_stash=bool(data.get("auto_stash", False))),
+        "/api/git-wb/branch-merge": lambda: git_branch_merge(tgt, str(data.get("name") or "")),
         "/api/git-wb/branch-clean-merged": lambda: git_branch_delete_merged(tgt, data.get("names")),
+        "/api/git-wb/file-diff": lambda: git_working_file_diff(tgt, str(data.get("path") or "")),
+        "/api/git-wb/apply-file-text": lambda: git_apply_file_text(tgt, str(data.get("path") or ""), str(data.get("content") if data.get("content") is not None else "")),
+        "/api/git-wb/stage": lambda: git_stage_files(tgt, data.get("paths") if isinstance(data.get("paths"), list) else ([str(data.get("path"))] if data.get("path") else None), unstage=bool(data.get("unstage", False)), stage_all=bool(data.get("stage_all", False))),
+        "/api/git-wb/commit": lambda: git_commit(tgt, str(data.get("message") or ""), stage_all=bool(data.get("stage_all", False)), amend=bool(data.get("amend", False))),
+        "/api/git-wb/push": lambda: git_push(tgt, str(data.get("remote") or "origin")),
+        "/api/git-wb/repo-tree": lambda: git_list_repo_tree(tgt),
+        "/api/git-wb/file-preview": lambda: git_read_file_preview(tgt, str(data.get("path") or "")),
         "/api/git-wb/commit-diff": lambda: git_commit_diff(tgt, str(data.get("hash") or "")),
-        "/api/git-wb/discard-file": lambda: git_discard_file(tgt, str(data.get("path") or "")),
+        "/api/git-wb/discard-file": lambda: git_discard_paths(tgt, data.get("paths")) if isinstance(data.get("paths"), list) else git_discard_file(tgt, str(data.get("path") or "")),
         "/api/git-wb/undo-last-commit": lambda: git_undo_last_commit(tgt),
         "/api/git-wb/revert-commit": lambda: git_revert_commit(tgt, str(data.get("hash") or "")),
-        "/api/git-wb/ignore-untrack": lambda: git_ignore_and_untrack(tgt, str(data.get("path") or "")),
+        "/api/git-wb/ignore-untrack": lambda: git_ignore_and_untrack(tgt, str(data.get("path") or ""), is_dir=bool(data.get("is_dir", False)), untrack=bool(data.get("untrack", True))),
         "/api/git-wb/tag-create": lambda: git_tag_create(tgt, str(data.get("name") or ""), str(data.get("message") or "")),
         "/api/git-wb/tag-push": lambda: git_tag_push(tgt, str(data.get("name") or ""), str(data.get("remote") or "origin")),
         "/api/git-wb/tag-delete": lambda: git_tag_delete(tgt, str(data.get("name") or "")),
+        "/api/git-wb/gh-overview": lambda: gh_overview(tgt),
+        "/api/git-wb/gh-auth-switch": lambda: gh_auth_switch(tgt, str(data.get("user") or "")),
+        "/api/git-wb/gh-pr-create": lambda: gh_pr_create(tgt, str(data.get("title") or ""), str(data.get("body") or ""), str(data.get("base") or ""), draft=bool(data.get("draft", False))),
+        "/api/git-wb/gh-pr-merge": lambda: gh_pr_merge(tgt, data.get("number") or "", str(data.get("method") or "merge")),
+        "/api/git-wb/gh-secret-set": lambda: gh_secret_set(tgt, str(data.get("name") or ""), str(data.get("value") or "")),
         "/api/git-wb/gh-rerun": lambda: gh_rerun_failed_run(tgt, str(data.get("run_id") or ""), failed_only=bool(data.get("failed_only", True))),
         "/api/git-wb/gh-draft-release": lambda: gh_create_draft_release(tgt, str(data.get("tag") or ""), str(data.get("title") or ""), str(data.get("notes") or ""), files=data.get("files") if isinstance(data.get("files"), list) else None),
+        "/api/git-wb/gh-launch-login": lambda: gh_launch_web_login(tgt),
+        "/api/git-wb/term-log": lambda: git_term_log(int(data.get("since_seq") or 0)),
+        "/api/git-wb/term-clear": lambda: git_term_clear(),
+        "/api/git-wb/term-exec": lambda: git_term_exec(tgt, str(data.get("command") or "")),
     }
     fn = routes.get(req_path)
     if fn is None:
@@ -545,7 +1340,7 @@ def main(argv=None) -> int:
             f"branches={(rep.get('summary') or {}).get('branch_count', 0)} "
             f"merged_cleanable={(rep.get('summary') or {}).get('merged_cleanable', 0)}"
         ),
-        has_failure=lambda rep: not rep.get("ok"),
+        has_failure=lambda rep: (not rep.get("ok")) or (rep.get("is_git_repo") is False),
         create_handler_fn=create_handler,
         check_help="Inspect Git repository status and exit non-zero if invalid",
     )

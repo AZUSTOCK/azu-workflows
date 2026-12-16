@@ -729,10 +729,9 @@
   $('btnClearSel').addEventListener('click', () => { selectedIds.clear(); renderCatalogGrid(); updateSelBar(); });
   $('btnCloseSnip').addEventListener('click', () => $('snippetDialog').close());
   if (window.azuBindExpandToggle) {
-    window.azuBindExpandToggle({ btn: 'btnExpandResult', target: 'applyResultLog', labelExpand: 'Expand Full', labelCollapse: 'Collapse Height' });
+    window.azuBindExpandToggle({ btn: 'btnExpandResult', target: 'applyResultLog' });
     window.azuBindExpandToggle({
       btn: 'btnExpandSnip', target: 'snipCode',
-      labelExpand: 'Expand Full', labelCollapse: 'Collapse Height',
       onChange: (exp) => { const d = $('snippetDialog'); if (d) d.classList.toggle('wide', exp); },
     });
   }

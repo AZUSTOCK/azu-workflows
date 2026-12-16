@@ -148,6 +148,35 @@ function updateLivePreview(scrollSync = false) {
   const hidPill = document.getElementById('dp-hidden-pill');
   if (hidPill) hidPill.style.display = isHiddenDraft ? 'inline-block' : 'none';
   if (typeof syncMetaStripSummary === 'function') syncMetaStripSummary(tag, color, dispVer, isHiddenDraft, extraMap);
+  const _setDcLimPill = (pillId, valId, count, limit) => {
+    const pill = document.getElementById(pillId);
+    const val = document.getElementById(valId);
+    if (!pill || !val) return;
+    val.textContent = `${count} / ${limit}`;
+    pill.classList.remove('ok', 'warn', 'err');
+    if (count > limit) pill.classList.add('err');
+    else if (count >= Math.floor(limit * 0.85)) pill.classList.add('warn');
+    else pill.classList.add('ok');
+  };
+  const _syncDcMeters = (meta) => {
+    const descLim = (meta && meta.description_limit) || 4000;
+    const totalLim = (meta && meta.total_limit) || 6000;
+    const fieldsLim = (meta && meta.max_fields) || 25;
+    const descCnt = (meta && typeof meta.description_units === 'number') ? meta.description_units : md.length;
+    const totalCnt = (meta && typeof meta.total_units === 'number') ? meta.total_units : (md.length + (formattedSummary || '').length);
+    const fieldCnt = (meta && typeof meta.field_count === 'number') ? meta.field_count : 0;
+    _setDcLimPill('dcLimTotalPill', 'dcLimTotal', totalCnt, totalLim);
+    _setDcLimPill('dcLimDescPill', 'dcLimDesc', descCnt, descLim);
+    _setDcLimPill('dcLimFieldsPill', 'dcLimFields', fieldCnt, fieldsLim);
+    const edVal = document.getElementById('ed-char-meter-val');
+    if (edVal) {
+      const rem = descLim - descCnt;
+      edVal.textContent = rem >= 0 ? `${descCnt} / ${descLim}（剩餘 ${rem} 字）` : `${descCnt} / ${descLim}（超出 ${Math.abs(rem)} 字）`;
+      edVal.classList.remove('ok', 'warn', 'err');
+      edVal.classList.add(descCnt > descLim ? 'err' : (descCnt >= Math.floor(descLim * 0.85) ? 'warn' : 'ok'));
+    }
+  };
+  _syncDcMeters(null);
   const dcEl = document.getElementById('discord-preview');
   if (dcEl) dcEl.style.opacity = isHiddenDraft ? '0.68' : '1';
   const renderLocalFallback = () => {
@@ -204,6 +233,9 @@ function updateLivePreview(scrollSync = false) {
         label: false,
         silent: true,
       });
+      if (data && data.meta) {
+        _syncDcMeters(data.meta);
+      }
       if (data && data.payload) {
         window.azuRenderDiscordEmbed(dcEl, data.payload);
       }
@@ -399,7 +431,7 @@ function renderLists() {
       html += `
       <details class="archive-section"${activeIsArchived ? ' open' : ''}>
         <summary>
-          <span>封存區 (${esc(archName)})</span>
+          <span style="display:inline-flex;align-items:center;gap:6px;"><span class="series-chev" aria-hidden="true"></span><span>封存區 (${esc(archName)})</span></span>
           <span class="pill muted">${archivedLogs.length}</span>
         </summary>
         ${archivedGroups.map((g, idx) => renderGroup(g, true, idx)).join('')}

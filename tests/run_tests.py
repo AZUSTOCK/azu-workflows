@@ -306,12 +306,20 @@ class _WorkerResult(unittest.TestResult):
         self.err_items.append((test.id(), tb))
 
 
-def _run_module_worker(mod_name: str, tests_dir: str, root_dir: str) -> dict:
-    """Execute a single test module in an isolated worker process and return structured stats."""
-    if root_dir not in sys.path:
-        sys.path.insert(0, root_dir)
+_CHUNK_THRESHOLD = 6
+_CHUNK_SIZE = 5
+
+
+def _run_module_worker(mod_name: str, tests_dir: str, root_dir: str, test_ids: list[str] | None = None) -> dict:
+    """Execute a test module (or test-ID chunk) in an isolated worker process."""
+    for p in (tests_dir, root_dir):
+        if p not in sys.path:
+            sys.path.insert(0, p)
     loader = unittest.TestLoader()
-    suite = loader.discover(start_dir=tests_dir, pattern=f"{mod_name}.py")
+    if test_ids:
+        suite = loader.loadTestsFromNames(test_ids)
+    else:
+        suite = loader.discover(start_dir=tests_dir, pattern=f"{mod_name}.py")
     res = _WorkerResult()
     buf = io.StringIO()
     t0 = time.perf_counter()
@@ -334,63 +342,107 @@ def _run_module_worker(mod_name: str, tests_dir: str, root_dir: str) -> dict:
         "events": res.events,
         "failures": res.fail_items,
         "errors": res.err_items,
-        "captured": buf.getvalue(),
     }
 
 
-def _resolve_jobs(requested: int, module_count: int) -> int:
-    if module_count <= 1:
+def _build_work_chunks(suite: unittest.TestSuite) -> list[tuple[str, list[str] | None]]:
+    """Split large test modules into balanced test-ID chunks while keeping setUpClass classes intact."""
+    mod_cases: dict[str, list[unittest.TestCase]] = {}
+    for tc in _iter_test_cases(suite):
+        m = tc.__class__.__module__.split(".")[-1]
+        mod_cases.setdefault(m, []).append(tc)
+
+    ordered_mods = sorted(mod_cases.keys(), key=lambda m: (-len(mod_cases[m]), m))
+    chunks: list[tuple[str, list[str] | None]] = []
+    for mod in ordered_mods:
+        cases = mod_cases[mod]
+        if len(cases) <= _CHUNK_THRESHOLD:
+            chunks.append((mod, None))
+            continue
+        # Keep classes with custom setUpClass/tearDownClass together so fixtures run once.
+        base_setup = getattr(unittest.TestCase.setUpClass, "__func__", unittest.TestCase.setUpClass)
+        base_teardown = getattr(unittest.TestCase.tearDownClass, "__func__", unittest.TestCase.tearDownClass)
+        has_class_fixture = any(
+            getattr(getattr(tc.__class__, "setUpClass", None), "__func__", None) is not base_setup
+            or getattr(getattr(tc.__class__, "tearDownClass", None), "__func__", None) is not base_teardown
+            for tc in cases
+        )
+        if has_class_fixture:
+            chunks.append((mod, None))
+            continue
+        ids = [tc.id() for tc in cases]
+        for i in range(0, len(ids), _CHUNK_SIZE):
+            chunks.append((mod, ids[i : i + _CHUNK_SIZE]))
+    return chunks
+
+
+def _resolve_jobs(requested: int, work_count: int) -> int:
+    if work_count <= 1:
         return 1
     if requested > 0:
-        return min(requested, module_count)
+        return min(requested, work_count)
     env_raw = (os.environ.get("AZU_TEST_JOBS") or "").strip()
     if env_raw.isdigit() and int(env_raw) > 0:
-        return min(int(env_raw), module_count)
+        return min(int(env_raw), work_count)
     cpu = os.cpu_count() or 1
-    return min(module_count, max(1, cpu), 6)
+    return min(work_count, max(1, cpu), 12)
+
+
+def _print_module_events(mod: str, cat_name: str, events: list[tuple[str, str, float, str]], quiet: bool) -> None:
+    if not quiet:
+        print(f"\n{styled(f'-- [{cat_name}] {mod} --', 'cyan', 'bold')}", flush=True)
+    for st, tid, dt, extra in events:
+        if st == "ok" and not quiet:
+            print(f"  {styled('OK  ', 'green', 'bold')} {tid} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
+        elif st == "skip":
+            print(f"  {styled('SKIP', 'yellow', 'bold')} {tid} ({extra})", flush=True)
+        elif st == "fail":
+            print(f"  {styled('FAIL', 'red', 'bold')} {tid} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
+        elif st == "err":
+            print(f"  {styled('ERR ', 'red', 'bold')} {tid} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
 
 
 def _run_parallel_modules(
-    mod_counts: dict[str, int],
+    chunks: list[tuple[str, list[str] | None]],
     tests_dir: str,
     root_dir: str,
     jobs: int,
     quiet: bool,
 ) -> tuple[dict[str, dict], int, int, list[tuple[str, str]]]:
-    ordered_mods = sorted(mod_counts.keys(), key=lambda m: (-mod_counts[m], m))
     module_stats: dict[str, dict] = {}
+    pending_chunks: dict[str, int] = {}
+    buffered_events: dict[str, list[tuple[str, str, float, str]]] = {}
+    for mod, _ in chunks:
+        pending_chunks[mod] = pending_chunks.get(mod, 0) + 1
     failures_and_errors: list[tuple[str, str]] = []
     tests_run = 0
     skipped = 0
     with ProcessPoolExecutor(max_workers=jobs) as pool:
-        futs = {pool.submit(_run_module_worker, m, tests_dir, root_dir): m for m in ordered_mods}
+        futs = {
+            pool.submit(_run_module_worker, mod, tests_dir, root_dir, tids): mod
+            for mod, tids in chunks
+        }
         for fut in as_completed(futs):
             rec = fut.result()
             mod = rec["module"]
-            module_stats[mod] = {
-                "category": rec["category"],
-                "ok": rec["ok"],
-                "skip": rec["skip"],
-                "fail": rec["fail"],
-                "err": rec["err"],
-                "time": rec["time"],
-            }
+            st = module_stats.setdefault(
+                mod,
+                {"category": rec["category"], "ok": 0, "skip": 0, "fail": 0, "err": 0, "time": 0.0},
+            )
+            st["ok"] += rec["ok"]
+            st["skip"] += rec["skip"]
+            st["fail"] += rec["fail"]
+            st["err"] += rec["err"]
+            st["time"] += rec["time"]
             tests_run += rec["tests_run"]
             skipped += rec["skip"]
             failures_and_errors.extend(rec["failures"])
             failures_and_errors.extend(rec["errors"])
-            if not quiet:
-                cat_name = rec["category"]
-                print(f"\n{styled(f'-- [{cat_name}] {mod} --', 'cyan', 'bold')}", flush=True)
-            for st, tid, dt, extra in rec["events"]:
-                if st == "ok" and not quiet:
-                    print(f"  {styled('OK  ', 'green', 'bold')} {tid} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
-                elif st == "skip":
-                    print(f"  {styled('SKIP', 'yellow', 'bold')} {tid} ({extra})", flush=True)
-                elif st == "fail":
-                    print(f"  {styled('FAIL', 'red', 'bold')} {tid} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
-                elif st == "err":
-                    print(f"  {styled('ERR ', 'red', 'bold')} {tid} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
+            buffered_events.setdefault(mod, []).extend(rec["events"])
+            pending_chunks[mod] -= 1
+            if pending_chunks[mod] == 0:
+                evs = sorted(buffered_events.pop(mod, []), key=lambda e: e[1])
+                _print_module_events(mod, st["category"], evs, quiet)
     return module_stats, tests_run, skipped, failures_and_errors
 
 
@@ -455,14 +507,11 @@ def main(argv: list[str] | None = None) -> int:
     cout, styled, BACKEND_TAG = _init_cout(mode, icon_mode)
     cout.stage("AZU-WORKFLOWS UNIT TESTS", f"Engine: {BACKEND_TAG}", icon_key="stage")
 
-    mod_counts: dict[str, int] = {}
-    for tc in _iter_test_cases(suite):
-        m = tc.__class__.__module__.split(".")[-1]
-        mod_counts[m] = mod_counts.get(m, 0) + 1
-    jobs = _resolve_jobs(args.jobs, len(mod_counts))
+    work_chunks = _build_work_chunks(suite)
+    jobs = _resolve_jobs(args.jobs, len(work_chunks))
     total_tests = suite.countTestCases()
     cat_note = f" | Filter: {args.category}" if args.category else ""
-    par_note = f" | Parallel: {jobs} workers" if jobs > 1 else ""
+    par_note = f" | Parallel: {jobs} workers ({len(work_chunks)} chunks)" if jobs > 1 else ""
     cout.info(f"Tests dir: {ROOT / 'tests'} | Discovered {total_tests} test(s){cat_note}{par_note}")
 
     module_stats: dict[str, dict] = {}
@@ -475,7 +524,7 @@ def main(argv: list[str] | None = None) -> int:
         if jobs > 1:
             try:
                 module_stats, tests_run, skipped, fail_err_list = _run_parallel_modules(
-                    mod_counts, str(ROOT / "tests"), str(ROOT), jobs, args.quiet
+                    work_chunks, str(ROOT / "tests"), str(ROOT), jobs, args.quiet
                 )
                 used_parallel = True
             except (OSError, PermissionError):

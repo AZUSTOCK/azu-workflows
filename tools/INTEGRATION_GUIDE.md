@@ -288,3 +288,9 @@ const full = await window.azuFetch('/api/scan', { label: '掃描專案目錄', m
 - **`await window.azuConfirm(message, opts)`**：顯示帶深／淺色主題同步與多語系按鈕的確認視窗，回傳 `Promise<boolean>`（支援 `title`、`confirmLabel`、`cancelLabel`、`danger` 樣式）。
 - **`await window.azuPrompt(message, opts)`**：顯示單行輸入視窗，回傳 `Promise<string | null>`（支援 `title`、`defaultValue`、`placeholder`、`confirmLabel`、`cancelLabel`）。
 - 由於使用原生 `<dialog>` Top-Layer，即使在既有遮罩或全螢幕 Modal 上方開啟，也能保持正確層級與鍵盤焦點（`Enter` 確認、`Esc` 取消）。
+
+
+## UI 排版與互動守則（Wave 49）
+1. **靜態說明不佔版面**：不會隨狀態變動的介紹文字一律移入 `tools/guides/<tool>.md`（或改掛標題/按鈕 `title` tooltip），僅保留即時動態狀態、計數與操作前警示。
+2. **全寬 10px 留白與統一元件**：所有工具採用全寬容器（`max-width: none; width: 100%`）與左右 `10px` 內距，並統一使用 `tools/base_ui.css` 的 `.azu-list` / `.azu-list-group` / `.azu-list-item` / `.azu-icon-btn` / `.azu-stats.is-compact`。
+3. **主從清單支援再次點擊取消選取**：單選清單點擊已選取項目時須清除選取態並回復右側預覽預設提示；`diff_ui.js` 捲動僅操作內部容器，禁止使用會連帶捲動外層頁面的 `scrollIntoView()`。

@@ -54,7 +54,7 @@
           <div class="buttons">
             <button type="button" id="quick-go-crop">前往裁切設定</button>
             <button type="button" id="quick-go-resize">前往縮放設定</button>
-            <button type="button" id="quick-reset-all">重設全部參數</button>
+            <button type="button" id="quick-reset-all" class="azu-btn small danger">重設全部參數</button>
           </div>
           <p class="hint space">點選上方「圖片／裁切／縮放／匯出」可切換設定面板；再次點擊目前分頁可快速收合左側欄。</p>
         </section>
@@ -147,7 +147,7 @@
               <button type="button" data-percent="50">50%</button>
               <button type="button" data-percent="100">100%</button>
               <button type="button" data-percent="200">200%</button>
-              <button type="button" id="reset-resize">還原尺寸</button>
+              <button type="button" id="reset-resize" class="azu-btn small danger">還原尺寸</button>
             </div>
 
             <div class="space">
@@ -219,6 +219,7 @@
         </section>
       </div>
     </aside>
+    <div class="azu-splitter" data-split-key="img-left" data-split-var="--left-w" data-split-min="220" data-split-max="460" data-split-other-min="420" title="拖曳調整欄寬（雙擊重設）"></div>
 
     <!-- Center Interactive Canvas -->
     <main class="center-stage" aria-label="圖片定位工作區">
@@ -270,6 +271,7 @@
         <span class="shortcut-hint">拖拉紅框四邊／四角可調大小 · Shift 等比例 · 方向鍵微調 1/10px · Ctrl+滾輪縮放</span>
       </div>
     </main>
+    <div class="azu-splitter" data-split-key="img-right" data-split-side="right" data-split-var="--right-w" data-split-min="220" data-split-max="460" data-split-other-min="420" title="拖曳調整欄寬（雙擊重設）"></div>
 
     <!-- Right Live Preview Panel -->
     <aside class="side-panel right" id="right-panel" aria-label="最終結果即時預覽">

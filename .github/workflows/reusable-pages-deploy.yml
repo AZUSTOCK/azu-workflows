@@ -246,7 +246,7 @@ jobs:
         run: pip install -r "${{ inputs.requirements_file }}"
 
       - name: Checkout shared inspector tools
-        if: (inputs.check_text_encoding || inputs.check_repo_guard || inputs.check_exif || inputs.check_webp || inputs.site_health_check || inputs.required_site_files != '' || inputs.size_baseline_json != '' || inputs.size_snapshot_out != '') && inputs.python_version != ''
+        if: inputs.check_text_encoding || inputs.check_repo_guard || inputs.check_exif || inputs.check_webp || inputs.site_health_check || inputs.required_site_files != '' || inputs.size_baseline_json != '' || inputs.size_snapshot_out != ''
         uses: actions/checkout@v6
         with:
           repository: ${{ job.workflow_repository }}
@@ -258,7 +258,7 @@ jobs:
           persist-credentials: false
 
       - name: Run shared inspection gates
-        if: (inputs.check_text_encoding || inputs.check_repo_guard) && inputs.python_version != ''
+        if: inputs.check_text_encoding || inputs.check_repo_guard
         env:
           CHECK_TEXT: ${{ inputs.check_text_encoding }}
           STRICT_WARN: ${{ inputs.strict_text_warnings }}
@@ -268,16 +268,16 @@ jobs:
         run: |
           if [ "${CHECK_TEXT}" = "true" ]; then
             if [ "${STRICT_WARN}" = "true" ]; then
-              python .azu-shared-workflows/tools/text_inspector.py . --strict-warn
+              python3 .azu-shared-workflows/tools/text_inspector.py . --strict-warn
             else
-              python .azu-shared-workflows/tools/text_inspector.py .
+              python3 .azu-shared-workflows/tools/text_inspector.py .
             fi
           fi
           if [ "${CHECK_GUARD}" = "true" ]; then
             guard_args=(.)
             if [ "${FORBID_ORI}" = "true" ]; then guard_args+=(--forbid-ori); fi
             if [ -n "${FORBID_PATTERNS}" ]; then guard_args+=(--forbid-pattern "${FORBID_PATTERNS}"); fi
-            python .azu-shared-workflows/tools/repo_guard.py "${guard_args[@]}"
+            python3 .azu-shared-workflows/tools/repo_guard.py "${guard_args[@]}"
           fi
 
       - name: Run tests
@@ -298,7 +298,7 @@ jobs:
 
       - name: Run site health, EXIF and WebP checks
         id: health
-        if: (inputs.site_health_check || inputs.required_site_files != '' || inputs.size_baseline_json != '' || inputs.size_snapshot_out != '' || inputs.check_exif || inputs.check_webp) && inputs.python_version != ''
+        if: inputs.site_health_check || inputs.required_site_files != '' || inputs.size_baseline_json != '' || inputs.size_snapshot_out != '' || inputs.check_exif || inputs.check_webp
         env:
           PUBLISH_DIR: ${{ inputs.publish_dir }}
           SITE_HEALTH: ${{ inputs.site_health_check }}
@@ -327,7 +327,7 @@ jobs:
           if [ "${CHECK_WEBP}" = "true" ]; then args+=(--check-webp --webp-warn-kb "${WEBP_WARN_KB}"); fi
           if [ "${STRICT_WEBP}" = "true" ]; then args+=(--strict-webp); fi
           if [ "${DRY_RUN}" = "true" ]; then args+=(--dry-run); fi
-          python .azu-shared-workflows/scripts/site_health_check.py "${args[@]}"
+          python3 .azu-shared-workflows/scripts/site_health_check.py "${args[@]}"
 
       - name: Clean up shared tools checkout
         if: always()

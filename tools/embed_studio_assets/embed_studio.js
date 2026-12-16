@@ -115,9 +115,7 @@ function syncDirtyState() {
   setDirty(dirty);
   return dirty;
 }
-function escapeHtml(s) {
-  return window.azuEsc(s);
-}
+function escapeHtml(s) { return window.azuEscHtml ? window.azuEscHtml(s) : String(s ?? ''); }
 const _DC_CODE_STYLE = "background:rgba(255,255,255,0.08);padding:0 4px;border-radius:3px;font-size:0.9em;";
 function renderMarkdownLinks(text) {
   return window.azuRenderDiscordInline(text, { codeStyle: _DC_CODE_STYLE });
@@ -608,7 +606,7 @@ const ES_I18N = {
     lim_total: "總字數", lim_desc: "描述", lim_fields: "欄位",
     lbl_preview_ver: "預覽版本", tag_archived: "[封存]", no_local_logs: "(尚無本機日誌)",
     btn_goto_workflow: "Workflow 設定 →", btn_hide_preview: "收合預覽", btn_show_preview: "展開預覽",
-    btn_raw_expand: "完全展開", btn_raw_collapse: "收合高度", btn_more: "更多 ▾", lbl_backups: "備份與還原",
+    btn_raw_expand: "展開", btn_raw_collapse: "收合", btn_more: "更多 ▾", lbl_backups: "備份與還原",
     scope_locked_global: "隨全域預設（不可更改）",
     grp_active_vers: "活躍版本", grp_archived_vers: "封存區", ph_search_ver: "搜尋版本號...",
     ver_no_match: "無符合版本", lbl_archived_short: "封存",
@@ -666,7 +664,7 @@ const ES_I18N = {
     lim_total: "Total", lim_desc: "Description", lim_fields: "Fields",
     lbl_preview_ver: "Preview Version", tag_archived: "[Archived]", no_local_logs: "(No local logs)",
     btn_goto_workflow: "Workflow Setup →", btn_hide_preview: "Hide Preview", btn_show_preview: "Show Preview",
-    btn_raw_expand: "Expand Full", btn_raw_collapse: "Collapse Height", btn_more: "More ▾", lbl_backups: "Backups & Restore",
+    btn_raw_expand: "Expand", btn_raw_collapse: "Collapse", btn_more: "More ▾", lbl_backups: "Backups & Restore",
     scope_locked_global: "Follow Global Default (Read-only)",
     grp_active_vers: "Active Versions", grp_archived_vers: "Archived", ph_search_ver: "Filter versions...",
     ver_no_match: "No matching versions", lbl_archived_short: "Archived",
@@ -791,8 +789,8 @@ window.azuRegisterPageMessages([
   ["隨全域預設（不可更改）", "Follow Global Default (Read-only)", "共通設定を使用（変更不可）"],
   ["自訂此專案：{0}（可更改）", "Custom for {0} (Editable)", "個別設定：{0}（変更可）"],
   ["Workflow 設定 →", "Workflow Setup →", "Workflow 設定 →"],
-  ["完全展開", "Expand Full", "すべて表示"],
-  ["收合高度", "Collapse Height", "高さを戻す"],
+  ["展開", "Expand", "展開"],
+  ["收合", "Collapse", "折りたたむ"],
   ["更多 ▾", "More ▾", "その他 ▾"],
   ["備份與還原", "Backups & Restore", "バックアップと復元"],
   ["收合預覽", "Hide Preview", "プレビューを隠す"],

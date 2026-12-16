@@ -84,14 +84,43 @@
     global.addEventListener('message', handler);
     return function () { global.removeEventListener('message', handler); };
   };
-  global.azuPopulateRepoSelect = async function (selectEl, inputEl, onPicked) {
+  global.azuIsLockedRepo = function () {
+    try { return new URLSearchParams(global.location.search).get('locked_repo') === '1'; } catch { return false; }
+  };
+  global.azuLockRepoInputs = function (selectEl, inputEl) {
+    const tr = (s) => (global.azuTranslateText ? global.azuTranslateText(s) : s);
+    if (selectEl) {
+      selectEl.style.display = 'none';
+      selectEl.disabled = true;
+    }
+    if (inputEl) {
+      inputEl.readOnly = true;
+      inputEl.classList.add('azu-input-locked');
+      inputEl.setAttribute('aria-readonly', 'true');
+      inputEl.title = tr('Locked to current repository (multi-repo switching is only available in AzuWorkflows)');
+    }
+  };
+  global.azuPopulateRepoSelect = async function (selectEl, inputElOrOpts, onPicked) {
     if (!selectEl) return [];
+    let inputEl = inputElOrOpts;
+    let cb = onPicked;
+    let forceLocked = false;
+    if (inputElOrOpts && typeof inputElOrOpts === 'object' && !(inputElOrOpts instanceof Element)) {
+      inputEl = inputElOrOpts.inputEl || null;
+      cb = typeof inputElOrOpts.onChange === 'function' ? inputElOrOpts.onChange : onPicked;
+      forceLocked = !!inputElOrOpts.locked;
+    }
+    if (forceLocked || global.azuIsLockedRepo()) {
+      global.azuLockRepoInputs(selectEl, inputEl);
+      return [];
+    }
     const tr = (s) => (global.azuTranslateText ? global.azuTranslateText(s) : s);
     try {
       const data = await global.azuFetch('/api/registry', { label: false, silent: true });
       const repos = (data && Array.isArray(data.repos)) ? data.repos : [];
       if (!repos.length) return [];
       selectEl.style.display = '';
+      selectEl.disabled = false;
       selectEl.innerHTML = '<option value="">' + escHtml(tr('Quick switch tracked repo...')) + '</option>' + repos.map(function (repo) {
         const dir = String(repo.target_dir || '');
         const label = String(repo.repo_name || dir);
@@ -101,7 +130,7 @@
         const val = e.target.value;
         if (!val) return;
         if (inputEl) inputEl.value = val;
-        if (typeof onPicked === 'function') onPicked(val);
+        if (typeof cb === 'function') cb(val);
       };
       if (!selectEl.dataset.azuRepoSyncBound && typeof global.azuOnActiveRepo === 'function') {
         selectEl.dataset.azuRepoSyncBound = '1';
@@ -113,7 +142,7 @@
           const hit = opts.find(function (o) { return norm(o.value) === targetNorm; });
           if (hit) selectEl.value = hit.value;
           if (inputEl) inputEl.value = dir;
-          if (typeof onPicked === 'function') onPicked(dir);
+          if (typeof cb === 'function') cb(dir);
         });
       }
       return repos;
@@ -405,9 +434,9 @@
 
   function bindGuideModal() {
     const openBtn = document.getElementById('openGuideBtn');
-    const modal = document.getElementById('guideModal');
-    const closeBtn = document.getElementById('closeGuideBtn');
-    const bodyEl = document.getElementById('guideBody');
+    let modal = document.getElementById('guideModal');
+    let closeBtn = document.getElementById('closeGuideBtn');
+    let bodyEl = document.getElementById('guideBody');
     const verPill = document.getElementById('guideVersionPill');
     const toolVerPill = document.getElementById('toolVersionPill');
     if (toolVerPill || verPill) {
@@ -422,7 +451,50 @@
         global.addEventListener('azu:langchange', renderVersions);
       }).catch(function () {});
     }
-    if (!openBtn || !modal) return;
+    if (!openBtn) return;
+    let autoCreated = false;
+    let autoTitleEl = null;
+    if (!modal && document.body) {
+      autoCreated = true;
+      modal = document.createElement('div');
+      modal.id = 'guideModal';
+      modal.className = 'guide-backdrop';
+      modal.setAttribute('role', 'dialog');
+      modal.setAttribute('aria-modal', 'true');
+      modal.setAttribute('aria-labelledby', 'guideModalTitle');
+      const card = document.createElement('div');
+      card.className = 'guide-modal';
+      const head = document.createElement('div');
+      head.className = 'guide-head';
+      const headLeft = document.createElement('div');
+      headLeft.className = 'guide-head-left';
+      autoTitleEl = document.createElement('strong');
+      autoTitleEl.id = 'guideModalTitle';
+      headLeft.appendChild(autoTitleEl);
+      closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.id = 'closeGuideBtn';
+      closeBtn.className = 'azu-btn small';
+      head.appendChild(headLeft);
+      head.appendChild(closeBtn);
+      bodyEl = document.createElement('div');
+      bodyEl.id = 'guideBody';
+      bodyEl.className = 'guide-body';
+      card.appendChild(head);
+      card.appendChild(bodyEl);
+      modal.appendChild(card);
+      document.body.appendChild(modal);
+    }
+    if (!modal) return;
+    const syncAutoGuideLabels = function () {
+      if (!autoCreated) return;
+      const h1 = document.querySelector('h1');
+      const toolName = ((h1 && h1.textContent) ? h1.textContent.trim() : '') || document.title || '';
+      const suffix = uiStr('guideModalTitle', 'User Guide');
+      if (autoTitleEl) autoTitleEl.textContent = toolName ? (toolName + ' — ' + suffix) : suffix;
+      if (closeBtn) closeBtn.textContent = uiStr('close', 'Close');
+    };
+    syncAutoGuideLabels();
 
     const modalCard = modal.querySelector('.guide-modal');
     let tocAside = modal.querySelector('.guide-toc');
@@ -517,6 +589,7 @@
     };
     const open = function (sectionHint) {
       activeSectionHint = typeof sectionHint === 'string' ? sectionHint : '';
+      syncAutoGuideLabels();
       modal.classList.add('open');
       modal.style.display = 'flex';
       loadGuide();
@@ -525,6 +598,7 @@
       open(String(sectionHint || ''));
     };
     global.addEventListener('azu:langchange', function () {
+      syncAutoGuideLabels();
       if (bodyEl) { delete bodyEl.dataset.loadedLang; delete bodyEl.dataset.loadedKey; }
       if (modal.classList.contains('open') || modal.style.display === 'flex') loadGuide();
     });
@@ -2223,8 +2297,8 @@
     var target = typeof cfg.target === 'string' ? document.getElementById(cfg.target) : cfg.target;
     if (!btn || !target) return null;
     var cls = cfg.className || 'expanded';
-    var labelExpand = cfg.labelExpand || 'Expand Full';
-    var labelCollapse = cfg.labelCollapse || 'Collapse Height';
+    var labelExpand = cfg.labelExpand || 'Expand';
+    var labelCollapse = cfg.labelCollapse || 'Collapse';
     function sync() {
       var exp = target.classList.contains(cls);
       if (typeof cfg.getLabel === 'function') {
@@ -4342,7 +4416,12 @@
       : { method: 'GET' };
     const r = await fetch(url, opts);
     const data = await r.json().catch(function () { return {}; });
-    if (!r.ok || (data && data.ok === false)) throw new Error((data && data.error) || ('HTTP ' + r.status));
+    if (!r.ok || (data && data.ok === false)) {
+      const err = new Error((data && data.error) || ('HTTP ' + r.status));
+      if (data && data.code) err.code = data.code;
+      err.data = data;
+      throw err;
+    }
     return data;
   }
 
@@ -4351,23 +4430,103 @@
     const input = typeof cfg.targetInput === 'string' ? document.getElementById(cfg.targetInput) : cfg.targetInput;
     const sel = typeof cfg.repoSel === 'string' ? document.getElementById(cfg.repoSel) : cfg.repoSel;
     const onScan = typeof cfg.onScan === 'function' ? cfg.onScan : null;
+    let locked = global.azuIsLockedRepo ? global.azuIsLockedRepo() : false;
     if (cfg.defaultRootUrl && input) {
       try {
         const dr = await global.azuApiJson(cfg.defaultRootUrl);
         if (dr && (dr.root || dr.target_dir)) input.value = dr.root || dr.target_dir;
+        if (dr && dr.locked === true) locked = true;
       } catch {}
     }
-    if (sel && global.azuPopulateRepoSelect) {
-      await global.azuPopulateRepoSelect(sel, {
-        onChange: (p) => { if (p && input) { input.value = p; if (onScan) onScan(); } },
-      });
-    }
-    if (global.azuOnActiveRepo) {
-      global.azuOnActiveRepo((p) => {
-        if (p && input && input.value !== p) { input.value = p; if (onScan) onScan(); }
-      });
+    if (locked) {
+      if (global.azuLockRepoInputs) global.azuLockRepoInputs(sel, input);
+    } else {
+      if (sel && global.azuPopulateRepoSelect) {
+        await global.azuPopulateRepoSelect(sel, input, (p) => {
+          if (p && onScan) onScan();
+        });
+      }
+      if (global.azuOnActiveRepo) {
+        global.azuOnActiveRepo((p) => {
+          if (p && input && input.value !== p) { input.value = p; if (onScan) onScan(); }
+        });
+      }
     }
     if (onScan && cfg.autoScan !== false) await onScan();
+  };
+  global.azuInitSplitters = function azuInitSplitters(opts) {
+    const cfg = opts || {};
+    const selector = cfg.selector || '.azu-splitter[data-split-key]';
+    const prefix = cfg.storagePrefix || 'azu_split_';
+    document.querySelectorAll(selector).forEach((handle) => {
+      const key = handle.dataset.splitKey || '';
+      const gridEl = handle.parentElement;
+      if (!gridEl || !key || handle.dataset.azuSplitBound) return;
+      handle.dataset.azuSplitBound = '1';
+      const isRight = handle.dataset.splitSide === 'right';
+      const cssVar = handle.dataset.splitVar || (isRight ? '--split-right' : '--split-left');
+      const minPx = Number(handle.dataset.splitMin || cfg.minPx || 220);
+      const maxCap = Number(handle.dataset.splitMax || cfg.maxPx || 0);
+      const otherMin = Number(handle.dataset.splitOtherMin || cfg.rightMinPx || 260);
+      const storageKey = prefix + key;
+      try {
+        const saved = Number(localStorage.getItem(storageKey));
+        if (saved >= minPx) gridEl.style.setProperty(cssVar, saved + 'px');
+      } catch (_) {}
+      handle.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        const rect = gridEl.getBoundingClientRect();
+        const targetEl = isRight ? handle.nextElementSibling : handle.previousElementSibling;
+        const startX = e.clientX;
+        const startW = targetEl ? targetEl.getBoundingClientRect().width : Math.round(rect.width * 0.45);
+        handle.classList.add('dragging');
+        document.body.classList.add('azu-resizing-col');
+        let lastW = startW;
+        const onMove = (ev) => {
+          const dx = ev.clientX - startX;
+          const avail = Math.max(minPx + 40, rect.width - otherMin);
+          const upper = maxCap > 0 ? Math.min(maxCap, avail) : avail;
+          lastW = Math.max(minPx, Math.min(upper, Math.round(startW + (isRight ? -dx : dx))));
+          gridEl.style.setProperty(cssVar, lastW + 'px');
+        };
+        const onUp = () => {
+          handle.classList.remove('dragging');
+          document.body.classList.remove('azu-resizing-col');
+          global.removeEventListener('pointermove', onMove);
+          global.removeEventListener('pointerup', onUp);
+          try { localStorage.setItem(storageKey, String(Math.round(lastW))); } catch (_) {}
+        };
+        global.addEventListener('pointermove', onMove);
+        global.addEventListener('pointerup', onUp);
+      });
+      if (!handle.hasAttribute('tabindex')) handle.setAttribute('tabindex', '0');
+      if (!handle.hasAttribute('role')) handle.setAttribute('role', 'separator');
+      if (!handle.hasAttribute('aria-orientation')) handle.setAttribute('aria-orientation', 'vertical');
+      const resetWidth = () => {
+        gridEl.style.removeProperty(cssVar);
+        try { localStorage.removeItem(storageKey); } catch (_) {}
+      };
+      handle.addEventListener('dblclick', resetWidth);
+      handle.addEventListener('keydown', (e) => {
+        if (e.key === 'Home' || e.key === '0') {
+          e.preventDefault();
+          resetWidth();
+          return;
+        }
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        const step = e.shiftKey ? 48 : 24;
+        const delta = (e.key === 'ArrowRight' ? step : -step) * (isRight ? -1 : 1);
+        const rect = gridEl.getBoundingClientRect();
+        const targetEl = isRight ? handle.nextElementSibling : handle.previousElementSibling;
+        const curW = targetEl ? targetEl.getBoundingClientRect().width : Math.round(rect.width * 0.45);
+        const avail = Math.max(minPx + 40, rect.width - otherMin);
+        const upper = maxCap > 0 ? Math.min(maxCap, avail) : avail;
+        const nextW = Math.max(minPx, Math.min(upper, Math.round(curW + delta)));
+        gridEl.style.setProperty(cssVar, nextW + 'px');
+        try { localStorage.setItem(storageKey, String(nextW)); } catch (_) {}
+      });
+    });
   };
   global.azuDownloadFile = azuDownloadFile;
   global.azuApiJson = azuApiJson;
@@ -4377,6 +4536,7 @@
     if (_sharedOpts().autoHeaderBtns !== false) _mountAutoHeaderBtns();
     _initTextareaAutoEnhance();
     _initGlobalTooltips();
+    if (typeof global.azuInitSplitters === 'function') global.azuInitSplitters();
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', _initSharedAutoWidgets);

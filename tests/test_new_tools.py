@@ -579,5 +579,340 @@ class TestWave23GitWorkbenchAndReleaseBundle(unittest.TestCase):
                     self.assertNotIn(".json()", ctx, f"{hf.name}:{i+1} calls .json() on azuFetch result")
 
 
+    def test_vls_studio_html_placeholder_replacement_valid_js(self):
+        sh = (ROOT / "scripts" / "version_log_studio" / "studio.html").read_text(encoding="utf-8")
+        self.assertEqual(sh.count("__VLS_API_PREFIX__"), 1)
+        self.assertEqual(sh.count("__STUDIO_TOKEN__"), 1)
+        rendered = sh.replace("__VLS_API_PREFIX__", "/api/vls").replace("__STUDIO_TOKEN__", "")
+        self.assertIn("window.AZU_VLS_API_PREFIX = '/api/vls';", rendered)
+        self.assertNotIn("window./api/vls", rendered)
+
+
+
+    def test_wave30_workflow_usability_fixes(self):
+        from tools import init_workflow, workflow_generator
+
+        # 1. reusable-pages-deploy.yml decouples inspectors from python_version and uses python3
+        pages_yml = (ROOT / ".github" / "workflows" / "reusable-pages-deploy.yml").read_text(encoding="utf-8")
+        self.assertNotIn("&& inputs.python_version != ''", pages_yml)
+        self.assertIn("python3 .azu-shared-workflows/tools/text_inspector.py", pages_yml)
+        self.assertIn("python3 .azu-shared-workflows/tools/repo_guard.py", pages_yml)
+        self.assertIn("python3 .azu-shared-workflows/scripts/site_health_check.py", pages_yml)
+
+        # 2. reusable-python-ci.yml uses dedicated concurrency group to prevent caller deadlock
+        pyci_yml = (ROOT / ".github" / "workflows" / "reusable-python-ci.yml").read_text(encoding="utf-8")
+        self.assertIn("group: reusable-python-ci-${{ github.ref }}", pyci_yml)
+        self.assertNotIn("group: python-ci-${{ github.ref }}", pyci_yml)
+
+        # 3. Setup Wizard link_check generation and reverse-parsing round-trip
+        gen = workflow_generator.generate_workflows({
+            "workflows": ["link_check"],
+            "link_check_target_dir": "docs",
+            "link_check_include_html": True,
+            "link_check_ignore_paths": "logs/,archive/",
+            "link_check_ignore_domains": "localhost,example.com",
+            "link_check_strict": False,
+            "link_check_strict_warn": True,
+            "link_check_schedule": "0 3 * * 0",
+            "link_check_discord_alert": True,
+        })
+        lc_yml = gen["files"].get(".github/workflows/link-check.yml", "")
+        self.assertIn("reusable-link-check.yml@main", lc_yml)
+        self.assertIn('target_dir: "docs"', lc_yml)
+        self.assertIn("include_html: true", lc_yml)
+        self.assertIn('ignore_paths: "logs/,archive/"', lc_yml)
+        self.assertIn('ignore_domains: "localhost,example.com"', lc_yml)
+        self.assertIn("strict: false", lc_yml)
+        self.assertIn("strict_warn: true", lc_yml)
+        self.assertIn('cron: "0 3 * * 0"', lc_yml)
+        self.assertIn("DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}", lc_yml)
+
+        with tempfile.TemporaryDirectory() as td:
+            wf_dir = Path(td) / ".github" / "workflows"
+            wf_dir.mkdir(parents=True)
+            (wf_dir / "link-check.yml").write_text(lc_yml, encoding="utf-8")
+            parsed = init_workflow.parse_existing_workflows(td)
+            self.assertIn("link_check", parsed["options"]["workflows"])
+            self.assertEqual(parsed["options"].get("link_check_target_dir"), "docs")
+            self.assertTrue(parsed["options"].get("link_check_include_html"))
+            self.assertEqual(parsed["options"].get("link_check_ignore_paths"), "logs/,archive/")
+            self.assertEqual(parsed["options"].get("link_check_ignore_domains"), "localhost,example.com")
+            self.assertIs(parsed["options"].get("link_check_strict"), False)
+            self.assertTrue(parsed["options"].get("link_check_strict_warn"))
+            self.assertEqual(parsed["options"].get("link_check_schedule"), "0 3 * * 0")
+            self.assertTrue(parsed["options"].get("link_check_discord_alert"))
+
+
+
+    def test_branch_rich_metadata_auto_stash_switch_and_merge(self):
+        import subprocess
+        from tools import git_workbench
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init", "-b", "main"], cwd=str(root), check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=str(root), check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Tester"], cwd=str(root), check=True, capture_output=True)
+            (root / "style.css").write_text("body { color: black; }\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=str(root), check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "init style"], cwd=str(root), check=True, capture_output=True)
+
+            # Create feature branch modifying style.css and adding feat.txt
+            res_br = git_workbench.git_branch_create(root, "feat/demo", checkout=True)
+            self.assertTrue(res_br["ok"])
+            (root / "style.css").write_text("body { color: cyan; }\n", encoding="utf-8")
+            (root / "feat.txt").write_text("hello\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=str(root), check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "feat update"], cwd=str(root), check=True, capture_output=True)
+
+            # Inspect rich branch metadata
+            snap = git_workbench.inspect_git_workbench(root)
+            self.assertTrue(snap["ok"])
+            by_name = {b["name"]: b for b in snap["branches"]}
+            self.assertEqual(by_name["feat/demo"]["subject"], "feat update")
+            self.assertTrue(by_name["feat/demo"]["short_hash"])
+
+            # Dirty style.css so switching to main triggers DIRTY_OVERWRITE
+            (root / "style.css").write_text("body { color: yellow; }\n", encoding="utf-8")
+            fail_sw = git_workbench.git_branch_switch(root, "main")
+            self.assertFalse(fail_sw["ok"])
+            self.assertEqual(fail_sw.get("code"), "DIRTY_OVERWRITE")
+            self.assertIn("style.css", fail_sw.get("conflict_files", []))
+
+            # Retry with auto_stash=True
+            ok_sw = git_workbench.git_branch_switch(root, "main", auto_stash=True)
+            self.assertTrue(ok_sw["ok"])
+            self.assertTrue(ok_sw.get("auto_stashed"))
+
+            # Merge feat/demo into main
+            ok_merge = git_workbench.git_branch_merge(root, "feat/demo")
+            self.assertTrue(ok_merge["ok"])
+            self.assertTrue((root / "feat.txt").is_file())
+
+
+
+    def test_git_workbench_terminal_exec_and_mirror_log(self):
+        from tools import git_workbench
+        git_workbench.git_term_clear()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Disallowed executable must be rejected
+            bad = git_workbench.git_term_exec(root, "rm -rf /tmp/nope")
+            self.assertFalse(bad["ok"])
+            # Disallowed winget package must be rejected
+            bad_w = git_workbench.git_term_exec(root, "winget install SomeRandomApp")
+            self.assertFalse(bad_w["ok"])
+            # Valid git init via terminal
+            res = git_workbench.git_term_exec(root, "git init -b main")
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["rc"], 0)
+            self.assertEqual(res["entry"]["source"], "term")
+            # Log should contain the recorded command
+            log = git_workbench.git_term_log(0)
+            self.assertTrue(log["ok"])
+            self.assertTrue(any("git init -b main" in e["cmd"] for e in log["entries"]))
+
+
+
+
+class TestGuideModalAutoInjection(unittest.TestCase):
+    def test_guide_modal_auto_injection_and_all_slugs(self) -> None:
+        su = (ROOT / "tools" / "shared_ui.js").read_text(encoding="utf-8")
+        self.assertIn("modal.id = 'guideModal'", su)
+        self.assertIn("guideModalTitle", su)
+        # Ensure zero CJK characters in shared_ui.js
+        self.assertFalse(
+            any("\u4e00" <= ch <= "\u9fff" for ch in su),
+            "shared_ui.js must not contain CJK literals",
+        )
+        import re
+        import tool_runtime
+        html_files = sorted((ROOT / "tools").glob("*.html")) + [
+            ROOT / "scripts" / "version_log_studio" / "studio.html"
+        ]
+        for hf in html_files:
+            content = hf.read_text(encoding="utf-8")
+            if 'id="openGuideBtn"' not in content:
+                continue
+            self.assertIn("</body>", content, f"{hf.name} missing </body> for shared_ui.js injection")
+            m = re.search(r'data-guide-tool="([^"]+)"', content)
+            if m:
+                slug = m.group(1)
+                en_path = tool_runtime.resolve_tool_guide_path(ROOT, "", slug)
+                zh_path = tool_runtime.resolve_localized_guide(en_path, "zh-Hant")
+                self.assertTrue(en_path.is_file(), f"Missing EN guide for {slug}: {en_path}")
+                self.assertTrue(zh_path and zh_path.is_file(), f"Missing zh-Hant guide for {slug}")
+
+
+
+
+class TestGitWorkbenchWave48FolderAndExplorer(unittest.TestCase):
+    def test_folder_discard_ignore_and_explorer_status(self) -> None:
+        import subprocess
+        import git_workbench
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True, capture_output=True)
+            (repo / ".gitignore").write_text("ignored_dir/\nsecret.tmp\n", encoding="utf-8")
+            (repo / "src").mkdir()
+            (repo / "src" / "a.txt").write_text("v1\n", encoding="utf-8")
+            (repo / "src" / "b.txt").write_text("v1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "-A"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
+
+            (repo / "ignored_dir").mkdir()
+            (repo / "ignored_dir" / "x.log").write_text("log\n", encoding="utf-8")
+            (repo / "secret.tmp").write_text("tmp\n", encoding="utf-8")
+            (repo / "untracked.txt").write_text("new\n", encoding="utf-8")
+            (repo / "src" / "a.txt").write_text("v2\n", encoding="utf-8")
+            (repo / "src" / "b.txt").write_text("v2\n", encoding="utf-8")
+
+            tr = git_workbench.git_list_repo_tree(repo)
+            self.assertTrue(tr["ok"])
+            self.assertIn("src/a.txt", tr["tracked"])
+            self.assertIn("secret.tmp", tr["ignored_files"])
+            self.assertIn("ignored_dir", tr["ignored_dirs"])
+            self.assertIn("untracked.txt", tr["files"])
+            self.assertNotIn("untracked.txt", tr["tracked"])
+
+            disc = git_workbench.git_discard_paths(repo, ["src/a.txt", "src/b.txt"])
+            self.assertTrue(disc["ok"])
+            self.assertEqual(disc["count"], 2)
+            self.assertEqual((repo / "src" / "a.txt").read_text(encoding="utf-8"), "v1\n")
+            self.assertEqual((repo / "src" / "b.txt").read_text(encoding="utf-8"), "v1\n")
+
+            ig1 = git_workbench.git_ignore_and_untrack(repo, "src", is_dir=True, untrack=False)
+            self.assertTrue(ig1["ok"])
+            self.assertEqual(ig1["rule"], "src/")
+            self.assertFalse(ig1["untracked"])
+            self.assertIn("src/", (repo / ".gitignore").read_text(encoding="utf-8"))
+            tr2 = git_workbench.git_list_repo_tree(repo)
+            self.assertIn("src/a.txt", tr2["tracked"])
+
+            ig2 = git_workbench.git_ignore_and_untrack(repo, "src", is_dir=True, untrack=True)
+            self.assertTrue(ig2["ok"])
+            self.assertTrue(ig2["untracked"])
+            self.assertTrue((repo / "src" / "a.txt").is_file())
+            tr3 = git_workbench.git_list_repo_tree(repo)
+            self.assertNotIn("src/a.txt", tr3["tracked"])
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestWave32GitWorkbenchAndRepoLock(unittest.TestCase):
+    def test_git_init_repo_and_non_git_inspect(self):
+        import subprocess
+        from tools import git_workbench
+
+        with tempfile.TemporaryDirectory() as td:
+            folder = Path(td)
+            (folder / "hello.txt").write_text("hi\n", encoding="utf-8")
+
+            # Non-git folder should return ok=True, is_git_repo=False
+            pre = git_workbench.inspect_git_workbench(folder)
+            self.assertTrue(pre["ok"])
+            self.assertFalse(pre["is_git_repo"])
+
+            # Invalid remote URL rejected
+            bad = git_workbench.git_init_repo(folder, default_branch="main", remote_url="ftp://bad")
+            self.assertFalse(bad["ok"])
+
+            # Initialize with branch + remote
+            res = git_workbench.git_init_repo(
+                folder,
+                default_branch="main",
+                remote_url="https://github.com/example/demo.git",
+                initial_commit=False,
+            )
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["branch"], "main")
+            self.assertTrue((folder / ".git").is_dir())
+
+            # Re-initializing an existing git repo fails cleanly
+            dup = git_workbench.git_init_repo(folder)
+            self.assertFalse(dup["ok"])
+
+            # Configure identity and create commit + branch for graph & file_diffs test
+            subprocess.run(["git", "config", "user.name", "Test User"], cwd=folder, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=folder, check=True, capture_output=True)
+            subprocess.run(["git", "add", "."], cwd=folder, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=folder, check=True, capture_output=True)
+            git_workbench.git_branch_create(folder, "feat/tree", checkout=True)
+            (folder / "hello.txt").write_text("hi\nworld\n", encoding="utf-8")
+            (folder / "new.py").write_text("x = 1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=folder, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "feat: add branch node"], cwd=folder, check=True, capture_output=True)
+
+            post = git_workbench.inspect_git_workbench(folder)
+            self.assertTrue(post["ok"])
+            self.assertTrue(post["is_git_repo"])
+            commits = post["commits"]
+            self.assertGreaterEqual(len(commits), 2)
+            head_commit = commits[0]
+            self.assertTrue(head_commit["is_head"])
+            self.assertEqual(len(head_commit["parents"]), 1)
+            self.assertTrue(any(b["label"] == "feat/tree" and b["kind"] == "head" for b in head_commit["ref_badges"]))
+
+            diff = git_workbench.git_commit_diff(folder, head_commit["hash"])
+            self.assertTrue(diff["ok"])
+            fdiffs = diff.get("file_diffs") or []
+            self.assertEqual(len(fdiffs), 2)
+            by_path = {f["rel_path"]: f for f in fdiffs}
+            self.assertEqual(by_path["hello.txt"]["status"], "modified")
+            self.assertEqual(by_path["hello.txt"]["added"], 1)
+            self.assertEqual(by_path["new.py"]["status"], "added")
+
+    def test_project_hub_locked_repo_urls_and_default_root_flag(self):
+        from tools import project_hub
+        import init_workflow
+
+        with tempfile.TemporaryDirectory() as td:
+            added = project_hub._detect_repo_builtin_tools(Path(td), [])
+            util_urls = [t["url"] for t in added if t["id"] != "azu_embed_studio"]
+            self.assertTrue(len(util_urls) >= 5)
+            for u in util_urls:
+                self.assertTrue(u.endswith("?locked_repo=1"), f"Expected ?locked_repo=1 on {u}")
+
+        sent = {}
+
+        class _WFile:
+            def write(self, data):
+                sent["body"] = data
+
+        class _FakeHandler:
+            def _send_json(self, obj, status=200):
+                sent["json"] = obj
+
+            def send_response(self, status):
+                sent["status"] = status
+
+            def send_header(self, k, v):
+                pass
+
+            def end_headers(self):
+                pass
+
+            wfile = _WFile()
+
+        # Locked when default_root is provided (consumer Project Hub)
+        sent.clear()
+        self.assertTrue(init_workflow._serve_default_root(_FakeHandler(), "/api/git-wb/default-root", default_root=ROOT))
+        self.assertTrue(json.loads(sent["body"].decode("utf-8")).get("locked"))
+
+        # Unlocked when default_root is None (AzuWorkflows Hub)
+        sent.clear()
+        self.assertTrue(init_workflow._serve_default_root(_FakeHandler(), "/api/git-wb/default-root", default_root=None))
+        self.assertFalse(json.loads(sent["body"].decode("utf-8")).get("locked"))
+
+    def test_git_workbench_html_and_full_width_css_contracts(self):
+        html = (ROOT / "tools" / "git_workbench.html").read_text(encoding="utf-8")
+        self.assertIn("AzuDiffUI.renderFileDiffs", html)
+        self.assertIn("commitGraphCanvas", html)
+        self.assertIn("/api/git-wb/init-repo", html)
+        css = (ROOT / "tools" / "base_ui.css").read_text(encoding="utf-8")
+        self.assertIn("max-width: none;", css)
+        self.assertIn(".azu-input.azu-input-locked", css)

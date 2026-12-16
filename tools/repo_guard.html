@@ -128,8 +128,8 @@
             <button type="button" id="toggleHookBtn" class="azu-btn small" title="在目標 Git 專案安裝或移除 .githooks/pre-commit"><span data-svg="tag"></span><span id="toggleHookLabel">安裝 Pre-Commit Hook</span></button>
             <button type="button" id="loadRepoCfgBtn" class="azu-btn small" title="從目標專案讀取 .repo_guard.json"><span data-svg="folder"></span><span>讀取專案設定</span></button>
             <button type="button" id="saveRepoCfgBtn" class="azu-btn small" title="儲存為目標專案 .repo_guard.json（本機與 CI 共用）"><span data-svg="save"></span><span>儲存至專案</span></button>
-            <button type="button" id="resetPatternsBtn" class="azu-btn small"><span data-svg="undo"></span><span>重設預設</span></button>
-            <button type="button" id="clearPatternsBtn" class="azu-btn small"><span data-svg="trash"></span><span>全部清空</span></button>
+            <button type="button" id="resetPatternsBtn" class="azu-btn small danger"><span data-svg="undo"></span><span>重設預設</span></button>
+            <button type="button" id="clearPatternsBtn" class="azu-btn small danger"><span data-svg="trash"></span><span>全部清空</span></button>
           </div>
         </div>
 
@@ -172,7 +172,7 @@
 
     <div class="azu-row" style="justify-content:space-between;align-items:center;margin-top:8px;">
       <div id="statsRow" class="azu-stats" style="margin-top:0;flex:1;"></div>
-      <button type="button" class="azu-btn small" id="tblExpandBtn" style="white-space:nowrap;" disabled>完全展開</button>
+      <button type="button" class="azu-btn small" id="tblExpandBtn" style="white-space:nowrap;" disabled>展開</button>
     </div>
     <div class="azu-table-wrap is-empty" id="resultTblWrap">
       <table class="azu-table">
@@ -238,7 +238,7 @@ function tr(msg) {
 }
 
 function esc(s) { return window.azuEsc(s); }
-function fmtSize(n) { return window.azuFmtSize(n); }
+function fmtSize(b) { return window.azuFmtSize ? window.azuFmtSize(b) : String(b ?? 0); }
 function toast(msg, isErr = false) { if (window.azuToast) window.azuToast(msg, Boolean(isErr)); }
 
 function splitPatterns(raw) {
@@ -968,7 +968,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('rgPrevi
   }
   if (window.azuBindDropdownMenu) window.azuBindDropdownMenu($('rgExportWrap'), $('rgExportBtn'));
   if (window.azuBindTableSort) window.azuBindTableSort(document.querySelector('.azu-table-wrap table'), state.sort, renderTable);
-  if (window.azuBindExpandToggle) window.azuBindExpandToggle({ btn: 'tblExpandBtn', target: 'resultTblWrap', labelExpand: '完全展開', labelCollapse: '收合高度' });
+  if (window.azuBindExpandToggle) window.azuBindExpandToggle({ btn: 'tblExpandBtn', target: 'resultTblWrap' });
   renderPatterns();
   await loadRepoConfig(true);
 })();

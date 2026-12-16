@@ -688,6 +688,17 @@ def _parse_scalar_map(txt: str, opts: dict, keys) -> None:
             opts[dst_k] = v
 
 
+def _parse_bool_map(txt: str, opts: dict, specs) -> None:
+    """Parse boolean YAML scalars into opts: each spec is (src_key, dst_key, match_val) or (key, match_val)."""
+    for spec in specs:
+        if len(spec) == 2:
+            src_k, dst_k, match_val = spec[0], spec[0], spec[1]
+        else:
+            src_k, dst_k, match_val = spec
+        if _extract_yaml_scalar(txt, src_k).lower() == ("true" if match_val else "false"):
+            opts[dst_k] = match_val
+
+
 def _add_wf_id(workflows: list[str], wf_id: str) -> None:
     if wf_id not in workflows:
         workflows.append(wf_id)
@@ -730,10 +741,7 @@ def _parse_log_release_yml(txt: str, yml_name: str, is_self_hosted: bool, workfl
         opts["chain_discord_from_log"] = True
     elif yml_name == "release-from-logs.yml":
         opts["chain_discord_from_log"] = False
-    if _extract_yaml_scalar(txt, "generate_release_notes").lower() == "true":
-        opts["generate_release_notes"] = True
-    if _extract_yaml_scalar(txt, "generate_sha256").lower() == "true":
-        opts["generate_sha256"] = True
+    _parse_bool_map(txt, opts, (("generate_release_notes", True), ("generate_sha256", True)))
     bcfg = _extract_yaml_scalar(txt, "bundle_config")
     if bcfg:
         opts["bundle_config"] = bcfg
@@ -832,14 +840,12 @@ def _parse_python_ci_yml(txt: str, workflows: list[str], opts: dict) -> None:
 
 
 def _parse_quality_gates_yml(txt: str, opts: dict) -> None:
-    if _extract_yaml_scalar(txt, "check_text_encoding").lower() == "false":
-        opts["check_text_encoding"] = False
-    if _extract_yaml_scalar(txt, "strict_text_warnings").lower() == "true":
-        opts["strict_text_warnings"] = True
-    if _extract_yaml_scalar(txt, "check_repo_guard").lower() == "false":
-        opts["check_repo_guard"] = False
-    if _extract_yaml_scalar(txt, "forbid_ori").lower() == "true":
-        opts["forbid_ori"] = True
+    _parse_bool_map(txt, opts, (
+        ("check_text_encoding", False),
+        ("strict_text_warnings", True),
+        ("check_repo_guard", False),
+        ("forbid_ori", True),
+    ))
     fp = _extract_yaml_block(txt, "forbid_patterns") or _extract_yaml_scalar(txt, "forbid_patterns")
     if fp:
         opts["forbid_patterns"] = fp
@@ -969,10 +975,10 @@ def _parse_single_workflow_yml(
             "author_mode", "author_name", "author_url", "author_icon_url", "pypi_package",
             ("thread_id", "discord_thread_id"), ("thread_name", "discord_thread_name"), ("silent_tags", "discord_silent_tags"),
         ))
-        if _extract_yaml_scalar(txt, "suppress_notifications").lower() == "true":
-            opts["discord_suppress_notifications"] = True
-        if _extract_yaml_scalar(txt, "include_assets").lower() == "true":
-            opts["discord_include_assets"] = True
+        _parse_bool_map(txt, opts, (
+            ("suppress_notifications", "discord_suppress_notifications", True),
+            ("include_assets", "discord_include_assets", True),
+        ))
         if "PRERELEASE_DISCORD_WEBHOOK" in txt:
             opts["use_prerelease_webhook"] = True
         if opts.get("pypi_package") and not opts.get("package_name"):
@@ -985,10 +991,7 @@ def _parse_single_workflow_yml(
         matched = True
         _add_wf_id(workflows, "pypi")
         _parse_scalar_map(txt, opts, ("package_name", "environment_name", "exclude_dirs", "python_version", "test_command", "version_check_command"))
-        if _extract_yaml_scalar(txt, "sync_version_from_logs").lower() == "true":
-            opts["sync_version_from_logs"] = True
-        if _extract_yaml_scalar(txt, "smoke_import").lower() == "true":
-            opts["pypi_smoke_import"] = True
+        _parse_bool_map(txt, opts, (("sync_version_from_logs", True), ("smoke_import", "pypi_smoke_import", True)))
         if "publish-testpypi:" in txt:
             opts["enable_testpypi"] = True
     if "reusable-pages-deploy.yml" in txt:
@@ -1009,6 +1012,23 @@ def _parse_single_workflow_yml(
     if "reusable-python-ci.yml" in txt:
         matched = True
         _parse_python_ci_yml(txt, workflows, opts)
+    if "reusable-link-check.yml" in txt:
+        matched = True
+        _add_wf_id(workflows, "link_check")
+        _parse_scalar_map(txt, opts, (
+            ("target_dir", "link_check_target_dir"),
+            ("ignore_paths", "link_check_ignore_paths"),
+            ("ignore_domains", "link_check_ignore_domains"),
+        ))
+        _parse_bool_map(txt, opts, (
+            ("include_html", "link_check_include_html", True),
+            ("strict", "link_check_strict", False),
+            ("strict_warn", "link_check_strict_warn", True),
+        ))
+        cm = re.search(r"""cron:\s*["']?([^"'\r\n]+)["']?""", txt)
+        opts["link_check_schedule"] = cm.group(1).strip() if cm else ""
+        if "DISCORD_WEBHOOK:" in txt:
+            opts["link_check_discord_alert"] = True
     if "reusable-pages-deploy.yml" in txt or "reusable-python-ci.yml" in txt:
         _parse_quality_gates_yml(txt, opts)
     if matched:
@@ -1816,29 +1836,31 @@ def _serve_static_tool_page(handler, req_path: str) -> bool:
 def _serve_default_root(handler, req_path: str, default_root: Path | None = None) -> bool:
     """Serve /api/*/default-root JSON payloads for integrated local tools."""
     base = str(default_root if default_root is not None else ROOT_DIR)
+    locked = default_root is not None
     if req_path == "/api/exif/default-root":
-        handler._send_json({"ok": True, "target_dir": base, "has_pil": exif_inspector.HAS_PIL})
+        handler._send_json({"ok": True, "target_dir": base, "locked": locked, "has_pil": exif_inspector.HAS_PIL})
         return True
     if req_path == "/api/text-inspector/default-root":
-        handler._send_json({"ok": True, "target_dir": base})
+        handler._send_json({"ok": True, "target_dir": base, "locked": locked})
         return True
     if req_path == "/api/lib/default-root":
-        handler._send_json({"ok": True, "target_dir": base, "locked": default_root is not None})
+        handler._send_json({"ok": True, "target_dir": base, "locked": locked})
         return True
     if req_path in ("/api/svg-studio/default-root", "/api/seo/default-root", "/api/dep-auditor/default-root", "/api/launcher/default-root", "/api/link-checker/default-root", "/api/git-wb/default-root", "/api/release-bundle/default-root"):
-        tool_runtime.send_json(handler, {"ok": True, "root": base})
+        tool_runtime.send_json(handler, {"ok": True, "root": base, "locked": locked})
         return True
     if req_path == "/api/repo-guard/default-root":
         handler._send_json({
             "ok": True,
             "target_dir": base,
+            "locked": locked,
             "defaults": list(repo_guard.DEFAULT_FORBID_PATTERNS),
             "presets": list(repo_guard.PRESET_FORBID_PATTERNS),
             "default_max_file_mb": repo_guard.DEFAULT_MAX_FILE_MB,
         })
         return True
     if req_path == "/api/webp/default-root":
-        handler._send_json({"ok": True, "target_dir": base, "has_pil": webp_converter.HAS_PIL})
+        handler._send_json({"ok": True, "target_dir": base, "locked": locked, "has_pil": webp_converter.HAS_PIL})
         return True
     return False
 

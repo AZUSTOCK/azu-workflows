@@ -51,9 +51,19 @@ const I18N = {
     grp_ext: "進階與未來擴充設定（鎖定版本 Ref / 自訂額外 with 參數）",
     wf_python_ci: "Python CI 檢查（語法／編碼／安全／測試）",
     wf_node_ci: "Node.js CI 檢查（Lint／測試／建置）",
+    wf_link_check: "死鏈掃描（排程／手動檢查斷鏈）",
     wf_dependabot: "Dependabot 自動依賴更新（.github/dependabot.yml）",
     wf_community: "開源治理範本（Issue／PR 模板 + SECURITY.md）",
     grp_node_ci: "Node.js CI 檢查 (reusable-node-ci.yml)",
+    grp_link_check: "死鏈掃描 (reusable-link-check.yml)",
+    lbl_lc_target_dir: "掃描目錄 (target_dir)",
+    lbl_lc_schedule: "排程 Cron（留空則僅手動觸發）",
+    lbl_lc_ignore_paths: "略過路徑（逗號分隔，選填）",
+    lbl_lc_ignore_domains: "略過網域（逗號分隔，選填）",
+    lbl_lc_include_html: "同時掃描 HTML 檔案 (include_html)",
+    lbl_lc_strict: "發現死鏈時使 Job 失敗 (strict)",
+    lbl_lc_strict_warn: "將警告視為失敗 (strict_warn)",
+    lbl_lc_discord_alert: "失敗時推送 Discord 告警 (DISCORD_WEBHOOK)",
     grp_dependabot: "Dependabot 自動依賴更新 (.github/dependabot.yml)",
     lbl_node_pm: "套件管理器 (package_manager)",
     lbl_node_workdir: "工作目錄 (working_directory)",
@@ -89,6 +99,7 @@ const I18N = {
     lbl_pkg_name: "package_name *（Python import 名稱）",
     lbl_tag_prefix: "tag_prefix（如 v 或 U）",
     lbl_trigger_branches: "trigger_branches（逗號分隔）",
+    lbl_pages_py_ver: "python_version（留空略過 Python 環境）",
     lbl_node_ver: "node_version（選填）",
     lbl_req_file: "requirements_file（選填）",
     lbl_inv_dir: "inventory_dir（選填）",
@@ -255,9 +266,19 @@ const I18N = {
     grp_ext: "Advanced & Extensibility (Pin Ref / Custom with: inputs)",
     wf_python_ci: "Python CI checks (syntax / encoding / guard / tests)",
     wf_node_ci: "Node.js CI checks (lint / test / build)",
+    wf_link_check: "Broken Link Check (scheduled / manual)",
     wf_dependabot: "Dependabot dependency updates (.github/dependabot.yml)",
     wf_community: "Open-source templates (Issue/PR + SECURITY.md)",
     grp_node_ci: "Node.js CI checks (reusable-node-ci.yml)",
+    grp_link_check: "Broken Link Check (reusable-link-check.yml)",
+    lbl_lc_target_dir: "Target directory (target_dir)",
+    lbl_lc_schedule: "Schedule Cron (leave empty for manual only)",
+    lbl_lc_ignore_paths: "Ignore paths (comma-separated, optional)",
+    lbl_lc_ignore_domains: "Ignore domains (comma-separated, optional)",
+    lbl_lc_include_html: "Also scan HTML files (include_html)",
+    lbl_lc_strict: "Fail job on broken links (strict)",
+    lbl_lc_strict_warn: "Treat warnings as errors (strict_warn)",
+    lbl_lc_discord_alert: "Send Discord alert on failure (DISCORD_WEBHOOK)",
     grp_dependabot: "Dependabot dependency updates (.github/dependabot.yml)",
     lbl_node_pm: "Package manager (package_manager)",
     lbl_node_workdir: "Working directory (working_directory)",
@@ -293,6 +314,7 @@ const I18N = {
     lbl_pkg_name: "package_name * (Python import name)",
     lbl_tag_prefix: "tag_prefix (e.g. v or U)",
     lbl_trigger_branches: "trigger_branches (comma-separated)",
+    lbl_pages_py_ver: "python_version (blank to skip Python setup)",
     lbl_node_ver: "node_version (optional)",
     lbl_req_file: "requirements_file (optional)",
     lbl_inv_dir: "inventory_dir (optional)",
@@ -459,9 +481,19 @@ const I18N = {
     grp_ext: "詳細・拡張設定（@ref 固定 / カスタム with: パラメータ）",
     wf_python_ci: "Python CI チェック（構文／文字コード／保護／テスト）",
     wf_node_ci: "Node.js CI チェック（Lint／テスト／ビルド）",
+    wf_link_check: "リンク切れチェック（定期／手動スキャン）",
     wf_dependabot: "Dependabot 依存関係自動更新（.github/dependabot.yml）",
     wf_community: "OSS テンプレート（Issue／PR + SECURITY.md）",
     grp_node_ci: "Node.js CI チェック (reusable-node-ci.yml)",
+    grp_link_check: "リンク切れチェック (reusable-link-check.yml)",
+    lbl_lc_target_dir: "スキャン対象ディレクトリ (target_dir)",
+    lbl_lc_schedule: "定期実行 Cron（空欄で手動のみ）",
+    lbl_lc_ignore_paths: "除外パス（カンマ区切り・任意）",
+    lbl_lc_ignore_domains: "除外ドメイン（カンマ区切り・任意）",
+    lbl_lc_include_html: "HTML ファイルもスキャン (include_html)",
+    lbl_lc_strict: "リンク切れ検出時に失敗させる (strict)",
+    lbl_lc_strict_warn: "警告も失敗扱いとする (strict_warn)",
+    lbl_lc_discord_alert: "失敗時に Discord 通知 (DISCORD_WEBHOOK)",
     grp_dependabot: "Dependabot 依存関係自動更新 (.github/dependabot.yml)",
     lbl_node_pm: "パッケージマネージャー (package_manager)",
     lbl_node_workdir: "作業ディレクトリ (working_directory)",
@@ -497,6 +529,7 @@ const I18N = {
     lbl_pkg_name: "package_name *（Python import 名）",
     lbl_tag_prefix: "tag_prefix（例：v または U）",
     lbl_trigger_branches: "trigger_branches（カンマ区切り）",
+    lbl_pages_py_ver: "python_version（空欄で Python 設定をスキップ）",
     lbl_node_ver: "node_version（任意）",
     lbl_req_file: "requirements_file（任意）",
     lbl_inv_dir: "inventory_dir（任意）",
@@ -736,6 +769,7 @@ const _WIZ_WF_BOXES = [
   ["wf_pages", "pages"],
   ["wf_python_ci", "python_ci"],
   ["wf_node_ci", "node_ci"],
+  ["wf_link_check", "link_check"],
   ["wf_dependabot", "dependabot"],
   ["wf_community", "community"],
 ];
@@ -775,6 +809,14 @@ const _WIZ_FIELDS = [
   ["p_node_ci_lint", "node_ci_lint_cmd", "trim", ""],
   ["p_node_ci_test", "node_ci_test_cmd", "val", "npm test", true],
   ["p_node_ci_build", "node_ci_build_cmd", "trim", ""],
+  ["p_lc_target_dir", "link_check_target_dir", "trim", "."],
+  ["p_lc_schedule", "link_check_schedule", "trim", "0 2 * * 1", true],
+  ["p_lc_ignore_paths", "link_check_ignore_paths", "trim", ""],
+  ["p_lc_ignore_domains", "link_check_ignore_domains", "trim", ""],
+  ["p_lc_include_html", "link_check_include_html", "chk", false],
+  ["p_lc_strict", "link_check_strict", "chk", true],
+  ["p_lc_strict_warn", "link_check_strict_warn", "chk", false],
+  ["p_lc_discord_alert", "link_check_discord_alert", "chk", false],
   ["p_dep_interval", "dependabot_interval", "val", "weekly"],
   ["p_dep_pip", "dependabot_pip", "chk", false],
   ["p_dep_npm", "dependabot_npm", "chk", false],
@@ -796,6 +838,7 @@ const _WIZ_FIELDS = [
   ["p_deploy_branch", "deploy_branch", "val", "main"],
   ["p_trigger_branches", "trigger_branches", "val", "main"],
   ["p_publish_dir", "publish_dir", "val", ".gh-pages-temp"],
+  ["p_pages_py_ver", "pages_python_version", "trim", "3.12", true],
   ["p_node_ver", "pages_node_version", "val", ""],
   ["p_req_file", "requirements_file", "val", ""],
   ["p_inv_dir", "inventory_dir", "val", ""],
@@ -982,7 +1025,9 @@ function updateGroupVisibility() {
   const hasPages = $("wf_pages").checked;
   const hasPyCi = $("wf_python_ci").checked;
   const hasNodeCi = $("wf_node_ci").checked;
+  const hasLinkCheck = $("wf_link_check") ? $("wf_link_check").checked : false;
   const hasDependabot = $("wf_dependabot").checked;
+  const hasCommunity = $("wf_community") ? $("wf_community").checked : false;
   $("grp-discord").classList.toggle("hidden", !hasDiscord);
   $("dcPreviewCard").classList.toggle("hidden", !hasDiscord);
   $("grp-pypi").classList.toggle("hidden", !hasPypi);
@@ -991,6 +1036,7 @@ function updateGroupVisibility() {
   $("grp-pages").classList.toggle("hidden", !hasPages);
   $("grp-python-ci").classList.toggle("hidden", !hasPyCi);
   $("grp-node-ci").classList.toggle("hidden", !hasNodeCi);
+  if ($("grp-link-check")) $("grp-link-check").classList.toggle("hidden", !hasLinkCheck);
   $("grp-dependabot").classList.toggle("hidden", !hasDependabot);
   $("grp-gates").classList.toggle("hidden", !hasPages && !hasPyCi);
   if ($("relLogReleaseOpts")) $("relLogReleaseOpts").classList.toggle("hidden", !hasLog);
@@ -1009,7 +1055,7 @@ function updateGroupVisibility() {
     const lbl = _bundleRefOpen ? "隱藏參考規則" : "檢視參考規則";
     if (window.azuSetText) window.azuSetText(refBtn, lbl); else refBtn.textContent = lbl;
   }
-  const anyOn = hasDiscord || hasPypi || hasLog || hasScaffold || hasPages || hasPyCi || hasGa || hasGi || hasBundle;
+  const anyOn = hasDiscord || hasPypi || hasLog || hasScaffold || hasPages || hasPyCi || hasNodeCi || hasLinkCheck || hasDependabot || hasCommunity || hasGa || hasGi || hasBundle;
   const anyPreview = anyOn || hasBat;
   if ($("noOptHint")) $("noOptHint").classList.toggle("hidden", anyOn);
   if ($("wfPreviewCard")) $("wfPreviewCard").classList.toggle("hidden", !anyPreview);

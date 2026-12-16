@@ -6,7 +6,8 @@
 <meta name="azu-base-ui" content="1">
 <title>發版壓縮包工作台 — Azu Workflows</title>
 <style>
-  .rb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; }
+  .rb-grid { display: grid; grid-template-columns: var(--split-left, 48%) 10px minmax(0, 1fr); gap: 0; align-items: stretch; }
+    @media (max-width: 920px) { .rb-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; } .rb-grid > .azu-splitter { display: none; } }
   .rb-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
   .rb-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .rb-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
@@ -32,7 +33,6 @@
     <div class="azu-row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
       <div>
         <h1 style="margin:0;font-size:18px;display:flex;align-items:center;gap:8px;"><span data-svg="download"></span><span>發版壓縮包工作台</span></h1>
-        <p class="rb-muted" style="margin:4px 0 0;">預覽 .release_bundle.json 收錄檔案與體積分布、一鍵產出 ZIP + SHA256SUMS.txt，並可建立 GitHub Draft Release。</p>
       </div>
       <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
         <button type="button" class="azu-btn small" id="openGuideBtn" data-guide-tool="release-bundle"><span data-svg="book"></span><span>使用指南</span></button>
@@ -114,6 +114,7 @@
       <div id="buildResultBox" class="rb-result" style="display:none;"></div>
     </div>
 
+    <div class="azu-splitter" data-split-key="rb-main" data-split-min="300" data-split-max="680" data-split-other-min="300" title="拖曳調整欄寬（雙擊重設）"></div>
     <div class="azu-card">
       <h2 style="margin:0 0 10px;font-size:15px;">體積分析與檔案預覽</h2>
       <div class="rb-tabs">
@@ -190,7 +191,19 @@
     lastPreview = data;
     $('stInc').textContent = String(data.included_count ?? 0);
     $('stExc').textContent = String(data.excluded_count ?? 0);
-    $('stSize').textContent = fmtBytes(data.total_bytes || 0);
+    const rawBytes = Number(data.total_bytes || 0);
+    const stSizeEl = $('stSize');
+    stSizeEl.textContent = fmtBytes(rawBytes);
+    if (rawBytes >= 100 * 1024 * 1024) {
+      stSizeEl.style.color = 'var(--err)';
+      stSizeEl.title = '原始大小超過 100 MB，建議排除大型素材再打包';
+    } else if (rawBytes >= 25 * 1024 * 1024) {
+      stSizeEl.style.color = 'var(--warn)';
+      stSizeEl.title = '原始大小超過 25 MB，請確認是否有未排除的暫存或媒體檔';
+    } else {
+      stSizeEl.style.color = 'var(--ok)';
+      stSizeEl.title = '大小適中';
+    }
     $('stZip').textContent = data.zip_name || '-';
 
     const total = Math.max(1, Number(data.total_bytes || 0));

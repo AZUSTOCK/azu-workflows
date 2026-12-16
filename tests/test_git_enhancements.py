@@ -159,5 +159,57 @@ class TestGitEnhancements(unittest.TestCase):
             self.assertEqual(build_changelog.main([str(repo), "--check"]), 0)
 
 
+
+
+class TestGitWorkbenchSourceControl(unittest.TestCase):
+    def test_file_diff_partial_revert_stage_commit_and_explorer(self):
+        import subprocess
+        from tools import git_workbench as gw
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            subprocess.run(["git", "init", "-b", "main"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Test User"], cwd=root, check=True, capture_output=True)
+            sub = root / "src"
+            sub.mkdir()
+            f = sub / "app.py"
+            f.write_text("line1\nline2\nline3\n", encoding="utf-8", newline="\n")
+            subprocess.run(["git", "add", "-A"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "initial"], cwd=root, check=True, capture_output=True)
+
+            # Modify file with CRLF (simulating Windows working tree) and verify LF normalization
+            f.write_text("line1\r\nline2_mod\r\nline3\r\n", encoding="utf-8", newline="")
+            diff_res = gw.git_working_file_diff(root, "src/app.py")
+            self.assertTrue(diff_res["ok"])
+            self.assertEqual(len(diff_res["file_diffs"]), 1)
+            self.assertEqual(diff_res["file_diffs"][0]["old_text"], "line1\nline2\nline3\n")
+            self.assertEqual(diff_res["file_diffs"][0]["new_text"], "line1\nline2_mod\nline3\n")
+
+            # Apply partial revert text with automatic backup
+            apply_res = gw.git_apply_file_text(root, "src/app.py", "line1\nline2_partial\nline3\n")
+            self.assertTrue(apply_res["ok"])
+            self.assertTrue(apply_res["backup_rel"].startswith(".azu-backups/git_discard/"))
+            self.assertEqual(f.read_text(encoding="utf-8"), "line1\nline2_partial\nline3\n")
+
+            # Stage, unstage, stage again, and commit
+            st_res = gw.git_stage_files(root, ["src/app.py"], unstage=False)
+            self.assertTrue(st_res["ok"])
+            un_res = gw.git_stage_files(root, ["src/app.py"], unstage=True)
+            self.assertTrue(un_res["ok"])
+            c_res = gw.git_commit(root, "feat: partial update", stage_all=True)
+            self.assertTrue(c_res["ok"])
+
+            # Explorer tree & read-only preview
+            tree_res = gw.git_list_repo_tree(root)
+            self.assertTrue(tree_res["ok"])
+            self.assertIn("src/app.py", tree_res["files"])
+            self.assertFalse(any(p.startswith(".git/") or p.startswith(".azu-backups/") for p in tree_res["files"]))
+            prev_res = gw.git_read_file_preview(root, "src/app.py")
+            self.assertTrue(prev_res["ok"])
+            self.assertFalse(prev_res["binary"])
+            self.assertIn("line2_partial", prev_res["content"])
+
+
 if __name__ == "__main__":
     unittest.main()

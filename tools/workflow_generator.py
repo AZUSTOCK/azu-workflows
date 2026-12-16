@@ -1027,7 +1027,7 @@ def _gen_pages_workflow(
         "  pages: write\n"
         "  id-token: write\n\n"
         "concurrency:\n"
-        "  group: pages-${{ github.ref }}\n"
+        "  group: site-pages-${{ github.ref }}\n"
         f"  cancel-in-progress: ${{{{ github.ref != 'refs/heads/{deploy_branch}' }}}}\n\n"
         "jobs:\n"
         "  pages:\n"
@@ -1089,6 +1089,65 @@ def _gen_node_ci_workflow(
         + "\n".join(with_lines) + "\n"
     )
     checklist.append("Node.js CI (.github/workflows/node-ci.yml) runs on push/PR via reusable-node-ci.yml.")
+
+
+
+
+def _gen_link_check_workflow(
+    options: dict, base_uses: str, ref: str, files: dict[str, str], checklist: list[str]
+) -> None:
+    """Generate .github/workflows/link-check.yml calling reusable-link-check.yml."""
+    target_dir = str(options.get("link_check_target_dir") or ".").strip() or "."
+    include_html = bool(options.get("link_check_include_html"))
+    strict = bool(options.get("link_check_strict", True))
+    strict_warn = bool(options.get("link_check_strict_warn"))
+    ignore_paths = str(options.get("link_check_ignore_paths") or "").strip()
+    ignore_domains = str(options.get("link_check_ignore_domains") or "").strip()
+    schedule_cron = str(
+        options.get("link_check_schedule")
+        if options.get("link_check_schedule") is not None
+        else "0 2 * * 1"
+    ).strip()
+    discord_alert = bool(options.get("link_check_discord_alert"))
+
+    with_lines = [f"      target_dir: {_yaml_quote(target_dir)}"]
+    if include_html:
+        with_lines.append("      include_html: true")
+    if ignore_paths:
+        with_lines.append(f"      ignore_paths: {_yaml_quote(ignore_paths)}")
+    if ignore_domains:
+        with_lines.append(f"      ignore_domains: {_yaml_quote(ignore_domains)}")
+    if not strict:
+        with_lines.append("      strict: false")
+    if strict_warn:
+        with_lines.append("      strict_warn: true")
+
+    on_lines = ["on:"]
+    if schedule_cron:
+        on_lines.append("  schedule:")
+        on_lines.append(f"    - cron: {_yaml_quote(schedule_cron)}")
+    on_lines.append("  workflow_dispatch:")
+
+    secrets_block = ""
+    if discord_alert:
+        secrets_block = (
+            "    secrets:\n"
+            "      DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}\n"
+        )
+
+    files[".github/workflows/link-check.yml"] = (
+        "name: Link Check\n\n"
+        + "\n".join(on_lines) + "\n\n"
+        "permissions:\n"
+        "  contents: read\n\n"
+        "jobs:\n"
+        "  link-check:\n"
+        f"    uses: {base_uses}/reusable-link-check.yml@{ref}\n"
+        "    with:\n"
+        + "\n".join(with_lines) + "\n"
+        + secrets_block
+    )
+    checklist.append("Link Check (.github/workflows/link-check.yml) scans Markdown/HTML links via reusable-link-check.yml.")
 
 
 def _gen_dependabot_config(
@@ -1200,6 +1259,8 @@ def generate_workflows(options: dict) -> dict:
         _gen_python_ci_workflow(options, base_uses, ref, files, checklist)
     if "node_ci" in selected:
         _gen_node_ci_workflow(options, base_uses, ref, files, checklist)
+    if "link_check" in selected:
+        _gen_link_check_workflow(options, base_uses, ref, files, checklist)
     if "dependabot" in selected:
         _gen_dependabot_config(options, selected, files, checklist)
     if "community" in selected:

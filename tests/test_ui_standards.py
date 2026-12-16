@@ -681,5 +681,24 @@ vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), vm.createContext(win))
                     tmp_path.unlink(missing_ok=True)
         self.assertFalse(failures, "Inline JS syntax errors found:\n" + "\n".join(failures))
 
+
+    def test_wave49_unified_list_fullwidth_and_diff_scroll_isolation(self) -> None:
+        base_css = (ROOT / "tools" / "base_ui.css").read_text(encoding="utf-8")
+        for token in (".azu-list", ".azu-list-group", ".azu-list-item", ".azu-icon-btn", ".azu-stats.is-compact"):
+            self.assertIn(token, base_css, f"Missing unified component {token} in base_ui.css")
+        for rel in (
+            "tools/shared_lib_assets/shared_lib.css",
+            "tools/hub_assets/hub.css",
+            "tools/i18n_studio.html",
+            "tools/tool_scaffolder.html",
+        ):
+            txt = (ROOT / rel).read_text(encoding="utf-8")
+            for cap in ("max-width: 1040px", "max-width: 1120px", "max-width: 1160px"):
+                self.assertNotIn(cap, txt, f"{rel} still has narrow container cap {cap}")
+        diff_js = (ROOT / "tools" / "diff_ui.js").read_text(encoding="utf-8")
+        self.assertNotIn("activeTabEl.scrollIntoView", diff_js)
+        self.assertIn("suppressSpyUntil", diff_js)
+
+
 if __name__ == "__main__":
     unittest.main()

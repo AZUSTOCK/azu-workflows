@@ -6,7 +6,7 @@
   <meta name="azu-base-ui" content="1" />
   <title>AZUSTOCK · i18n Studio</title>
   <style>
-    .wrap { max-width: 1160px; margin: 0 auto; padding: 10px 14px 24px; display: flex; flex-direction: column; gap: 10px; }
+    .wrap { width: 100%; max-width: none; margin: 0; padding: 10px 10px 20px; display: flex; flex-direction: column; gap: 10px; }
     .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
     .top-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -64,8 +64,7 @@
       padding: 6px 14px; font-size: 12.5px; border-radius: 7px; cursor: pointer;
     }
     .btn-cancel-ghost:hover { color: var(--text); background: rgba(148,163,184,.12); border-color: var(--border); }
-    @keyframes azuRowFlash { 0% { background: var(--border-accent); } 100% { background: transparent; } }
-    tr.row-flash td { animation: azuRowFlash 1.5s ease-out; }
+    tr.row-flash td { animation: azu-row-flash 1.5s ease-out; }
     .fb-pill { font-size: 10.5px; padding: 2px 6px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
     .fb-pill.bi { border-color: var(--ok-border); color: var(--ok); background: var(--ok-soft); }
     .fb-pill.single { border-color: var(--warn-border); color: var(--warn); background: var(--warn-soft); }
@@ -158,7 +157,7 @@
       </div>
       <div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">
         <button type="button" class="azu-btn small only-empty-btn" id="onlyEmptyBtn" title="只顯示右側譯文為空的條目">僅顯示缺譯文</button>
-        <button type="button" class="azu-btn small" id="tblExpandBtn">完全展開</button>
+        <button type="button" class="azu-btn small" id="tblExpandBtn">展開</button>
         <span style="position:relative;display:inline-flex;align-items:center;"><span class="ico-svg" data-svg="search" style="position:absolute;left:10px;width:14px;height:14px;color:var(--muted);pointer-events:none;display:inline-flex;align-items:center;"></span><input id="searchInput" class="azu-input" style="width:270px;padding-left:32px;" placeholder="搜尋原文、譯文或規則…" /></span>
       </div>
     </div>
@@ -511,7 +510,7 @@ function renderToolFilterBar() {
     `<button type="button" class="tool-pill${curTg === g.id ? ' active' : ''}" data-tg="${esc(g.id)}"><span>${esc(g.label)}</span><span class="cnt">(${counts[g.id] || 0})</span></button>`
   ).join('');
   bar.querySelectorAll('.tool-pill').forEach(btn => {
-    btn.onclick = () => { state.toolGroup = btn.dataset.tg || 'all'; renderTable(); };
+    btn.onclick = () => { const next = btn.dataset.tg || 'all'; state.toolGroup = (next !== 'all' && state.toolGroup === next) ? 'all' : next; renderTable(); };
   });
 }
 
@@ -1077,7 +1076,7 @@ if (byId('addLocaleBtn')) {
   });
 }
 if (window.azuBindExpandToggle) {
-  window.azuBindExpandToggle({ btn: 'tblExpandBtn', target: 'dictTblWrap', labelExpand: '完全展開', labelCollapse: '收合高度' });
+  window.azuBindExpandToggle({ btn: 'tblExpandBtn', target: 'dictTblWrap' });
 }
 
 </script>

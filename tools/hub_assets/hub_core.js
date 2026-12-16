@@ -486,12 +486,17 @@ function cycleOpenToolTab(delta) {
   openTool(openOrdered[nextIdx]);
 }
 
+function fmtElapsed(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n.toFixed(1) : '0.0';
+}
+
 function taskBadgeHtml(task) {
   const st = hub.taskCache[task.id] || task;
-  if (st.status === 'running') return `<span class="dot run"></span>執行中 (${st.elapsed ?? 0}s)`;
-  if (st.status === 'ok') return `<span class="dot on"></span>成功 · ${st.elapsed}s`;
-  if (st.status === 'failed') return `<span class="dot err"></span>失敗 (${st.returncode}) · ${st.elapsed}s`;
-  if (st.status === 'stopped') return `<span class="dot"></span>已停止 · ${st.elapsed}s`;
+  if (st.status === 'running') return `<span class="dot run"></span>執行中 · ${fmtElapsed(st.elapsed)}s`;
+  if (st.status === 'ok') return `<span class="dot on"></span>成功 · ${fmtElapsed(st.elapsed)}s`;
+  if (st.status === 'failed') return `<span class="dot err"></span>失敗 (${st.returncode}) · ${fmtElapsed(st.elapsed)}s`;
+  if (st.status === 'stopped') return `<span class="dot"></span>已停止 · ${fmtElapsed(st.elapsed)}s`;
   return `<span class="dot"></span>尚未執行`;
 }
 
@@ -689,10 +694,11 @@ function renderHomeGrids() {
           <button type="button" class="btn ${st.status === 'running' ? 'danger' : 'run-btn'}" data-action="${st.status === 'running' ? 'stop' : 'run'}">${st.status === 'running' ? '停止' : '執行'}</button>
         </span>
       </div>`;
-    card.onclick = () => selectTask(task.id);
+    card.onclick = () => selectTask(task.id, { toggle: true });
     card.querySelector('button[data-action]').onclick = (e) => {
       e.stopPropagation();
-      if (st.status === 'running') stopTask(task.id);
+      const curSt = hub.taskCache[task.id] || task;
+      if (curSt.status === 'running') stopTask(task.id);
       else runTask(task.id);
     };
     const modeSel = card.querySelector('[data-task-opt-sel]');
@@ -784,7 +790,7 @@ function renderConsole() {
   const stopBtn = document.getElementById('console-stop-btn');
   const clearBtn = document.getElementById('console-clear-btn');
   const statusMap = { running: '執行中', ok: '完成', failed: '失敗', stopped: '已停止' };
-  title.textContent = `[${statusMap[st.status] || '待執行'}] [${st.num}] ${st.name}${st.elapsed != null ? `（${st.elapsed}s）` : ''}`;
+  title.textContent = `[${statusMap[st.status] || '待執行'}] [${st.num}] ${st.name}${st.elapsed != null ? `（${fmtElapsed(st.elapsed)}s）` : ''}`;
   runBtn.style.display = st.status === 'running' ? 'none' : 'inline-flex';
   const cModeSel = document.getElementById('console-output-mode');
   if (cModeSel) {
@@ -871,7 +877,13 @@ function _focusCardEl(cardEl) {
   if (typeof cardEl.focus === 'function') cardEl.focus({ preventScroll: true });
 }
 
-async function selectTask(taskId) {
+async function selectTask(taskId, opts) {
+  if (opts && opts.toggle && hub.selectedTaskId === taskId) {
+    hub.selectedTaskId = '';
+    _syncCardSelectedClasses();
+    renderConsole();
+    return;
+  }
   if (hub.activeToolId) showHome();
   switchHubTab('tasks');
   hub.focusZone = 'grid';

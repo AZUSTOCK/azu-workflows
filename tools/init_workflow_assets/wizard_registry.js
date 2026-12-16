@@ -580,7 +580,6 @@ function showMissingWorkflowModal(repoName) {
   if (window.azuBindExpandToggle) {
     window.azuBindExpandToggle({
       btn: "trackedExpandBtn", target: "trackedList",
-      labelExpand: "完全展開", labelCollapse: "收合高度",
       ensureOpen: () => {
         const tc = document.getElementById("trackedCard");
         const tb = document.getElementById("toggleTrackedBtn");

@@ -313,7 +313,7 @@ def _detect_repo_builtin_tools(proj: Path, existing_tools: list[dict]) -> list[d
             "tag": spec["tag"],
             "category": spec["category"],
             "mode": "route",
-            "url": spec["url"],
+            "url": f"{spec['url']}?locked_repo=1",
             "desc": spec["desc"],
             "paths": list(spec["wf_paths"]),
         })
@@ -648,6 +648,16 @@ def _dispatch_project_hub_post(handler, proj: Path, cfg_path: Path, req_path: st
         chosen = _iw.open_folder_dialog(str(body.get("initial_dir") or proj), lang=lang)
         handler._send_json({"ok": True, "path": chosen})
         return
+    raw_tgt = str(body.get("target_dir") or "").strip()
+    if not raw_tgt:
+        body = {**body, "target_dir": str(proj)}
+    else:
+        try:
+            resolved_tgt = Path(raw_tgt).expanduser().resolve()
+            if not resolved_tgt.is_relative_to(proj):
+                body = {**body, "target_dir": str(proj)}
+        except (OSError, ValueError):
+            body = {**body, "target_dir": str(proj)}
     if _iw.dispatch_utility_tool_post(handler, req_path, body, default_root=proj):
         return
     if _iw.handle_wizard_post(handler, req_path, body, locked_target_dir=proj):

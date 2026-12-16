@@ -11,7 +11,7 @@
 <div class="shell">
   <header class="topbar">
     <div class="brand">
-      <a id="back-wizard-link" href="/wizard" class="btn" style="padding:4px 8px;" title="開啟 Workflow 安裝精靈">
+      <a id="back-wizard-link" href="/wizard" class="azu-btn" style="padding:4px 8px;" title="開啟 Workflow 安裝精靈">
         <span class="ico" data-svg="arrowLeft"></span>
         <span>安裝精靈</span>
       </a>
@@ -19,49 +19,49 @@
       <span>Version &amp; Log Studio</span>
       <span id="locked-project-pill" class="pill" style="display:none;"></span>
       <select id="project-select" title="切換管理的專案"></select>
-      <button id="browse-proj-btn" class="btn" type="button" title="切換或瀏覽其他本機專案資料夾">
+      <button id="browse-proj-btn" class="azu-btn" type="button" title="切換或瀏覽其他本機專案資料夾">
         <span class="ico" data-svg="folder"></span>
         <span>切換資料夾…</span>
       </button>
-      <button id="refresh-btn" class="btn" type="button" title="重新整理">
+      <button id="refresh-btn" class="azu-btn" type="button" title="重新整理">
         <span class="ico" data-svg="refresh"></span>
       </button>
       <span id="git-tag-pill" class="pill ok">Tag -</span>
     </div>
     <div class="row">
-      <button id="preflight-btn" class="btn primary pf-hero-btn" type="button" title="開啟發版前檢查與一條龍精靈（版號、快照、建置、Commit 與 Push）">
+      <button id="preflight-btn" class="azu-btn primary pf-hero-btn" type="button" title="開啟發版前檢查與一條龍精靈（版號、快照、建置、Commit 與 Push）">
         <span class="ico" data-svg="check"></span>
         <span>發版前檢查</span>
       </button>
       <div class="azu-menu-wrap" id="build-action-wrap" style="display:none;">
-        <button id="build-action-btn" class="btn" type="button" title="執行此專案註冊的建置指令">
+        <button id="build-action-btn" class="azu-btn" type="button" title="執行此專案註冊的建置指令">
           <span class="ico" data-svg="sparkle"></span>
           <span id="build-action-label">執行建置</span>
         </button>
         <div class="azu-menu-pop" id="build-action-menu" role="menu"></div>
       </div>
-      <button id="openGuideBtn" class="btn" type="button" title="工具使用說明書" data-guide-tool="version-log" data-guide-section="1.">
+      <button id="openGuideBtn" class="azu-btn" type="button" title="工具使用說明書" data-guide-tool="version-log" data-guide-section="1.">
         <span class="ico" data-svg="book"></span>
         <span>使用說明書</span>
       </button>
       <div class="azu-menu-wrap" id="studio-more-wrap">
-        <button id="studio-more-btn" class="btn" type="button" title="專案資料夾、快照與 .bat 工具動作"><span>更多 ▾</span></button>
+        <button id="studio-more-btn" class="azu-btn" type="button" title="專案資料夾、快照與 .bat 工具動作"><span>更多 ▾</span></button>
         <div class="azu-menu-pop" role="menu">
-          <button id="goto-snap-btn" class="btn" type="button" title="前往版本追蹤側欄產出版本快照">
+          <button id="goto-snap-btn" class="azu-btn" type="button" title="前往版本追蹤側欄產出版本快照">
             <span class="ico" data-svg="clock"></span>
             <span>產出版本快照…</span>
           </button>
-          <button id="open-folder-btn" class="btn" type="button" title="在系統檔案總管開啟目前專案目錄">
+          <button id="open-folder-btn" class="azu-btn" type="button" title="在系統檔案總管開啟目前專案目錄">
             <span class="ico" data-svg="externalLink"></span>
             <span>在總管開啟</span>
           </button>
-          <button id="install-bat-btn" class="btn" type="button" title="在此專案建立標準化 azu_log_manager.bat、logs/_template/ 並更新 .gitignore">
+          <button id="install-bat-btn" class="azu-btn" type="button" title="在此專案建立標準化 azu_log_manager.bat、logs/_template/ 並更新 .gitignore">
             <span class="ico" data-svg="download"></span>
             <span>導入 .bat</span>
           </button>
         </div>
       </div>
-      <button id="theme-toggle-btn" class="btn" type="button" data-azu-theme-btn title="切換深淺色主題">
+      <button id="theme-toggle-btn" class="azu-btn" type="button" data-azu-theme-btn title="切換深淺色主題">
         <span class="ico" data-svg="sun"></span>
       </button>
     </div>
@@ -116,7 +116,7 @@
           <summary><span>新增發版日誌與檢查</span></summary>
           <div class="row">
             <input id="new-log-ver" placeholder="例如 U1.7.6 或 v1.2.0" />
-            <button id="create-log-btn" class="btn primary" type="button" style="white-space:nowrap;">
+            <button id="create-log-btn" class="azu-btn primary" type="button" style="white-space:nowrap;">
               <span class="ico" data-svg="plus"></span>
               <span>新增</span>
             </button>
@@ -134,7 +134,7 @@
           <div class="row" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);">
             <span style="font-size:11.5px;color:var(--muted);white-space:nowrap;">封存資料夾</span>
             <input id="archive-dir-input" placeholder="_archive / old / history" style="font-size:12px;" title="自訂封存資料夾名稱（留空則自動偵測既有封存資料夾或預設 _archive）" />
-            <button id="save-archive-dir-btn" class="btn" type="button" style="white-space:nowrap;font-size:12px;padding:4px 9px;">套用</button>
+            <button id="save-archive-dir-btn" class="azu-btn" type="button" style="white-space:nowrap;font-size:12px;padding:4px 9px;">套用</button>
           </div>
         </details>
         <div id="logs-list"></div>
@@ -147,7 +147,7 @@
           </div>
           <div class="row">
             <input id="snap-tag-input" style="flex:1;min-width:0;padding:4px 8px;" placeholder="目標 Tag" title="寫入快照時將異動項目定版為此 Tag，如 U1.8.0" />
-            <button id="write-snap-btn" class="btn primary" type="button" style="white-space:nowrap;">
+            <button id="write-snap-btn" class="azu-btn primary" type="button" style="white-space:nowrap;">
               <span class="ico" data-svg="clock"></span>
               <span>產出快照</span>
             </button>
@@ -155,7 +155,7 @@
         </div>
 
         <details class="help-box" id="tracking-help-box">
-          <summary><span class="ico" data-svg="help"></span><span>版本追蹤怎麼用？（點此展開）</span></summary>
+          <summary><span class="ico" data-svg="help"></span><span>版本追蹤怎麼用？</span></summary>
           <ol>
             <li>按下方「自動掃描推薦項目」或手動填寫 ID 與路徑，加入要各自追蹤版號的工具／模組／指南。</li>
             <li>系統會自動從 Git Tag 計算每個項目的實際版號（已發布 / 待發 / 開發中）。</li>
@@ -164,7 +164,7 @@
         </details>
 
         <div class="row" style="margin-bottom:8px;">
-          <button id="discover-btn" class="btn" type="button" style="flex:1;justify-content:center;">
+          <button id="discover-btn" class="azu-btn" type="button" style="flex:1;justify-content:center;">
             <span class="ico" data-svg="sparkle"></span>
             <span>自動掃描推薦項目</span>
           </button>
@@ -172,10 +172,10 @@
         <div id="discover-box" class="discover-box">
           <div class="row" style="margin-bottom:6px;">
             <strong style="font-size:12px;">勾選要加入追蹤的項目</strong>
-            <button id="discover-close-btn" class="btn" type="button" style="padding:2px 6px;font-size:11px;">關閉</button>
+            <button id="discover-close-btn" class="azu-btn" type="button" style="padding:2px 6px;font-size:11px;">關閉</button>
           </div>
           <div id="discover-list" style="max-height:170px;overflow:auto;margin-bottom:8px;"></div>
-          <button id="discover-import-btn" class="btn primary" type="button" style="width:100%;justify-content:center;">一鍵加入已勾選項目</button>
+          <button id="discover-import-btn" class="azu-btn primary" type="button" style="width:100%;justify-content:center;">一鍵加入已勾選項目</button>
         </div>
 
         <div class="card">
@@ -195,20 +195,20 @@
             <div class="row">
               <input id="path-search" placeholder="篩選路徑..." />
               <select id="path-picker" style="max-width:155px;"></select>
-              <button id="add-path-btn" class="btn" type="button">+</button>
+              <button id="add-path-btn" class="azu-btn" type="button">+</button>
             </div>
           </div>
-          <button id="save-item-btn" class="btn primary" type="button" style="width:100%;justify-content:center;">儲存追蹤項目</button>
+          <button id="save-item-btn" class="azu-btn primary" type="button" style="width:100%;justify-content:center;">儲存追蹤項目</button>
         </div>
         <div id="items-list"></div>
       </div>
     </aside>
-    <div id="body-splitter" class="azu-splitter" title="拖曳調整側欄寬度（雙擊還原預設）"></div>
+    <div id="body-splitter" class="azu-splitter" title="拖曳調整欄寬（雙擊重設）"></div>
 
     <main class="workspace">
       <div class="ed-bar">
         <div class="row">
-          <button type="button" class="btn" id="side-expand-inline-btn" style="padding:3px 7px;" title="展開側欄" aria-label="展開側欄">
+          <button type="button" class="azu-btn" id="side-expand-inline-btn" style="padding:3px 7px;" title="展開側欄" aria-label="展開側欄">
             <span class="ico" data-svg="chevronRight"></span>
           </button>
           <strong id="active-log-label">尚未選擇日誌</strong>
@@ -216,32 +216,32 @@
           <span id="dirty-pill" class="pill dev" style="display:none;">尚未儲存</span>
         </div>
         <div class="row">
-          <button id="undo-btn" class="btn" type="button" title="復原 (Ctrl+Z)" aria-label="復原" disabled><span class="ico" data-svg="undo"></span></button>
-          <button id="redo-btn" class="btn" type="button" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" disabled><span class="ico" data-svg="redo"></span></button>
-          <button id="git-draft-btn" class="btn" type="button" title="從上個 Tag 以來的 Git Commits 自動帶入草稿">
+          <button id="undo-btn" class="azu-btn" type="button" title="復原 (Ctrl+Z)" aria-label="復原" disabled><span class="ico" data-svg="undo"></span></button>
+          <button id="redo-btn" class="azu-btn" type="button" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" disabled><span class="ico" data-svg="redo"></span></button>
+          <button id="git-draft-btn" class="azu-btn" type="button" title="從上個 Tag 以來的 Git Commits 自動帶入草稿">
             <span class="ico" data-svg="sparkle"></span>
             <span>帶入 Git 草稿</span>
           </button>
           <div class="azu-menu-wrap" id="ed-more-wrap">
-            <button id="ed-more-btn" class="btn" type="button" title="改名版本與複製全文"><span>…</span></button>
+            <button id="ed-more-btn" class="azu-btn" type="button" title="改名版本與複製全文"><span>…</span></button>
             <div class="azu-menu-pop ed-more-pop" role="menu">
               <div class="ed-rename-lbl">重命名目前版本</div>
               <div class="ed-rename-row">
                 <input id="rename-ver-input" placeholder="改名為如 U1.8.0" />
-                <button id="rename-log-btn" class="btn" type="button" style="white-space:nowrap;">改名</button>
+                <button id="rename-log-btn" class="azu-btn" type="button" style="white-space:nowrap;">改名</button>
               </div>
               <div class="tag-menu-div"></div>
-              <button id="copy-md-btn" class="btn" type="button">
+              <button id="copy-md-btn" class="azu-btn" type="button">
                 <span class="ico" data-svg="copy"></span>
                 <span>複製全文</span>
               </button>
-              <button id="copy-release-body-btn" class="btn" type="button" title="組裝含 # [TAG] 摘要的完整 GitHub Release 內文並複製">
+              <button id="copy-release-body-btn" class="azu-btn" type="button" title="組裝含 # [TAG] 摘要的完整 GitHub Release 內文並複製">
                 <span class="ico" data-svg="copy"></span>
                 <span>複製 Release 內文</span>
               </button>
             </div>
           </div>
-          <button id="save-log-btn" class="btn primary" type="button">
+          <button id="save-log-btn" class="azu-btn primary" type="button">
             <span class="ico" data-svg="save"></span>
             <span>儲存 (Ctrl+S)</span>
           </button>
@@ -299,7 +299,6 @@
               <span>進階 detail.json 參數（可自訂鍵值）</span>
               <span class="pill muted" id="det-extra-cnt">0</span>
             </span>
-            <span style="font-size:11px;color:var(--muted);">點擊展開／收合</span>
           </summary>
           <div id="det-extra-rows" style="margin-top:6px;"></div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">
@@ -323,10 +322,11 @@
         <section class="editor-col">
           <div id="tag-bar" class="tag-bar"></div>
           <div id="sec-cfg-panel" class="sec-cfg-panel"></div>
+          <div id="ed-char-meter" class="ed-char-meter"><span>日誌字數與 Discord 上限</span><span id="ed-char-meter-val" class="ed-meter-val ok">0 / 4000</span></div>
           <textarea id="log-editor" placeholder="選擇左側版本日誌或新增新版，即可在此撰寫並即時預覽 Markdown 與 Discord 發版通知..."></textarea>
           <div id="log-blocks-wrap" class="azu-block-wrap log-blocks-wrap"></div>
         </section>
-        <div id="split-resizer" class="azu-splitter" title="拖曳調整編輯器與預覽區寬度（雙擊還原預設）"></div>
+        <div id="split-resizer" class="azu-splitter" title="拖曳調整欄寬（雙擊重設）"></div>
         <section id="preview-col" class="preview-col">
           <details id="dc-preview-box" class="dc-preview-box" open>
             <summary>
@@ -339,7 +339,12 @@
             </summary>
             <div class="dc-preview-body">
               <div id="dc-hidden-notice" class="dc-hidden-notice">此版本已設為隱藏草稿（hidden: true 或 no_track: true），正式發版時將略過 GitHub Release 與 Discord 推播，以下僅供預覽。</div>
-              <div id="discord-preview" style="margin-top:8px;"></div>
+              <div class="dc-limit-row" id="dc-limit-row">
+                <span class="dc-limit-pill ok" id="dcLimTotalPill">總字數 <strong id="dcLimTotal">0 / 6000</strong></span>
+                <span class="dc-limit-pill ok" id="dcLimDescPill">描述 <strong id="dcLimDesc">0 / 4000</strong></span>
+                <span class="dc-limit-pill ok" id="dcLimFieldsPill">欄位 <strong id="dcLimFields">0 / 25</strong></span>
+              </div>
+              <div id="discord-preview" style="margin-top:6px;"></div>
             </div>
             <span id="dp-title" style="display:none;"></span>
             <span id="dp-summary" style="display:none;"></span>
@@ -380,15 +385,15 @@
         <strong id="build-output-title">建置輸出</strong>
         <span id="build-output-meta" class="muted" style="font-size:12px;"></span>
       </div>
-      <button id="build-output-close-x" class="btn" type="button" title="關閉"><span class="ico" data-svg="x"></span></button>
+      <button id="build-output-close-x" class="azu-btn" type="button" title="關閉"><span class="ico" data-svg="x"></span></button>
     </div>
     <div class="build-dialog-body">
       <div id="build-output-cmd" class="build-dialog-cmd"></div>
       <pre id="build-output-log" class="build-dialog-log"></pre>
     </div>
     <div class="build-dialog-foot">
-      <button id="build-output-rerun" class="btn primary" type="button"><span class="ico" data-svg="refresh"></span><span>重新執行</span></button>
-      <button id="build-output-close" class="btn" type="button"><span>關閉</span></button>
+      <button id="build-output-rerun" class="azu-btn primary" type="button"><span class="ico" data-svg="refresh"></span><span>重新執行</span></button>
+      <button id="build-output-close" class="azu-btn" type="button"><span>關閉</span></button>
     </div>
   </dialog>
 
@@ -400,15 +405,15 @@
         <span id="pf-overall-pill" class="pill">檢查中</span>
       </div>
       <div class="row" style="gap:6px;">
-        <button id="pf-prepare-btn" class="btn primary" type="button" title="自動同步版號、更新版本快照並執行建置驗證">
+        <button id="pf-prepare-btn" class="azu-btn primary" type="button" title="自動同步版號、更新版本快照並執行建置驗證">
           <span class="ico" data-svg="sparkle"></span>
           <span>一鍵準備（步驟 1～3）</span>
         </button>
-        <button id="pf-recheck-btn" class="btn" type="button" title="重新掃描發版前狀態">
+        <button id="pf-recheck-btn" class="azu-btn" type="button" title="重新掃描發版前狀態">
           <span class="ico" data-svg="refresh"></span>
           <span>重新檢查</span>
         </button>
-        <button id="pf-close-x" class="btn" type="button" title="關閉"><span class="ico" data-svg="x"></span></button>
+        <button id="pf-close-x" class="azu-btn" type="button" title="關閉"><span class="ico" data-svg="x"></span></button>
       </div>
     </div>
     <div class="build-dialog-body">
@@ -420,9 +425,9 @@
             <span id="pf-term-status" class="pill">待機</span>
           </div>
           <div class="row" style="gap:6px;">
-            <button id="pf-term-stop" class="btn danger" type="button" style="display:none;padding:2px 9px;font-size:11px;">停止</button>
-            <button id="pf-term-toggle" class="btn" type="button" style="padding:2px 8px;font-size:11px;">收合</button>
-            <button id="pf-term-clear" class="btn" type="button" style="padding:2px 8px;font-size:11px;">清除</button>
+            <button id="pf-term-stop" class="azu-btn danger" type="button" style="display:none;padding:2px 9px;font-size:11px;">停止</button>
+            <button id="pf-term-toggle" class="azu-btn" type="button" style="padding:2px 8px;font-size:11px;">收合</button>
+            <button id="pf-term-clear" class="azu-btn" type="button" style="padding:2px 8px;font-size:11px;">清除</button>
           </div>
         </div>
         <pre id="pf-live-term" class="pf-term-log"></pre>
@@ -432,7 +437,7 @@
     <div class="build-dialog-foot">
       <span id="pf-foot-note" class="muted" style="font-size:11.5px;margin-right:auto;">建議依序完成 1～4 步後再推送至遠端</span>
       <span id="pf-busy-pill" class="pf-busy-pill"><span id="pf-busy-label">處理中</span><span class="loading-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></span>
-      <button id="pf-close-btn" class="btn" type="button"><span>關閉</span></button>
+      <button id="pf-close-btn" class="azu-btn" type="button"><span>關閉</span></button>
     </div>
   </dialog>
 
@@ -443,13 +448,13 @@
           <strong id="guideModalTitle">工具使用說明書</strong>
           <span class="ver-pill" id="guideVersionPill">…</span>
         </div>
-        <button type="button" class="btn" id="closeGuideBtn">關閉</button>
+        <button type="button" class="azu-btn" id="closeGuideBtn">關閉</button>
       </div>
       <div class="guide-body" id="guideBody">載入中…</div>
     </div>
   </div>
 
-<script>window.__STUDIO_TOKEN__ = '__STUDIO_TOKEN__'; window.__VLS_API_PREFIX__ = '__VLS_API_PREFIX__';</script>
+<script>window.AZU_VLS_TOKEN = '__STUDIO_TOKEN__'; window.AZU_VLS_API_PREFIX = '__VLS_API_PREFIX__';</script>
 <script src="/assets/vls/studio_core.js"></script>
 <script src="/assets/vls/studio_workspace.js"></script>
 <script src="/assets/vls/studio_preflight.js"></script>

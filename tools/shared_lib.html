@@ -161,8 +161,8 @@
       </div>
       <div id="attachModGrid" class="attach-grid"></div>
 
-      <details>
-        <summary style="cursor:pointer;font-size:12.2px;color:var(--muted);font-weight:600;">Advanced: Custom path mapping (path_map JSON)</summary>
+      <details class="azu-collapse" style="padding:8px 12px;">
+        <summary style="cursor:pointer;font-size:12.2px;color:var(--text-soft);font-weight:600;">Advanced: Custom path mapping (path_map JSON)</summary>
         <div style="margin-top:8px;display:flex;flex-direction:column;gap:5px;">
           <span class="hint">Format: {"source_file": "target/rel/path"}, e.g. {"markdown.js": "tools/common/assets/markdown.js"}.</span>
           <textarea id="pathMapInput" rows="4" class="azu-textarea mono" style="font-size:12px;" placeholder="{}">{}</textarea>
@@ -185,7 +185,7 @@
       <div class="card-title">
         <span id="applyResultTitle">Apply Result</span>
         <div class="row">
-          <button type="button" class="azu-btn small" id="btnExpandResult">Expand Full</button>
+          <button type="button" class="azu-btn small" id="btnExpandResult">Expand</button>
           <button type="button" class="azu-btn small" id="btnCloseResult"><span class="icon-inline" data-svg="x"></span></button>
         </div>
       </div>
@@ -250,7 +250,7 @@
   <div class="card-title">
     <span id="snipTitle">Dynamic Bridge Usage Example</span>
     <div class="row">
-      <button type="button" class="azu-btn small" id="btnExpandSnip">Expand Full</button>
+      <button type="button" class="azu-btn small" id="btnExpandSnip">Expand</button>
       <button type="button" class="azu-btn small primary" id="btnCopySnip">Copy Code</button>
       <button type="button" class="azu-btn small" id="btnCloseSnip">Close</button>
     </div>

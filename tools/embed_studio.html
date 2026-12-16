@@ -10,35 +10,35 @@
 <body data-azu-own-i18n="1">
 <header>
   <div class="brand">
-    <a id="backWizardLink" href="/" style="text-decoration:none;"><button type="button" class="primary small" data-i18n="btn_back_wizard">← 返回 Workflow 安裝精靈</button></a>
+    <a id="backWizardLink" href="/" style="text-decoration:none;"><button type="button" class="azu-btn primary small" data-i18n="btn_back_wizard">← 返回 Workflow 安裝精靈</button></a>
     <h1 data-i18n="es_title">Embed 樣式編輯器</h1>
     <span class="pill" id="configPathPill">scripts/discord_embed_config.json</span>
     <span class="pill saved" id="dirtyPill">Saved</span>
     <span class="ver-pill" id="toolVersionPill">工具 …</span>
   </div>
   <div class="actions">
-    <button type="button" class="small" id="openGuideBtn" style="display:inline-flex;align-items:center;gap:5px;"><span data-svg="book"></span><span>使用說明書</span></button>
+    <button type="button" class="azu-btn small" id="openGuideBtn" style="display:inline-flex;align-items:center;gap:5px;"><span data-svg="book"></span><span>使用說明書</span></button>
     <select id="esLangSelect" aria-label="Language">
       <option value="zh-TW">繁體中文</option>
       <option value="en">English</option>
       <option value="ja">日本語</option>
     </select>
-    <button id="undoBtn" type="button" class="small" title="復原 (Ctrl+Z)" aria-label="復原" disabled style="display:inline-flex;align-items:center;padding:5px 8px;"><span class="ico" data-svg="undo"></span></button>
-    <button id="redoBtn" type="button" class="small" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" disabled style="display:inline-flex;align-items:center;padding:5px 8px;"><span class="ico" data-svg="redo"></span></button>
+    <button id="undoBtn" type="button" class="azu-btn small" title="復原 (Ctrl+Z)" aria-label="復原" disabled style="display:inline-flex;align-items:center;padding:5px 8px;"><span class="ico" data-svg="undo"></span></button>
+    <button id="redoBtn" type="button" class="azu-btn small" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" disabled style="display:inline-flex;align-items:center;padding:5px 8px;"><span class="ico" data-svg="redo"></span></button>
     <div class="azu-menu-wrap" id="embMoreWrap">
-      <button type="button" class="small" id="embMoreBtn" data-i18n="btn_more">更多 ▾</button>
+      <button type="button" class="azu-btn small" id="embMoreBtn" data-i18n="btn_more">更多 ▾</button>
       <div class="azu-menu-pop emb-more-pop" role="menu" onclick="event.stopPropagation()">
         <div class="emb-more-lbl" data-i18n="lbl_backups">備份與還原</div>
         <div class="emb-more-row">
           <select id="backupSelect" title="還原先前的備份"><option value="">備份 (0)</option></select>
-          <button type="button" class="small" id="restoreBtn" title="還原所選備份" data-i18n="btn_restore">Restore</button>
+          <button type="button" class="azu-btn small" id="restoreBtn" title="還原所選備份" data-i18n="btn_restore">Restore</button>
         </div>
         <div class="emb-more-div"></div>
-        <button type="button" class="small" id="syncDocsBtn" title="將配色表同步至 README.md 與預覽 SVG" data-i18n="btn_sync_docs">Sync README &amp; SVG</button>
-        <button type="button" class="small" id="reloadBtn" data-i18n="btn_reload">Reload</button>
+        <button type="button" class="azu-btn small" id="syncDocsBtn" title="將配色表同步至 README.md 與預覽 SVG" data-i18n="btn_sync_docs">Sync README &amp; SVG</button>
+        <button type="button" class="azu-btn small" id="reloadBtn" data-i18n="btn_reload">Reload</button>
       </div>
     </div>
-    <button class="small" id="embTogglePvBtn" type="button" title="收合或展開右側預覽區">收合預覽</button>
+    <button class="azu-btn small" id="embTogglePvBtn" type="button" title="收合或展開右側預覽區">收合預覽</button>
     <button class="primary" id="saveBtn" data-i18n="btn_save">Save Config</button>
   </div>
 </header>
@@ -49,8 +49,8 @@
     <div class="card" style="padding:10px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <strong style="font-size:12.5px;" data-i18n="lbl_scope">編輯對象</strong>
       <select id="repoScopeSelect" style="min-width:210px;"><option value="__global__">Global (全域預設)</option></select>
-      <button class="small primary" id="addRepoScopeBtn" data-i18n="btn_add_scope">+ 新增 Repo 覆寫</button>
-      <button class="small danger" id="delRepoScopeBtn" style="display:none;" data-i18n="btn_del_scope">刪除此覆寫</button>
+      <button class="azu-btn small primary" id="addRepoScopeBtn" data-i18n="btn_add_scope">+ 新增 Repo 覆寫</button>
+      <button class="azu-btn small danger" id="delRepoScopeBtn" style="display:none;" data-i18n="btn_del_scope">刪除此覆寫</button>
       <button type="button" class="emb-scope-hint" id="embScopeHintBtn"></button>
     </div>
 
@@ -59,8 +59,8 @@
       <button class="tab-btn active" data-panel-tab="sec-layout"><span class="tab-dot"></span><span data-i18n="tab_layout">Layout &amp; Behavior</span></button>
       <button class="tab-btn active" data-panel-tab="sec-playground"><span class="tab-dot"></span><span data-i18n="tab_play">Sample Playground</span></button>
       <span class="tab-spacer"></span>
-      <button class="small" id="expandAllBtn" data-i18n="btn_expand">Expand All</button>
-      <button class="small" id="collapseAllBtn" data-i18n="btn_collapse">Collapse All</button>
+      <button class="azu-btn small" id="expandAllBtn" data-i18n="btn_expand">Expand All</button>
+      <button class="azu-btn small" id="collapseAllBtn" data-i18n="btn_collapse">Collapse All</button>
     </nav>
 
     <!-- Panel 1: Status Tags & Accent Colors -->
@@ -71,7 +71,7 @@
           <h2 data-i18n="sec_tags">Status Tags &amp; Accent Colors</h2>
         </div>
         <div style="display:flex;align-items:center;gap:8px;" onclick="event.stopPropagation()">
-          <button type="button" class="small" id="tagListExpandBtn" aria-expanded="false" data-i18n="btn_raw_expand">完全展開</button>
+          <button type="button" class="azu-btn small" id="tagListExpandBtn" aria-expanded="false" data-i18n="btn_raw_expand">展開</button>
           <span class="sub" data-i18n="lbl_default">Default</span>
           <input type="color" id="defaultColorPicker" />
           <input type="text" id="defaultColorHex" style="width:88px" maxlength="7" />
@@ -83,7 +83,7 @@
           <input type="color" id="newTagColor" value="#10B981" />
           <input type="text" id="newTagName" placeholder="EX: DOCS" />
           <input type="text" id="newTagHex" value="#10B981" maxlength="7" />
-          <button class="primary small" id="addTagBtn" data-i18n="btn_add_tag">+ Add</button>
+          <button class="azu-btn primary small" id="addTagBtn" data-i18n="btn_add_tag">+ Add</button>
         </div>
       </div>
     </section>
@@ -143,18 +143,18 @@
         </div>
         <div style="display:flex;gap:6px;" onclick="event.stopPropagation()">
           <select id="localVersionSelect" title="選擇本機專案版本即時預覽" style="max-width:170px;font-size:12px;padding:4px 8px;display:none;"></select>
-          <button class="small" id="loadLocalLogBtn" data-i18n="btn_load_local" title="從已追蹤的本機專案載入最新未發版 update.md">載入本機日誌</button>
-          <button class="small" id="fetchGhBtn" title="依據下方 Repo 與 Tag 從 GitHub API 抓取實際發版內容" data-i18n="btn_fetch_gh">Load from GitHub</button>
+          <button class="azu-btn small" id="loadLocalLogBtn" data-i18n="btn_load_local" title="從已追蹤的本機專案載入最新未發版 update.md">載入本機日誌</button>
+          <button class="azu-btn small" id="fetchGhBtn" title="依據下方 Repo 與 Tag 從 GitHub API 抓取實際發版內容" data-i18n="btn_fetch_gh">Load from GitHub</button>
         </div>
       </div>
       <div class="card-body">
         <div class="preset-row">
-          <button class="small" data-preset="refactor">[REFACTOR]</button>
-          <button class="small" data-preset="feature">[FEATURE]</button>
-          <button class="small" data-preset="hotfix">[HOTFIX]</button>
-          <button class="small" data-preset="untagged">Untagged</button>
-          <button class="small" data-preset="scoped">[SCOPED]</button>
-          <button class="small" data-preset="prerelease">[PRE-RELEASE]</button>
+          <button class="azu-btn small" data-preset="refactor">[REFACTOR]</button>
+          <button class="azu-btn small" data-preset="feature">[FEATURE]</button>
+          <button class="azu-btn small" data-preset="hotfix">[HOTFIX]</button>
+          <button class="azu-btn small" data-preset="untagged">Untagged</button>
+          <button class="azu-btn small" data-preset="scoped">[SCOPED]</button>
+          <button class="azu-btn small" data-preset="prerelease">[PRE-RELEASE]</button>
           <label class="toggle" style="margin-left:auto;font-size:12px;"><input type="checkbox" id="s_prerelease" /> <span data-i18n="t_sim_pre">Simulate Pre-release</span></label>
         </div>
         <div class="grid-2" style="margin-bottom:10px;">
@@ -173,18 +173,18 @@
           <label>Release Body (Markdown)</label>
           <textarea id="s_body" placeholder="選擇上方本機版本、從 GitHub 載入，或輸入 Release Markdown 內容..."></textarea>
         </div>
-        <details style="margin-top:12px;">
-          <summary data-i18n="sum_webhook">Send live test to a Discord Webhook (saved locally in browser only)</summary>
+        <details class="azu-collapse" style="margin-top:12px;padding:8px 12px;">
+          <summary data-i18n="sum_webhook" style="cursor:pointer;font-weight:600;">Send live test to a Discord Webhook (saved locally in browser only)</summary>
           <div class="webhook-profile-row">
             <select id="webhookProfileSelect" aria-label="Webhook Profile"></select>
-            <button type="button" class="small" id="saveWebhookProfileBtn" data-i18n="btn_save_wh_profile" style="white-space:nowrap;">儲存設定檔</button>
-            <button type="button" class="small danger" id="delWebhookProfileBtn" data-i18n="btn_del_wh_profile" style="white-space:nowrap;">刪除設定檔</button>
+            <button type="button" class="azu-btn small" id="saveWebhookProfileBtn" data-i18n="btn_save_wh_profile" style="white-space:nowrap;">儲存設定檔</button>
+            <button type="button" class="azu-btn small danger" id="delWebhookProfileBtn" data-i18n="btn_del_wh_profile" style="white-space:nowrap;">刪除設定檔</button>
           </div>
           <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
             <input type="url" id="testWebhookUrl" style="flex:2 1 220px;" placeholder="EX: https://discord.com/api/webhooks/..." />
             <input type="text" id="testThreadId" style="flex:1 1 130px;max-width:190px;" placeholder="thread_id" />
-            <button class="primary small" id="sendTestBtn" data-i18n="btn_send_test" style="white-space:nowrap;">Send Test</button>
-            <button type="button" class="small danger" id="deleteLastTestBtn" data-i18n="btn_del_last_test" style="display:none;white-space:nowrap;">刪除上次測試</button>
+            <button class="azu-btn primary small" id="sendTestBtn" data-i18n="btn_send_test" style="white-space:nowrap;">Send Test</button>
+            <button type="button" class="azu-btn small danger" id="deleteLastTestBtn" data-i18n="btn_del_last_test" style="display:none;white-space:nowrap;">刪除上次測試</button>
           </div>
         </details>
       </div>
@@ -192,14 +192,14 @@
   </div>
 
   <!-- Right Column: Sticky Live Discord Embed Preview -->
-  <div id="emb-splitter" class="azu-splitter" title="拖曳調整設定區與預覽區寬度（雙擊還原預設）"></div>
+  <div id="emb-splitter" class="azu-splitter" title="拖曳調整欄寬（雙擊重設）"></div>
   <div class="col preview-col" id="emb-pv-col">
     <section class="card">
       <div class="card-head">
         <h2 data-i18n="sec_preview">Live Discord Embed Preview</h2>
         <div style="display:flex;align-items:center;gap:8px;">
           <span class="sub" id="embedSizeReadout">460 × auto px</span>
-          <button class="small" id="resetSizeBtn" title="重設 Embed 預覽尺寸" data-i18n="btn_reset_size">Reset Size</button>
+          <button class="azu-btn small" id="resetSizeBtn" title="重設 Embed 預覽尺寸" data-i18n="btn_reset_size">Reset Size</button>
         </div>
       </div>
       <div class="card-body">
@@ -217,7 +217,7 @@
             <select id="embInlineVerSelect" style="display:none;" aria-hidden="true" tabindex="-1"></select>
           </div>
           <label class="toggle"><input type="checkbox" id="embInlinePreCheck" /> <span data-i18n="t_sim_pre">模擬 Pre-release</span></label>
-          <button type="button" class="small" id="embGotoWorkflowBtn" title="前往 Workflow 設定修改 site_url、banner_url、docs_url 等專案參數" data-i18n="btn_goto_workflow">Workflow 設定 →</button>
+          <button type="button" class="azu-btn small" id="embGotoWorkflowBtn" title="前往 Workflow 設定修改 site_url、banner_url、docs_url 等專案參數" data-i18n="btn_goto_workflow">Workflow 設定 →</button>
         </div>
         <div class="emb-limit-meter" id="embLimitMeter" aria-label="Discord Embed Limits">
           <span class="emb-limit-pill ok" id="limTotalPill"><span data-i18n="lim_total">總字數</span> <strong id="limTotal">0 / 6000</strong></span>
@@ -263,7 +263,7 @@
               <span data-i18n="sum_raw_json">Inspect raw Discord JSON payload</span>
             </span>
             <span class="raw-json-tools">
-              <button type="button" class="small" id="rawJsonExpandBtn" aria-expanded="false" data-i18n="btn_raw_expand">完全展開</button>
+              <button type="button" class="azu-btn small" id="rawJsonExpandBtn" aria-expanded="false" data-i18n="btn_raw_expand">展開</button>
             </span>
           </summary>
           <pre translate="no" id="rawJson">{}</pre>
@@ -284,7 +284,7 @@
         <strong id="guideModalTitle">工具使用說明書</strong>
         <span class="ver-pill" id="guideVersionPill">…</span>
       </div>
-      <button type="button" class="small" id="closeGuideBtn">關閉</button>
+      <button type="button" class="azu-btn small" id="closeGuideBtn">關閉</button>
     </div>
     <div class="guide-body" id="guideBody">載入中…</div>
   </div>

@@ -1,5 +1,5 @@
     .wrap {
-      max-width: 1160px;
+      max-width: none;
       margin: 0 auto;
       padding: 18px 22px 42px;
       display: flex;
@@ -490,7 +490,7 @@
     .icon-inline svg { width: 14px; height: 14px; }
     .log-out { font: 11.8px/1.5 var(--font-mono, ui-monospace, Consolas, monospace); white-space: pre-wrap; max-height: 200px; overflow: auto; }
     @media (max-width: 680px) {
-      .wrap { padding: 12px 12px 28px; }
-      .cat-grid { grid-template-columns: 1fr; }
+      .wrap { padding: 10px 10px 24px; }
+      .cat-grid { grid-template-columns: minmax(0, 1fr); }
       .search-inp { width: 100%; min-width: 0; }
     }

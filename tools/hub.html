@@ -19,10 +19,10 @@
       </div>
     </div>
     <div class="nav-group nav-actions" aria-label="Hub 固定功能按鈕">
-      <select id="hub-global-repo-sel" class="btn" style="display:none;max-width:170px;padding:4px 8px;font-size:12px;" title="切換全域作用中專案（同步至支援的分頁）" aria-label="全域作用中專案"></select>
-      <button type="button" id="cmd-palette-btn" class="btn" title="快速搜尋工具與指令 (Ctrl+K 或 /)"><span>快速跳轉</span><span class="nav-kbd">Ctrl+K</span></button>
+      <select id="hub-global-repo-sel" class="azu-btn" style="display:none;max-width:170px;padding:4px 8px;font-size:12px;" title="切換全域作用中專案（同步至支援的分頁）" aria-label="全域作用中專案"></select>
+      <button type="button" id="cmd-palette-btn" class="azu-btn" title="快速搜尋工具與指令 (Ctrl+K 或 /)"><span>快速跳轉</span><span class="nav-kbd">Ctrl+K</span></button>
       <div class="nav-menu-wrap" id="nav-menu-wrap">
-        <button type="button" id="nav-menu-btn" class="btn" title="工具操作與外觀設定"><span>選單 ▾</span></button>
+        <button type="button" id="nav-menu-btn" class="azu-btn" title="工具操作與外觀設定"><span>選單 ▾</span></button>
         <div class="nav-menu-dropdown" id="nav-menu-dropdown" role="menu">
           <div class="nav-menu-group" data-sub-group="tools">
             <button type="button" class="nav-menu-item nav-cat-btn" data-cat="tools" role="menuitem" aria-haspopup="menu" aria-expanded="false"><span class="ico-svg" data-svg="doc"></span><span>工具分頁</span><span class="ico-svg nav-cat-arrow" data-svg="arrowLeft"></span></button>
@@ -70,7 +70,7 @@
           </div>
         </div>
       </div>
-      <button type="button" id="shutdown-hub-btn" class="btn danger" title="關閉本機伺服器與 .bat"><span class="ico-svg" data-svg="x"></span><span>結束</span></button>
+      <button type="button" id="shutdown-hub-btn" class="azu-btn danger" title="關閉本機伺服器與 .bat"><span class="ico-svg" data-svg="x"></span><span>結束</span></button>
     </div>
   </header>
 
@@ -105,23 +105,23 @@
           <div class="console-head">
             <strong id="console-title">指令輸出</strong>
             <div class="console-actions">
-              <select id="console-output-mode" class="btn" style="display:none;padding:3px 8px;font-size:11.5px;background:var(--panel-2);color:var(--text);" title="選擇測試輸出引擎">
+              <select id="console-output-mode" class="azu-btn" style="display:none;padding:3px 8px;font-size:11.5px;background:var(--panel-2);color:var(--text);" title="選擇測試輸出引擎">
           <option value="azucout">輸出：azucout</option>
           <option value="table">輸出：內建表格</option>
           <option value="unittest">輸出：原生 unittest</option>
         </select>
-        <button id="console-run-btn" class="btn run-btn" style="padding:3px 10px;font-size:11.5px;">執行</button>
-              <button id="console-stop-btn" class="btn danger" style="padding:3px 9px;font-size:11.5px;display:none;">停止</button>
-              <button type="button" id="console-expand-btn" class="btn" style="padding:3px 8px;font-size:11px;">完全展開</button>
-              <button id="console-copy-btn" class="btn" style="padding:3px 8px;font-size:11px;"><span class="ico-svg" data-svg="copy"></span>複製</button>
-              <button id="console-clear-btn" class="btn" style="padding:3px 8px;font-size:11px;"><span class="ico-svg" data-svg="trash"></span>清除</button>
-              <button id="console-close-btn" class="btn" style="padding:3px 8px;font-size:11px;">隱藏</button>
+        <button id="console-run-btn" class="azu-btn run-btn" style="padding:3px 10px;font-size:11.5px;">執行</button>
+              <button id="console-stop-btn" class="azu-btn danger" style="padding:3px 9px;font-size:11.5px;display:none;">停止</button>
+              <button type="button" id="console-expand-btn" class="azu-btn" style="padding:3px 8px;font-size:11px;">展開</button>
+              <button id="console-copy-btn" class="azu-btn" style="padding:3px 8px;font-size:11px;"><span class="ico-svg" data-svg="copy"></span>複製</button>
+              <button id="console-clear-btn" class="azu-btn" style="padding:3px 8px;font-size:11px;"><span class="ico-svg" data-svg="trash"></span>清除</button>
+              <button id="console-close-btn" class="azu-btn" style="padding:3px 8px;font-size:11px;">隱藏</button>
             </div>
           </div>
           <div id="console-filter-bar" style="display:none;align-items:center;gap:6px;padding:6px 12px;border-bottom:1px solid var(--border);background:var(--panel-2);font-size:11.5px;flex-wrap:wrap;">
-            <button type="button" class="btn active" data-cf="all" style="padding:2px 8px;font-size:11px;">全部</button>
-            <button type="button" class="btn" data-cf="err" style="padding:2px 8px;font-size:11px;color:var(--err);">ERROR <span id="cf-err-cnt">0</span></button>
-            <button type="button" class="btn" data-cf="warn" style="padding:2px 8px;font-size:11px;color:var(--warn);">WARN <span id="cf-warn-cnt">0</span></button>
+            <button type="button" class="azu-btn active" data-cf="all" style="padding:2px 8px;font-size:11px;">全部</button>
+            <button type="button" class="azu-btn" data-cf="err" style="padding:2px 8px;font-size:11px;color:var(--err);">ERROR <span id="cf-err-cnt">0</span></button>
+            <button type="button" class="azu-btn" data-cf="warn" style="padding:2px 8px;font-size:11px;color:var(--warn);">WARN <span id="cf-warn-cnt">0</span></button>
           </div>
           <pre id="console-pre" class="console-pre"></pre>
           <pre id="console-pre-filtered" class="console-pre" style="display:none;"></pre>
@@ -135,8 +135,8 @@
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
         <div style="font-size:12.5px;color:var(--muted);">一次檢視所有追蹤專案的 Git 分支、未提交變更、遠端同步與版號一致狀態。</div>
         <div style="display:flex;gap:6px;">
-          <button type="button" class="btn" id="btn-refresh-health"><span class="ico-svg" data-svg="refresh"></span><span>重新掃描專案</span></button>
-          <button type="button" class="btn primary" id="btn-refresh-hub-ci"><span class="ico-svg" data-svg="github"></span><span>查詢目前專案 CI</span></button>
+          <button type="button" class="azu-btn" id="btn-refresh-health"><span class="ico-svg" data-svg="refresh"></span><span>重新掃描專案</span></button>
+          <button type="button" class="azu-btn primary" id="btn-refresh-hub-ci"><span class="ico-svg" data-svg="github"></span><span>查詢目前專案 CI</span></button>
         </div>
       </div>
       <div style="overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--panel);">
@@ -185,7 +185,7 @@
         <strong style="font-size:15px;color:var(--accent-2);">偵測到缺少 Python 套件</strong>
         <span id="dep-modal-py-pill" class="guide-file-pill"></span>
       </div>
-      <button id="dep-modal-close" class="btn" type="button">關閉 (Esc)</button>
+      <button id="dep-modal-close" class="azu-btn" type="button">關閉 (Esc)</button>
     </div>
     <div style="padding:18px 22px;display:flex;flex-direction:column;gap:12px;overflow:auto;">
       <p id="dep-modal-desc" style="margin:0;font-size:13px;line-height:1.6;color:var(--text);"></p>
@@ -206,8 +206,8 @@
       </div>
       <pre id="dep-modal-log" class="console-pre" style="display:none;max-height:200px;margin:0;font-size:11.5px;"></pre>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
-        <button id="dep-modal-cancel" class="btn" type="button">暫不安裝</button>
-        <button id="dep-modal-install" class="btn primary" type="button">立即安裝並重新執行</button>
+        <button id="dep-modal-cancel" class="azu-btn" type="button">暫不安裝</button>
+        <button id="dep-modal-install" class="azu-btn primary" type="button">立即安裝並重新執行</button>
       </div>
     </div>
   </div>
@@ -221,9 +221,9 @@
         <span id="ver-modal-site-pill" class="guide-file-pill"></span>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
-        <button id="ver-modal-check-update" class="btn" type="button"><span class="ico-svg" data-svg="refresh"></span><span>檢查更新</span></button>
-        <button id="ver-modal-copy" class="btn primary" type="button">複製 Markdown 清單</button>
-        <button id="ver-modal-close" class="btn" type="button">關閉 (Esc)</button>
+        <button id="ver-modal-check-update" class="azu-btn" type="button"><span class="ico-svg" data-svg="refresh"></span><span>檢查更新</span></button>
+        <button id="ver-modal-copy" class="azu-btn primary" type="button">複製 Markdown 清單</button>
+        <button id="ver-modal-close" class="azu-btn" type="button">關閉 (Esc)</button>
       </div>
     </div>
     <div id="ver-modal-body" style="padding:18px 22px;overflow:auto;"></div>
@@ -238,7 +238,7 @@
         <select id="guide-select" class="guide-select" aria-label="切換指南文件"></select>
         <span id="guide-file-pill" class="guide-file-pill"></span>
       </div>
-      <button id="guide-modal-close" class="btn"><span class="ico-svg" data-svg="x"></span>關閉 (Esc)</button>
+      <button id="guide-modal-close" class="azu-btn"><span class="ico-svg" data-svg="x"></span>關閉 (Esc)</button>
     </div>
     <div class="guide-modal-body">
       <aside class="guide-toc" aria-label="文件目錄">
@@ -280,16 +280,16 @@
           <h3 id="tl-modal-title">自訂工具順序與顯示</h3>
           <div class="azu-modal-sub" id="tl-modal-sub">勾選要顯示的工具並可拖曳或使用上下箭頭調整順序，儲存後寫入 hub_config.json。</div>
         </div>
-        <button type="button" class="btn" id="tl-close-btn" aria-label="Close"><span class="ico-svg" data-svg="x"></span></button>
+        <button type="button" class="azu-btn" id="tl-close-btn" aria-label="Close"><span class="ico-svg" data-svg="x"></span></button>
       </div>
       <div class="azu-modal-body">
         <div class="tl-list" id="tl-list"></div>
       </div>
       <div class="azu-modal-foot">
-        <button type="button" class="btn" id="tl-reset-btn">恢復預設（本地優先）</button>
+        <button type="button" class="azu-btn" id="tl-reset-btn">恢復預設（本地優先）</button>
         <div style="display:flex;gap:8px;">
-          <button type="button" class="btn" id="tl-cancel-btn">取消</button>
-          <button type="button" class="btn primary" id="tl-save-btn">儲存設定</button>
+          <button type="button" class="azu-btn" id="tl-cancel-btn">取消</button>
+          <button type="button" class="azu-btn primary" id="tl-save-btn">儲存設定</button>
         </div>
       </div>
     </div>
@@ -297,11 +297,11 @@
 
 
 
-  <div id="backup-modal" style="display:none;position:fixed;inset:0;z-index:950;background:var(--overlay-bg);backdrop-filter:blur(5px);align-items:center;justify-content:center;padding:18px;">
+  <div id="backup-modal" style="display:none;position:fixed;inset:0;z-index:var(--z-modal);background:var(--overlay-bg);backdrop-filter:blur(5px);align-items:center;justify-content:center;padding:18px;">
     <div style="width:min(760px,96vw);max-height:84vh;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border);background:var(--panel-2);">
         <strong style="font-size:14.5px;display:inline-flex;align-items:center;gap:7px;"><span class="ico-svg" data-svg="trash"></span><span>本機備份管理與移除</span></strong>
-        <button type="button" id="bk-close-btn" class="btn">關閉</button>
+        <button type="button" id="bk-close-btn" class="azu-btn">關閉</button>
       </div>
       <div id="bk-warn-banner" style="margin:12px 16px 0;padding:9px 12px;border-radius:8px;background:var(--warn-soft);border:1px solid var(--warn-border);color:var(--warn);font-size:12px;font-weight:600;">
         提示：在 Windows 上預設會移至資源回收筒（可從回收筒還原）；取消勾選則會永久刪除且無法復原。
@@ -315,10 +315,10 @@
           </label>
         </span>
         <span style="display:inline-flex;gap:6px;">
-          <button type="button" id="bk-refresh-btn" class="btn">重新整理</button>
-          <button type="button" id="bk-del-sel-btn" class="btn danger" disabled>移除已勾選</button>
-          <button type="button" id="bk-prune-btn" class="btn" disabled>清理 30 天前舊備份</button>
-          <button type="button" id="bk-del-all-btn" class="btn danger" disabled>全部清空</button>
+          <button type="button" id="bk-refresh-btn" class="azu-btn">重新整理</button>
+          <button type="button" id="bk-del-sel-btn" class="azu-btn danger" disabled>移除已勾選</button>
+          <button type="button" id="bk-prune-btn" class="azu-btn" disabled>清理 30 天前舊備份</button>
+          <button type="button" id="bk-del-all-btn" class="azu-btn danger" disabled>全部清空</button>
         </span>
       </div>
       <div style="flex:1 1 auto;min-height:0;overflow:auto;margin:0 16px 16px;border:1px solid var(--border);border-radius:8px;">
@@ -337,11 +337,11 @@
     </div>
   </div>
 
-  <div id="palette-modal" style="display:none;position:fixed;inset:0;z-index:955;background:var(--overlay-bg);backdrop-filter:blur(5px);align-items:center;justify-content:center;padding:18px;">
+  <div id="palette-modal" style="display:none;position:fixed;inset:0;z-index:var(--z-modal-high);background:var(--overlay-bg);backdrop-filter:blur(5px);align-items:center;justify-content:center;padding:18px;">
     <div style="width:min(580px,96vw);max-height:86vh;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border);background:var(--panel-2);">
         <strong style="font-size:14.5px;display:inline-flex;align-items:center;gap:7px;"><span class="ico-svg" data-svg="palette"></span><span>全域主題調色盤</span></strong>
-        <button type="button" id="pal-close-btn" class="btn">關閉</button>
+        <button type="button" id="pal-close-btn" class="azu-btn">關閉</button>
       </div>
       <div style="overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:14px;">
         <div style="font-size:12px;color:var(--muted);">即時覆寫共用 CSS 變數並同步套用至所有已開啟的工具分頁（儲存於本機瀏覽器）。</div>
@@ -357,9 +357,9 @@
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
             <span style="font-size:12px;font-weight:600;color:var(--text-soft);">匯出／匯入覆寫 JSON</span>
             <span style="display:inline-flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" id="pal-copy-btn" class="btn"><span class="ico-svg" data-svg="copy"></span><span>複製 JSON</span></button>
-              <button type="button" id="pal-import-btn" class="btn">套用 JSON</button>
-              <button type="button" id="pal-reset-btn" class="btn danger"><span class="ico-svg" data-svg="refresh"></span><span>重設預設</span></button>
+              <button type="button" id="pal-copy-btn" class="azu-btn"><span class="ico-svg" data-svg="copy"></span><span>複製 JSON</span></button>
+              <button type="button" id="pal-import-btn" class="azu-btn">套用 JSON</button>
+              <button type="button" id="pal-reset-btn" class="azu-btn danger"><span class="ico-svg" data-svg="refresh"></span><span>重設預設</span></button>
             </span>
           </div>
           <textarea id="pal-json" rows="3" spellcheck="false" style="width:100%;box-sizing:border-box;background:var(--code-bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-family:var(--font-mono);font-size:11.5px;resize:vertical;" placeholder='{"--accent": "#818cf8"}'></textarea>
@@ -373,8 +373,8 @@
     <div class="azu-modal-head">
       <h3 id="hub-drift-title">多庫同步與漂移總覽</h3>
       <div style="display:flex;gap:8px;align-items:center;">
-        <button type="button" class="btn" id="hub-drift-refresh-btn">重新掃描</button>
-        <button type="button" class="btn" id="hub-drift-close-btn">關閉</button>
+        <button type="button" class="azu-btn" id="hub-drift-refresh-btn">重新掃描</button>
+        <button type="button" class="azu-btn" id="hub-drift-close-btn">關閉</button>
       </div>
     </div>
     <div class="azu-modal-body" id="hub-drift-body" style="overflow:auto;flex:1 1 auto;min-height:220px;"></div>
@@ -384,7 +384,7 @@
   <div class="azu-modal" style="width:min(640px,95vw);max-height:86vh;display:flex;flex-direction:column;">
     <div class="azu-modal-head">
       <h3 id="hub-meta-title" style="margin:0;">編輯 Hub 標題與說明</h3>
-      <button type="button" class="btn" id="hub-meta-close-btn">關閉</button>
+      <button type="button" class="azu-btn" id="hub-meta-close-btn">關閉</button>
     </div>
     <div class="azu-modal-body" style="flex:1 1 auto;display:flex;flex-direction:column;gap:14px;padding:0 22px 20px;">
       <label style="display:flex;flex-direction:column;gap:6px;">
@@ -402,10 +402,10 @@
       <div style="font-size:11.5px;color:var(--muted);">儲存時會寫入專案的 tools/hub_config.json（若尚無此檔會自動建立）。</div>
     </div>
     <div class="azu-modal-foot" style="justify-content:space-between;">
-      <button type="button" class="btn" id="hub-meta-reset-btn">還原預設</button>
+      <button type="button" class="azu-btn danger" id="hub-meta-reset-btn">還原預設</button>
       <div style="display:flex;gap:8px;">
-        <button type="button" class="btn" id="hub-meta-cancel-btn">取消</button>
-        <button type="button" class="btn primary" id="hub-meta-save-btn">儲存設定</button>
+        <button type="button" class="azu-btn" id="hub-meta-cancel-btn">取消</button>
+        <button type="button" class="azu-btn primary" id="hub-meta-save-btn">儲存設定</button>
       </div>
     </div>
   </div>
@@ -415,9 +415,9 @@
     <div class="azu-modal-head">
       <h3 id="hub-projects-title">開啟專案 Hub／網站預覽</h3>
       <div style="display:flex;gap:8px;align-items:center;">
-        <button type="button" class="btn primary" id="hub-projects-browse-btn">瀏覽資料夾…</button>
-        <button type="button" class="btn" id="hub-projects-refresh-btn">重新整理</button>
-        <button type="button" class="btn" id="hub-projects-close-btn">關閉</button>
+        <button type="button" class="azu-btn primary" id="hub-projects-browse-btn">瀏覽資料夾…</button>
+        <button type="button" class="azu-btn" id="hub-projects-refresh-btn">重新整理</button>
+        <button type="button" class="azu-btn" id="hub-projects-close-btn">關閉</button>
       </div>
     </div>
     <div class="azu-modal-body" id="hub-projects-body" style="overflow:auto;flex:1 1 auto;min-height:220px;"></div>

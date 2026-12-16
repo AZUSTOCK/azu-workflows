@@ -6,26 +6,29 @@
   <meta name="azu-base-ui" content="1" />
   <title>AZUSTOCK · Windows 啟動器打包與 PWA 橋接工具</title>
   <style>
-    .lb-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
-    .lb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; margin-top: 12px; }
+
+    .lb-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .lb-panel { display: none; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+    .lb-panel.active { display: flex; flex-direction: column; }
+    .lb-grid { flex: 1 1 auto; min-height: 0; height: 100%; display: grid; grid-template-columns: var(--split-left, 50%) 10px minmax(0, 1fr); gap: 0; align-items: stretch; margin-top: 0; }
+    @media (max-width: 960px) { .lb-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; } .azu-splitter { display: none; } }
+    .lb-grid > .azu-card { min-height: 0; margin-bottom: 0 !important; display: flex; flex-direction: column; overflow: hidden; }
     .lb-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
     .lb-field label { font-size: 12px; font-weight: 600; color: var(--muted); }
-    .lb-code { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; font-family: var(--font-mono); font-size: 11.5px; white-space: pre-wrap; word-break: break-all; max-height: 300px; overflow: auto; }
+    .lb-code { flex: 1 1 auto; min-height: 0; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; font-family: var(--font-mono); font-size: 11.5px; white-space: pre-wrap; word-break: break-all; overflow: auto; overscroll-behavior: contain; }
     .lb-preset-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
     .lb-preset-row:last-child { border-bottom: none; }
-    .lb-panel { display: none; }
-    .lb-panel.active { display: block; }
+
   </style>
 </head>
-<body>
+<body class="azu-viewport-lock">
   <div class="azu-page">
-    <div class="azu-card">
+    <div class="azu-card azu-header-card">
       <div class="azu-row" style="justify-content:space-between;align-items:center;">
         <div>
           <h1 style="margin:0;font-size:17px;display:flex;align-items:center;gap:8px;">
             <span data-svg="monitor"></span><span>Windows 啟動器打包與 PWA 橋接工具</span>
           </h1>
-          <div style="font-size:12px;color:var(--muted);margin-top:3px;">使用 Windows 內建 <code>csc.exe</code> 將 <code>.bat</code> / <code>.py</code> 編譯為無黑窗輕量原生 <code>.exe</code>、註冊 <code>azu://</code> 供 PWA 一鍵喚起本機工具，並批次解除下載驗證（<code>Zone.Identifier</code>）。</div>
         </div>
         <div class="azu-row" style="gap:6px;">
           <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="launcher-builder"><span data-svg="book"></span><span>使用說明書</span></button><button type="button" id="unblockBtn" class="azu-btn small"><span data-svg="check"></span><span>解除下載驗證 (Unblock)</span></button>
@@ -47,18 +50,18 @@
     <div id="panel-exe" class="lb-panel active">
       <div class="lb-grid">
         <div class="azu-card">
-          <h2 style="margin:0 0 10px;font-size:14px;">編譯輕量原生 Windows 啟動器（~10 KB）</h2>
+          <h2 style="margin:0 0 10px;font-size:14px;flex:0 0 auto;">編譯輕量原生 Windows 啟動器（~10 KB）</h2>
+          <div class="azu-scroll-box">
           <div class="lb-field">
-            <label for="presetSel">快速套用內建工具 / 偵測到的 .bat</label>
-            <select id="presetSel" class="azu-select"></select>
+            <label for="targetPath">目標腳本（快速套用或輸入完整路徑）</label>
+            <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
+              <select id="presetSel" class="azu-select" style="flex:0 1 220px;min-width:170px;"></select>
+              <input id="targetPath" class="azu-input mono" style="flex:1 1 220px;min-width:180px;" placeholder="例如 D:\azu-workflows\tools\project_hub.py" />
+            </div>
           </div>
           <div class="lb-field">
             <label for="appName">輸出執行檔名稱（不含 .exe）</label>
             <input id="appName" class="azu-input mono" value="AzuHub" placeholder="例如 AzuHub" />
-          </div>
-          <div class="lb-field">
-            <label for="targetPath">目標腳本（.bat / .py 完整路徑）</label>
-            <input id="targetPath" class="azu-input mono" placeholder="例如 D:\azu-workflows\tools\project_hub.py" />
           </div>
           <div class="azu-row" style="gap:8px;">
             <div class="lb-field" style="flex:1;">
@@ -96,8 +99,9 @@
             <button type="button" id="previewCsBtn" class="azu-btn small"><span data-svg="doc"></span><span>預覽 C# 原始碼</span></button>
           </div>
           <div id="buildResult" style="margin-top:10px;font-size:12px;"></div>
+          </div>
         </div>
-
+        <div class="azu-splitter" data-split-key="lb-exe" data-split-min="260" data-split-other-min="280" title="拖曳調整欄寬（雙擊重設）"></div>
         <div class="azu-card">
           <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">
             <strong style="font-size:13px;">C# 啟動器原始碼預覽</strong>
@@ -116,13 +120,13 @@
           <div id="protoStatus" style="font-size:12px;margin-bottom:10px;"></div>
           <div class="azu-row" style="gap:6px;flex-wrap:wrap;margin-bottom:12px;">
             <button type="button" id="regProtoBtn" class="azu-btn primary small"><span data-svg="check"></span><span>一鍵註冊 azu://</span></button>
-            <button type="button" id="unregProtoBtn" class="azu-btn small"><span data-svg="trash"></span><span>解除註冊</span></button>
+            <button type="button" id="unregProtoBtn" class="azu-btn small danger"><span data-svg="trash"></span><span>解除註冊</span></button>
             <button type="button" id="dlRegBtn" class="azu-btn small"><span data-svg="download"></span><span>下載 .reg 檔</span></button>
           </div>
           <strong style="font-size:12.5px;">可用協定路由清單</strong>
-          <div id="presetLinks" style="margin-top:6px;border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden;"></div>
+          <div id="presetLinks" class="azu-scroll-box" style="margin-top:6px;border:1px solid var(--border);border-radius:var(--radius-md);"></div>
         </div>
-
+        <div class="azu-splitter" data-split-key="lb-pwa" data-split-min="260" data-split-other-min="280" title="拖曳調整欄寬（雙擊重設）"></div>
         <div class="azu-card">
           <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">
             <strong style="font-size:13px;">PWA 端呼叫範例（HTML / JS）</strong>
@@ -136,14 +140,14 @@
     <div id="panel-shortcut" class="lb-panel">
       <div class="lb-grid">
         <div class="azu-card">
-          <h2 style="margin:0 0 10px;font-size:14px;">建立靜默桌面 / 開始功能表捷徑（.lnk）</h2>
+          <h2 style="margin:0 0 10px;font-size:14px;flex:0 0 auto;">建立靜默桌面 / 開始功能表捷徑（.lnk）</h2>
+          <div class="azu-scroll-box">
           <div class="lb-field">
-            <label for="scPresetSel">選擇要建立捷徑的工具</label>
-            <select id="scPresetSel" class="azu-select"></select>
-          </div>
-          <div class="lb-field">
-            <label for="scName">捷徑名稱</label>
-            <input id="scName" class="azu-input" value="AZUSTOCK Project Hub" />
+            <label for="scPresetSel">選擇工具與捷徑名稱</label>
+            <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
+              <select id="scPresetSel" class="azu-select" style="flex:0 1 220px;min-width:170px;"></select>
+              <input id="scName" class="azu-input" style="flex:1 1 200px;min-width:160px;" value="AZUSTOCK Project Hub" placeholder="捷徑名稱" />
+            </div>
           </div>
           <div class="lb-field">
             <label for="scLocation">建立位置</label>
@@ -154,12 +158,13 @@
           </div>
           <button type="button" id="createScBtn" class="azu-btn primary small"><span data-svg="plus"></span><span>建立 .lnk 捷徑</span></button>
           <div id="scResult" style="margin-top:10px;font-size:12px;"></div>
+          </div>
         </div>
-
+        <div class="azu-splitter" data-split-key="lb-shortcut" data-split-min="260" data-split-other-min="280" title="拖曳調整欄寬（雙擊重設）"></div>
         <div class="azu-card">
           <h2 style="margin:0 0 8px;font-size:14px;">Mark-of-the-Web（下載驗證標記）檢查</h2>
           <p style="font-size:12px;color:var(--muted);margin:0 0 8px;">從網路下載的壓縮包解壓後會附帶 <code>Zone.Identifier</code>，導致每次執行 <code>.bat</code> 跳出安全性確認。可在此批次解除。</p>
-          <div id="blockedList" style="font-size:12px;"></div>
+          <div id="blockedList" class="azu-scroll-box" style="font-size:12px;"></div>
         </div>
       </div>
     </div>
@@ -170,7 +175,7 @@
   const esc = (s) => window.azuEsc ? window.azuEsc(s) : String(s == null ? '' : s);
   const toast = (msg, err) => { if (window.azuToast) window.azuToast(msg, !!err); };
   const api = (url, body) => window.azuApiJson(url, body);
-  const state = { env: null, lastCs: '' };
+  const state = { env: null, lastCs: '', selectedPresetVal: '', selectedScPresetId: '' };
 
   function switchTab(tab) {
     document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('primary', b.dataset.tab === tab));
@@ -215,18 +220,39 @@
       <div class="azu-stat"><b>${s.blocked_count || 0}</b><span>帶驗證標記檔</span></div>
     `;
 
-    const opts = ['<option value="">-- 選擇內建工具或 .bat 快速帶入 --</option>'];
-    (env.presets || []).forEach(p => {
-      opts.push(`<option value="preset:${esc(p.id)}">[工具] ${esc(p.name)} (${esc(p.script)})</option>`);
-    });
-    (env.bat_files || []).forEach(b => {
-      opts.push(`<option value="bat:${esc(b)}">[BAT] ${esc(b)}</option>`);
-    });
-    $('presetSel').innerHTML = opts.join('');
-    $('scPresetSel').innerHTML = (env.presets || []).map(p => `<option value="${esc(p.id)}">${esc(p.title)} (${esc(p.script)})</option>`).join('');
+    const presets = env.presets || [];
+    const batFiles = env.bat_files || [];
+    if (!state.selectedPresetVal && presets.length) {
+      state.selectedPresetVal = 'preset:' + (presets.find(x => x.id === 'hub') ? 'hub' : presets[0].id);
+    }
+    const presetOpts = ['<option value="">自訂路徑…</option>'];
+    if (presets.length) {
+      presetOpts.push('<optgroup label="內建工具">' + presets.map(p => `<option value="preset:${esc(p.id)}">${esc(p.title || p.name)}</option>`).join('') + '</optgroup>');
+    }
+    if (batFiles.length) {
+      presetOpts.push('<optgroup label="偵測到的 .bat">' + batFiles.map(b => `<option value="bat:${esc(b)}">${esc(b)}</option>`).join('') + '</optgroup>');
+    }
+    $('presetSel').innerHTML = presetOpts.join('');
+    $('presetSel').value = state.selectedPresetVal || '';
+    $('presetSel').onchange = () => {
+      const val = $('presetSel').value;
+      state.selectedPresetVal = val;
+      if (val) applyPreset(val);
+    };
 
-    if (!$('targetPath').value.trim() && (env.presets || []).length) {
-      applyPreset('preset:hub');
+    if (!state.selectedScPresetId && presets.length) {
+      state.selectedScPresetId = presets[0].id;
+    }
+    $('scPresetSel').innerHTML = presets.map(p => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('');
+    $('scPresetSel').value = state.selectedScPresetId || '';
+    $('scPresetSel').onchange = () => {
+      state.selectedScPresetId = $('scPresetSel').value;
+      const hit = presets.find(x => x.id === state.selectedScPresetId);
+      if (hit) $('scName').value = hit.title;
+    };
+
+    if (!$('targetPath').value.trim() && state.selectedPresetVal) {
+      applyPreset(state.selectedPresetVal);
     }
 
     $('protoStatus').innerHTML = pr.registered
@@ -304,7 +330,6 @@
   }
 
   document.querySelectorAll('[data-tab]').forEach(btn => { btn.onclick = () => switchTab(btn.dataset.tab); });
-  $('presetSel').onchange = (e) => applyPreset(e.target.value);
   $('refreshBtn').onclick = inspectEnv;
   $('previewCsBtn').onclick = previewCs;
   $('buildExeBtn').onclick = buildExe;
@@ -342,7 +367,7 @@
     } catch (err) { toast(err.message || '解除失敗', true); }
   };
   $('createScBtn').onclick = async () => {
-    const id = $('scPresetSel').value;
+    const id = state.selectedScPresetId;
     const p = (state.env && state.env.presets || []).find(x => x.id === id);
     if (!p) return;
     const root = state.env.target_dir || '';
@@ -362,6 +387,12 @@
       toast('已建立桌面捷徑');
     } catch (err) { toast(err.message || '建立捷徑失敗', true); }
   };
+
+
+  $('targetPath').addEventListener('input', () => {
+    $('presetSel').value = '';
+    state.selectedPresetVal = '';
+  });
 
   window.azuInitRepoTool({ defaultRootUrl: '/api/launcher/default-root', repoSel: 'repoSel', targetInput: 'targetDir', onScan: inspectEnv });
   </script>

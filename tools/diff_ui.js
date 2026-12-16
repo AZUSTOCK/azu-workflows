@@ -16,10 +16,9 @@
     const style = document.createElement("style");
     style.id = "azu-diff-ui-style";
     style.textContent = `
-      .azu-diff-tabs { display: flex; gap: 6px; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; margin: 8px 0; padding-bottom: 2px; scrollbar-width: thin; scrollbar-color: rgba(148,163,184,.35) transparent; }
-      .azu-diff-tabs::-webkit-scrollbar { height: 5px; }
-      .azu-diff-tabs::-webkit-scrollbar-thumb { background: rgba(148,163,184,.35); border-radius: 999px; }
-      .azu-diff-tab { flex: 0 0 auto; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 7px; border: 1px solid rgba(148,163,184,.28); background: rgba(15,23,42,.55); color: #cbd5e1; font: 600 12px/1.3 ui-monospace, Consolas, monospace; cursor: pointer; }
+      .azu-diff-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; margin: 0; padding: 0; scrollbar-width: none; scroll-behavior: smooth; }
+      .azu-diff-tabs::-webkit-scrollbar { display: none; height: 0; }
+      .azu-diff-tab { flex: 0 0 auto; white-space: nowrap; height: 30px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 7px; border: 1px solid rgba(148,163,184,.28); background: rgba(15,23,42,.55); color: #cbd5e1; font: 600 12px/1 ui-monospace, Consolas, monospace; cursor: pointer; }
       .azu-diff-tab.active { border-color: #38bdf8; background: rgba(56,189,248,.14); color: #e0f2fe; }
       .azu-diff-tab.is-discarded { opacity: .62; border-style: dashed; }
       .azu-diff-tab.is-discarded.active { opacity: .92; border-color: #fbbf24; background: rgba(245,158,11,.12); }
@@ -36,10 +35,22 @@
       .azu-diff-add { color: #e2e8f0; background: rgba(16,185,129,.15); }
       .azu-diff-del { color: #e2e8f0; background: rgba(239,68,68,.15); }
       .azu-diff-hdr { color: #38bdf8; font-weight: 700; }
-      .azu-diff-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: nowrap; margin: 8px 0; }
-      .azu-diff-bar .azu-diff-tabs { margin: 0; flex: 1 1 auto; min-width: 0; }
+      .azu-diff-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: nowrap; margin: 8px 0; min-height: 30px; }
+      .azu-diff-tabs-shell { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 4px; }
+      .azu-diff-tabs-viewport { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; border-radius: 7px; }
+      .azu-diff-tabs-viewport::before, .azu-diff-tabs-viewport::after { content: ""; position: absolute; top: 0; bottom: 0; width: 18px; pointer-events: none; opacity: 0; transition: opacity .15s ease; z-index: 2; }
+      .azu-diff-tabs-viewport::before { left: 0; background: linear-gradient(to right, rgba(15,23,42,.92), rgba(15,23,42,0)); }
+      .azu-diff-tabs-viewport::after { right: 0; background: linear-gradient(to left, rgba(15,23,42,.92), rgba(15,23,42,0)); }
+      .azu-diff-tabs-viewport.has-left::before { opacity: 1; }
+      .azu-diff-tabs-viewport.has-right::after { opacity: 1; }
+      .azu-diff-tabs-edge { flex: 0 0 auto; width: 24px; height: 30px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; border: 1px solid rgba(148,163,184,.22); background: rgba(15,23,42,.55); color: #64748b; font: 700 15px/1 system-ui, sans-serif; cursor: not-allowed; opacity: .35; padding: 0; transition: opacity .15s ease, border-color .15s ease, background .15s ease, color .15s ease; }
+      .azu-diff-tabs-edge.is-visible { opacity: 1; cursor: pointer; color: #e0f2fe; border-color: rgba(56,189,248,.48); background: rgba(56,189,248,.12); }
+      .azu-diff-tabs-edge.is-visible:hover { background: rgba(56,189,248,.24); border-color: #38bdf8; color: #ffffff; }
+      .azu-diff-file-nav { display: inline-flex; align-items: center; height: 30px; box-sizing: border-box; border: 1px solid rgba(56,189,248,.35); border-radius: 7px; overflow: hidden; flex: 0 0 auto; background: rgba(15,23,42,.65); }
+      .azu-diff-file-nav .azu-diff-nav-btn { height: 100%; display: inline-flex; align-items: center; justify-content: center; padding: 0 8px; }
+      .azu-diff-file-nav .azu-diff-nav-count { height: 100%; display: inline-flex; align-items: center; justify-content: center; color: #e0f2fe; font-weight: 700; min-width: 38px; text-align: center; }
       .azu-diff-actions { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; flex-wrap: nowrap; }
-      .azu-diff-nav-grp { display: inline-flex; align-items: center; border: 1px solid rgba(148,163,184,.28); border-radius: 7px; overflow: hidden; flex-shrink: 0; background: rgba(15,23,42,.55); }
+      .azu-diff-nav-grp { display: inline-flex; align-items: center; height: 30px; box-sizing: border-box; border: 1px solid rgba(148,163,184,.28); border-radius: 7px; overflow: hidden; flex-shrink: 0; background: rgba(15,23,42,.55); }
       .azu-diff-nav-btn { padding: 4px 8px; border: 0; background: transparent; color: #cbd5e1; font: 700 12px/1.3 system-ui, sans-serif; cursor: pointer; transition: background .15s ease, color .15s ease; }
       .azu-diff-nav-btn:hover:not(:disabled) { background: rgba(56,189,248,.16); color: #e0f2fe; }
       .azu-diff-nav-btn:disabled { opacity: .4; cursor: not-allowed; }
@@ -71,7 +82,7 @@
       .azu-diff-uni td.azu-diff-sign.is-add { color: #34d399; }
       .azu-diff-uni td.azu-diff-code { white-space: pre; width: 100%; }
       .azu-diff-uni tr.azu-diff-split-hunk td { background: rgba(56,189,248,.08); color: #38bdf8; font-weight: 700; padding: 4px 8px; border-bottom: 1px solid rgba(56,189,248,.2); }
-      .azu-diff-mode-grp { display: inline-flex; border: 1px solid rgba(148,163,184,.28); border-radius: 7px; overflow: hidden; flex-shrink: 0; }
+      .azu-diff-mode-grp { display: inline-flex; align-items: stretch; height: 30px; box-sizing: border-box; border: 1px solid rgba(148,163,184,.28); border-radius: 7px; overflow: hidden; flex-shrink: 0; }
       .azu-diff-mode-btn { padding: 4px 10px; border: 0; background: rgba(15,23,42,.55); color: #94a3b8; font: 600 11.5px/1.3 system-ui, sans-serif; cursor: pointer; transition: background .15s ease, color .15s ease; }
       .azu-diff-mode-btn + .azu-diff-mode-btn { border-left: 1px solid rgba(148,163,184,.25); }
       .azu-diff-mode-btn.active { background: rgba(56,189,248,.18); color: #e0f2fe; }
@@ -99,6 +110,13 @@
       .azu-diff-reset-btn:hover { background: rgba(56,189,248,.22); border-color: #38bdf8; }
       :root[data-theme="light"] .azu-diff-mode-btn { background: #f1f5f9; color: #475569; }
       :root[data-theme="light"] .azu-diff-nav-grp { background: #f1f5f9; border-color: rgba(15,23,42,.18); }
+      :root[data-theme="light"] .azu-diff-file-nav { background: #f1f5f9; border-color: rgba(2,132,199,.35); }
+      :root[data-theme="light"] .azu-diff-file-nav .azu-diff-nav-count { color: #0369a1; }
+      :root[data-theme="light"] .azu-diff-tabs-viewport::before { background: linear-gradient(to right, rgba(255,255,255,.96), rgba(255,255,255,0)); }
+      :root[data-theme="light"] .azu-diff-tabs-viewport::after { background: linear-gradient(to left, rgba(255,255,255,.96), rgba(255,255,255,0)); }
+      :root[data-theme="light"] .azu-diff-tabs-edge { background: #f1f5f9; border-color: rgba(15,23,42,.16); color: #94a3b8; }
+      :root[data-theme="light"] .azu-diff-tabs-edge.is-visible { background: #e0f2fe; border-color: rgba(2,132,199,.45); color: #0369a1; }
+      :root[data-theme="light"] .azu-diff-tabs-edge.is-visible:hover { background: #bae6fd; border-color: #0284c7; color: #0c4a6e; }
       :root[data-theme="light"] .azu-diff-nav-btn { color: #334155; }
       :root[data-theme="light"] .azu-diff-nav-btn:hover:not(:disabled) { background: #e0f2fe; color: #0369a1; }
       :root[data-theme="light"] .azu-diff-nav-count { color: #64748b; border-color: rgba(15,23,42,.14); }
@@ -479,8 +497,8 @@
     const colGroup = allowRevert
       ? `<colgroup><col class="ln"><col class="code"><col class="act"><col class="ln"><col class="code"></colgroup>`
       : `<colgroup><col class="ln"><col class="code"><col class="ln"><col class="code"></colgroup>`;
-    const oldHdr = esc(uiStr("diffColOld", "Current (Disk)"));
-    const newHdr = esc(uiStr("diffColNew", "Incoming (New)"));
+    const oldHdr = esc((opts && opts.oldLabel) ? opts.oldLabel : uiStr("diffColOld", "Current (Disk)"));
+    const newHdr = esc((opts && opts.newLabel) ? opts.newLabel : uiStr("diffColNew", "Incoming (New)"));
     const actTh = allowRevert ? `<th class="azu-diff-th-act" title="${revertTitle}">&#8594;</th>` : "";
     const theadHtml = `<thead><tr><th colspan="2">${oldHdr}</th>${actTh}<th colspan="2">${newHdr}</th></tr></thead>`;
     return `<div translate="no" class="azu-diff-split-wrap"><table class="azu-diff-split${allowRevert ? " has-act" : ""}">` +
@@ -579,6 +597,17 @@
     try { return localStorage.getItem("azu_diff_view_mode") || fallback; } catch (_) { return fallback; }
   }
 
+  function scrollChildIntoContainer(scroller, target, align) {
+    if (!scroller || !target) return;
+    const sRect = scroller.getBoundingClientRect();
+    const tRect = target.getBoundingClientRect();
+    const offset = align === "start"
+      ? 8
+      : Math.max(0, (scroller.clientHeight - tRect.height) / 2);
+    const nextTop = scroller.scrollTop + (tRect.top - sRect.top) - offset;
+    scroller.scrollTo({ top: Math.max(0, nextTop), behavior: "smooth" });
+  }
+
   function renderFileDiffs(container, fileDiffs, opts = {}) {
     ensureStyles();
     if (!container) return { rerender: () => {}, getDiscarded: () => [] };
@@ -614,6 +643,7 @@
       return hadRevert;
     };
     let activeIdx = 0;
+    let tabRo = null;
     let activeChgIdx = 0;
     let viewMode = opts.mode || getSavedDiffMode("unified");
     if (viewMode !== "split" && viewMode !== "unified") viewMode = "unified";
@@ -624,7 +654,7 @@
 
     const jumpToChange = (delta, reset) => {
       const chgEls = Array.from(container.querySelectorAll("[data-azu-change-idx]"));
-      const countEl = container.querySelector(".azu-diff-nav-count");
+      const countEl = container.querySelector(".azu-diff-nav-grp .azu-diff-nav-count");
       const prevBtn = container.querySelector("[data-azu-chg-dir='-1']");
       const nextBtn = container.querySelector("[data-azu-chg-dir='1']");
       chgEls.forEach((el) => el.classList.remove("is-active-change"));
@@ -641,8 +671,9 @@
       if (countEl) countEl.textContent = `${activeChgIdx + 1}/${chgEls.length}`;
       if (prevBtn) prevBtn.disabled = chgEls.length <= 1;
       if (nextBtn) nextBtn.disabled = chgEls.length <= 1;
-      if (!reset && typeof target.scrollIntoView === "function") {
-        target.scrollIntoView({ block: "center", behavior: "smooth" });
+      if (!reset) {
+        const scroller = container.querySelector(".azu-diff-split-wrap, .azu-diff-uni-wrap, .azu-diff-pre");
+        scrollChildIntoContainer(scroller, target, "center");
       }
     };
 
@@ -712,14 +743,83 @@
         bannerHtml = `<div class="azu-diff-banner is-reverted">${esc(msg)}</div>`;
       }
 
-      container.innerHTML =
-        `<div class="azu-diff-bar"><div class="azu-diff-tabs">${tabsHtml}</div><div class="azu-diff-actions">${navHtml}${resetRevHtml}${discardHtml}${modeHtml}</div></div>` +
-        bannerHtml +
-        renderDiffHtml(cur.diff_text !== undefined ? cur.diff_text : cur.diff, viewMode, { allowRevert: canRevert });
+      const fileNavDisabled = list.length <= 1 ? " disabled" : "";
+      const fileNavHtml = `<div class="azu-diff-file-nav">` +
+        `<button type="button" class="azu-diff-nav-btn" data-azu-file-dir="-1"${fileNavDisabled} title="${esc(uiStr("diffPrevFile", "Previous file"))}">&#8249;</button>` +
+        `<span class="azu-diff-nav-count" title="${esc(uiStr("diffFileCountTitle", "Changed files (current / total)"))}">${activeIdx + 1}/${list.length}</span>` +
+        `<button type="button" class="azu-diff-nav-btn" data-azu-file-dir="1"${fileNavDisabled} title="${esc(uiStr("diffNextFile", "Next file"))}">&#8250;</button>` +
+        `</div>`;
+      const tabsShellHtml = `<div class="azu-diff-tabs-shell">` +
+        `<button type="button" class="azu-diff-tabs-edge is-left" data-azu-tabs-scroll="-1" title="${esc(uiStr("diffScrollLeft", "Scroll left for more files"))}" aria-label="${esc(uiStr("diffScrollLeft", "Scroll left for more files"))}" disabled>&#8249;</button>` +
+        `<div class="azu-diff-tabs-viewport"><div class="azu-diff-tabs">${tabsHtml}</div></div>` +
+        `<button type="button" class="azu-diff-tabs-edge is-right" data-azu-tabs-scroll="1" title="${esc(uiStr("diffScrollRight", "Scroll right for more files"))}" aria-label="${esc(uiStr("diffScrollRight", "Scroll right for more files"))}" disabled>&#8250;</button>` +
+        `</div>`;
 
-      if (prevTabScrollLeft !== null) {
-        const nextTabsEl = container.querySelector(".azu-diff-tabs");
-        if (nextTabsEl) nextTabsEl.scrollLeft = prevTabScrollLeft;
+      container.innerHTML =
+        `<div class="azu-diff-bar">${fileNavHtml}${tabsShellHtml}<div class="azu-diff-actions">${navHtml}${resetRevHtml}${discardHtml}${modeHtml}</div></div>` +
+        bannerHtml +
+        renderDiffHtml(cur.diff_text !== undefined ? cur.diff_text : cur.diff, viewMode, { allowRevert: canRevert, oldLabel: opts.oldLabel, newLabel: opts.newLabel });
+
+      const nextTabsEl = container.querySelector(".azu-diff-tabs");
+      const tabsViewport = container.querySelector(".azu-diff-tabs-viewport");
+      const leftEdgeBtn = container.querySelector("[data-azu-tabs-scroll='-1']");
+      const rightEdgeBtn = container.querySelector("[data-azu-tabs-scroll='1']");
+      const syncTabOverflow = () => {
+        if (!nextTabsEl) return;
+        const maxScroll = Math.max(0, nextTabsEl.scrollWidth - nextTabsEl.clientWidth);
+        const hasLeft = nextTabsEl.scrollLeft > 2;
+        const hasRight = maxScroll > 2 && nextTabsEl.scrollLeft < maxScroll - 2;
+        if (tabsViewport) {
+          tabsViewport.classList.toggle("has-left", hasLeft);
+          tabsViewport.classList.toggle("has-right", hasRight);
+        }
+        if (leftEdgeBtn) {
+          leftEdgeBtn.classList.toggle("is-visible", hasLeft);
+          leftEdgeBtn.disabled = !hasLeft;
+        }
+        if (rightEdgeBtn) {
+          rightEdgeBtn.classList.toggle("is-visible", hasRight);
+          rightEdgeBtn.disabled = !hasRight;
+        }
+      };
+      if (nextTabsEl) {
+        if (prevTabScrollLeft !== null) nextTabsEl.scrollLeft = prevTabScrollLeft;
+        const activeTabEl = nextTabsEl.querySelector(`.azu-diff-tab[data-azu-diff-idx="${activeIdx}"]`);
+        if (activeTabEl) {
+          const leftEdge = activeTabEl.offsetLeft;
+          const rightEdge = leftEdge + activeTabEl.offsetWidth;
+          const viewLeft = nextTabsEl.scrollLeft;
+          const viewRight = viewLeft + nextTabsEl.clientWidth;
+          if (leftEdge < viewLeft + 24 || rightEdge > viewRight - 24) {
+            const centered = leftEdge - Math.max(0, (nextTabsEl.clientWidth - activeTabEl.offsetWidth) / 2);
+            nextTabsEl.scrollLeft = Math.max(0, centered);
+          }
+        }
+        nextTabsEl.addEventListener("scroll", syncTabOverflow, { passive: true });
+        nextTabsEl.addEventListener("wheel", (ev) => {
+          if (nextTabsEl.scrollWidth <= nextTabsEl.clientWidth) return;
+          if (Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) {
+            ev.preventDefault();
+            nextTabsEl.scrollLeft += ev.deltaY;
+            syncTabOverflow();
+          }
+        }, { passive: false });
+        if (tabRo) { tabRo.disconnect(); tabRo = null; }
+        if (typeof ResizeObserver === "function") {
+          tabRo = new ResizeObserver(syncTabOverflow);
+          tabRo.observe(nextTabsEl);
+        }
+        requestAnimationFrame(syncTabOverflow);
+      }
+      if (leftEdgeBtn && nextTabsEl) {
+        leftEdgeBtn.addEventListener("click", () => {
+          nextTabsEl.scrollBy({ left: -Math.max(180, Math.round(nextTabsEl.clientWidth * 0.65)), behavior: "smooth" });
+        });
+      }
+      if (rightEdgeBtn && nextTabsEl) {
+        rightEdgeBtn.addEventListener("click", () => {
+          nextTabsEl.scrollBy({ left: Math.max(180, Math.round(nextTabsEl.clientWidth * 0.65)), behavior: "smooth" });
+        });
       }
       if (preserveScrollTop !== null) {
         const scroller = container.querySelector(".azu-diff-split-wrap, .azu-diff-uni-wrap, .azu-diff-pre");
@@ -731,6 +831,15 @@
       container.querySelectorAll("[data-azu-diff-idx]").forEach((btn) => {
         btn.addEventListener("click", () => {
           activeIdx = Number(btn.dataset.azuDiffIdx);
+          activeChgIdx = 0;
+          render();
+        });
+      });
+      container.querySelectorAll("[data-azu-file-dir]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (list.length <= 1) return;
+          const dir = Number(btn.dataset.azuFileDir) || 0;
+          activeIdx = (activeIdx + dir + list.length) % list.length;
           activeChgIdx = 0;
           render();
         });
@@ -1213,8 +1322,10 @@
             renderList();
             if (viewMode === 'diff') {
               const targetSec = paneEl.querySelector(`[data-rev-sec="${CSS.escape(activeId)}"]`);
-              if (targetSec) targetSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              else renderPane();
+              if (targetSec) {
+                suppressSpyUntil = Date.now() + 450;
+                scrollChildIntoContainer(paneEl, targetSec, "start");
+              } else renderPane();
             } else {
               renderPane();
             }
@@ -1223,13 +1334,19 @@
       };
 
       let spyRaf = 0;
+      let suppressSpyUntil = 0;
       const syncActiveSidebar = (id) => {
         if (!id || id === activeId) return;
         activeId = id;
         listEl.querySelectorAll('[data-rev-item]').forEach((row) => {
           const isSel = row.dataset.revItem === activeId;
           row.classList.toggle('is-selected', isSel);
-          if (isSel && row.scrollIntoView) row.scrollIntoView({ block: 'nearest' });
+          if (isSel) {
+            const top = row.offsetTop;
+            const bot = top + row.offsetHeight;
+            if (top < listEl.scrollTop) listEl.scrollTop = top;
+            else if (bot > listEl.scrollTop + listEl.clientHeight) listEl.scrollTop = bot - listEl.clientHeight;
+          }
         });
       };
 
@@ -1273,7 +1390,7 @@
           secNodes.push({ id: it.id, el: sec });
         }
         paneEl.onscroll = () => {
-          if (spyRaf) return;
+          if (Date.now() < suppressSpyUntil || spyRaf) return;
           spyRaf = requestAnimationFrame(() => {
             spyRaf = 0;
             const atBottom = (paneEl.scrollTop + paneEl.clientHeight) >= (paneEl.scrollHeight - 16);
