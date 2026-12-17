@@ -262,6 +262,7 @@
     .gw-code-preview { width: 100%; height: 100%; overflow: auto; background: var(--code-bg); border: 1px solid var(--border); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: 12px; line-height: 1.5; }
     .gw-code-preview-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: var(--panel-2); border-bottom: 1px solid var(--border); font-size: 11.5px; color: var(--text-soft); }
     .gw-code-preview pre { margin: 0; padding: 10px 12px; white-space: pre; color: var(--text); }
+    .azu-btn:disabled { opacity: 0.45; filter: saturate(0.2); pointer-events: none; cursor: not-allowed; }
   </style>
 </head>
 <body class="azu-viewport-lock">
@@ -793,10 +794,11 @@
 
   async function withBtnBusy(btn, busyText, fn) {
     if (!btn) return fn();
+    if (btn.disabled) return;
     const prevHtml = btn.innerHTML;
     const prevDis = btn.disabled;
     btn.disabled = true;
-    if (busyText) btn.textContent = busyText;
+    if (busyText) btn.textContent = (typeof window.azuTranslateText === 'function' ? window.azuTranslateText(busyText) : busyText);
     try {
       return await fn();
     } finally {
@@ -1188,9 +1190,8 @@
       const closeDlg = () => { if (dlg.open) dlg.close(); };
       $('ignoreModalClose').onclick = closeDlg;
       $('ignoreModalCancel').onclick = closeDlg;
-      $('ignoreModalConfirm').onclick = async () => {
+      $('ignoreModalConfirm').onclick = () => withBtnBusy($('ignoreModalConfirm'), '', async () => {
         const untrack = Boolean(chk.checked);
-        closeDlg();
         try {
           const r = await api('/api/git-wb/ignore-untrack', {
             target_dir: $('targetDir').value.trim(),
@@ -1198,11 +1199,12 @@
             is_dir: Boolean(isDir),
             untrack,
           });
+          closeDlg();
           toast(untrack ? `已將 ${r.rule || rule} 加入 .gitignore 並取消追蹤` : `已將 ${r.rule || rule} 加入 .gitignore`);
           state.repoTreeFiles = null;
           await inspectRepo();
         } catch (err) { toast(err.message || '加入忽略失敗', true); }
-      };
+      });
       dlg.showModal();
     };
 
@@ -1531,12 +1533,14 @@
       if (!pnd) return;
       const ok = await confirmDialog(`確定要將「${pnd.path}」的 ${pnd.count} 個區塊還原結果寫回磁碟嗎？\n\n寫入前將自動備份原檔至 .azu-backups/git_discard/。`, { title: '套用部分還原', confirmText: '套用並備份' });
       if (!ok) return;
-      try {
-        const r = await api('/api/git-wb/apply-file-text', { target_dir: $('targetDir').value.trim(), path: pnd.path, content: pnd.content });
-        toast(r.backup_rel ? `已備份至 ${r.backup_rel} 並套用部分還原` : '已套用部分還原');
-        setPartialRevertBtn(null);
-        await inspectRepo();
-      } catch (err) { toast(err.message || '套用部分還原失敗', true); }
+      await withBtnBusy($('applyPartialRevertBtn'), '', async () => {
+        try {
+          const r = await api('/api/git-wb/apply-file-text', { target_dir: $('targetDir').value.trim(), path: pnd.path, content: pnd.content });
+          toast(r.backup_rel ? `已備份至 ${r.backup_rel} 並套用部分還原` : '已套用部分還原');
+          setPartialRevertBtn(null);
+          await inspectRepo();
+        } catch (err) { toast(err.message || '套用部分還原失敗', true); }
+      });
     };
 
     if (state.selectedChangePath && state.changesViewMode !== 'explorer' && !fileMap.has(state.selectedChangePath)) {
@@ -1585,11 +1589,13 @@
     });
     $('stashList').querySelectorAll('[data-stash-act]').forEach(b => {
       b.onclick = async () => {
-        try {
-          await api('/api/git-wb/stash-action', { target_dir: $('targetDir').value.trim(), ref: b.dataset.ref, action: b.dataset.stashAct });
-          toast(`已執行 stash ${b.dataset.stashAct}`);
-          await inspectRepo();
-        } catch (err) { toast(err.message || 'Stash 操作失敗', true); }
+        await withBtnBusy(b, '', async () => {
+          try {
+            await api('/api/git-wb/stash-action', { target_dir: $('targetDir').value.trim(), ref: b.dataset.ref, action: b.dataset.stashAct });
+            toast(`已執行 stash ${b.dataset.stashAct}`);
+            await inspectRepo();
+          } catch (err) { toast(err.message || 'Stash 操作失敗', true); }
+        });
       };
     });
 
@@ -1761,17 +1767,19 @@
     $('tagList').querySelectorAll('[data-push-tag]').forEach(btn => {
       btn.onclick = async (e) => {
         e.stopPropagation();
-        try {
-          await api('/api/git-wb/tag-push', { target_dir: $('targetDir').value.trim(), name: btn.dataset.pushTag });
-          toast(`已推送 Tag ${btn.dataset.pushTag}`);
-          await loadTagRemoteStatus();
-        } catch (err) { toast(err.message || '推送 Tag 失敗', true); }
+        await withBtnBusy(btn, '', async () => {
+          try {
+            await api('/api/git-wb/tag-push', { target_dir: $('targetDir').value.trim(), name: btn.dataset.pushTag });
+            toast(`已推送 Tag ${btn.dataset.pushTag}`);
+            await loadTagRemoteStatus();
+          } catch (err) { toast(err.message || '推送 Tag 失敗', true); }
+        });
       };
     });
     $('tagList').querySelectorAll('[data-pull-tag]').forEach(btn => {
       btn.onclick = async (e) => {
         e.stopPropagation();
-        await syncRemoteTags();
+        await withBtnBusy(btn, '', () => syncRemoteTags());
       };
     });
   }
@@ -1822,14 +1830,18 @@
     if (syncState === 'remote_only') {
       acts.innerHTML = `<button type="button" class="azu-btn small primary" id="tdPullBtn">拉取至本機</button><button type="button" class="azu-btn small danger" id="tdDelRemBtn">刪除遠端 Tag</button>`;
       pane.innerHTML = `<div style="padding:12px;font-size:12.5px;color:var(--muted);"><div><code class="mono">${esc(name)}</code></div><div style="margin-top:4px;">此 Tag 目前僅存在於遠端，請先點擊「拉取至本機」以檢視完整 Commit 與異動檔案。</div></div>`;
-      $('tdPullBtn').onclick = syncRemoteTags;
+      $('tdPullBtn').onclick = () => withBtnBusy($('tdPullBtn'), '', () => syncRemoteTags());
       $('tdDelRemBtn').onclick = async () => {
         const ok = await confirmDialog(['確定要刪除遠端 Tag', name].join(' '), { title: '刪除遠端 Tag', danger: true });
         if (!ok) return;
-        await api('/api/git-wb/tag-delete-remote', { target_dir: $('targetDir').value.trim(), name });
-        toast(['已刪除遠端 Tag', name].join(' '));
-        state.selectedTag = '';
-        await loadTagRemoteStatus();
+        await withBtnBusy($('tdDelRemBtn'), '', async () => {
+          try {
+            await api('/api/git-wb/tag-delete-remote', { target_dir: $('targetDir').value.trim(), name });
+            toast(['已刪除遠端 Tag', name].join(' '));
+            state.selectedTag = '';
+            await loadTagRemoteStatus();
+          } catch (err) { toast(err.message || '刪除遠端 Tag 失敗', true); }
+        });
       };
       return;
     }
@@ -1845,29 +1857,39 @@
         actBtns.push(`<button type="button" class="azu-btn small danger" id="tdDelRemBtn">刪除遠端 Tag</button>`);
       }
       acts.innerHTML = actBtns.join('');
-      if ($('tdPushBtn')) $('tdPushBtn').onclick = async () => {
-        await api('/api/git-wb/tag-push', { target_dir: $('targetDir').value.trim(), name });
-        toast(`已推送 Tag ${name}`);
-        await loadTagRemoteStatus();
-        await loadTagDetail(name, 'synced');
-      };
+      if ($('tdPushBtn')) $('tdPushBtn').onclick = () => withBtnBusy($('tdPushBtn'), '', async () => {
+        try {
+          await api('/api/git-wb/tag-push', { target_dir: $('targetDir').value.trim(), name });
+          toast(`已推送 Tag ${name}`);
+          await loadTagRemoteStatus();
+          await loadTagDetail(name, 'synced');
+        } catch (err) { toast(err.message || '推送 Tag 失敗', true); }
+      });
       $('tdDelLocalBtn').onclick = async () => {
         const ok = await confirmDialog(['確定要刪除本機 Tag', name].join(' '), { title: '刪除本機 Tag', danger: true, confirmKey: 'git_wb.delete_local_tag', allowDontAsk: true });
         if (!ok) return;
-        await api('/api/git-wb/tag-delete', { target_dir: $('targetDir').value.trim(), name });
-        toast(['已刪除本機 Tag', name].join(' '));
-        state.selectedTag = '';
-        pane.innerHTML = '<div class="gw-diff-placeholder">已刪除本機 Tag。</div>';
-        acts.innerHTML = '';
-        await loadTagRemoteStatus();
+        await withBtnBusy($('tdDelLocalBtn'), '', async () => {
+          try {
+            await api('/api/git-wb/tag-delete', { target_dir: $('targetDir').value.trim(), name });
+            toast(['已刪除本機 Tag', name].join(' '));
+            state.selectedTag = '';
+            pane.innerHTML = '<div class="gw-diff-placeholder">已刪除本機 Tag。</div>';
+            acts.innerHTML = '';
+            await loadTagRemoteStatus();
+          } catch (err) { toast(err.message || '刪除本機 Tag 失敗', true); }
+        });
       };
       if ($('tdDelRemBtn')) $('tdDelRemBtn').onclick = async () => {
         const ok = await confirmDialog(['確定要從遠端移除 Tag', name].join(' '), { title: '刪除遠端 Tag', danger: true });
         if (!ok) return;
-        await api('/api/git-wb/tag-delete-remote', { target_dir: $('targetDir').value.trim(), name });
-        toast(['已刪除遠端 Tag', name].join(' '));
-        await loadTagRemoteStatus();
-        await loadTagDetail(name, 'local_only');
+        await withBtnBusy($('tdDelRemBtn'), '', async () => {
+          try {
+            await api('/api/git-wb/tag-delete-remote', { target_dir: $('targetDir').value.trim(), name });
+            toast(['已刪除遠端 Tag', name].join(' '));
+            await loadTagRemoteStatus();
+            await loadTagDetail(name, 'local_only');
+          } catch (err) { toast(err.message || '刪除遠端 Tag 失敗', true); }
+        });
       };
       pane.innerHTML = [
         `<div style="display:flex;flex-direction:column;gap:8px;">`,
@@ -1918,7 +1940,7 @@
     window.azuDownloadFile('git_workbench_report.json', state.data, 'application/json');
     toast('已下載 JSON 報告');
   };
-  $('initRepoBtn').onclick = async () => {
+  $('initRepoBtn').onclick = () => withBtnBusy($('initRepoBtn'), '', async () => {
     const branch = ($('initBranchInput').value || 'main').trim();
     const remote = ($('initRemoteInput').value || '').trim();
     const doCommit = $('initCommitChk').checked;
@@ -1934,43 +1956,47 @@
       toast(r.warning ? '已初始化 Git，但初始 Commit 已略過' : '已初始化 Git 儲存庫');
       await inspectRepo();
     } catch (err) { toast(err.message || '初始化 Git 失敗', true); }
-  };
-  $('stashPushBtn').onclick = async () => {
+  });
+  $('stashPushBtn').onclick = () => withBtnBusy($('stashPushBtn'), '', async () => {
     try {
       await api('/api/git-wb/stash-push', { target_dir: $('targetDir').value.trim(), message: $('stashMsg').value.trim(), include_untracked: $('stashUntrackedChk').checked });
       $('stashMsg').value = '';
       toast('已建立 Stash 暫存');
       await inspectRepo();
     } catch (err) { toast(err.message || '建立 Stash 失敗', true); }
-  };
+  });
   $('createTagBtn').onclick = async () => {
     const name = $('newTagName').value.trim();
     if (!name) { toast('請輸入 Tag 名稱', true); return; }
-    try {
-      await api('/api/git-wb/tag-create', { target_dir: $('targetDir').value.trim(), name, message: $('newTagMsg').value.trim() });
-      $('newTagName').value = '';
-      $('newTagMsg').value = '';
-      toast(`已建立 Tag ${name}`);
-      await inspectRepo();
-    } catch (err) { toast(err.message || '建立 Tag 失敗', true); }
+    await withBtnBusy($('createTagBtn'), '', async () => {
+      try {
+        await api('/api/git-wb/tag-create', { target_dir: $('targetDir').value.trim(), name, message: $('newTagMsg').value.trim() });
+        $('newTagName').value = '';
+        $('newTagMsg').value = '';
+        toast(`已建立 Tag ${name}`);
+        await inspectRepo();
+      } catch (err) { toast(err.message || '建立 Tag 失敗', true); }
+    });
   };
   $('createBranchBtn').onclick = async () => {
     const name = $('newBranchName').value.trim();
     if (!name) { toast('請輸入分支名稱', true); return; }
-    try {
-      await api('/api/git-wb/branch-create', { target_dir: $('targetDir').value.trim(), name, checkout: true });
-      $('newBranchName').value = '';
-      toast(`已建立並切換至 ${name}`);
-      await inspectRepo();
-    } catch (err) { toast(err.message || '建立分支失敗', true); }
+    await withBtnBusy($('createBranchBtn'), '', async () => {
+      try {
+        await api('/api/git-wb/branch-create', { target_dir: $('targetDir').value.trim(), name, checkout: true });
+        $('newBranchName').value = '';
+        toast(`已建立並切換至 ${name}`);
+        await inspectRepo();
+      } catch (err) { toast(err.message || '建立分支失敗', true); }
+    });
   };
-  $('cleanMergedBtn').onclick = async () => {
+  $('cleanMergedBtn').onclick = () => withBtnBusy($('cleanMergedBtn'), '', async () => {
     try {
       const r = await api('/api/git-wb/branch-clean-merged', { target_dir: $('targetDir').value.trim() });
       toast(`已清理 ${(r.deleted || []).length} 個已合併分支`);
       await inspectRepo();
     } catch (err) { toast(err.message || '清理分支失敗', true); }
-  };
+  });
   const syncCommitLen = () => {
     const first = ($('commitMsgInp').value || '').split('\n')[0].length;
     const el = $('commitLenHint');
@@ -1978,20 +2004,20 @@
     el.textContent = `${first} / 72`;
     el.style.color = first > 72 ? 'var(--warn)' : 'var(--muted)';
   };
-  $('stageAllBtn').onclick = async () => {
+  $('stageAllBtn').onclick = () => withBtnBusy($('stageAllBtn'), '', async () => {
     try {
       await api('/api/git-wb/stage', { target_dir: $('targetDir').value.trim(), stage_all: true, unstage: false });
       toast('已暫存全部變更');
       await inspectRepo();
     } catch (err) { toast(err.message || '暫存失敗', true); }
-  };
-  $('unstageAllBtn').onclick = async () => {
+  });
+  $('unstageAllBtn').onclick = () => withBtnBusy($('unstageAllBtn'), '', async () => {
     try {
       await api('/api/git-wb/stage', { target_dir: $('targetDir').value.trim(), stage_all: true, unstage: true });
       toast('已取消全部暫存');
       await inspectRepo();
     } catch (err) { toast(err.message || '取消暫存失敗', true); }
-  };
+  });
   const runCommitAction = async (forceStageAll = false) => {
     const msg = $('commitMsgInp').value.trim();
     if (!msg) return toast('請輸入 Commit 訊息', true);
@@ -2043,13 +2069,13 @@
     } catch (err) { toast(err.message || 'Push 失敗', true); }
   });
 
-  $('undoCommitBtn').onclick = async () => {
+  $('undoCommitBtn').onclick = () => withBtnBusy($('undoCommitBtn'), '', async () => {
     try {
       await api('/api/git-wb/undo-last-commit', { target_dir: $('targetDir').value.trim() });
       toast('已撤銷上一筆未 Push Commit（變更保留於暫存區）');
       await inspectRepo();
     } catch (err) { toast(err.message || '撤銷失敗', true); }
-  };
+  });
   $('revertCommitBtn').onclick = async () => {
     if (!state.selectedCommit) return;
     const commits = (state.data && Array.isArray(state.data.commits)) ? state.data.commits : [];
@@ -2281,11 +2307,13 @@
           const tag = btn.dataset.ghRelPublish;
           const ok = await confirmDialog(['確定要將草稿 Release', tag, '轉為正式發佈？公開發佈後將觸發 GitHub Release 通知且無法退回草稿。'].join(' '), { title: '確認正式發佈 Release', confirmText: '正式發佈', cancelText: '取消', danger: true });
           if (!ok) return;
-          try {
-            await api('/api/git-wb/gh-release-publish', { target_dir: $('targetDir').value.trim(), tag });
-            toast(['已正式發佈 Release', tag].join(' '));
-            await loadGithubOverview();
-          } catch (err) { toast(err.message || '正式發佈 Release 失敗', true); }
+          await withBtnBusy(btn, '', async () => {
+            try {
+              await api('/api/git-wb/gh-release-publish', { target_dir: $('targetDir').value.trim(), tag });
+              toast(['已正式發佈 Release', tag].join(' '));
+              await loadGithubOverview();
+            } catch (err) { toast(err.message || '正式發佈 Release 失敗', true); }
+          });
         };
       });
 
@@ -2306,11 +2334,13 @@
           const nm = btn.dataset.ghSecDel;
           const ok = await confirmDialog(['確定要永久刪除 Repository Secret', nm, '？刪除後無法還原原本的密鑰值。'].join(' '), { title: '確認刪除 Secret', confirmText: '永久刪除', cancelText: '取消', danger: true });
           if (!ok) return;
-          try {
-            await api('/api/git-wb/gh-secret-delete', { target_dir: $('targetDir').value.trim(), name: nm });
-            toast(['已刪除 Secret', nm].join(' '));
-            await loadGithubOverview();
-          } catch (err) { toast(err.message || '刪除 Secret 失敗', true); }
+          await withBtnBusy(btn, '', async () => {
+            try {
+              await api('/api/git-wb/gh-secret-delete', { target_dir: $('targetDir').value.trim(), name: nm });
+              toast(['已刪除 Secret', nm].join(' '));
+              await loadGithubOverview();
+            } catch (err) { toast(err.message || '刪除 Secret 失敗', true); }
+          });
         };
       });
 
@@ -2568,11 +2598,13 @@
         const rid = btn.dataset.ghRunDel;
         const ok = await confirmDialog(['確定要永久刪除 Workflow Run', '#' + rid, '的執行紀錄與 Log？'].join(' '), { title: '確認刪除執行紀錄', confirmText: '永久刪除', cancelText: '取消', danger: true });
         if (!ok) return;
-        try {
-          await api('/api/git-wb/gh-run-delete', { target_dir: $('targetDir').value.trim(), run_id: rid });
-          toast(['已刪除執行紀錄', '#' + rid].join(' '));
-          await loadGithubOverview();
-        } catch (err) { toast(err.message || '刪除執行紀錄失敗', true); }
+        await withBtnBusy(btn, '', async () => {
+          try {
+            await api('/api/git-wb/gh-run-delete', { target_dir: $('targetDir').value.trim(), run_id: rid });
+            toast(['已刪除執行紀錄', '#' + rid].join(' '));
+            await loadGithubOverview();
+          } catch (err) { toast(err.message || '刪除執行紀錄失敗', true); }
+        });
       };
     });
     listEl.querySelectorAll('[data-gh-detail-kind]').forEach(row => {
@@ -2642,15 +2674,17 @@
     };
   }
 
-  $('ghRefreshBtn').onclick = () => loadGithubOverview();
+  $('ghRefreshBtn').onclick = () => withBtnBusy($('ghRefreshBtn'), '', () => loadGithubOverview());
   $('ghSwitchAccBtn').onclick = async () => {
     const user = $('ghAccountSel').value;
     if (!user) return;
-    try {
-      await api('/api/git-wb/gh-auth-switch', { target_dir: $('targetDir').value.trim(), user });
-      toast('已切換 GitHub 帳戶');
-      await loadGithubOverview();
-    } catch (err) { toast(err.message || '切換帳戶失敗', true); }
+    await withBtnBusy($('ghSwitchAccBtn'), '', async () => {
+      try {
+        await api('/api/git-wb/gh-auth-switch', { target_dir: $('targetDir').value.trim(), user });
+        toast('已切換 GitHub 帳戶');
+        await loadGithubOverview();
+      } catch (err) { toast(err.message || '切換帳戶失敗', true); }
+    });
   };
   $('ghPrCreateBtn').onclick = async () => {
     const title = $('ghPrTitle').value.trim();
@@ -2659,12 +2693,14 @@
     const base = $('ghPrBase') ? $('ghPrBase').value.trim() : '';
     if (!title && !fill) { toast('請輸入 PR 標題', true); return; }
     if (head && base && head === base) { toast('來源分支與目標分支不可相同', true); return; }
-    try {
-      await api('/api/git-wb/gh-pr-create', { target_dir: $('targetDir').value.trim(), title, head, base, fill, draft: $('ghPrDraft').checked });
-      $('ghPrTitle').value = '';
-      toast('已建立 Pull Request');
-      await loadGithubOverview();
-    } catch (err) { toast(err.message || '建立 PR 失敗', true); }
+    await withBtnBusy($('ghPrCreateBtn'), '', async () => {
+      try {
+        await api('/api/git-wb/gh-pr-create', { target_dir: $('targetDir').value.trim(), title, head, base, fill, draft: $('ghPrDraft').checked });
+        $('ghPrTitle').value = '';
+        toast('已建立 Pull Request');
+        await loadGithubOverview();
+      } catch (err) { toast(err.message || '建立 PR 失敗', true); }
+    });
   };
 
   function openQuickPrWizard() {
@@ -3491,25 +3527,29 @@
   $('ghRelCreateBtn').onclick = async () => {
     const tag = $('ghRelTag').value.trim();
     if (!tag) { toast('請輸入 Release Tag', true); return; }
-    try {
-      await api('/api/git-wb/gh-draft-release', { target_dir: $('targetDir').value.trim(), tag, title: $('ghRelTitle').value.trim() });
-      $('ghRelTag').value = '';
-      $('ghRelTitle').value = '';
-      toast('已建立 Release 草稿');
-      await loadGithubOverview();
-    } catch (err) { toast(err.message || '建立 Release 失敗', true); }
+    await withBtnBusy($('ghRelCreateBtn'), '', async () => {
+      try {
+        await api('/api/git-wb/gh-draft-release', { target_dir: $('targetDir').value.trim(), tag, title: $('ghRelTitle').value.trim() });
+        $('ghRelTag').value = '';
+        $('ghRelTitle').value = '';
+        toast('已建立 Release 草稿');
+        await loadGithubOverview();
+      } catch (err) { toast(err.message || '建立 Release 失敗', true); }
+    });
   };
   $('ghSecSetBtn').onclick = async () => {
     const name = $('ghSecName').value.trim();
     const value = $('ghSecVal').value;
     if (!name || !value) { toast('請輸入 Secret 名稱與值', true); return; }
-    try {
-      await api('/api/git-wb/gh-secret-set', { target_dir: $('targetDir').value.trim(), name, value });
-      $('ghSecName').value = '';
-      $('ghSecVal').value = '';
-      toast('已寫入 Repository Secret');
-      await loadGithubOverview();
-    } catch (err) { toast(err.message || '寫入 Secret 失敗', true); }
+    await withBtnBusy($('ghSecSetBtn'), '', async () => {
+      try {
+        await api('/api/git-wb/gh-secret-set', { target_dir: $('targetDir').value.trim(), name, value });
+        $('ghSecName').value = '';
+        $('ghSecVal').value = '';
+        toast('已寫入 Repository Secret');
+        await loadGithubOverview();
+      } catch (err) { toast(err.message || '寫入 Secret 失敗', true); }
+    });
   };
 
   function appendTermEntries(entries) {
@@ -4146,14 +4186,16 @@
   $('ghLogoutBtn').onclick = async () => {
     const okGo = await confirmDialog('確定要登出目前的 GitHub CLI 帳戶（github.com）嗎？', { title: '登出 GitHub CLI', confirmText: '登出', cancelText: '取消', danger: true, confirmKey: 'git_wb.gh_logout', allowDontAsk: true });
     if (!okGo) return;
-    try {
-      const res = await api('/api/git-wb/gh-logout', { target_dir: $('targetDir').value.trim(), user: (state.ghStatus && state.ghStatus.user) || '' });
-      if (res && res.ok) toast('已登出 GitHub CLI。');
-      else toast((res && res.error) || '登出失敗', true);
-      await loadGithubOverview();
-    } catch (e) {
-      toast(e.message || String(e), true);
-    }
+    await withBtnBusy($('ghLogoutBtn'), '', async () => {
+      try {
+        const res = await api('/api/git-wb/gh-logout', { target_dir: $('targetDir').value.trim(), user: (state.ghStatus && state.ghStatus.user) || '' });
+        if (res && res.ok) toast('已登出 GitHub CLI。');
+        else toast((res && res.error) || '登出失敗', true);
+        await loadGithubOverview();
+      } catch (e) {
+        toast(e.message || String(e), true);
+      }
+    });
   };
   function closeGhDetailModal() {
     $('ghDetailBackdrop').classList.remove('open');
@@ -4191,6 +4233,13 @@
     ].join('');
   }
 
+  async function copyTextWithToast(txt) {
+    const ok = typeof window.azuCopyText === 'function'
+      ? await window.azuCopyText(txt)
+      : await navigator.clipboard.writeText(txt).then(() => true, () => false);
+    toast(ok ? '已複製內容' : '無法寫入剪貼簿', !ok);
+  }
+
   function wireMdDetailControls(container, rawMap) {
     container.querySelectorAll('[data-md-toggle]').forEach(btn => {
       btn.onclick = () => {
@@ -4204,15 +4253,7 @@
       };
     });
     container.querySelectorAll('[data-md-copy]').forEach(btn => {
-      btn.onclick = async () => {
-        const txt = rawMap[btn.dataset.mdCopy] || '';
-        try {
-          await navigator.clipboard.writeText(txt);
-          toast('已複製內容');
-        } catch (_) {
-          toast('無法寫入剪貼簿', true);
-        }
-      };
+      btn.onclick = () => copyTextWithToast(rawMap[btn.dataset.mdCopy] || '');
     });
     if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(container);
   }
@@ -4276,15 +4317,9 @@
         if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(body);
         const copyLogBtn = $('ghFailedLogCopyBtn');
         if (copyLogBtn) {
-          copyLogBtn.onclick = async () => {
+          copyLogBtn.onclick = () => {
             const txt = String(res.failed_log || '').trim();
-            if (!txt) return;
-            try {
-              await navigator.clipboard.writeText(txt);
-              toast('已複製內容');
-            } catch (_) {
-              toast('無法寫入剪貼簿', true);
-            }
+            if (txt) copyTextWithToast(txt);
           };
         }
         if (res.has_failed_log && !res.failed_log) {
@@ -5234,14 +5269,14 @@
     }
   });
   if ($('gwRtSaveBtn')) {
-    $('gwRtSaveBtn').onclick = async () => {
+    $('gwRtSaveBtn').onclick = () => withBtnBusy($('gwRtSaveBtn'), '', async () => {
       try {
         await api('/api/git-wb/rule-save', { target_dir: $('targetDir').value.trim(), mode: state.ruleTreeMode, content: state.ruleDraftText });
         toast('已儲存規則檔案');
         await inspectRepo();
         await loadRuleTree(false);
       } catch (err) { toast(err.message || '儲存規則檔案失敗', true); }
-    };
+    });
   }
   if ($('gwRtRefreshBtn')) $('gwRtRefreshBtn').onclick = () => loadRuleTree(isRuleDraftDirty());
   document.querySelectorAll('[data-gw-rt-flt]').forEach(btn => {
@@ -5295,7 +5330,7 @@
     }
   }
 
-  if ($('syncTagsBtn')) $('syncTagsBtn').onclick = syncRemoteTags;
+  if ($('syncTagsBtn')) $('syncTagsBtn').onclick = () => withBtnBusy($('syncTagsBtn'), '', () => syncRemoteTags());
   $('ghModalCloseBtn').onclick = () => { try { $('ghSetupDlg').close(); } catch (_) {} };
   $('ghModalDoneBtn').onclick = async () => {
     try { $('ghSetupDlg').close(); } catch (_) {}
@@ -5305,7 +5340,7 @@
     try { $('ghSetupDlg').close(); } catch (_) {}
     runTermCommand('winget install --id GitHub.cli -e --accept-source-agreements --accept-package-agreements');
   };
-  $('ghLaunchLoginBtn').onclick = async () => {
+  $('ghLaunchLoginBtn').onclick = () => withBtnBusy($('ghLaunchLoginBtn'), '', async () => {
     try {
       const r = await api('/api/git-wb/gh-launch-login', { target_dir: $('targetDir').value.trim() });
       if (r.launched) {
@@ -5315,7 +5350,7 @@
         toast('已複製登入指令，請於終端機執行');
       }
     } catch (err) { toast(err.message || '無法開啟登入視窗', true); }
-  };
+  });
   $('ghCopyLoginBtn').onclick = async () => {
     const ok = await window.azuCopyText('gh auth login --web -h github.com -p https');
     toast(ok ? '已複製 gh auth login 指令' : '無法存取剪貼簿', !ok);

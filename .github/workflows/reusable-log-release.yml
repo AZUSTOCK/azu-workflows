@@ -62,6 +62,11 @@ on:
         required: false
         type: boolean
         default: false
+      update_draft:
+        description: "Overwrite an existing draft release (title, notes, target commit) and re-upload assets"
+        required: false
+        type: boolean
+        default: true
       generate_changelog:
         description: "Generate root CHANGELOG.md from logs/ using scripts/build_changelog.py"
         required: false
@@ -88,6 +93,9 @@ on:
       created:
         description: "Whether a new GitHub release was created"
         value: ${{ jobs.log-release.outputs.created }}
+      updated:
+        description: "Whether an existing draft GitHub release was updated"
+        value: ${{ jobs.log-release.outputs.updated }}
 
 permissions:
   contents: write
@@ -99,6 +107,7 @@ jobs:
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
       created: ${{ steps.create.outputs.created || 'false' }}
+      updated: ${{ steps.update_draft.outputs.updated || 'false' }}
     steps:
       - name: Check out consuming repository
         uses: actions/checkout@v6
@@ -167,11 +176,35 @@ jobs:
             sleep $((attempt * 3))
           done
 
+      - name: Update existing draft GitHub Release
+        id: update_draft
+        if: steps.resolve.outputs.existing_draft == 'true' && inputs.update_draft == true
+        working-directory: project
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+          TITLE: ${{ steps.resolve.outputs.title }}
+          IS_PRE: ${{ inputs.prerelease }}
+        run: |
+          args=("$TAG" --title "$TITLE" --notes-file "$RUNNER_TEMP/release-notes.md" --target "${{ github.sha }}" --draft)
+          if [ "$IS_PRE" = "true" ]; then args+=(--prerelease); fi
+          for attempt in 1 2 3; do
+            if gh release edit "${args[@]}"; then
+              echo "updated=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "gh release edit failed (attempt $attempt), retrying in $((attempt * 3))s..."
+            sleep $((attempt * 3))
+          done
+
       - name: Build and stage release assets
         id: stage_assets
         if: >-
           steps.resolve.outputs.tag != '' &&
-          (steps.create.outputs.created == 'true' || inputs.reupload_assets == true) &&
+          (steps.create.outputs.created == 'true' || steps.update_draft.outputs.updated == 'true' || inputs.reupload_assets == true) &&
           (inputs.bundle_config != '' || inputs.asset_files != '')
         env:
           TAG: ${{ steps.resolve.outputs.tag }}

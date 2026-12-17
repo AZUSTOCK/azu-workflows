@@ -53,7 +53,7 @@ jobs:
     needs: [log-release]
     if: >-
       needs.log-release.outputs.tag != '' &&
-      (needs.log-release.outputs.created == 'true' || github.event_name == 'workflow_dispatch')
+      (needs.log-release.outputs.created == 'true' || needs.log-release.outputs.updated == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

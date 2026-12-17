@@ -1175,17 +1175,11 @@ def _strip_yaml_scalar(val: str) -> str:
     s = val.strip()
     if not s:
         return ""
-    if (s.startswith('"') and s.endswith('"')) or (s.startswith("'") and s.endswith("'")):
-        if len(s) >= 2:
-            return s[1:-1]
     if s[0] in ('"', "'"):
-        q = s[0]
-        end = s.find(q, 1)
+        end = s.find(s[0], 1)
         if end != -1:
             return s[1:end]
-    # Remove unquoted inline comment
-    s = re.sub(r"\s+#.*$", "", s).strip()
-    return s
+    return re.sub(r"\s+#.*$", "", s).strip()
 
 
 def _parse_workflow_dispatch_fallback(raw: str) -> tuple[bool, list[dict]]:

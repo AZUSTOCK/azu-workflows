@@ -41,7 +41,8 @@ def _github_get_json(url: str, headers: dict, *, max_retries: int = 3, backoff_s
     return 0, None
 
 
-def release_exists(repo: str, tag: str, token: str = "", *, max_retries: int = 3, backoff_sec: float = 1.5) -> bool:
+def get_release_state(repo: str, tag: str, token: str = "", *, max_retries: int = 3, backoff_sec: float = 1.5) -> tuple[bool, bool]:
+    """Return (exists, is_draft) for a GitHub Release matching tag."""
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "Mozilla/5.0"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -52,7 +53,7 @@ def release_exists(repo: str, tag: str, token: str = "", *, max_retries: int = 3
         backoff_sec=backoff_sec,
     )
     if status == 200:
-        return True
+        return True, False
     # /releases/tags/{tag} returns 404 for draft releases; check recent releases list when authenticated
     if status == 404 and token:
         list_status, items = _github_get_json(
@@ -62,9 +63,15 @@ def release_exists(repo: str, tag: str, token: str = "", *, max_retries: int = 3
             backoff_sec=backoff_sec,
         )
         if list_status == 200 and isinstance(items, list):
-            if any(isinstance(r, dict) and str(r.get("tag_name") or "").strip() == tag for r in items):
-                return True
-    return False
+            for r in items:
+                if isinstance(r, dict) and str(r.get("tag_name") or "").strip() == tag:
+                    return True, bool(r.get("draft"))
+    return False, False
+
+
+def release_exists(repo: str, tag: str, token: str = "", *, max_retries: int = 3, backoff_sec: float = 1.5) -> bool:
+    exists, _ = get_release_state(repo, tag, token, max_retries=max_retries, backoff_sec=backoff_sec)
+    return exists
 
 
 def _resolve_target_entry(logs_dir: Path, tag_prefix: str, tag_override: str) -> tuple[dict, str, bool]:
@@ -110,13 +117,16 @@ def main():
         title = tag
 
     should_release = True
+    existing_draft = False
     if args.check_github:
         repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
         token = os.environ.get("GITHUB_TOKEN", "").strip()
         if not repo:
             raise ValueError("GITHUB_REPOSITORY is required when --check-github is set.")
-        if release_exists(repo, tag, token):
+        exists, is_draft = get_release_state(repo, tag, token)
+        if exists:
             should_release = False
+            existing_draft = is_draft
 
     if args.body_out:
         assembled = entry.get("release_body") or assemble_release_body(
@@ -132,6 +142,7 @@ def main():
         "mode": entry.get("mode", "flat"),
         "found_log": "true" if found_log else "false",
         "should_release": "true" if should_release else "false",
+        "existing_draft": "true" if existing_draft else "false",
     }
     if output_file:
         with open(output_file, "a", encoding="utf-8") as stream:

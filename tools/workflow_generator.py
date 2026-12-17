@@ -162,7 +162,7 @@ _SELF_HOSTED_RELEASE_ASSETS_JOB = (
     "    needs: [log-release]\n"
     "    if: >-\n"
     "      needs.log-release.outputs.tag != '' &&\n"
-    "      (needs.log-release.outputs.created == 'true' || github.event_name == 'workflow_dispatch')\n"
+    "      (needs.log-release.outputs.created == 'true' || needs.log-release.outputs.updated == 'true' || github.event_name == 'workflow_dispatch')\n"
     "    runs-on: ubuntu-latest\n"
     "    timeout-minutes: 5\n"
     "    permissions:\n"

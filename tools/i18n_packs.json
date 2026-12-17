@@ -3345,7 +3345,9 @@
     "已停用": "Disabled",
     "有執行中 CI 時每 15 秒自動更新（點擊可暫停／恢復）": "Auto-refresh every 15s while CI is running (click to pause/resume)",
     "自動更新已暫停": "Auto-refresh paused",
-    "自動更新中 15s": "Auto-refresh 15s"
+    "自動更新中 15s": "Auto-refresh 15s",
+    "刪除遠端 Tag 失敗": "Failed to delete remote tag",
+    "刪除本機 Tag 失敗": "Failed to delete local tag"
   },
   "zh_to_en_patterns": [
     [
@@ -10013,6 +10015,8 @@
     "Workflow List": "ワークフロー一覧",
     "Auto-refresh every 15s while CI is running (click to pause/resume)": "CI 実行中は 15 秒ごとに自動更新（クリックで一時停止／再開）",
     "Auto-refresh paused": "自動更新を一時停止中",
-    "Auto-refresh 15s": "自動更新中 15s"
+    "Auto-refresh 15s": "自動更新中 15s",
+    "Failed to delete remote tag": "リモートタグの削除に失敗しました",
+    "Failed to delete local tag": "ローカルタグの削除に失敗しました"
   }
 }
