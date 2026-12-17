@@ -639,7 +639,10 @@
 
 <div class="modal-backdrop" id="confirmModal">
   <div class="modal">
-    <h3 data-i18n="modal_title">確認寫入 Workflow 檔案</h3>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px;">
+      <h3 data-i18n="modal_title" style="margin:0;">確認寫入 Workflow 檔案</h3>
+      <button type="button" class="azu-btn small" id="closeConfirmModalBtn" aria-label="關閉">關閉</button>
+    </div>
     <div id="confirmBody" style="font-size:13px;color:var(--text-soft);"></div>
     <label class="toggle" id="overwriteWrap" style="margin:8px 0 0;flex:0 0 auto;"><input type="checkbox" id="overwriteToggle" /> <span data-i18n="lbl_overwrite">允許修改已存在的 Workflow</span><span id="overwriteSkipHint" class="azu-skip-hint"></span></label>
     <div class="modal-actions">
@@ -652,7 +655,31 @@
 
 <script src="/assets/wizard/wizard_core.js"></script>
 <script src="/assets/wizard/wizard_builders.js"></script>
-<script src="/assets/wizard/wizard_registry.js"></script>
+<script src="/assets/wizard/wizard_registry.js">
+  (function wireInitWfReusableWidgets() {
+    if (window.azuBindTemplateTokens) {
+      const today = () => new Date().toISOString().slice(0, 10);
+      window.azuBindTemplateTokens('p_bundle_zip_name', [
+        { tok: '{repo}', desc: 'Repository name', sample: 'my-repo' },
+        { tok: '{tag}', desc: 'Release tag', sample: 'v1.0.0' },
+        { tok: '{date}', desc: 'Today', sample: today },
+        { tok: '{date_compact}', desc: 'Compact date', sample: () => today().replace(/-/g, '') },
+        { tok: '{year}', desc: 'Current year (YYYY)', sample: () => String(new Date().getFullYear()) },
+      ]);
+    }
+    if (window.azuBindRuleBlocks) {
+      ['p_bundle_include', 'p_bundle_exclude', 'p_cache_paths', 'p_ci_paths_ignore', 'p_lc_ignore_paths', 'p_forbid_patterns'].forEach((id) => {
+        window.azuBindRuleBlocks(id);
+      });
+      window.azuBindRuleBlocks('p_lc_ignore_domains', { kind: 'domain' });
+    }
+    if (window.azuAttachFolderBrowse) {
+      ['p_logs_dir', 'p_publish_dir', 'p_inv_dir', 'p_lc_target_dir'].forEach((id) => {
+        window.azuAttachFolderBrowse(id, { rootInput: 'targetDir' });
+      });
+    }
+  })();
+</script>
 
 <div class="guide-backdrop" id="guideModal" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
   <div class="guide-modal">

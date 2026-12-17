@@ -569,6 +569,27 @@ class VersionLogEngine:
         cfg['items'] = [x for x in cfg['items'] if x.get('id') != item_id]
         return self.save_config(cfg)
 
+    @staticmethod
+    def _missing_item_ids(st: dict) -> list[str]:
+        return [
+            it['id']
+            for it in (st.get('items') or [])
+            if (it.get('version_info') or {}).get('status') == 'missing'
+        ]
+
+    def prune_missing_items(self, item_ids: list[str] | None = None) -> dict:
+        st = self.resolve_all()
+        missing_ids = self._missing_item_ids(st)
+        if item_ids is not None:
+            wanted = {str(x).strip() for x in item_ids if str(x).strip()}
+            missing_ids = [iid for iid in missing_ids if iid in wanted]
+        if missing_ids:
+            cfg = self.load_config()
+            drop = set(missing_ids)
+            cfg['items'] = [x for x in cfg['items'] if x.get('id') not in drop]
+            self.save_config(cfg)
+        return {'ok': True, 'removed': missing_ids, 'preflight': self.preflight_check()}
+
     # ---------------- Git + Version Resolution ----------------
     def _collect_git_meta(self, cfg: dict) -> dict:
         in_git = bool(_run_git(self.root, ['rev-parse', '--is-inside-work-tree']))
@@ -1090,7 +1111,12 @@ class VersionLogEngine:
             cnt_txt = (_run_git(self.root, ['rev-list', '--count', f'{upstream}..HEAD']) or '').strip()
             ahead_count = int(cnt_txt) if cnt_txt.isdigit() else 0
         dirty_files = [
-            {'status': (ln[:2].strip() or 'M'), 'path': ln[3:].strip()}
+            {
+                'status': (ln[:2].strip() or 'M'),
+                'path': ln[3:].strip(),
+                'staged': bool(len(ln) >= 2 and ln[0] not in (' ', '?')),
+                'untracked': bool(ln[:2] == '??'),
+            }
             for ln in dirty_lines[:200]
         ]
         desc = str(latest_detail.get('description') or '').strip()
@@ -1194,7 +1220,7 @@ class VersionLogEngine:
                 pass
 
         # 5. Missing tracked paths
-        missing_items = [it['id'] for it in st.get('items') or [] if (it.get('version_info') or {}).get('status') == 'missing']
+        missing_items = self._missing_item_ids(st)
         if missing_items:
             checks.append({'level': 'error', 'title': 'Tracked item path missing', 'detail': ', '.join(missing_items)})
 
@@ -1277,7 +1303,7 @@ class VersionLogEngine:
         vf.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
         return {'ok': True, 'version': target, 'preflight': self.preflight_check()}
 
-    def git_file_diff(self, rel_path: str) -> dict:
+    def _resolve_repo_rel_path(self, rel_path: str) -> tuple[str, Path]:
         clean = re.sub(r'^(?:\./)+', '', str(rel_path or '').strip().replace('\\', '/'))
         if not clean:
             raise ValueError('File path is required')
@@ -1285,7 +1311,23 @@ class VersionLogEngine:
         try:
             full.relative_to(self.root.resolve())
         except ValueError as exc:
-            raise ValueError('Path escapes repository root') from exc
+            raise ValueError(f'Path escapes repository root: {clean}') from exc
+        return clean, full
+
+    def git_file_diff(self, rel_path: str) -> dict:
+        clean, full = self._resolve_repo_rel_path(rel_path)
+        try:
+            from tools import git_workbench as _gwb
+            res = _gwb.git_working_file_diff(self.root, clean)
+            if isinstance(res, dict) and res.get('ok'):
+                return {
+                    'ok': True,
+                    'path': clean,
+                    'diff': str(res.get('diff') or '')[:32000],
+                    'file_diffs': res.get('file_diffs') or [],
+                }
+        except (ImportError, OSError):
+            res = None
         rc, out, err = _run_git_full(self.root, ['diff', '--', clean], timeout=15)
         diff_txt = out
         if not diff_txt.strip():
@@ -1302,6 +1344,94 @@ class VersionLogEngine:
             except OSError as exc:
                 diff_txt = f'[Unable to read file: {exc}]'
         return {'ok': True, 'path': clean, 'diff': diff_txt[:32000]}
+
+    def git_stage_file(self, rel_path: str, unstage: bool = False) -> dict:
+        """Stage or unstage a single file inside the repository."""
+        try:
+            clean, _ = self._resolve_repo_rel_path(rel_path)
+        except ValueError as exc:
+            return {'ok': False, 'error': str(exc)}
+        if unstage:
+            rc, out, err = _run_git_full(self.root, ['restore', '--staged', '--', clean], timeout=15)
+            if rc != 0:
+                rc, out, err = _run_git_full(self.root, ['reset', 'HEAD', '--', clean], timeout=15)
+        else:
+            rc, out, err = _run_git_full(self.root, ['add', '--', clean], timeout=15)
+        if rc != 0:
+            return {'ok': False, 'error': (err or out or 'git stage/unstage failed').strip()}
+        return {
+            'ok': True,
+            'path': clean,
+            'staged': not unstage,
+            'preflight': self.preflight_check(),
+        }
+
+    def git_apply_file_text(self, rel_path: str, content: str) -> dict:
+        """Apply partially reverted text to a working-tree file after backing up to .azu-backups/vls_discard/."""
+        try:
+            clean, full = self._resolve_repo_rel_path(rel_path)
+        except ValueError as exc:
+            return {'ok': False, 'error': str(exc)}
+        backup_rel = ''
+        if full.is_file():
+            stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+            b_dest = self.root / '.azu-backups' / 'vls_discard' / stamp / clean
+            b_dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(full, b_dest)
+            backup_rel = str(b_dest.relative_to(self.root)).replace('\\', '/')
+        full.parent.mkdir(parents=True, exist_ok=True)
+        full.write_text(str(content if content is not None else ''), encoding='utf-8', newline='')
+        return {
+            'ok': True,
+            'path': clean,
+            'backup_rel': backup_rel,
+            'preflight': self.preflight_check(),
+        }
+
+    def git_discard_files(self, paths: list[str]) -> dict:
+        """Safely discard uncommitted changes for one or more files after backing up to .azu-backups/vls_discard/."""
+        clean_list = []
+        for raw_p in (paths or []):
+            p = re.sub(r'^(?:\./)+', '', str(raw_p or '').strip().replace('\\', '/'))
+            if p and p not in clean_list:
+                clean_list.append(p)
+        if not clean_list:
+            return {'ok': False, 'error': 'No file paths provided.'}
+        stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        done: list[str] = []
+        backups: list[str] = []
+        for raw_rel in clean_list:
+            try:
+                rel, full = self._resolve_repo_rel_path(raw_rel)
+            except ValueError as exc:
+                return {'ok': False, 'error': str(exc), 'paths': done, 'backups': backups}
+            if full.is_file():
+                b_dest = self.root / '.azu-backups' / 'vls_discard' / stamp / rel
+                b_dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(full, b_dest)
+                backups.append(str(b_dest.relative_to(self.root)).replace('\\', '/'))
+            rc_head, _, _ = _run_git_full(self.root, ['cat-file', '-e', f'HEAD:{rel}'], timeout=15)
+            if rc_head == 0:
+                rc, out, err = _run_git_full(self.root, ['checkout', 'HEAD', '--', rel], timeout=15)
+                if rc != 0:
+                    return {
+                        'ok': False,
+                        'error': (err or out or f'git checkout HEAD failed: {rel}').strip(),
+                        'paths': done,
+                        'backups': backups,
+                    }
+            else:
+                _run_git_full(self.root, ['rm', '--cached', '--ignore-unmatch', '--', rel], timeout=15)
+                if full.is_file():
+                    full.unlink()
+            done.append(rel)
+        return {
+            'ok': True,
+            'count': len(done),
+            'paths': done,
+            'backups': backups,
+            'preflight': self.preflight_check(),
+        }
 
     def _list_dirty_paths_for_guard(self) -> list[str]:
         raw = _run_git(self.root, ['status', '--porcelain=v1', '-uall', '-z'])
@@ -1343,6 +1473,7 @@ class VersionLogEngine:
         *,
         paths: list[str] | None = None,
         run_guard: bool = True,
+        staged_only: bool = False,
     ) -> dict:
         msg = str(message or '').strip()
         if not msg:
@@ -1368,11 +1499,13 @@ class VersionLogEngine:
                     'stderr': 'Blocked by Repo Guard:\n' + '\n'.join(lines),
                     'preflight': self.preflight_check(),
                 }
-        add_cmd = ['add', '--', *clean_paths] if clean_paths else ['add', '-A']
-        rc_add, out_add, err_add = _run_git_full(self.root, add_cmd, timeout=30)
-        if rc_add != 0:
-            return {'ok': False, 'stdout': out_add, 'stderr': err_add or 'git add failed', 'preflight': self.preflight_check()}
-        rc, out, err = _run_git_full(self.root, ['commit', '-m', msg], timeout=30)
+        if not staged_only:
+            add_cmd = ['add', '--', *clean_paths] if clean_paths else ['add', '-A']
+            rc_add, out_add, err_add = _run_git_full(self.root, add_cmd, timeout=30)
+            if rc_add != 0:
+                return {'ok': False, 'stdout': out_add, 'stderr': err_add or 'git add failed', 'preflight': self.preflight_check()}
+        commit_cmd = ['commit', '--only', '-m', msg, '--', *clean_paths] if (clean_paths and not staged_only) else ['commit', '-m', msg]
+        rc, out, err = _run_git_full(self.root, commit_cmd, timeout=30)
         commit_hash = (_run_git(self.root, ['rev-parse', '--short', 'HEAD']) or '').strip() if rc == 0 else ''
         return {
             'ok': rc == 0,

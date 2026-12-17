@@ -89,6 +89,17 @@ _detect_repo_full_name = tool_runtime.detect_github_slug
 
 _BUILTIN_UTILITY_TOOLS: tuple[dict, ...] = (
     {
+        "id": "azu_git_workbench",
+        "aliases": ("git-workbench", "git_workbench"),
+        "name": "Git Workbench",
+        "tag": "Git",
+        "category": "release",
+        "url": "/git-workbench",
+        "desc": "Manage Git stash, branches, commit diffs, backup-protected file discard, unpushed undo, safe revert, and .gitignore untrack.",
+        "html": "git_workbench.html",
+        "wf_paths": ["tools/git_workbench.py", "tools/git_workbench.html"],
+    },
+    {
         "id": "azu_svg_studio",
         "aliases": ("svg-studio", "svg_studio"),
         "name": "SVG Icon Studio",
@@ -142,17 +153,6 @@ _BUILTIN_UTILITY_TOOLS: tuple[dict, ...] = (
         "desc": "Compile lightweight native .exe launchers via Windows csc.exe, register azu:// protocol for PWA launching, and unblock scripts.",
         "html": "launcher_builder.html",
         "wf_paths": ["tools/launcher_builder.py", "tools/launcher_builder.html"],
-    },
-    {
-        "id": "azu_git_workbench",
-        "aliases": ("git-workbench", "git_workbench"),
-        "name": "Git Workbench",
-        "tag": "Git",
-        "category": "dev",
-        "url": "/git-workbench",
-        "desc": "Manage Git stash, branches, commit diffs, backup-protected file discard, unpushed undo, safe revert, and .gitignore untrack.",
-        "html": "git_workbench.html",
-        "wf_paths": ["tools/git_workbench.py", "tools/git_workbench.html"],
     },
     {
         "id": "azu_release_bundle",
@@ -230,6 +230,28 @@ _BUILTIN_UTILITY_TOOLS: tuple[dict, ...] = (
         "desc": "Offline in-browser image cropping, proportional resizing, safe margins, and multi-format export.",
         "html": "image_tool.html",
         "wf_paths": ["tools/image_tool.py", "tools/image_tool.html", "tools/image_tool_assets"],
+    },
+    {
+        "id": "azu_media_pipeline",
+        "aliases": ("media-pipeline", "media_pipeline"),
+        "name": "Media Publish Pipeline",
+        "tag": "Media",
+        "category": "media",
+        "url": "/media-pipeline",
+        "desc": "Batch crop/resize, WebP/PNG/JPEG conversion, and GPS stripping + copyright EXIF injection in one pipeline.",
+        "html": "media_pipeline.html",
+        "wf_paths": ["tools/media_pipeline.py", "tools/media_pipeline.html"],
+    },
+    {
+        "id": "azu_i18n_studio",
+        "aliases": ("i18n-studio", "i18n_studio"),
+        "name": "i18n Studio",
+        "tag": "i18n",
+        "category": "dev",
+        "url": "/i18n-studio",
+        "desc": "Scan untranslated UI strings and manage multilingual translation packs or JS phrase tables for this project.",
+        "html": "i18n_studio.html",
+        "wf_paths": ["tools/i18n_studio.py", "tools/i18n_studio.html"],
     },
 )
 _BUILTIN_UTILITY_WF_PATHS: dict[str, list[str]] = {
@@ -354,6 +376,8 @@ _PROJECT_HUB_STATIC_PAGES: dict[str, tuple[Path, bool | None]] = {
     "/release-bundle": (TOOLS_DIR / "release_bundle_studio.html", True),
     "/image-tool": (TOOLS_DIR / "image_tool.html", False),
     "/webp-converter": (TOOLS_DIR / "webp_converter.html", True),
+    "/media-pipeline": (TOOLS_DIR / "media_pipeline.html", True),
+    "/i18n-studio": (TOOLS_DIR / "i18n_studio.html", True),
     "/shared-library": (TOOLS_DIR / "shared_lib.html", True),
     "/azu-shared-library": (TOOLS_DIR / "shared_lib.html", True),
 }
@@ -532,6 +556,32 @@ def _dispatch_project_hub_get(handler, proj: Path, req_path: str, qs: dict) -> N
         return
     if _serve_project_static_page(handler, req_path):
         return
+    if req_path.startswith("/api/i18n-studio/"):
+        import i18n_studio as _i18n
+        eff_qs = dict(qs or {})
+        if not (eff_qs.get("target_dir") or [""])[0]:
+            eff_qs["target_dir"] = [str(proj)]
+        try:
+            res = _i18n.handle_i18n_get(req_path, wf_root=WF_ROOT, qs=eff_qs)
+            if res is not None:
+                handler._send_json(res)
+                return
+        except Exception as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
+    if req_path.startswith("/api/i18n-studio/"):
+        import i18n_studio as _i18n
+        eff_body = dict(body or {})
+        if not str(eff_body.get("target_dir") or "").strip():
+            eff_body["target_dir"] = str(proj)
+        try:
+            res = _i18n.handle_i18n_post(req_path, eff_body, wf_root=WF_ROOT)
+            if res is not None:
+                handler._send_json(res)
+                return
+        except Exception as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
     if req_path.startswith("/api/lib/"):
         import shared_lib as _sl
         if _sl.handle_shared_lib_get(handler, req_path, qs, wf_root=WF_ROOT, default_root=proj, locked=True):

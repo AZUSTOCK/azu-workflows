@@ -482,15 +482,35 @@ def git_stage_files(target_dir: str | Path, paths: list[str] | None = None, *, u
     return {"ok": True, "paths": clean_paths, "unstage": unstage}
 
 
-def git_commit(target_dir: str | Path, message: str, *, stage_all: bool = False, amend: bool = False) -> dict:
-    """Create a Git commit (optionally staging all changes or amending an unpushed commit)."""
+def git_commit(
+    target_dir: str | Path,
+    message: str,
+    *,
+    stage_all: bool = False,
+    amend: bool = False,
+    paths: list[str] | None = None,
+) -> dict:
+    """Create a Git commit (optionally staging all changes, specific paths, or amending an unpushed commit)."""
     root, err = _resolve_git_root(target_dir)
     if root is None:
         return {"ok": False, "error": err}
     msg = str(message or "").strip()
     if not msg:
         return {"ok": False, "error": "Commit message is required"}
-    if stage_all:
+    clean_paths: list[str] = []
+    if paths is not None:
+        for raw_p in paths:
+            rel, abs_p, perr = _safe_rel_path(root, str(raw_p or ""))
+            if abs_p is None:
+                return {"ok": False, "error": perr}
+            if rel not in clean_paths:
+                clean_paths.append(rel)
+        if not clean_paths:
+            return {"ok": False, "error": "Select at least one file to commit"}
+        rc_add, out_add, err_add = _run_git(root, ["add", "--", *clean_paths])
+        if rc_add != 0:
+            return {"ok": False, "error": (err_add or out_add or "git add failed").strip()}
+    elif stage_all:
         rc_add, out_add, err_add = _run_git(root, ["add", "-A"])
         if rc_add != 0:
             return {"ok": False, "error": (err_add or out_add or "git add -A failed").strip()}
@@ -500,45 +520,44 @@ def git_commit(target_dir: str | Path, message: str, *, stage_all: bool = False,
         if st.get("upstream") and int(st.get("ahead") or 0) <= 0:
             return {"ok": False, "error": "Refusing to amend an already pushed commit"}
         args.append("--amend")
-    args.extend(["-m", msg])
+    if clean_paths:
+        args.extend(["--only", "-m", msg, "--", *clean_paths])
+    else:
+        args.extend(["-m", msg])
     rc, out, stderr = _run_git(root, args, timeout=30)
     if rc != 0:
         return {"ok": False, "error": (stderr or out or "git commit failed").strip()}
     return {"ok": True, "output": (out or stderr).strip()}
 
 
-def git_push(target_dir: str | Path, remote: str = "origin") -> dict:
-    """Push current branch to remote (auto-setting upstream if missing)."""
+def _git_remote_sync(target_dir: str | Path, action: str, remote: str = "origin") -> dict:
+    """Shared push/pull helper for current branch with detached-HEAD guard."""
     root, err = _resolve_git_root(target_dir)
     if root is None:
         return {"ok": False, "error": err}
     st = _parse_status(root)
     branch = st.get("branch") or ""
     if not branch or branch == "-":
-        return {"ok": False, "error": "Cannot push from detached HEAD"}
+        return {"ok": False, "error": f"Cannot {action} on detached HEAD"}
     rem = str(remote or "origin").strip() or "origin"
-    args = ["push"] if st.get("upstream") else ["push", "-u", rem, branch]
+    if action == "push":
+        args = ["push"] if st.get("upstream") else ["push", "-u", rem, branch]
+    else:
+        args = ["pull", "--ff-only"] if st.get("upstream") else ["pull", "--ff-only", rem, branch]
     rc, out, stderr = _run_git(root, args, timeout=60)
     if rc != 0:
-        return {"ok": False, "error": (stderr or out or "git push failed").strip()}
+        return {"ok": False, "error": (stderr or out or f"git {action} failed").strip()}
     return {"ok": True, "branch": branch, "output": (out or stderr).strip()}
+
+
+def git_push(target_dir: str | Path, remote: str = "origin") -> dict:
+    """Push current branch to remote (auto-setting upstream if missing)."""
+    return _git_remote_sync(target_dir, "push", remote)
 
 
 def git_pull(target_dir: str | Path, remote: str = "origin") -> dict:
     """Fast-forward pull current branch from remote."""
-    root, err = _resolve_git_root(target_dir)
-    if root is None:
-        return {"ok": False, "error": err}
-    st = _parse_status(root)
-    branch = st.get("branch") or ""
-    if not branch or branch == "-":
-        return {"ok": False, "error": "Cannot pull on detached HEAD"}
-    rem = str(remote or "origin").strip() or "origin"
-    args = ["pull", "--ff-only"] if st.get("upstream") else ["pull", "--ff-only", rem, branch]
-    rc, out, stderr = _run_git(root, args, timeout=60)
-    if rc != 0:
-        return {"ok": False, "error": (stderr or out or "git pull failed").strip()}
-    return {"ok": True, "branch": branch, "output": (out or stderr).strip()}
+    return _git_remote_sync(target_dir, "pull", remote)
 
 
 _EXPLORER_SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv", "venv", ".azu-backups", ".pytest_cache", ".mypy_cache"}
@@ -1683,7 +1702,7 @@ def handle_git_workbench_post(handler, req_path: str, data: dict, *, default_roo
         "/api/git-wb/file-diff": lambda: git_working_file_diff(tgt, str(data.get("path") or "")),
         "/api/git-wb/apply-file-text": lambda: git_apply_file_text(tgt, str(data.get("path") or ""), str(data.get("content") if data.get("content") is not None else "")),
         "/api/git-wb/stage": lambda: git_stage_files(tgt, data.get("paths") if isinstance(data.get("paths"), list) else ([str(data.get("path"))] if data.get("path") else None), unstage=bool(data.get("unstage", False)), stage_all=bool(data.get("stage_all", False))),
-        "/api/git-wb/commit": lambda: git_commit(tgt, str(data.get("message") or ""), stage_all=bool(data.get("stage_all", False)), amend=bool(data.get("amend", False))),
+        "/api/git-wb/commit": lambda: git_commit(tgt, str(data.get("message") or ""), stage_all=bool(data.get("stage_all", False)), amend=bool(data.get("amend", False)), paths=data.get("paths") if isinstance(data.get("paths"), list) else None),
         "/api/git-wb/push": lambda: git_push(tgt, str(data.get("remote") or "origin")),
         "/api/git-wb/pull": lambda: git_pull(tgt, str(data.get("remote") or "origin")),
         "/api/git-wb/repo-tree": lambda: git_list_repo_tree(tgt),

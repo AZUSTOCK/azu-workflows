@@ -395,6 +395,10 @@
   });
 
   window.azuInitRepoTool({ defaultRootUrl: '/api/launcher/default-root', repoSel: 'repoSel', targetInput: 'targetDir', onScan: inspectEnv });
-  </script>
+  
+  if (window.azuAttachFolderBrowse) {
+    window.azuAttachFolderBrowse('outputDir', { rootInput: 'targetDir' });
+  }
+</script>
 </body>
 </html>

@@ -28,6 +28,7 @@ const hub = {
 };
 
 function esc(s) { return window.azuEsc(s); }
+function hubTr(s) { return typeof window.azuTranslateText === 'function' ? window.azuTranslateText(s) : s; }
 
 function hubToast(msg, isErr = false) {
   const hud = document.getElementById('digit-hud');
@@ -337,6 +338,7 @@ function syncQuickBarArrows() {
 async function openTool(toolId, extraQuery = '') {
   const tool = hub.tools.find(t => t.id === toolId);
   if (!tool) return;
+  hubWorkbenchExpand.exit();
   hub.activeToolId = toolId;
   hub.mruStack = [toolId, ...(hub.mruStack || []).filter(id => id !== toolId)];
   document.getElementById('hub-home').style.display = 'none';
@@ -780,7 +782,7 @@ function renderAnsiHtml(raw) {
 
 function renderConsole() {
   const card = document.getElementById('console-card');
-  if (!hub.selectedTaskId) { card.classList.remove('show'); return; }
+  if (!hub.selectedTaskId) { hubWorkbenchExpand.exit(card); card.classList.remove('show'); return; }
   const st = hub.taskCache[hub.selectedTaskId] || hub.tasks.find(t => t.id === hub.selectedTaskId);
   if (!st) return;
   card.classList.add('show');
@@ -997,24 +999,40 @@ async function stopTask(taskId) {
 function getVisibleHubTabs() {
   const tabs = ['tools'];
   if (!hub.statusLoaded || (hub.tasks && hub.tasks.length > 0)) tabs.push('tasks');
-  tabs.push('guides');
+  tabs.push('guides', 'health');
   return tabs;
 }
 
 let _hubHealthLoaded = false;
+function _fmtHubBytes(b) {
+  const n = Number(b || 0);
+  if (n >= 1048576) return (n / 1048576).toFixed(2) + ' MB';
+  if (n >= 1024) return (n / 1024).toFixed(1) + ' KB';
+  return n + ' B';
+}
 async function loadHubReposHealth(force) {
   const tbody = document.getElementById('hub-health-tbody');
+  const kpiEl = document.getElementById('hub-health-kpi');
   if (!tbody) return;
   if (_hubHealthLoaded && !force) return;
-  tbody.innerHTML = '<tr><td colspan="6" style="padding:12px;color:var(--muted);text-align:center;">掃描追蹤專案中…</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="7" style="padding:12px;color:var(--muted);text-align:center;">掃描追蹤專案中…</td></tr>';
   try {
     const r = await api('/api/hub/repos-health');
     const repos = Array.isArray(r.repos) ? r.repos : [];
+    const s = r.summary || {};
     _hubHealthLoaded = true;
     const cnt = document.getElementById('tab-count-health');
     if (cnt) cnt.textContent = String(repos.length);
+    if (kpiEl && repos.length) {
+      kpiEl.style.display = 'grid';
+      kpiEl.innerHTML = `<div class="azu-stat"><b>${s.total || repos.length}</b><span>總專案數</span></div>`
+        + `<div class="azu-stat"><b style="color:var(--ok);">${s.clean || 0}</b><span>工作區乾淨</span></div>`
+        + `<div class="azu-stat"><b style="color:${s.dirty ? 'var(--warn)' : 'var(--muted)'};">${s.dirty || 0}</b><span>有未提交</span></div>`
+        + `<div class="azu-stat"><b style="color:${s.wf_drift ? 'var(--warn)' : 'var(--muted)'};">${s.wf_drift || 0}</b><span>Workflow 待同步</span></div>`
+        + `<div class="azu-stat"><b>${_fmtHubBytes(s.total_backup_bytes || 0)}</b><span>總備份空間</span></div>`;
+    }
     if (!repos.length) {
-      tbody.innerHTML = '<tr><td colspan="6" style="padding:12px;color:var(--muted);text-align:center;">尚無追蹤專案。</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="7" style="padding:12px;color:var(--muted);text-align:center;">尚無追蹤專案。</td></tr>';
       return;
     }
     tbody.innerHTML = repos.map(rp => {
@@ -1022,20 +1040,28 @@ async function loadHubReposHealth(force) {
         : (!rp.in_git ? '<span class="pill">非 Git</span>'
           : (rp.dirty_count ? `<span class="pill warn">${rp.dirty_count} 筆未提交</span>` : '<span class="pill ok">乾淨</span>'));
       const syncTxt = !rp.in_git ? '-' : (rp.ahead || rp.behind ? `↑${rp.ahead} / ↓${rp.behind}` : '已同步');
+      const wfPill = rp.wf_sync_status === 'synced' ? '<span class="pill ok">最新</span>'
+        : (rp.wf_sync_status === 'drift' ? `<span class="pill warn">差異 (${rp.wf_drift_count || 1})</span>`
+          : (rp.wf_sync_status === 'missing' ? '<span class="pill err">遺失</span>' : '<span style="color:var(--muted);">-</span>'));
       const verTxt = (rp.tool_version || rp.latest_log_version)
         ? (rp.version_synced
             ? `<span class="pill ok">${esc(rp.tool_version || rp.latest_log_version)}</span>`
             : `<span class="pill warn">${esc(rp.tool_version || '-')} ≠ ${esc(rp.latest_log_version || '-')}</span>`)
         : '<span style="color:var(--muted);">-</span>';
-      return `<tr style="border-top:1px solid var(--border);">
-        <td style="padding:7px 10px;"><b>${esc(rp.name)}</b><div style="font-size:10.5px;color:var(--muted);font-family:var(--font-mono);">${esc(rp.path)}</div></td>
-        <td style="padding:7px 10px;font-family:var(--font-mono);">${esc(rp.branch)}</td>
-        <td style="padding:7px 10px;">${dirtyPill}</td>
-        <td style="padding:7px 10px;font-family:var(--font-mono);">${esc(syncTxt)}</td>
-        <td style="padding:7px 10px;">${verTxt}</td>
+      const bkTxt = (rp.backup_count || 0) > 0
+        ? `${_fmtHubBytes(rp.backup_bytes || 0)} (${rp.backup_count})`
+        : '<span style="color:var(--muted);">0 B</span>';
+      return `<tr>
+        <td><b>${esc(rp.name)}</b><div style="font-size:10.5px;color:var(--muted);font-family:var(--font-mono);">${esc(rp.path)}</div></td>
+        <td style="font-family:var(--font-mono);white-space:nowrap;"><div>${esc(rp.branch)}</div><div style="font-size:10.5px;color:var(--muted);">${esc(syncTxt)}</div></td>
+        <td>${dirtyPill}</td>
+        <td>${wfPill}</td>
+        <td>${verTxt}</td>
+        <td style="text-align:right;font-family:var(--font-mono);white-space:nowrap;">${bkTxt}</td>
         <td style="padding:7px 10px;text-align:right;white-space:nowrap;">
-          <button type="button" class="btn hub-health-ci-btn" data-path="${esc(rp.path)}" data-name="${esc(rp.name)}" style="padding:3px 8px;font-size:11px;">查 CI</button>
-          <button type="button" class="btn primary hub-health-use-btn" data-path="${esc(rp.path)}" style="padding:3px 8px;font-size:11px;">切換</button>
+          <button type="button" class="btn hub-health-bk-btn" data-path="${esc(rp.path)}" style="padding:3px 7px;font-size:11px;">備份</button>
+          <button type="button" class="btn hub-health-ci-btn" data-path="${esc(rp.path)}" data-name="${esc(rp.name)}" style="padding:3px 7px;font-size:11px;">查 CI</button>
+          <button type="button" class="btn primary hub-health-use-btn" data-path="${esc(rp.path)}" style="padding:3px 7px;font-size:11px;">切換</button>
         </td>
       </tr>`;
     }).join('');
@@ -1055,11 +1081,529 @@ async function loadHubReposHealth(force) {
         if (window.azuToast) window.azuToast('已切換作用中專案：' + p);
       };
     });
+    tbody.querySelectorAll('.hub-health-bk-btn').forEach(b => {
+      b.onclick = () => {
+        if (typeof window.openHubBackupsModal === 'function') window.openHubBackupsModal(b.dataset.path || '', 'backups');
+      };
+    });
     tbody.querySelectorAll('.hub-health-ci-btn').forEach(b => {
       b.onclick = () => loadHubGhRuns(b.dataset.path || '', b.dataset.name || '');
     });
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="6" style="padding:12px;color:var(--err);">${esc(err.message || '讀取失敗')}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" style="padding:12px;color:var(--err);">${esc(err.message || '讀取失敗')}</td></tr>`;
+  }
+}
+
+async function runHubReadiness() {
+  const btn = document.getElementById('btn-run-readiness');
+  const sumEl = document.getElementById('hub-rd-summary');
+  const gridEl = document.getElementById('hub-rd-grid');
+  const pillEl = document.getElementById('hub-rd-pill');
+  if (!gridEl || !sumEl) return;
+  const incTests = Boolean(document.getElementById('hub-rd-tests')?.checked);
+  const incLinks = Boolean(document.getElementById('hub-rd-links')?.checked);
+  const activeSel = document.getElementById('hub-global-repo-sel');
+  const tgt = (activeSel && activeSel.value) || '';
+  const rdDet = document.getElementById('hub-rd-collapse');
+  if (rdDet) rdDet.open = true;
+  if (btn) btn.disabled = true;
+  sumEl.textContent = '正在平行執行發布前總檢，請稍候…';
+  gridEl.innerHTML = '';
+  try {
+    const payload = { include_tests: incTests, include_links: incLinks };
+    if (tgt) payload.target_dir = tgt;
+    const d = await api('/api/hub/readiness', 'POST', payload);
+    const s = d.summary || {};
+    if (pillEl) {
+      pillEl.style.display = 'inline-block';
+      pillEl.className = 'pill ' + (d.status === 'pass' ? 'ok' : (d.status === 'warn' ? 'warn' : 'err'));
+      pillEl.textContent = d.status === 'pass' ? 'ALL PASS' : (d.status === 'warn' ? 'WARN' : 'FAILED');
+    }
+    sumEl.textContent = `${d.repo_name || ''} 總檢完成（耗時 ${d.duration_s || 0}s）：通過 ${s.pass || 0}、警告 ${s.warn || 0}、失敗 ${s.fail || 0}、略過 ${s.skip || 0}`;
+    const rdMeta = document.getElementById('hub-rd-meta');
+    if (rdMeta) rdMeta.textContent = `${s.pass || 0} PASS · ${s.warn || 0} WARN · ${s.fail || 0} FAIL (${d.duration_s || 0}s)`;
+    gridEl.innerHTML = (d.checks || []).map(c => {
+      const cls = c.status === 'pass' ? 'ok' : (c.status === 'warn' ? 'warn' : (c.status === 'fail' ? 'err' : ''));
+      const lbl = c.status === 'pass' ? '通過' : (c.status === 'warn' ? '警告' : (c.status === 'fail' ? '失敗' : '略過'));
+      const detHtml = (c.details && c.details.length)
+        ? `<details style="margin-top:6px;font-size:11px;color:var(--muted);"><summary style="cursor:pointer;">檢視明細 (${c.details.length})</summary><pre style="margin:4px 0 0;white-space:pre-wrap;word-break:break-all;font-family:var(--font-mono);font-size:10.5px;">${esc(c.details.join('\n'))}</pre></details>`
+        : '';
+      const fixBtn = (c.tool_id && (c.status === 'fail' || c.status === 'warn'))
+        ? `<button type="button" class="btn hub-rd-open-tool" data-tool="${esc(c.tool_id)}" style="padding:2px 8px;font-size:11px;margin-top:6px;">前往修正</button>`
+        : '';
+      return `<div style="border:1px solid var(--border);border-radius:8px;padding:9px 11px;background:var(--panel-2);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <strong style="font-size:12.5px;">${esc(c.label)}</strong>
+          <span class="pill ${cls}" style="font-size:10.5px;">${lbl} · ${c.duration_s || 0}s</span>
+        </div>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:4px;">${esc(c.message || '')}</div>
+        ${detHtml}${fixBtn}
+      </div>`;
+    }).join('');
+    gridEl.querySelectorAll('.hub-rd-open-tool').forEach(b => {
+      b.onclick = () => {
+        if (typeof openTool === 'function' && b.dataset.tool) openTool(b.dataset.tool);
+      };
+    });
+  } catch (err) {
+    sumEl.textContent = '總檢失敗：' + (err.message || String(err));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+const hubWorkbenchExpand = (() => {
+  let active = null; // { el, onSync }
+  const syncBodyLock = () => document.body.classList.toggle('hub-wb-lock', Boolean(active));
+  const setExpanded = (el, expanded, onSync) => {
+    if (!el) return false;
+    if (expanded) {
+      if (active && active.el && active.el !== el) {
+        const prev = active;
+        active = null;
+        prev.el.classList.remove('hub-wb-expanded');
+        if (typeof prev.onSync === 'function') prev.onSync(false);
+      }
+      if (el.tagName === 'DETAILS') el.open = true;
+      el.classList.add('hub-wb-expanded');
+      active = { el, onSync };
+    } else {
+      el.classList.remove('hub-wb-expanded');
+      if (active && active.el === el) active = null;
+    }
+    syncBodyLock();
+    if (typeof onSync === 'function') onSync(Boolean(expanded));
+    return Boolean(expanded);
+  };
+  const toggle = (el, onSync) => setExpanded(el, !(el && el.classList.contains('hub-wb-expanded')), onSync);
+  const exit = (el) => {
+    const target = el || (active && active.el);
+    if (!target || !target.classList.contains('hub-wb-expanded')) return;
+    const cb = (active && active.el === target) ? active.onSync : null;
+    setExpanded(target, false, cb);
+  };
+  const isExpanded = (el) => Boolean(el && el.classList.contains('hub-wb-expanded'));
+  const hasActive = () => Boolean(active && active.el && active.el.classList.contains('hub-wb-expanded'));
+  return { setExpanded, toggle, exit, isExpanded, hasActive };
+})();
+window.hubWorkbenchExpand = hubWorkbenchExpand;
+
+let _hubTrRerender = null;
+if (!window._hubTrLangBound) {
+  window._hubTrLangBound = true;
+  window.addEventListener('azu:langchange', () => {
+    if (typeof _hubTrRerender === 'function') _hubTrRerender();
+  });
+}
+
+async function runHubVisualTests(opts) {
+  const detEl = document.getElementById('hub-tr-collapse');
+  if (detEl) detEl.open = true;
+  const runBtn = document.getElementById('hub-tr-run-btn');
+  const lfBtn = document.getElementById('hub-tr-lf-btn');
+  const sumEl = document.getElementById('hub-tr-summary');
+  const stEl = document.getElementById('hub-tr-status');
+  const metaEl = document.getElementById('hub-tr-meta');
+  const barsEl = document.getElementById('hub-tr-bars');
+  if (!sumEl || !barsEl) return;
+  const kw = (opts && typeof opts.keyword === 'string') ? opts.keyword : (document.getElementById('hub-tr-keyword')?.value || '').trim();
+  const jobs = Number(document.getElementById('hub-tr-jobs')?.value || 0);
+  const lastFailed = Boolean(opts && opts.lastFailed);
+  const activeSel = document.getElementById('hub-global-repo-sel');
+  const targetDir = (activeSel && activeSel.value) || '';
+  if (runBtn) runBtn.disabled = true;
+  if (lfBtn) lfBtn.disabled = true;
+  const splitEl = document.getElementById('hub-tr-split');
+  const splitterEl = document.getElementById('hub-tr-splitter');
+  const detailEl = document.getElementById('hub-tr-detail');
+  const expandBtn = document.getElementById('hub-tr-expand-btn');
+  sumEl.style.display = 'none';
+  if (detEl) hubWorkbenchExpand.exit(detEl);
+  if (splitEl) { splitEl.style.display = 'none'; splitEl.classList.remove('has-detail'); }
+  if (splitterEl) splitterEl.style.display = 'none';
+  if (detailEl) { detailEl.style.display = 'none'; detailEl.innerHTML = ''; }
+  if (expandBtn) expandBtn.style.display = 'none';
+  barsEl.innerHTML = '';
+
+  const tStart = performance.now();
+  const progState = {
+    totalTests: 0,
+    doneTests: 0,
+    totalChunks: 0,
+    doneChunks: 0,
+    jobs: 0,
+    passed: 0,
+    failed: 0,
+    skipped: 0,
+    module: '',
+  };
+  const getBaseLabel = () => (lastFailed ? hubTr('正在重跑上次失敗的單元測試…') : hubTr('正在平行執行單元測試…'));
+  const baseLabel = getBaseLabel();
+  if (stEl) {
+    stEl.style.display = 'block';
+    stEl.innerHTML = `<div class="hub-tr-prog">
+      <div class="hub-tr-prog-top">
+        <span class="hub-tr-prog-left"><span class="hub-tr-dot" id="hub-tr-p-dot"></span><span id="hub-tr-p-lbl">${esc(baseLabel)}</span></span>
+        <span class="hub-tr-prog-time" id="hub-tr-p-time">0.0s</span>
+      </div>
+      <div class="hub-tr-bar-track"><div class="hub-tr-bar-fill is-indeterminate" id="hub-tr-p-fill"></div></div>
+      <div class="hub-tr-prog-meta">
+        <span class="hub-tr-prog-mod" id="hub-tr-p-mod">${esc(hubTr('探索測試案例中…'))}</span>
+        <span class="hub-tr-prog-counts" id="hub-tr-p-cnt"></span>
+      </div>
+    </div>`;
+  }
+
+  const updateProgUI = () => {
+    const elapsed = ((performance.now() - tStart) / 1000).toFixed(1);
+    const timeEl = document.getElementById('hub-tr-p-time');
+    const fillEl = document.getElementById('hub-tr-p-fill');
+    const dotEl = document.getElementById('hub-tr-p-dot');
+    const lblEl = document.getElementById('hub-tr-p-lbl');
+    const modEl = document.getElementById('hub-tr-p-mod');
+    const cntEl = document.getElementById('hub-tr-p-cnt');
+    if (timeEl) timeEl.textContent = `${elapsed}s`;
+    const hasErr = progState.failed > 0;
+    if (dotEl) dotEl.classList.toggle('is-err', hasErr);
+    if (progState.totalTests > 0) {
+      const pct = Math.min(100, Math.round((progState.doneTests / progState.totalTests) * 100));
+      if (fillEl) {
+        fillEl.classList.remove('is-indeterminate');
+        fillEl.classList.toggle('is-err', hasErr);
+        fillEl.style.width = `${Math.max(progState.doneTests > 0 ? 3 : 0, pct)}%`;
+      }
+      if (lblEl) {
+        const wTag = progState.jobs > 1 ? ` (${progState.jobs}W)` : '';
+        lblEl.textContent = `${getBaseLabel().replace(/[…\.]+$/, '')}${wTag} · ${pct}%`;
+      }
+      if (modEl) {
+        modEl.textContent = progState.module
+          ? `${hubTr('最新完成：')}${progState.module}`
+          : `${progState.totalTests} ${hubTr('項測試準備中…')}`;
+      }
+      if (cntEl) {
+        const chunkPart = progState.totalChunks > 0 ? `<span>${hubTr('區塊')} ${progState.doneChunks}/${progState.totalChunks}</span>` : '';
+        const failPart = progState.failed > 0 ? `<span style="color:var(--err);font-weight:600;">${hubTr('失敗')} ${progState.failed}</span>` : '';
+        const skipPart = progState.skipped > 0 ? `<span style="color:var(--warn);">${hubTr('略過')} ${progState.skipped}</span>` : '';
+        cntEl.innerHTML = `<span style="color:var(--text);">${progState.doneTests}/${progState.totalTests}</span>`
+          + `<span style="color:var(--ok);">${hubTr('通過')} ${progState.passed}</span>`
+          + failPart + skipPart + chunkPart;
+      }
+      if (metaEl) metaEl.textContent = `${hubTr('執行中')} · ${progState.doneTests}/${progState.totalTests} (${elapsed}s)`;
+    } else {
+      if (metaEl) metaEl.textContent = `${hubTr('執行中')}… (${elapsed}s)`;
+    }
+  };
+
+  updateProgUI();
+  const timerId = setInterval(updateProgUI, 100);
+
+  const reqPayload = { keyword: kw, jobs, last_failed: lastFailed };
+  if (targetDir) reqPayload.target_dir = targetDir;
+
+  try {
+    let d = null;
+    try {
+      const resp = await fetch('/api/hub/test-runner-stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(reqPayload),
+      });
+      if (resp.ok && resp.body && typeof resp.body.getReader === 'function') {
+        const reader = resp.body.getReader();
+        const dec = new TextDecoder('utf-8');
+        let buf = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let nl;
+          while ((nl = buf.indexOf('\n')) >= 0) {
+            const line = buf.slice(0, nl).trim();
+            buf = buf.slice(nl + 1);
+            if (!line) continue;
+            let ev = null;
+            try { ev = JSON.parse(line); } catch (_) { continue; }
+            if (!ev || typeof ev !== 'object') continue;
+            if (ev.event === 'start') {
+              progState.totalTests = Number(ev.total_tests || 0);
+              progState.totalChunks = Number(ev.total_chunks || 0);
+              progState.jobs = Number(ev.jobs || 0);
+              updateProgUI();
+            } else if (ev.event === 'progress') {
+              progState.doneTests = Number(ev.done_tests || 0);
+              progState.totalTests = Number(ev.total_tests || progState.totalTests || 0);
+              progState.doneChunks = Number(ev.done_chunks || 0);
+              progState.totalChunks = Number(ev.total_chunks || progState.totalChunks || 0);
+              progState.passed = Number(ev.passed || 0);
+              progState.failed = Number(ev.failed || 0);
+              progState.skipped = Number(ev.skipped || 0);
+              if (ev.module) progState.module = String(ev.module);
+              updateProgUI();
+            } else if (ev.event === 'done' || Array.isArray(ev.modules) || ev.event === 'error') {
+              d = ev;
+            }
+          }
+        }
+        const tail = buf.trim();
+        if (tail && !d) {
+          try { d = JSON.parse(tail); } catch (_) {}
+        }
+      }
+    } catch (_) {
+      d = null;
+    }
+    if (!d) {
+      d = await api('/api/hub/test-runner', 'POST', reqPayload);
+    }
+    if (d.error && !Array.isArray(d.modules)) {
+      if (stEl) stEl.textContent = hubTr('執行失敗：') + d.error;
+      return;
+    }
+    if (stEl) stEl.style.display = 'none';
+    if (metaEl) metaEl.textContent = `${d.ok ? 'PASS' : 'FAIL'} · ${d.passed || 0}/${d.tests_run || 0} (${d.wall_time || 0}s)`;
+    const mods = Array.isArray(d.modules) ? d.modules : [];
+    const fails = Array.isArray(d.failures) ? d.failures : [];
+    const skipReasons = Array.isArray(d.skip_reasons) ? d.skip_reasons : [];
+    const tbMap = new Map(fails.map(f => [String(f.id || ''), String(f.traceback || '')]));
+    const skipMap = new Map(skipReasons.map(s => [String(s.id || ''), String(s.reason || '')]));
+    const totFail = (d.failed || 0) + (d.errors || 0);
+    const totSkip = Number(d.skipped || 0);
+
+    const viewState = {
+      kpiFilter: 'all',
+      selectedMod: totFail > 0 ? '__FAIL__' : null,
+      detailTab: totFail > 0 ? 'fail' : 'all',
+    };
+
+    const getModTests = (m) => {
+      if (Array.isArray(m.tests) && m.tests.length) {
+        return m.tests.map(t => ({
+          id: String(t.id || ''),
+          status: t.status === 'err' ? 'fail' : String(t.status || 'ok'),
+          time: Number(t.time || 0),
+          reason: String(t.reason || skipMap.get(String(t.id || '')) || ''),
+          tb: tbMap.get(String(t.id || '')) || '',
+        }));
+      }
+      const fallback = [];
+      for (const f of fails) {
+        if (String(f.id || '').startsWith(m.module + '.')) fallback.push({ id: f.id, status: 'fail', time: 0, reason: '', tb: f.traceback || '' });
+      }
+      for (const s of skipReasons) {
+        if (String(s.id || '').startsWith(m.module + '.')) fallback.push({ id: s.id, status: 'skip', time: 0, reason: s.reason || '', tb: '' });
+      }
+      return fallback;
+    };
+
+    const initSplitter = () => {
+      if (!splitEl || !splitterEl || typeof window.azuBindSplitter !== 'function') return;
+      window.azuBindSplitter({
+        handle: splitterEl,
+        target: splitEl,
+        container: splitEl,
+        cssVar: '--tr-left-pct',
+        unit: '%',
+        min: 28,
+        max: 74,
+        defaultValue: '52%',
+        storageKey: 'azu_hub_tr_split_pct',
+      });
+    };
+
+    const renderTcCard = (t, showFullId) => {
+      const isFail = t.status === 'fail';
+      const isSkip = t.status === 'skip';
+      const cls = isFail ? 'is-fail' : (isSkip ? 'is-skip' : '');
+      const pillCls = isFail ? 'err' : (isSkip ? 'warn' : 'ok');
+      const pillLbl = isFail ? 'FAIL' : (isSkip ? 'SKIP' : 'OK');
+      const shortName = showFullId ? t.id : t.id.split('.').slice(-2).join('.');
+      const methodKey = t.id.split('.').pop() || t.id;
+      return `<div class="hub-tr-tc ${cls}">
+        <div class="hub-tr-tc-top">
+          <div class="azu-row" style="gap:6px;min-width:0;flex:1;">
+            <span class="hub-tr-pill ${pillCls}">${pillLbl}</span>
+            <span class="hub-tr-tc-name" title="${esc(t.id)}">${esc(shortName)}</span>
+          </div>
+          <div class="azu-row" style="gap:6px;flex-shrink:0;">
+            <span style="font-family:var(--font-mono);font-size:10.5px;color:var(--muted);">${t.time.toFixed(2)}s</span>
+            <button type="button" class="hub-tr-rerun-ico hub-tr-tc-rerun" data-kw="${esc(methodKey)}" title="${esc(hubTr('僅重跑此單一測試'))}">↻</button>
+          </div>
+        </div>
+        ${t.reason ? `<div class="hub-tr-tc-reason">${esc(hubTr('略過原因：') + t.reason)}</div>` : ''}
+        ${t.tb ? `<pre class="hub-tr-tc-tb">${esc(t.tb)}</pre>` : ''}
+      </div>`;
+    };
+
+    const syncExpandButtons = () => {
+      const exp = hubWorkbenchExpand.isExpanded(detEl);
+      if (expandBtn) {
+        expandBtn.style.display = mods.length ? '' : 'none';
+        expandBtn.textContent = exp ? hubTr('收合清單') : `${hubTr('展開全部')} (${mods.length})`;
+      }
+      const dExpBtn = document.getElementById('hub-tr-detail-expand');
+      if (dExpBtn) {
+        dExpBtn.textContent = exp ? hubTr('收合') : hubTr('展開');
+        dExpBtn.title = exp ? hubTr('恢復固定捲動高度') : hubTr('展開滿版工作台檢視');
+      }
+    };
+
+    const toggleExpand = () => {
+      hubWorkbenchExpand.toggle(detEl, syncExpandButtons);
+    };
+
+    const renderView = () => {
+      sumEl.style.display = 'grid';
+      sumEl.innerHTML = `<button type="button" class="azu-stat hub-tr-kpi ${viewState.kpiFilter === 'all' ? 'is-active' : ''}" data-kpi="all" title="${esc(hubTr('顯示全部模組'))}"><b style="color:${d.ok ? 'var(--ok)' : 'var(--err)'};">${d.passed || 0}/${d.tests_run || 0}</b><span>${esc(hubTr('通過'))}</span></button>`
+        + `<button type="button" class="azu-stat hub-tr-kpi is-err ${viewState.kpiFilter === 'fail' ? 'is-active' : ''}" data-kpi="fail" title="${esc(hubTr('點擊檢視全部失敗項目'))}"><b style="color:${totFail ? 'var(--err)' : 'var(--muted)'};">${totFail}</b><span>${esc(hubTr('失敗／錯誤'))}${totFail ? ' ▾' : ''}</span></button>`
+        + `<button type="button" class="azu-stat hub-tr-kpi is-warn ${viewState.kpiFilter === 'skip' ? 'is-active' : ''}" data-kpi="skip" title="${esc(hubTr('點擊檢視全部略過項目與原因'))}"><b style="color:${totSkip ? 'var(--warn)' : 'var(--muted)'};">${totSkip}</b><span>${esc(hubTr('略過'))}${totSkip ? ' ▾' : ''}</span></button>`
+        + `<div class="azu-stat"><b>${d.wall_time || 0}s</b><span>${esc(hubTr('耗時'))} (${d.jobs || 1}W / ${d.chunks || 0}C)</span></div>`;
+
+      sumEl.querySelectorAll('.hub-tr-kpi').forEach(btn => {
+        btn.onclick = () => {
+          const k = btn.dataset.kpi || 'all';
+          viewState.kpiFilter = (k !== 'all' && viewState.kpiFilter === k) ? 'all' : k;
+          if (viewState.kpiFilter === 'skip') {
+            viewState.selectedMod = '__SKIP__';
+            viewState.detailTab = 'skip';
+          } else if (viewState.kpiFilter === 'fail') {
+            viewState.selectedMod = '__FAIL__';
+            viewState.detailTab = 'fail';
+          } else if (viewState.selectedMod === '__SKIP__' || viewState.selectedMod === '__FAIL__') {
+            viewState.selectedMod = null;
+          }
+          renderView();
+        };
+      });
+
+      if (splitEl) splitEl.style.display = mods.length ? 'flex' : 'none';
+      const maxT = Math.max(0.01, ...mods.map(m => Number(m.time || 0)));
+      const visMods = mods.filter(m => {
+        if (viewState.kpiFilter === 'skip') return Number(m.skip || 0) > 0;
+        if (viewState.kpiFilter === 'fail') return Number(m.fail || 0) + Number(m.err || 0) > 0;
+        return true;
+      });
+
+      barsEl.innerHTML = visMods.length ? visMods.map(m => {
+        const mOk = Number(m.ok || 0);
+        const mSkip = Number(m.skip || 0);
+        const mFail = Number(m.fail || 0) + Number(m.err || 0);
+        const mTot = Math.max(1, mOk + mSkip + mFail);
+        const totalW = Math.max(4, Math.round((Number(m.time || 0) / maxT) * 100));
+        const okW = (mOk / mTot) * totalW;
+        const skW = (mSkip / mTot) * totalW;
+        const flW = (mFail / mTot) * totalW;
+        const isSel = viewState.selectedMod === m.module;
+        const badges = [
+          `<span>${mOk} OK</span>`,
+          mSkip ? `<span class="hub-tr-pill warn">${mSkip} SKIP</span>` : '',
+          mFail ? `<span class="hub-tr-pill err">${mFail} FAIL</span>` : '',
+          `<span>· ${Number(m.time || 0).toFixed(2)}s</span>`,
+        ].filter(Boolean).join('');
+        return `<div class="hub-tr-mod-row ${isSel ? 'selected' : ''}" data-mod="${esc(m.module)}" title="${esc(hubTr('點擊檢視此模組測試細項'))}">
+          <div class="hub-tr-mod-name">${esc(m.module)}</div>
+          <div class="hub-tr-bar" title="${esc(`${hubTr('通過')} ${mOk} / ${hubTr('略過')} ${mSkip} / ${hubTr('失敗')} ${mFail}`)}">
+            ${mOk ? `<div class="hub-tr-bar-ok" style="width:${okW.toFixed(1)}%;"></div>` : ''}
+            ${mSkip ? `<div class="hub-tr-bar-skip" style="width:${Math.max(2.5, skW).toFixed(1)}%;"></div>` : ''}
+            ${mFail ? `<div class="hub-tr-bar-fail" style="width:${Math.max(3, flW).toFixed(1)}%;"></div>` : ''}
+          </div>
+          <div class="hub-tr-mod-stat">${badges}</div>
+          <button type="button" class="hub-tr-rerun-ico hub-tr-mod-rerun" data-mod="${esc(m.module)}" title="${esc(hubTr('單獨重跑此模組'))}">↻</button>
+        </div>`;
+      }).join('') : `<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">${esc(hubTr('此篩選條件下無符合的模組。'))}</div>`;
+
+      barsEl.querySelectorAll('.hub-tr-mod-row').forEach(row => {
+        row.onclick = () => {
+          const mod = row.dataset.mod || '';
+          viewState.selectedMod = (viewState.selectedMod === mod) ? null : mod;
+          viewState.detailTab = 'all';
+          renderView();
+        };
+      });
+      barsEl.querySelectorAll('.hub-tr-mod-rerun').forEach(btn => {
+        btn.onclick = (ev) => {
+          ev.stopPropagation();
+          runHubVisualTests({ keyword: btn.dataset.mod || '' });
+        };
+      });
+
+      const hasDetail = Boolean(viewState.selectedMod && detailEl);
+      if (splitEl) splitEl.classList.toggle('has-detail', hasDetail);
+      if (splitterEl) splitterEl.style.display = hasDetail ? 'flex' : 'none';
+      if (detailEl) detailEl.style.display = hasDetail ? 'flex' : 'none';
+
+      if (hasDetail && detailEl) {
+        let title = '';
+        let tcs = [];
+        let showFull = false;
+        if (viewState.selectedMod === '__SKIP__') {
+          title = `${hubTr('全部略過項目')} (${totSkip})`;
+          tcs = mods.flatMap(getModTests).filter(t => t.status === 'skip');
+          showFull = true;
+        } else if (viewState.selectedMod === '__FAIL__') {
+          title = `${hubTr('全部失敗／錯誤項目')} (${totFail})`;
+          tcs = mods.flatMap(getModTests).filter(t => t.status === 'fail');
+          showFull = true;
+        } else {
+          const mObj = mods.find(m => m.module === viewState.selectedMod);
+          if (mObj) {
+            const mFail = Number(mObj.fail || 0) + Number(mObj.err || 0);
+            title = `${mObj.module} (${mObj.ok || 0} OK / ${mObj.skip || 0} SKIP / ${mFail} FAIL)`;
+            tcs = getModTests(mObj);
+          }
+        }
+        const cFail = tcs.filter(t => t.status === 'fail').length;
+        const cSkip = tcs.filter(t => t.status === 'skip').length;
+        const cOk = tcs.filter(t => t.status === 'ok').length;
+        const shown = tcs.filter(t => viewState.detailTab === 'all' || t.status === viewState.detailTab);
+        const isGlobalSel = String(viewState.selectedMod || '').startsWith('__');
+
+        detailEl.innerHTML = `<div class="hub-tr-detail-head">
+            <span class="hub-tr-detail-title" title="${esc(title)}">${esc(title)}</span>
+            <div class="azu-row" style="gap:4px;flex-shrink:0;">
+              ${!isGlobalSel ? `<button type="button" class="azu-btn xs" id="hub-tr-detail-rerun" title="${esc(hubTr('單獨重跑此模組'))}">↻ ${esc(hubTr('重跑此模組'))}</button>` : ''}
+              <button type="button" class="azu-btn xs" id="hub-tr-detail-expand"></button>
+              <button type="button" class="azu-btn xs" id="hub-tr-detail-close" title="${esc(hubTr('關閉細項欄'))}">✕</button>
+            </div>
+          </div>
+          <div class="hub-tr-detail-filters">
+            <button type="button" class="hub-tr-fchip ${viewState.detailTab === 'all' ? 'active' : ''}" data-dtab="all">${esc(hubTr('全部'))} (${tcs.length})</button>
+            ${cFail ? `<button type="button" class="hub-tr-fchip ${viewState.detailTab === 'fail' ? 'active' : ''}" data-dtab="fail">${esc(hubTr('失敗'))} (${cFail})</button>` : ''}
+            ${cSkip ? `<button type="button" class="hub-tr-fchip ${viewState.detailTab === 'skip' ? 'active' : ''}" data-dtab="skip">${esc(hubTr('略過'))} (${cSkip})</button>` : ''}
+            ${cOk ? `<button type="button" class="hub-tr-fchip ${viewState.detailTab === 'ok' ? 'active' : ''}" data-dtab="ok">${esc(hubTr('通過'))} (${cOk})</button>` : ''}
+          </div>
+          <div class="hub-tr-detail-list">
+            ${shown.length ? shown.map(t => renderTcCard(t, showFull)).join('') : `<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">${esc(hubTr('此篩選條件下無測試項目。'))}</div>`}
+          </div>`;
+
+        const dRerun = document.getElementById('hub-tr-detail-rerun');
+        if (dRerun) dRerun.onclick = () => runHubVisualTests({ keyword: viewState.selectedMod || '' });
+        const dExp = document.getElementById('hub-tr-detail-expand');
+        if (dExp) dExp.onclick = toggleExpand;
+        const dClose = document.getElementById('hub-tr-detail-close');
+        if (dClose) dClose.onclick = () => { viewState.selectedMod = null; renderView(); };
+        detailEl.querySelectorAll('.hub-tr-fchip').forEach(ch => {
+          ch.onclick = () => { viewState.detailTab = ch.dataset.dtab || 'all'; renderView(); };
+        });
+        detailEl.querySelectorAll('.hub-tr-tc-rerun').forEach(btn => {
+          btn.onclick = () => runHubVisualTests({ keyword: btn.dataset.kw || '' });
+        });
+      }
+
+      syncExpandButtons();
+    };
+
+    if (expandBtn) expandBtn.onclick = toggleExpand;
+    if (detEl) detEl.ontoggle = () => { if (!detEl.open) hubWorkbenchExpand.exit(detEl); };
+    _hubTrRerender = renderView;
+    initSplitter();
+    renderView();
+  } catch (err) {
+    if (stEl) { stEl.style.display = 'block'; stEl.textContent = hubTr('執行失敗：') + (err.message || String(err)); }
+  } finally {
+    clearInterval(timerId);
+    if (runBtn) runBtn.disabled = false;
+    if (lfBtn) lfBtn.disabled = false;
   }
 }
 
@@ -1068,6 +1612,8 @@ async function loadHubGhRuns(targetPath, labelName) {
   const logEl = document.getElementById('hub-ci-log-pre');
   const lblEl = document.getElementById('hub-ci-repo-label');
   if (!listEl) return;
+  const ciDet = document.getElementById('hub-ci-collapse');
+  if (ciDet) ciDet.open = true;
   const activeSel = document.getElementById('hub-global-repo-sel');
   const tgt = targetPath || (activeSel && activeSel.value) || '';
   if (lblEl) lblEl.textContent = labelName ? `（${labelName}）` : (tgt ? `（${tgt.split(/[\\/]/).pop()}）` : '');
@@ -1126,14 +1672,21 @@ document.addEventListener('DOMContentLoaded', () => {
   if (b1) b1.onclick = () => loadHubReposHealth(true);
   const b2 = document.getElementById('btn-refresh-hub-ci');
   if (b2) b2.onclick = () => loadHubGhRuns('', '');
+  const bRd = document.getElementById('btn-run-readiness');
+  if (bRd) bRd.onclick = () => runHubReadiness();
+  const bTr = document.getElementById('hub-tr-run-btn');
+  if (bTr) bTr.onclick = () => runHubVisualTests({ lastFailed: false });
+  const bLf = document.getElementById('hub-tr-lf-btn');
+  if (bLf) bLf.onclick = () => runHubVisualTests({ lastFailed: true });
 });
 
 function switchHubTab(tabId, { toggle = false } = {}) {
-  const valid = ['tools', 'tasks', 'guides'];
+  const valid = ['tools', 'tasks', 'guides', 'health'];
   const visible = getVisibleHubTabs();
   let next = valid.includes(tabId) ? tabId : 'tools';
   if (hub.statusLoaded && !visible.includes(next)) next = 'tools';
   if (toggle && hub.activeHubTab === next) next = '';
+  if (hub.activeHubTab !== next) hubWorkbenchExpand.exit();
   hub.activeHubTab = next;
   try { sessionStorage.setItem('azu_wf_hub_tab', next); } catch {}
   const tabStop = next || 'tools';
@@ -1147,6 +1700,7 @@ function switchHubTab(tabId, { toggle = false } = {}) {
     const p = document.getElementById('tab-panel-' + id);
     if (p) p.classList.toggle('active', id === next);
   });
+  if (next === 'health') loadHubReposHealth(false);
 }
 
 function updateHubTabBadges() {
@@ -1481,3 +2035,40 @@ const _navChkUpdBtn = document.getElementById('hub-check-update-btn');
 if (_navChkUpdBtn) _navChkUpdBtn.onclick = () => checkHubUpdates({ openModal: true, force: false });
 
 let _depPollTimer = null;
+
+
+(function initHubUsabilityHelpers() {
+  const filterInp = document.getElementById('hub-tool-filter');
+  const applyToolFilter = () => {
+    if (!filterInp) return;
+    const q = (filterInp.value || '').trim().toLowerCase();
+    const grid = document.getElementById('tools-grid');
+    if (!grid) return;
+    Array.from(grid.children).forEach((el) => {
+      if (!el.classList || (!el.classList.contains('card') && !el.classList.contains('tool-card'))) return;
+      el.style.display = !q || el.textContent.toLowerCase().includes(q) ? '' : 'none';
+    });
+  };
+  if (filterInp) {
+    filterInp.addEventListener('input', applyToolFilter);
+    filterInp.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') { filterInp.value = ''; applyToolFilter(); filterInp.blur(); }
+    });
+  }
+  const catBar = document.getElementById('tool-cat-bar');
+  if (catBar) catBar.addEventListener('click', () => setTimeout(applyToolFilter, 0));
+  if (window.azuBindDomTableSort) {
+    const ht = document.getElementById('hub-health-table');
+    if (ht) {
+      const ths = ht.querySelectorAll('thead th');
+      if (ths.length) ths[ths.length - 1].dataset.nosort = '1';
+      window.azuBindDomTableSort(ht);
+    }
+    const bt = document.getElementById('bk-table');
+    if (bt) {
+      const ths = bt.querySelectorAll('thead th');
+      if (ths.length) { ths[0].dataset.nosort = '1'; ths[ths.length - 1].dataset.nosort = '1'; }
+      window.azuBindDomTableSort(bt);
+    }
+  }
+})();

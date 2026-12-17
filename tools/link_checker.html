@@ -61,14 +61,14 @@
         <input id="searchBox" class="azu-input" style="max-width:240px;margin-left:auto;" placeholder="搜尋網址或檔案路徑…" />
       </div>
 
-      <div class="lc-table-wrap">
-        <table class="lc-table">
+      <div class="azu-table-wrap lc-table-wrap">
+        <table id="lcTable" class="azu-table lc-table">
           <thead>
             <tr>
               <th style="width:96px;">狀態</th>
               <th>外部連結 URL</th>
               <th style="width:240px;">出處檔案</th>
-              <th style="width:86px;">操作</th>
+              <th style="width:86px;" data-nosort="1">操作</th>
             </tr>
           </thead>
           <tbody id="resultBody">
@@ -212,7 +212,12 @@
     toast('已下載 JSON 報告');
   };
 
+  if (window.azuBindDomTableSort) window.azuBindDomTableSort($('lcTable'));
   window.azuInitRepoTool({ defaultRootUrl: '/api/link-checker/default-root', repoSel: 'repoSel', targetInput: 'targetDir', onScan: runScan });
-  </script>
+  
+  if (window.azuBindRuleBlocks) {
+    window.azuBindRuleBlocks('ignoreDomains', { kind: 'domain', initialMode: 'text' });
+  }
+</script>
 </body>
 </html>

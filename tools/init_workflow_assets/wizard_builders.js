@@ -1024,7 +1024,12 @@ $("openConfirmBtn").addEventListener("click", async () => {
   $("confirmModal").classList.add("open");
 });
 
-$("cancelModalBtn").addEventListener("click", () => $("confirmModal").classList.remove("open"));
+function _closeConfirmModal() { $("confirmModal").classList.remove("open"); }
+$("cancelModalBtn").addEventListener("click", _closeConfirmModal);
+if ($("closeConfirmModalBtn")) $("closeConfirmModalBtn").addEventListener("click", _closeConfirmModal);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("confirmModal") && $("confirmModal").classList.contains("open")) _closeConfirmModal();
+});
 
 $("confirmWriteBtn").addEventListener("click", async () => {
   $("confirmModal").classList.remove("open");
@@ -1074,6 +1079,32 @@ $("shutdownBtn").addEventListener("click", async () => {
 let trackedRepos = [];
 let activeRepoDir = "";
 
+function _formatRepoSyncBadge(repo) {
+  const st = (repo && repo.sync_state) || "up_to_date";
+  const detail = (repo && repo.sync_detail) || (st === "up_to_date" ? "synced" : (st === "outdated" ? "template_update" : "missing"));
+  const ds = (repo && repo.diff_summary) || {};
+  const diffMeta = (st === "outdated" && ds.changed_count)
+    ? ` (${ds.changed_count} 檔 +${ds.added_total || 0}/-${ds.removed_total || 0})`
+    : "";
+  const customCount = ((repo && repo.local_custom_files) || []).length + ((repo && repo.pinned_files) || []).length + ((repo && repo.header_ignored_files) || []).length;
+  let stCls = "ok";
+  let stLabel = t("state_ok");
+  if (st === "missing" || detail === "missing") {
+    stCls = "err";
+    stLabel = t("state_missing");
+  } else if (detail === "conflict") {
+    stCls = "warn";
+    stLabel = "雙方皆有改動" + diffMeta;
+  } else if (st === "outdated" || detail === "template_update") {
+    stCls = "warn";
+    stLabel = "範本可更新" + diffMeta;
+  } else if (detail === "customized" && customCount > 0) {
+    stCls = "info";
+    stLabel = `已同步 · ${customCount} 檔自訂`;
+  }
+  return { st, detail, stCls, stLabel };
+}
+
 function renderTrackedRepos() {
   if (typeof syncDispatchRepoDatalist === "function") syncDispatchRepoDatalist();
   const card = $("trackedCard");
@@ -1092,7 +1123,7 @@ function renderTrackedRepos() {
   if (hintBox) {
     if (outdatedRepos.length > 0) {
       hintBox.style.display = "flex";
-      const hintTxt = `有 ${outdatedRepos.length} 個已追蹤專案與最新模板有差異，建議點擊「預覽差異」或「Sync」同步更新。`;
+      const hintTxt = `有 ${outdatedRepos.length} 個已追蹤專案與最新範本有差異，點擊「同步」將自動保留專案既有設定並合併套用最新範本。`;
       if (window.azuSetText) window.azuSetText(hintBox, hintTxt);
       else hintBox.textContent = hintTxt;
     } else {
@@ -1100,21 +1131,30 @@ function renderTrackedRepos() {
     }
   }
   list.innerHTML = trackedRepos.map((r, idx) => {
-    const st = r.sync_state || "up_to_date";
-    const stCls = st === "up_to_date" ? "ok" : (st === "outdated" ? "warn" : "err");
-    const ds = r.diff_summary || {};
-    const diffMeta = (st === "outdated" && ds.changed_count)
-      ? ` (${ds.changed_count} 檔 +${ds.added_total || 0}/-${ds.removed_total || 0})`
-      : "";
-    const stLabel = st === "up_to_date" ? t("state_ok") : (st === "outdated" ? ("有修改 / 待同步" + diffMeta) : t("state_missing"));
-    const stTitle = (r.changed_files && r.changed_files.length) ? ` title="${esc(r.changed_files.join(", "))}"` : "";
+    const { st, stCls, stLabel } = _formatRepoSyncBadge(r);
+    const titleParts = [];
+    if (r.changed_files && r.changed_files.length) titleParts.push("待同步：" + r.changed_files.join(", "));
+    if (r.local_custom_files && r.local_custom_files.length) titleParts.push("本機自訂（已保留）：" + r.local_custom_files.join(", "));
+    if (r.pinned_files && r.pinned_files.length) titleParts.push("已鎖定（略過同步）：" + r.pinned_files.join(", "));
+    if (r.header_ignored_files && r.header_ignored_files.length) titleParts.push("標頭略過（# azu-workflows: ignore）：" + r.header_ignored_files.join(", "));
+    const stTitle = titleParts.length ? ` title="${esc(titleParts.join(" | "))}"` : "";
+    const pinnedChips = [
+      ...(r.pinned_files || []).map((pf) => {
+        const shortName = String(pf).split("/").pop();
+        return `<button type="button" class="pill" style="cursor:pointer;border:1px solid var(--border);background:transparent;" data-reg-unpin="${idx}" data-rel-path="${esc(pf)}" title="已鎖定（略過同步）：${esc(pf)}，點擊解除鎖定">鎖定: ${esc(shortName)} ×</button>`;
+      }),
+      ...(r.header_ignored_files || []).map((hf) => {
+        const shortName = String(hf).split("/").pop();
+        return `<span class="pill" title="檔案標頭含 # azu-workflows: ignore，同步時自動略過：${esc(hf)}">標頭略過: ${esc(shortName)}</span>`;
+      }),
+    ].join("");
     const rbDisabled = r.has_backup ? "" : " disabled";
     const diffBtn = st === "outdated"
-      ? `<button class="small" data-reg-diff="${idx}">預覽差異</button>`
+      ? `<button class="small" data-reg-diff="${idx}">預覽差異</button><button class="small" data-reg-accept-base="${idx}" title="保留磁碟現有內容不覆寫，並將目前範本設為基準（下次範本更新才再提示）">保留現狀</button>`
       : "";
     const syncBtn = st === "outdated"
-      ? `<button class="small primary" data-reg-sync="${idx}">${esc(t("btn_sync_one"))}</button>`
-      : `<button class="small" data-reg-sync="${idx}" title="目前已是最新，仍可強制重新同步">${esc(t("btn_sync_one"))}</button>`;
+      ? `<button class="small primary" data-reg-sync="${idx}" title="合併同步：保留目標專案磁碟既有設定並套用最新範本，同時更新追蹤紀錄">${esc(t("btn_sync_one"))}</button>`
+      : `<button class="small" data-reg-sync="${idx}" title="目前已是最新，仍可強制重新合併同步並更新追蹤紀錄">${esc(t("btn_sync_one"))}</button>`;
     return `
     <div class="repo-row${st === "outdated" ? " outdated" : ""}${(activeRepoDir && activeRepoDir.toLowerCase() === String(r.target_dir || "").toLowerCase()) ? " active" : ""}">
       <div class="repo-head">
@@ -1122,6 +1162,7 @@ function renderTrackedRepos() {
           <strong>${esc(r.repo_name)}</strong>
           <span class="pill ${stCls}"${stTitle}>${esc(stLabel)}</span>
           <span class="pill">${esc((r.workflows || []).join(", "))}</span>
+          ${pinnedChips}
         </div>
         <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end;">
           ${r.git_branch ? `<span class="pill" title="目前 Git 分支">${esc(r.git_branch)}</span>` : ""}
@@ -1145,8 +1186,19 @@ function renderTrackedRepos() {
       </div>
     </div>`;
   }).join("");
+  if (window.azuApplyI18n) window.azuApplyI18n(list);
   list.querySelectorAll("[data-reg-diff]").forEach((b) => {
     b.addEventListener("click", () => previewRepoDiff(trackedRepos[Number(b.dataset.regDiff)]));
+  });
+  list.querySelectorAll("[data-reg-accept-base]").forEach((b) => {
+    b.addEventListener("click", () => {
+      if (typeof acceptRepoBaseline === "function") acceptRepoBaseline(trackedRepos[Number(b.dataset.regAcceptBase)]);
+    });
+  });
+  list.querySelectorAll("[data-reg-unpin]").forEach((b) => {
+    b.addEventListener("click", () => {
+      if (typeof pinRepoFile === "function") pinRepoFile(trackedRepos[Number(b.dataset.regUnpin)], b.dataset.relPath, false);
+    });
   });
   list.querySelectorAll("[data-reg-load]").forEach((b) => {
     b.addEventListener("click", () => loadRepoFromRegistry(trackedRepos[Number(b.dataset.regLoad)]));
@@ -1164,6 +1216,9 @@ function renderTrackedRepos() {
   list.querySelectorAll("[data-reg-rb]").forEach((b) => {
     b.addEventListener("click", () => rollbackOneRepo(trackedRepos[Number(b.dataset.regRb)]));
   });
+  list.querySelectorAll("[data-reg-del]").forEach((b) => {
+    b.addEventListener("click", () => deleteTrackedRepo(trackedRepos[Number(b.dataset.regDel)]));
+  });
   const embBar = $("embeddedRepoBar");
   if (embBar && new URLSearchParams(location.search).get("locked_repo") === "1") {
     const curDir = ($("targetDir") && $("targetDir").value.trim()) || activeRepoDir || "";
@@ -1179,13 +1234,10 @@ function renderTrackedRepos() {
     if (nmEl) nmEl.textContent = (matched && matched.repo_name) || curDir.split(/[\\/]/).pop() || "-";
     if (pEl) { pEl.textContent = curDir; pEl.title = curDir; }
     if (matched) {
-      const st = matched.sync_state || "up_to_date";
+      const { st, stCls, stLabel } = _formatRepoSyncBadge(matched);
       if (stEl) {
-        stEl.className = "pill " + (st === "up_to_date" ? "ok" : (st === "outdated" ? "warn" : "err"));
-        const ds = matched.diff_summary || {};
-        const dm = (st === "outdated" && ds.changed_count) ? ` (${ds.changed_count} 檔 +${ds.added_total || 0}/-${ds.removed_total || 0})` : "";
-        const lbl = st === "up_to_date" ? t("state_ok") : (st === "outdated" ? ("有修改 / 待同步" + dm) : t("state_missing"));
-        if (window.azuSetText) window.azuSetText(stEl, lbl); else stEl.textContent = lbl;
+        stEl.className = "pill " + stCls;
+        if (window.azuSetText) window.azuSetText(stEl, stLabel); else stEl.textContent = stLabel;
       }
       if (diffB) { diffB.style.display = st === "outdated" ? "" : "none"; diffB.onclick = () => previewRepoDiff(matched); }
       if (syncB) {
@@ -1207,8 +1259,5 @@ function renderTrackedRepos() {
     }
     if (window.azuApplyI18n) window.azuApplyI18n(embBar);
   }
-    list.querySelectorAll("[data-reg-del]").forEach((b) => {
-    b.addEventListener("click", () => deleteTrackedRepo(trackedRepos[Number(b.dataset.regDel)]));
-  });
 }
 

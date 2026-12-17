@@ -800,6 +800,12 @@ window.addEventListener('keydown', (e) => {
     if (bkM && bkM.style.display === 'flex') { bkM.style.display = 'none'; return; }
     if (verOpen) { closeVersionModal(); return; }
     if (hub.activeGuideFile) { closeGuideModal(); return; }
+    if (e.defaultPrevented) return;
+    if (window.hubWorkbenchExpand && window.hubWorkbenchExpand.hasActive()) {
+      e.preventDefault();
+      window.hubWorkbenchExpand.exit();
+      return;
+    }
     if (hub.activeToolId) { showHome(); return; }
     if (hub.focusZone === 'navbar' || hub.focusZone === 'tabs' || hub.focusZone === 'catbar' || hub.focusZone === 'grouphead' || hub.selectedToolId || hub.selectedTaskId || hub.selectedGuideFile) {
       hub.focusZone = 'grid';
@@ -1310,9 +1316,29 @@ document.addEventListener('keydown', (e) => {
   }
 }, true);
 
-if (window.azuBindExpandToggle) {
-  window.azuBindExpandToggle({ btn: 'console-expand-btn', target: 'console-pre' });
-}
+(function bindHubWorkbenchPanels() {
+  if (!window.hubWorkbenchExpand) return;
+  const wirePanel = (btnId, panelId, isSummaryBtn) => {
+    const btn = document.getElementById(btnId);
+    const panel = document.getElementById(panelId);
+    if (!btn || !panel) return;
+    const syncBtn = (exp) => {
+      btn.textContent = exp ? hubTr('收合') : hubTr('展開');
+      btn.title = exp ? hubTr('恢復固定捲動高度') : hubTr('展開滿版工作台檢視');
+    };
+    btn.addEventListener('click', (e) => {
+      if (isSummaryBtn) { e.preventDefault(); e.stopPropagation(); }
+      window.hubWorkbenchExpand.toggle(panel, syncBtn);
+    });
+    if (panel.tagName === 'DETAILS') {
+      panel.addEventListener('toggle', () => { if (!panel.open) window.hubWorkbenchExpand.exit(panel); });
+    }
+    window.addEventListener('azu:langchange', () => syncBtn(window.hubWorkbenchExpand.isExpanded(panel)));
+    syncBtn(false);
+  };
+  wirePanel('console-expand-btn', 'console-card', false);
+  wirePanel('hub-ci-expand-btn', 'hub-ci-collapse', true);
+})();
 window.addEventListener('azu-reconnected', () => { hub.pollFailCount = 0; ensurePolling(); });
 
 function setupProjectHubMenu(isProjectHub, hasScaffolder = true) {

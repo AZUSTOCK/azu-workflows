@@ -58,8 +58,55 @@ async function previewRepoDiff(entry) {
     files: d.files || [],
     allowDiscard: true,
     confirmLabel: "確認套用同步",
+    extraActions: [
+      {
+        label: "鎖定目前檔案（永不同步）",
+        title: "將目前檢視的檔案加入鎖定清單，往後一鍵同步將永久略過此檔",
+        onClick: async (ctx) => {
+          const f = ctx && ctx.activeFile;
+          if (!f || !f.rel_path) return;
+          await pinRepoFile(entry, f.rel_path, true);
+          ctx.close();
+        },
+      },
+      {
+        label: "保留磁碟並設為基準",
+        title: "保留磁碟現有內容不覆寫，並將目前範本設為基準；下次範本更新時才會再提示",
+        onClick: async (ctx) => {
+          await acceptRepoBaseline(entry);
+          ctx.close();
+        },
+      },
+    ],
     onConfirm: async (modalFiles, extra) => { await syncOneRepo(entry, extra); },
   });
+}
+
+async function pinRepoFile(entry, relPath, pinned = true) {
+  if (!entry || !relPath) return;
+  try {
+    const data = await _wizFetch("/api/registry/pin-file", { target_dir: entry.target_dir, rel_path: relPath, pinned: Boolean(pinned) });
+    trackedRepos = data.repos || trackedRepos;
+    renderTrackedRepos();
+    const shortName = String(relPath).split("/").pop();
+    toast(pinned ? `已鎖定 ${shortName}（往後同步將略過）` : `已解除鎖定 ${shortName}`);
+  } catch (err) {
+    toast((err && err.message) || "操作失敗", true);
+  }
+}
+
+async function acceptRepoBaseline(entry, files = null) {
+  if (!entry) return;
+  try {
+    const payload = { target_dir: entry.target_dir };
+    if (Array.isArray(files) && files.length) payload.files = files;
+    const data = await _wizFetch("/api/registry/accept-baseline", payload);
+    trackedRepos = data.repos || trackedRepos;
+    renderTrackedRepos();
+    toast(`已保留 ${entry.repo_name || "專案"} 磁碟修改並設為基準`);
+  } catch (err) {
+    toast((err && err.message) || "操作失敗", true);
+  }
 }
 
 async function syncOneRepo(entry, extra = null) {
@@ -609,7 +656,7 @@ function showMissingWorkflowModal(repoName) {
   };
   const syncAuthorPlaceholders = () => {
     const modeSel = $("p_author_mode");
-    const defOpt = $("p_author_mode_def");
+    const defOpt = modeSel ? modeSel.querySelector('option[value=""]') : null;
     const nameEl = $("p_author_name");
     const urlEl = $("p_author_url");
     const iconEl = $("p_author_icon_url");

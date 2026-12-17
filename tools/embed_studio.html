@@ -171,7 +171,7 @@
         </div>
         <div class="field">
           <label>Release Body (Markdown)</label>
-          <textarea id="s_body" placeholder="選擇上方本機版本、從 GitHub 載入，或輸入 Release Markdown 內容..."></textarea>
+          <textarea id="s_body" style="resize:vertical;" placeholder="選擇上方本機版本、從 GitHub 載入，或輸入 Release Markdown 內容..."></textarea>
         </div>
         <details class="azu-collapse" style="margin-top:12px;padding:8px 12px;">
           <summary data-i18n="sum_webhook" style="cursor:pointer;font-weight:600;">Send live test to a Discord Webhook (saved locally in browser only)</summary>
@@ -266,7 +266,7 @@
               <button type="button" class="azu-btn small" id="rawJsonExpandBtn" aria-expanded="false" data-i18n="btn_raw_expand">展開</button>
             </span>
           </summary>
-          <pre translate="no" id="rawJson">{}</pre>
+          <pre translate="no" id="rawJson" style="resize:vertical;overflow:auto;">{}</pre>
         </details>
       </div>
     </section>
@@ -275,7 +275,17 @@
 
 
 
-<script src="/assets/embed/embed_studio.js"></script>
+<script src="/assets/embed/embed_studio.js">
+  if (window.azuBindTemplateTokens) {
+    const esVars = [
+      { tok: '{tag}', desc: 'Release tag', sample: () => (document.getElementById('s_tag') && document.getElementById('s_tag').value) || 'v1.0.0' },
+      { tok: '{repo}', desc: 'Repository name', sample: () => (document.getElementById('s_repo') && document.getElementById('s_repo').value) || 'owner/repo' },
+      { tok: '{name}', desc: 'Release title', sample: () => (document.getElementById('s_title') && document.getElementById('s_title').value) || 'Release' },
+    ];
+    window.azuBindTemplateTokens('footer_template', esVars);
+    window.azuBindTemplateTokens('prerelease_footer_template', esVars);
+  }
+</script>
 
 <div class="guide-backdrop" id="guideModal" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
   <div class="guide-modal">

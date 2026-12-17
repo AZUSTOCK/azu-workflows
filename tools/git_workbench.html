@@ -46,7 +46,7 @@
     .gw-branch-card.current { background: rgba(52, 211, 153, .07); box-shadow: inset 3px 0 0 #34d399; }
     .gw-branch-meta { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .gw-gh-grid { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(240px, 1fr)); gap: 10px; overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; }
-    .gw-gh-grid.single-focus { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(260px, 1fr); }
+    .gw-gh-grid.single-focus { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; padding-right: 0; }
     @media (max-width: 960px) { .gw-gh-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; overflow-y: auto; } }
     .gw-gh-card { min-height: 0; display: flex; flex-direction: column; margin-bottom: 0 !important; padding: 11px 12px; overflow: hidden; }
     .gw-gh-card.hidden-by-focus { display: none; }
@@ -159,7 +159,7 @@
     @keyframes gwGuidePulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, .55); } 50% { box-shadow: 0 0 0 6px rgba(251, 191, 36, 0); } }
     .gw-btn-guide-alert { background: rgba(251, 191, 36, .18) !important; border-color: #fbbf24 !important; color: #fde68a !important; font-weight: 700; animation: gwGuidePulse 1.8s ease-in-out infinite; }
     :root[data-theme="light"] .gw-btn-guide-alert { background: rgba(217, 119, 6, .14) !important; border-color: #d97706 !important; color: #92400e !important; }
-    .gw-term { position: relative; flex: 0 0 auto; display: none; flex-direction: column; height: 230px; min-height: 130px; background: #020617; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: visible; }
+    .gw-term { position: relative; flex: 0 0 auto; display: none; flex-direction: column; height: 230px; min-height: 130px; max-height: 55vh; background: #020617; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: visible; }
     .gw-term.open { display: flex; }
     .gw-term-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px 6px; background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
     .gw-term-chips { flex: 0 0 auto; display: flex; align-items: center; gap: 5px; padding: 5px 10px; background: rgba(15, 23, 42, .65); border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
@@ -182,6 +182,17 @@
     .gw-term-ghost { position: absolute; inset: 0; display: flex; align-items: center; pointer-events: none; font-family: var(--font-mono); font-size: 12px; line-height: 1.4; white-space: pre; overflow: hidden; z-index: 1; }
     .gw-ghost-typed { color: transparent; }
     .gw-ghost-hint { color: rgba(148, 163, 184, .48); }
+    .gw-ghost-arg { color: rgba(251, 191, 36, .62); font-style: italic; }
+    .gw-sug-arg { color: #fbbf24; font-weight: 500; opacity: .94; }
+    .gw-cheat-cats { display: flex; flex-wrap: wrap; gap: 5px; }
+    .gw-qp-file-row { display: flex; align-items: center; gap: 5px; font-size: 11.5px; line-height: 1.35; padding: 4px 6px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; transition: background .12s, border-color .12s; }
+    .gw-qp-file-row:hover { background: rgba(148,163,184,.12); }
+    .gw-qp-file-row.is-active { background: rgba(56,189,248,.16); border-color: rgba(56,189,248,.48); }
+    .gw-qp-file-acts { display: inline-flex; align-items: center; gap: 2px; opacity: 1; flex: 0 0 auto; }
+    .gw-qp-act-btn { border: 1px solid var(--border); background: var(--panel-2); color: var(--text); border-radius: var(--radius-sm, 6px); padding: 0 5px; font-size: 10.5px; font-weight: 600; line-height: 1.4; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: background .14s, border-color .14s, color .14s; }
+    .gw-qp-act-btn:hover { background: rgba(56,189,248,.16); color: var(--text); border-color: rgba(56,189,248,.4); }
+    .gw-qp-act-btn.danger { color: var(--err); border-color: var(--err-border); background: var(--panel-2); }
+    .gw-qp-act-btn.danger:hover { background: var(--err-soft, rgba(239,68,68,.18)); color: #fca5a5; border-color: rgba(239,68,68,.55); }
     .gw-term-inbar input { position: relative; z-index: 2; width: 100%; min-width: 0; background: transparent; border: none; outline: none; color: #f8fafc; font-family: var(--font-mono); font-size: 12px; line-height: 1.4; padding: 0; margin: 0; }
     .gw-term-suggest { display: none; position: absolute; left: 0; bottom: calc(100% + 8px); width: min(560px, 92%); max-height: 215px; overflow-y: auto; overscroll-behavior: contain; background: #0f172a; border: 1px solid rgba(56, 189, 248, .38); border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, .55); z-index: 40; padding: 4px; }
     .gw-term-suggest.open { display: block; }
@@ -318,6 +329,7 @@
                 <button type="button" id="unstageAllBtn" class="azu-btn xs" title="取消全部暫存（git reset HEAD）">- 取消暫存</button>
                 <button type="button" id="stageCommitBtn" class="azu-btn small" title="一鍵全部暫存並提交（git add -A &amp;&amp; commit）">全部暫存並提交</button>
                 <button type="button" id="commitBtn" class="azu-btn small primary" title="提交變更（Ctrl+Enter）">Commit</button>
+                <button type="button" id="pullBtn" class="azu-btn small" title="快速拉取遠端更新（git pull --ff-only）">Pull</button>
                 <button type="button" id="pushBtn" class="azu-btn small ok" title="推送至遠端倉庫" disabled>Push</button>
               </div>
             </div>
@@ -571,25 +583,26 @@
           <span style="font-size:11px;color:var(--muted);">同步顯示按鈕操作，支援 Tab 補全、cls 清除與拖曳高度</span>
         </div>
         <div class="azu-row" style="gap:4px;">
+          <button type="button" id="termCheatBtn" class="azu-btn small" title="查詢所有 Git / gh 指令與參數格式"><span data-svg="book"></span><span>指令總表</span></button>
           <button type="button" id="termSizeBtn" class="azu-btn small">展開</button>
           <button type="button" id="termClearBtn" class="azu-btn small">清除</button>
           <button type="button" id="termCloseBtn" class="azu-btn small"><span data-svg="x"></span></button>
         </div>
       </div>
       <div class="gw-term-chips">
-        <button type="button" class="gw-term-chip" data-quick-cmd="git status" title="直接執行">git status</button>
-        <button type="button" class="gw-term-chip" data-quick-cmd="git fetch --prune" title="直接執行">git fetch --prune</button>
-        <button type="button" class="gw-term-chip" data-quick-cmd="git pull" title="直接執行">git pull</button>
-        <button type="button" class="gw-term-chip" data-quick-cmd="git push" title="直接執行">git push</button>
-        <button type="button" class="gw-term-chip" data-quick-cmd="git log --oneline -10" title="直接執行">git log -10</button>
-        <button type="button" class="gw-term-chip" data-quick-cmd="git branch -vv" title="直接執行">git branch -vv</button>
-        <button type="button" class="gw-term-chip" data-quick-cmd="gh auth status" title="直接執行">gh auth status</button>
-        <button type="button" class="gw-term-chip" data-quick-cmd="gh pr list" title="直接執行">gh pr list</button>
-        <button type="button" class="gw-term-chip is-fill" data-fill-cmd="git add -A" title="帶入輸入框">git add -A</button>
-        <button type="button" class="gw-term-chip is-fill" data-fill-cmd='git commit -m ""' title="帶入輸入框">git commit -m</button>
-        <button type="button" class="gw-term-chip is-fill" data-fill-cmd="git checkout -b " title="帶入輸入框">git checkout -b</button>
-        <button type="button" class="gw-term-chip is-fill" data-fill-cmd="gh run list" title="帶入輸入框">gh run list</button>
-        <button type="button" class="gw-term-chip" data-quick-cmd="cls" title="清除終端機輸出">cls</button>
+        <button type="button" class="gw-term-chip" data-quick-cmd="git status" title="執行：檢視工作區與暫存狀態">git status</button>
+        <button type="button" class="gw-term-chip" data-quick-cmd="git fetch --prune" title="執行：同步遠端並清除過期追蹤分支">git fetch --prune</button>
+        <button type="button" class="gw-term-chip" data-quick-cmd="git pull" title="執行：拉取遠端最新提交">git pull</button>
+        <button type="button" class="gw-term-chip" data-quick-cmd="git push" title="執行：推送目前分支至遠端">git push</button>
+        <button type="button" class="gw-term-chip" data-quick-cmd="git log --oneline -10" title="執行：檢視最近 10 筆簡短紀錄">git log -10</button>
+        <button type="button" class="gw-term-chip" data-quick-cmd="git branch -vv" title="執行：列出所有本地分支與遠端追蹤">git branch -vv</button>
+        <button type="button" class="gw-term-chip" data-quick-cmd="gh auth status" title="執行：檢查 GitHub CLI 登入狀態">gh auth status</button>
+        <button type="button" class="gw-term-chip" data-quick-cmd="gh pr list" title="執行：列出目前開啟中的 Pull Request">gh pr list</button>
+        <button type="button" class="gw-term-chip is-fill" data-fill-cmd="git add -A" title="帶入：將所有變更加入暫存區">git add -A</button>
+        <button type="button" class="gw-term-chip is-fill" data-fill-cmd='git commit -m ""' title="帶入：提交暫存區變更並輸入訊息">git commit -m</button>
+        <button type="button" class="gw-term-chip is-fill" data-fill-cmd="git checkout -b " title="帶入：建立並切換至新分支">git checkout -b</button>
+        <button type="button" class="gw-term-chip is-fill" data-fill-cmd="gh run list" title="帶入：列出最近 Actions Workflow 執行">gh run list</button>
+        <button type="button" class="gw-term-chip" data-quick-cmd="cls" title="執行：清除終端機輸出畫面">cls</button>
       </div>
       <div id="gwTermOut" class="gw-term-out">
         <div style="color:#64748b;">終端機已就緒。支援 git / gh / cls / clear / help 指令；輸入時按 Tab 或 → 可接受自動補全，↑↓ 切換建議或歷史。</div>
@@ -606,6 +619,38 @@
     </div>
   </div>
 
+  <div id="gwCheatBackdrop" class="azu-modal-backdrop" role="dialog" aria-modal="true" aria-label="Git 指令總表與速查">
+    <div class="azu-modal" style="width:min(920px,95vw);height:min(82vh,680px);">
+      <div class="azu-modal-head">
+        <div class="azu-row" style="gap:8px;align-items:center;">
+          <span data-svg="book"></span>
+          <strong style="font-size:14px;">Git / gh 指令總表與速查</strong>
+          <span id="gwCheatCount" class="azu-pill">0</span>
+        </div>
+        <button type="button" id="gwCheatCloseBtn" class="azu-btn small" aria-label="關閉"><span data-svg="x"></span></button>
+      </div>
+      <div class="azu-modal-body" style="padding:12px 16px 16px;display:flex;flex-direction:column;gap:10px;overflow:hidden;">
+        <div class="azu-row" style="gap:8px;flex-wrap:wrap;align-items:center;">
+          <input type="search" id="gwCheatSearch" class="azu-input" style="flex:1 1 240px;min-width:180px;" placeholder="搜尋指令、參數或中文說明（例如 branch、還原、tag）…" />
+          <span style="font-size:11.5px;color:var(--muted);">黃色 <code>{參數}</code> 為需自行輸入項目，點「帶入」自動定位游標</span>
+        </div>
+        <div id="gwCheatCats" class="gw-cheat-cats"></div>
+        <div class="azu-table-wrap" style="flex:1 1 auto;min-height:0;max-height:none;margin-top:0;">
+          <table id="gwCheatTable" class="azu-table">
+            <thead>
+              <tr>
+                <th style="width:38%;">指令與參數格式</th>
+                <th style="width:15%;">分類</th>
+                <th>用途說明</th>
+                <th style="width:128px;text-align:right;" data-nosort="1">操作</th>
+              </tr>
+            </thead>
+            <tbody id="gwCheatTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
   <div id="ghDetailBackdrop" class="azu-modal-backdrop" role="dialog" aria-modal="true">
     <div class="azu-modal gw-detail-modal" style="width:min(840px,94vw);max-height:86vh;">
       <div class="azu-modal-head">
@@ -775,6 +820,7 @@
       }, extraOpts || {}));
       return;
     }
+    if (extraOpts && extraOpts.toolbarTarget) extraOpts.toolbarTarget.innerHTML = '';
     const raw = (resp && resp.diff) ? String(resp.diff) : '';
     container.innerHTML = raw
       ? `<div class="gw-diff-fallback">${esc(raw)}</div>`
@@ -1010,6 +1056,14 @@
     if (pushBtn) {
       pushBtn.disabled = hasUpstream ? aheadCnt <= 0 : false;
       pushBtn.textContent = hasUpstream ? (aheadCnt > 0 ? `Push ↑${aheadCnt}` : 'Push') : 'Push (設定上游)';
+    }
+    const pullBtn = $('pullBtn');
+    if (pullBtn) {
+      const behindCnt = Number(s.behind || 0);
+      const detached = !s.branch || s.branch === '-';
+      pullBtn.disabled = detached;
+      pullBtn.classList.toggle('warn', behindCnt > 0);
+      pullBtn.textContent = behindCnt > 0 ? `Pull ↓${behindCnt}` : 'Pull';
     }
     const stagedCount = files.filter(f => f.staged).length;
     if ($('stageAllBtn')) $('stageAllBtn').disabled = !files.length;
@@ -1251,9 +1305,13 @@
       return out;
     };
 
-    const renderFlatRow = (f, isStaged) => `<div class="azu-list-item${f.path === state.selectedChangePath ? ' active' : ''}" data-change-path="${esc(f.path)}">
+    const renderFlatRow = (f, isStaged) => {
+      const stMeta = (typeof window.azuGitStatusMeta === 'function')
+        ? window.azuGitStatusMeta(f.code, f.untracked)
+        : { code: f.untracked ? 'U' : (String(f.code || '').trim() || '?'), title: String(f.code || ''), untracked: Boolean(f.untracked) };
+      return `<div class="azu-list-item${f.path === state.selectedChangePath ? ' active' : ''}" data-change-path="${esc(f.path)}">
       <div style="min-width:0;flex:1;">
-        <span class="azu-pill ${isStaged ? 'ok' : (f.untracked ? 'warn' : 'local')}" style="font-size:10px;">${esc(f.code)}</span>
+        <span class="azu-pill ${isStaged ? 'ok' : (stMeta.untracked ? 'warn' : 'local')}" title="${esc(stMeta.title)}"${stMeta.titleKey ? ` data-azu-ui-title="${esc(stMeta.titleKey)}" data-azu-ui-title-fb="${esc(stMeta.titleFb || stMeta.title)}"` : ''} style="font-size:10px;">${esc(stMeta.code)}</span>
         <span class="mono" style="font-size:12px;margin-left:6px;word-break:break-all;">${esc(f.path)}</span>
       </div>
       <div class="azu-row" style="gap:3px;flex-shrink:0;">
@@ -1262,6 +1320,7 @@
         <button type="button" class="azu-btn xs warn azu-icon-btn" data-ignore="${esc(f.path)}" title="加入 .gitignore" aria-label="加入 .gitignore"><span data-svg="eyeOff"></span></button>
       </div>
     </div>`;
+    };
 
     const bindChangesListEvents = () => {
       if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs($('changesList'));
@@ -1915,17 +1974,20 @@
   $('commitMsgInp').addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runCommitAction(); }
   });
-  $('pushBtn').onclick = async () => {
-    const btn = $('pushBtn');
-    btn.disabled = true;
-    btn.classList.add('is-busy');
+  $('pullBtn').onclick = () => withBtnBusy($('pullBtn'), 'Pull…', async () => {
+    try {
+      const r = await api('/api/git-wb/pull', { target_dir: $('targetDir').value.trim() });
+      toast([r.branch || '', '已同步完成'].join(' ').trim());
+      await inspectRepo();
+    } catch (err) { toast(err.message || 'Pull 失敗', true); }
+  });
+  $('pushBtn').onclick = () => withBtnBusy($('pushBtn'), 'Push…', async () => {
     try {
       const r = await api('/api/git-wb/push', { target_dir: $('targetDir').value.trim() });
       toast(`已推送分支 ${r.branch || ''}`);
       await inspectRepo();
     } catch (err) { toast(err.message || 'Push 失敗', true); }
-    finally { btn.classList.remove('is-busy'); btn.disabled = false; }
-  };
+  });
 
   $('undoCommitBtn').onclick = async () => {
     try {
@@ -2226,7 +2288,11 @@
     if (curBranch && !branchNames.includes(curBranch)) branchNames.unshift(curBranch);
     const defaultBase = branchNames.includes('main') ? 'main' : (branchNames.includes('master') ? 'master' : (branchNames.find(n => n !== curBranch) || branchNames[0] || 'main'));
     const initHead = ($('ghPrHead') && $('ghPrHead').value) || curBranch || branchNames[0] || '';
-    const initBase = ($('ghPrBase') && $('ghPrBase').value) || defaultBase;
+    let initBase = ($('ghPrBase') && $('ghPrBase').value) || defaultBase;
+    if (initBase === initHead) {
+      const alt = branchNames.find(n => n !== initHead);
+      if (alt) initBase = alt;
+    }
     const initCommitMsg = ($('commitMsgInp') && $('commitMsgInp').value.trim()) || '';
     const initPrTitle = ($('ghPrTitle') && $('ghPrTitle').value.trim()) || '';
     const isCleanInit = curFiles.length === 0;
@@ -2242,6 +2308,13 @@
       return list.map(n => `<option value="${esc(n)}"${n === selected ? ' selected' : ''}>${esc(n)}</option>`).join('');
     };
 
+    const filesListHtml = isCleanInit ? '' : (
+      '<div id="gwQpFilesSummary" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);">' +
+        `<span>已勾選 <b id="gwQpLeftSelCount" style="color:var(--text);">${curFiles.length}</b> / <span id="gwQpLeftTotalCount">${curFiles.length}</span> 筆（於右側檢視與篩選）</span>` +
+        '<button type="button" id="gwQpFocusDiffBtn" class="azu-btn xs">檢視 Diff</button>' +
+      '</div>'
+    );
+
     window.azuOpenStepperModal({
       id: 'gwQuickPrBackdrop',
       title: '快速 PR 與合併精靈',
@@ -2249,6 +2322,8 @@
       overallBadge: activePr ? { text: 'PR #' + activePr.number, cls: 'ok' } : { text: isCleanInit ? '準備 Push / PR' : [curFiles.length, '個未提交變更'].join(' '), cls: isCleanInit ? '' : 'warn' },
       headerActionsHtml: '<button type="button" id="gwQpOneClickBtn" class="azu-btn small primary">一鍵執行 1→2</button>',
       splitKey: 'gw_quick_pr_left',
+      rightExtraTab: { id: 'diff', label: '變更檢視 & Diff', badge: String(curFiles.length), position: 'first', defaultActive: !isCleanInit },
+      initialFocusStep: activePr ? '3' : (isCleanInit ? '2' : '1'),
       initialLog: isCleanInit
         ? '工作區乾淨，可直接進行步驟 2（Push & 建立 PR）或於步驟 3 檢查現有 PR。'
         : ['偵測到', curFiles.length, '個未提交變更', '(' + (curBranch || '-') + ')', '— 請輸入 Commit 訊息並執行步驟 1，或點擊右上角「一鍵執行 1→2」。'].join(' '),
@@ -2263,9 +2338,12 @@
           badgeCls: isCleanInit ? 'ok' : 'warn',
           desc: '一鍵執行 git add -A 與 git commit，無需額外確認彈窗。',
           bodyHtml: [
+            filesListHtml,
+            isCleanInit ? '' : '<div id="gwQpPrefixRow" class="azu-row" style="gap:4px;flex-wrap:wrap;">' + ['feat:', 'fix:', 'docs:', 'refactor:'].map(px => `<button type="button" class="azu-btn xs mono" data-qp-prefix="${px}">${px}</button>`).join('') + '</div>',
             `<input id="gwQpCommitMsg" class="azu-input" placeholder="輸入 Commit 訊息…" value="${esc(initCommitMsg)}"${isCleanInit ? ' disabled' : ''} />`,
             '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
               `<button type="button" id="gwQpStep1Btn" class="azu-btn small primary"${isCleanInit ? ' disabled' : ''}>全部暫存並提交</button>`,
+              `<button type="button" id="gwQpStageOnlyBtn" class="azu-btn small" style="display:none;">僅提交已暫存</button>`,
             '</div>',
           ].join(''),
         },
@@ -2305,6 +2383,7 @@
               `<button type="button" id="gwQpRecheckBtn" class="azu-btn small"${activePr ? '' : ' disabled'}>重新整理檢查</button>`,
               '<select id="gwQpMergeMethod" class="azu-input" style="width:auto;padding:4px 6px;font-size:11.5px;"><option value="merge">Merge</option><option value="squash">Squash</option><option value="rebase">Rebase</option></select>',
               `<button type="button" id="gwQpMergeBtn" class="azu-btn small primary"${activePr ? '' : ' disabled'}>合併 PR</button>`,
+              `<a id="gwQpOpenGhBtn" class="azu-btn small" href="${esc((activePr && activePr.url) || '#')}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;${activePr && activePr.url ? '' : 'display:none;'}"><span data-svg="externalLink"></span><span>在 GitHub 開啟</span></a>`,
             '</div>',
           ].join(''),
         },
@@ -2318,7 +2397,7 @@
           desc: '合併完成後可一鍵切換回目標分支並執行 git pull --ff-only 同步最新進度。',
           bodyHtml: [
             '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
-              '<button type="button" id="gwQpSyncBtn" class="azu-btn small">切換分支並 Pull</button>',
+              `<button type="button" id="gwQpSyncBtn" class="azu-btn small"><span>切換分支並 Pull</span> <code id="gwQpSyncBranch" class="mono" style="margin-left:4px;">${esc(initBase)}</code></button>`,
             '</div>',
           ].join(''),
         },
@@ -2334,13 +2413,448 @@
         const q = (sel) => ctrl.q(sel);
         let step1Done = isCleanInit;
 
+        const syncOpenGhBtn = (url) => {
+          const a = q('#gwQpOpenGhBtn');
+          if (!a) return;
+          const u = String(url || (activePr && activePr.url) || '').trim();
+          if (u && /^https?:\/\//i.test(u)) {
+            a.href = u;
+            a.style.display = '';
+          } else {
+            a.style.display = 'none';
+          }
+        };
+
+        let qpFiles = curFiles.slice();
+        let qpSelectedSet = new Set(qpFiles.map(f => String(f.path || '')).filter(Boolean));
+        let qpDiffPath = '';
+        let qpPendingPartial = null;
+        let qpDiffListCollapsed = false;
+        try { qpDiffListCollapsed = localStorage.getItem('azu_gw_qp_files_collapsed') === '1'; } catch (_) {}
+        let qpDiffExpanded = false;
+        let qpDiffFilter = '';
+
+        const getQpSelectedPaths = () => qpFiles.map(f => String(f.path || '')).filter(fp => qpSelectedSet.has(fp));
+
+        const syncQpSelectionAndButtons = () => {
+          const total = qpFiles.length;
+          const selCount = getQpSelectedPaths().length;
+          if (q('#gwQpSelCount')) q('#gwQpSelCount').textContent = String(selCount);
+          if (q('#gwQpTotalCount')) q('#gwQpTotalCount').textContent = String(total);
+          if (q('#gwQpLeftSelCount')) q('#gwQpLeftSelCount').textContent = String(selCount);
+          if (q('#gwQpLeftTotalCount')) q('#gwQpLeftTotalCount').textContent = String(total);
+          const s1Btn = q('#gwQpStep1Btn');
+          if (s1Btn && !step1Done && total > 0) {
+            s1Btn.disabled = false;
+            s1Btn.textContent = selCount === total
+              ? '全部暫存並提交'
+              : ['僅提交已勾選', '(' + selCount + ')'].join(' ');
+          }
+          const stgBtn = q('#gwQpStageOnlyBtn');
+          if (stgBtn) {
+            const stgCnt = qpFiles.filter(x => x.staged).length;
+            if (stgCnt > 0 && !step1Done) {
+              stgBtn.style.display = '';
+              stgBtn.textContent = ['僅提交已暫存', '(' + stgCnt + ')'].join(' ');
+              stgBtn.disabled = false;
+            } else {
+              stgBtn.style.display = 'none';
+            }
+          }
+        };
+
+        const qpExtraPane = ctrl.getExtraPane ? ctrl.getExtraPane() : null;
+        if (qpExtraPane) {
+          qpExtraPane.innerHTML = [
+            '<div id="gwQpDiffToolbar" style="display:flex;align-items:center;gap:5px;padding:6px 10px;border-bottom:1px solid var(--border);background:rgba(15,23,42,.55);flex:0 0 auto;flex-wrap:wrap;">',
+              '<button type="button" id="gwQpToggleListBtn" class="azu-btn xs">收合清單</button>',
+              '<span style="font-size:11px;color:var(--muted);white-space:nowrap;">已勾選 <b id="gwQpSelCount" style="color:var(--text);">0</b> / <span id="gwQpTotalCount">0</span></span>',
+              '<button type="button" id="gwQpSelAllBtn" class="azu-btn xs">全選</button>',
+              '<button type="button" id="gwQpSelNoneBtn" class="azu-btn xs">全不選</button>',
+              '<button type="button" id="gwQpSelInvBtn" class="azu-btn xs">反選</button>',
+              '<button type="button" id="gwQpDiscardSelBtn" class="azu-btn xs danger" title="備份並捨棄已勾選檔案的未提交變更">捨棄已勾選</button>',
+              '<span id="gwQpDirChips" style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;"></span>',
+              '<input id="gwQpDiffFilterInp" class="azu-input" placeholder="篩選檔名或路徑…" style="flex:1 1 120px;min-width:100px;padding:3px 7px;font-size:11px;height:24px;" />',
+            '</div>',
+            '<div id="gwQpDiffSplit" style="display:grid;grid-template-columns:var(--qp-files-w,240px) 6px minmax(0,1fr);flex:1 1 auto;min-height:0;overflow:hidden;">',
+              '<div id="gwQpDiffListPane" style="min-width:0;border-right:1px solid var(--border);overflow:auto;background:rgba(2,6,23,.45);padding:5px;display:flex;flex-direction:column;gap:2px;"></div>',
+              '<div id="gwQpDiffSplitter" class="azu-splitter" data-split-key="gw_qp_files_w" data-split-var="--qp-files-w" data-split-min="160" data-split-max="460" data-split-other-min="260" title="拖曳調整檔案清單寬度（雙擊重設）"></div>',
+              '<div id="gwQpDiffRightWrap" style="display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;">',
+                '<div id="gwQpDiffHead" style="display:flex;align-items:center;gap:6px;padding:5px 10px;border-bottom:1px solid var(--border);background:rgba(15,23,42,.38);flex:0 0 auto;flex-wrap:wrap;">',
+                  '<span id="gwQpDiffTitle" class="mono" style="font-size:11.5px;color:var(--text);flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">請選擇左側檔案檢視 Diff</span>',
+                  '<span id="gwQpDiffStat" style="display:inline-flex;gap:4px;font:600 11px/1.2 var(--font-mono);flex-shrink:0;"></span>',
+                  '<div class="azu-row" style="gap:4px;flex:0 0 auto;">',
+                    '<span id="gwQpDiffToolbar" style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;"></span>',
+                    '<button type="button" id="gwQpPrevFileBtn" class="azu-btn xs" title="上一個檔案">上一檔</button>',
+                    '<button type="button" id="gwQpNextFileBtn" class="azu-btn xs" title="下一個檔案">下一檔</button>',
+                    '<button type="button" id="gwQpExpandDiffBtn" class="azu-btn xs" style="padding:0 6px;height:24px;display:inline-flex;align-items:center;justify-content:center;" title="放大檢視" aria-label="放大檢視"><span data-svg="textareaExpand"></span></button>',
+                    '<button type="button" id="gwQpApplyPartialBtn" class="azu-btn xs primary" style="display:none;">套用局部還原</button>',
+                  '</div>',
+                '</div>',
+                '<div id="gwQpDiffMount" style="display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0;overflow:hidden;">',
+                  '<div class="gw-diff-placeholder" style="padding:18px;">點選左側任一變更檔案，即可在此以彩色 Diff 檢視、局部還原區塊或捨棄此檔變更。</div>',
+                '</div>',
+              '</div>',
+            '</div>',
+          ].join('');
+          if (window.azuHydrateSvgs) window.azuHydrateSvgs(qpExtraPane);
+          if (window.azuApplyI18n) window.azuApplyI18n(qpExtraPane);
+          if (window.azuInitSplitters) window.azuInitSplitters();
+          if (qpDiffListCollapsed && q('#gwQpToggleListBtn')) q('#gwQpToggleListBtn').textContent = '展開清單';
+        }
+
+        const getVisibleQpDiffFiles = () => {
+          const kw = qpDiffFilter.trim().toLowerCase();
+          return kw ? qpFiles.filter(f => String(f.path || '').toLowerCase().includes(kw)) : qpFiles;
+        };
+
+        const renderQpDirChips = () => {
+          const wrap = q('#gwQpDirChips');
+          if (!wrap) return;
+          const dirs = Array.from(new Set(qpFiles.map(f => {
+            const fp = String(f.path || '');
+            return fp.includes('/') ? fp.slice(0, fp.indexOf('/') + 1) : '(根目錄)';
+          }))).sort().slice(0, 6);
+          wrap.innerHTML = dirs.length > 1
+            ? dirs.map(d => `<button type="button" class="azu-btn xs" data-qp-dir="${esc(d)}">僅勾 ${esc(d)}</button>`).join('')
+            : '';
+          wrap.querySelectorAll('[data-qp-dir]').forEach(btn => {
+            btn.onclick = () => {
+              const targetDir = btn.dataset.qpDir || '';
+              qpSelectedSet = new Set(qpFiles.filter(f => {
+                const fp = String(f.path || '');
+                const grp = fp.includes('/') ? fp.slice(0, fp.indexOf('/') + 1) : '(根目錄)';
+                return grp === targetDir;
+              }).map(f => String(f.path || '')));
+              renderQpDiffSideList();
+            };
+          });
+        };
+
+        const setQpPartialBtn = (info) => {
+          qpPendingPartial = info || null;
+          const b = q('#gwQpApplyPartialBtn');
+          if (!b) return;
+          if (qpPendingPartial && qpPendingPartial.count > 0) {
+            b.style.display = '';
+            b.textContent = ['套用局部還原', '(' + qpPendingPartial.count + ')'].join(' ');
+          } else {
+            b.style.display = 'none';
+          }
+        };
+
+        const runQpDiscardPaths = async (paths) => {
+          const clean = (paths || []).filter(Boolean);
+          if (!clean.length) { toast('請先選擇要捨棄變更的檔案', true); return false; }
+          const msg = clean.length === 1
+            ? ['確定捨棄此檔案的未提交變更嗎？（系統會先自動備份）', clean[0]].join('\n')
+            : [['確定批次捨棄已勾選檔案的未提交變更嗎？（系統會先自動備份）', '(' + clean.length + ')'].join(' '), ...clean.slice(0, 8), clean.length > 8 ? '…' : ''].filter(Boolean).join('\n');
+          if (!(await window.azuConfirm(msg))) return false;
+          try {
+            const payload = clean.length === 1
+              ? { target_dir: tgt, path: clean[0] }
+              : { target_dir: tgt, paths: clean };
+            const r = await api('/api/git-wb/discard-file', payload);
+            didMutate = true;
+            const bInfo = r && r.backup_rel ? (' (backup: ' + r.backup_rel + ')') : (r && Array.isArray(r.backups) && r.backups.length ? (' (backups: ' + r.backups.length + ')') : '');
+            ctrl.appendLog([`$ git checkout HEAD -- (${clean.length} file(s))${bInfo}`]);
+            toast('已備份並捨棄此檔案變更');
+            await refreshQpFilesList();
+            if (clean.includes(qpDiffPath)) {
+              qpDiffPath = '';
+              setQpPartialBtn(null);
+              if (qpFiles.length) {
+                await openQpFileDiff(qpFiles[0].path);
+              } else {
+                if (q('#gwQpDiffTitle')) q('#gwQpDiffTitle').textContent = '工作區乾淨';
+                if (q('#gwQpDiffStat')) q('#gwQpDiffStat').innerHTML = '';
+                if (q('#gwQpDiffMount')) q('#gwQpDiffMount').innerHTML = '<div class="gw-diff-placeholder" style="padding:18px;">工作區已乾淨，目前無未提交變更。</div>';
+              }
+            }
+            return true;
+          } catch (err) {
+            toast(err.message || '捨棄變更失敗', true);
+            return false;
+          }
+        };
+
+        const renderQpDiffSideList = () => {
+          const pane = q('#gwQpDiffListPane');
+          if (ctrl.setExtraBadge) ctrl.setExtraBadge(String(qpFiles.length), qpFiles.length ? 'warn' : 'ok');
+          renderQpDirChips();
+          syncQpSelectionAndButtons();
+          if (!pane) return;
+          const hideSide = qpDiffListCollapsed || qpDiffExpanded;
+          pane.style.display = hideSide ? 'none' : 'flex';
+          const splEl = q('#gwQpDiffSplitter');
+          if (splEl) splEl.style.display = hideSide ? 'none' : '';
+          const splitWrap = q('#gwQpDiffSplit');
+          if (splitWrap) splitWrap.style.gridTemplateColumns = hideSide ? 'minmax(0,1fr)' : 'var(--qp-files-w,240px) 6px minmax(0,1fr)';
+          const vis = getVisibleQpDiffFiles();
+          if (!vis.length) {
+            pane.innerHTML = '<div style="font-size:11px;color:var(--muted);padding:8px;">無符合條件的變更檔案</div>';
+            return;
+          }
+          pane.innerHTML = vis.map(f => {
+            const fp = String(f.path || '');
+            const slash = fp.lastIndexOf('/');
+            const baseName = slash >= 0 ? fp.slice(slash + 1) : fp;
+            const dirName = slash >= 0 ? fp.slice(0, slash) : '';
+            const active = fp === qpDiffPath;
+            const checked = qpSelectedSet.has(fp);
+            const stMeta = (typeof window.azuGitStatusMeta === 'function')
+              ? window.azuGitStatusMeta(f.code, f.untracked)
+              : { code: f.untracked ? 'U' : (String(f.code || '').trim() || '?'), title: String(f.code || ''), untracked: Boolean(f.untracked) };
+            const badgeCode = stMeta.code;
+            const badgeTitle = stMeta.title;
+            const pillCls = f.staged ? 'ok' : (stMeta.untracked ? 'warn' : 'local');
+            const stgAct = f.staged ? 'unstage' : 'stage';
+            const stgTitle = f.staged ? '取消暫存此檔案' : '暫存此檔案';
+            const stgSym = f.staged ? '−' : '+';
+            return `<div class="gw-qp-file-row${active ? ' is-active' : ''}" data-qp-side-file="${esc(fp)}" title="${esc(fp)}">` +
+              `<input type="checkbox" class="gw-qp-file-chk" data-qp-chk="${esc(fp)}"${checked ? ' checked' : ''} style="margin:0;flex:0 0 auto;cursor:pointer;" />` +
+              `<span class="azu-pill ${pillCls}" title="${esc(badgeTitle)}"${stMeta.titleKey ? ` data-azu-ui-title="${esc(stMeta.titleKey)}" data-azu-ui-title-fb="${esc(stMeta.titleFb || badgeTitle)}"` : ''} style="font-size:9.5px;padding:0 4px;flex:0 0 auto;">${esc(badgeCode)}</span>` +
+              `<div style="flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">` +
+                `<span class="mono" style="color:var(--text);">${esc(baseName)}</span>` +
+                (dirName ? ` <span class="mono" style="font-size:10px;color:var(--muted);">${esc(dirName)}</span>` : '') +
+              `</div>` +
+              `<span class="gw-qp-file-acts">` +
+                `<button type="button" class="gw-qp-act-btn danger" data-qp-discard="${esc(fp)}" title="捨棄此檔案變更（會先備份）">↶</button>` +
+                `<button type="button" class="gw-qp-act-btn mono" data-qp-stage="${esc(fp)}" data-qp-act="${stgAct}" title="${stgTitle}" style="font-weight:700;">${stgSym}</button>` +
+              `</span>` +
+            `</div>`;
+          }).join('');
+          pane.querySelectorAll('.gw-qp-file-row').forEach(row => {
+            row.onclick = (e) => {
+              if (e.target && e.target.closest && e.target.closest('button,input')) return;
+              openQpFileDiff(row.dataset.qpSideFile);
+            };
+          });
+          pane.querySelectorAll('.gw-qp-file-chk').forEach(chk => {
+            chk.onchange = () => {
+              const fp = chk.dataset.qpChk || '';
+              if (chk.checked) qpSelectedSet.add(fp);
+              else qpSelectedSet.delete(fp);
+              syncQpSelectionAndButtons();
+            };
+          });
+          pane.querySelectorAll('[data-qp-discard]').forEach(btn => {
+            btn.onclick = async (e) => {
+              e.stopPropagation();
+              await runQpDiscardPaths([btn.dataset.qpDiscard]);
+            };
+          });
+          pane.querySelectorAll('[data-qp-stage]').forEach(btn => {
+            btn.onclick = async (e) => {
+              e.stopPropagation();
+              const fp = btn.dataset.qpStage;
+              const unstage = btn.dataset.qpAct === 'unstage';
+              try {
+                await api('/api/git-wb/stage', { target_dir: tgt, path: fp, unstage });
+                didMutate = true;
+                ctrl.appendLog([`$ git ${unstage ? 'restore --staged' : 'add'} -- ${fp}`]);
+                await refreshQpFilesList();
+              } catch (err) { toast(err.message || '暫存操作失敗', true); }
+            };
+          });
+        };
+
+        const openQpFileDiff = async (fp) => {
+          if (!fp) return;
+          qpDiffPath = fp;
+          setQpPartialBtn(null);
+          if (ctrl.setRightTab) ctrl.setRightTab('diff');
+          renderQpDiffSideList();
+          if (q('#gwQpDiffTitle')) {
+            q('#gwQpDiffTitle').textContent = fp;
+            q('#gwQpDiffTitle').title = fp;
+          }
+          if (q('#gwQpDiffStat')) q('#gwQpDiffStat').innerHTML = '';
+          if (q('#gwQpDiffToolbar')) q('#gwQpDiffToolbar').innerHTML = '';
+          const mount = q('#gwQpDiffMount');
+          if (!mount) return;
+          mount.innerHTML = '<div class="gw-diff-placeholder" style="padding:18px;">載入檔案 Diff 中…</div>';
+          try {
+            const dr = await api('/api/git-wb/file-diff', { target_dir: tgt, path: fp });
+            if (qpDiffPath !== fp) return;
+            const stEl = q('#gwQpDiffStat');
+            if (stEl && dr && dr.diff) {
+              let adds = 0, dels = 0;
+              for (const ln of String(dr.diff).split(/\r?\n/)) {
+                if (ln.startsWith('+') && !ln.startsWith('+++ ')) adds++;
+                else if (ln.startsWith('-') && !ln.startsWith('--- ')) dels++;
+              }
+              stEl.innerHTML = (adds || dels)
+                ? `<span class="azu-pill ok" style="padding:0 5px;font-size:10px;">+${adds}</span><span class="azu-pill err" style="padding:0 5px;font-size:10px;">-${dels}</span>`
+                : '';
+            }
+            renderDiffViewer(mount, dr, '此檔案無文字差異（可能為二進位檔或空白變更）。', {
+              toolbarTarget: q('#gwQpDiffToolbar'),
+              allowRevertBlock: true,
+              allowDiscard: true,
+              onFileChange: (pathKey, nextText, curObj) => {
+                const cnt = Number((curObj && curObj._revertCount) || 0);
+                setQpPartialBtn(cnt > 0 ? { path: pathKey || fp, content: nextText, count: cnt } : null);
+              },
+              onDiscardClick: async () => {
+                await runQpDiscardPaths([fp]);
+              },
+            });
+          } catch (err) {
+            if (qpDiffPath !== fp) return;
+            if (q('#gwQpDiffToolbar')) q('#gwQpDiffToolbar').innerHTML = '';
+            mount.innerHTML = `<div class="gw-diff-placeholder" style="padding:18px;">${esc(err.message || '讀取差異失敗')}</div>`;
+          }
+        };
+
+        const stepQpDiffFile = (delta) => {
+          const vis = getVisibleQpDiffFiles();
+          if (!vis.length) return;
+          const idx = Math.max(0, vis.findIndex(f => f.path === qpDiffPath));
+          const nxt = vis[(idx + delta + vis.length) % vis.length];
+          if (nxt) openQpFileDiff(nxt.path);
+        };
+
+        if (q('#gwQpFocusDiffBtn')) q('#gwQpFocusDiffBtn').onclick = () => { if (ctrl.setRightTab) ctrl.setRightTab('diff'); };
+        if (q('#gwQpToggleListBtn')) {
+          q('#gwQpToggleListBtn').onclick = () => {
+            qpDiffListCollapsed = !qpDiffListCollapsed;
+            try { localStorage.setItem('azu_gw_qp_files_collapsed', qpDiffListCollapsed ? '1' : '0'); } catch (_) {}
+            q('#gwQpToggleListBtn').textContent = qpDiffListCollapsed ? '展開清單' : '收合清單';
+            renderQpDiffSideList();
+          };
+        }
+        if (q('#gwQpExpandDiffBtn')) {
+          q('#gwQpExpandDiffBtn').onclick = () => {
+            qpDiffExpanded = !qpDiffExpanded;
+            const eb = q('#gwQpExpandDiffBtn');
+            const lbl = qpDiffExpanded ? '還原分欄' : '放大檢視';
+            eb.title = lbl;
+            eb.setAttribute('aria-label', lbl);
+            eb.innerHTML = `<span data-svg="${qpDiffExpanded ? 'textareaCollapse' : 'textareaExpand'}"></span>`;
+            if (window.azuHydrateSvgs) window.azuHydrateSvgs(eb);
+            renderQpDiffSideList();
+          };
+        }
+        if (q('#gwQpSelAllBtn')) {
+          q('#gwQpSelAllBtn').onclick = () => {
+            getVisibleQpDiffFiles().forEach(f => qpSelectedSet.add(String(f.path || '')));
+            renderQpDiffSideList();
+          };
+        }
+        if (q('#gwQpSelNoneBtn')) {
+          q('#gwQpSelNoneBtn').onclick = () => {
+            getVisibleQpDiffFiles().forEach(f => qpSelectedSet.delete(String(f.path || '')));
+            renderQpDiffSideList();
+          };
+        }
+        if (q('#gwQpSelInvBtn')) {
+          q('#gwQpSelInvBtn').onclick = () => {
+            getVisibleQpDiffFiles().forEach(f => {
+              const fp = String(f.path || '');
+              if (qpSelectedSet.has(fp)) qpSelectedSet.delete(fp);
+              else qpSelectedSet.add(fp);
+            });
+            renderQpDiffSideList();
+          };
+        }
+        if (q('#gwQpDiscardSelBtn')) q('#gwQpDiscardSelBtn').onclick = () => runQpDiscardPaths(getQpSelectedPaths());
+        if (q('#gwQpPrevFileBtn')) q('#gwQpPrevFileBtn').onclick = () => stepQpDiffFile(-1);
+        if (q('#gwQpNextFileBtn')) q('#gwQpNextFileBtn').onclick = () => stepQpDiffFile(1);
+        if (q('#gwQpDiffFilterInp')) {
+          q('#gwQpDiffFilterInp').oninput = (ev) => {
+            qpDiffFilter = String(ev.target.value || '');
+            renderQpDiffSideList();
+          };
+        }
+        if (q('#gwQpApplyPartialBtn')) {
+          q('#gwQpApplyPartialBtn').onclick = async () => {
+            if (!qpPendingPartial) return;
+            const target = qpPendingPartial;
+            try {
+              const r = await api('/api/git-wb/apply-file-text', { target_dir: tgt, path: target.path, content: target.content });
+              didMutate = true;
+              setQpPartialBtn(null);
+              ctrl.appendLog([`$ partial revert (${target.count} block(s)) -- ${target.path}${r && r.backup_rel ? ' (backup: ' + r.backup_rel + ')' : ''}`]);
+              toast('已備份並套用局部區塊還原');
+              await refreshQpFilesList();
+              if (qpFiles.some(x => x.path === target.path)) {
+                await openQpFileDiff(target.path);
+              } else if (qpFiles.length) {
+                await openQpFileDiff(qpFiles[0].path);
+              } else if (q('#gwQpDiffMount')) {
+                q('#gwQpDiffMount').innerHTML = '<div class="gw-diff-placeholder" style="padding:18px;">工作區已乾淨，目前無未提交變更。</div>';
+              }
+            } catch (err) { toast(err.message || '套用局部還原失敗', true); }
+          };
+        }
+
+        const refreshQpFilesList = async () => {
+          try {
+            const ins = await api('/api/git-wb/inspect', { target_dir: tgt });
+            const prevSet = qpSelectedSet;
+            qpFiles = (ins && Array.isArray(ins.files)) ? ins.files : [];
+            const nextSet = new Set();
+            qpFiles.forEach(f => {
+              const fp = String(f.path || '');
+              if (prevSet.has(fp) || !prevSet.size) nextSet.add(fp);
+            });
+            qpSelectedSet = nextSet;
+            if (!qpFiles.length) {
+              step1Done = true;
+              ctrl.setStepState('1', 'ok', '工作區乾淨', 'ok');
+              if (q('#gwQpStep1Btn')) q('#gwQpStep1Btn').disabled = true;
+              if (q('#gwQpCommitMsg')) q('#gwQpCommitMsg').disabled = true;
+              if (q('#gwQpFilesSummary')) q('#gwQpFilesSummary').style.display = 'none';
+              if (q('#gwQpPrefixRow')) q('#gwQpPrefixRow').style.display = 'none';
+            } else {
+              ctrl.setStepState('1', 'warn', qpFiles.length + ' 個變更', 'warn');
+            }
+            renderQpDiffSideList();
+          } catch (err) { toast(err.message || '重新整理清單失敗', true); }
+        };
+
+        renderQpDiffSideList();
+        if (qpFiles.length) openQpFileDiff(qpFiles[0].path);
+        if (q('#gwQpStageOnlyBtn')) {
+          q('#gwQpStageOnlyBtn').onclick = async () => {
+            const msg = ((q('#gwQpCommitMsg') && q('#gwQpCommitMsg').value) || '').trim();
+            if (!msg) { toast('請輸入 Commit 訊息', true); if (q('#gwQpCommitMsg')) q('#gwQpCommitMsg').focus(); return; }
+            await withBtnBusy(q('#gwQpStageOnlyBtn'), '提交中…', async () => {
+              ctrl.appendLog([`$ git commit -m ${JSON.stringify(msg)}`]);
+              try {
+                await api('/api/git-wb/commit', { target_dir: tgt, message: msg, stage_all: false });
+                didMutate = true;
+                state.repoTreeFiles = null;
+                toast('已提交已暫存的檔案');
+                await refreshQpFilesList();
+              } catch (err) {
+                toast(err.message || '提交失敗', true);
+                ctrl.appendLog(['[ERR] ' + (err.message || '提交失敗')]);
+              }
+            });
+          };
+        }
+
+                ctrl.backdrop.querySelectorAll('[data-qp-prefix]').forEach((chip) => {
+          chip.onclick = () => {
+            const inp = q('#gwQpCommitMsg');
+            if (!inp || inp.disabled) return;
+            const px = chip.getAttribute('data-qp-prefix') || '';
+            const cur = inp.value.trim().replace(/^(?:feat|fix|docs|refactor|chore|style|test|perf):\s*/i, '');
+            inp.value = px + ' ' + cur;
+            inp.focus();
+            inp.setSelectionRange(inp.value.length, inp.value.length);
+          };
+        });
+
         const stopPoll = () => {
           if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
         };
 
         const updateSyncLabel = () => {
           const base = (q('#gwQpBase') && q('#gwQpBase').value) || initBase || 'main';
-          if (q('#gwQpSyncBtn')) q('#gwQpSyncBtn').title = base;
+          if (q('#gwQpSyncBranch')) q('#gwQpSyncBranch').textContent = base;
         };
         if (q('#gwQpBase')) q('#gwQpBase').addEventListener('change', updateSyncLabel);
 
@@ -2351,6 +2865,7 @@
             const res = await api('/api/git-wb/gh-item-detail', { target_dir: tgt, kind: 'pr', ref: String(activePr.number), include_log: false });
             if (ctrl.isClosed()) return;
             const d = res.detail || {};
+            if (d.url && activePr && !activePr.url) { activePr.url = d.url; syncOpenGhBtn(d.url); }
             const checks = Array.isArray(d.statusCheckRollup) ? d.statusCheckRollup : [];
             const sum = summarizePrChecks(checks);
             if (!sum) {
@@ -2396,32 +2911,49 @@
             if (q('#gwQpCommitMsg')) q('#gwQpCommitMsg').focus();
             return false;
           }
-          const btn = q('#gwQpStep1Btn');
-          if (btn) { btn.disabled = true; btn.classList.add('is-busy'); }
-          ctrl.setStepState('1', 'warn', '提交中…', 'warn');
-          ctrl.setTermState('執行中…', 'warn');
-          ctrl.appendLog([`$ git add -A && git commit -m ${JSON.stringify(msg)}`]);
-          try {
-            const res = await api('/api/git-wb/commit', { target_dir: tgt, message: msg, stage_all: true });
-            didMutate = true;
-            step1Done = true;
-            if (res && res.output) ctrl.appendLog(res.output);
-            ctrl.setStepState('1', 'ok', '已提交', 'ok');
-            ctrl.setTermState('完成', 'ok');
-            if ($('commitMsgInp')) { $('commitMsgInp').value = ''; syncCommitLen(); }
-            if (q('#gwQpCommitMsg')) q('#gwQpCommitMsg').disabled = true;
-            if (btn) btn.disabled = true;
-            return true;
-          } catch (err) {
-            ctrl.appendLog(['[ERROR]', err.message || 'Commit 失敗'].join(' '));
-            ctrl.setStepState('1', 'err', '失敗', 'err');
-            ctrl.setTermState('失敗', 'err');
-            toast(err.message || 'Commit 失敗', true);
-            if (btn) btn.disabled = false;
+          let ok = false;
+          const selPaths = getQpSelectedPaths();
+          if (qpFiles.length > 0 && !selPaths.length) {
+            toast('請至少勾選一個要提交的檔案', true);
             return false;
-          } finally {
-            if (btn) btn.classList.remove('is-busy');
           }
+          const commitAll = qpFiles.length === 0 || selPaths.length === qpFiles.length;
+          await withBtnBusy(q('#gwQpStep1Btn'), '提交中…', async () => {
+            if (ctrl.setRightTab) ctrl.setRightTab('term');
+            ctrl.setStepState('1', 'warn', '提交中…', 'warn');
+            ctrl.setTermState('執行中…', 'warn');
+            ctrl.appendLog([commitAll
+              ? `$ git add -A && git commit -m ${JSON.stringify(msg)}`
+              : `$ git add (${selPaths.length} file(s)) && git commit -m ${JSON.stringify(msg)}`]);
+            try {
+              const payload = commitAll
+                ? { target_dir: tgt, message: msg, stage_all: true }
+                : { target_dir: tgt, message: msg, stage_all: false, paths: selPaths };
+              const res = await api('/api/git-wb/commit', payload);
+              didMutate = true;
+              ok = true;
+              state.repoTreeFiles = null;
+              if (res && res.output) ctrl.appendLog(res.output);
+              ctrl.setTermState('完成', 'ok');
+              if ($('commitMsgInp')) { $('commitMsgInp').value = ''; syncCommitLen(); }
+              await refreshQpFilesList();
+              if (!qpFiles.length) {
+                step1Done = true;
+                ctrl.setStepState('1', 'ok', '已提交', 'ok');
+                ctrl.focusStep('2');
+              } else {
+                toast(['已提交勾選檔案', '(' + qpFiles.length + ')'].join(' '));
+                if (qpFiles.length) openQpFileDiff(qpFiles[0].path);
+              }
+            } catch (err) {
+              ctrl.appendLog(['[ERROR]', err.message || 'Commit 失敗'].join(' '));
+              ctrl.setStepState('1', 'err', '失敗', 'err');
+              ctrl.setTermState('失敗', 'err');
+              toast(err.message || 'Commit 失敗', true);
+            }
+          });
+          if (ok && q('#gwQpStep1Btn')) q('#gwQpStep1Btn').disabled = true;
+          return ok;
         };
 
         const runStep2 = async () => {
@@ -2433,79 +2965,72 @@
           if (!title && !fill) { toast('請輸入 PR 標題', true); return false; }
           if (head && base && head === base) { toast('來源分支與目標分支不可相同', true); return false; }
 
-          const btn = q('#gwQpStep2Btn');
-          if (btn) { btn.disabled = true; btn.classList.add('is-busy'); }
-          ctrl.setStepState('2', 'warn', '推送與建立中…', 'warn');
-          ctrl.setTermState('執行中…', 'warn');
-          try {
-            if (!head || head === curBranch) {
-              ctrl.appendLog(`$ git push origin ${curBranch || ''}`.trim());
-              const prPush = await api('/api/git-wb/push', { target_dir: tgt });
+          let ok = false;
+          await withBtnBusy(q('#gwQpStep2Btn'), '推送與建立中…', async () => {
+            ctrl.setStepState('2', 'warn', '推送與建立中…', 'warn');
+            ctrl.setTermState('執行中…', 'warn');
+            try {
+              if (!head || head === curBranch) {
+                ctrl.appendLog(`$ git push origin ${curBranch || ''}`.trim());
+                const prPush = await api('/api/git-wb/push', { target_dir: tgt });
+                didMutate = true;
+                if (prPush && prPush.output) ctrl.appendLog(prPush.output);
+              }
+              const cmdParts = ['gh pr create'];
+              if (head) cmdParts.push('--head', head);
+              if (base) cmdParts.push('--base', base);
+              if (title) cmdParts.push('--title', JSON.stringify(title));
+              if (fill) cmdParts.push('--fill');
+              if (draft) cmdParts.push('--draft');
+              ctrl.appendLog(`$ ${cmdParts.join(' ')}`);
+
+              const res = await api('/api/git-wb/gh-pr-create', { target_dir: tgt, title, head, base, fill, draft });
               didMutate = true;
-              if (prPush && prPush.output) ctrl.appendLog(prPush.output);
-            }
-            const cmdParts = ['gh pr create'];
-            if (head) cmdParts.push('--head', head);
-            if (base) cmdParts.push('--base', base);
-            if (title) cmdParts.push('--title', JSON.stringify(title));
-            if (fill) cmdParts.push('--fill');
-            if (draft) cmdParts.push('--draft');
-            ctrl.appendLog(`$ ${cmdParts.join(' ')}`);
+              ok = true;
+              const outText = String((res && res.output) || '').trim();
+              if (outText) ctrl.appendLog(outText);
 
-            const res = await api('/api/git-wb/gh-pr-create', { target_dir: tgt, title, head, base, fill, draft });
-            didMutate = true;
-            const outText = String((res && res.output) || '').trim();
-            if (outText) ctrl.appendLog(outText);
+              const urlMatch = outText.match(/https?:\/\/\S+\/pull\/(\d+)/);
+              const m = urlMatch || outText.match(/\/pull\/(\d+)/);
+              if (m) {
+                activePr = { number: Number(m[1]), title: title || head, headRefName: head, baseRefName: base, url: urlMatch ? urlMatch[0] : '' };
+              } else {
+                const ov = await api('/api/git-wb/gh-overview', { target_dir: tgt });
+                const found = ((ov && ov.prs) || []).find(p => p.headRefName === head && (!base || p.baseRefName === base));
+                if (found) activePr = found;
+              }
 
-            let prNum = null;
-            const m = outText.match(/\/pull\/(\d+)/);
-            if (m) prNum = Number(m[1]);
-            if (!prNum) {
-              const ov = await api('/api/git-wb/gh-overview', { target_dir: tgt });
-              const found = ((ov && ov.prs) || []).find(p => p.headRefName === head && (!base || p.baseRefName === base));
-              if (found) activePr = found;
-            } else {
-              activePr = { number: prNum, title: title || head, headRefName: head, baseRefName: base };
-            }
+              ctrl.setStepState('2', 'ok', activePr ? ('#' + activePr.number) : '已建立 PR', 'ok');
+              ctrl.setOverallBadge(activePr ? ('PR #' + activePr.number) : 'PR 已建立', 'ok');
+              ctrl.setTermState('完成', 'ok');
 
-            ctrl.setStepState('2', 'ok', activePr ? ('#' + activePr.number) : '已建立 PR', 'ok');
-            ctrl.setOverallBadge(activePr ? ('PR #' + activePr.number) : 'PR 已建立', 'ok');
-            ctrl.setTermState('完成', 'ok');
-
-            if (activePr && q('#gwQpPrInfo')) {
-              q('#gwQpPrInfo').textContent = `#${activePr.number} ${activePr.title || ''} (${activePr.headRefName || head} → ${activePr.baseRefName || base})`;
+              if (activePr && q('#gwQpPrInfo')) {
+                q('#gwQpPrInfo').textContent = `#${activePr.number} ${activePr.title || ''} (${activePr.headRefName || head} → ${activePr.baseRefName || base})`;
+              }
+              if (q('#gwQpRecheckBtn')) q('#gwQpRecheckBtn').disabled = !activePr;
+              if (q('#gwQpMergeBtn')) q('#gwQpMergeBtn').disabled = !activePr;
+              syncOpenGhBtn(activePr && activePr.url);
+              if (activePr) {
+                lastCheckSig = '';
+                pollPrChecks(false);
+              }
+              ctrl.focusStep('3');
+            } catch (err) {
+              ctrl.appendLog(['[ERROR]', err.message || 'Push / 建立 PR 失敗'].join(' '));
+              ctrl.setStepState('2', 'err', '失敗', 'err');
+              ctrl.setTermState('失敗', 'err');
+              toast(err.message || '建立 PR 失敗', true);
             }
-            if (q('#gwQpRecheckBtn')) q('#gwQpRecheckBtn').disabled = !activePr;
-            if (q('#gwQpMergeBtn')) q('#gwQpMergeBtn').disabled = !activePr;
-            if (activePr) {
-              lastCheckSig = '';
-              pollPrChecks(false);
-            }
-            return true;
-          } catch (err) {
-            ctrl.appendLog(['[ERROR]', err.message || 'Push / 建立 PR 失敗'].join(' '));
-            ctrl.setStepState('2', 'err', '失敗', 'err');
-            ctrl.setTermState('失敗', 'err');
-            toast(err.message || '建立 PR 失敗', true);
-            return false;
-          } finally {
-            if (btn) { btn.classList.remove('is-busy'); btn.disabled = false; }
-          }
+          });
+          return ok;
         };
 
         if (q('#gwQpStep1Btn')) q('#gwQpStep1Btn').onclick = runStep1;
         if (q('#gwQpStep2Btn')) q('#gwQpStep2Btn').onclick = runStep2;
         if (q('#gwQpOneClickBtn')) {
-          q('#gwQpOneClickBtn').onclick = async () => {
-            const btn = q('#gwQpOneClickBtn');
-            btn.disabled = true; btn.classList.add('is-busy');
-            try {
-              const ok1 = await runStep1();
-              if (ok1) await runStep2();
-            } finally {
-              btn.classList.remove('is-busy'); btn.disabled = false;
-            }
-          };
+          q('#gwQpOneClickBtn').onclick = () => withBtnBusy(q('#gwQpOneClickBtn'), '執行中…', async () => {
+            if (await runStep1()) await runStep2();
+          });
         }
         if (q('#gwQpRecheckBtn')) q('#gwQpRecheckBtn').onclick = () => { lastCheckSig = ''; pollPrChecks(false); };
         if (q('#gwQpMergeBtn')) {
@@ -2516,36 +3041,35 @@
             const ok = await confirmDialog(['確定合併', 'PR #' + activePr.number, '(' + dirLabel + ', ' + method.toUpperCase() + ')', '？合併後將刪除遠端來源分支。'].join(' '), { title: '確認合併 Pull Request', confirmText: '合併 PR', danger: true, confirmKey: 'git_wb.merge_pr', allowDontAsk: true });
             if (!ok) return;
             stopPoll();
-            const btn = q('#gwQpMergeBtn');
-            btn.disabled = true; btn.classList.add('is-busy');
-            ctrl.setStepState('3', 'warn', '合併中…', 'warn');
-            ctrl.setTermState('合併中…', 'warn');
-            ctrl.appendLog(`$ gh pr merge #${activePr.number} --${method} --delete-branch`);
-            try {
-              const res = await api('/api/git-wb/gh-pr-merge', { target_dir: tgt, number: activePr.number, method });
-              didMutate = true;
-              if (res && res.output) ctrl.appendLog(res.output);
-              ctrl.appendLog(['PR #' + activePr.number, '已合併完成'].join(' '));
-              ctrl.setStepState('3', 'ok', '已合併', 'ok');
-              ctrl.setOverallBadge('已合併', 'ok');
-              ctrl.setTermState('合併成功', 'ok');
-              toast(['PR #' + activePr.number, '已合併完成'].join(' '));
-            } catch (err) {
-              ctrl.appendLog(['[ERROR]', err.message || '合併 PR 失敗'].join(' '));
-              ctrl.setStepState('3', 'err', '合併失敗', 'err');
-              ctrl.setTermState('失敗', 'err');
-              toast(err.message || '合併 PR 失敗', true);
-              btn.disabled = false;
-            } finally {
-              btn.classList.remove('is-busy');
-            }
+            let merged = false;
+            await withBtnBusy(q('#gwQpMergeBtn'), '合併中…', async () => {
+              ctrl.setStepState('3', 'warn', '合併中…', 'warn');
+              ctrl.setTermState('合併中…', 'warn');
+              ctrl.appendLog(`$ gh pr merge #${activePr.number} --${method} --delete-branch`);
+              try {
+                const res = await api('/api/git-wb/gh-pr-merge', { target_dir: tgt, number: activePr.number, method });
+                didMutate = true;
+                merged = true;
+                if (res && res.output) ctrl.appendLog(res.output);
+                ctrl.appendLog(['PR #' + activePr.number, '已合併完成'].join(' '));
+                ctrl.setStepState('3', 'ok', '已合併', 'ok');
+                ctrl.setOverallBadge('已合併', 'ok');
+                ctrl.setTermState('合併成功', 'ok');
+                toast(['PR #' + activePr.number, '已合併完成'].join(' '));
+                ctrl.focusStep('4');
+              } catch (err) {
+                ctrl.appendLog(['[ERROR]', err.message || '合併 PR 失敗'].join(' '));
+                ctrl.setStepState('3', 'err', '合併失敗', 'err');
+                ctrl.setTermState('失敗', 'err');
+                toast(err.message || '合併 PR 失敗', true);
+              }
+            });
+            if (merged && q('#gwQpMergeBtn')) q('#gwQpMergeBtn').disabled = true;
           };
         }
         if (q('#gwQpSyncBtn')) {
-          q('#gwQpSyncBtn').onclick = async () => {
+          q('#gwQpSyncBtn').onclick = () => withBtnBusy(q('#gwQpSyncBtn'), '同步中…', async () => {
             const base = (q('#gwQpBase') && q('#gwQpBase').value) || initBase || 'main';
-            const btn = q('#gwQpSyncBtn');
-            btn.disabled = true; btn.classList.add('is-busy');
             ctrl.setStepState('4', 'warn', '同步中…', 'warn');
             ctrl.setTermState('同步中…', 'warn');
             try {
@@ -2564,10 +3088,8 @@
               ctrl.setStepState('4', 'err', '失敗', 'err');
               ctrl.setTermState('失敗', 'err');
               toast(err.message || '同步失敗', true);
-            } finally {
-              btn.classList.remove('is-busy'); btn.disabled = false;
             }
-          };
+          });
         }
         if (activePr) pollPrChecks(false);
       },
@@ -2641,42 +3163,94 @@
   }
 
   const TERM_CMD_CATALOG = [
-    { cmd: 'git status', desc: '檢視目前工作區與暫存狀態', kind: 'cmd' },
-    { cmd: 'git status -s', desc: '簡短格式檢視檔案變更', kind: 'cmd' },
-    { cmd: 'git add -A', desc: '將所有變更加入暫存區', kind: 'cmd' },
-    { cmd: 'git add ', desc: '加入指定檔案至暫存區', kind: 'cmd' },
-    { cmd: 'git commit -m ""', desc: '提交暫存區變更', kind: 'cmd' },
-    { cmd: 'git commit --amend --no-edit', desc: '將變更併入上一筆 Commit', kind: 'cmd' },
-    { cmd: 'git fetch --prune', desc: '同步遠端並清除過期追蹤分支', kind: 'cmd' },
-    { cmd: 'git pull', desc: '拉取遠端最新提交', kind: 'cmd' },
-    { cmd: 'git pull --rebase', desc: '以 Rebase 方式拉取更新', kind: 'cmd' },
-    { cmd: 'git push', desc: '推送目前分支至遠端', kind: 'cmd' },
-    { cmd: 'git push -u origin ', desc: '推送新分支並綁定遠端', kind: 'cmd' },
-    { cmd: 'git log --oneline -10', desc: '檢視最近 10 筆簡短紀錄', kind: 'cmd' },
-    { cmd: 'git log --oneline --graph -20', desc: '文字圖形檢視分支紀錄', kind: 'cmd' },
-    { cmd: 'git branch -vv', desc: '列出所有本地分支與遠端追蹤', kind: 'cmd' },
-    { cmd: 'git branch -a', desc: '列出所有本地與遠端分支', kind: 'cmd' },
-    { cmd: 'git checkout ', desc: '切換至指定分支或標籤', kind: 'cmd' },
-    { cmd: 'git checkout -b ', desc: '建立並切換至新分支', kind: 'cmd' },
-    { cmd: 'git switch ', desc: '切換至指定本地分支', kind: 'cmd' },
-    { cmd: 'git merge ', desc: '合併指定分支至目前分支', kind: 'cmd' },
-    { cmd: 'git diff', desc: '檢視未暫存的文字差異', kind: 'cmd' },
-    { cmd: 'git diff --staged', desc: '檢視已暫存的文字差異', kind: 'cmd' },
-    { cmd: 'git stash push -u -m ""', desc: '暫存變更（含未追蹤檔）', kind: 'cmd' },
-    { cmd: 'git stash list', desc: '列出所有 Stash 暫存', kind: 'cmd' },
-    { cmd: 'git stash pop', desc: '套用並移除最新 Stash', kind: 'cmd' },
-    { cmd: 'git restore ', desc: '還原工作區檔案變更', kind: 'cmd' },
-    { cmd: 'git tag -l', desc: '列出所有本機標籤', kind: 'cmd' },
-    { cmd: 'gh auth status', desc: '檢查 GitHub CLI 登入狀態', kind: 'cmd' },
-    { cmd: 'gh pr list', desc: '列出目前開啟中的 Pull Request', kind: 'cmd' },
-    { cmd: 'gh pr view', desc: '檢視目前分支的 PR 詳情', kind: 'cmd' },
-    { cmd: 'gh run list', desc: '列出最近 Actions Workflow 執行', kind: 'cmd' },
-    { cmd: 'gh release list', desc: '列出 GitHub Releases', kind: 'cmd' },
-    { cmd: 'gh secret list', desc: '列出 Repository Secrets', kind: 'cmd' },
-    { cmd: 'cls', desc: '清除終端機輸出畫面', kind: 'builtin' },
-    { cmd: 'clear', desc: '清除終端機輸出畫面', kind: 'builtin' },
-    { cmd: 'help', desc: '顯示終端機支援指令與快捷鍵', kind: 'builtin' },
+    // 基礎與暫存
+    { cmd: 'git status', args: '', desc: '檢視目前工作區與暫存狀態', kind: 'cmd', cat: '基礎與暫存' },
+    { cmd: 'git status -s', args: '', desc: '簡短格式檢視檔案變更', kind: 'cmd', cat: '基礎與暫存' },
+    { cmd: 'git add -A', args: '', desc: '將所有變更加入暫存區', kind: 'cmd', cat: '基礎與暫存' },
+    { cmd: 'git add ', args: '{file-path}', desc: '加入指定檔案至暫存區', kind: 'cmd', cat: '基礎與暫存' },
+    { cmd: 'git add -p', args: '', desc: '互動式逐區塊（Hunk）加入暫存區', kind: 'cmd', cat: '基礎與暫存' },
+    { cmd: 'git commit -m ""', args: '{commit-message}', desc: '提交暫存區變更並填寫訊息', kind: 'cmd', cat: '基礎與暫存' },
+    { cmd: 'git commit --amend --no-edit', args: '', desc: '將暫存變更併入上一筆 Commit', kind: 'cmd', cat: '基礎與暫存' },
+    { cmd: 'git commit --amend -m ""', args: '{new-commit-message}', desc: '修改上一筆 Commit 訊息', kind: 'cmd', cat: '基礎與暫存' },
+    // 分支與合併
+    { cmd: 'git branch -vv', args: '', desc: '列出所有本地分支與遠端追蹤', kind: 'cmd', cat: '分支與合併' },
+    { cmd: 'git branch -a', args: '', desc: '列出所有本地與遠端分支', kind: 'cmd', cat: '分支與合併' },
+    { cmd: 'git branch -m ', args: '{new-branch-name}', desc: '重新命名目前所在分支', kind: 'cmd', cat: '分支與合併' },
+    { cmd: 'git branch -d ', args: '{branch-name}', desc: '安全刪除已合併的本地分支', kind: 'cmd', cat: '分支與合併' },
+    { cmd: 'git branch -D ', args: '{branch-name}', desc: '強制刪除本地分支（含未合併）', kind: 'cmd', cat: '分支與合併' },
+    { cmd: 'git checkout ', args: '{branch-or-tag}', desc: '切換至指定分支或標籤', kind: 'cmd', cat: '分支與合併' },
+    { cmd: 'git checkout -b ', args: '{new-branch-name}', desc: '建立並切換至新分支', kind: 'cmd', cat: '分支與合併' },
+    { cmd: 'git switch ', args: '{branch-name}', desc: '切換至指定本地分支', kind: 'cmd', cat: '分支與合併' },
+    { cmd: 'git switch -c ', args: '{new-branch-name}', desc: '建立並切換至新分支（新版語法）', kind: 'cmd', cat: '分支與合併' },
+    { cmd: 'git merge ', args: '{branch-name}', desc: '合併指定分支至目前分支', kind: 'cmd', cat: '分支與合併' },
+    { cmd: 'git merge --abort', args: '', desc: '中止發生衝突中的合併', kind: 'cmd', cat: '分支與合併' },
+    { cmd: 'git rebase ', args: '{base-branch}', desc: '將目前分支變基至目標分支', kind: 'cmd', cat: '分支與合併' },
+    { cmd: 'git rebase --abort', args: '', desc: '中止進行中的 Rebase', kind: 'cmd', cat: '分支與合併' },
+    { cmd: 'git cherry-pick ', args: '{commit-sha}', desc: '擷取指定單筆 Commit 套用到目前分支', kind: 'cmd', cat: '分支與合併' },
+    // 遠端與同步
+    { cmd: 'git remote -v', args: '', desc: '列出所有遠端伺服器名稱與網址', kind: 'cmd', cat: '遠端與同步' },
+    { cmd: 'git fetch --prune', args: '', desc: '同步遠端並清除過期追蹤分支', kind: 'cmd', cat: '遠端與同步' },
+    { cmd: 'git pull', args: '', desc: '拉取遠端最新提交並合併', kind: 'cmd', cat: '遠端與同步' },
+    { cmd: 'git pull --rebase', args: '', desc: '以 Rebase 方式拉取遠端更新', kind: 'cmd', cat: '遠端與同步' },
+    { cmd: 'git push', args: '', desc: '推送目前分支至遠端', kind: 'cmd', cat: '遠端與同步' },
+    { cmd: 'git push -u origin ', args: '{branch-name}', desc: '推送新分支並綁定遠端追蹤', kind: 'cmd', cat: '遠端與同步' },
+    { cmd: 'git push --tags', args: '', desc: '推送所有本地標籤至遠端', kind: 'cmd', cat: '遠端與同步' },
+    { cmd: 'git push origin --delete ', args: '{remote-branch}', desc: '刪除遠端分支', kind: 'cmd', cat: '遠端與同步' },
+    // 檢視與還原
+    { cmd: 'git log --oneline -10', args: '', desc: '檢視最近 10 筆簡短紀錄', kind: 'cmd', cat: '檢視與還原' },
+    { cmd: 'git log --oneline --graph -20', args: '', desc: '文字圖形檢視分支紀錄', kind: 'cmd', cat: '檢視與還原' },
+    { cmd: 'git log --stat -5', args: '', desc: '檢視最近 5 筆提交的檔案增減統計', kind: 'cmd', cat: '檢視與還原' },
+    { cmd: 'git show ', args: '{commit-sha}', desc: '檢視指定 Commit 的詳細差異', kind: 'cmd', cat: '檢視與還原' },
+    { cmd: 'git diff', args: '', desc: '檢視未暫存的文字差異', kind: 'cmd', cat: '檢視與還原' },
+    { cmd: 'git diff --staged', args: '', desc: '檢視已暫存的文字差異', kind: 'cmd', cat: '檢視與還原' },
+    { cmd: 'git restore ', args: '{file-path}', desc: '還原工作區檔案變更', kind: 'cmd', cat: '檢視與還原' },
+    { cmd: 'git restore --staged ', args: '{file-path}', desc: '將檔案移出暫存區（保留修改）', kind: 'cmd', cat: '檢視與還原' },
+    { cmd: 'git reset --soft ', args: '{HEAD~1}', desc: '退回指定提交但保留變更在暫存區', kind: 'cmd', cat: '檢視與還原' },
+    { cmd: 'git revert ', args: '{commit-sha}', desc: '建立新 Commit 安全反轉指定提交', kind: 'cmd', cat: '檢視與還原' },
+    { cmd: 'git reflog -15', args: '', desc: '檢視 HEAD 操作歷程（救援誤刪用）', kind: 'cmd', cat: '檢視與還原' },
+    // 暫存與標籤
+    { cmd: 'git stash push -u -m ""', args: '{stash-message}', desc: '暫存變更（含未追蹤檔）', kind: 'cmd', cat: '暫存與標籤' },
+    { cmd: 'git stash list', args: '', desc: '列出所有 Stash 暫存', kind: 'cmd', cat: '暫存與標籤' },
+    { cmd: 'git stash pop', args: '', desc: '套用並移除最新 Stash', kind: 'cmd', cat: '暫存與標籤' },
+    { cmd: 'git stash drop ', args: '{stash@{0}}', desc: '刪除指定 Stash 項目', kind: 'cmd', cat: '暫存與標籤' },
+    { cmd: 'git tag -l', args: '', desc: '列出所有本機標籤', kind: 'cmd', cat: '暫存與標籤' },
+    { cmd: 'git tag -a ', args: '{tag-name} -m "{note}"', desc: '建立附註標籤（Annotated Tag）', kind: 'cmd', cat: '暫存與標籤' },
+    { cmd: 'git tag -d ', args: '{tag-name}', desc: '刪除指定本機標籤', kind: 'cmd', cat: '暫存與標籤' },
+    // GitHub CLI
+    { cmd: 'gh auth status', args: '', desc: '檢查 GitHub CLI 登入狀態', kind: 'cmd', cat: 'GitHub CLI' },
+    { cmd: 'gh pr list', args: '', desc: '列出目前開啟中的 Pull Request', kind: 'cmd', cat: 'GitHub CLI' },
+    { cmd: 'gh pr view ', args: '{pr-number}', desc: '檢視指定編號的 PR 詳情', kind: 'cmd', cat: 'GitHub CLI' },
+    { cmd: 'gh pr checkout ', args: '{pr-number}', desc: '切換本地工作區至指定 PR 分支', kind: 'cmd', cat: 'GitHub CLI' },
+    { cmd: 'gh run list', args: '', desc: '列出最近 Actions Workflow 執行', kind: 'cmd', cat: 'GitHub CLI' },
+    { cmd: 'gh run view ', args: '{run-id}', desc: '檢視指定 Workflow 執行結果', kind: 'cmd', cat: 'GitHub CLI' },
+    { cmd: 'gh release list', args: '', desc: '列出 GitHub Releases', kind: 'cmd', cat: 'GitHub CLI' },
+    { cmd: 'gh secret list', args: '', desc: '列出 Repository Secrets', kind: 'cmd', cat: 'GitHub CLI' },
+    // 內建指令
+    { cmd: 'cheatsheet', args: '', desc: '開啟 Git / gh 指令總表與速查視窗', kind: 'builtin', cat: '內建指令' },
+    { cmd: 'cls', args: '', desc: '清除終端機輸出畫面', kind: 'builtin', cat: '內建指令' },
+    { cmd: 'clear', args: '', desc: '清除終端機輸出畫面', kind: 'builtin', cat: '內建指令' },
+    { cmd: 'help', args: '', desc: '顯示終端機支援指令與快捷鍵', kind: 'builtin', cat: '內建指令' },
   ];
+
+  function formatCmdWithArgsHtml(cmd, args) {
+    const c = String(cmd || '');
+    const a = String(args || '');
+    if (!a) return esc(c);
+    const qi = c.indexOf('""');
+    if (qi !== -1) {
+      return esc(c.slice(0, qi + 1)) + `<span class="gw-sug-arg">${esc(a)}</span>` + esc(c.slice(qi + 1));
+    }
+    return esc(c) + `<span class="gw-sug-arg">${esc(a)}</span>`;
+  }
+
+  function formatCmdPlainDisplay(cmd, args) {
+    const c = String(cmd || '');
+    const a = String(args || '');
+    if (!a) return c;
+    const qi = c.indexOf('""');
+    if (qi !== -1) return c.slice(0, qi + 1) + a + c.slice(qi + 1);
+    return c + a;
+  }
 
   const acState = { items: [], idx: 0, open: false, navigated: false, ghost: '' };
 
@@ -2687,10 +3261,10 @@
     const low = trimmedL.toLowerCase();
     const out = [];
     const seen = new Set();
-    const pushItem = (cmd, desc, kind) => {
+    const pushItem = (cmd, desc, kind, args = '') => {
       if (!cmd || seen.has(cmd)) return;
       seen.add(cmd);
-      out.push({ cmd, desc, kind });
+      out.push({ cmd, desc, kind, args });
     };
 
     const branchMatch = trimmedL.match(/^(git\s+(?:checkout|switch|merge|rebase|branch\s+-[dD])\s+)(.*)$/i);
@@ -2711,7 +3285,7 @@
       }
     }
 
-    const fileMatch = trimmedL.match(/^(git\s+(?:add|restore|diff|checkout\s+--)\s+)(.*)$/i);
+    const fileMatch = trimmedL.match(/^(git\s+(?:add|restore|restore\s+--staged|diff|checkout\s+--)\s+)(.*)$/i);
     if (fileMatch && state.data && Array.isArray(state.data.files)) {
       const prefix = fileMatch[1];
       const q = fileMatch[2].toLowerCase();
@@ -2732,17 +3306,19 @@
 
     TERM_CMD_CATALOG.forEach(item => {
       if (item.cmd.toLowerCase().startsWith(low)) {
-        pushItem(item.cmd, item.desc, item.kind);
+        pushItem(item.cmd, item.desc, item.kind, item.args || '');
       }
     });
-    if (out.length < 8) {
+    if (out.length < 10) {
       TERM_CMD_CATALOG.forEach(item => {
-        if (!item.cmd.toLowerCase().startsWith(low) && item.cmd.toLowerCase().includes(low)) {
-          pushItem(item.cmd, item.desc, item.kind);
+        const hitCmd = !item.cmd.toLowerCase().startsWith(low) && item.cmd.toLowerCase().includes(low);
+        const hitDesc = (item.desc || '').toLowerCase().includes(low) || (item.args || '').toLowerCase().includes(low);
+        if (hitCmd || hitDesc) {
+          pushItem(item.cmd, item.desc, item.kind, item.args || '');
         }
       });
     }
-    return out.slice(0, 8);
+    return out.slice(0, 10);
   }
 
   function renderTermAutocomplete() {
@@ -2765,10 +3341,17 @@
     acState.open = true;
 
     const activeItem = items[acState.idx] || items[0];
-    if (activeItem && activeItem.cmd.toLowerCase().startsWith(val.toLowerCase()) && activeItem.cmd.length > val.length) {
-      acState.ghost = activeItem.cmd;
+    if (activeItem && activeItem.cmd.toLowerCase().startsWith(val.toLowerCase())) {
       const suffix = activeItem.cmd.slice(val.length);
-      ghostEl.innerHTML = `<span class="gw-ghost-typed">${esc(val)}</span><span class="gw-ghost-hint">${esc(suffix)}</span>`;
+      acState.ghost = suffix ? activeItem.cmd : '';
+      const argHint = activeItem.args && !activeItem.cmd.includes('""')
+        ? `<span class="gw-ghost-arg">${esc(activeItem.args)}</span>`
+        : '';
+      if (suffix || argHint) {
+        ghostEl.innerHTML = `<span class="gw-ghost-typed">${esc(val)}</span><span class="gw-ghost-hint">${esc(suffix)}</span>${argHint}`;
+      } else {
+        ghostEl.innerHTML = '';
+      }
     } else {
       acState.ghost = '';
       ghostEl.innerHTML = '';
@@ -2777,7 +3360,7 @@
     const kindMap = { cmd: 'CMD', branch: 'BRANCH', file: 'FILE', hist: 'HIST', builtin: 'BUILTIN' };
     popEl.innerHTML = items.map((it, i) => `
       <div class="gw-sug-item${i === acState.idx ? ' active' : ''}" data-sug-idx="${i}" role="option">
-        <span class="gw-sug-cmd">${esc(it.cmd)}</span>
+        <span class="gw-sug-cmd">${formatCmdWithArgsHtml(it.cmd, it.args)}</span>
         <span class="gw-sug-meta">
           <span class="gw-sug-desc">${esc(it.desc)}</span>
           <span class="gw-sug-kind k-${esc(it.kind)}">${esc(kindMap[it.kind] || 'CMD')}</span>
@@ -2794,6 +3377,71 @@
         applyTermSuggestion(Number(row.dataset.sugIdx));
       };
     });
+  }
+
+  let _cheatCat = 'all';
+  function renderCheatSheet() {
+    const q = ($('gwCheatSearch') ? $('gwCheatSearch').value : '').trim().toLowerCase();
+    const cats = ['all', ...Array.from(new Set(TERM_CMD_CATALOG.map(x => x.cat).filter(Boolean)))];
+    const catsEl = $('gwCheatCats');
+    if (catsEl) {
+      catsEl.innerHTML = cats.map(c => `<button type="button" class="azu-btn small${_cheatCat === c ? ' primary' : ''}" data-cheat-cat="${esc(c)}">${c === 'all' ? '全部' : esc(c)}</button>`).join('');
+      catsEl.querySelectorAll('[data-cheat-cat]').forEach(b => {
+        b.onclick = () => { _cheatCat = b.dataset.cheatCat; renderCheatSheet(); };
+      });
+    }
+    const rows = TERM_CMD_CATALOG.filter(it => {
+      if (_cheatCat !== 'all' && it.cat !== _cheatCat) return false;
+      if (!q) return true;
+      return `${it.cmd} ${it.args || ''} ${it.desc || ''} ${it.cat || ''}`.toLowerCase().includes(q);
+    });
+    if ($('gwCheatCount')) $('gwCheatCount').textContent = `${rows.length} / ${TERM_CMD_CATALOG.length}`;
+    const tb = $('gwCheatTbody');
+    if (!tb) return;
+    if (!rows.length) {
+      tb.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:18px;">查無符合條件的指令。</td></tr>';
+      return;
+    }
+    tb.innerHTML = rows.map((it, idx) => `<tr>
+      <td class="mono" style="font-size:12px;">${formatCmdWithArgsHtml(it.cmd, it.args)}</td>
+      <td><span class="azu-pill">${esc(it.cat || '')}</span></td>
+      <td>${esc(it.desc || '')}</td>
+      <td style="text-align:right;white-space:nowrap;">
+        <button type="button" class="azu-btn small primary" data-cheat-fill="${idx}">帶入</button>
+        <button type="button" class="azu-btn small" data-cheat-copy="${idx}" title="複製指令"><span data-svg="copy"></span></button>
+      </td>
+    </tr>`).join('');
+    if (window.azuHydrateSvgs) window.azuHydrateSvgs(tb);
+    tb.querySelectorAll('[data-cheat-fill]').forEach(btn => {
+      btn.onclick = () => {
+        const it = rows[Number(btn.dataset.cheatFill)];
+        if (!it) return;
+        closeCheatSheet();
+        fillTermInput(it.cmd);
+      };
+    });
+    tb.querySelectorAll('[data-cheat-copy]').forEach(btn => {
+      btn.onclick = async () => {
+        const it = rows[Number(btn.dataset.cheatCopy)];
+        if (!it) return;
+        const ok = await window.azuCopyText(formatCmdPlainDisplay(it.cmd, it.args));
+        toast(ok ? '已複製指令範本' : '無法存取剪貼簿', !ok);
+      };
+    });
+    if (window.azuBindDomTableSort) window.azuBindDomTableSort($('gwCheatTable'));
+  }
+
+  function openCheatSheet() {
+    const bd = $('gwCheatBackdrop');
+    if (!bd) return;
+    bd.classList.add('open');
+    renderCheatSheet();
+    setTimeout(() => { try { $('gwCheatSearch').focus(); } catch (_) {} }, 30);
+  }
+
+  function closeCheatSheet() {
+    const bd = $('gwCheatBackdrop');
+    if (bd) bd.classList.remove('open');
   }
 
   function closeTermAutocomplete() {
@@ -2863,12 +3511,17 @@
       try { $('gwTermInput').focus(); } catch (_) {}
       return;
     }
+    if (/^(cheatsheet|\?)$/i.test(cmd)) {
+      openCheatSheet();
+      return;
+    }
     if (/^help$/i.test(cmd)) {
       const helpLines = [
         'Git / gh 終端機支援指令：',
         '  git <args>      執行 Git 指令（完成後自動重新掃描工作台狀態）',
         '  gh <args>       執行 GitHub CLI 指令（PR / Release / Workflow / Secrets）',
         '  cls / clear     清除終端機輸出畫面',
+        '  cheatsheet / ?  開啟 Git / gh 完整指令總表與查詢',
         '  help            顯示此說明',
         '',
         '快捷鍵：Tab 或 → 接受自動補全、↑↓ 瀏覽建議選單或歷史指令、Esc 關閉補全選單。',
@@ -4252,6 +4905,22 @@
   };
 
   window.azuInitRepoTool({ defaultRootUrl: '/api/git-wb/default-root', repoSel: 'repoSel', targetInput: 'targetDir', onScan: inspectRepo });
-  </script>
+  
+  if ($('termCheatBtn')) $('termCheatBtn').onclick = openCheatSheet;
+  if ($('gwCheatCloseBtn')) $('gwCheatCloseBtn').onclick = closeCheatSheet;
+  if ($('gwCheatBackdrop')) {
+    $('gwCheatBackdrop').addEventListener('click', (e) => {
+      if (e.target === $('gwCheatBackdrop')) closeCheatSheet();
+    });
+  }
+  if ($('gwCheatSearch')) {
+    $('gwCheatSearch').addEventListener('input', renderCheatSheet);
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('gwCheatBackdrop') && $('gwCheatBackdrop').classList.contains('open')) {
+      closeCheatSheet();
+    }
+  });
+</script>
 </body>
 </html>

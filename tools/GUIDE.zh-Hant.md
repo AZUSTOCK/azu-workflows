@@ -2,14 +2,14 @@
 
 > 語言：[English](GUIDE.md) | **繁體中文**
 
-本指南說明 **本機工具中心（Project Hub）**、**Workflow 安裝精靈**、**Discord Embed Studio**、**版本＆發版日誌工作台**、**圖片 EXIF 檢查工具**、**文字編碼與損毀檢查工具**、**圖片裁切與尺寸工具**、**WebP 批次轉檔工具** 與 **儲存庫安全與原圖檢查工具** 的操作方式。
+本指南說明 **本機工具中心（Project Hub）**、**Workflow 安裝精靈**、**Discord Embed Studio**、**版本＆發版日誌工作台**、**Git 工作台**、**圖片 EXIF 檢查工具**、**文字編碼與損毀檢查工具**、**圖片裁切與尺寸工具**、**WebP 批次轉檔工具** 與 **儲存庫安全與原圖檢查工具** 等工具的操作方式。
 
 ## 1. 啟動、自動停止、更新檢查與語系切換
 
 - **Windows（推薦入口）**：雙擊 `azu_hub.bat` 即可在單一視窗內切換全部工具；右上角「選單 ▾ → Language」可即時切換英文／繁體中文／日文（指南視窗也會自動跟著切換）。
 - **macOS / Linux**：執行 `./azu_hub.sh`（首次使用若無執行權限，先執行 `chmod +x *.sh`）；獨立啟動腳本為 `./init_workflow.sh`、`./embed_studio.sh`、`./azu_version_log.sh`。
 - **Windows 獨立啟動器**：`init_workflow.bat`、`embed_studio.bat`、`azu_version_log.bat` 可直接開啟對應工具。
-- **單一專案 Hub**：執行 `python -m tools.project_hub --root <專案目錄>` 可鎖定單一儲存庫（依專案自動掛載發版日誌／Discord Studio，並內建 EXIF、文字編碼、儲存庫安全、圖片裁切、WebP 轉檔與共用函式庫 6 個通用工具，靜態網站亦會自動掛載 Site Live Preview）。
+- **單一專案 Hub**：執行 `python -m tools.project_hub --root <專案目錄>` 可鎖定單一儲存庫（依專案自動掛載發版日誌／Discord Studio，並內建 Git 工作台、EXIF、文字編碼、儲存庫安全、圖片裁切、WebP 轉檔與共用函式庫等通用工具，靜態網站亦會自動掛載 Site Live Preview）。
 - **自動停止**：關閉瀏覽器分頁或在終端機按 `Ctrl+C` 約 2 秒後會自動結束背景伺服器；切換分頁或按 `F5` 重整不會中斷服務。
 - **檢查版本更新**：預設純離線不主動連線；點選「選單 ▾ → 檢查版本更新」（或點擊版本膠囊 →「檢查更新」）才會向 GitHub `releases/latest` 查詢。
 - **選用套件**：核心工具僅依賴 Python 3.9+ 標準函式庫；如需 WebP 批次轉檔或彩色測試報表，執行 `pip install -r requirements-optional.txt`（`Pillow`、`azucout`）。
@@ -19,7 +19,8 @@
 - **頂部工具列**：開啟工具後會出現在頂部標籤列，點擊可在多個工具間**即時切換且背景不重載**；對標籤按**右鍵**可選擇「重載目前工具」、「在新分頁開啟」、「關閉此工具」、「關閉其他工具」或「關閉全部已開啟工具」。
 - **三大主頁籤**：首頁分為 **網頁互動工具**（支援依分類膠囊篩選）、**建置與驗證指令**（執行測試／稽核並於內嵌面板查看輸出）與 **開發與協議指南**（瀏覽專案技術文件）。
 - **快速跳轉（`Ctrl+K` / `/`）**：隨時開啟全域搜尋面板，輸入關鍵字即可快速啟動工具、執行指令或開啟指南。
-- **右上角「選單 ▾」**：整合目前工具操作、深／淺色主題與調色盤、自訂工具順序與顯示、本機備份管理、**AzuWorkflows 設定（確認提示偏好管理）**、開啟本 **工具中心使用指南**、手動檢查版本更新與介面語系切換。
+- **視覺化單元測試面板與滿版工作台展開**：於「建置與驗證指令」分頁可即時串流執行單元測試，查看百分比進度條、各模組通過／略過／失敗分段長條、點擊 KPI 篩選與 Master-Detail 錯誤詳情／單項重跑；測試面板、指令輸出主控台與 GitHub Actions CI 面板皆支援「展開」進入視窗鎖定的 **滿版工作台檢視**（固定標頭＋左右／上下獨立捲軸，按 `Esc` 退出）。
+- **右上角「選單 ▾」**：整合目前工具操作、深／淺色主題與調色盤、自訂工具順序與顯示、**本機備份管理（預覽與一鍵還原 `vls_discard`／`git_discard` 快照，以及清理 30 天前舊備份）**、**AzuWorkflows 設定（確認提示偏好管理）**、開啟本 **工具中心使用指南**、手動檢查版本更新與介面語系切換。
 - **各工具專屬說明書**：進入個別工具後，點工具頁內的「使用說明書」會開啟該工具專屬的獨立說明；本份全域指南隨時可從 Hub 右上角「選單 ▾ → 工具中心使用指南」開啟。
 
 ## 3. Hub 鍵盤快捷鍵
@@ -38,7 +39,7 @@
 - 選擇本機專案資料夾後會自動偵測既有 `.github/workflows/*.yml`。
 - 可一鍵設定 `reusable-log-release`、`reusable-discord-release`、`reusable-pages-deploy`、`reusable-pypi-publish` 與 `reusable-python-ci`（支援 `text_inspector`、`repo_guard`、`forbid_ori` 與自訂 `forbid_patterns` 檢查閘門）。
 - 支援單一 repo 獨立設定 Discord 連結欄位、`owner_repo`、`default_branch`、`title_format`、`require_ci`，以及 **作者來源覆寫**（`author_mode`：跟隨共用預設／`actor` 推送者／`owner` 組織擁有者／`custom` 自訂／`release` 原作者）。
-- 右側提供可收合、可拖曳調整寬度的 YAML 與即時 Discord Embed 預覽，寫入前附差異比對、自動備份與還原。
+- 右側提供可收合、可拖曳調整寬度的 YAML 與即時 Discord Embed 預覽，寫入前附差異比對、自動備份與還原，並支援 **三方基準同步（3-Way Baseline Sync）**（`template_hashes` 狀態偵測、`# azu:custom-start` … `# azu:custom-end` 客製區塊保護、`# azu-workflows: ignore` 退出同步、單檔 **釘選／取消釘選** 與 **以目前檔案作為基準**）。
 
 ### Discord Embed Studio（`embed_studio.bat` / `embed_studio.sh`）
 - 視覺化編輯共用的 `scripts/discord_embed_config.json`（狀態標籤配色、版面文字、提及規則）。
@@ -51,6 +52,12 @@
 - 勾選 `hidden: true`（或 `no_track: true`）時會顯示提醒橫幅，明確標示正式發版時將略過 GitHub Release 與 Discord 推播。
 - 完整支援三段與四段版號（如 `U1.0.1` → `U1.0.1.1`）；跨專案整合時若目標專案已使用動態橋接（`tools/common/version_bridge.py`），會自動偵測並不提示重複安裝 `_azu_base/`。
 - 內建 **執行建置（Build Action Hook）** 接口：會自動讀取目標專案 `.azuworkflows/.azu_versions.json`（向下相容 `tools/.azu_versions.json`）的 `extensions.build_actions`，或自動銜接 `.azuworkflows/hub_config.json`（向下相容 `tools/hub_config.json`） 中 `id: "build"`（或標記 `vls_expose: true`）的任務與建置模式；執行結果以彈窗顯示 stdout/stderr 並自動重整版本與快照狀態。
+
+### Git 工作台（`/git-workbench`）
+- **工作區變更與快速提交**：支援清單／變更樹／檔案總管三模式檢視、AzuDiffUI 即時左右對比與單段還原、一鍵 **全部暫存並提交（`git add -A && commit`）**、**Pull（`--ff-only`）** 與 Push；整檔還原前一律自動備份至 `.azu-backups/git_discard/`。
+- **GitHub CLI（`gh`）與快速 PR 精靈**：內建 4 步驟 **快速 PR 與合併精靈**（`add . & Commit` → `Push & 建立 PR` → 即時 CI 檢查輪詢與安全合併 → 同步目標分支），並整合 PR／Actions Workflow（含失敗重跑與 Log 檢視）／Release／Secrets 管理與底部互動式 `git`／`gh` 終端機。
+- **分支、Tag、安全撤銷與規則雙向管理**：支援 Stash 暫存、雙向分支合併（衝突自動中止還原）、已合併分支清理、Canvas 分支樹與 Commit Diff、本機／遠端 Tag 同步、未推送軟撤銷（`reset --soft`）與安全 `revert`，以及 `.gitignore`／`.gitattributes`／`.release_bundle.json` 積木＋即時檔案樹雙向編輯器。
+- CLI／GUI：`python tools/git_workbench.py --root <專案目錄>`（`--check --json` 可供腳本檢查）。
 
 ### 圖片 EXIF 與版權檢查工具
 - 掃描 JPEG／PNG／WebP／SVG 的 `EXIF`、`GPS`、`XMP` 與 `XPAuthor`／`XPComment` 版權簽章，支援依路徑與檔名即時篩選，清理前自動備份並可選擇保留版權欄位。
@@ -100,9 +107,6 @@
 
 ### Windows 啟動器與 PWA 橋接工具（`/launcher-builder`）
 - 透過 Windows 內建 `csc.exe` 編譯輕量原生 `.exe` 啟動器、註冊白名單 `azu://` 協議供 PWA 喚起本機工具、建立桌面／開始功能表捷徑與執行 `Unblock-File`。
-
-### Git 工作台（`/git-workbench`）
-- 集中處理 Stash 暫存、分支切換與已合併分支清理、Tag 建立／推送／刪除、Commit 歷史與 Diff 預覽、附帶 `.azu-backups/git_discard/` 備份的檔案還原、未推送軟撤銷、安全 Revert 與 `.gitignore` 取消追蹤。
 
 ### 發版壓縮包工作台（`/release-bundle`）
 - 視覺化編輯 `.release_bundle.json`、切換完整版／精簡版變體預設、分析資料夾體積佔比、產出 ZIP 與合併版 `SHA256SUMS.txt`，並可透過 `gh` CLI 建立 GitHub Draft Release。

@@ -506,6 +506,11 @@
 <script src="/assets/vls/cm6_md_editor.min.js"></script>
 <script src="/assets/vls/studio_core.js"></script>
 <script src="/assets/vls/studio_workspace.js"></script>
-<script src="/assets/vls/studio_preflight.js"></script>
+<script src="/assets/vls/studio_preflight.js">
+  if (window.azuBindRuleBlocks) {
+    window.azuBindRuleBlocks('item-paths');
+    window.azuBindRuleBlocks('item-excludes');
+  }
+</script>
 </body>
 </html>

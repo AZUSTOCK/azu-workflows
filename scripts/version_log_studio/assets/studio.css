@@ -190,12 +190,12 @@
   .series-chev { display: inline-block; width: 6px; height: 6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .15s ease; margin-right: 2px; }
   .series-group[open] > summary .series-chev { transform: rotate(45deg); border-color: var(--accent); }
 
-  dialog.build-dialog { padding: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--panel); color: var(--text); width: min(760px, 92vw); max-height: 82vh; box-shadow: var(--shadow-modal); }
+  dialog.build-dialog { resize: both; overflow: hidden; min-width: min(360px, 92vw); min-height: 220px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--panel); color: var(--text); width: min(760px, 92vw); max-height: 82vh; box-shadow: var(--shadow-modal); }
   dialog.build-dialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(4px); }
   .build-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
   .build-dialog-body { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
   .build-dialog-cmd { font: 12px/1.4 var(--font-mono); color: var(--muted); word-break: break-all; }
-  .build-dialog-log { margin: 0; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: 12px/1.5 var(--font-mono); max-height: 52vh; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+  .build-dialog-log { resize: vertical; margin: 0; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: 12px/1.5 var(--font-mono); max-height: 52vh; overflow: auto; white-space: pre-wrap; word-break: break-word; }
   .build-dialog-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); }
   dialog.pf-dialog { width: min(1360px, calc(100vw - 24px)); height: min(88vh, 860px); max-height: min(92vh, 920px); overflow: hidden; position: relative; }
   dialog.pf-dialog[open] { display: flex; flex-direction: column; }

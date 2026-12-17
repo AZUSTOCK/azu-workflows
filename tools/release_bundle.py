@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import deque
 import fnmatch
 from functools import lru_cache
+from datetime import datetime
 import json
 import os
 import re
@@ -691,10 +692,18 @@ def preview_release_export(
 
 
 def resolve_bundle_zip_name(template: str, repo_name: str, version_tag: str = "") -> str:
-    """Resolve {repo} and {tag} placeholders in zip_name safely into a filename."""
+    """Resolve {repo}, {tag}, {date}, {date_compact}, and {year} placeholders safely."""
     safe_repo = _SAFE_TAG_RE.sub("-", str(repo_name or "release").strip()).strip(".-") or "release"
     safe_tag = _SAFE_TAG_RE.sub("-", str(version_tag or "dev").strip()).strip(".-") or "dev"
-    raw = str(template or "{repo}-{tag}.zip").replace("{repo}", safe_repo).replace("{tag}", safe_tag)
+    now = datetime.now()
+    raw = (
+        str(template or "{repo}-{tag}.zip")
+        .replace("{repo}", safe_repo)
+        .replace("{tag}", safe_tag)
+        .replace("{date}", now.strftime("%Y-%m-%d"))
+        .replace("{date_compact}", now.strftime("%Y%m%d"))
+        .replace("{year}", now.strftime("%Y"))
+    )
     name = Path(raw).name.strip()
     if not name or name in (".", ".."):
         name = f"{safe_repo}-{safe_tag}.zip"

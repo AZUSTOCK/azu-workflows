@@ -96,12 +96,49 @@
       </div>
 
       <div class="hub-tab-panel active" id="tab-panel-tools" role="tabpanel">
-        <div id="tool-cat-bar" class="tool-cat-bar" role="tablist" aria-label="工具分類篩選"></div>
+        <div class="azu-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <div id="tool-cat-bar" class="tool-cat-bar" role="tablist" aria-label="工具分類篩選" style="margin-bottom:0;flex:1 1 auto;"></div>
+          <input type="search" id="hub-tool-filter" class="azu-input" style="width:220px;max-width:100%;padding:5px 10px;font-size:12px;" placeholder="即時篩選工具名稱或關鍵字…" aria-label="即時篩選工具" />
+        </div>
         <div id="tools-grid" class="grid"><div style="grid-column:1/-1;padding:28px 16px;text-align:center;color:var(--muted);">正在載入工具清單與版本資訊<span class="loading-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></div></div>
       </div>
 
       <div class="hub-tab-panel" id="tab-panel-tasks" role="tabpanel">
         <div id="tasks-grid" class="grid"></div>
+        <details id="hub-tr-collapse" class="azu-collapse" style="margin-top:12px;">
+          <summary class="azu-collapse-head">
+            <span class="azu-row" style="gap:6px;"><span class="azu-chev" data-svg="chevronRight"></span><span class="ico-svg" data-svg="sparkle"></span><span>視覺化單元測試面板</span></span>
+            <span id="hub-tr-meta" class="azu-collapse-meta">尚未執行</span>
+          </summary>
+          <div class="azu-collapse-body">
+            <div class="hub-tr-top">
+            <div class="azu-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+              <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
+                <input type="text" id="hub-tr-keyword" class="azu-input" style="width:170px;padding:3px 8px;font-size:11.5px;" placeholder="關鍵字篩選 (-k)…" />
+                <select id="hub-tr-jobs" class="azu-btn" style="padding:3px 8px;font-size:11.5px;" title="平行 Worker 數">
+                  <option value="0">平行：自動</option>
+                  <option value="1">單行程 (-j 1)</option>
+                  <option value="2">2 Workers</option>
+                  <option value="4">4 Workers</option>
+                  <option value="8">8 Workers</option>
+                </select>
+                <button type="button" id="hub-tr-expand-btn" class="azu-btn small" style="display:none;" title="展開或收合完整測試清單與細項">展開全部</button>
+              </div>
+              <div class="azu-row" style="gap:6px;">
+                <button type="button" id="hub-tr-lf-btn" class="azu-btn small">僅重跑失敗 (--lf)</button>
+                <button type="button" id="hub-tr-run-btn" class="azu-btn small primary"><span class="ico-svg" data-svg="refresh"></span><span>執行視覺化測試</span></button>
+              </div>
+            </div>
+            <div id="hub-tr-summary" class="azu-stats is-compact" style="display:none;margin-bottom:4px;"></div>
+            </div>
+            <div id="hub-tr-status" style="font-size:12px;color:var(--muted);">點擊「執行視覺化測試」即可查看各模組耗時長條圖與分類通過率。</div>
+            <div id="hub-tr-split" class="hub-tr-split" style="display:none;">
+              <div id="hub-tr-bars" class="hub-tr-mod-list"></div>
+              <div id="hub-tr-splitter" class="hub-tr-splitter" role="separator" aria-orientation="vertical" title="拖曳調整左右欄寬度（雙擊重設）" style="display:none;"></div>
+              <div id="hub-tr-detail" class="hub-tr-detail" style="display:none;"></div>
+            </div>
+          </div>
+        </details>
         <div id="console-card" class="console-card">
           <div class="console-head">
             <strong id="console-title">指令輸出</strong>
@@ -133,37 +170,61 @@
         <div id="guides-grid" class="grid"></div>
       </div>
     <div class="hub-tab-panel" id="tab-panel-health" role="tabpanel">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-        <div style="font-size:12.5px;color:var(--muted);">一次檢視所有追蹤專案的 Git 分支、未提交變更、遠端同步與版號一致狀態。</div>
-        <div style="display:flex;gap:6px;">
-          <button type="button" class="azu-btn" id="btn-refresh-health"><span class="ico-svg" data-svg="refresh"></span><span>重新掃描專案</span></button>
-          <button type="button" class="azu-btn primary" id="btn-refresh-hub-ci"><span class="ico-svg" data-svg="github"></span><span>查詢目前專案 CI</span></button>
+      <details id="hub-rd-collapse" class="azu-collapse" style="margin-bottom:10px;">
+        <summary class="azu-collapse-head">
+          <span class="azu-row" style="gap:6px;"><span class="azu-chev" data-svg="chevronRight"></span><span class="ico-svg" data-svg="check"></span><span>一鍵發布前總檢儀表板</span><span id="hub-rd-pill" class="pill" style="display:none;font-size:11px;"></span></span>
+          <span id="hub-rd-meta" class="azu-collapse-meta">尚未執行</span>
+        </summary>
+        <div class="azu-collapse-body">
+          <div class="azu-row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+            <div id="hub-rd-summary" style="font-size:12px;color:var(--muted);">平行執行 Git 狀態、Repo Guard、文字編碼、SVG 稽核、i18n 覆蓋率與依賴檢查，紅燈項目可直接跳轉修正。</div>
+            <div class="azu-row" style="gap:10px;flex-wrap:wrap;">
+              <label class="azu-chk-row"><input type="checkbox" id="hub-rd-tests" /><span>含單元測試</span></label>
+              <label class="azu-chk-row"><input type="checkbox" id="hub-rd-links" /><span>含外部連結</span></label>
+              <button type="button" class="azu-btn small primary" id="btn-run-readiness"><span class="ico-svg" data-svg="refresh"></span><span>一鍵執行總檢</span></button>
+            </div>
+          </div>
+          <div id="hub-rd-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;"></div>
+        </div>
+      </details>
+
+      <div class="azu-row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+        <div style="font-size:12.5px;color:var(--muted);">一次檢視所有追蹤專案的 Git 分支、未提交變更、Workflow 同步、版號一致與備份空間狀態。</div>
+        <div class="azu-row" style="gap:6px;">
+          <button type="button" class="azu-btn small" id="btn-refresh-health"><span class="ico-svg" data-svg="refresh"></span><span>重新掃描專案</span></button>
+          <button type="button" class="azu-btn small primary" id="btn-refresh-hub-ci"><span class="ico-svg" data-svg="github"></span><span>查詢目前專案 CI</span></button>
         </div>
       </div>
-      <div style="overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--panel);">
-        <table class="azu-table" style="width:100%;border-collapse:collapse;font-size:12px;">
+      <div id="hub-health-kpi" class="azu-stats is-compact" style="display:none;margin-bottom:8px;"></div>
+      <div class="azu-table-wrap">
+        <table id="hub-health-table" class="azu-table">
           <thead>
             <tr>
-              <th style="text-align:left;padding:8px 10px;">專案</th>
-              <th style="text-align:left;padding:8px 10px;">分支</th>
-              <th style="text-align:left;padding:8px 10px;">工作區</th>
-              <th style="text-align:left;padding:8px 10px;">遠端同步</th>
-              <th style="text-align:left;padding:8px 10px;">版號同步</th>
-              <th style="text-align:right;padding:8px 10px;">操作</th>
+              <th>專案</th>
+              <th>分支／同步</th>
+              <th>工作區</th>
+              <th>Workflow</th>
+              <th>版號同步</th>
+              <th style="text-align:right;">備份空間</th>
+              <th style="text-align:right;">操作</th>
             </tr>
           </thead>
           <tbody id="hub-health-tbody">
-            <tr><td colspan="6" style="padding:14px;color:var(--muted);text-align:center;">切換至此分頁或點擊「重新掃描專案」以載入狀態。</td></tr>
+            <tr><td colspan="7" style="padding:14px;color:var(--muted);text-align:center;">切換至此分頁或點擊「重新掃描專案」以載入狀態。</td></tr>
           </tbody>
         </table>
       </div>
-      <div style="margin-top:14px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--panel);padding:12px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-          <strong style="font-size:13px;"><span class="ico-svg" data-svg="github"></span> GitHub Actions 最近執行紀錄 <span id="hub-ci-repo-label" style="color:var(--muted);font-weight:400;"></span></strong>
+
+      <details id="hub-ci-collapse" class="azu-collapse" style="margin-top:10px;">
+        <summary class="azu-collapse-head">
+          <span class="azu-row" style="gap:6px;"><span class="azu-chev" data-svg="chevronRight"></span><span class="ico-svg" data-svg="github"></span><span>GitHub Actions 最近執行紀錄</span><span id="hub-ci-repo-label" class="azu-collapse-meta"></span></span>
+          <button type="button" id="hub-ci-expand-btn" class="azu-btn xs" title="展開滿版工作台檢視">展開</button>
+        </summary>
+        <div class="azu-collapse-body">
+          <div id="hub-ci-runs-list" style="font-size:12px;color:var(--muted);">點擊「查詢目前專案 CI」或上方任一專案的「查 CI」按鈕載入最新 5 筆 Workflow Run。</div>
+          <pre id="hub-ci-log-pre" class="console-pre" style="display:none;margin-top:8px;border:1px solid var(--border);border-radius:8px;height:200px;max-height:65vh;resize:vertical;"></pre>
         </div>
-        <div id="hub-ci-runs-list" style="font-size:12px;color:var(--muted);">點擊「查詢目前專案 CI」或上方任一專案的「查 CI」按鈕載入最新 5 筆 Workflow Run。</div>
-        <pre id="hub-ci-log-pre" class="console-pre" style="display:none;margin-top:8px;border:1px solid var(--border);border-radius:8px;max-height:240px;"></pre>
-      </div>
+      </details>
     </div>
     </div>
   </main>
@@ -297,42 +358,67 @@
 
 
 
-  <div id="backup-modal" style="display:none;position:fixed;inset:0;z-index:var(--z-modal);background:var(--overlay-bg);backdrop-filter:blur(5px);align-items:center;justify-content:center;padding:18px;">
-    <div style="width:min(760px,96vw);max-height:84vh;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border);background:var(--panel-2);">
-        <strong style="font-size:14.5px;display:inline-flex;align-items:center;gap:7px;"><span class="ico-svg" data-svg="trash"></span><span>本機備份管理與移除</span></strong>
-        <button type="button" id="bk-close-btn" class="azu-btn">關閉</button>
+  <div id="backup-modal" class="azu-modal-backdrop" role="dialog" aria-modal="true" aria-label="本機備份與空間清理中心" style="display:none;">
+    <div class="azu-modal" style="width:min(820px,95vw);height:min(640px,86vh);min-width:460px;min-height:360px;max-width:96vw;max-height:92vh;resize:both;overflow:hidden;display:flex;flex-direction:column;">
+      <div class="azu-modal-head">
+        <h3 style="margin:0;display:inline-flex;align-items:center;gap:7px;font-size:14.5px;"><span class="ico-svg" data-svg="trash"></span><span>本機備份與空間清理中心</span></h3>
+        <div class="azu-row" style="gap:8px;">
+          <div class="azu-seg" role="tablist">
+            <button type="button" id="bk-tab-backups" class="azu-seg-btn active" role="tab">本機備份管理</button>
+            <button type="button" id="bk-tab-storage" class="azu-seg-btn" role="tab">暫存與空間清理</button>
+          </div>
+          <button type="button" id="bk-close-btn" class="azu-btn small">關閉</button>
+        </div>
       </div>
-      <div id="bk-warn-banner" style="margin:12px 16px 0;padding:9px 12px;border-radius:8px;background:var(--warn-soft);border:1px solid var(--warn-border);color:var(--warn);font-size:12px;font-weight:600;">
-        提示：在 Windows 上預設會移至資源回收筒（可從回收筒還原）；取消勾選則會永久刪除且無法復原。
+      <div id="bk-repo-bar" class="azu-row" style="display:none;padding:8px 16px 0;gap:8px;">
+        <label for="bk-repo-select" style="font-size:12px;color:var(--muted);white-space:nowrap;">檢視專案：</label>
+        <select id="bk-repo-select" class="azu-input" style="flex:1;min-width:200px;max-width:480px;"></select>
       </div>
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 16px;">
-        <span style="display:inline-flex;align-items:center;gap:12px;flex-wrap:wrap;">
-          <span id="bk-summary" style="font-size:12px;color:var(--muted);">正在讀取備份清單…</span>
-          <label id="bk-trash-wrap" style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-soft);cursor:pointer;">
-            <input type="checkbox" id="bk-trash-cb" checked />
-            <span>移至資源回收筒（Windows）</span>
-          </label>
-        </span>
-        <span style="display:inline-flex;gap:6px;">
-          <button type="button" id="bk-refresh-btn" class="azu-btn">重新整理</button>
-          <button type="button" id="bk-del-sel-btn" class="azu-btn danger" disabled>移除已勾選</button>
-          <button type="button" id="bk-prune-btn" class="azu-btn" disabled>清理 30 天前舊備份</button>
-          <button type="button" id="bk-del-all-btn" class="azu-btn danger" disabled>全部清空</button>
-        </span>
+      <div id="bk-pane-backups" style="display:flex;flex-direction:column;flex:1 1 auto;min-height:0;padding:10px 16px 14px;gap:8px;">
+        <div id="bk-warn-banner" class="azu-warn-banner" style="margin:0;">
+          提示：在 Windows 上預設會移至資源回收筒（可從回收筒還原）；取消勾選則會永久刪除且無法復原。
+        </div>
+        <div class="azu-row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
+          <span class="azu-row" style="gap:12px;flex-wrap:wrap;">
+            <span id="bk-summary" style="font-size:12px;color:var(--muted);">正在讀取備份清單…</span>
+            <label id="bk-trash-wrap" class="azu-chk-row">
+              <input type="checkbox" id="bk-trash-cb" checked />
+              <span>移至資源回收筒（Windows）</span>
+            </label>
+          </span>
+          <span class="azu-row" style="gap:6px;">
+            <button type="button" id="bk-refresh-btn" class="azu-btn small">重新整理</button>
+            <button type="button" id="bk-del-sel-btn" class="azu-btn small danger" disabled>移除已勾選</button>
+            <button type="button" id="bk-prune-btn" class="azu-btn small" disabled>清理 30 天前舊備份</button>
+            <button type="button" id="bk-del-all-btn" class="azu-btn small danger" disabled>全部清空</button>
+          </span>
+        </div>
+        <div class="azu-table-wrap" style="flex:1 1 auto;min-height:0;max-height:none;">
+          <table id="bk-table" class="azu-table ver-table">
+            <thead>
+              <tr>
+                <th style="width:32px;text-align:center;"><input type="checkbox" id="bk-chk-all" /></th>
+                <th>備份路徑</th>
+                <th style="width:88px;text-align:right;">大小</th>
+                <th style="width:142px;">建立時間</th>
+                <th style="width:74px;text-align:center;">操作</th>
+              </tr>
+            </thead>
+            <tbody id="bk-tbody"></tbody>
+          </table>
+        </div>
       </div>
-      <div style="flex:1 1 auto;min-height:0;overflow:auto;margin:0 16px 16px;border:1px solid var(--border);border-radius:8px;">
-        <table class="ver-table" style="width:100%;border-collapse:collapse;font-size:12px;">
-          <thead>
-            <tr>
-              <th style="width:32px;padding:7px 8px;"><input type="checkbox" id="bk-chk-all" /></th>
-              <th style="padding:7px 8px;text-align:left;">備份路徑</th>
-              <th style="width:88px;padding:7px 8px;text-align:right;">大小</th>
-              <th style="width:142px;padding:7px 8px;text-align:left;">建立時間</th>
-            </tr>
-          </thead>
-          <tbody id="bk-tbody"></tbody>
-        </table>
+      <div id="bk-pane-storage" style="display:none;flex-direction:column;flex:1 1 auto;min-height:0;padding:10px 16px 14px;gap:10px;overflow:auto;">
+        <div class="azu-row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
+          <span id="st-summary" style="font-size:12px;color:var(--muted);">正在掃描暫存與快取空間…</span>
+          <span class="azu-row" style="gap:6px;">
+            <button type="button" id="st-refresh-btn" class="azu-btn small">重新掃描</button>
+            <button type="button" id="st-dryrun-btn" class="azu-btn small">模擬預覽</button>
+            <button type="button" id="st-clean-btn" class="azu-btn small danger" disabled>清理已勾選快取</button>
+          </span>
+        </div>
+        <div id="st-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+        <pre id="st-log" class="console-pre" style="display:none;height:140px;max-height:50vh;resize:vertical;margin:0;font-size:11.5px;border:1px solid var(--border);border-radius:8px;"></pre>
       </div>
     </div>
   </div>

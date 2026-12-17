@@ -30,13 +30,13 @@ const I18N = {
     btn_load: "載入",
     btn_sync_one: "同步",
     btn_remove: "移除",
-    toast_synced_one: "已同步最新 Workflow：",
+    toast_synced_one: "已合併同步最新 Workflow：",
     toast_synced_all: "已完成全部同步（成功 {ok} / {total}）",
     toast_loaded: "已載入專案設定：",
     btn_embed_studio: "Embed 樣式編輯器",
     dc_preview_title: "Discord Embed 即時預覽",
     btn_edit_style: "編輯樣式 →",
-    sync_done_detail: "已同步 {name}（更新：{files}）",
+    sync_done_detail: "已合併同步 {name}（更新：{files}）",
     sync_all_detail: "全部同步完成：成功 {ok} / {total} 個專案（{names}）",
     state_ok: "已最新",
     state_missing: "找不到資料夾",
@@ -254,13 +254,13 @@ const I18N = {
     btn_load: "Load",
     btn_sync_one: "Sync",
     btn_remove: "Remove",
-    toast_synced_one: "Synced latest workflows: ",
+    toast_synced_one: "Merge-synced workflows: ",
     toast_synced_all: "Sync All finished ({ok} / {total} succeeded)",
     toast_loaded: "Loaded saved config: ",
     btn_embed_studio: "Embed Studio",
     dc_preview_title: "Live Discord Embed Preview",
     btn_edit_style: "Edit Styles →",
-    sync_done_detail: "Synced {name} (updated: {files})",
+    sync_done_detail: "Merge-synced {name} (updated: {files})",
     sync_all_detail: "Sync All complete: {ok} / {total} repos ({names})",
     state_ok: "Up to date",
     state_missing: "Folder missing",
@@ -478,13 +478,13 @@ const I18N = {
     btn_load: "読込",
     btn_sync_one: "同期",
     btn_remove: "削除",
-    toast_synced_one: "最新ワークフローを同期しました：",
+    toast_synced_one: "ワークフローをマージ同期しました：",
     toast_synced_all: "一括同期完了（成功 {ok} / {total}）",
     toast_loaded: "保存済み設定を読み込みました：",
     btn_embed_studio: "Embed スタジオ",
     dc_preview_title: "Discord Embed リアルタイムプレビュー",
     btn_edit_style: "スタイル編集 →",
-    sync_done_detail: "{name} を同期しました（更新：{files}）",
+    sync_done_detail: "{name} をマージ同期しました（更新：{files}）",
     sync_all_detail: "一括同期完了：{ok} / {total} 件（{names}）",
     state_ok: "最新",
     state_missing: "フォルダなし",
@@ -714,6 +714,9 @@ window.azuRegisterPageMessages([
   ["確認套用同步", "Apply sync", "同期を適用"],
   ["正在同步 專案", "Syncing project", "プロジェクトを同期中"],
   ["正在同步 {0}", "Syncing {0}", "{0} を同期中"],
+  ["合併同步：保留目標專案磁碟既有設定並套用最新範本，同時更新追蹤紀錄", "Merge sync: preserve existing disk options, apply latest templates, and update saved record", "マージ同期：ディスク上の既存設定を保持したまま最新テンプレートを適用し記録を更新"],
+  ["目前已是最新，仍可強制重新合併同步並更新追蹤紀錄", "Already up to date; click to re-merge and update saved record", "最新ですが再マージして追跡記録を更新できます"],
+  ["有 {0} 個已追蹤專案與最新範本有差異，點擊「同步」將自動保留專案既有設定並合併套用最新範本。", "{0} tracked repo(s) differ from latest templates; click 'Sync' to merge existing repo options with the latest templates.", "{0} 件の追跡リポジトリに差分があります。「同期」をクリックすると既存設定を保持したまま最新テンプレートをマージ適用します。"],
   ["已匯出設定備份檔", "Settings backup exported", "設定のバックアップをエクスポートしました"],
   ["匯入失敗", "Import failed", "インポートに失敗しました"],
   ["已還原設定（{0} 個專案設定）", "Restored settings for {0} project(s)", "{0} 件のプロジェクト設定を復元しました"],
@@ -1108,10 +1111,8 @@ function updateReleaseBundlePill() {
   else if (_detectedBundleSource) badges.push(["info", "內建打包腳本"]);
   const st = getDispatchLinkState();
   if ($("dispatchExtraFields")) $("dispatchExtraFields").classList.toggle("hidden", !st.repo);
-  const linkBadge = $("dispatchLinkBadge");
   const sumPill = $("dispatchSummaryPill");
   const setDispPills = (cls, txt) => {
-    if (linkBadge) { linkBadge.className = cls ? `pill ${cls}` : "pill hidden"; linkBadge.textContent = txt; }
     if (sumPill) { sumPill.className = cls ? `pill ${cls}` : "pill hidden"; sumPill.textContent = txt; }
   };
   if (st.repos && st.repos.length) {

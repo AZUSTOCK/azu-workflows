@@ -2,14 +2,14 @@
 
 > Language: **English** | [繁體中文](GUIDE.zh-Hant.md)
 
-This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embed Studio**, **Version & Log Studio**, **EXIF Inspector**, **Text & Encoding Inspector**, **Image Crop & Resize Tool**, **WebP Batch Converter**, and **Repository Guard**.
+This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embed Studio**, **Version & Log Studio**, **Git Workbench**, **EXIF Inspector**, **Text & Encoding Inspector**, **Image Crop & Resize Tool**, **WebP Batch Converter**, and **Repository Guard**.
 
 ## 1. Launch, Auto-Stop, Updates & Language Switching
 
 - **Windows (Recommended)**: Double-click `azu_hub.bat` to open all tools in one unified top bar (`Menu` → `Language` switches between English, Traditional Chinese, and Japanese live without reload).
 - **macOS / Linux**: Run `./azu_hub.sh` (if needed, run `chmod +x *.sh` once). Direct launchers are `./init_workflow.sh`, `./embed_studio.sh`, and `./azu_version_log.sh`.
 - **Windows Direct Launchers**: `init_workflow.bat`, `embed_studio.bat`, and `azu_version_log.bat` open their respective tools directly.
-- **Single-Repo Project Hub**: Run `python -m tools.project_hub --root <repo_dir>` to launch a Hub locked to one repository (automatically mounts Version Log / Discord Studio when enabled, plus 6 built-in utility tools: EXIF Inspector, Text Inspector, Repository Guard, Image Tool, WebP Converter, and Shared Library — and auto-mounts Site Live Preview for static sites).
+- **Single-Repo Project Hub**: Run `python -m tools.project_hub --root <repo_dir>` to launch a Hub locked to one repository (automatically mounts Version Log / Discord Studio when enabled, plus built-in utility tools including Git Workbench, EXIF Inspector, Text Inspector, Repository Guard, Image Tool, WebP Converter, and Shared Library — and auto-mounts Site Live Preview for static sites).
 - **Auto-Stop**: Closing the browser tab (or pressing `Ctrl+C` in the terminal) automatically stops the local server after ~2 seconds. Switching tabs or refreshing (`F5`) keeps the server running.
 - **Check for Updates**: Offline-first by default. Open `Menu` → **Check for Updates** (or click the version pill → **Check Updates**) to query GitHub `releases/latest` on demand.
 - **Optional Dependencies**: Core tools run on Python 3.9+ stdlib only. For WebP batch conversion or colored test tables, run `pip install -r requirements-optional.txt` (`Pillow`, `azucout`).
@@ -19,7 +19,8 @@ This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embe
 - **Top Tool Bar**: Opened tools appear as tabs along the top bar and switch **instantly without reloading**. Right-click any tab to reload the tool, open it in a new browser tab, close this tool, close other tools, or close all opened tools.
 - **Three Home Tabs**: Browse **Interactive Web Tools** (with category filter pills), **Build & Verification Tasks** (with inline output panel), and **Development & Protocol Guides**.
 - **Quick Jump (`Ctrl+K` / `/`)**: Fuzzy-search across all tools, tasks, and guides from anywhere in the Hub.
-- **Top-Right Menu (`Menu ▾`)**: Access active tool actions, Light/Dark theme & palette customization, custom tool ordering/visibility, local backup management, this **Hub User Guide**, manual update checks, and language switching.
+- **Visual Unit Test Runner & Full-Workbench Expand**: In the **Build & Verification Tasks** tab, run unit tests with live NDJSON progress streaming, segmented module bars, clickable Pass/Fail/Skip KPI filters, Master-Detail inspection (skip reasons & tracebacks), and single-test/module re-runs. Click **Expand** on the Test Runner, CLI Console, or GitHub Actions CI panel to enter a viewport-locked **Full-Workbench** view with fixed headers and independent scrollbars (`Esc` to exit).
+- **Top-Right Menu (`Menu ▾`)**: Access active tool actions, Light/Dark theme & palette customization, custom tool ordering/visibility, **Local Backup Manager** (preview & restore timestamped `vls_discard` / `git_discard` snapshots, plus **Prune Backups >30d**), **AzuWorkflows Settings** (per-action confirmation preferences), this **Hub User Guide**, manual update checks, and language switching.
 - **Per-Tool Guides**: Clicking **User Guide** inside an individual tool opens that tool's dedicated guide; open this global Hub guide anytime from **Menu ▾ -> Hub user guide**.
 
 ## 3. Hub Keyboard Navigation
@@ -38,7 +39,7 @@ This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embe
 - Select any local repository folder to auto-detect existing `.github/workflows/*.yml`.
 - Configure `reusable-log-release`, `reusable-discord-release`, `reusable-pages-deploy`, `reusable-pypi-publish`, and `reusable-python-ci` (with inspection gates for `text_inspector`, `repo_guard`, `forbid_ori`, and custom `forbid_patterns`).
 - Supports per-repo Discord links (`site_url`, `banner_url`, `thumbnail_url`, `docs_url`, `changelog_url`, `mention_role_id`), `owner_repo`, `default_branch`, `title_format`, `require_ci`, and **per-repo author override** (`author_mode`: follow default / `actor` / `owner` / `custom` / `release`).
-- Includes collapsible, drag-resizable YAML + live Discord Embed preview, diff-gated saving, backups, and rollback.
+- Includes collapsible, drag-resizable YAML + live Discord Embed preview, diff-gated saving, backups, rollback, and **3-Way Baseline Sync** (`template_hashes`, `# azu:custom-start` … `# azu:custom-end` preserved blocks, `# azu-workflows: ignore` opt-out, per-file **Pin / Unpin**, and **Keep Current as Baseline**).
 
 ### Discord Embed Studio (`embed_studio.bat` / `embed_studio.sh`)
 - Edits shared `scripts/discord_embed_config.json` (status colors, layout labels, mention tags).
@@ -51,6 +52,12 @@ This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embe
 - When `hidden: true` or `no_track: true` is enabled, a warning badge confirms GitHub Release & Discord notifications will be skipped.
 - Supports 3- and 4-segment versions (`U1.0.1` → `U1.0.1.1`) and dynamic bridge auto-detection (`../azu-workflows`).
 - Built-in **Run Build** hook: automatically surfaces whitelisted build commands from `.azuworkflows/.azu_versions.json` (fallback: `tools/.azu_versions.json`, `extensions.build_actions`) or `.azuworkflows/hub_config.json` (fallback: `tools/hub_config.json`) (`id: "build"` / `vls_expose: true`), displays stdout/stderr in a modal dialog, and refreshes version/snapshot state after completion.
+
+### Git Workbench (`/git-workbench`)
+- **Working Tree & Fast Commit**: Switch between List, Changed Tree, and File Explorer views with live AzuDiffUI side-by-side diffs and per-hunk revert, one-click **Stage & Commit All (`git add -A && commit`)**, **Pull (`--ff-only`)**, and Push; full-file discards always back up to `.azu-backups/git_discard/` first.
+- **GitHub CLI (`gh`) & Quick PR Wizard**: Includes a 4-step **Quick PR & Merge Wizard** (`add . & Commit` → `Push & Create PR` → live CI polling & gated merge → sync base branch), PR / Actions (with failed-run rerun & logs) / Release / Secrets panels, and a collapsible interactive `git` / `gh` terminal.
+- **Branches, Tags, Safe Undo & Visual Rule Manager**: Manage stashes, bidirectional branch merges (auto-abort on conflict), merged-branch cleanup, Canvas branch tree & commit diffs, local/remote Tag sync, unpushed soft undo (`reset --soft`), safe `revert`, and a split-pane visual block/tree editor for `.gitignore`, `.gitattributes`, and `.release_bundle.json`.
+- CLI / GUI: `python tools/git_workbench.py --root <repo_dir>` (`--check --json` for scripted checks).
 
 ### EXIF Inspector
 - Inspect JPEG / PNG / WebP / SVG metadata (`EXIF`, `GPS`, `XMP`, `XPAuthor` / `XPComment` copyright tags) locally, filter by path/filename, and strip metadata cleanly with optional copyright preservation.
@@ -100,9 +107,6 @@ This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embe
 
 ### Windows Launcher & PWA Bridge (`/launcher-builder`)
 - Compile lightweight native `.exe` launchers via Windows `csc.exe`, register the allowlisted `azu://` protocol for PWA launching, create Desktop/Start Menu shortcuts, and run `Unblock-File`.
-
-### Git Workbench (`/git-workbench`)
-- Manage Git stashes, branches (with safe merged-branch cleanup), annotated tags (create/push/delete), commit history diffs, backup-protected file discard (`.azu-backups/git_discard/`), unpushed soft undo, safe revert, and `.gitignore` untrack.
 
 ### Release Bundle Studio (`/release-bundle`)
 - Visually configure `.release_bundle.json`, switch Full/Slim variant presets, inspect folder size breakdowns, build ZIP + merged `SHA256SUMS.txt`, and create GitHub Draft Releases via `gh` CLI.
