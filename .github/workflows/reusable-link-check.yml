@@ -114,12 +114,16 @@ jobs:
           python .azu-shared-workflows/tools/link_checker.py "${args[@]}"
 
       - name: Notify Discord on broken links
-        if: ${{ failure() && secrets.DISCORD_WEBHOOK != '' }}
+        if: failure()
         continue-on-error: true
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
           DISCORD_THREAD_ID: ${{ inputs.discord_thread_id }}
         run: |
+          if [ -z "${DISCORD_WEBHOOK}" ]; then
+            echo "DISCORD_WEBHOOK not set; skipping Discord notification."
+            exit 0
+          fi
           python .azu-shared-workflows/scripts/discord_notify_event.py --event link_check_failed --workflow "$GITHUB_WORKFLOW"
 
       - name: Clean up shared tools checkout

@@ -3774,9 +3774,17 @@
 
   function buildMdDetailHtml(label, rawText, key) {
     const txt = String(rawText || '').trim();
-    const previewHtml = txt
-      ? (typeof window.azuRenderMarkdown === 'function' ? window.azuRenderMarkdown(txt) : `<pre class="gw-detail-pre">${esc(txt)}</pre>`)
-      : '<div style="color:var(--muted);font-size:12px;">(無說明內容)</div>';
+    let previewHtml = '<div style="color:var(--muted);font-size:12px;">(無說明內容)</div>';
+    if (txt) {
+      if (typeof window.azuRenderMarkdown === 'function') {
+        const rendered = window.azuRenderMarkdown(txt);
+        previewHtml = typeof rendered === 'string'
+          ? rendered
+          : ((rendered && typeof rendered.html === 'string') ? rendered.html : `<pre class="gw-detail-pre">${esc(txt)}</pre>`);
+      } else {
+        previewHtml = `<pre class="gw-detail-pre">${esc(txt)}</pre>`;
+      }
+    }
     return [
       `<div class="gw-md-head">`,
       `  <div style="font-size:12px;font-weight:600;">${esc(label)}</div>`,

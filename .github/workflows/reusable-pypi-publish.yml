@@ -118,7 +118,6 @@ jobs:
           path: ${{ runner.temp }}/release-dists/
           if-no-files-found: error
       - name: Notify Discord on PyPI distributions ready
-        if: ${{ secrets.DISCORD_WEBHOOK != '' }}
         continue-on-error: true
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
@@ -126,5 +125,9 @@ jobs:
           PACKAGE_NAME: ${{ inputs.package_name }}
           RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name }}
         run: |
+          if [ -z "${DISCORD_WEBHOOK}" ]; then
+            echo "DISCORD_WEBHOOK not set; skipping Discord notification."
+            exit 0
+          fi
           DIST_COUNT=$(ls -1 "$RUNNER_TEMP/release-dists/" 2>/dev/null | wc -l | tr -d ' ')
           python "$GITHUB_WORKSPACE/shared-workflows/scripts/discord_notify_event.py" --event pypi_success --stage verified --workflow "$GITHUB_WORKFLOW" --package "${PACKAGE_NAME}" --version "${RELEASE_TAG}" --dist-count "${DIST_COUNT}"

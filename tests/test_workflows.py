@@ -1729,16 +1729,21 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         from tools import build_cache, init_workflow, release_bundle, tool_runtime
         from tools.workflow_generator import generate_workflows
 
-        # B1: No secrets.* in any job-level if: across all workflows + valid YAML
+        # B1: No secrets.* in any job-level or step-level if: across all workflows + valid YAML
         for yml_p in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
             txt = yml_p.read_text(encoding="utf-8")
-            self.assertIsNone(_re.search(r"(?m)^    if:.*secrets\.", txt), f"{yml_p.name} uses secrets.* in job if:")
+            self.assertIsNone(_re.search(r"(?m)^\s+if:.*secrets\.", txt), f"{yml_p.name} uses secrets.* in if:")
             if yaml is not None:
                 parsed = yaml.safe_load(txt)
                 self.assertIsInstance(parsed, dict, yml_p.name)
                 for jid, jdef in (parsed.get("jobs") or {}).items():
-                    if isinstance(jdef, dict) and "if" in jdef:
+                    if not isinstance(jdef, dict):
+                        continue
+                    if "if" in jdef:
                         self.assertNotIn("secrets.", str(jdef["if"]), f"{yml_p.name}:{jid} uses secrets.* in job if:")
+                    for sidx, step in enumerate(jdef.get("steps") or []):
+                        if isinstance(step, dict) and "if" in step:
+                            self.assertNotIn("secrets.", str(step["if"]), f"{yml_p.name}:{jid}:step[{sidx}] uses secrets.* in step if:")
 
         # B2: Self-hosted release.yml defines inputs.reupload_assets when referenced
         sh_gen = generate_workflows({
