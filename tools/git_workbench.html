@@ -53,6 +53,27 @@
     .gw-gh-card-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .gw-gh-view-bar { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
     .gw-gh-view-btn.active { background: var(--accent-soft, rgba(56,189,248,.16)); border-color: var(--accent, #38bdf8); color: var(--accent, #38bdf8); }
+    .gw-gh-runs-body { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; overflow: hidden; margin-top: 8px; }
+    .gw-gh-wf-side { display: none; }
+    .gw-gh-runs-main { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; }
+    .gw-gh-runs-main > #ghRunList { margin-top: 8px; flex: 1 1 0; min-height: 0; }
+    .gw-gh-wf-side-title { display: none; font-size: 13px; font-weight: 700; color: var(--text); margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .gw-gh-grid.single-focus [data-gh-card="runs"] .gw-gh-runs-body { flex-direction: row; gap: 12px; }
+    .gw-gh-grid.single-focus [data-gh-card="runs"] .gw-gh-wf-side { display: flex; flex-direction: column; gap: 2px; width: 240px; flex-shrink: 0; border-right: 1px solid var(--border); padding-right: 10px; overflow-y: auto; overscroll-behavior: contain; }
+    .gw-gh-grid.single-focus [data-gh-card="runs"] #ghRunWfFilter { display: none; }
+    .gw-gh-grid.single-focus [data-gh-card="runs"] .gw-gh-wf-side-title { display: inline-flex; align-items: center; gap: 6px; }
+    .gw-gh-wf-sec { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; color: var(--muted); padding: 8px 8px 4px; text-transform: uppercase; }
+    .gw-gh-wf-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; border: 0; background: transparent; color: var(--text-soft, var(--muted)); font: inherit; font-size: 12px; text-align: left; padding: 6px 8px; border-radius: 7px; cursor: pointer; transition: background .12s ease, color .12s ease; }
+    .gw-gh-wf-item:hover { background: rgba(148, 163, 184, .1); color: var(--text); }
+    .gw-gh-wf-item.active { background: var(--accent-soft, rgba(56,189,248,.14)); color: var(--text); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent, #38bdf8); }
+    .gw-gh-wf-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+    .gw-gh-wf-cnt { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; flex-shrink: 0; }
+    @media (max-width: 820px) {
+      .gw-gh-grid.single-focus [data-gh-card="runs"] .gw-gh-runs-body { flex-direction: column; }
+      .gw-gh-grid.single-focus [data-gh-card="runs"] .gw-gh-wf-side { display: none; }
+      .gw-gh-grid.single-focus [data-gh-card="runs"] #ghRunWfFilter { display: block; }
+      .gw-gh-grid.single-focus [data-gh-card="runs"] .gw-gh-wf-side-title { display: none; }
+    }
     .gw-row.clickable { cursor: pointer; transition: background .12s ease; }
     .gw-row.clickable:hover { background: rgba(148, 163, 184, .09); }
     .gw-row.clickable.active { background: rgba(56, 189, 248, .12); box-shadow: inset 2px 0 0 var(--accent, #38bdf8); }
@@ -483,8 +504,40 @@
           <div id="ghPrList" class="gw-gh-list"><div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">切換至此分頁將自動載入 PR 清單。</div></div>
         </div>
         <div class="azu-card gw-gh-card" data-gh-card="runs">
-          <div class="gw-gh-card-hd"><strong style="font-size:13px;">Actions Workflow（檢視與重跑）</strong><button type="button" class="azu-btn small" data-gh-focus="runs">展開</button></div>
-          <div id="ghRunList" class="gw-gh-list"><div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">切換至此分頁將自動載入 Workflow 紀錄。</div></div>
+          <div class="gw-gh-card-hd">
+            <strong style="font-size:13px;">Actions Workflow（檢視、觸發與管理）</strong>
+            <div class="azu-row" style="gap:6px;">
+              <button type="button" id="ghCiAutoBtn" class="azu-btn small" style="display:none;" title="有執行中 CI 時每 15 秒自動更新（點擊可暫停／恢復）"></button>
+              <button type="button" id="ghWfDispatchOpenBtn" class="azu-btn small primary" style="display:none;" title="手動觸發支援 workflow_dispatch 的 Workflow"><span data-svg="sparkle"></span><span>手動觸發</span></button>
+              <button type="button" class="azu-btn small" data-gh-focus="runs">展開</button>
+            </div>
+          </div>
+          <div class="gw-gh-runs-body">
+            <aside id="ghRunWfSidebar" class="gw-gh-wf-side" aria-label="Workflow 清單"></aside>
+            <div class="gw-gh-runs-main">
+              <div id="ghRunToolbar" class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">
+                <span id="ghRunWfHeading" class="gw-gh-wf-side-title">全部 Workflow</span>
+                <select id="ghRunWfFilter" class="azu-input" style="flex:1;min-width:140px;padding:4px 6px;font-size:11.5px;" aria-label="篩選 Workflow"><option value="">全部 Workflow</option></select>
+                <select id="ghRunStFilter" class="azu-input" style="width:auto;min-width:92px;padding:4px 6px;font-size:11.5px;" aria-label="篩選執行狀態">
+                  <option value="all">全部狀態</option>
+                  <option value="running">執行中</option>
+                  <option value="failed">失敗</option>
+                  <option value="success">成功</option>
+                </select>
+                <button type="button" id="ghWfToggleBtn" class="azu-btn small" style="display:none;" title="切換此 Workflow 的啟用或停用狀態">停用</button>
+              </div>
+              <div id="ghWfDispatchBox" style="display:none;margin-top:8px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--panel-2);">
+                <div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">
+                  <select id="ghWfDispSel" class="azu-input" style="flex:1;min-width:150px;padding:4px 6px;font-size:11.5px;" aria-label="選擇要觸發的 Workflow"></select>
+                  <select id="ghWfDispRef" class="azu-input mono" style="width:auto;min-width:96px;max-width:150px;padding:4px 6px;font-size:11.5px;" aria-label="目標分支"></select>
+                  <button type="button" id="ghWfDispRunBtn" class="azu-btn small primary"><span data-svg="sparkle"></span><span>執行 Workflow</span></button>
+                  <button type="button" id="ghWfDispCloseBtn" class="azu-btn small">收合</button>
+                </div>
+                <div id="ghWfDispInputs" style="display:flex;flex-direction:column;gap:6px;"></div>
+              </div>
+              <div id="ghRunList" class="gw-gh-list"><div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">切換至此分頁將自動載入 Workflow 紀錄。</div></div>
+            </div>
+          </div>
         </div>
         <div class="azu-card gw-gh-card" data-gh-card="rel">
           <div class="gw-gh-card-hd"><strong style="font-size:13px;">Release 草稿發佈</strong><button type="button" class="azu-btn small" data-gh-focus="rel">展開</button></div>
@@ -806,6 +859,7 @@
     } else if (tab === 'rules') {
       if (typeof loadRuleTree === 'function' && (!state.ruleTreeData || state.ruleTreeDirty)) loadRuleTree();
     }
+    if (typeof ghCiAutoPoll !== 'undefined') ghCiAutoPoll.sync();
   }
 
   function renderDiffViewer(container, resp, emptyMsg, extraOpts) {
@@ -2042,11 +2096,23 @@
     } catch (err) { toast(err.message || 'Revert 失敗', true); }
   };
 
-  async function loadGithubOverview() {
+  let _ghOverviewInFlight = false;
+  let _ghOverviewQueued = false;
+  async function loadGithubOverview(opts) {
+    const silent = Boolean(opts && opts.silent);
+    if (_ghOverviewInFlight) {
+      if (!silent) _ghOverviewQueued = true;
+      return;
+    }
+    _ghOverviewInFlight = true;
+    const prevRunScroll = $('ghRunList') ? $('ghRunList').scrollTop : 0;
+    const prevSideScroll = $('ghRunWfSidebar') ? $('ghRunWfSidebar').scrollTop : 0;
     if (state.ghDetailCache) state.ghDetailCache.clear();
     state.ghLoaded = true;
-    $('ghAuthBadge').textContent = '載入中…';
-    $('ghAuthBadge').className = 'azu-pill';
+    if (!silent) {
+      $('ghAuthBadge').textContent = '載入中…';
+      $('ghAuthBadge').className = 'azu-pill';
+    }
     try {
       const r = await api('/api/git-wb/gh-overview', { target_dir: $('targetDir').value.trim() });
       if (!r.gh_available) {
@@ -2057,6 +2123,8 @@
         $('ghSwitchAccBtn').style.display = 'none';
         $('ghLogoutBtn').style.display = 'none';
         state.ghStatus = { installed: false, auth: false };
+        state.ghData = null;
+        resetGhActionsUi();
         toast('尚未安裝 GitHub CLI（gh），請點上方高亮的「安裝與登入引導」完成安裝與登入。', true);
         const tip = '<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">請先安裝 GitHub CLI（gh）並執行 gh auth login（可點上方「安裝與登入引導」一鍵操作）。</div>';
         $('ghPrList').innerHTML = tip;
@@ -2073,6 +2141,8 @@
         $('ghSwitchAccBtn').style.display = 'none';
         $('ghLogoutBtn').style.display = 'none';
         state.ghStatus = { installed: true, auth: false };
+        state.ghData = null;
+        resetGhActionsUi();
         toast('尚未登入 GitHub CLI，請點上方高亮的「安裝與登入引導」開啟瀏覽器授權登入。', true);
         const tip = '<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">尚未授權登入，可點上方「安裝與登入引導」直接開啟網頁登入視窗。</div>';
         $('ghPrList').innerHTML = tip;
@@ -2083,6 +2153,7 @@
       }
       $('ghSetupGuideBtn').classList.remove('gw-btn-guide-alert');
       state.ghStatus = { installed: true, auth: true, user: r.active_user || '' };
+      state.ghData = r;
       $('ghAuthBadge').textContent = ['已登入', r.active_user || 'GitHub'].join(' · ');
       $('ghAuthBadge').className = 'azu-pill ok';
       $('ghLogoutBtn').style.display = '';
@@ -2158,36 +2229,41 @@
         };
       });
 
-      const runs = r.runs || [];
-      $('ghRunList').innerHTML = runs.length ? runs.map(run => {
-        const st = String(run.status || '').toLowerCase();
-        const conc = String(run.conclusion || '').toLowerCase();
-        const cls = conc === 'success' ? 'ok' : (conc === 'failure' || conc === 'timed_out' || conc === 'cancelled' ? 'warn' : '');
-        const isDone = st === 'completed' || Boolean(conc);
-        const showFailedBtn = isDone && conc && conc !== 'success';
-        const actionsHtml = !isDone
-          ? `<span class="azu-pill warn" style="font-size:10.5px;">執行中…</span>`
-          : (showFailedBtn
-            ? `<button type="button" class="azu-btn small" data-gh-rerun="${esc(run.databaseId)}" data-failed-only="1">重跑失敗</button><button type="button" class="azu-btn small" data-gh-rerun="${esc(run.databaseId)}" data-failed-only="0">全部重跑</button>`
-            : `<button type="button" class="azu-btn small" data-gh-rerun="${esc(run.databaseId)}" data-failed-only="0">全部重跑</button>`);
-        return `<div class="gw-row clickable" data-gh-detail-kind="run" data-gh-detail-ref="${esc(run.databaseId)}" data-gh-detail-title="${esc(run.displayTitle || run.name)}" data-gh-detail-url="${esc(run.url || '')}">
-          <div style="min-width:0;flex:1;">
-            <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(run.displayTitle || run.name)}</div>
-            <div class="mono" style="font-size:11px;color:var(--muted);"><span class="azu-pill ${cls}" style="font-size:10px;">${esc(run.conclusion || run.status || '')}</span> ${esc(run.name || '')} · ${esc(run.headBranch || '')}</div>
-          </div>
-          <div class="azu-row" style="gap:4px;">${actionsHtml}</div>
-        </div>`;
-      }).join('') : '<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">尚無 Actions 執行紀錄。</div>';
-      $('ghRunList').querySelectorAll('[data-gh-rerun]').forEach(btn => {
-        btn.onclick = async (e) => {
-          e.stopPropagation();
-          try {
-            await api('/api/git-wb/gh-rerun', { target_dir: $('targetDir').value.trim(), run_id: btn.dataset.ghRerun, failed_only: btn.dataset.failedOnly === '1' });
-            toast('已觸發 Workflow 重跑');
-            await loadGithubOverview();
-          } catch (err) { toast(err.message || '觸發重跑失敗', true); }
-        };
-      });
+      const wfs = r.workflows || [];
+      const wfFilter = $('ghRunWfFilter');
+      if (wfFilter) {
+        const prevWf = wfFilter.value;
+        wfFilter.innerHTML = '<option value="">全部 Workflow</option>' + wfs.map(wf => {
+          const disabledTag = (wf.state && wf.state !== 'active') ? ' [已停用]' : '';
+          return `<option value="${esc(_ghWfKey(wf))}" data-wf-name="${esc(wf.name || '')}">${esc((wf.name || wf.file || '') + disabledTag)}</option>`;
+        }).join('');
+        if (prevWf && Array.from(wfFilter.options).some(o => o.value === prevWf)) wfFilter.value = prevWf;
+      }
+      const dispatchable = wfs.filter(wf => wf.has_dispatch);
+      const dispOpenBtn = $('ghWfDispatchOpenBtn');
+      if (dispOpenBtn) dispOpenBtn.style.display = dispatchable.length ? '' : 'none';
+      if (!dispatchable.length && $('ghWfDispatchBox')) $('ghWfDispatchBox').style.display = 'none';
+      const dispSel = $('ghWfDispSel');
+      if (dispSel) {
+        const prevD = dispSel.value;
+        dispSel.innerHTML = dispatchable.map(wf => `<option value="${esc(_ghWfKey(wf))}">${esc(wf.name || wf.file || '')}</option>`).join('');
+        if (prevD && Array.from(dispSel.options).some(o => o.value === prevD)) dispSel.value = prevD;
+      }
+      const dispRef = $('ghWfDispRef');
+      if (dispRef) {
+        const curBr = (state.data && state.data.branch && state.data.branch !== '-') ? state.data.branch : '';
+        const brs = ((state.data && state.data.branches) || []).map(b => b.name).filter(Boolean);
+        if (curBr && !brs.includes(curBr)) brs.unshift(curBr);
+        if (!brs.length) brs.push('main');
+        const prevRef = dispRef.value;
+        dispRef.innerHTML = brs.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+        if (prevRef && brs.includes(prevRef)) dispRef.value = prevRef;
+        else if (curBr) dispRef.value = curBr;
+      }
+      renderGhWfSidebar();
+      renderGhWfDispatchInputs();
+      syncGhWfToggleBtn();
+      renderGhRuns();
 
       const rels = r.releases || [];
       $('ghRelList').innerHTML = rels.length ? rels.map(rel => `
@@ -2238,19 +2314,335 @@
         };
       });
 
-      ['ghPrList', 'ghRunList', 'ghRelList', 'ghSecList'].forEach(lid => {
+      ['ghPrList', 'ghRelList', 'ghSecList'].forEach(lid => {
         $(lid).querySelectorAll('[data-gh-detail-kind]').forEach(row => {
           row.onclick = () => openGhItemDetail(row.dataset.ghDetailKind, row.dataset.ghDetailRef, row.dataset.ghDetailTitle, row.dataset.ghDetailExtra || '', row.dataset.ghDetailUrl || '');
         });
       });
+      if (silent) {
+        if ($('ghRunList')) $('ghRunList').scrollTop = prevRunScroll;
+        if ($('ghRunWfSidebar')) $('ghRunWfSidebar').scrollTop = prevSideScroll;
+      }
+      if (typeof ghCiAutoPoll !== 'undefined') ghCiAutoPoll.sync();
     } catch (err) {
-      $('ghAuthBadge').textContent = '載入失敗';
-      $('ghAuthBadge').className = 'azu-pill warn';
-      toast(err.message || '載入 GitHub 資訊失敗', true);
+      if (!silent) {
+        $('ghAuthBadge').textContent = '載入失敗';
+        $('ghAuthBadge').className = 'azu-pill warn';
+        toast(err.message || '載入 GitHub 資訊失敗', true);
+      }
+    } finally {
+      _ghOverviewInFlight = false;
+      if (_ghOverviewQueued) {
+        _ghOverviewQueued = false;
+        loadGithubOverview();
+      }
     }
   }
 
-  $('ghRefreshBtn').onclick = loadGithubOverview;
+  function _ghWfKey(wf) {
+    return (wf && (wf.file || wf.name || String(wf.id || ''))) || '';
+  }
+  function _findGhWf(val) {
+    const wfs = (state.ghData && state.ghData.workflows) || [];
+    return wfs.find(w => _ghWfKey(w) === val) || null;
+  }
+  function _isGhRunDone(run) {
+    const st = String((run && run.status) || '').toLowerCase();
+    const conc = String((run && run.conclusion) || '').toLowerCase();
+    return st === 'completed' || Boolean(conc);
+  }
+  const ghCiAutoPoll = (() => {
+    let timer = null;
+    let paused = false;
+    let boostUntil = 0;
+    const INTERVAL_MS = 15000;
+    const tr = (s) => (typeof window.azuTranslateText === 'function' ? window.azuTranslateText(s) : s);
+    const clear = () => { if (timer) { clearInterval(timer); timer = null; } };
+    const hasRunning = () => ((state.ghData && state.ghData.runs) || []).some(run => !_isGhRunDone(run));
+    const isVisible = () => !document.hidden && state.activeTab === 'github';
+    const sync = () => {
+      const btn = $('ghCiAutoBtn');
+      const authed = Boolean(state.ghData && state.ghData.authenticated);
+      const shouldTrack = authed && (hasRunning() || Date.now() < boostUntil);
+      if (!shouldTrack) {
+        clear();
+        paused = false;
+        if (btn) btn.style.display = 'none';
+        return;
+      }
+      if (btn) {
+        btn.style.display = '';
+        btn.textContent = tr(paused ? '自動更新已暫停' : '自動更新中 15s');
+        btn.className = paused ? 'azu-btn small' : 'azu-btn small warn';
+      }
+      if (paused || !isVisible()) {
+        clear();
+        return;
+      }
+      if (!timer) {
+        timer = setInterval(() => {
+          if (paused || !isVisible()) { clear(); return; }
+          loadGithubOverview({ silent: true });
+        }, INTERVAL_MS);
+      }
+    };
+    const boost = (ms = 35000) => { boostUntil = Math.max(boostUntil, Date.now() + ms); paused = false; sync(); };
+    const togglePause = () => { paused = !paused; sync(); };
+    const stop = () => { boostUntil = 0; paused = false; clear(); if ($('ghCiAutoBtn')) $('ghCiAutoBtn').style.display = 'none'; };
+    if ($('ghCiAutoBtn')) $('ghCiAutoBtn').onclick = togglePause;
+    document.addEventListener('visibilitychange', sync);
+    window.addEventListener('azu:langchange', sync);
+    return { sync, boost, stop };
+  })();
+
+  function resetGhActionsUi() {
+    ghCiAutoPoll.stop();
+    if ($('ghWfDispatchOpenBtn')) $('ghWfDispatchOpenBtn').style.display = 'none';
+    if ($('ghWfDispatchBox')) $('ghWfDispatchBox').style.display = 'none';
+    if ($('ghWfToggleBtn')) $('ghWfToggleBtn').style.display = 'none';
+    if ($('ghRunWfFilter')) $('ghRunWfFilter').innerHTML = '<option value="">全部 Workflow</option>';
+    if ($('ghRunWfSidebar')) $('ghRunWfSidebar').innerHTML = '';
+    if ($('ghRunWfHeading')) $('ghRunWfHeading').textContent = '全部 Workflow';
+  }
+  function renderGhWfSidebar() {
+    const side = $('ghRunWfSidebar');
+    const wfSel = $('ghRunWfFilter');
+    if (!side || !wfSel) return;
+    const wfs = (state.ghData && state.ghData.workflows) || [];
+    const allRuns = (state.ghData && state.ghData.runs) || [];
+    const curVal = wfSel.value || '';
+    const countByName = {};
+    allRuns.forEach(run => {
+      const rn = String(run.workflowName || run.name || '');
+      if (rn) countByName[rn] = (countByName[rn] || 0) + 1;
+    });
+    const rows = [
+      `<button type="button" class="gw-gh-wf-item${curVal === '' ? ' active' : ''}" data-wf-side="">` +
+        `<span class="gw-gh-wf-name">全部 Workflow</span><span class="gw-gh-wf-cnt">${allRuns.length}</span></button>`,
+    ];
+    if (wfs.length) {
+      rows.push('<div class="gw-gh-wf-sec">Workflows</div>');
+      wfs.forEach(wf => {
+        const key = _ghWfKey(wf);
+        const nm = wf.name || wf.file || key;
+        const cnt = countByName[wf.name || ''] || 0;
+        const dis = (wf.state && wf.state !== 'active') ? ' <span class="azu-pill warn" style="font-size:9.5px;padding:0 4px;">已停用</span>' : '';
+        rows.push(
+          `<button type="button" class="gw-gh-wf-item${curVal === key ? ' active' : ''}" data-wf-side="${esc(key)}" title="${esc(nm)}">` +
+            `<span class="gw-gh-wf-name">${esc(nm)}${dis}</span><span class="gw-gh-wf-cnt">${cnt}</span></button>`
+        );
+      });
+    }
+    side.innerHTML = rows.join('');
+    side.querySelectorAll('[data-wf-side]').forEach(btn => {
+      btn.onclick = () => {
+        wfSel.value = btn.dataset.wfSide || '';
+        renderGhWfSidebar();
+        syncGhWfToggleBtn();
+        renderGhRuns();
+      };
+    });
+  }
+  function syncGhWfToggleBtn() {
+    const wfSel = $('ghRunWfFilter');
+    const tBtn = $('ghWfToggleBtn');
+    const heading = $('ghRunWfHeading');
+    if (!wfSel || !tBtn) return;
+    const val = wfSel.value;
+    if (!val) {
+      tBtn.style.display = 'none';
+      if (heading) heading.textContent = '全部 Workflow';
+      return;
+    }
+    const wf = _findGhWf(val);
+    if (!wf) {
+      tBtn.style.display = 'none';
+      if (heading) heading.textContent = '全部 Workflow';
+      return;
+    }
+    const isActive = !wf.state || wf.state === 'active';
+    if (heading) heading.textContent = wf.name || wf.file || '全部 Workflow';
+    tBtn.style.display = '';
+    tBtn.textContent = isActive ? '停用' : '啟用';
+    tBtn.className = isActive ? 'azu-btn small warn' : 'azu-btn small primary';
+    tBtn.dataset.wfRef = wf.file || String(wf.id || wf.name || '');
+    tBtn.dataset.wfName = wf.name || wf.file || '';
+    tBtn.dataset.wfEnable = isActive ? '0' : '1';
+  }
+
+  function renderGhWfDispatchInputs() {
+    const box = $('ghWfDispInputs');
+    const sel = $('ghWfDispSel');
+    if (!box || !sel) return;
+    const wf = _findGhWf(sel.value);
+    const inps = (wf && Array.isArray(wf.inputs)) ? wf.inputs : [];
+    if (!inps.length) {
+      box.innerHTML = '<div style="font-size:11.5px;color:var(--muted);">此 Workflow 無需額外輸入參數，選擇分支後即可執行。</div>';
+      return;
+    }
+    box.innerHTML = inps.map(inp => {
+      const nm = inp.name || '';
+      const desc = inp.description ? `<span style="color:var(--muted);font-size:11px;">— ${esc(inp.description)}</span>` : '';
+      if (inp.type === 'boolean') {
+        return `<label class="azu-row" style="gap:6px;font-size:11.5px;cursor:pointer;flex-wrap:wrap;"><input type="checkbox" data-wf-inp="${esc(nm)}" data-wf-type="boolean"${inp.default ? ' checked' : ''} /><span class="mono" style="font-weight:600;">${esc(nm)}</span>${desc}</label>`;
+      }
+      if (inp.type === 'choice' && Array.isArray(inp.options) && inp.options.length) {
+        const opts = inp.options.map(o => `<option value="${esc(o)}"${String(o) === String(inp.default || '') ? ' selected' : ''}>${esc(o)}</option>`).join('');
+        return `<div class="azu-row" style="gap:6px;font-size:11.5px;flex-wrap:wrap;"><span class="mono" style="font-weight:600;">${esc(nm)}</span><select class="azu-input" style="width:auto;padding:3px 6px;font-size:11.5px;" data-wf-inp="${esc(nm)}" data-wf-type="choice">${opts}</select>${desc}</div>`;
+      }
+      return `<div class="azu-row" style="gap:6px;font-size:11.5px;flex-wrap:wrap;"><span class="mono" style="font-weight:600;">${esc(nm)}</span><input class="azu-input mono" style="flex:1;min-width:120px;padding:3px 6px;font-size:11.5px;" data-wf-inp="${esc(nm)}" data-wf-type="${esc(inp.type || 'string')}" value="${esc(inp.default || '')}" placeholder="${esc(inp.description || nm)}" /></div>`;
+    }).join('');
+  }
+
+  function renderGhRuns() {
+    const listEl = $('ghRunList');
+    if (!listEl) return;
+    const allRuns = (state.ghData && state.ghData.runs) || [];
+    const wfSel = $('ghRunWfFilter');
+    const stSel = $('ghRunStFilter');
+    const wfOpt = wfSel && wfSel.selectedIndex >= 0 ? wfSel.options[wfSel.selectedIndex] : null;
+    const wfFilterName = (wfSel && wfSel.value && wfOpt) ? (wfOpt.dataset.wfName || '') : '';
+    const stFilter = (stSel && stSel.value) || 'all';
+    const runs = allRuns.filter(run => {
+      if (wfFilterName) {
+        const rn = String(run.workflowName || run.name || '');
+        if (rn !== wfFilterName) return false;
+      }
+      const conc = String(run.conclusion || '').toLowerCase();
+      const isDone = _isGhRunDone(run);
+      if (stFilter === 'running' && isDone) return false;
+      if (stFilter === 'success' && conc !== 'success') return false;
+      if (stFilter === 'failed' && (!isDone || conc === 'success')) return false;
+      return true;
+    });
+    listEl.innerHTML = runs.length ? runs.map(run => {
+      const conc = String(run.conclusion || '').toLowerCase();
+      const cls = conc === 'success' ? 'ok' : (conc === 'failure' || conc === 'timed_out' || conc === 'cancelled' ? 'warn' : '');
+      const isDone = _isGhRunDone(run);
+      const showFailedBtn = isDone && conc && conc !== 'success';
+      const actionsHtml = !isDone
+        ? `<span class="azu-pill warn" style="font-size:10.5px;">執行中…</span><button type="button" class="azu-btn small danger" data-gh-run-cancel="${esc(run.databaseId)}" title="取消執行中的 Workflow Run">取消</button>`
+        : ((showFailedBtn
+            ? `<button type="button" class="azu-btn small" data-gh-rerun="${esc(run.databaseId)}" data-failed-only="1">重跑失敗</button><button type="button" class="azu-btn small" data-gh-rerun="${esc(run.databaseId)}" data-failed-only="0">全部重跑</button>`
+            : `<button type="button" class="azu-btn small" data-gh-rerun="${esc(run.databaseId)}" data-failed-only="0">全部重跑</button>`)
+          + `<button type="button" class="azu-btn small danger" data-gh-run-del="${esc(run.databaseId)}" title="刪除執行紀錄"><span data-svg="trash"></span></button>`);
+      const wfLabel = run.workflowName || run.name || '';
+      return `<div class="gw-row clickable" data-gh-detail-kind="run" data-gh-detail-ref="${esc(run.databaseId)}" data-gh-detail-title="${esc(run.displayTitle || wfLabel)}" data-gh-detail-url="${esc(run.url || '')}">
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(run.displayTitle || wfLabel)}</div>
+          <div class="mono" style="font-size:11px;color:var(--muted);"><span class="azu-pill ${cls}" style="font-size:10px;">${esc(run.conclusion || run.status || '')}</span> ${esc(wfLabel)} · ${esc(run.headBranch || '')}</div>
+        </div>
+        <div class="azu-row" style="gap:4px;flex-shrink:0;">${actionsHtml}</div>
+      </div>`;
+    }).join('') : '<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">尚無符合條件的 Actions 執行紀錄。</div>';
+    if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(listEl);
+    listEl.querySelectorAll('[data-gh-rerun]').forEach(btn => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        await withBtnBusy(btn, '觸發中…', async () => {
+          try {
+            await api('/api/git-wb/gh-rerun', { target_dir: $('targetDir').value.trim(), run_id: btn.dataset.ghRerun, failed_only: btn.dataset.failedOnly === '1' });
+            toast('已觸發 Workflow 重跑');
+            ghCiAutoPoll.boost();
+            await loadGithubOverview();
+          } catch (err) { toast(err.message || '觸發重跑失敗', true); }
+        });
+      };
+    });
+    listEl.querySelectorAll('[data-gh-run-cancel]').forEach(btn => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        await withBtnBusy(btn, '取消中…', async () => {
+          try {
+            await api('/api/git-wb/gh-run-cancel', { target_dir: $('targetDir').value.trim(), run_id: btn.dataset.ghRunCancel });
+            toast('已送出取消指令');
+            ghCiAutoPoll.boost(20000);
+            await loadGithubOverview();
+          } catch (err) { toast(err.message || '取消執行失敗', true); }
+        });
+      };
+    });
+    listEl.querySelectorAll('[data-gh-run-del]').forEach(btn => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        const rid = btn.dataset.ghRunDel;
+        const ok = await confirmDialog(['確定要永久刪除 Workflow Run', '#' + rid, '的執行紀錄與 Log？'].join(' '), { title: '確認刪除執行紀錄', confirmText: '永久刪除', cancelText: '取消', danger: true });
+        if (!ok) return;
+        try {
+          await api('/api/git-wb/gh-run-delete', { target_dir: $('targetDir').value.trim(), run_id: rid });
+          toast(['已刪除執行紀錄', '#' + rid].join(' '));
+          await loadGithubOverview();
+        } catch (err) { toast(err.message || '刪除執行紀錄失敗', true); }
+      };
+    });
+    listEl.querySelectorAll('[data-gh-detail-kind]').forEach(row => {
+      row.onclick = () => openGhItemDetail(row.dataset.ghDetailKind, row.dataset.ghDetailRef, row.dataset.ghDetailTitle, row.dataset.ghDetailExtra || '', row.dataset.ghDetailUrl || '');
+    });
+  }
+
+  if ($('ghRunWfFilter')) $('ghRunWfFilter').onchange = () => { renderGhWfSidebar(); syncGhWfToggleBtn(); renderGhRuns(); };
+  if ($('ghRunStFilter')) $('ghRunStFilter').onchange = renderGhRuns;
+  if ($('ghWfDispSel')) $('ghWfDispSel').onchange = renderGhWfDispatchInputs;
+  if ($('ghWfDispatchOpenBtn')) {
+    $('ghWfDispatchOpenBtn').onclick = () => {
+      const box = $('ghWfDispatchBox');
+      if (!box) return;
+      const show = box.style.display === 'none';
+      box.style.display = show ? '' : 'none';
+      if (show && $('ghRunWfFilter') && $('ghRunWfFilter').value && $('ghWfDispSel')) {
+        const cur = $('ghRunWfFilter').value;
+        if (Array.from($('ghWfDispSel').options).some(o => o.value === cur)) {
+          $('ghWfDispSel').value = cur;
+          renderGhWfDispatchInputs();
+        }
+      }
+    };
+  }
+  if ($('ghWfDispCloseBtn')) $('ghWfDispCloseBtn').onclick = () => { if ($('ghWfDispatchBox')) $('ghWfDispatchBox').style.display = 'none'; };
+  if ($('ghWfDispRunBtn')) {
+    $('ghWfDispRunBtn').onclick = async () => {
+      const wf = ($('ghWfDispSel') && $('ghWfDispSel').value) || '';
+      const ref = ($('ghWfDispRef') && $('ghWfDispRef').value) || '';
+      if (!wf) { toast('請選擇要觸發的 Workflow', true); return; }
+      const inputs = {};
+      document.querySelectorAll('#ghWfDispInputs [data-wf-inp]').forEach(el => {
+        const k = el.dataset.wfInp;
+        if (!k) return;
+        inputs[k] = el.dataset.wfType === 'boolean' ? Boolean(el.checked) : String(el.value || '');
+      });
+      await withBtnBusy($('ghWfDispRunBtn'), '觸發中…', async () => {
+        try {
+          await api('/api/git-wb/gh-workflow-run', { target_dir: $('targetDir').value.trim(), workflow: wf, ref, inputs });
+          toast(['已觸發 Workflow', wf].join(' '));
+          if ($('ghWfDispatchBox')) $('ghWfDispatchBox').style.display = 'none';
+          ghCiAutoPoll.boost();
+          setTimeout(() => loadGithubOverview({ silent: true }), 1500);
+        } catch (err) { toast(err.message || '觸發 Workflow 失敗', true); }
+      });
+    };
+  }
+  if ($('ghWfToggleBtn')) {
+    $('ghWfToggleBtn').onclick = async () => {
+      const btn = $('ghWfToggleBtn');
+      const wfRef = btn.dataset.wfRef || '';
+      const wfName = btn.dataset.wfName || wfRef;
+      const enable = btn.dataset.wfEnable === '1';
+      if (!wfRef) return;
+      if (!enable) {
+        const ok = await confirmDialog(['確定要停用 Workflow「', wfName, '」？停用後將不再自動觸發。'].join(''), { title: '確認停用 Workflow', confirmText: '停用', cancelText: '取消', danger: true });
+        if (!ok) return;
+      }
+      await withBtnBusy(btn, enable ? '啟用中…' : '停用中…', async () => {
+        try {
+          await api('/api/git-wb/gh-workflow-toggle', { target_dir: $('targetDir').value.trim(), workflow: wfRef, enable });
+          toast((enable ? '已啟用 Workflow：' : '已停用 Workflow：') + wfName);
+          await loadGithubOverview();
+        } catch (err) { toast(err.message || '切換 Workflow 狀態失敗', true); }
+      });
+    };
+  }
+
+  $('ghRefreshBtn').onclick = () => loadGithubOverview();
   $('ghSwitchAccBtn').onclick = async () => {
     const user = $('ghAccountSel').value;
     if (!user) return;

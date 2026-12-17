@@ -211,5 +211,56 @@ class TestGitWorkbenchSourceControl(unittest.TestCase):
             self.assertIn("line2_partial", prev_res["content"])
 
 
+
+
+    def test_gh_actions_management_and_dispatch_parser(self):
+        from unittest.mock import patch
+        import tools.git_workbench as gw
+
+        # 1. Local workflow_dispatch parser detects release.yml inputs
+        parsed = gw._parse_local_workflow_dispatch(ROOT)
+        self.assertIn("release.yml", parsed)
+        self.assertTrue(parsed["release.yml"]["has_dispatch"])
+        inp_names = {x["name"]: x for x in parsed["release.yml"]["inputs"]}
+        self.assertIn("draft", inp_names)
+        self.assertEqual(inp_names["draft"]["type"], "boolean")
+        self.assertIn("reusable-log-release.yml", parsed)
+        self.assertFalse(parsed["reusable-log-release.yml"]["has_dispatch"])
+
+        # 2. gh_workflow_run / toggle / cancel / delete validation & command args
+        calls = []
+
+        def fake_run_gh(_root, args, timeout=25, stdin_text=None):
+            calls.append(list(args))
+            return 0, "ok", ""
+
+        with patch.object(gw, "_resolve_git_root", return_value=(ROOT, "")), patch.object(gw, "_run_gh", side_effect=fake_run_gh):
+            r1 = gw.gh_workflow_run(ROOT, "release.yml", "main", {"draft": True, "prerelease": False})
+            self.assertTrue(r1["ok"])
+            self.assertEqual(calls[-1], ["workflow", "run", "release.yml", "--ref", "main", "-f", "draft=true", "-f", "prerelease=false"])
+
+            bad_wf = gw.gh_workflow_run(ROOT, "../evil.yml", "main")
+            self.assertFalse(bad_wf["ok"])
+
+            r2 = gw.gh_workflow_toggle(ROOT, "release.yml", enable=False)
+            self.assertTrue(r2["ok"])
+            self.assertEqual(calls[-1], ["workflow", "disable", "release.yml"])
+
+            r3 = gw.gh_workflow_toggle(ROOT, "release.yml", enable=True)
+            self.assertTrue(r3["ok"])
+            self.assertEqual(calls[-1], ["workflow", "enable", "release.yml"])
+
+            r4 = gw.gh_run_cancel(ROOT, "123456")
+            self.assertTrue(r4["ok"])
+            self.assertEqual(calls[-1], ["run", "cancel", "123456"])
+
+            r5 = gw.gh_run_delete(ROOT, "123456")
+            self.assertTrue(r5["ok"])
+            self.assertEqual(calls[-1], ["run", "delete", "123456"])
+
+            self.assertFalse(gw.gh_run_cancel(ROOT, "abc")["ok"])
+            self.assertFalse(gw.gh_run_delete(ROOT, "abc")["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()

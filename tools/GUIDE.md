@@ -55,7 +55,7 @@ This guide covers the **Project Hub**, **Workflow Setup Wizard**, **Discord Embe
 
 ### Git Workbench (`/git-workbench`)
 - **Working Tree & Fast Commit**: Switch between List, Changed Tree, and File Explorer views with live AzuDiffUI side-by-side diffs and per-hunk revert, one-click **Stage & Commit All (`git add -A && commit`)**, **Pull (`--ff-only`)**, and Push; full-file discards always back up to `.azu-backups/git_discard/` first.
-- **GitHub CLI (`gh`) & Quick PR Wizard**: Includes a 4-step **Quick PR & Merge Wizard** (`add . & Commit` → `Push & Create PR` → live CI polling & gated merge → sync base branch), PR / Actions (with failed-run rerun & logs) / Release / Secrets panels, and a collapsible interactive `git` / `gh` terminal.
+- **GitHub CLI (`gh`) & Quick PR Wizard**: Includes a 4-step **Quick PR & Merge Wizard** (`add . & Commit` → `Push & Create PR` → live CI polling & gated merge → sync base branch), PR / Actions (with workflow/status filters, `workflow_dispatch` manual trigger with auto-parsed YAML inputs, cancel/delete/rerun runs, enable/disable workflows & logs) / Release / Secrets panels, and a collapsible interactive `git` / `gh` terminal.
 - **Branches, Tags, Safe Undo & Visual Rule Manager**: Manage stashes, bidirectional branch merges (auto-abort on conflict), merged-branch cleanup, Canvas branch tree & commit diffs, local/remote Tag sync, unpushed soft undo (`reset --soft`), safe `revert`, and a split-pane visual block/tree editor for `.gitignore`, `.gitattributes`, and `.release_bundle.json`.
 - CLI / GUI: `python tools/git_workbench.py --root <repo_dir>` (`--check --json` for scripted checks).
 

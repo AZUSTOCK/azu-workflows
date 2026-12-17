@@ -1134,31 +1134,116 @@ def _resolve_github_repo_url(root: Path) -> str:
     return f"https://github.com/{m.group(1)}"
 
 
+_WF_REF_RE = re.compile(r"^[A-Za-z0-9._/-]{1,128}$")
+_WF_INPUT_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def _validate_workflow_ref(workflow: str) -> tuple[str | None, str]:
+    wf = str(workflow or "").strip()
+    if not wf or wf.startswith("-") or ".." in wf or not _WF_REF_RE.match(wf):
+        return None, f"Invalid workflow identifier: {workflow}"
+    return wf, ""
+
+
+def _parse_local_workflow_dispatch(root: Path) -> dict[str, dict]:
+    """Inspect .github/workflows/*.yml for workflow_dispatch triggers and inputs."""
+    wf_dir = root / ".github" / "workflows"
+    out: dict[str, dict] = {}
+    if not wf_dir.is_dir():
+        return out
+    try:
+        import yaml  # type: ignore
+    except Exception:
+        yaml = None
+    for yml_p in sorted(wf_dir.iterdir()):
+        if not yml_p.is_file() or yml_p.suffix.lower() not in {".yml", ".yaml"}:
+            continue
+        try:
+            raw = yml_p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        has_dispatch = False
+        inputs_list: list[dict] = []
+        if yaml is not None:
+            try:
+                doc = yaml.safe_load(raw)
+            except Exception:
+                doc = None
+            if isinstance(doc, dict):
+                on_blk = doc.get("on")
+                if on_blk is None and True in doc:
+                    on_blk = doc.get(True)
+                if isinstance(on_blk, str) and on_blk == "workflow_dispatch":
+                    has_dispatch = True
+                elif isinstance(on_blk, list) and "workflow_dispatch" in on_blk:
+                    has_dispatch = True
+                elif isinstance(on_blk, dict) and "workflow_dispatch" in on_blk:
+                    has_dispatch = True
+                    wd = on_blk.get("workflow_dispatch")
+                    raw_inputs = wd.get("inputs") if isinstance(wd, dict) else None
+                    if isinstance(raw_inputs, dict):
+                        for iname, idef in raw_inputs.items():
+                            if not isinstance(idef, dict):
+                                idef = {}
+                            itype = str(idef.get("type") or "string").strip().lower()
+                            opts = [str(o) for o in (idef.get("options") or [])] if isinstance(idef.get("options"), list) else []
+                            dval = idef.get("default")
+                            if itype == "boolean":
+                                dval = bool(dval) if isinstance(dval, bool) else str(dval or "").lower() == "true"
+                            elif dval is None:
+                                dval = ""
+                            else:
+                                dval = str(dval)
+                            inputs_list.append({
+                                "name": str(iname),
+                                "description": str(idef.get("description") or ""),
+                                "type": itype,
+                                "default": dval,
+                                "required": bool(idef.get("required", False)),
+                                "options": opts,
+                            })
+        else:
+            if re.search(r"(?m)^\s*workflow_dispatch\s*:", raw):
+                has_dispatch = True
+        out[yml_p.name] = {"has_dispatch": has_dispatch, "inputs": inputs_list}
+    return out
+
+
 def gh_overview(target_dir: str | Path) -> dict:
     root, err = _resolve_git_root(target_dir)
     if root is None:
         return {"ok": False, "error": err}
     repo_url = _resolve_github_repo_url(root)
     if not tool_runtime.find_gh_bin():
-        return {"ok": True, "gh_available": False, "authenticated": False, "active_user": "", "accounts": [], "repo_url": repo_url, "prs": [], "runs": [], "releases": [], "secrets": []}
+        return {"ok": True, "gh_available": False, "authenticated": False, "active_user": "", "accounts": [], "repo_url": repo_url, "prs": [], "runs": [], "workflows": [], "releases": [], "secrets": []}
     rc_a, out_a, err_a = _run_gh(root, ["auth", "status"], timeout=15)
     auth_text = (out_a + "\n" + err_a).strip()
     active_user, accounts = _parse_gh_accounts(auth_text)
     authenticated = rc_a == 0 or bool(accounts)
     if not authenticated:
-        return {"ok": True, "gh_available": True, "authenticated": False, "active_user": "", "accounts": [], "repo_url": repo_url, "auth_note": auth_text, "prs": [], "runs": [], "releases": [], "secrets": []}
+        return {"ok": True, "gh_available": True, "authenticated": False, "active_user": "", "accounts": [], "repo_url": repo_url, "auth_note": auth_text, "prs": [], "runs": [], "workflows": [], "releases": [], "secrets": []}
     queries = {
         "prs": ["pr", "list", "--limit", "15", "--json", "number,title,headRefName,baseRefName,isDraft,url,statusCheckRollup"],
-        "runs": ["run", "list", "--limit", "12", "--json", "databaseId,name,displayTitle,status,conclusion,headBranch,createdAt,url"],
+        "runs": ["run", "list", "--limit", "25", "--json", "databaseId,name,workflowName,displayTitle,status,conclusion,headBranch,createdAt,url"],
+        "workflows": ["workflow", "list", "--all", "--json", "id,name,path,state"],
         "releases": ["release", "list", "--limit", "10", "--json", "tagName,name,isDraft,publishedAt"],
         "secrets": ["secret", "list", "--json", "name,updatedAt"],
     }
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=5) as pool:
         futs = {k: pool.submit(_gh_json_list, root, args) for k, args in queries.items()}
         prs = futs["prs"].result()
         runs = futs["runs"].result()
+        workflows = futs["workflows"].result()
         releases = futs["releases"].result()
         secrets = futs["secrets"].result()
+    local_dispatch = _parse_local_workflow_dispatch(root)
+    for wf in workflows:
+        if isinstance(wf, dict):
+            fname = Path(str(wf.get("path") or "")).name
+            meta = local_dispatch.get(fname, {})
+            wf["file"] = fname
+            wf["has_dispatch"] = bool(meta.get("has_dispatch", False))
+            wf["inputs"] = meta.get("inputs") or []
     if repo_url:
         for rel in releases:
             if isinstance(rel, dict) and not rel.get("url") and rel.get("tagName"):
@@ -1175,6 +1260,7 @@ def gh_overview(target_dir: str | Path) -> dict:
         "repo_url": repo_url,
         "prs": prs,
         "runs": runs,
+        "workflows": workflows,
         "releases": releases,
         "secrets": secrets,
     }
@@ -1292,19 +1378,83 @@ def gh_secret_delete(target_dir: str | Path, name: str) -> dict:
     return {"ok": True, "name": sname}
 
 
-def gh_rerun_failed_run(target_dir: str | Path, run_id: str, *, failed_only: bool = True) -> dict:
-    """Re-run failed (or all) jobs of a GitHub Actions workflow run via local gh CLI."""
+def _gh_run_action(target_dir: str | Path, run_id: str, subcmd: str, extra_args: list[str] | None = None) -> dict:
     root, err = _resolve_git_root(target_dir)
     if root is None:
         return {"ok": False, "error": err}
     rid = str(run_id or "").strip()
     if not rid.isdigit():
         return {"ok": False, "error": "Invalid workflow run_id (must be numeric)"}
-    args = ["run", "rerun", rid] + (["--failed"] if failed_only else [])
+    args = ["run", subcmd, rid] + list(extra_args or [])
     rc, out, stderr = _run_gh(root, args, timeout=25)
     if rc != 0:
-        return {"ok": False, "error": (stderr or out or "gh run rerun failed").strip()}
-    return {"ok": True, "run_id": rid, "failed_only": bool(failed_only), "output": (out or stderr).strip()}
+        return {"ok": False, "error": (stderr or out or f"gh run {subcmd} failed").strip()}
+    return {"ok": True, "run_id": rid, "output": (out or stderr).strip()}
+
+
+def gh_rerun_failed_run(target_dir: str | Path, run_id: str, *, failed_only: bool = True) -> dict:
+    """Re-run failed (or all) jobs of a GitHub Actions workflow run via local gh CLI."""
+    res = _gh_run_action(target_dir, run_id, "rerun", ["--failed"] if failed_only else None)
+    if res.get("ok"):
+        res["failed_only"] = bool(failed_only)
+    return res
+
+
+def gh_run_cancel(target_dir: str | Path, run_id: str) -> dict:
+    """Cancel an in-progress or queued GitHub Actions workflow run via local gh CLI."""
+    return _gh_run_action(target_dir, run_id, "cancel")
+
+
+def gh_run_delete(target_dir: str | Path, run_id: str) -> dict:
+    """Delete a GitHub Actions workflow run record via local gh CLI."""
+    return _gh_run_action(target_dir, run_id, "delete")
+
+
+def gh_workflow_run(
+    target_dir: str | Path,
+    workflow: str,
+    ref: str = "",
+    inputs: dict | None = None,
+) -> dict:
+    """Trigger a workflow_dispatch GitHub Actions workflow via local gh CLI."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    wf, werr = _validate_workflow_ref(workflow)
+    if wf is None:
+        return {"ok": False, "error": werr}
+    cmd = ["workflow", "run", wf]
+    branch = str(ref or "").strip()
+    if branch:
+        if not _BRANCH_RE.match(branch):
+            return {"ok": False, "error": f"Invalid branch ref: {ref}"}
+        cmd.extend(["--ref", branch])
+    if isinstance(inputs, dict):
+        for k, v in inputs.items():
+            key = str(k or "").strip()
+            if not _WF_INPUT_KEY_RE.match(key):
+                return {"ok": False, "error": f"Invalid workflow input key: {k}"}
+            val = ("true" if v else "false") if isinstance(v, bool) else str(v if v is not None else "")
+            cmd.extend(["-f", f"{key}={val}"])
+    rc, out, stderr = _run_gh(root, cmd, timeout=30)
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or "gh workflow run failed").strip()}
+    return {"ok": True, "workflow": wf, "ref": branch, "output": (out or stderr).strip()}
+
+
+def gh_workflow_toggle(target_dir: str | Path, workflow: str, *, enable: bool) -> dict:
+    """Enable or disable a GitHub Actions workflow via local gh CLI."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    wf, werr = _validate_workflow_ref(workflow)
+    if wf is None:
+        return {"ok": False, "error": werr}
+    action = "enable" if enable else "disable"
+    rc, out, stderr = _run_gh(root, ["workflow", action, wf], timeout=25)
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or f"gh workflow {action} failed").strip()}
+    return {"ok": True, "workflow": wf, "enabled": bool(enable), "output": (out or stderr).strip()}
 
 
 def gh_create_draft_release(
@@ -1732,6 +1882,10 @@ def handle_git_workbench_post(handler, req_path: str, data: dict, *, default_roo
         "/api/git-wb/gh-secret-set": lambda: gh_secret_set(tgt, str(data.get("name") or ""), str(data.get("value") or "")),
         "/api/git-wb/gh-secret-delete": lambda: gh_secret_delete(tgt, str(data.get("name") or "")),
         "/api/git-wb/gh-rerun": lambda: gh_rerun_failed_run(tgt, str(data.get("run_id") or ""), failed_only=bool(data.get("failed_only", True))),
+        "/api/git-wb/gh-run-cancel": lambda: gh_run_cancel(tgt, str(data.get("run_id") or "")),
+        "/api/git-wb/gh-run-delete": lambda: gh_run_delete(tgt, str(data.get("run_id") or "")),
+        "/api/git-wb/gh-workflow-run": lambda: gh_workflow_run(tgt, str(data.get("workflow") or ""), str(data.get("ref") or ""), data.get("inputs") if isinstance(data.get("inputs"), dict) else None),
+        "/api/git-wb/gh-workflow-toggle": lambda: gh_workflow_toggle(tgt, str(data.get("workflow") or ""), enable=bool(data.get("enable", True))),
         "/api/git-wb/gh-draft-release": lambda: gh_create_draft_release(tgt, str(data.get("tag") or ""), str(data.get("title") or ""), str(data.get("notes") or ""), files=data.get("files") if isinstance(data.get("files"), list) else None),
         "/api/git-wb/gh-release-publish": lambda: gh_publish_release(tgt, str(data.get("tag") or "")),
         "/api/git-wb/gh-status": lambda: tool_runtime.get_gh_status(tgt),

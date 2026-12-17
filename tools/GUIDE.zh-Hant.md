@@ -55,7 +55,7 @@
 
 ### Git 工作台（`/git-workbench`）
 - **工作區變更與快速提交**：支援清單／變更樹／檔案總管三模式檢視、AzuDiffUI 即時左右對比與單段還原、一鍵 **全部暫存並提交（`git add -A && commit`）**、**Pull（`--ff-only`）** 與 Push；整檔還原前一律自動備份至 `.azu-backups/git_discard/`。
-- **GitHub CLI（`gh`）與快速 PR 精靈**：內建 4 步驟 **快速 PR 與合併精靈**（`add . & Commit` → `Push & 建立 PR` → 即時 CI 檢查輪詢與安全合併 → 同步目標分支），並整合 PR／Actions Workflow（含失敗重跑與 Log 檢視）／Release／Secrets 管理與底部互動式 `git`／`gh` 終端機。
+- **GitHub CLI（`gh`）與快速 PR 精靈**：內建 4 步驟 **快速 PR 與合併精靈**（`add . & Commit` → `Push & 建立 PR` → 即時 CI 檢查輪詢與安全合併 → 同步目標分支），並整合 PR／Actions Workflow（含 Workflow 與狀態篩選、自動解析 `workflow_dispatch` 參數手動觸發、取消／刪除／重跑 Run、啟用／停用 Workflow 與 Log 檢視）／Release／Secrets 管理與底部互動式 `git`／`gh` 終端機。
 - **分支、Tag、安全撤銷與規則雙向管理**：支援 Stash 暫存、雙向分支合併（衝突自動中止還原）、已合併分支清理、Canvas 分支樹與 Commit Diff、本機／遠端 Tag 同步、未推送軟撤銷（`reset --soft`）與安全 `revert`，以及 `.gitignore`／`.gitattributes`／`.release_bundle.json` 積木＋即時檔案樹雙向編輯器。
 - CLI／GUI：`python tools/git_workbench.py --root <專案目錄>`（`--check --json` 可供腳本檢查）。
 
