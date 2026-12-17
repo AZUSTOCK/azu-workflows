@@ -1145,6 +1145,158 @@ def _validate_workflow_ref(workflow: str) -> tuple[str | None, str]:
     return wf, ""
 
 
+def _normalize_dispatch_input(iname: str, idef: dict | None) -> dict:
+    """Normalize a single workflow_dispatch input definition."""
+    d = idef if isinstance(idef, dict) else {}
+    itype = str(d.get("type") or "string").strip().lower()
+    opts = [str(o) for o in (d.get("options") or [])] if isinstance(d.get("options"), list) else []
+    dval = d.get("default")
+    if itype == "boolean":
+        dval = bool(dval) if isinstance(dval, bool) else str(dval or "").strip().lower() == "true"
+    elif dval is None:
+        dval = ""
+    else:
+        dval = str(dval)
+    req = d.get("required", False)
+    if not isinstance(req, bool):
+        req = str(req or "").strip().lower() == "true"
+    return {
+        "name": str(iname),
+        "description": str(d.get("description") or ""),
+        "type": itype,
+        "default": dval,
+        "required": req,
+        "options": opts,
+    }
+
+
+def _strip_yaml_scalar(val: str) -> str:
+    """Strip inline YAML comments outside quotes and unquote scalar strings."""
+    s = val.strip()
+    if not s:
+        return ""
+    if (s.startswith('"') and s.endswith('"')) or (s.startswith("'") and s.endswith("'")):
+        if len(s) >= 2:
+            return s[1:-1]
+    if s[0] in ('"', "'"):
+        q = s[0]
+        end = s.find(q, 1)
+        if end != -1:
+            return s[1:end]
+    # Remove unquoted inline comment
+    s = re.sub(r"\s+#.*$", "", s).strip()
+    return s
+
+
+def _parse_workflow_dispatch_fallback(raw: str) -> tuple[bool, list[dict]]:
+    """Zero-dependency stdlib fallback parser for GitHub Actions workflow_dispatch."""
+    has_dispatch = False
+    inputs_list: list[dict] = []
+    lines = raw.splitlines()
+    in_on = False
+    on_indent = -1
+    in_wd = False
+    wd_indent = -1
+    in_inputs = False
+    inputs_indent = -1
+    cur_name: str | None = None
+    cur_def: dict | None = None
+    cur_indent = -1
+    in_options = False
+    options_indent = -1
+
+    def flush_cur() -> None:
+        nonlocal cur_name, cur_def, in_options
+        if cur_name is not None:
+            inputs_list.append(_normalize_dispatch_input(cur_name, cur_def))
+            cur_name = None
+            cur_def = None
+            in_options = False
+
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        if not in_on:
+            m_on = re.match(r'''^["']?on["']?\s*:(.*)$''', stripped)
+            if m_on and indent == 0:
+                rest = _strip_yaml_scalar(m_on.group(1))
+                if rest == "workflow_dispatch":
+                    return True, []
+                if rest.startswith("[") and rest.endswith("]"):
+                    items = [_strip_yaml_scalar(x) for x in rest[1:-1].split(",")]
+                    return ("workflow_dispatch" in items), []
+                in_on = True
+                on_indent = indent
+            continue
+
+        if indent <= on_indent:
+            flush_cur()
+            break
+
+        if in_wd and indent <= wd_indent:
+            flush_cur()
+            in_wd = False
+            in_inputs = False
+
+        if not in_wd:
+            if stripped.startswith("- "):
+                if _strip_yaml_scalar(stripped[2:]) == "workflow_dispatch":
+                    has_dispatch = True
+                continue
+            m_wd = re.match(r"^workflow_dispatch\s*:(.*)$", stripped)
+            if m_wd:
+                has_dispatch = True
+                in_wd = True
+                wd_indent = indent
+            continue
+
+        if in_inputs and indent <= inputs_indent:
+            flush_cur()
+            in_inputs = False
+
+        if not in_inputs:
+            if re.match(r"^inputs\s*:(.*)$", stripped):
+                in_inputs = True
+                inputs_indent = indent
+            continue
+
+        # Inside workflow_dispatch.inputs
+        if cur_name is None or indent <= cur_indent:
+            flush_cur()
+            m_key = re.match(r"^([A-Za-z0-9_.-]+)\s*:(.*)$", stripped)
+            if m_key:
+                cur_name = m_key.group(1)
+                cur_def = {}
+                cur_indent = indent
+            continue
+
+        # Inside a specific input definition
+        if in_options:
+            if stripped.startswith("- ") and indent >= options_indent:
+                cur_def.setdefault("options", []).append(_strip_yaml_scalar(stripped[2:]))
+                continue
+            in_options = False
+
+        m_prop = re.match(r"^([A-Za-z0-9_-]+)\s*:(.*)$", stripped)
+        if m_prop and cur_def is not None:
+            pkey = m_prop.group(1).strip()
+            pval_raw = m_prop.group(2).strip()
+            if pkey == "options":
+                if pval_raw.startswith("[") and pval_raw.endswith("]"):
+                    cur_def["options"] = [_strip_yaml_scalar(x) for x in pval_raw[1:-1].split(",") if _strip_yaml_scalar(x)]
+                else:
+                    cur_def["options"] = []
+                    in_options = True
+                    options_indent = indent
+            else:
+                cur_def[pkey] = _strip_yaml_scalar(pval_raw)
+
+    flush_cur()
+    return has_dispatch, inputs_list
+
+
 def _parse_local_workflow_dispatch(root: Path) -> dict[str, dict]:
     """Inspect .github/workflows/*.yml for workflow_dispatch triggers and inputs."""
     wf_dir = root / ".github" / "workflows"
@@ -1183,28 +1335,9 @@ def _parse_local_workflow_dispatch(root: Path) -> dict[str, dict]:
                     raw_inputs = wd.get("inputs") if isinstance(wd, dict) else None
                     if isinstance(raw_inputs, dict):
                         for iname, idef in raw_inputs.items():
-                            if not isinstance(idef, dict):
-                                idef = {}
-                            itype = str(idef.get("type") or "string").strip().lower()
-                            opts = [str(o) for o in (idef.get("options") or [])] if isinstance(idef.get("options"), list) else []
-                            dval = idef.get("default")
-                            if itype == "boolean":
-                                dval = bool(dval) if isinstance(dval, bool) else str(dval or "").lower() == "true"
-                            elif dval is None:
-                                dval = ""
-                            else:
-                                dval = str(dval)
-                            inputs_list.append({
-                                "name": str(iname),
-                                "description": str(idef.get("description") or ""),
-                                "type": itype,
-                                "default": dval,
-                                "required": bool(idef.get("required", False)),
-                                "options": opts,
-                            })
+                            inputs_list.append(_normalize_dispatch_input(str(iname), idef))
         else:
-            if re.search(r"(?m)^\s*workflow_dispatch\s*:", raw):
-                has_dispatch = True
+            has_dispatch, inputs_list = _parse_workflow_dispatch_fallback(raw)
         out[yml_p.name] = {"has_dispatch": has_dispatch, "inputs": inputs_list}
     return out
 

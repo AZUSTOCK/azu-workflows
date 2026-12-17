@@ -227,6 +227,17 @@ class TestGitWorkbenchSourceControl(unittest.TestCase):
         self.assertIn("reusable-log-release.yml", parsed)
         self.assertFalse(parsed["reusable-log-release.yml"]["has_dispatch"])
 
+        # 1b. Stdlib fallback parser works identically when PyYAML is unavailable
+        import sys
+        with patch.dict(sys.modules, {"yaml": None}):
+            parsed_fb = gw._parse_local_workflow_dispatch(ROOT)
+        self.assertTrue(parsed_fb["release.yml"]["has_dispatch"])
+        fb_names = {x["name"]: x for x in parsed_fb["release.yml"]["inputs"]}
+        self.assertIn("draft", fb_names)
+        self.assertEqual(fb_names["draft"]["type"], "boolean")
+        self.assertIs(fb_names["draft"]["default"], True)
+        self.assertFalse(parsed_fb["reusable-log-release.yml"]["has_dispatch"])
+
         # 2. gh_workflow_run / toggle / cancel / delete validation & command args
         calls = []
 

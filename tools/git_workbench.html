@@ -4262,24 +4262,41 @@
               return `<div class="gw-row" style="padding:6px 8px;"><span style="font-size:12px;font-weight:600;">${esc(j.name || 'Job')}</span><span class="azu-pill ${jc}" style="font-size:10.5px;">${esc(j.conclusion || j.status || '')}</span></div>`;
             }).join('') + `</div>`
           : '';
+        const logHeader = `<div class="gw-md-head"><div style="font-size:12px;font-weight:600;color:var(--warn);">失敗 Log 摘要</div><button type="button" id="ghFailedLogCopyBtn" class="azu-btn small"${res.failed_log ? '' : ' disabled'}><span data-svg="copy"></span><span>複製</span></button></div>`;
         const logSection = res.failed_log
-          ? `<div style="font-size:12px;font-weight:600;color:var(--warn);">失敗 Log 摘要</div><pre class="gw-detail-pre">${esc(res.failed_log)}</pre>`
+          ? `${logHeader}<pre class="gw-detail-pre">${esc(res.failed_log)}</pre>`
           : (res.has_failed_log
-            ? `<div style="font-size:12px;font-weight:600;color:var(--warn);">失敗 Log 摘要</div><div id="ghFailedLogBox" style="font-size:12px;color:var(--muted);padding:8px 10px;border:1px dashed var(--border);border-radius:8px;">背景載入失敗 Log 中…</div>`
+            ? `${logHeader}<div id="ghFailedLogBox" style="font-size:12px;color:var(--muted);padding:8px 10px;border:1px dashed var(--border);border-radius:8px;">背景載入失敗 Log 中…</div>`
             : '');
         body.innerHTML = [
           `<div style="font-size:12px;color:var(--muted);" class="mono">Workflow: ${esc(d.workflowName || '')} · Branch: ${esc(d.headBranch || '')} · Event: ${esc(d.event || '')} · SHA: ${esc((d.headSha || '').slice(0, 8))}</div>`,
           jobsHtml ? `<div style="font-size:12px;font-weight:600;">Jobs 狀態</div>${jobsHtml}` : '',
           logSection,
         ].join('');
+        if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(body);
+        const copyLogBtn = $('ghFailedLogCopyBtn');
+        if (copyLogBtn) {
+          copyLogBtn.onclick = async () => {
+            const txt = String(res.failed_log || '').trim();
+            if (!txt) return;
+            try {
+              await navigator.clipboard.writeText(txt);
+              toast('已複製內容');
+            } catch (_) {
+              toast('無法寫入剪貼簿', true);
+            }
+          };
+        }
         if (res.has_failed_log && !res.failed_log) {
           api('/api/git-wb/gh-run-failed-log', { target_dir: tgt, run_id: ref }).then(lr => {
             if (reqId !== state.ghDetailReqId) return;
             const box = $('ghFailedLogBox');
             if (!box) return;
-            const txt = (lr && lr.failed_log) ? lr.failed_log : '(無失敗 Log 內容)';
-            res.failed_log = txt;
+            const hasTxt = Boolean(lr && lr.failed_log);
+            const txt = hasTxt ? lr.failed_log : '(無失敗 Log 內容)';
+            res.failed_log = hasTxt ? lr.failed_log : '';
             box.outerHTML = `<pre class="gw-detail-pre">${esc(txt)}</pre>`;
+            if ($('ghFailedLogCopyBtn')) $('ghFailedLogCopyBtn').disabled = !hasTxt;
           }).catch(err => {
             if (reqId !== state.ghDetailReqId) return;
             const box = $('ghFailedLogBox');
