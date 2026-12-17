@@ -246,7 +246,7 @@
   window.loadHubRepoSwitcher = function loadHubRepoSwitcher(isProjectHub) {
     if (isProjectHub || _repoSwitcherLoaded) return;
     _repoSwitcherLoaded = true;
-    api('/api/registry/list').then((data) => {
+    api('/api/registry').then((data) => {
       const repos = (data && Array.isArray(data.repos)) ? data.repos : [];
       if (!repos.length) return;
       sel.innerHTML = `<option value="">-- 切換專案 --</option>` + repos.map((r) =>

@@ -243,7 +243,7 @@
             <button type="button" class="azu-btn small" id="resultExpandBtn">展開</button>
           </div>
           <div id="resultSummary" style="margin-bottom:8px;font-size:13px;"></div>
-          <pre id="resultFiles" style="margin:0;padding:10px;border-radius:8px;background:var(--panel-2);border:1px solid var(--border);font-size:12px;overflow:auto;max-height:220px;"></pre>
+          <pre id="resultFiles" style="margin:0;padding:10px;border-radius:8px;background:var(--panel-2);border:1px solid var(--border);font-size:12px;overflow:auto;max-height:220px;resize:vertical;"></pre>
         </section>
       </div>
     </div>
@@ -814,6 +814,7 @@
       if ($('trackedSelect').value) { $('targetDir').value = $('trackedSelect').value; scanProjectTools(); }
     });
     $('targetDir').addEventListener('change', scanProjectTools);
+  $('targetDir').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); scanProjectTools(); } });
     $('scanToolsBtn').onclick = scanProjectTools;
     $('filterToolsInput').addEventListener('input', renderToolList);
     $('toolPort').addEventListener('input', updatePortHint);

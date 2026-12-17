@@ -973,6 +973,10 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('rgPrevi
   renderPatterns();
   await loadRepoConfig(true);
 })();
+
+  if (window.azuBindRuleBlocks) {
+    window.azuBindRuleBlocks('ignoreInput', { initialMode: 'blocks' });
+  }
 </script>
 
 <div id="guideModal" class="guide-backdrop" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">

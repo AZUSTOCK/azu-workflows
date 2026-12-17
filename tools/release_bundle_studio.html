@@ -17,7 +17,7 @@
   .rb-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
   .rb-tab { padding: 5px 12px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; font-size: 12.5px; }
   .rb-tab.active { background: var(--accent); color: #06121f; border-color: var(--accent); font-weight: 600; }
-  .rb-list { max-height: 300px; overflow: auto; font-family: var(--font-mono); font-size: 12px; line-height: 1.55; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+  .rb-list { max-height: 360px; overflow: auto; resize: vertical; font-family: var(--font-mono); font-size: 12px; line-height: 1.55; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
   .rb-table-wrap { overflow-x: auto; }
   .rb-table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 420px; }
   .rb-table th, .rb-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
@@ -42,14 +42,14 @@
     </div>
 
     <div class="rb-row" style="margin-top:12px;">
-      <select id="repoSel" style="min-width:180px;"></select>
-      <input id="targetInput" type="text" placeholder="目標專案路徑" style="flex:1;min-width:220px;">
+      <select id="repoSel" class="azu-select" style="max-width:260px;min-width:180px;"></select>
+      <input id="targetInput" class="azu-input mono" type="text" placeholder="目標專案路徑" style="flex:1;min-width:220px;">
       <button type="button" class="azu-btn small" id="btnLoadDisk"><span data-svg="refresh"></span><span>讀取設定並預覽</span></button>
       <button type="button" class="azu-btn small" id="btnPreview"><span data-svg="search"></span><span>套用表單預覽</span></button>
     </div>
   </div>
 
-  <div class="rb-stats">
+  <div class="azu-stats is-compact" style="margin:12px 0;">
     <div class="azu-stat"><b id="stInc">-</b><span>收錄檔案</span></div>
     <div class="azu-stat"><b id="stExc">-</b><span>排除檔案</span></div>
     <div class="azu-stat"><b id="stSize">-</b><span>原始總大小</span></div>
@@ -59,18 +59,18 @@
   <div class="rb-grid">
     <div class="azu-card">
       <h2 style="margin:0 0 10px;font-size:15px;">打包規則與輸出選項</h2>
-      <div class="rb-row">
-        <div class="rb-field" style="flex:1;min-width:160px;">
-          <label for="zipNameInput">壓縮檔名模板</label>
-          <input id="zipNameInput" type="text" value="{repo}-{tag}.zip">
+      <div class="rb-row" style="align-items:flex-start;">
+        <div class="rb-field" style="flex:1 1 200px;min-width:180px;">
+          <label for="zipNameInput">壓縮檔名模板（輸入 <code>{</code> 可按 Tab 補全參數）</label>
+          <input id="zipNameInput" class="azu-input mono" type="text" value="{repo}-{tag}.zip" autocomplete="off" spellcheck="false">
         </div>
-        <div class="rb-field" style="width:130px;">
+        <div class="rb-field" style="width:120px;">
           <label for="versionTagInput">版本標籤</label>
-          <input id="versionTagInput" type="text" value="v1.0.0" placeholder="v1.0.0">
+          <input id="versionTagInput" class="azu-input mono" type="text" value="v1.0.0" placeholder="v1.0.0">
         </div>
-        <div class="rb-field" style="width:130px;">
+        <div class="rb-field" style="width:185px;">
           <label for="outDirInput">輸出資料夾</label>
-          <input id="outDirInput" type="text" value="dist">
+          <input id="outDirInput" class="azu-input mono" type="text" value="dist">
         </div>
       </div>
 
@@ -102,13 +102,13 @@
       </div>
 
       <div class="rb-field">
-        <label for="includeInput">收錄規則（每行一條，留空代表全部檔案）</label>
-        <textarea id="includeInput" rows="3" placeholder="留空表示收錄全部檔案"></textarea>
+        <label for="includeInput">收錄規則（留空代表全部檔案）</label>
+        <textarea id="includeInput" class="azu-textarea mono" rows="3" placeholder="留空表示收錄全部檔案"></textarea>
       </div>
 
       <div class="rb-field" style="margin-bottom:0;">
-        <label for="excludeInput">排除規則（每行一條）</label>
-        <textarea id="excludeInput" rows="5" placeholder="tests/&#10;.github/&#10;dist/"></textarea>
+        <label for="excludeInput">排除規則</label>
+        <textarea id="excludeInput" class="azu-textarea mono" rows="5" placeholder="tests/&#10;.github/&#10;dist/"></textarea>
       </div>
 
       <div id="buildResultBox" class="rb-result" style="display:none;"></div>
@@ -123,14 +123,14 @@
         <button type="button" class="rb-tab" data-tab="included">收錄清單</button>
         <button type="button" class="rb-tab" data-tab="excluded">排除清單</button>
       </div>
-      <div id="tabFolders" class="rb-table-wrap"></div>
-      <div id="tabLargest" class="rb-table-wrap" style="display:none;"></div>
+      <div id="tabFolders" class="azu-table-wrap rb-table-wrap"></div>
+      <div id="tabLargest" class="azu-table-wrap rb-table-wrap" style="display:none;"></div>
       <div id="tabIncluded" style="display:none;">
-        <input id="filterInc" type="text" placeholder="篩選收錄檔案路徑..." style="width:100%;margin-bottom:8px;">
+        <input id="filterInc" class="azu-input mono" type="text" placeholder="篩選收錄檔案路徑..." style="width:100%;margin-bottom:8px;">
         <div id="listInc" class="rb-list"></div>
       </div>
       <div id="tabExcluded" style="display:none;">
-        <input id="filterExc" type="text" placeholder="篩選排除檔案路徑..." style="width:100%;margin-bottom:8px;">
+        <input id="filterExc" class="azu-input mono" type="text" placeholder="篩選排除檔案路徑..." style="width:100%;margin-bottom:8px;">
         <div id="listExc" class="rb-list"></div>
       </div>
     </div>
@@ -212,15 +212,16 @@
       return `<tr><td class="rb-mono">${esc(row.folder)}</td><td>${row.files}</td><td>${fmtBytes(row.bytes)}</td><td>${pct}</td></tr>`;
     }).join('');
     $('tabFolders').innerHTML = fRows
-      ? `<table class="rb-table"><thead><tr><th>資料夾</th><th>檔案數</th><th>大小</th><th>佔比</th></tr></thead><tbody>${fRows}</tbody></table>`
+      ? `<table class="azu-table rb-table"><thead><tr><th>資料夾</th><th>檔案數</th><th>大小</th><th>佔比</th></tr></thead><tbody>${fRows}</tbody></table>`
       : '<p class="rb-muted">尚無可分析的收錄檔案。</p>';
 
     const lRows = (data.largest_files || []).map(row =>
       `<tr><td class="rb-mono">${esc(row.path)}</td><td>${fmtBytes(row.bytes)}</td></tr>`
     ).join('');
     $('tabLargest').innerHTML = lRows
-      ? `<table class="rb-table"><thead><tr><th>檔案路徑</th><th>大小</th></tr></thead><tbody>${lRows}</tbody></table>`
+      ? `<table class="azu-table rb-table"><thead><tr><th>檔案路徑</th><th>大小</th></tr></thead><tbody>${lRows}</tbody></table>`
       : '<p class="rb-muted">尚無資料。</p>';
+    if (window.azuBindDomTableSort) { $('tabFolders').querySelectorAll('table').forEach(window.azuBindDomTableSort); $('tabLargest').querySelectorAll('table').forEach(window.azuBindDomTableSort); }
 
     renderFileList('listInc', data.included_sample, $('filterInc').value);
     renderFileList('listExc', data.excluded_sample, $('filterExc').value);
@@ -356,6 +357,24 @@
   $('btnPreview').onclick = () => runPreview(true);
   $('btnSaveCfg').onclick = saveConfig;
   $('btnBuild').onclick = buildBundle;
+
+  if (window.azuBindTemplateTokens) {
+    const today = () => new Date().toISOString().slice(0, 10);
+    window.azuBindTemplateTokens('zipNameInput', [
+      { tok: '{repo}', desc: '專案資料夾名稱', sample: () => { const p = ($('targetInput').value || '').replace(/[\\/]+$/, ''); return (p.split(/[\\/]/).pop() || 'my-repo'); } },
+      { tok: '{tag}', desc: '版本標籤', sample: () => ($('versionTagInput').value || 'v1.0.0').trim() },
+      { tok: '{date}', desc: '今日日期 (YYYY-MM-DD)', sample: today },
+      { tok: '{date_compact}', desc: '精簡日期 (YYYYMMDD)', sample: () => today().replace(/-/g, '') },
+      { tok: '{year}', desc: '西元年份 (YYYY)', sample: () => String(new Date().getFullYear()) },
+    ]);
+  }
+  if (window.azuAttachFolderBrowse) {
+    window.azuAttachFolderBrowse('outDirInput', { rootInput: 'targetInput', title: '瀏覽輸出資料夾' });
+  }
+  if (window.azuBindRuleBlocks) {
+    window.azuBindRuleBlocks('includeInput', { emptyText: '尚未限定（將收錄全部檔案）' });
+    window.azuBindRuleBlocks('excludeInput', { emptyText: '尚無排除規則' });
+  }
 
   window.azuInitRepoTool({
     defaultRootUrl: '/api/release-bundle/default-root',

@@ -197,6 +197,32 @@ def handle_vls_post(engine: VersionLogEngine, sub_path: str, body: dict, *, wf_r
         return HTTPStatus.OK, engine.unhide_latest_log(version=str(body.get('version') or ''))
     if sub_path == '/preflight/sync-version':
         return HTTPStatus.OK, engine.sync_site_version(version=str(body.get('version') or ''))
+    if sub_path == '/preflight/prune-missing':
+        raw_ids = body.get('item_ids')
+        ids = raw_ids if isinstance(raw_ids, list) else None
+        return HTTPStatus.OK, engine.prune_missing_items(item_ids=ids)
+    if sub_path == '/preflight/apply-file-text':
+        res = engine.git_apply_file_text(
+            str(body.get('path') or ''),
+            str(body.get('content') if body.get('content') is not None else ''),
+        )
+        return (HTTPStatus.OK if res.get('ok') else HTTPStatus.BAD_REQUEST), res
+    if sub_path == '/preflight/discard':
+        raw_paths = body.get('paths')
+        if isinstance(raw_paths, list):
+            paths = [str(p or '') for p in raw_paths]
+        elif body.get('path'):
+            paths = [str(body.get('path'))]
+        else:
+            paths = []
+        res = engine.git_discard_files(paths)
+        return (HTTPStatus.OK if res.get('ok') else HTTPStatus.BAD_REQUEST), res
+    if sub_path == '/preflight/stage':
+        res = engine.git_stage_file(
+            str(body.get('path') or ''),
+            unstage=bool(body.get('unstage', False)),
+        )
+        return (HTTPStatus.OK if res.get('ok') else HTTPStatus.BAD_REQUEST), res
     if sub_path == '/preflight/commit':
         raw_paths = body.get('paths')
         paths = raw_paths if isinstance(raw_paths, list) else None
@@ -204,6 +230,7 @@ def handle_vls_post(engine: VersionLogEngine, sub_path: str, body: dict, *, wf_r
             str(body.get('message') or ''),
             paths=paths,
             run_guard=bool(body.get('run_guard', True)),
+            staged_only=bool(body.get('staged_only', False)),
         )
         return (HTTPStatus.OK if res.get('ok') else HTTPStatus.BAD_REQUEST), res
     if sub_path == '/preflight/push':

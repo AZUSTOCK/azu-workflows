@@ -17,7 +17,12 @@ Generate, inspect, diff, and sync `.github/workflows/*.yml` for any local reposi
 ## 3. Release Assets & `.gitattributes`
 - Expand **Release Assets & `.gitattributes` Bundle Control** in Step 3 to manage `export-ignore` rules, generate `.release_bundle.json`, upload `SHA256SUMS.txt`, preview exported/excluded files, or configure post-release `dispatch_repo` triggers.
 
-## 4. GitHub Secrets & Discord Webhook Setup
+## 4. 3-Way Baseline Sync & Customization Protection
+- **3-State Sync Tracking**: Tracked repositories record `template_hashes` so you can see at a glance whether workflows are **`Synced`**, **`Synced · N customized`**, **`Template Update`**, or **`Both Modified`**.
+- **Preserved Custom Blocks**: Wrap hand-edited YAML lines between `# azu:custom-start` and `# azu:custom-end` to preserve them automatically across template updates.
+- **Per-File Opt-Out & Pinning**: Add `# azu-workflows: ignore` to a workflow header to opt out of syncing, or use **Pin / Unpin** and **Keep Current as Baseline** (available both in the repo list and inside the Diff Modal) to lock customized workflows without false drift alerts.
+
+## 5. GitHub Secrets & Discord Webhook Setup
 1. In Discord, open **Edit Channel -> Integrations -> Webhooks -> New Webhook** and copy the Webhook URL.
 2. In GitHub, open **Settings -> Secrets and variables -> Actions -> New repository secret**, add **`DISCORD_WEBHOOK`**, and paste the URL.
 3. Optional secrets: `PRERELEASE_DISCORD_WEBHOOK`, `ALERT_DISCORD_WEBHOOK`, `GH_SYNC_TOKEN`, and `MAIN_PAGE_DISPATCH_TOKEN`.

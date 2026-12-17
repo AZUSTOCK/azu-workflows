@@ -1,0 +1,283 @@
+"""Unit tests for the 6 Hub & Tool enhancements (Storage Cleanup, Readiness, Multi-Repo Health, Visual Test Runner, Media Pipeline, External Project i18n Studio)."""
+from __future__ import annotations
+
+import http.server
+import json
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+for p in (str(ROOT), str(ROOT / "tools")):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+from tools import hub_server, media_pipeline, project_hub
+
+
+class TestHubEnhancements(unittest.TestCase):
+    def test_storage_scan_and_clean_preserves_backups(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            py_dir = root / "pkg" / "__pycache__"
+            py_dir.mkdir(parents=True)
+            (py_dir / "mod.cpython-311.pyc").write_bytes(b"x" * 256)
+            dist_dir = root / "dist"
+            dist_dir.mkdir()
+            (dist_dir / "out.whl").write_bytes(b"y" * 512)
+            bk_dir = root / ".azu-backups"
+            bk_dir.mkdir()
+            (bk_dir / "keep.bak").write_bytes(b"z" * 128)
+
+            scan = hub_server.scan_repo_storage(root)
+            self.assertTrue(scan["ok"])
+            self.assertEqual(scan["total_reclaimable_bytes"], 768)
+            self.assertEqual(scan["total_backup_bytes"], 128)
+
+            dry = hub_server.clean_repo_storage(root, ["pycache", "build_artifacts"], dry_run=True)
+            self.assertTrue(dry["ok"])
+            self.assertTrue(py_dir.is_dir())
+            self.assertTrue(dist_dir.is_dir())
+
+            cleaned = hub_server.clean_repo_storage(root, ["pycache", "build_artifacts"], dry_run=False)
+            self.assertTrue(cleaned["ok"])
+            self.assertFalse(py_dir.exists())
+            self.assertFalse(dist_dir.exists())
+            self.assertTrue((bk_dir / "keep.bak").is_file())
+            self.assertEqual(cleaned["scan"]["total_reclaimable_bytes"], 0)
+            self.assertEqual(cleaned["scan"]["total_backup_bytes"], 128)
+
+    def test_multi_repo_health_includes_summary_and_backup_fields(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bk = root / ".azu-backups"
+            bk.mkdir()
+            (bk / "a.bak").write_bytes(b"12345")
+            rep = hub_server._probe_single_repo_health(root, "tmp_repo")
+            self.assertEqual(rep["backup_count"], 1)
+            self.assertEqual(rep["backup_bytes"], 5)
+            self.assertIn("wf_sync_status", rep)
+
+            health = hub_server.inspect_tracked_repos_health(root)
+            self.assertTrue(health["ok"])
+            self.assertIn("summary", health)
+            self.assertGreaterEqual(health["summary"]["total"], 1)
+
+    def test_release_readiness_runs_core_checks(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "README.md").write_text("# Hello\n", encoding="utf-8")
+            rd = hub_server.run_release_readiness(root, include_tests=False, include_links=False)
+            self.assertTrue(rd["ok"])
+            self.assertIn(rd["status"], ("pass", "warn", "fail"))
+            ids = {c["id"] for c in rd["checks"]}
+            self.assertTrue({"git_clean", "repo_guard", "text_inspector", "svg_auditor", "i18n_audit", "dep_auditor"}.issubset(ids))
+
+    def test_visual_test_runner_json_report(self):
+        res = hub_server.run_visual_test_runner(ROOT, keyword="test_storage_scan_and_clean_preserves_backups", jobs=1)
+        self.assertTrue(res.get("ok"), msg=str(res))
+        self.assertGreaterEqual(res.get("passed", 0), 1)
+        self.assertTrue(isinstance(res.get("modules"), list))
+
+    def test_media_pipeline_scan_and_presets(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "hero.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 32)
+            (root / "hero_ori.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 32)
+            rep = media_pipeline.scan_media_pipeline(root, {"preset": "thumb_sq"})
+            self.assertTrue(rep["ok"])
+            self.assertEqual(rep["options"]["crop_aspect"], "1:1")
+            self.assertEqual(rep["options"]["max_dim"], 640)
+            by_rel = {it["rel_path"]: it for it in rep["items"]}
+            self.assertEqual(by_rel["hero.png"]["status"], "ready")
+            self.assertEqual(by_rel["hero_ori.png"]["status"], "ignored")
+            self.assertEqual(by_rel["hero.png"]["out_rel_path"], "_thumbs/hero.webp")
+
+    def test_project_hub_mounts_media_pipeline_and_i18n_studio(self):
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td)
+            (proj / "tools").mkdir()
+            (proj / "tools" / "i18n_packs.json").write_text(
+                json.dumps({"zh_to_en": {"測試": "Test"}, "en_to_ja": {"Test": "テスト"}}),
+                encoding="utf-8",
+            )
+            handler_cls = project_hub.create_project_hub_handler(proj)
+            srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                for route in ("/media-pipeline", "/i18n-studio"):
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}{route}", timeout=5) as r:
+                        self.assertEqual(r.status, 200)
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/i18n-studio/state", timeout=5) as r:
+                    data = json.loads(r.read().decode("utf-8"))
+                    self.assertTrue(data["ok"])
+                    self.assertEqual(data["packs"]["zh_to_en"]["測試"], "Test")
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+
+
+
+class TestThreeWaySync(unittest.TestCase):
+    def _with_temp_registry(self, td: str):
+        from tools import init_workflow
+        orig_reg = init_workflow.REGISTRY_PATH
+        orig_bk = init_workflow.BACKUP_ROOT
+        init_workflow.REGISTRY_PATH = Path(td) / "registry.json"
+        init_workflow.BACKUP_ROOT = Path(td) / "backups"
+        return init_workflow, orig_reg, orig_bk
+
+    def test_three_way_local_custom_conflict_pin_ignore_and_custom_block(self):
+        with tempfile.TemporaryDirectory() as td:
+            init_workflow, orig_reg, orig_bk = self._with_temp_registry(td)
+            try:
+                repo = Path(td) / "demo_repo"
+                repo.mkdir()
+                opts = {"workflows": ["link_check"]}
+                gen = init_workflow.generate_workflows(opts)
+                rel = ".github/workflows/link-check.yml"
+                self.assertIn(rel, gen["files"])
+                init_workflow.write_workflows(str(repo), gen["files"], overwrite=True)
+                tpl_hashes = {rel: init_workflow._sha256_text(gen["files"][rel])}
+                init_workflow.upsert_registry_entry(str(repo), opts, [rel], template_hashes=tpl_hashes)
+
+                # 1. Clean synced state
+                entry = init_workflow._find_registry_entry(str(repo))
+                st = init_workflow.check_repo_sync_status(entry)
+                self.assertEqual(st["sync_state"], "up_to_date")
+                self.assertEqual(st["sync_detail"], "synced")
+
+                # 2. Local edit only (template unchanged vs baseline) -> local_custom, NOT outdated
+                wf_path = repo / rel
+                custom_disk = wf_path.read_text(encoding="utf-8").replace("name: Link Check", "name: External Link Check")
+                wf_path.write_text(custom_disk, encoding="utf-8")
+                st2 = init_workflow.check_repo_sync_status(entry)
+                self.assertEqual(st2["sync_state"], "up_to_date")
+                self.assertEqual(st2["sync_detail"], "customized")
+                self.assertIn(rel, st2["local_custom_files"])
+                self.assertEqual(st2["changed_files"], [])
+
+                # 3. Simulated template update while disk also customized -> conflict
+                entries = init_workflow.load_registry()
+                entries[0]["template_hashes"][rel] = "0" * 64
+                init_workflow.save_registry(entries)
+                st3 = init_workflow.check_repo_sync_status(entries[0])
+                self.assertEqual(st3["sync_state"], "outdated")
+                self.assertEqual(st3["sync_detail"], "conflict")
+                self.assertIn(rel, st3["conflict_files"])
+
+                # 4. Accept baseline clears conflict while preserving disk edits
+                acc = init_workflow.accept_registered_repo_baseline(str(repo))
+                self.assertTrue(acc["ok"])
+                st4 = init_workflow.check_repo_sync_status(init_workflow._find_registry_entry(str(repo)))
+                self.assertEqual(st4["sync_state"], "up_to_date")
+                self.assertEqual(st4["sync_detail"], "customized")
+                self.assertIn("External Link Check", wf_path.read_text(encoding="utf-8"))
+
+                # 5. Pin & unpin file
+                entries = init_workflow.load_registry()
+                entries[0]["template_hashes"][rel] = "1" * 64
+                init_workflow.save_registry(entries)
+                pin_res = init_workflow.pin_registered_repo_file(str(repo), rel, pinned=True)
+                self.assertTrue(pin_res["ok"])
+                st5 = init_workflow.check_repo_sync_status(init_workflow._find_registry_entry(str(repo)))
+                self.assertEqual(st5["sync_state"], "up_to_date")
+                self.assertIn(rel, st5["pinned_files"])
+                unpin_res = init_workflow.pin_registered_repo_file(str(repo), rel, pinned=False)
+                self.assertTrue(unpin_res["ok"])
+                st6 = init_workflow.check_repo_sync_status(init_workflow._find_registry_entry(str(repo)))
+                self.assertEqual(st6["sync_state"], "outdated")
+
+                # 6. Inline `# azu-workflows: ignore` header skips file via header_ignored_files (not pinned_files)
+                wf_path.write_text("# azu-workflows: ignore\n" + custom_disk, encoding="utf-8")
+                st7 = init_workflow.check_repo_sync_status(init_workflow._find_registry_entry(str(repo)))
+                self.assertEqual(st7["sync_state"], "up_to_date")
+                self.assertEqual(st7["sync_detail"], "customized")
+                self.assertIn(rel, st7["header_ignored_files"])
+                self.assertNotIn(rel, st7["pinned_files"])
+
+                # 6b. Empty target_dir and nonexistent file count edge cases
+                self.assertFalse(init_workflow.pin_registered_repo_file("", rel)["ok"])
+                self.assertFalse(init_workflow.accept_registered_repo_baseline("")["ok"])
+                acc_miss = init_workflow.accept_registered_repo_baseline(str(repo), files=["not-a-template.yml"])
+                self.assertTrue(acc_miss["ok"])
+                self.assertEqual(acc_miss["accepted_count"], 0)
+
+                # 6c. sync_registered_repo(update_registry=False) exposes _template_hashes for sync-all
+                sync_res = init_workflow.sync_registered_repo(init_workflow._find_registry_entry(str(repo)), update_registry=False)
+                self.assertTrue(sync_res["ok"])
+                self.assertIn(rel, sync_res.get("_template_hashes") or {})
+
+                # 7. `# azu:custom-start ... # azu:custom-end` block preservation
+                block = "# azu:custom-start\n# keep my custom rule\n# azu:custom-end"
+                merged = init_workflow._preserve_custom_blocks(block + "\n" + gen["files"][rel], gen["files"][rel])
+                self.assertIn("# keep my custom rule", merged)
+            finally:
+                init_workflow.REGISTRY_PATH = orig_reg
+                init_workflow.BACKUP_ROOT = orig_bk
+
+
+    def test_vls_discard_snapshot_listing_and_restore(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            snap = root / ".azu-backups" / "vls_discard" / "20261217_112026"
+            (snap / "sub").mkdir(parents=True)
+            (snap / "README.ja.md").write_text("old-readme\n", encoding="utf-8")
+            (snap / "sub" / "note.txt").write_text("old-note\n", encoding="utf-8")
+            # Current working files have newer/discarded content
+            (root / "README.ja.md").write_text("head-readme\n", encoding="utf-8")
+
+            listed = hub_server.list_repo_backups(root)
+            self.assertTrue(listed["ok"])
+            self.assertEqual(listed["count"], 1)
+            item = listed["items"][0]
+            self.assertEqual(item["rel_path"], ".azu-backups/vls_discard/20261217_112026")
+            self.assertTrue(item["restorable"])
+            self.assertIn("README.ja.md", item["sample_files"])
+
+            # Path traversal must be rejected
+            bad = hub_server.restore_repo_backup(root, "../outside")
+            self.assertFalse(bad["ok"])
+
+            # Restore snapshot cleanly overwrites working files & preserves backup
+            res = hub_server.restore_repo_backup(root, item["rel_path"])
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["count"], 2)
+            self.assertEqual((root / "README.ja.md").read_text(encoding="utf-8"), "old-readme\n")
+            self.assertEqual((root / "sub" / "note.txt").read_text(encoding="utf-8"), "old-note\n")
+            self.assertTrue(snap.is_dir())
+
+
+    def test_visual_test_runner_json_progress_stream(self):
+        import json as _json
+        import subprocess as _sp
+        import sys as _sys
+
+        proc = _sp.run(
+            [_sys.executable, "-m", "tests.run_tests", "--json-report", "--json-progress", "-k", "test_clean_pycache"],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=30,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        events = [_json.loads(ln) for ln in proc.stdout.splitlines() if ln.strip().startswith("{")]
+        self.assertTrue(any(ev.get("event") == "start" for ev in events), events)
+        self.assertTrue(any(ev.get("event") == "progress" for ev in events), events)
+        done_evs = [ev for ev in events if ev.get("event") == "done"]
+        self.assertEqual(len(done_evs), 1)
+        self.assertTrue(done_evs[0].get("ok"))
+        self.assertGreaterEqual(done_evs[0].get("tests_run", 0), 1)
+        mods = done_evs[0].get("modules") or []
+        self.assertTrue(mods and isinstance(mods[0].get("tests"), list) and len(mods[0]["tests"]) >= 1)
+        self.assertIn("status", mods[0]["tests"][0])
+
+if __name__ == "__main__":
+    unittest.main()

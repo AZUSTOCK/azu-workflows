@@ -82,9 +82,10 @@ python tools/init_workflow.py
 
 | ツール | 起動方法 | 概要 |
 | :--- | :--- | :--- |
-| **Workflow セットアップウィザード** | `init_workflow.bat` / `.sh` | `.github/workflows/*.yml` を生成・Diff プレビュー・書き込みし、リアルタイム YAML＋Discord プレビュー付きでローカル複数リポジトリへ一括同期。 |
+| **Workflow セットアップウィザード** | `init_workflow.bat` / `.sh` | `.github/workflows/*.yml` を生成・Diff プレビュー・書き込みし、リアルタイム YAML＋Discord プレビューと **3-Way Baseline Sync**（`# azu:custom-start` 保護ブロック、`# azu-workflows: ignore`、Pin／現行基準化）付きで複数リポジトリへ一括同期。 |
 | **Discord Embed スタジオ** | `embed_studio.bat` / `.sh` | `scripts/discord_embed_config.json`（ステータス配色、レイアウト、プレリリース規則、既定 `author_mode`）を視覚的に編集。 |
 | **バージョン＆ログスタジオ** | `azu_version_log.bat` / `.sh` | 4 タブ作業画面（`ログ`、`追跡`、`Embed スタイル`、`Workflow 設定`）に目次付き Markdown プレビュー、Discord プレビュー、`hidden` 下書き保護を統合。 |
+| **Git ワークベンチ** | ハブ / CLI | Git と GitHub CLI（`gh`）を統合：3 モード変更閲覧・ハンク単位復元、ワンクリック全ステージ＆コミット／Pull、ライブ CI ポーリング付き 4 ステップ高速 PR＆マージウィザード、双方向ブランチマージ・ブランチツリー、Tag 同期、`.gitignore`/`.gitattributes` ルール管理、バックアップ付き破棄、内蔵 Git/`gh` ターミナル。 |
 | **EXIF インスペクター** | ハブ経由 | 画像フォルダの閲覧・フィルタ、メタデータ確認、作者／著作権タグの一括署名（第三者著作権は自動スキップ）、EXIF 安全削除、バックアップ復元に対応。 |
 | **テキスト＆文字コード検査** | ハブ / CLI | テキスト・Markdown・JSON の NUL バイト、UTF-16 混在、U+FFFD 文字化け、BOM、未閉鎖コードブロックを検出しバックアップ付きで自動修復。 |
 | **画像トリミング＆リサイズ** | ハブ経由 | ブラウザ完結の完全オフライン画像トリミング、縦横比固定、リサイズ、PNG/JPG/WebP 出力、JSON プリセット入出力に対応。 |
@@ -98,10 +99,9 @@ python tools/init_workflow.py
 | **Workflow ＆ 依存関係監査** | ハブ / CLI | `.github/workflows` の Actions（再利用ワークフロー含む）と Python/Node 依存関係を監査し、メジャー更新をワンクリック適用。 |
 | **外部リンクチェッカー** | ハブ / CLI | Markdown・JSON・HTML 内の外部リンクをライブ HTTP ステータス検査付きでスキャンし、個別再試行とレポート出力に対応。 |
 | **Windows ランチャー＆PWA ブリッジ** | ハブ / CLI | Windows `csc.exe` で軽量ネイティブ `.exe` ランチャーをビルドし、PWA 起動用 `azu://` プロトコル登録とスクリプトブロック解除を実行。 |
-| **Git ワークベンチ** | ハブ / CLI | Stash、ブランチ＆マージ済み整理、注釈付きタグ、Commit Diff、バックアップ付き変更破棄、未プッシュ取り消し、安全 Revert、`.gitignore` 追跡解除、ルール双方向管理を統合。 |
 | **Release Bundle スタジオ** | ハブ / CLI | `.release_bundle.json` の収録内容とサイズをプレビューし、Full/Slim 切替、ZIP＋統合 `SHA256SUMS.txt` 生成、GitHub Draft Release 作成（`gh` CLI）を実行。 |
 
-> ハブには失敗した GitHub Actions 実行のワンクリック **失敗を再実行（Rerun Failed）**（`gh` CLI）や、バックアップ管理の **30 日超のバックアップ削除（Prune Backups >30d）** も搭載されています。
+> ハブには **ビジュアル単体テストランナー**（リアルタイム進捗ストリーミング、Master-Detail 分割、KPI フィルタ、個別再実行）、**フルワークベンチ展開**（テストランナー・CLI コンソール・GitHub Actions CI パネル共通、`Esc` で終了）、失敗した GitHub Actions 実行のワンクリック **失敗を再実行（Rerun Failed）**（`gh` CLI）、およびバックアップ管理の **ローカルバックアップ復元** と **30 日超のバックアップ削除（Prune Backups >30d）** も搭載されています。
 
 ショートカットや詳細な使い方は [Local Tools Guide (EN)](tools/GUIDE.md) | [本機工具指南 (繁體中文)](tools/GUIDE.zh-Hant.md) をご覧ください。
 

@@ -23,7 +23,12 @@
 - 展開步驟 3 的「Release 資產與 `.gitattributes` 打包控管」，可託管 `.gitattributes` 的 `export-ignore` 區塊、產生 `.release_bundle.json` 自訂 Release ZIP、自動產生 `SHA256SUMS.txt`，並點擊「預覽匯出／排除檔案」即時試算結果。
 - 可設定 `dispatch_repo` 在正式發版後透過 `repository_dispatch` 通知其他儲存庫（如主站）自動重建。
 
-## 4. GitHub Secrets 與 Discord Webhook 設定
+## 4. 三方基準同步（3-Way Baseline Sync）與客製化保護
+- **三態同步偵測**：追蹤專案會記錄 `template_hashes` 基準雜湊，清楚區分 **`已同步`**、**`已同步 · N 項客製`**、**`模板有更新`** 與 **`雙方皆修改`**。
+- **客製保護區塊**：在手寫的 YAML 區段前後加上 `# azu:custom-start` 與 `# azu:custom-end`，日後一鍵同步模板時會自動保留該區塊內容。
+- **單檔退出同步與釘選**：可在檔案開頭加上 `# azu-workflows: ignore` 標記退出同步，或在專案清單／差異比對彈窗中使用 **釘選／取消釘選（Pin）** 與 **以目前檔案作為基準（Keep Current as Baseline）**，避免刻意客製的流程反覆出現更新提示。
+
+## 5. GitHub Secrets 與 Discord Webhook 設定
 1. 在目標 Discord 頻道開啟 **編輯頻道 → 整合 → Webhook → 新 Webhook**，複製 Webhook URL。
 2. 到目標 GitHub 儲存庫 **Settings → Secrets and variables → Actions → New repository secret**，新增 **`DISCORD_WEBHOOK`** 並貼上 URL。
 3. 選用 Secrets：`PRERELEASE_DISCORD_WEBHOOK`（預覽版雙頻道分流）、`ALERT_DISCORD_WEBHOOK`（CI／Pages 失敗告警）、`GH_SYNC_TOKEN`（Pages 建置同步）、`MAIN_PAGE_DISPATCH_TOKEN`（跨庫通知重建）。

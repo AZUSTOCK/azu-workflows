@@ -1,13 +1,16 @@
 // === Central Local Backup Manager Modal ===
 (function () {
   let _bkItems = [];
+  let _bkTotalSize = 0;
   let _canTrash = false;
-  const _tr = (s) => (window.azuTranslateText ? window.azuTranslateText(s) : s);
+  let _bkTargetDir = '';
   const _fmtBytes = (n) => (window.azuFmtSize ? window.azuFmtSize(n) : String(n || 0) + ' B');
   const modal = document.getElementById('backup-modal');
   const tbody = document.getElementById('bk-tbody');
   const sumEl = document.getElementById('bk-summary');
   const warnEl = document.getElementById('bk-warn-banner');
+  const repoBar = document.getElementById('bk-repo-bar');
+  const repoSel = document.getElementById('bk-repo-select');
   const trashCb = document.getElementById('bk-trash-cb');
   const trashWrap = document.getElementById('bk-trash-wrap');
   const delSelBtn = document.getElementById('bk-del-sel-btn');
@@ -23,12 +26,12 @@
       warnEl.style.background = 'var(--warn-soft)';
       warnEl.style.borderColor = 'var(--warn-border)';
       warnEl.style.color = 'var(--warn)';
-      warnEl.textContent = _tr('提示：目前已啟用「移至資源回收筒」，刪除的備份可從 Windows 資源回收筒還原；若取消勾選將直接永久刪除。');
+      warnEl.textContent = hubTr('提示：目前已啟用「移至資源回收筒」，刪除的備份可從 Windows 資源回收筒還原；若取消勾選將直接永久刪除。');
     } else {
       warnEl.style.background = 'var(--err-soft)';
       warnEl.style.borderColor = 'var(--err-border)';
       warnEl.style.color = 'var(--err)';
-      warnEl.textContent = _tr('警告：移除備份會直接從硬碟永久刪除（不會進入資源回收筒），且無法復原！請確認後再操作。');
+      warnEl.textContent = hubTr('警告：移除備份會直接從硬碟永久刪除（不會進入資源回收筒），且無法復原！請確認後再操作。');
     }
   }
 
@@ -36,7 +39,7 @@
     const cnt = tbody.querySelectorAll('.bk-chk:checked').length;
     delSelBtn.disabled = cnt === 0;
     const base = useTrashNow() ? '移至回收筒' : '永久刪除已勾選';
-    delSelBtn.textContent = _tr(cnt > 0 ? `${base} (${cnt})` : base);
+    delSelBtn.textContent = hubTr(cnt > 0 ? `${base} (${cnt})` : base);
     delAllBtn.disabled = _bkItems.length === 0;
     if (pruneBtn) pruneBtn.disabled = _bkItems.length === 0;
     updateWarnBanner();
@@ -44,35 +47,108 @@
 
   function renderBkList(items, totalSize, canTrash) {
     _bkItems = items || [];
+    _bkTotalSize = Number(totalSize || 0);
     if (typeof canTrash === 'boolean') _canTrash = canTrash;
-    sumEl.textContent = _tr(`共 ${_bkItems.length} 筆備份（合計 ${_fmtBytes(totalSize || 0)}）`);
+    sumEl.textContent = hubTr(`共 ${_bkItems.length} 筆備份（合計 ${_fmtBytes(totalSize || 0)}）`);
     if (!_bkItems.length) {
-      tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:18px;">${esc(_tr('目前沒有可清理的本機備份。'))}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px;">${esc(hubTr('目前沒有可清理的本機備份。'))}</td></tr>`;
       chkAll.checked = false;
       updateBkBtns();
       return;
     }
-    tbody.innerHTML = _bkItems.map(it => `
+    tbody.innerHTML = _bkItems.map(it => {
+      const samples = Array.isArray(it.sample_files) ? it.sample_files : [];
+      const fc = Number(it.files || samples.length || 0);
+      const previewTxt = samples.length
+        ? `<div style="font-size:11px;color:var(--muted);margin-top:2px;">${esc(hubTr(`${fc} 個檔案：`) + samples.slice(0, 3).join(', ') + (fc > 3 ? ' …' : ''))}</div>`
+        : '';
+      const actCell = it.restorable
+        ? `<button type="button" class="azu-btn xs primary bk-restore-btn" data-rel="${esc(it.rel_path)}" title="${esc(hubTr('從此備份還原檔案至專案'))}">${esc(hubTr('還原'))}</button>`
+        : `<span style="color:var(--muted);font-size:11px;">—</span>`;
+      return `
       <tr style="border-top:1px solid var(--border);">
         <td style="padding:6px 8px;text-align:center;"><input type="checkbox" class="bk-chk" data-rel="${esc(it.rel_path)}" data-size="${it.size}" /></td>
-        <td style="padding:6px 8px;font-family:var(--font-mono,monospace);word-break:break-all;">${esc(it.rel_path)}</td>
+        <td style="padding:6px 8px;font-family:var(--font-mono,monospace);word-break:break-all;"><div>${esc(it.rel_path)}</div>${previewTxt}</td>
         <td style="padding:6px 8px;text-align:right;white-space:nowrap;">${_fmtBytes(it.size)}</td>
         <td style="padding:6px 8px;color:var(--muted);white-space:nowrap;">${esc(it.modified)}</td>
-      </tr>`).join('');
+        <td style="padding:6px 8px;text-align:center;white-space:nowrap;">${actCell}</td>
+      </tr>`;
+    }).join('');
     tbody.querySelectorAll('.bk-chk').forEach(c => c.addEventListener('change', updateBkBtns));
+    tbody.querySelectorAll('.bk-restore-btn').forEach(b => b.addEventListener('click', () => doRestoreBackup(b.dataset.rel || '', b)));
     chkAll.checked = false;
     updateBkBtns();
   }
 
+  function renderBkRepos(repos, activePath) {
+    if (!repoBar || !repoSel) return;
+    const list = Array.isArray(repos) ? repos : [];
+    if (list.length <= 1) {
+      repoBar.style.display = 'none';
+      return;
+    }
+    repoBar.style.display = 'flex';
+    const curTag = hubTr('（目前專案）');
+    repoSel.innerHTML = list.map((r) => {
+      const lbl = `${r.name}${r.is_current ? curTag : ''} — ${r.path}`;
+      return `<option value="${esc(r.path)}">${esc(lbl)}</option>`;
+    }).join('');
+    if (activePath && list.some((r) => r.path === activePath)) {
+      repoSel.value = activePath;
+      _bkTargetDir = activePath;
+    }
+  }
+
   async function loadBkList() {
-    sumEl.textContent = _tr('正在讀取備份清單…');
-    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--accent);padding:16px;">${esc(_tr('正在掃描備份目錄…'))}</td></tr>`;
+    sumEl.textContent = hubTr('正在讀取備份清單…');
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--accent);padding:16px;">${esc(hubTr('正在掃描備份目錄…'))}</td></tr>`;
     try {
-      const d = await api('/api/hub/backups');
+      let d;
+      try {
+        const qs = _bkTargetDir ? ('?target_dir=' + encodeURIComponent(_bkTargetDir)) : '';
+        d = await api('/api/hub/backups' + qs);
+      } catch (firstErr) {
+        if (!_bkTargetDir) throw firstErr;
+        _bkTargetDir = '';
+        d = await api('/api/hub/backups');
+      }
+      if (d.target_dir) _bkTargetDir = d.target_dir;
+      renderBkRepos(d.repos, d.target_dir);
       renderBkList(d.items || [], d.total_size || 0, Boolean(d.can_trash));
     } catch (e) {
-      sumEl.textContent = _tr('讀取備份失敗');
-      hubToast(e.message || _tr('讀取備份失敗'), true);
+      sumEl.textContent = hubTr('讀取備份失敗');
+      hubToast(e.message || hubTr('讀取備份失敗'), true);
+    }
+  }
+
+  async function doRestoreBackup(rel, btnEl) {
+    if (!rel) return;
+    const item = _bkItems.find(x => x.rel_path === rel) || {};
+    const samples = Array.isArray(item.sample_files) ? item.sample_files : [];
+    const fc = Number(item.files || samples.length || 0);
+    const lines = [
+      hubTr('確定要從此備份還原檔案並覆寫專案目前內容嗎？（備份本身會保留）'),
+      rel,
+    ];
+    if (samples.length) {
+      lines.push(hubTr('包含檔案：') + samples.slice(0, 6).join(', ') + (fc > 6 ? ' …' : ''));
+    }
+    if (!(await window.azuConfirm(lines.join('\n')))) return;
+    if (btnEl) btnEl.disabled = true;
+    try {
+      const payload = { rel_path: rel };
+      if (_bkTargetDir) payload.target_dir = _bkTargetDir;
+      const d = await api('/api/hub/restore-backup', 'POST', payload);
+      if (!d || !d.ok) {
+        hubToast((d && d.error) || hubTr('還原備份失敗'), true);
+        return;
+      }
+      const listPreview = Array.isArray(d.restored_files) ? d.restored_files.slice(0, 3).join(', ') : '';
+      hubToast(hubTr(`已從備份還原 ${d.count || 0} 個檔案`) + (listPreview ? `（${listPreview}${(d.count || 0) > 3 ? ' …' : ''}）` : ''));
+    } catch (e) {
+      hubToast(e.message || hubTr('還原備份失敗'), true);
+    } finally {
+      if (btnEl) btnEl.disabled = false;
     }
   }
 
@@ -80,32 +156,150 @@
     if (!rels.length) return;
     const toTrash = useTrashNow();
     const msg = toTrash
-      ? _tr(`警告：確定要將 ${rels.length} 筆備份（共 ${_fmtBytes(totalBytes)}）移至 Windows 資源回收筒嗎？`)
-      : _tr(`警告：即將永久刪除 ${rels.length} 筆備份（共 ${_fmtBytes(totalBytes)}），不會進入資源回收筒且無法復原！確定要繼續嗎？`);
+      ? hubTr(`警告：確定要將 ${rels.length} 筆備份（共 ${_fmtBytes(totalBytes)}）移至 Windows 資源回收筒嗎？`)
+      : hubTr(`警告：即將永久刪除 ${rels.length} 筆備份（共 ${_fmtBytes(totalBytes)}），不會進入資源回收筒且無法復原！確定要繼續嗎？`);
     if (!(await window.azuConfirm(msg, { danger: true }))) return;
     delSelBtn.disabled = true;
     delAllBtn.disabled = true;
     try {
-      const d = await api('/api/hub/delete-backups', 'POST', { rel_paths: rels, use_trash: toTrash });
+      const payload = { rel_paths: rels, use_trash: toTrash };
+      if (_bkTargetDir) payload.target_dir = _bkTargetDir;
+      const d = await api('/api/hub/delete-backups', 'POST', payload);
       renderBkList(d.remaining || [], d.total_size || 0, typeof d.can_trash === 'boolean' ? d.can_trash : _canTrash);
       if (!d.ok && d.error) {
         hubToast(d.error, true);
       } else if (d.trashed) {
-        hubToast(_tr(`已將 ${d.count} 筆備份移至資源回收筒（${_fmtBytes(d.freed_bytes || 0)}）`));
+        hubToast(hubTr(`已將 ${d.count} 筆備份移至資源回收筒（${_fmtBytes(d.freed_bytes || 0)}）`));
       } else {
-        hubToast(_tr(`已永久刪除 ${d.count} 筆備份（釋放 ${_fmtBytes(d.freed_bytes || 0)}）`));
+        hubToast(hubTr(`已永久刪除 ${d.count} 筆備份（釋放 ${_fmtBytes(d.freed_bytes || 0)}）`));
       }
     } catch (e) {
-      hubToast(e.message || _tr('刪除備份失敗'), true);
+      hubToast(e.message || hubTr('刪除備份失敗'), true);
       updateBkBtns();
     }
   }
 
+  const tabBk = document.getElementById('bk-tab-backups');
+  const tabSt = document.getElementById('bk-tab-storage');
+  const paneBk = document.getElementById('bk-pane-backups');
+  const paneSt = document.getElementById('bk-pane-storage');
+  const stSum = document.getElementById('st-summary');
+  const stList = document.getElementById('st-list');
+  const stLog = document.getElementById('st-log');
+  const stCleanBtn = document.getElementById('st-clean-btn');
+  let _bkTab = 'backups';
+
+  function switchBkTab(tab) {
+    _bkTab = tab === 'storage' ? 'storage' : 'backups';
+    if (paneBk) paneBk.style.display = _bkTab === 'backups' ? 'flex' : 'none';
+    if (paneSt) paneSt.style.display = _bkTab === 'storage' ? 'flex' : 'none';
+    if (tabBk) tabBk.classList.toggle('active', _bkTab === 'backups');
+    if (tabSt) tabSt.classList.toggle('active', _bkTab === 'storage');
+    if (_bkTab === 'storage') loadStorageScan();
+    else loadBkList();
+  }
+
+  function updateStBtn() {
+    if (!stCleanBtn || !stList) return;
+    const checked = stList.querySelectorAll('.st-chk:checked').length;
+    stCleanBtn.disabled = checked === 0;
+  }
+
+  function renderStorageScan(d) {
+    if (!stList || !stSum) return;
+    const cats = Array.isArray(d.categories) ? d.categories : [];
+    stSum.textContent = hubTr(`可清理快取共 ${_fmtBytes(d.total_reclaimable_bytes || 0)}，本機備份佔用 ${_fmtBytes(d.total_backup_bytes || 0)}`);
+    stList.innerHTML = cats.map((c) => {
+      const hasItems = (c.dir_count || 0) > 0 || (c.file_count || 0) > 0;
+      const chk = c.cleanable
+        ? `<input type="checkbox" class="st-chk" value="${esc(c.id)}" ${hasItems && c.id === 'pycache' ? 'checked' : ''} ${hasItems ? '' : 'disabled'} />`
+        : '<span class="pill" style="font-size:10.5px;">備份分頁管理</span>';
+      const pathsPreview = (c.paths && c.paths.length)
+        ? `<div style="font-size:11px;color:var(--muted);font-family:var(--font-mono);margin-top:4px;word-break:break-all;">${esc(c.paths.slice(0, 6).join(', '))}${c.paths.length > 6 ? ` (+${c.paths.length - 6})` : ''}</div>`
+        : '';
+      return `<label style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:9px 11px;border:1px solid var(--border);border-radius:8px;background:var(--panel-2);cursor:${c.cleanable && hasItems ? 'pointer' : 'default'};">
+        <div style="display:flex;align-items:flex-start;gap:8px;flex:1;min-width:0;">
+          <div style="padding-top:2px;">${chk}</div>
+          <div style="min-width:0;">
+            <div style="font-size:12.5px;font-weight:600;">${esc(c.label)}</div>
+            <div style="font-size:11.5px;color:var(--muted);">${c.dir_count || 0} 個目錄 / ${c.file_count || 0} 個檔案</div>
+            ${pathsPreview}
+          </div>
+        </div>
+        <div style="font-family:var(--font-mono);font-size:12px;font-weight:600;white-space:nowrap;color:${hasItems ? 'var(--text)' : 'var(--muted)'};">${_fmtBytes(c.bytes || 0)}</div>
+      </label>`;
+    }).join('');
+    stList.querySelectorAll('.st-chk').forEach(el => el.addEventListener('change', updateStBtn));
+    updateStBtn();
+  }
+
+  async function loadStorageScan() {
+    if (!stSum || !stList) return;
+    stSum.textContent = hubTr('正在掃描暫存與快取空間…');
+    if (stLog) { stLog.style.display = 'none'; stLog.textContent = ''; }
+    try {
+      const qs = _bkTargetDir ? ('?target_dir=' + encodeURIComponent(_bkTargetDir)) : '';
+      const d = await api('/api/hub/storage-scan' + qs);
+      if (d.target_dir) _bkTargetDir = d.target_dir;
+      renderBkRepos(d.repos, d.target_dir);
+      renderStorageScan(d);
+    } catch (e) {
+      stSum.textContent = hubTr('掃描空間失敗');
+      hubToast(e.message || hubTr('掃描空間失敗'), true);
+    }
+  }
+
+  async function runStorageClean(dryRun) {
+    if (!stList) return;
+    const cats = Array.from(stList.querySelectorAll('.st-chk:checked')).map(el => el.value);
+    if (!cats.length) return;
+    if (!dryRun) {
+      const ok = await window.azuConfirm(hubTr('確定要清理已勾選的快取與建置暫存目錄嗎？（備份目錄不會受影響）'), { danger: true });
+      if (!ok) return;
+    }
+    try {
+      const payload = { categories: cats, dry_run: !!dryRun };
+      if (_bkTargetDir) payload.target_dir = _bkTargetDir;
+      const d = await api('/api/hub/storage-clean', 'POST', payload);
+      if (d.scan) renderStorageScan(d.scan);
+      if (stLog) {
+        const lines = (d.removed || []).length
+          ? (d.removed || []).map(x => (dryRun ? '[DRY-RUN] ' : '[REMOVED] ') + x)
+          : [hubTr('沒有需要清理的項目。')];
+        stLog.textContent = lines.join('\n');
+        stLog.style.display = 'block';
+      }
+      const msg = dryRun
+        ? hubTr(`模擬預覽：預計可清理 ${d.removed_count || 0} 個項目（${_fmtBytes(d.reclaimed_bytes || 0)}）`)
+        : hubTr(`已清理 ${d.removed_count || 0} 個快取項目，釋放 ${_fmtBytes(d.reclaimed_bytes || 0)}`);
+      hubToast(msg, !d.ok);
+    } catch (e) {
+      hubToast(e.message || hubTr('清理快取失敗'), true);
+    }
+  }
+
+  window.openHubBackupsModal = function openHubBackupsModal(targetDir, tab) {
+    if (typeof targetDir === 'string') _bkTargetDir = targetDir;
+    modal.style.display = 'flex';
+    modal.classList.add('open');
+    switchBkTab(tab || 'backups');
+  };
+
+  if (tabBk) tabBk.addEventListener('click', () => switchBkTab('backups'));
+  if (tabSt) tabSt.addEventListener('click', () => switchBkTab('storage'));
+  const stRef = document.getElementById('st-refresh-btn');
+  const stDry = document.getElementById('st-dryrun-btn');
+  if (stRef) stRef.addEventListener('click', loadStorageScan);
+  if (stDry) stDry.addEventListener('click', () => runStorageClean(true));
+  if (stCleanBtn) stCleanBtn.addEventListener('click', () => runStorageClean(false));
+
   const openBtn = document.getElementById('hub-backups-btn');
-  if (openBtn) openBtn.addEventListener('click', () => { modal.style.display = 'flex'; loadBkList(); });
-  document.getElementById('bk-close-btn').addEventListener('click', () => { modal.style.display = 'none'; });
-  modal.addEventListener('click', (e) => { if (e.target === modal) modal.style.display = 'none'; });
+  const closeBk = () => { modal.classList.remove('open'); modal.style.display = 'none'; };
+  if (openBtn) openBtn.addEventListener('click', () => { modal.style.display = 'flex'; modal.classList.add('open'); switchBkTab(_bkTab); });
+  document.getElementById('bk-close-btn').addEventListener('click', closeBk);
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeBk(); });
   document.getElementById('bk-refresh-btn').addEventListener('click', loadBkList);
+  if (repoSel) repoSel.addEventListener('change', () => { _bkTargetDir = repoSel.value || ''; if (_bkTab === 'storage') loadStorageScan(); else loadBkList(); });
   if (trashCb) trashCb.addEventListener('change', updateBkBtns);
   chkAll.addEventListener('change', (e) => {
     tbody.querySelectorAll('.bk-chk').forEach(c => { c.checked = e.target.checked; });
@@ -117,19 +311,25 @@
   });
   if (pruneBtn) pruneBtn.addEventListener('click', async () => {
     const toTrash = useTrashNow();
-    if (!(await window.azuConfirm(_tr('確定要清理 30 天前的舊備份嗎？'), { danger: true }))) return;
+    if (!(await window.azuConfirm(hubTr('確定要清理 30 天前的舊備份嗎？'), { danger: true }))) return;
     pruneBtn.disabled = true;
     try {
-      const d = await api('/api/hub/prune-backups', 'POST', { older_than_days: 30, use_trash: toTrash });
+      const payload = { older_than_days: 30, use_trash: toTrash };
+      if (_bkTargetDir) payload.target_dir = _bkTargetDir;
+      const d = await api('/api/hub/prune-backups', 'POST', payload);
       renderBkList(d.remaining || [], d.total_size || 0, typeof d.can_trash === 'boolean' ? d.can_trash : _canTrash);
-      hubToast(d.count ? _tr(`已清理 ${d.count} 筆 30 天前舊備份（${_fmtBytes(d.freed_bytes || 0)}）`) : _tr('沒有超過 30 天的舊備份'));
+      hubToast(d.count ? hubTr(`已清理 ${d.count} 筆 30 天前舊備份（${_fmtBytes(d.freed_bytes || 0)}）`) : hubTr('沒有超過 30 天的舊備份'));
     } catch (e) {
-      hubToast(e.message || _tr('清理舊備份失敗'), true);
+      hubToast(e.message || hubTr('清理舊備份失敗'), true);
       updateBkBtns();
     }
   });
   delAllBtn.addEventListener('click', () => {
     doDeleteBackups(_bkItems.map(i => i.rel_path), _bkItems.reduce((a, i) => a + Number(i.size || 0), 0));
+  });
+  window.addEventListener('azu:langchange', () => {
+    if (!modal || !modal.classList.contains('open')) return;
+    renderBkList(_bkItems, _bkTotalSize, _canTrash);
   });
 })();
 
@@ -140,7 +340,6 @@
   const presetsWrap = document.getElementById('pal-presets');
   const grid = document.getElementById('pal-grid');
   const jsonTa = document.getElementById('pal-json');
-  const _tr = (s) => (window.azuTranslateText ? window.azuTranslateText(s) : s);
 
   const TOKENS = [
     { key: '--accent', label: '主要強調色' },
@@ -223,7 +422,7 @@
         window.azuTheme.resetOverrides(mode);
         window.azuTheme.setOverrides(p[mode], mode);
         syncUiFromTheme();
-        hubToast(`已套用預設色盤：${_tr(p.name)}`);
+        hubToast(`已套用預設色盤：${hubTr(p.name)}`);
       });
       presetsWrap.appendChild(btn);
     });
@@ -406,7 +605,7 @@ document.getElementById('hub-uikit-btn')?.addEventListener('click', () => { docu
 
   async function applyAndReload(payload, toastMsg) {
     try {
-      const res = await api('/api/hub/tool-layout', { method: 'POST', body: JSON.stringify(payload) });
+      const res = await api('/api/hub/tool-layout', 'POST', payload);
       if (!res || !res.ok) throw new Error((res && res.error) || 'Failed to save tool layout');
       const st = await api('/api/hub/status');
       hub.toolLayout = st.tool_layout || { tool_order: [], hidden_tools: [], category_order: [], all_tools: [] };

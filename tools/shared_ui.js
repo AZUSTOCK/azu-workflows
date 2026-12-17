@@ -1169,27 +1169,43 @@
   }
 
   const _CJK_OR_FULL_RE = /[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/;
+  const _NON_TRANSLATABLE_RE = /^[\d\s.,:%+\-–—\/()·•|_#@=]+$/;
+  const _FIRST_LIT_RE = /^\^([^\\^$.*+?()[\]{}|])/;
   let patternSource;
-  let allPatterns;
+  let firstCharBuckets;
+  let wildcardPatterns;
   let generalPatterns;
   let phraseCachePacks;
   let phraseCache = new Map();
+  let translateCacheLang = '';
+  let translateCachePacks;
+  let translateCache = new Map();
   function getPatterns(raw) {
-    if (raw !== patternSource || !allPatterns) {
+    if (raw !== patternSource || !firstCharBuckets) {
       patternSource = raw;
-      allPatterns = [];
+      firstCharBuckets = new Map();
+      wildcardPatterns = [];
       generalPatterns = [];
       phraseCache.clear();
+      translateCache.clear();
       for (const [source, replacement, choice] of raw || []) {
         if (!replacement && choice !== 'zh') continue;
         try {
           const entry = [new RegExp(source), replacement, choice];
-          allPatterns.push(entry);
           if (!_CJK_OR_FULL_RE.test(source)) generalPatterns.push(entry);
+          const lit = _FIRST_LIT_RE.exec(source);
+          if (lit) {
+            const ch = lit[1];
+            let arr = firstCharBuckets.get(ch);
+            if (!arr) { arr = []; firstCharBuckets.set(ch, arr); }
+            arr.push(entry);
+          } else {
+            wildcardPatterns.push(entry);
+          }
         } catch (_) {}
       }
     }
-    return { allPatterns, generalPatterns };
+    return { firstCharBuckets, wildcardPatterns, generalPatterns };
   }
 
   function resolvePhrase(text, packs) {
@@ -1198,6 +1214,7 @@
     if (packs !== phraseCachePacks) {
       phraseCachePacks = packs;
       phraseCache.clear();
+      translateCache.clear();
     }
     const cached = phraseCache.get(text);
     if (cached) return cached;
@@ -1206,7 +1223,10 @@
     const has = key => Object.hasOwn(map, key) && (map[key] || choiceOf(key) === 'zh');
     const exact = key => choiceOf(key) === 'zh' || !has(key) ? key : map[key];
     const remember = (res) => {
-      if (phraseCache.size >= 2000) phraseCache.clear();
+      if (phraseCache.size >= 4000) {
+        const it = phraseCache.keys();
+        for (let k = 0; k < 1000; k++) phraseCache.delete(it.next().value);
+      }
       phraseCache.set(text, res);
       return res;
     };
@@ -1216,18 +1236,24 @@
       return remember({kind: 'prefix', text: numbered[1] + exact(numbered[2]), choice: choiceOf(numbered[2])});
     }
     const buckets = getPatterns(packs.zh_to_en_patterns);
-    const scanList = _CJK_OR_FULL_RE.test(text) ? buckets.allPatterns : buckets.generalPatterns;
-    for (const [pattern, replacement, choice] of scanList) {
-      if (!pattern.test(text)) continue;
-      let output = text;
-      if (choice !== 'zh') {
-        // $n preserves data. $(n) translates a captured UI label.
-        output = !/\$\(\d+\)/.test(replacement) ? text.replace(pattern, replacement)
-          : text.replace(pattern, (...match) =>
-            replacement.replace(/\$\((\d+)\)|\$(\d+)/g, (_, label, raw) =>
-              label ? exact(match[Number(label)] || '') : (match[Number(raw)] || '')));
+    const hasCjk = _CJK_OR_FULL_RE.test(text);
+    const lists = hasCjk
+      ? [buckets.firstCharBuckets.get(text[0]), buckets.wildcardPatterns]
+      : [buckets.generalPatterns];
+    for (const scanList of lists) {
+      if (!scanList || !scanList.length) continue;
+      for (const [pattern, replacement, choice] of scanList) {
+        if (!pattern.test(text)) continue;
+        let output = text;
+        if (choice !== 'zh') {
+          // $n preserves data. $(n) translates a captured UI label.
+          output = !/\$\(\d+\)/.test(replacement) ? text.replace(pattern, replacement)
+            : text.replace(pattern, (...match) =>
+              replacement.replace(/\$\((\d+)\)|\$(\d+)/g, (_, label, raw) =>
+                label ? exact(match[Number(label)] || '') : (match[Number(raw)] || '')));
+        }
+        return remember({kind: 'regex', text: output, choice});
       }
-      return remember({kind: 'regex', text: output, choice});
     }
     return remember({kind: 'unmatched', text});
   }
@@ -1251,6 +1277,7 @@
       }
     }
     templates.sort((a, b) => (b.spec - a.spec) || (b.fields.length - a.fields.length));
+    translateCache.clear();
     global.azuPagePhrase = function (phrase, lang) {
       const index = lang === 'zh-Hant' ? 0 : lang === 'ja' ? 2 : 1;
       if (exact.has(phrase)) return exact.get(phrase)[index];
@@ -1264,13 +1291,43 @@
   global.azuTranslateText = function (raw) {
     const text = String(raw == null ? '' : raw);
     const phrase = text.trim();
-    if (!phrase) return text;
+    if (!phrase || _NON_TRANSLATABLE_RE.test(phrase)) return text;
     const lang = global.azuGetLang();
     const packs = global.AZU_I18N_PACKS || {};
+    if (lang !== translateCacheLang || packs !== translateCachePacks) {
+      translateCacheLang = lang;
+      translateCachePacks = packs;
+      translateCache.clear();
+    }
+    const fastHit = translateCache.get(phrase);
+    if (fastHit !== undefined) {
+      return fastHit === phrase ? text : text.replace(phrase, () => fastHit);
+    }
+    const saveHit = (res) => {
+      if (translateCache.size >= 4000) {
+        const it = translateCache.keys();
+        for (let k = 0; k < 1000; k++) translateCache.delete(it.next().value);
+      }
+      translateCache.set(phrase, res);
+      return res === phrase ? text : text.replace(phrase, () => res);
+    };
+    // Fast path for source language (zh-Hant) when no choice overrides exist
+    if (lang === 'zh-Hant' && !_hasPackChoiceOverrides(packs)) {
+      const sharedZh = sharedKeys.get(phrase);
+      if (sharedZh) return saveHit(uiStr(sharedZh.key, sharedZh.fallback));
+      const localZh = global.azuPagePhrase && global.azuPagePhrase(phrase, lang);
+      if (localZh) return saveHit(localZh);
+      if (_CJK_OR_FULL_RE.test(phrase)) return saveHit(phrase);
+      const enDictZh = packs.en_to_zh;
+      if (enDictZh && Object.hasOwn(enDictZh, phrase) && typeof enDictZh[phrase] === 'string' && enDictZh[phrase].trim()) {
+        return saveHit(enDictZh[phrase]);
+      }
+      return saveHit(phrase);
+    }
     const match = resolvePhrase(phrase, packs);
-    if (match.choice) return text.replace(phrase, () => match.text);
+    if (match.choice) return saveHit(match.text);
     const shared = sharedKeys.get(phrase);
-    if (shared) return text.replace(phrase, () => uiStr(shared.key, shared.fallback));
+    if (shared) return saveHit(uiStr(shared.key, shared.fallback));
     const local = global.azuPagePhrase && global.azuPagePhrase(phrase, lang);
     const _enDict = lang === 'zh-Hant' ? packs.en_to_zh : (lang && lang !== 'en' ? packs['en_to_' + lang] : null);
     const _zhDict = (lang && lang !== 'en' && lang !== 'zh-Hant') ? packs['zh_to_' + lang] : null;
@@ -1285,17 +1342,18 @@
     };
     const byLang = _lookup(_zhDict, phrase) ?? _lookup(_enDict, phrase) ?? (match.text !== phrase ? _lookup(_enDict, match.text) : null);
     const result = local ?? byLang ?? (lang === 'zh-Hant' ? phrase : match.text);
-    return text.replace(phrase, () => result);
+    return saveHit(result);
   };
 
   const textState = new WeakMap();
   const attrState = new WeakMap();
   const attributes = ['placeholder', 'title', 'data-azu-tip', 'aria-label', 'alt', 'label'];
   const selector = attributes.map(attr => '[' + attr + ']').join(',');
-  const skip = 'script,style,textarea,code,[translate="no"]';
+  const skipAttr = 'script,style,code,pre,[translate="no"]';
+  const skipText = 'script,style,textarea,code,pre,[translate="no"],[data-i18n]';
   function updateText(node) {
     const parent = node.parentElement;
-    if (!parent || parent.closest(skip) || parent.closest('[data-i18n]')) return;
+    if (!parent || parent.closest(skipText)) return;
     const current = node.nodeValue;
     if (!current.trim()) return;
     const last = textState.get(node);
@@ -1315,7 +1373,7 @@
   };
 
   function updateAttrs(el) {
-    if (el.closest('script,style,code,[translate="no"]')) return;
+    if (el.closest(skipAttr)) return;
     const state = attrState.get(el) || {};
     for (const key of attributes) {
       if (!el.hasAttribute(key)) { delete state[key]; continue; }
@@ -1382,8 +1440,6 @@
       localStorage.setItem('azu_ui_lang', norm);
       localStorage.setItem('azu_wizard_lang', norm === 'zh-Hant' ? 'zh-TW' : norm);
     } catch (_) {}
-    document.documentElement.lang = norm;
-    _syncUiStrings(norm);
     global.azuApplyI18n();
     document.querySelectorAll('[data-lang-opt]').forEach((btn) => {
       const active = btn.getAttribute('data-lang-opt') === norm;
@@ -1466,19 +1522,50 @@
         global.azuSetLang(next, isFromParent, e.source);
       }
     });
-    _syncUiStrings(global.azuGetLang());
-    global.azuApplyI18n();
+    const initLang = global.azuGetLang();
+    document.documentElement.lang = initLang;
+    _syncUiStrings(initLang);
+    if (initLang !== 'zh-Hant' || global.azuPagePhrase || _hasPackChoiceOverrides(global.AZU_I18N_PACKS)) {
+      global.azuApplyI18n();
+    }
     _mountStandaloneLangMenu();
-    if (global.azuGetLang() !== 'zh-Hant') _i18nLeftSourceLang = true;
+    if (initLang !== 'zh-Hant') _i18nLeftSourceLang = true;
     if (typeof MutationObserver === 'function' && document.body) {
+      const pendingAttrs = new Set();
+      const pendingTexts = new Set();
+      const pendingNodes = new Set();
+      let flushScheduled = false;
+      const flushMutations = () => {
+        flushScheduled = false;
+        if (pendingNodes.size) {
+          const nodes = Array.from(pendingNodes);
+          pendingNodes.clear();
+          for (const n of nodes) { if (n.isConnected) translateTree(n); }
+        }
+        if (pendingTexts.size) {
+          const texts = Array.from(pendingTexts);
+          pendingTexts.clear();
+          for (const t of texts) { if (t.isConnected) updateText(t); }
+        }
+        if (pendingAttrs.size) {
+          const els = Array.from(pendingAttrs);
+          pendingAttrs.clear();
+          for (const el of els) { if (el.isConnected) updateAttrs(el); }
+        }
+      };
       const obs = new MutationObserver(records => {
         if (!_i18nLeftSourceLang && global.azuGetLang() === 'zh-Hant' && !global.azuPagePhrase && !_hasPackChoiceOverrides(global.AZU_I18N_PACKS)) {
           return;
         }
         for (const record of records) {
-          if (record.type === 'attributes') updateAttrs(record.target);
-          else if (record.type === 'characterData') updateText(record.target);
-          else record.addedNodes.forEach(translateTree);
+          if (record.type === 'attributes') pendingAttrs.add(record.target);
+          else if (record.type === 'characterData') pendingTexts.add(record.target);
+          else record.addedNodes.forEach(n => pendingNodes.add(n));
+        }
+        if (!flushScheduled && (pendingNodes.size || pendingTexts.size || pendingAttrs.size)) {
+          flushScheduled = true;
+          if (typeof global.requestAnimationFrame === 'function') global.requestAnimationFrame(flushMutations);
+          else setTimeout(flushMutations, 0);
         }
       });
       obs.observe(document.body, { childList: true, subtree: true, characterData: true,
@@ -1501,23 +1588,31 @@
     var handle = opts.handle;
     var target = opts.target;
     var cssVar = opts.cssVar;
+    var unit = opts.unit === "%" ? "%" : "px";
     var side = opts.side || "left"; // "left" = width grows right; "right" = width grows left
-    var minW = Number(opts.min || 220);
-    var maxW = Number(opts.max || 900);
+    var minW = Number(opts.min != null ? opts.min : (unit === "%" ? 25 : 220));
+    var maxW = Number(opts.max != null ? opts.max : (unit === "%" ? 75 : 900));
     var defaultVal = opts.defaultValue || "";
     var storageKey = opts.storageKey || "";
 
-    function clamp(v) { return Math.max(minW, Math.min(maxW, Math.round(v))); }
-    function applyPx(px) {
-      target.style.setProperty(cssVar, clamp(px) + "px");
-      if (storageKey) { try { localStorage.setItem(storageKey, String(clamp(px))); } catch (e) {} }
+    function clamp(v) {
+      var c = Math.max(minW, Math.min(maxW, v));
+      return unit === "%" ? (Math.round(c * 10) / 10) : Math.round(c);
+    }
+    function applyVal(val) {
+      var cv = clamp(val);
+      target.style.setProperty(cssVar, cv + unit);
+      if (storageKey) { try { localStorage.setItem(storageKey, String(cv)); } catch (e) {} }
     }
     if (storageKey) {
       try {
         var saved = Number(localStorage.getItem(storageKey));
-        if (saved >= minW && saved <= maxW) target.style.setProperty(cssVar, saved + "px");
+        if (saved >= minW && saved <= maxW) target.style.setProperty(cssVar, saved + unit);
       } catch (e) {}
     }
+
+    if (handle.dataset.azuSplitterBound === "1") return;
+    handle.dataset.azuSplitterBound = "1";
 
     handle.addEventListener("dblclick", function () {
       if (defaultVal) target.style.setProperty(cssVar, defaultVal);
@@ -1529,21 +1624,29 @@
       if (e.button !== 0) return;
       e.preventDefault();
       var startX = e.clientX;
+      var containerRect = unit === "%" ? (opts.container || target).getBoundingClientRect() : null;
       var rect = opts.measureEl ? opts.measureEl.getBoundingClientRect() : null;
       var startW = rect ? rect.width : (minW + 120);
-      handle.classList.add("dragging");
+      handle.classList.add("dragging", "is-dragging");
       document.body.style.cursor = "col-resize";
       document.body.style.userSelect = "none";
       var iframes = document.querySelectorAll("iframe");
       iframes.forEach(function (f) { f.style.pointerEvents = "none"; });
 
       function onMove(ev) {
+        if (unit === "%" && containerRect && containerRect.width > 0) {
+          var rawPct = side === "right"
+            ? ((containerRect.right - ev.clientX) / containerRect.width) * 100
+            : ((ev.clientX - containerRect.left) / containerRect.width) * 100;
+          applyVal(rawPct);
+          return;
+        }
         var dx = ev.clientX - startX;
         var next = side === "right" ? (startW - dx) : (startW + dx);
-        applyPx(next);
+        applyVal(next);
       }
       function onUp() {
-        handle.classList.remove("dragging");
+        handle.classList.remove("dragging", "is-dragging");
         document.body.style.cursor = "";
         document.body.style.userSelect = "";
         iframes.forEach(function (f) { f.style.pointerEvents = ""; });
@@ -3621,6 +3724,7 @@
     { key: 'git_wb.untrack_file', group: 'Git Workbench', label: 'Untrack file (git rm --cached)', desc: 'Ask before removing a tracked file from the Git index while keeping the local file.' },
     { key: 'git_wb.delete_local_tag', group: 'Git Workbench', label: 'Delete local tag', desc: 'Ask before deleting a local Git tag.' },
     { key: 'git_wb.merge_pr', group: 'Git Workbench', label: 'Merge pull request', desc: 'Ask before merging a Pull Request on GitHub.' },
+    { key: 'git_wb.close_pr', group: 'Git Workbench', label: 'Close pull request', desc: 'Ask before closing an open Pull Request on GitHub without merging.' },
     { key: 'git_wb.gh_logout', group: 'Git Workbench', label: 'Sign out GitHub CLI', desc: 'Ask before signing out of the active gh CLI account.' },
   ];
 
@@ -4906,8 +5010,312 @@
           if (p && input && input.value !== p) { input.value = p; if (onScan) onScan(); }
         });
       }
+      if (input && input.parentElement && global.azuBindBrowseFolder) {
+        const existingBtn = (typeof cfg.browseBtn === 'string' ? document.getElementById(cfg.browseBtn) : cfg.browseBtn)
+          || input.parentElement.querySelector('[data-azu-browse], #browseBtn');
+        let browseEl = existingBtn;
+        if (!browseEl && cfg.autoBrowse !== false) {
+          browseEl = document.createElement('button');
+          browseEl.type = 'button';
+          browseEl.className = 'azu-btn small';
+          browseEl.setAttribute('data-azu-browse', '1');
+          const lbl = global.azuTranslateText ? global.azuTranslateText('Browse') : 'Browse';
+          browseEl.innerHTML = '<span data-svg="folder"></span><span>' + lbl + '</span>';
+          input.insertAdjacentElement('afterend', browseEl);
+          if (global.azuHydrateSvgs) global.azuHydrateSvgs(browseEl);
+        }
+        if (browseEl) {
+          global.azuBindBrowseFolder(browseEl, input, () => { if (onScan) onScan(); });
+        }
+      }
+    }
+    if (input && onScan && !input._azuEnterBound) {
+      input._azuEnterBound = true;
+      input.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') { ev.preventDefault(); onScan(); }
+      });
     }
     if (onScan && cfg.autoScan !== false) await onScan();
+  };
+
+
+  global.azuBindTemplateTokens = function (inputEl, vars, opts) {
+    const inp = typeof inputEl === 'string' ? document.getElementById(inputEl) : inputEl;
+    if (!inp || inp._azuTplBound || !Array.isArray(vars) || !vars.length) return null;
+    inp._azuTplBound = true;
+    const cfg = opts || {};
+    const tr = (s) => (global.azuTranslateText ? global.azuTranslateText(s) : s);
+    const esc = global.azuEsc || ((s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+
+    let wrap = inp.parentElement;
+    if (!wrap || !wrap.classList.contains('azu-tpl-wrap')) {
+      wrap = document.createElement('div');
+      wrap.className = 'azu-tpl-wrap';
+      inp.parentNode.insertBefore(wrap, inp);
+      wrap.appendChild(inp);
+    }
+    const pop = document.createElement('div');
+    pop.className = 'azu-tpl-suggest';
+    pop.setAttribute('role', 'listbox');
+    wrap.appendChild(pop);
+
+    let chipsEl = null;
+    if (cfg.showChips !== false) {
+      chipsEl = document.createElement('div');
+      chipsEl.className = 'azu-tpl-chips';
+      chipsEl.innerHTML = vars.map((v) => '<button type="button" class="azu-tpl-chip" data-azu-tok="' + esc(v.tok) + '" title="' + esc(tr(v.desc || v.tok)) + '">' + esc(v.tok) + '</button>').join('');
+      wrap.insertAdjacentElement('afterend', chipsEl);
+    }
+
+    let items = [];
+    let idx = 0;
+    const closePop = () => { items = []; idx = 0; pop.classList.remove('open'); };
+    const insertTok = (tok, replaceBrace) => {
+      const v = inp.value;
+      const pos = inp.selectionStart != null ? inp.selectionStart : v.length;
+      let start = pos;
+      if (replaceBrace) {
+        const before = v.slice(0, pos);
+        const bi = before.lastIndexOf('{');
+        if (bi !== -1 && !before.slice(bi).includes('}')) start = bi;
+      }
+      inp.value = v.slice(0, start) + tok + v.slice(pos);
+      const nextPos = start + tok.length;
+      inp.focus();
+      try { inp.setSelectionRange(nextPos, nextPos); } catch (_) {}
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      closePop();
+    };
+    const renderPop = (forceOpen) => {
+      const v = inp.value;
+      const pos = inp.selectionStart != null ? inp.selectionStart : v.length;
+      const before = v.slice(0, pos);
+      const bi = before.lastIndexOf('{');
+      const typingBrace = bi !== -1 && !before.slice(bi).includes('}');
+      if (!typingBrace && !forceOpen) { closePop(); return; }
+      const q = typingBrace ? before.slice(bi).toLowerCase() : '';
+      items = vars.filter((x) => !q || x.tok.toLowerCase().startsWith(q) || x.tok.toLowerCase().includes(q.slice(1)));
+      if (!items.length) { closePop(); return; }
+      if (idx >= items.length) idx = 0;
+      pop.innerHTML = items.map((it, i) => {
+        const sample = typeof it.sample === 'function' ? it.sample() : (it.sample || '');
+        return '<div class="azu-tpl-item' + (i === idx ? ' active' : '') + '" data-azu-ti="' + i + '" role="option">'
+          + '<span><code class="mono" style="color:var(--accent);font-weight:700;">' + esc(it.tok) + '</code> <span style="color:var(--muted);font-size:11.5px;">' + esc(tr(it.desc || '')) + '</span></span>'
+          + (sample ? '<span class="mono" style="font-size:11px;color:var(--ok);">' + esc(sample) + '</span>' : '')
+          + '</div>';
+      }).join('');
+      pop.classList.add('open');
+      pop.querySelectorAll('[data-azu-ti]').forEach((el) => {
+        el.onmousedown = (ev) => { ev.preventDefault(); insertTok(items[Number(el.dataset.azuTi)].tok, typingBrace); };
+      });
+    };
+    if (chipsEl) {
+      chipsEl.querySelectorAll('[data-azu-tok]').forEach((btn) => {
+        btn.onclick = () => insertTok(btn.dataset.azuTok, false);
+      });
+    }
+    inp.addEventListener('input', () => renderPop(false));
+    inp.addEventListener('blur', () => setTimeout(closePop, 120));
+    inp.addEventListener('keydown', (ev) => {
+      if (ev.ctrlKey && ev.code === 'Space') { ev.preventDefault(); renderPop(true); return; }
+      if (!pop.classList.contains('open')) return;
+      if (ev.key === 'ArrowDown') { ev.preventDefault(); idx = (idx + 1) % items.length; renderPop(true); }
+      else if (ev.key === 'ArrowUp') { ev.preventDefault(); idx = (idx - 1 + items.length) % items.length; renderPop(true); }
+      else if (ev.key === 'Tab' || ev.key === 'Enter') { if (items[idx]) { ev.preventDefault(); insertTok(items[idx].tok, true); } }
+      else if (ev.key === 'Escape') { closePop(); }
+    });
+    return { insert: insertTok, close: closePop };
+  };
+
+  global.azuBindRuleBlocks = function (elOrId, opts) {
+    const el = typeof elOrId === 'string' ? document.getElementById(elOrId) : elOrId;
+    if (!el || el._azuRuleBlocks) return el ? el._azuRuleBlocks : null;
+    const cfg = opts || {};
+    const isTextarea = el.tagName === 'TEXTAREA';
+    const sep = cfg.sep != null ? cfg.sep : (isTextarea ? '\n' : ', ');
+    const tr = (s) => (global.azuTranslateText ? global.azuTranslateText(s) : s);
+    const esc = global.azuEsc || ((s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+    const parse = (raw) => String(raw || '').split(isTextarea ? /\r?\n/ : /[,;\n]/).map((x) => x.trim()).filter(Boolean);
+    const classify = (pat) => {
+      if (cfg.kind === 'domain') return { label: tr('Domain'), cls: '' };
+      if (pat.endsWith('/')) return { label: tr('Folder'), cls: '' };
+      if (/[*?]/.test(pat)) return { label: tr('Glob'), cls: 'is-glob' };
+      return { label: tr('File'), cls: 'is-file' };
+    };
+
+    const wrap = document.createElement('div');
+    wrap.className = 'azu-blocks-wrap';
+    el.parentNode.insertBefore(wrap, el);
+
+    const head = document.createElement('div');
+    head.className = 'azu-blocks-head';
+    head.innerHTML = '<div class="azu-seg" role="tablist">'
+      + '<button type="button" class="azu-seg-btn active" data-rbm="blocks">' + esc(tr('Blocks')) + '</button>'
+      + '<button type="button" class="azu-seg-btn" data-rbm="text">' + esc(tr('Text')) + '</button>'
+      + '</div>';
+    wrap.appendChild(head);
+
+    const blocksPane = document.createElement('div');
+    blocksPane.className = 'azu-blocks-wrap';
+    const box = document.createElement('div');
+    box.className = 'azu-blocks-box';
+    const addRow = document.createElement('div');
+    addRow.className = 'azu-block-add-row';
+    const addInp = document.createElement('input');
+    addInp.type = 'text';
+    addInp.className = 'azu-input mono';
+    addInp.style.flex = '1';
+    addInp.placeholder = tr(cfg.placeholder || 'Type rule and press Enter...');
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'azu-btn small';
+    addBtn.innerHTML = '<span data-svg="plus"></span><span>' + esc(tr('Add')) + '</span>';
+    addRow.appendChild(addInp);
+    addRow.appendChild(addBtn);
+    blocksPane.appendChild(box);
+    blocksPane.appendChild(addRow);
+    wrap.appendChild(blocksPane);
+    wrap.appendChild(el);
+    if (global.azuHydrateSvgs) global.azuHydrateSvgs(addBtn);
+
+    let mode = cfg.initialMode === 'text' ? 'text' : 'blocks';
+    const render = () => {
+      const items = parse(el.value);
+      if (!items.length) {
+        box.innerHTML = '<span style="font-size:11.5px;color:var(--muted);">' + esc(tr(cfg.emptyText || 'No rules configured')) + '</span>';
+        return;
+      }
+      box.innerHTML = items.map((pat, i) => {
+        const m = classify(pat);
+        return '<span class="azu-block-chip"><span class="azu-btag ' + m.cls + '">' + esc(m.label) + '</span><code class="mono">' + esc(pat) + '</code><button type="button" class="azu-bdel" data-azu-rm="' + i + '" aria-label="' + esc(tr('Remove rule')) + '">&times;</button></span>';
+      }).join('');
+      box.querySelectorAll('[data-azu-rm]').forEach((b) => {
+        b.onclick = () => {
+          const cur = parse(el.value);
+          cur.splice(Number(b.dataset.azuRm), 1);
+          el.value = cur.join(sep);
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+          render();
+        };
+      });
+    };
+    const addOne = () => {
+      const raw = (addInp.value || '').trim();
+      if (!raw) return;
+      const cur = parse(el.value);
+      parse(raw).forEach((item) => { if (!cur.includes(item)) cur.push(item); });
+      el.value = cur.join(sep);
+      addInp.value = '';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      render();
+    };
+    const setMode = (m) => {
+      mode = m === 'text' ? 'text' : 'blocks';
+      const isB = mode === 'blocks';
+      head.querySelectorAll('[data-rbm]').forEach((b) => b.classList.toggle('active', b.dataset.rbm === mode));
+      blocksPane.style.display = isB ? '' : 'none';
+      el.style.display = isB ? 'none' : '';
+      if (isB) render();
+    };
+    head.querySelectorAll('[data-rbm]').forEach((b) => { b.onclick = () => setMode(b.dataset.rbm); });
+    addBtn.onclick = addOne;
+    addInp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addOne(); } });
+    const protoDesc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
+    if (protoDesc && protoDesc.set && protoDesc.get && protoDesc.configurable !== false) {
+      let _syncing = false;
+      Object.defineProperty(el, 'value', {
+        configurable: true,
+        get: function () { return protoDesc.get.call(this); },
+        set: function (v) {
+          protoDesc.set.call(this, v);
+          if (!_syncing) { _syncing = true; try { render(); } finally { _syncing = false; } }
+        },
+      });
+    }
+    el.addEventListener('input', render);
+    el.addEventListener('change', render);
+    const ctrl = { render, setMode };
+    el._azuRuleBlocks = ctrl;
+    setMode(mode);
+    return ctrl;
+  };
+
+  global.azuAttachFolderBrowse = function (inputElOrId, opts) {
+    const inp = typeof inputElOrId === 'string' ? document.getElementById(inputElOrId) : inputElOrId;
+    if (!inp || inp._azuFolderBrowseAttached || !global.azuBindBrowseFolder) return null;
+    inp._azuFolderBrowseAttached = true;
+    const cfg = opts || {};
+    const tr = (s) => (global.azuTranslateText ? global.azuTranslateText(s) : s);
+    const row = document.createElement('div');
+    row.className = 'azu-browse-row';
+    inp.parentNode.insertBefore(row, inp);
+    row.appendChild(inp);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'azu-btn small';
+    btn.title = tr(cfg.title || 'Browse folder');
+    btn.setAttribute('aria-label', btn.title);
+    btn.innerHTML = '<span data-svg="folder"></span>';
+    row.appendChild(btn);
+    if (global.azuHydrateSvgs) global.azuHydrateSvgs(btn);
+    global.azuBindBrowseFolder(btn, inp, (picked) => {
+      const rootEl = typeof cfg.rootInput === 'string' ? document.getElementById(cfg.rootInput) : cfg.rootInput;
+      if (rootEl && picked) {
+        const root = String(rootEl.value || '').trim().replace(/[\\/]+$/, '').replace(/\\/g, '/');
+        const norm = String(picked).trim().replace(/\\/g, '/');
+        if (root && norm.toLowerCase().startsWith(root.toLowerCase() + '/')) {
+          inp.value = norm.slice(root.length + 1);
+        } else if (root && norm.toLowerCase() === root.toLowerCase()) {
+          inp.value = '.';
+        }
+      }
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      if (typeof cfg.onPicked === 'function') cfg.onPicked(inp.value);
+    });
+    return btn;
+  };
+
+  global.azuBindDomTableSort = function (tableEl) {
+    if (!tableEl) return;
+    const thead = tableEl.tHead;
+    const tbody = tableEl.tBodies && tableEl.tBodies[0];
+    if (!thead || !tbody) return;
+    const ths = Array.from(thead.querySelectorAll('th'));
+    const parseVal = (txt) => {
+      const s = String(txt || '').trim();
+      const sz = s.match(/^([\d,.]+)\s*(B|KB|MB|GB)$/i);
+      if (sz) {
+        const n = parseFloat(sz[1].replace(/,/g, ''));
+        const mult = { B: 1, KB: 1024, MB: 1048576, GB: 1073741824 }[sz[2].toUpperCase()] || 1;
+        return n * mult;
+      }
+      const num = s.replace(/[,%]/g, '');
+      if (/^-?\d+(?:\.\d+)?$/.test(num)) return parseFloat(num);
+      return s.toLowerCase();
+    };
+    ths.forEach((th, idx) => {
+      if (th.dataset.nosort === '1' || th.dataset.azuDomSortBound) return;
+      th.dataset.azuDomSortBound = '1';
+      th.style.cursor = 'pointer';
+      th.title = (th.title ? th.title + ' / ' : '') + 'Click to sort';
+      th.addEventListener('click', () => {
+        const curDir = th.dataset.sortDir === 'asc' ? 'desc' : 'asc';
+        ths.forEach((h) => { delete h.dataset.sortDir; h.removeAttribute('aria-sort'); });
+        th.dataset.sortDir = curDir;
+        th.setAttribute('aria-sort', curDir === 'asc' ? 'ascending' : 'descending');
+        const rows = Array.from(tbody.querySelectorAll('tr')).filter((tr) => tr.cells.length > idx);
+        rows.sort((a, b) => {
+          const va = parseVal(a.cells[idx] ? a.cells[idx].textContent : '');
+          const vb = parseVal(b.cells[idx] ? b.cells[idx].textContent : '');
+          const cmp = (typeof va === 'number' && typeof vb === 'number') ? (va - vb) : String(va).localeCompare(String(vb));
+          return curDir === 'asc' ? cmp : -cmp;
+        });
+        rows.forEach((r) => tbody.appendChild(r));
+      });
+    });
   };
   global.azuInitSplitters = function azuInitSplitters(opts) {
     const cfg = opts || {};
@@ -4996,15 +5404,26 @@
     const st = document.createElement('style');
     st.id = 'azuGhWizStyle';
     st.textContent = [
-      '#azuGhWizBackdrop .azu-modal{width:min(1220px,95vw);height:min(720px,90vh);max-height:90vh;}',
-      '.azu-gh-stepper{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--panel-2,rgba(15,23,42,.55));flex:0 0 auto;}',
-      '.azu-gh-step-pill{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(148,163,184,.05);font-size:12px;font-weight:600;color:var(--muted);transition:border-color .15s,background .15s,color .15s;}',
-      '.azu-gh-step-pill .num{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;border:1px solid currentColor;flex:0 0 auto;}',
+      '#azuGhWizBackdrop .azu-modal,.azu-stepper-backdrop .azu-modal{width:min(1360px,calc(100vw - 24px));height:min(88vh,860px);max-height:min(92vh,920px);min-width:min(680px,94vw);min-height:420px;resize:both;overflow:hidden;}',
+      '.azu-gh-stepper{display:grid;grid-template-columns:repeat(var(--azu-step-cols,3),minmax(0,1fr));gap:6px;padding:7px 12px;border-bottom:1px solid var(--border);background:var(--panel-2,rgba(15,23,42,.55));flex:0 0 auto;}',
+      '.azu-gh-step-pill{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:8px;border:1px solid var(--border);background:rgba(148,163,184,.05);font-size:11.5px;font-weight:600;color:var(--muted);transition:border-color .15s,background .15s,color .15s;}',
+      '.azu-gh-step-pill .num{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;border:1px solid currentColor;flex:0 0 auto;}',
       '.azu-gh-step-pill.ok{border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.12);color:var(--ok,#10b981);}',
       '.azu-gh-step-pill.warn{border-color:rgba(245,158,11,.5);background:rgba(245,158,11,.12);color:var(--warn,#f59e0b);}',
-      '.azu-gh-split{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:var(--gh-wiz-left,440px) 10px minmax(0,1fr);gap:0;padding:12px 16px;overflow:hidden;}',
-      '.azu-gh-left{display:flex;flex-direction:column;gap:10px;overflow:auto;padding-right:2px;}',
-      '.azu-gh-card{padding:11px 13px;border-radius:10px;border:1px solid var(--border);background:rgba(148,163,184,.04);display:flex;flex-direction:column;gap:7px;}',
+      '.azu-gh-step-pill.err{border-color:rgba(239,68,68,.5);background:rgba(239,68,68,.12);color:var(--err,#f87171);}',
+      '.azu-gh-split{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:var(--gh-wiz-left,370px) 8px minmax(0,1fr);gap:0;padding:10px 12px;overflow:hidden;}',
+      '.azu-gh-left{display:flex;flex-direction:column;gap:10px;overflow:auto;scrollbar-gutter:stable;padding-right:2px;scroll-behavior:smooth;position:relative;}',
+      '.azu-stepper-backdrop .azu-gh-step-pill{cursor:pointer;user-select:none;}',
+      '.azu-stepper-backdrop .azu-gh-step-pill:hover{border-color:rgba(148,163,184,.5);color:var(--text);}',
+      '.azu-gh-step-pill.active{border-color:rgba(56,189,248,.65);background:rgba(56,189,248,.12);color:var(--accent,#7dd3fc);}',
+      '.azu-gh-card{padding:11px 13px;border-radius:10px;border:1px solid var(--border);background:rgba(148,163,184,.04);display:flex;flex-direction:column;gap:7px;flex:0 0 auto;transition:border-color .18s,background .18s,box-shadow .18s;}',
+      '.azu-gh-card.is-focus{border-color:rgba(56,189,248,.65);background:rgba(56,189,248,.06);box-shadow:0 0 0 1px rgba(56,189,248,.22) inset;}',
+      '.azu-gh-card.is-done{border-color:rgba(16,185,129,.35);background:rgba(16,185,129,.04);}',
+      '.azu-gh-card-hd.is-toggle{cursor:pointer;user-select:none;}',
+      '.azu-gh-card-chev{display:inline-block;margin-right:4px;font-size:11px;color:var(--muted);transition:transform .15s;}',
+      '.azu-gh-card-body{display:flex;flex-direction:column;gap:7px;}',
+      '.azu-gh-card.is-collapsed .azu-gh-card-body{display:none;}',
+      '.azu-gh-card.is-collapsed .azu-gh-card-chev{transform:rotate(-90deg);}',
       '.azu-gh-card-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:700;}',
       '.azu-gh-card-desc{font-size:12px;color:var(--muted);line-height:1.45;}',
       '.azu-gh-privacy{font-size:11px;color:var(--muted);line-height:1.4;padding:6px 8px;border-radius:7px;background:rgba(56,189,248,.07);border:1px solid rgba(56,189,248,.22);}',
@@ -5014,7 +5433,13 @@
       '.azu-gh-device-bar{display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 12px;background:rgba(245,158,11,.14);border-bottom:1px solid rgba(245,158,11,.4);}',
       '.azu-gh-device-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:16px;font-weight:800;letter-spacing:1.5px;color:var(--warn,#fbbf24);}',
       '.azu-gh-term-pre{flex:1 1 auto;min-height:0;margin:0;padding:12px;overflow:auto;color:#cbd5e1;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;}',
-      '@media (max-width:780px){.azu-gh-stepper{grid-template-columns:1fr;}.azu-gh-split{grid-template-columns:1fr;gap:10px;overflow:auto;}.azu-gh-split>.azu-splitter{display:none;}#azuGhWizBackdrop .azu-modal{height:auto;max-height:92vh;}.azu-gh-right{min-height:220px;}}',
+      '.azu-stepper-rtabs{display:flex;align-items:center;gap:4px;min-width:0;}',
+      '.azu-stepper-rtab{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:7px;border:1px solid transparent;background:transparent;color:var(--muted);font-size:12px;font-weight:600;cursor:pointer;transition:background .12s,color .12s,border-color .12s;}',
+      '.azu-stepper-rtab:hover{color:var(--text);background:rgba(148,163,184,.1);}',
+      '.azu-stepper-rtab.active{color:var(--text);background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.38);}',
+      '.azu-stepper-rpane{display:none;flex:1 1 auto;min-height:0;flex-direction:column;overflow:hidden;}',
+      '.azu-stepper-rpane.active{display:flex;}',
+      '@media (max-width:780px){.azu-gh-stepper{grid-template-columns:1fr;}.azu-gh-split{grid-template-columns:1fr;gap:10px;overflow:auto;}.azu-gh-split>.azu-splitter{display:none;}#azuGhWizBackdrop .azu-modal,.azu-stepper-backdrop .azu-modal{height:auto;max-height:92vh;}.azu-gh-right{min-height:220px;}}',
     ].join('');
     document.head.appendChild(st);
   }
@@ -5112,8 +5537,70 @@
     if (typeof global.azuHydrateSvgs === 'function') global.azuHydrateSvgs(bd);
     if (typeof global.azuApplyI18n === 'function') global.azuApplyI18n(bd);
     if (typeof global.azuInitSplitters === 'function') global.azuInitSplitters();
+    const modalEl = bd.querySelector('.azu-modal');
+    azuPersistModalSize(modalEl, 'azu_modal_size_gh_setup', () => bd.classList.contains('open'));
     return bd;
   }
+
+  function azuPersistModalSize(el, sizeKey, isOpenFn) {
+    if (!el || !sizeKey) return () => {};
+    try {
+      const savedSz = JSON.parse(localStorage.getItem(sizeKey) || 'null');
+      if (savedSz && Number(savedSz.w) >= 480 && Number(savedSz.h) >= 360) {
+        el.style.width = Math.min(Number(savedSz.w), Math.max(480, (global.innerWidth || 1280) - 20)) + 'px';
+        el.style.height = Math.min(Number(savedSz.h), Math.max(360, (global.innerHeight || 800) - 20)) + 'px';
+      }
+    } catch (_) {}
+    let saveTmr = null;
+    let obs = null;
+    if (typeof global.ResizeObserver === 'function') {
+      let firstObs = true;
+      obs = new global.ResizeObserver(() => {
+        if (firstObs) { firstObs = false; return; }
+        if (typeof isOpenFn === 'function' && !isOpenFn()) return;
+        if (!el.style.width && !el.style.height) return;
+        clearTimeout(saveTmr);
+        saveTmr = setTimeout(() => {
+          try {
+            const r = el.getBoundingClientRect();
+            if (r.width >= 480 && r.height >= 360) {
+              localStorage.setItem(sizeKey, JSON.stringify({ w: Math.round(r.width), h: Math.round(r.height) }));
+            }
+          } catch (_) {}
+        }, 180);
+      });
+      obs.observe(el);
+    }
+    return () => {
+      clearTimeout(saveTmr);
+      if (obs) { try { obs.disconnect(); } catch (_) {} obs = null; }
+    };
+  }
+  global.azuPersistModalSize = azuPersistModalSize;
+
+  function azuGitStatusMeta(code, untracked) {
+    const raw = String(code || '').trim();
+    const isU = Boolean(untracked) || raw === '??';
+    const mk = (c, key, fb, u) => ({
+      code: c,
+      title: (typeof global.azuUiString === 'function' ? global.azuUiString(key, fb) : fb),
+      titleKey: key,
+      titleFb: fb,
+      untracked: Boolean(u),
+    });
+    if (isU) return mk('U', 'gitStatusUntracked', 'Untracked new file (Untracked)', true);
+    if (raw === 'M') return mk('M', 'gitStatusModified', 'Modified file (Modified)', false);
+    if (raw === 'A') return mk('A', 'gitStatusAdded', 'Staged new file (Added)', false);
+    if (raw === 'D') return mk('D', 'gitStatusDeleted', 'Deleted file (Deleted)', false);
+    if (raw === 'MM') return mk('MM', 'gitStatusStagedModified', 'Staged & modified in working tree (MM)', false);
+    if (raw === 'AM') return mk('AM', 'gitStatusAddedModified', 'Staged new file with unstaged edits (AM)', false);
+    if (raw === 'AD') return mk('AD', 'gitStatusAddedDeleted', 'Staged new file, deleted in working tree (AD)', false);
+    if (raw.startsWith('R')) return mk(raw, 'gitStatusRenamed', 'Renamed file (Renamed)', false);
+    if (raw.startsWith('C')) return mk(raw, 'gitStatusCopied', 'Copied file (Copied)', false);
+    if (/^(UU|AA|DD|AU|UA|DU|UD)$/.test(raw)) return mk(raw, 'gitStatusConflict', 'Merge conflict (Conflict)', false);
+    return { code: raw || '?', title: raw || '?', titleKey: '', titleFb: raw || '?', untracked: false };
+  }
+  global.azuGitStatusMeta = azuGitStatusMeta;
 
   function azuOpenGhSetupModal(opts) {
     const cfg = Object.assign({
@@ -5375,7 +5862,7 @@
       q('azuGhLogoutBtn').onclick = async () => {
         if (isRunning) return;
         const okGo = typeof global.azuConfirm === 'function'
-          ? await global.azuConfirm(_ghTr('Sign out from GitHub CLI (github.com)?'), { title: _ghTr('Sign Out'), danger: true })
+          ? await global.azuConfirm(_ghTr('Sign out from GitHub CLI (github.com)?'), { title: _ghTr('Sign Out'), danger: true, confirmKey: 'git_wb.gh_logout', allowDontAsk: true })
           : true;
         if (!okGo) return;
         setTermState(_ghTr('Running...'), 'warn');
@@ -5417,6 +5904,279 @@
     refreshStatus();
   }
   global.azuOpenGhSetupModal = azuOpenGhSetupModal;
+
+  function azuOpenStepperModal(opts) {
+    _ensureGhWizardCss();
+    const cfg = Object.assign({
+      id: 'azuStepperBackdrop',
+      title: 'Workflow Wizard',
+      icon: 'gitBranch',
+      overallBadge: { text: _ghTr('Ready'), cls: '' },
+      headerActionsHtml: '',
+      steps: [],
+      splitKey: 'azu_stepper_left',
+      termTitle: _ghTr('Live Terminal Output'),
+      rightExtraTab: null,
+      initialLog: '',
+      footHint: '',
+      doneText: _ghTr('Apply & Close'),
+      collapsibleDone: true,
+      initialFocusStep: '',
+      onMount: null,
+      onClose: null,
+    }, opts || {});
+
+    const oldBd = document.getElementById(cfg.id);
+    if (oldBd && oldBd.parentNode) oldBd.parentNode.removeChild(oldBd);
+
+    const steps = Array.isArray(cfg.steps) ? cfg.steps : [];
+
+    const bd = document.createElement('div');
+    bd.id = cfg.id;
+    bd.className = 'azu-modal-backdrop azu-stepper-backdrop';
+    bd.setAttribute('role', 'dialog');
+    bd.setAttribute('aria-modal', 'true');
+
+    const stepperHtml = steps.map((st, idx) => {
+      const cls = st.state ? (' ' + escHtml(st.state)) : '';
+      return '<div class="azu-gh-step-pill' + cls + '" data-stepper-pill="' + escHtml(st.id || (idx + 1)) + '">'
+        + '<span class="num">' + (idx + 1) + '</span><span>' + escHtml(st.label || '') + '</span></div>';
+    }).join('');
+
+    const cardsHtml = steps.map((st, idx) => {
+      const sid = escHtml(st.id || (idx + 1));
+      const bCls = st.badgeCls ? (' ' + escHtml(st.badgeCls)) : '';
+      const doneCls = st.state === 'ok' ? ' is-done' : '';
+      return '<div class="azu-gh-card' + doneCls + '" data-stepper-card="' + sid + '">'
+        + '<div class="azu-gh-card-hd is-toggle" data-stepper-toggle="' + sid + '">'
+          + '<span><span class="azu-gh-card-chev">▾</span>' + (idx + 1) + '. ' + escHtml(st.title || st.label || '') + '</span>'
+          + '<span class="azu-pill' + bCls + '" data-stepper-badge="' + sid + '">' + escHtml(st.badge || '') + '</span>'
+        + '</div>'
+        + '<div class="azu-gh-card-body">'
+          + (st.desc ? '<div class="azu-gh-card-desc">' + escHtml(st.desc) + '</div>' : '')
+          + (st.bodyHtml || '')
+        + '</div>'
+      + '</div>';
+    }).join('');
+
+    const ob = cfg.overallBadge || {};
+    bd.innerHTML = [
+      '<div class="azu-modal">',
+        '<div class="azu-modal-head">',
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">',
+            '<span data-svg="' + escHtml(cfg.icon || 'gitBranch') + '"></span>',
+            '<strong style="font-size:14.5px;">' + escHtml(cfg.title) + '</strong>',
+            '<span data-stepper-overall class="azu-pill' + (ob.cls ? (' ' + escHtml(ob.cls)) : '') + '">' + escHtml(ob.text || '') + '</span>',
+          '</div>',
+          '<div class="azu-row" style="gap:6px;">',
+            cfg.headerActionsHtml || '',
+            '<button type="button" data-stepper-close class="azu-btn small" aria-label="Close"><span data-svg="x"></span></button>',
+          '</div>',
+        '</div>',
+        '<div class="azu-gh-stepper" style="--azu-step-cols:' + Math.max(1, steps.length) + ';">',
+          stepperHtml,
+        '</div>',
+        '<div class="azu-gh-split">',
+          '<div class="azu-gh-left">',
+            cardsHtml,
+          '</div>',
+          '<div class="azu-splitter" data-split-key="' + escHtml(cfg.splitKey) + '" data-split-var="--gh-wiz-left" data-split-min="280" data-split-max="560" data-split-other-min="420" data-tooltip="Drag to resize panels (double-click to reset)"></div>',
+          '<div class="azu-gh-right">',
+            '<div class="azu-gh-term-hd">',
+              (cfg.rightExtraTab
+                ? (function () {
+                    const extFirst = cfg.rightExtraTab.position === 'first';
+                    const extDef = !!cfg.rightExtraTab.defaultActive;
+                    const termBtn = '<button type="button" class="azu-stepper-rtab' + (extDef ? '' : ' active') + '" role="tab" aria-selected="' + (extDef ? 'false' : 'true') + '" data-stepper-rtab="term">'
+                      + '<span>' + escHtml(cfg.termTitle) + '</span>'
+                      + '<span data-stepper-term-state class="azu-pill">' + escHtml(_ghTr('Idle')) + '</span>'
+                    + '</button>';
+                    const extBtn = '<button type="button" class="azu-stepper-rtab' + (extDef ? ' active' : '') + '" role="tab" aria-selected="' + (extDef ? 'true' : 'false') + '" data-stepper-rtab="extra">'
+                      + '<span>' + escHtml(cfg.rightExtraTab.label || 'Diff') + '</span>'
+                      + '<span data-stepper-extra-badge class="azu-pill"' + (cfg.rightExtraTab.badge ? '' : ' style="display:none;"') + '>' + escHtml(cfg.rightExtraTab.badge || '') + '</span>'
+                    + '</button>';
+                    return '<div class="azu-stepper-rtabs" role="tablist">' + (extFirst ? (extBtn + termBtn) : (termBtn + extBtn)) + '</div>';
+                  })()
+                : ('<div style="display:flex;align-items:center;gap:8px;">'
+                    + '<span>' + escHtml(cfg.termTitle) + '</span>'
+                    + '<span data-stepper-term-state class="azu-pill">' + escHtml(_ghTr('Idle')) + '</span>'
+                  + '</div>')),
+              '<button type="button" data-stepper-term-clear class="azu-btn small"' + (cfg.rightExtraTab && cfg.rightExtraTab.defaultActive ? ' style="display:none;"' : '') + '>' + escHtml(_ghTr('Clear')) + '</button>',
+            '</div>',
+            (cfg.rightExtraTab
+              ? ('<div class="azu-stepper-rpane' + (cfg.rightExtraTab.defaultActive ? '' : ' active') + '" data-stepper-rpane="term"><pre data-stepper-term-out class="azu-gh-term-pre"></pre></div>'
+                + '<div class="azu-stepper-rpane' + (cfg.rightExtraTab.defaultActive ? ' active' : '') + '" data-stepper-rpane="extra" data-stepper-extra-body></div>')
+              : '<pre data-stepper-term-out class="azu-gh-term-pre"></pre>'),
+          '</div>',
+        '</div>',
+        '<div class="azu-modal-foot" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid var(--border);">',
+          '<span data-stepper-foot-hint style="font-size:12px;color:var(--muted);">' + escHtml(cfg.footHint || '') + '</span>',
+          '<button type="button" data-stepper-done class="azu-btn small primary">' + escHtml(cfg.doneText) + '</button>',
+        '</div>',
+      '</div>',
+    ].join('');
+
+    document.body.appendChild(bd);
+    if (typeof global.azuHydrateSvgs === 'function') global.azuHydrateSvgs(bd);
+    if (typeof global.azuApplyI18n === 'function') global.azuApplyI18n(bd);
+    if (typeof global.azuInitSplitters === 'function') global.azuInitSplitters();
+
+    const termOut = bd.querySelector('[data-stepper-term-out]');
+    const extraBodyEl = bd.querySelector('[data-stepper-extra-body]');
+    const extraBadgeEl = bd.querySelector('[data-stepper-extra-badge]');
+    const termClearBtn = bd.querySelector('[data-stepper-term-clear]');
+    const setRightTab = (tabName) => {
+      if (!cfg.rightExtraTab) return;
+      const target = (tabName === 'extra' || tabName === (cfg.rightExtraTab.id || 'extra')) ? 'extra' : 'term';
+      bd.querySelectorAll('[data-stepper-rtab]').forEach((btn) => {
+        const active = btn.getAttribute('data-stepper-rtab') === target;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      bd.querySelectorAll('[data-stepper-rpane]').forEach((pane) => {
+        pane.classList.toggle('active', pane.getAttribute('data-stepper-rpane') === target);
+      });
+      if (termClearBtn) termClearBtn.style.display = target === 'term' ? '' : 'none';
+    };
+    bd.querySelectorAll('[data-stepper-rtab]').forEach((btn) => {
+      btn.onclick = () => setRightTab(btn.getAttribute('data-stepper-rtab'));
+    });
+    const termStateEl = bd.querySelector('[data-stepper-term-state]');
+    const overallEl = bd.querySelector('[data-stepper-overall]');
+    const footHintEl = bd.querySelector('[data-stepper-foot-hint]');
+    if (cfg.initialLog) termOut.textContent = String(cfg.initialLog);
+
+    let closed = false;
+    const stopResizePersist = azuPersistModalSize(
+      bd.querySelector('.azu-modal'),
+      'azu_modal_size_' + String(cfg.splitKey || cfg.id || 'stepper'),
+      () => !closed
+    );
+    const onEscKey = (e) => {
+      if (e.key === 'Escape' && !closed) close();
+    };
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      stopResizePersist();
+      bd.classList.remove('open');
+      document.removeEventListener('keydown', onEscKey);
+      if (typeof cfg.onClose === 'function') {
+        try { cfg.onClose(); } catch (_) {}
+      }
+      if (bd.parentNode) bd.parentNode.removeChild(bd);
+    };
+
+    bd.querySelector('[data-stepper-close]').onclick = close;
+    bd.querySelector('[data-stepper-done]').onclick = close;
+    bd.querySelector('[data-stepper-term-clear]').onclick = () => { termOut.textContent = ''; };
+    bd.addEventListener('click', (e) => { if (e.target === bd) close(); });
+
+    const leftPane = bd.querySelector('.azu-gh-left');
+    let focusedStepId = '';
+
+    const focusStep = (stepId, fOpts) => {
+      const sid = String(stepId == null ? '' : stepId);
+      if (!sid) return;
+      const fo = Object.assign({ scroll: true, expand: true, collapseDone: !!cfg.collapsibleDone }, fOpts || {});
+      focusedStepId = sid;
+      bd.querySelectorAll('[data-stepper-card]').forEach((card) => {
+        const cid = card.getAttribute('data-stepper-card');
+        const isTarget = cid === sid;
+        card.classList.toggle('is-focus', isTarget);
+        if (isTarget && fo.expand) card.classList.remove('is-collapsed');
+        else if (!isTarget && fo.collapseDone && card.classList.contains('is-done')) card.classList.add('is-collapsed');
+      });
+      bd.querySelectorAll('[data-stepper-pill]').forEach((pill) => {
+        const pid = pill.getAttribute('data-stepper-pill');
+        const isTarget = pid === sid;
+        const hasStatus = pill.classList.contains('ok') || pill.classList.contains('warn') || pill.classList.contains('err');
+        pill.classList.toggle('active', isTarget && !hasStatus);
+      });
+      if (fo.scroll && leftPane) {
+        const targetCard = bd.querySelector('[data-stepper-card="' + sid + '"]');
+        if (targetCard) {
+          global.requestAnimationFrame(() => {
+            if (!closed && leftPane) {
+              leftPane.scrollTo({ top: Math.max(0, targetCard.offsetTop - 2), behavior: 'smooth' });
+            }
+          });
+        }
+      }
+    };
+
+    bd.querySelectorAll('[data-stepper-toggle]').forEach((hd) => {
+      hd.onclick = () => {
+        const card = hd.closest('[data-stepper-card]');
+        if (card) card.classList.toggle('is-collapsed');
+      };
+    });
+    bd.querySelectorAll('[data-stepper-pill]').forEach((pill) => {
+      pill.onclick = () => {
+        const pid = pill.getAttribute('data-stepper-pill');
+        focusStep(pid, { scroll: true, expand: true, collapseDone: false });
+      };
+    });
+
+    const ctrl = {
+      backdrop: bd,
+      isClosed: () => closed,
+      q: (sel) => bd.querySelector(sel),
+      focusStep,
+      setStepState: (stepId, state, badgeText, badgeCls) => {
+        const sid = String(stepId == null ? '' : stepId);
+        const pill = bd.querySelector('[data-stepper-pill="' + sid + '"]');
+        if (pill) {
+          const isAct = (sid === focusedStepId) && !state;
+          pill.className = 'azu-gh-step-pill' + (state ? (' ' + state) : (isAct ? ' active' : ''));
+        }
+        const card = bd.querySelector('[data-stepper-card="' + sid + '"]');
+        if (card) card.classList.toggle('is-done', state === 'ok');
+        const badge = bd.querySelector('[data-stepper-badge="' + sid + '"]');
+        if (badge) {
+          if (badgeText != null) badge.textContent = String(badgeText);
+          if (badgeCls != null) badge.className = 'azu-pill' + (badgeCls ? (' ' + badgeCls) : '');
+        }
+      },
+      setOverallBadge: (text, cls) => {
+        if (!overallEl) return;
+        overallEl.textContent = String(text || '');
+        overallEl.className = 'azu-pill' + (cls ? (' ' + cls) : '');
+      },
+      setTermState: (text, cls) => {
+        if (!termStateEl) return;
+        termStateEl.textContent = String(text || '');
+        termStateEl.className = 'azu-pill' + (cls ? (' ' + cls) : '');
+      },
+      appendLog: (lines) => {
+        if (!termOut) return;
+        const arr = Array.isArray(lines) ? lines : [String(lines == null ? '' : lines)];
+        const cleaned = arr.filter((x) => x !== '');
+        if (!cleaned.length) return;
+        termOut.textContent += (termOut.textContent ? '\n' : '') + cleaned.join('\n');
+        termOut.scrollTop = termOut.scrollHeight;
+      },
+      clearLog: () => { if (termOut) termOut.textContent = ''; },
+      setFootHint: (text) => { if (footHintEl) footHintEl.textContent = String(text || ''); },
+      setRightTab,
+      getExtraPane: () => extraBodyEl,
+      setExtraBadge: (text, cls) => {
+        if (!extraBadgeEl) return;
+        const s = String(text || '');
+        extraBadgeEl.textContent = s;
+        extraBadgeEl.style.display = s ? '' : 'none';
+        extraBadgeEl.className = 'azu-pill' + (cls ? (' ' + cls) : '');
+      },
+      close,
+    };
+
+    bd.classList.add('open');
+    document.addEventListener('keydown', onEscKey);
+    if (cfg.initialFocusStep) focusStep(cfg.initialFocusStep, { scroll: true, expand: true, collapseDone: !!cfg.collapsibleDone });
+    if (typeof cfg.onMount === 'function') cfg.onMount(ctrl);
+    return ctrl;
+  }
+  global.azuOpenStepperModal = azuOpenStepperModal;
   global.azuGetConfirmPrefs = azuGetConfirmPrefs;
   global.azuSetConfirmSuppressed = azuSetConfirmSuppressed;
   global.azuResetConfirmPrefs = azuResetConfirmPrefs;

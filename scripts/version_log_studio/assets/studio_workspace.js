@@ -1386,6 +1386,7 @@ function renderPreflightWizard(res) {
           <button type="button" class="btn" id="pf-sel-all-btn" style="padding:2px 7px;font-size:10.5px;">全選</button>
           <button type="button" class="btn" id="pf-sel-none-btn" style="padding:2px 7px;font-size:10.5px;">全不選</button>
           <button type="button" class="btn" id="pf-sel-inv-btn" style="padding:2px 7px;font-size:10.5px;">反選</button>
+          <button type="button" class="btn danger" id="pf-discard-sel-btn" style="padding:2px 7px;font-size:10.5px;" title="備份並捨棄已勾選檔案的未提交變更">捨棄已勾選</button>
           ${dirChipsHtml}
           <input id="pf-file-filter" type="text" placeholder="篩選檔名或路徑…" style="flex:1;min-width:130px;padding:3px 7px;font-size:11px;" />
         </div>
@@ -1393,8 +1394,31 @@ function renderPreflightWizard(res) {
           <div id="pf-files-pane" class="pf-files-pane">
             <ul class="pf-files-list">${dirtyList.map((f, idx) => {
               const fp = String(f.path || '');
+              const slashIdx = fp.lastIndexOf('/');
+              const baseName = slashIdx >= 0 ? fp.slice(slashIdx + 1) : fp;
+              const dirName = slashIdx >= 0 ? fp.slice(0, slashIdx) : '';
               const grp = fp.includes('/') ? fp.slice(0, fp.indexOf('/') + 1) : '(根目錄)';
-              return `<li class="pf-file-row${idx === 0 ? ' active' : ''}" data-path="${esc(fp)}" data-file-path="${esc(fp.toLowerCase())}" data-file-dir="${esc(grp)}"><input type="checkbox" class="pf-file-chk" value="${esc(fp)}" checked onclick="event.stopPropagation()" /><span class="pf-file-st">${esc(f.status)}</span><span title="${esc(fp)}" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(fp)}</span></li>`;
+              const isStaged = Boolean(f.staged);
+              const stMeta = (typeof window.azuGitStatusMeta === 'function')
+                ? window.azuGitStatusMeta(f.status, f.untracked)
+                : { code: f.untracked ? 'U' : (String(f.status || '').trim() || '?'), title: String(f.status || ''), untracked: Boolean(f.untracked) };
+              const badgeCode = stMeta.code;
+              const badgeTitle = stMeta.title;
+              const stCls = stMeta.untracked ? 'warn' : (isStaged ? 'ok' : '');
+              const stgTitle = isStaged ? '取消暫存此檔案' : '暫存此檔案';
+              const stgSym = isStaged ? '−' : '+';
+              return `<li class="pf-file-row${idx === 0 ? ' active' : ''}" data-path="${esc(fp)}" data-file-path="${esc(fp.toLowerCase())}" data-file-dir="${esc(grp)}" title="${esc(fp)}">` +
+                `<input type="checkbox" class="pf-file-chk" value="${esc(fp)}" checked onclick="event.stopPropagation()" />` +
+                `<span class="pill ${stCls}" title="${esc(badgeTitle)}"${stMeta.titleKey ? ` data-azu-ui-title="${esc(stMeta.titleKey)}" data-azu-ui-title-fb="${esc(stMeta.titleFb || badgeTitle)}"` : ''} style="font-size:9.5px;padding:0 4px;flex:0 0 auto;">${esc(badgeCode)}</span>` +
+                `<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">` +
+                  `<span style="color:var(--text);">${esc(baseName)}</span>` +
+                  (dirName ? ` <span class="muted" style="font-size:10px;">${esc(dirName)}</span>` : '') +
+                `</span>` +
+                `<span style="display:inline-flex;align-items:center;gap:2px;flex:0 0 auto;" onclick="event.stopPropagation()">` +
+                  `<button type="button" class="btn danger pf-row-act" data-pf-discard="${esc(fp)}" title="捨棄此檔案變更（會先備份）" style="padding:0 4px;font-size:10.5px;line-height:1.4;">↶</button>` +
+                  `<button type="button" class="btn pf-row-act" data-pf-stage="${esc(fp)}" data-pf-unstage="${isStaged ? '1' : '0'}" title="${stgTitle}" style="padding:0 5px;font-size:10.5px;line-height:1.4;font-weight:700;">${stgSym}</button>` +
+                `</span>` +
+              `</li>`;
             }).join('')}</ul>
           </div>
           <div id="pf-files-splitter" class="azu-splitter pf-files-splitter" data-split-key="vls_pf_files_w" data-split-var="--pf-files-w" data-split-min="160" data-split-max="460" data-split-other-min="240" title="拖曳調整檔案清單寬度（雙擊重設）"></div>
@@ -1402,11 +1426,14 @@ function renderPreflightWizard(res) {
             <div class="pf-diff-head">
               <span class="pf-diff-title" id="pf-diff-title">請選擇左側檔案檢視 Diff</span><span id="pf-diff-stat" style="display:inline-flex;gap:4px;font:600 11px/1.2 var(--font-mono);flex-shrink:0;"></span>
               <div style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">
+                <span id="pf-diff-toolbar" style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;"></span>
                 <button type="button" class="btn primary" id="pf-diff-mode-uni" style="padding:2px 7px;font-size:10.5px;">Unified</button>
                 <button type="button" class="btn" id="pf-diff-mode-sbs" style="padding:2px 7px;font-size:10.5px;">左右對照</button>
                 <button type="button" class="btn" id="pf-diff-prev-btn" style="padding:2px 6px;font-size:10.5px;" title="上一個檔案">上一檔</button>
                 <button type="button" class="btn" id="pf-diff-next-btn" style="padding:2px 6px;font-size:10.5px;" title="下一個檔案">下一檔</button>
-                <button type="button" class="btn" id="pf-diff-expand-btn" style="padding:2px 7px;font-size:10.5px;">放大檢視</button>
+                <button type="button" class="btn" id="pf-diff-expand-btn" style="padding:2px 6px;height:24px;display:inline-flex;align-items:center;justify-content:center;" title="放大檢視" aria-label="放大檢視"><span data-svg="textareaExpand"></span></button>
+                <button type="button" class="btn primary" id="pf-diff-apply-partial-btn" style="display:none;padding:2px 7px;font-size:10.5px;">套用局部還原</button>
+                <button type="button" class="btn danger" id="pf-diff-discard-btn" style="padding:2px 7px;font-size:10.5px;" title="備份並捨棄目前檢視檔案的未提交變更">捨棄此檔變更</button>
               </div>
             </div>
             <div class="pf-diff-body" id="pf-diff-view">點選左側任一檔案即可即時載入差異內容。</div>
@@ -1439,10 +1466,12 @@ function renderPreflightWizard(res) {
     ? `<div class="pf-unsaved-inline">${staged.editorHidden ? '編輯器暫存為「隱藏草稿」，與磁碟狀態不一致（尚未儲存）' : '編輯器暫存為「正式待發佈」，與磁碟狀態不一致（尚未儲存）'}</div>`
     : '';
 
+  const missingErrCheck = errChecks.find(c => c.title === 'Tracked item path missing');
   const errBannerHtml = errChecks.length
     ? `<div class="pf-error-banner">
         <strong><span>發版前檢查</span> · <span>有錯誤項目</span> (${errChecks.length})</strong>
         <ul>${errChecks.map(c => `<li><b>${esc(c.title || 'Error')}</b>${c.detail ? ' — ' + esc(c.detail) : ''}</li>`).join('')}</ul>
+        ${missingErrCheck ? `<div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><button id="pf-prune-missing-btn" class="btn danger" type="button">移除缺失追蹤項目</button><span style="font-size:11.5px;color:var(--muted);">若已刻意刪除上述檔案，可一鍵從追蹤設定移除並重新檢查。</span></div>` : ''}
       </div>`
     : '';
 
@@ -1488,9 +1517,11 @@ function renderPreflightWizard(res) {
         <div style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:11.5px;color:var(--muted);">
           <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="pf-guard-chk" checked /><span>Commit 前執行 Repo Guard 安全檢查</span></label>
         </div>
+        ${s.dirty_count ? `<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:6px;">` + ['feat:', 'fix:', 'docs:', 'refactor:'].map(px => `<button type="button" class="btn pf-commit-prefix" data-pf-prefix="${px}" style="padding:1px 6px;font-size:10.5px;font-family:var(--font-mono);">${px}</button>`).join('') + `</div>` : ''}
         <div class="pf-commit-row">
           <input id="pf-commit-msg" type="text" value="${esc(s.suggested_commit_msg || '')}" placeholder="輸入 Commit 訊息…" ${s.dirty_count ? '' : 'disabled'}>
-          <button id="pf-commit-btn" class="btn primary" type="button" ${s.dirty_count ? '' : 'disabled'}>暫存勾選並 Commit</button>
+          <button id="pf-commit-btn" class="btn primary" type="button" ${s.dirty_count ? '' : 'disabled'}>全部暫存並提交</button>
+          <button id="pf-commit-staged-btn" class="btn" type="button" style="display:${dirtyList.some(f => f.staged) ? '' : 'none'};">僅提交已暫存 (${dirtyList.filter(f => f.staged).length})</button>
         </div>
         <pre id="pf-commit-out" class="pf-git-out"></pre>
       ` : '<div class="pf-card-desc">非 Git 儲存庫，略過 Commit</div>'}
@@ -1564,6 +1595,21 @@ function renderPreflightWizard(res) {
     finally { setLoading(false); }
   };
 
+  const pruneMissingBtn = document.getElementById('pf-prune-missing-btn');
+  if (pruneMissingBtn && missingErrCheck) pruneMissingBtn.onclick = async () => {
+    const detailTxt = String(missingErrCheck.detail || '');
+    const ok = await window.azuConfirm([window.azuTranslateText('確定從版本追蹤設定移除缺失項目'), detailTxt ? ('(' + detailTxt + ')') : '', '？'].filter(Boolean).join(' '), { danger: true });
+    if (!ok) return;
+    setLoading(true, '正在移除缺失追蹤項目');
+    try {
+      const r = await api('/preflight/prune-missing', 'POST', {});
+      await refreshState();
+      renderPreflightWizard(r.preflight);
+      toast([window.azuTranslateText('已移除缺失追蹤項目'), (r.removed || []).join(', ')].filter(Boolean).join('：'));
+    } catch (err) { toast(err.message, true); }
+    finally { setLoading(false); }
+  };
+
   const syncVerBtn = document.getElementById('pf-syncver-btn');
   if (syncVerBtn) syncVerBtn.onclick = async () => {
     setLoading(true, '正在同步 version.json');
@@ -1614,11 +1660,18 @@ function renderPreflightWizard(res) {
     };
   }
   const updatePfSelCount = () => {
-    const n = String(diffScope.querySelectorAll('.pf-file-chk:checked').length);
+    const checkedN = diffScope.querySelectorAll('.pf-file-chk:checked').length;
+    const n = String(checkedN);
     const cntEl = document.getElementById('pf-file-sel-count');
     if (cntEl) cntEl.textContent = n;
     const leftCntEl = document.getElementById('pf-left-sel-count');
     if (leftCntEl) leftCntEl.textContent = n;
+    const cBtn = document.getElementById('pf-commit-btn');
+    if (cBtn && dirtyList.length > 0) {
+      cBtn.textContent = checkedN === dirtyList.length
+        ? '全部暫存並提交'
+        : ['僅提交已勾選', '(' + checkedN + ')'].join(' ');
+    }
   };
   const setVisiblePfChecks = (nextCheckedFn) => {
     diffScope.querySelectorAll('.pf-files-list li').forEach(li => {
@@ -1753,11 +1806,70 @@ function renderPreflightWizard(res) {
     }).join('');
   }
 
+  let _pfPendingPartial = null;
+  const setPfPartialBtn = (info) => {
+    _pfPendingPartial = info || null;
+    const b = document.getElementById('pf-diff-apply-partial-btn');
+    if (!b) return;
+    if (_pfPendingPartial && _pfPendingPartial.count > 0) {
+      b.style.display = '';
+      b.textContent = ['套用局部還原', '(' + _pfPendingPartial.count + ')'].join(' ');
+    } else {
+      b.style.display = 'none';
+    }
+  };
+  const renderPfActiveDiff = (rel, payload) => {
+    const box = document.getElementById('pf-diff-view');
+    if (!box) return;
+    const raw = (payload && payload.diff) ? String(payload.diff) : '';
+    const fdiffs = (payload && Array.isArray(payload.file_diffs)) ? payload.file_diffs : [];
+    const uniB = document.getElementById('pf-diff-mode-uni');
+    const sbsB = document.getElementById('pf-diff-mode-sbs');
+    const discB = document.getElementById('pf-diff-discard-btn');
+    if (window.AzuDiffUI && typeof window.AzuDiffUI.renderFileDiffs === 'function' && fdiffs.length) {
+      if (uniB) uniB.style.display = 'none';
+      if (sbsB) sbsB.style.display = 'none';
+      if (discB) discB.style.display = 'none';
+      box.style.display = 'flex';
+      box.style.flexDirection = 'column';
+      box.style.padding = '0';
+      box.style.overflow = 'hidden';
+      window.AzuDiffUI.renderFileDiffs(box, fdiffs, {
+        fillHeight: true,
+        toolbarTarget: document.getElementById('pf-diff-toolbar'),
+        allowRevertBlock: true,
+        allowDiscard: true,
+        oldLabel: '變更前（舊）',
+        newLabel: '變更後（新）',
+        emptyText: '此檔案無文字差異（可能為二進位檔或空白變更）。',
+        onFileChange: (pathKey, nextText, curObj) => {
+          const cnt = Number((curObj && curObj._revertCount) || 0);
+          setPfPartialBtn(cnt > 0 ? { path: pathKey || rel, content: nextText, count: cnt } : null);
+        },
+        onDiscardClick: async () => {
+          await runPfDiscardFiles([rel]);
+        },
+      });
+      return;
+    }
+    const pfTb = document.getElementById('pf-diff-toolbar');
+    if (pfTb) pfTb.innerHTML = '';
+    if (uniB) uniB.style.display = '';
+    if (sbsB) sbsB.style.display = '';
+    if (discB) discB.style.display = '';
+    box.style.display = '';
+    box.style.flexDirection = '';
+    box.style.padding = '';
+    box.style.overflow = '';
+    box.innerHTML = renderPfDiffHtml(raw, _pfDiffMode);
+    box.scrollTop = 0;
+  };
   async function showPfFileDiff(rel) {
     const box = document.getElementById('pf-diff-view');
     const ttl = document.getElementById('pf-diff-title');
     if (!rel || !box) return;
     _pfActivePath = rel;
+    setPfPartialBtn(null);
     if (ttl) { ttl.textContent = rel; ttl.title = rel; }
     diffScope.querySelectorAll('.pf-file-row').forEach(li => li.classList.toggle('active', li.dataset.path === rel));
     const updatePfDiffStat = (raw) => {
@@ -1773,23 +1885,30 @@ function renderPreflightWizard(res) {
         : '';
     };
     if (Object.prototype.hasOwnProperty.call(_pfDiffCache, rel)) {
-      _pfActiveRawDiff = _pfDiffCache[rel];
+      const cached = _pfDiffCache[rel];
+      _pfActiveRawDiff = (cached && cached.diff) ? cached.diff : '';
       updatePfDiffStat(_pfActiveRawDiff);
-      box.innerHTML = renderPfDiffHtml(_pfActiveRawDiff, _pfDiffMode);
-      box.scrollTop = 0;
+      renderPfActiveDiff(rel, cached);
       return;
     }
+    const pfTbLoad = document.getElementById('pf-diff-toolbar');
+    if (pfTbLoad) pfTbLoad.innerHTML = '';
+    const pfStLoad = document.getElementById('pf-diff-stat');
+    if (pfStLoad) pfStLoad.innerHTML = '';
     box.innerHTML = '<div class="pf-dl pf-dl-ctx">載入 Diff 中…</div>';
     try {
       const r = await api('/preflight/diff?path=' + encodeURIComponent(rel));
-      _pfActiveRawDiff = (r && r.diff) ? r.diff : '';
-      _pfDiffCache[rel] = _pfActiveRawDiff;
+      const payload = { diff: (r && r.diff) ? r.diff : '', file_diffs: (r && Array.isArray(r.file_diffs)) ? r.file_diffs : [] };
+      _pfDiffCache[rel] = payload;
       if (_pfActivePath === rel) {
+        _pfActiveRawDiff = payload.diff;
         updatePfDiffStat(_pfActiveRawDiff);
-        box.innerHTML = renderPfDiffHtml(_pfActiveRawDiff, _pfDiffMode);
-        box.scrollTop = 0;
+        renderPfActiveDiff(rel, payload);
       }
     } catch (err) {
+      if (_pfActivePath !== rel) return;
+      const pfTbErr = document.getElementById('pf-diff-toolbar');
+      if (pfTbErr) pfTbErr.innerHTML = '';
       box.innerHTML = `<div class="pf-dl pf-dl-del">${esc(err.message || '讀取 Diff 失敗')}</div>`;
     }
   }
@@ -1797,6 +1916,67 @@ function renderPreflightWizard(res) {
   diffScope.querySelectorAll('.pf-file-row').forEach(li => {
     li.onclick = () => showPfFileDiff(li.dataset.path || '');
   });
+  diffScope.querySelectorAll('[data-pf-discard]').forEach(btn => {
+    btn.onclick = (ev) => {
+      ev.stopPropagation();
+      runPfDiscardFiles([btn.dataset.pfDiscard]);
+    };
+  });
+  diffScope.querySelectorAll('[data-pf-stage]').forEach(btn => {
+    btn.onclick = async (ev) => {
+      ev.stopPropagation();
+      const fp = btn.dataset.pfStage || '';
+      const unstage = btn.dataset.pfUnstage === '1';
+      if (!fp || _pfGitOp) return;
+      _pfGitOp = 'stage';
+      syncPfGitControls();
+      pfTermAppend(`$ git ${unstage ? 'restore --staged' : 'add'} -- ${fp}`);
+      try {
+        const r = await api('/preflight/stage', 'POST', { path: fp, unstage });
+        if (r.preflight) renderPreflightWizard(r.preflight);
+      } catch (err) {
+        pfTermAppend('[ERR] ' + (err.message || '暫存操作失敗'), '失敗', 'err');
+        toast(err.message || '暫存操作失敗', true);
+      } finally {
+        _pfGitOp = '';
+        syncPfGitControls();
+      }
+    };
+  });
+  cardsEl.querySelectorAll('[data-pf-prefix]').forEach(btn => {
+    btn.onclick = () => {
+      const inp = document.getElementById('pf-commit-msg');
+      if (!inp || inp.disabled) return;
+      const px = btn.dataset.pfPrefix || '';
+      const cur = inp.value.replace(/^(?:feat|fix|docs|refactor|chore|style|test):\s*/i, '');
+      inp.value = px + ' ' + cur;
+      inp.focus();
+    };
+  });
+  const commitStagedBtn = document.getElementById('pf-commit-staged-btn');
+  if (commitStagedBtn) commitStagedBtn.onclick = async () => {
+    if (_pfGitOp) return;
+    if (state.dirty && !(await window.azuConfirm(window.azuTranslateText('編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？')))) return;
+    const msg = (document.getElementById('pf-commit-msg')?.value || '').trim();
+    if (!msg) { toast('請輸入 Commit 訊息', true); return; }
+    _pfGitOp = 'commit';
+    syncPfGitControls();
+    pfTermReset('Commit 中', 'warn');
+    const guardEnabled = !!(document.getElementById('pf-guard-chk')?.checked);
+    pfTermAppend('$ git commit -m ' + JSON.stringify(msg) + ' (staged only)');
+    setLoading(true, '正在提交已暫存檔案');
+    try {
+      const r = await api('/preflight/commit', 'POST', { message: msg, staged_only: true, run_guard: guardEnabled });
+      if (r.preflight) renderPreflightWizard(r.preflight);
+      pfTermAppend([r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? 'Commit 完成' : 'Commit 失敗'), r.ok ? 'OK' : '失敗', r.ok ? 'ok' : 'err');
+      toast(r.ok ? `已完成 Commit ${r.commit_hash || ''}` : 'Commit 失敗', !r.ok);
+    } catch (err) { toast(err.message, true); }
+    finally {
+      _pfGitOp = '';
+      syncPfGitControls();
+      setLoading(false);
+    }
+  };
 
   const uniBtn = document.getElementById('pf-diff-mode-uni');
   const sbsBtn = document.getElementById('pf-diff-mode-sbs');
@@ -1824,21 +2004,97 @@ function renderPreflightWizard(res) {
   if (prevBtn) prevBtn.onclick = () => stepVisibleFile(-1);
   if (nextBtn) nextBtn.onclick = () => stepVisibleFile(1);
 
+  const runPfDiscardFiles = async (paths) => {
+    const clean = (paths || []).filter(Boolean);
+    if (!clean.length) { toast('請先選擇要捨棄變更的檔案', true); return; }
+    if (_pfGitOp) return;
+    const msg = clean.length === 1
+      ? ['確定捨棄此檔案的未提交變更嗎？（系統會先自動備份至 .azu-backups/vls_discard/）', clean[0]].join('\n')
+      : ['確定批次捨棄已勾選的 ' + clean.length + ' 個檔案未提交變更嗎？（系統會先自動備份至 .azu-backups/vls_discard/）', ...clean.slice(0, 8), clean.length > 8 ? '…' : ''].filter(Boolean).join('\n');
+    if (!(await window.azuConfirm(msg))) return;
+    _pfGitOp = 'discard';
+    syncPfGitControls();
+    pfTermAppend('$ git checkout HEAD -- (' + clean.length + ' file(s))');
+    setLoading(true, '正在備份並捨棄變更');
+    try {
+      const r = await api('/preflight/discard', 'POST', { paths: clean });
+      clean.forEach(p => { delete _pfDiffCache[p]; });
+      if (clean.includes(_pfActivePath)) _pfActivePath = '';
+      if (r.backups && r.backups.length) {
+        pfTermAppend('已備份至: ' + r.backups.slice(0, 5).join(', ') + (r.backups.length > 5 ? ' …' : ''), 'OK', 'ok');
+      } else {
+        pfTermAppend('已捨棄 ' + (r.count || clean.length) + ' 個檔案變更', 'OK', 'ok');
+      }
+      toast('已備份並捨棄 ' + (r.count || clean.length) + ' 個檔案變更');
+      if (r.preflight) renderPreflightWizard(r.preflight);
+    } catch (err) {
+      pfTermAppend('[ERR] ' + (err.message || '捨棄變更失敗'), '失敗', 'err');
+      toast(err.message || '捨棄變更失敗', true);
+    } finally {
+      _pfGitOp = '';
+      syncPfGitControls();
+      setLoading(false);
+    }
+  };
+  const applyPartialBtn = document.getElementById('pf-diff-apply-partial-btn');
+  if (applyPartialBtn) applyPartialBtn.onclick = async () => {
+    if (!_pfPendingPartial || _pfGitOp) return;
+    const target = _pfPendingPartial;
+    _pfGitOp = 'partial_revert';
+    syncPfGitControls();
+    pfTermAppend('$ partial revert (' + target.count + ' block(s)) -- ' + target.path);
+    setLoading(true, '正在套用局部區塊還原');
+    try {
+      const r = await api('/preflight/apply-file-text', 'POST', { path: target.path, content: target.content });
+      setPfPartialBtn(null);
+      delete _pfDiffCache[target.path];
+      if (r.backup_rel) pfTermAppend('已備份至: ' + r.backup_rel, 'OK', 'ok');
+      toast('已備份並套用局部區塊還原');
+      if (r.preflight) renderPreflightWizard(r.preflight);
+    } catch (err) {
+      pfTermAppend('[ERR] ' + (err.message || '套用局部還原失敗'), '失敗', 'err');
+      toast(err.message || '套用局部還原失敗', true);
+    } finally {
+      _pfGitOp = '';
+      syncPfGitControls();
+      setLoading(false);
+    }
+  };
+  const discActiveBtn = document.getElementById('pf-diff-discard-btn');
+  if (discActiveBtn) discActiveBtn.onclick = () => runPfDiscardFiles(_pfActivePath ? [_pfActivePath] : []);
+  const discSelBtn = document.getElementById('pf-discard-sel-btn');
+  if (discSelBtn) discSelBtn.onclick = () => {
+    const sel = Array.from(diffScope.querySelectorAll('.pf-file-chk:checked')).map(el => el.value).filter(Boolean);
+    runPfDiscardFiles(sel);
+  };
   const expBtn = document.getElementById('pf-diff-expand-btn');
   const diffPane = document.getElementById('pf-diff-pane');
+  const syncPfExpBtn = (expanded) => {
+    if (!expBtn) return;
+    const lbl = expanded ? '還原分欄' : '放大檢視';
+    expBtn.title = lbl;
+    expBtn.setAttribute('aria-label', lbl);
+    expBtn.innerHTML = `<span data-svg="${expanded ? 'textareaCollapse' : 'textareaExpand'}"></span>`;
+    if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(expBtn);
+  };
   if (expBtn && diffPane) {
+    syncPfExpBtn(diffPane.classList.contains('is-expanded'));
     expBtn.onclick = () => {
       const expanded = diffPane.classList.toggle('is-expanded');
-      expBtn.textContent = expanded ? '還原分欄' : '放大檢視';
+      syncPfExpBtn(expanded);
     };
   }
   const pfDlg = document.getElementById('preflightModal');
+  if (pfDlg && !pfDlg.dataset.azuResizeBound && typeof window.azuPersistModalSize === 'function') {
+    pfDlg.dataset.azuResizeBound = '1';
+    window.azuPersistModalSize(pfDlg, 'azu_modal_size_vls_pf_dialog', () => pfDlg.open);
+  }
   if (pfDlg && diffPane && expBtn) {
     pfDlg.oncancel = (ev) => {
       if (diffPane.classList.contains('is-expanded')) {
         ev.preventDefault();
         diffPane.classList.remove('is-expanded');
-        expBtn.textContent = '放大檢視';
+        syncPfExpBtn(false);
       }
     };
     pfDlg.onkeydown = (ev) => {
@@ -1885,7 +2141,8 @@ function renderPreflightWizard(res) {
     pfTermAppend('$ git add (' + (selectedPaths.length || 'all') + ' file(s)) && git commit -m ' + JSON.stringify(msg));
     setLoading(true, '正在暫存並 Commit');
     try {
-      const r = await api('/preflight/commit', 'POST', { message: msg, paths: selectedPaths.length ? selectedPaths : null, run_guard: guardEnabled });
+      const allChecked = dirtyList.length > 0 && selectedPaths.length === dirtyList.length;
+      const r = await api('/preflight/commit', 'POST', { message: msg, paths: (selectedPaths.length && !allChecked) ? selectedPaths : null, run_guard: guardEnabled });
       if (r.preflight) renderPreflightWizard(r.preflight);
       const outEl = document.getElementById('pf-commit-out');
       if (outEl) {

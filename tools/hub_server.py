@@ -913,11 +913,92 @@ def _entry_stats(path: Path) -> tuple[int, int, float]:
     return total_files, total_bytes, latest_mtime
 
 
+def list_backup_target_repos(root_dir: Path, *, allow_tracked: bool | None = None) -> list[dict]:
+    """Return allowed repositories for Hub Backup Manager (current root + tracked repos in AzuWorkflows Hub)."""
+    cur = Path(root_dir).resolve()
+    repos: list[dict] = [{"name": cur.name, "path": str(cur), "is_current": True}]
+    seen = {os.path.normcase(str(cur))}
+    use_tracked = (os.path.normcase(str(cur)) == os.path.normcase(str(ROOT_DIR.resolve()))) if allow_tracked is None else bool(allow_tracked)
+    if not use_tracked:
+        return repos
+    try:
+        from tools import init_workflow as _iw
+        entries = _iw.load_registry() or []
+    except Exception:
+        entries = []
+    for entry in entries:
+        tdir = str(entry.get("target_dir") or "").strip()
+        if not tdir:
+            continue
+        tp = Path(tdir).expanduser()
+        if not tp.is_dir():
+            continue
+        res = tp.resolve()
+        key = os.path.normcase(str(res))
+        if key in seen:
+            continue
+        seen.add(key)
+        repos.append({
+            "name": str(entry.get("repo_name") or res.name),
+            "path": str(res),
+            "is_current": False,
+        })
+    return repos
+
+
+def _resolve_allowed_backup_root(
+    root_dir: Path,
+    target_dir: str = "",
+    *,
+    allow_tracked: bool | None = None,
+    allowed_repos: list[dict] | None = None,
+) -> Path:
+    """Resolve target_dir strictly against the Hub's allowed backup repositories."""
+    cur = Path(root_dir).resolve()
+    raw = str(target_dir or "").strip()
+    if not raw:
+        return cur
+    cand = Path(raw).expanduser().resolve()
+    cand_key = os.path.normcase(str(cand))
+    repos = allowed_repos if allowed_repos is not None else list_backup_target_repos(cur, allow_tracked=allow_tracked)
+    for item in repos:
+        if os.path.normcase(str(item["path"])) == cand_key and cand.is_dir():
+            return cand
+    raise ValueError("Target repository is not in the allowed tracked repositories list.")
+
+
 def list_repo_backups(root_dir: Path) -> dict:
     """List removable backup entries across .azu-backups, tools/.backups, and tools/**/backups."""
     from datetime import datetime
     root = Path(root_dir).resolve()
     items: list[dict] = []
+
+    def _append_entry(entry_path: Path, broot_rel: str) -> None:
+        fc, sz, mt = _entry_stats(entry_path)
+        is_dir = entry_path.is_dir()
+        restorable = bool(broot_rel == ".azu-backups" and is_dir and fc > 0)
+        sample_files: list[str] = []
+        if restorable:
+            try:
+                for p in sorted(entry_path.rglob("*")):
+                    if p.is_file():
+                        sample_files.append(p.relative_to(entry_path).as_posix())
+                        if len(sample_files) >= 6:
+                            break
+            except OSError:
+                sample_files = []
+        items.append({
+            "rel_path": entry_path.relative_to(root).as_posix(),
+            "root": broot_rel,
+            "kind": "dir" if is_dir else "file",
+            "files": fc,
+            "size": sz,
+            "restorable": restorable,
+            "sample_files": sample_files,
+            "modified": datetime.fromtimestamp(mt).strftime("%Y-%m-%d %H:%M:%S"),
+            "_mt": mt,
+        })
+
     for broot in _discover_backup_roots(root):
         broot_rel = broot.relative_to(root).as_posix()
         try:
@@ -925,50 +1006,75 @@ def list_repo_backups(root_dir: Path) -> dict:
         except OSError:
             continue
         for child in children:
-            # Drill one level into init_workflow/<repo>/<ts> style grouping dirs when no files directly inside
-            if child.is_dir() and child.name == "git_discard":
-                for snap in sorted(child.iterdir(), reverse=True):
-                    fc, sz, mt = _entry_stats(snap)
-                    items.append({
-                        "rel_path": snap.relative_to(root).as_posix(),
-                        "root": broot_rel,
-                        "kind": "dir" if snap.is_dir() else "file",
-                        "files": fc,
-                        "size": sz,
-                        "modified": datetime.fromtimestamp(mt).strftime("%Y-%m-%d %H:%M:%S"),
-                        "_mt": mt,
-                    })
+            if child.is_dir() and child.name in ("git_discard", "vls_discard"):
+                try:
+                    snaps = sorted(child.iterdir(), reverse=True)
+                except OSError:
+                    continue
+                for snap in snaps:
+                    _append_entry(snap, broot_rel)
                 continue
             if child.is_dir() and child.name == "init_workflow":
-                for sub_repo in sorted(child.iterdir()):
+                try:
+                    sub_repos = sorted(child.iterdir())
+                except OSError:
+                    continue
+                for sub_repo in sub_repos:
                     if sub_repo.is_dir():
-                        for snap in sorted(sub_repo.iterdir(), reverse=True):
-                            fc, sz, mt = _entry_stats(snap)
-                            items.append({
-                                "rel_path": snap.relative_to(root).as_posix(),
-                                "root": broot_rel,
-                                "kind": "dir" if snap.is_dir() else "file",
-                                "files": fc,
-                                "size": sz,
-                                "modified": datetime.fromtimestamp(mt).strftime("%Y-%m-%d %H:%M:%S"),
-                                "_mt": mt,
-                            })
+                        try:
+                            snaps = sorted(sub_repo.iterdir(), reverse=True)
+                        except OSError:
+                            continue
+                        for snap in snaps:
+                            _append_entry(snap, broot_rel)
                 continue
-            fc, sz, mt = _entry_stats(child)
-            items.append({
-                "rel_path": child.relative_to(root).as_posix(),
-                "root": broot_rel,
-                "kind": "dir" if child.is_dir() else "file",
-                "files": fc,
-                "size": sz,
-                "modified": datetime.fromtimestamp(mt).strftime("%Y-%m-%d %H:%M:%S"),
-                "_mt": mt,
-            })
+            _append_entry(child, broot_rel)
     items.sort(key=lambda x: x["_mt"], reverse=True)
     for it in items:
         it.pop("_mt", None)
     total_size = sum(it["size"] for it in items)
     return {"ok": True, "root_dir": str(root), "items": items, "count": len(items), "total_size": total_size, "can_trash": tool_runtime.can_use_recycle_bin()}
+
+
+def restore_repo_backup(root_dir: Path, rel_path: str) -> dict:
+    """Restore files from a directory snapshot under .azu-backups/ back to their repo-relative paths."""
+    import shutil as _shutil
+    root = Path(root_dir).resolve()
+    bk_root = (root / ".azu-backups").resolve()
+    clean_rel = str(rel_path or "").strip().replace("\\", "/")
+    if not clean_rel:
+        return {"ok": False, "error": "Backup path is required."}
+    target = (root / clean_rel).resolve()
+    if target == bk_root or target == root or not target.is_relative_to(bk_root):
+        return {"ok": False, "error": f"Invalid backup path: {clean_rel}"}
+    if not target.is_dir():
+        return {"ok": False, "error": f"Backup snapshot directory not found: {clean_rel}"}
+    if target.name in ("git_discard", "vls_discard"):
+        return {"ok": False, "error": "Please select a specific timestamped snapshot to restore."}
+
+    restored: list[str] = []
+    for src in sorted(target.rglob("*")):
+        if not src.is_file():
+            continue
+        sub_rel = src.relative_to(target).as_posix()
+        top_part = sub_rel.split("/", 1)[0]
+        if top_part in (".git", ".azu-backups"):
+            continue
+        dest = (root / sub_rel).resolve()
+        if not dest.is_relative_to(root) or dest == root:
+            return {"ok": False, "error": f"Refusing to restore outside repository: {sub_rel}"}
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        _shutil.copy2(src, dest)
+        restored.append(sub_rel)
+
+    if not restored:
+        return {"ok": False, "error": "Backup snapshot contains no restorable files."}
+    return {
+        "ok": True,
+        "rel_path": target.relative_to(root).as_posix(),
+        "count": len(restored),
+        "restored_files": restored,
+    }
 
 
 def delete_repo_backups(root_dir: Path, rel_paths: list[str], *, use_trash: bool = True) -> dict:
@@ -1032,6 +1138,14 @@ def delete_repo_backups(root_dir: Path, rel_paths: list[str], *, use_trash: bool
                         sub.rmdir()
                 except OSError:
                     pass
+    for grp_name in ("git_discard", "vls_discard"):
+        grp_dir = root / ".azu-backups" / grp_name
+        if grp_dir.is_dir():
+            try:
+                if not any(grp_dir.iterdir()):
+                    grp_dir.rmdir()
+            except OSError:
+                pass
 
     after = list_repo_backups(root)
     res = {
@@ -1667,6 +1781,26 @@ def _probe_single_repo_health(repo_path: Path, display_name: str = "") -> dict:
                 rec["latest_log_version"] = rec.get("latest_log_version", "")
     if rec["tool_version"] and rec["latest_log_version"]:
         rec["version_synced"] = rec["tool_version"].lstrip("vV") == rec["latest_log_version"].lstrip("vV")
+    # Backup footprint (.azu-backups + tools/.backups)
+    bk_count = 0
+    bk_bytes = 0
+    for bk_dir in (repo_path / ".azu-backups", repo_path / "tools" / ".backups"):
+        if not bk_dir.is_dir():
+            continue
+        try:
+            for item in bk_dir.rglob("*"):
+                if item.is_file() and not item.is_symlink():
+                    bk_count += 1
+                    try:
+                        bk_bytes += item.stat().st_size
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+    rec["backup_count"] = bk_count
+    rec["backup_bytes"] = bk_bytes
+    rec["wf_sync_status"] = "unmanaged"
+    rec["wf_drift_count"] = 0
     return rec
 
 
@@ -1701,7 +1835,520 @@ def inspect_tracked_repos_health(root_dir: Path) -> dict:
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=min(6, len(candidates))) as pool:
             repos = list(pool.map(lambda pair: _probe_single_repo_health(pair[0], pair[1]), candidates))
-    return {"ok": True, "count": len(repos), "repos": repos}
+    # Attach lightweight workflow sync status from registry if available
+    try:
+        drift_info = build_multi_repo_drift_overview(root_dir)
+        drift_map = {
+            str(Path(str(r.get("target_dir") or "")).expanduser().resolve()).lower(): r
+            for r in (drift_info.get("repos") or [])
+            if r.get("target_dir")
+        }
+        for rp in repos:
+            key = str(Path(rp["path"]).expanduser().resolve()).lower()
+            dr = drift_map.get(key)
+            if dr:
+                wf_ch = int(dr.get("wf_changed") or 0)
+                wf_st = str(dr.get("wf_status") or "")
+                if not dr.get("exists", True):
+                    rp["wf_sync_status"] = "missing"
+                elif wf_ch > 0 or wf_st in ("outdated", "drift"):
+                    rp["wf_sync_status"] = "drift"
+                    rp["wf_drift_count"] = wf_ch or 1
+                else:
+                    rp["wf_sync_status"] = "synced"
+    except (OSError, ValueError, RuntimeError):
+        drift_map = {}
+    summary = {
+        "total": len(repos),
+        "clean": sum(1 for r in repos if r.get("exists") and r.get("in_git") and not r.get("dirty_count")),
+        "dirty": sum(1 for r in repos if r.get("exists") and r.get("in_git") and r.get("dirty_count")),
+        "wf_drift": sum(1 for r in repos if r.get("wf_sync_status") == "drift"),
+        "total_backup_bytes": sum(int(r.get("backup_bytes") or 0) for r in repos),
+    }
+    return {"ok": True, "count": len(repos), "summary": summary, "repos": repos}
+
+
+def _dir_size_and_files(directory: Path) -> tuple[int, int]:
+    files_n = 0
+    total_b = 0
+    if not directory.is_dir():
+        return 0, 0
+    for cur_root, _, files in os.walk(directory, followlinks=False):
+        base = Path(cur_root)
+        for nm in files:
+            fp = base / nm
+            try:
+                if not fp.is_symlink():
+                    total_b += fp.stat().st_size
+                files_n += 1
+            except OSError:
+                pass
+    return files_n, total_b
+
+
+def _find_build_artifact_dirs(base_root: Path) -> list[Path]:
+    found: list[Path] = []
+    for name in ("build", "dist", "htmlcov"):
+        cand = base_root / name
+        if cand.is_dir() and not cand.is_symlink():
+            found.append(cand)
+    for cand in sorted(base_root.glob("*.egg-info")):
+        if cand.is_dir() and not cand.is_symlink():
+            found.append(cand)
+    return found
+
+
+def scan_repo_storage(root_dir: Path) -> dict:
+    """Scan reclaimable cache/build directories and backup footprint for a repository."""
+    from scripts import clean_pycache as _cp
+
+    base = Path(root_dir).resolve()
+    py_dirs, py_files = _cp.scan_pycache(base, include_deep=False)
+    deep_all_dirs, _ = _cp.scan_pycache(base, include_deep=True)
+    py_set = set(py_dirs)
+    deep_dirs = [d for d in deep_all_dirs if d not in py_set]
+    build_dirs = _find_build_artifact_dirs(base)
+
+    def _summarize_dirs(dirs_list: list[Path], extra_files: list[Path] | None = None) -> tuple[int, int, list[str]]:
+        f_cnt = 0
+        b_cnt = 0
+        paths: list[str] = []
+        for d in dirs_list:
+            fc, bc = _dir_size_and_files(d)
+            f_cnt += fc
+            b_cnt += bc
+            paths.append(d.relative_to(base).as_posix() + "/")
+        for ef in (extra_files or []):
+            try:
+                b_cnt += ef.stat().st_size
+            except OSError:
+                pass
+            f_cnt += 1
+            paths.append(ef.relative_to(base).as_posix())
+        return f_cnt, b_cnt, paths
+
+    py_fc, py_bc, py_paths = _summarize_dirs(py_dirs, py_files)
+    dp_fc, dp_bc, dp_paths = _summarize_dirs(deep_dirs)
+    bd_fc, bd_bc, bd_paths = _summarize_dirs(build_dirs)
+
+    bk_dirs = [d for d in (base / ".azu-backups", base / "tools" / ".backups") if d.is_dir()]
+    bk_fc, bk_bc, bk_paths = _summarize_dirs(bk_dirs)
+
+    categories = [
+        {
+            "id": "pycache",
+            "label": "Python Bytecode (__pycache__ / .pyc)",
+            "cleanable": True,
+            "dir_count": len(py_dirs),
+            "file_count": py_fc,
+            "bytes": py_bc,
+            "paths": py_paths[:50],
+        },
+        {
+            "id": "deep_cache",
+            "label": "Tool Caches (.pytest_cache / .mypy_cache / .ruff_cache)",
+            "cleanable": True,
+            "dir_count": len(deep_dirs),
+            "file_count": dp_fc,
+            "bytes": dp_bc,
+            "paths": dp_paths[:50],
+        },
+        {
+            "id": "build_artifacts",
+            "label": "Build Artifacts (build / dist / *.egg-info)",
+            "cleanable": True,
+            "dir_count": len(build_dirs),
+            "file_count": bd_fc,
+            "bytes": bd_bc,
+            "paths": bd_paths[:50],
+        },
+        {
+            "id": "backups",
+            "label": "Local Backups (.azu-backups / tools/.backups)",
+            "cleanable": False,
+            "dir_count": len(bk_dirs),
+            "file_count": bk_fc,
+            "bytes": bk_bc,
+            "paths": bk_paths[:50],
+        },
+    ]
+    return {
+        "ok": True,
+        "target_dir": str(base),
+        "repo_name": base.name,
+        "categories": categories,
+        "total_reclaimable_bytes": py_bc + dp_bc + bd_bc,
+        "total_backup_bytes": bk_bc,
+    }
+
+
+def clean_repo_storage(root_dir: Path, categories: list[str], *, dry_run: bool = False) -> dict:
+    """Clean selected cache/build categories under root_dir (backups are excluded for safety)."""
+    from scripts import clean_pycache as _cp
+
+    base = Path(root_dir).resolve()
+    wanted = {str(c).strip().lower() for c in (categories or []) if str(c).strip()}
+    removed: list[str] = []
+    errors: list[str] = []
+    reclaimed = 0
+
+    if "pycache" in wanted or "deep_cache" in wanted:
+        include_deep = "deep_cache" in wanted
+        if "pycache" in wanted:
+            res = _cp.clean_pycache(base, dry_run=dry_run, include_deep=include_deep)
+            removed.extend([d + "/" for d in res.get("removed_dirs", [])])
+            removed.extend(res.get("removed_files", []))
+            reclaimed += int(res.get("reclaimed_bytes") or 0)
+            errors.extend(res.get("errors") or [])
+        else:
+            py_dirs, _ = _cp.scan_pycache(base, include_deep=False)
+            deep_all_dirs, _ = _cp.scan_pycache(base, include_deep=True)
+            py_set = set(py_dirs)
+            for d in [x for x in deep_all_dirs if x not in py_set]:
+                rel = d.relative_to(base).as_posix() + "/"
+                _, bc = _dir_size_and_files(d)
+                if not dry_run:
+                    try:
+                        shutil.rmtree(d)
+                    except OSError as exc:
+                        errors.append(f"{rel}: {exc}")
+                        continue
+                removed.append(rel)
+                reclaimed += bc
+
+    if "build_artifacts" in wanted:
+        for d in _find_build_artifact_dirs(base):
+            rel = d.relative_to(base).as_posix() + "/"
+            _, bc = _dir_size_and_files(d)
+            if not dry_run:
+                try:
+                    shutil.rmtree(d)
+                except OSError as exc:
+                    errors.append(f"{rel}: {exc}")
+                    continue
+            removed.append(rel)
+            reclaimed += bc
+
+    refreshed = scan_repo_storage(base)
+    return {
+        "ok": not errors,
+        "dry_run": dry_run,
+        "removed": removed,
+        "removed_count": len(removed),
+        "reclaimed_bytes": reclaimed,
+        "errors": errors,
+        "scan": refreshed,
+    }
+
+
+def _build_test_runner_cmd(
+    root_dir: Path,
+    *,
+    category: str = "",
+    keyword: str = "",
+    last_failed: bool = False,
+    jobs: int = 0,
+    stream: bool = False,
+) -> tuple[Path, list[str] | None, dict[str, str], str]:
+    """Build tests/run_tests.py command and environment for sync or streaming Hub runs."""
+    base = Path(root_dir).resolve()
+    runner_py = base / "tests" / "run_tests.py"
+    if not runner_py.is_file():
+        return base, None, {}, f"tests/run_tests.py not found in {base.name}"
+    py_exe = resolve_project_python(base) if "resolve_project_python" in globals() else sys.executable
+    cmd = [py_exe, "-u", "-m", "tests.run_tests", "--json-report", "--json-progress"] if stream else [py_exe, "-m", "tests.run_tests", "--json-report"]
+    if category.strip():
+        cmd.extend(["-c", category.strip()])
+    if keyword.strip():
+        cmd.extend(["-k", keyword.strip()])
+    if last_failed:
+        cmd.append("--lf")
+    if int(jobs or 0) > 0:
+        cmd.extend(["-j", str(int(jobs))])
+    env = dict(os.environ)
+    env["PYTHONUTF8"] = "1"
+    if stream:
+        env["PYTHONUNBUFFERED"] = "1"
+    return base, cmd, env, ""
+
+
+def run_visual_test_runner(
+    root_dir: Path,
+    *,
+    category: str = "",
+    keyword: str = "",
+    last_failed: bool = False,
+    jobs: int = 0,
+) -> dict:
+    """Invoke tests/run_tests.py --json-report in root_dir and return structured results."""
+    base, cmd, env, err = _build_test_runner_cmd(
+        root_dir, category=category, keyword=keyword, last_failed=last_failed, jobs=jobs, stream=False
+    )
+    if err or cmd is None:
+        return {"ok": False, "error": err}
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=str(base),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=180,
+            env=env,
+        )
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "Test runner timed out after 180s."}
+    except OSError as exc:
+        return {"ok": False, "error": str(exc)}
+    raw = (proc.stdout or "").strip()
+    # Parse last non-empty JSON line in case anything printed earlier
+    for line in reversed(raw.splitlines()):
+        line = line.strip()
+        if line.startswith("{") and line.endswith("}"):
+            try:
+                data = json.loads(line)
+                data["target_dir"] = str(base)
+                return data
+            except ValueError:
+                pass
+    return {
+        "ok": False,
+        "error": (proc.stderr or raw or f"Test runner exited with code {proc.returncode}")[:800],
+    }
+
+
+def stream_visual_test_runner(
+    handler,
+    root_dir: Path,
+    *,
+    category: str = "",
+    keyword: str = "",
+    last_failed: bool = False,
+    jobs: int = 0,
+) -> None:
+    """Stream NDJSON progress and final report from tests/run_tests.py --json-report --json-progress."""
+    base, cmd, env, err = _build_test_runner_cmd(
+        root_dir, category=category, keyword=keyword, last_failed=last_failed, jobs=jobs, stream=True
+    )
+
+    def _send_ndjson(obj: dict) -> bool:
+        try:
+            raw_b = (json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8")
+            handler.wfile.write(raw_b)
+            handler.wfile.flush()
+            return True
+        except OSError:
+            return False
+
+    handler.send_response(200)
+    handler.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+    handler.send_header("Cache-Control", "no-cache")
+    handler.send_header("X-Accel-Buffering", "no")
+    handler.end_headers()
+
+    if err or cmd is None:
+        _send_ndjson({"event": "error", "ok": False, "error": err})
+        return
+
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            cwd=str(base),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+            env=env,
+        )
+    except OSError as exc:
+        _send_ndjson({"event": "error", "ok": False, "error": str(exc)})
+        return
+
+    emitted_done = False
+    try:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            s = line.strip()
+            if not (s.startswith("{") and s.endswith("}")):
+                continue
+            try:
+                data = json.loads(s)
+            except ValueError:
+                continue
+            if isinstance(data, dict) and ("modules" in data or data.get("event") == "done"):
+                data["target_dir"] = str(base)
+                data.setdefault("event", "done")
+                emitted_done = True
+            if not _send_ndjson(data):
+                proc.terminate()
+                break
+        proc.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        if not emitted_done:
+            _send_ndjson({"event": "error", "ok": False, "error": "Test runner timed out."})
+        return
+    except OSError as exc:
+        if not emitted_done:
+            _send_ndjson({"event": "error", "ok": False, "error": str(exc)})
+        return
+
+    if not emitted_done:
+        err_txt = ""
+        try:
+            err_txt = (proc.stderr.read() if proc.stderr else "").strip()
+        except OSError:
+            err_txt = ""
+        _send_ndjson({
+            "event": "error",
+            "ok": False,
+            "error": (err_txt or f"Test runner exited with code {proc.returncode}")[:800],
+        })
+
+
+def _readiness_chk_git(base: Path) -> tuple[str, str, list[str]]:
+    if not (base / ".git").exists():
+        return "skip", "Not a Git repository", []
+    proc = subprocess.run(
+        ["git", "status", "--porcelain", "-b"],
+        cwd=str(base), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15,
+    )
+    if proc.returncode != 0:
+        return "warn", "git status failed", []
+    lines = [ln for ln in proc.stdout.splitlines() if ln.strip()]
+    dirty = lines[1:] if lines and lines[0].startswith("##") else lines
+    return ("pass", "Working tree is clean", []) if not dirty else ("warn", f"{len(dirty)} uncommitted change(s)", dirty[:8])
+
+
+def _readiness_chk_repo_guard(base: Path) -> tuple[str, str, list[str]]:
+    from tools import repo_guard as _rg
+    r = _rg.scan_repository(base)
+    s = r.get("summary") or {}
+    err_n, warn_n = int(s.get("error") or 0), int(s.get("warn") or 0)
+    details = [f"{f.get('severity','').upper()} {f.get('path','')}: {f.get('message','')}" for f in (r.get("findings") or [])[:8]]
+    if err_n:
+        return "fail", f"{err_n} error(s), {warn_n} warning(s)", details
+    if warn_n:
+        return "warn", f"0 errors, {warn_n} warning(s)", details
+    return "pass", f"Scanned {s.get('scanned', 0)} file(s), 0 issues", []
+
+
+def _readiness_chk_text(base: Path) -> tuple[str, str, list[str]]:
+    from tools import text_inspector as _ti
+    r = _ti.scan_directory(str(base))
+    s = r.get("summary") or {}
+    err_n, warn_n = int(s.get("error") or 0), int(s.get("warn") or 0)
+    details = [f"{it.get('rel_path','')}: {', '.join(it.get('issues') or [])}" for it in (r.get("items") or []) if it.get("issues")][:8]
+    if err_n:
+        return "fail", f"{err_n} error(s), {warn_n} warning(s)", details
+    if warn_n:
+        return "warn", f"{warn_n} warning(s)", details
+    return "pass", f"Scanned {s.get('total', 0)} file(s), all clean", []
+
+
+def _readiness_chk_svg(base: Path) -> tuple[str, str, list[str]]:
+    if not (base / "tools" / "svgs.json").is_file():
+        return "skip", "No tools/svgs.json in repo", []
+    from tools import svg_auditor as _sa
+    r = _sa.audit_svgs(base)
+    unused, missing, inline_n = r.get("unused_keys") or [], r.get("missing_refs") or [], len(r.get("inline_svgs") or [])
+    details = [f"Missing: {x}" for x in missing[:3]] + [f"Unused: {x}" for x in unused[:3]] + ([f"Inline <svg>: {inline_n}"] if inline_n else [])
+    if missing or inline_n:
+        return "fail", f"{len(missing)} missing, {inline_n} inline <svg>, {len(unused)} unused", details
+    if unused:
+        return "warn", f"{len(unused)} unused SVG key(s)", details
+    return "pass", f"{r.get('used_count', 0)}/{r.get('total_keys', 0)} keys used, 0 inline <svg>", []
+
+
+def _readiness_chk_i18n(base: Path) -> tuple[str, str, list[str]]:
+    if not (base / "tools" / "i18n_packs.json").is_file():
+        return "skip", "No tools/i18n_packs.json in repo", []
+    from tools import i18n_studio as _i18n
+    untr = _i18n.scan_untranslated(base)
+    packs = _i18n.load_packs(base)
+    en_vals = set((packs.get("zh_to_en") or {}).values())
+    miss_ja = [v for v in en_vals if v and v not in (packs.get("en_to_ja") or {})]
+    if untr:
+        return "fail", f"{len(untr)} untranslated, {len(miss_ja)} missing JA", [f"{x.get('source','')}: {x.get('text','')}" for x in untr[:5]]
+    if miss_ja:
+        return "warn", f"0 untranslated, {len(miss_ja)} missing JA", [f"Missing JA: {x}" for x in miss_ja[:5]]
+    return "pass", "0 untranslated, 100% EN/JA coverage", []
+
+
+def _readiness_chk_dep(base: Path) -> tuple[str, str, list[str]]:
+    from tools import dep_auditor as _da
+    s = (_da.audit_dependencies_and_workflows(str(base)).get("summary") or {})
+    warn_n = int(s.get("outdated_or_warn") or 0)
+    if warn_n:
+        return "warn", f"{warn_n} workflow/dependency warning(s)", []
+    return "pass", f"{s.get('workflow_uses', 0)} workflow uses, {s.get('packages', 0)} package(s) clean", []
+
+
+def _readiness_chk_tests(base: Path) -> tuple[str, str, list[str]]:
+    if not (base / "tests" / "run_tests.py").is_file():
+        return "skip", "No tests/run_tests.py in repo", []
+    r = run_visual_test_runner(base)
+    if not r.get("ok"):
+        return "fail", r.get("error") or f"{r.get('failed', 0)} failed, {r.get('errors', 0)} errors", [f.get("id", "") for f in (r.get("failures") or [])][:8]
+    return "pass", f"{r.get('passed', 0)}/{r.get('tests_run', 0)} passed ({r.get('wall_time', 0)}s)", []
+
+
+def _readiness_chk_links(base: Path) -> tuple[str, str, list[str]]:
+    from tools import link_checker as _lc
+    r = _lc.check_repository_links(base, dry_run=False, timeout=8.0, retries=1)
+    s = r.get("summary") or {}
+    broken, warn_n = int(s.get("broken") or 0), int(s.get("warn") or 0)
+    details = [f"{x.get('status','')} {x.get('url','')}" for x in (r.get("results") or []) if x.get("state") in ("broken", "warn")][:8]
+    if broken:
+        return "fail", f"{broken} broken, {warn_n} warning(s) / {s.get('total_urls', 0)} URLs", details
+    if warn_n:
+        return "warn", f"{warn_n} warning(s) / {s.get('total_urls', 0)} URLs", details
+    return "pass", f"All {s.get('total_urls', 0)} external URL(s) reachable", []
+
+
+def run_release_readiness(root_dir: Path, *, include_tests: bool = False, include_links: bool = False) -> dict:
+    """Run parallel release readiness quality checks across repo tools."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    base = Path(root_dir).resolve()
+    t_all = time.perf_counter()
+
+    def _run_one(cid: str, label: str, tool_id: str, fn) -> dict:
+        t0 = time.perf_counter()
+        try:
+            st, msg, details = fn(base)
+        except Exception as exc:
+            st, msg, details = "fail", str(exc)[:200], []
+        return {
+            "id": cid, "label": label, "tool_id": tool_id, "status": st,
+            "message": msg, "details": details[:8], "duration_s": round(time.perf_counter() - t0, 2),
+        }
+
+    tasks = [
+        ("git_clean", "Git Working Tree", "git-workbench", _readiness_chk_git),
+        ("repo_guard", "Repository Guard", "repo-guard", _readiness_chk_repo_guard),
+        ("text_inspector", "Text & Encoding", "text-inspector", _readiness_chk_text),
+        ("svg_auditor", "SVG Icon Audit", "svg-studio", _readiness_chk_svg),
+        ("i18n_audit", "i18n Translation Coverage", "i18n-studio", _readiness_chk_i18n),
+        ("dep_auditor", "Workflow & Dependencies", "dep-auditor", _readiness_chk_dep),
+    ]
+    if include_tests:
+        tasks.append(("unittest", "Unit Test Suite", "", _readiness_chk_tests))
+    if include_links:
+        tasks.append(("link_checker", "External Links", "link-checker", _readiness_chk_links))
+
+    with ThreadPoolExecutor(max_workers=min(6, len(tasks))) as pool:
+        checks = [f.result() for f in [pool.submit(_run_one, cid, lbl, tid, fn) for cid, lbl, tid, fn in tasks]]
+
+    counts = {k: sum(1 for c in checks if c["status"] == k) for k in ("pass", "warn", "fail", "skip")}
+    overall = "fail" if counts["fail"] else ("warn" if counts["warn"] else "pass")
+    return {
+        "ok": True, "status": overall, "target_dir": str(base), "repo_name": base.name,
+        "duration_s": round(time.perf_counter() - t_all, 2), "summary": counts, "checks": checks,
+    }
 
 def dispatch_common_hub_get(
     handler,
@@ -1731,8 +2378,31 @@ def dispatch_common_hub_get(
     if req_path == "/api/hub/drift":
         tool_runtime.send_json(handler, build_multi_repo_drift_overview(root_dir))
         return True
+    if req_path == "/api/hub/storage-scan":
+        raw_tgt = str((qs.get("target_dir") or [""])[0]).strip()
+        repos = list_backup_target_repos(root_dir)
+        try:
+            eff_root = _resolve_allowed_backup_root(root_dir, raw_tgt, allowed_repos=repos)
+        except ValueError as exc:
+            tool_runtime.send_json(handler, {"ok": False, "error": str(exc)}, status=403)
+            return True
+        res = scan_repo_storage(eff_root)
+        res["repos"] = repos
+        tool_runtime.send_json(handler, res)
+        return True
     if req_path == "/api/hub/backups":
-        tool_runtime.send_json(handler, list_repo_backups(root_dir))
+        raw_tgt = str((qs.get("target_dir") or [""])[0]).strip()
+        repos = list_backup_target_repos(root_dir)
+        try:
+            eff_root = _resolve_allowed_backup_root(root_dir, raw_tgt, allowed_repos=repos)
+        except ValueError as exc:
+            tool_runtime.send_json(handler, {"ok": False, "error": str(exc)}, status=403)
+            return True
+        res = list_repo_backups(eff_root)
+        res["target_dir"] = str(eff_root)
+        res["repo_name"] = eff_root.name
+        res["repos"] = repos
+        tool_runtime.send_json(handler, res)
         return True
     if req_path == "/api/hub/check-update":
         force = (qs.get("force") or [""])[0].strip().lower() in ("1", "true", "yes")
@@ -1821,15 +2491,49 @@ def dispatch_common_hub_post(
             else:
                 tool_runtime.send_json(handler, install_python_packages(pkgs))
             return True
-        if req_path == "/api/hub/prune-backups":
-            days = int(body.get("older_than_days") or 30)
-            use_trash = bool(body.get("use_trash", True))
-            tool_runtime.send_json(handler, prune_old_backups(root_dir, older_than_days=days, use_trash=use_trash))
+        if req_path == "/api/hub/storage-clean":
+            eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
+            cats = body.get("categories") if isinstance(body.get("categories"), list) else ["pycache"]
+            dry = bool(body.get("dry_run", False))
+            tool_runtime.send_json(handler, clean_repo_storage(eff_root, cats, dry_run=dry))
             return True
-        if req_path == "/api/hub/delete-backups":
+        if req_path == "/api/hub/readiness":
+            eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
             tool_runtime.send_json(
                 handler,
-                delete_repo_backups(root_dir, list(body.get("rel_paths") or []), use_trash=bool(body.get("use_trash", True))),
+                run_release_readiness(
+                    eff_root,
+                    include_tests=bool(body.get("include_tests", False)),
+                    include_links=bool(body.get("include_links", False)),
+                ),
+            )
+            return True
+        if req_path in ("/api/hub/test-runner", "/api/hub/test-runner-stream"):
+            eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
+            kw_args = dict(category=str(body.get("category") or ""), keyword=str(body.get("keyword") or ""), last_failed=bool(body.get("last_failed", False)), jobs=int(body.get("jobs") or 0))
+            if req_path.endswith("-stream"):
+                stream_visual_test_runner(handler, eff_root, **kw_args)
+            else:
+                tool_runtime.send_json(handler, run_visual_test_runner(eff_root, **kw_args))
+            return True
+        if req_path == "/api/hub/prune-backups":
+            eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
+            days = int(body.get("older_than_days") or 30)
+            use_trash = bool(body.get("use_trash", True))
+            tool_runtime.send_json(handler, prune_old_backups(eff_root, older_than_days=days, use_trash=use_trash))
+            return True
+        if req_path == "/api/hub/delete-backups":
+            eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
+            tool_runtime.send_json(
+                handler,
+                delete_repo_backups(eff_root, list(body.get("rel_paths") or []), use_trash=bool(body.get("use_trash", True))),
+            )
+            return True
+        if req_path == "/api/hub/restore-backup":
+            eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
+            tool_runtime.send_json(
+                handler,
+                restore_repo_backup(eff_root, str(body.get("rel_path") or "")),
             )
             return True
         if req_path == "/api/hub/set-python":

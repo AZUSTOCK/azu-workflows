@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="azu-base-ui" content="1" />
+  <title>AZUSTOCK · Media Publish Pipeline</title>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    .mp-shell { display: flex; flex-direction: column; height: 100vh; padding: 12px 14px; box-sizing: border-box; gap: 10px; }
+    .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; flex: 0 0 auto; }
+    .mp-split { border: 1px solid var(--border); border-radius: var(--radius-md, 10px); background: var(--panel); }
+    .mp-side { padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; background: var(--panel-2); }
+    .mp-main { padding: 12px; overflow: hidden; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .preset-col { display: flex; flex-direction: column; gap: 5px; }
+    .preset-btn { text-align: left; justify-content: flex-start; font-size: 12px; }
+    .preset-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    .opt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 7px; }
+    .opt-field { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); }
+    .opt-field input, .opt-field select { width: 100%; box-sizing: border-box; }
+    .step-chips { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
+    .step-chip { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--text-soft); }
+    #resultTblWrap { flex: 1 1 0; min-height: 160px; max-height: none; }
+  </style>
+</head>
+<body>
+<div class="mp-shell">
+  <div class="top-bar">
+    <div class="azu-row">
+      <h1 style="margin:0;font-size:17px;display:flex;align-items:center;gap:8px;">
+        <span data-svg="sparkle"></span>
+        <span>媒體發布前串接管線</span>
+      </h1>
+      <span id="toolVersionPill" class="azu-pill">工具 …</span>
+    </div>
+    <div class="azu-row">
+      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="media-pipeline"><span data-svg="book"></span><span>使用說明書</span></button>
+      <button type="button" id="scanBtn" class="azu-btn"><span data-svg="refresh"></span><span>預覽管線計畫</span></button>
+      <button type="button" id="runBtn" class="azu-btn primary" disabled><span data-svg="check"></span><span>執行管線</span></button>
+    </div>
+  </div>
+
+  <div id="pilWarn" class="azu-warn-banner" style="display:none;flex:0 0 auto;">目前 Python 環境尚未安裝 Pillow，僅可預覽掃描清單；請先安裝 Pillow 後再執行批次管線。</div>
+
+  <div class="azu-split mp-split" style="--azu-left-w: 340px;">
+    <aside class="azu-sidebar mp-side">
+      <div class="step-chips">
+        <span class="step-chip">1. 裁切與縮圖</span>
+        <span>→</span>
+        <span class="step-chip">2. 格式最佳化轉換</span>
+        <span>→</span>
+        <span class="step-chip">3. 清除 GPS 與寫入版權 EXIF</span>
+      </div>
+
+      <details class="azu-collapse" open>
+        <summary class="azu-collapse-head">
+          <span class="azu-row" style="gap:6px;"><span class="azu-chev" data-svg="chevronRight"></span><span>快速預設組合</span></span>
+        </summary>
+        <div class="azu-collapse-body preset-col" id="presetRow">
+          <button type="button" class="azu-btn small preset-btn active" data-preset="sns_art">SNS 插畫發布（2048px · WebP Q88 · 版權 EXIF）</button>
+          <button type="button" class="azu-btn small preset-btn" data-preset="web_opt">網站最佳化（1600px · WebP Q82 · 清 EXIF）</button>
+          <button type="button" class="azu-btn small preset-btn" data-preset="thumb_sq">正方形縮圖（640px · 1:1 置中裁切）</button>
+          <button type="button" class="azu-btn small preset-btn" data-preset="custom">自訂參數</button>
+        </div>
+      </details>
+
+      <details id="mpOptsDetails" class="azu-collapse" open>
+        <summary class="azu-collapse-head">
+          <span class="azu-row" style="gap:6px;"><span class="azu-chev" data-svg="chevronRight"></span><span>管線參數設定</span></span>
+          <span id="mpOptsSummary" class="azu-collapse-meta">2048px · WebP Q88</span>
+        </summary>
+        <div class="azu-collapse-body">
+          <div class="opt-grid">
+            <label class="opt-field"><span>最大邊長 (px)</span><input id="optMaxDim" class="azu-input" type="number" min="64" max="8192" value="2048" /></label>
+            <label class="opt-field"><span>置中裁切比例</span>
+              <select id="optAspect" class="azu-input">
+                <option value="none">不裁切（維持原比例）</option>
+                <option value="1:1">1:1 正方形</option>
+                <option value="16:9">16:9 寬螢幕</option>
+                <option value="4:3">4:3 標準</option>
+                <option value="3:2">3:2 攝影</option>
+                <option value="4:5">4:5 直式社群</option>
+              </select>
+            </label>
+            <label class="opt-field"><span>輸出格式</span>
+              <select id="optFmt" class="azu-input">
+                <option value="webp">WebP</option>
+                <option value="png">PNG</option>
+                <option value="jpeg">JPEG</option>
+                <option value="keep">維持原格式</option>
+              </select>
+            </label>
+            <label class="opt-field"><span>壓縮品質 (1-100)</span><input id="optQuality" class="azu-input" type="number" min="1" max="100" value="88" /></label>
+            <label class="opt-field"><span>輸出子資料夾（留空為原目錄）</span><input id="optSubdir" class="azu-input" type="text" value="_publish" placeholder="_publish" /></label>
+            <label class="opt-field"><span>排除關鍵字（原圖保護）</span><input id="optSkipToken" class="azu-input" type="text" value="_ori" /></label>
+            <label class="opt-field"><span>寫入版權 Copyright</span><input id="optCopyright" class="azu-input" type="text" placeholder="例如 © Azustock" /></label>
+            <label class="opt-field"><span>寫入作者 Artist</span><input id="optArtist" class="azu-input" type="text" placeholder="例如 Azustock" /></label>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;margin-top:9px;">
+            <label class="azu-chk-row"><input id="optStripExif" type="checkbox" checked /><span>清除 GPS 與相機 EXIF</span></label>
+            <label class="azu-chk-row"><input id="optLossless" type="checkbox" /><span>WebP 無損模式</span></label>
+            <label class="azu-chk-row"><input id="optOverwrite" type="checkbox" /><span>覆寫已存在輸出（自動備份至 .azu-backups）</span></label>
+          </div>
+        </div>
+      </details>
+    </aside>
+
+    <div class="azu-splitter" data-split-key="media_pipeline_left" data-split-var="--azu-left-w" data-split-min="260" data-split-other-min="360" title="拖曳調整左右欄寬（雙擊重設）"></div>
+
+    <main class="mp-main">
+      <div class="azu-row azu-sticky-bar">
+        <select id="repoSelect" class="azu-input" style="width:auto;max-width:190px;display:none;" aria-label="快速切換已追蹤專案"></select>
+        <input id="targetDir" class="azu-input" style="flex:1;min-width:180px;" placeholder="輸入要處理的圖片資料夾路徑…" />
+        <button type="button" id="browseDirBtn" class="azu-btn small"><span data-svg="folder"></span><span>選擇資料夾…</span></button>
+        <input type="text" id="pathSearchInput" class="azu-input" placeholder="篩選路徑或檔名…" style="max-width:170px;" />
+        <select id="filterMode" class="azu-input" style="width:auto;min-width:125px;">
+          <option value="all">顯示全部圖片</option>
+          <option value="ready">僅顯示待處理</option>
+          <option value="exists">僅顯示已存在</option>
+          <option value="ignored">僅顯示已排除</option>
+        </select>
+        <button type="button" id="tblExpandBtn" class="azu-btn small">展開</button>
+      </div>
+
+      <div id="mpStats" class="azu-stats is-compact" style="display:none;"></div>
+      <div id="resultBanner" style="font-size:12px;font-weight:600;color:var(--ok);display:none;"></div>
+
+      <div id="resultTblWrap" class="azu-table-wrap">
+        <table class="azu-table" id="mpTable">
+          <thead>
+            <tr>
+              <th style="width:32px;text-align:center;"><input type="checkbox" id="chkAll" /></th>
+              <th class="azu-sortable" data-sort="rel_path">來源圖片</th>
+              <th class="azu-sortable" data-sort="out_rel_path">輸出路徑</th>
+              <th>尺寸變化</th>
+              <th class="azu-sortable" data-sort="size" style="text-align:right;">原始大小</th>
+              <th class="azu-sortable" data-sort="status">狀態</th>
+            </tr>
+          </thead>
+          <tbody id="itemsBody">
+            <tr><td colspan="6" style="padding:18px;text-align:center;color:var(--muted);">點擊「預覽管線計畫」掃描目標資料夾圖片。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fmtB = (b) => b >= 1048576 ? (b / 1048576).toFixed(2) + ' MB' : (b >= 1024 ? (b / 1024).toFixed(1) + ' KB' : b + ' B');
+
+  const PRESET_MAP = {
+    sns_art: { max_dim: 2048, crop_aspect: 'none', output_format: 'webp', quality: 88, lossless: false, strip_exif: true, output_subdir: '_publish' },
+    web_opt: { max_dim: 1600, crop_aspect: 'none', output_format: 'webp', quality: 82, lossless: false, strip_exif: true, output_subdir: '_web' },
+    thumb_sq: { max_dim: 640, crop_aspect: '1:1', output_format: 'webp', quality: 80, lossless: false, strip_exif: true, output_subdir: '_thumbs' },
+  };
+
+  let _items = [];
+  let _hasPil = true;
+  const _sort = { key: 'rel_path', dir: 1 };
+
+  function collectOptions() {
+    return {
+      max_dim: Number($('optMaxDim').value || 2048),
+      crop_aspect: $('optAspect').value,
+      output_format: $('optFmt').value,
+      quality: Number($('optQuality').value || 88),
+      output_subdir: $('optSubdir').value.trim(),
+      skip_token: $('optSkipToken').value.trim(),
+      copyright: $('optCopyright').value.trim(),
+      artist: $('optArtist').value.trim(),
+      strip_exif: $('optStripExif').checked,
+      lossless: $('optLossless').checked,
+      overwrite: $('optOverwrite').checked,
+    };
+  }
+
+  function refreshOptsMeta() {
+    const o = collectOptions();
+    const el = $('mpOptsSummary');
+    if (el) el.textContent = `${o.max_dim}px · ${o.output_format.toUpperCase()} Q${o.quality}${o.crop_aspect !== 'none' ? ' · ' + o.crop_aspect : ''}`;
+  }
+
+  function applyPreset(name) {
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.toggle('active', b.dataset.preset === name));
+    const p = PRESET_MAP[name];
+    if (!p) return;
+    $('optMaxDim').value = p.max_dim;
+    $('optAspect').value = p.crop_aspect;
+    $('optFmt').value = p.output_format;
+    $('optQuality').value = p.quality;
+    $('optLossless').checked = p.lossless;
+    $('optStripExif').checked = p.strip_exif;
+    $('optSubdir').value = p.output_subdir;
+    refreshOptsMeta();
+  }
+
+  document.querySelectorAll('.preset-btn').forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.preset)));
+  ['optMaxDim', 'optAspect', 'optFmt', 'optQuality'].forEach(id => $(id)?.addEventListener('change', refreshOptsMeta));
+
+  function updateRunBtn() {
+    const sel = document.querySelectorAll('.mp-chk:checked').length;
+    $('runBtn').disabled = !_hasPil || sel === 0;
+  }
+
+  function renderTable() {
+    const tbody = $('itemsBody');
+    const q = ($('pathSearchInput')?.value || '').trim().toLowerCase();
+    const mode = $('filterMode')?.value || 'all';
+    let rows = _items.filter(it => {
+      if (mode !== 'all' && it.status !== mode) return false;
+      if (q && !String(it.rel_path || '').toLowerCase().includes(q) && !String(it.out_rel_path || '').toLowerCase().includes(q)) return false;
+      return true;
+    });
+    rows = rows.slice().sort((a, b) => {
+      const av = a[_sort.key] ?? '';
+      const bv = b[_sort.key] ?? '';
+      if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * _sort.dir;
+      return String(av).localeCompare(String(bv)) * _sort.dir;
+    });
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="padding:18px;text-align:center;color:var(--muted);">資料夾內沒有找到支援的圖片檔。</td></tr>';
+      updateRunBtn();
+      return;
+    }
+    tbody.innerHTML = rows.map(it => {
+      const checked = it.status === 'ready' ? 'checked' : '';
+      const disabled = it.status === 'ignored' ? 'disabled' : '';
+      const dimTxt = (it.width && it.height) ? `${it.width}×${it.height} → ${it.target_width}×${it.target_height}` : '-';
+      const pillCls = it.status === 'ready' ? 'ok' : (it.status === 'exists' ? 'warn' : '');
+      const pillTxt = it.status === 'ready' ? '待處理' : (it.status === 'exists' ? '已存在' : '已排除');
+      return `<tr>
+        <td style="text-align:center;"><input type="checkbox" class="mp-chk" data-rel="${esc(it.rel_path)}" ${checked} ${disabled} /></td>
+        <td style="font-family:var(--font-mono);word-break:break-all;">${esc(it.rel_path)}</td>
+        <td style="font-family:var(--font-mono);color:var(--muted);word-break:break-all;">${esc(it.out_rel_path)}</td>
+        <td style="font-family:var(--font-mono);white-space:nowrap;">${esc(dimTxt)}</td>
+        <td style="text-align:right;white-space:nowrap;">${fmtB(it.size || 0)}</td>
+        <td><span class="pill ${pillCls}">${pillTxt}</span></td>
+      </tr>`;
+    }).join('');
+    tbody.querySelectorAll('.mp-chk').forEach(c => c.addEventListener('change', updateRunBtn));
+    $('chkAll').checked = rows.some(it => it.status === 'ready');
+    updateRunBtn();
+  }
+
+  async function doScan() {
+    $('resultBanner').style.display = 'none';
+    $('itemsBody').innerHTML = '<tr><td colspan="6" style="padding:18px;text-align:center;color:var(--accent);">正在掃描圖片並計算管線計畫…</td></tr>';
+    try {
+      const d = await window.azuFetch('/api/media-pipeline/scan', {
+        method: 'POST',
+        body: { target_dir: $('targetDir').value.trim(), options: collectOptions() },
+      });
+      _hasPil = Boolean(d.pillow_available);
+      $('pilWarn').style.display = _hasPil ? 'none' : 'block';
+      const s = d.summary || {};
+      const statsEl = $('mpStats');
+      if (statsEl) {
+        statsEl.style.display = 'grid';
+        statsEl.innerHTML = `<div class="azu-stat"><b>${s.total || 0}</b><span>總圖片數</span></div>`
+          + `<div class="azu-stat"><b style="color:var(--ok);">${s.ready || 0}</b><span>待處理</span></div>`
+          + `<div class="azu-stat"><b style="color:var(--warn);">${s.exists || 0}</b><span>已存在</span></div>`
+          + `<div class="azu-stat"><b>${s.ignored || 0}</b><span>已排除</span></div>`
+          + `<div class="azu-stat"><b>${fmtB(s.total_bytes || 0)}</b><span>原始總大小</span></div>`;
+      }
+      _items = d.items || [];
+      renderTable();
+    } catch (err) {
+      $('itemsBody').innerHTML = `<tr><td colspan="6" style="padding:16px;text-align:center;color:var(--err);">掃描失敗：${esc(err.message || String(err))}</td></tr>`;
+      if (window.azuToast) window.azuToast(err.message || '掃描失敗', true);
+    }
+  }
+
+  async function doRun() {
+    const rels = Array.from(document.querySelectorAll('.mp-chk:checked')).map(c => c.dataset.rel);
+    if (!rels.length) return;
+    if (window.azuConfirm && !(await window.azuConfirm(`確定要對已勾選的 ${rels.length} 張圖片執行發布管線嗎？`))) return;
+    $('runBtn').disabled = true;
+    $('resultBanner').style.display = 'block';
+    $('resultBanner').textContent = '執行中…';
+    try {
+      const d = await window.azuFetch('/api/media-pipeline/run', {
+        method: 'POST',
+        body: { target_dir: $('targetDir').value.trim(), rel_paths: rels, options: collectOptions() },
+      });
+      const msg = `完成 ${d.processed || 0} 張（略過 ${d.skipped || 0}、錯誤 ${d.errors || 0}），節省 ${fmtB(Math.max(0, d.saved_bytes || 0))}（${d.saved_pct || 0}%）`;
+      $('resultBanner').textContent = msg;
+      if (window.azuToast) window.azuToast(msg, (d.errors || 0) > 0);
+      await doScan();
+    } catch (err) {
+      $('resultBanner').style.display = 'none';
+      if (window.azuToast) window.azuToast(err.message || '執行管線失敗', true);
+      updateRunBtn();
+    }
+  }
+
+  $('scanBtn').addEventListener('click', doScan);
+  $('runBtn').addEventListener('click', doRun);
+  $('pathSearchInput')?.addEventListener('input', renderTable);
+  $('filterMode')?.addEventListener('change', renderTable);
+  $('chkAll').addEventListener('change', (e) => {
+    document.querySelectorAll('.mp-chk:not(:disabled)').forEach(c => { c.checked = e.target.checked; });
+    updateRunBtn();
+  });
+
+  window.addEventListener('DOMContentLoaded', async () => {
+    refreshOptsMeta();
+    if (window.azuInitSplitters) window.azuInitSplitters();
+    if (window.azuBindBrowseFolder) {
+      window.azuBindBrowseFolder($('browseDirBtn'), $('targetDir'), () => doScan());
+    }
+    if (window.azuBindTableSort) {
+      window.azuBindTableSort($('mpTable'), _sort, () => renderTable());
+    }
+    if (window.azuBindExpandToggle) {
+      window.azuBindExpandToggle({ btn: 'tblExpandBtn', target: 'resultTblWrap' });
+    }
+    try {
+      const r = await window.azuFetch('/api/media-pipeline/default-root', { checkOk: false });
+      if (r && r.default_root && !$('targetDir').value) $('targetDir').value = r.default_root;
+    } catch {}
+    if (window.azuPopulateRepoSelect) {
+      await window.azuPopulateRepoSelect($('repoSelect'), $('targetDir'), () => doScan());
+    }
+  });
+})();
+
+  if (window.azuAttachFolderBrowse) {
+    window.azuAttachFolderBrowse('optSubdir', { rootInput: 'targetDir' });
+  }
+</script>
+</body>
+</html>

@@ -637,7 +637,7 @@ vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), vm.createContext(win))
         self.assertIn("flex: 1 1 auto;", m_shell.group(1))
         hub = _read_html_bundle((ROOT / "tools" / "hub.html"))
         self.assertIn(
-            'style="flex:1 1 auto;min-height:0;overflow:auto;margin:0 16px 16px;',
+            'class="azu-table-wrap" style="flex:1 1 auto;min-height:0;',
             hub,
         )
         self.assertIn("@keyframes azu-heading-flash", css)

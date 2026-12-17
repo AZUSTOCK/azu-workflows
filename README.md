@@ -82,9 +82,10 @@ To launch a Project Hub locked to a single external repository, run `python -m t
 
 | Tool | Launcher | Summary |
 | :--- | :--- | :--- |
-| **Workflow Setup Wizard** | `init_workflow.bat` / `.sh` | Generate, diff-preview, write, and one-click sync `.github/workflows/*.yml` across local repos with live YAML + Discord preview. |
+| **Workflow Setup Wizard** | `init_workflow.bat` / `.sh` | Generate, diff-preview, write, and one-click sync `.github/workflows/*.yml` across local repos with live YAML + Discord preview and **3-Way Baseline Sync** (`# azu:custom-start` custom blocks, `# azu-workflows: ignore`, Pin & Keep Current as Baseline). |
 | **Discord Embed Studio** | `embed_studio.bat` / `.sh` | Visually edit `scripts/discord_embed_config.json` (status palette, layout, pre-release rules, default `author_mode`). |
 | **Version & Log Studio** | `azu_version_log.bat` / `.sh` | 4-tab workspace (`Logs`, `Tracking`, `Embed Style`, `Workflow Setup`) with live Markdown TOC, Discord preview, and `hidden` draft guard. |
+| **Git Workbench** | Via Hub / CLI | Full Git & GitHub CLI (`gh`) workspace: 3-mode file/diff view, one-click Stage & Commit / Pull, 4-step Quick PR & Merge Wizard with live CI polling, bidirectional branch merge, Canvas branch tree, Tag cloud sync, visual `.gitignore`/`.gitattributes` rule editor, backup-protected discard, and interactive Git/`gh` terminal. |
 | **EXIF Inspector** | Via Hub | Browse local image folders, filter by path/filename, inspect metadata, batch-sign author/copyright tags (auto-skipping third-party copyrights), strip EXIF cleanly, and restore metadata backups. |
 | **Text & Encoding Inspector** | Via Hub / CLI | Scan text, Markdown, and JSON for NUL bytes, mixed UTF-16, U+FFFD mojibake, BOM, and unclosed fences with backup-protected auto-fix. |
 | **Image Crop & Resize Tool** | Via Hub | Pure offline in-browser image cropping, aspect-ratio locking, resizing, and PNG/JPG/WebP export with JSON preset import/export. |
@@ -98,10 +99,9 @@ To launch a Project Hub locked to a single external repository, run `python -m t
 | **Workflow & Dependency Auditor** | Via Hub / CLI | Audit `.github/workflows` Actions (including reusable workflows) and Python/Node dependencies with one-click major upgrades. |
 | **External Link Checker** | Via Hub / CLI | Scan Markdown, JSON, and HTML external links with live HTTP status checks, single-link retry, and report export. |
 | **Windows Launcher & PWA Bridge** | Via Hub / CLI | Compile lightweight native `.exe` launchers via Windows `csc.exe`, register the allowlisted `azu://` protocol for PWA launching, and unblock scripts. |
-| **Git Workbench** | Via Hub / CLI | Manage Git stashes, branches & merged cleanup, annotated tags, commit diffs, backup-protected file discard, unpushed undo, safe revert, and `.gitignore` untrack. |
 | **Release Bundle Studio** | Via Hub / CLI | Preview `.release_bundle.json` inclusion & folder sizes, switch Full/Slim presets, build ZIP + merged `SHA256SUMS.txt`, and create GitHub Draft Releases (`gh` CLI). |
 
-> Hub also includes one-click **Rerun Failed** on failed GitHub Actions runs (`gh` CLI) and **Prune Backups >30d** in the Backup Manager.
+> Hub also includes a **Visual Unit Test Runner** (live progress streaming, Master-Detail split, KPI filters, single-test/module re-runs), shared **Full-Workbench Expand** (Test Runner, CLI Console & GitHub Actions CI panel, `Esc` to exit), one-click **Rerun Failed** on failed GitHub Actions runs (`gh` CLI), and **Local Backup Restore** + **Prune Backups >30d** in the Backup Manager.
 
 See [Local Tools Guide (EN)](tools/GUIDE.md) | [本機工具指南 (繁體中文)](tools/GUIDE.zh-Hant.md) for shortcuts and detailed usage.
 

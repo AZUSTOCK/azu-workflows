@@ -473,7 +473,7 @@ class TestVersionLogStudio(unittest.TestCase):
                 self.assertEqual(resp.status, 200)
             with urlopen(f'http://127.0.0.1:{port}/api/hub/status') as resp:
                 st = json.loads(resp.read().decode('utf-8'))
-            self.assertEqual(len(st['tools']), 18)
+            self.assertEqual(len(st['tools']), 19)
             self.assertGreaterEqual(len(st['guides']), 3)
             with urlopen(f'http://127.0.0.1:{port}/api/hub/versions') as resp:
                 vers = json.loads(resp.read().decode('utf-8'))
@@ -1124,6 +1124,63 @@ class TestVersionLogStudio(unittest.TestCase):
         ):
             self.assertIn(token, html)
         self.assertNotIn('await saveActiveLogWithDiff();\n    await openPreflightWizard();', html)
+
+    def test_prune_missing_items_removes_only_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init"], cwd=root, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.name", "Tester"], cwd=root, check=True)
+            (root / "keep.py").write_text("x = 1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "keep.py"], cwd=root, check=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=root, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            eng = VersionLogEngine(root, config_store_dir=root / "_cfg")
+            eng.upsert_item({"id": "keeper", "name": "Keeper", "paths": ["keep.py"]})
+            eng.upsert_item({"id": "ghost", "name": "Ghost", "paths": ["gone.py"]})
+            pf1 = eng.preflight_check()
+            self.assertFalse(pf1["ok"])
+            self.assertTrue(any(c["title"] == "Tracked item path missing" for c in pf1["checks"]))
+            res = eng.prune_missing_items()
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["removed"], ["ghost"])
+            cfg = eng.load_config()
+            self.assertEqual([it["id"] for it in cfg["items"]], ["keeper"])
+            self.assertFalse(any(c["title"] == "Tracked item path missing" for c in res["preflight"]["checks"]))
+
+    def test_preflight_discard_files_backs_up_and_restores(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init"], cwd=root, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.name", "Tester"], cwd=root, check=True)
+            (root / "tracked.txt").write_text("orig\n", encoding="utf-8")
+            subprocess.run(["git", "add", "tracked.txt"], cwd=root, check=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=root, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            (root / "tracked.txt").write_text("modified\n", encoding="utf-8")
+            eng = VersionLogEngine(root, config_store_dir=root / "_cfg")
+            dres = eng.git_file_diff("tracked.txt")
+            self.assertTrue(dres["ok"])
+            self.assertTrue(dres.get("file_diffs"))
+            ares = eng.git_apply_file_text("tracked.txt", "partial\n")
+            self.assertTrue(ares["ok"], ares)
+            self.assertEqual((root / "tracked.txt").read_text(encoding="utf-8"), "partial\n")
+            self.assertTrue((root / ares["backup_rel"]).is_file())
+            s1 = eng.git_stage_file("tracked.txt", unstage=False)
+            self.assertTrue(s1["ok"] and s1["staged"])
+            self.assertTrue(any(f["path"] == "tracked.txt" and f.get("staged") for f in s1["preflight"]["summary"]["dirty_files"]))
+            s2 = eng.git_stage_file("tracked.txt", unstage=True)
+            self.assertTrue(s2["ok"] and not s2["staged"])
+            (root / "untracked.txt").write_text("temp\n", encoding="utf-8")
+            bad = eng.git_discard_files(["../escape.txt"])
+            self.assertFalse(bad["ok"])
+            res = eng.git_discard_files(["tracked.txt", "untracked.txt"])
+            self.assertTrue(res["ok"], res)
+            self.assertEqual(res["count"], 2)
+            self.assertEqual((root / "tracked.txt").read_text(encoding="utf-8"), "orig\n")
+            self.assertFalse((root / "untracked.txt").exists())
+            self.assertEqual(len(res["backups"]), 2)
+            for b_rel in res["backups"]:
+                self.assertTrue((root / b_rel).is_file())
 
 if __name__ == '__main__':
     unittest.main()

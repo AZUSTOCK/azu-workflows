@@ -4,10 +4,10 @@ import argparse
 import atexit
 import threading
 import ast
+import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import webbrowser
@@ -110,11 +110,42 @@ def _clean_registry_options(options: dict) -> dict:
     return clean_opts
 
 
-def upsert_registry_entry(target_dir: str, options: dict, written: list[str]) -> list[dict]:
+def _norm_rel_path(path: str) -> str:
+    return str(path or "").replace("\\", "/").removeprefix("./")
+
+
+def _find_registry_index(entries: list[dict], target_dir: str) -> int | None:
+    if not target_dir or not str(target_dir).strip():
+        return None
+    raw_norm = os.path.normcase(str(target_dir).strip())
+    resolved = os.path.normcase(str(Path(target_dir).expanduser().resolve()))
+    for idx, e in enumerate(entries):
+        ed = str(e.get("target_dir") or "").strip()
+        if not ed:
+            continue
+        if os.path.normcase(ed) == raw_norm or os.path.normcase(str(Path(ed).expanduser().resolve())) == resolved:
+            return idx
+    return None
+
+
+def upsert_registry_entry(
+    target_dir: str,
+    options: dict,
+    written: list[str],
+    *,
+    template_hashes: dict[str, str] | None = None,
+    pinned_files: list[str] | None = None,
+) -> list[dict]:
     resolved = str(Path(target_dir).expanduser().resolve())
     entries = load_registry()
     clean_opts = _clean_registry_options(options)
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    idx = _find_registry_index(entries, resolved)
+    prev = entries[idx] if idx is not None else {}
+    merged_hashes = dict(prev.get("template_hashes") or {})
+    if isinstance(template_hashes, dict):
+        merged_hashes.update({_norm_rel_path(k): str(v) for k, v in template_hashes.items()})
+    kept_pins = list(pinned_files) if pinned_files is not None else list(prev.get("pinned_files") or [])
     record = {
         "target_dir": resolved,
         "repo_name": Path(resolved).name,
@@ -122,11 +153,9 @@ def upsert_registry_entry(target_dir: str, options: dict, written: list[str]) ->
         "options": clean_opts,
         "last_synced": now_str,
         "last_files": written,
+        "template_hashes": merged_hashes,
+        "pinned_files": sorted({_norm_rel_path(x) for x in kept_pins if str(x).strip()}),
     }
-    idx = next(
-        (i for i, e in enumerate(entries) if os.path.normcase(e.get("target_dir", "")) == os.path.normcase(resolved)),
-        None,
-    )
     if idx is not None:
         entries[idx] = record
     else:
@@ -200,17 +229,9 @@ def relocate_registry_entry(old_dir: str, new_dir: str) -> dict:
 
 
 def _find_registry_entry(target_dir: str) -> dict | None:
-    if not target_dir:
-        return None
-    resolved = os.path.normcase(str(Path(target_dir).expanduser().resolve()))
-    raw_norm = os.path.normcase(target_dir)
-    for e in load_registry():
-        ed = str(e.get("target_dir") or "")
-        if not ed:
-            continue
-        if os.path.normcase(ed) == raw_norm or os.path.normcase(str(Path(ed).expanduser().resolve())) == resolved:
-            return e
-    return None
+    entries = load_registry()
+    idx = _find_registry_index(entries, target_dir)
+    return entries[idx] if idx is not None else None
 
 
 def find_latest_repo_backup(repo_name: str) -> Path | None:
@@ -250,8 +271,27 @@ def _with_self_hosted_flag(target_dir: str | Path, options: dict) -> dict:
     return opts
 
 
+def _merge_disk_options(target: str, opts: dict) -> dict:
+    """Merge existing workflow options parsed from target disk into saved registry options (2-way merge)."""
+    merged = dict(opts or {})
+    if not target or not Path(target).is_dir():
+        return merged
+    try:
+        parsed = parse_existing_workflows(target)
+    except (OSError, RuntimeError, ValueError):
+        return merged
+    if not parsed.get("found"):
+        return merged
+    p_opts = dict(parsed.get("options") or {})
+    disk_wfs = list(p_opts.pop("workflows", None) or [])
+    saved_wfs = list(merged.get("workflows") or [])
+    merged.update(p_opts)
+    merged["workflows"] = saved_wfs if saved_wfs else disk_wfs
+    return merged
+
+
 def _plan_repo_sync(target: str, opts: dict) -> tuple[dict, dict[str, str], list[str]]:
-    o = _with_self_hosted_flag(target, opts)
+    o = _with_self_hosted_flag(target, _merge_disk_options(target, opts))
     o["scaffold_logs"] = False
     gen = generate_workflows(o)
     expected = dict(gen["files"])
@@ -268,6 +308,142 @@ def _expected_files_for_repo(target: str, opts: dict) -> dict[str, str]:
     return expected
 
 
+_CUSTOM_BLOCK_RE = re.compile(
+    r"(?m)^([ \t]*#\s*azu:custom-start\b[^\n]*\n.*?^[ \t]*#\s*azu:custom-end\b[^\n]*)",
+    re.DOTALL,
+)
+_IGNORE_HEADER_RE = re.compile(r"#\s*azu-workflows\s*:\s*ignore\b", re.IGNORECASE)
+
+
+def _sha256_text(text: str) -> str:
+    norm = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
+    return hashlib.sha256(norm.encode("utf-8")).hexdigest()
+
+
+def _is_file_ignored_by_header(disk_text: str) -> bool:
+    head = "\n".join(str(disk_text or "").splitlines()[:5])
+    return bool(_IGNORE_HEADER_RE.search(head))
+
+
+def _preserve_custom_blocks(disk_text: str, template_text: str) -> str:
+    """Preserve `# azu:custom-start ... # azu:custom-end` blocks from disk into template."""
+    disk_blocks = [m.group(1) for m in _CUSTOM_BLOCK_RE.finditer(disk_text or "")]
+    if not disk_blocks:
+        return template_text
+    tpl_norm = str(template_text or "").replace("\r\n", "\n")
+    if _CUSTOM_BLOCK_RE.search(tpl_norm):
+        it = iter(disk_blocks)
+        return _CUSTOM_BLOCK_RE.sub(lambda m: next(it, m.group(1)), tpl_norm)
+    suffix = "\n\n" + "\n\n".join(disk_blocks) + "\n"
+    return tpl_norm.rstrip("\n") + suffix
+
+
+def _plan_effective_expected(target: str, entry: dict) -> tuple[dict, dict[str, str], list[str], dict]:
+    """3-Way sync planner: respects pinned_files, header ignore, custom blocks, and template_hashes baseline."""
+    opts, raw_expected, obsolete = _plan_repo_sync(target, entry.get("options") or {})
+    root = Path(target)
+    pinned_set = {_norm_rel_path(x) for x in (entry.get("pinned_files") or []) if str(x).strip()}
+    base_hashes = dict(entry.get("template_hashes") or {})
+
+    sync_expected: dict[str, str] = {}
+    all_tpl_hashes: dict[str, str] = {}
+    pinned_files: list[str] = []
+    header_ignored_files: list[str] = []
+    local_custom_files: list[str] = []
+    template_update_files: list[str] = []
+    conflict_files: list[str] = []
+
+    for rel_path, tpl_content in raw_expected.items():
+        norm_rel = _norm_rel_path(rel_path)
+        tpl_hash = _sha256_text(tpl_content)
+        all_tpl_hashes[norm_rel] = tpl_hash
+        dest = root / rel_path
+        if not dest.is_file():
+            if norm_rel in pinned_set:
+                pinned_files.append(rel_path)
+            else:
+                sync_expected[rel_path] = tpl_content
+                template_update_files.append(rel_path)
+            continue
+
+        disk_text = dest.read_text(encoding="utf-8", errors="replace")
+        if norm_rel in pinned_set:
+            pinned_files.append(rel_path)
+            continue
+        if _is_file_ignored_by_header(disk_text):
+            header_ignored_files.append(rel_path)
+            continue
+
+        merged_tpl = _preserve_custom_blocks(disk_text, tpl_content)
+        local_hash = _sha256_text(disk_text)
+        merged_hash = _sha256_text(merged_tpl)
+        if local_hash == merged_hash:
+            continue
+
+        base_h = base_hashes.get(norm_rel)
+        if base_h and base_h == tpl_hash:
+            local_custom_files.append(rel_path)
+            continue
+
+        sync_expected[rel_path] = merged_tpl
+        if base_h and base_h != local_hash:
+            conflict_files.append(rel_path)
+        else:
+            template_update_files.append(rel_path)
+
+    meta = {
+        "pinned_files": sorted(pinned_files),
+        "header_ignored_files": sorted(header_ignored_files),
+        "local_custom_files": sorted(local_custom_files),
+        "template_update_files": sorted(template_update_files),
+        "conflict_files": sorted(conflict_files),
+        "all_template_hashes": all_tpl_hashes,
+    }
+    return opts, sync_expected, obsolete, meta
+
+
+def pin_registered_repo_file(target_dir: str, rel_path: str, pinned: bool = True) -> dict:
+    norm_rel = _norm_rel_path(rel_path)
+    if not norm_rel:
+        return {"ok": False, "error": "Missing file path"}
+    entries = load_registry()
+    idx = _find_registry_index(entries, target_dir)
+    if idx is None:
+        return {"ok": False, "error": "Tracked repository not found."}
+    pins = {_norm_rel_path(x) for x in (entries[idx].get("pinned_files") or []) if str(x).strip()}
+    if pinned:
+        pins.add(norm_rel)
+    else:
+        pins.discard(norm_rel)
+    entries[idx]["pinned_files"] = sorted(pins)
+    save_registry(entries)
+    return {"ok": True, "pinned_files": entries[idx]["pinned_files"], "repos": load_registry_with_status()}
+
+
+def accept_registered_repo_baseline(target_dir: str, files: list[str] | None = None) -> dict:
+    entries = load_registry()
+    idx = _find_registry_index(entries, target_dir)
+    if idx is None:
+        return {"ok": False, "error": "Tracked repository not found."}
+    entry = entries[idx]
+    _, _, _, meta = _plan_effective_expected(entry.get("target_dir", ""), entry)
+    all_h = meta.get("all_template_hashes") or {}
+    cur_h = dict(entry.get("template_hashes") or {})
+    if files:
+        wanted = {_norm_rel_path(x) for x in files if str(x).strip()}
+        updated = 0
+        for k in wanted:
+            if k in all_h:
+                cur_h[k] = all_h[k]
+                updated += 1
+    else:
+        cur_h.update(all_h)
+        updated = len(all_h)
+    entries[idx]["template_hashes"] = cur_h
+    save_registry(entries)
+    return {"ok": True, "accepted_count": updated, "repos": load_registry_with_status()}
+
+
 def check_repo_sync_status(entry: dict) -> dict:
     target = entry.get("target_dir", "")
     repo_name = entry.get("repo_name") or (Path(target).name if target else "")
@@ -275,16 +451,34 @@ def check_repo_sync_status(entry: dict) -> dict:
     if not target or not Path(target).is_dir():
         return {
             "sync_state": "missing",
+            "sync_detail": "missing",
             "changed_files": [],
+            "pinned_files": list(entry.get("pinned_files") or []),
+            "header_ignored_files": [],
+            "local_custom_files": [],
+            "template_update_files": [],
+            "conflict_files": [],
             "has_backup": has_backup,
             "diff_summary": {"changed_count": 0, "added_total": 0, "removed_total": 0},
         }
-    expected = _expected_files_for_repo(target, entry.get("options") or {})
-    diff_report = diff_file_map(target, expected)
+    _, sync_expected, _, meta = _plan_effective_expected(target, entry)
+    diff_report = diff_file_map(target, sync_expected) if sync_expected else {"changed_files": [], "changed_count": 0, "added_total": 0, "removed_total": 0}
     changed = diff_report["changed_files"]
+    if changed:
+        sync_detail = "conflict" if meta["conflict_files"] else "template_update"
+    elif meta["pinned_files"] or meta["header_ignored_files"] or meta["local_custom_files"]:
+        sync_detail = "customized"
+    else:
+        sync_detail = "synced"
     return {
         "sync_state": "outdated" if changed else "up_to_date",
+        "sync_detail": sync_detail,
         "changed_files": changed,
+        "pinned_files": meta["pinned_files"],
+        "header_ignored_files": meta["header_ignored_files"],
+        "local_custom_files": meta["local_custom_files"],
+        "template_update_files": meta["template_update_files"],
+        "conflict_files": meta["conflict_files"],
         "has_backup": has_backup,
         "diff_summary": {
             "changed_count": diff_report["changed_count"],
@@ -520,16 +714,17 @@ def sync_registered_repo(
     target = entry.get("target_dir", "")
     if not Path(target).is_dir():
         return {"target_dir": target, "repo_name": entry.get("repo_name", ""), "ok": False, "error": "Folder not found"}
-    opts, expected, obsolete_candidates = _plan_repo_sync(target, entry.get("options") or {})
-    if not expected:
+    opts, sync_expected, obsolete_candidates, meta = _plan_effective_expected(target, entry)
+    all_tpl_hashes = meta.get("all_template_hashes") or {}
+    if not all_tpl_hashes:
         return {"target_dir": target, "repo_name": entry.get("repo_name", ""), "ok": False, "error": "No workflows configured"}
     target_root = Path(target)
     skips = skip_files or set()
     overrides = file_overrides or {}
-    changed_files, unchanged_files, discarded_files = _filter_changed_files(target_root, expected, skips, overrides)
+    changed_files, unchanged_files, discarded_files = _filter_changed_files(target_root, sync_expected, skips, overrides)
     obsolete_present = [
         rel for rel in obsolete_candidates
-        if (target_root / rel).is_file() and rel.replace("\\", "/").removeprefix("./") not in skips
+        if (target_root / rel).is_file() and _norm_rel_path(rel) not in skips
     ]
     backup_targets = list(changed_files.keys()) + obsolete_present
     backup_path = backup_existing_workflows(target_root, backup_targets) if backup_targets else None
@@ -538,7 +733,7 @@ def sync_registered_repo(
         report["skipped"] = list(report.get("skipped") or []) + discarded_files
     removed = _remove_obsolete_workflows(target_root, obsolete_present)
     if update_registry:
-        upsert_registry_entry(target, opts, report["written"])
+        upsert_registry_entry(target, opts, report["written"], template_hashes=all_tpl_hashes)
     result = {
         "target_dir": target,
         "repo_name": target_root.name,
@@ -551,6 +746,7 @@ def sync_registered_repo(
     }
     if not update_registry:
         result["_synced_opts"] = opts
+        result["_template_hashes"] = all_tpl_hashes
     return result
 
 
@@ -1264,7 +1460,11 @@ def _wiz_write(_send, _eff_target, data: dict) -> None:
     report["discarded"] = discarded_files
     removed = _remove_obsolete_workflows(root_path, obsolete_present) if overwrite else []
     if options.get("workflows"):
-        upsert_registry_entry(info["path"], options, report["written"])
+        tpl_hashes = {
+            _norm_rel_path(k): _sha256_text(v)
+            for k, v in (generated.get("files") or {}).items()
+        }
+        upsert_registry_entry(info["path"], options, report["written"], template_hashes=tpl_hashes)
     repos = load_registry_with_status()
     _send({
         "ok": True,
@@ -1846,6 +2046,7 @@ def _serve_static_tool_page(handler, req_path: str) -> bool:
         "/release-bundle": (RELEASE_BUNDLE_HTML_PATH, True),
         "/image-tool": (IMAGE_TOOL_HTML_PATH, False),
         "/webp-converter": (WEBP_CONVERTER_HTML_PATH, True),
+        "/media-pipeline": (TOOLS_DIR / "media_pipeline.html", True),
         "/ui-kit": (TOOLS_DIR / "ui_kit.html", True),
     }
     entry = static_pages.get(norm)
@@ -1901,6 +2102,10 @@ def _serve_default_root(handler, req_path: str, default_root: Path | None = None
     if req_path == "/api/webp/default-root":
         handler._send_json({"ok": True, "target_dir": base, "locked": locked, "has_pil": webp_converter.HAS_PIL})
         return True
+    if req_path == "/api/media-pipeline/default-root":
+        from tools import media_pipeline as _mp
+        handler._send_json({"ok": True, "default_root": base, "target_dir": base, "locked": locked, "has_pil": _mp.HAS_PILLOW})
+        return True
     return False
 
 
@@ -1941,6 +2146,12 @@ def dispatch_utility_tool_post(handler, req_path: str, data: dict, *, default_ro
             if res is not None:
                 handler._send_json(res)
                 return True
+    if req_path.startswith("/api/media-pipeline/"):
+        from tools import media_pipeline as _mp
+        mp_res = _mp.handle_media_pipeline_post(req_path, payload, default_root=default_root or ROOT_DIR)
+        if mp_res is not None:
+            tool_runtime.send_json(handler, mp_res[1], status=mp_res[0])
+            return True
     return False
 
 
@@ -2157,18 +2368,34 @@ def _handle_registry_post(handler, req_path: str, data: dict) -> bool:
         _, removed = prune_missing_registry_entries()
         handler._send_json({"ok": True, "removed_count": removed, "repos": load_registry_with_status()})
         return True
+    if req_path == "/api/registry/pin-file":
+        res = pin_registered_repo_file(
+            str(data.get("target_dir") or ""),
+            str(data.get("rel_path") or ""),
+            pinned=bool(data.get("pinned", True)),
+        )
+        handler._send_json(res, status=HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
+        return True
+    if req_path == "/api/registry/accept-baseline":
+        files_arg = data.get("files") if isinstance(data.get("files"), list) else None
+        res = accept_registered_repo_baseline(str(data.get("target_dir") or ""), files=files_arg)
+        handler._send_json(res, status=HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
+        return True
     if req_path == "/api/registry/diff":
         target = str(data.get("target_dir") or "").strip()
         match = _find_registry_entry(target)
         if not match:
             handler._send_json({"ok": False, "error": "Tracked repository not found."}, status=HTTPStatus.NOT_FOUND)
             return True
-        expected = _expected_files_for_repo(target, match.get("options") or {})
+        _, sync_expected, _, meta = _plan_effective_expected(target, match)
         handler._send_json({
             "ok": True,
             "repo_name": match.get("repo_name") or Path(target).name,
             "target_dir": target,
-            "diff": diff_file_map(target, expected, include_content=True),
+            "pinned_files": meta["pinned_files"],
+            "header_ignored_files": meta["header_ignored_files"],
+            "local_custom_files": meta["local_custom_files"],
+            "diff": diff_file_map(target, sync_expected, include_content=True),
         })
         return True
     if req_path in ("/api/registry/sync-one", "/api/registry/rollback"):
@@ -2188,7 +2415,8 @@ def _handle_registry_post(handler, req_path: str, data: dict) -> bool:
         entries = [e for e in load_registry() if e.get("target_dir") and Path(e.get("target_dir", "")).is_dir()]
         def _diff_one(e: dict) -> list[dict]:
             tdir = e.get("target_dir", "")
-            rep = diff_file_map(tdir, _expected_files_for_repo(tdir, e.get("options") or {}), include_content=True)
+            _, sync_expected, _, _ = _plan_effective_expected(tdir, e)
+            rep = diff_file_map(tdir, sync_expected, include_content=True)
             rname = e.get("repo_name") or Path(tdir).name
             return [{**f, "rel_path": f"[{rname}] {f['rel_path']}", "repo_target_dir": tdir, "orig_rel_path": f["rel_path"]} for f in rep["files"]]
         chunks = tool_runtime.parallel_map(_diff_one, entries, threshold=2, max_workers=8)
@@ -2221,6 +2449,9 @@ def _handle_registry_post(handler, req_path: str, data: dict) -> bool:
             results.append(clean_res)
             if res.get("ok"):
                 synced_opts = _clean_registry_options(res.get("_synced_opts") or entry.get("options") or {})
+                merged_hashes = dict(entry.get("template_hashes") or {})
+                if isinstance(res.get("_template_hashes"), dict):
+                    merged_hashes.update({_norm_rel_path(k): str(v) for k, v in res["_template_hashes"].items()})
                 updated_entries.append({
                     **entry,
                     "repo_name": res.get("repo_name") or entry.get("repo_name"),
@@ -2228,6 +2459,7 @@ def _handle_registry_post(handler, req_path: str, data: dict) -> bool:
                     "options": synced_opts,
                     "last_synced": now_str,
                     "last_files": list(res.get("written") or []),
+                    "template_hashes": merged_hashes,
                 })
             else:
                 updated_entries.append(entry)

@@ -82,9 +82,10 @@ python tools/init_workflow.py
 
 | 工具 | 啟動檔 | 說明 |
 | :--- | :--- | :--- |
-| **Workflow 安裝精靈** | `init_workflow.bat` / `.sh` | 視覺化產生、差異預覽、寫入與一鍵同步各專案 `.github/workflows/*.yml`，附即時 YAML 與 Discord 預覽。 |
+| **Workflow 安裝精靈** | `init_workflow.bat` / `.sh` | 視覺化產生、差異預覽、寫入與一鍵同步各專案 `.github/workflows/*.yml`，附即時 YAML／Discord 預覽與 **三方基準同步（3-Way Baseline Sync）**（`# azu:custom-start` 客製保護區塊、`# azu-workflows: ignore`、釘選與基準更新）。 |
 | **Discord Embed Studio** | `embed_studio.bat` / `.sh` | 編輯共用 `scripts/discord_embed_config.json`（狀態色票、版面文字、Pre-release 規則、預設 `author_mode`）。 |
 | **版本＆發版日誌工作台** | `azu_version_log.bat` / `.sh` | 4 分頁整合工作台（發版日誌、版本追蹤、Embed 樣式、Workflow 設定），含即時 Markdown 目錄、Discord 預覽與隱藏草稿提醒。 |
+| **Git 工作台** | 由 Hub / CLI 開啟 | 整合日常 Git 與 GitHub CLI（`gh`）操作：三模式變更檢視與單段還原、一鍵全部暫存並提交／Pull、4 步驟快速 PR 與合併精靈（即時 CI 輪詢）、雙向分支合併與分支樹、Tag 雲端同步、`.gitignore`/`.gitattributes` 雙向規則管理、備份還原與底部互動終端機。 |
 | **圖片 EXIF 檢查工具** | 由 Hub 開啟 | 選擇本機資料夾掃描、依路徑／檔名篩選、批次署名作者與版權（自動略過第三方版權）、安全清除 EXIF，並支援中繼資料備份還原。 |
 | **文字編碼與損毀檢查工具** | 由 Hub / CLI 開啟 | 掃描文字／Markdown／JSON 的 NUL 位元組、UTF-16 混碼、U+FFFD 亂碼、BOM 與未閉合程式碼區塊，支援備份後安全修復。 |
 | **圖片裁切與尺寸工具** | 由 Hub 開啟 | 純離線瀏覽器端圖片裁切、等比縮放與 PNG／JPG／WebP 匯出工具，支援參數 JSON 匯入匯出。 |
@@ -98,10 +99,9 @@ python tools/init_workflow.py
 | **Workflow 與相依套件稽核工具** | 由 Hub / CLI 開啟 | 稽核 `.github/workflows` Actions（含 Reusable Workflows）與 Python／Node 相依套件並支援一鍵主版本升級。 |
 | **外部連結檢查工具** | 由 Hub / CLI 開啟 | 掃描 Markdown、JSON 與 HTML 外部連結並執行即時 HTTP 狀態檢查，支援單筆重試與報告匯出。 |
 | **Windows 啟動器與 PWA 橋接工具** | 由 Hub / CLI 開啟 | 透過 Windows `csc.exe` 編譯無黑窗原生 `.exe` 啟動器、註冊白名單 `azu://` 協議供 PWA 喚起工具，並批次解除下載驗證。 |
-| **Git 工作台** | 由 Hub / CLI 開啟 | 集中處理 Stash 暫存、分支與已合併清理、Tag 管理、Commit Diff、備份還原、未推送撤銷、安全 Revert 與 `.gitignore` 取消追蹤。 |
 | **發版壓縮包工作台** | 由 Hub / CLI 開啟 | 預覽 `.release_bundle.json` 收錄檔案與體積分布、切換完整／精簡預設、建立 ZIP＋合併 `SHA256SUMS.txt` 與 GitHub Draft Release（`gh` CLI）。 |
 
-> Hub 另內建 GitHub Actions 失敗紀錄一鍵「重跑失敗」（`gh` CLI）與備份管理中心「清理 30 天前舊備份」。
+> Hub 另內建 **視覺化單元測試面板**（即時進度串流、Master-Detail 雙欄檢視、KPI 篩選與單項／單模組重跑）、共用 **滿版工作台展開**（測試面板、指令輸出主控台與 GitHub Actions CI 面板，支援 `Esc` 退出）、GitHub Actions 一鍵「重跑失敗」（`gh` CLI），以及備份管理中心「本地備份還原」與「清理 30 天前舊備份」。
 
 快捷鍵與進階操作請見 [本機工具使用指南（繁體中文）](tools/GUIDE.zh-Hant.md) | [Local Tools Guide (EN)](tools/GUIDE.md)。
 

@@ -1,6 +1,6 @@
 {
   "version": "U0.1.0",
-  "date": "2026-12-16",
   "status": "MAJOR",
-  "description": "7 New Dev/Release Tools, Git Workbench & Rule Manager, Global Settings, Offline CM6, Modularized UI & Security Hardening"
+  "date": "2026-12-17",
+  "description": "7 New Dev/Release Tools, Git Workbench & Rule Manager, 3-Way Baseline Sync, Global Settings, Offline CM6, Modularized UI & Security Hardening"
 }

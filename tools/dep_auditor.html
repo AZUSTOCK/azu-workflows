@@ -20,6 +20,7 @@
       <div class="azu-row" style="margin-top:10px;gap:8px;flex-wrap:wrap;">
         <select id="repoSel" class="azu-select" style="max-width:260px;"></select>
         <input id="targetDir" class="azu-input mono" style="flex:1;min-width:220px;" placeholder="輸入專案目錄路徑…" />
+        <input id="depSearch" class="azu-input" style="max-width:220px;" placeholder="篩選 Action 或套件…" />
       </div>
       <div id="statsRow" class="azu-stats" style="margin-top:10px;"></div>
     </div>
@@ -27,14 +28,14 @@
     <div class="azu-card" style="margin-top:12px;">
       <strong style="font-size:13px;">GitHub Actions <code>uses:</code> 版本稽核</strong>
       <div class="azu-table-wrap" style="margin-top:8px;">
-        <table class="azu-table">
+        <table id="wfTable" class="azu-table">
           <thead>
             <tr>
               <th>Workflow 檔案</th>
               <th>類型</th>
               <th>引用目標</th>
               <th>狀態與建議</th>
-              <th style="text-align:right;">操作</th>
+              <th style="text-align:right;" data-nosort="1">操作</th>
             </tr>
           </thead>
           <tbody id="wfTbody"></tbody>
@@ -45,7 +46,7 @@
     <div class="azu-card" style="margin-top:12px;">
       <strong style="font-size:13px;">專案宣告依賴（Python / Node）</strong>
       <div class="azu-table-wrap" style="margin-top:8px;">
-        <table class="azu-table">
+        <table id="pkgTable" class="azu-table">
           <thead>
             <tr>
               <th>來源檔案</th>
@@ -143,7 +144,23 @@
     window.azuDownloadFile('dep_auditor_report.json', _lastDepReport, 'application/json');
     toast('已下載 JSON 報告');
   };
-  $('scanBtn').onclick = runScan;
+  function applyDepFilter() {
+    const q = ($('depSearch').value || '').trim().toLowerCase();
+    ['wfTbody', 'pkgTbody'].forEach(id => {
+      const tb = $(id);
+      if (!tb) return;
+      Array.from(tb.querySelectorAll('tr')).forEach(tr => {
+        if (tr.cells.length <= 1) return;
+        tr.style.display = !q || tr.textContent.toLowerCase().includes(q) ? '' : 'none';
+      });
+    });
+  }
+  $('depSearch').oninput = applyDepFilter;
+  if (window.azuBindDomTableSort) {
+    window.azuBindDomTableSort($('wfTable'));
+    window.azuBindDomTableSort($('pkgTable'));
+  }
+  $('scanBtn').onclick = async () => { await runScan(); applyDepFilter(); };
   window.azuInitRepoTool({ defaultRootUrl: '/api/dep-auditor/default-root', repoSel: 'repoSel', targetInput: 'targetDir', onScan: runScan });
   </script>
 </body>

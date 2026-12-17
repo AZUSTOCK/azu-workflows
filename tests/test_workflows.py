@@ -1121,8 +1121,8 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         hc = json.loads((ROOT / "tools" / "hub_config.json").read_text(encoding="utf-8"))
         ids = [t["id"] for t in hc["tools"]]
         self.assertEqual(ids[:3], ["wizard", "embed-studio", "version-log"])
-        self.assertEqual(ids[3:5], ["repo-guard", "text-inspector"])
-        self.assertEqual(ids[5:8], ["exif-inspector", "webp-converter", "image-tool"])
+        self.assertEqual(ids[3:6], ["git-workbench", "repo-guard", "text-inspector"])
+        self.assertEqual(ids[6:9], ["exif-inspector", "webp-converter", "image-tool"])
         self.assertEqual([t["num"] for t in hc["tools"]], [str(i) for i in range(1, len(ids) + 1)])
 
         hub_html = _read_html_bundle((ROOT / "tools" / "hub.html"))
@@ -2671,6 +2671,66 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         self.assertIn('data-azu-ui-title="diffRevertBlock"', out["uniInline"])
 
 
+
+    def test_diff_ui_smart_alignment_subtoken_highlight_and_split_signs(self):
+        import json, shutil, subprocess
+        if not shutil.which("node"):
+            self.skipTest("node not installed")
+        js_path = Path(__file__).resolve().parents[1] / "tools" / "diff_ui.js"
+        code = (
+            "const fs = require('fs');"
+            "global.window = { azuUiString: (k, fb) => fb };"
+            f"eval(fs.readFileSync({json.dumps(str(js_path))}, 'utf8'));"
+            "const nl = String.fromCharCode(10);"
+            "const oldTxt = ['## change / update', '', '1. Unified layout and responsive stacking; moved Git Workbench.'].join(nl);"
+            "const newTxt = ['## change / update', '1. Unified layout and responsive stacki123ng; moved Git Workbench.'].join(nl);"
+            "const d = window.AzuDiffUI.buildLocalDiff(oldTxt, newTxt, 'update.md');"
+            "const splitHtml = window.AzuDiffUI.renderDiffHtml(d.diff_text, 'split', { allowRevert: true });"
+            "const uniHtml = window.AzuDiffUI.renderDiffHtml(d.diff_text, 'unified', { allowRevert: true });"
+            "console.log(JSON.stringify({ splitHtml, uniHtml }));"
+        )
+        proc = subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8", check=True)
+        out = json.loads(proc.stdout.strip())
+        # Smart alignment + sub-token char highlight: ONLY '123' highlighted, not whole word/paragraph
+        self.assertIn('responsive stacki<span class="azu-diff-hl-add">123</span>ng;', out["splitHtml"])
+        self.assertIn('responsive stacki<span class="azu-diff-hl-add">123</span>ng;', out["uniHtml"])
+        # Deleted blank line gets is-blank highlight + empty hatched opposite cell + +/- sign gutters
+        self.assertIn('azu-diff-code azu-diff-del is-blank', out["splitHtml"])
+        self.assertIn('azu-diff-empty-cell', out["splitHtml"])
+        self.assertIn('azu-diff-sign is-del', out["splitHtml"])
+        self.assertIn('azu-diff-sign is-add', out["splitHtml"])
+
+    def test_shared_ui_persist_modal_size_and_gh_dialog_no_ref_error(self):
+        sui = (Path(__file__).resolve().parents[1] / "tools" / "shared_ui.js").read_text(encoding="utf-8")
+        self.assertIn("function azuPersistModalSize(", sui)
+        self.assertIn("global.azuPersistModalSize = azuPersistModalSize;", sui)
+        # Ensure _ensureGhSetupDialog uses azuPersistModalSize and never references undeclared cfg/closed/resizeObs
+        gh_start = sui.index("function _ensureGhSetupDialog()")
+        gh_end = sui.index("function azuOpenGhSetupModal(")
+        gh_body = sui[gh_start:gh_end]
+        self.assertIn("azuPersistModalSize(modalEl, 'azu_modal_size_gh_setup'", gh_body)
+        self.assertNotIn("cfg.splitKey", gh_body)
+        # Ensure azuOpenStepperModal wires azuPersistModalSize and disconnects on close
+        st_start = sui.index("function azuOpenStepperModal(")
+        st_end = sui.index("global.azuOpenStepperModal = azuOpenStepperModal;")
+        st_body = sui[st_start:st_end]
+        self.assertIn("azuPersistModalSize(", st_body)
+        self.assertIn("stopResizePersist()", st_body)
+
+    def test_diff_ui_toolbar_target_merges_controls_for_wizards_only(self):
+        du = (Path(__file__).resolve().parents[1] / "tools" / "diff_ui.js").read_text(encoding="utf-8")
+        ws = (Path(__file__).resolve().parents[1] / "scripts" / "version_log_studio" / "assets" / "studio_workspace.js").read_text(encoding="utf-8")
+        gw = (Path(__file__).resolve().parents[1] / "tools" / "git_workbench.html").read_text(encoding="utf-8")
+        self.assertIn("opts.toolbarTarget", du)
+        self.assertIn("azu-diff-inline-acts", du)
+        self.assertIn("azu-diff-merged-body", du)
+        self.assertIn("toolbarTarget: document.getElementById('pf-diff-toolbar')", ws)
+        self.assertIn('data-svg="textareaExpand"', ws)
+        self.assertIn("toolbarTarget: q('#gwQpDiffToolbar')", gw)
+        self.assertIn('data-svg="textareaExpand"', gw)
+
+
+
     def test_wiz_write_respects_skip_files(self):
         import tempfile
         from tools import init_workflow
@@ -3304,6 +3364,98 @@ class TestWorkflowFullEnhancements(unittest.TestCase):
 
             lo = tool_runtime.logout_gh_cli()
             self.assertFalse(lo["ok"])
+
+
+
+    def test_sync_registered_repo_merges_disk_options_without_deleting_manual_flags(self):
+        from tools import init_workflow
+        with tempfile.TemporaryDirectory() as tmp:
+            repo_dir = Path(tmp) / "demo_site"
+            repo_dir.mkdir(parents=True, exist_ok=True)
+            reg_file = Path(tmp) / ".managed_repos.json"
+            base_opts = {
+                "workflows": ["pages"],
+                "owner_repo": "AZUSTOCK/demo_site",
+                "default_branch": "main",
+                "deploy_branch": "gh-pages",
+                "build_command": "python build.py",
+                "publish_dir": "dist",
+                "check_exif": False,
+                "site_health_check": False,
+                "pages_alert_webhook": False,
+            }
+            updated_opts = {
+                **base_opts,
+                "check_exif": True,
+                "site_health_check": True,
+                "pages_alert_webhook": True,
+            }
+            # Write the newer deploy.yml directly to disk (simulating manual edits on target repo)
+            gen_new = init_workflow.generate_workflows(updated_opts)
+            init_workflow.write_workflows(str(repo_dir), gen_new["files"], overwrite=True)
+            deploy_yml = repo_dir / ".github" / "workflows" / "deploy.yml"
+            disk_before = deploy_yml.read_text(encoding="utf-8")
+
+            with mock.patch.object(init_workflow, "REGISTRY_PATH", reg_file):
+                init_workflow.upsert_registry_entry(str(repo_dir), base_opts, [".github/workflows/deploy.yml"])
+                before_list = init_workflow.load_registry_with_status()
+                self.assertEqual(len(before_list), 1)
+                # Merge-aware sync recognizes manual disk flags and does not propose deleting them
+                self.assertEqual(before_list[0]["sync_state"], "up_to_date")
+
+                # Running sync merges disk options into .managed_repos.json without wiping deploy.yml flags
+                res = init_workflow.sync_registered_repo(before_list[0])
+                self.assertTrue(res["ok"])
+                self.assertEqual(res["written"], [])
+                self.assertEqual(deploy_yml.read_text(encoding="utf-8"), disk_before)
+
+                after_list = init_workflow.load_registry_with_status()
+                self.assertEqual(after_list[0]["sync_state"], "up_to_date")
+                self.assertTrue(after_list[0]["options"].get("check_exif"))
+                self.assertTrue(after_list[0]["options"].get("site_health_check"))
+                self.assertTrue(after_list[0]["options"].get("pages_alert_webhook"))
+
+
+
+    def test_hub_backup_manager_cross_tracked_repo_allowlist_and_delete(self):
+        from tools import hub_server, init_workflow
+        with tempfile.TemporaryDirectory() as tmp:
+            hub_root = Path(tmp) / "azu_hub"
+            ext_repo = Path(tmp) / "ext_site"
+            untracked = Path(tmp) / "secret_other"
+            for d in (hub_root, ext_repo, untracked):
+                d.mkdir(parents=True, exist_ok=True)
+            bk_file = ext_repo / ".azu-backups" / "text_fix_20261217" / "demo.md"
+            bk_file.parent.mkdir(parents=True, exist_ok=True)
+            bk_file.write_text("backup content", encoding="utf-8")
+
+            reg_file = Path(tmp) / ".managed_repos.json"
+            with mock.patch.object(init_workflow, "REGISTRY_PATH", reg_file):
+                init_workflow.upsert_registry_entry(str(ext_repo), {"workflows": ["pages"]}, [])
+                repos = hub_server.list_backup_target_repos(hub_root, allow_tracked=True)
+                paths = [r["path"] for r in repos]
+                self.assertIn(str(hub_root.resolve()), paths)
+                self.assertIn(str(ext_repo.resolve()), paths)
+
+                # Locked single-repo Project Hub only sees itself
+                locked_repos = hub_server.list_backup_target_repos(ext_repo, allow_tracked=False)
+                self.assertEqual(len(locked_repos), 1)
+                self.assertEqual(locked_repos[0]["path"], str(ext_repo.resolve()))
+
+                # Allowlist permits tracked repo and rejects untracked directory
+                resolved = hub_server._resolve_allowed_backup_root(hub_root, str(ext_repo), allow_tracked=True)
+                self.assertEqual(resolved, ext_repo.resolve())
+                with self.assertRaises(ValueError):
+                    hub_server._resolve_allowed_backup_root(hub_root, str(untracked), allow_tracked=True)
+
+                # Listing and deleting backups inside tracked external repo works cleanly
+                listed = hub_server.list_repo_backups(resolved)
+                self.assertEqual(len(listed["items"]), 1)
+                rel = listed["items"][0]["rel_path"]
+                del_res = hub_server.delete_repo_backups(resolved, [rel], use_trash=False)
+                self.assertTrue(del_res["ok"])
+                self.assertEqual(del_res["count"], 1)
+                self.assertEqual(del_res["remaining"], [])
 
 
 if __name__ == "__main__":

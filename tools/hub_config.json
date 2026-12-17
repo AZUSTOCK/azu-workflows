@@ -48,8 +48,21 @@
       ]
     },
     {
-      "id": "repo-guard",
       "num": "4",
+      "id": "git-workbench",
+      "name": "Git Workbench",
+      "tag": "Git",
+      "category": "release",
+      "url": "/git-workbench",
+      "desc": "Manage Git stash, branches, commit diffs, backup-protected file discard, unpushed undo, safe revert, and .gitignore untrack.",
+      "paths": [
+        "tools/git_workbench.py",
+        "tools/git_workbench.html"
+      ]
+    },
+    {
+      "id": "repo-guard",
+      "num": "5",
       "name": "Repository Guard",
       "tag": "Guard",
       "category": "guard",
@@ -62,7 +75,7 @@
     },
     {
       "id": "text-inspector",
-      "num": "5",
+      "num": "6",
       "name": "Text & Encoding Inspector",
       "tag": "Lint",
       "category": "guard",
@@ -75,7 +88,7 @@
     },
     {
       "id": "exif-inspector",
-      "num": "6",
+      "num": "7",
       "name": "EXIF & Copyright Inspector",
       "tag": "Media",
       "category": "media",
@@ -88,7 +101,7 @@
     },
     {
       "id": "webp-converter",
-      "num": "7",
+      "num": "8",
       "name": "WebP Batch Converter",
       "tag": "Media",
       "category": "media",
@@ -101,7 +114,7 @@
     },
     {
       "id": "image-tool",
-      "num": "8",
+      "num": "9",
       "name": "Image Crop & Resize Tool",
       "tag": "Media",
       "category": "media",
@@ -113,8 +126,21 @@
       ]
     },
     {
+      "id": "media-pipeline",
+      "name": "Media Publish Pipeline",
+      "tag": "Media",
+      "category": "media",
+      "url": "/media-pipeline",
+      "desc": "Batch crop/resize, WebP/PNG/JPEG conversion, and GPS stripping + copyright EXIF injection in one pipeline.",
+      "paths": [
+        "tools/media_pipeline.py",
+        "tools/media_pipeline.html"
+      ],
+      "num": "10"
+    },
+    {
       "id": "shared-library",
-      "num": "9",
+      "num": "11",
       "name": "Shared Library",
       "tag": "Library",
       "category": "dev",
@@ -131,7 +157,7 @@
     },
     {
       "id": "tool-scaffolder",
-      "num": "10",
+      "num": "12",
       "name": "Tool Scaffolder",
       "tag": "Template",
       "category": "dev",
@@ -145,7 +171,7 @@
     },
     {
       "id": "i18n-studio",
-      "num": "11",
+      "num": "13",
       "name": "i18n Studio",
       "tag": "i18n",
       "category": "dev",
@@ -158,7 +184,7 @@
       ]
     },
     {
-      "num": "12",
+      "num": "14",
       "id": "svg-studio",
       "name": "SVG Icon Studio",
       "tag": "Media",
@@ -172,7 +198,7 @@
       ]
     },
     {
-      "num": "13",
+      "num": "15",
       "id": "seo-inspector",
       "name": "Meta / OG & SEO Inspector",
       "tag": "Lint",
@@ -185,7 +211,7 @@
       ]
     },
     {
-      "num": "14",
+      "num": "16",
       "id": "dep-auditor",
       "name": "Workflow & Dependency Auditor",
       "tag": "CI/CD",
@@ -198,7 +224,7 @@
       ]
     },
     {
-      "num": "15",
+      "num": "17",
       "id": "link-checker",
       "name": "External Link Checker",
       "tag": "Lint",
@@ -211,7 +237,7 @@
       ]
     },
     {
-      "num": "16",
+      "num": "18",
       "id": "launcher-builder",
       "name": "Windows Launcher & PWA Bridge",
       "tag": "Desktop",
@@ -224,20 +250,7 @@
       ]
     },
     {
-      "num": "17",
-      "id": "git-workbench",
-      "name": "Git Workbench",
-      "tag": "Git",
-      "category": "dev",
-      "url": "/git-workbench",
-      "desc": "Manage Git stash, branches, commit diffs, backup-protected file discard, unpushed undo, safe revert, and .gitignore untrack.",
-      "paths": [
-        "tools/git_workbench.py",
-        "tools/git_workbench.html"
-      ]
-    },
-    {
-      "num": "18",
+      "num": "19",
       "id": "release-bundle",
       "name": "Release Bundle Studio",
       "tag": "Release",
@@ -328,37 +341,6 @@
           {
             "value": "live",
             "label": "Live HTTP Check"
-          }
-        ]
-      }
-    },
-    {
-      "id": "clean_pycache",
-      "num": "16",
-      "name": "Clean Python Cache (__pycache__)",
-      "desc": "Remove __pycache__ directories and .pyc/.pyo files (skips .git, .venv, node_modules, and .azu-backups).",
-      "cmd": [
-        "scripts/clean_pycache.py",
-        "."
-      ],
-      "option_select": {
-        "param": "clean_mode",
-        "env": "AZU_CLEAN_PYCACHE_MODE",
-        "default": "clean",
-        "label": "Mode",
-        "title": "Select Python cache cleanup mode",
-        "options": [
-          {
-            "value": "clean",
-            "label": "Clean (__pycache__)"
-          },
-          {
-            "value": "dry_run",
-            "label": "Dry Run (Preview)"
-          },
-          {
-            "value": "deep",
-            "label": "Deep (+ .pytest_cache)"
           }
         ]
       }
