@@ -28,7 +28,11 @@
 - **客製保護區塊**：在手寫的 YAML 區段前後加上 `# azu:custom-start` 與 `# azu:custom-end`，日後一鍵同步模板時會自動保留該區塊內容。
 - **單檔退出同步與釘選**：可在檔案開頭加上 `# azu-workflows: ignore` 標記退出同步，或在專案清單／差異比對彈窗中使用 **釘選／取消釘選（Pin）** 與 **以目前檔案作為基準（Keep Current as Baseline）**，避免刻意客製的流程反覆出現更新提示。
 
-## 5. GitHub Secrets 與 Discord Webhook 設定
+## 5. GitHub Wiki 自動同步與 3 步驟設定彈窗
+- 於步驟 2 勾選 **GitHub Wiki 自動同步** 即可產生呼叫 `reusable-wiki-sync.yml` 的 `.github/workflows/wiki-sync.yml`（將 `docs/` 與 `README.md` 同步至 `.wiki.git`、自動產生 `_Sidebar.md` 並改寫相對圖片連結為 `raw.githubusercontent.com`）。
+- 勾選後（或點擊旁邊的 **Wiki 檢查** 按鈕）可開啟 3 步驟進度彈窗：檢查 GitHub Wiki 狀態並一鍵 `gh repo edit --enable-wiki`、確認 `.wiki.git` 是否已初始化，以及執行本機離線乾跑預覽。
+
+## 6. GitHub Secrets 與 Discord Webhook 設定
 1. 在目標 Discord 頻道開啟 **編輯頻道 → 整合 → Webhook → 新 Webhook**，複製 Webhook URL。
 2. 到目標 GitHub 儲存庫 **Settings → Secrets and variables → Actions → New repository secret**，新增 **`DISCORD_WEBHOOK`** 並貼上 URL。
 3. 選用 Secrets：`PRERELEASE_DISCORD_WEBHOOK`（預覽版雙頻道分流）、`ALERT_DISCORD_WEBHOOK`（CI／Pages 失敗告警）、`GH_SYNC_TOKEN`（Pages 建置同步）、`MAIN_PAGE_DISPATCH_TOKEN`（跨庫通知重建）。

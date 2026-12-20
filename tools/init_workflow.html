@@ -112,6 +112,10 @@
           <label class="toggle" style="grid-column:span 2;"><input type="checkbox" id="wf_python_ci" /> <span data-i18n="wf_python_ci">Python CI 檢查（語法／編碼／安全／測試）</span></label>
           <label class="toggle"><input type="checkbox" id="wf_node_ci" /> <span data-i18n="wf_node_ci">Node.js CI 檢查（Lint／測試／建置）</span></label>
           <label class="toggle"><input type="checkbox" id="wf_link_check" /> <span data-i18n="wf_link_check">死鏈掃描（排程／手動檢查斷鏈）</span></label>
+          <div class="toggle" style="grid-column:span 2;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;margin:0;flex:1 1 auto;"><input type="checkbox" id="wf_wiki_sync" /> <span data-i18n="wf_wiki_sync">GitHub Wiki 自動同步（docs/ → Wiki）</span></label>
+            <button type="button" id="wfWikiSetupBtn" class="btn sm" style="padding:2px 8px;font-size:11px;white-space:nowrap;" data-i18n="btn_wiki_setup">啟用／檢查 Wiki</button>
+          </div>
           <label class="toggle"><input type="checkbox" id="wf_dependabot" /> <span data-i18n="wf_dependabot">Dependabot 自動依賴更新（.github/dependabot.yml）</span></label>
           <label class="toggle"><input type="checkbox" id="wf_community" /> <span data-i18n="wf_community">開源治理範本（Issue／PR 模板 + SECURITY.md）</span></label>
           <label class="toggle" style="grid-column:span 2;border-color:rgba(99,102,241,0.45);"><input type="checkbox" id="wf_scaffold_logs" /> <span data-i18n="wf_scaffold_logs">初始化 logs/ 結構（初始版本 + LOG_CONVENTION.md + 空白模板並加入 .gitignore）</span></label>
@@ -325,7 +329,7 @@
                 <button type="button" class="azu-rt-flt-btn" id="rtExpandAllBtn" data-i18n="rt_expand_all">展開</button>
                 <button type="button" class="azu-rt-flt-btn" id="rtCollapseAllBtn" data-i18n="rt_collapse_all">收合</button>
               </div>
-              <div class="azu-rt-tree" id="rtTreeList">
+              <div class="azu-rt-tree azu-resizable-box" data-resize-h-key="init-rt-tree" id="rtTreeList">
                 <div class="azu-rt-empty" data-i18n="rt_empty_hint">選擇目標專案後即可點選檔案或資料夾切換忽略狀態</div>
               </div>
             </div>
@@ -483,6 +487,23 @@
           </div>
         </details>
 
+        <details id="grp-wiki-sync" class="opt-panel opt-pages hidden" open>
+          <summary><span data-i18n="grp_wiki_sync">GitHub Wiki 自動同步 (reusable-wiki-sync.yml)</span></summary>
+          <div class="opt-body">
+            <div class="grid-2">
+              <div class="field"><label data-i18n="lbl_wiki_docs_dir">來源文件目錄 (docs_dir)</label><input type="text" id="p_wiki_docs_dir" value="docs" placeholder="docs" /></div>
+              <div class="field"><label data-i18n="lbl_wiki_exclude">排除 Glob（逗號分隔，選填）</label><input type="text" id="p_wiki_exclude" placeholder="EX: drafts/**,*.tmp.md" /></div>
+              <div class="field"><label data-i18n="lbl_wiki_py_ver">Python 版本 (python_version)</label><input type="text" id="p_wiki_py_ver" value="3.12" placeholder="3.12" /></div>
+              <div class="field" style="display:flex;align-items:flex-end;">
+                <button type="button" id="grpWikiCheckBtn" class="btn sm" style="width:100%;" data-i18n="btn_wiki_check_preview">檢查 Wiki 狀態並預覽同步頁面</button>
+              </div>
+              <label class="toggle"><input type="checkbox" id="p_wiki_sync_readme" checked /> <span data-i18n="lbl_wiki_sync_readme">同步 README.md 為 Wiki 首頁 (Home.md)</span></label>
+              <label class="toggle"><input type="checkbox" id="p_wiki_gen_sidebar" checked /> <span data-i18n="lbl_wiki_gen_sidebar">自動產生側邊欄導覽 (_Sidebar.md)</span></label>
+              <label class="toggle" style="grid-column:span 2;"><input type="checkbox" id="p_wiki_rewrite_img" checked /> <span data-i18n="lbl_wiki_rewrite_img">自動將相對路徑圖片轉為 raw.githubusercontent.com 連結</span></label>
+            </div>
+          </div>
+        </details>
+
         <details id="grp-dependabot" class="opt-panel opt-log hidden" open>
           <summary><span data-i18n="grp_dependabot">Dependabot 自動依賴更新 (.github/dependabot.yml)</span></summary>
           <div class="opt-body">
@@ -582,7 +603,7 @@
       <div class="card-body">
         <div class="tabs" id="fileTabs"></div>
         <div class="azu-ta-wrap">
-          <pre class="code" id="codePreview"># 請在左側勾選流程</pre>
+          <pre class="code azu-resizable-box" data-resize-h-key="init-code-pv" id="codePreview"># 請在左側勾選流程</pre>
           <div class="azu-code-corner-actions">
             <button type="button" class="azu-ta-toggle-btn" id="copyBtn" data-tooltip="複製目前 YAML" aria-label="複製目前 YAML"><span data-svg="copy"></span></button>
             <button type="button" class="azu-ta-toggle-btn" id="codeExpandBtn" aria-label="展開預覽區塊" aria-expanded="false"></button>

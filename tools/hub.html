@@ -19,6 +19,10 @@
       </div>
     </div>
     <div class="nav-group nav-actions" aria-label="Hub 固定功能按鈕">
+      <div class="hub-gh-wrap" id="hub-gh-wrap">
+        <button type="button" id="hub-gh-user-pill" class="azu-pill ok" style="display:none;align-items:center;gap:5px;padding:2px 8px 2px 4px;font-size:11.5px;cursor:pointer;" title="GitHub CLI 登入帳號（點擊切換或管理帳號）" aria-haspopup="menu" aria-expanded="false"></button>
+        <div class="hub-gh-menu" id="hub-gh-user-menu" role="menu"></div>
+      </div>
       <select id="hub-global-repo-sel" class="azu-btn" style="display:none;max-width:170px;padding:4px 8px;font-size:12px;" title="切換全域作用中專案（同步至支援的分頁）" aria-label="全域作用中專案"></select>
       <button type="button" id="cmd-palette-btn" class="azu-btn" title="快速搜尋工具與指令 (Ctrl+K 或 /)"><span>快速跳轉</span><span class="nav-kbd">Ctrl+K</span></button>
       <div class="nav-menu-wrap" id="nav-menu-wrap">
@@ -49,6 +53,14 @@
             <div class="nav-submenu-panel" role="menu">
               <button type="button" id="hub-open-project-btn" class="nav-menu-item"><span class="ico-svg" data-svg="folder"></span><span>開啟專案 Hub／預覽…</span></button>
               <button type="button" id="hub-open-repo-btn" class="nav-menu-item" style="display:none;"><span class="ico-svg" data-svg="github"></span><span>前往 GitHub</span><span id="hub-repo-name" class="nav-menu-sub"></span></button>
+              <div class="nav-menu-sep"></div>
+              <button type="button" id="hub-quick-explorer-btn" class="nav-menu-item"><span class="ico-svg" data-svg="folder"></span><span>在檔案總管開啟專案</span></button>
+              <button type="button" id="hub-quick-vscode-btn" class="nav-menu-item"><span class="ico-svg" data-svg="externalLink"></span><span>用 VS Code 開啟專案</span></button>
+              <div class="nav-menu-sep"></div>
+              <button type="button" id="hub-cross-search-btn" class="nav-menu-item"><span class="ico-svg" data-svg="doc"></span><span>跨專案關鍵字／TODO 搜尋…</span></button>
+              <button type="button" id="hub-env-editor-btn" class="nav-menu-item"><span class="ico-svg" data-svg="sparkle"></span><span>.env 環境檔對照編輯器…</span></button>
+              <button type="button" id="hub-ports-monitor-btn" class="nav-menu-item"><span class="ico-svg" data-svg="monitor"></span><span>背景工具與 Port 監控…</span></button>
+              <div class="nav-menu-sep"></div>
               <button type="button" id="hub-backups-btn" class="nav-menu-item danger"><span class="ico-svg" data-svg="trash"></span><span>管理／移除本機備份…</span></button>
             </div>
           </div>
@@ -56,7 +68,9 @@
             <button type="button" class="nav-menu-item nav-cat-btn" data-cat="azu" role="menuitem" aria-haspopup="menu" aria-expanded="false"><span class="ico-svg" data-svg="sparkle"></span><span>AzuWorkflows</span><span class="ico-svg nav-cat-arrow" data-svg="arrowLeft"></span></button>
             <div class="nav-submenu-panel" role="menu">
               <button type="button" id="hub-settings-btn" class="nav-menu-item"><span class="ico-svg" data-svg="sparkle"></span><span>設定…</span></button>
-              <button type="button" id="hub-drift-btn" class="nav-menu-item"><span class="ico-svg" data-svg="refresh"></span><span>多庫同步總覽…</span></button>
+              <button type="button" id="hub-rd-wiz-btn" class="nav-menu-item"><span class="ico-svg" data-svg="sparkle"></span><span>發版前總檢精靈</span></button>
+              <button type="button" id="hub-scenario-menu-btn" class="nav-menu-item"><span class="ico-svg" data-svg="book"></span><span>情境引導精靈…</span></button>
+            <button type="button" id="hub-drift-btn" class="nav-menu-item"><span class="ico-svg" data-svg="refresh"></span><span>多庫同步總覽…</span></button>
               <button type="button" id="hub-guide-btn" class="nav-menu-item"><span class="ico-svg" data-svg="book"></span><span>工具中心使用指南</span></button>
               <button type="button" id="hub-uikit-btn" class="nav-menu-item"><span class="ico-svg" data-svg="doc"></span><span>UI 元件預覽…</span></button>
               <button type="button" id="hub-check-update-btn" class="nav-menu-item"><span class="ico-svg" data-svg="refresh"></span><span>檢查版本更新</span></button>
@@ -98,7 +112,10 @@
       <div class="hub-tab-panel active" id="tab-panel-tools" role="tabpanel">
         <div class="azu-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
           <div id="tool-cat-bar" class="tool-cat-bar" role="tablist" aria-label="工具分類篩選" style="margin-bottom:0;flex:1 1 auto;"></div>
-          <input type="search" id="hub-tool-filter" class="azu-input" style="width:220px;max-width:100%;padding:5px 10px;font-size:12px;" placeholder="即時篩選工具名稱或關鍵字…" aria-label="即時篩選工具" />
+          <div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">
+            <button type="button" id="hub-scenario-btn" class="azu-btn small" title="依目前開發情境逐步引導並一鍵開啟對應工具"><span data-svg="sparkle"></span><span>情境引導</span></button>
+            <input type="search" id="hub-tool-filter" class="azu-input" style="width:220px;max-width:100%;padding:5px 10px;font-size:12px;" placeholder="即時篩選工具名稱或關鍵字…" aria-label="即時篩選工具" />
+          </div>
         </div>
         <div id="tools-grid" class="grid"><div style="grid-column:1/-1;padding:28px 16px;text-align:center;color:var(--muted);">正在載入工具清單與版本資訊<span class="loading-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></div></div>
       </div>
@@ -132,7 +149,7 @@
             <div id="hub-tr-summary" class="azu-stats is-compact" style="display:none;margin-bottom:4px;"></div>
             </div>
             <div id="hub-tr-status" style="font-size:12px;color:var(--muted);">點擊「執行視覺化測試」即可查看各模組耗時長條圖與分類通過率。</div>
-            <div id="hub-tr-split" class="hub-tr-split" style="display:none;">
+            <div id="hub-tr-split" class="hub-tr-split" data-resize-h-key="hub-tr-split" style="display:none;">
               <div id="hub-tr-bars" class="hub-tr-mod-list"></div>
               <div id="hub-tr-splitter" class="hub-tr-splitter" role="separator" aria-orientation="vertical" title="拖曳調整左右欄寬度（雙擊重設）" style="display:none;"></div>
               <div id="hub-tr-detail" class="hub-tr-detail" style="display:none;"></div>
@@ -161,7 +178,7 @@
             <button type="button" class="azu-btn" data-cf="err" style="padding:2px 8px;font-size:11px;color:var(--err);">ERROR <span id="cf-err-cnt">0</span></button>
             <button type="button" class="azu-btn" data-cf="warn" style="padding:2px 8px;font-size:11px;color:var(--warn);">WARN <span id="cf-warn-cnt">0</span></button>
           </div>
-          <pre id="console-pre" class="console-pre"></pre>
+          <pre id="console-pre" class="console-pre azu-resizable-box" data-resize-h-key="hub-console"></pre>
           <pre id="console-pre-filtered" class="console-pre" style="display:none;"></pre>
         </div>
       </div>
@@ -222,7 +239,7 @@
         </summary>
         <div class="azu-collapse-body">
           <div id="hub-ci-runs-list" style="font-size:12px;color:var(--muted);">點擊「查詢目前專案 CI」或上方任一專案的「查 CI」按鈕載入最新 5 筆 Workflow Run。</div>
-          <pre id="hub-ci-log-pre" class="console-pre" style="display:none;margin-top:8px;border:1px solid var(--border);border-radius:8px;height:200px;max-height:65vh;resize:vertical;"></pre>
+          <pre id="hub-ci-log-pre" class="console-pre azu-resizable-box" data-resize-h-key="hub-ci-log" style="display:none;margin-top:8px;border:1px solid var(--border);border-radius:8px;height:220px;max-height:65vh;resize:vertical;"></pre>
         </div>
       </details>
     </div>
@@ -266,7 +283,7 @@
         <div style="font-size:12px;font-weight:600;color:var(--text);">或切換為本機其他 Python 版本（專案記憶於 tools/.azu_python）</div>
         <div id="dep-modal-envs" style="display:flex;flex-direction:column;gap:6px;"></div>
       </div>
-      <pre id="dep-modal-log" class="console-pre" style="display:none;max-height:200px;margin:0;font-size:11.5px;"></pre>
+      <pre id="dep-modal-log" class="console-pre azu-resizable-box" data-resize-h-key="hub-dep-log" style="display:none;height:200px;margin:0;font-size:11.5px;"></pre>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
         <button id="dep-modal-cancel" class="azu-btn" type="button">暫不安裝</button>
         <button id="dep-modal-install" class="azu-btn primary" type="button">立即安裝並重新執行</button>
@@ -335,7 +352,7 @@
 </div>
 
   <div class="azu-modal-backdrop" id="tool-layout-modal">
-    <div class="azu-modal" role="dialog" aria-modal="true" aria-labelledby="tl-modal-title">
+    <div class="azu-modal" role="dialog" aria-modal="true" aria-labelledby="tl-modal-title" style="width:min(680px,95vw);height:min(620px,86vh);min-width:min(440px,94vw);min-height:320px;max-width:96vw;max-height:92vh;resize:both;overflow:hidden;display:flex;flex-direction:column;">
       <div class="azu-modal-head">
         <div>
           <h3 id="tl-modal-title">自訂工具順序與顯示</h3>
@@ -455,7 +472,7 @@
   </div>
 
 <div id="hub-drift-backdrop" class="azu-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="hub-drift-title">
-  <div class="azu-modal" style="width:min(860px,95vw);max-height:85vh;display:flex;flex-direction:column;">
+  <div class="azu-modal" style="width:min(1080px,95vw);height:min(680px,86vh);min-width:min(520px,94vw);min-height:340px;max-width:96vw;max-height:92vh;resize:both;overflow:hidden;display:flex;flex-direction:column;">
     <div class="azu-modal-head">
       <h3 id="hub-drift-title">多庫同步與漂移總覽</h3>
       <div style="display:flex;gap:8px;align-items:center;">
@@ -467,7 +484,7 @@
   </div>
 </div>
 <div id="hub-meta-backdrop" class="azu-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="hub-meta-title">
-  <div class="azu-modal" style="width:min(640px,95vw);max-height:86vh;display:flex;flex-direction:column;">
+  <div class="azu-modal" style="width:min(640px,95vw);height:min(560px,86vh);min-width:min(440px,94vw);min-height:320px;max-width:96vw;max-height:92vh;resize:both;overflow:hidden;display:flex;flex-direction:column;">
     <div class="azu-modal-head">
       <h3 id="hub-meta-title" style="margin:0;">編輯 Hub 標題與說明</h3>
       <button type="button" class="azu-btn" id="hub-meta-close-btn">關閉</button>
@@ -497,7 +514,7 @@
   </div>
 </div>
 <div id="hub-projects-backdrop" class="azu-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="hub-projects-title">
-  <div class="azu-modal" style="width:min(820px,95vw);max-height:85vh;display:flex;flex-direction:column;">
+  <div class="azu-modal" style="width:min(820px,95vw);height:min(640px,85vh);min-width:min(480px,94vw);min-height:340px;max-width:96vw;max-height:92vh;resize:both;overflow:hidden;display:flex;flex-direction:column;">
     <div class="azu-modal-head">
       <h3 id="hub-projects-title">開啟專案 Hub／網站預覽</h3>
       <div style="display:flex;gap:8px;align-items:center;">
@@ -509,9 +526,23 @@
     <div class="azu-modal-body" id="hub-projects-body" style="overflow:auto;flex:1 1 auto;min-height:220px;"></div>
   </div>
 </div>
+<div id="hub-scenario-backdrop" class="azu-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="hub-scenario-title">
+  <div class="azu-modal" style="width:min(860px,95vw);height:min(660px,86vh);min-width:min(500px,94vw);min-height:360px;max-width:96vw;max-height:92vh;resize:both;overflow:hidden;display:flex;flex-direction:column;">
+    <div class="azu-modal-head">
+      <h3 id="hub-scenario-title" style="margin:0;display:flex;align-items:center;gap:8px;"><span data-svg="sparkle"></span><span>情境引導與工具速查</span></h3>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+        <button type="button" class="azu-btn small primary" id="hub-scen-mode-guide">互動引導</button>
+        <button type="button" class="azu-btn small" id="hub-scen-mode-table">速查對照表</button>
+        <button type="button" class="azu-btn small" id="hub-scenario-close-btn">關閉</button>
+      </div>
+    </div>
+    <div class="azu-modal-body" id="hub-scenario-body" style="overflow:auto;flex:1 1 auto;min-height:260px;"></div>
+  </div>
+</div>
 <script src="/assets/hub/hub_core.js"></script>
 <script src="/assets/hub/hub_tasks.js"></script>
 <script src="/assets/hub/hub_modals.js"></script>
 <script src="/assets/hub/hub_projects.js"></script>
+<script src="/assets/hub/hub_ops.js"></script>
 </body>
 </html>

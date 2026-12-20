@@ -22,7 +22,11 @@ Generate, inspect, diff, and sync `.github/workflows/*.yml` for any local reposi
 - **Preserved Custom Blocks**: Wrap hand-edited YAML lines between `# azu:custom-start` and `# azu:custom-end` to preserve them automatically across template updates.
 - **Per-File Opt-Out & Pinning**: Add `# azu-workflows: ignore` to a workflow header to opt out of syncing, or use **Pin / Unpin** and **Keep Current as Baseline** (available both in the repo list and inside the Diff Modal) to lock customized workflows without false drift alerts.
 
-## 5. GitHub Secrets & Discord Webhook Setup
+## 5. GitHub Wiki Auto-Sync & 3-Step Setup Modal
+- Enable **GitHub Wiki Auto-Sync** in Step 2 to generate `.github/workflows/wiki-sync.yml` calling `reusable-wiki-sync.yml` (syncs `docs/` and `README.md` to `.wiki.git`, auto-generates `_Sidebar.md`, and rewrites relative image links to `raw.githubusercontent.com`).
+- Checking the option (or clicking **Wiki Check**) opens a 3-step progress modal to verify GitHub Wiki status, enable Wiki via `gh repo edit --enable-wiki`, check `.wiki.git` initialization, and run an offline local dry-run preview.
+
+## 6. GitHub Secrets & Discord Webhook Setup
 1. In Discord, open **Edit Channel -> Integrations -> Webhooks -> New Webhook** and copy the Webhook URL.
 2. In GitHub, open **Settings -> Secrets and variables -> Actions -> New repository secret**, add **`DISCORD_WEBHOOK`**, and paste the URL.
 3. Optional secrets: `PRERELEASE_DISCORD_WEBHOOK`, `ALERT_DISCORD_WEBHOOK`, `GH_SYNC_TOKEN`, and `MAIN_PAGE_DISPATCH_TOKEN`.

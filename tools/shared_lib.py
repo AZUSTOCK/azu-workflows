@@ -69,6 +69,7 @@ BASE_ASSET_FILES: tuple[str, ...] = (
     "backup_store.py",
     "base_ui.css",
     "shared_ui.js",
+    "shared_ui_modals.js",
     "diff_ui.js",
     "svgs.json",
     "i18n_packs.json",
@@ -172,7 +173,7 @@ SHARED_CATALOG: tuple[dict, ...] = (
     ),
     _mod(
         "web_ui_kit", "Shared Web UI Kit", "frontend_js",
-        ("base_ui.css", "shared_ui.js", "svgs.json", "i18n_packs.json"), "core",
+        ("base_ui.css", "shared_ui.js", "shared_ui_modals.js", "svgs.json", "i18n_packs.json"), "core",
         "Unified stylesheet, theme sync, toast, fetch, table sorting, dropdowns, shortcut save guard, and trilingual i18n engine.",
         "// Auto-injected by tool_runtime.inject_shared_ui(), or include shared_ui.js directly",
     ),
@@ -1264,15 +1265,8 @@ def list_backups(target_dir: Path | str, *, prefix: str = BACKUP_PREFIX) -> list
 
 
 def _resolve_backup_dir(target: Path, backup_id: str, *, prefix: str = BACKUP_PREFIX) -> Path:
-    bid = str(backup_id or "").strip()
-    if not bid or "/" in bid or "\\" in bid or not bid.startswith(prefix):
-        raise ValueError(f"Invalid backup ID: {backup_id}")
-    broot = (target / ".azu-backups").resolve()
-    bdir = (broot / bid).resolve()
-    bdir.relative_to(broot)
-    if not bdir.is_dir():
-        raise FileNotFoundError(f"Backup directory not found: {bid}")
-    return bdir
+    from tools import backup_store as _bs
+    return _bs.resolve_backup_dir(target, backup_id, prefix=prefix)
 
 
 def _read_backup_map(bdir: Path) -> dict[str, str]:

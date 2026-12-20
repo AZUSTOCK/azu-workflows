@@ -72,6 +72,7 @@ body{line-height:1.55;overflow:hidden;transition:background .16s ease,color .16s
 .panel-head{
   flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;
   padding:10px 14px;border-bottom:1px solid var(--border);background:var(--panel-2);
+  flex-wrap:wrap;
 }
 .panel-head h2{margin:0;font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:7px}
 .panel-head .n{
@@ -95,7 +96,7 @@ body{line-height:1.55;overflow:hidden;transition:background .16s ease,color .16s
   font-size:var(--fs-sm);color:var(--muted);font-variant-numeric:tabular-nums;
 }
 .info-strip strong{color:var(--text)}
-.zoom-controls{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.zoom-controls{display:flex;align-items:center;gap:5px; flex-wrap:wrap; }
 .zoom-controls button{padding:4px 9px;font-size:var(--fs-sm)}
 .zoom-controls input[type=number]{width:64px;flex:0 0 64px;padding:4px 6px;text-align:right}
 .viewer{
@@ -190,6 +191,7 @@ input[type=color]{width:36px;height:30px;border:1px solid var(--border);backgrou
   display:flex;align-items:center;justify-content:space-between;gap:8px;
   padding:8px 10px;border-radius:var(--radius-sm);border:1px solid var(--border);
   background:var(--panel-2);margin-bottom:10px;
+  flex-wrap:wrap;
 }
 .toggle{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:var(--text);cursor:pointer;user-select:none}
 .section-body.dimmed{opacity:.45;pointer-events:none}
@@ -207,7 +209,7 @@ input[type=color]{width:36px;height:30px;border:1px solid var(--border);backgrou
 .preset-size-btn small{font-size:10px;color:var(--muted)}
 .align-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
 .align-grid button{font-size:var(--fs-sm);padding:5px 4px}
-.buttons{display:flex;gap:6px;flex-wrap:wrap}
+.buttons{display:flex;gap:6px; flex-wrap:wrap; }
 .buttons button{font-size:var(--fs-sm);padding:5px 9px}
 .scale-row{display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:7px;align-items:end}
 .scale-row button{height:33px;font-size:var(--fs-sm)}

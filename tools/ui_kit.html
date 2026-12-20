@@ -163,7 +163,7 @@
     <section class="azu-card">
       <div class="kit-sec-title">
         <h2>側欄分割、拖曳分隔線與積木卡片</h2>
-        <span class="kit-code">.azu-split / .azu-splitter / .azu-block-*</span>
+        <span class="kit-code">.azu-split / .azu-splitter / .azu-hsplitter / .azu-resizable-box / .azu-block-*</span>
       </div>
       <div class="azu-row" style="margin-bottom:8px;">
         <button type="button" class="azu-btn small" id="kitToggleSide">收合側欄</button>
@@ -211,6 +211,12 @@
           </div>
         </div>
       </div>
+      <div style="margin-top:10px;display:flex;flex-direction:column;gap:6px;">
+        <div class="azu-resizable-box" data-resize-h-key="kit-demo-box" style="height:120px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg);font-size:12px;color:var(--muted);">
+          可拖曳右下角調整高度並自動記憶（<code>.azu-resizable-box[data-resize-h-key]</code>）
+        </div>
+        <div class="azu-hsplitter" data-hsplit-key="kit-demo-hsplit" data-hsplit-min="90" data-hsplit-max="280" title="拖曳調整高度（雙擊重設）"></div>
+      </div>
     </section>
 
     <section class="azu-card">
@@ -229,6 +235,8 @@
           </thead>
           <tbody>
             <tr><td><code>.azu-splitter</code></td><td><code>azu.components</code></td><td><span class="azu-badge clean">clean</span></td></tr>
+            <tr><td><code>.azu-hsplitter</code></td><td><code>azu.components</code></td><td><span class="azu-badge clean">clean</span></td></tr>
+            <tr><td><code>.azu-resizable-box</code></td><td><code>azu.components</code></td><td><span class="azu-badge clean">clean</span></td></tr>
             <tr><td><code>.azu-picker</code></td><td><code>azu.components</code></td><td><span class="azu-badge clean">clean</span></td></tr>
             <tr><td><code>.azu-block-card</code></td><td><code>azu.components</code></td><td><span class="azu-badge info">pending</span></td></tr>
           </tbody>
@@ -321,6 +329,8 @@
     if (window.azuBindTableSort) {
       const kitRows = [
         { name: '.azu-splitter', layer: 'azu.components', status: 'clean' },
+        { name: '.azu-hsplitter', layer: 'azu.components', status: 'clean' },
+        { name: '.azu-resizable-box', layer: 'azu.components', status: 'clean' },
         { name: '.azu-picker', layer: 'azu.components', status: 'clean' },
         { name: '.azu-block-card', layer: 'azu.components', status: 'pending' },
       ];

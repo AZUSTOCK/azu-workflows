@@ -24,6 +24,7 @@
 | `.github/workflows/reusable-python-ci.yml` | Python 構文チェック、テキスト／文字コード検査、Repo Guard、単体テストを実行。 |
 | `.github/workflows/reusable-node-ci.yml` | Node.js 依存関係インストール、ビルド／Lint 検査、テストスイートを実行。 |
 | `.github/workflows/reusable-link-check.yml` | Markdown・JSON・HTML 内の外部リンク切れを HTTP ステータス確認付きでスキャン。 |
+| `.github/workflows/reusable-wiki-sync.yml` | `docs/` と `README.md` を GitHub Wiki（`.wiki.git`）へ自動同期し、`_Sidebar.md` 生成と相対画像リンク変換を実行。 |
 
 ## クイックスタート（GitHub Actions）
 
@@ -43,7 +44,7 @@ permissions:
 
 jobs:
   log-release:
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.0.5
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.1.1
     with:
       logs_dir: "logs"
       tag_prefix: "v"
@@ -51,7 +52,7 @@ jobs:
   discord-notify:
     needs: [log-release]
     if: needs.log-release.outputs.created == 'true'
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.0.5
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.1.1
     with:
       tag: ${{ needs.log-release.outputs.tag }}
       author_mode: "actor" # actor | owner | custom | release
@@ -89,6 +90,7 @@ python tools/init_workflow.py
 | **EXIF インスペクター** | ハブ経由 | 画像フォルダの閲覧・フィルタ、メタデータ確認、作者／著作権タグの一括署名（第三者著作権は自動スキップ）、EXIF 安全削除、バックアップ復元に対応。 |
 | **テキスト＆文字コード検査** | ハブ / CLI | テキスト・Markdown・JSON の NUL バイト、UTF-16 混在、U+FFFD 文字化け、BOM、未閉鎖コードブロックを検出しバックアップ付きで自動修復。 |
 | **画像トリミング＆リサイズ** | ハブ経由 | ブラウザ完結の完全オフライン画像トリミング、縦横比固定、リサイズ、PNG/JPG/WebP 出力、JSON プリセット入出力に対応。 |
+| **メディアパイプライン（Media Pipeline）** | Hub から起動 | EXIF 検査・署名、WebP 一括変換、画像最適化をプリセットで連続実行できるメディア処理パイプライン。 |
 | **WebP 一括変換ツール** | ハブ経由 | マルチコアによる PNG/JPG/JPEG → WebP 一括変換。`_ori` 元画像保護、著作権 EXIF 引き継ぎ、上書き前バックアップに対応。 |
 | **リポジトリガード** | ハブ / CLI | 追跡中・ローカルファイルからバックアップ、`.env`/鍵、シークレットパターン、大容量ファイル、禁止ファイル名（`*_ori.*`、`*_raw.*`、`*.psd` など）をスキャン。 |
 | **共有ライブラリ** | ハブ / CLI | 共通 Python/JS モジュールの閲覧、単体／ZIP ダウンロード、動的ブリッジ（`azu_bridge.py`）、`path_map` ベンダリング、Diff 確認付き複数リポジトリ同期。 |
@@ -101,7 +103,7 @@ python tools/init_workflow.py
 | **Windows ランチャー＆PWA ブリッジ** | ハブ / CLI | Windows `csc.exe` で軽量ネイティブ `.exe` ランチャーをビルドし、PWA 起動用 `azu://` プロトコル登録とスクリプトブロック解除を実行。 |
 | **Release Bundle スタジオ** | ハブ / CLI | `.release_bundle.json` の収録内容とサイズをプレビューし、Full/Slim 切替、ZIP＋統合 `SHA256SUMS.txt` 生成、GitHub Draft Release 作成（`gh` CLI）を実行。 |
 
-> ハブには **ビジュアル単体テストランナー**（リアルタイム進捗ストリーミング、Master-Detail 分割、KPI フィルタ、個別再実行）、**フルワークベンチ展開**（テストランナー・CLI コンソール・GitHub Actions CI パネル共通、`Esc` で終了）、失敗した GitHub Actions 実行のワンクリック **失敗を再実行（Rerun Failed）**（`gh` CLI）、およびバックアップ管理の **ローカルバックアップ復元** と **30 日超のバックアップ削除（Prune Backups >30d）** も搭載されています。
+> ハブには **シナリオガイド＆ツール早見表**（`Ctrl+K` コマンドパレット、サイズ記憶・自動クランプ付きのリサイズ可能なパネル／モーダル、設定のエクスポート／インポート）、**ビジュアル単体テストランナー**（リアルタイム進捗ストリーミング、Master-Detail 分割、KPI フィルタ、個別再実行）、**フルワークベンチ展開**（テストランナー・CLI コンソール・GitHub Actions CI パネル共通、`Esc` で終了）、失敗した GitHub Actions 実行のワンクリック **失敗を再実行（Rerun Failed）**（`gh` CLI）、およびバックアップ管理の **ローカルバックアップ復元** と **30 日超のバックアップ削除（Prune Backups >30d）** も搭載されています。
 
 ショートカットや詳細な使い方は [Local Tools Guide (EN)](tools/GUIDE.md) | [本機工具指南 (繁體中文)](tools/GUIDE.zh-Hant.md) をご覧ください。
 
@@ -114,7 +116,7 @@ python -m tests.run_tests
 ## プライバシーとアクセス方針
 
 - **ローカル専用 Web ツール＆テレメトリゼロ**：すべてのローカルスタジオ／ハブサーバーは `127.0.0.1` のみにバインドし、クロスオリジン／クロスサイトの `POST` リクエスト（`Host` / `Origin` / `Sec-Fetch-Site` 検証）を拒否します。利用統計の収集・送信は一切行いません。
-- **ローカル状態とバックアップ**：環境固有パス（`tools/.managed_repos.json`）や書き込み前バックアップ（`.azu-backups/`、`tools/.backups/`）は `.gitignore` により除外され、Git で追跡されません。
+- **ローカル状態とバックアップ**：環境固有パス（`tools/.managed_repos.json`）や書き込み前バックアップ（`.azu-backups/`、`tools/.backups/`）は `.gitignore` により除外され、Git で追跡されません。Embed Studio のテスト用 Webhook URL はブラウザの `sessionStorage` のみに保持（タブを閉じると消去）され、設定エクスポートにも含まれません。
 - **最小権限 CI/CD とシークレット**：GitHub Actions ワークフローは既定で `contents: read`・`persist-credentials: false` とし、リリース／デプロイジョブのみ `contents: write`、`pages: write`、`id-token: write` を付与します。クロスリポジトリ通知用の `MAIN_PAGE_DISPATCH_TOKEN` には、対象リポジトリの `Contents: Read and write` のみを許可した Fine-grained PAT の使用を推奨します。
 - **任意機能 GitHub CLI（`gh`）サインイン**：ローカルハブのウィザードからサインインする場合は公式の `gh auth login --web` OAuth デバイスフローを呼び出し、認証情報は `gh` と OS の資格情報ストア（Windows 資格情報マネージャー / macOS キーチェーン）のみが管理します。AzuWorkflows が GitHub のパスワードや OAuth トークンを読み取り・保存・送信することはなく、操作を実行したときのみ GitHub へ問い合わせます（いつでも `gh auth logout` で取り消せます）。
 

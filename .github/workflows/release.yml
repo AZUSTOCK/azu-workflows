@@ -96,6 +96,7 @@ jobs:
     with:
       site_url: "https://github.com/AZUSTOCK/azu-workflows"
       author_mode: "owner"
+      silent_tags: "PATCH"
       tag: ${{ github.event_name == 'release' && github.event.release.tag_name || needs.log-release.outputs.tag }}
       send: true
       dispatch_repo: "AZUSTOCK/azustock.github.io"

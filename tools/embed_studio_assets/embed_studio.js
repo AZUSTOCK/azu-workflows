@@ -458,19 +458,22 @@ function bindEvents() {
     schedulePreview(); showToast(`已從 GitHub 載入 ${r.tag}`);
   });
   try {
-    const savedWh = localStorage.getItem("azu_embed_test_webhook");
+    ["azu_embed_test_webhook", "azu_embed_test_thread_id", "azu_embed_webhook_profiles"].forEach((k) => {
+      try { localStorage.removeItem(k); } catch (_) {}
+    });
+    const savedWh = sessionStorage.getItem("azu_embed_test_webhook");
     if (savedWh && $("testWebhookUrl")) $("testWebhookUrl").value = savedWh;
-    const savedTid = localStorage.getItem("azu_embed_test_thread_id");
+    const savedTid = sessionStorage.getItem("azu_embed_test_thread_id");
     if (savedTid && $("testThreadId")) $("testThreadId").value = savedTid;
   } catch (e) {}
   if ($("testWebhookUrl")) {
     $("testWebhookUrl").addEventListener("change", () => {
-      try { localStorage.setItem("azu_embed_test_webhook", $("testWebhookUrl").value.trim()); } catch (e) {}
+      try { sessionStorage.setItem("azu_embed_test_webhook", $("testWebhookUrl").value.trim()); } catch (e) {}
     });
   }
   if ($("testThreadId")) {
     $("testThreadId").addEventListener("change", () => {
-      try { localStorage.setItem("azu_embed_test_thread_id", $("testThreadId").value.trim()); } catch (e) {}
+      try { sessionStorage.setItem("azu_embed_test_thread_id", $("testThreadId").value.trim()); } catch (e) {}
     });
   }
   if ($("loadLocalLogBtn")) {
@@ -494,13 +497,13 @@ function bindEvents() {
   let lastTestSent = null;
   function _loadWebhookProfiles() {
     try {
-      const raw = localStorage.getItem(WH_PROFILES_KEY);
+      const raw = sessionStorage.getItem(WH_PROFILES_KEY);
       const arr = raw ? JSON.parse(raw) : [];
       return Array.isArray(arr) ? arr.filter(p => p && typeof p.name === "string" && typeof p.url === "string") : [];
     } catch { return []; }
   }
   function _saveWebhookProfiles(list) {
-    try { localStorage.setItem(WH_PROFILES_KEY, JSON.stringify(list)); } catch {}
+    try { sessionStorage.setItem(WH_PROFILES_KEY, JSON.stringify(list)); } catch {}
   }
   function _renderWebhookProfiles(selectedName = "") {
     const sel = $("webhookProfileSelect");
@@ -521,11 +524,11 @@ function bindEvents() {
       if (!found) return;
       if ($("testWebhookUrl")) {
         $("testWebhookUrl").value = found.url || "";
-        try { localStorage.setItem("azu_embed_test_webhook", found.url || ""); } catch {}
+        try { sessionStorage.setItem("azu_embed_test_webhook", found.url || ""); } catch {}
       }
       if ($("testThreadId")) {
         $("testThreadId").value = found.thread_id || "";
-        try { localStorage.setItem("azu_embed_test_thread_id", found.thread_id || ""); } catch {}
+        try { sessionStorage.setItem("azu_embed_test_thread_id", found.thread_id || ""); } catch {}
       }
       showToast(`已載入 Webhook 設定檔：${found.name}`);
     });

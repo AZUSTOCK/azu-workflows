@@ -2706,26 +2706,29 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         self.assertIn('azu-diff-sign is-add', out["splitHtml"])
 
     def test_shared_ui_persist_modal_size_and_gh_dialog_no_ref_error(self):
-        sui = (Path(__file__).resolve().parents[1] / "tools" / "shared_ui.js").read_text(encoding="utf-8")
+        tools_dir = Path(__file__).resolve().parents[1] / "tools"
+        sui = (tools_dir / "shared_ui.js").read_text(encoding="utf-8")
+        modals = (tools_dir / "shared_ui_modals.js").read_text(encoding="utf-8")
         self.assertIn("function azuPersistModalSize(", sui)
         self.assertIn("global.azuPersistModalSize = azuPersistModalSize;", sui)
         # Ensure _ensureGhSetupDialog uses azuPersistModalSize and never references undeclared cfg/closed/resizeObs
-        gh_start = sui.index("function _ensureGhSetupDialog()")
-        gh_end = sui.index("function azuOpenGhSetupModal(")
-        gh_body = sui[gh_start:gh_end]
+        gh_start = modals.index("function _ensureGhSetupDialog()")
+        gh_end = modals.index("function azuOpenGhSetupModal(")
+        gh_body = modals[gh_start:gh_end]
         self.assertIn("azuPersistModalSize(modalEl, 'azu_modal_size_gh_setup'", gh_body)
         self.assertNotIn("cfg.splitKey", gh_body)
         # Ensure azuOpenStepperModal wires azuPersistModalSize and disconnects on close
-        st_start = sui.index("function azuOpenStepperModal(")
-        st_end = sui.index("global.azuOpenStepperModal = azuOpenStepperModal;")
-        st_body = sui[st_start:st_end]
+        st_start = modals.index("function azuOpenStepperModal(")
+        st_end = modals.index("global.azuOpenStepperModal = azuOpenStepperModal;")
+        st_body = modals[st_start:st_end]
         self.assertIn("azuPersistModalSize(", st_body)
         self.assertIn("stopResizePersist()", st_body)
 
     def test_diff_ui_toolbar_target_merges_controls_for_wizards_only(self):
-        du = (Path(__file__).resolve().parents[1] / "tools" / "diff_ui.js").read_text(encoding="utf-8")
-        ws = (Path(__file__).resolve().parents[1] / "scripts" / "version_log_studio" / "assets" / "studio_workspace.js").read_text(encoding="utf-8")
-        gw = (Path(__file__).resolve().parents[1] / "tools" / "git_workbench.html").read_text(encoding="utf-8")
+        root = Path(__file__).resolve().parents[1]
+        du = (root / "tools" / "diff_ui.js").read_text(encoding="utf-8")
+        ws = (root / "scripts" / "version_log_studio" / "assets" / "studio_workspace.js").read_text(encoding="utf-8")
+        gw = (root / "tools" / "git_workbench_assets" / "gw_github.js").read_text(encoding="utf-8")
         self.assertIn("opts.toolbarTarget", du)
         self.assertIn("azu-diff-inline-acts", du)
         self.assertIn("azu-diff-merged-body", du)
@@ -3280,7 +3283,11 @@ class TestWorkflowFullEnhancements(unittest.TestCase):
             wf = root / ".github" / "workflows"
             wf.mkdir(parents=True)
             (wf / "release.yml").write_text(
-                "env:\n  A: ${{ secrets.DISCORD_WEBHOOK }}\n  B: ${{ secrets.GITHUB_TOKEN }}\n",
+                "on:\n  release:\n    types: [published]\n# optional: ${{ secrets.COMMENTED_SECRET }}\nenv:\n  A: ${{ secrets.DISCORD_WEBHOOK }} # ${{ secrets.INLINE_COMMENT_SECRET }}\n  B: ${{ secrets.GITHUB_TOKEN }}\n",
+                encoding="utf-8",
+            )
+            (wf / "reusable-pages.yml").write_text(
+                "on:\n  workflow_call:\n    secrets:\n      GH_SYNC_TOKEN:\n        required: false\njobs:\n  b:\n    env:\n      T: ${{ secrets.GH_SYNC_TOKEN }}\n      A: ${{ secrets.ALERT_DISCORD_WEBHOOK }}\n",
                 encoding="utf-8",
             )
             with mock.patch("tools.init_workflow.tool_runtime.find_gh_bin", return_value=None):
@@ -3289,6 +3296,35 @@ class TestWorkflowFullEnhancements(unittest.TestCase):
             self.assertFalse(res["gh_available"])
             self.assertFalse(res["gh_authenticated"])
             self.assertEqual(res["required_secrets"], ["DISCORD_WEBHOOK"])
+
+    def test_set_repo_gh_secret_validates_and_passes_via_stdin_only(self):
+        import tempfile
+        from unittest import mock
+        from tools import init_workflow
+        with tempfile.TemporaryDirectory() as td:
+            bad_name = init_workflow.set_repo_gh_secret(td, "GITHUB_BAD", "val")
+            self.assertFalse(bad_name["ok"])
+            bad_chars = init_workflow.set_repo_gh_secret(td, "bad-name", "val")
+            self.assertFalse(bad_chars["ok"])
+            empty_val = init_workflow.set_repo_gh_secret(td, "DISCORD_WEBHOOK", "   ")
+            self.assertFalse(empty_val["ok"])
+
+            captured = {}
+            class _Proc:
+                returncode = 0
+                stdout = ""
+                stderr = ""
+            def _fake_run(cmd, **kw):
+                captured["cmd"] = list(cmd)
+                captured["input"] = kw.get("input")
+                return _Proc()
+
+            with mock.patch("tools.init_workflow.tool_runtime.get_gh_status", return_value={"gh_bin": "gh", "authenticated": True}),                  mock.patch("tools.init_workflow.subprocess.run", side_effect=_fake_run):
+                ok_res = init_workflow.set_repo_gh_secret(td, "DISCORD_WEBHOOK", "https://discord.example/secret-token")
+            self.assertTrue(ok_res["ok"])
+            self.assertEqual(captured["cmd"], ["gh", "secret", "set", "DISCORD_WEBHOOK"])
+            self.assertNotIn("secret-token", " ".join(captured["cmd"]))
+            self.assertEqual(captured["input"], "https://discord.example/secret-token")
 
     def test_notify_dispatch_multi_repo_parse_and_summary(self):
         import os, tempfile
@@ -3462,6 +3498,382 @@ class TestWorkflowFullEnhancements(unittest.TestCase):
                 self.assertEqual(del_res["count"], 1)
                 self.assertEqual(del_res["remaining"], [])
 
+
+
+class TestGhMultiAccountSwitching(unittest.TestCase):
+    def test_parse_gh_auth_accounts_multi_and_legacy(self):
+        from tools import tool_runtime
+
+        multi_out = """
+github.com
+  ✓ Logged in to github.com account work-bot (keyring)
+  - Active account: false
+  - Git operations protocol: https
+
+  ✓ Logged in to github.com account Kazekawa-azusa (keyring)
+  - Active account: true
+  - Git operations protocol: https
+"""
+        active, accs = tool_runtime.parse_gh_auth_accounts(multi_out)
+        self.assertEqual(active, "Kazekawa-azusa")
+        self.assertEqual(
+            accs,
+            [
+                {"user": "work-bot", "active": False},
+                {"user": "Kazekawa-azusa", "active": True},
+            ],
+        )
+
+        legacy_out = "github.com\n  ✓ Logged in to github.com as solo-dev (oauth_token)\n"
+        active2, accs2 = tool_runtime.parse_gh_auth_accounts(legacy_out)
+        self.assertEqual(active2, "solo-dev")
+        self.assertEqual(accs2, [{"user": "solo-dev", "active": True}])
+
+    def test_switch_gh_account_validation_and_success(self):
+        from tools import tool_runtime
+
+        with mock.patch.object(tool_runtime, "find_gh_bin", return_value="/usr/bin/gh"):
+            bad = tool_runtime.switch_gh_account("", "bad user;rm -rf")
+            self.assertFalse(bad["ok"])
+            self.assertIn("Invalid GitHub username", bad["error"])
+
+            fake_proc = mock.Mock(returncode=0, stdout="Switched active account for github.com to work-bot", stderr="")
+            fake_status = {
+                "ok": True,
+                "gh_available": True,
+                "authenticated": True,
+                "active_user": "work-bot",
+                "gh_user": "work-bot",
+                "accounts": [
+                    {"user": "work-bot", "active": True},
+                    {"user": "Kazekawa-azusa", "active": False},
+                ],
+            }
+            with mock.patch("subprocess.run", return_value=fake_proc) as m_run, \
+                 mock.patch.object(tool_runtime, "get_gh_status", return_value=fake_status), \
+                 mock.patch.object(tool_runtime, "get_repo_git_author", return_value={"name": "Work Dev", "email": "dev@work.test"}):
+                with tempfile.TemporaryDirectory() as td:
+                    res = tool_runtime.switch_gh_account(td, "work-bot")
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["active_user"], "work-bot")
+            self.assertEqual(len(res["accounts"]), 2)
+            self.assertEqual(res["git_author"], {"name": "Work Dev", "email": "dev@work.test"})
+            self.assertEqual(m_run.call_args[0][0], ["/usr/bin/gh", "auth", "switch", "--user", "work-bot"])
+
+    def test_hub_gh_user_cache_includes_accounts_and_invalidation(self):
+        from tools import hub_server, tool_runtime
+
+        hub_server.invalidate_gh_auth_user_cache()
+        s1 = {
+            "ok": True,
+            "gh_available": True,
+            "authenticated": True,
+            "active_user": "acct-a",
+            "accounts": [{"user": "acct-a", "active": True}, {"user": "acct-b", "active": False}],
+        }
+        s2 = {
+            "ok": True,
+            "gh_available": True,
+            "authenticated": True,
+            "active_user": "acct-b",
+            "accounts": [{"user": "acct-a", "active": False}, {"user": "acct-b", "active": True}],
+        }
+        with mock.patch.object(hub_server.tool_runtime, "get_gh_status", side_effect=[s1, s2]) as m_st:
+            r1 = hub_server.get_gh_auth_user_cached(ttl=60.0)
+            self.assertEqual(r1["user"], "acct-a")
+            self.assertEqual(len(r1["accounts"]), 2)
+            # Cached hit should not re-query
+            r1_cached = hub_server.get_gh_auth_user_cached(ttl=60.0)
+            self.assertEqual(r1_cached["user"], "acct-a")
+            self.assertEqual(m_st.call_count, 1)
+            # Force refresh bypasses cache
+            r2 = hub_server.get_gh_auth_user_cached(ttl=60.0, force=True)
+            self.assertEqual(r2["user"], "acct-b")
+            self.assertEqual(m_st.call_count, 2)
+        hub_server.invalidate_gh_auth_user_cache()
+
+
+class TestGitWorkbenchAdvancedUx(unittest.TestCase):
+    def test_git_ls_files_and_local_config_env_hint(self):
+        from tools import git_workbench_ext
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Local Tester"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "tester@example.test"], cwd=repo, check=True, capture_output=True)
+            (repo / "README.md").write_text("# Demo\n", encoding="utf-8")
+            (repo / "app.py").write_text("print(1)\n", encoding="utf-8")
+            subprocess.run(["git", "add", "README.md", "app.py"], cwd=repo, check=True, capture_output=True)
+
+            ls_res = git_workbench_ext.git_ls_files(repo, limit=10)
+            self.assertTrue(ls_res["ok"])
+            self.assertEqual(ls_res["files"], ["README.md", "app.py"])
+            self.assertEqual(ls_res["total"], 2)
+            self.assertFalse(ls_res["truncated"])
+
+            cfg_res = git_workbench_ext.git_local_config_get(repo)
+            self.assertTrue(cfg_res["ok"])
+            self.assertEqual(cfg_res["local"]["user.name"], "Local Tester")
+            self.assertIn("global_author", cfg_res)
+            self.assertIn("credential_helper", cfg_res)
+
+
+class TestGitWorkbenchGhExt(unittest.TestCase):
+    def test_parse_gh_token_scopes_active_account(self):
+        from tools import git_workbench_gh_ext
+
+        sample = """
+github.com
+  ✓ Logged in to github.com account old-user (keyring)
+  - Active account: false
+  - Token scopes: 'gist', 'read:org'
+
+  ✓ Logged in to github.com account active-user (keyring)
+  - Active account: true
+  - Token scopes: 'gist', 'read:org', 'repo', 'workflow'
+"""
+        scopes = git_workbench_gh_ext.parse_gh_token_scopes(sample)
+        self.assertEqual(scopes, ["gist", "read:org", "repo", "workflow"])
+
+    def test_gh_ext_input_validations(self):
+        from tools import git_workbench_gh_ext
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
+            bad_var = git_workbench_gh_ext.gh_variable_set(repo, "123-BAD", "val")
+            self.assertFalse(bad_var["ok"])
+            self.assertIn("Invalid variable name", bad_var["error"])
+
+            bad_issue = git_workbench_gh_ext.gh_issue_toggle(repo, "not-a-num")
+            self.assertFalse(bad_issue["ok"])
+            self.assertIn("Invalid issue number", bad_issue["error"])
+
+            bad_topic = git_workbench_gh_ext.gh_repo_meta_update(repo, add_topic="Bad Topic!!")
+            self.assertFalse(bad_topic["ok"])
+            self.assertIn("Invalid topic name", bad_topic["error"])
+
+
+class TestGitWorkbenchDeepOps(unittest.TestCase):
+    def test_conflict_blocks_parse_and_apply(self):
+        from tools import git_workbench_deep
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
+            f = repo / "demo.txt"
+            f.write_text(
+                "top\n"
+                "<<<<<<< HEAD\nours-1\n=======\ntheirs-1\n>>>>>>> feat\n"
+                "mid\n"
+                "<<<<<<< HEAD\nours-2\n=======\ntheirs-2\n>>>>>>> feat\n"
+                "bot\n",
+                encoding="utf-8",
+            )
+            info = git_workbench_deep.git_conflict_blocks_get(repo, "demo.txt")
+            self.assertTrue(info["ok"])
+            self.assertEqual(info["conflict_count"], 2)
+
+            res = git_workbench_deep.git_conflict_blocks_apply(repo, "demo.txt", ["theirs", "both_ours_first"], stage=True)
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["resolved_blocks"], 2)
+            self.assertEqual(f.read_text(encoding="utf-8"), "top\ntheirs-1\nmid\nours-2\ntheirs-2\nbot\n")
+
+    def test_interactive_rebase_squash_and_reword(self):
+        from tools import git_workbench_deep
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Tester"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@example.test"], cwd=repo, check=True, capture_output=True)
+            for idx, msg in enumerate(("base", "wip 1", "wip 2"), 1):
+                (repo / f"f{idx}.txt").write_text(f"{msg}\n", encoding="utf-8")
+                subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+                subprocess.run(["git", "commit", "-m", msg], cwd=repo, check=True, capture_output=True)
+
+            listed = git_workbench_deep.git_unpushed_commits_list(repo, limit=2)
+            self.assertTrue(listed["ok"])
+            self.assertEqual(len(listed["commits"]), 2)
+            base_sha = listed["base_sha"]
+            c1, c2 = listed["commits"]
+
+            rb = git_workbench_deep.git_interactive_rebase_plan(
+                repo,
+                base_sha,
+                [
+                    {"sha": c1["sha"], "action": "reword", "message": "feat: combined"},
+                    {"sha": c2["sha"], "action": "drop"},
+                ],
+            )
+            self.assertTrue(rb["ok"], rb)
+            log_out = subprocess.run(["git", "log", "--pretty=format:%s"], cwd=repo, check=True, capture_output=True, text=True).stdout
+            self.assertEqual(log_out.splitlines(), ["feat: combined", "base"])
+
+    def test_managed_pre_commit_hooks_lifecycle_and_custom_guard(self):
+        from tools import git_workbench_deep
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
+            st0 = git_workbench_deep.git_hooks_status(repo)
+            self.assertTrue(st0["ok"])
+            self.assertFalse(st0["exists"])
+
+            en = git_workbench_deep.git_hooks_set(repo, enabled=True, checks=["repo_guard", "text_inspector"])
+            self.assertTrue(en["ok"])
+            self.assertTrue(en["managed"])
+            self.assertEqual(en["checks"], ["repo_guard", "text_inspector"])
+
+            dis = git_workbench_deep.git_hooks_set(repo, enabled=False)
+            self.assertTrue(dis["ok"])
+            self.assertFalse(dis["exists"])
+
+            # Custom hook must not be overwritten without force=True
+            hook_p = repo / ".git" / "hooks" / "pre-commit"
+            hook_p.write_text("#!/bin/sh\necho custom\n", encoding="utf-8")
+            blocked = git_workbench_deep.git_hooks_set(repo, enabled=True, checks=["repo_guard"], force=False)
+            self.assertFalse(blocked["ok"])
+            self.assertIn("custom pre-commit hook", blocked["error"])
+
+
+    def test_hub_workspace_ops_env_inspect_and_save(self):
+        from tools import hub_workspace_ops
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
+            (repo / ".gitignore").write_text(".env\n", encoding="utf-8")
+            (repo / ".env.example").write_text("API_KEY=sample\nDEBUG=true\n", encoding="utf-8")
+            (repo / ".env").write_text("API_KEY=secret123\nEXTRA_VAR=ok\n", encoding="utf-8")
+
+            insp = hub_workspace_ops.env_inspect(repo)
+            self.assertTrue(insp["ok"])
+            self.assertTrue(insp["git_ignored"])
+            by_key = {x["key"]: x["status"] for x in insp["items"]}
+            self.assertEqual(by_key["API_KEY"], "ok")
+            self.assertEqual(by_key["DEBUG"], "missing")
+            self.assertEqual(by_key["EXTRA_VAR"], "extra")
+
+            saved = hub_workspace_ops.env_save(
+                repo,
+                [{"key": "API_KEY", "value": "newval"}, {"key": "DEBUG", "value": "false"}],
+            )
+            self.assertTrue(saved["ok"])
+            self.assertEqual(saved["saved_count"], 2)
+            self.assertIn("DEBUG=false", (repo / ".env").read_text(encoding="utf-8"))
+
+            bad = hub_workspace_ops.env_save(repo, [{"key": "BAD KEY!", "value": "1"}])
+            self.assertFalse(bad["ok"])
+
+    def test_hub_workspace_ops_cross_repo_search_and_ports(self):
+        import threading
+        from tools import hub_workspace_ops
+
+        with tempfile.TemporaryDirectory() as td:
+            r1 = Path(td) / "alpha"
+            r2 = Path(td) / "beta"
+            r1.mkdir()
+            r2.mkdir()
+            (r1 / "main.py").write_text("# TODO: refactor parser\nprint('hi')\n", encoding="utf-8")
+            (r2 / "app.js").write_text("// FIXME: check timeout\n", encoding="utf-8")
+
+            res = hub_workspace_ops.cross_repo_search(
+                [{"name": "alpha", "path": str(r1)}, {"name": "beta", "path": str(r2)}],
+                "TODO|FIXME",
+                is_regex=True,
+            )
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["scanned_repos"], 2)
+            self.assertEqual(res["count"], 2)
+            repos_hit = {m["repo"] for m in res["matches"]}
+            self.assertEqual(repos_hit, {"alpha", "beta"})
+
+            ports = hub_workspace_ops.list_runtime_ports({}, threading.Lock())
+            self.assertTrue(ports["ok"])
+            self.assertIsInstance(ports["items"], list)
+
+
+    def test_interactive_rebase_squash_before_reword_preserves_message(self):
+        from tools import git_workbench_deep
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Tester"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@example.test"], cwd=repo, check=True, capture_output=True)
+            for idx, msg in enumerate(("base", "feat a", "squash me", "rename me"), 1):
+                (repo / f"s{idx}.txt").write_text(f"{msg}\n", encoding="utf-8")
+                subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+                subprocess.run(["git", "commit", "-m", msg], cwd=repo, check=True, capture_output=True)
+
+            listed = git_workbench_deep.git_unpushed_commits_list(repo, limit=3)
+            self.assertTrue(listed["ok"])
+            c1, c2, c3 = listed["commits"]
+            rb = git_workbench_deep.git_interactive_rebase_plan(
+                repo,
+                listed["base_sha"],
+                [
+                    {"sha": c1["sha"], "action": "pick", "message": ""},
+                    {"sha": c2["sha"], "action": "squash", "message": ""},
+                    {"sha": c3["sha"], "action": "reword", "message": "chore: final renamed"},
+                ],
+            )
+            self.assertTrue(rb["ok"], rb)
+            subjects = subprocess.run(
+                ["git", "log", "--pretty=format:%s"], cwd=repo, check=True, capture_output=True, text=True
+            ).stdout.splitlines()
+            self.assertEqual(subjects[0], "chore: final renamed")
+            self.assertEqual(subjects[-1], "base")
+            self.assertEqual(len(subjects), 3)
+
+
+    def test_git_workbench_insights_history_signing_large_objects_and_stats(self):
+        from tools import git_workbench_insights as gwi
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Tester"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@example.test"], cwd=repo, check=True, capture_output=True)
+
+            f = repo / "demo.txt"
+            f.write_text("v1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "feat: v1"], cwd=repo, check=True, capture_output=True)
+
+            f.write_text("v2 " + ("x" * 2048) + "\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "feat: v2"], cwd=repo, check=True, capture_output=True)
+
+            hist = gwi.git_file_history(repo, "demo.txt", limit=10)
+            self.assertTrue(hist["ok"])
+            self.assertEqual(len(hist["commits"]), 2)
+            v1_sha = hist["commits"][1]["sha"]
+
+            restored = gwi.git_restore_file_version(repo, "demo.txt", v1_sha)
+            self.assertTrue(restored["ok"])
+            self.assertEqual(f.read_text(encoding="utf-8"), "v1\n")
+
+            s_set = gwi.git_signing_set(repo, enabled=True, fmt="ssh", signing_key="/tmp/fake_key.pub")
+            self.assertTrue(s_set["ok"])
+            self.assertTrue(s_set["enabled"])
+            self.assertEqual(s_set["format"], "ssh")
+
+            large = gwi.git_large_objects_scan(repo, top_n=5)
+            self.assertTrue(large["ok"])
+            self.assertGreaterEqual(large["total_blobs"], 2)
+            self.assertGreaterEqual(large["items"][0]["size"], 2048)
+
+            ins = gwi.git_repo_insights(repo, days=90)
+            self.assertTrue(ins["ok"])
+            self.assertEqual(ins["total_commits"], 2)
+            self.assertEqual(ins["authors"][0]["name"], "Tester")
+            self.assertEqual(ins["hotspots"][0]["path"], "demo.txt")
+
+            fsck = gwi.git_repo_maintain(repo, "fsck")
+            self.assertTrue(fsck["ok"])
 
 if __name__ == "__main__":
     unittest.main()

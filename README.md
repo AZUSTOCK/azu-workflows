@@ -24,6 +24,7 @@ Reusable GitHub Actions workflows, a universal log-driven release & version engi
 | `.github/workflows/reusable-python-ci.yml` | Runs Python syntax compile check, text/encoding gate, repo guard, and unit tests. |
 | `.github/workflows/reusable-node-ci.yml` | Runs Node.js dependency install, build/lint checks, and test suites. |
 | `.github/workflows/reusable-link-check.yml` | Scans Markdown, JSON, and HTML files for broken external links with HTTP status verification. |
+| `.github/workflows/reusable-wiki-sync.yml` | Syncs `docs/` and `README.md` to GitHub Wiki (`.wiki.git`) with auto-generated `_Sidebar.md` and `raw.githubusercontent.com` image rewriting. |
 
 ## Quick Start (GitHub Actions)
 
@@ -43,7 +44,7 @@ permissions:
 
 jobs:
   log-release:
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.0.5
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.1.1
     with:
       logs_dir: "logs"
       tag_prefix: "v"
@@ -51,7 +52,7 @@ jobs:
   discord-notify:
     needs: [log-release]
     if: needs.log-release.outputs.created == 'true'
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.0.5
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.1.1
     with:
       tag: ${{ needs.log-release.outputs.tag }}
       author_mode: "actor" # actor | owner | custom | release
@@ -89,6 +90,7 @@ To launch a Project Hub locked to a single external repository, run `python -m t
 | **EXIF Inspector** | Via Hub | Browse local image folders, filter by path/filename, inspect metadata, batch-sign author/copyright tags (auto-skipping third-party copyrights), strip EXIF cleanly, and restore metadata backups. |
 | **Text & Encoding Inspector** | Via Hub / CLI | Scan text, Markdown, and JSON for NUL bytes, mixed UTF-16, U+FFFD mojibake, BOM, and unclosed fences with backup-protected auto-fix. |
 | **Image Crop & Resize Tool** | Via Hub | Pure offline in-browser image cropping, aspect-ratio locking, resizing, and PNG/JPG/WebP export with JSON preset import/export. |
+| **Media Pipeline** | Launch from Hub | Run chained EXIF inspection/signing, WebP conversion, and image optimization pipelines across local folders with reusable presets. |
 | **WebP Batch Converter** | Via Hub | Multi-core batch PNG/JPG/JPEG to WebP converter with `_ori` original protection, copyright EXIF support, and pre-overwrite backups. |
 | **Repository Guard** | Via Hub / CLI | Scan tracked or local files for backups, `.env`/keys, secret patterns, large files, and customizable multi-pattern forbidden filenames (e.g. `*_ori.*`, `*_raw.*`, `*.psd`). |
 | **Shared Library** | Via Hub / CLI | Browse shared Python/JS utility modules with single-file/ZIP download, dynamic bridge (`azu_bridge.py`), `path_map` vendoring, and diff-gated multi-repo sync. |
@@ -101,7 +103,7 @@ To launch a Project Hub locked to a single external repository, run `python -m t
 | **Windows Launcher & PWA Bridge** | Via Hub / CLI | Compile lightweight native `.exe` launchers via Windows `csc.exe`, register the allowlisted `azu://` protocol for PWA launching, and unblock scripts. |
 | **Release Bundle Studio** | Via Hub / CLI | Preview `.release_bundle.json` inclusion & folder sizes, switch Full/Slim presets, build ZIP + merged `SHA256SUMS.txt`, and create GitHub Draft Releases (`gh` CLI). |
 
-> Hub also includes a **Visual Unit Test Runner** (live progress streaming, Master-Detail split, KPI filters, single-test/module re-runs), shared **Full-Workbench Expand** (Test Runner, CLI Console & GitHub Actions CI panel, `Esc` to exit), one-click **Rerun Failed** on failed GitHub Actions runs (`gh` CLI), and **Local Backup Restore** + **Prune Backups >30d** in the Backup Manager.
+> Hub also includes an interactive **Guided Scenario Wizard & Quick Reference** (`Ctrl+K` Command Palette, persistent drag-resizable panes/modals with viewport reclamping, and Preferences Export/Import), a **Visual Unit Test Runner** (live progress streaming, Master-Detail split, KPI filters, single-test/module re-runs), shared **Full-Workbench Expand** (Test Runner, CLI Console & GitHub Actions CI panel, `Esc` to exit), one-click **Rerun Failed** on failed GitHub Actions runs (`gh` CLI), and **Local Backup Restore** + **Prune Backups >30d** in the Backup Manager.
 
 See [Local Tools Guide (EN)](tools/GUIDE.md) | [本機工具指南 (繁體中文)](tools/GUIDE.zh-Hant.md) for shortcuts and detailed usage.
 
@@ -114,7 +116,7 @@ python -m tests.run_tests
 ## Privacy & Access Policy
 
 - **Local-Only Web Tools & Zero Telemetry**: All local studio and hub servers bind strictly to `127.0.0.1`, reject cross-origin or cross-site `POST` requests (`Host` / `Origin` / `Sec-Fetch-Site` checks), and never collect or upload usage telemetry.
-- **Local State & Backups**: Machine-specific paths (`tools/.managed_repos.json`) and pre-write safety backups (`.azu-backups/`, `tools/.backups/`) are excluded via `.gitignore` and never tracked in Git.
+- **Local State & Backups**: Machine-specific paths (`tools/.managed_repos.json`) and pre-write safety backups (`.azu-backups/`, `tools/.backups/`) are excluded via `.gitignore` and never tracked in Git. Local Embed Studio test Webhook URLs are kept strictly in browser `sessionStorage` (cleared when the tab closes) and excluded from portable preference exports.
 - **Least-Privilege CI/CD & Secrets**: GitHub Actions workflows default to `contents: read` with `persist-credentials: false`, elevating to `contents: write`, `pages: write`, or `id-token: write` only on release/deploy jobs. Optional cross-repo `MAIN_PAGE_DISPATCH_TOKEN` should be a Fine-grained PAT scoped strictly to the target repository's `Contents: Read and write` permission.
 - **Optional GitHub CLI (`gh`) Sign-In**: Signing in through the local Hub wizard invokes the official `gh auth login --web` OAuth device flow; credentials are managed exclusively by `gh` and your OS credential store (Windows Credential Manager / macOS Keychain). AzuWorkflows never reads, stores, or transmits GitHub passwords or OAuth tokens, only queries GitHub when you trigger an action, and can be revoked anytime via `gh auth logout`.
 

@@ -1,0 +1,19 @@
+name: Wiki Sync
+
+on:
+  push:
+    branches:
+      - "main"
+    paths:
+      - "docs/**/*.md"
+      - "README.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  wiki-sync:
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-wiki-sync.yml@main
+    with:
+      docs_dir: "docs"

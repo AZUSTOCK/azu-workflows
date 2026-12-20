@@ -15,7 +15,7 @@
             <span data-svg="github"></span><span>Workflow Action 與依賴版本稽核器</span>
           </h1>
         </div>
-        <div class="azu-row" style="gap:6px;"><button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="dep-auditor"><span data-svg="book"></span><span>使用說明書</span></button><button type="button" id="copyMdBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 Markdown</span></button><button type="button" id="dlJsonBtn" class="azu-btn small"><span data-svg="download"></span><span>下載 JSON</span></button><button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span>重新掃描</span></button></div>
+        <div class="azu-row" style="gap:6px;"><button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="dep-auditor"><span data-svg="book"></span><span>使用說明書</span></button><button type="button" id="copyMdBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 Markdown</span></button><button type="button" id="dlJsonBtn" class="azu-btn small"><span data-svg="download"></span><span>下載 JSON</span></button><button type="button" id="openDepWizBtn" class="azu-btn small"><span data-svg="sparkle"></span><span>升級預覽精靈</span></button><button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span>重新掃描</span></button></div>
       </div>
       <div class="azu-row" style="margin-top:10px;gap:8px;flex-wrap:wrap;">
         <select id="repoSel" class="azu-select" style="max-width:260px;"></select>
@@ -160,6 +160,138 @@
     window.azuBindDomTableSort($('wfTable'));
     window.azuBindDomTableSort($('pkgTable'));
   }
+  function openDepUpgradeWizard() {
+    if (typeof window.azuOpenStepperModal !== 'function') {
+      toast('流程彈窗元件尚未載入，請重新整理頁面。', true);
+      return;
+    }
+    const target_dir = ($('targetDir').value || '').trim();
+    let upgradable = [];
+    window.azuOpenStepperModal({
+      title: 'Workflow 升級預覽精靈',
+      subtitle: '掃描過期 Actions、預覽 YAML 變更差異後再批次原子升級',
+      steps: [
+        {
+          id: '1', num: '1', title: '掃描可升級項目',
+          badge: '待掃描',
+          bodyHtml: `<div id="depWizList" style="font-size:12px;color:var(--muted);">正在掃描 .github/workflows/*.yml…</div>`,
+          actionsHtml: `<button type="button" class="azu-btn small" id="depWizRescanBtn">重新掃描</button>`,
+        },
+        {
+          id: '2', num: '2', title: '預覽 YAML Diff',
+          badge: '待預覽',
+          bodyHtml: `<div style="font-size:12px;color:var(--muted);">確認已勾選的項目，點擊「產生差異預覽」檢視即將寫入的 YAML 變動。</div>`,
+          actionsHtml: `<button type="button" class="azu-btn small primary" id="depWizPreviewBtn">產生差異預覽</button>`,
+        },
+        {
+          id: '3', num: '3', title: '批次原子升級',
+          badge: '待執行',
+          bodyHtml: `<div style="font-size:12px;color:var(--muted);">將依序以原子寫入更新已勾選的 Workflow 檔案並重新驗證。</div>`,
+          actionsHtml: `<button type="button" class="azu-btn small primary" id="depWizApplyBtn">執行批次升級</button>`,
+        },
+      ],
+      rightTabs: [
+        { id: 'diff', label: 'YAML Diff 預覽', html: '<div id="depWizDiffBox" style="padding:12px;font-size:12px;color:var(--muted);">尚未產生預覽。</div>' },
+      ],
+      onMount: (ctl) => {
+        const q = (id) => ctl.el.querySelector('#' + id);
+        const getSelected = () => {
+          const out = [];
+          ctl.el.querySelectorAll('.dep-wiz-chk:checked').forEach(chk => {
+            const idx = Number(chk.dataset.idx);
+            if (upgradable[idx]) out.push(upgradable[idx]);
+          });
+          return out;
+        };
+        const doScan = async () => {
+          ctl.setStep('1', { state: 'run', badge: '掃描中…' });
+          ctl.setTermState('掃描中…', 'run');
+          try {
+            const rep = await api('/api/dep-auditor/scan', { target_dir });
+            upgradable = (rep.workflows || []).filter(w => w.upgrade_to).map(w => ({
+              file: w.file, old_ref: w.raw_ref, new_ref: w.upgrade_to, line: w.line,
+            }));
+            const box = q('depWizList');
+            if (!upgradable.length) {
+              box.innerHTML = '<div style="color:var(--ok);">所有 Workflow Action 引用皆為最新狀態，無須升級。</div>';
+              ctl.setStep('1', { state: 'ok', badge: '無須升級', badgeCls: 'ok' });
+              ctl.setTermState('全部最新', 'ok');
+              ctl.appendLog('掃描完成：0 項可升級');
+              return false;
+            }
+            box.innerHTML = upgradable.map((u, i) => `<label style="display:flex;align-items:center;gap:6px;padding:4px 0;cursor:pointer;">
+              <input type="checkbox" class="dep-wiz-chk" data-idx="${i}" checked />
+              <span class="mono">${esc(u.file)}:${u.line}</span>
+              <span class="mono" style="color:var(--muted);">${esc(u.old_ref)} → ${esc(u.new_ref)}</span>
+            </label>`).join('');
+            ctl.setStep('1', { state: 'ok', badge: `${upgradable.length} 項可升`, badgeCls: 'warn' });
+            ctl.appendLog(`掃描完成：發現 ${upgradable.length} 項可升級 Action`);
+            ctl.setTermState('待預覽', '');
+            return true;
+          } catch (err) {
+            ctl.setStep('1', { state: 'err', badge: '失敗', badgeCls: 'warn' });
+            ctl.appendLog(`掃描失敗：${err.message || err}`);
+            ctl.setTermState('失敗', 'warn');
+            return false;
+          }
+        };
+        const doPreview = async () => {
+          const sel = getSelected();
+          if (!sel.length) { toast('請至少勾選一項升級目標', true); return false; }
+          ctl.setStep('2', { state: 'run', badge: '產生中…' });
+          try {
+            const pr = await api('/api/dep-auditor/preview-upgrade', { target_dir, items: sel });
+            const diffs = pr.diffs || [];
+            const box = q('depWizDiffBox');
+            box.innerHTML = diffs.length
+              ? diffs.map(d => `<div style="margin-bottom:10px;">
+                  <div class="mono" style="font-weight:700;font-size:12px;margin-bottom:4px;">${esc(d.file)}（替換 ${d.replacements} 處）</div>
+                  <pre class="mono" style="margin:0;padding:8px;border-radius:6px;background:var(--surface-2, rgba(0,0,0,.15));overflow:auto;font-size:11.5px;white-space:pre-wrap;">${esc(d.diff)}</pre>
+                </div>`).join('')
+              : '<div style="color:var(--muted);">沒有產生任何文字變更。</div>';
+            ctl.setStep('2', { state: 'ok', badge: `${pr.total_files} 檔`, badgeCls: 'ok' });
+            ctl.appendLog(`Diff 預覽完成：預計修改 ${pr.total_files} 個檔案（${pr.total_replacements} 處）`);
+            return true;
+          } catch (err) {
+            ctl.setStep('2', { state: 'err', badge: '失敗', badgeCls: 'warn' });
+            ctl.appendLog(`預覽失敗：${err.message || err}`);
+            return false;
+          }
+        };
+        const doApply = async () => {
+          const sel = getSelected();
+          if (!sel.length) { toast('請至少勾選一項升級目標', true); return false; }
+          ctl.setStep('3', { state: 'run', badge: '升級中…' });
+          ctl.setTermState('升級中…', 'run');
+          let okCnt = 0;
+          try {
+            for (const it of sel) {
+              const ur = await api('/api/dep-auditor/upgrade', {
+                target_dir, file: it.file, old_ref: it.old_ref, new_ref: it.new_ref,
+              });
+              okCnt += Number(ur.replaced || 1);
+              ctl.appendLog(`已升級 ${ur.file}：${it.old_ref} → ${it.new_ref}`);
+            }
+            ctl.setStep('3', { state: 'ok', badge: `已完成 ${okCnt} 處`, badgeCls: 'ok' });
+            ctl.setTermState('全部完成', 'ok');
+            toast(`已批次升級 ${okCnt} 處 Workflow Action`);
+            await runScan();
+            return true;
+          } catch (err) {
+            ctl.setStep('3', { state: 'err', badge: '失敗', badgeCls: 'warn' });
+            ctl.appendLog(`升級中斷：${err.message || err}`);
+            ctl.setTermState('失敗', 'warn');
+            return false;
+          }
+        };
+        q('depWizRescanBtn').onclick = doScan;
+        q('depWizPreviewBtn').onclick = doPreview;
+        q('depWizApplyBtn').onclick = doApply;
+        doScan();
+      },
+    });
+  }
+  if ($('openDepWizBtn')) $('openDepWizBtn').onclick = openDepUpgradeWizard;
   $('scanBtn').onclick = async () => { await runScan(); applyDepFilter(); };
   window.azuInitRepoTool({ defaultRootUrl: '/api/dep-auditor/default-root', repoSel: 'repoSel', targetInput: 'targetDir', onScan: runScan });
   </script>

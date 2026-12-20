@@ -44,6 +44,199 @@ PHRASES_END_MARKER = "/* AZU_I18N_PHRASES_END */"
 _SKIP_DIRS = {".git", "node_modules", ".gh-pages-temp", ".azu-backups", ".backups", "backups", "__pycache__", ".venv", "venv"}
 _JS_PATTERN_RE = re.compile(r"\bre\s*:\s*/((?:\\.|[^/\n])+)/")
 
+_LOCALE_CODE_RE = re.compile(r"^[a-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})?$")
+_LOCALE_DIR_CANDIDATES = (
+    "locales", "locale", "i18n",
+    "src/locales", "src/locale", "src/i18n",
+    "public/locales", "assets/locales",
+)
+_LOCALE_SRC_EXTS = {".html", ".js", ".jsx", ".ts", ".tsx", ".vue"}
+_LOCALE_T_CALL_RE = re.compile(
+    r"""(?:\$t|\bi18n\.t|\bt)\s*\(\s*(?:"([A-Za-z0-9_.:-]+)"|'([A-Za-z0-9_.:-]+)')"""
+)
+
+
+def _detect_locales_json_dir(root: Path) -> dict | None:
+    """Detect standard multi-file locales/*.json directory (e.g. en.json, zh-TW.json, ja.json)."""
+    for rel_dir in _LOCALE_DIR_CANDIDATES:
+        cand_dir = root / rel_dir
+        if not cand_dir.is_dir():
+            continue
+        locale_files: dict[str, Path] = {}
+        for fp in sorted(cand_dir.glob("*.json")):
+            if fp.is_file() and _LOCALE_CODE_RE.match(fp.stem):
+                locale_files[fp.stem] = fp
+        if len(locale_files) >= 2 or (
+            len(locale_files) == 1 and next(iter(locale_files)) in {"en", "zh", "zh-TW", "zh-Hant", "zh-CN", "ja"}
+        ):
+            return {
+                "mode": "locales_json_dir",
+                "dict_rel": cand_dir.relative_to(root).as_posix(),
+                "dict_path": cand_dir,
+                "locale_files": locale_files,
+            }
+    return None
+
+
+def _flatten_locale_json(obj: dict, prefix: str = "") -> dict[str, str]:
+    out: dict[str, str] = {}
+    for k, v in (obj or {}).items():
+        full_k = f"{prefix}.{k}" if prefix else str(k)
+        if isinstance(v, dict):
+            out.update(_flatten_locale_json(v, full_k))
+        elif isinstance(v, (str, int, float)):
+            out[full_k] = str(v)
+    return out
+
+
+def _unflatten_locale_json(flat: dict[str, str], template: dict | None = None) -> dict:
+    use_nested = bool(template and any(isinstance(v, dict) for v in template.values()))
+    if not use_nested:
+        return dict(flat)
+    out: dict = {}
+    for k, v in flat.items():
+        parts = k.split(".")
+        cur = out
+        for part in parts[:-1]:
+            nxt = cur.get(part)
+            if not isinstance(nxt, dict):
+                nxt = {}
+                cur[part] = nxt
+            cur = nxt
+        cur[parts[-1]] = v
+    return out
+
+
+def _iter_locale_project_sources(root: Path, dict_rel: str) -> list[str]:
+    rels: list[str] = []
+    for cand in sorted(root.rglob("*")):
+        if not cand.is_file() or cand.suffix.lower() not in _LOCALE_SRC_EXTS:
+            continue
+        if any(part in _SKIP_DIRS or part.startswith(".") for part in cand.parts):
+            continue
+        if cand.name.endswith(".min.js"):
+            continue
+        rel = cand.relative_to(root).as_posix()
+        if rel.startswith(dict_rel + "/"):
+            continue
+        rels.append(rel)
+    return rels
+
+
+def _read_locales_flat_maps(locale_files: dict[str, Path]) -> tuple[list[str], dict[str, dict[str, str]], list[str]]:
+    ordered_locs: list[str] = [p for p in ("en", "zh-Hant", "zh-TW", "zh", "ja") if p in locale_files]
+    ordered_locs.extend(loc for loc in sorted(locale_files.keys()) if loc not in ordered_locs)
+    flat_maps: dict[str, dict[str, str]] = {}
+    all_keys: list[str] = []
+    seen_k: set[str] = set()
+    for loc in ordered_locs:
+        try:
+            raw = json.loads(locale_files[loc].read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raw = {}
+        fmap = _flatten_locale_json(raw if isinstance(raw, dict) else {})
+        flat_maps[loc] = fmap
+        for k in fmap.keys():
+            if k not in seen_k:
+                seen_k.add(k)
+                all_keys.append(k)
+    return ordered_locs, flat_maps, all_keys
+
+
+def _load_locales_json_dir(info: dict) -> dict:
+    locale_files: dict[str, Path] = info.get("locale_files") or {}
+    ordered_locs, flat_maps, all_keys = _read_locales_flat_maps(locale_files)
+    packs: dict = {
+        "shared_ui_zh": {},
+        "zh_to_en": {},
+        "zh_to_en_patterns": [],
+        "policy": {"default_display": "auto", "locales": ordered_locs},
+    }
+    for loc in ordered_locs:
+        packs[f"zh_to_{loc}"] = {k: flat_maps[loc].get(k, "") for k in all_keys}
+    if "en" not in flat_maps and ordered_locs:
+        packs["zh_to_en"] = dict(packs[f"zh_to_{ordered_locs[0]}"])
+    return packs
+
+
+def _render_locales_json_dir(info: dict, payload: dict) -> list[tuple[str, Path, str | None, str]]:
+    locale_files: dict[str, Path] = info.get("locale_files") or {}
+    base_dir: Path = info["dict_path"]
+    dict_rel: str = info["dict_rel"]
+    target_locs: list[str] = list(locale_files.keys())
+    pol_locs = (payload.get("policy") or {}).get("locales") if isinstance(payload.get("policy"), dict) else []
+    for loc in pol_locs or []:
+        s = str(loc).strip()
+        if s and _LOCALE_CODE_RE.match(s) and s not in target_locs and isinstance(payload.get(f"zh_to_{s}"), dict):
+            target_locs.append(s)
+    rendered: list[tuple[str, Path, str | None, str]] = []
+    for loc in target_locs:
+        fmap = payload.get(f"zh_to_{loc}")
+        if not isinstance(fmap, dict):
+            continue
+        fp = locale_files.get(loc) or (base_dir / f"{loc}.json")
+        old_text = fp.read_text(encoding="utf-8") if fp.is_file() else None
+        template = None
+        if old_text is not None:
+            try:
+                parsed = json.loads(old_text)
+                if isinstance(parsed, dict):
+                    template = parsed
+            except ValueError:
+                template = None
+        clean_flat = {str(k).strip(): str(v) for k, v in fmap.items() if str(k).strip()}
+        new_obj = _unflatten_locale_json(clean_flat, template)
+        new_text = json.dumps(new_obj, ensure_ascii=False, indent=2) + "\n"
+        rendered.append((f"{dict_rel}/{loc}.json", fp, old_text, new_text))
+    return rendered
+
+
+def _scan_locales_json_project(root: Path, info: dict) -> tuple[list[dict], int]:
+    locale_files: dict[str, Path] = info.get("locale_files") or {}
+    ordered_locs, flat_maps, all_keys = _read_locales_flat_maps(locale_files)
+    seen_k: set[str] = set(all_keys)
+    missing: list[dict] = []
+    seen_m: set[tuple[str, str]] = set()
+    for k in all_keys:
+        for loc in locale_files:
+            if not str(flat_maps[loc].get(k, "")).strip():
+                sig = (k, f"missing-{loc}")
+                if sig not in seen_m:
+                    seen_m.add(sig)
+                    missing.append({
+                        "text": k,
+                        "source": f"{info['dict_rel']}/{loc}.json",
+                        "kind": f"missing-{loc}",
+                        "direction": f"locale_{loc}",
+                    })
+    src_rels = _iter_locale_project_sources(root, info["dict_rel"])
+    for rel in src_rels:
+        try:
+            txt = (root / rel).read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        for m in _LOCALE_T_CALL_RE.finditer(txt):
+            key = (m.group(1) or m.group(2) or "").strip()
+            if len(key) < 2 or key in seen_k:
+                continue
+            sig = (key, "missing-key")
+            if sig not in seen_m:
+                seen_m.add(sig)
+                missing.append({"text": key, "source": rel, "kind": "missing-key", "direction": "locale_key"})
+    return missing, len(locale_files) + len(src_rels)
+
+
+def _scan_missing_ja(packs: dict, missing: list[dict]) -> None:
+    en2zh = packs.get("en_to_zh") or {}
+    en2ja = packs.get("en_to_ja")
+    if not isinstance(en2ja, dict) or not en2ja:
+        return
+    for en_key, zh_val in en2zh.items():
+        k = str(en_key).strip()
+        if k and str(zh_val or "").strip() and not str(en2ja.get(en_key) or en2ja.get(k) or "").strip():
+            missing.append({"text": k, "source": PACKS_REL, "kind": "missing-ja", "direction": "en_to_ja"})
+
+
 
 def detect_project_i18n(target_root: Path = ROOT_DIR) -> dict:
     """Detect whether target_root uses azu_packs (tools/i18n_packs.json) or a phrase-table JS/JSON file."""
@@ -77,6 +270,11 @@ def detect_project_i18n(target_root: Path = ROOT_DIR) -> dict:
         jp = root / rel
         if jp.is_file():
             return {"mode": "phrase_table_json", "dict_rel": rel, "dict_path": jp}
+
+    # Standard multi-file locales/*.json directory
+    loc_dir = _detect_locales_json_dir(root)
+    if loc_dir:
+        return loc_dir
 
     return {"mode": "azu_packs", "dict_rel": PACKS_REL, "dict_path": packs_p}
 
@@ -239,6 +437,8 @@ def load_packs(wf_root: Path = ROOT_DIR) -> dict:
     if info["mode"] == "phrase_table_json":
         data = json.loads(info["dict_path"].read_text(encoding="utf-8"))
         return _phrase_table_to_packs(data if isinstance(data, dict) else {})
+    if info["mode"] == "locales_json_dir":
+        return _load_locales_json_dir(info)
     p = info["dict_path"]
     if not p.is_file():
         return {"shared_ui_zh": {}, "zh_to_en": {}, "zh_to_en_patterns": []}
@@ -581,6 +781,53 @@ def _extract_page_en_messages(js: str) -> set[str]:
     return {en for _, en in _extract_page_message_pairs(js)}
 
 
+_EN_TR_FN_NAMES = {"tr", "_tr", "_ghTr", "hubTr", "tx", "azuTranslateText"}
+
+
+def _scan_en_tr_calls(js: str, emit) -> None:
+    """Extract English string literals passed to translation helpers (tr, _ghTr, azuTranslateText, etc.)."""
+    n = len(js)
+    i = 0
+    while i < n:
+        nxt = _skip_js_comment(js, i)
+        if nxt != i:
+            i = nxt
+            continue
+        ch = js[i]
+        if ch in ("'", '"'):
+            _, i = _scan_js_quoted(js, i)
+            continue
+        if ch == "`":
+            _, exprs, i = _extract_balanced_template(js, i)
+            for ex in exprs:
+                _scan_en_tr_calls(ex, emit)
+            continue
+        if ch.isalpha() or ch in ("_", "$"):
+            j = i + 1
+            while j < n and (js[j].isalnum() or js[j] in ("_", "$")):
+                j += 1
+            ident = js[i:j]
+            i = j
+            if ident in _EN_TR_FN_NAMES:
+                k = i
+                while k < n and js[k].isspace():
+                    k += 1
+                if k < n and js[k] == "(":
+                    k += 1
+                    while k < n and js[k].isspace():
+                        k += 1
+                    if k < n and js[k] in ("'", '"'):
+                        lit, after_q = _scan_js_quoted(js, k)
+                        if lit is not None:
+                            text = _unescape_js(lit).strip()
+                            if text and not CJK_RE.search(text):
+                                emit(text, "hardcoded-en tr")
+                        i = after_q
+                        continue
+            continue
+        i += 1
+
+
 def _scan_script(js: str, emit) -> None:
     page_covered = _extract_page_messages(js)
     for raw, plus_before, plus_after in _iter_js_literals(js):
@@ -641,7 +888,34 @@ def _scan_phrase_table_project(root: Path, info: dict) -> tuple[list[dict], int]
         if not p.is_file():
             continue
         _scan_script(p.read_text(encoding="utf-8", errors="ignore"), lambda tx, kd, _rel=rel: _add(tx, _rel, kd))
+    zh2ja = packs.get("zh_to_ja")
+    if isinstance(zh2ja, dict) and zh2ja:
+        for zh_k, en_v in zh2en.items():
+            k = str(zh_k).strip()
+            if k and str(en_v or "").strip() and not str(zh2ja.get(k, "")).strip():
+                missing.append({"text": k, "source": info["dict_rel"], "kind": "missing-ja", "direction": "zh_to_ja"})
     return missing, len(html_rels) + len(js_rels)
+
+
+def _scan_project_js_files(root: Path, add_zh, add_en) -> None:
+    shared_js_rels = ("tools/shared_ui.js", "tools/shared_ui_modals.js", "tools/diff_ui.js")
+    for rel in shared_js_rels:
+        p = root / rel
+        if p.is_file():
+            js_txt = p.read_text(encoding="utf-8")
+            _scan_script(js_txt, lambda text, kind, _rel=rel: add_zh(text, _rel, kind))
+            _scan_en_tr_calls(js_txt, lambda text, kind, _rel=rel: add_en(text, _rel, kind))
+    for base_sub in ("tools", "scripts"):
+        sub_dir = root / base_sub
+        if not sub_dir.is_dir():
+            continue
+        for cand in sorted(sub_dir.rglob("*.js")):
+            if any(part.startswith(".") or part == "node_modules" for part in cand.parts) or cand.name.endswith(".min.js"):
+                continue
+            rel = cand.relative_to(root).as_posix()
+            if rel in shared_js_rels:
+                continue
+            _scan_en_tr_calls(cand.read_text(encoding="utf-8", errors="ignore"), lambda text, kind, _rel=rel: add_en(text, _rel, kind))
 
 
 def _scan_project_hub_injected(root: Path, add_zh, add_en) -> None:
@@ -693,6 +967,9 @@ def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
     info = detect_project_i18n(root)
     if info["mode"] in ("phrase_table_js", "phrase_table_json"):
         missing, _ = _scan_phrase_table_project(root, info)
+        return missing
+    if info["mode"] == "locales_json_dir":
+        missing, _ = _scan_locales_json_project(root, info)
         return missing
     packs = load_packs(root)
     zh2en = packs.get("zh_to_en") or {}
@@ -767,6 +1044,7 @@ def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
                     val = m.group(1).strip()
                     if val not in page_en_covered:
                         _add_en(val, rel, "hardcoded-en toast", page_en_covered)
+            _scan_en_tr_calls(js_body, lambda tx, kd, _rel=rel, _pec=page_en_covered: _add_en(tx, _rel, kd, _pec))
 
         def _emit_html(text: str, kind: str, _rel=rel, _is_cjk=is_cjk_page, _pec=page_en_covered) -> None:
             if CJK_RE.search(text):
@@ -781,10 +1059,7 @@ def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
 
         _MarkupScanner(_emit_html, lambda js, _rel=rel: _scan_script(js, lambda tx, kd: _add(tx, _rel, kd))).feed(html)
 
-    for rel in ("tools/shared_ui.js", "tools/diff_ui.js"):
-        p = root / rel
-        if p.is_file():
-            _scan_script(p.read_text(encoding="utf-8"), lambda text, kind: _add(text, rel, kind))
+    _scan_project_js_files(root, _add, _add_en)
 
     rel = "tools/tool_scaffolder.py"
     template_file = root / rel
@@ -797,6 +1072,7 @@ def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
                 _MarkupScanner(emit, lambda js: _scan_script(js, emit)).feed(node.value)
 
     _scan_project_hub_injected(root, _add, _add_en)
+    _scan_missing_ja(packs, missing)
 
     return missing
 
@@ -901,6 +1177,13 @@ def preview_save_packs(payload: dict, wf_root: Path = ROOT_DIR) -> dict:
         new_text = json.dumps(phrases, ensure_ascii=False, indent=2) + "\n"
         diff = diff_utils.build_unified_diff(old_text, new_text, info["dict_rel"])
         return {"ok": True, "diff": diff, "files": [diff] if diff["has_changes"] else []}
+    if info["mode"] == "locales_json_dir":
+        diffs = []
+        for rel_p, _fp, old_t, new_t in _render_locales_json_dir(info, payload):
+            d = diff_utils.build_unified_diff(old_t, new_t, rel_p)
+            if d["has_changes"]:
+                diffs.append(d)
+        return {"ok": True, "diff": diffs[0] if diffs else {"has_changes": False}, "files": diffs}
     clean = _normalize_packs(payload)
     new_text = json.dumps(clean, ensure_ascii=False, indent=2) + "\n"
     diff = diff_utils.build_unified_diff(old_text, new_text, PACKS_REL)
@@ -911,6 +1194,24 @@ def save_packs(payload: dict, wf_root: Path = ROOT_DIR) -> dict:
     root = Path(wf_root)
     info = detect_project_i18n(root)
     p = info["dict_path"]
+    if info["mode"] == "locales_json_dir":
+        store = backup_store.BackupStore(root / ".azu-backups", "i18n_locales", max_backups=5)
+        written, last_bak = [], ""
+        for rel_p, fp, old_t, new_t in _render_locales_json_dir(info, payload):
+            if old_t == new_t:
+                continue
+            bpath = store.create(fp) if fp.is_file() else None
+            if bpath:
+                last_bak = bpath.relative_to(root).as_posix()
+            json_utils.atomic_write_text(fp, new_t)
+            written.append(rel_p)
+        return {
+            "ok": True,
+            "path": info["dict_rel"],
+            "files": written,
+            "backup": last_bak,
+            "counts": {"zh_to_en": len(payload.get("zh_to_en") or {}), "zh_to_en_patterns": 0, "shared_ui_zh": 0},
+        }
     if info["mode"] in ("phrase_table_js", "phrase_table_json"):
         phrases = _packs_to_phrase_table(payload)
         if info["mode"] == "phrase_table_js":
@@ -963,7 +1264,8 @@ TOOL_GROUP_DEFS = [
     ("webp_converter", "WebP Converter", ["tools/webp_converter.html"]),
     ("scaffolder", "Tool Scaffolder", ["tools/tool_scaffolder.html", "tools/tool_scaffolder.py"]),
     ("i18n", "i18n Studio", ["tools/i18n_studio.html", "tools/i18n_studio.py"]),
-    ("shared", "Shared UI", ["tools/shared_ui.js", "tools/diff_ui.js"]),
+    ("git_wb", "Git Workbench", ["tools/git_workbench.html", "tools/git_workbench_assets"]),
+    ("shared", "Shared UI", ["tools/shared_ui.js", "tools/shared_ui_modals.js", "tools/diff_ui.js"]),
 ]
 
 
@@ -971,9 +1273,12 @@ def build_tool_index(packs: dict, wf_root: Path = ROOT_DIR) -> dict:
     """Map each zh_to_en key to the list of tool group IDs where it appears."""
     root = Path(wf_root)
     info = detect_project_i18n(root)
-    if info["mode"] in ("phrase_table_js", "phrase_table_json"):
-        html_rels, js_rels = _iter_phrase_project_sources(root, info["dict_rel"])
-        all_rels = html_rels + js_rels
+    if info["mode"] in ("phrase_table_js", "phrase_table_json", "locales_json_dir"):
+        if info["mode"] == "locales_json_dir":
+            all_rels = _iter_locale_project_sources(root, info["dict_rel"])
+        else:
+            html_rels, js_rels = _iter_phrase_project_sources(root, info["dict_rel"])
+            all_rels = html_rels + js_rels
         file_texts: dict[str, str] = {}
         for rel in all_rels:
             p = root / rel
@@ -1022,10 +1327,11 @@ def handle_i18n_get(sub_path: str, wf_root: Path = ROOT_DIR, qs: dict | None = N
     target_root, is_builtin = _resolve_target_root(target_param, wf_root)
     if sub_path == "/api/i18n-studio/state":
         info = detect_project_i18n(target_root)
-        if not is_builtin and not info["dict_path"].is_file():
+        has_dict = info["dict_path"].is_dir() if info["mode"] == "locales_json_dir" else info["dict_path"].is_file()
+        if not is_builtin and not has_dict:
             raise ValueError(
                 "No supported i18n dictionary found in target folder "
-                "(expected tools/i18n_packs.json or a JS file with AZU_I18N_PHRASES_START/END markers)."
+                "(expected tools/i18n_packs.json, locales/*.json, or a JS file with AZU_I18N_PHRASES_START/END markers)."
             )
         packs = load_packs(target_root)
         ti = build_tool_index(packs, target_root)
@@ -1043,6 +1349,8 @@ def handle_i18n_get(sub_path: str, wf_root: Path = ROOT_DIR, qs: dict | None = N
         info = detect_project_i18n(target_root)
         if info["mode"] in ("phrase_table_js", "phrase_table_json"):
             items, scanned_files = _scan_phrase_table_project(target_root, info)
+        elif info["mode"] == "locales_json_dir":
+            items, scanned_files = _scan_locales_json_project(target_root, info)
         else:
             items = scan_untranslated(target_root)
             html_cnt = (

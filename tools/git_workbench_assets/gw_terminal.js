@@ -1,0 +1,959 @@
+// Git Workbench — multi-session interactive terminal drawer, autocomplete, cheat sheet & detail modals
+const termSessions = [{ id: 'term-1', name: 'git (主)', entries: [], history: [], histIdx: 0, hasError: false }];
+let activeTermSessionId = 'term-1';
+let nextTermSessionNum = 2;
+
+function getActiveTermSession() {
+  return termSessions.find((s) => s.id === activeTermSessionId) || termSessions[0];
+}
+
+function formatTermEntryHtml(e) {
+  const srcCls = e.source === 'term' ? 'is-term' : '';
+  const srcLbl = e.source === 'term' ? 'CMD' : 'UI';
+  const rcTag = e.rc !== 0 ? ` <span style="color:#f87171;">[exit ${esc(e.rc)}]</span>` : '';
+  return `<div class="gw-term-entry">
+    <div><span class="gw-term-ts">[${esc(e.ts)}]</span><span class="gw-term-src ${srcCls}">${srcLbl}</span><span class="gw-term-cmd">$ ${esc(e.cmd)}</span>${rcTag}</div>
+    ${e.stdout ? `<div class="gw-term-stdout">${esc(e.stdout)}</div>` : ''}
+    ${e.stderr ? `<div class="gw-term-stderr">${esc(e.stderr)}</div>` : ''}
+  </div>`;
+}
+
+function renderTermSidebar() {
+  const list = $('gwTermSessionList');
+  if (!list) return;
+  const canClose = termSessions.length > 1;
+  list.innerHTML = termSessions.map((s) => `
+    <div class="gw-term-sb-item${s.id === activeTermSessionId ? ' active' : ''}" data-term-sid="${esc(s.id)}" title="${esc(s.name)}（雙擊重新命名）">
+      <span style="opacity:.75;">&gt;_</span>
+      <span class="gw-term-sb-name">${esc(s.name)}</span>
+      ${s.hasError ? '<span class="gw-term-sb-err" title="此工作階段有未檢視的錯誤"></span>' : ''}
+      ${canClose ? `<button type="button" class="gw-term-sb-close" data-term-close="${esc(s.id)}" title="關閉此終端機">×</button>` : ''}
+    </div>`).join('');
+  list.querySelectorAll('[data-term-sid]').forEach((row) => {
+    row.onclick = () => switchTermSession(row.dataset.termSid);
+    row.ondblclick = (ev) => {
+      ev.stopPropagation();
+      renameTermSession(row.dataset.termSid);
+    };
+  });
+  list.querySelectorAll('[data-term-close]').forEach((btn) => {
+    btn.onclick = (ev) => {
+      ev.stopPropagation();
+      closeTermSession(btn.dataset.termClose);
+    };
+  });
+}
+
+function renderActiveTermOut() {
+  const out = $('gwTermOut');
+  const s = getActiveTermSession();
+  if (!out || !s) return;
+  if (!s.entries.length) {
+    out.innerHTML = `<div style="color:#64748b;">終端機「${esc(s.name)}」已就緒。支援 git / gh / cls / clear / help 指令；Tab 補全、↑↓ 瀏覽歷史。</div>`;
+  } else {
+    out.innerHTML = s.entries.map(formatTermEntryHtml).join('');
+    out.scrollTop = out.scrollHeight;
+  }
+  termState.count = s.entries.length;
+  termState.history = s.history;
+  termState.histIdx = s.histIdx;
+}
+
+function switchTermSession(id) {
+  const cur = getActiveTermSession();
+  if (cur) cur.histIdx = termState.histIdx;
+  const next = termSessions.find((s) => s.id === id);
+  if (!next) return;
+  activeTermSessionId = next.id;
+  next.hasError = false;
+  renderActiveTermOut();
+  renderTermSidebar();
+  try { $('gwTermInput').focus(); } catch (_) {}
+}
+
+function createTermSession(customName) {
+  const cur = getActiveTermSession();
+  if (cur) cur.histIdx = termState.histIdx;
+  const id = 'term-' + nextTermSessionNum;
+  const name = String(customName || '').trim() || ('git #' + nextTermSessionNum);
+  nextTermSessionNum += 1;
+  termSessions.push({ id, name, entries: [], history: [], histIdx: 0, hasError: false });
+  activeTermSessionId = id;
+  openTermDrawer();
+  renderActiveTermOut();
+  renderTermSidebar();
+}
+
+function renameTermSession(id) {
+  const s = termSessions.find((x) => x.id === id);
+  if (!s) return;
+  const nextName = window.prompt('輸入新的終端機工作階段名稱：', s.name);
+  if (nextName && nextName.trim()) {
+    s.name = nextName.trim().slice(0, 24);
+    renderTermSidebar();
+  }
+}
+
+function closeTermSession(id) {
+  if (termSessions.length <= 1) return;
+  const idx = termSessions.findIndex((x) => x.id === id);
+  if (idx < 0) return;
+  termSessions.splice(idx, 1);
+  if (activeTermSessionId === id) {
+    const fallback = termSessions[Math.max(0, idx - 1)] || termSessions[0];
+    activeTermSessionId = fallback.id;
+    fallback.hasError = false;
+    renderActiveTermOut();
+  }
+  renderTermSidebar();
+}
+
+function appendTermEntries(entries, opts) {
+  if (!entries || !entries.length) return;
+  const target = (opts && opts.session) || (entries.every((e) => e.source !== 'term') ? termSessions[0] : getActiveTermSession());
+  const isActive = target && target.id === activeTermSessionId;
+  const out = $('gwTermOut');
+  if (isActive && target.entries.length === 0 && out) out.innerHTML = '';
+  for (const e of entries) target.entries.push(e);
+  if (target.entries.length > 250) target.entries.splice(0, target.entries.length - 250);
+  const hasErr = entries.some((e) => Number(e.rc || 0) !== 0);
+  if (isActive && out) {
+    out.insertAdjacentHTML('beforeend', entries.map(formatTermEntryHtml).join(''));
+    out.scrollTop = out.scrollHeight;
+    termState.count = target.entries.length;
+  } else if (hasErr) {
+    target.hasError = true;
+    renderTermSidebar();
+  }
+  const _tb = $('termBadge');
+  const _drawerOpen = $('gwTermDrawer') && $('gwTermDrawer').classList.contains('open');
+  if (_tb && !_drawerOpen && hasErr) {
+    _tb.style.display = 'inline-block';
+  }
+}
+
+async function syncTermLog() {
+  if (termState.syncing) return;
+  termState.syncing = true;
+  try {
+    const r = await window.azuApiJson('/api/git-wb/term-log', { since_seq: termState.lastSeq });
+    if (r && Array.isArray(r.entries) && r.entries.length) {
+      appendTermEntries(r.entries);
+    }
+    if (r && typeof r.last_seq === 'number') termState.lastSeq = r.last_seq;
+  } catch (_) {
+  } finally {
+    termState.syncing = false;
+  }
+}
+
+function openTermDrawer() {
+  $('gwTermDrawer').classList.add('open');
+  $('toggleTermBtn').classList.add('primary');
+  if ($('termBadge')) $('termBadge').style.display = 'none';
+  syncTermLog();
+  setTimeout(() => { try { $('gwTermInput').focus(); } catch (_) {} }, 20);
+}
+
+const TERM_CMD_CATALOG = [
+  // 基礎與暫存
+  { cmd: 'git status', args: '', desc: '檢視目前工作區與暫存狀態', kind: 'cmd', cat: '基礎與暫存' },
+  { cmd: 'git status -s', args: '', desc: '簡短格式檢視檔案變更', kind: 'cmd', cat: '基礎與暫存' },
+  { cmd: 'git add -A', args: '', desc: '將所有變更加入暫存區', kind: 'cmd', cat: '基礎與暫存' },
+  { cmd: 'git add ', args: '{file-path}', desc: '加入指定檔案至暫存區', kind: 'cmd', cat: '基礎與暫存' },
+  { cmd: 'git add -p', args: '', desc: '互動式逐區塊（Hunk）加入暫存區', kind: 'cmd', cat: '基礎與暫存' },
+  { cmd: 'git commit -m ""', args: '{commit-message}', desc: '提交暫存區變更並填寫訊息', kind: 'cmd', cat: '基礎與暫存' },
+  { cmd: 'git commit --amend --no-edit', args: '', desc: '將暫存變更併入上一筆 Commit', kind: 'cmd', cat: '基礎與暫存' },
+  { cmd: 'git commit --amend -m ""', args: '{new-commit-message}', desc: '修改上一筆 Commit 訊息', kind: 'cmd', cat: '基礎與暫存' },
+  // 分支與合併
+  { cmd: 'git branch -vv', args: '', desc: '列出所有本地分支與遠端追蹤', kind: 'cmd', cat: '分支與合併' },
+  { cmd: 'git branch -a', args: '', desc: '列出所有本地與遠端分支', kind: 'cmd', cat: '分支與合併' },
+  { cmd: 'git branch -m ', args: '{new-branch-name}', desc: '重新命名目前所在分支', kind: 'cmd', cat: '分支與合併' },
+  { cmd: 'git branch -d ', args: '{branch-name}', desc: '安全刪除已合併的本地分支', kind: 'cmd', cat: '分支與合併' },
+  { cmd: 'git branch -D ', args: '{branch-name}', desc: '強制刪除本地分支（含未合併）', kind: 'cmd', cat: '分支與合併' },
+  { cmd: 'git checkout ', args: '{branch-or-tag}', desc: '切換至指定分支或標籤', kind: 'cmd', cat: '分支與合併' },
+  { cmd: 'git checkout -b ', args: '{new-branch-name}', desc: '建立並切換至新分支', kind: 'cmd', cat: '分支與合併' },
+  { cmd: 'git switch ', args: '{branch-name}', desc: '切換至指定本地分支', kind: 'cmd', cat: '分支與合併' },
+  { cmd: 'git switch -c ', args: '{new-branch-name}', desc: '建立並切換至新分支（新版語法）', kind: 'cmd', cat: '分支與合併' },
+  { cmd: 'git merge ', args: '{branch-name}', desc: '合併指定分支至目前分支', kind: 'cmd', cat: '分支與合併' },
+  { cmd: 'git merge --abort', args: '', desc: '中止發生衝突中的合併', kind: 'cmd', cat: '分支與合併' },
+  { cmd: 'git rebase ', args: '{base-branch}', desc: '將目前分支變基至目標分支', kind: 'cmd', cat: '分支與合併' },
+  { cmd: 'git rebase --abort', args: '', desc: '中止進行中的 Rebase', kind: 'cmd', cat: '分支與合併' },
+  { cmd: 'git cherry-pick ', args: '{commit-sha}', desc: '擷取指定單筆 Commit 套用到目前分支', kind: 'cmd', cat: '分支與合併' },
+  // 遠端與同步
+  { cmd: 'git remote -v', args: '', desc: '列出所有遠端伺服器名稱與網址', kind: 'cmd', cat: '遠端與同步' },
+  { cmd: 'git fetch --prune', args: '', desc: '同步遠端並清除過期追蹤分支', kind: 'cmd', cat: '遠端與同步' },
+  { cmd: 'git pull', args: '', desc: '拉取遠端最新提交並合併', kind: 'cmd', cat: '遠端與同步' },
+  { cmd: 'git pull --rebase', args: '', desc: '以 Rebase 方式拉取遠端更新', kind: 'cmd', cat: '遠端與同步' },
+  { cmd: 'git push', args: '', desc: '推送目前分支至遠端', kind: 'cmd', cat: '遠端與同步' },
+  { cmd: 'git push -u origin ', args: '{branch-name}', desc: '推送新分支並綁定遠端追蹤', kind: 'cmd', cat: '遠端與同步' },
+  { cmd: 'git push --tags', args: '', desc: '推送所有本地標籤至遠端', kind: 'cmd', cat: '遠端與同步' },
+  { cmd: 'git push origin --delete ', args: '{remote-branch}', desc: '刪除遠端分支', kind: 'cmd', cat: '遠端與同步' },
+  // 檢視與還原
+  { cmd: 'git log --oneline -10', args: '', desc: '檢視最近 10 筆簡短紀錄', kind: 'cmd', cat: '檢視與還原' },
+  { cmd: 'git log --oneline --graph -20', args: '', desc: '文字圖形檢視分支紀錄', kind: 'cmd', cat: '檢視與還原' },
+  { cmd: 'git log --stat -5', args: '', desc: '檢視最近 5 筆提交的檔案增減統計', kind: 'cmd', cat: '檢視與還原' },
+  { cmd: 'git show ', args: '{commit-sha}', desc: '檢視指定 Commit 的詳細差異', kind: 'cmd', cat: '檢視與還原' },
+  { cmd: 'git diff', args: '', desc: '檢視未暫存的文字差異', kind: 'cmd', cat: '檢視與還原' },
+  { cmd: 'git diff --staged', args: '', desc: '檢視已暫存的文字差異', kind: 'cmd', cat: '檢視與還原' },
+  { cmd: 'git restore ', args: '{file-path}', desc: '還原工作區檔案變更', kind: 'cmd', cat: '檢視與還原' },
+  { cmd: 'git restore --staged ', args: '{file-path}', desc: '將檔案移出暫存區（保留修改）', kind: 'cmd', cat: '檢視與還原' },
+  { cmd: 'git reset --soft ', args: '{HEAD~1}', desc: '退回指定提交但保留變更在暫存區', kind: 'cmd', cat: '檢視與還原' },
+  { cmd: 'git revert ', args: '{commit-sha}', desc: '建立新 Commit 安全反轉指定提交', kind: 'cmd', cat: '檢視與還原' },
+  { cmd: 'git reflog -15', args: '', desc: '檢視 HEAD 操作歷程（救援誤刪用）', kind: 'cmd', cat: '檢視與還原' },
+  // 暫存與標籤
+  { cmd: 'git stash push -u -m ""', args: '{stash-message}', desc: '暫存變更（含未追蹤檔）', kind: 'cmd', cat: '暫存與標籤' },
+  { cmd: 'git stash list', args: '', desc: '列出所有 Stash 暫存', kind: 'cmd', cat: '暫存與標籤' },
+  { cmd: 'git stash pop', args: '', desc: '套用並移除最新 Stash', kind: 'cmd', cat: '暫存與標籤' },
+  { cmd: 'git stash drop ', args: '{stash@{0}}', desc: '刪除指定 Stash 項目', kind: 'cmd', cat: '暫存與標籤' },
+  { cmd: 'git tag -l', args: '', desc: '列出所有本機標籤', kind: 'cmd', cat: '暫存與標籤' },
+  { cmd: 'git tag -a ', args: '{tag-name} -m "{note}"', desc: '建立附註標籤（Annotated Tag）', kind: 'cmd', cat: '暫存與標籤' },
+  { cmd: 'git tag -d ', args: '{tag-name}', desc: '刪除指定本機標籤', kind: 'cmd', cat: '暫存與標籤' },
+  // GitHub CLI
+  { cmd: 'gh auth status', args: '', desc: '檢查 GitHub CLI 登入狀態', kind: 'cmd', cat: 'GitHub CLI' },
+  { cmd: 'gh pr list', args: '', desc: '列出目前開啟中的 Pull Request', kind: 'cmd', cat: 'GitHub CLI' },
+  { cmd: 'gh pr view ', args: '{pr-number}', desc: '檢視指定編號的 PR 詳情', kind: 'cmd', cat: 'GitHub CLI' },
+  { cmd: 'gh pr checkout ', args: '{pr-number}', desc: '切換本地工作區至指定 PR 分支', kind: 'cmd', cat: 'GitHub CLI' },
+  { cmd: 'gh run list', args: '', desc: '列出最近 Actions Workflow 執行', kind: 'cmd', cat: 'GitHub CLI' },
+  { cmd: 'gh run view ', args: '{run-id}', desc: '檢視指定 Workflow 執行結果', kind: 'cmd', cat: 'GitHub CLI' },
+  { cmd: 'gh release list', args: '', desc: '列出 GitHub Releases', kind: 'cmd', cat: 'GitHub CLI' },
+  { cmd: 'gh secret list', args: '', desc: '列出 Repository Secrets', kind: 'cmd', cat: 'GitHub CLI' },
+  // 內建指令
+  { cmd: 'cheatsheet', args: '', desc: '開啟 Git / gh 指令總表與速查視窗', kind: 'builtin', cat: '內建指令' },
+  { cmd: 'cls', args: '', desc: '清除終端機輸出畫面', kind: 'builtin', cat: '內建指令' },
+  { cmd: 'clear', args: '', desc: '清除終端機輸出畫面', kind: 'builtin', cat: '內建指令' },
+  { cmd: 'help', args: '', desc: '顯示終端機支援指令與快捷鍵', kind: 'builtin', cat: '內建指令' },
+];
+
+function formatCmdWithArgsHtml(cmd, args) {
+  const c = String(cmd || '');
+  const a = String(args || '');
+  if (!a) return esc(c);
+  const qi = c.indexOf('""');
+  if (qi !== -1) {
+    return esc(c.slice(0, qi + 1)) + `<span class="gw-sug-arg">${esc(a)}</span>` + esc(c.slice(qi + 1));
+  }
+  return esc(c) + `<span class="gw-sug-arg">${esc(a)}</span>`;
+}
+
+function formatCmdPlainDisplay(cmd, args) {
+  const c = String(cmd || '');
+  const a = String(args || '');
+  if (!a) return c;
+  const qi = c.indexOf('""');
+  if (qi !== -1) return c.slice(0, qi + 1) + a + c.slice(qi + 1);
+  return c + a;
+}
+
+const acState = { items: [], idx: 0, open: false, navigated: false, ghost: '' };
+
+function buildTermSuggestions(rawVal) {
+  const val = String(rawVal || '');
+  const trimmedL = val.trimStart();
+  if (!trimmedL) return [];
+  const low = trimmedL.toLowerCase();
+  const out = [];
+  const seen = new Set();
+  const pushItem = (cmd, desc, kind, args = '') => {
+    if (!cmd || seen.has(cmd)) return;
+    seen.add(cmd);
+    out.push({ cmd, desc, kind, args });
+  };
+
+  const branchMatch = trimmedL.match(/^(git\s+(?:checkout|switch|merge|rebase|branch\s+-[dD])\s+)(.*)$/i);
+  if (branchMatch && state.data && Array.isArray(state.data.branches)) {
+    const prefix = branchMatch[1];
+    const q = branchMatch[2].toLowerCase();
+    state.data.branches.forEach(br => {
+      if (!q || br.name.toLowerCase().includes(q)) {
+        pushItem(prefix + br.name, br.current ? '目前分支' : '本地分支', 'branch');
+      }
+    });
+    if (Array.isArray(state.data.tags)) {
+      state.data.tags.forEach(t => {
+        if (!q || t.name.toLowerCase().includes(q)) {
+          pushItem(prefix + t.name, 'Git Tag', 'branch');
+        }
+      });
+    }
+  }
+
+  const fileMatch = trimmedL.match(/^(git\s+(?:add|restore|restore\s+--staged|diff|checkout\s+--)\s+)(.*)$/i);
+  if (fileMatch && state.data && Array.isArray(state.data.files)) {
+    const prefix = fileMatch[1];
+    const q = fileMatch[2].toLowerCase();
+    state.data.files.forEach(f => {
+      if (!q || f.path.toLowerCase().includes(q)) {
+        const safePath = /\s/.test(f.path) ? `"${f.path}"` : f.path;
+        pushItem(prefix + safePath, ['未提交檔案', f.code].join(' · '), 'file');
+      }
+    });
+  }
+
+  for (let i = termState.history.length - 1; i >= 0; i--) {
+    const h = termState.history[i];
+    if (h.toLowerCase().startsWith(low) && h !== trimmedL) {
+      pushItem(h, '歷史指令', 'hist');
+    }
+  }
+
+  TERM_CMD_CATALOG.forEach(item => {
+    if (item.cmd.toLowerCase().startsWith(low)) {
+      pushItem(item.cmd, item.desc, item.kind, item.args || '');
+    }
+  });
+  if (out.length < 10) {
+    TERM_CMD_CATALOG.forEach(item => {
+      const hitCmd = !item.cmd.toLowerCase().startsWith(low) && item.cmd.toLowerCase().includes(low);
+      const hitDesc = (item.desc || '').toLowerCase().includes(low) || (item.args || '').toLowerCase().includes(low);
+      if (hitCmd || hitDesc) {
+        pushItem(item.cmd, item.desc, item.kind, item.args || '');
+      }
+    });
+  }
+  return out.slice(0, 10);
+}
+
+function renderTermAutocomplete() {
+  const inp = $('gwTermInput');
+  const ghostEl = $('gwTermGhost');
+  const popEl = $('gwTermSuggest');
+  if (!inp || !ghostEl || !popEl) return;
+  const val = inp.value;
+  if (!val.trim()) {
+    closeTermAutocomplete();
+    return;
+  }
+  const items = buildTermSuggestions(val);
+  acState.items = items;
+  if (!items.length) {
+    closeTermAutocomplete();
+    return;
+  }
+  if (acState.idx >= items.length) acState.idx = 0;
+  acState.open = true;
+
+  const activeItem = items[acState.idx] || items[0];
+  if (activeItem && activeItem.cmd.toLowerCase().startsWith(val.toLowerCase())) {
+    const suffix = activeItem.cmd.slice(val.length);
+    acState.ghost = suffix ? activeItem.cmd : '';
+    const argHint = activeItem.args && !activeItem.cmd.includes('""')
+      ? `<span class="gw-ghost-arg">${esc(activeItem.args)}</span>`
+      : '';
+    if (suffix || argHint) {
+      ghostEl.innerHTML = `<span class="gw-ghost-typed">${esc(val)}</span><span class="gw-ghost-hint">${esc(suffix)}</span>${argHint}`;
+    } else {
+      ghostEl.innerHTML = '';
+    }
+  } else {
+    acState.ghost = '';
+    ghostEl.innerHTML = '';
+  }
+
+  const kindMap = { cmd: 'CMD', branch: 'BRANCH', file: 'FILE', hist: 'HIST', builtin: 'BUILTIN' };
+  popEl.innerHTML = items.map((it, i) => `
+    <div class="gw-sug-item${i === acState.idx ? ' active' : ''}" data-sug-idx="${i}" role="option">
+      <span class="gw-sug-cmd">${formatCmdWithArgsHtml(it.cmd, it.args)}</span>
+      <span class="gw-sug-meta">
+        <span class="gw-sug-desc">${esc(it.desc)}</span>
+        <span class="gw-sug-kind k-${esc(it.kind)}">${esc(kindMap[it.kind] || 'CMD')}</span>
+      </span>
+    </div>
+  `).join('');
+  popEl.classList.add('open');
+  const activeRow = popEl.querySelector('.gw-sug-item.active');
+  if (activeRow) activeRow.scrollIntoView({ block: 'nearest' });
+
+  popEl.querySelectorAll('[data-sug-idx]').forEach(row => {
+    row.onmousedown = (e) => {
+      e.preventDefault();
+      applyTermSuggestion(Number(row.dataset.sugIdx));
+    };
+  });
+}
+
+let _cheatCat = 'all';
+function renderCheatSheet() {
+  const q = ($('gwCheatSearch') ? $('gwCheatSearch').value : '').trim().toLowerCase();
+  const cats = ['all', ...Array.from(new Set(TERM_CMD_CATALOG.map(x => x.cat).filter(Boolean)))];
+  const catsEl = $('gwCheatCats');
+  if (catsEl) {
+    catsEl.innerHTML = cats.map(c => `<button type="button" class="azu-btn small${_cheatCat === c ? ' primary' : ''}" data-cheat-cat="${esc(c)}">${c === 'all' ? '全部' : esc(c)}</button>`).join('');
+    catsEl.querySelectorAll('[data-cheat-cat]').forEach(b => {
+      b.onclick = () => { _cheatCat = b.dataset.cheatCat; renderCheatSheet(); };
+    });
+  }
+  const rows = TERM_CMD_CATALOG.filter(it => {
+    if (_cheatCat !== 'all' && it.cat !== _cheatCat) return false;
+    if (!q) return true;
+    return `${it.cmd} ${it.args || ''} ${it.desc || ''} ${it.cat || ''}`.toLowerCase().includes(q);
+  });
+  if ($('gwCheatCount')) $('gwCheatCount').textContent = `${rows.length} / ${TERM_CMD_CATALOG.length}`;
+  const tb = $('gwCheatTbody');
+  if (!tb) return;
+  if (!rows.length) {
+    tb.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:18px;">查無符合條件的指令。</td></tr>';
+    return;
+  }
+  tb.innerHTML = rows.map((it, idx) => `<tr>
+    <td class="mono" style="font-size:12px;">${formatCmdWithArgsHtml(it.cmd, it.args)}</td>
+    <td><span class="azu-pill">${esc(it.cat || '')}</span></td>
+    <td>${esc(it.desc || '')}</td>
+    <td style="text-align:right;white-space:nowrap;">
+      <button type="button" class="azu-btn small primary" data-cheat-fill="${idx}">帶入</button>
+      <button type="button" class="azu-btn small" data-cheat-copy="${idx}" title="複製指令"><span data-svg="copy"></span></button>
+    </td>
+  </tr>`).join('');
+  if (window.azuHydrateSvgs) window.azuHydrateSvgs(tb);
+  tb.querySelectorAll('[data-cheat-fill]').forEach(btn => {
+    btn.onclick = () => {
+      const it = rows[Number(btn.dataset.cheatFill)];
+      if (!it) return;
+      closeCheatSheet();
+      fillTermInput(it.cmd);
+    };
+  });
+  tb.querySelectorAll('[data-cheat-copy]').forEach(btn => {
+    btn.onclick = async () => {
+      const it = rows[Number(btn.dataset.cheatCopy)];
+      if (!it) return;
+      const ok = await window.azuCopyText(formatCmdPlainDisplay(it.cmd, it.args));
+      toast(ok ? '已複製指令範本' : '無法存取剪貼簿', !ok);
+    };
+  });
+  if (window.azuBindDomTableSort) window.azuBindDomTableSort($('gwCheatTable'));
+}
+
+function openCheatSheet() {
+  const bd = $('gwCheatBackdrop');
+  if (!bd) return;
+  bd.classList.add('open');
+  renderCheatSheet();
+  setTimeout(() => { try { $('gwCheatSearch').focus(); } catch (_) {} }, 30);
+}
+
+function closeCheatSheet() {
+  const bd = $('gwCheatBackdrop');
+  if (bd) bd.classList.remove('open');
+}
+
+function closeTermAutocomplete() {
+  acState.items = [];
+  acState.idx = 0;
+  acState.open = false;
+  acState.navigated = false;
+  acState.ghost = '';
+  if ($('gwTermGhost')) $('gwTermGhost').innerHTML = '';
+  if ($('gwTermSuggest')) $('gwTermSuggest').classList.remove('open');
+}
+
+function fillTermInput(cmd) {
+  openTermDrawer();
+  const inp = $('gwTermInput');
+  inp.value = cmd;
+  inp.focus();
+  const quoteIdx = cmd.indexOf('""');
+  if (quoteIdx !== -1) {
+    inp.setSelectionRange(quoteIdx + 1, quoteIdx + 1);
+  } else {
+    inp.setSelectionRange(cmd.length, cmd.length);
+  }
+  acState.idx = 0;
+  acState.navigated = false;
+  renderTermAutocomplete();
+}
+
+function applyTermSuggestion(index) {
+  const it = acState.items[index];
+  if (!it) return;
+  fillTermInput(it.cmd);
+  if (!it.cmd.endsWith(' ') && !it.cmd.includes('""')) {
+    closeTermAutocomplete();
+  }
+}
+
+async function clearTerminalOutput() {
+  const s = getActiveTermSession();
+  if (s && s.id === 'term-1') {
+    try {
+      const r = await window.azuApiJson('/api/git-wb/term-clear', {});
+      if (r && typeof r.last_seq === 'number') termState.lastSeq = r.last_seq;
+    } catch (_) {}
+  }
+  if (s) { s.entries = []; s.hasError = false; }
+  termState.count = 0;
+  if ($('termBadge')) $('termBadge').style.display = 'none';
+  $('gwTermOut').innerHTML = '<div style="color:#64748b;">已清除終端機輸出。</div>';
+  renderTermSidebar();
+}
+
+function appendLocalTermInfo(cmd, text) {
+  const now = new Date();
+  const ts = [now.getHours(), now.getMinutes(), now.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
+  appendTermEntries([{ ts, source: 'term', cmd, rc: 0, stdout: text, stderr: '' }]);
+}
+
+async function runTermCommand(rawCmd) {
+  const cmd = String(rawCmd || '').trim();
+  if (!cmd) return;
+  openTermDrawer();
+  closeTermAutocomplete();
+  if (termState.history[termState.history.length - 1] !== cmd) {
+    termState.history.push(cmd);
+  }
+  termState.histIdx = termState.history.length;
+  $('gwTermInput').value = '';
+
+  if (/^(cls|clear)$/i.test(cmd)) {
+    await clearTerminalOutput();
+    try { $('gwTermInput').focus(); } catch (_) {}
+    return;
+  }
+  if (/^(cheatsheet|\?)$/i.test(cmd)) {
+    openCheatSheet();
+    return;
+  }
+  if (/^help$/i.test(cmd)) {
+    const helpLines = [
+      'Git / gh 終端機支援指令：',
+      '  git <args>      執行 Git 指令（完成後自動重新掃描工作台狀態）',
+      '  gh <args>       執行 GitHub CLI 指令（PR / Release / Workflow / Secrets）',
+      '  cls / clear     清除終端機輸出畫面',
+      '  cheatsheet / ?  開啟 Git / gh 完整指令總表與查詢',
+      '  help            顯示此說明',
+      '',
+      '快捷鍵：Tab 或 → 接受自動補全、↑↓ 瀏覽建議選單或歷史指令、Esc 關閉補全選單。',
+    ];
+    appendLocalTermInfo(cmd, helpLines.join('\n'));
+    try { $('gwTermInput').focus(); } catch (_) {}
+    return;
+  }
+
+  $('termRunBtn').disabled = true;
+  try {
+    const r = await window.azuApiJson('/api/git-wb/term-exec', { target_dir: $('targetDir').value.trim(), command: cmd });
+    if (r && r.entry) {
+      appendTermEntries([r.entry], { session: getActiveTermSession() });
+      if (typeof r.entry.seq === 'number' && r.entry.seq > termState.lastSeq) termState.lastSeq = r.entry.seq;
+    }
+    if (/^(git|gh)\b/i.test(cmd)) {
+      await refreshAfterTermCmd(cmd);
+    }
+  } catch (err) {
+    toast(err.message || '執行指令失敗', true);
+  } finally {
+    $('termRunBtn').disabled = false;
+    try { $('gwTermInput').focus(); } catch (_) {}
+  }
+}
+
+function setTermHeight(px, persist) {
+  const drawer = $('gwTermDrawer');
+  if (!drawer) return;
+  const maxH = Math.max(220, Math.round(window.innerHeight * 0.68));
+  const clamped = Math.max(130, Math.min(maxH, Math.round(px)));
+  drawer.style.height = clamped + 'px';
+  $('termSizeBtn').textContent = clamped >= 320 ? '收合' : '展開';
+  if (persist) {
+    try { localStorage.setItem('azu_gw_term_h', String(clamped)); } catch (_) {}
+  }
+}
+
+(function initPanelResizers() {
+  try {
+    const savedTermH = Number(localStorage.getItem('azu_gw_term_h'));
+    if (savedTermH >= 130) setTermHeight(savedTermH, false);
+  } catch (_) {}
+
+  const termResizer = $('termResizer');
+  if (termResizer) {
+    termResizer.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const drawer = $('gwTermDrawer');
+      const startY = e.clientY;
+      const startH = drawer.getBoundingClientRect().height;
+      termResizer.classList.add('dragging');
+      document.body.classList.add('azu-resizing-row');
+      const onMove = (ev) => setTermHeight(startH + (startY - ev.clientY), false);
+      const onUp = () => {
+        termResizer.classList.remove('dragging');
+        document.body.classList.remove('azu-resizing-row');
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        setTermHeight(drawer.getBoundingClientRect().height, true);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+    termResizer.addEventListener('dblclick', () => {
+      setTermHeight(230, false);
+      try { localStorage.removeItem('azu_gw_term_h'); } catch (_) {}
+    });
+  }
+
+  })();
+
+function syncGhLayoutForTerminal(termOpen) {
+  const isGhTab = $('panel-github') && $('panel-github').classList.contains('active');
+  if (termOpen && isGhTab && ghFocusedView === 'all') {
+    ghAutoFocusedByTerm = true;
+    applyGhPanelView(ghLastFocusedCard || 'runs', true);
+  } else if (!termOpen && ghAutoFocusedByTerm) {
+    ghAutoFocusedByTerm = false;
+    applyGhPanelView('all', true);
+  }
+}
+$('toggleTermBtn').onclick = () => {
+  const open = $('gwTermDrawer').classList.toggle('open');
+  $('toggleTermBtn').classList.toggle('primary', open);
+  syncGhLayoutForTerminal(open);
+  if (open) { syncTermLog(); $('gwTermInput').focus(); }
+  else closeTermAutocomplete();
+};
+$('termCloseBtn').onclick = () => {
+  $('gwTermDrawer').classList.remove('open');
+  $('toggleTermBtn').classList.remove('primary');
+  syncGhLayoutForTerminal(false);
+  closeTermAutocomplete();
+};
+$('termSizeBtn').onclick = () => {
+  const curH = $('gwTermDrawer').getBoundingClientRect().height;
+  setTermHeight(curH >= 320 ? 230 : 380, true);
+};
+$('termClearBtn').onclick = clearTerminalOutput;
+$('termRunBtn').onclick = () => runTermCommand($('gwTermInput').value);
+$('gwTermInput').addEventListener('input', () => {
+  acState.idx = 0;
+  acState.navigated = false;
+  renderTermAutocomplete();
+});
+$('gwTermInput').addEventListener('blur', () => {
+  setTimeout(closeTermAutocomplete, 120);
+});
+$('gwTermInput').onkeydown = (e) => {
+  const inp = $('gwTermInput');
+  if (e.key === 'Tab') {
+    if (acState.open && acState.items.length) {
+      e.preventDefault();
+      applyTermSuggestion(acState.idx);
+      return;
+    }
+  } else if (e.key === 'ArrowRight') {
+    if (acState.ghost && inp.selectionStart === inp.value.length && inp.selectionEnd === inp.value.length) {
+      e.preventDefault();
+      fillTermInput(acState.ghost);
+      if (!acState.ghost.endsWith(' ') && !acState.ghost.includes('""')) closeTermAutocomplete();
+      return;
+    }
+  } else if (e.key === 'Escape') {
+    if (acState.open) {
+      e.preventDefault();
+      closeTermAutocomplete();
+      return;
+    }
+  } else if (e.key === 'ArrowUp') {
+    if (acState.open && acState.items.length) {
+      e.preventDefault();
+      acState.idx = (acState.idx - 1 + acState.items.length) % acState.items.length;
+      acState.navigated = true;
+      renderTermAutocomplete();
+      return;
+    }
+    if (termState.history.length) {
+      e.preventDefault();
+      termState.histIdx = Math.max(0, termState.histIdx - 1);
+      inp.value = termState.history[termState.histIdx] || '';
+      closeTermAutocomplete();
+    }
+  } else if (e.key === 'ArrowDown') {
+    if (acState.open && acState.items.length) {
+      e.preventDefault();
+      acState.idx = (acState.idx + 1) % acState.items.length;
+      acState.navigated = true;
+      renderTermAutocomplete();
+      return;
+    }
+    if (termState.history.length) {
+      e.preventDefault();
+      termState.histIdx = Math.min(termState.history.length, termState.histIdx + 1);
+      inp.value = termState.history[termState.histIdx] || '';
+      closeTermAutocomplete();
+    }
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    if (acState.open && acState.navigated && acState.items[acState.idx]) {
+      const chosen = acState.items[acState.idx].cmd;
+      if (chosen !== inp.value) {
+        applyTermSuggestion(acState.idx);
+        return;
+      }
+    }
+    runTermCommand(inp.value);
+  }
+};
+document.querySelectorAll('[data-quick-cmd]').forEach(btn => {
+  btn.onclick = () => runTermCommand(btn.dataset.quickCmd);
+});
+document.querySelectorAll('[data-fill-cmd]').forEach(btn => {
+  btn.onclick = () => fillTermInput(btn.dataset.fillCmd);
+});
+
+function openGhSetupModal() {
+  const st = state.ghStatus || { installed: false, auth: false };
+  if (typeof window.azuOpenGhSetupModal === 'function') {
+    window.azuOpenGhSetupModal({
+      statusUrl: '/api/git-wb/gh-status',
+      installUrl: '/api/git-wb/gh-install',
+      loginUrl: '/api/git-wb/gh-launch-login',
+      logoutUrl: '/api/git-wb/gh-logout',
+      jobStartUrl: '/api/git-wb/gh-job-start',
+      jobPollUrl: '/api/git-wb/gh-job-poll',
+      targetDir: () => $('targetDir').value.trim(),
+      initialStatus: { gh_available: !!st.installed, authenticated: !!st.auth, active_user: st.user || '' },
+      onDone: async () => { await loadGithubOverview(); },
+      onToast: toast,
+    });
+    return;
+  }
+  toast('GitHub CLI 引導模組尚未載入', true);
+}
+$('ghSetupGuideBtn').onclick = openGhSetupModal;
+let ghFocusedView = 'all';
+let ghLastFocusedCard = 'runs';
+let ghAutoFocusedByTerm = false;
+function applyGhPanelView(view, fromTerm) {
+  ghFocusedView = view || 'all';
+  if (ghFocusedView !== 'all') ghLastFocusedCard = ghFocusedView;
+  if (!fromTerm) ghAutoFocusedByTerm = false;
+  const grid = $('ghPanelsGrid');
+  if (grid) grid.classList.toggle('single-focus', ghFocusedView !== 'all');
+  document.querySelectorAll('#ghPanelsGrid [data-gh-card]').forEach(card => {
+    const k = card.dataset.ghCard;
+    card.classList.toggle('hidden-by-focus', ghFocusedView !== 'all' && k !== ghFocusedView);
+    const btn = card.querySelector('[data-gh-focus]');
+    if (btn) btn.textContent = (ghFocusedView === k) ? '還原' : '展開';
+  });
+  document.querySelectorAll('#ghViewBar [data-gh-view]').forEach(b => {
+    b.classList.toggle('active', b.dataset.ghView === ghFocusedView);
+  });
+}
+document.querySelectorAll('#ghViewBar [data-gh-view]').forEach(btn => {
+  btn.onclick = () => applyGhPanelView(btn.dataset.ghView);
+});
+document.querySelectorAll('#ghPanelsGrid [data-gh-focus]').forEach(btn => {
+  btn.onclick = () => applyGhPanelView(ghFocusedView === btn.dataset.ghFocus ? 'all' : btn.dataset.ghFocus);
+});
+$('ghLogoutBtn').onclick = async () => {
+  const okGo = await confirmDialog('確定要登出目前的 GitHub CLI 帳戶（github.com）嗎？', { title: '登出 GitHub CLI', confirmText: '登出', cancelText: '取消', danger: true, confirmKey: 'git_wb.gh_logout', allowDontAsk: true });
+  if (!okGo) return;
+  await withBtnBusy($('ghLogoutBtn'), '', async () => {
+    try {
+      const res = await api('/api/git-wb/gh-logout', { target_dir: $('targetDir').value.trim(), user: (state.ghStatus && state.ghStatus.user) || '' });
+      if (res && res.ok) {
+        toast('已登出 GitHub CLI。');
+        if (window.parent && window.parent !== window) { try { window.parent.postMessage({ type: 'azu-gh-user-changed', user: '' }, '*'); } catch (_) {} }
+      }
+      else toast((res && res.error) || '登出失敗', true);
+      await loadGithubOverview();
+    } catch (e) {
+      toast(e.message || String(e), true);
+    }
+  });
+};
+function closeGhDetailModal() {
+  $('ghDetailBackdrop').classList.remove('open');
+}
+$('ghDetailCloseBtn').onclick = closeGhDetailModal;
+$('ghDetailBackdrop').onclick = (e) => { if (e.target === $('ghDetailBackdrop')) closeGhDetailModal(); };
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('ghDetailBackdrop').classList.contains('open')) closeGhDetailModal();
+});
+
+function buildMdDetailHtml(label, rawText, key) {
+  const txt = String(rawText || '').trim();
+  let previewHtml = '<div style="color:var(--muted);font-size:12px;">(無說明內容)</div>';
+  if (txt) {
+    if (typeof window.azuRenderMarkdown === 'function') {
+      const rendered = window.azuRenderMarkdown(txt);
+      previewHtml = typeof rendered === 'string'
+        ? rendered
+        : ((rendered && typeof rendered.html === 'string') ? rendered.html : `<pre class="gw-detail-pre" data-resize-h-key="gw-detail-pre">${esc(txt)}</pre>`);
+    } else {
+      previewHtml = `<pre class="gw-detail-pre" data-resize-h-key="gw-detail-pre">${esc(txt)}</pre>`;
+    }
+  }
+  return [
+    `<div class="gw-md-head">`,
+    `  <div style="font-size:12px;font-weight:600;">${esc(label)}</div>`,
+    `  <div class="azu-row" style="gap:4px;">`,
+    `    <button type="button" class="azu-btn small primary" data-md-toggle="${esc(key)}" data-md-mode="preview">預覽</button>`,
+    `    <button type="button" class="azu-btn small" data-md-toggle="${esc(key)}" data-md-mode="source">原始碼</button>`,
+    `    <button type="button" class="azu-btn small" data-md-copy="${esc(key)}"><span data-svg="copy"></span><span>複製</span></button>`,
+    `  </div>`,
+    `</div>`,
+    `<div id="mdPrev_${esc(key)}" class="gw-md-preview" data-resize-h-key="gw-md-preview">${previewHtml}</div>`,
+    `<pre id="mdSrc_${esc(key)}" class="gw-detail-pre" data-resize-h-key="gw-detail-pre" style="display:none;">${esc(txt || '(無說明內容)')}</pre>`,
+  ].join('');
+}
+
+async function copyTextWithToast(txt) {
+  if (typeof window.azuCopyTextWithToast === 'function') {
+    return window.azuCopyTextWithToast(txt, '已複製內容', '無法寫入剪貼簿');
+  }
+  const ok = await navigator.clipboard.writeText(txt).then(() => true, () => false);
+  toast(ok ? '已複製內容' : '無法寫入剪貼簿', !ok);
+  return ok;
+}
+
+function wireMdDetailControls(container, rawMap) {
+  container.querySelectorAll('[data-md-toggle]').forEach(btn => {
+    btn.onclick = () => {
+      const key = btn.dataset.mdToggle;
+      const mode = btn.dataset.mdMode;
+      container.querySelectorAll(`[data-md-toggle="${key}"]`).forEach(b => b.classList.toggle('primary', b.dataset.mdMode === mode));
+      const pv = $('mdPrev_' + key);
+      const sr = $('mdSrc_' + key);
+      if (pv) pv.style.display = mode === 'preview' ? '' : 'none';
+      if (sr) sr.style.display = mode === 'source' ? '' : 'none';
+    };
+  });
+  container.querySelectorAll('[data-md-copy]').forEach(btn => {
+    btn.onclick = () => copyTextWithToast(rawMap[btn.dataset.mdCopy] || '');
+  });
+  if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(container);
+}
+
+async function openGhItemDetail(kind, ref, title, extraDate, presetUrl) {
+  const bd = $('ghDetailBackdrop');
+  const body = $('ghDetailBody');
+  const badge = $('ghDetailBadge');
+  const ext = $('ghDetailExtLink');
+  const reqId = ++state.ghDetailReqId;
+  const tgt = $('targetDir').value.trim();
+  const cacheKey = `${tgt}|${kind}|${ref}`;
+
+  $('ghDetailTitle').textContent = title || ref;
+  badge.style.display = 'none';
+  if (presetUrl) {
+    ext.href = presetUrl;
+    ext.style.display = '';
+  } else {
+    ext.style.display = 'none';
+  }
+  body.innerHTML = '<div style="padding:8px 2px;color:var(--muted);font-size:12.5px;">載入細項資訊中...</div>';
+  bd.classList.add('open');
+  if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(bd);
+
+  try {
+    const cached = state.ghDetailCache.get(cacheKey);
+    let res;
+    if (cached && (Date.now() - cached.ts) < 60000) {
+      res = cached.res;
+    } else {
+      res = await api('/api/git-wb/gh-item-detail', { target_dir: tgt, kind, ref, include_log: false });
+      state.ghDetailCache.set(cacheKey, { ts: Date.now(), res });
+    }
+    if (reqId !== state.ghDetailReqId) return;
+    const d = res.data || {};
+    if (d.url) { ext.href = d.url; ext.style.display = ''; }
+    if (kind === 'run') {
+      const conc = d.conclusion || d.status || '';
+      badge.textContent = conc;
+      badge.className = 'azu-pill ' + (conc === 'success' ? 'ok' : (conc === 'failure' ? 'warn' : ''));
+      badge.style.display = '';
+      const jobs = Array.isArray(d.jobs) ? d.jobs : [];
+      const jobsHtml = jobs.length
+        ? `<div style="display:flex;flex-direction:column;gap:4px;">` + jobs.map(j => {
+            const jc = j.conclusion === 'success' ? 'ok' : (j.conclusion === 'failure' ? 'warn' : '');
+            return `<div class="gw-row" style="padding:6px 8px;"><span style="font-size:12px;font-weight:600;">${esc(j.name || 'Job')}</span><span class="azu-pill ${jc}" style="font-size:10.5px;">${esc(j.conclusion || j.status || '')}</span></div>`;
+          }).join('') + `</div>`
+        : '';
+      const logHeader = `<div class="gw-md-head"><div style="font-size:12px;font-weight:600;color:var(--warn);">失敗 Log 摘要</div><button type="button" id="ghFailedLogCopyBtn" class="azu-btn small"${res.failed_log ? '' : ' disabled'}><span data-svg="copy"></span><span>複製</span></button></div>`;
+      const logSection = res.failed_log
+        ? `${logHeader}<pre class="gw-detail-pre" data-resize-h-key="gw-detail-pre">${esc(res.failed_log)}</pre>`
+        : (res.has_failed_log
+          ? `${logHeader}<div id="ghFailedLogBox" style="font-size:12px;color:var(--muted);padding:8px 10px;border:1px dashed var(--border);border-radius:8px;">背景載入失敗 Log 中…</div>`
+          : '');
+      body.innerHTML = [
+        `<div style="font-size:12px;color:var(--muted);" class="mono">Workflow: ${esc(d.workflowName || '')} · Branch: ${esc(d.headBranch || '')} · Event: ${esc(d.event || '')} · SHA: ${esc((d.headSha || '').slice(0, 8))}</div>`,
+        jobsHtml ? `<div style="font-size:12px;font-weight:600;">Jobs 狀態</div>${jobsHtml}` : '',
+        logSection,
+      ].join('');
+      if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(body);
+      if (typeof window.azuInitResizableBoxes === 'function') window.azuInitResizableBoxes();
+      const copyLogBtn = $('ghFailedLogCopyBtn');
+      if (copyLogBtn) {
+        copyLogBtn.onclick = () => {
+          const txt = String(res.failed_log || '').trim();
+          if (txt) copyTextWithToast(txt);
+        };
+      }
+      if (res.has_failed_log && !res.failed_log) {
+        api('/api/git-wb/gh-run-failed-log', { target_dir: tgt, run_id: ref }).then(lr => {
+          if (reqId !== state.ghDetailReqId) return;
+          const box = $('ghFailedLogBox');
+          if (!box) return;
+          const hasTxt = Boolean(lr && lr.failed_log);
+          const txt = hasTxt ? lr.failed_log : '(無失敗 Log 內容)';
+          res.failed_log = hasTxt ? lr.failed_log : '';
+          box.outerHTML = `<pre class="gw-detail-pre" data-resize-h-key="gw-gh-failed-log">${esc(txt)}</pre>`;
+          if (typeof window.azuInitResizableBoxes === 'function') window.azuInitResizableBoxes();
+          if ($('ghFailedLogCopyBtn')) $('ghFailedLogCopyBtn').disabled = !hasTxt;
+        }).catch(err => {
+          if (reqId !== state.ghDetailReqId) return;
+          const box = $('ghFailedLogBox');
+          if (box) box.textContent = err.message || '載入失敗 Log 時發生錯誤';
+        });
+      }
+    } else if (kind === 'release') {
+      badge.textContent = d.isDraft ? 'Draft' : (d.isPrerelease ? 'Prerelease' : 'Published');
+      badge.className = 'azu-pill ' + (d.isDraft ? 'warn' : 'ok');
+      badge.style.display = '';
+      const assets = Array.isArray(d.assets) ? d.assets : [];
+      const assetsHtml = assets.length
+        ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">` + assets.map(a => `<span class="azu-pill" style="font-size:11px;">${esc(a.name)} (${Math.max(1, Math.round((a.size || 0) / 1024))} KB)</span>`).join('') + `</div>`
+        : '<div style="font-size:12px;color:var(--muted);">無附加資產檔案。</div>';
+      body.innerHTML = [
+        `<div style="font-size:12px;color:var(--muted);" class="mono">Tag: ${esc(d.tagName || ref)} · Date: ${esc((d.publishedAt || d.createdAt || '').slice(0, 10))}</div>`,
+        buildMdDetailHtml('Release Notes', d.body || '', 'rel'),
+        `<div style="font-size:12px;font-weight:600;">附加資產</div>${assetsHtml}`,
+      ].join('');
+      wireMdDetailControls(body, { rel: d.body || '' });
+    } else if (kind === 'pr') {
+      badge.textContent = d.isDraft ? 'Draft' : (d.state || 'OPEN');
+      badge.className = 'azu-pill ' + (d.isDraft ? 'warn' : 'ok');
+      badge.style.display = '';
+      const checks = Array.isArray(d.statusCheckRollup) ? d.statusCheckRollup : [];
+      const checksHtml = checks.length
+        ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">` + checks.map(c => {
+            const info = classifyPrCheck(c);
+            return `<span class="azu-pill ${info.cls}" style="font-size:11px;">${esc(info.name)} (${esc(info.label)})</span>`;
+          }).join('') + `</div>`
+        : '';
+      body.innerHTML = [
+        `<div style="font-size:12px;color:var(--muted);" class="mono">${esc(d.headRefName || '')} → ${esc(d.baseRefName || '')} · +${esc(d.additions || 0)} / -${esc(d.deletions || 0)} (${esc(d.changedFiles || 0)} files)</div>`,
+        checksHtml ? `<div style="font-size:12px;font-weight:600;">CI Checks</div>${checksHtml}` : '',
+        buildMdDetailHtml('PR 說明', d.body || '', 'pr'),
+      ].join('');
+      wireMdDetailControls(body, { pr: d.body || '' });
+    } else if (kind === 'secret') {
+      const used = Array.isArray(d.used_in) ? d.used_in : [];
+      body.innerHTML = [
+        `<div style="font-size:12px;color:var(--muted);" class="mono">Secret: ${esc(d.name || ref)}${extraDate ? ' · Updated: ' + esc(extraDate) : ''}</div>`,
+        `<div style="font-size:12px;font-weight:600;">引用此 Secret 的 Workflow 檔案</div>`,
+        used.length
+          ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${used.map(u => `<code class="azu-pill ok" style="font-size:11px;">${esc(u)}</code>`).join('')}</div>`
+          : `<div style="font-size:12px;color:var(--muted);">目前本機 .github/workflows/ 中未偵測到直接引用。</div>`,
+        `<div style="font-size:11.5px;color:var(--muted);">基於 GitHub 安全機制，已寫入的 Secret 僅可覆寫或查詢名稱，無法讀取明文值。</div>`,
+      ].join('');
+    }
+  } catch (err) {
+    if (reqId !== state.ghDetailReqId) return;
+    body.innerHTML = `<div style="padding:12px;color:var(--err);font-size:12.5px;">${esc(err.message || '載入細項失敗')}</div>`;
+  }
+}
+
+
+if ($('termNewBtn')) $('termNewBtn').onclick = () => createTermSession();
+if ($('termSbAddBtn')) $('termSbAddBtn').onclick = () => createTermSession();
+renderTermSidebar();

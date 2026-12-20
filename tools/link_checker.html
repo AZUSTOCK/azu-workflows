@@ -7,7 +7,7 @@
   <title>AZUSTOCK · 外連與死鏈巡檢工具</title>
   <style>
     .lc-filters { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
-    .lc-table-wrap { margin-top: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: auto; max-height: 580px; }
+    .lc-table-wrap { margin-top: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: auto; height: 480px; min-height: 200px; }
     .lc-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 12px; }
     .lc-table th, .lc-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
     .lc-table th { position: sticky; top: 0; background: var(--panel); z-index: 1; font-weight: 700; }
@@ -61,7 +61,7 @@
         <input id="searchBox" class="azu-input" style="max-width:240px;margin-left:auto;" placeholder="搜尋網址或檔案路徑…" />
       </div>
 
-      <div class="azu-table-wrap lc-table-wrap">
+      <div class="azu-table-wrap lc-table-wrap azu-resizable-box" data-resize-h-key="link-results">
         <table id="lcTable" class="azu-table lc-table">
           <thead>
             <tr>

@@ -80,6 +80,26 @@ class TestSvgAuditor(unittest.TestCase):
                 span = (node.end_lineno or node.lineno) - node.lineno + 1
                 self.assertLess(span, 130, f"{node.name} is {span} lines (>=130)")
 
+    def test_markdown_inline_svg_refs_without_code_false_positives(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            (repo / "tools/config").mkdir(parents=True)
+            (repo / "tools/config/svgs.json").write_text(json.dumps({
+                "articleIcon": "<svg/>",
+                "codeExampleOnly": "<svg/>",
+                "plainWord": "<svg/>",
+            }), encoding="utf-8")
+            (repo / "post.md").write_text(
+                "Hello :svg[articleIcon|accent|1.2em]: world plainWord\n"
+                "Inline `:svg[codeExampleOnly]:`\n"
+                "```markdown\n:svg[codeExampleOnly]:\n<svg></svg>\n```\n",
+                encoding="utf-8",
+            )
+            rep = svg_auditor.audit_svgs(repo)
+            self.assertTrue(rep["ok"])
+            self.assertEqual(rep["unused_keys"], ["codeExampleOnly", "plainWord"])
+            self.assertEqual(rep["inline_svgs"], [])
+
     def test_runs_cleanly_on_azu_workflows_repo(self):
         rep = svg_auditor.audit_svgs(ROOT)
         self.assertTrue(rep["ok"])

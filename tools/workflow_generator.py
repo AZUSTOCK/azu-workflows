@@ -1163,6 +1163,54 @@ def _gen_link_check_workflow(
     checklist.append("Link Check (.github/workflows/link-check.yml) scans Markdown/HTML links via reusable-link-check.yml.")
 
 
+
+def _gen_wiki_sync_workflow(
+    options: dict, base_uses: str, ref: str, files: dict[str, str], checklist: list[str]
+) -> None:
+    """Generate .github/workflows/wiki-sync.yml calling reusable-wiki-sync.yml."""
+    docs_dir = str(options.get("wiki_docs_dir") or "docs").strip() or "docs"
+    sync_readme = bool(options.get("wiki_sync_readme", True))
+    gen_sidebar = bool(options.get("wiki_generate_sidebar", True))
+    exclude_patterns = str(options.get("wiki_exclude_patterns") or "").strip()
+    rewrite_images = bool(options.get("wiki_rewrite_images", True))
+    branch = str(options.get("default_branch") or "main").strip() or "main"
+
+    with_lines = [f"      docs_dir: {_yaml_quote(docs_dir)}"]
+    if not sync_readme:
+        with_lines.append("      sync_readme: false")
+    if not gen_sidebar:
+        with_lines.append("      generate_sidebar: false")
+    if exclude_patterns:
+        with_lines.append(f"      exclude_patterns: {_yaml_quote(exclude_patterns)}")
+    if not rewrite_images:
+        with_lines.append("      rewrite_images: false")
+    py_ver = str(options.get("wiki_python_version") or "3.12").strip() or "3.12"
+    if py_ver != "3.12":
+        with_lines.append(f"      python_version: {_yaml_quote(py_ver)}")
+
+    paths_lines = [f"      - {_yaml_quote(docs_dir.rstrip('/') + '/**/*.md')}"]
+    if sync_readme:
+        paths_lines.append('      - "README.md"')
+
+    files[".github/workflows/wiki-sync.yml"] = (
+        "name: Wiki Sync\n\n"
+        "on:\n"
+        "  push:\n"
+        "    branches:\n"
+        f"      - {_yaml_quote(branch)}\n"
+        "    paths:\n"
+        + "\n".join(paths_lines) + "\n"
+        "  workflow_dispatch:\n\n"
+        "permissions:\n"
+        "  contents: write\n\n"
+        "jobs:\n"
+        "  wiki-sync:\n"
+        f"    uses: {base_uses}/reusable-wiki-sync.yml@{ref}\n"
+        "    with:\n"
+        + "\n".join(with_lines) + "\n"
+    )
+    checklist.append("Wiki Sync (.github/workflows/wiki-sync.yml) syncs Markdown docs to GitHub Wiki via reusable-wiki-sync.yml.")
+
 def _gen_dependabot_config(
     options: dict, selected: set[str], files: dict[str, str], checklist: list[str]
 ) -> None:
@@ -1274,6 +1322,8 @@ def generate_workflows(options: dict) -> dict:
         _gen_node_ci_workflow(options, base_uses, ref, files, checklist)
     if "link_check" in selected:
         _gen_link_check_workflow(options, base_uses, ref, files, checklist)
+    if "wiki_sync" in selected:
+        _gen_wiki_sync_workflow(options, base_uses, ref, files, checklist)
     if "dependabot" in selected:
         _gen_dependabot_config(options, selected, files, checklist)
     if "community" in selected:

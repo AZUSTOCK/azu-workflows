@@ -1319,7 +1319,7 @@ def _format_github_release_result(data: dict, slug: str, cur: str, releases_url:
         "body_excerpt": body_text[:480] + ("…" if len(body_text) > 480 else ""),
         "cached": False,
     }
-def prune_old_backups(root_dir: Path, *, older_than_days: int = 30, use_trash: bool = True) -> dict:
+def prune_expired_backups(root_dir: Path, *, older_than_days: int = 30, use_trash: bool = True) -> dict:
     """Remove discovered backup snapshots whose mtime is older than older_than_days."""
     from datetime import datetime
     days = max(1, int(older_than_days or 30))
@@ -1346,6 +1346,9 @@ def prune_old_backups(root_dir: Path, *, older_than_days: int = 30, use_trash: b
     res = delete_repo_backups(root_dir, stale, use_trash=use_trash)
     res["older_than_days"] = days
     return res
+
+
+prune_old_backups = prune_expired_backups
 
 
 def check_repo_update(repo_root: Path, *, force: bool = False, timeout: float = 6.0) -> dict:
@@ -1575,6 +1578,49 @@ def fetch_all_managed_repos(wf_root: Path = ROOT_DIR) -> dict:
         "results": results,
         "drift": build_multi_repo_drift_overview(wf_root),
     }
+
+
+
+
+def batch_audit_managed_repos(root_dir: Path, mode: str = "repo_guard") -> dict:
+    """Run repo_guard or dep_auditor in parallel across all managed repositories."""
+    from concurrent.futures import ThreadPoolExecutor
+    m = str(mode or "repo_guard").strip().lower()
+    if m not in ("repo_guard", "dep_auditor"):
+        return {"ok": False, "error": f"Unsupported batch audit mode: {mode}"}
+    from tools import init_workflow
+    raw_reg = init_workflow.load_registry()
+    repos = raw_reg.get("repos") if isinstance(raw_reg, dict) else (raw_reg if isinstance(raw_reg, list) else [])
+    if not repos:
+        return {"ok": True, "mode": m, "total": 0, "clean": 0, "issues": 0, "results": []}
+
+    def _audit_one(r: dict) -> dict:
+        tdir = Path(str(r.get("target_dir") or "")).expanduser()
+        name = str(r.get("repo_name") or tdir.name)
+        if not tdir.is_dir():
+            return {"repo_name": name, "target_dir": str(tdir), "ok": False, "errors": 1, "warnings": 0, "summary": "Directory missing"}
+        try:
+            if m == "repo_guard":
+                from tools import repo_guard as _rg
+                rep = _rg.scan_repository(tdir)
+                fnds = rep.get("findings") or []
+                errs = sum(1 for f in fnds if str(f.get("severity") or "").lower() == "error")
+                warns = sum(1 for f in fnds if str(f.get("severity") or "").lower() in ("warn", "warning"))
+                return {"repo_name": name, "target_dir": str(tdir), "ok": errs == 0, "errors": errs, "warnings": warns, "summary": f"error={errs}, warn={warns}"}
+            else:
+                from tools import dep_auditor as _da
+                rep = _da.audit_workflows(str(tdir))
+                outdated = int(rep.get("outdated_count") or 0)
+                total_uses = int(rep.get("total_uses") or 0)
+                return {"repo_name": name, "target_dir": str(tdir), "ok": outdated == 0, "errors": 0, "warnings": outdated, "summary": f"outdated={outdated}/{total_uses}"}
+        except (ImportError, OSError, RuntimeError, ValueError) as exc:
+            return {"repo_name": name, "target_dir": str(tdir), "ok": False, "errors": 1, "warnings": 0, "summary": str(exc)}
+
+    with ThreadPoolExecutor(max_workers=min(6, max(1, len(repos)))) as pool:
+        results = list(pool.map(_audit_one, repos))
+    clean = sum(1 for x in results if x["ok"] and x["warnings"] == 0)
+    issues = len(results) - clean
+    return {"ok": True, "mode": m, "total": len(results), "clean": clean, "issues": issues, "results": results}
 
 
 def pull_all_managed_repos(wf_root: Path = ROOT_DIR) -> dict:
@@ -2452,24 +2498,14 @@ def dispatch_common_hub_post(
         if req_path == "/api/hub/git-pull-all":
             tool_runtime.send_json(handler, pull_all_managed_repos(root_dir))
             return True
-        if req_path == "/api/hub/gh-rerun":
-            from tools import git_workbench as _gw
-            tgt = str(body.get("target_dir") or root_dir).strip() or str(root_dir)
-            rid = str(body.get("run_id") or "").strip()
-            res = _gw.gh_rerun_failed_run(tgt, rid, failed_only=bool(body.get("failed_only", True)))
+        if req_path == "/api/hub/batch-audit":
+            res = batch_audit_managed_repos(root_dir, mode=str(body.get("mode") or "repo_guard"))
             tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
             return True
-        if req_path == "/api/hub/gh-draft-release":
-            from tools import git_workbench as _gw
-            tgt = str(body.get("target_dir") or root_dir).strip() or str(root_dir)
-            res = _gw.gh_create_draft_release(
-                tgt,
-                str(body.get("tag") or ""),
-                title=str(body.get("title") or ""),
-                notes=str(body.get("notes") or ""),
-                files=body.get("files") if isinstance(body.get("files"), list) else [],
-            )
-            tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
+        if _handle_hub_gh_post(handler, req_path, body, root_dir=root_dir):
+            return True
+        from tools import hub_workspace_ops as _hwo
+        if _hwo.handle_hub_workspace_ops_post(handler, req_path, body, root_dir=root_dir, hub_module=sys.modules[__name__]):
             return True
         if req_path == "/api/hub/stop-tool":
             tool_runtime.send_json(handler, stop_hub_subproc_tool(tid))
@@ -2520,7 +2556,7 @@ def dispatch_common_hub_post(
             eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
             days = int(body.get("older_than_days") or 30)
             use_trash = bool(body.get("use_trash", True))
-            tool_runtime.send_json(handler, prune_old_backups(eff_root, older_than_days=days, use_trash=use_trash))
+            tool_runtime.send_json(handler, prune_expired_backups(eff_root, older_than_days=days, use_trash=use_trash))
             return True
         if req_path == "/api/hub/delete-backups":
             eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
@@ -2549,3 +2585,65 @@ def dispatch_common_hub_post(
         tool_runtime.send_json(handler, {"ok": False, "error": str(exc)}, status=400)
         return True
     return False
+
+
+def _handle_hub_gh_post(handler, req_path: str, body: dict, *, root_dir: Path) -> bool:
+    """Handle GitHub-related /api/hub/gh-* POST actions."""
+    tgt = str(body.get("target_dir") or root_dir).strip() or str(root_dir)
+    if req_path == "/api/hub/gh-auth-switch":
+        res = tool_runtime.switch_gh_account(tgt, str(body.get("user") or ""))
+        if res.get("ok"):
+            invalidate_gh_auth_user_cache()
+        tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
+        return True
+    if req_path == "/api/hub/gh-rerun":
+        from tools import git_workbench as _gw
+        rid = str(body.get("run_id") or "").strip()
+        res = _gw.gh_rerun_failed_run(tgt, rid, failed_only=bool(body.get("failed_only", True)))
+        tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
+        return True
+    if req_path == "/api/hub/gh-draft-release":
+        from tools import git_workbench as _gw
+        res = _gw.gh_create_draft_release(
+            tgt,
+            str(body.get("tag") or ""),
+            title=str(body.get("title") or ""),
+            notes=str(body.get("notes") or ""),
+            files=body.get("files") if isinstance(body.get("files"), list) else [],
+        )
+        tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
+        return True
+    return False
+
+
+_GH_USER_CACHE: dict = {"ts": 0.0, "data": None}
+
+
+def invalidate_gh_auth_user_cache() -> None:
+    """Clear the cached GitHub CLI active account snapshot."""
+    with _HUB_LOCK:
+        _GH_USER_CACHE["ts"] = 0.0
+        _GH_USER_CACHE["data"] = None
+
+
+def get_gh_auth_user_cached(*, ttl: float = 60.0, force: bool = False) -> dict:
+    """Return cached active GitHub CLI login user and account list without blocking Hub startup."""
+    now = time.monotonic()
+    if not force:
+        with _HUB_LOCK:
+            cached = _GH_USER_CACHE.get("data")
+            if cached is not None and (now - float(_GH_USER_CACHE.get("ts") or 0.0)) < ttl:
+                return dict(cached)
+    st = tool_runtime.get_gh_status()
+    user = str(st.get("active_user") or st.get("gh_user") or "").strip()
+    res = {
+        "ok": True,
+        "gh_available": bool(st.get("gh_available")),
+        "authenticated": bool(st.get("authenticated") and user),
+        "user": user,
+        "accounts": list(st.get("accounts") or []),
+    }
+    with _HUB_LOCK:
+        _GH_USER_CACHE["ts"] = now
+        _GH_USER_CACHE["data"] = dict(res)
+    return res

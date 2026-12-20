@@ -52,6 +52,16 @@ const I18N = {
     wf_python_ci: "Python CI 檢查（語法／編碼／安全／測試）",
     wf_node_ci: "Node.js CI 檢查（Lint／測試／建置）",
     wf_link_check: "死鏈掃描（排程／手動檢查斷鏈）",
+    wf_wiki_sync: "GitHub Wiki 自動同步（docs/ → Wiki）",
+    btn_wiki_setup: "啟用／檢查 Wiki",
+    grp_wiki_sync: "GitHub Wiki 自動同步 (reusable-wiki-sync.yml)",
+    lbl_wiki_docs_dir: "來源文件目錄 (docs_dir)",
+    lbl_wiki_exclude: "排除 Glob（逗號分隔，選填）",
+    lbl_wiki_py_ver: "Python 版本 (python_version)",
+    btn_wiki_check_preview: "檢查 Wiki 狀態並預覽同步頁面",
+    lbl_wiki_sync_readme: "同步 README.md 為 Wiki 首頁 (Home.md)",
+    lbl_wiki_gen_sidebar: "自動產生側邊欄導覽 (_Sidebar.md)",
+    lbl_wiki_rewrite_img: "自動將相對路徑圖片轉為 raw.githubusercontent.com 連結",
     wf_dependabot: "Dependabot 自動依賴更新（.github/dependabot.yml）",
     wf_community: "開源治理範本（Issue／PR 模板 + SECURITY.md）",
     grp_node_ci: "Node.js CI 檢查 (reusable-node-ci.yml)",
@@ -276,6 +286,16 @@ const I18N = {
     wf_python_ci: "Python CI checks (syntax / encoding / guard / tests)",
     wf_node_ci: "Node.js CI checks (lint / test / build)",
     wf_link_check: "Broken Link Check (scheduled / manual)",
+    wf_wiki_sync: "GitHub Wiki Auto-Sync (docs/ → Wiki)",
+    btn_wiki_setup: "Enable / Check Wiki",
+    grp_wiki_sync: "GitHub Wiki Auto-Sync (reusable-wiki-sync.yml)",
+    lbl_wiki_docs_dir: "Source docs directory (docs_dir)",
+    lbl_wiki_exclude: "Exclude globs (comma-separated, optional)",
+    lbl_wiki_py_ver: "Python version (python_version)",
+    btn_wiki_check_preview: "Check Wiki Status & Preview Pages",
+    lbl_wiki_sync_readme: "Sync README.md as Wiki Home.md",
+    lbl_wiki_gen_sidebar: "Auto-generate sidebar (_Sidebar.md)",
+    lbl_wiki_rewrite_img: "Rewrite relative image paths to raw.githubusercontent.com",
     wf_dependabot: "Dependabot dependency updates (.github/dependabot.yml)",
     wf_community: "Open-source templates (Issue/PR + SECURITY.md)",
     grp_node_ci: "Node.js CI checks (reusable-node-ci.yml)",
@@ -500,6 +520,16 @@ const I18N = {
     wf_python_ci: "Python CI チェック（構文／文字コード／保護／テスト）",
     wf_node_ci: "Node.js CI チェック（Lint／テスト／ビルド）",
     wf_link_check: "リンク切れチェック（定期／手動スキャン）",
+    wf_wiki_sync: "GitHub Wiki 自動同期（docs/ → Wiki）",
+    btn_wiki_setup: "Wiki を有効化／確認",
+    grp_wiki_sync: "GitHub Wiki 自動同期 (reusable-wiki-sync.yml)",
+    lbl_wiki_docs_dir: "ドキュメントディレクトリ (docs_dir)",
+    lbl_wiki_exclude: "除外 Glob（カンマ区切り・任意）",
+    lbl_wiki_py_ver: "Python バージョン (python_version)",
+    btn_wiki_check_preview: "Wiki 状態の確認とページプレビュー",
+    lbl_wiki_sync_readme: "README.md を Wiki の Home.md に同期",
+    lbl_wiki_gen_sidebar: "サイドバー (_Sidebar.md) を自動生成",
+    lbl_wiki_rewrite_img: "相対画像パスを raw.githubusercontent.com へ自動変換",
     wf_dependabot: "Dependabot 依存関係自動更新（.github/dependabot.yml）",
     wf_community: "OSS テンプレート（Issue／PR + SECURITY.md）",
     grp_node_ci: "Node.js CI チェック (reusable-node-ci.yml)",
@@ -800,6 +830,7 @@ const _WIZ_WF_BOXES = [
   ["wf_python_ci", "python_ci"],
   ["wf_node_ci", "node_ci"],
   ["wf_link_check", "link_check"],
+  ["wf_wiki_sync", "wiki_sync"],
   ["wf_dependabot", "dependabot"],
   ["wf_community", "community"],
 ];
@@ -847,6 +878,12 @@ const _WIZ_FIELDS = [
   ["p_lc_strict", "link_check_strict", "chk", true],
   ["p_lc_strict_warn", "link_check_strict_warn", "chk", false],
   ["p_lc_discord_alert", "link_check_discord_alert", "chk", false],
+  ["p_wiki_docs_dir", "wiki_docs_dir", "trim", "docs"],
+  ["p_wiki_exclude", "wiki_exclude_patterns", "trim", ""],
+  ["p_wiki_py_ver", "wiki_python_version", "trim", "3.12"],
+  ["p_wiki_sync_readme", "wiki_sync_readme", "chk", true],
+  ["p_wiki_gen_sidebar", "wiki_generate_sidebar", "chk", true],
+  ["p_wiki_rewrite_img", "wiki_rewrite_images", "chk", true],
   ["p_dep_interval", "dependabot_interval", "val", "weekly"],
   ["p_dep_pip", "dependabot_pip", "chk", false],
   ["p_dep_npm", "dependabot_npm", "chk", false],
@@ -1141,6 +1178,7 @@ function updateGroupVisibility() {
   const hasPyCi = $("wf_python_ci").checked;
   const hasNodeCi = $("wf_node_ci").checked;
   const hasLinkCheck = $("wf_link_check") ? $("wf_link_check").checked : false;
+  const hasWikiSync = $("wf_wiki_sync") ? $("wf_wiki_sync").checked : false;
   const hasDependabot = $("wf_dependabot").checked;
   const hasCommunity = $("wf_community") ? $("wf_community").checked : false;
   $("grp-discord").classList.toggle("hidden", !hasDiscord);
@@ -1152,6 +1190,7 @@ function updateGroupVisibility() {
   $("grp-python-ci").classList.toggle("hidden", !hasPyCi);
   $("grp-node-ci").classList.toggle("hidden", !hasNodeCi);
   if ($("grp-link-check")) $("grp-link-check").classList.toggle("hidden", !hasLinkCheck);
+  if ($("grp-wiki-sync")) $("grp-wiki-sync").classList.toggle("hidden", !hasWikiSync);
   $("grp-dependabot").classList.toggle("hidden", !hasDependabot);
   $("grp-gates").classList.toggle("hidden", !hasPages && !hasPyCi);
   if ($("relLogReleaseOpts")) $("relLogReleaseOpts").classList.toggle("hidden", !hasLog);
@@ -1171,7 +1210,7 @@ function updateGroupVisibility() {
     const lbl = _bundleRefOpen ? "隱藏參考規則" : "檢視參考規則";
     if (window.azuSetText) window.azuSetText(refBtn, lbl); else refBtn.textContent = lbl;
   }
-  const anyOn = hasDiscord || hasPypi || hasLog || hasScaffold || hasPages || hasPyCi || hasNodeCi || hasLinkCheck || hasDependabot || hasCommunity || hasGa || hasGi || hasBundle;
+  const anyOn = hasDiscord || hasPypi || hasLog || hasScaffold || hasPages || hasPyCi || hasNodeCi || hasLinkCheck || hasWikiSync || hasDependabot || hasCommunity || hasGa || hasGi || hasBundle;
   const anyPreview = anyOn || hasBat;
   if ($("noOptHint")) $("noOptHint").classList.toggle("hidden", anyOn);
   if ($("wfPreviewCard")) $("wfPreviewCard").classList.toggle("hidden", !anyPreview);
@@ -1396,6 +1435,7 @@ window.azuBindBrowseFolder(
 );
 
 async function loadExistingFromTargetDir() {
+  if (typeof resetPerProjectUiState === "function") resetPerProjectUiState();
   const dir = $("targetDir").value.trim();
   if (!dir) return;
   try {
@@ -1521,3 +1561,34 @@ const _giGroup = _bindRulePresetGroup({
 const _getGiLines = _giGroup.getLines;
 const syncGiPresetChips = _giGroup.syncChips;
 
+// GitHub Wiki setup & dry-run preview modal triggers
+function openWizardWikiSetupModal() {
+  if (typeof window.azuOpenWikiSetupModal !== "function") return;
+  window.azuOpenWikiSetupModal({
+    getTargetDir: () => ($("targetDir") ? $("targetDir").value.trim() : ""),
+    getOptions: () => ({
+      docsDir: $("p_wiki_docs_dir") ? $("p_wiki_docs_dir").value.trim() || "docs" : "docs",
+      excludePatterns: $("p_wiki_exclude") ? $("p_wiki_exclude").value.trim() : "",
+      syncReadme: $("p_wiki_sync_readme") ? $("p_wiki_sync_readme").checked : true,
+      generateSidebar: $("p_wiki_gen_sidebar") ? $("p_wiki_gen_sidebar").checked : true,
+      rewriteImages: $("p_wiki_rewrite_img") ? $("p_wiki_rewrite_img").checked : true,
+    }),
+  });
+}
+if ($("wf_wiki_sync")) {
+  $("wf_wiki_sync").addEventListener("change", (e) => {
+    if (e && e.isTrusted && $("wf_wiki_sync").checked) {
+      openWizardWikiSetupModal();
+    }
+  });
+}
+if ($("wfWikiSetupBtn")) {
+  $("wfWikiSetupBtn").addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openWizardWikiSetupModal();
+  });
+}
+if ($("grpWikiCheckBtn")) {
+  $("grpWikiCheckBtn").addEventListener("click", () => openWizardWikiSetupModal());
+}

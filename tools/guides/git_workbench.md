@@ -1,20 +1,68 @@
 # Git Workbench Guide
 
-Git Workbench provides a unified Source Control and GitHub CLI workspace with a 3-mode file/change explorer, live split Diff with per-block revert, direct Stage/Commit/Push, visual branch tree, Tag remote sync, bidirectional Rule Manager, automatic backup protection, and a built-in interactive terminal.
+Git Workbench provides a unified Source Control and GitHub CLI workspace with a 3-mode file/change explorer, live split Diff with per-block revert, direct Stage/Commit/Push, visual branch tree, Tag remote sync, bidirectional Rule Manager, deep Git operations & repo insights, automatic backup protection, and a multi-terminal drawer.
 
 ## Key Features
-- **Working Tree & 3-Mode Explorer**: Switch between **List**, **Change Tree**, and **File Explorer** views (preview any repository file), stage/unstage files, run one-click **Stage All & Commit** (`git add -A && commit`), write commit messages (with `feat:`/`fix:`/`refactor:`/`docs:` prefix chips and a `72`-char subject counter), Commit, and Push directly from the panel.
-- **Live Diff & Per-Block Revert (AzuDiffUI)**: Inspect side-by-side or unified diffs, revert individual hunks/blocks in place, or discard an entire file with automatic backup to `.azu-backups/git_discard/`.
+- **Working Tree & 3-Mode Explorer**: Switch between **List**, **Change Tree**, and **File Explorer** views (preview any repository file), filter changes instantly by filename or `M / A / D / U` status and staging scope, enable focus auto-refresh, run one-click **Stage All & Commit** (`git add -A && commit`), and compose commit messages with `feat:`/`fix:`/`refactor:`/`docs:` chips, **`+ Scope`** auto-inference from staged paths, a `72`-char subject counter, and auto-saved drafts.
+- **Live Diff, Ignore Whitespace & Per-Block Revert (AzuDiffUI)**: Inspect side-by-side or unified diffs (with `-w` ignore-whitespace toggle and hunk partial staging), revert individual hunks/blocks in place, or discard an entire file with automatic backup to `.azu-backups/git_discard/`.
 - **Rule Preview & Bidirectional Manager (`.gitignore` / `.gitattributes` / `.release_bundle.json`)**:
   - **Resizable split layout**: The left pane previews the live repository file tree (kept ratio, estimated size, `>5MB` large-file warnings, tracked-but-ignored alerts, and `git check-ignore -v` lookup on click).
   - The right pane offers **Blocks / Raw Text / Diff** views: blocks auto-group by `# === Group ===` headers with **draggable group reordering (before/after any group)**, **cross-group rule dragging (including into collapsed groups)**, double-click group rename & inline rule editing, `!` negation toggle, hit-count filtering (`All / Matched / 0 hits`), and a one-click `.release_bundle.json` default template.
   - Edits preview live on the left without touching disk until you review the **Diff** tab and click **Save** (`Ctrl+S`)—or click **Revert** anytime to restore the file on disk.
 - **Stash Manager**: Create stashes (including untracked files and custom notes), preview stash diffs, and Apply, Pop, or Drop entries.
-- **Branches & Visual Branch Tree**: Create and switch branches, safely delete merged branches (`git branch -d`), and explore the Canvas branch tree with full commit diffs.
+- **Branches & Visual Branch Tree**: Create and switch branches, run bidirectional branch merges (auto-abort and restore on conflict), safely delete merged branches (`git branch -d`), and explore the Canvas branch tree with full commit diffs.
 - **Tag Manager & Remote Sync**: Split view showing local/remote tag status (`Synced` / `Local only` / `Remote only`), one-click **Sync Remote Tags**, tag detail inspector, annotated tag creation (`git tag -a`), push, and safe local/remote deletion.
 - **Safe Undo & Revert**: Soft-reset (`git reset --soft HEAD~1`) is restricted to unpushed HEAD commits; pushed commits use safe `git revert --no-edit`.
-- **GitHub CLI, Quick PR Wizard & Detail Modal**: Guided `gh` install/login/logout wizard, **Quick PR & Merge Wizard** (4-step flow combining `add . & Commit` → `Push & Create PR` → live CI check polling & merge → optional base-branch `git pull --ff-only` with live terminal output), live CI check badges on PR rows, single-panel focus toggle, and clickable PR / Actions / Release / Secrets detail modals (instant **Open on GitHub** link, Markdown preview + copy for Releases/PRs, and non-blocking 2-stage failed-log loading for Actions runs).
-- **Built-in Terminal & Confirmation Settings**: Collapsible terminal with `git`/`gh` autocomplete and automatic live UI refresh after commands; "Don't show again" confirmation preferences can be managed anytime under Hub **Menu → AzuWorkflows → Settings → Confirmations**.
+- **GitHub CLI, Multi-Account Switching & Extended Management**:
+  - Shows your GitHub login avatar badge and **multi-account `gh` switcher** in the header, plus a guided `gh` install/login/logout wizard and a 3-step **Wiki Check** modal.
+  - Includes the 4-step **Quick PR & Merge Wizard** (`add . & Commit` → `Push & Create PR` → live CI polling & merge → optional base-branch `git pull --ff-only`), **PR Diff & Checks** inspector with **PR Review** (`comment` / `approve` / `request-changes`), **Issues**, **Actions Workflows & Variables** (with manual dispatch, rerun/cancel, and 2-stage failed-log loading), **Releases**, **Secrets**, **Repo Meta / Topics / Pages / Token Scopes**, and **Branch Protection** rules inspection.
+- **Multi-Terminal Sidebar & Saved Snippets**: Collapsible terminal drawer with multiple sessions (add/switch/close with unread-output indicator dots), `git`/`gh` autocomplete, **Saved Snippets** for one-click reusable commands, and automatic UI refresh after commands; "Don't show again" confirmation preferences can be managed anytime under Hub **Menu → AzuWorkflows → Settings → Confirmations**.
+
+## Advanced Tools Guide
+
+### Compare Refs
+Compare changes between any two branches, tags (releases), or commit SHAs (equivalent to `git diff base..head`).
+1. Click the Base Ref and Head Ref inputs to pick from grouped **Common / Branches / Tags (Releases)** or paste a commit SHA.
+2. Click **Compare** to inspect the commit list, line stats, and per-file diffs.
+
+### File Blame
+Inspect line-by-line authorship and last-modified commit for any tracked file, with one-click restore to a historical commit.
+1. Type or pick a repository-relative file path from autocomplete (or jump directly from Working Tree).
+2. Choose a revision Ref (default `HEAD`) and click **View Blame**.
+
+### Reflog Time-Machine
+Review local `HEAD` movement history to recover lost commits after an accidental reset or deleted branch.
+- **Create Branch Here (Safest)**: Creates a new branch at the selected commit without altering your current working tree.
+- **Soft Reset**: Moves `HEAD` only; keeps staged and working-tree changes intact.
+- **Mixed Reset**: Moves `HEAD` and unstages changes while preserving working-tree files.
+- **Hard Reset**: Resets both index and working tree to that commit—**uncommitted changes will be discarded**.
+
+### Remotes & Local Config
+Manage repository remotes (including one-click `HTTPS ↔ SSH` protocol toggle) and repository-local `.git/config` overrides.
+- Leaving fields empty inherits your global `git config`; the summary banner shows your current global default author and `credential.helper` status.
+- Switching `gh CLI` accounts does not overwrite your local commit author; set `user.name` and `user.email` here for per-repo authorship.
+
+### Patch, Submodule & Worktree
+- **Patch Export & Apply**: Export working-tree or staged changes as a `.patch` file, and run **Dry-run Check** before applying incoming patches.
+- **Submodules**: Inspect `.gitmodules` entries and initialize/update all submodules in one click.
+- **Worktrees**: Check out multiple branches simultaneously in separate directories without stashing.
+
+### Git Bisect
+Use binary search to pinpoint the exact commit that introduced a regression:
+1. Enter a **Bad Ref** (default `HEAD`) and a known-working **Good Ref** (e.g., an older release tag or SHA), then click **Start Bisect**.
+2. Test the checked-out midpoint commit and click **Mark Good**, **Mark Bad**, or **Skip**.
+3. Repeat until Git identifies the first bad commit, then click **Finish & Reset** to return to your original branch.
+
+### Conflicts, Rebase & Hooks
+- **Block Conflict Resolver**: Inspect each `<<<<<<< / ======= / >>>>>>>` conflict block side-by-side and choose Current, Incoming, or Both per block before staging automatically.
+- **Visual Interactive Rebase**: Reorder, `squash`, `reword`, or `drop` unpushed commits safely without a terminal editor; conflicts auto-abort cleanly.
+- **Managed Pre-commit Hooks**: Toggle `Repo Guard`, `Text Inspector`, and `unittest` checks on commit without overwriting custom hooks unexpectedly.
+
+### File History, Signing & Insights
+- **Single-File History (`git log --follow`)**: Track a file's full commit history across renames and restore any historical revision directly into the working tree (`git checkout <sha> -- <file>`).
+- **SSH / GPG Commit Signing**: View and configure repository-local `commit.gpgsign`, `gpg.format`, and `user.signingkey`, with automatic `~/.ssh/*.pub` key discovery.
+- **`.git` Large Objects & Maintenance**: Stream-scan the Top 20 largest objects in Git history and run `git gc --prune=now` or `git fsck --no-dangling` in one click.
+- **90-Day Repo Insights**: Single-pass streaming analytics showing daily commit cadence, author breakdown, and Top 15 file churn hotspots over the last 90 days.
 
 ## CLI Usage
 ```bash

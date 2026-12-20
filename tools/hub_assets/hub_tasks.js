@@ -193,6 +193,7 @@ window.addEventListener('message', (e) => {
     if (targetId) closeTool(targetId);
   }
   if (e.data.type === 'azu-hub-open' && e.data.tool) openTool(e.data.tool, e.data.query || '');
+  if (e.data.type === 'azu-gh-user-changed' && typeof window.refreshHubGhUserPill === 'function') window.refreshHubGhUserPill(true);
   if (e.data.type === 'azu-tool-loading') {
     for (const [tid, rec] of Object.entries(hub.openedFrames)) {
       if (rec && rec.iframe && rec.iframe.contentWindow === e.source) {

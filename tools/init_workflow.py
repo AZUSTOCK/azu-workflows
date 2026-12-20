@@ -602,9 +602,11 @@ def import_settings_bundle(bundle: dict) -> dict:
         cfg_dir = ROOT_DIR / "config" / "projects"
         cfg_dir.mkdir(parents=True, exist_ok=True)
         for fname, content in bundle["project_configs"].items():
-            safe_name = Path(str(fname)).name
-            if safe_name.endswith(".json") and isinstance(content, dict):
-                (cfg_dir / safe_name).write_text(json.dumps(content, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            raw_fname = str(fname or "").strip()
+            if "/" in raw_fname or "\\" in raw_fname:
+                continue
+            if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.json", raw_fname) and isinstance(content, dict):
+                tool_runtime.atomic_write_json(cfg_dir / raw_fname, content)
                 restored_projects += 1
     return {"ok": True, "restored_projects": restored_projects, "repos": load_registry_with_status()}
 
@@ -1217,6 +1219,19 @@ def _parse_single_workflow_yml(
         opts["link_check_schedule"] = cm.group(1).strip() if cm else ""
         if "DISCORD_WEBHOOK:" in txt:
             opts["link_check_discord_alert"] = True
+    if "reusable-wiki-sync.yml" in txt:
+        matched = True
+        _add_wf_id(workflows, "wiki_sync")
+        _parse_scalar_map(txt, opts, (
+            ("docs_dir", "wiki_docs_dir"),
+            ("exclude_patterns", "wiki_exclude_patterns"),
+            ("python_version", "wiki_python_version"),
+        ))
+        _parse_bool_map(txt, opts, (
+            ("sync_readme", "wiki_sync_readme", False),
+            ("generate_sidebar", "wiki_generate_sidebar", False),
+            ("rewrite_images", "wiki_rewrite_images", False),
+        ))
     if "reusable-pages-deploy.yml" in txt or "reusable-python-ci.yml" in txt:
         _parse_quality_gates_yml(txt, opts)
     if matched:
@@ -1798,6 +1813,36 @@ def install_pre_commit_hook(target_dir: str, action: str = "install") -> dict:
     return {"ok": True, "is_git": True, "installed": True, "managed": True, "hook_path": str(hook_path), "changed": True}
 
 
+def _is_reusable_workflow_call_only(txt: str) -> bool:
+    """Return True when a workflow YAML only triggers via `on: workflow_call`."""
+    lines = txt.splitlines()
+    for idx, line in enumerate(lines):
+        m_inline = re.match(r"""^["']?on["']?\s*:\s*(.+?)\s*(?:#.*)?$""", line)
+        if not m_inline:
+            if re.match(r"""^["']?on["']?\s*:\s*(?:#.*)?$""", line):
+                triggers: set[str] = set()
+                base_indent: int | None = None
+                for sub in lines[idx + 1:]:
+                    stripped = sub.strip()
+                    if not stripped or stripped.startswith("#"):
+                        continue
+                    indent = len(sub) - len(sub.lstrip(" "))
+                    if indent == 0:
+                        break
+                    if base_indent is None:
+                        base_indent = indent
+                    if indent == base_indent:
+                        km = re.match(r'^([A-Za-z0-9_-]+)\s*:', stripped)
+                        if km:
+                            triggers.add(km.group(1))
+                return triggers == {"workflow_call"}
+            continue
+        val = m_inline.group(1).strip().strip("[]").strip()
+        parts = [p.strip().strip("'\"") for p in val.split(",") if p.strip()]
+        return parts == ["workflow_call"]
+    return False
+
+
 def check_repo_gh_health(target_dir: str) -> dict:
     root = Path(target_dir).expanduser().resolve() if str(target_dir or "").strip() else None
     if not root or not root.is_dir():
@@ -1807,7 +1852,14 @@ def check_repo_gh_health(target_dir: str) -> dict:
     if wf_dir.is_dir():
         for yml in wf_dir.glob("*.y*ml"):
             txt = yml.read_text(encoding="utf-8", errors="ignore")
-            for m in re.finditer(r"secrets\.([A-Z0-9_]+)", txt):
+            if _is_reusable_workflow_call_only(txt):
+                continue
+            code_txt = "\n".join(
+                re.sub(r"(?:^|\s)#.*$", "", ln)
+                for ln in txt.splitlines()
+                if not ln.lstrip().startswith("#")
+            )
+            for m in re.finditer(r"secrets\.([A-Z0-9_]+)", code_txt):
                 name = m.group(1)
                 if name != "GITHUB_TOKEN":
                     required_secrets.add(name)
@@ -1881,6 +1933,48 @@ def check_repo_gh_health(target_dir: str) -> dict:
     }
 
 
+_GH_SECRET_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]{0,127}$")
+
+
+def set_repo_gh_secret(target_dir: str, name: str, value: str) -> dict:
+    """Set a GitHub Actions repository secret via `gh secret set` using stdin (never CLI args)."""
+    root = Path(target_dir).expanduser().resolve() if str(target_dir or "").strip() else None
+    if not root or not root.is_dir():
+        return {"ok": False, "name": "", "error": "Target directory does not exist."}
+    sec_name = str(name or "").strip()
+    if not _GH_SECRET_NAME_RE.match(sec_name) or sec_name.startswith("GITHUB_"):
+        return {"ok": False, "name": sec_name, "error": "Invalid secret name (must match A-Z, 0-9, _ and not start with GITHUB_)."}
+    sec_val = str(value or "")
+    if not sec_val.strip():
+        return {"ok": False, "name": sec_name, "error": "Secret value cannot be empty."}
+    gh_status = tool_runtime.get_gh_status(root)
+    gh_bin = gh_status.get("gh_bin") or ""
+    if not gh_bin:
+        return {"ok": False, "name": sec_name, "error": "GitHub CLI (gh) not found in PATH."}
+    if not gh_status.get("authenticated", False):
+        return {"ok": False, "name": sec_name, "error": "GitHub CLI is not authenticated. Sign in first."}
+    try:
+        proc = subprocess.run(
+            [gh_bin, "secret", "set", sec_name],
+            cwd=str(root),
+            input=sec_val,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "name": sec_name, "error": "Timed out while setting secret via gh CLI."}
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout or "Failed to set secret.").strip()
+        if sec_val and sec_val in err:
+            err = err.replace(sec_val, "***")
+        return {"ok": False, "name": sec_name, "error": err[:300]}
+    return {"ok": True, "name": sec_name, "error": ""}
+
+
 def fetch_gh_runs(target_dir: str, limit: int = 5) -> dict:
     """List recent GitHub Actions workflow runs for target_dir using gh CLI."""
     root = Path(target_dir).expanduser().resolve() if str(target_dir or "").strip() else None
@@ -1947,6 +2041,11 @@ def _wiz_gh_health(_send, _eff_target, data: dict) -> None:
     _send(check_repo_gh_health(_eff_target()))
 
 
+def _wiz_gh_secret_set(_send, _eff_target, data: dict) -> None:
+    res = set_repo_gh_secret(_eff_target(), str(data.get("name") or ""), str(data.get("value") or ""))
+    _send(res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
+
+
 def _wiz_gh_status(_send, _eff_target, data: dict) -> None:
     _send(tool_runtime.get_gh_status(_eff_target()))
 
@@ -1986,6 +2085,27 @@ def _wiz_pre_commit(_send, _eff_target, data: dict) -> None:
     _send(install_pre_commit_hook(_eff_target(), action=action))
 
 
+def _wiz_wiki_delegate(send, eff_target, data, action: str):
+    from tools import git_workbench
+    tgt = eff_target() or str(REPO_ROOT)
+    if action == "status":
+        res = git_workbench.gh_wiki_status(tgt)
+    elif action == "enable":
+        res = git_workbench.gh_wiki_enable(tgt)
+    else:
+        res = git_workbench.gh_wiki_preview(
+            tgt,
+            docs_dir=str(data.get("docs_dir") or "docs"),
+            sync_readme=bool(data.get("sync_readme", True)),
+            generate_sidebar=bool(data.get("generate_sidebar", True)),
+            exclude_patterns=str(data.get("exclude_patterns") or ""),
+            rewrite_images=bool(data.get("rewrite_images", True)),
+            repo=str(data.get("repo") or ""),
+            branch=str(data.get("branch") or "main"),
+        )
+    send(res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
+
+
 _WIZARD_POST_ROUTES = {
     "/api/read-existing": _wiz_read_existing,
     "/api/inspect-target": _wiz_inspect_target,
@@ -1996,6 +2116,7 @@ _WIZARD_POST_ROUTES = {
     "/api/release-bundle-preview": _wiz_release_bundle_preview,
     "/api/repo-rule-tree": _wiz_repo_rule_tree,
     "/api/gh-health": _wiz_gh_health,
+    "/api/gh-secret-set": _wiz_gh_secret_set,
     "/api/gh-status": _wiz_gh_status,
     "/api/gh-install": _wiz_gh_install,
     "/api/gh-launch-login": _wiz_gh_launch_login,
@@ -2005,6 +2126,9 @@ _WIZARD_POST_ROUTES = {
     "/api/gh-runs": _wiz_gh_runs,
     "/api/gh-run-log": _wiz_gh_run_log,
     "/api/pre-commit": _wiz_pre_commit,
+    "/api/git-wb/wiki-status": lambda s, e, d: _wiz_wiki_delegate(s, e, d, "status"),
+    "/api/git-wb/wiki-enable": lambda s, e, d: _wiz_wiki_delegate(s, e, d, "enable"),
+    "/api/git-wb/wiki-preview": lambda s, e, d: _wiz_wiki_delegate(s, e, d, "preview"),
 }
 
 
@@ -2075,87 +2199,22 @@ def _serve_static_tool_page(handler, req_path: str) -> bool:
 
 def _serve_default_root(handler, req_path: str, default_root: Path | None = None) -> bool:
     """Serve /api/*/default-root JSON payloads for integrated local tools."""
-    base = str(default_root if default_root is not None else ROOT_DIR)
-    locked = default_root is not None
-    if req_path == "/api/exif/default-root":
-        handler._send_json({"ok": True, "target_dir": base, "locked": locked, "has_pil": exif_inspector.HAS_PIL})
-        return True
-    if req_path == "/api/text-inspector/default-root":
-        handler._send_json({"ok": True, "target_dir": base, "locked": locked})
-        return True
-    if req_path == "/api/lib/default-root":
-        handler._send_json({"ok": True, "target_dir": base, "locked": locked})
-        return True
-    if req_path in ("/api/svg-studio/default-root", "/api/seo/default-root", "/api/dep-auditor/default-root", "/api/launcher/default-root", "/api/link-checker/default-root", "/api/git-wb/default-root", "/api/release-bundle/default-root"):
-        tool_runtime.send_json(handler, {"ok": True, "root": base, "locked": locked})
-        return True
-    if req_path == "/api/repo-guard/default-root":
-        handler._send_json({
-            "ok": True,
-            "target_dir": base,
-            "locked": locked,
-            "defaults": list(repo_guard.DEFAULT_FORBID_PATTERNS),
-            "presets": list(repo_guard.PRESET_FORBID_PATTERNS),
-            "default_max_file_mb": repo_guard.DEFAULT_MAX_FILE_MB,
-        })
-        return True
-    if req_path == "/api/webp/default-root":
-        handler._send_json({"ok": True, "target_dir": base, "locked": locked, "has_pil": webp_converter.HAS_PIL})
-        return True
-    if req_path == "/api/media-pipeline/default-root":
-        from tools import media_pipeline as _mp
-        handler._send_json({"ok": True, "default_root": base, "target_dir": base, "locked": locked, "has_pil": _mp.HAS_PILLOW})
-        return True
-    return False
+    from tools import default_root_router as _drr
+    return _drr.serve_default_root(handler, req_path, default_root=default_root, root_dir=ROOT_DIR)
 
 
 def dispatch_utility_tool_post(handler, req_path: str, data: dict, *, default_root: Path | None = None) -> bool:
     """Dispatch POST requests for integrated utility tools."""
-    payload = data
-    if default_root is not None and not str(data.get("target_dir") or "").strip():
-        payload = {**data, "target_dir": str(default_root)}
-    for _prefix, _mod_name, _fn_name in (
-        ("/api/svg-studio/", "tools.svg_studio", "handle_svg_studio_post"),
-        ("/api/seo/", "tools.seo_inspector", "handle_seo_post"),
-        ("/api/dep-auditor/", "tools.dep_auditor", "handle_dep_auditor_post"),
-        ("/api/launcher/", "tools.launcher_builder", "handle_launcher_post"),
-        ("/api/link-checker/", "tools.link_checker", "handle_link_checker_post"),
-        ("/api/git-wb/", "tools.git_workbench", "handle_git_workbench_post"),
-        ("/api/release-bundle/", "tools.release_bundle", "handle_release_bundle_post"),
-    ):
-        if req_path.startswith(_prefix):
-            try:
-                _fn = getattr(__import__(_mod_name, fromlist=[_fn_name]), _fn_name)
-                if _fn(handler, req_path, payload, default_root=default_root):
-                    return True
-            except Exception as exc:
-                tool_runtime.send_json(handler, {"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
-                return True
-    for _prefix, _handler in (
-        ("/api/exif/", exif_inspector.handle_exif_post),
-        ("/api/text-inspector/", text_inspector.handle_text_post),
-        ("/api/repo-guard/", repo_guard.handle_guard_post),
-        ("/api/webp/", webp_converter.handle_webp_post),
-    ):
-        if req_path.startswith(_prefix):
-            try:
-                res = _handler(req_path, payload)
-            except Exception as exc:
-                handler._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
-                return True
-            if res is not None:
-                handler._send_json(res)
-                return True
-    if req_path.startswith("/api/media-pipeline/"):
-        from tools import media_pipeline as _mp
-        mp_res = _mp.handle_media_pipeline_post(req_path, payload, default_root=default_root or ROOT_DIR)
-        if mp_res is not None:
-            tool_runtime.send_json(handler, mp_res[1], status=mp_res[0])
-            return True
-    return False
+    from tools import default_root_router as _drr
+    return _drr.dispatch_utility_tool_post(handler, req_path, data, default_root=default_root, root_dir=ROOT_DIR)
 
 
 def _handle_hub_get(handler, req_path: str, req_qs: dict) -> bool:
+    if req_path == "/api/hub/gh-user":
+        if str((req_qs.get("force") or [""])[0]).strip().lower() in ("1", "true", "yes"):
+            _hub_server.invalidate_gh_auth_user_cache()
+        handler._send_json(_hub_server.get_gh_auth_user_cached())
+        return True
     if req_path == "/api/hub/status":
         cfg = load_hub_config()
         visible_tools, tool_layout = _hub_server.apply_tool_layout(cfg.get("tools", []), cfg)

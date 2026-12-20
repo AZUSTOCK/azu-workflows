@@ -46,6 +46,45 @@ class TestSvgStudio(unittest.TestCase):
             self.assertEqual(rm["removed"], ["unusedIcon"])
 
 
+    def test_rename_array_variants_hyphen_reject_and_markdown_refs(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg_dir = root / "tools" / "config"
+            cfg_dir.mkdir(parents=True)
+            svg_a = '<svg viewBox="0 0 12 10"><polygon points="6,1 11,10 1,10"/></svg>'
+            svg_b = '<svg viewBox="0 0 12 10" fill="none" stroke="currentColor"><polygon points="6,2 10,9 2,9"/></svg>'
+            (cfg_dir / "svgs.json").write_text(
+                json.dumps({"check-off": svg_a, "endMarker": [svg_a, svg_b], "articleOnly": svg_a}),
+                encoding="utf-8",
+            )
+            (root / "article.md").write_text("Test :svg[articleOnly|ok]: here\n", encoding="utf-8")
+
+            scan = svg_studio.scan_svg_workspace(str(root))
+            self.assertTrue(scan["ok"])
+            by_key = {it["key"]: it for it in scan["items"]}
+            self.assertTrue(by_key["endMarker"]["is_array"])
+            self.assertEqual(len(by_key["endMarker"]["variants"]), 2)
+            self.assertEqual(by_key["endMarker"]["svg"], svg_a)
+            self.assertTrue(by_key["articleOnly"]["used"])
+            self.assertEqual(by_key["articleOnly"]["refs"], ["article.md"])
+
+            bad = svg_studio.upsert_svg_key(str(root), "bad-key", svg_a)
+            self.assertFalse(bad["ok"])
+
+            ren = svg_studio.upsert_svg_key(str(root), "checkOff", svg_a, old_key="check-off")
+            self.assertTrue(ren["ok"])
+            self.assertEqual(ren["renamed_from"], "check-off")
+            saved = json.loads((cfg_dir / "svgs.json").read_text(encoding="utf-8"))
+            self.assertEqual(list(saved.keys()), ["checkOff", "endMarker", "articleOnly"])
+
+            arr_res = svg_studio.upsert_svg_key(str(root), "endMarker", [svg_a, svg_b])
+            self.assertTrue(arr_res["ok"])
+            self.assertTrue(arr_res["is_array"])
+            saved2 = json.loads((cfg_dir / "svgs.json").read_text(encoding="utf-8"))
+            self.assertIsInstance(saved2["endMarker"], list)
+            self.assertEqual(len(saved2["endMarker"]), 2)
+
+
 class TestSeoInspector(unittest.TestCase):
     def test_seo_scan_html_robots_sitemap_and_local_og(self):
         with tempfile.TemporaryDirectory() as td:
@@ -799,6 +838,513 @@ class TestGitWorkbenchWave48FolderAndExplorer(unittest.TestCase):
             self.assertNotIn("src/a.txt", tr3["tracked"])
 
 
+    def test_git_resolve_conflict_ours_theirs_mark_and_traversal_guard(self):
+        import subprocess
+        from tools import git_workbench
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "conflict_repo"
+            repo.mkdir()
+            def _g(*args):
+                subprocess.run(["git", *args], cwd=str(repo), check=True, capture_output=True)
+            _g("init")
+            _g("config", "user.email", "test@example.com")
+            _g("config", "user.name", "Test User")
+            (repo / "cfg.txt").write_text("base\n", encoding="utf-8")
+            _g("add", "cfg.txt")
+            _g("commit", "-m", "base cfg")
+
+            # Create diverging branch to trigger a real merge conflict
+            _g("checkout", "-b", "feat/c")
+            (repo / "cfg.txt").write_text("theirs\n", encoding="utf-8")
+            _g("commit", "-am", "theirs change")
+
+            _g("checkout", "-")
+            (repo / "cfg.txt").write_text("ours\n", encoding="utf-8")
+            _g("commit", "-am", "ours change")
+
+            # Merge expecting conflict
+            subprocess.run(["git", "merge", "feat/c"], cwd=str(repo), capture_output=True)
+            st = git_workbench.git_status_only(repo)
+            self.assertTrue(st["ok"])
+            self.assertEqual((st.get("op_state") or {}).get("in_progress"), "merge")
+            self.assertIn("cfg.txt", (st.get("op_state") or {}).get("conflict_files") or [])
+
+            # Reject path traversal & bad strategy
+            bad1 = git_workbench.git_resolve_conflict(repo, "../escape.txt", strategy="ours")
+            self.assertFalse(bad1["ok"])
+            bad2 = git_workbench.git_resolve_conflict(repo, "cfg.txt", strategy="invalid")
+            self.assertFalse(bad2["ok"])
+
+            # Resolve with theirs and verify content + staged state
+            res = git_workbench.git_resolve_conflict(repo, "cfg.txt", strategy="theirs")
+            self.assertTrue(res["ok"], res)
+            self.assertEqual((repo / "cfg.txt").read_text(encoding="utf-8"), "theirs\n")
+            st2 = git_workbench.git_status_only(repo)
+            self.assertEqual((st2.get("op_state") or {}).get("conflict_files"), [])
+
+    def test_release_bundle_diff_against_baseline_zip(self):
+        from tools import release_bundle
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "bundle_diff_repo"
+            repo.mkdir()
+            (repo / "a.txt").write_text("hello\n", encoding="utf-8")
+            (repo / "b.txt").write_text("old-content\n", encoding="utf-8")
+            b1 = release_bundle.build_generic_release_bundle(
+                repo, release_bundle.normalize_bundle_config({}), version_tag="v1.0.0", out_dir=repo / "dist",
+            )
+            self.assertTrue(Path(b1["zip_path"]).is_file(), b1)
+
+            # Mutate repo: add c.txt, remove a.txt, grow b.txt
+            (repo / "a.txt").unlink()
+            (repo / "b.txt").write_text("new-longer-content-here\n", encoding="utf-8")
+            (repo / "c.txt").write_text("added-file\n", encoding="utf-8")
+
+            diff = release_bundle.diff_release_bundle(repo, version_tag="v1.1.0")
+            self.assertTrue(diff["ok"], diff)
+            self.assertTrue(diff["has_baseline"])
+            self.assertEqual(diff["added_count"], 1)
+            self.assertEqual(diff["removed_count"], 1)
+            self.assertEqual(diff["changed_count"], 1)
+            self.assertEqual(diff["added"][0]["path"], "c.txt")
+            self.assertEqual(diff["removed"][0]["path"], "a.txt")
+            self.assertEqual(diff["changed"][0]["path"], "b.txt")
+            self.assertGreater(diff["changed"][0]["delta"], 0)
+
+
+    def test_git_workbench_ext_compare_blame_restore_reset_reflog_rebase_remote_config_patch_worktree(self):
+        import subprocess
+        from tools import git_workbench_ext
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "ext_repo"
+            repo.mkdir()
+            def _g(*args):
+                cp = subprocess.run(["git", *args], cwd=str(repo), capture_output=True, text=True, encoding="utf-8")
+                self.assertEqual(cp.returncode, 0, f"git {args} failed: {cp.stderr}")
+                return cp.stdout.strip()
+
+            _g("init", "-b", "main")
+            _g("config", "user.name", "Tester")
+            _g("config", "user.email", "tester@example.com")
+            (repo / "app.txt").write_text("line1\nline2\n", encoding="utf-8")
+            _g("add", "app.txt")
+            _g("commit", "-m", "initial commit")
+            sha1 = _g("rev-parse", "HEAD")
+
+            # Feature branch for compare & rebase
+            _g("checkout", "-b", "feat/x")
+            (repo / "app.txt").write_text("line1\nline2-feat\nline3\n", encoding="utf-8")
+            _g("commit", "-am", "feat edit")
+            sha2 = _g("rev-parse", "HEAD")
+
+            # 1. Two-point compare
+            cmp_res = git_workbench_ext.git_compare_refs(repo, "main", "feat/x")
+            self.assertTrue(cmp_res["ok"], cmp_res)
+            self.assertEqual(cmp_res["commit_count"], 1)
+            self.assertEqual(cmp_res["file_count"], 1)
+            self.assertEqual(cmp_res["files"][0]["path"], "app.txt")
+            diff_res = git_workbench_ext.git_compare_refs(repo, "main", "feat/x", file_path="app.txt")
+            self.assertTrue(diff_res["ok"], diff_res)
+            self.assertIn("+line2-feat", diff_res["diff"])
+
+            # 2. File blame & restore-file-at-commit + traversal guard
+            bl = git_workbench_ext.git_file_blame(repo, "app.txt")
+            self.assertTrue(bl["ok"], bl)
+            self.assertEqual(bl["line_count"], 3)
+            self.assertEqual(bl["lines"][0]["author"], "Tester")
+            bad_restore = git_workbench_ext.git_restore_file_at_commit(repo, sha1, "../escape.txt")
+            self.assertFalse(bad_restore["ok"])
+            rst = git_workbench_ext.git_restore_file_at_commit(repo, sha1, "app.txt")
+            self.assertTrue(rst["ok"], rst)
+            self.assertEqual((repo / "app.txt").read_text(encoding="utf-8"), "line1\nline2\n")
+            _g("checkout", "--", "app.txt")
+
+            # 3. Patch export & apply
+            pe = git_workbench_ext.git_patch_export(repo, sha=sha2)
+            self.assertTrue(pe["ok"], pe)
+            self.assertIn("line2-feat", pe["patch"])
+
+            # 4. Reset & Reflog
+            _g("checkout", "main")
+            (repo / "other.txt").write_text("main-only\n", encoding="utf-8")
+            _g("add", "other.txt")
+            _g("commit", "-m", "main advance")
+            _g("checkout", "feat/x")
+            rb = git_workbench_ext.git_branch_rebase(repo, "main")
+            self.assertTrue(rb["ok"], rb)
+            self.assertTrue((repo / "other.txt").is_file())
+
+            rf = git_workbench_ext.git_reflog(repo, limit=15)
+            self.assertTrue(rf["ok"], rf)
+            self.assertGreaterEqual(rf["count"], 2)
+            rs = git_workbench_ext.git_reset_commit(repo, "HEAD~1", mode="soft")
+            self.assertTrue(rs["ok"], rs)
+            bad_mode = git_workbench_ext.git_reset_commit(repo, "HEAD", mode="bogus")
+            self.assertFalse(bad_mode["ok"])
+
+            # 5. Remotes add / toggle-protocol / remove
+            ra = git_workbench_ext.git_remote_action(repo, "add", "origin", "https://github.com/AZUSTOCK/demo.git")
+            self.assertTrue(ra["ok"], ra)
+            rt = git_workbench_ext.git_remote_action(repo, "toggle-protocol", "origin")
+            self.assertTrue(rt["ok"], rt)
+            self.assertEqual(rt["updated_url"], "git@github.com:AZUSTOCK/demo.git")
+            rd = git_workbench_ext.git_remote_action(repo, "remove", "origin")
+            self.assertTrue(rd["ok"], rd)
+            self.assertEqual(rd["remotes"], [])
+
+            # 6. Local config get/set + allowlist guard + reflog selector support
+            cmp_reflog = git_workbench_ext.git_compare_refs(repo, "HEAD@{1}", "HEAD")
+            self.assertTrue(cmp_reflog["ok"], cmp_reflog)
+            cs = git_workbench_ext.git_local_config_set(repo, {"user.name": "LocalDev", "fetch.prune": "true", "gpg.format": "ssh"})
+            self.assertTrue(cs["ok"], cs)
+            self.assertEqual(cs["local"]["user.name"], "LocalDev")
+            self.assertEqual(cs["local"]["fetch.prune"], "true")
+            self.assertEqual(cs["local"]["gpg.format"], "ssh")
+            bad_cfg = git_workbench_ext.git_local_config_set(repo, {"core.sshCommand": "evil"})
+            self.assertFalse(bad_cfg["ok"])
+
+            # 7. Patch check & apply on working tree
+            _g("reset", "--hard", sha1)
+            pa_chk = git_workbench_ext.git_patch_apply(repo, pe["patch"], check_only=True)
+            self.assertTrue(pa_chk["ok"], pa_chk)
+            pa_run = git_workbench_ext.git_patch_apply(repo, pe["patch"], check_only=False)
+            self.assertTrue(pa_run["ok"], pa_run)
+            self.assertIn("line2-feat", (repo / "app.txt").read_text(encoding="utf-8"))
+
+            # 8. Submodule & Worktree list
+            sw = git_workbench_ext.git_submodule_worktree(repo, action="list")
+            self.assertTrue(sw["ok"], sw)
+            self.assertEqual(len(sw["worktrees"]), 1)
+            self.assertTrue(sw["worktrees"][0]["is_main"])
+
+    def test_dep_auditor_preview_upgrade_and_router_and_i18n_split_assets(self):
+        from tools import default_root_router, dep_auditor, tool_runtime
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "dep_repo"
+            wf = repo / ".github" / "workflows"
+            wf.mkdir(parents=True)
+            (wf / "ci.yml").write_text(
+                "name: CI\non: [push]\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v3\n",
+                encoding="utf-8",
+            )
+            pr = dep_auditor.preview_workflow_upgrades(str(repo))
+            self.assertTrue(pr["ok"], pr)
+            self.assertEqual(pr["total_files"], 1)
+            self.assertGreaterEqual(pr["total_replacements"], 1)
+            self.assertIn("-      - uses: actions/checkout@v3", pr["diffs"][0]["diff"])
+            # Ensure preview did NOT mutate disk
+            self.assertIn("actions/checkout@v3", (wf / "ci.yml").read_text(encoding="utf-8"))
+
+        # Verify split i18n_studio assets resolve & shared_lib gets shared_ui_modals.js
+        p_js = tool_runtime.resolve_ui_asset_path("/assets/i18n_studio/i18n_studio.js", ROOT)
+        p_css = tool_runtime.resolve_ui_asset_path("/assets/i18n_studio/i18n_studio.css", ROOT)
+        self.assertIsNotNone(p_js)
+        self.assertIsNotNone(p_css)
+        sl_injected = tool_runtime.inject_shared_ui(
+            (ROOT / "tools" / "shared_lib.html").read_bytes(), ROOT, include_base_css=True,
+        ).decode("utf-8")
+        self.assertIn("azuOpenStepperModal", sl_injected)
+        self.assertTrue(callable(default_root_router.serve_default_root))
+        self.assertTrue(callable(default_root_router.dispatch_utility_tool_post))
+
+    def test_git_hunk_staging_bisect_preflight_audits_and_hub_batch_audit(self):
+        import subprocess
+        from tools import git_workbench, git_workbench_ext, hub_server, release_bundle
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "hb_repo"
+            repo.mkdir()
+            def _g(*args):
+                cp = subprocess.run(["git", *args], cwd=str(repo), capture_output=True, text=True, encoding="utf-8")
+                self.assertEqual(cp.returncode, 0, f"git {args} failed: {cp.stderr}")
+                return cp.stdout.strip()
+
+            _g("init", "-b", "main")
+            _g("config", "user.name", "Tester")
+            _g("config", "user.email", "tester@example.com")
+            (repo / "demo.txt").write_text("a\nb\nc\nd\ne\n", encoding="utf-8")
+            _g("add", "demo.txt")
+            _g("commit", "-m", "good base")
+            good_sha = _g("rev-parse", "HEAD")
+
+            (repo / "demo.txt").write_text("a\nb-mid\nc\nd\ne\n", encoding="utf-8")
+            _g("commit", "-am", "middle commit")
+            (repo / "demo.txt").write_text("a\nb-mid\nc\nd\ne-bad\n", encoding="utf-8")
+            _g("commit", "-am", "bad tip")
+
+            # 1. Hunk-level stage & reverse unstage
+            (repo / "demo.txt").write_text("a-edit\nb-mid\nc\nd\ne-bad\n", encoding="utf-8")
+            diff_text = _g("diff", "--", "demo.txt")
+            st_hunk = git_workbench_ext.git_apply_hunk(repo, diff_text, reverse=False)
+            self.assertTrue(st_hunk["ok"], st_hunk)
+            self.assertIn("a-edit", _g("diff", "--cached", "--", "demo.txt"))
+            un_hunk = git_workbench_ext.git_apply_hunk(repo, diff_text, reverse=True)
+            self.assertTrue(un_hunk["ok"], un_hunk)
+            self.assertEqual(_g("diff", "--cached", "--", "demo.txt"), "")
+            _g("checkout", "--", "demo.txt")
+
+            # 2. Git Bisect start -> op_state detects bisect -> reset
+            bs_start = git_workbench_ext.git_bisect_action(repo, "start", bad_ref="HEAD", good_ref=good_sha)
+            self.assertTrue(bs_start["ok"], bs_start)
+            self.assertTrue(bs_start["active"])
+            st = git_workbench.git_status_only(repo)
+            self.assertEqual((st.get("op_state") or {}).get("in_progress"), "bisect")
+            bs_reset = git_workbench_ext.git_bisect_action(repo, "reset")
+            self.assertTrue(bs_reset["ok"], bs_reset)
+            self.assertFalse(bs_reset["active"])
+
+            # 3. Release bundle preflight includes text_audit & svg_audit
+            pf = release_bundle.preflight_release_bundle(repo)
+            self.assertTrue(pf["ok"], pf)
+            self.assertIn("text_audit", pf)
+            self.assertIn("svg_audit", pf)
+            self.assertEqual(pf["text_audit"]["errors"], 0)
+
+            # 4. Hub batch_audit_managed_repos runs cleanly
+            res_rg = hub_server.batch_audit_managed_repos(repo, mode="repo_guard")
+            self.assertTrue(res_rg["ok"], res_rg)
+            res_dep = hub_server.batch_audit_managed_repos(repo, mode="dep_auditor")
+            self.assertTrue(res_dep["ok"], res_dep)
+
+    def test_git_diff_ignore_ws_and_ui_ergonomics_layout_keys(self):
+        """Verify ignore_ws (-w) diff backend and UI ergonomics / layout persistence controls."""
+        import subprocess
+        import tempfile
+        import git_workbench as gw
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=repo, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True)
+            f = repo / "sample.py"
+            f.write_text("def foo():\n    return 1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "sample.py"], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True)
+
+            # Whitespace-only edit
+            f.write_text("def foo():\n        return 1\n", encoding="utf-8")
+            d_norm = gw.git_working_file_diff(repo, "sample.py", ignore_ws=False)
+            d_ws = gw.git_working_file_diff(repo, "sample.py", ignore_ws=True)
+            assert d_norm["ok"] and d_norm["diff"].strip(), "Normal diff should include whitespace change"
+            assert d_ws["ok"] and not d_ws["diff"].strip(), "ignore_ws=True should ignore whitespace-only diff"
+
+            subprocess.run(["git", "add", "sample.py"], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "indent only"], cwd=repo, check=True)
+            h = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True).stdout.strip()
+            cd_ws = gw.git_commit_diff(repo, h, ignore_ws=True)
+            assert cd_ws["ok"] and not cd_ws["file_diffs"], "commit diff with ignore_ws=True should have no patch hunks"
+
+        # Static check for Command Palette, layout keys, and flex-wrap fixes
+        assert "azuOpenCommandPalette" in Path("tools/shared_ui_modals.js").read_text(encoding="utf-8")
+        assert "azuRegisterCommands" in Path("tools/shared_ui.js").read_text(encoding="utf-8")
+        gw_html = Path("tools/git_workbench.html").read_text(encoding="utf-8")
+        for elem_id in ("gwCommitBoxToggleBtn", "gwRecentCommitMsgSel", "gwDiffIgnoreWsBtn", "gwCommitIgnoreWsBtn"):
+            assert elem_id in gw_html, f"Missing {elem_id} in git_workbench.html"
+        gw_css = Path("tools/git_workbench_assets/git_workbench.css").read_text(encoding="utf-8")
+        assert ".gw-op-banner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;" in gw_css
+        assert 'data-resize-h-key="hub-ci-log"' in Path("tools/hub.html").read_text(encoding="utf-8")
+        assert 'data-resize-h-key="i18n-miss-list"' in Path("tools/i18n_studio.html").read_text(encoding="utf-8")
+        assert 'data-resize-h-key="exif-backup-list"' in Path("tools/exif_inspector.html").read_text(encoding="utf-8")
+        assert 'data-resize-h-key="link-results"' in Path("tools/link_checker.html").read_text(encoding="utf-8")
+
+    def test_privacy_and_access_boundaries_prefs_remote_mask_and_worktree_guards(self):
+        """Verify sensitive prefs exclusion, remote credential masking, and worktree boundaries."""
+        import subprocess
+        import tempfile
+        import git_workbench_ext as gwe
+
+        # 1. Remote URL credential masking
+        masked_https, hc1 = gwe._mask_remote_url("https://alice:ghp_secretToken999@github.com/org/repo.git")
+        self.assertTrue(hc1)
+        self.assertEqual(masked_https, "https://***@github.com/org/repo.git")
+        self.assertNotIn("ghp_secretToken999", masked_https)
+        ssh_url, hc2 = gwe._mask_remote_url("git@github.com:org/repo.git")
+        self.assertFalse(hc2)
+        self.assertEqual(ssh_url, "git@github.com:org/repo.git")
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td) / "main_repo"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+            subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=repo, check=True)
+            subprocess.run(["git", "config", "user.name", "T"], cwd=repo, check=True)
+            (repo / "a.txt").write_text("hi\n", encoding="utf-8")
+            subprocess.run(["git", "add", "a.txt"], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True)
+
+            # Remote list masks embedded token
+            subprocess.run(["git", "remote", "add", "origin", "https://u:ghp_abc123@github.com/x/y.git"], cwd=repo, check=True)
+            rl = gwe.git_remote_list(repo)
+            self.assertTrue(rl["ok"])
+            self.assertEqual(rl["remotes"][0]["fetch"], "https://***@github.com/x/y.git")
+            self.assertTrue(rl["remotes"][0]["has_credentials"])
+
+            # Worktree add rejects existing non-empty directory
+            non_empty = Path(td) / "occupied"
+            non_empty.mkdir()
+            (non_empty / "keep.txt").write_text("data", encoding="utf-8")
+            r_add = gwe.git_submodule_worktree(repo, action="worktree_add", path=str(non_empty))
+            self.assertFalse(r_add["ok"])
+            self.assertIn("not empty", r_add["error"])
+
+            # Worktree remove rejects main repo or unregistered path
+            r_rm_main = gwe.git_submodule_worktree(repo, action="worktree_remove", path=str(repo))
+            self.assertFalse(r_rm_main["ok"])
+            r_rm_unk = gwe.git_submodule_worktree(repo, action="worktree_remove", path=str(non_empty))
+            self.assertFalse(r_rm_unk["ok"])
+
+        # 2. shared_ui.js preference export/import strips webhooks, paths, and drafts
+        su_txt = Path("tools/shared_ui.js").read_text(encoding="utf-8")
+        self.assertIn("AZU_SENSITIVE_PREF_RE", su_txt)
+        node_script = (
+            "const re = /(webhook|token|secret|password|passwd|auth|cred|cookie|thread_id|_dir$|_repo$|_path$|_draft$)/i;"
+            "const ok = (k) => k.startsWith('azu_') && !re.test(k);"
+            "if (ok('azu_embed_test_webhook') || ok('azu_hub_active_repo') || ok('azu_scaffolder_last_dir') || ok('azu_gw_commit_draft')) process.exit(2);"
+            "if (!ok('azu_split_gw-changes') || !ok('azu_gw_diff_ignore_ws') || !ok('azu_ui_lang')) process.exit(3);"
+        )
+        res = subprocess.run(["node", "-e", node_script], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+
+
+
+    def test_cmd_log_masking_negative_content_length_and_bundle_filename_guard(self):
+        import io
+        import tempfile
+        from tools import git_workbench, init_workflow, tool_runtime
+
+        # 1) _record_cmd masks embedded URL credentials in cmd/stdout/stderr but preserves SSH
+        entry = git_workbench._record_cmd(
+            Path("."),
+            "git",
+            ["remote", "set-url", "origin", "https://alice:ghp_secret999@github.com/org/repo.git"],
+            1,
+            "origin https://bob:tok123@github.com/org/repo.git (fetch)",
+            "fatal: https://carol:pw456@github.com/org/repo.git vs git@github.com:org/repo.git",
+            source="term",
+        )
+        self.assertNotIn("ghp_secret999", entry["cmd"])
+        self.assertIn("https://***@github.com/org/repo.git", entry["cmd"])
+        self.assertNotIn("tok123", entry["stdout"])
+        self.assertNotIn("pw456", entry["stderr"])
+        self.assertIn("git@github.com:org/repo.git", entry["stderr"])
+
+        # 2) read_json rejects negative Content-Length
+        class _FakeHandler:
+            headers = {"Content-Length": "-5"}
+            rfile = io.BytesIO(b"")
+
+        with self.assertRaises(ValueError):
+            tool_runtime.read_json(_FakeHandler())
+
+        # 3) import_settings_bundle rejects unsafe filenames & atomically writes valid JSON
+        with tempfile.TemporaryDirectory() as tmp:
+            orig_root = init_workflow.ROOT_DIR
+            try:
+                init_workflow.ROOT_DIR = Path(tmp)
+                res = init_workflow.import_settings_bundle({
+                    "project_configs": {
+                        "../escape.json": {"bad": 1},
+                        "sub\\escape.json": {"bad": 2},
+                        ".json": {"bad": 3},
+                        "valid-proj_1.json": {"ok": True},
+                    }
+                })
+                self.assertTrue(res["ok"])
+                self.assertEqual(res["restored_projects"], 1)
+                cfg_dir = Path(tmp) / "config" / "projects"
+                self.assertTrue((cfg_dir / "valid-proj_1.json").is_file())
+                self.assertFalse((cfg_dir / ".json").exists())
+                self.assertFalse((Path(tmp) / "config" / "escape.json").exists())
+            finally:
+                init_workflow.ROOT_DIR = orig_root
+
+
+
+    def test_wave50_gh_avatar_changes_madu_filter_pinned_repos_links_and_notify(self):
+        import shutil
+        import subprocess
+        from tools import git_workbench, hub_server
+
+        import tempfile
+        root_dir = Path(__file__).resolve().parent.parent
+        # 1) HTML & JS contract checks
+        gw_html = (root_dir / "tools" / "git_workbench.html").read_text(encoding="utf-8")
+        for token in (
+            'id="gwTopGhBadge"',
+            'id="gwChangesSearch"',
+            'data-gw-status-filter="M"',
+            'data-gw-status-filter="A"',
+            'data-gw-status-filter="D"',
+            'data-gw-status-filter="U"',
+            'id="openCommitGhBtn"',
+            'id="gwChangesFilterResetBtn"',
+            'id="gwCopyChangePathBtn"',
+            'id="gwCopyCommitShaBtn"',
+        ):
+            self.assertIn(token, gw_html)
+
+        hub_html = (root_dir / "tools" / "hub.html").read_text(encoding="utf-8")
+        self.assertIn('id="hub-gh-user-pill"', hub_html)
+        self.assertIn('id="hub-scenario-btn"', hub_html)
+        self.assertIn('id="hub-scenario-backdrop"', hub_html)
+
+        modals_js = (root_dir / "tools" / "shared_ui_modals.js").read_text(encoding="utf-8")
+        self.assertIn("azuSetDesktopNotifyChk", modals_js)
+        self.assertIn("Pinned Repos", modals_js)
+
+        # 2) inspect_git_workbench exposes github_url & hub_server.get_gh_auth_user_cached returns structured dict
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["git", "init", "-b", "main"], cwd=tmp, check=True, capture_output=True)
+            subprocess.run(["git", "remote", "add", "origin", "https://github.com/octocat/demo.git"], cwd=tmp, check=True, capture_output=True)
+            insp = git_workbench.inspect_git_workbench(tmp)
+            self.assertEqual(insp.get("github_url"), "https://github.com/octocat/demo")
+        gh_u = hub_server.get_gh_auth_user_cached(ttl=60.0)
+        self.assertTrue(gh_u.get("ok"))
+        self.assertIn("authenticated", gh_u)
+        self.assertIn("user", gh_u)
+
+        # 3) Node runtime verification of azuRenderGhAvatar, azuTogglePinnedRepo, and export filtering
+        if shutil.which("node"):
+            js_code = r"""
+const fs = require('fs');
+const vm = require('vm');
+const store = {};
+const ctx = {
+  window: {},
+  document: { hidden: true, documentElement: { getAttribute() { return 'dark'; }, setAttribute() {}, style: { setProperty() {}, removeProperty() {} } }, head: { appendChild() {} }, body: { appendChild() {} }, createElement() { return { style: {}, dataset: {} }; }, addEventListener() {}, querySelectorAll() { return []; }, getElementById() { return null; } },
+  localStorage: {
+    get length() { return Object.keys(store).length; },
+    key(i) { return Object.keys(store)[i] || null; },
+    getItem(k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
+    setItem(k, v) { store[k] = String(v); },
+    removeItem(k) { delete store[k]; },
+  },
+  addEventListener() {}, removeEventListener() {}, matchMedia() { return { matches: false, addEventListener() {} }; }, location: { href: 'http://127.0.0.1/', search: '', pathname: '/' }, navigator: { language: 'zh-TW' }, console, setTimeout() { return 0; }, clearTimeout() {},
+};
+ctx.window = ctx;
+vm.runInNewContext(fs.readFileSync('tools/shared_ui.js', 'utf8'), ctx);
+const av = ctx.azuRenderGhAvatar('octocat-dev', 20);
+if (!av.includes('https://github.com/octocat-dev.png?size=64') || !av.includes('referrerpolicy="no-referrer"') || !av.includes('>OC<')) throw new Error('Bad avatar: ' + av);
+if (ctx.azuRenderGhAvatar('../evil', 20) !== '') throw new Error('Invalid user should return empty');
+const p1 = ctx.azuTogglePinnedRepo('MyRepo', '/tmp/my-repo');
+if (!p1 || ctx.azuGetPinnedRepos().length !== 1) throw new Error('Pin failed');
+ctx.localStorage.setItem('azu_theme', 'dark');
+const exp = JSON.parse(ctx.azuExportPreferences());
+if (exp.prefs.azu_pinned_repos) throw new Error('Pinned repos must not leak in export');
+if (exp.prefs.azu_theme !== 'dark') throw new Error('Theme should export');
+const p2 = ctx.azuTogglePinnedRepo('MyRepo', '/tmp/my-repo');
+if (p2 || ctx.azuGetPinnedRepos().length !== 0) throw new Error('Unpin failed');
+console.log('NODE_OK');
+"""
+            res = subprocess.run(["node", "-e", js_code], cwd=str(root_dir), capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, msg=res.stderr + res.stdout)
+            self.assertIn("NODE_OK", res.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -910,9 +1456,386 @@ class TestWave32GitWorkbenchAndRepoLock(unittest.TestCase):
 
     def test_git_workbench_html_and_full_width_css_contracts(self):
         html = (ROOT / "tools" / "git_workbench.html").read_text(encoding="utf-8")
-        self.assertIn("AzuDiffUI.renderFileDiffs", html)
+        gw_core = (ROOT / "tools" / "git_workbench_assets" / "gw_core.js").read_text(encoding="utf-8")
+        gw_rules = (ROOT / "tools" / "git_workbench_assets" / "gw_rules.js").read_text(encoding="utf-8")
+        self.assertIn("/assets/git_wb/git_workbench.css", html)
+        self.assertIn("/assets/git_wb/gw_core.js", html)
         self.assertIn("commitGraphCanvas", html)
-        self.assertIn("/api/git-wb/init-repo", html)
+        self.assertIn("AzuDiffUI.renderFileDiffs", gw_core)
+        self.assertIn("/api/git-wb/init-repo", gw_core + gw_rules)
         css = (ROOT / "tools" / "base_ui.css").read_text(encoding="utf-8")
         self.assertIn("max-width: none;", css)
         self.assertIn(".azu-input.azu-input-locked", css)
+
+    def test_git_term_exec_blocks_dangerous_git_and_winget_flags(self):
+        from tools import git_workbench, tool_runtime
+        self.assertIsNotNone(tool_runtime.resolve_ui_asset_path("/assets/git_wb/gw_core.js", ROOT))
+        # Dangerous git config/exec override flags must be rejected
+        for bad in (
+            "git -c core.sshCommand=calc status",
+            "git -ccore.sshCommand=calc status",
+            "git --config-env=core.sshCommand=FOO status",
+            "git --exec-path=/tmp status",
+            "git clone --upload-pack=calc https://example.com/a.git",
+            "git push --receive-pack=calc origin main",
+            "winget install Evil.Pkg --id GitHub.cli",
+            "winget install Evil.Pkg --note GitHub.cli",
+            "winget upgrade --id GitHub.cli",
+            "winget install --id GitHub.cli --source evil",
+        ):
+            r = git_workbench.git_term_exec(ROOT, bad)
+            self.assertFalse(r.get("ok"), f"Expected blocked command to fail: {bad}")
+        # Legitimate commands pass argument validation
+        self.assertIsNone(git_workbench._validate_git_term_args("git", ["status"]))
+        self.assertIsNone(git_workbench._validate_git_term_args("git", ["commit", "-m", "-c allow in message"]))
+        self.assertIsNone(git_workbench._validate_git_term_args("winget", ["install", "--id", "GitHub.cli", "-e", "--accept-source-agreements"]))
+
+    def test_shared_ui_modals_on_demand_injection_and_hygiene(self):
+        import re as _re
+        from tools import tool_runtime
+        modals = (ROOT / "tools" / "shared_ui_modals.js").read_text(encoding="utf-8")
+        self.assertIsNone(_re.search(r"[一-鿿぀-ヿ]", modals), "shared_ui_modals.js must not contain CJK")
+        self.assertEqual(len(_re.findall(r"^\(function\s*\(", modals, flags=_re.M)), 1)
+        light_html = b"<html><head></head><body><div>Simple Tool</div></body></html>"
+        injected_light = tool_runtime.inject_shared_ui(light_html, ROOT)
+        self.assertNotIn(b"azuOpenGhSetupModal", injected_light)
+        heavy_html = b'<html><head></head><body><script src="/assets/git_wb/gw_core.js"></script></body></html>'
+        injected_heavy = tool_runtime.inject_shared_ui(heavy_html, ROOT)
+        self.assertIn(b"azuOpenGhSetupModal", injected_heavy)
+
+    def test_git_status_only_and_commits_pagination_filtering(self):
+        import subprocess
+        from tools import git_workbench
+
+        with tempfile.TemporaryDirectory() as td:
+            folder = Path(td)
+            subprocess.run(["git", "init", "-b", "main"], cwd=folder, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Test User"], cwd=folder, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=folder, check=True, capture_output=True)
+
+            # Create 4 commits on main
+            for idx in range(1, 5):
+                (folder / f"f{idx}.txt").write_text(f"v{idx}\n", encoding="utf-8")
+                subprocess.run(["git", "add", "."], cwd=folder, check=True, capture_output=True)
+                msg = f"feat: alpha item {idx}" if idx % 2 == 0 else f"chore: beta item {idx}"
+                subprocess.run(["git", "commit", "-m", msg], cwd=folder, check=True, capture_output=True)
+
+            # Create a side branch with 2 unique commits
+            subprocess.run(["git", "checkout", "-b", "feat/side"], cwd=folder, check=True, capture_output=True)
+            for idx in range(1, 3):
+                (folder / f"side{idx}.txt").write_text(f"s{idx}\n", encoding="utf-8")
+                subprocess.run(["git", "add", "."], cwd=folder, check=True, capture_output=True)
+                subprocess.run(["git", "commit", "-m", f"side: feature {idx}"], cwd=folder, check=True, capture_output=True)
+
+            # Make 1 staged + 1 untracked change and verify git_status_only
+            (folder / "f1.txt").write_text("modified\n", encoding="utf-8")
+            subprocess.run(["git", "add", "f1.txt"], cwd=folder, check=True, capture_output=True)
+            (folder / "untracked.txt").write_text("new\n", encoding="utf-8")
+
+            st = git_workbench.git_status_only(folder)
+            self.assertTrue(st["ok"])
+            self.assertTrue(st["is_git_repo"])
+            self.assertEqual(st["branch"], "feat/side")
+            self.assertEqual(st["summary"]["dirty_files"], 2)
+            self.assertEqual(st["summary"]["staged_files"], 1)
+            self.assertEqual(st["summary"]["unstaged_files"], 1)
+            self.assertNotIn("commits", st)
+
+            # Pagination: 6 total commits -> limit=3 returns 3 with has_more=True, skip=3 returns 3 with has_more=False
+            p1 = git_workbench.git_commits_page(folder, skip=0, limit=3)
+            self.assertTrue(p1["ok"])
+            self.assertEqual(len(p1["commits"]), 3)
+            self.assertTrue(p1["has_more"])
+            p2 = git_workbench.git_commits_page(folder, skip=3, limit=3)
+            self.assertTrue(p2["ok"])
+            self.assertEqual(len(p2["commits"]), 3)
+            self.assertFalse(p2["has_more"])
+            self.assertEqual(len({c["hash"] for c in p1["commits"] + p2["commits"]}), 6)
+
+            # Branch filter: main only has 4 commits (excludes side commits)
+            main_only = git_workbench.git_commits_page(folder, branch="main", limit=20)
+            self.assertTrue(main_only["ok"])
+            self.assertEqual(len(main_only["commits"]), 4)
+            self.assertFalse(any("side:" in c["subject"] for c in main_only["commits"]))
+
+            # Message keyword search
+            q_res = git_workbench.git_commits_page(folder, query="alpha", limit=20)
+            self.assertTrue(q_res["ok"])
+            self.assertEqual(len(q_res["commits"]), 2)
+            self.assertTrue(all("alpha" in c["subject"] for c in q_res["commits"]))
+
+            # Full parallel inspect_git_workbench returns commits_has_more=False for 6 commits
+            full = git_workbench.inspect_git_workbench(folder)
+            self.assertTrue(full["ok"])
+            self.assertIn("commits_has_more", full)
+            self.assertFalse(full["commits_has_more"])
+            self.assertEqual(len(full["commits"]), 6)
+
+    def test_git_branch_rename_delete_cherry_pick_amend_and_op_state(self):
+        import subprocess
+        from tools import git_workbench
+
+        with tempfile.TemporaryDirectory() as td:
+            folder = Path(td)
+            subprocess.run(["git", "init", "-b", "main"], cwd=folder, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Test User"], cwd=folder, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=folder, check=True, capture_output=True)
+
+            (folder / "a.txt").write_text("v1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=folder, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=folder, check=True, capture_output=True)
+            c1 = subprocess.run(["git", "rev-parse", "HEAD"], cwd=folder, check=True, capture_output=True, text=True).stdout.strip()
+
+            # Amend last unpushed commit
+            (folder / "a.txt").write_text("v1-amended\n", encoding="utf-8")
+            am = git_workbench.git_commit(folder, "init amended", stage_all=True, amend=True)
+            self.assertTrue(am["ok"])
+
+            # Create branch from commit & tag on commit
+            c_head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=folder, check=True, capture_output=True, text=True).stdout.strip()
+            br = git_workbench.git_branch_create(folder, "feat/old", checkout=True, start_point=c_head)
+            self.assertTrue(br["ok"])
+            tg = git_workbench.git_tag_create(folder, "v0.1.0", "first", target_ref=c_head)
+            self.assertTrue(tg["ok"])
+
+            # Add commit on feat/old, rename branch, cherry-pick onto main
+            (folder / "b.txt").write_text("cherry\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=folder, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "feat: add b"], cwd=folder, check=True, capture_output=True)
+            c_pick = subprocess.run(["git", "rev-parse", "HEAD"], cwd=folder, check=True, capture_output=True, text=True).stdout.strip()
+
+            rn = git_workbench.git_branch_rename(folder, "feat/old", "feat/renamed")
+            self.assertTrue(rn["ok"])
+
+            subprocess.run(["git", "checkout", "main"], cwd=folder, check=True, capture_output=True)
+            # Sync preview shows 1 incoming commit from feat/renamed
+            sp = git_workbench.git_sync_preview(folder, "feat/renamed")
+            self.assertTrue(sp["ok"])
+            self.assertEqual(len(sp["incoming"]), 1)
+
+            # Safe delete of unmerged branch fails with NOT_MERGED, force delete succeeds
+            d_fail = git_workbench.git_branch_delete(folder, "feat/renamed", force=False)
+            self.assertFalse(d_fail["ok"])
+            self.assertEqual(d_fail.get("code"), "NOT_MERGED")
+
+            cp = git_workbench.git_cherry_pick(folder, c_pick)
+            self.assertTrue(cp["ok"])
+            self.assertTrue((folder / "b.txt").is_file())
+
+            d_ok = git_workbench.git_branch_delete(folder, "feat/renamed", force=True)
+            self.assertTrue(d_ok["ok"])
+
+            # Op state detection (clean -> none; simulated MERGE_HEAD -> merge)
+            st_clean = git_workbench.git_status_only(folder)
+            self.assertEqual(st_clean["op_state"]["in_progress"], "")
+            self.assertFalse(git_workbench.git_abort_op(folder)["ok"])
+            (folder / ".git" / "MERGE_HEAD").write_text(c_pick + "\n", encoding="utf-8")
+            st_merge = git_workbench.git_status_only(folder)
+            self.assertEqual(st_merge["op_state"]["in_progress"], "merge")
+            (folder / ".git" / "MERGE_HEAD").unlink()
+
+    def test_release_bundle_context_preflight_compression_and_modals_injection(self):
+        import subprocess
+        from tools import release_bundle, tool_runtime
+
+        with tempfile.TemporaryDirectory() as td:
+            folder = Path(td)
+            subprocess.run(["git", "init", "-b", "main"], cwd=folder, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Test User"], cwd=folder, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=folder, check=True, capture_output=True)
+            (folder / "app.py").write_text("print('hello world')\n" * 40, encoding="utf-8")
+            (folder / "logs").mkdir()
+            (folder / "logs" / "v2.3.0.md").write_text("# v2.3.0\n- Added wizard\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=folder, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "release prep"], cwd=folder, check=True, capture_output=True)
+            subprocess.run(["git", "tag", "-a", "v2.3.0", "-m", "v2.3.0"], cwd=folder, check=True, capture_output=True)
+
+            pf = release_bundle.preflight_release_bundle(folder)
+            self.assertTrue(pf["ok"])
+            self.assertEqual(pf["context"]["suggested_tag"], "v2.3.0")
+            self.assertIn("Added wizard", pf["context"]["suggested_notes"])
+            self.assertEqual(pf["context"]["dirty_files"], 0)
+            self.assertEqual(pf["guard"]["errors"], 0)
+
+            res = release_bundle.build_generic_release_bundle(
+                folder,
+                {"zip_name": "{repo}-{tag}.zip", "sha256": True},
+                folder / "dist",
+                version_tag="v2.3.0",
+            )
+            self.assertGreater(res["raw_bytes"], 0)
+            self.assertIn("compression_saved_pct", res)
+            self.assertIn("v2.3.0.zip", res["sha256_text"])
+
+            # Verify shared_ui_modals.js is auto-injected into release_bundle_studio.html
+            rb_bytes = (ROOT / "tools" / "release_bundle_studio.html").read_bytes()
+            injected = tool_runtime.inject_shared_ui(rb_bytes, ROOT)
+            self.assertIn(b"azuOpenStepperModal", injected)
+
+
+    def test_wiki_sync_builder_and_roundtrip(self):
+        from scripts import wiki_sync
+        from tools import workflow_generator, init_workflow, git_workbench
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "README.md").write_text(
+                "# My Project\n\n![logo](assets/logo.png)\n",
+                encoding="utf-8",
+            )
+            docs = root / "docs"
+            (docs / "guides").mkdir(parents=True)
+            (docs / "getting-started.md").write_text("# Getting Started\n\nHello!\n", encoding="utf-8")
+            (docs / "guides" / "advanced.md").write_text("# Advanced Usage\n\n![diag](../img/d.svg)\n", encoding="utf-8")
+            (docs / "draft.tmp.md").write_text("# Draft\n", encoding="utf-8")
+
+            built = wiki_sync.build_wiki_pages(
+                root,
+                docs_dir="docs",
+                sync_readme=True,
+                generate_sidebar=True,
+                exclude_patterns="*.tmp.md",
+                rewrite_images=True,
+                repo_slug="AZUSTOCK/demo",
+                branch="main",
+            )
+            self.assertTrue(built["ok"])
+            pages = built["pages"]
+            self.assertIn("Home.md", pages)
+            self.assertIn("_Sidebar.md", pages)
+            self.assertIn("getting-started.md", pages)
+            self.assertIn("guides-advanced.md", pages)
+            self.assertNotIn("draft.tmp.md", pages)
+            self.assertIn("https://raw.githubusercontent.com/AZUSTOCK/demo/main/assets/logo.png", pages["Home.md"])
+            self.assertIn("https://raw.githubusercontent.com/AZUSTOCK/demo/main/docs/img/d.svg", pages["guides-advanced.md"])
+            self.assertIn("[Getting Started](getting-started)", pages["_Sidebar.md"])
+            self.assertIn("[Advanced Usage](guides-advanced)", pages["_Sidebar.md"])
+
+            # Path traversal guard
+            bad = wiki_sync.build_wiki_pages(root, docs_dir="../outside")
+            self.assertFalse(bad["ok"])
+
+            # Git Workbench dry-run preview API helper works even without git init
+            pv = git_workbench.gh_wiki_preview(root, docs_dir="docs", exclude_patterns="*.tmp.md")
+            self.assertTrue(pv["ok"])
+            self.assertGreaterEqual(pv["page_count"], 4)
+            self.assertIn("_Sidebar.md", [p["filename"] for p in pv["pages"]])
+
+            # Workflow generator + init_workflow round-trip
+            files = workflow_generator.generate_workflows({
+                "workflows": ["wiki_sync"],
+                    "wiki_docs_dir": "docs/wiki",
+                    "wiki_exclude_patterns": "drafts/**",
+                    "wiki_sync_readme": False,
+                    "wiki_generate_sidebar": True,
+                    "wiki_rewrite_images": False,
+                    "wiki_python_version": "3.11",
+            })["files"]
+            self.assertIn(".github/workflows/wiki-sync.yml", files)
+            wf_dir = root / ".github" / "workflows"
+            wf_dir.mkdir(parents=True, exist_ok=True)
+            (wf_dir / "wiki-sync.yml").write_text(files[".github/workflows/wiki-sync.yml"], encoding="utf-8")
+
+            parsed = init_workflow.parse_existing_workflows(str(root))
+            parsed_opts = parsed.get("options", {})
+            parsed_wfs = parsed_opts.get("workflows", [])
+            self.assertIn("wiki_sync", parsed_wfs)
+            self.assertEqual(parsed_opts.get("wiki_docs_dir"), "docs/wiki")
+            self.assertEqual(parsed_opts.get("wiki_exclude_patterns"), "drafts/**")
+            self.assertIs(parsed_opts.get("wiki_sync_readme"), False)
+            self.assertIs(parsed_opts.get("wiki_generate_sidebar", True), True)
+            self.assertIs(parsed_opts.get("wiki_rewrite_images"), False)
+            self.assertEqual(parsed_opts.get("wiki_python_version"), "3.11")
+
+        # UI contracts
+        self.assertIn("azuOpenWikiSetupModal", (ROOT / "tools" / "shared_ui_modals.js").read_text(encoding="utf-8"))
+        self.assertIn('id="wf_wiki_sync"', (ROOT / "tools" / "init_workflow.html").read_text(encoding="utf-8"))
+        self.assertIn('id="ghWikiSetupBtn"', (ROOT / "tools" / "git_workbench.html").read_text(encoding="utf-8"))
+        self.assertTrue((ROOT / ".github" / "workflows" / "reusable-wiki-sync.yml").is_file())
+
+        # Standalone init_workflow.handle_wizard_post routes /api/git-wb/wiki-preview
+        captured = {}
+        class _DummyH:
+            pass
+        orig_send = init_workflow.tool_runtime.send_json
+        try:
+            def _cap_send(_h, payload, status=200):
+                captured["payload"] = payload
+                captured["status"] = int(status)
+            init_workflow.tool_runtime.send_json = _cap_send
+            handled = init_workflow.handle_wizard_post(
+                _DummyH(), "/api/git-wb/wiki-preview", {"target_dir": str(ROOT), "docs_dir": "docs"}
+            )
+            self.assertTrue(handled)
+            self.assertEqual(captured.get("status"), 200)
+            self.assertTrue(captured.get("payload", {}).get("ok"))
+        finally:
+            init_workflow.tool_runtime.send_json = orig_send
+
+        # Shared modal dedup + resize persistence contracts
+        sm_txt = (ROOT / "tools" / "shared_ui_modals.js").read_text(encoding="utf-8")
+        self.assertIn("function _postModalJson(", sm_txt)
+        self.assertIn("azu_modal_size_wiki_setup", sm_txt)
+        hp_txt = (ROOT / "tools" / "hub_assets" / "hub_projects.js").read_text(encoding="utf-8")
+        self.assertIn("azu_modal_size_hub_scenario", hp_txt)
+        self.assertIn("azu_modal_size_hub_drift", hp_txt)
+
+    def test_memory_resize_and_privacy_boundary_regressions(self):
+        from scripts import wiki_sync
+        from tools import init_workflow, project_hub
+
+        # 1. wiki_sync skips symlinks escaping repo root and skips .azu-backups/ when docs_dir="."
+        with tempfile.TemporaryDirectory() as outer, tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            secret_md = Path(outer) / "outside.md"
+            secret_md.write_text("# Secret Outside\n", encoding="utf-8")
+            (root / "docs").mkdir()
+            (root / "docs" / "guide.md").write_text("# Guide\n", encoding="utf-8")
+            (root / ".azu-backups").mkdir()
+            (root / ".azu-backups" / "old.md").write_text("# Backup\n", encoding="utf-8")
+            link_path = root / "docs" / "escape.md"
+            try:
+                link_path.symlink_to(secret_md)
+                symlink_ok = True
+            except OSError:
+                symlink_ok = False
+            res = wiki_sync.build_wiki_pages(root, docs_dir=".", sync_readme=False, generate_sidebar=False)
+            self.assertTrue(res.get("ok"))
+            files = res.get("pages", {})
+            self.assertIn("docs-guide.md", files)
+            self.assertNotIn(".azu-backups-old.md", files)
+            self.assertFalse(any("old" in k for k in files))
+            if symlink_ok:
+                self.assertFalse(any("escape" in k for k in files))
+
+        # 2. init_workflow._handle_hub_get handles /api/hub/gh-user without NameError
+        sent = {}
+        class _FakeHubH:
+            def _send_json(self, payload, status=200):
+                sent["payload"] = payload
+                sent["status"] = status
+        orig_fn = init_workflow._hub_server.get_gh_auth_user_cached
+        try:
+            init_workflow._hub_server.get_gh_auth_user_cached = lambda: {"ok": True, "user": "tester"}
+            handled = init_workflow._handle_hub_get(_FakeHubH(), "/api/hub/gh-user", {})
+            self.assertTrue(handled)
+            self.assertEqual(sent.get("payload", {}).get("user"), "tester")
+        finally:
+            init_workflow._hub_server.get_gh_auth_user_cached = orig_fn
+
+        # 3. project_hub clamps target_dir BEFORE embed_studio dispatch
+        ph_src = (ROOT / "tools" / "project_hub.py").read_text(encoding="utf-8")
+        self.assertLess(ph_src.index("resolved_tgt.is_relative_to(proj)"), ph_src.index("_es.handle_embed_post("))
+
+        # 4. shared_ui.js & hub_projects.js & embed_studio.js memory/privacy contracts
+        su_src = (ROOT / "tools" / "shared_ui.js").read_text(encoding="utf-8")
+        self.assertIn("azu_hub_tr_split_pct", su_src)
+        self.assertIn("azu_vls_side_w", su_src)
+        self.assertIn("author_profile", su_src)
+        self.assertIn("'azu-theme'", su_src)
+        hp_src = (ROOT / "tools" / "hub_assets" / "hub_projects.js").read_text(encoding="utf-8")
+        self.assertIn("azu_modal_size_hub_backup", hp_src)
+        es_src = (ROOT / "tools" / "embed_studio_assets" / "embed_studio.js").read_text(encoding="utf-8")
+        self.assertIn('sessionStorage.getItem("azu_embed_test_webhook")', es_src)
+        self.assertNotIn('localStorage.setItem("azu_embed_test_webhook"', es_src)
+        self.assertNotIn('localStorage.setItem(WH_PROFILES_KEY', es_src)

@@ -23,6 +23,10 @@ SCAN_EXTS: frozenset[str] = frozenset({
     ".html", ".htm", ".js", ".cjs", ".mjs", ".ts", ".jsx", ".tsx", ".py", ".css",
 })
 
+MARKDOWN_EXTS: frozenset[str] = frozenset({
+    ".md", ".markdown",
+})
+
 INLINE_SVG_EXTS: frozenset[str] = frozenset({
     ".html", ".htm", ".js", ".cjs", ".mjs", ".ts", ".jsx", ".tsx", ".py",
 })
@@ -37,8 +41,22 @@ _EXPLICIT_REF_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"""\b(?:GLOBAL_SVGS|AZU_SVGS)\s*\[\s*["']([A-Za-z0-9_-]+)["']\s*\]"""),
 )
 
+# Markdown inline SVG syntax: :svg[name]:, :svg[name|color]:, :svg[name|color|size]:
+MD_INLINE_SVG_RE = re.compile(r":svg\[([A-Za-z0-9_-]+)(?:\|[^|\]]*)?(?:\|[^|\]]*)?\]:")
+_MD_FENCED_CODE_RE = re.compile(r"(^|\n)([`~]{3,})[^\n]*\n[\s\S]*?\n\2[ \t]*(?=\n|$)")
+_MD_INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
+
 _INLINE_SVG_TAG_RE = re.compile(r"<\s*svg(?:\s+[^>]*>|[^>]*>.*?</\s*svg\s*>)", re.IGNORECASE)
 _DATA_URI_SVG_RE = re.compile(r"data:image/svg\+xml", re.IGNORECASE)
+
+
+def extract_markdown_svg_keys(text: str) -> set[str]:
+    """Extract :svg[key...]: references from Markdown prose (excluding code fences/inline code)."""
+    if ":svg[" not in text:
+        return set()
+    cleaned = _MD_FENCED_CODE_RE.sub(r"\1", text)
+    cleaned = _MD_INLINE_CODE_RE.sub("", cleaned)
+    return {m.group(1) for m in MD_INLINE_SVG_RE.finditer(cleaned)}
 
 
 def find_svgs_file(repo_root: Path, explicit: str | Path | None = None) -> Path | None:
@@ -51,6 +69,11 @@ def find_svgs_file(repo_root: Path, explicit: str | Path | None = None) -> Path 
         return cand if cand.is_file() else None
     for rel in DEFAULT_SVG_CANDIDATES:
         cand = root / rel
+        if cand.is_file():
+            return cand
+    for cand in sorted(root.rglob("*svgs*.json")):
+        if any(part in DEFAULT_AUDIT_SKIP_DIRS for part in cand.parts):
+            continue
         if cand.is_file():
             return cand
     return None
@@ -135,12 +158,17 @@ def audit_svgs(
         svgs_rel = ""
 
     used_keys: set[str] = set()
+    key_refs: dict[str, list[str]] = {k: [] for k in keys}
     missing_refs: list[dict] = []
     inline_svgs: list[dict] = []
     scanned_files = 0
 
     for fp in iter_repo_files(root, skip_dirs=DEFAULT_AUDIT_SKIP_DIRS):
-        if not fp.is_file() or fp.suffix.lower() not in SCAN_EXTS:
+        if not fp.is_file():
+            continue
+        ext = fp.suffix.lower()
+        is_md = ext in MARKDOWN_EXTS
+        if not is_md and ext not in SCAN_EXTS:
             continue
         rel = fp.relative_to(root).as_posix()
         if rel == svgs_rel or _is_minified_or_generated(rel, root) or matches_any_glob(rel, ignores):
@@ -155,11 +183,19 @@ def audit_svgs(
         except OSError:
             continue
         scanned_files += 1
-        check_inline = (fp.suffix.lower() in INLINE_SVG_EXTS) and not is_test
+        if is_md:
+            md_hits = extract_markdown_svg_keys(text) & key_set
+            used_keys.update(md_hits)
+            for k in sorted(md_hits):
+                key_refs[k].append(rel)
+            continue
+        check_inline = (ext in INLINE_SVG_EXTS) and not is_test
         f_used, f_missing, f_inline = _scan_file_text(
             rel, text, key_patterns=key_patterns, key_set=key_set, check_inline=check_inline,
         )
         used_keys.update(f_used)
+        for k in sorted(f_used):
+            key_refs[k].append(rel)
         missing_refs.extend(f_missing)
         inline_svgs.extend(f_inline)
 
@@ -175,6 +211,7 @@ def audit_svgs(
         "total_keys": len(keys),
         "used_count": len(used_keys),
         "unused_keys": unused_keys,
+        "key_refs": key_refs,
         "missing_refs": missing_refs,
         "inline_svgs": inline_svgs,
     }

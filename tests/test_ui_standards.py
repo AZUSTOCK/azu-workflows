@@ -679,7 +679,22 @@ vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), vm.createContext(win))
                         failures.append(f"{hf.relative_to(ROOT)} script#{idx}: {res.stderr.strip()}")
                 finally:
                     tmp_path.unlink(missing_ok=True)
-        self.assertFalse(failures, "Inline JS syntax errors found:\n" + "\n".join(failures))
+        # Also syntax-check external tool JS modules and catch common API contract regressions
+        for jf in sorted((ROOT / "tools").rglob("*.js")):
+            res = subprocess.run(
+                ["node", "--check", str(jf)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            if res.returncode != 0:
+                failures.append(f"{jf.relative_to(ROOT)}: {res.stderr.strip()}")
+            jtxt = jf.read_text(encoding="utf-8")
+            if re.search(r"\bazuConfirm\s*\(\s*\{", jtxt):
+                failures.append(f"{jf.relative_to(ROOT)}: azuConfirm() expects (message, opts), not an object first arg")
+            if re.search(r"\bloadInspect\s*\(", jtxt):
+                failures.append(f"{jf.relative_to(ROOT)}: undefined loadInspect() call (use inspectRepo)")
+        self.assertFalse(failures, "JS syntax or contract errors found:\n" + "\n".join(failures))
 
 
     def test_wave49_unified_list_fullwidth_and_diff_scroll_isolation(self) -> None:
@@ -698,6 +713,47 @@ vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), vm.createContext(win))
         diff_js = (ROOT / "tools" / "diff_ui.js").read_text(encoding="utf-8")
         self.assertNotIn("activeTabEl.scrollIntoView", diff_js)
         self.assertIn("suppressSpyUntil", diff_js)
+
+
+
+    def test_layout_resizers_persistence_template_registration_and_squish_guards(self) -> None:
+        base_css = (ROOT / "tools" / "base_ui.css").read_text(encoding="utf-8")
+        self.assertIn(".azu-resizable-box", base_css)
+        self.assertIn(".azu-split > * { min-width: 0; min-height: 0; }", base_css)
+
+        shared_js = (ROOT / "tools" / "shared_ui.js").read_text(encoding="utf-8")
+        for sym in (
+            "global.azuInitHSplitters",
+            "global.azuPersistBoxHeight",
+            "global.azuInitResizableBoxes",
+            "global.azuResetLayoutSizes",
+            "__azuSplitClampRegistry",
+            "azu_modal_size_guide",
+        ):
+            self.assertIn(sym, shared_js, f"Missing {sym} in shared_ui.js")
+
+        modals_js = (ROOT / "tools" / "shared_ui_modals.js").read_text(encoding="utf-8")
+        for sym in ("azu_modal_size_settings", "azuSetResetLayoutBtn", "azuResetLayoutSizes"):
+            self.assertIn(sym, modals_js, f"Missing {sym} in shared_ui_modals.js")
+
+        ui_kit = (ROOT / "tools" / "ui_kit.html").read_text(encoding="utf-8")
+        self.assertIn(".azu-hsplitter", ui_kit)
+        self.assertIn(".azu-resizable-box", ui_kit)
+        self.assertIn("data-resize-h-key=", ui_kit)
+
+        scaff = (ROOT / "tools" / "tool_scaffolder.py").read_text(encoding="utf-8")
+        self.assertIn(".azu-hsplitter", scaff)
+        self.assertIn(".azu-resizable-box", scaff)
+        self.assertIn("data-resize-h-key=", scaff)
+
+        rb = (ROOT / "tools" / "release_bundle_studio.html").read_text(encoding="utf-8")
+        self.assertNotIn(".rb-list { max-height: 360px;", rb)
+        self.assertIn("azu-resizable-box", rb)
+
+        gwc = (ROOT / "tools" / "git_workbench_assets" / "git_workbench.css").read_text(encoding="utf-8")
+        self.assertRegex(gwc, r"\.gw-changes-head\s*\{[^}]*flex-wrap\s*:\s*wrap")
+        self.assertRegex(gwc, r"\.gw-commit-filter-bar\s*\{[^}]*flex-wrap\s*:\s*wrap")
+        self.assertRegex(gwc, r"\.gw-split\s*>\s*\.azu-card\s*\{[^}]*min-width\s*:\s*0")
 
 
 if __name__ == "__main__":

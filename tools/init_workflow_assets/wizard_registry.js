@@ -1,3 +1,17 @@
+function resetPerProjectUiState() {
+  ["ghHealthBox", "bundlePreviewBox", "writeResultBox", "syncStatusBox"].forEach((id) => {
+    const el = $(id);
+    if (el) { el.style.display = "none"; el.innerHTML = ""; }
+  });
+  const tokPill = $("dispatchTokenStatusPill");
+  if (tokPill) { tokPill.className = "pill hidden"; tokPill.textContent = ""; }
+  const secModal = document.getElementById("wizMissingSecretsModal");
+  if (secModal) {
+    secModal.querySelectorAll("[data-sec-input]").forEach((inp) => { inp.value = ""; });
+    secModal.remove();
+  }
+}
+
 async function loadRepoFromRegistry(entry, extra) {
   if (!entry) return;
   let o = { ...(entry.options || {}) };
@@ -16,7 +30,8 @@ async function loadRepoFromRegistry(entry, extra) {
   applyOptionsToDom(o, { includeScaffold: false });
   applyDetectedReleaseConfig(parsed, o);
   if (window._wizResetHistory) setTimeout(() => window._wizResetHistory(), 0);
-  if ($("bundlePreviewBox")) $("bundlePreviewBox").style.display = "none";
+  resetPerProjectUiState();
+  if (typeof refreshPreCommitStatus === "function") refreshPreCommitStatus();
   toast(t("toast_loaded") + entry.repo_name);
   await refreshAll(true);
 }
@@ -858,6 +873,276 @@ async function runPreCommitAction(action) {
   }
 }
 
+const _SECRET_GUIDES = {
+  DISCORD_WEBHOOK: {
+    optional: false,
+    hint: "Discord channel webhook URL for release or deploy notifications.",
+    steps: [
+      "Open the target Discord channel: Edit Channel (gear) -> Integrations -> Webhooks.",
+      "Click New Webhook, choose a name/channel, and click Copy Webhook URL.",
+      "Paste the URL below (starts with https://discord.com/api/webhooks/) and click Apply Secrets.",
+    ],
+    formatRe: /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\//i,
+    formatWarn: "Expected a Discord Webhook URL starting with https://discord.com/api/webhooks/...",
+  },
+  PRERELEASE_DISCORD_WEBHOOK: {
+    optional: true,
+    hint: "Optional Discord webhook URL for pre-release announcements.",
+    steps: [
+      "Open the Discord channel for pre-releases: Edit Channel (gear) -> Integrations -> Webhooks.",
+      "Create or select a webhook and click Copy Webhook URL.",
+      "Paste the URL below, or leave blank to skip (uncheck pre-release routing on the left if unused).",
+    ],
+    formatRe: /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\//i,
+    formatWarn: "Expected a Discord Webhook URL starting with https://discord.com/api/webhooks/...",
+  },
+  ALERT_DISCORD_WEBHOOK: {
+    optional: true,
+    hint: "Optional Discord webhook URL for CI or Pages failure alerts.",
+    steps: [
+      "Open the Discord channel for alerts: Edit Channel (gear) -> Integrations -> Webhooks.",
+      "Click New Webhook and click Copy Webhook URL.",
+      "Paste the URL below, or leave blank to skip (uncheck failure alerts on the left if unused).",
+    ],
+    formatRe: /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\//i,
+    formatWarn: "Expected a Discord Webhook URL starting with https://discord.com/api/webhooks/...",
+  },
+  MAIN_PAGE_DISPATCH_TOKEN: {
+    optional: false,
+    hint: "GitHub PAT (contents: write) to trigger cross-repo dispatch sync.",
+    steps: [
+      "Open GitHub Fine-grained Personal Access Tokens using the button below.",
+      "Select the target repository and grant Repository permissions -> Contents: Read and write.",
+      "Generate the token, copy the github_pat_... value, and paste it below.",
+    ],
+    linkUrl: "https://github.com/settings/personal-access-tokens/new",
+    linkLabel: "Create GitHub Token",
+    formatRe: /^(?:github_pat_|ghp_)[A-Za-z0-9_]{16,}$/,
+    formatWarn: "Expected a GitHub token starting with github_pat_ or ghp_.",
+  },
+  GH_SYNC_TOKEN: {
+    optional: true,
+    hint: "Optional read-only GitHub PAT passed to Pages build_command.",
+    steps: [
+      "Open GitHub Fine-grained Personal Access Tokens using the button below.",
+      "Select the repositories to read and grant Contents: Read-only (and Metadata: Read-only).",
+      "Generate and paste the token below, or leave blank if your build does not read private repos.",
+    ],
+    linkUrl: "https://github.com/settings/personal-access-tokens/new",
+    linkLabel: "Create GitHub Token",
+    formatRe: /^(?:github_pat_|ghp_)[A-Za-z0-9_]{16,}$/,
+    formatWarn: "Expected a GitHub token starting with github_pat_ or ghp_.",
+  },
+  PYPI_API_TOKEN: {
+    optional: true,
+    hint: "PyPI API token if not using Trusted Publishing (OIDC).",
+    steps: [
+      "Open PyPI Account Settings -> API tokens using the button below.",
+      "Click Add API token, set scope, and copy the generated pypi-... token.",
+      "Paste it below, or leave blank if you use PyPI Trusted Publishing (OIDC).",
+    ],
+    linkUrl: "https://pypi.org/manage/account/token/",
+    linkLabel: "Open PyPI Tokens",
+    formatRe: /^pypi-[A-Za-z0-9_-]{16,}$/,
+    formatWarn: "Expected a PyPI token starting with pypi-.",
+  },
+};
+
+function openMissingSecretsModal(missSec, targetDir, secretsUrl) {
+  const tr = (s) => (typeof window.azuTranslateText === "function" ? window.azuTranslateText(s) : s);
+  const old = document.getElementById("wizMissingSecretsModal");
+  if (old) old.remove();
+  const bd = document.createElement("div");
+  bd.id = "wizMissingSecretsModal";
+  bd.className = "azu-modal-backdrop open";
+  const autoOpenGuide = missSec.length === 1;
+  const rowsHtml = missSec.map((name, i) => {
+    const g = _SECRET_GUIDES[name] || null;
+    const isOpt = g ? !!g.optional : false;
+    const hint = g ? tr(g.hint) : tr("GitHub Actions repository secret.");
+    const reqTag = isOpt
+      ? `<span class="pill" style="font-size:10.5px;opacity:.85;">${esc(tr("Optional"))}</span>`
+      : `<span class="pill warn" style="font-size:10.5px;">${esc(tr("Required"))}</span>`;
+    const stepsHtml = g && g.steps && g.steps.length
+      ? `<details${autoOpenGuide ? " open" : ""} style="background:rgba(2,6,23,.38);border:1px solid rgba(148,163,184,.18);border-radius:8px;padding:8px 12px;">
+          <summary style="cursor:pointer;font-size:11.5px;font-weight:600;color:var(--accent,#38bdf8);user-select:none;">${esc(tr("How to get this value"))}</summary>
+          <ol style="margin:8px 0 2px 18px;padding:0;font-size:11.5px;line-height:1.6;color:var(--muted);display:flex;flex-direction:column;gap:3px;">
+            ${g.steps.map((st) => `<li>${esc(tr(st))}</li>`).join("")}
+          </ol>
+          ${g.linkUrl ? `<div style="margin-top:8px;"><a href="${esc(g.linkUrl)}" target="_blank" rel="noopener" class="btn small" style="text-decoration:none;font-size:11px;padding:3px 10px;">${esc(tr(g.linkLabel || "Open Setup Page"))} ↗</a></div>` : ""}
+        </details>`
+      : "";
+    return `
+      <div data-sec-row="${i}" style="border:1px solid var(--border);border-radius:10px;padding:14px 16px;background:rgba(15,23,42,.55);display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <code style="font-size:13px;font-weight:700;color:var(--text);">${esc(name)}</code>
+            ${reqTag}
+          </div>
+          <span data-sec-badge="${i}" class="pill" style="font-size:11px;">${esc(tr("Pending"))}</span>
+        </div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.5;">${esc(hint)}</div>
+        ${stepsHtml}
+        <div style="display:flex;align-items:center;gap:8px;margin-top:2px;">
+          <input type="password" data-sec-input="${i}" data-sec-name="${esc(name)}" autocomplete="new-password" placeholder="${esc(tr(isOpt ? "Paste secret value (leave blank to skip)" : "Paste secret value"))}" style="flex:1;min-width:0;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:monospace;font-size:12px;" />
+          <button type="button" data-sec-eye="${i}" class="btn small" style="padding:7px 11px;font-size:11.5px;">${esc(tr("Show"))}</button>
+        </div>
+        <div data-sec-warn="${i}" style="display:none;font-size:11.5px;color:var(--warn);"></div>
+        <div data-sec-err="${i}" style="display:none;font-size:11.5px;color:var(--err);"></div>
+      </div>`;
+  }).join("");
+  const extLink = secretsUrl
+    ? `<a href="${esc(secretsUrl)}" target="_blank" rel="noopener" class="btn small" style="text-decoration:none;">${esc(tr("Open GitHub Secrets"))} ↗</a>`
+    : "";
+  bd.innerHTML = `
+    <div class="azu-modal" role="dialog" aria-modal="true" style="width:min(680px,96vw);max-height:88vh;display:flex;flex-direction:column;overflow:hidden;padding:0;">
+      <div style="padding:16px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <div style="font-size:15px;font-weight:700;">${esc(tr("Set Missing Secrets"))} (${missSec.length})</div>
+        <button type="button" id="wizSecCloseX" class="btn small" aria-label="Close">&times;</button>
+      </div>
+      <div style="padding:16px 22px;flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px;">
+        <div style="font-size:12px;color:var(--muted);line-height:1.55;">${esc(tr("Values are written directly via gh CLI stdin and are never stored in browser storage or logs. Leave optional items blank to skip."))}</div>
+        <div id="wizSecProgWrap" style="display:none;flex-direction:column;gap:6px;">
+          <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);">
+            <span id="wizSecProgText">${esc(tr("Applying secrets..."))}</span>
+            <span id="wizSecProgPct">0%</span>
+          </div>
+          <div style="height:6px;border-radius:999px;background:rgba(148,163,184,.2);overflow:hidden;">
+            <div id="wizSecProgBar" style="height:100%;width:0%;background:var(--accent,#38bdf8);transition:width .2s ease;"></div>
+          </div>
+        </div>
+        ${rowsHtml}
+      </div>
+      <div style="padding:14px 22px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div>${extLink}</div>
+        <div style="display:flex;gap:8px;">
+          <button type="button" id="wizSecCancelBtn" class="btn small">${esc(tr("Cancel"))}</button>
+          <button type="button" id="wizSecApplyBtn" class="btn small primary">${esc(tr("Apply Secrets"))}</button>
+        </div>
+      </div>
+    </div>`;
+  document.body.appendChild(bd);
+  let busy = false;
+  const clearAll = () => {
+    bd.querySelectorAll("[data-sec-input]").forEach((inp) => { inp.value = ""; });
+  };
+  const onKeyDown = (e) => { if (e.key === "Escape") close(); };
+  const close = () => {
+    if (busy) return;
+    document.removeEventListener("keydown", onKeyDown);
+    clearAll();
+    bd.remove();
+  };
+  document.addEventListener("keydown", onKeyDown);
+  const dlgEl = bd.querySelector(".azu-modal");
+  if (dlgEl && typeof window.azuPersistModalSize === "function") {
+    window.azuPersistModalSize(dlgEl, "wiz-missing-secrets-modal");
+  }
+  bd.querySelector("#wizSecCloseX").onclick = close;
+  bd.querySelector("#wizSecCancelBtn").onclick = close;
+  bd.addEventListener("click", (e) => { if (e.target === bd) close(); });
+  bd.querySelectorAll("[data-sec-input]").forEach((inp) => {
+    inp.addEventListener("input", () => {
+      const idx = inp.getAttribute("data-sec-input");
+      const name = inp.getAttribute("data-sec-name") || "";
+      const warnEl = bd.querySelector(`[data-sec-warn="${idx}"]`);
+      if (!warnEl) return;
+      const g = _SECRET_GUIDES[name];
+      const v = inp.value.trim();
+      if (v && g && g.formatRe && !g.formatRe.test(v)) {
+        warnEl.textContent = tr(g.formatWarn);
+        warnEl.style.display = "block";
+      } else {
+        warnEl.textContent = "";
+        warnEl.style.display = "none";
+      }
+    });
+  });
+  bd.querySelectorAll("[data-sec-eye]").forEach((btn) => {
+    btn.onclick = () => {
+      const idx = btn.getAttribute("data-sec-eye");
+      const inp = bd.querySelector(`[data-sec-input="${idx}"]`);
+      if (!inp) return;
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      btn.textContent = show ? tr("Hide") : tr("Show");
+    };
+  });
+  bd.querySelector("#wizSecApplyBtn").onclick = async () => {
+    if (busy) return;
+    const inputs = Array.from(bd.querySelectorAll("[data-sec-input]"));
+    const filled = inputs.filter((inp) => inp.value.trim().length > 0);
+    if (!filled.length) {
+      toast(tr("Enter at least one secret value to apply."), true);
+      return;
+    }
+    busy = true;
+    const applyBtn = bd.querySelector("#wizSecApplyBtn");
+    const cancelBtn = bd.querySelector("#wizSecCancelBtn");
+    const closeX = bd.querySelector("#wizSecCloseX");
+    const progWrap = bd.querySelector("#wizSecProgWrap");
+    const progBar = bd.querySelector("#wizSecProgBar");
+    const progPct = bd.querySelector("#wizSecProgPct");
+    const progText = bd.querySelector("#wizSecProgText");
+    applyBtn.disabled = true;
+    cancelBtn.disabled = true;
+    closeX.disabled = true;
+    inputs.forEach((inp) => { inp.disabled = true; });
+    progWrap.style.display = "flex";
+    let okCount = 0;
+    let failCount = 0;
+    const total = inputs.length;
+    for (let i = 0; i < total; i++) {
+      const inp = inputs[i];
+      const name = inp.getAttribute("data-sec-name") || "";
+      const val = inp.value.trim();
+      const badge = bd.querySelector(`[data-sec-badge="${i}"]`);
+      const errEl = bd.querySelector(`[data-sec-err="${i}"]`);
+      if (errEl) { errEl.style.display = "none"; errEl.textContent = ""; }
+      if (!val) {
+        if (badge) { badge.className = "pill"; badge.textContent = tr("Skipped"); }
+      } else {
+        if (badge) { badge.className = "pill info"; badge.textContent = tr("Setting..."); }
+        progText.textContent = `${tr("Setting...")} ${name} (${i + 1}/${total})`;
+        try {
+          const r = await _wizFetch("/api/gh-secret-set", { target_dir: targetDir, name, value: val });
+          if (r && r.ok) {
+            okCount += 1;
+            inp.value = "";
+            if (badge) { badge.className = "pill ok"; badge.textContent = tr("Saved"); }
+          } else {
+            failCount += 1;
+            if (badge) { badge.className = "pill warn"; badge.textContent = tr("Failed"); }
+            if (errEl) { errEl.textContent = (r && r.error) || tr("Failed"); errEl.style.display = "block"; }
+          }
+        } catch (err) {
+          failCount += 1;
+          if (badge) { badge.className = "pill warn"; badge.textContent = tr("Failed"); }
+          if (errEl) { errEl.textContent = (err && err.message) || String(err); errEl.style.display = "block"; }
+        }
+      }
+      const pct = Math.round(((i + 1) / total) * 100);
+      progBar.style.width = `${pct}%`;
+      progPct.textContent = `${pct}%`;
+    }
+    busy = false;
+    cancelBtn.disabled = false;
+    closeX.disabled = false;
+    inputs.forEach((inp) => { inp.disabled = false; });
+    applyBtn.disabled = false;
+    progText.textContent = failCount ? tr("Finished with errors") : tr("All selected secrets saved");
+    if (okCount > 0) {
+      await checkGhHealth();
+    }
+    if (failCount === 0) {
+      toast(`${tr("All selected secrets saved")} (${okCount})`);
+      setTimeout(() => { if (document.body.contains(bd)) close(); }, 650);
+    } else {
+      toast(`${tr("Finished with errors")} (${okCount} / ${okCount + failCount})`, true);
+    }
+  };
+}
+
 async function checkGhHealth() {
   const dir = ($("targetDir") && $("targetDir").value || "").trim();
   const box = $("ghHealthBox");
@@ -868,6 +1153,7 @@ async function checkGhHealth() {
   box.textContent = "檢查 GitHub Secrets 與 Actions 狀態中...";
   try {
     const res = await _wizFetch("/api/gh-health", { target_dir: dir });
+    if ((($("targetDir") && $("targetDir").value) || "").trim() !== dir) return;
     if (!res.ok) throw new Error(res.error || "檢查失敗");
     const reqSec = res.required_secrets || [];
     const missSec = res.missing_secrets || [];
@@ -877,11 +1163,16 @@ async function checkGhHealth() {
     const ghGuideBtnHtml = needGhSetup
       ? ` <button type="button" id="wizGhSetupGuideBtn" class="btn small" style="border-color:var(--warn);color:var(--warn);background:rgba(245,158,11,.12);padding:3px 10px;font-size:11.5px;display:inline-flex;align-items:center;gap:5px;"><span data-svg="help"></span><span>${esc(t("gh_setup_guide_btn"))}</span></button>`
       : "";
+    const matchedSecCount = Math.max(0, reqSec.length - missSec.length);
+    const canSetSecrets = !!(missSec.length && res.gh_available && res.gh_authenticated !== false);
+    const setSecBtnHtml = canSetSecrets
+      ? ` <button type="button" id="wizSetMissingSecretsBtn" class="btn small primary" style="padding:3px 10px;font-size:11.5px;">${esc(window.azuTranslateText ? window.azuTranslateText("Set Missing Secrets") : "Set Missing Secrets")}</button>`
+      : "";
     const secHtml = !res.gh_available
       ? `<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;color:var(--warn);"><span>未偵測到 gh CLI；需要 Secrets： ${reqSec.map(s => `<code>${esc(s)}</code>`).join(" ") || "-"}</span>${ghGuideBtnHtml}</div>`
-      : `<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;"><span><strong>Secrets</strong> (${cfgSec.length}/${reqSec.length})` +
+      : `<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;"><span><strong>Secrets</strong> (${matchedSecCount}/${reqSec.length})` +
         (missSec.length ? ` · <span style="color:var(--err);"><span>缺少</span>: ${missSec.map(s => `<code>${esc(s)}</code>`).join(", ")}</span>` : ` · <span style="color:var(--ok);">全數齊備</span>`) +
-        `</span>${ghGuideBtnHtml}</div>`;
+        `</span><span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">${setSecBtnHtml}${ghGuideBtnHtml}</span></div>`;
     const runHtml = res.error ? `<div style="color:var(--muted);margin-top:4px;">${esc(res.error)}</div>` : "";
     const st = typeof getDispatchLinkState === "function" ? getDispatchLinkState() : { repo: "", repos: [], validRepos: [], invalidRepos: [], selfRepos: [], valid: false, isSelf: false, secret: "MAIN_PAGE_DISPATCH_TOKEN", currentSlug: "" };
     const secretsUrl = st.currentSlug ? `https://github.com/${encodeURI(st.currentSlug)}/settings/secrets/actions` : "";
@@ -911,12 +1202,16 @@ async function checkGhHealth() {
     } else if (st.repo && st.isSelf) {
       dispatchHtml = `<div style="margin-top:4px;"><span class="pill warn" style="font-size:11px;">${esc(t("dispatch_self_warn"))}</span></div>`;
     }
-    const secRowHtml = (missSec.length && !dispatchHtml && secretsUrl)
-      ? secHtml.replace("</div>", `${openSecLink}</div>`)
+    const secRowHtml = (missSec.length && secretsUrl)
+      ? secHtml.replace("</span></div>", `${openSecLink}</span></div>`)
       : secHtml;
     box.className = "status-box " + ((missSec.length || needGhSetup) ? "warn" : "ok");
     box.innerHTML = secRowHtml + dispatchHtml + runHtml;
     if (typeof window.azuHydrateSvgs === "function") window.azuHydrateSvgs(box);
+    const setSecBtn = $("wizSetMissingSecretsBtn");
+    if (setSecBtn) {
+      setSecBtn.onclick = () => openMissingSecretsModal(missSec, dir, secretsUrl);
+    }
     const guideBtn = $("wizGhSetupGuideBtn");
     if (guideBtn && typeof window.azuOpenGhSetupModal === "function") {
       guideBtn.onclick = () => window.azuOpenGhSetupModal({
