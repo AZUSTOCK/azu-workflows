@@ -226,6 +226,8 @@ def _log_release_extra_with_lines(
             lines.append(f"      asset_files: {_yaml_quote(asset_files)}")
     if emit_sha256 and bool(options.get("generate_sha256", False)):
         lines.append("      generate_sha256: true")
+    if not bool(options.get("update_draft", True)):
+        lines.append("      update_draft: false")
     if bool(options.get("update_major_tag", False)):
         lines.append("      update_major_tag: true")
     if allow_tag_override and (bundle_cfg or asset_files):

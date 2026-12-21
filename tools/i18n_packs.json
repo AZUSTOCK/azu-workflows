@@ -4198,7 +4198,14 @@
     "正在執行 git archive 掃描打包內容…": "Running git archive to inspect package contents…",
     "下載測試檔": "Download Test Archive",
     "已複製 git archive 指令": "Copied git archive command",
-    "篩選 git archive 收錄路徑...": "Filter git archive included paths..."
+    "篩選 git archive 收錄路徑...": "Filter git archive included paths...",
+    "刪除草稿": "Delete Draft",
+    "刪除草稿 Release": "Delete Draft Release",
+    "確認刪除草稿 Release": "Confirm Delete Draft Release",
+    "確定要永久刪除草稿 Release": "Permanently delete draft Release",
+    "？此操作無法復原（不會刪除本地 Git Tag）。": "? This action cannot be undone (local Git tags are not deleted).",
+    "已刪除草稿 Release": "Deleted draft Release",
+    "刪除草稿 Release 失敗": "Failed to delete draft Release"
   },
   "zh_to_en_patterns": [
     [
@@ -12109,6 +12116,13 @@
     "Copy Command": "コマンドをコピー",
     "Download Test Archive": "テストファイルをダウンロード",
     "Copied git archive command": "git archive コマンドをコピーしました",
-    "Filter git archive included paths...": "git archive 収録パスを絞り込み..."
+    "Filter git archive included paths...": "git archive 収録パスを絞り込み...",
+    "Delete Draft": "下書きを削除",
+    "Delete Draft Release": "下書き Release を削除",
+    "Confirm Delete Draft Release": "下書き Release の削除を確認",
+    "Permanently delete draft Release": "下書き Release を完全に削除しますか",
+    "? This action cannot be undone (local Git tags are not deleted).": "？この操作は元に戻せません（ローカル Git タグは削除されません）。",
+    "Deleted draft Release": "下書き Release を削除しました",
+    "Failed to delete draft Release": "下書き Release の削除に失敗しました"
   }
 }

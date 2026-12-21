@@ -502,5 +502,35 @@ class TestThreeWaySync(unittest.TestCase):
             self.assertTrue(det_d["ok"])
             self.assertFalse(det_d["data"].get("source_archives"))
 
+            # 3. gh_delete_draft_release deletes draft releases and refuses published releases
+            with mock.patch.object(git_workbench, "_run_gh", side_effect=[
+                (0, _json.dumps({"isDraft": True}), ""),
+                (0, "Deleted release U1.8.2", ""),
+            ]) as m_gh:
+                res_del = git_workbench.gh_delete_draft_release(repo, "U1.8.2")
+            self.assertTrue(res_del["ok"], res_del)
+            self.assertEqual(m_gh.call_args_list[1][0][1], ["release", "delete", "U1.8.2", "--yes"])
+
+            with mock.patch.object(git_workbench, "_run_gh", return_value=(0, _json.dumps({"isDraft": False}), "")):
+                res_pub_del = git_workbench.gh_delete_draft_release(repo, "U1.8.1")
+            self.assertFalse(res_pub_del["ok"])
+            self.assertIn("published", res_pub_del["error"].lower())
+
+            res_bad_tag = git_workbench.gh_delete_draft_release(repo, "bad tag!")
+            self.assertFalse(res_bad_tag["ok"])
+
+            # 4. workflow_generator update_draft defaults to true (omits false) and round-trips false
+            from tools import init_workflow, workflow_generator
+            yml_default = workflow_generator.generate_workflows({"workflows": ["log_release"], "logs_dir": "logs", "tag_prefix": "U", "draft": True})["files"][".github/workflows/release-from-logs.yml"]
+            self.assertNotIn("update_draft: false", yml_default)
+            yml_no_upd = workflow_generator.generate_workflows({"workflows": ["log_release"], "logs_dir": "logs", "tag_prefix": "U", "draft": True, "update_draft": False})["files"][".github/workflows/release-from-logs.yml"]
+            self.assertIn("update_draft: false", yml_no_upd)
+            parsed_opts = {}
+            init_workflow._parse_log_release_yml(yml_no_upd, "release-from-logs.yml", False, [], parsed_opts)
+            self.assertFalse(parsed_opts["update_draft"])
+            parsed_def = {}
+            init_workflow._parse_log_release_yml(yml_default, "release-from-logs.yml", False, [], parsed_def)
+            self.assertTrue(parsed_def["update_draft"])
+
 if __name__ == "__main__":
     unittest.main()

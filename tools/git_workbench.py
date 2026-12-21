@@ -1687,7 +1687,7 @@ def gh_overview(target_dir: str | Path) -> dict:
         "prs": ["pr", "list", "--limit", "15", "--json", "number,title,headRefName,baseRefName,isDraft,url,statusCheckRollup"],
         "runs": ["run", "list", "--limit", "25", "--json", "databaseId,name,workflowName,displayTitle,status,conclusion,headBranch,createdAt,url"],
         "workflows": ["workflow", "list", "--all", "--json", "id,name,path,state"],
-        "releases": ["release", "list", "--limit", "10", "--json", "tagName,name,isDraft,publishedAt"],
+        "releases": ["release", "list", "--limit", "10", "--json", "tagName,name,isDraft,publishedAt,createdAt"],
         "secrets": ["secret", "list", "--json", "name,updatedAt"],
     }
     with ThreadPoolExecutor(max_workers=5) as pool:
@@ -1970,6 +1970,32 @@ def gh_publish_release(target_dir: str | Path, tag: str) -> dict:
     if rc != 0:
         return {"ok": False, "error": (stderr or out or "gh release edit failed").strip()}
     return {"ok": True, "tag": clean_tag, "url": out.strip(), "output": (out or stderr).strip()}
+
+
+def gh_delete_draft_release(target_dir: str | Path, tag: str, *, cleanup_tag: bool = False) -> dict:
+    """Delete a GitHub Draft Release via local gh CLI (refuses to delete published releases)."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    clean_tag = str(tag or "").strip()
+    if not clean_tag or not _RELEASE_TAG_RE.match(clean_tag):
+        return {"ok": False, "error": f"Invalid release tag: {tag}"}
+    vrc, vout, verr = _run_gh(root, ["release", "view", clean_tag, "--json", "isDraft"], timeout=20)
+    if vrc != 0:
+        return {"ok": False, "error": (verr or vout or "gh release view failed").strip()}
+    try:
+        info = json.loads(vout or "{}")
+    except Exception:
+        info = {}
+    if not info.get("isDraft"):
+        return {"ok": False, "error": f"Release {clean_tag} is already published; only draft releases can be deleted here."}
+    cmd = ["release", "delete", clean_tag, "--yes"]
+    if cleanup_tag:
+        cmd.append("--cleanup-tag")
+    rc, out, stderr = _run_gh(root, cmd, timeout=30)
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or "gh release delete failed").strip()}
+    return {"ok": True, "tag": clean_tag, "cleanup_tag": bool(cleanup_tag), "output": (out or stderr).strip()}
 
 
 def git_init_repo(
@@ -2612,6 +2638,7 @@ _GIT_WB_POST_ROUTES = {
         files=_p_list(d, "files"), prerelease=_p_bool(d, "prerelease"),
     ),
     "/api/git-wb/gh-release-publish": lambda t, d: gh_publish_release(t, _p_str(d, "tag")),
+    "/api/git-wb/gh-release-delete-draft": lambda t, d: gh_delete_draft_release(t, _p_str(d, "tag"), cleanup_tag=_p_bool(d, "cleanup_tag")),
     "/api/git-wb/gh-status": lambda t, d: tool_runtime.get_gh_status(t),
     "/api/git-wb/gh-job-start": lambda t, d: tool_runtime.start_gh_setup_job(_p_str(d, "action"), t),
     "/api/git-wb/gh-job-poll": lambda t, d: tool_runtime.poll_gh_setup_job(_p_str(d, "job_id"), _p_int(d, "offset")),

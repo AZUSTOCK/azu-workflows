@@ -930,8 +930,11 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl) {
         ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${allPills.join('')}</div>`
         : `<div style="font-size:12px;color:var(--muted);">${emptyMsg}</div>`;
       const relTag = String(d.tagName || ref || 'HEAD').trim() || 'HEAD';
+      const draftActHtml = d.isDraft
+        ? `<button type="button" class="azu-btn small danger" id="gwRelDeleteDraftBtn" title="刪除草稿 Release"><span data-svg="trash"></span><span>刪除草稿</span></button>`
+        : '';
       body.innerHTML = [
-        `<div style="font-size:12px;color:var(--muted);" class="mono">Tag: ${esc(relTag)} · Date: ${esc((d.publishedAt || d.createdAt || '').slice(0, 10))}</div>`,
+        `<div class="azu-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><div style="font-size:12px;color:var(--muted);" class="mono">Tag: ${esc(relTag)} · Date: ${esc((d.publishedAt || d.createdAt || '').slice(0, 10))}</div>${draftActHtml}</div>`,
         buildMdDetailHtml('Release Notes', d.body || '', 'rel'),
         `<div class="azu-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">`
           + `<div style="font-size:12px;font-weight:600;">附加資產</div>`
@@ -965,6 +968,18 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl) {
       };
       if ($('gwRelArchiveZipBtn')) $('gwRelArchiveZipBtn').onclick = () => runRelArchive('zip');
       if ($('gwRelArchiveTarBtn')) $('gwRelArchiveTarBtn').onclick = () => runRelArchive('tar.gz');
+      const delDraftBtn = $('gwRelDeleteDraftBtn');
+      if (delDraftBtn && d.isDraft) {
+        delDraftBtn.onclick = async () => {
+          if (typeof window.gwDeleteDraftRelease === 'function') {
+            await window.gwDeleteDraftRelease(relTag, delDraftBtn, () => {
+              state.ghDetailCache.delete(cacheKey);
+              bd.classList.remove('open');
+            });
+          }
+        };
+      }
+      if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(body);
     } else if (kind === 'pr') {
       badge.textContent = d.isDraft ? 'Draft' : (d.state || 'OPEN');
       badge.className = 'azu-pill ' + (d.isDraft ? 'warn' : 'ok');
