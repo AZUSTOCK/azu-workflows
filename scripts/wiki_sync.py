@@ -9,7 +9,8 @@ import re
 import sys
 from pathlib import Path
 
-_IMG_MD_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(\s+\"[^\"]*\")?\)")
+_LINK_OR_IMG_RE = re.compile(r"(!?)\[([^\]]*)\]\(([^)\s]+)(\s+\"[^\"]*\")?\)")
+_LINE_TOKEN_RE = re.compile(r"(!?\[[^\]]*\]\([^)\s]+(?:\s+\"[^\"]*\")?\))|(`+[^`]*`+)")
 _H1_RE = re.compile(r"^#\s+(.+?)\s*$", re.M)
 _FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 
@@ -26,28 +27,64 @@ def _matches_any(rel_posix: str, patterns: list[str]) -> bool:
     return False
 
 
-def _rewrite_rel_images(md_text: str, rel_dir_posix: str, repo_slug: str, branch: str) -> str:
-    if not repo_slug or "/" not in repo_slug:
-        return md_text
-    base = f"https://raw.githubusercontent.com/{repo_slug}/{branch}/"
+def _normalize_rel_path(rel_dir_posix: str, target_path: str) -> str:
+    joined = Path(rel_dir_posix, target_path).as_posix() if rel_dir_posix else Path(target_path).as_posix()
+    parts: list[str] = []
+    for seg in joined.split("/"):
+        if seg in ("", "."):
+            continue
+        if seg == "..":
+            if parts:
+                parts.pop()
+        else:
+            parts.append(seg)
+    return "/".join(parts)
+
+
+def _rewrite_rel_links_and_images(
+    md_text: str,
+    rel_dir_posix: str,
+    rel_to_slug: dict[str, str],
+    root: Path,
+    repo_slug: str,
+    branch: str,
+    *,
+    rewrite_images: bool = True,
+) -> str:
+    has_repo = bool(repo_slug and "/" in repo_slug)
+    raw_base = f"https://raw.githubusercontent.com/{repo_slug}/{branch}/" if has_repo else ""
+    repo_base = f"https://github.com/{repo_slug}/" if has_repo else ""
 
     def _repl(m: re.Match) -> str:
-        alt, target, title = m.group(1), m.group(2), m.group(3) or ""
+        bang, label, target, title = m.group(1), m.group(2), m.group(3), m.group(4) or ""
         low = target.lower()
-        if low.startswith(("http://", "https://", "data:", "#", "//")):
+        if low.startswith(("http://", "https://", "mailto:", "tel:", "data:", "#", "//")):
             return m.group(0)
-        joined = Path(rel_dir_posix, target).as_posix() if rel_dir_posix else Path(target).as_posix()
-        parts: list[str] = []
-        for seg in joined.split("/"):
-            if seg in ("", "."):
-                continue
-            if seg == "..":
-                if parts:
-                    parts.pop()
-            else:
-                parts.append(seg)
-        norm = "/".join(parts)
-        return f"![{alt}]({base}{norm}{title})"
+        path_part, sep_hash, frag = target.partition("#")
+        anchor = f"#{frag}" if sep_hash else ""
+        if not path_part:
+            return m.group(0)
+        norm = _normalize_rel_path(rel_dir_posix, path_part)
+        if not norm:
+            return m.group(0)
+        if bang == "!":
+            if rewrite_images and raw_base:
+                return f"![{label}]({raw_base}{norm}{anchor}{title})"
+            return m.group(0)
+        if norm in rel_to_slug:
+            return f"[{label}]({rel_to_slug[norm]}{anchor}{title})"
+        if repo_base:
+            is_dir = path_part.endswith("/") or (root / norm).is_dir()
+            kind = "tree" if is_dir else "blob"
+            return f"[{label}]({repo_base}{kind}/{branch}/{norm}{anchor}{title})"
+        return m.group(0)
+
+    def _rewrite_line(line: str) -> str:
+        def _tok(m: re.Match) -> str:
+            if m.group(2) is not None:
+                return m.group(2)
+            return _LINK_OR_IMG_RE.sub(_repl, m.group(1))
+        return _LINE_TOKEN_RE.sub(_tok, line)
 
     out: list[str] = []
     fence_char = ""
@@ -64,7 +101,7 @@ def _rewrite_rel_images(md_text: str, rel_dir_posix: str, repo_slug: str, branch
                 fence_char, fence_len = "", 0
                 out.append(line)
                 continue
-        out.append(line if fence_char else _IMG_MD_RE.sub(_repl, line))
+        out.append(line if fence_char else _rewrite_line(line))
     return "".join(out)
 
 
@@ -95,11 +132,18 @@ _LANG_GROUP_LABELS = {
 _LANG_GROUP_ORDER = ("en", "zh-Hant", "zh-Hans", "ja", "ko")
 
 
-def _detect_page_lang(slug: str, title: str) -> str:
-    low = slug.lower()
+def _detect_suffix_lang(stem: str) -> tuple[str, str] | None:
+    low = stem.lower()
     for suffix, code in _LANG_SUFFIX_MAP:
         if low.endswith(suffix):
-            return code
+            return stem[-len(suffix):], code
+    return None
+
+
+def _detect_page_lang(slug: str, title: str) -> str:
+    matched = _detect_suffix_lang(slug)
+    if matched:
+        return matched[1]
     if re.search(r"[\u3040-\u30ff]", title):
         return "ja"
     if re.search(r"[\uac00-\ud7af]", title):
@@ -113,6 +157,80 @@ def _safe_wiki_stem(rel_posix: str) -> str:
     stem = rel_posix[:-3] if rel_posix.lower().endswith(".md") else rel_posix
     flat = re.sub(r"[^A-Za-z0-9._-]+", "-", stem.replace("/", "-")).strip("-")
     return flat or "Page"
+
+
+def _collect_root_readmes(
+    root: Path,
+    patterns: list[str],
+) -> tuple[list[tuple[str, str, str]], set[str], dict[str, str], set[str], list[tuple[str, str, str]]]:
+    raw_pages: list[tuple[str, str, str]] = []
+    used_page_names: set[str] = set()
+    rel_to_slug: dict[str, str] = {}
+    synced_root_readmes: set[str] = set()
+    home_lang_entries: list[tuple[str, str, str]] = []
+
+    readme_path = root / "README.md"
+    if readme_path.is_file():
+        txt = readme_path.read_text(encoding="utf-8", errors="replace")
+        raw_pages.append(("Home.md", "", txt))
+        used_page_names.add("Home.md")
+        rel_to_slug["README.md"] = "Home"
+        synced_root_readmes.add("README.md")
+
+    for loc_readme in sorted(root.glob("README.*.md")):
+        if not loc_readme.is_file():
+            continue
+        try:
+            loc_readme.resolve().relative_to(root)
+        except (OSError, ValueError):
+            continue
+        if _matches_any(loc_readme.name, patterns):
+            continue
+        matched = _detect_suffix_lang(loc_readme.stem)
+        if not matched:
+            continue
+        raw_suffix, lang_code = matched
+        page_name = f"Home{raw_suffix}.md"
+        if page_name in used_page_names:
+            continue
+        txt = loc_readme.read_text(encoding="utf-8", errors="replace")
+        raw_pages.append((page_name, "", txt))
+        used_page_names.add(page_name)
+        rel_to_slug[loc_readme.name] = page_name[:-3]
+        synced_root_readmes.add(loc_readme.name)
+        home_lang_entries.append((lang_code, _LANG_GROUP_LABELS.get(lang_code, lang_code), page_name[:-3]))
+
+    return raw_pages, used_page_names, rel_to_slug, synced_root_readmes, home_lang_entries
+
+
+def _build_sidebar(
+    pages: dict[str, str],
+    home_lang_entries: list[tuple[str, str, str]],
+    sidebar_entries: list[tuple[str, str]],
+) -> str:
+    sb_lines = ["### Navigation", ""]
+    if "Home.md" in pages:
+        sb_lines.append("- [[Home]]")
+    if home_lang_entries:
+        order_idx = {code: i for i, code in enumerate(_LANG_GROUP_ORDER)}
+        for _, label, slug in sorted(home_lang_entries, key=lambda x: (order_idx.get(x[0], 99), x[2])):
+            sb_lines.append(f"- [Home ({label})]({slug})")
+    grouped: dict[str, list[tuple[str, str]]] = {}
+    for title, slug in sidebar_entries:
+        lang = _detect_page_lang(slug, title)
+        grouped.setdefault(lang, []).append((title, slug))
+    if len(grouped) > 1:
+        ordered_langs = [c for c in _LANG_GROUP_ORDER if c in grouped] + [
+            c for c in grouped if c not in _LANG_GROUP_ORDER
+        ]
+        for lang in ordered_langs:
+            sb_lines.extend(["", f"#### {_LANG_GROUP_LABELS.get(lang, lang)}"])
+            for title, slug in grouped[lang]:
+                sb_lines.append(f"- [{title}]({slug})")
+    else:
+        for title, slug in sidebar_entries:
+            sb_lines.append(f"- [{title}]({slug})")
+    return "\n".join(sb_lines) + "\n"
 
 
 def build_wiki_pages(
@@ -132,16 +250,13 @@ def build_wiki_pages(
         return {"ok": False, "error": f"Root directory not found: {root}"}
 
     patterns = _split_patterns(exclude_patterns)
-    pages: dict[str, str] = {}
-    sidebar_entries: list[tuple[str, str]] = []
-
     if sync_readme:
-        readme_path = root / "README.md"
-        if readme_path.is_file():
-            txt = readme_path.read_text(encoding="utf-8", errors="replace")
-            if rewrite_images:
-                txt = _rewrite_rel_images(txt, "", repo_slug, branch)
-            pages["Home.md"] = txt
+        raw_pages, used_page_names, rel_to_slug, synced_root_readmes, home_lang_entries = _collect_root_readmes(
+            root, patterns
+        )
+    else:
+        raw_pages, used_page_names, rel_to_slug, synced_root_readmes, home_lang_entries = [], set(), {}, set(), []
+    sidebar_entries: list[tuple[str, str]] = []
 
     rel_docs = str(docs_dir or "docs").strip().replace("\\", "/").strip("/")
     src_dir = (root / rel_docs).resolve() if rel_docs and rel_docs != "." else root
@@ -166,7 +281,7 @@ def build_wiki_pages(
             rel_from_src = md_file.relative_to(src_dir).as_posix()
             if any(part in _skip_parts for part in md_file.relative_to(root).parts[:-1]):
                 continue
-            if sync_readme and rel_from_root == "README.md":
+            if sync_readme and rel_from_root in synced_root_readmes:
                 continue
             if generate_sidebar and md_file.name == "_Sidebar.md":
                 continue
@@ -175,38 +290,32 @@ def build_wiki_pages(
             stem = _safe_wiki_stem(rel_from_src)
             page_name = f"{stem}.md"
             idx = 2
-            while page_name in pages:
+            while page_name in used_page_names:
                 page_name = f"{stem}-{idx}.md"
                 idx += 1
             txt = md_file.read_text(encoding="utf-8", errors="replace")
-            if rewrite_images:
-                rel_parent = md_file.parent.relative_to(root).as_posix()
-                if rel_parent == ".":
-                    rel_parent = ""
-                txt = _rewrite_rel_images(txt, rel_parent, repo_slug, branch)
-            pages[page_name] = txt
+            rel_parent = md_file.parent.relative_to(root).as_posix()
+            if rel_parent == ".":
+                rel_parent = ""
+            raw_pages.append((page_name, rel_parent, txt))
+            used_page_names.add(page_name)
+            rel_to_slug[rel_from_root] = page_name[:-3]
             sidebar_entries.append((_extract_title(txt, page_name[:-3]), page_name[:-3]))
 
+    pages: dict[str, str] = {}
+    for page_name, rel_parent, txt in raw_pages:
+        pages[page_name] = _rewrite_rel_links_and_images(
+            txt,
+            rel_parent,
+            rel_to_slug,
+            root,
+            repo_slug,
+            branch,
+            rewrite_images=rewrite_images,
+        )
+
     if generate_sidebar:
-        sb_lines = ["### Navigation", ""]
-        if "Home.md" in pages:
-            sb_lines.append("- [[Home]]")
-        grouped: dict[str, list[tuple[str, str]]] = {}
-        for title, slug in sidebar_entries:
-            lang = _detect_page_lang(slug, title)
-            grouped.setdefault(lang, []).append((title, slug))
-        if len(grouped) > 1:
-            ordered_langs = [c for c in _LANG_GROUP_ORDER if c in grouped] + [
-                c for c in grouped if c not in _LANG_GROUP_ORDER
-            ]
-            for lang in ordered_langs:
-                sb_lines.extend(["", f"#### {_LANG_GROUP_LABELS.get(lang, lang)}"])
-                for title, slug in grouped[lang]:
-                    sb_lines.append(f"- [{title}]({slug})")
-        else:
-            for title, slug in sidebar_entries:
-                sb_lines.append(f"- [{title}]({slug})")
-        pages["_Sidebar.md"] = "\n".join(sb_lines) + "\n"
+        pages["_Sidebar.md"] = _build_sidebar(pages, home_lang_entries, sidebar_entries)
 
     return {
         "ok": True,

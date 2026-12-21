@@ -7,6 +7,10 @@ on:
     paths:
       - "tools/**/*.md"
       - "README.md"
+      - "README.*.md"
+      - "scripts/wiki_sync.py"
+      - ".github/workflows/wiki-sync.yml"
+      - ".github/workflows/reusable-wiki-sync.yml"
   workflow_dispatch:
 
 permissions:
