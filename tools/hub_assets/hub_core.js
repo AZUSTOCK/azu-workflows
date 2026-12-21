@@ -1494,7 +1494,8 @@ async function runHubVisualTests(opts) {
       d = await api('/api/hub/test-runner', 'POST', reqPayload);
     }
     if (d.error && !Array.isArray(d.modules)) {
-      if (stEl) stEl.textContent = hubTr('執行失敗：') + d.error;
+      if (stEl) { stEl.style.display = 'block'; stEl.textContent = hubTr('執行失敗：') + d.error; }
+      if (metaEl) metaEl.textContent = `FAIL (${((performance.now() - tStart) / 1000).toFixed(1)}s)`;
       return;
     }
     if (stEl) stEl.style.display = 'none';
@@ -1737,6 +1738,7 @@ async function runHubVisualTests(opts) {
     renderView();
   } catch (err) {
     if (stEl) { stEl.style.display = 'block'; stEl.textContent = hubTr('執行失敗：') + (err.message || String(err)); }
+    if (metaEl) metaEl.textContent = `FAIL (${((performance.now() - tStart) / 1000).toFixed(1)}s)`;
   } finally {
     clearInterval(timerId);
     if (runBtn) runBtn.disabled = false;

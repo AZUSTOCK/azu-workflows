@@ -1065,18 +1065,19 @@ class TestGitWorkbenchWave48FolderAndExplorer(unittest.TestCase):
             _g("init", "-b", "main")
             _g("config", "user.name", "Tester")
             _g("config", "user.email", "tester@example.com")
-            (repo / "demo.txt").write_text("a\nb\nc\nd\ne\n", encoding="utf-8")
+            _g("config", "core.autocrlf", "false")
+            (repo / "demo.txt").write_text("a\nb\nc\nd\ne\n", encoding="utf-8", newline="\n")
             _g("add", "demo.txt")
             _g("commit", "-m", "good base")
             good_sha = _g("rev-parse", "HEAD")
 
-            (repo / "demo.txt").write_text("a\nb-mid\nc\nd\ne\n", encoding="utf-8")
+            (repo / "demo.txt").write_text("a\nb-mid\nc\nd\ne\n", encoding="utf-8", newline="\n")
             _g("commit", "-am", "middle commit")
-            (repo / "demo.txt").write_text("a\nb-mid\nc\nd\ne-bad\n", encoding="utf-8")
+            (repo / "demo.txt").write_text("a\nb-mid\nc\nd\ne-bad\n", encoding="utf-8", newline="\n")
             _g("commit", "-am", "bad tip")
 
             # 1. Hunk-level stage & reverse unstage
-            (repo / "demo.txt").write_text("a-edit\nb-mid\nc\nd\ne-bad\n", encoding="utf-8")
+            (repo / "demo.txt").write_text("a-edit\nb-mid\nc\nd\ne-bad\n", encoding="utf-8", newline="\n")
             diff_text = _g("diff", "--", "demo.txt")
             st_hunk = git_workbench_ext.git_apply_hunk(repo, diff_text, reverse=False)
             self.assertTrue(st_hunk["ok"], st_hunk)
@@ -1103,11 +1104,16 @@ class TestGitWorkbenchWave48FolderAndExplorer(unittest.TestCase):
             self.assertIn("svg_audit", pf)
             self.assertEqual(pf["text_audit"]["errors"], 0)
 
-            # 4. Hub batch_audit_managed_repos runs cleanly
-            res_rg = hub_server.batch_audit_managed_repos(repo, mode="repo_guard")
-            self.assertTrue(res_rg["ok"], res_rg)
-            res_dep = hub_server.batch_audit_managed_repos(repo, mode="dep_auditor")
-            self.assertTrue(res_dep["ok"], res_dep)
+            # 4. Hub batch_audit_managed_repos runs cleanly against a real existing repo
+            from unittest.mock import patch as _patch
+            fake_reg = {"repos": [{"repo_name": "demo", "target_dir": str(repo)}]}
+            with _patch("tools.init_workflow.load_registry", return_value=fake_reg):
+                res_rg = hub_server.batch_audit_managed_repos(repo, mode="repo_guard")
+                self.assertTrue(res_rg["ok"], res_rg)
+                self.assertEqual(res_rg["total"], 1)
+                res_dep = hub_server.batch_audit_managed_repos(repo, mode="dep_auditor")
+                self.assertTrue(res_dep["ok"], res_dep)
+                self.assertEqual(res_dep["total"], 1)
 
     def test_git_diff_ignore_ws_and_ui_ergonomics_layout_keys(self):
         """Verify ignore_ws (-w) diff backend and UI ergonomics / layout persistence controls."""
@@ -1198,16 +1204,17 @@ class TestGitWorkbenchWave48FolderAndExplorer(unittest.TestCase):
             self.assertFalse(r_rm_unk["ok"])
 
         # 2. shared_ui.js preference export/import strips webhooks, paths, and drafts
+        import re as _re
         su_txt = Path("tools/shared_ui.js").read_text(encoding="utf-8")
-        self.assertIn("AZU_SENSITIVE_PREF_RE", su_txt)
-        node_script = (
-            "const re = /(webhook|token|secret|password|passwd|auth|cred|cookie|thread_id|_dir$|_repo$|_path$|_draft$)/i;"
-            "const ok = (k) => k.startsWith('azu_') && !re.test(k);"
-            "if (ok('azu_embed_test_webhook') || ok('azu_hub_active_repo') || ok('azu_scaffolder_last_dir') || ok('azu_gw_commit_draft')) process.exit(2);"
-            "if (!ok('azu_split_gw-changes') || !ok('azu_gw_diff_ignore_ws') || !ok('azu_ui_lang')) process.exit(3);"
-        )
-        res = subprocess.run(["node", "-e", node_script], capture_output=True, text=True)
-        self.assertEqual(res.returncode, 0, res.stderr)
+        m_re = _re.search(r"AZU_SENSITIVE_PREF_RE\s*=\s*/([^/]+)/([a-z]*)", su_txt)
+        self.assertIsNotNone(m_re, "AZU_SENSITIVE_PREF_RE definition not found in shared_ui.js")
+        flags = _re.IGNORECASE if "i" in m_re.group(2) else 0
+        pref_re = _re.compile(m_re.group(1), flags)
+        ok = lambda k: k.startswith("azu_") and not pref_re.search(k)
+        for blocked in ("azu_embed_test_webhook", "azu_hub_active_repo", "azu_scaffolder_last_dir", "azu_gw_commit_draft"):
+            self.assertFalse(ok(blocked), f"Should block sensitive pref: {blocked}")
+        for allowed in ("azu_split_gw-changes", "azu_gw_diff_ignore_ws", "azu_ui_lang"):
+            self.assertTrue(ok(allowed), f"Should allow benign pref: {allowed}")
 
 
 

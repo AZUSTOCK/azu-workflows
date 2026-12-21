@@ -547,12 +547,12 @@ def git_patch_apply(
     root, err = _resolve_repo(target_dir)
     if root is None:
         return {"ok": False, "error": err}
-    text = str(patch_text or "")
+    text = str(patch_text or "").replace("\r\n", "\n")
     if not text.strip():
         return {"ok": False, "error": "Patch content is empty"}
     if not text.endswith("\n"):
         text += "\n"
-    with tempfile.NamedTemporaryFile("w", suffix=".patch", encoding="utf-8", delete=False) as tf:
+    with tempfile.NamedTemporaryFile("w", suffix=".patch", encoding="utf-8", newline="\n", delete=False) as tf:
         tf.write(text)
         tmp_path = Path(tf.name)
     try:
@@ -695,7 +695,7 @@ def git_apply_hunk(
         return {"ok": False, "error": "Hunk patch is empty"}
     if not text.endswith("\n"):
         text += "\n"
-    with tempfile.NamedTemporaryFile("w", suffix=".patch", encoding="utf-8", delete=False) as tf:
+    with tempfile.NamedTemporaryFile("w", suffix=".patch", encoding="utf-8", newline="\n", delete=False) as tf:
         tf.write(text)
         tmp_path = Path(tf.name)
     try:

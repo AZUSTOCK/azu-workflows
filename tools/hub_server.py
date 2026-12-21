@@ -1660,9 +1660,12 @@ def batch_audit_managed_repos(root_dir: Path, mode: str = "repo_guard") -> dict:
                 return {"repo_name": name, "target_dir": str(tdir), "ok": errs == 0, "errors": errs, "warnings": warns, "summary": f"error={errs}, warn={warns}"}
             else:
                 from tools import dep_auditor as _da
-                rep = _da.audit_workflows(str(tdir))
-                outdated = int(rep.get("outdated_count") or 0)
-                total_uses = int(rep.get("total_uses") or 0)
+                rep = _da.audit_dependencies_and_workflows(str(tdir))
+                if not rep.get("ok"):
+                    return {"repo_name": name, "target_dir": str(tdir), "ok": False, "errors": 1, "warnings": 0, "summary": str(rep.get("error") or "dep_auditor failed")}
+                summ = rep.get("summary") or {}
+                outdated = int(summ.get("outdated_or_warn") or 0)
+                total_uses = int(summ.get("workflow_uses") or 0)
                 return {"repo_name": name, "target_dir": str(tdir), "ok": outdated == 0, "errors": 0, "warnings": outdated, "summary": f"outdated={outdated}/{total_uses}"}
         except (ImportError, OSError, RuntimeError, ValueError) as exc:
             return {"repo_name": name, "target_dir": str(tdir), "ok": False, "errors": 1, "warnings": 0, "summary": str(exc)}
@@ -2138,6 +2141,18 @@ def clean_repo_storage(root_dir: Path, categories: list[str], *, dry_run: bool =
     }
 
 
+def _resolve_test_runner_entry(base: Path) -> tuple[Path | None, str]:
+    """Locate a project's run_tests.py entry and dotted module name."""
+    for rel, mod in (
+        (Path("tests") / "run_tests.py", "tests.run_tests"),
+        (Path("tools") / "tests" / "run_tests.py", "tools.tests.run_tests"),
+    ):
+        cand = base / rel
+        if cand.is_file():
+            return cand, mod
+    return None, ""
+
+
 def _build_test_runner_cmd(
     root_dir: Path,
     *,
@@ -2147,13 +2162,13 @@ def _build_test_runner_cmd(
     jobs: int = 0,
     stream: bool = False,
 ) -> tuple[Path, list[str] | None, dict[str, str], str]:
-    """Build tests/run_tests.py command and environment for sync or streaming Hub runs."""
+    """Build run_tests.py command and environment for sync or streaming Hub runs."""
     base = Path(root_dir).resolve()
-    runner_py = base / "tests" / "run_tests.py"
-    if not runner_py.is_file():
-        return base, None, {}, f"tests/run_tests.py not found in {base.name}"
+    runner_py, runner_mod = _resolve_test_runner_entry(base)
+    if runner_py is None or not runner_mod:
+        return base, None, {}, f"tests/run_tests.py or tools/tests/run_tests.py not found in {base.name}"
     py_exe = resolve_project_python(base) if "resolve_project_python" in globals() else sys.executable
-    cmd = [py_exe, "-u", "-m", "tests.run_tests", "--json-report", "--json-progress"] if stream else [py_exe, "-m", "tests.run_tests", "--json-report"]
+    cmd = [py_exe, "-u", "-m", runner_mod, "--json-report", "--json-progress"] if stream else [py_exe, "-m", runner_mod, "--json-report"]
     if category.strip():
         cmd.extend(["-c", category.strip()])
     if keyword.strip():
@@ -2385,8 +2400,9 @@ def _readiness_chk_dep(base: Path) -> tuple[str, str, list[str]]:
 
 
 def _readiness_chk_tests(base: Path) -> tuple[str, str, list[str]]:
-    if not (base / "tests" / "run_tests.py").is_file():
-        return "skip", "No tests/run_tests.py in repo", []
+    runner_py, _ = _resolve_test_runner_entry(base)
+    if runner_py is None:
+        return "skip", "No tests/run_tests.py or tools/tests/run_tests.py in repo", []
     r = run_visual_test_runner(base)
     if not r.get("ok"):
         return "fail", r.get("error") or f"{r.get('failed', 0)} failed, {r.get('errors', 0)} errors", [f.get("id", "") for f in (r.get("failures") or [])][:8]
