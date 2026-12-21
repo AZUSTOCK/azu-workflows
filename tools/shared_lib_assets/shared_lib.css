@@ -315,7 +315,7 @@
       font: 11px/1.55 var(--font-mono, ui-monospace, Consolas, monospace);
       color: var(--muted);
       max-height: 280px; resize: vertical;
-      overflow: auto;
+      overflow: auto; scrollbar-gutter: stable;
       display: flex;
       flex-direction: column;
       gap: 4px;
@@ -424,7 +424,7 @@
       border: 1px solid var(--border);
       background: var(--bg);
       color: var(--text);
-      overflow: auto;
+      overflow: auto; scrollbar-gutter: stable;
       font: 12px/1.55 var(--font-mono, ui-monospace, Consolas, monospace);
       height: 300px;
   min-height: 160px;
@@ -433,7 +433,7 @@
       white-space: pre;
     }
     .code-box.expanded { height: auto !important; max-height: none; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .tbl-wrap { overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+    .tbl-wrap { overflow: auto; scrollbar-gutter: stable; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
     .tbl-wrap table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
     .tbl-wrap th, .tbl-wrap td { padding: 9px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
     .tbl-wrap tbody tr:last-child td { border-bottom: 0; }
@@ -493,7 +493,7 @@
     dialog.snip-dlg::backdrop { background: rgba(0, 0, 0, .6); backdrop-filter: blur(2px); }
     .icon-inline { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; flex-shrink: 0; }
     .icon-inline svg { width: 14px; height: 14px; }
-    .log-out { font: 11.8px/1.5 var(--font-mono, ui-monospace, Consolas, monospace); white-space: pre-wrap; max-height: 360px; resize: vertical; overflow: auto; }
+    .log-out { font: 11.8px/1.5 var(--font-mono, ui-monospace, Consolas, monospace); white-space: pre-wrap; max-height: 360px; resize: vertical; overflow: auto; scrollbar-gutter: stable; }
     @media (max-width: 680px) {
       .wrap { padding: 10px 10px 24px; }
       .cat-grid { grid-template-columns: minmax(0, 1fr); }

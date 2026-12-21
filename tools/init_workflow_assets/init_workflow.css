@@ -56,7 +56,8 @@
   .col.preview-col { width: 100%; padding: 14px 4px 32px 2px; }
   #wfPreviewCard:not(.collapsed), #wfPreviewCard:not(.collapsed) > .card-body { flex: 1 0 auto; display: flex; flex-direction: column; }
   @media (max-width: 980px) {
-    html, body { height: auto; overflow: auto; }
+    html { height: auto; overflow-y: auto; }
+  body { height: auto; overflow: visible; }
     main { flex: none; overflow: visible; grid-template-columns: minmax(0, 1fr); padding: 10px 10px 32px; gap: 14px; }
     main > .azu-splitter { display: none; }
     .col, .col.preview-col { height: auto; overflow: visible; padding: 0; }
@@ -114,7 +115,7 @@
   .status-box.warn { border-color: var(--warn-border); background: var(--warn-soft); }
   .status-box.err { border-color: var(--err-border); background: var(--err-soft); color: var(--err); }
   .badges { display: flex; flex-wrap: wrap; gap: 6px; }
-  .repo-list { display: flex; flex-direction: column; gap: 8px; max-height: 230px; overflow-y: auto; padding-right: 4px; }
+  .repo-list { display: flex; flex-direction: column; gap: 8px; max-height: 230px; overflow-y: auto; scrollbar-gutter: stable; padding-right: 4px; }
   .repo-list > * { flex-shrink: 0; }
   .repo-list.expanded { max-height: none; overflow-y: visible; }
   #trackedCard { position: relative; z-index: 6; overflow: visible; }
@@ -153,7 +154,7 @@
   .tab-btn.active { background: var(--accent-soft); color: var(--accent); border-color: var(--border-accent); }
   pre.code {
     margin: 0; padding: 12px; border-radius: 8px; background: var(--code-bg); border: 1px solid var(--border);
-    font-size: var(--fs-sm); font-family: var(--font-mono); flex: 1 1 320px; overflow: auto; max-height: 70vh; min-height: 220px; resize: vertical; white-space: pre;
+    font-size: var(--fs-sm); font-family: var(--font-mono); flex: 1 1 320px; overflow: auto; scrollbar-gutter: stable; max-height: 70vh; min-height: 220px; resize: vertical; white-space: pre;
   }
   pre.code.azu-expanded { flex: none; height: auto !important; max-height: none; overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
   ul.list { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--text-soft); }
@@ -207,7 +208,7 @@
   .ei-chip { padding: 2px 8px; font-size: 11.5px; border-radius: var(--radius-pill); font-family: var(--font-mono); }
   .ei-chip.active { background: var(--accent-soft); border-color: var(--border-accent); color: var(--accent); }
   .bundle-subbox { margin-top: 8px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: color-mix(in srgb, var(--panel-2) 50%, transparent); }
-  .bundle-pv-list { margin: 4px 0 0; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--code-bg); border: 1px solid var(--border); max-height: 240px; resize: vertical; overflow: auto; font-size: 11.5px; font-family: var(--font-mono); white-space: pre; }
+  .bundle-pv-list { margin: 4px 0 0; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--code-bg); border: 1px solid var(--border); scrollbar-gutter: stable; max-height: 240px; resize: vertical; overflow: auto; font-size: 11.5px; font-family: var(--font-mono); white-space: pre; }
   main.pv-collapsed { grid-template-columns: minmax(0, 1fr) !important; gap: 0 !important; }
   main.pv-collapsed > #wiz-splitter, main.pv-collapsed > .preview-col { display: none !important; }
 
@@ -249,7 +250,7 @@
       height: 100%; background: var(--accent); transition: width .2s ease;
     }
     .azu-rt-tree {
-      height: 290px; min-height: 160px; max-height: 70vh; resize: vertical; overflow-y: auto; padding: 4px 0;
+      height: 290px; min-height: 160px; max-height: 70vh; resize: vertical; overflow-y: auto; scrollbar-gutter: stable; padding: 4px 0;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 12px;
     }

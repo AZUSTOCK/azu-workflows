@@ -26,7 +26,7 @@
     .scaff-all-panel {
       display: none; margin-top: 10px; padding: 10px 12px; border-radius: 9px;
       border: 1px solid var(--border); background: var(--panel-2);
-      max-height: 32vh; overflow-y: auto; overscroll-behavior: contain;
+      max-height: 32vh; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
     }
     .scaff-all-panel.show { display: block; }
     .scaff-all-row {
@@ -59,7 +59,8 @@
     .scaff-right-col > * { flex-shrink: 0; }
     #resultFiles.expanded { max-height: none !important; white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible !important; }
     @media (max-width: 960px) {
-      html, body { height: auto; overflow: auto; }
+      html { height: auto; overflow-y: auto; }
+    body { height: auto; overflow: visible; }
       .scaff-main { flex: none; overflow: visible; }
       .scaff-grid { flex: none; overflow: visible; grid-template-columns: minmax(0, 1fr); gap: 12px; } .scaff-grid > .azu-splitter { display: none; }
       .scaff-left-card { max-height: 460px; }

@@ -1384,7 +1384,7 @@
       hd.style.cssText = `padding:7px 12px;font-size:12px;font-weight:700;border-bottom:1px solid var(--border,#263248);background:${isAfter ? 'rgba(34,197,94,0.12)' : 'rgba(148,163,184,0.08)'};color:${isAfter ? '#86efac' : 'var(--muted,#94a3b8)'};`;
       hd.textContent = label;
       const body = document.createElement('div');
-      body.style.cssText = 'flex:1;min-height:0;overflow:auto;padding:12px;font-size:13px;color:var(--text,#e2e8f0);';
+      body.style.cssText = 'flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable;padding:12px;font-size:13px;color:var(--text,#e2e8f0);';
       if (typeof contentNode === 'string') body.innerHTML = contentNode;
       else if (contentNode instanceof Node) body.appendChild(contentNode);
       col.appendChild(hd);

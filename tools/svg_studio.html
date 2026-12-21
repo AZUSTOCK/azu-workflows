@@ -44,7 +44,7 @@
     }
     .big-preview .arr-item svg { width: 28px; height: 28px; }
     .big-preview .arr-idx { font: 10.5px/1 var(--font-mono); color: var(--muted); }
-    .ref-list { margin: 6px 0 0; padding-left: 16px; font: 11.5px/1.55 var(--font-mono); color: var(--muted); max-height: 240px; resize: vertical; overflow-y: auto; }
+    .ref-list { margin: 6px 0 0; padding-left: 16px; font: 11.5px/1.55 var(--font-mono); color: var(--muted); max-height: 240px; resize: vertical; overflow-y: auto; scrollbar-gutter: stable; }
     .variant-list { display: flex; flex-direction: column; gap: 8px; }
     .variant-row {
       display: flex; flex-direction: column; gap: 6px; padding: 8px;
@@ -71,7 +71,7 @@
       padding: 16px; box-shadow: 0 18px 44px rgba(0, 0, 0, .45);
     }
     .unused-list {
-      display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: 360px; padding-right: 4px;
+      display: flex; flex-direction: column; gap: 6px; overflow-y: auto; scrollbar-gutter: stable; max-height: 360px; padding-right: 4px;
     }
     .unused-item {
       display: flex; align-items: center; gap: 10px; padding: 8px 10px; cursor: pointer;

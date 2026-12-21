@@ -39,7 +39,8 @@
   .preview-col { width: 100%; padding: 16px 4px 36px 2px; }
   .preview-col > .card { overflow: visible; }
   @media (max-width: 1020px) {
-    html, body { height: auto; overflow: auto; }
+    html { height: auto; overflow-y: auto; }
+  body { height: auto; overflow: visible; }
     main { flex: none; overflow: visible; grid-template-columns: minmax(0, 1fr); padding: 10px 10px 32px; gap: 14px; }
     main > .azu-splitter { display: none; }
     .col, .preview-col { height: auto; overflow: visible; padding: 0; }
@@ -86,7 +87,7 @@
   .toggles { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 10px; }
   .toggle { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 7px; background: var(--panel-2); border: 1px solid var(--border); font-size: 12.5px; cursor: pointer; }
   .toggle input { accent-color: var(--accent); width: 15px; height: 15px; }
-  .tag-list { display: flex; flex-direction: column; gap: 6px; max-height: 280px; overflow-y: auto; padding-right: 4px; }
+  .tag-list { display: flex; flex-direction: column; gap: 6px; max-height: 280px; overflow-y: auto; scrollbar-gutter: stable; padding-right: 4px; }
   .tag-list > * { flex-shrink: 0; }
   .tag-list.expanded { max-height: none; overflow-y: visible; }
   .tag-row, .add-tag-bar { display: grid; grid-template-columns: 38px minmax(0, 1fr) 104px auto; gap: 8px; align-items: center; }
@@ -131,7 +132,7 @@
   .preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; align-items: center; }
   details { margin-top: 10px; }
   summary { cursor: pointer; font-size: 12.5px; color: var(--muted); user-select: none; }
-  #rawJson { margin: 8px 0 0; padding: 10px; border-radius: 8px; background: var(--code-bg); border: 1px solid var(--border); font-size: 11.5px; overflow: auto; max-height: 240px; }
+  #rawJson { margin: 8px 0 0; padding: 10px; border-radius: 8px; background: var(--code-bg); border: 1px solid var(--border); font-size: 11.5px; overflow: auto; scrollbar-gutter: stable; max-height: 240px; }
   #rawJson.expanded { max-height: none; white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
   .raw-json-details > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; list-style: none; padding: 3px 0; }
   .raw-json-details > summary::-webkit-details-marker { display: none; }

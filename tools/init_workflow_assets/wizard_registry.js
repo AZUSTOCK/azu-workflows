@@ -1000,7 +1000,7 @@ function openMissingSecretsModal(missSec, targetDir, secretsUrl) {
         <div style="font-size:15px;font-weight:700;">${esc(tr("Set Missing Secrets"))} (${missSec.length})</div>
         <button type="button" id="wizSecCloseX" class="btn small" aria-label="Close">&times;</button>
       </div>
-      <div style="padding:16px 22px;flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px;">
+      <div style="padding:16px 22px;flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable;display:flex;flex-direction:column;gap:12px;">
         <div style="font-size:12px;color:var(--muted);line-height:1.55;">${esc(tr("Values are written directly via gh CLI stdin and are never stored in browser storage or logs. Leave optional items blank to skip."))}</div>
         <div id="wizSecProgWrap" style="display:none;flex-direction:column;gap:6px;">
           <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);">

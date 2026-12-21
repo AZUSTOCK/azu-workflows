@@ -44,7 +44,7 @@
       '.azu-gh-step-pill.warn{border-color:rgba(245,158,11,.5);background:rgba(245,158,11,.12);color:var(--warn,#f59e0b);}',
       '.azu-gh-step-pill.err{border-color:rgba(239,68,68,.5);background:rgba(239,68,68,.12);color:var(--err,#f87171);}',
       '.azu-gh-split{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:var(--gh-wiz-left,370px) 8px minmax(0,1fr);gap:0;padding:10px 12px;overflow:hidden;}',
-      '.azu-gh-left{display:flex;flex-direction:column;gap:10px;overflow:auto;scrollbar-gutter:stable;padding-right:2px;scroll-behavior:smooth;position:relative;}',
+      '.azu-gh-left{display:flex;flex-direction:column;gap:10px;overflow:auto;padding-right:2px;scroll-behavior:smooth;position:relative;}',
       '.azu-stepper-backdrop .azu-gh-step-pill{cursor:pointer;user-select:none;}',
       '.azu-stepper-backdrop .azu-gh-step-pill:hover{border-color:rgba(148,163,184,.5);color:var(--text);}',
       '.azu-gh-step-pill.active{border-color:rgba(56,189,248,.65);background:rgba(56,189,248,.12);color:var(--accent,#7dd3fc);}',
@@ -185,6 +185,7 @@
       jobPollUrl: '/api/gh-job-poll',
       targetDir: '',
       initialStatus: null,
+      autoStartLogin: false,
       onDone: null,
       onToast: null,
     }, opts || {});
@@ -281,7 +282,9 @@
       autoBtn.textContent = installed ? _ghTr('Upgrade / Reinstall gh via winget') : _ghTr('Install gh via winget');
       autoBtn.disabled = isRunning;
 
-      q('azuGhRunLoginBtn').disabled = isRunning || !installed;
+      const runLoginBtn = q('azuGhRunLoginBtn');
+      runLoginBtn.disabled = isRunning || !installed;
+      runLoginBtn.textContent = authed ? _ghTr('Sign in another account (Browser)') : _ghTr('Start Browser Sign-In');
       const logoutBtn = q('azuGhLogoutBtn');
       if (logoutBtn) {
         logoutBtn.style.display = authed ? '' : 'none';
@@ -458,7 +461,11 @@
     renderStatus(latestStatus);
     bd.classList.add('open');
     document.addEventListener('keydown', onEscKey);
-    refreshStatus();
+    refreshStatus().then(() => {
+      if (cfg.autoStartLogin && bd.classList.contains('open') && latestStatus.gh_available && !isRunning) {
+        runStreamingJob('login', false);
+      }
+    });
   }
   global.azuOpenGhSetupModal = azuOpenGhSetupModal;
 
@@ -1105,7 +1112,7 @@
       '    <div class="azu-gh-step-pill" id="azuWikiPill2"><span class="num">2</span><span id="azuWikiPill2Txt"></span></div>',
       '    <div class="azu-gh-step-pill" id="azuWikiPill3"><span class="num">3</span><span id="azuWikiPill3Txt"></span></div>',
       '  </div>',
-      '  <div id="azuWikiBody" style="flex:1 1 auto;min-height:0;overflow:auto;padding:12px 16px;display:flex;flex-direction:column;gap:10px;">',
+      '  <div id="azuWikiBody" style="flex:1 1 auto;min-height:0;overflow:auto;scrollbar-gutter:stable;padding:12px 16px;display:flex;flex-direction:column;gap:10px;">',
       '    <div class="azu-gh-card" id="azuWikiCard1">',
       '      <div class="azu-gh-card-hd"><span id="azuWikiCard1Title"></span><span id="azuWikiCard1Badge" class="azu-pill"></span></div>',
       '      <div class="azu-gh-card-desc" id="azuWikiCard1Desc"></div>',

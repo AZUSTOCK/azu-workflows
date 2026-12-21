@@ -426,3 +426,20 @@
     .hub-gh-check { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--ok, var(--accent)); }
     .hub-gh-sep { height: 1px; background: var(--border); margin: 4px 2px; }
     .hub-gh-hint { font-size: 11px; color: var(--muted); padding: 4px 8px 2px; line-height: 1.4; }
+
+/* Anti-jitter: reserve scrollbar gutter on all Hub scrollable panes */
+.console-pre,
+.guide-content,
+.cmd-palette-list,
+.cmd-palette-cats,
+.cmd-palette-items,
+.nav-submenu-panel,
+.hub-tr-mod-list,
+.hub-tr-detail-list,
+.hub-tr-tc-tb,
+#hub-ci-runs-list,
+#hub-ci-log-pre,
+#ver-modal-body,
+#bk-pane-storage {
+  scrollbar-gutter: stable;
+}

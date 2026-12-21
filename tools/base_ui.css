@@ -2143,7 +2143,32 @@ body:has(#tool-stage.active)::after {
 pre.code-box, pre.azu-pre, pre.build-dialog-log { resize: vertical; overflow: auto; }
 
 /* azu-scrollbar-stable */
-.azu-modal-body, .guide-body, .azu-table-wrap, .azu-gh-left, .azu-gh-term-body, .rb-list, .gw-term-out {
+.azu-side-body,
+.azu-picker-list,
+.azu-picker-cats,
+.azu-picker-items,
+.azu-table-wrap,
+.guide-toc,
+.azu-modal-body,
+.guide-body,
+.azu-scroll-box,
+.azu-resizable-box,
+.azu-list,
+.azu-cmdp-list,
+.azu-dlg-body,
+.azu-combo-menu,
+.azu-csel-pop,
+.azu-gh-left,
+.azu-gh-term-pre,
+.azu-set-main,
+.azu-diff-pre,
+.azu-diff-uni-wrap,
+.azu-diff-split-wrap,
+.azu-diff-rev-list,
+.azu-diff-rev-pane,
+.rb-list,
+pre.code-box,
+pre.azu-pre {
   scrollbar-gutter: stable;
 }
 
