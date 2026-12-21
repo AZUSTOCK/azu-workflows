@@ -442,14 +442,259 @@
     let viewMode = 'guide';
     let activeScenId = '';
     const doneKey = 'azu_hub_scen_done_v1';
+    const activeKey = 'azu_hub_scen_active_v1';
     const readDone = () => {
       try { return new Set(JSON.parse(sessionStorage.getItem(doneKey) || '[]')); } catch (_) { return new Set(); }
     };
     const saveDone = (setObj) => {
       try { sessionStorage.setItem(doneKey, JSON.stringify(Array.from(setObj))); } catch (_) {}
     };
+    const parsePos = (v) => {
+      if (v && Number.isFinite(Number(v.x)) && Number.isFinite(Number(v.y))) {
+        return { x: Math.round(Number(v.x)), y: Math.round(Number(v.y)) };
+      }
+      return null;
+    };
+    const serializeActive = (raw) => ({
+      id: String(raw.id),
+      stepIdx: Number(raw.stepIdx) || 0,
+      collapsed: Boolean(raw.collapsed),
+      anchor: parsePos(raw.anchor) || parsePos(raw.fabPos),
+    });
+    const readActive = () => {
+      try {
+        const raw = JSON.parse(sessionStorage.getItem(activeKey) || 'null');
+        if (raw && raw.id && HUB_SCENARIOS.some((s) => s.id === raw.id)) return serializeActive(raw);
+      } catch (_) {}
+      return null;
+    };
+    const saveActive = (st) => {
+      try {
+        if (!st) sessionStorage.removeItem(activeKey);
+        else sessionStorage.setItem(activeKey, JSON.stringify(serializeActive(st)));
+      } catch (_) {}
+    };
+    const hydrateEl = (el) => {
+      if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(el);
+      if (typeof window.azuApplyI18n === 'function') window.azuApplyI18n(el);
+    };
+    const setDockXY = (el, pt) => {
+      el.style.setProperty('--dock-x', pt.x + 'px');
+      el.style.setProperty('--dock-y', pt.y + 'px');
+    };
+    let activeRun = readActive();
+    let dockPositioned = false;
+    let suppressDockClickUntil = 0;
 
-    const closeModal = () => modal.classList.remove('open');
+    const getScenarioProgress = (sc, doneSet) => {
+      let done = 0;
+      sc.steps.forEach((_, i) => { if (doneSet.has(sc.id + ':' + i)) done += 1; });
+      return { done, total: sc.steps.length };
+    };
+    const findNextStepIdx = (sc, currentIdx, doneSet) => {
+      for (let i = currentIdx + 1; i < sc.steps.length; i += 1) {
+        if (!doneSet.has(sc.id + ':' + i)) return i;
+      }
+      for (let i = 0; i < sc.steps.length; i += 1) {
+        if (i !== currentIdx && !doneSet.has(sc.id + ':' + i)) return i;
+      }
+      return currentIdx + 1 < sc.steps.length ? currentIdx + 1 : -1;
+    };
+
+    const getViewportSize = () => ({
+      vw: document.documentElement.clientWidth || window.innerWidth,
+      vh: document.documentElement.clientHeight || window.innerHeight,
+    });
+    const clampDockXY = (x, y, w, h) => {
+      if (typeof window.azuClampViewportPos === 'function') {
+        const pt = window.azuClampViewportPos(x, y, w, h, 8);
+        return { x: pt.x, y: pt.y };
+      }
+      const pad = 8;
+      const { vw, vh } = getViewportSize();
+      const maxX = Math.max(pad, vw - w - pad);
+      const maxY = Math.max(pad, vh - h - pad);
+      return {
+        x: Math.round(Math.min(Math.max(pad, x), maxX)),
+        y: Math.round(Math.min(Math.max(pad, y), maxY)),
+      };
+    };
+    const measureDockTargetSize = (el, isCollapsed) => {
+      if (isCollapsed) return { w: 52, h: 52 };
+      const { vw } = getViewportSize();
+      const maxW = Math.min(880, Math.max(240, vw - 32));
+      const bar = el.querySelector('.hub-scen-dock-bar');
+      if (bar) {
+        const prevPos = bar.style.position;
+        const prevVis = bar.style.visibility;
+        const prevW = bar.style.width;
+        const prevMaxW = bar.style.maxWidth;
+        bar.style.position = 'fixed';
+        bar.style.visibility = 'hidden';
+        bar.style.width = 'max-content';
+        bar.style.maxWidth = (maxW - 26) + 'px';
+        const r = bar.getBoundingClientRect();
+        bar.style.position = prevPos;
+        bar.style.visibility = prevVis;
+        bar.style.width = prevW;
+        bar.style.maxWidth = prevMaxW;
+        const w = Math.min(maxW, Math.max(240, Math.ceil(r.width) + 26));
+        const h = Math.max(46, Math.min(120, Math.ceil(r.height) + 16));
+        return { w, h };
+      }
+      const w = Math.min(maxW, Math.max(240, el.offsetWidth || 520));
+      const h = Math.max(46, Math.min(120, el.offsetHeight || 46));
+      return { w, h };
+    };
+    const getAnchorSide = (anchorPt) => {
+      if (!anchorPt) return 'right';
+      const { vw } = getViewportSize();
+      return (anchorPt.x + 26) < (vw / 2) ? 'left' : 'right';
+    };
+    const applyDockPosition = (el, instant) => {
+      if (!el || !activeRun) return;
+      const { vw, vh } = getViewportSize();
+      const isCol = Boolean(activeRun.collapsed);
+      const { w, h } = measureDockTargetSize(el, isCol);
+      let rawX;
+      let rawY;
+      let side = 'right';
+      if (activeRun.anchor) {
+        const a = clampDockXY(activeRun.anchor.x, activeRun.anchor.y, 52, 52);
+        side = getAnchorSide(a);
+        if (isCol) {
+          rawX = a.x;
+          rawY = a.y;
+        } else {
+          rawX = side === 'left' ? a.x : (a.x + 52 - w);
+          rawY = a.y + Math.round((52 - h) / 2);
+        }
+      } else if (isCol) {
+        side = 'left';
+        rawX = 16;
+        rawY = vh - h - 16;
+      } else {
+        side = 'right';
+        rawX = Math.round((vw - w) / 2);
+        rawY = vh - h - 16;
+      }
+      el.classList.toggle('anchor-left', side === 'left');
+      const pt = clampDockXY(rawX, rawY, w, h);
+      if (instant) {
+        el.classList.add('no-trans');
+        setDockXY(el, pt);
+        void el.offsetWidth;
+        el.classList.remove('no-trans');
+      } else {
+        setDockXY(el, pt);
+      }
+      dockPositioned = true;
+    };
+
+    const bindDockDrag = (el) => {
+      if (el.dataset.dragBound) return;
+      el.dataset.dragBound = '1';
+      let dragState = null;
+      const onMove = (e) => {
+        if (!dragState || e.pointerId !== dragState.pid) return;
+        const dx = e.clientX - dragState.sx;
+        const dy = e.clientY - dragState.sy;
+        if (!dragState.moved) {
+          if (Math.hypot(dx, dy) < 5) return;
+          dragState.moved = true;
+          el.classList.add('dragging');
+          try { el.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+        const pt = clampDockXY(dragState.ox + dx, dragState.oy + dy, dragState.w, dragState.h);
+        dragState.nx = pt.x;
+        dragState.ny = pt.y;
+        setDockXY(el, pt);
+      };
+      const finish = (e) => {
+        if (!dragState || e.pointerId !== dragState.pid) return;
+        const wasMoved = dragState.moved;
+        const nx = dragState.nx;
+        const ny = dragState.ny;
+        dragState = null;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        if (wasMoved) {
+          el.classList.remove('dragging');
+          suppressDockClickUntil = Date.now() + 260;
+          if (activeRun && Number.isFinite(nx) && Number.isFinite(ny)) {
+            if (activeRun.collapsed) {
+              activeRun.anchor = clampDockXY(nx, ny, 52, 52);
+            } else {
+              const bw = el.offsetWidth || 52;
+              const bh = el.offsetHeight || 52;
+              const isLeft = (nx + bw / 2) < (getViewportSize().vw / 2);
+              const ax = isLeft ? nx : (nx + bw - 52);
+              const ay = ny + Math.round((bh - 52) / 2);
+              activeRun.anchor = clampDockXY(ax, ay, 52, 52);
+              el.classList.toggle('anchor-left', isLeft);
+            }
+            saveActive(activeRun);
+          }
+        }
+      };
+      el.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || !activeRun) return;
+        if (!activeRun.collapsed && e.target.closest('.hub-scen-dock-actions')) return;
+        const rect = el.getBoundingClientRect();
+        const varX = parseFloat(el.style.getPropertyValue('--dock-x'));
+        const varY = parseFloat(el.style.getPropertyValue('--dock-y'));
+        const ox = Number.isFinite(varX) ? varX : rect.left;
+        const oy = Number.isFinite(varY) ? varY : rect.top;
+        dragState = {
+          pid: e.pointerId,
+          sx: e.clientX,
+          sy: e.clientY,
+          ox,
+          oy,
+          w: el.offsetWidth || rect.width,
+          h: el.offsetHeight || rect.height,
+          nx: ox,
+          ny: oy,
+          moved: false,
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', finish);
+        window.addEventListener('pointercancel', finish);
+      });
+    };
+
+    let dockEl = document.getElementById('hub-scen-dock');
+    const ensureDock = () => {
+      if (dockEl && document.body.contains(dockEl)) return dockEl;
+      dockEl = document.createElement('div');
+      dockEl.id = 'hub-scen-dock';
+      dockEl.className = 'hub-scen-dock hidden';
+      dockEl.setAttribute('role', 'region');
+      dockEl.setAttribute('aria-label', '情境引導進度列');
+      document.body.appendChild(dockEl);
+      bindDockDrag(dockEl);
+      return dockEl;
+    };
+
+    const syncDockListBtn = () => {
+      if (!dockEl) return;
+      const listBtn = dockEl.querySelector('#hub-scen-dock-list');
+      if (!listBtn) return;
+      const isOpen = modal.classList.contains('open');
+      const sp = listBtn.querySelector('span');
+      const label = isOpen ? '收合清單' : '展開清單';
+      if (sp) {
+        if (typeof window.azuSetText === 'function') window.azuSetText(sp, label);
+        else sp.textContent = label;
+      }
+      listBtn.classList.toggle('primary', isOpen);
+    };
+
+    const closeModal = () => {
+      modal.classList.remove('open');
+      syncDockListBtn();
+    };
     const launchStep = (step) => {
       closeModal();
       if (step.clickId) {
@@ -465,6 +710,129 @@
         if (dir) qParts.push('target_dir=' + encodeURIComponent(dir));
         openTool(step.tool, qParts.join('&'));
       }
+    };
+
+    const renderDock = () => {
+      const el = ensureDock();
+      if (!activeRun) {
+        el.classList.add('hidden');
+        el.classList.remove('collapsed');
+        return;
+      }
+      const sc = HUB_SCENARIOS.find((x) => x.id === activeRun.id);
+      if (!sc) {
+        activeRun = null;
+        saveActive(null);
+        el.classList.add('hidden');
+        return;
+      }
+      const stepIdx = Math.max(0, Math.min(activeRun.stepIdx, sc.steps.length - 1));
+      activeRun.stepIdx = stepIdx;
+      const st = sc.steps[stepIdx];
+      const doneSet = readDone();
+      const prog = getScenarioProgress(sc, doneSet);
+      const isStepDone = doneSet.has(sc.id + ':' + stepIdx);
+      const allDone = prog.done >= prog.total;
+      const nextIdx = findNextStepIdx(sc, stepIdx, doneSet);
+
+      const isModalOpen = modal.classList.contains('open');
+      el.classList.remove('hidden');
+      el.classList.toggle('collapsed', Boolean(activeRun.collapsed));
+      el.innerHTML =
+        `<button type="button" class="hub-scen-dock-fab" id="hub-scen-dock-expand" title="展開情境引導進度列" aria-label="展開情境引導進度列">` +
+          `<span class="ico-svg" data-svg="sparkle"></span>` +
+          `<span class="hub-scen-dock-fab-prog">${prog.done}/${prog.total}</span>` +
+        `</button>` +
+        `<div class="hub-scen-dock-bar">` +
+          `<div class="hub-scen-dock-info" id="hub-scen-dock-info" title="重新開啟目前步驟">` +
+            `<span class="hub-scen-dock-ico" data-svg="sparkle"></span>` +
+            `<span class="hub-scen-dock-scen">${esc(sc.title)}</span>` +
+            `<span class="hub-scen-dock-prog${allDone ? ' all-done' : ''}">${prog.done}/${prog.total}</span>` +
+            `<span class="hub-scen-dock-sep">·</span>` +
+            `<span class="hub-scen-dock-step">${stepIdx + 1}. ${esc(st.title)}</span>` +
+          `</div>` +
+          `<div class="hub-scen-dock-actions">` +
+            `<button type="button" id="hub-scen-dock-done" class="azu-btn xs${isStepDone ? '' : ' primary'}"><span data-svg="check"></span><span>${isStepDone ? '取消完成' : '標記完成'}</span></button>` +
+            (nextIdx >= 0 ? `<button type="button" id="hub-scen-dock-next" class="azu-btn xs"><span>下一步</span><span data-svg="chevronRight"></span></button>` : '') +
+            `<button type="button" id="hub-scen-dock-list" class="azu-btn xs${isModalOpen ? ' primary' : ''}"><span>${isModalOpen ? '收合清單' : '展開清單'}</span></button>` +
+            `<button type="button" id="hub-scen-dock-close" class="azu-btn xs hub-scen-dock-icon-btn" title="結束情境引導" aria-label="結束情境引導"><span data-svg="x"></span></button>` +
+            `<button type="button" id="hub-scen-dock-min" class="azu-btn xs hub-scen-dock-icon-btn" title="收合引導" aria-label="收合引導"><span data-svg="chevronsDown"></span></button>` +
+          `</div>` +
+        `</div>`;
+
+      const fabBtn = el.querySelector('#hub-scen-dock-expand');
+      if (fabBtn) fabBtn.onclick = () => {
+        if (Date.now() < suppressDockClickUntil) return;
+        activeRun.collapsed = false;
+        saveActive(activeRun);
+        el.classList.remove('collapsed');
+        applyDockPosition(el, false);
+      };
+      const infoEl = el.querySelector('#hub-scen-dock-info');
+      if (infoEl) infoEl.onclick = () => {
+        if (Date.now() < suppressDockClickUntil) return;
+        launchStep(st);
+      };
+      const doneBtn = el.querySelector('#hub-scen-dock-done');
+      if (doneBtn) doneBtn.onclick = () => {
+        const ds = readDone();
+        const k = sc.id + ':' + stepIdx;
+        if (ds.has(k)) {
+          ds.delete(k);
+        } else {
+          ds.add(k);
+          const nextAfter = findNextStepIdx(sc, stepIdx, ds);
+          const newProg = getScenarioProgress(sc, ds);
+          if (newProg.done >= newProg.total) {
+            if (typeof window.azuToast === 'function') window.azuToast('已完成此情境的全部步驟！');
+          } else if (nextAfter >= 0) {
+            activeRun.stepIdx = nextAfter;
+            saveActive(activeRun);
+          }
+        }
+        saveDone(ds);
+        renderDock();
+        if (modal.classList.contains('open')) render();
+      };
+      const nextBtn = el.querySelector('#hub-scen-dock-next');
+      if (nextBtn) nextBtn.onclick = () => {
+        if (nextIdx >= 0 && sc.steps[nextIdx]) {
+          activeRun.stepIdx = nextIdx;
+          saveActive(activeRun);
+          launchStep(sc.steps[nextIdx]);
+          renderDock();
+        }
+      };
+      const listBtn = el.querySelector('#hub-scen-dock-list');
+      if (listBtn) listBtn.onclick = () => {
+        if (modal.classList.contains('open')) {
+          closeModal();
+        } else {
+          activeScenId = sc.id;
+          viewMode = 'guide';
+          modal.classList.add('open');
+          render();
+          syncDockListBtn();
+        }
+      };
+      const minBtn = el.querySelector('#hub-scen-dock-min');
+      if (minBtn) minBtn.onclick = () => {
+        activeRun.collapsed = true;
+        saveActive(activeRun);
+        el.classList.add('collapsed');
+        applyDockPosition(el, false);
+      };
+      const closeBtn = el.querySelector('#hub-scen-dock-close');
+      if (closeBtn) closeBtn.onclick = () => {
+        activeRun = null;
+        dockPositioned = false;
+        saveActive(null);
+        renderDock();
+        if (modal.classList.contains('open')) render();
+      };
+
+      hydrateEl(el);
+      applyDockPosition(el, !dockPositioned);
     };
 
     const render = () => {
@@ -486,13 +854,22 @@
           };
         });
       } else if (!activeScenId) {
+        const doneSet = readDone();
         bodyEl.innerHTML = `<div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">選擇你現在想完成的任務，系統會列出建議步驟與一鍵入口：</div>` +
           `<div class="hub-scen-grid">` +
-          HUB_SCENARIOS.map((sc) => `<button type="button" class="hub-scen-card" data-scen-pick="${esc(sc.id)}">
-            <div class="hub-scen-card-title"><span data-svg="${esc(sc.icon)}"></span><span>${esc(sc.title)}</span></div>
+          HUB_SCENARIOS.map((sc) => {
+            const prog = getScenarioProgress(sc, doneSet);
+            const isCurrent = Boolean(activeRun && activeRun.id === sc.id);
+            const allDone = prog.done >= prog.total;
+            const badge = isCurrent
+              ? `<span class="hub-scen-badge${allDone ? ' ok' : ''}"><span>${allDone ? '全部完成' : '進行中'}</span><span>${prog.done}/${prog.total}</span></span>`
+              : (prog.done > 0 ? `<span class="hub-scen-badge${allDone ? ' ok' : ''}">${prog.done}/${prog.total}</span>` : '');
+            return `<button type="button" class="hub-scen-card${isCurrent ? ' active' : ''}" data-scen-pick="${esc(sc.id)}">
+            <div class="hub-scen-card-title"><span data-svg="${esc(sc.icon)}"></span><span>${esc(sc.title)}</span>${badge}</div>
             <div class="hub-scen-card-desc">${esc(sc.summary)}</div>
             <div style="margin-top:auto;padding-top:4px;font-size:11px;color:var(--accent);font-weight:600;">${sc.steps.length} 個建議步驟 →</div>
-          </button>`).join('') +
+          </button>`;
+          }).join('') +
           `</div>`;
         bodyEl.querySelectorAll('[data-scen-pick]').forEach((card) => {
           card.onclick = () => { activeScenId = card.getAttribute('data-scen-pick') || ''; render(); };
@@ -500,15 +877,18 @@
       } else {
         const sc = HUB_SCENARIOS.find((x) => x.id === activeScenId) || HUB_SCENARIOS[0];
         const doneSet = readDone();
+        const prog = getScenarioProgress(sc, doneSet);
+        const allDone = prog.done >= prog.total;
         const stepsHtml = sc.steps.map((st, idx) => {
           const k = sc.id + ':' + idx;
           const isDone = doneSet.has(k);
-          return `<div class="hub-scen-step${isDone ? ' done' : ''}">
+          const isCur = Boolean(activeRun && activeRun.id === sc.id && activeRun.stepIdx === idx);
+          return `<div class="hub-scen-step${isDone ? ' done' : ''}${isCur ? ' current' : ''}">
             <div class="hub-scen-step-left">
               <input type="checkbox" data-scen-chk="${esc(k)}" ${isDone ? 'checked' : ''} style="margin-top:4px;cursor:pointer;" aria-label="標記步驟完成" />
               <span class="hub-scen-step-num">${idx + 1}</span>
               <div style="min-width:0;">
-                <div style="font-size:13px;font-weight:600;">${esc(st.title)}</div>
+                <div style="font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span>${esc(st.title)}</span>${isCur && !isDone ? '<span class="hub-scen-badge">進行中</span>' : ''}</div>
                 <div style="font-size:12px;color:var(--muted);margin-top:2px;">${esc(st.desc)}</div>
               </div>
             </div>
@@ -519,6 +899,7 @@
             <div class="azu-row" style="gap:8px;align-items:center;">
               <button type="button" id="hub-scen-back-btn" class="azu-btn small"><span data-svg="arrowLeft"></span><span>所有情境</span></button>
               <strong style="font-size:14px;">${esc(sc.title)}</strong>
+              <span class="hub-scen-badge${allDone ? ' ok' : ''}">${prog.done}/${prog.total}</span>
             </div>
             <button type="button" id="hub-scen-reset-chk" class="azu-btn xs">重設勾選</button>
           </div>
@@ -531,6 +912,7 @@
           sc.steps.forEach((_, idx) => ds.delete(sc.id + ':' + idx));
           saveDone(ds);
           render();
+          renderDock();
         };
         bodyEl.querySelectorAll('[data-scen-chk]').forEach((chk) => {
           chk.onchange = () => {
@@ -539,29 +921,44 @@
             if (chk.checked) ds.add(k); else ds.delete(k);
             saveDone(ds);
             render();
+            renderDock();
           };
         });
         bodyEl.querySelectorAll('[data-scen-run]').forEach((btn) => {
           btn.onclick = () => {
             const idx = Number(btn.getAttribute('data-scen-run'));
-            const ds = readDone();
-            ds.add(sc.id + ':' + idx);
-            saveDone(ds);
+            activeRun = {
+              id: sc.id,
+              stepIdx: idx,
+              collapsed: false,
+              anchor: activeRun ? activeRun.anchor : null,
+            };
+            saveActive(activeRun);
             if (sc.steps[idx]) launchStep(sc.steps[idx]);
+            renderDock();
           };
         });
       }
-      if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(bodyEl);
-      if (typeof window.azuApplyI18n === 'function') window.azuApplyI18n(bodyEl);
+      hydrateEl(bodyEl);
     };
 
     const openScenarioModal = (mode) => {
       document.getElementById('nav-menu-wrap')?.classList.remove('open');
       if (mode) viewMode = mode;
-      activeScenId = '';
+      activeScenId = (activeRun && activeRun.id) ? activeRun.id : '';
       modal.classList.add('open');
       render();
+      syncDockListBtn();
     };
+    let resizeRaf = 0;
+    window.addEventListener('resize', () => {
+      if (resizeRaf || !activeRun || !dockEl || dockEl.classList.contains('hidden')) return;
+      resizeRaf = window.requestAnimationFrame(() => {
+        resizeRaf = 0;
+        if (activeRun && dockEl && !dockEl.classList.contains('hidden')) applyDockPosition(dockEl, true);
+      });
+    });
+    if (activeRun) renderDock();
     window.hubOpenScenarioGuide = openScenarioModal;
     document.getElementById('hub-scenario-btn')?.addEventListener('click', () => openScenarioModal('guide'));
     document.getElementById('hub-scenario-menu-btn')?.addEventListener('click', () => openScenarioModal('guide'));

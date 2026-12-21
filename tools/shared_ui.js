@@ -6089,6 +6089,20 @@
   global.azuBindMoreDrawer = azuBindMoreDrawer;
   global.azuInitMoreDrawers = azuInitMoreDrawers;
 
+  global.azuClampViewportPos = function azuClampViewportPos(x, y, w, h, pad) {
+    const p = Number.isFinite(Number(pad)) ? Number(pad) : 8;
+    const vw = document.documentElement.clientWidth || global.innerWidth || 0;
+    const vh = document.documentElement.clientHeight || global.innerHeight || 0;
+    const maxX = Math.max(p, vw - (Number(w) || 0) - p);
+    const maxY = Math.max(p, vh - (Number(h) || 0) - p);
+    return {
+      x: Math.round(Math.min(Math.max(p, Number(x) || 0), maxX)),
+      y: Math.round(Math.min(Math.max(p, Number(y) || 0), maxY)),
+      vw,
+      vh,
+    };
+  };
+
   function _initSharedAutoWidgets() {
     if (global.self !== global.top && document.body) {
       document.body.classList.add('azu-embedded');

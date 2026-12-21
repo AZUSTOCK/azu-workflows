@@ -1642,6 +1642,9 @@ def get_gh_status(target_dir: str | Path = "") -> dict:
         "ok": True,
         "gh_available": bool(gh_bin),
         "gh_bin": gh_bin or "",
+        "gh_version": "",
+        "gh_min_version": "2.40.0",
+        "gh_version_ok": True,
         "authenticated": False,
         "gh_authenticated": False,
         "active_user": "",
@@ -1654,6 +1657,23 @@ def get_gh_status(target_dir: str | Path = "") -> dict:
     }
     if not gh_bin:
         return base
+    try:
+        vproc = subprocess.run(
+            [gh_bin, "--version"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=5,
+            check=False,
+        )
+        mv = re.search(r"gh version\s+(\d+)\.(\d+)\.(\d+)", (vproc.stdout or "") + " " + (vproc.stderr or ""), re.IGNORECASE)
+        if mv:
+            vt = (int(mv.group(1)), int(mv.group(2)), int(mv.group(3)))
+            base["gh_version"] = f"{vt[0]}.{vt[1]}.{vt[2]}"
+            base["gh_version_ok"] = vt >= (2, 40, 0)
+    except (OSError, subprocess.SubprocessError):
+        pass
     cwd = None
     if str(target_dir or "").strip():
         cand = Path(str(target_dir)).expanduser().resolve()
@@ -2032,7 +2052,7 @@ def _run_gh_setup_job_thread(job: dict, argv: list[str], cwd: str | None, act: s
         return
 
     st = get_gh_status(target_dir)
-    ok = (rc == 0) or (act == "install" and bool(st.get("gh_available"))) or (act == "login" and bool(st.get("authenticated")))
+    ok = (rc == 0) or (act == "install" and bool(st.get("gh_available")))
     with _GH_JOB_LOCK:
         job["returncode"] = int(rc)
         job["gh_status"] = st

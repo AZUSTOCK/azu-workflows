@@ -202,7 +202,18 @@
     "Scan Large Objects": "掃描歷史大檔",
     "Analyze Insights": "分析倉庫洞察",
     "+ Save Snippet": "+ 收藏指令",
-    "點擊下方「＋ 登入其他 GitHub 帳號…」即可新增並在此快速切換。": "點擊下方「＋ 登入其他 GitHub 帳號…」即可新增並在此快速切換。"
+    "點擊下方「＋ 登入其他 GitHub 帳號…」即可新增並在此快速切換。": "點擊下方「＋ 登入其他 GitHub 帳號…」即可新增並在此快速切換。",
+    "Upgrade recommended": "建議升級版本",
+    "Outdated": "版本過舊",
+    "Installing / Upgrading…": "安裝／升級中…",
+    "Upgrade gh via winget (v2.40+)": "透過 winget 升級 gh（需 v2.40+）",
+    "Waiting for browser sign-in…": "等待瀏覽器授權中…",
+    "左鍵切換帳號・右鍵開啟操作選單": "左鍵切換帳號・右鍵開啟操作選單",
+    "開啟 GitHub 個人主頁": "開啟 GitHub 個人主頁",
+    "登出 GitHub CLI": "登出 GitHub CLI",
+    "切換至此帳號": "切換至此帳號",
+    "複製帳號名稱": "複製帳號名稱",
+    "登出此帳號": "登出此帳號"
   },
   "zh_to_en": {
     "AzuWorkflows 本機工具中心": "AzuWorkflows Local Tools Hub",
@@ -2814,7 +2825,7 @@
     "發版後通知目標倉庫 (dispatch_repo，可多筆、留空停用)": "Notify target repo(s) on release (dispatch_repo, comma-separated, blank to disable)",
     "登出": "Sign Out",
     "確定要登出目前的 GitHub CLI 帳戶（github.com）嗎？": "Sign out of the current GitHub CLI account (github.com)?",
-    "登出 GitHub CLI": "Sign Out GitHub CLI",
+    "登出 GitHub CLI": "Sign out of GitHub CLI",
     "已登出 GitHub CLI。": "Signed out from GitHub CLI.",
     "登出失敗": "Sign out failed",
     "GitHub 面板檢視": "GitHub Panel View",
@@ -4159,7 +4170,23 @@
     "綁定 Git 憑證失敗": "Failed to bind Git credentials",
     "執行：登入其他 GitHub 帳號": "Run: Sign in another GitHub account",
     "登入其他帳號（瀏覽器）": "Sign in another account (Browser)",
-    "點擊下方「＋ 登入其他 GitHub 帳號…」即可新增並在此快速切換。": "Click \"+ Sign in to another GitHub account…\" below to add and switch accounts here."
+    "點擊下方「＋ 登入其他 GitHub 帳號…」即可新增並在此快速切換。": "Click \"+ Sign in to another GitHub account…\" below to add and switch accounts here.",
+    "左鍵切換帳號・右鍵開啟操作選單": "Left-click to switch · Right-click for account actions",
+    "開啟 GitHub 個人主頁": "Open GitHub profile",
+    "切換至此帳號": "Switch to this account",
+    "複製帳號名稱": "Copy username",
+    "登出此帳號": "Sign out account",
+    "情境引導進度列": "Scenario Guide Progress Bar",
+    "展開情境引導進度列": "Expand Scenario Guide Progress Bar",
+    "重新開啟目前步驟": "Reopen Current Step",
+    "標記完成": "Mark Done",
+    "取消完成": "Unmark Done",
+    "下一步": "Next Step",
+    "結束情境引導": "End Scenario Guide",
+    "已完成此情境的全部步驟！": "All steps in this scenario are complete!",
+    "進行中": "In Progress",
+    "收合引導": "Collapse Guide",
+    "找不到符合篩選條件的工具": "No matching tools found"
   },
   "zh_to_en_patterns": [
     [
@@ -6177,6 +6204,22 @@
     [
       "^已移除 (.+?) 個未引用 Key$",
       "Removed $1 unreferenced key(s)"
+    ],
+    [
+      "^確定要登出 GitHub CLI 帳號 @(.+)（github\\.com）嗎？$",
+      "Sign out of GitHub CLI account @$1 (github.com)?"
+    ],
+    [
+      "^已登出 GitHub 帳號：@(.+)$",
+      "Signed out GitHub account: @$1"
+    ],
+    [
+      "^已複製帳號：@(.+)$",
+      "Copied username: @$1"
+    ],
+    [
+      "^已登出 GitHub CLI（@(.+)）。$",
+      "Signed out of GitHub CLI (@$1)."
     ]
   ],
   "shared_ui_ja": {
@@ -6382,7 +6425,18 @@
     "Scan Large Objects": "大きな履歴オブジェクトをスキャン",
     "Analyze Insights": "リポジトリ分析を実行",
     "+ Save Snippet": "+ スニペット保存",
-    "點擊下方「＋ 登入其他 GitHub 帳號…」即可新增並在此快速切換。": "下の「＋ 別の GitHub アカウントにログイン…」から追加すると、ここから素早く切り替えられます。"
+    "點擊下方「＋ 登入其他 GitHub 帳號…」即可新增並在此快速切換。": "下の「＋ 別の GitHub アカウントにログイン…」から追加すると、ここから素早く切り替えられます。",
+    "Upgrade recommended": "アップデート推奨",
+    "Outdated": "旧バージョン",
+    "Installing / Upgrading…": "インストール／更新中…",
+    "Upgrade gh via winget (v2.40+)": "winget で gh を更新（v2.40+ 必須）",
+    "Waiting for browser sign-in…": "ブラウザ認証を待機中…",
+    "左鍵切換帳號・右鍵開啟操作選單": "左クリックで切替・右クリックでメニュー",
+    "開啟 GitHub 個人主頁": "GitHub プロフィールを開く",
+    "登出 GitHub CLI": "GitHub CLI からサインアウト",
+    "切換至此帳號": "このアカウントに切替",
+    "複製帳號名稱": "ユーザー名をコピー",
+    "登出此帳號": "このアカウントからサインアウト"
   },
   "wizard_messages": {
     "zh-TW": {
@@ -10266,7 +10320,7 @@
     "Original": "原寸比",
     "Original media / forbidden patterns only": "原画像 / 禁止パターンのみ",
     "Other repository overrides": "他リポの上書き設定",
-    "Outdated": "更新あり",
+    "Outdated": "旧バージョン",
     "Outdated / Warnings": "更新あり / 警告",
     "Output Executable Name (without .exe)": "出力実行ファイル名（.exe 不要）",
     "Output Filename": "出力ファイル名",
@@ -12009,6 +12063,27 @@
     "Git HTTPS credentials bound (gh auth setup-git)": "Git HTTPS 認証を連携しました（gh auth setup-git）",
     "Failed to bind Git credentials": "Git 認証の連携に失敗しました",
     "Run: Sign in another GitHub account": "実行：別の GitHub アカウントでログイン",
-    "Sign in another account (Browser)": "別アカウントでログイン（ブラウザ）"
+    "Sign in another account (Browser)": "別アカウントでログイン（ブラウザ）",
+    "Upgrade recommended": "アップデート推奨",
+    "Installing / Upgrading…": "インストール／更新中…",
+    "Upgrade gh via winget (v2.40+)": "winget で gh を更新（v2.40+ 必須）",
+    "Waiting for browser sign-in…": "ブラウザ認証を待機中…",
+    "Switch to this account": "このアカウントに切替",
+    "Copy username": "ユーザー名をコピー",
+    "Sign out account": "このアカウントからサインアウト",
+    "Click \"+ Sign in to another GitHub account…\" below to add and switch accounts here.": "下の「＋ 別の GitHub アカウントにログイン…」から追加すると、ここから素早く切り替えられます。",
+    "Scenario Guide Progress Bar": "シナリオガイド進捗バー",
+    "Expand Scenario Guide Progress Bar": "シナリオガイド進捗バーを展開",
+    "Reopen Current Step": "現在のステップを再度開く",
+    "Mark Done": "完了にする",
+    "Unmark Done": "完了を解除",
+    "Next Step": "次のステップ",
+    "Show Steps": "手順一覧を表示",
+    "End Scenario Guide": "シナリオガイドを終了",
+    "All steps in this scenario are complete!": "このシナリオの全ステップが完了しました！",
+    "In Progress": "進行中",
+    "Hide Steps": "手順一覧を隠す",
+    "Collapse Guide": "ガイドを折りたたむ",
+    "No matching tools found": "条件に一致するツールが見つかりません"
   }
 }

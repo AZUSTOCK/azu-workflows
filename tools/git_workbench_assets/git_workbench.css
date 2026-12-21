@@ -251,7 +251,7 @@
   .gw-tree-dir:hover .gw-tree-acts, .gw-tree-file:hover .gw-tree-acts, .gw-tree-file.active .gw-tree-acts, .gw-tree-acts:focus-within { opacity: 1; }
   .gw-changes-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; min-height: 28px; }
   .gw-code-preview { width: 100%; height: 100%; overflow: auto; background: var(--code-bg); border: 1px solid var(--border); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: 12px; line-height: 1.5; }
-  .gw-code-preview-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 6px 10px; background: var(--panel-2); box-shadow: 0 -6px 0 0 var(--panel-2); border-bottom: 1px solid var(--border); font-size: 11.5px; color: var(--text-soft); }
+  .gw-code-preview-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 6px 10px; background: var(--panel-2); border-bottom: 1px solid var(--border); font-size: 11.5px; color: var(--text-soft); }
   .gw-code-preview-path { min-width: 0; flex: 1 1 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .gw-commit-box.is-collapsed { display: none; }
   .gw-commit-actions { display: flex; flex-direction: column; gap: 4px; width: 100%; }

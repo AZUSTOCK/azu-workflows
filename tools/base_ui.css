@@ -536,7 +536,6 @@
     top: 0;
     z-index: 2;
     background: var(--panel-2);
-    box-shadow: 0 -4px 0 0 var(--panel-2);
     font-weight: 600;
     color: var(--text);
   }
@@ -1245,7 +1244,6 @@
     position: sticky;
     top: 0;
     background: var(--panel-2);
-    box-shadow: 0 -4px 0 0 var(--panel-2);
     color: var(--muted);
     font-size: var(--fs-xs);
     text-transform: uppercase;
@@ -1616,7 +1614,6 @@
     padding: 8px 0;
     margin: 0 0 10px;
     background: var(--panel);
-    box-shadow: 0 -16px 0 0 var(--panel);
     border-bottom: 1px solid var(--border);
   }
   .azu-preview-tab {
@@ -2060,7 +2057,7 @@ body.azu-resizing-row, body.azu-resizing-row * { cursor: row-resize !important; 
 
   /* Wave 49: Unified full-site list, icon-only button & compact KPI strip */
   .azu-list { border: 1px solid var(--border); border-radius: var(--radius-md); overflow-y: auto; overscroll-behavior: contain; background: var(--bg); }
-  .azu-list-group { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 10px; background: var(--panel-2); box-shadow: 0 -6px 0 0 var(--panel-2); border-bottom: 1px solid var(--border); font-size: 11.5px; font-weight: 700; color: var(--text-soft); position: sticky; top: 0; z-index: 2; }
+  .azu-list-group { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 10px; background: var(--panel-2); border-bottom: 1px solid var(--border); font-size: 11.5px; font-weight: 700; color: var(--text-soft); position: sticky; top: 0; z-index: 2; }
   .azu-list-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 10px; min-height: 30px; border-bottom: 1px solid color-mix(in srgb, var(--border) 48%, transparent); cursor: pointer; font-size: 12px; transition: background var(--dur-fast, 120ms) var(--ease-out, ease); }
   .azu-list-item:last-child { border-bottom: none; }
   .azu-list-item:hover { background: var(--surface-hover); }
@@ -2110,7 +2107,7 @@ body.azu-resizing-row, body.azu-resizing-row * { cursor: row-resize !important; 
 
 /* Subtle bottom-right brand watermark (occludable by cards, drawers, and modals) */
 body::after {
-  content: "Azustock Co., Phy";
+  content: "Azustock Co., Phy.";
   position: fixed;
   right: 16px;
   bottom: 10px;

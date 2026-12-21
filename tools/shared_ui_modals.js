@@ -42,6 +42,12 @@
       '.azu-gh-step-pill .num{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;border:1px solid currentColor;flex:0 0 auto;}',
       '.azu-gh-step-pill.ok{border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.12);color:var(--ok,#10b981);}',
       '.azu-gh-step-pill.warn{border-color:rgba(245,158,11,.5);background:rgba(245,158,11,.12);color:var(--warn,#f59e0b);}',
+      '.azu-gh-acc-pop{position:fixed;z-index:9600;min-width:190px;max-width:260px;padding:6px;border-radius:9px;border:1px solid var(--border,#334155);background:var(--panel,#0f172a);box-shadow:0 12px 30px rgba(0,0,0,.5);display:none;flex-direction:column;gap:2px;}',
+      '.azu-gh-acc-pop.open{display:flex;}',
+      '.azu-gh-acc-pop-head{padding:3px 7px 5px;font-size:11px;font-weight:700;color:var(--muted,#94a3b8);border-bottom:1px solid var(--border,#263248);margin-bottom:2px;}',
+      '.azu-gh-acc-pop-row{display:flex;align-items:center;gap:7px;padding:5px 7px;border-radius:6px;font-size:12px;color:var(--text,#e2e8f0);}',
+      '.azu-gh-acc-pop-row.active{background:rgba(56,189,248,.12);color:#38bdf8;font-weight:600;}',
+      '.azu-gh-acc-pop-chk{margin-left:auto;color:#4ade80;font-weight:700;}',
       '.azu-gh-step-pill.err{border-color:rgba(239,68,68,.5);background:rgba(239,68,68,.12);color:var(--err,#f87171);}',
       '.azu-gh-split{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:var(--gh-wiz-left,370px) 8px minmax(0,1fr);gap:0;padding:10px 12px;overflow:hidden;}',
       '.azu-gh-left{display:flex;flex-direction:column;gap:10px;overflow:auto;padding-right:2px;scroll-behavior:smooth;position:relative;}',
@@ -200,6 +206,7 @@
 
     let pollTimer = null;
     let isRunning = false;
+    let runningAction = '';
     let currentDeviceCode = '';
     let currentDeviceUrl = 'https://github.com/login/device';
     let latestStatus = Object.assign({
@@ -220,10 +227,54 @@
     const stopPolling = () => {
       if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
       isRunning = false;
+      runningAction = '';
+    };
+
+    let accPopHideTimer = null;
+    let accPopPinned = false;
+    const hideAccPop = () => {
+      if (accPopHideTimer) { clearTimeout(accPopHideTimer); accPopHideTimer = null; }
+      accPopPinned = false;
+      const pop = document.getElementById('azuGhAccPop');
+      if (pop) pop.classList.remove('open');
+    };
+    const showAccPop = (pin) => {
+      if (accPopHideTimer) { clearTimeout(accPopHideTimer); accPopHideTimer = null; }
+      const badge = q('azuGhStep2Badge');
+      const rawAccs = Array.isArray(latestStatus.accounts) ? latestStatus.accounts : [];
+      const u = latestStatus.active_user || latestStatus.gh_user || '';
+      const accs = rawAccs.length ? rawAccs : (u ? [{ user: u, active: true }] : []);
+      if (!badge || !accs.length) { hideAccPop(); return; }
+      if (pin) accPopPinned = true;
+      let pop = document.getElementById('azuGhAccPop');
+      if (!pop) {
+        pop = document.createElement('div');
+        pop.id = 'azuGhAccPop';
+        pop.className = 'azu-gh-acc-pop';
+        pop.setAttribute('role', 'tooltip');
+        document.body.appendChild(pop);
+      }
+      pop.onmouseenter = () => { if (accPopHideTimer) { clearTimeout(accPopHideTimer); accPopHideTimer = null; } };
+      pop.onmouseleave = () => { if (!accPopPinned) accPopHideTimer = setTimeout(hideAccPop, 180); };
+      const rows = accs.map((a) => {
+        const av = typeof global.azuRenderGhAvatar === 'function' ? global.azuRenderGhAvatar(a.user, 16) : '';
+        return '<div class="azu-gh-acc-pop-row' + (a.active ? ' active' : '') + '">' + av + '<span>@' + escHtml(a.user) + '</span>' + (a.active ? '<span class="azu-gh-acc-pop-chk">✓</span>' : '') + '</div>';
+      }).join('');
+      pop.innerHTML = '<div class="azu-gh-acc-pop-head">GitHub CLI (' + accs.length + ')</div>' + rows;
+      pop.classList.add('open');
+      const br = badge.getBoundingClientRect();
+      const pw = pop.offsetWidth || 200;
+      const ph = pop.offsetHeight || 80;
+      const pt = typeof global.azuClampViewportPos === 'function'
+        ? global.azuClampViewportPos(br.right - pw, br.bottom + 6, pw, ph, 8)
+        : { x: Math.max(8, Math.min(br.right - pw, window.innerWidth - pw - 8)), y: Math.max(8, Math.min(br.bottom + 6, window.innerHeight - ph - 8)) };
+      pop.style.left = pt.x + 'px';
+      pop.style.top = pt.y + 'px';
     };
 
     const closeModal = () => {
       stopPolling();
+      hideAccPop();
       bd.classList.remove('open');
       document.removeEventListener('keydown', onEscKey);
     };
@@ -255,22 +306,50 @@
     const renderStatus = (st) => {
       latestStatus = Object.assign({}, latestStatus, st || {});
       const installed = !!latestStatus.gh_available;
+      const ghVer = String(latestStatus.gh_version || '').trim();
+      const verOk = latestStatus.gh_version_ok !== false;
+      const needsUpgrade = installed && !verOk;
       const authed = !!(latestStatus.authenticated || latestStatus.gh_authenticated);
-      const user = latestStatus.active_user || latestStatus.gh_user || '';
-      const ready = installed && authed;
+      const accCount = Array.isArray(latestStatus.accounts) && latestStatus.accounts.length
+        ? latestStatus.accounts.length
+        : (authed ? 1 : 0);
+      const ready = installed && verOk && authed;
 
       const overall = q('azuGhOverallBadge');
-      overall.textContent = ready ? _ghTr('Ready') : (installed ? _ghTr('Not signed in') : _ghTr('Not installed'));
+      overall.textContent = ready ? _ghTr('Ready') : (needsUpgrade ? _ghTr('Upgrade recommended') : (installed ? _ghTr('Not signed in') : _ghTr('Not installed')));
       overall.className = 'azu-pill ' + (ready ? 'ok' : 'warn');
 
-      q('azuGhStep1Badge').textContent = installed ? _ghTr('Installed') : _ghTr('Not installed');
-      q('azuGhStep1Badge').className = 'azu-pill ' + (installed ? 'ok' : 'warn');
-      q('azuGhStep2Badge').textContent = authed ? (_ghTr('Signed in') + (user ? ' · ' + user : '')) : _ghTr('Not signed in');
-      q('azuGhStep2Badge').className = 'azu-pill ' + (authed ? 'ok' : 'warn');
+      q('azuGhStep1Badge').textContent = !installed
+        ? _ghTr('Not installed')
+        : (needsUpgrade ? (_ghTr('Outdated') + (ghVer ? ' · v' + ghVer : '')) : (_ghTr('Installed') + (ghVer ? ' · v' + ghVer : '')));
+      q('azuGhStep1Badge').className = 'azu-pill ' + (installed && verOk ? 'ok' : 'warn');
+      const s2Badge = q('azuGhStep2Badge');
+      const rawAccs = Array.isArray(latestStatus.accounts) ? latestStatus.accounts : [];
+      const activeName = latestStatus.active_user || latestStatus.gh_user || '';
+      const accNames = rawAccs.length ? rawAccs.map(a => '@' + a.user) : (activeName ? ['@' + activeName] : []);
+      s2Badge.textContent = authed ? (_ghTr('Signed in') + '(' + accCount + ')') : _ghTr('Not signed in');
+      s2Badge.className = 'azu-pill ' + (authed ? 'ok' : 'warn');
+      s2Badge.style.cursor = (authed && accNames.length) ? 'pointer' : '';
+      s2Badge.title = (authed && accNames.length) ? accNames.join(', ') : '';
+      s2Badge.onmouseenter = () => {
+        const isAuth = !!(latestStatus.authenticated || latestStatus.gh_authenticated);
+        if (isAuth) showAccPop(false);
+      };
+      s2Badge.onmouseleave = () => {
+        if (!accPopPinned) accPopHideTimer = setTimeout(hideAccPop, 180);
+      };
+      s2Badge.onclick = (ev) => {
+        ev.stopPropagation();
+        const isAuth = !!(latestStatus.authenticated || latestStatus.gh_authenticated);
+        if (!isAuth) return;
+        const pop = document.getElementById('azuGhAccPop');
+        if (pop && pop.classList.contains('open') && accPopPinned) hideAccPop();
+        else showAccPop(true);
+      };
       q('azuGhStep3Badge').textContent = ready ? _ghTr('Ready') : _ghTr('Pending');
       q('azuGhStep3Badge').className = 'azu-pill ' + (ready ? 'ok' : '');
 
-      q('azuGhStepper1').className = 'azu-gh-step-pill ' + (installed ? 'ok' : 'warn');
+      q('azuGhStepper1').className = 'azu-gh-step-pill ' + (installed && verOk ? 'ok' : 'warn');
       q('azuGhStepper2').className = 'azu-gh-step-pill ' + (authed ? 'ok' : (installed ? 'warn' : ''));
       q('azuGhStepper3').className = 'azu-gh-step-pill ' + (ready ? 'ok' : '');
 
@@ -279,12 +358,20 @@
       const autoBtn = q('azuGhAutoInstallBtn');
       const isWinOrUnknown = !latestStatus.platform || String(latestStatus.platform).toLowerCase().indexOf('win') === 0;
       autoBtn.style.display = (latestStatus.can_auto_install || isWinOrUnknown) ? '' : 'none';
-      autoBtn.textContent = installed ? _ghTr('Upgrade / Reinstall gh via winget') : _ghTr('Install gh via winget');
+      autoBtn.className = (!installed || needsUpgrade) ? 'azu-btn small primary' : 'azu-btn small';
+      autoBtn.textContent = (isRunning && runningAction === 'install')
+        ? _ghTr('Installing / Upgrading…')
+        : (!installed
+          ? _ghTr('Install gh via winget')
+          : (needsUpgrade ? _ghTr('Upgrade gh via winget (v2.40+)') : _ghTr('Upgrade / Reinstall gh via winget')));
       autoBtn.disabled = isRunning;
 
       const runLoginBtn = q('azuGhRunLoginBtn');
+      runLoginBtn.className = 'azu-btn small primary';
       runLoginBtn.disabled = isRunning || !installed;
-      runLoginBtn.textContent = authed ? _ghTr('Sign in another account (Browser)') : _ghTr('Start Browser Sign-In');
+      runLoginBtn.textContent = (isRunning && runningAction === 'login')
+        ? _ghTr('Waiting for browser sign-in…')
+        : (authed ? _ghTr('Sign in another account (Browser)') : _ghTr('Start Browser Sign-In'));
       const logoutBtn = q('azuGhLogoutBtn');
       if (logoutBtn) {
         logoutBtn.style.display = authed ? '' : 'none';
@@ -319,6 +406,7 @@
     const runStreamingJob = async (action, chainLogin) => {
       if (isRunning) return;
       isRunning = true;
+      runningAction = action;
       deviceBar.style.display = 'none';
       setTermState(_ghTr('Running...'), 'warn');
       renderStatus(latestStatus);
@@ -332,6 +420,7 @@
 
       if (!startRes || !startRes.ok || !startRes.job_id) {
         isRunning = false;
+        runningAction = '';
         const rawErr = String((startRes && startRes.error) || '');
         const msg = /not found|404/i.test(rawErr)
           ? _ghTr('API route not found (404). Please restart this Hub server so the updated backend routes load.')
@@ -391,7 +480,11 @@
       pollOnce();
     };
 
-    bd.onclick = (e) => { if (e.target === bd) closeModal(); };
+    bd.onclick = (e) => {
+      if (e.target === bd) { closeModal(); return; }
+      const pop = document.getElementById('azuGhAccPop');
+      if (pop && pop.classList.contains('open') && !pop.contains(e.target) && e.target !== q('azuGhStep2Badge')) hideAccPop();
+    };
     q('azuGhCloseBtn').onclick = closeModal;
     q('azuGhTermClearBtn').onclick = () => {
       termOut.textContent = '';
@@ -1235,7 +1328,17 @@
           btn.type = 'button';
           btn.className = 'azu-btn small primary';
           btn.textContent = tr('Open GitHub CLI Setup');
-          btn.onclick = () => global.azuOpenGhSetupModal({ targetDir, onSuccess: () => runChecks() });
+          btn.onclick = () => {
+            const pfx = apiBase || '/api';
+            global.azuOpenGhSetupModal({
+              statusUrl: pfx + '/gh-status',
+              logoutUrl: pfx + '/gh-logout',
+              jobStartUrl: pfx + '/gh-job-start',
+              jobPollUrl: pfx + '/gh-job-poll',
+              targetDir,
+              onDone: () => runChecks(),
+            });
+          };
           c1Act.appendChild(btn);
         }
         setPill(2, '');

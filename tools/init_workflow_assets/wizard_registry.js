@@ -1216,8 +1216,6 @@ async function checkGhHealth() {
     if (guideBtn && typeof window.azuOpenGhSetupModal === "function") {
       guideBtn.onclick = () => window.azuOpenGhSetupModal({
         statusUrl: "/api/gh-status",
-        installUrl: "/api/gh-install",
-        loginUrl: "/api/gh-launch-login",
         logoutUrl: "/api/gh-logout",
         jobStartUrl: "/api/gh-job-start",
         jobPollUrl: "/api/gh-job-poll",
@@ -1229,7 +1227,12 @@ async function checkGhHealth() {
           can_auto_install: !!res.can_auto_install,
           login_cmd: res.login_cmd || "",
         },
-        onDone: async () => { await checkGhHealth(); },
+        onDone: async (latest) => {
+          await checkGhHealth();
+          if (window.parent && window.parent !== window) {
+            try { window.parent.postMessage({ type: "azu-gh-user-changed", user: (latest && latest.active_user) || "" }, "*"); } catch (_) {}
+          }
+        },
         onToast: toast,
       });
     }

@@ -565,6 +565,11 @@ if ($('ghWfToggleBtn')) {
 }
 
 $('ghRefreshBtn').onclick = () => withBtnBusy($('ghRefreshBtn'), '', () => loadGithubOverview());
+function notifyHubGhUserChanged(user) {
+  if (window.parent && window.parent !== window) {
+    try { window.parent.postMessage({ type: 'azu-gh-user-changed', user: user || '' }, '*'); } catch (_) {}
+  }
+}
 $('ghSwitchAccBtn').onclick = async () => {
   const user = $('ghAccountSel').value;
   if (!user) return;
@@ -575,9 +580,7 @@ $('ghSwitchAccBtn').onclick = async () => {
       const au = (res && res.git_author) || {};
       const authorNote = (au.name || au.email) ? `（Commit 作者仍依本機 git config：${au.name || au.email}）` : '';
       toast(`已切換 GitHub 帳戶：@${activeUser}${authorNote}`);
-      if (window.parent && window.parent !== window) {
-        try { window.parent.postMessage({ type: 'azu-gh-user-changed', user: activeUser }, '*'); } catch (_) {}
-      }
+      notifyHubGhUserChanged(activeUser);
       await loadGithubOverview();
     } catch (err) { toast(err.message || '切換帳戶失敗', true); }
   });

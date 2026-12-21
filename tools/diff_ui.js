@@ -107,7 +107,7 @@
       .azu-diff-code.azu-diff-del.is-blank { background: rgba(239,68,68,.24); box-shadow: inset 2px 0 0 rgba(248,113,113,.7); }
       .azu-diff-code.azu-diff-add.is-blank { background: rgba(16,185,129,.24); box-shadow: inset 2px 0 0 rgba(52,211,153,.7); }
       .azu-diff-split tr.azu-diff-split-hunk td { background: rgba(56,189,248,.08); color: #38bdf8; font-weight: 700; padding: 4px 8px; border-bottom: 1px solid rgba(56,189,248,.2); }
-      .azu-diff-split thead th { position: sticky; top: 0; z-index: 2; padding: 4px 8px; font: 600 11px/1.3 system-ui, sans-serif; text-align: left; color: #94a3b8; background: #0f172a; box-shadow: 0 -4px 0 0 #0f172a; border-bottom: 1px solid rgba(148,163,184,.2); border-right: 1px solid rgba(148,163,184,.14); user-select: none; }
+      .azu-diff-split thead th { position: sticky; top: 0; z-index: 2; padding: 4px 8px; font: 600 11px/1.3 system-ui, sans-serif; text-align: left; color: #94a3b8; background: #0f172a; border-bottom: 1px solid rgba(148,163,184,.2); border-right: 1px solid rgba(148,163,184,.14); user-select: none; }
       .azu-diff-split thead th:last-child { border-right: 0; }
       .azu-diff-split thead th.azu-diff-th-act { text-align: center; padding: 4px 2px; }
       .azu-diff-badge.reverted { color: #38bdf8; border-color: rgba(56,189,248,.4); background: rgba(56,189,248,.12); }
@@ -215,7 +215,7 @@
       .azu-modal-body .azu-diff-uni-wrap,
       .azu-modal-body .azu-diff-split-wrap { max-height: none; overflow-x: auto; overflow-y: hidden; }
       .azu-diff-rev-sec { margin-bottom: 16px; border: 1px solid var(--border, #263248); border-radius: 10px; overflow: clip; background: rgba(15,23,42,.55); }
-      .azu-diff-rev-sec-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border, #263248); background: var(--panel-2, #111c33); box-shadow: 0 -16px 0 0 var(--panel, #0f172a); position: sticky; top: 0; z-index: 2; }
+      .azu-diff-rev-sec-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border, #263248); background: var(--panel-2, #111c33); position: sticky; top: 0; z-index: 2; }
       .azu-diff-dialog .azu-diff-btn.is-accept { border-color: rgba(34,197,94,.55) !important; color: #4ade80 !important; background: rgba(34,197,94,.12) !important; }
       .azu-diff-dialog .azu-diff-btn.is-keep { border-color: rgba(245,158,11,.55) !important; color: #fbbf24 !important; background: rgba(245,158,11,.12) !important; }
       :root[data-theme="light"] .azu-diff-rev-list { background: #f8fafc; border-right-color: rgba(15,23,42,.12); scrollbar-color: rgba(15,23,42,.25) transparent; }
@@ -223,7 +223,7 @@
       :root[data-theme="light"] .azu-diff-rev-item { background: #ffffff; border-color: rgba(15,23,42,.15); }
       :root[data-theme="light"] .azu-diff-rev-item.is-selected { background: #e0f2fe; border-color: #0284c7; }
       :root[data-theme="light"] .azu-diff-rev-sec { background: #ffffff; border-color: rgba(15,23,42,.15); }
-      :root[data-theme="light"] .azu-diff-rev-sec-hdr { background: #f1f5f9; border-bottom-color: rgba(15,23,42,.12); box-shadow: 0 -16px 0 0 #ffffff; }
+      :root[data-theme="light"] .azu-diff-rev-sec-hdr { background: #f1f5f9; border-bottom-color: rgba(15,23,42,.12); }
       :root[data-theme="light"] .azu-diff-dialog .azu-diff-btn.is-accept { border-color: rgba(5,150,105,.45) !important; color: #047857 !important; background: rgba(16,185,129,.12) !important; }
       :root[data-theme="light"] .azu-diff-dialog .azu-diff-btn.is-keep { border-color: rgba(217,119,6,.45) !important; color: #b45309 !important; background: rgba(245,158,11,.12) !important; }
       :root[data-theme="light"] .azu-diff-dialog.azu-diff-modal,

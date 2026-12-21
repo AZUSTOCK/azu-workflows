@@ -407,11 +407,127 @@
       display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
       padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md, 10px); background: var(--panel-2);
     }
-    .hub-scen-step.done { opacity: .72; border-color: var(--ok, #22c55e); }
+    .hub-scen-card.active { border-color: var(--accent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+    .hub-scen-step.current { border-color: var(--accent); background: color-mix(in srgb, var(--panel-2) 86%, var(--accent) 14%); }
+    .hub-scen-step.done { opacity: .76; border-color: var(--ok, #22c55e); }
     .hub-scen-step-left { display: flex; align-items: flex-start; gap: 9px; min-width: 0; flex: 1 1 260px; }
     .hub-scen-step-num {
       width: 22px; height: 22px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
       font-size: 11px; font-weight: 700; flex-shrink: 0; background: var(--accent-soft); color: var(--accent);
+    }
+    .hub-scen-badge {
+      display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 999px;
+      font-size: 10.5px; font-weight: 700; line-height: 1.45; white-space: nowrap;
+      background: var(--accent-soft); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+    }
+    .hub-scen-badge.ok {
+      background: color-mix(in srgb, var(--ok, #22c55e) 16%, transparent);
+      color: var(--ok, #22c55e);
+      border-color: color-mix(in srgb, var(--ok, #22c55e) 42%, transparent);
+    }
+
+    /* Floating Scenario Mini Step Dock with smooth morph & free drag positioning */
+    .hub-scen-dock {
+      position: fixed; left: 0; top: 0; z-index: 410;
+      display: flex; align-items: center; justify-content: center;
+      min-width: 52px; max-width: min(880px, calc(100vw - 32px)); min-height: 46px; max-height: 120px;
+      padding: 7px 10px 7px 13px; border-radius: 14px;
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+      background: color-mix(in srgb, var(--panel) 94%, transparent);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 12px 32px rgba(2, 6, 23, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+      color: var(--text); overflow: hidden; touch-action: none; cursor: grab;
+      transform: translate3d(var(--dock-x, 16px), var(--dock-y, 16px), 0);
+      transition:
+        transform .36s cubic-bezier(.22, 1, .36, 1),
+        border-radius .32s cubic-bezier(.22, 1, .36, 1),
+        max-width .34s cubic-bezier(.22, 1, .36, 1),
+        min-height .3s cubic-bezier(.22, 1, .36, 1),
+        max-height .3s cubic-bezier(.22, 1, .36, 1),
+        padding .3s cubic-bezier(.22, 1, .36, 1),
+        background-color .22s ease,
+        border-color .22s ease,
+        box-shadow .24s ease;
+      will-change: transform, border-radius, max-width;
+    }
+    .hub-scen-dock.hidden { display: none; }
+    .hub-scen-dock.no-trans,
+    .hub-scen-dock.dragging { transition: none !important; user-select: none; }
+    .hub-scen-dock.dragging,
+    .hub-scen-dock.dragging * { cursor: grabbing !important; }
+    .hub-scen-dock.collapsed {
+      max-width: 52px; min-height: 52px; max-height: 52px;
+      padding: 0; border-radius: 999px;
+      background: color-mix(in srgb, var(--panel) 92%, var(--accent) 8%);
+      border-color: var(--accent);
+      box-shadow: 0 8px 24px rgba(2, 6, 23, 0.5), 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+    }
+    .hub-scen-dock.collapsed:not(.dragging):hover {
+      transform: translate3d(var(--dock-x, 16px), calc(var(--dock-y, 16px) - 2px), 0) scale(1.06);
+      background: color-mix(in srgb, var(--panel) 82%, var(--accent) 18%);
+    }
+    .hub-scen-dock-bar {
+      display: flex; align-items: center; gap: 10px; min-width: 0; width: max-content; max-width: 100%;
+      opacity: 1; transition: opacity .16s ease;
+    }
+    .hub-scen-dock.anchor-left .hub-scen-dock-bar,
+    .hub-scen-dock.anchor-left .hub-scen-dock-actions {
+      flex-direction: row-reverse;
+    }
+    .hub-scen-dock.collapsed .hub-scen-dock-bar {
+      position: absolute; opacity: 0; pointer-events: none; visibility: hidden;
+    }
+    .hub-scen-dock-fab {
+      position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent;
+      color: var(--accent); cursor: pointer; padding: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+      opacity: 0; pointer-events: none; transform: scale(.7);
+      transition: opacity .22s ease .08s, transform .28s cubic-bezier(.22, 1, .36, 1) .06s;
+    }
+    .hub-scen-dock.collapsed .hub-scen-dock-fab {
+      position: relative; opacity: 1; pointer-events: auto; transform: scale(1);
+    }
+    .hub-scen-dock-fab .ico-svg,
+    .hub-scen-dock-fab svg { width: 17px; height: 17px; display: block; }
+    .hub-scen-dock-fab-prog {
+      font-size: 9.5px; font-weight: 800; line-height: 1; font-family: var(--font-mono);
+      color: var(--text); letter-spacing: -.02em;
+    }
+    .hub-scen-dock-info {
+      display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1 1 auto;
+      cursor: pointer; padding: 2px 4px; border-radius: var(--radius-sm);
+      transition: background-color .14s ease;
+    }
+    .hub-scen-dock-info:hover { background: var(--panel-2); }
+    .hub-scen-dock-ico { color: var(--accent); display: inline-flex; flex-shrink: 0; }
+    .hub-scen-dock-ico svg { width: 15px; height: 15px; }
+    .hub-scen-dock-scen { font-size: 12px; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
+    .hub-scen-dock-prog {
+      font-size: 11px; font-weight: 700; font-family: var(--font-mono);
+      padding: 1px 6px; border-radius: 999px; flex-shrink: 0;
+      background: var(--accent-soft); color: var(--accent);
+    }
+    .hub-scen-dock-prog.all-done {
+      background: color-mix(in srgb, var(--ok, #22c55e) 18%, transparent);
+      color: var(--ok, #22c55e);
+    }
+    .hub-scen-dock-sep { color: var(--muted); opacity: .55; flex-shrink: 0; }
+    .hub-scen-dock-step {
+      font-size: 12px; color: var(--text-soft, var(--muted));
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+    }
+    .hub-scen-dock-actions {
+      display: flex; align-items: center; gap: 5px; flex-shrink: 0;
+    }
+    .hub-scen-dock-icon-btn {
+      width: 26px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+      border-radius: var(--radius-sm);
+    }
+    .hub-scen-dock-icon-btn svg { width: 14px; height: 14px; }
+    @media (max-width: 760px) {
+      .hub-scen-dock:not(.collapsed) { padding: 7px 9px; }
+      .hub-scen-dock-bar { flex-wrap: wrap; gap: 6px; }
+      .hub-scen-dock-scen { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
     }
 
     /* GitHub Multi-Account Switcher Dropdown */

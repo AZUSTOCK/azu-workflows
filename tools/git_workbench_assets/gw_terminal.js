@@ -703,14 +703,15 @@ function openGhSetupModal() {
   if (typeof window.azuOpenGhSetupModal === 'function') {
     window.azuOpenGhSetupModal({
       statusUrl: '/api/git-wb/gh-status',
-      installUrl: '/api/git-wb/gh-install',
-      loginUrl: '/api/git-wb/gh-launch-login',
       logoutUrl: '/api/git-wb/gh-logout',
       jobStartUrl: '/api/git-wb/gh-job-start',
       jobPollUrl: '/api/git-wb/gh-job-poll',
       targetDir: () => $('targetDir').value.trim(),
-      initialStatus: { gh_available: !!st.installed, authenticated: !!st.auth, active_user: st.user || '' },
-      onDone: async () => { await loadGithubOverview(); },
+      initialStatus: { gh_available: !!st.installed, authenticated: !!st.auth, active_user: st.user || '', accounts: Array.isArray(st.accounts) ? st.accounts : [] },
+      onDone: async (latest) => {
+        await loadGithubOverview();
+        if (typeof notifyHubGhUserChanged === 'function') notifyHubGhUserChanged((latest && latest.active_user) || (state.ghStatus && state.ghStatus.user) || '');
+      },
       onToast: toast,
     });
     return;
@@ -750,8 +751,9 @@ $('ghLogoutBtn').onclick = async () => {
     try {
       const res = await api('/api/git-wb/gh-logout', { target_dir: $('targetDir').value.trim(), user: (state.ghStatus && state.ghStatus.user) || '' });
       if (res && res.ok) {
-        toast('已登出 GitHub CLI。');
-        if (window.parent && window.parent !== window) { try { window.parent.postMessage({ type: 'azu-gh-user-changed', user: '' }, '*'); } catch (_) {} }
+        const nextUser = (res.gh_status && res.gh_status.active_user) || '';
+        toast(res.user ? `已登出 GitHub CLI（@${res.user}）。` : '已登出 GitHub CLI。');
+        if (typeof notifyHubGhUserChanged === 'function') notifyHubGhUserChanged(nextUser);
       }
       else toast((res && res.error) || '登出失敗', true);
       await loadGithubOverview();
