@@ -492,11 +492,16 @@ def split_list_tokens(
     return out
 
 
-def finalize_azu_backup(root: Path, dir_pattern: str, *, keep: int = 10) -> None:
+def finalize_azu_backup(root: Path, dir_pattern: str = "", *, keep: int = 10, subdir: str = "") -> None:
     """Ensure .azu-backups/ is gitignored (when repo uses git) and prune older snapshot folders."""
     if (root / ".git").exists() or (root / ".gitignore").is_file():
-        ensure_gitignore_entries(root, [".azu-backups/"])
-    prune_old_backups(root / ".azu-backups", dir_pattern, keep=keep)
+        try:
+            ensure_gitignore_entries(root, [".azu-backups/"])
+        except OSError:
+            pass
+    if dir_pattern:
+        target = (root / ".azu-backups" / subdir) if subdir else (root / ".azu-backups")
+        prune_old_backups(target, dir_pattern, keep=keep)
 
 
 def prune_old_backups(backup_root: Path | str, name_pattern: str, *, keep: int = 5) -> list[str]:
@@ -627,30 +632,89 @@ def _any_path_matches(changed: set[str], exact: set[str], prefixes: tuple[str, .
     return False
 
 
+_RE_SEMVER_TAG = re.compile(r"^[A-Za-z]?(?P<maj>\d+)\.(?P<min>\d+)\.(?P<pat>\d+)(?:\.(?P<rev>\d+))?$")
+
+
+def semver_tuple(ver: str) -> tuple[int, int, int, int] | None:
+    m = _RE_SEMVER_TAG.match(str(ver or "").strip())
+    if not m:
+        return None
+    return (
+        int(m.group("maj")),
+        int(m.group("min")),
+        int(m.group("pat")),
+        int(m.group("rev") or 0),
+    )
+
+
+def build_commit_earliest_tag_map(repo_root: Path) -> tuple[dict[str, str], str]:
+    """Compute (commit_hash -> earliest semver tag, latest semver tag) in one git call."""
+    rc, raw = _git_output(
+        repo_root,
+        ["log", "--all", "--format=%H%x09%P%x09%D", "--decorate-refs=refs/tags/*"],
+    )
+    if rc != 0 or not raw:
+        return {}, ""
+    parents_map: dict[str, list[str]] = {}
+    tag_to_commit: list[tuple[tuple[int, int, int, int], str, str]] = []
+    for line in raw.splitlines():
+        parts = line.split("\t")
+        if not parts:
+            continue
+        chash = parts[0].strip()
+        if not chash:
+            continue
+        parents_map[chash] = parts[1].strip().split() if len(parts) > 1 and parts[1].strip() else []
+        if len(parts) > 2 and parts[2].strip():
+            for dec in parts[2].split(","):
+                dec = dec.strip()
+                if dec.startswith("tag:"):
+                    tname = dec[4:].strip()
+                    tup = semver_tuple(tname)
+                    if tup is not None:
+                        tag_to_commit.append((tup, tname, chash))
+    if not tag_to_commit:
+        return {}, ""
+    tag_to_commit.sort(key=lambda x: x[0])
+    latest_tag = tag_to_commit[-1][1]
+    commit_tag: dict[str, str] = {}
+    for _, tname, start_hash in tag_to_commit:
+        stack = [start_hash]
+        while stack:
+            cur = stack.pop()
+            if cur in commit_tag:
+                continue
+            commit_tag[cur] = tname
+            for parent in parents_map.get(cur) or ():
+                if parent not in commit_tag:
+                    stack.append(parent)
+    return commit_tag, latest_tag
+
+
 def _batch_last_commits(
     repo_root: Path,
     target_specs: dict[str, tuple[set[str], tuple[str, ...]]],
     *,
     max_commits: int = 400,
-) -> dict[str, tuple[str, str]]:
-    """Resolve latest (short_hash, date) for multiple path targets via a single git log walk."""
+) -> dict[str, tuple[str, str, str]]:
+    """Resolve latest (full_hash, short_hash, date) for multiple path targets via a single git log walk."""
     if not target_specs:
         return {}
     rc, out = _git_output(
         repo_root,
-        ["log", f"-n{max_commits}", "--format=@@@%h|%cs", "--name-only"],
+        ["log", f"-n{max_commits}", "--format=@@@%H|%h|%cs", "--name-only"],
     )
     if rc != 0 or not out:
         return {}
     remaining = set(target_specs.keys())
-    found: dict[str, tuple[str, str]] = {}
-    cur_info: tuple[str, str] | None = None
+    found: dict[str, tuple[str, str, str]] = {}
+    cur_info: tuple[str, str, str] | None = None
     for raw_line in out.splitlines():
         if raw_line.startswith("@@@"):
             body = raw_line[3:]
-            if "|" in body:
-                sh, dt = body.split("|", 1)
-                cur_info = (sh, dt)
+            parts = body.split("|", 2)
+            if len(parts) == 3:
+                cur_info = (parts[0], parts[1], parts[2])
             continue
         if not raw_line or cur_info is None:
             continue
@@ -674,87 +738,75 @@ def resolve_target_version(
     repo_root: Path,
     paths: list[str],
     base_ver: str,
-    log_ref: str | None,
     dirty_paths: set[str],
     in_git: bool,
     latest_tag: str,
     *,
-    log_hash: str | None = None,
-    changed_since_log: set[str] | None = None,
-    changed_since_tag: set[str] | None = None,
-    commit_info: tuple[str, str] | None = None,
+    commit_earliest_tag: dict[str, str] | None = None,
+    commit_info: tuple[str, str, str] | None = None,
 ) -> dict:
     if not in_git:
         return {"version": base_ver, "status": "local", "label": f"{base_ver} · local"}
 
+    bt = semver_tuple(base_ver)
+    tt = semver_tuple(latest_tag)
+    has_pending_release = bt is not None and (tt is None or bt > tt)
+    dev_base = latest_tag or base_ver or "0.0.0"
+
     exact, prefixes = _norm_target_paths(paths)
     if _any_path_matches(dirty_paths, exact, prefixes):
-        return {"version": f"{base_ver}-dev", "status": "dev", "label": f"{base_ver}-dev"}
+        if has_pending_release:
+            return {"version": base_ver, "status": "pending_release", "label": base_ver}
+        return {"version": f"{dev_base}-dev", "status": "dev", "label": f"{dev_base}-dev"}
 
     if commit_info is not None:
-        short_hash, commit_date = commit_info
+        full_hash, short_hash, commit_date = commit_info
     else:
         rc, log_out = _git_output(repo_root, ["log", "-1", "--format=%H|%h|%cs", "--", *paths])
         if rc != 0 or "|" not in log_out:
             return {"version": base_ver, "status": "local", "label": f"{base_ver} · local"}
-        _, short_hash, commit_date = log_out.split("|", 2)
+        full_hash, short_hash, commit_date = log_out.split("|", 2)
 
-    if log_ref:
-        eff_log_hash = log_hash
-        if eff_log_hash is None:
-            rc_log, lh = _git_output(repo_root, ["log", "-1", "--format=%H", "--", log_ref])
-            eff_log_hash = lh if rc_log == 0 else ""
-        if eff_log_hash:
-            if changed_since_log is not None:
-                is_ahead = _any_path_matches(changed_since_log, exact, prefixes)
-            else:
-                rc_ahead, ahead = _git_output(repo_root, ["rev-list", "--count", f"{eff_log_hash}..HEAD", "--", *paths])
-                is_ahead = rc_ahead == 0 and ahead.isdigit() and int(ahead) > 0
-            if is_ahead:
-                return {"version": f"{base_ver}-dev", "status": "dev", "label": f"{base_ver}-dev ({short_hash})", "commit": short_hash, "date": commit_date}
-            return {"version": base_ver, "status": "released", "label": f"{base_ver} ({short_hash})", "commit": short_hash, "date": commit_date}
+    tag_map = commit_earliest_tag if commit_earliest_tag is not None else build_commit_earliest_tag_map(repo_root)[0]
+    earliest_tag = tag_map.get(full_hash, "")
+    if earliest_tag:
+        return {
+            "version": earliest_tag,
+            "status": "released",
+            "label": f"{earliest_tag} ({short_hash})",
+            "commit": short_hash,
+            "date": commit_date,
+        }
 
-    if latest_tag:
-        if changed_since_tag is not None:
-            is_ahead = _any_path_matches(changed_since_tag, exact, prefixes)
-        else:
-            rc_ahead, ahead = _git_output(repo_root, ["rev-list", "--count", f"{latest_tag}..HEAD", "--", *paths])
-            is_ahead = rc_ahead == 0 and ahead.isdigit() and int(ahead) > 0
-        if is_ahead:
-            return {"version": f"{base_ver}-dev", "status": "dev", "label": f"{base_ver}-dev ({short_hash})", "commit": short_hash, "date": commit_date}
-        return {"version": latest_tag, "status": "released", "label": f"{latest_tag} ({short_hash})", "commit": short_hash, "date": commit_date}
-
-    return {"version": base_ver, "status": "released", "label": f"{base_ver} ({short_hash})", "commit": short_hash, "date": commit_date}
-
-
-def _changed_paths_since(repo_root: Path, base_ref: str) -> set[str] | None:
-    rc, out = _git_output(repo_root, ["log", "--format=", "--name-only", f"{base_ref}..HEAD"])
-    if rc != 0:
-        return None
-    if not out:
-        return set()
+    if has_pending_release:
+        return {
+            "version": base_ver,
+            "status": "pending_release",
+            "label": f"{base_ver} ({short_hash})",
+            "commit": short_hash,
+            "date": commit_date,
+        }
     return {
-        ln.strip().strip('"').replace("\\", "/")
-        for ln in out.splitlines()
-        if ln.strip()
+        "version": f"{dev_base}-dev",
+        "status": "dev",
+        "label": f"{dev_base}-dev ({short_hash})",
+        "commit": short_hash,
+        "date": commit_date,
     }
 
 
 def resolve_repo_versions(repo_root: Path, targets: dict[str, list[str]]) -> dict:
-    base_ver, log_ref = detect_base_version(repo_root)
-    rc_head, head_hash = _git_output(repo_root, ["rev-parse", "HEAD"])
+    base_ver, _ = detect_base_version(repo_root)
+    rc_head, _ = _git_output(repo_root, ["rev-parse", "HEAD"])
     if rc_head != 0:
         rc_top, _ = _git_output(repo_root, ["rev-parse", "--is-inside-work-tree"])
         in_git = rc_top == 0
-        head_hash = ""
     else:
         in_git = True
     dirty_paths: set[str] = set()
     latest_tag = ""
-    log_hash: str | None = ""
-    changed_since_log: set[str] | None = None
-    changed_since_tag: set[str] | None = None
-    batch_commits: dict[str, tuple[str, str]] = {}
+    commit_earliest_tag: dict[str, str] = {}
+    batch_commits: dict[str, tuple[str, str, str]] = {}
 
     if in_git:
         rc_st, st_out = _git_output(repo_root, ["status", "--porcelain"])
@@ -765,16 +817,7 @@ def resolve_repo_versions(repo_root: Path, targets: dict[str, list[str]]) -> dic
                     if " -> " in p:
                         p = p.split(" -> ", 1)[1].strip().strip('"')
                     dirty_paths.add(p.replace("\\", "/"))
-        if log_ref:
-            rc_log, lh = _git_output(repo_root, ["log", "-1", "--format=%H", "--", log_ref])
-            log_hash = lh.splitlines()[0].strip() if (rc_log == 0 and lh) else ""
-            if log_hash:
-                changed_since_log = set() if (head_hash and log_hash == head_hash) else _changed_paths_since(repo_root, log_hash)
-        if not log_hash:
-            rc_tag, tag_out = _git_output(repo_root, ["describe", "--tags", "--abbrev=0"])
-            if rc_tag == 0 and tag_out:
-                latest_tag = tag_out.splitlines()[0].strip()
-                changed_since_tag = _changed_paths_since(repo_root, latest_tag)
+        commit_earliest_tag, latest_tag = build_commit_earliest_tag_map(repo_root)
         clean_specs: dict[str, tuple[set[str], tuple[str, ...]]] = {}
         for key, paths in targets.items():
             exact, prefixes = _norm_target_paths(paths)
@@ -788,18 +831,29 @@ def resolve_repo_versions(repo_root: Path, targets: dict[str, list[str]]) -> dic
             repo_root,
             paths,
             base_ver,
-            log_ref,
             dirty_paths,
             in_git,
             latest_tag,
-            log_hash=log_hash,
-            changed_since_log=changed_since_log,
-            changed_since_tag=changed_since_tag,
+            commit_earliest_tag=commit_earliest_tag,
             commit_info=batch_commits.get(key),
         )
         for key, paths in targets.items()
     }
-    return {"base_version": base_ver, "targets": resolved}
+    return {"base_version": base_ver, "latest_tag": latest_tag, "targets": resolved}
+
+
+SHARED_UI_JS_PARTS = ('shared_ui.js', 'shared_ui_widgets.js', 'shared_ui_layout.js')
+
+
+def read_shared_ui_bundle(base: Path | None = None) -> str:
+    """Read and concatenate the core shared UI JS modules in load order."""
+    asset_dir = Path(base) if base is not None else _resolve_asset_dir()
+    parts = [
+        (asset_dir / name).read_text(encoding='utf-8')
+        for name in SHARED_UI_JS_PARTS
+        if (asset_dir / name).is_file()
+    ]
+    return '\n'.join(parts)
 
 
 def _resolve_asset_dir(root_dir: Path | None = None) -> Path:
@@ -865,26 +919,38 @@ def inject_shared_ui(
         return html_bytes
     base = _resolve_asset_dir(root_dir)
     want_css = bool(include_base_css or (b'name="azu-base-ui"' in html_bytes))
+    scan_bytes = html_bytes
+    if (include_diff_ui is None or include_modals is None) and b'/assets/' in html_bytes:
+        extra_chunks = [html_bytes]
+        wf_root_for_assets = root_dir if root_dir is not None else base.parent
+        for m in _UI_ASSET_TAG_RE.finditer(html_bytes.decode('utf-8', errors='ignore')):
+            ap = resolve_ui_asset_path(m.group(1), wf_root=wf_root_for_assets)
+            if ap is not None and ap.suffix.lower() == '.js' and ap.is_file():
+                extra_chunks.append(ap.read_bytes())
+        if len(extra_chunks) > 1:
+            scan_bytes = b'\n'.join(extra_chunks)
     want_diff = bool(
-        (b'AzuDiffUI' in html_bytes or b'AzuSaveGuard' in html_bytes)
+        (b'AzuDiffUI' in scan_bytes or b'AzuSaveGuard' in scan_bytes)
         if include_diff_ui is None
         else include_diff_ui
     )
     want_modals = bool(
-        any(tok in html_bytes for tok in _MODAL_TRIGGER_TOKENS)
+        any(tok in scan_bytes for tok in _MODAL_TRIGGER_TOKENS)
         if include_modals is None
         else include_modals
     )
 
     svgs_path = base / 'svgs.json'
     ui_js_path = base / 'shared_ui.js'
+    widgets_js_path = base / 'shared_ui_widgets.js'
+    layout_js_path = base / 'shared_ui_layout.js'
     modals_js_path = base / 'shared_ui_modals.js'
     md_js_path = base / 'markdown.js'
     diff_js_path = base / 'diff_ui.js'
     css_path = base / 'base_ui.css'
     i18n_path = base / 'i18n_packs.json'
     watched = (
-        (svgs_path, ui_js_path, md_js_path, css_path, i18n_path)
+        (svgs_path, ui_js_path, widgets_js_path, layout_js_path, md_js_path, css_path, i18n_path)
         + ((modals_js_path,) if want_modals else ())
         + ((diff_js_path,) if want_diff else ())
     )
@@ -895,7 +961,12 @@ def inject_shared_ui(
         snippet = cached[1]
     else:
         svgs_json = _compact_json_for_script(svgs_path)
-        ui_js = ui_js_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>') if ui_js_path.is_file() else ''
+        ui_parts = [
+            p.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
+            for p in (ui_js_path, widgets_js_path, layout_js_path)
+            if p.is_file()
+        ]
+        ui_js = '\n'.join(ui_parts)
         modals_js = (
             modals_js_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
             if (want_modals and modals_js_path.is_file())
@@ -948,6 +1019,11 @@ _UI_ASSET_MOUNTS: dict[str, str] = {
     "shared_lib": "tools/shared_lib_assets",
     "git_wb": "tools/git_workbench_assets",
     "i18n_studio": "tools/i18n_studio_assets",
+    "repo_guard": "tools/repo_guard_assets",
+    "exif_inspector": "tools/exif_inspector_assets",
+    "tool_scaffolder": "tools/tool_scaffolder_assets",
+    "release_bundle": "tools/release_bundle_assets",
+    "svg_studio": "tools/svg_studio_assets",
 }
 
 _UI_ASSET_MIME: dict[str, str] = {
@@ -956,7 +1032,9 @@ _UI_ASSET_MIME: dict[str, str] = {
 }
 
 _UI_ASSET_TAG_RE = re.compile(
-    r"""(?:href|src)=["'](/assets/(?:vls|hub|wizard|embed|image|shared_lib|git_wb)/[A-Za-z0-9._-]+\.(?:css|js))["']"""
+    r"""(?:href|src)=["'](/assets/(?:"""
+    + "|".join(re.escape(k) for k in _UI_ASSET_MOUNTS)
+    + r""")/[A-Za-z0-9._-]+\.(?:css|js))["']"""
 )
 
 
@@ -1269,8 +1347,6 @@ def serve_tool(
     ap.add_argument("--no-open", "--no-browser", dest="no_open", action="store_true")
     args = ap.parse_args(argv)
 
-    port = find_open_port(args.host, args.port)
-    url = f"http://{args.host}:{port}/"
     handler_cls = make_tool_handler(
         html_path,
         root_dir=root_dir,
@@ -1281,21 +1357,72 @@ def serve_tool(
         guide_path=guide_path,
         version_targets=version_targets,
     )
-    server = ThreadingHTTPServer((args.host, port), handler_cls)
-    print(f"{title} running at {url}", flush=True)
+    return run_tool_server(
+        handler_cls,
+        host=args.host,
+        port=args.port,
+        open_browser=not args.no_open,
+        label=title,
+    )
+
+
+def run_tool_server(
+    handler_cls,
+    *,
+    host: str = "127.0.0.1",
+    port: int = 8780,
+    open_browser: bool = True,
+    label: str = "Local Tool",
+) -> int:
+    """Run a local ThreadingHTTPServer with open-port discovery, optional browser launch, and auto-close watchdog."""
+    import webbrowser
+    from http.server import ThreadingHTTPServer
+
+    bound_port = find_open_port(host, int(port or 8780))
+    url = f"http://{host}:{bound_port}/"
+    server = ThreadingHTTPServer((host, bound_port), handler_cls)
+    print(f"{label} running at {url}", flush=True)
     print("Close the browser tab or press Ctrl+C to stop.", flush=True)
-    if not args.no_open and os.environ.get("AZUSTOCK_NO_BROWSER") != "1":
+    if open_browser and os.environ.get("AZUSTOCK_NO_BROWSER") != "1":
         state = make_auto_close_state()
         server._auto_close_state = state
-        start_auto_close_watchdog(server, state, title)
+        start_auto_close_watchdog(server, state, label)
         threading.Timer(0.25, lambda: webbrowser.open(url)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print(f"\nStopping {title}...")
+        print(f"\nStopping {label}...")
     finally:
         server.server_close()
     return 0
+
+
+def json_str(data: dict, key: str, default: str = "") -> str:
+    val = data.get(key)
+    return str(val if val else default)
+
+
+def json_raw_str(data: dict, key: str) -> str:
+    val = data.get(key)
+    return "" if val is None else str(val)
+
+
+def json_int(data: dict, key: str, default: int = 0) -> int:
+    return int(data.get(key) or default)
+
+
+def json_bool(data: dict, key: str, default: bool = False) -> bool:
+    return bool(data.get(key, default))
+
+
+def json_list(data: dict, key: str):
+    val = data.get(key)
+    return val if isinstance(val, list) else None
+
+
+def json_dict(data: dict, key: str):
+    val = data.get(key)
+    return val if isinstance(val, dict) else None
 
 def open_folder_in_os(path: Path | str) -> bool:
     """Open a local directory in the OS file explorer (Windows / macOS / Linux)."""
@@ -2020,6 +2147,8 @@ def _run_gh_setup_job_thread(job: dict, argv: list[str], cwd: str | None, act: s
             with _GH_JOB_LOCK:
                 for ln in new_lines:
                     job["lines"].append(ln)
+                if len(job["lines"]) > 400:
+                    del job["lines"][:-400]
                     if act == "login":
                         mc = _GH_DEVICE_CODE_RE.search(ln)
                         if mc and not job["device_code"]:
@@ -2050,6 +2179,13 @@ def _run_gh_setup_job_thread(job: dict, argv: list[str], cwd: str | None, act: s
             job["status"] = "failed"
             job["gh_status"] = get_gh_status(target_dir)
         return
+    finally:
+        for stream in (proc.stdin, proc.stdout):
+            if stream is not None:
+                try:
+                    stream.close()
+                except OSError:
+                    pass
 
     st = get_gh_status(target_dir)
     ok = (rc == 0) or (act == "install" and bool(st.get("gh_available")))
@@ -2117,8 +2253,18 @@ def poll_gh_setup_job(job_id: str, offset: int = 0) -> dict:
         }
 
 
-def run_git(root: Path, args: list[str], *, timeout: int = 15) -> tuple[int, str, str]:
+def run_git(
+    root: Path,
+    args: list[str],
+    *,
+    timeout: int = 15,
+    env_extra: dict[str, str] | None = None,
+) -> tuple[int, str, str]:
     """Run a git subcommand in root safely and return (returncode, stdout, stderr)."""
+    env = dict(os.environ)
+    env.setdefault("GIT_TERMINAL_PROMPT", "0")
+    if env_extra:
+        env.update(env_extra)
     try:
         proc = subprocess.run(
             ["git", "-c", "core.quotepath=false", *args],
@@ -2128,6 +2274,7 @@ def run_git(root: Path, args: list[str], *, timeout: int = 15) -> tuple[int, str
             encoding="utf-8",
             errors="replace",
             timeout=timeout,
+            env=env,
             check=False,
         )
         return proc.returncode, proc.stdout or "", proc.stderr or ""

@@ -940,6 +940,7 @@ def _parse_log_release_yml(txt: str, yml_name: str, is_self_hosted: bool, workfl
     elif yml_name == "release-from-logs.yml":
         opts["chain_discord_from_log"] = False
     _parse_bool_map(txt, opts, (("generate_release_notes", True), ("generate_sha256", True), ("update_major_tag", True)))
+    opts["update_draft"] = not bool(re.search(r"(?m)^\s*update_draft:\s*false\b", txt))
     bcfg = _extract_yaml_scalar(txt, "bundle_config")
     if bcfg:
         opts["bundle_config"] = bcfg
@@ -949,6 +950,7 @@ def _parse_log_release_yml(txt: str, yml_name: str, is_self_hosted: bool, workfl
     if re.search(r"(?m)^\s*tag_override\s*:", txt):
         opts["allow_tag_override"] = True
     _parse_dispatch_opts(txt, opts)
+    opts["build_portable_bundle"] = ("win64-portable" in txt or "\n  portable-bundle:" in txt)
     if yml_name == "release.yml" and is_self_hosted:
         opts["require_ci"] = ("\n  verify:" in txt)
         if "--sha256" in txt:
@@ -1516,120 +1518,147 @@ def _apply_preview_release_extras(release: dict, opts: dict, repo_slug: str, tag
     }
 
 
+def _opt_str(d: dict, key: str, default: str = "") -> str:
+    return str(d.get(key) or default).strip()
+
+
+def _resolve_embed_preview_source(opts: dict, target_dir_raw: str) -> dict:
+    prefix = _opt_str(opts, "tag_prefix", "v")
+    raw_ver = _opt_str(opts, "init_version", "0.0.1").lstrip("vVuU") or "0.0.1"
+    status_tag = _opt_str(opts, "init_status", "MAJOR").upper() or "MAJOR"
+    desc_line = _opt_str(opts, "init_description", "project online") or "project online"
+    result = {
+        "tag": f"{prefix}{raw_ver}",
+        "status_tag": status_tag,
+        "desc_line": desc_line,
+        "body_md": f"## [{status_tag}] {desc_line}\n\n- Preview generated from current Discord options",
+        "latest_detail": None,
+        "source_kind": "sample",
+    }
+    if not target_dir_raw:
+        return result
+    tp = Path(target_dir_raw).expanduser()
+    logs_dir_name = _opt_str(opts, "logs_dir", "logs") or "logs"
+    cand_logs = tp / logs_dir_name
+    if not cand_logs.is_dir() and (tp / "log").is_dir():
+        cand_logs = tp / "log"
+    if not cand_logs.is_dir():
+        return result
+    try:
+        import log_utils
+        latest = log_utils.find_latest_log_entry(cand_logs)
+    except (ImportError, OSError, ValueError, KeyError, TypeError):
+        return result
+    if not latest:
+        return result
+    ver_str = _opt_str(latest, "version")
+    result.update({
+        "tag": ver_str if ver_str.lower().startswith(prefix.lower()) else f"{prefix}{ver_str}",
+        "status_tag": _opt_str(latest, "status").upper(),
+        "desc_line": _opt_str(latest, "discord_description") or _opt_str(latest, "description"),
+        "body_md": str(latest.get("body") or ""),
+        "latest_detail": {
+            "status": latest.get("status") or "",
+            "description": latest.get("description") or "",
+            "discord_description": latest.get("discord_description") or "",
+        },
+        "source_kind": "local_log",
+    })
+    return result
+
+
+def _resolve_embed_preview_repo_context(data: dict, opts: dict, target_dir_raw: str) -> dict:
+    tp = Path(target_dir_raw).expanduser() if target_dir_raw else None
+    repo_name = str(data.get("repo_name") or (tp.name if tp else "") or opts.get("package_name") or "project-repo").strip()
+    eff_site = _opt_str(opts, "site_url")
+    m_site = re.match(r"^https?://(?:www\.)?github\.com/([^/\s]+)/([^/\s#?]+?)(?:\.git)?/?$", eff_site, re.IGNORECASE)
+    site_slug = f"{m_site.group(1)}/{m_site.group(2)}" if m_site else ""
+    detected_slug = tool_runtime.detect_github_slug(tp) if tp else ""
+    valid_slug = detected_slug if "/" in detected_slug else ""
+    fallback_slug = repo_name if "/" in repo_name else f"owner/{repo_name}"
+    repo_slug = str(data.get("repo_slug") or valid_slug or site_slug or fallback_slug).strip()
+    wfs = set(data.get("workflows") or opts.get("workflows") or [])
+    pkg_fallback = opts.get("package_name") if ("pypi" in wfs or "pypi-publish" in wfs) else ""
+    return {
+        "eff_site": eff_site,
+        "repo_slug": repo_slug,
+        "repo_owner": repo_slug.split("/")[0] if "/" in repo_slug else "owner",
+        "detected_actor": tool_runtime.detect_git_actor(tp) if tp else "",
+        "eff_pypi": str(opts.get("pypi_package") or pkg_fallback or "").strip(),
+    }
+
+
+def _build_embed_preview_meta(payload: dict, resolved_cfg: dict, cfg: dict, tag: str, source_kind: str, dc_ext: dict) -> dict:
+    embed = payload["embeds"][0]
+    resolved_layout = resolved_cfg.get("layout") if isinstance(resolved_cfg, dict) else {}
+    layout_dict = resolved_layout if isinstance(resolved_layout, dict) else {}
+    resolved_defaults = {
+        k: _opt_str(layout_dict, k)
+        for k in ("author_mode", "author_name", "author_url", "author_icon_url")
+        if _opt_str(layout_dict, k)
+    }
+    colors = (resolved_cfg.get("colors") if isinstance(resolved_cfg, dict) else None) or cfg.get("colors") or {}
+    return {
+        "color_hex": f"#{embed['color']:06X}",
+        "tag": tag,
+        "source": source_kind,
+        "status_colors": colors,
+        "resolved_defaults": resolved_defaults,
+        "delivery": {
+            "silent": bool(int(payload.get("flags") or 0) & discord_release.DISCORD_SUPPRESS_NOTIFICATIONS_FLAG),
+            "thread_id": dc_ext["thread_id"],
+            "thread_name": str(payload.get("thread_name") or ""),
+            "prerelease_routing": dc_ext["prerelease_routing"],
+            "prerelease_channel": dc_ext["prerelease_channel"],
+            "include_assets": dc_ext["include_assets"],
+        },
+    }
+
+
 def _wiz_embed_preview(_send, _eff_target, data: dict) -> None:
     try:
         cfg = discord_release.load_config(_embed_studio.CONFIG_PATH)
         opts = data.get("options") or data
         target_dir_raw = _eff_target()
-        repo_name = str(data.get("repo_name") or (Path(target_dir_raw).name if target_dir_raw else "") or opts.get("package_name") or "project-repo").strip()
-        prefix = str(opts.get("tag_prefix") or "v").strip()
-        raw_ver = str(opts.get("init_version") or "0.0.1").strip().lstrip("vVuU") or "0.0.1"
-        tag = f"{prefix}{raw_ver}"
-        status_tag = str(opts.get("init_status") or "MAJOR").strip().upper() or "MAJOR"
-        desc_line = str(opts.get("init_description") or "project online").strip() or "project online"
-        body_md = f"## [{status_tag}] {desc_line}\n\n- Preview generated from current Discord options"
-        source_kind = "sample"
-        latest_detail = None
-        logs_dir_name = str(opts.get("logs_dir") or "logs").strip() or "logs"
-        if target_dir_raw:
-            tp = Path(target_dir_raw).expanduser()
-            cand_logs = tp / logs_dir_name
-            if not cand_logs.is_dir() and (tp / "log").is_dir():
-                cand_logs = tp / "log"
-                logs_dir_name = "log"
-            if cand_logs.is_dir():
-                try:
-                    import log_utils
-                    latest = log_utils.find_latest_log_entry(cand_logs)
-                    if latest:
-                        ver_str = str(latest.get("version") or "").strip()
-                        tag = ver_str if ver_str.lower().startswith(prefix.lower()) else f"{prefix}{ver_str}"
-                        status_tag = str(latest.get("status") or "").strip().upper()
-                        desc_line = str(latest.get("discord_description") or latest.get("description") or "").strip()
-                        body_md = str(latest.get("body") or "")
-                        latest_detail = {
-                            "status": latest.get("status") or "",
-                            "description": latest.get("description") or "",
-                            "discord_description": latest.get("discord_description") or "",
-                        }
-                        source_kind = "local_log"
-                except (ImportError, OSError, ValueError, KeyError, TypeError):
-                    pass
-        eff_site = str(opts.get("site_url") or "").strip()
-        m_site = re.match(r"^https?://(?:www\.)?github\.com/([^/\s]+)/([^/\s#?]+?)(?:\.git)?/?$", eff_site, re.IGNORECASE)
-        site_slug = f"{m_site.group(1)}/{m_site.group(2)}" if m_site else ""
-        detected_slug = tool_runtime.detect_github_slug(Path(target_dir_raw).expanduser()) if target_dir_raw else ""
-        valid_slug = detected_slug if "/" in detected_slug else ""
-        repo_slug = str(data.get("repo_slug") or valid_slug or site_slug or (repo_name if "/" in repo_name else f"owner/{repo_name}")).strip()
-        detected_actor = tool_runtime.detect_git_actor(Path(target_dir_raw).expanduser()) if target_dir_raw else ""
-        repo_owner = repo_slug.split("/")[0] if "/" in repo_slug else "owner"
+        src = _resolve_embed_preview_source(opts, target_dir_raw)
+        ctx = _resolve_embed_preview_repo_context(data, opts, target_dir_raw)
+        tag, status_tag, desc_line = src["tag"], src["status_tag"], src["desc_line"]
+        repo_slug = ctx["repo_slug"]
         resolved_cfg = discord_release.resolve_config_for_repo(cfg, repo_slug)
-        eff_banner = str(opts.get("banner_url") or "").strip()
-        eff_thumb = str(opts.get("thumbnail_url") or "").strip()
-        eff_docs = str(opts.get("docs_url") or "").strip()
-        eff_changelog = str(opts.get("changelog_url") or "").strip()
-        eff_role = str(opts.get("mention_role_id") or "").strip()
-        wfs = set(data.get("workflows") or opts.get("workflows") or [])
-        eff_pypi = str(opts.get("pypi_package") or (opts.get("package_name") if ("pypi" in wfs or "pypi-publish" in wfs) else "") or "").strip()
         release_name = f"[{status_tag}] {desc_line}".strip() if (status_tag and desc_line) else (desc_line or tag)
         release = {
             "tag_name": tag,
             "name": release_name,
-            "body": body_md,
+            "body": src["body_md"],
             "html_url": f"https://github.com/{repo_slug}/releases/tag/{tag}",
             "published_at": "2026-12-01T10:13:00Z",
-            "author": {"login": repo_owner, "avatar_url": ""},
+            "author": {"login": ctx["repo_owner"], "avatar_url": ""},
         }
         dc_ext = _apply_preview_release_extras(release, opts, repo_slug, tag)
         payload = discord_release.build_payload(
-            release,
-            repo_slug,
-            site_url=eff_site,
-            banner_url=eff_banner,
-            pypi_package=eff_pypi,
-            thumbnail_url=eff_thumb,
-            docs_url=eff_docs,
-            changelog_url=eff_changelog,
-            mention_role_id=eff_role,
-            author_mode=str(opts.get("author_mode") or "").strip(),
-            author_name=str(opts.get("author_name") or "").strip(),
-            author_url=str(opts.get("author_url") or "").strip(),
-            author_icon_url=str(opts.get("author_icon_url") or "").strip(),
-            github_actor=detected_actor,
+            release, repo_slug,
+            site_url=ctx["eff_site"],
+            banner_url=_opt_str(opts, "banner_url"),
+            pypi_package=ctx["eff_pypi"],
+            thumbnail_url=_opt_str(opts, "thumbnail_url"),
+            docs_url=_opt_str(opts, "docs_url"),
+            changelog_url=_opt_str(opts, "changelog_url"),
+            mention_role_id=_opt_str(opts, "mention_role_id"),
+            author_mode=_opt_str(opts, "author_mode"),
+            author_name=_opt_str(opts, "author_name"),
+            author_url=_opt_str(opts, "author_url"),
+            author_icon_url=_opt_str(opts, "author_icon_url"),
+            github_actor=ctx["detected_actor"],
             config=resolved_cfg,
             include_assets=dc_ext["include_assets"],
             thread_id=dc_ext["thread_id"],
             thread_name=dc_ext["thread_name"],
             suppress_notifications=dc_ext["suppress_notifications"],
             silent_tags=dc_ext["silent_tags"],
-            detail=latest_detail,
+            detail=src["latest_detail"],
         )
-        embed = payload["embeds"][0]
-        resolved_layout = resolved_cfg.get("layout") if isinstance(resolved_cfg, dict) else {}
-        resolved_defaults = {
-            k: str(resolved_layout.get(k) or "").strip()
-            for k in ("author_mode", "author_name", "author_url", "author_icon_url")
-            if isinstance(resolved_layout, dict) and str(resolved_layout.get(k) or "").strip()
-        }
-        _send({
-            "ok": True,
-            "payload": payload,
-            "meta": {
-                "color_hex": f"#{embed['color']:06X}",
-                "tag": tag,
-                "source": source_kind,
-                "status_colors": (resolved_cfg.get("colors") if isinstance(resolved_cfg, dict) else None) or cfg.get("colors") or {},
-                "resolved_defaults": resolved_defaults,
-                "delivery": {
-                    "silent": bool(int(payload.get("flags") or 0) & discord_release.DISCORD_SUPPRESS_NOTIFICATIONS_FLAG),
-                    "thread_id": dc_ext["thread_id"],
-                    "thread_name": str(payload.get("thread_name") or ""),
-                    "prerelease_routing": dc_ext["prerelease_routing"],
-                    "prerelease_channel": dc_ext["prerelease_channel"],
-                    "include_assets": dc_ext["include_assets"],
-                },
-            },
-        })
+        meta = _build_embed_preview_meta(payload, resolved_cfg, cfg, tag, src["source_kind"], dc_ext)
+        _send({"ok": True, "payload": payload, "meta": meta})
     except Exception as exc:
         _send({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
 
@@ -2070,14 +2099,6 @@ def _wiz_gh_logout(_send, _eff_target, data: dict) -> None:
     _send(tool_runtime.logout_gh_cli(_eff_target(), str(data.get("user") or "")))
 
 
-def _wiz_gh_runs(_send, _eff_target, data: dict) -> None:
-    _send(fetch_gh_runs(_eff_target(), limit=int(data.get("limit") or 5)))
-
-
-def _wiz_gh_run_log(_send, _eff_target, data: dict) -> None:
-    _send(fetch_gh_run_failed_log(_eff_target(), data.get("run_id") or ""))
-
-
 def _wiz_pre_commit(_send, _eff_target, data: dict) -> None:
     action = str(data.get("action") or "status").strip().lower()
     if action not in ("status", "install", "uninstall"):
@@ -2087,7 +2108,7 @@ def _wiz_pre_commit(_send, _eff_target, data: dict) -> None:
 
 def _wiz_wiki_delegate(send, eff_target, data, action: str):
     from tools import git_workbench
-    tgt = eff_target() or str(REPO_ROOT)
+    tgt = eff_target() or str(ROOT_DIR)
     if action == "status":
         res = git_workbench.gh_wiki_status(tgt)
     elif action == "enable":
@@ -2123,8 +2144,6 @@ _WIZARD_POST_ROUTES = {
     "/api/gh-job-start": _wiz_gh_job_start,
     "/api/gh-job-poll": _wiz_gh_job_poll,
     "/api/gh-logout": _wiz_gh_logout,
-    "/api/gh-runs": _wiz_gh_runs,
-    "/api/gh-run-log": _wiz_gh_run_log,
     "/api/pre-commit": _wiz_pre_commit,
     "/api/git-wb/wiki-status": lambda s, e, d: _wiz_wiki_delegate(s, e, d, "status"),
     "/api/git-wb/wiki-enable": lambda s, e, d: _wiz_wiki_delegate(s, e, d, "enable"),
@@ -2210,21 +2229,27 @@ def dispatch_utility_tool_post(handler, req_path: str, data: dict, *, default_ro
 
 
 def _handle_hub_get(handler, req_path: str, req_qs: dict) -> bool:
-    if req_path == "/api/hub/gh-user":
-        if str((req_qs.get("force") or [""])[0]).strip().lower() in ("1", "true", "yes"):
-            _hub_server.invalidate_gh_auth_user_cache()
-        handler._send_json(_hub_server.get_gh_auth_user_cached())
-        return True
     if req_path == "/api/hub/status":
         cfg = load_hub_config()
         visible_tools, tool_layout = _hub_server.apply_tool_layout(cfg.get("tools", []), cfg)
+        raw_tgt = (req_qs.get("target_dir") or [""])[0]
+        try:
+            eff_root = _hub_server._resolve_allowed_backup_root(ROOT_DIR, raw_tgt)
+        except ValueError:
+            eff_root = ROOT_DIR.resolve()
+        if eff_root == ROOT_DIR.resolve():
+            task_defs = _hub_server.merge_builtin_hub_tasks(cfg.get("tasks"))
+        else:
+            task_defs = _hub_server.list_hub_tasks_for_repo(eff_root)
         handler._send_json({
             "brand": cfg.get("brand", "AzuWorkflows"),
             "title": cfg.get("title", "AzuWorkflows Local Tools Hub"),
             "subtitle": cfg.get("subtitle", ""),
             "tools": visible_tools,
             "tool_layout": tool_layout,
-            "tasks": [_hub_task_snapshot(t) for t in _hub_server.merge_builtin_hub_tasks(cfg.get("tasks"))],
+            "tasks": [_hub_task_snapshot(t, root_dir=eff_root) for t in task_defs],
+            "tasks_target_dir": str(eff_root),
+            "tasks_target_name": eff_root.name,
             "guides": cfg.get("guides", []),
             "repo_url": _hub_server.resolve_github_repo_url(ROOT_DIR, cfg),
         })
@@ -2252,7 +2277,7 @@ def _handle_hub_get(handler, req_path: str, req_qs: dict) -> bool:
         cfg = load_hub_config()
         targets = _hub_server.build_hub_version_targets(
             cfg,
-            ["tools/hub.html", "tools/hub_assets", "tools/hub_config.json", "tools/tool_runtime.py", "tools/shared_ui.js"],
+            ["tools/hub.html", "tools/hub_assets", "tools/hub_config.json", "tools/tool_runtime.py", "tools/shared_ui.js", "tools/shared_ui_widgets.js", "tools/shared_ui_layout.js"],
         )
         handler._send_json(tool_runtime.resolve_repo_versions(ROOT_DIR, targets))
         return True
@@ -2326,18 +2351,6 @@ def _handle_optional_tool_get(handler, req_path: str, req_qs: dict) -> bool:
 
 
 def _handle_misc_get(handler, req_path: str, req_qs: dict) -> bool:
-    if req_path == "/api/seo/asset":
-        from tools import seo_inspector as _si
-        _si.send_seo_asset(handler, req_qs, default_root=ROOT_DIR)
-        return True
-    if req_path == "/api/exif/preview":
-        try:
-            exif_inspector.send_exif_preview(handler, req_qs)
-        except FileNotFoundError as exc:
-            handler._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.NOT_FOUND)
-        except ValueError as exc:
-            handler._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
-        return True
     if req_path in ("/version-log", "/version-log/"):
         raw_html = VERSION_LOG_HTML_PATH.read_text(encoding="utf-8")
         body = tool_runtime.inject_shared_ui(raw_html.replace("__VLS_API_PREFIX__", "/api/vls").replace("__STUDIO_TOKEN__", "").encode("utf-8"), ROOT_DIR)
@@ -2350,9 +2363,6 @@ def _handle_misc_get(handler, req_path: str, req_qs: dict) -> bool:
             "backups": _embed_studio.list_backups(),
             "tracked_repos": _embed_studio.load_tracked_repo_choices(),
         })
-        return True
-    if req_path == "/api/backups":
-        handler._send_json({"backups": _embed_studio.list_backups()})
         return True
     if req_path in ("/api/guide", "/api/registry", "/favicon.ico"):
         ref = handler.headers.get("Referer") or ""

@@ -1,8 +1,7 @@
 /* Hub Workspace Operations: Quick-Open (Explorer/VS Code), Cross-Repo Search, .env Editor & Port Monitor */
 (() => {
   function getActiveRepoDir() {
-    const sel = document.getElementById('hub-global-repo-sel');
-    if (sel && sel.value) return sel.value;
+    if (typeof window.getHubActiveTargetDir === 'function') return window.getHubActiveTargetDir();
     try { return localStorage.getItem('azu_hub_active_repo') || ''; } catch { return ''; }
   }
 

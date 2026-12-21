@@ -160,15 +160,6 @@ def parse_gitattributes_export_ignore(text: str) -> dict:
     return _parse_managed_block(text, EXPORT_IGNORE_BEGIN, EXPORT_IGNORE_END, _extract)
 
 
-def render_gitattributes_export_block(entries: list[str]) -> str:
-    """Render the managed export-ignore marker block for .gitattributes."""
-    clean = normalize_export_ignore_entries(entries)
-    if not clean:
-        return ""
-    body = "\n".join(f"{pat} export-ignore" for pat in clean)
-    return f"{EXPORT_IGNORE_BEGIN}\n{body}\n{EXPORT_IGNORE_END}\n"
-
-
 def merge_gitattributes_export_ignore(existing_text: str, entries: list[str]) -> str:
     """Merge managed export-ignore block into existing .gitattributes without losing other rules."""
     clean = normalize_export_ignore_entries(entries)
@@ -200,14 +191,6 @@ def normalize_gitignore_entries(raw: str | list[str] | tuple[str, ...] | None) -
 def parse_gitignore_entries(text: str) -> dict:
     """Extract .gitignore entries and detect managed marker block."""
     return _parse_managed_block(text, GITIGNORE_BEGIN, GITIGNORE_END, lambda _ln, st: st)
-
-
-def render_gitignore_managed_block(entries: list[str]) -> str:
-    """Render the managed marker block for .gitignore."""
-    clean = normalize_gitignore_entries(entries)
-    if not clean:
-        return ""
-    return f"{GITIGNORE_BEGIN}\n" + "\n".join(clean) + f"\n{GITIGNORE_END}\n"
 
 
 def merge_gitignore_managed_block(existing_text: str, entries: list[str]) -> str:
@@ -1196,6 +1179,132 @@ def _resolve_safe_out_dir(root: Path, raw_out: str) -> Path:
     return (cand if cand.is_absolute() else (root / cand)).resolve()
 
 
+def preview_git_archive(
+    target_dir: str | Path,
+    *,
+    ref: str = "HEAD",
+    fmt: str = "zip",
+    write_output: bool = False,
+    out_dir: str = "dist",
+    output_name: str = "",
+) -> dict:
+    """Run real `git archive` (respecting .gitattributes export-ignore) to preview or export release archive contents."""
+    import subprocess
+    import tarfile
+    import tempfile
+
+    root, err = _tr.resolve_git_repo(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    ref_s = str(ref or "HEAD").strip() or "HEAD"
+    if ref_s.startswith("-") or any(c.isspace() or c == "\x00" for c in ref_s):
+        return {"ok": False, "error": f"Invalid git ref: {ref_s}"}
+    fmt_s = str(fmt or "zip").strip().lower()
+    if fmt_s not in ("zip", "tar.gz"):
+        return {"ok": False, "error": f"Unsupported archive format: {fmt_s}"}
+
+    default_name = "test-release.zip" if fmt_s == "zip" else "test-release.tar.gz"
+    out_name = re.sub(r"[^A-Za-z0-9._-]+", "-", str(output_name or default_name).strip()).strip("-") or default_name
+    if fmt_s == "zip" and not out_name.lower().endswith(".zip"):
+        out_name += ".zip"
+    elif fmt_s == "tar.gz" and not out_name.lower().endswith(".tar.gz"):
+        out_name += ".tar.gz"
+
+    output_rel_path = ""
+    tmp_dir_ctx = None
+    if write_output:
+        safe_out = _resolve_safe_out_dir(root, out_dir or "dist")
+        safe_out.mkdir(parents=True, exist_ok=True)
+        work_path = (safe_out / out_name).resolve()
+        work_path.relative_to(root)
+        output_rel_path = work_path.relative_to(root).as_posix()
+    else:
+        tmp_dir_ctx = tempfile.TemporaryDirectory(prefix="azu_archive_")
+        work_path = Path(tmp_dir_ctx.name) / out_name
+
+    env = dict(os.environ)
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    cmd = ["git", "-c", "core.quotepath=false", "archive", f"--format={fmt_s}", f"--output={work_path}", ref_s]
+    files: list[dict] = []
+    uncompressed = 0
+    archive_bytes = 0
+    try:
+        try:
+            proc = subprocess.run(cmd, cwd=str(root), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=60, env=env)
+        except (OSError, subprocess.SubprocessError) as exc:
+            if write_output:
+                work_path.unlink(missing_ok=True)
+            return {"ok": False, "error": f"git archive failed: {exc}"}
+        if proc.returncode != 0:
+            if write_output:
+                work_path.unlink(missing_ok=True)
+            err_msg = (proc.stderr or b"").decode("utf-8", errors="replace").strip() or "git archive failed."
+            return {"ok": False, "error": err_msg}
+
+        archive_bytes = work_path.stat().st_size if work_path.is_file() else 0
+        try:
+            if fmt_s == "zip":
+                with zipfile.ZipFile(work_path, "r") as zf:
+                    for info in zf.infolist():
+                        if info.is_dir():
+                            continue
+                        files.append({
+                            "path": info.filename.replace("\\", "/"),
+                            "bytes": int(info.file_size),
+                            "compressed_bytes": int(info.compress_size),
+                        })
+                        uncompressed += int(info.file_size)
+            else:
+                with tarfile.open(work_path, mode="r:gz") as tf:
+                    for mem in tf:
+                        if not mem.isfile():
+                            continue
+                        files.append({
+                            "path": mem.name.replace("\\", "/"),
+                            "bytes": int(mem.size),
+                            "compressed_bytes": 0,
+                        })
+                        uncompressed += int(mem.size)
+        except (zipfile.BadZipFile, tarfile.TarError, OSError) as exc:
+            if write_output:
+                work_path.unlink(missing_ok=True)
+            return {"ok": False, "error": f"Failed to inspect archive: {exc}"}
+    finally:
+        if tmp_dir_ctx is not None:
+            tmp_dir_ctx.cleanup()
+
+    files.sort(key=lambda x: x["path"])
+    included_set = {f["path"] for f in files}
+
+    # Compare against tracked files at <ref> to identify files excluded by .gitattributes export-ignore
+    rc_ls, out_ls, _ = _tr.run_git(root, ["ls-tree", "-r", "--name-only", ref_s], timeout=20)
+    excluded_tracked: list[str] = []
+    if rc_ls == 0:
+        for ln in (out_ls or "").splitlines():
+            rel = ln.strip().replace("\\", "/")
+            if rel and rel not in included_set:
+                excluded_tracked.append(rel)
+        excluded_tracked.sort()
+
+    cli_cmd = f"git archive --format={fmt_s} --output={out_name} {ref_s}"
+    return {
+        "ok": True,
+        "ref": ref_s,
+        "format": fmt_s,
+        "command": cli_cmd,
+        "total_files": len(files),
+        "archive_bytes": archive_bytes,
+        "uncompressed_bytes": uncompressed,
+        "excluded_count": len(excluded_tracked),
+        "files_sample": files[:2000],
+        "files_truncated": len(files) > 2000,
+        "excluded_sample": excluded_tracked[:500],
+        "excluded_truncated": len(excluded_tracked) > 500,
+        "output_rel_path": output_rel_path,
+        "output_name": out_name,
+    }
+
+
 def handle_release_bundle_post(
     handler,
     req_path: str,
@@ -1232,6 +1341,17 @@ def handle_release_bundle_post(
         )
         res["ok"] = True
         _tr.send_json(handler, res)
+        return True
+    if req_path == "/api/release-bundle/git-archive-preview":
+        res = preview_git_archive(
+            target,
+            ref=str(body.get("ref") or "HEAD"),
+            fmt=str(body.get("format") or "zip"),
+            write_output=bool(body.get("write_output", False)),
+            out_dir=str(body.get("out_dir") or "dist"),
+            output_name=str(body.get("output_name") or ""),
+        )
+        _tr.send_json(handler, res, status=200 if res.get("ok") else 400)
         return True
     if req_path == "/api/release-bundle/diff":
         cfg = body.get("config") if isinstance(body.get("config"), dict) else None
@@ -1301,8 +1421,11 @@ def handle_release_bundle_get(handler, req_path: str, qs: dict, *, default_root:
         _tr.send_json(handler, {"ok": False, "error": "Missing file parameter"}, status=400)
         return True
     root = Path(str(raw_target or default_root)).expanduser().resolve()
-    cand = Path(str(raw_file)).expanduser().resolve()
-    if cand.suffix.lower() not in (".zip", ".txt") or not cand.is_file():
+    raw_p = Path(str(raw_file)).expanduser()
+    cand = raw_p.resolve() if raw_p.is_absolute() else (root / raw_p).resolve()
+    name_l = cand.name.lower()
+    is_allowed = name_l.endswith(".zip") or name_l.endswith(".txt") or name_l.endswith(".tar.gz")
+    if not is_allowed or not cand.is_file():
         _tr.send_json(handler, {"ok": False, "error": "Requested archive file not found"}, status=404)
         return True
     try:
@@ -1311,7 +1434,12 @@ def handle_release_bundle_get(handler, req_path: str, qs: dict, *, default_root:
         _tr.send_json(handler, {"ok": False, "error": "File is outside target repository"}, status=403)
         return True
     data = cand.read_bytes()
-    ctype = "application/zip" if cand.suffix.lower() == ".zip" else "text/plain; charset=utf-8"
+    if name_l.endswith(".zip"):
+        ctype = "application/zip"
+    elif name_l.endswith(".tar.gz"):
+        ctype = "application/gzip"
+    else:
+        ctype = "text/plain; charset=utf-8"
     handler.send_response(200)
     handler.send_header("Content-Type", ctype)
     handler.send_header("Content-Disposition", f'attachment; filename="{cand.name}"')

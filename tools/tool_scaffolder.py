@@ -47,6 +47,8 @@ BASE_ASSET_FILES = (
         "backup_store.py",
         "base_ui.css",
         "shared_ui.js",
+        "shared_ui_widgets.js",
+        "shared_ui_layout.js",
         "shared_ui_modals.js",
         "diff_ui.js",
         "svgs.json",

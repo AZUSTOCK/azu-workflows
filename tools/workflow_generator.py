@@ -157,64 +157,17 @@ def _build_testpypi_job_yaml(enabled: bool, needs_expr: str) -> str:
     )
 
 
-_SELF_HOSTED_RELEASE_ASSETS_JOB = (
-    '  release-assets:\n'
-    '    needs: [log-release]\n'
-    '    if: >-\n'
-    "      needs.log-release.outputs.tag != '' &&\n"
-    "      (needs.log-release.outputs.created == 'true' || needs.log-release.outputs.updated == 'true' || github.event_name == 'workflow_dispatch')\n"
-    '    runs-on: ubuntu-latest\n'
-    '    timeout-minutes: 5\n'
-    '    permissions:\n'
-    '      contents: write\n'
-    '    steps:\n'
-    '      - uses: actions/checkout@v6\n'
-    '        with:\n'
-    '          persist-credentials: false\n'
-    '      - uses: actions/setup-python@v5\n'
-    '        with:\n'
-    '          python-version: "3.12"\n'
-    '      - name: Build external local-tools bundle\n'
-    '        env:\n'
-    '          TAG: ${{ needs.log-release.outputs.tag }}\n'
-    '        run: >\n'
-    '          python scripts/build_release_bundle.py\n'
-    '          --tag "$TAG"\n'
-    '          --out "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"\n'
-    '      - name: Build Windows portable Hub bundle (embedded Python)\n'
-    '        env:\n'
-    '          TAG: ${{ needs.log-release.outputs.tag }}\n'
-    '          PY_EMBED_VER: "3.12.9"\n'
-    '        run: |\n'
-    '          set -euo pipefail\n'
-    '          STAGE="$RUNNER_TEMP/portable_stage"\n'
-    '          rm -rf "$STAGE"\n'
-    '          mkdir -p "$STAGE/runtime/python"\n'
-    '          unzip -q "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip" -d "$STAGE"\n'
+_EMBEDDED_PYTHON_INSTALL_LINES = (
     '          curl -fsSL "https://www.python.org/ftp/python/${PY_EMBED_VER}/python-${PY_EMBED_VER}-embed-amd64.zip" -o "$RUNNER_TEMP/python-embed.zip"\n'
-    '          unzip -q "$RUNNER_TEMP/python-embed.zip" -d "$STAGE/runtime/python"\n'
-    '          PTH_FILE=$(find "$STAGE/runtime/python" -maxdepth 1 -name \'python*._pth\' | head -n 1)\n'
+    '          unzip -q "$RUNNER_TEMP/python-embed.zip" -d "$PORT_ROOT/runtime/python"\n'
+    '          PTH_FILE=$(find "$PORT_ROOT/runtime/python" -maxdepth 1 -name \'python*._pth\' | head -n 1)\n'
     '          if [ -n "$PTH_FILE" ]; then\n'
     '            sed -i \'s/^#import site/import site/\' "$PTH_FILE"\n'
     '            printf \'\\n../..\\n\' >> "$PTH_FILE"\n'
     '          fi\n'
-    '          (cd "$STAGE" && zip -qr "$RUNNER_TEMP/azu-workflows-hub-win64-portable-$TAG.zip" .)\n'
-    '      - name: Generate SHA256SUMS.txt\n'
-    '        env:\n'
-    '          TAG: ${{ needs.log-release.outputs.tag }}\n'
-    '        run: |\n'
-    '          (cd "$RUNNER_TEMP" && sha256sum "azu-workflows-local-tools-$TAG.zip" "azu-workflows-hub-win64-portable-$TAG.zip" > SHA256SUMS.txt)\n'
-    '      - name: Upload bundles & checksums to GitHub Release\n'
-    '        env:\n'
-    '          GH_TOKEN: ${{ github.token }}\n'
-    '          TAG: ${{ needs.log-release.outputs.tag }}\n'
-    '        run: >\n'
-    '          gh release upload "$TAG"\n'
-    '          "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"\n'
-    '          "$RUNNER_TEMP/azu-workflows-hub-win64-portable-$TAG.zip"\n'
-    '          "$RUNNER_TEMP/SHA256SUMS.txt"\n'
-    '          --clobber\n'
-    '\n'
+)
+
+_SELF_HOSTED_UPDATE_MAJOR_TAG_JOB = (
     '  update-major-tag:\n'
     '    needs: [log-release]\n'
     '    if: >-\n'
@@ -240,6 +193,7 @@ _SELF_HOSTED_RELEASE_ASSETS_JOB = (
     "          TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || needs.log-release.outputs.tag }}\n"
     '        run: python3 scripts/update_major_tag.py\n'
 )
+
 
 def _resolve_bundle_config_path(options: dict) -> str:
     explicit = str(options.get("bundle_config") or "").strip()
@@ -272,6 +226,8 @@ def _log_release_extra_with_lines(
             lines.append(f"      asset_files: {_yaml_quote(asset_files)}")
     if emit_sha256 and bool(options.get("generate_sha256", False)):
         lines.append("      generate_sha256: true")
+    if not bool(options.get("update_draft", True)):
+        lines.append("      update_draft: false")
     if bool(options.get("update_major_tag", False)):
         lines.append("      update_major_tag: true")
     if allow_tag_override and (bundle_cfg or asset_files):
@@ -309,18 +265,166 @@ def _build_tag_dispatch_inputs_yaml(allow_tag: bool, has_assets: bool) -> str:
     )
 
 
-def _build_self_hosted_assets_job(_options: dict) -> str:
-    return _SELF_HOSTED_RELEASE_ASSETS_JOB
+def _build_self_hosted_assets_job(options: dict) -> str:
+    include_portable = bool(options.get("build_portable_bundle", True))
+    portable_step = (
+        '      - name: Build Windows portable Hub bundle (embedded Python)\n'
+        '        env:\n'
+        '          TAG: ${{ needs.log-release.outputs.tag }}\n'
+        '          PY_EMBED_VER: "3.12.9"\n'
+        '        run: |\n'
+        '          set -euo pipefail\n'
+        '          STAGE="$RUNNER_TEMP/portable_stage"\n'
+        '          rm -rf "$STAGE"\n'
+        '          mkdir -p "$STAGE"\n'
+        '          unzip -q "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip" -d "$STAGE"\n'
+        '          PORT_ROOT="$STAGE/azu-workflows-hub-win64-portable-$TAG"\n'
+        '          if [ -d "$STAGE/azu-workflows-local-tools-$TAG" ]; then\n'
+        '            mv "$STAGE/azu-workflows-local-tools-$TAG" "$PORT_ROOT"\n'
+        '          else\n'
+        '            mkdir -p "$PORT_ROOT"\n'
+        '            find "$STAGE" -mindepth 1 -maxdepth 1 ! -name "azu-workflows-hub-win64-portable-$TAG" -exec mv {} "$PORT_ROOT"/ \\;\n'
+        '          fi\n'
+        '          mkdir -p "$PORT_ROOT/runtime/python"\n'
+        + _EMBEDDED_PYTHON_INSTALL_LINES
+        + '          test -f "$PORT_ROOT/azu_hub.bat"\n'
+        '          test -f "$PORT_ROOT/runtime/python/python.exe"\n'
+        '          (cd "$STAGE" && zip -qr "$RUNNER_TEMP/azu-workflows-hub-win64-portable-$TAG.zip" "azu-workflows-hub-win64-portable-$TAG")\n'
+    ) if include_portable else ""
+    sha_targets = (
+        '"azu-workflows-local-tools-$TAG.zip" "azu-workflows-hub-win64-portable-$TAG.zip"'
+        if include_portable else '"azu-workflows-local-tools-$TAG.zip"'
+    )
+    portable_upload = '          "$RUNNER_TEMP/azu-workflows-hub-win64-portable-$TAG.zip"\n' if include_portable else ""
+    return (
+        '  release-assets:\n'
+        '    needs: [log-release]\n'
+        '    if: >-\n'
+        "      needs.log-release.outputs.tag != '' &&\n"
+        "      (needs.log-release.outputs.created == 'true' || needs.log-release.outputs.updated == 'true' || github.event_name == 'workflow_dispatch')\n"
+        '    runs-on: ubuntu-latest\n'
+        '    timeout-minutes: 5\n'
+        '    permissions:\n'
+        '      contents: write\n'
+        '    steps:\n'
+        '      - uses: actions/checkout@v6\n'
+        '        with:\n'
+        '          persist-credentials: false\n'
+        '      - uses: actions/setup-python@v5\n'
+        '        with:\n'
+        '          python-version: "3.12"\n'
+        '      - name: Build external local-tools bundle\n'
+        '        env:\n'
+        '          TAG: ${{ needs.log-release.outputs.tag }}\n'
+        '        run: >\n'
+        '          python scripts/build_release_bundle.py\n'
+        '          --tag "$TAG"\n'
+        '          --out "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"\n'
+        + portable_step
+        + '      - name: Generate SHA256SUMS.txt\n'
+        '        env:\n'
+        '          TAG: ${{ needs.log-release.outputs.tag }}\n'
+        '        run: |\n'
+        f'          (cd "$RUNNER_TEMP" && sha256sum {sha_targets} > SHA256SUMS.txt)\n'
+        '      - name: Upload bundles & checksums to GitHub Release\n'
+        '        env:\n'
+        '          GH_TOKEN: ${{ github.token }}\n'
+        '          TAG: ${{ needs.log-release.outputs.tag }}\n'
+        '        run: >\n'
+        '          gh release upload "$TAG"\n'
+        '          "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"\n'
+        + portable_upload
+        + '          "$RUNNER_TEMP/SHA256SUMS.txt"\n'
+        '          --clobber\n'
+        '\n'
+        + _SELF_HOSTED_UPDATE_MAJOR_TAG_JOB
+    )
+
+
+_SELF_HOSTED_RELEASE_ASSETS_JOB = _build_self_hosted_assets_job({"build_portable_bundle": True})
+
+
+def _build_external_portable_bundle_job(options: dict, checklist: list[str] | None = None) -> str:
+    """Build optional Windows portable bundle job (embedded Python) for external repos."""
+    if not bool(options.get("build_portable_bundle", False)):
+        return ""
+    want_sha = bool(options.get("generate_sha256", False))
+    if checklist is not None:
+        checklist.append(
+            "Windows portable bundle job packages repo (respecting .gitattributes export-ignore) with embedded Python 3.12.9 into <repo>-win64-portable-<tag>.zip."
+        )
+    sha_step = (
+        '      - name: Generate portable SHA256\n'
+        '        env:\n'
+        '          TAG: ${{ needs.log-release.outputs.tag }}\n'
+        '          REPO_NAME: ${{ github.event.repository.name }}\n'
+        '        run: |\n'
+        '          (cd "$RUNNER_TEMP" && sha256sum "${REPO_NAME}-win64-portable-$TAG.zip" > "${REPO_NAME}-win64-portable-$TAG.zip.sha256")\n'
+    ) if want_sha else ""
+    sha_upload_line = '          "$RUNNER_TEMP/${REPO_NAME}-win64-portable-$TAG.zip.sha256"\n' if want_sha else ""
+    return (
+        '\n  portable-bundle:\n'
+        '    needs: [log-release]\n'
+        '    if: >-\n'
+        "      needs.log-release.outputs.tag != '' &&\n"
+        "      (needs.log-release.outputs.created == 'true' || needs.log-release.outputs.updated == 'true' || github.event_name == 'workflow_dispatch')\n"
+        '    runs-on: ubuntu-latest\n'
+        '    timeout-minutes: 5\n'
+        '    permissions:\n'
+        '      contents: write\n'
+        '    steps:\n'
+        '      - uses: actions/checkout@v6\n'
+        '        with:\n'
+        '          persist-credentials: false\n'
+        '      - name: Build Windows portable bundle (embedded Python)\n'
+        '        env:\n'
+        '          TAG: ${{ needs.log-release.outputs.tag }}\n'
+        '          REPO_NAME: ${{ github.event.repository.name }}\n'
+        '          PY_EMBED_VER: "3.12.9"\n'
+        '        run: |\n'
+        '          set -euo pipefail\n'
+        '          PORT_NAME="${REPO_NAME}-win64-portable-$TAG"\n'
+        '          STAGE="$RUNNER_TEMP/portable_stage"\n'
+        '          PORT_ROOT="$STAGE/$PORT_NAME"\n'
+        '          rm -rf "$STAGE"\n'
+        '          mkdir -p "$PORT_ROOT/runtime/python"\n'
+        '          git archive HEAD | tar -x -C "$PORT_ROOT"\n'
+        + _EMBEDDED_PYTHON_INSTALL_LINES
+        + '          test -f "$PORT_ROOT/runtime/python/python.exe"\n'
+        '          (cd "$STAGE" && zip -qr "$RUNNER_TEMP/${PORT_NAME}.zip" "$PORT_NAME")\n'
+        + sha_step
+        + '      - name: Upload Windows portable bundle to GitHub Release\n'
+        '        env:\n'
+        '          GH_TOKEN: ${{ github.token }}\n'
+        '          TAG: ${{ needs.log-release.outputs.tag }}\n'
+        '          REPO_NAME: ${{ github.event.repository.name }}\n'
+        '        run: >\n'
+        '          gh release upload "$TAG"\n'
+        '          "$RUNNER_TEMP/${REPO_NAME}-win64-portable-$TAG.zip"\n'
+        + sha_upload_line
+        + '          --clobber\n'
+    )
+
 
 def _build_self_hosted_log_with(
     options: dict, logs_dir: str, tag_prefix: str, draft_yaml: str, pre_yaml: str, *, include_dispatch: bool = True
 ) -> str:
     title_format = str(options.get("title_format") or "").strip()
+    draft_expr = (
+        "github.event_name != 'workflow_dispatch' || inputs.draft"
+        if draft_yaml == "true"
+        else "github.event_name == 'workflow_dispatch' && inputs.draft"
+    )
+    pre_expr = (
+        "github.event_name != 'workflow_dispatch' || inputs.prerelease"
+        if pre_yaml == "true"
+        else "github.event_name == 'workflow_dispatch' && inputs.prerelease"
+    )
     lines = [
         f"      logs_dir: {_yaml_quote(logs_dir)}",
         f"      tag_prefix: {_yaml_quote(tag_prefix)}",
-        f"      draft: ${{{{ github.event_name == 'workflow_dispatch' && inputs.draft || {draft_yaml} }}}}",
-        f"      prerelease: ${{{{ github.event_name == 'workflow_dispatch' && inputs.prerelease || {pre_yaml} }}}}",
+        f"      draft: ${{{{ {draft_expr} }}}}",
+        f"      prerelease: ${{{{ {pre_expr} }}}}",
     ]
     if title_format and title_format != "tag":
         lines.append(f"      title_format: {_yaml_quote(title_format)}")
@@ -615,6 +719,7 @@ def _gen_unified_python_release(
         "        with:\n"
         "          packages-dir: dist/\n"
         + _build_testpypi_job_yaml(want_testpypi, "[log-release, build]")
+        + _build_external_portable_bundle_job(options, checklist)
         + notify_job
     )
     checklist.append(f"Track versions in {logs_dir}/vX.Y/vX.Y.Z/detail.json + update.md (tag prefix: '{tag_prefix}').")
@@ -774,6 +879,7 @@ def _gen_log_release_workflow(
         f"      tag_prefix: {_yaml_quote(tag_prefix)}\n"
         f"{extra_flags}"
         f"{_build_log_release_secrets_block(options, checklist)}"
+        f"{_build_external_portable_bundle_job(options, checklist)}"
         f"{notify_job}"
     )
     checklist.append(f"Track versions in {logs_dir}/vX.Y/vX.Y.Z/detail.json + update.md (tag prefix: '{tag_prefix}').")

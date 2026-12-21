@@ -48,6 +48,7 @@ _MD_INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
 
 _INLINE_SVG_TAG_RE = re.compile(r"<\s*svg(?:\s+[^>]*>|[^>]*>.*?</\s*svg\s*>)", re.IGNORECASE)
 _DATA_URI_SVG_RE = re.compile(r"data:image/svg\+xml", re.IGNORECASE)
+_IDENT_TOKEN_RE = re.compile(r"[A-Za-z0-9_-]+")
 
 
 def extract_markdown_svg_keys(text: str) -> set[str]:
@@ -101,6 +102,7 @@ def _scan_file_text(
     *,
     key_patterns: dict[str, re.Pattern[str]],
     key_set: frozenset[str],
+    ident_keys: frozenset[str] | None = None,
     check_inline: bool,
 ) -> tuple[set[str], list[dict], list[dict]]:
     """Scan a single source file for used keys, missing explicit keys, and inline <svg> tags."""
@@ -108,20 +110,25 @@ def _scan_file_text(
     missing: list[dict] = []
     inline_hits: list[dict] = []
 
+    if ident_keys:
+        used.update(set(_IDENT_TOKEN_RE.findall(text)) & ident_keys)
     for key, pat in key_patterns.items():
         if pat.search(text):
             used.add(key)
 
-    for lineno, line in enumerate(text.splitlines(), 1):
-        for ref_re in _EXPLICIT_REF_PATTERNS:
-            for m in ref_re.finditer(line):
-                ref_key = m.group(1)
-                if ref_key in key_set:
-                    used.add(ref_key)
-                else:
-                    missing.append({"rel_path": rel_posix, "line": lineno, "key": ref_key})
+    for ref_re in _EXPLICIT_REF_PATTERNS:
+        for m in ref_re.finditer(text):
+            ref_key = m.group(1)
+            if ref_key in key_set:
+                used.add(ref_key)
+            else:
+                lineno = text.count("\n", 0, m.start()) + 1
+                missing.append({"rel_path": rel_posix, "line": lineno, "key": ref_key})
 
-        if check_inline and INLINE_IGNORE_MARKER not in line:
+    if check_inline and "svg" in text.lower():
+        for lineno, line in enumerate(text.splitlines(), 1):
+            if "svg" not in line.lower() or INLINE_IGNORE_MARKER in line:
+                continue
             if _INLINE_SVG_TAG_RE.search(line) and not _DATA_URI_SVG_RE.search(line):
                 snippet = line.strip()
                 if len(snippet) > 120:
@@ -149,7 +156,12 @@ def audit_svgs(
 
     keys = _load_svg_keys(svgs_path)
     key_set = frozenset(keys)
-    key_patterns = {k: re.compile(rf"(?<![A-Za-z0-9_-]){re.escape(k)}(?![A-Za-z0-9_-])") for k in keys}
+    ident_keys = frozenset(k for k in keys if _IDENT_TOKEN_RE.fullmatch(k))
+    key_patterns = {
+        k: re.compile(rf"(?<![A-Za-z0-9_-]){re.escape(k)}(?![A-Za-z0-9_-])")
+        for k in keys
+        if k not in ident_keys
+    }
     ignores = tuple(str(g).strip() for g in ignore_globs if str(g).strip())
 
     try:
@@ -191,7 +203,7 @@ def audit_svgs(
             continue
         check_inline = (ext in INLINE_SVG_EXTS) and not is_test
         f_used, f_missing, f_inline = _scan_file_text(
-            rel, text, key_patterns=key_patterns, key_set=key_set, check_inline=check_inline,
+            rel, text, key_patterns=key_patterns, key_set=key_set, ident_keys=ident_keys, check_inline=check_inline,
         )
         used_keys.update(f_used)
         for k in sorted(f_used):

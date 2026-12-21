@@ -570,6 +570,7 @@ def _save_meta_backups(root: Path, entries: dict[str, dict]) -> str:
             pass
         return ""
     tool_runtime.atomic_write_json(bp, {"version": 1, "entries": entries})
+    tool_runtime.finalize_azu_backup(root)
     return META_BACKUP_REL
 
 
@@ -1081,7 +1082,14 @@ def send_exif_preview(handler, qs: dict) -> None:
     """Send image preview HTTP response using shared tool_runtime.send_safe_image."""
     root_str = (qs.get("root") or [""])[0]
     rel_str = (qs.get("rel") or [""])[0]
-    data, ctype, is_svg = resolve_preview_bytes(root_str, rel_str)
+    try:
+        data, ctype, is_svg = resolve_preview_bytes(root_str, rel_str)
+    except FileNotFoundError as exc:
+        tool_runtime.send_json(handler, {"ok": False, "error": str(exc)}, status=404)
+        return
+    except ValueError as exc:
+        tool_runtime.send_json(handler, {"ok": False, "error": str(exc)}, status=400)
+        return
     tool_runtime.send_safe_image(handler, data, ctype, is_svg=is_svg)
 
 

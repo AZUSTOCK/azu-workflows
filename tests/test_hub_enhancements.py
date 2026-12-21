@@ -279,5 +279,472 @@ class TestThreeWaySync(unittest.TestCase):
         self.assertTrue(mods and isinstance(mods[0].get("tests"), list) and len(mods[0]["tests"]) >= 1)
         self.assertIn("status", mods[0]["tests"][0])
 
+
+    def test_hub_config_and_azu_versions_stay_in_sync(self):
+        import json
+        from scripts.version_log_studio.version_engine import VersionLogEngine
+
+        repo_root = Path(__file__).resolve().parent.parent
+        hub = json.loads((repo_root / "tools" / "hub_config.json").read_text(encoding="utf-8"))
+        ver = json.loads((repo_root / "tools" / ".azu_versions.json").read_text(encoding="utf-8-sig"))
+        ver_items = ver.get("items", [])
+        ver_ids = {str(it.get("id", "")).replace("-", "_") for it in ver_items}
+        all_ver_paths = {p.strip("/") for it in ver_items for p in (it.get("paths") or [])}
+
+        for tool in hub.get("tools", []):
+            norm_id = str(tool.get("id", "")).replace("-", "_")
+            t_paths = [p.strip("/") for p in (tool.get("paths") or [])]
+            has_id_or_primary = norm_id in ver_ids or any(
+                p in all_ver_paths for p in t_paths if p.endswith((".py", ".html"))
+            )
+            self.assertTrue(has_id_or_primary, f"Hub tool {norm_id!r} missing from tools/.azu_versions.json")
+            for tp in t_paths:
+                self.assertIn(tp, all_ver_paths, f"Hub tool {norm_id!r} path {tp!r} not tracked in tools/.azu_versions.json")
+
+        # Also verify VersionEngine runtime auto-merge rescues a missing Hub tool without drift
+        with tempfile.TemporaryDirectory() as tmp:
+            troot = Path(tmp)
+            (troot / "tools").mkdir()
+            (troot / "tools" / "hub_config.json").write_text(
+                json.dumps({"tools": [{"id": "new-tool", "name": "New Tool", "paths": ["tools/new_tool.py"]}]}),
+                encoding="utf-8",
+            )
+            (troot / "tools" / ".azu_versions.json").write_text(
+                json.dumps({"items": [{"id": "existing", "name": "Existing", "paths": ["tools/existing.py"]}]}),
+                encoding="utf-8",
+            )
+            cfg = VersionLogEngine(troot).load_config()
+            ids = [it["id"] for it in cfg["items"]]
+            self.assertIn("new_tool", ids)
+
+
+
+    def test_audit_stage1_and_stage2_regressions(self):
+        # 1. release.yml must not use the broken `&& inputs.draft || true` expression
+        rel_yml = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        self.assertIn("github.event_name != 'workflow_dispatch' || inputs.draft", rel_yml)
+        self.assertNotIn("&& inputs.draft || true", rel_yml)
+
+        # 2. wiki_sync skips fenced code blocks when rewriting relative images
+        from scripts import wiki_sync
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            docs = root / "docs"
+            docs.mkdir()
+            (docs / "guide.md").write_text(
+                "# Guide\n\n![real](img/a.png)\n\n```markdown\n![example](img/b.png)\n```\n",
+                encoding="utf-8",
+            )
+            (docs / "_Sidebar.md").write_text("manual sidebar\n", encoding="utf-8")
+            res = wiki_sync.build_wiki_pages(root, docs_dir="docs", sync_readme=False, generate_sidebar=True, repo_slug="o/r", branch="main")
+            self.assertTrue(res["ok"])
+            page = res["pages"]["guide.md"]
+            self.assertIn("![real](https://raw.githubusercontent.com/o/r/main/docs/img/a.png)", page)
+            self.assertIn("![example](img/b.png)", page)
+            self.assertNotIn("[[_Sidebar]]", res["pages"]["_Sidebar.md"])
+
+        # 3. update_major_tag uses extraheader instead of plaintext token in URL
+        umt_src = (ROOT / "scripts" / "update_major_tag.py").read_text(encoding="utf-8")
+        self.assertIn("extraheader=AUTHORIZATION: basic", umt_src)
+        self.assertIn("GIT_TERMINAL_PROMPT", umt_src)
+        self.assertNotIn("x-access-token:{token}@github.com", umt_src)
+
+        # 4. exif_inspector.send_exif_preview returns 404 JSON instead of raising
+        from tools import exif_inspector
+        sent = {}
+        orig_send_json = exif_inspector.tool_runtime.send_json
+        try:
+            exif_inspector.tool_runtime.send_json = lambda h, payload, status=200, **kw: sent.update({"payload": payload, "status": status})
+            exif_inspector.send_exif_preview(object(), {"root": [str(ROOT)], "rel": ["nonexistent_xyz.png"]})
+            self.assertEqual(sent.get("status"), 404)
+            self.assertFalse(sent.get("payload", {}).get("ok", True))
+        finally:
+            exif_inspector.tool_runtime.send_json = orig_send_json
+
+        # 5. git_workbench_ext._run_git delegates to git_workbench._run_git
+        ext_src = (ROOT / "tools" / "git_workbench_ext.py").read_text(encoding="utf-8")
+        self.assertIn("return _gw._run_git(", ext_src)
+        self.assertNotIn("subprocess.run", ext_src)
+
+
+    def test_audit_runtime_bugfixes_run_tool_server_backup_file_and_wiki_delegate(self):
+        import tempfile
+        from tools import backup_store, init_workflow, tool_runtime
+
+        # 1. tool_runtime.run_tool_server exists and is callable
+        self.assertTrue(callable(getattr(tool_runtime, "run_tool_server", None)))
+        self.assertTrue(callable(getattr(tool_runtime, "json_str", None)))
+
+        # 2. backup_store.backup_file creates a timestamped copy under .azu-backups
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            img = root / "sample.png"
+            img.write_bytes(b"PNGDATA")
+            backed = backup_store.backup_file(img, root)
+            self.assertIsNotNone(backed)
+            self.assertTrue(backed.is_file())
+            self.assertEqual(backed.read_bytes(), b"PNGDATA")
+            self.assertEqual(backed.parent, root / ".azu-backups")
+
+        # 3. _wiz_wiki_delegate falls back to ROOT_DIR without NameError
+        captured = []
+        init_workflow._wiz_wiki_delegate(
+            lambda payload, *_a, **_kw: captured.append(payload),
+            lambda: "",
+            {"docs_dir": "docs"},
+            "preview",
+        )
+        self.assertEqual(len(captured), 1)
+        self.assertIsInstance(captured[0], dict)
+
+
+    def test_git_archive_preview_and_published_release_source_archives(self):
+        import json as _json
+        import subprocess as _sp
+        import tempfile
+        from unittest import mock
+        from tools import git_workbench, release_bundle
+
+        # 1. Real git archive preview respects .gitattributes export-ignore & writes test-release.zip
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            _sp.run(["git", "init", "-b", "main"], cwd=str(repo), check=True, capture_output=True)
+            _sp.run(["git", "config", "user.email", "test@example.com"], cwd=str(repo), check=True, capture_output=True)
+            _sp.run(["git", "config", "user.name", "Tester"], cwd=str(repo), check=True, capture_output=True)
+            (repo / "app.py").write_text("print('ok')\n", encoding="utf-8")
+            (repo / "secret_notes.txt").write_text("ignore me\n", encoding="utf-8")
+            (repo / ".gitattributes").write_text("secret_notes.txt export-ignore\n.gitattributes export-ignore\n", encoding="utf-8")
+            _sp.run(["git", "add", "."], cwd=str(repo), check=True, capture_output=True)
+            _sp.run(["git", "commit", "-m", "init"], cwd=str(repo), check=True, capture_output=True)
+
+            res_zip = release_bundle.preview_git_archive(repo, ref="HEAD", fmt="zip", write_output=True, out_dir="dist")
+            self.assertTrue(res_zip["ok"], res_zip)
+            self.assertEqual(res_zip["command"], "git archive --format=zip --output=test-release.zip HEAD")
+            inc_paths = [f["path"] for f in res_zip["files_sample"]]
+            self.assertIn("app.py", inc_paths)
+            self.assertNotIn("secret_notes.txt", inc_paths)
+            self.assertIn("secret_notes.txt", res_zip["excluded_sample"])
+            self.assertEqual(res_zip["output_rel_path"], "dist/test-release.zip")
+            self.assertTrue((repo / "dist" / "test-release.zip").is_file())
+
+            res_tar = release_bundle.preview_git_archive(repo, ref="HEAD", fmt="tar.gz", write_output=True, out_dir="dist")
+            self.assertTrue(res_tar["ok"], res_tar)
+            self.assertIn("app.py", [f["path"] for f in res_tar["files_sample"]])
+            self.assertTrue((repo / "dist" / "test-release.tar.gz").is_file())
+
+            # 1b. handle_release_bundle_get resolves relative dist/*.zip & *.tar.gz against target_dir and rejects traversal
+            import io as _io
+            class _FakeHandler:
+                def __init__(self):
+                    self.status = None
+                    self.headers = {}
+                    self.wfile = _io.BytesIO()
+                def send_response(self, code):
+                    self.status = code
+                def send_header(self, k, v):
+                    self.headers[k] = v
+                def end_headers(self):
+                    pass
+
+            for rel_name, exp_ct in (("dist/test-release.zip", "application/zip"), ("dist/test-release.tar.gz", "application/gzip")):
+                h = _FakeHandler()
+                handled = release_bundle.handle_release_bundle_get(
+                    h, "/api/release-bundle/download",
+                    {"target_dir": [str(repo)], "file": [rel_name]},
+                    default_root=Path.cwd(),
+                )
+                self.assertTrue(handled)
+                self.assertEqual(h.status, 200)
+                self.assertEqual(h.headers.get("Content-Type"), exp_ct)
+                self.assertGreater(len(h.wfile.getvalue()), 0)
+
+            outside = repo.parent / "outside_test_escape.zip"
+            outside.write_bytes(b"PK")
+            try:
+                h_esc = _FakeHandler()
+                release_bundle.handle_release_bundle_get(
+                    h_esc, "/api/release-bundle/download",
+                    {"target_dir": [str(repo)], "file": [f"../{outside.name}"]},
+                    default_root=Path.cwd(),
+                )
+                self.assertIn(h_esc.status, (403, 404))
+            finally:
+                outside.unlink(missing_ok=True)
+
+            # 2. Published release includes auto-generated GitHub Source code (zip / tar.gz); Draft does not
+            pub_json = _json.dumps({
+                "tagName": "U1.8.1",
+                "name": "Release U1.8.1",
+                "body": "notes",
+                "isDraft": False,
+                "isPrerelease": False,
+                "url": "https://github.com/AZUSTOCK/demo/releases/tag/U1.8.1",
+                "assets": [],
+            })
+            with mock.patch.object(git_workbench, "_run_gh", return_value=(0, pub_json, "")):
+                det = git_workbench.gh_item_detail(repo, "release", "U1.8.1")
+            self.assertTrue(det["ok"])
+            arcs = det["data"].get("source_archives") or []
+            self.assertEqual([a["name"] for a in arcs], ["Source code (zip)", "Source code (tar.gz)"])
+            self.assertEqual(arcs[0]["url"], "https://github.com/AZUSTOCK/demo/archive/refs/tags/U1.8.1.zip")
+
+            draft_json = _json.dumps({
+                "tagName": "U1.8.2",
+                "name": "Draft",
+                "body": "",
+                "isDraft": True,
+                "isPrerelease": False,
+                "url": "https://github.com/AZUSTOCK/demo/releases/tag/U1.8.2",
+                "assets": [],
+            })
+            with mock.patch.object(git_workbench, "_run_gh", return_value=(0, draft_json, "")):
+                det_d = git_workbench.gh_item_detail(repo, "release", "U1.8.2")
+            self.assertTrue(det_d["ok"])
+            self.assertFalse(det_d["data"].get("source_archives"))
+
+            # 3. gh_delete_draft_release deletes draft releases and refuses published releases
+            with mock.patch.object(git_workbench, "_run_gh", side_effect=[
+                (0, _json.dumps({"isDraft": True}), ""),
+                (0, "Deleted release U1.8.2", ""),
+            ]) as m_gh:
+                res_del = git_workbench.gh_delete_draft_release(repo, "U1.8.2")
+            self.assertTrue(res_del["ok"], res_del)
+            self.assertEqual(m_gh.call_args_list[1][0][1], ["release", "delete", "U1.8.2", "--yes"])
+
+            with mock.patch.object(git_workbench, "_run_gh", return_value=(0, _json.dumps({"isDraft": False}), "")):
+                res_pub_del = git_workbench.gh_delete_draft_release(repo, "U1.8.1")
+            self.assertFalse(res_pub_del["ok"])
+            self.assertIn("published", res_pub_del["error"].lower())
+
+            res_bad_tag = git_workbench.gh_delete_draft_release(repo, "bad tag!")
+            self.assertFalse(res_bad_tag["ok"])
+
+            # 4. workflow_generator update_draft defaults to true (omits false) and round-trips false
+            from tools import init_workflow, workflow_generator
+            yml_default = workflow_generator.generate_workflows({"workflows": ["log_release"], "logs_dir": "logs", "tag_prefix": "U", "draft": True})["files"][".github/workflows/release-from-logs.yml"]
+            self.assertNotIn("update_draft: false", yml_default)
+            yml_no_upd = workflow_generator.generate_workflows({"workflows": ["log_release"], "logs_dir": "logs", "tag_prefix": "U", "draft": True, "update_draft": False})["files"][".github/workflows/release-from-logs.yml"]
+            self.assertIn("update_draft: false", yml_no_upd)
+            parsed_opts = {}
+            init_workflow._parse_log_release_yml(yml_no_upd, "release-from-logs.yml", False, [], parsed_opts)
+            self.assertFalse(parsed_opts["update_draft"])
+            parsed_def = {}
+            init_workflow._parse_log_release_yml(yml_default, "release-from-logs.yml", False, [], parsed_def)
+            self.assertTrue(parsed_def["update_draft"])
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCommitTrackingHelpers(unittest.TestCase):
+    def test_build_commit_target_local_and_missing(self):
+        from unittest import mock
+        import git_workbench as gw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with mock.patch.object(gw, "_resolve_local_commit", return_value={
+                "sha": "1507b1105280f0d863b9fb23fce408992a080241",
+                "short": "1507b11",
+                "subject": "log",
+                "date": "2026-12-21",
+                "local_exists": True,
+            }):
+                tc = gw._build_commit_target(
+                    root,
+                    "1507b11",
+                    ref="1507b11",
+                    is_branch=False,
+                    repo_base="https://github.com/AZUSTOCK/demo",
+                )
+            self.assertTrue(tc["local_exists"])
+            self.assertEqual(tc["short"], "1507b11")
+            self.assertEqual(tc["url"], "https://github.com/AZUSTOCK/demo/commit/1507b1105280f0d863b9fb23fce408992a080241")
+
+            with mock.patch.object(gw, "_resolve_local_commit", return_value=None):
+                missing = gw._build_commit_target(
+                    root,
+                    "deadbeef1234",
+                    ref="deadbeef1234",
+                    is_branch=False,
+                    repo_base="https://github.com/AZUSTOCK/demo",
+                )
+            self.assertFalse(missing["local_exists"])
+            self.assertEqual(missing["short"], "deadbee")
+            self.assertEqual(missing["url"], "https://github.com/AZUSTOCK/demo/commit/deadbeef1234")
+
+    def test_resolve_release_target_commit_draft_uses_api(self):
+        from unittest import mock
+        import git_workbench as gw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with mock.patch.object(gw, "_fetch_gh_release_target_commitish", return_value="1507b1105280f0d863b9fb23fce408992a080241") as m_api, \
+                 mock.patch.object(gw, "_resolve_local_commit", return_value={
+                     "sha": "1507b1105280f0d863b9fb23fce408992a080241",
+                     "short": "1507b11",
+                     "subject": "log",
+                     "date": "2026-12-21",
+                     "local_exists": True,
+                 }):
+                tc = gw._resolve_release_target_commit(root, "U1.8.1", is_draft=True, repo_base="https://github.com/AZUSTOCK/demo")
+            m_api.assert_called_once()
+            self.assertIsNotNone(tc)
+            self.assertTrue(tc["local_exists"])
+            self.assertFalse(tc["is_branch"])
+            self.assertEqual(tc["short"], "1507b11")
+
+    def test_enrich_gh_overview_releases_resolves_published_and_draft_sha(self):
+        from unittest import mock
+        import git_workbench as gw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            releases = [
+                {"tagName": "U1.8.0", "name": "U1.8.0", "isDraft": False},
+                {"tagName": "U1.8.1", "name": "U1.8.1", "isDraft": True},
+            ]
+            api_releases = [
+                {"tag_name": "U1.8.0", "target_commitish": "main", "html_url": "https://github.com/AZUSTOCK/demo/releases/tag/U1.8.0"},
+                {"tag_name": "U1.8.1", "target_commitish": "1507b1105280f0d863b9fb23fce408992a080241", "html_url": "https://github.com/AZUSTOCK/demo/releases/tag/untagged-abc"},
+            ]
+            def fake_resolve(_root, ref):
+                if ref == "refs/tags/U1.8.0":
+                    return {"sha": "aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111", "short": "aaaa111", "subject": "rel", "date": "2026-12-20", "local_exists": True}
+                if ref == "1507b1105280f0d863b9fb23fce408992a080241":
+                    return {"sha": "1507b1105280f0d863b9fb23fce408992a080241", "short": "1507b11", "subject": "log", "date": "2026-12-21", "local_exists": True}
+                return None
+            with mock.patch.object(gw, "_resolve_local_commit", side_effect=fake_resolve):
+                gw._enrich_gh_overview_releases(root, releases, api_releases, "https://github.com/AZUSTOCK/demo")
+            self.assertEqual(releases[0]["target_sha"], "aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111")
+            self.assertEqual(releases[1]["target_sha"], "1507b1105280f0d863b9fb23fce408992a080241")
+            self.assertEqual(releases[1]["target_commitish"], "1507b1105280f0d863b9fb23fce408992a080241")
+            self.assertEqual(releases[1]["url"], "https://github.com/AZUSTOCK/demo/releases/tag/untagged-abc")
+
+    def test_detect_log_release_draft_sync(self):
+        import git_workbench as gw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            wf_dir = root / ".github" / "workflows"
+            wf_dir.mkdir(parents=True)
+            # No caller workflows -> False
+            self.assertFalse(gw._detect_log_release_draft_sync(root))
+            # Reusable definition file itself must not trigger True
+            (wf_dir / "reusable-log-release.yml").write_text("name: Reusable\non:\n  workflow_call:\n", encoding="utf-8")
+            self.assertFalse(gw._detect_log_release_draft_sync(root))
+            # Caller workflow with update_draft: false -> False
+            rel_wf = wf_dir / "release.yml"
+            rel_wf.write_text(
+                "jobs:\n  log-release:\n    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@v1\n    with:\n      update_draft: false\n",
+                encoding="utf-8",
+            )
+            self.assertFalse(gw._detect_log_release_draft_sync(root))
+            # Caller workflow omitting update_draft (default true) -> True
+            rel_wf.write_text(
+                "jobs:\n  log-release:\n    uses: ./.github/workflows/reusable-log-release.yml\n    with:\n      logs_dir: logs\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(gw._detect_log_release_draft_sync(root))
+
+    def test_gh_edit_release_notes_stdin_and_validation(self):
+        from unittest import mock
+        import git_workbench as gw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with mock.patch.object(gw, "_resolve_git_root", return_value=(root, None)):
+                bad = gw.gh_edit_release_notes(root, "--bad-tag", "hello")
+                self.assertFalse(bad["ok"])
+                with mock.patch.object(gw, "_run_gh", return_value=(0, "https://github.com/AZUSTOCK/demo/releases/tag/U1.8.1", "")) as m_gh:
+                    ok = gw.gh_edit_release_notes(root, "U1.8.1", "# Title\n\n- item `code`\n")
+            self.assertTrue(ok["ok"])
+            self.assertEqual(ok["tag"], "U1.8.1")
+            m_gh.assert_called_once_with(
+                root,
+                ["release", "edit", "U1.8.1", "--notes-file", "-"],
+                timeout=30,
+                stdin_text="# Title\n\n- item `code`\n",
+            )
+
+    def test_enrich_gh_overview_releases_uses_single_show_ref_batch(self):
+        from unittest import mock
+        import git_workbench as gw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            show_ref_out = (
+                "1111111111111111111111111111111111111111 refs/heads/main\n"
+                "2222222222222222222222222222222222222222 refs/tags/U1.8.0\n"
+                "3333333333333333333333333333333333333333 refs/tags/U1.8.0^{}\n"
+            )
+            releases = [
+                {"tagName": "U1.8.0", "isDraft": False},
+                {"tagName": "U1.8.1", "isDraft": True},
+                {"tagName": "U1.8.2", "isDraft": True},
+            ]
+            api_releases = [
+                {"tag_name": "U1.8.0", "target_commitish": "main"},
+                {"tag_name": "U1.8.1", "target_commitish": "main"},
+                {"tag_name": "U1.8.2", "target_commitish": "4444444444444444444444444444444444444444"},
+            ]
+            with mock.patch.object(gw, "_run_git", return_value=(0, show_ref_out, "")) as m_git, \
+                 mock.patch.object(gw, "_resolve_local_commit") as m_slow:
+                gw._enrich_gh_overview_releases(root, releases, api_releases, "https://github.com/AZUSTOCK/demo")
+            m_git.assert_called_once_with(root, ["show-ref", "--dereference"])
+            m_slow.assert_not_called()
+            self.assertEqual(releases[0]["target_sha"], "3333333333333333333333333333333333333333")
+            self.assertEqual(releases[1]["target_sha"], "1111111111111111111111111111111111111111")
+            self.assertEqual(releases[2]["target_sha"], "4444444444444444444444444444444444444444")
+
+    def test_hub_tasks_follow_target_repo_and_isolate_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root_a = Path(tmp) / "repo_a"
+            (root_a / "tools" / "tests").mkdir(parents=True)
+            (root_a / "tools" / "tests" / "run_tests.py").write_text("print('ok')\n", encoding="utf-8")
+            (root_a / "logs" / "U1.0").mkdir(parents=True)
+
+            tasks_a = hub_server.list_hub_tasks_for_repo(root_a)
+            by_id_a = {t["id"]: t for t in tasks_a}
+            self.assertIn("unittest", by_id_a)
+            self.assertEqual(by_id_a["unittest"]["cmd"], ["-m", "tools.tests.run_tests"])
+            self.assertIn("log_check", by_id_a)
+            self.assertIn("U", by_id_a["log_check"]["cmd"])
+            self.assertIn("clean_pycache", by_id_a)
+
+            root_b = Path(tmp) / "repo_b"
+            (root_b / ".azuworkflows").mkdir(parents=True)
+            (root_b / ".azuworkflows" / "hub_config.json").write_text(
+                json.dumps({"tasks": [{"id": "custom_ping", "name": "Ping", "cmd": ["-c", "print('pong')"]}]}),
+                encoding="utf-8",
+            )
+            tasks_b = hub_server.list_hub_tasks_for_repo(root_b)
+            by_id_b = {t["id"]: t for t in tasks_b}
+            self.assertIn("custom_ping", by_id_b)
+            self.assertNotIn("unittest", by_id_b)
+            self.assertIn("clean_pycache", by_id_b)
+
+            # Verify per-repo state isolation in _HUB_TASKS_STATE
+            k_a = hub_server._task_state_key(root_a, "clean_pycache")
+            k_b = hub_server._task_state_key(root_b, "clean_pycache")
+            self.assertNotEqual(k_a, k_b)
+            with hub_server._HUB_LOCK:
+                hub_server._HUB_TASKS_STATE[k_a] = {"status": "ok", "output": "from_a", "elapsed": 1.2, "returncode": 0}
+                hub_server._HUB_TASKS_STATE[k_b] = {"status": "failed", "output": "from_b", "elapsed": 0.4, "returncode": 1}
+            try:
+                snap_a = hub_server.hub_task_snapshot(by_id_a["clean_pycache"], root_dir=root_a)
+                snap_b = hub_server.hub_task_snapshot(by_id_b["clean_pycache"], root_dir=root_b)
+                self.assertEqual(snap_a["status"], "ok")
+                self.assertEqual(snap_a["output"], "from_a")
+                self.assertEqual(snap_b["status"], "failed")
+                self.assertEqual(snap_b["output"], "from_b")
+                cleared_a = hub_server.clear_hub_task("clean_pycache", root_dir=root_a)
+                self.assertEqual(cleared_a["status"], "idle")
+                self.assertEqual(hub_server.hub_task_snapshot(by_id_b["clean_pycache"], root_dir=root_b)["status"], "failed")
+            finally:
+                with hub_server._HUB_LOCK:
+                    hub_server._HUB_TASKS_STATE.pop(k_a, None)
+                    hub_server._HUB_TASKS_STATE.pop(k_b, None)
+
+        # Frontend wiring contracts
+        proj_js = (ROOT / "tools" / "hub_assets" / "hub_projects.js").read_text(encoding="utf-8")
+        core_js = (ROOT / "tools" / "hub_assets" / "hub_core.js").read_text(encoding="utf-8")
+        tasks_js = (ROOT / "tools" / "hub_assets" / "hub_tasks.js").read_text(encoding="utf-8")
+        self.assertIn("refreshHubTasksForActiveRepo", proj_js)
+        self.assertIn("getHubActiveTargetDir", core_js)
+        self.assertIn("target_dir", core_js)
+        self.assertIn("target_dir", tasks_js)

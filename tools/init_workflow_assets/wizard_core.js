@@ -45,6 +45,7 @@ const I18N = {
     lbl_pypi_test: "test_command（選填）",
     lbl_ver_chk: "version_check_command（選填）",
     lbl_log_draft: "建立為草稿 (draft)",
+    lbl_log_update_draft: "若已有草稿，更新草稿內容與資產 (update_draft)",
     lbl_log_pre: "標記為預覽版 (prerelease)",
     lbl_skip_gh: "加入手動 skip_github 除錯開關",
     lbl_pages_dispatch: "repository_dispatch 事件（選填，逗號分隔）",
@@ -162,6 +163,7 @@ const I18N = {
     lbl_gen_sha256: "產生並上傳 SHA256SUMS.txt",
     lbl_log_manual_only: "純手動觸發（不監聽 push，改於 workflow_dispatch 執行時自選 draft／prerelease）",
       lbl_allow_tag_override: "手動觸發支援指定 Tag 重建／補傳資產 (tag_override)",
+      lbl_build_portable_bundle: "建置 Windows 免安裝可攜包（含嵌入式 Python，附加至 GitHub Release）",
     lbl_asset_files: "額外上傳資產 Glob (asset_files，逗號或換行分隔)",
     lbl_dispatch_repo: "發版後通知目標倉庫 (dispatch_repo，可多筆、留空停用)",
     lbl_dispatch_secret: "跨庫通知 Secret 名稱 (dispatch_token)",
@@ -279,6 +281,7 @@ const I18N = {
     lbl_pypi_test: "test_command (optional)",
     lbl_ver_chk: "version_check_command (optional)",
     lbl_log_draft: "Create as draft",
+    lbl_log_update_draft: "Update existing draft & assets (update_draft)",
     lbl_log_pre: "Mark as prerelease",
     lbl_skip_gh: "Add manual skip_github debug input",
     lbl_pages_dispatch: "repository_dispatch events (optional, comma-separated)",
@@ -396,6 +399,7 @@ const I18N = {
     lbl_gen_sha256: "Generate and upload SHA256SUMS.txt",
     lbl_log_manual_only: "Manual dispatch only (disable push trigger; choose draft/prerelease at runtime)",
       lbl_allow_tag_override: "Allow manual tag override to rebuild/re-upload assets (tag_override)",
+      lbl_build_portable_bundle: "Build Windows portable bundle (embedded Python, attached to GitHub Release)",
     lbl_asset_files: "Extra asset file globs (asset_files, comma or newline separated)",
     lbl_dispatch_repo: "Notify target repo(s) on release (dispatch_repo, comma-separated, blank to disable)",
     lbl_dispatch_secret: "Cross-repo dispatch secret name (dispatch_token)",
@@ -513,6 +517,7 @@ const I18N = {
     lbl_pypi_test: "test_command（任意）",
     lbl_ver_chk: "version_check_command（任意）",
     lbl_log_draft: "ドラフトとして作成 (draft)",
+    lbl_log_update_draft: "既存ドラフトの内容とアセットを更新 (update_draft)",
     lbl_log_pre: "プレリリース指定 (prerelease)",
     lbl_skip_gh: "手動 skip_github デバッグ入力を追加",
     lbl_pages_dispatch: "repository_dispatch イベント（任意・カンマ区切り）",
@@ -630,6 +635,7 @@ const I18N = {
     lbl_gen_sha256: "SHA256SUMS.txt を生成してアップロード",
     lbl_log_manual_only: "手動実行のみ（push トリガー無効、実行時に draft／prerelease を選択）",
       lbl_allow_tag_override: "手動実行時にタグ指定でアセット再ビルド／再アップロード (tag_override)",
+      lbl_build_portable_bundle: "Windows ポータブル版バンドルをビルド（組込 Python 付、GitHub Release に添付）",
     lbl_asset_files: "追加アセット Glob (asset_files、カンマまたは改行区切り)",
     lbl_dispatch_repo: "リリース後に通知する対象リポジトリ (dispatch_repo、複数指定可・空欄で無効)",
     lbl_dispatch_secret: "クロスリポジトリ通知 Secret 名 (dispatch_token)",
@@ -855,6 +861,7 @@ const _WIZ_FIELDS = [
   ["p_pypi_test_cmd", "test_command", "val", "python -m unittest discover -s tests -v"],
   ["p_ver_chk_cmd", "version_check_command", "val", ""],
   ["p_log_draft", "draft", "chk", true],
+  ["p_log_update_draft", "update_draft", "chk", true],
   ["p_log_pre", "prerelease", "chk", false],
   ["p_skip_gh", "include_skip_github_input", "chk", false],
   ["p_pages_dispatch_types", "pages_dispatch_types", "val", ""],
@@ -922,6 +929,7 @@ const _WIZ_FIELDS = [
   ["p_gen_release_notes", "generate_release_notes", "chk", false],
   ["p_gen_sha256", "generate_sha256", "chk", false],
   ["p_allow_tag_override", "allow_tag_override", "chk", false],
+  ["p_build_portable_bundle", "build_portable_bundle", "chk", false],
   ["p_asset_files", "asset_files", "trim", ""],
   ["p_dispatch_repo", "dispatch_repo", "trim", ""],
   ["p_dispatch_token_secret", "dispatch_token_secret", "trim", "MAIN_PAGE_DISPATCH_TOKEN"],
@@ -999,7 +1007,11 @@ function applyOptionsToDom(o, { includeScaffold = false } = {}) {
     if (!el) continue;
     const v = srcObj[key];
     if (kind === "chk") {
-      el.checked = defVal === true ? (v !== false) : Boolean(v);
+      if (key === "build_portable_bundle" && v === undefined && srcObj.self_hosted) {
+        el.checked = true;
+      } else {
+        el.checked = defVal === true ? (v !== false) : Boolean(v);
+      }
     } else if (useNullish) {
       el.value = v ?? defVal;
     } else {
@@ -1051,6 +1063,7 @@ function syncDependentControls() {
   const shaOn = Boolean($("p_gen_sha256") && $("p_gen_sha256").checked);
   const hasAssets = Boolean(
     ($("p_manage_bundle") && $("p_manage_bundle").checked) ||
+    ($("p_build_portable_bundle") && $("p_build_portable_bundle").checked) ||
     ($("p_asset_files") && $("p_asset_files").value.trim()) ||
     (targetInfo && targetInfo.self_hosted)
   );
@@ -1146,6 +1159,7 @@ function updateReleaseBundlePill() {
   else if (giCount) badges.push(["info", `.gitignore ${giCount}`]);
   if (bundleManaged) badges.push(["ok", ".release_bundle.json"]);
   else if (_detectedBundleSource) badges.push(["info", "內建打包腳本"]);
+  if ($("p_build_portable_bundle") && $("p_build_portable_bundle").checked) badges.push(["ok", "win64-portable"]);
   const st = getDispatchLinkState();
   if ($("dispatchExtraFields")) $("dispatchExtraFields").classList.toggle("hidden", !st.repo);
   const sumPill = $("dispatchSummaryPill");
@@ -1218,6 +1232,7 @@ function updateGroupVisibility() {
   syncDependentControls();
   updateReleaseBundlePill();
   syncDispatchRepoDatalist();
+  if (typeof syncOptPanelGlow === "function") syncOptPanelGlow();
 }
 
 function updateWriteButtonState() {
@@ -1412,7 +1427,6 @@ function applyDetectedReleaseConfig(parsed, opts) {
   if (typeof syncGiPresetChips === "function") syncGiPresetChips();
   if (typeof scheduleRuleTreeRefresh === "function") scheduleRuleTreeRefresh();
   updateGroupVisibility();
-  if (typeof syncOptPanelGlow === "function") syncOptPanelGlow();
 }
 
 if ($("toggleBundleRefBtn")) {
@@ -1543,7 +1557,7 @@ const _eiGroup = _bindRulePresetGroup({
   detectedKey: "detected_export_ignore",
   normalizeLine: (s) => s.replace(/\s+export-ignore\s*$/, "").trim(),
   emptyMsg: () => "目標專案尚無 export-ignore 規則",
-  loadedMsg: (n) => (window.azuFmt ? window.azuFmt("已載入 {0} 條 export-ignore 規則", n) : `已載入 ${n} 條 export-ignore 規則`),
+  loadedMsg: (n) => `已載入 ${n} 條 export-ignore 規則`,
 });
 const _getEiLines = _eiGroup.getLines;
 const syncEiPresetChips = _eiGroup.syncChips;

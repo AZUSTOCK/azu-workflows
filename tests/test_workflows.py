@@ -596,8 +596,9 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         self.assertIn('tag_prefix: "V"', yml)
         self.assertIn('title_format: "summary"', yml)
         self.assertIn("custom_flag: true", yml)
-        self.assertIn("inputs.draft || true", yml)
-        self.assertIn("inputs.prerelease || true", yml)
+        self.assertIn("github.event_name != 'workflow_dispatch' || inputs.draft", yml)
+        self.assertIn("github.event_name != 'workflow_dispatch' || inputs.prerelease", yml)
+        self.assertNotIn("&& inputs.draft || true", yml)
         self.assertNotIn("\n  verify:\n", yml)
 
         # Auto-detection, roundtrip parse, and obsolete duplicate cleanup
@@ -954,7 +955,8 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         self.assertIsNotNone(m)
         self.assertTrue(m.group(1).endswith("Python312" + chr(92) + "python.exe"))
 
-        ts_html = (ROOT / "tools" / "tool_scaffolder.html").read_text(encoding="utf-8")
+        from tools import tool_runtime
+        ts_html = tool_runtime.read_html_bundle(ROOT / "tools" / "tool_scaffolder.html")
         self.assertNotIn("/api/browse-dir", ts_html)
         self.assertIn("/api/browse-folder", ts_html)
 
@@ -1137,7 +1139,8 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         self.assertIn("@media (max-width: 860px)", studio_html)
 
         for rel in ("exif_inspector.html", "text_inspector.html", "webp_converter.html", "repo_guard.html"):
-            h = (ROOT / "tools" / rel).read_text(encoding="utf-8")
+            from tools import tool_runtime
+            h = tool_runtime.read_html_bundle(ROOT / "tools" / rel)
             self.assertIn('id="repoSelect"', h, f"{rel} missing repoSelect")
             self.assertIn("data-sort-key=", h, f"{rel} missing sortable headers")
             self.assertIn("azuBindTableSort", h, f"{rel} missing azuBindTableSort")
@@ -1222,7 +1225,8 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
 
         # 4. All 4 scanners reuse azuBindBrowseFolder; empty chkAll reset & WebP ratio null handling
         for rel in ("exif_inspector.html", "text_inspector.html", "webp_converter.html", "repo_guard.html"):
-            self.assertIn("azuBindBrowseFolder", (ROOT / "tools" / rel).read_text(encoding="utf-8"), rel)
+            from tools import tool_runtime
+            self.assertIn("azuBindBrowseFolder", tool_runtime.read_html_bundle(ROOT / "tools" / rel), rel)
         self.assertNotIn(") : -1;", (ROOT / "tools/webp_converter.html").read_text(encoding="utf-8"))
         self.assertEqual(
             (ROOT / "tools/text_inspector.html").read_text(encoding="utf-8").count("getElementById('chkAll').checked = false;"),
@@ -1292,7 +1296,22 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
                 subprocess.run(["git", "commit", "-q", "-m", "bump"], cwd=gr, check=True, capture_output=True)
                 res2 = tool_runtime.resolve_repo_versions(gr, targets)
                 self.assertEqual(res2["targets"]["tool:repo-guard"]["status"], "dev")
+                self.assertEqual(res2["targets"]["tool:repo-guard"]["version"], "U0.0.1-dev")
                 self.assertEqual(res2["targets"]["tool:text-inspector"]["status"], "released")
+                self.assertEqual(res2["targets"]["tool:text-inspector"]["version"], "U0.0.1")
+
+                # Add upcoming U0.0.2 log: modified target takes upcoming version (pending_release), untouched stays U0.0.1
+                (gr / "logs" / "U0.0" / "U0.0.2").mkdir(parents=True)
+                (gr / "logs" / "U0.0" / "U0.0.2" / "detail.json").write_text(
+                    json.dumps({"version": "0.0.2", "date": "2026-12-21", "status": "UPDATE"}), encoding="utf-8"
+                )
+                (gr / "logs" / "U0.0" / "U0.0.2" / "update.md").write_text("# U0.0.2\n", encoding="utf-8")
+                res3 = tool_runtime.resolve_repo_versions(gr, targets)
+                self.assertEqual(res3["base_version"], "U0.0.2")
+                self.assertEqual(res3["targets"]["tool:repo-guard"]["status"], "pending_release")
+                self.assertEqual(res3["targets"]["tool:repo-guard"]["version"], "U0.0.2")
+                self.assertEqual(res3["targets"]["tool:text-inspector"]["status"], "released")
+                self.assertEqual(res3["targets"]["tool:text-inspector"]["version"], "U0.0.1")
 
         # 2. repo_guard per-rule literal pre-filter matches all 7 secret classes + skips oversized without read_bytes
         with tempfile.TemporaryDirectory() as td:
@@ -1337,7 +1356,8 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         self.assertIn("_lastHlVal", su)
         self.assertIn("_syncCardSelectedClasses", _read_html_bundle((ROOT / "tools" / "hub.html")))
         for rel in ("exif_inspector.html", "text_inspector.html", "webp_converter.html", "repo_guard.html"):
-            self.assertIn("azuDebounce", (ROOT / "tools" / rel).read_text(encoding="utf-8"), rel)
+            from tools import tool_runtime
+            self.assertIn("azuDebounce", tool_runtime.read_html_bundle(ROOT / "tools" / rel), rel)
 
 
     def test_phase1_release_bundle_gitattributes_sha256_and_tag_override(self):
@@ -2706,8 +2726,9 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         self.assertIn('azu-diff-sign is-add', out["splitHtml"])
 
     def test_shared_ui_persist_modal_size_and_gh_dialog_no_ref_error(self):
+        import tool_runtime
         tools_dir = Path(__file__).resolve().parents[1] / "tools"
-        sui = (tools_dir / "shared_ui.js").read_text(encoding="utf-8")
+        sui = tool_runtime.read_shared_ui_bundle(tools_dir)
         modals = (tools_dir / "shared_ui_modals.js").read_text(encoding="utf-8")
         self.assertIn("function azuPersistModalSize(", sui)
         self.assertIn("global.azuPersistModalSize = azuPersistModalSize;", sui)
@@ -2838,7 +2859,8 @@ const win = {
   cancelAnimationFrame: () => {},
   setTimeout,
 };
-vm.runInNewContext(fs.readFileSync(process.argv[1], "utf8"), { window: win, document: doc, setTimeout, clearTimeout, Math, Number, Array, Set, Date });
+const _ctx = { window: win, document: doc, setTimeout, clearTimeout, Math, Number, Array, Set, Date };
+for (const p of process.argv.slice(1)) vm.runInNewContext(fs.readFileSync(p, "utf8"), _ctx);
 let moved = null;
 win.azuBindDragReorder(list, ".row", (from, to) => { moved = [from, to]; });
 list._ls.pointerdown[0]({ button: 0, isPrimary: true, clientX: 10, clientY: 10, target: r0 });
@@ -2851,7 +2873,12 @@ assert.deepStrictEqual(moved, [0, 1]);
 assert.strictEqual(bodyCls.has("azu-dragging-sort"), false);
 '''
         proc = subprocess.run(
-            ["node", "-e", js, str(ROOT / "tools" / "shared_ui.js")],
+            [
+                "node", "-e", js,
+                str(ROOT / "tools" / "shared_ui.js"),
+                str(ROOT / "tools" / "shared_ui_widgets.js"),
+                str(ROOT / "tools" / "shared_ui_layout.js"),
+            ],
             capture_output=True, text=True, encoding="utf-8", check=True,
         )
         self.assertEqual(proc.returncode, 0)

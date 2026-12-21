@@ -46,8 +46,8 @@ jobs:
     with:
       logs_dir: "logs"
       tag_prefix: "U"
-      draft: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || true }}
-      prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || false }}
+      draft: ${{ github.event_name != 'workflow_dispatch' || inputs.draft }}
+      prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease }}
 
   release-assets:
     needs: [log-release]
@@ -80,16 +80,26 @@ jobs:
           set -euo pipefail
           STAGE="$RUNNER_TEMP/portable_stage"
           rm -rf "$STAGE"
-          mkdir -p "$STAGE/runtime/python"
+          mkdir -p "$STAGE"
           unzip -q "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip" -d "$STAGE"
+          PORT_ROOT="$STAGE/azu-workflows-hub-win64-portable-$TAG"
+          if [ -d "$STAGE/azu-workflows-local-tools-$TAG" ]; then
+            mv "$STAGE/azu-workflows-local-tools-$TAG" "$PORT_ROOT"
+          else
+            mkdir -p "$PORT_ROOT"
+            find "$STAGE" -mindepth 1 -maxdepth 1 ! -name "azu-workflows-hub-win64-portable-$TAG" -exec mv {} "$PORT_ROOT"/ \;
+          fi
+          mkdir -p "$PORT_ROOT/runtime/python"
           curl -fsSL "https://www.python.org/ftp/python/${PY_EMBED_VER}/python-${PY_EMBED_VER}-embed-amd64.zip" -o "$RUNNER_TEMP/python-embed.zip"
-          unzip -q "$RUNNER_TEMP/python-embed.zip" -d "$STAGE/runtime/python"
-          PTH_FILE=$(find "$STAGE/runtime/python" -maxdepth 1 -name 'python*._pth' | head -n 1)
+          unzip -q "$RUNNER_TEMP/python-embed.zip" -d "$PORT_ROOT/runtime/python"
+          PTH_FILE=$(find "$PORT_ROOT/runtime/python" -maxdepth 1 -name 'python*._pth' | head -n 1)
           if [ -n "$PTH_FILE" ]; then
             sed -i 's/^#import site/import site/' "$PTH_FILE"
             printf '\n../..\n' >> "$PTH_FILE"
           fi
-          (cd "$STAGE" && zip -qr "$RUNNER_TEMP/azu-workflows-hub-win64-portable-$TAG.zip" .)
+          test -f "$PORT_ROOT/azu_hub.bat"
+          test -f "$PORT_ROOT/runtime/python/python.exe"
+          (cd "$STAGE" && zip -qr "$RUNNER_TEMP/azu-workflows-hub-win64-portable-$TAG.zip" "azu-workflows-hub-win64-portable-$TAG")
       - name: Generate SHA256SUMS.txt
         env:
           TAG: ${{ needs.log-release.outputs.tag }}

@@ -162,7 +162,8 @@ class TestRepoGuard(unittest.TestCase):
 
     def test_repo_guard_html_exists_zero_emoji_zero_inline_svg(self):
         import re as _re
-        html = (TOOLS_DIR / "repo_guard.html").read_text(encoding="utf-8")
+        from tools import tool_runtime
+        html = tool_runtime.read_html_bundle(TOOLS_DIR / "repo_guard.html")
         emoji_re = _re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
         self.assertEqual(emoji_re.findall(html), [])
         self.assertNotIn("<svg", html.lower())
@@ -297,7 +298,8 @@ class TestRepoGuard(unittest.TestCase):
             self.assertEqual(final_text.count(repo_guard.GITIGNORE_SECTION_HEADER), 1)
             self.assertIn(".azu-backups/", final_text)
 
-        html = (TOOLS_DIR / "repo_guard.html").read_text(encoding="utf-8")
+        from tools import tool_runtime
+        html = tool_runtime.read_html_bundle(TOOLS_DIR / "repo_guard.html")
         self.assertIn('id="writeGitignoreBtn"', html)
         self.assertIn('id="copyGitRmBtn"', html)
         self.assertIn("AzuSaveGuard", html)
@@ -328,7 +330,8 @@ class TestRepoGuard(unittest.TestCase):
             self.assertTrue(saved["ok"])
             self.assertEqual(saved["config"]["max_file_mb"], 0.0)
 
-        html = (TOOLS_DIR / "repo_guard.html").read_text(encoding="utf-8")
+        from tools import tool_runtime
+        html = tool_runtime.read_html_bundle(TOOLS_DIR / "repo_guard.html")
         self.assertIn("function getMaxFileMb()", html)
         self.assertIn('placeholder="0（留空停用）"', html)
         self.assertIn('class="azu-table-wrap is-empty"', html)
@@ -374,7 +377,8 @@ class TestRepoGuard(unittest.TestCase):
             })
             self.assertFalse(bad_rev["ok"])
 
-        html = (TOOLS_DIR / "repo_guard.html").read_text(encoding="utf-8")
+        from tools import tool_runtime
+        html = tool_runtime.read_html_bundle(TOOLS_DIR / "repo_guard.html")
         self.assertIn('id="rgPreviewModal"', html)
         self.assertIn('data-reveal=', html)
         self.assertIn('data-ignore=', html)

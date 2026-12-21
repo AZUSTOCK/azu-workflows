@@ -194,6 +194,25 @@ $("refreshAllBtn").addEventListener("click", async () => {
   toast(t("toast_refreshed"));
 });
 
+if ($("fetchAllTagsBtn")) {
+  $("fetchAllTagsBtn").addEventListener("click", () => window.azuWithBtnBusy($("fetchAllTagsBtn"), "拉取中…", async () => {
+    const moreWrap = $("trackedMoreWrap");
+    if (moreWrap) moreWrap.classList.remove("open");
+    if (window.azuLoading) window.azuLoading(true, "正在拉取遠端 Tag");
+    try {
+      const data = await _wizFetch("/api/hub/git-fetch-all", {}, { checkOk: false });
+      if (!data.ok) { toast(data.error || "拉取遠端 Tag 失敗", true); return; }
+      if (window.azuLoadingUpdate) window.azuLoadingUpdate("正在更新已追蹤專案狀態");
+      await fetchRegistry();
+      toast(`已完成遠端 Tag 同步（成功 ${data.fetched || 0}、失敗 ${data.failed || 0}）`, Boolean(data.failed));
+    } catch (err) {
+      toast(err.message || "拉取遠端 Tag 失敗", true);
+    } finally {
+      if (window.azuLoading) window.azuLoading(false);
+    }
+  }));
+}
+
 $("exportBundleBtn").addEventListener("click", async () => {
   try {
     const data = await _wizFetch("/api/export-bundle", undefined, { checkOk: false });
@@ -439,12 +458,27 @@ if (window.AzuSaveGuard) {
   });
 }
 
+  const _FLOW_BOUND_OPT_PANELS = new Set([
+    "grp-discord", "grp-pypi", "grp-scaffold", "grp-log", "grp-pages",
+    "grp-python-ci", "grp-node-ci", "grp-link-check", "grp-wiki-sync", "grp-dependabot",
+  ]);
   function syncOptPanelGlow() {
     document.querySelectorAll('details.opt-panel').forEach((det) => {
+      if (det.classList.contains('hidden')) {
+        det.classList.remove('has-filled');
+        return;
+      }
+      if (det.id && _FLOW_BOUND_OPT_PANELS.has(det.id)) {
+        det.classList.add('has-filled');
+        return;
+      }
       const fields = det.querySelectorAll('input, textarea, select');
-      const changed = Array.from(fields).some((el) => {
+      const active = Array.from(fields).some((el) => {
         if (el.disabled) return false;
-        if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
+        const hiddenParent = el.closest('.hidden');
+        if (hiddenParent && hiddenParent !== det) return false;
+        if (el.closest('#bundleConfigFields') && !($('p_manage_bundle') && $('p_manage_bundle').checked)) return false;
+        if (el.type === 'checkbox' || el.type === 'radio') return el.checked;
         if (el.tagName === 'SELECT') {
           const defOpt = Array.from(el.options).find((o) => o.defaultSelected) || el.options[0];
           return Boolean(defOpt) && el.value !== defOpt.value;
@@ -453,9 +487,10 @@ if (window.AzuSaveGuard) {
         const def = String(el.defaultValue || '').trim();
         return def ? cur !== def : cur.length > 0;
       });
-      det.classList.toggle('has-filled', changed);
+      det.classList.toggle('has-filled', active);
     });
   }
+  window.syncOptPanelGlow = syncOptPanelGlow;
   document.addEventListener('input', (e) => {
     if (e.target && e.target.closest && e.target.closest('details.opt-panel')) syncOptPanelGlow();
   });

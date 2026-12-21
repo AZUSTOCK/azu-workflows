@@ -25,7 +25,7 @@ def _resolve_repo(target_dir: str | Path) -> tuple[Path | None, str]:
     return tool_runtime.resolve_git_repo(target_dir)
 
 
-def _safe_rel_path(root: Path, rel_path: str) -> tuple[Path | None, str]:
+def _safe_rel_full(root: Path, rel_path: str) -> tuple[Path | None, str]:
     from tools import git_workbench as _gw
     _, full, err = _gw._safe_rel_path(root, rel_path)
     return full, err
@@ -97,7 +97,7 @@ def git_conflict_blocks_get(target_dir: str | Path, rel_path: str) -> dict[str, 
     root, err = _resolve_repo(target_dir)
     if root is None:
         return {"ok": False, "error": err}
-    fp, perr = _safe_rel_path(root, rel_path)
+    fp, perr = _safe_rel_full(root, rel_path)
     if fp is None or not fp.is_file():
         return {"ok": False, "error": perr or f"File not found: {rel_path}"}
     raw = fp.read_text(encoding="utf-8", errors="replace")
@@ -120,7 +120,7 @@ def git_conflict_blocks_apply(
     root, err = _resolve_repo(target_dir)
     if root is None:
         return {"ok": False, "error": err}
-    fp, perr = _safe_rel_path(root, rel_path)
+    fp, perr = _safe_rel_full(root, rel_path)
     if fp is None or not fp.is_file():
         return {"ok": False, "error": perr or f"File not found: {rel_path}"}
     raw = fp.read_text(encoding="utf-8", errors="replace")

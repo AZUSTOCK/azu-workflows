@@ -432,7 +432,9 @@ def _build_project_hub_status(proj: Path) -> dict:
         "has_shared_lib": (TOOLS_DIR / "shared_lib.py").is_file(),
         "tools": visible_tools,
         "tool_layout": tool_layout,
-        "tasks": [hub_server.hub_task_snapshot(t) for t in hub_server.merge_builtin_hub_tasks(cfg.get("tasks"))],
+        "tasks": [hub_server.hub_task_snapshot(t, root_dir=proj) for t in hub_server.merge_builtin_hub_tasks(cfg.get("tasks"))],
+        "tasks_target_dir": str(proj),
+        "tasks_target_name": proj.name,
         "guides": cfg.get("guides") or [],
         "repo_url": hub_server.resolve_github_repo_url(proj, cfg),
         "wf_repo_url": hub_server.resolve_github_repo_url(WF_ROOT),
@@ -590,14 +592,6 @@ def _dispatch_project_hub_get(handler, proj: Path, req_path: str, qs: dict) -> N
         import init_workflow as _iw
         if _iw._serve_default_root(handler, req_path, default_root=proj):
             return
-    if req_path == "/api/seo/asset":
-        from tools import seo_inspector as _si
-        _si.send_seo_asset(handler, qs, default_root=proj)
-        return
-    if req_path == "/api/exif/preview":
-        import exif_inspector as _ei
-        _ei.send_exif_preview(handler, qs)
-        return
     if req_path == "/api/wizard-context":
         handler._send_json({"ok": True, "locked_target_dir": str(proj), "repo_name": proj.name, "full_name": _detect_repo_full_name(proj)})
         return
@@ -613,15 +607,6 @@ def _dispatch_project_hub_get(handler, proj: Path, req_path: str, qs: dict) -> N
             "tracked_repos": [{"repo_name": proj.name, "full_name": full_name, "target_dir": str(proj), "locked": True}],
         })
         return
-    if req_path == "/api/backups":
-        import embed_studio as _es
-        handler._send_json({"backups": _es.list_backups()})
-        return
-    if req_path == "/api/hub/gh-user":
-        if str((qs.get("force") or [""])[0]).strip().lower() in ("1", "true", "yes"):
-            hub_server.invalidate_gh_auth_user_cache()
-        handler._send_json(hub_server.get_gh_auth_user_cached())
-        return
     if req_path == "/api/hub/status":
         handler._send_json(_build_project_hub_status(proj))
         return
@@ -636,11 +621,16 @@ def _dispatch_project_hub_get(handler, proj: Path, req_path: str, qs: dict) -> N
         return
     if req_path == "/api/hub/guide":
         rel = (qs.get("file") or [""])[0].strip().lstrip("/")
-        target = (proj / rel).resolve()
-        if not rel or proj not in target.parents or not target.is_file():
+        proj_res = proj.resolve()
+        target = (proj_res / rel).resolve()
+        if not rel or proj_res not in target.parents or not target.is_file():
             handler._send_json({"ok": False, "error": "Guide not found"}, HTTPStatus.NOT_FOUND)
             return
-        handler._send_json({"ok": True, "file": rel, "content": target.read_text(encoding="utf-8", errors="replace")})
+        req_lang = (qs.get("lang") or [""])[0]
+        eff_target = tool_runtime.resolve_localized_guide(target, req_lang) or target
+        if proj_res not in eff_target.resolve().parents or not eff_target.is_file():
+            eff_target = target
+        handler._send_json({"ok": True, "file": rel, "content": eff_target.read_text(encoding="utf-8", errors="replace")})
         return
     _guide_gp = tool_runtime.resolve_tool_guide_path(
         WF_ROOT, handler.headers.get("Referer") or "", (qs.get("tool") or [""])[0], default_path=TOOLS_DIR / "GUIDE.md"

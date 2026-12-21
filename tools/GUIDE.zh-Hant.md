@@ -8,7 +8,7 @@
 
 - **Windows（推薦入口／支援免安裝可攜包）**：雙擊 `azu_hub.bat` 即可在單一視窗內切換全部工具（若使用 Release 提供的 `azu-workflows-hub-win64-portable-<TAG>.zip` 免安裝可攜包，`azu_hub.bat` 會自動偵測內嵌 Python 環境，免另外安裝 Python）；右上角「選單 ▾ → Language」可即時切換英文／繁體中文／日文（指南視窗也會自動跟著切換）。
 - **macOS / Linux**：執行 `./azu_hub.sh`（首次使用若無執行權限，先執行 `chmod +x *.sh`）；獨立啟動腳本為 `./init_workflow.sh`、`./embed_studio.sh`、`./azu_version_log.sh`。
-- **Windows 獨立啟動器**：`init_workflow.bat`、`embed_studio.bat`、`azu_version_log.bat` 可直接開啟對應工具。
+- **Windows 獨立啟動器**：`init_workflow.bat`、`embed_studio.bat`、`azu_version_log.bat` 可直接開啟對應工具（同樣支援免安裝可攜包內嵌 Python 自動偵測）。
 - **單一專案 Hub**：執行 `python -m tools.project_hub --root <專案目錄>` 可鎖定單一儲存庫（依專案自動掛載發版日誌／Discord Studio，並內建 Git 工作台、EXIF、文字編碼、儲存庫安全、圖片裁切、WebP 轉檔與共用函式庫等通用工具，靜態網站亦會自動掛載 Site Live Preview）。
 - **自動停止**：關閉瀏覽器分頁或在終端機按 `Ctrl+C` 約 2 秒後會自動結束背景伺服器；切換分頁或按 `F5` 重整不會中斷服務。
 - **檢查版本更新與一鍵自我更新**：啟動後會以低干擾方式於背景靜默檢查是否有新版（亦可隨時從「選單 ▾ → 檢查版本更新」或版本膠囊手動觸發）；Git 複製版支援於更新彈窗一鍵執行 **線上自我更新**（`git fetch --tags && git pull --ff-only`，具未提交變更保護與重啟提醒）。
@@ -17,7 +17,7 @@
 ## 2. AzuWorkflows 操作說明
 
 - **頂部工具列與 GitHub 多帳號快捷選單**：開啟工具後會出現在頂部標籤列，點擊可在多個工具間**即時切換且背景不重載**（右鍵可重載／開新分頁／關閉分頁）。右側 `@帳號 ▾` 選單支援即時切換已登入的 `gh CLI` 帳號（在帳號列按右鍵可快速切換、綁定 Git HTTPS 或登出，並跨工具同步），並內建 **＋ 登入其他 GitHub 帳號…**（瀏覽器 OAuth 登入精靈支援 `gh >= 2.40` 版本檢查與 `已登入(N)` 帳號清單浮層）與 **綁定 Git HTTPS 憑證**（執行 `gh auth setup-git` 讓 `git push` 自動跟隨目前作用中帳號）。
-- **三大主頁籤**：首頁分為 **網頁互動工具**（支援依分類膠囊與關鍵字搜尋框即時篩選，搜尋時自動展開命中分類並隱藏空分類）、**建置與驗證指令**（執行測試／稽核並於內嵌面板查看輸出）與 **開發與協議指南**（瀏覽專案技術文件）。
+- **三大主頁籤**：首頁分為 **網頁互動工具**（支援依分類膠囊與關鍵字搜尋框即時篩選，搜尋時自動展開命中分類並隱藏空分類）、**建置與驗證指令**（任務卡片與內嵌主控台會同步跟隨右上角全域專案切換器，各自隔離執行狀態；切換至外部專案時優先載入該庫 `hub_config.json` 自訂任務，未定義則自動偵測 `tests/run_tests.py` 或 `tools/tests/run_tests.py`、`log_release.py`、`svg_auditor.py`、`link_checker.py` 與 `clean_pycache`，並於分頁頂部與主控台標題顯示目前執行目標專案）與 **開發與協議指南**（瀏覽專案技術文件）。
 - **快速跳轉（`Ctrl+K` / `/`）**：隨時開啟全域搜尋面板，輸入關鍵字即可快速啟動工具、執行指令或開啟指南。
 - **視覺化單元測試面板與滿版工作台展開**：於「建置與驗證指令」分頁可即時串流執行單元測試，查看百分比進度條、各模組通過／略過／失敗分段長條、點擊 KPI 篩選與 Master-Detail 錯誤詳情／單項重跑；測試面板、指令輸出主控台與 GitHub Actions CI 面板皆支援「展開」進入視窗鎖定的 **滿版工作台檢視**（固定標頭＋左右／上下獨立捲軸，按 `Esc` 退出）。
 - **右上角「選單 ▾」**：整合目前工具操作、**專案與備份**（在檔案總管／VS Code 開啟專案、**跨專案關鍵字／TODO 搜尋**、**`.env` 環境檔對照編輯器**、**背景工具與 Port 監控**、本機備份管理與清理 30 天前舊備份）、深／淺色主題與調色盤、自訂工具順序與顯示、**AzuWorkflows 設定（確認提示與偏好匯出入）**、開啟本 **工具中心使用指南**、手動檢查版本更新與介面語系切換。
@@ -39,7 +39,7 @@
 
 ### Workflow 安裝精靈（`init_workflow.bat` / `init_workflow.sh`）
 - 支援勾選 **GitHub Wiki 自動同步**（`reusable-wiki-sync.yml`／`scripts/wiki_sync.py`），並內建 3 步驟 **GitHub Wiki 啟用與同步檢查** 進度彈窗（一鍵 `gh repo edit --enable-wiki`、`.wiki.git` 初始化檢查與本機乾跑預覽）。
-- 選擇本機專案資料夾後會自動偵測既有 `.github/workflows/*.yml`。
+- 選擇本機專案資料夾後會自動偵測既有 `.github/workflows/*.yml`；已啟用流程的參數面板圓點會自動亮燈，並可在「Release 資產與 .gitattributes 打包控管」中獨立勾選 **建置 Windows 免安裝可攜包**（`build_portable_bundle`，支援自託管與外部專案自動打包 `<repo>-win64-portable-<TAG>.zip`）。
 - 可一鍵設定 `reusable-log-release`、`reusable-discord-release`、`reusable-pages-deploy`、`reusable-pypi-publish` 與 `reusable-python-ci`（支援 `text_inspector`、`repo_guard`、`forbid_ori` 與自訂 `forbid_patterns` 檢查閘門）。
 - 支援單一 repo 獨立設定 Discord 連結欄位、`owner_repo`、`default_branch`、`title_format`、`require_ci`，以及 **作者來源覆寫**（`author_mode`：跟隨共用預設／`actor` 推送者／`owner` 組織擁有者／`custom` 自訂／`release` 原作者）。
 - 右側提供可收合、可拖曳調整寬度的 YAML 與即時 Discord Embed 預覽，寫入前附差異比對、自動備份與還原，並支援 **三方基準同步（3-Way Baseline Sync）**（`template_hashes` 狀態偵測、`# azu:custom-start` … `# azu:custom-end` 客製區塊保護、`# azu-workflows: ignore` 退出同步、單檔 **釘選／取消釘選** 與 **以目前檔案作為基準**）。
@@ -117,7 +117,7 @@
 - 透過 Windows 內建 `csc.exe` 編譯輕量原生 `.exe` 啟動器、註冊白名單 `azu://` 協議供 PWA 喚起本機工具、建立桌面／開始功能表捷徑與執行 `Unblock-File`。
 
 ### 發版壓縮包工作台（`/release-bundle`）
-- 視覺化編輯 `.release_bundle.json`、切換完整版／精簡版變體預設、分析資料夾體積佔比、產出 ZIP 與合併版 `SHA256SUMS.txt`，並可透過 `gh` CLI 建立 GitHub Draft Release。
+- 視覺化編輯 `.release_bundle.json`、切換完整版／精簡版變體預設、分析資料夾體積佔比、透過真實 **`git archive`（`zip`／`tar.gz`）實測分頁**驗證 `.gitattributes` `export-ignore` 實際打包內容（並可輸出 `test-release.zip`／`test-release.tar.gz` 測試檔）、產出 ZIP 與合併版 `SHA256SUMS.txt`，以及透過 `gh` CLI 建立 GitHub Draft Release。
 
 > **Hub 進階操作**：Hub 內建 GitHub Actions 失敗紀錄一鍵「重跑失敗」（`gh` CLI），以及備份管理中心「清理 30 天前舊備份」。
 

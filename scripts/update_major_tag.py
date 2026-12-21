@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import os
 import re
 import subprocess
@@ -39,16 +40,25 @@ def update_major_tag(
     if not repo or not token:
         raise ValueError("GITHUB_REPOSITORY and GH_TOKEN are required to push floating major tag.")
 
-    remote_url = f"https://x-access-token:{token}@github.com/{repo}.git"
+    remote_url = f"https://github.com/{repo}.git"
+    basic_auth = base64.b64encode(f"x-access-token:{token}".encode("utf-8")).decode("ascii")
+    auth_header = f"http.https://github.com/.extraheader=AUTHORIZATION: basic {basic_auth}"
+    env = dict(os.environ)
+    env["GIT_TERMINAL_PROMPT"] = "0"
 
-    def _git(*args: str) -> None:
-        subprocess.run(["git", *args], cwd=str(cwd), check=True)
+    def _git(*args: str, auth: bool = False) -> None:
+        cmd = ["git", *(["-c", auth_header] if auth else []), *args]
+        try:
+            subprocess.run(cmd, cwd=str(cwd), env=env, check=True)
+        except subprocess.CalledProcessError as exc:
+            safe_args = " ".join(args)
+            raise RuntimeError(f"git {safe_args} failed with exit code {exc.returncode}") from None
 
     _git("config", "user.name", "github-actions[bot]")
     _git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
-    _git("fetch", "--tags", remote_url)
+    _git("fetch", "--tags", remote_url, auth=True)
     _git("tag", "-fa", major, "-m", f"Floating major tag {major} -> {tag}", tag)
-    _git("push", remote_url, f"refs/tags/{major}", "--force")
+    _git("push", remote_url, f"refs/tags/{major}", "--force", auth=True)
     print(f"Updated floating major tag {major} -> {tag}")
     return major
 

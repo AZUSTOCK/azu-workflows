@@ -4,7 +4,7 @@
 
 ## 1. 架構概覽（守住 Reusable 層零中文）
 
-* **共用程式碼（`_azu_base/`）維持純英文**：`tools/shared_ui.js`、`tools/diff_ui.js`、`tools/tool_runtime.py` 與 `tools/i18n_studio.py` 不含硬編碼中文；`tool_runtime.inject_shared_ui()` 會自動偵測並注入 `tools/i18n_packs.json`。
+* **共用程式碼（`_azu_base/`）維持純英文**：`tools/shared_ui.js`、`tools/shared_ui_widgets.js`、`tools/shared_ui_layout.js`、`tools/shared_ui_modals.js`、`tools/diff_ui.js`、`tools/tool_runtime.py` 與 `tools/i18n_studio.py` 不含硬編碼中文；`tool_runtime.inject_shared_ui()` 會自動偵測並注入 `tools/i18n_packs.json`。
 * **首次預設英文（`en`）**：所有本機工具首次開啟預設以英文顯示；使用者可在 Hub 頂部 `Menu ▾ → Language`（或獨立開啟工具時的右下角 語系切換鈕）即時切換 `English (EN)`、`繁體中文 (zh-Hant)` 與 `日本語 (ja)`，並透過 `localStorage` 與 `postMessage` 跨 `iframe` 同步，不重載頁面。
 
 ## 2. `tools/i18n_packs.json` 欄位說明

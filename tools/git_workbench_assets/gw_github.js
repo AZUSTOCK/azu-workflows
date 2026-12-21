@@ -29,7 +29,7 @@ async function loadGithubOverview(opts) {
       state.ghStatus = { installed: false, auth: false };
       state.ghData = null;
       resetGhActionsUi();
-      toast('尚未安裝 GitHub CLI（gh），請點上方高亮的「安裝與登入引導」完成安裝與登入。', true);
+      if (!silent) toast('尚未安裝 GitHub CLI（gh），請點上方高亮的「安裝與登入引導」完成安裝與登入。', true);
       const tip = '<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">請先安裝 GitHub CLI（gh）並執行 gh auth login（可點上方「安裝與登入引導」一鍵操作）。</div>';
       $('ghPrList').innerHTML = tip;
       $('ghRunList').innerHTML = tip;
@@ -48,7 +48,7 @@ async function loadGithubOverview(opts) {
       state.ghStatus = { installed: true, auth: false };
       state.ghData = null;
       resetGhActionsUi();
-      toast('尚未登入 GitHub CLI，請點上方高亮的「安裝與登入引導」開啟瀏覽器授權登入。', true);
+      if (!silent) toast('尚未登入 GitHub CLI，請點上方高亮的「安裝與登入引導」開啟瀏覽器授權登入。', true);
       const tip = '<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">尚未授權登入，可點上方「安裝與登入引導」直接開啟網頁登入視窗。</div>';
       $('ghPrList').innerHTML = tip;
       $('ghRunList').innerHTML = tip;
@@ -59,6 +59,7 @@ async function loadGithubOverview(opts) {
     $('ghSetupGuideBtn').classList.remove('gw-btn-guide-alert');
     state.ghStatus = { installed: true, auth: true, user: r.active_user || '' };
     state.ghData = r;
+    if (typeof window.gwRefreshCommitBadges === 'function') window.gwRefreshCommitBadges();
     const _avHtml = (typeof window.azuRenderGhAvatar === 'function' && r.active_user) ? window.azuRenderGhAvatar(r.active_user, 18) : '';
     $('ghAuthBadge').innerHTML = _avHtml + '<span>' + esc(['已登入', r.active_user || 'GitHub'].join(' · ')) + '</span>';
     $('ghAuthBadge').style.display = 'inline-flex';
@@ -185,24 +186,51 @@ async function loadGithubOverview(opts) {
       <div class="gw-row clickable" data-gh-detail-kind="release" data-gh-detail-ref="${esc(rel.tagName)}" data-gh-detail-title="Release ${esc(rel.tagName)}" data-gh-detail-url="${esc(rel.url || '')}">
         <div style="min-width:0;flex:1;"><strong class="mono" style="font-size:12px;">${esc(rel.tagName)}</strong> ${rel.isDraft ? '<span class="azu-pill warn" style="font-size:10px;">Draft</span>' : ''} <span style="font-size:12px;color:var(--muted);">${esc(rel.name || '')}</span></div>
         <div class="azu-row" style="gap:6px;flex-shrink:0;">
-          ${rel.isDraft ? `<button type="button" class="azu-btn small primary" data-gh-rel-publish="${esc(rel.tagName)}">正式發佈</button>` : ''}
-          <span class="mono" style="font-size:11px;color:var(--muted);">${esc((rel.publishedAt || '').slice(0, 10))}</span>
+          ${rel.isDraft ? `<button type="button" class="azu-btn small primary" data-gh-rel-publish="${esc(rel.tagName)}">正式發佈</button><button type="button" class="azu-btn small danger" data-gh-rel-del-draft="${esc(rel.tagName)}" title="刪除草稿 Release">刪除草稿</button>` : ''}
+          <span class="mono" style="font-size:11px;color:var(--muted);">${esc(((rel.publishedAt && !String(rel.publishedAt).startsWith('0001-') ? rel.publishedAt : rel.createdAt) || '').slice(0, 10))}</span>
         </div>
       </div>
     `).join('') : '<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">尚無 Release 紀錄。</div>';
+    window.gwPublishDraftRelease = async (tag, btn, onPublished) => {
+      const ok = await confirmDialog(['確定要將草稿 Release', tag, '轉為正式發佈？公開發佈後將觸發 GitHub Release 通知且無法退回草稿。'].join(' '), { title: '確認正式發佈 Release', confirmText: '正式發佈', cancelText: '取消', danger: true });
+      if (!ok) return false;
+      let published = false;
+      await withBtnBusy(btn, '', async () => {
+        try {
+          await api('/api/git-wb/gh-release-publish', { target_dir: $('targetDir').value.trim(), tag });
+          toast(['已正式發佈 Release', tag].join(' '));
+          published = true;
+          await loadGithubOverview();
+          if (typeof onPublished === 'function') onPublished();
+        } catch (err) { toast(err.message || '正式發佈 Release 失敗', true); }
+      });
+      return published;
+    };
     $('ghRelList').querySelectorAll('[data-gh-rel-publish]').forEach(btn => {
       btn.onclick = async (e) => {
         e.stopPropagation();
-        const tag = btn.dataset.ghRelPublish;
-        const ok = await confirmDialog(['確定要將草稿 Release', tag, '轉為正式發佈？公開發佈後將觸發 GitHub Release 通知且無法退回草稿。'].join(' '), { title: '確認正式發佈 Release', confirmText: '正式發佈', cancelText: '取消', danger: true });
-        if (!ok) return;
-        await withBtnBusy(btn, '', async () => {
-          try {
-            await api('/api/git-wb/gh-release-publish', { target_dir: $('targetDir').value.trim(), tag });
-            toast(['已正式發佈 Release', tag].join(' '));
-            await loadGithubOverview();
-          } catch (err) { toast(err.message || '正式發佈 Release 失敗', true); }
-        });
+        await window.gwPublishDraftRelease(btn.dataset.ghRelPublish, btn);
+      };
+    });
+    window.gwDeleteDraftRelease = async (tag, btn, onDeleted) => {
+      const ok = await confirmDialog(['確定要永久刪除草稿 Release', tag, '？此操作無法復原（不會刪除本地 Git Tag）。'].join(' '), { title: '確認刪除草稿 Release', confirmText: '刪除草稿', cancelText: '取消', danger: true });
+      if (!ok) return false;
+      let deleted = false;
+      await withBtnBusy(btn, '', async () => {
+        try {
+          await api('/api/git-wb/gh-release-delete-draft', { target_dir: $('targetDir').value.trim(), tag });
+          toast(['已刪除草稿 Release', tag].join(' '));
+          deleted = true;
+          if (typeof onDeleted === 'function') onDeleted();
+          await loadGithubOverview();
+        } catch (err) { toast(err.message || '刪除草稿 Release 失敗', true); }
+      });
+      return deleted;
+    };
+    $('ghRelList').querySelectorAll('[data-gh-rel-del-draft]').forEach(btn => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        await window.gwDeleteDraftRelease(btn.dataset.ghRelDelDraft, btn);
       };
     });
 

@@ -101,9 +101,9 @@ python tools/init_workflow.py
 | **Workflow ＆ 依存関係監査** | ハブ / CLI | `.github/workflows` の Actions（再利用ワークフロー含む）と Python/Node 依存関係を監査し、メジャー更新をワンクリック適用。 |
 | **外部リンクチェッカー** | ハブ / CLI | Markdown・JSON・HTML 内の外部リンクをライブ HTTP ステータス検査付きでスキャンし、個別再試行とレポート出力に対応。 |
 | **Windows ランチャー＆PWA ブリッジ** | ハブ / CLI | Windows `csc.exe` で軽量ネイティブ `.exe` ランチャーをビルドし、PWA 起動用 `azu://` プロトコル登録とスクリプトブロック解除を実行。 |
-| **Release Bundle スタジオ** | ハブ / CLI | `.release_bundle.json` の収録内容とサイズをプレビューし、Full/Slim 切替、ZIP＋統合 `SHA256SUMS.txt` 生成、GitHub Draft Release 作成（`gh` CLI）を実行。 |
+| **Release Bundle スタジオ** | ハブ / CLI | `.release_bundle.json` の収録内容・サイズ確認、`.gitattributes` `export-ignore` 準拠の `git archive`（`zip`/`tar.gz`）実測プレビュー、Full/Slim 切替、ZIP＋統合 `SHA256SUMS.txt` 生成、GitHub Draft Release 作成（`gh` CLI）を実行。 |
 
-> ハブには **シナリオガイド＆ツール早見表**（`Ctrl+K` コマンドパレット、サイズ記憶・自動クランプ付きのリサイズ可能なパネル／モーダル、設定のエクスポート／インポート）、**ビジュアル単体テストランナー**（リアルタイム進捗ストリーミング、Master-Detail 分割、KPI フィルタ、個別再実行）、**フルワークベンチ展開**（テストランナー・CLI コンソール・GitHub Actions CI パネル共通、`Esc` で終了）、失敗した GitHub Actions 実行のワンクリック **失敗を再実行（Rerun Failed）**（`gh` CLI）、およびバックアップ管理の **ローカルバックアップ復元** と **30 日超のバックアップ削除（Prune Backups >30d）** も搭載されています。
+> ハブには **シナリオガイド＆ツール早見表**（`Ctrl+K` コマンドパレット、サイズ記憶・自動クランプ付きのリサイズ可能なパネル／モーダル、設定のエクスポート／インポート）、右上のプロジェクト切替に連動する **ビルド＆検証タスク** と **ビジュアル単体テストランナー**（リポジトリ別の状態分離、リアルタイム進捗ストリーミング、Master-Detail 分割、KPI フィルタ、個別再実行）、**フルワークベンチ展開**（テストランナー・CLI コンソール・GitHub Actions CI パネル共通、`Esc` で終了）、失敗した GitHub Actions 実行のワンクリック **失敗を再実行（Rerun Failed）**（`gh` CLI）、およびバックアップ管理の **ローカルバックアップ復元** と **30 日超のバックアップ削除（Prune Backups >30d）** も搭載されています。
 
 ショートカットや詳細な使い方は [Local Tools Guide (EN)](tools/GUIDE.md) | [本機工具指南 (繁體中文)](tools/GUIDE.zh-Hant.md) をご覧ください。
 

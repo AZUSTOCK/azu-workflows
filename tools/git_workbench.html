@@ -216,8 +216,11 @@
 
     <div id="panel-branches" class="gw-panel">
       <div class="azu-card">
-        <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <strong style="font-size:13.5px;">本地分支管理</strong>
+        <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+          <div class="azu-row" style="gap:8px;align-items:center;flex-wrap:wrap;">
+            <strong style="font-size:13.5px;">本地分支管理</strong>
+            <button type="button" id="gwBranchReturnGraphBtn" class="azu-btn small" style="display:none;" title="返回分支樹原定位 Commit">← 返回分支樹</button>
+          </div>
           <button type="button" id="cleanMergedBtn" class="azu-btn small danger"><span data-svg="trash"></span><span>清理已合併分支</span></button>
         </div>
         <div class="azu-row" style="gap:6px;margin-bottom:10px;">
@@ -262,7 +265,10 @@
         <div class="azu-splitter" data-split-key="gw-commits" data-split-min="240" data-split-other-min="300" title="拖曳調整欄寬（雙擊重設）"></div>
         <div class="azu-card" style="display:flex;flex-direction:column;">
           <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;flex-wrap:wrap;">
-            <strong style="font-size:13.5px;">Commit Diff 預覽</strong>
+            <div class="azu-row" style="gap:8px;align-items:center;flex-wrap:wrap;">
+              <strong style="font-size:13.5px;">Commit Diff 預覽</strong>
+              <button type="button" id="gwJumpBackBtn" class="azu-btn small" style="display:none;" title="返回跳轉前的分頁或視窗"></button>
+            </div>
             <div class="azu-row" style="gap:5px;flex-wrap:wrap;">
               <button type="button" id="gwCommitIgnoreWsBtn" class="azu-btn small" title="切換 Commit Diff 是否略過空白與縮排差異（-w）">略過空白</button>
               <button type="button" id="gwCopyCommitShaBtn" class="azu-btn small" title="複製此 Commit 的完整 SHA" disabled><span data-svg="copy"></span><span>複製 SHA</span></button>
@@ -309,7 +315,10 @@
         <div class="azu-splitter" data-split-key="gw_tags_left" data-split-var="--gw-tags-left" data-split-min="280" data-split-other-min="320" data-tooltip="拖曳調整左右寬度（雙擊重設）"></div>
         <div class="azu-card" style="min-height:0;display:flex;flex-direction:column;margin-bottom:0;padding:10px 12px;">
           <div class="azu-row" style="justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
-            <strong style="font-size:13px;">Tag 細項資訊</strong>
+            <div class="azu-row" style="gap:8px;align-items:center;flex-wrap:wrap;">
+              <strong style="font-size:13px;">Tag 細項資訊</strong>
+              <button type="button" id="gwTagReturnGraphBtn" class="azu-btn small" style="display:none;" title="返回分支樹原定位 Commit">← 返回分支樹</button>
+            </div>
             <div id="tagDetailActions" class="azu-row" style="gap:6px;"></div>
           </div>
           <div id="tagDetailPane" class="azu-scroll-box" style="flex:1 1 auto;min-height:0;">
@@ -890,7 +899,7 @@
     </div>
   </div>
   <div id="ghDetailBackdrop" class="azu-modal-backdrop" role="dialog" aria-modal="true">
-    <div class="azu-modal gw-detail-modal" style="width:min(840px,94vw);max-height:86vh;">
+    <div id="ghDetailModal" class="azu-modal gw-detail-modal">
       <div class="azu-modal-head">
         <div style="display:flex;align-items:center;gap:8px;min-width:0;">
           <strong id="ghDetailTitle" style="font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">項目細項資訊</strong>
@@ -901,7 +910,7 @@
           <button type="button" id="ghDetailCloseBtn" class="azu-btn small" aria-label="關閉"><span data-svg="x"></span></button>
         </div>
       </div>
-      <div id="ghDetailBody" class="azu-modal-body" style="padding:14px 18px 18px;overflow:auto;display:flex;flex-direction:column;gap:10px;"></div>
+      <div id="ghDetailBody" class="azu-modal-body"></div>
     </div>
   </div>
 <dialog id="ignoreModal" class="gw-modal">

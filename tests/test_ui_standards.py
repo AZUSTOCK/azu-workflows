@@ -288,7 +288,7 @@ console.log('VM_OK');
         self.assertNotIn("syncPanelTabs", emb)
         self.assertIn("dialog.snip-dlg[open]", sl)
         for scanner in ("exif_inspector.html", "text_inspector.html", "webp_converter.html", "repo_guard.html"):
-            stxt = (TOOLS / scanner).read_text(encoding="utf-8")
+            stxt = tool_runtime.read_html_bundle(TOOLS / scanner)
             self.assertNotIn("'.tbl-wrap table'", stxt, f"{scanner} has stale .tbl-wrap selector")
             self.assertIn(".azu-table-wrap table", stxt)
             self.assertIn("id=\"tblExpandBtn\"", stxt)
@@ -647,53 +647,60 @@ vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), vm.createContext(win))
         self.assertIn("data-azu-modal-inert", shared_js)
 
     def test_all_tool_html_inline_scripts_pass_node_syntax_check(self) -> None:
-        """Guard against JS syntax errors breaking tool boot scripts."""
+        """Guard against JS syntax errors breaking tool boot scripts (single-process V8 batch parse)."""
+        import json
         import shutil
         import subprocess
-        import tempfile
         if shutil.which("node") is None:
             self.skipTest("node not available")
         html_files = sorted((ROOT / "tools").glob("*.html")) + [
             ROOT / "scripts" / "version_log_studio" / "studio.html",
         ]
         failures: list[str] = []
+        batch: list[list[str]] = []
         for hf in html_files:
             txt = hf.read_text(encoding="utf-8")
+            rel = hf.relative_to(ROOT).as_posix()
             scripts = re.findall(r"<script(?:\s+[^>]*)?>(.*?)</script>", txt, re.S | re.I)
             for idx, sc in enumerate(scripts):
-                if not sc.strip():
-                    continue
-                with tempfile.NamedTemporaryFile(
-                    "w", suffix=".js", encoding="utf-8", delete=False
-                ) as tf:
-                    tf.write(sc)
-                    tmp_path = Path(tf.name)
-                try:
-                    res = subprocess.run(
-                        ["node", "--check", str(tmp_path)],
-                        capture_output=True,
-                        text=True,
-                        encoding="utf-8",
-                    )
-                    if res.returncode != 0:
-                        failures.append(f"{hf.relative_to(ROOT)} script#{idx}: {res.stderr.strip()}")
-                finally:
-                    tmp_path.unlink(missing_ok=True)
-        # Also syntax-check external tool JS modules and catch common API contract regressions
+                if sc.strip():
+                    batch.append([f"{rel} script#{idx}", sc])
+        # Also collect external tool JS modules and catch common API contract regressions in one pass
         for jf in sorted((ROOT / "tools").rglob("*.js")):
+            rel = jf.relative_to(ROOT).as_posix()
+            jtxt = jf.read_text(encoding="utf-8")
+            batch.append([rel, jtxt])
+            if re.search(r"\b(?:azuConfirm|confirmDialog)\s*\(\s*\{", jtxt):
+                failures.append(f"{rel}: azuConfirm()/confirmDialog() expects (message, opts), not an object first arg")
+            if re.search(r"\bloadInspect\s*\(", jtxt):
+                failures.append(f"{rel}: undefined loadInspect() call (use inspectRepo)")
+        if batch:
+            checker = (
+                "const fs=require('fs'),vm=require('vm');"
+                "const items=JSON.parse(fs.readFileSync(0,'utf8'));"
+                "const errs=[];"
+                "for(const [label,code] of items){"
+                "try{new vm.Script(code,{filename:label});}"
+                "catch(e){errs.push(label+': '+(e&&e.message?e.message:String(e)));}"
+                "}"
+                "process.stdout.write(JSON.stringify(errs));"
+            )
             res = subprocess.run(
-                ["node", "--check", str(jf)],
+                ["node", "-e", checker],
+                input=json.dumps(batch),
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
             )
             if res.returncode != 0:
-                failures.append(f"{jf.relative_to(ROOT)}: {res.stderr.strip()}")
-            jtxt = jf.read_text(encoding="utf-8")
-            if re.search(r"\bazuConfirm\s*\(\s*\{", jtxt):
-                failures.append(f"{jf.relative_to(ROOT)}: azuConfirm() expects (message, opts), not an object first arg")
-            if re.search(r"\bloadInspect\s*\(", jtxt):
-                failures.append(f"{jf.relative_to(ROOT)}: undefined loadInspect() call (use inspectRepo)")
+                failures.append(f"node batch syntax check failed: {res.stderr.strip()}")
+            else:
+                try:
+                    errs = json.loads(res.stdout or "[]")
+                    if isinstance(errs, list):
+                        failures.extend(str(e) for e in errs)
+                except ValueError:
+                    failures.append(f"invalid node checker output: {(res.stdout or '')[:200]}")
         self.assertFalse(failures, "JS syntax or contract errors found:\n" + "\n".join(failures))
 
 
@@ -721,7 +728,8 @@ vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), vm.createContext(win))
         self.assertIn(".azu-resizable-box", base_css)
         self.assertIn(".azu-split > * { min-width: 0; min-height: 0; }", base_css)
 
-        shared_js = (ROOT / "tools" / "shared_ui.js").read_text(encoding="utf-8")
+        import tool_runtime as _tr
+        shared_js = _tr.read_shared_ui_bundle(ROOT / "tools")
         for sym in (
             "global.azuInitHSplitters",
             "global.azuPersistBoxHeight",

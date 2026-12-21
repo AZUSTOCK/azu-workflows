@@ -97,17 +97,24 @@
   else if (advSubTab === 'insights') { loadBlameFileList(); if (typeof window.gwLoadSigningStatus === 'function') window.gwLoadSigningStatus(); }
   }
 
-  // ── 0. Two-Layer Grouped Ref Picker (Common / Branches / Tags) ─────────────
-  const refPicker = (() => {
+  // Shared autocomplete popover factory used by both Ref Picker and File Picker
+  function createAutocompletePopover(cfg) {
     let pop = null;
     let activeInput = null;
-    let activeCat = 'all';
+    let activeOnPick = null;
     let kbIdx = -1;
+    const optAttr = cfg.optAttr;
+    const optSel = `[${optAttr}]`;
+
+    function position() {
+      const [minW, maxW, padW] = cfg.positionArgs;
+      positionPopover(pop, activeInput, minW, maxW, padW);
+    }
 
     function ensurePop() {
       if (pop) return pop;
       pop = document.createElement('div');
-      pop.className = 'gw-ref-pop';
+      pop.className = cfg.className;
       pop.setAttribute('role', 'listbox');
       document.body.appendChild(pop);
       pop.addEventListener('mousedown', (e) => e.preventDefault());
@@ -120,7 +127,83 @@
       return pop;
     }
 
-    const position = () => positionPopover(pop, activeInput, 250, 340, 60);
+    function render() {
+      if (!pop || !activeInput) return;
+      kbIdx = -1;
+      cfg.renderContent(pop, activeInput, { render, selectValue });
+      pop.querySelectorAll(optSel).forEach((b) => {
+        b.onclick = () => selectValue(b.getAttribute(optAttr));
+      });
+    }
+
+    function selectValue(val) {
+      const inp = activeInput;
+      const cb = activeOnPick;
+      if (!inp) return;
+      inp.value = val;
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      close();
+      if (typeof cb === 'function') cb(val);
+    }
+
+    async function open(input, onPick) {
+      ensurePop();
+      activeInput = input;
+      activeOnPick = onPick || null;
+      position();
+      pop.classList.add('open');
+      render();
+      if (typeof cfg.onOpen === 'function') {
+        await cfg.onOpen(input);
+        if (activeInput === input) render();
+      }
+    }
+
+    function close() {
+      if (pop) pop.classList.remove('open');
+      activeInput = null;
+      activeOnPick = null;
+      kbIdx = -1;
+    }
+
+    function onKeyDown(e) {
+      if (!pop || !pop.classList.contains('open')) return;
+      const opts = Array.from(pop.querySelectorAll(optSel));
+      if (e.key === 'Escape') {
+        close();
+        if (cfg.stopPropagation) e.stopPropagation();
+        return;
+      }
+      if (!opts.length) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        kbIdx = e.key === 'ArrowDown' ? (kbIdx + 1) % opts.length : (kbIdx - 1 + opts.length) % opts.length;
+        opts.forEach((o, i) => o.classList.toggle('kb-active', i === kbIdx));
+        opts[kbIdx].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter' && kbIdx >= 0 && opts[kbIdx]) {
+        e.preventDefault();
+        if (cfg.stopPropagation) e.stopPropagation();
+        selectValue(opts[kbIdx].getAttribute(optAttr));
+      }
+    }
+
+    function attach(input, opts) {
+      if (!input || input.dataset[cfg.boundKey]) return;
+      input.dataset[cfg.boundKey] = '1';
+      const onPick = opts && opts.onPick ? opts.onPick : null;
+      input.addEventListener('focus', () => open(input, onPick));
+      input.addEventListener('click', () => open(input, onPick));
+      input.addEventListener('input', () => { if (activeInput === input) render(); });
+      input.addEventListener('keydown', onKeyDown);
+      input.addEventListener('blur', () => { setTimeout(() => { if (activeInput === input) close(); }, cfg.blurDelayMs || 120); });
+    }
+
+    return { attach, refresh: () => { if (pop && pop.classList.contains('open')) render(); }, close };
+  }
+
+  // ── 0. Two-Layer Grouped Ref Picker (Common / Branches / Tags) ─────────────
+  const refPicker = (() => {
+    let activeCat = 'all';
 
     function buildGroups(q) {
       const ql = String(q || '').trim().toLowerCase();
@@ -141,85 +224,38 @@
       return groups;
     }
 
-    function render() {
-      if (!pop || !activeInput) return;
-      const q = activeInput.value || '';
-      const tabs = [
-        { id: 'all', label: '全部' },
-        { id: 'common', label: `常用 (${refCatalog.common.length})` },
-        { id: 'branch', label: `分支 (${refCatalog.branches.length})` },
-        { id: 'tag', label: `標籤 (${refCatalog.tags.length})` },
-      ];
-      const groups = buildGroups(q);
-      const tabsHtml = `<div class="gw-ref-tabs">${tabs.map((t) => `<button type="button" class="gw-ref-tab${activeCat === t.id ? ' active' : ''}" data-ref-cat="${t.id}">${esc(t.label)}</button>`).join('')}</div>`;
-      let listHtml = '';
-      if (!groups.length) {
-        listHtml = '<div class="gw-ref-empty">無符合項目，可直接輸入 Commit SHA。</div>';
-      } else {
-        listHtml = groups.map((g) => {
-          const head = activeCat === 'all' ? `<div class="gw-ref-grp">${esc(g.label)}</div>` : '';
-          const opts = g.items.map((v) => `<button type="button" class="gw-ref-opt" role="option" data-ref-val="${esc(v)}"><span>${esc(v)}</span><span class="gw-ref-tag">${esc(g.tag)}</span></button>`).join('');
-          return head + opts;
-        }).join('');
-      }
-      pop.innerHTML = `${tabsHtml}<div class="gw-ref-list">${listHtml}</div>`;
-      kbIdx = -1;
-      pop.querySelectorAll('[data-ref-cat]').forEach((b) => {
-        b.onclick = () => { activeCat = b.dataset.refCat; render(); };
-      });
-      pop.querySelectorAll('[data-ref-val]').forEach((b) => {
-        b.onclick = () => selectValue(b.dataset.refVal);
-      });
-    }
-
-    function selectValue(val) {
-      if (!activeInput) return;
-      activeInput.value = val;
-      activeInput.dispatchEvent(new Event('input', { bubbles: true }));
-      close();
-    }
-
-    function open(input) {
-      ensurePop();
-      activeInput = input;
-      position();
-      render();
-      pop.classList.add('open');
-    }
-
-    function close() {
-      if (pop) pop.classList.remove('open');
-      activeInput = null;
-      kbIdx = -1;
-    }
-
-    function onKeyDown(e) {
-      if (!pop || !pop.classList.contains('open')) return;
-      const opts = Array.from(pop.querySelectorAll('[data-ref-val]'));
-      if (e.key === 'Escape') { close(); return; }
-      if (!opts.length) return;
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        kbIdx = e.key === 'ArrowDown' ? (kbIdx + 1) % opts.length : (kbIdx - 1 + opts.length) % opts.length;
-        opts.forEach((o, i) => o.classList.toggle('kb-active', i === kbIdx));
-        opts[kbIdx].scrollIntoView({ block: 'nearest' });
-      } else if (e.key === 'Enter' && kbIdx >= 0 && opts[kbIdx]) {
-        e.preventDefault();
-        selectValue(opts[kbIdx].dataset.refVal);
-      }
-    }
-
-    function attach(input) {
-      if (!input || input.dataset.refPickerBound) return;
-      input.dataset.refPickerBound = '1';
-      input.addEventListener('focus', () => open(input));
-      input.addEventListener('click', () => open(input));
-      input.addEventListener('input', () => { if (activeInput === input) render(); });
-      input.addEventListener('keydown', onKeyDown);
-      input.addEventListener('blur', () => { setTimeout(() => { if (activeInput === input) close(); }, 120); });
-    }
-
-    return { attach, refresh: () => { if (pop && pop.classList.contains('open')) render(); } };
+    return createAutocompletePopover({
+      className: 'gw-ref-pop',
+      boundKey: 'refPickerBound',
+      optAttr: 'data-ref-val',
+      positionArgs: [250, 340, 60],
+      blurDelayMs: 120,
+      renderContent(pop, activeInput, { render }) {
+        const q = activeInput.value || '';
+        const tabs = [
+          { id: 'all', label: '全部' },
+          { id: 'common', label: `常用 (${refCatalog.common.length})` },
+          { id: 'branch', label: `分支 (${refCatalog.branches.length})` },
+          { id: 'tag', label: `標籤 (${refCatalog.tags.length})` },
+        ];
+        const groups = buildGroups(q);
+        const tabsHtml = `<div class="gw-ref-tabs">${tabs.map((t) => `<button type="button" class="gw-ref-tab${activeCat === t.id ? ' active' : ''}" data-ref-cat="${t.id}">${esc(t.label)}</button>`).join('')}</div>`;
+        let listHtml = '';
+        if (!groups.length) {
+          listHtml = '<div class="gw-ref-empty">無符合項目，可直接輸入 Commit SHA。</div>';
+        } else {
+          listHtml = groups.map((g) => {
+            const head = activeCat === 'all' ? `<div class="gw-ref-grp">${esc(g.label)}</div>` : '';
+            const opts = g.items.map((v) => `<button type="button" class="gw-ref-opt" role="option" data-ref-val="${esc(v)}"><span>${esc(v)}</span><span class="gw-ref-tag">${esc(g.tag)}</span></button>`).join('');
+            return head + opts;
+          }).join('');
+        }
+        pop.innerHTML = `${tabsHtml}<div class="gw-ref-list">${listHtml}</div>`;
+        pop.querySelectorAll('[data-ref-cat]').forEach((b) => {
+          b.onclick = () => { activeCat = b.dataset.refCat; render(); };
+        });
+      },
+    });
   })();
 
   async function loadBlameFileList(force) {
@@ -264,32 +300,17 @@
     return { total: scored.length, tokens, items: scored.slice(0, limit || 40).map((x) => x.fp) };
   }
 
-  const filePicker = (() => {
-    let pop = null;
-    let activeInput = null;
-    let activeOnPick = null;
-    let kbIdx = -1;
-
-    function ensurePop() {
-      if (pop) return pop;
-      pop = document.createElement('div');
-      pop.className = 'gw-ref-pop gw-file-pop';
-      pop.setAttribute('role', 'listbox');
-      document.body.appendChild(pop);
-      pop.addEventListener('mousedown', (e) => e.preventDefault());
-      document.addEventListener('mousedown', (e) => {
-        if (!pop || !pop.classList.contains('open')) return;
-        if (pop.contains(e.target) || e.target === activeInput) return;
-        close();
-      });
-      window.addEventListener('resize', () => { if (activeInput && pop.classList.contains('open')) position(); });
-      return pop;
-    }
-
-    const position = () => positionPopover(pop, activeInput, 360, 520, 0);
-
-    function render() {
-      if (!pop || !activeInput) return;
+  const filePicker = createAutocompletePopover({
+    className: 'gw-ref-pop gw-file-pop',
+    boundKey: 'filePickerBound',
+    optAttr: 'data-fp-val',
+    positionArgs: [360, 520, 0],
+    blurDelayMs: 130,
+    stopPropagation: true,
+    async onOpen() {
+      if (!blameFilesCache.length) await loadBlameFileList();
+    },
+    renderContent(pop, activeInput) {
       if (!blameFilesCache.length) {
         pop.innerHTML = '<div class="gw-ref-empty">載入專案檔案清單中…</div>';
         return;
@@ -304,72 +325,8 @@
           }).join('')
         : '<div class="gw-ref-empty">無符合的專案檔案，可點擊「瀏覽檔案」從資料夾挑選。</div>';
       pop.innerHTML = `${head}<div class="gw-ref-list" style="max-height:260px;">${listHtml}</div>`;
-      kbIdx = -1;
-      pop.querySelectorAll('[data-fp-val]').forEach((b) => {
-        b.onclick = () => selectValue(b.dataset.fpVal);
-      });
-    }
-
-    function selectValue(val) {
-      const inp = activeInput;
-      const cb = activeOnPick;
-      if (!inp) return;
-      inp.value = val;
-      inp.dispatchEvent(new Event('input', { bubbles: true }));
-      close();
-      if (typeof cb === 'function') cb(val);
-    }
-
-    async function open(input, onPick) {
-      ensurePop();
-      activeInput = input;
-      activeOnPick = onPick || null;
-      position();
-      pop.classList.add('open');
-      render();
-      if (!blameFilesCache.length) {
-        await loadBlameFileList();
-        if (activeInput === input) render();
-      }
-    }
-
-    function close() {
-      if (pop) pop.classList.remove('open');
-      activeInput = null;
-      activeOnPick = null;
-      kbIdx = -1;
-    }
-
-    function onKeyDown(e) {
-      if (!pop || !pop.classList.contains('open')) return;
-      const opts = Array.from(pop.querySelectorAll('[data-fp-val]'));
-      if (e.key === 'Escape') { close(); e.stopPropagation(); return; }
-      if (!opts.length) return;
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        kbIdx = e.key === 'ArrowDown' ? (kbIdx + 1) % opts.length : (kbIdx - 1 + opts.length) % opts.length;
-        opts.forEach((o, i) => o.classList.toggle('kb-active', i === kbIdx));
-        opts[kbIdx].scrollIntoView({ block: 'nearest' });
-      } else if (e.key === 'Enter' && kbIdx >= 0 && opts[kbIdx]) {
-        e.preventDefault();
-        e.stopPropagation();
-        selectValue(opts[kbIdx].dataset.fpVal);
-      }
-    }
-
-    function attach(input, opts) {
-      if (!input || input.dataset.filePickerBound) return;
-      input.dataset.filePickerBound = '1';
-      const onPick = opts && opts.onPick ? opts.onPick : null;
-      input.addEventListener('focus', () => open(input, onPick));
-      input.addEventListener('click', () => open(input, onPick));
-      input.addEventListener('input', () => { if (activeInput === input) render(); });
-      input.addEventListener('keydown', onKeyDown);
-      input.addEventListener('blur', () => { setTimeout(() => { if (activeInput === input) close(); }, 130); });
-    }
-
-    return { attach, refresh: () => { if (pop && pop.classList.contains('open')) render(); }, close };
-  })();
+    },
+  });
 
   function buildFolderTreeHtml(paths, tokens, autoOpen) {
     const root = { dirs: new Map(), files: [] };
@@ -519,7 +476,7 @@
         const dt = ln.author_time ? new Date(Number(ln.author_time) * 1000).toISOString().slice(0, 10) : '';
         return `<tr>
           <td class="mono" style="width:46px;color:var(--muted);text-align:right;">${ln.line}</td>
-          <td class="mono" style="width:76px;white-space:nowrap;" title="${esc(ln.summary)}">${esc(ln.short_sha)}</td>
+          <td class="mono" style="width:76px;white-space:nowrap;">${ln.sha ? `<button type="button" class="azu-btn xs mono" data-jump-commit="${esc(ln.sha)}" title="${esc((ln.summary ? ln.summary + ' · ' : '') + '在分支樹定位')}">${esc(ln.short_sha)}</button>` : esc(ln.short_sha)}</td>
           <td style="width:110px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px;" title="${esc(ln.author)}">${esc(ln.author)}</td>
           <td class="mono" style="width:84px;white-space:nowrap;color:var(--muted);">${esc(dt)}</td>
           <td style="width:66px;white-space:nowrap;"><button type="button" class="azu-btn xs" data-restore-sha="${esc(ln.sha)}" data-restore-path="${esc(rel)}" title="將此檔案還原至此 Commit 版本">還原</button></td>
@@ -533,6 +490,7 @@
         box.innerHTML = rows
           ? `${truncBar}<table class="azu-table"><thead><tr><th>行</th><th>Commit</th><th>作者</th><th>日期</th><th>操作</th><th>內容</th></tr></thead><tbody>${rows}</tbody></table>`
           : '<div class="azu-empty">無 Blame 資料</div>';
+        if (typeof window.gwBindCommitChips === 'function') window.gwBindCommitChips(box, { returnLabel: 'File Blame' });
         box.querySelectorAll('[data-restore-sha]').forEach((btn) => {
           btn.onclick = () => restoreFileAtCommit(btn.dataset.restoreSha, btn.dataset.restorePath);
         });
@@ -577,6 +535,7 @@
           </div>
           <div class="azu-row" style="gap:4px;flex-shrink:0;flex-wrap:wrap;">
             <button type="button" class="azu-btn xs primary" data-rf-preview-sha="${esc(it.sha)}" data-rf-preview-label="${esc(it.selector)} · ${esc(it.short_sha)}" data-rf-preview-sub="${esc(it.action + (it.subject ? ' — ' + it.subject : ''))}" title="檢視此筆 Commit 修改的檔案清單與 Diff 內容">檢視變更</button>
+            ${it.sha ? `<button type="button" class="azu-btn xs" data-jump-commit="${esc(it.sha)}" title="在分支樹定位此 Commit">在分支樹定位</button>` : ''}
             <button type="button" class="azu-btn xs ok" data-rf-branch-sha="${esc(it.sha)}" data-rf-short="${esc(it.short_sha)}" title="最安全：從此紀錄建立新分支並切換，不覆蓋目前進度">從此建分支</button>
             <button type="button" class="azu-btn xs" data-rf-reset="soft" data-rf-sha="${esc(it.sha)}" title="Soft Reset：只移動 HEAD，保留暫存區與工作區所有變更">Soft Reset</button>
             <button type="button" class="azu-btn xs" data-rf-reset="mixed" data-rf-sha="${esc(it.sha)}" title="Mixed Reset：移動 HEAD 並取消暫存，保留工作區檔案修改">Mixed Reset</button>
@@ -584,6 +543,7 @@
           </div>
         </div>`).join('')
       : `<div class="azu-empty">${kw ? '沒有符合篩選關鍵字的 Reflog 紀錄' : '尚無 Reflog 紀錄'}</div>`;
+    if (typeof window.gwBindCommitChips === 'function') window.gwBindCommitChips(box, { returnLabel: 'Reflog' });
     box.querySelectorAll('[data-rf-reset]').forEach((btn) => {
       btn.onclick = () => runResetCommit(btn.dataset.rfSha, btn.dataset.rfReset);
     });
@@ -628,9 +588,13 @@
           bodyEl.innerHTML = `<pre class="mono" style="margin:0;white-space:pre-wrap;font-size:11.5px;">${esc(subset.map((f) => f.diff || '').join('\n'))}</pre>`;
         }
       };
-      filesBar.innerHTML = `<span class="azu-pill" style="font-size:10.5px;">${fdiffs.length} 個變更檔案</span>`
+      filesBar.innerHTML = `<button type="button" class="azu-btn xs" data-jump-commit="${esc(sha)}" title="在分支樹定位此 Commit">在分支樹定位</button>`
+        + `<span class="azu-pill" style="font-size:10.5px;">${fdiffs.length} 個變更檔案</span>`
         + `<button type="button" class="azu-btn xs primary" data-rf-fp="">全部檔案</button>`
         + fdiffs.map((f) => `<button type="button" class="azu-btn xs mono" data-rf-fp="${esc(f.rel_path)}" title="${esc(f.rel_path)}">${esc(f.rel_path.split('/').pop())} <span style="color:var(--ok);">+${f.added || 0}</span>/<span style="color:var(--err);">-${f.removed || 0}</span></button>`).join('');
+      if (typeof window.gwBindCommitChips === 'function') {
+        window.gwBindCommitChips(filesBar, { returnLabel: 'Reflog 預覽', reopen: () => { const bd = $('gw-reflog-preview-bd'); if (bd) bd.classList.add('open'); } });
+      }
       filesBar.querySelectorAll('[data-rf-fp]').forEach((b) => {
         b.onclick = () => {
           filesBar.querySelectorAll('[data-rf-fp]').forEach((x) => x.classList.toggle('primary', x === b));
@@ -869,11 +833,12 @@
     const stepMatch = String(r.message || '').match(/roughly\s+(\d+)\s+step/i);
     const stepPill = isActive && stepMatch ? ` <span class="azu-pill">約剩 ${esc(stepMatch[1])} 步</span>` : '';
     const msg = r.message ? `<div class="mono" style="margin-bottom:6px;white-space:pre-wrap;color:var(--accent);">${esc(r.message)}</div>` : '';
-    const cur = r.current_sha ? `<div class="mono" style="font-size:11.5px;color:var(--muted);">目前檢出：<strong>${esc(r.current_sha)}</strong> ${esc(r.current_subject || '')}</div>` : '';
+    const cur = r.current_sha ? `<div class="mono" style="font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;"><span>目前檢出：<strong>${esc(r.current_sha)}</strong> ${esc(r.current_subject || '')}</span><button type="button" class="azu-btn xs" data-jump-commit="${esc(r.current_sha)}" title="在分支樹定位目前檢出 Commit">在分支樹定位</button></div>` : '';
     const log = r.log ? `<pre class="mono" style="margin:8px 0 0;padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:6px;font-size:11px;max-height:200px;overflow:auto;">${esc(r.log)}</pre>` : '';
     box.innerHTML = isActive
       ? `${msg}<span class="azu-pill warn">Bisect 進行中</span>${stepPill} ${cur}${log}`
       : `${msg}<span class="azu-pill ok">未進行 Bisect</span> ${cur}`;
+    if (typeof window.gwBindCommitChips === 'function') window.gwBindCommitChips(box, { returnLabel: 'Bisect' });
   }
 
   async function loadBisectStatus() {
@@ -1089,10 +1054,11 @@
         <option value="reword"${it.action === 'reword' ? ' selected' : ''}>reword</option>
         <option value="drop"${it.action === 'drop' ? ' selected' : ''}>drop</option>
       </select>
-      <code class="mono" style="font-size:11.5px;">${esc(it.short_sha)}</code>
+      ${(it.sha || it.short_sha) ? `<button type="button" class="azu-btn xs mono" data-jump-commit="${esc(it.sha || it.short_sha)}" title="在分支樹定位此 Commit">${esc(it.short_sha)}</button>` : ''}
       <span style="flex:1;min-width:140px;font-size:12px;">${esc(it.subject)}</span>
       ${it.action === 'reword' ? `<input type="text" class="azu-input" style="width:220px;padding:2px 7px;font-size:11.5px;" data-rb-msg="${idx}" value="${esc(it.message || it.subject)}" placeholder="新 Commit 訊息" />` : ''}
     </div>`).join('');
+    if (typeof window.gwBindCommitChips === 'function') window.gwBindCommitChips(box, { returnLabel: '未推送 Commit' });
     box.querySelectorAll('[data-rb-mv]').forEach((b) => {
       b.onclick = () => {
         const i = Number(b.dataset.rbI);

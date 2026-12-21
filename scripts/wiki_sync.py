@@ -11,6 +11,7 @@ from pathlib import Path
 
 _IMG_MD_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(\s+\"[^\"]*\")?\)")
 _H1_RE = re.compile(r"^#\s+(.+?)\s*$", re.M)
+_FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 
 
 def _split_patterns(raw: str) -> list[str]:
@@ -48,7 +49,23 @@ def _rewrite_rel_images(md_text: str, rel_dir_posix: str, repo_slug: str, branch
         norm = "/".join(parts)
         return f"![{alt}]({base}{norm}{title})"
 
-    return _IMG_MD_RE.sub(_repl, md_text)
+    out: list[str] = []
+    fence_char = ""
+    fence_len = 0
+    for line in md_text.splitlines(keepends=True):
+        m_fence = _FENCE_RE.match(line)
+        if m_fence:
+            marker = m_fence.group(1)
+            if not fence_char:
+                fence_char, fence_len = marker[0], len(marker)
+                out.append(line)
+                continue
+            if marker[0] == fence_char and len(marker) >= fence_len and not line[m_fence.end():].strip():
+                fence_char, fence_len = "", 0
+                out.append(line)
+                continue
+        out.append(line if fence_char else _IMG_MD_RE.sub(_repl, line))
+    return "".join(out)
 
 
 def _extract_title(md_text: str, fallback: str) -> str:
@@ -116,6 +133,8 @@ def build_wiki_pages(
             if any(part in _skip_parts for part in md_file.relative_to(root).parts[:-1]):
                 continue
             if sync_readme and rel_from_root == "README.md":
+                continue
+            if generate_sidebar and md_file.name == "_Sidebar.md":
                 continue
             if _matches_any(rel_from_src, patterns) or _matches_any(rel_from_root, patterns):
                 continue

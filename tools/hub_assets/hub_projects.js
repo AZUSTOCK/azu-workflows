@@ -58,36 +58,36 @@
         const sumBar = `<span>${esc('受管專案')}</span>: <strong>${s.total || 0}</strong> ｜ <span>${esc('未提交')}</span>: <strong>${dirtyRepos}</strong> ｜ <span>${esc('待推送')}</span>: <strong>${aheadRepos}</strong> ｜ <span>${esc('Workflow 待同步')}</span>: <strong>${s.wf_drift || 0}</strong> ｜ <span>${esc('共用程式庫落後')}</span>: <strong>${s.lib_drift || 0}</strong> ｜ <span>${esc('含草稿日誌')}</span>: <strong>${s.with_drafts || 0}</strong>`;
         bodyEl.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px;color:var(--muted);"><div>${sumBar}</div><div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" id="hub-drift-fetch-btn" class="azu-btn small">全部 Fetch</button><button type="button" id="hub-drift-pull-btn" class="azu-btn small" title="僅對工作區乾淨且落後遠端的專案執行 git pull --ff-only">安全 Pull</button><button type="button" id="hub-batch-rg-btn" class="azu-btn small">批次 Repo Guard</button><button type="button" id="hub-batch-dep-btn" class="azu-btn small">批次依賴稽核</button></div></div>` +
           `<div style="overflow-x:auto;width:100%;"><table class="azu-table"><thead><tr><th>專案</th><th>Git 狀態</th><th>Workflow 同步</th><th>共用函式庫</th><th>草稿日誌</th><th>操作</th></tr></thead><tbody>${trHtml}</tbody></table></div><div id="hub-batch-audit-out" style="margin-top:10px;"></div>`;
-        const fetchBtn = document.getElementById('hub-drift-fetch-btn');
-        if (fetchBtn) {
-          fetchBtn.addEventListener('click', async () => {
-            fetchBtn.disabled = true;
-            hubToast('正在背景執行全部專案 git fetch…');
+        const bindGitBatchBtn = (btnId, endpoint, loadingLabel, formatDone, failPrefix) => {
+          const btnEl = document.getElementById(btnId);
+          if (!btnEl) return;
+          btnEl.addEventListener('click', () => window.azuWithBtnBusy(btnEl, '', async () => {
+            if (window.azuLoading) window.azuLoading(true, loadingLabel);
             try {
-              const res = await window.azuFetch('/api/hub/git-fetch-all', { method: 'POST', body: {}, checkOk: false });
-              hubToast(`Fetch 完成（成功 ${res.fetched || 0}、失敗 ${res.failed || 0}）`, !!(res && res.failed));
+              const res = await window.azuFetch(endpoint, { method: 'POST', body: {}, label: false, checkOk: false });
+              hubToast(formatDone(res || {}), !!(res && res.failed));
               await loadDrift();
             } catch (err) {
-              hubToast('Fetch 失敗：' + (err && err.message || String(err)), true);
-              fetchBtn.disabled = false;
+              hubToast(failPrefix + (err && err.message || String(err)), true);
+            } finally {
+              if (window.azuLoading) window.azuLoading(false);
             }
-          });
-        }
-        const pullBtn = document.getElementById('hub-drift-pull-btn');
-        if (pullBtn) {
-          pullBtn.addEventListener('click', async () => {
-            pullBtn.disabled = true;
-            hubToast('正在執行安全 Pull (--ff-only)…');
-            try {
-              const res = await window.azuFetch('/api/hub/git-pull-all', { method: 'POST', body: {}, checkOk: false });
-              hubToast(`安全 Pull 完成（更新 ${res.pulled || 0}、略過 ${res.skipped || 0}、失敗 ${res.failed || 0}）`, !!(res && res.failed));
-              await loadDrift();
-            } catch (err) {
-              hubToast('安全 Pull 失敗：' + (err && err.message || String(err)), true);
-              pullBtn.disabled = false;
-            }
-          });
-        }
+          }));
+        };
+        bindGitBatchBtn(
+          'hub-drift-fetch-btn',
+          '/api/hub/git-fetch-all',
+          '正在拉取遠端 Tag',
+          (res) => `Fetch 完成（成功 ${res.fetched || 0}、失敗 ${res.failed || 0}）`,
+          'Fetch 失敗：',
+        );
+        bindGitBatchBtn(
+          'hub-drift-pull-btn',
+          '/api/hub/git-pull-all',
+          '正在執行安全 Pull (--ff-only)…',
+          (res) => `安全 Pull 完成（更新 ${res.pulled || 0}、略過 ${res.skipped || 0}、失敗 ${res.failed || 0}）`,
+          '安全 Pull 失敗：',
+        );
         const runBatchAudit = async (mode, btnEl, label) => {
           const outEl = document.getElementById('hub-batch-audit-out');
           if (btnEl) btnEl.disabled = true;
@@ -289,6 +289,7 @@
     const val = sel.value || '';
     try { localStorage.setItem('azu_hub_active_repo', val); } catch {}
     if (val) broadcast(val, true);
+    if (typeof window.refreshHubTasksForActiveRepo === 'function') window.refreshHubTasksForActiveRepo(val);
   });
   window.addEventListener('message', (ev) => {
     const d = ev && ev.data;
@@ -298,7 +299,10 @@
     try { localStorage.setItem('azu_hub_active_repo', dir); } catch {}
     const targetNorm = normPath(dir);
     const hit = Array.from(sel.options || []).find((o) => normPath(o.value) === targetNorm);
-    if (hit && sel.value !== hit.value) sel.value = hit.value;
+    if (hit && sel.value !== hit.value) {
+      sel.value = hit.value;
+      if (typeof window.refreshHubTasksForActiveRepo === 'function') window.refreshHubTasksForActiveRepo(hit.value);
+    }
   });
   let _repoSwitcherLoaded = false;
   window.loadHubRepoSwitcher = function loadHubRepoSwitcher(isProjectHub) {
@@ -314,6 +318,8 @@
       try { saved = localStorage.getItem('azu_hub_active_repo') || ''; } catch {}
       if (saved && repos.some((r) => r.target_dir === saved)) {
         sel.value = saved;
+      } else if (saved && typeof window.refreshHubTasksForActiveRepo === 'function') {
+        window.refreshHubTasksForActiveRepo('');
       }
       sel.style.display = '';
     }).catch(() => {});
@@ -703,8 +709,7 @@
         return;
       }
       if (step.tool && typeof openTool === 'function') {
-        const sel = document.getElementById('hub-global-repo-sel');
-        const dir = (sel && sel.value) ? sel.value.trim() : '';
+        const dir = (typeof window.getHubActiveTargetDir === 'function' ? window.getHubActiveTargetDir() : '').trim();
         const qParts = [];
         if (step.query) qParts.push(step.query);
         if (dir) qParts.push('target_dir=' + encodeURIComponent(dir));

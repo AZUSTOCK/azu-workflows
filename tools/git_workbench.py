@@ -10,6 +10,7 @@ import json
 import re
 import shutil
 import subprocess
+from urllib.parse import quote
 import sys
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
@@ -89,8 +90,15 @@ def _record_cmd(root: Path, exe: str, args: list[str], rc: int, out: str, stderr
         return entry
 
 
-def _run_git(root: Path, args: list[str], *, timeout: int = 15, log_source: str = "ui") -> tuple[int, str, str]:
-    rc, out, err = tool_runtime.run_git(root, args, timeout=timeout)
+def _run_git(
+    root: Path,
+    args: list[str],
+    *,
+    timeout: int = 15,
+    log_source: str = "ui",
+    env_extra: dict[str, str] | None = None,
+) -> tuple[int, str, str]:
+    rc, out, err = tool_runtime.run_git(root, args, timeout=timeout, env_extra=env_extra)
     if log_source == "term" or not _is_background_probe("git", args):
         _record_cmd(root, "git", args, rc, out, err, source=log_source)
     return rc, out, err
@@ -207,8 +215,17 @@ _BRANCH_LIST_FMT = "%(refname:short)\t%(HEAD)\t%(upstream:short)\t%(upstream:tra
 
 def _collect_branches(root: Path, current_branch: str) -> dict:
     rc, out, _ = _run_git(root, ["branch", f"--format={_BRANCH_LIST_FMT}"])
+    local_out = out if rc == 0 else ""
+    parsed = _parse_branches_output(local_out, "", current_branch)
+    # Fast-path: skip `git branch --merged` when no non-current, non-protected branch exists.
+    has_cleanable_candidate = any(
+        b["name"] and b["name"] != current_branch and b["name"] not in _PROTECTED_BRANCHES
+        for b in parsed["local"]
+    )
+    if not has_cleanable_candidate:
+        return parsed
     rc_m, out_m, _ = _run_git(root, ["branch", "--merged"])
-    return _parse_branches_output(out if rc == 0 else "", out_m if rc_m == 0 else "", current_branch)
+    return _parse_branches_output(local_out, out_m if rc_m == 0 else "", current_branch)
 
 
 def _parse_ref_badges(raw_refs: str) -> list[dict]:
@@ -340,19 +357,22 @@ _TAG_RE = re.compile(r"^[A-Za-z0-9._/@+-]{1,80}$")
 def _collect_tags(root: Path, *, limit: int = 40) -> list[dict]:
     rc, out, _ = _run_git(
         root,
-        ["tag", "--sort=-creatordate", "--format=%(refname:short)%09%(creatordate:short)%09%(subject)"],
+        ["tag", "--sort=-creatordate", "--format=%(refname:short)%09%(creatordate:short)%09%(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end)%09%(subject)"],
     )
     if rc != 0:
         return []
     tags: list[dict] = []
     for line in out.splitlines()[:limit]:
-        parts = line.split("	", 2)
+        parts = line.split("	", 3)
         if not parts or not parts[0].strip():
             continue
+        sha = parts[2].strip() if len(parts) > 2 else ""
         tags.append({
             "name": parts[0].strip(),
             "date": parts[1].strip() if len(parts) > 1 else "",
-            "subject": parts[2].strip() if len(parts) > 2 else "",
+            "sha": sha,
+            "short_sha": sha[:7] if sha else "",
+            "subject": parts[3].strip() if len(parts) > 3 else "",
         })
     return tags
 
@@ -534,6 +554,8 @@ def _read_text_if_small(path: Path, max_bytes: int = 200000) -> str | None:
     if not path.is_file():
         return ""
     try:
+        if path.stat().st_size > max_bytes:
+            return None
         raw = path.read_bytes()
     except OSError:
         return None
@@ -576,15 +598,16 @@ def git_working_file_diff(target_dir: str | Path, rel_path: str, ignore_ws: bool
     fdiffs = _parse_unified_diff_files(clipped)
     if fdiffs:
         new_txt = _read_text_if_small(full)
-        rc_show, head_txt, _ = _run_git(root, ["show", f"HEAD:{clean}"])
-        old_txt = (
-            _norm_lf(head_txt)
-            if rc_show == 0 and len(head_txt) <= 200000 and "\x00" not in head_txt[:4096]
-            else ("" if rc_show != 0 else None)
-        )
-        if old_txt is not None and new_txt is not None:
-            fdiffs[0]["old_text"] = old_txt
-            fdiffs[0]["new_text"] = new_txt
+        if new_txt is not None:
+            rc_show, head_txt, _ = _run_git(root, ["show", f"HEAD:{clean}"])
+            old_txt = (
+                _norm_lf(head_txt)
+                if rc_show == 0 and len(head_txt) <= 200000 and "\x00" not in head_txt[:4096]
+                else ("" if rc_show != 0 else None)
+            )
+            if old_txt is not None:
+                fdiffs[0]["old_text"] = old_txt
+                fdiffs[0]["new_text"] = new_txt
     return {"ok": True, "path": clean, "diff": clipped, "file_diffs": fdiffs}
 
 
@@ -592,9 +615,11 @@ def _backup_discard_file(root: Path, clean: str, full: Path) -> str:
     if not full.is_file():
         return ""
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    bpath = root / ".azu-backups" / "git_discard" / stamp / clean
+    discard_root = root / ".azu-backups" / "git_discard"
+    bpath = discard_root / stamp / clean
     bpath.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(full, bpath)
+    tool_runtime.finalize_azu_backup(root, r"^\d{8}_\d{6}(?:_\d+)?$", keep=20, subdir="git_discard")
     return bpath.relative_to(root).as_posix()
 
 
@@ -907,7 +932,7 @@ def git_fetch_prune(target_dir: str | Path, remote: str = "origin") -> dict:
     rem = str(remote or "origin").strip()
     if not re.match(r"^[A-Za-z0-9._-]{1,40}$", rem):
         return {"ok": False, "error": f"Invalid remote name: {rem}"}
-    rc, out, stderr = _run_git(root, ["fetch", "--prune", rem], timeout=45)
+    rc, out, stderr = _run_git(root, ["fetch", "--prune", "--tags", rem], timeout=45)
     if rc != 0:
         return {"ok": False, "error": (stderr or out or "git fetch failed").strip()}
     st = _parse_status(root)
@@ -1666,6 +1691,77 @@ def _gh_auth_probe(root: Path) -> tuple[bool, bool, str, list[dict], str]:
     return True, (rc_a == 0 or bool(accounts)), active_user, accounts, auth_text
 
 
+def _load_local_ref_sha_map(root: Path) -> dict[str, str]:
+    """Build an O(1) lookup map of local tags (peeled) and branches via a single `git show-ref --dereference` call."""
+    rc, out, _ = _run_git(root, ["show-ref", "--dereference"])
+    if rc != 0 or not out:
+        return {}
+    ref_map: dict[str, str] = {}
+    for ln in out.splitlines():
+        parts = ln.strip().split(None, 1)
+        if len(parts) != 2:
+            continue
+        sha, ref = parts
+        if ref.endswith("^{}"):
+            base_ref = ref[:-3]
+            ref_map[base_ref] = sha
+            continue
+        ref_map.setdefault(ref, sha)
+        if ref.startswith("refs/heads/"):
+            ref_map.setdefault(ref[len("refs/heads/"):], sha)
+        elif ref.startswith("refs/remotes/origin/"):
+            short_rem = ref[len("refs/remotes/"):]
+            ref_map.setdefault(short_rem, sha)
+            ref_map.setdefault(ref[len("refs/remotes/origin/"):], sha)
+    return ref_map
+
+
+def _enrich_gh_overview_releases(root: Path, releases: list, api_releases: list, repo_url: str) -> None:
+    """Attach resolved target_sha, target_commitish, and html_url onto gh_overview release items."""
+    if not releases:
+        return
+    api_by_tag: dict[str, dict] = {}
+    for item in (api_releases or []):
+        if isinstance(item, dict):
+            tname = str(item.get("tag_name") or "").strip()
+            if tname and tname not in api_by_tag:
+                api_by_tag[tname] = item
+    ref_map = _load_local_ref_sha_map(root)
+    for rel in releases:
+        if not isinstance(rel, dict):
+            continue
+        tag = str(rel.get("tagName") or "").strip()
+        is_draft = bool(rel.get("isDraft"))
+        api_item = api_by_tag.get(tag) or {}
+        if not rel.get("url"):
+            html_url = str(api_item.get("html_url") or "").strip()
+            if html_url:
+                rel["url"] = html_url
+            elif repo_url and tag:
+                rel["url"] = f"{repo_url}/releases/tag/{tag}"
+        tc = str(api_item.get("target_commitish") or "").strip()
+        if tc:
+            rel["target_commitish"] = tc
+        target_sha = ""
+        if not is_draft and tag:
+            target_sha = ref_map.get(f"refs/tags/{tag}", "")
+            if not target_sha and not ref_map:
+                local_tag = _resolve_local_commit(root, f"refs/tags/{tag}")
+                if local_tag and local_tag.get("sha"):
+                    target_sha = local_tag["sha"]
+        if not target_sha and tc:
+            if _HEX_SHA_RE.match(tc):
+                target_sha = tc
+            else:
+                target_sha = ref_map.get(tc, "") or ref_map.get(f"refs/heads/{tc}", "")
+                if not target_sha and not ref_map:
+                    local_tc = _resolve_local_commit(root, tc)
+                    if local_tc and local_tc.get("sha"):
+                        target_sha = local_tc["sha"]
+        if target_sha:
+            rel["target_sha"] = target_sha
+
+
 def gh_overview(target_dir: str | Path) -> dict:
     root, err = _resolve_git_root(target_dir)
     if root is None:
@@ -1677,19 +1773,23 @@ def gh_overview(target_dir: str | Path) -> dict:
     if not authenticated:
         return {"ok": True, "gh_available": True, "authenticated": False, "active_user": "", "accounts": [], "repo_url": repo_url, "auth_note": auth_text, "prs": [], "runs": [], "workflows": [], "releases": [], "secrets": []}
     queries = {
-        "prs": ["pr", "list", "--limit", "15", "--json", "number,title,headRefName,baseRefName,isDraft,url,statusCheckRollup"],
-        "runs": ["run", "list", "--limit", "25", "--json", "databaseId,name,workflowName,displayTitle,status,conclusion,headBranch,createdAt,url"],
+        "prs": ["pr", "list", "--limit", "15", "--json", "number,title,headRefName,baseRefName,headRefOid,isDraft,url,statusCheckRollup"],
+        "runs": ["run", "list", "--limit", "25", "--json", "databaseId,name,workflowName,displayTitle,status,conclusion,headBranch,headSha,createdAt,url"],
         "workflows": ["workflow", "list", "--all", "--json", "id,name,path,state"],
-        "releases": ["release", "list", "--limit", "10", "--json", "tagName,name,isDraft,publishedAt"],
+        "releases": ["release", "list", "--limit", "15", "--json", "tagName,name,isDraft,isPrerelease,publishedAt,createdAt"],
         "secrets": ["secret", "list", "--json", "name,updatedAt"],
     }
-    with ThreadPoolExecutor(max_workers=5) as pool:
+    slug = _repo_slug_from_url(repo_url)
+    if slug:
+        queries["api_releases"] = ["api", f"repos/{slug}/releases?per_page=15"]
+    with ThreadPoolExecutor(max_workers=6) as pool:
         futs = {k: pool.submit(_gh_json_list, root, args) for k, args in queries.items()}
         prs = futs["prs"].result()
         runs = futs["runs"].result()
         workflows = futs["workflows"].result()
         releases = futs["releases"].result()
         secrets = futs["secrets"].result()
+        api_releases = futs["api_releases"].result() if "api_releases" in futs else []
     local_dispatch = _parse_local_workflow_dispatch(root)
     for wf in workflows:
         if isinstance(wf, dict):
@@ -1698,10 +1798,8 @@ def gh_overview(target_dir: str | Path) -> dict:
             wf["file"] = fname
             wf["has_dispatch"] = bool(meta.get("has_dispatch", False))
             wf["inputs"] = meta.get("inputs") or []
+    _enrich_gh_overview_releases(root, releases, api_releases, repo_url)
     if repo_url:
-        for rel in releases:
-            if isinstance(rel, dict) and not rel.get("url") and rel.get("tagName"):
-                rel["url"] = f"{repo_url}/releases/tag/{rel['tagName']}"
         for sc in secrets:
             if isinstance(sc, dict) and not sc.get("url"):
                 sc["url"] = f"{repo_url}/settings/secrets/actions"
@@ -1916,6 +2014,17 @@ def gh_workflow_toggle(target_dir: str | Path, workflow: str, *, enable: bool) -
     return {"ok": True, "workflow": wf, "enabled": bool(enable), "output": (out or stderr).strip()}
 
 
+def _resolve_release_root_and_tag(target_dir: str | Path, tag: str) -> tuple[Path | None, str, str | None]:
+    """Resolve git root and validate release tag against _RELEASE_TAG_RE."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return None, "", err
+    clean_tag = str(tag or "").strip()
+    if not clean_tag or not _RELEASE_TAG_RE.match(clean_tag):
+        return None, "", f"Invalid release tag: {tag}"
+    return root, clean_tag, None
+
+
 def gh_create_draft_release(
     target_dir: str | Path,
     tag: str,
@@ -1926,12 +2035,9 @@ def gh_create_draft_release(
     prerelease: bool = False,
 ) -> dict:
     """Create a GitHub Draft Release via local gh CLI, optionally uploading asset files."""
-    root, err = _resolve_git_root(target_dir)
+    root, clean_tag, err = _resolve_release_root_and_tag(target_dir, tag)
     if root is None:
         return {"ok": False, "error": err}
-    clean_tag = str(tag or "").strip()
-    if not clean_tag or not _RELEASE_TAG_RE.match(clean_tag):
-        return {"ok": False, "error": f"Invalid release tag: {tag}"}
     cmd = ["release", "create", clean_tag]
     attached: list[str] = []
     for raw_f in (files or []):
@@ -1953,16 +2059,76 @@ def gh_create_draft_release(
 
 
 def gh_publish_release(target_dir: str | Path, tag: str) -> dict:
-    root, err = _resolve_git_root(target_dir)
+    root, clean_tag, err = _resolve_release_root_and_tag(target_dir, tag)
     if root is None:
         return {"ok": False, "error": err}
-    clean_tag = str(tag or "").strip()
-    if not clean_tag or not _RELEASE_TAG_RE.match(clean_tag):
-        return {"ok": False, "error": f"Invalid release tag: {tag}"}
     rc, out, stderr = _run_gh(root, ["release", "edit", clean_tag, "--draft=false"], timeout=30)
     if rc != 0:
         return {"ok": False, "error": (stderr or out or "gh release edit failed").strip()}
     return {"ok": True, "tag": clean_tag, "url": out.strip(), "output": (out or stderr).strip()}
+
+
+_LOG_RELEASE_USES_RE = re.compile(r"(?m)^\s*uses:\s*[^\n#]*reusable-log-release\.yml\b")
+_UPDATE_DRAFT_FALSE_RE = re.compile(r"(?im)^\s*update_draft\s*:\s*['\"]?false['\"]?\s*(?:#.*)?$")
+
+
+def _detect_log_release_draft_sync(root: Path) -> bool:
+    """Return True when a caller workflow uses reusable-log-release.yml with update_draft enabled (default true)."""
+    wf_dir = root / ".github" / "workflows"
+    if not wf_dir.is_dir():
+        return False
+    for yml in sorted(wf_dir.glob("*.y*ml")):
+        if yml.name.lower() == "reusable-log-release.yml":
+            continue
+        try:
+            txt = yml.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if not _LOG_RELEASE_USES_RE.search(txt):
+            continue
+        if not _UPDATE_DRAFT_FALSE_RE.search(txt):
+            return True
+    return False
+
+
+def gh_edit_release_notes(target_dir: str | Path, tag: str, notes: str) -> dict:
+    """Update GitHub Release Notes body via local gh CLI (--notes-file - over stdin)."""
+    root, clean_tag, err = _resolve_release_root_and_tag(target_dir, tag)
+    if root is None:
+        return {"ok": False, "error": err}
+    body = str(notes or "")
+    rc, out, stderr = _run_gh(
+        root,
+        ["release", "edit", clean_tag, "--notes-file", "-"],
+        timeout=30,
+        stdin_text=body,
+    )
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or "gh release edit failed").strip()}
+    return {"ok": True, "tag": clean_tag, "notes": body, "url": out.strip()}
+
+
+def gh_delete_draft_release(target_dir: str | Path, tag: str, *, cleanup_tag: bool = False) -> dict:
+    """Delete a GitHub Draft Release via local gh CLI (refuses to delete published releases)."""
+    root, clean_tag, err = _resolve_release_root_and_tag(target_dir, tag)
+    if root is None:
+        return {"ok": False, "error": err}
+    vrc, vout, verr = _run_gh(root, ["release", "view", clean_tag, "--json", "isDraft"], timeout=20)
+    if vrc != 0:
+        return {"ok": False, "error": (verr or vout or "gh release view failed").strip()}
+    try:
+        info = json.loads(vout or "{}")
+    except Exception:
+        info = {}
+    if not info.get("isDraft"):
+        return {"ok": False, "error": f"Release {clean_tag} is already published; only draft releases can be deleted here."}
+    cmd = ["release", "delete", clean_tag, "--yes"]
+    if cleanup_tag:
+        cmd.append("--cleanup-tag")
+    rc, out, stderr = _run_gh(root, cmd, timeout=30)
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or "gh release delete failed").strip()}
+    return {"ok": True, "tag": clean_tag, "cleanup_tag": bool(cleanup_tag), "output": (out or stderr).strip()}
 
 
 def git_init_repo(
@@ -2166,6 +2332,111 @@ def git_term_exec(target_dir: str | Path, command: str) -> dict:
         return {"ok": True, "rc": 1, "entry": entry}
 
 
+_HEX_SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
+
+
+def _resolve_local_commit(root: Path, ref_or_sha: str) -> dict | None:
+    """Resolve a local commit ref or SHA to basic metadata, or None if unavailable locally."""
+    ref = str(ref_or_sha or "").strip()
+    if not ref or ref.startswith("-") or any(ch.isspace() for ch in ref):
+        return None
+    rc, out, _ = _run_git(
+        root,
+        ["show", "--no-patch", "--date=short", "--format=%H%x1f%h%x1f%s%x1f%ad", f"{ref}^{{commit}}"],
+        timeout=5,
+    )
+    if rc != 0 or not (out or "").strip():
+        return None
+    fields = out.strip().split("\x1f")
+    if len(fields) < 4:
+        return None
+    full_sha = fields[0].strip()
+    if not full_sha:
+        return None
+    return {
+        "sha": full_sha,
+        "short": fields[1].strip() or full_sha[:7],
+        "subject": fields[2].strip(),
+        "date": fields[3].strip(),
+        "local_exists": True,
+    }
+
+
+def _repo_slug_from_url(repo_url: str) -> str:
+    m = re.match(r"^https?://github\.com/([^/]+/[^/]+?)(?:\.git)?/?$", str(repo_url or "").strip())
+    return m.group(1) if m else ""
+
+
+def _build_commit_target(root: Path, sha: str, *, ref: str = "", is_branch: bool = False, repo_base: str = "") -> dict | None:
+    clean_sha = str(sha or "").strip()
+    clean_ref = str(ref or clean_sha).strip()
+    if not clean_sha and not clean_ref:
+        return None
+    local = _resolve_local_commit(root, clean_sha or clean_ref)
+    if local:
+        resolved_sha = local["sha"]
+        return {
+            "ref": clean_ref or resolved_sha,
+            "sha": resolved_sha,
+            "short": local["short"],
+            "subject": local["subject"],
+            "date": local["date"],
+            "is_branch": bool(is_branch),
+            "local_exists": True,
+            "url": f"{repo_base}/commit/{resolved_sha}" if repo_base else "",
+        }
+    is_hex = bool(_HEX_SHA_RE.match(clean_sha))
+    return {
+        "ref": clean_ref,
+        "sha": clean_sha if is_hex else "",
+        "short": clean_sha[:7] if is_hex else "",
+        "subject": "",
+        "date": "",
+        "is_branch": bool(is_branch),
+        "local_exists": False,
+        "url": f"{repo_base}/commit/{clean_sha}" if (repo_base and is_hex) else "",
+    }
+
+
+def _fetch_gh_release_target_commitish(root: Path, tag: str, *, is_draft: bool, repo_base: str) -> str:
+    slug = _repo_slug_from_url(repo_base)
+    if not slug or not tag:
+        return ""
+    if not is_draft:
+        rc, out, _ = _run_gh(root, ["api", f"repos/{slug}/releases/tags/{quote(tag, safe='')}", "--jq", ".target_commitish // empty"], timeout=10)
+        return (out or "").strip() if rc == 0 else ""
+    rc, out, _ = _run_gh(root, ["api", f"repos/{slug}/releases?per_page=30"], timeout=12)
+    if rc != 0 or not (out or "").strip():
+        return ""
+    try:
+        items = json.loads(out)
+    except ValueError:
+        return ""
+    if isinstance(items, list):
+        for item in items:
+            if isinstance(item, dict) and str(item.get("tag_name") or "").strip() == tag:
+                return str(item.get("target_commitish") or "").strip()
+    return ""
+
+
+def _resolve_release_target_commit(root: Path, tag: str, *, is_draft: bool, repo_base: str) -> dict | None:
+    if not is_draft and tag:
+        local_tc = _build_commit_target(root, f"refs/tags/{tag}", ref=tag, is_branch=False, repo_base=repo_base)
+        if local_tc and local_tc.get("local_exists"):
+            return local_tc
+    tc = _fetch_gh_release_target_commitish(root, tag, is_draft=is_draft, repo_base=repo_base)
+    if not tc:
+        return None
+    is_hex = bool(_HEX_SHA_RE.match(tc))
+    return _build_commit_target(
+        root,
+        tc if is_hex else "",
+        ref=tc,
+        is_branch=not is_hex,
+        repo_base=repo_base,
+    )
+
+
 def gh_item_detail(target_dir: str | Path, kind: str, ref: str, *, include_log: bool = False) -> dict:
     """Fetch structured detail for a GitHub PR, Actions run, Release, or Repository Secret."""
     root, err = _resolve_git_root(target_dir)
@@ -2190,7 +2461,7 @@ def gh_item_detail(target_dir: str | Path, kind: str, ref: str, *, include_log: 
     spec = {
         "run": ["run", "view", r, "--json", "databaseId,displayTitle,workflowName,status,conclusion,headBranch,headSha,event,url,createdAt,updatedAt,jobs"],
         "release": ["release", "view", r, "--json", "tagName,name,body,isDraft,isPrerelease,publishedAt,createdAt,url,assets"],
-        "pr": ["pr", "view", r, "--json", "number,title,body,state,isDraft,headRefName,baseRefName,additions,deletions,changedFiles,url,statusCheckRollup,author"],
+        "pr": ["pr", "view", r, "--json", "number,title,body,state,isDraft,headRefName,headRefOid,baseRefName,additions,deletions,changedFiles,url,statusCheckRollup,author"],
     }.get(k)
     if not spec:
         return {"ok": False, "error": f"Unsupported kind: {k}"}
@@ -2201,6 +2472,41 @@ def gh_item_detail(target_dir: str | Path, kind: str, ref: str, *, include_log: 
         data = json.loads(out or "{}")
     except ValueError:
         return {"ok": False, "error": "Failed to parse gh JSON output."}
+    if isinstance(data, dict):
+        repo_base = ""
+        item_url = str(data.get("url") or "").strip()
+        for sep in ("/releases/", "/actions/", "/pull/"):
+            if sep in item_url:
+                repo_base = item_url.split(sep, 1)[0].rstrip("/")
+                break
+        if not repo_base:
+            repo_base = _resolve_github_repo_url(root).rstrip("/")
+        if k == "release":
+            tag = str(data.get("tagName") or r).strip()
+            is_draft_rel = bool(data.get("isDraft"))
+            if not is_draft_rel:
+                if repo_base and tag:
+                    data["source_archives"] = [
+                        {"name": "Source code (zip)", "format": "zip", "url": f"{repo_base}/archive/refs/tags/{tag}.zip"},
+                        {"name": "Source code (tar.gz)", "format": "tar.gz", "url": f"{repo_base}/archive/refs/tags/{tag}.tar.gz"},
+                    ]
+                else:
+                    data["source_archives"] = []
+            data["log_release_updates_draft"] = bool(is_draft_rel and _detect_log_release_draft_sync(root))
+            tc_info = _resolve_release_target_commit(root, tag, is_draft=is_draft_rel, repo_base=repo_base)
+            if tc_info:
+                data["target_commit"] = tc_info
+        elif k == "run":
+            head_sha = str(data.get("headSha") or "").strip()
+            tc_info = _build_commit_target(root, head_sha, ref=head_sha, is_branch=False, repo_base=repo_base)
+            if tc_info:
+                data["target_commit"] = tc_info
+        elif k == "pr":
+            head_oid = str(data.get("headRefOid") or "").strip()
+            head_br = str(data.get("headRefName") or "").strip()
+            tc_info = _build_commit_target(root, head_oid, ref=head_br or head_oid, is_branch=bool(head_br), repo_base=repo_base)
+            if tc_info:
+                data["target_commit"] = tc_info
     has_failed = k == "run" and str(data.get("conclusion") or "").lower() in ("failure", "timed_out", "cancelled")
     failed_log = ""
     if has_failed and include_log:
@@ -2484,133 +2790,137 @@ def gh_wiki_preview(
     }
 
 
-def gh_launch_web_login(target_dir: str | Path) -> dict:
-    raw_dir = str(target_dir or "").strip()
-    root = Path(raw_dir).expanduser().resolve() if raw_dir else REPO_ROOT
-    if not root.is_dir():
-        root = REPO_ROOT
-    res = tool_runtime.launch_gh_login(root)
-    if res.get("launched"):
-        _record_cmd(root, "gh", ["auth", "login", "--web", "-h", "github.com", "-p", "https"], 0, "Launched interactive login console window.", "", source="ui")
-    return res
+_p_str = tool_runtime.json_str
+_p_raw_str = tool_runtime.json_raw_str
+_p_int = tool_runtime.json_int
+_p_bool = tool_runtime.json_bool
+_p_list = tool_runtime.json_list
+_p_dict = tool_runtime.json_dict
 
 
-def gh_install_cli(target_dir: str | Path) -> dict:
-    raw_dir = str(target_dir or "").strip()
-    root = Path(raw_dir).expanduser().resolve() if raw_dir else REPO_ROOT
-    if not root.is_dir():
-        root = REPO_ROOT
-    res = tool_runtime.install_gh_cli()
-    if res.get("ran"):
-        _record_cmd(
-            root,
-            "winget",
-            ["install", "--id", "GitHub.cli", "-e"],
-            0 if res.get("ok") else 1,
-            str(res.get("output") or ""),
-            str(res.get("error") or ""),
-            source="ui",
-        )
-    return res
+def _route_stage(tgt: str, data: dict) -> dict:
+    paths = _p_list(data, "paths")
+    if paths is None and data.get("path"):
+        paths = [str(data.get("path"))]
+    return git_stage_files(tgt, paths, unstage=_p_bool(data, "unstage"), stage_all=_p_bool(data, "stage_all"))
+
+
+def _route_discard(tgt: str, data: dict) -> dict:
+    paths = _p_list(data, "paths")
+    if paths is not None:
+        return git_discard_paths(tgt, paths)
+    return git_discard_file(tgt, _p_str(data, "path"))
+
+
+def _route_gh_logout(tgt: str, data: dict) -> dict:
+    _invalidate_hub_gh_cache()
+    return tool_runtime.logout_gh_cli(tgt, _p_str(data, "user"))
+
+
+_GIT_WB_POST_ROUTES = {
+    "/api/git-wb/inspect": lambda t, d: inspect_git_workbench(t),
+    "/api/git-wb/status-only": lambda t, d: git_status_only(t),
+    "/api/git-wb/commits": lambda t, d: git_commits_page(
+        t, skip=_p_int(d, "skip"), limit=_p_int(d, "limit", 60),
+        branch=_p_str(d, "branch"), query=_p_str(d, "query"),
+        author=_p_str(d, "author"), path=_p_str(d, "path"),
+    ),
+    "/api/git-wb/init-repo": lambda t, d: git_init_repo(
+        t, default_branch=_p_str(d, "default_branch", "main"), remote_url=_p_str(d, "remote_url"),
+        initial_commit=_p_bool(d, "initial_commit"), commit_message=_p_str(d, "commit_message", "Initial commit"),
+    ),
+    "/api/git-wb/stash-push": lambda t, d: git_stash_push(t, _p_str(d, "message"), include_untracked=_p_bool(d, "include_untracked", True)),
+    "/api/git-wb/stash-show": lambda t, d: git_stash_show(t, _p_str(d, "ref")),
+    "/api/git-wb/stash-action": lambda t, d: git_stash_action(t, _p_str(d, "ref"), _p_str(d, "action")),
+    "/api/git-wb/branch-create": lambda t, d: git_branch_create(t, _p_str(d, "name"), checkout=_p_bool(d, "checkout", True), start_point=_p_str(d, "start_point")),
+    "/api/git-wb/branch-switch": lambda t, d: git_branch_switch(t, _p_str(d, "name"), auto_stash=_p_bool(d, "auto_stash")),
+    "/api/git-wb/branch-merge": lambda t, d: git_branch_merge(t, _p_str(d, "name"), into_target=_p_bool(d, "into_target")),
+    "/api/git-wb/branch-delete": lambda t, d: git_branch_delete(t, _p_str(d, "name"), force=_p_bool(d, "force")),
+    "/api/git-wb/branch-rename": lambda t, d: git_branch_rename(t, _p_str(d, "old_name"), _p_str(d, "new_name")),
+    "/api/git-wb/branch-clean-merged": lambda t, d: git_branch_delete_merged(t, d.get("names")),
+    "/api/git-wb/fetch": lambda t, d: git_fetch_prune(t, _p_str(d, "remote", "origin")),
+    "/api/git-wb/resolve-conflict": lambda t, d: git_resolve_conflict(t, _p_str(d, "path"), strategy=_p_str(d, "strategy", "ours")),
+    "/api/git-wb/abort-op": lambda t, d: git_abort_op(t),
+    "/api/git-wb/sync-preview": lambda t, d: git_sync_preview(t, _p_str(d, "source_branch")),
+    "/api/git-wb/file-diff": lambda t, d: git_working_file_diff(t, _p_str(d, "path"), ignore_ws=_p_bool(d, "ignore_ws")),
+    "/api/git-wb/apply-file-text": lambda t, d: git_apply_file_text(t, _p_str(d, "path"), _p_raw_str(d, "content")),
+    "/api/git-wb/stage": _route_stage,
+    "/api/git-wb/commit": lambda t, d: git_commit(t, _p_str(d, "message"), stage_all=_p_bool(d, "stage_all"), amend=_p_bool(d, "amend"), paths=_p_list(d, "paths")),
+    "/api/git-wb/push": lambda t, d: git_push(t, _p_str(d, "remote", "origin")),
+    "/api/git-wb/pull": lambda t, d: git_pull(t, _p_str(d, "remote", "origin")),
+    "/api/git-wb/repo-tree": lambda t, d: git_list_repo_tree(t),
+    "/api/git-wb/file-preview": lambda t, d: git_read_file_preview(t, _p_str(d, "path")),
+    "/api/git-wb/commit-diff": lambda t, d: git_commit_diff(t, _p_str(d, "hash"), ignore_ws=_p_bool(d, "ignore_ws")),
+    "/api/git-wb/discard-file": _route_discard,
+    "/api/git-wb/undo-last-commit": lambda t, d: git_undo_last_commit(t),
+    "/api/git-wb/revert-commit": lambda t, d: git_revert_commit(t, _p_str(d, "hash")),
+    "/api/git-wb/cherry-pick": lambda t, d: git_cherry_pick(t, _p_str(d, "hash")),
+    "/api/git-wb/ignore-untrack": lambda t, d: git_ignore_and_untrack(t, _p_str(d, "path"), is_dir=_p_bool(d, "is_dir"), untrack=_p_bool(d, "untrack", True)),
+    "/api/git-wb/tag-create": lambda t, d: git_tag_create(t, _p_str(d, "name"), _p_str(d, "message"), target_ref=_p_str(d, "target_ref")),
+    "/api/git-wb/tag-push": lambda t, d: git_tag_push(t, _p_str(d, "name"), _p_str(d, "remote", "origin")),
+    "/api/git-wb/tag-delete": lambda t, d: git_tag_delete(t, _p_str(d, "name")),
+    "/api/git-wb/tag-remote-status": lambda t, d: git_tag_remote_status(t),
+    "/api/git-wb/tag-sync": lambda t, d: git_tag_sync(t),
+    "/api/git-wb/tag-detail": lambda t, d: git_tag_detail(t, _p_str(d, "name")),
+    "/api/git-wb/tag-delete-remote": lambda t, d: git_tag_delete_remote(t, _p_str(d, "name")),
+    "/api/git-wb/gh-item-detail": lambda t, d: gh_item_detail(t, _p_str(d, "kind"), _p_str(d, "ref"), include_log=_p_bool(d, "include_log")),
+    "/api/git-wb/archive-preview": lambda t, d: release_bundle.preview_git_archive(
+        t,
+        ref=_p_str(d, "ref", "HEAD"),
+        fmt=_p_str(d, "format", "zip"),
+        write_output=_p_bool(d, "write_output"),
+        out_dir=_p_str(d, "out_dir", "dist"),
+        output_name=_p_str(d, "output_name"),
+    ),
+    "/api/git-wb/gh-run-failed-log": lambda t, d: gh_run_failed_log(t, _p_str(d, "run_id")),
+    "/api/git-wb/rule-tree": lambda t, d: git_repo_rule_tree(t, _p_str(d, "mode", "gitignore"), draft_text=d.get("draft_text")),
+    "/api/git-wb/rule-save": lambda t, d: git_rule_file_save(t, _p_str(d, "mode", "gitignore"), _p_raw_str(d, "content")),
+    "/api/git-wb/check-ignore": lambda t, d: git_check_ignore(t, _p_str(d, "path")),
+    "/api/git-wb/gh-overview": lambda t, d: gh_overview(t),
+    "/api/git-wb/gh-auth-switch": lambda t, d: gh_auth_switch(t, _p_str(d, "user")),
+    "/api/git-wb/gh-pr-create": lambda t, d: gh_pr_create(
+        t, _p_str(d, "title"), _p_str(d, "body"), _p_str(d, "base"),
+        head=_p_str(d, "head"), draft=_p_bool(d, "draft"), fill=_p_bool(d, "fill"),
+    ),
+    "/api/git-wb/gh-pr-merge": lambda t, d: gh_pr_merge(t, d.get("number") or "", _p_str(d, "method", "merge")),
+    "/api/git-wb/gh-pr-close": lambda t, d: gh_pr_close(t, d.get("number") or ""),
+    "/api/git-wb/gh-secret-set": lambda t, d: gh_secret_set(t, _p_str(d, "name"), _p_str(d, "value")),
+    "/api/git-wb/gh-secret-delete": lambda t, d: gh_secret_delete(t, _p_str(d, "name")),
+    "/api/git-wb/gh-rerun": lambda t, d: gh_rerun_failed_run(t, _p_str(d, "run_id"), failed_only=_p_bool(d, "failed_only", True)),
+    "/api/git-wb/gh-run-cancel": lambda t, d: gh_run_cancel(t, _p_str(d, "run_id")),
+    "/api/git-wb/gh-run-delete": lambda t, d: gh_run_delete(t, _p_str(d, "run_id")),
+    "/api/git-wb/gh-workflow-run": lambda t, d: gh_workflow_run(t, _p_str(d, "workflow"), _p_str(d, "ref"), _p_dict(d, "inputs")),
+    "/api/git-wb/gh-workflow-toggle": lambda t, d: gh_workflow_toggle(t, _p_str(d, "workflow"), enable=_p_bool(d, "enable", True)),
+    "/api/git-wb/gh-draft-release": lambda t, d: gh_create_draft_release(
+        t, _p_str(d, "tag"), _p_str(d, "title"), _p_str(d, "notes"),
+        files=_p_list(d, "files"), prerelease=_p_bool(d, "prerelease"),
+    ),
+    "/api/git-wb/gh-release-publish": lambda t, d: gh_publish_release(t, _p_str(d, "tag")),
+    "/api/git-wb/gh-release-edit-notes": lambda t, d: gh_edit_release_notes(t, _p_str(d, "tag"), _p_str(d, "notes")),
+    "/api/git-wb/gh-release-delete-draft": lambda t, d: gh_delete_draft_release(t, _p_str(d, "tag"), cleanup_tag=_p_bool(d, "cleanup_tag")),
+    "/api/git-wb/gh-status": lambda t, d: tool_runtime.get_gh_status(t),
+    "/api/git-wb/gh-job-start": lambda t, d: tool_runtime.start_gh_setup_job(_p_str(d, "action"), t),
+    "/api/git-wb/gh-job-poll": lambda t, d: tool_runtime.poll_gh_setup_job(_p_str(d, "job_id"), _p_int(d, "offset")),
+    "/api/git-wb/gh-logout": _route_gh_logout,
+    "/api/git-wb/term-log": lambda t, d: git_term_log(_p_int(d, "since_seq")),
+    "/api/git-wb/term-clear": lambda t, d: git_term_clear(),
+    "/api/git-wb/term-exec": lambda t, d: git_term_exec(t, _p_str(d, "command")),
+    "/api/git-wb/wiki-status": lambda t, d: gh_wiki_status(t),
+    "/api/git-wb/wiki-enable": lambda t, d: gh_wiki_enable(t),
+    "/api/git-wb/wiki-preview": lambda t, d: gh_wiki_preview(
+        t, docs_dir=_p_str(d, "docs_dir", "docs"),
+        sync_readme=_p_bool(d, "sync_readme", True),
+        generate_sidebar=_p_bool(d, "generate_sidebar", True),
+        exclude_patterns=_p_str(d, "exclude_patterns"),
+        rewrite_images=_p_bool(d, "rewrite_images", True),
+        repo=_p_str(d, "repo"), branch=_p_str(d, "branch", "main"),
+    ),
+}
 
 
 def handle_git_workbench_post(handler, req_path: str, data: dict, *, default_root: Path | None = None) -> bool:
     tgt = str(data.get("target_dir") or (default_root or REPO_ROOT)).strip()
-    routes = {
-        "/api/git-wb/inspect": lambda: inspect_git_workbench(tgt),
-        "/api/git-wb/status-only": lambda: git_status_only(tgt),
-        "/api/git-wb/commits": lambda: git_commits_page(
-            tgt,
-            skip=int(data.get("skip") or 0),
-            limit=int(data.get("limit") or 60),
-            branch=str(data.get("branch") or ""),
-            query=str(data.get("query") or ""),
-            author=str(data.get("author") or ""),
-            path=str(data.get("path") or ""),
-        ),
-        "/api/git-wb/init-repo": lambda: git_init_repo(
-            tgt,
-            default_branch=str(data.get("default_branch") or "main"),
-            remote_url=str(data.get("remote_url") or ""),
-            initial_commit=bool(data.get("initial_commit", False)),
-            commit_message=str(data.get("commit_message") or "Initial commit"),
-        ),
-        "/api/git-wb/stash-push": lambda: git_stash_push(tgt, str(data.get("message") or ""), include_untracked=bool(data.get("include_untracked", True))),
-        "/api/git-wb/stash-show": lambda: git_stash_show(tgt, str(data.get("ref") or "")),
-        "/api/git-wb/stash-action": lambda: git_stash_action(tgt, str(data.get("ref") or ""), str(data.get("action") or "")),
-        "/api/git-wb/branch-create": lambda: git_branch_create(tgt, str(data.get("name") or ""), checkout=bool(data.get("checkout", True)), start_point=str(data.get("start_point") or "")),
-        "/api/git-wb/branch-switch": lambda: git_branch_switch(tgt, str(data.get("name") or ""), auto_stash=bool(data.get("auto_stash", False))),
-        "/api/git-wb/branch-merge": lambda: git_branch_merge(tgt, str(data.get("name") or ""), into_target=bool(data.get("into_target", False))),
-        "/api/git-wb/branch-delete": lambda: git_branch_delete(tgt, str(data.get("name") or ""), force=bool(data.get("force", False))),
-        "/api/git-wb/branch-rename": lambda: git_branch_rename(tgt, str(data.get("old_name") or ""), str(data.get("new_name") or "")),
-        "/api/git-wb/branch-clean-merged": lambda: git_branch_delete_merged(tgt, data.get("names")),
-        "/api/git-wb/fetch": lambda: git_fetch_prune(tgt, str(data.get("remote") or "origin")),
-        "/api/git-wb/resolve-conflict": lambda: git_resolve_conflict(tgt, str(data.get("path") or ""), strategy=str(data.get("strategy") or "ours")),
-        "/api/git-wb/abort-op": lambda: git_abort_op(tgt),
-        "/api/git-wb/sync-preview": lambda: git_sync_preview(tgt, str(data.get("source_branch") or "")),
-        "/api/git-wb/file-diff": lambda: git_working_file_diff(tgt, str(data.get("path") or ""), ignore_ws=bool(data.get("ignore_ws", False))),
-        "/api/git-wb/apply-file-text": lambda: git_apply_file_text(tgt, str(data.get("path") or ""), str(data.get("content") if data.get("content") is not None else "")),
-        "/api/git-wb/stage": lambda: git_stage_files(tgt, data.get("paths") if isinstance(data.get("paths"), list) else ([str(data.get("path"))] if data.get("path") else None), unstage=bool(data.get("unstage", False)), stage_all=bool(data.get("stage_all", False))),
-        "/api/git-wb/commit": lambda: git_commit(tgt, str(data.get("message") or ""), stage_all=bool(data.get("stage_all", False)), amend=bool(data.get("amend", False)), paths=data.get("paths") if isinstance(data.get("paths"), list) else None),
-        "/api/git-wb/push": lambda: git_push(tgt, str(data.get("remote") or "origin")),
-        "/api/git-wb/pull": lambda: git_pull(tgt, str(data.get("remote") or "origin")),
-        "/api/git-wb/repo-tree": lambda: git_list_repo_tree(tgt),
-        "/api/git-wb/file-preview": lambda: git_read_file_preview(tgt, str(data.get("path") or "")),
-        "/api/git-wb/commit-diff": lambda: git_commit_diff(tgt, str(data.get("hash") or ""), ignore_ws=bool(data.get("ignore_ws", False))),
-        "/api/git-wb/discard-file": lambda: git_discard_paths(tgt, data.get("paths")) if isinstance(data.get("paths"), list) else git_discard_file(tgt, str(data.get("path") or "")),
-        "/api/git-wb/undo-last-commit": lambda: git_undo_last_commit(tgt),
-        "/api/git-wb/revert-commit": lambda: git_revert_commit(tgt, str(data.get("hash") or "")),
-        "/api/git-wb/cherry-pick": lambda: git_cherry_pick(tgt, str(data.get("hash") or "")),
-        "/api/git-wb/ignore-untrack": lambda: git_ignore_and_untrack(tgt, str(data.get("path") or ""), is_dir=bool(data.get("is_dir", False)), untrack=bool(data.get("untrack", True))),
-        "/api/git-wb/tag-create": lambda: git_tag_create(tgt, str(data.get("name") or ""), str(data.get("message") or ""), target_ref=str(data.get("target_ref") or "")),
-        "/api/git-wb/tag-push": lambda: git_tag_push(tgt, str(data.get("name") or ""), str(data.get("remote") or "origin")),
-        "/api/git-wb/tag-delete": lambda: git_tag_delete(tgt, str(data.get("name") or "")),
-        "/api/git-wb/tag-remote-status": lambda: git_tag_remote_status(tgt),
-        "/api/git-wb/tag-sync": lambda: git_tag_sync(tgt),
-        "/api/git-wb/tag-detail": lambda: git_tag_detail(tgt, str(data.get("name") or "")),
-        "/api/git-wb/tag-delete-remote": lambda: git_tag_delete_remote(tgt, str(data.get("name") or "")),
-        "/api/git-wb/gh-item-detail": lambda: gh_item_detail(tgt, str(data.get("kind") or ""), str(data.get("ref") or ""), include_log=bool(data.get("include_log", False))),
-        "/api/git-wb/gh-run-failed-log": lambda: gh_run_failed_log(tgt, str(data.get("run_id") or "")),
-        "/api/git-wb/rule-tree": lambda: git_repo_rule_tree(tgt, str(data.get("mode") or "gitignore"), draft_text=data.get("draft_text")),
-        "/api/git-wb/rule-save": lambda: git_rule_file_save(tgt, str(data.get("mode") or "gitignore"), str(data.get("content") if data.get("content") is not None else "")),
-        "/api/git-wb/check-ignore": lambda: git_check_ignore(tgt, str(data.get("path") or "")),
-        "/api/git-wb/gh-overview": lambda: gh_overview(tgt),
-        "/api/git-wb/gh-auth-switch": lambda: gh_auth_switch(tgt, str(data.get("user") or "")),
-        "/api/git-wb/gh-pr-create": lambda: gh_pr_create(tgt, str(data.get("title") or ""), str(data.get("body") or ""), str(data.get("base") or ""), head=str(data.get("head") or ""), draft=bool(data.get("draft", False)), fill=bool(data.get("fill", False))),
-        "/api/git-wb/gh-pr-merge": lambda: gh_pr_merge(tgt, data.get("number") or "", str(data.get("method") or "merge")),
-        "/api/git-wb/gh-pr-close": lambda: gh_pr_close(tgt, data.get("number") or ""),
-        "/api/git-wb/gh-secret-set": lambda: gh_secret_set(tgt, str(data.get("name") or ""), str(data.get("value") or "")),
-        "/api/git-wb/gh-secret-delete": lambda: gh_secret_delete(tgt, str(data.get("name") or "")),
-        "/api/git-wb/gh-rerun": lambda: gh_rerun_failed_run(tgt, str(data.get("run_id") or ""), failed_only=bool(data.get("failed_only", True))),
-        "/api/git-wb/gh-run-cancel": lambda: gh_run_cancel(tgt, str(data.get("run_id") or "")),
-        "/api/git-wb/gh-run-delete": lambda: gh_run_delete(tgt, str(data.get("run_id") or "")),
-        "/api/git-wb/gh-workflow-run": lambda: gh_workflow_run(tgt, str(data.get("workflow") or ""), str(data.get("ref") or ""), data.get("inputs") if isinstance(data.get("inputs"), dict) else None),
-        "/api/git-wb/gh-workflow-toggle": lambda: gh_workflow_toggle(tgt, str(data.get("workflow") or ""), enable=bool(data.get("enable", True))),
-        "/api/git-wb/gh-draft-release": lambda: gh_create_draft_release(tgt, str(data.get("tag") or ""), str(data.get("title") or ""), str(data.get("notes") or ""), files=data.get("files") if isinstance(data.get("files"), list) else None, prerelease=bool(data.get("prerelease", False))),
-        "/api/git-wb/gh-release-publish": lambda: gh_publish_release(tgt, str(data.get("tag") or "")),
-        "/api/git-wb/gh-status": lambda: tool_runtime.get_gh_status(tgt),
-        "/api/git-wb/gh-install": lambda: gh_install_cli(tgt),
-        "/api/git-wb/gh-launch-login": lambda: gh_launch_web_login(tgt),
-        "/api/git-wb/gh-job-start": lambda: tool_runtime.start_gh_setup_job(str(data.get("action") or ""), tgt),
-        "/api/git-wb/gh-job-poll": lambda: tool_runtime.poll_gh_setup_job(str(data.get("job_id") or ""), int(data.get("offset") or 0)),
-        "/api/git-wb/gh-logout": lambda: (_invalidate_hub_gh_cache() or tool_runtime.logout_gh_cli(tgt, str(data.get("user") or ""))),
-        "/api/git-wb/term-log": lambda: git_term_log(int(data.get("since_seq") or 0)),
-        "/api/git-wb/term-clear": lambda: git_term_clear(),
-        "/api/git-wb/term-exec": lambda: git_term_exec(tgt, str(data.get("command") or "")),
-        "/api/git-wb/wiki-status": lambda: gh_wiki_status(tgt),
-        "/api/git-wb/wiki-enable": lambda: gh_wiki_enable(tgt),
-        "/api/git-wb/wiki-preview": lambda: gh_wiki_preview(
-            tgt,
-            docs_dir=str(data.get("docs_dir") or "docs"),
-            sync_readme=bool(data.get("sync_readme", True)),
-            generate_sidebar=bool(data.get("generate_sidebar", True)),
-            exclude_patterns=str(data.get("exclude_patterns") or ""),
-            rewrite_images=bool(data.get("rewrite_images", True)),
-            repo=str(data.get("repo") or ""),
-            branch=str(data.get("branch") or "main"),
-        ),
-    }
-    fn = routes.get(req_path)
+    fn = _GIT_WB_POST_ROUTES.get(req_path)
     if fn is None:
         from tools import git_workbench_ext, git_workbench_gh_ext, git_workbench_deep, git_workbench_insights
         for sub_fn in (
@@ -2622,7 +2932,7 @@ def handle_git_workbench_post(handler, req_path: str, data: dict, *, default_roo
             if sub_fn(handler, req_path, data, default_root=default_root):
                 return True
         return False
-    res = fn()
+    res = fn(tgt, data)
     tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
     return True
 

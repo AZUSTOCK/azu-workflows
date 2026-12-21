@@ -66,14 +66,15 @@ More templates are available under [`examples/`](examples/).
 
 ## Release Artifacts
 
-Every GitHub Release provides three ways to adopt **AzuWorkflows**:
-- **GitHub Actions only (no download)**: Reference `uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-*.yml@<tag>` directly.
+Every GitHub Release provides four ways to adopt **AzuWorkflows**:
+- **GitHub Actions only (no download)**: Reference `uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-*.yml@<tag>` (or floating major tag `@U0`) directly.
+- **Windows Portable Hub Bundle (`azu-workflows-hub-win64-portable-<tag>.zip`)**: Zero-setup Windows archive bundling embedded Python 3.12 (`runtime/python/`) alongside the Local Tools Hub — unzip and double-click `azu_hub.bat` with no system Python required.
 - **External Local Tools Bundle (`azu-workflows-local-tools-<tag>.zip`)**: Standalone package wrapped in a versioned folder with pre-filtered Hub config, Setup Wizard, Embed Studio, Version & Log Studio, EXIF Inspector, Text Inspector, Repository Guard, Image Tool, WebP Converter, and bilingual guides (excludes internal tests and maintainer-only tools).
 - **Release Source (`Source code (zip)`)**: Slim Git archive exported via `.gitattributes` `export-ignore` (Hub automatically hides omitted maintainer cards at runtime). For full source including `tests/` and maintainer utilities, clone the repository with `git clone`.
 
 ## Local Tools Hub
 
-Requires **Python 3.9+** (pure stdlib core; optional extras in `requirements-optional.txt`). Launch `azu_hub.bat` (Windows) / `./azu_hub.sh` (macOS/Linux) or run:
+Requires **Python 3.9+** (or use the Windows Portable Hub Bundle with embedded Python; core is pure stdlib, optional extras in `requirements-optional.txt`). Launch `azu_hub.bat` (Windows) / `./azu_hub.sh` (macOS/Linux) — Git-cloned installations support silent background update checks and one-click `git pull` self-update inside the Hub — or run:
 
 ```bash
 python tools/init_workflow.py
@@ -101,9 +102,9 @@ To launch a Project Hub locked to a single external repository, run `python -m t
 | **Workflow & Dependency Auditor** | Via Hub / CLI | Audit `.github/workflows` Actions (including reusable workflows) and Python/Node dependencies with one-click major upgrades. |
 | **External Link Checker** | Via Hub / CLI | Scan Markdown, JSON, and HTML external links with live HTTP status checks, single-link retry, and report export. |
 | **Windows Launcher & PWA Bridge** | Via Hub / CLI | Compile lightweight native `.exe` launchers via Windows `csc.exe`, register the allowlisted `azu://` protocol for PWA launching, and unblock scripts. |
-| **Release Bundle Studio** | Via Hub / CLI | Preview `.release_bundle.json` inclusion & folder sizes, switch Full/Slim presets, build ZIP + merged `SHA256SUMS.txt`, and create GitHub Draft Releases (`gh` CLI). |
+| **Release Bundle Studio** | Via Hub / CLI | Preview `.release_bundle.json` inclusion & folder sizes, run real `git archive` (`zip`/`tar.gz`) previews honoring `.gitattributes` `export-ignore`, switch Full/Slim presets, build ZIP + merged `SHA256SUMS.txt`, and create GitHub Draft Releases (`gh` CLI). |
 
-> Hub also includes an interactive **Guided Scenario Wizard & Quick Reference** (`Ctrl+K` Command Palette, persistent drag-resizable panes/modals with viewport reclamping, and Preferences Export/Import), a **Visual Unit Test Runner** (live progress streaming, Master-Detail split, KPI filters, single-test/module re-runs), shared **Full-Workbench Expand** (Test Runner, CLI Console & GitHub Actions CI panel, `Esc` to exit), one-click **Rerun Failed** on failed GitHub Actions runs (`gh` CLI), and **Local Backup Restore** + **Prune Backups >30d** in the Backup Manager.
+> Hub also includes an interactive **Guided Scenario Wizard & Quick Reference** (`Ctrl+K` Command Palette, persistent drag-resizable panes/modals with viewport reclamping, and Preferences Export/Import), active-project-synced **Build & Verification Tasks** & **Visual Unit Test Runner** (both follow the top-right global project switcher with per-repo isolated state, live progress streaming, Master-Detail split, KPI filters, and single-test/module re-runs), shared **Full-Workbench Expand** (Test Runner, CLI Console & GitHub Actions CI panel, `Esc` to exit), one-click **Rerun Failed** on failed GitHub Actions runs (`gh` CLI), and **Local Backup Restore** + **Prune Backups >30d** in the Backup Manager.
 
 See [Local Tools Guide (EN)](tools/GUIDE.md) | [本機工具指南 (繁體中文)](tools/GUIDE.zh-Hant.md) for shortcuts and detailed usage.
 

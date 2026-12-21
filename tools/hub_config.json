@@ -71,7 +71,8 @@
       "desc": "Scan tracked backups, local state files, .env/keys, suspected secrets, and large files with custom forbidden filename rules.",
       "paths": [
         "tools/repo_guard.py",
-        "tools/repo_guard.html"
+        "tools/repo_guard.html",
+        "tools/repo_guard_assets"
       ]
     },
     {
@@ -97,7 +98,8 @@
       "desc": "Inspect JPEG/PNG/WebP/SVG EXIF, GPS, XMP, and XPAuthor/XPComment copyright tags across repos with optional copyright preservation.",
       "paths": [
         "tools/exif_inspector.py",
-        "tools/exif_inspector.html"
+        "tools/exif_inspector.html",
+        "tools/exif_inspector_assets"
       ]
     },
     {
@@ -167,7 +169,8 @@
       "paths": [
         "tools/tool_scaffolder.py",
         "tools/tool_scaffolder.html",
-        "tools/base_ui.css"
+        "tools/base_ui.css",
+        "tools/tool_scaffolder_assets"
       ]
     },
     {
@@ -195,7 +198,8 @@
       "paths": [
         "tools/svg_studio.py",
         "tools/svg_studio.html",
-        "tools/svgs.json"
+        "tools/svgs.json",
+        "tools/svg_studio_assets"
       ]
     },
     {
@@ -260,7 +264,8 @@
       "desc": "Preview .release_bundle.json file inclusion and size breakdown, build ZIP + SHA256SUMS.txt, and create GitHub Draft Releases.",
       "paths": [
         "tools/release_bundle.py",
-        "tools/release_bundle_studio.html"
+        "tools/release_bundle_studio.html",
+        "tools/release_bundle_assets"
       ]
     }
   ],

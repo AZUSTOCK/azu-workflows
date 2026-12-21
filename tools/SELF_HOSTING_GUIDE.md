@@ -41,7 +41,7 @@ AzuWorkflows 本身已內建 `.github/workflows/release.yml`，會以本機相�
 
 ## 3. 工具模板建置（Tool Scaffolder）
 
-- **AzuWorkflows 本身是共用底座的唯一來源**：`tools/` 目錄直接維護 `tool_runtime.py`、`base_ui.css`、`shared_ui.js`、`diff_ui.js`、`svgs.json`，因此**本專案內不需要建立 `tools/_azu_base/`**。
+- **AzuWorkflows 本身是共用底座的唯一來源**：`tools/` 目錄直接維護 `tool_runtime.py`、`base_ui.css`、`shared_ui.js`、`shared_ui_widgets.js`、`shared_ui_layout.js`、`shared_ui_modals.js`、`diff_ui.js`、`svgs.json`，因此**本專案內不需要建立 `tools/_azu_base/`**。
 - **管理外部追蹤專案（如 `git_page`、`azucout`、`azubar`）**：
   1. 開啟 **[4] 工具模板建置器**（或雙擊 `tool_scaffolder.bat`）。
   2. 點頂部「檢查全部專案底座」，可一鍵預覽差異並批次導入／更新各專案的 `tools/_azu_base/`（自動寫入 `manifest.json` 並備份舊檔至 `.azu-backups/`）。

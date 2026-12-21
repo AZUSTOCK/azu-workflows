@@ -10,6 +10,7 @@ Supports:
 """
 from __future__ import annotations
 
+from collections import deque
 import fnmatch
 import hashlib
 from datetime import datetime, timezone
@@ -213,41 +214,9 @@ def _norm_rel_path(path_str: str) -> str:
 
 
 def _build_commit_earliest_tag_map(root_dir: Path) -> dict[str, str]:
-    """Compute commit -> earliest semver tag in ONE git call (eliminates N*git tag --contains)."""
-    raw = _run_git(root_dir, ['log', '--all', '--format=%H%x09%P%x09%D', '--decorate-refs=refs/tags/*'])
-    if not raw:
-        return {}
-    parents_map: dict[str, list[str]] = {}
-    tag_to_commit: list[tuple[tuple[int, int, int, int], str, str]] = []
-    for line in raw.splitlines():
-        parts = line.split('\t')
-        if not parts:
-            continue
-        chash = parts[0].strip()
-        if not chash:
-            continue
-        parents_map[chash] = parts[1].strip().split() if len(parts) > 1 and parts[1].strip() else []
-        if len(parts) > 2 and parts[2].strip():
-            for dec in parts[2].split(','):
-                dec = dec.strip()
-                if dec.startswith('tag:'):
-                    tname = dec[4:].strip()
-                    tup = semver_tuple(tname)
-                    if tup is not None:
-                        tag_to_commit.append((tup, tname, chash))
-    tag_to_commit.sort(key=lambda x: x[0])
-    commit_tag: dict[str, str] = {}
-    for _, tname, start_hash in tag_to_commit:
-        stack = [start_hash]
-        while stack:
-            cur = stack.pop()
-            if cur in commit_tag:
-                continue
-            commit_tag[cur] = tname
-            for p in parents_map.get(cur) or ():
-                if p not in commit_tag:
-                    stack.append(p)
-    return commit_tag
+    """Compute commit -> earliest semver tag in ONE git call via shared tool_runtime helper."""
+    from tools import tool_runtime as _tr
+    return _tr.build_commit_earliest_tag_map(root_dir)[0]
 
 
 def _run_git_full(root_dir: Path, args: list[str], *, timeout: int = 30) -> tuple[int, str, str]:
@@ -480,7 +449,75 @@ class VersionLogEngine:
             cfg['items'] = []
         if not isinstance(cfg.get('extensions'), dict):
             cfg['extensions'] = {}
+        if cfg.get('sync_hub_tools', True) is not False:
+            self._merge_hub_config_tools(cfg)
         return cfg
+
+    def _merge_hub_config_tools(self, cfg: dict) -> None:
+        """Prevent hub_config.json / .azu_versions.json drift by auto-registering missing Hub tools and paths."""
+        hub_cfg_path = next(
+            (p for p in (self.root / '.azuworkflows' / 'hub_config.json', self.root / 'tools' / 'hub_config.json') if p.is_file()),
+            None,
+        )
+        if hub_cfg_path is None:
+            return
+        try:
+            hub_raw = json.loads(hub_cfg_path.read_text(encoding='utf-8-sig'))
+        except (OSError, ValueError):
+            return
+        hub_tools = hub_raw.get('tools') if isinstance(hub_raw, dict) else None
+        if not isinstance(hub_tools, list) or not hub_tools:
+            return
+        items = cfg.get('items') or []
+        by_id: dict[str, dict] = {}
+        all_tracked_paths: set[str] = set()
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            iid = str(it.get('id') or '').strip().replace('-', '_')
+            if iid:
+                by_id[iid] = it
+            for p in (it.get('paths') or []):
+                np = _norm_rel_path(p)
+                if np:
+                    all_tracked_paths.add(np)
+        for tool in hub_tools:
+            if not isinstance(tool, dict):
+                continue
+            raw_id = str(tool.get('id') or '').strip()
+            if not raw_id:
+                continue
+            norm_id = raw_id.replace('-', '_')
+            t_paths = [_norm_rel_path(p) for p in (tool.get('paths') or []) if _norm_rel_path(p)]
+            if not t_paths:
+                continue
+            matched = by_id.get(norm_id)
+            if matched is None:
+                # Match by overlapping primary .py / .html path (e.g. release-bundle <-> release_bundle_studio)
+                primary = {p for p in t_paths if p.endswith(('.py', '.html'))}
+                for it in items:
+                    it_paths = {_norm_rel_path(p) for p in (it.get('paths') or []) if _norm_rel_path(p)}
+                    if primary & it_paths:
+                        matched = it
+                        break
+            if matched is None:
+                entry = {
+                    'id': norm_id,
+                    'name': str(tool.get('name') or norm_id).strip(),
+                    'category': 'tool',
+                    'paths': list(t_paths),
+                }
+                items.append(entry)
+                by_id[norm_id] = entry
+                all_tracked_paths.update(t_paths)
+            else:
+                cur_paths = list(matched.get('paths') or [])
+                for tp in t_paths:
+                    if tp not in all_tracked_paths:
+                        cur_paths.append(tp)
+                        all_tracked_paths.add(tp)
+                matched['paths'] = cur_paths
+        cfg['items'] = items
 
     def save_config(self, cfg: dict) -> dict:
         merged = self.default_config()
@@ -953,7 +990,7 @@ class VersionLogEngine:
             'returncode': None,
             'duration_sec': 0.0,
             'command': cmd_str,
-            'chunks': [],
+            'chunks': deque(maxlen=600),
             'cancelled': False,
             'proc': None,
         }
@@ -1358,6 +1395,33 @@ class VersionLogEngine:
             'preflight': self.preflight_check(),
         }
 
+    def _finalize_vls_discard_backup(self, *, keep: int = 20) -> None:
+        """Ensure .azu-backups/ is gitignored and prune old vls_discard snapshots."""
+        try:
+            tools_dir = str(WF_ROOT / 'tools')
+            if tools_dir not in sys.path:
+                sys.path.insert(0, tools_dir)
+            import tool_runtime as _tr  # type: ignore
+            _tr.finalize_azu_backup(self.root, r'^\d{8}_\d{6}(?:_\d+)?$', keep=keep, subdir='vls_discard')
+            return
+        except ImportError:
+            pass
+        if (self.root / '.git').exists():
+            gi = self.root / '.gitignore'
+            try:
+                existing = gi.read_text(encoding='utf-8', errors='ignore') if gi.is_file() else ''
+                if '.azu-backups/' not in {ln.strip() for ln in existing.splitlines()}:
+                    sep = '' if (not existing or existing.endswith('\n')) else '\n'
+                    gi.write_text(existing + sep + '.azu-backups/\n', encoding='utf-8')
+            except OSError:
+                pass
+        discard_root = self.root / '.azu-backups' / 'vls_discard'
+        if discard_root.is_dir():
+            pat = re.compile(r'^\d{8}_\d{6}(?:_\d+)?$')
+            snaps = sorted((p for p in discard_root.iterdir() if p.is_dir() and pat.match(p.name)), key=lambda p: p.name, reverse=True)
+            for stale in snaps[max(1, int(keep)):]:
+                shutil.rmtree(stale, ignore_errors=True)
+
     def git_apply_file_text(self, rel_path: str, content: str) -> dict:
         """Apply partially reverted text to a working-tree file after backing up to .azu-backups/vls_discard/."""
         try:
@@ -1371,6 +1435,7 @@ class VersionLogEngine:
             b_dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(full, b_dest)
             backup_rel = str(b_dest.relative_to(self.root)).replace('\\', '/')
+            self._finalize_vls_discard_backup()
         full.parent.mkdir(parents=True, exist_ok=True)
         full.write_text(str(content if content is not None else ''), encoding='utf-8', newline='')
         return {
@@ -1417,6 +1482,8 @@ class VersionLogEngine:
                 if full.is_file():
                     full.unlink()
             done.append(rel)
+        if backups:
+            self._finalize_vls_discard_backup()
         return {
             'ok': True,
             'count': len(done),
@@ -2065,6 +2132,8 @@ def resolve_project_versions(
         'items': items_map,
         'by_category': by_category,
     }
+    if len(_PROJECT_VER_CACHE) > 64:
+        _PROJECT_VER_CACHE.clear()
     _PROJECT_VER_CACHE[ckey] = (now, out)
     return out
 

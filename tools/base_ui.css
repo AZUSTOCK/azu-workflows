@@ -805,6 +805,7 @@
   }
   .azu-pill.ok, .azu-pill.released, .ver-pill.released { border-color: var(--ok-border); background: var(--ok-soft); color: var(--ok); }
   .azu-pill.warn, .azu-pill.dev, .ver-pill.dev { border-color: var(--warn-border); background: var(--warn-soft); color: var(--warn); }
+  .azu-pill.pending, .ver-pill.pending { border-color: var(--info-border); background: var(--info-soft); color: var(--accent); }
   .azu-pill.err { border-color: var(--err-border); background: var(--err-soft); color: var(--err); }
   .azu-pill.local, .ver-pill.local { border-color: var(--info-border); background: var(--info-soft); color: var(--accent); }
   .azu-pill.muted { border-color: var(--border); background: transparent; color: var(--muted); }

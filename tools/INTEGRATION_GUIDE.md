@@ -101,7 +101,7 @@ endlocal
 | `status` | 說明 |
 | :--- | :--- |
 | `released` | 追蹤路徑無未提交修改，且最後修改 commit 已被某語意化 Git Tag 收錄 |
-| `pending_release` | 有新變更或未收錄於 Tag，且最新日誌版號大於最新 Tag（顯示 `<log_ver>-dev`） |
+| `pending_release` | 有新變更或未收錄於 Tag，且最新日誌版號大於最新 Tag（顯示當次待發版號 `<log_ver>`） |
 | `dev` | 有未提交修改或領先最新 Tag（顯示 `<latest_tag>+dev`） |
 | `snapshot` | 無 `.git` 或尚無 Tag 時，由靜態快照 `tools/tool_versions.json` 還原 |
 | `missing` | 該項目設定的追蹤路徑在磁碟上全部不存在 |
@@ -166,7 +166,7 @@ endlocal
 python -m tools.tool_scaffolder "<目標專案路徑>" --id my_tool --name "My Tool" --port 8780
 ```
 
-- **寫入共用底座**：自動複製 `tools/_azu_base/`（`tool_runtime.py`、`base_ui.css`、`shared_ui.js`、`diff_ui.js`、`svgs.json`），讓目標專案在無 `azu-workflows` 或 Download ZIP 下仍可獨立執行。
+- **寫入共用底座**：自動複製 `tools/_azu_base/`（`tool_runtime.py`、`base_ui.css`、`shared_ui.js`、`shared_ui_widgets.js`、`shared_ui_layout.js`、`shared_ui_modals.js`、`diff_ui.js`、`svgs.json`、`i18n_packs.json`），讓目標專案在無 `azu-workflows` 或 Download ZIP 下仍可獨立執行。
 - **客製骨架極簡化**：`tools/<id>/<id>.py` 僅需呼叫 `serve_tool(HTML_PATH, root_dir=ROOT, on_get=..., on_post=...)`（約 25 行），HTML 自動注入 `base_ui.css`、`window.azuToast`、`window.azuLoading`、`data-svg` 與智慧關閉。
 - **底座自動追蹤升級**：只要目標專案含有 `tools/_azu_base/`，`init_workflow` 就會自動偵測底座是否有新版本，並在「預覽差異」／「同步」中一併顯示 diff 與備份升級。
 

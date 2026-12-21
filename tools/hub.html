@@ -121,6 +121,10 @@
       </div>
 
       <div class="hub-tab-panel" id="tab-panel-tasks" role="tabpanel">
+        <div id="hub-tasks-repo-bar" class="azu-row" style="display:none;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;font-size:12px;color:var(--muted);">
+          <span>目前執行目標專案：<strong id="hub-tasks-repo-name" style="color:var(--text);"></strong></span>
+          <span id="hub-tasks-repo-path" style="font-family:var(--mono,monospace);font-size:11px;opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%;"></span>
+        </div>
         <div id="tasks-grid" class="grid"></div>
         <details id="hub-tr-collapse" class="azu-collapse" style="margin-top:12px;">
           <summary class="azu-collapse-head">
