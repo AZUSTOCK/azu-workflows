@@ -4143,7 +4143,17 @@
     "切換其他 GitHub 面板": "Switch other GitHub panels",
     "GitHub 工具與引導": "GitHub tools and guide",
     "排除": "Exclude",
-    "加入排除 Glob": "Add to Exclude Glob"
+    "加入排除 Glob": "Add to Exclude Glob",
+    "一鍵 git pull 更新": "One-click git pull update",
+    "下載更新包": "Download Update Pack",
+    "Windows 便攜包": "Windows Portable Bundle",
+    "確定要執行 git pull --ff-only 更新本機 Hub 嗎？（更新完成後請重啟 Hub）": "Run git pull --ff-only to update local Hub? (Restart Hub after update)",
+    "已是最新提交，無需更新。": "Already on the latest commit.",
+    "未知錯誤": "Unknown error",
+    "更新完成，請重啟 Hub 套用新版": "Update complete. Please restart Hub to apply the new version.",
+    "需重啟": "Restart required",
+    "有新版": "Update",
+    "發現新版本": "New version available"
   },
   "zh_to_en_patterns": [
     [
@@ -8138,7 +8148,17 @@
     "Switch other GitHub panels": "切換其他 GitHub 面板",
     "GitHub tools and guide": "GitHub 工具與引導",
     "Exclude": "排除",
-    "Add to Exclude Glob": "加入排除 Glob"
+    "Add to Exclude Glob": "加入排除 Glob",
+    "One-click git pull update": "一鍵 git pull 更新",
+    "Download Update Pack": "下載更新包",
+    "Windows Portable Bundle": "Windows 便攜包",
+    "Run git pull --ff-only to update local Hub? (Restart Hub after update)": "確定要執行 git pull --ff-only 更新本機 Hub 嗎？（更新完成後請重啟 Hub）",
+    "Already on the latest commit.": "已是最新提交，無需更新。",
+    "Unknown error": "未知錯誤",
+    "Update complete. Please restart Hub to apply the new version.": "更新完成，請重啟 Hub 套用新版",
+    "Restart required": "需重啟",
+    "Update": "有新版",
+    "New version available": "發現新版本"
   },
   "en_to_ja": {
     "Quick switch tracked repo...": "追跡リポジトリを切替...",
@@ -11961,6 +11981,16 @@
     "Switch other GitHub panels": "他の GitHub パネルを切り替え",
     "GitHub tools and guide": "GitHub ツールとガイド",
     "Exclude": "除外",
-    "Add to Exclude Glob": "除外 Glob に追加"
+    "Add to Exclude Glob": "除外 Glob に追加",
+    "One-click git pull update": "ワンクリック git pull 更新",
+    "Download Update Pack": "更新パックをダウンロード",
+    "Windows Portable Bundle": "Windows ポータブル版",
+    "Run git pull --ff-only to update local Hub? (Restart Hub after update)": "git pull --ff-only でローカル Hub を更新しますか？（更新後に Hub を再起動してください）",
+    "Already on the latest commit.": "すでに最新のコミットです。",
+    "Unknown error": "不明なエラー",
+    "Update complete. Please restart Hub to apply the new version.": "更新完了。新しいバージョンを適用するには Hub を再起動してください。",
+    "Restart required": "要再起動",
+    "Update": "新版あり",
+    "New version available": "新バージョンあり"
   }
 }

@@ -939,7 +939,7 @@ def _parse_log_release_yml(txt: str, yml_name: str, is_self_hosted: bool, workfl
         opts["chain_discord_from_log"] = True
     elif yml_name == "release-from-logs.yml":
         opts["chain_discord_from_log"] = False
-    _parse_bool_map(txt, opts, (("generate_release_notes", True), ("generate_sha256", True)))
+    _parse_bool_map(txt, opts, (("generate_release_notes", True), ("generate_sha256", True), ("update_major_tag", True)))
     bcfg = _extract_yaml_scalar(txt, "bundle_config")
     if bcfg:
         opts["bundle_config"] = bcfg

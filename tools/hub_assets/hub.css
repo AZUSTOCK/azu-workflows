@@ -86,7 +86,8 @@
     #console-title { font-variant-numeric: tabular-nums; white-space: nowrap; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     #dep-modal-install { font-variant-numeric: tabular-nums; }
     .card-foot button[data-action] { min-width: 58px; justify-content: center; flex-shrink: 0; }
-    #hub-ver-pill { min-height: 22px; display: inline-flex; align-items: center; cursor: pointer; }
+    #hub-ver-pill { min-height: 22px; display: inline-flex; align-items: center; white-space: nowrap; cursor: pointer; }
+    #ver-update-banner { min-height: 44px; box-sizing: border-box; }
 
     /* CLI Console Box */
     .console-card { margin-top: 16px; background: var(--code-bg); border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; display: none; }

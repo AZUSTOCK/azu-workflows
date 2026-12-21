@@ -1319,6 +1319,8 @@ def _format_github_release_result(data: dict, slug: str, cur: str, releases_url:
         "body_excerpt": body_text[:480] + ("…" if len(body_text) > 480 else ""),
         "cached": False,
     }
+
+
 def prune_expired_backups(root_dir: Path, *, older_than_days: int = 30, use_trash: bool = True) -> dict:
     """Remove discovered backup snapshots whose mtime is older than older_than_days."""
     from datetime import datetime
@@ -1357,7 +1359,56 @@ def check_repo_update(repo_root: Path, *, force: bool = False, timeout: float = 
     if "/" not in slug:
         slug = DEFAULT_UPSTREAM_REPO
     cur_ver = tool_runtime.detect_base_version(repo_root)[0]
-    return check_github_latest_release(slug, cur_ver, timeout=timeout, force=force)
+    res = dict(check_github_latest_release(slug, cur_ver, timeout=timeout, force=force))
+    res["is_git_repo"] = (repo_root / ".git").exists()
+    res["is_portable"] = (repo_root / "runtime" / "python" / "python.exe").exists()
+    return res
+
+
+def run_git_self_update(repo_root: Path, *, timeout: float = 60.0) -> dict:
+    """Safely fast-forward update a clean Git checkout of the Hub repository."""
+    if not (repo_root / ".git").exists():
+        return {"ok": False, "error": "目前非 Git 儲存庫安裝模式，請改由 GitHub Release 下載新版更新包覆蓋。"}
+
+    def _git(*args: str, to: float = timeout) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["git", *args],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=to,
+        )
+
+    try:
+        st = _git("status", "--porcelain", to=15.0)
+        if st.returncode != 0:
+            return {"ok": False, "error": (st.stderr or st.stdout or "git status 失敗").strip()}
+        if (st.stdout or "").strip():
+            return {"ok": False, "error": "工作區尚有未提交變更，為避免覆蓋本機修改，請先 commit 或 stash 後再更新。"}
+        head_before = (_git("rev-parse", "--short", "HEAD", to=10.0).stdout or "").strip()
+        fetch = _git("fetch", "--tags")
+        if fetch.returncode != 0:
+            err = ((fetch.stdout or "") + "\n" + (fetch.stderr or "")).strip()
+            return {"ok": False, "error": err or "git fetch --tags 失敗"}
+        pull = _git("pull", "--ff-only")
+        out = ((pull.stdout or "") + "\n" + (pull.stderr or "")).strip()
+        if pull.returncode != 0:
+            return {"ok": False, "error": out or "git pull --ff-only 失敗"}
+        head_after = (_git("rev-parse", "--short", "HEAD", to=10.0).stdout or "").strip()
+        _UPDATE_CHECK_CACHE.clear()
+        return {
+            "ok": True,
+            "before": head_before,
+            "after": head_after,
+            "updated": bool(head_before and head_after and head_before != head_after),
+            "output": out[:800],
+        }
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
 def build_hub_version_targets(cfg: dict, hub_paths: list[str]) -> dict[str, list[str]]:
     """Build version-resolver target map from a loaded hub_config dict."""
     targets: dict[str, list[str]] = {"hub": list(hub_paths)}
@@ -2497,6 +2548,10 @@ def dispatch_common_hub_post(
             return True
         if req_path == "/api/hub/git-pull-all":
             tool_runtime.send_json(handler, pull_all_managed_repos(root_dir))
+            return True
+        if req_path == "/api/hub/self-update":
+            res = run_git_self_update(root_dir)
+            tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
             return True
         if req_path == "/api/hub/batch-audit":
             res = batch_audit_managed_repos(root_dir, mode=str(body.get("mode") or "repo_guard"))

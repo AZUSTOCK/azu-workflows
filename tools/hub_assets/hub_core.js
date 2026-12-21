@@ -1948,14 +1948,17 @@ function renderUpdateBanner() {
   if (!info) { el.style.display = 'none'; el.innerHTML = ''; return; }
   el.style.display = 'block';
   const safeHref = (u) => (typeof u === 'string' && u.startsWith('https://')) ? u : '';
-  const relHref = safeHref(info.html_url || info.releases_url);
-  const relLink = relHref
-    ? `<a href="${esc(relHref)}" target="_blank" rel="noopener noreferrer" class="btn" style="padding:3px 9px;font-size:11.5px;text-decoration:none;"><span class="ico-svg" data-svg="externalLink"></span><span>前往 GitHub Release</span></a>`
-    : '';
+  const mkActionLink = (href, icon, label, primary = false) => {
+    const clean = safeHref(href);
+    return clean
+      ? `<a href="${esc(clean)}" target="_blank" rel="noopener noreferrer" class="btn${primary ? ' primary' : ''}" style="padding:3px 9px;font-size:11.5px;text-decoration:none;"><span class="ico-svg" data-svg="${icon}"></span><span>${label}</span></a>`
+      : '';
+  };
+  const relLink = mkActionLink(info.html_url || info.releases_url, 'externalLink', '前往 GitHub Release');
   if (info.loading) {
     el.style.borderColor = 'var(--border)';
     el.style.background = 'var(--panel-2)';
-    el.innerHTML = `<span style="color:var(--muted);">正在向 GitHub Releases 檢查最新版本…</span>`;
+    el.innerHTML = `<div style="display:flex;align-items:center;min-height:22px;"><span style="color:var(--muted);">正在向 GitHub Releases 檢查最新版本…</span></div>`;
   } else if (!info.ok) {
     el.style.borderColor = 'var(--warn-border, rgba(245,158,11,0.45))';
     el.style.background = 'var(--warn-soft, rgba(245,158,11,0.08))';
@@ -1963,19 +1966,65 @@ function renderUpdateBanner() {
       <span style="color:var(--warn);">檢查更新失敗：${esc(info.error || '無法連線至 GitHub')}</span>
       ${relLink}
     </div>`;
+  } else if (info.status === 'restart_required') {
+    const revSpan = (info.before && info.after) ? `（${esc(info.before)} → ${esc(info.after)}）` : '';
+    el.style.borderColor = 'var(--ok-border, rgba(34,197,94,0.45))';
+    el.style.background = 'var(--ok-soft, rgba(34,197,94,0.10))';
+    el.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+      <span style="color:var(--ok);"><strong>更新完成，請重啟 Hub 套用新版</strong><span>${revSpan}</span></span>
+      ${relLink}
+    </div>`;
   } else if (info.status === 'update_available') {
     const zipAsset = (info.assets || []).find(a => /local-tools.*\.zip$/i.test(a.name || ''));
-    const dlHref = zipAsset ? safeHref(zipAsset.download_url) : '';
-    const dlLink = dlHref
-      ? `<a href="${esc(dlHref)}" target="_blank" rel="noopener noreferrer" class="btn primary" style="padding:3px 9px;font-size:11.5px;text-decoration:none;"><span class="ico-svg" data-svg="download"></span><span>下載 ${esc(zipAsset.name)}</span></a>`
+    const portAsset = (info.assets || []).find(a => /win64-portable.*\.zip$/i.test(a.name || ''));
+    const gitPullBtn = info.is_git_repo
+      ? `<button type="button" id="hub-self-update-btn" class="btn primary" style="padding:3px 9px;font-size:11.5px;"><span class="ico-svg" data-svg="refresh"></span><span>一鍵 git pull 更新</span></button>`
       : '';
+    const dlLink = mkActionLink(zipAsset && zipAsset.download_url, 'download', '下載更新包', !info.is_git_repo);
+    const portLink = mkActionLink(portAsset && portAsset.download_url, 'download', 'Windows 便攜包', !info.is_git_repo && !zipAsset && Boolean(info.is_portable));
     const pub = info.published_at ? ` · ${esc(info.published_at.slice(0, 10))}` : '';
     el.style.borderColor = 'var(--accent)';
     el.style.background = 'color-mix(in srgb, var(--accent) 12%, var(--panel-2))';
     el.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
       <div><strong>發現新版本 ${esc(info.latest_tag)}</strong><span style="color:var(--muted);">（目前 ${esc(info.current_version)}${pub}）</span></div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">${dlLink}${relLink}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">${gitPullBtn}${dlLink}${portLink}${relLink}</div>
     </div>`;
+    const pullBtn = el.querySelector('#hub-self-update-btn');
+    if (pullBtn) {
+      pullBtn.onclick = async () => {
+        const confirmMsg = '確定要執行 git pull --ff-only 更新本機 Hub 嗎？（更新完成後請重啟 Hub）';
+        const ok = await window.azuConfirm(typeof window.azuTranslateText === 'function' ? window.azuTranslateText(confirmMsg) : confirmMsg);
+        if (!ok) return;
+        pullBtn.disabled = true;
+        try {
+          const r = await api('/api/hub/self-update', { method: 'POST', body: {} });
+          if (r && r.ok) {
+            if (r.updated) {
+              hub.updateInfo = {
+                ok: true,
+                status: 'restart_required',
+                before: r.before || '',
+                after: r.after || '',
+                html_url: info.html_url || info.releases_url || '',
+                releases_url: info.releases_url || '',
+              };
+              renderUpdateBanner();
+              syncHubUpdatePill(hub.updateInfo);
+              hubToast(`更新完成（${r.before} → ${r.after}），請重啟 Hub 套用新版。`);
+            } else {
+              hubToast('已是最新提交，無需更新。');
+              checkHubUpdates({ openModal: false, force: true });
+            }
+          } else {
+            hubToast(`更新失敗：${(r && r.error) || '未知錯誤'}`, true);
+          }
+        } catch (err) {
+          hubToast(`更新失敗：${err.message || '未知錯誤'}`, true);
+        } finally {
+          pullBtn.disabled = false;
+        }
+      };
+    }
   } else if (info.status === 'no_release') {
     el.style.borderColor = 'var(--border)';
     el.style.background = 'var(--panel-2)';
@@ -2001,6 +2050,22 @@ function renderUpdateBanner() {
   if (window.azuApplyI18n) window.azuApplyI18n(el);
 }
 
+function syncHubUpdatePill(res) {
+  const pill = document.getElementById('hub-ver-pill');
+  if (!pill || !res || !res.ok) return;
+  const tr = (s) => (typeof window.azuTranslateText === 'function' ? window.azuTranslateText(s) : s);
+  if (!pill.dataset.origLabel) pill.dataset.origLabel = pill.textContent;
+  if (res.status === 'restart_required') {
+    pill.textContent = `${pill.dataset.origLabel} · ${tr('需重啟')}`;
+    pill.title = tr('更新完成，請重啟 Hub 套用新版');
+  } else if (res.status === 'update_available') {
+    pill.textContent = `${pill.dataset.origLabel} · ${tr('有新版')} ${res.latest_tag}`;
+    pill.title = `${tr('發現新版本')} ${res.latest_tag}`;
+  } else {
+    pill.textContent = pill.dataset.origLabel;
+    pill.removeAttribute('title');
+  }
+}
 async function checkHubUpdates({ openModal = false, force = false } = {}) {
   if (openModal) openVersionModal();
   const btn = document.getElementById('ver-modal-check-update');
@@ -2011,13 +2076,8 @@ async function checkHubUpdates({ openModal = false, force = false } = {}) {
     const res = await api('/api/hub/check-update' + (force ? '?force=1' : ''));
     hub.updateInfo = res;
     renderUpdateBanner();
-    const pill = document.getElementById('hub-ver-pill');
+    syncHubUpdatePill(res);
     if (res.ok && res.status === 'update_available') {
-      if (pill && !pill.dataset.origLabel) pill.dataset.origLabel = pill.textContent;
-      if (pill) {
-        pill.textContent = `${pill.dataset.origLabel || pill.textContent} · 有新版 ${res.latest_tag}`;
-        pill.title = `發現新版本 ${res.latest_tag}（點擊查看）`;
-      }
       hubToast(`發現新版本 ${res.latest_tag}（目前 ${res.current_version}）`);
     } else if (res.ok && res.status === 'no_release') {
       hubToast('尚未發布任何 GitHub Release');
@@ -2113,11 +2173,19 @@ async function initHub() {
       pill.textContent = pill.dataset.origLabel;
     }
     renderHomeGrids();
+    setTimeout(() => {
+      if (hub.updateInfo) return;
+      api('/api/hub/check-update').then((res) => {
+        if (hub.updateInfo || !res || !res.ok) return;
+        hub.updateInfo = res;
+        syncHubUpdatePill(res);
+      }).catch(() => {});
+    }, 1500);
   }).catch(() => {});
 
   if (!hub._titleLangBound) {
     hub._titleLangBound = true;
-    window.addEventListener('azu:langchange', () => { syncHubDocumentTitle(); renderQuickBar(); });
+    window.addEventListener('azu:langchange', () => { syncHubDocumentTitle(); renderQuickBar(); if (hub.updateInfo) syncHubUpdatePill(hub.updateInfo); });
   }
 
   // Deep-link support: ?tool=version-log&root=...
