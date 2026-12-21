@@ -2208,6 +2208,21 @@ def gh_item_detail(target_dir: str | Path, kind: str, ref: str, *, include_log: 
         data = json.loads(out or "{}")
     except ValueError:
         return {"ok": False, "error": "Failed to parse gh JSON output."}
+    if k == "release" and isinstance(data, dict) and not data.get("isDraft"):
+        tag = str(data.get("tagName") or r).strip()
+        rel_url = str(data.get("url") or "").strip()
+        repo_base = ""
+        if "/releases/" in rel_url:
+            repo_base = rel_url.split("/releases/", 1)[0].rstrip("/")
+        if not repo_base:
+            repo_base = _resolve_github_repo_url(root).rstrip("/")
+        if repo_base and tag:
+            data["source_archives"] = [
+                {"name": "Source code (zip)", "format": "zip", "url": f"{repo_base}/archive/refs/tags/{tag}.zip"},
+                {"name": "Source code (tar.gz)", "format": "tar.gz", "url": f"{repo_base}/archive/refs/tags/{tag}.tar.gz"},
+            ]
+        else:
+            data["source_archives"] = []
     has_failed = k == "run" and str(data.get("conclusion") or "").lower() in ("failure", "timed_out", "cancelled")
     failed_log = ""
     if has_failed and include_log:
@@ -2491,32 +2506,12 @@ def gh_wiki_preview(
     }
 
 
-def _p_str(data: dict, key: str, default: str = "") -> str:
-    val = data.get(key)
-    return str(val if val else default)
-
-
-def _p_raw_str(data: dict, key: str) -> str:
-    val = data.get(key)
-    return "" if val is None else str(val)
-
-
-def _p_int(data: dict, key: str, default: int = 0) -> int:
-    return int(data.get(key) or default)
-
-
-def _p_bool(data: dict, key: str, default: bool = False) -> bool:
-    return bool(data.get(key, default))
-
-
-def _p_list(data: dict, key: str):
-    val = data.get(key)
-    return val if isinstance(val, list) else None
-
-
-def _p_dict(data: dict, key: str):
-    val = data.get(key)
-    return val if isinstance(val, dict) else None
+_p_str = tool_runtime.json_str
+_p_raw_str = tool_runtime.json_raw_str
+_p_int = tool_runtime.json_int
+_p_bool = tool_runtime.json_bool
+_p_list = tool_runtime.json_list
+_p_dict = tool_runtime.json_dict
 
 
 def _route_stage(tgt: str, data: dict) -> dict:
@@ -2585,6 +2580,14 @@ _GIT_WB_POST_ROUTES = {
     "/api/git-wb/tag-detail": lambda t, d: git_tag_detail(t, _p_str(d, "name")),
     "/api/git-wb/tag-delete-remote": lambda t, d: git_tag_delete_remote(t, _p_str(d, "name")),
     "/api/git-wb/gh-item-detail": lambda t, d: gh_item_detail(t, _p_str(d, "kind"), _p_str(d, "ref"), include_log=_p_bool(d, "include_log")),
+    "/api/git-wb/archive-preview": lambda t, d: release_bundle.preview_git_archive(
+        t,
+        ref=_p_str(d, "ref", "HEAD"),
+        fmt=_p_str(d, "format", "zip"),
+        write_output=_p_bool(d, "write_output"),
+        out_dir=_p_str(d, "out_dir", "dist"),
+        output_name=_p_str(d, "output_name"),
+    ),
     "/api/git-wb/gh-run-failed-log": lambda t, d: gh_run_failed_log(t, _p_str(d, "run_id")),
     "/api/git-wb/rule-tree": lambda t, d: git_repo_rule_tree(t, _p_str(d, "mode", "gitignore"), draft_text=d.get("draft_text")),
     "/api/git-wb/rule-save": lambda t, d: git_rule_file_save(t, _p_str(d, "mode", "gitignore"), _p_raw_str(d, "content")),

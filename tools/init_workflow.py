@@ -2107,7 +2107,7 @@ def _wiz_pre_commit(_send, _eff_target, data: dict) -> None:
 
 def _wiz_wiki_delegate(send, eff_target, data, action: str):
     from tools import git_workbench
-    tgt = eff_target() or str(REPO_ROOT)
+    tgt = eff_target() or str(ROOT_DIR)
     if action == "status":
         res = git_workbench.gh_wiki_status(tgt)
     elif action == "enable":

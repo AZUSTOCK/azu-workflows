@@ -753,13 +753,8 @@ def git_bisect_action(
 
 # ── Unified POST Dispatcher for Extended Routes ──────────────────────────────
 
-def _ext_str(data: dict[str, Any], key: str, default: str = "") -> str:
-    val = data.get(key)
-    return str(val if val else default)
-
-
-def _ext_int(data: dict[str, Any], key: str, default: int) -> int:
-    return int(data.get(key) or default)
+_ext_str = tool_runtime.json_str
+_ext_int = tool_runtime.json_int
 
 
 _EXT_POST_ROUTES: dict[str, Any] = {

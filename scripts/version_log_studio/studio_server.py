@@ -144,8 +144,7 @@ def _vls_status(res: dict) -> tuple[int, dict]:
     return (HTTPStatus.OK if res.get('ok') else HTTPStatus.BAD_REQUEST), res
 
 
-def _vls_str(body: dict, key: str) -> str:
-    return str(body.get(key) or '')
+_vls_str = tool_runtime.json_str
 
 
 def _vls_post_batch_upsert(engine: VersionLogEngine, body: dict, _wf: Path) -> tuple[int, dict]:

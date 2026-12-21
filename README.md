@@ -102,7 +102,7 @@ To launch a Project Hub locked to a single external repository, run `python -m t
 | **Workflow & Dependency Auditor** | Via Hub / CLI | Audit `.github/workflows` Actions (including reusable workflows) and Python/Node dependencies with one-click major upgrades. |
 | **External Link Checker** | Via Hub / CLI | Scan Markdown, JSON, and HTML external links with live HTTP status checks, single-link retry, and report export. |
 | **Windows Launcher & PWA Bridge** | Via Hub / CLI | Compile lightweight native `.exe` launchers via Windows `csc.exe`, register the allowlisted `azu://` protocol for PWA launching, and unblock scripts. |
-| **Release Bundle Studio** | Via Hub / CLI | Preview `.release_bundle.json` inclusion & folder sizes, switch Full/Slim presets, build ZIP + merged `SHA256SUMS.txt`, and create GitHub Draft Releases (`gh` CLI). |
+| **Release Bundle Studio** | Via Hub / CLI | Preview `.release_bundle.json` inclusion & folder sizes, run real `git archive` (`zip`/`tar.gz`) previews honoring `.gitattributes` `export-ignore`, switch Full/Slim presets, build ZIP + merged `SHA256SUMS.txt`, and create GitHub Draft Releases (`gh` CLI). |
 
 > Hub also includes an interactive **Guided Scenario Wizard & Quick Reference** (`Ctrl+K` Command Palette, persistent drag-resizable panes/modals with viewport reclamping, and Preferences Export/Import), a **Visual Unit Test Runner** (live progress streaming, Master-Detail split, KPI filters, single-test/module re-runs), shared **Full-Workbench Expand** (Test Runner, CLI Console & GitHub Actions CI panel, `Esc` to exit), one-click **Rerun Failed** on failed GitHub Actions runs (`gh` CLI), and **Local Backup Restore** + **Prune Backups >30d** in the Backup Manager.
 

@@ -366,5 +366,141 @@ class TestThreeWaySync(unittest.TestCase):
         self.assertIn("return _gw._run_git(", ext_src)
         self.assertNotIn("subprocess.run", ext_src)
 
+
+    def test_audit_runtime_bugfixes_run_tool_server_backup_file_and_wiki_delegate(self):
+        import tempfile
+        from tools import backup_store, init_workflow, tool_runtime
+
+        # 1. tool_runtime.run_tool_server exists and is callable
+        self.assertTrue(callable(getattr(tool_runtime, "run_tool_server", None)))
+        self.assertTrue(callable(getattr(tool_runtime, "json_str", None)))
+
+        # 2. backup_store.backup_file creates a timestamped copy under .azu-backups
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            img = root / "sample.png"
+            img.write_bytes(b"PNGDATA")
+            backed = backup_store.backup_file(img, root)
+            self.assertIsNotNone(backed)
+            self.assertTrue(backed.is_file())
+            self.assertEqual(backed.read_bytes(), b"PNGDATA")
+            self.assertEqual(backed.parent, root / ".azu-backups")
+
+        # 3. _wiz_wiki_delegate falls back to ROOT_DIR without NameError
+        captured = []
+        init_workflow._wiz_wiki_delegate(
+            lambda payload, *_a, **_kw: captured.append(payload),
+            lambda: "",
+            {"docs_dir": "docs"},
+            "preview",
+        )
+        self.assertEqual(len(captured), 1)
+        self.assertIsInstance(captured[0], dict)
+
+
+    def test_git_archive_preview_and_published_release_source_archives(self):
+        import json as _json
+        import subprocess as _sp
+        import tempfile
+        from unittest import mock
+        from tools import git_workbench, release_bundle
+
+        # 1. Real git archive preview respects .gitattributes export-ignore & writes test-release.zip
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            _sp.run(["git", "init", "-b", "main"], cwd=str(repo), check=True, capture_output=True)
+            _sp.run(["git", "config", "user.email", "test@example.com"], cwd=str(repo), check=True, capture_output=True)
+            _sp.run(["git", "config", "user.name", "Tester"], cwd=str(repo), check=True, capture_output=True)
+            (repo / "app.py").write_text("print('ok')\n", encoding="utf-8")
+            (repo / "secret_notes.txt").write_text("ignore me\n", encoding="utf-8")
+            (repo / ".gitattributes").write_text("secret_notes.txt export-ignore\n.gitattributes export-ignore\n", encoding="utf-8")
+            _sp.run(["git", "add", "."], cwd=str(repo), check=True, capture_output=True)
+            _sp.run(["git", "commit", "-m", "init"], cwd=str(repo), check=True, capture_output=True)
+
+            res_zip = release_bundle.preview_git_archive(repo, ref="HEAD", fmt="zip", write_output=True, out_dir="dist")
+            self.assertTrue(res_zip["ok"], res_zip)
+            self.assertEqual(res_zip["command"], "git archive --format=zip --output=test-release.zip HEAD")
+            inc_paths = [f["path"] for f in res_zip["files_sample"]]
+            self.assertIn("app.py", inc_paths)
+            self.assertNotIn("secret_notes.txt", inc_paths)
+            self.assertIn("secret_notes.txt", res_zip["excluded_sample"])
+            self.assertEqual(res_zip["output_rel_path"], "dist/test-release.zip")
+            self.assertTrue((repo / "dist" / "test-release.zip").is_file())
+
+            res_tar = release_bundle.preview_git_archive(repo, ref="HEAD", fmt="tar.gz", write_output=True, out_dir="dist")
+            self.assertTrue(res_tar["ok"], res_tar)
+            self.assertIn("app.py", [f["path"] for f in res_tar["files_sample"]])
+            self.assertTrue((repo / "dist" / "test-release.tar.gz").is_file())
+
+            # 1b. handle_release_bundle_get resolves relative dist/*.zip & *.tar.gz against target_dir and rejects traversal
+            import io as _io
+            class _FakeHandler:
+                def __init__(self):
+                    self.status = None
+                    self.headers = {}
+                    self.wfile = _io.BytesIO()
+                def send_response(self, code):
+                    self.status = code
+                def send_header(self, k, v):
+                    self.headers[k] = v
+                def end_headers(self):
+                    pass
+
+            for rel_name, exp_ct in (("dist/test-release.zip", "application/zip"), ("dist/test-release.tar.gz", "application/gzip")):
+                h = _FakeHandler()
+                handled = release_bundle.handle_release_bundle_get(
+                    h, "/api/release-bundle/download",
+                    {"target_dir": [str(repo)], "file": [rel_name]},
+                    default_root=Path.cwd(),
+                )
+                self.assertTrue(handled)
+                self.assertEqual(h.status, 200)
+                self.assertEqual(h.headers.get("Content-Type"), exp_ct)
+                self.assertGreater(len(h.wfile.getvalue()), 0)
+
+            outside = repo.parent / "outside_test_escape.zip"
+            outside.write_bytes(b"PK")
+            try:
+                h_esc = _FakeHandler()
+                release_bundle.handle_release_bundle_get(
+                    h_esc, "/api/release-bundle/download",
+                    {"target_dir": [str(repo)], "file": [f"../{outside.name}"]},
+                    default_root=Path.cwd(),
+                )
+                self.assertIn(h_esc.status, (403, 404))
+            finally:
+                outside.unlink(missing_ok=True)
+
+            # 2. Published release includes auto-generated GitHub Source code (zip / tar.gz); Draft does not
+            pub_json = _json.dumps({
+                "tagName": "U1.8.1",
+                "name": "Release U1.8.1",
+                "body": "notes",
+                "isDraft": False,
+                "isPrerelease": False,
+                "url": "https://github.com/AZUSTOCK/demo/releases/tag/U1.8.1",
+                "assets": [],
+            })
+            with mock.patch.object(git_workbench, "_run_gh", return_value=(0, pub_json, "")):
+                det = git_workbench.gh_item_detail(repo, "release", "U1.8.1")
+            self.assertTrue(det["ok"])
+            arcs = det["data"].get("source_archives") or []
+            self.assertEqual([a["name"] for a in arcs], ["Source code (zip)", "Source code (tar.gz)"])
+            self.assertEqual(arcs[0]["url"], "https://github.com/AZUSTOCK/demo/archive/refs/tags/U1.8.1.zip")
+
+            draft_json = _json.dumps({
+                "tagName": "U1.8.2",
+                "name": "Draft",
+                "body": "",
+                "isDraft": True,
+                "isPrerelease": False,
+                "url": "https://github.com/AZUSTOCK/demo/releases/tag/U1.8.2",
+                "assets": [],
+            })
+            with mock.patch.object(git_workbench, "_run_gh", return_value=(0, draft_json, "")):
+                det_d = git_workbench.gh_item_detail(repo, "release", "U1.8.2")
+            self.assertTrue(det_d["ok"])
+            self.assertFalse(det_d["data"].get("source_archives"))
+
 if __name__ == "__main__":
     unittest.main()

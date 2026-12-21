@@ -117,7 +117,7 @@ This guide covers the **Project Hub** and its 19 built-in local tools (Workflows
 - Compile lightweight native `.exe` launchers via Windows `csc.exe`, register the allowlisted `azu://` protocol for PWA launching, create Desktop/Start Menu shortcuts, and run `Unblock-File`.
 
 ### Release Bundle Studio (`/release-bundle`)
-- Visually configure `.release_bundle.json`, switch Full/Slim variant presets, inspect folder size breakdowns, build ZIP + merged `SHA256SUMS.txt`, and create GitHub Draft Releases via `gh` CLI.
+- Visually configure `.release_bundle.json`, switch Full/Slim variant presets, inspect folder size breakdowns, run real **`git archive` (`zip` / `tar.gz`)** previews honoring `.gitattributes` `export-ignore` (with optional `test-release.zip` / `test-release.tar.gz` export), build ZIP + merged `SHA256SUMS.txt`, and create GitHub Draft Releases via `gh` CLI.
 
 > **Hub Operations**: AzuWorkflows Hub also supports one-click **Rerun Failed** on failed GitHub Actions runs (`gh` CLI) and **Prune Backups >30d** in the Backup Manager.
 

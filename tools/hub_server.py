@@ -2158,7 +2158,7 @@ def _build_test_runner_cmd(
     runner_py, runner_mod = _resolve_test_runner_entry(base)
     if runner_py is None or not runner_mod:
         return base, None, {}, f"tests/run_tests.py or tools/tests/run_tests.py not found in {base.name}"
-    py_exe = resolve_project_python(base) if "resolve_project_python" in globals() else sys.executable
+    py_exe = sys.executable
     cmd = [py_exe, "-u", "-m", runner_mod, "--json-report", "--json-progress"] if stream else [py_exe, "-m", runner_mod, "--json-report"]
     if category.strip():
         cmd.extend(["-c", category.strip()])

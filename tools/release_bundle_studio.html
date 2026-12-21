@@ -129,6 +129,7 @@
         <button type="button" class="rb-tab" data-tab="included">收錄清單</button>
         <button type="button" class="rb-tab" data-tab="excluded">排除清單</button>
         <button type="button" class="rb-tab" data-tab="diff">版本比對</button>
+        <button type="button" class="rb-tab" data-tab="archive">git archive 實測</button>
       </div>
       <div id="tabFolders" class="azu-table-wrap rb-table-wrap"></div>
       <div id="tabLargest" class="azu-table-wrap rb-table-wrap" style="display:none;"></div>
@@ -148,6 +149,18 @@
           <button type="button" class="azu-btn small" id="btnRunBundleDiff">重新比對</button>
         </div>
         <div id="bundleDiffBody" class="rb-muted">切換至此分頁時會自動比對輸出目錄中最近一版壓縮包。</div>
+      </div>
+      <div id="tabArchive" style="display:none;">
+        <div class="azu-row" style="gap:6px;margin-bottom:8px;flex-wrap:wrap;">
+          <input id="archRefInput" class="azu-input mono" type="text" value="HEAD" placeholder="HEAD / Tag / 分支" style="flex:1;min-width:140px;">
+          <select id="archFmtSel" class="azu-select mono" style="width:110px;">
+            <option value="zip">zip</option>
+            <option value="tar.gz">tar.gz</option>
+          </select>
+          <button type="button" class="azu-btn small" id="btnRunArchivePreview">執行 git archive 預覽</button>
+          <button type="button" class="azu-btn small" id="btnWriteArchiveTest">輸出測試壓縮檔</button>
+        </div>
+        <div id="archivePreviewBody" class="rb-muted">使用真實 git archive 指令（完全遵循 .gitattributes export-ignore 規則）預覽 GitHub 原始碼壓縮包內容。</div>
       </div>
     </div>
   </div>

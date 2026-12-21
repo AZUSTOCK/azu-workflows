@@ -102,7 +102,7 @@ python tools/init_workflow.py
 | **Workflow 與相依套件稽核工具** | 由 Hub / CLI 開啟 | 稽核 `.github/workflows` Actions（含 Reusable Workflows）與 Python／Node 相依套件並支援一鍵主版本升級。 |
 | **外部連結檢查工具** | 由 Hub / CLI 開啟 | 掃描 Markdown、JSON 與 HTML 外部連結並執行即時 HTTP 狀態檢查，支援單筆重試與報告匯出。 |
 | **Windows 啟動器與 PWA 橋接工具** | 由 Hub / CLI 開啟 | 透過 Windows `csc.exe` 編譯無黑窗原生 `.exe` 啟動器、註冊白名單 `azu://` 協議供 PWA 喚起工具，並批次解除下載驗證。 |
-| **發版壓縮包工作台** | 由 Hub / CLI 開啟 | 預覽 `.release_bundle.json` 收錄檔案與體積分布、切換完整／精簡預設、建立 ZIP＋合併 `SHA256SUMS.txt` 與 GitHub Draft Release（`gh` CLI）。 |
+| **發版壓縮包工作台** | 由 Hub / CLI 開啟 | 預覽 `.release_bundle.json` 收錄檔案與體積分布、以真實 `git archive`（`zip`／`tar.gz`）實測 `.gitattributes` `export-ignore` 打包內容、切換完整／精簡預設、建立 ZIP＋合併 `SHA256SUMS.txt` 與 GitHub Draft Release（`gh` CLI）。 |
 
 > Hub 另內建互動式 **情境引導精靈與工具速查**（支援 `Ctrl+K` 指令面板、全站可拖拉調整寬高並記憶尺寸與視窗夾限、設定匯出／匯入）、**視覺化單元測試面板**（即時進度串流、Master-Detail 雙欄檢視、KPI 篩選與單項／單模組重跑）、共用 **滿版工作台展開**（測試面板、指令輸出主控台與 GitHub Actions CI 面板，支援 `Esc` 退出）、GitHub Actions 一鍵「重跑失敗」（`gh` CLI），以及備份管理中心「本地備份還原」與「清理 30 天前舊備份」。
 

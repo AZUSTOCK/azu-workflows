@@ -4,7 +4,7 @@ This guide explains the frontend localization architecture of **AzuWorkflows**, 
 
 ## 1. Architecture Overview (Zero CJK in Reusable Core)
 
-* **Reusable core (`_azu_base/`) stays English-only**: `tools/shared_ui.js`, `tools/diff_ui.js`, `tools/tool_runtime.py`, and `tools/i18n_studio.py` contain no hardcoded CJK strings; `tool_runtime.inject_shared_ui()` automatically detects and injects `tools/i18n_packs.json`.
+* **Reusable core (`_azu_base/`) stays English-only**: `tools/shared_ui.js`, `tools/shared_ui_widgets.js`, `tools/shared_ui_layout.js`, `tools/shared_ui_modals.js`, `tools/diff_ui.js`, `tools/tool_runtime.py`, and `tools/i18n_studio.py` contain no hardcoded CJK strings; `tool_runtime.inject_shared_ui()` automatically detects and injects `tools/i18n_packs.json`.
 * **English (`en`) default on first launch**: Local tools default to English on first open. Users can switch live between `English (EN)`, `繁體中文 (zh-Hant)`, and `日本語 (ja)` via Hub `Menu ▾ → Language` (or the floating language toggle in standalone mode), synced across iframes via `localStorage` and `postMessage` without reloading.
 
 ## 2. `tools/i18n_packs.json` Schema

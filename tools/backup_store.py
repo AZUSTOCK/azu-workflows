@@ -56,6 +56,17 @@ class BackupStore:
         return removed
 
 
+def backup_file(source_path: Path | str, project_root: Path | str, *, max_backups: int = 10) -> Path | None:
+    """Create a timestamped backup of source_path inside project_root/.azu-backups."""
+    src = Path(source_path)
+    if not src.is_file():
+        return None
+    backup_dir = Path(project_root) / ".azu-backups"
+    prefix = re.sub(r"[^A-Za-z0-9._-]+", "_", src.stem).strip("_") or "file"
+    ext = src.suffix or ".bak"
+    return BackupStore(backup_dir, prefix=prefix, ext=ext, max_backups=max_backups).create(src)
+
+
 def resolve_backup_dir(target: Path | str, backup_id: str, *, prefix: str = "") -> Path:
     """Validate backup_id and resolve target/.azu-backups/<backup_id> safely within .azu-backups."""
     bid = str(backup_id or "").strip()

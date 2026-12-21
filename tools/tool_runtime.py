@@ -1307,8 +1307,6 @@ def serve_tool(
     ap.add_argument("--no-open", "--no-browser", dest="no_open", action="store_true")
     args = ap.parse_args(argv)
 
-    port = find_open_port(args.host, args.port)
-    url = f"http://{args.host}:{port}/"
     handler_cls = make_tool_handler(
         html_path,
         root_dir=root_dir,
@@ -1319,21 +1317,72 @@ def serve_tool(
         guide_path=guide_path,
         version_targets=version_targets,
     )
-    server = ThreadingHTTPServer((args.host, port), handler_cls)
-    print(f"{title} running at {url}", flush=True)
+    return run_tool_server(
+        handler_cls,
+        host=args.host,
+        port=args.port,
+        open_browser=not args.no_open,
+        label=title,
+    )
+
+
+def run_tool_server(
+    handler_cls,
+    *,
+    host: str = "127.0.0.1",
+    port: int = 8780,
+    open_browser: bool = True,
+    label: str = "Local Tool",
+) -> int:
+    """Run a local ThreadingHTTPServer with open-port discovery, optional browser launch, and auto-close watchdog."""
+    import webbrowser
+    from http.server import ThreadingHTTPServer
+
+    bound_port = find_open_port(host, int(port or 8780))
+    url = f"http://{host}:{bound_port}/"
+    server = ThreadingHTTPServer((host, bound_port), handler_cls)
+    print(f"{label} running at {url}", flush=True)
     print("Close the browser tab or press Ctrl+C to stop.", flush=True)
-    if not args.no_open and os.environ.get("AZUSTOCK_NO_BROWSER") != "1":
+    if open_browser and os.environ.get("AZUSTOCK_NO_BROWSER") != "1":
         state = make_auto_close_state()
         server._auto_close_state = state
-        start_auto_close_watchdog(server, state, title)
+        start_auto_close_watchdog(server, state, label)
         threading.Timer(0.25, lambda: webbrowser.open(url)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print(f"\nStopping {title}...")
+        print(f"\nStopping {label}...")
     finally:
         server.server_close()
     return 0
+
+
+def json_str(data: dict, key: str, default: str = "") -> str:
+    val = data.get(key)
+    return str(val if val else default)
+
+
+def json_raw_str(data: dict, key: str) -> str:
+    val = data.get(key)
+    return "" if val is None else str(val)
+
+
+def json_int(data: dict, key: str, default: int = 0) -> int:
+    return int(data.get(key) or default)
+
+
+def json_bool(data: dict, key: str, default: bool = False) -> bool:
+    return bool(data.get(key, default))
+
+
+def json_list(data: dict, key: str):
+    val = data.get(key)
+    return val if isinstance(val, list) else None
+
+
+def json_dict(data: dict, key: str):
+    val = data.get(key)
+    return val if isinstance(val, dict) else None
 
 def open_folder_in_os(path: Path | str) -> bool:
     """Open a local directory in the OS file explorer (Windows / macOS / Linux)."""

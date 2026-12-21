@@ -3296,7 +3296,7 @@
     "指令與參數格式": "Command & Arguments",
     "用途說明": "Description",
     "帶入": "Insert",
-    "複製指令": "Copy command",
+    "複製指令": "Copy Command",
     "已複製指令範本": "Command template copied",
     "查無符合條件的指令。": "No matching commands found.",
     "基礎與暫存": "Basics & Staging",
@@ -4186,7 +4186,19 @@
     "已完成此情境的全部步驟！": "All steps in this scenario are complete!",
     "進行中": "In Progress",
     "收合引導": "Collapse Guide",
-    "找不到符合篩選條件的工具": "No matching tools found"
+    "找不到符合篩選條件的工具": "No matching tools found",
+    "git archive 實測": "git archive Preview",
+    "HEAD / Tag / 分支": "HEAD / Tag / Branch",
+    "執行 git archive 預覽": "Run git archive Preview",
+    "輸出測試壓縮檔": "Export Test Archive",
+    "使用真實 git archive 指令（完全遵循 .gitattributes export-ignore 規則）預覽 GitHub 原始碼壓縮包內容。": "Preview GitHub source archive contents using real git archive (honoring .gitattributes export-ignore rules).",
+    "草稿尚未產生 GitHub 原始碼封存，正式發佈後將自動附加 Source code (zip / tar.gz)。": "GitHub source archives are not generated for drafts; Source code (zip / tar.gz) will attach automatically upon publishing.",
+    "預覽 git archive (zip)": "Preview git archive (zip)",
+    "預覽 git archive (tar.gz)": "Preview git archive (tar.gz)",
+    "正在執行 git archive 掃描打包內容…": "Running git archive to inspect package contents…",
+    "下載測試檔": "Download Test Archive",
+    "已複製 git archive 指令": "Copied git archive command",
+    "篩選 git archive 收錄路徑...": "Filter git archive included paths..."
   },
   "zh_to_en_patterns": [
     [
@@ -12084,6 +12096,19 @@
     "In Progress": "進行中",
     "Hide Steps": "手順一覧を隠す",
     "Collapse Guide": "ガイドを折りたたむ",
-    "No matching tools found": "条件に一致するツールが見つかりません"
+    "No matching tools found": "条件に一致するツールが見つかりません",
+    "git archive Preview": "git archive プレビュー",
+    "HEAD / Tag / Branch": "HEAD / タグ / ブランチ",
+    "Run git archive Preview": "git archive プレビューを実行",
+    "Export Test Archive": "テストアーカイブを出力",
+    "Preview GitHub source archive contents using real git archive (honoring .gitattributes export-ignore rules).": "実際の git archive コマンド（.gitattributes の export-ignore に完全準拠）で GitHub ソースアーカイブの内容をプレビューします。",
+    "GitHub source archives are not generated for drafts; Source code (zip / tar.gz) will attach automatically upon publishing.": "ドラフトでは GitHub ソースアーカイブは生成されません。公開後に Source code (zip / tar.gz) が自動で添付されます。",
+    "Preview git archive (zip)": "git archive (zip) をプレビュー",
+    "Preview git archive (tar.gz)": "git archive (tar.gz) をプレビュー",
+    "Running git archive to inspect package contents…": "git archive でアーカイブ内容をスキャン中…",
+    "Copy Command": "コマンドをコピー",
+    "Download Test Archive": "テストファイルをダウンロード",
+    "Copied git archive command": "git archive コマンドをコピーしました",
+    "Filter git archive included paths...": "git archive 収録パスを絞り込み..."
   }
 }

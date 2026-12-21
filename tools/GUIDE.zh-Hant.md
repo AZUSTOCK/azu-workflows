@@ -117,7 +117,7 @@
 - 透過 Windows 內建 `csc.exe` 編譯輕量原生 `.exe` 啟動器、註冊白名單 `azu://` 協議供 PWA 喚起本機工具、建立桌面／開始功能表捷徑與執行 `Unblock-File`。
 
 ### 發版壓縮包工作台（`/release-bundle`）
-- 視覺化編輯 `.release_bundle.json`、切換完整版／精簡版變體預設、分析資料夾體積佔比、產出 ZIP 與合併版 `SHA256SUMS.txt`，並可透過 `gh` CLI 建立 GitHub Draft Release。
+- 視覺化編輯 `.release_bundle.json`、切換完整版／精簡版變體預設、分析資料夾體積佔比、透過真實 **`git archive`（`zip`／`tar.gz`）實測分頁**驗證 `.gitattributes` `export-ignore` 實際打包內容（並可輸出 `test-release.zip`／`test-release.tar.gz` 測試檔）、產出 ZIP 與合併版 `SHA256SUMS.txt`，以及透過 `gh` CLI 建立 GitHub Draft Release。
 
 > **Hub 進階操作**：Hub 內建 GitHub Actions 失敗紀錄一鍵「重跑失敗」（`gh` CLI），以及備份管理中心「清理 30 天前舊備份」。
 

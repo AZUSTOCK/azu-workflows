@@ -912,15 +912,59 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl) {
       badge.className = 'azu-pill ' + (d.isDraft ? 'warn' : 'ok');
       badge.style.display = '';
       const assets = Array.isArray(d.assets) ? d.assets : [];
-      const assetsHtml = assets.length
-        ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">` + assets.map(a => `<span class="azu-pill" style="font-size:11px;">${esc(a.name)} (${Math.max(1, Math.round((a.size || 0) / 1024))} KB)</span>`).join('') + `</div>`
-        : '<div style="font-size:12px;color:var(--muted);">無附加資產檔案。</div>';
+      const srcArchives = Array.isArray(d.source_archives) ? d.source_archives : [];
+      const assetPills = assets.map(a => {
+        const label = `${esc(a.name)} (${Math.max(1, Math.round((a.size || 0) / 1024))} KB)`;
+        return a.url
+          ? `<a class="azu-pill ok" href="${esc(a.url)}" target="_blank" rel="noopener" style="font-size:11px;text-decoration:none;">${label}</a>`
+          : `<span class="azu-pill" style="font-size:11px;">${label}</span>`;
+      });
+      const srcPills = srcArchives.map(a =>
+        `<a class="azu-pill" href="${esc(a.url)}" target="_blank" rel="noopener" style="font-size:11px;text-decoration:none;">${esc(a.name)}</a>`
+      );
+      const allPills = assetPills.concat(srcPills);
+      const emptyMsg = d.isDraft
+        ? '草稿尚未產生 GitHub 原始碼封存，正式發佈後將自動附加 Source code (zip / tar.gz)。'
+        : '無附加資產檔案。';
+      const assetsHtml = allPills.length
+        ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${allPills.join('')}</div>`
+        : `<div style="font-size:12px;color:var(--muted);">${emptyMsg}</div>`;
+      const relTag = String(d.tagName || ref || 'HEAD').trim() || 'HEAD';
       body.innerHTML = [
-        `<div style="font-size:12px;color:var(--muted);" class="mono">Tag: ${esc(d.tagName || ref)} · Date: ${esc((d.publishedAt || d.createdAt || '').slice(0, 10))}</div>`,
+        `<div style="font-size:12px;color:var(--muted);" class="mono">Tag: ${esc(relTag)} · Date: ${esc((d.publishedAt || d.createdAt || '').slice(0, 10))}</div>`,
         buildMdDetailHtml('Release Notes', d.body || '', 'rel'),
-        `<div style="font-size:12px;font-weight:600;">附加資產</div>${assetsHtml}`,
+        `<div class="azu-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">`
+          + `<div style="font-size:12px;font-weight:600;">附加資產</div>`
+          + `<div class="azu-row" style="gap:6px;">`
+          + `<button type="button" class="azu-btn small" id="gwRelArchiveZipBtn">預覽 git archive (zip)</button>`
+          + `<button type="button" class="azu-btn small" id="gwRelArchiveTarBtn">預覽 git archive (tar.gz)</button>`
+          + `</div></div>${assetsHtml}`
+          + `<div id="gwRelArchiveBox" style="display:none;margin-top:8px;"></div>`,
       ].join('');
       wireMdDetailControls(body, { rel: d.body || '' });
+      const runRelArchive = async (fmt) => {
+        const box = $('gwRelArchiveBox');
+        if (!box) return;
+        box.style.display = '';
+        box.innerHTML = '<div style="font-size:12px;color:var(--muted);">正在執行 git archive 掃描打包內容…</div>';
+        try {
+          const ar = await api('/api/git-wb/archive-preview', { target_dir: tgt, ref: relTag, format: fmt });
+          const inc = (ar.files_sample || []).map(f => `${f.path} (${Math.max(1, Math.round((f.bytes || 0) / 1024))} KB)`).join('\n');
+          const exc = (ar.excluded_sample || []).join('\n');
+          box.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;align-items:center;">`
+            + `<span class="azu-pill ok" style="font-size:11px;">收錄 ${ar.total_files || 0} 檔</span>`
+            + `<span class="azu-pill" style="font-size:11px;">壓縮大小 ${Math.max(1, Math.round((ar.archive_bytes || 0) / 1024))} KB</span>`
+            + `<span class="azu-pill warn" style="font-size:11px;">export-ignore 排除 ${ar.excluded_count || 0} 檔</span>`
+            + `</div>`
+            + `<div class="mono" style="font-size:11.5px;color:var(--muted);margin-bottom:6px;">${esc(ar.command || '')}</div>`
+            + `<pre class="gw-detail-pre" style="max-height:220px;overflow:auto;">${esc(inc || '(無收錄檔案)')}</pre>`
+            + (exc ? `<details style="margin-top:6px;"><summary style="font-size:12px;cursor:pointer;color:var(--muted);">查看被 export-ignore 排除的追蹤檔案 (${ar.excluded_count || 0})</summary><pre class="gw-detail-pre" style="max-height:160px;overflow:auto;margin-top:4px;">${esc(exc)}</pre></details>` : '');
+        } catch (err) {
+          box.innerHTML = `<div style="font-size:12px;color:var(--danger);">${esc(err.message || 'git archive 預覽失敗')}</div>`;
+        }
+      };
+      if ($('gwRelArchiveZipBtn')) $('gwRelArchiveZipBtn').onclick = () => runRelArchive('zip');
+      if ($('gwRelArchiveTarBtn')) $('gwRelArchiveTarBtn').onclick = () => runRelArchive('tar.gz');
     } else if (kind === 'pr') {
       badge.textContent = d.isDraft ? 'Draft' : (d.state || 'OPEN');
       badge.className = 'azu-pill ' + (d.isDraft ? 'warn' : 'ok');

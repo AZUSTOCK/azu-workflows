@@ -497,7 +497,9 @@
       $('tabIncluded').style.display = t === 'included' ? '' : 'none';
       $('tabExcluded').style.display = t === 'excluded' ? '' : 'none';
       if ($('tabDiff')) $('tabDiff').style.display = t === 'diff' ? '' : 'none';
+      if ($('tabArchive')) $('tabArchive').style.display = t === 'archive' ? '' : 'none';
       if (t === 'diff') runBundleDiff();
+      if (t === 'archive' && !lastArchivePreview) runGitArchivePreview(false);
     };
   });
 
@@ -566,6 +568,63 @@
   if ($('btnRunBundleDiff')) $('btnRunBundleDiff').onclick = () => withBtnBusy($('btnRunBundleDiff'), '', () => runBundleDiff());
   if ($('diffBaselineSel')) $('diffBaselineSel').onchange = () => runBundleDiff($('diffBaselineSel').value);
 
+  let lastArchivePreview = null;
+  async function runGitArchivePreview(writeOutput) {
+    const target_dir = $('targetInput').value.trim();
+    const box = $('archivePreviewBody');
+    if (!target_dir || !box) return;
+    const ref = ($('archRefInput') ? $('archRefInput').value.trim() : '') || 'HEAD';
+    const format = ($('archFmtSel') ? $('archFmtSel').value : 'zip') || 'zip';
+    const out_dir = ($('outDirInput') ? $('outDirInput').value.trim() : '') || 'dist';
+    box.innerHTML = '<div class="rb-muted">正在執行 git archive 掃描打包內容…</div>';
+    try {
+      const data = await window.azuApiJson('/api/release-bundle/git-archive-preview', {
+        target_dir, ref, format, write_output: Boolean(writeOutput), out_dir,
+      });
+      lastArchivePreview = data;
+      const parts = [];
+      parts.push(`<div class="azu-row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px;">`
+        + `<span class="azu-pill ok">收錄 ${data.total_files || 0} 檔</span>`
+        + `<span class="azu-pill">壓縮大小 ${fmtBytes(data.archive_bytes || 0)}</span>`
+        + `<span class="azu-pill">原始大小 ${fmtBytes(data.uncompressed_bytes || 0)}</span>`
+        + `<span class="azu-pill warn">export-ignore 排除 ${data.excluded_count || 0} 檔</span>`
+        + `</div>`);
+      parts.push(`<div class="azu-row" style="gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap;">`
+        + `<code class="rb-mono" style="flex:1;min-width:200px;">${esc(data.command || '')}</code>`
+        + `<button type="button" class="azu-btn small" id="btnCopyArchCmd">複製指令</button>`
+        + `</div>`);
+      if (data.output_rel_path) {
+        const dlUrl = `/api/release-bundle/download?target_dir=${encodeURIComponent(target_dir)}&file=${encodeURIComponent(data.output_rel_path)}`;
+        parts.push(`<div class="rb-result" style="margin:0 0 8px;padding:8px 10px;">已輸出測試檔：<span class="rb-mono">${esc(data.output_rel_path)}</span> `
+          + `<a class="azu-btn small" href="${esc(dlUrl)}" style="margin-left:6px;text-decoration:none;">下載測試檔</a></div>`);
+      }
+      parts.push(`<input id="filterArchInc" class="azu-input mono" type="text" placeholder="篩選 git archive 收錄路徑..." style="width:100%;margin-bottom:6px;">`);
+      parts.push(`<div id="listArchInc" class="rb-list azu-resizable-box" data-resize-h-key="rb-listArchInc"></div>`);
+      if ((data.excluded_sample || []).length) {
+        parts.push(`<details style="margin-top:8px;"><summary class="rb-muted" style="cursor:pointer;">檢視被 .gitattributes export-ignore 排除的追蹤檔案 (${data.excluded_count || 0})</summary>`
+          + `<div class="rb-list" style="margin-top:6px;height:160px;">${(data.excluded_sample || []).map(p => esc(p)).join('<br>')}</div></details>`);
+      }
+      box.innerHTML = parts.join('');
+      const renderArchList = (q) => {
+        const ql = String(q || '').trim().toLowerCase();
+        const rows = (data.files_sample || []).filter(f => !ql || f.path.toLowerCase().includes(ql));
+        const el = $('listArchInc');
+        if (el) el.innerHTML = rows.length ? rows.map(f => `${esc(f.path)} <span class="rb-muted">(${fmtBytes(f.bytes)})</span>`).join('<br>') : '<span class="rb-muted">無符合項目</span>';
+      };
+      renderArchList('');
+      if ($('filterArchInc')) $('filterArchInc').oninput = (e) => renderArchList(e.target.value);
+      if ($('btnCopyArchCmd')) $('btnCopyArchCmd').onclick = () => {
+        navigator.clipboard?.writeText(data.command || '');
+        if (window.azuToast) window.azuToast('已複製 git archive 指令', 'ok');
+      };
+      if (typeof window.azuInitResizableBoxes === 'function') window.azuInitResizableBoxes();
+    } catch (err) {
+      box.innerHTML = `<div class="rb-muted" style="color:var(--danger);">${esc(err.message || 'git archive 預覽失敗')}</div>`;
+    }
+  }
+  if ($('btnRunArchivePreview')) $('btnRunArchivePreview').onclick = () => withBtnBusy($('btnRunArchivePreview'), '', () => runGitArchivePreview(false));
+  if ($('btnWriteArchiveTest')) $('btnWriteArchiveTest').onclick = () => withBtnBusy($('btnWriteArchiveTest'), '', () => runGitArchivePreview(true));
+
   $('btnLoadDisk').onclick = () => withBtnBusy($('btnLoadDisk'), '', () => runPreview(false));
   $('btnPreview').onclick = () => withBtnBusy($('btnPreview'), '', () => runPreview(true));
   $('btnSaveCfg').onclick = saveConfig;
@@ -600,6 +659,10 @@ if (typeof window.azuRegisterCommands === 'function') {
     defaultRootUrl: '/api/release-bundle/default-root',
     repoSel: $('repoSel'),
     targetInput: $('targetInput'),
-    onScan: () => runPreview(false),
+    onScan: () => {
+      lastArchivePreview = null;
+      if ($('tabArchive') && $('tabArchive').style.display !== 'none') runGitArchivePreview(false);
+      return runPreview(false);
+    },
   });
 })();
