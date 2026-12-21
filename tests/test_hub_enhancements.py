@@ -318,5 +318,53 @@ class TestThreeWaySync(unittest.TestCase):
             self.assertIn("new_tool", ids)
 
 
+
+    def test_audit_stage1_and_stage2_regressions(self):
+        # 1. release.yml must not use the broken `&& inputs.draft || true` expression
+        rel_yml = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        self.assertIn("github.event_name != 'workflow_dispatch' || inputs.draft", rel_yml)
+        self.assertNotIn("&& inputs.draft || true", rel_yml)
+
+        # 2. wiki_sync skips fenced code blocks when rewriting relative images
+        from scripts import wiki_sync
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            docs = root / "docs"
+            docs.mkdir()
+            (docs / "guide.md").write_text(
+                "# Guide\n\n![real](img/a.png)\n\n```markdown\n![example](img/b.png)\n```\n",
+                encoding="utf-8",
+            )
+            (docs / "_Sidebar.md").write_text("manual sidebar\n", encoding="utf-8")
+            res = wiki_sync.build_wiki_pages(root, docs_dir="docs", sync_readme=False, generate_sidebar=True, repo_slug="o/r", branch="main")
+            self.assertTrue(res["ok"])
+            page = res["pages"]["guide.md"]
+            self.assertIn("![real](https://raw.githubusercontent.com/o/r/main/docs/img/a.png)", page)
+            self.assertIn("![example](img/b.png)", page)
+            self.assertNotIn("[[_Sidebar]]", res["pages"]["_Sidebar.md"])
+
+        # 3. update_major_tag uses extraheader instead of plaintext token in URL
+        umt_src = (ROOT / "scripts" / "update_major_tag.py").read_text(encoding="utf-8")
+        self.assertIn("extraheader=AUTHORIZATION: basic", umt_src)
+        self.assertIn("GIT_TERMINAL_PROMPT", umt_src)
+        self.assertNotIn("x-access-token:{token}@github.com", umt_src)
+
+        # 4. exif_inspector.send_exif_preview returns 404 JSON instead of raising
+        from tools import exif_inspector
+        sent = {}
+        orig_send_json = exif_inspector.tool_runtime.send_json
+        try:
+            exif_inspector.tool_runtime.send_json = lambda h, payload, status=200, **kw: sent.update({"payload": payload, "status": status})
+            exif_inspector.send_exif_preview(object(), {"root": [str(ROOT)], "rel": ["nonexistent_xyz.png"]})
+            self.assertEqual(sent.get("status"), 404)
+            self.assertFalse(sent.get("payload", {}).get("ok", True))
+        finally:
+            exif_inspector.tool_runtime.send_json = orig_send_json
+
+        # 5. git_workbench_ext._run_git delegates to git_workbench._run_git
+        ext_src = (ROOT / "tools" / "git_workbench_ext.py").read_text(encoding="utf-8")
+        self.assertIn("return _gw._run_git(", ext_src)
+        self.assertNotIn("subprocess.run", ext_src)
+
 if __name__ == "__main__":
     unittest.main()

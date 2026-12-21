@@ -1370,33 +1370,24 @@ def run_git_self_update(repo_root: Path, *, timeout: float = 60.0) -> dict:
     if not (repo_root / ".git").exists():
         return {"ok": False, "error": "目前非 Git 儲存庫安裝模式，請改由 GitHub Release 下載新版更新包覆蓋。"}
 
-    def _git(*args: str, to: float = timeout) -> subprocess.CompletedProcess:
-        return subprocess.run(
-            ["git", *args],
-            cwd=str(repo_root),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=to,
-        )
-
     try:
-        st = _git("status", "--porcelain", to=15.0)
-        if st.returncode != 0:
-            return {"ok": False, "error": (st.stderr or st.stdout or "git status 失敗").strip()}
-        if (st.stdout or "").strip():
+        rc, st_out, st_err = tool_runtime.run_git(repo_root, ["status", "--porcelain"], timeout=15)
+        if rc != 0:
+            return {"ok": False, "error": (st_err or st_out or "git status 失敗").strip()}
+        if st_out.strip():
             return {"ok": False, "error": "工作區尚有未提交變更，為避免覆蓋本機修改，請先 commit 或 stash 後再更新。"}
-        head_before = (_git("rev-parse", "--short", "HEAD", to=10.0).stdout or "").strip()
-        fetch = _git("fetch", "--tags")
-        if fetch.returncode != 0:
-            err = ((fetch.stdout or "") + "\n" + (fetch.stderr or "")).strip()
+        _, hb_out, _ = tool_runtime.run_git(repo_root, ["rev-parse", "--short", "HEAD"], timeout=10)
+        head_before = hb_out.strip()
+        f_rc, f_out, f_err = tool_runtime.run_git(repo_root, ["fetch", "--tags"], timeout=int(timeout))
+        if f_rc != 0:
+            err = (f_out + "\n" + f_err).strip()
             return {"ok": False, "error": err or "git fetch --tags 失敗"}
-        pull = _git("pull", "--ff-only")
-        out = ((pull.stdout or "") + "\n" + (pull.stderr or "")).strip()
-        if pull.returncode != 0:
+        p_rc, p_out, p_err = tool_runtime.run_git(repo_root, ["pull", "--ff-only"], timeout=int(timeout))
+        out = (p_out + "\n" + p_err).strip()
+        if p_rc != 0:
             return {"ok": False, "error": out or "git pull --ff-only 失敗"}
-        head_after = (_git("rev-parse", "--short", "HEAD", to=10.0).stdout or "").strip()
+        _, ha_out, _ = tool_runtime.run_git(repo_root, ["rev-parse", "--short", "HEAD"], timeout=10)
+        head_after = ha_out.strip()
         _UPDATE_CHECK_CACHE.clear()
         return {
             "ok": True,
@@ -2472,7 +2463,28 @@ def dispatch_common_hub_get(
     load_cfg_fn=None,
     update_root: Path | None = None,
 ) -> bool:
-    """Handle common /api/hub/* GET endpoints shared by init_workflow and project_hub."""
+    """Handle common /api/hub/* and shared tool GET endpoints for init_workflow and project_hub."""
+    if req_path == "/api/hub/gh-user":
+        if str((qs.get("force") or [""])[0]).strip().lower() in ("1", "true", "yes"):
+            invalidate_gh_auth_user_cache()
+        payload = get_gh_auth_user_cached()
+        if hasattr(handler, "_send_json"):
+            handler._send_json(payload)
+        else:
+            tool_runtime.send_json(handler, payload)
+        return True
+    if req_path == "/api/seo/asset":
+        from tools import seo_inspector as _si
+        _si.send_seo_asset(handler, qs, default_root=root_dir)
+        return True
+    if req_path == "/api/exif/preview":
+        from tools import exif_inspector as _ei
+        _ei.send_exif_preview(handler, qs)
+        return True
+    if req_path == "/api/backups":
+        from tools import embed_studio as _es
+        tool_runtime.send_json(handler, {"backups": _es.list_backups()})
+        return True
     if req_path == "/api/hub/repos-health":
         tool_runtime.send_json(handler, inspect_tracked_repos_health(root_dir))
         return True
@@ -2696,17 +2708,6 @@ def _handle_hub_gh_post(handler, req_path: str, body: dict, *, root_dir: Path) -
         from tools import git_workbench as _gw
         rid = str(body.get("run_id") or "").strip()
         res = _gw.gh_rerun_failed_run(tgt, rid, failed_only=bool(body.get("failed_only", True)))
-        tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
-        return True
-    if req_path == "/api/hub/gh-draft-release":
-        from tools import git_workbench as _gw
-        res = _gw.gh_create_draft_release(
-            tgt,
-            str(body.get("tag") or ""),
-            title=str(body.get("title") or ""),
-            notes=str(body.get("notes") or ""),
-            files=body.get("files") if isinstance(body.get("files"), list) else [],
-        )
         tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
         return True
     return False

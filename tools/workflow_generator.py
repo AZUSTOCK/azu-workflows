@@ -408,11 +408,21 @@ def _build_self_hosted_log_with(
     options: dict, logs_dir: str, tag_prefix: str, draft_yaml: str, pre_yaml: str, *, include_dispatch: bool = True
 ) -> str:
     title_format = str(options.get("title_format") or "").strip()
+    draft_expr = (
+        "github.event_name != 'workflow_dispatch' || inputs.draft"
+        if draft_yaml == "true"
+        else "github.event_name == 'workflow_dispatch' && inputs.draft"
+    )
+    pre_expr = (
+        "github.event_name != 'workflow_dispatch' || inputs.prerelease"
+        if pre_yaml == "true"
+        else "github.event_name == 'workflow_dispatch' && inputs.prerelease"
+    )
     lines = [
         f"      logs_dir: {_yaml_quote(logs_dir)}",
         f"      tag_prefix: {_yaml_quote(tag_prefix)}",
-        f"      draft: ${{{{ github.event_name == 'workflow_dispatch' && inputs.draft || {draft_yaml} }}}}",
-        f"      prerelease: ${{{{ github.event_name == 'workflow_dispatch' && inputs.prerelease || {pre_yaml} }}}}",
+        f"      draft: ${{{{ {draft_expr} }}}}",
+        f"      prerelease: ${{{{ {pre_expr} }}}}",
     ]
     if title_format and title_format != "tag":
         lines.append(f"      title_format: {_yaml_quote(title_format)}")

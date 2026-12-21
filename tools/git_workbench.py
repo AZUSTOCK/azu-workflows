@@ -89,8 +89,15 @@ def _record_cmd(root: Path, exe: str, args: list[str], rc: int, out: str, stderr
         return entry
 
 
-def _run_git(root: Path, args: list[str], *, timeout: int = 15, log_source: str = "ui") -> tuple[int, str, str]:
-    rc, out, err = tool_runtime.run_git(root, args, timeout=timeout)
+def _run_git(
+    root: Path,
+    args: list[str],
+    *,
+    timeout: int = 15,
+    log_source: str = "ui",
+    env_extra: dict[str, str] | None = None,
+) -> tuple[int, str, str]:
+    rc, out, err = tool_runtime.run_git(root, args, timeout=timeout, env_extra=env_extra)
     if log_source == "term" or not _is_background_probe("git", args):
         _record_cmd(root, "git", args, rc, out, err, source=log_source)
     return rc, out, err
@@ -2484,36 +2491,6 @@ def gh_wiki_preview(
     }
 
 
-def gh_launch_web_login(target_dir: str | Path) -> dict:
-    raw_dir = str(target_dir or "").strip()
-    root = Path(raw_dir).expanduser().resolve() if raw_dir else REPO_ROOT
-    if not root.is_dir():
-        root = REPO_ROOT
-    res = tool_runtime.launch_gh_login(root)
-    if res.get("launched"):
-        _record_cmd(root, "gh", ["auth", "login", "--web", "-h", "github.com", "-p", "https"], 0, "Launched interactive login console window.", "", source="ui")
-    return res
-
-
-def gh_install_cli(target_dir: str | Path) -> dict:
-    raw_dir = str(target_dir or "").strip()
-    root = Path(raw_dir).expanduser().resolve() if raw_dir else REPO_ROOT
-    if not root.is_dir():
-        root = REPO_ROOT
-    res = tool_runtime.install_gh_cli()
-    if res.get("ran"):
-        _record_cmd(
-            root,
-            "winget",
-            ["install", "--id", "GitHub.cli", "-e"],
-            0 if res.get("ok") else 1,
-            str(res.get("output") or ""),
-            str(res.get("error") or ""),
-            source="ui",
-        )
-    return res
-
-
 def handle_git_workbench_post(handler, req_path: str, data: dict, *, default_root: Path | None = None) -> bool:
     tgt = str(data.get("target_dir") or (default_root or REPO_ROOT)).strip()
     routes = {
@@ -2589,8 +2566,6 @@ def handle_git_workbench_post(handler, req_path: str, data: dict, *, default_roo
         "/api/git-wb/gh-draft-release": lambda: gh_create_draft_release(tgt, str(data.get("tag") or ""), str(data.get("title") or ""), str(data.get("notes") or ""), files=data.get("files") if isinstance(data.get("files"), list) else None, prerelease=bool(data.get("prerelease", False))),
         "/api/git-wb/gh-release-publish": lambda: gh_publish_release(tgt, str(data.get("tag") or "")),
         "/api/git-wb/gh-status": lambda: tool_runtime.get_gh_status(tgt),
-        "/api/git-wb/gh-install": lambda: gh_install_cli(tgt),
-        "/api/git-wb/gh-launch-login": lambda: gh_launch_web_login(tgt),
         "/api/git-wb/gh-job-start": lambda: tool_runtime.start_gh_setup_job(str(data.get("action") or ""), tgt),
         "/api/git-wb/gh-job-poll": lambda: tool_runtime.poll_gh_setup_job(str(data.get("job_id") or ""), int(data.get("offset") or 0)),
         "/api/git-wb/gh-logout": lambda: (_invalidate_hub_gh_cache() or tool_runtime.logout_gh_cli(tgt, str(data.get("user") or ""))),

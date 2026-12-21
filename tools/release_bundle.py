@@ -160,15 +160,6 @@ def parse_gitattributes_export_ignore(text: str) -> dict:
     return _parse_managed_block(text, EXPORT_IGNORE_BEGIN, EXPORT_IGNORE_END, _extract)
 
 
-def render_gitattributes_export_block(entries: list[str]) -> str:
-    """Render the managed export-ignore marker block for .gitattributes."""
-    clean = normalize_export_ignore_entries(entries)
-    if not clean:
-        return ""
-    body = "\n".join(f"{pat} export-ignore" for pat in clean)
-    return f"{EXPORT_IGNORE_BEGIN}\n{body}\n{EXPORT_IGNORE_END}\n"
-
-
 def merge_gitattributes_export_ignore(existing_text: str, entries: list[str]) -> str:
     """Merge managed export-ignore block into existing .gitattributes without losing other rules."""
     clean = normalize_export_ignore_entries(entries)
@@ -200,14 +191,6 @@ def normalize_gitignore_entries(raw: str | list[str] | tuple[str, ...] | None) -
 def parse_gitignore_entries(text: str) -> dict:
     """Extract .gitignore entries and detect managed marker block."""
     return _parse_managed_block(text, GITIGNORE_BEGIN, GITIGNORE_END, lambda _ln, st: st)
-
-
-def render_gitignore_managed_block(entries: list[str]) -> str:
-    """Render the managed marker block for .gitignore."""
-    clean = normalize_gitignore_entries(entries)
-    if not clean:
-        return ""
-    return f"{GITIGNORE_BEGIN}\n" + "\n".join(clean) + f"\n{GITIGNORE_END}\n"
 
 
 def merge_gitignore_managed_block(existing_text: str, entries: list[str]) -> str:

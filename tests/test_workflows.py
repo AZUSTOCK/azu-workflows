@@ -596,8 +596,9 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         self.assertIn('tag_prefix: "V"', yml)
         self.assertIn('title_format: "summary"', yml)
         self.assertIn("custom_flag: true", yml)
-        self.assertIn("inputs.draft || true", yml)
-        self.assertIn("inputs.prerelease || true", yml)
+        self.assertIn("github.event_name != 'workflow_dispatch' || inputs.draft", yml)
+        self.assertIn("github.event_name != 'workflow_dispatch' || inputs.prerelease", yml)
+        self.assertNotIn("&& inputs.draft || true", yml)
         self.assertNotIn("\n  verify:\n", yml)
 
         # Auto-detection, roundtrip parse, and obsolete duplicate cleanup

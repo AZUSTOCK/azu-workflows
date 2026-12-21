@@ -46,8 +46,8 @@ jobs:
     with:
       logs_dir: "logs"
       tag_prefix: "U"
-      draft: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || true }}
-      prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || false }}
+      draft: ${{ github.event_name != 'workflow_dispatch' || inputs.draft }}
+      prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease }}
 
   release-assets:
     needs: [log-release]

@@ -5,9 +5,7 @@ and Submodule/Worktree management.
 
 from __future__ import annotations
 
-import os
 import re
-import subprocess
 import tempfile
 from http import HTTPStatus
 from pathlib import Path
@@ -36,31 +34,15 @@ def _run_git(
     timeout: int = 30,
     env_extra: dict[str, str] | None = None,
 ) -> tuple[int, str, str]:
-    env = dict(os.environ)
-    env.setdefault("GIT_TERMINAL_PROMPT", "0")
-    if env_extra:
-        env.update(env_extra)
-    try:
-        cp = subprocess.run(
-            ["git", *args],
-            cwd=str(root),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            env=env,
-        )
-        return cp.returncode, cp.stdout or "", cp.stderr or ""
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        return 1, "", str(exc)
+    from tools import git_workbench as _gw
+    return _gw._run_git(root, args, timeout=timeout, env_extra=env_extra)
 
 
 def _resolve_repo(target_dir: str | Path) -> tuple[Path | None, str]:
     return tool_runtime.resolve_git_repo(target_dir)
 
 
-def _safe_rel_path(root: Path, rel_path: str) -> tuple[str | None, str]:
+def _safe_rel_str(root: Path, rel_path: str) -> tuple[str | None, str]:
     from tools import git_workbench as _gw
     rel, _, err = _gw._safe_rel_path(root, rel_path)
     return (rel or None), err
@@ -93,7 +75,7 @@ def git_compare_refs(
         return {"ok": False, "error": "Invalid base or head ref"}
 
     if file_path:
-        rel, perr = _safe_rel_path(root, file_path)
+        rel, perr = _safe_rel_str(root, file_path)
         if rel is None:
             return {"ok": False, "error": perr}
         rc, diff_out, derr = _run_git(root, ["-c", "core.quotepath=false", "diff", f"{base}..{head}", "--", rel])
@@ -171,7 +153,7 @@ def git_file_blame(
     root, err = _resolve_repo(target_dir)
     if root is None:
         return {"ok": False, "error": err}
-    rel, perr = _safe_rel_path(root, rel_path)
+    rel, perr = _safe_rel_str(root, rel_path)
     if rel is None:
         return {"ok": False, "error": perr}
     rev_clean = str(rev or "HEAD").strip() or "HEAD"
@@ -234,7 +216,7 @@ def git_restore_file_at_commit(
     root, err = _resolve_repo(target_dir)
     if root is None:
         return {"ok": False, "error": err}
-    rel, perr = _safe_rel_path(root, rel_path)
+    rel, perr = _safe_rel_str(root, rel_path)
     if rel is None:
         return {"ok": False, "error": perr}
     ref = str(sha or "").strip()

@@ -2071,14 +2071,6 @@ def _wiz_gh_logout(_send, _eff_target, data: dict) -> None:
     _send(tool_runtime.logout_gh_cli(_eff_target(), str(data.get("user") or "")))
 
 
-def _wiz_gh_runs(_send, _eff_target, data: dict) -> None:
-    _send(fetch_gh_runs(_eff_target(), limit=int(data.get("limit") or 5)))
-
-
-def _wiz_gh_run_log(_send, _eff_target, data: dict) -> None:
-    _send(fetch_gh_run_failed_log(_eff_target(), data.get("run_id") or ""))
-
-
 def _wiz_pre_commit(_send, _eff_target, data: dict) -> None:
     action = str(data.get("action") or "status").strip().lower()
     if action not in ("status", "install", "uninstall"):
@@ -2124,8 +2116,6 @@ _WIZARD_POST_ROUTES = {
     "/api/gh-job-start": _wiz_gh_job_start,
     "/api/gh-job-poll": _wiz_gh_job_poll,
     "/api/gh-logout": _wiz_gh_logout,
-    "/api/gh-runs": _wiz_gh_runs,
-    "/api/gh-run-log": _wiz_gh_run_log,
     "/api/pre-commit": _wiz_pre_commit,
     "/api/git-wb/wiki-status": lambda s, e, d: _wiz_wiki_delegate(s, e, d, "status"),
     "/api/git-wb/wiki-enable": lambda s, e, d: _wiz_wiki_delegate(s, e, d, "enable"),
@@ -2211,11 +2201,6 @@ def dispatch_utility_tool_post(handler, req_path: str, data: dict, *, default_ro
 
 
 def _handle_hub_get(handler, req_path: str, req_qs: dict) -> bool:
-    if req_path == "/api/hub/gh-user":
-        if str((req_qs.get("force") or [""])[0]).strip().lower() in ("1", "true", "yes"):
-            _hub_server.invalidate_gh_auth_user_cache()
-        handler._send_json(_hub_server.get_gh_auth_user_cached())
-        return True
     if req_path == "/api/hub/status":
         cfg = load_hub_config()
         visible_tools, tool_layout = _hub_server.apply_tool_layout(cfg.get("tools", []), cfg)
@@ -2327,18 +2312,6 @@ def _handle_optional_tool_get(handler, req_path: str, req_qs: dict) -> bool:
 
 
 def _handle_misc_get(handler, req_path: str, req_qs: dict) -> bool:
-    if req_path == "/api/seo/asset":
-        from tools import seo_inspector as _si
-        _si.send_seo_asset(handler, req_qs, default_root=ROOT_DIR)
-        return True
-    if req_path == "/api/exif/preview":
-        try:
-            exif_inspector.send_exif_preview(handler, req_qs)
-        except FileNotFoundError as exc:
-            handler._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.NOT_FOUND)
-        except ValueError as exc:
-            handler._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
-        return True
     if req_path in ("/version-log", "/version-log/"):
         raw_html = VERSION_LOG_HTML_PATH.read_text(encoding="utf-8")
         body = tool_runtime.inject_shared_ui(raw_html.replace("__VLS_API_PREFIX__", "/api/vls").replace("__STUDIO_TOKEN__", "").encode("utf-8"), ROOT_DIR)
@@ -2351,9 +2324,6 @@ def _handle_misc_get(handler, req_path: str, req_qs: dict) -> bool:
             "backups": _embed_studio.list_backups(),
             "tracked_repos": _embed_studio.load_tracked_repo_choices(),
         })
-        return True
-    if req_path == "/api/backups":
-        handler._send_json({"backups": _embed_studio.list_backups()})
         return True
     if req_path in ("/api/guide", "/api/registry", "/favicon.ico"):
         ref = handler.headers.get("Referer") or ""

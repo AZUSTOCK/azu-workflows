@@ -2117,8 +2117,18 @@ def poll_gh_setup_job(job_id: str, offset: int = 0) -> dict:
         }
 
 
-def run_git(root: Path, args: list[str], *, timeout: int = 15) -> tuple[int, str, str]:
+def run_git(
+    root: Path,
+    args: list[str],
+    *,
+    timeout: int = 15,
+    env_extra: dict[str, str] | None = None,
+) -> tuple[int, str, str]:
     """Run a git subcommand in root safely and return (returncode, stdout, stderr)."""
+    env = dict(os.environ)
+    env.setdefault("GIT_TERMINAL_PROMPT", "0")
+    if env_extra:
+        env.update(env_extra)
     try:
         proc = subprocess.run(
             ["git", "-c", "core.quotepath=false", *args],
@@ -2128,6 +2138,7 @@ def run_git(root: Path, args: list[str], *, timeout: int = 15) -> tuple[int, str
             encoding="utf-8",
             errors="replace",
             timeout=timeout,
+            env=env,
             check=False,
         )
         return proc.returncode, proc.stdout or "", proc.stderr or ""

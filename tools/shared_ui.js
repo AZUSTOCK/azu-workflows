@@ -5099,6 +5099,21 @@
   global.azuBindDragReorder = azuBindDragReorder;
   global.azuFormatTooltipHtml = _azuFormatTooltipHtml;
 
+  function _registerSplitClamp(fn) {
+    if (!global.__azuSplitClampRegistry) {
+      global.__azuSplitClampRegistry = [];
+      let _reclampRaf = 0;
+      global.addEventListener('resize', () => {
+        if (_reclampRaf) return;
+        _reclampRaf = global.requestAnimationFrame(() => {
+          _reclampRaf = 0;
+          (global.__azuSplitClampRegistry || []).forEach((cb) => { try { cb(); } catch (_) {} });
+        });
+      });
+    }
+    global.__azuSplitClampRegistry.push(fn);
+  }
+
   function azuDownloadFile(filename, content, mime = 'application/octet-stream') {
     const data = typeof content === 'string' ? content : JSON.stringify(content, null, 2);
     const blob = new Blob([data], { type: mime });
@@ -5493,18 +5508,7 @@
         const saved = Number(localStorage.getItem(storageKey));
         if (saved >= minPx) clampAndApply(saved);
       } catch (_) {}
-      if (!global.__azuSplitClampRegistry) {
-        global.__azuSplitClampRegistry = [];
-        let _reclampRaf = 0;
-        global.addEventListener('resize', () => {
-          if (_reclampRaf) return;
-          _reclampRaf = global.requestAnimationFrame(() => {
-            _reclampRaf = 0;
-            (global.__azuSplitClampRegistry || []).forEach((fn) => { try { fn(); } catch (_) {} });
-          });
-        });
-      }
-      global.__azuSplitClampRegistry.push(() => {
+      _registerSplitClamp(() => {
         if (!gridEl.isConnected) return;
         const cur = Number(String(gridEl.style.getPropertyValue(cssVar) || '').replace(/px$/i, ''));
         if (cur >= minPx) clampAndApply(cur);
@@ -5590,18 +5594,7 @@
         const saved = Number(localStorage.getItem(storageKey));
         if (saved >= minPx) clampH(saved);
       } catch (_) {}
-      if (!global.__azuSplitClampRegistry) {
-        global.__azuSplitClampRegistry = [];
-        let _reclampRaf = 0;
-        global.addEventListener('resize', () => {
-          if (_reclampRaf) return;
-          _reclampRaf = global.requestAnimationFrame(() => {
-            _reclampRaf = 0;
-            (global.__azuSplitClampRegistry || []).forEach((fn) => { try { fn(); } catch (_) {} });
-          });
-        });
-      }
-      global.__azuSplitClampRegistry.push(() => {
+      _registerSplitClamp(() => {
         if (!targetEl.isConnected) return;
         const cur = Number(String(targetEl.style.height || '').replace(/px$/i, ''));
         if (cur >= minPx) clampH(cur);
@@ -5662,18 +5655,7 @@
       const saved = Number(localStorage.getItem(storageKey));
       if (saved >= minH) el.style.height = clampH(saved) + 'px';
     } catch (_) {}
-    if (!global.__azuSplitClampRegistry) {
-      global.__azuSplitClampRegistry = [];
-      let _reclampRaf = 0;
-      global.addEventListener('resize', () => {
-        if (_reclampRaf) return;
-        _reclampRaf = global.requestAnimationFrame(() => {
-          _reclampRaf = 0;
-          (global.__azuSplitClampRegistry || []).forEach((fn) => { try { fn(); } catch (_) {} });
-        });
-      });
-    }
-    global.__azuSplitClampRegistry.push(() => {
+    _registerSplitClamp(() => {
       if (!el.isConnected) return;
       const cur = Number(String(el.style.height || '').replace(/px$/i, ''));
       if (cur >= minH) el.style.height = clampH(cur) + 'px';
@@ -5874,18 +5856,7 @@
       const savedSz = JSON.parse(localStorage.getItem(sizeKey) || 'null');
       if (savedSz) applyClamped(savedSz.w, savedSz.h);
     } catch (_) {}
-    if (!global.__azuSplitClampRegistry) {
-      global.__azuSplitClampRegistry = [];
-      let _reclampRaf = 0;
-      global.addEventListener('resize', () => {
-        if (_reclampRaf) return;
-        _reclampRaf = global.requestAnimationFrame(() => {
-          _reclampRaf = 0;
-          (global.__azuSplitClampRegistry || []).forEach((fn) => { try { fn(); } catch (_) {} });
-        });
-      });
-    }
-    global.__azuSplitClampRegistry.push(() => {
+    _registerSplitClamp(() => {
       if (!el.isConnected) return;
       const curW = Number(String(el.style.width || '').replace(/px$/i, ''));
       const curH = Number(String(el.style.height || '').replace(/px$/i, ''));
