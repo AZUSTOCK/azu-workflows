@@ -75,6 +75,40 @@ def _extract_title(md_text: str, fallback: str) -> str:
     return fallback.replace("-", " ").replace("_", " ").strip() or fallback
 
 
+_LANG_SUFFIX_MAP = (
+    (".zh-hant", "zh-Hant"),
+    (".zh-tw", "zh-Hant"),
+    (".zh-hans", "zh-Hans"),
+    (".zh-cn", "zh-Hans"),
+    (".ja", "ja"),
+    (".jp", "ja"),
+    (".ko", "ko"),
+    (".en", "en"),
+)
+_LANG_GROUP_LABELS = {
+    "en": "English",
+    "zh-Hant": "繁體中文",
+    "zh-Hans": "简体中文",
+    "ja": "日本語",
+    "ko": "한국어",
+}
+_LANG_GROUP_ORDER = ("en", "zh-Hant", "zh-Hans", "ja", "ko")
+
+
+def _detect_page_lang(slug: str, title: str) -> str:
+    low = slug.lower()
+    for suffix, code in _LANG_SUFFIX_MAP:
+        if low.endswith(suffix):
+            return code
+    if re.search(r"[\u3040-\u30ff]", title):
+        return "ja"
+    if re.search(r"[\uac00-\ud7af]", title):
+        return "ko"
+    if re.search(r"[\u4e00-\u9fff]", title):
+        return "zh-Hant"
+    return "en"
+
+
 def _safe_wiki_stem(rel_posix: str) -> str:
     stem = rel_posix[:-3] if rel_posix.lower().endswith(".md") else rel_posix
     flat = re.sub(r"[^A-Za-z0-9._-]+", "-", stem.replace("/", "-")).strip("-")
@@ -157,8 +191,21 @@ def build_wiki_pages(
         sb_lines = ["### Navigation", ""]
         if "Home.md" in pages:
             sb_lines.append("- [[Home]]")
+        grouped: dict[str, list[tuple[str, str]]] = {}
         for title, slug in sidebar_entries:
-            sb_lines.append(f"- [{title}]({slug})")
+            lang = _detect_page_lang(slug, title)
+            grouped.setdefault(lang, []).append((title, slug))
+        if len(grouped) > 1:
+            ordered_langs = [c for c in _LANG_GROUP_ORDER if c in grouped] + [
+                c for c in grouped if c not in _LANG_GROUP_ORDER
+            ]
+            for lang in ordered_langs:
+                sb_lines.extend(["", f"#### {_LANG_GROUP_LABELS.get(lang, lang)}"])
+                for title, slug in grouped[lang]:
+                    sb_lines.append(f"- [{title}]({slug})")
+        else:
+            for title, slug in sidebar_entries:
+                sb_lines.append(f"- [{title}]({slug})")
         pages["_Sidebar.md"] = "\n".join(sb_lines) + "\n"
 
     return {

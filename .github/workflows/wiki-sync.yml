@@ -5,7 +5,7 @@ on:
     branches:
       - "main"
     paths:
-      - "docs/**/*.md"
+      - "tools/**/*.md"
       - "README.md"
   workflow_dispatch:
 
@@ -16,4 +16,4 @@ jobs:
   wiki-sync:
     uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-wiki-sync.yml@main
     with:
-      docs_dir: "docs"
+      docs_dir: "tools"
