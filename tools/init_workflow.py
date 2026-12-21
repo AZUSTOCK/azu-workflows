@@ -949,6 +949,7 @@ def _parse_log_release_yml(txt: str, yml_name: str, is_self_hosted: bool, workfl
     if re.search(r"(?m)^\s*tag_override\s*:", txt):
         opts["allow_tag_override"] = True
     _parse_dispatch_opts(txt, opts)
+    opts["build_portable_bundle"] = ("win64-portable" in txt or "\n  portable-bundle:" in txt)
     if yml_name == "release.yml" and is_self_hosted:
         opts["require_ci"] = ("\n  verify:" in txt)
         if "--sha256" in txt:

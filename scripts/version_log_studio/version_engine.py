@@ -480,7 +480,75 @@ class VersionLogEngine:
             cfg['items'] = []
         if not isinstance(cfg.get('extensions'), dict):
             cfg['extensions'] = {}
+        if cfg.get('sync_hub_tools', True) is not False:
+            self._merge_hub_config_tools(cfg)
         return cfg
+
+    def _merge_hub_config_tools(self, cfg: dict) -> None:
+        """Prevent hub_config.json / .azu_versions.json drift by auto-registering missing Hub tools and paths."""
+        hub_cfg_path = next(
+            (p for p in (self.root / '.azuworkflows' / 'hub_config.json', self.root / 'tools' / 'hub_config.json') if p.is_file()),
+            None,
+        )
+        if hub_cfg_path is None:
+            return
+        try:
+            hub_raw = json.loads(hub_cfg_path.read_text(encoding='utf-8-sig'))
+        except (OSError, ValueError):
+            return
+        hub_tools = hub_raw.get('tools') if isinstance(hub_raw, dict) else None
+        if not isinstance(hub_tools, list) or not hub_tools:
+            return
+        items = cfg.get('items') or []
+        by_id: dict[str, dict] = {}
+        all_tracked_paths: set[str] = set()
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            iid = str(it.get('id') or '').strip().replace('-', '_')
+            if iid:
+                by_id[iid] = it
+            for p in (it.get('paths') or []):
+                np = _norm_rel_path(p)
+                if np:
+                    all_tracked_paths.add(np)
+        for tool in hub_tools:
+            if not isinstance(tool, dict):
+                continue
+            raw_id = str(tool.get('id') or '').strip()
+            if not raw_id:
+                continue
+            norm_id = raw_id.replace('-', '_')
+            t_paths = [_norm_rel_path(p) for p in (tool.get('paths') or []) if _norm_rel_path(p)]
+            if not t_paths:
+                continue
+            matched = by_id.get(norm_id)
+            if matched is None:
+                # Match by overlapping primary .py / .html path (e.g. release-bundle <-> release_bundle_studio)
+                primary = {p for p in t_paths if p.endswith(('.py', '.html'))}
+                for it in items:
+                    it_paths = {_norm_rel_path(p) for p in (it.get('paths') or []) if _norm_rel_path(p)}
+                    if primary & it_paths:
+                        matched = it
+                        break
+            if matched is None:
+                entry = {
+                    'id': norm_id,
+                    'name': str(tool.get('name') or norm_id).strip(),
+                    'category': 'tool',
+                    'paths': list(t_paths),
+                }
+                items.append(entry)
+                by_id[norm_id] = entry
+                all_tracked_paths.update(t_paths)
+            else:
+                cur_paths = list(matched.get('paths') or [])
+                for tp in t_paths:
+                    if tp not in all_tracked_paths:
+                        cur_paths.append(tp)
+                        all_tracked_paths.add(tp)
+                matched['paths'] = cur_paths
+        cfg['items'] = items
 
     def save_config(self, cfg: dict) -> dict:
         merged = self.default_config()

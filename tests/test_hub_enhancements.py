@@ -279,5 +279,44 @@ class TestThreeWaySync(unittest.TestCase):
         self.assertTrue(mods and isinstance(mods[0].get("tests"), list) and len(mods[0]["tests"]) >= 1)
         self.assertIn("status", mods[0]["tests"][0])
 
+
+    def test_hub_config_and_azu_versions_stay_in_sync(self):
+        import json
+        from scripts.version_log_studio.version_engine import VersionLogEngine
+
+        repo_root = Path(__file__).resolve().parent.parent
+        hub = json.loads((repo_root / "tools" / "hub_config.json").read_text(encoding="utf-8"))
+        ver = json.loads((repo_root / "tools" / ".azu_versions.json").read_text(encoding="utf-8-sig"))
+        ver_items = ver.get("items", [])
+        ver_ids = {str(it.get("id", "")).replace("-", "_") for it in ver_items}
+        all_ver_paths = {p.strip("/") for it in ver_items for p in (it.get("paths") or [])}
+
+        for tool in hub.get("tools", []):
+            norm_id = str(tool.get("id", "")).replace("-", "_")
+            t_paths = [p.strip("/") for p in (tool.get("paths") or [])]
+            has_id_or_primary = norm_id in ver_ids or any(
+                p in all_ver_paths for p in t_paths if p.endswith((".py", ".html"))
+            )
+            self.assertTrue(has_id_or_primary, f"Hub tool {norm_id!r} missing from tools/.azu_versions.json")
+            for tp in t_paths:
+                self.assertIn(tp, all_ver_paths, f"Hub tool {norm_id!r} path {tp!r} not tracked in tools/.azu_versions.json")
+
+        # Also verify VersionEngine runtime auto-merge rescues a missing Hub tool without drift
+        with tempfile.TemporaryDirectory() as tmp:
+            troot = Path(tmp)
+            (troot / "tools").mkdir()
+            (troot / "tools" / "hub_config.json").write_text(
+                json.dumps({"tools": [{"id": "new-tool", "name": "New Tool", "paths": ["tools/new_tool.py"]}]}),
+                encoding="utf-8",
+            )
+            (troot / "tools" / ".azu_versions.json").write_text(
+                json.dumps({"items": [{"id": "existing", "name": "Existing", "paths": ["tools/existing.py"]}]}),
+                encoding="utf-8",
+            )
+            cfg = VersionLogEngine(troot).load_config()
+            ids = [it["id"] for it in cfg["items"]]
+            self.assertIn("new_tool", ids)
+
+
 if __name__ == "__main__":
     unittest.main()

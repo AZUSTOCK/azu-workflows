@@ -18,7 +18,9 @@
         "tools/hub_config.json",
         "tools/project_hub.py",
         "tools/GUIDE.md",
-        "tools/GUIDE.zh-Hant.md"
+        "tools/GUIDE.zh-Hant.md",
+        "tools/hub_assets",
+        "tools/hub_workspace_ops.py"
       ]
     },
     {
@@ -31,7 +33,8 @@
         "tools/init_workflow.html",
         "tools/workflow_generator.py",
         "tools/guides/init_workflow.md",
-        "tools/guides/init_workflow.zh-Hant.md"
+        "tools/guides/init_workflow.zh-Hant.md",
+        "tools/init_workflow_assets"
       ]
     },
     {
@@ -99,7 +102,8 @@
         "tools/atomic_io.py",
         "tools/azu_bridge_template.py",
         "tools/markdown_code.py",
-        "tools/path_utils.py"
+        "tools/path_utils.py",
+        "tools/shared_ui_modals.js"
       ]
     },
     {
@@ -112,7 +116,9 @@
         "scripts/log_utils.py",
         "scripts/sync_version_from_logs.py",
         "scripts/verify_distributions.py",
-        "scripts/build_release_bundle.py"
+        "scripts/build_release_bundle.py",
+        "scripts/wiki_sync.py",
+        "scripts/update_major_tag.py"
       ]
     },
     {
@@ -171,6 +177,15 @@
       ]
     },
     {
+      "id": "media_pipeline",
+      "name": "Media Publish Pipeline",
+      "category": "tool",
+      "paths": [
+        "tools/media_pipeline.py",
+        "tools/media_pipeline.html"
+      ]
+    },
+    {
       "id": "repo_guard",
       "name": "Repository Guard",
       "category": "tool",
@@ -189,7 +204,12 @@
         "tools/git_workbench.py",
         "tools/git_workbench.html",
         "tools/guides/git_workbench.md",
-        "tools/guides/git_workbench.zh-Hant.md"
+        "tools/guides/git_workbench.zh-Hant.md",
+        "tools/git_workbench_assets",
+        "tools/git_workbench_ext.py",
+        "tools/git_workbench_deep.py",
+        "tools/git_workbench_gh_ext.py",
+        "tools/git_workbench_insights.py"
       ]
     },
     {

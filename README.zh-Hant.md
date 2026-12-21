@@ -66,14 +66,15 @@ jobs:
 
 ## Release 附件區分
 
-每次發版提供三種取用方式：
-- **純用 GitHub Actions（免下載）**：直接於專案 workflow 引用 `uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-*.yml@<tag>`。
+每次發版提供四種取用方式：
+- **純用 GitHub Actions（免下載）**：直接於專案 workflow 引用 `uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-*.yml@<tag>`（或浮動主版號 `@U0`）。
+- **Windows 免安裝可攜包（`azu-workflows-hub-win64-portable-<tag>.zip`）**：內嵌 Python 3.12（`runtime/python/`）與完整本機工具中心，解壓後直接雙擊 `azu_hub.bat` 即可使用，無需預先安裝系統 Python。
 - **外部本機工具包（`azu-workflows-local-tools-<tag>.zip`）**：含版本頂層資料夾與預先過濾重編的 Hub 設定，封裝安裝精靈、Embed Studio、版本日誌工作台、EXIF／文字檢查、儲存庫安全與原圖檢查、圖片裁切與 WebP 轉檔工具及雙語指南（自動排除內部測試與維護專用工具）。
 - **發版原始碼（`Source code (zip)`）**：依 `.gitattributes` `export-ignore` 精簡匯出（Hub 啟動時會自動隱藏未納入的維護卡片）。若需含 `tests/` 與維護工具的完整儲存庫，請改用 `git clone`。
 
 ## 本機工具中心（Hub）
 
-需求 **Python 3.9+**（核心零外部依賴；選用套件見 `requirements-optional.txt`）。雙擊 `azu_hub.bat`（Windows）／執行 `./azu_hub.sh`（macOS／Linux），或直接執行：
+需求 **Python 3.9+**（或直接使用內嵌 Python 的 Windows 免安裝可攜包；核心零外部依賴，選用套件見 `requirements-optional.txt`）。雙擊 `azu_hub.bat`（Windows）／執行 `./azu_hub.sh`（macOS／Linux）——Git 複製版內建背景版本檢查與 Hub 一鍵 `git pull` 自我更新——或直接執行：
 
 ```bash
 python tools/init_workflow.py

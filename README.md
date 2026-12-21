@@ -66,14 +66,15 @@ More templates are available under [`examples/`](examples/).
 
 ## Release Artifacts
 
-Every GitHub Release provides three ways to adopt **AzuWorkflows**:
-- **GitHub Actions only (no download)**: Reference `uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-*.yml@<tag>` directly.
+Every GitHub Release provides four ways to adopt **AzuWorkflows**:
+- **GitHub Actions only (no download)**: Reference `uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-*.yml@<tag>` (or floating major tag `@U0`) directly.
+- **Windows Portable Hub Bundle (`azu-workflows-hub-win64-portable-<tag>.zip`)**: Zero-setup Windows archive bundling embedded Python 3.12 (`runtime/python/`) alongside the Local Tools Hub — unzip and double-click `azu_hub.bat` with no system Python required.
 - **External Local Tools Bundle (`azu-workflows-local-tools-<tag>.zip`)**: Standalone package wrapped in a versioned folder with pre-filtered Hub config, Setup Wizard, Embed Studio, Version & Log Studio, EXIF Inspector, Text Inspector, Repository Guard, Image Tool, WebP Converter, and bilingual guides (excludes internal tests and maintainer-only tools).
 - **Release Source (`Source code (zip)`)**: Slim Git archive exported via `.gitattributes` `export-ignore` (Hub automatically hides omitted maintainer cards at runtime). For full source including `tests/` and maintainer utilities, clone the repository with `git clone`.
 
 ## Local Tools Hub
 
-Requires **Python 3.9+** (pure stdlib core; optional extras in `requirements-optional.txt`). Launch `azu_hub.bat` (Windows) / `./azu_hub.sh` (macOS/Linux) or run:
+Requires **Python 3.9+** (or use the Windows Portable Hub Bundle with embedded Python; core is pure stdlib, optional extras in `requirements-optional.txt`). Launch `azu_hub.bat` (Windows) / `./azu_hub.sh` (macOS/Linux) — Git-cloned installations support silent background update checks and one-click `git pull` self-update inside the Hub — or run:
 
 ```bash
 python tools/init_workflow.py
