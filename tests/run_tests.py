@@ -84,6 +84,8 @@ def _iter_test_cases(suite: unittest.TestSuite):
 _LAST_FAILED_CACHE = ROOT / ".azu-backups" / ".last_failed_tests.json"
 _REQUIRED_CORE_FILES = (
     "tools/shared_ui.js",
+    "tools/shared_ui_widgets.js",
+    "tools/shared_ui_layout.js",
     "tools/base_ui.css",
     "tools/i18n_packs.json",
     "tools/svgs.json",

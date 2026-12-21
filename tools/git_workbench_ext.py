@@ -753,6 +753,45 @@ def git_bisect_action(
 
 # ── Unified POST Dispatcher for Extended Routes ──────────────────────────────
 
+def _ext_str(data: dict[str, Any], key: str, default: str = "") -> str:
+    val = data.get(key)
+    return str(val if val else default)
+
+
+def _ext_int(data: dict[str, Any], key: str, default: int) -> int:
+    return int(data.get(key) or default)
+
+
+_EXT_POST_ROUTES: dict[str, Any] = {
+    "/api/git-wb/compare-refs": lambda t, d: git_compare_refs(
+        t, _ext_str(d, "base_ref"), _ext_str(d, "head_ref", "HEAD"),
+        file_path=_ext_str(d, "file_path"), max_commits=_ext_int(d, "max_commits", 120),
+    ),
+    "/api/git-wb/file-blame": lambda t, d: git_file_blame(
+        t, _ext_str(d, "path"), rev=_ext_str(d, "rev", "HEAD"), max_lines=_ext_int(d, "max_lines", 600),
+    ),
+    "/api/git-wb/restore-file-at-commit": lambda t, d: git_restore_file_at_commit(t, _ext_str(d, "sha"), _ext_str(d, "path")),
+    "/api/git-wb/reset-commit": lambda t, d: git_reset_commit(t, _ext_str(d, "sha"), mode=_ext_str(d, "mode", "mixed")),
+    "/api/git-wb/reflog": lambda t, d: git_reflog(t, limit=_ext_int(d, "limit", 60)),
+    "/api/git-wb/branch-rebase": lambda t, d: git_branch_rebase(t, _ext_str(d, "onto") or _ext_str(d, "name")),
+    "/api/git-wb/continue-op": lambda t, d: git_continue_op(t),
+    "/api/git-wb/remote-list": lambda t, d: git_remote_list(t),
+    "/api/git-wb/remote-action": lambda t, d: git_remote_action(t, _ext_str(d, "action"), _ext_str(d, "name"), _ext_str(d, "url")),
+    "/api/git-wb/config-get": lambda t, d: git_local_config_get(t),
+    "/api/git-wb/config-set": lambda t, d: git_local_config_set(t, d.get("entries") if isinstance(d.get("entries"), dict) else {}),
+    "/api/git-wb/patch-export": lambda t, d: git_patch_export(t, sha=_ext_str(d, "sha"), staged=bool(d.get("staged"))),
+    "/api/git-wb/patch-apply": lambda t, d: git_patch_apply(t, _ext_str(d, "patch"), check_only=bool(d.get("check_only"))),
+    "/api/git-wb/submodule-worktree": lambda t, d: git_submodule_worktree(
+        t, action=_ext_str(d, "action", "list"), path=_ext_str(d, "path"), branch=_ext_str(d, "branch"),
+    ),
+    "/api/git-wb/apply-hunk": lambda t, d: git_apply_hunk(t, _ext_str(d, "patch"), reverse=bool(d.get("reverse"))),
+    "/api/git-wb/ls-files": lambda t, d: git_ls_files(t, limit=_ext_int(d, "limit", 800)),
+    "/api/git-wb/bisect": lambda t, d: git_bisect_action(
+        t, _ext_str(d, "action", "status"), bad_ref=_ext_str(d, "bad_ref", "HEAD"), good_ref=_ext_str(d, "good_ref"),
+    ),
+}
+
+
 def handle_git_workbench_ext_post(
     handler: Any,
     path: str,
@@ -761,117 +800,10 @@ def handle_git_workbench_ext_post(
     default_root: Path,
 ) -> bool:
     """Handle extended /api/git-wb/* POST routes. Returns True if handled."""
+    fn = _EXT_POST_ROUTES.get(path)
+    if fn is None:
+        return False
     target = str(data.get("target_dir") or default_root).strip() or str(default_root)
-
-    if path == "/api/git-wb/compare-refs":
-        res = git_compare_refs(
-            target,
-            str(data.get("base_ref") or ""),
-            str(data.get("head_ref") or "HEAD"),
-            file_path=str(data.get("file_path") or ""),
-            max_commits=int(data.get("max_commits") or 120),
-        )
-        tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
-        return True
-
-    if path == "/api/git-wb/file-blame":
-        res = git_file_blame(
-            target,
-            str(data.get("path") or ""),
-            rev=str(data.get("rev") or "HEAD"),
-            max_lines=int(data.get("max_lines") or 600),
-        )
-        tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
-        return True
-
-    if path == "/api/git-wb/restore-file-at-commit":
-        res = git_restore_file_at_commit(target, str(data.get("sha") or ""), str(data.get("path") or ""))
-        tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
-        return True
-
-    if path == "/api/git-wb/reset-commit":
-        res = git_reset_commit(target, str(data.get("sha") or ""), mode=str(data.get("mode") or "mixed"))
-        tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
-        return True
-
-    if path == "/api/git-wb/reflog":
-        res = git_reflog(target, limit=int(data.get("limit") or 60))
-        tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
-        return True
-
-    if path == "/api/git-wb/branch-rebase":
-        res = git_branch_rebase(target, str(data.get("onto") or data.get("name") or ""))
-        tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
-        return True
-
-    if path == "/api/git-wb/continue-op":
-        res = git_continue_op(target)
-        tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
-        return True
-
-    if path == "/api/git-wb/remote-list":
-        res = git_remote_list(target)
-        tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
-        return True
-
-    if path == "/api/git-wb/remote-action":
-        res = git_remote_action(
-            target,
-            str(data.get("action") or ""),
-            str(data.get("name") or ""),
-            str(data.get("url") or ""),
-        )
-        tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
-        return True
-
-    if path == "/api/git-wb/config-get":
-        res = git_local_config_get(target)
-        tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
-        return True
-
-    if path == "/api/git-wb/config-set":
-        res = git_local_config_set(target, data.get("entries") if isinstance(data.get("entries"), dict) else {})
-        tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
-        return True
-
-    if path == "/api/git-wb/patch-export":
-        res = git_patch_export(target, sha=str(data.get("sha") or ""), staged=bool(data.get("staged")))
-        tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
-        return True
-
-    if path == "/api/git-wb/patch-apply":
-        res = git_patch_apply(target, str(data.get("patch") or ""), check_only=bool(data.get("check_only")))
-        tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
-        return True
-
-    if path == "/api/git-wb/submodule-worktree":
-        res = git_submodule_worktree(
-            target,
-            action=str(data.get("action") or "list"),
-            path=str(data.get("path") or ""),
-            branch=str(data.get("branch") or ""),
-        )
-        tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
-        return True
-
-    if path == "/api/git-wb/apply-hunk":
-        res = git_apply_hunk(target, str(data.get("patch") or ""), reverse=bool(data.get("reverse")))
-        tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
-        return True
-
-    if path == "/api/git-wb/ls-files":
-        res = git_ls_files(target, limit=int(data.get("limit") or 800))
-        _send_ext_json(handler, res)
-        return True
-
-    if path == "/api/git-wb/bisect":
-        res = git_bisect_action(
-            target,
-            str(data.get("action") or "status"),
-            bad_ref=str(data.get("bad_ref") or "HEAD"),
-            good_ref=str(data.get("good_ref") or ""),
-        )
-        tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
-        return True
-
-    return False
+    res = fn(target, data)
+    tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
+    return True

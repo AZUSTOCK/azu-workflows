@@ -69,6 +69,8 @@ BASE_ASSET_FILES: tuple[str, ...] = (
     "backup_store.py",
     "base_ui.css",
     "shared_ui.js",
+    "shared_ui_widgets.js",
+    "shared_ui_layout.js",
     "shared_ui_modals.js",
     "diff_ui.js",
     "svgs.json",
@@ -173,7 +175,7 @@ SHARED_CATALOG: tuple[dict, ...] = (
     ),
     _mod(
         "web_ui_kit", "Shared Web UI Kit", "frontend_js",
-        ("base_ui.css", "shared_ui.js", "shared_ui_modals.js", "svgs.json", "i18n_packs.json"), "core",
+        ("base_ui.css", "shared_ui.js", "shared_ui_widgets.js", "shared_ui_layout.js", "shared_ui_modals.js", "svgs.json", "i18n_packs.json"), "core",
         "Unified stylesheet, theme sync, toast, fetch, table sorting, dropdowns, shortcut save guard, and trilingual i18n engine.",
         "// Auto-injected by tool_runtime.inject_shared_ui(), or include shared_ui.js directly",
     ),

@@ -755,7 +755,8 @@ class TestWave23GitWorkbenchAndReleaseBundle(unittest.TestCase):
 
 class TestGuideModalAutoInjection(unittest.TestCase):
     def test_guide_modal_auto_injection_and_all_slugs(self) -> None:
-        su = (ROOT / "tools" / "shared_ui.js").read_text(encoding="utf-8")
+        import tool_runtime as _tr
+        su = _tr.read_shared_ui_bundle(ROOT / "tools")
         self.assertIn("modal.id = 'guideModal'", su)
         self.assertIn("guideModalTitle", su)
         # Ensure zero CJK characters in shared_ui.js
@@ -1205,7 +1206,8 @@ class TestGitWorkbenchWave48FolderAndExplorer(unittest.TestCase):
 
         # 2. shared_ui.js preference export/import strips webhooks, paths, and drafts
         import re as _re
-        su_txt = Path("tools/shared_ui.js").read_text(encoding="utf-8")
+        import tool_runtime as _tr
+        su_txt = _tr.read_shared_ui_bundle(ROOT / "tools")
         m_re = _re.search(r"AZU_SENSITIVE_PREF_RE\s*=\s*/([^/]+)/([a-z]*)", su_txt)
         self.assertIsNotNone(m_re, "AZU_SENSITIVE_PREF_RE definition not found in shared_ui.js")
         flags = _re.IGNORECASE if "i" in m_re.group(2) else 0
@@ -1333,7 +1335,9 @@ const ctx = {
   addEventListener() {}, removeEventListener() {}, matchMedia() { return { matches: false, addEventListener() {} }; }, location: { href: 'http://127.0.0.1/', search: '', pathname: '/' }, navigator: { language: 'zh-TW' }, console, setTimeout() { return 0; }, clearTimeout() {},
 };
 ctx.window = ctx;
-vm.runInNewContext(fs.readFileSync('tools/shared_ui.js', 'utf8'), ctx);
+for (const f of ['tools/shared_ui.js', 'tools/shared_ui_widgets.js', 'tools/shared_ui_layout.js']) {
+  vm.runInNewContext(fs.readFileSync(f, 'utf8'), ctx);
+}
 const av = ctx.azuRenderGhAvatar('octocat-dev', 20);
 if (!av.includes('https://github.com/octocat-dev.png?size=64') || !av.includes('referrerpolicy="no-referrer"') || !av.includes('>OC<')) throw new Error('Bad avatar: ' + av);
 if (ctx.azuRenderGhAvatar('../evil', 20) !== '') throw new Error('Invalid user should return empty');
@@ -1835,7 +1839,8 @@ class TestWave32GitWorkbenchAndRepoLock(unittest.TestCase):
         self.assertLess(ph_src.index("resolved_tgt.is_relative_to(proj)"), ph_src.index("_es.handle_embed_post("))
 
         # 4. shared_ui.js & hub_projects.js & embed_studio.js memory/privacy contracts
-        su_src = (ROOT / "tools" / "shared_ui.js").read_text(encoding="utf-8")
+        import tool_runtime as _tr
+        su_src = _tr.read_shared_ui_bundle(ROOT / "tools")
         self.assertIn("azu_hub_tr_split_pct", su_src)
         self.assertIn("azu_vls_side_w", su_src)
         self.assertIn("author_profile", su_src)

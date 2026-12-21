@@ -288,7 +288,7 @@ console.log('VM_OK');
         self.assertNotIn("syncPanelTabs", emb)
         self.assertIn("dialog.snip-dlg[open]", sl)
         for scanner in ("exif_inspector.html", "text_inspector.html", "webp_converter.html", "repo_guard.html"):
-            stxt = (TOOLS / scanner).read_text(encoding="utf-8")
+            stxt = tool_runtime.read_html_bundle(TOOLS / scanner)
             self.assertNotIn("'.tbl-wrap table'", stxt, f"{scanner} has stale .tbl-wrap selector")
             self.assertIn(".azu-table-wrap table", stxt)
             self.assertIn("id=\"tblExpandBtn\"", stxt)
@@ -721,7 +721,8 @@ vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), vm.createContext(win))
         self.assertIn(".azu-resizable-box", base_css)
         self.assertIn(".azu-split > * { min-width: 0; min-height: 0; }", base_css)
 
-        shared_js = (ROOT / "tools" / "shared_ui.js").read_text(encoding="utf-8")
+        import tool_runtime as _tr
+        shared_js = _tr.read_shared_ui_bundle(ROOT / "tools")
         for sym in (
             "global.azuInitHSplitters",
             "global.azuPersistBoxHeight",

@@ -2491,101 +2491,147 @@ def gh_wiki_preview(
     }
 
 
+def _p_str(data: dict, key: str, default: str = "") -> str:
+    val = data.get(key)
+    return str(val if val else default)
+
+
+def _p_raw_str(data: dict, key: str) -> str:
+    val = data.get(key)
+    return "" if val is None else str(val)
+
+
+def _p_int(data: dict, key: str, default: int = 0) -> int:
+    return int(data.get(key) or default)
+
+
+def _p_bool(data: dict, key: str, default: bool = False) -> bool:
+    return bool(data.get(key, default))
+
+
+def _p_list(data: dict, key: str):
+    val = data.get(key)
+    return val if isinstance(val, list) else None
+
+
+def _p_dict(data: dict, key: str):
+    val = data.get(key)
+    return val if isinstance(val, dict) else None
+
+
+def _route_stage(tgt: str, data: dict) -> dict:
+    paths = _p_list(data, "paths")
+    if paths is None and data.get("path"):
+        paths = [str(data.get("path"))]
+    return git_stage_files(tgt, paths, unstage=_p_bool(data, "unstage"), stage_all=_p_bool(data, "stage_all"))
+
+
+def _route_discard(tgt: str, data: dict) -> dict:
+    paths = _p_list(data, "paths")
+    if paths is not None:
+        return git_discard_paths(tgt, paths)
+    return git_discard_file(tgt, _p_str(data, "path"))
+
+
+def _route_gh_logout(tgt: str, data: dict) -> dict:
+    _invalidate_hub_gh_cache()
+    return tool_runtime.logout_gh_cli(tgt, _p_str(data, "user"))
+
+
+_GIT_WB_POST_ROUTES = {
+    "/api/git-wb/inspect": lambda t, d: inspect_git_workbench(t),
+    "/api/git-wb/status-only": lambda t, d: git_status_only(t),
+    "/api/git-wb/commits": lambda t, d: git_commits_page(
+        t, skip=_p_int(d, "skip"), limit=_p_int(d, "limit", 60),
+        branch=_p_str(d, "branch"), query=_p_str(d, "query"),
+        author=_p_str(d, "author"), path=_p_str(d, "path"),
+    ),
+    "/api/git-wb/init-repo": lambda t, d: git_init_repo(
+        t, default_branch=_p_str(d, "default_branch", "main"), remote_url=_p_str(d, "remote_url"),
+        initial_commit=_p_bool(d, "initial_commit"), commit_message=_p_str(d, "commit_message", "Initial commit"),
+    ),
+    "/api/git-wb/stash-push": lambda t, d: git_stash_push(t, _p_str(d, "message"), include_untracked=_p_bool(d, "include_untracked", True)),
+    "/api/git-wb/stash-show": lambda t, d: git_stash_show(t, _p_str(d, "ref")),
+    "/api/git-wb/stash-action": lambda t, d: git_stash_action(t, _p_str(d, "ref"), _p_str(d, "action")),
+    "/api/git-wb/branch-create": lambda t, d: git_branch_create(t, _p_str(d, "name"), checkout=_p_bool(d, "checkout", True), start_point=_p_str(d, "start_point")),
+    "/api/git-wb/branch-switch": lambda t, d: git_branch_switch(t, _p_str(d, "name"), auto_stash=_p_bool(d, "auto_stash")),
+    "/api/git-wb/branch-merge": lambda t, d: git_branch_merge(t, _p_str(d, "name"), into_target=_p_bool(d, "into_target")),
+    "/api/git-wb/branch-delete": lambda t, d: git_branch_delete(t, _p_str(d, "name"), force=_p_bool(d, "force")),
+    "/api/git-wb/branch-rename": lambda t, d: git_branch_rename(t, _p_str(d, "old_name"), _p_str(d, "new_name")),
+    "/api/git-wb/branch-clean-merged": lambda t, d: git_branch_delete_merged(t, d.get("names")),
+    "/api/git-wb/fetch": lambda t, d: git_fetch_prune(t, _p_str(d, "remote", "origin")),
+    "/api/git-wb/resolve-conflict": lambda t, d: git_resolve_conflict(t, _p_str(d, "path"), strategy=_p_str(d, "strategy", "ours")),
+    "/api/git-wb/abort-op": lambda t, d: git_abort_op(t),
+    "/api/git-wb/sync-preview": lambda t, d: git_sync_preview(t, _p_str(d, "source_branch")),
+    "/api/git-wb/file-diff": lambda t, d: git_working_file_diff(t, _p_str(d, "path"), ignore_ws=_p_bool(d, "ignore_ws")),
+    "/api/git-wb/apply-file-text": lambda t, d: git_apply_file_text(t, _p_str(d, "path"), _p_raw_str(d, "content")),
+    "/api/git-wb/stage": _route_stage,
+    "/api/git-wb/commit": lambda t, d: git_commit(t, _p_str(d, "message"), stage_all=_p_bool(d, "stage_all"), amend=_p_bool(d, "amend"), paths=_p_list(d, "paths")),
+    "/api/git-wb/push": lambda t, d: git_push(t, _p_str(d, "remote", "origin")),
+    "/api/git-wb/pull": lambda t, d: git_pull(t, _p_str(d, "remote", "origin")),
+    "/api/git-wb/repo-tree": lambda t, d: git_list_repo_tree(t),
+    "/api/git-wb/file-preview": lambda t, d: git_read_file_preview(t, _p_str(d, "path")),
+    "/api/git-wb/commit-diff": lambda t, d: git_commit_diff(t, _p_str(d, "hash"), ignore_ws=_p_bool(d, "ignore_ws")),
+    "/api/git-wb/discard-file": _route_discard,
+    "/api/git-wb/undo-last-commit": lambda t, d: git_undo_last_commit(t),
+    "/api/git-wb/revert-commit": lambda t, d: git_revert_commit(t, _p_str(d, "hash")),
+    "/api/git-wb/cherry-pick": lambda t, d: git_cherry_pick(t, _p_str(d, "hash")),
+    "/api/git-wb/ignore-untrack": lambda t, d: git_ignore_and_untrack(t, _p_str(d, "path"), is_dir=_p_bool(d, "is_dir"), untrack=_p_bool(d, "untrack", True)),
+    "/api/git-wb/tag-create": lambda t, d: git_tag_create(t, _p_str(d, "name"), _p_str(d, "message"), target_ref=_p_str(d, "target_ref")),
+    "/api/git-wb/tag-push": lambda t, d: git_tag_push(t, _p_str(d, "name"), _p_str(d, "remote", "origin")),
+    "/api/git-wb/tag-delete": lambda t, d: git_tag_delete(t, _p_str(d, "name")),
+    "/api/git-wb/tag-remote-status": lambda t, d: git_tag_remote_status(t),
+    "/api/git-wb/tag-sync": lambda t, d: git_tag_sync(t),
+    "/api/git-wb/tag-detail": lambda t, d: git_tag_detail(t, _p_str(d, "name")),
+    "/api/git-wb/tag-delete-remote": lambda t, d: git_tag_delete_remote(t, _p_str(d, "name")),
+    "/api/git-wb/gh-item-detail": lambda t, d: gh_item_detail(t, _p_str(d, "kind"), _p_str(d, "ref"), include_log=_p_bool(d, "include_log")),
+    "/api/git-wb/gh-run-failed-log": lambda t, d: gh_run_failed_log(t, _p_str(d, "run_id")),
+    "/api/git-wb/rule-tree": lambda t, d: git_repo_rule_tree(t, _p_str(d, "mode", "gitignore"), draft_text=d.get("draft_text")),
+    "/api/git-wb/rule-save": lambda t, d: git_rule_file_save(t, _p_str(d, "mode", "gitignore"), _p_raw_str(d, "content")),
+    "/api/git-wb/check-ignore": lambda t, d: git_check_ignore(t, _p_str(d, "path")),
+    "/api/git-wb/gh-overview": lambda t, d: gh_overview(t),
+    "/api/git-wb/gh-auth-switch": lambda t, d: gh_auth_switch(t, _p_str(d, "user")),
+    "/api/git-wb/gh-pr-create": lambda t, d: gh_pr_create(
+        t, _p_str(d, "title"), _p_str(d, "body"), _p_str(d, "base"),
+        head=_p_str(d, "head"), draft=_p_bool(d, "draft"), fill=_p_bool(d, "fill"),
+    ),
+    "/api/git-wb/gh-pr-merge": lambda t, d: gh_pr_merge(t, d.get("number") or "", _p_str(d, "method", "merge")),
+    "/api/git-wb/gh-pr-close": lambda t, d: gh_pr_close(t, d.get("number") or ""),
+    "/api/git-wb/gh-secret-set": lambda t, d: gh_secret_set(t, _p_str(d, "name"), _p_str(d, "value")),
+    "/api/git-wb/gh-secret-delete": lambda t, d: gh_secret_delete(t, _p_str(d, "name")),
+    "/api/git-wb/gh-rerun": lambda t, d: gh_rerun_failed_run(t, _p_str(d, "run_id"), failed_only=_p_bool(d, "failed_only", True)),
+    "/api/git-wb/gh-run-cancel": lambda t, d: gh_run_cancel(t, _p_str(d, "run_id")),
+    "/api/git-wb/gh-run-delete": lambda t, d: gh_run_delete(t, _p_str(d, "run_id")),
+    "/api/git-wb/gh-workflow-run": lambda t, d: gh_workflow_run(t, _p_str(d, "workflow"), _p_str(d, "ref"), _p_dict(d, "inputs")),
+    "/api/git-wb/gh-workflow-toggle": lambda t, d: gh_workflow_toggle(t, _p_str(d, "workflow"), enable=_p_bool(d, "enable", True)),
+    "/api/git-wb/gh-draft-release": lambda t, d: gh_create_draft_release(
+        t, _p_str(d, "tag"), _p_str(d, "title"), _p_str(d, "notes"),
+        files=_p_list(d, "files"), prerelease=_p_bool(d, "prerelease"),
+    ),
+    "/api/git-wb/gh-release-publish": lambda t, d: gh_publish_release(t, _p_str(d, "tag")),
+    "/api/git-wb/gh-status": lambda t, d: tool_runtime.get_gh_status(t),
+    "/api/git-wb/gh-job-start": lambda t, d: tool_runtime.start_gh_setup_job(_p_str(d, "action"), t),
+    "/api/git-wb/gh-job-poll": lambda t, d: tool_runtime.poll_gh_setup_job(_p_str(d, "job_id"), _p_int(d, "offset")),
+    "/api/git-wb/gh-logout": _route_gh_logout,
+    "/api/git-wb/term-log": lambda t, d: git_term_log(_p_int(d, "since_seq")),
+    "/api/git-wb/term-clear": lambda t, d: git_term_clear(),
+    "/api/git-wb/term-exec": lambda t, d: git_term_exec(t, _p_str(d, "command")),
+    "/api/git-wb/wiki-status": lambda t, d: gh_wiki_status(t),
+    "/api/git-wb/wiki-enable": lambda t, d: gh_wiki_enable(t),
+    "/api/git-wb/wiki-preview": lambda t, d: gh_wiki_preview(
+        t, docs_dir=_p_str(d, "docs_dir", "docs"),
+        sync_readme=_p_bool(d, "sync_readme", True),
+        generate_sidebar=_p_bool(d, "generate_sidebar", True),
+        exclude_patterns=_p_str(d, "exclude_patterns"),
+        rewrite_images=_p_bool(d, "rewrite_images", True),
+        repo=_p_str(d, "repo"), branch=_p_str(d, "branch", "main"),
+    ),
+}
+
+
 def handle_git_workbench_post(handler, req_path: str, data: dict, *, default_root: Path | None = None) -> bool:
     tgt = str(data.get("target_dir") or (default_root or REPO_ROOT)).strip()
-    routes = {
-        "/api/git-wb/inspect": lambda: inspect_git_workbench(tgt),
-        "/api/git-wb/status-only": lambda: git_status_only(tgt),
-        "/api/git-wb/commits": lambda: git_commits_page(
-            tgt,
-            skip=int(data.get("skip") or 0),
-            limit=int(data.get("limit") or 60),
-            branch=str(data.get("branch") or ""),
-            query=str(data.get("query") or ""),
-            author=str(data.get("author") or ""),
-            path=str(data.get("path") or ""),
-        ),
-        "/api/git-wb/init-repo": lambda: git_init_repo(
-            tgt,
-            default_branch=str(data.get("default_branch") or "main"),
-            remote_url=str(data.get("remote_url") or ""),
-            initial_commit=bool(data.get("initial_commit", False)),
-            commit_message=str(data.get("commit_message") or "Initial commit"),
-        ),
-        "/api/git-wb/stash-push": lambda: git_stash_push(tgt, str(data.get("message") or ""), include_untracked=bool(data.get("include_untracked", True))),
-        "/api/git-wb/stash-show": lambda: git_stash_show(tgt, str(data.get("ref") or "")),
-        "/api/git-wb/stash-action": lambda: git_stash_action(tgt, str(data.get("ref") or ""), str(data.get("action") or "")),
-        "/api/git-wb/branch-create": lambda: git_branch_create(tgt, str(data.get("name") or ""), checkout=bool(data.get("checkout", True)), start_point=str(data.get("start_point") or "")),
-        "/api/git-wb/branch-switch": lambda: git_branch_switch(tgt, str(data.get("name") or ""), auto_stash=bool(data.get("auto_stash", False))),
-        "/api/git-wb/branch-merge": lambda: git_branch_merge(tgt, str(data.get("name") or ""), into_target=bool(data.get("into_target", False))),
-        "/api/git-wb/branch-delete": lambda: git_branch_delete(tgt, str(data.get("name") or ""), force=bool(data.get("force", False))),
-        "/api/git-wb/branch-rename": lambda: git_branch_rename(tgt, str(data.get("old_name") or ""), str(data.get("new_name") or "")),
-        "/api/git-wb/branch-clean-merged": lambda: git_branch_delete_merged(tgt, data.get("names")),
-        "/api/git-wb/fetch": lambda: git_fetch_prune(tgt, str(data.get("remote") or "origin")),
-        "/api/git-wb/resolve-conflict": lambda: git_resolve_conflict(tgt, str(data.get("path") or ""), strategy=str(data.get("strategy") or "ours")),
-        "/api/git-wb/abort-op": lambda: git_abort_op(tgt),
-        "/api/git-wb/sync-preview": lambda: git_sync_preview(tgt, str(data.get("source_branch") or "")),
-        "/api/git-wb/file-diff": lambda: git_working_file_diff(tgt, str(data.get("path") or ""), ignore_ws=bool(data.get("ignore_ws", False))),
-        "/api/git-wb/apply-file-text": lambda: git_apply_file_text(tgt, str(data.get("path") or ""), str(data.get("content") if data.get("content") is not None else "")),
-        "/api/git-wb/stage": lambda: git_stage_files(tgt, data.get("paths") if isinstance(data.get("paths"), list) else ([str(data.get("path"))] if data.get("path") else None), unstage=bool(data.get("unstage", False)), stage_all=bool(data.get("stage_all", False))),
-        "/api/git-wb/commit": lambda: git_commit(tgt, str(data.get("message") or ""), stage_all=bool(data.get("stage_all", False)), amend=bool(data.get("amend", False)), paths=data.get("paths") if isinstance(data.get("paths"), list) else None),
-        "/api/git-wb/push": lambda: git_push(tgt, str(data.get("remote") or "origin")),
-        "/api/git-wb/pull": lambda: git_pull(tgt, str(data.get("remote") or "origin")),
-        "/api/git-wb/repo-tree": lambda: git_list_repo_tree(tgt),
-        "/api/git-wb/file-preview": lambda: git_read_file_preview(tgt, str(data.get("path") or "")),
-        "/api/git-wb/commit-diff": lambda: git_commit_diff(tgt, str(data.get("hash") or ""), ignore_ws=bool(data.get("ignore_ws", False))),
-        "/api/git-wb/discard-file": lambda: git_discard_paths(tgt, data.get("paths")) if isinstance(data.get("paths"), list) else git_discard_file(tgt, str(data.get("path") or "")),
-        "/api/git-wb/undo-last-commit": lambda: git_undo_last_commit(tgt),
-        "/api/git-wb/revert-commit": lambda: git_revert_commit(tgt, str(data.get("hash") or "")),
-        "/api/git-wb/cherry-pick": lambda: git_cherry_pick(tgt, str(data.get("hash") or "")),
-        "/api/git-wb/ignore-untrack": lambda: git_ignore_and_untrack(tgt, str(data.get("path") or ""), is_dir=bool(data.get("is_dir", False)), untrack=bool(data.get("untrack", True))),
-        "/api/git-wb/tag-create": lambda: git_tag_create(tgt, str(data.get("name") or ""), str(data.get("message") or ""), target_ref=str(data.get("target_ref") or "")),
-        "/api/git-wb/tag-push": lambda: git_tag_push(tgt, str(data.get("name") or ""), str(data.get("remote") or "origin")),
-        "/api/git-wb/tag-delete": lambda: git_tag_delete(tgt, str(data.get("name") or "")),
-        "/api/git-wb/tag-remote-status": lambda: git_tag_remote_status(tgt),
-        "/api/git-wb/tag-sync": lambda: git_tag_sync(tgt),
-        "/api/git-wb/tag-detail": lambda: git_tag_detail(tgt, str(data.get("name") or "")),
-        "/api/git-wb/tag-delete-remote": lambda: git_tag_delete_remote(tgt, str(data.get("name") or "")),
-        "/api/git-wb/gh-item-detail": lambda: gh_item_detail(tgt, str(data.get("kind") or ""), str(data.get("ref") or ""), include_log=bool(data.get("include_log", False))),
-        "/api/git-wb/gh-run-failed-log": lambda: gh_run_failed_log(tgt, str(data.get("run_id") or "")),
-        "/api/git-wb/rule-tree": lambda: git_repo_rule_tree(tgt, str(data.get("mode") or "gitignore"), draft_text=data.get("draft_text")),
-        "/api/git-wb/rule-save": lambda: git_rule_file_save(tgt, str(data.get("mode") or "gitignore"), str(data.get("content") if data.get("content") is not None else "")),
-        "/api/git-wb/check-ignore": lambda: git_check_ignore(tgt, str(data.get("path") or "")),
-        "/api/git-wb/gh-overview": lambda: gh_overview(tgt),
-        "/api/git-wb/gh-auth-switch": lambda: gh_auth_switch(tgt, str(data.get("user") or "")),
-        "/api/git-wb/gh-pr-create": lambda: gh_pr_create(tgt, str(data.get("title") or ""), str(data.get("body") or ""), str(data.get("base") or ""), head=str(data.get("head") or ""), draft=bool(data.get("draft", False)), fill=bool(data.get("fill", False))),
-        "/api/git-wb/gh-pr-merge": lambda: gh_pr_merge(tgt, data.get("number") or "", str(data.get("method") or "merge")),
-        "/api/git-wb/gh-pr-close": lambda: gh_pr_close(tgt, data.get("number") or ""),
-        "/api/git-wb/gh-secret-set": lambda: gh_secret_set(tgt, str(data.get("name") or ""), str(data.get("value") or "")),
-        "/api/git-wb/gh-secret-delete": lambda: gh_secret_delete(tgt, str(data.get("name") or "")),
-        "/api/git-wb/gh-rerun": lambda: gh_rerun_failed_run(tgt, str(data.get("run_id") or ""), failed_only=bool(data.get("failed_only", True))),
-        "/api/git-wb/gh-run-cancel": lambda: gh_run_cancel(tgt, str(data.get("run_id") or "")),
-        "/api/git-wb/gh-run-delete": lambda: gh_run_delete(tgt, str(data.get("run_id") or "")),
-        "/api/git-wb/gh-workflow-run": lambda: gh_workflow_run(tgt, str(data.get("workflow") or ""), str(data.get("ref") or ""), data.get("inputs") if isinstance(data.get("inputs"), dict) else None),
-        "/api/git-wb/gh-workflow-toggle": lambda: gh_workflow_toggle(tgt, str(data.get("workflow") or ""), enable=bool(data.get("enable", True))),
-        "/api/git-wb/gh-draft-release": lambda: gh_create_draft_release(tgt, str(data.get("tag") or ""), str(data.get("title") or ""), str(data.get("notes") or ""), files=data.get("files") if isinstance(data.get("files"), list) else None, prerelease=bool(data.get("prerelease", False))),
-        "/api/git-wb/gh-release-publish": lambda: gh_publish_release(tgt, str(data.get("tag") or "")),
-        "/api/git-wb/gh-status": lambda: tool_runtime.get_gh_status(tgt),
-        "/api/git-wb/gh-job-start": lambda: tool_runtime.start_gh_setup_job(str(data.get("action") or ""), tgt),
-        "/api/git-wb/gh-job-poll": lambda: tool_runtime.poll_gh_setup_job(str(data.get("job_id") or ""), int(data.get("offset") or 0)),
-        "/api/git-wb/gh-logout": lambda: (_invalidate_hub_gh_cache() or tool_runtime.logout_gh_cli(tgt, str(data.get("user") or ""))),
-        "/api/git-wb/term-log": lambda: git_term_log(int(data.get("since_seq") or 0)),
-        "/api/git-wb/term-clear": lambda: git_term_clear(),
-        "/api/git-wb/term-exec": lambda: git_term_exec(tgt, str(data.get("command") or "")),
-        "/api/git-wb/wiki-status": lambda: gh_wiki_status(tgt),
-        "/api/git-wb/wiki-enable": lambda: gh_wiki_enable(tgt),
-        "/api/git-wb/wiki-preview": lambda: gh_wiki_preview(
-            tgt,
-            docs_dir=str(data.get("docs_dir") or "docs"),
-            sync_readme=bool(data.get("sync_readme", True)),
-            generate_sidebar=bool(data.get("generate_sidebar", True)),
-            exclude_patterns=str(data.get("exclude_patterns") or ""),
-            rewrite_images=bool(data.get("rewrite_images", True)),
-            repo=str(data.get("repo") or ""),
-            branch=str(data.get("branch") or "main"),
-        ),
-    }
-    fn = routes.get(req_path)
+    fn = _GIT_WB_POST_ROUTES.get(req_path)
     if fn is None:
         from tools import git_workbench_ext, git_workbench_gh_ext, git_workbench_deep, git_workbench_insights
         for sub_fn in (
@@ -2597,7 +2643,7 @@ def handle_git_workbench_post(handler, req_path: str, data: dict, *, default_roo
             if sub_fn(handler, req_path, data, default_root=default_root):
                 return True
         return False
-    res = fn()
+    res = fn(tgt, data)
     tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
     return True
 

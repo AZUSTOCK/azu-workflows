@@ -898,7 +898,7 @@ def _scan_phrase_table_project(root: Path, info: dict) -> tuple[list[dict], int]
 
 
 def _scan_project_js_files(root: Path, add_zh, add_en) -> None:
-    shared_js_rels = ("tools/shared_ui.js", "tools/shared_ui_modals.js", "tools/diff_ui.js")
+    shared_js_rels = ("tools/shared_ui.js", "tools/shared_ui_widgets.js", "tools/shared_ui_layout.js", "tools/shared_ui_modals.js", "tools/diff_ui.js")
     for rel in shared_js_rels:
         p = root / rel
         if p.is_file():
@@ -1077,42 +1077,44 @@ def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
     return missing
 
 
-def _normalize_packs(payload: dict) -> dict:
-    shared = payload.get("shared_ui_zh") if isinstance(payload.get("shared_ui_zh"), dict) else {}
-    zh2en = payload.get("zh_to_en") if isinstance(payload.get("zh_to_en"), dict) else {}
-    raw_pats = payload.get("zh_to_en_patterns") if isinstance(payload.get("zh_to_en_patterns"), list) else []
+def _normalize_zh_to_en_patterns(raw_pats: list) -> list:
     clean_pats = []
     for pair in raw_pats:
-        if isinstance(pair, (list, tuple)) and len(pair) >= 2:
-            pat_s, rep_s = str(pair[0]).strip(), str(pair[1])
-            if not pat_s and not rep_s.strip():
-                raise ValueError("At least one language value must be non-empty.")
-            if pat_s:
-                re.compile(pat_s)  # validate regex
-                entry = [pat_s, rep_s]
-                if len(pair) > 2 and pair[2] in ("en", "zh"):
-                    if pair[2] == "en" and not rep_s:
-                        raise ValueError("Enter an English replacement before selecting English.")
-                    entry.append(pair[2])
-                clean_pats.append(entry)
-    clean = {
-        "shared_ui_zh": {str(k).strip(): str(v) for k, v in shared.items() if str(k).strip()},
-        "zh_to_en": {str(k).strip(): str(v) for k, v in zh2en.items() if str(k).strip()},
-        "zh_to_en_patterns": clean_pats,
-    }
-    # Preserve extensible locale maps (e.g. shared_ui_ja, en_to_ja, en_to_<lang>, and legacy zh_to_<lang>)
+        if not (isinstance(pair, (list, tuple)) and len(pair) >= 2):
+            continue
+        pat_s, rep_s = str(pair[0]).strip(), str(pair[1])
+        if not pat_s and not rep_s.strip():
+            raise ValueError("At least one language value must be non-empty.")
+        if not pat_s:
+            continue
+        re.compile(pat_s)  # validate regex
+        entry = [pat_s, rep_s]
+        if len(pair) > 2 and pair[2] in ("en", "zh"):
+            if pair[2] == "en" and not rep_s:
+                raise ValueError("Enter an English replacement before selecting English.")
+            entry.append(pair[2])
+        clean_pats.append(entry)
+    return clean_pats
+
+
+def _normalize_extra_patterns(extra_v: list) -> list:
+    extra_pats = []
+    for pair in extra_v:
+        if isinstance(pair, (list, tuple)) and len(pair) >= 2 and str(pair[0]).strip():
+            re.compile(str(pair[0]))
+            extra_pats.append([str(x) for x in pair[:3]])
+    return extra_pats
+
+
+def _normalize_extra_pack_fields(payload: dict, clean: dict) -> None:
+    """Preserve extensible locale maps (e.g. shared_ui_ja, en_to_ja, en_to_<lang>, and legacy zh_to_<lang>)."""
     for extra_k, extra_v in payload.items():
         if extra_k in clean or extra_k in ("display_defaults", "policy"):
             continue
         if extra_k.startswith("shared_ui_") and isinstance(extra_v, dict):
             clean[extra_k] = {str(k).strip(): str(v) for k, v in extra_v.items() if str(k).strip()}
         elif extra_k.startswith("zh_to_") and extra_k.endswith("_patterns") and isinstance(extra_v, list):
-            extra_pats = []
-            for pair in extra_v:
-                if isinstance(pair, (list, tuple)) and len(pair) >= 2 and str(pair[0]).strip():
-                    re.compile(str(pair[0]))
-                    extra_pats.append([str(x) for x in pair[:3]])
-            clean[extra_k] = extra_pats
+            clean[extra_k] = _normalize_extra_patterns(extra_v)
         elif extra_k.startswith(("zh_to_", "en_to_")) and isinstance(extra_v, dict):
             clean[extra_k] = {str(k): str(v) for k, v in extra_v.items() if str(k).strip()}
         elif extra_k == "wizard_messages" and isinstance(extra_v, dict):
@@ -1128,23 +1130,26 @@ def _normalize_packs(payload: dict) -> dict:
                 if isinstance(row, (list, tuple)) and len(row) == 3
             ]
 
-    policy = payload.get("policy")
-    if isinstance(policy, dict):
-        mode = str(policy.get("default_display") or "auto").strip()
-        if mode != "auto" and not re.fullmatch(r"[A-Za-z0-9_-]{2,16}", mode):
-            raise ValueError("Invalid unified display mode.")
-        clean_policy = {"default_display": mode}
-        if isinstance(policy.get("locales"), list):
-            clean_policy["locales"] = [str(x).strip() for x in policy["locales"] if str(x).strip()]
-        if isinstance(policy.get("planned_locales"), list):
-            clean_policy["planned_locales"] = [str(x).strip() for x in policy["planned_locales"] if str(x).strip()]
-        if clean_policy != {"default_display": "auto"} or "locales" in clean_policy or "planned_locales" in clean_policy:
-            clean["policy"] = clean_policy
 
-    defaults = payload.get("display_defaults") or {}
+def _normalize_pack_policy(policy) -> dict | None:
+    if not isinstance(policy, dict):
+        return None
+    mode = str(policy.get("default_display") or "auto").strip()
+    if mode != "auto" and not re.fullmatch(r"[A-Za-z0-9_-]{2,16}", mode):
+        raise ValueError("Invalid unified display mode.")
+    clean_policy: dict = {"default_display": mode}
+    for key in ("locales", "planned_locales"):
+        if isinstance(policy.get(key), list):
+            clean_policy[key] = [str(x).strip() for x in policy[key] if str(x).strip()]
+    if clean_policy == {"default_display": "auto"}:
+        return None
+    return clean_policy
+
+
+def _normalize_display_defaults(defaults, clean: dict) -> None:
     if not isinstance(defaults, dict):
         raise ValueError("Invalid display defaults.")
-    all_shared_keys = {}
+    all_shared_keys: dict = {}
     for k, v in clean.items():
         if k.startswith("shared_ui_") and isinstance(v, dict):
             all_shared_keys.update(v)
@@ -1157,6 +1162,22 @@ def _normalize_packs(payload: dict) -> dict:
             raise ValueError("Enter an English translation before selecting English.")
         if selected:
             clean.setdefault("display_defaults", {})[group] = selected
+
+
+def _normalize_packs(payload: dict) -> dict:
+    shared = payload.get("shared_ui_zh") if isinstance(payload.get("shared_ui_zh"), dict) else {}
+    zh2en = payload.get("zh_to_en") if isinstance(payload.get("zh_to_en"), dict) else {}
+    raw_pats = payload.get("zh_to_en_patterns") if isinstance(payload.get("zh_to_en_patterns"), list) else []
+    clean = {
+        "shared_ui_zh": {str(k).strip(): str(v) for k, v in shared.items() if str(k).strip()},
+        "zh_to_en": {str(k).strip(): str(v) for k, v in zh2en.items() if str(k).strip()},
+        "zh_to_en_patterns": _normalize_zh_to_en_patterns(raw_pats),
+    }
+    _normalize_extra_pack_fields(payload, clean)
+    clean_policy = _normalize_pack_policy(payload.get("policy"))
+    if clean_policy is not None:
+        clean["policy"] = clean_policy
+    _normalize_display_defaults(payload.get("display_defaults") or {}, clean)
     return clean
 
 
@@ -1265,7 +1286,7 @@ TOOL_GROUP_DEFS = [
     ("scaffolder", "Tool Scaffolder", ["tools/tool_scaffolder.html", "tools/tool_scaffolder.py"]),
     ("i18n", "i18n Studio", ["tools/i18n_studio.html", "tools/i18n_studio.py"]),
     ("git_wb", "Git Workbench", ["tools/git_workbench.html", "tools/git_workbench_assets"]),
-    ("shared", "Shared UI", ["tools/shared_ui.js", "tools/shared_ui_modals.js", "tools/diff_ui.js"]),
+    ("shared", "Shared UI", ["tools/shared_ui.js", "tools/shared_ui_widgets.js", "tools/shared_ui_layout.js", "tools/shared_ui_modals.js", "tools/diff_ui.js"]),
 ]
 
 

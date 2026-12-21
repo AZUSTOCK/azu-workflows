@@ -802,6 +802,20 @@ def resolve_repo_versions(repo_root: Path, targets: dict[str, list[str]]) -> dic
     return {"base_version": base_ver, "targets": resolved}
 
 
+SHARED_UI_JS_PARTS = ('shared_ui.js', 'shared_ui_widgets.js', 'shared_ui_layout.js')
+
+
+def read_shared_ui_bundle(base: Path | None = None) -> str:
+    """Read and concatenate the core shared UI JS modules in load order."""
+    asset_dir = Path(base) if base is not None else _resolve_asset_dir()
+    parts = [
+        (asset_dir / name).read_text(encoding='utf-8')
+        for name in SHARED_UI_JS_PARTS
+        if (asset_dir / name).is_file()
+    ]
+    return '\n'.join(parts)
+
+
 def _resolve_asset_dir(root_dir: Path | None = None) -> Path:
     here = Path(__file__).resolve().parent
     if (here / 'shared_ui.js').is_file():
@@ -865,26 +879,38 @@ def inject_shared_ui(
         return html_bytes
     base = _resolve_asset_dir(root_dir)
     want_css = bool(include_base_css or (b'name="azu-base-ui"' in html_bytes))
+    scan_bytes = html_bytes
+    if (include_diff_ui is None or include_modals is None) and b'/assets/' in html_bytes:
+        extra_chunks = [html_bytes]
+        wf_root_for_assets = root_dir if root_dir is not None else base.parent
+        for m in _UI_ASSET_TAG_RE.finditer(html_bytes.decode('utf-8', errors='ignore')):
+            ap = resolve_ui_asset_path(m.group(1), wf_root=wf_root_for_assets)
+            if ap is not None and ap.suffix.lower() == '.js' and ap.is_file():
+                extra_chunks.append(ap.read_bytes())
+        if len(extra_chunks) > 1:
+            scan_bytes = b'\n'.join(extra_chunks)
     want_diff = bool(
-        (b'AzuDiffUI' in html_bytes or b'AzuSaveGuard' in html_bytes)
+        (b'AzuDiffUI' in scan_bytes or b'AzuSaveGuard' in scan_bytes)
         if include_diff_ui is None
         else include_diff_ui
     )
     want_modals = bool(
-        any(tok in html_bytes for tok in _MODAL_TRIGGER_TOKENS)
+        any(tok in scan_bytes for tok in _MODAL_TRIGGER_TOKENS)
         if include_modals is None
         else include_modals
     )
 
     svgs_path = base / 'svgs.json'
     ui_js_path = base / 'shared_ui.js'
+    widgets_js_path = base / 'shared_ui_widgets.js'
+    layout_js_path = base / 'shared_ui_layout.js'
     modals_js_path = base / 'shared_ui_modals.js'
     md_js_path = base / 'markdown.js'
     diff_js_path = base / 'diff_ui.js'
     css_path = base / 'base_ui.css'
     i18n_path = base / 'i18n_packs.json'
     watched = (
-        (svgs_path, ui_js_path, md_js_path, css_path, i18n_path)
+        (svgs_path, ui_js_path, widgets_js_path, layout_js_path, md_js_path, css_path, i18n_path)
         + ((modals_js_path,) if want_modals else ())
         + ((diff_js_path,) if want_diff else ())
     )
@@ -895,7 +921,12 @@ def inject_shared_ui(
         snippet = cached[1]
     else:
         svgs_json = _compact_json_for_script(svgs_path)
-        ui_js = ui_js_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>') if ui_js_path.is_file() else ''
+        ui_parts = [
+            p.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
+            for p in (ui_js_path, widgets_js_path, layout_js_path)
+            if p.is_file()
+        ]
+        ui_js = '\n'.join(ui_parts)
         modals_js = (
             modals_js_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
             if (want_modals and modals_js_path.is_file())
@@ -948,6 +979,11 @@ _UI_ASSET_MOUNTS: dict[str, str] = {
     "shared_lib": "tools/shared_lib_assets",
     "git_wb": "tools/git_workbench_assets",
     "i18n_studio": "tools/i18n_studio_assets",
+    "repo_guard": "tools/repo_guard_assets",
+    "exif_inspector": "tools/exif_inspector_assets",
+    "tool_scaffolder": "tools/tool_scaffolder_assets",
+    "release_bundle": "tools/release_bundle_assets",
+    "svg_studio": "tools/svg_studio_assets",
 }
 
 _UI_ASSET_MIME: dict[str, str] = {
@@ -956,7 +992,9 @@ _UI_ASSET_MIME: dict[str, str] = {
 }
 
 _UI_ASSET_TAG_RE = re.compile(
-    r"""(?:href|src)=["'](/assets/(?:vls|hub|wizard|embed|image|shared_lib|git_wb)/[A-Za-z0-9._-]+\.(?:css|js))["']"""
+    r"""(?:href|src)=["'](/assets/(?:"""
+    + "|".join(re.escape(k) for k in _UI_ASSET_MOUNTS)
+    + r""")/[A-Za-z0-9._-]+\.(?:css|js))["']"""
 )
 
 

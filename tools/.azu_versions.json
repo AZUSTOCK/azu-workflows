@@ -80,7 +80,8 @@
         "tools/tool_scaffolder.py",
         "tools/tool_scaffolder.html",
         "tools/guides/tool_scaffolder.md",
-        "tools/guides/tool_scaffolder.zh-Hant.md"
+        "tools/guides/tool_scaffolder.zh-Hant.md",
+        "tools/tool_scaffolder_assets"
       ]
     },
     {
@@ -103,7 +104,9 @@
         "tools/azu_bridge_template.py",
         "tools/markdown_code.py",
         "tools/path_utils.py",
-        "tools/shared_ui_modals.js"
+        "tools/shared_ui_modals.js",
+        "tools/shared_ui_widgets.js",
+        "tools/shared_ui_layout.js"
       ]
     },
     {
@@ -141,7 +144,8 @@
         "tools/exif_inspector.py",
         "tools/exif_inspector.html",
         "tools/guides/exif_inspector.md",
-        "tools/guides/exif_inspector.zh-Hant.md"
+        "tools/guides/exif_inspector.zh-Hant.md",
+        "tools/exif_inspector_assets"
       ]
     },
     {
@@ -193,7 +197,8 @@
         "tools/repo_guard.py",
         "tools/repo_guard.html",
         "tools/guides/repo_guard.md",
-        "tools/guides/repo_guard.zh-Hant.md"
+        "tools/guides/repo_guard.zh-Hant.md",
+        "tools/repo_guard_assets"
       ]
     },
     {
@@ -220,7 +225,8 @@
         "tools/svg_studio.py",
         "tools/svg_studio.html",
         "tools/guides/svg_studio.md",
-        "tools/guides/svg_studio.zh-Hant.md"
+        "tools/guides/svg_studio.zh-Hant.md",
+        "tools/svg_studio_assets"
       ]
     },
     {
@@ -275,7 +281,8 @@
         "tools/release_bundle_studio.html",
         "tools/release_bundle.py",
         "tools/guides/release_bundle.md",
-        "tools/guides/release_bundle.zh-Hant.md"
+        "tools/guides/release_bundle.zh-Hant.md",
+        "tools/release_bundle_assets"
       ]
     }
   ],

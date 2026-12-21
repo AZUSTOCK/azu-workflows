@@ -140,133 +140,104 @@ def handle_vls_get(engine: VersionLogEngine, sub_path: str, qs: dict) -> tuple[i
     return HTTPStatus.NOT_FOUND, {'error': 'Not Found'}
 
 
+def _vls_status(res: dict) -> tuple[int, dict]:
+    return (HTTPStatus.OK if res.get('ok') else HTTPStatus.BAD_REQUEST), res
+
+
+def _vls_str(body: dict, key: str) -> str:
+    return str(body.get(key) or '')
+
+
+def _vls_post_batch_upsert(engine: VersionLogEngine, body: dict, _wf: Path) -> tuple[int, dict]:
+    for it in (body.get('items') or []):
+        engine.upsert_item(it)
+    return HTTPStatus.OK, {'ok': True, 'config': engine.load_config()}
+
+
+def _vls_post_logs_preview(engine: VersionLogEngine, body: dict, _wf: Path) -> tuple[int, dict]:
+    cfg = engine.load_config()
+    detail = body.get('detail') if isinstance(body.get('detail'), dict) else None
+    if detail is None and body.get('version'):
+        try:
+            detail = engine.read_log(_vls_str(body, 'version')).get('detail')
+        except Exception:
+            detail = None
+    embed = preview_discord_embed(
+        _vls_str(body, 'markdown'),
+        version=_vls_str(body, 'version'),
+        repo_name=cfg.get('project_name') or engine.root.name,
+        detail=detail,
+    )
+    return HTTPStatus.OK, {'ok': True, 'discord_preview': embed}
+
+
+def _vls_post_discard(engine: VersionLogEngine, body: dict, _wf: Path) -> tuple[int, dict]:
+    raw_paths = body.get('paths')
+    if isinstance(raw_paths, list):
+        paths = [str(p or '') for p in raw_paths]
+    elif body.get('path'):
+        paths = [str(body.get('path'))]
+    else:
+        paths = []
+    return _vls_status(engine.git_discard_files(paths))
+
+
+def _vls_post_run_action(engine: VersionLogEngine, body: dict, _wf: Path) -> tuple[int, dict]:
+    action_id = _vls_str(body, 'action_id')
+    mode = _vls_str(body, 'mode')
+    runner = engine.start_build_action if body.get('async') else engine.run_build_action
+    return HTTPStatus.OK, runner(action_id, mode=mode)
+
+
+_VLS_POST_ROUTES = {
+    '/config': lambda e, b, _w: (HTTPStatus.OK, {'ok': True, 'config': e.save_config(b)}),
+    '/items/batch-upsert': _vls_post_batch_upsert,
+    '/items/upsert': lambda e, b, _w: (HTTPStatus.OK, {'ok': True, 'config': e.upsert_item(b)}),
+    '/items/delete': lambda e, b, _w: (HTTPStatus.OK, {'ok': True, 'config': e.delete_item(_vls_str(b, 'id'))}),
+    '/logs/save': lambda e, b, _w: (HTTPStatus.OK, {'ok': True, 'log': e.save_log(_vls_str(b, 'version'), _vls_str(b, 'markdown'), b.get('detail'))}),
+    '/logs/archive-series': lambda e, b, _w: (
+        HTTPStatus.OK,
+        {
+            'ok': True,
+            'result': e.set_series_archived(_vls_str(b, 'series'), bool(b.get('archived', True)), archive_dir=_vls_str(b, 'archive_dir')),
+            'state': _full_state(e),
+        },
+    ),
+    '/logs/rename': lambda e, b, _w: (HTTPStatus.OK, {'ok': True, 'log': e.rename_log(_vls_str(b, 'old_version'), _vls_str(b, 'new_version'))}),
+    '/logs/preview': _vls_post_logs_preview,
+    '/install-bat': lambda e, b, w: (HTTPStatus.OK, {'ok': True, **install_to_project(e.root, wf_root=w)}),
+    '/logs/draft': lambda e, b, _w: (HTTPStatus.OK, {'ok': True, **e.generate_log_draft(since_tag=_vls_str(b, 'since_tag'), version=_vls_str(b, 'version'))}),
+    '/open-folder': lambda e, b, _w: (HTTPStatus.OK, {'ok': tool_runtime.open_folder_in_os(e.root), 'path': str(e.root)}),
+    '/snapshot': lambda e, b, _w: (HTTPStatus.OK, {'ok': True, **e.write_snapshot(release_tag=_vls_str(b, 'release_tag')), 'preflight': e.preflight_check()}),
+    '/preflight/unhide': lambda e, b, _w: (HTTPStatus.OK, e.unhide_latest_log(version=_vls_str(b, 'version'))),
+    '/preflight/sync-version': lambda e, b, _w: (HTTPStatus.OK, e.sync_site_version(version=_vls_str(b, 'version'))),
+    '/preflight/prune-missing': lambda e, b, _w: (HTTPStatus.OK, e.prune_missing_items(item_ids=b.get('item_ids') if isinstance(b.get('item_ids'), list) else None)),
+    '/preflight/apply-file-text': lambda e, b, _w: _vls_status(e.git_apply_file_text(_vls_str(b, 'path'), '' if b.get('content') is None else str(b.get('content')))),
+    '/preflight/discard': _vls_post_discard,
+    '/preflight/stage': lambda e, b, _w: _vls_status(e.git_stage_file(_vls_str(b, 'path'), unstage=bool(b.get('unstage', False)))),
+    '/preflight/commit': lambda e, b, _w: _vls_status(
+        e.git_commit_all(
+            _vls_str(b, 'message'),
+            paths=b.get('paths') if isinstance(b.get('paths'), list) else None,
+            run_guard=bool(b.get('run_guard', True)),
+            staged_only=bool(b.get('staged_only', False)),
+        )
+    ),
+    '/preflight/push': lambda e, b, _w: _vls_status(e.git_push_current()),
+    '/preflight/tag/create': lambda e, b, _w: _vls_status(e.git_tag_create(_vls_str(b, 'tag'), _vls_str(b, 'message'), push=bool(b.get('push', False)))),
+    '/preflight/tag/delete': lambda e, b, _w: _vls_status(e.git_tag_delete(_vls_str(b, 'tag'), remote=bool(b.get('remote', False)))),
+    '/preflight/changelog': lambda e, b, _w: (HTTPStatus.OK, e.generate_changelog()),
+    '/run-action': _vls_post_run_action,
+    '/action-cancel': lambda e, b, _w: (HTTPStatus.OK, cancel_build_job(_vls_str(b, 'job_id'))),
+}
+
+
 def handle_vls_post(engine: VersionLogEngine, sub_path: str, body: dict, *, wf_root: Path = _ROOT) -> tuple[int, dict]:
     """Shared POST route dispatcher for Version Log Studio (used by both studio_server and init_workflow)."""
-    if sub_path == '/config':
-        cfg = engine.save_config(body)
-        return HTTPStatus.OK, {'ok': True, 'config': cfg}
-    if sub_path == '/items/batch-upsert':
-        for it in (body.get('items') or []):
-            engine.upsert_item(it)
-        return HTTPStatus.OK, {'ok': True, 'config': engine.load_config()}
-    if sub_path == '/items/upsert':
-        cfg = engine.upsert_item(body)
-        return HTTPStatus.OK, {'ok': True, 'config': cfg}
-    if sub_path == '/items/delete':
-        cfg = engine.delete_item(str(body.get('id') or ''))
-        return HTTPStatus.OK, {'ok': True, 'config': cfg}
-    if sub_path == '/logs/save':
-        res = engine.save_log(str(body.get('version') or ''), str(body.get('markdown') or ''), body.get('detail'))
-        return HTTPStatus.OK, {'ok': True, 'log': res}
-    if sub_path == '/logs/archive-series':
-        res = engine.set_series_archived(str(body.get('series') or ''), bool(body.get('archived', True)), archive_dir=str(body.get('archive_dir') or ''))
-        return HTTPStatus.OK, {'ok': True, 'result': res, 'state': _full_state(engine)}
-    if sub_path == '/logs/rename':
-        res = engine.rename_log(str(body.get('old_version') or ''), str(body.get('new_version') or ''))
-        return HTTPStatus.OK, {'ok': True, 'log': res}
-    if sub_path == '/logs/preview':
-        cfg = engine.load_config()
-        detail = body.get('detail') if isinstance(body.get('detail'), dict) else None
-        if detail is None and body.get('version'):
-            try:
-                detail = engine.read_log(str(body.get('version') or '')).get('detail')
-            except Exception:
-                detail = None
-        embed = preview_discord_embed(
-            str(body.get('markdown') or ''),
-            version=str(body.get('version') or ''),
-            repo_name=cfg.get('project_name') or engine.root.name,
-            detail=detail,
-        )
-        return HTTPStatus.OK, {'ok': True, 'discord_preview': embed}
-    if sub_path == '/install-bat':
-        return HTTPStatus.OK, {'ok': True, **install_to_project(engine.root, wf_root=wf_root)}
-    if sub_path == '/logs/draft':
-        res = engine.generate_log_draft(
-            since_tag=str(body.get('since_tag') or ''),
-            version=str(body.get('version') or ''),
-        )
-        return HTTPStatus.OK, {'ok': True, **res}
-    if sub_path == '/open-folder':
-        opened = tool_runtime.open_folder_in_os(engine.root)
-        return HTTPStatus.OK, {'ok': opened, 'path': str(engine.root)}
-    if sub_path == '/snapshot':
-        res = engine.write_snapshot(release_tag=str(body.get('release_tag') or ''))
-        return HTTPStatus.OK, {'ok': True, **res, 'preflight': engine.preflight_check()}
-    if sub_path == '/preflight/unhide':
-        return HTTPStatus.OK, engine.unhide_latest_log(version=str(body.get('version') or ''))
-    if sub_path == '/preflight/sync-version':
-        return HTTPStatus.OK, engine.sync_site_version(version=str(body.get('version') or ''))
-    if sub_path == '/preflight/prune-missing':
-        raw_ids = body.get('item_ids')
-        ids = raw_ids if isinstance(raw_ids, list) else None
-        return HTTPStatus.OK, engine.prune_missing_items(item_ids=ids)
-    if sub_path == '/preflight/apply-file-text':
-        res = engine.git_apply_file_text(
-            str(body.get('path') or ''),
-            str(body.get('content') if body.get('content') is not None else ''),
-        )
-        return (HTTPStatus.OK if res.get('ok') else HTTPStatus.BAD_REQUEST), res
-    if sub_path == '/preflight/discard':
-        raw_paths = body.get('paths')
-        if isinstance(raw_paths, list):
-            paths = [str(p or '') for p in raw_paths]
-        elif body.get('path'):
-            paths = [str(body.get('path'))]
-        else:
-            paths = []
-        res = engine.git_discard_files(paths)
-        return (HTTPStatus.OK if res.get('ok') else HTTPStatus.BAD_REQUEST), res
-    if sub_path == '/preflight/stage':
-        res = engine.git_stage_file(
-            str(body.get('path') or ''),
-            unstage=bool(body.get('unstage', False)),
-        )
-        return (HTTPStatus.OK if res.get('ok') else HTTPStatus.BAD_REQUEST), res
-    if sub_path == '/preflight/commit':
-        raw_paths = body.get('paths')
-        paths = raw_paths if isinstance(raw_paths, list) else None
-        res = engine.git_commit_all(
-            str(body.get('message') or ''),
-            paths=paths,
-            run_guard=bool(body.get('run_guard', True)),
-            staged_only=bool(body.get('staged_only', False)),
-        )
-        return (HTTPStatus.OK if res.get('ok') else HTTPStatus.BAD_REQUEST), res
-    if sub_path == '/preflight/push':
-        res = engine.git_push_current()
-        return (HTTPStatus.OK if res.get('ok') else HTTPStatus.BAD_REQUEST), res
-    if sub_path == '/preflight/tag/create':
-        res = engine.git_tag_create(
-            str(body.get('tag') or ''),
-            str(body.get('message') or ''),
-            push=bool(body.get('push', False)),
-        )
-        return (HTTPStatus.OK if res.get('ok') else HTTPStatus.BAD_REQUEST), res
-    if sub_path == '/preflight/tag/delete':
-        res = engine.git_tag_delete(
-            str(body.get('tag') or ''),
-            remote=bool(body.get('remote', False)),
-        )
-        return (HTTPStatus.OK if res.get('ok') else HTTPStatus.BAD_REQUEST), res
-    if sub_path == '/preflight/changelog':
-        res = engine.generate_changelog()
-        return HTTPStatus.OK, res
-    if sub_path == '/run-action':
-        if body.get('async'):
-            res = engine.start_build_action(
-                str(body.get('action_id') or ''),
-                mode=str(body.get('mode') or ''),
-            )
-            return HTTPStatus.OK, res
-        res = engine.run_build_action(
-            str(body.get('action_id') or ''),
-            mode=str(body.get('mode') or ''),
-        )
-        return HTTPStatus.OK, res
-    if sub_path == '/action-cancel':
-        return HTTPStatus.OK, cancel_build_job(str(body.get('job_id') or ''))
-    return HTTPStatus.NOT_FOUND, {'error': 'Not Found'}
+    fn = _VLS_POST_ROUTES.get(sub_path)
+    if fn is None:
+        return HTTPStatus.NOT_FOUND, {'error': 'Not Found'}
+    return fn(engine, body, wf_root)
 
 
 def create_handler(engine: VersionLogEngine, token: str):
