@@ -759,7 +759,7 @@
     _ensureSettingsModalCss();
     const cfg = (opts && typeof opts === 'object') ? opts : {};
     const tr = (str) => (typeof global.azuTranslateText === 'function' && str ? global.azuTranslateText(str) : str);
-    const esc = (str) => (typeof global.azuEsc === 'function' ? global.azuEsc(str) : String(str == null ? '' : str));
+    const esc = escHtml;
     let bd = document.getElementById('azuSettingsBackdrop');
     if (!bd) {
       bd = document.createElement('div');
@@ -1122,7 +1122,7 @@
       '      <div id="azuWikiPreviewList" style="display:flex;flex-direction:column;gap:4px;"></div>',
       '      <details id="azuWikiSidebarBox" style="display:none;margin-top:4px;">',
       '        <summary id="azuWikiSidebarSummary" style="cursor:pointer;font-size:12px;font-weight:600;color:var(--accent,#7dd3fc);"></summary>',
-      '        <pre id="azuWikiSidebarPre" class="azu-gh-cmd" style="white-space:pre-wrap;margin-top:6px;max-height:160px;overflow:auto;"></pre>',
+      '        <pre id="azuWikiSidebarPre" class="azu-gh-cmd" style="white-space:pre-wrap;margin-top:6px;overflow-x:auto;overflow-y:hidden;"></pre>',
       '      </details>',
       '    </div>',
       '  </div>',
@@ -1329,13 +1329,31 @@
       setPill(3, 'ok');
       setBadge('azuWikiCard3Badge', pages.length + ' ' + tr('pages'), 'ok');
       descEl.textContent = tr('Dry-run succeeded. These Wiki pages will be generated on push:');
-      listEl.innerHTML = pages.map((p) => (
-        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:6px;border:1px solid var(--border);background:rgba(148,163,184,.05);font-size:12px;">' +
-        '  <span class="mono" style="font-weight:600;color:var(--text);">' + esc(p.filename) + '</span>' +
-        '  <span class="azu-muted" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:55%;">' + esc(p.headline || '') + '</span>' +
-        '  <span class="azu-muted mono" style="font-size:11px;flex:0 0 auto;">' + esc(String(p.lines || 0)) + 'L</span>' +
-        '</div>'
-      )).join('');
+      const canExclude = typeof cfg.onExcludePattern === 'function';
+      listEl.innerHTML = pages.map((p) => {
+        const fname = String(p.filename || '');
+        const showEx = canExclude && fname && fname !== 'Home.md' && fname !== '_Sidebar.md';
+        return (
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:6px;border:1px solid var(--border);background:rgba(148,163,184,.05);font-size:12px;">' +
+          '  <span class="mono" style="font-weight:600;color:var(--text);">' + esc(fname) + '</span>' +
+          '  <span class="azu-muted" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:48%;">' + esc(p.headline || '') + '</span>' +
+          '  <span style="display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;">' +
+          '    <span class="azu-muted mono" style="font-size:11px;">' + esc(String(p.lines || 0)) + 'L</span>' +
+          (showEx ? '    <button type="button" class="azu-btn xs" data-azu-wiki-ex="' + esc(fname) + '" title="' + esc(tr('Add to Exclude Glob')) + '">' + esc(tr('Exclude')) + '</button>' : '') +
+          '  </span>' +
+          '</div>'
+        );
+      }).join('');
+      if (canExclude) {
+        listEl.querySelectorAll('[data-azu-wiki-ex]').forEach((btn) => {
+          btn.onclick = () => {
+            const pat = btn.getAttribute('data-azu-wiki-ex') || '';
+            if (!pat) return;
+            cfg.onExcludePattern(pat);
+            runChecks();
+          };
+        });
+      }
       if (pv.sidebar) {
         sbPre.textContent = pv.sidebar;
         sbBox.style.display = '';

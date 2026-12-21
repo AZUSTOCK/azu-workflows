@@ -6,7 +6,6 @@ or unpinned action refs with one-click atomic major-version upgrades.
 """
 from __future__ import annotations
 
-import difflib
 import json
 import re
 import sys
@@ -19,7 +18,7 @@ for _p in (str(REPO_ROOT), str(TOOLS_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from tools import atomic_io, tool_runtime  # noqa: E402
+from tools import atomic_io, diff_utils, tool_runtime  # noqa: E402
 
 DEP_AUDITOR_HTML = TOOLS_DIR / "dep_auditor.html"
 
@@ -250,15 +249,7 @@ def preview_workflow_upgrades(target_dir: str, items: list[dict] | None = None) 
                 rep_cnt += after.count(old_s)
                 after = after.replace(old_s, new_s)
         if rep_cnt > 0 and after != before:
-            udiff = "".join(
-                difflib.unified_diff(
-                    before.splitlines(keepends=True),
-                    after.splitlines(keepends=True),
-                    fromfile=f"a/{rel}",
-                    tofile=f"b/{rel}",
-                    n=2,
-                )
-            )
+            udiff = diff_utils.build_unified_diff(before, after, rel, context_lines=2)["diff_text"]
             diffs.append({
                 "file": rel,
                 "replacements": rep_cnt,

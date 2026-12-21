@@ -605,20 +605,52 @@ document.getElementById('discover-import-btn').onclick = async () => {
   finally { setLoading(false); }
 };
 
-document.getElementById('project-select').onchange = async (e) => {
-  if (state.dirty && !(await window.azuConfirm(window.azuTranslateText('目前日誌尚未儲存，確定要切換專案？')))) {
-    e.target.value = state.root;
-    return;
+async function _vlsSwitchProject(targetDir, opts = {}) {
+  const dir = String(targetDir || '').trim();
+  const sel = document.getElementById('project-select');
+  if (!dir) return false;
+  const norm = window.azuNormPath;
+  if (norm(state.root) === norm(dir)) {
+    if (sel) {
+      const hit = Array.from(sel.options || []).find((o) => norm(o.value) === norm(dir));
+      if (hit && sel.value !== hit.value) sel.value = hit.value;
+    }
+    return true;
   }
-  state.root = e.target.value;
+  if (state.dirty && !(await window.azuConfirm(window.azuTranslateText('目前日誌尚未儲存，確定要切換專案？')))) {
+    if (sel) sel.value = state.root;
+    return false;
+  }
+  state.root = dir;
   state.activeVer = '';
   setDirty(false);
   bumpEmbedSyncSeq();
+  if (opts.reloadManaged) await loadManagedProjects();
+  if (sel) {
+    let hit = Array.from(sel.options || []).find((o) => norm(o.value) === norm(dir));
+    if (!hit) {
+      const opt = document.createElement('option');
+      opt.value = dir;
+      opt.textContent = dir.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || dir;
+      sel.appendChild(opt);
+      hit = opt;
+    }
+    sel.value = hit.value;
+  }
+  if (opts.notifyHub !== false && typeof window.azuNotifyActiveRepo === 'function') {
+    window.azuNotifyActiveRepo(state.root);
+  }
   await refreshState();
   await refreshPathPicker('');
   if (typeof window._reloadRealEmbedConfig === 'function') await window._reloadRealEmbedConfig();
   syncEmbedTabTarget(true);
   syncWorkflowTabTarget();
+  return true;
+}
+window._vlsSwitchProject = _vlsSwitchProject;
+
+document.getElementById('project-select').onchange = async (e) => {
+  await _vlsSwitchProject(e.target.value, { notifyHub: true });
 };
 
 document.getElementById('browse-proj-btn').onclick = async () => {
@@ -626,15 +658,7 @@ document.getElementById('browse-proj-btn').onclick = async () => {
   try {
     const res = await window.azuFetch('/api/browse-folder', { method: 'POST', body: { initial_dir: state.root, lang: window.azuGetLang() }, label: false, silent: true });
     if (res && res.path) {
-      state.root = res.path;
-      state.activeVer = '';
-      bumpEmbedSyncSeq();
-      await loadManagedProjects();
-      await refreshState();
-      await refreshPathPicker('');
-      if (typeof window._reloadRealEmbedConfig === 'function') await window._reloadRealEmbedConfig();
-      syncEmbedTabTarget(true);
-      syncWorkflowTabTarget();
+      await _vlsSwitchProject(res.path, { notifyHub: true, reloadManaged: true });
     }
   } catch { toast('無法開啟資料夾選擇視窗', true); }
 };

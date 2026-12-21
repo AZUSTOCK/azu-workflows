@@ -205,7 +205,16 @@
       .azu-diff-rev-item { flex-shrink: 0; padding: 8px 10px; border-radius: 8px; cursor: pointer; border: 1px solid var(--border, #263248); background: var(--panel, #0f172a); display: flex; flex-direction: column; gap: 5px; transition: border-color .15s ease, background .15s ease; }
       .azu-diff-rev-item:hover { border-color: rgba(56,189,248,.6); }
       .azu-diff-rev-item.is-selected { border-color: var(--accent, #38bdf8); background: rgba(56,189,248,.12); }
-      .azu-diff-rev-sec { margin-bottom: 16px; border: 1px solid var(--border, #263248); border-radius: 10px; overflow: hidden; background: rgba(15,23,42,.55); }
+      .azu-diff-rev-pane .azu-diff-pre,
+      .azu-diff-rev-pane .azu-diff-uni-wrap,
+      .azu-diff-rev-pane .azu-diff-split-wrap,
+      .azu-diff-no-inner-scroll .azu-diff-pre,
+      .azu-diff-no-inner-scroll .azu-diff-uni-wrap,
+      .azu-diff-no-inner-scroll .azu-diff-split-wrap,
+      .azu-modal-body .azu-diff-pre,
+      .azu-modal-body .azu-diff-uni-wrap,
+      .azu-modal-body .azu-diff-split-wrap { max-height: none; overflow-x: auto; overflow-y: hidden; }
+      .azu-diff-rev-sec { margin-bottom: 16px; border: 1px solid var(--border, #263248); border-radius: 10px; overflow: clip; background: rgba(15,23,42,.55); }
       .azu-diff-rev-sec-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border, #263248); background: rgba(2,6,23,.55); position: sticky; top: 0; z-index: 2; }
       .azu-diff-dialog .azu-diff-btn.is-accept { border-color: rgba(34,197,94,.55) !important; color: #4ade80 !important; background: rgba(34,197,94,.12) !important; }
       .azu-diff-dialog .azu-diff-btn.is-keep { border-color: rgba(245,158,11,.55) !important; color: #fbbf24 !important; background: rgba(245,158,11,.12) !important; }
@@ -741,10 +750,30 @@
     scroller.scrollTo({ top: Math.max(0, nextTop), behavior: "smooth" });
   }
 
+  function resolveDiffScroller(container) {
+    const inner = container && container.querySelector(".azu-diff-split-wrap, .azu-diff-uni-wrap, .azu-diff-pre");
+    if (inner) {
+      const ovY = getComputedStyle(inner).overflowY;
+      if ((ovY === "auto" || ovY === "scroll") && inner.scrollHeight > inner.clientHeight + 2) {
+        return inner;
+      }
+    }
+    let cur = container ? container.parentElement : null;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      const ovY = getComputedStyle(cur).overflowY;
+      if ((ovY === "auto" || ovY === "scroll") && cur.scrollHeight > cur.clientHeight + 2) {
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+    return inner;
+  }
+
   function renderFileDiffs(container, fileDiffs, opts = {}) {
     ensureStyles();
     if (!container) return { rerender: () => {}, getDiscarded: () => [] };
     if (opts.fillHeight) container.classList.add("azu-diff-fill");
+    if (opts.noInnerScroll) container.classList.add("azu-diff-no-inner-scroll");
     const toolbarTarget = (opts && opts.toolbarTarget && typeof opts.toolbarTarget.querySelector === "function") ? opts.toolbarTarget : null;
     const barRoot = toolbarTarget || container;
     container.classList.toggle("azu-diff-merged-body", Boolean(toolbarTarget));
@@ -810,7 +839,7 @@
       if (prevBtn) prevBtn.disabled = chgEls.length <= 1;
       if (nextBtn) nextBtn.disabled = chgEls.length <= 1;
       if (!reset) {
-        const scroller = container.querySelector(".azu-diff-split-wrap, .azu-diff-uni-wrap, .azu-diff-pre");
+        const scroller = resolveDiffScroller(container);
         scrollChildIntoContainer(scroller, target, "center");
       }
     };
@@ -966,7 +995,7 @@
         });
       }
       if (preserveScrollTop !== null) {
-        const scroller = container.querySelector(".azu-diff-split-wrap, .azu-diff-uni-wrap, .azu-diff-pre");
+        const scroller = resolveDiffScroller(container);
         if (scroller) scroller.scrollTop = preserveScrollTop;
       }
 
@@ -995,7 +1024,7 @@
       });
       container.querySelectorAll("[data-azu-revert-block]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          const scroller = container.querySelector(".azu-diff-split-wrap, .azu-diff-uni-wrap, .azu-diff-pre");
+          const scroller = resolveDiffScroller(container);
           const prevScroll = scroller ? scroller.scrollTop : 0;
           const blockIdx = Number(btn.dataset.azuRevertBlock);
           const nextNewText = revertDiffBlock(cur.old_text, cur.new_text, cur.diff_text, blockIdx);

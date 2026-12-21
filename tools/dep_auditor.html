@@ -15,7 +15,18 @@
             <span data-svg="github"></span><span>Workflow Action 與依賴版本稽核器</span>
           </h1>
         </div>
-        <div class="azu-row" style="gap:6px;"><button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="dep-auditor"><span data-svg="book"></span><span>使用說明書</span></button><button type="button" id="copyMdBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 Markdown</span></button><button type="button" id="dlJsonBtn" class="azu-btn small"><span data-svg="download"></span><span>下載 JSON</span></button><button type="button" id="openDepWizBtn" class="azu-btn small"><span data-svg="sparkle"></span><span>升級預覽精靈</span></button><button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span>重新掃描</span></button></div>
+        <div class="azu-row" style="gap:6px;">
+          <div class="azu-more-drawer" data-azu-drawer>
+            <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多</button>
+            <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
+              <button type="button" id="copyMdBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 Markdown</span></button>
+              <button type="button" id="dlJsonBtn" class="azu-btn small"><span data-svg="download"></span><span>下載 JSON</span></button>
+              <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="dep-auditor"><span data-svg="book"></span><span>使用說明書</span></button>
+            </div>
+          </div>
+          <button type="button" id="openDepWizBtn" class="azu-btn small"><span data-svg="sparkle"></span><span>升級預覽精靈</span></button>
+          <button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span>重新掃描</span></button>
+        </div>
       </div>
       <div class="azu-row" style="margin-top:10px;gap:8px;flex-wrap:wrap;">
         <select id="repoSel" class="azu-select" style="max-width:260px;"></select>
@@ -65,9 +76,7 @@
   <script>
   const $ = (id) => document.getElementById(id);
   let _lastDepReport = null;
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  }
+  function esc(s) { return window.azuEsc(s); }
   function toast(msg, err) { if (window.azuToast) window.azuToast(msg, !!err); }
   const api = (url, body) => window.azuApiJson(url, body);
 

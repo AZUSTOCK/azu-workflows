@@ -288,13 +288,16 @@ def _fallback_diff_file_map(target: Path, expected: dict[str, str]) -> dict:
         else:
             before_text = ""
             status = "new"
-        udiff = list(difflib.unified_diff(
-            before_text.splitlines(keepends=True),
-            after_norm.splitlines(keepends=True),
-            fromfile=f"a/{rel}",
-            tofile=f"b/{rel}",
-            n=3,
-        ))
+        udiff = [
+            ln if ln.endswith("\n") else (ln + "\n")
+            for ln in difflib.unified_diff(
+                before_text.splitlines(keepends=True),
+                after_norm.splitlines(keepends=True),
+                fromfile=f"a/{rel}",
+                tofile=f"b/{rel}",
+                n=3,
+            )
+        ]
         added = sum(1 for ln in udiff if ln.startswith("+") and not ln.startswith("+++"))
         removed = sum(1 for ln in udiff if ln.startswith("-") and not ln.startswith("---"))
         added_total += added
@@ -1114,13 +1117,16 @@ def _make_deleted_diff_entry(target: Path, rel: str) -> dict:
         diff_text = entry["diff_text"]
         removed = entry["removed"]
     else:
-        udiff = list(difflib.unified_diff(
-            before_text.splitlines(keepends=True),
-            [],
-            fromfile=f"a/{rel}",
-            tofile="/dev/null",
-            n=3,
-        ))
+        udiff = [
+            ln if ln.endswith("\n") else (ln + "\n")
+            for ln in difflib.unified_diff(
+                before_text.splitlines(keepends=True),
+                [],
+                fromfile=f"a/{rel}",
+                tofile="/dev/null",
+                n=3,
+            )
+        ]
         diff_text = "".join(udiff)
         removed = sum(1 for ln in udiff if ln.startswith("-") and not ln.startswith("---"))
     return {

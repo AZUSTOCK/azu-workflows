@@ -898,13 +898,6 @@
     }
     $('resetFormBtn').onclick = () => resetToolForm(false);
 
-    // Hide duplicate theme button when embedded inside Hub iframe
-    try {
-      if (window.self !== window.top && $('themeBtn')) {
-        $('themeBtn').style.display = 'none';
-      }
-    } catch {}
-
     loadTrackedChoices().then(() => {
       try {
         const lastDir = localStorage.getItem('azu_scaffolder_last_dir') || '';

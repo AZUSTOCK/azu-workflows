@@ -91,6 +91,36 @@ if (_navMenuBtn && _navMenuWrap) {
   let _anchorPt = null;
   let _pendingCat = '';
   let _hoverTimer = null;
+  let _leaveTimer = null;
+  const _LEAVE_DIST_PX = 48;
+  const _LEAVE_DELAY_MS = 350;
+
+  const _cancelLeaveTimer = () => {
+    if (_leaveTimer) { clearTimeout(_leaveTimer); _leaveTimer = null; }
+  };
+  const _scheduleLeaveClose = () => {
+    if (_leaveTimer || !_navMenuWrap.classList.contains('open')) return;
+    _leaveTimer = setTimeout(() => {
+      _leaveTimer = null;
+      if (_navMenuWrap.classList.contains('open')) closeNavMenu();
+    }, _LEAVE_DELAY_MS);
+  };
+  const _distToRect = (pt, r) => {
+    const dx = pt.x < r.left ? r.left - pt.x : (pt.x > r.right ? pt.x - r.right : 0);
+    const dy = pt.y < r.top ? r.top - pt.y : (pt.y > r.bottom ? pt.y - r.bottom : 0);
+    return Math.hypot(dx, dy);
+  };
+  const _isNearNavMenu = (pt) => {
+    const rects = [];
+    if (_navMenuBtn) rects.push(_navMenuBtn.getBoundingClientRect());
+    if (_navDropdown) rects.push(_navDropdown.getBoundingClientRect());
+    const panel = _getActivePanel();
+    if (panel) rects.push(panel.getBoundingClientRect());
+    if (rects.some((r) => r.width > 0 && _distToRect(pt, r) <= _LEAVE_DIST_PX)) return true;
+    const tri = _getSafeTri();
+    if (tri && _azuPointInTriangle(pt, tri.p0, tri.p1, tri.p2)) return true;
+    return false;
+  };
 
 
   const _getActivePanel = () => {
@@ -155,6 +185,7 @@ if (_navMenuBtn && _navMenuWrap) {
 
   _resetNavSubmenus = () => {
     clearTimeout(_hoverTimer);
+    _cancelLeaveTimer();
     _activeCat = '';
     _clickLocked = false;
     _anchorPt = null;
@@ -212,8 +243,11 @@ if (_navMenuBtn && _navMenuWrap) {
   });
 
   document.addEventListener('mousemove', (e) => {
-    if (!_navMenuWrap.classList.contains('open') || !_activeCat) return;
+    if (!_navMenuWrap.classList.contains('open')) return;
     const pt = { x: e.clientX, y: e.clientY };
+    if (_isNearNavMenu(pt)) _cancelLeaveTimer();
+    else _scheduleLeaveClose();
+    if (!_activeCat) return;
     const tgt = e.target;
     if (tgt && tgt.closest && tgt.closest(`.nav-cat-btn[data-cat="${_activeCat}"]`)) {
       _anchorPt = pt;
@@ -232,19 +266,36 @@ if (_navMenuBtn && _navMenuWrap) {
       _activateCat(nextCid);
     }
   });
+  document.addEventListener('mouseover', (e) => {
+    if (!_navMenuWrap.classList.contains('open')) return;
+    const tgt = e.target;
+    if (tgt && tgt.tagName === 'IFRAME') _scheduleLeaveClose();
+    else if (tgt && _navMenuWrap.contains(tgt)) _cancelLeaveTimer();
+  });
+  document.addEventListener('mouseleave', () => {
+    if (_navMenuWrap.classList.contains('open')) _scheduleLeaveClose();
+  });
 
   window.addEventListener('resize', _positionActiveSubmenu);
+  window.addEventListener('blur', () => {
+    if (_navMenuWrap.classList.contains('open')) closeNavMenu();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && _navMenuWrap.classList.contains('open')) closeNavMenu();
+  });
 
   _navMenuBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const isOpen = _navMenuWrap.classList.toggle('open');
     if (!isOpen) _resetNavSubmenus();
+    else _cancelLeaveTimer();
   });
   document.addEventListener('click', (e) => {
     if (!_navMenuWrap.contains(e.target)) closeNavMenu();
   });
-  _navMenuWrap.querySelectorAll('.nav-menu-item:not(.nav-cat-btn)').forEach(item => {
-    item.addEventListener('click', () => closeNavMenu());
+  _navMenuWrap.addEventListener('click', (e) => {
+    const item = e.target && e.target.closest && e.target.closest('.nav-menu-item:not(.nav-cat-btn)');
+    if (item) closeNavMenu();
   });
 }
 

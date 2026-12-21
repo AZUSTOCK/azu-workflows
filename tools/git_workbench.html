@@ -124,17 +124,21 @@
               </div>
               <div class="gw-commit-actions">
                 <div class="gw-commit-actions-row">
-                  <button type="button" id="stageAllBtn" class="azu-btn xs" title="暫存全部變更（git add -A）">+ 全部暫存</button>
-                  <button type="button" id="unstageAllBtn" class="azu-btn xs" title="取消全部暫存（git reset HEAD）">- 取消暫存</button>
                   <button type="button" id="stageCommitBtn" class="azu-btn small" title="一鍵全部暫存並提交（git add -A &amp;&amp; commit）">全部暫存並提交</button>
                   <button type="button" id="commitBtn" class="azu-btn small primary" title="提交變更（Ctrl+Enter）">Commit</button>
-                </div>
-                <div class="gw-commit-actions-row">
-                  <button type="button" id="fetchBtn" class="azu-btn xs" title="同步遠端參照並清理過期追蹤分支（git fetch --prune）">Fetch</button>
                   <button type="button" id="pullBtn" class="azu-btn xs" title="快速拉取遠端更新（git pull --ff-only）">Pull</button>
                   <button type="button" id="pushBtn" class="azu-btn xs ok" title="推送至遠端倉庫" disabled>Push</button>
-                  <button type="button" id="gwSafeCommitWizBtn" class="azu-btn xs primary" title="開啟安全提交與推送 3 步驟精靈"><span data-svg="sparkle"></span><span>提交精靈</span></button>
-                  <button type="button" id="openSyncWizBtn" class="azu-btn xs" title="開啟分支安全同步與整合精靈"><span data-svg="sparkle"></span><span>同步精靈</span></button>
+                  <div class="azu-more-drawer" data-azu-drawer>
+                    <button type="button" class="azu-btn xs azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多</button>
+                    <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
+                      <button type="button" id="stageAllBtn" class="azu-btn xs" title="暫存全部變更（git add -A）">+ 全部暫存</button>
+                      <button type="button" id="unstageAllBtn" class="azu-btn xs" title="取消全部暫存（git reset HEAD）">- 取消暫存</button>
+                      <button type="button" id="fetchBtn" class="azu-btn xs" title="同步遠端參照並清理過期追蹤分支（git fetch --prune）">Fetch</button>
+                      <span class="azu-more-drawer-sep" aria-hidden="true"></span>
+                      <button type="button" id="gwSafeCommitWizBtn" class="azu-btn xs primary" title="開啟安全提交與推送 3 步驟精靈"><span data-svg="sparkle"></span><span>提交精靈</span></button>
+                      <button type="button" id="openSyncWizBtn" class="azu-btn xs" title="開啟分支安全同步與整合精靈"><span data-svg="sparkle"></span><span>同步精靈</span></button>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -169,10 +173,15 @@
             <div class="azu-row" style="gap:5px;flex-wrap:wrap;">
               <button type="button" id="gwDiffIgnoreWsBtn" class="azu-btn xs" title="切換 Diff 是否略過空白與縮排差異（git diff -w）">略過空白</button>
               <button type="button" id="gwHunkStageBtn" class="azu-btn xs" style="display:none;" title="逐區塊（Hunk）選擇暫存或取消暫存">分段暫存</button>
-              <button type="button" id="gwChangeFileHistBtn" class="azu-btn xs" style="display:none;" title="檢視此檔案的歷史 Commit">查此檔歷史</button>
-              <button type="button" id="gwChangeFileBlameBtn" class="azu-btn xs" style="display:none;" title="檢視此檔案的逐行 Git Blame">Blame</button>
-              <button type="button" id="gwCopyChangePathBtn" class="azu-btn xs" style="display:none;" title="複製目前檔案相對路徑"><span data-svg="copy"></span><span>複製路徑</span></button>
               <button type="button" id="applyPartialRevertBtn" class="azu-btn small warn" style="display:none;" title="將區塊還原結果寫回檔案（自動備份至 .azu-backups/）">套用部分還原（自動備份）</button>
+              <div class="azu-more-drawer" data-azu-drawer data-azu-drawer-auto-hide>
+                <button type="button" class="azu-btn xs azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多</button>
+                <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
+                  <button type="button" id="gwChangeFileHistBtn" class="azu-btn xs" style="display:none;" title="檢視此檔案的歷史 Commit">查此檔歷史</button>
+                  <button type="button" id="gwChangeFileBlameBtn" class="azu-btn xs" style="display:none;" title="檢視此檔案的逐行 Git Blame">Blame</button>
+                  <button type="button" id="gwCopyChangePathBtn" class="azu-btn xs" style="display:none;" title="複製目前檔案相對路徑"><span data-svg="copy"></span><span>複製路徑</span></button>
+                </div>
+              </div>
             </div>
           </div>
           <div id="changeDiff" class="gw-diff-host">
@@ -256,14 +265,20 @@
             <strong style="font-size:13.5px;">Commit Diff 預覽</strong>
             <div class="azu-row" style="gap:5px;flex-wrap:wrap;">
               <button type="button" id="gwCommitIgnoreWsBtn" class="azu-btn small" title="切換 Commit Diff 是否略過空白與縮排差異（-w）">略過空白</button>
-              <button type="button" id="branchFromCommitBtn" class="azu-btn small" title="從此 Commit 建立新分支" disabled><span data-svg="gitBranch"></span><span>從此建分支</span></button>
-              <button type="button" id="tagFromCommitBtn" class="azu-btn small" title="在此 Commit 補打 Tag" disabled><span data-svg="tag"></span><span>補打 Tag</span></button>
-              <button type="button" id="cherryPickBtn" class="azu-btn small" title="將此 Commit 套用至目前分支（衝突時自動中止）" disabled><span data-svg="plus"></span><span>Cherry-pick</span></button>
-              <button type="button" id="revertCommitBtn" class="azu-btn small danger" title="以反向 Commit 還原此變更" disabled><span data-svg="undo"></span><span>安全 Revert 此筆</span></button>
-              <button type="button" id="resetCommitBtn" class="azu-btn small" title="將 HEAD 重置至此 Commit（可選 Soft / Mixed / Hard）" disabled><span data-svg="clock"></span><span>Reset</span></button>
-              <button type="button" id="exportCommitPatchBtn" class="azu-btn small" title="匯出此 Commit 的 .patch 補丁檔" disabled><span data-svg="download"></span><span>匯出 Patch</span></button>
               <button type="button" id="gwCopyCommitShaBtn" class="azu-btn small" title="複製此 Commit 的完整 SHA" disabled><span data-svg="copy"></span><span>複製 SHA</span></button>
               <a id="openCommitGhBtn" class="azu-btn small" style="display:none;" target="_blank" rel="noopener noreferrer" title="在 GitHub 開啟此 Commit"><span data-svg="externalLink"></span><span>GitHub</span></a>
+              <div class="azu-more-drawer" data-azu-drawer>
+                <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多</button>
+                <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
+                  <button type="button" id="branchFromCommitBtn" class="azu-btn small" title="從此 Commit 建立新分支" disabled><span data-svg="gitBranch"></span><span>從此建分支</span></button>
+                  <button type="button" id="tagFromCommitBtn" class="azu-btn small" title="在此 Commit 補打 Tag" disabled><span data-svg="tag"></span><span>補打 Tag</span></button>
+                  <button type="button" id="cherryPickBtn" class="azu-btn small" title="將此 Commit 套用至目前分支（衝突時自動中止）" disabled><span data-svg="plus"></span><span>Cherry-pick</span></button>
+                  <button type="button" id="exportCommitPatchBtn" class="azu-btn small" title="匯出此 Commit 的 .patch 補丁檔" disabled><span data-svg="download"></span><span>匯出 Patch</span></button>
+                  <span class="azu-more-drawer-sep" aria-hidden="true"></span>
+                  <button type="button" id="revertCommitBtn" class="azu-btn small danger" title="以反向 Commit 還原此變更" disabled><span data-svg="undo"></span><span>安全 Revert 此筆</span></button>
+                  <button type="button" id="resetCommitBtn" class="azu-btn small" title="將 HEAD 重置至此 Commit（可選 Soft / Mixed / Hard）" disabled><span data-svg="clock"></span><span>Reset</span></button>
+                </div>
+              </div>
             </div>
           </div>
           <div id="commitDiff" class="gw-diff-host">
@@ -320,13 +335,23 @@
               <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="pr">PR</button>
               <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="runs">Actions</button>
               <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="rel">Release</button>
-              <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="sec">Secrets</button>
-              <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="issues">Issues</button>
-              <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="vars">Variables</button>
-              <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="meta">Repo 設定</button>
+              <div class="azu-more-drawer" data-azu-drawer data-azu-drawer-sync-label>
+                <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多檢視</button>
+                <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
+                  <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="sec">Secrets</button>
+                  <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="issues">Issues</button>
+                  <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="vars">Variables</button>
+                  <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="meta">Repo 設定</button>
+                </div>
+              </div>
             </div>
-            <button type="button" id="ghWikiSetupBtn" class="azu-btn small" title="檢查 GitHub Wiki 啟用狀態、初始化與本機文件預覽"><span data-svg="book"></span><span>Wiki 檢查</span></button>
-            <button type="button" id="ghSetupGuideBtn" class="azu-btn small"><span data-svg="help"></span><span>安裝與登入引導</span></button>
+            <div class="azu-more-drawer" data-azu-drawer>
+              <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多</button>
+              <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
+                <button type="button" id="ghWikiSetupBtn" class="azu-btn small" title="檢查 GitHub Wiki 啟用狀態、初始化與本機文件預覽"><span data-svg="book"></span><span>Wiki 檢查</span></button>
+                <button type="button" id="ghSetupGuideBtn" class="azu-btn small"><span data-svg="help"></span><span>安裝與登入引導</span></button>
+              </div>
+            </div>
             <button type="button" id="ghRefreshBtn" class="azu-btn small primary"><span data-svg="refresh"></span><span>重新整理 GitHub</span></button>
           </div>
         </div>
@@ -518,11 +543,16 @@
             <button type="button" class="azu-seg-btn active" data-adv-sub="compare">兩點比較</button>
             <button type="button" class="azu-seg-btn" data-adv-sub="blame">單檔 Blame</button>
             <button type="button" class="azu-seg-btn" data-adv-sub="reflog">Reflog 時光機</button>
-            <button type="button" class="azu-seg-btn" data-adv-sub="remotes">遠端與設定</button>
-            <button type="button" class="azu-seg-btn" data-adv-sub="patch">Patch・子模組・Worktree</button>
-            <button type="button" class="azu-seg-btn" data-adv-sub="bisect">Bisect 二分除錯</button>
             <button type="button" class="azu-seg-btn" data-adv-sub="deep">衝突・Rebase<span id="advDeepBadge" class="azu-pill warn" style="display:none;margin-left:5px;font-size:10px;padding:0 5px;"></span></button>
             <button type="button" class="azu-seg-btn" data-adv-sub="insights">檔案歷史・洞察・維護</button>
+            <div class="azu-more-drawer" data-azu-drawer data-azu-drawer-sync-label>
+              <button type="button" class="azu-seg-btn azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多工具</button>
+              <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
+                <button type="button" class="azu-seg-btn" data-adv-sub="remotes">遠端與設定</button>
+                <button type="button" class="azu-seg-btn" data-adv-sub="patch">Patch・子模組・Worktree</button>
+                <button type="button" class="azu-seg-btn" data-adv-sub="bisect">Bisect 二分除錯</button>
+              </div>
+            </div>
           </div>
           <button type="button" id="advGuideJumpBtn" class="azu-btn small" title="開啟目前進階功能的操作指南"><span data-svg="help"></span><span>使用指南</span></button>
           <datalist id="gwAdvBranchDatalist"></datalist>

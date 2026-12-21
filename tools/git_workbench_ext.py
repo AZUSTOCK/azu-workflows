@@ -57,25 +57,13 @@ def _run_git(
 
 
 def _resolve_repo(target_dir: str | Path) -> tuple[Path | None, str]:
-    p = Path(str(target_dir or "")).expanduser()
-    if not str(target_dir or "").strip() or not p.is_dir():
-        return None, "Target directory does not exist"
-    rc, out, err = _run_git(p, ["rev-parse", "--show-toplevel"])
-    if rc != 0 or not out.strip():
-        return None, (err or out or "Not a Git repository").strip()
-    return Path(out.strip()).resolve(), ""
+    return tool_runtime.resolve_git_repo(target_dir)
 
 
 def _safe_rel_path(root: Path, rel_path: str) -> tuple[str | None, str]:
-    raw = str(rel_path or "").strip().replace("\\", "/").lstrip("/")
-    if not raw or ".." in Path(raw).parts or raw.startswith("-"):
-        return None, "Invalid file path"
-    cand = (root / raw).resolve()
-    try:
-        cand.relative_to(root)
-    except ValueError:
-        return None, "File path escapes repository root"
-    return raw, ""
+    from tools import git_workbench as _gw
+    rel, _, err = _gw._safe_rel_path(root, rel_path)
+    return (rel or None), err
 
 
 def _valid_ref(ref: str) -> bool:

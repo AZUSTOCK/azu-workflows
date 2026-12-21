@@ -4133,7 +4133,17 @@
     "- 未引用 Key：無": "- Unreferenced Keys: None",
     "目前編輯內容尚未儲存，確定要清空並新增 Key 嗎？": "Current edits are unsaved. Clear the editor and create a new key?",
     "請填寫 Key 名稱": "Please enter a key name",
-    "請填寫 SVG 內容": "Please enter SVG markup"
+    "請填寫 SVG 內容": "Please enter SVG markup",
+    "⋯ 更多": "⋯ More",
+    "⋯ 更多檢視": "⋯ More Views",
+    "⋯ 更多工具": "⋯ More Tools",
+    "更多操作": "More actions",
+    "⋯ 其他面板": "⋯ Other Panels",
+    "⋯ 工具與引導": "⋯ Tools & Guide",
+    "切換其他 GitHub 面板": "Switch other GitHub panels",
+    "GitHub 工具與引導": "GitHub tools and guide",
+    "排除": "Exclude",
+    "加入排除 Glob": "Add to Exclude Glob"
   },
   "zh_to_en_patterns": [
     [
@@ -8118,7 +8128,17 @@
     "Expected a Discord Webhook URL starting with https://discord.com/api/webhooks/...": "格式提醒：Discord Webhook 網址通常應以 https://discord.com/api/webhooks/ 開頭。",
     "Expected a GitHub token starting with github_pat_ or ghp_.": "格式提醒：GitHub PAT 通常應以 github_pat_ 或 ghp_ 開頭。",
     "Expected a PyPI token starting with pypi-.": "格式提醒：PyPI API Token 通常應以 pypi- 開頭。",
-    "Double-click to edit": "雙擊編輯"
+    "Double-click to edit": "雙擊編輯",
+    "⋯ More": "⋯ 更多",
+    "⋯ More Views": "⋯ 更多檢視",
+    "⋯ More Tools": "⋯ 更多工具",
+    "More actions": "更多操作",
+    "⋯ Other Panels": "⋯ 其他面板",
+    "⋯ Tools & Guide": "⋯ 工具與引導",
+    "Switch other GitHub panels": "切換其他 GitHub 面板",
+    "GitHub tools and guide": "GitHub 工具與引導",
+    "Exclude": "排除",
+    "Add to Exclude Glob": "加入排除 Glob"
   },
   "en_to_ja": {
     "Quick switch tracked repo...": "追跡リポジトリを切替...",
@@ -11931,6 +11951,16 @@
     "Current edits are unsaved. Clear the editor and create a new key?": "編集中の内容が保存されていません。クリアして新規キーを作成しますか？",
     "Please enter a key name": "キー名を入力してください",
     "Please enter SVG markup": "SVG 内容を入力してください",
-    "Double-click to edit": "ダブルクリックで編集"
+    "Double-click to edit": "ダブルクリックで編集",
+    "⋯ More": "⋯ その他",
+    "⋯ More Views": "⋯ その他の表示",
+    "⋯ More Tools": "⋯ その他のツール",
+    "More actions": "その他の操作",
+    "⋯ Other Panels": "⋯ その他のパネル",
+    "⋯ Tools & Guide": "⋯ ツールとガイド",
+    "Switch other GitHub panels": "他の GitHub パネルを切り替え",
+    "GitHub tools and guide": "GitHub ツールとガイド",
+    "Exclude": "除外",
+    "Add to Exclude Glob": "除外 Glob に追加"
   }
 }

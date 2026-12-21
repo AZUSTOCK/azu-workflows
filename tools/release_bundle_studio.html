@@ -35,8 +35,13 @@
         <h1 style="margin:0;font-size:18px;display:flex;align-items:center;gap:8px;"><span data-svg="download"></span><span>發版壓縮包工作台</span></h1>
       </div>
       <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
-        <button type="button" class="azu-btn small" id="openGuideBtn" data-guide-tool="release-bundle"><span data-svg="book"></span><span>使用指南</span></button>
-        <button type="button" class="azu-btn small" id="btnSaveCfg"><span data-svg="save"></span><span>儲存 .release_bundle.json</span></button>
+        <div class="azu-more-drawer" data-azu-drawer>
+          <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多</button>
+          <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
+            <button type="button" class="azu-btn small" id="btnSaveCfg"><span data-svg="save"></span><span>儲存 .release_bundle.json</span></button>
+            <button type="button" class="azu-btn small" id="openGuideBtn" data-guide-tool="release-bundle"><span data-svg="book"></span><span>使用指南</span></button>
+          </div>
+        </div>
         <button type="button" class="azu-btn small" id="btnBuild"><span data-svg="download"></span><span>建立發版壓縮包</span></button>
         <button type="button" class="azu-btn primary small" id="btnReleaseWizard" title="開啟四步驟檢查、打包、打標與發佈精靈"><span data-svg="sparkle"></span><span>一鍵打包發版精靈</span></button>
       </div>

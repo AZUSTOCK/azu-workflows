@@ -391,13 +391,16 @@ def _build_gitignore_diff(old_text: str | None, new_text: str) -> dict:
     import difflib
     old_lines = (old_text or "").splitlines(keepends=True) if old_text is not None else []
     new_lines = new_text.splitlines(keepends=True)
-    dlines = list(difflib.unified_diff(
-        old_lines,
-        new_lines,
-        fromfile="a/.gitignore" if old_text is not None else "/dev/null",
-        tofile="b/.gitignore",
-        n=3,
-    ))
+    dlines = [
+        ln if ln.endswith("\n") else (ln + "\n")
+        for ln in difflib.unified_diff(
+            old_lines,
+            new_lines,
+            fromfile="a/.gitignore" if old_text is not None else "/dev/null",
+            tofile="b/.gitignore",
+            n=3,
+        )
+    ]
     added = sum(1 for ln in dlines if ln.startswith("+") and not ln.startswith("+++"))
     removed = sum(1 for ln in dlines if ln.startswith("-") and not ln.startswith("---"))
     has_chg = bool(dlines)

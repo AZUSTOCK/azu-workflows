@@ -279,15 +279,26 @@
 (function initHubGlobalRepoSwitcher() {
   const sel = document.getElementById('hub-global-repo-sel');
   if (!sel) return;
-  const broadcast = (dir) => {
+  const normPath = (p) => (typeof window.azuNormPath === 'function' ? window.azuNormPath(p) : String(p || '').toLowerCase());
+  const broadcast = (dir, force = false) => {
     document.querySelectorAll('iframe.tool-frame').forEach((f) => {
-      try { f.contentWindow.postMessage({ type: 'azu-active-repo', targetDir: dir }, '*'); } catch {}
+      try { f.contentWindow.postMessage({ type: 'azu-active-repo', targetDir: dir, force: Boolean(force) }, '*'); } catch {}
     });
   };
   sel.addEventListener('change', () => {
     const val = sel.value || '';
     try { localStorage.setItem('azu_hub_active_repo', val); } catch {}
-    if (val) broadcast(val);
+    if (val) broadcast(val, true);
+  });
+  window.addEventListener('message', (ev) => {
+    const d = ev && ev.data;
+    if (!d || d.type !== 'azu-repo-changed' || !d.targetDir) return;
+    const dir = String(d.targetDir).trim();
+    if (!dir) return;
+    try { localStorage.setItem('azu_hub_active_repo', dir); } catch {}
+    const targetNorm = normPath(dir);
+    const hit = Array.from(sel.options || []).find((o) => normPath(o.value) === targetNorm);
+    if (hit && sel.value !== hit.value) sel.value = hit.value;
   });
   let _repoSwitcherLoaded = false;
   window.loadHubRepoSwitcher = function loadHubRepoSwitcher(isProjectHub) {

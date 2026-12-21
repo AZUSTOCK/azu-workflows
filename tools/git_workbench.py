@@ -6,7 +6,6 @@ unpushed-only soft undo, safe revert, ignore+untrack, and optional gh rerun/draf
 """
 from __future__ import annotations
 
-import difflib
 import json
 import re
 import shutil
@@ -27,7 +26,7 @@ GIT_WORKBENCH_HTML = TOOLS_DIR / "git_workbench.html"
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from tools import release_bundle, tool_runtime  # noqa: E402
+from tools import diff_utils, release_bundle, tool_runtime  # noqa: E402
 
 _BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,120}$")
 _SECRET_NAME_RE = re.compile(r"^[A-Z_][A-Z0-9_]{0,127}$")
@@ -2288,13 +2287,7 @@ def git_repo_rule_tree(
     )
     diff_text = ""
     if eff_text != saved_text:
-        diff_text = "".join(difflib.unified_diff(
-            saved_text.splitlines(keepends=True),
-            eff_text.splitlines(keepends=True),
-            fromfile=f"a/{fname}",
-            tofile=f"b/{fname}",
-            lineterm="\n",
-        ))
+        diff_text = diff_utils.build_unified_diff(saved_text, eff_text, fname)["diff_text"]
     res.update({"file_name": fname, "exists": exists, "saved_text": saved_text, "parse_error": parse_err, "diff_text": diff_text})
     return res
 

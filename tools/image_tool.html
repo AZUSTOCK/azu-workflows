@@ -23,10 +23,15 @@
     </nav>
 
     <div class="top-actions">
-      <button type="button" id="toggle-left" class="icon-btn active" title="收合或展開左側設定面板">左欄</button>
-      <button type="button" id="toggle-right" class="icon-btn active" title="收合或展開右側預覽面板">預覽欄</button>
-      <button type="button" id="openGuideBtn" class="icon-btn" data-guide-tool="image-tool"><span data-svg="book"></span><span>使用說明書</span></button>
-      <button type="button" id="theme-toggle" class="icon-btn" aria-label="切換深色或淺色主題">淺色模式</button>
+      <div class="azu-more-drawer" data-azu-drawer>
+        <button type="button" class="icon-btn azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多</button>
+        <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
+          <button type="button" id="toggle-left" class="icon-btn active" data-drawer-keep-open title="收合或展開左側設定面板">左欄</button>
+          <button type="button" id="toggle-right" class="icon-btn active" data-drawer-keep-open title="收合或展開右側預覽面板">預覽欄</button>
+          <button type="button" id="theme-toggle" class="icon-btn" data-drawer-keep-open aria-label="切換深色或淺色主題">淺色模式</button>
+          <button type="button" id="openGuideBtn" class="icon-btn" data-guide-tool="image-tool"><span data-svg="book"></span><span>使用說明書</span></button>
+        </div>
+      </div>
       <button type="button" id="btn-export-top" class="primary top-export" disabled>匯出下載</button>
     </div>
   </header>

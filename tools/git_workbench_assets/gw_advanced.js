@@ -60,6 +60,7 @@
     bd.querySelectorAll('[data-gw-modal-close]').forEach((b) => { b.onclick = close; });
     return { bd, close, q: (sel) => bd.querySelector(sel) };
   }
+  window.gwCreateModal = createGwModal;
 
   let advSubTab = 'compare';
   let knownRemoteNames = new Set();
@@ -935,7 +936,7 @@
           <code class="mono" style="font-size:11.5px;color:var(--accent);">${esc(h.header)}</code>
           <button type="button" class="azu-btn xs primary" data-apply-hunk="${i}">${isStaged ? '取消暫存此段' : '暫存此段'}</button>
         </div>
-        <pre class="mono" style="margin:0;padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:6px;font-size:11px;overflow:auto;max-height:180px;">${esc(h.lines.join('\n'))}</pre>
+        <pre class="mono" style="margin:0;padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:6px;font-size:11px;overflow-x:auto;overflow-y:hidden;">${esc(h.lines.join('\n'))}</pre>
       </div>`).join(''),
     });
     bd.querySelectorAll('[data-apply-hunk]').forEach((btn) => {
@@ -990,11 +991,11 @@
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
             <div>
               <div style="font-size:11px;color:var(--ok);margin-bottom:3px;">目前 (${esc(seg.ours_label)})</div>
-              <pre class="mono" style="margin:0;padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:6px;font-size:11px;overflow:auto;max-height:170px;">${esc(seg.ours || '(空)')}</pre>
+              <pre class="mono" style="margin:0;padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:6px;font-size:11px;overflow-x:auto;overflow-y:hidden;">${esc(seg.ours || '(空)')}</pre>
             </div>
             <div>
               <div style="font-size:11px;color:var(--accent);margin-bottom:3px;">傳入 (${esc(seg.theirs_label)})</div>
-              <pre class="mono" style="margin:0;padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:6px;font-size:11px;overflow:auto;max-height:170px;">${esc(seg.theirs || '(空)')}</pre>
+              <pre class="mono" style="margin:0;padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:6px;font-size:11px;overflow-x:auto;overflow-y:hidden;">${esc(seg.theirs || '(空)')}</pre>
             </div>
           </div>
         </div>`).join(''),

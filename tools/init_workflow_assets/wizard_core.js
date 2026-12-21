@@ -1573,6 +1573,22 @@ function openWizardWikiSetupModal() {
       generateSidebar: $("p_wiki_gen_sidebar") ? $("p_wiki_gen_sidebar").checked : true,
       rewriteImages: $("p_wiki_rewrite_img") ? $("p_wiki_rewrite_img").checked : true,
     }),
+    onExcludePattern: (pat) => {
+      const el = $("p_wiki_exclude");
+      if (!el || !pat) return;
+      if (el._azuTagInput && typeof el._azuTagInput.add === "function") {
+        el._azuTagInput.add(pat);
+      } else {
+        const cur = el.value.split(/[,，\r\n]+/).map((s) => s.trim()).filter(Boolean);
+        if (!cur.includes(pat)) {
+          cur.push(pat);
+          el.value = cur.join(",");
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      }
+      if (typeof scheduleRefresh === "function") scheduleRefresh();
+    },
   });
 }
 if ($("wf_wiki_sync")) {

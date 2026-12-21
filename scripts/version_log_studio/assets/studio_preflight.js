@@ -794,13 +794,8 @@ if (window.azuBindDropdownMenu) {
 }
 if (typeof window.azuOnActiveRepo === 'function') {
   window.azuOnActiveRepo((dir) => {
-    const sel = document.getElementById('project-select');
-    if (!sel) return;
-    const target = window.azuNormPath(dir);
-    const hit = Array.from(sel.options || []).find((o) => window.azuNormPath(o.value) === target);
-    if (hit && sel.value !== hit.value) {
-      sel.value = hit.value;
-      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    if (typeof window._vlsSwitchProject === 'function') {
+      window._vlsSwitchProject(dir, { notifyHub: false });
     }
   });
 }

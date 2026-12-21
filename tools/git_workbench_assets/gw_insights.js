@@ -216,38 +216,30 @@
     prBtn.addEventListener('click', async () => {
       const num = ($('gwPrReviewNumInp')?.value || '').trim();
       if (!/^\d+$/.test(num)) { toast(_tr('請先輸入有效的 PR 編號'), true); return; }
-      let bd = $('gw-pr-review-bd');
-      if (!bd) {
-        bd = document.createElement('div');
-        bd.id = 'gw-pr-review-bd';
-        bd.className = 'azu-modal-backdrop';
-        bd.setAttribute('role', 'dialog');
-        bd.setAttribute('aria-modal', 'true');
-        bd.setAttribute('aria-labelledby', 'gw-pr-review-title');
-        bd.innerHTML = `<div class="azu-modal" style="width:min(920px,95vw);min-width:min(500px,94vw);min-height:360px;max-width:96vw;max-height:90vh;resize:both;display:flex;flex-direction:column;overflow:hidden;">
-          <div class="azu-modal-head"><h3 id="gw-pr-review-title" style="margin:0;">PR Diff &amp; Review</h3><button type="button" class="azu-btn small" id="gw-pr-review-close">${esc(_tr('關閉'))}</button></div>
-          <div class="azu-modal-body" id="gw-pr-review-body" style="overflow:auto;flex:1 1 auto;padding:12px 18px;display:flex;flex-direction:column;gap:10px;"></div>
-        </div>`;
-        bd.addEventListener('click', (e) => { if (e.target === bd) bd.classList.remove('open'); });
-        bd.querySelector('#gw-pr-review-close').onclick = () => bd.classList.remove('open');
-        document.body.appendChild(bd);
-      }
-      bd.querySelector('#gw-pr-review-title').textContent = `PR #${num} Diff & Review`;
-      const bodyEl = bd.querySelector('#gw-pr-review-body');
-      bodyEl.textContent = _tr('正在載入 PR Diff 與 Checks…');
-      bd.classList.add('open');
+      const { close, q } = window.gwCreateModal({
+        id: 'gw-pr-review-bd',
+        title: `PR #${num} Diff & Review`,
+        width: 'min(920px,95vw)',
+        minWidth: 'min(500px,94vw)',
+        minHeight: '360px',
+        maxHeight: '90vh',
+        resizable: true,
+        bodyStyle: 'overflow:auto;flex:1 1 auto;min-height:0;padding:12px 18px;display:flex;flex-direction:column;gap:10px;',
+        bodyHtml: esc(_tr('正在載入 PR Diff 與 Checks…')),
+      });
+      const bodyEl = q('.azu-modal-body');
       const r = await _post('/api/git-wb/gh/pr-inspect', { number: num });
       if (!r || !r.ok) {
         bodyEl.innerHTML = `<span style="color:var(--err);">${esc((r && r.error) || _tr('讀取 PR 失敗'))}</span>`;
         return;
       }
       bodyEl.innerHTML = `
-        <div style="border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--panel-2);">
+        <div style="border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--panel-2);flex:0 0 auto;">
           <div style="font-weight:600;font-size:12px;margin-bottom:4px;">Checks</div>
-          <pre style="margin:0;font-size:11.5px;white-space:pre-wrap;max-height:110px;overflow:auto;">${esc(r.checks_text || _tr('無 Checks 紀錄'))}</pre>
+          <pre style="margin:0;font-size:11.5px;white-space:pre-wrap;overflow-x:auto;overflow-y:hidden;">${esc(r.checks_text || _tr('無 Checks 紀錄'))}</pre>
         </div>
-        <pre style="margin:0;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--code-bg,var(--panel-2));font-size:11.5px;overflow:auto;flex:1 1 260px;min-height:180px;">${esc(r.diff || '')}</pre>
-        <div class="azu-row" style="gap:8px;flex-wrap:wrap;align-items:center;">
+        <pre style="margin:0;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--code-bg,var(--panel-2));font-size:11.5px;overflow-x:auto;overflow-y:hidden;flex:0 0 auto;">${esc(r.diff || '')}</pre>
+        <div class="azu-row" style="gap:8px;flex-wrap:wrap;align-items:center;flex:0 0 auto;">
           <select id="gwPrRevEvent" class="azu-input" style="width:160px;font-size:12px;">
             <option value="comment">Comment</option>
             <option value="approve">Approve</option>
@@ -265,22 +257,13 @@
         });
         if (res && res.ok) {
           toast(`PR #${num} ${_tr('Review 已送出')}`);
-          bd.classList.remove('open');
+          close();
         } else {
           toast((res && res.error) || _tr('送出 Review 失敗'), true);
         }
       };
     });
   }
-
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    const bd = $('gw-pr-review-bd');
-    if (bd && bd.classList.contains('open')) {
-      bd.classList.remove('open');
-      e.stopPropagation();
-    }
-  }, true);
 
   const bpBtn = $('gwBranchProtBtn');
   const bpOut = $('gwBranchProtOut');
