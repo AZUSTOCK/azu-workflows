@@ -519,7 +519,7 @@
         const dt = ln.author_time ? new Date(Number(ln.author_time) * 1000).toISOString().slice(0, 10) : '';
         return `<tr>
           <td class="mono" style="width:46px;color:var(--muted);text-align:right;">${ln.line}</td>
-          <td class="mono" style="width:76px;white-space:nowrap;" title="${esc(ln.summary)}">${esc(ln.short_sha)}</td>
+          <td class="mono" style="width:76px;white-space:nowrap;">${ln.sha ? `<button type="button" class="azu-btn xs mono" data-jump-commit="${esc(ln.sha)}" title="${esc((ln.summary ? ln.summary + ' · ' : '') + '在分支樹定位')}">${esc(ln.short_sha)}</button>` : esc(ln.short_sha)}</td>
           <td style="width:110px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px;" title="${esc(ln.author)}">${esc(ln.author)}</td>
           <td class="mono" style="width:84px;white-space:nowrap;color:var(--muted);">${esc(dt)}</td>
           <td style="width:66px;white-space:nowrap;"><button type="button" class="azu-btn xs" data-restore-sha="${esc(ln.sha)}" data-restore-path="${esc(rel)}" title="將此檔案還原至此 Commit 版本">還原</button></td>
@@ -533,6 +533,7 @@
         box.innerHTML = rows
           ? `${truncBar}<table class="azu-table"><thead><tr><th>行</th><th>Commit</th><th>作者</th><th>日期</th><th>操作</th><th>內容</th></tr></thead><tbody>${rows}</tbody></table>`
           : '<div class="azu-empty">無 Blame 資料</div>';
+        if (typeof window.gwBindCommitChips === 'function') window.gwBindCommitChips(box, { returnLabel: 'File Blame' });
         box.querySelectorAll('[data-restore-sha]').forEach((btn) => {
           btn.onclick = () => restoreFileAtCommit(btn.dataset.restoreSha, btn.dataset.restorePath);
         });
@@ -577,6 +578,7 @@
           </div>
           <div class="azu-row" style="gap:4px;flex-shrink:0;flex-wrap:wrap;">
             <button type="button" class="azu-btn xs primary" data-rf-preview-sha="${esc(it.sha)}" data-rf-preview-label="${esc(it.selector)} · ${esc(it.short_sha)}" data-rf-preview-sub="${esc(it.action + (it.subject ? ' — ' + it.subject : ''))}" title="檢視此筆 Commit 修改的檔案清單與 Diff 內容">檢視變更</button>
+            ${it.sha ? `<button type="button" class="azu-btn xs" data-jump-commit="${esc(it.sha)}" title="在分支樹定位此 Commit">在分支樹定位</button>` : ''}
             <button type="button" class="azu-btn xs ok" data-rf-branch-sha="${esc(it.sha)}" data-rf-short="${esc(it.short_sha)}" title="最安全：從此紀錄建立新分支並切換，不覆蓋目前進度">從此建分支</button>
             <button type="button" class="azu-btn xs" data-rf-reset="soft" data-rf-sha="${esc(it.sha)}" title="Soft Reset：只移動 HEAD，保留暫存區與工作區所有變更">Soft Reset</button>
             <button type="button" class="azu-btn xs" data-rf-reset="mixed" data-rf-sha="${esc(it.sha)}" title="Mixed Reset：移動 HEAD 並取消暫存，保留工作區檔案修改">Mixed Reset</button>
@@ -584,6 +586,7 @@
           </div>
         </div>`).join('')
       : `<div class="azu-empty">${kw ? '沒有符合篩選關鍵字的 Reflog 紀錄' : '尚無 Reflog 紀錄'}</div>`;
+    if (typeof window.gwBindCommitChips === 'function') window.gwBindCommitChips(box, { returnLabel: 'Reflog' });
     box.querySelectorAll('[data-rf-reset]').forEach((btn) => {
       btn.onclick = () => runResetCommit(btn.dataset.rfSha, btn.dataset.rfReset);
     });
@@ -628,9 +631,13 @@
           bodyEl.innerHTML = `<pre class="mono" style="margin:0;white-space:pre-wrap;font-size:11.5px;">${esc(subset.map((f) => f.diff || '').join('\n'))}</pre>`;
         }
       };
-      filesBar.innerHTML = `<span class="azu-pill" style="font-size:10.5px;">${fdiffs.length} 個變更檔案</span>`
+      filesBar.innerHTML = `<button type="button" class="azu-btn xs" data-jump-commit="${esc(sha)}" title="在分支樹定位此 Commit">在分支樹定位</button>`
+        + `<span class="azu-pill" style="font-size:10.5px;">${fdiffs.length} 個變更檔案</span>`
         + `<button type="button" class="azu-btn xs primary" data-rf-fp="">全部檔案</button>`
         + fdiffs.map((f) => `<button type="button" class="azu-btn xs mono" data-rf-fp="${esc(f.rel_path)}" title="${esc(f.rel_path)}">${esc(f.rel_path.split('/').pop())} <span style="color:var(--ok);">+${f.added || 0}</span>/<span style="color:var(--err);">-${f.removed || 0}</span></button>`).join('');
+      if (typeof window.gwBindCommitChips === 'function') {
+        window.gwBindCommitChips(filesBar, { returnLabel: 'Reflog 預覽', reopen: () => { const bd = $('gw-reflog-preview-bd'); if (bd) bd.classList.add('open'); } });
+      }
       filesBar.querySelectorAll('[data-rf-fp]').forEach((b) => {
         b.onclick = () => {
           filesBar.querySelectorAll('[data-rf-fp]').forEach((x) => x.classList.toggle('primary', x === b));
@@ -869,11 +876,12 @@
     const stepMatch = String(r.message || '').match(/roughly\s+(\d+)\s+step/i);
     const stepPill = isActive && stepMatch ? ` <span class="azu-pill">約剩 ${esc(stepMatch[1])} 步</span>` : '';
     const msg = r.message ? `<div class="mono" style="margin-bottom:6px;white-space:pre-wrap;color:var(--accent);">${esc(r.message)}</div>` : '';
-    const cur = r.current_sha ? `<div class="mono" style="font-size:11.5px;color:var(--muted);">目前檢出：<strong>${esc(r.current_sha)}</strong> ${esc(r.current_subject || '')}</div>` : '';
+    const cur = r.current_sha ? `<div class="mono" style="font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;"><span>目前檢出：<strong>${esc(r.current_sha)}</strong> ${esc(r.current_subject || '')}</span><button type="button" class="azu-btn xs" data-jump-commit="${esc(r.current_sha)}" title="在分支樹定位目前檢出 Commit">在分支樹定位</button></div>` : '';
     const log = r.log ? `<pre class="mono" style="margin:8px 0 0;padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:6px;font-size:11px;max-height:200px;overflow:auto;">${esc(r.log)}</pre>` : '';
     box.innerHTML = isActive
       ? `${msg}<span class="azu-pill warn">Bisect 進行中</span>${stepPill} ${cur}${log}`
       : `${msg}<span class="azu-pill ok">未進行 Bisect</span> ${cur}`;
+    if (typeof window.gwBindCommitChips === 'function') window.gwBindCommitChips(box, { returnLabel: 'Bisect' });
   }
 
   async function loadBisectStatus() {
@@ -1089,10 +1097,11 @@
         <option value="reword"${it.action === 'reword' ? ' selected' : ''}>reword</option>
         <option value="drop"${it.action === 'drop' ? ' selected' : ''}>drop</option>
       </select>
-      <code class="mono" style="font-size:11.5px;">${esc(it.short_sha)}</code>
+      ${(it.sha || it.short_sha) ? `<button type="button" class="azu-btn xs mono" data-jump-commit="${esc(it.sha || it.short_sha)}" title="在分支樹定位此 Commit">${esc(it.short_sha)}</button>` : ''}
       <span style="flex:1;min-width:140px;font-size:12px;">${esc(it.subject)}</span>
       ${it.action === 'reword' ? `<input type="text" class="azu-input" style="width:220px;padding:2px 7px;font-size:11.5px;" data-rb-msg="${idx}" value="${esc(it.message || it.subject)}" placeholder="新 Commit 訊息" />` : ''}
     </div>`).join('');
+    if (typeof window.gwBindCommitChips === 'function') window.gwBindCommitChips(box, { returnLabel: '未推送 Commit' });
     box.querySelectorAll('[data-rb-mv]').forEach((b) => {
       b.onclick = () => {
         const i = Number(b.dataset.rbI);

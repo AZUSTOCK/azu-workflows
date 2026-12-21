@@ -492,11 +492,16 @@ def split_list_tokens(
     return out
 
 
-def finalize_azu_backup(root: Path, dir_pattern: str, *, keep: int = 10) -> None:
+def finalize_azu_backup(root: Path, dir_pattern: str = "", *, keep: int = 10, subdir: str = "") -> None:
     """Ensure .azu-backups/ is gitignored (when repo uses git) and prune older snapshot folders."""
     if (root / ".git").exists() or (root / ".gitignore").is_file():
-        ensure_gitignore_entries(root, [".azu-backups/"])
-    prune_old_backups(root / ".azu-backups", dir_pattern, keep=keep)
+        try:
+            ensure_gitignore_entries(root, [".azu-backups/"])
+        except OSError:
+            pass
+    if dir_pattern:
+        target = (root / ".azu-backups" / subdir) if subdir else (root / ".azu-backups")
+        prune_old_backups(target, dir_pattern, keep=keep)
 
 
 def prune_old_backups(backup_root: Path | str, name_pattern: str, *, keep: int = 5) -> list[str]:
@@ -2107,6 +2112,8 @@ def _run_gh_setup_job_thread(job: dict, argv: list[str], cwd: str | None, act: s
             with _GH_JOB_LOCK:
                 for ln in new_lines:
                     job["lines"].append(ln)
+                if len(job["lines"]) > 400:
+                    del job["lines"][:-400]
                     if act == "login":
                         mc = _GH_DEVICE_CODE_RE.search(ln)
                         if mc and not job["device_code"]:
@@ -2137,6 +2144,13 @@ def _run_gh_setup_job_thread(job: dict, argv: list[str], cwd: str | None, act: s
             job["status"] = "failed"
             job["gh_status"] = get_gh_status(target_dir)
         return
+    finally:
+        for stream in (proc.stdin, proc.stdout):
+            if stream is not None:
+                try:
+                    stream.close()
+                except OSError:
+                    pass
 
     st = get_gh_status(target_dir)
     ok = (rc == 0) or (act == "install" and bool(st.get("gh_available")))

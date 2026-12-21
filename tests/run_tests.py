@@ -526,6 +526,22 @@ def _build_work_chunks(suite: unittest.TestSuite, *, filtered: bool = False) -> 
         ids = [tc.id() for tc in cases]
         for i in range(0, len(ids), _CHUNK_SIZE):
             chunks.append((mod, ids[i : i + _CHUNK_SIZE]))
+    # LPT (Longest Processing Time first): dispatch heavier chunks first to minimize tail idle time.
+    _HEAVY_TOKENS = (
+        "test_audit6_", "test_cli_check_json_modes", "test_hub_dispatch_utility_tool_post",
+        "test_runs_cleanly_on_azu_workflows_repo", "test_preflight_wizard_and_guide_section_jump",
+        "test_hub_managed_projects_and_open_project_preview_routes",
+    )
+    def _chunk_weight(ch: tuple[str, list[str] | None]) -> tuple[int, int, str]:
+        mod, tids = ch
+        heavy = 0
+        if tids:
+            heavy = sum(1 for t in tids if any(tok in t for tok in _HEAVY_TOKENS))
+        elif mod == "test_svg_auditor":
+            heavy = 1
+        size = len(tids) if tids is not None else len(mod_cases.get(mod, ()))
+        return (-heavy, -size, mod)
+    chunks.sort(key=_chunk_weight)
     return chunks
 
 

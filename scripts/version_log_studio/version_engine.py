@@ -10,6 +10,7 @@ Supports:
 """
 from __future__ import annotations
 
+from collections import deque
 import fnmatch
 import hashlib
 from datetime import datetime, timezone
@@ -1021,7 +1022,7 @@ class VersionLogEngine:
             'returncode': None,
             'duration_sec': 0.0,
             'command': cmd_str,
-            'chunks': [],
+            'chunks': deque(maxlen=600),
             'cancelled': False,
             'proc': None,
         }
@@ -1426,6 +1427,33 @@ class VersionLogEngine:
             'preflight': self.preflight_check(),
         }
 
+    def _finalize_vls_discard_backup(self, *, keep: int = 20) -> None:
+        """Ensure .azu-backups/ is gitignored and prune old vls_discard snapshots."""
+        try:
+            tools_dir = str(WF_ROOT / 'tools')
+            if tools_dir not in sys.path:
+                sys.path.insert(0, tools_dir)
+            import tool_runtime as _tr  # type: ignore
+            _tr.finalize_azu_backup(self.root, r'^\d{8}_\d{6}(?:_\d+)?$', keep=keep, subdir='vls_discard')
+            return
+        except ImportError:
+            pass
+        if (self.root / '.git').exists():
+            gi = self.root / '.gitignore'
+            try:
+                existing = gi.read_text(encoding='utf-8', errors='ignore') if gi.is_file() else ''
+                if '.azu-backups/' not in {ln.strip() for ln in existing.splitlines()}:
+                    sep = '' if (not existing or existing.endswith('\n')) else '\n'
+                    gi.write_text(existing + sep + '.azu-backups/\n', encoding='utf-8')
+            except OSError:
+                pass
+        discard_root = self.root / '.azu-backups' / 'vls_discard'
+        if discard_root.is_dir():
+            pat = re.compile(r'^\d{8}_\d{6}(?:_\d+)?$')
+            snaps = sorted((p for p in discard_root.iterdir() if p.is_dir() and pat.match(p.name)), key=lambda p: p.name, reverse=True)
+            for stale in snaps[max(1, int(keep)):]:
+                shutil.rmtree(stale, ignore_errors=True)
+
     def git_apply_file_text(self, rel_path: str, content: str) -> dict:
         """Apply partially reverted text to a working-tree file after backing up to .azu-backups/vls_discard/."""
         try:
@@ -1439,6 +1467,7 @@ class VersionLogEngine:
             b_dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(full, b_dest)
             backup_rel = str(b_dest.relative_to(self.root)).replace('\\', '/')
+            self._finalize_vls_discard_backup()
         full.parent.mkdir(parents=True, exist_ok=True)
         full.write_text(str(content if content is not None else ''), encoding='utf-8', newline='')
         return {
@@ -1485,6 +1514,8 @@ class VersionLogEngine:
                 if full.is_file():
                     full.unlink()
             done.append(rel)
+        if backups:
+            self._finalize_vls_discard_backup()
         return {
             'ok': True,
             'count': len(done),
@@ -2133,6 +2164,8 @@ def resolve_project_versions(
         'items': items_map,
         'by_category': by_category,
     }
+    if len(_PROJECT_VER_CACHE) > 64:
+        _PROJECT_VER_CACHE.clear()
     _PROJECT_VER_CACHE[ckey] = (now, out)
     return out
 

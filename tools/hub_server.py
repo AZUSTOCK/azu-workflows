@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import atexit
+from collections import deque
 import importlib.util
 import json
 import re
@@ -636,7 +637,7 @@ def start_pip_install(packages: list[str], *, root_dir: Path | None = None, pyth
         cmd = [py, "-m", "pip", "install", *clean]
         env = os.environ.copy()
         env.update({"PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "PIP_DISABLE_PIP_VERSION_CHECK": "1"})
-        chunks = [state["output"]]
+        chunks: deque[str] = deque([state["output"]], maxlen=400)
         try:
             proc = subprocess.Popen(
                 cmd,
@@ -652,7 +653,7 @@ def start_pip_install(packages: list[str], *, root_dir: Path | None = None, pyth
                 for line in proc.stdout:
                     chunks.append(line)
                     with _HUB_LOCK:
-                        state["output"] = "".join(chunks[-400:])
+                        state["output"] = "".join(chunks)
                         state["elapsed"] = round(time.monotonic() - t0, 1)
             rc = proc.wait()
             if rc == 0:
@@ -805,14 +806,14 @@ def start_hub_task(task_id: str, *, root_dir: Path = ROOT_DIR, extra_env: dict[s
             )
             with _HUB_LOCK:
                 state["proc"] = proc
-            out_chunks = []
+            out_chunks: deque[str] = deque(maxlen=500)
             if proc.stdout:
                 for line in proc.stdout:
                     out_chunks.append(line)
                     with _HUB_LOCK:
-                        state["output"] = "".join(out_chunks[-500:])
+                        state["output"] = "".join(out_chunks)
             rc = proc.wait()
-            full_out = "".join(out_chunks[-500:])
+            full_out = "".join(out_chunks)
             miss_pkgs, req_rel = detect_missing_packages(full_out, Path(root_dir)) if rc != 0 else ([], "")
             with _HUB_LOCK:
                 if state["status"] != "stopped":
@@ -1256,6 +1257,8 @@ def check_github_latest_release(
                 "cached": False,
             }
             with _HUB_LOCK:
+                if len(_UPDATE_CHECK_CACHE) > 64:
+                    _UPDATE_CHECK_CACHE.clear()
                 _UPDATE_CHECK_CACHE[cache_key] = (now, result)
             return result
         msg = "GitHub API rate limit exceeded (HTTP 403)" if exc.code == 403 else f"GitHub API HTTP {exc.code}"
@@ -1281,6 +1284,8 @@ def check_github_latest_release(
 
     result = _format_github_release_result(data, slug, cur, releases_url)
     with _HUB_LOCK:
+        if len(_UPDATE_CHECK_CACHE) > 64:
+            _UPDATE_CHECK_CACHE.clear()
         _UPDATE_CHECK_CACHE[cache_key] = (now, result)
     return result
 

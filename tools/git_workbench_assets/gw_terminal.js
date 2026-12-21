@@ -119,6 +119,7 @@ function appendTermEntries(entries, opts) {
   const hasErr = entries.some((e) => Number(e.rc || 0) !== 0);
   if (isActive && out) {
     out.insertAdjacentHTML('beforeend', entries.map(formatTermEntryHtml).join(''));
+    while (out.children.length > 250) out.firstElementChild.remove();
     out.scrollTop = out.scrollHeight;
     termState.count = target.entries.length;
   } else if (hasErr) {
@@ -500,6 +501,7 @@ async function runTermCommand(rawCmd) {
   closeTermAutocomplete();
   if (termState.history[termState.history.length - 1] !== cmd) {
     termState.history.push(cmd);
+    if (termState.history.length > 200) termState.history.splice(0, termState.history.length - 200);
   }
   termState.histIdx = termState.history.length;
   $('gwTermInput').value = '';
@@ -762,28 +764,48 @@ $('ghLogoutBtn').onclick = async () => {
     }
   });
 };
-function closeGhDetailModal() {
-  $('ghDetailBackdrop').classList.remove('open');
+let _ghDetailBeforeClose = null;
+let _ghDetailClosing = false;
+async function closeGhDetailModal(force = false) {
+  const bd = $('ghDetailBackdrop');
+  if (!bd || !bd.classList.contains('open')) return true;
+  if (_ghDetailClosing && !force) return false;
+  _ghDetailClosing = true;
+  try {
+    if (!force && typeof _ghDetailBeforeClose === 'function') {
+      const allow = await _ghDetailBeforeClose();
+      if (!allow) return false;
+    }
+    _ghDetailBeforeClose = null;
+    bd.classList.remove('open');
+    return true;
+  } finally {
+    _ghDetailClosing = false;
+  }
 }
-$('ghDetailCloseBtn').onclick = closeGhDetailModal;
+$('ghDetailCloseBtn').onclick = () => { closeGhDetailModal(); };
 $('ghDetailBackdrop').onclick = (e) => { if (e.target === $('ghDetailBackdrop')) closeGhDetailModal(); };
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && $('ghDetailBackdrop').classList.contains('open')) closeGhDetailModal();
+  if (e.key === 'Escape' && $('ghDetailBackdrop').classList.contains('open')) {
+    if (document.querySelector('dialog[open]')) return;
+    closeGhDetailModal();
+  }
 });
+
+function renderMdPreviewHtml(rawText) {
+  const txt = String(rawText || '').trim();
+  if (!txt) return '<div style="color:var(--muted);font-size:12px;">(無說明內容)</div>';
+  if (typeof window.azuRenderMarkdown === 'function') {
+    const rendered = window.azuRenderMarkdown(txt);
+    if (typeof rendered === 'string') return rendered;
+    if (rendered && typeof rendered.html === 'string') return rendered.html;
+  }
+  return `<pre class="gw-detail-pre" data-resize-h-key="gw-detail-pre">${esc(txt)}</pre>`;
+}
 
 function buildMdDetailHtml(label, rawText, key) {
   const txt = String(rawText || '').trim();
-  let previewHtml = '<div style="color:var(--muted);font-size:12px;">(無說明內容)</div>';
-  if (txt) {
-    if (typeof window.azuRenderMarkdown === 'function') {
-      const rendered = window.azuRenderMarkdown(txt);
-      previewHtml = typeof rendered === 'string'
-        ? rendered
-        : ((rendered && typeof rendered.html === 'string') ? rendered.html : `<pre class="gw-detail-pre" data-resize-h-key="gw-detail-pre">${esc(txt)}</pre>`);
-    } else {
-      previewHtml = `<pre class="gw-detail-pre" data-resize-h-key="gw-detail-pre">${esc(txt)}</pre>`;
-    }
-  }
+  const previewHtml = renderMdPreviewHtml(txt);
   return [
     `<div class="gw-md-head">`,
     `  <div style="font-size:12px;font-weight:600;">${esc(label)}</div>`,
@@ -827,9 +849,19 @@ function wireMdDetailControls(container, rawMap) {
 
 async function openGhItemDetail(kind, ref, title, extraDate, presetUrl) {
   const bd = $('ghDetailBackdrop');
+  const modalBox = $('ghDetailModal');
   const body = $('ghDetailBody');
   const badge = $('ghDetailBadge');
   const ext = $('ghDetailExtLink');
+  if (typeof _ghDetailBeforeClose === 'function') {
+    if (_ghDetailClosing) return;
+    _ghDetailClosing = true;
+    let allow = true;
+    try { allow = await _ghDetailBeforeClose(); } finally { _ghDetailClosing = false; }
+    if (!allow) return;
+  }
+  _ghDetailBeforeClose = null;
+  if (modalBox) modalBox.classList.toggle('is-split', kind === 'release');
   const reqId = ++state.ghDetailReqId;
   const tgt = $('targetDir').value.trim();
   const cacheKey = `${tgt}|${kind}|${ref}`;
@@ -877,10 +909,12 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl) {
           ? `${logHeader}<div id="ghFailedLogBox" style="font-size:12px;color:var(--muted);padding:8px 10px;border:1px dashed var(--border);border-radius:8px;">背景載入失敗 Log 中…</div>`
           : '');
       body.innerHTML = [
-        `<div style="font-size:12px;color:var(--muted);" class="mono">Workflow: ${esc(d.workflowName || '')} · Branch: ${esc(d.headBranch || '')} · Event: ${esc(d.event || '')} · SHA: ${esc((d.headSha || '').slice(0, 8))}</div>`,
+        `<div style="font-size:12px;color:var(--muted);" class="mono">Workflow: ${esc(d.workflowName || '')} · Branch: ${esc(d.headBranch || '')} · Event: ${esc(d.event || '')}</div>`,
+        (typeof window.gwRenderCommitChip === 'function' ? window.gwRenderCommitChip(d.target_commit || (d.headSha ? { sha: d.headSha, short: String(d.headSha).slice(0, 7), local_exists: true } : null), { label: '觸發 Commit' }) : ''),
         jobsHtml ? `<div style="font-size:12px;font-weight:600;">Jobs 狀態</div>${jobsHtml}` : '',
         logSection,
       ].join('');
+      if (typeof window.gwBindCommitChips === 'function') window.gwBindCommitChips(body, { returnLabel: title || `Run #${ref}`, reopen: () => bd.classList.add('open') });
       if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(body);
       if (typeof window.azuInitResizableBoxes === 'function') window.azuInitResizableBoxes();
       const copyLogBtn = $('ghFailedLogCopyBtn');
@@ -930,55 +964,235 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl) {
         ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${allPills.join('')}</div>`
         : `<div style="font-size:12px;color:var(--muted);">${emptyMsg}</div>`;
       const relTag = String(d.tagName || ref || 'HEAD').trim() || 'HEAD';
-      const draftActHtml = d.isDraft
-        ? `<button type="button" class="azu-btn small danger" id="gwRelDeleteDraftBtn" title="刪除草稿 Release"><span data-svg="trash"></span><span>刪除草稿</span></button>`
+      const relTc = d.target_commit || null;
+      const relArchiveRef = (relTc && relTc.local_exists && relTc.sha) ? relTc.sha : relTag;
+      const relCommitChip = (typeof window.gwRenderCommitChip === 'function' && relTc)
+        ? window.gwRenderCommitChip(relTc, { label: '追蹤 Commit' })
         : '';
-      body.innerHTML = [
-        `<div class="azu-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><div style="font-size:12px;color:var(--muted);" class="mono">Tag: ${esc(relTag)} · Date: ${esc((d.publishedAt || d.createdAt || '').slice(0, 10))}</div>${draftActHtml}</div>`,
-        buildMdDetailHtml('Release Notes', d.body || '', 'rel'),
-        `<div class="azu-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">`
-          + `<div style="font-size:12px;font-weight:600;">附加資產</div>`
-          + `<div class="azu-row" style="gap:6px;">`
-          + `<button type="button" class="azu-btn small" id="gwRelArchiveZipBtn">預覽 git archive (zip)</button>`
-          + `<button type="button" class="azu-btn small" id="gwRelArchiveTarBtn">預覽 git archive (tar.gz)</button>`
-          + `</div></div>${assetsHtml}`
-          + `<div id="gwRelArchiveBox" style="display:none;margin-top:8px;"></div>`,
+      const draftActHtml = d.isDraft
+        ? `<div class="azu-row" style="gap:6px;"><button type="button" class="azu-btn small primary" id="gwRelPublishDraftBtn" title="將草稿轉為正式發佈">正式發佈</button><button type="button" class="azu-btn small danger" id="gwRelDeleteDraftBtn" title="刪除草稿 Release"><span data-svg="trash"></span><span>刪除草稿</span></button></div>`
+        : '';
+      let savedRelBody = String(d.body || '');
+      const draftSyncHintHtml = (d.isDraft && d.log_release_updates_draft)
+        ? `<div id="gwRelDraftSyncHint" class="gw-rel-draft-sync-hint" style="display:none;">此處直接更新 GitHub Release 內文；此儲存庫已啟用 update_draft，下次同步 logs/ 時將以本地日誌覆寫。</div>`
+        : '';
+      const relNotesPaneHtml = [
+        `<div class="gw-md-head">`,
+        `  <div class="azu-row" style="gap:6px;align-items:center;">`,
+        `    <div style="font-size:12px;font-weight:600;">Release Notes</div>`,
+        `    <span id="gwRelNotesDirtyBadge" class="azu-pill warn" style="display:none;font-size:10.5px;">未儲存</span>`,
+        `  </div>`,
+        `  <div class="azu-row" style="gap:4px;">`,
+        `    <button type="button" class="azu-btn small primary" id="gwRelNotesPrevBtn">預覽</button>`,
+        `    <button type="button" class="azu-btn small" id="gwRelNotesEditBtn">原始碼</button>`,
+        `    <button type="button" class="azu-btn small" id="gwRelNotesCopyBtn"><span data-svg="copy"></span><span>複製</span></button>`,
+        `    <button type="button" class="azu-btn small" id="gwRelNotesRevertBtn" style="display:none;">還原</button>`,
+        `    <button type="button" class="azu-btn small primary" id="gwRelNotesSaveBtn" style="display:none;">儲存變更</button>`,
+        `  </div>`,
+        `</div>`,
+        draftSyncHintHtml,
+        `<div id="mdPrev_rel" class="gw-md-preview">${renderMdPreviewHtml(savedRelBody)}</div>`,
+        `<textarea id="mdSrc_rel" class="gw-rel-notes-ta" spellcheck="false" placeholder="輸入 Release Notes (Markdown)…"></textarea>`,
       ].join('');
-      wireMdDetailControls(body, { rel: d.body || '' });
+      body.innerHTML = [
+        `<div style="flex:0 0 auto;display:flex;flex-direction:column;gap:8px;">`
+          + `<div class="azu-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><div style="font-size:12px;color:var(--muted);" class="mono">Tag: ${esc(relTag)} · Date: ${esc((d.publishedAt || d.createdAt || '').slice(0, 10))}</div>${draftActHtml}</div>`
+          + relCommitChip
+          + `</div>`,
+        `<div class="gw-rel-split">`
+          + `<div class="gw-rel-pane">${relNotesPaneHtml}</div>`
+          + `<div class="gw-rel-pane gw-rel-pane-right">`
+            + `<div class="azu-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;flex:0 0 auto;">`
+              + `<div style="font-size:12px;font-weight:600;">附加資產</div>`
+              + `<div class="azu-row" style="gap:6px;">`
+                + `<button type="button" class="azu-btn small" id="gwRelArchiveZipBtn">預覽 git archive (zip)</button>`
+                + `<button type="button" class="azu-btn small" id="gwRelArchiveTarBtn">預覽 git archive (tar.gz)</button>`
+              + `</div>`
+            + `</div>`
+            + `<div style="flex:0 0 auto;">${assetsHtml}</div>`
+            + `<div id="gwRelArchiveBox" class="gw-rel-archive-box">`
+              + `<div class="gw-rel-archive-empty">點擊上方「預覽 git archive (zip / tar.gz)」可即時檢視收錄清單與 export-ignore 排除檔案。</div>`
+            + `</div>`
+          + `</div>`
+        + `</div>`,
+      ].join('');
+      const relTa = $('mdSrc_rel');
+      const relPrev = $('mdPrev_rel');
+      const relPrevBtn = $('gwRelNotesPrevBtn');
+      const relEditBtn = $('gwRelNotesEditBtn');
+      const relCopyBtn = $('gwRelNotesCopyBtn');
+      const relRevertBtn = $('gwRelNotesRevertBtn');
+      const relSaveBtn = $('gwRelNotesSaveBtn');
+      const relDirtyBadge = $('gwRelNotesDirtyBadge');
+      const relSyncHint = $('gwRelDraftSyncHint');
+      if (relTa) relTa.value = savedRelBody;
+      const relHlApi = (relTa && typeof window.azuAttachMdHighlighter === 'function')
+        ? window.azuAttachMdHighlighter(relTa)
+        : null;
+      let relSaving = false;
+      const isRelNotesDirty = () => Boolean(relTa && relTa.value !== savedRelBody);
+      const syncRelNotesDirtyUi = () => {
+        const dirty = isRelNotesDirty();
+        if (relDirtyBadge) relDirtyBadge.style.display = dirty ? '' : 'none';
+        if (relRevertBtn) relRevertBtn.style.display = dirty ? '' : 'none';
+        if (relSaveBtn) relSaveBtn.style.display = dirty ? '' : 'none';
+      };
+      const setRelNotesMode = (mode) => {
+        if (relPrevBtn) relPrevBtn.classList.toggle('primary', mode === 'preview');
+        if (relEditBtn) relEditBtn.classList.toggle('primary', mode === 'source');
+        if (relSyncHint) relSyncHint.style.display = mode === 'source' ? '' : 'none';
+        if (mode === 'preview') {
+          if (relPrev && relTa) relPrev.innerHTML = renderMdPreviewHtml(relTa.value);
+          if (relPrev) relPrev.style.display = '';
+          if (relHlApi) relHlApi.setVisible(false);
+          else if (relTa) relTa.style.display = 'none';
+        } else {
+          if (relPrev) relPrev.style.display = 'none';
+          if (relHlApi) relHlApi.setVisible(true);
+          else if (relTa) relTa.style.display = '';
+          if (relTa) relTa.focus();
+        }
+      };
+      setRelNotesMode('preview');
+      const saveRelNotes = async () => {
+        if (!relTa || relSaving || !isRelNotesDirty()) return;
+        relSaving = true;
+        if (relSaveBtn) { relSaveBtn.disabled = true; relSaveBtn.textContent = '儲存中…'; }
+        if (relRevertBtn) relRevertBtn.disabled = true;
+        try {
+          const nextNotes = relTa.value;
+          const r = await api('/api/git-wb/gh-release-edit-notes', { target_dir: tgt, tag: relTag, notes: nextNotes });
+          if (r && r.ok) {
+            savedRelBody = nextNotes;
+            d.body = savedRelBody;
+            if (relPrev) relPrev.innerHTML = renderMdPreviewHtml(savedRelBody);
+            syncRelNotesDirtyUi();
+            toast('已更新 Release Notes');
+          } else {
+            toast((r && r.error) || '更新 Release Notes 失敗', true);
+          }
+        } catch (err) {
+          toast(err.message || '更新 Release Notes 失敗', true);
+        } finally {
+          relSaving = false;
+          if (relSaveBtn) { relSaveBtn.disabled = false; relSaveBtn.textContent = '儲存變更'; }
+          if (relRevertBtn) relRevertBtn.disabled = false;
+        }
+      };
+      if (relPrevBtn) relPrevBtn.onclick = () => setRelNotesMode('preview');
+      if (relEditBtn) relEditBtn.onclick = () => setRelNotesMode('source');
+      if (relCopyBtn) relCopyBtn.onclick = () => copyTextWithToast(relTa ? relTa.value : savedRelBody);
+      if (relRevertBtn) {
+        relRevertBtn.onclick = () => {
+          if (!relTa) return;
+          relTa.value = savedRelBody;
+          if (relHlApi) relHlApi.sync();
+          if (relPrev) relPrev.innerHTML = renderMdPreviewHtml(savedRelBody);
+          syncRelNotesDirtyUi();
+          toast('已還原未儲存的變更');
+        };
+      }
+      if (relSaveBtn) relSaveBtn.onclick = saveRelNotes;
+      if (relTa) {
+        relTa.addEventListener('input', syncRelNotesDirtyUi);
+        relTa.addEventListener('keydown', (ev) => {
+          if ((ev.ctrlKey || ev.metaKey) && String(ev.key || '').toLowerCase() === 's') {
+            ev.preventDefault();
+            saveRelNotes();
+          }
+        });
+      }
+      _ghDetailBeforeClose = async () => {
+        if (!isRelNotesDirty()) return true;
+        return confirmDialog(
+          '您有尚未儲存的 Release Notes 編輯內容，確定要直接關閉嗎？',
+          { title: '放棄未儲存的 Release Notes？', confirmText: '放棄並關閉', danger: true }
+        );
+      };
       const runRelArchive = async (fmt) => {
         const box = $('gwRelArchiveBox');
         if (!box) return;
-        box.style.display = '';
-        box.innerHTML = '<div style="font-size:12px;color:var(--muted);">正在執行 git archive 掃描打包內容…</div>';
+        const zipBtn = $('gwRelArchiveZipBtn');
+        const tarBtn = $('gwRelArchiveTarBtn');
+        if (zipBtn) zipBtn.classList.toggle('primary', fmt === 'zip');
+        if (tarBtn) tarBtn.classList.toggle('primary', fmt === 'tar.gz');
+        box.innerHTML = '<div class="gw-rel-archive-empty">正在執行 git archive 掃描打包內容…</div>';
         try {
-          const ar = await api('/api/git-wb/archive-preview', { target_dir: tgt, ref: relTag, format: fmt });
-          const inc = (ar.files_sample || []).map(f => `${f.path} (${Math.max(1, Math.round((f.bytes || 0) / 1024))} KB)`).join('\n');
-          const exc = (ar.excluded_sample || []).join('\n');
-          box.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;align-items:center;">`
-            + `<span class="azu-pill ok" style="font-size:11px;">收錄 ${ar.total_files || 0} 檔</span>`
+          const ar = await api('/api/git-wb/archive-preview', { target_dir: tgt, ref: relArchiveRef, format: fmt });
+          const incLines = (ar.files_sample || []).map(f => `${f.path} (${Math.max(1, Math.round((f.bytes || 0) / 1024))} KB)`);
+          const excLines = Array.isArray(ar.excluded_sample) ? ar.excluded_sample.slice() : [];
+          let activeCat = 'included';
+          box.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:0 0 auto;">`
+            + `<button type="button" class="azu-pill ok gw-archive-pill-btn active" data-arch-cat="included" title="切換檢視收錄檔案清單">收錄 ${ar.total_files || 0} 檔</button>`
+            + `<button type="button" class="azu-pill warn gw-archive-pill-btn" data-arch-cat="excluded" title="切換檢視被 export-ignore 排除的檔案">export-ignore 排除 ${ar.excluded_count || 0} 檔</button>`
             + `<span class="azu-pill" style="font-size:11px;">壓縮大小 ${Math.max(1, Math.round((ar.archive_bytes || 0) / 1024))} KB</span>`
-            + `<span class="azu-pill warn" style="font-size:11px;">export-ignore 排除 ${ar.excluded_count || 0} 檔</span>`
             + `</div>`
-            + `<div class="mono" style="font-size:11.5px;color:var(--muted);margin-bottom:6px;">${esc(ar.command || '')}</div>`
-            + `<pre class="gw-detail-pre" style="max-height:220px;overflow:auto;">${esc(inc || '(無收錄檔案)')}</pre>`
-            + (exc ? `<details style="margin-top:6px;"><summary style="font-size:12px;cursor:pointer;color:var(--muted);">查看被 export-ignore 排除的追蹤檔案 (${ar.excluded_count || 0})</summary><pre class="gw-detail-pre" style="max-height:160px;overflow:auto;margin-top:4px;">${esc(exc)}</pre></details>` : '');
+            + `<div class="azu-row" style="gap:6px;align-items:center;flex:0 0 auto;">`
+              + `<input id="gwRelArchiveFilter" class="azu-input mono" style="flex:1;min-width:140px;font-size:11.5px;padding:4px 8px;" placeholder="篩選檔案路徑…" autocomplete="off" />`
+              + `<span id="gwRelArchiveCount" class="mono" style="font-size:11px;color:var(--muted);white-space:nowrap;"></span>`
+            + `</div>`
+            + `<div class="mono" style="font-size:11px;color:var(--muted);flex:0 0 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(ar.command || '')}">${esc(ar.command || '')}</div>`
+            + `<pre id="gwRelArchivePre" class="gw-detail-pre"></pre>`;
+          const preEl = $('gwRelArchivePre');
+          const fltInp = $('gwRelArchiveFilter');
+          const cntEl = $('gwRelArchiveCount');
+          const renderArchList = () => {
+            const srcLines = activeCat === 'excluded' ? excLines : incLines;
+            const totalCount = activeCat === 'excluded' ? (ar.excluded_count || srcLines.length) : (ar.total_files || srcLines.length);
+            const q = String((fltInp && fltInp.value) || '').trim().toLowerCase();
+            const shown = q ? srcLines.filter(ln => ln.toLowerCase().includes(q)) : srcLines;
+            if (cntEl) cntEl.textContent = q ? `${shown.length} / ${totalCount}` : `${totalCount} 檔`;
+            if (preEl) {
+              const emptyTxt = q ? '(查無符合篩選條件的檔案)' : (activeCat === 'excluded' ? '(無被 export-ignore 排除的追蹤檔案)' : '(無收錄檔案)');
+              preEl.textContent = shown.length ? shown.join('\n') : emptyTxt;
+            }
+          };
+          box.querySelectorAll('[data-arch-cat]').forEach(btn => {
+            btn.onclick = () => {
+              activeCat = btn.dataset.archCat || 'included';
+              box.querySelectorAll('[data-arch-cat]').forEach(b => b.classList.toggle('active', b === btn));
+              renderArchList();
+            };
+          });
+          if (fltInp) fltInp.oninput = renderArchList;
+          renderArchList();
         } catch (err) {
-          box.innerHTML = `<div style="font-size:12px;color:var(--danger);">${esc(err.message || 'git archive 預覽失敗')}</div>`;
+          box.innerHTML = `<div class="gw-rel-archive-empty" style="color:var(--danger);">${esc(err.message || 'git archive 預覽失敗')}</div>`;
         }
       };
       if ($('gwRelArchiveZipBtn')) $('gwRelArchiveZipBtn').onclick = () => runRelArchive('zip');
       if ($('gwRelArchiveTarBtn')) $('gwRelArchiveTarBtn').onclick = () => runRelArchive('tar.gz');
+      const pubDraftBtn = $('gwRelPublishDraftBtn');
+      if (pubDraftBtn && d.isDraft) {
+        pubDraftBtn.onclick = async () => {
+          if (isRelNotesDirty()) {
+            const ok = await confirmDialog(
+              '目前編輯中的 Release Notes 尚未儲存至 GitHub。確定要直接以遠端舊版內容正式發佈嗎？',
+              { title: '尚有未儲存的 Release Notes', confirmText: '仍要發佈', danger: true }
+            );
+            if (!ok) return;
+          }
+          if (typeof window.gwPublishDraftRelease === 'function') {
+            await window.gwPublishDraftRelease(relTag, pubDraftBtn, () => {
+              _ghDetailBeforeClose = null;
+              state.ghDetailCache.delete(cacheKey);
+              openGhItemDetail('release', relTag, title || `Release ${relTag}`, extraDate, presetUrl);
+            });
+          }
+        };
+      }
       const delDraftBtn = $('gwRelDeleteDraftBtn');
       if (delDraftBtn && d.isDraft) {
         delDraftBtn.onclick = async () => {
           if (typeof window.gwDeleteDraftRelease === 'function') {
             await window.gwDeleteDraftRelease(relTag, delDraftBtn, () => {
               state.ghDetailCache.delete(cacheKey);
-              bd.classList.remove('open');
+              closeGhDetailModal(true);
             });
           }
         };
       }
+      if (typeof window.gwBindCommitChips === 'function') window.gwBindCommitChips(body, { returnLabel: `Release ${relTag}`, reopen: () => bd.classList.add('open') });
       if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(body);
     } else if (kind === 'pr') {
       badge.textContent = d.isDraft ? 'Draft' : (d.state || 'OPEN');
@@ -993,10 +1207,13 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl) {
         : '';
       body.innerHTML = [
         `<div style="font-size:12px;color:var(--muted);" class="mono">${esc(d.headRefName || '')} → ${esc(d.baseRefName || '')} · +${esc(d.additions || 0)} / -${esc(d.deletions || 0)} (${esc(d.changedFiles || 0)} files)</div>`,
+        (typeof window.gwRenderCommitChip === 'function' ? window.gwRenderCommitChip(d.target_commit || (d.headRefOid ? { ref: d.headRefName || '', sha: d.headRefOid, short: String(d.headRefOid).slice(0, 7), is_branch: Boolean(d.headRefName), local_exists: true } : null), { label: 'Head Commit' }) : ''),
         checksHtml ? `<div style="font-size:12px;font-weight:600;">CI Checks</div>${checksHtml}` : '',
         buildMdDetailHtml('PR 說明', d.body || '', 'pr'),
       ].join('');
       wireMdDetailControls(body, { pr: d.body || '' });
+      if (typeof window.gwBindCommitChips === 'function') window.gwBindCommitChips(body, { returnLabel: `PR #${d.number || ref}`, reopen: () => bd.classList.add('open') });
+      if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(body);
     } else if (kind === 'secret') {
       const used = Array.isArray(d.used_in) ? d.used_in : [];
       body.innerHTML = [

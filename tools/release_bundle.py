@@ -1189,9 +1189,9 @@ def preview_git_archive(
     output_name: str = "",
 ) -> dict:
     """Run real `git archive` (respecting .gitattributes export-ignore) to preview or export release archive contents."""
-    import io
     import subprocess
     import tarfile
+    import tempfile
 
     root, err = _tr.resolve_git_repo(target_dir)
     if root is None:
@@ -1210,45 +1210,68 @@ def preview_git_archive(
     elif fmt_s == "tar.gz" and not out_name.lower().endswith(".tar.gz"):
         out_name += ".tar.gz"
 
+    output_rel_path = ""
+    tmp_dir_ctx = None
+    if write_output:
+        safe_out = _resolve_safe_out_dir(root, out_dir or "dist")
+        safe_out.mkdir(parents=True, exist_ok=True)
+        work_path = (safe_out / out_name).resolve()
+        work_path.relative_to(root)
+        output_rel_path = work_path.relative_to(root).as_posix()
+    else:
+        tmp_dir_ctx = tempfile.TemporaryDirectory(prefix="azu_archive_")
+        work_path = Path(tmp_dir_ctx.name) / out_name
+
     env = dict(os.environ)
     env["GIT_TERMINAL_PROMPT"] = "0"
-    cmd = ["git", "-c", "core.quotepath=false", "archive", f"--format={fmt_s}", ref_s]
-    try:
-        proc = subprocess.run(cmd, cwd=str(root), capture_output=True, timeout=60, env=env)
-    except (OSError, subprocess.SubprocessError) as exc:
-        return {"ok": False, "error": f"git archive failed: {exc}"}
-    if proc.returncode != 0:
-        err_msg = (proc.stderr or b"").decode("utf-8", errors="replace").strip() or "git archive failed."
-        return {"ok": False, "error": err_msg}
-
-    raw_bytes = proc.stdout or b""
+    cmd = ["git", "-c", "core.quotepath=false", "archive", f"--format={fmt_s}", f"--output={work_path}", ref_s]
     files: list[dict] = []
     uncompressed = 0
+    archive_bytes = 0
     try:
-        if fmt_s == "zip":
-            with zipfile.ZipFile(io.BytesIO(raw_bytes), "r") as zf:
-                for info in zf.infolist():
-                    if info.is_dir():
-                        continue
-                    files.append({
-                        "path": info.filename.replace("\\", "/"),
-                        "bytes": int(info.file_size),
-                        "compressed_bytes": int(info.compress_size),
-                    })
-                    uncompressed += int(info.file_size)
-        else:
-            with tarfile.open(fileobj=io.BytesIO(raw_bytes), mode="r:gz") as tf:
-                for mem in tf.getmembers():
-                    if not mem.isfile():
-                        continue
-                    files.append({
-                        "path": mem.name.replace("\\", "/"),
-                        "bytes": int(mem.size),
-                        "compressed_bytes": 0,
-                    })
-                    uncompressed += int(mem.size)
-    except (zipfile.BadZipFile, tarfile.TarError, OSError) as exc:
-        return {"ok": False, "error": f"Failed to inspect archive: {exc}"}
+        try:
+            proc = subprocess.run(cmd, cwd=str(root), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=60, env=env)
+        except (OSError, subprocess.SubprocessError) as exc:
+            if write_output:
+                work_path.unlink(missing_ok=True)
+            return {"ok": False, "error": f"git archive failed: {exc}"}
+        if proc.returncode != 0:
+            if write_output:
+                work_path.unlink(missing_ok=True)
+            err_msg = (proc.stderr or b"").decode("utf-8", errors="replace").strip() or "git archive failed."
+            return {"ok": False, "error": err_msg}
+
+        archive_bytes = work_path.stat().st_size if work_path.is_file() else 0
+        try:
+            if fmt_s == "zip":
+                with zipfile.ZipFile(work_path, "r") as zf:
+                    for info in zf.infolist():
+                        if info.is_dir():
+                            continue
+                        files.append({
+                            "path": info.filename.replace("\\", "/"),
+                            "bytes": int(info.file_size),
+                            "compressed_bytes": int(info.compress_size),
+                        })
+                        uncompressed += int(info.file_size)
+            else:
+                with tarfile.open(work_path, mode="r:gz") as tf:
+                    for mem in tf:
+                        if not mem.isfile():
+                            continue
+                        files.append({
+                            "path": mem.name.replace("\\", "/"),
+                            "bytes": int(mem.size),
+                            "compressed_bytes": 0,
+                        })
+                        uncompressed += int(mem.size)
+        except (zipfile.BadZipFile, tarfile.TarError, OSError) as exc:
+            if write_output:
+                work_path.unlink(missing_ok=True)
+            return {"ok": False, "error": f"Failed to inspect archive: {exc}"}
+    finally:
+        if tmp_dir_ctx is not None:
+            tmp_dir_ctx.cleanup()
 
     files.sort(key=lambda x: x["path"])
     included_set = {f["path"] for f in files}
@@ -1263,15 +1286,6 @@ def preview_git_archive(
                 excluded_tracked.append(rel)
         excluded_tracked.sort()
 
-    output_rel_path = ""
-    if write_output:
-        safe_out = _resolve_safe_out_dir(root, out_dir or "dist")
-        safe_out.mkdir(parents=True, exist_ok=True)
-        out_path = (safe_out / out_name).resolve()
-        out_path.relative_to(root)
-        out_path.write_bytes(raw_bytes)
-        output_rel_path = out_path.relative_to(root).as_posix()
-
     cli_cmd = f"git archive --format={fmt_s} --output={out_name} {ref_s}"
     return {
         "ok": True,
@@ -1279,7 +1293,7 @@ def preview_git_archive(
         "format": fmt_s,
         "command": cli_cmd,
         "total_files": len(files),
-        "archive_bytes": len(raw_bytes),
+        "archive_bytes": archive_bytes,
         "uncompressed_bytes": uncompressed,
         "excluded_count": len(excluded_tracked),
         "files_sample": files[:2000],

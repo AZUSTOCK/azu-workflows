@@ -534,3 +534,159 @@ class TestThreeWaySync(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCommitTrackingHelpers(unittest.TestCase):
+    def test_build_commit_target_local_and_missing(self):
+        from unittest import mock
+        import git_workbench as gw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with mock.patch.object(gw, "_resolve_local_commit", return_value={
+                "sha": "1507b1105280f0d863b9fb23fce408992a080241",
+                "short": "1507b11",
+                "subject": "log",
+                "date": "2026-12-21",
+                "local_exists": True,
+            }):
+                tc = gw._build_commit_target(
+                    root,
+                    "1507b11",
+                    ref="1507b11",
+                    is_branch=False,
+                    repo_base="https://github.com/AZUSTOCK/demo",
+                )
+            self.assertTrue(tc["local_exists"])
+            self.assertEqual(tc["short"], "1507b11")
+            self.assertEqual(tc["url"], "https://github.com/AZUSTOCK/demo/commit/1507b1105280f0d863b9fb23fce408992a080241")
+
+            with mock.patch.object(gw, "_resolve_local_commit", return_value=None):
+                missing = gw._build_commit_target(
+                    root,
+                    "deadbeef1234",
+                    ref="deadbeef1234",
+                    is_branch=False,
+                    repo_base="https://github.com/AZUSTOCK/demo",
+                )
+            self.assertFalse(missing["local_exists"])
+            self.assertEqual(missing["short"], "deadbee")
+            self.assertEqual(missing["url"], "https://github.com/AZUSTOCK/demo/commit/deadbeef1234")
+
+    def test_resolve_release_target_commit_draft_uses_api(self):
+        from unittest import mock
+        import git_workbench as gw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with mock.patch.object(gw, "_fetch_gh_release_target_commitish", return_value="1507b1105280f0d863b9fb23fce408992a080241") as m_api, \
+                 mock.patch.object(gw, "_resolve_local_commit", return_value={
+                     "sha": "1507b1105280f0d863b9fb23fce408992a080241",
+                     "short": "1507b11",
+                     "subject": "log",
+                     "date": "2026-12-21",
+                     "local_exists": True,
+                 }):
+                tc = gw._resolve_release_target_commit(root, "U1.8.1", is_draft=True, repo_base="https://github.com/AZUSTOCK/demo")
+            m_api.assert_called_once()
+            self.assertIsNotNone(tc)
+            self.assertTrue(tc["local_exists"])
+            self.assertFalse(tc["is_branch"])
+            self.assertEqual(tc["short"], "1507b11")
+
+    def test_enrich_gh_overview_releases_resolves_published_and_draft_sha(self):
+        from unittest import mock
+        import git_workbench as gw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            releases = [
+                {"tagName": "U1.8.0", "name": "U1.8.0", "isDraft": False},
+                {"tagName": "U1.8.1", "name": "U1.8.1", "isDraft": True},
+            ]
+            api_releases = [
+                {"tag_name": "U1.8.0", "target_commitish": "main", "html_url": "https://github.com/AZUSTOCK/demo/releases/tag/U1.8.0"},
+                {"tag_name": "U1.8.1", "target_commitish": "1507b1105280f0d863b9fb23fce408992a080241", "html_url": "https://github.com/AZUSTOCK/demo/releases/tag/untagged-abc"},
+            ]
+            def fake_resolve(_root, ref):
+                if ref == "refs/tags/U1.8.0":
+                    return {"sha": "aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111", "short": "aaaa111", "subject": "rel", "date": "2026-12-20", "local_exists": True}
+                if ref == "1507b1105280f0d863b9fb23fce408992a080241":
+                    return {"sha": "1507b1105280f0d863b9fb23fce408992a080241", "short": "1507b11", "subject": "log", "date": "2026-12-21", "local_exists": True}
+                return None
+            with mock.patch.object(gw, "_resolve_local_commit", side_effect=fake_resolve):
+                gw._enrich_gh_overview_releases(root, releases, api_releases, "https://github.com/AZUSTOCK/demo")
+            self.assertEqual(releases[0]["target_sha"], "aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111")
+            self.assertEqual(releases[1]["target_sha"], "1507b1105280f0d863b9fb23fce408992a080241")
+            self.assertEqual(releases[1]["target_commitish"], "1507b1105280f0d863b9fb23fce408992a080241")
+            self.assertEqual(releases[1]["url"], "https://github.com/AZUSTOCK/demo/releases/tag/untagged-abc")
+
+    def test_detect_log_release_draft_sync(self):
+        import git_workbench as gw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            wf_dir = root / ".github" / "workflows"
+            wf_dir.mkdir(parents=True)
+            # No caller workflows -> False
+            self.assertFalse(gw._detect_log_release_draft_sync(root))
+            # Reusable definition file itself must not trigger True
+            (wf_dir / "reusable-log-release.yml").write_text("name: Reusable\non:\n  workflow_call:\n", encoding="utf-8")
+            self.assertFalse(gw._detect_log_release_draft_sync(root))
+            # Caller workflow with update_draft: false -> False
+            rel_wf = wf_dir / "release.yml"
+            rel_wf.write_text(
+                "jobs:\n  log-release:\n    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@v1\n    with:\n      update_draft: false\n",
+                encoding="utf-8",
+            )
+            self.assertFalse(gw._detect_log_release_draft_sync(root))
+            # Caller workflow omitting update_draft (default true) -> True
+            rel_wf.write_text(
+                "jobs:\n  log-release:\n    uses: ./.github/workflows/reusable-log-release.yml\n    with:\n      logs_dir: logs\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(gw._detect_log_release_draft_sync(root))
+
+    def test_gh_edit_release_notes_stdin_and_validation(self):
+        from unittest import mock
+        import git_workbench as gw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with mock.patch.object(gw, "_resolve_git_root", return_value=(root, None)):
+                bad = gw.gh_edit_release_notes(root, "--bad-tag", "hello")
+                self.assertFalse(bad["ok"])
+                with mock.patch.object(gw, "_run_gh", return_value=(0, "https://github.com/AZUSTOCK/demo/releases/tag/U1.8.1", "")) as m_gh:
+                    ok = gw.gh_edit_release_notes(root, "U1.8.1", "# Title\n\n- item `code`\n")
+            self.assertTrue(ok["ok"])
+            self.assertEqual(ok["tag"], "U1.8.1")
+            m_gh.assert_called_once_with(
+                root,
+                ["release", "edit", "U1.8.1", "--notes-file", "-"],
+                timeout=30,
+                stdin_text="# Title\n\n- item `code`\n",
+            )
+
+    def test_enrich_gh_overview_releases_uses_single_show_ref_batch(self):
+        from unittest import mock
+        import git_workbench as gw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            show_ref_out = (
+                "1111111111111111111111111111111111111111 refs/heads/main\n"
+                "2222222222222222222222222222222222222222 refs/tags/U1.8.0\n"
+                "3333333333333333333333333333333333333333 refs/tags/U1.8.0^{}\n"
+            )
+            releases = [
+                {"tagName": "U1.8.0", "isDraft": False},
+                {"tagName": "U1.8.1", "isDraft": True},
+                {"tagName": "U1.8.2", "isDraft": True},
+            ]
+            api_releases = [
+                {"tag_name": "U1.8.0", "target_commitish": "main"},
+                {"tag_name": "U1.8.1", "target_commitish": "main"},
+                {"tag_name": "U1.8.2", "target_commitish": "4444444444444444444444444444444444444444"},
+            ]
+            with mock.patch.object(gw, "_run_git", return_value=(0, show_ref_out, "")) as m_git, \
+                 mock.patch.object(gw, "_resolve_local_commit") as m_slow:
+                gw._enrich_gh_overview_releases(root, releases, api_releases, "https://github.com/AZUSTOCK/demo")
+            m_git.assert_called_once_with(root, ["show-ref", "--dereference"])
+            m_slow.assert_not_called()
+            self.assertEqual(releases[0]["target_sha"], "3333333333333333333333333333333333333333")
+            self.assertEqual(releases[1]["target_sha"], "1111111111111111111111111111111111111111")
+            self.assertEqual(releases[2]["target_sha"], "4444444444444444444444444444444444444444")

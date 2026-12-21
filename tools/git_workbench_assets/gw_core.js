@@ -62,17 +62,63 @@ function summarizePrChecks(rollup) {
   };
 }
 const savedView = (() => { try { const v = localStorage.getItem('azu_gw_changes_view'); return (v === 'flat' || v === 'tree' || v === 'explorer') ? v : 'flat'; } catch (_) { return 'flat'; } })();
-const state = { data: null, selectedCommit: '', selectedCommitFiles: 0, selectedChangePath: '', activeTab: 'changes', graphLayout: null, commits: [], commitsHasMore: false, commitsLoading: false, commitBranch: '', commitQuery: '', commitAuthor: '', commitPath: '', commitReqId: 0, commitSearchTimer: null, changesViewMode: savedView, collapsedDirs: new Set(), repoTreeFiles: null, repoTreeRoot: '', pendingPartialRevert: null, ghDetailCache: new Map(), ghDetailReqId: 0, tagRemoteLoaded: false, ruleTreeMode: 'gitignore', ruleTreeEdMode: 'blocks', ruleTreeFilter: 'all', ruleTreeSearch: '', ruleTreeData: null, ruleTreeDirty: true, ruleTreeCollapsed: new Set(), ruleSavedText: '', ruleDraftText: '', ruleHighlightPat: '', ruleSelectedPath: '', rulePreviewTimer: null, ruleUndoStack: [], ruleRedoStack: [], ruleRawSnapTimer: null, ruleRawSnapBase: null, ruleHoverExpandTimer: null, ruleBlockFilter: 'all', ruleCollapsedGroups: new Set(), ruleDragLine: -1, ruleDragType: '', ruleDragGrpStart: -1, ruleDragGrpEnd: -1 };
+const state = { data: null, selectedCommit: '', selectedCommitFiles: 0, selectedChangePath: '', activeTab: 'changes', jumpBackCtx: null, returnToGraphCtx: null, graphLayout: null, commits: [], commitsHasMore: false, commitsLoading: false, commitBranch: '', commitQuery: '', commitAuthor: '', commitPath: '', commitReqId: 0, commitSearchTimer: null, changesViewMode: savedView, collapsedDirs: new Set(), repoTreeFiles: null, repoTreeRoot: '', pendingPartialRevert: null, ghDetailCache: new Map(), ghDetailReqId: 0, tagRemoteLoaded: false, ruleTreeMode: 'gitignore', ruleTreeEdMode: 'blocks', ruleTreeFilter: 'all', ruleTreeSearch: '', ruleTreeData: null, ruleTreeDirty: true, ruleTreeCollapsed: new Set(), ruleSavedText: '', ruleDraftText: '', ruleHighlightPat: '', ruleSelectedPath: '', rulePreviewTimer: null, ruleUndoStack: [], ruleRedoStack: [], ruleRawSnapTimer: null, ruleRawSnapBase: null, ruleHoverExpandTimer: null, ruleBlockFilter: 'all', ruleCollapsedGroups: new Set(), ruleDragLine: -1, ruleDragType: '', ruleDragGrpStart: -1, ruleDragGrpEnd: -1 };
 const GRAPH_COLORS = ['#38bdf8', '#a78bfa', '#34d399', '#fbbf24', '#f472b6', '#fb923c', '#2dd4bf', '#818cf8'];
 const ROW_H = 54;
 const LANE_W = 16;
 
+const _COMMIT_ACTION_BTN_IDS = ['revertCommitBtn', 'branchFromCommitBtn', 'tagFromCommitBtn', 'cherryPickBtn', 'resetCommitBtn', 'exportCommitPatchBtn', 'gwCopyCommitShaBtn'];
+function setCommitActionBtnsEnabled(enabled) {
+  _COMMIT_ACTION_BTN_IDS.forEach(id => { if ($(id)) $(id).disabled = !enabled; });
+}
+function syncSelectedCommitUi(sha) {
+  const s = String(sha || '').trim();
+  setCommitActionBtnsEnabled(Boolean(s));
+  const ghBtn = $('openCommitGhBtn');
+  if (ghBtn) {
+    if (state.githubUrl && s) {
+      ghBtn.href = state.githubUrl + '/commit/' + encodeURIComponent(s);
+      ghBtn.style.display = '';
+    } else {
+      ghBtn.style.display = 'none';
+    }
+  }
+}
+function syncJumpBackBtn() {
+  const btn = $('gwJumpBackBtn');
+  if (!btn) return;
+  const ctx = state.jumpBackCtx;
+  if (ctx && state.activeTab === 'commits') {
+    btn.textContent = `← 返回 ${ctx.label || '跳轉前'}`;
+    btn.style.display = '';
+  } else {
+    btn.style.display = 'none';
+  }
+}
+
+function syncReturnToGraphBtns() {
+  const ctx = state.returnToGraphCtx;
+  const brBtn = $('gwBranchReturnGraphBtn');
+  if (brBtn) brBtn.style.display = (ctx && ctx.targetTab === 'branches' && state.activeTab === 'branches') ? '' : 'none';
+  const tagBtn = $('gwTagReturnGraphBtn');
+  if (tagBtn) tagBtn.style.display = (ctx && ctx.targetTab === 'tags' && state.activeTab === 'tags') ? '' : 'none';
+}
+
 function switchTab(tab) {
+  if (tab !== 'commits' && state.jumpBackCtx) {
+    state.jumpBackCtx = null;
+  }
+  if (state.returnToGraphCtx && state.returnToGraphCtx.targetTab !== tab) {
+    state.returnToGraphCtx = null;
+  }
   state.activeTab = tab;
+  syncJumpBackBtn();
+  syncReturnToGraphBtns();
   document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('primary', b.dataset.tab === tab));
   document.querySelectorAll('.gw-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + tab));
-  if (tab === 'commits' && state.graphLayout) {
-    requestAnimationFrame(() => drawCommitGraph(state.graphLayout));
+  if (tab === 'commits') {
+    if (state.graphLayout) requestAnimationFrame(() => drawCommitGraph(state.graphLayout));
+    if (!state.ghLoaded && typeof loadGithubOverview === 'function') loadGithubOverview({ silent: true });
   }
   if (tab === 'github') {
     if (!state.ghLoaded) loadGithubOverview();
@@ -327,19 +373,157 @@ async function fetchCommitsPage(append) {
   }
 }
 
+function buildCommitGhAnnotations() {
+  const map = new Map();
+  const gh = state.ghData;
+  if (!gh) return map;
+  const ensure = (sha) => {
+    const key = String(sha || '').trim().toLowerCase();
+    if (!key) return null;
+    let slot = map.get(key);
+    if (!slot) {
+      slot = { releases: [], prs: [], run: null };
+      map.set(key, slot);
+    }
+    return slot;
+  };
+  (Array.isArray(gh.releases) ? gh.releases : []).forEach(rel => {
+    const slot = ensure(rel && rel.target_sha);
+    if (slot) slot.releases.push(rel);
+  });
+  (Array.isArray(gh.prs) ? gh.prs : []).forEach(pr => {
+    const slot = ensure(pr && pr.headRefOid);
+    if (slot) slot.prs.push(pr);
+  });
+  (Array.isArray(gh.runs) ? gh.runs : []).forEach(run => {
+    const slot = ensure(run && run.headSha);
+    if (slot && !slot.run) slot.run = run;
+  });
+  return map;
+}
+
+function buildCommitRowBadges(c, ann) {
+  const parts = [];
+  const publishedRelTags = new Set();
+  if (ann && ann.releases && ann.releases.length) {
+    ann.releases.slice(0, 2).forEach(rel => {
+      const tag = String(rel.tagName || '').trim();
+      if (!tag) return;
+      const isDraft = Boolean(rel.isDraft);
+      if (!isDraft) publishedRelTags.add(tag);
+      const cls = isDraft ? 'release-draft' : 'release';
+      const lbl = isDraft ? `Draft ${tag}` : `Rel ${tag}`;
+      const tip = isDraft ? `點擊預覽草稿 Release ${tag}` : `點擊預覽 Release ${tag}`;
+      parts.push(`<button type="button" class="gw-ref gw-ref-btn ${cls}" data-ref-kind="release" data-ref-val="${esc(tag)}" data-ref-title="Release ${esc(tag)}" data-ref-url="${esc(rel.url || '')}" data-ref-sha="${esc(c.hash)}" title="${esc(tip)}">${esc(lbl)}</button>`);
+    });
+  }
+  if (ann && ann.prs && ann.prs.length) {
+    ann.prs.slice(0, 2).forEach(pr => {
+      const num = String(pr.number || '').trim();
+      if (!num) return;
+      const cls = pr.isDraft ? 'pr-draft' : 'pr';
+      const title = `#${num} ${pr.title || ''}`.trim();
+      parts.push(`<button type="button" class="gw-ref gw-ref-btn ${cls}" data-ref-kind="pr" data-ref-val="${esc(num)}" data-ref-title="${esc(title)}" data-ref-url="${esc(pr.url || '')}" data-ref-sha="${esc(c.hash)}" title="${esc(`點擊預覽 PR ${title}`)}">PR #${esc(num)}</button>`);
+    });
+  }
+  let localCount = 0;
+  (c.ref_badges || []).forEach(b => {
+    if (localCount >= 3) return;
+    const kind = String(b.kind || 'branch');
+    const lbl = String(b.label || '').trim();
+    if (!lbl) return;
+    if (kind === 'tag') {
+      const tagName = lbl.replace(/^tag:\s*/i, '').trim();
+      if (publishedRelTags.has(tagName)) return;
+      localCount += 1;
+      parts.push(`<button type="button" class="gw-ref gw-ref-btn tag" data-ref-kind="tag" data-ref-val="${esc(tagName)}" data-ref-sha="${esc(c.hash)}" title="${esc(`前往 Tag 管理檢視 ${tagName}`)}">${esc(lbl)}</button>`);
+    } else if (kind === 'head' || kind === 'branch') {
+      const brName = lbl.replace(/^HEAD\s*->\s*/i, '').trim();
+      localCount += 1;
+      parts.push(`<button type="button" class="gw-ref gw-ref-btn ${esc(kind)}" data-ref-kind="branch" data-ref-val="${esc(brName)}" data-ref-sha="${esc(c.hash)}" title="${esc(`前往分支管理檢視 ${brName}`)}">${esc(lbl)}</button>`);
+    } else {
+      localCount += 1;
+      parts.push(`<span class="gw-ref ${esc(kind)}">${esc(lbl)}</span>`);
+    }
+  });
+  if (ann && ann.run && ann.run.databaseId) {
+    const run = ann.run;
+    const conc = String(run.conclusion || '').toLowerCase();
+    const st = String(run.status || '').toLowerCase();
+    let ciCls = 'ci-run', ciTxt = '● CI';
+    if (conc === 'success') { ciCls = 'ci-ok'; ciTxt = '✓ CI'; }
+    else if (conc === 'failure' || conc === 'timed_out' || conc === 'cancelled') { ciCls = 'ci-fail'; ciTxt = '✕ CI'; }
+    else if (st === 'completed' && conc) { ciCls = 'ci-ok'; ciTxt = '✓ CI'; }
+    const runTitle = String(run.displayTitle || run.workflowName || `Run #${run.databaseId}`);
+    parts.push(`<button type="button" class="gw-ref gw-ref-btn ${ciCls}" data-ref-kind="run" data-ref-val="${esc(run.databaseId)}" data-ref-title="${esc(runTitle)}" data-ref-url="${esc(run.url || '')}" data-ref-sha="${esc(c.hash)}" title="${esc(`點擊預覽 Actions Run：${runTitle}`)}">${ciTxt}</button>`);
+  }
+  return parts.join('');
+}
+
+function bindCommitTreeRefBadges() {
+  const list = $('commitList');
+  if (!list || list.dataset.gwRefBound === '1') return;
+  list.dataset.gwRefBound = '1';
+  list.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('[data-ref-kind]') : null;
+    if (!btn || !list.contains(btn)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const kind = btn.dataset.refKind || '';
+    const val = btn.dataset.refVal || '';
+    const sha = btn.dataset.refSha || '';
+    if (!kind || !val) return;
+    if (kind === 'release' || kind === 'pr' || kind === 'run') {
+      if (typeof openGhItemDetail === 'function') {
+        openGhItemDetail(kind, val, btn.dataset.refTitle || val, '', btn.dataset.refUrl || '');
+      }
+      return;
+    }
+    if (kind === 'tag') {
+      state.returnToGraphCtx = { sha, targetTab: 'tags' };
+      switchTab('tags');
+      const matchedTag = (state.tags || []).find(t => t.name === val);
+      const syncState = (matchedTag && matchedTag.sync) || 'local';
+      loadTagDetail(val, syncState);
+      requestAnimationFrame(() => {
+        const tagRow = $('tagList')?.querySelector(`[data-tag-row="${CSS.escape(val)}"]`);
+        if (tagRow) tagRow.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      });
+      return;
+    }
+    if (kind === 'branch') {
+      state.returnToGraphCtx = { sha, targetTab: 'branches' };
+      switchTab('branches');
+      requestAnimationFrame(() => {
+        const card = $('branchList')?.querySelector(`[data-branch-card="${CSS.escape(val)}"]`);
+        if (card) {
+          card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          card.classList.remove('gw-jump-flash');
+          void card.offsetWidth;
+          card.classList.add('gw-jump-flash');
+          setTimeout(() => card.classList.remove('gw-jump-flash'), 1800);
+        }
+      });
+    }
+  });
+}
+
+window.gwRefreshCommitBadges = () => {
+  if (!state.commits || !state.commits.length) return;
+  const scroller = $('commitGraphScroll');
+  const prevTop = scroller ? scroller.scrollTop : 0;
+  renderCommitTree(state.commits);
+  if (scroller) scroller.scrollTop = prevTop;
+};
+
 function renderCommitTree(commits) {
   state.commits = Array.isArray(commits) ? commits : [];
   if (typeof window.gwSyncRecentCommitMsgs === 'function') window.gwSyncRecentCommitMsgs(state.commits);
   syncCommitLoadMoreUi();
-  const syncCommitActionBtns = (enabled) => {
-    ['revertCommitBtn', 'branchFromCommitBtn', 'tagFromCommitBtn', 'cherryPickBtn', 'resetCommitBtn', 'exportCommitPatchBtn', 'gwCopyCommitShaBtn'].forEach(id => {
-      if ($(id)) $(id).disabled = !enabled;
-    });
-  };
   if (state.selectedCommit && !state.commits.some(c => c.hash === state.selectedCommit)) {
     state.selectedCommit = '';
     state.selectedCommitFiles = 0;
-    syncCommitActionBtns(false);
+    syncSelectedCommitUi('');
   }
   if (!state.commits.length) {
     state.graphLayout = null;
@@ -352,8 +536,9 @@ function renderCommitTree(commits) {
   const layout = computeCommitGraph(commits);
   state.graphLayout = layout;
   const padL = layout.graphWidth + 4;
+  const ghAnnMap = buildCommitGhAnnotations();
   $('commitList').innerHTML = layout.nodes.map(({ commit: c }) => {
-    const badges = (c.ref_badges || []).slice(0, 4).map(b => `<span class="gw-ref ${esc(b.kind || 'branch')}">${esc(b.label)}</span>`).join('');
+    const badges = buildCommitRowBadges(c, ghAnnMap.get(String(c.hash || '').toLowerCase()) || null);
     return `<div class="gw-commit-row${c.hash === state.selectedCommit ? ' active' : ''}" style="padding-left:${padL}px;" data-commit="${esc(c.hash)}">
       <div class="gw-commit-top">
         ${badges}
@@ -364,34 +549,28 @@ function renderCommitTree(commits) {
   }).join('');
 
   drawCommitGraph(layout);
+  bindCommitTreeRefBadges();
 
   $('commitList').querySelectorAll('[data-commit]').forEach(row => {
-    row.onclick = async () => {
+    row.onclick = async (e) => {
+      if (e && e.target && e.target.closest && e.target.closest('[data-ref-kind]')) return;
       if (state.selectedCommit === row.dataset.commit) {
         state.selectedCommit = '';
         state.selectedCommitFiles = 0;
-        ['revertCommitBtn', 'branchFromCommitBtn', 'tagFromCommitBtn', 'cherryPickBtn', 'resetCommitBtn', 'exportCommitPatchBtn', 'gwCopyCommitShaBtn'].forEach(id => { if ($(id)) $(id).disabled = true; });
+        syncSelectedCommitUi('');
         $('commitList').querySelectorAll('[data-commit]').forEach(r => r.classList.remove('active'));
         $('commitDiff').innerHTML = '<div class="gw-diff-placeholder">點選左側 Commit 檢視變更內容。</div>';
         if (state.graphLayout) drawCommitGraph(state.graphLayout);
         return;
       }
       state.selectedCommit = row.dataset.commit;
-      ['revertCommitBtn', 'branchFromCommitBtn', 'tagFromCommitBtn', 'cherryPickBtn', 'resetCommitBtn', 'exportCommitPatchBtn', 'gwCopyCommitShaBtn'].forEach(id => { if ($(id)) $(id).disabled = false; });
+      syncSelectedCommitUi(state.selectedCommit);
       $('commitList').querySelectorAll('[data-commit]').forEach(r => r.classList.toggle('active', r.dataset.commit === state.selectedCommit));
       if (state.graphLayout) drawCommitGraph(state.graphLayout);
       $('commitDiff').innerHTML = '<div class="gw-diff-placeholder">載入 Commit Diff 中…</div>';
       state.selectedCommitFiles = 0;
       try {
-        const _ghCmBtn = $('openCommitGhBtn');
-        if (_ghCmBtn) {
-          if (state.githubUrl && state.selectedCommit) {
-            _ghCmBtn.href = state.githubUrl + '/commit/' + encodeURIComponent(state.selectedCommit);
-            _ghCmBtn.style.display = '';
-          } else {
-            _ghCmBtn.style.display = 'none';
-          }
-        }
+
         const r = await api('/api/git-wb/commit-diff', { target_dir: $('targetDir').value.trim(), hash: state.selectedCommit, ignore_ws: localStorage.getItem('azu_gw_diff_ignore_ws') === '1' });
         state.selectedCommitFiles = Array.isArray(r.file_diffs) ? r.file_diffs.length : 0;
         renderDiffViewer($('commitDiff'), r, '此筆 Commit 沒有檔案文字差異。');
@@ -850,14 +1029,7 @@ function renderAll(d, opts) {
     $('changesList').querySelectorAll('[data-file-history]').forEach(b => {
       b.onclick = (e) => {
         e.stopPropagation();
-        const fp = b.dataset.fileHistory || '';
-        if (!fp) return;
-        state.commitPath = fp;
-        if ($('commitPathChip')) $('commitPathChip').textContent = `檔案：${fp}`;
-        if ($('commitPathBar')) $('commitPathBar').style.display = 'flex';
-        if ($('commitFilterClearBtn')) $('commitFilterClearBtn').style.display = '';
-        switchTab('commits');
-        fetchCommitsPage(false);
+        if (b.dataset.fileHistory) window.gwOpenFileHistory(b.dataset.fileHistory);
       };
     });
   };
@@ -1105,7 +1277,7 @@ function renderAll(d, opts) {
         const upPill = br.upstream ? `<span class="gw-ref remote">${esc(br.upstream)}${br.track ? ' · ' + esc(br.track) : ''}</span>` : '';
         const metaParts = [br.short_hash, br.subject, br.author, br.date].filter(Boolean);
         const metaLine = metaParts.length ? metaParts.join(' · ') : '尚無 Commit 資訊';
-        return `<div class="gw-branch-card${isCur ? ' current' : ' clickable'}" ${isCur ? '' : `data-sw-branch="${esc(br.name)}" title="點擊切換分支"`}>
+        return `<div class="gw-branch-card${isCur ? ' current' : ' clickable'}" data-branch-card="${esc(br.name)}" ${isCur ? '' : `data-sw-branch="${esc(br.name)}" title="點擊切換分支"`}>
           <div style="min-width:0;flex:1;">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <strong class="mono" style="font-size:13px;">${esc(br.name)}</strong>
@@ -1116,6 +1288,7 @@ function renderAll(d, opts) {
             <div class="gw-branch-meta" title="${esc(metaLine)}">${esc(metaLine)}</div>
           </div>
           <div class="azu-row" style="gap:5px;flex-shrink:0;flex-wrap:wrap;">
+            ${br.short_hash ? `<button type="button" class="azu-btn xs" data-jump-commit="${esc(br.short_hash)}" title="在分支樹定位此分支 HEAD">在分支樹定位</button>` : ''}
             <button type="button" class="azu-btn xs" data-rename-branch="${esc(br.name)}" title="重新命名分支">改名</button>${isCur ? "" : `<button type="button" class="azu-btn xs" data-rebase-branch="${esc(br.name)}" title="將目前分支 Rebase 至此分支之上">Rebase</button>`}
             ${isCur ? '' : `<button type="button" class="azu-btn small" data-merge-branch="${esc(br.name)}" title="${esc(['將', br.name, '合併進目前分支', d.branch || 'HEAD'].join(' '))}">← 合入目前</button><button type="button" class="azu-btn small" data-merge-into="${esc(br.name)}" title="${esc(['將目前分支', d.branch || 'HEAD', '合併進', br.name].join(' '))}">合進此分支 →</button><button type="button" class="azu-btn xs danger" data-delete-branch="${esc(br.name)}" title="刪除此本地分支">刪除</button><span style="font-size:11px;color:var(--muted);">點擊切換</span>`}
           </div>
@@ -1158,6 +1331,7 @@ function renderAll(d, opts) {
     }
   };
 
+  if (typeof window.gwBindCommitChips === 'function') window.gwBindCommitChips($('branchList'), { returnLabel: '分支管理' });
   $('branchList').querySelectorAll('[data-sw-branch]').forEach(card => {
     card.onclick = (e) => {
       if (e.target.closest('button')) return;
@@ -1327,14 +1501,16 @@ function renderTagsList(tags) {
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
           <b class="mono" style="font-size:12.5px;">${esc(t.name)}</b>
           <span class="azu-pill ${cls}" style="font-size:10px;">${lbl}</span>
+          ${t.short_sha ? `<code class="mono" style="font-size:11px;color:var(--accent);">${esc(t.short_sha)}</code>` : ''}
           <span style="color:var(--muted);font-size:11.5px;">${esc(t.date || '')}</span>
         </div>
         <div style="font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${esc(t.subject || '')}</div>
       </div>
-      ${actBtn ? `<div class="azu-row" style="gap:6px;">${actBtn}</div>` : ''}
+      ${(actBtn || t.sha || t.short_sha) ? `<div class="azu-row" style="gap:6px;">${(t.sync !== 'remote_only' && (t.sha || t.short_sha)) ? `<button type="button" class="azu-btn xs" data-jump-commit="${esc(t.sha || t.short_sha)}" title="在分支樹定位此 Tag">在分支樹定位</button>` : ''}${actBtn}</div>` : ''}
     </div>`;
   }).join('') : '<div style="padding:12px;color:var(--muted);font-size:13px;">尚無 Tag。</div>';
 
+  if (typeof window.gwBindCommitChips === 'function') window.gwBindCommitChips($('tagList'), { returnLabel: 'Tag 管理' });
   $('tagList').querySelectorAll('[data-tag-row]').forEach(row => {
     row.onclick = () => loadTagDetail(row.dataset.tagRow, row.dataset.tagSync);
   });
@@ -1469,15 +1645,28 @@ async function loadTagDetail(name, syncState) {
         } catch (err) { toast(err.message || '刪除遠端 Tag 失敗', true); }
       });
     };
+    const tagCommitChip = (typeof window.gwRenderCommitChip === 'function' && d.sha)
+      ? window.gwRenderCommitChip({
+          sha: d.sha,
+          short: d.short_sha || String(d.sha).slice(0, 7),
+          subject: d.subject || '',
+          date: d.date || '',
+          local_exists: true,
+          url: state.githubUrl ? state.githubUrl + '/commit/' + encodeURIComponent(d.sha) : '',
+        }, { label: '指向 Commit' })
+      : '';
     pane.innerHTML = [
       `<div style="display:flex;flex-direction:column;gap:8px;">`,
-      `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><strong class="mono" style="font-size:14px;">${esc(d.name)}</strong><code class="mono" style="font-size:11.5px;color:var(--accent);">${esc(d.short_sha || '')}</code><span style="font-size:12px;color:var(--muted);">${esc(d.author || '')} · ${esc(d.date || '')}</span></div>`,
+      `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><strong class="mono" style="font-size:14px;">${esc(d.name)}</strong><span style="font-size:12px;color:var(--muted);">${esc(d.author || '')} · ${esc(d.date || '')}</span></div>`,
+      tagCommitChip,
       `<div style="font-size:13px;font-weight:600;">${esc(d.subject || '')}</div>`,
       d.body ? `<pre class="gw-detail-pre" data-resize-h-key="gw-tag-body">${esc(d.body)}</pre>` : '',
       d.tag_header ? `<div style="font-size:11.5px;color:var(--muted);">Tag 標頭</div><pre class="gw-detail-pre" data-resize-h-key="gw-tag-header">${esc(d.tag_header)}</pre>` : '',
       d.stat ? `<div style="font-size:11.5px;color:var(--muted);">異動檔案摘要</div><pre class="gw-detail-pre" data-resize-h-key="gw-tag-stat">${esc(d.stat)}</pre>` : '',
       `</div>`,
     ].join('');
+    if (typeof window.gwBindCommitChips === 'function') window.gwBindCommitChips(pane, { returnLabel: `Tag ${d.name || name}` });
+    if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(pane);
     if (typeof window.azuInitResizableBoxes === 'function') window.azuInitResizableBoxes();
   } catch (err) {
     pane.innerHTML = `<div style="padding:12px;color:var(--err);font-size:12px;">${esc(err.message || '讀取 Tag 細項失敗')}</div>`;
@@ -1520,8 +1709,12 @@ async function inspectRepo() {
   try {
     const res = await api('/api/git-wb/inspect', { target_dir: $('targetDir').value.trim() });
     renderAll(res);
-    if (state.activeTab === 'github' && res && res.is_git_repo !== false) {
-      loadGithubOverview();
+    if (res && res.is_git_repo !== false) {
+      if (state.activeTab === 'github') {
+        loadGithubOverview();
+      } else if (state.activeTab === 'commits' && typeof loadGithubOverview === 'function') {
+        loadGithubOverview({ silent: true });
+      }
     }
     if (typeof window.gwSyncAdvancedRepo === 'function') {
       window.gwSyncAdvancedRepo(res, repoChanged);
@@ -1949,13 +2142,199 @@ document.querySelectorAll('#gwCcChips [data-cc]').forEach((btn) => {
 });
 
 // Quick File History jump
+
+// Shared Commit Tracking Chip & Jump-to-Commit Graph Navigation
+window.gwRenderCommitChip = (info, opts) => {
+  if (!info || (!info.sha && !info.ref)) return '';
+  const o = opts || {};
+  const label = String(o.label || '追蹤 Commit');
+  const sha = String(info.sha || '').trim();
+  const shortSha = String(info.short || (sha ? sha.slice(0, 7) : '')).trim();
+  const ref = String(info.ref || '').trim();
+  const subj = String(info.subject || '').trim();
+  const dt = String(info.date || '').trim();
+  const ghUrl = String(info.url || '').trim();
+  const localOk = Boolean(info.local_exists && sha);
+  const refBadge = (info.is_branch && ref && ref !== sha)
+    ? `<span class="gw-ref branch" style="font-size:10.5px;">${esc(ref)}</span>`
+    : '';
+  const shaBadge = shortSha
+    ? `<code class="azu-pill mono" style="font-size:11px;padding:1px 7px;">${esc(shortSha)}</code>`
+    : (ref ? `<code class="azu-pill mono" style="font-size:11px;padding:1px 7px;">${esc(ref)}</code>` : '');
+  const metaParts = [];
+  if (subj) metaParts.push(esc(subj));
+  if (dt) metaParts.push(esc(dt));
+  const metaHtml = metaParts.length
+    ? `<span class="gw-commit-chip-meta" title="${esc(subj)}">${metaParts.join(' · ')}</span>`
+    : '';
+  const jumpBtn = localOk
+    ? `<button type="button" class="azu-btn small" data-jump-commit="${esc(sha)}" title="在分支樹定位此 Commit">在分支樹定位</button>`
+    : `<span class="azu-pill warn" style="font-size:10.5px;">本地尚無此 Commit（請先 Fetch）</span>`;
+  const ghLink = ghUrl
+    ? `<a class="azu-btn small" href="${esc(ghUrl)}" target="_blank" rel="noopener noreferrer" title="在 GitHub 開啟此 Commit"><span data-svg="externalLink"></span></a>`
+    : '';
+  return `<div class="gw-commit-chip">
+    <div class="gw-commit-chip-left">
+      <span class="gw-commit-chip-label">${esc(label)}</span>
+      ${refBadge}${shaBadge}${metaHtml}
+    </div>
+    <div class="gw-commit-chip-actions">${jumpBtn}${ghLink}</div>
+  </div>`;
+};
+
+const _gwJumpOptsMap = new WeakMap();
+const _TAB_LABELS = {
+  changes: '工作區變更',
+  stash: 'Stash 暫存',
+  branches: '分支管理',
+  commits: '分支樹',
+  tags: 'Tag 管理',
+  github: 'GitHub 操作',
+  rules: '規則預覽',
+  advanced: '進階工具',
+};
+
+window.gwBindCommitChips = (container, opts) => {
+  if (!container) return;
+  _gwJumpOptsMap.set(container, opts || {});
+  if (container.dataset.gwJumpBound === '1') return;
+  container.dataset.gwJumpBound = '1';
+  container.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('[data-jump-commit]') : null;
+    if (!btn || !container.contains(btn)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const targetSha = btn.dataset.jumpCommit || '';
+    if (!targetSha) return;
+    const o = _gwJumpOptsMap.get(container) || {};
+    if (typeof o.onBeforeJump === 'function') o.onBeforeJump(targetSha);
+    window.gwJumpToCommit(targetSha, o);
+  });
+};
+
+window.gwJumpToCommit = async (sha, opts) => {
+  const want = String(sha || '').trim().toLowerCase();
+  if (!want) return;
+  const o = opts || {};
+  const prevTab = state.activeTab;
+  const shouldSaveBack = o.recordBack !== false && (prevTab !== 'commits' || typeof o.reopen === 'function');
+  if (o.closeModal !== false) {
+    document.querySelectorAll('.azu-modal-backdrop.open, .gw-modal-backdrop.open').forEach(el => {
+      el.classList.remove('open');
+    });
+  }
+  switchTab('commits');
+  if (shouldSaveBack) {
+    state.jumpBackCtx = {
+      fromTab: prevTab,
+      label: o.returnLabel || _TAB_LABELS[prevTab] || '跳轉前',
+      reopen: typeof o.reopen === 'function' ? o.reopen : null,
+    };
+    syncJumpBackBtn();
+  }
+  const findLocalMatch = () => (state.commits || []).find(c => {
+    const h = String(c.hash || '').toLowerCase();
+    return h === want || h.startsWith(want) || want.startsWith(h);
+  });
+  let match = findLocalMatch();
+  if (!match && (state.commitBranch || state.commitQuery || state.commitAuthor || state.commitPath)) {
+    state.commitBranch = '';
+    state.commitQuery = '';
+    state.commitAuthor = '';
+    state.commitPath = '';
+    if ($('commitBranchSel')) $('commitBranchSel').value = '';
+    if ($('commitSearchInput')) $('commitSearchInput').value = '';
+    if ($('commitAuthorInput')) $('commitAuthorInput').value = '';
+    if ($('commitPathBar')) $('commitPathBar').style.display = 'none';
+    if ($('commitFilterClearBtn')) $('commitFilterClearBtn').style.display = 'none';
+    await fetchCommitsPage(false);
+    match = findLocalMatch();
+  }
+  if (!match && !(state.commits || []).length) {
+    await fetchCommitsPage(false);
+    match = findLocalMatch();
+  }
+  let tries = 0;
+  while (!match && state.commitsHasMore && tries < 2) {
+    tries += 1;
+    await fetchCommitsPage(true);
+    match = findLocalMatch();
+  }
+  if (match) {
+    const row = $('commitList')?.querySelector(`[data-commit="${match.hash}"]`);
+    if (row) {
+      row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      row.classList.remove('gw-jump-flash');
+      void row.offsetWidth;
+      row.classList.add('gw-jump-flash');
+      setTimeout(() => row.classList.remove('gw-jump-flash'), 1800);
+      if (state.selectedCommit !== match.hash || !$('commitDiff')?.children.length) {
+        if (state.selectedCommit === match.hash) state.selectedCommit = '';
+        await row.onclick();
+      }
+      return;
+    }
+  }
+  // Fallback: load direct commit diff if older than loaded history
+  const diffBox = $('commitDiff');
+  if (diffBox) diffBox.innerHTML = '<div class="gw-diff-placeholder">載入 Commit Diff 中…</div>';
+  try {
+    const r = await api('/api/git-wb/commit-diff', {
+      target_dir: $('targetDir').value.trim(),
+      hash: sha,
+      ignore_ws: localStorage.getItem('azu_gw_diff_ignore_ws') === '1',
+    });
+    state.selectedCommit = sha;
+    state.selectedCommitFiles = Array.isArray(r.file_diffs) ? r.file_diffs.length : 0;
+    $('commitList')?.querySelectorAll('[data-commit]').forEach(el => el.classList.remove('active'));
+    if (state.graphLayout) drawCommitGraph(state.graphLayout);
+    syncSelectedCommitUi(sha);
+    if (diffBox) renderDiffViewer(diffBox, r, '此筆 Commit 沒有檔案文字差異。');
+    toast('此 Commit 位於較早歷史，已直接開啟 Diff。');
+  } catch (err) {
+    if (diffBox) diffBox.innerHTML = `<div class="gw-diff-placeholder">${esc(err.message || '本地尚無此 Commit，請先執行 Fetch。')}</div>`;
+    toast('本地尚無此 Commit，請先執行 Fetch。', true);
+  }
+};
+
+if ($('gwJumpBackBtn')) {
+  $('gwJumpBackBtn').onclick = () => {
+    const ctx = state.jumpBackCtx;
+    if (!ctx) return;
+    state.jumpBackCtx = null;
+    syncJumpBackBtn();
+    if (ctx.fromTab && ctx.fromTab !== state.activeTab) switchTab(ctx.fromTab);
+    if (typeof ctx.reopen === 'function') ctx.reopen();
+  };
+}
+['gwBranchReturnGraphBtn', 'gwTagReturnGraphBtn'].forEach(btnId => {
+  const btn = $(btnId);
+  if (!btn) return;
+  btn.onclick = () => {
+    const ctx = state.returnToGraphCtx;
+    state.returnToGraphCtx = null;
+    syncReturnToGraphBtns();
+    if (ctx && ctx.sha) {
+      window.gwJumpToCommit(ctx.sha, { recordBack: false });
+    } else {
+      switchTab('commits');
+    }
+  };
+});
+
+// Quick File History jump
 window.gwOpenFileHistory = (relPath) => {
   if (!relPath) return;
+  const prevTab = state.activeTab;
   state.commitPath = relPath;
-  if ($('commitPathLabel')) $('commitPathLabel').textContent = relPath;
+  if ($('commitPathChip')) $('commitPathChip').textContent = `檔案：${relPath}`;
   if ($('commitPathBar')) $('commitPathBar').style.display = 'flex';
   if ($('commitFilterClearBtn')) $('commitFilterClearBtn').style.display = '';
   switchTab('commits');
+  if (prevTab !== 'commits') {
+    state.jumpBackCtx = { fromTab: prevTab, label: _TAB_LABELS[prevTab] || '跳轉前', reopen: null };
+    syncJumpBackBtn();
+  }
   fetchCommitsPage(false);
 };
 window.gwInspectRepo = inspectRepo;

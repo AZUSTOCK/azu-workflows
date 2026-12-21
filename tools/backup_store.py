@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import shutil
 from datetime import datetime
 from pathlib import Path
 
@@ -41,7 +42,7 @@ class BackupStore:
         self.backup_dir.mkdir(parents=True, exist_ok=True)
         ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         dst = self.backup_dir / f"{self.prefix}_{ts}{self.ext}"
-        dst.write_bytes(src.read_bytes())
+        shutil.copy2(src, dst)
         self.prune()
         return dst
 
@@ -56,15 +57,41 @@ class BackupStore:
         return removed
 
 
+def _ensure_backup_gitignored(project_root: Path) -> None:
+    try:
+        try:
+            from . import tool_runtime as _tr
+        except ImportError:
+            import tool_runtime as _tr  # type: ignore[no-redef]
+        _tr.finalize_azu_backup(project_root)
+        return
+    except ImportError:
+        pass
+    if not (project_root / ".git").exists():
+        return
+    gi = project_root / ".gitignore"
+    try:
+        existing = gi.read_text(encoding="utf-8", errors="ignore") if gi.is_file() else ""
+        if ".azu-backups/" not in {ln.strip() for ln in existing.splitlines()}:
+            sep = "" if (not existing or existing.endswith("\n")) else "\n"
+            gi.write_text(existing + sep + ".azu-backups/\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def backup_file(source_path: Path | str, project_root: Path | str, *, max_backups: int = 10) -> Path | None:
     """Create a timestamped backup of source_path inside project_root/.azu-backups."""
     src = Path(source_path)
     if not src.is_file():
         return None
-    backup_dir = Path(project_root) / ".azu-backups"
+    root = Path(project_root)
+    backup_dir = root / ".azu-backups"
     prefix = re.sub(r"[^A-Za-z0-9._-]+", "_", src.stem).strip("_") or "file"
     ext = src.suffix or ".bak"
-    return BackupStore(backup_dir, prefix=prefix, ext=ext, max_backups=max_backups).create(src)
+    dst = BackupStore(backup_dir, prefix=prefix, ext=ext, max_backups=max_backups).create(src)
+    if dst is not None:
+        _ensure_backup_gitignored(root)
+    return dst
 
 
 def resolve_backup_dir(target: Path | str, backup_id: str, *, prefix: str = "") -> Path:

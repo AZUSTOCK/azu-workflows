@@ -570,6 +570,7 @@ def _save_meta_backups(root: Path, entries: dict[str, dict]) -> str:
             pass
         return ""
     tool_runtime.atomic_write_json(bp, {"version": 1, "entries": entries})
+    tool_runtime.finalize_azu_backup(root)
     return META_BACKUP_REL
 
 
