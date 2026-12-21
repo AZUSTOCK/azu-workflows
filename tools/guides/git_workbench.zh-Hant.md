@@ -14,7 +14,7 @@ Git 工作台提供完整的日常 Git 與 GitHub CLI 操作介面，整合檔�
 - **Tag 管理與雲端同步**：左右分割顯示所有本機與遠端 Tag 狀態（`已同步` / `僅本機` / `僅雲端`），支援一鍵 `同步雲端 Tags`、點擊檢視 Tag 細項資訊、建立 Annotated Tag（`git tag -a`）、推送至遠端及安全刪除本機/遠端 Tag。
 - **安全撤銷與 Revert**：僅對「尚未推送至遠端」的最後一筆提交提供軟撤銷（`git reset --soft HEAD~1`）；已推送的歷史則改用安全的 `git revert --no-edit`。
 - **GitHub 操作、多帳號切換與擴充管理**：
-  - 頂部顯示 GitHub 登入頭像徽章與 **多帳號 `gh` 切換選單**，並內建 `gh` 安裝／登入／登出精靈與 3 步驟 **Wiki 檢查** 進度彈窗。
+  - 頂部顯示 GitHub 登入頭像徽章與 **多帳號 `gh` 切換選單**，並內建 `gh` 安裝／登入／登出精靈與 3 步驟 **Wiki 檢查** 進度彈窗。於 Hub 頂部 `@帳號 ▾` 選單可直接點 **＋ 登入其他 GitHub 帳號…**（或在終端機快速指令點 `gh auth login`）登入多個帳號，點一次 **綁定 Git HTTPS 憑證（`gh auth setup-git`）** 後，切換帳號時 HTTPS `git push`／`fetch` 即會自動跟隨目前作用中帳號（專案 Commit 作者仍獨立由「進階工具 → 遠端與設定」控管）。
   - 整合 4 步驟 **快速 PR 與合併精靈**（`add . & Commit` → `Push & 建立 PR` → 即時 CI 檢查輪詢與合併 → 同步目標分支）、**PR Diff & Checks 檢視與 PR Review（Comment / Approve / Request Changes）**、**Issues**、**Actions Workflow 與 Variables**（含手動觸發、重跑／取消與兩段式失敗 Log 載入）、**Release**、**Secrets**、**Repo Meta／Topics／Pages／Token Scopes** 與 **Branch Protection（分支保護規則）** 檢視。
 - **多終端機側邊欄與常用指令片段**：可折疊的底部安全終端機支援多終端機分頁（新增／切換／關閉與背景未讀輸出提示點）、`git` / `gh` 自動補全、**自訂常用指令片段（Saved Snippets）** 儲存與一鍵執行，以及執行後自動即時刷新畫面；中風險操作的「不再顯示確認提示」偏好可隨時於 Hub 右上角 **選單 → AzuWorkflows → 設定 → 確認提示** 還原。
 

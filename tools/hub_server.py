@@ -2667,6 +2667,31 @@ def _handle_hub_gh_post(handler, req_path: str, body: dict, *, root_dir: Path) -
             invalidate_gh_auth_user_cache()
         tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
         return True
+    if req_path == "/api/hub/gh-status":
+        invalidate_gh_auth_user_cache()
+        res = tool_runtime.get_gh_status(tgt)
+        tool_runtime.send_json(handler, res)
+        return True
+    if req_path == "/api/hub/gh-logout":
+        res = tool_runtime.logout_gh_cli(tgt, str(body.get("user") or ""))
+        if res.get("ok"):
+            invalidate_gh_auth_user_cache()
+        tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
+        return True
+    if req_path == "/api/hub/gh-job-start":
+        res = tool_runtime.start_gh_setup_job(str(body.get("action") or ""), tgt)
+        tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
+        return True
+    if req_path == "/api/hub/gh-job-poll":
+        res = tool_runtime.poll_gh_setup_job(str(body.get("job_id") or ""), int(body.get("offset") or 0))
+        if res.get("done"):
+            invalidate_gh_auth_user_cache()
+        tool_runtime.send_json(handler, res)
+        return True
+    if req_path == "/api/hub/gh-setup-git":
+        res = tool_runtime.setup_gh_git_credential()
+        tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
+        return True
     if req_path == "/api/hub/gh-rerun":
         from tools import git_workbench as _gw
         rid = str(body.get("run_id") or "").strip()

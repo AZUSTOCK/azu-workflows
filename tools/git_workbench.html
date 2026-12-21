@@ -336,8 +336,8 @@
               <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="runs">Actions</button>
               <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="rel">Release</button>
               <div class="azu-more-drawer" data-azu-drawer data-azu-drawer-sync-label>
-                <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多檢視</button>
-                <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
+                <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 其他面板</button>
+                <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="切換其他 GitHub 面板">
                   <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="sec">Secrets</button>
                   <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="issues">Issues</button>
                   <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="vars">Variables</button>
@@ -346,8 +346,8 @@
               </div>
             </div>
             <div class="azu-more-drawer" data-azu-drawer>
-              <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多</button>
-              <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
+              <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 工具與引導</button>
+              <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="GitHub 工具與引導">
                 <button type="button" id="ghWikiSetupBtn" class="azu-btn small" title="檢查 GitHub Wiki 啟用狀態、初始化與本機文件預覽"><span data-svg="book"></span><span>Wiki 檢查</span></button>
                 <button type="button" id="ghSetupGuideBtn" class="azu-btn small"><span data-svg="help"></span><span>安裝與登入引導</span></button>
               </div>
@@ -824,6 +824,7 @@
         <button type="button" class="gw-term-chip" data-quick-cmd="git log --oneline -10" title="執行：檢視最近 10 筆簡短紀錄">git log -10</button>
         <button type="button" class="gw-term-chip" data-quick-cmd="git branch -vv" title="執行：列出所有本地分支與遠端追蹤">git branch -vv</button>
         <button type="button" class="gw-term-chip" data-quick-cmd="gh auth status" title="執行：檢查 GitHub CLI 登入狀態">gh auth status</button>
+        <button type="button" class="gw-term-chip" data-quick-cmd="gh auth login --web -h github.com -p https" title="執行：登入其他 GitHub 帳號">gh auth login</button>
         <button type="button" class="gw-term-chip" data-quick-cmd="gh pr list" title="執行：列出目前開啟中的 Pull Request">gh pr list</button>
         <button type="button" class="gw-term-chip is-fill" data-fill-cmd="git add -A" title="帶入：將所有變更加入暫存區">git add -A</button>
         <button type="button" class="gw-term-chip is-fill" data-fill-cmd='git commit -m ""' title="帶入：提交暫存區變更並輸入訊息">git commit -m</button>

@@ -136,7 +136,6 @@
     "GitHub CLI 登入帳號（點擊切換或管理帳號）": "GitHub CLI 登入帳號（點擊切換或管理帳號）",
     "GitHub CLI 帳號": "GitHub CLI 帳號",
     "開啟 Git 工作台／管理帳號…": "開啟 Git 工作台／管理帳號…",
-    "可在 Git 工作台登入多個 GitHub 帳號，之後即可在此快速切換。": "可在 Git 工作台登入多個 GitHub 帳號，之後即可在此快速切換。",
     "切換僅變更 gh CLI 作用中帳號；Commit 作者仍由各專案 git config 決定。": "切換僅變更 gh CLI 作用中帳號；Commit 作者仍由各專案 git config 決定。",
     "終端機有未讀錯誤": "終端機有未讀錯誤",
     "開啟目前進階功能的操作指南": "開啟目前進階功能的操作指南",
@@ -202,7 +201,8 @@
     "Save Signing Config": "儲存簽章設定",
     "Scan Large Objects": "掃描歷史大檔",
     "Analyze Insights": "分析倉庫洞察",
-    "+ Save Snippet": "+ 收藏指令"
+    "+ Save Snippet": "+ 收藏指令",
+    "點擊下方「＋ 登入其他 GitHub 帳號…」即可新增並在此快速切換。": "點擊下方「＋ 登入其他 GitHub 帳號…」即可新增並在此快速切換。"
   },
   "zh_to_en": {
     "AzuWorkflows 本機工具中心": "AzuWorkflows Local Tools Hub",
@@ -3842,7 +3842,6 @@
     "GitHub CLI 登入帳號（點擊切換或管理帳號）": "GitHub CLI account (click to switch or manage accounts)",
     "GitHub CLI 帳號": "GitHub CLI Accounts",
     "開啟 Git 工作台／管理帳號…": "Open Git Workbench / Manage Accounts…",
-    "可在 Git 工作台登入多個 GitHub 帳號，之後即可在此快速切換。": "Sign in to multiple GitHub accounts in Git Workbench to switch quickly here.",
     "切換僅變更 gh CLI 作用中帳號；Commit 作者仍由各專案 git config 決定。": "Switching only changes the active gh CLI account; commit author still follows each repo's git config.",
     "終端機有未讀錯誤": "Unread terminal error",
     "開啟目前進階功能的操作指南": "Open guide for the active advanced tool",
@@ -4153,7 +4152,14 @@
     "更新完成，請重啟 Hub 套用新版": "Update complete. Please restart Hub to apply the new version.",
     "需重啟": "Restart required",
     "有新版": "Update",
-    "發現新版本": "New version available"
+    "發現新版本": "New version available",
+    "＋ 登入其他 GitHub 帳號…": "+ Sign in another GitHub account…",
+    "綁定 Git HTTPS 憑證": "Bind Git HTTPS credentials",
+    "已綁定 Git HTTPS 憑證（gh auth setup-git）": "Git HTTPS credentials bound (gh auth setup-git)",
+    "綁定 Git 憑證失敗": "Failed to bind Git credentials",
+    "執行：登入其他 GitHub 帳號": "Run: Sign in another GitHub account",
+    "登入其他帳號（瀏覽器）": "Sign in another account (Browser)",
+    "點擊下方「＋ 登入其他 GitHub 帳號…」即可新增並在此快速切換。": "Click \"+ Sign in to another GitHub account…\" below to add and switch accounts here."
   },
   "zh_to_en_patterns": [
     [
@@ -6310,7 +6316,6 @@
     "GitHub CLI 登入帳號（點擊切換或管理帳號）": "GitHub CLI アカウント（クリックして切替・管理）",
     "GitHub CLI 帳號": "GitHub CLI アカウント",
     "開啟 Git 工作台／管理帳號…": "Git ワークベンチを開く／アカウント管理…",
-    "可在 Git 工作台登入多個 GitHub 帳號，之後即可在此快速切換。": "Git ワークベンチで複数の GitHub アカウントにログインすると、ここから素早く切り替えられます。",
     "切換僅變更 gh CLI 作用中帳號；Commit 作者仍由各專案 git config 決定。": "切替は gh CLI のアクティブアカウントのみ変更します。コミット作成者は各リポジトリの git config に従います。",
     "終端機有未讀錯誤": "未読のターミナルエラーがあります",
     "開啟目前進階功能的操作指南": "現在の高度なツールのガイドを開く",
@@ -6376,7 +6381,8 @@
     "Save Signing Config": "署名設定を保存",
     "Scan Large Objects": "大きな履歴オブジェクトをスキャン",
     "Analyze Insights": "リポジトリ分析を実行",
-    "+ Save Snippet": "+ スニペット保存"
+    "+ Save Snippet": "+ スニペット保存",
+    "點擊下方「＋ 登入其他 GitHub 帳號…」即可新增並在此快速切換。": "下の「＋ 別の GitHub アカウントにログイン…」から追加すると、ここから素早く切り替えられます。"
   },
   "wizard_messages": {
     "zh-TW": {
@@ -8158,7 +8164,13 @@
     "Update complete. Please restart Hub to apply the new version.": "更新完成，請重啟 Hub 套用新版",
     "Restart required": "需重啟",
     "Update": "有新版",
-    "New version available": "發現新版本"
+    "New version available": "發現新版本",
+    "+ Sign in another GitHub account…": "＋ 登入其他 GitHub 帳號…",
+    "Bind Git HTTPS credentials": "綁定 Git HTTPS 憑證",
+    "Git HTTPS credentials bound (gh auth setup-git)": "已綁定 Git HTTPS 憑證（gh auth setup-git）",
+    "Failed to bind Git credentials": "綁定 Git 憑證失敗",
+    "Run: Sign in another GitHub account": "執行：登入其他 GitHub 帳號",
+    "Sign in another account (Browser)": "登入其他帳號（瀏覽器）"
   },
   "en_to_ja": {
     "Quick switch tracked repo...": "追跡リポジトリを切替...",
@@ -11991,6 +12003,12 @@
     "Update complete. Please restart Hub to apply the new version.": "更新完了。新しいバージョンを適用するには Hub を再起動してください。",
     "Restart required": "要再起動",
     "Update": "新版あり",
-    "New version available": "新バージョンあり"
+    "New version available": "新バージョンあり",
+    "+ Sign in another GitHub account…": "＋ 別の GitHub アカウントでログイン…",
+    "Bind Git HTTPS credentials": "Git HTTPS 認証を連携",
+    "Git HTTPS credentials bound (gh auth setup-git)": "Git HTTPS 認証を連携しました（gh auth setup-git）",
+    "Failed to bind Git credentials": "Git 認証の連携に失敗しました",
+    "Run: Sign in another GitHub account": "実行：別の GitHub アカウントでログイン",
+    "Sign in another account (Browser)": "別アカウントでログイン（ブラウザ）"
   }
 }

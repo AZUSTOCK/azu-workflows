@@ -2050,6 +2050,28 @@ def _run_gh_setup_job_thread(job: dict, argv: list[str], cwd: str | None, act: s
             job["lines"].append(f"[FAILED] Process exited with code {rc}.")
 
 
+def setup_gh_git_credential() -> dict:
+    """Run `gh auth setup-git` so Git HTTPS pushes follow the active gh account."""
+    gh_bin = find_gh_bin()
+    if not gh_bin:
+        return {"ok": False, "error": "GitHub CLI (gh) is not installed yet."}
+    try:
+        proc = subprocess.run(
+            [gh_bin, "auth", "setup-git"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15.0,
+        )
+        out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
+        if proc.returncode != 0:
+            return {"ok": False, "error": out or "gh auth setup-git failed"}
+        return {"ok": True, "output": out or "Configured Git to use GitHub CLI credentials."}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
 def poll_gh_setup_job(job_id: str, offset: int = 0) -> dict:
     """Poll streaming terminal output and status for a running gh setup job."""
     jid = str(job_id or "").strip()

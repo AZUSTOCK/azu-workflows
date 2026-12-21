@@ -6,17 +6,17 @@
 
 ## 1. 啟動、自動停止、更新檢查與語系切換
 
-- **Windows（推薦入口）**：雙擊 `azu_hub.bat` 即可在單一視窗內切換全部工具；右上角「選單 ▾ → Language」可即時切換英文／繁體中文／日文（指南視窗也會自動跟著切換）。
+- **Windows（推薦入口／支援免安裝可攜包）**：雙擊 `azu_hub.bat` 即可在單一視窗內切換全部工具（若使用 Release 提供的 `azu-workflows-hub-win64-portable-<TAG>.zip` 免安裝可攜包，`azu_hub.bat` 會自動偵測內嵌 Python 環境，免另外安裝 Python）；右上角「選單 ▾ → Language」可即時切換英文／繁體中文／日文（指南視窗也會自動跟著切換）。
 - **macOS / Linux**：執行 `./azu_hub.sh`（首次使用若無執行權限，先執行 `chmod +x *.sh`）；獨立啟動腳本為 `./init_workflow.sh`、`./embed_studio.sh`、`./azu_version_log.sh`。
 - **Windows 獨立啟動器**：`init_workflow.bat`、`embed_studio.bat`、`azu_version_log.bat` 可直接開啟對應工具。
 - **單一專案 Hub**：執行 `python -m tools.project_hub --root <專案目錄>` 可鎖定單一儲存庫（依專案自動掛載發版日誌／Discord Studio，並內建 Git 工作台、EXIF、文字編碼、儲存庫安全、圖片裁切、WebP 轉檔與共用函式庫等通用工具，靜態網站亦會自動掛載 Site Live Preview）。
 - **自動停止**：關閉瀏覽器分頁或在終端機按 `Ctrl+C` 約 2 秒後會自動結束背景伺服器；切換分頁或按 `F5` 重整不會中斷服務。
-- **檢查版本更新**：預設純離線不主動連線；點選「選單 ▾ → 檢查版本更新」（或點擊版本膠囊 →「檢查更新」）才會向 GitHub `releases/latest` 查詢。
+- **檢查版本更新與一鍵自我更新**：啟動後會以低干擾方式於背景靜默檢查是否有新版（亦可隨時從「選單 ▾ → 檢查版本更新」或版本膠囊手動觸發）；Git 複製版支援於更新彈窗一鍵執行 **線上自我更新**（`git fetch --tags && git pull --ff-only`，具未提交變更保護與重啟提醒）。
 - **選用套件**：核心工具僅依賴 Python 3.9+ 標準函式庫；如需 WebP 批次轉檔或彩色測試報表，執行 `pip install -r requirements-optional.txt`（`Pillow`、`azucout`）。
 
 ## 2. AzuWorkflows 操作說明
 
-- **頂部工具列**：開啟工具後會出現在頂部標籤列，點擊可在多個工具間**即時切換且背景不重載**；對標籤按**右鍵**可選擇「重載目前工具」、「在新分頁開啟」、「關閉此工具」、「關閉其他工具」或「關閉全部已開啟工具」。
+- **頂部工具列與 GitHub 多帳號快捷選單**：開啟工具後會出現在頂部標籤列，點擊可在多個工具間**即時切換且背景不重載**（右鍵可重載／開新分頁／關閉分頁）。右側 `@帳號 ▾` 選單支援即時切換已登入的 `gh CLI` 帳號，並內建 **＋ 登入其他 GitHub 帳號…**（直接開啟瀏覽器 OAuth 登入精靈）與 **綁定 Git HTTPS 憑證**（執行 `gh auth setup-git` 讓 `git push` 自動跟隨目前作用中帳號）。
 - **三大主頁籤**：首頁分為 **網頁互動工具**（支援依分類膠囊篩選）、**建置與驗證指令**（執行測試／稽核並於內嵌面板查看輸出）與 **開發與協議指南**（瀏覽專案技術文件）。
 - **快速跳轉（`Ctrl+K` / `/`）**：隨時開啟全域搜尋面板，輸入關鍵字即可快速啟動工具、執行指令或開啟指南。
 - **視覺化單元測試面板與滿版工作台展開**：於「建置與驗證指令」分頁可即時串流執行單元測試，查看百分比進度條、各模組通過／略過／失敗分段長條、點擊 KPI 篩選與 Master-Detail 錯誤詳情／單項重跑；測試面板、指令輸出主控台與 GitHub Actions CI 面板皆支援「展開」進入視窗鎖定的 **滿版工作台檢視**（固定標頭＋左右／上下獨立捲軸，按 `Esc` 退出）。
@@ -126,7 +126,7 @@
 - **Release 資產與 `.gitattributes` 控管**（安裝精靈步驟 3「Release 資產與 `.gitattributes` 打包控管」）：
   - 以獨立標記區塊託管 `.gitattributes` 的 `export-ignore` 規則（保留既有換行設定），並可即時點擊 **預覽匯出／排除檔案** 查看保留與排除清單。
   - 選擇資料夾或載入專案時會**自動導入**既有 `.gitattributes` 手寫規則與 `scripts/build_release_bundle.py` 打包常數作為參考（未勾選託管前不寫回磁碟、不污染追蹤狀態，避免誤判 `待同步`）。
-  - 可產生 **`.release_bundle.json`** 控管自訂 Release ZIP（`zip_name`、`include_paths`、`exclude_globs`、`wrap_root_dir`、`version_json`、`sha256`），並支援額外 `asset_files` Glob、`generate_release_notes`、自動產生 **`SHA256SUMS.txt`**，以及手動指定 **`tag_override`** 重建／補傳資產。
+  - 可產生 **`.release_bundle.json`** 控管自訂 Release ZIP（`zip_name`、`include_paths`、`exclude_globs`、`wrap_root_dir`、`version_json`、`sha256`），並支援額外 `asset_files` Glob、`generate_release_notes`、自動產生 **`SHA256SUMS.txt`**、選用 **浮動主版本 Tag（`update_major_tag` / `scripts/update_major_tag.py`，如 `@U0` / `@v1`）**，以及手動指定 **`tag_override`** 重建／補傳資產。
 - **GitHub Pages 檢查門檻**（`reusable-pages-deploy.yml`）：
   - 支援 `dry_run` 預覽檢查模式、**`site_health_check`**（檢查 `index.html`、`404.html`、`CNAME`、`robots.txt`、`sitemap.xml`、檔案總數、總大小與前五大檔案並寫入 `$GITHUB_STEP_SUMMARY`）、`required_site_files`、EXIF／GPS 掃描（`check_exif` / `strict_exif`，預設保留純 `Artist`／`Copyright` 版權標籤不誤殺），以及大型未轉檔圖片警告（`check_webp` / `webp_warn_kb` / `strict_webp`，自動排除 `publish_dir` 避免重複計數）。
 - **Python CI 與 PyPI**（`reusable-python-ci.yml` / `reusable-pypi-publish.yml`）：
