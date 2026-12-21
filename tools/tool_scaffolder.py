@@ -47,6 +47,7 @@ BASE_ASSET_FILES = (
         "backup_store.py",
         "base_ui.css",
         "shared_ui.js",
+        "shared_ui_modals.js",
         "diff_ui.js",
         "svgs.json",
         "i18n_packs.json",
@@ -283,7 +284,7 @@ def _render_custom_tool_html(tool_id: str, name: str, desc: str) -> str:
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="azu-base-ui" content="1" />
-  <!-- Shared components in tools/base_ui.css: .azu-shell, .azu-split, .azu-sidebar, .azu-splitter,
+  <!-- Shared components in tools/base_ui.css: .azu-shell, .azu-split, .azu-sidebar, .azu-splitter, .azu-hsplitter, .azu-resizable-box,
        .azu-btn, .azu-input-box, .azu-toggle-pill, .azu-switch, .azu-tabs, .azu-menu-wrap,
        .azu-picker, .azu-block-card, .azu-table-wrap/.azu-table, .azu-collapse, .azu-modal. -->
   <title>__NAME__</title>
@@ -312,7 +313,7 @@ def _render_custom_tool_html(tool_id: str, name: str, desc: str) -> str:
       <div class="azu-row">
         <button type="button" class="azu-btn primary" id="runActionBtn"><span data-svg="sparkle"></span><span>Run Custom Action</span></button>
       </div>
-      <pre id="resultBox" style="margin:12px 0 0;padding:10px;border-radius:8px;background:var(--panel-2);border:1px solid var(--border);font-size:12px;overflow:auto;">Ready...</pre>
+      <pre id="resultBox" class="azu-resizable-box" data-resize-h-key="__SLUG__-result" style="margin:12px 0 0;padding:10px;border-radius:8px;background:var(--panel-2);border:1px solid var(--border);font-size:12px;">Ready...</pre>
     </section>
   </main>
 
@@ -548,14 +549,11 @@ def list_scaffolder_backups(target_dir: Path | str) -> list[dict]:
 
 
 def _resolve_backup_dir(target: Path, backup_id: str) -> Path:
-    bid = str(backup_id or "").strip()
-    if not bid or "/" in bid or "\\" in bid or not bid.startswith(BACKUP_PREFIX):
-        raise ValueError(f"Invalid backup ID: {backup_id}")
-    bdir = (target / ".azu-backups" / bid).resolve()
-    bdir.relative_to((target / ".azu-backups").resolve())
-    if not bdir.is_dir():
-        raise FileNotFoundError(f"Backup directory not found: {bid}")
-    return bdir
+    try:
+        from tools import backup_store as _bs
+    except ImportError:
+        import backup_store as _bs  # type: ignore[no-redef]
+    return _bs.resolve_backup_dir(target, backup_id, prefix=BACKUP_PREFIX)
 
 
 def preview_restore_backup(target_dir: Path | str, backup_id: str) -> dict:

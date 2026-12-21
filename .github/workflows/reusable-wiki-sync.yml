@@ -1,0 +1,100 @@
+name: Reusable GitHub Wiki Sync
+
+on:
+  workflow_call:
+    inputs:
+      docs_dir:
+        description: "Markdown docs folder relative to repo root (default: docs)"
+        required: false
+        type: string
+        default: "docs"
+      sync_readme:
+        description: "Sync README.md to Wiki Home.md (default: true)"
+        required: false
+        type: boolean
+        default: true
+      generate_sidebar:
+        description: "Auto-generate _Sidebar.md navigation (default: true)"
+        required: false
+        type: boolean
+        default: true
+      exclude_patterns:
+        description: "Comma-separated glob patterns to exclude"
+        required: false
+        type: string
+        default: ""
+      rewrite_images:
+        description: "Rewrite relative image paths to raw.githubusercontent.com URLs"
+        required: false
+        type: boolean
+        default: true
+      python_version:
+        description: "Python version for wiki_sync.py"
+        required: false
+        type: string
+        default: "3.12"
+
+permissions:
+  contents: write
+
+jobs:
+  wiki-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Checkout azu-workflows scripts
+        if: ${{ github.repository != 'AZUSTOCK/azu-workflows' }}
+        uses: actions/checkout@v4
+        with:
+          repository: AZUSTOCK/azu-workflows
+          sparse-checkout: scripts/wiki_sync.py
+          path: .azu-wf-scripts
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python_version }}
+
+      - name: Clone Wiki repository
+        id: clone_wiki
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! git clone "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" _wiki_clone; then
+            echo "::error::Failed to clone ${GITHUB_REPOSITORY}.wiki.git. Enable Wiki in repo Settings and create the first page at https://github.com/${GITHUB_REPOSITORY}/wiki/_new"
+            exit 1
+          fi
+
+      - name: Build and sync Wiki pages
+        env:
+          WIKI_DOCS_DIR: ${{ inputs.docs_dir }}
+          WIKI_SYNC_README: ${{ inputs.sync_readme }}
+          WIKI_GEN_SIDEBAR: ${{ inputs.generate_sidebar }}
+          WIKI_EXCLUDE: ${{ inputs.exclude_patterns }}
+          WIKI_REWRITE_IMG: ${{ inputs.rewrite_images }}
+        run: |
+          SCRIPT_PATH="scripts/wiki_sync.py"
+          if [ ! -f "$SCRIPT_PATH" ]; then
+            SCRIPT_PATH=".azu-wf-scripts/scripts/wiki_sync.py"
+          fi
+          ARGS=(--root . --docs-dir "$WIKI_DOCS_DIR" --repo "$GITHUB_REPOSITORY" --branch "${GITHUB_REF_NAME:-main}" --out-dir _wiki_clone)
+          if [ "$WIKI_SYNC_README" != "true" ]; then ARGS+=(--no-readme); fi
+          if [ "$WIKI_GEN_SIDEBAR" != "true" ]; then ARGS+=(--no-sidebar); fi
+          if [ "$WIKI_REWRITE_IMG" != "true" ]; then ARGS+=(--no-rewrite-images); fi
+          if [ -n "$WIKI_EXCLUDE" ]; then ARGS+=(--exclude "$WIKI_EXCLUDE"); fi
+          python3 "$SCRIPT_PATH" "${ARGS[@]}"
+
+      - name: Commit and push Wiki updates
+        working-directory: _wiki_clone
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Wiki is already up to date."
+            exit 0
+          fi
+          git commit -m "docs(wiki): sync markdown guides from ${GITHUB_SHA::7}"
+          git push origin HEAD

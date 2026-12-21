@@ -3,11 +3,15 @@ chcp 65001 >nul
 setlocal
 set "PYTHONUTF8=1"
 cd /d "%~dp0"
-where py >nul 2>nul
-if %ERRORLEVEL%==0 (
-    py -3 tools/init_workflow.py %*
+if exist "%~dp0runtime\python\python.exe" (
+    "%~dp0runtime\python\python.exe" tools/init_workflow.py %*
 ) else (
-    python tools/init_workflow.py %*
+    where py >nul 2>nul
+    if not errorlevel 1 (
+        py -3 tools/init_workflow.py %*
+    ) else (
+        python tools/init_workflow.py %*
+    )
 )
 if errorlevel 1 pause
 endlocal

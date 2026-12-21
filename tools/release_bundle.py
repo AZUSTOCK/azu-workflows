@@ -765,11 +765,16 @@ def build_generic_release_bundle(
 
     included, _, _ = collect_bundle_files(root, cfg, max_scan=100000)
     bundled: list[str] = []
+    raw_bytes = 0
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for rel_posix in included:
             src = root / rel_posix
             if not src.is_file():
                 continue
+            try:
+                raw_bytes += src.stat().st_size
+            except OSError:
+                pass
             arc = _arc(rel_posix)
             if rel_posix.endswith(".sh"):
                 write_zip_bytes(zf, arc, src.read_bytes(), mode=0o755, src=src)
@@ -779,25 +784,32 @@ def build_generic_release_bundle(
         clean_tag = str(version_tag or "").strip()
         if cfg["version_json"] and clean_tag and "version.json" not in bundled:
             vdata = (json.dumps({"version": clean_tag}, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+            raw_bytes += len(vdata)
             write_zip_bytes(zf, _arc("version.json"), vdata, mode=0o644)
             bundled.append("version.json")
 
     want_sha = cfg["sha256"] if sha256 is None else bool(sha256)
     sha_path_str = ""
+    sha_text = ""
     if want_sha:
         sha_path = zip_path.parent / "SHA256SUMS.txt"
         targets = sorted(zip_path.parent.glob("*.zip")) if (sha256 == "all") else [zip_path]
         if zip_path not in targets:
             targets.append(zip_path)
-        write_sha256sums(targets, sha_path)
+        sha_text = write_sha256sums(targets, sha_path)
         sha_path_str = str(sha_path)
 
+    zip_size = zip_path.stat().st_size
+    ratio = round((1.0 - (zip_size / raw_bytes)) * 100.0, 1) if raw_bytes > 0 else 0.0
     return {
         "zip_path": str(zip_path),
         "zip_name": zip_path.name,
         "files": bundled,
-        "size_bytes": zip_path.stat().st_size,
+        "size_bytes": zip_size,
+        "raw_bytes": raw_bytes,
+        "compression_saved_pct": ratio,
         "sha256_path": sha_path_str,
+        "sha256_text": sha_text,
     }
 
 
@@ -825,6 +837,168 @@ def save_repo_bundle_config(repo_root: str | Path, config: dict) -> dict:
     cfg_path = root / ".release_bundle.json"
     _tr.atomic_write_text(cfg_path, render_bundle_config_json(cfg))
     return {"ok": True, "path": str(cfg_path), "config": cfg}
+
+
+def detect_release_context(repo_root: str | Path, version_tag: str = "") -> dict:
+    """Auto-detect suggested version tag, matching changelog notes, and Git dirty state."""
+    root = Path(repo_root).expanduser().resolve()
+    suggested_tag = ""
+    is_git_repo = False
+    branch = ""
+    dirty_files = 0
+    local_tags: list[str] = []
+
+    if (root / ".git").exists():
+        is_git_repo = True
+        rc_t, out_t, _ = _tr.run_git(root, ["tag", "--sort=-creatordate"], timeout=8)
+        if rc_t == 0 and out_t.strip():
+            local_tags = [ln.strip() for ln in out_t.splitlines() if ln.strip()]
+            suggested_tag = local_tags[0]
+        rc_s, out_s, _ = _tr.run_git(root, ["status", "--porcelain", "-b"], timeout=8)
+        if rc_s == 0:
+            lines = out_s.splitlines()
+            if lines and lines[0].startswith("## "):
+                head_txt = lines[0][3:].strip()
+                branch = head_txt.split("...", 1)[0].split(" ", 1)[0].strip()
+            dirty_files = sum(1 for ln in lines[1:] if ln.strip())
+
+    if not suggested_tag:
+        try:
+            base_ver, _ = _tr.detect_base_version(root)
+            if base_ver:
+                suggested_tag = str(base_ver).strip()
+        except (OSError, ValueError, RuntimeError):
+            suggested_tag = "" 
+    if not suggested_tag:
+        suggested_tag = "v1.0.0"
+
+    eff_tag = str(version_tag or "").strip() or suggested_tag
+    notes = ""
+    notes_source = ""
+    for logs_name in ("logs", "log"):
+        logs_dir = root / logs_name
+        if not logs_dir.is_dir():
+            continue
+        norm_tag = eff_tag.lstrip("vV")
+        cands = sorted(logs_dir.rglob("*.md"), key=lambda p: p.stat().st_mtime, reverse=True)
+        matched = None
+        for p in cands:
+            stem = p.stem
+            if stem == eff_tag or stem.lstrip("vV") == norm_tag or eff_tag in stem:
+                matched = p
+                break
+        if matched is None and cands:
+            for p in cands:
+                if "template" not in p.stem.lower() and not p.name.startswith("."):
+                    matched = p
+                    break
+        if matched is not None:
+            try:
+                notes = matched.read_text(encoding="utf-8", errors="ignore").strip()
+                notes_source = matched.relative_to(root).as_posix()
+            except OSError:
+                pass
+            break
+
+    return {
+        "suggested_tag": suggested_tag,
+        "is_git_repo": is_git_repo,
+        "branch": branch,
+        "dirty_files": dirty_files,
+        "tag_local_exists": eff_tag in set(local_tags),
+        "suggested_notes": notes,
+        "notes_source": notes_source,
+    }
+
+
+def preflight_release_bundle(
+    repo_root: str | Path,
+    *,
+    config: dict | None = None,
+    version_tag: str = "",
+) -> dict:
+    """Run pre-release checks: repo_guard scan, Git dirty/tag check, and bundle preview."""
+    root = Path(repo_root).expanduser().resolve()
+    if not root.is_dir():
+        return {"ok": False, "error": f"Target directory does not exist: {root}"}
+    prev = preview_release_bundle(root, config=config, version_tag=version_tag)
+    if not prev.get("ok"):
+        return prev
+    ctx = detect_release_context(root, version_tag=version_tag or prev.get("suggested_tag") or "")
+    guard_errors = 0
+    guard_warnings = 0
+    guard_findings: list[dict] = []
+    try:
+        try:
+            from tools import repo_guard as _rg
+        except ImportError:
+            import repo_guard as _rg
+        rep = _rg.scan_repository(root)
+        findings = rep.get("findings") or []
+        for f in findings:
+            sev = str(f.get("severity") or "").lower()
+            if sev == "error":
+                guard_errors += 1
+            elif sev == "warn" or sev == "warning":
+                guard_warnings += 1
+        guard_findings = [
+            {
+                "severity": f.get("severity", ""),
+                "rule": f.get("rule", ""),
+                "path": f.get("path", ""),
+                "message": f.get("message", ""),
+            }
+            for f in findings[:30]
+        ]
+    except (ImportError, OSError, RuntimeError, ValueError) as exc:
+        guard_findings.append(
+            {"severity": "warn", "rule": "GUARD_UNAVAILABLE", "path": "", "message": str(exc)}
+        )
+        guard_warnings += 1
+    text_audit = {"errors": 0, "warnings": 0, "scanned": 0}
+    try:
+        try:
+            from tools import text_inspector as _ti
+        except ImportError:
+            import text_inspector as _ti
+        ti_rep = _ti.scan_directory(root)
+        ti_sum = ti_rep.get("summary") or {}
+        text_audit = {
+            "errors": int(ti_sum.get("errors") or 0),
+            "warnings": int(ti_sum.get("warnings") or 0),
+            "scanned": int(ti_sum.get("files_scanned") or 0),
+        }
+    except (ImportError, OSError, RuntimeError, ValueError) as exc:
+        text_audit["error"] = str(exc)
+    svg_audit = {"available": False, "missing": 0, "inline": 0, "unused": 0}
+    if (root / "tools" / "svgs.json").is_file():
+        try:
+            try:
+                from tools import svg_auditor as _sa
+            except ImportError:
+                import svg_auditor as _sa
+            sa_rep = _sa.audit_repository(root)
+            svg_audit = {
+                "available": True,
+                "missing": len(sa_rep.get("missing_refs") or []),
+                "inline": len(sa_rep.get("inline_svgs") or []),
+                "unused": len(sa_rep.get("unused_keys") or []),
+            }
+        except (ImportError, OSError, RuntimeError, ValueError) as exc:
+            svg_audit["error"] = str(exc)
+    return {
+        "ok": True,
+        "target_dir": str(root),
+        "context": ctx,
+        "guard": {
+            "errors": guard_errors,
+            "warnings": guard_warnings,
+            "findings": guard_findings,
+        },
+        "text_audit": text_audit,
+        "svg_audit": svg_audit,
+        "preview": prev,
+    }
 
 
 def preview_release_bundle(
@@ -864,11 +1038,15 @@ def preview_release_bundle(
     ]
     sized_files.sort(key=lambda t: (-t[0], t[1]))
     largest = [{"path": p, "bytes": sz} for sz, p in sized_files[:15]]
-    zip_name = resolve_bundle_zip_name(cfg["zip_name"], root.name, version_tag or "v0.0.0")
+    ctx = detect_release_context(root, version_tag=version_tag)
+    eff_tag = str(version_tag or "").strip() or ctx["suggested_tag"]
+    zip_name = resolve_bundle_zip_name(cfg["zip_name"], root.name, eff_tag or "v0.0.0")
     return {
         "ok": True,
         "target_dir": str(root),
         "repo_name": root.name,
+        "suggested_tag": ctx["suggested_tag"],
+        "context": ctx,
         "config": cfg,
         "config_exists": cfg_exists,
         "zip_name": zip_name,
@@ -880,6 +1058,135 @@ def preview_release_bundle(
         "largest_files": largest,
         "included_sample": included[:sample_limit],
         "excluded_sample": excluded[:sample_limit],
+    }
+
+
+def diff_release_bundle(
+    repo_root: str | Path,
+    *,
+    config: dict | None = None,
+    version_tag: str = "",
+    compare_zip: str = "",
+) -> dict:
+    """Compare current bundle file list/sizes against a previous release ZIP."""
+    root = Path(repo_root).expanduser().resolve()
+    if not root.is_dir():
+        return {"ok": False, "error": f"Target directory does not exist: {root}"}
+    disk_cfg, _ = load_repo_bundle_config(root)
+    cfg = normalize_bundle_config(config) if isinstance(config, dict) else disk_cfg
+    out_dir = _resolve_safe_out_dir(root, cfg.get("output_dir") or "dist")
+    available: list[Path] = []
+    if out_dir.is_dir():
+        available = sorted(
+            [p for p in out_dir.glob("*.zip") if p.is_file()],
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+    avail_rels: list[str] = []
+    for p in available[:30]:
+        try:
+            avail_rels.append(p.relative_to(root).as_posix())
+        except ValueError:
+            avail_rels.append(str(p))
+
+    base_path: Path | None = None
+    if compare_zip:
+        cand = Path(compare_zip).expanduser()
+        cand = (cand if cand.is_absolute() else (root / cand)).resolve()
+        try:
+            cand.relative_to(root)
+        except ValueError:
+            return {"ok": False, "error": "Baseline ZIP path escapes repository root"}
+        if not cand.is_file():
+            return {"ok": False, "error": f"Baseline ZIP not found: {compare_zip}"}
+        base_path = cand
+    elif available:
+        ctx = detect_release_context(root, version_tag=version_tag)
+        eff_tag = str(version_tag or "").strip() or ctx["suggested_tag"]
+        cur_name = resolve_bundle_zip_name(cfg["zip_name"], root.name, eff_tag or "v0.0.0")
+        others = [p for p in available if p.name != cur_name]
+        base_path = others[0] if others else available[0]
+
+    included, _, _ = collect_bundle_files(root, cfg, max_scan=50000)
+    skip_zips = set(avail_rels)
+    cur_map: dict[str, int] = {}
+    for rel in included:
+        if rel in skip_zips:
+            continue
+        fp = root / rel
+        try:
+            cur_map[rel] = fp.stat().st_size if fp.is_file() else 0
+        except OSError:
+            cur_map[rel] = 0
+    cur_total = sum(cur_map.values())
+
+    if base_path is None:
+        return {
+            "ok": True,
+            "has_baseline": False,
+            "baseline_zip": "",
+            "available_zips": avail_rels,
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "added_count": 0,
+            "removed_count": 0,
+            "changed_count": 0,
+            "prev_total_bytes": 0,
+            "cur_total_bytes": cur_total,
+            "total_delta_bytes": 0,
+        }
+
+    prev_map: dict[str, int] = {}
+    try:
+        with zipfile.ZipFile(base_path, "r") as zf:
+            infos = [zi for zi in zf.infolist() if not zi.is_dir()]
+            # Strip common single top-level wrapper folder if wrap_root_dir was enabled
+            names = [zi.filename for zi in infos]
+            strip_prefix = ""
+            if names and all("/" in n for n in names):
+                first = names[0].split("/", 1)[0]
+                if all(n.startswith(first + "/") for n in names):
+                    strip_prefix = first + "/"
+            for zi in infos:
+                rel = zi.filename[len(strip_prefix):] if strip_prefix else zi.filename
+                prev_map[rel] = zi.file_size
+    except (OSError, zipfile.BadZipFile) as exc:
+        return {"ok": False, "error": f"Failed to read baseline ZIP: {exc}"}
+
+    added = [{"path": p, "bytes": cur_map[p]} for p in sorted(cur_map.keys() - prev_map.keys())]
+    removed = [{"path": p, "bytes": prev_map[p]} for p in sorted(prev_map.keys() - cur_map.keys())]
+    changed = []
+    for p in cur_map.keys() & prev_map.keys():
+        if cur_map[p] != prev_map[p]:
+            changed.append({
+                "path": p,
+                "prev_bytes": prev_map[p],
+                "cur_bytes": cur_map[p],
+                "delta": cur_map[p] - prev_map[p],
+            })
+    changed.sort(key=lambda x: (-abs(x["delta"]), x["path"]))
+    added.sort(key=lambda x: (-x["bytes"], x["path"]))
+    removed.sort(key=lambda x: (-x["bytes"], x["path"]))
+    prev_total = sum(prev_map.values())
+    try:
+        base_rel = base_path.relative_to(root).as_posix()
+    except ValueError:
+        base_rel = str(base_path)
+    return {
+        "ok": True,
+        "has_baseline": True,
+        "baseline_zip": base_rel,
+        "available_zips": avail_rels,
+        "added": added[:100],
+        "removed": removed[:100],
+        "changed": changed[:100],
+        "added_count": len(added),
+        "removed_count": len(removed),
+        "changed_count": len(changed),
+        "prev_total_bytes": prev_total,
+        "cur_total_bytes": cur_total,
+        "total_delta_bytes": cur_total - prev_total,
     }
 
 
@@ -926,6 +1233,46 @@ def handle_release_bundle_post(
         res["ok"] = True
         _tr.send_json(handler, res)
         return True
+    if req_path == "/api/release-bundle/diff":
+        cfg = body.get("config") if isinstance(body.get("config"), dict) else None
+        res = diff_release_bundle(
+            target,
+            config=cfg,
+            version_tag=str(body.get("version_tag") or ""),
+            compare_zip=str(body.get("compare_zip") or ""),
+        )
+        _tr.send_json(handler, res, status=200 if res.get("ok") else 400)
+        return True
+    if req_path == "/api/release-bundle/preflight":
+        cfg = body.get("config") if isinstance(body.get("config"), dict) else None
+        res = preflight_release_bundle(
+            target, config=cfg, version_tag=str(body.get("version_tag") or ""),
+        )
+        _tr.send_json(handler, res, status=200 if res.get("ok") else 400)
+        return True
+    if req_path == "/api/release-bundle/open-dir":
+        root = Path(target).expanduser().resolve()
+        out_dir = _resolve_safe_out_dir(root, str(body.get("out_dir") or "dist"))
+        if not out_dir.is_dir():
+            _tr.send_json(handler, {"ok": False, "error": f"Output directory does not exist: {out_dir}"}, status=400)
+            return True
+        opened = False
+        try:
+            import subprocess, sys
+            if sys.platform == "win32":
+                os.startfile(str(out_dir))  # type: ignore[attr-defined]
+                opened = True
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", str(out_dir)])
+                opened = True
+            else:
+                subprocess.Popen(["xdg-open", str(out_dir)])
+                opened = True
+        except Exception as exc:
+            _tr.send_json(handler, {"ok": False, "error": f"Failed to open folder: {exc}"}, status=400)
+            return True
+        _tr.send_json(handler, {"ok": True, "opened": opened, "path": str(out_dir)})
+        return True
     if req_path == "/api/release-bundle/draft-release":
         try:
             from tools import git_workbench as _gw
@@ -937,10 +1284,41 @@ def handle_release_bundle_post(
             title=str(body.get("title") or ""),
             notes=str(body.get("notes") or ""),
             files=body.get("files") if isinstance(body.get("files"), list) else [],
+            prerelease=bool(body.get("prerelease", False)),
         )
         _tr.send_json(handler, res, status=200 if res.get("ok") else 400)
         return True
     return False
+
+
+def handle_release_bundle_get(handler, req_path: str, qs: dict, *, default_root: Path) -> bool:
+    """Handle /api/release-bundle/download GET for built ZIP or SHA256SUMS.txt files."""
+    if req_path != "/api/release-bundle/download":
+        return False
+    raw_target = (qs.get("target_dir") or [str(default_root)])[0]
+    raw_file = (qs.get("file") or [""])[0]
+    if not raw_file:
+        _tr.send_json(handler, {"ok": False, "error": "Missing file parameter"}, status=400)
+        return True
+    root = Path(str(raw_target or default_root)).expanduser().resolve()
+    cand = Path(str(raw_file)).expanduser().resolve()
+    if cand.suffix.lower() not in (".zip", ".txt") or not cand.is_file():
+        _tr.send_json(handler, {"ok": False, "error": "Requested archive file not found"}, status=404)
+        return True
+    try:
+        cand.relative_to(root)
+    except ValueError:
+        _tr.send_json(handler, {"ok": False, "error": "File is outside target repository"}, status=403)
+        return True
+    data = cand.read_bytes()
+    ctype = "application/zip" if cand.suffix.lower() == ".zip" else "text/plain; charset=utf-8"
+    handler.send_response(200)
+    handler.send_header("Content-Type", ctype)
+    handler.send_header("Content-Disposition", f'attachment; filename="{cand.name}"')
+    handler.send_header("Content-Length", str(len(data)))
+    handler.end_headers()
+    handler.wfile.write(data)
+    return True
 
 
 def create_handler(default_root: Path):
@@ -949,6 +1327,7 @@ def create_handler(default_root: Path):
         html_path=RELEASE_BUNDLE_HTML,
         default_root_path="/api/release-bundle/default-root",
         extra_html_paths=("/release-bundle",),
+        on_get_direct=lambda h, p, qs: handle_release_bundle_get(h, p, qs, default_root=default_root),
         on_post_direct=lambda h, p, b: handle_release_bundle_post(h, p, b, default_root=default_root),
     )
 

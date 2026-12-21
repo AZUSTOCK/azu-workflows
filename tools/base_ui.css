@@ -287,6 +287,7 @@
     flex-wrap: wrap;
     padding: 8px 14px;
     background: var(--panel);
+    box-shadow: 0 -4px 0 0 var(--panel);
     border-bottom: 1px solid var(--border);
   }
   .azu-modebar {
@@ -373,6 +374,7 @@
     overflow-x: hidden;
     padding: 10px;
   }
+  .azu-split > * { min-width: 0; min-height: 0; }
   .azu-splitter {
     width: 100%;
     min-width: 6px;
@@ -1123,6 +1125,16 @@
     font-size: 11.5px;
     color: var(--muted);
   }
+  .azu-block-wrap > .azu-block-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 8;
+    background: var(--bg);
+    padding: 10px 14px 8px;
+    margin: -12px -14px 0;
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 -16px 0 0 var(--bg);
+  }
   .azu-block-card {
     flex: 0 0 auto;
     background: var(--panel);
@@ -1602,7 +1614,6 @@
     padding: 8px 0;
     margin: 0 0 10px;
     background: var(--panel);
-    box-shadow: 0 -2px 0 0 var(--panel);
     border-bottom: 1px solid var(--border);
   }
   .azu-preview-tab {
@@ -1635,7 +1646,10 @@
   /* 17. Embedded Iframe Compact Density */
   body.azu-embedded .azu-topbar { padding: 5px 12px; gap: 6px; }
   body.azu-embedded .azu-btn { padding: 4px 8px; font-size: 11.5px; }
-  body.azu-embedded .azu-hide-embedded { display: none !important; }
+  body.azu-embedded .azu-hide-embedded,
+  body.azu-embedded :is([data-azu-theme-btn], #azuAutoThemeBtn, #themeBtn, #theme-btn, #theme-toggle-btn, #btnTheme, #btnThemeToggle, #theme-toggle, #kitThemeBtn) {
+    display: none !important;
+  }
 
   /* 18. Textarea Expand / Collapse Toggle */
   .azu-ta-wrap {
@@ -1871,10 +1885,11 @@
     padding: 10px 16px 8px;
     margin: -14px -16px 8px;
     border-bottom: 1px solid var(--border);
+    box-shadow: 0 -16px 0 0 var(--panel);
   }
   .azu-scanner-wrap > .azu-card > .azu-sticky-bar {
-    padding: 10px 14px 8px;
-    margin: -12px -14px 8px;
+    padding: 10px 12px 8px;
+    margin: -10px -12px 8px;
   }
 
   /* ── Unified Canonical .pill & Button Tokens (shared across main tools) ── */
@@ -1958,6 +1973,7 @@ body.azu-viewport-lock .azu-header-card .azu-stat { padding: 8px 10px; }
 .azu-hsplitter:hover::after, .azu-hsplitter.dragging::after { background: var(--accent); width: 72px; }
 body.azu-resizing-col, body.azu-resizing-col * { cursor: col-resize !important; user-select: none !important; }
 body.azu-resizing-row, body.azu-resizing-row * { cursor: row-resize !important; user-select: none !important; }
+.azu-resizable-box { resize: vertical; overflow: auto; min-height: 120px; max-height: 80vh; }
 
   /* 21. Unified Range Sliders, Spinners, Skeletons, Progress Bars & Dropzones */
   .azu-range {
@@ -2091,7 +2107,7 @@ body.azu-resizing-row, body.azu-resizing-row * { cursor: row-resize !important; 
 
 /* Subtle bottom-right brand watermark (occludable by cards, drawers, and modals) */
 body::after {
-  content: "Azustock Co., Phy";
+  content: "Azustock Co., Phy.";
   position: fixed;
   right: 16px;
   bottom: 10px;
@@ -2112,6 +2128,9 @@ body:has(#tool-stage.active)::after {
   position: relative;
   z-index: 1;
 }
+.azu-popover-host-open {
+  z-index: 9390 !important;
+}
 @media print {
   body::after { display: none; }
 }
@@ -2121,7 +2140,32 @@ body:has(#tool-stage.active)::after {
 pre.code-box, pre.azu-pre, pre.build-dialog-log { resize: vertical; overflow: auto; }
 
 /* azu-scrollbar-stable */
-.azu-modal-body, .guide-body, .azu-table-wrap, .azu-gh-left, .azu-gh-term-body, .rb-list, .gw-term-out {
+.azu-side-body,
+.azu-picker-list,
+.azu-picker-cats,
+.azu-picker-items,
+.azu-table-wrap,
+.guide-toc,
+.azu-modal-body,
+.guide-body,
+.azu-scroll-box,
+.azu-resizable-box,
+.azu-list,
+.azu-cmdp-list,
+.azu-dlg-body,
+.azu-combo-menu,
+.azu-csel-pop,
+.azu-gh-left,
+.azu-gh-term-pre,
+.azu-set-main,
+.azu-diff-pre,
+.azu-diff-uni-wrap,
+.azu-diff-split-wrap,
+.azu-diff-rev-list,
+.azu-diff-rev-pane,
+.rb-list,
+pre.code-box,
+pre.azu-pre {
   scrollbar-gutter: stable;
 }
 
@@ -2146,3 +2190,115 @@ pre.code-box, pre.azu-pre, pre.build-dialog-log { resize: vertical; overflow: au
 .azu-block-add-row { display: flex; gap: 6px; align-items: center; }
 .azu-browse-row { display: flex; gap: 4px; align-items: center; width: 100%; }
 .azu-browse-row > input { flex: 1 1 auto; min-width: 0; }
+
+/* Global Command Palette (Ctrl+K) */
+.azu-cmdp-backdrop { position: fixed; inset: 0; z-index: 9500; background: rgba(2, 6, 23, .62); backdrop-filter: blur(4px); display: none; align-items: flex-start; justify-content: center; padding-top: min(12vh, 96px); }
+.azu-cmdp-backdrop.open { display: flex; }
+.azu-cmdp-modal { width: min(580px, 94vw); max-height: 72vh; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-modal); display: flex; flex-direction: column; overflow: hidden; }
+.azu-cmdp-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--panel-2); }
+.azu-cmdp-inp { flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: var(--text); font-size: 13.5px; font-family: inherit; }
+.azu-cmdp-list { flex: 1 1 auto; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.azu-cmdp-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm); padding: 8px 10px; color: var(--text); cursor: pointer; font-size: 12.5px; transition: background .1s ease, border-color .1s ease; }
+.azu-cmdp-item:hover, .azu-cmdp-item.active { background: var(--accent-soft); border-color: var(--border-accent); }
+.azu-cmdp-cat { font-size: 10.5px; color: var(--muted); padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); white-space: nowrap; }
+.azu-cmdp-kbd { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); padding: 1px 5px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg); }
+
+/* GitHub avatar badge with offline initials fallback */
+.azu-gh-avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid var(--border-strong, rgba(148,163,184,.35));
+  background: var(--accent-soft, rgba(56,189,248,.16));
+  vertical-align: middle;
+}
+.azu-gh-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.azu-gh-avatar-fb {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent, #38bdf8);
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.azu-gh-user-label {
+  display: inline-block;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+/* ── Compact Toolbar Overflow Drawer (azu-more-drawer) ── */
+.azu-more-drawer {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.azu-more-drawer-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.azu-more-drawer-btn[aria-expanded="true"],
+.azu-more-drawer-btn.has-active {
+  border-color: var(--accent, #38bdf8);
+  background: var(--accent-soft, rgba(56, 189, 248, .14));
+  color: var(--text, #f1f5f9);
+}
+.azu-more-drawer-pop {
+  position: fixed;
+  z-index: 9400;
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  max-width: min(460px, calc(100vw - 24px));
+  border-radius: 10px;
+  border: 1px solid var(--border, rgba(148, 163, 184, .28));
+  background: var(--panel, #0f172a);
+  box-shadow: 0 12px 32px rgba(2, 6, 23, .52);
+  opacity: 0;
+  transform: translate3d(0, -4px, 0);
+  transition: opacity .14s ease, transform .14s ease;
+  will-change: opacity, transform;
+}
+.azu-more-drawer-pop.is-open {
+  display: flex;
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+.azu-more-drawer-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border, rgba(148, 163, 184, .28));
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+[data-theme="light"] .azu-more-drawer-pop {
+  background: var(--panel, #ffffff);
+  border-color: rgba(15, 23, 42, .16);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, .16);
+}
+[data-theme="light"] .azu-more-drawer-btn[aria-expanded="true"],
+[data-theme="light"] .azu-more-drawer-btn.has-active {
+  color: #0369a1;
+}

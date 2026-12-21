@@ -2,26 +2,28 @@
 
 > 語言：[English](GUIDE.md) | **繁體中文**
 
-本指南說明 **本機工具中心（Project Hub）**、**Workflow 安裝精靈**、**Discord Embed Studio**、**版本＆發版日誌工作台**、**Git 工作台**、**圖片 EXIF 檢查工具**、**文字編碼與損毀檢查工具**、**圖片裁切與尺寸工具**、**WebP 批次轉檔工具** 與 **儲存庫安全與原圖檢查工具** 等工具的操作方式。
+本指南說明 **本機工具中心（Project Hub）** 與旗下 19 項本機開發工具（涵蓋 Workflow、發版日誌、Git 工作台、Discord Embed、媒體與圖片處理、儲存庫／文字／SEO／相依性／連結稽核、共用函式庫、多語系與 SVG 工具等）的操作方式。
 
 ## 1. 啟動、自動停止、更新檢查與語系切換
 
-- **Windows（推薦入口）**：雙擊 `azu_hub.bat` 即可在單一視窗內切換全部工具；右上角「選單 ▾ → Language」可即時切換英文／繁體中文／日文（指南視窗也會自動跟著切換）。
+- **Windows（推薦入口／支援免安裝可攜包）**：雙擊 `azu_hub.bat` 即可在單一視窗內切換全部工具（若使用 Release 提供的 `azu-workflows-hub-win64-portable-<TAG>.zip` 免安裝可攜包，`azu_hub.bat` 會自動偵測內嵌 Python 環境，免另外安裝 Python）；右上角「選單 ▾ → Language」可即時切換英文／繁體中文／日文（指南視窗也會自動跟著切換）。
 - **macOS / Linux**：執行 `./azu_hub.sh`（首次使用若無執行權限，先執行 `chmod +x *.sh`）；獨立啟動腳本為 `./init_workflow.sh`、`./embed_studio.sh`、`./azu_version_log.sh`。
 - **Windows 獨立啟動器**：`init_workflow.bat`、`embed_studio.bat`、`azu_version_log.bat` 可直接開啟對應工具。
 - **單一專案 Hub**：執行 `python -m tools.project_hub --root <專案目錄>` 可鎖定單一儲存庫（依專案自動掛載發版日誌／Discord Studio，並內建 Git 工作台、EXIF、文字編碼、儲存庫安全、圖片裁切、WebP 轉檔與共用函式庫等通用工具，靜態網站亦會自動掛載 Site Live Preview）。
 - **自動停止**：關閉瀏覽器分頁或在終端機按 `Ctrl+C` 約 2 秒後會自動結束背景伺服器；切換分頁或按 `F5` 重整不會中斷服務。
-- **檢查版本更新**：預設純離線不主動連線；點選「選單 ▾ → 檢查版本更新」（或點擊版本膠囊 →「檢查更新」）才會向 GitHub `releases/latest` 查詢。
+- **檢查版本更新與一鍵自我更新**：啟動後會以低干擾方式於背景靜默檢查是否有新版（亦可隨時從「選單 ▾ → 檢查版本更新」或版本膠囊手動觸發）；Git 複製版支援於更新彈窗一鍵執行 **線上自我更新**（`git fetch --tags && git pull --ff-only`，具未提交變更保護與重啟提醒）。
 - **選用套件**：核心工具僅依賴 Python 3.9+ 標準函式庫；如需 WebP 批次轉檔或彩色測試報表，執行 `pip install -r requirements-optional.txt`（`Pillow`、`azucout`）。
 
 ## 2. AzuWorkflows 操作說明
 
-- **頂部工具列**：開啟工具後會出現在頂部標籤列，點擊可在多個工具間**即時切換且背景不重載**；對標籤按**右鍵**可選擇「重載目前工具」、「在新分頁開啟」、「關閉此工具」、「關閉其他工具」或「關閉全部已開啟工具」。
-- **三大主頁籤**：首頁分為 **網頁互動工具**（支援依分類膠囊篩選）、**建置與驗證指令**（執行測試／稽核並於內嵌面板查看輸出）與 **開發與協議指南**（瀏覽專案技術文件）。
+- **頂部工具列與 GitHub 多帳號快捷選單**：開啟工具後會出現在頂部標籤列，點擊可在多個工具間**即時切換且背景不重載**（右鍵可重載／開新分頁／關閉分頁）。右側 `@帳號 ▾` 選單支援即時切換已登入的 `gh CLI` 帳號（在帳號列按右鍵可快速切換、綁定 Git HTTPS 或登出，並跨工具同步），並內建 **＋ 登入其他 GitHub 帳號…**（瀏覽器 OAuth 登入精靈支援 `gh >= 2.40` 版本檢查與 `已登入(N)` 帳號清單浮層）與 **綁定 Git HTTPS 憑證**（執行 `gh auth setup-git` 讓 `git push` 自動跟隨目前作用中帳號）。
+- **三大主頁籤**：首頁分為 **網頁互動工具**（支援依分類膠囊與關鍵字搜尋框即時篩選，搜尋時自動展開命中分類並隱藏空分類）、**建置與驗證指令**（執行測試／稽核並於內嵌面板查看輸出）與 **開發與協議指南**（瀏覽專案技術文件）。
 - **快速跳轉（`Ctrl+K` / `/`）**：隨時開啟全域搜尋面板，輸入關鍵字即可快速啟動工具、執行指令或開啟指南。
 - **視覺化單元測試面板與滿版工作台展開**：於「建置與驗證指令」分頁可即時串流執行單元測試，查看百分比進度條、各模組通過／略過／失敗分段長條、點擊 KPI 篩選與 Master-Detail 錯誤詳情／單項重跑；測試面板、指令輸出主控台與 GitHub Actions CI 面板皆支援「展開」進入視窗鎖定的 **滿版工作台檢視**（固定標頭＋左右／上下獨立捲軸，按 `Esc` 退出）。
-- **右上角「選單 ▾」**：整合目前工具操作、深／淺色主題與調色盤、自訂工具順序與顯示、**本機備份管理（預覽與一鍵還原 `vls_discard`／`git_discard` 快照，以及清理 30 天前舊備份）**、**AzuWorkflows 設定（確認提示偏好管理）**、開啟本 **工具中心使用指南**、手動檢查版本更新與介面語系切換。
+- **右上角「選單 ▾」**：整合目前工具操作、**專案與備份**（在檔案總管／VS Code 開啟專案、**跨專案關鍵字／TODO 搜尋**、**`.env` 環境檔對照編輯器**、**背景工具與 Port 監控**、本機備份管理與清理 30 天前舊備份）、深／淺色主題與調色盤、自訂工具順序與顯示、**AzuWorkflows 設定（確認提示與偏好匯出入）**、開啟本 **工具中心使用指南**、手動檢查版本更新與介面語系切換。
 - **各工具專屬說明書**：進入個別工具後，點工具頁內的「使用說明書」會開啟該工具專屬的獨立說明；本份全域指南隨時可從 Hub 右上角「選單 ▾ → 工具中心使用指南」開啟。
+- **情境引導精靈與可拖曳浮動進度列**：可從 Hub 首頁、選單或 `Ctrl+K` 指令面板開啟，提供 6 大常見情境的步驟勾選與一鍵啟動；啟動步驟後會顯示可自由拖曳的浮動進度列（支援標記完成、下一步、展開／收合清單切換，並可點擊「收合引導」平滑變形為圓形按鈕，再次點擊依所在左右半邊朝螢幕中央展開）。
+- **可拖拉尺寸記憶與偏好匯出入**：分隔線、可調高度區塊與 Hub／工具彈窗均支援拖拉調整並自動記憶尺寸（視窗縮小時自動夾限），可於 **選單 → 設定** 匯出／匯入可攜式偏好或一鍵重設所有版面尺寸。
 
 ## 3. Hub 鍵盤快捷鍵
 
@@ -36,12 +38,14 @@
 ## 4. 主要工具功能速查
 
 ### Workflow 安裝精靈（`init_workflow.bat` / `init_workflow.sh`）
+- 支援勾選 **GitHub Wiki 自動同步**（`reusable-wiki-sync.yml`／`scripts/wiki_sync.py`），並內建 3 步驟 **GitHub Wiki 啟用與同步檢查** 進度彈窗（一鍵 `gh repo edit --enable-wiki`、`.wiki.git` 初始化檢查與本機乾跑預覽）。
 - 選擇本機專案資料夾後會自動偵測既有 `.github/workflows/*.yml`。
 - 可一鍵設定 `reusable-log-release`、`reusable-discord-release`、`reusable-pages-deploy`、`reusable-pypi-publish` 與 `reusable-python-ci`（支援 `text_inspector`、`repo_guard`、`forbid_ori` 與自訂 `forbid_patterns` 檢查閘門）。
 - 支援單一 repo 獨立設定 Discord 連結欄位、`owner_repo`、`default_branch`、`title_format`、`require_ci`，以及 **作者來源覆寫**（`author_mode`：跟隨共用預設／`actor` 推送者／`owner` 組織擁有者／`custom` 自訂／`release` 原作者）。
 - 右側提供可收合、可拖曳調整寬度的 YAML 與即時 Discord Embed 預覽，寫入前附差異比對、自動備份與還原，並支援 **三方基準同步（3-Way Baseline Sync）**（`template_hashes` 狀態偵測、`# azu:custom-start` … `# azu:custom-end` 客製區塊保護、`# azu-workflows: ignore` 退出同步、單檔 **釘選／取消釘選** 與 **以目前檔案作為基準**）。
 
 ### Discord Embed Studio（`embed_studio.bat` / `embed_studio.sh`）
+- 本機測試用 Webhook URL 與設定檔僅暫存於瀏覽器 `sessionStorage`（關閉分頁即清除，絕不寫入檔案或隨設定匯出）。
 - 視覺化編輯共用的 `scripts/discord_embed_config.json`（狀態標籤配色、版面文字、提及規則）。
 - 支援 **Pre-release 專屬樣式**（`prerelease_title_suffix`、`prerelease_color`、`prerelease_footer_template`、`suppress_mention_on_prerelease`、`skip_prerelease`）與 **全庫預設 `author_mode`**。
 - 儲存前均會顯示差異比對確認框並自動備份。
@@ -54,8 +58,9 @@
 - 內建 **執行建置（Build Action Hook）** 接口：會自動讀取目標專案 `.azuworkflows/.azu_versions.json`（向下相容 `tools/.azu_versions.json`）的 `extensions.build_actions`，或自動銜接 `.azuworkflows/hub_config.json`（向下相容 `tools/hub_config.json`） 中 `id: "build"`（或標記 `vls_expose: true`）的任務與建置模式；執行結果以彈窗顯示 stdout/stderr 並自動重整版本與快照狀態。
 
 ### Git 工作台（`/git-workbench`）
+- 內建**進階與深度 Git 功能組**（Compare Refs、File Blame、Hunk 局部暫存、視覺化 Bisect、Reflog／安全重設、區塊級衝突解決器、視覺化互動式 Rebase、Pre-commit Hooks、Remote／Config／Patch／Worktree，以及單檔歷史與還原、SSH／GPG 簽章、`.git` Top 20 大檔健檢與 90 天 Repo Insights）、Conventional Commits `+ Scope` 自動推斷、`M/A/D/U` 狀態篩選、視窗聚焦自動重整、GitHub 多帳號切換與頭像徽章，以及 GitHub 分頁的 3 步驟 **Wiki 檢查** 進度彈窗。
 - **工作區變更與快速提交**：支援清單／變更樹／檔案總管三模式檢視、AzuDiffUI 即時左右對比與單段還原、一鍵 **全部暫存並提交（`git add -A && commit`）**、**Pull（`--ff-only`）** 與 Push；整檔還原前一律自動備份至 `.azu-backups/git_discard/`。
-- **GitHub CLI（`gh`）與快速 PR 精靈**：內建 4 步驟 **快速 PR 與合併精靈**（`add . & Commit` → `Push & 建立 PR` → 即時 CI 檢查輪詢與安全合併 → 同步目標分支），並整合 PR／Actions Workflow（含 Workflow 與狀態篩選、自動解析 `workflow_dispatch` 參數手動觸發、取消／刪除／重跑 Run、啟用／停用 Workflow 與 Log 檢視）／Release／Secrets 管理與底部互動式 `git`／`gh` 終端機。
+- **GitHub CLI（`gh`）與快速 PR 精靈**：內建 4 步驟 **快速 PR 與合併精靈**（`add . & Commit` → `Push & 建立 PR` → 即時 CI 檢查輪詢與安全合併 → 同步目標分支），並整合 PR／Actions Workflow（含 Workflow 與狀態篩選、自動解析 `workflow_dispatch` 參數手動觸發、取消／刪除／重跑 Run、啟用／停用 Workflow 與 Log 檢視）／Release／Secrets 管理、Issues、Actions Variables、Repo Meta／Topics／Pages／Token Scopes、Branch Protection、PR Diff & Review，以及支援多終端機分頁與自訂常用指令片段（Saved Snippets）的底部互動式 `git`／`gh` 終端機。
 - **分支、Tag、安全撤銷與規則雙向管理**：支援 Stash 暫存、雙向分支合併（衝突自動中止還原）、已合併分支清理、Canvas 分支樹與 Commit Diff、本機／遠端 Tag 同步、未推送軟撤銷（`reset --soft`）與安全 `revert`，以及 `.gitignore`／`.gitattributes`／`.release_bundle.json` 積木＋即時檔案樹雙向編輯器。
 - CLI／GUI：`python tools/git_workbench.py --root <專案目錄>`（`--check --json` 可供腳本檢查）。
 
@@ -74,6 +79,9 @@
 - 多核心平行將 PNG／JPG／JPEG 轉為 WebP（需先安裝 `requirements-optional.txt` 內的選用套件 `Pillow`）。
 - 自動略過 `*_ori.*` 原圖、可選填版權 EXIF 欄位，覆寫既有檔案前會自動備份至 `.azu-backups/`。
 - CLI／GUI：`python -m tools.webp_converter <目錄> [--scan-only] [--gui]`。
+
+### 媒體發布管線（`/media-pipeline`）
+- 串聯圖片裁切縮放、WebP 批次轉檔、EXIF 清理與版權署名的一站式靜態網站媒體發布流程，保留 `*_ori.*` 原圖保護與備份還原。
 
 ### 儲存庫安全與原圖檢查工具（Repository Guard）
 - 唯讀掃描工具（Hub 或 CLI `python -m tools.repo_guard <目錄> [--gui]`），可偵測誤追蹤的備份資料夾、本機狀態檔、`.env`／私鑰、疑似密鑰（不外洩原文）與超大檔案。
@@ -118,7 +126,7 @@
 - **Release 資產與 `.gitattributes` 控管**（安裝精靈步驟 3「Release 資產與 `.gitattributes` 打包控管」）：
   - 以獨立標記區塊託管 `.gitattributes` 的 `export-ignore` 規則（保留既有換行設定），並可即時點擊 **預覽匯出／排除檔案** 查看保留與排除清單。
   - 選擇資料夾或載入專案時會**自動導入**既有 `.gitattributes` 手寫規則與 `scripts/build_release_bundle.py` 打包常數作為參考（未勾選託管前不寫回磁碟、不污染追蹤狀態，避免誤判 `待同步`）。
-  - 可產生 **`.release_bundle.json`** 控管自訂 Release ZIP（`zip_name`、`include_paths`、`exclude_globs`、`wrap_root_dir`、`version_json`、`sha256`），並支援額外 `asset_files` Glob、`generate_release_notes`、自動產生 **`SHA256SUMS.txt`**，以及手動指定 **`tag_override`** 重建／補傳資產。
+  - 可產生 **`.release_bundle.json`** 控管自訂 Release ZIP（`zip_name`、`include_paths`、`exclude_globs`、`wrap_root_dir`、`version_json`、`sha256`），並支援額外 `asset_files` Glob、`generate_release_notes`、自動產生 **`SHA256SUMS.txt`**、選用 **浮動主版本 Tag（`update_major_tag` / `scripts/update_major_tag.py`，如 `@U0` / `@v1`）**，以及手動指定 **`tag_override`** 重建／補傳資產。
 - **GitHub Pages 檢查門檻**（`reusable-pages-deploy.yml`）：
   - 支援 `dry_run` 預覽檢查模式、**`site_health_check`**（檢查 `index.html`、`404.html`、`CNAME`、`robots.txt`、`sitemap.xml`、檔案總數、總大小與前五大檔案並寫入 `$GITHUB_STEP_SUMMARY`）、`required_site_files`、EXIF／GPS 掃描（`check_exif` / `strict_exif`，預設保留純 `Artist`／`Copyright` 版權標籤不誤殺），以及大型未轉檔圖片警告（`check_webp` / `webp_warn_kb` / `strict_webp`，自動排除 `publish_dir` 避免重複計數）。
 - **Python CI 與 PyPI**（`reusable-python-ci.yml` / `reusable-pypi-publish.yml`）：

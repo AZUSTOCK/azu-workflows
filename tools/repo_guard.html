@@ -33,7 +33,7 @@
     .row-rm-btn svg { width: 12px; height: 12px; }
     .rg-modal-title { font: 700 13px/1.3 var(--mono, ui-monospace, Consolas, monospace); color: var(--text); word-break: break-all; }
     .rg-modal-foot { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 14px; border-top: 1px solid var(--border); background: var(--panel-2); }
-    .rg-code-box { margin: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); overflow: auto; font: 12px/1.55 var(--mono, ui-monospace, Consolas, monospace); }
+    .rg-code-box { margin: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); overflow: auto; scrollbar-gutter: stable; font: 12px/1.55 var(--mono, ui-monospace, Consolas, monospace); }
     .rg-code-line { display: flex; gap: 10px; padding: 2px 10px; white-space: pre; }
     .rg-code-line.focus { background: color-mix(in srgb, var(--err) 18%, transparent); border-left: 3px solid var(--err); padding-left: 7px; }
     .rg-code-no { color: var(--muted); min-width: 42px; text-align: right; user-select: none; flex-shrink: 0; }
@@ -60,7 +60,7 @@
         </div>
       </div>
       <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="repo-guard"><span data-svg="book"></span><span>使用說明書</span></button>
-      <button type="button" id="scanBtn" class="azu-btn primary"><span data-svg="refresh"></span><span>開始掃描</span></button>
+      <button type="button" id="openRgWizBtn" class="azu-btn small"><span data-svg="sparkle"></span><span>修復與防護精靈</span></button><button type="button" id="scanBtn" class="azu-btn primary"><span data-svg="refresh"></span><span>開始掃描</span></button>
     </div>
   </div>
 
@@ -686,6 +686,9 @@ async function runScan() {
 }
 
 async function copyText(text, okMsg) {
+  if (typeof window.azuCopyTextWithToast === 'function') {
+    return window.azuCopyTextWithToast(text, okMsg, '複製失敗');
+  }
   if (await window.azuCopyText(text)) toast(okMsg);
   else toast('複製失敗', true);
 }
@@ -763,6 +766,12 @@ async function saveRepoConfig() {
 $('loadRepoCfgBtn').addEventListener('click', () => loadRepoConfig(false));
 $('saveRepoCfgBtn').addEventListener('click', saveRepoConfig);
 $('scanBtn').addEventListener('click', runScan);
+if (typeof window.azuRegisterCommands === 'function') {
+  window.azuRegisterCommands([
+    { id: 'rg-run-scan', label: '執行 Repo Guard 掃描', cat: 'Repo Guard', keywords: 'scan audit guard', run: () => runScan() },
+    { id: 'rg-open-wiz', label: '開啟修復與防護精靈', cat: 'Repo Guard', keywords: 'wizard fix', run: () => { if ($('openRgWizBtn')) $('openRgWizBtn').click(); } },
+  ]);
+}
 $('addPatternBtn').addEventListener('click', addPatternsFromInput);
 $('patternInput').addEventListener('keydown', e => {
   if (window.azuIsPlainEnter(e)) { e.preventDefault(); addPatternsFromInput(); }
@@ -974,7 +983,156 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('rgPrevi
   await loadRepoConfig(true);
 })();
 
-  if (window.azuBindRuleBlocks) {
+  function openRepoGuardWizard() {
+  if (typeof window.azuOpenStepperModal !== 'function') {
+    if (window.azuToast) window.azuToast('流程彈窗元件尚未載入，請重新整理頁面。', true);
+    return;
+  }
+  const getTarget = () => ($('targetDir').value || '').trim();
+  const getPatterns = () => Array.isArray(state.patterns) ? [...state.patterns] : [];
+  const getForbidOri = () => Boolean($('chkForbidOri') && $('chkForbidOri').checked);
+
+  window.azuOpenStepperModal({
+    title: 'Repo Guard 違規修復與防護精靈',
+    subtitle: '依序檢視違規項、預覽並套用 .gitignore 補丁，再安裝 Git pre-commit Hook',
+    steps: [
+      {
+        id: '1', num: '1', title: '掃描與違規盤點',
+        badge: '待掃描',
+        bodyHtml: `<div id="rgWizScanSummary" style="font-size:12px;color:var(--muted);">正在執行儲存庫安全掃描…</div>`,
+        actionsHtml: `<button type="button" class="azu-btn small" id="rgWizRescanBtn">重新掃描</button>`,
+      },
+      {
+        id: '2', num: '2', title: '預覽與套用 .gitignore 補丁',
+        badge: '待預覽',
+        bodyHtml: `<div id="rgWizGiInfo" style="font-size:12px;color:var(--muted);">先產生 .gitignore 補丁預覽，確認無誤後自動備份並寫入。</div>`,
+        actionsHtml: `<button type="button" class="azu-btn small" id="rgWizPreviewGiBtn">預覽補丁</button><button type="button" class="azu-btn small primary" id="rgWizApplyGiBtn">套用 .gitignore</button>`,
+      },
+      {
+        id: '3', num: '3', title: '安裝 Git pre-commit Hook',
+        badge: '待檢查',
+        bodyHtml: `<div id="rgWizHookInfo" style="font-size:12px;color:var(--muted);">檢查目標專案的 .githooks/pre-commit 狀態。</div>`,
+        actionsHtml: `<button type="button" class="azu-btn small primary" id="rgWizInstallHookBtn">安裝 / 啟用 Hook</button>`,
+      },
+    ],
+    rightTabs: [
+      { id: 'diff', label: '.gitignore 補丁預覽', html: '<div id="rgWizDiffBox" style="padding:12px;font-size:12px;color:var(--muted);">點擊「預覽補丁」查看即將加入 .gitignore 的規則。</div>' },
+    ],
+    onMount: (ctl) => {
+      const q = (id) => ctl.el.querySelector('#' + id);
+      const doScan = async () => {
+        ctl.setStep('1', { state: 'run', badge: '掃描中…' });
+        ctl.setTermState('掃描中…', 'run');
+        try {
+          const d = await window.azuApiJson('/api/repo-guard/scan', {
+            target_dir: getTarget(),
+            forbid_patterns: getPatterns(),
+            forbid_ori: getForbidOri(),
+            check_secrets: true,
+          });
+          const sum = d.summary || {};
+          const errs = Number(sum.error || 0);
+          const warns = Number(sum.warn || 0);
+          q('rgWizScanSummary').innerHTML = `掃描完成：<strong>${errs}</strong> 個錯誤、<strong>${warns}</strong> 個警告（共 ${(d.findings || []).length} 筆）。`;
+          ctl.setStep('1', {
+            state: errs > 0 ? 'warn' : 'ok',
+            badge: errs > 0 ? `${errs} 錯誤` : (warns > 0 ? `${warns} 警告` : '通過'),
+            badgeCls: errs > 0 ? 'warn' : 'ok',
+          });
+          ctl.appendLog(`掃描完成：error=${errs}, warn=${warns}`);
+          ctl.setTermState(errs > 0 ? '發現違規' : '掃描通過', errs > 0 ? 'warn' : 'ok');
+          return true;
+        } catch (err) {
+          ctl.setStep('1', { state: 'err', badge: '失敗', badgeCls: 'warn' });
+          ctl.appendLog(`掃描失敗：${err.message || err}`);
+          ctl.setTermState('失敗', 'warn');
+          return false;
+        }
+      };
+      const doPreviewGi = async () => {
+        ctl.setStep('2', { state: 'run', badge: '計算中…' });
+        try {
+          const d = await window.azuApiJson('/api/repo-guard/preview-gitignore', {
+            target_dir: getTarget(),
+            forbid_patterns: getPatterns(),
+            forbid_ori: getForbidOri(),
+          });
+          const added = d.added || d.to_add || [];
+          q('rgWizGiInfo').textContent = added.length
+            ? `預計新增 ${added.length} 條規則至 .gitignore。`
+            : '.gitignore 已涵蓋所有防護規則，無須修改。';
+          q('rgWizDiffBox').innerHTML = added.length
+            ? `<pre class="mono" style="margin:0;padding:8px;border-radius:6px;background:var(--surface-2, rgba(0,0,0,.15));font-size:11.5px;white-space:pre-wrap;">${added.map(x => '+ ' + x).join('\n')}</pre>`
+            : '<div style="color:var(--ok);">無需新增規則。</div>';
+          ctl.setStep('2', { state: 'ok', badge: added.length ? `+${added.length} 條` : '已同步', badgeCls: 'ok' });
+          ctl.appendLog(`.gitignore 補丁預覽：預計新增 ${added.length} 條規則`);
+          return true;
+        } catch (err) {
+          ctl.setStep('2', { state: 'err', badge: '失敗', badgeCls: 'warn' });
+          ctl.appendLog(`預覽失敗：${err.message || err}`);
+          return false;
+        }
+      };
+      const doApplyGi = async () => {
+        ctl.setStep('2', { state: 'run', badge: '寫入中…' });
+        try {
+          const d = await window.azuApiJson('/api/repo-guard/apply-gitignore', {
+            target_dir: getTarget(),
+            forbid_patterns: getPatterns(),
+            forbid_ori: getForbidOri(),
+            backup: true,
+          });
+          const cnt = (d.added || d.added_rules || []).length;
+          ctl.setStep('2', { state: 'ok', badge: cnt ? `已寫入 ${cnt} 條` : '無變更', badgeCls: 'ok' });
+          ctl.appendLog(cnt ? `已寫入 ${cnt} 條規則至 .gitignore（已建立備份）` : '.gitignore 已經是最新狀態');
+          if (window.azuToast) window.azuToast('已更新 .gitignore');
+          await runScan();
+          return true;
+        } catch (err) {
+          ctl.setStep('2', { state: 'err', badge: '失敗', badgeCls: 'warn' });
+          ctl.appendLog(`寫入 .gitignore 失敗：${err.message || err}`);
+          return false;
+        }
+      };
+      const checkHook = async () => {
+        try {
+          const st = await window.azuApiJson('/api/repo-guard/hook-status', { target_dir: getTarget() });
+          const installed = Boolean(st.installed || st.active);
+          q('rgWizHookInfo').textContent = installed
+            ? '目前已安裝並啟用 pre-commit 安全攔截 Hook。'
+            : '尚未安裝 pre-commit Hook，點擊下方按鈕即可自動安裝並設定 core.hooksPath。';
+          ctl.setStep('3', { state: installed ? 'ok' : '', badge: installed ? '已啟用' : '未安裝', badgeCls: installed ? 'ok' : '' });
+        } catch (err) {
+          q('rgWizHookInfo').textContent = '無法讀取 Hook 狀態：' + (err.message || err);
+        }
+      };
+      const doInstallHook = async () => {
+        ctl.setStep('3', { state: 'run', badge: '安裝中…' });
+        try {
+          await window.azuApiJson('/api/repo-guard/install-hook', { target_dir: getTarget() });
+          ctl.setStep('3', { state: 'ok', badge: '已安裝', badgeCls: 'ok' });
+          ctl.appendLog('已安裝並啟用 Git pre-commit Hook');
+          ctl.setTermState('防護就緒', 'ok');
+          if (window.azuToast) window.azuToast('已安裝 pre-commit Hook');
+          await checkHook();
+        } catch (err) {
+          ctl.setStep('3', { state: 'err', badge: '失敗', badgeCls: 'warn' });
+          ctl.appendLog(`安裝 Hook 失敗：${err.message || err}`);
+        }
+      };
+      q('rgWizRescanBtn').onclick = doScan;
+      q('rgWizPreviewGiBtn').onclick = doPreviewGi;
+      q('rgWizApplyGiBtn').onclick = doApplyGi;
+      q('rgWizInstallHookBtn').onclick = doInstallHook;
+      doScan();
+      doPreviewGi();
+      checkHook();
+    },
+  });
+}
+if ($('openRgWizBtn')) $('openRgWizBtn').addEventListener('click', openRepoGuardWizard);
+
+if (window.azuBindRuleBlocks) {
     window.azuBindRuleBlocks('ignoreInput', { initialMode: 'blocks' });
   }
 </script>

@@ -25,7 +25,8 @@
       bodyEl.innerHTML = '<div style="padding:18px;text-align:center;color:var(--muted);">正在掃描所有已登記專案…</div>';
       try {
         const data = await window.azuFetch('/api/hub/drift', { checkOk: false });
-        const rows = data.repos || [];
+        const _isPinned = (dir) => typeof window.azuIsPinnedRepo === 'function' && window.azuIsPinnedRepo(dir);
+        const rows = (data.repos || []).slice().sort((a, b) => Number(_isPinned(b.target_dir)) - Number(_isPinned(a.target_dir)));
         if (!rows.length) {
           bodyEl.innerHTML = '<div style="padding:18px;text-align:center;color:var(--muted);">尚未登記任何專案，請先於 Workflow Setup Wizard 開啟並套用專案。</div>';
           return;
@@ -45,14 +46,18 @@
             if (g.stash) gitParts.push(hubPill(`${g.stash} stash`, ''));
           }
           const gitBadge = g.in_git ? `<div style="display:flex;gap:4px;flex-wrap:wrap;">${gitParts.join('')}</div>` : hubPill('-', '');
+          const pinned = _isPinned(row.target_dir);
+          const pinBtn = `<button type="button" class="azu-btn xs${pinned ? ' primary' : ''}" data-pin-repo-dir="${esc(row.target_dir)}" data-pin-repo-name="${esc(row.repo_name)}" title="釘選至清單頂部與 Ctrl+K 指令面板">${esc(pinned ? '已釘選' : '釘選')}</button>`;
           const acts = row.exists
-            ? `<div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn" style="padding:3px 8px;font-size:11.5px;" data-drift-tool="wizard" data-drift-dir="${esc(row.target_dir)}">${esc('開精靈')}</button><button type="button" class="btn" style="padding:3px 8px;font-size:11.5px;" data-drift-tool="shared-library" data-drift-dir="${esc(row.target_dir)}">${esc('開共用庫')}</button><button type="button" class="btn" style="padding:3px 8px;font-size:11.5px;" data-drift-tool="version-log" data-drift-dir="${esc(row.target_dir)}">${esc('開日誌')}</button></div>`
-            : '-';
+            ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">${pinBtn}<button type="button" class="azu-btn xs" data-drift-tool="git-workbench" data-drift-dir="${esc(row.target_dir)}">${esc('Git')}</button><button type="button" class="azu-btn xs" data-drift-tool="wizard" data-drift-dir="${esc(row.target_dir)}">${esc('開精靈')}</button><button type="button" class="azu-btn xs" data-drift-tool="shared-library" data-drift-dir="${esc(row.target_dir)}">${esc('開共用庫')}</button><button type="button" class="azu-btn xs" data-drift-tool="version-log" data-drift-dir="${esc(row.target_dir)}">${esc('開日誌')}</button></div>`
+            : pinBtn;
           return `<tr><td><strong>${esc(row.repo_name)}</strong><div style="font-size:11px;color:var(--muted);">${esc(row.target_dir)}</div></td><td>${gitBadge}</td><td>${wfBadge}</td><td>${libBadge}</td><td>${draftBadge}</td><td>${acts}</td></tr>`;
         }).join('');
-        const sumBar = `<span>${esc('受管專案')}</span>: <strong>${s.total || 0}</strong> ｜ <span>${esc('Workflow 待同步')}</span>: <strong>${s.wf_drift || 0}</strong> ｜ <span>${esc('共用程式庫落後')}</span>: <strong>${s.lib_drift || 0}</strong> ｜ <span>${esc('含草稿日誌')}</span>: <strong>${s.with_drafts || 0}</strong>`;
-        bodyEl.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px;color:var(--muted);"><div>${sumBar}</div><div style="display:flex;gap:6px;"><button type="button" id="hub-drift-fetch-btn" class="btn" style="padding:4px 10px;font-size:12px;">全部 Fetch</button><button type="button" id="hub-drift-pull-btn" class="btn" style="padding:4px 10px;font-size:12px;" title="僅對工作區乾淨且落後遠端的專案執行 git pull --ff-only">安全 Pull</button></div></div>` +
-          `<table class="azu-table"><thead><tr><th>專案</th><th>Git 狀態</th><th>Workflow 同步</th><th>共用函式庫</th><th>草稿日誌</th><th>操作</th></tr></thead><tbody>${trHtml}</tbody></table>`;
+        const dirtyRepos = rows.filter((r) => r.git && r.git.dirty > 0).length;
+        const aheadRepos = rows.filter((r) => r.git && r.git.ahead > 0).length;
+        const sumBar = `<span>${esc('受管專案')}</span>: <strong>${s.total || 0}</strong> ｜ <span>${esc('未提交')}</span>: <strong>${dirtyRepos}</strong> ｜ <span>${esc('待推送')}</span>: <strong>${aheadRepos}</strong> ｜ <span>${esc('Workflow 待同步')}</span>: <strong>${s.wf_drift || 0}</strong> ｜ <span>${esc('共用程式庫落後')}</span>: <strong>${s.lib_drift || 0}</strong> ｜ <span>${esc('含草稿日誌')}</span>: <strong>${s.with_drafts || 0}</strong>`;
+        bodyEl.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px;color:var(--muted);"><div>${sumBar}</div><div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" id="hub-drift-fetch-btn" class="azu-btn small">全部 Fetch</button><button type="button" id="hub-drift-pull-btn" class="azu-btn small" title="僅對工作區乾淨且落後遠端的專案執行 git pull --ff-only">安全 Pull</button><button type="button" id="hub-batch-rg-btn" class="azu-btn small">批次 Repo Guard</button><button type="button" id="hub-batch-dep-btn" class="azu-btn small">批次依賴稽核</button></div></div>` +
+          `<div style="overflow-x:auto;width:100%;"><table class="azu-table"><thead><tr><th>專案</th><th>Git 狀態</th><th>Workflow 同步</th><th>共用函式庫</th><th>草稿日誌</th><th>操作</th></tr></thead><tbody>${trHtml}</tbody></table></div><div id="hub-batch-audit-out" style="margin-top:10px;"></div>`;
         const fetchBtn = document.getElementById('hub-drift-fetch-btn');
         if (fetchBtn) {
           fetchBtn.addEventListener('click', async () => {
@@ -83,6 +88,37 @@
             }
           });
         }
+        const runBatchAudit = async (mode, btnEl, label) => {
+          const outEl = document.getElementById('hub-batch-audit-out');
+          if (btnEl) btnEl.disabled = true;
+          if (outEl) outEl.innerHTML = `<div class="azu-empty">正在跨專案執行 ${esc(label)}…</div>`;
+          try {
+            const res = await window.azuFetch('/api/hub/batch-audit', { method: 'POST', body: { mode }, checkOk: false });
+            const items = (res && res.results) || [];
+            if (outEl) {
+              outEl.innerHTML = `<div style="font-size:12px;font-weight:700;margin-bottom:6px;">${esc(label)}結果（通過 ${res.clean || 0} / ${res.total || 0}）</div>`
+                + items.map((it) => `<div class="azu-list-item" style="display:flex;justify-content:space-between;gap:8px;font-size:12px;"><span><strong>${esc(it.repo_name)}</strong></span><span class="azu-pill ${it.ok && !it.warnings ? 'ok' : 'warn'}">${esc(it.summary)}</span></div>`).join('');
+            }
+            hubToast(`${label}完成：通過 ${res.clean || 0} / ${res.total || 0}`, !!(res && res.issues));
+            if (typeof window.azuNotifyDone === 'function') window.azuNotifyDone(label + '完成', `通過 ${res.clean || 0} / ${res.total || 0}`);
+          } catch (err) {
+            hubToast(`${label}失敗：` + (err && err.message || String(err)), true);
+          } finally {
+            if (btnEl) btnEl.disabled = false;
+          }
+        };
+        const rgBtn = document.getElementById('hub-batch-rg-btn');
+        if (rgBtn) rgBtn.addEventListener('click', () => runBatchAudit('repo_guard', rgBtn, 'Repo Guard 批次稽核'));
+        const depBtn = document.getElementById('hub-batch-dep-btn');
+        if (depBtn) depBtn.addEventListener('click', () => runBatchAudit('dep_auditor', depBtn, '依賴版本批次稽核'));
+        bodyEl.querySelectorAll('[data-pin-repo-dir]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (typeof window.azuTogglePinnedRepo === 'function') {
+              window.azuTogglePinnedRepo(btn.getAttribute('data-pin-repo-name') || '', btn.getAttribute('data-pin-repo-dir') || '');
+              loadDrift();
+            }
+          });
+        });
         bodyEl.querySelectorAll('[data-drift-tool]').forEach((btn) => {
           btn.addEventListener('click', () => {
             const tid = btn.getAttribute('data-drift-tool');
@@ -125,14 +161,15 @@
       bodyEl.innerHTML = '<div style="padding:18px;text-align:center;color:var(--muted);">正在載入已登記專案…</div>';
       try {
         const data = await window.azuFetch('/api/hub/managed-projects', { checkOk: false });
-        const rows = (data && data.projects) || [];
+        const _isProjPinned = (dir) => typeof window.azuIsPinnedRepo === 'function' && window.azuIsPinnedRepo(dir);
+        const rows = ((data && data.projects) || []).slice().sort((a, b) => Number(_isProjPinned(b.target_dir)) - Number(_isProjPinned(a.target_dir)));
         let html = '';
         if (pickedDir) {
           html += `<div style="margin-bottom:12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--card-2);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
             <div><div style="font-size:11.5px;color:var(--muted);">已選擇資料夾</div><div style="font-weight:600;word-break:break-all;">${esc(pickedDir)}</div></div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button type="button" class="btn primary" style="padding:4px 10px;font-size:12px;" data-proj-act="hub" data-proj-dir="${esc(pickedDir)}">${esc('開啟專案 Hub')}</button>
-              <button type="button" class="btn" style="padding:4px 10px;font-size:12px;" data-proj-act="preview" data-proj-dir="${esc(pickedDir)}">${esc('預覽網站')}</button>
+              <button type="button" class="azu-btn small" data-proj-act="preview" data-proj-dir="${esc(pickedDir)}">${esc('預覽網站')}</button>
             </div>
           </div>`;
         }
@@ -150,14 +187,24 @@
               if (!parts.length) parts.push(hubPill('純資料夾', ''));
               badges = parts.join(' ');
             }
+            const pPinned = _isProjPinned(row.target_dir);
+            const pPinBtn = `<button type="button" class="azu-btn xs${pPinned ? ' primary' : ''}" data-proj-pin-dir="${esc(row.target_dir)}" data-proj-pin-name="${esc(row.repo_name)}" title="釘選至頂部與 Ctrl+K">${esc(pPinned ? '已釘選' : '釘選')}</button>`;
             const acts = row.exists
-              ? `<div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn primary" style="padding:3px 9px;font-size:11.5px;" data-proj-act="hub" data-proj-dir="${esc(row.target_dir)}">${esc('開啟 Hub')}</button>${row.has_site ? `<button type="button" class="btn" style="padding:3px 9px;font-size:11.5px;" data-proj-act="preview" data-proj-dir="${esc(row.target_dir)}">${esc('預覽網站')}</button>` : ''}</div>`
-              : '-';
+              ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">${pPinBtn}<button type="button" class="btn primary" style="padding:3px 9px;font-size:11.5px;" data-proj-act="hub" data-proj-dir="${esc(row.target_dir)}">${esc('開啟 Hub')}</button>${row.has_site ? `<button type="button" class="btn" style="padding:3px 9px;font-size:11.5px;" data-proj-act="preview" data-proj-dir="${esc(row.target_dir)}">${esc('預覽網站')}</button>` : ''}</div>`
+              : pPinBtn;
             return `<tr><td><strong>${esc(row.repo_name)}</strong><div style="font-size:11px;color:var(--muted);">${esc(row.target_dir)}</div></td><td>${badges}</td><td>${acts}</td></tr>`;
           }).join('');
           html += `<table class="azu-table"><thead><tr><th>專案</th><th>網站／日誌</th><th>操作</th></tr></thead><tbody>${trHtml}</tbody></table>`;
         }
         bodyEl.innerHTML = html;
+        bodyEl.querySelectorAll('[data-proj-pin-dir]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (typeof window.azuTogglePinnedRepo === 'function') {
+              window.azuTogglePinnedRepo(btn.getAttribute('data-proj-pin-name') || '', btn.getAttribute('data-proj-pin-dir') || '');
+              loadProjects();
+            }
+          });
+        });
         bodyEl.querySelectorAll('[data-proj-act]').forEach((btn) => {
           btn.addEventListener('click', () => {
             launchAction(btn.getAttribute('data-proj-act'), btn.getAttribute('data-proj-dir') || '');
@@ -232,15 +279,26 @@
 (function initHubGlobalRepoSwitcher() {
   const sel = document.getElementById('hub-global-repo-sel');
   if (!sel) return;
-  const broadcast = (dir) => {
+  const normPath = (p) => (typeof window.azuNormPath === 'function' ? window.azuNormPath(p) : String(p || '').toLowerCase());
+  const broadcast = (dir, force = false) => {
     document.querySelectorAll('iframe.tool-frame').forEach((f) => {
-      try { f.contentWindow.postMessage({ type: 'azu-active-repo', targetDir: dir }, '*'); } catch {}
+      try { f.contentWindow.postMessage({ type: 'azu-active-repo', targetDir: dir, force: Boolean(force) }, '*'); } catch {}
     });
   };
   sel.addEventListener('change', () => {
     const val = sel.value || '';
     try { localStorage.setItem('azu_hub_active_repo', val); } catch {}
-    if (val) broadcast(val);
+    if (val) broadcast(val, true);
+  });
+  window.addEventListener('message', (ev) => {
+    const d = ev && ev.data;
+    if (!d || d.type !== 'azu-repo-changed' || !d.targetDir) return;
+    const dir = String(d.targetDir).trim();
+    if (!dir) return;
+    try { localStorage.setItem('azu_hub_active_repo', dir); } catch {}
+    const targetNorm = normPath(dir);
+    const hit = Array.from(sel.options || []).find((o) => normPath(o.value) === targetNorm);
+    if (hit && sel.value !== hit.value) sel.value = hit.value;
   });
   let _repoSwitcherLoaded = false;
   window.loadHubRepoSwitcher = function loadHubRepoSwitcher(isProjectHub) {
@@ -301,3 +359,640 @@
   }
 })();
 
+
+
+  // Guided Workflow Scenario Wizard & Quick-Reference Table
+  (() => {
+    const modal = document.getElementById('hub-scenario-backdrop');
+    const bodyEl = document.getElementById('hub-scenario-body');
+    const guideBtn = document.getElementById('hub-scen-mode-guide');
+    const tableBtn = document.getElementById('hub-scen-mode-table');
+    if (!modal || !bodyEl) return;
+
+    const HUB_SCENARIOS = [
+      {
+        id: 'daily-dev',
+        icon: 'gitBranch',
+        title: '日常改程式與提交',
+        summary: '檢視工作區變更、篩選檔案與分段暫存、撰寫 Commit 並安全推送。',
+        steps: [
+          { title: '檢視變更、篩選檔案與分段暫存', desc: '用檔名搜尋與 M/A/D/U 篩選定位異動，必要時逐區塊暫存。', actionLabel: '開啟 Git 工作台', tool: 'git-workbench' },
+          { title: '撰寫提交訊息並推送遠端', desc: '使用 Conventional Commits 快捷標籤與 Push，或檢查分支差異。', actionLabel: '切至提交紀錄', tool: 'git-workbench', query: 'tab=commits' },
+          { title: '提交前安全掃描（選用）', desc: '確認沒有誤把私鑰、大型檔案或暫存檔納入追蹤。', actionLabel: '開啟 Repo Guard', tool: 'repo-guard' },
+        ],
+      },
+      {
+        id: 'release',
+        icon: 'tag',
+        title: '準備發佈新版本',
+        summary: '整理版本日誌、跑完發版前總檢、打包發版壓縮檔與設定 Discord 通知。',
+        steps: [
+          { title: '撰寫或整理版本更新日誌', desc: '從 Git Commit 自動產生草稿，調整版號與分類。', actionLabel: '開啟版本日誌工作室', tool: 'version-log' },
+          { title: '執行發版前總檢精靈', desc: '一次跑完 Repo Guard、文字編碼、SVG 與單元測試確認。', actionLabel: '開啟發版前總檢精靈', clickId: 'hub-rd-wiz-btn' },
+          { title: '建置發版壓縮包（含 SHA-256）', desc: '預覽打包規則並產出乾淨的發佈 ZIP 與校驗碼。', actionLabel: '開啟 Release Bundle', tool: 'release-bundle' },
+          { title: '確認 Discord 發版公告樣式', desc: '預覽或微調發版卡片欄位與顏色設定。', actionLabel: '開啟 Discord Embed', tool: 'embed-studio' },
+        ],
+      },
+      {
+        id: 'media',
+        icon: 'palette',
+        title: '圖片與媒體素材上架',
+        summary: '一條龍清理 EXIF／版權標記、裁切縮圖、批次轉 WebP 與整理 SVG 圖示。',
+        steps: [
+          { title: '一條龍媒體發佈流水線（推薦）', desc: '整合清除 EXIF、尺寸調整與轉 WebP，不需在多個工具間來回切換。', actionLabel: '開啟媒體發佈流水線', tool: 'media-pipeline' },
+          { title: '單獨檢查 EXIF 與版權資訊', desc: '需要針對個別圖檔寫入或驗證作者版權欄位時使用。', actionLabel: '開啟 EXIF 檢查器', tool: 'exif-inspector' },
+          { title: '管理專案 SVG 圖示庫', desc: '檢查未使用的圖示鍵值或新增統一 SVG 資產。', actionLabel: '開啟 SVG Studio', tool: 'svg-studio' },
+        ],
+      },
+      {
+        id: 'onboard',
+        icon: 'sparkle',
+        title: '新專案接入或同步 CI/CD',
+        summary: '為新儲存庫產生 GitHub Actions、同步共用程式庫並檢查工作流依賴版本。',
+        steps: [
+          { title: '產生或更新 GitHub Workflows', desc: '套用發版、Pages 部署、CI 測試與 .gitignore 託管區塊。', actionLabel: '開啟 Workflow 精靈', tool: 'wizard' },
+          { title: '同步共用前端／工具程式庫', desc: '比對與更新共用底座檔案並保留本機客製區塊。', actionLabel: '開啟共用程式庫', tool: 'shared-library' },
+          { title: '稽核 Action 與套件依賴版本', desc: '檢查工作流 pin 版本與過期依賴。', actionLabel: '開啟依賴稽核器', tool: 'dep-auditor' },
+        ],
+      },
+      {
+        id: 'multi-repo',
+        icon: 'refresh',
+        title: '多專案總檢與日常同步',
+        summary: '一次掌握所有受管專案的未提交數、領先／落後與草稿狀態，並批次同步。',
+        steps: [
+          { title: '檢視多庫同步總覽與釘選常用專案', desc: '查看全部專案 Git 狀態，一鍵全部 Fetch、安全 Pull 或批次稽核。', actionLabel: '開啟多庫同步總覽', clickId: 'hub-drift-btn' },
+          { title: '快速開啟指定專案 Hub 或網站預覽', desc: '切換至個別專案專屬 Hub 或本機靜態預覽伺服器。', actionLabel: '開啟專案啟動器', clickId: 'hub-open-project-btn' },
+        ],
+      },
+      {
+        id: 'site-qa',
+        icon: 'search',
+        title: '網站品質、SEO 與翻譯檢查',
+        summary: '發佈前掃描亂碼、外部斷連、Meta／OG／PWA 標籤與介面缺漏翻譯。',
+        steps: [
+          { title: '檢查文字編碼與 Markdown 語法', desc: '抓出 BOM、亂碼、未閉合程式碼區塊與無效本地連結。', actionLabel: '開啟文字編碼檢查', tool: 'text-inspector' },
+          { title: '檢查 SEO、OG 圖與 PWA 設定', desc: '驗證各頁標題、描述、robots.txt、sitemap 與 manifest。', actionLabel: '開啟 SEO 檢查器', tool: 'seo-inspector' },
+          { title: '掃描外部斷連與多語系缺漏', desc: '確認外部連結可達並補齊介面翻譯鍵值。', actionLabel: '開啟斷連檢查器', tool: 'link-checker' },
+          { title: '補齊介面多語系翻譯', desc: '檢視並編輯未翻譯字串與語系包。', actionLabel: '開啟 i18n Studio', tool: 'i18n-studio' },
+        ],
+      },
+    ];
+
+    let viewMode = 'guide';
+    let activeScenId = '';
+    const doneKey = 'azu_hub_scen_done_v1';
+    const activeKey = 'azu_hub_scen_active_v1';
+    const readDone = () => {
+      try { return new Set(JSON.parse(sessionStorage.getItem(doneKey) || '[]')); } catch (_) { return new Set(); }
+    };
+    const saveDone = (setObj) => {
+      try { sessionStorage.setItem(doneKey, JSON.stringify(Array.from(setObj))); } catch (_) {}
+    };
+    const parsePos = (v) => {
+      if (v && Number.isFinite(Number(v.x)) && Number.isFinite(Number(v.y))) {
+        return { x: Math.round(Number(v.x)), y: Math.round(Number(v.y)) };
+      }
+      return null;
+    };
+    const serializeActive = (raw) => ({
+      id: String(raw.id),
+      stepIdx: Number(raw.stepIdx) || 0,
+      collapsed: Boolean(raw.collapsed),
+      anchor: parsePos(raw.anchor) || parsePos(raw.fabPos),
+    });
+    const readActive = () => {
+      try {
+        const raw = JSON.parse(sessionStorage.getItem(activeKey) || 'null');
+        if (raw && raw.id && HUB_SCENARIOS.some((s) => s.id === raw.id)) return serializeActive(raw);
+      } catch (_) {}
+      return null;
+    };
+    const saveActive = (st) => {
+      try {
+        if (!st) sessionStorage.removeItem(activeKey);
+        else sessionStorage.setItem(activeKey, JSON.stringify(serializeActive(st)));
+      } catch (_) {}
+    };
+    const hydrateEl = (el) => {
+      if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(el);
+      if (typeof window.azuApplyI18n === 'function') window.azuApplyI18n(el);
+    };
+    const setDockXY = (el, pt) => {
+      el.style.setProperty('--dock-x', pt.x + 'px');
+      el.style.setProperty('--dock-y', pt.y + 'px');
+    };
+    let activeRun = readActive();
+    let dockPositioned = false;
+    let suppressDockClickUntil = 0;
+
+    const getScenarioProgress = (sc, doneSet) => {
+      let done = 0;
+      sc.steps.forEach((_, i) => { if (doneSet.has(sc.id + ':' + i)) done += 1; });
+      return { done, total: sc.steps.length };
+    };
+    const findNextStepIdx = (sc, currentIdx, doneSet) => {
+      for (let i = currentIdx + 1; i < sc.steps.length; i += 1) {
+        if (!doneSet.has(sc.id + ':' + i)) return i;
+      }
+      for (let i = 0; i < sc.steps.length; i += 1) {
+        if (i !== currentIdx && !doneSet.has(sc.id + ':' + i)) return i;
+      }
+      return currentIdx + 1 < sc.steps.length ? currentIdx + 1 : -1;
+    };
+
+    const getViewportSize = () => ({
+      vw: document.documentElement.clientWidth || window.innerWidth,
+      vh: document.documentElement.clientHeight || window.innerHeight,
+    });
+    const clampDockXY = (x, y, w, h) => {
+      if (typeof window.azuClampViewportPos === 'function') {
+        const pt = window.azuClampViewportPos(x, y, w, h, 8);
+        return { x: pt.x, y: pt.y };
+      }
+      const pad = 8;
+      const { vw, vh } = getViewportSize();
+      const maxX = Math.max(pad, vw - w - pad);
+      const maxY = Math.max(pad, vh - h - pad);
+      return {
+        x: Math.round(Math.min(Math.max(pad, x), maxX)),
+        y: Math.round(Math.min(Math.max(pad, y), maxY)),
+      };
+    };
+    const measureDockTargetSize = (el, isCollapsed) => {
+      if (isCollapsed) return { w: 52, h: 52 };
+      const { vw } = getViewportSize();
+      const maxW = Math.min(880, Math.max(240, vw - 32));
+      const bar = el.querySelector('.hub-scen-dock-bar');
+      if (bar) {
+        const prevPos = bar.style.position;
+        const prevVis = bar.style.visibility;
+        const prevW = bar.style.width;
+        const prevMaxW = bar.style.maxWidth;
+        bar.style.position = 'fixed';
+        bar.style.visibility = 'hidden';
+        bar.style.width = 'max-content';
+        bar.style.maxWidth = (maxW - 26) + 'px';
+        const r = bar.getBoundingClientRect();
+        bar.style.position = prevPos;
+        bar.style.visibility = prevVis;
+        bar.style.width = prevW;
+        bar.style.maxWidth = prevMaxW;
+        const w = Math.min(maxW, Math.max(240, Math.ceil(r.width) + 26));
+        const h = Math.max(46, Math.min(120, Math.ceil(r.height) + 16));
+        return { w, h };
+      }
+      const w = Math.min(maxW, Math.max(240, el.offsetWidth || 520));
+      const h = Math.max(46, Math.min(120, el.offsetHeight || 46));
+      return { w, h };
+    };
+    const getAnchorSide = (anchorPt) => {
+      if (!anchorPt) return 'right';
+      const { vw } = getViewportSize();
+      return (anchorPt.x + 26) < (vw / 2) ? 'left' : 'right';
+    };
+    const applyDockPosition = (el, instant) => {
+      if (!el || !activeRun) return;
+      const { vw, vh } = getViewportSize();
+      const isCol = Boolean(activeRun.collapsed);
+      const { w, h } = measureDockTargetSize(el, isCol);
+      let rawX;
+      let rawY;
+      let side = 'right';
+      if (activeRun.anchor) {
+        const a = clampDockXY(activeRun.anchor.x, activeRun.anchor.y, 52, 52);
+        side = getAnchorSide(a);
+        if (isCol) {
+          rawX = a.x;
+          rawY = a.y;
+        } else {
+          rawX = side === 'left' ? a.x : (a.x + 52 - w);
+          rawY = a.y + Math.round((52 - h) / 2);
+        }
+      } else if (isCol) {
+        side = 'left';
+        rawX = 16;
+        rawY = vh - h - 16;
+      } else {
+        side = 'right';
+        rawX = Math.round((vw - w) / 2);
+        rawY = vh - h - 16;
+      }
+      el.classList.toggle('anchor-left', side === 'left');
+      const pt = clampDockXY(rawX, rawY, w, h);
+      if (instant) {
+        el.classList.add('no-trans');
+        setDockXY(el, pt);
+        void el.offsetWidth;
+        el.classList.remove('no-trans');
+      } else {
+        setDockXY(el, pt);
+      }
+      dockPositioned = true;
+    };
+
+    const bindDockDrag = (el) => {
+      if (el.dataset.dragBound) return;
+      el.dataset.dragBound = '1';
+      let dragState = null;
+      const onMove = (e) => {
+        if (!dragState || e.pointerId !== dragState.pid) return;
+        const dx = e.clientX - dragState.sx;
+        const dy = e.clientY - dragState.sy;
+        if (!dragState.moved) {
+          if (Math.hypot(dx, dy) < 5) return;
+          dragState.moved = true;
+          el.classList.add('dragging');
+          try { el.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+        const pt = clampDockXY(dragState.ox + dx, dragState.oy + dy, dragState.w, dragState.h);
+        dragState.nx = pt.x;
+        dragState.ny = pt.y;
+        setDockXY(el, pt);
+      };
+      const finish = (e) => {
+        if (!dragState || e.pointerId !== dragState.pid) return;
+        const wasMoved = dragState.moved;
+        const nx = dragState.nx;
+        const ny = dragState.ny;
+        dragState = null;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        if (wasMoved) {
+          el.classList.remove('dragging');
+          suppressDockClickUntil = Date.now() + 260;
+          if (activeRun && Number.isFinite(nx) && Number.isFinite(ny)) {
+            if (activeRun.collapsed) {
+              activeRun.anchor = clampDockXY(nx, ny, 52, 52);
+            } else {
+              const bw = el.offsetWidth || 52;
+              const bh = el.offsetHeight || 52;
+              const isLeft = (nx + bw / 2) < (getViewportSize().vw / 2);
+              const ax = isLeft ? nx : (nx + bw - 52);
+              const ay = ny + Math.round((bh - 52) / 2);
+              activeRun.anchor = clampDockXY(ax, ay, 52, 52);
+              el.classList.toggle('anchor-left', isLeft);
+            }
+            saveActive(activeRun);
+          }
+        }
+      };
+      el.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || !activeRun) return;
+        if (!activeRun.collapsed && e.target.closest('.hub-scen-dock-actions')) return;
+        const rect = el.getBoundingClientRect();
+        const varX = parseFloat(el.style.getPropertyValue('--dock-x'));
+        const varY = parseFloat(el.style.getPropertyValue('--dock-y'));
+        const ox = Number.isFinite(varX) ? varX : rect.left;
+        const oy = Number.isFinite(varY) ? varY : rect.top;
+        dragState = {
+          pid: e.pointerId,
+          sx: e.clientX,
+          sy: e.clientY,
+          ox,
+          oy,
+          w: el.offsetWidth || rect.width,
+          h: el.offsetHeight || rect.height,
+          nx: ox,
+          ny: oy,
+          moved: false,
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', finish);
+        window.addEventListener('pointercancel', finish);
+      });
+    };
+
+    let dockEl = document.getElementById('hub-scen-dock');
+    const ensureDock = () => {
+      if (dockEl && document.body.contains(dockEl)) return dockEl;
+      dockEl = document.createElement('div');
+      dockEl.id = 'hub-scen-dock';
+      dockEl.className = 'hub-scen-dock hidden';
+      dockEl.setAttribute('role', 'region');
+      dockEl.setAttribute('aria-label', '情境引導進度列');
+      document.body.appendChild(dockEl);
+      bindDockDrag(dockEl);
+      return dockEl;
+    };
+
+    const syncDockListBtn = () => {
+      if (!dockEl) return;
+      const listBtn = dockEl.querySelector('#hub-scen-dock-list');
+      if (!listBtn) return;
+      const isOpen = modal.classList.contains('open');
+      const sp = listBtn.querySelector('span');
+      const label = isOpen ? '收合清單' : '展開清單';
+      if (sp) {
+        if (typeof window.azuSetText === 'function') window.azuSetText(sp, label);
+        else sp.textContent = label;
+      }
+      listBtn.classList.toggle('primary', isOpen);
+    };
+
+    const closeModal = () => {
+      modal.classList.remove('open');
+      syncDockListBtn();
+    };
+    const launchStep = (step) => {
+      closeModal();
+      if (step.clickId) {
+        const targetBtn = document.getElementById(step.clickId);
+        if (targetBtn) targetBtn.click();
+        return;
+      }
+      if (step.tool && typeof openTool === 'function') {
+        const sel = document.getElementById('hub-global-repo-sel');
+        const dir = (sel && sel.value) ? sel.value.trim() : '';
+        const qParts = [];
+        if (step.query) qParts.push(step.query);
+        if (dir) qParts.push('target_dir=' + encodeURIComponent(dir));
+        openTool(step.tool, qParts.join('&'));
+      }
+    };
+
+    const renderDock = () => {
+      const el = ensureDock();
+      if (!activeRun) {
+        el.classList.add('hidden');
+        el.classList.remove('collapsed');
+        return;
+      }
+      const sc = HUB_SCENARIOS.find((x) => x.id === activeRun.id);
+      if (!sc) {
+        activeRun = null;
+        saveActive(null);
+        el.classList.add('hidden');
+        return;
+      }
+      const stepIdx = Math.max(0, Math.min(activeRun.stepIdx, sc.steps.length - 1));
+      activeRun.stepIdx = stepIdx;
+      const st = sc.steps[stepIdx];
+      const doneSet = readDone();
+      const prog = getScenarioProgress(sc, doneSet);
+      const isStepDone = doneSet.has(sc.id + ':' + stepIdx);
+      const allDone = prog.done >= prog.total;
+      const nextIdx = findNextStepIdx(sc, stepIdx, doneSet);
+
+      const isModalOpen = modal.classList.contains('open');
+      el.classList.remove('hidden');
+      el.classList.toggle('collapsed', Boolean(activeRun.collapsed));
+      el.innerHTML =
+        `<button type="button" class="hub-scen-dock-fab" id="hub-scen-dock-expand" title="展開情境引導進度列" aria-label="展開情境引導進度列">` +
+          `<span class="ico-svg" data-svg="sparkle"></span>` +
+          `<span class="hub-scen-dock-fab-prog">${prog.done}/${prog.total}</span>` +
+        `</button>` +
+        `<div class="hub-scen-dock-bar">` +
+          `<div class="hub-scen-dock-info" id="hub-scen-dock-info" title="重新開啟目前步驟">` +
+            `<span class="hub-scen-dock-ico" data-svg="sparkle"></span>` +
+            `<span class="hub-scen-dock-scen">${esc(sc.title)}</span>` +
+            `<span class="hub-scen-dock-prog${allDone ? ' all-done' : ''}">${prog.done}/${prog.total}</span>` +
+            `<span class="hub-scen-dock-sep">·</span>` +
+            `<span class="hub-scen-dock-step">${stepIdx + 1}. ${esc(st.title)}</span>` +
+          `</div>` +
+          `<div class="hub-scen-dock-actions">` +
+            `<button type="button" id="hub-scen-dock-done" class="azu-btn xs${isStepDone ? '' : ' primary'}"><span data-svg="check"></span><span>${isStepDone ? '取消完成' : '標記完成'}</span></button>` +
+            (nextIdx >= 0 ? `<button type="button" id="hub-scen-dock-next" class="azu-btn xs"><span>下一步</span><span data-svg="chevronRight"></span></button>` : '') +
+            `<button type="button" id="hub-scen-dock-list" class="azu-btn xs${isModalOpen ? ' primary' : ''}"><span>${isModalOpen ? '收合清單' : '展開清單'}</span></button>` +
+            `<button type="button" id="hub-scen-dock-close" class="azu-btn xs hub-scen-dock-icon-btn" title="結束情境引導" aria-label="結束情境引導"><span data-svg="x"></span></button>` +
+            `<button type="button" id="hub-scen-dock-min" class="azu-btn xs hub-scen-dock-icon-btn" title="收合引導" aria-label="收合引導"><span data-svg="chevronsDown"></span></button>` +
+          `</div>` +
+        `</div>`;
+
+      const fabBtn = el.querySelector('#hub-scen-dock-expand');
+      if (fabBtn) fabBtn.onclick = () => {
+        if (Date.now() < suppressDockClickUntil) return;
+        activeRun.collapsed = false;
+        saveActive(activeRun);
+        el.classList.remove('collapsed');
+        applyDockPosition(el, false);
+      };
+      const infoEl = el.querySelector('#hub-scen-dock-info');
+      if (infoEl) infoEl.onclick = () => {
+        if (Date.now() < suppressDockClickUntil) return;
+        launchStep(st);
+      };
+      const doneBtn = el.querySelector('#hub-scen-dock-done');
+      if (doneBtn) doneBtn.onclick = () => {
+        const ds = readDone();
+        const k = sc.id + ':' + stepIdx;
+        if (ds.has(k)) {
+          ds.delete(k);
+        } else {
+          ds.add(k);
+          const nextAfter = findNextStepIdx(sc, stepIdx, ds);
+          const newProg = getScenarioProgress(sc, ds);
+          if (newProg.done >= newProg.total) {
+            if (typeof window.azuToast === 'function') window.azuToast('已完成此情境的全部步驟！');
+          } else if (nextAfter >= 0) {
+            activeRun.stepIdx = nextAfter;
+            saveActive(activeRun);
+          }
+        }
+        saveDone(ds);
+        renderDock();
+        if (modal.classList.contains('open')) render();
+      };
+      const nextBtn = el.querySelector('#hub-scen-dock-next');
+      if (nextBtn) nextBtn.onclick = () => {
+        if (nextIdx >= 0 && sc.steps[nextIdx]) {
+          activeRun.stepIdx = nextIdx;
+          saveActive(activeRun);
+          launchStep(sc.steps[nextIdx]);
+          renderDock();
+        }
+      };
+      const listBtn = el.querySelector('#hub-scen-dock-list');
+      if (listBtn) listBtn.onclick = () => {
+        if (modal.classList.contains('open')) {
+          closeModal();
+        } else {
+          activeScenId = sc.id;
+          viewMode = 'guide';
+          modal.classList.add('open');
+          render();
+          syncDockListBtn();
+        }
+      };
+      const minBtn = el.querySelector('#hub-scen-dock-min');
+      if (minBtn) minBtn.onclick = () => {
+        activeRun.collapsed = true;
+        saveActive(activeRun);
+        el.classList.add('collapsed');
+        applyDockPosition(el, false);
+      };
+      const closeBtn = el.querySelector('#hub-scen-dock-close');
+      if (closeBtn) closeBtn.onclick = () => {
+        activeRun = null;
+        dockPositioned = false;
+        saveActive(null);
+        renderDock();
+        if (modal.classList.contains('open')) render();
+      };
+
+      hydrateEl(el);
+      applyDockPosition(el, !dockPositioned);
+    };
+
+    const render = () => {
+      if (guideBtn) guideBtn.classList.toggle('primary', viewMode === 'guide');
+      if (tableBtn) tableBtn.classList.toggle('primary', viewMode === 'table');
+
+      if (viewMode === 'table') {
+        const rowsHtml = HUB_SCENARIOS.map((sc) => {
+          const btns = sc.steps.map((st, idx) => `<button type="button" class="azu-btn xs" data-scen-quick="${esc(sc.id)}:${idx}">${esc(st.actionLabel)}</button>`).join('');
+          return `<tr><td><strong>${esc(sc.title)}</strong><div style="font-size:11.5px;color:var(--muted);margin-top:2px;">${esc(sc.summary)}</div></td><td><div style="display:flex;gap:5px;flex-wrap:wrap;">${btns}</div></td></tr>`;
+        }).join('');
+        bodyEl.innerHTML = `<div style="font-size:12px;color:var(--muted);margin-bottom:8px;">點擊右側任一工具按鈕即可直接開啟對應功能（若頂部已選取專案將自動帶入）。</div>` +
+          `<div style="overflow-x:auto;"><table class="azu-table"><thead><tr><th style="width:42%;">使用情境</th><th>建議開啟工具（依序）</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
+        bodyEl.querySelectorAll('[data-scen-quick]').forEach((b) => {
+          b.onclick = () => {
+            const [sid, sidx] = String(b.getAttribute('data-scen-quick') || '').split(':');
+            const sc = HUB_SCENARIOS.find((x) => x.id === sid);
+            if (sc && sc.steps[Number(sidx)]) launchStep(sc.steps[Number(sidx)]);
+          };
+        });
+      } else if (!activeScenId) {
+        const doneSet = readDone();
+        bodyEl.innerHTML = `<div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">選擇你現在想完成的任務，系統會列出建議步驟與一鍵入口：</div>` +
+          `<div class="hub-scen-grid">` +
+          HUB_SCENARIOS.map((sc) => {
+            const prog = getScenarioProgress(sc, doneSet);
+            const isCurrent = Boolean(activeRun && activeRun.id === sc.id);
+            const allDone = prog.done >= prog.total;
+            const badge = isCurrent
+              ? `<span class="hub-scen-badge${allDone ? ' ok' : ''}"><span>${allDone ? '全部完成' : '進行中'}</span><span>${prog.done}/${prog.total}</span></span>`
+              : (prog.done > 0 ? `<span class="hub-scen-badge${allDone ? ' ok' : ''}">${prog.done}/${prog.total}</span>` : '');
+            return `<button type="button" class="hub-scen-card${isCurrent ? ' active' : ''}" data-scen-pick="${esc(sc.id)}">
+            <div class="hub-scen-card-title"><span data-svg="${esc(sc.icon)}"></span><span>${esc(sc.title)}</span>${badge}</div>
+            <div class="hub-scen-card-desc">${esc(sc.summary)}</div>
+            <div style="margin-top:auto;padding-top:4px;font-size:11px;color:var(--accent);font-weight:600;">${sc.steps.length} 個建議步驟 →</div>
+          </button>`;
+          }).join('') +
+          `</div>`;
+        bodyEl.querySelectorAll('[data-scen-pick]').forEach((card) => {
+          card.onclick = () => { activeScenId = card.getAttribute('data-scen-pick') || ''; render(); };
+        });
+      } else {
+        const sc = HUB_SCENARIOS.find((x) => x.id === activeScenId) || HUB_SCENARIOS[0];
+        const doneSet = readDone();
+        const prog = getScenarioProgress(sc, doneSet);
+        const allDone = prog.done >= prog.total;
+        const stepsHtml = sc.steps.map((st, idx) => {
+          const k = sc.id + ':' + idx;
+          const isDone = doneSet.has(k);
+          const isCur = Boolean(activeRun && activeRun.id === sc.id && activeRun.stepIdx === idx);
+          return `<div class="hub-scen-step${isDone ? ' done' : ''}${isCur ? ' current' : ''}">
+            <div class="hub-scen-step-left">
+              <input type="checkbox" data-scen-chk="${esc(k)}" ${isDone ? 'checked' : ''} style="margin-top:4px;cursor:pointer;" aria-label="標記步驟完成" />
+              <span class="hub-scen-step-num">${idx + 1}</span>
+              <div style="min-width:0;">
+                <div style="font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span>${esc(st.title)}</span>${isCur && !isDone ? '<span class="hub-scen-badge">進行中</span>' : ''}</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:2px;">${esc(st.desc)}</div>
+              </div>
+            </div>
+            <button type="button" class="azu-btn small primary" data-scen-run="${idx}">${esc(st.actionLabel)}</button>
+          </div>`;
+        }).join('');
+        bodyEl.innerHTML = `<div class="azu-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <div class="azu-row" style="gap:8px;align-items:center;">
+              <button type="button" id="hub-scen-back-btn" class="azu-btn small"><span data-svg="arrowLeft"></span><span>所有情境</span></button>
+              <strong style="font-size:14px;">${esc(sc.title)}</strong>
+              <span class="hub-scen-badge${allDone ? ' ok' : ''}">${prog.done}/${prog.total}</span>
+            </div>
+            <button type="button" id="hub-scen-reset-chk" class="azu-btn xs">重設勾選</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;">${stepsHtml}</div>`;
+        const backBtn = document.getElementById('hub-scen-back-btn');
+        if (backBtn) backBtn.onclick = () => { activeScenId = ''; render(); };
+        const resetChk = document.getElementById('hub-scen-reset-chk');
+        if (resetChk) resetChk.onclick = () => {
+          const ds = readDone();
+          sc.steps.forEach((_, idx) => ds.delete(sc.id + ':' + idx));
+          saveDone(ds);
+          render();
+          renderDock();
+        };
+        bodyEl.querySelectorAll('[data-scen-chk]').forEach((chk) => {
+          chk.onchange = () => {
+            const ds = readDone();
+            const k = chk.getAttribute('data-scen-chk') || '';
+            if (chk.checked) ds.add(k); else ds.delete(k);
+            saveDone(ds);
+            render();
+            renderDock();
+          };
+        });
+        bodyEl.querySelectorAll('[data-scen-run]').forEach((btn) => {
+          btn.onclick = () => {
+            const idx = Number(btn.getAttribute('data-scen-run'));
+            activeRun = {
+              id: sc.id,
+              stepIdx: idx,
+              collapsed: false,
+              anchor: activeRun ? activeRun.anchor : null,
+            };
+            saveActive(activeRun);
+            if (sc.steps[idx]) launchStep(sc.steps[idx]);
+            renderDock();
+          };
+        });
+      }
+      hydrateEl(bodyEl);
+    };
+
+    const openScenarioModal = (mode) => {
+      document.getElementById('nav-menu-wrap')?.classList.remove('open');
+      if (mode) viewMode = mode;
+      activeScenId = (activeRun && activeRun.id) ? activeRun.id : '';
+      modal.classList.add('open');
+      render();
+      syncDockListBtn();
+    };
+    let resizeRaf = 0;
+    window.addEventListener('resize', () => {
+      if (resizeRaf || !activeRun || !dockEl || dockEl.classList.contains('hidden')) return;
+      resizeRaf = window.requestAnimationFrame(() => {
+        resizeRaf = 0;
+        if (activeRun && dockEl && !dockEl.classList.contains('hidden')) applyDockPosition(dockEl, true);
+      });
+    });
+    if (activeRun) renderDock();
+    window.hubOpenScenarioGuide = openScenarioModal;
+    document.getElementById('hub-scenario-btn')?.addEventListener('click', () => openScenarioModal('guide'));
+    document.getElementById('hub-scenario-menu-btn')?.addEventListener('click', () => openScenarioModal('guide'));
+    document.getElementById('hub-scenario-close-btn')?.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && modal.classList.contains('open')) closeModal(); });
+    if (guideBtn) guideBtn.onclick = () => { viewMode = 'guide'; render(); };
+    if (tableBtn) tableBtn.onclick = () => { viewMode = 'table'; render(); };
+  })();
+
+if (typeof window.azuRegisterCommands === 'function') {
+  window.azuRegisterCommands([
+    { id: 'hub-scenario-guide', label: '情境引導與工具速查', cat: 'Hub', keywords: 'scenario guide wizard quickstart help', run: () => { if (typeof window.hubOpenScenarioGuide === 'function') window.hubOpenScenarioGuide('guide'); } },
+    { id: 'hub-open-drift', label: '開啟多庫同步與漂移總覽', cat: 'Hub 中控台', keywords: 'drift sync multi repo', run: () => { const b = document.getElementById('hub-drift-btn'); if (b) b.click(); } },
+  ]);
+}
+
+// Bind drag-resize size persistence for all Hub modals
+(function bindHubModalSizePersistence() {
+  if (typeof window.azuPersistModalSize !== 'function') return;
+  const specs = [
+    ['tool-layout-modal', 'azu_modal_size_hub_tool_layout'],
+    ['backup-modal', 'azu_modal_size_hub_backup'],
+    ['hub-drift-backdrop', 'azu_modal_size_hub_drift'],
+    ['hub-meta-backdrop', 'azu_modal_size_hub_meta'],
+    ['hub-projects-backdrop', 'azu_modal_size_hub_projects'],
+    ['hub-scenario-backdrop', 'azu_modal_size_hub_scenario'],
+  ];
+  for (const [bdId, key] of specs) {
+    const bd = document.getElementById(bdId);
+    const card = bd ? bd.querySelector('.azu-modal') : null;
+    if (bd && card && !card.dataset.azuSizeBound) {
+      card.dataset.azuSizeBound = '1';
+      window.azuPersistModalSize(card, key, () => bd.classList.contains('open') || bd.style.display === 'flex');
+    }
+  }
+})();

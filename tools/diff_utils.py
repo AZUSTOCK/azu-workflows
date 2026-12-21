@@ -42,15 +42,16 @@ def build_unified_diff(
 
     old_lines = old_norm.splitlines(keepends=True) if old_exists else []
     new_lines = new_norm.splitlines(keepends=True) if new_exists else []
-    diff_lines = list(
-        difflib.unified_diff(
+    diff_lines = [
+        ln if ln.endswith("\n") else (ln + "\n")
+        for ln in difflib.unified_diff(
             old_lines,
             new_lines,
             fromfile=f"a/{rel_path}" if old_exists else "/dev/null",
             tofile=f"b/{rel_path}" if new_exists else "/dev/null",
             n=context_lines,
         )
-    )
+    ]
     added = sum(1 for ln in diff_lines if ln.startswith("+") and not ln.startswith("+++"))
     removed = sum(1 for ln in diff_lines if ln.startswith("-") and not ln.startswith("---"))
     out = {

@@ -1,8 +1,9 @@
 """AZUSTOCK SVG 圖示工作台 (SVG Auditor GUI & Registry Editor).
 
 Auto-detects tools/svgs.json, tools/config/svgs.json, or any *svgs*.json in a target
-repository, visualizes all SVG keys with usage references, cleans unused keys, and
-optimizes/writes new SVG entries atomically.
+repository, visualizes all SVG keys (including array variants) with usage references
+across code and Markdown articles, supports in-place key renaming, selective unused-key
+management, and atomic SVG optimization/writing.
 """
 from __future__ import annotations
 
@@ -21,27 +22,14 @@ for _p in (str(REPO_ROOT), str(TOOLS_DIR)):
 from tools import atomic_io, svg_auditor, tool_runtime  # noqa: E402
 
 SVG_STUDIO_HTML = TOOLS_DIR / "svg_studio.html"
-_SKIP_DIRS = {".git", "node_modules", ".azu-backups", "__pycache__", ".venv", "venv", "dist", "build"}
-_SVG_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]{0,63}$")
+# Match JS identifier / camelCase convention used by site_config.py (no hyphens)
+_SVG_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
+_SVG_SCRIPT_RE = re.compile(r"<\s*script\b", re.IGNORECASE)
 
 
 def find_svgs_json(root: Path) -> Path | None:
     """Locate the primary svgs.json registry in a repository."""
-    preferred = (
-        root / "tools" / "svgs.json",
-        root / "tools" / "config" / "svgs.json",
-        root / "config" / "svgs.json",
-        root / "svgs.json",
-    )
-    for cand in preferred:
-        if cand.is_file():
-            return cand
-    for cand in sorted(root.rglob("*svgs*.json")):
-        if any(part in _SKIP_DIRS for part in cand.parts):
-            continue
-        if cand.is_file():
-            return cand
-    return None
+    return svg_auditor.find_svgs_file(root)
 
 
 def optimize_svg_markup(raw: str, *, to_current_color: bool = True) -> str:
@@ -67,39 +55,14 @@ def optimize_svg_markup(raw: str, *, to_current_color: bool = True) -> str:
     return s
 
 
-def _collect_key_references(root: Path, keys: set[str]) -> dict[str, list[str]]:
-    """Map each SVG key to the list of relative files referencing it."""
-    refs: dict[str, list[str]] = {k: [] for k in keys}
-    if not keys:
-        return refs
-    scan_exts = {".html", ".htm", ".js", ".mjs", ".ts", ".jsx", ".tsx", ".py"}
-    for p in sorted(root.rglob("*")):
-        if any(part in _SKIP_DIRS for part in p.parts):
-            continue
-        if not p.is_file() or p.suffix.lower() not in scan_exts:
-            continue
-        try:
-            txt = p.read_text(encoding="utf-8", errors="ignore")
-        except OSError:
-            continue
-        rel = p.relative_to(root).as_posix()
-        found_here: set[str] = set()
-        for pat in (
-            r'data-svg\s*=\s*["\']([^"\']+)["\']',
-            r'azuSvg\(\s*["\']([^"\']+)["\']',
-            r'svgIcon\(\s*["\']([^"\']+)["\']',
-            r'SVGS\.([A-Za-z_][A-Za-z0-9_-]*)',
-            r'SVGS\[\s*["\']([^"\']+)["\']\s*\]',
-            r'AZU_SVGS\[\s*["\']([^"\']+)["\']\s*\]',
-            r'"icon"\s*:\s*"([A-Za-z_][A-Za-z0-9_-]*)"',
-        ):
-            for m in re.finditer(pat, txt):
-                k = m.group(1).strip()
-                if k in refs:
-                    found_here.add(k)
-        for k in sorted(found_here):
-            refs[k].append(rel)
-    return refs
+def _validate_single_svg(raw: str, *, optimize: bool, to_current_color: bool) -> tuple[str | None, str]:
+    cleaned = optimize_svg_markup(raw, to_current_color=to_current_color) if optimize else str(raw or "").strip()
+    low = cleaned.lower()
+    if not low.startswith("<svg") or "</svg>" not in low:
+        return None, "SVG 內容必須包含完整的 SVG 根標籤"
+    if _SVG_SCRIPT_RE.search(cleaned):
+        return None, "SVG 內容不可包含 script 標籤"
+    return cleaned, ""
 
 
 def scan_svg_workspace(target_dir: str, registry_rel: str = "") -> dict:
@@ -130,27 +93,33 @@ def scan_svg_workspace(target_dir: str, registry_rel: str = "") -> dict:
     except Exception as exc:
         return {"ok": False, "error": f"解析 {reg_rel} 失敗：{exc}"}
 
-    keys = {str(k) for k in raw_map.keys()}
-    refs_map = _collect_key_references(root, keys)
-
-    # Also run svg_auditor when registry is standard tools/svgs.json or compatible
+    refs_map: dict[str, list[str]] = {str(k): [] for k in raw_map.keys()}
     missing_refs: list[dict] = []
     inline_svgs: list[dict] = []
     try:
         rep = svg_auditor.audit_svgs(root, svgs_file=reg_path)
-        unused_set = set(rep.get("unused_keys") or [])
-        for k in keys:
-            if k not in unused_set and not refs_map[k]:
-                refs_map[k] = ["(referenced)"]
-        missing_refs = list(rep.get("missing_refs") or [])[:50]
-        inline_svgs = list(rep.get("inline_svgs") or [])[:50]
+        if rep.get("ok"):
+            for k, flist in (rep.get("key_refs") or {}).items():
+                refs_map[str(k)] = list(flist)
+            missing_refs = list(rep.get("missing_refs") or [])[:50]
+            inline_svgs = list(rep.get("inline_svgs") or [])[:50]
     except (OSError, ValueError):
         missing_refs = []
 
     items: list[dict] = []
     used_cnt = 0
     for k in sorted(raw_map.keys(), key=lambda x: str(x).lower()):
-        svg_str = str(raw_map[k] or "")
+        raw_val = raw_map[k]
+        if isinstance(raw_val, list):
+            variants = [str(v or "") for v in raw_val if isinstance(v, str)]
+            is_array = True
+            svg_str = variants[0] if variants else ""
+            byte_len = len(json.dumps(variants, ensure_ascii=False).encode("utf-8"))
+        else:
+            svg_str = str(raw_val or "")
+            variants = [svg_str] if svg_str else []
+            is_array = False
+            byte_len = len(svg_str.encode("utf-8"))
         files = refs_map.get(str(k), [])
         used = len(files) > 0
         if used:
@@ -158,7 +127,9 @@ def scan_svg_workspace(target_dir: str, registry_rel: str = "") -> dict:
         items.append({
             "key": str(k),
             "svg": svg_str,
-            "bytes": len(svg_str.encode("utf-8")),
+            "is_array": is_array,
+            "variants": variants,
+            "bytes": byte_len,
             "used": used,
             "ref_count": len(files),
             "refs": files[:15],
@@ -184,22 +155,37 @@ def scan_svg_workspace(target_dir: str, registry_rel: str = "") -> dict:
 def upsert_svg_key(
     target_dir: str,
     key: str,
-    svg_markup: str,
+    svg_markup: str | list[str],
     *,
     optimize: bool = True,
     to_current_color: bool = True,
     registry_rel: str = "",
+    old_key: str = "",
 ) -> dict:
-    """Insert or update a single SVG key in the repository's svgs.json atomically."""
+    """Insert, update, or rename a single/array SVG key in svgs.json atomically."""
     root = Path(target_dir).expanduser().resolve() if str(target_dir or "").strip() else REPO_ROOT
     if not root.is_dir():
         return {"ok": False, "error": f"目錄不存在：{root}"}
     k = str(key or "").strip()
     if not _SVG_KEY_RE.match(k):
-        return {"ok": False, "error": "Key 名稱需為英數字、底線或連字號，且以字母或底線開頭"}
-    cleaned = optimize_svg_markup(svg_markup, to_current_color=to_current_color) if optimize else str(svg_markup or "").strip()
-    if not cleaned.lower().startswith("<svg") or "</svg>" not in cleaned.lower():
-        return {"ok": False, "error": "SVG 內容必須包含完整的 SVG 根標籤"}
+        return {"ok": False, "error": "Key 名稱僅限英數字與底線（建議駝峰式，不可含連字號），且以字母或底線開頭"}
+
+    if isinstance(svg_markup, list):
+        cleaned_list: list[str] = []
+        for idx, item in enumerate(svg_markup, 1):
+            c_item, err = _validate_single_svg(str(item or ""), optimize=optimize, to_current_color=to_current_color)
+            if err:
+                return {"ok": False, "error": f"變體 #{idx}：{err}"}
+            cleaned_list.append(c_item or "")
+        if not cleaned_list:
+            return {"ok": False, "error": "多圖示組至少需要 1 個有效的 SVG 變體"}
+        stored_val: str | list[str] = cleaned_list
+    else:
+        c_one, err = _validate_single_svg(str(svg_markup or ""), optimize=optimize, to_current_color=to_current_color)
+        if err:
+            return {"ok": False, "error": err}
+        stored_val = c_one or ""
+
     reg_path = (root / registry_rel).resolve() if str(registry_rel or "").strip() else (find_svgs_json(root) or (root / "tools" / "svgs.json"))
     try:
         reg_path.relative_to(root)
@@ -210,11 +196,40 @@ def upsert_svg_key(
         data = json.loads(reg_path.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             return {"ok": False, "error": "svgs.json 格式錯誤"}
-    existed = k in data
-    data[k] = cleaned
+
+    old_k = str(old_key or "").strip()
+    renamed_from = ""
+    if old_k and old_k != k:
+        if old_k not in data:
+            return {"ok": False, "error": f"找不到原 Key：{old_k}"}
+        if k in data:
+            return {"ok": False, "error": f"目標 Key「{k}」已存在，請改用其他名稱"}
+        new_data: dict = {}
+        for cur_k, cur_v in data.items():
+            if cur_k == old_k:
+                new_data[k] = stored_val
+            else:
+                new_data[cur_k] = cur_v
+        data = new_data
+        existed = True
+        renamed_from = old_k
+    else:
+        existed = k in data
+        data[k] = stored_val
+
     reg_path.parent.mkdir(parents=True, exist_ok=True)
     atomic_io.atomic_write_text(reg_path, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
-    return {"ok": True, "key": k, "updated": existed, "svg": cleaned, "registry_rel": reg_path.relative_to(root).as_posix()}
+    is_arr = isinstance(stored_val, list)
+    return {
+        "ok": True,
+        "key": k,
+        "renamed_from": renamed_from,
+        "updated": existed,
+        "is_array": is_arr,
+        "svg": stored_val[0] if is_arr else stored_val,
+        "variants": stored_val if is_arr else [stored_val],
+        "registry_rel": reg_path.relative_to(root).as_posix(),
+    }
 
 
 def delete_svg_keys(target_dir: str, keys: list[str], *, registry_rel: str = "") -> dict:
@@ -247,19 +262,31 @@ def handle_svg_studio_post(handler, req_path: str, data: dict, *, default_root: 
         tool_runtime.send_json(handler, scan_svg_workspace(tgt, registry_rel=reg_rel))
         return True
     if req_path == "/api/svg-studio/optimize":
-        raw = str(data.get("svg") or "")
         cc = bool(data.get("to_current_color", True))
+        if isinstance(data.get("variants"), list):
+            opt_list = [optimize_svg_markup(str(v or ""), to_current_color=cc) for v in data["variants"]]
+            total_bytes = len(json.dumps(opt_list, ensure_ascii=False).encode("utf-8"))
+            tool_runtime.send_json(handler, {"ok": True, "variants": opt_list, "bytes": total_bytes})
+            return True
+        raw = str(data.get("svg") or "")
         opt = optimize_svg_markup(raw, to_current_color=cc)
         tool_runtime.send_json(handler, {"ok": True, "svg": opt, "bytes": len(opt.encode("utf-8"))})
         return True
     if req_path == "/api/svg-studio/save":
+        is_array = bool(data.get("is_array"))
+        payload_svg: str | list[str] = (
+            [str(v or "") for v in (data.get("variants") or [])]
+            if is_array
+            else str(data.get("svg") or "")
+        )
         res = upsert_svg_key(
             tgt,
             str(data.get("key") or ""),
-            str(data.get("svg") or ""),
+            payload_svg,
             optimize=bool(data.get("optimize", True)),
             to_current_color=bool(data.get("to_current_color", True)),
             registry_rel=reg_rel,
+            old_key=str(data.get("old_key") or "").strip(),
         )
         tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
         return True

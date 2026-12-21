@@ -240,7 +240,8 @@
       align-items: flex-start;
       justify-content: space-between;
       gap: 10px;
-    }
+      flex-wrap: wrap;
+}
     .mod-title {
       font-size: 14px;
       font-weight: 700;
@@ -313,8 +314,8 @@
       padding: 8px 10px;
       font: 11px/1.55 var(--font-mono, ui-monospace, Consolas, monospace);
       color: var(--muted);
-      max-height: 190px;
-      overflow: auto;
+      max-height: 280px; resize: vertical;
+      overflow: auto; scrollbar-gutter: stable;
       display: flex;
       flex-direction: column;
       gap: 4px;
@@ -423,13 +424,16 @@
       border: 1px solid var(--border);
       background: var(--bg);
       color: var(--text);
-      overflow: auto;
+      overflow: auto; scrollbar-gutter: stable;
       font: 12px/1.55 var(--font-mono, ui-monospace, Consolas, monospace);
-      max-height: 300px;
+      height: 300px;
+  min-height: 160px;
+  max-height: 75vh;
+  resize: vertical;
       white-space: pre;
     }
-    .code-box.expanded { max-height: none; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .tbl-wrap { overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+    .code-box.expanded { height: auto !important; max-height: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .tbl-wrap { overflow: auto; scrollbar-gutter: stable; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
     .tbl-wrap table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
     .tbl-wrap th, .tbl-wrap td { padding: 9px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
     .tbl-wrap tbody tr:last-child td { border-bottom: 0; }
@@ -457,7 +461,8 @@
       border: 1px solid var(--border);
       background: var(--bg);
       margin-bottom: 6px;
-    }
+      flex-wrap: wrap;
+}
     .backup-row:last-child { margin-bottom: 0; }
     .empty-state {
       grid-column: 1 / -1;
@@ -484,11 +489,11 @@
     dialog.snip-dlg.wide { max-width: min(1140px, calc(100% - 28px)); }
     dialog.snip-dlg > .card-title { flex: 0 0 auto; margin-bottom: 0; }
     dialog.snip-dlg > .code-box { flex: 1 1 auto; min-height: 120px; overflow: auto; }
-    dialog.snip-dlg > .code-box.expanded { max-height: none; overflow: auto; }
+    dialog.snip-dlg > .code-box.expanded { height: auto !important; max-height: none; overflow: auto; }
     dialog.snip-dlg::backdrop { background: rgba(0, 0, 0, .6); backdrop-filter: blur(2px); }
     .icon-inline { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; flex-shrink: 0; }
     .icon-inline svg { width: 14px; height: 14px; }
-    .log-out { font: 11.8px/1.5 var(--font-mono, ui-monospace, Consolas, monospace); white-space: pre-wrap; max-height: 200px; overflow: auto; }
+    .log-out { font: 11.8px/1.5 var(--font-mono, ui-monospace, Consolas, monospace); white-space: pre-wrap; max-height: 360px; resize: vertical; overflow: auto; scrollbar-gutter: stable; }
     @media (max-width: 680px) {
       .wrap { padding: 10px 10px 24px; }
       .cat-grid { grid-template-columns: minmax(0, 1fr); }

@@ -97,7 +97,7 @@ _BUILTIN_UTILITY_TOOLS: tuple[dict, ...] = (
         "url": "/git-workbench",
         "desc": "Manage Git stash, branches, commit diffs, backup-protected file discard, unpushed undo, safe revert, and .gitignore untrack.",
         "html": "git_workbench.html",
-        "wf_paths": ["tools/git_workbench.py", "tools/git_workbench.html"],
+        "wf_paths": ["tools/git_workbench.py", "tools/git_workbench.html", "tools/git_workbench_assets"],
     },
     {
         "id": "azu_svg_studio",
@@ -617,6 +617,11 @@ def _dispatch_project_hub_get(handler, proj: Path, req_path: str, qs: dict) -> N
         import embed_studio as _es
         handler._send_json({"backups": _es.list_backups()})
         return
+    if req_path == "/api/hub/gh-user":
+        if str((qs.get("force") or [""])[0]).strip().lower() in ("1", "true", "yes"):
+            hub_server.invalidate_gh_auth_user_cache()
+        handler._send_json(hub_server.get_gh_auth_user_cached())
+        return
     if req_path == "/api/hub/status":
         handler._send_json(_build_project_hub_status(proj))
         return
@@ -689,15 +694,6 @@ def _dispatch_project_hub_post(handler, proj: Path, cfg_path: Path, req_path: st
         return
     if req_path in ("/api/repo-context", "/api/load-local-log") and not body.get("target_dir"):
         body = {**body, "target_dir": str(proj)}
-    import embed_studio as _es
-    if _es.handle_embed_post(handler, req_path, body):
-        return
-    import init_workflow as _iw
-    if req_path == "/api/browse-folder":
-        lang = str(body.get("lang") or "zh-TW")
-        chosen = _iw.open_folder_dialog(str(body.get("initial_dir") or proj), lang=lang)
-        handler._send_json({"ok": True, "path": chosen})
-        return
     raw_tgt = str(body.get("target_dir") or "").strip()
     if not raw_tgt:
         body = {**body, "target_dir": str(proj)}
@@ -708,6 +704,24 @@ def _dispatch_project_hub_post(handler, proj: Path, cfg_path: Path, req_path: st
                 body = {**body, "target_dir": str(proj)}
         except (OSError, ValueError):
             body = {**body, "target_dir": str(proj)}
+    import embed_studio as _es
+    if _es.handle_embed_post(handler, req_path, body):
+        return
+    import init_workflow as _iw
+    if req_path == "/api/browse-folder":
+        lang = str(body.get("lang") or "zh-TW")
+        raw_init = str(body.get("initial_dir") or "").strip()
+        init_dir = str(proj)
+        if raw_init:
+            try:
+                cand_init = Path(raw_init).expanduser().resolve()
+                if cand_init.is_relative_to(proj):
+                    init_dir = str(cand_init)
+            except (OSError, ValueError):
+                pass
+        chosen = _iw.open_folder_dialog(init_dir, lang=lang)
+        handler._send_json({"ok": True, "path": chosen})
+        return
     if _iw.dispatch_utility_tool_post(handler, req_path, body, default_root=proj):
         return
     if _iw.handle_wizard_post(handler, req_path, body, locked_target_dir=proj):

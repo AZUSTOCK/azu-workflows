@@ -250,25 +250,12 @@ def _build_commit_earliest_tag_map(root_dir: Path) -> dict[str, str]:
     return commit_tag
 
 
-def _run_git(root_dir: Path, args: list[str]) -> str | None:
-    try:
-        res = subprocess.run(
-            ['git', '-c', 'core.quotepath=false', *args],
-            cwd=str(root_dir),
-            capture_output=True,
-            text=True,
-            encoding='utf-8',
-            errors='replace',
-            timeout=5,
-        )
-        if res.returncode != 0:
-            return None
-        return res.stdout
-    except (OSError, subprocess.SubprocessError):
-        return None
-
-
 def _run_git_full(root_dir: Path, args: list[str], *, timeout: int = 30) -> tuple[int, str, str]:
+    try:
+        from tools import tool_runtime as _tr
+        return _tr.run_git(root_dir, args, timeout=timeout)
+    except ImportError:
+        pass
     try:
         res = subprocess.run(
             ['git', '-c', 'core.quotepath=false', *args],
@@ -282,6 +269,11 @@ def _run_git_full(root_dir: Path, args: list[str], *, timeout: int = 30) -> tupl
         return int(res.returncode), (res.stdout or ''), (res.stderr or '')
     except (OSError, subprocess.SubprocessError) as exc:
         return 1, '', str(exc)
+
+
+def _run_git(root_dir: Path, args: list[str]) -> str | None:
+    rc, out, _ = _run_git_full(root_dir, args, timeout=5)
+    return out if rc == 0 else None
 
 
 def preview_discord_embed(markdown: str, version: str = '', repo_name: str = '', detail: dict | None = None) -> dict:

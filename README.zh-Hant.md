@@ -24,6 +24,7 @@
 | `.github/workflows/reusable-python-ci.yml` | 執行 Python 語法檢查、文字編碼門檻、repo guard 與單元測試。 |
 | `.github/workflows/reusable-node-ci.yml` | 執行 Node.js 相依安裝、建置／語法檢查與自動化測試。 |
 | `.github/workflows/reusable-link-check.yml` | 掃描 Markdown、JSON 與 HTML 外部連結並驗證即時 HTTP 狀態。 |
+| `.github/workflows/reusable-wiki-sync.yml` | 將 `docs/` 與 `README.md` 自動同步至 GitHub Wiki（`.wiki.git`），自動產生 `_Sidebar.md` 並改寫相對圖片連結。 |
 
 ## 快速開始（GitHub Actions）
 
@@ -43,7 +44,7 @@ permissions:
 
 jobs:
   log-release:
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.0.5
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.1.1
     with:
       logs_dir: "logs"
       tag_prefix: "v"
@@ -51,7 +52,7 @@ jobs:
   discord-notify:
     needs: [log-release]
     if: needs.log-release.outputs.created == 'true'
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.0.5
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.1.1
     with:
       tag: ${{ needs.log-release.outputs.tag }}
       author_mode: "actor" # actor | owner | custom | release
@@ -89,6 +90,7 @@ python tools/init_workflow.py
 | **圖片 EXIF 檢查工具** | 由 Hub 開啟 | 選擇本機資料夾掃描、依路徑／檔名篩選、批次署名作者與版權（自動略過第三方版權）、安全清除 EXIF，並支援中繼資料備份還原。 |
 | **文字編碼與損毀檢查工具** | 由 Hub / CLI 開啟 | 掃描文字／Markdown／JSON 的 NUL 位元組、UTF-16 混碼、U+FFFD 亂碼、BOM 與未閉合程式碼區塊，支援備份後安全修復。 |
 | **圖片裁切與尺寸工具** | 由 Hub 開啟 | 純離線瀏覽器端圖片裁切、等比縮放與 PNG／JPG／WebP 匯出工具，支援參數 JSON 匯入匯出。 |
+| **媒體管線工具（Media Pipeline）** | 由 Hub 開啟 | 串聯 EXIF 檢查／署名、WebP 批次轉檔與圖片最佳化流程，支援預設方案與整批掃描處理。 |
 | **WebP 批次轉檔工具** | 由 Hub 開啟 | 多核心批次將 PNG／JPG／JPEG 轉為 WebP，支援 `_ori` 原圖保護、版權 EXIF 與覆寫前自動備份。 |
 | **儲存庫安全與原圖檢查工具** | 由 Hub / CLI 開啟 | 掃描誤追蹤備份、`.env`／金鑰、疑似密鑰與大檔，並支援自訂多筆禁用檔名／原圖規則（如 `*_ori.*`、`*_raw.*`、`*.psd`）。 |
 | **共用函式庫（Shared Library）** | 由 Hub / CLI 開啟 | 瀏覽跨專案通用 Python／JS 函式模組，支援單檔／ZIP 下載、動態橋接（`azu_bridge.py`）、`path_map` 落地與跨專案差異更新。 |
@@ -101,7 +103,7 @@ python tools/init_workflow.py
 | **Windows 啟動器與 PWA 橋接工具** | 由 Hub / CLI 開啟 | 透過 Windows `csc.exe` 編譯無黑窗原生 `.exe` 啟動器、註冊白名單 `azu://` 協議供 PWA 喚起工具，並批次解除下載驗證。 |
 | **發版壓縮包工作台** | 由 Hub / CLI 開啟 | 預覽 `.release_bundle.json` 收錄檔案與體積分布、切換完整／精簡預設、建立 ZIP＋合併 `SHA256SUMS.txt` 與 GitHub Draft Release（`gh` CLI）。 |
 
-> Hub 另內建 **視覺化單元測試面板**（即時進度串流、Master-Detail 雙欄檢視、KPI 篩選與單項／單模組重跑）、共用 **滿版工作台展開**（測試面板、指令輸出主控台與 GitHub Actions CI 面板，支援 `Esc` 退出）、GitHub Actions 一鍵「重跑失敗」（`gh` CLI），以及備份管理中心「本地備份還原」與「清理 30 天前舊備份」。
+> Hub 另內建互動式 **情境引導精靈與工具速查**（支援 `Ctrl+K` 指令面板、全站可拖拉調整寬高並記憶尺寸與視窗夾限、設定匯出／匯入）、**視覺化單元測試面板**（即時進度串流、Master-Detail 雙欄檢視、KPI 篩選與單項／單模組重跑）、共用 **滿版工作台展開**（測試面板、指令輸出主控台與 GitHub Actions CI 面板，支援 `Esc` 退出）、GitHub Actions 一鍵「重跑失敗」（`gh` CLI），以及備份管理中心「本地備份還原」與「清理 30 天前舊備份」。
 
 快捷鍵與進階操作請見 [本機工具使用指南（繁體中文）](tools/GUIDE.zh-Hant.md) | [Local Tools Guide (EN)](tools/GUIDE.md)。
 
@@ -114,7 +116,7 @@ python -m tests.run_tests
 ## 隱私權與存取權聲明
 
 - **純本機工具與零遙測**：所有本機 Studio 與 Hub 伺服器預設僅綁定 `127.0.0.1`，並對 `POST` 請求檢查 `Host`／`Origin`／`Sec-Fetch-Site` 以阻擋跨站請求，絕不收集或上傳任何遙測資料。
-- **本機狀態與備份隔離**：含本機目錄路徑的 `tools/.managed_repos.json` 與寫入前安全備份（`.azu-backups/`、`tools/.backups/`）均已透過 `.gitignore` 排除，不會進入 Git 版本追蹤。
+- **本機狀態與備份隔離**：含本機目錄路徑的 `tools/.managed_repos.json` 與寫入前安全備份（`.azu-backups/`、`tools/.backups/`）均已透過 `.gitignore` 排除，不會進入 Git 版本追蹤；Embed Studio 的本機測試 Webhook URL 僅暫存於瀏覽器 `sessionStorage`（關閉分頁即清除），且不會隨偏好匯出外流。
 - **最小權限 CI/CD 與 Secret 原則**：GitHub Actions 預設僅授予 `contents: read` 並關閉 `persist-credentials`，僅在實際建立 Release 或部署 Pages 的 Job 才開啟 `contents: write`、`pages: write` 或 `id-token: write`；選用的 `MAIN_PAGE_DISPATCH_TOKEN` 建議使用 Fine-grained PAT，並僅限縮於目標倉庫的 `Contents: Read and write` 權限。
 - **選配 GitHub CLI（`gh`）授權登入**：透過本機 Hub 精靈登入 GitHub 時，係直接呼叫官方 `gh auth login --web` 瀏覽器 OAuth 裝置授權流程，憑證由官方 `gh` CLI 存於作業系統憑證管理員（Windows Credential Manager／macOS Keychain）；AzuWorkflows 絕不讀取、儲存或傳輸你的 GitHub 密碼與 Token，僅於你主動點選功能時透過 `gh` 查詢或執行，隨時可執行 `gh auth logout` 撤銷。
 

@@ -69,6 +69,7 @@ BASE_ASSET_FILES: tuple[str, ...] = (
     "backup_store.py",
     "base_ui.css",
     "shared_ui.js",
+    "shared_ui_modals.js",
     "diff_ui.js",
     "svgs.json",
     "i18n_packs.json",
@@ -172,7 +173,7 @@ SHARED_CATALOG: tuple[dict, ...] = (
     ),
     _mod(
         "web_ui_kit", "Shared Web UI Kit", "frontend_js",
-        ("base_ui.css", "shared_ui.js", "svgs.json", "i18n_packs.json"), "core",
+        ("base_ui.css", "shared_ui.js", "shared_ui_modals.js", "svgs.json", "i18n_packs.json"), "core",
         "Unified stylesheet, theme sync, toast, fetch, table sorting, dropdowns, shortcut save guard, and trilingual i18n engine.",
         "// Auto-injected by tool_runtime.inject_shared_ui(), or include shared_ui.js directly",
     ),
@@ -287,13 +288,16 @@ def _fallback_diff_file_map(target: Path, expected: dict[str, str]) -> dict:
         else:
             before_text = ""
             status = "new"
-        udiff = list(difflib.unified_diff(
-            before_text.splitlines(keepends=True),
-            after_norm.splitlines(keepends=True),
-            fromfile=f"a/{rel}",
-            tofile=f"b/{rel}",
-            n=3,
-        ))
+        udiff = [
+            ln if ln.endswith("\n") else (ln + "\n")
+            for ln in difflib.unified_diff(
+                before_text.splitlines(keepends=True),
+                after_norm.splitlines(keepends=True),
+                fromfile=f"a/{rel}",
+                tofile=f"b/{rel}",
+                n=3,
+            )
+        ]
         added = sum(1 for ln in udiff if ln.startswith("+") and not ln.startswith("+++"))
         removed = sum(1 for ln in udiff if ln.startswith("-") and not ln.startswith("---"))
         added_total += added
@@ -1113,13 +1117,16 @@ def _make_deleted_diff_entry(target: Path, rel: str) -> dict:
         diff_text = entry["diff_text"]
         removed = entry["removed"]
     else:
-        udiff = list(difflib.unified_diff(
-            before_text.splitlines(keepends=True),
-            [],
-            fromfile=f"a/{rel}",
-            tofile="/dev/null",
-            n=3,
-        ))
+        udiff = [
+            ln if ln.endswith("\n") else (ln + "\n")
+            for ln in difflib.unified_diff(
+                before_text.splitlines(keepends=True),
+                [],
+                fromfile=f"a/{rel}",
+                tofile="/dev/null",
+                n=3,
+            )
+        ]
         diff_text = "".join(udiff)
         removed = sum(1 for ln in udiff if ln.startswith("-") and not ln.startswith("---"))
     return {
@@ -1264,15 +1271,8 @@ def list_backups(target_dir: Path | str, *, prefix: str = BACKUP_PREFIX) -> list
 
 
 def _resolve_backup_dir(target: Path, backup_id: str, *, prefix: str = BACKUP_PREFIX) -> Path:
-    bid = str(backup_id or "").strip()
-    if not bid or "/" in bid or "\\" in bid or not bid.startswith(prefix):
-        raise ValueError(f"Invalid backup ID: {backup_id}")
-    broot = (target / ".azu-backups").resolve()
-    bdir = (broot / bid).resolve()
-    bdir.relative_to(broot)
-    if not bdir.is_dir():
-        raise FileNotFoundError(f"Backup directory not found: {bid}")
-    return bdir
+    from tools import backup_store as _bs
+    return _bs.resolve_backup_dir(target, backup_id, prefix=prefix)
 
 
 def _read_backup_map(bdir: Path) -> dict[str, str]:

@@ -72,14 +72,64 @@ jobs:
           python scripts/build_release_bundle.py
           --tag "$TAG"
           --out "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"
-      - name: Upload bundle to GitHub Release
+      - name: Build Windows portable Hub bundle (embedded Python)
+        env:
+          TAG: ${{ needs.log-release.outputs.tag }}
+          PY_EMBED_VER: "3.12.9"
+        run: |
+          set -euo pipefail
+          STAGE="$RUNNER_TEMP/portable_stage"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE/runtime/python"
+          unzip -q "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip" -d "$STAGE"
+          curl -fsSL "https://www.python.org/ftp/python/${PY_EMBED_VER}/python-${PY_EMBED_VER}-embed-amd64.zip" -o "$RUNNER_TEMP/python-embed.zip"
+          unzip -q "$RUNNER_TEMP/python-embed.zip" -d "$STAGE/runtime/python"
+          PTH_FILE=$(find "$STAGE/runtime/python" -maxdepth 1 -name 'python*._pth' | head -n 1)
+          if [ -n "$PTH_FILE" ]; then
+            sed -i 's/^#import site/import site/' "$PTH_FILE"
+            printf '\n../..\n' >> "$PTH_FILE"
+          fi
+          (cd "$STAGE" && zip -qr "$RUNNER_TEMP/azu-workflows-hub-win64-portable-$TAG.zip" .)
+      - name: Generate SHA256SUMS.txt
+        env:
+          TAG: ${{ needs.log-release.outputs.tag }}
+        run: |
+          (cd "$RUNNER_TEMP" && sha256sum "azu-workflows-local-tools-$TAG.zip" "azu-workflows-hub-win64-portable-$TAG.zip" > SHA256SUMS.txt)
+      - name: Upload bundles & checksums to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.log-release.outputs.tag }}
         run: >
           gh release upload "$TAG"
           "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"
+          "$RUNNER_TEMP/azu-workflows-hub-win64-portable-$TAG.zip"
+          "$RUNNER_TEMP/SHA256SUMS.txt"
           --clobber
+
+  update-major-tag:
+    needs: [log-release]
+    if: >-
+      always() && !cancelled() && (
+        (github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease) ||
+        (needs.log-release.result == 'success' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.draft != true &&
+          inputs.prerelease != true &&
+          needs.log-release.outputs.tag != '')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Update floating major tag (e.g. U0)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || needs.log-release.outputs.tag }}
+        run: python3 scripts/update_major_tag.py
 
   discord-notify:
     needs: [log-release]
@@ -96,6 +146,7 @@ jobs:
     with:
       site_url: "https://github.com/AZUSTOCK/azu-workflows"
       author_mode: "owner"
+      silent_tags: "PATCH"
       tag: ${{ github.event_name == 'release' && github.event.release.tag_name || needs.log-release.outputs.tag }}
       send: true
       dispatch_repo: "AZUSTOCK/azustock.github.io"

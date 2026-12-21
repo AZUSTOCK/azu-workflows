@@ -165,3 +165,86 @@ class TestInterfaceTranslations(unittest.TestCase):
             self.assertIn(("Dynamic Bridge (bridge)", "en_to_zh"), found)
             self.assertIn(("Untranslated Tooltip", "en_to_zh"), found)
             self.assertNotIn(("Registered Button", "en_to_zh"), found)
+
+    def test_scan_catches_untranslated_english_tr_calls_in_shared_js(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tools = root / "tools"
+            tools.mkdir()
+            (tools / "i18n_packs.json").write_text(
+                json.dumps({"zh_to_en": {}, "en_to_zh": {"Enabled": "已啟用"}}, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            (tools / "shared_ui_modals.js").write_text(
+                "// _ghTr('Ignored Comment')\n"
+                "const a = _ghTr('GitHub Wiki Setup');\n"
+                "const b = tr('Active');\n"
+                "const c = tr('Enabled');\n"
+                "const d = window.azuTranslateText('Retry Connection');\n",
+                encoding="utf-8",
+            )
+            found = {(item["text"], item["direction"], item["kind"]) for item in i18n_studio.scan_untranslated(root)}
+            self.assertIn(("GitHub Wiki Setup", "en_to_zh", "hardcoded-en tr"), found)
+            self.assertIn(("Active", "en_to_zh", "hardcoded-en tr"), found)
+            self.assertIn(("Retry Connection", "en_to_zh", "hardcoded-en tr"), found)
+            self.assertNotIn(("Enabled", "en_to_zh", "hardcoded-en tr"), found)
+            self.assertNotIn(("Ignored Comment", "en_to_zh", "hardcoded-en tr"), found)
+
+    def test_scan_catches_missing_japanese_entries_in_en_to_ja(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tools = root / "tools"
+            tools.mkdir()
+            (tools / "i18n_packs.json").write_text(
+                json.dumps({
+                    "zh_to_en": {},
+                    "en_to_zh": {"Enabled": "已啟用", "Apply Now": "立即套用"},
+                    "en_to_ja": {"Enabled": "有効"},
+                }, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            found = {(item["text"], item["direction"], item["kind"]) for item in i18n_studio.scan_untranslated(root)}
+            self.assertIn(("Apply Now", "en_to_ja", "missing-ja"), found)
+            self.assertNotIn(("Enabled", "en_to_ja", "missing-ja"), found)
+
+    def test_locales_json_dir_external_project_nested_roundtrip_and_scan(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            loc_dir = root / "locales"
+            src_dir = root / "src"
+            loc_dir.mkdir()
+            src_dir.mkdir()
+            (loc_dir / "en.json").write_text(
+                json.dumps({"nav": {"home": "Home", "about": "About"}}, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            (loc_dir / "ja.json").write_text(
+                json.dumps({"nav": {"home": "ホーム"}}, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            (src_dir / "App.tsx").write_text(
+                "export const Nav = () => [t('nav.home'), t('nav.missing')];\n",
+                encoding="utf-8",
+            )
+            state = i18n_studio.handle_i18n_get("/api/i18n-studio/state", qs={"target_dir": [str(root)]})
+            self.assertEqual(state["project_mode"], "locales_json_dir")
+            self.assertEqual(state["packs_path"], "locales")
+            self.assertEqual(state["packs"]["zh_to_en"]["nav.home"], "Home")
+            self.assertEqual(state["packs"]["zh_to_ja"]["nav.home"], "ホーム")
+            scan = i18n_studio.handle_i18n_get("/api/i18n-studio/scan", qs={"target_dir": [str(root)]})
+            missing = {(it["text"], it["kind"]) for it in scan["missing"]}
+            self.assertIn(("nav.about", "missing-ja"), missing)
+            self.assertIn(("nav.missing", "missing-key"), missing)
+            packs = state["packs"]
+            packs["zh_to_ja"]["nav.about"] = "概要"
+            prev = i18n_studio.handle_i18n_post("/api/i18n-studio/preview", {"target_dir": str(root), "packs": packs})
+            self.assertEqual(len(prev["files"]), 1)
+            saved = i18n_studio.handle_i18n_post("/api/i18n-studio/save", {"target_dir": str(root), "packs": packs})
+            self.assertTrue(saved["ok"])
+            self.assertIn("locales/ja.json", saved["files"])
+            reloaded = json.loads((loc_dir / "ja.json").read_text(encoding="utf-8"))
+            self.assertEqual(reloaded["nav"]["about"], "概要")
+            self.assertEqual(
+                i18n_studio.handle_i18n_post("/api/i18n-studio/preview", {"target_dir": str(root), "packs": packs})["files"],
+                [],
+            )

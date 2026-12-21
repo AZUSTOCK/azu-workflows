@@ -112,6 +112,22 @@ def create_preview_server(serve_dir: Path, port: int = 8786) -> ThreadingHTTPSer
         return ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
 
 
+def get_background_preview_status() -> dict | None:
+    """Return active background preview server info if running, else None."""
+    with _BG_LOCK:
+        srv = _BG_PREVIEW.get("server")
+        th = _BG_PREVIEW.get("thread")
+        if srv is not None and th is not None and getattr(th, "is_alive", lambda: False)():
+            port = int(srv.server_address[1]) if getattr(srv, "server_address", None) else 0
+            return {
+                "root": str(_BG_PREVIEW.get("root") or ""),
+                "url": str(_BG_PREVIEW.get("url") or ""),
+                "port": port,
+                "alive": True,
+            }
+    return None
+
+
 def stop_background_preview() -> dict:
     with _BG_LOCK:
         srv = _BG_PREVIEW.get("server")

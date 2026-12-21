@@ -107,7 +107,7 @@
       .azu-diff-code.azu-diff-del.is-blank { background: rgba(239,68,68,.24); box-shadow: inset 2px 0 0 rgba(248,113,113,.7); }
       .azu-diff-code.azu-diff-add.is-blank { background: rgba(16,185,129,.24); box-shadow: inset 2px 0 0 rgba(52,211,153,.7); }
       .azu-diff-split tr.azu-diff-split-hunk td { background: rgba(56,189,248,.08); color: #38bdf8; font-weight: 700; padding: 4px 8px; border-bottom: 1px solid rgba(56,189,248,.2); }
-      .azu-diff-split thead th { position: sticky; top: 0; z-index: 2; padding: 4px 8px; font: 600 11px/1.3 system-ui, sans-serif; text-align: left; color: #94a3b8; background: rgba(15,23,42,.95); border-bottom: 1px solid rgba(148,163,184,.2); border-right: 1px solid rgba(148,163,184,.14); user-select: none; }
+      .azu-diff-split thead th { position: sticky; top: 0; z-index: 2; padding: 4px 8px; font: 600 11px/1.3 system-ui, sans-serif; text-align: left; color: #94a3b8; background: #0f172a; border-bottom: 1px solid rgba(148,163,184,.2); border-right: 1px solid rgba(148,163,184,.14); user-select: none; }
       .azu-diff-split thead th:last-child { border-right: 0; }
       .azu-diff-split thead th.azu-diff-th-act { text-align: center; padding: 4px 2px; }
       .azu-diff-badge.reverted { color: #38bdf8; border-color: rgba(56,189,248,.4); background: rgba(56,189,248,.12); }
@@ -205,8 +205,17 @@
       .azu-diff-rev-item { flex-shrink: 0; padding: 8px 10px; border-radius: 8px; cursor: pointer; border: 1px solid var(--border, #263248); background: var(--panel, #0f172a); display: flex; flex-direction: column; gap: 5px; transition: border-color .15s ease, background .15s ease; }
       .azu-diff-rev-item:hover { border-color: rgba(56,189,248,.6); }
       .azu-diff-rev-item.is-selected { border-color: var(--accent, #38bdf8); background: rgba(56,189,248,.12); }
-      .azu-diff-rev-sec { margin-bottom: 16px; border: 1px solid var(--border, #263248); border-radius: 10px; overflow: hidden; background: rgba(15,23,42,.55); }
-      .azu-diff-rev-sec-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border, #263248); background: rgba(2,6,23,.55); position: sticky; top: 0; z-index: 2; }
+      .azu-diff-rev-pane .azu-diff-pre,
+      .azu-diff-rev-pane .azu-diff-uni-wrap,
+      .azu-diff-rev-pane .azu-diff-split-wrap,
+      .azu-diff-no-inner-scroll .azu-diff-pre,
+      .azu-diff-no-inner-scroll .azu-diff-uni-wrap,
+      .azu-diff-no-inner-scroll .azu-diff-split-wrap,
+      .azu-modal-body .azu-diff-pre,
+      .azu-modal-body .azu-diff-uni-wrap,
+      .azu-modal-body .azu-diff-split-wrap { max-height: none; overflow-x: auto; overflow-y: hidden; }
+      .azu-diff-rev-sec { margin-bottom: 16px; border: 1px solid var(--border, #263248); border-radius: 10px; overflow: clip; background: rgba(15,23,42,.55); }
+      .azu-diff-rev-sec-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border, #263248); background: var(--panel-2, #111c33); position: sticky; top: 0; z-index: 2; }
       .azu-diff-dialog .azu-diff-btn.is-accept { border-color: rgba(34,197,94,.55) !important; color: #4ade80 !important; background: rgba(34,197,94,.12) !important; }
       .azu-diff-dialog .azu-diff-btn.is-keep { border-color: rgba(245,158,11,.55) !important; color: #fbbf24 !important; background: rgba(245,158,11,.12) !important; }
       :root[data-theme="light"] .azu-diff-rev-list { background: #f8fafc; border-right-color: rgba(15,23,42,.12); scrollbar-color: rgba(15,23,42,.25) transparent; }
@@ -741,10 +750,30 @@
     scroller.scrollTo({ top: Math.max(0, nextTop), behavior: "smooth" });
   }
 
+  function resolveDiffScroller(container) {
+    const inner = container && container.querySelector(".azu-diff-split-wrap, .azu-diff-uni-wrap, .azu-diff-pre");
+    if (inner) {
+      const ovY = getComputedStyle(inner).overflowY;
+      if ((ovY === "auto" || ovY === "scroll") && inner.scrollHeight > inner.clientHeight + 2) {
+        return inner;
+      }
+    }
+    let cur = container ? container.parentElement : null;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      const ovY = getComputedStyle(cur).overflowY;
+      if ((ovY === "auto" || ovY === "scroll") && cur.scrollHeight > cur.clientHeight + 2) {
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+    return inner;
+  }
+
   function renderFileDiffs(container, fileDiffs, opts = {}) {
     ensureStyles();
     if (!container) return { rerender: () => {}, getDiscarded: () => [] };
     if (opts.fillHeight) container.classList.add("azu-diff-fill");
+    if (opts.noInnerScroll) container.classList.add("azu-diff-no-inner-scroll");
     const toolbarTarget = (opts && opts.toolbarTarget && typeof opts.toolbarTarget.querySelector === "function") ? opts.toolbarTarget : null;
     const barRoot = toolbarTarget || container;
     container.classList.toggle("azu-diff-merged-body", Boolean(toolbarTarget));
@@ -810,7 +839,7 @@
       if (prevBtn) prevBtn.disabled = chgEls.length <= 1;
       if (nextBtn) nextBtn.disabled = chgEls.length <= 1;
       if (!reset) {
-        const scroller = container.querySelector(".azu-diff-split-wrap, .azu-diff-uni-wrap, .azu-diff-pre");
+        const scroller = resolveDiffScroller(container);
         scrollChildIntoContainer(scroller, target, "center");
       }
     };
@@ -966,7 +995,7 @@
         });
       }
       if (preserveScrollTop !== null) {
-        const scroller = container.querySelector(".azu-diff-split-wrap, .azu-diff-uni-wrap, .azu-diff-pre");
+        const scroller = resolveDiffScroller(container);
         if (scroller) scroller.scrollTop = preserveScrollTop;
       }
 
@@ -995,7 +1024,7 @@
       });
       container.querySelectorAll("[data-azu-revert-block]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          const scroller = container.querySelector(".azu-diff-split-wrap, .azu-diff-uni-wrap, .azu-diff-pre");
+          const scroller = resolveDiffScroller(container);
           const prevScroll = scroller ? scroller.scrollTop : 0;
           const blockIdx = Number(btn.dataset.azuRevertBlock);
           const nextNewText = revertDiffBlock(cur.old_text, cur.new_text, cur.diff_text, blockIdx);
@@ -1355,7 +1384,7 @@
       hd.style.cssText = `padding:7px 12px;font-size:12px;font-weight:700;border-bottom:1px solid var(--border,#263248);background:${isAfter ? 'rgba(34,197,94,0.12)' : 'rgba(148,163,184,0.08)'};color:${isAfter ? '#86efac' : 'var(--muted,#94a3b8)'};`;
       hd.textContent = label;
       const body = document.createElement('div');
-      body.style.cssText = 'flex:1;min-height:0;overflow:auto;padding:12px;font-size:13px;color:var(--text,#e2e8f0);';
+      body.style.cssText = 'flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable;padding:12px;font-size:13px;color:var(--text,#e2e8f0);';
       if (typeof contentNode === 'string') body.innerHTML = contentNode;
       else if (contentNode instanceof Node) body.appendChild(contentNode);
       col.appendChild(hd);
@@ -1494,6 +1523,7 @@
               decisions.set(tid, !decisions.get(tid));
               renderList();
               updateSummary();
+              syncSectionToggles();
               return;
             }
             activeId = row.dataset.revItem;
@@ -1555,7 +1585,7 @@
             `<button type="button" class="azu-diff-btn ${acc ? 'is-accept' : 'is-keep'}" data-sec-toggle="${esc(it.id)}" style="padding:2px 8px;font-size:11px;">${esc(tx(acc ? 'Accept Change' : 'Keep Original'))}</button>`;
           hdr.querySelector('[data-sec-toggle]').onclick = () => {
             decisions.set(it.id, !decisions.get(it.id));
-            renderList(); updateSummary(); renderPane();
+            renderList(); updateSummary(); syncSectionToggles();
           };
           const body = document.createElement('div');
           body.style.cssText = 'padding:10px 12px;';
@@ -1596,13 +1626,21 @@
       document.addEventListener('keydown', onKey);
       backdrop.querySelectorAll('[data-act="cancel"]').forEach((b) => { b.onclick = () => finish(false); });
       confirmBtn.onclick = () => finish(true);
+      const syncSectionToggles = () => {
+        paneEl.querySelectorAll('[data-sec-toggle]').forEach((btn) => {
+          const acc = Boolean(decisions.get(btn.dataset.secToggle));
+          btn.classList.toggle('is-accept', acc);
+          btn.classList.toggle('is-keep', !acc);
+          btn.textContent = tx(acc ? 'Accept Change' : 'Keep Original');
+        });
+      };
       backdrop.querySelector('[data-accept-all]').onclick = () => {
         items.forEach((it) => decisions.set(it.id, true));
-        renderList(); updateSummary();
+        renderList(); updateSummary(); syncSectionToggles();
       };
       backdrop.querySelector('[data-keep-all]').onclick = () => {
         items.forEach((it) => decisions.set(it.id, false));
-        renderList(); updateSummary();
+        renderList(); updateSummary(); syncSectionToggles();
       };
       backdrop.querySelectorAll('[data-view-mode]').forEach((b) => {
         b.onclick = () => { viewMode = b.dataset.viewMode; updateSummary(); renderPane(); };

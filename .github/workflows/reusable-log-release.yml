@@ -67,6 +67,11 @@ on:
         required: false
         type: boolean
         default: true
+      update_major_tag:
+        description: "Force-update floating major tag (e.g. v1 or U0) when a non-draft, non-prerelease release is created (draft releases must update on release published)"
+        required: false
+        type: boolean
+        default: false
       generate_changelog:
         description: "Generate root CHANGELOG.md from logs/ using scripts/build_changelog.py"
         required: false
@@ -315,3 +320,15 @@ jobs:
           SOURCE_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ steps.resolve.outputs.tag }}
         run: python shared-workflows/scripts/notify_dispatch.py
+
+      - name: Update floating major tag (e.g. v1 / U0)
+        if: >-
+          inputs.update_major_tag == true &&
+          steps.resolve.outputs.tag != '' &&
+          inputs.draft != true &&
+          inputs.prerelease != true &&
+          steps.create.outputs.created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: python shared-workflows/scripts/update_major_tag.py --cwd project

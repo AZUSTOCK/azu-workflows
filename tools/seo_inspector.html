@@ -34,8 +34,14 @@
           </h1>
         </div>
         <div class="azu-row" style="gap:6px;">
-          <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="seo-inspector"><span data-svg="book"></span><span>使用說明書</span></button><button type="button" id="copyMdBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 Markdown</span></button>
-          <button type="button" id="dlJsonBtn" class="azu-btn small"><span data-svg="download"></span><span>下載 JSON</span></button>
+          <div class="azu-more-drawer" data-azu-drawer>
+            <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多</button>
+            <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
+              <button type="button" id="copyMdBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 Markdown</span></button>
+              <button type="button" id="dlJsonBtn" class="azu-btn small"><span data-svg="download"></span><span>下載 JSON</span></button>
+              <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="seo-inspector"><span data-svg="book"></span><span>使用說明書</span></button>
+            </div>
+          </div>
           <button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span>掃描網站</span></button>
         </div>
       </div>
@@ -60,7 +66,7 @@
             <input id="onlyWarnChk" type="checkbox" /><span>僅顯示有提醒</span>
           </label>
         </div>
-        <div id="pageList" style="max-height:560px;overflow-y:auto;"></div>
+        <div id="pageList" class="azu-resizable-box" data-resize-h-key="seo-page-list" style="height:480px;overflow-y:auto;"></div>
       </div>
       <div class="azu-splitter" data-split-key="seo-main" data-split-side="right" data-split-min="300" data-split-max="560" data-split-other-min="280" title="拖曳調整欄寬（雙擊重設）"></div>
 

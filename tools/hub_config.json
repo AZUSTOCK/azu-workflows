@@ -57,7 +57,8 @@
       "desc": "Manage Git stash, branches, commit diffs, backup-protected file discard, unpushed undo, safe revert, and .gitignore untrack.",
       "paths": [
         "tools/git_workbench.py",
-        "tools/git_workbench.html"
+        "tools/git_workbench.html",
+        "tools/git_workbench_assets"
       ]
     },
     {

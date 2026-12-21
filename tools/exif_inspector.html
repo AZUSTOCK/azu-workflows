@@ -13,12 +13,13 @@
     .detail-bd { display: none; position: fixed; inset: 0; z-index: var(--z-modal); background: var(--overlay-bg); backdrop-filter: blur(4px); align-items: center; justify-content: center; padding: 18px; }
     .detail-bd.show { display: flex; }
     .detail-box { width: min(780px, 96vw); max-height: 86vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
-    .detail-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 16px; border-bottom: 1px solid var(--border); background: var(--panel-2); }
-    .detail-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+    .detail-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 11px 16px; border-bottom: 1px solid var(--border); background: var(--panel-2); }
+    .detail-body { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
     .detail-body > * { flex-shrink: 0; }
     .detail-kv { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 6px 12px; font-size: 12.5px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
     .detail-kv > div { min-width: 0; word-break: break-word; }
     .detail-kv .k { color: var(--muted); font-weight: 600; }
+    @media (max-width: 600px) { .detail-kv { grid-template-columns: minmax(0, 1fr); } }
     .detail-preview { max-width: 100%; max-height: 220px; object-fit: contain; border-radius: 8px; border: 1px solid var(--border); background: var(--code-bg); display: none; }
     .detail-preview.loaded { display: block; }
     .author-panel { margin-top: 10px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 10px; background: var(--panel-2); padding: 8px 12px; }
@@ -45,7 +46,7 @@
     button.azu-pill.backup-pill-btn:hover { border-color: var(--accent); color: var(--accent); }
     .backup-box { width: min(980px, 96vw); max-height: 88vh; }
     .backup-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-    .backup-list-wrap { max-height: 270px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+    .backup-list-wrap { height: 260px; min-height: 140px; overflow: auto; scrollbar-gutter: stable; border: 1px solid var(--border); border-radius: 8px; }
     .backup-compare { border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
     .backup-compare-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .diff-row-changed { background: color-mix(in srgb, var(--warn) 10%, transparent); }
@@ -64,9 +65,14 @@
       <span id="toolVersionPill" class="azu-pill">工具 …</span>
     </div>
     <div class="azu-row">
-      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="exif-inspector"><span data-svg="book"></span><span>使用說明書</span></button>
-      <button type="button" id="openBackupsBtn" class="azu-btn small" data-tooltip="檢視、比對、採用或刪除每張圖片的 EXIF 中繼資料備份"><span data-svg="undo"></span><span>備份管理</span></button>
-      <button type="button" id="signSelBtn" class="azu-btn" disabled><span data-svg="save"></span><span>寫入作者資訊</span></button>
+      <div class="azu-more-drawer" data-azu-drawer>
+        <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多</button>
+        <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
+          <button type="button" id="signSelBtn" class="azu-btn small" disabled><span data-svg="save"></span><span>寫入作者資訊</span></button>
+          <button type="button" id="openBackupsBtn" class="azu-btn small" data-tooltip="檢視、比對、採用或刪除每張圖片的 EXIF 中繼資料備份"><span data-svg="undo"></span><span>備份管理</span></button>
+          <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="exif-inspector"><span data-svg="book"></span><span>使用說明書</span></button>
+        </div>
+      </div>
       <button type="button" id="stripSelBtn" class="azu-btn danger" disabled><span data-svg="trash"></span><span>清理已勾選 EXIF</span></button>
       <button type="button" id="scanBtn" class="azu-btn primary"><span data-svg="refresh"></span><span>開始掃描圖片</span></button>
     </div>
@@ -202,7 +208,7 @@
           <button type="button" id="backupClearAllBtn" class="azu-btn small danger" disabled>清空全部備份</button>
         </div>
       </div>
-      <div class="backup-list-wrap">
+      <div class="backup-list-wrap azu-resizable-box" data-resize-h-key="exif-backup-list">
         <table class="azu-table">
           <thead>
             <tr>

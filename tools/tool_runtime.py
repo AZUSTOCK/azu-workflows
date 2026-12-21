@@ -301,6 +301,18 @@ def resolve_localized_guide(guide_path: Path | None, lang: str = "") -> Path | N
     return guide_path
 
 
+_URL_CRED_MASK_RE = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://)([^/@\s]+)@")
+
+
+def mask_url_credentials(text: str) -> tuple[str, bool]:
+    """Redact scheme://userinfo@host credentials while preserving SSH git@host URLs."""
+    s = str(text or "")
+    if not s or "://" not in s or "@" not in s:
+        return s, False
+    masked, count = _URL_CRED_MASK_RE.subn(r"\1***@", s)
+    return masked, count > 0
+
+
 def send_json(handler, payload, status: int = HTTPStatus.OK, *, nosniff: bool = False) -> None:
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     send_bytes(handler, body, "application/json; charset=utf-8", status=status, nosniff=nosniff)
@@ -308,7 +320,7 @@ def send_json(handler, payload, status: int = HTTPStatus.OK, *, nosniff: bool = 
 
 def read_json(handler, *, max_bytes: int = 2 * 1024 * 1024, require_non_empty: bool = False):
     length = int(handler.headers.get("Content-Length", "0") or 0)
-    if length > max_bytes or (require_non_empty and length <= 0):
+    if length < 0 or length > max_bytes or (require_non_empty and length <= 0):
         raise ValueError("Request body size invalid.")
     raw = handler.rfile.read(length) if length > 0 else b"{}"
     return json.loads(raw.decode("utf-8"))
@@ -829,14 +841,26 @@ def _compact_json_for_script(path: Path) -> str:
         return '{}'
 
 
+_MODAL_TRIGGER_TOKENS = (
+    b'azuOpenGhSetupModal',
+    b'azuOpenStepperModal',
+    b'azuOpenSettingsModal',
+    b'/assets/hub/',
+    b'/assets/wizard/',
+    b'/assets/git_wb/',
+    b'/assets/shared_lib/',
+)
+
+
 def inject_shared_ui(
     html_bytes: bytes,
     root_dir: Path | None = None,
     *,
     include_base_css: bool = False,
     include_diff_ui: bool | None = True,
+    include_modals: bool | None = None,
 ) -> bytes:
-    """Inject global SVG registry, shared UI scripts, and optional base_ui.css / diff_ui.js (mtime-cached)."""
+    """Inject global SVG registry, shared UI scripts, and optional base_ui.css / diff_ui.js / modals (mtime-cached)."""
     if b'data-azu-wf-shared="ui"' in html_bytes:
         return html_bytes
     base = _resolve_asset_dir(root_dir)
@@ -846,15 +870,25 @@ def inject_shared_ui(
         if include_diff_ui is None
         else include_diff_ui
     )
+    want_modals = bool(
+        any(tok in html_bytes for tok in _MODAL_TRIGGER_TOKENS)
+        if include_modals is None
+        else include_modals
+    )
 
     svgs_path = base / 'svgs.json'
     ui_js_path = base / 'shared_ui.js'
+    modals_js_path = base / 'shared_ui_modals.js'
     md_js_path = base / 'markdown.js'
     diff_js_path = base / 'diff_ui.js'
     css_path = base / 'base_ui.css'
     i18n_path = base / 'i18n_packs.json'
-    watched = (svgs_path, ui_js_path, md_js_path, css_path, i18n_path) + ((diff_js_path,) if want_diff else ())
-    cache_key = (str(base), want_css, want_diff)
+    watched = (
+        (svgs_path, ui_js_path, md_js_path, css_path, i18n_path)
+        + ((modals_js_path,) if want_modals else ())
+        + ((diff_js_path,) if want_diff else ())
+    )
+    cache_key = (str(base), want_css, want_diff, want_modals)
     sig = _asset_stat_sig(watched)
     cached = _SHARED_UI_CACHE.get(cache_key)
     if cached is not None and cached[0] == sig:
@@ -862,6 +896,11 @@ def inject_shared_ui(
     else:
         svgs_json = _compact_json_for_script(svgs_path)
         ui_js = ui_js_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>') if ui_js_path.is_file() else ''
+        modals_js = (
+            modals_js_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
+            if (want_modals and modals_js_path.is_file())
+            else ''
+        )
         md_js = md_js_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>') if md_js_path.is_file() else ''
         diff_js = (
             diff_js_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
@@ -882,7 +921,7 @@ def inject_shared_ui(
                 if combined:
                     css_tag = f'<style data-azu-wf-shared="tokens">{combined}</style>'
         i18n_json = _compact_json_for_script(i18n_path)
-        js_parts = [p for p in (ui_js, md_js, diff_js) if p]
+        js_parts = [p for p in (ui_js, modals_js, md_js, diff_js) if p]
         body_js = '\n'.join(js_parts)
         theme_boot = (
             '<script data-azu-wf-shared="theme-boot">'
@@ -907,6 +946,8 @@ _UI_ASSET_MOUNTS: dict[str, str] = {
     "embed": "tools/embed_studio_assets",
     "image": "tools/image_tool_assets",
     "shared_lib": "tools/shared_lib_assets",
+    "git_wb": "tools/git_workbench_assets",
+    "i18n_studio": "tools/i18n_studio_assets",
 }
 
 _UI_ASSET_MIME: dict[str, str] = {
@@ -915,7 +956,7 @@ _UI_ASSET_MIME: dict[str, str] = {
 }
 
 _UI_ASSET_TAG_RE = re.compile(
-    r"""(?:href|src)=["'](/assets/(?:vls|hub|wizard|embed|image|shared_lib)/[A-Za-z0-9._-]+\.(?:css|js))["']"""
+    r"""(?:href|src)=["'](/assets/(?:vls|hub|wizard|embed|image|shared_lib|git_wb)/[A-Za-z0-9._-]+\.(?:css|js))["']"""
 )
 
 
@@ -1319,6 +1360,20 @@ def parallel_map(fn, items, *, threshold: int = 2, max_workers: int | None = Non
     return [fn(item) for item in seq]
 
 
+def resolve_git_repo(target_dir: str | Path) -> tuple[Path | None, str]:
+    """Resolve and validate that target_dir is inside a Git repository, returning repo toplevel."""
+    raw = str(target_dir or "").strip()
+    if not raw:
+        return None, "Repository path is required"
+    p = Path(raw).expanduser().resolve()
+    if not p.is_dir():
+        return None, f"Directory not found: {p}"
+    rc, out, _ = run_git(p, ["rev-parse", "--show-toplevel"], timeout=5)
+    if rc != 0 or not out.strip():
+        return None, f"Not a Git repository: {p}"
+    return Path(out.strip()), ""
+
+
 def _resolve_git_dir(root: Path) -> Path | None:
     git_entry = root / ".git"
     if git_entry.is_dir():
@@ -1535,8 +1590,51 @@ def _default_gh_install_command() -> tuple[str, bool]:
     return "sudo apt install gh", False
 
 
+def parse_gh_auth_accounts(auth_output: str) -> tuple[str, list[dict]]:
+    """Parse all logged-in GitHub accounts and active flag from `gh auth status` output."""
+    active_user = ""
+    accounts: list[dict] = []
+    seen: dict[str, dict] = {}
+    cur: dict | None = None
+    for raw in str(auth_output or "").splitlines():
+        ln = raw.strip()
+        m = re.search(r"Logged in to\s+\S+\s+(?:account|as)\s+([A-Za-z0-9-]+)", ln, re.IGNORECASE)
+        if m:
+            uname = m.group(1)
+            cur = seen.get(uname.lower())
+            if cur is None:
+                cur = {"user": uname, "active": False}
+                seen[uname.lower()] = cur
+                accounts.append(cur)
+            continue
+        if cur is not None and "Active account:" in ln:
+            is_act = "true" in ln.lower()
+            cur["active"] = is_act
+            if is_act:
+                active_user = cur["user"]
+    if not active_user and accounts:
+        active_user = accounts[0]["user"]
+        accounts[0]["active"] = True
+    return active_user, accounts
+
+
+def get_repo_git_author(target_dir: str | Path = "") -> dict:
+    """Return effective git config user.name / user.email for target_dir (read-only)."""
+    if not str(target_dir or "").strip():
+        return {"name": "", "email": ""}
+    cand = Path(str(target_dir)).expanduser().resolve()
+    if not cand.is_dir():
+        return {"name": "", "email": ""}
+    rc_n, out_n, _ = run_git(cand, ["config", "user.name"], timeout=4)
+    rc_e, out_e, _ = run_git(cand, ["config", "user.email"], timeout=4)
+    return {
+        "name": (out_n or "").strip() if rc_n == 0 else "",
+        "email": (out_e or "").strip() if rc_e == 0 else "",
+    }
+
+
 def get_gh_status(target_dir: str | Path = "") -> dict:
-    """Inspect GitHub CLI installation & OAuth login state across tools."""
+    """Inspect GitHub CLI installation & OAuth login state (including multi-account list)."""
     gh_bin = find_gh_bin()
     install_cmd, can_auto_install = _default_gh_install_command()
     login_cmd = "gh auth login --web -h github.com -p https"
@@ -1544,10 +1642,14 @@ def get_gh_status(target_dir: str | Path = "") -> dict:
         "ok": True,
         "gh_available": bool(gh_bin),
         "gh_bin": gh_bin or "",
+        "gh_version": "",
+        "gh_min_version": "2.40.0",
+        "gh_version_ok": True,
         "authenticated": False,
         "gh_authenticated": False,
         "active_user": "",
         "gh_user": "",
+        "accounts": [],
         "platform": sys.platform,
         "install_cmd": install_cmd,
         "can_auto_install": can_auto_install,
@@ -1555,6 +1657,23 @@ def get_gh_status(target_dir: str | Path = "") -> dict:
     }
     if not gh_bin:
         return base
+    try:
+        vproc = subprocess.run(
+            [gh_bin, "--version"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=5,
+            check=False,
+        )
+        mv = re.search(r"gh version\s+(\d+)\.(\d+)\.(\d+)", (vproc.stdout or "") + " " + (vproc.stderr or ""), re.IGNORECASE)
+        if mv:
+            vt = (int(mv.group(1)), int(mv.group(2)), int(mv.group(3)))
+            base["gh_version"] = f"{vt[0]}.{vt[1]}.{vt[2]}"
+            base["gh_version_ok"] = vt >= (2, 40, 0)
+    except (OSError, subprocess.SubprocessError):
+        pass
     cwd = None
     if str(target_dir or "").strip():
         cand = Path(str(target_dir)).expanduser().resolve()
@@ -1572,16 +1691,63 @@ def get_gh_status(target_dir: str | Path = "") -> dict:
             check=False,
         )
         out = (proc.stdout or "") + "\n" + (proc.stderr or "")
-        if proc.returncode == 0:
+        active_user, accounts = parse_gh_auth_accounts(out)
+        if proc.returncode == 0 or accounts:
             base["authenticated"] = True
             base["gh_authenticated"] = True
-            m = re.search(r"account\s+([A-Za-z0-9_.-]+)", out, re.IGNORECASE)
-            if m:
-                base["active_user"] = m.group(1)
-                base["gh_user"] = m.group(1)
+            base["accounts"] = accounts
+            if active_user:
+                base["active_user"] = active_user
+                base["gh_user"] = active_user
+            else:
+                m = re.search(r"account\s+([A-Za-z0-9_.-]+)", out, re.IGNORECASE)
+                if m:
+                    base["active_user"] = m.group(1)
+                    base["gh_user"] = m.group(1)
     except (OSError, subprocess.SubprocessError):
         pass
     return base
+
+
+def switch_gh_account(target_dir: str | Path = "", user: str = "") -> dict:
+    """Switch active GitHub CLI account via `gh auth switch --user <user>`."""
+    gh_bin = find_gh_bin()
+    if not gh_bin:
+        return {"ok": False, "error": "GitHub CLI (gh) is not installed."}
+    uname = str(user or "").strip()
+    if not re.match(r"^[A-Za-z0-9-]{1,64}$", uname):
+        return {"ok": False, "error": f"Invalid GitHub username: {user}"}
+    cwd = None
+    if str(target_dir or "").strip():
+        cand = Path(str(target_dir)).expanduser().resolve()
+        if cand.is_dir():
+            cwd = str(cand)
+    try:
+        proc = subprocess.run(
+            [gh_bin, "auth", "switch", "--user", uname],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=20,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"ok": False, "error": str(exc)}
+    out_s = (proc.stdout or "").strip()
+    err_s = (proc.stderr or "").strip()
+    if proc.returncode != 0:
+        return {"ok": False, "error": (err_s or out_s or "gh auth switch failed").strip()}
+    st = get_gh_status(target_dir)
+    return {
+        "ok": True,
+        "user": st.get("active_user") or uname,
+        "active_user": st.get("active_user") or uname,
+        "accounts": st.get("accounts") or [],
+        "git_author": get_repo_git_author(target_dir) if cwd else {"name": "", "email": ""},
+        "output": (out_s or err_s).strip(),
+    }
 
 
 def install_gh_cli(target_dir: str | Path = "") -> dict:
@@ -1886,7 +2052,7 @@ def _run_gh_setup_job_thread(job: dict, argv: list[str], cwd: str | None, act: s
         return
 
     st = get_gh_status(target_dir)
-    ok = (rc == 0) or (act == "install" and bool(st.get("gh_available"))) or (act == "login" and bool(st.get("authenticated")))
+    ok = (rc == 0) or (act == "install" and bool(st.get("gh_available")))
     with _GH_JOB_LOCK:
         job["returncode"] = int(rc)
         job["gh_status"] = st
@@ -1902,6 +2068,28 @@ def _run_gh_setup_job_thread(job: dict, argv: list[str], cwd: str | None, act: s
             job["status"] = "failed"
             job["error"] = f"Command exited with code {rc}"
             job["lines"].append(f"[FAILED] Process exited with code {rc}.")
+
+
+def setup_gh_git_credential() -> dict:
+    """Run `gh auth setup-git` so Git HTTPS pushes follow the active gh account."""
+    gh_bin = find_gh_bin()
+    if not gh_bin:
+        return {"ok": False, "error": "GitHub CLI (gh) is not installed yet."}
+    try:
+        proc = subprocess.run(
+            [gh_bin, "auth", "setup-git"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15.0,
+        )
+        out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
+        if proc.returncode != 0:
+            return {"ok": False, "error": out or "gh auth setup-git failed"}
+        return {"ok": True, "output": out or "Configured Git to use GitHub CLI credentials."}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
 
 
 def poll_gh_setup_job(job_id: str, offset: int = 0) -> dict:

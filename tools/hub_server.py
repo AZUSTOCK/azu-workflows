@@ -1319,7 +1319,9 @@ def _format_github_release_result(data: dict, slug: str, cur: str, releases_url:
         "body_excerpt": body_text[:480] + ("…" if len(body_text) > 480 else ""),
         "cached": False,
     }
-def prune_old_backups(root_dir: Path, *, older_than_days: int = 30, use_trash: bool = True) -> dict:
+
+
+def prune_expired_backups(root_dir: Path, *, older_than_days: int = 30, use_trash: bool = True) -> dict:
     """Remove discovered backup snapshots whose mtime is older than older_than_days."""
     from datetime import datetime
     days = max(1, int(older_than_days or 30))
@@ -1348,13 +1350,65 @@ def prune_old_backups(root_dir: Path, *, older_than_days: int = 30, use_trash: b
     return res
 
 
+prune_old_backups = prune_expired_backups
+
+
 def check_repo_update(repo_root: Path, *, force: bool = False, timeout: float = 6.0) -> dict:
     """Resolve repo GitHub slug & local base version, then query releases/latest."""
     slug = tool_runtime.detect_github_slug(repo_root, fallback_name="")
     if "/" not in slug:
         slug = DEFAULT_UPSTREAM_REPO
     cur_ver = tool_runtime.detect_base_version(repo_root)[0]
-    return check_github_latest_release(slug, cur_ver, timeout=timeout, force=force)
+    res = dict(check_github_latest_release(slug, cur_ver, timeout=timeout, force=force))
+    res["is_git_repo"] = (repo_root / ".git").exists()
+    res["is_portable"] = (repo_root / "runtime" / "python" / "python.exe").exists()
+    return res
+
+
+def run_git_self_update(repo_root: Path, *, timeout: float = 60.0) -> dict:
+    """Safely fast-forward update a clean Git checkout of the Hub repository."""
+    if not (repo_root / ".git").exists():
+        return {"ok": False, "error": "目前非 Git 儲存庫安裝模式，請改由 GitHub Release 下載新版更新包覆蓋。"}
+
+    def _git(*args: str, to: float = timeout) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["git", *args],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=to,
+        )
+
+    try:
+        st = _git("status", "--porcelain", to=15.0)
+        if st.returncode != 0:
+            return {"ok": False, "error": (st.stderr or st.stdout or "git status 失敗").strip()}
+        if (st.stdout or "").strip():
+            return {"ok": False, "error": "工作區尚有未提交變更，為避免覆蓋本機修改，請先 commit 或 stash 後再更新。"}
+        head_before = (_git("rev-parse", "--short", "HEAD", to=10.0).stdout or "").strip()
+        fetch = _git("fetch", "--tags")
+        if fetch.returncode != 0:
+            err = ((fetch.stdout or "") + "\n" + (fetch.stderr or "")).strip()
+            return {"ok": False, "error": err or "git fetch --tags 失敗"}
+        pull = _git("pull", "--ff-only")
+        out = ((pull.stdout or "") + "\n" + (pull.stderr or "")).strip()
+        if pull.returncode != 0:
+            return {"ok": False, "error": out or "git pull --ff-only 失敗"}
+        head_after = (_git("rev-parse", "--short", "HEAD", to=10.0).stdout or "").strip()
+        _UPDATE_CHECK_CACHE.clear()
+        return {
+            "ok": True,
+            "before": head_before,
+            "after": head_after,
+            "updated": bool(head_before and head_after and head_before != head_after),
+            "output": out[:800],
+        }
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
 def build_hub_version_targets(cfg: dict, hub_paths: list[str]) -> dict[str, list[str]]:
     """Build version-resolver target map from a loaded hub_config dict."""
     targets: dict[str, list[str]] = {"hub": list(hub_paths)}
@@ -1575,6 +1629,52 @@ def fetch_all_managed_repos(wf_root: Path = ROOT_DIR) -> dict:
         "results": results,
         "drift": build_multi_repo_drift_overview(wf_root),
     }
+
+
+
+
+def batch_audit_managed_repos(root_dir: Path, mode: str = "repo_guard") -> dict:
+    """Run repo_guard or dep_auditor in parallel across all managed repositories."""
+    from concurrent.futures import ThreadPoolExecutor
+    m = str(mode or "repo_guard").strip().lower()
+    if m not in ("repo_guard", "dep_auditor"):
+        return {"ok": False, "error": f"Unsupported batch audit mode: {mode}"}
+    from tools import init_workflow
+    raw_reg = init_workflow.load_registry()
+    repos = raw_reg.get("repos") if isinstance(raw_reg, dict) else (raw_reg if isinstance(raw_reg, list) else [])
+    if not repos:
+        return {"ok": True, "mode": m, "total": 0, "clean": 0, "issues": 0, "results": []}
+
+    def _audit_one(r: dict) -> dict:
+        tdir = Path(str(r.get("target_dir") or "")).expanduser()
+        name = str(r.get("repo_name") or tdir.name)
+        if not tdir.is_dir():
+            return {"repo_name": name, "target_dir": str(tdir), "ok": False, "errors": 1, "warnings": 0, "summary": "Directory missing"}
+        try:
+            if m == "repo_guard":
+                from tools import repo_guard as _rg
+                rep = _rg.scan_repository(tdir)
+                fnds = rep.get("findings") or []
+                errs = sum(1 for f in fnds if str(f.get("severity") or "").lower() == "error")
+                warns = sum(1 for f in fnds if str(f.get("severity") or "").lower() in ("warn", "warning"))
+                return {"repo_name": name, "target_dir": str(tdir), "ok": errs == 0, "errors": errs, "warnings": warns, "summary": f"error={errs}, warn={warns}"}
+            else:
+                from tools import dep_auditor as _da
+                rep = _da.audit_dependencies_and_workflows(str(tdir))
+                if not rep.get("ok"):
+                    return {"repo_name": name, "target_dir": str(tdir), "ok": False, "errors": 1, "warnings": 0, "summary": str(rep.get("error") or "dep_auditor failed")}
+                summ = rep.get("summary") or {}
+                outdated = int(summ.get("outdated_or_warn") or 0)
+                total_uses = int(summ.get("workflow_uses") or 0)
+                return {"repo_name": name, "target_dir": str(tdir), "ok": outdated == 0, "errors": 0, "warnings": outdated, "summary": f"outdated={outdated}/{total_uses}"}
+        except (ImportError, OSError, RuntimeError, ValueError) as exc:
+            return {"repo_name": name, "target_dir": str(tdir), "ok": False, "errors": 1, "warnings": 0, "summary": str(exc)}
+
+    with ThreadPoolExecutor(max_workers=min(6, max(1, len(repos)))) as pool:
+        results = list(pool.map(_audit_one, repos))
+    clean = sum(1 for x in results if x["ok"] and x["warnings"] == 0)
+    issues = len(results) - clean
+    return {"ok": True, "mode": m, "total": len(results), "clean": clean, "issues": issues, "results": results}
 
 
 def pull_all_managed_repos(wf_root: Path = ROOT_DIR) -> dict:
@@ -2041,6 +2141,18 @@ def clean_repo_storage(root_dir: Path, categories: list[str], *, dry_run: bool =
     }
 
 
+def _resolve_test_runner_entry(base: Path) -> tuple[Path | None, str]:
+    """Locate a project's run_tests.py entry and dotted module name."""
+    for rel, mod in (
+        (Path("tests") / "run_tests.py", "tests.run_tests"),
+        (Path("tools") / "tests" / "run_tests.py", "tools.tests.run_tests"),
+    ):
+        cand = base / rel
+        if cand.is_file():
+            return cand, mod
+    return None, ""
+
+
 def _build_test_runner_cmd(
     root_dir: Path,
     *,
@@ -2050,13 +2162,13 @@ def _build_test_runner_cmd(
     jobs: int = 0,
     stream: bool = False,
 ) -> tuple[Path, list[str] | None, dict[str, str], str]:
-    """Build tests/run_tests.py command and environment for sync or streaming Hub runs."""
+    """Build run_tests.py command and environment for sync or streaming Hub runs."""
     base = Path(root_dir).resolve()
-    runner_py = base / "tests" / "run_tests.py"
-    if not runner_py.is_file():
-        return base, None, {}, f"tests/run_tests.py not found in {base.name}"
+    runner_py, runner_mod = _resolve_test_runner_entry(base)
+    if runner_py is None or not runner_mod:
+        return base, None, {}, f"tests/run_tests.py or tools/tests/run_tests.py not found in {base.name}"
     py_exe = resolve_project_python(base) if "resolve_project_python" in globals() else sys.executable
-    cmd = [py_exe, "-u", "-m", "tests.run_tests", "--json-report", "--json-progress"] if stream else [py_exe, "-m", "tests.run_tests", "--json-report"]
+    cmd = [py_exe, "-u", "-m", runner_mod, "--json-report", "--json-progress"] if stream else [py_exe, "-m", runner_mod, "--json-report"]
     if category.strip():
         cmd.extend(["-c", category.strip()])
     if keyword.strip():
@@ -2288,8 +2400,9 @@ def _readiness_chk_dep(base: Path) -> tuple[str, str, list[str]]:
 
 
 def _readiness_chk_tests(base: Path) -> tuple[str, str, list[str]]:
-    if not (base / "tests" / "run_tests.py").is_file():
-        return "skip", "No tests/run_tests.py in repo", []
+    runner_py, _ = _resolve_test_runner_entry(base)
+    if runner_py is None:
+        return "skip", "No tests/run_tests.py or tools/tests/run_tests.py in repo", []
     r = run_visual_test_runner(base)
     if not r.get("ok"):
         return "fail", r.get("error") or f"{r.get('failed', 0)} failed, {r.get('errors', 0)} errors", [f.get("id", "") for f in (r.get("failures") or [])][:8]
@@ -2452,24 +2565,18 @@ def dispatch_common_hub_post(
         if req_path == "/api/hub/git-pull-all":
             tool_runtime.send_json(handler, pull_all_managed_repos(root_dir))
             return True
-        if req_path == "/api/hub/gh-rerun":
-            from tools import git_workbench as _gw
-            tgt = str(body.get("target_dir") or root_dir).strip() or str(root_dir)
-            rid = str(body.get("run_id") or "").strip()
-            res = _gw.gh_rerun_failed_run(tgt, rid, failed_only=bool(body.get("failed_only", True)))
+        if req_path == "/api/hub/self-update":
+            res = run_git_self_update(root_dir)
             tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
             return True
-        if req_path == "/api/hub/gh-draft-release":
-            from tools import git_workbench as _gw
-            tgt = str(body.get("target_dir") or root_dir).strip() or str(root_dir)
-            res = _gw.gh_create_draft_release(
-                tgt,
-                str(body.get("tag") or ""),
-                title=str(body.get("title") or ""),
-                notes=str(body.get("notes") or ""),
-                files=body.get("files") if isinstance(body.get("files"), list) else [],
-            )
+        if req_path == "/api/hub/batch-audit":
+            res = batch_audit_managed_repos(root_dir, mode=str(body.get("mode") or "repo_guard"))
             tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
+            return True
+        if _handle_hub_gh_post(handler, req_path, body, root_dir=root_dir):
+            return True
+        from tools import hub_workspace_ops as _hwo
+        if _hwo.handle_hub_workspace_ops_post(handler, req_path, body, root_dir=root_dir, hub_module=sys.modules[__name__]):
             return True
         if req_path == "/api/hub/stop-tool":
             tool_runtime.send_json(handler, stop_hub_subproc_tool(tid))
@@ -2520,7 +2627,7 @@ def dispatch_common_hub_post(
             eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
             days = int(body.get("older_than_days") or 30)
             use_trash = bool(body.get("use_trash", True))
-            tool_runtime.send_json(handler, prune_old_backups(eff_root, older_than_days=days, use_trash=use_trash))
+            tool_runtime.send_json(handler, prune_expired_backups(eff_root, older_than_days=days, use_trash=use_trash))
             return True
         if req_path == "/api/hub/delete-backups":
             eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
@@ -2549,3 +2656,90 @@ def dispatch_common_hub_post(
         tool_runtime.send_json(handler, {"ok": False, "error": str(exc)}, status=400)
         return True
     return False
+
+
+def _handle_hub_gh_post(handler, req_path: str, body: dict, *, root_dir: Path) -> bool:
+    """Handle GitHub-related /api/hub/gh-* POST actions."""
+    tgt = str(body.get("target_dir") or root_dir).strip() or str(root_dir)
+    if req_path == "/api/hub/gh-auth-switch":
+        res = tool_runtime.switch_gh_account(tgt, str(body.get("user") or ""))
+        if res.get("ok"):
+            invalidate_gh_auth_user_cache()
+        tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
+        return True
+    if req_path == "/api/hub/gh-status":
+        invalidate_gh_auth_user_cache()
+        res = tool_runtime.get_gh_status(tgt)
+        tool_runtime.send_json(handler, res)
+        return True
+    if req_path == "/api/hub/gh-logout":
+        res = tool_runtime.logout_gh_cli(tgt, str(body.get("user") or ""))
+        if res.get("ok"):
+            invalidate_gh_auth_user_cache()
+        tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
+        return True
+    if req_path == "/api/hub/gh-job-start":
+        res = tool_runtime.start_gh_setup_job(str(body.get("action") or ""), tgt)
+        tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
+        return True
+    if req_path == "/api/hub/gh-job-poll":
+        res = tool_runtime.poll_gh_setup_job(str(body.get("job_id") or ""), int(body.get("offset") or 0))
+        if res.get("done"):
+            invalidate_gh_auth_user_cache()
+        tool_runtime.send_json(handler, res)
+        return True
+    if req_path == "/api/hub/gh-setup-git":
+        res = tool_runtime.setup_gh_git_credential()
+        tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
+        return True
+    if req_path == "/api/hub/gh-rerun":
+        from tools import git_workbench as _gw
+        rid = str(body.get("run_id") or "").strip()
+        res = _gw.gh_rerun_failed_run(tgt, rid, failed_only=bool(body.get("failed_only", True)))
+        tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
+        return True
+    if req_path == "/api/hub/gh-draft-release":
+        from tools import git_workbench as _gw
+        res = _gw.gh_create_draft_release(
+            tgt,
+            str(body.get("tag") or ""),
+            title=str(body.get("title") or ""),
+            notes=str(body.get("notes") or ""),
+            files=body.get("files") if isinstance(body.get("files"), list) else [],
+        )
+        tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
+        return True
+    return False
+
+
+_GH_USER_CACHE: dict = {"ts": 0.0, "data": None}
+
+
+def invalidate_gh_auth_user_cache() -> None:
+    """Clear the cached GitHub CLI active account snapshot."""
+    with _HUB_LOCK:
+        _GH_USER_CACHE["ts"] = 0.0
+        _GH_USER_CACHE["data"] = None
+
+
+def get_gh_auth_user_cached(*, ttl: float = 60.0, force: bool = False) -> dict:
+    """Return cached active GitHub CLI login user and account list without blocking Hub startup."""
+    now = time.monotonic()
+    if not force:
+        with _HUB_LOCK:
+            cached = _GH_USER_CACHE.get("data")
+            if cached is not None and (now - float(_GH_USER_CACHE.get("ts") or 0.0)) < ttl:
+                return dict(cached)
+    st = tool_runtime.get_gh_status()
+    user = str(st.get("active_user") or st.get("gh_user") or "").strip()
+    res = {
+        "ok": True,
+        "gh_available": bool(st.get("gh_available")),
+        "authenticated": bool(st.get("authenticated") and user),
+        "user": user,
+        "accounts": list(st.get("accounts") or []),
+    }
+    with _HUB_LOCK:
+        _GH_USER_CACHE["ts"] = now
+        _GH_USER_CACHE["data"] = dict(res)
+    return res

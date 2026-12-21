@@ -18,7 +18,7 @@ for _p in (str(REPO_ROOT), str(TOOLS_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from tools import atomic_io, tool_runtime  # noqa: E402
+from tools import atomic_io, diff_utils, tool_runtime  # noqa: E402
 
 DEP_AUDITOR_HTML = TOOLS_DIR / "dep_auditor.html"
 
@@ -206,10 +206,74 @@ def upgrade_workflow_action(target_dir: str, rel_file: str, old_ref: str, new_re
     return {"ok": True, "file": rel_file, "replaced": count, "old_ref": old_s, "new_ref": new_s}
 
 
+def preview_workflow_upgrades(target_dir: str, items: list[dict] | None = None) -> dict:
+    """Preview unified YAML diffs for one or more workflow Action upgrades without writing."""
+    root = Path(target_dir).expanduser().resolve() if str(target_dir or "").strip() else REPO_ROOT
+    if not root.is_dir():
+        return {"ok": False, "error": f"目錄不存在：{root}"}
+    if items is None:
+        rep = audit_dependencies_and_workflows(str(root))
+        if not rep.get("ok"):
+            return rep
+        items = [
+            {"file": w["file"], "old_ref": w["raw_ref"], "new_ref": w["upgrade_to"]}
+            for w in (rep.get("workflows") or [])
+            if w.get("upgrade_to")
+        ]
+    grouped: dict[str, list[tuple[str, str]]] = {}
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        rel = str(it.get("file") or "").strip()
+        old_s = str(it.get("old_ref") or "").strip()
+        new_s = str(it.get("new_ref") or "").strip()
+        if rel and old_s and new_s and old_s != new_s:
+            grouped.setdefault(rel, []).append((old_s, new_s))
+
+    diffs: list[dict] = []
+    total_rep = 0
+    wf_base = (root / ".github" / "workflows").resolve()
+    for rel, pairs in sorted(grouped.items()):
+        wf_path = (root / rel).resolve()
+        try:
+            wf_path.relative_to(wf_base)
+        except ValueError:
+            continue
+        if not wf_path.is_file():
+            continue
+        before = wf_path.read_text(encoding="utf-8")
+        after = before
+        rep_cnt = 0
+        for old_s, new_s in pairs:
+            if old_s in after:
+                rep_cnt += after.count(old_s)
+                after = after.replace(old_s, new_s)
+        if rep_cnt > 0 and after != before:
+            udiff = diff_utils.build_unified_diff(before, after, rel, context_lines=2)["diff_text"]
+            diffs.append({
+                "file": rel,
+                "replacements": rep_cnt,
+                "diff": udiff,
+            })
+            total_rep += rep_cnt
+    return {
+        "ok": True,
+        "target_dir": str(root),
+        "total_files": len(diffs),
+        "total_replacements": total_rep,
+        "diffs": diffs,
+    }
+
+
 def handle_dep_auditor_post(handler, req_path: str, data: dict, *, default_root: Path | None = None) -> bool:
     tgt = str(data.get("target_dir") or (default_root or REPO_ROOT)).strip()
     if req_path == "/api/dep-auditor/scan":
         tool_runtime.send_json(handler, audit_dependencies_and_workflows(tgt))
+        return True
+    if req_path == "/api/dep-auditor/preview-upgrade":
+        items = data.get("items") if isinstance(data.get("items"), list) else None
+        res = preview_workflow_upgrades(tgt, items=items)
+        tool_runtime.send_json(handler, res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
         return True
     if req_path == "/api/dep-auditor/upgrade":
         res = upgrade_workflow_action(

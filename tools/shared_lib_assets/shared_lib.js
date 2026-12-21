@@ -621,6 +621,107 @@
     });
   }
 
+  function openBatchSyncWizard() {
+    if (typeof window.azuOpenStepperModal !== 'function') {
+      previewAllSync();
+      return;
+    }
+    let lastDiff = null;
+    window.azuOpenStepperModal({
+      title: t('Batch 3-Way Sync Wizard'),
+      subtitle: t('Scan all managed projects, inspect 3-way diffs, then sync with automatic backup'),
+      steps: [
+        {
+          id: '1', num: '1', title: t('Scan Managed Projects'),
+          badge: t('Pending'),
+          bodyHtml: `<div id="slWizScanBox" style="font-size:12px;color:var(--muted);">${esc(t('Scanning managed repositories...'))}</div>`,
+          actionsHtml: `<button type="button" class="azu-btn small" id="slWizRescanBtn">${esc(t('Rescan'))}</button>`,
+        },
+        {
+          id: '2', num: '2', title: t('Preview Cross-Repo Diff'),
+          badge: t('Pending'),
+          bodyHtml: `<div id="slWizDiffInfo" style="font-size:12px;color:var(--muted);">${esc(t('Generate a unified diff across all outdated repositories before writing.'))}</div>`,
+          actionsHtml: `<button type="button" class="azu-btn small primary" id="slWizPreviewBtn">${esc(t('Preview All Changes'))}</button>`,
+        },
+        {
+          id: '3', num: '3', title: t('Execute Batch Sync'),
+          badge: t('Pending'),
+          bodyHtml: `<div style="font-size:12px;color:var(--muted);">${esc(t('Preserves each project packs and path_map, skips bridge repos, and creates automatic backups.'))}</div>`,
+          actionsHtml: `<button type="button" class="azu-btn small primary" id="slWizApplyBtn">${esc(t('Confirm Batch Sync (Auto Backup)'))}</button>`,
+        },
+      ],
+      rightTabs: [
+        { id: 'files', label: t('Changed Files'), html: `<div id="slWizFilesBox" style="padding:12px;font-size:12px;color:var(--muted);">${esc(t('No preview generated yet.'))}</div>` },
+      ],
+      onMount: (ctl) => {
+        const q = (id) => ctl.el.querySelector('#' + id);
+        const doScan = async () => {
+          ctl.setStep('1', { state: 'run', badge: t('Scanning...') });
+          try {
+            const d = await apiPost('/api/lib/check-all', {});
+            const items = d.projects || d.items || [];
+            const outdated = items.filter(x => x.status === 'outdated' || x.outdated || x.has_updates || x.status === 'conflict');
+            const conflicts = items.filter(x => x.status === 'conflict' || x.has_conflicts);
+            q('slWizScanBox').innerHTML = `${esc(t('Scanned'))}: <strong>${items.length}</strong> · ${esc(t('Outdated'))}: <strong>${outdated.length}</strong> · ${esc(t('Conflicts'))}: <strong>${conflicts.length}</strong>`;
+            ctl.setStep('1', { state: 'ok', badge: `${outdated.length}/${items.length}`, badgeCls: outdated.length ? 'warn' : 'ok' });
+            ctl.appendLog(`check-all: ${items.length} projects, ${outdated.length} outdated, ${conflicts.length} conflicts`);
+            return true;
+          } catch (err) {
+            ctl.setStep('1', { state: 'err', badge: t('Failed'), badgeCls: 'warn' });
+            ctl.appendLog(err.message || String(err));
+            return false;
+          }
+        };
+        const doPreview = async () => {
+          ctl.setStep('2', { state: 'run', badge: t('Previewing...') });
+          try {
+            const diff = await apiPost('/api/lib/preview-all', {});
+            lastDiff = diff;
+            const files = diff.files || [];
+            if (!diff.has_changes) {
+              q('slWizDiffInfo').textContent = t('All vendor/hybrid projects are already up to date.');
+              q('slWizFilesBox').innerHTML = `<div style="color:var(--ok);">${esc(t('All vendor/hybrid projects are already up to date.'))}</div>`;
+              ctl.setStep('2', { state: 'ok', badge: t('Up to date'), badgeCls: 'ok' });
+              ctl.setTermState(t('Up to date'), 'ok');
+              return false;
+            }
+            q('slWizDiffInfo').textContent = t('Batch Sync Preview ({0} repo(s) / {1} file(s))', diff.target_count, diff.changed_count);
+            q('slWizFilesBox').innerHTML = files.slice(0, 80).map(f =>
+              `<div class="mono" style="font-size:11.5px;padding:3px 0;border-bottom:1px solid var(--border);">${esc(f.path || f.rel_path || '')} <span style="color:var(--muted);">(${esc(f.status || 'mod')})</span></div>`
+            ).join('');
+            ctl.setStep('2', { state: 'ok', badge: `${diff.changed_count} files`, badgeCls: 'ok' });
+            ctl.appendLog(`preview-all: ${diff.target_count} repos, ${diff.changed_count} files (+${diff.added_total} / -${diff.removed_total})`);
+            return true;
+          } catch (err) {
+            ctl.setStep('2', { state: 'err', badge: t('Failed'), badgeCls: 'warn' });
+            ctl.appendLog(err.message || String(err));
+            return false;
+          }
+        };
+        const doSync = async () => {
+          ctl.setStep('3', { state: 'run', badge: t('Syncing...') });
+          ctl.setTermState(t('Syncing...'), 'run');
+          try {
+            const res = await apiPost('/api/lib/sync-all', {});
+            ctl.setStep('3', { state: 'ok', badge: `${res.updated_count || 0} repos`, badgeCls: 'ok' });
+            ctl.appendLog(t('Batch sync complete: updated {0} repo(s)', res.updated_count || 0));
+            ctl.setTermState(t('Done'), 'ok');
+            toast(t('Batch sync complete: updated {0} repo(s)', res.updated_count || 0));
+            await checkAllProjects();
+          } catch (err) {
+            ctl.setStep('3', { state: 'err', badge: t('Failed'), badgeCls: 'warn' });
+            ctl.appendLog(err.message || String(err));
+            ctl.setTermState(t('Failed'), 'warn');
+          }
+        };
+        q('slWizRescanBtn').onclick = doScan;
+        q('slWizPreviewBtn').onclick = doPreview;
+        q('slWizApplyBtn').onclick = doSync;
+        doScan();
+      },
+    });
+  }
+
   async function previewAllSync() {
     try {
       const diff = await apiPost('/api/lib/preview-all', {});
@@ -765,6 +866,7 @@
   $('btnCloseResult').addEventListener('click', () => { $('applyResultCard').style.display = 'none'; lastApplyRenderer = null; });
   $('btnCheckAll').addEventListener('click', checkAllProjects);
   $('btnSyncAll').addEventListener('click', previewAllSync);
+  if ($('btnBatchSyncWiz')) $('btnBatchSyncWiz').addEventListener('click', openBatchSyncWizard);
 
   window.addEventListener('azu:langchange', () => {
     renderCategoryPills();

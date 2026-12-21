@@ -21,6 +21,7 @@ if (_silentTagWidget) _wizTagWidgets.push(_silentTagWidget);
   ["p_trigger_branches", { suggestions: ["main", "master", "dev"] }],
   ["p_ci_py_matrix", { suggestions: ["3.9", "3.10", "3.11", "3.12", "3.13"], separator: ", " }],
   ["p_exclude_dirs", { suggestions: ["logs", "tests", "docs", "tools"], separator: "," }],
+  ["p_wiki_exclude", { suggestions: ["drafts/**", "_private/**", "*.tmp.md", "archive/**", "assets/raw/**"], separator: "," }],
   ["p_cache_paths", { suggestions: ["api/", "tools/.cache/", ".cache/", "dist/"], separator: "\n" }],
 ].forEach(([id, cfg]) => {
   const w = window.azuCreateTagInput ? window.azuCreateTagInput(id, {

@@ -158,39 +158,88 @@ def _build_testpypi_job_yaml(enabled: bool, needs_expr: str) -> str:
 
 
 _SELF_HOSTED_RELEASE_ASSETS_JOB = (
-    "  release-assets:\n"
-    "    needs: [log-release]\n"
-    "    if: >-\n"
+    '  release-assets:\n'
+    '    needs: [log-release]\n'
+    '    if: >-\n'
     "      needs.log-release.outputs.tag != '' &&\n"
     "      (needs.log-release.outputs.created == 'true' || needs.log-release.outputs.updated == 'true' || github.event_name == 'workflow_dispatch')\n"
-    "    runs-on: ubuntu-latest\n"
-    "    timeout-minutes: 5\n"
-    "    permissions:\n"
-    "      contents: write\n"
-    "    steps:\n"
-    "      - uses: actions/checkout@v6\n"
-    "        with:\n"
-    "          persist-credentials: false\n"
-    "      - uses: actions/setup-python@v5\n"
-    "        with:\n"
+    '    runs-on: ubuntu-latest\n'
+    '    timeout-minutes: 5\n'
+    '    permissions:\n'
+    '      contents: write\n'
+    '    steps:\n'
+    '      - uses: actions/checkout@v6\n'
+    '        with:\n'
+    '          persist-credentials: false\n'
+    '      - uses: actions/setup-python@v5\n'
+    '        with:\n'
     '          python-version: "3.12"\n'
-    "      - name: Build external local-tools bundle\n"
-    "        env:\n"
-    "          TAG: ${{ needs.log-release.outputs.tag }}\n"
-    "        run: >\n"
-    "          python scripts/build_release_bundle.py\n"
+    '      - name: Build external local-tools bundle\n'
+    '        env:\n'
+    '          TAG: ${{ needs.log-release.outputs.tag }}\n'
+    '        run: >\n'
+    '          python scripts/build_release_bundle.py\n'
     '          --tag "$TAG"\n'
     '          --out "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"\n'
-    "      - name: Upload bundle to GitHub Release\n"
-    "        env:\n"
-    "          GH_TOKEN: ${{ github.token }}\n"
-    "          TAG: ${{ needs.log-release.outputs.tag }}\n"
-    "        run: >\n"
+    '      - name: Build Windows portable Hub bundle (embedded Python)\n'
+    '        env:\n'
+    '          TAG: ${{ needs.log-release.outputs.tag }}\n'
+    '          PY_EMBED_VER: "3.12.9"\n'
+    '        run: |\n'
+    '          set -euo pipefail\n'
+    '          STAGE="$RUNNER_TEMP/portable_stage"\n'
+    '          rm -rf "$STAGE"\n'
+    '          mkdir -p "$STAGE/runtime/python"\n'
+    '          unzip -q "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip" -d "$STAGE"\n'
+    '          curl -fsSL "https://www.python.org/ftp/python/${PY_EMBED_VER}/python-${PY_EMBED_VER}-embed-amd64.zip" -o "$RUNNER_TEMP/python-embed.zip"\n'
+    '          unzip -q "$RUNNER_TEMP/python-embed.zip" -d "$STAGE/runtime/python"\n'
+    '          PTH_FILE=$(find "$STAGE/runtime/python" -maxdepth 1 -name \'python*._pth\' | head -n 1)\n'
+    '          if [ -n "$PTH_FILE" ]; then\n'
+    '            sed -i \'s/^#import site/import site/\' "$PTH_FILE"\n'
+    '            printf \'\\n../..\\n\' >> "$PTH_FILE"\n'
+    '          fi\n'
+    '          (cd "$STAGE" && zip -qr "$RUNNER_TEMP/azu-workflows-hub-win64-portable-$TAG.zip" .)\n'
+    '      - name: Generate SHA256SUMS.txt\n'
+    '        env:\n'
+    '          TAG: ${{ needs.log-release.outputs.tag }}\n'
+    '        run: |\n'
+    '          (cd "$RUNNER_TEMP" && sha256sum "azu-workflows-local-tools-$TAG.zip" "azu-workflows-hub-win64-portable-$TAG.zip" > SHA256SUMS.txt)\n'
+    '      - name: Upload bundles & checksums to GitHub Release\n'
+    '        env:\n'
+    '          GH_TOKEN: ${{ github.token }}\n'
+    '          TAG: ${{ needs.log-release.outputs.tag }}\n'
+    '        run: >\n'
     '          gh release upload "$TAG"\n'
     '          "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"\n'
-    "          --clobber\n"
+    '          "$RUNNER_TEMP/azu-workflows-hub-win64-portable-$TAG.zip"\n'
+    '          "$RUNNER_TEMP/SHA256SUMS.txt"\n'
+    '          --clobber\n'
+    '\n'
+    '  update-major-tag:\n'
+    '    needs: [log-release]\n'
+    '    if: >-\n'
+    '      always() && !cancelled() && (\n'
+    "        (github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease) ||\n"
+    "        (needs.log-release.result == 'success' &&\n"
+    "          github.event_name == 'workflow_dispatch' &&\n"
+    '          inputs.draft != true &&\n'
+    '          inputs.prerelease != true &&\n'
+    "          needs.log-release.outputs.tag != '')\n"
+    '      )\n'
+    '    runs-on: ubuntu-latest\n'
+    '    timeout-minutes: 3\n'
+    '    permissions:\n'
+    '      contents: write\n'
+    '    steps:\n'
+    '      - uses: actions/checkout@v6\n'
+    '        with:\n'
+    '          persist-credentials: false\n'
+    '      - name: Update floating major tag (e.g. U0)\n'
+    '        env:\n'
+    '          GH_TOKEN: ${{ github.token }}\n'
+    "          TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || needs.log-release.outputs.tag }}\n"
+    '        run: python3 scripts/update_major_tag.py\n'
 )
-
 
 def _resolve_bundle_config_path(options: dict) -> str:
     explicit = str(options.get("bundle_config") or "").strip()
@@ -223,6 +272,8 @@ def _log_release_extra_with_lines(
             lines.append(f"      asset_files: {_yaml_quote(asset_files)}")
     if emit_sha256 and bool(options.get("generate_sha256", False)):
         lines.append("      generate_sha256: true")
+    if bool(options.get("update_major_tag", False)):
+        lines.append("      update_major_tag: true")
     if allow_tag_override and (bundle_cfg or asset_files):
         lines.append("      reupload_assets: ${{ github.event_name == 'workflow_dispatch' && inputs.reupload_assets || false }}")
     if include_dispatch:
@@ -258,21 +309,8 @@ def _build_tag_dispatch_inputs_yaml(allow_tag: bool, has_assets: bool) -> str:
     )
 
 
-def _build_self_hosted_assets_job(options: dict) -> str:
-    if not bool(options.get("generate_sha256", False)):
-        return _SELF_HOSTED_RELEASE_ASSETS_JOB
-    return (
-        _SELF_HOSTED_RELEASE_ASSETS_JOB
-        .replace(
-            '          --out "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"\n',
-            '          --out "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"\n          --sha256\n',
-        )
-        .replace(
-            '          "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"\n          --clobber\n',
-            '          "$RUNNER_TEMP/azu-workflows-local-tools-$TAG.zip"\n          "$RUNNER_TEMP/SHA256SUMS.txt"\n          --clobber\n',
-        )
-    )
-
+def _build_self_hosted_assets_job(_options: dict) -> str:
+    return _SELF_HOSTED_RELEASE_ASSETS_JOB
 
 def _build_self_hosted_log_with(
     options: dict, logs_dir: str, tag_prefix: str, draft_yaml: str, pre_yaml: str, *, include_dispatch: bool = True
@@ -1163,6 +1201,54 @@ def _gen_link_check_workflow(
     checklist.append("Link Check (.github/workflows/link-check.yml) scans Markdown/HTML links via reusable-link-check.yml.")
 
 
+
+def _gen_wiki_sync_workflow(
+    options: dict, base_uses: str, ref: str, files: dict[str, str], checklist: list[str]
+) -> None:
+    """Generate .github/workflows/wiki-sync.yml calling reusable-wiki-sync.yml."""
+    docs_dir = str(options.get("wiki_docs_dir") or "docs").strip() or "docs"
+    sync_readme = bool(options.get("wiki_sync_readme", True))
+    gen_sidebar = bool(options.get("wiki_generate_sidebar", True))
+    exclude_patterns = str(options.get("wiki_exclude_patterns") or "").strip()
+    rewrite_images = bool(options.get("wiki_rewrite_images", True))
+    branch = str(options.get("default_branch") or "main").strip() or "main"
+
+    with_lines = [f"      docs_dir: {_yaml_quote(docs_dir)}"]
+    if not sync_readme:
+        with_lines.append("      sync_readme: false")
+    if not gen_sidebar:
+        with_lines.append("      generate_sidebar: false")
+    if exclude_patterns:
+        with_lines.append(f"      exclude_patterns: {_yaml_quote(exclude_patterns)}")
+    if not rewrite_images:
+        with_lines.append("      rewrite_images: false")
+    py_ver = str(options.get("wiki_python_version") or "3.12").strip() or "3.12"
+    if py_ver != "3.12":
+        with_lines.append(f"      python_version: {_yaml_quote(py_ver)}")
+
+    paths_lines = [f"      - {_yaml_quote(docs_dir.rstrip('/') + '/**/*.md')}"]
+    if sync_readme:
+        paths_lines.append('      - "README.md"')
+
+    files[".github/workflows/wiki-sync.yml"] = (
+        "name: Wiki Sync\n\n"
+        "on:\n"
+        "  push:\n"
+        "    branches:\n"
+        f"      - {_yaml_quote(branch)}\n"
+        "    paths:\n"
+        + "\n".join(paths_lines) + "\n"
+        "  workflow_dispatch:\n\n"
+        "permissions:\n"
+        "  contents: write\n\n"
+        "jobs:\n"
+        "  wiki-sync:\n"
+        f"    uses: {base_uses}/reusable-wiki-sync.yml@{ref}\n"
+        "    with:\n"
+        + "\n".join(with_lines) + "\n"
+    )
+    checklist.append("Wiki Sync (.github/workflows/wiki-sync.yml) syncs Markdown docs to GitHub Wiki via reusable-wiki-sync.yml.")
+
 def _gen_dependabot_config(
     options: dict, selected: set[str], files: dict[str, str], checklist: list[str]
 ) -> None:
@@ -1274,6 +1360,8 @@ def generate_workflows(options: dict) -> dict:
         _gen_node_ci_workflow(options, base_uses, ref, files, checklist)
     if "link_check" in selected:
         _gen_link_check_workflow(options, base_uses, ref, files, checklist)
+    if "wiki_sync" in selected:
+        _gen_wiki_sync_workflow(options, base_uses, ref, files, checklist)
     if "dependabot" in selected:
         _gen_dependabot_config(options, selected, files, checklist)
     if "community" in selected:

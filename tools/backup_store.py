@@ -54,3 +54,16 @@ class BackupStore:
             except OSError:
                 pass
         return removed
+
+
+def resolve_backup_dir(target: Path | str, backup_id: str, *, prefix: str = "") -> Path:
+    """Validate backup_id and resolve target/.azu-backups/<backup_id> safely within .azu-backups."""
+    bid = str(backup_id or "").strip()
+    if not bid or "/" in bid or "\\" in bid or (prefix and not bid.startswith(prefix)):
+        raise ValueError(f"Invalid backup ID: {backup_id}")
+    broot = (Path(target) / ".azu-backups").resolve()
+    bdir = (broot / bid).resolve()
+    bdir.relative_to(broot)
+    if not bdir.is_dir():
+        raise FileNotFoundError(f"Backup directory not found: {bid}")
+    return bdir

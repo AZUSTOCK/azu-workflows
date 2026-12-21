@@ -1,4 +1,4 @@
-const hub = {
+const hub = window.hub = {
   brand: 'AzuWorkflows',
   tools: [],
   tasks: [],
@@ -91,6 +91,36 @@ if (_navMenuBtn && _navMenuWrap) {
   let _anchorPt = null;
   let _pendingCat = '';
   let _hoverTimer = null;
+  let _leaveTimer = null;
+  const _LEAVE_DIST_PX = 48;
+  const _LEAVE_DELAY_MS = 350;
+
+  const _cancelLeaveTimer = () => {
+    if (_leaveTimer) { clearTimeout(_leaveTimer); _leaveTimer = null; }
+  };
+  const _scheduleLeaveClose = () => {
+    if (_leaveTimer || !_navMenuWrap.classList.contains('open')) return;
+    _leaveTimer = setTimeout(() => {
+      _leaveTimer = null;
+      if (_navMenuWrap.classList.contains('open')) closeNavMenu();
+    }, _LEAVE_DELAY_MS);
+  };
+  const _distToRect = (pt, r) => {
+    const dx = pt.x < r.left ? r.left - pt.x : (pt.x > r.right ? pt.x - r.right : 0);
+    const dy = pt.y < r.top ? r.top - pt.y : (pt.y > r.bottom ? pt.y - r.bottom : 0);
+    return Math.hypot(dx, dy);
+  };
+  const _isNearNavMenu = (pt) => {
+    const rects = [];
+    if (_navMenuBtn) rects.push(_navMenuBtn.getBoundingClientRect());
+    if (_navDropdown) rects.push(_navDropdown.getBoundingClientRect());
+    const panel = _getActivePanel();
+    if (panel) rects.push(panel.getBoundingClientRect());
+    if (rects.some((r) => r.width > 0 && _distToRect(pt, r) <= _LEAVE_DIST_PX)) return true;
+    const tri = _getSafeTri();
+    if (tri && _azuPointInTriangle(pt, tri.p0, tri.p1, tri.p2)) return true;
+    return false;
+  };
 
 
   const _getActivePanel = () => {
@@ -128,11 +158,13 @@ if (_navMenuBtn && _navMenuWrap) {
     const btnRect = btn.getBoundingClientRect();
     const subRect = panel.getBoundingClientRect();
     const gap = 8;
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const vh = document.documentElement.clientHeight || window.innerHeight;
     let left = menuRect.left - subRect.width - gap;
-    if (left < 10) left = Math.min(window.innerWidth - subRect.width - 10, menuRect.right + gap);
+    if (left < 10) left = Math.min(vw - subRect.width - 10, menuRect.right + gap);
     let top = btnRect.top - 6;
-    if (top + subRect.height > window.innerHeight - 12) {
-      top = Math.max(58, window.innerHeight - subRect.height - 12);
+    if (top + subRect.height > vh - 12) {
+      top = Math.max(58, vh - subRect.height - 12);
     }
     panel.style.left = `${Math.round(left)}px`;
     panel.style.top = `${Math.round(top)}px`;
@@ -155,6 +187,7 @@ if (_navMenuBtn && _navMenuWrap) {
 
   _resetNavSubmenus = () => {
     clearTimeout(_hoverTimer);
+    _cancelLeaveTimer();
     _activeCat = '';
     _clickLocked = false;
     _anchorPt = null;
@@ -212,8 +245,11 @@ if (_navMenuBtn && _navMenuWrap) {
   });
 
   document.addEventListener('mousemove', (e) => {
-    if (!_navMenuWrap.classList.contains('open') || !_activeCat) return;
+    if (!_navMenuWrap.classList.contains('open')) return;
     const pt = { x: e.clientX, y: e.clientY };
+    if (_isNearNavMenu(pt)) _cancelLeaveTimer();
+    else _scheduleLeaveClose();
+    if (!_activeCat) return;
     const tgt = e.target;
     if (tgt && tgt.closest && tgt.closest(`.nav-cat-btn[data-cat="${_activeCat}"]`)) {
       _anchorPt = pt;
@@ -232,19 +268,36 @@ if (_navMenuBtn && _navMenuWrap) {
       _activateCat(nextCid);
     }
   });
+  document.addEventListener('mouseover', (e) => {
+    if (!_navMenuWrap.classList.contains('open')) return;
+    const tgt = e.target;
+    if (tgt && tgt.tagName === 'IFRAME') _scheduleLeaveClose();
+    else if (tgt && _navMenuWrap.contains(tgt)) _cancelLeaveTimer();
+  });
+  document.addEventListener('mouseleave', () => {
+    if (_navMenuWrap.classList.contains('open')) _scheduleLeaveClose();
+  });
 
   window.addEventListener('resize', _positionActiveSubmenu);
+  window.addEventListener('blur', () => {
+    if (_navMenuWrap.classList.contains('open')) closeNavMenu();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && _navMenuWrap.classList.contains('open')) closeNavMenu();
+  });
 
   _navMenuBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const isOpen = _navMenuWrap.classList.toggle('open');
     if (!isOpen) _resetNavSubmenus();
+    else _cancelLeaveTimer();
   });
   document.addEventListener('click', (e) => {
     if (!_navMenuWrap.contains(e.target)) closeNavMenu();
   });
-  _navMenuWrap.querySelectorAll('.nav-menu-item:not(.nav-cat-btn)').forEach(item => {
-    item.addEventListener('click', () => closeNavMenu());
+  _navMenuWrap.addEventListener('click', (e) => {
+    const item = e.target && e.target.closest && e.target.closest('.nav-menu-item:not(.nav-cat-btn)');
+    if (item) closeNavMenu();
   });
 }
 
@@ -469,10 +522,12 @@ function openTabContextMenu(toolId, x, y) {
   setDis('close-others', openIds.filter(id => id !== toolId).length === 0);
   setDis('close-all', openIds.length === 0);
   m.classList.add('open');
-  const vw = window.innerWidth, vh = window.innerHeight;
   const rect = m.getBoundingClientRect();
-  m.style.left = Math.max(8, Math.min(x, vw - rect.width - 8)) + 'px';
-  m.style.top = Math.max(8, Math.min(y, vh - rect.height - 8)) + 'px';
+  const pt = typeof window.azuClampViewportPos === 'function'
+    ? window.azuClampViewportPos(x, y, rect.width, rect.height, 8)
+    : { x: Math.max(8, Math.min(x, window.innerWidth - rect.width - 8)), y: Math.max(8, Math.min(y, window.innerHeight - rect.height - 8)) };
+  m.style.left = pt.x + 'px';
+  m.style.top = pt.y + 'px';
   if (window.azuHydrateSvgs) window.azuHydrateSvgs(m);
   if (window.azuApplyI18n) window.azuApplyI18n(m);
 }
@@ -1152,6 +1207,92 @@ async function runHubReadiness() {
   }
 }
 
+function openHubReleaseReadinessWizard() {
+  if (typeof window.azuOpenStepperModal !== 'function') {
+    if (typeof runHubReadiness === 'function') runHubReadiness();
+    return;
+  }
+  const activeSel = document.getElementById('hub-global-repo-sel');
+  const defaultTarget = (activeSel && activeSel.value) || '';
+  window.azuOpenStepperModal({
+    title: '發版前總檢精靈',
+    subtitle: '平行執行多項發版健檢，通過後一鍵前往 Git 工作站或發版壓縮包工作台',
+    steps: [
+      {
+        id: '1', num: '1', title: '設定檢查範圍並執行總檢',
+        badge: '待執行',
+        bodyHtml: `<div style="display:flex;flex-direction:column;gap:6px;font-size:12px;">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="hubRdWizTests" /> 包含單元測試（較耗時）</label>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="hubRdWizLinks" /> 包含連結檢查</label>
+        </div>`,
+        actionsHtml: `<button type="button" class="azu-btn small primary" id="hubRdWizRunBtn">開始執行總檢</button>`,
+      },
+      {
+        id: '2', num: '2', title: '檢視總檢結論',
+        badge: '等待中',
+        bodyHtml: `<div id="hubRdWizVerdict" style="font-size:12px;color:var(--muted);">執行總檢後將在此顯示通過／警告／失敗摘要。</div>`,
+        actionsHtml: '',
+      },
+      {
+        id: '3', num: '3', title: '前往發版工作台',
+        badge: '快捷入口',
+        bodyHtml: `<div style="font-size:12px;color:var(--muted);">總檢完成後可直接開啟對應工作台執行打包、Tag 與 Release。</div>`,
+        actionsHtml: `<button type="button" class="azu-btn small" id="hubRdWizGoGitBtn">開啟 Git 工作站</button><button type="button" class="azu-btn small primary" id="hubRdWizGoBundleBtn">開啟發版壓縮包工作台</button><button type="button" class="azu-btn small" id="hubRdWizGoEmbedBtn">預覽 Discord Embed</button>`,
+      },
+    ],
+    rightTabs: [
+      { id: 'checks', label: '檢查明細', html: '<div id="hubRdWizChecksBox" style="padding:12px;font-size:12px;color:var(--muted);">尚未執行總檢。</div>' },
+    ],
+    onMount: (ctl) => {
+      const q = (id) => ctl.el.querySelector('#' + id);
+      const runCheck = async () => {
+        ctl.setStep('1', { state: 'run', badge: '檢查中…' });
+        ctl.setTermState('總檢中…', 'run');
+        try {
+          const payload = {
+            include_tests: Boolean(q('hubRdWizTests') && q('hubRdWizTests').checked),
+            include_links: Boolean(q('hubRdWizLinks') && q('hubRdWizLinks').checked),
+          };
+          if (defaultTarget) payload.target_dir = defaultTarget;
+          const d = await api('/api/hub/readiness', 'POST', payload);
+          const s = d.summary || {};
+          const pass = d.status === 'pass';
+          ctl.setStep('1', { state: 'ok', badge: `${d.duration_s || 0}s`, badgeCls: 'ok' });
+          ctl.setStep('2', {
+            state: pass ? 'ok' : (d.status === 'warn' ? 'warn' : 'err'),
+            badge: pass ? 'ALL PASS' : (d.status === 'warn' ? 'WARN' : 'FAILED'),
+            badgeCls: pass ? 'ok' : 'warn',
+          });
+          q('hubRdWizVerdict').innerHTML = `<strong>${esc(d.repo_name || '')}</strong>：通過 ${s.pass || 0}、警告 ${s.warn || 0}、失敗 ${s.fail || 0}、略過 ${s.skip || 0}`;
+          q('hubRdWizChecksBox').innerHTML = (d.checks || []).map(c => {
+            const cls = c.status === 'pass' ? 'ok' : (c.status === 'warn' || c.status === 'fail' ? 'warn' : '');
+            return `<div style="padding:8px;margin-bottom:6px;border:1px solid var(--border);border-radius:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <strong>${esc(c.label)}</strong>
+                <span class="azu-pill ${cls}">${esc(c.status)} · ${c.duration_s || 0}s</span>
+              </div>
+              <div style="color:var(--muted);margin-top:4px;">${esc(c.message || '')}</div>
+            </div>`;
+          }).join('');
+          ctl.appendLog(`總檢完成（${d.duration_s || 0}s）：pass=${s.pass || 0} warn=${s.warn || 0} fail=${s.fail || 0}`);
+          ctl.setTermState(pass ? '總檢通過' : '需留意項目', pass ? 'ok' : 'warn');
+        } catch (err) {
+          ctl.setStep('1', { state: 'err', badge: '失敗', badgeCls: 'warn' });
+          ctl.appendLog(`總檢失敗：${err.message || err}`);
+          ctl.setTermState('失敗', 'warn');
+        }
+      };
+      q('hubRdWizRunBtn').onclick = runCheck;
+      q('hubRdWizGoGitBtn').onclick = () => { ctl.close(); if (typeof openTool === 'function') openTool('git-workbench'); };
+      q('hubRdWizGoBundleBtn').onclick = () => { ctl.close(); if (typeof openTool === 'function') openTool('release-bundle'); };
+      q('hubRdWizGoEmbedBtn').onclick = () => { ctl.close(); if (typeof openTool === 'function') openTool('embed-studio'); };
+      runCheck();
+    },
+  });
+}
+const _hubRdWizMenuBtn = document.getElementById('hub-rd-wiz-btn');
+if (_hubRdWizMenuBtn) _hubRdWizMenuBtn.addEventListener('click', openHubReleaseReadinessWizard);
+
 const hubWorkbenchExpand = (() => {
   let active = null; // { el, onSync }
   const syncBodyLock = () => document.body.classList.toggle('hub-wb-lock', Boolean(active));
@@ -1357,7 +1498,8 @@ async function runHubVisualTests(opts) {
       d = await api('/api/hub/test-runner', 'POST', reqPayload);
     }
     if (d.error && !Array.isArray(d.modules)) {
-      if (stEl) stEl.textContent = hubTr('執行失敗：') + d.error;
+      if (stEl) { stEl.style.display = 'block'; stEl.textContent = hubTr('執行失敗：') + d.error; }
+      if (metaEl) metaEl.textContent = `FAIL (${((performance.now() - tStart) / 1000).toFixed(1)}s)`;
       return;
     }
     if (stEl) stEl.style.display = 'none';
@@ -1600,6 +1742,7 @@ async function runHubVisualTests(opts) {
     renderView();
   } catch (err) {
     if (stEl) { stEl.style.display = 'block'; stEl.textContent = hubTr('執行失敗：') + (err.message || String(err)); }
+    if (metaEl) metaEl.textContent = `FAIL (${((performance.now() - tStart) / 1000).toFixed(1)}s)`;
   } finally {
     clearInterval(timerId);
     if (runBtn) runBtn.disabled = false;
@@ -1811,14 +1954,17 @@ function renderUpdateBanner() {
   if (!info) { el.style.display = 'none'; el.innerHTML = ''; return; }
   el.style.display = 'block';
   const safeHref = (u) => (typeof u === 'string' && u.startsWith('https://')) ? u : '';
-  const relHref = safeHref(info.html_url || info.releases_url);
-  const relLink = relHref
-    ? `<a href="${esc(relHref)}" target="_blank" rel="noopener noreferrer" class="btn" style="padding:3px 9px;font-size:11.5px;text-decoration:none;"><span class="ico-svg" data-svg="externalLink"></span><span>前往 GitHub Release</span></a>`
-    : '';
+  const mkActionLink = (href, icon, label, primary = false) => {
+    const clean = safeHref(href);
+    return clean
+      ? `<a href="${esc(clean)}" target="_blank" rel="noopener noreferrer" class="btn${primary ? ' primary' : ''}" style="padding:3px 9px;font-size:11.5px;text-decoration:none;"><span class="ico-svg" data-svg="${icon}"></span><span>${label}</span></a>`
+      : '';
+  };
+  const relLink = mkActionLink(info.html_url || info.releases_url, 'externalLink', '前往 GitHub Release');
   if (info.loading) {
     el.style.borderColor = 'var(--border)';
     el.style.background = 'var(--panel-2)';
-    el.innerHTML = `<span style="color:var(--muted);">正在向 GitHub Releases 檢查最新版本…</span>`;
+    el.innerHTML = `<div style="display:flex;align-items:center;min-height:22px;"><span style="color:var(--muted);">正在向 GitHub Releases 檢查最新版本…</span></div>`;
   } else if (!info.ok) {
     el.style.borderColor = 'var(--warn-border, rgba(245,158,11,0.45))';
     el.style.background = 'var(--warn-soft, rgba(245,158,11,0.08))';
@@ -1826,19 +1972,65 @@ function renderUpdateBanner() {
       <span style="color:var(--warn);">檢查更新失敗：${esc(info.error || '無法連線至 GitHub')}</span>
       ${relLink}
     </div>`;
+  } else if (info.status === 'restart_required') {
+    const revSpan = (info.before && info.after) ? `（${esc(info.before)} → ${esc(info.after)}）` : '';
+    el.style.borderColor = 'var(--ok-border, rgba(34,197,94,0.45))';
+    el.style.background = 'var(--ok-soft, rgba(34,197,94,0.10))';
+    el.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+      <span style="color:var(--ok);"><strong>更新完成，請重啟 Hub 套用新版</strong><span>${revSpan}</span></span>
+      ${relLink}
+    </div>`;
   } else if (info.status === 'update_available') {
     const zipAsset = (info.assets || []).find(a => /local-tools.*\.zip$/i.test(a.name || ''));
-    const dlHref = zipAsset ? safeHref(zipAsset.download_url) : '';
-    const dlLink = dlHref
-      ? `<a href="${esc(dlHref)}" target="_blank" rel="noopener noreferrer" class="btn primary" style="padding:3px 9px;font-size:11.5px;text-decoration:none;"><span class="ico-svg" data-svg="download"></span><span>下載 ${esc(zipAsset.name)}</span></a>`
+    const portAsset = (info.assets || []).find(a => /win64-portable.*\.zip$/i.test(a.name || ''));
+    const gitPullBtn = info.is_git_repo
+      ? `<button type="button" id="hub-self-update-btn" class="btn primary" style="padding:3px 9px;font-size:11.5px;"><span class="ico-svg" data-svg="refresh"></span><span>一鍵 git pull 更新</span></button>`
       : '';
+    const dlLink = mkActionLink(zipAsset && zipAsset.download_url, 'download', '下載更新包', !info.is_git_repo);
+    const portLink = mkActionLink(portAsset && portAsset.download_url, 'download', 'Windows 便攜包', !info.is_git_repo && !zipAsset && Boolean(info.is_portable));
     const pub = info.published_at ? ` · ${esc(info.published_at.slice(0, 10))}` : '';
     el.style.borderColor = 'var(--accent)';
     el.style.background = 'color-mix(in srgb, var(--accent) 12%, var(--panel-2))';
     el.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
       <div><strong>發現新版本 ${esc(info.latest_tag)}</strong><span style="color:var(--muted);">（目前 ${esc(info.current_version)}${pub}）</span></div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">${dlLink}${relLink}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">${gitPullBtn}${dlLink}${portLink}${relLink}</div>
     </div>`;
+    const pullBtn = el.querySelector('#hub-self-update-btn');
+    if (pullBtn) {
+      pullBtn.onclick = async () => {
+        const confirmMsg = '確定要執行 git pull --ff-only 更新本機 Hub 嗎？（更新完成後請重啟 Hub）';
+        const ok = await window.azuConfirm(typeof window.azuTranslateText === 'function' ? window.azuTranslateText(confirmMsg) : confirmMsg);
+        if (!ok) return;
+        pullBtn.disabled = true;
+        try {
+          const r = await api('/api/hub/self-update', { method: 'POST', body: {} });
+          if (r && r.ok) {
+            if (r.updated) {
+              hub.updateInfo = {
+                ok: true,
+                status: 'restart_required',
+                before: r.before || '',
+                after: r.after || '',
+                html_url: info.html_url || info.releases_url || '',
+                releases_url: info.releases_url || '',
+              };
+              renderUpdateBanner();
+              syncHubUpdatePill(hub.updateInfo);
+              hubToast(`更新完成（${r.before} → ${r.after}），請重啟 Hub 套用新版。`);
+            } else {
+              hubToast('已是最新提交，無需更新。');
+              checkHubUpdates({ openModal: false, force: true });
+            }
+          } else {
+            hubToast(`更新失敗：${(r && r.error) || '未知錯誤'}`, true);
+          }
+        } catch (err) {
+          hubToast(`更新失敗：${err.message || '未知錯誤'}`, true);
+        } finally {
+          pullBtn.disabled = false;
+        }
+      };
+    }
   } else if (info.status === 'no_release') {
     el.style.borderColor = 'var(--border)';
     el.style.background = 'var(--panel-2)';
@@ -1864,6 +2056,22 @@ function renderUpdateBanner() {
   if (window.azuApplyI18n) window.azuApplyI18n(el);
 }
 
+function syncHubUpdatePill(res) {
+  const pill = document.getElementById('hub-ver-pill');
+  if (!pill || !res || !res.ok) return;
+  const tr = (s) => (typeof window.azuTranslateText === 'function' ? window.azuTranslateText(s) : s);
+  if (!pill.dataset.origLabel) pill.dataset.origLabel = pill.textContent;
+  if (res.status === 'restart_required') {
+    pill.textContent = `${pill.dataset.origLabel} · ${tr('需重啟')}`;
+    pill.title = tr('更新完成，請重啟 Hub 套用新版');
+  } else if (res.status === 'update_available') {
+    pill.textContent = `${pill.dataset.origLabel} · ${tr('有新版')} ${res.latest_tag}`;
+    pill.title = `${tr('發現新版本')} ${res.latest_tag}`;
+  } else {
+    pill.textContent = pill.dataset.origLabel;
+    pill.removeAttribute('title');
+  }
+}
 async function checkHubUpdates({ openModal = false, force = false } = {}) {
   if (openModal) openVersionModal();
   const btn = document.getElementById('ver-modal-check-update');
@@ -1874,13 +2082,8 @@ async function checkHubUpdates({ openModal = false, force = false } = {}) {
     const res = await api('/api/hub/check-update' + (force ? '?force=1' : ''));
     hub.updateInfo = res;
     renderUpdateBanner();
-    const pill = document.getElementById('hub-ver-pill');
+    syncHubUpdatePill(res);
     if (res.ok && res.status === 'update_available') {
-      if (pill && !pill.dataset.origLabel) pill.dataset.origLabel = pill.textContent;
-      if (pill) {
-        pill.textContent = `${pill.dataset.origLabel || pill.textContent} · 有新版 ${res.latest_tag}`;
-        pill.title = `發現新版本 ${res.latest_tag}（點擊查看）`;
-      }
       hubToast(`發現新版本 ${res.latest_tag}（目前 ${res.current_version}）`);
     } else if (res.ok && res.status === 'no_release') {
       hubToast('尚未發布任何 GitHub Release');
@@ -1935,6 +2138,7 @@ async function initHub() {
   hub.statusLoaded = true;
   setupProjectHubMenu(Boolean(st.is_project_hub), st.has_scaffolder !== false || st.has_shared_lib === true);
   if (typeof window.loadHubRepoSwitcher === 'function') window.loadHubRepoSwitcher(Boolean(st.is_project_hub));
+  if (typeof window.refreshHubGhUserPill === 'function') window.refreshHubGhUserPill(false);
   hub.title = st.title || 'AzuWorkflows 本機工具中心';
   document.getElementById('home-brand-btn').textContent = hub.brand;
   document.getElementById('hub-title-text').textContent = hub.title;
@@ -1975,11 +2179,19 @@ async function initHub() {
       pill.textContent = pill.dataset.origLabel;
     }
     renderHomeGrids();
+    setTimeout(() => {
+      if (hub.updateInfo) return;
+      api('/api/hub/check-update').then((res) => {
+        if (hub.updateInfo || !res || !res.ok) return;
+        hub.updateInfo = res;
+        syncHubUpdatePill(res);
+      }).catch(() => {});
+    }, 1500);
   }).catch(() => {});
 
   if (!hub._titleLangBound) {
     hub._titleLangBound = true;
-    window.addEventListener('azu:langchange', () => { syncHubDocumentTitle(); renderQuickBar(); });
+    window.addEventListener('azu:langchange', () => { syncHubDocumentTitle(); renderQuickBar(); if (hub.updateInfo) syncHubUpdatePill(hub.updateInfo); });
   }
 
   // Deep-link support: ?tool=version-log&root=...
@@ -2044,13 +2256,47 @@ let _depPollTimer = null;
     const q = (filterInp.value || '').trim().toLowerCase();
     const grid = document.getElementById('tools-grid');
     if (!grid) return;
-    Array.from(grid.children).forEach((el) => {
-      if (!el.classList || (!el.classList.contains('card') && !el.classList.contains('tool-card'))) return;
-      el.style.display = !q || el.textContent.toLowerCase().includes(q) ? '' : 'none';
+    const cards = Array.from(grid.querySelectorAll('[data-tool-card], .card, .tool-card'));
+    let visibleCount = 0;
+    cards.forEach((el) => {
+      const hit = !q || el.textContent.toLowerCase().includes(q);
+      el.style.display = hit ? '' : 'none';
+      if (hit) visibleCount += 1;
     });
+    const groups = Array.from(grid.querySelectorAll('section.tool-group'));
+    groups.forEach((sec) => {
+      const grpCards = Array.from(sec.querySelectorAll('[data-tool-card], .card, .tool-card'));
+      const matched = grpCards.filter((c) => c.style.display !== 'none').length;
+      const head = sec.querySelector('.tool-group-head[data-group-key]');
+      const gKey = head ? head.dataset.groupKey : '';
+      const cntEl = sec.querySelector('.tool-group-cnt');
+      if (cntEl) cntEl.textContent = String(q ? matched : grpCards.length);
+      if (q) {
+        sec.style.display = matched > 0 ? '' : 'none';
+        if (matched > 0) sec.classList.remove('collapsed');
+      } else {
+        sec.style.display = '';
+        if (gKey) sec.classList.toggle('collapsed', Boolean(hub.collapsedCats && hub.collapsedCats[gKey]));
+      }
+    });
+    let emptyEl = document.getElementById('hub-tool-filter-empty');
+    if (q && visibleCount === 0) {
+      if (!emptyEl) {
+        emptyEl = document.createElement('div');
+        emptyEl.id = 'hub-tool-filter-empty';
+        emptyEl.style.cssText = 'padding:24px 12px;text-align:center;color:var(--muted);font-size:13px;';
+        emptyEl.textContent = '找不到符合篩選條件的工具';
+        grid.appendChild(emptyEl);
+        if (typeof window.azuApplyI18n === 'function') window.azuApplyI18n(emptyEl);
+      }
+    } else if (emptyEl) {
+      emptyEl.remove();
+    }
   };
+  window._hubApplyToolFilter = applyToolFilter;
   if (filterInp) {
     filterInp.addEventListener('input', applyToolFilter);
+    filterInp.addEventListener('search', applyToolFilter);
     filterInp.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') { filterInp.value = ''; applyToolFilter(); filterInp.blur(); }
     });
@@ -2071,4 +2317,253 @@ let _depPollTimer = null;
       window.azuBindDomTableSort(bt);
     }
   }
+})();
+
+(function initHubGhAccountSwitcher() {
+  let _ghBound = false;
+  function closeGhCtxMenu() {
+    const ctx = document.getElementById('hub-gh-ctx-menu');
+    if (ctx) ctx.classList.remove('open');
+  }
+  function closeGhMenu() {
+    closeGhCtxMenu();
+    const menu = document.getElementById('hub-gh-user-menu');
+    const pill = document.getElementById('hub-gh-user-pill');
+    if (menu) menu.classList.remove('open');
+    if (pill) pill.setAttribute('aria-expanded', 'false');
+  }
+  async function logoutHubGhAccount(uname) {
+    const target = String(uname || '').trim();
+    if (!target) return;
+    const okGo = typeof window.azuConfirm === 'function'
+      ? await window.azuConfirm(`確定要登出 GitHub CLI 帳號 @${target}（github.com）嗎？`, { title: '登出 GitHub CLI', confirmText: '登出', cancelText: '取消', danger: true, confirmKey: 'git_wb.gh_logout', allowDontAsk: true })
+      : true;
+    if (!okGo) return;
+    try {
+      const res = await api('/api/hub/gh-logout', 'POST', { user: target, target_dir: getActiveRepo() });
+      if (!res || !res.ok) throw new Error((res && res.error) || '登出失敗');
+      closeGhMenu();
+      const fresh = await window.refreshHubGhUserPill(true);
+      const nextUser = (fresh && fresh.user) || (res.gh_status && res.gh_status.active_user) || '';
+      broadcastGhUserChanged(nextUser);
+      toastGh(`已登出 GitHub 帳號：@${target}`);
+    } catch (err) {
+      toastGh((err && err.message) || '登出失敗', true);
+    }
+  }
+  function openGhAccountCtxMenu(ev, uname, isActive) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    let ctx = document.getElementById('hub-gh-ctx-menu');
+    if (!ctx) {
+      ctx = document.createElement('div');
+      ctx.id = 'hub-gh-ctx-menu';
+      ctx.className = 'tab-ctx-menu';
+      ctx.style.zIndex = '460';
+      ctx.setAttribute('role', 'menu');
+      document.body.appendChild(ctx);
+    }
+    const items = [];
+    if (!isActive) {
+      items.push(`<button type="button" class="nav-menu-item" role="menuitem" data-gh-ctx="switch"><span>切換至此帳號</span><span class="nav-menu-sub">@${esc(uname)}</span></button>`);
+    }
+    items.push(`<button type="button" class="nav-menu-item" role="menuitem" data-gh-ctx="profile"><span>開啟 GitHub 個人主頁</span></button>`);
+    items.push(`<button type="button" class="nav-menu-item" role="menuitem" data-gh-ctx="copy"><span>複製帳號名稱</span><span class="nav-menu-sub">@${esc(uname)}</span></button>`);
+    items.push('<div class="nav-menu-sep"></div>');
+    items.push(`<button type="button" class="nav-menu-item danger" role="menuitem" data-gh-ctx="logout"><span>登出此帳號</span><span class="nav-menu-sub">@${esc(uname)}</span></button>`);
+    ctx.innerHTML = items.join('');
+    if (window.azuApplyI18n) window.azuApplyI18n(ctx);
+    ctx.style.left = '0px';
+    ctx.style.top = '0px';
+    ctx.classList.add('open');
+    const mw = ctx.offsetWidth || 200;
+    const mh = ctx.offsetHeight || 140;
+    const pt = typeof window.azuClampViewportPos === 'function'
+      ? window.azuClampViewportPos(ev.clientX, ev.clientY, mw, mh, 8)
+      : { x: Math.max(8, Math.min(ev.clientX, window.innerWidth - mw - 8)), y: Math.max(8, Math.min(ev.clientY, window.innerHeight - mh - 8)) };
+    ctx.style.left = `${pt.x}px`;
+    ctx.style.top = `${pt.y}px`;
+    ctx.querySelectorAll('[data-gh-ctx]').forEach((b) => {
+      b.onclick = async (cev) => {
+        cev.stopPropagation();
+        const act = b.dataset.ghCtx;
+        closeGhCtxMenu();
+        if (act === 'switch') {
+          switchHubGhAccount(uname);
+        } else if (act === 'profile') {
+          closeGhMenu();
+          window.open(`https://github.com/${encodeURIComponent(uname)}`, '_blank', 'noopener,noreferrer');
+        } else if (act === 'copy') {
+          try { await navigator.clipboard.writeText(uname); } catch (_) {}
+          toastGh(`已複製帳號：@${uname}`);
+        } else if (act === 'logout') {
+          logoutHubGhAccount(uname);
+        }
+      };
+    });
+  }
+  function getActiveRepo() {
+    try { return localStorage.getItem('azu_hub_active_repo') || ''; } catch (_) { return ''; }
+  }
+  function toastGh(msg, isErr) {
+    if (typeof hubToast === 'function') hubToast(msg, !!isErr);
+    else if (typeof window.azuToast === 'function') window.azuToast(msg, !!isErr);
+  }
+  function broadcastGhUserChanged(user) {
+    for (const rec of Object.values(hub.openedFrames || {})) {
+      if (rec && rec.iframe && rec.iframe.contentWindow) {
+        try { rec.iframe.contentWindow.postMessage({ type: 'azu-gh-user-changed', user: user || '' }, '*'); } catch (_) {}
+      }
+    }
+  }
+  async function switchHubGhAccount(uname) {
+    const menu = document.getElementById('hub-gh-user-menu');
+    if (menu) menu.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    try {
+      const activeRepo = getActiveRepo();
+      const res = await api('/api/hub/gh-auth-switch', 'POST', { user: uname, target_dir: activeRepo });
+      if (!res || !res.ok) throw new Error((res && res.error) || '切換帳戶失敗');
+      const nextUser = res.active_user || uname;
+      closeGhMenu();
+      await window.refreshHubGhUserPill(true);
+      broadcastGhUserChanged(nextUser);
+      const au = res.git_author || {};
+      const hasAuthor = Boolean(au.name || au.email);
+      const msg = hasAuthor
+        ? `已切換 GitHub 帳號：@${nextUser}（Commit 作者仍依本機 git config）`
+        : `已切換 GitHub 帳號：@${nextUser}`;
+      toastGh(msg);
+    } catch (err) {
+      toastGh((err && err.message) || '切換帳戶失敗', true);
+      if (menu) menu.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+    }
+  }
+  function renderGhMenu(d) {
+    const menu = document.getElementById('hub-gh-user-menu');
+    if (!menu) return;
+    const rawAccs = Array.isArray(d && d.accounts) ? d.accounts : [];
+    const accs = rawAccs.length ? rawAccs : (d && d.user ? [{ user: d.user, active: true }] : []);
+    const itemsHtml = accs.map((a) => {
+      const av = typeof window.azuRenderGhAvatar === 'function' ? window.azuRenderGhAvatar(a.user, 18) : '';
+      return `<button type="button" class="hub-gh-item${a.active ? ' active' : ''}" role="menuitem" data-gh-switch-user="${esc(a.user)}" title="左鍵切換帳號・右鍵開啟操作選單">${av}<span>@${esc(a.user)}</span>${a.active ? '<span class="hub-gh-check">✓</span>' : ''}</button>`;
+    }).join('');
+    const hintHtml = accs.length <= 1
+      ? '<div class="hub-gh-hint">點擊下方「＋ 登入其他 GitHub 帳號…」即可新增並在此快速切換。</div>'
+      : '<div class="hub-gh-hint">切換僅變更 gh CLI 作用中帳號；Commit 作者仍由各專案 git config 決定。</div>';
+    menu.innerHTML = `<div class="hub-gh-head">GitHub CLI 帳號</div>${itemsHtml}${hintHtml}<div class="hub-gh-sep"></div>` +
+      `<button type="button" class="hub-gh-item" role="menuitem" data-gh-add-account="1"><span>＋ 登入其他 GitHub 帳號…</span></button>` +
+      `<button type="button" class="hub-gh-item" role="menuitem" data-gh-setup-git="1"><span>綁定 Git HTTPS 憑證</span></button>` +
+      `<button type="button" class="hub-gh-item" role="menuitem" data-gh-open-wb="1"><span>開啟 Git 工作台／管理帳號…</span></button>`;
+    menu.querySelectorAll('[data-gh-switch-user]').forEach((btn) => {
+      btn.onclick = (ev) => {
+        ev.stopPropagation();
+        const target = btn.dataset.ghSwitchUser || '';
+        if (!target || btn.classList.contains('active')) { closeGhMenu(); return; }
+        switchHubGhAccount(target);
+      };
+      btn.addEventListener('contextmenu', (ev) => {
+        const target = btn.dataset.ghSwitchUser || '';
+        if (!target) return;
+        openGhAccountCtxMenu(ev, target, btn.classList.contains('active'));
+      });
+    });
+    const addAccBtn = menu.querySelector('[data-gh-add-account]');
+    if (addAccBtn) {
+      addAccBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        closeGhMenu();
+        if (typeof window.azuOpenGhSetupModal === 'function') {
+          const activeRepo = getActiveRepo();
+          window.azuOpenGhSetupModal({
+            statusUrl: '/api/hub/gh-status',
+            logoutUrl: '/api/hub/gh-logout',
+            jobStartUrl: '/api/hub/gh-job-start',
+            jobPollUrl: '/api/hub/gh-job-poll',
+            targetDir: activeRepo,
+            initialStatus: { gh_available: true, authenticated: Boolean(d && d.authenticated), active_user: (d && d.user) || '', accounts: accs },
+            autoStartLogin: true,
+            onDone: async () => {
+              const fresh = await window.refreshHubGhUserPill(true);
+              if (fresh && fresh.user) broadcastGhUserChanged(fresh.user);
+            },
+            onToast: toastGh,
+          });
+        } else if (typeof openTool === 'function') {
+          openTool('git-workbench', 'tab=github');
+        }
+      };
+    }
+    const setupGitBtn = menu.querySelector('[data-gh-setup-git]');
+    if (setupGitBtn) {
+      setupGitBtn.onclick = async (ev) => {
+        ev.stopPropagation();
+        setupGitBtn.disabled = true;
+        try {
+          const res = await api('/api/hub/gh-setup-git', 'POST', {});
+          if (res && res.ok) {
+            toastGh('已綁定 Git HTTPS 憑證（gh auth setup-git）');
+          } else {
+            toastGh((res && res.error) || '綁定 Git 憑證失敗', true);
+          }
+        } catch (err) {
+          toastGh((err && err.message) || '綁定 Git 憑證失敗', true);
+        } finally {
+          setupGitBtn.disabled = false;
+          closeGhMenu();
+        }
+      };
+    }
+    const wbBtn = menu.querySelector('[data-gh-open-wb]');
+    if (wbBtn) {
+      wbBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        closeGhMenu();
+        if (typeof openTool === 'function') openTool('git-workbench', 'tab=github');
+      };
+    }
+    if (window.azuApplyI18n) window.azuApplyI18n(menu);
+  }
+  window.refreshHubGhUserPill = async function refreshHubGhUserPill(force = false) {
+    const pill = document.getElementById('hub-gh-user-pill');
+    const menu = document.getElementById('hub-gh-user-menu');
+    if (!pill) return;
+    try {
+      const r = await fetch(force ? '/api/hub/gh-user?force=1' : '/api/hub/gh-user', { cache: 'no-store' });
+      const d = r.ok ? await r.json() : null;
+      if (!d || !d.authenticated || !d.user) {
+        pill.style.display = 'none';
+        closeGhMenu();
+        return null;
+      }
+      const badgeHtml = typeof window.azuRenderGhUserBadge === 'function' ? window.azuRenderGhUserBadge(d.user, 18) : ('@' + esc(d.user));
+      const accCount = Array.isArray(d.accounts) ? d.accounts.length : 1;
+      pill.innerHTML = badgeHtml + '<span style="font-size:10px;opacity:.75;margin-left:1px;">▾</span>';
+      pill.style.display = 'inline-flex';
+      pill.title = accCount > 1 ? `@${d.user} — GitHub CLI（點擊切換帳號，共 ${accCount} 個）` : `@${d.user} — GitHub CLI`;
+      renderGhMenu(d);
+      pill.onclick = (ev) => {
+        ev.stopPropagation();
+        if (!menu) { if (typeof openTool === 'function') openTool('git-workbench', 'tab=github'); return; }
+        const openNow = !menu.classList.contains('open');
+        menu.classList.toggle('open', openNow);
+        pill.setAttribute('aria-expanded', openNow ? 'true' : 'false');
+      };
+      if (!_ghBound) {
+        _ghBound = true;
+        document.addEventListener('click', (ev) => {
+          const ctx = document.getElementById('hub-gh-ctx-menu');
+          if (ctx && !ctx.contains(ev.target)) closeGhCtxMenu();
+          const wrap = document.getElementById('hub-gh-wrap');
+          if (wrap && !wrap.contains(ev.target) && (!ctx || !ctx.contains(ev.target))) closeGhMenu();
+        });
+        document.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Escape') closeGhMenu();
+        });
+        window.addEventListener('blur', closeGhCtxMenu);
+      }
+      return d;
+    } catch (_) {
+      return null;
+    }
+  };
 })();
