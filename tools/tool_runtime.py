@@ -632,30 +632,89 @@ def _any_path_matches(changed: set[str], exact: set[str], prefixes: tuple[str, .
     return False
 
 
+_RE_SEMVER_TAG = re.compile(r"^[A-Za-z]?(?P<maj>\d+)\.(?P<min>\d+)\.(?P<pat>\d+)(?:\.(?P<rev>\d+))?$")
+
+
+def semver_tuple(ver: str) -> tuple[int, int, int, int] | None:
+    m = _RE_SEMVER_TAG.match(str(ver or "").strip())
+    if not m:
+        return None
+    return (
+        int(m.group("maj")),
+        int(m.group("min")),
+        int(m.group("pat")),
+        int(m.group("rev") or 0),
+    )
+
+
+def build_commit_earliest_tag_map(repo_root: Path) -> tuple[dict[str, str], str]:
+    """Compute (commit_hash -> earliest semver tag, latest semver tag) in one git call."""
+    rc, raw = _git_output(
+        repo_root,
+        ["log", "--all", "--format=%H%x09%P%x09%D", "--decorate-refs=refs/tags/*"],
+    )
+    if rc != 0 or not raw:
+        return {}, ""
+    parents_map: dict[str, list[str]] = {}
+    tag_to_commit: list[tuple[tuple[int, int, int, int], str, str]] = []
+    for line in raw.splitlines():
+        parts = line.split("\t")
+        if not parts:
+            continue
+        chash = parts[0].strip()
+        if not chash:
+            continue
+        parents_map[chash] = parts[1].strip().split() if len(parts) > 1 and parts[1].strip() else []
+        if len(parts) > 2 and parts[2].strip():
+            for dec in parts[2].split(","):
+                dec = dec.strip()
+                if dec.startswith("tag:"):
+                    tname = dec[4:].strip()
+                    tup = semver_tuple(tname)
+                    if tup is not None:
+                        tag_to_commit.append((tup, tname, chash))
+    if not tag_to_commit:
+        return {}, ""
+    tag_to_commit.sort(key=lambda x: x[0])
+    latest_tag = tag_to_commit[-1][1]
+    commit_tag: dict[str, str] = {}
+    for _, tname, start_hash in tag_to_commit:
+        stack = [start_hash]
+        while stack:
+            cur = stack.pop()
+            if cur in commit_tag:
+                continue
+            commit_tag[cur] = tname
+            for parent in parents_map.get(cur) or ():
+                if parent not in commit_tag:
+                    stack.append(parent)
+    return commit_tag, latest_tag
+
+
 def _batch_last_commits(
     repo_root: Path,
     target_specs: dict[str, tuple[set[str], tuple[str, ...]]],
     *,
     max_commits: int = 400,
-) -> dict[str, tuple[str, str]]:
-    """Resolve latest (short_hash, date) for multiple path targets via a single git log walk."""
+) -> dict[str, tuple[str, str, str]]:
+    """Resolve latest (full_hash, short_hash, date) for multiple path targets via a single git log walk."""
     if not target_specs:
         return {}
     rc, out = _git_output(
         repo_root,
-        ["log", f"-n{max_commits}", "--format=@@@%h|%cs", "--name-only"],
+        ["log", f"-n{max_commits}", "--format=@@@%H|%h|%cs", "--name-only"],
     )
     if rc != 0 or not out:
         return {}
     remaining = set(target_specs.keys())
-    found: dict[str, tuple[str, str]] = {}
-    cur_info: tuple[str, str] | None = None
+    found: dict[str, tuple[str, str, str]] = {}
+    cur_info: tuple[str, str, str] | None = None
     for raw_line in out.splitlines():
         if raw_line.startswith("@@@"):
             body = raw_line[3:]
-            if "|" in body:
-                sh, dt = body.split("|", 1)
-                cur_info = (sh, dt)
+            parts = body.split("|", 2)
+            if len(parts) == 3:
+                cur_info = (parts[0], parts[1], parts[2])
             continue
         if not raw_line or cur_info is None:
             continue
@@ -679,87 +738,75 @@ def resolve_target_version(
     repo_root: Path,
     paths: list[str],
     base_ver: str,
-    log_ref: str | None,
     dirty_paths: set[str],
     in_git: bool,
     latest_tag: str,
     *,
-    log_hash: str | None = None,
-    changed_since_log: set[str] | None = None,
-    changed_since_tag: set[str] | None = None,
-    commit_info: tuple[str, str] | None = None,
+    commit_earliest_tag: dict[str, str] | None = None,
+    commit_info: tuple[str, str, str] | None = None,
 ) -> dict:
     if not in_git:
         return {"version": base_ver, "status": "local", "label": f"{base_ver} · local"}
 
+    bt = semver_tuple(base_ver)
+    tt = semver_tuple(latest_tag)
+    has_pending_release = bt is not None and (tt is None or bt > tt)
+    dev_base = latest_tag or base_ver or "0.0.0"
+
     exact, prefixes = _norm_target_paths(paths)
     if _any_path_matches(dirty_paths, exact, prefixes):
-        return {"version": f"{base_ver}-dev", "status": "dev", "label": f"{base_ver}-dev"}
+        if has_pending_release:
+            return {"version": base_ver, "status": "pending_release", "label": base_ver}
+        return {"version": f"{dev_base}-dev", "status": "dev", "label": f"{dev_base}-dev"}
 
     if commit_info is not None:
-        short_hash, commit_date = commit_info
+        full_hash, short_hash, commit_date = commit_info
     else:
         rc, log_out = _git_output(repo_root, ["log", "-1", "--format=%H|%h|%cs", "--", *paths])
         if rc != 0 or "|" not in log_out:
             return {"version": base_ver, "status": "local", "label": f"{base_ver} · local"}
-        _, short_hash, commit_date = log_out.split("|", 2)
+        full_hash, short_hash, commit_date = log_out.split("|", 2)
 
-    if log_ref:
-        eff_log_hash = log_hash
-        if eff_log_hash is None:
-            rc_log, lh = _git_output(repo_root, ["log", "-1", "--format=%H", "--", log_ref])
-            eff_log_hash = lh if rc_log == 0 else ""
-        if eff_log_hash:
-            if changed_since_log is not None:
-                is_ahead = _any_path_matches(changed_since_log, exact, prefixes)
-            else:
-                rc_ahead, ahead = _git_output(repo_root, ["rev-list", "--count", f"{eff_log_hash}..HEAD", "--", *paths])
-                is_ahead = rc_ahead == 0 and ahead.isdigit() and int(ahead) > 0
-            if is_ahead:
-                return {"version": f"{base_ver}-dev", "status": "dev", "label": f"{base_ver}-dev ({short_hash})", "commit": short_hash, "date": commit_date}
-            return {"version": base_ver, "status": "released", "label": f"{base_ver} ({short_hash})", "commit": short_hash, "date": commit_date}
+    tag_map = commit_earliest_tag if commit_earliest_tag is not None else build_commit_earliest_tag_map(repo_root)[0]
+    earliest_tag = tag_map.get(full_hash, "")
+    if earliest_tag:
+        return {
+            "version": earliest_tag,
+            "status": "released",
+            "label": f"{earliest_tag} ({short_hash})",
+            "commit": short_hash,
+            "date": commit_date,
+        }
 
-    if latest_tag:
-        if changed_since_tag is not None:
-            is_ahead = _any_path_matches(changed_since_tag, exact, prefixes)
-        else:
-            rc_ahead, ahead = _git_output(repo_root, ["rev-list", "--count", f"{latest_tag}..HEAD", "--", *paths])
-            is_ahead = rc_ahead == 0 and ahead.isdigit() and int(ahead) > 0
-        if is_ahead:
-            return {"version": f"{base_ver}-dev", "status": "dev", "label": f"{base_ver}-dev ({short_hash})", "commit": short_hash, "date": commit_date}
-        return {"version": latest_tag, "status": "released", "label": f"{latest_tag} ({short_hash})", "commit": short_hash, "date": commit_date}
-
-    return {"version": base_ver, "status": "released", "label": f"{base_ver} ({short_hash})", "commit": short_hash, "date": commit_date}
-
-
-def _changed_paths_since(repo_root: Path, base_ref: str) -> set[str] | None:
-    rc, out = _git_output(repo_root, ["log", "--format=", "--name-only", f"{base_ref}..HEAD"])
-    if rc != 0:
-        return None
-    if not out:
-        return set()
+    if has_pending_release:
+        return {
+            "version": base_ver,
+            "status": "pending_release",
+            "label": f"{base_ver} ({short_hash})",
+            "commit": short_hash,
+            "date": commit_date,
+        }
     return {
-        ln.strip().strip('"').replace("\\", "/")
-        for ln in out.splitlines()
-        if ln.strip()
+        "version": f"{dev_base}-dev",
+        "status": "dev",
+        "label": f"{dev_base}-dev ({short_hash})",
+        "commit": short_hash,
+        "date": commit_date,
     }
 
 
 def resolve_repo_versions(repo_root: Path, targets: dict[str, list[str]]) -> dict:
-    base_ver, log_ref = detect_base_version(repo_root)
-    rc_head, head_hash = _git_output(repo_root, ["rev-parse", "HEAD"])
+    base_ver, _ = detect_base_version(repo_root)
+    rc_head, _ = _git_output(repo_root, ["rev-parse", "HEAD"])
     if rc_head != 0:
         rc_top, _ = _git_output(repo_root, ["rev-parse", "--is-inside-work-tree"])
         in_git = rc_top == 0
-        head_hash = ""
     else:
         in_git = True
     dirty_paths: set[str] = set()
     latest_tag = ""
-    log_hash: str | None = ""
-    changed_since_log: set[str] | None = None
-    changed_since_tag: set[str] | None = None
-    batch_commits: dict[str, tuple[str, str]] = {}
+    commit_earliest_tag: dict[str, str] = {}
+    batch_commits: dict[str, tuple[str, str, str]] = {}
 
     if in_git:
         rc_st, st_out = _git_output(repo_root, ["status", "--porcelain"])
@@ -770,16 +817,7 @@ def resolve_repo_versions(repo_root: Path, targets: dict[str, list[str]]) -> dic
                     if " -> " in p:
                         p = p.split(" -> ", 1)[1].strip().strip('"')
                     dirty_paths.add(p.replace("\\", "/"))
-        if log_ref:
-            rc_log, lh = _git_output(repo_root, ["log", "-1", "--format=%H", "--", log_ref])
-            log_hash = lh.splitlines()[0].strip() if (rc_log == 0 and lh) else ""
-            if log_hash:
-                changed_since_log = set() if (head_hash and log_hash == head_hash) else _changed_paths_since(repo_root, log_hash)
-        if not log_hash:
-            rc_tag, tag_out = _git_output(repo_root, ["describe", "--tags", "--abbrev=0"])
-            if rc_tag == 0 and tag_out:
-                latest_tag = tag_out.splitlines()[0].strip()
-                changed_since_tag = _changed_paths_since(repo_root, latest_tag)
+        commit_earliest_tag, latest_tag = build_commit_earliest_tag_map(repo_root)
         clean_specs: dict[str, tuple[set[str], tuple[str, ...]]] = {}
         for key, paths in targets.items():
             exact, prefixes = _norm_target_paths(paths)
@@ -793,18 +831,15 @@ def resolve_repo_versions(repo_root: Path, targets: dict[str, list[str]]) -> dic
             repo_root,
             paths,
             base_ver,
-            log_ref,
             dirty_paths,
             in_git,
             latest_tag,
-            log_hash=log_hash,
-            changed_since_log=changed_since_log,
-            changed_since_tag=changed_since_tag,
+            commit_earliest_tag=commit_earliest_tag,
             commit_info=batch_commits.get(key),
         )
         for key, paths in targets.items()
     }
-    return {"base_version": base_ver, "targets": resolved}
+    return {"base_version": base_ver, "latest_tag": latest_tag, "targets": resolved}
 
 
 SHARED_UI_JS_PARTS = ('shared_ui.js', 'shared_ui_widgets.js', 'shared_ui_layout.js')

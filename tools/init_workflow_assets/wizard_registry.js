@@ -194,6 +194,25 @@ $("refreshAllBtn").addEventListener("click", async () => {
   toast(t("toast_refreshed"));
 });
 
+if ($("fetchAllTagsBtn")) {
+  $("fetchAllTagsBtn").addEventListener("click", () => window.azuWithBtnBusy($("fetchAllTagsBtn"), "拉取中…", async () => {
+    const moreWrap = $("trackedMoreWrap");
+    if (moreWrap) moreWrap.classList.remove("open");
+    if (window.azuLoading) window.azuLoading(true, "正在拉取遠端 Tag");
+    try {
+      const data = await _wizFetch("/api/hub/git-fetch-all", {}, { checkOk: false });
+      if (!data.ok) { toast(data.error || "拉取遠端 Tag 失敗", true); return; }
+      if (window.azuLoadingUpdate) window.azuLoadingUpdate("正在更新已追蹤專案狀態");
+      await fetchRegistry();
+      toast(`已完成遠端 Tag 同步（成功 ${data.fetched || 0}、失敗 ${data.failed || 0}）`, Boolean(data.failed));
+    } catch (err) {
+      toast(err.message || "拉取遠端 Tag 失敗", true);
+    } finally {
+      if (window.azuLoading) window.azuLoading(false);
+    }
+  }));
+}
+
 $("exportBundleBtn").addEventListener("click", async () => {
   try {
     const data = await _wizFetch("/api/export-bundle", undefined, { checkOk: false });

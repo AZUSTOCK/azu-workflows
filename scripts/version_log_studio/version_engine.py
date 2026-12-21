@@ -214,41 +214,9 @@ def _norm_rel_path(path_str: str) -> str:
 
 
 def _build_commit_earliest_tag_map(root_dir: Path) -> dict[str, str]:
-    """Compute commit -> earliest semver tag in ONE git call (eliminates N*git tag --contains)."""
-    raw = _run_git(root_dir, ['log', '--all', '--format=%H%x09%P%x09%D', '--decorate-refs=refs/tags/*'])
-    if not raw:
-        return {}
-    parents_map: dict[str, list[str]] = {}
-    tag_to_commit: list[tuple[tuple[int, int, int, int], str, str]] = []
-    for line in raw.splitlines():
-        parts = line.split('\t')
-        if not parts:
-            continue
-        chash = parts[0].strip()
-        if not chash:
-            continue
-        parents_map[chash] = parts[1].strip().split() if len(parts) > 1 and parts[1].strip() else []
-        if len(parts) > 2 and parts[2].strip():
-            for dec in parts[2].split(','):
-                dec = dec.strip()
-                if dec.startswith('tag:'):
-                    tname = dec[4:].strip()
-                    tup = semver_tuple(tname)
-                    if tup is not None:
-                        tag_to_commit.append((tup, tname, chash))
-    tag_to_commit.sort(key=lambda x: x[0])
-    commit_tag: dict[str, str] = {}
-    for _, tname, start_hash in tag_to_commit:
-        stack = [start_hash]
-        while stack:
-            cur = stack.pop()
-            if cur in commit_tag:
-                continue
-            commit_tag[cur] = tname
-            for p in parents_map.get(cur) or ():
-                if p not in commit_tag:
-                    stack.append(p)
-    return commit_tag
+    """Compute commit -> earliest semver tag in ONE git call via shared tool_runtime helper."""
+    from tools import tool_runtime as _tr
+    return _tr.build_commit_earliest_tag_map(root_dir)[0]
 
 
 def _run_git_full(root_dir: Path, args: list[str], *, timeout: int = 30) -> tuple[int, str, str]:

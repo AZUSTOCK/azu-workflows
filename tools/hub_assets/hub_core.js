@@ -59,7 +59,7 @@ function applyTheme(theme) {
 
 function renderVerPill(vi) {
   if (!vi || !vi.version) return '<span class="ver-pill" style="opacity:.45;">…</span>';
-  const cls = vi.status === 'released' ? '' : 'dev';
+  const cls = vi.status === 'released' ? '' : (vi.status === 'pending_release' ? 'pending' : (vi.status === 'local' ? 'local' : 'dev'));
   return `<span class="ver-pill ${cls}" title="狀態：${esc(vi.status || '-')}">${esc(vi.version)}</span>`;
 }
 

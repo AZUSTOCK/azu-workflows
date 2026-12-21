@@ -1296,7 +1296,22 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
                 subprocess.run(["git", "commit", "-q", "-m", "bump"], cwd=gr, check=True, capture_output=True)
                 res2 = tool_runtime.resolve_repo_versions(gr, targets)
                 self.assertEqual(res2["targets"]["tool:repo-guard"]["status"], "dev")
+                self.assertEqual(res2["targets"]["tool:repo-guard"]["version"], "U0.0.1-dev")
                 self.assertEqual(res2["targets"]["tool:text-inspector"]["status"], "released")
+                self.assertEqual(res2["targets"]["tool:text-inspector"]["version"], "U0.0.1")
+
+                # Add upcoming U0.0.2 log: modified target takes upcoming version (pending_release), untouched stays U0.0.1
+                (gr / "logs" / "U0.0" / "U0.0.2").mkdir(parents=True)
+                (gr / "logs" / "U0.0" / "U0.0.2" / "detail.json").write_text(
+                    json.dumps({"version": "0.0.2", "date": "2026-12-21", "status": "UPDATE"}), encoding="utf-8"
+                )
+                (gr / "logs" / "U0.0" / "U0.0.2" / "update.md").write_text("# U0.0.2\n", encoding="utf-8")
+                res3 = tool_runtime.resolve_repo_versions(gr, targets)
+                self.assertEqual(res3["base_version"], "U0.0.2")
+                self.assertEqual(res3["targets"]["tool:repo-guard"]["status"], "pending_release")
+                self.assertEqual(res3["targets"]["tool:repo-guard"]["version"], "U0.0.2")
+                self.assertEqual(res3["targets"]["tool:text-inspector"]["status"], "released")
+                self.assertEqual(res3["targets"]["tool:text-inspector"]["version"], "U0.0.1")
 
         # 2. repo_guard per-rule literal pre-filter matches all 7 secret classes + skips oversized without read_bytes
         with tempfile.TemporaryDirectory() as td:

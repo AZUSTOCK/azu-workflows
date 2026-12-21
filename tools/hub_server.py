@@ -1704,10 +1704,10 @@ def _run_on_managed_git_repos(worker, wf_root: Path = ROOT_DIR) -> list[dict]:
 
 
 def fetch_all_managed_repos(wf_root: Path = ROOT_DIR) -> dict:
-    """Run `git fetch --prune` in parallel across all existing managed Git repos."""
+    """Run `git fetch --prune --tags` in parallel across all existing managed Git repos."""
     def _fetch(p_dir: Path, _g: dict) -> dict:
         proc = subprocess.run(
-            ["git", "-C", str(p_dir), "fetch", "--prune"],
+            ["git", "-C", str(p_dir), "fetch", "--prune", "--tags"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=25,
         )
         return {
@@ -1775,14 +1775,14 @@ def batch_audit_managed_repos(root_dir: Path, mode: str = "repo_guard") -> dict:
 
 
 def pull_all_managed_repos(wf_root: Path = ROOT_DIR) -> dict:
-    """Safely run `git pull --ff-only` only on clean managed repos that are behind upstream."""
+    """Safely run `git pull --ff-only --tags` only on clean managed repos that are behind upstream."""
     def _pull(p_dir: Path, g: dict) -> dict:
         if g.get("dirty", 0) > 0:
             return {"ok": False, "skipped": True, "reason": f"Working tree dirty ({g['dirty']})"}
         if g.get("behind", 0) <= 0:
             return {"ok": True, "skipped": True, "reason": "Already up to date"}
         proc = subprocess.run(
-            ["git", "-C", str(p_dir), "pull", "--ff-only"],
+            ["git", "-C", str(p_dir), "pull", "--ff-only", "--tags"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
         )
         return {

@@ -101,7 +101,7 @@ endlocal
 | `status` | 說明 |
 | :--- | :--- |
 | `released` | 追蹤路徑無未提交修改，且最後修改 commit 已被某語意化 Git Tag 收錄 |
-| `pending_release` | 有新變更或未收錄於 Tag，且最新日誌版號大於最新 Tag（顯示 `<log_ver>-dev`） |
+| `pending_release` | 有新變更或未收錄於 Tag，且最新日誌版號大於最新 Tag（顯示當次待發版號 `<log_ver>`） |
 | `dev` | 有未提交修改或領先最新 Tag（顯示 `<latest_tag>+dev`） |
 | `snapshot` | 無 `.git` 或尚無 Tag 時，由靜態快照 `tools/tool_versions.json` 還原 |
 | `missing` | 該項目設定的追蹤路徑在磁碟上全部不存在 |

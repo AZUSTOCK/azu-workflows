@@ -4232,7 +4232,13 @@
     "目前編輯中的 Release Notes 尚未儲存至 GitHub。確定要直接以遠端舊版內容正式發佈嗎？": "Your Release Notes edits have not been saved to GitHub yet. Publish using the existing remote notes anyway?",
     "仍要發佈": "Publish Anyway",
     "此處直接更新 GitHub Release 內文；此儲存庫已啟用 update_draft，下次同步 logs/ 時將以本地日誌覆寫。": "Edits update GitHub Release notes directly; this repository has update_draft enabled, so the next logs/ sync will overwrite it from local logs.",
-    "目前執行目標專案：": "Active target project: "
+    "目前執行目標專案：": "Active target project: ",
+    "拉取遠端 Tag": "Fetch Remote Tags",
+    "對所有已追蹤專案執行 git fetch --prune --tags，安全同步遠端發版 Tag（不改動本機工作目錄）": "Run git fetch --prune --tags on all tracked repos to safely sync remote release tags without modifying local files",
+    "拉取中…": "Fetching…",
+    "拉取遠端 Tag 失敗": "Failed to fetch remote tags",
+    "正在拉取遠端 Tag": "Fetching remote tags",
+    "正在更新已追蹤專案狀態": "Refreshing tracked repositories"
   },
   "zh_to_en_patterns": [
     [
@@ -12179,6 +12185,12 @@
     "Publish Anyway": "そのまま公開",
     "Edits update GitHub Release notes directly; this repository has update_draft enabled, so the next logs/ sync will overwrite it from local logs.": "ここは GitHub Release 本文を直接更新します。このリポジトリでは update_draft が有効なため、次回の logs/ 同期時にローカルログで上書きされます。",
     "Active target project: ": "現在の実行対象プロジェクト：",
-    "Run all unit tests under tools/tests/ with azucout formatted reporting (falls back to standard output when unavailable).": "azucout の整形レポートで tools/tests/ 配下の全単体テストを実行します（未導入時は標準出力に自動フォールバック）。"
+    "Run all unit tests under tools/tests/ with azucout formatted reporting (falls back to standard output when unavailable).": "azucout の整形レポートで tools/tests/ 配下の全単体テストを実行します（未導入時は標準出力に自動フォールバック）。",
+    "Fetch Remote Tags": "リモート Tag を取得",
+    "Run git fetch --prune --tags on all tracked repos to safely sync remote release tags without modifying local files": "追跡中の全リポジトリで git fetch --prune --tags を実行し、ローカル作業ツリーを変更せずリモートリリース Tag を同期します",
+    "Fetching…": "取得中…",
+    "Failed to fetch remote tags": "リモート Tag の取得に失敗しました",
+    "Fetching remote tags": "リモート Tag を取得中",
+    "Refreshing tracked repositories": "追跡中リポジトリの状態を更新中"
   }
 }

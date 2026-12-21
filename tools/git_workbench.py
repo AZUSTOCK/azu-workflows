@@ -932,7 +932,7 @@ def git_fetch_prune(target_dir: str | Path, remote: str = "origin") -> dict:
     rem = str(remote or "origin").strip()
     if not re.match(r"^[A-Za-z0-9._-]{1,40}$", rem):
         return {"ok": False, "error": f"Invalid remote name: {rem}"}
-    rc, out, stderr = _run_git(root, ["fetch", "--prune", rem], timeout=45)
+    rc, out, stderr = _run_git(root, ["fetch", "--prune", "--tags", rem], timeout=45)
     if rc != 0:
         return {"ok": False, "error": (stderr or out or "git fetch failed").strip()}
     st = _parse_status(root)
