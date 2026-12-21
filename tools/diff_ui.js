@@ -31,7 +31,6 @@
       .azu-diff-badge.modified, .azu-diff-badge.upd { color: #fbbf24; border-color: rgba(251,191,36,.45); background: rgba(245,158,11,.12); }
       .azu-diff-badge.deleted, .azu-diff-badge.err { color: #f87171; border-color: rgba(248,113,113,.45); background: rgba(239,68,68,.12); }
       .azu-diff-pre { margin: 6px 0 0; padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(148,163,184,.22); background: #020617; color: #cbd5e1; font: 12px/1.6 ui-monospace, Consolas, monospace; overflow: auto; max-height: 360px; white-space: pre; }
-      .azu-diff-line { display: block; padding: 0 4px; border-radius: 3px; }
       .azu-diff-add { color: #e2e8f0; background: rgba(16,185,129,.15); }
       .azu-diff-del { color: #e2e8f0; background: rgba(239,68,68,.15); }
       .azu-diff-hdr { color: #38bdf8; font-weight: 700; }
@@ -65,7 +64,7 @@
       .azu-diff-banner.is-discarded { border: 1px solid rgba(251,191,36,.4); background: rgba(245,158,11,.1); color: #fde68a; }
       .azu-diff-hl-del { background: rgba(248,113,113,.42); color: #fee2e2; border-radius: 2px; padding: 0 1px; }
       .azu-diff-hl-add { background: rgba(52,211,153,.38); color: #d1fae5; border-radius: 2px; padding: 0 1px; }
-      .azu-diff-line.is-active-change, tr.is-active-change td:first-child { box-shadow: inset 3px 0 0 #38bdf8; }
+      tr.is-active-change td:first-child { box-shadow: inset 3px 0 0 #38bdf8; }
       .azu-diff-fill { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
       .azu-diff-fill .azu-diff-bar { flex: 0 0 auto; margin: 0 0 8px; }
       .azu-diff-fill .azu-diff-pre, .azu-diff-fill .azu-diff-uni-wrap, .azu-diff-fill .azu-diff-split-wrap { flex: 1 1 auto; min-height: 0; max-height: none; margin: 0; overflow: auto; overscroll-behavior: contain; }
@@ -601,7 +600,7 @@
         const rTd = hasR
           ? `<td class="azu-diff-ln">${rLn}</td><td class="azu-diff-sign is-add" title="${addTitle}">+</td><td class="azu-diff-code azu-diff-add${rBlank ? " is-blank" : ""}"${rBlank ? ` title="${addTitle}"` : ""}>${rHtml}</td>`
           : `<td class="azu-diff-ln"></td><td class="azu-diff-sign is-empty"></td><td class="azu-diff-code azu-diff-empty-cell"></td>`;
-        const chgAttr = i === 0 ? ` data-azu-change-idx="${blockId}"` : "";
+        const chgAttr = (i === 0 ? ` data-azu-change-idx="${blockId}"` : "") + ` data-azu-change-block="${blockId}"`;
         rows.push(`<tr${chgAttr}>${lTd}${actTd}${rTd}</tr>`);
       }
       delBuf = [];
@@ -674,7 +673,7 @@
         return `<td class="azu-diff-act"></td>`;
       };
       for (let i = 0; i < delBuf.length; i++) {
-        const chgAttr = firstRow ? ` data-azu-change-idx="${blockId}"` : "";
+        const chgAttr = (firstRow ? ` data-azu-change-idx="${blockId}"` : "") + ` data-azu-change-block="${blockId}"`;
         const actTd = makeActTd();
         const isBlank = delBuf[i].trim() === "";
         firstRow = false;
@@ -684,7 +683,7 @@
         );
       }
       for (let i = 0; i < addBuf.length; i++) {
-        const chgAttr = firstRow ? ` data-azu-change-idx="${blockId}"` : "";
+        const chgAttr = (firstRow ? ` data-azu-change-idx="${blockId}"` : "") + ` data-azu-change-block="${blockId}"`;
         const actTd = makeActTd();
         const isBlank = addBuf[i].trim() === "";
         firstRow = false;
@@ -824,7 +823,7 @@
       const countEl = barRoot.querySelector(".azu-diff-nav-grp .azu-diff-nav-count");
       const prevBtn = barRoot.querySelector("[data-azu-chg-dir='-1']");
       const nextBtn = barRoot.querySelector("[data-azu-chg-dir='1']");
-      chgEls.forEach((el) => el.classList.remove("is-active-change"));
+      container.querySelectorAll(".is-active-change").forEach((el) => el.classList.remove("is-active-change"));
       if (!chgEls.length) {
         if (countEl) countEl.textContent = "0/0";
         if (prevBtn) prevBtn.disabled = true;
@@ -834,7 +833,9 @@
       if (reset) activeChgIdx = Math.min(activeChgIdx, chgEls.length - 1);
       else activeChgIdx = (activeChgIdx + delta + chgEls.length) % chgEls.length;
       const target = chgEls[activeChgIdx];
-      target.classList.add("is-active-change");
+      const blkId = target.getAttribute("data-azu-change-idx");
+      const blkRows = blkId ? Array.from(container.querySelectorAll(`[data-azu-change-block="${blkId}"]`)) : [];
+      (blkRows.length ? blkRows : [target]).forEach((el) => el.classList.add("is-active-change"));
       if (countEl) countEl.textContent = `${activeChgIdx + 1}/${chgEls.length}`;
       if (prevBtn) prevBtn.disabled = chgEls.length <= 1;
       if (nextBtn) nextBtn.disabled = chgEls.length <= 1;

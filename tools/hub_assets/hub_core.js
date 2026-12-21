@@ -306,6 +306,7 @@ function showHome() {
   document.getElementById('hub-home').style.display = 'block';
   document.getElementById('tool-stage').classList.remove('active');
   updateNavMenuState();
+  renderHubTasksRepoBar();
   renderQuickBar();
   renderHomeGrids();
 }
@@ -847,7 +848,8 @@ function renderConsole() {
   const stopBtn = document.getElementById('console-stop-btn');
   const clearBtn = document.getElementById('console-clear-btn');
   const statusMap = { running: '執行中', ok: '完成', failed: '失敗', stopped: '已停止' };
-  title.textContent = `[${statusMap[st.status] || '待執行'}] [${st.num}] ${st.name}${st.elapsed != null ? `（${fmtElapsed(st.elapsed)}s）` : ''}`;
+  const repoTag = (!hub.isProjectHub && hub.tasksTargetName) ? ` · ${hub.tasksTargetName}` : '';
+  title.textContent = `[${statusMap[st.status] || '待執行'}] [${st.num}] ${st.name}${repoTag}${st.elapsed != null ? `（${fmtElapsed(st.elapsed)}s）` : ''}`;
   runBtn.style.display = st.status === 'running' ? 'none' : 'inline-flex';
   const cModeSel = document.getElementById('console-output-mode');
   if (cModeSel) {
@@ -889,10 +891,12 @@ function ensurePolling() {
   if (hub.pollTimer) return;
   hub.pollTimer = setInterval(async () => {
     try {
+      const pollTarget = getHubActiveTargetDir();
       const ids = Object.values(hub.taskCache).filter(t => t && t.status === 'running').map(t => t.id);
       if (!ids.length) { ensurePolling(); return; }
       await Promise.all(ids.map(async (tid) => {
-        const st = await api(`/api/hub/task-status?id=${encodeURIComponent(tid)}`);
+        const st = await api(_buildHubTaskStatusUrl(tid, pollTarget));
+        if (getHubActiveTargetDir() !== pollTarget) return;
         hub.taskCache[tid] = st;
         if (st.status === 'failed' && Array.isArray(st.missing_packages) && st.missing_packages.length) {
           const runSig = `${tid}:${st.elapsed}:${st.returncode}:${st.missing_packages.join(',')}`;
@@ -954,7 +958,7 @@ async function selectTask(taskId, opts) {
     prevCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     _focusCardEl(prevCard);
   }
-  try { hub.taskCache[taskId] = await api(`/api/hub/task-status?id=${encodeURIComponent(taskId)}`); } catch {}
+  try { hub.taskCache[taskId] = await api(_buildHubTaskStatusUrl(taskId)); } catch {}
   const curAct = document.activeElement;
   const hadInnerFocus = Boolean(prevCard && curAct && prevCard.contains(curAct) && curAct !== prevCard);
   renderHomeGrids();
@@ -968,7 +972,7 @@ async function selectTask(taskId, opts) {
 const DEFAULT_TEST_OPTION_SPEC = {
   param: 'output_mode',
   env: 'AZU_TEST_OUTPUT',
-  default: 'azucout',
+  default: 'table',
   label: '輸出',
   title: '選擇測試輸出引擎',
   options: [
@@ -1022,12 +1026,58 @@ function renderTaskOptionSelectHtml(task) {
   return `<select class="btn" data-task-opt-sel="${esc(task.id)}" style="padding:3px 7px;font-size:11px;background:var(--panel-2);color:var(--text);" onclick="event.stopPropagation()" title="${esc(spec.title || spec.label || '選擇執行選項')}">${opts}</select>`;
 }
 
+function getHubActiveTargetDir() {
+  if (hub.isProjectHub) return '';
+  const sel = document.getElementById('hub-global-repo-sel');
+  if (sel && sel.options && sel.options.length > 1) return sel.value || '';
+  try { return localStorage.getItem('azu_hub_active_repo') || ''; } catch { return ''; }
+}
+window.getHubActiveTargetDir = getHubActiveTargetDir;
+function _buildHubTaskStatusUrl(taskId, targetDir) {
+  const tgt = targetDir !== undefined ? targetDir : getHubActiveTargetDir();
+  return `/api/hub/task-status?id=${encodeURIComponent(taskId)}` + (tgt ? `&target_dir=${encodeURIComponent(tgt)}` : '');
+}
+function renderHubTasksRepoBar() {
+  const bar = document.getElementById('hub-tasks-repo-bar');
+  if (!bar) return;
+  if (hub.isProjectHub || !hub.tasksTargetName) { bar.style.display = 'none'; return; }
+  const nameEl = document.getElementById('hub-tasks-repo-name');
+  const pathEl = document.getElementById('hub-tasks-repo-path');
+  if (nameEl) nameEl.textContent = hub.tasksTargetName;
+  if (pathEl) { pathEl.textContent = hub.tasksTargetDir || ''; pathEl.title = hub.tasksTargetDir || ''; }
+  bar.style.display = 'flex';
+}
+let _tasksRefreshSeq = 0;
+window.refreshHubTasksForActiveRepo = async function refreshHubTasksForActiveRepo(overrideTargetDir) {
+  if (hub.isProjectHub) return;
+  const seq = ++_tasksRefreshSeq;
+  const tgt = overrideTargetDir !== undefined ? String(overrideTargetDir || '') : getHubActiveTargetDir();
+  try {
+    const st = await api(tgt ? `/api/hub/status?target_dir=${encodeURIComponent(tgt)}` : '/api/hub/status');
+    if (seq !== _tasksRefreshSeq) return;
+    hub.tasksTargetDir = st.tasks_target_dir || '';
+    hub.tasksTargetName = st.tasks_target_name || '';
+    hub.tasks = (st.tasks || []).map((tk, idx) => ({ ...tk, num: String(hub.tools.length + idx + 1) }));
+    hub.taskCache = {};
+    for (const t of hub.tasks) hub.taskCache[t.id] = { ...t };
+    if (hub.selectedTaskId && !hub.tasks.some(t => t.id === hub.selectedTaskId)) {
+      hub.selectedTaskId = '';
+    }
+    renderHubTasksRepoBar();
+    renderHomeGrids();
+    renderConsole();
+    updateHubTabBadges();
+    ensurePolling();
+  } catch {}
+};
 async function runTask(taskId) {
   switchHubTab('tasks');
   hub.selectedTaskId = taskId;
   const taskObj = (hub.tasks || []).find(t => t.id === taskId) || { id: taskId };
   const spec = getTaskOptionSpec(taskObj);
   const payload = { id: taskId };
+  const tgt = getHubActiveTargetDir();
+  if (tgt) payload.target_dir = tgt;
   if (spec) {
     const val = getTaskOptionValue(taskObj);
     if (spec.param) payload[spec.param] = val;
@@ -1044,7 +1094,10 @@ async function runTask(taskId) {
   ensurePolling();
 }
 async function stopTask(taskId) {
-  try { hub.taskCache[taskId] = await api('/api/hub/stop-task', 'POST', { id: taskId }); }
+  const payload = { id: taskId };
+  const tgt = getHubActiveTargetDir();
+  if (tgt) payload.target_dir = tgt;
+  try { hub.taskCache[taskId] = await api('/api/hub/stop-task', 'POST', payload); }
   catch (err) { hubToast(err.message, true); }
   renderHomeGrids();
   renderConsole();
@@ -1130,8 +1183,8 @@ async function loadHubReposHealth(force) {
           }
           sel.value = p;
           sel.dispatchEvent(new Event('change'));
-        } else if (window.azuSetActiveRepo) {
-          window.azuSetActiveRepo(p);
+        } else if (window.azuNotifyActiveRepo) {
+          window.azuNotifyActiveRepo(p);
         }
         if (window.azuToast) window.azuToast('已切換作用中專案：' + p);
       };
@@ -1157,8 +1210,7 @@ async function runHubReadiness() {
   if (!gridEl || !sumEl) return;
   const incTests = Boolean(document.getElementById('hub-rd-tests')?.checked);
   const incLinks = Boolean(document.getElementById('hub-rd-links')?.checked);
-  const activeSel = document.getElementById('hub-global-repo-sel');
-  const tgt = (activeSel && activeSel.value) || '';
+  const tgt = getHubActiveTargetDir();
   const rdDet = document.getElementById('hub-rd-collapse');
   if (rdDet) rdDet.open = true;
   if (btn) btn.disabled = true;
@@ -1212,8 +1264,7 @@ function openHubReleaseReadinessWizard() {
     if (typeof runHubReadiness === 'function') runHubReadiness();
     return;
   }
-  const activeSel = document.getElementById('hub-global-repo-sel');
-  const defaultTarget = (activeSel && activeSel.value) || '';
+  const defaultTarget = getHubActiveTargetDir();
   window.azuOpenStepperModal({
     title: '發版前總檢精靈',
     subtitle: '平行執行多項發版健檢，通過後一鍵前往 Git 工作站或發版壓縮包工作台',
@@ -1350,8 +1401,7 @@ async function runHubVisualTests(opts) {
   const kw = (opts && typeof opts.keyword === 'string') ? opts.keyword : (document.getElementById('hub-tr-keyword')?.value || '').trim();
   const jobs = Number(document.getElementById('hub-tr-jobs')?.value || 0);
   const lastFailed = Boolean(opts && opts.lastFailed);
-  const activeSel = document.getElementById('hub-global-repo-sel');
-  const targetDir = (activeSel && activeSel.value) || '';
+  const targetDir = getHubActiveTargetDir();
   if (runBtn) runBtn.disabled = true;
   if (lfBtn) lfBtn.disabled = true;
   const splitEl = document.getElementById('hub-tr-split');
@@ -1757,8 +1807,7 @@ async function loadHubGhRuns(targetPath, labelName) {
   if (!listEl) return;
   const ciDet = document.getElementById('hub-ci-collapse');
   if (ciDet) ciDet.open = true;
-  const activeSel = document.getElementById('hub-global-repo-sel');
-  const tgt = targetPath || (activeSel && activeSel.value) || '';
+  const tgt = targetPath || getHubActiveTargetDir();
   if (lblEl) lblEl.textContent = labelName ? `（${labelName}）` : (tgt ? `（${tgt.split(/[\\/]/).pop()}）` : '');
   if (logEl) { logEl.style.display = 'none'; logEl.textContent = ''; }
   listEl.textContent = '查詢 GitHub Actions 中…';
@@ -2117,7 +2166,11 @@ async function initHub() {
     if (savedTab !== null) switchHubTab(savedTab);
   } catch {}
 
-  const st = await api('/api/hub/status');
+  const initTarget = getHubActiveTargetDir();
+  const st = await api(initTarget ? `/api/hub/status?target_dir=${encodeURIComponent(initTarget)}` : '/api/hub/status');
+  hub.isProjectHub = Boolean(st.is_project_hub);
+  hub.tasksTargetDir = st.tasks_target_dir || '';
+  hub.tasksTargetName = st.tasks_target_name || '';
   hub.brand = st.brand || hub.brand;
   hub.toolLayout = st.tool_layout || { tool_order: [], hidden_tools: [], category_order: [], all_tools: [] };
   hub.tools = normalizeGroupedToolOrder(st.tools || []);
@@ -2403,7 +2456,7 @@ let _depPollTimer = null;
     });
   }
   function getActiveRepo() {
-    try { return localStorage.getItem('azu_hub_active_repo') || ''; } catch (_) { return ''; }
+    return typeof window.getHubActiveTargetDir === 'function' ? window.getHubActiveTargetDir() : '';
   }
   function toastGh(msg, isErr) {
     if (typeof hubToast === 'function') hubToast(msg, !!isErr);

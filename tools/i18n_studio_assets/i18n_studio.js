@@ -795,8 +795,7 @@ if (_polSel) {
           else state.packs.policy = nextPol;
         }
       } else {
-        const curLocs = getAvailableLocales().map((c) => (c === 'zh' ? 'zh-Hant' : c));
-        state.packs.policy = Object.assign({ locales: curLocs }, state.packs.policy || {}, { default_display: v });
+        state.packs.policy = Object.assign({}, state.packs.policy || {}, { default_display: v });
       }
     }, false);
     syncPolicyUi();

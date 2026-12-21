@@ -13,21 +13,8 @@ const api = async (url, body) => {
 const confirmDialog = (msg, opts) => (typeof window.azuConfirm === 'function' ? window.azuConfirm(msg, opts) : Promise.resolve(window.confirm(msg)));
 const promptDialog = (msg, defVal, opts) => (typeof window.azuPrompt === 'function' ? window.azuPrompt(msg, defVal || '', opts) : Promise.resolve(window.prompt(msg, defVal || '')));
 
-async function withBtnBusy(btn, busyText, fn) {
-  if (!btn) return fn();
-  if (btn.disabled) return;
-  const prevHtml = btn.innerHTML;
-  const prevDis = btn.disabled;
-  btn.disabled = true;
-  if (busyText) btn.textContent = (typeof window.azuTranslateText === 'function' ? window.azuTranslateText(busyText) : busyText);
-  try {
-    return await fn();
-  } finally {
-    if (document.body.contains(btn)) {
-      btn.innerHTML = prevHtml;
-      btn.disabled = prevDis;
-    }
-  }
+function withBtnBusy(btn, busyText, fn) {
+  return window.azuWithBtnBusy(btn, busyText, fn);
 }
 
 function classifyPrCheck(c) {

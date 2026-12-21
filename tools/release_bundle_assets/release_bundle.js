@@ -8,21 +8,8 @@
 
   const fmtBytes = (n) => (window.azuFmtSize ? window.azuFmtSize(Number(n || 0)) : String(n || 0) + ' B');
 
-  async function withBtnBusy(btn, busyText, fn) {
-    if (!btn) return fn();
-    if (btn.disabled) return;
-    const prevHtml = btn.innerHTML;
-    const prevDis = btn.disabled;
-    btn.disabled = true;
-    if (busyText) btn.textContent = (typeof window.azuTranslateText === 'function' ? window.azuTranslateText(busyText) : busyText);
-    try {
-      return await fn();
-    } finally {
-      if (document.body.contains(btn)) {
-        btn.innerHTML = prevHtml;
-        btn.disabled = prevDis;
-      }
-    }
+  function withBtnBusy(btn, busyText, fn) {
+    return window.azuWithBtnBusy(btn, busyText, fn);
   }
 
   function parseLines(text) {

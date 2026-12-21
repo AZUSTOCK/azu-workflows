@@ -1557,7 +1557,7 @@ const _eiGroup = _bindRulePresetGroup({
   detectedKey: "detected_export_ignore",
   normalizeLine: (s) => s.replace(/\s+export-ignore\s*$/, "").trim(),
   emptyMsg: () => "目標專案尚無 export-ignore 規則",
-  loadedMsg: (n) => (window.azuFmt ? window.azuFmt("已載入 {0} 條 export-ignore 規則", n) : `已載入 ${n} 條 export-ignore 規則`),
+  loadedMsg: (n) => `已載入 ${n} 條 export-ignore 規則`,
 });
 const _getEiLines = _eiGroup.getLines;
 const syncEiPresetChips = _eiGroup.syncChips;

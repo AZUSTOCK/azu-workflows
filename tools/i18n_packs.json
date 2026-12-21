@@ -4231,7 +4231,8 @@
     "尚有未儲存的 Release Notes": "Unsaved Release Notes",
     "目前編輯中的 Release Notes 尚未儲存至 GitHub。確定要直接以遠端舊版內容正式發佈嗎？": "Your Release Notes edits have not been saved to GitHub yet. Publish using the existing remote notes anyway?",
     "仍要發佈": "Publish Anyway",
-    "此處直接更新 GitHub Release 內文；此儲存庫已啟用 update_draft，下次同步 logs/ 時將以本地日誌覆寫。": "Edits update GitHub Release notes directly; this repository has update_draft enabled, so the next logs/ sync will overwrite it from local logs."
+    "此處直接更新 GitHub Release 內文；此儲存庫已啟用 update_draft，下次同步 logs/ 時將以本地日誌覆寫。": "Edits update GitHub Release notes directly; this repository has update_draft enabled, so the next logs/ sync will overwrite it from local logs.",
+    "目前執行目標專案：": "Active target project: "
   },
   "zh_to_en_patterns": [
     [
@@ -8269,7 +8270,8 @@
     "Git HTTPS credentials bound (gh auth setup-git)": "已綁定 Git HTTPS 憑證（gh auth setup-git）",
     "Failed to bind Git credentials": "綁定 Git 憑證失敗",
     "Run: Sign in another GitHub account": "執行：登入其他 GitHub 帳號",
-    "Sign in another account (Browser)": "登入其他帳號（瀏覽器）"
+    "Sign in another account (Browser)": "登入其他帳號（瀏覽器）",
+    "Run all unit tests under tools/tests/ with azucout formatted reporting (falls back to standard output when unavailable).": "以 azucout 格式化報表執行 tools/tests/ 全部單元測試（無 azucout 時自動降級標準輸出）。"
   },
   "en_to_ja": {
     "Quick switch tracked repo...": "追跡リポジトリを切替...",
@@ -12175,6 +12177,8 @@
     "Unsaved Release Notes": "未保存の Release Notes があります",
     "Your Release Notes edits have not been saved to GitHub yet. Publish using the existing remote notes anyway?": "編集中の Release Notes はまだ GitHub に保存されていません。リモートの旧内容のまま正式公開しますか？",
     "Publish Anyway": "そのまま公開",
-    "Edits update GitHub Release notes directly; this repository has update_draft enabled, so the next logs/ sync will overwrite it from local logs.": "ここは GitHub Release 本文を直接更新します。このリポジトリでは update_draft が有効なため、次回の logs/ 同期時にローカルログで上書きされます。"
+    "Edits update GitHub Release notes directly; this repository has update_draft enabled, so the next logs/ sync will overwrite it from local logs.": "ここは GitHub Release 本文を直接更新します。このリポジトリでは update_draft が有効なため、次回の logs/ 同期時にローカルログで上書きされます。",
+    "Active target project: ": "現在の実行対象プロジェクト：",
+    "Run all unit tests under tools/tests/ with azucout formatted reporting (falls back to standard output when unavailable).": "azucout の整形レポートで tools/tests/ 配下の全単体テストを実行します（未導入時は標準出力に自動フォールバック）。"
   }
 }

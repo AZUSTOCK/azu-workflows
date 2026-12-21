@@ -2291,6 +2291,25 @@
     global.azuEscapeHtml = global.azuEsc;
   }
 
+  global.azuWithBtnBusy = async function azuWithBtnBusy(btn, busyText, fn) {
+    if (!btn) return fn();
+    if (btn.disabled) return;
+    const prevHtml = btn.innerHTML;
+    const prevDis = btn.disabled;
+    btn.disabled = true;
+    if (busyText) {
+      btn.textContent = (typeof global.azuTranslateText === 'function' ? global.azuTranslateText(busyText) : busyText);
+    }
+    try {
+      return await fn();
+    } finally {
+      if (document.body.contains(btn)) {
+        btn.innerHTML = prevHtml;
+        btn.disabled = prevDis;
+      }
+    }
+  };
+
   global.azuResetCopyBtn = function azuResetCopyBtn(btnOrId, defaultText) {
     var btn = typeof btnOrId === 'string' ? document.getElementById(btnOrId) : btnOrId;
     if (!btn) return;

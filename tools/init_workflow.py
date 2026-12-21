@@ -2232,13 +2232,24 @@ def _handle_hub_get(handler, req_path: str, req_qs: dict) -> bool:
     if req_path == "/api/hub/status":
         cfg = load_hub_config()
         visible_tools, tool_layout = _hub_server.apply_tool_layout(cfg.get("tools", []), cfg)
+        raw_tgt = (req_qs.get("target_dir") or [""])[0]
+        try:
+            eff_root = _hub_server._resolve_allowed_backup_root(ROOT_DIR, raw_tgt)
+        except ValueError:
+            eff_root = ROOT_DIR.resolve()
+        if eff_root == ROOT_DIR.resolve():
+            task_defs = _hub_server.merge_builtin_hub_tasks(cfg.get("tasks"))
+        else:
+            task_defs = _hub_server.list_hub_tasks_for_repo(eff_root)
         handler._send_json({
             "brand": cfg.get("brand", "AzuWorkflows"),
             "title": cfg.get("title", "AzuWorkflows Local Tools Hub"),
             "subtitle": cfg.get("subtitle", ""),
             "tools": visible_tools,
             "tool_layout": tool_layout,
-            "tasks": [_hub_task_snapshot(t) for t in _hub_server.merge_builtin_hub_tasks(cfg.get("tasks"))],
+            "tasks": [_hub_task_snapshot(t, root_dir=eff_root) for t in task_defs],
+            "tasks_target_dir": str(eff_root),
+            "tasks_target_name": eff_root.name,
             "guides": cfg.get("guides", []),
             "repo_url": _hub_server.resolve_github_repo_url(ROOT_DIR, cfg),
         })

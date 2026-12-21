@@ -177,7 +177,10 @@ document.getElementById('console-copy-btn').onclick = async () => {
 };
 document.getElementById('console-clear-btn').onclick = async () => {
   if (!hub.selectedTaskId) return;
-  try { hub.taskCache[hub.selectedTaskId] = await api('/api/hub/clear-task', 'POST', { id: hub.selectedTaskId }); renderHomeGrids(); renderConsole(); } catch {}
+  const payload = { id: hub.selectedTaskId };
+  const tgt = typeof getHubActiveTargetDir === 'function' ? getHubActiveTargetDir() : '';
+  if (tgt) payload.target_dir = tgt;
+  try { hub.taskCache[hub.selectedTaskId] = await api('/api/hub/clear-task', 'POST', payload); renderHomeGrids(); renderConsole(); } catch {}
 };
 document.getElementById('console-close-btn').onclick = () => { hub.selectedTaskId = ''; renderHomeGrids(); renderConsole(); };
 

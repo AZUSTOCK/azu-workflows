@@ -36,7 +36,7 @@ def resolve_github_repo_url(root_dir: Path, cfg: dict | None = None) -> str:
         return f"https://github.com/{slug}"
     return ""
 
-_HUB_TASKS_STATE: dict[str, dict] = {}
+_HUB_TASKS_STATE: dict[tuple[str, str], dict] = {}
 _HUB_SUBPROCS: dict[str, dict] = {}
 _HUB_LOCK = threading.Lock()
 
@@ -692,10 +692,16 @@ def get_pip_install_status(install_id: str) -> dict:
     }
 
 
-def hub_task_snapshot(task_def: dict) -> dict:
+def _task_state_key(root_dir: Path | str | None, task_id: str) -> tuple[str, str]:
+    base = Path(root_dir).resolve() if root_dir is not None else ROOT_DIR.resolve()
+    return (os.path.normcase(str(base)), str(task_id))
+
+
+def hub_task_snapshot(task_def: dict, *, root_dir: Path | str | None = None) -> dict:
     tid = task_def["id"]
+    skey = _task_state_key(root_dir, tid)
     with _HUB_LOCK:
-        st = dict(_HUB_TASKS_STATE.get(tid) or {})
+        st = dict(_HUB_TASKS_STATE.get(skey) or {})
     status = st.get("status", "idle")
     started = st.get("started_mono")
     elapsed = round((time.monotonic() - started), 1) if status == "running" and started else st.get("elapsed")
@@ -777,17 +783,110 @@ def _find_hub_task(cfg: dict, task_id: str) -> dict | None:
     return next((t for t in merge_builtin_hub_tasks(cfg.get("tasks")) if t.get("id") == task_id), None)
 
 
+def _detect_repo_log_prefix(logs_dir: Path) -> str:
+    """Infer tag prefix (e.g. 'U' or 'v') from version folders under logs/."""
+    try:
+        for child in sorted(logs_dir.iterdir()):
+            if child.is_dir():
+                m = re.match(r"^([A-Za-z]+)\d", child.name)
+                if m:
+                    return m.group(1)
+    except OSError:
+        pass
+    return "v"
+
+
+def list_hub_tasks_for_repo(root_dir: Path | str, *, config_path: Path | None = None) -> list[dict]:
+    """Return tasks for a target repository, auto-detecting standard tasks when no custom tasks are declared."""
+    eff_root = Path(root_dir).resolve()
+    cfg_p = resolve_target_hub_config(eff_root, config_path)
+    if config_path is not None or eff_root == ROOT_DIR.resolve():
+        cfg = load_hub_config(cfg_p)
+        return merge_builtin_hub_tasks(cfg.get("tasks"))
+    if cfg_p.is_file():
+        cfg = load_hub_config(cfg_p)
+        declared = [dict(t) for t in (cfg.get("tasks") or []) if isinstance(t, dict)]
+        if declared:
+            return merge_builtin_hub_tasks(declared)
+    auto_tasks: list[dict] = []
+    runner_py, runner_mod = _resolve_test_runner_entry(eff_root)
+    if runner_py is not None and runner_mod:
+        rel_dir = runner_py.parent.relative_to(eff_root).as_posix()
+        auto_tasks.append({
+            "id": "unittest",
+            "num": "",
+            "name": "Run All Unit Tests",
+            "desc": f"Run all unit tests under {rel_dir}/ with azucout formatted reporting (falls back to standard output when unavailable).",
+            "cmd": ["-m", runner_mod],
+            "option_select": {
+                "param": "output_mode",
+                "env": "AZU_TEST_OUTPUT",
+                "default": "table",
+                "label": "Output",
+                "title": "Select test output renderer",
+                "options": [
+                    {"value": "table", "label": "Built-in Table"},
+                    {"value": "azucout", "label": "azucout"},
+                    {"value": "unittest", "label": "Native unittest"},
+                ],
+            },
+        })
+    logs_name = "logs" if (eff_root / "logs").is_dir() else ("log" if (eff_root / "log").is_dir() else "")
+    if logs_name and (ROOT_DIR / "scripts" / "log_release.py").is_file():
+        tag_prefix = _detect_repo_log_prefix(eff_root / logs_name)
+        auto_tasks.append({
+            "id": "log_check",
+            "num": "",
+            "name": "Check Latest Release Log",
+            "desc": "Parse the latest releasable tag and summary via scripts/log_release.py.",
+            "cmd": ["{azu_workflows}/scripts/log_release.py", "--logs-dir", logs_name, "--tag-prefix", tag_prefix],
+        })
+    if (ROOT_DIR / "tools" / "svg_auditor.py").is_file():
+        auto_tasks.append({
+            "id": "svg_audit",
+            "num": "",
+            "name": "Audit SVG Icons (svg_auditor.py)",
+            "desc": "Audit svgs.json for unused keys, broken icon references, and lingering inline <svg> tags.",
+            "cmd": ["{azu_workflows}/tools/svg_auditor.py", "."],
+        })
+    if (ROOT_DIR / "tools" / "link_checker.py").is_file():
+        auto_tasks.append({
+            "id": "link_check",
+            "num": "",
+            "name": "Check External Links (link_checker.py)",
+            "desc": "Scan Markdown and JSON files for external HTTP(S) links with dry-run listing or live HTTP verification.",
+            "cmd": ["{azu_workflows}/tools/link_checker.py", "."],
+            "option_select": {
+                "param": "link_mode",
+                "env": "AZU_LINK_CHECK_MODE",
+                "default": "dry_run",
+                "label": "Mode",
+                "title": "Select link check mode",
+                "options": [
+                    {"value": "dry_run", "label": "Dry Run (List Only)"},
+                    {"value": "live", "label": "Live HTTP Check"},
+                ],
+            },
+        })
+    return merge_builtin_hub_tasks(auto_tasks)
+
+
+def _find_hub_task_for_repo(root_dir: Path | str, task_id: str, *, config_path: Path | None = None) -> dict | None:
+    return next((t for t in list_hub_tasks_for_repo(root_dir, config_path=config_path) if t.get("id") == task_id), None)
+
+
 def start_hub_task(task_id: str, *, root_dir: Path = ROOT_DIR, extra_env: dict[str, str] | None = None, config_path: Path | None = None) -> dict:
-    cfg = load_hub_config(resolve_target_hub_config(root_dir, config_path))
-    task_def = _find_hub_task(cfg, task_id)
+    eff_root = Path(root_dir).resolve()
+    task_def = _find_hub_task_for_repo(eff_root, task_id, config_path=config_path)
     if not task_def:
         raise ValueError(f"Unknown task: {task_id}")
+    skey = _task_state_key(eff_root, task_id)
     with _HUB_LOCK:
-        cur = _HUB_TASKS_STATE.get(task_id)
+        cur = _HUB_TASKS_STATE.get(skey)
         if cur and cur.get("status") == "running":
-            return hub_task_snapshot(task_def)
+            return hub_task_snapshot(task_def, root_dir=eff_root)
         state = {"status": "running", "started_mono": time.monotonic(), "elapsed": 0.0, "returncode": None, "output": "", "proc": None}
-        _HUB_TASKS_STATE[task_id] = state
+        _HUB_TASKS_STATE[skey] = state
 
     def _runner():
         t0 = state["started_mono"]
@@ -833,16 +932,17 @@ def start_hub_task(task_id: str, *, root_dir: Path = ROOT_DIR, extra_env: dict[s
                 state["proc"] = None
 
     threading.Thread(target=_runner, daemon=True).start()
-    return hub_task_snapshot(task_def)
+    return hub_task_snapshot(task_def, root_dir=eff_root)
 
 
-def stop_hub_task(task_id: str, *, config_path: Path | None = None) -> dict:
-    cfg = load_hub_config(config_path or HUB_CONFIG_PATH)
-    task_def = _find_hub_task(cfg, task_id)
+def stop_hub_task(task_id: str, *, root_dir: Path = ROOT_DIR, config_path: Path | None = None) -> dict:
+    eff_root = Path(root_dir).resolve()
+    task_def = _find_hub_task_for_repo(eff_root, task_id, config_path=config_path)
     if not task_def:
         raise ValueError(f"Unknown task: {task_id}")
+    skey = _task_state_key(eff_root, task_id)
     with _HUB_LOCK:
-        st = _HUB_TASKS_STATE.get(task_id)
+        st = _HUB_TASKS_STATE.get(skey)
         if st and st.get("proc") is not None:
             try:
                 st["proc"].terminate()
@@ -850,19 +950,20 @@ def stop_hub_task(task_id: str, *, config_path: Path | None = None) -> dict:
                 pass
             st["status"] = "stopped"
             st["elapsed"] = round(time.monotonic() - (st.get("started_mono") or time.monotonic()), 1)
-    return hub_task_snapshot(task_def)
+    return hub_task_snapshot(task_def, root_dir=eff_root)
 
 
-def clear_hub_task(task_id: str, *, config_path: Path | None = None) -> dict:
-    cfg = load_hub_config(config_path or HUB_CONFIG_PATH)
-    task_def = _find_hub_task(cfg, task_id)
+def clear_hub_task(task_id: str, *, root_dir: Path = ROOT_DIR, config_path: Path | None = None) -> dict:
+    eff_root = Path(root_dir).resolve()
+    task_def = _find_hub_task_for_repo(eff_root, task_id, config_path=config_path)
     if not task_def:
         raise ValueError(f"Unknown task: {task_id}")
+    skey = _task_state_key(eff_root, task_id)
     with _HUB_LOCK:
-        st = _HUB_TASKS_STATE.get(task_id)
+        st = _HUB_TASKS_STATE.get(skey)
         if st and st.get("status") != "running":
-            _HUB_TASKS_STATE.pop(task_id, None)
-    return hub_task_snapshot(task_def)
+            _HUB_TASKS_STATE.pop(skey, None)
+    return hub_task_snapshot(task_def, root_dir=eff_root)
 
 
 def _discover_backup_roots(root_dir: Path) -> list[Path]:
@@ -2552,12 +2653,20 @@ def dispatch_common_hub_get(
         return True
     if req_path == "/api/hub/task-status":
         tid = (qs.get("id") or [""])[0]
-        cfg = load_cfg_fn() if callable(load_cfg_fn) else load_hub_config()
-        tdef = _find_hub_task(cfg, tid)
+        raw_tgt = (qs.get("target_dir") or [""])[0]
+        try:
+            eff_root = _resolve_allowed_backup_root(root_dir, raw_tgt)
+        except ValueError as exc:
+            tool_runtime.send_json(handler, {"ok": False, "error": str(exc)}, status=400)
+            return True
+        if eff_root == Path(root_dir).resolve() and callable(load_cfg_fn):
+            tdef = _find_hub_task(load_cfg_fn(), tid)
+        else:
+            tdef = _find_hub_task_for_repo(eff_root, tid)
         if not tdef:
             tool_runtime.send_json(handler, {"ok": False, "error": f"Task not found: {tid}"}, status=404)
             return True
-        tool_runtime.send_json(handler, hub_task_snapshot(tdef))
+        tool_runtime.send_json(handler, hub_task_snapshot(tdef, root_dir=eff_root))
         return True
     return False
 
@@ -2598,15 +2707,16 @@ def dispatch_common_hub_post(
         if req_path == "/api/hub/stop-tool":
             tool_runtime.send_json(handler, stop_hub_subproc_tool(tid))
             return True
-        if req_path == "/api/hub/run-task":
-            extra_env = extract_safe_task_env(body)
-            tool_runtime.send_json(handler, start_hub_task(tid, root_dir=root_dir, extra_env=extra_env, config_path=config_path))
-            return True
-        if req_path == "/api/hub/stop-task":
-            tool_runtime.send_json(handler, stop_hub_task(tid, config_path=config_path))
-            return True
-        if req_path == "/api/hub/clear-task":
-            tool_runtime.send_json(handler, clear_hub_task(tid, config_path=config_path))
+        if req_path in ("/api/hub/run-task", "/api/hub/stop-task", "/api/hub/clear-task"):
+            eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
+            eff_cfg = config_path if eff_root == Path(root_dir).resolve() else None
+            if req_path == "/api/hub/run-task":
+                res = start_hub_task(tid, root_dir=eff_root, extra_env=extract_safe_task_env(body), config_path=eff_cfg)
+            elif req_path == "/api/hub/stop-task":
+                res = stop_hub_task(tid, root_dir=eff_root, config_path=eff_cfg)
+            else:
+                res = clear_hub_task(tid, root_dir=eff_root, config_path=eff_cfg)
+            tool_runtime.send_json(handler, res)
             return True
         if req_path == "/api/hub/install-packages":
             pkgs = body.get("packages") if isinstance(body.get("packages"), list) else []

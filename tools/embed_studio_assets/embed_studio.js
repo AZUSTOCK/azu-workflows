@@ -115,7 +115,7 @@ function syncDirtyState() {
   setDirty(dirty);
   return dirty;
 }
-function escapeHtml(s) { return window.azuEscHtml ? window.azuEscHtml(s) : String(s ?? ''); }
+function escapeHtml(s) { return window.azuEsc ? window.azuEsc(s) : String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 const _DC_CODE_STYLE = "background:rgba(255,255,255,0.08);padding:0 4px;border-radius:3px;font-size:0.9em;";
 function renderMarkdownLinks(text) {
   return window.azuRenderDiscordInline(text, { codeStyle: _DC_CODE_STYLE });

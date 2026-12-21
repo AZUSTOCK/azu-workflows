@@ -1141,7 +1141,7 @@ def _normalize_pack_policy(policy) -> dict | None:
     for key in ("locales", "planned_locales"):
         if isinstance(policy.get(key), list):
             clean_policy[key] = [str(x).strip() for x in policy[key] if str(x).strip()]
-    if clean_policy == {"default_display": "auto"}:
+    if clean_policy in ({"default_display": "auto"}, {"default_display": "auto", "locales": ["en", "zh-Hant", "ja"]}):
         return None
     return clean_policy
 

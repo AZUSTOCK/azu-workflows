@@ -289,6 +289,7 @@
     const val = sel.value || '';
     try { localStorage.setItem('azu_hub_active_repo', val); } catch {}
     if (val) broadcast(val, true);
+    if (typeof window.refreshHubTasksForActiveRepo === 'function') window.refreshHubTasksForActiveRepo(val);
   });
   window.addEventListener('message', (ev) => {
     const d = ev && ev.data;
@@ -298,7 +299,10 @@
     try { localStorage.setItem('azu_hub_active_repo', dir); } catch {}
     const targetNorm = normPath(dir);
     const hit = Array.from(sel.options || []).find((o) => normPath(o.value) === targetNorm);
-    if (hit && sel.value !== hit.value) sel.value = hit.value;
+    if (hit && sel.value !== hit.value) {
+      sel.value = hit.value;
+      if (typeof window.refreshHubTasksForActiveRepo === 'function') window.refreshHubTasksForActiveRepo(hit.value);
+    }
   });
   let _repoSwitcherLoaded = false;
   window.loadHubRepoSwitcher = function loadHubRepoSwitcher(isProjectHub) {
@@ -314,6 +318,8 @@
       try { saved = localStorage.getItem('azu_hub_active_repo') || ''; } catch {}
       if (saved && repos.some((r) => r.target_dir === saved)) {
         sel.value = saved;
+      } else if (saved && typeof window.refreshHubTasksForActiveRepo === 'function') {
+        window.refreshHubTasksForActiveRepo('');
       }
       sel.style.display = '';
     }).catch(() => {});
@@ -703,8 +709,7 @@
         return;
       }
       if (step.tool && typeof openTool === 'function') {
-        const sel = document.getElementById('hub-global-repo-sel');
-        const dir = (sel && sel.value) ? sel.value.trim() : '';
+        const dir = (typeof window.getHubActiveTargetDir === 'function' ? window.getHubActiveTargetDir() : '').trim();
         const qParts = [];
         if (step.query) qParts.push(step.query);
         if (dir) qParts.push('target_dir=' + encodeURIComponent(dir));

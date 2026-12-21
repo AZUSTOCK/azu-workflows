@@ -690,3 +690,61 @@ class TestCommitTrackingHelpers(unittest.TestCase):
             self.assertEqual(releases[0]["target_sha"], "3333333333333333333333333333333333333333")
             self.assertEqual(releases[1]["target_sha"], "1111111111111111111111111111111111111111")
             self.assertEqual(releases[2]["target_sha"], "4444444444444444444444444444444444444444")
+
+    def test_hub_tasks_follow_target_repo_and_isolate_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root_a = Path(tmp) / "repo_a"
+            (root_a / "tools" / "tests").mkdir(parents=True)
+            (root_a / "tools" / "tests" / "run_tests.py").write_text("print('ok')\n", encoding="utf-8")
+            (root_a / "logs" / "U1.0").mkdir(parents=True)
+
+            tasks_a = hub_server.list_hub_tasks_for_repo(root_a)
+            by_id_a = {t["id"]: t for t in tasks_a}
+            self.assertIn("unittest", by_id_a)
+            self.assertEqual(by_id_a["unittest"]["cmd"], ["-m", "tools.tests.run_tests"])
+            self.assertIn("log_check", by_id_a)
+            self.assertIn("U", by_id_a["log_check"]["cmd"])
+            self.assertIn("clean_pycache", by_id_a)
+
+            root_b = Path(tmp) / "repo_b"
+            (root_b / ".azuworkflows").mkdir(parents=True)
+            (root_b / ".azuworkflows" / "hub_config.json").write_text(
+                json.dumps({"tasks": [{"id": "custom_ping", "name": "Ping", "cmd": ["-c", "print('pong')"]}]}),
+                encoding="utf-8",
+            )
+            tasks_b = hub_server.list_hub_tasks_for_repo(root_b)
+            by_id_b = {t["id"]: t for t in tasks_b}
+            self.assertIn("custom_ping", by_id_b)
+            self.assertNotIn("unittest", by_id_b)
+            self.assertIn("clean_pycache", by_id_b)
+
+            # Verify per-repo state isolation in _HUB_TASKS_STATE
+            k_a = hub_server._task_state_key(root_a, "clean_pycache")
+            k_b = hub_server._task_state_key(root_b, "clean_pycache")
+            self.assertNotEqual(k_a, k_b)
+            with hub_server._HUB_LOCK:
+                hub_server._HUB_TASKS_STATE[k_a] = {"status": "ok", "output": "from_a", "elapsed": 1.2, "returncode": 0}
+                hub_server._HUB_TASKS_STATE[k_b] = {"status": "failed", "output": "from_b", "elapsed": 0.4, "returncode": 1}
+            try:
+                snap_a = hub_server.hub_task_snapshot(by_id_a["clean_pycache"], root_dir=root_a)
+                snap_b = hub_server.hub_task_snapshot(by_id_b["clean_pycache"], root_dir=root_b)
+                self.assertEqual(snap_a["status"], "ok")
+                self.assertEqual(snap_a["output"], "from_a")
+                self.assertEqual(snap_b["status"], "failed")
+                self.assertEqual(snap_b["output"], "from_b")
+                cleared_a = hub_server.clear_hub_task("clean_pycache", root_dir=root_a)
+                self.assertEqual(cleared_a["status"], "idle")
+                self.assertEqual(hub_server.hub_task_snapshot(by_id_b["clean_pycache"], root_dir=root_b)["status"], "failed")
+            finally:
+                with hub_server._HUB_LOCK:
+                    hub_server._HUB_TASKS_STATE.pop(k_a, None)
+                    hub_server._HUB_TASKS_STATE.pop(k_b, None)
+
+        # Frontend wiring contracts
+        proj_js = (ROOT / "tools" / "hub_assets" / "hub_projects.js").read_text(encoding="utf-8")
+        core_js = (ROOT / "tools" / "hub_assets" / "hub_core.js").read_text(encoding="utf-8")
+        tasks_js = (ROOT / "tools" / "hub_assets" / "hub_tasks.js").read_text(encoding="utf-8")
+        self.assertIn("refreshHubTasksForActiveRepo", proj_js)
+        self.assertIn("getHubActiveTargetDir", core_js)
+        self.assertIn("target_dir", core_js)
+        self.assertIn("target_dir", tasks_js)
