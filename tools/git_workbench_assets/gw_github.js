@@ -2128,8 +2128,8 @@ function renderGhRepoMeta(r) {
     if ($('ghCopyScopeRefreshBtn')) {
       $('ghCopyScopeRefreshBtn').onclick = () => {
         const cmd = 'gh auth refresh -h github.com -s workflow';
-        if (navigator.clipboard) navigator.clipboard.writeText(cmd).catch(() => {});
-        toast(`已複製：${cmd}`);
+        if (window.azuCopyTextWithToast) window.azuCopyTextWithToast(cmd, `已複製：${cmd}`);
+        else if (navigator.clipboard) { navigator.clipboard.writeText(cmd).catch(() => {}); toast(`已複製：${cmd}`); }
       };
     }
   }

@@ -324,6 +324,19 @@ async function loadConfig() {
     const addScopeBtn = $("addRepoScopeBtn");
     if (addScopeBtn) addScopeBtn.style.display = 'none';
     if ($("s_repo")) $("s_repo").value = lockedRepoName;
+  } else {
+    let initDir = _pendingActiveRepoDir || "";
+    if (!initDir) {
+      try { initDir = localStorage.getItem("azu_hub_active_repo") || ""; } catch {}
+    }
+    if (initDir && typeof window.azuNormPath === "function") {
+      const target = window.azuNormPath(initDir);
+      const matched = trackedRepos.find((r) => window.azuNormPath(r && r.target_dir) === target);
+      if (matched && matched.full_name) {
+        activeScope = matched.full_name;
+      }
+    }
+    _pendingActiveRepoDir = "";
   }
   $("configPathPill").textContent = data.config_path;
   renderBackups(data.backups || []);
@@ -886,6 +899,7 @@ function initEsI18n() {
 
 let activeScope = "__global__";
 let trackedRepos = [];
+let _pendingActiveRepoDir = "";
 let lockedRepoName = '';
 const _embUrlParams = new URLSearchParams(location.search);
 let hasPinnedTarget = _embUrlParams.has("target");
@@ -946,17 +960,49 @@ function applyLockedReadOnlyState() {
   });
 }
 
+let _repoScopePicker = null;
+function _ensureRepoScopePicker() {
+  if (_repoScopePicker) return _repoScopePicker;
+  const wrap = $("repoScopePickerWrap");
+  const trigger = $("repoScopePickerBtn");
+  const listEl = $("repoScopePickerList");
+  const sel = $("repoScopeSelect");
+  if (wrap && trigger && listEl && typeof window.azuBindSearchPicker === "function") {
+    _repoScopePicker = window.azuBindSearchPicker({
+      wrap,
+      trigger,
+      labelEl: $("repoScopePickerLbl"),
+      searchInput: $("repoScopePickerSearch"),
+      listEl,
+      backingSelect: sel,
+      onSelect: () => {
+        if (sel) sel.dispatchEvent(new Event("change", { bubbles: true }));
+      },
+    });
+  }
+  return _repoScopePicker;
+}
+
 function renderScopeSelect() {
   const sel = $("repoScopeSelect");
   const ovMap = (config && config.repo_overrides) || {};
+  const picker = _ensureRepoScopePicker();
   if (lockedRepoName) {
     const isCustom = activeScope === lockedRepoName && Object.prototype.hasOwnProperty.call(ovMap, lockedRepoName);
     if (!isCustom) activeScope = "__global__";
     const customLbl = window.azuTranslateText(`自訂此專案：${lockedRepoName}（可更改）`);
-    sel.innerHTML =
-      `<option value="__global__">${escapeHtml(esT("scope_locked_global"))}</option>` +
-      `<option value="${escapeHtml(lockedRepoName)}">${escapeHtml(customLbl)}</option>`;
-    sel.value = isCustom ? lockedRepoName : "__global__";
+    const nextVal = isCustom ? lockedRepoName : "__global__";
+    if (picker) {
+      picker.setItems([
+        { value: "__global__", label: esT("scope_locked_global"), group: window.azuTranslateText("編輯模式") },
+        { value: lockedRepoName, label: customLbl, group: window.azuTranslateText("編輯模式") },
+      ], nextVal);
+    } else {
+      sel.innerHTML =
+        `<option value="__global__">${escapeHtml(esT("scope_locked_global"))}</option>` +
+        `<option value="${escapeHtml(lockedRepoName)}">${escapeHtml(customLbl)}</option>`;
+      sel.value = nextVal;
+    }
     if ($("delRepoScopeBtn")) $("delRepoScopeBtn").style.display = "none";
     if ($("addRepoScopeBtn")) $("addRepoScopeBtn").style.display = "none";
     setTimeout(applyLockedReadOnlyState, 0);
@@ -967,24 +1013,39 @@ function renderScopeSelect() {
   const validChoices = new Set(["__global__", ...trackedKeys, ...overrides]);
   if (!validChoices.has(activeScope)) activeScope = "__global__";
 
-  let html = `<option value="__global__">${escapeHtml(esT("scope_global"))}</option>`;
+  const items = [
+    { value: "__global__", label: esT("scope_global"), group: window.azuTranslateText("全域") },
+  ];
   if (trackedRepos.length) {
-    const opts = trackedRepos.map((r) => {
+    const grpTracked = window.azuTranslateText("已追蹤專案");
+    trackedRepos.forEach((r) => {
       const hasOv = Object.prototype.hasOwnProperty.call(ovMap, r.full_name);
-      const badge = hasOv ? " [已覆寫]" : " [沿用全域]";
+      const badgeTxt = window.azuTranslateText(hasOv ? "已覆寫" : "沿用全域");
       const label = r.full_name === r.repo_name ? r.full_name : `${r.repo_name} (${r.full_name})`;
-      const fullLbl = window.azuTranslateText(label + badge);
-      return `<option value="${escapeHtml(r.full_name)}">${escapeHtml(fullLbl)}</option>`;
-    }).join("");
-    html += `<optgroup label="${escapeHtml(window.azuTranslateText("已追蹤專案"))}">${opts}</optgroup>`;
+      items.push({
+        value: r.full_name,
+        label,
+        group: grpTracked,
+        badge: badgeTxt,
+        triggerLabel: `${label} [${badgeTxt}]`,
+        optionLabel: `${label} [${badgeTxt}]`,
+        search: `${r.repo_name || ""} ${r.full_name || ""}`,
+      });
+    });
   }
   const extraOverrides = overrides.filter((k) => !trackedKeys.has(k));
   if (extraOverrides.length) {
-    const opts = extraOverrides.map((r) => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join("");
-    html += `<optgroup label="${escapeHtml(window.azuTranslateText("其他 Repo 覆寫"))}">${opts}</optgroup>`;
+    const grpExtra = window.azuTranslateText("其他 Repo 覆寫");
+    extraOverrides.forEach((r) => {
+      items.push({ value: r, label: r, group: grpExtra, badge: window.azuTranslateText("已覆寫") });
+    });
   }
-  sel.innerHTML = html;
-  sel.value = activeScope;
+  if (picker) {
+    picker.setItems(items, activeScope);
+  } else {
+    sel.innerHTML = items.map((it) => `<option value="${escapeHtml(it.value)}">${escapeHtml(it.optionLabel || it.label)}</option>`).join("");
+    sel.value = activeScope;
+  }
   const hasActiveOv = activeScope !== "__global__" && Object.prototype.hasOwnProperty.call(ovMap, activeScope);
   $("delRepoScopeBtn").style.display = hasActiveOv ? "inline-block" : "none";
   $("addRepoScopeBtn").textContent = (activeScope !== "__global__" && !hasActiveOv)
@@ -1167,12 +1228,43 @@ function _ensureEmbVerPicker() {
         search: esT("ph_search_ver"),
       }),
       onSelect: (ver) => {
-        if ($("localVersionSelect")) $("localVersionSelect").value = ver;
+        if (_localVerPicker) _localVerPicker.setValue(ver, true);
+        else if ($("localVersionSelect")) $("localVersionSelect").value = ver;
         loadLocalVersion(_lastResolvedTargetDir, ver);
       },
     });
   }
   return _embVerPicker;
+}
+
+let _localVerPicker = null;
+function _ensureLocalVerPicker() {
+  if (_localVerPicker) return _localVerPicker;
+  const wrap = $("localVerPickerWrap");
+  const trigger = $("localVerPickerBtn");
+  const listEl = $("localVerPickerList");
+  const sel = $("localVersionSelect");
+  if (wrap && trigger && listEl && typeof window.azuBindSearchPicker === "function") {
+    _localVerPicker = window.azuBindSearchPicker({
+      wrap,
+      trigger,
+      labelEl: $("localVerPickerLbl"),
+      searchInput: $("localVerPickerSearch"),
+      listEl,
+      backingSelect: sel,
+      sidebarThreshold: 12,
+      getStrings: () => ({
+        all: esT("grp_all_vers"),
+        empty: esT("lbl_no_match_ver"),
+        placeholder: esT("ph_search_ver"),
+      }),
+      onSelect: (ver) => {
+        if (_embVerPicker) _embVerPicker.setValue(ver, true);
+        loadLocalVersion(_lastResolvedTargetDir, ver);
+      },
+    });
+  }
+  return _localVerPicker;
 }
 
 function renderVersionSelectOptions(preferredVal = null) {
@@ -1203,7 +1295,17 @@ function renderVersionSelectOptions(preferredVal = null) {
   const picker = _ensureEmbVerPicker();
   const curVal = preferredVal !== null ? preferredVal : ((picker && picker.getValue()) || (sel && sel.value) || "");
   const pick = picker ? picker.setItems(items, curVal) : "";
-  if (sel) {
+  const localPicker = _ensureLocalVerPicker();
+  const localWrap = $("localVerPickerWrap");
+  if (localPicker) {
+    if (vers.length) {
+      localPicker.setItems(items, pick);
+      if (localWrap) localWrap.style.display = "";
+    } else {
+      localPicker.setItems([], "");
+      if (localWrap) localWrap.style.display = "none";
+    }
+  } else if (sel) {
     if (vers.length && inl) {
       sel.style.display = "";
       sel.disabled = false;
@@ -1233,9 +1335,10 @@ async function loadLocalVersion(targetDir, version) {
     $("s_tag").value = r.tag || "";
     $("s_body").value = r.body || "";
     if ($("s_prerelease")) $("s_prerelease").checked = Boolean(r.prerelease);
-    if ($("localVersionSelect") && r.folder_version) $("localVersionSelect").value = r.folder_version;
     if (r.folder_version) {
-      if (_embVerPicker) _embVerPicker.setValue(r.folder_version);
+      if (_localVerPicker) _localVerPicker.setValue(r.folder_version, true);
+      else if ($("localVersionSelect")) $("localVersionSelect").value = r.folder_version;
+      if (_embVerPicker) _embVerPicker.setValue(r.folder_version, true);
       else if ($("embInlineVerSelect")) $("embInlineVerSelect").value = r.folder_version;
     }
     if ($("embInlinePreCheck")) $("embInlinePreCheck").checked = Boolean(r.prerelease);
@@ -1399,19 +1502,23 @@ async function hydrateRealRepoContext(preferredVersion = "") {
 
 if (window.azuEnhanceSelect) {
   if ($('backupSelect')) window.azuEnhanceSelect('backupSelect', { placeholder: '搜尋備份…', minWidth: '130px', maxWidth: '210px' });
-  if ($('localVersionSelect')) window.azuEnhanceSelect('localVersionSelect', { placeholder: '搜尋專案版本…', minWidth: '135px', maxWidth: '190px' });
 }
 if (typeof window.azuOnActiveRepo === 'function') {
   window.azuOnActiveRepo((dir) => {
     const sel = document.getElementById('repoScopeSelect');
-    if (!sel || typeof lockedRepoName === 'string' && lockedRepoName) return;
+    if (!sel || (typeof lockedRepoName === 'string' && lockedRepoName)) return;
+    if (!Array.isArray(trackedRepos) || !trackedRepos.length) {
+      _pendingActiveRepoDir = String(dir || '').trim();
+      return;
+    }
     const target = window.azuNormPath(dir);
-    const matched = (Array.isArray(trackedRepos) ? trackedRepos : []).find(
+    const matched = trackedRepos.find(
       (r) => window.azuNormPath(r && r.target_dir) === target
     );
     const nextVal = matched ? matched.full_name : '';
     if (nextVal && sel.value !== nextVal && Array.from(sel.options || []).some((o) => o.value === nextVal)) {
       sel.value = nextVal;
+      if (_repoScopePicker) _repoScopePicker.setValue(nextVal, true);
       sel.dispatchEvent(new Event('change', { bubbles: true }));
     }
   });

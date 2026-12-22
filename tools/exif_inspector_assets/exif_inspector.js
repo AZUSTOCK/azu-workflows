@@ -309,6 +309,17 @@ function getItemSigKey(it) {
 }
 
 function syncAuthorFilterSelect() {
+  if (typeof window.azuSyncDatalist === 'function') {
+    const vals = [];
+    (state.items || []).forEach((it) => {
+      if (it.author) vals.push(it.author);
+      if (it.copyright) vals.push(it.copyright);
+      const rel = String(it.rel_path || '').replace(/\\/g, '/');
+      const slash = rel.lastIndexOf('/');
+      if (slash > 0) vals.push(rel.slice(0, slash + 1));
+    });
+    window.azuSyncDatalist('pathSearchInput', 'exifPathSearchList', vals, { max: 60 });
+  }
   const sel = document.getElementById('authorFilterSelect');
   if (!sel) return;
   const counts = new Map();

@@ -125,6 +125,13 @@
       if ((repoChanged || !tagTouched) && res.suggested_tag) {
         $('versionTagInput').value = res.suggested_tag;
       }
+      const _ctx = res.context || {};
+      const _tags = Array.isArray(_ctx.local_tags) ? _ctx.local_tags : [];
+      const _branches = Array.isArray(_ctx.local_branches) ? _ctx.local_branches : [];
+      if (typeof window.azuSyncDatalist === 'function') {
+        window.azuSyncDatalist('versionTagInput', 'rbVersionTagList', [res.suggested_tag, ..._tags], { max: 60 });
+        window.azuSyncDatalist('archRefInput', 'rbArchRefList', ['HEAD', _ctx.branch, ..._branches, ..._tags], { max: 80 });
+      }
       renderPreview(res);
     } catch (err) {
       window.azuToast(err.message || '預覽失敗', true);

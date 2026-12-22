@@ -66,7 +66,7 @@
 
   <div class="azu-card">
     <div class="azu-row">
-      <select id="repoSelect" class="azu-input" style="width:auto;max-width:210px;display:none;" aria-label="快速切換已追蹤專案">
+      <select id="repoSelect" class="azu-select" style="width:auto;max-width:210px;display:none;" aria-label="快速切換已追蹤專案">
         <option value="">已追蹤專案…</option>
       </select>
       <input id="targetDir" class="azu-input" style="flex:1;min-width:240px;" placeholder="輸入要掃描的專案或資料夾路徑…" />
@@ -82,7 +82,7 @@
         <div class="grid-opts" style="margin-top:8px;">
           <div class="opt-box">
             <span class="opt-label">掃描模式</span>
-            <select id="scanMode" class="azu-input">
+            <select id="scanMode" class="azu-select">
               <option value="auto">自動（Git 專案僅掃已追蹤檔）</option>
               <option value="git">僅 Git 已追蹤檔案 (git ls-files)</option>
               <option value="fs">整個資料夾 (filesystem)</option>
@@ -156,7 +156,7 @@
     <div class="azu-row azu-sticky-bar" style="justify-content:space-between;">
       <div class="azu-row" style="flex:1;min-width:240px;">
         <input type="text" id="pathSearchInput" class="azu-input" placeholder="篩選路徑、規則代碼或說明…" style="max-width:280px;" />
-        <select id="filterMode" class="azu-input" style="width:auto;min-width:190px;">
+        <select id="filterMode" class="azu-select" style="width:auto;min-width:190px;">
           <option value="all">顯示全部異常項目</option>
           <option value="error">僅顯示錯誤 (error)</option>
           <option value="warn">僅顯示警告 (warn)</option>

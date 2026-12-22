@@ -48,7 +48,17 @@
   <div class="col" id="leftCol">
     <div class="card" style="padding:10px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <strong style="font-size:12.5px;" data-i18n="lbl_scope">編輯對象</strong>
-      <select id="repoScopeSelect" style="min-width:210px;"><option value="__global__">Global (全域預設)</option></select>
+      <div class="azu-picker" id="repoScopePickerWrap">
+        <button type="button" class="azu-picker-trigger" id="repoScopePickerBtn" style="min-width:210px;max-width:340px;">
+          <span class="azu-picker-lbl" id="repoScopePickerLbl">Global (全域預設)</span>
+          <span aria-hidden="true">▾</span>
+        </button>
+        <div class="azu-picker-pop" role="listbox" style="width:300px;">
+          <input type="text" class="azu-picker-search" id="repoScopePickerSearch" placeholder="篩選編輯對象…" autocomplete="off" />
+          <div class="azu-picker-list" id="repoScopePickerList"></div>
+        </div>
+        <select id="repoScopeSelect" style="display:none;" aria-hidden="true" tabindex="-1"><option value="__global__">Global (全域預設)</option></select>
+      </div>
       <button class="azu-btn small primary" id="addRepoScopeBtn" data-i18n="btn_add_scope">+ 新增 Repo 覆寫</button>
       <button class="azu-btn small danger" id="delRepoScopeBtn" style="display:none;" data-i18n="btn_del_scope">刪除此覆寫</button>
       <button type="button" class="emb-scope-hint" id="embScopeHintBtn"></button>
@@ -142,7 +152,17 @@
           <h2 data-i18n="sec_play">Sample Release Playground</h2>
         </div>
         <div style="display:flex;gap:6px;" onclick="event.stopPropagation()">
-          <select id="localVersionSelect" title="選擇本機專案版本即時預覽" style="max-width:170px;font-size:12px;padding:4px 8px;display:none;"></select>
+          <div class="azu-picker" id="localVerPickerWrap" style="display:none;">
+            <button type="button" class="azu-picker-trigger" id="localVerPickerBtn" title="選擇本機專案版本即時預覽" style="min-width:135px;max-width:200px;">
+              <span class="azu-picker-lbl" id="localVerPickerLbl">—</span>
+              <span aria-hidden="true">▾</span>
+            </button>
+            <div class="azu-picker-pop right" role="listbox">
+              <input type="text" class="azu-picker-search" id="localVerPickerSearch" placeholder="搜尋專案版本…" autocomplete="off" />
+              <div class="azu-picker-list" id="localVerPickerList"></div>
+            </div>
+            <select id="localVersionSelect" style="display:none;" aria-hidden="true" tabindex="-1"></select>
+          </div>
           <button class="azu-btn small" id="loadLocalLogBtn" data-i18n="btn_load_local" title="從已追蹤的本機專案載入最新未發版 update.md">載入本機日誌</button>
           <button class="azu-btn small" id="fetchGhBtn" title="依據下方 Repo 與 Tag 從 GitHub API 抓取實際發版內容" data-i18n="btn_fetch_gh">Load from GitHub</button>
         </div>

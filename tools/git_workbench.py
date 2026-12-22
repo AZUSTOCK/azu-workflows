@@ -2533,7 +2533,7 @@ def gh_run_failed_log(target_dir: str | Path, run_id: str) -> dict:
 
 
 def gh_run_job_log(target_dir: str | Path, job_id: str) -> dict:
-    """Fetch truncated execution log for a specific GitHub Actions job."""
+    """Fetch execution log for a specific GitHub Actions job, grouped by step name."""
     root, err = _resolve_git_root(target_dir)
     if root is None:
         return {"ok": False, "error": err}
@@ -2544,10 +2544,37 @@ def gh_run_job_log(target_dir: str | Path, job_id: str) -> dict:
     raw_log = (out_l or err_l or "").strip()
     if rc_l != 0 and not raw_log:
         return {"ok": False, "error": "Failed to load job log."}
-    raw_log = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", raw_log)
-    if len(raw_log) > 12000:
-        raw_log = "... (truncated; showing last 12000 chars) ...\n" + raw_log[-12000:]
-    return {"ok": True, "job_id": jid, "log": raw_log}
+    clean_log = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", raw_log)
+    steps_buckets: dict[str, list[str]] = {}
+    step_order: list[str] = []
+    for line in clean_log.splitlines():
+        parts = line.split("\t", 2)
+        if len(parts) == 3:
+            step_name = parts[1].strip() or "UNKNOWN STEP"
+            content = parts[2]
+        else:
+            step_name = step_order[-1] if step_order else "General"
+            content = line
+        if step_name not in steps_buckets:
+            steps_buckets[step_name] = []
+            step_order.append(step_name)
+        steps_buckets[step_name].append(content)
+    steps_logs: dict[str, str] = {}
+    for sname, slines in steps_buckets.items():
+        stxt = "\n".join(slines)
+        if len(stxt) > 16000:
+            stxt = "... (truncated; showing last 16000 chars) ...\n" + stxt[-16000:]
+        steps_logs[sname] = stxt
+    full_log = clean_log
+    if len(full_log) > 30000:
+        full_log = "... (truncated; showing last 30000 chars) ...\n" + full_log[-30000:]
+    return {
+        "ok": True,
+        "job_id": jid,
+        "log": full_log,
+        "steps_logs": steps_logs,
+        "step_order": step_order,
+    }
 
 
 _RULE_MODE_FILES = {

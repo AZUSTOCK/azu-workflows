@@ -395,12 +395,10 @@
     };
 
     const copyText = async (txt, okMsg) => {
-      try {
-        await navigator.clipboard.writeText(txt);
-        notify(okMsg, false);
-      } catch (_) {
-        notify(txt, false);
-      }
+      const ok = typeof global.azuCopyText === 'function'
+        ? await global.azuCopyText(txt)
+        : await navigator.clipboard.writeText(txt).then(() => true, () => false);
+      notify(ok ? okMsg : txt, false);
     };
 
     const runStreamingJob = async (action, chainLogin) => {

@@ -1915,7 +1915,35 @@ async function openGuideModal(file) {
   const guideOpts = isGlobalHub
     ? [{ file: '__hub_global__', title: window.azuTranslateText ? window.azuTranslateText('工具中心使用指南') : '工具中心使用指南' }, ...(hub.guides || []).filter(g => g.file !== 'tools/GUIDE.md')]
     : (hub.guides || []);
-  select.innerHTML = guideOpts.map(g => `<option value="${esc(g.file)}"${g.file === file ? ' selected' : ''}>${esc(g.title)}</option>`).join('');
+  if (!hub._guidePicker && typeof window.azuBindSearchPicker === 'function') {
+    const wrap = document.getElementById('guide-picker-wrap');
+    const trigger = document.getElementById('guide-picker-btn');
+    const listEl = document.getElementById('guide-picker-list');
+    if (wrap && trigger && listEl) {
+      hub._guidePicker = window.azuBindSearchPicker({
+        wrap,
+        trigger,
+        labelEl: document.getElementById('guide-picker-lbl'),
+        searchInput: document.getElementById('guide-picker-search'),
+        listEl,
+        backingSelect: select,
+        onSelect: (val) => {
+          if (val && val !== hub.activeGuideFile) openGuideModal(val);
+        },
+      });
+    }
+  }
+  if (hub._guidePicker) {
+    const items = guideOpts.map(g => ({
+      value: g.file,
+      label: g.title,
+      group: g.file === '__hub_global__' ? '總覽' : '工具指南',
+      search: `${g.title || ''} ${g.file || ''}`,
+    }));
+    hub._guidePicker.setItems(items, file);
+  } else {
+    select.innerHTML = guideOpts.map(g => `<option value="${esc(g.file)}"${g.file === file ? ' selected' : ''}>${esc(g.title)}</option>`).join('');
+  }
   hub.activeGuideFile = file;
   pill.textContent = isGlobalHub ? 'tools/GUIDE.md' : file;
   content.innerHTML = '<p style="color:var(--muted);">載入指南中…</p>';
@@ -2441,7 +2469,8 @@ let _depPollTimer = null;
           closeGhMenu();
           window.open(`https://github.com/${encodeURIComponent(uname)}`, '_blank', 'noopener,noreferrer');
         } else if (act === 'copy') {
-          try { await navigator.clipboard.writeText(uname); } catch (_) {}
+          if (typeof window.azuCopyText === 'function') await window.azuCopyText(uname);
+          else try { await navigator.clipboard.writeText(uname); } catch (_) {}
           toastGh(`已複製帳號：@${uname}`);
         } else if (act === 'logout') {
           logoutHubGhAccount(uname);

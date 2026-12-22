@@ -310,9 +310,31 @@
   .gw-code-preview { width: 100%; height: 100%; overflow: auto; background: var(--code-bg); border: 1px solid var(--border); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: 12px; line-height: 1.5; }
   .gw-code-preview-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 6px 10px; background: var(--panel-2); border-bottom: 1px solid var(--border); font-size: 11.5px; color: var(--text-soft); }
   .gw-code-preview-path { min-width: 0; flex: 1 1 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .gw-commit-box.is-collapsed { display: none; }
-  .gw-commit-actions { display: flex; flex-direction: column; gap: 4px; width: 100%; }
-  .gw-commit-actions-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .gw-commit-box.is-collapsed { padding: 5px 8px; gap: 0; }
+  .gw-commit-box.is-collapsed .gw-commit-expanded-body { display: none; }
+  .gw-commit-collapsed-bar { display: none; align-items: center; gap: 5px; width: 100%; }
+  .gw-commit-box.is-collapsed .gw-commit-collapsed-bar { display: flex; }
+  .gw-commit-quick-trigger {
+    flex: 1 1 auto; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    background: var(--code-bg); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    color: var(--muted); font-size: 11.5px; padding: 4px 8px; cursor: pointer;
+    transition: border-color .12s ease, color .12s ease;
+  }
+  .gw-commit-quick-trigger:hover { border-color: var(--accent); color: var(--text); }
+  .gw-commit-quick-trigger.has-draft { color: var(--text); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+  .gw-commit-expanded-body { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+  .gw-commit-split-row { display: flex; align-items: center; gap: 5px; width: 100%; }
+  .gw-split-btn { position: relative; display: inline-flex; flex: 1 1 auto; min-width: 0; }
+  .gw-split-main { flex: 1 1 auto; border-top-right-radius: 0 !important; border-bottom-right-radius: 0 !important; justify-content: center; font-weight: 600; }
+  .gw-split-caret { flex: 0 0 auto; padding-left: 8px !important; padding-right: 8px !important; border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; border-left: 1px solid rgba(255,255,255,.22) !important; }
+  .gw-commit-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+  .gw-cc-chips.is-hidden { display: none !important; }
+  .gw-stat-branch-trigger { cursor: pointer; transition: border-color .15s ease, background-color .15s ease; user-select: none; }
+  .gw-stat-branch-trigger:hover, .gw-stat-branch-trigger.is-open { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel-2)); }
+  .gw-stat-branch-caret { font-size: 10.5px; color: var(--muted); margin-left: 4px; vertical-align: middle; }
+  .gw-branch-pop-fixed { position: fixed; z-index: calc(var(--z-pop, 80) + 25); min-width: 260px; max-width: 340px; }
+  .gw-branch-pop-fixed.open { display: flex; }
+  .gw-branch-pop-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; border-top: 1px solid var(--border); padding-top: 6px; }
   .gw-code-preview pre { margin: 0; padding: 10px 12px; white-space: pre; color: var(--text); }
   .azu-btn:disabled { opacity: 0.45; filter: saturate(0.2); pointer-events: none; cursor: not-allowed; }
 
@@ -477,16 +499,10 @@
   animation: gwCommitJumpFlash 1.6s ease;
 }
 
-/* === Batch 2: GitHub Actions Job Steps & Log Accordion === */
-.gw-gh-job-card { border: 1px solid var(--border); border-radius: 8px; background: rgba(15,23,42,.35); overflow: hidden; }
-:root[data-theme="light"] .gw-gh-job-card { background: rgba(241,245,249,.65); }
-.gw-gh-job-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; cursor: pointer; list-style: none; user-select: none; transition: background .12s ease; }
-.gw-gh-job-summary::-webkit-details-marker { display: none; }
-.gw-gh-job-summary:hover { background: rgba(56,189,248,.08); }
-.gw-gh-job-title-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.gw-gh-job-chev { display: inline-block; font-size: 10px; color: var(--muted); transition: transform .15s ease; }
-.gw-gh-job-card[open] > .gw-gh-job-summary .gw-gh-job-chev { transform: rotate(90deg); }
-.gw-gh-job-body { border-top: 1px solid var(--border); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+/* === Batch 2: GitHub Actions Job Steps & Log Accordion (uses template details.azu-collapse) === */
+.gw-gh-run-left > details.azu-collapse { margin-top: 0; }
+.gw-gh-run-left > details.azu-collapse > summary.azu-collapse-head { flex-wrap: nowrap; padding: 7px 10px; }
+.gw-gh-run-left > details.azu-collapse > .azu-collapse-body { display: flex; flex-direction: column; gap: 6px; padding: 7px 10px; }
 .gw-gh-steps-list { display: flex; flex-direction: column; gap: 3px; }
 .gw-gh-step-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 6px; border-radius: 5px; font-size: 11.5px; }
 .gw-gh-step-row:hover { background: rgba(148,163,184,.08); }
@@ -498,3 +514,42 @@
 .gw-gh-step-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gw-gh-step-dur { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); flex-shrink: 0; }
 .gw-gh-job-log-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; border-top: 1px dashed var(--border); }
+.gw-gh-run-split { display: grid; grid-template-columns: var(--gw-gh-run-left, 350px) 10px minmax(0, 1fr); gap: 0; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.gw-gh-run-left { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding-right: 4px; }
+.gw-gh-run-right { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--code-bg); overflow: hidden; }
+.gw-gh-log-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 7px 10px; border-bottom: 1px solid var(--border); background: var(--panel-2); }
+.gw-gh-log-title { font-size: 12px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 160px; }
+.gw-gh-log-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 10px 12px; }
+.gw-gh-log-pre { margin: 0; font-family: var(--font-mono); font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; color: var(--text); }
+.gw-gh-step-row.is-clickable { cursor: pointer; border: 1px solid transparent; width: 100%; background: transparent; color: inherit; text-align: left; }
+.gw-gh-step-row.is-clickable:hover { background: rgba(56,189,248,.10); border-color: rgba(56,189,248,.22); }
+.gw-gh-step-row.is-clickable.active { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); font-weight: 600; }
+@media (max-width: 900px) {
+  .gw-gh-run-split { grid-template-columns: 1fr; gap: 10px; overflow: visible; }
+  .gw-gh-run-split > .azu-splitter { display: none; }
+  .gw-gh-run-left { max-height: 280px; }
+  .gw-gh-run-right { min-height: 320px; }
+}
+
+/* Anti-jitter: reserve scrollbar gutter on all Git Workbench scrollable panes */
+.gw-diff-fallback,
+.gw-graph-scroll,
+.gw-gh-grid,
+.gw-gh-grid.single-focus [data-gh-card="runs"] .gw-gh-wf-side,
+.gw-detail-pre,
+.gw-detail-modal .azu-modal-body,
+.gw-rel-pane .gw-detail-pre,
+.gw-md-preview,
+.gw-md-preview pre,
+.gw-rt-tree,
+.gw-rt-blocks-scroll,
+.gw-rt-diff,
+.gw-gh-list,
+.gw-term-out,
+.gw-term-suggest,
+.gw-code-preview,
+.gw-ref-list,
+.gw-term-sb-list,
+.gw-gh-log-body {
+  scrollbar-gutter: stable;
+}

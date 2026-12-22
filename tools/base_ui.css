@@ -860,6 +860,7 @@
 
   /* 11. Collapsible Panels (standard, compact strip, sticky group) */
   details.azu-collapse {
+    flex: 0 0 auto;
     margin-top: 10px;
     background: var(--panel-2);
     border: 1px solid var(--border);
@@ -1476,6 +1477,8 @@
     transition: opacity 0.14s ease, visibility 0.14s ease;
   }
   .azu-loading-pill.show { opacity: 1; visibility: visible; }
+  .azu-loading-dots,
+  .loading-dots { display: inline-flex; width: 1.4em; text-align: left; }
   .azu-loading-dots span,
   .loading-dots span { display: inline-block; animation: azuDot 1.2s infinite; opacity: 0.2; font-weight: 900; }
   .azu-loading-dots span:nth-child(2),
@@ -2302,4 +2305,26 @@ pre.azu-pre {
 [data-theme="light"] .azu-more-drawer-btn[aria-expanded="true"],
 [data-theme="light"] .azu-more-drawer-btn.has-active {
   color: #0369a1;
+}
+
+/* Anti-jitter: reserve scrollbar gutter across shared scrollable containers */
+html { scrollbar-gutter: stable; }
+html:has(body.azu-viewport-lock) { scrollbar-gutter: auto; }
+.azu-side-body,
+.azu-picker-list,
+.azu-picker-cats,
+.azu-picker-items,
+.azu-menu-pop,
+.azu-table-wrap,
+.guide-toc,
+.azu-modal-body,
+.guide-body,
+.azu-scroll-box,
+.azu-resizable-box,
+.azu-list,
+.azu-cmdp-list,
+pre.code-box,
+pre.azu-pre,
+pre.build-dialog-log {
+  scrollbar-gutter: stable;
 }

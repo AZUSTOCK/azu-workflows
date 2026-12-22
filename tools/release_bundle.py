@@ -830,6 +830,7 @@ def detect_release_context(repo_root: str | Path, version_tag: str = "") -> dict
     branch = ""
     dirty_files = 0
     local_tags: list[str] = []
+    local_branches: list[str] = []
 
     if (root / ".git").exists():
         is_git_repo = True
@@ -837,6 +838,9 @@ def detect_release_context(repo_root: str | Path, version_tag: str = "") -> dict
         if rc_t == 0 and out_t.strip():
             local_tags = [ln.strip() for ln in out_t.splitlines() if ln.strip()]
             suggested_tag = local_tags[0]
+        rc_b, out_b, _ = _tr.run_git(root, ["branch", "--format=%(refname:short)"], timeout=8)
+        if rc_b == 0 and out_b.strip():
+            local_branches = [ln.strip() for ln in out_b.splitlines() if ln.strip()]
         rc_s, out_s, _ = _tr.run_git(root, ["status", "--porcelain", "-b"], timeout=8)
         if rc_s == 0:
             lines = out_s.splitlines()
@@ -889,6 +893,8 @@ def detect_release_context(repo_root: str | Path, version_tag: str = "") -> dict
         "branch": branch,
         "dirty_files": dirty_files,
         "tag_local_exists": eff_tag in set(local_tags),
+        "local_tags": local_tags[:60],
+        "local_branches": local_branches[:40],
         "suggested_notes": notes,
         "notes_source": notes_source,
     }

@@ -279,15 +279,34 @@
 (function initHubGlobalRepoSwitcher() {
   const sel = document.getElementById('hub-global-repo-sel');
   if (!sel) return;
+  const wrap = document.getElementById('hub-repo-wrap');
+  const trigger = document.getElementById('hub-repo-trigger');
+  const labelEl = document.getElementById('hub-repo-label');
+  const searchInput = document.getElementById('hub-repo-search');
+  const listEl = document.getElementById('hub-repo-list');
   const normPath = (p) => (typeof window.azuNormPath === 'function' ? window.azuNormPath(p) : String(p || '').toLowerCase());
   const broadcast = (dir, force = false) => {
     document.querySelectorAll('iframe.tool-frame').forEach((f) => {
       try { f.contentWindow.postMessage({ type: 'azu-active-repo', targetDir: dir, force: Boolean(force) }, '*'); } catch {}
     });
   };
+  const picker = (wrap && trigger && listEl && typeof window.azuBindSearchPicker === 'function')
+    ? window.azuBindSearchPicker({
+        wrap,
+        trigger,
+        labelEl,
+        searchInput,
+        listEl,
+        backingSelect: sel,
+        onSelect: () => {
+          sel.dispatchEvent(new Event('change'));
+        },
+      })
+    : null;
   sel.addEventListener('change', () => {
     const val = sel.value || '';
     try { localStorage.setItem('azu_hub_active_repo', val); } catch {}
+    if (picker) picker.setValue(val, true);
     if (val) broadcast(val, true);
     if (typeof window.refreshHubTasksForActiveRepo === 'function') window.refreshHubTasksForActiveRepo(val);
   });
@@ -301,6 +320,7 @@
     const hit = Array.from(sel.options || []).find((o) => normPath(o.value) === targetNorm);
     if (hit && sel.value !== hit.value) {
       sel.value = hit.value;
+      if (picker) picker.setValue(hit.value, true);
       if (typeof window.refreshHubTasksForActiveRepo === 'function') window.refreshHubTasksForActiveRepo(hit.value);
     }
   });
@@ -311,17 +331,30 @@
     api('/api/registry').then((data) => {
       const repos = (data && Array.isArray(data.repos)) ? data.repos : [];
       if (!repos.length) return;
-      sel.innerHTML = `<option value="">-- 切換專案 --</option>` + repos.map((r) =>
-        `<option value="${esc(r.target_dir || '')}">${esc(r.repo_name || r.target_dir || '')}</option>`
-      ).join('');
       let saved = '';
       try { saved = localStorage.getItem('azu_hub_active_repo') || ''; } catch {}
-      if (saved && repos.some((r) => r.target_dir === saved)) {
-        sel.value = saved;
-      } else if (saved && typeof window.refreshHubTasksForActiveRepo === 'function') {
+      const initialVal = (saved && repos.some((r) => r.target_dir === saved)) ? saved : '';
+      if (saved && !initialVal && typeof window.refreshHubTasksForActiveRepo === 'function') {
         window.refreshHubTasksForActiveRepo('');
       }
-      sel.style.display = '';
+      if (picker) {
+        const items = [
+          { value: '', label: '切換專案（各分頁獨立）', group: '全域模式' },
+          ...repos.map((r) => ({
+            value: r.target_dir || '',
+            label: r.repo_name || r.target_dir || '',
+            group: '已追蹤專案',
+          })),
+        ];
+        picker.setItems(items, initialVal);
+      } else {
+        sel.innerHTML = `<option value="">-- 切換專案 --</option>` + repos.map((r) =>
+          `<option value="${esc(r.target_dir || '')}">${esc(r.repo_name || r.target_dir || '')}</option>`
+        ).join('');
+        sel.value = initialVal;
+      }
+      if (wrap) wrap.style.display = '';
+      else sel.style.display = '';
     }).catch(() => {});
   };
 })();

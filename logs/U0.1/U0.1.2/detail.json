@@ -1,0 +1,6 @@
+{
+  "version": "U0.1.2",
+  "status": "FEATURE",
+  "date": "2026-12-22",
+  "description": "Template UI Unification (azu-picker/azu-select/azu-collapse), Actions Split-Pane Step Log Viewer, Inline Commit Panel, Global Scrollbar Anti-Jitter & Datalist Auto-Suggestions"
+}

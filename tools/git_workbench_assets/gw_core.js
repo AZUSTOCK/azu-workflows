@@ -352,21 +352,59 @@ function syncCommitLoadMoreUi() {
   }
 }
 
+let _commitBranchPicker = null;
+function _ensureCommitBranchPicker() {
+  if (_commitBranchPicker) return _commitBranchPicker;
+  const wrap = $('commitBranchPickerWrap');
+  const trigger = $('commitBranchPickerBtn');
+  const listEl = $('commitBranchPickerList');
+  const sel = $('commitBranchSel');
+  if (wrap && trigger && listEl && typeof window.azuBindSearchPicker === 'function') {
+    _commitBranchPicker = window.azuBindSearchPicker({
+      wrap,
+      trigger,
+      labelEl: $('commitBranchPickerLbl'),
+      searchInput: $('commitBranchPickerSearch'),
+      listEl,
+      backingSelect: sel,
+      onSelect: () => {
+        if (sel && typeof sel.onchange === 'function') sel.onchange();
+      },
+    });
+  }
+  return _commitBranchPicker;
+}
+
 function syncCommitBranchOptions(branches) {
   const sel = $('commitBranchSel');
   if (!sel) return;
   const prev = state.commitBranch || '';
-  const opts = [
-    `<option value="">所有分支</option>`,
-    `<option value="HEAD">目前分支 (HEAD)</option>`,
-    ...(branches || []).map(b => `<option value="${esc(b.name)}">${esc(b.name)}${b.current ? ' *' : ''}</option>`),
-  ];
-  sel.innerHTML = opts.join('');
-  if (prev && Array.from(sel.options).some(o => o.value === prev)) {
-    sel.value = prev;
+  const brList = Array.isArray(branches) ? branches : [];
+  const validVals = new Set(['', 'HEAD', ...brList.map(b => b.name)]);
+  const nextVal = validVals.has(prev) ? prev : '';
+  if (!nextVal) state.commitBranch = '';
+  const picker = _ensureCommitBranchPicker();
+  if (picker) {
+    const items = [
+      { value: '', label: '所有分支', group: '快捷篩選' },
+      { value: 'HEAD', label: '目前分支 (HEAD)', group: '快捷篩選' },
+      ...brList.map(b => ({
+        value: b.name,
+        label: b.name,
+        group: '本地分支',
+        badge: b.current ? '目前' : '',
+        optionLabel: b.name + (b.current ? ' *' : ''),
+      })),
+    ];
+    picker.setItems(items, nextVal);
   } else {
-    sel.value = '';
-    state.commitBranch = '';
+    const opts = [
+      `<option value="">所有分支</option>`,
+      `<option value="HEAD">目前分支 (HEAD)</option>`,
+      ...brList.map(b => `<option value="${esc(b.name)}">${esc(b.name)}${b.current ? ' *' : ''}</option>`),
+    ];
+    sel.innerHTML = opts.join('');
+    sel.value = nextVal;
   }
   const clr = $('commitFilterClearBtn');
   if (clr) clr.style.display = (state.commitBranch || state.commitQuery || state.commitAuthor || state.commitPath) ? '' : 'none';
@@ -553,7 +591,6 @@ window.gwRefreshCommitBadges = () => {
 
 function renderCommitTree(commits) {
   state.commits = Array.isArray(commits) ? commits : [];
-  if (typeof window.gwSyncRecentCommitMsgs === 'function') window.gwSyncRecentCommitMsgs(state.commits);
   syncCommitLoadMoreUi();
   if (state.selectedCommit && !state.commits.some(c => c.hash === state.selectedCommit)) {
     state.selectedCommit = '';
@@ -633,34 +670,60 @@ function renderAll(d, opts) {
 
   state.githubUrl = String(d.github_url || '').replace(/\/+$/, '');
   const _brGhLink = (state.githubUrl && d.branch && d.branch !== '-')
-    ? ` <a class="azu-btn xs" href="${esc(state.githubUrl + '/tree/' + encodeURIComponent(d.branch))}" target="_blank" rel="noopener noreferrer" title="在 GitHub 開啟目前分支" style="padding:1px 4px;vertical-align:middle;"><span data-svg="externalLink"></span></a>`
+    ? ` <a class="azu-btn xs" href="${esc(state.githubUrl + '/tree/' + encodeURIComponent(d.branch))}" target="_blank" rel="noopener noreferrer" title="在 GitHub 開啟目前分支" style="padding:1px 4px;vertical-align:middle;" onclick="event.stopPropagation()"><span data-svg="externalLink"></span></a>`
     : '';
   const s = d.summary || {};
   $('statsRow').innerHTML = `
-    <div class="azu-stat"><b>${esc(d.branch || '-')}${_brGhLink}</b><span>目前分支</span></div>
+    <div class="azu-stat gw-stat-branch-trigger" id="gwBranchStatTrigger" role="button" tabindex="0" aria-haspopup="menu" aria-expanded="false" title="點擊快速切換或建立分支"><b>${esc(d.branch || '-')}<span class="gw-stat-branch-caret" aria-hidden="true">▾</span>${_brGhLink}</b><span>目前分支</span></div>
     <div class="azu-stat"><b>${s.dirty_files || 0}</b><span>未提交變更</span></div>
     <div class="azu-stat"><b>${s.stash_count || 0}</b><span>Stash 暫存</span></div>
     <div class="azu-stat"><b>+${s.ahead || 0} / -${s.behind || 0}</b><span>領先 / 落後</span></div>
     <div class="azu-stat"><b>${s.merged_cleanable || 0}</b><span>可清理已合併分支</span></div>
   `;
   if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs($('statsRow'));
+  if (typeof window.gwBindBranchStatTrigger === 'function') window.gwBindBranchStatTrigger();
 
   const files = d.files || [];
   const fileMap = new Map(files.map(f => [f.path, f]));
+  if (typeof window.azuSyncDatalist === 'function') {
+    const opts = [];
+    files.forEach((f) => {
+      const p = String(f.path || '').replace(/\\/g, '/');
+      const idx = p.lastIndexOf('/');
+      if (idx > 0) opts.push(p.slice(0, idx + 1));
+      const dot = p.lastIndexOf('.');
+      if (dot > idx && p.length - dot <= 8) opts.push(p.slice(dot));
+    });
+    window.azuSyncDatalist('gwChangesSearch', 'gwChangesSearchList', opts, { max: 50 });
+  }
   const aheadCnt = Number(s.ahead || 0);
   const hasUpstream = Boolean(d.upstream);
+  const pushDisabled = hasUpstream ? aheadCnt <= 0 : false;
+  const pushLabel = hasUpstream ? (aheadCnt > 0 ? `Push ↑${aheadCnt}` : 'Push') : 'Push (設定上游)';
   const pushBtn = $('pushBtn');
   if (pushBtn) {
-    pushBtn.disabled = hasUpstream ? aheadCnt <= 0 : false;
-    pushBtn.textContent = hasUpstream ? (aheadCnt > 0 ? `Push ↑${aheadCnt}` : 'Push') : 'Push (設定上游)';
+    pushBtn.disabled = pushDisabled;
+    pushBtn.textContent = pushLabel;
   }
+  const qPushBtn = $('gwQuickPushBtn');
+  if (qPushBtn) {
+    qPushBtn.disabled = pushDisabled;
+    qPushBtn.textContent = hasUpstream ? (aheadCnt > 0 ? `Push ↑${aheadCnt}` : 'Push') : 'Push';
+  }
+  const behindCnt = Number(s.behind || 0);
+  const detached = !s.branch || s.branch === '-';
+  const pullLabel = behindCnt > 0 ? `Pull ↓${behindCnt}` : 'Pull';
   const pullBtn = $('pullBtn');
   if (pullBtn) {
-    const behindCnt = Number(s.behind || 0);
-    const detached = !s.branch || s.branch === '-';
     pullBtn.disabled = detached;
     pullBtn.classList.toggle('warn', behindCnt > 0);
-    pullBtn.textContent = behindCnt > 0 ? `Pull ↓${behindCnt}` : 'Pull';
+    pullBtn.textContent = pullLabel;
+  }
+  const qPullBtn = $('gwQuickPullBtn');
+  if (qPullBtn) {
+    qPullBtn.disabled = detached;
+    qPullBtn.classList.toggle('warn', behindCnt > 0);
+    qPullBtn.textContent = pullLabel;
   }
   const stagedCount = files.filter(f => f.staged).length;
   if ($('stageAllBtn')) $('stageAllBtn').disabled = !files.length;
@@ -822,7 +885,7 @@ function renderAll(d, opts) {
           };
         });
       }
-      window.gwCurrentChangeDiff = { path: relPath, diff: r.diff || '', staged: Boolean(fileObj && fileObj.staged && !fileObj.unstaged) };
+      window.gwCurrentChangeDiff = { path: relPath, diff: r.diff || '', staged: Boolean(_fMeta && _fMeta.staged && !_fMeta.unstaged) };
       if ($('gwHunkStageBtn')) $('gwHunkStageBtn').style.display = (r.diff && r.diff.includes('@@ ')) ? '' : 'none';
       if ($('gwChangeFileHistBtn')) $('gwChangeFileHistBtn').style.display = '';
       if ($('gwCopyChangePathBtn')) $('gwCopyChangePathBtn').style.display = '';
@@ -1333,7 +1396,7 @@ function renderAll(d, opts) {
       }).join('')
     : '<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">尚無本地分支（建立第一筆 Commit 後即顯示）。</div>';
 
-  const switchBranchSmart = async (bname) => {
+  const switchBranchSmart = window.gwSwitchBranchSmart = async (bname) => {
     try {
       await api('/api/git-wb/branch-switch', { target_dir: $('targetDir').value.trim(), name: bname });
       toast(['已切換至分支', bname].join(' '));
@@ -1725,6 +1788,7 @@ async function inspectRepo() {
     state.commitsHasMore = false;
     state.commitsLoading = false;
     if ($('commitBranchSel')) $('commitBranchSel').value = '';
+    if (_commitBranchPicker) _commitBranchPicker.setValue('', true);
     if ($('commitSearchInp')) $('commitSearchInp').value = '';
     if ($('commitAuthorInp')) $('commitAuthorInp').value = '';
     if ($('commitPathBar')) $('commitPathBar').style.display = 'none';
@@ -1965,7 +2029,7 @@ $('unstageAllBtn').onclick = () => withBtnBusy($('unstageAllBtn'), '', async () 
     await refreshChangesOnly();
   } catch (err) { toast(err.message || '取消暫存失敗', true); }
 });
-const runCommitAction = async (forceStageAll = false) => {
+const runCommitAction = async (forceStageAll = false, pushAfter = false) => {
   const msg = $('commitMsgInp').value.trim();
   if (!msg) return toast('請輸入 Commit 訊息', true);
   const amend = Boolean($('commitAmendChk') && $('commitAmendChk').checked);
@@ -1980,8 +2044,8 @@ const runCommitAction = async (forceStageAll = false) => {
     if (!ok) return;
     stageAll = true;
   }
-  const btn = forceStageAll ? $('stageCommitBtn') : $('commitBtn');
-  const otherBtn = forceStageAll ? $('commitBtn') : $('stageCommitBtn');
+  const btn = $('commitBtn');
+  const otherBtn = $('stageCommitBtn');
   if (btn) { btn.disabled = true; btn.classList.add('is-busy'); }
   if (otherBtn) otherBtn.disabled = true;
   try {
@@ -1989,7 +2053,16 @@ const runCommitAction = async (forceStageAll = false) => {
     $('commitMsgInp').value = ''; try { localStorage.removeItem('azu_gw_commit_draft'); } catch (_) {} syncCommitLen();
     if ($('commitAmendChk')) $('commitAmendChk').checked = false;
     state.repoTreeFiles = null;
-    toast(amend ? '已修補上一筆 Commit (--amend)' : (stageAll ? '已暫存全部變更並 Commit 成功' : 'Commit 成功'));
+    if (pushAfter) {
+      try {
+        const pr = await api('/api/git-wb/push', { target_dir: $('targetDir').value.trim() });
+        toast(`已提交並推送分支 ${pr.branch || ''}`.trim());
+      } catch (perr) {
+        toast(`Commit 已成功，但 Push 失敗：${perr.message || '請稍後手動推送'}`, true);
+      }
+    } else {
+      toast(amend ? '已修補上一筆 Commit (--amend)' : (stageAll ? '已暫存全部變更並 Commit 成功' : 'Commit 成功'));
+    }
     await inspectRepo();
   } catch (err) { toast(err.message || 'Commit 失敗', true); }
   finally {
@@ -1997,8 +2070,10 @@ const runCommitAction = async (forceStageAll = false) => {
     if (otherBtn) otherBtn.disabled = false;
   }
 };
-$('commitBtn').onclick = () => runCommitAction(false);
-if ($('stageCommitBtn')) $('stageCommitBtn').onclick = () => runCommitAction(true);
+$('commitBtn').onclick = () => runCommitAction(false, false);
+if ($('stageCommitBtn')) $('stageCommitBtn').onclick = () => runCommitAction(true, false);
+if ($('commitPushBtn')) $('commitPushBtn').onclick = () => runCommitAction(false, true);
+if ($('stageCommitPushBtn')) $('stageCommitPushBtn').onclick = () => runCommitAction(true, true);
 $('commitMsgInp').addEventListener('input', syncCommitLen);
 $('commitMsgInp').addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runCommitAction(); }
@@ -2280,8 +2355,9 @@ window.gwJumpToCommit = async (sha, opts) => {
     state.commitAuthor = '';
     state.commitPath = '';
     if ($('commitBranchSel')) $('commitBranchSel').value = '';
-    if ($('commitSearchInput')) $('commitSearchInput').value = '';
-    if ($('commitAuthorInput')) $('commitAuthorInput').value = '';
+    if (_commitBranchPicker) _commitBranchPicker.setValue('', true);
+    if ($('commitSearchInp')) $('commitSearchInp').value = '';
+    if ($('commitAuthorInp')) $('commitAuthorInp').value = '';
     if ($('commitPathBar')) $('commitPathBar').style.display = 'none';
     if ($('commitFilterClearBtn')) $('commitFilterClearBtn').style.display = 'none';
     await fetchCommitsPage(false);
@@ -2422,21 +2498,73 @@ document.addEventListener('keydown', (e) => {
 
 // --- Commit Box Collapse, Diff Ignore-WS, Recent Messages & Draft, Focus Auto-Refresh, Command Palette ---
 (function initGwExtraErgonomics() {
-  // 1. Commit Box collapse toggle
+  // 1. Commit Box collapse toggle (keeps a 1-line quick bar visible when collapsed)
   const toggleBtn = $('gwCommitBoxToggleBtn');
-  const commitBox = document.querySelector('#panel-changes .gw-commit-box');
-  const applyCommitBoxState = () => {
-    const collapsed = localStorage.getItem('azu_gw_commit_box_collapsed') === '1';
+  const commitBox = $('gwCommitBox') || document.querySelector('#panel-changes .gw-commit-box');
+  const msgInp = $('commitMsgInp');
+  const quickExpandBtn = $('gwCommitQuickExpandBtn');
+  const syncQuickDraftPreview = () => {
+    if (!quickExpandBtn || !msgInp) return;
+    const firstLine = (msgInp.value || '').trim().split('\n')[0].trim();
+    if (firstLine) {
+      quickExpandBtn.textContent = firstLine.length > 32 ? `草稿：${firstLine.slice(0, 32)}…` : `草稿：${firstLine}`;
+      quickExpandBtn.classList.add('has-draft');
+    } else {
+      quickExpandBtn.textContent = '展開輸入 Commit 訊息…';
+      quickExpandBtn.classList.remove('has-draft');
+    }
+  };
+  const setCommitBoxCollapsed = (collapsed, focusInput = false) => {
+    try { localStorage.setItem('azu_gw_commit_box_collapsed', collapsed ? '1' : '0'); } catch (_) {}
     if (commitBox) commitBox.classList.toggle('is-collapsed', collapsed);
     if (toggleBtn) toggleBtn.textContent = collapsed ? '展開提交區' : '折疊提交區';
+    syncQuickDraftPreview();
+    if (!collapsed && focusInput && msgInp) setTimeout(() => msgInp.focus(), 20);
   };
   if (toggleBtn && commitBox) {
     toggleBtn.addEventListener('click', () => {
       const next = localStorage.getItem('azu_gw_commit_box_collapsed') !== '1';
-      try { localStorage.setItem('azu_gw_commit_box_collapsed', next ? '1' : '0'); } catch (_) {}
-      applyCommitBoxState();
+      setCommitBoxCollapsed(next, !next);
     });
-    applyCommitBoxState();
+    setCommitBoxCollapsed(localStorage.getItem('azu_gw_commit_box_collapsed') === '1', false);
+  }
+  if (quickExpandBtn) {
+    quickExpandBtn.addEventListener('click', () => setCommitBoxCollapsed(false, true));
+  }
+  if ($('gwQuickCommitBtn')) {
+    $('gwQuickCommitBtn').addEventListener('click', () => {
+      if (msgInp && msgInp.value.trim()) {
+        runCommitAction(false, false);
+      } else {
+        setCommitBoxCollapsed(false, true);
+      }
+    });
+  }
+  if ($('gwQuickPullBtn')) $('gwQuickPullBtn').addEventListener('click', () => { if ($('pullBtn')) $('pullBtn').click(); });
+  if ($('gwQuickPushBtn')) $('gwQuickPushBtn').addEventListener('click', () => { if ($('pushBtn')) $('pushBtn').click(); });
+
+  // 1b. Split Commit dropdown menu (uses template .azu-menu-wrap + azuBindDropdownMenu)
+  const splitWrap = $('gwCommitSplitWrap');
+  const splitBtn = $('gwCommitSplitMenuBtn');
+  if (splitWrap && splitBtn && typeof window.azuBindDropdownMenu === 'function') {
+    window.azuBindDropdownMenu(splitWrap, splitBtn, { align: 'right' });
+  }
+
+  // 1c. Conventional Commit prefix chips toggle
+  const ccToggleBtn = $('gwCcToggleBtn');
+  const ccChips = $('gwCcChips');
+  if (ccToggleBtn && ccChips) {
+    const applyCcState = (open) => {
+      ccChips.classList.toggle('is-hidden', !open);
+      ccToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      ccToggleBtn.textContent = open ? '前綴 ▴' : '前綴 ▾';
+    };
+    applyCcState(localStorage.getItem('azu_gw_cc_chips_open') === '1');
+    ccToggleBtn.addEventListener('click', () => {
+      const next = ccChips.classList.contains('is-hidden');
+      try { localStorage.setItem('azu_gw_cc_chips_open', next ? '1' : '0'); } catch (_) {}
+      applyCcState(next);
+    });
   }
 
   // 2. Diff Ignore Whitespace (-w) toggle
@@ -2465,9 +2593,7 @@ document.addEventListener('keydown', (e) => {
   });
   syncIgnoreWsBtns();
 
-  // 3. Recent commit messages dropdown + auto-save draft
-  const msgInp = $('commitMsgInp');
-  const recentSel = $('gwRecentCommitMsgSel');
+  // 3. Auto-save commit draft
   if (msgInp) {
     try {
       const savedDraft = localStorage.getItem('azu_gw_commit_draft') || '';
@@ -2478,29 +2604,131 @@ document.addEventListener('keydown', (e) => {
     } catch (_) {}
     msgInp.addEventListener('input', () => {
       try { localStorage.setItem('azu_gw_commit_draft', msgInp.value || ''); } catch (_) {}
+      syncQuickDraftPreview();
     });
+    syncQuickDraftPreview();
   }
-  window.gwSyncRecentCommitMsgs = (commits) => {
-    if (!recentSel) return;
-    const seen = new Set();
-    const list = [];
-    (commits || []).forEach((c) => {
-      const s = String((c && c.subject) || '').trim();
-      if (s && !seen.has(s) && list.length < 10) { seen.add(s); list.push(s); }
-    });
-    recentSel.innerHTML = '<option value="">最近訊息…</option>' + list.map((s) => `<option value="${esc(s)}">${esc(s.length > 36 ? s.slice(0, 36) + '…' : s)}</option>`).join('');
+
+  // 3b. Clickable "目前分支" KPI card -> Branch Switcher Popover (uses template .azu-picker-pop)
+  let branchPop = document.getElementById('gwBranchSwitcherPop');
+  if (!branchPop) {
+    branchPop = document.createElement('div');
+    branchPop.id = 'gwBranchSwitcherPop';
+    branchPop.className = 'azu-picker-pop gw-branch-pop-fixed';
+    branchPop.setAttribute('role', 'listbox');
+    document.body.appendChild(branchPop);
+  }
+  const closeBranchPop = () => {
+    branchPop.classList.remove('open');
+    const trig = $('gwBranchStatTrigger');
+    if (trig) {
+      trig.classList.remove('is-open');
+      trig.setAttribute('aria-expanded', 'false');
+    }
   };
-  if (recentSel && msgInp) {
-    recentSel.addEventListener('change', () => {
-      const v = recentSel.value || '';
-      if (v) {
-        msgInp.value = v;
-        msgInp.dispatchEvent(new Event('input'));
-        msgInp.focus();
-      }
-      recentSel.value = '';
-    });
+  if (typeof window.azuRegisterPopover === 'function') {
+    window.azuRegisterPopover(branchPop, closeBranchPop);
   }
+  document.addEventListener('click', (e) => {
+    if (!branchPop.classList.contains('open')) return;
+    const trig = $('gwBranchStatTrigger');
+    if (!branchPop.contains(e.target) && (!trig || !trig.contains(e.target))) closeBranchPop();
+  });
+  const renderBranchPopList = (filterText = '') => {
+    const listEl = branchPop.querySelector('#gwBranchPopList');
+    if (!listEl) return;
+    const q = String(filterText || '').trim().toLowerCase();
+    const branches = (state.data && Array.isArray(state.data.branches)) ? state.data.branches : [];
+    const curName = (state.data && state.data.branch) || '';
+    const filtered = branches.filter((b) => !q || String(b.name || '').toLowerCase().includes(q));
+    if (!filtered.length) {
+      listEl.innerHTML = '<div class="azu-picker-empty">找不到符合的本地分支</div>';
+      return;
+    }
+    listEl.innerHTML = filtered.map((b) => {
+      const isCur = Boolean(b.current || b.name === curName);
+      return `<button type="button" class="azu-picker-opt${isCur ? ' active' : ''}" role="option" aria-selected="${isCur ? 'true' : 'false'}" data-pop-sw-branch="${esc(b.name)}"${isCur ? ' disabled' : ''}>
+        <span class="azu-picker-lbl mono">${esc(b.name)}</span>
+        ${isCur ? '<span class="azu-picker-badge">✓</span>' : ''}
+      </button>`;
+    }).join('');
+    listEl.querySelectorAll('[data-pop-sw-branch]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const bname = btn.dataset.popSwBranch;
+        if (!bname) return;
+        closeBranchPop();
+        if (typeof window.gwSwitchBranchSmart === 'function') {
+          await window.gwSwitchBranchSmart(bname);
+        }
+      });
+    });
+  };
+  const openBranchPop = () => {
+    const trig = $('gwBranchStatTrigger');
+    if (!trig) return;
+    if (branchPop.classList.contains('open')) {
+      closeBranchPop();
+      return;
+    }
+    if (typeof window.azuCloseAllPopovers === 'function') window.azuCloseAllPopovers(branchPop);
+    const branches = (state.data && Array.isArray(state.data.branches)) ? state.data.branches : [];
+    branchPop.innerHTML = `
+      <div class="azu-picker-grp" style="display:flex;align-items:center;justify-content:space-between;"><span>快速切換本地分支</span><span class="mono">${branches.length}</span></div>
+      <input type="text" id="gwBranchPopFilter" class="azu-picker-search" placeholder="篩選分支名稱…" autocomplete="off" />
+      <div class="azu-picker-list" id="gwBranchPopList"></div>
+      <div class="gw-branch-pop-foot">
+        <button type="button" id="gwBranchPopCreateBtn" class="azu-btn xs primary">+ 建立新分支…</button>
+        <button type="button" id="gwBranchPopManageBtn" class="azu-btn xs">前往分支管理</button>
+      </div>
+    `;
+    renderBranchPopList('');
+    const filterInp = branchPop.querySelector('#gwBranchPopFilter');
+    if (filterInp) {
+      filterInp.addEventListener('input', () => renderBranchPopList(filterInp.value));
+    }
+    const createBtn = branchPop.querySelector('#gwBranchPopCreateBtn');
+    if (createBtn) {
+      createBtn.addEventListener('click', async () => {
+        closeBranchPop();
+        const name = await promptDialog('輸入新分支名稱（將自動建立並切換）：', '', { title: '建立並切換新分支' });
+        if (!name || !name.trim()) return;
+        try {
+          await api('/api/git-wb/branch-create', { target_dir: $('targetDir').value.trim(), name: name.trim(), checkout: true });
+          toast(`已建立並切換至 ${name.trim()}`);
+          await inspectRepo();
+        } catch (err) { toast(err.message || '建立分支失敗', true); }
+      });
+    }
+    const manageBtn = branchPop.querySelector('#gwBranchPopManageBtn');
+    if (manageBtn) {
+      manageBtn.addEventListener('click', () => {
+        closeBranchPop();
+        switchTab('branches');
+      });
+    }
+    const rect = trig.getBoundingClientRect();
+    branchPop.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 290)) + 'px';
+    branchPop.style.top = Math.min(rect.bottom + 6, window.innerHeight - 160) + 'px';
+    branchPop.classList.add('open');
+    trig.classList.add('is-open');
+    trig.setAttribute('aria-expanded', 'true');
+    if (filterInp) setTimeout(() => filterInp.focus(), 20);
+  };
+  window.gwBindBranchStatTrigger = () => {
+    const trig = $('gwBranchStatTrigger');
+    if (!trig) return;
+    trig.onclick = (e) => {
+      if (e.target.closest('a')) return;
+      e.stopPropagation();
+      openBranchPop();
+    };
+    trig.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openBranchPop();
+      }
+    };
+  };
 
   // 4. Focus Auto-Refresh (throttled 4s, skips active modal or typing)
   let lastFocusRefresh = 0;

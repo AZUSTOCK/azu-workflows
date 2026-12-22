@@ -861,7 +861,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl) {
     if (!allow) return;
   }
   _ghDetailBeforeClose = null;
-  if (modalBox) modalBox.classList.toggle('is-split', kind === 'release');
+  if (modalBox) modalBox.classList.toggle('is-split', kind === 'release' || kind === 'run');
   const reqId = ++state.ghDetailReqId;
   const tgt = $('targetDir').value.trim();
   const cacheKey = `${tgt}|${kind}|${ref}`;
@@ -902,98 +902,207 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl) {
         const sec = Math.round(ms / 1000);
         return sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${sec % 60}s`;
       };
+      if (!state.ghJobLogCache) state.ghJobLogCache = new Map();
       const jobs = Array.isArray(d.jobs) ? d.jobs : [];
       const jobsHtml = jobs.length
-        ? `<div style="display:flex;flex-direction:column;gap:6px;">` + jobs.map((j, jIdx) => {
+        ? jobs.map((j, jIdx) => {
             const jc = j.conclusion === 'success' ? 'ok' : (j.conclusion === 'failure' ? 'warn' : '');
             const steps = Array.isArray(j.steps) ? j.steps : [];
             const jDur = _fmtStepDur(j.startedAt, j.completedAt);
-            const autoOpen = jobs.length === 1 || j.conclusion === 'failure';
+            const autoOpen = jobs.length === 1 || j.conclusion === 'failure' || jIdx === 0;
+            const jobIdStr = j.databaseId ? String(j.databaseId) : '';
             const stepsHtml = steps.length
               ? `<div class="gw-gh-steps-list">` + steps.map((st, sIdx) => {
                   const sc = String(st.conclusion || st.status || '').toLowerCase();
                   const icon = sc === 'success' ? '✓' : (sc === 'failure' || sc === 'cancelled' || sc === 'timed_out' ? '✕' : (sc === 'skipped' ? '⊘' : '◌'));
                   const icls = sc === 'success' ? 'ok' : (sc === 'failure' || sc === 'cancelled' || sc === 'timed_out' ? 'warn' : 'muted');
                   const sDur = _fmtStepDur(st.startedAt, st.completedAt);
-                  return `<div class="gw-gh-step-row"><div class="gw-gh-step-left"><span class="gw-gh-step-icon ${icls}">${icon}</span><span class="gw-gh-step-name" title="${esc(st.name || '')}">${esc(String(st.number || (sIdx + 1)))}. ${esc(st.name || 'Step')}</span></div><span class="gw-gh-step-dur">${esc(sDur || sc)}</span></div>`;
+                  const sName = String(st.name || 'Step');
+                  return `<button type="button" class="gw-gh-step-row is-clickable" data-gh-step-btn="1" data-gh-job-id="${esc(jobIdStr)}" data-gh-job-name="${esc(j.name || 'Job')}" data-gh-step-name="${esc(sName)}" data-gh-step-conc="${esc(sc)}"><div class="gw-gh-step-left"><span class="gw-gh-step-icon ${icls}">${icon}</span><span class="gw-gh-step-name" title="${esc(sName)}">${esc(String(st.number || (sIdx + 1)))}. ${esc(sName)}</span></div><span class="gw-gh-step-dur">${esc(sDur || sc)}</span></button>`;
                 }).join('') + `</div>`
               : `<div style="font-size:11.5px;color:var(--muted);">此 Job 尚無步驟明細。</div>`;
-            const jobIdStr = j.databaseId ? String(j.databaseId) : '';
             const logBar = jobIdStr
-              ? `<div class="gw-gh-job-log-bar"><span style="font-size:11px;color:var(--muted);">Job #${esc(jobIdStr)}</span><div style="display:flex;gap:6px;"><button type="button" class="azu-btn xs" data-gh-job-log="${esc(jobIdStr)}" data-gh-job-idx="${jIdx}">檢視執行 Log</button></div></div><div id="ghJobLogBox_${jIdx}" style="display:none;"></div>`
+              ? `<div class="gw-gh-job-log-bar"><span style="font-size:11px;color:var(--muted);">Job #${esc(jobIdStr)}</span><button type="button" class="azu-btn xs" data-gh-job-full-btn="1" data-gh-job-id="${esc(jobIdStr)}" data-gh-job-name="${esc(j.name || 'Job')}">檢視完整 Job Log</button></div>`
               : '';
             const metaTxt = [steps.length ? `${steps.length} 步驟` : '', jDur].filter(Boolean).join(' · ');
-            return `<details class="gw-gh-job-card"${autoOpen ? ' open' : ''}><summary class="gw-gh-job-summary"><div class="gw-gh-job-title-wrap"><span class="gw-gh-job-chev">▶</span><span style="font-size:12px;font-weight:600;">${esc(j.name || 'Job')}</span>${metaTxt ? `<span style="font-size:11px;color:var(--muted);">${esc(metaTxt)}</span>` : ''}</div><span class="azu-pill ${jc}" style="font-size:10.5px;">${esc(j.conclusion || j.status || '')}</span></summary><div class="gw-gh-job-body">${stepsHtml}${logBar}</div></details>`;
-          }).join('') + `</div>`
-        : '';
-      const logHeader = `<div class="gw-md-head"><div style="font-size:12px;font-weight:600;color:var(--warn);">失敗 Log 摘要</div><button type="button" id="ghFailedLogCopyBtn" class="azu-btn small"${res.failed_log ? '' : ' disabled'}><span data-svg="copy"></span><span>複製</span></button></div>`;
-      const logSection = res.failed_log
-        ? `${logHeader}<pre class="gw-detail-pre" data-resize-h-key="gw-detail-pre">${esc(res.failed_log)}</pre>`
-        : (res.has_failed_log
-          ? `${logHeader}<div id="ghFailedLogBox" style="font-size:12px;color:var(--muted);padding:8px 10px;border:1px dashed var(--border);border-radius:8px;">背景載入失敗 Log 中…</div>`
-          : '');
+            return `<details class="azu-collapse"${autoOpen ? ' open' : ''}><summary class="azu-collapse-head"><span style="display:inline-flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto;"><span class="azu-chev" data-svg="chevronRight"></span><span style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(j.name || 'Job')}">${esc(j.name || 'Job')}</span>${metaTxt ? `<span style="font-size:11px;color:var(--muted);font-weight:400;flex-shrink:0;">${esc(metaTxt)}</span>` : ''}</span><span class="azu-collapse-meta" style="flex-shrink:0;"><span class="azu-pill ${jc}" style="font-size:10.5px;">${esc(j.conclusion || j.status || '')}</span></span></summary><div class="azu-collapse-body">${stepsHtml}${logBar}</div></details>`;
+          }).join('')
+        : '<div style="font-size:12px;color:var(--muted);padding:10px;">此執行紀錄尚無 Job 明細。</div>';
+      const hasFailedSummary = Boolean(res.failed_log || res.has_failed_log);
       body.innerHTML = [
-        `<div style="font-size:12px;color:var(--muted);" class="mono">Workflow: ${esc(d.workflowName || '')} · Branch: ${esc(d.headBranch || '')} · Event: ${esc(d.event || '')}</div>`,
-        (typeof window.gwRenderCommitChip === 'function' ? window.gwRenderCommitChip(d.target_commit || (d.headSha ? { sha: d.headSha, short: String(d.headSha).slice(0, 7), local_exists: true } : null), { label: '觸發 Commit' }) : ''),
-        jobsHtml ? `<div style="font-size:12px;font-weight:600;">Jobs 狀態</div>${jobsHtml}` : '',
-        logSection,
+        `<div style="flex:0 0 auto;display:flex;flex-direction:column;gap:6px;">
+          <div style="font-size:12px;color:var(--muted);" class="mono">Workflow: ${esc(d.workflowName || '')} · Branch: ${esc(d.headBranch || '')} · Event: ${esc(d.event || '')}</div>
+          ${typeof window.gwRenderCommitChip === 'function' ? window.gwRenderCommitChip(d.target_commit || (d.headSha ? { sha: d.headSha, short: String(d.headSha).slice(0, 7), local_exists: true } : null), { label: '觸發 Commit' }) : ''}
+        </div>`,
+        `<div class="gw-gh-run-split">
+          <div class="gw-gh-run-left">
+            <div style="font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:space-between;"><span>Jobs 與執行步驟</span><span style="font-size:11px;color:var(--muted);font-weight:400;">點選步驟查看輸出</span></div>
+            ${jobsHtml}
+          </div>
+          <div class="azu-splitter" data-split-key="gw-gh-run" data-split-var="--gw-gh-run-left" data-split-min="240" data-split-other-min="300" title="拖曳調整左右寬度（雙擊重設）"></div>
+          <div class="gw-gh-run-right">
+            <div class="gw-gh-log-head">
+              <div id="ghRunLogTitle" class="gw-gh-log-title">請點選左側步驟檢視執行內容</div>
+              <div class="azu-row" style="gap:4px;flex-shrink:0;">
+                <button type="button" id="ghRunModeStepBtn" class="azu-btn xs primary" disabled>僅此步驟</button>
+                <button type="button" id="ghRunModeFullBtn" class="azu-btn xs" disabled>完整 Job Log</button>
+                ${hasFailedSummary ? '<button type="button" id="ghRunModeFailBtn" class="azu-btn xs warn">失敗摘要</button>' : ''}
+                <button type="button" id="ghRunCopyLogBtn" class="azu-btn xs" disabled><span data-svg="copy"></span><span>複製</span></button>
+              </div>
+            </div>
+            <div id="ghRunLogBody" class="gw-gh-log-body">
+              <div style="font-size:12px;color:var(--muted);">點選左側任一 Job 或步驟，即可在此即時載入並檢視該步驟的實際執行輸出。</div>
+            </div>
+          </div>
+        </div>`,
       ].join('');
       if (typeof window.gwBindCommitChips === 'function') window.gwBindCommitChips(body, { returnLabel: title || `Run #${ref}`, reopen: () => bd.classList.add('open') });
       if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(body);
-      if (typeof window.azuInitResizableBoxes === 'function') window.azuInitResizableBoxes();
-      body.querySelectorAll('[data-gh-job-log]').forEach(btn => {
-        btn.onclick = async () => {
-          const jid = btn.dataset.ghJobLog || '';
-          const jIdx = btn.dataset.ghJobIdx || '0';
-          const box = document.getElementById(`ghJobLogBox_${jIdx}`);
-          if (!jid || !box) return;
-          if (box.dataset.loaded === '1') {
-            box.style.display = box.style.display === 'none' ? 'block' : 'none';
+      if (typeof window.azuInitSplitters === 'function') window.azuInitSplitters();
+
+      const logTitleEl = $('ghRunLogTitle');
+      const logBodyEl = $('ghRunLogBody');
+      const modeStepBtn = $('ghRunModeStepBtn');
+      const modeFullBtn = $('ghRunModeFullBtn');
+      const modeFailBtn = $('ghRunModeFailBtn');
+      const copyBtn = $('ghRunCopyLogBtn');
+      const runViewer = { jobId: '', jobName: '', stepName: '', mode: 'step', currentText: '' };
+
+      const findStepLog = (lr, stepName) => {
+        const map = (lr && lr.steps_logs && typeof lr.steps_logs === 'object') ? lr.steps_logs : {};
+        if (Object.prototype.hasOwnProperty.call(map, stepName)) return map[stepName];
+        const low = String(stepName || '').trim().toLowerCase();
+        const keys = Object.keys(map);
+        const exactCi = keys.find((k) => k.trim().toLowerCase() === low);
+        if (exactCi) return map[exactCi];
+        const partial = keys.find((k) => {
+          const kl = k.trim().toLowerCase();
+          return low && (kl.includes(low) || low.includes(kl));
+        });
+        return partial ? map[partial] : null;
+      };
+
+      const syncModeButtons = () => {
+        if (modeStepBtn) {
+          modeStepBtn.disabled = !runViewer.jobId || !runViewer.stepName;
+          modeStepBtn.classList.toggle('primary', runViewer.mode === 'step');
+        }
+        if (modeFullBtn) {
+          modeFullBtn.disabled = !runViewer.jobId;
+          modeFullBtn.classList.toggle('primary', runViewer.mode === 'full');
+        }
+        if (modeFailBtn) {
+          modeFailBtn.classList.toggle('primary', runViewer.mode === 'fail');
+        }
+        if (copyBtn) copyBtn.disabled = !runViewer.currentText;
+      };
+
+      const fetchJobLogCached = async (jid) => {
+        const key = `${tgt}|${jid}`;
+        if (state.ghJobLogCache.has(key)) return state.ghJobLogCache.get(key);
+        const lr = await api('/api/git-wb/gh-job-log', { target_dir: tgt, job_id: jid });
+        state.ghJobLogCache.set(key, lr);
+        return lr;
+      };
+
+      const renderRunRightPane = async () => {
+        if (!logBodyEl || !logTitleEl) return;
+        if (runViewer.mode === 'fail') {
+          logTitleEl.textContent = '失敗 Log 摘要';
+          if (res.failed_log) {
+            runViewer.currentText = String(res.failed_log);
+            logBodyEl.innerHTML = `<pre class="gw-gh-log-pre">${esc(runViewer.currentText)}</pre>`;
+            syncModeButtons();
             return;
           }
-          box.style.display = 'block';
-          box.innerHTML = `<div style="font-size:11.5px;color:var(--muted);padding:6px 8px;">${typeof window.azuLoadingHtml === 'function' ? window.azuLoadingHtml('載入 Job Log 中') : '載入 Job Log 中…'}</div>`;
-          btn.disabled = true;
+          runViewer.currentText = '';
+          syncModeButtons();
+          logBodyEl.innerHTML = `<div style="font-size:12px;color:var(--muted);">${typeof window.azuLoadingHtml === 'function' ? window.azuLoadingHtml('載入失敗 Log 摘要中') : '載入失敗 Log 摘要中…'}</div>`;
           try {
-            const lr = await api('/api/git-wb/gh-job-log', { target_dir: tgt, job_id: jid });
-            if (reqId !== state.ghDetailReqId) return;
-            const logTxt = (lr && lr.log) ? String(lr.log) : '(無 Log 內容)';
-            box.dataset.loaded = '1';
-            box.innerHTML = `<div class="gw-md-head" style="margin-bottom:4px;"><span style="font-size:11px;color:var(--muted);">執行輸出</span><button type="button" class="azu-btn xs" data-copy-job-log="1">複製 Log</button></div><pre class="gw-detail-pre" data-resize-h-key="gw-gh-job-log">${esc(logTxt)}</pre>`;
-            const cpBtn = box.querySelector('[data-copy-job-log]');
-            if (cpBtn) cpBtn.onclick = () => copyTextWithToast(logTxt);
-            if (typeof window.azuInitResizableBoxes === 'function') window.azuInitResizableBoxes();
+            const lr = await api('/api/git-wb/gh-run-failed-log', { target_dir: tgt, run_id: ref });
+            if (reqId !== state.ghDetailReqId || runViewer.mode !== 'fail') return;
+            res.failed_log = (lr && lr.failed_log) ? String(lr.failed_log) : '';
+            runViewer.currentText = res.failed_log;
+            logBodyEl.innerHTML = res.failed_log
+              ? `<pre class="gw-gh-log-pre">${esc(res.failed_log)}</pre>`
+              : '<div style="font-size:12px;color:var(--muted);">(無失敗 Log 內容)</div>';
+            syncModeButtons();
           } catch (err) {
             if (reqId !== state.ghDetailReqId) return;
-            box.innerHTML = `<div style="font-size:11.5px;color:var(--warn);padding:6px 8px;">${esc(err.message || '載入 Job Log 失敗')}</div>`;
-          } finally {
-            btn.disabled = false;
+            logBodyEl.innerHTML = `<div style="font-size:12px;color:var(--warn);">${esc(err.message || '載入失敗 Log 時發生錯誤')}</div>`;
           }
+          return;
+        }
+        if (!runViewer.jobId) return;
+        logTitleEl.textContent = runViewer.mode === 'step' && runViewer.stepName
+          ? `${runViewer.jobName} › ${runViewer.stepName}`
+          : `${runViewer.jobName}（完整 Job Log）`;
+        runViewer.currentText = '';
+        syncModeButtons();
+        logBodyEl.innerHTML = `<div style="font-size:12px;color:var(--muted);">${typeof window.azuLoadingHtml === 'function' ? window.azuLoadingHtml('載入執行 Log 中') : '載入執行 Log 中…'}</div>`;
+        try {
+          const lr = await fetchJobLogCached(runViewer.jobId);
+          if (reqId !== state.ghDetailReqId) return;
+          if (runViewer.mode === 'step' && runViewer.stepName) {
+            const stTxt = findStepLog(lr, runViewer.stepName);
+            if (stTxt != null && String(stTxt).trim()) {
+              runViewer.currentText = String(stTxt);
+              logBodyEl.innerHTML = `<pre class="gw-gh-log-pre">${esc(runViewer.currentText)}</pre>`;
+            } else {
+              runViewer.currentText = '';
+              logBodyEl.innerHTML = `<div style="font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:8px;align-items:flex-start;">
+                <span>此步驟未產生獨立輸出（可能被略過或合併於上下步驟）。</span>
+                <button type="button" class="azu-btn xs" id="ghFallbackFullLogBtn">切換檢視完整 Job Log</button>
+              </div>`;
+              const fb = $('ghFallbackFullLogBtn');
+              if (fb) fb.onclick = () => { runViewer.mode = 'full'; renderRunRightPane(); };
+            }
+          } else {
+            runViewer.currentText = (lr && lr.log) ? String(lr.log) : '';
+            logBodyEl.innerHTML = runViewer.currentText
+              ? `<pre class="gw-gh-log-pre">${esc(runViewer.currentText)}</pre>`
+              : '<div style="font-size:12px;color:var(--muted);">(無 Log 內容)</div>';
+          }
+          syncModeButtons();
+        } catch (err) {
+          if (reqId !== state.ghDetailReqId) return;
+          logBodyEl.innerHTML = `<div style="font-size:12px;color:var(--warn);">${esc(err.message || '載入 Job Log 失敗')}</div>`;
+        }
+      };
+
+      const stepBtns = Array.from(body.querySelectorAll('[data-gh-step-btn]'));
+      stepBtns.forEach((btn) => {
+        btn.onclick = () => {
+          stepBtns.forEach((b) => b.classList.toggle('active', b === btn));
+          runViewer.jobId = btn.dataset.ghJobId || '';
+          runViewer.jobName = btn.dataset.ghJobName || 'Job';
+          runViewer.stepName = btn.dataset.ghStepName || '';
+          runViewer.mode = 'step';
+          renderRunRightPane();
         };
       });
-      const copyLogBtn = $('ghFailedLogCopyBtn');
-      if (copyLogBtn) {
-        copyLogBtn.onclick = () => {
-          const txt = String(res.failed_log || '').trim();
-          if (txt) copyTextWithToast(txt);
+      body.querySelectorAll('[data-gh-job-full-btn]').forEach((btn) => {
+        btn.onclick = () => {
+          stepBtns.forEach((b) => b.classList.remove('active'));
+          runViewer.jobId = btn.dataset.ghJobId || '';
+          runViewer.jobName = btn.dataset.ghJobName || 'Job';
+          runViewer.stepName = '';
+          runViewer.mode = 'full';
+          renderRunRightPane();
         };
-      }
-      if (res.has_failed_log && !res.failed_log) {
-        api('/api/git-wb/gh-run-failed-log', { target_dir: tgt, run_id: ref }).then(lr => {
-          if (reqId !== state.ghDetailReqId) return;
-          const box = $('ghFailedLogBox');
-          if (!box) return;
-          const hasTxt = Boolean(lr && lr.failed_log);
-          const txt = hasTxt ? lr.failed_log : '(無失敗 Log 內容)';
-          res.failed_log = hasTxt ? lr.failed_log : '';
-          box.outerHTML = `<pre class="gw-detail-pre" data-resize-h-key="gw-gh-failed-log">${esc(txt)}</pre>`;
-          if (typeof window.azuInitResizableBoxes === 'function') window.azuInitResizableBoxes();
-          if ($('ghFailedLogCopyBtn')) $('ghFailedLogCopyBtn').disabled = !hasTxt;
-        }).catch(err => {
-          if (reqId !== state.ghDetailReqId) return;
-          const box = $('ghFailedLogBox');
-          if (box) box.textContent = err.message || '載入失敗 Log 時發生錯誤';
-        });
+      });
+      if (modeStepBtn) modeStepBtn.onclick = () => { if (runViewer.stepName) { runViewer.mode = 'step'; renderRunRightPane(); } };
+      if (modeFullBtn) modeFullBtn.onclick = () => { if (runViewer.jobId) { runViewer.mode = 'full'; renderRunRightPane(); } };
+      if (modeFailBtn) modeFailBtn.onclick = () => { runViewer.mode = 'fail'; renderRunRightPane(); };
+      if (copyBtn) copyBtn.onclick = () => { if (runViewer.currentText) copyTextWithToast(runViewer.currentText); };
+
+      const autoStep = stepBtns.find((b) => b.dataset.ghJobId && (b.dataset.ghStepConc === 'failure' || b.dataset.ghStepConc === 'cancelled' || b.dataset.ghStepConc === 'timed_out'))
+        || stepBtns.find((b) => b.dataset.ghJobId);
+      if (autoStep) {
+        autoStep.click();
+      } else if (hasFailedSummary) {
+        runViewer.mode = 'fail';
+        renderRunRightPane();
       }
     } else if (kind === 'release') {
       badge.textContent = d.isDraft ? 'Draft' : (d.isPrerelease ? 'Prerelease' : 'Published');
