@@ -228,14 +228,178 @@
       originEl.__azuPopHosts = null;
     }
   }
-  function _closeAllAzuMenus(exceptWrap) {
+  const _registeredPopovers = new Map();
+  global.azuRegisterPopover = function (el, closeFn) {
+    if (!el || typeof closeFn !== 'function') return;
+    _registeredPopovers.set(el, closeFn);
+  };
+  global.azuCloseAllPopovers = function (exceptEl) {
     document.querySelectorAll('.azu-menu-wrap.open, .azu-picker.open').forEach(function (el) {
-      if (el === exceptWrap) return;
+      if (el === exceptEl) return;
       el.classList.remove('open');
       if (el._azuMenuBtn) el._azuMenuBtn.setAttribute('aria-expanded', 'false');
       if (typeof el._azuOnClose === 'function') el._azuOnClose();
     });
+    _registeredPopovers.forEach(function (closeFn, el) {
+      if (el === exceptEl) return;
+      try { closeFn(); } catch (_) {}
+    });
+  };
+  function _closeAllAzuMenus(exceptWrap) {
+    global.azuCloseAllPopovers(exceptWrap);
   }
+  global.azuScrollItemIfClipped = function (container, itemEl, opts) {
+    if (!container || !itemEl) return false;
+    const cfg = opts || {};
+    const cRect = container.getBoundingClientRect();
+    const iRect = itemEl.getBoundingClientRect();
+    if (!cRect.width || !iRect.width) return false;
+    const tol = (typeof cfg.tolerance === 'number') ? cfg.tolerance : 1;
+    const clippedLeft = iRect.left < cRect.left - tol;
+    const clippedRight = iRect.right > cRect.right + tol;
+    if (!clippedLeft && !clippedRight) return false;
+    const maxScroll = Math.max(0, container.scrollWidth - container.clientWidth);
+    const relLeft = container.scrollLeft + (iRect.left - cRect.left);
+    let targetLeft;
+    if (iRect.width >= container.clientWidth) {
+      targetLeft = relLeft;
+    } else {
+      targetLeft = relLeft - Math.max(0, (container.clientWidth - iRect.width) / 2);
+    }
+    const clamped = Math.max(0, Math.min(maxScroll, Math.round(targetLeft)));
+    if (Math.abs(clamped - container.scrollLeft) <= 1) return false;
+    if (cfg.smooth !== false && typeof container.scrollTo === 'function') {
+      container.scrollTo({ left: clamped, behavior: 'smooth' });
+    } else {
+      container.scrollLeft = clamped;
+    }
+    return true;
+  };
+
+  global.azuEnableDragScroll = function (el, opts) {
+    if (!el || el._azuDragScrollBound) return;
+    el._azuDragScrollBound = true;
+    const cfg = opts || {};
+    const threshold = (typeof cfg.threshold === 'number') ? cfg.threshold : 5;
+    let isDown = false;
+    let dragged = false;
+    let startX = 0;
+    let startScrollLeft = 0;
+    let pointerId = null;
+
+    const syncCursor = function () {
+      const canScroll = el.scrollWidth > el.clientWidth + 2;
+      el.classList.toggle('azu-drag-scroll', canScroll);
+    };
+    syncCursor();
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(syncCursor);
+      ro.observe(el);
+    }
+
+    el.addEventListener('pointerdown', function (ev) {
+      if (ev.button !== 0 || ev.pointerType === 'touch') return;
+      if (el.scrollWidth <= el.clientWidth + 2) return;
+      isDown = true;
+      dragged = false;
+      startX = ev.clientX;
+      startScrollLeft = el.scrollLeft;
+      pointerId = ev.pointerId;
+    });
+
+    el.addEventListener('pointermove', function (ev) {
+      if (!isDown || ev.pointerId !== pointerId) return;
+      const dx = ev.clientX - startX;
+      if (!dragged && Math.abs(dx) >= threshold) {
+        dragged = true;
+        el.classList.add('is-dragging');
+        try { el.setPointerCapture(ev.pointerId); } catch (_) {}
+      }
+      if (dragged) {
+        ev.preventDefault();
+        el.scrollLeft = startScrollLeft - dx;
+      }
+    });
+
+    const endDrag = function (ev) {
+      if (!isDown) return;
+      isDown = false;
+      if (dragged) {
+        el.classList.remove('is-dragging');
+        try {
+          if (pointerId !== null && el.hasPointerCapture && el.hasPointerCapture(pointerId)) {
+            el.releasePointerCapture(pointerId);
+          }
+        } catch (_) {}
+        const suppressClick = function (ce) {
+          ce.preventDefault();
+          ce.stopPropagation();
+        };
+        el.addEventListener('click', suppressClick, { capture: true, once: true });
+        setTimeout(function () { el.removeEventListener('click', suppressClick, { capture: true }); }, 120);
+      }
+      pointerId = null;
+    };
+    el.addEventListener('pointerup', endDrag);
+    el.addEventListener('pointercancel', endDrag);
+  };
+
+  global.azuLoadingHtml = function (label) {
+    const raw = String(label || 'Loading').replace(/(?:\.{2,}|\u2026+)$/, '').trim() || 'Loading';
+    const safe = raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return '<span class="azu-loading-text">' + safe + '<span class="azu-loading-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></span>';
+  };
+  const _AZU_LOADING_TEXT_RE = /^([^\n]{1,40}?(?:(?:\u8f09\u5165|\u8b80\u53d6|\u6383\u63cf|\u8655\u7406|\u6aa2\u67e5|\u540c\u6b65|\u5206\u6790|\u57f7\u884c|\u8aad\u307f\u8fbc\u307f|\u30ed\u30fc\u30c9|\u51e6\u7406|\u30b9\u30ad\u30e3\u30f3)(?:[^\n]{0,12})?\u4e2d|Loading|Scanning|Checking|Fetching|Syncing|Analyzing|Saving|Building|Installing|Updating|Preparing))(?:\.{2,}|\u2026+)$/i;
+  function _upgradeLoadingNode(el) {
+    if (!el || el.nodeType !== 1) return;
+    const tag = el.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'OPTION' || tag === 'SCRIPT' || tag === 'STYLE' || tag === 'CODE' || tag === 'PRE') return;
+    if (el.classList && (el.classList.contains('azu-loading-text') || el.classList.contains('azu-loading-dots'))) return;
+    if (el.children && el.children.length > 0) return;
+    const txt = (el.textContent || '').trim();
+    if (!txt || txt.length > 48) return;
+    const m = txt.match(_AZU_LOADING_TEXT_RE);
+    if (!m) return;
+    el.innerHTML = global.azuLoadingHtml(m[1]);
+  }
+  function _installAutoLoadingDots() {
+    if (typeof document === 'undefined' || !document.body || document.body._azuAutoLoadingBound) return;
+    document.body._azuAutoLoadingBound = true;
+    const scanRoot = function (node) {
+      if (!node || node.nodeType !== 1) return;
+      _upgradeLoadingNode(node);
+      if (node.querySelectorAll) {
+        node.querySelectorAll('div, span, p, small, strong, em, td, li, button').forEach(_upgradeLoadingNode);
+      }
+    };
+    scanRoot(document.body);
+    if (typeof MutationObserver === 'function') {
+      const mo = new MutationObserver(function (muts) {
+        for (let i = 0; i < muts.length; i++) {
+          const mut = muts[i];
+          if (mut.type === 'characterData' && mut.target && mut.target.parentElement) {
+            _upgradeLoadingNode(mut.target.parentElement);
+          } else if (mut.type === 'childList') {
+            if (mut.target) _upgradeLoadingNode(mut.target);
+            mut.addedNodes.forEach(function (n) {
+              if (n.nodeType === 1) scanRoot(n);
+              else if (n.nodeType === 3 && n.parentElement) _upgradeLoadingNode(n.parentElement);
+            });
+          }
+        }
+      });
+      mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+    }
+  }
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', _installAutoLoadingDots, { once: true });
+    } else {
+      setTimeout(_installAutoLoadingDots, 0);
+    }
+  }
+
+
   function _findClippingAncestor(el) {
     if (!el || typeof global.getComputedStyle !== 'function') return null;
     let p = el.parentElement;

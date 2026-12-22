@@ -4238,7 +4238,15 @@
     "拉取中…": "Fetching…",
     "拉取遠端 Tag 失敗": "Failed to fetch remote tags",
     "正在拉取遠端 Tag": "Fetching remote tags",
-    "正在更新已追蹤專案狀態": "Refreshing tracked repositories"
+    "正在更新已追蹤專案狀態": "Refreshing tracked repositories",
+    "依作者名稱篩選（點開可快速帶入）": "Filter by author name (open dropdown to quick-fill)",
+    "此 Job 尚無步驟明細。": "No step details available for this job.",
+    "檢視執行 Log": "View job log",
+    "載入 Job Log 中": "Loading job log",
+    "執行輸出": "Job output",
+    "複製 Log": "Copy log",
+    "載入 Job Log 失敗": "Failed to load job log",
+    "(無 Log 內容)": "(No log output)"
   },
   "zh_to_en_patterns": [
     [

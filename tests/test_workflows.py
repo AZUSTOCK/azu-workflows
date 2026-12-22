@@ -1227,9 +1227,9 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         for rel in ("exif_inspector.html", "text_inspector.html", "webp_converter.html", "repo_guard.html"):
             from tools import tool_runtime
             self.assertIn("azuBindBrowseFolder", tool_runtime.read_html_bundle(ROOT / "tools" / rel), rel)
-        self.assertNotIn(") : -1;", (ROOT / "tools/webp_converter.html").read_text(encoding="utf-8"))
+        self.assertNotIn(") : -1;", tool_runtime.read_html_bundle(ROOT / "tools/webp_converter.html"))
         self.assertEqual(
-            (ROOT / "tools/text_inspector.html").read_text(encoding="utf-8").count("getElementById('chkAll').checked = false;"),
+            tool_runtime.read_html_bundle(ROOT / "tools/text_inspector.html").count("getElementById('chkAll').checked = false;"),
             2,
         )
 
@@ -3901,6 +3901,45 @@ class TestGitWorkbenchDeepOps(unittest.TestCase):
 
             fsck = gwi.git_repo_maintain(repo, "fsck")
             self.assertTrue(fsck["ok"])
+
+
+    def test_release_exclusions_wiki_timeout_and_extracted_assets(self):
+        from scripts import build_release_bundle as brb
+        from tools import tool_runtime
+
+        ga = (ROOT / ".gitattributes").read_text(encoding="utf-8")
+        for expected_line in (
+            "/tools/tool_scaffolder_assets/ export-ignore",
+            "/tools/i18n_studio_assets/ export-ignore",
+            "/tools/guides/tool_scaffolder.md export-ignore",
+            "/tools/guides/tool_scaffolder.zh-Hant.md export-ignore",
+        ):
+            self.assertIn(expected_line, ga)
+
+        for excluded_rel in (
+            Path("tools/i18n_studio_assets/i18n_studio.js"),
+            Path("tools/tool_scaffolder_assets/tool_scaffolder.js"),
+            Path("tools/I18N_GUIDE.zh-Hant.md"),
+            Path("tools/guides/tool_scaffolder.md"),
+            Path("tools/guides/tool_scaffolder.zh-Hant.md"),
+        ):
+            self.assertTrue(brb._should_exclude(excluded_rel), f"Should exclude {excluded_rel}")
+
+        rws = (ROOT / ".github/workflows/reusable-wiki-sync.yml").read_text(encoding="utf-8")
+        self.assertIn("timeout-minutes:", rws)
+
+        for ns in (
+            "dep_auditor",
+            "launcher_builder",
+            "link_checker",
+            "media_pipeline",
+            "seo_inspector",
+            "text_inspector",
+            "webp_converter",
+        ):
+            resolved = tool_runtime.resolve_ui_asset_path(f"/assets/{ns}/{ns}.js", ROOT)
+            self.assertIsNotNone(resolved, f"Asset mount missing for {ns}")
+            self.assertTrue(resolved.is_file(), f"Asset file missing for {ns}")
 
 if __name__ == "__main__":
     unittest.main()

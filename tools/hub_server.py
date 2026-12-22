@@ -2671,6 +2671,54 @@ def dispatch_common_hub_get(
     return False
 
 
+def _hub_post_task(handler, req_path: str, body: dict, *, root_dir: Path, config_path: Path | None) -> None:
+    tid = str(body.get("id") or "").strip()
+    eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
+    eff_cfg = config_path if eff_root == Path(root_dir).resolve() else None
+    if req_path == "/api/hub/run-task":
+        res = start_hub_task(tid, root_dir=eff_root, extra_env=extract_safe_task_env(body), config_path=eff_cfg)
+    elif req_path == "/api/hub/stop-task":
+        res = stop_hub_task(tid, root_dir=eff_root, config_path=eff_cfg)
+    else:
+        res = clear_hub_task(tid, root_dir=eff_root, config_path=eff_cfg)
+    tool_runtime.send_json(handler, res)
+
+
+def _hub_post_test_runner(handler, req_path: str, body: dict, *, root_dir: Path) -> None:
+    eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
+    kw_args = dict(
+        category=str(body.get("category") or ""),
+        keyword=str(body.get("keyword") or ""),
+        last_failed=bool(body.get("last_failed", False)),
+        jobs=int(body.get("jobs") or 0),
+    )
+    if req_path.endswith("-stream"):
+        stream_visual_test_runner(handler, eff_root, **kw_args)
+    else:
+        tool_runtime.send_json(handler, run_visual_test_runner(eff_root, **kw_args))
+
+
+def _hub_post_backups(handler, req_path: str, body: dict, *, root_dir: Path) -> None:
+    eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
+    if req_path == "/api/hub/prune-backups":
+        res = prune_expired_backups(eff_root, older_than_days=int(body.get("older_than_days") or 30), use_trash=bool(body.get("use_trash", True)))
+    elif req_path == "/api/hub/delete-backups":
+        res = delete_repo_backups(eff_root, list(body.get("rel_paths") or []), use_trash=bool(body.get("use_trash", True)))
+    else:
+        res = restore_repo_backup(eff_root, str(body.get("rel_path") or ""))
+    tool_runtime.send_json(handler, res)
+
+
+def _hub_post_send_checked(handler, res: dict) -> None:
+    tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
+
+
+def _hub_post_install_packages(handler, body: dict, *, root_dir: Path) -> None:
+    pkgs = body.get("packages") if isinstance(body.get("packages"), list) else []
+    res = start_pip_install(pkgs, root_dir=root_dir, python_exe=body.get("python_executable")) if body.get("stream", True) else install_python_packages(pkgs)
+    tool_runtime.send_json(handler, res)
+
+
 def dispatch_common_hub_post(
     handler,
     req_path: str,
@@ -2682,107 +2730,55 @@ def dispatch_common_hub_post(
     """Handle common /api/hub/* POST endpoints shared by init_workflow and project_hub."""
     tid = str(body.get("id") or "").strip()
     try:
-        if req_path == "/api/hub/start-tool":
-            tool_runtime.send_json(handler, start_hub_subproc_tool(tid, root_dir=root_dir, config_path=config_path))
-            return True
-        if req_path == "/api/hub/git-fetch-all":
-            tool_runtime.send_json(handler, fetch_all_managed_repos(root_dir))
-            return True
-        if req_path == "/api/hub/git-pull-all":
-            tool_runtime.send_json(handler, pull_all_managed_repos(root_dir))
-            return True
-        if req_path == "/api/hub/self-update":
-            res = run_git_self_update(root_dir)
-            tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
-            return True
-        if req_path == "/api/hub/batch-audit":
-            res = batch_audit_managed_repos(root_dir, mode=str(body.get("mode") or "repo_guard"))
-            tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
-            return True
         if _handle_hub_gh_post(handler, req_path, body, root_dir=root_dir):
             return True
         from tools import hub_workspace_ops as _hwo
         if _hwo.handle_hub_workspace_ops_post(handler, req_path, body, root_dir=root_dir, hub_module=sys.modules[__name__]):
             return True
-        if req_path == "/api/hub/stop-tool":
-            tool_runtime.send_json(handler, stop_hub_subproc_tool(tid))
-            return True
-        if req_path in ("/api/hub/run-task", "/api/hub/stop-task", "/api/hub/clear-task"):
-            eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
-            eff_cfg = config_path if eff_root == Path(root_dir).resolve() else None
-            if req_path == "/api/hub/run-task":
-                res = start_hub_task(tid, root_dir=eff_root, extra_env=extract_safe_task_env(body), config_path=eff_cfg)
-            elif req_path == "/api/hub/stop-task":
-                res = stop_hub_task(tid, root_dir=eff_root, config_path=eff_cfg)
-            else:
-                res = clear_hub_task(tid, root_dir=eff_root, config_path=eff_cfg)
-            tool_runtime.send_json(handler, res)
-            return True
-        if req_path == "/api/hub/install-packages":
-            pkgs = body.get("packages") if isinstance(body.get("packages"), list) else []
-            if body.get("stream", True):
-                tool_runtime.send_json(handler, start_pip_install(pkgs, root_dir=root_dir, python_exe=body.get("python_executable")))
-            else:
-                tool_runtime.send_json(handler, install_python_packages(pkgs))
-            return True
-        if req_path == "/api/hub/storage-clean":
-            eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
-            cats = body.get("categories") if isinstance(body.get("categories"), list) else ["pycache"]
-            dry = bool(body.get("dry_run", False))
-            tool_runtime.send_json(handler, clean_repo_storage(eff_root, cats, dry_run=dry))
-            return True
-        if req_path == "/api/hub/readiness":
-            eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
-            tool_runtime.send_json(
+        routes = {
+            "/api/hub/start-tool": lambda: tool_runtime.send_json(handler, start_hub_subproc_tool(tid, root_dir=root_dir, config_path=config_path)),
+            "/api/hub/stop-tool": lambda: tool_runtime.send_json(handler, stop_hub_subproc_tool(tid)),
+            "/api/hub/git-fetch-all": lambda: tool_runtime.send_json(handler, fetch_all_managed_repos(root_dir)),
+            "/api/hub/git-pull-all": lambda: tool_runtime.send_json(handler, pull_all_managed_repos(root_dir)),
+            "/api/hub/self-update": lambda: _hub_post_send_checked(handler, run_git_self_update(root_dir)),
+            "/api/hub/batch-audit": lambda: _hub_post_send_checked(handler, batch_audit_managed_repos(root_dir, mode=str(body.get("mode") or "repo_guard"))),
+            "/api/hub/run-task": lambda: _hub_post_task(handler, req_path, body, root_dir=root_dir, config_path=config_path),
+            "/api/hub/stop-task": lambda: _hub_post_task(handler, req_path, body, root_dir=root_dir, config_path=config_path),
+            "/api/hub/clear-task": lambda: _hub_post_task(handler, req_path, body, root_dir=root_dir, config_path=config_path),
+            "/api/hub/install-packages": lambda: _hub_post_install_packages(handler, body, root_dir=root_dir),
+            "/api/hub/storage-clean": lambda: tool_runtime.send_json(
+                handler,
+                clean_repo_storage(
+                    _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or "")),
+                    body.get("categories") if isinstance(body.get("categories"), list) else ["pycache"],
+                    dry_run=bool(body.get("dry_run", False)),
+                ),
+            ),
+            "/api/hub/readiness": lambda: tool_runtime.send_json(
                 handler,
                 run_release_readiness(
-                    eff_root,
+                    _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or "")),
                     include_tests=bool(body.get("include_tests", False)),
                     include_links=bool(body.get("include_links", False)),
                 ),
-            )
-            return True
-        if req_path in ("/api/hub/test-runner", "/api/hub/test-runner-stream"):
-            eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
-            kw_args = dict(category=str(body.get("category") or ""), keyword=str(body.get("keyword") or ""), last_failed=bool(body.get("last_failed", False)), jobs=int(body.get("jobs") or 0))
-            if req_path.endswith("-stream"):
-                stream_visual_test_runner(handler, eff_root, **kw_args)
-            else:
-                tool_runtime.send_json(handler, run_visual_test_runner(eff_root, **kw_args))
-            return True
-        if req_path == "/api/hub/prune-backups":
-            eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
-            days = int(body.get("older_than_days") or 30)
-            use_trash = bool(body.get("use_trash", True))
-            tool_runtime.send_json(handler, prune_expired_backups(eff_root, older_than_days=days, use_trash=use_trash))
-            return True
-        if req_path == "/api/hub/delete-backups":
-            eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
-            tool_runtime.send_json(
-                handler,
-                delete_repo_backups(eff_root, list(body.get("rel_paths") or []), use_trash=bool(body.get("use_trash", True))),
-            )
-            return True
-        if req_path == "/api/hub/restore-backup":
-            eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
-            tool_runtime.send_json(
-                handler,
-                restore_repo_backup(eff_root, str(body.get("rel_path") or "")),
-            )
-            return True
-        if req_path == "/api/hub/set-python":
-            exe = str(body.get("python_executable") or "")
-            tool_runtime.send_json(handler, set_project_python_override(root_dir, exe))
-            return True
-        if req_path in ("/api/hub/tool-layout", "/api/hub/metadata"):
-            cfg_p = resolve_target_hub_config(root_dir, config_path)
-            res = save_hub_tool_layout(cfg_p, body) if req_path == "/api/hub/tool-layout" else save_hub_metadata(cfg_p, body)
-            tool_runtime.send_json(handler, res)
-            return True
+            ),
+            "/api/hub/test-runner": lambda: _hub_post_test_runner(handler, req_path, body, root_dir=root_dir),
+            "/api/hub/test-runner-stream": lambda: _hub_post_test_runner(handler, req_path, body, root_dir=root_dir),
+            "/api/hub/prune-backups": lambda: _hub_post_backups(handler, req_path, body, root_dir=root_dir),
+            "/api/hub/delete-backups": lambda: _hub_post_backups(handler, req_path, body, root_dir=root_dir),
+            "/api/hub/restore-backup": lambda: _hub_post_backups(handler, req_path, body, root_dir=root_dir),
+            "/api/hub/set-python": lambda: tool_runtime.send_json(handler, set_project_python_override(root_dir, str(body.get("python_executable") or ""))),
+            "/api/hub/tool-layout": lambda: tool_runtime.send_json(handler, save_hub_tool_layout(resolve_target_hub_config(root_dir, config_path), body)),
+            "/api/hub/metadata": lambda: tool_runtime.send_json(handler, save_hub_metadata(resolve_target_hub_config(root_dir, config_path), body)),
+        }
+        fn = routes.get(req_path)
+        if fn is None:
+            return False
+        fn()
+        return True
     except Exception as exc:
         tool_runtime.send_json(handler, {"ok": False, "error": str(exc)}, status=400)
         return True
-    return False
 
 
 def _handle_hub_gh_post(handler, req_path: str, body: dict, *, root_dir: Path) -> bool:

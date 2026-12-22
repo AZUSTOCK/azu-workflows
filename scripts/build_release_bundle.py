@@ -50,6 +50,7 @@ EXCLUDED_TOOL_FILES = {
     "i18n_studio.py",
     "i18n_studio.html",
     "I18N_GUIDE.md",
+    "I18N_GUIDE.zh-Hant.md",
     "INTEGRATION_GUIDE.md",
     "SELF_HOSTING_GUIDE.md",
     "tool_scaffolder.py",
@@ -67,7 +68,8 @@ EXCLUDED_FILENAMES = {
 
 EXCLUDED_HUB_TOOL_IDS = {"tool-scaffolder", "i18n-studio"}
 EXCLUDED_HUB_TASK_IDS = {"unittest", "log_check"}
-EXCLUDED_HUB_GUIDE_FILES = {"tools/I18N_GUIDE.md", "tools/INTEGRATION_GUIDE.md", "tools/SELF_HOSTING_GUIDE.md"}
+EXCLUDED_TOOL_GUIDE_FILES = {"tool_scaffolder.md", "tool_scaffolder.zh-Hant.md"}
+EXCLUDED_HUB_GUIDE_FILES = {"tools/I18N_GUIDE.md", "tools/I18N_GUIDE.zh-Hant.md", "tools/INTEGRATION_GUIDE.md", "tools/SELF_HOSTING_GUIDE.md"}
 
 EXCLUDED_DIR_NAMES = {
     "__pycache__",
@@ -79,6 +81,8 @@ EXCLUDED_DIR_NAMES = {
     ".venv",
     "venv",
     "node_modules",
+    "i18n_studio_assets",
+    "tool_scaffolder_assets",
 }
 
 
@@ -96,6 +100,8 @@ def _should_exclude(rel: Path) -> bool:
     if parts[0] == "scripts" and len(parts) == 2 and parts[1] in EXCLUDED_SCRIPT_FILES:
         return True
     if parts[0] == "tools" and len(parts) == 2 and parts[1] in EXCLUDED_TOOL_FILES:
+        return True
+    if parts[0] == "tools" and len(parts) == 3 and parts[1] == "guides" and parts[2] in EXCLUDED_TOOL_GUIDE_FILES:
         return True
     if len(parts) >= 2 and parts[0] == "examples" and parts[1] == "azustock.github.io":
         return True

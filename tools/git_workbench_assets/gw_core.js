@@ -199,11 +199,59 @@ function computeCommitGraph(commits) {
   return { nodes, indexByHash, maxLane, graphWidth };
 }
 
+let _commitGraphRo = null;
+function _ensureCommitGraphResizeObserver() {
+  const listEl = $('commitList');
+  if (!listEl || _commitGraphRo || typeof ResizeObserver !== 'function') return;
+  let rafId = 0;
+  _commitGraphRo = new ResizeObserver(() => {
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(() => {
+      rafId = 0;
+      if (state.graphLayout) drawCommitGraph(state.graphLayout);
+    });
+  });
+  _commitGraphRo.observe(listEl);
+}
+
+
+const _seenCommitAuthorsByRepo = new Map();
+function syncCommitAuthorOptions(commits) {
+  const dl = $('commitAuthorList');
+  if (!dl) return;
+  const repoKey = ($('targetDir') && $('targetDir').value.trim()) || '_default';
+  let counts = _seenCommitAuthorsByRepo.get(repoKey);
+  if (!counts) {
+    counts = new Map();
+    _seenCommitAuthorsByRepo.set(repoKey, counts);
+  }
+  (commits || []).forEach(c => {
+    const name = String((c && c.author) || '').trim();
+    if (name) counts.set(name, (counts.get(name) || 0) + 1);
+  });
+  const selfName = String((state.status && (state.status.git_user_name || state.status.user_name)) || '').trim();
+  const ordered = Array.from(counts.keys()).sort((a, b) => {
+    if (selfName && a === selfName) return -1;
+    if (selfName && b === selfName) return 1;
+    return (counts.get(b) || 0) - (counts.get(a) || 0) || a.localeCompare(b);
+  });
+  if (selfName && !counts.has(selfName)) ordered.unshift(selfName);
+  dl.innerHTML = ordered.map(name => `<option value="${esc(name)}"></option>`).join('');
+}
+
 function drawCommitGraph(layout) {
   const canvas = $('commitGraphCanvas');
   if (!canvas || !layout) return;
   const nodes = layout.nodes || [];
-  const totalH = Math.max(ROW_H, nodes.length * ROW_H);
+  const listEl = $('commitList');
+  const rowEls = listEl ? Array.from(listEl.querySelectorAll('.gw-commit-row')) : [];
+  const rowCenters = nodes.map((_, idx) => {
+    const el = rowEls[idx];
+    if (el && el.offsetHeight > 0) return el.offsetTop + el.offsetHeight / 2;
+    return idx * ROW_H + ROW_H / 2;
+  });
+  const measuredH = listEl ? listEl.scrollHeight : 0;
+  const totalH = Math.max(ROW_H, measuredH || nodes.length * ROW_H);
   const w = layout.graphWidth;
   const dpr = window.devicePixelRatio || 1;
   canvas.width = Math.round(w * dpr);
@@ -218,7 +266,7 @@ function drawCommitGraph(layout) {
   ctx.lineCap = 'round';
 
   const laneX = (l) => 14 + l * LANE_W;
-  const rowY = (r) => r * ROW_H + ROW_H / 2;
+  const rowY = (r) => (r >= 0 && r < rowCenters.length ? rowCenters[r] : (r * ROW_H + ROW_H / 2));
   const colorOf = (l) => GRAPH_COLORS[l % GRAPH_COLORS.length];
 
   // Draw pass-through vertical rails & parent curves
@@ -535,7 +583,9 @@ function renderCommitTree(commits) {
     </div>`;
   }).join('');
 
+  syncCommitAuthorOptions(commits);
   drawCommitGraph(layout);
+  _ensureCommitGraphResizeObserver();
   bindCommitTreeRefBadges();
 
   $('commitList').querySelectorAll('[data-commit]').forEach(row => {

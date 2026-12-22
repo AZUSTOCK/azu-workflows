@@ -2532,6 +2532,24 @@ def gh_run_failed_log(target_dir: str | Path, run_id: str) -> dict:
     return {"ok": True, "run_id": rid, "failed_log": raw_log}
 
 
+def gh_run_job_log(target_dir: str | Path, job_id: str) -> dict:
+    """Fetch truncated execution log for a specific GitHub Actions job."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    jid = str(job_id or "").strip()
+    if not jid or not jid.isdigit():
+        return {"ok": False, "error": "Invalid job ID."}
+    rc_l, out_l, err_l = _run_gh(root, ["run", "view", "--job", jid, "--log"], timeout=25)
+    raw_log = (out_l or err_l or "").strip()
+    if rc_l != 0 and not raw_log:
+        return {"ok": False, "error": "Failed to load job log."}
+    raw_log = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", raw_log)
+    if len(raw_log) > 12000:
+        raw_log = "... (truncated; showing last 12000 chars) ...\n" + raw_log[-12000:]
+    return {"ok": True, "job_id": jid, "log": raw_log}
+
+
 _RULE_MODE_FILES = {
     "gitignore": ".gitignore",
     "gitattributes": ".gitattributes",
@@ -2873,6 +2891,7 @@ _GIT_WB_POST_ROUTES = {
         output_name=_p_str(d, "output_name"),
     ),
     "/api/git-wb/gh-run-failed-log": lambda t, d: gh_run_failed_log(t, _p_str(d, "run_id")),
+    "/api/git-wb/gh-job-log": lambda t, d: gh_run_job_log(t, _p_str(d, "job_id")),
     "/api/git-wb/rule-tree": lambda t, d: git_repo_rule_tree(t, _p_str(d, "mode", "gitignore"), draft_text=d.get("draft_text")),
     "/api/git-wb/rule-save": lambda t, d: git_rule_file_save(t, _p_str(d, "mode", "gitignore"), _p_raw_str(d, "content")),
     "/api/git-wb/check-ignore": lambda t, d: git_check_ignore(t, _p_str(d, "path")),

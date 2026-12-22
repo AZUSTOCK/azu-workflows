@@ -1024,6 +1024,13 @@ _UI_ASSET_MOUNTS: dict[str, str] = {
     "tool_scaffolder": "tools/tool_scaffolder_assets",
     "release_bundle": "tools/release_bundle_assets",
     "svg_studio": "tools/svg_studio_assets",
+    "dep_auditor": "tools/dep_auditor_assets",
+    "launcher_builder": "tools/launcher_builder_assets",
+    "link_checker": "tools/link_checker_assets",
+    "media_pipeline": "tools/media_pipeline_assets",
+    "seo_inspector": "tools/seo_inspector_assets",
+    "text_inspector": "tools/text_inspector_assets",
+    "webp_converter": "tools/webp_converter_assets",
 }
 
 _UI_ASSET_MIME: dict[str, str] = {

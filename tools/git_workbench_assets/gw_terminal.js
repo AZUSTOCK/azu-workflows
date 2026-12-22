@@ -895,11 +895,35 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl) {
       badge.textContent = conc;
       badge.className = 'azu-pill ' + (conc === 'success' ? 'ok' : (conc === 'failure' ? 'warn' : ''));
       badge.style.display = '';
+      const _fmtStepDur = (sAt, cAt) => {
+        if (!sAt || !cAt) return '';
+        const ms = Date.parse(cAt) - Date.parse(sAt);
+        if (!Number.isFinite(ms) || ms < 0) return '';
+        const sec = Math.round(ms / 1000);
+        return sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${sec % 60}s`;
+      };
       const jobs = Array.isArray(d.jobs) ? d.jobs : [];
       const jobsHtml = jobs.length
-        ? `<div style="display:flex;flex-direction:column;gap:4px;">` + jobs.map(j => {
+        ? `<div style="display:flex;flex-direction:column;gap:6px;">` + jobs.map((j, jIdx) => {
             const jc = j.conclusion === 'success' ? 'ok' : (j.conclusion === 'failure' ? 'warn' : '');
-            return `<div class="gw-row" style="padding:6px 8px;"><span style="font-size:12px;font-weight:600;">${esc(j.name || 'Job')}</span><span class="azu-pill ${jc}" style="font-size:10.5px;">${esc(j.conclusion || j.status || '')}</span></div>`;
+            const steps = Array.isArray(j.steps) ? j.steps : [];
+            const jDur = _fmtStepDur(j.startedAt, j.completedAt);
+            const autoOpen = jobs.length === 1 || j.conclusion === 'failure';
+            const stepsHtml = steps.length
+              ? `<div class="gw-gh-steps-list">` + steps.map((st, sIdx) => {
+                  const sc = String(st.conclusion || st.status || '').toLowerCase();
+                  const icon = sc === 'success' ? '✓' : (sc === 'failure' || sc === 'cancelled' || sc === 'timed_out' ? '✕' : (sc === 'skipped' ? '⊘' : '◌'));
+                  const icls = sc === 'success' ? 'ok' : (sc === 'failure' || sc === 'cancelled' || sc === 'timed_out' ? 'warn' : 'muted');
+                  const sDur = _fmtStepDur(st.startedAt, st.completedAt);
+                  return `<div class="gw-gh-step-row"><div class="gw-gh-step-left"><span class="gw-gh-step-icon ${icls}">${icon}</span><span class="gw-gh-step-name" title="${esc(st.name || '')}">${esc(String(st.number || (sIdx + 1)))}. ${esc(st.name || 'Step')}</span></div><span class="gw-gh-step-dur">${esc(sDur || sc)}</span></div>`;
+                }).join('') + `</div>`
+              : `<div style="font-size:11.5px;color:var(--muted);">此 Job 尚無步驟明細。</div>`;
+            const jobIdStr = j.databaseId ? String(j.databaseId) : '';
+            const logBar = jobIdStr
+              ? `<div class="gw-gh-job-log-bar"><span style="font-size:11px;color:var(--muted);">Job #${esc(jobIdStr)}</span><div style="display:flex;gap:6px;"><button type="button" class="azu-btn xs" data-gh-job-log="${esc(jobIdStr)}" data-gh-job-idx="${jIdx}">檢視執行 Log</button></div></div><div id="ghJobLogBox_${jIdx}" style="display:none;"></div>`
+              : '';
+            const metaTxt = [steps.length ? `${steps.length} 步驟` : '', jDur].filter(Boolean).join(' · ');
+            return `<details class="gw-gh-job-card"${autoOpen ? ' open' : ''}><summary class="gw-gh-job-summary"><div class="gw-gh-job-title-wrap"><span class="gw-gh-job-chev">▶</span><span style="font-size:12px;font-weight:600;">${esc(j.name || 'Job')}</span>${metaTxt ? `<span style="font-size:11px;color:var(--muted);">${esc(metaTxt)}</span>` : ''}</div><span class="azu-pill ${jc}" style="font-size:10.5px;">${esc(j.conclusion || j.status || '')}</span></summary><div class="gw-gh-job-body">${stepsHtml}${logBar}</div></details>`;
           }).join('') + `</div>`
         : '';
       const logHeader = `<div class="gw-md-head"><div style="font-size:12px;font-weight:600;color:var(--warn);">失敗 Log 摘要</div><button type="button" id="ghFailedLogCopyBtn" class="azu-btn small"${res.failed_log ? '' : ' disabled'}><span data-svg="copy"></span><span>複製</span></button></div>`;
@@ -917,6 +941,36 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl) {
       if (typeof window.gwBindCommitChips === 'function') window.gwBindCommitChips(body, { returnLabel: title || `Run #${ref}`, reopen: () => bd.classList.add('open') });
       if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(body);
       if (typeof window.azuInitResizableBoxes === 'function') window.azuInitResizableBoxes();
+      body.querySelectorAll('[data-gh-job-log]').forEach(btn => {
+        btn.onclick = async () => {
+          const jid = btn.dataset.ghJobLog || '';
+          const jIdx = btn.dataset.ghJobIdx || '0';
+          const box = document.getElementById(`ghJobLogBox_${jIdx}`);
+          if (!jid || !box) return;
+          if (box.dataset.loaded === '1') {
+            box.style.display = box.style.display === 'none' ? 'block' : 'none';
+            return;
+          }
+          box.style.display = 'block';
+          box.innerHTML = `<div style="font-size:11.5px;color:var(--muted);padding:6px 8px;">${typeof window.azuLoadingHtml === 'function' ? window.azuLoadingHtml('載入 Job Log 中') : '載入 Job Log 中…'}</div>`;
+          btn.disabled = true;
+          try {
+            const lr = await api('/api/git-wb/gh-job-log', { target_dir: tgt, job_id: jid });
+            if (reqId !== state.ghDetailReqId) return;
+            const logTxt = (lr && lr.log) ? String(lr.log) : '(無 Log 內容)';
+            box.dataset.loaded = '1';
+            box.innerHTML = `<div class="gw-md-head" style="margin-bottom:4px;"><span style="font-size:11px;color:var(--muted);">執行輸出</span><button type="button" class="azu-btn xs" data-copy-job-log="1">複製 Log</button></div><pre class="gw-detail-pre" data-resize-h-key="gw-gh-job-log">${esc(logTxt)}</pre>`;
+            const cpBtn = box.querySelector('[data-copy-job-log]');
+            if (cpBtn) cpBtn.onclick = () => copyTextWithToast(logTxt);
+            if (typeof window.azuInitResizableBoxes === 'function') window.azuInitResizableBoxes();
+          } catch (err) {
+            if (reqId !== state.ghDetailReqId) return;
+            box.innerHTML = `<div style="font-size:11.5px;color:var(--warn);padding:6px 8px;">${esc(err.message || '載入 Job Log 失敗')}</div>`;
+          } finally {
+            btn.disabled = false;
+          }
+        };
+      });
       const copyLogBtn = $('ghFailedLogCopyBtn');
       if (copyLogBtn) {
         copyLogBtn.onclick = () => {

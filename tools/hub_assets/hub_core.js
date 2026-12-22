@@ -286,8 +286,15 @@ if (_navMenuBtn && _navMenuWrap) {
     if (e.key === 'Escape' && _navMenuWrap.classList.contains('open')) closeNavMenu();
   });
 
+  if (typeof window.azuRegisterPopover === 'function') {
+    window.azuRegisterPopover(_navMenuWrap, closeNavMenu);
+  }
   _navMenuBtn.addEventListener('click', (e) => {
     e.stopPropagation();
+    const willOpen = !_navMenuWrap.classList.contains('open');
+    if (willOpen && typeof window.azuCloseAllPopovers === 'function') {
+      window.azuCloseAllPopovers(_navMenuWrap);
+    }
     const isOpen = _navMenuWrap.classList.toggle('open');
     if (!isOpen) _resetNavSubmenus();
     else _cancelLeaveTimer();
@@ -347,26 +354,13 @@ function renderQuickBar() {
     bar.appendChild(btn);
   }
   if (window.azuApplyI18n) window.azuApplyI18n(bar);
+  if (typeof window.azuEnableDragScroll === 'function') {
+    window.azuEnableDragScroll(bar);
+  }
   const activeTabBtn = bar.querySelector('.btn.active');
   if (activeTabBtn) {
-    const pad = 28;
-    const barRect = bar.getBoundingClientRect();
-    const btnRect = activeTabBtn.getBoundingClientRect();
-    let nextScroll = null;
-    if (btnRect.left < barRect.left + pad) {
-      nextScroll = Math.max(0, bar.scrollLeft + (btnRect.left - barRect.left) - pad);
-    } else if (btnRect.right > barRect.right - pad) {
-      nextScroll = Math.min(
-        Math.max(0, bar.scrollWidth - bar.clientWidth),
-        bar.scrollLeft + (btnRect.right - barRect.right) + pad
-      );
-    }
-    if (nextScroll !== null) {
-      if (typeof bar.scrollTo === 'function') {
-        bar.scrollTo({ left: nextScroll, behavior: 'smooth' });
-      } else {
-        bar.scrollLeft = nextScroll;
-      }
+    if (typeof window.azuScrollItemIfClipped === 'function') {
+      window.azuScrollItemIfClipped(bar, activeTabBtn, { smooth: true, tolerance: 1 });
     }
   }
   syncQuickBarArrows();
@@ -2594,10 +2588,16 @@ let _depPollTimer = null;
       pill.style.display = 'inline-flex';
       pill.title = accCount > 1 ? `@${d.user} — GitHub CLI（點擊切換帳號，共 ${accCount} 個）` : `@${d.user} — GitHub CLI`;
       renderGhMenu(d);
+      if (menu && typeof window.azuRegisterPopover === 'function') {
+        window.azuRegisterPopover(menu, closeGhMenu);
+      }
       pill.onclick = (ev) => {
         ev.stopPropagation();
         if (!menu) { if (typeof openTool === 'function') openTool('git-workbench', 'tab=github'); return; }
         const openNow = !menu.classList.contains('open');
+        if (openNow && typeof window.azuCloseAllPopovers === 'function') {
+          window.azuCloseAllPopovers(menu);
+        }
         menu.classList.toggle('open', openNow);
         pill.setAttribute('aria-expanded', openNow ? 'true' : 'false');
       };

@@ -16,9 +16,13 @@
 /tool_scaffolder.sh export-ignore
 /tools/tool_scaffolder.py export-ignore
 /tools/tool_scaffolder.html export-ignore
+/tools/tool_scaffolder_assets/ export-ignore
+/tools/guides/tool_scaffolder.md export-ignore
+/tools/guides/tool_scaffolder.zh-Hant.md export-ignore
 /tools/ui_kit.html export-ignore
 /tools/i18n_studio.py export-ignore
 /tools/i18n_studio.html export-ignore
+/tools/i18n_studio_assets/ export-ignore
 /tools/I18N_GUIDE.md export-ignore
 /tools/I18N_GUIDE.zh-Hant.md export-ignore
 /tools/INTEGRATION_GUIDE.md export-ignore
