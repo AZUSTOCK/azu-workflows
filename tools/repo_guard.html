@@ -122,14 +122,19 @@
             <input type="checkbox" id="chkCustomForbid" checked />
             <span>啟用自訂規則（點擊標籤可行內修改）</span>
           </label>
-          <div class="azu-row">
-            <button type="button" id="copyGitignoreBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 .gitignore 規則</span></button>
+          <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
             <button type="button" id="writeGitignoreBtn" class="azu-btn small"><span data-svg="save"></span><span>寫入 .gitignore</span></button>
-            <button type="button" id="toggleHookBtn" class="azu-btn small" title="在目標 Git 專案安裝或移除 .githooks/pre-commit"><span data-svg="tag"></span><span id="toggleHookLabel">安裝 Pre-Commit Hook</span></button>
-            <button type="button" id="loadRepoCfgBtn" class="azu-btn small" title="從目標專案讀取 .repo_guard.json"><span data-svg="folder"></span><span>讀取專案設定</span></button>
             <button type="button" id="saveRepoCfgBtn" class="azu-btn small" title="儲存為目標專案 .repo_guard.json（本機與 CI 共用）"><span data-svg="save"></span><span>儲存至專案</span></button>
-            <button type="button" id="resetPatternsBtn" class="azu-btn small danger"><span data-svg="undo"></span><span>重設預設</span></button>
-            <button type="button" id="clearPatternsBtn" class="azu-btn small danger"><span data-svg="trash"></span><span>全部清空</span></button>
+            <div class="azu-more-drawer" data-azu-drawer>
+              <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多</button>
+              <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
+                <button type="button" id="copyGitignoreBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 .gitignore 規則</span></button>
+                <button type="button" id="toggleHookBtn" class="azu-btn small" title="在目標 Git 專案安裝或移除 .githooks/pre-commit"><span data-svg="tag"></span><span id="toggleHookLabel">安裝 Pre-Commit Hook</span></button>
+                <button type="button" id="loadRepoCfgBtn" class="azu-btn small" title="從目標專案讀取 .repo_guard.json"><span data-svg="folder"></span><span>讀取專案設定</span></button>
+                <button type="button" id="resetPatternsBtn" class="azu-btn small danger"><span data-svg="undo"></span><span>重設預設</span></button>
+                <button type="button" id="clearPatternsBtn" class="azu-btn small danger"><span data-svg="trash"></span><span>全部清空</span></button>
+              </div>
+            </div>
           </div>
         </div>
 

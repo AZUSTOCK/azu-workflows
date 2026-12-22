@@ -21,7 +21,7 @@ function tr(msg) {
 }
 
 function esc(s) { return window.azuEsc(s); }
-function fmtSize(b) { return window.azuFmtSize ? window.azuFmtSize(b) : String(b ?? 0); }
+function fmtSize(b) { return window.azuFmtSize(b); }
 function toast(msg, isErr = false) { if (window.azuToast) window.azuToast(msg, Boolean(isErr)); }
 
 function splitPatterns(raw) {
@@ -468,13 +468,7 @@ async function runScan() {
   }
 }
 
-async function copyText(text, okMsg) {
-  if (typeof window.azuCopyTextWithToast === 'function') {
-    return window.azuCopyTextWithToast(text, okMsg, '複製失敗');
-  }
-  if (await window.azuCopyText(text)) toast(okMsg);
-  else toast('複製失敗', true);
-}
+const copyText = (text, okMsg) => window.azuCopyTextWithToast(text, okMsg, '複製失敗');
 
 function applyRepoConfigObj(cfg) {
   if (!cfg || typeof cfg !== 'object') return;

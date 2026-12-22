@@ -959,6 +959,12 @@
     border-color: var(--border);
     color: var(--accent);
   }
+  .azu-menu-item.active {
+    background: var(--accent-soft);
+    border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+    color: var(--accent);
+    font-weight: 600;
+  }
   .azu-menu-div { height: 1px; background: var(--border); margin: 3px 4px; flex-shrink: 0; }
 
   .azu-picker { position: relative; display: inline-flex; align-items: center; }

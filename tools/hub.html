@@ -140,20 +140,29 @@
         <details id="hub-tr-collapse" class="azu-collapse" style="margin-top:12px;">
           <summary class="azu-collapse-head">
             <span class="azu-row" style="gap:6px;"><span class="azu-chev" data-svg="chevronRight"></span><span class="ico-svg" data-svg="sparkle"></span><span>視覺化單元測試面板</span></span>
-            <span id="hub-tr-meta" class="azu-collapse-meta">尚未執行</span>
+            <span class="azu-row" style="gap:8px;flex-shrink:0;">
+              <span id="hub-tr-meta" class="azu-collapse-meta">尚未執行</span>
+              <button type="button" id="hub-tr-quick-run-btn" class="azu-btn xs primary hub-quick-run-btn" title="展開並執行視覺化單元測試"><span class="ico-svg" data-svg="refresh"></span><span>展開並執行</span></button>
+            </span>
           </summary>
           <div class="azu-collapse-body">
             <div class="hub-tr-top">
             <div class="azu-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
               <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
                 <input type="text" id="hub-tr-keyword" class="azu-input" style="width:170px;padding:3px 8px;font-size:11.5px;" placeholder="關鍵字篩選 (-k)…" />
-                <select id="hub-tr-jobs" class="azu-select" style="padding:3px 26px 3px 8px;font-size:11.5px;min-height:28px;" title="平行 Worker 數">
+                <select id="hub-tr-jobs" style="display:none;" aria-hidden="true" tabindex="-1">
                   <option value="0">平行：自動</option>
                   <option value="1">單行程 (-j 1)</option>
                   <option value="2">2 Workers</option>
                   <option value="4">4 Workers</option>
                   <option value="8">8 Workers</option>
                 </select>
+                <div class="azu-menu-wrap" id="hub-tr-jobs-wrap">
+                  <button type="button" id="hub-tr-jobs-btn" class="azu-btn small" style="min-height:28px;padding:3px 10px;font-size:11.5px;gap:6px;" title="平行 Worker 數" aria-haspopup="menu" aria-expanded="false">
+                    <span id="hub-tr-jobs-label">平行：自動</span><span aria-hidden="true">▾</span>
+                  </button>
+                  <div class="azu-menu-pop" id="hub-tr-jobs-pop" role="menu" style="min-width:150px;"></div>
+                </div>
                 <button type="button" id="hub-tr-expand-btn" class="azu-btn small" style="display:none;" title="展開或收合完整測試清單與細項">展開全部</button>
               </div>
               <div class="azu-row" style="gap:6px;">
@@ -175,11 +184,17 @@
           <div class="console-head">
             <strong id="console-title">指令輸出</strong>
             <div class="console-actions">
-              <select id="console-output-mode" class="azu-btn" style="display:none;padding:3px 8px;font-size:11.5px;background:var(--panel-2);color:var(--text);" title="選擇測試輸出引擎">
+              <select id="console-output-mode" style="display:none;" aria-hidden="true" tabindex="-1">
           <option value="azucout">輸出：azucout</option>
           <option value="table">輸出：內建表格</option>
           <option value="unittest">輸出：原生 unittest</option>
         </select>
+              <div class="azu-menu-wrap" id="console-output-mode-wrap" style="display:none;">
+                <button type="button" id="console-output-mode-btn" class="azu-btn small" style="min-height:26px;padding:3px 9px;font-size:11.5px;gap:6px;" title="選擇測試輸出引擎" aria-haspopup="menu" aria-expanded="false">
+                  <span id="console-output-mode-label">輸出：azucout</span><span aria-hidden="true">▾</span>
+                </button>
+                <div class="azu-menu-pop" id="console-output-mode-pop" role="menu" style="min-width:170px;"></div>
+              </div>
         <button id="console-run-btn" class="azu-btn run-btn" style="padding:3px 10px;font-size:11.5px;">執行</button>
               <button id="console-stop-btn" class="azu-btn danger" style="padding:3px 9px;font-size:11.5px;display:none;">停止</button>
               <button type="button" id="console-expand-btn" class="azu-btn" style="padding:3px 8px;font-size:11px;">展開</button>
@@ -205,7 +220,10 @@
       <details id="hub-rd-collapse" class="azu-collapse" style="margin-bottom:10px;">
         <summary class="azu-collapse-head">
           <span class="azu-row" style="gap:6px;"><span class="azu-chev" data-svg="chevronRight"></span><span class="ico-svg" data-svg="check"></span><span>一鍵發布前總檢儀表板</span><span id="hub-rd-pill" class="pill" style="display:none;font-size:11px;"></span></span>
-          <span id="hub-rd-meta" class="azu-collapse-meta">尚未執行</span>
+          <span class="azu-row" style="gap:8px;flex-shrink:0;">
+            <span id="hub-rd-meta" class="azu-collapse-meta">尚未執行</span>
+            <button type="button" id="hub-rd-quick-run-btn" class="azu-btn xs primary hub-quick-run-btn" title="展開並執行一鍵發布前總檢"><span class="ico-svg" data-svg="refresh"></span><span>展開並執行</span></button>
+          </span>
         </summary>
         <div class="azu-collapse-body">
           <div class="azu-row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
@@ -357,7 +375,7 @@
 <div id="cmd-palette-backdrop" class="cmd-palette-backdrop" role="dialog" aria-modal="true">
   <div class="cmd-palette">
     <div class="cmd-palette-head">
-      <input id="cmd-palette-input" class="cmd-palette-input" placeholder="輸入編號、工具名稱、指令或指南關鍵字…" autocomplete="off" />
+      <input id="cmd-palette-input" class="cmd-palette-input" placeholder="輸入編號、工具、指令、指南，或輸入 > 搜尋動作…" autocomplete="off" />
       <button type="button" id="cmd-palette-close" class="cmd-palette-close" title="關閉 (Esc)">關閉 ×</button>
     </div>
     <div id="cmd-palette-list" class="cmd-palette-list"></div>
@@ -413,8 +431,14 @@
         </div>
       </div>
       <div id="bk-repo-bar" class="azu-row" style="display:none;padding:8px 16px 0;gap:8px;">
-        <label for="bk-repo-select" style="font-size:12px;color:var(--muted);white-space:nowrap;">檢視專案：</label>
-        <select id="bk-repo-select" class="azu-select" style="flex:1;min-width:200px;max-width:480px;"></select>
+        <label for="bk-repo-btn" style="font-size:12px;color:var(--muted);white-space:nowrap;">檢視專案：</label>
+        <select id="bk-repo-select" style="display:none;" aria-hidden="true" tabindex="-1"></select>
+        <div class="azu-menu-wrap" id="bk-repo-wrap" style="flex:1;min-width:200px;max-width:480px;">
+          <button type="button" id="bk-repo-btn" class="azu-btn small" style="width:100%;justify-content:space-between;gap:8px;" aria-haspopup="menu" aria-expanded="false">
+            <span id="bk-repo-label" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span><span aria-hidden="true" style="flex-shrink:0;">▾</span>
+          </button>
+          <div class="azu-menu-pop" id="bk-repo-pop" role="menu" style="min-width:260px;max-width:480px;"></div>
+        </div>
       </div>
       <div id="bk-pane-backups" style="display:flex;flex-direction:column;flex:1 1 auto;min-height:0;padding:10px 16px 14px;gap:8px;">
         <div id="bk-warn-banner" class="azu-warn-banner" style="margin:0;">

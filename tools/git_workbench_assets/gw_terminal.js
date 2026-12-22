@@ -693,6 +693,11 @@ $('gwTermInput').onkeydown = (e) => {
     runTermCommand(inp.value);
   }
 };
+const _gwTermMoreWrap = $('gwTermMoreWrap');
+const _gwTermMoreBtn = $('gwTermMoreBtn');
+if (_gwTermMoreWrap && _gwTermMoreBtn && typeof window.azuBindDropdownMenu === 'function') {
+  window.azuBindDropdownMenu(_gwTermMoreWrap, _gwTermMoreBtn, { align: 'left', fixed: true });
+}
 document.querySelectorAll('[data-quick-cmd]').forEach(btn => {
   btn.onclick = () => runTermCommand(btn.dataset.quickCmd);
 });

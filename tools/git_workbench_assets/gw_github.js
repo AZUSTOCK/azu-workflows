@@ -1491,8 +1491,12 @@ function openTagReleaseWizard() {
   const curBranch = (state.data && state.data.branch) || 'HEAD';
   const dirtyCnt = (state.data && state.data.summary && state.data.summary.dirty_files) || 0;
   const headCommit = (state.commits && state.commits[0]) || (state.data && state.data.commits && state.data.commits[0]) || null;
-  const initTag = ($('newTagName') && $('newTagName').value.trim()) || '';
-  const initMsg = ($('newTagMsg') && $('newTagMsg').value.trim()) || '';
+  const handoff = state.releaseHandoff || null;
+  const initTag = ($('newTagName') && $('newTagName').value.trim()) || (handoff && handoff.tagName) || '';
+  const initMsg = ($('newTagMsg') && $('newTagMsg').value.trim()) || (handoff && handoff.tagMsg) || '';
+  const useHandoff = Boolean(handoff && (!initTag || handoff.tagName === initTag || handoff.version === initTag));
+  const initRelTitle = useHandoff ? (handoff.releaseTitle || '') : '';
+  const initRelNotes = useHandoff ? (handoff.releaseNotes || '') : '';
   let didMutate = false;
 
   window.azuOpenStepperModal({
@@ -1536,7 +1540,7 @@ function openTagReleaseWizard() {
         state: '',
         badge: '待執行',
         desc: '執行 git push origin <tag> 讓 GitHub 與 Actions 可識別該標籤。',
-        bodyHtml: `<button type="button" id="gwTrStep3Btn" class="azu-btn small primary">推送 Tag 至遠端</button>`,
+        bodyHtml: `<div class="azu-row" style="gap:6px;flex-wrap:wrap;"><button type="button" id="gwTrStep3Btn" class="azu-btn small primary">推送 Tag 至遠端</button><button type="button" id="gwTrActionsBtn" class="azu-btn small" style="display:none;"><span data-svg="github"></span><span>前往 Actions 追蹤</span></button></div>`,
       },
       {
         id: '4',
@@ -1546,8 +1550,8 @@ function openTagReleaseWizard() {
         badge: '待執行',
         desc: '以該 Tag 建立 GitHub Draft Release（可留空說明自動生成 Notes）。',
         bodyHtml: [
-          `<input id="gwTrRelTitle" class="azu-input" placeholder="Release 標題（選填，預設同 Tag）" />`,
-          `<textarea id="gwTrRelNotes" class="azu-textarea" rows="3" placeholder="Release Notes（留空將使用 GitHub 自動生成）"></textarea>`,
+          `<input id="gwTrRelTitle" class="azu-input" placeholder="Release 標題（選填，預設同 Tag）" value="${esc(initRelTitle)}" />`,
+          `<textarea id="gwTrRelNotes" class="azu-textarea" rows="3" placeholder="Release Notes（留空將使用 GitHub 自動生成）">${esc(initRelNotes)}</textarea>`,
           `<label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input id="gwTrPrerelease" type="checkbox" /><span>標記為 Pre-release</span></label>`,
           `<button type="button" id="gwTrStep4Btn" class="azu-btn small primary">建立 Draft Release</button>`,
         ].join(''),
@@ -1586,6 +1590,15 @@ function openTagReleaseWizard() {
           ctl.setStep('3', { state: 'ok', badge: '已推送', badgeCls: 'ok' });
           ctl.appendLog(r.output || `已推送 Tag ${tag} 至遠端`);
           ctl.setTermState('完成', 'ok');
+          if (typeof window.gwNotifyTagPushed === 'function') window.gwNotifyTagPushed(tag);
+          const actBtn = q('gwTrActionsBtn');
+          if (actBtn) {
+            actBtn.style.display = '';
+            actBtn.onclick = () => {
+              ctl.close();
+              if (typeof window.gwJumpToActionsTracking === 'function') window.gwJumpToActionsTracking(tag);
+            };
+          }
           return true;
         } catch (err) {
           ctl.setStep('3', { state: 'err', badge: '失敗', badgeCls: 'warn' });

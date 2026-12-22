@@ -970,6 +970,28 @@ document.getElementById('copy-release-body-btn').onclick = async () => {
   else toast('複製失敗', true);
 };
 
+const _handoffGitBtn = document.getElementById('handoff-git-btn');
+if (_handoffGitBtn) _handoffGitBtn.onclick = async () => {
+  const version = String(state.activeVer || '').trim();
+  if (!version) { toast('請先選擇要發版的版本日誌', true); return; }
+  const md = document.getElementById('log-editor').value;
+  const status = (document.getElementById('det-status')?.value || '').trim();
+  const summary = (document.getElementById('det-desc')?.value || '').trim() || (document.getElementById('det-discord-desc')?.value || '').trim();
+  const firstLine = summary.split(/\r?\n/)[0].trim();
+  const commitMsg = firstLine ? `release: ${version} ${firstLine.slice(0, 72)}` : `release: ${version}`;
+  const tagMsg = firstLine ? `Release ${version}: ${firstLine.slice(0, 120)}` : `Release ${version}`;
+  const releaseTitle = firstLine ? `${version} — ${firstLine.slice(0, 80)}` : version;
+  const releaseNotes = assembleReleaseBodyForCopy(md, status, summary);
+  const payload = { version, tagName: version, tagMsg, commitMsg, releaseTitle, releaseNotes, targetDir: state.root || '' };
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage({ type: 'azu-release-handoff', tool: 'git-workbench', payload }, '*');
+    toast(`已將 ${version} 發版資訊送至 Git 工作台`);
+  } else {
+    if (await window.azuCopyText(commitMsg)) toast(`獨立模式：已複製 Commit 訊息（${version}）`);
+    else toast('複製失敗', true);
+  }
+};
+
 const logEditorEl = document.getElementById('log-editor');
 function _applyLogEditorEdit(ta, nextVal, selStart, selEnd) {
   if (typeof pushEditorSnapshot === 'function') pushEditorSnapshot(true);

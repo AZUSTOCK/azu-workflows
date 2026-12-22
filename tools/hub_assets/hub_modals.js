@@ -11,6 +11,16 @@
   const warnEl = document.getElementById('bk-warn-banner');
   const repoBar = document.getElementById('bk-repo-bar');
   const repoSel = document.getElementById('bk-repo-select');
+  const bkRepoMenu = typeof window.hubBindSelectMenu === 'function'
+    ? window.hubBindSelectMenu(
+        repoSel,
+        document.getElementById('bk-repo-wrap'),
+        document.getElementById('bk-repo-btn'),
+        document.getElementById('bk-repo-pop'),
+        document.getElementById('bk-repo-label'),
+        { align: 'left', fixed: true }
+      )
+    : { sync: () => {} };
   const trashCb = document.getElementById('bk-trash-cb');
   const trashWrap = document.getElementById('bk-trash-wrap');
   const delSelBtn = document.getElementById('bk-del-sel-btn');
@@ -97,6 +107,7 @@
       repoSel.value = activePath;
       _bkTargetDir = activePath;
     }
+    bkRepoMenu.sync();
   }
 
   async function loadBkList() {

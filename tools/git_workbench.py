@@ -637,6 +637,26 @@ def git_apply_file_text(target_dir: str | Path, rel_path: str, content: str) -> 
     return {"ok": True, "path": clean, "backup_rel": backup_rel}
 
 
+def _run_git_chunked(
+    root: Path,
+    prefix_args: list[str],
+    paths: list[str],
+    *,
+    chunk_size: int = 60,
+    timeout: int = 30,
+) -> tuple[int, str, str]:
+    """Run a git command over path arguments in safe command-line chunks."""
+    outs: list[str] = []
+    for i in range(0, len(paths), max(1, chunk_size)):
+        chunk = paths[i : i + max(1, chunk_size)]
+        rc, out, stderr = _run_git(root, [*prefix_args, *chunk], timeout=timeout)
+        if rc != 0:
+            return rc, out, stderr
+        if out:
+            outs.append(out)
+    return 0, "\n".join(outs), ""
+
+
 def git_stage_files(target_dir: str | Path, paths: list[str] | None = None, *, unstage: bool = False, stage_all: bool = False) -> dict:
     """Stage or unstage specific files/folders or all working-tree changes."""
     root, err = _resolve_git_root(target_dir)
@@ -656,8 +676,8 @@ def git_stage_files(target_dir: str | Path, paths: list[str] | None = None, *, u
         clean_paths.append(clean)
     if not clean_paths:
         return {"ok": False, "error": "No file paths provided"}
-    args = (["reset", "HEAD", "--"] if unstage else ["add", "--"]) + clean_paths
-    rc, out, stderr = _run_git(root, args)
+    prefix = ["reset", "HEAD", "--"] if unstage else ["add", "--"]
+    rc, out, stderr = _run_git_chunked(root, prefix, clean_paths)
     if rc != 0:
         return {"ok": False, "error": (stderr or out or "git stage failed").strip()}
     return {"ok": True, "paths": clean_paths, "unstage": unstage}
@@ -688,7 +708,7 @@ def git_commit(
                 clean_paths.append(rel)
         if not clean_paths:
             return {"ok": False, "error": "Select at least one file to commit"}
-        rc_add, out_add, err_add = _run_git(root, ["add", "--", *clean_paths])
+        rc_add, out_add, err_add = _run_git_chunked(root, ["add", "--"], clean_paths)
         if rc_add != 0:
             return {"ok": False, "error": (err_add or out_add or "git add failed").strip()}
     elif stage_all:
@@ -1180,23 +1200,61 @@ def git_discard_file(target_dir: str | Path, rel_path: str) -> dict:
 
 
 def git_discard_paths(target_dir: str | Path, paths: list[str]) -> dict:
-    """Safely discard uncommitted changes across multiple files (e.g. a folder) with backups."""
+    """Safely discard uncommitted changes across multiple files (e.g. a folder) with batched git calls and backups."""
     root, err = _resolve_git_root(target_dir)
     if root is None:
         return {"ok": False, "error": err}
     clean_list = [str(p or "").strip() for p in (paths or []) if str(p or "").strip()]
     if not clean_list:
         return {"ok": False, "error": "No file paths provided."}
-    done: list[str] = []
-    backups: list[str] = []
-    for rel_p in clean_list:
-        res, derr = _discard_one(root, rel_p)
+    if len(clean_list) == 1:
+        res, derr = _discard_one(root, clean_list[0])
         if res is None:
-            return {"ok": False, "error": f"{rel_p}: {derr}", "paths": done, "backups": backups}
-        done.append(res["path"])
-        if res["backup_rel"]:
-            backups.append(res["backup_rel"])
-    return {"ok": True, "count": len(done), "paths": done, "backups": backups}
+            return {"ok": False, "error": f"{clean_list[0]}: {derr}", "paths": [], "backups": []}
+        bks = [res["backup_rel"]] if res["backup_rel"] else []
+        return {"ok": True, "count": 1, "paths": [res["path"]], "backups": bks}
+
+    validated: list[tuple[str, Path]] = []
+    seen: set[str] = set()
+    for rel_p in clean_list:
+        rel, abs_p, perr = _safe_rel_path(root, rel_p)
+        if abs_p is None:
+            return {"ok": False, "error": f"{rel_p}: {perr}", "paths": [], "backups": []}
+        if rel not in seen:
+            seen.add(rel)
+            validated.append((rel, abs_p))
+
+    backups: list[str] = []
+    for rel, abs_p in validated:
+        bk = _backup_discard_file(root, rel, abs_p)
+        if bk:
+            backups.append(bk)
+
+    all_rels = [rel for rel, _ in validated]
+    in_head: set[str] = set()
+    rc_ls, out_ls, _ = _run_git_chunked(root, ["-c", "core.quotepath=false", "ls-tree", "-r", "--name-only", "HEAD", "--"], all_rels)
+    if rc_ls == 0 and out_ls:
+        for line in out_ls.splitlines():
+            p_norm = line.strip().replace("\\", "/")
+            if p_norm:
+                in_head.add(p_norm)
+
+    tracked_rels = [rel for rel in all_rels if rel in in_head]
+    untracked_pairs = [(rel, abs_p) for rel, abs_p in validated if rel not in in_head]
+
+    if tracked_rels:
+        rc_co, out_co, err_co = _run_git_chunked(root, ["checkout", "HEAD", "--"], tracked_rels)
+        if rc_co != 0:
+            return {"ok": False, "error": (err_co or out_co or "git checkout HEAD failed").strip(), "paths": [], "backups": backups}
+
+    if untracked_pairs:
+        untracked_rels = [rel for rel, _ in untracked_pairs]
+        _run_git_chunked(root, ["rm", "--cached", "--ignore-unmatch", "--"], untracked_rels)
+        for _, abs_p in untracked_pairs:
+            if abs_p.is_file():
+                abs_p.unlink()
+
+    return {"ok": True, "count": len(all_rels), "paths": all_rels, "backups": backups}
 
 
 def git_undo_last_commit(target_dir: str | Path) -> dict:

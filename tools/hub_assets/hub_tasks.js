@@ -196,6 +196,9 @@ window.addEventListener('message', (e) => {
     if (targetId) closeTool(targetId);
   }
   if (e.data.type === 'azu-hub-open' && e.data.tool) openTool(e.data.tool, e.data.query || '');
+  if (e.data.type === 'azu-release-handoff' && typeof handoffToTool === 'function') {
+    handoffToTool(e.data.tool || 'git-workbench', e.data.payload || {});
+  }
   if (e.data.type === 'azu-gh-user-changed' && typeof window.refreshHubGhUserPill === 'function') window.refreshHubGhUserPill(true);
   if (e.data.type === 'azu-tool-loading') {
     for (const [tid, rec] of Object.entries(hub.openedFrames)) {
@@ -930,19 +933,104 @@ function _pushDigitKey(d) {
   }, 450);
 }
 
+function _clickMenuBtn(id) {
+  const el = document.getElementById(id);
+  if (el && !el.disabled && el.style.display !== 'none') el.click();
+}
+async function _runPaletteGitBatch(endpoint, loadingLabel, formatDone, failPrefix) {
+  if (window.azuLoading) window.azuLoading(true, loadingLabel);
+  try {
+    const res = await window.azuFetch(endpoint, { method: 'POST', body: {}, label: false, checkOk: false });
+    hubToast(formatDone(res || {}), !!(res && res.failed));
+  } catch (err) {
+    hubToast(failPrefix + ((err && err.message) || String(err)), true);
+  } finally {
+    if (window.azuLoading) window.azuLoading(false);
+  }
+}
+function _buildPaletteActions() {
+  const actions = [];
+  const addBtnAct = (id, label, sub, keys) => {
+    const el = document.getElementById(id);
+    if (!el || el.disabled || el.style.display === 'none') return;
+    actions.push({ kind: '動作', num: '', label, sub, keys, run: () => _clickMenuBtn(id) });
+  };
+  const testTask = (hub.tasks || []).find(t => t.id === 'unittest') || (hub.tasks || []).find(t => /test/i.test(String(t.id || '')));
+  if (testTask) {
+    actions.push({
+      kind: '動作',
+      num: '',
+      label: '執行全部單元測試',
+      sub: 'unittest',
+      keys: 'test unittest 測試 單元測試 run',
+      run: () => {
+        if (typeof selectTask === 'function') selectTask(testTask.id);
+        if (typeof runTask === 'function') runTask(testTask.id);
+      },
+    });
+  }
+  actions.push({
+    kind: '動作',
+    num: '',
+    label: '拉取全部遠端 Tag',
+    sub: 'git fetch --all',
+    keys: 'fetch tag git remote 拉取 同步',
+    run: () => _runPaletteGitBatch(
+      '/api/hub/git-fetch-all',
+      '正在拉取遠端 Tag',
+      (res) => `Fetch 完成（成功 ${res.fetched || 0}、失敗 ${res.failed || 0}）`,
+      'Fetch 失敗：',
+    ),
+  });
+  actions.push({
+    kind: '動作',
+    num: '',
+    label: '安全 Pull 全部追蹤專案',
+    sub: '--ff-only',
+    keys: 'pull git ff-only 更新 全部',
+    run: () => _runPaletteGitBatch(
+      '/api/hub/git-pull-all',
+      '正在執行安全 Pull (--ff-only)…',
+      (res) => `安全 Pull 完成（更新 ${res.pulled || 0}、略過 ${res.skipped || 0}、失敗 ${res.failed || 0}）`,
+      '安全 Pull 失敗：',
+    ),
+  });
+  addBtnAct('hub-theme-btn', '切換深／淺色', 'Theme', 'theme dark light 主題 深色 淺色');
+  addBtnAct('hub-palette-btn', '主題調色盤…', 'Palette', 'palette color 配色 調色盤');
+  addBtnAct('hub-drift-btn', '多庫同步總覽…', 'Repos', 'drift sync 多庫 同步 總覽');
+  addBtnAct('hub-rd-wiz-btn', '發版前總檢精靈', 'Preflight', 'preflight release 發版 檢查');
+  addBtnAct('hub-cross-search-btn', '跨專案關鍵字／TODO 搜尋…', 'Search', 'search grep todo 搜尋 跨專案');
+  addBtnAct('hub-env-editor-btn', '.env 環境檔對照編輯器…', '.env', 'env secret 環境變數');
+  addBtnAct('hub-ports-monitor-btn', '背景工具與 Port 監控…', 'Ports', 'port process 監控 背景');
+  addBtnAct('hub-quick-explorer-btn', '在檔案總管開啟專案', 'Explorer', 'explorer folder 資料夾 檔案總管');
+  addBtnAct('hub-quick-vscode-btn', '用 VS Code 開啟專案', 'VS Code', 'vscode code 編輯器');
+  addBtnAct('hub-backups-btn', '管理／移除本機備份…', 'Backups', 'backup 備份 清理');
+  addBtnAct('hub-check-update-btn', '檢查版本更新', 'Update', 'update version 更新 版本');
+  addBtnAct('hub-check-base-btn', '檢查共用底座更新', 'Shared Base', 'base shared 共用 底座 更新');
+  addBtnAct('back-menu-btn', '返回工具首頁', 'Home', 'home back 首頁 返回');
+  addBtnAct('reload-tool-btn', '重載目前工具', 'Reload', 'reload refresh 重載 重新整理');
+  addBtnAct('close-all-tools-btn', '關閉全部已開啟工具', 'Tabs', 'close tabs 關閉 分頁');
+  return actions;
+}
+
 let _paletteItems = [];
 let _paletteIdx = 0;
 function _buildPaletteItems(q) {
-  const kw = String(q || '').trim().toLowerCase();
-  const all = [
-    ...(hub.tools || []).map(t => ({ kind: '工具', num: t.num, label: `[${t.num}] ${t.name}`, sub: t.tag || '', run: () => openTool(t.id) })),
-    ...(hub.tasks || []).map(t => ({ kind: '指令', num: t.num, label: `[${t.num}] ${t.name}`, sub: 'CLI', run: () => selectTask(t.id) })),
-    ...(hub.guides || []).map(g => ({ kind: '指南', num: '', label: g.title, sub: g.file, run: () => openGuideModal(g.file) })),
+  const raw = String(q || '').trim();
+  const actionOnly = raw.startsWith('>');
+  const kw = (actionOnly ? raw.slice(1).trim() : raw).toLowerCase();
+  const actions = _buildPaletteActions();
+  const all = actionOnly ? actions : [
+    ...(hub.tools || []).map(t => ({ kind: '工具', num: t.num, label: `[${t.num}] ${t.name}`, sub: t.tag || '', keys: '', run: () => openTool(t.id) })),
+    ...actions,
+    ...(hub.tasks || []).map(t => ({ kind: '指令', num: t.num, label: `[${t.num}] ${t.name}`, sub: 'CLI', keys: '', run: () => selectTask(t.id) })),
+    ...(hub.guides || []).map(g => ({ kind: '指南', num: '', label: g.title, sub: g.file, keys: '', run: () => openGuideModal(g.file) })),
   ];
-  return all.filter(it => !kw || `${it.num} ${it.label} ${window.azuTranslateText(it.label)} ${it.sub} ${it.kind} ${window.azuTranslateText(it.kind)}`.toLowerCase().includes(kw));
+  return all.filter(it => !kw || `${it.num} ${it.label} ${window.azuTranslateText(it.label)} ${it.sub} ${it.keys || ''} ${it.kind} ${window.azuTranslateText(it.kind)}`.toLowerCase().includes(kw));
 }
 const _PAL_GROUPS = [
   { kind: '工具', title: '網頁互動工具' },
+  { kind: '動作', title: '常用動作指令' },
   { kind: '指令', title: '建置與驗證指令' },
   { kind: '指南', title: '開發與協議指南' },
 ];

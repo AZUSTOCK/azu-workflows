@@ -140,45 +140,57 @@
       : '';
     if (!(await window.azuConfirm(_tr(`確定要轉換 ${rels.length} 張圖片為 WebP 嗎？${warnNote ? _tr(warnNote) : ''}`)))) return;
 
-    if (window.azuPageLoading) window.azuPageLoading(true, '正在平行轉換 WebP…');
     $('convSelBtn').disabled = true;
     $('scanBtn').disabled = true;
+    const baseOpts = {
+      target_dir: _lastRoot || $('targetDir').value.trim(),
+      quality: Number($('optQuality').value || 90),
+      max_dim: Number($('optMaxDim').value || 1920),
+      ratio: Number($('optRatio').value || 0.8),
+      skip_token: ($('optSkipToken').value || '').trim(),
+      author: ($('optAuthor').value || '').trim(),
+      artist: ($('optArtist').value || '').trim(),
+      overwrite,
+      backup,
+    };
+    const totals = { converted: 0, overwritten: 0, skipped: 0, error: 0 };
+    const t0 = performance.now();
+    let hadError = '';
     try {
-      const d = await window.azuFetch('/api/webp/convert', {
-        method: 'POST',
-        body: {
-          target_dir: _lastRoot || $('targetDir').value.trim(),
-          rel_paths: rels,
-          quality: Number($('optQuality').value || 90),
-          max_dim: Number($('optMaxDim').value || 1920),
-          ratio: Number($('optRatio').value || 0.8),
-          skip_token: ($('optSkipToken').value || '').trim(),
-          author: ($('optAuthor').value || '').trim(),
-          artist: ($('optArtist').value || '').trim(),
-          overwrite,
-          backup,
+      const runRes = await window.azuRunBatched({
+        items: rels,
+        chunkSize: 6,
+        url: '/api/webp/convert',
+        baseLabel: _tr('正在轉換 WebP'),
+        buildBody: (batch) => ({ ...baseOpts, rel_paths: batch }),
+        onBatchResult: (d) => {
+          if (d && d.counts) {
+            totals.converted += Number(d.counts.converted || 0);
+            totals.overwritten += Number(d.counts.overwritten || 0);
+            totals.skipped += Number(d.counts.skipped || 0);
+            totals.error += Number(d.counts.error || 0);
+          } else if (d && d.error) {
+            hadError = d.error;
+          }
         },
-        label: false,
-        silent: true,
-        checkOk: false,
+        onError: (err) => { hadError = (err && err.message) || '轉檔失敗'; },
       });
-      if (!d.counts) {
-        toast(d.error || '轉檔失敗', true);
-        return;
-      }
-      const c = d.counts;
-      const doneN = (c.converted || 0) + (c.overwritten || 0);
-      if (c.error > 0) {
-        toast(`轉檔完成：成功 ${doneN} 張，失敗 ${c.error} 張`, true);
+      const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
+      const doneN = totals.converted + totals.overwritten;
+      if (runRes && runRes.cancelled) {
+        toast(`已取消轉檔（已完成 ${doneN} 張）`, true);
+      } else if (hadError && doneN === 0) {
+        toast(hadError, true);
+      } else if (totals.error > 0) {
+        toast(`轉檔完成：成功 ${doneN} 張，失敗 ${totals.error} 張`, true);
       } else {
-        toast(`轉檔完成：新增 ${c.converted || 0}、複寫 ${c.overwritten || 0}、略過 ${c.skipped || 0}（${d.elapsed || 0}s）`);
+        toast(`轉檔完成：新增 ${totals.converted}、複寫 ${totals.overwritten}、略過 ${totals.skipped}（${elapsed}s）`);
       }
       await doScan();
     } catch (e) {
       toast(e.message || '轉檔失敗', true);
     } finally {
       $('scanBtn').disabled = false;
-      if (window.azuPageLoading) window.azuPageLoading(false);
       updateConvBtn();
     }
   }

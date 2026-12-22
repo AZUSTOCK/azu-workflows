@@ -649,11 +649,59 @@ if (typeof window.azuRegisterCommands === 'function') {
     window.azuBindRuleBlocks('excludeInput', { emptyText: '尚無排除規則' });
   }
 
+  const repoSelEl = $('repoSel');
+  const repoPickerWrap = $('repoPickerWrap');
+  let repoPicker = null;
+  if (repoPickerWrap && $('repoPickerBtn') && $('repoPickerList') && typeof window.azuBindSearchPicker === 'function') {
+    repoPicker = window.azuBindSearchPicker({
+      wrap: repoPickerWrap,
+      trigger: $('repoPickerBtn'),
+      labelEl: $('repoPickerLbl'),
+      searchInput: $('repoPickerSearch'),
+      listEl: $('repoPickerList'),
+      backingSelect: repoSelEl,
+      onSelect: (item) => {
+        if (!repoSelEl || !item) return;
+        repoSelEl.value = item.value;
+        repoSelEl.dispatchEvent(new Event('change', { bubbles: true }));
+      },
+    });
+  }
+  let lastRepoOptsSig = '';
+  function syncRepoPickerFromSelect() {
+    if (!repoSelEl || !repoPickerWrap || !repoPicker) return;
+    if (repoSelEl.style.display !== 'none') repoSelEl.style.display = 'none';
+    const opts = Array.from(repoSelEl.options || []);
+    const hasRepos = !repoSelEl.disabled && opts.length > 1;
+    repoPickerWrap.style.display = hasRepos ? '' : 'none';
+    if (!hasRepos) return;
+    const sig = opts.map((o) => o.value + '\0' + (o.textContent || '')).join('\n');
+    if (sig === lastRepoOptsSig) {
+      if (typeof repoPicker.setValue === 'function') repoPicker.setValue(repoSelEl.value);
+      return;
+    }
+    lastRepoOptsSig = sig;
+    const items = opts.map((o) => ({
+      value: o.value,
+      label: o.textContent || o.value,
+      searchText: (o.textContent || '') + ' ' + (o.value || ''),
+    }));
+    repoPicker.setItems(items, repoSelEl.value);
+  }
+  if (repoSelEl && repoPicker) {
+    const repoSelObserver = new MutationObserver(() => syncRepoPickerFromSelect());
+    repoSelObserver.observe(repoSelEl, { childList: true, attributes: true, attributeFilter: ['style', 'disabled'] });
+    repoSelEl.addEventListener('change', () => {
+      if (repoPicker && typeof repoPicker.setValue === 'function') repoPicker.setValue(repoSelEl.value);
+    });
+  }
+
   window.azuInitRepoTool({
     defaultRootUrl: '/api/release-bundle/default-root',
-    repoSel: $('repoSel'),
+    repoSel: repoSelEl,
     targetInput: $('targetInput'),
     onScan: () => {
+      syncRepoPickerFromSelect();
       lastArchivePreview = null;
       if ($('tabArchive') && $('tabArchive').style.display !== 'none') runGitArchivePreview(false);
       return runPreview(false);

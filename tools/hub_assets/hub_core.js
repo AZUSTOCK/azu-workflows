@@ -454,10 +454,27 @@ async function openTool(toolId, extraQuery = '') {
     try { frame.contentWindow.postMessage({ type: 'azu-theme', theme: curTheme, overrides: curOv }, '*'); } catch {}
     try { frame.contentWindow.postMessage({ type: 'azu-tool-theme', theme: curTheme, overrides: curOv }, '*'); } catch {}
     try { const ar = localStorage.getItem('azu_hub_active_repo') || ''; if (ar) frame.contentWindow.postMessage({ type: 'azu-active-repo', targetDir: ar }, '*'); } catch {}
+    if (rec.pendingHandoff) {
+      const ph = rec.pendingHandoff;
+      delete rec.pendingHandoff;
+      try { frame.contentWindow.postMessage({ type: 'azu-release-handoff', payload: ph }, '*'); } catch {}
+    }
   };
   frame.src = targetUrl;
   container.appendChild(frame);
   renderQuickBar();
+}
+
+async function handoffToTool(toolId, payload) {
+  const tid = toolId || 'git-workbench';
+  await openTool(tid);
+  const rec = hub.openedFrames[tid];
+  if (!rec || !rec.iframe) return;
+  if (rec.loaded && rec.iframe.contentWindow) {
+    try { rec.iframe.contentWindow.postMessage({ type: 'azu-release-handoff', payload: payload || {} }, '*'); } catch {}
+  } else {
+    rec.pendingHandoff = payload || {};
+  }
 }
 
 function reloadActiveTool() {
@@ -753,12 +770,18 @@ function renderHomeGrids() {
       if (curSt.status === 'running') stopTask(task.id);
       else runTask(task.id);
     };
-    const modeSel = card.querySelector('[data-task-opt-sel]');
-    if (modeSel) {
-      modeSel.onchange = (e) => {
-        e.stopPropagation();
-        setTaskOptionValue(task, modeSel.value);
-      };
+    const optWrap = card.querySelector('[data-task-opt-wrap]');
+    if (optWrap) {
+      optWrap.addEventListener('click', (e) => e.stopPropagation());
+      const optBtn = optWrap.querySelector('[data-task-opt-btn]');
+      if (typeof window.azuBindDropdownMenu === 'function' && optBtn) {
+        window.azuBindDropdownMenu(optWrap, optBtn, { align: 'right', fixed: true });
+      }
+      optWrap.querySelectorAll('[data-task-opt-val]').forEach(item => {
+        item.addEventListener('click', () => {
+          setTaskOptionValue(task, item.dataset.taskOptVal);
+        });
+      });
     }
     cGrid.appendChild(card);
   }
@@ -846,22 +869,32 @@ function renderConsole() {
   title.textContent = `[${statusMap[st.status] || '待執行'}] [${st.num}] ${st.name}${repoTag}${st.elapsed != null ? `（${fmtElapsed(st.elapsed)}s）` : ''}`;
   runBtn.style.display = st.status === 'running' ? 'none' : 'inline-flex';
   const cModeSel = document.getElementById('console-output-mode');
+  const cModeWrap = document.getElementById('console-output-mode-wrap');
+  const cModeBtn = document.getElementById('console-output-mode-btn');
   if (cModeSel) {
     const baseTask = hub.tasks.find(x => x.id === st.id) || st;
     const spec = getTaskOptionSpec(baseTask);
     if (spec) {
       const curVal = getTaskOptionValue(baseTask);
       const prefix = spec.label ? `${spec.label}：` : '';
+      let needSync = false;
       if (cModeSel.dataset.taskId !== String(baseTask.id || '')) {
         cModeSel.dataset.taskId = String(baseTask.id || '');
         cModeSel.innerHTML = spec.options.map(o => `<option value="${esc(o.value)}"${o.value === curVal ? ' selected' : ''}>${esc(prefix + o.label)}</option>`).join('');
-        cModeSel.title = spec.title || spec.label || '選擇執行選項';
+        const titleTxt = spec.title || spec.label || '選擇執行選項';
+        cModeSel.title = titleTxt;
+        if (cModeBtn) cModeBtn.title = titleTxt;
+        needSync = true;
       }
-      cModeSel.style.display = 'inline-block';
-      if (cModeSel.value !== curVal) cModeSel.value = curVal;
+      if (cModeWrap) cModeWrap.style.display = 'inline-flex';
+      if (cModeSel.value !== curVal) {
+        cModeSel.value = curVal;
+        needSync = true;
+      }
       cModeSel.onchange = () => setTaskOptionValue(baseTask, cModeSel.value);
+      if (needSync && consoleOutputModeMenu) consoleOutputModeMenu.sync();
     } else {
-      cModeSel.style.display = 'none';
+      if (cModeWrap) cModeWrap.style.display = 'none';
     }
   }
   stopBtn.style.display = st.status === 'running' ? 'inline-flex' : 'none';
@@ -1006,18 +1039,38 @@ function setTaskOptionValue(task, val) {
   if (!spec) return;
   const valid = spec.options.map(o => String(o.value));
   const next = valid.includes(String(val)) ? String(val) : valid[0];
+  const nextOpt = spec.options.find(o => String(o.value) === next) || spec.options[0];
   try { localStorage.setItem(getTaskOptionStorageKey(task, spec), next); } catch {}
   const cSel = document.getElementById('console-output-mode');
-  if (cSel && hub.selectedTaskId === task.id) cSel.value = next;
-  document.querySelectorAll(`[data-task-opt-sel="${CSS.escape(task.id)}"]`).forEach(el => { el.value = next; });
+  if (cSel && hub.selectedTaskId === task.id) {
+    cSel.value = next;
+    if (consoleOutputModeMenu) consoleOutputModeMenu.sync();
+  }
+  document.querySelectorAll(`[data-task-opt-wrap="${CSS.escape(task.id)}"]`).forEach(wrap => {
+    const lbl = wrap.querySelector('[data-task-opt-lbl]');
+    if (lbl && nextOpt) lbl.textContent = nextOpt.label;
+    wrap.querySelectorAll('[data-task-opt-val]').forEach(it => {
+      const act = it.dataset.taskOptVal === next;
+      it.classList.toggle('active', act);
+      it.setAttribute('aria-checked', act ? 'true' : 'false');
+    });
+  });
 }
 
 function renderTaskOptionSelectHtml(task) {
   const spec = getTaskOptionSpec(task);
   if (!spec) return '';
   const cur = getTaskOptionValue(task);
-  const opts = spec.options.map(o => `<option value="${esc(o.value)}"${String(o.value) === cur ? ' selected' : ''}>${esc(o.label)}</option>`).join('');
-  return `<select class="btn" data-task-opt-sel="${esc(task.id)}" style="padding:3px 7px;font-size:11px;background:var(--panel-2);color:var(--text);" onclick="event.stopPropagation()" title="${esc(spec.title || spec.label || '選擇執行選項')}">${opts}</select>`;
+  const curOpt = spec.options.find(o => String(o.value) === cur) || spec.options[0];
+  const items = spec.options.map(o => {
+    const act = String(o.value) === cur;
+    return `<button type="button" class="azu-menu-item${act ? ' active' : ''}" role="menuitemradio" aria-checked="${act ? 'true' : 'false'}" data-task-opt-val="${esc(o.value)}">${esc(o.label)}</button>`;
+  }).join('');
+  return `<div class="azu-menu-wrap" data-task-opt-wrap="${esc(task.id)}">`
+    + `<button type="button" class="azu-btn xs" data-task-opt-btn="${esc(task.id)}" aria-haspopup="menu" aria-expanded="false" title="${esc(spec.title || spec.label || '選擇執行選項')}" style="max-width:172px;">`
+    + `<span data-task-opt-lbl style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(curOpt ? curOpt.label : cur)}</span>`
+    + `<span style="opacity:.75;flex-shrink:0;">▾</span></button>`
+    + `<div class="azu-menu-pop" role="menu" data-task-opt-pop style="min-width:180px;">${items}</div></div>`;
 }
 
 function getHubActiveTargetDir() {
@@ -1230,7 +1283,7 @@ async function runHubReadiness() {
         ? `<details style="margin-top:6px;font-size:11px;color:var(--muted);"><summary style="cursor:pointer;">檢視明細 (${c.details.length})</summary><pre style="margin:4px 0 0;white-space:pre-wrap;word-break:break-all;font-family:var(--font-mono);font-size:10.5px;">${esc(c.details.join('\n'))}</pre></details>`
         : '';
       const fixBtn = (c.tool_id && (c.status === 'fail' || c.status === 'warn'))
-        ? `<button type="button" class="btn hub-rd-open-tool" data-tool="${esc(c.tool_id)}" style="padding:2px 8px;font-size:11px;margin-top:6px;">前往修正</button>`
+        ? `<button type="button" class="btn hub-rd-open-tool" data-tool="${esc(c.tool_id)}" data-check-key="${esc(c.id || c.label || c.tool_id)}" style="padding:2px 8px;font-size:11px;margin-top:6px;">前往修正</button>`
         : '';
       return `<div style="border:1px solid var(--border);border-radius:8px;padding:9px 11px;background:var(--panel-2);">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
@@ -1241,9 +1294,28 @@ async function runHubReadiness() {
         ${detHtml}${fixBtn}
       </div>`;
     }).join('');
+    const fixableChecks = (d.checks || []).filter(c => c.tool_id && (c.status === 'fail' || c.status === 'warn'));
     gridEl.querySelectorAll('.hub-rd-open-tool').forEach(b => {
       b.onclick = () => {
-        if (typeof openTool === 'function' && b.dataset.tool) openTool(b.dataset.tool);
+        if (typeof window.hubStartCustomScenario === 'function' && fixableChecks.length) {
+          const key = b.dataset.checkKey || '';
+          const startIdx = Math.max(0, fixableChecks.findIndex(c => String(c.id || c.label || c.tool_id) === key));
+          window.hubStartCustomScenario({
+            id: 'readiness-fix',
+            icon: 'sparkle',
+            title: '總檢修正清單',
+            summary: '依序修正本次發布前總檢發現的警告與失敗項目。',
+            returnTo: { label: '返回總檢', rerunLabel: '返回並重檢', tab: 'health', detailsId: 'hub-rd-collapse', rerunBtnId: 'btn-run-readiness' },
+            steps: fixableChecks.map(c => ({
+              title: c.label || c.tool_id,
+              desc: c.message || '',
+              actionLabel: '前往修正',
+              tool: c.tool_id,
+            })),
+          }, startIdx);
+        } else if (typeof openTool === 'function' && b.dataset.tool) {
+          openTool(b.dataset.tool);
+        }
       };
     });
   } catch (err) {
@@ -1337,6 +1409,66 @@ function openHubReleaseReadinessWizard() {
 }
 const _hubRdWizMenuBtn = document.getElementById('hub-rd-wiz-btn');
 if (_hubRdWizMenuBtn) _hubRdWizMenuBtn.addEventListener('click', openHubReleaseReadinessWizard);
+
+const bindQuickExpandRun = (quickBtnId, detailsId, runBtnId) => {
+  const qb = document.getElementById(quickBtnId);
+  if (!qb) return;
+  qb.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const det = document.getElementById(detailsId);
+    if (det) det.open = true;
+    const rb = document.getElementById(runBtnId);
+    if (rb && !rb.disabled) rb.click();
+  });
+};
+bindQuickExpandRun('hub-tr-quick-run-btn', 'hub-tr-collapse', 'hub-tr-run-btn');
+bindQuickExpandRun('hub-rd-quick-run-btn', 'hub-rd-collapse', 'btn-run-readiness');
+
+window.hubBindSelectMenu = function hubBindSelectMenu(selEl, wrapEl, btnEl, popEl, labelEl, opts) {
+  if (!selEl || !wrapEl || !btnEl || !popEl) return { sync: () => {} };
+  if (typeof window.azuBindDropdownMenu === 'function') {
+    window.azuBindDropdownMenu(wrapEl, btnEl, opts || { align: 'left', fixed: true });
+  }
+  const sync = () => {
+    const curVal = selEl.value;
+    const options = Array.from(selEl.options || []);
+    const activeOpt = options.find((o) => o.value === curVal) || options[0];
+    if (labelEl) labelEl.textContent = activeOpt ? activeOpt.textContent : '';
+    popEl.innerHTML = options.map((o) => {
+      const isAct = activeOpt && o.value === activeOpt.value;
+      return `<button type="button" class="azu-menu-item${isAct ? ' active' : ''}" role="menuitemradio" aria-checked="${isAct ? 'true' : 'false'}" data-sel-val="${esc(o.value)}">${esc(o.textContent)}</button>`;
+    }).join('');
+  };
+  popEl.addEventListener('click', (e) => {
+    const item = e.target && e.target.closest('[data-sel-val]');
+    if (!item) return;
+    const nextVal = item.dataset.selVal ?? '';
+    if (selEl.value !== nextVal) {
+      selEl.value = nextVal;
+      selEl.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  });
+  selEl.addEventListener('change', sync);
+  sync();
+  return { sync };
+};
+window.hubBindSelectMenu(
+  document.getElementById('hub-tr-jobs'),
+  document.getElementById('hub-tr-jobs-wrap'),
+  document.getElementById('hub-tr-jobs-btn'),
+  document.getElementById('hub-tr-jobs-pop'),
+  document.getElementById('hub-tr-jobs-label'),
+  { align: 'left', fixed: true }
+);
+const consoleOutputModeMenu = window.hubBindSelectMenu(
+  document.getElementById('console-output-mode'),
+  document.getElementById('console-output-mode-wrap'),
+  document.getElementById('console-output-mode-btn'),
+  document.getElementById('console-output-mode-pop'),
+  document.getElementById('console-output-mode-label'),
+  { align: 'right', fixed: true }
+);
 
 const hubWorkbenchExpand = (() => {
   let active = null; // { el, onSync }

@@ -80,7 +80,6 @@
     .card p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
     .card-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 8px; padding-top: 8px; min-height: 38px; border-top: 1px solid rgba(148,163,184,0.12); min-width: 0; }
     .card-foot-acts { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; flex: 0 0 auto; min-width: 0; }
-    .card-foot [data-task-opt-sel] { min-width: 0; max-width: 118px; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .card-foot [data-task-badge] { font-variant-numeric: tabular-nums; white-space: nowrap; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .card-foot [data-task-badge] .dot { flex-shrink: 0; }
     #console-title { font-variant-numeric: tabular-nums; white-space: nowrap; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -557,3 +556,5 @@
 #bk-pane-storage {
   scrollbar-gutter: stable;
 }
+
+details.azu-collapse[open] > summary.azu-collapse-head .hub-quick-run-btn { display: none; }

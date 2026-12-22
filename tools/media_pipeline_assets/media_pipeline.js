@@ -132,14 +132,31 @@
     $('runBtn').disabled = true;
     $('resultBanner').style.display = 'block';
     $('resultBanner').textContent = '執行中…';
+    const targetDir = $('targetDir').value.trim();
+    const opts = collectOptions();
+    const acc = { processed: 0, skipped: 0, errors: 0, saved_bytes: 0, raw_bytes: 0 };
     try {
-      const d = await window.azuFetch('/api/media-pipeline/run', {
-        method: 'POST',
-        body: { target_dir: $('targetDir').value.trim(), rel_paths: rels, options: collectOptions() },
+      const runRes = await window.azuRunBatched({
+        items: rels,
+        chunkSize: 6,
+        url: '/api/media-pipeline/run',
+        baseLabel: '正在執行媒體管線',
+        buildBody: (batch) => ({ target_dir: targetDir, rel_paths: batch, options: opts }),
+        onBatchResult: (d) => {
+          if (!d) return;
+          acc.processed += Number(d.processed || 0);
+          acc.skipped += Number(d.skipped || 0);
+          acc.errors += Number(d.errors || 0);
+          acc.saved_bytes += Number(d.saved_bytes || 0);
+          acc.raw_bytes += Number(d.raw_bytes || d.before_bytes || 0);
+          $('resultBanner').textContent = `執行中… 已處理 ${acc.processed} 張（略過 ${acc.skipped}、錯誤 ${acc.errors}）`;
+        },
       });
-      const msg = `完成 ${d.processed || 0} 張（略過 ${d.skipped || 0}、錯誤 ${d.errors || 0}），節省 ${fmtB(Math.max(0, d.saved_bytes || 0))}（${d.saved_pct || 0}%）`;
+      const pct = acc.raw_bytes > 0 ? Math.round((Math.max(0, acc.saved_bytes) / acc.raw_bytes) * 100) : 0;
+      const prefix = (runRes && runRes.cancelled) ? '已取消：' : '';
+      const msg = `${prefix}完成 ${acc.processed} 張（略過 ${acc.skipped}、錯誤 ${acc.errors}），節省 ${fmtB(Math.max(0, acc.saved_bytes))}${pct ? `（${pct}%）` : ''}`;
       $('resultBanner').textContent = msg;
-      if (window.azuToast) window.azuToast(msg, (d.errors || 0) > 0);
+      if (window.azuToast) window.azuToast(msg, acc.errors > 0 || Boolean(runRes && runRes.cancelled));
       await doScan();
     } catch (err) {
       $('resultBanner').style.display = 'none';

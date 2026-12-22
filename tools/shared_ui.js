@@ -534,13 +534,15 @@
         clearFixedStyles();
       }
     });
-    wrapEl.querySelectorAll('.azu-menu-pop button').forEach(function (b) {
-      b.addEventListener('click', function () {
-        wrapEl.classList.remove('open');
-        btnEl.setAttribute('aria-expanded', 'false');
-        clearFixedStyles();
+    if (popEl) {
+      popEl.addEventListener('click', function (e) {
+        if (e.target && e.target.closest('button')) {
+          wrapEl.classList.remove('open');
+          btnEl.setAttribute('aria-expanded', 'false');
+          clearFixedStyles();
+        }
       });
-    });
+    }
     _ensurePopoverDocListeners();
   };
   global.azuBindBrowseFolder = function (btnEl, inputEl, onPicked, opts) {

@@ -92,8 +92,9 @@
           const outEl = document.getElementById('hub-batch-audit-out');
           if (btnEl) btnEl.disabled = true;
           if (outEl) outEl.innerHTML = `<div class="azu-empty">正在跨專案執行 ${esc(label)}…</div>`;
+          if (window.azuLoading) window.azuLoading(true, `正在跨專案執行 ${label}`);
           try {
-            const res = await window.azuFetch('/api/hub/batch-audit', { method: 'POST', body: { mode }, checkOk: false });
+            const res = await window.azuFetch('/api/hub/batch-audit', { method: 'POST', body: { mode }, label: false, checkOk: false });
             const items = (res && res.results) || [];
             if (outEl) {
               outEl.innerHTML = `<div style="font-size:12px;font-weight:700;margin-bottom:6px;">${esc(label)}結果（通過 ${res.clean || 0} / ${res.total || 0}）</div>`
@@ -104,6 +105,7 @@
           } catch (err) {
             hubToast(`${label}失敗：` + (err && err.message || String(err)), true);
           } finally {
+            if (window.azuLoading) window.azuLoading(false);
             if (btnEl) btnEl.disabled = false;
           }
         };
@@ -494,18 +496,33 @@
       }
       return null;
     };
-    const serializeActive = (raw) => ({
-      id: String(raw.id),
-      stepIdx: Number(raw.stepIdx) || 0,
-      collapsed: Boolean(raw.collapsed),
-      anchor: parsePos(raw.anchor) || parsePos(raw.fabPos),
-    });
+    const serializeActive = (raw) => {
+      const out = {
+        id: String(raw.id),
+        stepIdx: Number(raw.stepIdx) || 0,
+        collapsed: Boolean(raw.collapsed),
+        anchor: parsePos(raw.anchor) || parsePos(raw.fabPos),
+      };
+      if (raw.customScen && Array.isArray(raw.customScen.steps) && raw.customScen.steps.length) {
+        out.customScen = raw.customScen;
+      }
+      return out;
+    };
     const readActive = () => {
       try {
         const raw = JSON.parse(sessionStorage.getItem(activeKey) || 'null');
-        if (raw && raw.id && HUB_SCENARIOS.some((s) => s.id === raw.id)) return serializeActive(raw);
+        const hasBuiltin = raw && raw.id && HUB_SCENARIOS.some((s) => s.id === raw.id);
+        const hasCustom = raw && raw.id && raw.customScen && Array.isArray(raw.customScen.steps) && raw.customScen.steps.length;
+        if (hasBuiltin || hasCustom) return serializeActive(raw);
       } catch (_) {}
       return null;
+    };
+    const stopActiveRun = () => {
+      activeRun = null;
+      dockPositioned = false;
+      saveActive(null);
+      renderDock();
+      if (modal.classList.contains('open')) render();
     };
     const saveActive = (st) => {
       try {
@@ -750,6 +767,28 @@
       }
     };
 
+    const getScenarioById = (id) => HUB_SCENARIOS.find((x) => x.id === id)
+      || (activeRun && activeRun.id === id && activeRun.customScen ? activeRun.customScen : null);
+
+    window.hubStartCustomScenario = (scenObj, startIdx = 0) => {
+      if (!scenObj || !scenObj.id || !Array.isArray(scenObj.steps) || !scenObj.steps.length) return;
+      const ds = readDone();
+      const prefix = scenObj.id + ':';
+      Array.from(ds).forEach((k) => { if (k.startsWith(prefix)) ds.delete(k); });
+      saveDone(ds);
+      const idx = Math.max(0, Math.min(Number(startIdx) || 0, scenObj.steps.length - 1));
+      activeRun = {
+        id: scenObj.id,
+        stepIdx: idx,
+        collapsed: false,
+        anchor: activeRun ? activeRun.anchor : null,
+        customScen: scenObj,
+      };
+      saveActive(activeRun);
+      launchStep(scenObj.steps[idx]);
+      renderDock();
+    };
+
     const renderDock = () => {
       const el = ensureDock();
       if (!activeRun) {
@@ -757,7 +796,7 @@
         el.classList.remove('collapsed');
         return;
       }
-      const sc = HUB_SCENARIOS.find((x) => x.id === activeRun.id);
+      const sc = getScenarioById(activeRun.id);
       if (!sc) {
         activeRun = null;
         saveActive(null);
@@ -793,6 +832,7 @@
             `<button type="button" id="hub-scen-dock-done" class="azu-btn xs${isStepDone ? '' : ' primary'}"><span data-svg="check"></span><span>${isStepDone ? '取消完成' : '標記完成'}</span></button>` +
             (nextIdx >= 0 ? `<button type="button" id="hub-scen-dock-next" class="azu-btn xs"><span>下一步</span><span data-svg="chevronRight"></span></button>` : '') +
             `<button type="button" id="hub-scen-dock-list" class="azu-btn xs${isModalOpen ? ' primary' : ''}"><span>${isModalOpen ? '收合清單' : '展開清單'}</span></button>` +
+            (sc.returnTo ? `<button type="button" id="hub-scen-dock-back" class="azu-btn xs${allDone && sc.returnTo.rerunBtnId ? ' primary' : ''}"><span data-svg="${allDone && sc.returnTo.rerunBtnId ? 'refresh' : 'arrowLeft'}"></span><span>${esc(allDone && sc.returnTo.rerunBtnId ? (sc.returnTo.rerunLabel || sc.returnTo.label || '返回') : (sc.returnTo.label || '返回'))}</span></button>` : '') +
             `<button type="button" id="hub-scen-dock-close" class="azu-btn xs hub-scen-dock-icon-btn" title="結束情境引導" aria-label="結束情境引導"><span data-svg="x"></span></button>` +
             `<button type="button" id="hub-scen-dock-min" class="azu-btn xs hub-scen-dock-icon-btn" title="收合引導" aria-label="收合引導"><span data-svg="chevronsDown"></span></button>` +
           `</div>` +
@@ -853,6 +893,26 @@
           syncDockListBtn();
         }
       };
+      const backDockBtn = el.querySelector('#hub-scen-dock-back');
+      if (backDockBtn && sc.returnTo) backDockBtn.onclick = () => {
+        const shouldRerun = Boolean(allDone && sc.returnTo.rerunBtnId);
+        const rerunId = sc.returnTo.rerunBtnId;
+        closeModal();
+        if (typeof showHome === 'function' && hub.activeToolId) showHome();
+        if (sc.returnTo.tab && typeof switchHubTab === 'function') switchHubTab(sc.returnTo.tab);
+        if (sc.returnTo.detailsId) {
+          const det = document.getElementById(sc.returnTo.detailsId);
+          if (det) {
+            det.open = true;
+            det.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        }
+        if (shouldRerun) {
+          stopActiveRun();
+          const rb = document.getElementById(rerunId);
+          if (rb && !rb.disabled) rb.click();
+        }
+      };
       const minBtn = el.querySelector('#hub-scen-dock-min');
       if (minBtn) minBtn.onclick = () => {
         activeRun.collapsed = true;
@@ -861,13 +921,7 @@
         applyDockPosition(el, false);
       };
       const closeBtn = el.querySelector('#hub-scen-dock-close');
-      if (closeBtn) closeBtn.onclick = () => {
-        activeRun = null;
-        dockPositioned = false;
-        saveActive(null);
-        renderDock();
-        if (modal.classList.contains('open')) render();
-      };
+      if (closeBtn) closeBtn.onclick = stopActiveRun;
 
       hydrateEl(el);
       applyDockPosition(el, !dockPositioned);
@@ -913,7 +967,7 @@
           card.onclick = () => { activeScenId = card.getAttribute('data-scen-pick') || ''; render(); };
         });
       } else {
-        const sc = HUB_SCENARIOS.find((x) => x.id === activeScenId) || HUB_SCENARIOS[0];
+        const sc = getScenarioById(activeScenId) || HUB_SCENARIOS[0];
         const doneSet = readDone();
         const prog = getScenarioProgress(sc, doneSet);
         const allDone = prog.done >= prog.total;

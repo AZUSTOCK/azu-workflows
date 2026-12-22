@@ -1617,13 +1617,7 @@ function renderTagsList(tags) {
   $('tagList').querySelectorAll('[data-push-tag]').forEach(btn => {
     btn.onclick = async (e) => {
       e.stopPropagation();
-      await withBtnBusy(btn, '', async () => {
-        try {
-          await api('/api/git-wb/tag-push', { target_dir: $('targetDir').value.trim(), name: btn.dataset.pushTag });
-          toast(`已推送 Tag ${btn.dataset.pushTag}`);
-          await loadTagRemoteStatus();
-        } catch (err) { toast(err.message || '推送 Tag 失敗', true); }
-      });
+      await withBtnBusy(btn, '', () => pushTagAndNotify(btn.dataset.pushTag));
     };
   });
   $('tagList').querySelectorAll('[data-pull-tag]').forEach(btn => {
@@ -1632,6 +1626,16 @@ function renderTagsList(tags) {
       await withBtnBusy(btn, '', () => syncRemoteTags());
     };
   });
+}
+
+async function pushTagAndNotify(name, afterFn) {
+  try {
+    await api('/api/git-wb/tag-push', { target_dir: $('targetDir').value.trim(), name });
+    toast(`已推送 Tag ${name}`);
+    if (typeof window.gwNotifyTagPushed === 'function') window.gwNotifyTagPushed(name);
+    await loadTagRemoteStatus();
+    if (typeof afterFn === 'function') await afterFn();
+  } catch (err) { toast(err.message || '推送 Tag 失敗', true); }
 }
 
 async function loadTagRemoteStatus() {
@@ -1711,14 +1715,7 @@ async function loadTagDetail(name, syncState) {
     }
     acts.innerHTML = actBtns.join('');
     if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(acts);
-    if ($('tdPushBtn')) $('tdPushBtn').onclick = () => withBtnBusy($('tdPushBtn'), '', async () => {
-      try {
-        await api('/api/git-wb/tag-push', { target_dir: $('targetDir').value.trim(), name });
-        toast(`已推送 Tag ${name}`);
-        await loadTagRemoteStatus();
-        await loadTagDetail(name, 'synced');
-      } catch (err) { toast(err.message || '推送 Tag 失敗', true); }
-    });
+    if ($('tdPushBtn')) $('tdPushBtn').onclick = () => withBtnBusy($('tdPushBtn'), '', () => pushTagAndNotify(name, () => loadTagDetail(name, 'synced')));
     $('tdDelLocalBtn').onclick = async () => {
       const ok = await confirmDialog(['確定要刪除本機 Tag', name].join(' '), { title: '刪除本機 Tag', danger: true, confirmKey: 'git_wb.delete_local_tag', allowDontAsk: true });
       if (!ok) return;
@@ -1804,6 +1801,7 @@ async function inspectRepo() {
     state.ruleHighlightPat = '';
     state.ruleSelectedPath = '';
     if (state.activeTab === 'rules' && typeof loadRuleTree === 'function') loadRuleTree(false);
+    if (typeof window.gwClearReleaseHandoff === 'function') window.gwClearReleaseHandoff(curDir);
   }
   state.lastRepoDir = curDir;
   state.ghLoaded = false;
@@ -2048,12 +2046,14 @@ const runCommitAction = async (forceStageAll = false, pushAfter = false) => {
   const otherBtn = $('stageCommitBtn');
   if (btn) { btn.disabled = true; btn.classList.add('is-busy'); }
   if (otherBtn) otherBtn.disabled = true;
+  if (window.azuLoading) window.azuLoading(true, pushAfter ? '1/2 正在提交變更' : '正在提交變更');
   try {
     await api('/api/git-wb/commit', { target_dir: $('targetDir').value.trim(), message: msg, stage_all: stageAll, amend });
     $('commitMsgInp').value = ''; try { localStorage.removeItem('azu_gw_commit_draft'); } catch (_) {} syncCommitLen();
     if ($('commitAmendChk')) $('commitAmendChk').checked = false;
     state.repoTreeFiles = null;
     if (pushAfter) {
+      if (window.azuLoadingUpdate) window.azuLoadingUpdate('2/2 正在推送至遠端');
       try {
         const pr = await api('/api/git-wb/push', { target_dir: $('targetDir').value.trim() });
         toast(`已提交並推送分支 ${pr.branch || ''}`.trim());
@@ -2063,9 +2063,11 @@ const runCommitAction = async (forceStageAll = false, pushAfter = false) => {
     } else {
       toast(amend ? '已修補上一筆 Commit (--amend)' : (stageAll ? '已暫存全部變更並 Commit 成功' : 'Commit 成功'));
     }
+    if (window.azuLoadingUpdate) window.azuLoadingUpdate('正在更新工作區狀態');
     await inspectRepo();
   } catch (err) { toast(err.message || 'Commit 失敗', true); }
   finally {
+    if (window.azuLoading) window.azuLoading(false);
     if (btn) { btn.classList.remove('is-busy'); btn.disabled = false; }
     if (otherBtn) otherBtn.disabled = false;
   }
@@ -2782,4 +2784,90 @@ document.addEventListener('keydown', (e) => {
       if (typeof switchTab === 'function') switchTab(tabParam);
     }
   } catch (_) {}
+
+  let _lastPushedTag = '';
+  let _actionsFollowupTimer = null;
+  window.gwClearReleaseHandoff = (nextDir) => {
+    _lastPushedTag = '';
+    if (_actionsFollowupTimer) { clearTimeout(_actionsFollowupTimer); _actionsFollowupTimer = null; }
+    if ($('gwTagActionsBanner')) $('gwTagActionsBanner').style.display = 'none';
+    const cur = String(nextDir || '').trim().replace(/[\\/]+$/, '').toLowerCase();
+    const hDir = String((state.releaseHandoff && state.releaseHandoff.targetDir) || '').trim().replace(/[\\/]+$/, '').toLowerCase();
+    if (!state.releaseHandoff || !hDir || hDir !== cur) {
+      state.releaseHandoff = null;
+      if ($('gwHandoffBanner')) $('gwHandoffBanner').style.display = 'none';
+    }
+  };
+  window.gwJumpToActionsTracking = (tagName) => {
+    const tag = String(tagName || _lastPushedTag || '').trim();
+    const banner = $('gwTagActionsBanner');
+    if (banner) banner.style.display = 'none';
+    const wasLoaded = Boolean(state.ghLoaded);
+    if (typeof switchTab === 'function') switchTab('github');
+    if (typeof applyGhPanelView === 'function') applyGhPanelView('runs');
+    if (typeof loadGithubOverview === 'function') {
+      if (wasLoaded) loadGithubOverview();
+      if (_actionsFollowupTimer) clearTimeout(_actionsFollowupTimer);
+      _actionsFollowupTimer = setTimeout(() => {
+        _actionsFollowupTimer = null;
+        loadGithubOverview({ silent: true });
+      }, 2500);
+    }
+    toast(tag ? `已切換至 GitHub Actions，追蹤 ${tag} 發版流程` : '已切換至 GitHub Actions 追蹤發版流程');
+  };
+
+  window.gwNotifyTagPushed = (tagName) => {
+    const tag = String(tagName || '').trim();
+    _lastPushedTag = tag;
+    const banner = $('gwTagActionsBanner');
+    const txt = $('gwTagActionsBannerText');
+    if (txt) txt.textContent = `已推送 Tag ${tag} — 可立即前往 GitHub Actions 追蹤發版工作流程`;
+    if (banner) banner.style.display = '';
+  };
+
+  if ($('gwTagJumpActionsBtn')) {
+    $('gwTagJumpActionsBtn').onclick = () => window.gwJumpToActionsTracking(_lastPushedTag);
+  }
+  if ($('gwTagActionsDismissBtn')) {
+    $('gwTagActionsDismissBtn').onclick = () => { if ($('gwTagActionsBanner')) $('gwTagActionsBanner').style.display = 'none'; };
+  }
+  if ($('gwHandoffDismissBtn')) {
+    $('gwHandoffDismissBtn').onclick = () => { if ($('gwHandoffBanner')) $('gwHandoffBanner').style.display = 'none'; };
+  }
+  if ($('gwHandoffOpenTagWizBtn')) {
+    $('gwHandoffOpenTagWizBtn').onclick = () => {
+      if (typeof openTagReleaseWizard === 'function') openTagReleaseWizard();
+      else if (typeof switchTab === 'function') switchTab('tags');
+    };
+  }
+
+  window.addEventListener('message', (e) => {
+    if (!e.data || e.data.type !== 'azu-release-handoff') return;
+    const p = e.data.payload || {};
+    state.releaseHandoff = p;
+    const tgtEl = $('targetDir');
+    if (p.targetDir && tgtEl && tgtEl.value.trim() !== p.targetDir) {
+      tgtEl.value = p.targetDir;
+      if (typeof inspectRepo === 'function') inspectRepo();
+    }
+    if ($('gwCommitBox') && $('gwCommitBox').classList.contains('is-collapsed') && $('gwCommitQuickExpandBtn')) {
+      $('gwCommitQuickExpandBtn').click();
+    }
+    if (p.commitMsg && $('commitMsgInp')) {
+      $('commitMsgInp').value = p.commitMsg;
+      $('commitMsgInp').dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const tag = String(p.tagName || p.version || '').trim();
+    if (tag && $('newTagName')) $('newTagName').value = tag;
+    if (p.tagMsg && $('newTagMsg')) $('newTagMsg').value = p.tagMsg;
+    if (tag && $('ghRelTag')) $('ghRelTag').value = tag;
+    if (p.releaseTitle && $('ghRelTitle')) $('ghRelTitle').value = p.releaseTitle;
+    if ($('gwHandoffBanner') && $('gwHandoffBannerText')) {
+      $('gwHandoffBannerText').textContent = `發版接力：已帶入 ${tag || '新版本'}（Commit 訊息與 Tag 欄位已預填）`;
+      $('gwHandoffBanner').style.display = '';
+    }
+    if (typeof switchTab === 'function') switchTab('changes');
+    if ($('commitMsgInp')) $('commitMsgInp').focus();
+    toast(`已帶入 ${tag || '新版本'} 發版資訊`);
+  });
 })();

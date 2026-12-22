@@ -48,7 +48,17 @@
     </div>
 
     <div class="rb-row" style="margin-top:12px;">
-      <select id="repoSel" class="azu-select" style="max-width:260px;min-width:180px;"></select>
+      <div class="azu-picker" id="repoPickerWrap" style="display:none;">
+        <button type="button" class="azu-picker-trigger" id="repoPickerBtn" style="min-width:180px;max-width:260px;">
+          <span class="azu-picker-lbl" id="repoPickerLbl">快速切換追蹤專案…</span>
+          <span aria-hidden="true">▾</span>
+        </button>
+        <div class="azu-picker-pop" role="listbox" style="width:280px;">
+          <input type="text" class="azu-picker-search" id="repoPickerSearch" placeholder="搜尋追蹤專案…" autocomplete="off" />
+          <div class="azu-picker-list" id="repoPickerList"></div>
+        </div>
+        <select id="repoSel" class="azu-select" style="display:none;" aria-hidden="true" tabindex="-1"></select>
+      </div>
       <input id="targetInput" class="azu-input mono" type="text" placeholder="目標專案路徑" style="flex:1;min-width:220px;">
       <button type="button" class="azu-btn small" id="btnLoadDisk"><span data-svg="refresh"></span><span>讀取設定並預覽</span></button>
       <button type="button" class="azu-btn small" id="btnPreview"><span data-svg="search"></span><span>套用表單預覽</span></button>
