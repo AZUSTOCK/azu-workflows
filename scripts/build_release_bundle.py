@@ -53,6 +53,8 @@ EXCLUDED_TOOL_FILES = {
     "I18N_GUIDE.zh-Hant.md",
     "INTEGRATION_GUIDE.md",
     "SELF_HOSTING_GUIDE.md",
+    "UI_DESIGN_GUIDE.md",
+    "UI_DESIGN_GUIDE.zh-Hant.md",
     "tool_scaffolder.py",
     "tool_scaffolder.html",
     "ui_kit.html",
@@ -69,7 +71,7 @@ EXCLUDED_FILENAMES = {
 EXCLUDED_HUB_TOOL_IDS = {"tool-scaffolder", "i18n-studio"}
 EXCLUDED_HUB_TASK_IDS = {"unittest", "log_check"}
 EXCLUDED_TOOL_GUIDE_FILES = {"tool_scaffolder.md", "tool_scaffolder.zh-Hant.md"}
-EXCLUDED_HUB_GUIDE_FILES = {"tools/I18N_GUIDE.md", "tools/I18N_GUIDE.zh-Hant.md", "tools/INTEGRATION_GUIDE.md", "tools/SELF_HOSTING_GUIDE.md"}
+EXCLUDED_HUB_GUIDE_FILES = {"tools/I18N_GUIDE.md", "tools/I18N_GUIDE.zh-Hant.md", "tools/INTEGRATION_GUIDE.md", "tools/SELF_HOSTING_GUIDE.md", "tools/UI_DESIGN_GUIDE.md", "tools/UI_DESIGN_GUIDE.zh-Hant.md"}
 
 EXCLUDED_DIR_NAMES = {
     "__pycache__",

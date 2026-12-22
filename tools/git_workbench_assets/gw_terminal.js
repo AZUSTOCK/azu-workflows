@@ -84,10 +84,10 @@ function createTermSession(customName) {
   renderTermSidebar();
 }
 
-function renameTermSession(id) {
+async function renameTermSession(id) {
   const s = termSessions.find((x) => x.id === id);
   if (!s) return;
-  const nextName = window.prompt('輸入新的終端機工作階段名稱：', s.name);
+  const nextName = await promptDialog('輸入新的終端機工作階段名稱：', s.name, { title: '重新命名終端機' });
   if (nextName && nextName.trim()) {
     s.name = nextName.trim().slice(0, 24);
     renderTermSidebar();

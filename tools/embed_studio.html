@@ -18,7 +18,7 @@
   </div>
   <div class="actions">
     <button type="button" class="azu-btn small" id="openGuideBtn" style="display:inline-flex;align-items:center;gap:5px;"><span data-svg="book"></span><span>使用說明書</span></button>
-    <select id="esLangSelect" aria-label="Language">
+    <select id="esLangSelect" class="azu-select" aria-label="Language">
       <option value="zh-TW">繁體中文</option>
       <option value="en">English</option>
       <option value="ja">日本語</option>
@@ -124,8 +124,8 @@
           <div class="field"><label data-i18n="f_pre_suffix">Pre-release Title Suffix</label><input type="text" id="prerelease_title_suffix" placeholder="EX: PRE-RELEASE" /></div>
           <div class="field"><label data-i18n="f_pre_footer">Pre-release Footer Template</label><input type="text" id="prerelease_footer_template" placeholder="EX: Pre-release · Version {tag}" /></div>
           <div class="field" style="grid-column:span 2;"><label data-i18n="f_pre_color">Pre-release Color (blank = use status tag color)</label><div style="display:flex;gap:8px;align-items:center;"><input type="color" id="preColorPicker" value="#F59E0B" style="width:42px;height:34px;padding:2px;" /><input type="text" id="prerelease_color" placeholder="EX: #F59E0B (留空沿用標籤色)" style="flex:1;" /></div></div>
-          <div class="field"><label data-i18n="f_scoped_mode">雙層日誌欄位模式 (scoped_mode)</label><select id="scoped_mode"><option value="scope_fields" data-i18n="opt_scoped_fields">依 Scope 分欄 (scope_fields)</option><option value="flat_merge" data-i18n="opt_scoped_merge">扁平合併同名分類 (flat_merge)</option><option value="off" data-i18n="opt_scoped_off">關閉欄位輸出 (off)</option></select></div>
-          <div class="field"><label data-i18n="f_author_mode">預設作者來源 (author_mode)</label><select id="author_mode"><option value="actor">推送／建 Tag 者 (actor)</option><option value="owner">組織／擁有者 (owner)</option><option value="custom">自訂預設 (custom)</option><option value="release">Release 原作者 (release)</option></select></div>
+          <div class="field"><label data-i18n="f_scoped_mode">雙層日誌欄位模式 (scoped_mode)</label><select id="scoped_mode" class="azu-select"><option value="scope_fields" data-i18n="opt_scoped_fields">依 Scope 分欄 (scope_fields)</option><option value="flat_merge" data-i18n="opt_scoped_merge">扁平合併同名分類 (flat_merge)</option><option value="off" data-i18n="opt_scoped_off">關閉欄位輸出 (off)</option></select></div>
+          <div class="field"><label data-i18n="f_author_mode">預設作者來源 (author_mode)</label><select id="author_mode" class="azu-select"><option value="actor">推送／建 Tag 者 (actor)</option><option value="owner">組織／擁有者 (owner)</option><option value="custom">自訂預設 (custom)</option><option value="release">Release 原作者 (release)</option></select></div>
           <div class="field"><label data-i18n="f_author_name">預設作者名稱 (author_name)</label><input type="text" id="author_name" placeholder="自訂模式時選填，如組織名稱" /></div>
           <div class="field"><label data-i18n="f_author_url">預設作者連結 (author_url)</label><input type="url" id="author_url" placeholder="EX: https://github.com/ORG" /></div>
           <div class="field"><label data-i18n="f_author_icon">預設作者圖示 (author_icon_url)</label><input type="url" id="author_icon_url" placeholder="留空自動取 GitHub 頭像" /></div>
@@ -196,7 +196,7 @@
         <details class="azu-collapse" style="margin-top:12px;padding:8px 12px;">
           <summary data-i18n="sum_webhook" style="cursor:pointer;font-weight:600;">Send live test to a Discord Webhook (saved locally in browser only)</summary>
           <div class="webhook-profile-row">
-            <select id="webhookProfileSelect" aria-label="Webhook Profile"></select>
+            <select id="webhookProfileSelect" class="azu-select" aria-label="Webhook Profile"></select>
             <button type="button" class="azu-btn small" id="saveWebhookProfileBtn" data-i18n="btn_save_wh_profile" style="white-space:nowrap;">儲存設定檔</button>
             <button type="button" class="azu-btn small danger" id="delWebhookProfileBtn" data-i18n="btn_del_wh_profile" style="white-space:nowrap;">刪除設定檔</button>
           </div>

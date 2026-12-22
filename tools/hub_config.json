@@ -379,6 +379,11 @@
       "summary": "i18n_packs.json structure, display defaults, missing-phrase scanning, and adding locales such as Japanese."
     },
     {
+      "file": "tools/UI_DESIGN_GUIDE.md",
+      "title": "UI Design System & Template Guide",
+      "summary": "Level 1 (basic) & Level 2 (advanced) UI component rules, anti-jitter, picker/splitter conventions, and pre-flight checklist."
+    },
+    {
       "file": "LICENSE",
       "title": "License (MIT License)",
       "summary": "Full MIT License text for the AzuWorkflows repository."

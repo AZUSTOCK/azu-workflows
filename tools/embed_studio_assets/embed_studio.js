@@ -547,13 +547,16 @@ function bindEvents() {
     });
   }
   if ($("saveWebhookProfileBtn")) {
-    $("saveWebhookProfileBtn").addEventListener("click", () => {
+    $("saveWebhookProfileBtn").addEventListener("click", async () => {
       const url = ($("testWebhookUrl") ? $("testWebhookUrl").value : "").trim();
       const threadId = ($("testThreadId") ? $("testThreadId").value : "").trim();
       if (!url) { showToast("請先輸入 Webhook 網址", true); return; }
       const currentName = ($("webhookProfileSelect") && $("webhookProfileSelect").value) || "";
       const promptMsg = window.azuTranslateText ? window.azuTranslateText("請輸入 Webhook 設定檔名稱（例如：測試頻道、正式公告）") : "Webhook profile name:";
-      const name = (window.prompt(promptMsg, currentName || "測試頻道") || "").trim();
+      const rawName = typeof window.azuPrompt === "function"
+        ? await window.azuPrompt(promptMsg, { defaultValue: currentName || "測試頻道", title: "儲存 Webhook 設定檔" })
+        : window.prompt(promptMsg, currentName || "測試頻道");
+      const name = (rawName || "").trim();
       if (!name) return;
       const list = _loadWebhookProfiles().filter(p => p.name !== name);
       list.push({ name, url, thread_id: threadId });

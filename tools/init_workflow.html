@@ -20,7 +20,7 @@
     <button class="azu-btn small" type="button" id="openGuideBtn" style="display:inline-flex;align-items:center;gap:5px;"><span data-svg="book"></span><span>使用說明書</span></button>
     <a href="/embed-studio" style="text-decoration:none;"><button class="azu-btn small" type="button" style="display:inline-flex;align-items:center;gap:5px;"><span data-svg="palette"></span><span data-i18n="btn_embed_studio">Embed 樣式編輯器</span></button></a>
     <a href="/version-log" style="text-decoration:none;"><button class="azu-btn small" type="button" style="display:inline-flex;align-items:center;gap:5px;"><span data-svg="doc"></span><span>版本與日誌管理</span></button></a>
-    <select id="langSelect" aria-label="Language">
+    <select id="langSelect" class="azu-select" aria-label="Language">
       <option value="zh-TW">繁體中文</option>
       <option value="en">English</option>
       <option value="ja">日本語</option>
@@ -151,7 +151,7 @@
               <div class="field"><label>thumbnail_url</label><input type="url" id="p_thumb_url" placeholder="EX: https://example.com/assets/icon.png" /></div>
               <div class="field"><label>changelog_url</label><input type="url" id="p_changelog_url" placeholder="EX: https://github.com/owner/repo/blob/main/logs" /></div>
               <div class="field"><label data-i18n="lbl_role_id">mention_role_id (純數字)</label><input type="text" id="p_role_id" placeholder="EX: 123456789012345678" /></div>
-              <div class="field"><label style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><span>author_mode</span><a href="/embed-studio" style="font-size:11px;color:var(--accent);text-decoration:none;" title="前往 Embed Studio 修改全庫共用預設">設定共用預設 →</a></label><select id="p_author_mode"><option value="">跟隨共用預設</option><option value="actor">推送／建 Tag 者 (actor)</option><option value="owner">組織／擁有者 (owner)</option><option value="custom">自訂名稱與圖示 (custom)</option><option value="release">Release 原作者 (release)</option></select></div>
+              <div class="field"><label style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><span>author_mode</span><a href="/embed-studio" style="font-size:11px;color:var(--accent);text-decoration:none;" title="前往 Embed Studio 修改全庫共用預設">設定共用預設 →</a></label><select id="p_author_mode" class="azu-select"><option value="">跟隨共用預設</option><option value="actor">推送／建 Tag 者 (actor)</option><option value="owner">組織／擁有者 (owner)</option><option value="custom">自訂名稱與圖示 (custom)</option><option value="release">Release 原作者 (release)</option></select></div>
               <div class="field"><label>author_name</label><input type="text" id="p_author_name" placeholder="選填，例如組織或自訂名稱" /></div>
               <div class="field"><label>author_url</label><input type="url" id="p_author_url" placeholder="EX: https://github.com/ORG" /></div>
               <div class="field"><label>author_icon_url</label><input type="url" id="p_author_icon_url" placeholder="留空自動取 GitHub 頭像" /></div>
@@ -206,7 +206,7 @@
               <div class="field"><label>logs_dir</label><input type="text" id="p_logs_dir" value="logs" /></div>
               <div class="field"><label data-i18n="lbl_tag_prefix">tag_prefix（如 v 或 U）</label><input type="text" id="p_tag_prefix" value="v" /></div>
               <div class="field"><label data-i18n="lbl_default_branch">主分支 (default_branch)</label><input type="text" id="p_default_branch" value="main" placeholder="main" /></div>
-              <div class="field"><label data-i18n="lbl_title_format">Release 標題格式 (title_format)</label><select id="p_title_format"><option value="tag">tag（僅顯示版號）</option><option value="summary">summary（[狀態] 摘要）</option></select></div>
+              <div class="field"><label data-i18n="lbl_title_format">Release 標題格式 (title_format)</label><select id="p_title_format" class="azu-select"><option value="tag">tag（僅顯示版號）</option><option value="summary">summary（[狀態] 摘要）</option></select></div>
             </div>
             <label class="toggle" style="margin-top:8px;"><input type="checkbox" id="p_log_release_manual_only" /> <span data-i18n="lbl_log_manual_only">純手動觸發（不監聽 push，改於 workflow_dispatch 執行時自選 draft／prerelease）</span></label>
             <label class="toggle" style="margin-top:8px;"><input type="checkbox" id="p_chain_discord" checked /> <span data-i18n="lbl_chain">建立 Release 後緊接著推播 Discord（防 GITHUB_TOKEN 不連鎖）</span></label>
@@ -459,7 +459,7 @@
               <div class="field"><label>node_version</label><input type="text" id="p_node_ci_ver" value="22" /></div>
               <div class="field">
                 <label data-i18n="lbl_node_pm">套件管理器 (package_manager)</label>
-                <select id="p_node_ci_pm">
+                <select id="p_node_ci_pm" class="azu-select">
                   <option value="npm" selected>npm</option>
                   <option value="pnpm">pnpm</option>
                   <option value="yarn">yarn</option>
@@ -513,7 +513,7 @@
             <div class="grid-2">
               <div class="field">
                 <label data-i18n="lbl_dep_interval">檢查週期 (schedule.interval)</label>
-                <select id="p_dep_interval">
+                <select id="p_dep_interval" class="azu-select">
                   <option value="weekly" selected>weekly（每週）</option>
                   <option value="daily">daily（每日）</option>
                   <option value="monthly">monthly（每月）</option>
