@@ -32,12 +32,7 @@ VALID_LASTMOD_SOURCES = frozenset({"auto", "git", "mtime", "none"})
 PUBLISH_ROOT_CANDIDATES: tuple[str, ...] = ("dist", "docs", "public", "build", "out", "_site")
 _SPECIAL_HTML_RE = re.compile(r"^(?:404\.html|google[0-9a-f]{8,}\.html|yandex_[0-9a-f]+\.html)$", re.I)
 VALID_LOCK_RULE_TYPES = frozenset({"meta_noindex", "path_glob", "meta_match", "field_truthy", "field_equals"})
-DEFAULT_AZUSTOCK_LOCK_RULES: tuple[dict[str, Any], ...] = (
-    {"type": "field_truthy", "field": "is_hidden", "label": "hidden", "enabled": True},
-    {"type": "field_equals", "field": "lock_mode", "value": "hidden", "label": "lock_hidden", "enabled": True},
-    {"type": "field_truthy", "field": "required_key", "label": "required_key", "enabled": True},
-    {"type": "field_truthy", "field": "is_sensitive", "label": "sensitive", "enabled": True},
-)
+DEFAULT_STRUCTURED_LOCK_RULES: tuple[dict[str, Any], ...] = ()
 DEFAULT_GENERIC_LOCK_RULES: tuple[dict[str, Any], ...] = (
     {"type": "meta_noindex", "label": "noindex", "enabled": True},
 )
@@ -421,7 +416,7 @@ def resolve_lock_rules(seo_config: Mapping[str, Any] | None = None, mode: str = 
     custom = cfg.get("lock_rules")
     if custom is not None:
         return [dict(r) for r in custom]
-    defaults = DEFAULT_GENERIC_LOCK_RULES if mode == "generic_static" else DEFAULT_AZUSTOCK_LOCK_RULES
+    defaults = DEFAULT_GENERIC_LOCK_RULES if mode == "generic_static" else DEFAULT_STRUCTURED_LOCK_RULES
     return [dict(r) for r in defaults]
 
 
@@ -493,21 +488,101 @@ def is_truthy_flag(value: Any) -> bool:
     return bool(value)
 
 
-def _hard_exclusion_reasons(entry: Mapping[str, Any]) -> list[str]:
-    reasons: list[str] = []
-    if is_truthy_flag(entry.get("is_hidden")):
-        reasons.append("hidden")
-    if str(entry.get("lock_mode") or "").strip().lower() == "hidden":
-        reasons.append("lock_hidden")
-    if is_truthy_flag(entry.get("required_key")):
-        reasons.append("required_key")
-    if is_truthy_flag(entry.get("is_sensitive")):
-        reasons.append("sensitive")
-    return reasons
+_FIELD_CAT_VISIBILITY_RE = re.compile(
+    r"(?:hidden|lock|key|sensitive|private|secret|visibility|auth|access|restrict|noindex|exclude|nsfw)",
+    re.I,
+)
+_FIELD_CAT_STATUS_RE = re.compile(
+    r"^(?:is_|has_|pinned$|status$|state$|archived$|wip$|draft$|featured$|active$|published$|enabled$)",
+    re.I,
+)
+_FIELD_CAT_TAXONOMY_RE = re.compile(
+    r"(?:category|group|order|sort|lang|locale|section|type|kind|series|collection)",
+    re.I,
+)
+_FIELD_CAT_META_RE = re.compile(
+    r"(?:path|image|cover|link|url|meta|version|read_|min_|max_|count|size|author|license|theme)",
+    re.I,
+)
 
 
-def _is_entry_excluded(entry: Mapping[str, Any], *, include_wip: bool) -> bool:
-    if _hard_exclusion_reasons(entry):
+def _classify_field_category(name: str, dominant_type: str) -> str:
+    if _FIELD_CAT_VISIBILITY_RE.search(name):
+        return "visibility"
+    if _FIELD_CAT_STATUS_RE.search(name) or dominant_type == "bool":
+        return "status"
+    if _FIELD_CAT_TAXONOMY_RE.search(name):
+        return "taxonomy"
+    if _FIELD_CAT_META_RE.search(name):
+        return "meta"
+    return "custom"
+
+
+def collect_structured_field_catalog(projects: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Auto-discover candidate scalar fields with inferred type, occurrence count, and generic category."""
+    skip = {"id", "title", "desc", "description", "articles", "tags", "date", "updated", "url", "image", "cover", "content", "path", "file"}
+    counts: dict[str, int] = {}
+    type_votes: dict[str, dict[str, int]] = {}
+    for proj in projects:
+        if not isinstance(proj, Mapping):
+            continue
+        for obj in (proj, *(a for a in (proj.get("articles") or ()) if isinstance(a, Mapping))):
+            for k, v in obj.items():
+                ks = str(k or "").strip()
+                if not ks or ks in skip or ks.startswith("_"):
+                    continue
+                if not (isinstance(v, (bool, str, int, float)) or v is None):
+                    continue
+                counts[ks] = counts.get(ks, 0) + 1
+                tv = type_votes.setdefault(ks, {})
+                if isinstance(v, bool):
+                    tname = "bool"
+                elif isinstance(v, (int, float)):
+                    tname = "num"
+                elif isinstance(v, str):
+                    tname = "str"
+                else:
+                    tname = ""
+                if tname:
+                    tv[tname] = tv.get(tname, 0) + 1
+    out: list[dict[str, Any]] = []
+    for ks in sorted(counts):
+        tv = type_votes.get(ks) or {}
+        dom = max(tv.items(), key=lambda x: x[1])[0] if tv else "str"
+        out.append({
+            "name": ks,
+            "type": dom,
+            "count": counts[ks],
+            "category": _classify_field_category(ks, dom),
+        })
+    return out
+
+
+def evaluate_entry_lock_indices(entry: Mapping[str, Any], lock_rules: Sequence[Mapping[str, Any]]) -> list[int]:
+    """Return 0-based indices of enabled lock rules matched by a structured entry."""
+    hits: list[int] = []
+    for idx, rule in enumerate(lock_rules):
+        if evaluate_entry_lock_reasons(entry, (rule,)):
+            hits.append(idx)
+    return hits
+
+
+def evaluate_page_lock_indices(page: Mapping[str, Any], lock_rules: Sequence[Mapping[str, Any]]) -> list[int]:
+    """Return 0-based indices of enabled lock rules matched by a scanned static HTML page."""
+    hits: list[int] = []
+    for idx, rule in enumerate(lock_rules):
+        if evaluate_page_lock_reasons(page, (rule,)):
+            hits.append(idx)
+    return hits
+
+
+def _is_entry_excluded(
+    entry: Mapping[str, Any],
+    *,
+    include_wip: bool,
+    lock_rules: Sequence[Mapping[str, Any]] = (),
+) -> bool:
+    if lock_rules and evaluate_entry_lock_reasons(entry, lock_rules):
         return True
     if not include_wip and is_truthy_flag(entry.get("is_wip")):
         return True
@@ -519,16 +594,18 @@ def is_public_indexable(
     article: Mapping[str, Any] | None = None,
     *,
     include_wip: bool = True,
+    seo_config: Mapping[str, Any] | None = None,
 ) -> bool:
     """Return True only when a project (and optional article) is safe for public SEO/feed output."""
     if not isinstance(project, Mapping):
         return False
-    if _is_entry_excluded(project, include_wip=include_wip):
+    lock_rules = resolve_lock_rules(seo_config, "azustock_site")
+    if _is_entry_excluded(project, include_wip=include_wip, lock_rules=lock_rules):
         return False
     if article is not None:
         if not isinstance(article, Mapping):
             return False
-        if _is_entry_excluded(article, include_wip=include_wip):
+        if _is_entry_excluded(article, include_wip=include_wip, lock_rules=lock_rules):
             return False
     return True
 
@@ -682,64 +759,6 @@ def evaluate_sitemap_entry(
     }
 
 
-def collect_excluded_paths(
-    projects_doc: Mapping[str, Any] | None,
-    *,
-    include_wip: bool = True,
-) -> set[str]:
-    """Collect unquoted relative share-page paths that must NEVER appear in sitemap/feed."""
-    excluded: set[str] = set()
-    if not isinstance(projects_doc, Mapping):
-        return excluded
-    for project in projects_doc.get("projects") or ():
-        if not isinstance(project, Mapping):
-            continue
-        proj_id = str(project.get("id") or "")
-        if not proj_id:
-            continue
-        proj_ok = is_public_indexable(project, include_wip=include_wip)
-        if not proj_ok:
-            excluded.add(project_share_relpath(proj_id))
-        for article in project.get("articles") or ():
-            if not isinstance(article, Mapping):
-                continue
-            art_id = str(article.get("id") or "")
-            if not art_id:
-                continue
-            if not proj_ok or not is_public_indexable(project, article, include_wip=include_wip):
-                excluded.add(article_share_relpath(proj_id, art_id))
-    return excluded
-
-
-def collect_excluded_spa_targets(
-    projects_doc: Mapping[str, Any] | None,
-    *,
-    include_wip: bool = True,
-) -> set[tuple[str, str | None]]:
-    """Collect (project_id, article_id|None) tuples that must NEVER appear in public SEO output."""
-    excluded: set[tuple[str, str | None]] = set()
-    if not isinstance(projects_doc, Mapping):
-        return excluded
-    for project in projects_doc.get("projects") or ():
-        if not isinstance(project, Mapping):
-            continue
-        proj_id = str(project.get("id") or "")
-        if not proj_id:
-            continue
-        proj_ok = is_public_indexable(project, include_wip=include_wip)
-        if not proj_ok:
-            excluded.add((proj_id, None))
-        for article in project.get("articles") or ():
-            if not isinstance(article, Mapping):
-                continue
-            art_id = str(article.get("id") or "")
-            if not art_id:
-                continue
-            if not proj_ok or not is_public_indexable(project, article, include_wip=include_wip):
-                excluded.add((proj_id, art_id))
-    return excluded
-
-
 AI_CRAWLER_USER_AGENTS: tuple[str, ...] = (
     "GPTBot",
     "OAI-SearchBot",
@@ -821,15 +840,6 @@ def _robots_rule_matches(norm_path: str, rule: str) -> bool:
     regex_str = "^" + re.escape(pattern_body).replace(r"\*", ".*") + ("$" if end_anchor else "")
     case_insensitive = bool(re.search(r"\.[a-z0-9]{1,12}$", pattern_body, re.IGNORECASE))
     return bool(re.match(regex_str, norm_path, flags=re.IGNORECASE if case_insensitive else 0))
-
-
-def matches_robots_disallow(rel_path: str, disallow_rules: Sequence[str]) -> str | None:
-    """Return the first matching Disallow rule for a repo-relative path (e.g. 'projects/a/b.pdf'), else None."""
-    norm = "/" + str(rel_path or "").strip().lstrip("/").replace("\\", "/")
-    for rule in disallow_rules:
-        if _robots_rule_matches(norm, rule):
-            return rule
-    return None
 
 
 def evaluate_robots_path(
@@ -1118,51 +1128,6 @@ def render_atom_feed_xml(
     return "\n".join(lines) + "\n", len(entries)
 
 
-def generate_seo_files(
-    root: Path | str,
-    projects_doc: Mapping[str, Any] | None,
-    logs_doc: Mapping[str, Any] | None,
-    site_url: str,
-    *,
-    seo_config: Mapping[str, Any] | None = None,
-    write_fn: Callable[[str, str], bool] | None = None,
-    max_feed_entries: int = DEFAULT_MAX_FEED_ENTRIES,
-) -> dict[str, Any]:
-    """Write robots.txt, sitemap.xml, and feed.xml (UTF-8, LF) under root."""
-    root_path = Path(root)
-
-    def _write(filename: str, text: str) -> bool:
-        target = root_path / filename
-        normalized = text.replace("\r\n", "\n").replace("\r", "\n")
-        if write_fn is not None:
-            return bool(write_fn(str(target), normalized))
-        return atomic_write_bytes(target, normalized.encode("utf-8"))
-
-    robots_text = render_robots_txt(site_url, seo_config=seo_config)
-    sitemap_xml, url_count = render_sitemap_xml(
-        projects_doc,
-        site_url,
-        logs_doc=logs_doc,
-        seo_config=seo_config,
-    )
-    feed_xml, entry_count = render_atom_feed_xml(
-        projects_doc,
-        logs_doc,
-        site_url,
-        max_entries=max_feed_entries,
-    )
-
-    robots_changed = _write("robots.txt", robots_text)
-    sitemap_changed = _write("sitemap.xml", sitemap_xml)
-    feed_changed = _write("feed.xml", feed_xml)
-
-    return {
-        "robots": {"changed": robots_changed},
-        "sitemap": {"changed": sitemap_changed, "count": url_count},
-        "feed": {"changed": feed_changed, "count": entry_count},
-    }
-
-
 # ============================================================================
 # Dual-Mode Generic Static Site Support (AzuWorkflows SEO & Sitemap Studio)
 # ============================================================================
@@ -1311,6 +1276,8 @@ def get_git_lastmod_map(repo_root: Path) -> dict[str, str]:
             ["git", "-C", str(base), "log", "--name-only", "--pretty=format:__AZU_DATE__:%cs", "-n", "400"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=5,
             check=False,
         )

@@ -308,6 +308,7 @@ def _detect_repo_builtin_tools(proj: Path, existing_tools: list[dict]) -> list[d
     ):
         added.append({
             "id": "azu_site_preview",
+            "aliases": ["site-preview", "site_preview"],
             "num": str(next_num),
             "name": "Site Live Preview",
             "tag": "Preview",
@@ -321,6 +322,7 @@ def _detect_repo_builtin_tools(proj: Path, existing_tools: list[dict]) -> list[d
     if has_logs and "azu_version_log" not in existing_ids and "version-log" not in existing_ids:
         added.append({
             "id": "azu_version_log",
+            "aliases": ["version-log", "version_log"],
             "num": str(next_num),
             "name": "Version & Release Log",
             "tag": "Logs",
@@ -334,6 +336,7 @@ def _detect_repo_builtin_tools(proj: Path, existing_tools: list[dict]) -> list[d
     if has_discord and not has_logs and "azu_embed_studio" not in existing_ids and "embed-studio" not in existing_ids:
         added.append({
             "id": "azu_embed_studio",
+            "aliases": ["embed-studio", "embed_studio"],
             "num": str(next_num),
             "name": "Discord Embed Studio",
             "tag": "Discord",
@@ -352,6 +355,7 @@ def _detect_repo_builtin_tools(proj: Path, existing_tools: list[dict]) -> list[d
             continue
         added.append({
             "id": spec["id"],
+            "aliases": list(spec.get("aliases") or ()),
             "num": str(next_num),
             "name": spec["name"],
             "tag": spec["tag"],

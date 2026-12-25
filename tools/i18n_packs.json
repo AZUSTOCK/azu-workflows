@@ -4586,9 +4586,1412 @@
     "資料欄位已啟用（有值）": "Data field is enabled (truthy)",
     "資料欄位等於特定文字": "Data field equals text",
     "例如 /private/* 或 *.draft.html": "e.g. /private/* or *.draft.html",
-    "符合的值": "Matching value"
+    "符合的值": "Matching value",
+    "規則優先順序：": "Rule priority:",
+    "① 安全鎖定（最高，不可覆寫）": "① Hard lock (highest, non-overridable)",
+    "② 單頁手動覆寫": "② Per-page override",
+    "③ 整批規則（分類／WIP／文章開關）": "③ Batch rules (category / WIP / articles)",
+    "瀏覽專案欄位清單": "Browse project fields",
+    "目錄分組": "Group by folder",
+    "平面清單": "Flat list",
+    "搜尋路徑、標題或提醒關鍵字…": "Search path, title, or warning…",
+    "全部目錄分類": "All folders",
+    "路徑排序": "Sort by path",
+    "分數低 → 高": "Score: Low → High",
+    "分數高 → 低": "Score: High → Low",
+    "需修正": "Needs attention",
+    "良好 (≥90)": "Good (≥90)",
+    "非公開略過": "Non-public / Exempt",
+    "已隱藏": "Hidden",
+    "隱藏鎖": "Hidden Lock",
+    "需解鎖金鑰": "Requires Unlock Key",
+    "敏感內容": "Sensitive Content",
+    "WIP 施工中": "Work in Progress",
+    "停用專案頁": "Project Pages Disabled",
+    "停用文章頁": "Article Pages Disabled",
+    "分類排除": "Excluded Category",
+    "手動收錄": "Manually Included",
+    "手動排除": "Manually Excluded",
+    "系統驗證／404 頁": "System / 404 Page",
+    "尚未建立": "Not Created",
+    "待重產": "Rebuild Needed",
+    "✓ 建立並儲存": "✓ Create & Save",
+    "編輯 SEO 設定": "Edit SEO Settings",
+    "通用靜態網站模式": "Generic Static Site Mode",
+    "Azustock 站台模式": "Azustock Site Mode",
+    "④ 靜態 HTML 頁面索引清單": "④ Static HTML Page Index List",
+    "支援 * 萬用字元，例如 /private/* 會強制排除該資料夾下所有頁面。": "Supports * wildcards, e.g. /private/* force-excludes all pages under that folder.",
+    "自動偵測網頁內建的 noindex 標籤，無需輸入條件，直接點「加入」即可。": "Auto-detects built-in noindex tags on pages; no condition needed—just click Add.",
+    "Meta 名稱（如 visibility）": "Meta name (e.g. visibility)",
+    "內容包含（留空＝有此標籤即排除）": "Content contains (blank = exclude if tag exists)",
+    "比對網頁中的": "Matches page tag",
+    "；右側留空表示只要有該標籤就排除。": "; leave the right field blank to exclude whenever the tag exists.",
+    "輸入欄位名稱（可從專案欄位清單選取）": "Enter field name (or pick from project field list)",
+    "當資料中的指定欄位為勾選（true）或非空值時，強制排除該項目。": "Force-excludes the item when the specified data field is true or non-empty.",
+    "符合的文字（如 private 或 hidden）": "Exact value (e.g. private or hidden)",
+    "當資料中的指定欄位內容完全等於右側文字時，強制排除該項目。": "Force-excludes the item when the specified data field exactly matches the value.",
+    "可見性與權限": "Visibility & Access",
+    "狀態與旗標": "Status & Flags",
+    "分類與排序": "Taxonomy & Ordering",
+    "路徑與中繼資訊": "Paths & Metadata",
+    "其他自訂欄位": "Other Custom Fields",
+    "搜尋欄位": "Search fields",
+    "找不到符合的欄位（可直接手動輸入）": "No matching fields (you can type one manually)",
+    "專案欄位分類": "Project Field Categories",
+    "網頁含 noindex 標籤": "Page has noindex meta tag",
+    "設定檔": "Config File",
+    "通用預設": "Generic Default",
+    "目前未設定任何強制鎖定條件（所有項目皆可由下方清單手動覆寫）。可於下方新增此專案專屬的排除規則。": "No mandatory lock rules configured (all items can be manually overridden below). Add project-specific exclusion rules below.",
+    "點擊取消篩選": "Click to clear filter",
+    "目前沒有項目命中此規則": "No items currently match this rule",
+    "移除此鎖定條件": "Remove this lock rule",
+    "全部分類預設啟用": "All categories enabled by default",
+    "點擊恢復收錄": "Click to re-include",
+    "點擊整批排除": "Click to bulk exclude",
+    "全站封鎖": "Block Site-wide",
+    "僅封鎖指定資料夾": "Block Selected Folders Only",
+    "全部允許": "Allow All",
+    "目前尚未掃描到媒體資料夾，可在下方手動輸入。": "No media folders scanned yet; you can enter one manually below.",
+    "尚未新增額外副檔名": "No extra extensions added yet",
+    "移除副檔名": "Remove extension",
+    "尚無白名單規則": "No allowlist rules yet",
+    "移除白名單": "Remove allowlist rule",
+    "尚無自訂規則": "No custom rules yet",
+    "尚無額外 Sitemap 網址": "No extra sitemap URLs yet",
+    "系統鎖定": "System Locked",
+    "收錄": "Included",
+    "安全底線鎖定，不可開啟": "Locked by safety rule; cannot be enabled",
+    "鎖定排除": "Locked Out",
+    "跟隨規則": "Follow Rule",
+    "強制收錄": "Force Include",
+    "選填：手動指定 lastmod (YYYY-MM-DD)，留空則沿用內容日期": "Optional: manually set lastmod (YYYY-MM-DD); leave blank to use content date",
+    "展開或收合文章": "Expand or collapse articles",
+    "沒有符合篩選條件的專案或文章。": "No projects or articles match the current filter.",
+    "沒有符合篩選條件的媒體檔案。": "No media files match the current filter.",
+    "允許索引": "Indexable",
+    "目前沒有偵測到 SEO 健檢問題。": "No SEO audit issues detected.",
+    "建議處理": "Recommended",
+    "目前預覽結果與磁碟上的設定與 SEO 檔案完全一致。": "Preview matches the current config and SEO files on disk.",
+    "允許抓取": "Crawl Allowed",
+    "作品集白名單（個人站）": "Portfolio Allowlist (Personal Site)",
+    "開源文件站（全收錄）": "Open-Source Docs (Index All)",
+    "低調展示（僅首頁）": "Minimal Presence (Homepage Only)",
+    "請輸入要排除的路徑，例如 /private/* 或 *.draft.html": "Enter a path to exclude, e.g. /private/* or *.draft.html",
+    "請輸入 Meta 名稱，例如 visibility": "Enter a meta name, e.g. visibility",
+    "請輸入資料欄位名稱": "Enter a data field name",
+    "請輸入要符合的文字，例如 hidden": "Enter the exact text to match, e.g. hidden",
+    "已重設為此模式的預設安全鎖定條件": "Reset to default safety lock rules for this mode",
+    "副檔名格式需為英數字，例如 .psd 或 .json": "Extension must be alphanumeric, e.g. .psd or .json",
+    "Sitemap 網址須為完整 http:// 或 https:// 網址": "Sitemap URL must be a full http:// or https:// URL",
+    "目前篩選範圍沒有可變更的非鎖定項目": "No unlocked items to update in the current filter",
+    "清除手動覆寫": "Clear Manual Overrides",
+    "確定要清除所有單篇收錄與日期覆寫，全部回復全站規則嗎？": "Clear all per-item inclusion and date overrides and revert to site-wide rules?",
+    "lastmod 日期格式必須為 YYYY-MM-DD": "lastmod date format must be YYYY-MM-DD",
+    "目前分頁沒有可複製的內容": "Nothing to copy in the active tab",
+    "已複製到剪貼簿": "Copied to clipboard",
+    "使用預設範例網址？": "Use placeholder example URL?",
+    "目前的網站主網址仍為 https://example.com，直接寫入會使 sitemap.xml 與 robots.txt 指向範例網域。確定仍要繼續？": "The site base URL is still https://example.com. Writing now will point sitemap.xml and robots.txt to the example domain. Continue anyway?",
+    "仍要繼續": "Continue Anyway",
+    "先回去修改": "Go Back & Edit",
+    "尚未掃描到 HTML 頁面": "No HTML Pages Scanned",
+    "目前的發布根目錄下沒有可收錄的 .html 頁面（將產生空的 sitemap.xml）。建議先確認「網站發布根目錄」設定，確定仍要繼續？": "No indexable .html pages found under the publish root (sitemap.xml will be empty). Verify Publish Root first—continue anyway?",
+    "仍要建立": "Create Anyway",
+    "返回檢查": "Go Back & Check",
+    "目前沒有設定變更可儲存": "No setting changes to save",
+    "強制重新產生 SEO 檔案": "Force Regenerate SEO Files",
+    "目前設定與磁碟上的 sitemap.xml / robots.txt 完全一致，確定要強制重新寫入？": "Current settings already match sitemap.xml / robots.txt on disk. Force rewrite anyway?",
+    "重新寫入": "Rewrite",
+    "確認建立／更新 SEO 檔案": "Confirm Create / Update SEO Files",
+    "確認儲存 SEO 設定並重產檔案": "Confirm Save SEO Settings & Regenerate Files",
+    "確認僅儲存 SEO 設定": "Confirm Save SEO Settings Only",
+    "確認建立並儲存": "Confirm Create & Save",
+    "確認儲存並重產": "Confirm Save & Regenerate",
+    "確認僅存設定": "Confirm Save Settings Only",
+    "捨棄未儲存變更": "Discard Unsaved Changes",
+    "確定要捨棄目前所有未儲存的 SEO 設定並還原至磁碟狀態？": "Discard all unsaved SEO settings and restore from disk?",
+    "捨棄變更": "Discard Changes",
+    "已捨棄未儲存變更": "Unsaved changes discarded",
+    "離開頁面": "Leave Page",
+    "目前有未儲存的 SEO 變更，確定要返回 Hub？": "You have unsaved SEO changes. Return to Hub anyway?",
+    "放棄並返回": "Discard & Return",
+    "留在此頁": "Stay Here",
+    "放棄未儲存變更": "Discard Unsaved Changes",
+    "目前有未儲存的修改，確定要重新載入？": "You have unsaved changes. Reload anyway?",
+    "已重新載入最新狀態": "Reloaded latest state",
+    "尚無備份紀錄": "No backups yet",
+    "還原並重產": "Restore & Regenerate",
+    "目前有未儲存的 SEO 修改，確定要放棄並切換專案？": "You have unsaved SEO changes. Discard and switch project?",
+    "通用靜態模式": "Generic Static Mode",
+    "Azustock 模式": "Azustock Mode",
+    "此頁面為公開 OG 分享頁（帶": "This page is a public OG share page (with",
+    "以避免重複收錄轉址殼），仍納入社群卡片與 Meta 品質評分。": "to avoid indexing the redirect shell) and is still scored for social card and meta quality.",
+    "根目錄": "Root Directory",
+    "非公開": "Private",
+    "公開 OG 分享頁 (noindex, follow)": "Public OG share page (noindex, follow)",
+    "分享頁": "Share Page",
+    "僅計算公開計分頁面": "Public audited pages only",
+    "儲存 Webhook 設定檔": "Save Webhook Profile",
+    "全域": "Global",
+    "分支 (Branches)": "Branches",
+    "標籤 / 版本 (Tags / Releases)": "Tags / Releases",
+    "↑↓ 選擇 · Enter 套用": "↑↓ Select · Enter to Apply",
+    "請輸入基準參照（如 main 或 v1.0.0）": "Enter a base ref (e.g. main or v1.0.0)",
+    "比對中…": "Comparing…",
+    "兩個參照之間沒有檔案差異": "No file differences between the two refs",
+    "變更檔案（點擊檢視 Diff）": "Changed Files (click to view Diff)",
+    "點擊左側變更檔案以檢視兩點差異 Diff。": "Click a changed file on the left to inspect the two-point diff.",
+    "載入差異中…": "Loading diff…",
+    "（無文字差異）": "(No text diff)",
+    "請輸入專案內檔案相對路徑": "Enter a repository-relative file path",
+    "載入 Blame 中…": "Loading blame…",
+    "將此檔案還原至此 Commit 版本": "Restore this file to this commit version",
+    "行": "Line",
+    "日期": "Date",
+    "內容": "Content",
+    "無 Blame 資料": "No blame data",
+    "Blame 載入失敗": "Failed to load blame",
+    "還原單一檔案至歷史版本": "Restore Single File to Historical Commit",
+    "檢視此筆 Commit 修改的檔案清單與 Diff 內容": "Inspect changed files and diff for this commit",
+    "最安全：從此紀錄建立新分支並切換，不覆蓋目前進度": "Safest: create and switch to a new branch from this entry without overwriting current work",
+    "Soft Reset：只移動 HEAD，保留暫存區與工作區所有變更": "Soft Reset: move HEAD only; keep staged and working tree changes",
+    "Mixed Reset：移動 HEAD 並取消暫存，保留工作區檔案修改": "Mixed Reset: move HEAD and unstage; keep working tree edits",
+    "Hard Reset：強制重置暫存區與工作區，未提交修改將遺失": "Hard Reset: forcibly reset index and working tree; uncommitted edits will be lost",
+    "在分支樹定位此 Commit": "Locate this commit in branch graph",
+    "沒有符合篩選關鍵字的 Reflog 紀錄": "No reflog entries match the filter",
+    "尚無 Reflog 紀錄": "No reflog entries yet",
+    "（無內容）": "(Empty)",
+    "Reflog 預覽": "Reflog Preview",
+    "載入 Commit 變更失敗": "Failed to load commit changes",
+    "從 Reflog 建立新分支": "Create Branch from Reflog",
+    "載入 Reflog 中…": "Loading reflog…",
+    "載入 Reflog 失敗": "Failed to load reflog",
+    "Reset 失敗": "Reset failed",
+    "切換 HTTPS ↔ SSH 協定": "Switch HTTPS ↔ SSH protocol",
+    "尚未設定遠端 Remote": "No remote configured yet",
+    "切換協定失敗": "Failed to switch protocol",
+    "刪除遠端 Remote": "Delete Remote",
+    "刪除遠端失敗": "Failed to delete remote",
+    "無法讀取遠端列表": "Failed to load remotes",
+    "（沿用全域設定）": "(Inherits global config)",
+    "(未設名稱)": "(No name set)",
+    "未偵測到（依系統預設）": "Not detected (system default)",
+    "全域預設作者：": "Global default author:",
+    "Git 憑證助手：": "Git credential helper:",
+    "已儲存本機 Git 設定（.git/config）": "Saved local Git config (.git/config)",
+    "目前沒有可匯出的差異內容": "No diff available to export",
+    "匯出 Patch 失敗": "Failed to export patch",
+    "請先貼上或匯出 Patch 內容": "Paste or export patch content first",
+    "Patch 檢查通過": "Patch check passed",
+    "Patch 已套用": "Patch applied",
+    "Patch 套用失敗": "Failed to apply patch",
+    "此倉庫沒有 .gitmodules 子模組": "No .gitmodules submodules in this repo",
+    "主工作樹": "Main Worktree",
+    "無 Worktree 資料": "No worktree data",
+    "已移除 Worktree": "Worktree removed",
+    "讀取子模組 / Worktree 失敗": "Failed to load submodules / worktrees",
+    "目前檢出：": "Currently checked out:",
+    "在分支樹定位目前檢出 Commit": "Locate currently checked-out commit in branch graph",
+    "Bisect 進行中": "Bisect in progress",
+    "未進行 Bisect": "Bisect inactive",
+    "無法讀取 Bisect 狀態": "Failed to read bisect status",
+    "請輸入已知正常的 Commit 或 Tag（Good Ref）": "Enter a known good commit or tag (Good Ref)",
+    "此檔案沒有可拆分的差異區塊（Hunk）": "No splittable diff hunks in this file",
+    "暫存": "Stage",
+    "取消暫存此段": "Unstage Hunk",
+    "暫存此段": "Stage Hunk",
+    "已取消暫存該區塊": "Hunk unstaged",
+    "已暫存該區塊": "Hunk staged",
+    "分段暫存失敗": "Hunk staging failed",
+    "無法讀取衝突區塊": "Failed to read conflict blocks",
+    "此檔案目前沒有 <<<<<<< 衝突標記": "No <<<<<<< conflict markers found in this file",
+    "全部保留目前": "Keep All Current",
+    "全部採用傳入": "Accept All Incoming",
+    "兩者保留": "Keep Both",
+    "(空)": "(empty)",
+    "套用並標記已解決 (git add)": "Apply & Mark Resolved (git add)",
+    "套用衝突解決失敗": "Failed to apply conflict resolution",
+    "讀取衝突區塊失敗": "Failed to load conflict blocks",
+    "逐段解決衝突": "Resolve Conflicts by Hunk",
+    "目前沒有待整理的未推送 Commit。": "No unpushed commits to reorganize.",
+    "新 Commit 訊息": "New commit message",
+    "未推送 Commit": "Unpushed Commits",
+    "載入未推送 Commit 失敗": "Failed to load unpushed commits",
+    "已有自訂 Hook": "Custom Hook Present",
+    "偵測到非 AzuWorkflows 管理的自訂 .git/hooks/pre-commit，啟用時會先詢問是否覆蓋。": "Detected a custom .git/hooks/pre-commit not managed by AzuWorkflows; you will be asked before overwriting.",
+    "請填寫遠端名稱與網址": "Enter remote name and URL",
+    "設定遠端失敗": "Failed to configure remote",
+    "目前沒有 Patch 內容可下載": "No patch content available to download",
+    "已同步子模組": "Submodules synced",
+    "請填寫 Worktree 路徑": "Enter a worktree path",
+    "沒有可執行的 Rebase 計畫": "No rebase plan to execute",
+    "確認執行 Interactive Rebase": "Confirm Interactive Rebase",
+    "Interactive Rebase 已完成": "Interactive Rebase completed",
+    "Interactive Rebase 失敗": "Interactive Rebase failed",
+    "請至少勾選一項提交前檢查": "Select at least one pre-commit check",
+    "自訂": "Custom",
+    "偵測到既有自訂 pre-commit Hook，確定要覆蓋為 AzuWorkflows 管理的 Hook 嗎？": "Existing custom pre-commit hook detected. Overwrite with AzuWorkflows-managed hook?",
+    "覆蓋既有 Hook": "Overwrite Existing Hook",
+    "已啟用／更新 pre-commit Hook": "Enabled / updated pre-commit hook",
+    "更新 Hook 失敗": "Failed to update hook",
+    "確定要停用本機 pre-commit Hook 嗎？": "Disable local pre-commit hook?",
+    "停用 pre-commit Hook": "Disable pre-commit Hook",
+    "已停用 pre-commit Hook": "Disabled pre-commit hook",
+    "停用 Hook 失敗": "Failed to disable hook",
+    "跳轉前": "Previous",
+    "在 GitHub 開啟目前分支": "Open current branch on GitHub",
+    "Bisect 二分除錯進行中：測試目前檢出版本後，點選 Good / Bad / Skip 或結束 Bisect。": "Git Bisect in progress: test the checked-out commit, then choose Good / Bad / Skip or End Bisect.",
+    "處理中…": "Processing…",
+    "歷史": "History",
+    "查看此檔案的 Commit 歷史": "View commit history for this file",
+    "重新命名分支": "Rename Branch",
+    "在分支樹定位此分支 HEAD": "Locate branch HEAD in graph",
+    "將目前分支 Rebase 至此分支之上": "Rebase current branch onto this branch",
+    "刪除此本地分支": "Delete this local branch",
+    "重新命名分支失敗": "Failed to rename branch",
+    "執行 Branch Rebase": "Run Branch Rebase",
+    "Rebase 中…": "Rebasing…",
+    "Rebase 發生衝突或失敗，請於工作區處理": "Rebase conflicted or failed; resolve in working tree",
+    "刪除本地分支": "Delete Local Branch",
+    "刪除分支": "Delete Branch",
+    "強制刪除未合併分支": "Force Delete Unmerged Branch",
+    "強制刪除 (-D)": "Force Delete (-D)",
+    "強制刪除分支失敗": "Failed to force-delete branch",
+    "刪除分支失敗": "Failed to delete branch",
+    "在分支樹定位此 Tag": "Locate this tag in branch graph",
+    "在 GitHub 開啟此 Tag / Release": "Open this Tag / Release on GitHub",
+    "1/2 正在提交變更": "1/2 Committing changes",
+    "正在提交變更": "Committing changes",
+    "2/2 正在推送至遠端": "2/2 Pushing to remote",
+    "請稍後手動推送": "Please push manually later",
+    "已修補上一筆 Commit (--amend)": "Amended previous commit (--amend)",
+    "正在更新工作區狀態": "Refreshing working tree status",
+    "Fetch 失敗": "Fetch failed",
+    "繼續中…": "Continuing…",
+    "操作已完成": "Operation completed",
+    "尚有未解決衝突或無法繼續": "Unresolved conflicts remain or cannot continue",
+    "輸入 Reset 模式（soft / mixed / hard，預設 mixed）：": "Enter reset mode (soft / mixed / hard, default mixed):",
+    "Reset 至指定 Commit": "Reset to Commit",
+    "模式僅支援 soft / mixed / hard": "Mode must be soft, mixed, or hard",
+    "中止進行中的 Git 操作": "Abort Ongoing Git Operation",
+    "確定中止": "Confirm Abort",
+    "中止操作失敗": "Failed to abort operation",
+    "從指定 Commit 建立分支": "Create Branch from Commit",
+    "在指定 Commit 補打 Tag": "Tag Commit",
+    "確認 Cherry-pick": "Confirm Cherry-pick",
+    "執行 Cherry-pick": "Run Cherry-pick",
+    "Cherry-pick 失敗": "Cherry-pick failed",
+    "本地尚無此 Commit（請先 Fetch）": "Commit not found locally (run Fetch first)",
+    "分支樹": "Branch Graph",
+    "此 Commit 位於較早歷史，已直接開啟 Diff。": "This commit is in older history; opened Diff directly.",
+    "本地尚無此 Commit，請先執行 Fetch。": "Commit not found locally; run Fetch first.",
+    "Alt + 1 ~ 8：切換工作台分頁（變更／Stash／分支／提交／Tag／GitHub／規則／進階）": "Alt + 1–8: Switch workbench tabs (Changes / Stash / Branches / Commits / Tags / GitHub / Rules / Advanced)",
+    "Ctrl + Enter：於 Commit 訊息框直接提交": "Ctrl + Enter: Commit directly from the commit message box",
+    "R：重新掃描目前倉庫狀態": "R: Refresh current repository status",
+    "Ctrl + K：開啟全域命令面板（快速切換工具與指令）": "Ctrl + K: Open global command palette (quick switch tools & commands)",
+    "?：開啟此快捷鍵說明": "?: Open this keyboard shortcuts help",
+    "Git 工作台快捷鍵": "Git Workbench Shortcuts",
+    "重新掃描 Git 倉庫狀態": "Refresh Git repository status",
+    "切換底部 Git / gh 終端機": "Toggle bottom Git / gh terminal",
+    "開啟分段暫存（Hunk Staging）": "Open Hunk Staging",
+    "前往 Bisect 二分除錯": "Go to Bisect Debug",
+    "切換 Diff 略過空白差異（-w）": "Toggle Diff ignore whitespace (-w)",
+    "折疊／展開 Commit 提交區": "Collapse / expand Commit box",
+    "一鍵執行 2→4": "Run Steps 2→4",
+    "工作區乾淨，可安心建立 Tag 與發版草稿。": "Working tree is clean and ready for tagging and draft release.",
+    "可逐步執行或點擊右上角「一鍵執行 2→4」完成打標、推送與建立草稿。": "Run step by step or click 'Run Steps 2→4' to tag, push, and create a draft release.",
+    "確認狀態": "Check Status",
+    "確認目前分支與最新 Commit": "Verify current branch and latest commit",
+    "尚未偵測到 Commit": "No commit detected yet",
+    "分支：": "Branch:",
+    "建立本機 Annotated Tag": "Create Local Annotated Tag",
+    "建立附帶說明的本機版本標籤（git tag -a）。": "Create an annotated local version tag (git tag -a).",
+    "Tag 名稱（如 v1.2.0）": "Tag name (e.g. v1.2.0)",
+    "Tag 說明（選填，預設 Release <tag>）": "Tag message (optional, default Release <tag>)",
+    "建立本機 Tag": "Create Local Tag",
+    "推送 Tag 至遠端 origin": "Push Tag to origin",
+    "執行 git push origin": "Run git push origin",
+    "讓 GitHub 與 Actions 可識別該標籤。": "so GitHub and Actions can detect the tag.",
+    "推送 Tag 至遠端": "Push Tag to Remote",
+    "Release 草稿": "Draft Release",
+    "以該 Tag 建立 GitHub Draft Release（可留空說明自動生成 Notes）。": "Create a GitHub Draft Release for this tag (leave notes blank to auto-generate).",
+    "Release 標題（選填，預設同 Tag）": "Release title (optional, defaults to Tag)",
+    "Release Notes（留空將使用 GitHub 自動生成）": "Release notes (leave blank for GitHub auto-generated notes)",
+    "建立 Draft Release": "Create Draft Release",
+    "請先填寫 Tag 名稱": "Enter a tag name first",
+    "推送中": "Pushing",
+    "建立中": "Creating",
+    "草稿已建立": "Draft Created",
+    "拉取上游追蹤分支 (git pull --ff-only)": "Pull upstream tracking branch (git pull --ff-only)",
+    "分支安全同步與整合精靈": "Safe Branch Sync & Merge Wizard",
+    "一鍵同步 1→3": "Sync Steps 1→3",
+    "待合入預覽": "Incoming Commits Preview",
+    "若有衝突會自動中止保護工作區；若啟用自動 Stash，同步後可於步驟 4 還原。": "Conflicts auto-abort to protect your working tree; auto-stashed edits can be restored in Step 4.",
+    "Fetch 預覽": "Fetch Preview",
+    "同步遠端參照並預覽待合入 Commit": "Sync remote refs and preview incoming commits",
+    "執行 git fetch --prune 並於右側「待合入預覽」列出即將合入的提交。": "Run git fetch --prune and list incoming commits on the right.",
+    "執行 Fetch 並預覽": "Fetch & Preview",
+    "保護工作區": "Protect Tree",
+    "工作區保護（必要時 Auto-Stash）": "Working Tree Protection (Auto-Stash if needed)",
+    "已乾淨": "Clean",
+    "偵測到未提交變更，建議先暫存至 Stash 再拉取或合併。": "Uncommitted changes detected; stash before pulling or merging.",
+    "工作區目前乾淨，可直接略過此步驟。": "Working tree is clean; you can skip this step.",
+    "自動暫存至 Stash": "Auto-Stash Changes",
+    "Pull / 合併": "Pull / Merge",
+    "拉取遠端或合併指定分支": "Pull remote or merge selected branch",
+    "選擇從上游 Pull (--ff-only) 或將指定本地分支合入目前分支。": "Choose to pull upstream (--ff-only) or merge a local branch into current.",
+    "執行同步／合併": "Run Sync / Merge",
+    "收尾清理": "Cleanup",
+    "還原 Stash 與清理已合併分支": "Restore Stash & Clean Merged Branches",
+    "選填": "Optional",
+    "同步完成後可一鍵 pop 回先前暫存，並清理已合併的舊本地分支。": "Pop your earlier stash and clean up merged local branches in one click.",
+    "還原剛才的 Stash (pop)": "Restore Previous Stash (pop)",
+    "來源：": "Source:",
+    "無上游": "No upstream",
+    "Fetch 中": "Fetching",
+    "Fetch 完成": "Fetch Complete",
+    "暫存中": "Stashing",
+    "已將工作區變更暫存至 Stash": "Working tree changes stashed",
+    "整合中": "Integrating",
+    "同步完成": "Synced",
+    "同步整合完成": "Sync & integration complete",
+    "衝突／失敗": "Conflict / Failed",
+    "同步合併失敗": "Sync / merge failed",
+    "已還原": "Restored",
+    "已還原 Stash 變更": "Restored stashed changes",
+    "還原 Stash 失敗": "Failed to restore stash",
+    "新儲存庫初始化與首次推送精靈": "New Repository Init & First Push Wizard",
+    "準備初始化": "Ready to Initialize",
+    "一鍵執行 1→3": "Run Steps 1→3",
+    "可先在步驟 2 調整 .gitignore 內容，確保暫存檔與私鑰不會進入第一筆 Commit。": "Adjust .gitignore in Step 2 so cache files and private keys stay out of your first commit.",
+    "初始化 Git 並設定預設分支與遠端": "Initialize Git with Default Branch & Remote",
+    "建立 .git 目錄並設定預設分支與選填的 origin 遠端網址。": "Create .git directory and configure default branch and optional origin URL.",
+    "預設分支（如 main）": "Default branch (e.g. main)",
+    "初始化 Git": "Initialize Git",
+    "套用基礎 .gitignore 規則": "Apply Baseline .gitignore Rules",
+    "建議執行": "Recommended",
+    "在第一次提交前排除快取、虛擬環境、.env 與備份資料夾。": "Ignore caches, virtualenvs, .env, and backup folders before the first commit.",
+    "首筆 Commit": "Initial Commit",
+    "全部暫存並建立第一筆 Commit": "Stage All & Create Initial Commit",
+    "執行 git add -A 與首次提交。": "Run git add -A and create the initial commit.",
+    "建立首筆 Commit": "Create Initial Commit",
+    "首次推送": "First Push",
+    "首次推送至遠端 origin": "First Push to origin",
+    "若已設定遠端 origin 網址，可立即將預設分支推送上雲端。": "Push the default branch to remote origin if configured.",
+    "推送至 origin": "Push to origin",
+    "初始化中": "Initializing",
+    "初始化失敗": "Initialization failed",
+    "寫入中": "Writing",
+    "寫入 .gitignore 規則…": "Writing .gitignore rules…",
+    "已套用 .gitignore 規則": "Applied .gitignore rules",
+    "提交中": "Committing",
+    "已完成首筆提交": "Initial commit created",
+    "首筆 Commit 建立成功": "Initial commit succeeded",
+    "首筆 Commit 失敗": "Initial commit failed",
+    "初始化並推送完成": "Initialized & pushed",
+    "已成功推送至遠端 origin": "Successfully pushed to origin",
+    "推送失敗": "Push failed",
+    "開分支": "Branch",
+    "重開": "Reopen",
+    "目前沒有符合條件的 Issue。": "No matching issues.",
+    "更新 Issue 狀態失敗": "Failed to update issue state",
+    "無法讀取 Issue 清單": "Failed to load issues",
+    "尚未設定 Actions Variables。": "No Actions variables configured.",
+    "刪除 Actions Variable": "Delete Actions Variable",
+    "刪除變數失敗": "Failed to delete variable",
+    "無法讀取 Variables": "Failed to load variables",
+    "尚無 Topics": "No topics yet",
+    "移除 Topic 失敗": "Failed to remove topic",
+    "GitHub Pages：未啟用": "GitHub Pages: Disabled",
+    "未偵測到 Scopes": "No scopes detected",
+    "複製補授權 workflow 權限指令": "Copy command to add workflow scope",
+    "複製補授權指令": "Copy Auth Scope Command",
+    "無法讀取 Repo 設定": "Failed to load repository settings",
+    "請輸入 Issue 標題": "Enter an issue title",
+    "建立 Issue 失敗": "Failed to create issue",
+    "請輸入變數名稱": "Enter a variable name",
+    "寫入變數失敗": "Failed to save variable",
+    "已更新 Repository 設定": "Updated repository settings",
+    "更新設定失敗": "Failed to update settings",
+    "請輸入 Topic 名稱": "Enter a topic name",
+    "加入 Topic 失敗": "Failed to add topic",
+    "git (主)": "git (main)",
+    "此工作階段有未檢視的錯誤": "This session has unviewed errors",
+    "關閉此終端機": "Close this terminal",
+    "輸入新的終端機工作階段名稱：": "Enter new terminal session name:",
+    "重新命名終端機": "Rename Terminal",
+    "GitHub CLI 引導模組尚未載入": "GitHub CLI guide module not loaded",
+    "載入失敗 Log 摘要中…": "Loading failed log summary…",
+    "載入執行 Log 中…": "Loading run log…",
+    "(查無符合篩選條件的檔案)": "(No files match filter)",
+    "(無被 export-ignore 排除的追蹤檔案)": "(No tracked files excluded by export-ignore)",
+    "(無收錄檔案)": "(No included files)",
+    "git archive 預覽失敗": "git archive preview failed",
+    "總專案數": "Total Repos",
+    "有未提交": "Uncommitted",
+    "總備份空間": "Backup Size",
+    "遺失": "Missing",
+    "備份": "Backups",
+    "正在平行執行發布前總檢，請稍候…": "Running pre-release checks in parallel, please wait…",
+    "前往修正": "Go Fix",
+    "返回並重檢": "Return & Re-check",
+    "等待中": "Waiting",
+    "快捷入口": "Quick Links",
+    "備份分頁管理": "Backup Manager",
+    "項": "items",
+    "名稱": "Name",
+    "未提交": "Uncommitted",
+    "待推送": "Unpushed",
+    "批次 Repo Guard": "Batch Repo Guard",
+    "批次依賴稽核": "Batch Dependency Audit",
+    "Repo Guard 批次稽核": "Batch Repo Guard Audit",
+    "依賴版本批次稽核": "Batch Dependency Version Audit",
+    "檢視工作區變更、篩選檔案與分段暫存、撰寫 Commit 並安全推送。": "Inspect working tree changes, filter & stage hunks, write commits, and push safely.",
+    "檢視變更、篩選檔案與分段暫存": "Inspect Changes, Filter & Stage Hunks",
+    "用檔名搜尋與 M/A/D/U 篩選定位異動，必要時逐區塊暫存。": "Locate changes with filename search and M/A/D/U filters, or stage by hunk.",
+    "開啟 Git 工作台": "Open Git Workbench",
+    "撰寫提交訊息並推送遠端": "Write Commit Message & Push",
+    "使用 Conventional Commits 快捷標籤與 Push，或檢查分支差異。": "Use Conventional Commits tags and push, or inspect branch diffs.",
+    "切至提交紀錄": "Go to Commits",
+    "提交前安全掃描（選用）": "Pre-commit Security Scan (Optional)",
+    "確認沒有誤把私鑰、大型檔案或暫存檔納入追蹤。": "Ensure no private keys, large files, or temporary files are tracked.",
+    "開啟 Repo Guard": "Open Repo Guard",
+    "整理版本日誌、跑完發版前總檢、打包發版壓縮檔與設定 Discord 通知。": "Organize changelogs, run preflight checks, build release bundles, and configure Discord notifications.",
+    "撰寫或整理版本更新日誌": "Write or Organize Release Logs",
+    "從 Git Commit 自動產生草稿，調整版號與分類。": "Auto-generate drafts from Git commits and organize versions and categories.",
+    "開啟版本日誌工作室": "Open Release Log Studio",
+    "執行發版前總檢精靈": "Run Pre-release Preflight Wizard",
+    "一次跑完 Repo Guard、文字編碼、SVG 與單元測試確認。": "Run Repo Guard, text encoding, SVG, and unit tests in one pass.",
+    "開啟發版前總檢精靈": "Open Preflight Wizard",
+    "建置發版壓縮包（含 SHA-256）": "Build Release Bundle (with SHA-256)",
+    "預覽打包規則並產出乾淨的發佈 ZIP 與校驗碼。": "Preview packaging rules and generate a clean release ZIP with checksums.",
+    "開啟 Release Bundle": "Open Release Bundle",
+    "確認 Discord 發版公告樣式": "Check Discord Release Embed Style",
+    "預覽或微調發版卡片欄位與顏色設定。": "Preview or tweak release card fields and colors.",
+    "開啟 Discord Embed": "Open Discord Embed",
+    "一條龍清理 EXIF／版權標記、裁切縮圖、批次轉 WebP 與整理 SVG 圖示。": "All-in-one EXIF/copyright cleanup, crop/resize, batch WebP conversion, and SVG icon audit.",
+    "一條龍媒體發佈流水線（推薦）": "All-in-One Media Publish Pipeline (Recommended)",
+    "整合清除 EXIF、尺寸調整與轉 WebP，不需在多個工具間來回切換。": "Combine EXIF stripping, resizing, and WebP conversion without switching tools.",
+    "開啟媒體發佈流水線": "Open Media Pipeline",
+    "單獨檢查 EXIF 與版權資訊": "Inspect EXIF & Copyright Individually",
+    "需要針對個別圖檔寫入或驗證作者版權欄位時使用。": "Use when writing or verifying author/copyright metadata on individual images.",
+    "開啟 EXIF 檢查器": "Open EXIF Inspector",
+    "管理專案 SVG 圖示庫": "Manage Project SVG Icon Library",
+    "檢查未使用的圖示鍵值或新增統一 SVG 資產。": "Check unused icon keys or add unified SVG assets.",
+    "開啟 SVG Studio": "Open SVG Studio",
+    "為新儲存庫產生 GitHub Actions、同步共用程式庫並檢查工作流依賴版本。": "Generate GitHub Actions for new repos, sync shared libraries, and audit workflow dependencies.",
+    "產生或更新 GitHub Workflows": "Generate or Update GitHub Workflows",
+    "套用發版、Pages 部署、CI 測試與 .gitignore 託管區塊。": "Apply release, Pages deploy, CI test workflows, and managed .gitignore blocks.",
+    "開啟 Workflow 精靈": "Open Workflow Wizard",
+    "同步共用前端／工具程式庫": "Sync Shared Frontend / Tool Libraries",
+    "比對與更新共用底座檔案並保留本機客製區塊。": "Diff and update shared base files while preserving local custom blocks.",
+    "開啟共用程式庫": "Open Shared Library",
+    "稽核 Action 與套件依賴版本": "Audit Action & Package Dependencies",
+    "檢查工作流 pin 版本與過期依賴。": "Check pinned workflow versions and outdated dependencies.",
+    "開啟依賴稽核器": "Open Dependency Auditor",
+    "一次掌握所有受管專案的未提交數、領先／落後與草稿狀態，並批次同步。": "Monitor uncommitted counts, ahead/behind status, and drafts across all repos with batch sync.",
+    "檢視多庫同步總覽與釘選常用專案": "View Multi-Repo Sync Overview & Pin Favorites",
+    "查看全部專案 Git 狀態，一鍵全部 Fetch、安全 Pull 或批次稽核。": "See Git status across all repos; batch fetch, safe pull, or audit in one click.",
+    "開啟多庫同步總覽": "Open Multi-Repo Overview",
+    "快速開啟指定專案 Hub 或網站預覽": "Quick-Launch Project Hub or Site Preview",
+    "切換至個別專案專屬 Hub 或本機靜態預覽伺服器。": "Switch to a repository's dedicated Hub or local static preview server.",
+    "開啟專案啟動器": "Open Project Launcher",
+    "發佈前掃描亂碼、外部斷連、Meta／OG／PWA 標籤與介面缺漏翻譯。": "Scan mojibake, broken links, Meta/OG/PWA tags, and missing UI translations before release.",
+    "檢查文字編碼與 Markdown 語法": "Check Text Encoding & Markdown Syntax",
+    "抓出 BOM、亂碼、未閉合程式碼區塊與無效本地連結。": "Catch BOMs, mojibake, unclosed code fences, and broken local links.",
+    "開啟文字編碼檢查": "Open Text Inspector",
+    "檢查 SEO、OG 圖與 PWA 設定": "Check SEO, OG Images & PWA Settings",
+    "驗證各頁標題、描述、robots.txt、sitemap 與 manifest。": "Verify page titles, descriptions, robots.txt, sitemap, and manifest.",
+    "開啟 SEO 檢查器": "Open SEO Inspector",
+    "管理 Sitemap、robots.txt 與媒體封鎖規則": "Manage Sitemap, robots.txt & Media Policies",
+    "雙模式配置 sitemap.xml、AI 爬蟲防護、媒體索引與安全鎖定規則。": "Dual-mode configuration for sitemap.xml, AI crawler guards, media indexing, and lock rules.",
+    "開啟 SEO 工作台": "Open SEO Studio",
+    "掃描外部斷連與多語系缺漏": "Scan Broken Links & Missing Translations",
+    "確認外部連結可達並補齊介面翻譯鍵值。": "Verify external links are reachable and complete UI translation keys.",
+    "開啟斷連檢查器": "Open Link Checker",
+    "補齊介面多語系翻譯": "Complete UI Translations",
+    "檢視並編輯未翻譯字串與語系包。": "Inspect and edit untranslated strings and locale packs.",
+    "開啟 i18n Studio": "Open i18n Studio",
+    "點擊右側任一工具按鈕即可直接開啟對應功能（若頂部已選取專案將自動帶入）。": "Click any tool button on the right to launch it (active project selection carries over).",
+    "選擇你現在想完成的任務，系統會列出建議步驟與一鍵入口：": "Choose what you want to accomplish for recommended steps and one-click shortcuts:",
+    "開啟多庫同步與漂移總覽": "Open Multi-Repo Sync & Drift Overview",
+    "Hub 中控台": "Hub Control Center",
+    "合併同步：保留目標專案磁碟既有設定並套用最新範本，同時更新追蹤紀錄": "Merge sync: keep target repo disk settings, apply latest templates, and update tracking",
+    "目前已是最新，仍可強制重新合併同步並更新追蹤紀錄": "Already up to date; you can still force a re-merge sync and update tracking",
+    "正在批次同步所有已追蹤專案": "Batch syncing all tracked repositories",
+    "正在執行媒體管線": "Running media pipeline",
+    "已取消：": "Cancelled:",
+    "已輸出測試檔：": "Exported test file:",
+    "正在轉換 WebP": "Converting to WebP",
+    "程式碼或 CLI 呼叫示範": "Code or CLI usage example",
+    "留空將依專案類型提供基本使用範例…": "Leave blank to generate a basic usage example for your project type…",
+    "預設範例": "Default Example",
+    "設定檔與環境變數表格": "Config & Environment Variables Table",
+    "留空將生成預設環境變數表格…": "Leave blank to generate a default environment variables table…",
+    "預設設定表": "Default Config Table",
+    "PR / Issue 協作規範": "PR / Issue Contribution Guidelines",
+    "留空將自動連結 CONTRIBUTING.md 或提供標準協作說明…": "Leave blank to link CONTRIBUTING.md or insert standard contribution guidelines…",
+    "自動範本": "Auto Template",
+    "Releases 與更新歷程": "Releases & Changelog",
+    "留空將自動連結 GitHub Releases 或 CHANGELOG.md…": "Leave blank to link GitHub Releases or CHANGELOG.md…",
+    "Releases 連結": "Releases Link",
+    "待辦與後續規劃清單": "Todo & Roadmap Checklist",
+    "每行一項規劃項目（自動轉為待辦核取清單）…": "One roadmap item per line (auto-converted to a checklist)…",
+    "預設路線圖": "Default Roadmap",
+    "Q&A 問答段落": "Q&A Section",
+    "留空將提供基本 FAQ 範例…": "Leave blank for a starter FAQ template…",
+    "預設 FAQ": "Default FAQ",
+    "純文字段落": "Plain Text Section",
+    "一般說明與敘述段落": "General prose and narrative section",
+    "說明段落": "Overview",
+    "在此輸入說明文字…": "Enter description text here…",
+    "GitHub 提示框": "GitHub Callout",
+    "[!NOTE] / [!IMPORTANT] 提醒": "[!NOTE] / [!IMPORTANT] callout",
+    "注意事項": "Notes",
+    "> [!IMPORTANT]\n> 在此填寫重點提醒或使用前置條件。": "> [!IMPORTANT]\n> Add key reminders or prerequisites here.",
+    "程式碼區塊": "Code Block",
+    "指令或程式範例（Fenced）": "Command or code snippet (Fenced)",
+    "程式範例": "Code Example",
+    "```bash\n# 在此輸入指令或範例程式碼\n```": "```bash\n# Enter commands or example code here\n```",
+    "Markdown 表格": "Markdown Table",
+    "參數、功能或規格對照表": "Parameters, features, or specs table",
+    "規格對照": "Specifications",
+    "| 項目 | 說明 | 預設值 |\n| --- | --- | --- |\n| `option` | 參數說明 | `auto` |": "| Item | Description | Default |\n| --- | --- | --- |\n| `option` | Option description | `auto` |",
+    "折疊區塊": "Collapsible Block",
+    "可收合進階說明": "Expandable advanced details",
+    "進階細節": "Advanced Details",
+    "點擊展開詳細內容": "Click to expand details",
+    "在此填寫進階說明或完整輸出範例。": "Enter advanced notes or full output examples here.",
+    "圖片／截圖": "Image / Screenshot",
+    "展示畫面或架構圖": "Showcase screenshots or diagrams",
+    "畫面預覽": "Preview",
+    "![畫面截圖](./assets/preview.png)": "![Screenshot](./assets/preview.png)",
+    "核心": "Core",
+    "智能": "Smart",
+    "文字樣式 ▾": "Text Style ▾",
+    "粗體": "Bold",
+    "粗體文字": "Bold text",
+    "斜體": "Italic",
+    "斜體文字": "Italic text",
+    "刪除線": "Strikethrough",
+    "刪除文字": "Strikethrough text",
+    "行內碼": "Inline Code",
+    "連結": "Link",
+    "連結文字": "Link text",
+    "排版結構 ▾": "Layout ▾",
+    "次標題": "Subheading",
+    "小節標題": "Section Title",
+    "清單項目": "List Item",
+    "待辦": "Todo",
+    "待辦事項": "Todo item",
+    "引言": "Quote",
+    "引言內容": "Quote text",
+    "分隔線": "Divider",
+    "程式碼塊": "Code Block",
+    "GitHub 語法 ▾": "GitHub Syntax ▾",
+    "> [!NOTE]\n> 補充說明內容。": "> [!NOTE]\n> Additional notes here.",
+    "> [!TIP]\n> 實用技巧或建議。": "> [!TIP]\n> Helpful tip or suggestion.",
+    "> [!IMPORTANT]\n> 重要前置條件。": "> [!IMPORTANT]\n> Important prerequisite.",
+    "> [!WARNING]\n> 潛在風險提醒。": "> [!WARNING]\n> Potential risk warning.",
+    "折疊塊": "Details",
+    "展開細節": "Show details",
+    "內容…": "Content…",
+    "| 欄位 A | 欄位 B |\n| --- | --- |\n| 內容 | 內容 |": "| Column A | Column B |\n| --- | --- |\n| Value | Value |",
+    "English（主檔 README.md）": "English (Primary README.md)",
+    "繁體中文（zh-Hant）": "Traditional Chinese (zh-Hant)",
+    "简体中文（zh-Hans）": "Simplified Chinese (zh-Hans)",
+    "日本語（ja）": "Japanese (ja)",
+    "例如 Architecture": "e.g. Architecture",
+    "作者／組織名稱": "Author / Organization",
+    "擴充": "Extra",
+    "上移此積木": "Move block up",
+    "下移此積木": "Move block down",
+    "未命名": "Untitled",
+    "輸入自由 Markdown 內容、表格或程式碼區塊…": "Enter custom Markdown, tables, or code blocks…",
+    "積木": "Blocks",
+    "+ 自訂 Markdown 積木": "+ Custom Markdown Block",
+    "[常用]": "[Common]",
+    "[已快取]": "[Cached]",
+    "搜尋 SPDX 授權條款（如 MIT、Apache、GPL）…": "Search SPDX licenses (e.g. MIT, Apache, GPL)…",
+    "條件": "Conditions",
+    "限制": "Limitations",
+    "條款詳情將於載入完整內容後顯示。": "License details will appear once full text is loaded.",
+    "局部更新": "Partial Update",
+    "新檔案": "New File",
+    "未知": "Unknown",
+    "目標專案尚未建立 LICENSE 檔案。": "No LICENSE file exists in the target repo yet.",
+    "目錄樹已更新": "Directory tree updated",
+    "（已自動備份至 .azu-backups）": "(auto-backed up to .azu-backups)",
+    "內容與磁碟檔案一致，未寫入變更": "Content matches disk; no changes written"
   },
   "zh_to_en_patterns": [
+    [
+      "^總檢失敗： (.+)$",
+      "Preflight failed: $1"
+    ],
+    [
+      "^已載入 (\\d+) 筆$",
+      "Loaded $1"
+    ],
+    [
+      "^已載入全部 (\\d+) 筆$",
+      "Loaded all $1"
+    ],
+    [
+      "^常用 \\((\\d+)\\)$",
+      "Common ($1)"
+    ],
+    [
+      "^分支 \\((\\d+)\\)$",
+      "Branches ($1)"
+    ],
+    [
+      "^標籤 \\((\\d+)\\)$",
+      "Tags ($1)"
+    ],
+    [
+      "^符合 (\\d+) 個檔案(.*)$",
+      "Matched $1 file(s)$2"
+    ],
+    [
+      "^（顯示前 (\\d+) 筆）$",
+      "(showing first $1)"
+    ],
+    [
+      "^(\\d+) 檔案$",
+      "$1 file(s)"
+    ],
+    [
+      "^Commit 清單（(\\d+)）$",
+      "Commits ($1)"
+    ],
+    [
+      "^(.+) 在分支樹定位$",
+      "$1 Locate in Branch Graph"
+    ],
+    [
+      "^僅顯示前 (\\d+) 行（檔案超過預設上限，已截斷）$",
+      "Showing first $1 lines (truncated at limit)"
+    ],
+    [
+      "^確定要將 (.+) 覆蓋還原為 (.+) 當時的內容嗎？未提交的修改將會被覆蓋。$",
+      "Overwrite $1 with its content from $2? Uncommitted edits will be lost."
+    ],
+    [
+      "^(\\d+) 個變更檔案$",
+      "$1 changed file(s)"
+    ],
+    [
+      "^從 (.+) 建立新分支名稱：$",
+      "New branch name from $1:"
+    ],
+    [
+      "^已建立並切換至新分支：(.+)$",
+      "Created and switched to branch: $1"
+    ],
+    [
+      "^警告：Hard Reset 至 (.+) 將會丟棄所有未提交變更！確定繼續？$",
+      "Warning: Hard Reset to $1 will discard all uncommitted changes! Continue?"
+    ],
+    [
+      "^確定要將 HEAD 透過 --(.+) 重置至 (.+)？$",
+      "Reset HEAD via --$1 to $2?"
+    ],
+    [
+      "^確認執行 git reset --(.+)$",
+      "Confirm git reset --$1"
+    ],
+    [
+      "^已執行 reset --(.+)$",
+      "Executed reset --$1"
+    ],
+    [
+      "^已切換為 (.*)$",
+      "Switched to $1"
+    ],
+    [
+      "^確定要刪除遠端 (.+) 嗎？$",
+      "Delete remote $1?"
+    ],
+    [
+      "^已刪除遠端 (.+)$",
+      "Deleted remote $1"
+    ],
+    [
+      "^目前生效：(.+)$",
+      "Active: $1"
+    ],
+    [
+      "^(.+)（已綁定 gh CLI）$",
+      "$1 (bound to gh CLI)"
+    ],
+    [
+      "^已產生 (.+)（(\\d+) bytes）$",
+      "Generated $1 ($2 bytes)"
+    ],
+    [
+      "^確定要移除 Worktree「(.+)」嗎？$",
+      "Remove worktree '$1'?"
+    ],
+    [
+      "^約剩 (.+) 步$",
+      "~$1 step(s) left"
+    ],
+    [
+      "^Bisect (.+) 完成$",
+      "Bisect $1 complete"
+    ],
+    [
+      "^Bisect (.+) 失敗$",
+      "Bisect $1 failed"
+    ],
+    [
+      "^分段(.+)：(.+)$",
+      "Hunk $1: $2"
+    ],
+    [
+      "^逐段解決衝突：(.+)$",
+      "Resolve Conflicts: $1"
+    ],
+    [
+      "^(\\d+) 處衝突$",
+      "$1 conflict(s)"
+    ],
+    [
+      "^衝突區塊 #(\\d+)$",
+      "Conflict Hunk #$1"
+    ],
+    [
+      "^保留目前 \\((.+)\\)$",
+      "Keep Current ($1)"
+    ],
+    [
+      "^採用傳入 \\((.+)\\)$",
+      "Accept Incoming ($1)"
+    ],
+    [
+      "^目前 \\((.+)\\)$",
+      "Current ($1)"
+    ],
+    [
+      "^傳入 \\((.+)\\)$",
+      "Incoming ($1)"
+    ],
+    [
+      "^已解決 (.+) 的 (\\d+) 處衝突並暫存$",
+      "Resolved $2 conflict(s) in $1 and staged"
+    ],
+    [
+      "^(\\d+) 個衝突$",
+      "$1 conflict(s)"
+    ],
+    [
+      "^未推送 (\\d+) 筆 \\(vs (.+)\\)$",
+      "$1 unpushed (vs $2)"
+    ],
+    [
+      "^最近 (\\d+) 筆（尚無上游分支）$",
+      "Latest $1 (no upstream branch)"
+    ],
+    [
+      "^已啟用 \\((\\d+) 項\\)$",
+      "Enabled ($1 checks)"
+    ],
+    [
+      "^已更新遠端 (.+) 網址$",
+      "Updated remote $1 URL"
+    ],
+    [
+      "^已新增遠端 (.+)$",
+      "Added remote $1"
+    ],
+    [
+      "^確定要對 (\\d+) 筆 Commit 執行視覺化 Rebase 嗎？發生衝突時會自動中止還原。$",
+      "Run interactive rebase on $1 commit(s)? Conflicts will auto-abort."
+    ],
+    [
+      "^← 返回 (.+)$",
+      "← Back to $1"
+    ],
+    [
+      "^點擊預覽草稿 Release (.+)$",
+      "Click to preview draft release $1"
+    ],
+    [
+      "^點擊預覽 Release (.+)$",
+      "Click to preview release $1"
+    ],
+    [
+      "^點擊預覽 PR (.+)$",
+      "Click to preview PR $1"
+    ],
+    [
+      "^前往 Tag 管理檢視 (.+)$",
+      "View $1 in Tag Manager"
+    ],
+    [
+      "^前往分支管理檢視 (.+)$",
+      "View $1 in Branch Manager"
+    ],
+    [
+      "^點擊預覽 Actions Run：(.+)$",
+      "Click to preview Actions Run: $1"
+    ],
+    [
+      "^偵測到進行中的 (.+) 操作，共有 (\\d+) 個衝突檔案（(.+)）。$",
+      "Detected ongoing $1 with $2 conflicted file(s) ($3)."
+    ],
+    [
+      "^偵測到進行中的 (.+) 操作尚未完成，可繼續處理或中止還原。$",
+      "Detected incomplete $1 operation; continue or abort."
+    ],
+    [
+      "^輸入分支「(.+)」的新名稱：$",
+      "Enter new name for branch '$1':"
+    ],
+    [
+      "^已將分支 (.+) 更名為 (.+)$",
+      "Renamed branch $1 to $2"
+    ],
+    [
+      "^確定要將目前分支 Rebase 至 (.+) 之上嗎？若有衝突可於工作區解決後繼續或中止。$",
+      "Rebase current branch onto $1? Conflicts can be resolved or aborted in the working tree."
+    ],
+    [
+      "^已 Rebase 至 (.+)$",
+      "Rebased onto $1"
+    ],
+    [
+      "^確定要刪除本地分支「(.+)」嗎？$",
+      "Delete local branch '$1'?"
+    ],
+    [
+      "^已刪除分支 (.+)$",
+      "Deleted branch $1"
+    ],
+    [
+      "^分支「(.+)」尚有未合併的提交，無法安全刪除。\\n\\n是否改用強制刪除（git branch -D）？$",
+      "Branch '$1' has unmerged commits and cannot be safely deleted.\\n\\nForce delete (git branch -D)?"
+    ],
+    [
+      "^已強制刪除分支 (.+)$",
+      "Force-deleted branch $1"
+    ],
+    [
+      "^已提交並推送分支 (.*)$",
+      "Committed and pushed branch $1"
+    ],
+    [
+      "^Commit 已成功，但 Push 失敗：(.+)$",
+      "Commit succeeded, but Push failed: $1"
+    ],
+    [
+      "^Fetch 完成（ahead (\\d+) / behind (\\d+)）$",
+      "Fetch complete (ahead $1 / behind $2)"
+    ],
+    [
+      "^確定要中止進行中的 (.+) 操作嗎？$",
+      "Abort ongoing $1 operation?"
+    ],
+    [
+      "^已中止 (.+)$",
+      "Aborted $1"
+    ],
+    [
+      "^從 Commit (.+) 建立新分支並切換，請輸入分支名稱：$",
+      "Create and switch to a new branch from commit $1. Branch name:"
+    ],
+    [
+      "^已從 (.+) 建立並切換至分支 (.+)$",
+      "Created and switched to branch $2 from $1"
+    ],
+    [
+      "^在 Commit (.+) 補打 Annotated Tag，請輸入 Tag 名稱（如 v1\\.2\\.0）：$",
+      "Add annotated tag on commit $1. Tag name (e.g. v1.2.0):"
+    ],
+    [
+      "^已在 (.+) 建立 Tag (.+)$",
+      "Created tag $2 on $1"
+    ],
+    [
+      "^確定要將 Commit (.+) 套用（Cherry-pick）至目前分支嗎？\\n\\n若發生衝突會自動中止以保持工作區乾淨。$",
+      "Cherry-pick commit $1 onto current branch?\\n\\nConflicts will auto-abort to keep your working tree clean."
+    ],
+    [
+      "^已完成 Cherry-pick (.+)$",
+      "Cherry-picked $1"
+    ],
+    [
+      "^檔案：(.+)$",
+      "File: $1"
+    ],
+    [
+      "^草稿：(.+)$",
+      "Draft: $1"
+    ],
+    [
+      "^已切換至 GitHub Actions，追蹤 (.+) 發版流程$",
+      "Switched to GitHub Actions to track $1 release"
+    ],
+    [
+      "^已推送 Tag (.+) — 可立即前往 GitHub Actions 追蹤發版工作流程$",
+      "Pushed tag $1 — track the release workflow in GitHub Actions"
+    ],
+    [
+      "^發版接力：已帶入 (.+)（Commit 訊息與 Tag 欄位已預填）$",
+      "Release handoff: loaded $1 (commit message and tag prefilled)"
+    ],
+    [
+      "^已帶入 (.+) 發版資訊$",
+      "Loaded release info for $1"
+    ],
+    [
+      "^（Commit 作者仍依本機 git config：(.+)）$",
+      "(Commit author still uses local git config: $1)"
+    ],
+    [
+      "^已切換 GitHub 帳戶：@(.+)$",
+      "Switched GitHub account: @$1"
+    ],
+    [
+      "^目標儲存庫：(.+)\\n目前分支：(.+)$",
+      "Target repo: $1\\nCurrent branch: $2"
+    ],
+    [
+      "^注意：工作區尚有 (\\d+) 個未提交變更。$",
+      "Note: $1 uncommitted change(s) in working tree."
+    ],
+    [
+      "^(\\d+) 個未提交$",
+      "$1 uncommitted"
+    ],
+    [
+      "^已推送 Tag (.+) 至遠端$",
+      "Pushed tag $1 to remote"
+    ],
+    [
+      "^已發佈草稿 (.+)$",
+      "Created draft release $1"
+    ],
+    [
+      "^合併本地分支：(.+) → (.+)$",
+      "Merge local branch: $1 → $2"
+    ],
+    [
+      "^(\\d+) 個待處理變更$",
+      "$1 pending change(s)"
+    ],
+    [
+      "^目標分支：(.+)\\n點擊步驟 1 執行 Fetch 並檢查遠端或目標分支的新提交。$",
+      "Target branch: $1\\nClick Step 1 to fetch and inspect incoming commits."
+    ],
+    [
+      "^(\\d+) 個可清理$",
+      "$1 cleanable"
+    ],
+    [
+      "^· 共 (\\d+) 筆待合入提交$",
+      "· $1 incoming commit(s)"
+    ],
+    [
+      "^目前沒有落後的待合入提交（(.+)）。$",
+      "No incoming commits behind ($1)."
+    ],
+    [
+      "^已清理 (\\d+)$",
+      "Cleaned $1"
+    ],
+    [
+      "^目標資料夾：(.+)\\n依序完成初始化、設定 \\.gitignore、建立首筆 Commit 與首次推送。$",
+      "Target folder: $1\\nComplete Git init, .gitignore setup, initial commit, and first push in order."
+    ],
+    [
+      "^已完成 Git 初始化（分支：(.+)）$",
+      "Git initialized (branch: $1)"
+    ],
+    [
+      "^建立並切換至 fix/issue-(.+)$",
+      "Create & switch to fix/issue-$1"
+    ],
+    [
+      "^已建立並切換至分支：(.+)$",
+      "Created & switched to branch: $1"
+    ],
+    [
+      "^已重開 Issue #(\\d+)$",
+      "Reopened Issue #$1"
+    ],
+    [
+      "^已關閉 Issue #(\\d+)$",
+      "Closed Issue #$1"
+    ],
+    [
+      "^確定要刪除 Actions Variable「(.+)」嗎？$",
+      "Delete Actions variable '$1'?"
+    ],
+    [
+      "^已刪除變數：(.+)$",
+      "Deleted variable: $1"
+    ],
+    [
+      "^已移除 Topic：(.+)$",
+      "Removed topic: $1"
+    ],
+    [
+      "^GitHub Pages：已啟用 \\((.+)\\)$",
+      "GitHub Pages: Enabled ($1)"
+    ],
+    [
+      "^已複製：(.+)$",
+      "Copied: $1"
+    ],
+    [
+      "^已寫入變數：(.+)$",
+      "Saved variable: $1"
+    ],
+    [
+      "^已加入 Topic：(.+)$",
+      "Added topic: $1"
+    ],
+    [
+      "^(.+)（雙擊重新命名）$",
+      "$1 (double-click to rename)"
+    ],
+    [
+      "^終端機「(.+)」已就緒。支援 git / gh / cls / clear / help 指令；Tab 補全、↑↓ 瀏覽歷史。$",
+      "Terminal '$1' ready. Supports git / gh / cls / clear / help; Tab to complete, ↑↓ for history."
+    ],
+    [
+      "^(\\d+) 步驟$",
+      "$1 step(s)"
+    ],
+    [
+      "^(.+)（完整 Job Log）$",
+      "$1 (Full Job Log)"
+    ],
+    [
+      "^收錄 (\\d+) 檔$",
+      "$1 file(s) included"
+    ],
+    [
+      "^export-ignore 排除 (\\d+) 檔$",
+      "$1 file(s) excluded by export-ignore"
+    ],
+    [
+      "^壓縮大小 (.+) KB$",
+      "Compressed $1 KB"
+    ],
+    [
+      "^執行中 · (.+)s$",
+      "Running · $1s"
+    ],
+    [
+      "^差異 \\((\\d+)\\)$",
+      "Drift ($1)"
+    ],
+    [
+      "^(.*)總檢完成（耗時 (.+)s）：通過 (\\d+)、警告 (\\d+)、失敗 (\\d+)、略過 (\\d+)$",
+      "$1Preflight complete ($2s): $3 pass, $4 warn, $5 fail, $6 skip"
+    ],
+    [
+      "^檢視明細 \\((\\d+)\\)$",
+      "View Details ($1)"
+    ],
+    [
+      "^：通過 (\\d+)、警告 (\\d+)、失敗 (\\d+)、略過 (\\d+)$",
+      ": $1 pass, $2 warn, $3 fail, $4 skip"
+    ],
+    [
+      "^更新完成（(.+) → (.+)），請重啟 Hub 套用新版。$",
+      "Updated ($1 → $2). Restart Hub to apply."
+    ],
+    [
+      "^更新失敗：(.+)$",
+      "Update failed: $1"
+    ],
+    [
+      "^已切換 GitHub 帳號：@(.+)（Commit 作者仍依本機 git config）$",
+      "Switched GitHub account: @$1 (commit author still uses local git config)"
+    ],
+    [
+      "^已切換 GitHub 帳號：@(.+)$",
+      "Switched GitHub account: @$1"
+    ],
+    [
+      "^@(.+) — GitHub CLI（點擊切換帳號，共 (\\d+) 個）$",
+      "@$1 — GitHub CLI (click to switch, $2 accounts)"
+    ],
+    [
+      "^可清理快取共 (.+)，本機備份佔用 (.+)$",
+      "Cleanable cache: $1 · Local backups: $2"
+    ],
+    [
+      "^(\\d+) 個目錄 / (\\d+) 個檔案$",
+      "$1 dir(s) / $2 file(s)"
+    ],
+    [
+      "^模擬預覽：預計可清理 (\\d+) 個項目（(.+)）$",
+      "Dry-run: would remove $1 item(s) ($2)"
+    ],
+    [
+      "^已清理 (\\d+) 個快取項目，釋放 (.+)$",
+      "Cleaned $1 cache item(s), freed $2"
+    ],
+    [
+      "^已清理 (\\d+) 筆 30 天前舊備份（(.+)）$",
+      "Cleaned $1 backup(s) older than 30 days ($2)"
+    ],
+    [
+      "^正在跨專案執行 (.+)…$",
+      "Running $1 across repos…"
+    ],
+    [
+      "^正在跨專案執行 (.+)$",
+      "Running $1 across repos"
+    ],
+    [
+      "^(.+)結果（通過 (\\d+) / (\\d+)）$",
+      "$1 results ($2 / $3 passed)"
+    ],
+    [
+      "^(.+)完成：通過 (\\d+) / (\\d+)$",
+      "$1 complete: $2 / $3 passed"
+    ],
+    [
+      "^(.+) 完成$",
+      "$1 complete"
+    ],
+    [
+      "^通過 (\\d+) / (\\d+)$",
+      "$1 / $2 passed"
+    ],
+    [
+      "^(.+)失敗： (.+)$",
+      "$1 failed: $2"
+    ],
+    [
+      "^(\\d+) 個建議步驟 →$",
+      "$1 recommended step(s) →"
+    ],
+    [
+      "^雙方皆有改動 (.+)$",
+      "Both modified $1"
+    ],
+    [
+      "^範本可更新 (.+)$",
+      "Template update available $1"
+    ],
+    [
+      "^已同步 · (\\d+) 檔自訂$",
+      "Synced · $1 customized"
+    ],
+    [
+      "^有 (\\d+) 個已追蹤專案與最新範本有差異，點擊「同步」將自動保留專案既有設定並合併套用最新範本。$",
+      "$1 tracked repo(s) differ from latest templates. Click Sync to merge while preserving local settings."
+    ],
+    [
+      "^待同步： (.+)$",
+      "Pending sync: $1"
+    ],
+    [
+      "^本機自訂（已保留）： (.+)$",
+      "Local customizations (kept): $1"
+    ],
+    [
+      "^已鎖定（略過同步）： (.+)$",
+      "Locked (skipped): $1"
+    ],
+    [
+      "^標頭略過（# azu-workflows: ignore）： (.+)$",
+      "Header ignored (# azu-workflows: ignore): $1"
+    ],
+    [
+      "^已鎖定（略過同步）：(.+)，點擊解除鎖定$",
+      "Locked (skipped): $1 — click to unlock"
+    ],
+    [
+      "^鎖定: (.+) ×$",
+      "Locked: $1 ×"
+    ],
+    [
+      "^檔案標頭含 # azu-workflows: ignore，同步時自動略過：(.+)$",
+      "File header has # azu-workflows: ignore (auto-skipped): $1"
+    ],
+    [
+      "^標頭略過: (.+)$",
+      "Ignored: $1"
+    ],
+    [
+      "^已鎖定 (.+)（往後同步將略過）$",
+      "Locked $1 (skipped in future syncs)"
+    ],
+    [
+      "^已解除鎖定 (.+)$",
+      "Unlocked $1"
+    ],
+    [
+      "^已保留 (.+) 磁碟修改並設為基準$",
+      "Kept disk edits for $1 as baseline"
+    ],
+    [
+      "^已完成遠端 Tag 同步（成功 (\\d+)、失敗 (\\d+)）$",
+      "Remote tag sync complete ($1 ok, $2 failed)"
+    ],
+    [
+      "^未偵測到 gh CLI；需要 Secrets： (.+)$",
+      "gh CLI not detected; required Secrets: $1"
+    ],
+    [
+      "^(\\d+) 個倉庫 \\((.+)\\)$",
+      "$1 repo(s) ($2)"
+    ],
+    [
+      "^執行中… 已處理 (\\d+) 張（略過 (\\d+)、錯誤 (\\d+)）$",
+      "Running… processed $1 ($2 skipped, $3 errors)"
+    ],
+    [
+      "^(.*)完成 (\\d+) 張（略過 (\\d+)、錯誤 (\\d+)），節省 (.+)$",
+      "$1Done: $2 processed ($3 skipped, $4 errors), saved $5"
+    ],
+    [
+      "^壓縮大小 (.+)$",
+      "Compressed $1"
+    ],
+    [
+      "^原始大小 (.+)$",
+      "Original $1"
+    ],
+    [
+      "^檢視被 \\.gitattributes export-ignore 排除的追蹤檔案 \\((\\d+)\\)$",
+      "Inspect tracked files excluded by .gitattributes export-ignore ($1)"
+    ],
+    [
+      "^多圖示組獨立預覽（共 (\\d+) 款 · 點擊定位）$",
+      "Multi-icon preview ($1 variants · click to focus)"
+    ],
+    [
+      "^點擊聚焦左側變體 #(\\d+)$",
+      "Click to focus variant #$1"
+    ],
+    [
+      "^已取消轉檔（已完成 (\\d+) 張）$",
+      "Conversion cancelled ($1 done)"
+    ],
+    [
+      "^已套用「(.+)」積木組合$",
+      "Applied '$1' block preset"
+    ],
+    [
+      "^編輯：(.+)（(\\d+) 語系）$",
+      "Editing: $1 ($2 locales)"
+    ],
+    [
+      "^編輯：(.+)（留空沿用主檔）$",
+      "Editing: $1 (blank inherits primary)"
+    ],
+    [
+      "^留空沿用主檔：(.+)$",
+      "Leave blank to inherit primary: $1"
+    ],
+    [
+      "^寫入前檢查：尚未填寫 (.+)。$",
+      "Pre-write check: missing $1."
+    ],
+    [
+      "^(\\d+) 項亮點$",
+      "$1 highlight(s)"
+    ],
+    [
+      "^自動推斷（(.+)）$",
+      "Auto-detected ($1)"
+    ],
+    [
+      "^(\\d+) 行結構$",
+      "$1-line tree"
+    ],
+    [
+      "^自訂（(.+) 行）$",
+      "Custom ($1 lines)"
+    ],
+    [
+      "^(.+) 行內容$",
+      "$1 lines"
+    ],
+    [
+      "^(.+)內容（Markdown）$",
+      "$1 Content (Markdown)"
+    ],
+    [
+      "^自訂區塊 (\\d+)$",
+      "Custom Block $1"
+    ],
+    [
+      "^插入「(.+)」積木至目前選取積木下方$",
+      "Insert '$1' block below current selection"
+    ],
+    [
+      "^語系 (.+) 已存在$",
+      "Locale $1 already exists"
+    ],
+    [
+      "^(.+) 授權條款$",
+      "$1 License"
+    ],
+    [
+      "^無法連線取得遠端全文：(.+)$",
+      "Failed to fetch remote text: $1"
+    ],
+    [
+      "^移除語系 (.+)$",
+      "Remove locale $1"
+    ],
+    [
+      "^現有 LICENSE：(.+)$",
+      "Existing LICENSE: $1"
+    ],
+    [
+      "^偵測失敗：(.+)$",
+      "Detection failed: $1"
+    ],
+    [
+      "^已載入離線清單（遠端失敗：(.+)）$",
+      "Loaded offline list (remote failed: $1)"
+    ],
+    [
+      "^已載入 (\\d+) 份 SPDX 條款$",
+      "Loaded $1 SPDX licenses"
+    ],
+    [
+      "^已複製 (.+) 內容$",
+      "Copied $1 content"
+    ],
+    [
+      "^啟用 (\\d+)/(\\d+) 條・命中 (\\d+) 筆$",
+      "Active $1/$2 · $3 hit(s)"
+    ],
+    [
+      "^點擊在下方清單只顯示被此規則鎖定的 (\\d+) 筆項目$",
+      "Click to filter the list below to the $1 item(s) locked by this rule"
+    ],
+    [
+      "^命中 (\\d+) 筆$",
+      "$1 hit(s)"
+    ],
+    [
+      "^已排除 (\\d+) 個分類$",
+      "$1 category(ies) excluded"
+    ],
+    [
+      "^已封鎖（命中 Disallow: (.+)）$",
+      "Blocked (matched Disallow: $1)"
+    ],
+    [
+      "^已儲存 SEO 設定至 (.+)$",
+      "Saved SEO settings to $1"
+    ],
+    [
+      "^均 (\\d+) 分$",
+      "Avg $1"
+    ],
     [
       "^個警告（共 (.+) 筆）。$",
       "warning(s) ($1 total)."
@@ -6470,14 +7873,6 @@
       "Restored $1 file(s) from backup"
     ],
     [
-      "^已載入 (\\d+) 筆$",
-      "Loaded $1"
-    ],
-    [
-      "^已載入全部 (\\d+) 筆$",
-      "Loaded all $1"
-    ],
-    [
       "^僅顯示前 (\\d+) 筆樣本（共 (\\d+) 筆），篩選範圍限於目前樣本。$",
       "Showing first $1 of $2 items; filtering applies to the loaded sample."
     ],
@@ -6620,6 +8015,198 @@
     [
       "^已登出 GitHub CLI（@(.+)）。$",
       "Signed out of GitHub CLI (@$1)."
+    ],
+    [
+      "^尚未建立 (.+) — 請確認上方網站設定與範本，按右上角「建立並儲存」即可預覽 Diff 並一鍵建立。$",
+      "Not created yet: $1 — Review the site settings and preset above, then click Create & Save to preview the diff and generate them."
+    ],
+    [
+      "^即時預覽失敗：(.+)$",
+      "Live preview failed: $1"
+    ],
+    [
+      "^\\((\\d+) 頁\\)$",
+      "($1 pages)"
+    ],
+    [
+      "^路徑符合「(.*)」$",
+      "Path matches '$1'"
+    ],
+    [
+      "^Meta「(.+)」包含「(.+)」$",
+      "Meta '$1' contains '$2'"
+    ],
+    [
+      "^含有 Meta「(.+)」$",
+      "Has Meta '$1'"
+    ],
+    [
+      "^欄位「(.+)」已啟用$",
+      "Field '$1' is truthy"
+    ],
+    [
+      "^欄位「(.+)」為「(.*)」$",
+      "Field '$1' equals '$2'"
+    ],
+    [
+      "^來自 (.+)$",
+      "From $1"
+    ],
+    [
+      "^篩選中 \\((\\d+)\\)$",
+      "Filtered ($1)"
+    ],
+    [
+      "^已設 (\\d+) 條自訂規則$",
+      "$1 custom rule(s) set"
+    ],
+    [
+      "^全站偵測 (\\d+) 媒體檔（封鎖 (\\d+) / 允許 (\\d+)）$",
+      "Detected $1 media files site-wide ($2 blocked / $3 allowed)"
+    ],
+    [
+      "^(\\d+)/(\\d+) 封鎖$",
+      "$1/$2 blocked"
+    ],
+    [
+      "^偵測到 (\\d+) 個目錄，已選 (\\d+) 個$",
+      "Detected $1 folder(s), $2 selected"
+    ],
+    [
+      "^顯示 (\\d+) 項｜手動覆寫 (\\d+) 項$",
+      "Showing $1 item(s) | $2 manual override(s)"
+    ],
+    [
+      "^目錄 (\\d+) / 頁面 (\\d+)$",
+      "Folders $1 / Pages $2"
+    ],
+    [
+      "^專案 (\\d+) / 文章 (\\d+)$",
+      "Projects $1 / Articles $2"
+    ],
+    [
+      "^收錄 (\\d+) 網址（(.+)）｜媒體封鎖 (\\d+)/(\\d+)$",
+      "$1 URL(s) indexed ($2) | Media blocked $3/$4"
+    ],
+    [
+      "^已封鎖（(.+)）$",
+      "Blocked ($1)"
+    ],
+    [
+      "^白名單允許（(.+)）$",
+      "Allowlisted ($1)"
+    ],
+    [
+      "^允許（命中 Allow: (.+)）$",
+      "Allowed (matched Allow: $1)"
+    ],
+    [
+      "^測試失敗：(.+)$",
+      "Test failed: $1"
+    ],
+    [
+      "^已封鎖 \\((.+)\\)$",
+      "Blocked ($1)"
+    ],
+    [
+      "^白名單允許 \\((.+)\\)$",
+      "Allowlisted ($1)"
+    ],
+    [
+      "^已套用範本：(.+)（尚未寫入磁碟，按「儲存」後生效）$",
+      "Applied preset: $1 (not yet written to disk; press Save to apply)"
+    ],
+    [
+      "^路徑 (.+)$",
+      "Path $1"
+    ],
+    [
+      "^已儲存並更新 SEO 檔案（sitemap (\\d+) 網址）$",
+      "Saved and updated SEO files (sitemap: $1 URLs)"
+    ],
+    [
+      "^儲存失敗：(.+)$",
+      "Save failed: $1"
+    ],
+    [
+      "^新建 (\\d+) 個$",
+      "create $1"
+    ],
+    [
+      "^更新 (\\d+) 個$",
+      "update $1"
+    ],
+    [
+      "^共將(.+)檔案（儲存前會自動建立還原備份）$",
+      "Will $1 file(s) (an automatic backup will be created before saving)"
+    ],
+    [
+      "^儲存與產檔失敗：(.+)$",
+      "Save & generate failed: $1"
+    ],
+    [
+      "^確定要還原備份 (.+) 並重新產生 SEO 檔案？$",
+      "Restore backup $1 and regenerate SEO files?"
+    ],
+    [
+      "^已還原備份 (.+)$",
+      "Restored backup $1"
+    ],
+    [
+      "^還原失敗：(.+)$",
+      "Restore failed: $1"
+    ],
+    [
+      "^已載入：(.+)（(.+)）$",
+      "Loaded: $1 ($2)"
+    ],
+    [
+      "^載入目標失敗：(.+)$",
+      "Failed to load target: $1"
+    ],
+    [
+      "^載入失敗：(.+)$",
+      "Load failed: $1"
+    ],
+    [
+      "^此頁面歸類為非公開／略過評分（(.+)），不計入全站平均 SEO 分數。$",
+      "This page is classified as private/exempt ($1) and excluded from the site average SEO score."
+    ],
+    [
+      "^必要修正 \\((\\d+)\\)$",
+      "Required Fixes ($1)"
+    ],
+    [
+      "^建議優化 \\((\\d+)\\)$",
+      "Recommendations ($1)"
+    ],
+    [
+      "^全部目錄分類 \\((\\d+)\\)$",
+      "All Folders ($1)"
+    ],
+    [
+      "^略過 · (.+)$",
+      "Exempt · $1"
+    ],
+    [
+      "^(\\d+) 頁$",
+      "$1 page(s)"
+    ],
+    [
+      "^待修 (\\d+)$",
+      "$1 to fix"
+    ],
+    [
+      "^（計分 (\\d+) / 略過 (\\d+)）$",
+      "(Audited $1 / Exempt $2)"
+    ],
+    [
+      "^- 掃描頁面：(\\d+)（計分 (\\d+) / 略過 (\\d+)）｜平均 SEO 分數：(\\d+)｜PWA 分數：(\\d+)｜已擋 AI 爬蟲：(\\d+)｜Sitemap 網址：(\\d+)$",
+      "- Pages scanned: $1 (Audited $2 / Exempt $3) | Avg SEO: $4 | PWA: $5 | AI bots blocked: $6 | Sitemap URLs: $7"
+    ],
+    [
+      "^已寫入 (.+)$",
+      "Wrote $1"
     ]
   ],
   "shared_ui_ja": {

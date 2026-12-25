@@ -148,6 +148,49 @@ def scan_media_files(root: Path, mode: str, *, in_subdir: bool = False) -> tuple
     return media_files, folders
 
 
+
+_REASON_TEXT: dict[str, str] = {
+    "hidden": "已隱藏",
+    "lock_hidden": "隱藏鎖",
+    "required_key": "需解鎖金鑰",
+    "sensitive": "敏感內容",
+    "wip": "WIP 施工中",
+    "category_excluded": "分類已排除",
+    "projects_disabled": "未啟用專案頁預設收錄",
+    "articles_disabled": "「預設收錄文章頁」已關閉",
+    "manual_include": "單頁覆寫：強制收錄",
+    "manual_exclude": "單頁覆寫：手動排除",
+    "noindex": "網頁含 noindex 標籤",
+    "special_html": "系統特殊頁自動排除",
+    "invalid_id": "缺少有效 ID",
+}
+
+
+def _format_decision_reason(
+    *,
+    included: bool,
+    locked: bool,
+    reasons: list[str],
+    category_label: str = "",
+) -> str:
+    if locked:
+        labels = [_REASON_TEXT.get(r, r) for r in reasons] or ["安全鎖定"]
+        return f"安全鎖定排除（{'、'.join(labels)}）"
+    if "manual_include" in reasons:
+        return "單頁覆寫：強制收錄"
+    if "manual_exclude" in reasons:
+        return "單頁覆寫：手動排除"
+    if not included:
+        parts = []
+        for r in reasons:
+            if r == "category_excluded" and category_label:
+                parts.append(f"分類「{category_label}」已整批排除")
+            else:
+                parts.append(_REASON_TEXT.get(r, r))
+        return f"依規則排除（{'、'.join(parts)}）" if parts else "依規則排除"
+    return "符合預設規則收錄"
+
+
 def _clean_text(value: Any) -> str:
     return re.sub(r"\s+", " ", str(value or "")).strip()
 
@@ -344,9 +387,12 @@ class SeoStudioEngine:
         seo_cfg: dict[str, Any],
         site_url: str,
         media_files: list[dict[str, str]],
-    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], dict[str, Any], str, str, dict[str, Any]]:
+    ) -> tuple[Any, ...]:
         all_projects = _read_optional_json(self.projects_path)
         projects = all_projects.get("projects") if isinstance(all_projects.get("projects"), list) else []
+        lock_rules = seo_core.resolve_lock_rules(seo_cfg, "azustock_site")
+        lock_hits = [0] * len(lock_rules)
+        available_fields = seo_core.collect_structured_field_catalog(projects)
         cat_counts: dict[str, dict[str, Any]] = {}
         tree: list[dict[str, Any]] = []
         included_projects = 0
@@ -361,6 +407,9 @@ class SeoStudioEngine:
             cc = cat_counts.setdefault(cat, {"id": cat, "label": cat, "projects": 0, "articles": 0})
             cc["projects"] += 1
             p_ev = seo_core.evaluate_sitemap_entry(proj, None, site_url=site_url, seo_config=seo_cfg)
+            p_rule_idx = seo_core.evaluate_entry_lock_indices(proj, lock_rules)
+            for idx in p_rule_idx:
+                lock_hits[idx] += 1
             if p_ev["included"]:
                 included_projects += 1
             art_nodes = []
@@ -371,6 +420,9 @@ class SeoStudioEngine:
                 cc["articles"] += 1
                 total_articles += 1
                 a_ev = seo_core.evaluate_sitemap_entry(proj, art, site_url=site_url, seo_config=seo_cfg)
+                a_rule_idx = sorted(set(p_rule_idx) | set(seo_core.evaluate_entry_lock_indices(art, lock_rules)))
+                for idx in a_rule_idx:
+                    lock_hits[idx] += 1
                 if a_ev["included"]:
                     included_articles += 1
                 art_nodes.append({
@@ -383,6 +435,13 @@ class SeoStudioEngine:
                     "locked_excluded": a_ev["locked_excluded"],
                     "override": a_ev["override"],
                     "reasons": a_ev["reasons"],
+                    "matched_lock_rules": a_rule_idx,
+                    "decision_reason": _format_decision_reason(
+                        included=a_ev["included"],
+                        locked=a_ev["locked_excluded"],
+                        reasons=a_ev["reasons"],
+                        category_label=cat,
+                    ),
                     "is_wip": bool(art.get("is_wip") or proj.get("is_wip")),
                 })
             tree.append({
@@ -396,6 +455,13 @@ class SeoStudioEngine:
                 "locked_excluded": p_ev["locked_excluded"],
                 "override": p_ev["override"],
                 "reasons": p_ev["reasons"],
+                "matched_lock_rules": p_rule_idx,
+                "decision_reason": _format_decision_reason(
+                    included=p_ev["included"],
+                    locked=p_ev["locked_excluded"],
+                    reasons=p_ev["reasons"],
+                    category_label=cat,
+                ),
                 "is_wip": bool(proj.get("is_wip")),
                 "articles": art_nodes,
             })
@@ -414,7 +480,7 @@ class SeoStudioEngine:
             media_blocked=blocked_media,
         )
         categories = sorted(cat_counts.values(), key=lambda c: c["id"])
-        return tree, categories, media_types, annotated_media, seo_audit, sitemap_xml, robots_txt, stats
+        return tree, categories, media_types, annotated_media, seo_audit, sitemap_xml, robots_txt, stats, lock_hits, available_fields
 
     def _evaluate_generic(
         self,
@@ -422,7 +488,7 @@ class SeoStudioEngine:
         site_url: str,
         media_files: list[dict[str, str]],
         out_dir: Path,
-    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], dict[str, Any], str, str, dict[str, Any]]:
+    ) -> tuple[Any, ...]:
         sm = seo_cfg.get("sitemap") or {}
         pages = seo_core.scan_static_html_pages(
             out_dir,
@@ -433,12 +499,16 @@ class SeoStudioEngine:
         overrides = sm.get("overrides") or {}
         exclude_special = bool(sm.get("exclude_special_html", True))
         lock_rules = seo_core.resolve_lock_rules(seo_cfg, "generic_static")
+        lock_hits = [0] * len(lock_rules)
         by_folder: dict[str, list[dict[str, Any]]] = {}
         included_pages = 0
         for pg in pages:
             rel = pg["rel_path"]
             ov = overrides.get(rel)
             lock_reasons = seo_core.evaluate_page_lock_reasons(pg, lock_rules)
+            rule_idx = seo_core.evaluate_page_lock_indices(pg, lock_rules)
+            for idx in rule_idx:
+                lock_hits[idx] += 1
             locked = bool(lock_reasons)
             is_special = bool(pg.get("special_excluded")) and exclude_special
             if locked:
@@ -463,6 +533,8 @@ class SeoStudioEngine:
                 "locked_excluded": locked,
                 "override": ov,
                 "reasons": reasons,
+                "matched_lock_rules": rule_idx,
+                "decision_reason": _format_decision_reason(included=inc, locked=locked, reasons=reasons),
                 "is_wip": False,
             })
 
@@ -496,7 +568,7 @@ class SeoStudioEngine:
             media_total=len(annotated_media),
             media_blocked=blocked_media,
         )
-        return tree, [], media_types, annotated_media, seo_audit, sitemap_xml, robots_txt, stats
+        return tree, [], media_types, annotated_media, seo_audit, sitemap_xml, robots_txt, stats, lock_hits, []
 
     def _evaluate(self, seo_cfg: dict[str, Any], site_url: str) -> dict[str, Any]:
         out_dir = self._resolve_output_dir(seo_cfg)
@@ -504,12 +576,12 @@ class SeoStudioEngine:
         disk_sitemap = _read_optional_text(out_dir / "sitemap.xml")
         disk_robots = _read_optional_text(out_dir / "robots.txt")
         if self.mode == "azustock_site":
-            tree, categories, media_types, annotated_media, seo_audit, sitemap_xml, robots_txt, stats = (
+            tree, categories, media_types, annotated_media, seo_audit, sitemap_xml, robots_txt, stats, lock_hits, available_fields = (
                 self._evaluate_azustock(seo_cfg, site_url, media_files)
             )
             publish_roots: list[dict[str, Any]] = []
         else:
-            tree, categories, media_types, annotated_media, seo_audit, sitemap_xml, robots_txt, stats = (
+            tree, categories, media_types, annotated_media, seo_audit, sitemap_xml, robots_txt, stats, lock_hits, available_fields = (
                 self._evaluate_generic(seo_cfg, site_url, media_files, out_dir)
             )
             publish_roots = seo_core.detect_publish_roots(self.root)
@@ -541,6 +613,10 @@ class SeoStudioEngine:
             "output_rel": output_rel,
             "file_exists": file_exists,
             "effective_lock_rules": seo_core.resolve_lock_rules(seo_cfg, self.mode),
+            "lock_rule_hits": lock_hits,
+            "lock_rules_source": "config" if (seo_cfg.get("sitemap") or {}).get("lock_rules") is not None else "default",
+            "available_fields": [f["name"] if isinstance(f, dict) else str(f) for f in available_fields],
+            "available_field_meta": [f for f in available_fields if isinstance(f, dict)],
             "seo_audit": seo_audit,
             "preview": {
                 "sitemap_xml": sitemap_xml,

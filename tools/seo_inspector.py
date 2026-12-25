@@ -13,6 +13,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from http import HTTPStatus
+import fnmatch
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -23,24 +24,91 @@ for _p in (str(REPO_ROOT), str(TOOLS_DIR)):
         sys.path.insert(0, _p)
 
 from tools import tool_runtime  # noqa: E402
+from tools.seo_core import AI_CRAWLER_USER_AGENTS as _AI_BOTS  # noqa: E402
 
 SEO_INSPECTOR_HTML = TOOLS_DIR / "seo_inspector.html"
 _SKIP_DIRS = {".git", "node_modules", ".azu-backups", "__pycache__", ".venv", "venv", "tools", "scripts", "tests", ".github"}
-_AI_BOTS = (
-    "GPTBot",
-    "OAI-SearchBot",
-    "ChatGPT-User",
-    "ClaudeBot",
-    "Claude-Web",
-    "anthropic-ai",
-    "Google-Extended",
-    "CCBot",
-    "Bytespider",
-    "Meta-ExternalAgent",
-    "FacebookBot",
-    "Applebot-Extended",
-)
 _IMG_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".ico", ".avif"}
+_SPECIAL_EXEMPT_RE = re.compile(r"^(?:404\.html|google[0-9a-f]{8,}\.html|yandex_[0-9a-f]+\.html)$", re.I)
+_LOCAL_HTML_RE = re.compile(r"(?:^|/)[^/]*_local\.html$", re.I)
+
+
+def _load_exclusion_patterns(root: Path) -> list[str]:
+    """Collect path exclusion patterns from robots.txt (User-agent: *) and SEO config lock_rules."""
+    patterns: list[str] = []
+    rp = root / "robots.txt"
+    if rp.is_file():
+        in_star = False
+        for line in rp.read_text(encoding="utf-8", errors="ignore").splitlines():
+            clean = line.split("#", 1)[0].strip()
+            if not clean:
+                continue
+            low = clean.lower()
+            if low.startswith("user-agent:"):
+                in_star = clean.split(":", 1)[1].strip() == "*"
+            elif in_star and low.startswith("disallow:"):
+                val = clean.split(":", 1)[1].strip()
+                if val and val != "/" and val not in patterns:
+                    patterns.append(val)
+    for cfg_rel in (".azu-seo.json", "tools/config/site_config.json"):
+        cp = root / cfg_rel
+        if not cp.is_file():
+            continue
+        try:
+            data = json.loads(cp.read_text(encoding="utf-8", errors="ignore"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        seo_sec = data.get("seo") if isinstance(data, dict) else None
+        sm = seo_sec.get("sitemap") if isinstance(seo_sec, dict) else None
+        rules = sm.get("lock_rules") if isinstance(sm, dict) else None
+        if isinstance(rules, list):
+            for r in rules:
+                if isinstance(r, dict) and r.get("enabled", True) and r.get("type") == "path_glob":
+                    pat = str(r.get("pattern") or "").strip().replace("\\", "/")
+                    if pat and pat not in patterns:
+                        patterns.append(pat)
+    return patterns
+
+
+def _detect_page_exemption(
+    rel_path: str,
+    meta_by_name: dict[str, str],
+    meta_by_prop: dict[str, str],
+    excl_patterns: list[str],
+) -> tuple[bool, bool, str]:
+    """Return (is_noindex, is_share_page, exclude_reason) for non-public/utility HTML pages."""
+    name = rel_path.rsplit("/", 1)[-1]
+    robots_val = str(meta_by_name.get("robots") or "").lower()
+    is_noindex = "noindex" in robots_val
+    is_nofollow = "nofollow" in robots_val
+    has_og_card = bool(meta_by_prop.get("og:title") or meta_by_prop.get("og:image"))
+    is_share_page = bool(is_noindex and not is_nofollow and has_og_card)
+
+    if _SPECIAL_EXEMPT_RE.match(name):
+        return is_noindex, False, "錯誤／驗證頁"
+    if _LOCAL_HTML_RE.search(rel_path):
+        return is_noindex, False, "本機開發頁"
+    if rel_path.lower().startswith("private/"):
+        return is_noindex, False, "私有目錄"
+    rel_slash = "/" + rel_path.lstrip("/")
+    for pat in excl_patterns:
+        norm = pat.replace("\\", "/")
+        if norm.endswith("/"):
+            if rel_path.startswith(norm.lstrip("/")) or rel_slash.startswith(norm):
+                return is_noindex, False, f"規則排除 ({pat})"
+        elif fnmatch.fnmatch(rel_path, norm.lstrip("/")) or fnmatch.fnmatch(rel_slash, norm):
+            return is_noindex, False, f"規則排除 ({pat})"
+    if is_noindex and not is_share_page:
+        return True, False, "noindex"
+    return is_noindex, is_share_page, ""
+
+
+def _page_group_key(rel_path: str) -> str:
+    """Return the top-level folder label for a page path."""
+    parts = [p for p in rel_path.split("/") if p]
+    if len(parts) <= 1:
+        return "根目錄"
+    return f"{parts[0]}/"
 
 
 def _parse_attrs(tag_str: str) -> dict[str, str]:
@@ -77,7 +145,7 @@ def _resolve_local_asset(root: Path, page_path: Path, ref_url: str) -> str:
     return ""
 
 
-def _inspect_html_page(root: Path, html_path: Path) -> dict:
+def _inspect_html_page(root: Path, html_path: Path, excl_patterns: list[str] | None = None) -> dict:
     raw = html_path.read_text(encoding="utf-8", errors="ignore")
     head_idx = raw.lower().find("</head>")
     head = raw[: head_idx + 7] if head_idx != -1 else raw[:8192]
@@ -117,42 +185,57 @@ def _inspect_html_page(root: Path, html_path: Path) -> dict:
     tw_image = meta_by_name.get("twitter:image", "")
     local_og = _resolve_local_asset(root, html_path, og_image or tw_image)
 
-    warnings: list[str] = []
+    rel_path = html_path.relative_to(root).as_posix()
+    is_noindex, is_share_page, exclude_reason = _detect_page_exemption(rel_path, meta_by_name, meta_by_prop, excl_patterns or [])
+    excluded = bool(exclude_reason)
+
+    errors: list[str] = []
+    advice: list[str] = []
     score = 100
     if not title:
-        warnings.append("缺少 <title>")
+        errors.append("缺少 <title>")
         score -= 20
     elif len(title) > 70:
-        warnings.append(f"<title> 偏長（{len(title)} 字元）")
+        advice.append(f"<title> 偏長（{len(title)} 字元）")
         score -= 5
     desc = meta_by_name.get("description", "")
     if not desc:
-        warnings.append("缺少 meta description")
+        errors.append("缺少 meta description")
         score -= 15
     if not meta_by_prop.get("og:title"):
-        warnings.append("缺少 og:title")
+        advice.append("缺少 og:title")
         score -= 12
     if not meta_by_prop.get("og:description"):
-        warnings.append("缺少 og:description")
+        advice.append("缺少 og:description")
         score -= 10
     if not og_image:
-        warnings.append("缺少 og:image")
+        advice.append("缺少 og:image")
         score -= 15
     elif not local_og and (og_image.startswith("/") or og_image.startswith(".")):
-        warnings.append(f"本機找不到 og:image：{og_image}")
+        errors.append(f"本機找不到 og:image：{og_image}")
         score -= 10
     if not meta_by_name.get("twitter:card"):
-        warnings.append("缺少 twitter:card")
+        advice.append("缺少 twitter:card")
         score -= 8
     if not canonical:
-        warnings.append("缺少 canonical 連結")
+        advice.append("缺少 canonical 連結")
         score -= 8
     if not favicons:
-        warnings.append("缺少 favicon")
+        advice.append("缺少 favicon")
         score -= 5
 
+    warnings = errors + advice
+    final_score = max(0, score)
+    grade = "exempt" if excluded else ("good" if final_score >= 90 else ("warn" if final_score >= 70 else "poor"))
+
     return {
-        "rel_path": html_path.relative_to(root).as_posix(),
+        "rel_path": rel_path,
+        "group": _page_group_key(rel_path),
+        "noindex": is_noindex,
+        "is_share_page": is_share_page,
+        "excluded": excluded,
+        "exclude_reason": exclude_reason,
+        "grade": grade,
         "title": title,
         "description": desc,
         "theme_color": meta_by_name.get("theme-color", ""),
@@ -178,7 +261,9 @@ def _inspect_html_page(root: Path, html_path: Path) -> dict:
             "image": tw_image,
         },
         "local_og_image": local_og,
-        "score": max(0, score),
+        "score": final_score,
+        "errors": errors,
+        "advice": advice,
         "warnings": warnings,
     }
 
@@ -411,9 +496,13 @@ def inspect_site_seo(target_dir: str, *, max_pages: int = 200) -> dict:
     # Prioritize root index.html first
     html_files.sort(key=lambda p: (0 if p == root / "index.html" else 1, p.relative_to(root).as_posix()))
 
-    pages = [_inspect_html_page(root, p) for p in html_files]
-    avg_score = round(sum(p["score"] for p in pages) / len(pages)) if pages else 0
-    pages_with_warn = sum(1 for p in pages if p["warnings"])
+    excl_patterns = _load_exclusion_patterns(root)
+    pages = [_inspect_html_page(root, p, excl_patterns) for p in html_files]
+    audited_pages = [p for p in pages if not p.get("excluded")]
+    score_pool = audited_pages or pages
+    avg_score = round(sum(p["score"] for p in score_pool) / len(score_pool)) if score_pool else 0
+    pages_with_warn = sum(1 for p in audited_pages if p["warnings"])
+    excluded_count = len(pages) - len(audited_pages)
 
     cname_path = root / "CNAME"
     cname_val = cname_path.read_text(encoding="utf-8", errors="ignore").strip() if cname_path.is_file() else ""
@@ -430,6 +519,8 @@ def inspect_site_seo(target_dir: str, *, max_pages: int = 200) -> dict:
         "target_dir": str(root),
         "summary": {
             "page_count": len(pages),
+            "audited_count": len(audited_pages),
+            "excluded_count": excluded_count,
             "avg_score": avg_score,
             "pages_with_warnings": pages_with_warn,
             "ai_bots_blocked": len(site_files["robots"]["ai_bots_blocked"]),

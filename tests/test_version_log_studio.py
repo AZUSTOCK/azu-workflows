@@ -473,7 +473,7 @@ class TestVersionLogStudio(unittest.TestCase):
                 self.assertEqual(resp.status, 200)
             with urlopen(f'http://127.0.0.1:{port}/api/hub/status') as resp:
                 st = json.loads(resp.read().decode('utf-8'))
-            self.assertEqual(len(st['tools']), 20)
+            self.assertEqual(len(st['tools']), 21)
             self.assertGreaterEqual(len(st['guides']), 3)
             with urlopen(f'http://127.0.0.1:{port}/api/hub/versions') as resp:
                 vers = json.loads(resp.read().decode('utf-8'))

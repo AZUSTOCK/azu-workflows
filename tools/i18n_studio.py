@@ -828,9 +828,14 @@ def _scan_en_tr_calls(js: str, emit) -> None:
         i += 1
 
 
+_BILINGUAL_SEARCH_KEYS_RE = re.compile(r"\bkeys\s*:\s*['\"][^'\"\n]*['\"]")
+_ADD_BTN_ACT_KEYS_RE = re.compile(r"(\baddBtnAct\s*\(\s*[^,]+,[^,]+,[^,]+,\s*)['\"][^'\"\n]*['\"]")
+
+
 def _scan_script(js: str, emit) -> None:
     page_covered = _extract_page_messages(js)
-    for raw, plus_before, plus_after in _iter_js_literals(js):
+    js_clean = _ADD_BTN_ACT_KEYS_RE.sub(r"\1''", _BILINGUAL_SEARCH_KEYS_RE.sub("keys: ''", js))
+    for raw, plus_before, plus_after in _iter_js_literals(js_clean):
         text = _unescape_js(raw)
         if not CJK_RE.search(text):
             continue
@@ -915,7 +920,10 @@ def _scan_project_js_files(root: Path, add_zh, add_en) -> None:
             rel = cand.relative_to(root).as_posix()
             if rel in shared_js_rels:
                 continue
-            _scan_en_tr_calls(cand.read_text(encoding="utf-8", errors="ignore"), lambda text, kind, _rel=rel: add_en(text, _rel, kind))
+            js_txt = cand.read_text(encoding="utf-8", errors="ignore")
+            if "_assets/" in rel:
+                _scan_script(js_txt, lambda text, kind, _rel=rel: add_zh(text, _rel, kind))
+            _scan_en_tr_calls(js_txt, lambda text, kind, _rel=rel: add_en(text, _rel, kind))
 
 
 def _scan_project_hub_injected(root: Path, add_zh, add_en) -> None:

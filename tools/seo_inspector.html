@@ -22,6 +22,23 @@
     .pwa-icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
     .pwa-icon-card { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 8px; background: var(--bg); font-size: 11.5px; }
     .pwa-icon-img { width: 44px; height: 44px; object-fit: contain; border-radius: 8px; background: var(--panel-2); display: block; margin-bottom: 6px; }
+    .list-toolbar { padding: 10px 12px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; background: var(--panel); }
+    .list-toolbar-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+    .status-pills { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .status-filter-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); color: var(--muted); font-size: 11.5px; font-weight: 600; cursor: pointer; transition: border-color .14s ease, color .14s ease, background-color .14s ease; }
+    .status-filter-btn:hover { border-color: var(--accent); color: var(--text); }
+    .status-filter-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+    .seo-group-box { border-bottom: 1px solid var(--border); }
+    .seo-group-box:last-child { border-bottom: 0; }
+    .seo-group-head { list-style: none; display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: var(--panel-2); cursor: pointer; user-select: none; font-size: 12px; font-weight: 700; color: var(--text); }
+    .seo-group-head::-webkit-details-marker { display: none; }
+    .seo-group-chev { display: inline-block; font-size: 10px; color: var(--muted); transition: transform .14s ease; }
+    .seo-group-box[open] > .seo-group-head .seo-group-chev { transform: rotate(90deg); }
+    .seo-group-meta { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 500; color: var(--muted); }
+    .exempt-banner { margin-top: 8px; padding: 7px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); font-size: 11.5px; }
+    .seo-tree-children { padding-left: 14px; border-left: 1px solid var(--border); margin-left: 10px; }
+    .seo-group-box.is-nested { border-bottom: 0; border-top: 1px solid var(--border); }
+    .seo-group-box.is-nested > .seo-group-head { background: transparent; padding: 6px 10px; font-weight: 600; }
   </style>
 </head>
 <body>
@@ -48,7 +65,6 @@
       <div class="azu-row" style="margin-top:10px;gap:8px;flex-wrap:wrap;">
         <select id="repoSel" class="azu-select" style="max-width:260px;"></select>
         <input id="targetDir" class="azu-input mono" style="flex:1;min-width:220px;" placeholder="輸入靜態網站專案路徑…" />
-        <input id="pageFilter" class="azu-input" style="max-width:200px;" placeholder="篩選頁面路徑…" />
       </div>
       <div id="statsRow" class="azu-stats" style="margin-top:10px;"></div>
       <div id="siteBadges" class="site-badges"></div>
@@ -60,11 +76,33 @@
 
     <div id="view-seo" class="seo-split">
       <div class="azu-card" style="padding:0;overflow:hidden;">
-        <div style="padding:10px 12px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
-          <strong style="font-size:13px;">HTML 頁面稽核清單 <span id="pageCount" style="color:var(--muted);font-weight:400;"></span></strong>
-          <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--muted);cursor:pointer;">
-            <input id="onlyWarnChk" type="checkbox" /><span>僅顯示有提醒</span>
-          </label>
+        <div class="list-toolbar">
+          <div class="list-toolbar-row">
+            <strong style="font-size:13px;">HTML 頁面稽核清單 <span id="pageCount" style="color:var(--muted);font-weight:400;"></span></strong>
+            <div class="azu-row" style="gap:4px;">
+              <button type="button" id="btnViewGrouped" class="azu-btn small primary" data-list-mode="grouped">目錄分組</button>
+              <button type="button" id="btnViewFlat" class="azu-btn small" data-list-mode="flat">平面清單</button>
+              <button type="button" id="btnExpandGroups" class="azu-btn small">展開</button>
+              <button type="button" id="btnCollapseGroups" class="azu-btn small">收合</button>
+            </div>
+          </div>
+          <div class="list-toolbar-row">
+            <input id="pageFilter" class="azu-input" style="flex:1;min-width:160px;" placeholder="搜尋路徑、標題或提醒關鍵字…" />
+            <select id="groupFilter" class="azu-select" style="max-width:165px;">
+              <option value="all">全部目錄分類</option>
+            </select>
+            <select id="pageSort" class="azu-select" style="max-width:135px;">
+              <option value="path">路徑排序</option>
+              <option value="score_asc">分數低 → 高</option>
+              <option value="score_desc">分數高 → 低</option>
+            </select>
+          </div>
+          <div id="statusPills" class="status-pills">
+            <button type="button" class="status-filter-btn active" data-status="all">全部 <span data-cnt="all">0</span></button>
+            <button type="button" class="status-filter-btn" data-status="fix">需修正 <span data-cnt="fix">0</span></button>
+            <button type="button" class="status-filter-btn" data-status="good">良好 (≥90) <span data-cnt="good">0</span></button>
+            <button type="button" class="status-filter-btn" data-status="exempt">非公開略過 <span data-cnt="exempt">0</span></button>
+          </div>
         </div>
         <div id="pageList" class="azu-resizable-box" data-resize-h-key="seo-page-list" style="height:480px;overflow-y:auto;"></div>
       </div>

@@ -282,6 +282,21 @@
         "tools/license_templates.json",
         "tools/repo_docs_studio_assets"
       ]
+    },
+    {
+      "num": "21",
+      "id": "seo-studio",
+      "name": "SEO & Sitemap Studio",
+      "tag": "SEO",
+      "category": "guard",
+      "url": "/seo-studio",
+      "desc": "Dual-mode sitemap.xml, robots.txt, AI crawler guard, and media indexing studio for Azustock sites and generic static HTML repositories.",
+      "paths": [
+        "tools/seo_core.py",
+        "tools/seo_studio.py",
+        "tools/seo_studio.html",
+        "tools/seo_studio_assets"
+      ]
     }
   ],
   "tasks": [

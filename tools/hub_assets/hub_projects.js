@@ -476,6 +476,7 @@
         steps: [
           { title: '檢查文字編碼與 Markdown 語法', desc: '抓出 BOM、亂碼、未閉合程式碼區塊與無效本地連結。', actionLabel: '開啟文字編碼檢查', tool: 'text-inspector' },
           { title: '檢查 SEO、OG 圖與 PWA 設定', desc: '驗證各頁標題、描述、robots.txt、sitemap 與 manifest。', actionLabel: '開啟 SEO 檢查器', tool: 'seo-inspector' },
+          { title: '管理 Sitemap、robots.txt 與媒體封鎖規則', desc: '雙模式配置 sitemap.xml、AI 爬蟲防護、媒體索引與安全鎖定規則。', actionLabel: '開啟 SEO 工作台', tool: 'seo-studio' },
           { title: '掃描外部斷連與多語系缺漏', desc: '確認外部連結可達並補齊介面翻譯鍵值。', actionLabel: '開啟斷連檢查器', tool: 'link-checker' },
           { title: '補齊介面多語系翻譯', desc: '檢視並編輯未翻譯字串與語系包。', actionLabel: '開啟 i18n Studio', tool: 'i18n-studio' },
         ],

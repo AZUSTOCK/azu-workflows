@@ -383,9 +383,25 @@ function syncQuickBarArrows() {
   }
 }
 
+function resolveHubTool(toolId) {
+  const raw = String(toolId || '').trim();
+  if (!raw) return null;
+  const exact = hub.tools.find(t => t.id === raw);
+  if (exact) return exact;
+  const lower = raw.toLowerCase();
+  const byAlias = hub.tools.find(t => Array.isArray(t.aliases) && t.aliases.some(a => String(a || '').toLowerCase() === lower));
+  if (byAlias) return byAlias;
+  const norm = (v) => String(v || '').toLowerCase().replace(/^azu[_-]/, '').replace(/_/g, '-');
+  const targetNorm = norm(lower);
+  const byNorm = hub.tools.find(t => norm(t.id) === targetNorm);
+  if (byNorm) return byNorm;
+  return hub.tools.find(t => String(t.url || '').split('?')[0].replace(/^\//, '').toLowerCase() === targetNorm) || null;
+}
+
 async function openTool(toolId, extraQuery = '') {
-  const tool = hub.tools.find(t => t.id === toolId);
+  const tool = resolveHubTool(toolId);
   if (!tool) return;
+  toolId = tool.id;
   hubWorkbenchExpand.exit();
   hub.activeToolId = toolId;
   hub.mruStack = [toolId, ...(hub.mruStack || []).filter(id => id !== toolId)];
@@ -2602,6 +2618,7 @@ let _depPollTimer = null;
           window.open(`https://github.com/${encodeURIComponent(uname)}`, '_blank', 'noopener,noreferrer');
         } else if (act === 'copy') {
           if (typeof window.azuCopyText === 'function') await window.azuCopyText(uname);
+          else try { await navigator.clipboard.writeText(uname); } catch (_) {}
           toastGh(`已複製帳號：@${uname}`);
         } else if (act === 'logout') {
           logoutHubGhAccount(uname);
@@ -2780,9 +2797,3 @@ let _depPollTimer = null;
     }
   };
 })();
-
-window.addEventListener('message', (e) => {
-  if (e.origin !== window.location.origin || !e.data || e.data.type !== 'azu-handoff') return;
-  const target = String(e.data.target || '');
-  if (target && typeof openTool === 'function') openTool(target);
-});

@@ -43,9 +43,16 @@ class _DummyHandler:
 class TestSeoStudioDualMode(unittest.TestCase):
     def _make_azustock_repo(self, root: Path) -> None:
         (root / "tools" / "config").mkdir(parents=True, exist_ok=True)
+        seo_init = seo_core.normalize_seo_config()
+        seo_init["sitemap"]["lock_rules"] = [
+            {"type": "field_truthy", "field": "is_hidden", "label": "hidden", "enabled": True},
+            {"type": "field_equals", "field": "lock_mode", "value": "hidden", "label": "lock_hidden", "enabled": True},
+            {"type": "field_truthy", "field": "required_key", "label": "required_key", "enabled": True},
+            {"type": "field_truthy", "field": "is_sensitive", "label": "sensitive", "enabled": True},
+        ]
         cfg = {
             "site": {"url": "https://azustock.example"},
-            "seo": seo_core.normalize_seo_config(),
+            "seo": seo_init,
         }
         (root / "tools" / "config" / "site_config.json").write_text(
             json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -127,6 +134,12 @@ class TestSeoStudioDualMode(unittest.TestCase):
             self.assertEqual(stats["article_urls"], 1)
             self.assertEqual(st["tree"][0].get("category_label"), "code")
             self.assertEqual(st["tree"][0]["articles"][0].get("default_lastmod"), "2026-12-10")
+            self.assertEqual(st.get("lock_rules_source"), "config")
+            self.assertEqual(st.get("lock_rule_hits"), [1, 0, 1, 0])
+            self.assertIn("is_hidden", st.get("available_fields", []))
+            self.assertIn("required_key", st.get("available_fields", []))
+            self.assertTrue(st["tree"][0]["articles"][1].get("decision_reason"))
+            self.assertEqual(st["tree"][0]["articles"][1].get("matched_lock_rules"), [0])
 
             # Test include_articles=False (whitelist mode) & block_source_files=True
             wl_cfg = json.loads(json.dumps(st["seo"]))
@@ -358,6 +371,131 @@ class TestSeoStudioDualMode(unittest.TestCase):
             self.assertNotIn("secret.html", xml)
             self.assertNotIn("draft.html", xml)
             self.assertEqual(len(prev["effective_lock_rules"]), 3)
+            self.assertEqual(prev["lock_rule_hits"], [0, 1, 1])
+
+    def test_decoupled_structured_default_and_hub_aliases(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "tools" / "config").mkdir(parents=True, exist_ok=True)
+            cfg = {"site": {"url": "https://other.example"}, "seo": seo_core.normalize_seo_config()}
+            (root / "tools" / "config" / "site_config.json").write_text(
+                json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            data = {
+                "projects": [
+                    {
+                        "id": "alpha",
+                        "title": "Alpha",
+                        "category": "code",
+                        "date": "2026-12-01",
+                        "is_hidden": True,
+                        "custom_private": True,
+                        "articles": [],
+                    }
+                ]
+            }
+            (root / "all_projects.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+            eng = seo_studio.SeoStudioEngine(root)
+            st = eng.get_state()
+            # Without explicit lock_rules in config, structured mode must NOT hardcode Azustock fields
+            self.assertEqual(st["effective_lock_rules"], [])
+            self.assertEqual(st["lock_rules_source"], "default")
+            self.assertIn("custom_private", st["available_fields"])
+            self.assertIn("?p=alpha", st["preview"]["sitemap_xml"])
+
+            # Configuring custom field locks it cleanly
+            custom_cfg = json.loads(json.dumps(st["seo"]))
+            custom_cfg["sitemap"]["lock_rules"] = [
+                {"type": "field_truthy", "field": "custom_private", "label": "內部專案", "enabled": True}
+            ]
+            prev = eng.preview(custom_cfg)
+            self.assertEqual(prev["lock_rules_source"], "config")
+            self.assertEqual(prev["lock_rule_hits"], [1])
+            self.assertNotIn("?p=alpha", prev["preview"]["sitemap_xml"])
+            self.assertIn("內部專案", prev["tree"][0]["decision_reason"])
+
+            # Verify project_hub exposes aliases on builtin utility tools (fixes OG inspector jump)
+            builtin_list = project_hub._detect_repo_builtin_tools(root, [])
+            og_tool = next((t for t in builtin_list if t["id"] == "azu_seo_inspector"), None)
+            self.assertIsNotNone(og_tool)
+            self.assertIn("seo-inspector", og_tool.get("aliases", []))
+
+
+    def test_field_catalog_and_seo_inspector_exemptions_and_groups(self) -> None:
+        from tools import seo_inspector
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Field catalog categorization
+            cat = seo_core.collect_structured_field_catalog([
+                {
+                    "id": "p1",
+                    "is_hidden": True,
+                    "is_wip": False,
+                    "category": "code",
+                    "cover_image": "a.webp",
+                    "custom_flag": "x",
+                    "articles": [],
+                }
+            ])
+            by_name = {item["name"]: item for item in cat}
+            self.assertEqual(by_name["is_hidden"]["category"], "visibility")
+            self.assertEqual(by_name["is_hidden"]["type"], "bool")
+            self.assertEqual(by_name["is_wip"]["category"], "status")
+            self.assertEqual(by_name["category"]["category"], "taxonomy")
+            self.assertEqual(by_name["cover_image"]["category"], "meta")
+            self.assertEqual(by_name["custom_flag"]["category"], "custom")
+
+            # SEO Inspector exemptions, grouping, and audited avg_score
+            (root / "index.html").write_text(
+                '<!doctype html><html><head><title>Home Page Title</title>'
+                '<meta name="description" content="Home description.">'
+                '<meta property="og:title" content="Home">'
+                '<meta property="og:description" content="Home desc">'
+                '<meta property="og:image" content="https://example.com/og.png">'
+                '<meta name="twitter:card" content="summary_large_image">'
+                '<link rel="canonical" href="https://example.com/">'
+                '<link rel="icon" href="/favicon.ico"></head><body></body></html>',
+                encoding="utf-8",
+            )
+            (root / "index_local.html").write_text("<html><head><title>Local</title></head></html>", encoding="utf-8")
+            (root / "private").mkdir()
+            (root / "private" / "tool.html").write_text("<html><head><title>Tool</title></head></html>", encoding="utf-8")
+            (root / "api" / "demo").mkdir(parents=True)
+            (root / "api" / "demo" / "secret.html").write_text(
+                '<html><head><title>Secret</title><meta name="robots" content="noindex, nofollow"></head></html>',
+                encoding="utf-8",
+            )
+            (root / "api" / "demo" / "share.html").write_text(
+                '<html><head><title>Share</title><meta name="robots" content="noindex, follow">'
+                '<meta name="description" content="Share desc"><meta property="og:title" content="Share">'
+                '<meta property="og:description" content="Share desc"><meta property="og:image" content="https://example.com/og.png">'
+                '<meta name="twitter:card" content="summary_large_image"><link rel="canonical" href="https://example.com/?p=demo">'
+                '<link rel="icon" href="/favicon.ico"></head></html>',
+                encoding="utf-8",
+            )
+            rep = seo_inspector.inspect_site_seo(str(root))
+            self.assertEqual(rep["summary"]["page_count"], 5)
+            self.assertEqual(rep["summary"]["audited_count"], 2)
+            self.assertEqual(rep["summary"]["excluded_count"], 3)
+            self.assertEqual(rep["summary"]["avg_score"], 100)
+            pages = {p["rel_path"]: p for p in rep["pages"]}
+            self.assertEqual(pages["index.html"]["group"], "根目錄")
+            self.assertFalse(pages["index.html"]["excluded"])
+            self.assertEqual(pages["api/demo/secret.html"]["group"], "api/")
+            self.assertTrue(pages["api/demo/secret.html"]["excluded"])
+            self.assertEqual(pages["api/demo/secret.html"]["exclude_reason"], "noindex")
+            self.assertFalse(pages["api/demo/share.html"]["excluded"])
+            self.assertTrue(pages["api/demo/share.html"]["is_share_page"])
+
+            # Main Hub registration & bilingual guides present
+            hc = json.loads((Path(__file__).resolve().parent.parent / "tools" / "hub_config.json").read_text(encoding="utf-8"))
+            self.assertIn("seo-studio", {t["id"] for t in hc["tools"]})
+            self.assertTrue((Path(__file__).resolve().parent.parent / "tools" / "guides" / "seo_studio.zh-Hant.md").is_file())
+            self.assertTrue(pages["private/tool.html"]["excluded"])
+            self.assertEqual(pages["private/tool.html"]["exclude_reason"], "私有目錄")
+            self.assertTrue(pages["index_local.html"]["excluded"])
+            self.assertEqual(pages["index_local.html"]["exclude_reason"], "本機開發頁")
 
 
 if __name__ == "__main__":

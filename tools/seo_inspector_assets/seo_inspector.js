@@ -2,7 +2,20 @@
   const esc = (s) => window.azuEsc ? window.azuEsc(s) : String(s == null ? '' : s);
   const toast = (msg, err) => { if (window.azuToast) window.azuToast(msg, !!err); };
   const api = (url, body) => window.azuApiJson(url, body);
-  const state = { pages: [], selectedRel: '', platform: 'x', view: 'seo', targetDir: '', lastReport: null };
+  const state = {
+    pages: [],
+    selectedRel: '',
+    platform: 'x',
+    view: 'seo',
+    targetDir: '',
+    lastReport: null,
+    statusFilter: 'all',
+    groupFilter: 'all',
+    sortBy: 'path',
+    listMode: 'grouped',
+    collapsedGroups: new Set(),
+    allGroupKeys: [],
+  };
 
   function switchView(v) {
     state.view = v;
@@ -124,42 +137,174 @@
       </div>`;
     }
 
-    const warns = (page.warnings || []).length
-      ? `<ul style="margin:6px 0 0;padding-left:18px;color:var(--warn);">${page.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>`
-      : '<div style="color:var(--ok);margin-top:6px;">此頁面的主要 Meta / OG / Favicon 標籤皆完整。</div>';
+    const exemptHtml = page.excluded
+      ? `<div class="exempt-banner">此頁面歸類為非公開／略過評分（${esc(page.exclude_reason || '略過')}），不計入全站平均 SEO 分數。</div>`
+      : (page.is_share_page
+        ? '<div class="exempt-banner">此頁面為公開 OG 分享頁（帶 <code>noindex, follow</code> 以避免重複收錄轉址殼），仍納入社群卡片與 Meta 品質評分。</div>'
+        : '');
+    const errs = Array.isArray(page.errors) ? page.errors : [];
+    const advs = Array.isArray(page.advice) ? page.advice : (errs.length ? [] : (page.warnings || []));
+    const issuesHtml = (errs.length || advs.length)
+      ? [
+          errs.length ? `<div style="margin-top:8px;font-weight:700;color:var(--err);">必要修正 (${errs.length})</div><ul style="margin:3px 0 0;padding-left:18px;color:var(--err);">${errs.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : '',
+          advs.length ? `<div style="margin-top:8px;font-weight:700;color:var(--warn);">建議優化 (${advs.length})</div><ul style="margin:3px 0 0;padding-left:18px;color:var(--warn);">${advs.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : '',
+        ].join('')
+      : '<div style="color:var(--ok);margin-top:8px;">此頁面的主要 Meta / OG / Favicon 標籤皆完整。</div>';
+
     det.innerHTML = `
       <div style="font-family:var(--font-mono);font-size:11.5px;color:var(--muted);">${esc(page.rel_path)}</div>
       <div style="margin-top:6px;"><b>Canonical：</b><code>${esc(page.canonical || '-')}</code></div>
       <div><b>Twitter Card：</b><code>${esc(page.twitter.card || '-')}</code> · <b>Theme：</b><code>${esc(page.theme_color || '-')}</code></div>
       <div><b>OG Image：</b><code>${esc(page.og.image || '-')}</code></div>
-      ${warns}
+      ${exemptHtml}
+      ${issuesHtml}
     `;
   }
 
-  function renderList() {
-    const q = ($('pageFilter').value || '').trim().toLowerCase();
-    const onlyWarn = $('onlyWarnChk').checked;
-    const rows = state.pages.filter(p => {
-      if (onlyWarn && !(p.warnings || []).length) return false;
-      if (!q) return true;
-      return p.rel_path.toLowerCase().includes(q) || (p.title || '').toLowerCase().includes(q);
+  function isFixCandidate(p) {
+    return !p.excluded && ((p.warnings || []).length > 0 || p.score < 90);
+  }
+
+  function updateFilterCounters() {
+    const all = state.pages || [];
+    const counts = {
+      all: all.length,
+      fix: all.filter(isFixCandidate).length,
+      good: all.filter(p => !p.excluded && p.score >= 90 && !(p.warnings || []).length).length,
+      exempt: all.filter(p => p.excluded).length,
+    };
+    Object.entries(counts).forEach(([k, v]) => {
+      const el = document.querySelector(`[data-cnt="${k}"]`);
+      if (el) el.textContent = String(v);
     });
-    $('pageCount').textContent = `（${rows.length} / ${state.pages.length} 頁）`;
-    const list = $('pageList');
-    if (!rows.length) {
-      list.innerHTML = '<div style="padding:18px;color:var(--muted);text-align:center;">找不到符合條件的 HTML 頁面。</div>';
-      return;
+    const grpSel = $('groupFilter');
+    if (grpSel) {
+      const prev = state.groupFilter;
+      const gMap = new Map();
+      all.forEach(p => {
+        const g = p.group || '根目錄';
+        gMap.set(g, (gMap.get(g) || 0) + 1);
+      });
+      const groups = Array.from(gMap.entries()).sort((a, b) => {
+        if (a[0] === '根目錄') return -1;
+        if (b[0] === '根目錄') return 1;
+        return a[0].localeCompare(b[0]);
+      });
+      grpSel.innerHTML = `<option value="all">全部目錄分類 (${all.length})</option>` +
+        groups.map(([g, n]) => `<option value="${esc(g)}">${esc(g)} (${n})</option>`).join('');
+      grpSel.value = gMap.has(prev) ? prev : 'all';
+      state.groupFilter = grpSel.value;
     }
-    list.innerHTML = rows.map(p => {
-      const cls = p.score >= 85 ? 'ok' : (p.score >= 60 ? 'warn' : 'err');
-      return `<div class="azu-list-item${p.rel_path === state.selectedRel ? ' active' : ''}" data-rel="${esc(p.rel_path)}">
-        <div style="min-width:0;flex:1;">
-          <div style="font-family:var(--font-mono);font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.rel_path)}</div>
-          <div style="font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.title || '(無標題)')}</div>
-        </div>
-        <span class="azu-pill ${cls}" style="flex:0 0 auto;font-size:11px;">${p.score} 分</span>
-      </div>`;
-    }).join('');
+  }
+
+  function renderPageRowHtml(p, displayPath) {
+    let badgeHtml;
+    if (p.excluded) {
+      badgeHtml = `<span class="azu-pill" style="flex:0 0 auto;font-size:11px;opacity:.8;" title="${esc(p.exclude_reason || '略過')}">略過 · ${esc(p.exclude_reason || '非公開')}</span>`;
+    } else {
+      const cls = p.score >= 90 ? 'ok' : (p.score >= 70 ? 'warn' : 'err');
+      const shareTag = p.is_share_page
+        ? '<span class="azu-pill" style="flex:0 0 auto;font-size:10px;opacity:.85;" title="公開 OG 分享頁 (noindex, follow)">分享頁</span>'
+        : '';
+      badgeHtml = `<span style="display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;">${shareTag}<span class="azu-pill ${cls}" style="font-size:11px;">${p.score} 分</span></span>`;
+    }
+    return `<div class="azu-list-item${p.rel_path === state.selectedRel ? ' active' : ''}" data-rel="${esc(p.rel_path)}">
+      <div style="min-width:0;flex:1;">
+        <div style="font-family:var(--font-mono);font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(p.rel_path)}">${esc(displayPath || p.rel_path)}</div>
+        <div style="font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.title || '(無標題)')}</div>
+      </div>
+      ${badgeHtml}
+    </div>`;
+  }
+
+  function buildFolderTree(rows) {
+    const makeNode = (name, key) => ({ name, key, children: new Map(), files: [] });
+    const rootFiles = [];
+    const topFolders = new Map();
+
+    rows.forEach((p) => {
+      const parts = String(p.rel_path || '').split('/').filter(Boolean);
+      if (parts.length <= 1) {
+        rootFiles.push({ page: p, label: p.rel_path });
+        return;
+      }
+      let curMap = topFolders;
+      let curKey = '';
+      for (let i = 0; i < parts.length - 1; i += 1) {
+        const seg = parts[i];
+        curKey = curKey ? `${curKey}/${seg}` : seg;
+        if (!curMap.has(seg)) curMap.set(seg, makeNode(`${seg}/`, curKey));
+        const node = curMap.get(seg);
+        if (i === parts.length - 2) {
+          node.files.push({ page: p, label: parts[parts.length - 1] });
+        } else {
+          curMap = node.children;
+        }
+      }
+    });
+
+    // Fold single-file leaf folders (e.g. api/proj/post/index.html -> post/index.html inside api/proj/)
+    const compactNode = (node) => {
+      const folded = [];
+      for (const [seg, child] of Array.from(node.children.entries())) {
+        compactNode(child);
+        if (child.children.size === 0 && child.files.length === 1) {
+          const only = child.files[0];
+          folded.push({ page: only.page, label: `${seg}/${only.label}` });
+          node.children.delete(seg);
+        }
+      }
+      if (folded.length) node.files.push(...folded);
+    };
+    for (const top of topFolders.values()) compactNode(top);
+
+    const nodes = [];
+    if (rootFiles.length) {
+      nodes.push({ name: '根目錄', key: '__root__', children: new Map(), files: rootFiles });
+    }
+    Array.from(topFolders.values())
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .forEach((n) => nodes.push(n));
+    return nodes;
+  }
+
+  function collectNodePages(node) {
+    const out = node.files.map((f) => f.page);
+    for (const ch of node.children.values()) out.push(...collectNodePages(ch));
+    return out;
+  }
+
+  function renderFolderNode(node, depth, forceOpen, keyCollector) {
+    keyCollector.push(node.key);
+    const allPages = collectNodePages(node);
+    const audited = allPages.filter((x) => !x.excluded);
+    const fixCnt = allPages.filter(isFixCandidate).length;
+    const avg = audited.length ? Math.round(audited.reduce((acc, x) => acc + x.score, 0) / audited.length) : null;
+    const isOpen = forceOpen || !state.collapsedGroups.has(node.key);
+    const metaBadges = [
+      `<span>${allPages.length} 頁</span>`,
+      avg != null ? `<span class="azu-pill ${avg >= 90 ? 'ok' : (avg >= 70 ? 'warn' : 'err')}" style="font-size:10px;">均 ${avg} 分</span>` : '<span class="azu-pill" style="font-size:10px;">略過</span>',
+      fixCnt ? `<span class="azu-pill warn" style="font-size:10px;">待修 ${fixCnt}</span>` : '',
+    ].join('');
+    const childHtml = Array.from(node.children.values())
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((ch) => renderFolderNode(ch, depth + 1, forceOpen, keyCollector))
+      .join('');
+    const filesHtml = node.files.map((f) => renderPageRowHtml(f.page, f.label)).join('');
+    const bodyHtml = depth === 0
+      ? `${filesHtml}${childHtml ? `<div class="seo-tree-children">${childHtml}</div>` : ''}`
+      : `<div class="seo-tree-children">${filesHtml}${childHtml}</div>`;
+    return `<details class="seo-group-box${depth > 0 ? ' is-nested' : ''}" data-group-name="${esc(node.key)}"${isOpen ? ' open' : ''}>
+      <summary class="seo-group-head">
+        <span class="seo-group-chev">▶</span>
+        <span class="mono">${esc(node.name)}</span>
+        <span class="seo-group-meta">${metaBadges}</span>
+      </summary>
+      <div>${bodyHtml}</div>
+    </details>`;
+  }
+
+  function bindListItemClicks(list) {
     list.querySelectorAll('.azu-list-item').forEach(el => {
       el.onclick = () => {
         if (state.selectedRel === el.dataset.rel) {
@@ -176,6 +321,58 @@
     });
   }
 
+  function renderList() {
+    const q = ($('pageFilter').value || '').trim().toLowerCase();
+    const rows = state.pages.filter(p => {
+      if (state.statusFilter === 'fix' && !isFixCandidate(p)) return false;
+      if (state.statusFilter === 'good' && (p.excluded || p.score < 90 || (p.warnings || []).length > 0)) return false;
+      if (state.statusFilter === 'exempt' && !p.excluded) return false;
+      if (state.groupFilter !== 'all' && (p.group || '根目錄') !== state.groupFilter) return false;
+      if (!q) return true;
+      const hay = `${p.rel_path} ${p.title || ''} ${p.group || ''} ${p.exclude_reason || ''} ${(p.warnings || []).join(' ')}`.toLowerCase();
+      return hay.includes(q);
+    });
+
+    if (state.sortBy === 'score_asc') {
+      rows.sort((a, b) => (a.excluded ? 1 : 0) - (b.excluded ? 1 : 0) || a.score - b.score || a.rel_path.localeCompare(b.rel_path));
+    } else if (state.sortBy === 'score_desc') {
+      rows.sort((a, b) => (a.excluded ? 1 : 0) - (b.excluded ? 1 : 0) || b.score - a.score || a.rel_path.localeCompare(b.rel_path));
+    }
+
+    $('pageCount').textContent = `（${rows.length} / ${state.pages.length} 頁）`;
+    const list = $('pageList');
+    const expBtn = $('btnExpandGroups');
+    const colBtn = $('btnCollapseGroups');
+    if (expBtn) expBtn.hidden = state.listMode !== 'grouped';
+    if (colBtn) colBtn.hidden = state.listMode !== 'grouped';
+
+    if (!rows.length) {
+      list.innerHTML = '<div style="padding:18px;color:var(--muted);text-align:center;">找不到符合條件的 HTML 頁面。</div>';
+      return;
+    }
+
+    if (state.listMode === 'flat') {
+      list.innerHTML = rows.map(p => renderPageRowHtml(p)).join('');
+      bindListItemClicks(list);
+      return;
+    }
+
+    const treeNodes = buildFolderTree(rows);
+    const keys = [];
+    list.innerHTML = treeNodes.map((n) => renderFolderNode(n, 0, Boolean(q), keys)).join('');
+    state.allGroupKeys = keys;
+
+    list.querySelectorAll('details.seo-group-box').forEach(det => {
+      det.addEventListener('toggle', () => {
+        const g = det.dataset.groupName;
+        if (!g) return;
+        if (det.open) state.collapsedGroups.delete(g);
+        else state.collapsedGroups.add(g);
+      });
+    });
+    bindListItemClicks(list);
+  }
+
   async function runScan() {
     const target_dir = ($('targetDir').value || '').trim();
     try {
@@ -185,9 +382,10 @@
       state.pages = r.pages || [];
       const s = r.summary || {};
       const sf = r.site_files || {};
+      const exSub = s.excluded_count ? `（計分 ${s.audited_count || 0} / 略過 ${s.excluded_count}）` : '';
       $('statsRow').innerHTML = `
-        <div class="azu-stat"><b>${s.page_count || 0}</b><span>掃描頁面數</span></div>
-        <div class="azu-stat"><b>${s.avg_score || 0}</b><span>平均 SEO 分數</span></div>
+        <div class="azu-stat" title="${esc(exSub)}"><b>${s.page_count || 0}</b><span>掃描頁面數</span></div>
+        <div class="azu-stat" title="僅計算公開計分頁面"><b>${s.avg_score || 0}</b><span>平均 SEO 分數</span></div>
         <div class="azu-stat"><b>${s.pwa_score || 0}</b><span>PWA 分數</span></div>
         <div class="azu-stat"><b>${s.ai_bots_blocked || 0}</b><span>已擋 AI 爬蟲</span></div>
         <div class="azu-stat"><b>${s.sitemap_urls || 0}</b><span>Sitemap 網址</span></div>
@@ -202,11 +400,13 @@
         sf.cname ? `<span class="azu-pill ok">CNAME：${esc(sf.cname)}</span>` : '',
       ].join('');
       renderPwa(r.pwa);
+      updateFilterCounters();
       renderList();
       if (state.pages.length) {
-        state.selectedRel = state.pages[0].rel_path;
+        const firstAudited = state.pages.find(p => !p.excluded) || state.pages[0];
+        state.selectedRel = firstAudited.rel_path;
         renderList();
-        renderPreview(state.pages[0]);
+        renderPreview(firstAudited);
       } else {
         renderPreview(null);
       }
@@ -216,17 +416,55 @@
   document.querySelectorAll('[data-view]').forEach(btn => {
     btn.onclick = () => switchView(btn.dataset.view);
   });
+  document.querySelectorAll('[data-status]').forEach(btn => {
+    btn.onclick = () => {
+      state.statusFilter = btn.dataset.status || 'all';
+      document.querySelectorAll('[data-status]').forEach(b => b.classList.toggle('active', b === btn));
+      renderList();
+    };
+  });
+  document.querySelectorAll('[data-list-mode]').forEach(btn => {
+    btn.onclick = () => {
+      state.listMode = btn.dataset.listMode || 'grouped';
+      document.querySelectorAll('[data-list-mode]').forEach(b => b.classList.toggle('primary', b === btn));
+      renderList();
+    };
+  });
+  if ($('btnExpandGroups')) {
+    $('btnExpandGroups').onclick = () => {
+      state.collapsedGroups.clear();
+      renderList();
+    };
+  }
+  if ($('btnCollapseGroups')) {
+    $('btnCollapseGroups').onclick = () => {
+      (state.allGroupKeys || []).forEach(k => state.collapsedGroups.add(k));
+      renderList();
+    };
+  }
+  if ($('groupFilter')) {
+    $('groupFilter').onchange = () => {
+      state.groupFilter = $('groupFilter').value || 'all';
+      renderList();
+    };
+  }
+  if ($('pageSort')) {
+    $('pageSort').onchange = () => {
+      state.sortBy = $('pageSort').value || 'path';
+      renderList();
+    };
+  }
   $('copyMdBtn').onclick = async () => {
     const r = state.lastReport;
     if (!r) { toast('請先執行掃描', true); return; }
     const s = r.summary || {};
     const pwa = r.pwa || {};
-    const warns = (r.pages || []).filter(p => (p.warnings || []).length).slice(0, 20)
+    const warns = (r.pages || []).filter(p => !p.excluded && (p.warnings || []).length).slice(0, 20)
       .map(p => `- \`${p.rel_path}\` (${p.score} 分): ${p.warnings.join('、')}`);
     const pwaWarns = (pwa.warnings || []).map(w => `- ${w}`);
     const md = [
       '## Meta / OG、PWA 與 SEO 檢查報告',
-      `- 掃描頁面：${s.page_count || 0}｜平均 SEO 分數：${s.avg_score || 0}｜PWA 分數：${s.pwa_score || 0}｜已擋 AI 爬蟲：${s.ai_bots_blocked || 0}｜Sitemap 網址：${s.sitemap_urls || 0}`,
+      `- 掃描頁面：${s.page_count || 0}（計分 ${s.audited_count || 0} / 略過 ${s.excluded_count || 0}）｜平均 SEO 分數：${s.avg_score || 0}｜PWA 分數：${s.pwa_score || 0}｜已擋 AI 爬蟲：${s.ai_bots_blocked || 0}｜Sitemap 網址：${s.sitemap_urls || 0}`,
       ...(pwaWarns.length ? ['', '### PWA / Manifest 提醒', ...pwaWarns] : []),
       ...(warns.length ? ['', '### 待補強頁面（前 20 筆）', ...warns] : []),
     ].join('\n');
@@ -240,7 +478,6 @@
   };
   $('scanBtn').onclick = runScan;
   $('pageFilter').oninput = renderList;
-  $('onlyWarnChk').onchange = renderList;
   document.querySelectorAll('[data-plat]').forEach(btn => {
     btn.onclick = () => {
       state.platform = btn.dataset.plat;
@@ -267,4 +504,3 @@
   }
   if ($('seoDraftTitle')) $('seoDraftTitle').addEventListener('input', syncSeoDraftCounters);
   if ($('seoDraftDesc')) $('seoDraftDesc').addEventListener('input', syncSeoDraftCounters);
-  

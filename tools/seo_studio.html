@@ -99,6 +99,14 @@
             <span class="card-hint">控制網址格式、日期來源與預設收錄範圍</span>
           </summary>
           <div class="card-body">
+            <div class="priority-note">
+              <span>規則優先順序：</span>
+              <span class="prio-step is-lock">① 安全鎖定（最高，不可覆寫）</span>
+              <span class="muted">→</span>
+              <span class="prio-step is-ov">② 單頁手動覆寫</span>
+              <span class="muted">→</span>
+              <span class="prio-step">③ 整批規則（分類／WIP／文章開關）</span>
+            </div>
             <div class="form-row" data-generic-only="1" hidden>
               <label class="form-label" for="sel-generic-url-style">靜態頁面網址格式</label>
               <select id="sel-generic-url-style" class="azu-select">
@@ -155,7 +163,7 @@
             <details class="sub-box sub-drawer" id="lock-rules-drawer">
               <summary class="sub-drawer-head">
                 <span class="sub-drawer-title"><span class="azu-chev" aria-hidden="true">▸</span><span>安全鎖定條件（強制排除，不可由單頁覆寫開啟）</span></span>
-                <span class="muted" id="lock-rules-count"></span>
+                <span class="lock-head-meta"><span class="tag" id="lock-rules-source"></span><span class="muted" id="lock-rules-count"></span></span>
               </summary>
               <div class="sub-drawer-body">
                 <div id="lock-rules-list" class="lock-rules-list"></div>
@@ -167,7 +175,10 @@
                     <option value="field_truthy" data-azu-only="1">資料欄位已啟用（有值）</option>
                     <option value="field_equals" data-azu-only="1">資料欄位等於特定文字</option>
                   </select>
-                  <input id="inp-lock-rule-key" class="azu-input mono" type="text" placeholder="例如 /private/* 或 *.draft.html" />
+                  <div id="lock-field-wrap" class="lock-field-wrap">
+                    <input id="inp-lock-rule-key" class="azu-input mono" type="text" autocomplete="off" placeholder="例如 /private/* 或 *.draft.html" />
+                    <button id="btn-lock-field-picker" class="lock-field-trigger" type="button" aria-haspopup="true" aria-expanded="false" title="瀏覽專案欄位清單" hidden>▾</button>
+                  </div>
                   <span id="lock-rule-eq" class="lock-rule-eq" hidden>=</span>
                   <input id="inp-lock-rule-val" class="azu-input mono" type="text" placeholder="符合的值" hidden />
                   <input id="inp-lock-rule-label" class="azu-input" type="text" placeholder="顯示標籤（選填）" style="max-width:130px;" />
@@ -378,6 +389,8 @@
   </div>
 </div>
 
+<script src="/assets/seo_studio/rules.js"></script>
+<script src="/assets/seo_studio/preview.js"></script>
 <script src="/assets/seo_studio/app.js"></script>
 </body>
 </html>

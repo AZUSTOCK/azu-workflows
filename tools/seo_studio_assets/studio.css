@@ -959,3 +959,196 @@ details[open] > summary .azu-chev {
   margin-top: 2px;
   line-height: 1.45;
 }
+
+/* Rule priority bar, lock-rule hit filter & item decision reason */
+.priority-note {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.prio-step {
+  color: var(--ink);
+  font-weight: 600;
+}
+.prio-step.is-lock { color: var(--danger-ink); }
+.prio-step.is-ov { color: var(--accent); }
+.lock-head-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.lock-rule-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.lock-hit-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+.lock-hit-btn.has-hits {
+  border-color: var(--warn-border);
+  color: var(--warn-ink);
+  background: var(--warn-bg);
+}
+.lock-hit-btn.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--soft);
+}
+.lock-hit-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.item-decision-note {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+
+/* Hub-style 2-level cascading field picker */
+.lock-field-wrap {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  flex: 1 1 190px;
+  min-width: 150px;
+}
+.lock-field-wrap[hidden] { display: none; }
+.lock-field-wrap > .azu-input {
+  width: 100%;
+  flex: 1 1 auto;
+}
+.lock-field-wrap.has-picker > .azu-input {
+  padding-right: 28px;
+}
+.lock-field-trigger {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.lock-field-trigger:hover,
+.lock-field-trigger[aria-expanded="true"] {
+  background: var(--soft);
+  color: var(--accent);
+}
+.field-cascade-pop,
+.field-cascade-sub {
+  position: fixed;
+  z-index: calc(var(--z-pop, 300) + 15);
+  min-width: 210px;
+  max-height: min(360px, calc(100vh - 32px));
+  overflow-y: auto;
+  background: var(--panel, var(--paper));
+  border: 1px solid var(--border, var(--line));
+  border-radius: var(--radius-md, 10px);
+  padding: 6px;
+  box-shadow: var(--shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.35));
+  display: none;
+  flex-direction: column;
+  gap: 3px;
+}
+.field-cascade-pop.open,
+.field-cascade-sub.open {
+  display: flex;
+}
+.field-cascade-head {
+  padding: 4px 8px 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border, var(--line));
+  margin-bottom: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.field-cascade-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: 500 12.5px/1.25 var(--font-sans, sans-serif);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.field-cascade-item:hover,
+.field-cascade-item.is-active {
+  background: var(--accent-soft, var(--soft));
+  color: var(--accent);
+}
+.field-cascade-item .fc-name {
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+}
+.field-cascade-item .fc-meta {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.field-cascade-item .fc-type {
+  padding: 1px 5px;
+  border-radius: 999px;
+  border: 1px solid var(--border, var(--line));
+  background: var(--panel-2, var(--surface-alt));
+  font-family: var(--font-mono, monospace);
+  font-size: 10px;
+}
+.field-cascade-item .fc-arrow {
+  margin-left: auto;
+  opacity: 0.72;
+  font-size: 11px;
+}
+.field-cascade-item.is-active .fc-arrow {
+  opacity: 1;
+  color: var(--accent);
+}
+.field-cascade-empty {
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
