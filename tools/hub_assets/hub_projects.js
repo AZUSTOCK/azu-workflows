@@ -429,6 +429,7 @@
         summary: '整理版本日誌、跑完發版前總檢、打包發版壓縮檔與設定 Discord 通知。',
         steps: [
           { title: '撰寫或整理版本更新日誌', desc: '從 Git Commit 自動產生草稿，調整版號與分類。', actionLabel: '開啟版本日誌工作室', tool: 'version-log' },
+          { title: '檢查與同步 README／LICENSE', desc: '更新 Badges、專案結構與授權年份，並保留手寫段落。', actionLabel: '開啟 Repo Docs Studio', tool: 'repo-docs-studio' },
           { title: '執行發版前總檢精靈', desc: '一次跑完 Repo Guard、文字編碼、SVG 與單元測試確認。', actionLabel: '開啟發版前總檢精靈', clickId: 'hub-rd-wiz-btn' },
           { title: '建置發版壓縮包（含 SHA-256）', desc: '預覽打包規則並產出乾淨的發佈 ZIP 與校驗碼。', actionLabel: '開啟 Release Bundle', tool: 'release-bundle' },
           { title: '確認 Discord 發版公告樣式', desc: '預覽或微調發版卡片欄位與顏色設定。', actionLabel: '開啟 Discord Embed', tool: 'embed-studio' },
@@ -452,6 +453,7 @@
         summary: '為新儲存庫產生 GitHub Actions、同步共用程式庫並檢查工作流依賴版本。',
         steps: [
           { title: '產生或更新 GitHub Workflows', desc: '套用發版、Pages 部署、CI 測試與 .gitignore 託管區塊。', actionLabel: '開啟 Workflow 精靈', tool: 'wizard' },
+          { title: '建立 README 與 SPDX 授權檔', desc: '自動偵測專案技術棧，產生雙語 README 與標準 LICENSE。', actionLabel: '開啟 Repo Docs Studio', tool: 'repo-docs-studio' },
           { title: '同步共用前端／工具程式庫', desc: '比對與更新共用底座檔案並保留本機客製區塊。', actionLabel: '開啟共用程式庫', tool: 'shared-library' },
           { title: '稽核 Action 與套件依賴版本', desc: '檢查工作流 pin 版本與過期依賴。', actionLabel: '開啟依賴稽核器', tool: 'dep-auditor' },
         ],

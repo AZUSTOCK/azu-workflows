@@ -39,6 +39,7 @@ def serve_default_root(
         "/api/link-checker/default-root",
         "/api/git-wb/default-root",
         "/api/release-bundle/default-root",
+        "/api/docs/default-root",
     ):
         tool_runtime.send_json(handler, {"ok": True, "root": base, "locked": locked})
         return True
@@ -89,6 +90,7 @@ def dispatch_utility_tool_post(
         ("/api/link-checker/", "tools.link_checker", "handle_link_checker_post"),
         ("/api/git-wb/", "tools.git_workbench", "handle_git_workbench_post"),
         ("/api/release-bundle/", "tools.release_bundle", "handle_release_bundle_post"),
+        ("/api/docs/", "tools.repo_docs_studio", "handle_repo_docs_post"),
     ):
         if req_path.startswith(_prefix):
             try:

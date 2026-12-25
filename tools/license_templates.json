@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "source": "https://api.github.com/licenses",
+  "licenses": [
+    {
+      "key": "mit",
+      "spdx_id": "MIT",
+      "name": "MIT License",
+      "summary": "寬鬆簡短的開源授權，允許商用、修改與閉源散佈，僅需保留版權與授權聲明。",
+      "permissions": ["commercial-use", "modifications", "distribution", "private-use"],
+      "conditions": ["include-copyright"],
+      "limitations": ["liability", "warranty"],
+      "body": "MIT License\n\nCopyright (c) [year] [fullname]\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n"
+    },
+    {
+      "key": "apache-2.0",
+      "spdx_id": "Apache-2.0",
+      "name": "Apache License 2.0",
+      "summary": "寬鬆授權並附帶明確專利授權條款，修改檔案需標註變更說明與保留 NOTICE。",
+      "permissions": ["commercial-use", "modifications", "distribution", "patent-use", "private-use"],
+      "conditions": ["include-copyright", "document-changes"],
+      "limitations": ["trademark-use", "liability", "warranty"],
+      "requires_fetch": true,
+      "body": ""
+    },
+    {
+      "key": "gpl-3.0",
+      "spdx_id": "GPL-3.0",
+      "name": "GNU General Public License v3.0",
+      "summary": "強著佐權（Copyleft）授權，衍生作品散佈時必須以相同授權公開原始碼。",
+      "permissions": ["commercial-use", "modifications", "distribution", "patent-use", "private-use"],
+      "conditions": ["disclose-source", "include-copyright", "same-license", "document-changes"],
+      "limitations": ["liability", "warranty"],
+      "requires_fetch": true,
+      "body": ""
+    },
+    {
+      "key": "bsd-3-clause",
+      "spdx_id": "BSD-3-Clause",
+      "name": "BSD 3-Clause \"New\" or \"Revised\" License",
+      "summary": "寬鬆授權，保留版權聲明並禁止未經許可使用原作者名稱背書。",
+      "permissions": ["commercial-use", "modifications", "distribution", "private-use"],
+      "conditions": ["include-copyright"],
+      "limitations": ["liability", "warranty"],
+      "requires_fetch": true,
+      "body": ""
+    },
+    {
+      "key": "mpl-2.0",
+      "spdx_id": "MPL-2.0",
+      "name": "Mozilla Public License 2.0",
+      "summary": "弱著佐權授權，修改既有檔案需同授權開源，但可與閉源程式碼合併專案。",
+      "permissions": ["commercial-use", "modifications", "distribution", "patent-use", "private-use"],
+      "conditions": ["disclose-source", "include-copyright", "same-license--file"],
+      "limitations": ["trademark-use", "liability", "warranty"],
+      "requires_fetch": true,
+      "body": ""
+    },
+    {
+      "key": "unlicense",
+      "spdx_id": "Unlicense",
+      "name": "The Unlicense",
+      "summary": "放棄著作權釋入公有領域，幾乎無任何使用限制。",
+      "permissions": ["commercial-use", "modifications", "distribution", "private-use"],
+      "conditions": [],
+      "limitations": ["liability", "warranty"],
+      "requires_fetch": true,
+      "body": ""
+    },
+    {
+      "key": "cc0-1.0",
+      "spdx_id": "CC0-1.0",
+      "name": "Creative Commons Zero v1.0 Universal",
+      "summary": "公有領域貢獻宣告，適合文件、素材與資料集。",
+      "permissions": ["commercial-use", "modifications", "distribution", "private-use"],
+      "conditions": [],
+      "limitations": ["liability", "trademark-use", "patent-use", "warranty"],
+      "requires_fetch": true,
+      "body": ""
+    },
+    {
+      "key": "cc-by-4.0",
+      "spdx_id": "CC-BY-4.0",
+      "name": "Creative Commons Attribution 4.0 International",
+      "summary": "姓名標示授權，允許自由使用與改作，需標註原作者與連結授權條款。",
+      "permissions": ["commercial-use", "modifications", "distribution", "private-use"],
+      "conditions": ["include-copyright"],
+      "limitations": ["liability", "trademark-use", "patent-use", "warranty"],
+      "requires_fetch": true,
+      "body": ""
+    }
+  ]
+}

@@ -280,6 +280,8 @@ def resolve_tool_guide_path(
         ("git_workbench", guides_dir / "git_workbench.md"),
         ("release-bundle", guides_dir / "release_bundle.md"),
         ("release_bundle", guides_dir / "release_bundle.md"),
+        ("repo-docs-studio", guides_dir / "repo_docs_studio.md"),
+        ("repo_docs_studio", guides_dir / "repo_docs_studio.md"),
     )
     for token, cand in mapping:
         if token in hint and cand.is_file():
@@ -1029,6 +1031,7 @@ _UI_ASSET_MOUNTS: dict[str, str] = {
     "link_checker": "tools/link_checker_assets",
     "media_pipeline": "tools/media_pipeline_assets",
     "seo_inspector": "tools/seo_inspector_assets",
+    "repo_docs_studio": "tools/repo_docs_studio_assets",
     "text_inspector": "tools/text_inspector_assets",
     "webp_converter": "tools/webp_converter_assets",
 }

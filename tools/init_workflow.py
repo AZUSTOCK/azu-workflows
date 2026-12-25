@@ -49,6 +49,7 @@ LAUNCHER_BUILDER_HTML_PATH = TOOLS_DIR / "launcher_builder.html"
 LINK_CHECKER_HTML_PATH = TOOLS_DIR / "link_checker.html"
 GIT_WORKBENCH_HTML_PATH = TOOLS_DIR / "git_workbench.html"
 RELEASE_BUNDLE_HTML_PATH = TOOLS_DIR / "release_bundle_studio.html"
+REPO_DOCS_HTML_PATH = TOOLS_DIR / "repo_docs_studio.html"
 IMAGE_TOOL_HTML_PATH = TOOLS_DIR / "image_tool.html"
 WEBP_CONVERTER_HTML_PATH = TOOLS_DIR / "webp_converter.html"
 HTML_PATH = TOOLS_DIR / "init_workflow.html"
@@ -2187,6 +2188,7 @@ def _serve_static_tool_page(handler, req_path: str) -> bool:
         "/link-checker": (LINK_CHECKER_HTML_PATH, True),
         "/git-workbench": (GIT_WORKBENCH_HTML_PATH, True),
         "/release-bundle": (RELEASE_BUNDLE_HTML_PATH, True),
+        "/repo-docs-studio": (REPO_DOCS_HTML_PATH, True),
         "/image-tool": (IMAGE_TOOL_HTML_PATH, False),
         "/webp-converter": (WEBP_CONVERTER_HTML_PATH, True),
         "/media-pipeline": (TOOLS_DIR / "media_pipeline.html", True),

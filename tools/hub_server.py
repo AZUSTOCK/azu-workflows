@@ -2487,6 +2487,11 @@ def _readiness_chk_i18n(base: Path) -> tuple[str, str, list[str]]:
     return "pass", "0 untranslated, 100% EN/JA coverage", []
 
 
+def _readiness_chk_docs(base: Path) -> tuple[str, str, list[str]]:
+    from tools import repo_docs_studio as _rds
+    return _rds.check_repo_docs_readiness(base)
+
+
 def _readiness_chk_dep(base: Path) -> tuple[str, str, list[str]]:
     from tools import dep_auditor as _da
     s = (_da.audit_dependencies_and_workflows(str(base)).get("summary") or {})
@@ -2544,6 +2549,7 @@ def run_release_readiness(root_dir: Path, *, include_tests: bool = False, includ
         ("svg_auditor", "SVG Icon Audit", "svg-studio", _readiness_chk_svg),
         ("i18n_audit", "i18n Translation Coverage", "i18n-studio", _readiness_chk_i18n),
         ("dep_auditor", "Workflow & Dependencies", "dep-auditor", _readiness_chk_dep),
+        ("repo_docs", "Docs & License", "repo-docs-studio", _readiness_chk_docs),
     ]
     if include_tests:
         tasks.append(("unittest", "Unit Test Suite", "", _readiness_chk_tests))

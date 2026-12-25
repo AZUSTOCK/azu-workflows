@@ -284,6 +284,17 @@
         "tools/guides/release_bundle.zh-Hant.md",
         "tools/release_bundle_assets"
       ]
+    },
+    {
+      "id": "repo_docs_studio",
+      "name": "Repo Docs Studio (README & LICENSE)",
+      "category": "tool",
+      "paths": [
+        "tools/repo_docs_studio.html",
+        "tools/repo_docs_studio.py",
+        "tools/license_templates.json",
+        "tools/repo_docs_studio_assets"
+      ]
     }
   ],
   "extensions": {

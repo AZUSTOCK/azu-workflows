@@ -267,6 +267,21 @@
         "tools/release_bundle_studio.html",
         "tools/release_bundle_assets"
       ]
+    },
+    {
+      "num": "20",
+      "id": "repo-docs-studio",
+      "name": "Repo Docs Studio (README & LICENSE)",
+      "tag": "Docs",
+      "category": "release",
+      "url": "/repo-docs-studio",
+      "desc": "Auto-detect repo context to generate or partially update README.md (bilingual & marker-safe) and SPDX LICENSE files via offline templates or GitHub Licenses API.",
+      "paths": [
+        "tools/repo_docs_studio.py",
+        "tools/repo_docs_studio.html",
+        "tools/license_templates.json",
+        "tools/repo_docs_studio_assets"
+      ]
     }
   ],
   "tasks": [
