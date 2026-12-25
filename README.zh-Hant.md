@@ -6,6 +6,17 @@
 
 ![Discord Release 預覽](docs/discord-release-preview.svg)
 
+## 選擇你的導入方式（兩條獨立路徑）
+
+AzuWorkflows 可依需求**分開導入**，不需要一次全部採用：
+
+1. **純用 GitHub Actions 工作流（免下載）**：直接在你的專案引用 `.github/workflows/reusable-*.yml@U0.1.2`，完全不需要 clone 或安裝本機 GUI 工具。若專案原本採用標準 SemVer（`v1.2.3`）與 Keep a Changelog 格式的 `CHANGELOG.md`，可用一行指令無痛匯入既有版本紀錄：
+   ```bash
+   python scripts/import_changelog.py CHANGELOG.md --prefix v
+   # 或安裝套件後執行：azu-import-changelog CHANGELOG.md --prefix v
+   ```
+2. **純用本機 GUI 工具中心（免設定 CI/CD）**：直接執行 `azu-hub`（或 `azu_hub.bat`／`./azu_hub.sh`）即可在任意本機專案使用 Git、文件、SEO、圖片與安全檢查工具，不強制綁定 GitHub Actions。
+
 ## 核心特色
 
 - **日誌驅動自動發版**：自動掃描 `logs/**/detail.json` 最新公開版本（支援三段／四段版號如 `U1.0.1.1`），略過草稿（`hidden: true`／`no_track: true`）並建立帶重試機制的 GitHub Release。
@@ -44,7 +55,7 @@ permissions:
 
 jobs:
   log-release:
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.1.1
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.1.2
     with:
       logs_dir: "logs"
       tag_prefix: "v"
@@ -52,7 +63,7 @@ jobs:
   discord-notify:
     needs: [log-release]
     if: needs.log-release.outputs.created == 'true'
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.1.1
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.1.2
     with:
       tag: ${{ needs.log-release.outputs.tag }}
       author_mode: "actor" # actor | owner | custom | release
@@ -78,6 +89,8 @@ jobs:
 
 ```bash
 python tools/init_workflow.py
+# 或透過標準套件安裝統一 CLI 入口（支援 pip / pipx）：
+pip install -e . && azu-hub
 ```
 
 若要針對單一外部專案開啟 Project Hub，請執行 `python -m tools.project_hub --root <專案目錄>`。
@@ -104,6 +117,7 @@ python tools/init_workflow.py
 | **外部連結檢查工具** | 由 Hub / CLI 開啟 | 掃描 Markdown、JSON 與 HTML 外部連結並執行即時 HTTP 狀態檢查，支援單筆重試與報告匯出。 |
 | **Windows 啟動器與 PWA 橋接工具** | 由 Hub / CLI 開啟 | 透過 Windows `csc.exe` 編譯無黑窗原生 `.exe` 啟動器、註冊白名單 `azu://` 協議供 PWA 喚起工具，並批次解除下載驗證。 |
 | **發版壓縮包工作台** | 由 Hub / CLI 開啟 | 預覽 `.release_bundle.json` 收錄檔案與體積分布、以真實 `git archive`（`zip`／`tar.gz`）實測 `.gitattributes` `export-ignore` 打包內容、切換完整／精簡預設、建立 ZIP＋合併 `SHA256SUMS.txt` 與 GitHub Draft Release（`gh` CLI）。 |
+| **儲存庫文件工作台（Repo Docs Studio）** | 由 Hub / CLI 開啟 | 視覺化／原始碼雙模式生成多語系 `README` 與 SPDX `LICENSE`，支援非破壞性標記區塊更新、儲存前差異比對與自動備份還原。 |
 
 > Hub 另內建互動式 **情境引導精靈與工具速查**（支援 `Ctrl+K` 指令面板、全站可拖拉調整寬高並記憶尺寸與視窗夾限、設定匯出／匯入）、跟隨右上角專案切換的 **建置與驗證指令** 與 **視覺化單元測試面板**（各專案獨立隔離執行狀態、即時進度串流、Master-Detail 雙欄檢視、KPI 篩選與單項／單模組重跑）、共用 **滿版工作台展開**（測試面板、指令輸出主控台與 GitHub Actions CI 面板，支援 `Esc` 退出）、GitHub Actions 一鍵「重跑失敗」（`gh` CLI），以及備份管理中心「本地備份還原」與「清理 30 天前舊備份」。
 

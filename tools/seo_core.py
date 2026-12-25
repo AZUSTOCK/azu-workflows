@@ -7,11 +7,9 @@ from __future__ import annotations
 from datetime import date as _date
 from pathlib import Path
 import re
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Mapping, Sequence
 from urllib.parse import quote
 from xml.sax.saxutils import escape as _xml_escape
-
-from tools.atomic_io import atomic_write_bytes
 
 SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9"
 ATOM_NS = "http://www.w3.org/2005/Atom"

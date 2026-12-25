@@ -57,7 +57,7 @@
       splitRe: rawOpts.splitRegex || /[,\uFF0C\r\n]+/,
       stripHash: false,
       suggestMode: 'auto',
-      suggestMenuLabel: '常用選項',
+      suggestMenuLabel: 'Common options',
       onChange: null,
     }, rawOpts);
 

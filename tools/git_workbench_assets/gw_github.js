@@ -630,6 +630,96 @@ $('ghPrCreateBtn').onclick = async () => {
   });
 };
 
+function _gwBuildQuickPrSteps(ctx) {
+  const { branchNames, curFiles, initHead, initBase, initCommitMsg, initPrTitle, existingPr, isCleanInit } = ctx;
+  const branchOptsHtml = (selected) => {
+    const list = branchNames.length ? branchNames : (selected ? [selected] : ['main']);
+    return list.map(n => `<option value="${esc(n)}"${n === selected ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  };
+
+  const filesListHtml = isCleanInit ? '' : (
+    '<div id="gwQpFilesSummary" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);">' +
+      `<span>已勾選 <b id="gwQpLeftSelCount" style="color:var(--text);">${curFiles.length}</b> / <span id="gwQpLeftTotalCount">${curFiles.length}</span> 筆（於右側檢視與篩選）</span>` +
+      '<button type="button" id="gwQpFocusDiffBtn" class="azu-btn xs">檢視 Diff</button>' +
+    '</div>'
+  );
+
+  return [
+    {
+      id: '1',
+      label: 'add . & Commit',
+      title: '全部暫存並提交（add . & Commit）',
+      state: isCleanInit ? 'ok' : 'warn',
+      badge: isCleanInit ? '工作區乾淨' : (curFiles.length + ' ' + '個變更'),
+      badgeCls: isCleanInit ? 'ok' : 'warn',
+      desc: '一鍵執行 git add -A 與 git commit，無需額外確認彈窗。',
+      bodyHtml: [
+        filesListHtml,
+        isCleanInit ? '' : '<div id="gwQpPrefixRow" class="azu-row" style="gap:4px;flex-wrap:wrap;">' + ['feat:', 'fix:', 'docs:', 'refactor:'].map(px => `<button type="button" class="azu-btn xs mono" data-qp-prefix="${px}">${px}</button>`).join('') + '</div>',
+        `<input id="gwQpCommitMsg" class="azu-input" placeholder="輸入 Commit 訊息…" value="${esc(initCommitMsg)}"${isCleanInit ? ' disabled' : ''} />`,
+        '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
+          `<button type="button" id="gwQpStep1Btn" class="azu-btn small primary"${isCleanInit ? ' disabled' : ''}>全部暫存並提交</button>`,
+          `<button type="button" id="gwQpStageOnlyBtn" class="azu-btn small" style="display:none;">僅提交已暫存</button>`,
+        '</div>',
+      ].join(''),
+    },
+    {
+      id: '2',
+      label: 'Push & 建立 PR',
+      title: '推送分支並建立 PR',
+      state: activePr ? 'ok' : '',
+      badge: activePr ? ('PR #' + activePr.number) : '待執行',
+      badgeCls: activePr ? 'ok' : '',
+      desc: '自動推送目前分支至遠端，並建立 Head → Base Pull Request。',
+      bodyHtml: [
+        '<div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">',
+          `<select id="gwQpHead" class="azu-input mono" style="width:auto;min-width:96px;padding:4px 6px;font-size:11.5px;">${branchOptsHtml(initHead)}</select>`,
+          '<span style="color:var(--muted);font-size:12px;">→</span>',
+          `<select id="gwQpBase" class="azu-input mono" style="width:auto;min-width:96px;padding:4px 6px;font-size:11.5px;">${branchOptsHtml(initBase)}</select>`,
+          '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;"><input id="gwQpFill" type="checkbox" checked /><span>帶入說明</span></label>',
+          '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;"><input id="gwQpDraft" type="checkbox" /><span>Draft</span></label>',
+        '</div>',
+        `<input id="gwQpTitle" class="azu-input" placeholder="PR 標題（勾選帶入說明時可留空）" value="${esc(initPrTitle)}" />`,
+        '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
+          '<button type="button" id="gwQpStep2Btn" class="azu-btn small primary">Push 並建立 PR</button>',
+        '</div>',
+      ].join(''),
+    },
+    {
+      id: '3',
+      label: 'CI 檢查 & 合併 PR',
+      title: 'CI 檢查與合併 PR',
+      state: activePr ? 'warn' : '',
+      badge: activePr ? '檢查中' : '等待 PR',
+      badgeCls: activePr ? 'warn' : '',
+      desc: '自動輪詢 GitHub Actions 建置/測試狀態，完成後可直接選擇方式合併 PR。',
+      bodyHtml: [
+        `<div id="gwQpPrInfo" class="azu-gh-cmd">${activePr ? esc(`#${activePr.number} ${activePr.title || ''} (${activePr.headRefName || ''} → ${activePr.baseRefName || ''})`) : '尚未建立或選定 PR'}</div>`,
+        '<div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">',
+          `<button type="button" id="gwQpRecheckBtn" class="azu-btn small"${activePr ? '' : ' disabled'}>重新整理檢查</button>`,
+          '<select id="gwQpMergeMethod" class="azu-input" style="width:auto;padding:4px 6px;font-size:11.5px;"><option value="merge">Merge</option><option value="squash">Squash</option><option value="rebase">Rebase</option></select>',
+          `<button type="button" id="gwQpMergeBtn" class="azu-btn small primary"${activePr ? '' : ' disabled'}>合併 PR</button>`,
+          `<a id="gwQpOpenGhBtn" class="azu-btn small" href="${esc((activePr && activePr.url) || '#')}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;${activePr && activePr.url ? '' : 'display:none;'}"><span data-svg="externalLink"></span><span>在 GitHub 開啟</span></a>`,
+        '</div>',
+      ].join(''),
+    },
+    {
+      id: '4',
+      label: '同步本機 main',
+      title: '同步本機目標分支（選用）',
+      state: '',
+      badge: '選用',
+      badgeCls: '',
+      desc: '合併完成後可一鍵切換回目標分支並執行 git pull --ff-only 同步最新進度。',
+      bodyHtml: [
+        '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
+          `<button type="button" id="gwQpSyncBtn" class="azu-btn small"><span>切換分支並 Pull</span> <code id="gwQpSyncBranch" class="mono" style="margin-left:4px;">${esc(initBase)}</code></button>`,
+        '</div>',
+      ].join(''),
+    },
+  ];
+}
+
 function openQuickPrWizard() {
   if (typeof window.azuOpenStepperModal !== 'function') {
     toast('精靈元件尚未載入', true);
@@ -658,18 +748,6 @@ function openQuickPrWizard() {
   let didMutate = false;
   let lastCheckSig = '';
 
-  const branchOptsHtml = (selected) => {
-    const list = branchNames.length ? branchNames : (selected ? [selected] : ['main']);
-    return list.map(n => `<option value="${esc(n)}"${n === selected ? ' selected' : ''}>${esc(n)}</option>`).join('');
-  };
-
-  const filesListHtml = isCleanInit ? '' : (
-    '<div id="gwQpFilesSummary" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);">' +
-      `<span>已勾選 <b id="gwQpLeftSelCount" style="color:var(--text);">${curFiles.length}</b> / <span id="gwQpLeftTotalCount">${curFiles.length}</span> 筆（於右側檢視與篩選）</span>` +
-      '<button type="button" id="gwQpFocusDiffBtn" class="azu-btn xs">檢視 Diff</button>' +
-    '</div>'
-  );
-
   window.azuOpenStepperModal({
     id: 'gwQuickPrBackdrop',
     title: '快速 PR 與合併精靈',
@@ -683,80 +761,7 @@ function openQuickPrWizard() {
       ? '工作區乾淨，可直接進行步驟 2（Push & 建立 PR）或於步驟 3 檢查現有 PR。'
       : ['偵測到', curFiles.length, '個未提交變更', '(' + (curBranch || '-') + ')', '— 請輸入 Commit 訊息並執行步驟 1，或點擊右上角「一鍵執行 1→2」。'].join(' '),
     footHint: '執行過程中所有指令與 CI 檢查結果會即時顯示於右側終端機。',
-    steps: [
-      {
-        id: '1',
-        label: 'add . & Commit',
-        title: '全部暫存並提交（add . & Commit）',
-        state: isCleanInit ? 'ok' : 'warn',
-        badge: isCleanInit ? '工作區乾淨' : (curFiles.length + ' ' + '個變更'),
-        badgeCls: isCleanInit ? 'ok' : 'warn',
-        desc: '一鍵執行 git add -A 與 git commit，無需額外確認彈窗。',
-        bodyHtml: [
-          filesListHtml,
-          isCleanInit ? '' : '<div id="gwQpPrefixRow" class="azu-row" style="gap:4px;flex-wrap:wrap;">' + ['feat:', 'fix:', 'docs:', 'refactor:'].map(px => `<button type="button" class="azu-btn xs mono" data-qp-prefix="${px}">${px}</button>`).join('') + '</div>',
-          `<input id="gwQpCommitMsg" class="azu-input" placeholder="輸入 Commit 訊息…" value="${esc(initCommitMsg)}"${isCleanInit ? ' disabled' : ''} />`,
-          '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
-            `<button type="button" id="gwQpStep1Btn" class="azu-btn small primary"${isCleanInit ? ' disabled' : ''}>全部暫存並提交</button>`,
-            `<button type="button" id="gwQpStageOnlyBtn" class="azu-btn small" style="display:none;">僅提交已暫存</button>`,
-          '</div>',
-        ].join(''),
-      },
-      {
-        id: '2',
-        label: 'Push & 建立 PR',
-        title: '推送分支並建立 PR',
-        state: activePr ? 'ok' : '',
-        badge: activePr ? ('PR #' + activePr.number) : '待執行',
-        badgeCls: activePr ? 'ok' : '',
-        desc: '自動推送目前分支至遠端，並建立 Head → Base Pull Request。',
-        bodyHtml: [
-          '<div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">',
-            `<select id="gwQpHead" class="azu-input mono" style="width:auto;min-width:96px;padding:4px 6px;font-size:11.5px;">${branchOptsHtml(initHead)}</select>`,
-            '<span style="color:var(--muted);font-size:12px;">→</span>',
-            `<select id="gwQpBase" class="azu-input mono" style="width:auto;min-width:96px;padding:4px 6px;font-size:11.5px;">${branchOptsHtml(initBase)}</select>`,
-            '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;"><input id="gwQpFill" type="checkbox" checked /><span>帶入說明</span></label>',
-            '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;"><input id="gwQpDraft" type="checkbox" /><span>Draft</span></label>',
-          '</div>',
-          `<input id="gwQpTitle" class="azu-input" placeholder="PR 標題（勾選帶入說明時可留空）" value="${esc(initPrTitle)}" />`,
-          '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
-            '<button type="button" id="gwQpStep2Btn" class="azu-btn small primary">Push 並建立 PR</button>',
-          '</div>',
-        ].join(''),
-      },
-      {
-        id: '3',
-        label: 'CI 檢查 & 合併 PR',
-        title: 'CI 檢查與合併 PR',
-        state: activePr ? 'warn' : '',
-        badge: activePr ? '檢查中' : '等待 PR',
-        badgeCls: activePr ? 'warn' : '',
-        desc: '自動輪詢 GitHub Actions 建置/測試狀態，完成後可直接選擇方式合併 PR。',
-        bodyHtml: [
-          `<div id="gwQpPrInfo" class="azu-gh-cmd">${activePr ? esc(`#${activePr.number} ${activePr.title || ''} (${activePr.headRefName || ''} → ${activePr.baseRefName || ''})`) : '尚未建立或選定 PR'}</div>`,
-          '<div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">',
-            `<button type="button" id="gwQpRecheckBtn" class="azu-btn small"${activePr ? '' : ' disabled'}>重新整理檢查</button>`,
-            '<select id="gwQpMergeMethod" class="azu-input" style="width:auto;padding:4px 6px;font-size:11.5px;"><option value="merge">Merge</option><option value="squash">Squash</option><option value="rebase">Rebase</option></select>',
-            `<button type="button" id="gwQpMergeBtn" class="azu-btn small primary"${activePr ? '' : ' disabled'}>合併 PR</button>`,
-            `<a id="gwQpOpenGhBtn" class="azu-btn small" href="${esc((activePr && activePr.url) || '#')}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;${activePr && activePr.url ? '' : 'display:none;'}"><span data-svg="externalLink"></span><span>在 GitHub 開啟</span></a>`,
-          '</div>',
-        ].join(''),
-      },
-      {
-        id: '4',
-        label: '同步本機 main',
-        title: '同步本機目標分支（選用）',
-        state: '',
-        badge: '選用',
-        badgeCls: '',
-        desc: '合併完成後可一鍵切換回目標分支並執行 git pull --ff-only 同步最新進度。',
-        bodyHtml: [
-          '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
-            `<button type="button" id="gwQpSyncBtn" class="azu-btn small"><span>切換分支並 Pull</span> <code id="gwQpSyncBranch" class="mono" style="margin-left:4px;">${esc(initBase)}</code></button>`,
-          '</div>',
-        ].join(''),
-      },
-    ],
+    steps: _gwBuildQuickPrSteps({ branchNames, curFiles, initHead, initBase, initCommitMsg, initPrTitle, existingPr, isCleanInit }),
     onClose: () => {
       if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
       if (didMutate) {

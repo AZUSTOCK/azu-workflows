@@ -1323,6 +1323,53 @@ function getEditorStagedPreflightInfo(s) {
   return { hasDirty, activeVer, isSameVer, editorHidden, diskHidden, hiddenMismatch };
 }
 
+function _studioRenderPfDiffHtml(raw, mode) {
+  const txt = String(raw || '').trim();
+  if (!txt) return '<div class="pf-dl pf-dl-ctx">(無差異內容)</div>';
+  const lines = txt.split(/\r?\n/);
+  if (mode === 'sbs') {
+    const leftRows = [];
+    const rightRows = [];
+    let i = 0;
+    while (i < lines.length) {
+      const ln = lines[i];
+      if (ln.startsWith('diff --git') || ln.startsWith('index ') || ln.startsWith('--- ') || ln.startsWith('+++ ')) {
+        i++;
+        continue;
+      }
+      if (ln.startsWith('@@')) {
+        leftRows.push(`<div class="pf-dl pf-dl-hunk">${esc(ln)}</div>`);
+        rightRows.push(`<div class="pf-dl pf-dl-hunk">${esc(ln)}</div>`);
+        i++;
+        continue;
+      }
+      if (ln.startsWith('-') || ln.startsWith('+')) {
+        const dels = [];
+        const adds = [];
+        while (i < lines.length && lines[i].startsWith('-') && !lines[i].startsWith('--- ')) { dels.push(lines[i]); i++; }
+        while (i < lines.length && lines[i].startsWith('+') && !lines[i].startsWith('+++ ')) { adds.push(lines[i]); i++; }
+        const n = Math.max(dels.length, adds.length);
+        for (let k = 0; k < n; k++) {
+          leftRows.push(k < dels.length ? `<div class="pf-dl pf-dl-del">${esc(dels[k])}</div>` : '<div class="pf-dl pf-dl-ctx">&nbsp;</div>');
+          rightRows.push(k < adds.length ? `<div class="pf-dl pf-dl-add">${esc(adds[k])}</div>` : '<div class="pf-dl pf-dl-ctx">&nbsp;</div>');
+        }
+        continue;
+      }
+      leftRows.push(`<div class="pf-dl pf-dl-ctx">${esc(ln)}</div>`);
+      rightRows.push(`<div class="pf-dl pf-dl-ctx">${esc(ln)}</div>`);
+      i++;
+    }
+    return `<div class="pf-sbs-grid"><div class="pf-sbs-col"><div class="pf-sbs-hdr">變更前</div>${leftRows.join('')}</div><div class="pf-sbs-col"><div class="pf-sbs-hdr">變更後</div>${rightRows.join('')}</div></div>`;
+  }
+  return lines.map(ln => {
+    if (ln.startsWith('@@')) return `<div class="pf-dl pf-dl-hunk">${esc(ln)}</div>`;
+    if (ln.startsWith('+++') || ln.startsWith('---') || ln.startsWith('diff --git') || ln.startsWith('index ')) return `<div class="pf-dl pf-dl-meta">${esc(ln)}</div>`;
+    if (ln.startsWith('+')) return `<div class="pf-dl pf-dl-add">${esc(ln)}</div>`;
+    if (ln.startsWith('-')) return `<div class="pf-dl pf-dl-del">${esc(ln)}</div>`;
+    return `<div class="pf-dl pf-dl-ctx">${esc(ln)}</div>`;
+  }).join('');
+}
+
 function renderPreflightWizard(res) {
   _lastPreflight = res;
   renderPreflightSidebar(res);
@@ -1805,52 +1852,7 @@ function renderPreflightWizard(res) {
   let _pfActiveRawDiff = '';
   const _pfDiffCache = Object.create(null);
 
-  function renderPfDiffHtml(raw, mode) {
-    const txt = String(raw || '').trim();
-    if (!txt) return '<div class="pf-dl pf-dl-ctx">(無差異內容)</div>';
-    const lines = txt.split(/\r?\n/);
-    if (mode === 'sbs') {
-      const leftRows = [];
-      const rightRows = [];
-      let i = 0;
-      while (i < lines.length) {
-        const ln = lines[i];
-        if (ln.startsWith('diff --git') || ln.startsWith('index ') || ln.startsWith('--- ') || ln.startsWith('+++ ')) {
-          i++;
-          continue;
-        }
-        if (ln.startsWith('@@')) {
-          leftRows.push(`<div class="pf-dl pf-dl-hunk">${esc(ln)}</div>`);
-          rightRows.push(`<div class="pf-dl pf-dl-hunk">${esc(ln)}</div>`);
-          i++;
-          continue;
-        }
-        if (ln.startsWith('-') || ln.startsWith('+')) {
-          const dels = [];
-          const adds = [];
-          while (i < lines.length && lines[i].startsWith('-') && !lines[i].startsWith('--- ')) { dels.push(lines[i]); i++; }
-          while (i < lines.length && lines[i].startsWith('+') && !lines[i].startsWith('+++ ')) { adds.push(lines[i]); i++; }
-          const n = Math.max(dels.length, adds.length);
-          for (let k = 0; k < n; k++) {
-            leftRows.push(k < dels.length ? `<div class="pf-dl pf-dl-del">${esc(dels[k])}</div>` : '<div class="pf-dl pf-dl-ctx">&nbsp;</div>');
-            rightRows.push(k < adds.length ? `<div class="pf-dl pf-dl-add">${esc(adds[k])}</div>` : '<div class="pf-dl pf-dl-ctx">&nbsp;</div>');
-          }
-          continue;
-        }
-        leftRows.push(`<div class="pf-dl pf-dl-ctx">${esc(ln)}</div>`);
-        rightRows.push(`<div class="pf-dl pf-dl-ctx">${esc(ln)}</div>`);
-        i++;
-      }
-      return `<div class="pf-sbs-grid"><div class="pf-sbs-col"><div class="pf-sbs-hdr">變更前</div>${leftRows.join('')}</div><div class="pf-sbs-col"><div class="pf-sbs-hdr">變更後</div>${rightRows.join('')}</div></div>`;
-    }
-    return lines.map(ln => {
-      if (ln.startsWith('@@')) return `<div class="pf-dl pf-dl-hunk">${esc(ln)}</div>`;
-      if (ln.startsWith('+++') || ln.startsWith('---') || ln.startsWith('diff --git') || ln.startsWith('index ')) return `<div class="pf-dl pf-dl-meta">${esc(ln)}</div>`;
-      if (ln.startsWith('+')) return `<div class="pf-dl pf-dl-add">${esc(ln)}</div>`;
-      if (ln.startsWith('-')) return `<div class="pf-dl pf-dl-del">${esc(ln)}</div>`;
-      return `<div class="pf-dl pf-dl-ctx">${esc(ln)}</div>`;
-    }).join('');
-  }
+  const renderPfDiffHtml = _studioRenderPfDiffHtml;
 
   let _pfPendingPartial = null;
   const setPfPartialBtn = (info) => {

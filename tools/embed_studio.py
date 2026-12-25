@@ -9,10 +9,9 @@ import sys
 import webbrowser
 from datetime import datetime
 from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qs, urlsplit
 from urllib.request import urlopen
 
 TOOLS_DIR = Path(__file__).resolve().parent
@@ -525,66 +524,30 @@ def handle_embed_post(handler, path: str, data: dict) -> bool:
 
 
 def make_handler():
-    class StudioHandler(BaseHTTPRequestHandler):
-        def log_message(self, fmt, *args):
-            pass
+    def _on_get(req_path, _qs):
+        if req_path == "/api/config":
+            return (HTTPStatus.OK, {
+                "config": discord_release.load_config(CONFIG_PATH),
+                "config_path": str(CONFIG_PATH.relative_to(ROOT).as_posix()),
+                "backups": list_backups(),
+                "tracked_repos": load_tracked_repo_choices(),
+            })
+        if req_path == "/api/backups":
+            return (HTTPStatus.OK, {"backups": list_backups()})
+        return None
 
-        def do_GET(self):
-            parsed = urlsplit(self.path)
-            req_path = parsed.path
-            state = getattr(self.server, "_auto_close_state", None)
-            if state is not None:
-                tool_runtime.record_heartbeat(state)
-            if tool_runtime.serve_ui_asset(self, req_path, ROOT):
-                return
-            if req_path in ("/", "/index.html"):
-                body = tool_runtime.inject_shared_ui(HTML_PATH.read_bytes(), ROOT)
-                tool_runtime.send_bytes(self, body, "text/html; charset=utf-8")
-                return
-            if req_path == "/api/config":
-                tool_runtime.send_json(self, {
-                    "config": discord_release.load_config(CONFIG_PATH),
-                    "config_path": str(CONFIG_PATH.relative_to(ROOT).as_posix()),
-                    "backups": list_backups(),
-                    "tracked_repos": load_tracked_repo_choices(),
-                })
-                return
-            if tool_runtime.dispatch_common_tool_get(
-                self, req_path, parse_qs(parsed.query), guide_path=GUIDE_PATH
-            ):
-                return
-            if req_path == "/api/versions":
-                tool_runtime.send_json(self, tool_runtime.resolve_repo_versions(ROOT, {
-                    "tool": ["embed_studio.bat", "tools/embed_studio.py", "tools/embed_studio.html", "tools/embed_studio_assets", "tools/tool_runtime.py"],
-                    "guide": ["tools/GUIDE.md"],
-                }))
-                return
-            if req_path == "/api/backups":
-                tool_runtime.send_json(self, {"backups": list_backups()})
-                return
-            tool_runtime.send_json(self, {"error": "Not found"}, status=HTTPStatus.NOT_FOUND)
-
-        def do_POST(self):
-            if not tool_runtime.guard_local_post(self):
-                return
-            req_path = urlsplit(self.path).path
-            state = getattr(self.server, "_auto_close_state", None)
-            if tool_runtime.handle_auto_close_post(self, req_path, state):
-                return
-            if state is not None:
-                tool_runtime.record_heartbeat(state)
-            try:
-                data = tool_runtime.read_json(self)
-            except ValueError as exc:
-                tool_runtime.send_json(self, {"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
-                return
-
-            if handle_embed_post(self, req_path, data):
-                return
-
-            tool_runtime.send_json(self, {"error": "Not found"}, status=HTTPStatus.NOT_FOUND)
-
-    return StudioHandler
+    return tool_runtime.make_tool_handler(
+        HTML_PATH,
+        root_dir=ROOT,
+        title="Discord Embed Studio",
+        on_get=_on_get,
+        on_post_direct=handle_embed_post,
+        guide_path=GUIDE_PATH,
+        version_targets={
+            "tool": ["embed_studio.bat", "tools/embed_studio.py", "tools/embed_studio.html", "tools/embed_studio_assets", "tools/tool_runtime.py"],
+            "guide": ["tools/GUIDE.md"],
+        },
+    )
 
 
 def main():

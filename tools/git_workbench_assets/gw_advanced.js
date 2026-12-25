@@ -614,9 +614,7 @@
   async function createBranchFromReflog(sha, shortSha) {
     if (!sha) return;
     const defName = `rescue-${shortSha || sha.slice(0, 7)}`;
-    const name = typeof window.azuPrompt === 'function'
-      ? await window.azuPrompt(`從 ${shortSha || sha.slice(0, 7)} 建立新分支名稱：`, { title: '從 Reflog 建立新分支', defaultValue: defName })
-      : window.prompt(`從 ${shortSha || sha.slice(0, 7)} 建立新分支名稱：`, defName);
+    const name = await window.azuPrompt(`從 ${shortSha || sha.slice(0, 7)} 建立新分支名稱：`, { title: '從 Reflog 建立新分支', defaultValue: defName });
     if (!name || !String(name).trim()) return;
     try {
       await api('/api/git-wb/branch-create', { target_dir: targetDir(), name: String(name).trim(), checkout: true, start_point: sha });

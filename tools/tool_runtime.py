@@ -655,7 +655,7 @@ def build_commit_earliest_tag_map(repo_root: Path) -> tuple[dict[str, str], str]
     """Compute (commit_hash -> earliest semver tag, latest semver tag) in one git call."""
     rc, raw = _git_output(
         repo_root,
-        ["log", "--all", "--format=%H%x09%P%x09%D", "--decorate-refs=refs/tags/*"],
+        ["log", "HEAD", "--tags", "--format=%H%x09%P%x09%D", "--decorate-refs=refs/tags/*"],
     )
     if rc != 0 or not raw:
         return {}, ""

@@ -2,5 +2,5 @@
   "version": "U0.1.2",
   "status": "FEATURE",
   "date": "2026-12-25",
-  "description": "Template UI Unification, Actions Split-Pane Step Log Viewer, Inline Commit Panel, Parallel/Chunked Batch Speedups, Cancellable Progress Pills, Drawer De-Cluttering, Hub Ctrl+K Quick Actions, Cross-Tool Release Handoff Flow, Themed Hub Dropdowns, Readiness Fix Dock Loop, Panel Quick-Run Actions, Repo Docs Studio (README & LICENSE Generator) & Global Scrollbar Anti-Jitter & Dual-Mode SEO & Sitemap Studio"
+  "description": "UI 元件統一、Repo Docs / 雙模式 SEO Studio、OG 健檢升級、Actions 分欄日誌、跨工具發版接力、全站 i18n 與版本快照批次加速"
 }

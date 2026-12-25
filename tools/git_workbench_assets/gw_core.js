@@ -656,6 +656,150 @@ function renderCommitTree(commits) {
   });
 }
 
+function _gwBuildTreeNode(paths, opts = {}, fileMap = new Map()) {
+  const ignoredFiles = opts.ignoredFiles || new Set();
+  const ignoredDirs = opts.ignoredDirs || new Set();
+  const trackedSet = opts.trackedSet || new Set();
+  const root = { name: '', path: '', dirs: new Map(), files: [], dirtyCount: 0, stagedCount: 0, ignored: false };
+  const ensureDir = (dirPath, isIgnored) => {
+    const parts = dirPath.split('/').filter(Boolean);
+    let cur = root;
+    for (let i = 0; i < parts.length; i++) {
+      const seg = parts[i];
+      const pth = cur.path ? (cur.path + '/' + seg) : seg;
+      if (!cur.dirs.has(seg)) {
+        cur.dirs.set(seg, { name: seg, path: pth, dirs: new Map(), files: [], dirtyCount: 0, stagedCount: 0, ignored: ignoredDirs.has(pth) });
+      }
+      cur = cur.dirs.get(seg);
+      if (isIgnored && i === parts.length - 1) cur.ignored = true;
+    }
+  };
+  ignoredDirs.forEach(d => ensureDir(d, true));
+  paths.forEach(rel => {
+    const parts = rel.split('/');
+    let cur = root;
+    const fInfo = fileMap.get(rel) || null;
+    const isDirty = Boolean(fInfo);
+    const isStaged = Boolean(fInfo && fInfo.staged);
+    if (isDirty) root.dirtyCount++;
+    if (isStaged) root.stagedCount++;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const seg = parts[i];
+      const pth = cur.path ? (cur.path + '/' + seg) : seg;
+      if (!cur.dirs.has(seg)) cur.dirs.set(seg, { name: seg, path: pth, dirs: new Map(), files: [], dirtyCount: 0, stagedCount: 0, ignored: ignoredDirs.has(pth) });
+      cur = cur.dirs.get(seg);
+      if (isDirty) cur.dirtyCount++;
+      if (isStaged) cur.stagedCount++;
+    }
+    const isIgn = ignoredFiles.has(rel) || cur.ignored;
+    const isTrk = trackedSet.has(rel) || Boolean(fInfo && !fInfo.untracked);
+    cur.files.push({ name: parts[parts.length - 1], path: rel, info: fInfo, ignored: isIgn, tracked: isTrk });
+  });
+  return root;
+}
+
+function _gwRenderTreeHtml(node, depth = 0, isExplorer = false) {
+  let out = '';
+  const dirList = Array.from(node.dirs.values()).sort((a, b) => a.name.localeCompare(b.name));
+  dirList.forEach(dir => {
+    const collapsed = state.collapsedDirs.has(dir.path);
+    const pad = 8 + depth * 14;
+    const dotHtml = dir.dirtyCount > 0 ? `<span class="gw-tree-dot" title="${dir.dirtyCount} 個變更"></span><span class="azu-pill warn" style="font-size:10px;padding:0 5px;">${dir.dirtyCount}</span>` : '';
+    const ignBadge = dir.ignored ? '<span class="gw-tree-badge is-i" title="已被 .gitignore 忽略">I</span>' : '';
+    const dirBtns = [];
+    if (dir.dirtyCount > 0) {
+      dirBtns.push(`<button type="button" class="azu-btn xs azu-icon-btn" data-stage-dir="${esc(dir.path)}" data-stage-act="stage" title="暫存此資料夾所有變更">+</button>`);
+      if (dir.stagedCount > 0) dirBtns.push(`<button type="button" class="azu-btn xs azu-icon-btn" data-stage-dir="${esc(dir.path)}" data-stage-act="unstage" title="取消暫存此資料夾">−</button>`);
+      dirBtns.push(`<button type="button" class="azu-btn xs danger azu-icon-btn" data-discard-dir="${esc(dir.path)}" title="備份並捨棄此資料夾所有變更" aria-label="備份並捨棄此資料夾所有變更"><span data-svg="undo"></span></button>`);
+    }
+    if (!dir.ignored) {
+      dirBtns.push(`<button type="button" class="azu-btn xs warn azu-icon-btn" data-ignore-dir="${esc(dir.path)}" title="將此資料夾加入 .gitignore" aria-label="將此資料夾加入 .gitignore"><span data-svg="eyeOff"></span></button>`);
+    }
+    const dirActs = dirBtns.length ? `<div class="gw-tree-acts">${dirBtns.join('')}</div>` : '';
+    out += `<div class="gw-tree-dir${dir.ignored ? ' is-ignored' : ''}" data-dir-toggle="${esc(dir.path)}" style="padding-left:${pad}px;" title="${esc(dir.path)}/${dir.ignored ? '（已被 .gitignore 忽略）' : ''}">
+      <div class="gw-tree-left"><span class="gw-tree-chev">${dir.ignored && !dir.dirs.size && !dir.files.length ? '·' : (collapsed ? '▸' : '▾')}</span><span class="gw-tree-name" style="font-weight:600;">${esc(dir.name)}/</span>${dotHtml}${ignBadge}</div>${dirActs}
+    </div>`;
+    if (!collapsed) out += _gwRenderTreeHtml(dir, depth + 1, isExplorer);
+  });
+  const fileList = node.files.slice().sort((a, b) => a.name.localeCompare(b.name));
+  fileList.forEach(item => {
+    const f = item.info;
+    const pad = 22 + depth * 14;
+    let clsName = '';
+    let badge = '';
+    let statusTip = item.ignored ? '已被 .gitignore 忽略' : (item.tracked ? '已追蹤（無變更）' : '未追蹤');
+    if (item.ignored) {
+      clsName = ' is-ignored';
+      badge = '<span class="gw-tree-badge is-i" title="已被 .gitignore 忽略">I</span>';
+    } else if (f) {
+      const codeStr = String(f.code || '');
+      if (f.untracked) { clsName = ' is-untracked'; badge = '<span class="gw-tree-badge is-u" title="未追蹤（Untracked）">U</span>'; statusTip = '未追蹤（Untracked）'; }
+      else if (codeStr.includes('D')) { clsName = ' is-deleted'; badge = '<span class="gw-tree-badge is-d" title="已刪除（Deleted）">D</span>'; statusTip = '已刪除（Deleted）'; }
+      else if (codeStr.includes('A')) { clsName = ' is-untracked'; badge = '<span class="gw-tree-badge is-a" title="已新增（Added）">A</span>'; statusTip = '已新增（Added）'; }
+      else { clsName = ' is-modified'; badge = `<span class="gw-tree-badge is-m" title="${f.staged ? '已暫存修改' : '已修改（Modified）'}">M</span>`; statusTip = f.staged ? '已暫存修改' : '已修改（Modified）'; }
+    } else if (isExplorer && !item.tracked) {
+      clsName = ' is-untracked';
+      badge = '<span class="gw-tree-badge is-u" title="未追蹤（Untracked）">U</span>';
+    }
+    const fBtns = [];
+    if (f) {
+      fBtns.push(`<button type="button" class="azu-btn xs azu-icon-btn" data-stage-one="${esc(f.path)}" data-stage-act="${f.staged ? 'unstage' : 'stage'}" title="${f.staged ? '取消暫存' : '暫存此檔'}">${f.staged ? '−' : '+'}</button>`);
+      if (!f.untracked) fBtns.push(`<button type="button" class="azu-btn xs azu-icon-btn" data-file-history="${esc(f.path)}" title="查看此檔案的 Commit 歷史" aria-label="查看此檔案的 Commit 歷史"><span data-svg="clock"></span></button>`);
+      fBtns.push(`<button type="button" class="azu-btn xs danger azu-icon-btn" data-discard="${esc(f.path)}" title="備份並捨棄變更" aria-label="備份並捨棄變更"><span data-svg="undo"></span></button>`);
+    }
+    if (!item.ignored) {
+      fBtns.push(`<button type="button" class="azu-btn xs warn azu-icon-btn" data-ignore="${esc(item.path)}" title="加入 .gitignore" aria-label="加入 .gitignore"><span data-svg="eyeOff"></span></button>`);
+    }
+    const acts = fBtns.length ? `<div class="gw-tree-acts">${fBtns.join('')}</div>` : '';
+    const selChk = f ? `<input type="checkbox" class="gw-chg-sel" data-chg-sel="${esc(item.path)}" ${state.selectedChangePaths.has(item.path) ? 'checked' : ''} style="margin:0 4px 0 0;flex-shrink:0;cursor:pointer;" title="勾選以批次操作" />` : '';
+    out += `<div class="gw-tree-file${item.path === state.selectedChangePath ? ' active' : ''}" data-change-path="${esc(item.path)}" style="padding-left:${pad}px;">
+      <div class="gw-tree-left">${selChk}${badge}<span class="gw-tree-name${clsName}" title="${esc(item.path)} — ${esc(statusTip)}">${esc(item.name)}</span></div>${acts}
+    </div>`;
+  });
+  return out;
+}
+
+function _gwRenderFlatRow(f, isStaged) {
+  const stMeta = (typeof window.azuGitStatusMeta === 'function')
+    ? window.azuGitStatusMeta(f.code, f.untracked)
+    : { code: f.untracked ? 'U' : (String(f.code || '').trim() || '?'), title: String(f.code || ''), untracked: Boolean(f.untracked) };
+  return `<div class="azu-list-item${f.path === state.selectedChangePath ? ' active' : ''}" data-change-path="${esc(f.path)}">
+  <div style="min-width:0;flex:1;display:flex;align-items:center;">
+    <input type="checkbox" class="gw-chg-sel" data-chg-sel="${esc(f.path)}" ${state.selectedChangePaths.has(f.path) ? 'checked' : ''} style="margin:0 6px 0 0;flex-shrink:0;cursor:pointer;" title="勾選以批次操作" />
+    <span class="azu-pill ${isStaged ? 'ok' : (stMeta.untracked ? 'warn' : 'local')}" title="${esc(stMeta.title)}"${stMeta.titleKey ? ` data-azu-ui-title="${esc(stMeta.titleKey)}" data-azu-ui-title-fb="${esc(stMeta.titleFb || stMeta.title)}"` : ''} style="font-size:10px;">${esc(stMeta.code)}</span>
+    <span class="mono" style="font-size:12px;margin-left:6px;word-break:break-all;">${esc(f.path)}</span>
+  </div>
+  <div class="azu-row" style="gap:3px;flex-shrink:0;">
+    <button type="button" class="azu-btn xs azu-icon-btn" data-stage-one="${esc(f.path)}" data-stage-act="${isStaged ? 'unstage' : 'stage'}" title="${isStaged ? '取消暫存' : '暫存此檔'}">${isStaged ? '−' : '+'}</button>
+    ${f.untracked ? '' : `<button type="button" class="azu-btn xs azu-icon-btn" data-file-history="${esc(f.path)}" title="查看此檔案的 Commit 歷史" aria-label="查看此檔案的 Commit 歷史"><span data-svg="clock"></span></button>`}
+    <button type="button" class="azu-btn xs danger azu-icon-btn" data-discard="${esc(f.path)}" title="備份並捨棄變更" aria-label="備份並捨棄變更"><span data-svg="undo"></span></button>
+    <button type="button" class="azu-btn xs warn azu-icon-btn" data-ignore="${esc(f.path)}" title="加入 .gitignore" aria-label="加入 .gitignore"><span data-svg="eyeOff"></span></button>
+  </div>
+</div>`;
+}
+
+function _gwFileStatusMatches(f, stFilt) {
+  if (!stFilt) return true;
+  const code = String(f.code || f.status || '').toUpperCase();
+  if (stFilt === 'U') return Boolean(f.untracked) || code.includes('?') || code === 'U';
+  if (stFilt === 'A') return code.includes('A');
+  if (stFilt === 'D') return code.includes('D');
+  if (stFilt === 'M') return code.includes('M') || code.includes('R') || code.includes('C');
+  return true;
+}
+function _gwFilterChangesFiles(list) {
+  const q = String(state.changesSearch || '').trim().toLowerCase();
+  const stFilt = String(state.changesStatusFilter || '').toUpperCase();
+  const scFilt = String(state.changesScopeFilter || 'all');
+  return (list || []).filter(f => {
+    if (q && !String(f.path || '').toLowerCase().includes(q)) return false;
+    if (!_gwFileStatusMatches(f, stFilt)) return false;
+    if (scFilt === 'staged' && !f.staged) return false;
+    if (scFilt === 'unstaged' && !(f.unstaged || f.untracked || !f.staged)) return false;
+    return true;
+  });
+}
+
 function renderAll(d, opts) {
   state.data = d;
   const isRepo = d && d.is_git_repo !== false;
@@ -944,127 +1088,9 @@ function renderAll(d, opts) {
     else loadExplorerFilePreview(relPath);
   };
 
-  const buildTreeNode = (paths, opts = {}) => {
-    const ignoredFiles = opts.ignoredFiles || new Set();
-    const ignoredDirs = opts.ignoredDirs || new Set();
-    const trackedSet = opts.trackedSet || new Set();
-    const root = { name: '', path: '', dirs: new Map(), files: [], dirtyCount: 0, stagedCount: 0, ignored: false };
-    const ensureDir = (dirPath, isIgnored) => {
-      const parts = dirPath.split('/').filter(Boolean);
-      let cur = root;
-      for (let i = 0; i < parts.length; i++) {
-        const seg = parts[i];
-        const pth = cur.path ? (cur.path + '/' + seg) : seg;
-        if (!cur.dirs.has(seg)) {
-          cur.dirs.set(seg, { name: seg, path: pth, dirs: new Map(), files: [], dirtyCount: 0, stagedCount: 0, ignored: ignoredDirs.has(pth) });
-        }
-        cur = cur.dirs.get(seg);
-        if (isIgnored && i === parts.length - 1) cur.ignored = true;
-      }
-    };
-    ignoredDirs.forEach(d => ensureDir(d, true));
-    paths.forEach(rel => {
-      const parts = rel.split('/');
-      let cur = root;
-      const fInfo = fileMap.get(rel) || null;
-      const isDirty = Boolean(fInfo);
-      const isStaged = Boolean(fInfo && fInfo.staged);
-      if (isDirty) root.dirtyCount++;
-      if (isStaged) root.stagedCount++;
-      for (let i = 0; i < parts.length - 1; i++) {
-        const seg = parts[i];
-        const pth = cur.path ? (cur.path + '/' + seg) : seg;
-        if (!cur.dirs.has(seg)) cur.dirs.set(seg, { name: seg, path: pth, dirs: new Map(), files: [], dirtyCount: 0, stagedCount: 0, ignored: ignoredDirs.has(pth) });
-        cur = cur.dirs.get(seg);
-        if (isDirty) cur.dirtyCount++;
-        if (isStaged) cur.stagedCount++;
-      }
-      const isIgn = ignoredFiles.has(rel) || cur.ignored;
-      const isTrk = trackedSet.has(rel) || Boolean(fInfo && !fInfo.untracked);
-      cur.files.push({ name: parts[parts.length - 1], path: rel, info: fInfo, ignored: isIgn, tracked: isTrk });
-    });
-    return root;
-  };
-
-  const renderTreeHtml = (node, depth = 0, isExplorer = false) => {
-    let out = '';
-    const dirList = Array.from(node.dirs.values()).sort((a, b) => a.name.localeCompare(b.name));
-    dirList.forEach(dir => {
-      const collapsed = state.collapsedDirs.has(dir.path);
-      const pad = 8 + depth * 14;
-      const dotHtml = dir.dirtyCount > 0 ? `<span class="gw-tree-dot" title="${dir.dirtyCount} 個變更"></span><span class="azu-pill warn" style="font-size:10px;padding:0 5px;">${dir.dirtyCount}</span>` : '';
-      const ignBadge = dir.ignored ? '<span class="gw-tree-badge is-i" title="已被 .gitignore 忽略">I</span>' : '';
-      const dirBtns = [];
-      if (dir.dirtyCount > 0) {
-        dirBtns.push(`<button type="button" class="azu-btn xs azu-icon-btn" data-stage-dir="${esc(dir.path)}" data-stage-act="stage" title="暫存此資料夾所有變更">+</button>`);
-        if (dir.stagedCount > 0) dirBtns.push(`<button type="button" class="azu-btn xs azu-icon-btn" data-stage-dir="${esc(dir.path)}" data-stage-act="unstage" title="取消暫存此資料夾">−</button>`);
-        dirBtns.push(`<button type="button" class="azu-btn xs danger azu-icon-btn" data-discard-dir="${esc(dir.path)}" title="備份並捨棄此資料夾所有變更" aria-label="備份並捨棄此資料夾所有變更"><span data-svg="undo"></span></button>`);
-      }
-      if (!dir.ignored) {
-        dirBtns.push(`<button type="button" class="azu-btn xs warn azu-icon-btn" data-ignore-dir="${esc(dir.path)}" title="將此資料夾加入 .gitignore" aria-label="將此資料夾加入 .gitignore"><span data-svg="eyeOff"></span></button>`);
-      }
-      const dirActs = dirBtns.length ? `<div class="gw-tree-acts">${dirBtns.join('')}</div>` : '';
-      out += `<div class="gw-tree-dir${dir.ignored ? ' is-ignored' : ''}" data-dir-toggle="${esc(dir.path)}" style="padding-left:${pad}px;" title="${esc(dir.path)}/${dir.ignored ? '（已被 .gitignore 忽略）' : ''}">
-        <div class="gw-tree-left"><span class="gw-tree-chev">${dir.ignored && !dir.dirs.size && !dir.files.length ? '·' : (collapsed ? '▸' : '▾')}</span><span class="gw-tree-name" style="font-weight:600;">${esc(dir.name)}/</span>${dotHtml}${ignBadge}</div>${dirActs}
-      </div>`;
-      if (!collapsed) out += renderTreeHtml(dir, depth + 1, isExplorer);
-    });
-    const fileList = node.files.slice().sort((a, b) => a.name.localeCompare(b.name));
-    fileList.forEach(item => {
-      const f = item.info;
-      const pad = 22 + depth * 14;
-      let clsName = '';
-      let badge = '';
-      let statusTip = item.ignored ? '已被 .gitignore 忽略' : (item.tracked ? '已追蹤（無變更）' : '未追蹤');
-      if (item.ignored) {
-        clsName = ' is-ignored';
-        badge = '<span class="gw-tree-badge is-i" title="已被 .gitignore 忽略">I</span>';
-      } else if (f) {
-        const codeStr = String(f.code || '');
-        if (f.untracked) { clsName = ' is-untracked'; badge = '<span class="gw-tree-badge is-u" title="未追蹤（Untracked）">U</span>'; statusTip = '未追蹤（Untracked）'; }
-        else if (codeStr.includes('D')) { clsName = ' is-deleted'; badge = '<span class="gw-tree-badge is-d" title="已刪除（Deleted）">D</span>'; statusTip = '已刪除（Deleted）'; }
-        else if (codeStr.includes('A')) { clsName = ' is-untracked'; badge = '<span class="gw-tree-badge is-a" title="已新增（Added）">A</span>'; statusTip = '已新增（Added）'; }
-        else { clsName = ' is-modified'; badge = `<span class="gw-tree-badge is-m" title="${f.staged ? '已暫存修改' : '已修改（Modified）'}">M</span>`; statusTip = f.staged ? '已暫存修改' : '已修改（Modified）'; }
-      } else if (isExplorer && !item.tracked) {
-        clsName = ' is-untracked';
-        badge = '<span class="gw-tree-badge is-u" title="未追蹤（Untracked）">U</span>';
-      }
-      const fBtns = [];
-      if (f) {
-        fBtns.push(`<button type="button" class="azu-btn xs azu-icon-btn" data-stage-one="${esc(f.path)}" data-stage-act="${f.staged ? 'unstage' : 'stage'}" title="${f.staged ? '取消暫存' : '暫存此檔'}">${f.staged ? '−' : '+'}</button>`);
-        if (!f.untracked) fBtns.push(`<button type="button" class="azu-btn xs azu-icon-btn" data-file-history="${esc(f.path)}" title="查看此檔案的 Commit 歷史" aria-label="查看此檔案的 Commit 歷史"><span data-svg="clock"></span></button>`);
-        fBtns.push(`<button type="button" class="azu-btn xs danger azu-icon-btn" data-discard="${esc(f.path)}" title="備份並捨棄變更" aria-label="備份並捨棄變更"><span data-svg="undo"></span></button>`);
-      }
-      if (!item.ignored) {
-        fBtns.push(`<button type="button" class="azu-btn xs warn azu-icon-btn" data-ignore="${esc(item.path)}" title="加入 .gitignore" aria-label="加入 .gitignore"><span data-svg="eyeOff"></span></button>`);
-      }
-      const acts = fBtns.length ? `<div class="gw-tree-acts">${fBtns.join('')}</div>` : '';
-      const selChk = f ? `<input type="checkbox" class="gw-chg-sel" data-chg-sel="${esc(item.path)}" ${state.selectedChangePaths.has(item.path) ? 'checked' : ''} style="margin:0 4px 0 0;flex-shrink:0;cursor:pointer;" title="勾選以批次操作" />` : '';
-      out += `<div class="gw-tree-file${item.path === state.selectedChangePath ? ' active' : ''}" data-change-path="${esc(item.path)}" style="padding-left:${pad}px;">
-        <div class="gw-tree-left">${selChk}${badge}<span class="gw-tree-name${clsName}" title="${esc(item.path)} — ${esc(statusTip)}">${esc(item.name)}</span></div>${acts}
-      </div>`;
-    });
-    return out;
-  };
-
-  const renderFlatRow = (f, isStaged) => {
-    const stMeta = (typeof window.azuGitStatusMeta === 'function')
-      ? window.azuGitStatusMeta(f.code, f.untracked)
-      : { code: f.untracked ? 'U' : (String(f.code || '').trim() || '?'), title: String(f.code || ''), untracked: Boolean(f.untracked) };
-    return `<div class="azu-list-item${f.path === state.selectedChangePath ? ' active' : ''}" data-change-path="${esc(f.path)}">
-    <div style="min-width:0;flex:1;display:flex;align-items:center;">
-      <input type="checkbox" class="gw-chg-sel" data-chg-sel="${esc(f.path)}" ${state.selectedChangePaths.has(f.path) ? 'checked' : ''} style="margin:0 6px 0 0;flex-shrink:0;cursor:pointer;" title="勾選以批次操作" />
-      <span class="azu-pill ${isStaged ? 'ok' : (stMeta.untracked ? 'warn' : 'local')}" title="${esc(stMeta.title)}"${stMeta.titleKey ? ` data-azu-ui-title="${esc(stMeta.titleKey)}" data-azu-ui-title-fb="${esc(stMeta.titleFb || stMeta.title)}"` : ''} style="font-size:10px;">${esc(stMeta.code)}</span>
-      <span class="mono" style="font-size:12px;margin-left:6px;word-break:break-all;">${esc(f.path)}</span>
-    </div>
-    <div class="azu-row" style="gap:3px;flex-shrink:0;">
-      <button type="button" class="azu-btn xs azu-icon-btn" data-stage-one="${esc(f.path)}" data-stage-act="${isStaged ? 'unstage' : 'stage'}" title="${isStaged ? '取消暫存' : '暫存此檔'}">${isStaged ? '−' : '+'}</button>
-      ${f.untracked ? '' : `<button type="button" class="azu-btn xs azu-icon-btn" data-file-history="${esc(f.path)}" title="查看此檔案的 Commit 歷史" aria-label="查看此檔案的 Commit 歷史"><span data-svg="clock"></span></button>`}
-      <button type="button" class="azu-btn xs danger azu-icon-btn" data-discard="${esc(f.path)}" title="備份並捨棄變更" aria-label="備份並捨棄變更"><span data-svg="undo"></span></button>
-      <button type="button" class="azu-btn xs warn azu-icon-btn" data-ignore="${esc(f.path)}" title="加入 .gitignore" aria-label="加入 .gitignore"><span data-svg="eyeOff"></span></button>
-    </div>
-  </div>`;
-  };
+  const buildTreeNode = (paths, opts = {}) => _gwBuildTreeNode(paths, opts, fileMap);
+  const renderTreeHtml = _gwRenderTreeHtml;
+  const renderFlatRow = _gwRenderFlatRow;
 
   const bindChangesListEvents = () => {
     if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs($('changesList'));
@@ -1145,27 +1171,8 @@ function renderAll(d, opts) {
     });
   };
 
-  const _fileStatusMatches = (f, stFilt) => {
-    if (!stFilt) return true;
-    const code = String(f.code || f.status || '').toUpperCase();
-    if (stFilt === 'U') return Boolean(f.untracked) || code.includes('?') || code === 'U';
-    if (stFilt === 'A') return code.includes('A');
-    if (stFilt === 'D') return code.includes('D');
-    if (stFilt === 'M') return code.includes('M') || code.includes('R') || code.includes('C');
-    return true;
-  };
-  const _filterChangesFiles = (list) => {
-    const q = String(state.changesSearch || '').trim().toLowerCase();
-    const stFilt = String(state.changesStatusFilter || '').toUpperCase();
-    const scFilt = String(state.changesScopeFilter || 'all');
-    return (list || []).filter(f => {
-      if (q && !String(f.path || '').toLowerCase().includes(q)) return false;
-      if (!_fileStatusMatches(f, stFilt)) return false;
-      if (scFilt === 'staged' && !f.staged) return false;
-      if (scFilt === 'unstaged' && !(f.unstaged || f.untracked || !f.staged)) return false;
-      return true;
-    });
-  };
+  const _fileStatusMatches = _gwFileStatusMatches;
+  const _filterChangesFiles = _gwFilterChangesFiles;
 
   const renderChangesBody = async () => {
     const mode = state.changesViewMode;

@@ -121,6 +121,44 @@
       </div>
 
       <div class="hub-tab-panel active" id="tab-panel-tools" role="tabpanel">
+        <section id="hub-onboarding-card" class="azu-zone is-accent hub-onboard" style="display:none;" aria-label="首次使用快速引導">
+          <div class="hub-onboard-head">
+            <div class="azu-row" style="gap:8px;align-items:center;min-width:0;">
+              <span class="ico-svg" data-svg="sparkle"></span>
+              <strong class="hub-onboard-title">首次使用？3 步驟快速上手 AzuWorkflows</strong>
+            </div>
+            <button type="button" id="hub-onboard-dismiss-btn" class="azu-btn xs" title="隱藏首次使用引導卡片"><span class="ico-svg" data-svg="x"></span><span>不再顯示</span></button>
+          </div>
+          <div class="hub-onboard-steps">
+            <div class="hub-onboard-step">
+              <div class="hub-onboard-step-num">1</div>
+              <div class="hub-onboard-step-body">
+                <div class="hub-onboard-step-title">連結第一個專案</div>
+                <p class="hub-onboard-step-desc">選擇本機專案資料夾，快速產生或同步 GitHub Actions 工作流。</p>
+                <button type="button" id="hub-onboard-step1-btn" class="azu-btn xs primary"><span class="ico-svg" data-svg="folder"></span><span>開啟安裝精靈</span></button>
+              </div>
+            </div>
+            <div class="hub-onboard-step">
+              <div class="hub-onboard-step-num">2</div>
+              <div class="hub-onboard-step-body">
+                <div class="hub-onboard-step-title">檢查本機環境</div>
+                <p class="hub-onboard-step-desc">確認 Python、Git、GitHub CLI 與選用影像套件狀態。</p>
+                <button type="button" id="hub-onboard-step2-btn" class="azu-btn xs"><span class="ico-svg" data-svg="check"></span><span>前往環境檢核</span></button>
+              </div>
+            </div>
+            <div class="hub-onboard-step">
+              <div class="hub-onboard-step-num">3</div>
+              <div class="hub-onboard-step-body">
+                <div class="hub-onboard-step-title">依情境挑選工具</div>
+                <p class="hub-onboard-step-desc">不知從哪個工具開始？用互動式情境引導或切換「精選常用」。</p>
+                <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
+                  <button type="button" id="hub-onboard-step3-btn" class="azu-btn xs"><span class="ico-svg" data-svg="sparkle"></span><span>開啟情境引導</span></button>
+                  <button type="button" id="hub-onboard-core-btn" class="azu-btn xs">只看精選常用</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
         <div class="azu-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
           <div id="tool-cat-bar" class="tool-cat-bar" role="tablist" aria-label="工具分類篩選" style="margin-bottom:0;flex:1 1 auto;"></div>
           <div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">

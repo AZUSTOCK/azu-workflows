@@ -56,10 +56,6 @@ WEBP_CONVERTER_HTML_PATH = TOOLS_DIR / "webp_converter.html"
 HTML_PATH = TOOLS_DIR / "init_workflow.html"
 GUIDE_PATH = TOOLS_DIR / "GUIDE.md"
 import hub_server as _hub_server  # noqa: E402
-import exif_inspector  # noqa: E402
-import text_inspector  # noqa: E402
-import repo_guard  # noqa: E402
-import webp_converter  # noqa: E402
 try:
     import i18n_studio  # noqa: E402
 except ImportError:

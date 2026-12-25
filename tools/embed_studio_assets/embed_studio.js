@@ -553,9 +553,7 @@ function bindEvents() {
       if (!url) { showToast("請先輸入 Webhook 網址", true); return; }
       const currentName = ($("webhookProfileSelect") && $("webhookProfileSelect").value) || "";
       const promptMsg = window.azuTranslateText ? window.azuTranslateText("請輸入 Webhook 設定檔名稱（例如：測試頻道、正式公告）") : "Webhook profile name:";
-      const rawName = typeof window.azuPrompt === "function"
-        ? await window.azuPrompt(promptMsg, { defaultValue: currentName || "測試頻道", title: "儲存 Webhook 設定檔" })
-        : window.prompt(promptMsg, currentName || "測試頻道");
+      const rawName = await window.azuPrompt(promptMsg, { defaultValue: currentName || "測試頻道", title: "儲存 Webhook 設定檔" });
       const name = (rawName || "").trim();
       if (!name) return;
       const list = _loadWebhookProfiles().filter(p => p.name !== name);

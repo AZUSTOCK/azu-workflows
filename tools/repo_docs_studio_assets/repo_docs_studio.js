@@ -1,31 +1,9 @@
 (function () {
   'use strict';
 
-  const esc = (s) => (typeof window.azuEscapeHtml === 'function'
-    ? window.azuEscapeHtml(s)
-    : String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
-
-  const apiPost = (url, payload) => {
-    if (typeof window.azuApiJson === 'function') return window.azuApiJson(url, payload || {});
-    return fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload || {}),
-    }).then(async (res) => {
-      const data = await res.json();
-      if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
-      return data;
-    });
-  };
-
-  const apiGet = (url) => {
-    if (typeof window.azuApiJson === 'function') return window.azuApiJson(url);
-    return fetch(url).then(async (res) => {
-      const data = await res.json();
-      if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
-      return data;
-    });
-  };
+  const esc = (s) => window.azuEsc(s);
+  const apiPost = (url, payload) => window.azuApiJson(url, payload || {});
+  const apiGet = (url) => window.azuApiJson(url);
 
   const EXTRA_PRESETS = [
     { id: 'usage', label: '使用範例', desc: '程式碼或 CLI 呼叫示範', fieldId: 'usageInp', payloadKey: 'usage_text', rows: 3, mono: true, placeholder: '留空將依專案類型提供基本使用範例…', emptyHint: '預設範例' },
@@ -168,8 +146,8 @@
   }
 
   function withBusy(btn, busyText, fn) {
-    if (typeof window.azuWithBusyButton === 'function' && btn) {
-      return window.azuWithBusyButton(btn, fn, busyText);
+    if (btn && typeof window.azuWithBtnBusy === 'function') {
+      return window.azuWithBtnBusy(btn, busyText, fn);
     }
     return fn();
   }
@@ -1649,16 +1627,7 @@
     $('copyPreviewBtn')?.addEventListener('click', async () => {
       const info = state.previewFiles[state.activeFile];
       if (!info || !info.content) return;
-      if (typeof window.azuCopyTextWithToast === 'function') {
-        await window.azuCopyTextWithToast(info.content, `已複製 ${state.activeFile} 內容`);
-        return;
-      }
-      try {
-        await navigator.clipboard.writeText(info.content);
-        toast(`已複製 ${state.activeFile} 內容`, 'ok');
-      } catch (_) {
-        toast('無法寫入剪貼簿', 'error');
-      }
+      await window.azuCopyTextWithToast(info.content, `已複製 ${state.activeFile} 內容`);
     });
 
     $('downloadPreviewBtn')?.addEventListener('click', () => {

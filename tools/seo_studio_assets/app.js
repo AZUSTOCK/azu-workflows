@@ -534,6 +534,29 @@
     toast(`已套用範本：${labels[presetKey] || presetKey}（尚未寫入磁碟，按「儲存」後生效）`);
   }
 
+  function batchApplyFiltered(includeFlag) {
+    const filtered = getFilteredTreeNodes();
+    let count = 0;
+    for (const { proj, projMatch, artMatches } of filtered) {
+      if (projMatch && !proj.locked_excluded) {
+        mutateOverride(proj.key, { include: includeFlag });
+        count += 1;
+      }
+      for (const a of artMatches) {
+        if (!a.locked_excluded) {
+          mutateOverride(a.key, { include: includeFlag });
+          count += 1;
+        }
+      }
+    }
+    if (!count) {
+      toast('目前篩選範圍沒有可變更的非鎖定項目');
+      return;
+    }
+    schedulePreview();
+    toast(`已將 ${count} 個項目批次設為「${includeFlag ? '強制收錄' : '手動排除'}」`);
+  }
+
   function bindEvents() {
     if ($('btn-apply-preset')) {
       $('btn-apply-preset').addEventListener('click', () => {
@@ -851,28 +874,6 @@
       renderTree();
     });
 
-    function batchApplyFiltered(includeFlag) {
-      const filtered = getFilteredTreeNodes();
-      let count = 0;
-      for (const { proj, projMatch, artMatches } of filtered) {
-        if (projMatch && !proj.locked_excluded) {
-          mutateOverride(proj.key, { include: includeFlag });
-          count += 1;
-        }
-        for (const a of artMatches) {
-          if (!a.locked_excluded) {
-            mutateOverride(a.key, { include: includeFlag });
-            count += 1;
-          }
-        }
-      }
-      if (!count) {
-        toast('目前篩選範圍沒有可變更的非鎖定項目');
-        return;
-      }
-      schedulePreview();
-      toast(`已將 ${count} 個項目批次設為「${includeFlag ? '強制收錄' : '手動排除'}」`);
-    }
 
     $('btn-batch-include').addEventListener('click', () => batchApplyFiltered(true));
     $('btn-batch-exclude').addEventListener('click', () => batchApplyFiltered(false));

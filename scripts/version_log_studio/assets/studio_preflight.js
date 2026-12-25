@@ -235,9 +235,7 @@ const reloadLogBtn = document.getElementById('reload-log-btn');
 if (reloadLogBtn) {
   reloadLogBtn.onclick = async () => {
     if (state.dirty) {
-      const ok = typeof window.azuConfirm === 'function'
-        ? await window.azuConfirm('目前日誌有未儲存變更，重新載入將捨棄草稿，確定繼續？', { title: '重新載入目前日誌', confirmText: '重新載入', cancelText: '取消', danger: true })
-        : window.confirm('目前日誌有未儲存變更，重新載入將捨棄草稿，確定繼續？');
+      const ok = await window.azuConfirm('目前日誌有未儲存變更，重新載入將捨棄草稿，確定繼續？', { title: '重新載入目前日誌', confirmText: '重新載入', cancelText: '取消', danger: true });
       if (!ok) return;
     }
     await reloadCurrentStudioData(true);

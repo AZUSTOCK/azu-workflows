@@ -2,7 +2,7 @@
   "schema_version": 1,
   "brand": "AzuWorkflows",
   "title": "AzuWorkflows Local Tools Hub",
-  "subtitle": "Pick a tab below for tools, checks, or protocol guides (number keys select, arrow keys move, Enter launches, Esc returns; open tools stay alive when switching).",
+  "subtitle": "Pick a tab below for tools, checks, or protocol guides (Ctrl+K quick search, arrow keys move, Enter launches, Esc returns; open tools stay alive when switching).",
   "tools": [
     {
       "id": "wizard",

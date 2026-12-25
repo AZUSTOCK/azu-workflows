@@ -398,6 +398,25 @@ function resolveHubTool(toolId) {
   return hub.tools.find(t => String(t.url || '').split('?')[0].replace(/^\//, '').toLowerCase() === targetNorm) || null;
 }
 
+const HUB_MAX_LIVE_FRAMES = 6;
+function pruneIdleToolFrames(keepId) {
+  const entries = Object.entries(hub.openedFrames || {});
+  if (entries.length <= HUB_MAX_LIVE_FRAMES) return;
+  const candidates = entries
+    .filter(([id]) => id !== keepId && id !== hub.activeToolId && !hub.loadingTools[id])
+    .sort((a, b) => (Number(a[1].lastUsedAt || 0) - Number(b[1].lastUsedAt || 0)));
+  let excess = entries.length - HUB_MAX_LIVE_FRAMES;
+  for (const [id] of candidates) {
+    if (excess <= 0) break;
+    const t = (hub.tools || []).find(x => x.id === id);
+    closeTool(id);
+    if (typeof hubToast === 'function') {
+      hubToast(`已自動釋放閒置分頁：${t ? t.name : id}`);
+    }
+    excess--;
+  }
+}
+
 async function openTool(toolId, extraQuery = '') {
   const tool = resolveHubTool(toolId);
   if (!tool) return;
@@ -441,6 +460,7 @@ async function openTool(toolId, extraQuery = '') {
   const targetUrl = extraQuery ? (baseUrl + (baseUrl.includes('?') ? '&' : '?') + extraQuery) : baseUrl;
   const existing = hub.openedFrames[toolId];
   if (existing && (!extraQuery || existing.url === targetUrl)) {
+    existing.lastUsedAt = Date.now();
     existing.iframe.classList.add('active');
     if (existing.loaded) mask.classList.remove('show');
     else { ltext.textContent = `正在載入 ${tool.name}`; mask.classList.add('show'); }
@@ -452,7 +472,7 @@ async function openTool(toolId, extraQuery = '') {
   const frame = document.createElement('iframe');
   frame.className = 'tool-frame active';
   frame.dataset.toolFrame = toolId;
-  const rec = { iframe: frame, url: targetUrl, baseUrl, loaded: false, innerLoading: false, mode: tool.mode || 'route' };
+  const rec = { iframe: frame, url: targetUrl, baseUrl, loaded: false, innerLoading: false, mode: tool.mode || 'route', lastUsedAt: Date.now() };
   hub.openedFrames[toolId] = rec;
   hub.loadingTools[toolId] = true;
 
@@ -478,6 +498,7 @@ async function openTool(toolId, extraQuery = '') {
   };
   frame.src = targetUrl;
   container.appendChild(frame);
+  pruneIdleToolFrames(toolId);
   renderQuickBar();
 }
 
@@ -635,9 +656,19 @@ function normalizeGroupedToolOrder(rawTools) {
   for (const def of getOrderedCatDefs()) ordered.push(...grouped.get(def.key));
   return ordered.map((t, idx) => ({ ...t, num: String(idx + 1) }));
 }
+const HUB_CORE_TOOL_IDS = ['wizard', 'git-workbench', 'version-log', 'embed-studio', 'repo-guard', 'repo-docs-studio'];
+function getHubCoreTools() {
+  const byId = new Map((hub.tools || []).map(t => [t.id, t]));
+  const out = [];
+  for (const id of HUB_CORE_TOOL_IDS) {
+    if (byId.has(id)) out.push(byId.get(id));
+  }
+  return out;
+}
 function getVisibleToolList() {
   const grouped = groupToolsByCategory(hub.tools);
   const nonEmpty = getOrderedCatDefs().filter(d => (grouped.get(d.key) || []).length > 0);
+  if (hub.activeToolCat === 'core') return getHubCoreTools();
   if (hub.activeToolCat !== 'all' && nonEmpty.some(d => d.key === hub.activeToolCat)) {
     return grouped.get(hub.activeToolCat) || [];
   }
@@ -690,17 +721,23 @@ function renderHomeGrids() {
 
   const grouped = groupToolsByCategory(hub.tools);
   const nonEmpty = getOrderedCatDefs().filter(d => (grouped.get(d.key) || []).length > 0);
-  if (hub.activeToolCat !== 'all' && !nonEmpty.some(d => d.key === hub.activeToolCat)) {
+  const coreTools = getHubCoreTools();
+  if (hub.activeToolCat !== 'all' && hub.activeToolCat !== 'core' && !nonEmpty.some(d => d.key === hub.activeToolCat)) {
     hub.activeToolCat = 'all';
   }
   if (catBar) {
     if (nonEmpty.length > 1) {
       catBar.classList.add('show');
-      const allChipKeys = ['all', ...nonEmpty.map(d => d.key)];
+      const hasCoreChip = coreTools.length > 0 && coreTools.length < hub.tools.length;
+      const allChipKeys = hasCoreChip ? ['all', 'core', ...nonEmpty.map(d => d.key)] : ['all', ...nonEmpty.map(d => d.key)];
       const curCatFocusKey = allChipKeys.includes(hub.catFocusKey) ? hub.catFocusKey : hub.activeToolCat;
       hub.catFocusKey = curCatFocusKey;
+      const coreChipHtml = hasCoreChip
+        ? `<button type="button" role="tab" aria-selected="${hub.activeToolCat === 'core'}" tabindex="${curCatFocusKey === 'core' ? '0' : '-1'}" class="cat-chip${hub.activeToolCat === 'core' ? ' active' : ''}" data-cat="core"><span>精選常用</span><span class="cat-chip-cnt">${coreTools.length}</span></button>`
+        : '';
       catBar.innerHTML =
         `<button type="button" role="tab" aria-selected="${hub.activeToolCat === 'all'}" tabindex="${curCatFocusKey === 'all' ? '0' : '-1'}" class="cat-chip${hub.activeToolCat === 'all' ? ' active' : ''}" data-cat="all"><span>全部</span><span class="cat-chip-cnt">${hub.tools.length}</span></button>` +
+        coreChipHtml +
         nonEmpty.map(d => `<button type="button" role="tab" aria-selected="${hub.activeToolCat === d.key}" tabindex="${curCatFocusKey === d.key ? '0' : '-1'}" class="cat-chip${hub.activeToolCat === d.key ? ' active' : ''}" data-cat="${esc(d.key)}"><span>${esc(d.label)}</span><span class="cat-chip-cnt">${grouped.get(d.key).length}</span></button>`).join('');
       catBar.querySelectorAll('[data-cat]').forEach(btn => {
         btn.onclick = () => {
@@ -751,7 +788,7 @@ function renderHomeGrids() {
     }
   } else {
     tGrid.className = 'grid';
-    const list = hub.activeToolCat === 'all' ? hub.tools : (grouped.get(hub.activeToolCat) || []);
+    const list = hub.activeToolCat === 'core' ? coreTools : (hub.activeToolCat === 'all' ? hub.tools : (grouped.get(hub.activeToolCat) || []));
     for (const t of list) tGrid.appendChild(buildToolCardEl(t));
   }
 
@@ -1530,6 +1567,50 @@ if (!window._hubTrLangBound) {
   });
 }
 
+function _hubTrGetModTests(m, skipMap, tbMap, fails, skipReasons) {
+    if (Array.isArray(m.tests) && m.tests.length) {
+      return m.tests.map(t => ({
+        id: String(t.id || ''),
+        status: t.status === 'err' ? 'fail' : String(t.status || 'ok'),
+        time: Number(t.time || 0),
+        reason: String(t.reason || skipMap.get(String(t.id || '')) || ''),
+        tb: tbMap.get(String(t.id || '')) || '',
+      }));
+    }
+    const fallback = [];
+    for (const f of fails) {
+      if (String(f.id || '').startsWith(m.module + '.')) fallback.push({ id: f.id, status: 'fail', time: 0, reason: '', tb: f.traceback || '' });
+    }
+    for (const s of skipReasons) {
+      if (String(s.id || '').startsWith(m.module + '.')) fallback.push({ id: s.id, status: 'skip', time: 0, reason: s.reason || '', tb: '' });
+    }
+    return fallback;
+}
+
+function _hubTrRenderTcCard(t, showFullId) {
+    const isFail = t.status === 'fail';
+    const isSkip = t.status === 'skip';
+    const cls = isFail ? 'is-fail' : (isSkip ? 'is-skip' : '');
+    const pillCls = isFail ? 'err' : (isSkip ? 'warn' : 'ok');
+    const pillLbl = isFail ? 'FAIL' : (isSkip ? 'SKIP' : 'OK');
+    const shortName = showFullId ? t.id : t.id.split('.').slice(-2).join('.');
+    const methodKey = t.id.split('.').pop() || t.id;
+    return `<div class="hub-tr-tc ${cls}">
+      <div class="hub-tr-tc-top">
+        <div class="azu-row" style="gap:6px;min-width:0;flex:1;">
+          <span class="hub-tr-pill ${pillCls}">${pillLbl}</span>
+          <span class="hub-tr-tc-name" title="${esc(t.id)}">${esc(shortName)}</span>
+        </div>
+        <div class="azu-row" style="gap:6px;flex-shrink:0;">
+          <span style="font-family:var(--font-mono);font-size:10.5px;color:var(--muted);">${t.time.toFixed(2)}s</span>
+          <button type="button" class="hub-tr-rerun-ico hub-tr-tc-rerun" data-kw="${esc(methodKey)}" title="${esc(hubTr('僅重跑此單一測試'))}">↻</button>
+        </div>
+      </div>
+      ${t.reason ? `<div class="hub-tr-tc-reason">${esc(hubTr('略過原因：') + t.reason)}</div>` : ''}
+      ${t.tb ? `<pre class="hub-tr-tc-tb">${esc(t.tb)}</pre>` : ''}
+    </div>`;
+}
+
 async function runHubVisualTests(opts) {
   const detEl = document.getElementById('hub-tr-collapse');
   if (detEl) detEl.open = true;
@@ -1710,25 +1791,7 @@ async function runHubVisualTests(opts) {
       detailTab: totFail > 0 ? 'fail' : 'all',
     };
 
-    const getModTests = (m) => {
-      if (Array.isArray(m.tests) && m.tests.length) {
-        return m.tests.map(t => ({
-          id: String(t.id || ''),
-          status: t.status === 'err' ? 'fail' : String(t.status || 'ok'),
-          time: Number(t.time || 0),
-          reason: String(t.reason || skipMap.get(String(t.id || '')) || ''),
-          tb: tbMap.get(String(t.id || '')) || '',
-        }));
-      }
-      const fallback = [];
-      for (const f of fails) {
-        if (String(f.id || '').startsWith(m.module + '.')) fallback.push({ id: f.id, status: 'fail', time: 0, reason: '', tb: f.traceback || '' });
-      }
-      for (const s of skipReasons) {
-        if (String(s.id || '').startsWith(m.module + '.')) fallback.push({ id: s.id, status: 'skip', time: 0, reason: s.reason || '', tb: '' });
-      }
-      return fallback;
-    };
+    const getModTests = (m) => _hubTrGetModTests(m, skipMap, tbMap, fails, skipReasons);
 
     const initSplitter = () => {
       if (!splitEl || !splitterEl || typeof window.azuBindSplitter !== 'function') return;
@@ -1745,29 +1808,7 @@ async function runHubVisualTests(opts) {
       });
     };
 
-    const renderTcCard = (t, showFullId) => {
-      const isFail = t.status === 'fail';
-      const isSkip = t.status === 'skip';
-      const cls = isFail ? 'is-fail' : (isSkip ? 'is-skip' : '');
-      const pillCls = isFail ? 'err' : (isSkip ? 'warn' : 'ok');
-      const pillLbl = isFail ? 'FAIL' : (isSkip ? 'SKIP' : 'OK');
-      const shortName = showFullId ? t.id : t.id.split('.').slice(-2).join('.');
-      const methodKey = t.id.split('.').pop() || t.id;
-      return `<div class="hub-tr-tc ${cls}">
-        <div class="hub-tr-tc-top">
-          <div class="azu-row" style="gap:6px;min-width:0;flex:1;">
-            <span class="hub-tr-pill ${pillCls}">${pillLbl}</span>
-            <span class="hub-tr-tc-name" title="${esc(t.id)}">${esc(shortName)}</span>
-          </div>
-          <div class="azu-row" style="gap:6px;flex-shrink:0;">
-            <span style="font-family:var(--font-mono);font-size:10.5px;color:var(--muted);">${t.time.toFixed(2)}s</span>
-            <button type="button" class="hub-tr-rerun-ico hub-tr-tc-rerun" data-kw="${esc(methodKey)}" title="${esc(hubTr('僅重跑此單一測試'))}">↻</button>
-          </div>
-        </div>
-        ${t.reason ? `<div class="hub-tr-tc-reason">${esc(hubTr('略過原因：') + t.reason)}</div>` : ''}
-        ${t.tb ? `<pre class="hub-tr-tc-tb">${esc(t.tb)}</pre>` : ''}
-      </div>`;
-    };
+    const renderTcCard = _hubTrRenderTcCard;
 
     const syncExpandButtons = () => {
       const exp = hubWorkbenchExpand.isExpanded(detEl);
@@ -2617,8 +2658,7 @@ let _depPollTimer = null;
           closeGhMenu();
           window.open(`https://github.com/${encodeURIComponent(uname)}`, '_blank', 'noopener,noreferrer');
         } else if (act === 'copy') {
-          if (typeof window.azuCopyText === 'function') await window.azuCopyText(uname);
-          else try { await navigator.clipboard.writeText(uname); } catch (_) {}
+          await window.azuCopyText(uname);
           toastGh(`已複製帳號：@${uname}`);
         } else if (act === 'logout') {
           logoutHubGhAccount(uname);
@@ -2796,4 +2836,41 @@ let _depPollTimer = null;
       return null;
     }
   };
+})();
+
+(function initHubOnboardingCard() {
+  const card = document.getElementById('hub-onboarding-card');
+  if (!card) return;
+  const DISMISS_KEY = 'azu_hub_onboard_dismissed';
+  window.showHubOnboardingCard = function showHubOnboardingCard(shouldShow) {
+    if (!shouldShow) {
+      card.style.display = 'none';
+      return;
+    }
+    let dismissed = false;
+    try { dismissed = localStorage.getItem(DISMISS_KEY) === '1'; } catch {}
+    card.style.display = dismissed ? 'none' : '';
+  };
+  const dismissBtn = document.getElementById('hub-onboard-dismiss-btn');
+  if (dismissBtn) {
+    dismissBtn.addEventListener('click', () => {
+      try { localStorage.setItem(DISMISS_KEY, '1'); } catch {}
+      card.style.display = 'none';
+    });
+  }
+  const s1 = document.getElementById('hub-onboard-step1-btn');
+  if (s1) s1.addEventListener('click', () => { if (typeof openTool === 'function') openTool('wizard'); });
+  const s2 = document.getElementById('hub-onboard-step2-btn');
+  if (s2) s2.addEventListener('click', () => { if (typeof switchHubTab === 'function') switchHubTab('health'); });
+  const s3 = document.getElementById('hub-onboard-step3-btn');
+  if (s3) s3.addEventListener('click', () => { const btn = document.getElementById('hub-scenario-btn'); if (btn) btn.click(); });
+  const coreBtn = document.getElementById('hub-onboard-core-btn');
+  if (coreBtn) {
+    coreBtn.addEventListener('click', () => {
+      hub.activeToolCat = 'core';
+      hub.catFocusKey = 'core';
+      hub.focusedGroupKey = '';
+      if (typeof renderHomeGrids === 'function') renderHomeGrids();
+    });
+  }
 })();

@@ -332,6 +332,7 @@
     _repoSwitcherLoaded = true;
     api('/api/registry').then((data) => {
       const repos = (data && Array.isArray(data.repos)) ? data.repos : [];
+      if (typeof window.showHubOnboardingCard === 'function') window.showHubOnboardingCard(!repos.length);
       if (!repos.length) return;
       let saved = '';
       try { saved = localStorage.getItem('azu_hub_active_repo') || ''; } catch {}
