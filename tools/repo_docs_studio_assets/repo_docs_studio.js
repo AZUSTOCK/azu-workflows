@@ -36,6 +36,61 @@
     { id: 'faq', label: '常見問題', desc: 'Q&A 問答段落', fieldId: 'faqInp', payloadKey: 'faq_text', rows: 3, mono: false, placeholder: '留空將提供基本 FAQ 範例…', emptyHint: '預設 FAQ' },
   ];
 
+
+  const FREEFORM_MD_BLOCKS = [
+    { kind: 'text', label: '純文字段落', desc: '一般說明與敘述段落', defaultTitle: '說明段落', body: '在此輸入說明文字…' },
+    { kind: 'callout', label: 'GitHub 提示框', desc: '[!NOTE] / [!IMPORTANT] 提醒', defaultTitle: '注意事項', body: '> [!IMPORTANT]\n> 在此填寫重點提醒或使用前置條件。' },
+    { kind: 'code', label: '程式碼區塊', desc: '指令或程式範例（Fenced）', defaultTitle: '程式範例', body: '```bash\n# 在此輸入指令或範例程式碼\n```' },
+    { kind: 'table', label: 'Markdown 表格', desc: '參數、功能或規格對照表', defaultTitle: '規格對照', body: '| 項目 | 說明 | 預設值 |\n| --- | --- | --- |\n| `option` | 參數說明 | `auto` |' },
+    { kind: 'details', label: '折疊區塊', desc: '<details> 可收合進階說明', defaultTitle: '進階細節', body: '<details>\n<summary>點擊展開詳細內容</summary>\n\n在此填寫進階說明或完整輸出範例。\n\n</details>' },
+    { kind: 'image', label: '圖片／截圖', desc: '展示畫面或架構圖', defaultTitle: '畫面預覽', body: '![畫面截圖](./assets/preview.png)' },
+  ];
+
+  const CORE_BLOCK_META = {
+    header: { pill: '核心', isCore: true },
+    badges: { pill: '智能', isCore: true },
+    features: { pill: '核心', isCore: true },
+    install: { pill: '智能', isCore: true },
+    tree: { pill: '智能', isCore: true },
+    dev: { pill: '智能', isCore: true },
+    license: { pill: '核心', isCore: true },
+  };
+
+  const MD_DRAWERS = [
+    {
+      label: '文字樣式 ▾',
+      items: [
+        { label: '粗體', wrap: ['**', '**'], placeholder: '粗體文字' },
+        { label: '斜體', wrap: ['*', '*'], placeholder: '斜體文字' },
+        { label: '刪除線', wrap: ['~~', '~~'], placeholder: '刪除文字' },
+        { label: '行內碼', wrap: ['`', '`'], placeholder: 'code' },
+        { label: '連結', wrap: ['[', '](https://)'], placeholder: '連結文字' },
+      ],
+    },
+    {
+      label: '排版結構 ▾',
+      items: [
+        { label: '次標題', prefix: '### ', placeholder: '小節標題' },
+        { label: '清單', prefix: '- ', placeholder: '清單項目' },
+        { label: '待辦', prefix: '- [ ] ', placeholder: '待辦事項' },
+        { label: '引言', prefix: '> ', placeholder: '引言內容' },
+        { label: '分隔線', insert: '\n---\n' },
+        { label: '程式碼塊', wrap: ['```bash\n', '\n```'], placeholder: 'command' },
+      ],
+    },
+    {
+      label: 'GitHub 語法 ▾',
+      items: [
+        { label: '[!NOTE]', insert: '> [!NOTE]\n> 補充說明內容。\n' },
+        { label: '[!TIP]', insert: '> [!TIP]\n> 實用技巧或建議。\n' },
+        { label: '[!IMPORTANT]', insert: '> [!IMPORTANT]\n> 重要前置條件。\n' },
+        { label: '[!WARNING]', insert: '> [!WARNING]\n> 潛在風險提醒。\n' },
+        { label: '折疊塊', insert: '<details>\n<summary>展開細節</summary>\n\n內容…\n\n</details>\n' },
+        { label: '表格', insert: '| 欄位 A | 欄位 B |\n| --- | --- |\n| 內容 | 內容 |\n' },
+      ],
+    },
+  ];
+
   const PRESET_LANGS = [
     { code: 'en', label: 'English（主檔 README.md）', primary: true },
     { code: 'zh-Hant', label: '繁體中文（zh-Hant）' },
@@ -67,6 +122,7 @@
     ciWorkflow: '',
     hasContributing: false,
     customSeq: 0,
+    selectedBlockId: 'header',
     languages: ['en'],
     treeText: '',
     licenses: [],
@@ -472,6 +528,164 @@
       || 'MIT';
   }
 
+  /* ---- Non-overlapping Pre-Write Check & Content Studio Block Helpers ---- */
+  function updatePrecheckBar() {
+    const bar = $('rdsPrecheckBar');
+    if (!bar) return;
+    const missing = [];
+    if (state.mode === 'license') {
+      if (!($('copyrightYearInp')?.value || '').trim()) missing.push('版權年份');
+      if (!($('copyrightAuthorInp')?.value || '').trim()) missing.push('作者／組織名稱');
+    } else {
+      if (!($('projectNameInp')?.value || '').trim()) missing.push('專案名稱');
+      if (!($('repoSlugInp')?.value || '').trim()) missing.push('GitHub Repo Slug');
+    }
+    if (missing.length) {
+      bar.textContent = `寫入前檢查：尚未填寫 ${missing.join('、')}。`;
+      bar.hidden = false;
+    } else {
+      bar.textContent = '';
+      bar.hidden = true;
+    }
+  }
+
+  function closeAllMdDrawers(exceptDrawer) {
+    document.querySelectorAll('.rds-md-drawer.open').forEach((d) => {
+      if (d !== exceptDrawer) d.classList.remove('open');
+    });
+  }
+
+  function applyMdAction(ta, act) {
+    if (!ta) return;
+    const start = ta.selectionStart ?? ta.value.length;
+    const end = ta.selectionEnd ?? ta.value.length;
+    const sel = ta.value.slice(start, end);
+    let inserted = '';
+    let caretStart = start;
+    let caretEnd = start;
+    if (act.wrap) {
+      const inner = sel || act.placeholder || '';
+      inserted = act.wrap[0] + inner + act.wrap[1];
+      caretStart = start + act.wrap[0].length;
+      caretEnd = caretStart + inner.length;
+    } else if (act.prefix) {
+      const inner = sel || act.placeholder || '';
+      const lines = inner.split('\n').map((l) => (l ? act.prefix + l : act.prefix)).join('\n');
+      inserted = lines;
+      caretStart = start + act.prefix.length;
+      caretEnd = start + inserted.length;
+    } else if (act.insert) {
+      inserted = act.insert;
+      caretStart = caretEnd = start + inserted.length;
+    }
+    ta.focus();
+    ta.setRangeText(inserted, start, end, 'end');
+    ta.setSelectionRange(caretStart, caretEnd);
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  function attachMdToolbar(ta) {
+    if (!ta || ta.dataset.rdsMdBarBound === '1') return;
+    ta.dataset.rdsMdBarBound = '1';
+    const bar = document.createElement('div');
+    bar.className = 'rds-md-bar';
+    MD_DRAWERS.forEach((drw) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'rds-md-drawer';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'rds-md-drawer-btn';
+      btn.textContent = drw.label;
+      const pop = document.createElement('div');
+      pop.className = 'rds-md-drawer-pop';
+      drw.items.forEach((item) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'rds-md-chip';
+        chip.textContent = item.label;
+        chip.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          applyMdAction(ta, item);
+          wrap.classList.remove('open');
+        });
+        pop.appendChild(chip);
+      });
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const willOpen = !wrap.classList.contains('open');
+        closeAllMdDrawers(wrap);
+        wrap.classList.toggle('open', willOpen);
+      });
+      wrap.appendChild(btn);
+      wrap.appendChild(pop);
+      bar.appendChild(wrap);
+    });
+    ta.parentNode.insertBefore(bar, ta);
+  }
+
+  function setSelectedBlock(blockId) {
+    state.selectedBlockId = blockId || '';
+    document.querySelectorAll('#sectionList .rds-vblock[data-block-id]').forEach((c) => {
+      c.classList.toggle('is-selected', c.dataset.blockId === state.selectedBlockId);
+    });
+  }
+
+  function enhanceBlockHeader(card) {
+    if (!card || card.dataset.rdsEnhanced === '1') return;
+    card.dataset.rdsEnhanced = '1';
+    const id = card.dataset.blockId || '';
+    const head = card.querySelector('.rds-vblock-head');
+    if (!head) return;
+
+    // 1. Insert type pill right before title
+    if (!head.querySelector('.rds-type-pill')) {
+      const meta = CORE_BLOCK_META[id];
+      const isCustom = card.dataset.customBlock === '1';
+      const pill = document.createElement('span');
+      pill.className = 'rds-type-pill' + (meta ? ' is-core' : (isCustom ? ' is-custom' : ''));
+      pill.textContent = meta ? meta.pill : (isCustom ? '自訂' : '擴充');
+      const titleEl = head.querySelector('.rds-vblock-title');
+      if (titleEl) head.insertBefore(pill, titleEl);
+    }
+
+    // 2. Insert compact move up / down buttons before delete or chevron
+    if (!head.querySelector('.rds-vblock-acts')) {
+      const acts = document.createElement('span');
+      acts.className = 'rds-vblock-acts';
+      acts.innerHTML = `<button type="button" class="rds-vblock-act" data-block-move="up" title="上移此積木">↑</button>`
+        + `<button type="button" class="rds-vblock-act" data-block-move="down" title="下移此積木">↓</button>`;
+      const anchor = head.querySelector('.rds-vblock-del') || head.querySelector('.rds-vblock-chev');
+      if (anchor) head.insertBefore(acts, anchor);
+      else head.appendChild(acts);
+    }
+  }
+
+  function syncBlockMoveButtons() {
+    const cards = Array.from(document.querySelectorAll('#sectionList .rds-vblock[data-block-id]'));
+    cards.forEach((card, idx) => {
+      enhanceBlockHeader(card);
+      const up = card.querySelector('[data-block-move="up"]');
+      const down = card.querySelector('[data-block-move="down"]');
+      if (up) up.disabled = idx === 0;
+      if (down) down.disabled = idx === cards.length - 1;
+    });
+  }
+
+  function moveBlockCard(card, dir) {
+    if (!card || !card.parentNode) return;
+    if (dir === 'up' && card.previousElementSibling) {
+      card.previousElementSibling.before(card);
+    } else if (dir === 'down' && card.nextElementSibling) {
+      card.nextElementSibling.after(card);
+    } else {
+      return;
+    }
+    syncBlockOrderFromDom();
+    recordHistory(true);
+    schedulePreview();
+    card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
   /* ---- Block Summaries, Palette & Pointer Drag ---- */
   function updateBlockSummaries() {
     const setSum = (id, text) => {
@@ -514,6 +728,7 @@
       if (titleEl) titleEl.textContent = t || '自訂區塊';
       setSum(id, b ? `${b.split(/\r?\n/).filter(Boolean).length} 行內容` : '尚未填寫內容');
     });
+    updatePrecheckBar();
   }
 
   function syncBlockOrderFromDom() {
@@ -528,6 +743,7 @@
       return { id, enabled };
     });
     if ($('cntBlocks')) $('cntBlocks').textContent = String(state.sections.length);
+    syncBlockMoveButtons();
     updateBlockSummaries();
   }
 
@@ -553,6 +769,8 @@
       </div>
       <div class="rds-vblock-body">${bodyHtml}</div>`;
     hydrateIcons(card);
+    enhanceBlockHeader(card);
+    card.querySelectorAll('.rds-vblock-body textarea').forEach((ta) => attachMdToolbar(ta));
     card.querySelectorAll('.rds-vblock-body input, .rds-vblock-body textarea').forEach((el) => {
       el.addEventListener('input', () => {
         updateBlockSummaries();
@@ -599,9 +817,16 @@
       if (insertAfter) targetCard.after(card);
       else targetCard.before(card);
     } else {
-      const licCard = list.querySelector('.rds-vblock[data-block-id="license"]');
-      if (licCard) list.insertBefore(card, licCard);
-      else list.appendChild(card);
+      const selCard = state.selectedBlockId
+        ? list.querySelector(`.rds-vblock[data-block-id="${state.selectedBlockId}"]`)
+        : null;
+      if (selCard && selCard.parentNode === list) {
+        selCard.after(card);
+      } else {
+        const licCard = list.querySelector('.rds-vblock[data-block-id="license"]');
+        if (licCard) list.insertBefore(card, licCard);
+        else list.appendChild(card);
+      }
     }
   }
 
@@ -619,17 +844,20 @@
     schedulePreview();
   }
 
-  function addCustomBlock(targetCard, insertAfter) {
+  function addCustomBlock(targetCard, insertAfter, presetSpec) {
     const list = $('sectionList');
     if (!list) return;
     state.customSeq += 1;
     const cid = `custom_${state.customSeq}`;
-    const card = buildCustomBlockCard(cid, `自訂區塊 ${state.customSeq}`, '');
+    const title = (presetSpec && presetSpec.defaultTitle) || `自訂區塊 ${state.customSeq}`;
+    const body = (presetSpec && presetSpec.body) || '';
+    const card = buildCustomBlockCard(cid, title, body);
     insertCardAt(card, targetCard, insertAfter);
+    setSelectedBlock(cid);
     syncBlockOrderFromDom();
     recordHistory(true);
     card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    card.querySelector('input[data-custom-title]')?.focus();
+    card.querySelector('textarea[data-custom-body]')?.focus();
     schedulePreview();
   }
 
@@ -650,6 +878,15 @@
     </button>`;
     grid.innerHTML = itemsHtml + customHtml;
     hydrateIcons(grid);
+    const mdGrid = $('rdsMdBlockGrid');
+    if (mdGrid) {
+      mdGrid.innerHTML = FREEFORM_MD_BLOCKS.map((b) => `
+        <button type="button" class="rds-palette-item" data-pal-md="${esc(b.kind)}" title="插入「${esc(b.label)}」積木至目前選取積木下方">
+          <span class="rds-palette-title">${svgHtml('plus', 11)}<span>${esc(b.label)}</span></span>
+          <span class="rds-palette-desc">${esc(b.desc)}</span>
+        </button>`).join('');
+      hydrateIcons(mdGrid);
+    }
   }
 
 
@@ -744,17 +981,32 @@
     });
 
     host.addEventListener('click', (e) => {
+      const moveBtn = e.target && e.target.closest('[data-block-move]');
+      if (moveBtn) {
+        e.stopPropagation();
+        const card = moveBtn.closest('.rds-vblock');
+        if (card) {
+          setSelectedBlock(card.dataset.blockId);
+          moveBlockCard(card, moveBtn.dataset.blockMove);
+        }
+        return;
+      }
       const delBtn = e.target && e.target.closest('[data-block-remove]');
       if (delBtn) {
         e.stopPropagation();
         const card = delBtn.closest('.rds-vblock');
-        if (card) card.remove();
+        if (card) {
+          if (state.selectedBlockId === card.dataset.blockId) setSelectedBlock('');
+          card.remove();
+        }
         syncBlockOrderFromDom();
         renderPaletteGrid();
         recordHistory(true);
         schedulePreview();
         return;
       }
+      const clickedCard = e.target && e.target.closest('.rds-vblock[data-block-id]');
+      if (clickedCard) setSelectedBlock(clickedCard.dataset.blockId);
       if (e.target && e.target.closest('input, button, textarea, select, label')) return;
       const hd = e.target && e.target.closest('[data-block-toggle]');
       if (!hd) return;
@@ -767,8 +1019,23 @@
 
     host.addEventListener('focusin', (e) => {
       const card = e.target && e.target.closest('.rds-vblock[data-block-id]');
-      if (card && card.dataset.blockId) scrollPreviewToBlock(card.dataset.blockId);
+      if (card && card.dataset.blockId) {
+        setSelectedBlock(card.dataset.blockId);
+        scrollPreviewToBlock(card.dataset.blockId);
+      }
     });
+
+    const mdGrid = $('rdsMdBlockGrid');
+    if (mdGrid) {
+      mdGrid.addEventListener('click', (e) => {
+        const btn = e.target && e.target.closest('[data-pal-md]');
+        if (!btn) return;
+        const spec = FREEFORM_MD_BLOCKS.find((b) => b.kind === btn.dataset.palMd);
+        addCustomBlock(null, true, spec);
+      });
+    }
+
+    document.addEventListener('click', () => closeAllMdDrawers(null));
 
     if (palGrid) {
       palGrid.addEventListener('click', (e) => {
@@ -943,7 +1210,6 @@
       languages: state.languages.slice(),
       bilingual: state.languages.length > 1,
       partial_update: Boolean($('partialUpdateCb')?.checked),
-      raw_overrides: state.rawOverrides || {},
       license_key: state.selectedLicenseKey,
       license_spdx: licSpdx,
       year: ($('copyrightYearInp')?.value || '').trim(),
@@ -1052,6 +1318,7 @@
       if ($('repoSlugInp')) $('repoSlugInp').value = d.repo_slug || '';
       if ($('copyrightYearInp')) $('copyrightYearInp').value = String(d.year || new Date().getFullYear());
       if ($('copyrightAuthorInp')) $('copyrightAuthorInp').value = d.author || 'AZUSTOCK';
+      updatePrecheckBar();
       state.stack = d.stack || 'generic';
       state.ciWorkflow = (Array.isArray(d.workflows) && d.workflows[0]) || '';
       state.hasContributing = Boolean(d.has_contributing);
@@ -1203,6 +1470,9 @@
   }
 
   async function init() {
+    ['descInp', 'featuresInp', 'installCmdInp', 'devCmdInp'].forEach((id) => attachMdToolbar($(id)));
+    syncBlockMoveButtons();
+    setSelectedBlock(state.selectedBlockId);
     bindBlockInteractions();
 
     try {
@@ -1225,61 +1495,6 @@
       if (!tray) return;
       const open = tray.classList.toggle('open');
       $('togglePaletteBtn')?.setAttribute('aria-expanded', open ? 'true' : 'false');
-      if (open) $('rdsPaletteSearch')?.focus();
-    });
-
-    $('rdsPaletteSearch')?.addEventListener('input', (e) => {
-      const q = String(e.target.value || '').trim().toLowerCase();
-      document.querySelectorAll('#rdsPaletteGrid .rds-pal-chip, #rdsPaletteGrid button').forEach((btn) => {
-        const hay = (btn.textContent + ' ' + (btn.title || '')).toLowerCase();
-        btn.style.display = (!q || hay.includes(q)) ? '' : 'none';
-      });
-    });
-
-    function refreshPrecheckBanner() {
-      const bar = $('rdsPrecheckBar');
-      const msg = $('rdsPrecheckMsg');
-      if (!bar || !msg) return;
-      const missing = [];
-      if (!$('projectNameInp')?.value.trim()) missing.push('專案名稱');
-      if (!$('repoSlugInp')?.value.trim()) missing.push('GitHub Repo Slug');
-      if (missing.length) {
-        bar.hidden = false;
-        msg.textContent = `寫入前檢查：尚未填寫 ${missing.join('、')}。`;
-      } else {
-        bar.hidden = true;
-      }
-    }
-    ['projectNameInp', 'repoSlugInp'].forEach((id) => $(id)?.addEventListener('input', refreshPrecheckBanner));
-    setTimeout(refreshPrecheckBanner, 400);
-
-    state.rawOverrides = state.rawOverrides || {};
-    if (typeof window.azuBindDualModeEditor === 'function' && $('rdsDualRoot')) {
-      window.azuBindDualModeEditor($('rdsDualRoot'), {
-        toRaw: () => {
-          const cur = state.activeFile || 'README.md';
-          if (state.rawOverrides[cur]) return state.rawOverrides[cur];
-          const files = state.previewFiles || {};
-          const entry = files[cur] || files['README.md'];
-          return String((entry && entry.content) || entry || $('previewRawEl')?.textContent || '');
-        },
-        fromRaw: (rawText) => {
-          const cur = state.activeFile || 'README.md';
-          if (typeof rawText === 'string' && rawText.trim()) {
-            state.rawOverrides[cur] = rawText;
-            schedulePreview();
-          }
-          return { ok: true };
-        },
-      });
-    }
-    $('rdsApplyRawToPreviewBtn')?.addEventListener('click', () => {
-      const rawText = $('rdsRawTextarea')?.value || '';
-      const cur = state.activeFile || 'README.md';
-      if (rawText.trim()) state.rawOverrides[cur] = rawText;
-      else delete state.rawOverrides[cur];
-      runPreview();
-      toast('已將純文字內容同步至預覽與寫入清單', 'ok');
     });
 
     $('expandAllBlocksBtn')?.addEventListener('click', () => {
@@ -1366,12 +1581,16 @@
 
     README_FIELD_IDS.forEach((id) => {
       $(id)?.addEventListener('input', () => {
+        updatePrecheckBar();
         recordHistory(false);
         schedulePreview();
       });
     });
     LICENSE_FIELD_IDS.forEach((id) => {
-      $(id)?.addEventListener('input', schedulePreview);
+      $(id)?.addEventListener('input', () => {
+        updatePrecheckBar();
+        schedulePreview();
+      });
     });
     $('badgesBox')?.addEventListener('change', () => { recordHistory(true); schedulePreview(); });
     renderLangPicker();
@@ -1434,10 +1653,12 @@
         await window.azuCopyTextWithToast(info.content, `已複製 ${state.activeFile} 內容`);
         return;
       }
-      const copied = typeof window.azuCopyText === 'function'
-        ? await window.azuCopyText(info.content)
-        : false;
-      toast(copied ? `已複製 ${state.activeFile} 內容` : '無法寫入剪貼簿', copied ? 'ok' : 'error');
+      try {
+        await navigator.clipboard.writeText(info.content);
+        toast(`已複製 ${state.activeFile} 內容`, 'ok');
+      } catch (_) {
+        toast('無法寫入剪貼簿', 'error');
+      }
     });
 
     $('downloadPreviewBtn')?.addEventListener('click', () => {
@@ -1522,15 +1743,10 @@
       renderLicenseOptions();
     } catch (_) {}
 
-    const handoff = typeof window.azuConsumeHandoff === 'function'
-      ? (window.azuConsumeHandoff('azu_repo_docs') || window.azuConsumeHandoff('repo_docs_studio'))
-      : null;
-    const handoffDir = handoff && handoff.target_dir ? String(handoff.target_dir) : '';
     const params = new URLSearchParams(window.location.search);
-    const qsDir = handoffDir || params.get('dir') || params.get('root') || '';
+    const qsDir = params.get('dir') || params.get('root') || '';
     if (qsDir && $('targetDir')) {
       $('targetDir').value = qsDir;
-      if (handoffDir) toast('已接收來自其他工具的專案目錄交接', 'ok');
     } else {
       try {
         const def = await apiGet('/api/docs/default-root');

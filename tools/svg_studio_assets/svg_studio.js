@@ -42,17 +42,46 @@
     }
   }
 
+  function highlightVariantPair(idx) {
+    document.querySelectorAll('#livePreview .arr-card').forEach((c) => {
+      c.classList.toggle('active', Number(c.dataset.vidx) === idx);
+    });
+    document.querySelectorAll('#variantList .variant-row').forEach((r) => {
+      r.classList.toggle('is-focus', Number(r.dataset.vidx) === idx);
+    });
+  }
+
   function updateLivePreview() {
     const box = $('livePreview');
     const title = $('previewTitle');
     if (state.isArray) {
-      title.textContent = `多圖示組即時預覽（共 ${state.variants.length} 款）`;
+      title.textContent = `多圖示組獨立預覽（共 ${state.variants.length} 款 · 點擊定位）`;
+      box.classList.add('is-multi');
       box.innerHTML = state.variants.map((v, i) => {
         const s = safeSvgHtml(v);
-        return `<div class="arr-item">${s || '<span style="font-size:11px;color:var(--muted);">空白</span>'}<span class="arr-idx">#${i + 1}</span></div>`;
+        const stage = s
+          ? `<span class="sz-sm">${s}</span><span class="sz-md">${s}</span><span class="sz-lg">${s}</span>`
+          : '<span style="font-size:11px;color:var(--muted);">空白</span>';
+        return `<div class="arr-card" data-vidx="${i}" title="點擊聚焦左側變體 #${i + 1}">`
+          + `<div class="arr-card-head"><span class="arr-idx">#${i + 1}</span><span class="arr-size-hint">16 / 28 / 48px</span></div>`
+          + `<div class="arr-stage">${stage}</div>`
+          + `</div>`;
       }).join('');
+      box.querySelectorAll('.arr-card').forEach((card) => {
+        card.onclick = () => {
+          const idx = Number(card.dataset.vidx);
+          highlightVariantPair(idx);
+          const row = document.querySelector(`#variantList .variant-row[data-vidx="${idx}"]`);
+          if (row) {
+            row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            const ta = row.querySelector('.v-input');
+            if (ta) ta.focus({ preventScroll: true });
+          }
+        };
+      });
       return;
     }
+    box.classList.remove('is-multi');
     title.textContent = '即時尺寸預覽（16px / 28px / 48px）';
     const safe = safeSvgHtml($('editSvg').value);
     box.innerHTML = `<span class="sz-sm">${safe}</span><span class="sz-md">${safe}</span><span class="sz-lg">${safe}</span>`;
@@ -90,11 +119,13 @@
       const idx = Number(row.dataset.vidx);
       const ta = row.querySelector('.v-input');
       const thumb = row.querySelector('.variant-thumb');
+      ta.onfocus = () => { highlightVariantPair(idx); };
       ta.oninput = () => {
         state.variants[idx] = ta.value;
         thumb.innerHTML = safeSvgHtml(ta.value);
         setDirty(true);
         updateLivePreview();
+        highlightVariantPair(idx);
       };
       row.querySelector('.v-up').onclick = () => {
         if (idx <= 0) return;
@@ -351,50 +382,25 @@
         if (!ok) return;
       }
     }
-    const payload = {
-      target_dir: $('targetDir').value,
-      registry_rel: state.registryRel,
-      key,
-      old_key: isRename ? state.selectedKey : '',
-      is_array: state.isArray,
-      optimize: true,
-      to_current_color: $('optCurrentColor').checked,
-    };
-    if (state.isArray) payload.variants = state.variants;
-    else payload.svg = ($('editSvg').value || '').trim();
-
-    const doSaveSvg = async () => {
-      try {
-        const r = await api('/api/svg-studio/save', payload);
-        state.selectedKey = r.key;
-        setDirty(false);
-        if (r.renamed_from) toast(`已改名：${r.renamed_from} → ${r.key}`);
-        else toast(r.updated ? `已更新 ${r.key}` : `已新增 ${r.key}`);
-        await scanWorkspace();
-      } catch (err) { toast(err.message, true); }
-    };
-
-    if (window.AzuSaveGuard && typeof window.AzuSaveGuard.confirmAndSave === 'function') {
-      const prevItem = state.selectedKey ? state.items.find(x => x.key === state.selectedKey) : null;
-      const oldText = prevItem
-        ? (prevItem.is_array ? JSON.stringify(prevItem.variants || [], null, 2) : String(prevItem.svg || ''))
-        : '';
-      const newText = state.isArray
-        ? JSON.stringify(state.variants || [], null, 2)
-        : String(payload.svg || '');
-      const relLabel = `${state.registryRel || 'svgs.json'} [${key}]`;
-      await window.AzuSaveGuard.confirmAndSave({
-        title: `儲存 SVG 變更前差異比對 (${key})`,
-        files: [{ rel_path: relLabel, old_text: oldText, new_text: newText }],
-        confirmLabel: '確認寫入 SVG',
-        allowEmpty: isRename,
-        emptyMessage: 'SVG 內容未變更，無須儲存',
-        onEmpty: (m) => toast(m),
-        onConfirm: doSaveSvg,
-      });
-    } else {
-      await doSaveSvg();
-    }
+    try {
+      const payload = {
+        target_dir: $('targetDir').value,
+        registry_rel: state.registryRel,
+        key,
+        old_key: isRename ? state.selectedKey : '',
+        is_array: state.isArray,
+        optimize: true,
+        to_current_color: $('optCurrentColor').checked,
+      };
+      if (state.isArray) payload.variants = state.variants;
+      else payload.svg = ($('editSvg').value || '').trim();
+      const r = await api('/api/svg-studio/save', payload);
+      state.selectedKey = r.key;
+      setDirty(false);
+      if (r.renamed_from) toast(`已改名：${r.renamed_from} → ${r.key}`);
+      else toast(r.updated ? `已更新 ${r.key}` : `已新增 ${r.key}`);
+      await scanWorkspace();
+    } catch (err) { toast(err.message, true); }
   };
   $('delKeyBtn').onclick = async () => {
     if (!state.selectedKey) return;

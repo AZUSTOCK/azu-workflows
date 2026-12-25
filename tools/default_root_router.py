@@ -85,6 +85,7 @@ def dispatch_utility_tool_post(
     for _prefix, _mod_name, _fn_name in (
         ("/api/svg-studio/", "tools.svg_studio", "handle_svg_studio_post"),
         ("/api/seo/", "tools.seo_inspector", "handle_seo_post"),
+        ("/api/seo-studio/", "tools.seo_studio", "handle_seo_studio_post"),
         ("/api/dep-auditor/", "tools.dep_auditor", "handle_dep_auditor_post"),
         ("/api/launcher/", "tools.launcher_builder", "handle_launcher_post"),
         ("/api/link-checker/", "tools.link_checker", "handle_link_checker_post"),

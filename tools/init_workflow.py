@@ -44,6 +44,7 @@ TEXT_INSPECTOR_HTML_PATH = TOOLS_DIR / "text_inspector.html"
 REPO_GUARD_HTML_PATH = TOOLS_DIR / "repo_guard.html"
 SVG_STUDIO_HTML_PATH = TOOLS_DIR / "svg_studio.html"
 SEO_INSPECTOR_HTML_PATH = TOOLS_DIR / "seo_inspector.html"
+SEO_STUDIO_HTML_PATH = TOOLS_DIR / "seo_studio.html"
 DEP_AUDITOR_HTML_PATH = TOOLS_DIR / "dep_auditor.html"
 LAUNCHER_BUILDER_HTML_PATH = TOOLS_DIR / "launcher_builder.html"
 LINK_CHECKER_HTML_PATH = TOOLS_DIR / "link_checker.html"
@@ -2183,6 +2184,7 @@ def _serve_static_tool_page(handler, req_path: str) -> bool:
         "/repo-guard": (REPO_GUARD_HTML_PATH, True),
         "/svg-studio": (SVG_STUDIO_HTML_PATH, True),
         "/seo-inspector": (SEO_INSPECTOR_HTML_PATH, True),
+        "/seo-studio": (SEO_STUDIO_HTML_PATH, True),
         "/dep-auditor": (DEP_AUDITOR_HTML_PATH, True),
         "/launcher-builder": (LAUNCHER_BUILDER_HTML_PATH, True),
         "/link-checker": (LINK_CHECKER_HTML_PATH, True),

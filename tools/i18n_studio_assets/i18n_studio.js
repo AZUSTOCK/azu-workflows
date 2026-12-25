@@ -553,21 +553,45 @@ async function loadState(resetHistory = false) {
   }
 }
 
+function syncTargetInputs(dir) {
+  const val = String(dir || '').trim();
+  const tdIn = byId('targetDir');
+  if (tdIn && tdIn.value.trim() !== val) tdIn.value = val;
+  const sel = byId('repoSelect');
+  if (sel) {
+    const hasOpt = Array.from(sel.options || []).some((o) => o.value === val);
+    sel.value = hasOpt ? val : '';
+  }
+}
+
 async function switchTargetProject(nextDir) {
   const cleanDir = String(nextDir || '').trim();
   if (state.tracker && state.tracker.isDirty()) {
     const ok = await window.azuConfirm('尚有未儲存的修改，確定要切換專案並捨棄目前的變更嗎？');
-    if (!ok) return;
+    if (!ok) {
+      syncTargetInputs(state.targetDir);
+      return;
+    }
   }
   const prevDir = state.targetDir;
   state.targetDir = cleanDir;
   try {
     await loadState(true);
+    syncTargetInputs(state.targetDir);
   } catch (err) {
     state.targetDir = prevDir;
-    const tdIn = byId('targetDir');
-    if (tdIn) tdIn.value = prevDir;
+    syncTargetInputs(prevDir);
     syncProjectModeUi();
+    // If no entries were loaded yet (e.g. initial load failed), fall back to built-in packs
+    const hasData = Object.keys((state.packs && state.packs.zh_to_en) || {}).length > 0
+      || Object.keys((state.packs && state.packs.shared_ui_zh) || {}).length > 0;
+    if (!hasData && prevDir !== '') {
+      state.targetDir = '';
+      syncTargetInputs('');
+      try { await loadState(true); } catch (_) {}
+    } else {
+      refreshEditor(true);
+    }
   }
 }
 
@@ -740,14 +764,9 @@ if (window.azuBindUndoRedoKeys) {
 if (window.AzuSaveGuard) window.AzuSaveGuard.bindCtrlS(saveWithDiff);
   if (typeof window.azuBindBeforeUnload === 'function') window.azuBindBeforeUnload(() => Boolean(state.tracker && state.tracker.isDirty()));
 document.addEventListener('DOMContentLoaded', async () => {
-  await loadState(false);
+  // Bind all project-switching controls first so an initial load error never freezes the UI
   if (window.azuBindBrowseFolder) {
     window.azuBindBrowseFolder(byId('browseDirBtn'), byId('targetDir'), async (picked) => {
-      if (picked) await switchTargetProject(picked);
-    });
-  }
-  if (window.azuPopulateRepoSelect) {
-    await window.azuPopulateRepoSelect(byId('repoSelect'), byId('targetDir'), async (picked) => {
       if (picked) await switchTargetProject(picked);
     });
   }
@@ -756,8 +775,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   if (byId('resetTargetBtn')) {
     byId('resetTargetBtn').onclick = () => {
-      if (byId('repoSelect')) byId('repoSelect').value = '';
-      if (byId('targetDir')) byId('targetDir').value = '';
+      syncTargetInputs('');
       switchTargetProject('');
     };
   }
@@ -768,6 +786,29 @@ document.addEventListener('DOMContentLoaded', async () => {
         switchTargetProject(byId('targetDir').value);
       }
     });
+  }
+  if (window.azuPopulateRepoSelect) {
+    try {
+      await window.azuPopulateRepoSelect(byId('repoSelect'), byId('targetDir'), async (picked) => {
+        if (picked) await switchTargetProject(picked);
+      });
+    } catch (_) {}
+  }
+  try {
+    await loadState(false);
+    syncTargetInputs(state.targetDir);
+  } catch (err) {
+    // If initial target_dir failed, gracefully fall back to AzuWorkflows built-in dictionary
+    if (state.targetDir) {
+      state.targetDir = '';
+      syncTargetInputs('');
+      try {
+        await loadState(false);
+        syncTargetInputs(state.targetDir);
+      } catch (_) {}
+    } else {
+      syncProjectModeUi();
+    }
   }
 });
 

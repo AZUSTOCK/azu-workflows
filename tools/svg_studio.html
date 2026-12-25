@@ -38,12 +38,34 @@
     .big-preview .sz-sm svg { width: 16px; height: 16px; }
     .big-preview .sz-md svg { width: 28px; height: 28px; }
     .big-preview .sz-lg svg { width: 48px; height: 48px; color: var(--accent); }
-    .big-preview .arr-item {
-      display: inline-flex; flex-direction: column; align-items: center; gap: 4px;
-      padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel-2);
+    .big-preview.is-multi {
+      display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 8px;
+      padding: 0; background: transparent; border: none; min-height: 0;
+      max-height: 360px; overflow-y: auto; scrollbar-gutter: stable;
     }
-    .big-preview .arr-item svg { width: 28px; height: 28px; }
-    .big-preview .arr-idx { font: 10.5px/1 var(--font-mono); color: var(--muted); }
+    .big-preview .arr-card {
+      display: flex; flex-direction: column; gap: 6px; padding: 8px 10px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-md);
+      cursor: pointer; transition: border-color .14s ease, box-shadow .14s ease;
+    }
+    .big-preview .arr-card:hover { border-color: var(--accent); }
+    .big-preview .arr-card.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+    .big-preview .arr-card-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .big-preview .arr-idx {
+      font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--accent);
+    }
+    .big-preview .arr-size-hint {
+      font-family: var(--font-mono); font-size: 10px; color: var(--muted);
+    }
+    .big-preview .arr-stage {
+      min-height: 54px; display: flex; align-items: center; justify-content: center; gap: 14px;
+      padding: 4px 6px; color: var(--text);
+    }
+    .variant-row.is-focus {
+      border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft);
+    }
     .ref-list { margin: 6px 0 0; padding-left: 16px; font: 11.5px/1.55 var(--font-mono); color: var(--muted); max-height: 240px; resize: vertical; overflow-y: auto; scrollbar-gutter: stable; }
     .variant-list { display: flex; flex-direction: column; gap: 8px; }
     .variant-row {

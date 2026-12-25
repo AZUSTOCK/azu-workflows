@@ -38,9 +38,11 @@
     .dot.run { background: var(--accent-2); box-shadow: 0 0 6px var(--accent-2); animation: azu-pulse 1s infinite; }
 
     .hub-home {
-      flex: 1; overflow-y: auto; scrollbar-gutter: stable; padding: 16px 20px 32px;
+      flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable;
+      overscroll-behavior: contain; overflow-anchor: none; padding: 16px 20px 32px;
       background: radial-gradient(900px 420px at 15% -10%, var(--accent-soft), transparent),
                   radial-gradient(700px 380px at 90% 10%, rgba(245,213,71,0.08), transparent);
+      background-attachment: local;
     }
     .hub-container { width: 100%; max-width: none; margin: 0; }
     .hub-title { margin: 0 0 6px; font-size: 22px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -68,9 +70,9 @@
     .card {
       background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px;
       display: flex; flex-direction: column; justify-content: space-between; gap: 12px; min-width: 0;
-      transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease; cursor: pointer;
+      transition: border-color .16s ease, box-shadow .16s ease; transform: none; contain: layout style; cursor: pointer;
     }
-    .card:hover { border-color: var(--accent); box-shadow: 0 8px 24px var(--accent-soft); }
+    .card:hover { border-color: var(--accent); box-shadow: 0 8px 24px var(--accent-soft); transform: none; }
     .card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); background: var(--card-sel); }
     .card:focus { outline: none; }
     .card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -279,7 +281,7 @@
     .hub-tr-fchip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
     .hub-tr-detail-list { flex: 1 1 0; min-height: 0; overflow: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
 
-    .hub-tr-mod-row { display: grid; grid-template-columns: 175px minmax(0, 1fr) auto auto; align-items: center; gap: 7px; padding: 4px 6px; border-radius: 7px; border: 1px solid transparent; cursor: pointer; transition: background-color .12s ease, border-color .12s ease; }
+    .hub-tr-mod-row { display: grid; grid-template-columns: 175px 1fr auto auto; align-items: center; gap: 7px; padding: 4px 6px; border-radius: 7px; border: 1px solid transparent; cursor: pointer; transition: background-color .12s ease, border-color .12s ease; }
     .hub-tr-mod-row:hover { background: rgba(56, 189, 248, .06); border-color: var(--border); }
     .hub-tr-mod-row.selected { background: var(--accent-soft); border-color: var(--accent); }
     .hub-tr-mod-name { font-family: var(--font-mono); font-size: 11px; color: var(--text); padding: 3px 7px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

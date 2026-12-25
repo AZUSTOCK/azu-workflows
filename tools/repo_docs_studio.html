@@ -51,7 +51,7 @@
     }
     .rds-side-tabs {
       flex: 1 1 auto; min-width: 0;
-      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3px;
+      display: grid; grid-template-columns: 1fr 1fr; gap: 3px;
       padding: 2px; border-radius: var(--radius-sm);
       background: var(--bg); border: 1px solid var(--border);
     }
@@ -59,7 +59,7 @@
       display: inline-flex; align-items: center; justify-content: center; gap: 5px;
       padding: 4px 8px; border-radius: calc(var(--radius-sm) - 2px);
       border: 1px solid transparent; background: transparent; color: var(--muted);
-      font: 600 12px/1.2 inherit; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s;
+      font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.2; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s;
     }
     .rds-side-tab:hover { color: var(--text); }
     .rds-side-tab.active {
@@ -238,6 +238,79 @@
     .rds-preset-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-bottom: 4px; }
     .rds-vblock-body textarea.azu-input { resize: vertical; min-height: 60px; }
     #previewFileTabs:empty { display: none; }
+    /* Non-overlapping pre-write check bar (pinned in flex flow, never covers cards) */
+    .rds-precheck-bar {
+      flex: 0 0 auto;
+      display: flex; align-items: center; gap: 6px;
+      padding: 6px 10px;
+      font-size: 11.5px; line-height: 1.45;
+      color: var(--warn);
+      background: var(--warn-soft, rgba(245, 158, 11, 0.12));
+      border-bottom: 1px solid var(--warn-border, rgba(245, 158, 11, 0.35));
+    }
+    .rds-precheck-bar[hidden] { display: none !important; }
+
+    /* Content Studio style selected block, type pill & move buttons */
+    .rds-vblock.is-selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent-soft);
+    }
+    .rds-type-pill {
+      display: inline-flex; align-items: center; padding: 1px 6px;
+      border-radius: 999px; font-size: 10px; font-weight: 700; line-height: 1.4;
+      border: 1px solid var(--border); background: var(--bg); color: var(--muted);
+      flex-shrink: 0; white-space: nowrap;
+    }
+    .rds-type-pill.is-core { color: var(--accent); border-color: var(--border-accent); background: var(--accent-soft); }
+    .rds-type-pill.is-custom { color: var(--ok); border-color: var(--ok-border, var(--border)); background: var(--ok-soft, transparent); }
+    .rds-vblock-acts {
+      display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0;
+    }
+    .rds-vblock-act {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 21px; height: 21px; padding: 0; border-radius: 5px;
+      border: 1px solid transparent; background: transparent; color: var(--muted);
+      font-family: inherit; font-size: 11px; line-height: 1; cursor: pointer;
+      transition: color .14s, border-color .14s, background .14s;
+    }
+    .rds-vblock-act:hover:not(:disabled) { color: var(--accent); border-color: var(--border-accent); background: var(--bg); }
+    .rds-vblock-act:disabled { opacity: 0.32; cursor: default; }
+
+    /* Content Studio 3-drawer compact Markdown toolbar inside block textareas */
+    .rds-md-bar {
+      display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+      margin-bottom: 5px;
+    }
+    .rds-md-drawer { position: relative; display: inline-flex; }
+    .rds-md-drawer-btn {
+      display: inline-flex; align-items: center; gap: 4px;
+      height: 24px; padding: 0 8px; border-radius: 6px;
+      border: 1px solid var(--border); background: var(--panel-2, var(--panel, var(--card)));
+      color: var(--muted); font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1;
+      cursor: pointer; white-space: nowrap; transition: border-color .14s, color .14s, background .14s;
+    }
+    .rds-md-drawer-btn:hover,
+    .rds-md-drawer.open > .rds-md-drawer-btn {
+      color: var(--accent); border-color: var(--border-accent); background: var(--accent-soft);
+    }
+    .rds-md-drawer-pop {
+      position: absolute; top: calc(100% + 4px); left: 0; z-index: 40;
+      min-width: 196px; max-width: 280px; padding: 6px;
+      display: none; flex-wrap: wrap; gap: 4px;
+      background: var(--panel, var(--card)); border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      box-shadow: 0 10px 26px color-mix(in srgb, var(--bg) 72%, transparent);
+    }
+    .rds-md-drawer.open > .rds-md-drawer-pop { display: flex; }
+    .rds-md-chip {
+      height: 24px; padding: 0 7px; border-radius: 5px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text);
+      font-family: inherit; font-size: 11px; line-height: 1; cursor: pointer;
+      white-space: nowrap; transition: border-color .12s, background .12s, color .12s;
+    }
+    .rds-md-chip:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+    .rds-palette-tray { scrollbar-gutter: stable; max-height: 290px; }
+
 
     @media (max-width: 960px) {
       html, body { height: auto; overflow: auto; }
@@ -308,6 +381,9 @@
         </div>
       </div>
 
+      <!-- Non-overlapping pre-write check bar -->
+      <div id="rdsPrecheckBar" class="rds-precheck-bar" role="status" hidden></div>
+
       <!-- Content Studio style draggable/clickable block palette (pinned above scrollable list) -->
       <div id="rdsPaletteTray" class="rds-palette-tray" aria-label="積木庫">
         <div class="rds-palette-cat">快速版面範本（一鍵套用積木組合）</div>
@@ -316,28 +392,15 @@
           <button type="button" class="azu-btn xs" data-tpl-preset="standard" title="7 個標準核心積木">標準開源版</button>
           <button type="button" class="azu-btn xs" data-tpl-preset="full" title="標準積木 + 使用範例、設定、貢獻、版本與 FAQ">完整文件版</button>
         </div>
-        <div class="rds-palette-cat" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <span>內建預設積木（點擊或拖曳加入）</span>
-          <input id="rdsPaletteSearch" class="azu-input" style="max-width:150px;height:24px;font-size:11px;padding:2px 7px;" placeholder="篩選積木…" />
-        </div>
+        <div class="rds-palette-cat">內建智能積木（點擊加入，插於選取積木下方）</div>
         <div id="rdsPaletteGrid" class="rds-palette-grid"></div>
+        <div class="rds-palette-cat">自由 Markdown 積木（Content Studio 風格，可新增多個）</div>
+        <div id="rdsMdBlockGrid" class="rds-palette-grid"></div>
       </div>
 
       <div class="rds-side-body">
-        <!-- README Mode Pane (Dual-Mode: Visual Blocks <-> Raw Markdown) -->
+        <!-- README Mode Pane -->
         <div id="paneReadmeForm">
-          <div id="rdsPrecheckBar" class="azu-precheck-bar is-warn" style="margin:8px 10px 0;" hidden>
-            <span class="azu-precheck-msg" id="rdsPrecheckMsg"></span>
-          </div>
-          <div id="rdsDualRoot" class="azu-dual-wrap" style="border:0;border-radius:0;background:transparent;">
-            <div class="azu-dual-head" style="background:transparent;padding:6px 10px;">
-              <div class="azu-seg" role="tablist" aria-label="編輯模式切換">
-                <button type="button" class="azu-seg-btn active" data-dual-tab="visual" role="tab" aria-selected="true">積木模式</button>
-                <button type="button" class="azu-seg-btn" data-dual-tab="raw" role="tab" aria-selected="false">純文字模式</button>
-              </div>
-              <span class="azu-pill" id="rdsDualHint" style="font-size:10.5px;">Ctrl+Shift+M 切換</span>
-            </div>
-            <div class="azu-dual-pane active" data-dual-pane="visual">
           <!-- Content Studio style pointer-draggable collapsible blocks -->
           <div id="sectionList" class="rds-vblock-list rds-pane-pad">
             <div class="rds-vblock open" data-block-id="header">
@@ -463,15 +526,6 @@
                   <button type="button" id="jumpLicenseTabBtn" class="azu-btn xs"><span data-svg="tag"></span><span>前往編輯 LICENSE</span></button>
                 </div>
               </div>
-            </div>
-          </div>
-            </div>
-            <div class="azu-dual-pane" data-dual-pane="raw" style="padding:8px 10px;gap:8px;">
-              <div class="azu-ux-strip">
-                <span>純文字編輯目前語系 README</span>
-                <button type="button" id="rdsApplyRawToPreviewBtn" class="azu-btn xs primary">同步預覽</button>
-              </div>
-              <textarea id="rdsRawTextarea" class="azu-dual-raw-ta" data-dual-raw spellcheck="false" placeholder="# Project README..."></textarea>
             </div>
           </div>
         </div>
