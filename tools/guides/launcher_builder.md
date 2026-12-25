@@ -16,3 +16,9 @@ Eliminates `.bat` security prompts and enables one-click PWA-to-local launching 
 ## 3. Desktop Shortcuts (`.lnk`) & Batch Unblock
 - Creates silent `pythonw.exe` Desktop or Start Menu shortcuts.
 - Scans and removes Windows `Zone.Identifier` (Mark-of-the-Web) tags via PowerShell `Unblock-File`.
+
+## Advanced Workflow & Safety Guards
+
+- **Stepper Wizard & Semantic Zones**: Guides environment/MOTW inspection, native `.exe` compilation, and protocol/shortcut setup with `.azu-zone` status panels.
+- **Cross-Tool Handoff**: Consumes incoming project handoffs from `release_bundle_studio` and hands built outputs back to release or docs tools.
+- **Confirmation Guards**: Unregistering the `azu://` registry protocol and batch MOTW unblocking require explicit `azuConfirm` confirmation.

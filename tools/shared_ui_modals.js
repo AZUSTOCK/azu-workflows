@@ -36,7 +36,7 @@
     const st = document.createElement('style');
     st.id = 'azuGhWizStyle';
     st.textContent = [
-      '#azuGhWizBackdrop .azu-modal,.azu-stepper-backdrop .azu-modal{width:min(1360px,calc(100vw - 24px));height:min(88vh,860px);max-height:min(92vh,920px);min-width:min(680px,94vw);min-height:420px;resize:both;overflow:hidden;}',
+      '#azuGhWizBackdrop .azu-modal,.azu-stepper-backdrop .azu-modal{width:min(1520px,calc(100vw - 20px));height:min(93vh,960px);max-height:96vh;min-width:min(700px,94vw);min-height:460px;resize:both;overflow:hidden;}',
       '.azu-gh-stepper{display:grid;grid-template-columns:repeat(var(--azu-step-cols,3),minmax(0,1fr));gap:6px;padding:7px 12px;border-bottom:1px solid var(--border);background:var(--panel-2,rgba(15,23,42,.55));flex:0 0 auto;}',
       '.azu-gh-step-pill{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:8px;border:1px solid var(--border);background:rgba(148,163,184,.05);font-size:11.5px;font-weight:600;color:var(--muted);transition:border-color .15s,background .15s,color .15s;}',
       '.azu-gh-step-pill .num{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;border:1px solid currentColor;flex:0 0 auto;}',
@@ -49,8 +49,8 @@
       '.azu-gh-acc-pop-row.active{background:rgba(56,189,248,.12);color:#38bdf8;font-weight:600;}',
       '.azu-gh-acc-pop-chk{margin-left:auto;color:#4ade80;font-weight:700;}',
       '.azu-gh-step-pill.err{border-color:rgba(239,68,68,.5);background:rgba(239,68,68,.12);color:var(--err,#f87171);}',
-      '.azu-gh-split{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:var(--gh-wiz-left,370px) 8px minmax(0,1fr);gap:0;padding:10px 12px;overflow:hidden;}',
-      '.azu-gh-left{display:flex;flex-direction:column;gap:10px;overflow:auto;padding-right:2px;scroll-behavior:smooth;position:relative;}',
+      '.azu-gh-split{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:var(--gh-wiz-left,440px) 8px minmax(0,1fr);gap:0;padding:10px 14px;overflow:hidden;}',
+      '.azu-gh-left{display:flex;flex-direction:column;gap:10px;min-height:0;overflow-y:auto;overflow-x:hidden;padding:2px 6px 28px 2px;scrollbar-gutter:stable;scroll-behavior:smooth;position:relative;}',
       '.azu-stepper-backdrop .azu-gh-step-pill{cursor:pointer;user-select:none;}',
       '.azu-stepper-backdrop .azu-gh-step-pill:hover{border-color:rgba(148,163,184,.5);color:var(--text);}',
       '.azu-gh-step-pill.active{border-color:rgba(56,189,248,.65);background:rgba(56,189,248,.12);color:var(--accent,#7dd3fc);}',
@@ -77,7 +77,7 @@
       '.azu-stepper-rtab.active{color:var(--text);background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.38);}',
       '.azu-stepper-rpane{display:none;flex:1 1 auto;min-height:0;flex-direction:column;overflow:hidden;}',
       '.azu-stepper-rpane.active{display:flex;}',
-      '@media (max-width:780px){.azu-gh-stepper{grid-template-columns:1fr;}.azu-gh-split{grid-template-columns:1fr;gap:10px;overflow:auto;}.azu-gh-split>.azu-splitter{display:none;}#azuGhWizBackdrop .azu-modal,.azu-stepper-backdrop .azu-modal{height:auto;max-height:92vh;}.azu-gh-right{min-height:220px;}}',
+      '@media (max-width:780px){.azu-gh-stepper{grid-template-columns:1fr;}.azu-gh-split{grid-template-columns:1fr;gap:10px;overflow-y:auto;overflow-x:hidden;}.azu-gh-left{overflow:visible;padding-bottom:8px;}.azu-gh-split>.azu-splitter{display:none;}#azuGhWizBackdrop .azu-modal,.azu-stepper-backdrop .azu-modal{height:auto;max-height:95vh;}.azu-gh-right{min-height:240px;}}',
     ].join('');
     document.head.appendChild(st);
   }
@@ -395,9 +395,7 @@
     };
 
     const copyText = async (txt, okMsg) => {
-      const ok = typeof global.azuCopyText === 'function'
-        ? await global.azuCopyText(txt)
-        : await navigator.clipboard.writeText(txt).then(() => true, () => false);
+      const ok = typeof global.azuCopyText === 'function' ? await global.azuCopyText(txt) : false;
       notify(ok ? okMsg : txt, false);
     };
 
@@ -576,6 +574,7 @@
       footHint: '',
       doneText: _ghTr('Apply & Close'),
       collapsibleDone: true,
+      autoAdvance: true,
       initialFocusStep: '',
       onMount: null,
       onClose: null,
@@ -635,7 +634,7 @@
           '<div class="azu-gh-left">',
             cardsHtml,
           '</div>',
-          '<div class="azu-splitter" data-split-key="' + escHtml(cfg.splitKey) + '" data-split-var="--gh-wiz-left" data-split-min="280" data-split-max="560" data-split-other-min="420" data-tooltip="Drag to resize panels (double-click to reset)"></div>',
+          '<div class="azu-splitter" data-split-key="' + escHtml(cfg.splitKey) + '" data-split-var="--gh-wiz-left" data-split-min="320" data-split-max="660" data-split-other-min="420" data-tooltip="Drag to resize panels (double-click to reset)"></div>',
           '<div class="azu-gh-right">',
             '<div class="azu-gh-term-hd">',
               (cfg.rightExtraTab
@@ -751,11 +750,35 @@
       if (fo.scroll && leftPane) {
         const targetCard = bd.querySelector('[data-stepper-card="' + sid + '"]');
         if (targetCard) {
-          global.requestAnimationFrame(() => {
-            if (!closed && leftPane) {
-              leftPane.scrollTo({ top: Math.max(0, targetCard.offsetTop - 2), behavior: 'smooth' });
+          const scrollTargetIntoView = () => {
+            if (closed || !leftPane) return;
+            const paneH = leftPane.clientHeight || 0;
+            const cardTop = targetCard.offsetTop;
+            const cardH = targetCard.offsetHeight || 0;
+            const cardBottom = cardTop + cardH;
+            let destTop = Math.max(0, cardTop - 6);
+            if (paneH > 0 && cardH <= paneH - 20) {
+              const curTop = leftPane.scrollTop;
+              const curBottom = curTop + paneH;
+              if (cardBottom + 18 > curBottom) {
+                destTop = Math.max(0, Math.min(cardTop - 6, cardBottom - paneH + 22));
+              } else if (cardTop - 6 < curTop) {
+                destTop = Math.max(0, cardTop - 6);
+              } else {
+                return;
+              }
             }
-          });
+            if (typeof leftPane.scrollTo === 'function') {
+              leftPane.scrollTo({ top: destTop, behavior: 'smooth' });
+            } else {
+              leftPane.scrollTop = destTop;
+            }
+          };
+          if (typeof global.requestAnimationFrame === 'function') {
+            global.requestAnimationFrame(() => global.requestAnimationFrame(scrollTargetIntoView));
+          } else {
+            scrollTargetIntoView();
+          }
         }
       }
     };
@@ -773,30 +796,58 @@
       };
     });
 
+    const stepIds = steps.map((st, idx) => String(st.id || (idx + 1)));
+    const stepStates = {};
+    steps.forEach((st, idx) => { stepStates[String(st.id || (idx + 1))] = String(st.state || ''); });
+
+    const setStepState = (stepId, state, badgeText, badgeCls, sOpts) => {
+      const sid = String(stepId == null ? '' : stepId);
+      const stStr = String(state || '');
+      stepStates[sid] = stStr;
+      const pill = bd.querySelector('[data-stepper-pill="' + sid + '"]');
+      if (pill) {
+        const isAct = (sid === focusedStepId) && !stStr;
+        pill.className = 'azu-gh-step-pill' + (stStr ? (' ' + stStr) : (isAct ? ' active' : ''));
+      }
+      const card = bd.querySelector('[data-stepper-card="' + sid + '"]');
+      if (card) card.classList.toggle('is-done', stStr === 'ok');
+      const badge = bd.querySelector('[data-stepper-badge="' + sid + '"]');
+      if (badge) {
+        if (badgeText != null) badge.textContent = String(badgeText);
+        if (badgeCls != null) badge.className = 'azu-pill' + (badgeCls ? (' ' + badgeCls) : '');
+      }
+      const allowAuto = cfg.autoAdvance !== false && !(sOpts && sOpts.autoAdvance === false);
+      if (allowAuto && stStr === 'ok') {
+        const curIdx = stepIds.indexOf(sid);
+        if (curIdx >= 0) {
+          let nextId = '';
+          for (let i = curIdx + 1; i < stepIds.length; i += 1) {
+            if (stepStates[stepIds[i]] !== 'ok') { nextId = stepIds[i]; break; }
+          }
+          if (nextId) focusStep(nextId, { scroll: true, expand: true, collapseDone: !!cfg.collapsibleDone });
+        }
+      }
+    };
+    const setOverallBadge = (text, cls) => {
+      if (!overallEl) return;
+      overallEl.textContent = String(text || '');
+      overallEl.className = 'azu-pill' + (cls ? (' ' + cls) : '');
+    };
+
     const ctrl = {
       backdrop: bd,
       isClosed: () => closed,
       q: (sel) => bd.querySelector(sel),
       focusStep,
-      setStepState: (stepId, state, badgeText, badgeCls) => {
-        const sid = String(stepId == null ? '' : stepId);
-        const pill = bd.querySelector('[data-stepper-pill="' + sid + '"]');
-        if (pill) {
-          const isAct = (sid === focusedStepId) && !state;
-          pill.className = 'azu-gh-step-pill' + (state ? (' ' + state) : (isAct ? ' active' : ''));
-        }
-        const card = bd.querySelector('[data-stepper-card="' + sid + '"]');
-        if (card) card.classList.toggle('is-done', state === 'ok');
-        const badge = bd.querySelector('[data-stepper-badge="' + sid + '"]');
-        if (badge) {
-          if (badgeText != null) badge.textContent = String(badgeText);
-          if (badgeCls != null) badge.className = 'azu-pill' + (badgeCls ? (' ' + badgeCls) : '');
-        }
+      setStepState,
+      setStep: (stepId, opt) => {
+        const o = opt && typeof opt === 'object' ? opt : {};
+        setStepState(stepId, o.state, o.badge, o.badgeCls, o);
       },
-      setOverallBadge: (text, cls) => {
-        if (!overallEl) return;
-        overallEl.textContent = String(text || '');
-        overallEl.className = 'azu-pill' + (cls ? (' ' + cls) : '');
+      setOverallBadge,
+      setOverall: (opt) => {
+        if (typeof opt === 'string') setOverallBadge(opt, '');
+        else if (opt && typeof opt === 'object') setOverallBadge(opt.text, opt.cls);
       },
       setTermState: (text, cls) => {
         if (!termStateEl) return;

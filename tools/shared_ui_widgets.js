@@ -1123,5 +1123,332 @@
     };
   }
 
+
+  /* ===== Stage A: Dual-Mode Blocks <-> Raw Text, Floating Action Bar & Cross-Tool Handoff ===== */
+
+  function azuBindDualModeEditor(rootEl, opts) {
+    opts = opts || {};
+    const doc = (rootEl && rootEl.ownerDocument) || document;
+    let mode = opts.initialMode === 'raw' ? 'raw' : 'visual';
+    const unbinders = [];
+
+    function getTab(m) { return rootEl ? rootEl.querySelector('[data-dual-tab="' + m + '"]') : null; }
+    function getPane(m) { return rootEl ? rootEl.querySelector('[data-dual-pane="' + m + '"]') : null; }
+    function getRawInput() {
+      if (opts.rawEl) return opts.rawEl;
+      return rootEl ? rootEl.querySelector('[data-dual-raw], textarea.azu-dual-raw-ta') : null;
+    }
+
+    function applyDom(nextMode) {
+      mode = nextMode;
+      ['visual', 'raw'].forEach(function (m) {
+        const t = getTab(m);
+        const p = getPane(m);
+        const active = m === mode;
+        if (t) {
+          t.classList.toggle('active', active);
+          t.setAttribute('aria-selected', active ? 'true' : 'false');
+        }
+        if (p) p.classList.toggle('active', active);
+      });
+      if (typeof opts.onModeChange === 'function') opts.onModeChange(mode);
+    }
+
+    function setMode(nextMode, force) {
+      const target = nextMode === 'raw' ? 'raw' : 'visual';
+      if (!force && target === mode) return true;
+      const rawEl = getRawInput();
+      if (target === 'raw') {
+        if (typeof opts.toRaw === 'function') {
+          try {
+            const rawText = opts.toRaw();
+            if (rawEl && typeof rawText === 'string') rawEl.value = rawText;
+          } catch (err) {
+            if (typeof global.azuToast === 'function') global.azuToast(String(err && err.message ? err.message : err), 'err');
+            return false;
+          }
+        }
+        applyDom('raw');
+        return true;
+      }
+      if (typeof opts.fromRaw === 'function') {
+        const rawText = rawEl ? String(rawEl.value || '') : '';
+        try {
+          const res = opts.fromRaw(rawText);
+          if (res && typeof res === 'object' && res.ok === false) {
+            const fb = typeof global.azuUiString === 'function' ? global.azuUiString('dualParseError', 'Unable to parse raw text into blocks.') : 'Unable to parse raw text into blocks.';
+            if (typeof global.azuToast === 'function') global.azuToast(String(res.error || fb), 'err');
+            return false;
+          }
+        } catch (err) {
+          if (typeof global.azuToast === 'function') global.azuToast(String(err && err.message ? err.message : err), 'err');
+          return false;
+        }
+      }
+      applyDom('visual');
+      return true;
+    }
+
+    ['visual', 'raw'].forEach(function (m) {
+      const t = getTab(m);
+      if (!t) return;
+      const onClick = function () { setMode(m, false); };
+      t.addEventListener('click', onClick);
+      unbinders.push(function () { t.removeEventListener('click', onClick); });
+    });
+
+    if (opts.shortcut !== false) {
+      const onKey = function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && String(e.key || '').toLowerCase() === 'm') {
+          if (!rootEl || !rootEl.isConnected) return;
+          e.preventDefault();
+          setMode(mode === 'visual' ? 'raw' : 'visual', false);
+        }
+      };
+      doc.addEventListener('keydown', onKey);
+      unbinders.push(function () { doc.removeEventListener('keydown', onKey); });
+    }
+
+    applyDom(mode);
+    return {
+      getMode: function () { return mode; },
+      setMode: setMode,
+      syncToRaw: function () { return setMode('raw', true); },
+      syncToVisual: function () { return setMode('visual', true); },
+      destroy: function () {
+        for (let i = 0; i < unbinders.length; i++) { try { unbinders[i](); } catch (_) {} }
+      },
+    };
+  }
+
+  function azuCreateFloatingActionBar(opts) {
+    opts = opts || {};
+    const mount = opts.mount || document.body;
+    const uiStr = typeof global.azuUiString === 'function' ? global.azuUiString : function (_, fb) { return fb; };
+    const el = document.createElement('div');
+    el.className = 'azu-float-bar';
+    el.setAttribute('role', 'region');
+    el.setAttribute('aria-label', opts.ariaLabel || uiStr('selectionActions', 'Selection actions'));
+
+    const countEl = document.createElement('span');
+    countEl.className = 'azu-float-count';
+    const actsEl = document.createElement('div');
+    actsEl.className = 'azu-float-acts';
+    el.appendChild(countEl);
+    el.appendChild(actsEl);
+    mount.appendChild(el);
+
+    let actions = Array.isArray(opts.actions) ? opts.actions : [];
+    let currentCtx = null;
+
+    function renderActions() {
+      actsEl.innerHTML = '';
+      for (let i = 0; i < actions.length; i++) {
+        const act = actions[i];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'azu-btn small' + (act.variant ? ' ' + act.variant : '');
+        if (act.id) btn.setAttribute('data-action-id', String(act.id));
+        if (act.disabled) btn.disabled = true;
+        btn.textContent = String(act.label || act.id || '');
+        if (act.title) btn.title = String(act.title);
+        btn.addEventListener('click', function () {
+          if (typeof act.onClick === 'function') act.onClick(currentCtx);
+        });
+        actsEl.appendChild(btn);
+      }
+      if (typeof opts.onClear === 'function') {
+        const clr = document.createElement('button');
+        clr.type = 'button';
+        clr.className = 'azu-btn small';
+        clr.textContent = opts.clearLabel || uiStr('clearSelection', 'Clear');
+        clr.addEventListener('click', function () { opts.onClear(currentCtx); });
+        actsEl.appendChild(clr);
+      }
+    }
+
+    renderActions();
+    return {
+      el: el,
+      update: function (count, ctx) {
+        currentCtx = ctx;
+        const n = Number(count) || 0;
+        const fmt = typeof opts.formatCount === 'function'
+          ? opts.formatCount(n)
+          : String(n) + ' ' + uiStr('selectedItems', 'selected');
+        countEl.textContent = fmt;
+        el.classList.toggle('is-open', n > 0);
+      },
+      setActions: function (next) { actions = Array.isArray(next) ? next : []; renderActions(); },
+      setActionDisabled: function (id, disabled) {
+        const key = String(id || '');
+        if (!key) return;
+        const btns = actsEl.querySelectorAll ? actsEl.querySelectorAll('button[data-action-id]') : [];
+        for (let i = 0; i < btns.length; i++) {
+          if (btns[i].getAttribute('data-action-id') === key) btns[i].disabled = Boolean(disabled);
+        }
+      },
+      hide: function () { el.classList.remove('is-open'); },
+      destroy: function () { if (el.parentNode) el.parentNode.removeChild(el); },
+    };
+  }
+
+  const HANDOFF_STORAGE_KEY = 'azu_handoff_payload';
+  const HANDOFF_TTL_MS = 5 * 60 * 1000;
+
+  function azuPublishHandoff(targetTool, payload) {
+    const rec = {
+      target: String(targetTool || ''),
+      payload: payload || {},
+      ts: Date.now(),
+    };
+    try {
+      global.sessionStorage.setItem(HANDOFF_STORAGE_KEY, JSON.stringify(rec));
+    } catch (_) {}
+    try {
+      if (global.parent && global.parent !== global) {
+        global.parent.postMessage({ type: 'azu-handoff', target: rec.target, payload: rec.payload }, global.location.origin);
+      }
+    } catch (_) {}
+    return rec;
+  }
+
+  function azuConsumeHandoff(targetTool) {
+    try {
+      const raw = global.sessionStorage.getItem(HANDOFF_STORAGE_KEY);
+      if (!raw) return null;
+      const rec = JSON.parse(raw);
+      if (!rec || typeof rec !== 'object') return null;
+      if (Date.now() - Number(rec.ts || 0) > HANDOFF_TTL_MS) {
+        global.sessionStorage.removeItem(HANDOFF_STORAGE_KEY);
+        return null;
+      }
+      if (targetTool && rec.target && String(rec.target) !== String(targetTool)) return null;
+      global.sessionStorage.removeItem(HANDOFF_STORAGE_KEY);
+      return rec.payload || {};
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function azuCreateHandoffDock(opts) {
+    opts = opts || {};
+    const mount = opts.mount || document.body;
+    const uiStr = typeof global.azuUiString === 'function' ? global.azuUiString : function (_, fb) { return fb; };
+    const el = document.createElement('aside');
+    el.className = 'azu-handoff-dock';
+    el.setAttribute('aria-label', opts.ariaLabel || uiStr('handoffDock', 'Cross-tool dock'));
+
+    const head = document.createElement('div');
+    head.className = 'azu-handoff-head';
+    const titleEl = document.createElement('span');
+    titleEl.textContent = opts.title || uiStr('handoffTitle', 'Quick Handoff');
+    const headBtns = document.createElement('div');
+    headBtns.style.display = 'inline-flex';
+    headBtns.style.gap = '4px';
+
+    const colBtn = document.createElement('button');
+    colBtn.type = 'button';
+    colBtn.className = 'azu-btn xs';
+    colBtn.textContent = '-';
+    colBtn.title = uiStr('toggleCollapse', 'Collapse / Expand');
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'azu-btn xs';
+    closeBtn.textContent = 'x';
+    closeBtn.title = uiStr('close', 'Close');
+
+    headBtns.appendChild(colBtn);
+    headBtns.appendChild(closeBtn);
+    head.appendChild(titleEl);
+    head.appendChild(headBtns);
+
+    const body = document.createElement('div');
+    body.className = 'azu-handoff-body';
+    const summaryEl = document.createElement('div');
+    const chipsEl = document.createElement('div');
+    chipsEl.className = 'azu-handoff-chips';
+    const actsEl = document.createElement('div');
+    actsEl.className = 'azu-handoff-acts';
+    body.appendChild(summaryEl);
+    body.appendChild(chipsEl);
+    body.appendChild(actsEl);
+
+    el.appendChild(head);
+    el.appendChild(body);
+    mount.appendChild(el);
+
+    function toggleCollapse() {
+      const collapsed = el.classList.toggle('is-collapsed');
+      colBtn.textContent = collapsed ? '+' : '-';
+    }
+    colBtn.addEventListener('click', toggleCollapse);
+    closeBtn.addEventListener('click', function () { el.classList.remove('is-open'); });
+
+    return {
+      el: el,
+      setContext: function (ctx) {
+        ctx = ctx || {};
+        if (ctx.title) titleEl.textContent = String(ctx.title);
+        summaryEl.textContent = String(ctx.summary || '');
+        summaryEl.style.display = ctx.summary ? '' : 'none';
+        chipsEl.innerHTML = '';
+        const items = Array.isArray(ctx.items) ? ctx.items : [];
+        for (let i = 0; i < items.length; i++) {
+          const sp = document.createElement('span');
+          sp.className = 'azu-badge';
+          sp.textContent = String(items[i]);
+          chipsEl.appendChild(sp);
+        }
+        chipsEl.style.display = items.length ? '' : 'none';
+        actsEl.innerHTML = '';
+        const acts = Array.isArray(ctx.actions) ? ctx.actions : [];
+        for (let i = 0; i < acts.length; i++) {
+          const act = acts[i];
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'azu-btn small' + (act.variant ? ' ' + act.variant : '');
+          b.textContent = String(act.label || act.target || '');
+          b.addEventListener('click', function () {
+            if (act.target) azuPublishHandoff(act.target, act.payload || { items: items });
+            if (typeof act.onClick === 'function') act.onClick(act);
+          });
+          actsEl.appendChild(b);
+        }
+        if (ctx.open !== false) el.classList.add('is-open');
+      },
+      open: function () { el.classList.add('is-open'); },
+      close: function () { el.classList.remove('is-open'); },
+      toggleCollapse: toggleCollapse,
+      destroy: function () { if (el.parentNode) el.parentNode.removeChild(el); },
+    };
+  }
+
+  global.azuBindDualModeEditor = azuBindDualModeEditor;
+  global.azuCreateFloatingActionBar = azuCreateFloatingActionBar;
+  function azuBuildHandoffActions(currentTool, payload, entries) {
+    const cur = String(currentTool || '');
+    const list = Array.isArray(entries) ? entries : [];
+    const out = [];
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      if (!it || !it.target || String(it.target) === cur) continue;
+      out.push({
+        label: String(it.label || it.target),
+        target: String(it.target),
+        variant: it.variant !== undefined ? it.variant : (out.length === 0 ? 'primary' : ''),
+        payload: it.payload !== undefined ? it.payload : (payload || {}),
+        onClick: typeof it.onClick === 'function' ? it.onClick : undefined,
+      });
+    }
+    return out;
+  }
+
+  global.azuCreateHandoffDock = azuCreateHandoffDock;
+  global.azuPublishHandoff = azuPublishHandoff;
+  global.azuConsumeHandoff = azuConsumeHandoff;
+  global.azuBuildHandoffActions = azuBuildHandoffActions;
+
   global.azuBindBlockSort = azuBindBlockSort;
 })(window);

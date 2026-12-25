@@ -943,6 +943,7 @@
       languages: state.languages.slice(),
       bilingual: state.languages.length > 1,
       partial_update: Boolean($('partialUpdateCb')?.checked),
+      raw_overrides: state.rawOverrides || {},
       license_key: state.selectedLicenseKey,
       license_spdx: licSpdx,
       year: ($('copyrightYearInp')?.value || '').trim(),
@@ -1224,6 +1225,61 @@
       if (!tray) return;
       const open = tray.classList.toggle('open');
       $('togglePaletteBtn')?.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) $('rdsPaletteSearch')?.focus();
+    });
+
+    $('rdsPaletteSearch')?.addEventListener('input', (e) => {
+      const q = String(e.target.value || '').trim().toLowerCase();
+      document.querySelectorAll('#rdsPaletteGrid .rds-pal-chip, #rdsPaletteGrid button').forEach((btn) => {
+        const hay = (btn.textContent + ' ' + (btn.title || '')).toLowerCase();
+        btn.style.display = (!q || hay.includes(q)) ? '' : 'none';
+      });
+    });
+
+    function refreshPrecheckBanner() {
+      const bar = $('rdsPrecheckBar');
+      const msg = $('rdsPrecheckMsg');
+      if (!bar || !msg) return;
+      const missing = [];
+      if (!$('projectNameInp')?.value.trim()) missing.push('專案名稱');
+      if (!$('repoSlugInp')?.value.trim()) missing.push('GitHub Repo Slug');
+      if (missing.length) {
+        bar.hidden = false;
+        msg.textContent = `寫入前檢查：尚未填寫 ${missing.join('、')}。`;
+      } else {
+        bar.hidden = true;
+      }
+    }
+    ['projectNameInp', 'repoSlugInp'].forEach((id) => $(id)?.addEventListener('input', refreshPrecheckBanner));
+    setTimeout(refreshPrecheckBanner, 400);
+
+    state.rawOverrides = state.rawOverrides || {};
+    if (typeof window.azuBindDualModeEditor === 'function' && $('rdsDualRoot')) {
+      window.azuBindDualModeEditor($('rdsDualRoot'), {
+        toRaw: () => {
+          const cur = state.activeFile || 'README.md';
+          if (state.rawOverrides[cur]) return state.rawOverrides[cur];
+          const files = state.previewFiles || {};
+          const entry = files[cur] || files['README.md'];
+          return String((entry && entry.content) || entry || $('previewRawEl')?.textContent || '');
+        },
+        fromRaw: (rawText) => {
+          const cur = state.activeFile || 'README.md';
+          if (typeof rawText === 'string' && rawText.trim()) {
+            state.rawOverrides[cur] = rawText;
+            schedulePreview();
+          }
+          return { ok: true };
+        },
+      });
+    }
+    $('rdsApplyRawToPreviewBtn')?.addEventListener('click', () => {
+      const rawText = $('rdsRawTextarea')?.value || '';
+      const cur = state.activeFile || 'README.md';
+      if (rawText.trim()) state.rawOverrides[cur] = rawText;
+      else delete state.rawOverrides[cur];
+      runPreview();
+      toast('已將純文字內容同步至預覽與寫入清單', 'ok');
     });
 
     $('expandAllBlocksBtn')?.addEventListener('click', () => {
@@ -1378,12 +1434,10 @@
         await window.azuCopyTextWithToast(info.content, `已複製 ${state.activeFile} 內容`);
         return;
       }
-      try {
-        await navigator.clipboard.writeText(info.content);
-        toast(`已複製 ${state.activeFile} 內容`, 'ok');
-      } catch (_) {
-        toast('無法寫入剪貼簿', 'error');
-      }
+      const copied = typeof window.azuCopyText === 'function'
+        ? await window.azuCopyText(info.content)
+        : false;
+      toast(copied ? `已複製 ${state.activeFile} 內容` : '無法寫入剪貼簿', copied ? 'ok' : 'error');
     });
 
     $('downloadPreviewBtn')?.addEventListener('click', () => {
@@ -1468,10 +1522,15 @@
       renderLicenseOptions();
     } catch (_) {}
 
+    const handoff = typeof window.azuConsumeHandoff === 'function'
+      ? (window.azuConsumeHandoff('azu_repo_docs') || window.azuConsumeHandoff('repo_docs_studio'))
+      : null;
+    const handoffDir = handoff && handoff.target_dir ? String(handoff.target_dir) : '';
     const params = new URLSearchParams(window.location.search);
-    const qsDir = params.get('dir') || params.get('root') || '';
+    const qsDir = handoffDir || params.get('dir') || params.get('root') || '';
     if (qsDir && $('targetDir')) {
       $('targetDir').value = qsDir;
+      if (handoffDir) toast('已接收來自其他工具的專案目錄交接', 'ok');
     } else {
       try {
         const def = await apiGet('/api/docs/default-root');

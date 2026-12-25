@@ -2,7 +2,7 @@
   const esc = (s) => window.azuEsc ? window.azuEsc(s) : String(s == null ? '' : s);
   const toast = (msg, err) => { if (window.azuToast) window.azuToast(msg, !!err); };
   const api = (url, body) => window.azuApiJson(url, body);
-  const state = { env: null, lastCs: '', selectedPresetVal: '', selectedScPresetId: '' };
+  const state = { env: null, lastCs: '', selectedPresetVal: '', selectedScPresetId: '', handoffDock: null };
 
   function switchTab(tab) {
     document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('primary', b.dataset.tab === tab));
@@ -83,8 +83,8 @@
     }
 
     $('protoStatus').innerHTML = pr.registered
-      ? `<span class="azu-pill ok">已註冊 azu://</span> <code style="margin-left:6px;">${esc(pr.command || '')}</code>`
-      : `<span class="azu-pill warn">尚未註冊 azu://</span> ${env.is_windows ? '點擊下方按鈕即可免管理員權限寫入 HKCU。' : '目前非 Windows 環境，可先下載 .reg 檔到 Windows 匯入。'}`;
+      ? `<div class="azu-zone is-ok"><div class="azu-zone-body"><span class="azu-pill ok">已註冊 azu://</span> <code style="margin-left:6px;">${esc(pr.command || '')}</code></div></div>`
+      : `<div class="azu-zone is-warn"><div class="azu-zone-body"><span class="azu-pill warn">尚未註冊 azu://</span> ${env.is_windows ? '點擊下方按鈕即可免管理員權限寫入 HKCU。' : '目前非 Windows 環境，可先下載 .reg 檔到 Windows 匯入。'}</div></div>`;
 
     $('presetLinks').innerHTML = (env.presets || []).map(p => `
       <div class="lb-preset-row">
@@ -105,8 +105,8 @@
 
     const blocked = env.blocked_files || [];
     $('blockedList').innerHTML = blocked.length
-      ? `<div style="color:var(--warn);margin-bottom:6px;">偵測到 ${blocked.length} 個檔案帶有下載驗證標記：</div><ul style="margin:0;padding-left:18px;">${blocked.map(f => `<li class="mono">${esc(f)}</li>`).join('')}</ul>`
-      : `<div style="color:var(--ok);">目前未偵測到帶有 Zone.Identifier 下載驗證標記的腳本檔。</div>`;
+      ? `<div class="azu-zone is-warn"><div class="azu-zone-body"><div style="font-weight:600;margin-bottom:4px;">偵測到 ${blocked.length} 個檔案帶有下載驗證標記：</div><ul style="margin:0;padding-left:18px;">${blocked.map(f => `<li class="mono">${esc(f)}</li>`).join('')}</ul></div></div>`
+      : `<div class="azu-zone is-ok"><div class="azu-zone-body">目前未偵測到帶有 Zone.Identifier 下載驗證標記的腳本檔。</div></div>`;
   }
 
   async function inspectEnv() {
@@ -146,10 +146,11 @@
         keep_source: $('keepSourceChk').checked,
       });
       if (res.compiled) {
-        $('buildResult').innerHTML = `<span class="azu-pill ok">編譯成功</span> <code class="mono">${esc(res.exe_path)}</code>（${res.size_bytes} bytes）`;
+        $('buildResult').innerHTML = `<div class="azu-zone is-ok"><div class="azu-zone-body"><span class="azu-pill ok">編譯成功</span> <code class="mono">${esc(res.exe_path)}</code>（${res.size_bytes} bytes）</div></div>`;
         toast('已編譯原生 .exe 啟動器');
+        openLauncherHandoff(res.exe_path || $('outputDir').value.trim());
       } else {
-        $('buildResult').innerHTML = `<span class="azu-pill warn">已匯出建置套件</span> <code>${esc(res.cs_path)}</code><div style="margin-top:4px;color:var(--muted);">${esc(res.note || '')}</div>`;
+        $('buildResult').innerHTML = `<div class="azu-zone is-warn"><div class="azu-zone-body"><span class="azu-pill warn">已匯出建置套件</span> <code>${esc(res.cs_path)}</code><div style="margin-top:4px;color:var(--muted);">${esc(res.note || '')}</div></div></div>`;
         toast('已匯出 .cs 與編譯腳本');
       }
       await previewCs();
@@ -176,6 +177,7 @@
     catch (err) { toast(err.message || '註冊失敗', true); }
   };
   $('unregProtoBtn').onclick = async () => {
+    if (window.azuConfirm && !(await window.azuConfirm('確定要從本機登錄檔解除 azu:// 自訂協定嗎？解除後網頁將無法直接喚起本機工具。'))) return;
     try { await api('/api/launcher/unregister-protocol', { scheme: 'azu' }); toast('已解除 azu:// 協定'); await inspectEnv(); }
     catch (err) { toast(err.message || '解除失敗', true); }
   };
@@ -187,8 +189,10 @@
     } catch (err) { toast(err.message || '匯出失敗', true); }
   };
   $('unblockBtn').onclick = async () => {
+    const dir = $('targetDir').value.trim();
+    if (window.azuConfirm && !(await window.azuConfirm(`確定要批次解除「${dir || '目前目錄'}」下所有檔案的下載驗證標記 (Zone.Identifier) 嗎？`))) return;
     try {
-      const r = await api('/api/launcher/unblock', { target_dir: $('targetDir').value.trim() });
+      const r = await api('/api/launcher/unblock', { target_dir: dir });
       toast(r.note || `已解除 ${r.unblocked_count || 0} 個檔案的下載驗證標記`);
       await inspectEnv();
     } catch (err) { toast(err.message || '解除失敗', true); }
@@ -221,8 +225,136 @@
     state.selectedPresetVal = '';
   });
 
-  window.azuInitRepoTool({ defaultRootUrl: '/api/launcher/default-root', repoSel: 'repoSel', targetInput: 'targetDir', onScan: inspectEnv });
-  
+  function openLauncherHandoff(builtPath) {
+    if (!state.handoffDock) return;
+    const root = ($('targetDir').value || '').trim();
+    state.handoffDock.setContext({
+      title: '啟動器建置跨工具接續',
+      summary: '已產生啟動器檔案，可直接交接至發版壓縮包或文件工作室：',
+      items: [builtPath || ($('outputDir').value || '').trim() || root].filter(Boolean),
+      actions: [
+        {
+          label: '送往發版壓縮包',
+          target: 'azu_release_bundle',
+          variant: 'primary',
+          payload: { target_dir: root },
+          onClick: () => toast('已交接專案至發版壓縮包工作室'),
+        },
+        {
+          label: '送往文件工作室',
+          target: 'azu_repo_docs',
+          payload: { target_dir: root },
+          onClick: () => toast('已交接專案至文件工作室'),
+        },
+      ],
+    });
+  }
+
+  function openLauncherWizard() {
+    if (typeof window.azuOpenStepperModal !== 'function') {
+      inspectEnv();
+      return;
+    }
+    const env = state.env || {};
+    const s = env.summary || {};
+    const root = ($('targetDir').value || '').trim() || '（尚未指定專案）';
+    const appName = ($('appName').value || 'AzuHub').trim();
+    const targetPath = ($('targetPath').value || '').trim() || '（尚未指定目標腳本）';
+    window.azuOpenStepperModal({
+      id: 'lbWizardBackdrop',
+      title: '啟動器建置與部署流程精靈',
+      icon: 'sparkle',
+      doneText: '關閉',
+      initialLog: `[Launcher Builder] Root: ${root}\nApp: ${appName} | csc=${Boolean(s.csc_available)} | azu://=${Boolean(s.protocol_registered)}\n`,
+      steps: [
+        {
+          id: 'env',
+          label: '環境檢核',
+          title: '平台環境與驗證標記檢核',
+          badge: s.csc_available ? 'csc 可用' : '匯出模式',
+          state: state.env ? 'ok' : '',
+          bodyHtml: `<div class="azu-zone ${s.blocked_count > 0 ? 'is-warn' : 'is-info'}"><div class="azu-zone-body">`
+            + `<div>專案根目錄：<code>${esc(root)}</code>（平台：${esc(env.platform || '-')}）</div>`
+            + `<div>編譯環境：<strong>${s.csc_available ? '內建 csc.exe 可直接編譯' : '跨平台匯出 .cs 套件'}</strong> · <code>azu://</code>：${s.protocol_registered ? '已註冊' : '未註冊'}</div>`
+            + `<div>帶下載驗證標記檔案：<strong>${s.blocked_count || 0}</strong> 個</div>`
+            + `<div class="azu-row" style="margin-top:6px;">`
+            + `<button type="button" id="lbWizInspectBtn" class="azu-btn small">重新偵測環境</button>`
+            + (s.blocked_count > 0 ? `<button type="button" id="lbWizUnblockBtn" class="azu-btn small">解除驗證標記</button>` : '')
+            + `</div></div></div>`,
+        },
+        {
+          id: 'build',
+          label: '編譯啟動器',
+          title: '編譯原生 .exe 啟動器',
+          badge: esc(appName),
+          bodyHtml: `<div class="azu-zone is-accent"><div class="azu-zone-body">`
+            + `<div>目標腳本：<code>${esc(targetPath)}</code></div>`
+            + `<div>輸出名稱：<strong>${esc(appName)}.exe</strong> · 靜默視窗：${$('hideConsoleChk').checked ? '是' : '否'}</div>`
+            + `<div class="azu-row" style="margin-top:6px;">`
+            + `<button type="button" id="lbWizPreviewBtn" class="azu-btn small">預覽 C# 原始碼</button>`
+            + `<button type="button" id="lbWizBuildBtn" class="azu-btn small primary">立即編譯 .exe</button>`
+            + `</div></div></div>`,
+        },
+        {
+          id: 'deploy',
+          label: '協定與發版',
+          title: '協定橋接、捷徑與發版接續',
+          badge: s.protocol_registered ? '已註冊' : '選用',
+          bodyHtml: `<div class="azu-zone is-ok"><div class="azu-zone-body">`
+            + `<div>可選擇註冊 <code>azu://</code> 協定、建立桌面捷徑，或將專案直接交接至發版壓縮包工作室。</div>`
+            + `<div class="azu-row" style="margin-top:6px;">`
+            + `<button type="button" id="lbWizProtoBtn" class="azu-btn small">一鍵註冊 azu://</button>`
+            + `<button type="button" id="lbWizHandoffBtn" class="azu-btn small primary">交接至發版壓縮包</button>`
+            + `</div></div></div>`,
+        },
+      ],
+      onMount: (ctrl) => {
+        document.getElementById('lbWizInspectBtn')?.addEventListener('click', async () => {
+          ctrl.appendLog('[Inspect] Refreshing environment...\n');
+          await inspectEnv();
+          ctrl.setStepState('env', 'ok', '已更新');
+          ctrl.appendLog('[Inspect] Done.\n');
+        });
+        document.getElementById('lbWizUnblockBtn')?.addEventListener('click', async () => {
+          ctrl.appendLog('[Unblock] Removing Zone.Identifier...\n');
+          $('unblockBtn')?.click();
+          ctrl.setStepState('env', 'ok', '已解除');
+        });
+        document.getElementById('lbWizPreviewBtn')?.addEventListener('click', async () => {
+          ctrl.appendLog('[Preview] Generating C# source...\n');
+          await previewCs();
+          ctrl.appendLog('[Preview] C# source updated.\n');
+        });
+        document.getElementById('lbWizBuildBtn')?.addEventListener('click', async () => {
+          ctrl.appendLog('[Build] Compiling native launcher...\n');
+          await buildExe();
+          ctrl.setStepState('build', 'ok', '已完成');
+          ctrl.appendLog('[Build] Finished.\n');
+        });
+        document.getElementById('lbWizProtoBtn')?.addEventListener('click', () => {
+          ctrl.appendLog('[Protocol] Registering azu://...\n');
+          $('regProtoBtn')?.click();
+        });
+        document.getElementById('lbWizHandoffBtn')?.addEventListener('click', () => {
+          ctrl.close();
+          openLauncherHandoff($('outputDir').value.trim());
+        });
+      },
+    });
+  }
+
+  $('btnLauncherWizard')?.addEventListener('click', openLauncherWizard);
+  if (typeof window.azuCreateHandoffDock === 'function') {
+    state.handoffDock = window.azuCreateHandoffDock({ title: '啟動器跨工具傳遞' });
+  }
+  window.azuInitRepoTool({
+    defaultRootUrl: '/api/launcher/default-root',
+    repoSel: 'repoSel',
+    targetInput: 'targetDir',
+    handoffTool: 'azu_launcher_builder',
+    onHandoff: () => toast('已接收來自其他工具的專案交接'),
+    onScan: inspectEnv,
+  });
   if (window.azuAttachFolderBrowse) {
     window.azuAttachFolderBrowse('outputDir', { rootInput: 'targetDir' });
   }

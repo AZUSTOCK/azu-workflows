@@ -106,6 +106,14 @@ Use these patterns for multi-pane workbenches (Git Workbench, Embed Studio, Vers
 
 ---
 
+### 10. Semantic Zones, Floating Selection Bars & Cross-Tool Handoff (`.azu-zone` / `shared_ui_widgets.js`)
+- **Semantic Zones (`.azu-zone`)**: Use `is-info`, `is-ok`, `is-warn`, `is-err`, or `is-accent` for 3px left semantic accent stripes, soft tinted backgrounds, `min-width: 0` flex guards, and `code` wrapping inside stepper modals and status banners.
+- **Floating Selection Bar (`azuCreateFloatingActionBar`)**: Batch checkbox tools call `.update(count)` to reveal a centered bottom action bar when `count > 0`, toggle individual buttons via `.setActionDisabled(id, disabled)`, and automatically reserve bottom scroll padding via `body:has(.azu-float-bar.is-open)`.
+- **Cross-Tool Handoff Dock (`azuCreateHandoffDock`)**: Positioned at `bottom: 76px` (clearing both toasts and floating bars) with `max-height` scrolling; pairs with `azuPublishHandoff()`, `azuConsumeHandoff()`, `azuBuildHandoffActions()`, and race-free `azuInitRepoTool({ handoffTool, onHandoff })`.
+
+### 11. Visual / Raw Dual-Mode Editor (`azuBindDualModeEditor`)
+- Tools supporting both structured/block editing and raw source editing (such as `repo_docs_studio`) use `.azu-dual-wrap` with `azuBindDualModeEditor(rootEl, { toRaw, fromRaw })`, guarding against parse errors before switching back to visual mode.
+
 ## Part 3: Component Selection Matrix
 
 | Scenario | Recommended Pattern (Level 1 / Level 2) | Avoid |

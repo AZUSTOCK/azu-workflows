@@ -2104,6 +2104,262 @@ body.azu-resizing-row, body.azu-resizing-row * { cursor: row-resize !important; 
     box-shadow: var(--focus-ring);
   }
 
+  /* 24. Semantic Zone Cards & Pre-check / Draft Banners */
+  .azu-zone {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .azu-zone-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: 8px 12px;
+    background: var(--panel-2);
+    border-bottom: 1px solid var(--border);
+    font-size: var(--fs-sm);
+    font-weight: 700;
+    color: var(--text);
+  }
+  .azu-zone-body {
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .azu-zone-body code { overflow-wrap: anywhere; }
+  .azu-zone.is-info { border-color: var(--info-border); border-left: 3px solid var(--info); background: color-mix(in srgb, var(--info-soft) 45%, var(--panel)); }
+  .azu-zone.is-info > .azu-zone-head { background: var(--info-soft); border-bottom-color: var(--info-border); color: var(--info); }
+  .azu-zone.is-accent { border-color: var(--border-accent); border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent-soft) 45%, var(--panel)); }
+  .azu-zone.is-accent > .azu-zone-head { background: var(--accent-soft); border-bottom-color: var(--border-accent); color: var(--accent); }
+  .azu-zone.is-warn { border-color: var(--warn-border); border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn-soft) 45%, var(--panel)); }
+  .azu-zone.is-warn > .azu-zone-head { background: var(--warn-soft); border-bottom-color: var(--warn-border); color: var(--warn); }
+  .azu-zone.is-ok { border-color: var(--ok-border); border-left: 3px solid var(--ok); background: color-mix(in srgb, var(--ok-soft) 45%, var(--panel)); }
+  .azu-zone.is-ok > .azu-zone-head { background: var(--ok-soft); border-bottom-color: var(--ok-border); color: var(--ok); }
+  .azu-zone.is-err { border-color: var(--err-border); border-left: 3px solid var(--err); background: color-mix(in srgb, var(--err-soft) 45%, var(--panel)); }
+  .azu-zone.is-err > .azu-zone-head { background: var(--err-soft); border-bottom-color: var(--err-border); color: var(--err); }
+
+  .azu-precheck-bar {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    font-size: var(--fs-sm);
+  }
+  .azu-precheck-bar[hidden] { display: none; }
+  .azu-precheck-bar.is-warn { border-color: var(--warn-border); background: var(--warn-soft); color: var(--warn); }
+  .azu-precheck-bar.is-err { border-color: var(--err-border); background: var(--err-soft); color: var(--err); }
+  .azu-precheck-bar.is-info { border-color: var(--info-border); background: var(--info-soft); color: var(--info); }
+  .azu-precheck-bar.is-ok { border-color: var(--ok-border); background: var(--ok-soft); color: var(--ok); }
+  .azu-precheck-msg { flex: 1 1 auto; min-width: 0; line-height: 1.45; }
+  .azu-precheck-acts { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+  /* 25. Micro UX Strip, Inline Find/Replace Bar & Grouped Sticky Toolbar */
+  .azu-ux-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 5px 10px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: var(--fs-xs);
+    color: var(--muted);
+  }
+  .azu-find-bar {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 6px 10px;
+    background: var(--panel-2);
+    border: 1px solid var(--border-accent);
+    border-radius: var(--radius-sm);
+  }
+  .azu-find-bar.is-open { display: flex; }
+  .azu-find-count { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--muted); min-width: 44px; text-align: center; }
+
+  .azu-inline-bar {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 6px 8px;
+    background: var(--header-bg);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+  }
+  .azu-inline-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 5px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--panel);
+  }
+
+  /* 26. Dual-Mode Visual Blocks <-> Raw Text Editor & Searchable Block Palette */
+  .azu-dual-wrap {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--panel);
+    overflow: hidden;
+  }
+  .azu-dual-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 6px 10px;
+    background: var(--panel-2);
+    border-bottom: 1px solid var(--border);
+  }
+  .azu-dual-pane { display: none; flex: 1 1 auto; min-height: 0; }
+  .azu-dual-pane.active { display: flex; flex-direction: column; }
+  .azu-dual-raw-ta {
+    width: 100%;
+    min-height: 280px;
+    flex: 1 1 auto;
+    border: 0;
+    border-radius: 0;
+    padding: 12px;
+    background: var(--code-bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: var(--fs-sm);
+    line-height: 1.6;
+    resize: vertical;
+    tab-size: 2;
+  }
+  .azu-dual-raw-ta:focus { outline: none; box-shadow: inset 0 0 0 1px var(--border-accent); }
+
+  .azu-block-card.is-collapsed > .azu-block-body { display: none; }
+
+  /* 27. Floating Selection Action Bar (Bottom-Center Capsule) */
+  body:has(.azu-float-bar.is-open) { padding-bottom: 84px; }
+  .azu-float-bar {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    z-index: var(--z-pop);
+    transform: translate(-50%, 16px);
+    opacity: 0;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    max-width: calc(100vw - 32px);
+    padding: 8px 14px;
+    border-radius: 18px;
+    border: 1px solid var(--border-accent);
+    background: var(--header-bg);
+    backdrop-filter: blur(12px);
+    box-shadow: var(--shadow-pop);
+    color: var(--text);
+    font-size: var(--fs-sm);
+    transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
+  }
+  .azu-float-bar.is-open {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translate(-50%, 0);
+  }
+  .azu-float-count {
+    font-weight: 700;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+  .azu-float-acts {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  /* 28. Cross-Tool Floating Handoff Dock (Bottom-Right Collapsible Capsule) */
+  .azu-handoff-dock {
+    position: fixed;
+    right: 18px;
+    bottom: 76px;
+    transition: bottom var(--dur-base) var(--ease-out);
+    z-index: var(--z-pop);
+    width: min(340px, calc(100vw - 32px));
+    max-height: calc(100vh - 110px);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-accent);
+    background: var(--header-bg);
+    backdrop-filter: blur(12px);
+    box-shadow: var(--shadow-pop);
+    color: var(--text);
+    overflow: hidden;
+    display: none;
+    flex-direction: column;
+  }
+  .azu-handoff-dock.is-open { display: flex; }
+  .azu-handoff-dock.is-collapsed { width: auto; }
+  .azu-handoff-dock.is-collapsed > .azu-handoff-body { display: none; }
+  .azu-handoff-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--accent-soft);
+    border-bottom: 1px solid var(--border-accent);
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .azu-handoff-dock.is-collapsed > .azu-handoff-head { border-bottom: 0; }
+  .azu-handoff-body {
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: var(--fs-xs);
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .azu-handoff-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    max-height: 76px;
+    overflow-y: auto;
+  }
+  .azu-handoff-acts {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
   /* 23. Reduced Motion Accessibility */
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {

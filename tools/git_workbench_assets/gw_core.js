@@ -49,7 +49,7 @@ function summarizePrChecks(rollup) {
   };
 }
 const savedView = (() => { try { const v = localStorage.getItem('azu_gw_changes_view'); return (v === 'flat' || v === 'tree' || v === 'explorer') ? v : 'flat'; } catch (_) { return 'flat'; } })();
-const state = { data: null, selectedCommit: '', selectedCommitFiles: 0, selectedChangePath: '', activeTab: 'changes', jumpBackCtx: null, returnToGraphCtx: null, graphLayout: null, commits: [], commitsHasMore: false, commitsLoading: false, commitBranch: '', commitQuery: '', commitAuthor: '', commitPath: '', commitReqId: 0, commitSearchTimer: null, changesViewMode: savedView, collapsedDirs: new Set(), repoTreeFiles: null, repoTreeRoot: '', pendingPartialRevert: null, ghDetailCache: new Map(), ghDetailReqId: 0, tagRemoteLoaded: false, ruleTreeMode: 'gitignore', ruleTreeEdMode: 'blocks', ruleTreeFilter: 'all', ruleTreeSearch: '', ruleTreeData: null, ruleTreeDirty: true, ruleTreeCollapsed: new Set(), ruleSavedText: '', ruleDraftText: '', ruleHighlightPat: '', ruleSelectedPath: '', rulePreviewTimer: null, ruleUndoStack: [], ruleRedoStack: [], ruleRawSnapTimer: null, ruleRawSnapBase: null, ruleHoverExpandTimer: null, ruleBlockFilter: 'all', ruleCollapsedGroups: new Set(), ruleDragLine: -1, ruleDragType: '', ruleDragGrpStart: -1, ruleDragGrpEnd: -1 };
+const state = { data: null, selectedCommit: '', selectedCommitFiles: 0, selectedChangePath: '', selectedChangePaths: new Set(), activeTab: 'changes', jumpBackCtx: null, returnToGraphCtx: null, graphLayout: null, commits: [], commitsHasMore: false, commitsLoading: false, commitBranch: '', commitQuery: '', commitAuthor: '', commitPath: '', commitReqId: 0, commitSearchTimer: null, changesViewMode: savedView, collapsedDirs: new Set(), repoTreeFiles: null, repoTreeRoot: '', pendingPartialRevert: null, ghDetailCache: new Map(), ghDetailReqId: 0, tagRemoteLoaded: false, ruleTreeMode: 'gitignore', ruleTreeEdMode: 'blocks', ruleTreeFilter: 'all', ruleTreeSearch: '', ruleTreeData: null, ruleTreeDirty: true, ruleTreeCollapsed: new Set(), ruleSavedText: '', ruleDraftText: '', ruleHighlightPat: '', ruleSelectedPath: '', rulePreviewTimer: null, ruleUndoStack: [], ruleRedoStack: [], ruleRawSnapTimer: null, ruleRawSnapBase: null, ruleHoverExpandTimer: null, ruleBlockFilter: 'all', ruleCollapsedGroups: new Set(), ruleDragLine: -1, ruleDragType: '', ruleDragGrpStart: -1, ruleDragGrpEnd: -1 };
 const GRAPH_COLORS = ['#38bdf8', '#a78bfa', '#34d399', '#fbbf24', '#f472b6', '#fb923c', '#2dd4bf', '#818cf8'];
 const ROW_H = 54;
 const LANE_W = 16;
@@ -98,7 +98,7 @@ function switchTab(tab) {
   if (state.returnToGraphCtx && state.returnToGraphCtx.targetTab !== tab) {
     state.returnToGraphCtx = null;
   }
-  state.activeTab = tab;
+  state.activeTab = tab; syncChangesFloatBar();
   syncJumpBackBtn();
   syncReturnToGraphBtns();
   document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('primary', b.dataset.tab === tab));
@@ -1039,8 +1039,9 @@ function renderAll(d, opts) {
         fBtns.push(`<button type="button" class="azu-btn xs warn azu-icon-btn" data-ignore="${esc(item.path)}" title="加入 .gitignore" aria-label="加入 .gitignore"><span data-svg="eyeOff"></span></button>`);
       }
       const acts = fBtns.length ? `<div class="gw-tree-acts">${fBtns.join('')}</div>` : '';
+      const selChk = f ? `<input type="checkbox" class="gw-chg-sel" data-chg-sel="${esc(item.path)}" ${state.selectedChangePaths.has(item.path) ? 'checked' : ''} style="margin:0 4px 0 0;flex-shrink:0;cursor:pointer;" title="勾選以批次操作" />` : '';
       out += `<div class="gw-tree-file${item.path === state.selectedChangePath ? ' active' : ''}" data-change-path="${esc(item.path)}" style="padding-left:${pad}px;">
-        <div class="gw-tree-left">${badge}<span class="gw-tree-name${clsName}" title="${esc(item.path)} — ${esc(statusTip)}">${esc(item.name)}</span></div>${acts}
+        <div class="gw-tree-left">${selChk}${badge}<span class="gw-tree-name${clsName}" title="${esc(item.path)} — ${esc(statusTip)}">${esc(item.name)}</span></div>${acts}
       </div>`;
     });
     return out;
@@ -1051,7 +1052,8 @@ function renderAll(d, opts) {
       ? window.azuGitStatusMeta(f.code, f.untracked)
       : { code: f.untracked ? 'U' : (String(f.code || '').trim() || '?'), title: String(f.code || ''), untracked: Boolean(f.untracked) };
     return `<div class="azu-list-item${f.path === state.selectedChangePath ? ' active' : ''}" data-change-path="${esc(f.path)}">
-    <div style="min-width:0;flex:1;">
+    <div style="min-width:0;flex:1;display:flex;align-items:center;">
+      <input type="checkbox" class="gw-chg-sel" data-chg-sel="${esc(f.path)}" ${state.selectedChangePaths.has(f.path) ? 'checked' : ''} style="margin:0 6px 0 0;flex-shrink:0;cursor:pointer;" title="勾選以批次操作" />
       <span class="azu-pill ${isStaged ? 'ok' : (stMeta.untracked ? 'warn' : 'local')}" title="${esc(stMeta.title)}"${stMeta.titleKey ? ` data-azu-ui-title="${esc(stMeta.titleKey)}" data-azu-ui-title-fb="${esc(stMeta.titleFb || stMeta.title)}"` : ''} style="font-size:10px;">${esc(stMeta.code)}</span>
       <span class="mono" style="font-size:12px;margin-left:6px;word-break:break-all;">${esc(f.path)}</span>
     </div>
@@ -1075,9 +1077,18 @@ function renderAll(d, opts) {
         renderChangesBody();
       };
     });
+    $('changesList').querySelectorAll('[data-chg-sel]').forEach(chk => {
+      chk.onchange = () => {
+        const p = chk.dataset.chgSel;
+        if (chk.checked) state.selectedChangePaths.add(p);
+        else state.selectedChangePaths.delete(p);
+        syncChangesFloatBar();
+      };
+    });
+    syncChangesFloatBar();
     $('changesList').querySelectorAll('[data-change-path]').forEach(row => {
       row.onclick = (e) => {
-        if (e.target.closest('button')) return;
+        if (e.target.closest('button, input')) return;
         const rel = row.dataset.changePath;
         if (state.selectedChangePath === rel) {
           state.selectedChangePath = '';
@@ -1961,7 +1972,9 @@ $('initRepoBtn').onclick = () => withBtnBusy($('initRepoBtn'), '', async () => {
       remote_url: remote,
       initial_commit: doCommit,
       commit_message: msg,
+      create_dir: !!($('initCreateDirChk') && $('initCreateDirChk').checked),
     });
+    if (r.target_dir) $('targetDir').value = r.target_dir;
     toast(r.warning ? '已初始化 Git，但初始 Commit 已略過' : '已初始化 Git 儲存庫');
     await inspectRepo();
   } catch (err) { toast(err.message || '初始化 Git 失敗', true); }
@@ -2009,9 +2022,11 @@ $('cleanMergedBtn').onclick = () => withBtnBusy($('cleanMergedBtn'), '', async (
 const syncCommitLen = () => {
   const first = ($('commitMsgInp').value || '').split('\n')[0].length;
   const el = $('commitLenHint');
-  if (!el) return;
-  el.textContent = `${first} / 72`;
-  el.style.color = first > 72 ? 'var(--warn)' : 'var(--muted)';
+  if (el) {
+    el.textContent = `${first} / 72`;
+    el.style.color = first > 72 ? 'var(--warn)' : 'var(--muted)';
+  }
+  syncCommitCmdPreview();
 };
 $('stageAllBtn').onclick = () => withBtnBusy($('stageAllBtn'), '', async () => {
   try {
@@ -2031,6 +2046,8 @@ const runCommitAction = async (forceStageAll = false, pushAfter = false) => {
   const msg = $('commitMsgInp').value.trim();
   if (!msg) return toast('請輸入 Commit 訊息', true);
   const amend = Boolean($('commitAmendChk') && $('commitAmendChk').checked);
+  const signoff = Boolean($('commitSignoffChk') && $('commitSignoffChk').checked);
+  const noVerify = Boolean($('commitNoVerifyChk') && $('commitNoVerifyChk').checked);
   const curFiles = (state.data && state.data.files) || [];
   const hasStaged = curFiles.some(f => f.staged);
   let stageAll = !!forceStageAll;
@@ -2048,9 +2065,12 @@ const runCommitAction = async (forceStageAll = false, pushAfter = false) => {
   if (otherBtn) otherBtn.disabled = true;
   if (window.azuLoading) window.azuLoading(true, pushAfter ? '1/2 正在提交變更' : '正在提交變更');
   try {
-    await api('/api/git-wb/commit', { target_dir: $('targetDir').value.trim(), message: msg, stage_all: stageAll, amend });
-    $('commitMsgInp').value = ''; try { localStorage.removeItem('azu_gw_commit_draft'); } catch (_) {} syncCommitLen();
+    await api('/api/git-wb/commit', { target_dir: $('targetDir').value.trim(), message: msg, stage_all: stageAll, amend, signoff, no_verify: noVerify });
+    $('commitMsgInp').value = ''; try { localStorage.removeItem('azu_gw_commit_draft'); } catch (_) {}
     if ($('commitAmendChk')) $('commitAmendChk').checked = false;
+    if ($('commitSignoffChk')) $('commitSignoffChk').checked = false;
+    if ($('commitNoVerifyChk')) $('commitNoVerifyChk').checked = false;
+    syncCommitLen();
     state.repoTreeFiles = null;
     if (pushAfter) {
       if (window.azuLoadingUpdate) window.azuLoadingUpdate('2/2 正在推送至遠端');
@@ -2087,6 +2107,113 @@ if ($('fetchBtn')) $('fetchBtn').onclick = () => withBtnBusy($('fetchBtn'), 'Fet
     await inspectRepo();
   } catch (err) { toast(err.message || 'Fetch 失敗', true); }
 });
+
+let gwChangesFloatBar = null;
+function syncChangesFloatBar() {
+  const valid = new Set(((state.data && state.data.files) || []).map(f => f.path));
+  Array.from(state.selectedChangePaths).forEach(p => { if (!valid.has(p)) state.selectedChangePaths.delete(p); });
+  if (typeof window.azuCreateFloatingActionBar !== 'function') return;
+  if (!gwChangesFloatBar) {
+    gwChangesFloatBar = window.azuCreateFloatingActionBar({
+      formatCount: (cnt) => `已選取 ${cnt} 個變更檔`,
+      clearLabel: '取消全選',
+      onClear: () => {
+        state.selectedChangePaths.clear();
+        if ($('changesList')) $('changesList').querySelectorAll('[data-chg-sel]').forEach(el => { el.checked = false; });
+        syncChangesFloatBar();
+      },
+      actions: [
+        {
+          id: 'stage',
+          label: '暫存選取',
+          variant: 'primary',
+          onClick: async () => {
+            const paths = Array.from(state.selectedChangePaths);
+            if (!paths.length) return;
+            try {
+              await api('/api/git-wb/stage', { target_dir: $('targetDir').value.trim(), paths, unstage: false });
+              state.selectedChangePaths.clear();
+              toast(`已暫存 ${paths.length} 個檔案`);
+              await refreshChangesOnly();
+            } catch (err) { toast(err.message || '批次暫存失敗', true); }
+          },
+        },
+        {
+          id: 'unstage',
+          label: '取消暫存',
+          onClick: async () => {
+            const paths = Array.from(state.selectedChangePaths);
+            if (!paths.length) return;
+            try {
+              await api('/api/git-wb/stage', { target_dir: $('targetDir').value.trim(), paths, unstage: true });
+              state.selectedChangePaths.clear();
+              toast(`已取消暫存 ${paths.length} 個檔案`);
+              await refreshChangesOnly();
+            } catch (err) { toast(err.message || '取消暫存失敗', true); }
+          },
+        },
+        {
+          id: 'discard',
+          label: '備份並捨棄',
+          variant: 'danger',
+          onClick: async () => {
+            const paths = Array.from(state.selectedChangePaths);
+            if (!paths.length) return;
+            const ok = await confirmDialog(`確定要備份並捨棄已勾選的 ${paths.length} 個檔案變更？`, { title: '批次捨棄變更', confirmText: '確認捨棄', danger: true });
+            if (!ok) return;
+            try {
+              await api('/api/git-wb/discard-file', { target_dir: $('targetDir').value.trim(), paths });
+              state.selectedChangePaths.clear();
+              toast(`已備份並捨棄 ${paths.length} 個檔案`);
+              await inspectRepo();
+            } catch (err) { toast(err.message || '批次捨棄失敗', true); }
+          },
+        },
+      ],
+    });
+  }
+  const n = state.selectedChangePaths.size;
+  gwChangesFloatBar.update(state.activeTab === 'changes' ? n : 0);
+}
+
+function syncCommitCmdPreview() {
+  const el = $('gwCommitCmdPreview');
+  if (!el) return;
+  const msg = ($('commitMsgInp') && $('commitMsgInp').value.trim()) || '…';
+  const parts = ['git commit'];
+  if ($('commitSignoffChk') && $('commitSignoffChk').checked) parts.push('-s');
+  if ($('commitNoVerifyChk') && $('commitNoVerifyChk').checked) parts.push('--no-verify');
+  if ($('commitAmendChk') && $('commitAmendChk').checked) parts.push('--amend');
+  parts.push(`-m "${msg.replace(/"/g, '\"').slice(0, 60)}"`);
+  el.textContent = '$ ' + parts.join(' ');
+}
+['commitAmendChk', 'commitSignoffChk', 'commitNoVerifyChk'].forEach((id) => {
+  const el = $(id);
+  if (el) el.addEventListener('change', syncCommitCmdPreview);
+});
+syncCommitCmdPreview();
+if ($('pullRebaseBtn')) $('pullRebaseBtn').onclick = () => withBtnBusy($('pullRebaseBtn'), 'Pull --rebase…', async () => {
+  try {
+    const r = await api('/api/git-wb/pull', { target_dir: $('targetDir').value.trim(), rebase: true });
+    toast(`${r.branch || ''} 已完成 git pull --rebase`.trim());
+    await inspectRepo();
+  } catch (err) { toast(err.message || 'Pull --rebase 失敗', true); }
+});
+if ($('forcePushLeaseBtn')) $('forcePushLeaseBtn').onclick = async () => {
+  const br = (state.data && state.data.branch) || 'HEAD';
+  const ok = await confirmDialog(
+    `將執行：$ git push --force-with-lease\n\n確定要以 --force-with-lease 安全強推分支「${br}」至遠端？`,
+    { title: '安全強推（--force-with-lease）', confirmText: '確認強推', danger: true }
+  );
+  if (!ok) return;
+  await withBtnBusy($('forcePushLeaseBtn'), '強推中…', async () => {
+    try {
+      const r = await api('/api/git-wb/push', { target_dir: $('targetDir').value.trim(), force_with_lease: true });
+      toast(`已完成安全強推 ${r.branch || br}`);
+      await inspectRepo();
+    } catch (err) { toast(err.message || '安全強推失敗', true); }
+  });
+};
 window.gwRefreshChangesOnly = refreshChangesOnly;
 if ($('gwContinueOpBtn')) $('gwContinueOpBtn').onclick = async () => {
   await withBtnBusy($('gwContinueOpBtn'), '繼續中…', async () => {

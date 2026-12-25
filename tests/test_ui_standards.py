@@ -764,5 +764,291 @@ vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), vm.createContext(win))
         self.assertRegex(gwc, r"\.gw-split\s*>\s*\.azu-card\s*\{[^}]*min-width\s*:\s*0")
 
 
+    def test_stage_a_shared_primitives_css_and_js(self):
+        import subprocess
+        css = (TOOLS / "base_ui.css").read_text(encoding="utf-8")
+        # Verify all Stage A CSS classes exist inside @layer azu.components (injected for legacy pages too)
+        sample = b"<!DOCTYPE html><html><head><title>Legacy</title></head><body>ok</body></html>"
+        out = tool_runtime.inject_shared_ui(sample, ROOT, include_base_css=False).decode("utf-8")
+        for cls in (
+            ".azu-zone", ".azu-precheck-bar", ".azu-ux-strip", ".azu-find-bar",
+            ".azu-inline-bar", ".azu-dual-wrap", ".azu-float-bar",
+            ".azu-handoff-dock",
+        ):
+            self.assertIn(cls, css, f"Missing {cls} in base_ui.css")
+            self.assertIn(cls, out, f"Stage A class {cls} not injected into legacy component slice")
+
+        # Verify sections 24-28 have zero hardcoded hex colors
+        s24 = css.index("/* 24. Semantic Zone Cards")
+        s23 = css.index("/* 23. Reduced Motion Accessibility */")
+        self.assertEqual(re.findall(r"#[0-9a-fA-F]{3,8}\b", css[s24:s23]), [])
+
+        # Verify JS exports + runtime behavior via Node.js
+        wjs = (TOOLS / "shared_ui_widgets.js").read_text(encoding="utf-8")
+        for sym in (
+            "azuBindDualModeEditor",
+            "azuCreateFloatingActionBar", "azuCreateHandoffDock",
+            "azuPublishHandoff", "azuConsumeHandoff",
+        ):
+            self.assertIn(f"global.{sym} = {sym};", wjs, f"Missing export {sym}")
+
+        node_script = """
+const fs = require('fs');
+const vm = require('vm');
+const store = new Map();
+const sandbox = {
+  window: {},
+  document: { addEventListener() {}, removeEventListener() {} },
+  Date, JSON, Number, String, Boolean, Array, Object, Error, Map,
+  setTimeout, clearTimeout,
+};
+sandbox.window = sandbox;
+sandbox.sessionStorage = {
+  getItem: (k) => store.has(k) ? store.get(k) : null,
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+};
+sandbox.azuToast = (msg, kind) => { sandbox._lastToast = { msg, kind }; };
+vm.runInNewContext(fs.readFileSync('tools/shared_ui_widgets.js', 'utf8'), sandbox);
+
+// Test handoff publish & consume
+sandbox.azuPublishHandoff('webp_converter', { items: ['a.png', 'b.png'] });
+if (sandbox.azuConsumeHandoff('other_tool') !== null) throw new Error('Wrong target should not consume');
+const got = sandbox.azuConsumeHandoff('webp_converter');
+if (!got || got.items.length !== 2) throw new Error('Expected 2 items in handoff');
+if (sandbox.azuConsumeHandoff('webp_converter') !== null) throw new Error('Handoff should clear after consume');
+
+// Test dual-mode editor parse-error guard
+const makeEl = () => ({
+  classes: new Set(), attrs: {}, listeners: {}, value: '',
+  classList: { toggle(c, v) { if (v) this._s.add(c); else this._s.delete(c); }, _s: new Set() },
+  setAttribute(k, v) { this.attrs[k] = v; },
+  addEventListener(k, fn) { this.listeners[k] = fn; },
+  removeEventListener() {},
+});
+const vTab = makeEl(), rTab = makeEl(), vPane = makeEl(), rPane = makeEl(), rawTa = makeEl();
+const root = {
+  isConnected: true,
+  ownerDocument: sandbox.document,
+  querySelector(sel) {
+    if (sel.includes('visual') && sel.includes('tab')) return vTab;
+    if (sel.includes('raw') && sel.includes('tab')) return rTab;
+    if (sel.includes('visual') && sel.includes('pane')) return vPane;
+    if (sel.includes('raw') && sel.includes('pane')) return rPane;
+    return rawTa;
+  },
+};
+const ctrl = sandbox.azuBindDualModeEditor(root, {
+  toRaw: () => 'block: 1',
+  fromRaw: (t) => t.includes('BAD') ? { ok: false, error: 'bad syntax' } : { ok: true },
+  shortcut: false,
+});
+if (ctrl.getMode() !== 'visual') throw new Error('Initial mode should be visual');
+if (!ctrl.setMode('raw') || rawTa.value !== 'block: 1') throw new Error('toRaw failed');
+rawTa.value = 'BAD';
+if (ctrl.setMode('visual') !== false || ctrl.getMode() !== 'raw') throw new Error('Parse error guard failed');
+rawTa.value = 'GOOD';
+if (!ctrl.setMode('visual') || ctrl.getMode() !== 'visual') throw new Error('fromRaw recovery failed');
+// Test floating action bar update + setActionDisabled + onClear
+const makeDomNode = (tag) => {
+  const n = {
+    tagName: String(tag || 'div').toUpperCase(),
+    className: '',
+    textContent: '',
+    disabled: false,
+    attrs: {},
+    children: [],
+    listeners: {},
+    classList: {
+      _s: new Set(),
+      toggle(c, v) { if (v) this._s.add(c); else this._s.delete(c); },
+      remove(c) { this._s.delete(c); },
+      contains(c) { return this._s.has(c); },
+    },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return this.attrs[k] || null; },
+    appendChild(c) { c.parentNode = this; this.children.push(c); return c; },
+    removeChild(c) { this.children = this.children.filter(x => x !== c); },
+    addEventListener(k, fn) { this.listeners[k] = fn; },
+    querySelectorAll(sel) {
+      const out = [];
+      const walk = (node) => {
+        for (const ch of (node.children || [])) {
+          if (sel === 'button[data-action-id]' && ch.tagName === 'BUTTON' && ch.attrs['data-action-id']) out.push(ch);
+          walk(ch);
+        }
+      };
+      walk(this);
+      return out;
+    },
+  };
+  Object.defineProperty(n, 'innerHTML', {
+    get() { return ''; },
+    set(v) { if (v === '') this.children = []; },
+  });
+  return n;
+};
+const origCreateEl = sandbox.document.createElement;
+sandbox.document.createElement = (tag) => makeDomNode(tag);
+const mountNode = makeDomNode('div');
+let cleared = false;
+const fab = sandbox.azuCreateFloatingActionBar({
+  mount: mountNode,
+  actions: [{ id: 'run', label: 'Run', variant: 'primary' }],
+  onClear: () => { cleared = true; },
+});
+fab.update(3);
+if (!fab.el.classList.contains('is-open')) throw new Error('FAB should open on count > 0');
+fab.setActionDisabled('run', true);
+const runBtn = fab.el.children[1].children[0];
+if (!runBtn.disabled) throw new Error('setActionDisabled(true) failed');
+fab.setActionDisabled('run', false);
+if (runBtn.disabled) throw new Error('setActionDisabled(false) failed');
+fab.el.children[1].children[1].listeners.click();
+if (!cleared) throw new Error('FAB onClear callback not triggered');
+fab.update(0);
+if (fab.el.classList.contains('is-open')) throw new Error('FAB should close on count === 0');
+sandbox.document.createElement = origCreateEl;
+
+// Test azuBuildHandoffActions self-exclusion & primary variant
+const hActs = sandbox.azuBuildHandoffActions('azu_webp_converter', { target_dir: '/tmp' }, [
+  { label: 'WebP', target: 'azu_webp_converter' },
+  { label: 'EXIF', target: 'azu_exif_inspector' },
+  { label: 'Media', target: 'azu_media_pipeline' },
+]);
+if (hActs.length !== 2) throw new Error('Expected self tool excluded');
+if (hActs[0].target !== 'azu_exif_inspector' || hActs[0].variant !== 'primary') throw new Error('First action should be primary');
+if (hActs[1].variant !== '') throw new Error('Second action should not be primary');
+if (hActs[0].payload.target_dir !== '/tmp') throw new Error('Payload not attached');
+
+console.log('STAGE_A_NODE_OK');
+"""
+        proc = subprocess.run(["node", "-e", node_script], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("STAGE_A_NODE_OK", proc.stdout)
+
+    def test_stepper_modal_auto_advance_and_aliases(self):
+        """Verify azuOpenStepperModal supports setStep/setOverall aliases, auto-advances on ok, and scrolls left pane."""
+        import subprocess
+        modals_src = (ROOT / "tools" / "shared_ui_modals.js").read_text(encoding="utf-8")
+        self.assertIn("setStep:", modals_src)
+        self.assertIn("setOverall:", modals_src)
+        self.assertIn("autoAdvance: true", modals_src)
+        self.assertIn("height:min(93vh,960px)", modals_src)
+        self.assertIn("padding:2px 6px 28px 2px", modals_src)
+        self.assertIn(".azu-gh-left{overflow:visible;padding-bottom:8px;}", modals_src)
+
+        node_script = """
+const fs = require('fs');
+const vm = require('vm');
+const code = fs.readFileSync('tools/shared_ui_modals.js', 'utf8');
+
+function mkClassList(init = '') {
+  const s = new Set(init.split(/\\s+/).filter(Boolean));
+  return {
+    add: (...a) => a.forEach(x => s.add(x)),
+    remove: (...a) => a.forEach(x => s.delete(x)),
+    contains: (x) => s.has(x),
+    toggle: (x, f) => { if (f === undefined) { if (s.has(x)) { s.delete(x); return false; } s.add(x); return true; } if (f) s.add(x); else s.delete(x); return !!f; },
+  };
+}
+function mkEl(tag, attrs = {}) {
+  const el = {
+    tagName: tag.toUpperCase(),
+    id: attrs.id || '',
+    attrs: Object.assign({}, attrs),
+    classList: mkClassList(attrs.class || ''),
+    style: {},
+    textContent: '',
+    innerHTML: '',
+    children: [],
+    parentNode: null,
+    scrollTop: 0,
+    clientHeight: 360,
+    offsetTop: attrs.offsetTop || 0,
+    offsetHeight: attrs.offsetHeight || 160,
+    getAttribute: (k) => el.attrs[k] ?? null,
+    setAttribute: (k, v) => { el.attrs[k] = String(v); },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    appendChild: (c) => { c.parentNode = el; el.children.push(c); return c; },
+    removeChild: (c) => { el.children = el.children.filter(x => x !== c); c.parentNode = null; },
+    scrollTo: (o) => { el.scrollTop = o.top; },
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  };
+  return el;
+}
+
+const card1 = mkEl('div', { 'data-stepper-card': '1', offsetTop: 0, offsetHeight: 160 });
+const card2 = mkEl('div', { 'data-stepper-card': '2', offsetTop: 180, offsetHeight: 220 });
+const pill1 = mkEl('div', { 'data-stepper-pill': '1' });
+const pill2 = mkEl('div', { 'data-stepper-pill': '2' });
+const badge1 = mkEl('span', { 'data-stepper-badge': '1' });
+const overall = mkEl('span', { 'data-stepper-overall': '1' });
+const leftPane = mkEl('div', { class: 'azu-gh-left' });
+const termOut = mkEl('pre', { 'data-stepper-term-out': '1' });
+const closeBtn = mkEl('button');
+const doneBtn = mkEl('button');
+const clearBtn = mkEl('button');
+const modalEl = mkEl('div', { class: 'azu-modal' });
+
+const bd = mkEl('div');
+bd.querySelector = (sel) => {
+  if (sel === '.azu-gh-left') return leftPane;
+  if (sel === '.azu-modal') return modalEl;
+  if (sel === '[data-stepper-term-out]') return termOut;
+  if (sel === '[data-stepper-overall]') return overall;
+  if (sel === '[data-stepper-close]') return closeBtn;
+  if (sel === '[data-stepper-done]') return doneBtn;
+  if (sel === '[data-stepper-term-clear]') return clearBtn;
+  if (sel === '[data-stepper-card="1"]') return card1;
+  if (sel === '[data-stepper-card="2"]') return card2;
+  if (sel === '[data-stepper-pill="1"]') return pill1;
+  if (sel === '[data-stepper-pill="2"]') return pill2;
+  if (sel === '[data-stepper-badge="1"]') return badge1;
+  return null;
+};
+bd.querySelectorAll = (sel) => {
+  if (sel === '[data-stepper-card]') return [card1, card2];
+  if (sel === '[data-stepper-pill]') return [pill1, pill2];
+  return [];
+};
+
+const body = mkEl('body');
+const head = mkEl('head');
+const sandbox = {
+  window: null,
+  document: {
+    body, head,
+    getElementById: () => null,
+    createElement: (tag) => (tag === 'div' ? bd : mkEl(tag)),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  },
+  requestAnimationFrame: (fn) => fn(),
+  localStorage: { getItem: () => null, setItem: () => {} },
+  console,
+};
+sandbox.window = sandbox;
+vm.runInNewContext(code, sandbox);
+
+const ctl = sandbox.azuOpenStepperModal({
+  title: 'Test',
+  initialFocusStep: '1',
+  steps: [{ id: '1', label: 'S1' }, { id: '2', label: 'S2' }],
+});
+ctl.setStep('1', { state: 'ok', badge: 'Done', badgeCls: 'ok' });
+ctl.setOverall({ text: 'Step 1 OK', cls: 'ok' });
+
+if (!card1.classList.contains('is-done')) throw new Error('Step 1 should be marked done');
+if (!card1.classList.contains('is-collapsed')) throw new Error('Step 1 should auto-collapse on advance');
+if (!card2.classList.contains('is-focus')) throw new Error('Step 2 should auto-focus after Step 1 ok');
+if (leftPane.scrollTop <= 0) throw new Error('Left pane should scroll to keep Step 2 fully visible');
+if (overall.textContent !== 'Step 1 OK') throw new Error('setOverall alias failed');
+console.log('STEPPER_AUTO_ADVANCE_OK');
+"""
+        proc = subprocess.run(["node", "-e", node_script], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("STEPPER_AUTO_ADVANCE_OK", proc.stdout)
+
 if __name__ == "__main__":
     unittest.main()

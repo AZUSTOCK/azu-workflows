@@ -1226,12 +1226,38 @@ const App = {
     else window.addEventListener('resize', () => this.schedule());
   },
 
+  initHandoff() {
+    if (typeof window.azuCreateHandoffDock !== 'function') return;
+    const dock = window.azuCreateHandoffDock({ title: '圖片跨工具傳遞' });
+    this._handoffDock = dock;
+    const h = typeof window.azuConsumeHandoff === 'function' ? window.azuConsumeHandoff('azu_image_tool') : null;
+    if (!h) return;
+    const targetDir = String(h.target_dir || '').trim();
+    const items = Array.isArray(h.items) ? h.items : [];
+    const previewItems = items.length ? items.slice(0, 6).concat(items.length > 6 ? [`+${items.length - 6} 張`] : []) : (targetDir ? [targetDir] : []);
+    if (typeof setStatus === 'function') {
+      setStatus(targetDir ? `已接收來自其他工具的目錄交接：${targetDir}（可拖曳圖片至此裁切，或透過右下角面板交接回其他工具）` : '已接收來自其他工具的圖片交接');
+    }
+    if (window.azuToast) window.azuToast('已接收來自其他工具的圖片交接');
+    dock.setContext({
+      title: items.length ? `已接收交接（${items.length} 張）` : '圖片跨工具交接',
+      summary: targetDir ? `來源目錄：${targetDir}（裁切匯出後可一鍵送回其他媒體工具）` : '裁切匯出後可一鍵送回其他媒體工具：',
+      items: previewItems,
+      actions: window.azuBuildHandoffActions('azu_image_tool', { target_dir: targetDir, items }, [
+        { label: '送往 WebP 轉換', target: 'azu_webp_converter', onClick: () => window.azuToast && window.azuToast('已交接至 WebP 轉換器') },
+        { label: '送往 EXIF 檢視', target: 'azu_exif_inspector', onClick: () => window.azuToast && window.azuToast('已交接至 EXIF 檢視器') },
+        { label: '送往媒體管線', target: 'azu_media_pipeline', onClick: () => window.azuToast && window.azuToast('已交接至媒體發布管線') },
+      ]),
+    });
+  },
+
   init() {
     ThemeModule.init();
     PanelRouter.init();
     CropInteraction.init();
     this.bindEvents();
     this.update();
+    this.initHandoff();
   }
 };
 

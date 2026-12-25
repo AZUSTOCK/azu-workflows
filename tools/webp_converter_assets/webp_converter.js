@@ -7,6 +7,8 @@
   let _items = [];
   let _hasPil = true;
   let _lastRoot = '';
+  let _floatBar = null;
+  let _handoffDock = null;
 
   const _sort = { key: '', dir: 'asc' };
   function fmtBytes(n) { return window.azuFmtSize ? window.azuFmtSize(n) : String(n ?? 0); }
@@ -33,6 +35,113 @@
     if (scanBtn) scanBtn.classList.toggle('primary', !ready);
     const sp = btn.querySelector('span:last-child');
     if (sp) sp.textContent = chks.length ? _tr(`轉換已勾選 (${chks.length})`) : _tr('轉換已勾選');
+    if (_floatBar) {
+      _floatBar.update(chks.length);
+      _floatBar.setActionDisabled('convert', !ready);
+    }
+  }
+
+  function getSelectedRels() {
+    return Array.from($('tbody').querySelectorAll('.row-chk:checked')).map((c) => c.dataset.rel);
+  }
+
+  function openHandoffForSelection() {
+    if (!_handoffDock) return;
+    const rels = getSelectedRels();
+    const targetDir = _lastRoot || ($('targetDir').value || '').trim();
+    _handoffDock.setContext({
+      title: rels.length ? `圖片跨工具傳遞（${rels.length} 張）` : '圖片跨工具傳遞',
+      summary: '將目前目錄或已勾選圖片直接送往其他媒體工具繼續處理：',
+      items: rels.length ? rels.slice(0, 6).concat(rels.length > 6 ? [`+${rels.length - 6} 張`] : []) : (targetDir ? [targetDir] : []),
+      actions: window.azuBuildHandoffActions('azu_webp_converter', { target_dir: targetDir, items: rels }, [
+        { label: '送往 EXIF 檢視', target: 'azu_exif_inspector', onClick: () => toast('已將目錄傳遞至 EXIF 檢視器') },
+        { label: '送往媒體管線', target: 'azu_media_pipeline', onClick: () => toast('已將目錄傳遞至媒體發布管線') },
+        { label: '送往圖片裁切', target: 'azu_image_tool', onClick: () => toast('已將目錄傳遞至圖片工具') },
+      ]),
+    });
+  }
+
+  function openWebpWizard() {
+    if (typeof window.azuOpenStepperModal !== 'function') {
+      doScan();
+      return;
+    }
+    const rels = getSelectedRels();
+    const targetDir = _lastRoot || ($('targetDir').value || '').trim() || '（尚未指定目錄）';
+    const q = $('optQuality').value || '90';
+    const md = $('optMaxDim').value || '1920';
+    const rt = $('optRatio').value || '0.8';
+    const sk = ($('optSkipToken').value || '').trim() || '無';
+    const overwrite = $('optOverwrite').checked;
+    const backup = $('optBackup').checked;
+    const pendingN = _items.filter((it) => it.status === 'pending').length;
+    const existsN = _items.filter((it) => it.status === 'exists').length;
+    window.azuOpenStepperModal({
+      id: 'webpWizardBackdrop',
+      title: 'WebP 批次轉檔流程精靈',
+      icon: 'sparkle',
+      doneText: '關閉',
+      initialLog: `[WebP Converter] Target: ${targetDir}\nOptions: Q${q} · ${md}px · x${rt} · skip=${sk} | Selected=${rels.length}\n`,
+      steps: [
+        {
+          id: 'cfg',
+          label: '參數與保護',
+          title: '轉檔參數與原圖保護檢核',
+          badge: `Q${q} · ${md}px`,
+          state: 'ok',
+          bodyHtml: `<div class="azu-zone is-info"><div class="azu-zone-body">`
+            + `<div>目標資料夾：<code>${esc(targetDir)}</code></div>`
+            + `<div>品質與尺寸：<strong>Q${esc(q)} · 最大邊 ${esc(md)}px · 縮放 ×${esc(rt)}</strong></div>`
+            + `<div>原圖保護關鍵字：<code>${esc(sk)}</code> · 強制複寫：${overwrite ? '是' : '否'} · 自動備份：${backup ? '是' : '否'}</div>`
+            + `</div></div>`,
+        },
+        {
+          id: 'list',
+          label: '清單檢核',
+          title: '待轉檔清單檢核',
+          badge: `${rels.length} 張已選`,
+          state: _items.length > 0 ? 'ok' : '',
+          bodyHtml: `<div class="azu-zone ${overwrite && !backup ? 'is-warn' : 'is-ok'}"><div class="azu-zone-body">`
+            + `<div>已掃描圖片：<strong>${_items.length}</strong> 張（待轉檔 ${pendingN}、已有 WebP ${existsN}）</div>`
+            + `<div>目前已勾選：<strong>${rels.length}</strong> 張</div>`
+            + (overwrite && !backup ? `<div style="color:var(--warn);">提醒：已啟用強制複寫且未勾選備份，舊 WebP 檔將直接覆蓋。</div>` : '')
+            + `<div class="azu-row" style="margin-top:6px;"><button type="button" id="wcWizScanBtn" class="azu-btn small">重新掃描目錄</button></div>`
+            + `</div></div>`,
+        },
+        {
+          id: 'run',
+          label: '執行與接續',
+          title: '執行轉檔與跨工具接續',
+          badge: _hasPil ? '就緒' : '缺少 Pillow',
+          bodyHtml: `<div class="azu-zone is-accent"><div class="azu-zone-body">`
+            + `<div>確認清單無誤後即可批次轉換為 WebP，完成後可將目錄交接至 EXIF 檢視器或媒體發布管線。</div>`
+            + `<div class="azu-row" style="margin-top:6px;">`
+            + `<button type="button" id="wcWizRunBtn" class="azu-btn small primary" ${(!_hasPil || rels.length === 0) ? 'disabled' : ''}>立即轉換 (${rels.length})</button>`
+            + `<button type="button" id="wcWizHandoffBtn" class="azu-btn small">開啟跨工具傳遞</button>`
+            + `</div></div></div>`,
+        },
+      ],
+      onMount: (ctrl) => {
+        document.getElementById('wcWizScanBtn')?.addEventListener('click', async () => {
+          ctrl.appendLog('[Scan] Scanning target directory...\n');
+          await doScan();
+          const n = getSelectedRels().length;
+          ctrl.setStepState('list', 'ok', `${n} 張已選`);
+          const rb = document.getElementById('wcWizRunBtn');
+          if (rb) { rb.disabled = !_hasPil || n === 0; rb.textContent = `立即轉換 (${n})`; }
+          ctrl.appendLog(`[Scan] Done. Total=${_items.length}, Selected=${n}\n`);
+        });
+        document.getElementById('wcWizRunBtn')?.addEventListener('click', async () => {
+          ctrl.appendLog('[Convert] Launching batch conversion...\n');
+          ctrl.close();
+          await doConvert();
+        });
+        document.getElementById('wcWizHandoffBtn')?.addEventListener('click', () => {
+          ctrl.close();
+          openHandoffForSelection();
+        });
+      },
+    });
   }
 
   function renderStats(summary) {
@@ -197,6 +306,7 @@
 
   $('scanBtn').addEventListener('click', doScan);
   $('convSelBtn').addEventListener('click', doConvert);
+  $('btnWebpWizard')?.addEventListener('click', openWebpWizard);
   $('filterMode').addEventListener('change', renderTable);
   $('pathSearchInput').addEventListener('input', window.azuDebounce ? window.azuDebounce(renderTable, 120) : renderTable);
   $('optOverwrite').addEventListener('change', renderTable);
@@ -210,9 +320,29 @@
   $('targetDir').addEventListener('keydown', (e) => { if (window.azuIsPlainEnter(e)) doScan(); });
 
   (async function init() {
+    if (typeof window.azuCreateHandoffDock === 'function') {
+      _handoffDock = window.azuCreateHandoffDock({ title: '圖片跨工具傳遞' });
+    }
+    if (typeof window.azuCreateFloatingActionBar === 'function') {
+      _floatBar = window.azuCreateFloatingActionBar({
+        formatCount: (n) => `已選 ${n} 張`,
+        clearLabel: '清除選取',
+        actions: [
+          { id: 'convert', label: '轉換已勾選', variant: 'primary', onClick: () => doConvert() },
+          { id: 'wizard', label: '流程精靈', onClick: () => openWebpWizard() },
+          { id: 'handoff', label: '送往其他工具', onClick: () => openHandoffForSelection() },
+        ],
+        onClear: () => {
+          $('tbody').querySelectorAll('.row-chk:checked').forEach((c) => { c.checked = false; });
+          if ($('chkAll')) $('chkAll').checked = false;
+          updateConvBtn();
+        },
+      });
+    }
+    const handoff = typeof window.azuConsumeHandoff === 'function' ? window.azuConsumeHandoff('azu_webp_converter') : null;
     try {
       const d = await window.azuFetch('/api/webp/default-root', { label: false, silent: true });
-      if (d.target_dir) $('targetDir').value = d.target_dir;
+      if (d.target_dir && !(handoff && handoff.target_dir)) $('targetDir').value = d.target_dir;
       _hasPil = d.has_pil !== false;
       $('pilWarn').style.display = _hasPil ? 'none' : 'block';
     } catch {}
@@ -221,6 +351,11 @@
     updateOptsSummary();
     if (window.azuPopulateRepoSelect) {
       await window.azuPopulateRepoSelect($('repoSelect'), $('targetDir'), () => doScan());
+    }
+    if (handoff && handoff.target_dir) {
+      $('targetDir').value = String(handoff.target_dir);
+      toast('已接收來自其他工具的目錄交接');
+      await doScan();
     }
     if (window.azuBindTableSort) {
       window.azuBindTableSort(document.querySelector('.azu-table-wrap table'), _sort, () => renderTable());

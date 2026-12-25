@@ -44,7 +44,7 @@ permissions:
 
 jobs:
   log-release:
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.1.1
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.1.2
     with:
       logs_dir: "logs"
       tag_prefix: "v"
@@ -52,7 +52,7 @@ jobs:
   discord-notify:
     needs: [log-release]
     if: needs.log-release.outputs.created == 'true'
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.1.1
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.1.2
     with:
       tag: ${{ needs.log-release.outputs.tag }}
       author_mode: "actor" # actor | owner | custom | release
@@ -91,6 +91,7 @@ python tools/init_workflow.py
 | **テキスト＆文字コード検査** | ハブ / CLI | テキスト・Markdown・JSON の NUL バイト、UTF-16 混在、U+FFFD 文字化け、BOM、未閉鎖コードブロックを検出しバックアップ付きで自動修復。 |
 | **画像トリミング＆リサイズ** | ハブ経由 | ブラウザ完結の完全オフライン画像トリミング、縦横比固定、リサイズ、PNG/JPG/WebP 出力、JSON プリセット入出力に対応。 |
 | **メディアパイプライン（Media Pipeline）** | Hub から起動 | EXIF 検査・署名、WebP 一括変換、画像最適化をプリセットで連続実行できるメディア処理パイプライン。 |
+| **リポジトリドキュメントスタジオ（Repo Docs Studio）** | Hub から起動 | 多言語 README と SPDX LICENSE を生成するスタジオ。ビジュアル／生テキスト二刀流編集、非破壊マーカー更新、書き込み前 Diff 確認に対応。 |
 | **WebP 一括変換ツール** | ハブ経由 | マルチコアによる PNG/JPG/JPEG → WebP 一括変換。`_ori` 元画像保護、著作権 EXIF 引き継ぎ、上書き前バックアップに対応。 |
 | **リポジトリガード** | ハブ / CLI | 追跡中・ローカルファイルからバックアップ、`.env`/鍵、シークレットパターン、大容量ファイル、禁止ファイル名（`*_ori.*`、`*_raw.*`、`*.psd` など）をスキャン。 |
 | **共有ライブラリ** | ハブ / CLI | 共通 Python/JS モジュールの閲覧、単体／ZIP ダウンロード、動的ブリッジ（`azu_bridge.py`）、`path_map` ベンダリング、Diff 確認付き複数リポジトリ同期。 |

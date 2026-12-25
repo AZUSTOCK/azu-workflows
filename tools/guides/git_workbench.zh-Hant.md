@@ -69,3 +69,9 @@ Git 工作台提供完整的日常 Git 與 GitHub CLI 操作介面，整合檔�
 python tools/git_workbench.py --root /path/to/repo
 python tools/git_workbench.py --check --json --root /path/to/repo
 ```
+
+## 從 0 建庫與 Clone 遠端庫
+
+隨時可點擊頂部列的 **新建 / Clone** 按鈕：
+- **從 0 建庫（0→1）**：自動建立尚不存在的本機資料夾、執行 `git init -b <分支>`、套用基礎 `.gitignore`、建立首筆 Commit，並可直接在步驟 4 透過 `gh repo create` 建立 Private / Public GitHub 雲端儲存庫並綁定 `origin` 首次推送。
+- **Clone 遠端庫**：貼上 HTTPS / SSH 遠端網址並指定目標路徑（可選指定分支或 `--depth 1` 淺複製），完成後自動切換目標並載入 Git 工作台。

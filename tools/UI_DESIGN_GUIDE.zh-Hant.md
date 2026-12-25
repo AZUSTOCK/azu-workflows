@@ -122,6 +122,14 @@
 
 ---
 
+### 10. 語意區塊、浮動選取列與跨工具傳遞（`.azu-zone` / `shared_ui_widgets.js`）
+- **語意區塊（`.azu-zone`）**：搭配 `is-info`、`is-ok`、`is-warn`、`is-err`、`is-accent` 呈現 3px 左側語意色條與柔和底色，內建 `min-width: 0` 與 `code` 自動斷行，適用於流程精靈步驟與狀態摘要。
+- **底部浮動批次操作列（`azuCreateFloatingActionBar`）**：批次勾選工具在 `count > 0` 時呼叫 `.update(n)` 自動浮現底部置中操作列，支援 `.setActionDisabled(id, disabled)` 依條件動態啟停按鈕，且 `base_ui.css` 透過 `body:has(.azu-float-bar.is-open)` 自動預留底部 84px 捲動空間避免遮擋。
+- **跨工具傳遞面板（`azuCreateHandoffDock`）**：固定於右下角 `bottom: 76px`（避開 Toast 與浮動列），搭配 `azuPublishHandoff()`、`azuConsumeHandoff()`、`azuBuildHandoffActions()`，以及 `azuInitRepoTool({ handoffTool, onHandoff })` 原生無競態交接初始化。
+
+### 11. 視覺／原始碼雙模式編輯器（`azuBindDualModeEditor`）
+- 支援同時提供積木／表單視覺編輯與原始碼編輯的工具（如 `repo_docs_studio`），統一使用 `.azu-dual-wrap` 搭配 `azuBindDualModeEditor(rootEl, { toRaw, fromRaw })`，切換回視覺模式時具備解析錯誤防呆保護。
+
 ## 第三部：元件選型決策速查表
 
 | 需求情境 | 建議採用（初級 / 進階） | 禁止事項 |

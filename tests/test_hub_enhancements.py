@@ -361,9 +361,11 @@ class TestThreeWaySync(unittest.TestCase):
         finally:
             exif_inspector.tool_runtime.send_json = orig_send_json
 
-        # 5. git_workbench_ext._run_git delegates to git_workbench._run_git
+        # 5. git_workbench_ext._run_git delegates to git_workbench._run_git via git_workbench_common
         ext_src = (ROOT / "tools" / "git_workbench_ext.py").read_text(encoding="utf-8")
-        self.assertIn("return _gw._run_git(", ext_src)
+        common_src = (ROOT / "tools" / "git_workbench_common.py").read_text(encoding="utf-8")
+        self.assertIn("from tools.git_workbench_common import", ext_src)
+        self.assertIn("return _gw._run_git(", common_src)
         self.assertNotIn("subprocess.run", ext_src)
 
 

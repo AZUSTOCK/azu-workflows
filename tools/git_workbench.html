@@ -18,6 +18,7 @@
         </div>
         <div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">
           <span id="gwTopGhBadge" class="azu-pill ok" style="display:none;align-items:center;gap:5px;padding:2px 8px 2px 4px;font-size:11.5px;cursor:pointer;" title="目前已登入的 GitHub 帳號（點擊前往 GitHub 操作）"></span>
+          <button type="button" id="newRepoWizBtn" class="azu-btn small" title="從 0 建立新儲存庫或 Clone 遠端庫"><span data-svg="plus"></span><span>新建 / Clone</span></button>
           <button type="button" id="toggleTermBtn" class="azu-btn small"><span data-svg="monitor"></span><span>終端機</span><span id="termBadge" class="gw-term-dot" style="display:none;" title="終端機有未讀錯誤"></span></button>
           <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="git-workbench"><span data-svg="book"></span><span>使用說明書</span></button>
           <button type="button" id="dlJsonBtn" class="azu-btn small"><span data-svg="download"></span><span>下載 JSON</span></button>
@@ -44,7 +45,7 @@
       </div>
     </div>
 
-    <div id="initRepoCard" class="azu-card" style="display:none;flex:0 0 auto;margin-bottom:0;overflow-y:auto;">
+    <div id="initRepoCard" class="azu-card" style="display:none;flex:0 0 auto;max-height:46vh;margin-bottom:0;overflow-y:auto;">
       <div class="azu-row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
         <div>
           <strong style="font-size:14px;">此資料夾尚未建立 Git 儲存庫</strong>
@@ -64,11 +65,15 @@
       </div>
       <div class="azu-row" style="margin-top:10px;gap:10px;align-items:center;flex-wrap:wrap;">
         <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
+          <input id="initCreateDirChk" type="checkbox" checked /><span>若資料夾不存在則自動建立</span>
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
           <input id="initCommitChk" type="checkbox" /><span>同時建立第一筆初始 Commit</span>
         </label>
         <input id="initCommitMsg" class="azu-input" style="flex:1;min-width:200px;max-width:360px;" value="Initial commit" placeholder="初始 Commit 訊息" />
         <button type="button" id="initRepoBtn" class="azu-btn primary small"><span data-svg="plus"></span><span>初始化 Git 儲存庫</span></button>
         <button type="button" id="openInitWizBtn" class="azu-btn small" title="開啟四步驟初始化與首次推送精靈"><span data-svg="sparkle"></span><span>初始化引導精靈</span></button>
+        <button type="button" id="openCloneWizBtn" class="azu-btn small" title="Clone 遠端 Git 儲存庫至本機"><span data-svg="download"></span><span>Clone 遠端庫</span></button>
       </div>
     </div>
 
@@ -130,6 +135,8 @@
                     <button type="button" id="stageAllBtn" class="azu-menu-item" role="menuitem" title="暫存全部變更（git add -A）">+ 全部暫存</button>
                     <button type="button" id="unstageAllBtn" class="azu-menu-item" role="menuitem" title="取消全部暫存（git reset HEAD）">- 取消全部暫存</button>
                     <button type="button" id="fetchBtn" class="azu-menu-item" role="menuitem" title="同步遠端參照並清理過期追蹤分支（git fetch --prune）">Fetch 同步遠端</button>
+                    <button type="button" id="pullRebaseBtn" class="azu-menu-item" role="menuitem" title="以 Rebase 模式拉取遠端更新（git pull --rebase）">Pull (--rebase)</button>
+                    <button type="button" id="forcePushLeaseBtn" class="azu-menu-item" role="menuitem" title="Rebase 整理歷史後的安全強推（git push --force-with-lease）">安全強推 (--force-with-lease)</button>
                     <div class="azu-menu-div"></div>
                     <button type="button" id="gwSafeCommitWizBtn" class="azu-menu-item" role="menuitem" title="開啟安全提交與推送 3 步驟精靈"><span data-svg="sparkle"></span><span>提交精靈</span></button>
                     <button type="button" id="openSyncWizBtn" class="azu-menu-item" role="menuitem" title="開啟分支安全同步與整合精靈"><span data-svg="sparkle"></span><span>同步精靈</span></button>
@@ -139,14 +146,21 @@
                 <button type="button" id="pushBtn" class="azu-btn xs ok" title="推送至遠端倉庫" disabled>Push</button>
               </div>
               <div class="gw-commit-meta-row">
-                <div class="azu-row" style="gap:8px;align-items:center;">
+                <div class="azu-row" style="gap:8px;align-items:center;flex-wrap:wrap;">
                   <span id="commitLenHint" class="mono" style="font-size:10.5px;color:var(--muted);" title="建議首行不超過 72 字">0 / 72</span>
                   <label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;cursor:pointer;color:var(--muted);" title="修補上一筆尚未推送的 Commit（--amend）">
                     <input id="commitAmendChk" type="checkbox" /><span>修補上筆</span>
                   </label>
+                  <label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;cursor:pointer;color:var(--muted);" title="附加 Signed-off-by 簽署行（-s）">
+                    <input id="commitSignoffChk" type="checkbox" /><span>Sign-off (-s)</span>
+                  </label>
+                  <label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;cursor:pointer;color:var(--muted);" title="暫時略過 pre-commit / commit-msg Hook（--no-verify）">
+                    <input id="commitNoVerifyChk" type="checkbox" /><span>略過 Hook</span>
+                  </label>
                 </div>
                 <button type="button" id="gwCcToggleBtn" class="azu-btn xs" aria-expanded="false" title="展開或隱藏 Conventional Commit 前綴按鈕">前綴 ▾</button>
               </div>
+              <div id="gwCommitCmdPreview" class="mono" style="font-size:10.5px;color:var(--muted);padding:3px 6px;border-radius:5px;background:var(--surface-2,rgba(128,128,128,0.08));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="即將執行的等效 Git 指令">$ git commit -m "…"</div>
               <div class="azu-row gw-cc-chips is-hidden" id="gwCcChips" style="gap:4px;flex-wrap:wrap;align-items:center;">
                 <button type="button" class="azu-btn xs mono" data-cc="feat">feat:</button>
                 <button type="button" class="azu-btn xs mono" data-cc="fix">fix:</button>
@@ -592,6 +606,7 @@
                 <button type="button" class="azu-seg-btn" data-adv-sub="remotes">遠端與設定</button>
                 <button type="button" class="azu-seg-btn" data-adv-sub="patch">Patch・子模組・Worktree</button>
                 <button type="button" class="azu-seg-btn" data-adv-sub="bisect">Bisect 二分除錯</button>
+                <button type="button" class="azu-seg-btn" data-adv-sub="lfs">Git LFS 大檔</button>
               </div>
             </div>
           </div>
@@ -751,6 +766,38 @@
           </div>
         </div>
 
+        <div class="gw-adv-pane" data-adv-pane="lfs" style="display:none;flex-direction:column;flex:1 1 auto;min-height:0;gap:10px;overflow-y:auto;">
+          <div class="azu-card" style="flex:0 0 auto;margin-bottom:0;">
+            <div class="azu-row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <div class="azu-row" style="gap:8px;align-items:center;flex-wrap:wrap;">
+                <strong style="font-size:13px;">Git LFS 大型檔案管理</strong>
+                <span id="advLfsBadge" class="azu-pill">未檢測</span>
+              </div>
+              <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
+                <button type="button" id="advLfsInstallBtn" class="azu-btn small" title="執行 git lfs install 啟用本機 LFS Hook">啟用 LFS</button>
+                <button type="button" id="advLfsPullBtn" class="azu-btn small" title="執行 git lfs pull 下載遠端大檔">LFS Pull</button>
+                <button type="button" id="advLfsRefreshBtn" class="azu-btn small"><span data-svg="refresh"></span><span>重新掃描</span></button>
+              </div>
+            </div>
+            <div class="azu-zone accent" style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">
+              <div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">
+                <input id="advLfsPattern" class="azu-input mono" style="flex:1;min-width:180px;" placeholder="輸入要追蹤的副檔名或路徑（例如 *.psd、*.wav、assets/*.bin）" />
+                <button type="button" id="advLfsTrackBtn" class="azu-btn small primary">新增追蹤 (Track)</button>
+                <button type="button" id="advLfsUntrackBtn" class="azu-btn small warn">取消追蹤 (Untrack)</button>
+              </div>
+              <div id="advLfsCmdPreview" class="mono" style="font-size:11px;color:var(--muted);">$ git lfs track "&lt;pattern&gt;"</div>
+            </div>
+            <div style="margin-top:10px;">
+              <strong style="font-size:12px;">已追蹤規則（.gitattributes）</strong>
+              <div id="advLfsPatterns" class="azu-row" style="gap:6px;flex-wrap:wrap;margin-top:6px;"><span style="font-size:12px;color:var(--muted);">尚無追蹤規則</span></div>
+            </div>
+            <div style="margin-top:10px;">
+              <strong style="font-size:12px;">LFS 託管檔案清單</strong>
+              <div id="advLfsFiles" style="margin-top:6px;"><div class="azu-empty">尚未偵測到 LFS 託管檔案。</div></div>
+            </div>
+          </div>
+        </div>
+
         <div class="gw-adv-pane" data-adv-pane="deep" style="display:none;flex-direction:column;flex:1 1 auto;min-height:0;gap:10px;overflow-y:auto;">
           <div style="font-size:12px;color:var(--muted);">平時沒有合併衝突或未推送提交時會自動收合；偵測到衝突或待整理提交時會自動展開。Pre-commit Hooks 已移至「遠端與設定」。</div>
           <details id="advConflictFold" class="azu-card gw-adv-fold" style="flex:0 0 auto;margin-bottom:0;">
@@ -797,7 +844,7 @@
                 <button type="button" id="advHistLoadBtn" class="azu-btn xs primary">查詢檔案歷史</button>
               </div>
             </div>
-            <div id="advHistList" style="max-height:200px;overflow-y:auto;font-size:12px;color:var(--muted);">輸入檔案路徑並點擊「查詢檔案歷史」，可檢視歷次提交並一鍵還原至指定版本。</div>
+            <div id="advHistList" style="font-size:12px;color:var(--muted);">輸入檔案路徑並點擊「查詢檔案歷史」，可檢視歷次提交並一鍵還原至指定版本。</div>
           </div>
 
           <div class="azu-card" style="flex:0 0 auto;margin-bottom:0;">

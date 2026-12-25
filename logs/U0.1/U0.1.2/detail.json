@@ -1,6 +1,6 @@
 {
   "version": "U0.1.2",
   "status": "FEATURE",
-  "date": "2026-12-22",
-  "description": "Template UI Unification, Actions Split-Pane Step Log Viewer, Inline Commit Panel, Parallel/Chunked Batch Speedups, Cancellable Progress Pills, Drawer De-Cluttering, Hub Ctrl+K Quick Actions, Cross-Tool Release Handoff Flow, Themed Hub Dropdowns, Readiness Fix Dock Loop, Panel Quick-Run Actions, Repo Docs Studio (README & LICENSE Generator) & Global Scrollbar Anti-Jitter"
+  "date": "2026-12-25",
+  "description": "Repo Docs Studio, Git Workbench 0→1 Bootstrap/Clone/LFS & Full Command Visibility, Level-2 Shared UI Primitives (Floating Bar, Handoff Dock, Stepper Auto-Advance), Actions Split-Pane Log Viewer, Hub Ctrl+K Quick Actions, and Suite-Wide UI/Audit Polish"
 }

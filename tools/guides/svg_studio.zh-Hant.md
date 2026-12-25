@@ -15,3 +15,7 @@
   `python tools/svg_studio.py --root . --check`
 - 輸出 JSON 稽核報告：
   `python tools/svg_studio.py --root . --check --json`
+
+## 安全寫入保護
+
+- **儲存前 Diff 預覽**：新增或修改 SVG 圖示寫入註冊檔前統一經由 `AzuSaveGuard` 顯示前後差異並確認後寫入；刪除與改名引用亦具備 `azuConfirm` 二次確認。

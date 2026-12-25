@@ -243,7 +243,9 @@ jobs:
 
       - name: Install Python dependencies
         if: inputs.requirements_file != ''
-        run: pip install -r "${{ inputs.requirements_file }}"
+        env:
+          REQUIREMENTS_FILE: ${{ inputs.requirements_file }}
+        run: pip install -r "$REQUIREMENTS_FILE"
 
       - name: Checkout shared inspector tools
         if: inputs.check_text_encoding || inputs.check_repo_guard || inputs.check_exif || inputs.check_webp || inputs.site_health_check || inputs.required_site_files != '' || inputs.size_baseline_json != '' || inputs.size_snapshot_out != ''

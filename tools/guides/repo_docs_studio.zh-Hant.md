@@ -14,3 +14,8 @@
 - 已掛載於主 Hub 與獨立 Project Hub（`/repo-docs-studio`），並接入「一鍵發布前總檢儀表板」的 `Docs & License` 檢核卡，發版前自動提醒缺檔或授權年份過期。
 - 獨立啟動指令：
   `python tools/repo_docs_studio.py --root .`
+
+## 進階流程與跨工具整合
+
+- **視覺／原始碼雙模式編輯**：透過 `azuBindDualModeEditor` 在模組積木與原始 Markdown 間無縫切換，並附帶語法防呆保護。
+- **跨工具交接接收**：支援自動接收來自 `release_bundle_studio`、`launcher_builder` 與 `embed_studio` 的專案目錄交接。

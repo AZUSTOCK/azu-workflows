@@ -30,7 +30,7 @@
       <div class="azu-menu-pop emb-more-pop" role="menu" onclick="event.stopPropagation()">
         <div class="emb-more-lbl" data-i18n="lbl_backups">備份與還原</div>
         <div class="emb-more-row">
-          <select id="backupSelect" title="還原先前的備份"><option value="">備份 (0)</option></select>
+          <select id="backupSelect" class="azu-select" title="還原先前的備份"><option value="">備份 (0)</option></select>
           <button type="button" class="azu-btn small" id="restoreBtn" title="還原所選備份" data-i18n="btn_restore">Restore</button>
         </div>
         <div class="emb-more-div"></div>
@@ -38,6 +38,7 @@
         <button type="button" class="azu-btn small" id="reloadBtn" data-i18n="btn_reload">Reload</button>
       </div>
     </div>
+    <button class="azu-btn small" id="embWizardBtn" type="button" title="開啟設定檢核、同步與測試發送精靈"><span data-svg="sparkle"></span><span>發佈精靈</span></button>
     <button class="azu-btn small" id="embTogglePvBtn" type="button" title="收合或展開右側預覽區">收合預覽</button>
     <button class="primary" id="saveBtn" data-i18n="btn_save">Save Config</button>
   </div>

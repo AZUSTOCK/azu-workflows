@@ -1066,11 +1066,19 @@ def preview_docs(root: Path, data: dict) -> dict:
             cfg["tree_text"] = build_directory_tree(base, max_depth=int(cfg.get("tree_depth") or 2))
         langs = _normalize_readme_langs(cfg)
         cfg["languages"] = langs
+        raw_overrides = data.get("raw_overrides") if isinstance(data.get("raw_overrides"), dict) else {}
         for idx, lang_code in enumerate(langs):
             rel_name = _readme_filename_for_lang(lang_code, idx)
-            files_out[rel_name] = _build_readme_preview_entry(
-                base, rel_name, cfg, lang=lang_code, partial_mode=partial_mode,
-            )
+            raw_ov = raw_overrides.get(rel_name)
+            if isinstance(raw_ov, str) and raw_ov.strip():
+                fp = base / rel_name
+                exists = fp.is_file()
+                old_txt = fp.read_text(encoding="utf-8", errors="replace") if exists else ""
+                files_out[rel_name] = _build_preview_entry(rel_name, exists, old_txt, raw_ov, compute_diff=True)
+            else:
+                files_out[rel_name] = _build_readme_preview_entry(
+                    base, rel_name, cfg, lang=lang_code, partial_mode=partial_mode,
+                )
 
     return {"ok": True, "files": files_out}
 

@@ -22,3 +22,8 @@
 - 在本機工具中輸入的測試 Webhook URL 與測試設定檔僅暫存於瀏覽器 `sessionStorage`（關閉分頁即自動清除，不會寫入硬碟或隨偏好匯出）。
 - 在目標 Discord 頻道開啟 **編輯頻道 → 整合 → Webhook → 新 Webhook** 複製網址。
 - 到目標 GitHub 儲存庫 **Settings → Secrets and variables → Actions** 新增 **`DISCORD_WEBHOOK`**（若啟用預覽版分流則另加 `PRERELEASE_DISCORD_WEBHOOK`）。
+
+## 進階流程與跨工具整合
+
+- **發佈與驗證精靈**：點擊頂部「發佈精靈」可依序檢核 Discord 字數與欄位上限、儲存並同步 README／SVG，最後發送測試 Webhook 驗證。
+- **跨工具交接**：支援自動接收來自 `release_bundle_studio` 的 Repo 與 Tag 預覽資訊，並可將目前版本標籤交接至發版壓縮包或文件工作室。

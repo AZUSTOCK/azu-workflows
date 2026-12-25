@@ -351,25 +351,50 @@
         if (!ok) return;
       }
     }
-    try {
-      const payload = {
-        target_dir: $('targetDir').value,
-        registry_rel: state.registryRel,
-        key,
-        old_key: isRename ? state.selectedKey : '',
-        is_array: state.isArray,
-        optimize: true,
-        to_current_color: $('optCurrentColor').checked,
-      };
-      if (state.isArray) payload.variants = state.variants;
-      else payload.svg = ($('editSvg').value || '').trim();
-      const r = await api('/api/svg-studio/save', payload);
-      state.selectedKey = r.key;
-      setDirty(false);
-      if (r.renamed_from) toast(`已改名：${r.renamed_from} → ${r.key}`);
-      else toast(r.updated ? `已更新 ${r.key}` : `已新增 ${r.key}`);
-      await scanWorkspace();
-    } catch (err) { toast(err.message, true); }
+    const payload = {
+      target_dir: $('targetDir').value,
+      registry_rel: state.registryRel,
+      key,
+      old_key: isRename ? state.selectedKey : '',
+      is_array: state.isArray,
+      optimize: true,
+      to_current_color: $('optCurrentColor').checked,
+    };
+    if (state.isArray) payload.variants = state.variants;
+    else payload.svg = ($('editSvg').value || '').trim();
+
+    const doSaveSvg = async () => {
+      try {
+        const r = await api('/api/svg-studio/save', payload);
+        state.selectedKey = r.key;
+        setDirty(false);
+        if (r.renamed_from) toast(`已改名：${r.renamed_from} → ${r.key}`);
+        else toast(r.updated ? `已更新 ${r.key}` : `已新增 ${r.key}`);
+        await scanWorkspace();
+      } catch (err) { toast(err.message, true); }
+    };
+
+    if (window.AzuSaveGuard && typeof window.AzuSaveGuard.confirmAndSave === 'function') {
+      const prevItem = state.selectedKey ? state.items.find(x => x.key === state.selectedKey) : null;
+      const oldText = prevItem
+        ? (prevItem.is_array ? JSON.stringify(prevItem.variants || [], null, 2) : String(prevItem.svg || ''))
+        : '';
+      const newText = state.isArray
+        ? JSON.stringify(state.variants || [], null, 2)
+        : String(payload.svg || '');
+      const relLabel = `${state.registryRel || 'svgs.json'} [${key}]`;
+      await window.AzuSaveGuard.confirmAndSave({
+        title: `儲存 SVG 變更前差異比對 (${key})`,
+        files: [{ rel_path: relLabel, old_text: oldText, new_text: newText }],
+        confirmLabel: '確認寫入 SVG',
+        allowEmpty: isRename,
+        emptyMessage: 'SVG 內容未變更，無須儲存',
+        onEmpty: (m) => toast(m),
+        onConfirm: doSaveSvg,
+      });
+    } else {
+      await doSaveSvg();
+    }
   };
   $('delKeyBtn').onclick = async () => {
     if (!state.selectedKey) return;

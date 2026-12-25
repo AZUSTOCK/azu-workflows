@@ -14,6 +14,7 @@ from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parent
 SHELL_HTML_PATH = TOOLS_DIR / "site_preview_shell.html"
+BASE_UI_CSS_PATH = TOOLS_DIR / "base_ui.css"
 SVGS_JSON_PATH = TOOLS_DIR / "svgs.json"
 
 _BG_LOCK = threading.Lock()
@@ -58,8 +59,10 @@ class SitePreviewHandler(SimpleHTTPRequestHandler):
         if not SHELL_HTML_PATH.is_file():
             return False
         svgs_raw = SVGS_JSON_PATH.read_text(encoding="utf-8").replace("</", "<\\/") if SVGS_JSON_PATH.is_file() else "{}"
+        base_css = BASE_UI_CSS_PATH.read_text(encoding="utf-8").replace("</style", "<\/style") if BASE_UI_CSS_PATH.is_file() else ""
         html = (
             SHELL_HTML_PATH.read_text(encoding="utf-8")
+            .replace("__AZU_BASE_UI_CSS__", base_css)
             .replace("__SITE_ENTRY__", self._resolve_site_entry())
             .replace("__AZU_SVGS__", svgs_raw)
         )

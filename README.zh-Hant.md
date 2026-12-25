@@ -44,7 +44,7 @@ permissions:
 
 jobs:
   log-release:
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.1.1
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.1.2
     with:
       logs_dir: "logs"
       tag_prefix: "v"
@@ -52,7 +52,7 @@ jobs:
   discord-notify:
     needs: [log-release]
     if: needs.log-release.outputs.created == 'true'
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.1.1
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.1.2
     with:
       tag: ${{ needs.log-release.outputs.tag }}
       author_mode: "actor" # actor | owner | custom | release
@@ -92,6 +92,7 @@ python tools/init_workflow.py
 | **文字編碼與損毀檢查工具** | 由 Hub / CLI 開啟 | 掃描文字／Markdown／JSON 的 NUL 位元組、UTF-16 混碼、U+FFFD 亂碼、BOM 與未閉合程式碼區塊，支援備份後安全修復。 |
 | **圖片裁切與尺寸工具** | 由 Hub 開啟 | 純離線瀏覽器端圖片裁切、等比縮放與 PNG／JPG／WebP 匯出工具，支援參數 JSON 匯入匯出。 |
 | **媒體管線工具（Media Pipeline）** | 由 Hub 開啟 | 串聯 EXIF 檢查／署名、WebP 批次轉檔與圖片最佳化流程，支援預設方案與整批掃描處理。 |
+| **專案文件工作室（Repo Docs Studio）** | 由 Hub 開啟 | 模組化多語 README 與 SPDX LICENSE 產生器，支援視覺／原始碼雙模式編輯、非破壞性標記更新與寫入前 Diff 檢視。 |
 | **WebP 批次轉檔工具** | 由 Hub 開啟 | 多核心批次將 PNG／JPG／JPEG 轉為 WebP，支援 `_ori` 原圖保護、版權 EXIF 與覆寫前自動備份。 |
 | **儲存庫安全與原圖檢查工具** | 由 Hub / CLI 開啟 | 掃描誤追蹤備份、`.env`／金鑰、疑似密鑰與大檔，並支援自訂多筆禁用檔名／原圖規則（如 `*_ori.*`、`*_raw.*`、`*.psd`）。 |
 | **共用函式庫（Shared Library）** | 由 Hub / CLI 開啟 | 瀏覽跨專案通用 Python／JS 函式模組，支援單檔／ZIP 下載、動態橋接（`azu_bridge.py`）、`path_map` 落地與跨專案差異更新。 |

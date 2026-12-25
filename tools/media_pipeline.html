@@ -35,12 +35,14 @@
     </div>
     <div class="azu-row">
       <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="media-pipeline"><span data-svg="book"></span><span>使用說明書</span></button>
+      <button type="button" id="wizardBtn" class="azu-btn small"><span data-svg="sparkle"></span><span>流程精靈</span></button>
       <button type="button" id="scanBtn" class="azu-btn"><span data-svg="refresh"></span><span>預覽管線計畫</span></button>
       <button type="button" id="runBtn" class="azu-btn primary" disabled><span data-svg="check"></span><span>執行管線</span></button>
     </div>
   </div>
 
-  <div id="pilWarn" class="azu-warn-banner" style="display:none;flex:0 0 auto;">目前 Python 環境尚未安裝 Pillow，僅可預覽掃描清單；請先安裝 Pillow 後再執行批次管線。</div>
+  <div id="pilWarn" class="azu-precheck-bar is-warn" style="display:none;flex:0 0 auto;"><span class="azu-precheck-msg">目前 Python 環境尚未安裝 Pillow，僅可預覽掃描清單；請先安裝 Pillow 後再執行批次管線。</span></div>
+  <div id="mpPrecheckBar" class="azu-precheck-bar is-info" hidden><span class="azu-precheck-msg" id="mpPrecheckMsg"></span><div class="azu-precheck-acts"><button type="button" id="mpOpenHandoffBtn" class="azu-btn xs">跨工具傳遞</button></div></div>
 
   <div class="azu-split mp-split" style="--azu-left-w: 340px;">
     <aside class="azu-sidebar mp-side">

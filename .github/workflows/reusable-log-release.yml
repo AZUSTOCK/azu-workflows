@@ -136,14 +136,17 @@ jobs:
         id: resolve
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          LOGS_DIR: ${{ inputs.logs_dir }}
+          TAG_PREFIX: ${{ inputs.tag_prefix }}
           TAG_OVERRIDE: ${{ inputs.tag_override }}
+          TITLE_FORMAT: ${{ inputs.title_format }}
         run: >
           python shared-workflows/scripts/log_release.py
-          --logs-dir "project/${{ inputs.logs_dir }}"
-          --tag-prefix "${{ inputs.tag_prefix }}"
+          --logs-dir "project/$LOGS_DIR"
+          --tag-prefix "$TAG_PREFIX"
           --tag-override "$TAG_OVERRIDE"
           --body-out "$RUNNER_TEMP/release-notes.md"
-          --title-format "${{ inputs.title_format }}"
+          --title-format "$TITLE_FORMAT"
           --check-github
 
       - name: Create GitHub Release

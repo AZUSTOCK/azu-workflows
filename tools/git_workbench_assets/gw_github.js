@@ -1837,12 +1837,181 @@ function openSyncBranchWizard() {
   });
 }
 
+const _GW_HANDOFF_KEYS = {
+  'repo-docs-studio': 'azu_repo_docs',
+  'init-workflow': 'azu_init_workflow',
+};
+
+function _gwHandoffRepoTo(toolId, repoPath) {
+  const dir = String(repoPath || ($('targetDir') && $('targetDir').value) || '').trim();
+  if (!dir) { toast('尚無有效的專案路徑可傳遞', true); return; }
+  const handoffKey = _GW_HANDOFF_KEYS[toolId] || toolId;
+  const payload = { from: 'git-workbench', target_dir: dir, paths: [dir] };
+  if (typeof window.azuPublishHandoff === 'function') {
+    window.azuPublishHandoff(handoffKey, payload);
+  }
+  try {
+    if (window.parent && window.parent !== window && typeof window.parent.handoffToTool === 'function') {
+      window.parent.handoffToTool(toolId, payload);
+      toast(`已傳遞至 ${toolId}`);
+      return;
+    }
+  } catch (_) {}
+  toast(`已建立接力資料，切換至 ${toolId} 後將自動帶入路徑`);
+}
+
+function _gwBaseName(p) {
+  const clean = String(p || '').replace(/[\\/]+$/, '');
+  const parts = clean.split(/[\\/]/).filter(Boolean);
+  return parts.length ? parts[parts.length - 1] : '';
+}
+
+function _gwRepoNameFromUrl(url) {
+  const m = String(url || '').trim().match(/([^/:]+?)(?:\.git)?$/);
+  return m ? m[1] : '';
+}
+
+function openCloneRepoWizard() {
+  if (typeof window.azuOpenStepperModal !== 'function') {
+    toast('精靈元件尚未載入', true);
+    return;
+  }
+  const curDir = $('targetDir').value.trim();
+  const parentDir = curDir ? curDir.replace(/[\\/][^\\/]+[\\/]?$/, '') : '';
+  let clonedDir = '';
+
+  window.azuOpenStepperModal({
+    id: 'gwCloneWizardBackdrop',
+    title: 'Clone 遠端 Git 儲存庫精靈',
+    icon: 'download',
+    overallBadge: { text: '準備 Clone', cls: '' },
+    headerActionsHtml: '<button type="button" id="gwCwToInitBtn" class="azu-btn small">切換為從 0 建庫</button>',
+    splitKey: 'gw_clone_wiz_left',
+    initialFocusStep: '1',
+    initialLog: '輸入遠端儲存庫網址與本機目標路徑，完成 Clone 後將自動載入至 Git 工作台。',
+    footHint: '目標資料夾可填寫尚不存在的新路徑；若目標資料夾已存在且非空，系統會自動阻擋以防覆蓋。',
+    steps: [
+      {
+        id: '1',
+        label: 'git clone',
+        title: '設定遠端網址與本機目標路徑',
+        state: '',
+        badge: '待執行',
+        desc: '支援 HTTPS、SSH（git@... / ssh://）或本機 file:// 遠端網址。',
+        bodyHtml: [
+          '<div class="azu-zone accent" style="display:flex;flex-direction:column;gap:8px;">',
+          '<label class="gw-init-field"><span>遠端儲存庫網址</span><input id="gwCwRemote" class="azu-input mono" placeholder="https://github.com/owner/repo.git" /></label>',
+          `<label class="gw-init-field"><span>本機目標資料夾路徑</span><input id="gwCwDest" class="azu-input mono" placeholder="例如 /path/to/my-repo" value="${esc(parentDir)}" /></label>`,
+          '<div class="azu-row" style="gap:8px;flex-wrap:wrap;align-items:center;">',
+          '<input id="gwCwBranch" class="azu-input mono" style="flex:1;min-width:140px;" placeholder="指定分支（選填）" />',
+          '<label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input id="gwCwShallow" type="checkbox" /><span>淺複製（--depth 1）</span></label>',
+          '</div>',
+          '<div id="gwCwCmdPreview" class="mono" style="font-size:11px;color:var(--muted);">$ git clone &lt;url&gt; &lt;dest&gt;</div>',
+          '<div><button type="button" id="gwCwRunBtn" class="azu-btn small primary">開始 Clone</button></div>',
+          '</div>',
+        ].join(''),
+      },
+      {
+        id: '2',
+        label: '載入工作台',
+        title: '切換工作台目標並掃描儲存庫',
+        state: '',
+        badge: '待 Clone',
+        desc: 'Clone 完成後將自動切換目前工作目錄並載入完整 Git 狀態。',
+        bodyHtml: '<div class="azu-row" style="gap:6px;flex-wrap:wrap;"><button type="button" id="gwCwLoadBtn" class="azu-btn small primary" disabled>載入至 Git 工作台</button><button type="button" id="gwCwToDocsBtn" class="azu-btn small" disabled>送往 Repo Docs Studio</button><button type="button" id="gwCwToInitWfBtn" class="azu-btn small" disabled>送往 Init Workflow</button></div>',
+      },
+    ],
+    onClose: () => {
+      if (clonedDir) {
+        $('targetDir').value = clonedDir;
+        inspectRepo();
+      }
+    },
+    onMount: (ctl) => {
+      const q = (id) => ctl.backdrop.querySelector('#' + id);
+      let destTouched = false;
+      const destInp = q('gwCwDest');
+      const remInp = q('gwCwRemote');
+      const syncCwPreview = () => {
+        const pv = q('gwCwCmdPreview');
+        if (!pv) return;
+        const u = (q('gwCwRemote') && q('gwCwRemote').value.trim()) || '<url>';
+        const d = (q('gwCwDest') && q('gwCwDest').value.trim()) || '<dest>';
+        const b = (q('gwCwBranch') && q('gwCwBranch').value.trim()) || '';
+        const sh = !!(q('gwCwShallow') && q('gwCwShallow').checked);
+        pv.textContent = `$ git clone${sh ? ' --depth 1' : ''}${b ? ` -b ${b}` : ''} ${u} "${d}"`;
+      };
+      if (destInp) destInp.addEventListener('input', () => { destTouched = true; syncCwPreview(); });
+      ['gwCwRemote', 'gwCwBranch', 'gwCwShallow'].forEach((id) => {
+        const el = q(id);
+        if (el) el.addEventListener(id === 'gwCwShallow' ? 'change' : 'input', syncCwPreview);
+      });
+      syncCwPreview();
+      if (remInp) {
+        remInp.addEventListener('input', () => {
+          if (destTouched || !parentDir) return;
+          const rName = _gwRepoNameFromUrl(remInp.value);
+          if (rName) {
+            const sep = parentDir.includes('\\') ? '\\' : '/';
+            destInp.value = parentDir.replace(/[\\/]+$/, '') + sep + rName;
+            syncCwPreview();
+          }
+        });
+      }
+      if (q('gwCwToInitBtn')) {
+        q('gwCwToInitBtn').onclick = () => {
+          ctl.close();
+          openInitRepoWizard();
+        };
+      }
+      q('gwCwRunBtn').onclick = () => withBtnBusy(q('gwCwRunBtn'), 'Clone 中…', async () => {
+        const remoteUrl = (q('gwCwRemote').value || '').trim();
+        const destDir = (q('gwCwDest').value || '').trim();
+        const branch = (q('gwCwBranch').value || '').trim();
+        const shallow = !!(q('gwCwShallow') && q('gwCwShallow').checked);
+        if (!remoteUrl) { toast('請輸入遠端儲存庫網址', true); return; }
+        if (!destDir) { toast('請輸入本機目標資料夾路徑', true); return; }
+        ctl.setTermState('Clone 中', 'info');
+        ctl.appendLog(`\n$ git clone${shallow ? ' --depth 1' : ''}${branch ? ` -b ${branch}` : ''} ${remoteUrl} "${destDir}"`);
+        try {
+          const r = await api('/api/git-wb/clone-repo', {
+            remote_url: remoteUrl,
+            dest_dir: destDir,
+            branch,
+            shallow,
+          });
+          clonedDir = r.target_dir || destDir;
+          $('targetDir').value = clonedDir;
+          ctl.setStep('1', { state: 'ok', badge: '已完成', badgeCls: 'ok' });
+          ctl.setStep('2', { state: 'active', badge: '可載入', badgeCls: 'info' });
+          ctl.setOverall({ text: 'Clone 完成', cls: 'ok' });
+          ctl.appendLog(r.output || `已完成 Clone：${clonedDir}`);
+          ctl.setTermState('完成', 'ok');
+          ['gwCwLoadBtn', 'gwCwToDocsBtn', 'gwCwToInitWfBtn'].forEach(id => { if (q(id)) q(id).disabled = false; });
+        } catch (err) {
+          ctl.setStep('1', { state: 'err', badge: '失敗', badgeCls: 'warn' });
+          ctl.appendLog(`錯誤：${err.message || 'Clone 失敗'}`);
+          ctl.setTermState('失敗', 'warn');
+        }
+      });
+      if (q('gwCwLoadBtn')) {
+        q('gwCwLoadBtn').onclick = () => {
+          if (!clonedDir) return;
+          ctl.close();
+        };
+      }
+      if (q('gwCwToDocsBtn')) q('gwCwToDocsBtn').onclick = () => { if (clonedDir) { ctl.close(); _gwHandoffRepoTo('repo-docs-studio', clonedDir); } };
+      if (q('gwCwToInitWfBtn')) q('gwCwToInitWfBtn').onclick = () => { if (clonedDir) { ctl.close(); _gwHandoffRepoTo('init-workflow', clonedDir); } };
+    },
+  });
+}
+
 function openInitRepoWizard() {
   if (typeof window.azuOpenStepperModal !== 'function') {
     toast('精靈元件尚未載入', true);
     return;
   }
-  const tgt = $('targetDir').value.trim();
+  const initTgt = $('targetDir').value.trim();
   const initBr = ($('initBranchInput') && $('initBranchInput').value.trim()) || 'main';
   const initRem = ($('initRemoteInput') && $('initRemoteInput').value.trim()) || '';
   const initMsg = ($('initCommitMsg') && $('initCommitMsg').value.trim()) || 'Initial commit';
@@ -1851,26 +2020,34 @@ function openInitRepoWizard() {
 
   window.azuOpenStepperModal({
     id: 'gwInitWizardBackdrop',
-    title: '新儲存庫初始化與首次推送精靈',
+    title: '新儲存庫 0→1 初始化與雲端建庫精靈',
     icon: 'plus',
     overallBadge: { text: '準備初始化', cls: '' },
-    headerActionsHtml: '<button type="button" id="gwIwOneClickBtn" class="azu-btn small primary">一鍵執行 1→3</button>',
+    headerActionsHtml: [
+      '<button type="button" id="gwIwToCloneBtn" class="azu-btn small">Clone 遠端庫</button>',
+      '<button type="button" id="gwIwOneClickBtn" class="azu-btn small primary">一鍵執行 1→3</button>',
+    ].join(''),
     splitKey: 'gw_init_wiz_left',
     initialFocusStep: '1',
-    initialLog: `目標資料夾：${tgt}\n依序完成初始化、設定 .gitignore、建立首筆 Commit 與首次推送。`,
+    initialLog: `目標資料夾：${initTgt || '(請在步驟 1 填寫路徑)'}\n依序完成建立資料夾與 git init、設定 .gitignore、建立首筆 Commit，並可直接在 GitHub 建庫推送。`,
     footHint: '可先在步驟 2 調整 .gitignore 內容，確保暫存檔與私鑰不會進入第一筆 Commit。',
     steps: [
       {
         id: '1',
         label: 'git init',
-        title: '初始化 Git 並設定預設分支與遠端',
+        title: '建立本機資料夾、初始化 Git 與預設分支',
         state: '',
         badge: '待執行',
-        desc: '建立 .git 目錄並設定預設分支與選填的 origin 遠端網址。',
+        desc: '可指定既有空資料夾或尚不存在的新路徑（勾選自動建立），初始化 .git 與預設分支。',
         bodyHtml: [
+          '<div class="azu-zone accent" style="display:flex;flex-direction:column;gap:8px;">',
+          `<label class="gw-init-field"><span>目標資料夾路徑</span><input id="gwIwTargetDir" class="azu-input mono" placeholder="輸入新專案資料夾路徑…" value="${esc(initTgt)}" /></label>`,
+          '<label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input id="gwIwCreateDir" type="checkbox" checked /><span>若資料夾不存在則自動建立</span></label>',
           `<input id="gwIwBranch" class="azu-input mono" placeholder="預設分支（如 main）" value="${esc(initBr)}" />`,
-          `<input id="gwIwRemote" class="azu-input mono" placeholder="遠端 origin 網址（選填）" value="${esc(initRem)}" />`,
-          `<button type="button" id="gwIwStep1Btn" class="azu-btn small primary">初始化 Git</button>`,
+          `<input id="gwIwRemote" class="azu-input mono" placeholder="遠端 origin 網址（選填，若要在步驟 4 直接用 gh 建庫可留空）" value="${esc(initRem)}" />`,
+          '<div id="gwIwCmdPreview" class="mono" style="font-size:11px;color:var(--muted);">$ git init -b main</div>',
+          '<div><button type="button" id="gwIwStep1Btn" class="azu-btn small primary">初始化 Git</button></div>',
+          '</div>',
         ].join(''),
       },
       {
@@ -1891,7 +2068,7 @@ function openInitRepoWizard() {
         title: '全部暫存並建立第一筆 Commit',
         state: '',
         badge: '待執行',
-        desc: '執行 git add -A 與首次提交。',
+        desc: '執行 git add -A 與首次提交（若資料夾全空可改在步驟 1 後先新增檔案或由系統自動建立空 Commit）。',
         bodyHtml: [
           `<input id="gwIwCommitMsg" class="azu-input" value="${esc(initMsg)}" placeholder="初始 Commit 訊息" />`,
           `<button type="button" id="gwIwStep3Btn" class="azu-btn small primary">建立首筆 Commit</button>`,
@@ -1899,27 +2076,88 @@ function openInitRepoWizard() {
       },
       {
         id: '4',
-        label: '首次推送',
-        title: '首次推送至遠端 origin',
+        label: '雲端建庫與推送',
+        title: '在 GitHub 建立新庫或推送至既有 origin',
         state: '',
         badge: '選填',
-        desc: '若已設定遠端 origin 網址，可立即將預設分支推送上雲端。',
-        bodyHtml: `<button type="button" id="gwIwStep4Btn" class="azu-btn small primary">推送至 origin</button>`,
+        desc: '可直接透過 GitHub CLI (gh) 建立雲端儲存庫並綁定 origin 推送，或推送至步驟 1 已填寫的 origin。',
+        bodyHtml: [
+          '<div class="azu-zone accent" style="display:flex;flex-direction:column;gap:8px;margin-bottom:8px;">',
+          '<strong style="font-size:12px;">方案 A：直接建立 GitHub 雲端儲存庫（gh repo create）</strong>',
+          `<input id="gwIwGhName" class="azu-input mono" placeholder="GitHub Repo 名稱（如 my-app 或 owner/my-app）" value="${esc(_gwBaseName(initTgt))}" />`,
+          '<div class="azu-row" style="gap:8px;flex-wrap:wrap;align-items:center;">',
+          '<select id="gwIwGhVis" class="azu-select" style="width:140px;"><option value="private">Private（私人）</option><option value="public">Public（公開）</option></select>',
+          '<input id="gwIwGhDesc" class="azu-input" style="flex:1;min-width:160px;" placeholder="儲存庫簡介（選填）" />',
+          '</div>',
+          '<label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input id="gwIwGhPush" type="checkbox" checked /><span>建立後立即推送至 origin</span></label>',
+          '<div><button type="button" id="gwIwGhCreateBtn" class="azu-btn small primary">建立 GitHub 儲存庫並推送</button></div>',
+          '</div>',
+          '<div class="azu-zone" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">',
+          '<span style="font-size:12px;color:var(--muted);">方案 B：若已在步驟 1 設定既有 origin 網址，直接推送</span>',
+          '<button type="button" id="gwIwStep4Btn" class="azu-btn small">推送至 origin</button>',
+          '</div>',
+          '<div class="azu-zone" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">',
+          '<span style="font-size:12px;color:var(--muted);">完成建庫後接力：</span>',
+          '<div class="azu-row" style="gap:6px;flex-wrap:wrap;"><button type="button" id="gwIwToDocsBtn" class="azu-btn xs">補建 README / LICENSE</button><button type="button" id="gwIwToInitWfBtn" class="azu-btn xs">安裝 CI/CD Workflow</button></div>',
+          '</div>',
+        ].join(''),
       },
     ],
     onClose: () => { if (didMutate) inspectRepo(); },
     onMount: (ctl) => {
       const q = (id) => ctl.backdrop.querySelector('#' + id);
+      const getTgt = () => ((q('gwIwTargetDir') && q('gwIwTargetDir').value) || initTgt).trim();
+      if (q('gwIwToCloneBtn')) {
+        q('gwIwToCloneBtn').onclick = () => {
+          ctl.close();
+          openCloneRepoWizard();
+        };
+      }
+      const syncIwPreview = () => {
+        const pv = q('gwIwCmdPreview');
+        if (!pv) return;
+        const br = (q('gwIwBranch') && q('gwIwBranch').value.trim()) || 'main';
+        const rem = (q('gwIwRemote') && q('gwIwRemote').value.trim()) || '';
+        const mk = !!(q('gwIwCreateDir') && q('gwIwCreateDir').checked);
+        pv.textContent = `$ ${mk ? 'mkdir -p <dir> && ' : ''}git init -b ${br}${rem ? ` && git remote add origin ${rem}` : ''}`;
+      };
+      ['gwIwTargetDir', 'gwIwBranch', 'gwIwRemote', 'gwIwCreateDir'].forEach((id) => {
+        const el = q(id);
+        if (el) el.addEventListener(id === 'gwIwCreateDir' ? 'change' : 'input', syncIwPreview);
+      });
+      syncIwPreview();
+      if (q('gwIwTargetDir') && q('gwIwGhName')) {
+        q('gwIwTargetDir').addEventListener('blur', () => {
+          if (!q('gwIwGhName').value.trim()) {
+            q('gwIwGhName').value = _gwBaseName(q('gwIwTargetDir').value);
+          }
+        });
+      }
       const runStep1 = async () => {
+        const curTgt = getTgt();
+        if (!curTgt) { toast('請先輸入目標資料夾路徑', true); return false; }
         const br = (q('gwIwBranch').value || 'main').trim();
         const rem = (q('gwIwRemote').value || '').trim();
+        const createDir = !!(q('gwIwCreateDir') && q('gwIwCreateDir').checked);
         ctl.setTermState('初始化中', 'info');
-        ctl.appendLog(`\n$ git init -b ${br}${rem ? ` && git remote add origin ${rem}` : ''}`);
+        ctl.appendLog(`\n$ git init -b ${br}${createDir ? ' (mkdir -p)' : ''}${rem ? ` && git remote add origin ${rem}` : ''}`);
         try {
-          await api('/api/git-wb/init-repo', { target_dir: tgt, default_branch: br, remote_url: rem, initial_commit: false });
+          const r = await api('/api/git-wb/init-repo', {
+            target_dir: curTgt,
+            default_branch: br,
+            remote_url: rem,
+            initial_commit: false,
+            create_dir: createDir,
+          });
           didMutate = true;
+          const resolvedDir = r.target_dir || curTgt;
+          q('gwIwTargetDir').value = resolvedDir;
+          $('targetDir').value = resolvedDir;
+          if (q('gwIwGhName') && !q('gwIwGhName').value.trim()) {
+            q('gwIwGhName').value = _gwBaseName(resolvedDir);
+          }
           ctl.setStep('1', { state: 'ok', badge: br, badgeCls: 'ok' });
-          ctl.appendLog(`已完成 Git 初始化（分支：${br}）`);
+          ctl.appendLog(`${r.created_dir ? `已建立資料夾：${resolvedDir}\n` : ''}已完成 Git 初始化（分支：${br}）`);
           ctl.setTermState('完成', 'ok');
           return true;
         } catch (err) {
@@ -1930,11 +2168,12 @@ function openInitRepoWizard() {
         }
       };
       const runStep2 = async () => {
+        const curTgt = getTgt();
         const content = (q('gwIwIgnore').value || '').trim();
         ctl.setTermState('寫入中', 'info');
         ctl.appendLog('\n寫入 .gitignore 規則…');
         try {
-          await api('/api/git-wb/rule-save', { target_dir: tgt, mode: 'gitignore', content: content ? (content + '\n') : '' });
+          await api('/api/git-wb/rule-save', { target_dir: curTgt, mode: 'gitignore', content: content ? (content + '\n') : '' });
           didMutate = true;
           ctl.setStep('2', { state: 'ok', badge: '已寫入', badgeCls: 'ok' });
           ctl.appendLog('已套用 .gitignore 規則');
@@ -1948,11 +2187,12 @@ function openInitRepoWizard() {
         }
       };
       const runStep3 = async () => {
+        const curTgt = getTgt();
         const msg = (q('gwIwCommitMsg').value || 'Initial commit').trim();
         ctl.setTermState('提交中', 'info');
         ctl.appendLog(`\n$ git add -A && git commit -m "${msg}"`);
         try {
-          await api('/api/git-wb/commit', { target_dir: tgt, message: msg, stage_all: true });
+          await api('/api/git-wb/commit', { target_dir: curTgt, message: msg, stage_all: true });
           didMutate = true;
           ctl.setStep('3', { state: 'ok', badge: '已提交', badgeCls: 'ok' });
           ctl.setOverall({ text: '已完成首筆提交', cls: 'ok' });
@@ -1966,11 +2206,57 @@ function openInitRepoWizard() {
           return false;
         }
       };
+      const runGhCreate = async () => {
+        const curTgt = getTgt();
+        const name = (q('gwIwGhName').value || '').trim() || _gwBaseName(curTgt);
+        const visibility = (q('gwIwGhVis').value || 'private').trim();
+        const description = (q('gwIwGhDesc').value || '').trim();
+        const push = !!(q('gwIwGhPush') && q('gwIwGhPush').checked);
+        if (!name) { toast('請輸入 GitHub 儲存庫名稱', true); return false; }
+        if (typeof window.azuConfirm === 'function') {
+          const visLabel = visibility === 'public' ? 'Public（公開）' : 'Private（私人）';
+          const ok = await window.azuConfirm(
+            `確定要在 GitHub 建立 ${visLabel} 儲存庫「${name}」，綁定 origin${push ? ' 並立即推送目前分支' : ''}？`,
+            { title: '建立 GitHub 雲端儲存庫', confirmText: '確認建立', danger: visibility === 'public' }
+          );
+          if (!ok) return false;
+        }
+        ctl.setTermState('建立雲端庫中', 'info');
+        ctl.appendLog(`\n$ gh repo create ${name} --${visibility} --source=. --remote=origin${push ? ' --push' : ''}`);
+        try {
+          const r = await api('/api/git-wb/gh-repo-create', {
+            target_dir: curTgt,
+            name,
+            visibility,
+            description,
+            push,
+          });
+          didMutate = true;
+          ctl.setStep('4', { state: 'ok', badge: r.pushed ? '已建庫並推送' : '已建庫', badgeCls: 'ok' });
+          ctl.setOverall({ text: r.pushed ? '雲端建庫並推送完成' : '雲端建庫完成', cls: 'ok' });
+          ctl.appendLog((r.remote_url ? `Remote origin: ${r.remote_url}\n` : '') + (r.warning ? `提醒：${r.warning}\n` : '') + (r.output || 'GitHub 儲存庫建立成功'));
+          ctl.setTermState('完成', 'ok');
+          return true;
+        } catch (err) {
+          ctl.setStep('4', { state: 'err', badge: '失敗', badgeCls: 'warn' });
+          ctl.appendLog(`錯誤：${err.message || '建立 GitHub 儲存庫失敗'}`);
+          ctl.setTermState('失敗', 'warn');
+          return false;
+        }
+      };
       const runStep4 = async () => {
+        const curTgt = getTgt();
+        if (typeof window.azuConfirm === 'function') {
+          const ok = await window.azuConfirm(
+            '確定要將目前分支首次推送至遠端 origin？',
+            { title: '推送至遠端 origin', confirmText: '確認推送' }
+          );
+          if (!ok) return false;
+        }
         ctl.setTermState('推送中', 'info');
         ctl.appendLog('\n$ git push -u origin HEAD');
         try {
-          const r = await api('/api/git-wb/push', { target_dir: tgt });
+          const r = await api('/api/git-wb/push', { target_dir: curTgt });
           didMutate = true;
           ctl.setStep('4', { state: 'ok', badge: '已推送', badgeCls: 'ok' });
           ctl.setOverall({ text: '初始化並推送完成', cls: 'ok' });
@@ -1987,7 +2273,10 @@ function openInitRepoWizard() {
       q('gwIwStep1Btn').onclick = () => withBtnBusy(q('gwIwStep1Btn'), '', runStep1);
       q('gwIwStep2Btn').onclick = () => withBtnBusy(q('gwIwStep2Btn'), '', runStep2);
       q('gwIwStep3Btn').onclick = () => withBtnBusy(q('gwIwStep3Btn'), '', runStep3);
+      q('gwIwGhCreateBtn').onclick = () => withBtnBusy(q('gwIwGhCreateBtn'), '', runGhCreate);
       q('gwIwStep4Btn').onclick = () => withBtnBusy(q('gwIwStep4Btn'), '', runStep4);
+      if (q('gwIwToDocsBtn')) q('gwIwToDocsBtn').onclick = () => { const d = getTgt(); ctl.close(); _gwHandoffRepoTo('repo-docs-studio', d); };
+      if (q('gwIwToInitWfBtn')) q('gwIwToInitWfBtn').onclick = () => { const d = getTgt(); ctl.close(); _gwHandoffRepoTo('init-workflow', d); };
       q('gwIwOneClickBtn').onclick = () => withBtnBusy(q('gwIwOneClickBtn'), '執行中…', async () => {
         if (!await runStep1()) return;
         if (!await runStep2()) return;
@@ -2000,6 +2289,8 @@ function openInitRepoWizard() {
 if ($('openTagRelWizBtn')) $('openTagRelWizBtn').onclick = openTagReleaseWizard;
 if ($('openSyncWizBtn')) $('openSyncWizBtn').onclick = openSyncBranchWizard;
 if ($('openInitWizBtn')) $('openInitWizBtn').onclick = openInitRepoWizard;
+if ($('newRepoWizBtn')) $('newRepoWizBtn').onclick = openInitRepoWizard;
+if ($('openCloneWizBtn')) $('openCloneWizBtn').onclick = openCloneRepoWizard;
 
 (function gwTopGhBadgeBoot() {
   function refreshTopGhBadge(force) {
@@ -2142,7 +2433,6 @@ function renderGhRepoMeta(r) {
       $('ghCopyScopeRefreshBtn').onclick = () => {
         const cmd = 'gh auth refresh -h github.com -s workflow';
         if (window.azuCopyTextWithToast) window.azuCopyTextWithToast(cmd, `已複製：${cmd}`);
-        else if (navigator.clipboard) { navigator.clipboard.writeText(cmd).catch(() => {}); toast(`已複製：${cmd}`); }
       };
     }
   }

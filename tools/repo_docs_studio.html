@@ -51,7 +51,7 @@
     }
     .rds-side-tabs {
       flex: 1 1 auto; min-width: 0;
-      display: grid; grid-template-columns: 1fr 1fr; gap: 3px;
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3px;
       padding: 2px; border-radius: var(--radius-sm);
       background: var(--bg); border: 1px solid var(--border);
     }
@@ -316,13 +316,28 @@
           <button type="button" class="azu-btn xs" data-tpl-preset="standard" title="7 個標準核心積木">標準開源版</button>
           <button type="button" class="azu-btn xs" data-tpl-preset="full" title="標準積木 + 使用範例、設定、貢獻、版本與 FAQ">完整文件版</button>
         </div>
-        <div class="rds-palette-cat">內建預設積木（點擊或拖曳加入）</div>
+        <div class="rds-palette-cat" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <span>內建預設積木（點擊或拖曳加入）</span>
+          <input id="rdsPaletteSearch" class="azu-input" style="max-width:150px;height:24px;font-size:11px;padding:2px 7px;" placeholder="篩選積木…" />
+        </div>
         <div id="rdsPaletteGrid" class="rds-palette-grid"></div>
       </div>
 
       <div class="rds-side-body">
-        <!-- README Mode Pane -->
+        <!-- README Mode Pane (Dual-Mode: Visual Blocks <-> Raw Markdown) -->
         <div id="paneReadmeForm">
+          <div id="rdsPrecheckBar" class="azu-precheck-bar is-warn" style="margin:8px 10px 0;" hidden>
+            <span class="azu-precheck-msg" id="rdsPrecheckMsg"></span>
+          </div>
+          <div id="rdsDualRoot" class="azu-dual-wrap" style="border:0;border-radius:0;background:transparent;">
+            <div class="azu-dual-head" style="background:transparent;padding:6px 10px;">
+              <div class="azu-seg" role="tablist" aria-label="編輯模式切換">
+                <button type="button" class="azu-seg-btn active" data-dual-tab="visual" role="tab" aria-selected="true">積木模式</button>
+                <button type="button" class="azu-seg-btn" data-dual-tab="raw" role="tab" aria-selected="false">純文字模式</button>
+              </div>
+              <span class="azu-pill" id="rdsDualHint" style="font-size:10.5px;">Ctrl+Shift+M 切換</span>
+            </div>
+            <div class="azu-dual-pane active" data-dual-pane="visual">
           <!-- Content Studio style pointer-draggable collapsible blocks -->
           <div id="sectionList" class="rds-vblock-list rds-pane-pad">
             <div class="rds-vblock open" data-block-id="header">
@@ -448,6 +463,15 @@
                   <button type="button" id="jumpLicenseTabBtn" class="azu-btn xs"><span data-svg="tag"></span><span>前往編輯 LICENSE</span></button>
                 </div>
               </div>
+            </div>
+          </div>
+            </div>
+            <div class="azu-dual-pane" data-dual-pane="raw" style="padding:8px 10px;gap:8px;">
+              <div class="azu-ux-strip">
+                <span>純文字編輯目前語系 README</span>
+                <button type="button" id="rdsApplyRawToPreviewBtn" class="azu-btn xs primary">同步預覽</button>
+              </div>
+              <textarea id="rdsRawTextarea" class="azu-dual-raw-ta" data-dual-raw spellcheck="false" placeholder="# Project README..."></textarea>
             </div>
           </div>
         </div>

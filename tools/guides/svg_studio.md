@@ -15,3 +15,7 @@ Visual manager and auditor for centralized `svgs.json` icon registries (zero inl
   `python tools/svg_studio.py --root . --check`
 - Output machine-readable JSON report:
   `python tools/svg_studio.py --root . --check --json`
+
+## Safe Write Protection
+
+- **Pre-Save Diff Review**: Saving SVG additions or edits runs through `AzuSaveGuard` to review the exact diff before writing; deletions and referenced renames are guarded by `azuConfirm`.

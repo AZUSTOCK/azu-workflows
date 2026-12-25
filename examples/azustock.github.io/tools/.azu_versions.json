@@ -3,15 +3,111 @@
   "project_name": "azustock.github.io",
   "version_prefix": "U",
   "logs_dir": "logs",
-  "log_layout": "folder",
+  "log_layout": "nested",
   "log_filename": "update.md",
+  "archive_dir": "_archive",
   "snapshot_file": "tools/tool_versions.json",
   "items": [
-    { "id": "hub", "name": "Azustock Tools Hub", "category": "tool", "paths": ["tools/launcher.py", "tools/launcher.html", "azustock_tools.bat"] },
-    { "id": "ui_studio", "name": "UI Live Studio", "category": "tool", "paths": ["tools/ui_studio"] },
-    { "id": "config_editor", "name": "Site Config & Debug Console", "category": "tool", "paths": ["tools/config/site_config.py", "tools/config/site_config_editor.py", "tools/config/site_config_editor.html"] },
-    { "id": "tracker", "name": "Tracker Manager", "category": "tool", "paths": ["tools/tracker"] },
-    { "id": "check_exif", "name": "EXIF Inspector", "category": "tool", "paths": ["tools/check_exif"] },
-    { "id": "content_studio", "name": "Content Studio", "category": "tool", "paths": ["tools/content_studio"] }
+    {
+      "id": "hub",
+      "name": "Azustock Tools Hub",
+      "category": "tool",
+      "paths": [
+        "azu_project_hub.bat"
+      ]
+    },
+    {
+      "id": "content_studio",
+      "name": "Content Studio",
+      "category": "tool",
+      "paths": [
+        "tools/content_studio"
+      ]
+    },
+    {
+      "id": "ui_studio",
+      "name": "UI Live Studio",
+      "category": "tool",
+      "paths": [
+        "tools/ui_studio"
+      ]
+    },
+    {
+      "id": "config_editor",
+      "name": "Site Config & Debug Console",
+      "category": "tool",
+      "paths": [
+        "tools/config/site_config_editor.py",
+        "tools/config/site_config_editor.html",
+        "tools/config/start_config_editor.bat"
+      ]
+    },
+    {
+      "id": "tracker",
+      "name": "Tracker Manager",
+      "category": "tool",
+      "paths": [
+        "tools/tracker"
+      ]
+    },
+    {
+      "id": "seo_studio",
+      "name": "SEO & Sitemap Studio",
+      "category": "tool",
+      "paths": [
+        "tools/seo_studio"
+      ]
+    },
+    {
+      "id": "media",
+      "name": "Media & WebP Tools",
+      "category": "tool",
+      "paths": [
+        "tools/media"
+      ]
+    },
+    {
+      "id": "common",
+      "name": "Shared Tool Runtime (tools/common)",
+      "category": "core",
+      "paths": [
+        "tools/common"
+      ]
+    },
+    {
+      "id": "site_config",
+      "name": "Site Config Schema & SVGs",
+      "category": "task",
+      "paths": [
+        "tools/config/site_config.py",
+        "tools/config/site_config.json",
+        "tools/config/svgs.json"
+      ]
+    },
+    {
+      "id": "build",
+      "name": "Frontend & Site Build Pipeline",
+      "category": "task",
+      "paths": [
+        "generate_projects.py",
+        "tools/build"
+      ]
+    },
+    {
+      "id": "test",
+      "name": "Main Site Test Suite",
+      "category": "task",
+      "paths": [
+        "tools/tests"
+      ]
+    },
+    {
+      "id": "prepare",
+      "name": "Public Site Staging & Validation",
+      "category": "task",
+      "paths": [
+        "tools/deployment"
+      ]
+    }
   ]
 }

@@ -27,25 +27,11 @@ _REMOTE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _SAFE_SHA_RE = re.compile(r"^[0-9a-fA-F]{4,64}$")
 
 
-def _run_git(
-    root: Path,
-    args: list[str],
-    *,
-    timeout: int = 30,
-    env_extra: dict[str, str] | None = None,
-) -> tuple[int, str, str]:
-    from tools import git_workbench as _gw
-    return _gw._run_git(root, args, timeout=timeout, env_extra=env_extra)
-
-
-def _resolve_repo(target_dir: str | Path) -> tuple[Path | None, str]:
-    return tool_runtime.resolve_git_repo(target_dir)
-
-
-def _safe_rel_str(root: Path, rel_path: str) -> tuple[str | None, str]:
-    from tools import git_workbench as _gw
-    rel, _, err = _gw._safe_rel_path(root, rel_path)
-    return (rel or None), err
+from tools.git_workbench_common import (
+    resolve_repo as _resolve_repo,
+    run_git as _run_git,
+    safe_rel_str as _safe_rel_str,
+)
 
 
 def _valid_ref(ref: str) -> bool:

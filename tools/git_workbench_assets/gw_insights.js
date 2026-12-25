@@ -583,7 +583,6 @@
         ctrl.q('#gwSwCopyCmdBtn').onclick = () => {
           const txt = cmdEl ? cmdEl.textContent : '';
           if (window.azuCopyTextWithToast) window.azuCopyTextWithToast(txt, _tr('已複製 gh 指令'));
-          else if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast(_tr('已複製 gh 指令')));
         };
         ctrl.q('#gwSwVerifyBtn').onclick = async () => {
           await probe();

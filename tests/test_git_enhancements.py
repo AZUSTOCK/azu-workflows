@@ -273,5 +273,145 @@ class TestGitWorkbenchSourceControl(unittest.TestCase):
             self.assertFalse(gw.gh_run_delete(ROOT, "abc")["ok"])
 
 
+    def test_8_git_workbench_zero_to_one_init_clone_and_gh_create(self):
+        from tools import git_workbench as gw
+
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+
+            # 1. git_init_repo fails for missing dir when create_dir=False, succeeds when create_dir=True
+            new_repo = base / "nested" / "brand-new-app"
+            r_fail = gw.git_init_repo(new_repo, default_branch="main", create_dir=False)
+            self.assertFalse(r_fail["ok"])
+            self.assertFalse(new_repo.exists())
+
+            r_ok = gw.git_init_repo(new_repo, default_branch="main", create_dir=True, initial_commit=False)
+            self.assertTrue(r_ok["ok"], r_ok)
+            self.assertTrue(r_ok["created_dir"])
+            self.assertTrue((new_repo / ".git").is_dir())
+
+            # Configure identity and create a commit so we can test bare clone & gh_repo_create --push
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=str(new_repo), check=True)
+            subprocess.run(["git", "config", "user.name", "Test User"], cwd=str(new_repo), check=True)
+            (new_repo / "README.md").write_text("# Brand New\n", encoding="utf-8")
+            subprocess.run(["git", "add", "README.md"], cwd=str(new_repo), check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "Initial commit"], cwd=str(new_repo), check=True)
+
+            # 2. git_clone_repo validation & real clone from local bare repo (file://)
+            self.assertFalse(gw.git_clone_repo("ftp://bad.example/repo.git", base / "c0")["ok"])
+            non_empty = base / "occupied"
+            non_empty.mkdir()
+            (non_empty / "x.txt").write_text("hi", encoding="utf-8")
+            self.assertFalse(gw.git_clone_repo("https://example.com/a/b.git", non_empty)["ok"])
+
+            bare = base / "remote.git"
+            subprocess.run(["git", "clone", "--bare", "-q", str(new_repo), str(bare)], check=True)
+            clone_dst = base / "cloned" / "app"
+            r_clone = gw.git_clone_repo(bare.as_uri(), clone_dst, branch="main", shallow=True)
+            self.assertTrue(r_clone["ok"], r_clone)
+            self.assertEqual(Path(r_clone["target_dir"]).resolve(), clone_dst.resolve())
+            self.assertTrue((clone_dst / ".git").is_dir())
+            self.assertTrue((clone_dst / "README.md").is_file())
+
+            # 3. gh_repo_create validation, command args, and no-commit push fallback
+            calls = []
+
+            def fake_run_gh(_root, args, timeout=60, stdin_text=None):
+                calls.append(list(args))
+                return 0, "https://github.com/demo/brand-new-app\n", ""
+
+            with mock.patch.object(gw, "_run_gh", side_effect=fake_run_gh):
+                self.assertFalse(gw.gh_repo_create(new_repo, name="../bad", visibility="private")["ok"])
+                self.assertFalse(gw.gh_repo_create(new_repo, name="ok-name", visibility="secret")["ok"])
+
+                r_gh = gw.gh_repo_create(new_repo, name="brand-new-app", visibility="private", description="Demo repo", push=True)
+                self.assertTrue(r_gh["ok"], r_gh)
+                self.assertTrue(r_gh["pushed"])
+                self.assertIn("--private", calls[-1])
+                self.assertIn("--push", calls[-1])
+                self.assertIn("--description", calls[-1])
+
+                # Repo with no commits yet skips --push with a warning
+                empty_repo = base / "empty-init"
+                gw.git_init_repo(empty_repo, default_branch="main", create_dir=True)
+                r_gh_empty = gw.gh_repo_create(empty_repo, name="empty-init", visibility="public", push=True)
+                self.assertTrue(r_gh_empty["ok"], r_gh_empty)
+                self.assertFalse(r_gh_empty["pushed"])
+                self.assertTrue(bool(r_gh_empty["warning"]))
+                self.assertIn("--public", calls[-1])
+                self.assertNotIn("--push", calls[-1])
+
+                # Existing origin remote is rejected cleanly
+                subprocess.run(["git", "remote", "add", "origin", "https://github.com/demo/existing.git"], cwd=str(empty_repo), check=True)
+                r_dup = gw.gh_repo_create(empty_repo, name="empty-init", visibility="private", push=False)
+                self.assertFalse(r_dup["ok"])
+                self.assertIn("already exists", r_dup["error"])
+
+    def test_9_git_workbench_flags_lfs_and_unified_cmd_log(self):
+        from tools import git_workbench as gw
+        from tools import git_workbench_insights as gw_ins
+
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            bare = base / "origin.git"
+            repo = base / "proj"
+            subprocess.run(["git", "init", "--bare", "-q", str(bare)], check=True)
+            repo.mkdir()
+            _init_git_repo(repo)
+            (repo / "a.txt").write_text("v1\n", encoding="utf-8")
+
+            # 1. git_commit with signoff=True and no_verify=True
+            r_c = gw.git_commit(repo, "feat: add a", stage_all=True, signoff=True, no_verify=True)
+            self.assertTrue(r_c["ok"], r_c)
+            body = subprocess.run(["git", "log", "-1", "--pretty=%B"], cwd=str(repo), capture_output=True, text=True, check=True).stdout
+            self.assertIn("Signed-off-by:", body)
+
+            # 2. git_push(force_with_lease=True) & git_pull(rebase=True)
+            subprocess.run(["git", "remote", "add", "origin", str(bare)], cwd=str(repo), check=True)
+            r_p1 = gw.git_push(repo, force_with_lease=True)
+            self.assertTrue(r_p1["ok"], r_p1)
+            self.assertTrue(r_p1["force_with_lease"])
+
+            r_pl = gw.git_pull(repo, rebase=True)
+            self.assertTrue(r_pl["ok"], r_pl)
+            self.assertTrue(r_pl["rebase"])
+
+            # 3. git_lfs_status / git_lfs_action validation & mocked execution
+            self.assertFalse(gw.git_lfs_action(repo, "bogus")["ok"])
+            self.assertFalse(gw.git_lfs_action(repo, "track", "")["ok"])
+            self.assertFalse(gw.git_lfs_action(repo, "track", "--evil")["ok"])
+
+            lfs_calls = []
+
+            def fake_lfs_git(_root, args, timeout=15, **kwargs):
+                lfs_calls.append(list(args))
+                if args[:2] == ["lfs", "version"]:
+                    return 0, "git-lfs/3.5.1 (GitHub; linux amd64)", ""
+                if args[:2] == ["lfs", "track"] and len(args) == 2:
+                    return 0, "Listing tracked patterns\n    *.psd (.gitattributes)\n", ""
+                if args[:2] == ["lfs", "ls-files"]:
+                    return 0, "abcdef1234567890 * assets/art.psd\n", ""
+                return 0, "Tracking \"*.psd\"", ""
+
+            with mock.patch.object(gw, "_run_git", side_effect=fake_lfs_git):
+                st = gw.git_lfs_status(repo)
+                self.assertTrue(st["ok"])
+                self.assertTrue(st["installed"])
+                self.assertIn("*.psd", st["patterns"])
+                self.assertEqual(st["files"][0]["path"], "assets/art.psd")
+                self.assertTrue(st["files"][0]["downloaded"])
+
+                act = gw.git_lfs_action(repo, "track", "*.wav")
+                self.assertTrue(act["ok"])
+                self.assertIn(["lfs", "track", "*.wav"], lfs_calls)
+
+            # 4. Insights module commands now flow into gw._CMD_LOG (visible in terminal)
+            gw.git_term_clear()
+            r_sig = gw_ins.git_signing_set(repo, enabled=False)
+            self.assertTrue(r_sig["ok"], r_sig)
+            log_res = gw.git_term_log(0)
+            cmds = [e.get("cmd", "") for e in log_res.get("entries", [])]
+            self.assertTrue(any("commit.gpgsign" in c for c in cmds), cmds)
+
 if __name__ == "__main__":
     unittest.main()

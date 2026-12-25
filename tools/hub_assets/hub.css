@@ -279,7 +279,7 @@
     .hub-tr-fchip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
     .hub-tr-detail-list { flex: 1 1 0; min-height: 0; overflow: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
 
-    .hub-tr-mod-row { display: grid; grid-template-columns: 175px 1fr auto auto; align-items: center; gap: 7px; padding: 4px 6px; border-radius: 7px; border: 1px solid transparent; cursor: pointer; transition: background-color .12s ease, border-color .12s ease; }
+    .hub-tr-mod-row { display: grid; grid-template-columns: 175px minmax(0, 1fr) auto auto; align-items: center; gap: 7px; padding: 4px 6px; border-radius: 7px; border: 1px solid transparent; cursor: pointer; transition: background-color .12s ease, border-color .12s ease; }
     .hub-tr-mod-row:hover { background: rgba(56, 189, 248, .06); border-color: var(--border); }
     .hub-tr-mod-row.selected { background: var(--accent-soft); border-color: var(--accent); }
     .hub-tr-mod-name { font-family: var(--font-mono); font-size: 11px; color: var(--text); padding: 3px 7px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

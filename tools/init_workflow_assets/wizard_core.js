@@ -1468,6 +1468,14 @@ async function loadExistingFromTargetDir() {
 }
 $("inspectBtn").addEventListener("click", loadExistingFromTargetDir);
 $("targetDir").addEventListener("change", loadExistingFromTargetDir);
+if (typeof window.azuConsumeHandoff === "function") {
+  const _ho = window.azuConsumeHandoff("azu_init_workflow");
+  const _hoDir = _ho && (_ho.target_dir || (Array.isArray(_ho.paths) && _ho.paths[0]));
+  if (_hoDir && $("targetDir")) {
+    $("targetDir").value = String(_hoDir);
+    setTimeout(() => { loadExistingFromTargetDir(); }, 0);
+  }
+}
 
 document.querySelectorAll("[data-preset]").forEach((btn) => {
   btn.addEventListener("click", () => {

@@ -1526,3 +1526,140 @@ if (typeof window.azuOnActiveRepo === 'function') {
     }
   });
 }
+
+
+/* ── Stage B: Stepper Wizard & Cross-tool Handoff ── */
+(function initEmbedStudioWorkflowUi() {
+  let _embHandoffDock = null;
+  if (typeof window.azuCreateHandoffDock === 'function') {
+    _embHandoffDock = window.azuCreateHandoffDock({ title: 'Embed 跨工具傳遞' });
+  }
+
+  function openEmbedWizard() {
+    if (typeof window.azuOpenStepperModal !== 'function') {
+      if (typeof saveConfig === 'function') saveConfig();
+      return;
+    }
+    const esc = (s) => (window.azuEsc ? window.azuEsc(s) : String(s == null ? '' : s));
+    const scopeLbl = (document.getElementById('repoScopePickerLbl')?.textContent || 'Global').trim();
+    const dirtyTxt = (document.getElementById('dirtyPill')?.textContent || '').trim();
+    const isDirty = document.getElementById('dirtyPill')?.classList.contains('dirty');
+    const limTotal = (document.getElementById('limTotal')?.textContent || '0 / 6000').trim();
+    const limDesc = (document.getElementById('limDesc')?.textContent || '0 / 4096').trim();
+    const limFields = (document.getElementById('limFields')?.textContent || '0 / 25').trim();
+    const hasLimErr = Boolean(document.querySelector('#embLimitMeter .emb-limit-pill.err'));
+    const whUrl = (document.getElementById('testWebhookUrl')?.value || '').trim();
+
+    window.azuOpenStepperModal({
+      id: 'embWizardBackdrop',
+      title: 'Discord Embed 發佈與驗證精靈',
+      icon: 'sparkle',
+      doneText: '關閉',
+      initialLog: `[Embed Studio] Scope: ${scopeLbl} | Status: ${dirtyTxt}\nLimits: total=${limTotal}, desc=${limDesc}, fields=${limFields}\n`,
+      steps: [
+        {
+          id: 'check',
+          label: '限制檢核',
+          title: '範圍設定與 Discord 字數上限檢核',
+          badge: hasLimErr ? '超出上限' : '符合規範',
+          state: hasLimErr ? 'err' : 'ok',
+          bodyHtml: `<div class="azu-zone ${hasLimErr ? 'is-err' : 'is-info'}"><div class="azu-zone-body">`
+            + `<div>編輯範圍：<strong>${esc(scopeLbl)}</strong>（狀態：${esc(dirtyTxt || 'Saved')}）</div>`
+            + `<div>Discord 上限：總字數 <code>${esc(limTotal)}</code> · 描述 <code>${esc(limDesc)}</code> · 欄位 <code>${esc(limFields)}</code></div>`
+            + (hasLimErr ? `<div style="color:var(--err);">提醒：目前預覽內容超出 Discord Embed 上限，發送前請調整長度或列點上限。</div>` : '')
+            + `</div></div>`,
+        },
+        {
+          id: 'save',
+          label: '儲存與同步',
+          title: '儲存設定並同步文件配色表',
+          badge: isDirty ? '有未儲存變更' : '已同步',
+          state: isDirty ? '' : 'ok',
+          bodyHtml: `<div class="azu-zone is-accent"><div class="azu-zone-body">`
+            + `<div>將目前配色與版面規則寫入 <code>discord_embed_config.json</code>（含差異預覽與自動備份），並可一鍵同步至 README 與預覽 SVG。</div>`
+            + `<div class="azu-row" style="margin-top:6px;">`
+            + `<button type="button" id="embWizSaveBtn" class="azu-btn small primary">儲存設定</button>`
+            + `<button type="button" id="embWizSyncBtn" class="azu-btn small">同步 README &amp; SVG</button>`
+            + `</div></div></div>`,
+        },
+        {
+          id: 'test',
+          label: '測試發送',
+          title: '發送測試 Webhook 與跨工具接續',
+          badge: whUrl ? 'Webhook 已填' : '未填 Webhook',
+          bodyHtml: `<div class="azu-zone ${whUrl ? 'is-ok' : 'is-warn'}"><div class="azu-zone-body">`
+            + `<div>測試 Webhook：${whUrl ? '<code>已設定</code>' : '尚未填寫（請於左側 Playground 填入 Discord Webhook URL）'}</div>`
+            + `<div class="azu-row" style="margin-top:6px;">`
+            + `<button type="button" id="embWizSendBtn" class="azu-btn small primary" ${whUrl ? '' : 'disabled'}>發送測試訊息</button>`
+            + `<button type="button" id="embWizHandoffBtn" class="azu-btn small">交接至發版壓縮包</button>`
+            + `</div></div></div>`,
+        },
+      ],
+      onMount: (ctrl) => {
+        document.getElementById('embWizSaveBtn')?.addEventListener('click', () => {
+          ctrl.appendLog('[Save] Opening save diff confirmation...\n');
+          ctrl.close();
+          document.getElementById('saveBtn')?.click();
+        });
+        document.getElementById('embWizSyncBtn')?.addEventListener('click', () => {
+          ctrl.appendLog('[Sync] Syncing README & preview SVG...\n');
+          ctrl.close();
+          document.getElementById('syncDocsBtn')?.click();
+        });
+        document.getElementById('embWizSendBtn')?.addEventListener('click', () => {
+          ctrl.appendLog('[Webhook] Sending test embed...\n');
+          ctrl.close();
+          document.getElementById('sendTestBtn')?.click();
+        });
+        document.getElementById('embWizHandoffBtn')?.addEventListener('click', () => {
+          ctrl.close();
+          if (_embHandoffDock) {
+            const tag = (document.getElementById('s_tag')?.value || '').trim();
+            _embHandoffDock.setContext({
+              title: 'Embed 樣式跨工具接續',
+              summary: '將目前版本標籤交接至發版壓縮包或文件工作室：',
+              items: [scopeLbl, tag ? `Tag: ${tag}` : ''].filter(Boolean),
+              actions: [
+                {
+                  label: '送往發版壓縮包',
+                  target: 'azu_release_bundle',
+                  variant: 'primary',
+                  payload: { tag },
+                  onClick: () => window.azuToast && window.azuToast('已交接至發版壓縮包工作室'),
+                },
+                {
+                  label: '送往文件工作室',
+                  target: 'azu_repo_docs',
+                  payload: { tag },
+                  onClick: () => window.azuToast && window.azuToast('已交接至文件工作室'),
+                },
+              ],
+            });
+          }
+        });
+      },
+    });
+  }
+
+  document.getElementById('embWizardBtn')?.addEventListener('click', openEmbedWizard);
+
+  window.addEventListener('DOMContentLoaded', () => {
+    if (typeof window.azuConsumeHandoff !== 'function') return;
+    const h = window.azuConsumeHandoff('azu_embed_studio');
+    if (!h) return;
+    setTimeout(() => {
+      let applied = false;
+      if (h.tag && document.getElementById('s_tag')) {
+        document.getElementById('s_tag').value = String(h.tag);
+        document.getElementById('s_tag').dispatchEvent(new Event('input', { bubbles: true }));
+        applied = true;
+      }
+      if (h.repo && document.getElementById('s_repo') && !document.getElementById('s_repo').value) {
+        document.getElementById('s_repo').value = String(h.repo);
+        document.getElementById('s_repo').dispatchEvent(new Event('input', { bubbles: true }));
+        applied = true;
+      }
+      if (applied && window.azuToast) window.azuToast('已接收來自其他工具的發版預覽資訊');
+    }, 260);
+  });
+})();

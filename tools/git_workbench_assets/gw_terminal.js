@@ -829,7 +829,7 @@ async function copyTextWithToast(txt) {
   if (typeof window.azuCopyTextWithToast === 'function') {
     return window.azuCopyTextWithToast(txt, '已複製內容', '無法寫入剪貼簿');
   }
-  const ok = await navigator.clipboard.writeText(txt).then(() => true, () => false);
+  const ok = typeof window.azuCopyText === 'function' ? await window.azuCopyText(txt) : false;
   toast(ok ? '已複製內容' : '無法寫入剪貼簿', !ok);
   return ok;
 }

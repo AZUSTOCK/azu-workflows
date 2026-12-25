@@ -2602,7 +2602,6 @@ let _depPollTimer = null;
           window.open(`https://github.com/${encodeURIComponent(uname)}`, '_blank', 'noopener,noreferrer');
         } else if (act === 'copy') {
           if (typeof window.azuCopyText === 'function') await window.azuCopyText(uname);
-          else try { await navigator.clipboard.writeText(uname); } catch (_) {}
           toastGh(`已複製帳號：@${uname}`);
         } else if (act === 'logout') {
           logoutHubGhAccount(uname);
@@ -2781,3 +2780,9 @@ let _depPollTimer = null;
     }
   };
 })();
+
+window.addEventListener('message', (e) => {
+  if (e.origin !== window.location.origin || !e.data || e.data.type !== 'azu-handoff') return;
+  const target = String(e.data.target || '');
+  if (target && typeof openTool === 'function') openTool(target);
+});

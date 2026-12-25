@@ -18,14 +18,11 @@ _PR_NUM_RE = re.compile(r"^\d{1,8}$")
 _BRANCH_RE = re.compile(r"^[A-Za-z0-9._/\-]{1,120}$")
 
 
-def _run_gh(root: Path, args: list[str], *, timeout: int = 20) -> tuple[int, str, str]:
-    from tools import git_workbench as _gw
-    return _gw._run_gh(root, args, timeout=timeout)
-
-
-def _safe_rel(root: Path, rel_path: str) -> tuple[str, Path | None, str]:
-    from tools import git_workbench as _gw
-    return _gw._safe_rel_path(root, rel_path)
+from tools.git_workbench_common import (
+    run_gh as _run_gh,
+    run_git as _run_git,
+    safe_rel as _safe_rel,
+)
 
 
 # ── 1. File History & Single-File Version Restore ────────────────────────────
@@ -39,7 +36,7 @@ def git_file_history(target_dir: str | Path, rel_path: str, *, limit: int = 30) 
     if perr or not rel:
         return {"ok": False, "error": perr or "Invalid file path"}
     cap = max(1, min(int(limit or 30), 100))
-    rc, out, stderr = tool_runtime.run_git(
+    rc, out, stderr = _run_git(
         root,
         ["log", "--follow", f"-n{cap}", "--pretty=format:%H%x1f%h%x1f%an%x1f%ad%x1f%s", "--date=short", "--", rel],
         timeout=15,
@@ -71,7 +68,7 @@ def git_restore_file_version(target_dir: str | Path, rel_path: str, commit_sha: 
     sha = str(commit_sha or "").strip()
     if not _SHA_RE.match(sha):
         return {"ok": False, "error": "Invalid commit SHA"}
-    rc, out, stderr = tool_runtime.run_git(root, ["checkout", sha, "--", rel], timeout=15)
+    rc, out, stderr = _run_git(root, ["checkout", sha, "--", rel], timeout=15)
     if rc != 0:
         return {"ok": False, "error": (stderr or out or "git checkout file failed").strip()}
     return {"ok": True, "rel_path": rel, "sha": sha, "message": f"Restored {rel} from {sha[:7]}"}
@@ -86,7 +83,7 @@ def git_signing_status(target_dir: str | Path) -> dict[str, Any]:
         return {"ok": False, "error": err}
     cfg: dict[str, str] = {}
     for k in ("commit.gpgsign", "gpg.format", "user.signingkey"):
-        rc, out, _ = tool_runtime.run_git(root, ["config", "--get", k], timeout=5)
+        rc, out, _ = _run_git(root, ["config", "--get", k], timeout=5)
         cfg[k] = out.strip() if rc == 0 else ""
     ssh_dir = Path.home() / ".ssh"
     pub_keys: list[str] = []
@@ -114,11 +111,11 @@ def git_signing_set(
         return {"ok": False, "error": err}
     fmt_clean = "ssh" if str(fmt or "").strip().lower() == "ssh" else "openpgp"
     key_clean = str(signing_key or "").strip()
-    tool_runtime.run_git(root, ["config", "--local", "commit.gpgsign", "true" if enabled else "false"], timeout=5)
+    _run_git(root, ["config", "--local", "commit.gpgsign", "true" if enabled else "false"], timeout=5)
     if enabled:
-        tool_runtime.run_git(root, ["config", "--local", "gpg.format", fmt_clean], timeout=5)
+        _run_git(root, ["config", "--local", "gpg.format", fmt_clean], timeout=5)
         if key_clean:
-            tool_runtime.run_git(root, ["config", "--local", "user.signingkey", key_clean], timeout=5)
+            _run_git(root, ["config", "--local", "user.signingkey", key_clean], timeout=5)
     return git_signing_status(root)
 
 
@@ -215,7 +212,7 @@ def git_repo_maintain(target_dir: str | Path, action: str) -> dict[str, Any]:
         args = ["fsck", "--no-dangling"]
     else:
         return {"ok": False, "error": f"Unsupported maintenance action: {action}"}
-    rc, out, stderr = tool_runtime.run_git(root, args, timeout=60)
+    rc, out, stderr = _run_git(root, args, timeout=60)
     return {
         "ok": rc == 0,
         "action": act,

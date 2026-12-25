@@ -14,3 +14,8 @@ Auto-detect your repository context to generate or non-destructively update `REA
 - Mounted in both the main Hub and Project Hub at `/repo-docs-studio`, and integrated into the Pre-release Readiness Dashboard (`Docs & License` check card) to catch missing docs or outdated copyright years before release.
 - Run standalone via CLI:
   `python tools/repo_docs_studio.py --root .`
+
+## Advanced Workflow & Cross-Tool Integration
+
+- **Visual / Raw Dual-Mode Editing**: Switch seamlessly between modular blocks and raw Markdown via `azuBindDualModeEditor` with parse-error guards.
+- **Cross-Tool Handoff**: Automatically consumes incoming project handoffs from `release_bundle_studio`, `launcher_builder`, and `embed_studio`.

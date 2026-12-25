@@ -154,7 +154,9 @@ jobs:
       - name: Install Python dependencies
         if: inputs.requirements_file != ''
         shell: bash
-        run: python -m pip install -r "${{ inputs.requirements_file }}"
+        env:
+          REQUIREMENTS_FILE: ${{ inputs.requirements_file }}
+        run: python -m pip install -r "$REQUIREMENTS_FILE"
 
       - name: Install package in editable mode
         if: inputs.install_editable

@@ -4279,14 +4279,19 @@
     const input = typeof cfg.targetInput === 'string' ? document.getElementById(cfg.targetInput) : cfg.targetInput;
     const sel = typeof cfg.repoSel === 'string' ? document.getElementById(cfg.repoSel) : cfg.repoSel;
     const onScan = typeof cfg.onScan === 'function' ? cfg.onScan : null;
+    const handoff = (cfg.handoffTool && typeof global.azuConsumeHandoff === 'function')
+      ? global.azuConsumeHandoff(cfg.handoffTool)
+      : null;
+    const hasHandoffDir = Boolean(handoff && handoff.target_dir);
     let locked = global.azuIsLockedRepo ? global.azuIsLockedRepo() : false;
     if (cfg.defaultRootUrl && input) {
       try {
         const dr = await global.azuApiJson(cfg.defaultRootUrl);
-        if (dr && (dr.root || dr.target_dir)) input.value = dr.root || dr.target_dir;
+        if (dr && (dr.root || dr.target_dir) && !hasHandoffDir) input.value = dr.root || dr.target_dir;
         if (dr && dr.locked === true) locked = true;
       } catch {}
     }
+    if (hasHandoffDir && input) input.value = String(handoff.target_dir);
     if (locked) {
       if (global.azuLockRepoInputs) global.azuLockRepoInputs(sel, input);
     } else {
@@ -4324,6 +4329,10 @@
       input.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter') { ev.preventDefault(); onScan(); }
       });
+    }
+    if (handoff) {
+      if (hasHandoffDir && input) input.value = String(handoff.target_dir);
+      if (typeof cfg.onHandoff === 'function') cfg.onHandoff(handoff);
     }
     if (onScan && cfg.autoScan !== false) await onScan();
   };

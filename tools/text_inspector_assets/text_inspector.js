@@ -1,4 +1,4 @@
-const state = { targetDir: '', items: [], filter: 'issues', sort: { key: '', dir: 'asc' } };
+const state = { targetDir: '', items: [], filter: 'issues', sort: { key: '', dir: 'asc' }, floatBar: null };
 
 function esc(s) { return window.azuEsc(s); }
 function fmtSize(n) { return window.azuFmtSize ? window.azuFmtSize(n) : String(n ?? 0); }
@@ -9,6 +9,10 @@ function updateFixBtn() {
   btn.disabled = checked === 0;
   const rawLbl = checked > 0 ? `一鍵安全修復已勾選 (${checked})` : '一鍵安全修復已勾選';
   btn.querySelector('span:last-child').textContent = window.azuTranslateText ? window.azuTranslateText(rawLbl) : rawLbl;
+  if (state.floatBar) {
+    state.floatBar.update(checked);
+    state.floatBar.setActionDisabled('fix', checked === 0);
+  }
 }
 function renderStats(summary) {
   const el = document.getElementById('statsRow');
@@ -137,6 +141,21 @@ if (window.azuBindBrowseFolder) {
 }
 
 (async () => {
+  if (typeof window.azuCreateFloatingActionBar === 'function') {
+    state.floatBar = window.azuCreateFloatingActionBar({
+      formatCount: (n) => `已選 ${n} 個檔案`,
+      clearLabel: '清除選取',
+      actions: [
+        { id: 'fix', label: '一鍵安全修復', variant: 'primary', onClick: () => runFix() },
+      ],
+      onClear: () => {
+        document.querySelectorAll('.row-chk:checked').forEach(c => { c.checked = false; });
+        const chkAll = document.getElementById('chkAll');
+        if (chkAll) chkAll.checked = false;
+        updateFixBtn();
+      },
+    });
+  }
   try {
     const d = await window.azuFetch('/api/text-inspector/default-root', { label: false, silent: true });
     if (d.target_dir) document.getElementById('targetDir').value = d.target_dir;

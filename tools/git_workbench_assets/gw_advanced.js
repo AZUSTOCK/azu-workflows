@@ -78,6 +78,7 @@
     bisect: 'Bisect 二分除錯',
     deep: '衝突・Rebase',
   insights: '檔案歷史・洞察・維護',
+    lfs: 'Git LFS 大檔',
   };
 
   function setAdvSubTab(name) {
@@ -93,6 +94,7 @@
     else if (advSubTab === 'remotes') { loadRemotes(); loadLocalConfig(); loadHooksStatus(); }
     else if (advSubTab === 'patch') loadSubmodulesWorktrees();
     else if (advSubTab === 'bisect') loadBisectStatus();
+    else if (advSubTab === 'lfs') loadLfsStatus();
     else if (advSubTab === 'deep') loadDeepGitPane();
   else if (advSubTab === 'insights') { loadBlameFileList(); if (typeof window.gwLoadSigningStatus === 'function') window.gwLoadSigningStatus(); }
   }
@@ -1129,6 +1131,7 @@
 
   // Wire UI events
   function initAdvUi() {
+    bindLfsUi();
     document.querySelectorAll('#gwAdvSeg [data-adv-sub]').forEach((b) => {
       b.onclick = () => setAdvSubTab(b.dataset.advSub);
     });
@@ -1287,12 +1290,85 @@
       else if (advSubTab === 'remotes') { loadRemotes(); loadLocalConfig(); loadHooksStatus(); }
       else if (advSubTab === 'patch') loadSubmodulesWorktrees();
       else if (advSubTab === 'bisect') loadBisectStatus();
+    else if (advSubTab === 'lfs') loadLfsStatus();
     else if (advSubTab === 'deep') loadDeepGitPane();
   else if (advSubTab === 'insights') { loadBlameFileList(); if (typeof window.gwLoadSigningStatus === 'function') window.gwLoadSigningStatus(); }
     }
   }
 
-  window.gwSyncAdvancedRepo = syncAdvancedRepo;
+
+  // ── Git LFS 大型檔案管理 ───────────────────────────────────────────────
+  function syncLfsCmdPreview() {
+    const pv = $('advLfsCmdPreview');
+    if (!pv) return;
+    const pat = ($('advLfsPattern') && $('advLfsPattern').value.trim()) || '<pattern>';
+    pv.textContent = `$ git lfs track "${pat}"`;
+  }
+
+  function renderLfsStatus(r) {
+    const badge = $('advLfsBadge');
+    const patsEl = $('advLfsPatterns');
+    const filesEl = $('advLfsFiles');
+    if (!badge || !patsEl || !filesEl) return;
+    if (!r || !r.installed) {
+      badge.textContent = '未安裝 git-lfs';
+      badge.className = 'azu-pill warn';
+      patsEl.innerHTML = '<span style="font-size:12px;color:var(--muted);">系統尚未安裝 git-lfs，請先安裝後重新掃描。</span>';
+      filesEl.innerHTML = '<div class="azu-empty">未偵測到 git-lfs。</div>';
+      return;
+    }
+    badge.textContent = r.version || '已安裝';
+    badge.className = 'azu-pill ok';
+    const pats = r.patterns || [];
+    patsEl.innerHTML = pats.length
+      ? pats.map((p) => `<span class="azu-pill mono">${esc(p)}</span>`).join('')
+      : '<span style="font-size:12px;color:var(--muted);">尚無追蹤規則</span>';
+    const files = r.files || [];
+    filesEl.innerHTML = files.length
+      ? files.map((f) => `<div class="azu-row" style="justify-content:space-between;padding:4px 6px;border-bottom:1px solid var(--border);font-size:12px;"><span class="mono">${esc(f.path)}</span><span class="azu-pill ${f.downloaded ? 'ok' : 'warn'}">${f.downloaded ? '已下載' : '指標檔'}</span></div>`).join('')
+      : '<div class="azu-empty">尚未偵測到 LFS 託管檔案。</div>';
+  }
+
+  async function loadLfsStatus() {
+    try {
+      const r = await api('/api/git-wb/lfs-status', { target_dir: $('targetDir').value.trim() });
+      renderLfsStatus(r);
+    } catch (err) {
+      toast(err.message || '載入 Git LFS 狀態失敗', true);
+    }
+  }
+
+  async function runLfsAction(action, btn) {
+    const pattern = ($('advLfsPattern') && $('advLfsPattern').value.trim()) || '';
+    if ((action === 'track' || action === 'untrack') && !pattern) {
+      toast('請先輸入要追蹤或取消追蹤的規則（如 *.psd）', true);
+      return;
+    }
+    await withBtnBusy(btn, '執行中…', async () => {
+      try {
+        const r = await api('/api/git-wb/lfs-action', { target_dir: $('targetDir').value.trim(), action, pattern });
+        if (r.status) renderLfsStatus(r.status);
+        else await loadLfsStatus();
+        toast(`已完成 git lfs ${action}${pattern ? ' ' + pattern : ''}`);
+      } catch (err) {
+        toast(err.message || `git lfs ${action} 失敗`, true);
+      }
+    });
+  }
+
+  function bindLfsUi() {
+    if ($('advLfsPattern')) $('advLfsPattern').addEventListener('input', syncLfsCmdPreview);
+    if ($('advLfsRefreshBtn')) $('advLfsRefreshBtn').onclick = () => withBtnBusy($('advLfsRefreshBtn'), '', loadLfsStatus);
+    if ($('advLfsInstallBtn')) $('advLfsInstallBtn').onclick = () => runLfsAction('install', $('advLfsInstallBtn'));
+    if ($('advLfsPullBtn')) $('advLfsPullBtn').onclick = () => runLfsAction('pull', $('advLfsPullBtn'));
+    if ($('advLfsTrackBtn')) $('advLfsTrackBtn').onclick = () => runLfsAction('track', $('advLfsTrackBtn'));
+    if ($('advLfsUntrackBtn')) $('advLfsUntrackBtn').onclick = () => runLfsAction('untrack', $('advLfsUntrackBtn'));
+    syncLfsCmdPreview();
+  }
+
+  bindLfsUi();
+
+    window.gwSyncAdvancedRepo = syncAdvancedRepo;
   window.gwOpenAdvanced = (subTab, opts) => {
     const tabBtn = document.querySelector('#gwTabs [data-tab="advanced"]');
     if (tabBtn) tabBtn.click();
