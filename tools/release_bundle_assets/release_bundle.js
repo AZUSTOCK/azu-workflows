@@ -304,7 +304,8 @@
       onMount: (ctl) => {
         const q = (id) => ctl.backdrop.querySelector('#' + id);
         const renderPreflightPane = (pf) => {
-          if (!ctl.extraBody) return;
+          const extraPane = typeof ctl.getExtraPane === 'function' ? ctl.getExtraPane() : ctl.extraBody;
+          if (!extraPane) return;
           const g = pf.guard || { errors: 0, warnings: 0, findings: [] };
           const ta = pf.text_audit || { errors: 0, warnings: 0, scanned: 0 };
           const sa = pf.svg_audit || { available: false, missing: 0, inline: 0, unused: 0 };
@@ -322,7 +323,7 @@
           const foldersHtml = (prev.folder_breakdown || []).slice(0, 8).map(r =>
             `<tr><td class="rb-mono">${esc(r.folder)}</td><td>${r.files}</td><td>${fmtBytes(r.bytes)}</td></tr>`
           ).join('');
-          ctl.extraBody.innerHTML = `<div style="padding:10px;display:flex;flex-direction:column;gap:10px;">
+          extraPane.innerHTML = `<div style="padding:10px;display:flex;flex-direction:column;gap:10px;">
             <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:12px;">
               <span class="azu-pill ${g.errors ? 'warn' : 'ok'}">Repo Guard：${g.errors} 錯誤 / ${g.warnings} 警告</span>
               <span class="azu-pill ${ta.errors ? 'warn' : 'ok'}"><span>文字編碼：</span>${ta.errors} <span>錯誤</span> / ${ta.warnings} <span>警告</span></span>

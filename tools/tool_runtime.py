@@ -1731,7 +1731,7 @@ def _default_gh_install_command() -> tuple[str, bool]:
 
 
 def parse_gh_auth_accounts(auth_output: str) -> tuple[str, list[dict]]:
-    """Parse all logged-in GitHub accounts and active flag from `gh auth status` output."""
+    """Parse all logged-in GitHub accounts, active flag, protocol, and token scopes from `gh auth status`."""
     active_user = ""
     accounts: list[dict] = []
     seen: dict[str, dict] = {}
@@ -1743,19 +1743,58 @@ def parse_gh_auth_accounts(auth_output: str) -> tuple[str, list[dict]]:
             uname = m.group(1)
             cur = seen.get(uname.lower())
             if cur is None:
-                cur = {"user": uname, "active": False}
+                cur = {"user": uname, "active": False, "protocol": "", "scopes": []}
                 seen[uname.lower()] = cur
                 accounts.append(cur)
             continue
-        if cur is not None and "Active account:" in ln:
-            is_act = "true" in ln.lower()
-            cur["active"] = is_act
-            if is_act:
-                active_user = cur["user"]
+        if cur is not None:
+            if "Active account:" in ln:
+                is_act = "true" in ln.lower()
+                cur["active"] = is_act
+                if is_act:
+                    active_user = cur["user"]
+                continue
+            mp = re.search(r"Git operations protocol:\s*([A-Za-z0-9_-]+)", ln, re.IGNORECASE)
+            if mp:
+                cur["protocol"] = mp.group(1).strip().lower()
+                continue
+            ms = re.search(r"Token scopes:\s*(.+)$", ln, re.IGNORECASE)
+            if ms:
+                raw_scopes = ms.group(1).strip()
+                scopes = [s.strip().strip("'\"") for s in raw_scopes.split(",") if s.strip().strip("'\"")]
+                cur["scopes"] = scopes
+                continue
     if not active_user and accounts:
         active_user = accounts[0]["user"]
         accounts[0]["active"] = True
     return active_user, accounts
+
+
+def is_gh_git_credential_configured() -> bool:
+    """Return True if Git HTTPS credential helper for github.com is bound to gh CLI."""
+    git_bin = shutil.which("git")
+    if not git_bin:
+        return False
+    pattern = re.compile(r"(?:^|[\s/\\!\"'])gh(?:\.exe)?\s+auth\s+git-credential", re.IGNORECASE)
+    for args in (
+        [git_bin, "config", "--global", "--get-all", "credential.https://github.com.helper"],
+        [git_bin, "config", "--get-all", "credential.https://github.com.helper"],
+    ):
+        try:
+            proc = subprocess.run(
+                args,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=4,
+                check=False,
+            )
+            if proc.returncode == 0 and pattern.search(proc.stdout or ""):
+                return True
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return False
 
 
 def get_repo_git_author(target_dir: str | Path = "") -> dict:
@@ -1773,11 +1812,46 @@ def get_repo_git_author(target_dir: str | Path = "") -> dict:
     }
 
 
+def set_repo_git_author(target_dir: str | Path, name: str, email: str) -> dict:
+    """Set local git config user.name and user.email for a repository."""
+    raw_dir = str(target_dir or "").strip()
+    if not raw_dir:
+        return {"ok": False, "error": "Missing target repository directory."}
+    cand = Path(raw_dir).expanduser().resolve()
+    if not cand.is_dir():
+        return {"ok": False, "error": f"Directory not found: {cand}"}
+    rc_wt, out_wt, _ = run_git(cand, ["rev-parse", "--is-inside-work-tree"], timeout=4)
+    if rc_wt != 0 or (out_wt or "").strip().lower() != "true":
+        return {"ok": False, "error": "Target directory is not a Git repository."}
+    clean_name = str(name or "").strip()
+    clean_email = str(email or "").strip()
+    if not clean_name or not clean_email:
+        return {"ok": False, "error": "Commit author name and email cannot be empty."}
+    if any(ch in clean_name + clean_email for ch in ("\n", "\r", "\x00")) or len(clean_name) > 200 or len(clean_email) > 200:
+        return {"ok": False, "error": "Invalid commit author name or email format."}
+    rc_n, _, err_n = run_git(cand, ["config", "--local", "user.name", clean_name], timeout=4)
+    if rc_n != 0:
+        return {"ok": False, "error": (err_n or "Failed to set user.name").strip()}
+    rc_e, _, err_e = run_git(cand, ["config", "--local", "user.email", clean_email], timeout=4)
+    if rc_e != 0:
+        return {"ok": False, "error": (err_e or "Failed to set user.email").strip()}
+    return {
+        "ok": True,
+        "repo_name": cand.name,
+        "git_author": get_repo_git_author(cand),
+    }
+
+
 def get_gh_status(target_dir: str | Path = "") -> dict:
     """Inspect GitHub CLI installation & OAuth login state (including multi-account list)."""
     gh_bin = find_gh_bin()
     install_cmd, can_auto_install = _default_gh_install_command()
     login_cmd = "gh auth login --web -h github.com -p https"
+    resolved_dir: Path | None = None
+    if str(target_dir or "").strip():
+        cand = Path(str(target_dir)).expanduser().resolve()
+        if cand.is_dir():
+            resolved_dir = cand
     base = {
         "ok": True,
         "gh_available": bool(gh_bin),
@@ -1790,6 +1864,11 @@ def get_gh_status(target_dir: str | Path = "") -> dict:
         "active_user": "",
         "gh_user": "",
         "accounts": [],
+        "token_scopes": [],
+        "git_protocol": "",
+        "git_https_bound": is_gh_git_credential_configured(),
+        "git_author": get_repo_git_author(resolved_dir) if resolved_dir else {"name": "", "email": ""},
+        "repo_name": resolved_dir.name if resolved_dir else "",
         "platform": sys.platform,
         "install_cmd": install_cmd,
         "can_auto_install": can_auto_install,
@@ -1814,11 +1893,7 @@ def get_gh_status(target_dir: str | Path = "") -> dict:
             base["gh_version_ok"] = vt >= (2, 40, 0)
     except (OSError, subprocess.SubprocessError):
         pass
-    cwd = None
-    if str(target_dir or "").strip():
-        cand = Path(str(target_dir)).expanduser().resolve()
-        if cand.is_dir():
-            cwd = str(cand)
+    cwd = str(resolved_dir) if resolved_dir else None
     try:
         proc = subprocess.run(
             [gh_bin, "auth", "status"],
@@ -1836,6 +1911,10 @@ def get_gh_status(target_dir: str | Path = "") -> dict:
             base["authenticated"] = True
             base["gh_authenticated"] = True
             base["accounts"] = accounts
+            active_acc = next((a for a in accounts if a.get("active")), accounts[0] if accounts else None)
+            if active_acc:
+                base["token_scopes"] = list(active_acc.get("scopes") or [])
+                base["git_protocol"] = str(active_acc.get("protocol") or "")
             if active_user:
                 base["active_user"] = active_user
                 base["gh_user"] = active_user
@@ -2064,7 +2143,7 @@ def start_gh_setup_job(action: str, target_dir: str | Path = "") -> dict:
     """Start an async streaming job ('install' or 'login') for the unified gh setup wizard."""
     global _GH_JOB_SEQ
     act = str(action or "").strip().lower()
-    if act not in ("install", "login"):
+    if act not in ("install", "login", "refresh-scopes"):
         return {"ok": False, "error": f"Unsupported action: {act}"}
 
     cwd = None
@@ -2094,6 +2173,13 @@ def start_gh_setup_job(action: str, target_dir: str | Path = "") -> dict:
             }
         argv = [winget, "install", "--id", "GitHub.cli", "-e", "--accept-source-agreements", "--accept-package-agreements"]
         display_cmd = install_cmd
+    elif act == "refresh-scopes":
+        gh_bin = find_gh_bin()
+        refresh_cmd = "gh auth refresh -h github.com -s repo,workflow,read:org"
+        if not gh_bin:
+            return {"ok": False, "error": "GitHub CLI (gh) is not installed yet.", "command": refresh_cmd}
+        argv = [gh_bin, "auth", "refresh", "-h", "github.com", "-s", "repo,workflow,read:org"]
+        display_cmd = refresh_cmd
     else:
         gh_bin = find_gh_bin()
         if not gh_bin:
@@ -2160,9 +2246,7 @@ def _run_gh_setup_job_thread(job: dict, argv: list[str], cwd: str | None, act: s
             with _GH_JOB_LOCK:
                 for ln in new_lines:
                     job["lines"].append(ln)
-                if len(job["lines"]) > 400:
-                    del job["lines"][:-400]
-                    if act == "login":
+                    if act in ("login", "refresh-scopes"):
                         mc = _GH_DEVICE_CODE_RE.search(ln)
                         if mc and not job["device_code"]:
                             job["device_code"] = mc.group(1)
@@ -2179,6 +2263,8 @@ def _run_gh_setup_job_thread(job: dict, argv: list[str], cwd: str | None, act: s
                                     proc.stdin.flush()
                             except OSError:
                                 pass
+                if len(job["lines"]) > 400:
+                    del job["lines"][:-400]
         rc = proc.wait(timeout=300)
     except Exception as exc:
         try:
@@ -2207,11 +2293,12 @@ def _run_gh_setup_job_thread(job: dict, argv: list[str], cwd: str | None, act: s
         job["gh_status"] = st
         if ok:
             job["status"] = "done"
-            msg = (
-                "[OK] GitHub CLI (gh) detected and PATH refreshed (no Hub restart required)."
-                if act == "install"
-                else f"[OK] Signed in to GitHub as {st.get('active_user') or 'GitHub'}."
-            )
+            if act == "install":
+                msg = "[OK] GitHub CLI (gh) detected and PATH refreshed (no Hub restart required)."
+            elif act == "refresh-scopes":
+                msg = "[OK] GitHub CLI token scopes refreshed."
+            else:
+                msg = f"[OK] Signed in to GitHub as {st.get('active_user') or 'GitHub'}."
             job["lines"].append(msg)
         else:
             job["status"] = "failed"

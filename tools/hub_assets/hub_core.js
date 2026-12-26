@@ -503,7 +503,8 @@ async function openTool(toolId, extraQuery = '') {
 }
 
 async function handoffToTool(toolId, payload) {
-  const tid = toolId || 'git-workbench';
+  const resolved = resolveHubTool(toolId || 'git-workbench');
+  const tid = resolved ? resolved.id : (toolId || 'git-workbench');
   await openTool(tid);
   const rec = hub.openedFrames[tid];
   if (!rec || !rec.iframe) return;
@@ -658,10 +659,14 @@ function normalizeGroupedToolOrder(rawTools) {
 }
 const HUB_CORE_TOOL_IDS = ['wizard', 'git-workbench', 'version-log', 'embed-studio', 'repo-guard', 'repo-docs-studio'];
 function getHubCoreTools() {
-  const byId = new Map((hub.tools || []).map(t => [t.id, t]));
+  const seen = new Set();
   const out = [];
   for (const id of HUB_CORE_TOOL_IDS) {
-    if (byId.has(id)) out.push(byId.get(id));
+    const t = resolveHubTool(id);
+    if (t && !seen.has(t.id)) {
+      seen.add(t.id);
+      out.push(t);
+    }
   }
   return out;
 }
@@ -1385,36 +1390,37 @@ function openHubReleaseReadinessWizard() {
   }
   const defaultTarget = getHubActiveTargetDir();
   window.azuOpenStepperModal({
+    id: 'hubReadinessWizBackdrop',
     title: '發版前總檢精靈',
-    subtitle: '平行執行多項發版健檢，通過後一鍵前往 Git 工作站或發版壓縮包工作台',
+    footHint: '平行執行多項發版健檢，通過後一鍵前往 Git 工作站或發版壓縮包工作台',
+    rightExtraTab: { id: 'checks', label: '檢查明細', position: 'first', defaultActive: true },
+    initialFocusStep: '1',
     steps: [
       {
-        id: '1', num: '1', title: '設定檢查範圍並執行總檢',
+        id: '1', label: '執行總檢', title: '設定檢查範圍並執行總檢',
         badge: '待執行',
-        bodyHtml: `<div style="display:flex;flex-direction:column;gap:6px;font-size:12px;">
+        bodyHtml: `<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="hubRdWizTests" /> 包含單元測試（較耗時）</label>
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="hubRdWizLinks" /> 包含連結檢查</label>
+          <div><button type="button" class="azu-btn small primary" id="hubRdWizRunBtn">開始執行總檢</button></div>
         </div>`,
-        actionsHtml: `<button type="button" class="azu-btn small primary" id="hubRdWizRunBtn">開始執行總檢</button>`,
       },
       {
-        id: '2', num: '2', title: '檢視總檢結論',
+        id: '2', label: '總檢結論', title: '檢視總檢結論',
         badge: '等待中',
         bodyHtml: `<div id="hubRdWizVerdict" style="font-size:12px;color:var(--muted);">執行總檢後將在此顯示通過／警告／失敗摘要。</div>`,
-        actionsHtml: '',
       },
       {
-        id: '3', num: '3', title: '前往發版工作台',
+        id: '3', label: '前往發版', title: '前往發版工作台',
         badge: '快捷入口',
-        bodyHtml: `<div style="font-size:12px;color:var(--muted);">總檢完成後可直接開啟對應工作台執行打包、Tag 與 Release。</div>`,
-        actionsHtml: `<button type="button" class="azu-btn small" id="hubRdWizGoGitBtn">開啟 Git 工作站</button><button type="button" class="azu-btn small primary" id="hubRdWizGoBundleBtn">開啟發版壓縮包工作台</button><button type="button" class="azu-btn small" id="hubRdWizGoEmbedBtn">預覽 Discord Embed</button>`,
+        bodyHtml: `<div style="font-size:12px;color:var(--muted);margin-bottom:6px;">總檢完成後可直接開啟對應工作台執行打包、Tag 與 Release。</div>
+          <div class="azu-row" style="gap:6px;flex-wrap:wrap;"><button type="button" class="azu-btn small" id="hubRdWizGoGitBtn">開啟 Git 工作站</button><button type="button" class="azu-btn small primary" id="hubRdWizGoBundleBtn">開啟發版壓縮包工作台</button><button type="button" class="azu-btn small" id="hubRdWizGoEmbedBtn">預覽 Discord Embed</button></div>`,
       },
     ],
-    rightTabs: [
-      { id: 'checks', label: '檢查明細', html: '<div id="hubRdWizChecksBox" style="padding:12px;font-size:12px;color:var(--muted);">尚未執行總檢。</div>' },
-    ],
     onMount: (ctl) => {
-      const q = (id) => ctl.el.querySelector('#' + id);
+      const q = (id) => ctl.backdrop.querySelector('#' + id);
+      const extraPane = typeof ctl.getExtraPane === 'function' ? ctl.getExtraPane() : null;
+      if (extraPane) extraPane.innerHTML = '<div id="hubRdWizChecksBox" style="padding:12px;font-size:12px;color:var(--muted);">尚未執行總檢。</div>';
       const runCheck = async () => {
         ctl.setStep('1', { state: 'run', badge: '檢查中…' });
         ctl.setTermState('總檢中…', 'run');
@@ -1616,6 +1622,7 @@ async function runHubVisualTests(opts) {
   if (detEl) detEl.open = true;
   const runBtn = document.getElementById('hub-tr-run-btn');
   const lfBtn = document.getElementById('hub-tr-lf-btn');
+  const chBtn = document.getElementById('hub-tr-changed-btn');
   const sumEl = document.getElementById('hub-tr-summary');
   const stEl = document.getElementById('hub-tr-status');
   const metaEl = document.getElementById('hub-tr-meta');
@@ -1624,9 +1631,11 @@ async function runHubVisualTests(opts) {
   const kw = (opts && typeof opts.keyword === 'string') ? opts.keyword : (document.getElementById('hub-tr-keyword')?.value || '').trim();
   const jobs = Number(document.getElementById('hub-tr-jobs')?.value || 0);
   const lastFailed = Boolean(opts && opts.lastFailed);
+  const changedOnly = Boolean(opts && opts.changed);
   const targetDir = getHubActiveTargetDir();
   if (runBtn) runBtn.disabled = true;
   if (lfBtn) lfBtn.disabled = true;
+  if (chBtn) chBtn.disabled = true;
   const splitEl = document.getElementById('hub-tr-split');
   const splitterEl = document.getElementById('hub-tr-splitter');
   const detailEl = document.getElementById('hub-tr-detail');
@@ -1651,7 +1660,7 @@ async function runHubVisualTests(opts) {
     skipped: 0,
     module: '',
   };
-  const getBaseLabel = () => (lastFailed ? hubTr('正在重跑上次失敗的單元測試…') : hubTr('正在平行執行單元測試…'));
+  const getBaseLabel = () => (changedOnly ? hubTr('正在執行變動相關單元測試…') : (lastFailed ? hubTr('正在重跑上次失敗的單元測試…') : hubTr('正在平行執行單元測試…')));
   const baseLabel = getBaseLabel();
   if (stEl) {
     stEl.style.display = 'block';
@@ -1712,7 +1721,7 @@ async function runHubVisualTests(opts) {
   updateProgUI();
   const timerId = setInterval(updateProgUI, 100);
 
-  const reqPayload = { keyword: kw, jobs, last_failed: lastFailed };
+  const reqPayload = { keyword: kw, jobs, last_failed: lastFailed, changed: changedOnly };
   if (targetDir) reqPayload.target_dir = targetDir;
 
   try {
@@ -1980,6 +1989,7 @@ async function runHubVisualTests(opts) {
     clearInterval(timerId);
     if (runBtn) runBtn.disabled = false;
     if (lfBtn) lfBtn.disabled = false;
+    if (chBtn) chBtn.disabled = false;
   }
 }
 
@@ -1993,6 +2003,8 @@ async function loadHubGhRuns(targetPath, labelName) {
   const tgt = targetPath || getHubActiveTargetDir();
   if (lblEl) lblEl.textContent = labelName ? `（${labelName}）` : (tgt ? `（${tgt.split(/[\\/]/).pop()}）` : '');
   if (logEl) { logEl.style.display = 'none'; logEl.textContent = ''; }
+  const ciCopyBtn = document.getElementById('hub-ci-copy-btn');
+  if (ciCopyBtn) ciCopyBtn.style.display = 'none';
   listEl.textContent = '查詢 GitHub Actions 中…';
   try {
     const qs = tgt ? ('?limit=5&target_dir=' + encodeURIComponent(tgt)) : '?limit=5';
@@ -2017,6 +2029,7 @@ async function loadHubGhRuns(targetPath, labelName) {
       btn.onclick = async () => {
         if (!logEl) return;
         logEl.style.display = 'block';
+        if (ciCopyBtn) ciCopyBtn.style.display = '';
         logEl.textContent = '載入失敗步驟 Log 中…';
         try {
           const lqs = '?run_id=' + encodeURIComponent(btn.dataset.runId || '') + (btn.dataset.tgt ? '&target_dir=' + encodeURIComponent(btn.dataset.tgt) : '');
@@ -2053,6 +2066,14 @@ document.addEventListener('DOMContentLoaded', () => {
   if (bTr) bTr.onclick = () => runHubVisualTests({ lastFailed: false });
   const bLf = document.getElementById('hub-tr-lf-btn');
   if (bLf) bLf.onclick = () => runHubVisualTests({ lastFailed: true });
+  const bCh = document.getElementById('hub-tr-changed-btn');
+  if (bCh) bCh.onclick = () => runHubVisualTests({ lastFailed: false, changed: true });
+  const bCiCopy = document.getElementById('hub-ci-copy-btn');
+  if (bCiCopy) bCiCopy.onclick = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const pre = document.getElementById('hub-ci-log-pre');
+    if (typeof window.azuCopyTerminalOutput === 'function') window.azuCopyTerminalOutput(pre ? pre.textContent : '', bCiCopy, { onNotify: (m, err) => hubToast(m, err) });
+  };
 });
 
 function switchHubTab(tabId, { toggle = false } = {}) {
@@ -2587,7 +2608,10 @@ let _depPollTimer = null;
   let _ghBound = false;
   function closeGhCtxMenu() {
     const ctx = document.getElementById('hub-gh-ctx-menu');
-    if (ctx) ctx.classList.remove('open');
+    if (ctx) {
+      ctx.classList.remove('open');
+      ctx.dataset.ghCtxUser = '';
+    }
   }
   function closeGhMenu() {
     closeGhCtxMenu();
@@ -2615,10 +2639,14 @@ let _depPollTimer = null;
       toastGh((err && err.message) || '登出失敗', true);
     }
   }
-  function openGhAccountCtxMenu(ev, uname, isActive) {
+  function openGhAccountCtxMenu(ev, uname, isActive, anchorEl) {
     ev.preventDefault();
     ev.stopPropagation();
     let ctx = document.getElementById('hub-gh-ctx-menu');
+    if (ctx && ctx.classList.contains('open') && ctx.dataset.ghCtxUser === uname) {
+      closeGhCtxMenu();
+      return;
+    }
     if (!ctx) {
       ctx = document.createElement('div');
       ctx.id = 'hub-gh-ctx-menu';
@@ -2632,6 +2660,7 @@ let _depPollTimer = null;
       items.push(`<button type="button" class="nav-menu-item" role="menuitem" data-gh-ctx="switch"><span>切換至此帳號</span><span class="nav-menu-sub">@${esc(uname)}</span></button>`);
     }
     items.push(`<button type="button" class="nav-menu-item" role="menuitem" data-gh-ctx="profile"><span>開啟 GitHub 個人主頁</span></button>`);
+    items.push(`<button type="button" class="nav-menu-item" role="menuitem" data-gh-ctx="tokens"><span>開啟 GitHub Token／帳號設定</span></button>`);
     items.push(`<button type="button" class="nav-menu-item" role="menuitem" data-gh-ctx="copy"><span>複製帳號名稱</span><span class="nav-menu-sub">@${esc(uname)}</span></button>`);
     items.push('<div class="nav-menu-sep"></div>');
     items.push(`<button type="button" class="nav-menu-item danger" role="menuitem" data-gh-ctx="logout"><span>登出此帳號</span><span class="nav-menu-sub">@${esc(uname)}</span></button>`);
@@ -2639,12 +2668,20 @@ let _depPollTimer = null;
     if (window.azuApplyI18n) window.azuApplyI18n(ctx);
     ctx.style.left = '0px';
     ctx.style.top = '0px';
+    ctx.dataset.ghCtxUser = uname;
     ctx.classList.add('open');
-    const mw = ctx.offsetWidth || 200;
-    const mh = ctx.offsetHeight || 140;
+    const mw = ctx.offsetWidth || 220;
+    const mh = ctx.offsetHeight || 165;
+    let rawX = ev.clientX;
+    let rawY = ev.clientY;
+    if (anchorEl && typeof anchorEl.getBoundingClientRect === 'function') {
+      const r = anchorEl.getBoundingClientRect();
+      rawX = r.right + 6;
+      rawY = r.top;
+    }
     const pt = typeof window.azuClampViewportPos === 'function'
-      ? window.azuClampViewportPos(ev.clientX, ev.clientY, mw, mh, 8)
-      : { x: Math.max(8, Math.min(ev.clientX, window.innerWidth - mw - 8)), y: Math.max(8, Math.min(ev.clientY, window.innerHeight - mh - 8)) };
+      ? window.azuClampViewportPos(rawX, rawY, mw, mh, 8)
+      : { x: Math.max(8, Math.min(rawX, window.innerWidth - mw - 8)), y: Math.max(8, Math.min(rawY, window.innerHeight - mh - 8)) };
     ctx.style.left = `${pt.x}px`;
     ctx.style.top = `${pt.y}px`;
     ctx.querySelectorAll('[data-gh-ctx]').forEach((b) => {
@@ -2657,6 +2694,9 @@ let _depPollTimer = null;
         } else if (act === 'profile') {
           closeGhMenu();
           window.open(`https://github.com/${encodeURIComponent(uname)}`, '_blank', 'noopener,noreferrer');
+        } else if (act === 'tokens') {
+          closeGhMenu();
+          window.open('https://github.com/settings/tokens', '_blank', 'noopener,noreferrer');
         } else if (act === 'copy') {
           await window.azuCopyText(uname);
           toastGh(`已複製帳號：@${uname}`);
@@ -2702,27 +2742,77 @@ let _depPollTimer = null;
       if (menu) menu.querySelectorAll('button').forEach((b) => { b.disabled = false; });
     }
   }
+  function openHubGhManager(autoStartLogin, initialStatus) {
+    closeGhMenu();
+    if (typeof window.azuOpenGhSetupModal === 'function') {
+      window.azuOpenGhSetupModal({
+        statusUrl: '/api/hub/gh-status',
+        logoutUrl: '/api/hub/gh-logout',
+        switchUrl: '/api/hub/gh-auth-switch',
+        setupGitUrl: '/api/hub/gh-setup-git',
+        setAuthorUrl: '/api/hub/git-author-set',
+        jobStartUrl: '/api/hub/gh-job-start',
+        jobPollUrl: '/api/hub/gh-job-poll',
+        targetDir: () => getActiveRepo(),
+        initialStatus: initialStatus || null,
+        autoStartLogin: Boolean(autoStartLogin),
+        onUserChanged: async (nextUser) => {
+          await window.refreshHubGhUserPill(true);
+          broadcastGhUserChanged(nextUser || '');
+        },
+        onDone: async () => {
+          const fresh = await window.refreshHubGhUserPill(true);
+          broadcastGhUserChanged((fresh && fresh.user) || '');
+        },
+        onToast: toastGh,
+      });
+    } else if (typeof openTool === 'function') {
+      openTool('git-workbench', 'tab=github');
+    }
+  }
   function renderGhMenu(d) {
     const menu = document.getElementById('hub-gh-user-menu');
     if (!menu) return;
     const rawAccs = Array.isArray(d && d.accounts) ? d.accounts : [];
     const accs = rawAccs.length ? rawAccs : (d && d.user ? [{ user: d.user, active: true }] : []);
+    const activeUname = (d && d.user) || (accs.find(a => a.active) || {}).user || '';
+    const httpsBound = Boolean(d && d.git_https_bound);
+    const curInitStatus = {
+      gh_available: true,
+      authenticated: Boolean(d && d.authenticated),
+      active_user: activeUname,
+      accounts: accs,
+      git_https_bound: httpsBound,
+      token_scopes: Array.isArray(d && d.token_scopes) ? d.token_scopes : [],
+    };
     const itemsHtml = accs.map((a) => {
       const av = typeof window.azuRenderGhAvatar === 'function' ? window.azuRenderGhAvatar(a.user, 18) : '';
-      return `<button type="button" class="hub-gh-item${a.active ? ' active' : ''}" role="menuitem" data-gh-switch-user="${esc(a.user)}" title="左鍵切換帳號・右鍵開啟操作選單">${av}<span>@${esc(a.user)}</span>${a.active ? '<span class="hub-gh-check">✓</span>' : ''}</button>`;
+      const rowTip = a.active ? '點擊開啟操作選單' : '點擊切換帳號';
+      return `<div class="hub-gh-acc-row">` +
+        `<button type="button" class="hub-gh-item${a.active ? ' active' : ''}" role="menuitem" data-gh-switch-user="${esc(a.user)}" title="${rowTip}">${av}<span>@${esc(a.user)}</span>${a.active ? '<span class="hub-gh-check">✓</span>' : ''}</button>` +
+        `<button type="button" class="hub-gh-more" data-gh-more-user="${esc(a.user)}" data-gh-more-active="${a.active ? '1' : '0'}" title="操作選單" aria-label="帳號操作">⋯</button>` +
+      `</div>`;
     }).join('');
     const hintHtml = accs.length <= 1
-      ? '<div class="hub-gh-hint">點擊下方「＋ 登入其他 GitHub 帳號…」即可新增並在此快速切換。</div>'
-      : '<div class="hub-gh-hint">切換僅變更 gh CLI 作用中帳號；Commit 作者仍由各專案 git config 決定。</div>';
+      ? '<div class="hub-gh-hint">點擊作用中帳號或 ⋯ 開啟操作選單；Commit 作者可在管理視窗套用。</div>'
+      : '<div class="hub-gh-hint">點擊帳號切換，再點作用中帳號或 ⋯ 開啟操作選單。</div>';
+    const setupGitItemHtml = (d && d.git_https_bound === false)
+      ? `<button type="button" class="hub-gh-item" role="menuitem" data-gh-setup-git="1"><span>啟用 Git 推送憑證同步（HTTPS 未綁定）</span></button>`
+      : '';
     menu.innerHTML = `<div class="hub-gh-head">GitHub CLI 帳號</div>${itemsHtml}${hintHtml}<div class="hub-gh-sep"></div>` +
+      `<button type="button" class="hub-gh-item" role="menuitem" data-gh-manage-modal="1"><span>管理 GitHub 帳號與 CLI…</span></button>` +
       `<button type="button" class="hub-gh-item" role="menuitem" data-gh-add-account="1"><span>＋ 登入其他 GitHub 帳號…</span></button>` +
-      `<button type="button" class="hub-gh-item" role="menuitem" data-gh-setup-git="1"><span>綁定 Git HTTPS 憑證</span></button>` +
-      `<button type="button" class="hub-gh-item" role="menuitem" data-gh-open-wb="1"><span>開啟 Git 工作台／管理帳號…</span></button>`;
+      setupGitItemHtml +
+      (activeUname ? `<div class="hub-gh-sep"></div><button type="button" class="hub-gh-item danger" role="menuitem" data-gh-logout-active="1"><span>登出 @${esc(activeUname)}</span></button>` : '');
     menu.querySelectorAll('[data-gh-switch-user]').forEach((btn) => {
       btn.onclick = (ev) => {
         ev.stopPropagation();
         const target = btn.dataset.ghSwitchUser || '';
-        if (!target || btn.classList.contains('active')) { closeGhMenu(); return; }
+        if (!target) { closeGhMenu(); return; }
+        if (btn.classList.contains('active')) {
+          openGhAccountCtxMenu(ev, target, true, btn.closest('.hub-gh-acc-row') || btn);
+          return;
+        }
         switchHubGhAccount(target);
       };
       btn.addEventListener('contextmenu', (ev) => {
@@ -2731,32 +2821,17 @@ let _depPollTimer = null;
         openGhAccountCtxMenu(ev, target, btn.classList.contains('active'));
       });
     });
-    const addAccBtn = menu.querySelector('[data-gh-add-account]');
-    if (addAccBtn) {
-      addAccBtn.onclick = (ev) => {
-        ev.stopPropagation();
-        closeGhMenu();
-        if (typeof window.azuOpenGhSetupModal === 'function') {
-          const activeRepo = getActiveRepo();
-          window.azuOpenGhSetupModal({
-            statusUrl: '/api/hub/gh-status',
-            logoutUrl: '/api/hub/gh-logout',
-            jobStartUrl: '/api/hub/gh-job-start',
-            jobPollUrl: '/api/hub/gh-job-poll',
-            targetDir: activeRepo,
-            initialStatus: { gh_available: true, authenticated: Boolean(d && d.authenticated), active_user: (d && d.user) || '', accounts: accs },
-            autoStartLogin: true,
-            onDone: async () => {
-              const fresh = await window.refreshHubGhUserPill(true);
-              if (fresh && fresh.user) broadcastGhUserChanged(fresh.user);
-            },
-            onToast: toastGh,
-          });
-        } else if (typeof openTool === 'function') {
-          openTool('git-workbench', 'tab=github');
-        }
+    menu.querySelectorAll('[data-gh-more-user]').forEach((btn) => {
+      btn.onclick = (ev) => {
+        const target = btn.dataset.ghMoreUser || '';
+        if (!target) return;
+        openGhAccountCtxMenu(ev, target, btn.dataset.ghMoreActive === '1', btn.closest('.hub-gh-acc-row') || btn);
       };
-    }
+    });
+    const mgrBtn = menu.querySelector('[data-gh-manage-modal]');
+    if (mgrBtn) mgrBtn.onclick = (ev) => { ev.stopPropagation(); openHubGhManager(false, curInitStatus); };
+    const addAccBtn = menu.querySelector('[data-gh-add-account]');
+    if (addAccBtn) addAccBtn.onclick = (ev) => { ev.stopPropagation(); openHubGhManager(true, curInitStatus); };
     const setupGitBtn = menu.querySelector('[data-gh-setup-git]');
     if (setupGitBtn) {
       setupGitBtn.onclick = async (ev) => {
@@ -2765,24 +2840,24 @@ let _depPollTimer = null;
         try {
           const res = await api('/api/hub/gh-setup-git', 'POST', {});
           if (res && res.ok) {
-            toastGh('已綁定 Git HTTPS 憑證（gh auth setup-git）');
+            toastGh('已啟用 Git 推送憑證同步（HTTPS）');
+            await window.refreshHubGhUserPill(true);
           } else {
-            toastGh((res && res.error) || '綁定 Git 憑證失敗', true);
+            toastGh((res && res.error) || '啟用 Git 推送憑證同步失敗', true);
           }
         } catch (err) {
-          toastGh((err && err.message) || '綁定 Git 憑證失敗', true);
+          toastGh((err && err.message) || '啟用 Git 推送憑證同步失敗', true);
         } finally {
           setupGitBtn.disabled = false;
           closeGhMenu();
         }
       };
     }
-    const wbBtn = menu.querySelector('[data-gh-open-wb]');
-    if (wbBtn) {
-      wbBtn.onclick = (ev) => {
+    const logoutActiveBtn = menu.querySelector('[data-gh-logout-active]');
+    if (logoutActiveBtn && activeUname) {
+      logoutActiveBtn.onclick = (ev) => {
         ev.stopPropagation();
-        closeGhMenu();
-        if (typeof openTool === 'function') openTool('git-workbench', 'tab=github');
+        logoutHubGhAccount(activeUname);
       };
     }
     if (window.azuApplyI18n) window.azuApplyI18n(menu);
@@ -2794,11 +2869,24 @@ let _depPollTimer = null;
     try {
       const r = await fetch(force ? '/api/hub/gh-user?force=1' : '/api/hub/gh-user', { cache: 'no-store' });
       const d = r.ok ? await r.json() : null;
-      if (!d || !d.authenticated || !d.user) {
+      if (!d) {
         pill.style.display = 'none';
         closeGhMenu();
         return null;
       }
+      if (!d.authenticated || !d.user) {
+        pill.innerHTML = '<span>GitHub 未登入</span>';
+        pill.className = 'azu-pill warn';
+        pill.style.display = 'inline-flex';
+        pill.title = '點擊開啟 GitHub 帳號與 CLI 管理視窗進行登入';
+        closeGhMenu();
+        pill.onclick = (ev) => {
+          ev.stopPropagation();
+          openHubGhManager(false, { gh_available: d.gh_available !== false, authenticated: false, active_user: '', accounts: [] });
+        };
+        return d;
+      }
+      pill.className = 'azu-pill ok';
       const badgeHtml = typeof window.azuRenderGhUserBadge === 'function' ? window.azuRenderGhUserBadge(d.user, 18) : ('@' + esc(d.user));
       const accCount = Array.isArray(d.accounts) ? d.accounts.length : 1;
       pill.innerHTML = badgeHtml + '<span style="font-size:10px;opacity:.75;margin-left:1px;">▾</span>';

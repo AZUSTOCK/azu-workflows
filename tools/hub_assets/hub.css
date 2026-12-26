@@ -541,6 +541,12 @@
     .hub-gh-check { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--ok, var(--accent)); }
     .hub-gh-sep { height: 1px; background: var(--border); margin: 4px 2px; }
     .hub-gh-hint { font-size: 11px; color: var(--muted); padding: 4px 8px 2px; line-height: 1.4; }
+    .hub-gh-acc-row { display: flex; align-items: center; gap: 2px; }
+    .hub-gh-acc-row > .hub-gh-item { flex: 1 1 auto; min-width: 0; }
+    .hub-gh-more { flex: 0 0 auto; width: 26px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; }
+    .hub-gh-more:hover { background: var(--panel-2); border-color: var(--border); color: var(--text); }
+    .hub-gh-item.danger { color: var(--err, #f87171); }
+    .hub-gh-item.danger:hover:not(:disabled) { background: var(--err-soft, rgba(248,113,113,.12)); border-color: var(--err-border, rgba(248,113,113,.35)); }
 
 /* Anti-jitter: reserve scrollbar gutter on all Hub scrollable panes */
 .console-pre,

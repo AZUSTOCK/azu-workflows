@@ -2047,7 +2047,7 @@ def gh_pr_close(target_dir: str | Path, number: str | int) -> dict:
     return {"ok": True, "number": int(num), "output": (out or stderr).strip()}
 
 
-def gh_pr_merge(target_dir: str | Path, number: str | int, method: str = "merge") -> dict:
+def gh_pr_merge(target_dir: str | Path, number: str | int, method: str = "merge", *, delete_branch: bool = False) -> dict:
     root, err = _resolve_git_root(target_dir)
     if root is None:
         return {"ok": False, "error": err}
@@ -2055,10 +2055,13 @@ def gh_pr_merge(target_dir: str | Path, number: str | int, method: str = "merge"
     if not num.isdigit():
         return {"ok": False, "error": "Invalid PR number"}
     flag = {"merge": "--merge", "squash": "--squash", "rebase": "--rebase"}.get(str(method or "merge").lower(), "--merge")
-    rc, out, stderr = _run_gh(root, ["pr", "merge", num, flag], timeout=30)
+    args = ["pr", "merge", num, flag]
+    if delete_branch:
+        args.append("--delete-branch")
+    rc, out, stderr = _run_gh(root, args, timeout=30)
     if rc != 0:
         return {"ok": False, "error": (stderr or out or "gh pr merge failed").strip()}
-    return {"ok": True, "number": int(num), "output": (out or stderr).strip()}
+    return {"ok": True, "number": int(num), "delete_branch": bool(delete_branch), "output": (out or stderr).strip()}
 
 
 def gh_secret_set(target_dir: str | Path, name: str, value: str) -> dict:
@@ -3257,7 +3260,7 @@ _GIT_WB_POST_ROUTES = {
         t, _p_str(d, "title"), _p_str(d, "body"), _p_str(d, "base"),
         head=_p_str(d, "head"), draft=_p_bool(d, "draft"), fill=_p_bool(d, "fill"),
     ),
-    "/api/git-wb/gh-pr-merge": lambda t, d: gh_pr_merge(t, d.get("number") or "", _p_str(d, "method", "merge")),
+    "/api/git-wb/gh-pr-merge": lambda t, d: gh_pr_merge(t, d.get("number") or "", _p_str(d, "method", "merge"), delete_branch=_p_bool(d, "delete_branch", False)),
     "/api/git-wb/gh-pr-close": lambda t, d: gh_pr_close(t, d.get("number") or ""),
     "/api/git-wb/gh-secret-set": lambda t, d: gh_secret_set(t, _p_str(d, "name"), _p_str(d, "value")),
     "/api/git-wb/gh-secret-delete": lambda t, d: gh_secret_delete(t, _p_str(d, "name")),

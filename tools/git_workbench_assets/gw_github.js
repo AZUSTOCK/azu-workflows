@@ -1,16 +1,49 @@
 // Git Workbench — GitHub overview, Actions, PRs, Quick PR wizard, Releases & Secrets
+function _isInHubFrame() {
+  try { return Boolean(window.parent && window.parent !== window); } catch { return false; }
+}
+function _openStandaloneGhModal(onRefresh) {
+  if (typeof window.azuOpenGhSetupModal !== 'function') {
+    if (typeof switchTab === 'function') switchTab('github');
+    return;
+  }
+  const done = () => { if (typeof onRefresh === 'function') onRefresh(); };
+  window.azuOpenGhSetupModal({
+    statusUrl: '/api/git-wb/gh-status',
+    logoutUrl: '/api/git-wb/gh-logout',
+    switchUrl: '/api/git-wb/gh-auth-switch',
+    jobStartUrl: '/api/git-wb/gh-job-start',
+    jobPollUrl: '/api/git-wb/gh-job-poll',
+    targetDir: () => ($('targetDir') ? $('targetDir').value.trim() : ''),
+    onUserChanged: done,
+    onDone: done,
+  });
+}
+window.gwClearGhCaches = function gwClearGhCaches() {
+  if (state.ghDetailCache) state.ghDetailCache.clear();
+  if (state.ghJobLogCache) state.ghJobLogCache.clear();
+};
 let _ghOverviewInFlight = false;
 let _ghOverviewQueued = false;
+let _ghOverviewPromise = null;
 async function loadGithubOverview(opts) {
   const silent = Boolean(opts && opts.silent);
   if (_ghOverviewInFlight) {
-    if (!silent) _ghOverviewQueued = true;
+    if (!silent) {
+      window.gwClearGhCaches();
+      _ghOverviewQueued = true;
+      if (_ghOverviewPromise) {
+        try { await _ghOverviewPromise; } catch (_) {}
+      }
+    }
     return;
   }
   _ghOverviewInFlight = true;
+  let _resolveOverview = null;
+  _ghOverviewPromise = new Promise((r) => { _resolveOverview = r; });
   const prevRunScroll = $('ghRunList') ? $('ghRunList').scrollTop : 0;
   const prevSideScroll = $('ghRunWfSidebar') ? $('ghRunWfSidebar').scrollTop : 0;
-  if (state.ghDetailCache) state.ghDetailCache.clear();
+  window.gwClearGhCaches();
   state.ghLoaded = true;
   if (!silent) {
     $('ghAuthBadge').textContent = '載入中…';
@@ -60,27 +93,37 @@ async function loadGithubOverview(opts) {
     state.ghStatus = { installed: true, auth: true, user: r.active_user || '' };
     state.ghData = r;
     if (typeof window.gwRefreshCommitBadges === 'function') window.gwRefreshCommitBadges();
-    const _avHtml = (typeof window.azuRenderGhAvatar === 'function' && r.active_user) ? window.azuRenderGhAvatar(r.active_user, 18) : '';
-    $('ghAuthBadge').innerHTML = _avHtml + '<span>' + esc(['已登入', r.active_user || 'GitHub'].join(' · ')) + '</span>';
-    $('ghAuthBadge').style.display = 'inline-flex';
-    $('ghAuthBadge').style.alignItems = 'center';
-    $('ghAuthBadge').style.gap = '5px';
-    $('ghAuthBadge').className = 'azu-pill ok';
-    const _topGh = $('gwTopGhBadge');
-    if (_topGh && r.active_user) {
-      _topGh.innerHTML = typeof window.azuRenderGhUserBadge === 'function' ? window.azuRenderGhUserBadge(r.active_user, 18) : ('@' + esc(r.active_user));
-      _topGh.style.display = 'inline-flex';
-      _topGh.onclick = () => switchTab('github');
-    }
-    $('ghLogoutBtn').style.display = '';
-    const accs = r.accounts || [];
-    if (accs.length > 1) {
-      $('ghAccountSel').innerHTML = accs.map(a => `<option value="${esc(a.user)}"${a.active ? ' selected' : ''}>${esc(a.user)}</option>`).join('');
-      $('ghAccountSel').style.display = '';
-      $('ghSwitchAccBtn').style.display = '';
-    } else {
+    if (_isInHubFrame()) {
+      $('ghAuthBadge').textContent = 'gh CLI 已連線';
+      $('ghAuthBadge').style.display = 'inline-flex';
+      $('ghAuthBadge').className = 'azu-pill ok';
+      if ($('gwTopGhBadge')) $('gwTopGhBadge').style.display = 'none';
+      $('ghLogoutBtn').style.display = 'none';
       $('ghAccountSel').style.display = 'none';
       $('ghSwitchAccBtn').style.display = 'none';
+    } else {
+      const _avHtml = (typeof window.azuRenderGhAvatar === 'function' && r.active_user) ? window.azuRenderGhAvatar(r.active_user, 18) : '';
+      $('ghAuthBadge').innerHTML = _avHtml + '<span>' + esc(['已登入', r.active_user || 'GitHub'].join(' · ')) + '</span>';
+      $('ghAuthBadge').style.display = 'inline-flex';
+      $('ghAuthBadge').style.alignItems = 'center';
+      $('ghAuthBadge').style.gap = '5px';
+      $('ghAuthBadge').className = 'azu-pill ok';
+      const _topGh = $('gwTopGhBadge');
+      if (_topGh && r.active_user) {
+        _topGh.innerHTML = typeof window.azuRenderGhUserBadge === 'function' ? window.azuRenderGhUserBadge(r.active_user, 18) : ('@' + esc(r.active_user));
+        _topGh.style.display = 'inline-flex';
+        _topGh.onclick = () => _openStandaloneGhModal(() => loadGithubOverview());
+      }
+      $('ghLogoutBtn').style.display = '';
+      const accs = r.accounts || [];
+      if (accs.length > 1) {
+        $('ghAccountSel').innerHTML = accs.map(a => `<option value="${esc(a.user)}"${a.active ? ' selected' : ''}>${esc(a.user)}</option>`).join('');
+        $('ghAccountSel').style.display = '';
+        $('ghSwitchAccBtn').style.display = '';
+      } else {
+        $('ghAccountSel').style.display = 'none';
+        $('ghSwitchAccBtn').style.display = 'none';
+      }
     }
 
     const prs = r.prs || [];
@@ -122,6 +165,7 @@ async function loadGithubOverview(opts) {
           toast(['正在合併 PR', '#' + num, '…'].join(' '));
           try {
             await api('/api/git-wb/gh-pr-merge', { target_dir: $('targetDir').value.trim(), number: num, method });
+          window.gwClearGhCaches();
             toast(['已成功合併 PR', '#' + num, dir ? '(' + dir + ')' : ''].filter(Boolean).join(' '));
             await loadGithubOverview();
           } catch (err) { toast(err.message || '合併 PR 失敗', true); }
@@ -138,6 +182,7 @@ async function loadGithubOverview(opts) {
           toast(['正在關閉 PR', '#' + num, '…'].join(' '));
           try {
             await api('/api/git-wb/gh-pr-close', { target_dir: $('targetDir').value.trim(), number: num });
+          window.gwClearGhCaches();
             toast(['已關閉 PR', '#' + num].join(' '));
             await loadGithubOverview();
           } catch (err) { toast(err.message || '關閉 PR 失敗', true); }
@@ -200,6 +245,7 @@ async function loadGithubOverview(opts) {
           await api('/api/git-wb/gh-release-publish', { target_dir: $('targetDir').value.trim(), tag });
           toast(['已正式發佈 Release', tag].join(' '));
           published = true;
+          window.gwClearGhCaches();
           await loadGithubOverview();
           if (typeof onPublished === 'function') onPublished();
         } catch (err) { toast(err.message || '正式發佈 Release 失敗', true); }
@@ -221,6 +267,7 @@ async function loadGithubOverview(opts) {
           await api('/api/git-wb/gh-release-delete-draft', { target_dir: $('targetDir').value.trim(), tag });
           toast(['已刪除草稿 Release', tag].join(' '));
           deleted = true;
+          window.gwClearGhCaches();
           if (typeof onDeleted === 'function') onDeleted();
           await loadGithubOverview();
         } catch (err) { toast(err.message || '刪除草稿 Release 失敗', true); }
@@ -255,6 +302,7 @@ async function loadGithubOverview(opts) {
         await withBtnBusy(btn, '', async () => {
           try {
             await api('/api/git-wb/gh-secret-delete', { target_dir: $('targetDir').value.trim(), name: nm });
+          window.gwClearGhCaches();
             toast(['已刪除 Secret', nm].join(' '));
             await loadGithubOverview();
           } catch (err) { toast(err.message || '刪除 Secret 失敗', true); }
@@ -271,6 +319,7 @@ async function loadGithubOverview(opts) {
       if ($('ghRunList')) $('ghRunList').scrollTop = prevRunScroll;
       if ($('ghRunWfSidebar')) $('ghRunWfSidebar').scrollTop = prevSideScroll;
     }
+    if (typeof window.gwSyncOpenGhDetailModal === 'function') window.gwSyncOpenGhDetailModal(r);
     if (typeof ghCiAutoPoll !== 'undefined') ghCiAutoPoll.sync();
   } catch (err) {
     if (!silent) {
@@ -282,8 +331,10 @@ async function loadGithubOverview(opts) {
     _ghOverviewInFlight = false;
     if (_ghOverviewQueued) {
       _ghOverviewQueued = false;
-      loadGithubOverview();
+      try { await loadGithubOverview(); } catch (_) {}
     }
+    if (typeof _resolveOverview === 'function') _resolveOverview();
+    _ghOverviewPromise = null;
   }
 }
 
@@ -490,6 +541,7 @@ function renderGhRuns() {
       await withBtnBusy(btn, '觸發中…', async () => {
         try {
           await api('/api/git-wb/gh-rerun', { target_dir: $('targetDir').value.trim(), run_id: btn.dataset.ghRerun, failed_only: btn.dataset.failedOnly === '1' });
+          window.gwClearGhCaches();
           toast('已觸發 Workflow 重跑');
           ghCiAutoPoll.boost();
           await loadGithubOverview();
@@ -503,6 +555,7 @@ function renderGhRuns() {
       await withBtnBusy(btn, '取消中…', async () => {
         try {
           await api('/api/git-wb/gh-run-cancel', { target_dir: $('targetDir').value.trim(), run_id: btn.dataset.ghRunCancel });
+          window.gwClearGhCaches();
           toast('已送出取消指令');
           ghCiAutoPoll.boost(20000);
           await loadGithubOverview();
@@ -519,6 +572,7 @@ function renderGhRuns() {
       await withBtnBusy(btn, '', async () => {
         try {
           await api('/api/git-wb/gh-run-delete', { target_dir: $('targetDir').value.trim(), run_id: rid });
+          window.gwClearGhCaches();
           toast(['已刪除執行紀錄', '#' + rid].join(' '));
           await loadGithubOverview();
         } catch (err) { toast(err.message || '刪除執行紀錄失敗', true); }
@@ -631,7 +685,7 @@ $('ghPrCreateBtn').onclick = async () => {
 };
 
 function _gwBuildQuickPrSteps(ctx) {
-  const { branchNames, curFiles, initHead, initBase, initCommitMsg, initPrTitle, existingPr, isCleanInit } = ctx;
+  const { branchNames, curFiles, initHead, initBase, initCommitMsg, initPrTitle, activePr, isCleanInit } = ctx;
   const branchOptsHtml = (selected) => {
     const list = branchNames.length ? branchNames : (selected ? [selected] : ['main']);
     return list.map(n => `<option value="${esc(n)}"${n === selected ? ' selected' : ''}>${esc(n)}</option>`).join('');
@@ -676,10 +730,10 @@ function _gwBuildQuickPrSteps(ctx) {
           `<select id="gwQpHead" class="azu-input mono" style="width:auto;min-width:96px;padding:4px 6px;font-size:11.5px;">${branchOptsHtml(initHead)}</select>`,
           '<span style="color:var(--muted);font-size:12px;">→</span>',
           `<select id="gwQpBase" class="azu-input mono" style="width:auto;min-width:96px;padding:4px 6px;font-size:11.5px;">${branchOptsHtml(initBase)}</select>`,
-          '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;"><input id="gwQpFill" type="checkbox" checked /><span>帶入說明</span></label>',
-          '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;"><input id="gwQpDraft" type="checkbox" /><span>Draft</span></label>',
+          '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;" title="對應 gh pr create --fill：自動以 Commit 訊息填入 PR 內文（若標題留空也會一併帶入）"><input id="gwQpFill" type="checkbox" checked /><span>自動帶入 Commit 說明</span></label>',
+          '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;" title="建立為草稿 PR（--draft），尚未開放正式合併"><input id="gwQpDraft" type="checkbox" /><span>Draft</span></label>',
         '</div>',
-        `<input id="gwQpTitle" class="azu-input" placeholder="PR 標題（勾選帶入說明時可留空）" value="${esc(initPrTitle)}" />`,
+        `<input id="gwQpTitle" class="azu-input" placeholder="PR 標題（勾選自動帶入 Commit 說明時可留空）" value="${esc(initPrTitle)}" />`,
         '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
           '<button type="button" id="gwQpStep2Btn" class="azu-btn small primary">Push 並建立 PR</button>',
         '</div>',
@@ -698,6 +752,7 @@ function _gwBuildQuickPrSteps(ctx) {
         '<div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">',
           `<button type="button" id="gwQpRecheckBtn" class="azu-btn small"${activePr ? '' : ' disabled'}>重新整理檢查</button>`,
           '<select id="gwQpMergeMethod" class="azu-input" style="width:auto;padding:4px 6px;font-size:11.5px;"><option value="merge">Merge</option><option value="squash">Squash</option><option value="rebase">Rebase</option></select>',
+          '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;" title="合併後一併刪除來源分支（--delete-branch）"><input id="gwQpDeleteBranch" type="checkbox" checked /><span>刪除來源分支</span></label>',
           `<button type="button" id="gwQpMergeBtn" class="azu-btn small primary"${activePr ? '' : ' disabled'}>合併 PR</button>`,
           `<a id="gwQpOpenGhBtn" class="azu-btn small" href="${esc((activePr && activePr.url) || '#')}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;${activePr && activePr.url ? '' : 'display:none;'}"><span data-svg="externalLink"></span><span>在 GitHub 開啟</span></a>`,
         '</div>',
@@ -705,15 +760,16 @@ function _gwBuildQuickPrSteps(ctx) {
     },
     {
       id: '4',
-      label: '同步本機 main',
+      label: initBase ? ('同步本機 ' + initBase) : '同步目標分支',
       title: '同步本機目標分支（選用）',
       state: '',
-      badge: '選用',
+      badge: '合併後解鎖',
       badgeCls: '',
       desc: '合併完成後可一鍵切換回目標分支並執行 git pull --ff-only 同步最新進度。',
       bodyHtml: [
-        '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
-          `<button type="button" id="gwQpSyncBtn" class="azu-btn small"><span>切換分支並 Pull</span> <code id="gwQpSyncBranch" class="mono" style="margin-left:4px;">${esc(initBase)}</code></button>`,
+        '<div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">',
+          `<button type="button" id="gwQpSyncBtn" class="azu-btn small" disabled title="請先完成步驟 3 合併 PR 後再同步目標分支"><span>切換分支並 Pull</span> <code id="gwQpSyncBranch" class="mono" style="margin-left:4px;">${esc(initBase)}</code></button>`,
+          '<span id="gwQpSyncHint" style="font-size:11px;color:var(--muted);">請先完成步驟 3 合併 PR</span>',
         '</div>',
       ].join(''),
     },
@@ -731,7 +787,10 @@ function openQuickPrWizard() {
   const branches = (state.data && state.data.branches) || [];
   const branchNames = branches.map(b => b.name).filter(Boolean);
   if (curBranch && !branchNames.includes(curBranch)) branchNames.unshift(curBranch);
-  const defaultBase = branchNames.includes('main') ? 'main' : (branchNames.includes('master') ? 'master' : (branchNames.find(n => n !== curBranch) || branchNames[0] || 'main'));
+  const repoDefBranch = String((state.ghData && state.ghData.default_branch) || '').trim();
+  const defaultBase = (repoDefBranch && branchNames.includes(repoDefBranch))
+    ? repoDefBranch
+    : (branchNames.includes('main') ? 'main' : (branchNames.includes('master') ? 'master' : (branchNames.find(n => n !== curBranch) || branchNames[0] || 'main')));
   const initHead = ($('ghPrHead') && $('ghPrHead').value) || curBranch || branchNames[0] || '';
   let initBase = ($('ghPrBase') && $('ghPrBase').value) || defaultBase;
   if (initBase === initHead) {
@@ -747,11 +806,25 @@ function openQuickPrWizard() {
   let pollTimer = null;
   let didMutate = false;
   let lastCheckSig = '';
+  let busyCount = 0;
+  let prMerged = false;
 
   window.azuOpenStepperModal({
     id: 'gwQuickPrBackdrop',
     title: '快速 PR 與合併精靈',
     icon: 'gitBranch',
+    closeOnBackdrop: false,
+    doneText: '關閉',
+    doneBtnCls: '',
+    beforeClose: async () => {
+      if (busyCount > 0) {
+        return await confirmDialog(
+          '目前仍有 Git / GitHub 指令執行中，確定要關閉精靈嗎？（背景指令不會中斷，之後可由「快速 PR 流程」按鈕重新開啟）',
+          { title: '確認關閉精靈', confirmText: '仍要關閉', cancelText: '繼續等待' }
+        );
+      }
+      return true;
+    },
     overallBadge: activePr ? { text: 'PR #' + activePr.number, cls: 'ok' } : { text: isCleanInit ? '準備 Push / PR' : [curFiles.length, '個未提交變更'].join(' '), cls: isCleanInit ? '' : 'warn' },
     headerActionsHtml: '<button type="button" id="gwQpOneClickBtn" class="azu-btn small primary">一鍵執行 1→2</button>',
     splitKey: 'gw_quick_pr_left',
@@ -761,12 +834,14 @@ function openQuickPrWizard() {
       ? '工作區乾淨，可直接進行步驟 2（Push & 建立 PR）或於步驟 3 檢查現有 PR。'
       : ['偵測到', curFiles.length, '個未提交變更', '(' + (curBranch || '-') + ')', '— 請輸入 Commit 訊息並執行步驟 1，或點擊右上角「一鍵執行 1→2」。'].join(' '),
     footHint: '執行過程中所有指令與 CI 檢查結果會即時顯示於右側終端機。',
-    steps: _gwBuildQuickPrSteps({ branchNames, curFiles, initHead, initBase, initCommitMsg, initPrTitle, existingPr, isCleanInit }),
-    onClose: () => {
+    steps: _gwBuildQuickPrSteps({ branchNames, curFiles, initHead, initBase, initCommitMsg, initPrTitle, activePr, isCleanInit }),
+    onClose: async () => {
       if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
-      if (didMutate) {
-        inspectRepo();
-        loadGithubOverview();
+      if (didMutate && typeof inspectRepo === 'function') {
+        try { await inspectRepo(); } catch (_) {}
+      }
+      if (typeof loadGithubOverview === 'function') {
+        try { await loadGithubOverview({ silent: true }); } catch (_) {}
       }
     },
     onMount: (ctrl) => {
@@ -1213,8 +1288,14 @@ function openQuickPrWizard() {
       };
 
       const updateSyncLabel = () => {
-        const base = (q('#gwQpBase') && q('#gwQpBase').value) || initBase || 'main';
-        if (q('#gwQpSyncBranch')) q('#gwQpSyncBranch').textContent = base;
+        const base = (q('#gwQpBase') && q('#gwQpBase').value) || initBase || '';
+        if (q('#gwQpSyncBranch')) q('#gwQpSyncBranch').textContent = base || '目標分支';
+        if (ctrl.setStepLabel) ctrl.setStepLabel('4', base ? ('同步本機 ' + base) : '同步目標分支');
+      };
+      const runTracked = async (fn) => {
+        busyCount++;
+        try { return await fn(); }
+        finally { busyCount = Math.max(0, busyCount - 1); }
       };
       if (q('#gwQpBase')) q('#gwQpBase').addEventListener('change', updateSyncLabel);
 
@@ -1228,7 +1309,7 @@ function openQuickPrWizard() {
           if (d.url && activePr && !activePr.url) { activePr.url = d.url; syncOpenGhBtn(d.url); }
           const checks = Array.isArray(d.statusCheckRollup) ? d.statusCheckRollup : [];
           const sum = summarizePrChecks(checks);
-          if (!sum) {
+          if (!sum || !sum.total) {
             ctrl.setStepState('3', '', '無 CI 檢查', '');
             ctrl.setTermState('就緒', '');
             return;
@@ -1246,7 +1327,7 @@ function openQuickPrWizard() {
           if (sum.cls === 'ok') {
             ctrl.setStepState('3', 'ok', sum.label, 'ok');
             ctrl.setTermState('CI 通過', 'ok');
-          } else if (sum.cls === 'err') {
+          } else if (sum.fail > 0 || sum.cls === 'err') {
             ctrl.setStepState('3', 'err', sum.label, 'err');
             ctrl.setTermState('CI 失敗', 'err');
           } else {
@@ -1278,7 +1359,7 @@ function openQuickPrWizard() {
           return false;
         }
         const commitAll = qpFiles.length === 0 || selPaths.length === qpFiles.length;
-        await withBtnBusy(q('#gwQpStep1Btn'), '提交中…', async () => {
+        await runTracked(() => withBtnBusy(q('#gwQpStep1Btn'), '提交中…', async () => {
           if (ctrl.setRightTab) ctrl.setRightTab('term');
           ctrl.setStepState('1', 'warn', '提交中…', 'warn');
           ctrl.setTermState('執行中…', 'warn');
@@ -1311,7 +1392,7 @@ function openQuickPrWizard() {
             ctrl.setTermState('失敗', 'err');
             toast(err.message || 'Commit 失敗', true);
           }
-        });
+        }));
         if (ok && q('#gwQpStep1Btn')) q('#gwQpStep1Btn').disabled = true;
         return ok;
       };
@@ -1326,7 +1407,7 @@ function openQuickPrWizard() {
         if (head && base && head === base) { toast('來源分支與目標分支不可相同', true); return false; }
 
         let ok = false;
-        await withBtnBusy(q('#gwQpStep2Btn'), '推送與建立中…', async () => {
+        await runTracked(() => withBtnBusy(q('#gwQpStep2Btn'), '推送與建立中…', async () => {
           ctrl.setStepState('2', 'warn', '推送與建立中…', 'warn');
           ctrl.setTermState('執行中…', 'warn');
           try {
@@ -1374,6 +1455,9 @@ function openQuickPrWizard() {
               lastCheckSig = '';
               pollPrChecks(false);
             }
+            if (typeof loadGithubOverview === 'function') {
+              loadGithubOverview({ silent: true }).catch(() => {});
+            }
             ctrl.focusStep('3');
           } catch (err) {
             ctrl.appendLog(['[ERROR]', err.message || 'Push / 建立 PR 失敗'].join(' '));
@@ -1381,7 +1465,7 @@ function openQuickPrWizard() {
             ctrl.setTermState('失敗', 'err');
             toast(err.message || '建立 PR 失敗', true);
           }
-        });
+        }));
         return ok;
       };
 
@@ -1397,25 +1481,37 @@ function openQuickPrWizard() {
         q('#gwQpMergeBtn').onclick = async () => {
           if (!activePr || !activePr.number) return;
           const method = (q('#gwQpMergeMethod') && q('#gwQpMergeMethod').value) || 'merge';
+          const deleteBranch = q('#gwQpDeleteBranch') ? !!q('#gwQpDeleteBranch').checked : true;
           const dirLabel = `${activePr.headRefName || ''} → ${activePr.baseRefName || ''}`;
-          const ok = await confirmDialog(['確定合併', 'PR #' + activePr.number, '(' + dirLabel + ', ' + method.toUpperCase() + ')', '？合併後將刪除遠端來源分支。'].join(' '), { title: '確認合併 Pull Request', confirmText: '合併 PR', danger: true, confirmKey: 'git_wb.merge_pr', allowDontAsk: true });
+          const branchNote = deleteBranch ? '？合併後將一併刪除來源分支（--delete-branch）。' : '？合併後將保留來源分支。';
+          const ok = await confirmDialog(['確定合併', 'PR #' + activePr.number, '(' + dirLabel + ', ' + method.toUpperCase() + ')', branchNote].join(' '), { title: '確認合併 Pull Request', confirmText: '合併 PR', danger: true, confirmKey: 'git_wb.merge_pr', allowDontAsk: true });
           if (!ok) return;
           stopPoll();
-          let merged = false;
-          await withBtnBusy(q('#gwQpMergeBtn'), '合併中…', async () => {
+          await runTracked(() => withBtnBusy(q('#gwQpMergeBtn'), '合併中…', async () => {
             ctrl.setStepState('3', 'warn', '合併中…', 'warn');
             ctrl.setTermState('合併中…', 'warn');
-            ctrl.appendLog(`$ gh pr merge #${activePr.number} --${method} --delete-branch`);
+            ctrl.appendLog(`$ gh pr merge #${activePr.number} --${method}${deleteBranch ? ' --delete-branch' : ''}`);
             try {
-              const res = await api('/api/git-wb/gh-pr-merge', { target_dir: tgt, number: activePr.number, method });
+              const res = await api('/api/git-wb/gh-pr-merge', { target_dir: tgt, number: activePr.number, method, delete_branch: deleteBranch });
               didMutate = true;
-              merged = true;
+              prMerged = true;
               if (res && res.output) ctrl.appendLog(res.output);
               ctrl.appendLog(['PR #' + activePr.number, '已合併完成'].join(' '));
               ctrl.setStepState('3', 'ok', '已合併', 'ok');
+              ctrl.setStepState('4', '', '可同步', '');
               ctrl.setOverallBadge('已合併', 'ok');
               ctrl.setTermState('合併成功', 'ok');
+              if (ctrl.setDoneBtn) ctrl.setDoneBtn('完成並關閉', 'primary');
+              const syncBtn = q('#gwQpSyncBtn');
+              if (syncBtn) {
+                syncBtn.disabled = false;
+                syncBtn.classList.add('primary');
+                syncBtn.title = '切換回目標分支並執行 git pull --ff-only';
+              }
+              if (q('#gwQpSyncHint')) q('#gwQpSyncHint').style.display = 'none';
               toast(['PR #' + activePr.number, '已合併完成'].join(' '));
+              if (typeof inspectRepo === 'function') inspectRepo().catch(() => {});
+              if (typeof loadGithubOverview === 'function') loadGithubOverview({ silent: true }).catch(() => {});
               ctrl.focusStep('4');
             } catch (err) {
               ctrl.appendLog(['[ERROR]', err.message || '合併 PR 失敗'].join(' '));
@@ -1423,33 +1519,39 @@ function openQuickPrWizard() {
               ctrl.setTermState('失敗', 'err');
               toast(err.message || '合併 PR 失敗', true);
             }
-          });
-          if (merged && q('#gwQpMergeBtn')) q('#gwQpMergeBtn').disabled = true;
+          }));
+          if (prMerged && q('#gwQpMergeBtn')) q('#gwQpMergeBtn').disabled = true;
         };
       }
       if (q('#gwQpSyncBtn')) {
-        q('#gwQpSyncBtn').onclick = () => withBtnBusy(q('#gwQpSyncBtn'), '同步中…', async () => {
-          const base = (q('#gwQpBase') && q('#gwQpBase').value) || initBase || 'main';
-          ctrl.setStepState('4', 'warn', '同步中…', 'warn');
-          ctrl.setTermState('同步中…', 'warn');
-          try {
-            ctrl.appendLog(`$ git checkout ${base}`);
-            const sw = await api('/api/git-wb/branch-switch', { target_dir: tgt, name: base });
-            didMutate = true;
-            if (sw && sw.output) ctrl.appendLog(sw.output);
-            ctrl.appendLog(`$ git pull --ff-only origin ${base}`);
-            const pl = await api('/api/git-wb/pull', { target_dir: tgt });
-            if (pl && pl.output) ctrl.appendLog(pl.output);
-            ctrl.setStepState('4', 'ok', '已同步', 'ok');
-            ctrl.setTermState('全部完成', 'ok');
-            toast([base, '已同步完成'].join(' '));
-          } catch (err) {
-            ctrl.appendLog(['[ERROR]', err.message || '同步失敗'].join(' '));
-            ctrl.setStepState('4', 'err', '失敗', 'err');
-            ctrl.setTermState('失敗', 'err');
-            toast(err.message || '同步失敗', true);
-          }
-        });
+        q('#gwQpSyncBtn').onclick = () => {
+          if (!prMerged) return;
+          return runTracked(() => withBtnBusy(q('#gwQpSyncBtn'), '同步中…', async () => {
+            const base = (q('#gwQpBase') && q('#gwQpBase').value) || initBase || '';
+            if (!base) { toast('未指定目標分支', true); return; }
+            ctrl.setStepState('4', 'warn', '同步中…', 'warn');
+            ctrl.setTermState('同步中…', 'warn');
+            try {
+              ctrl.appendLog(`$ git checkout ${base}`);
+              const sw = await api('/api/git-wb/branch-switch', { target_dir: tgt, name: base });
+              didMutate = true;
+              if (sw && sw.output) ctrl.appendLog(sw.output);
+              ctrl.appendLog(`$ git pull --ff-only origin ${base}`);
+              const pl = await api('/api/git-wb/pull', { target_dir: tgt });
+              if (pl && pl.output) ctrl.appendLog(pl.output);
+              ctrl.setStepState('4', 'ok', '已同步', 'ok');
+              ctrl.setTermState('全部完成', 'ok');
+              toast([base, '已同步完成'].join(' '));
+              if (typeof inspectRepo === 'function') inspectRepo().catch(() => {});
+              if (typeof loadGithubOverview === 'function') loadGithubOverview({ silent: true }).catch(() => {});
+            } catch (err) {
+              ctrl.appendLog(['[ERROR]', err.message || '同步失敗'].join(' '));
+              ctrl.setStepState('4', 'err', '失敗', 'err');
+              ctrl.setTermState('失敗', 'err');
+              toast(err.message || '同步失敗', true);
+            }
+          }));
+        };
       }
       if (activePr) pollPrChecks(false);
     },
@@ -1562,7 +1664,7 @@ function openTagReleaseWizard() {
         ].join(''),
       },
     ],
-    onClose: () => { if (didMutate) inspectRepo(); },
+    onClose: () => { if (didMutate) { window.gwClearGhCaches(); inspectRepo(); if (state.ghLoaded) loadGithubOverview(); } },
     onMount: (ctl) => {
       const q = (id) => ctl.backdrop.querySelector('#' + id);
       const runStep2 = async () => {
@@ -1665,6 +1767,7 @@ function openSyncBranchWizard() {
 
   const brOpts = [
     `<option value="">拉取上游追蹤分支 (git pull --ff-only)</option>`,
+    `<option value="__pull_rebase__">拉取並變基上游分支 (git pull --rebase)</option>`,
     ...branches.map(b => `<option value="${esc(b.name)}">合併本地分支：${esc(b.name)} → ${esc(curBranch)}</option>`),
   ].join('');
 
@@ -1732,8 +1835,9 @@ function openSyncBranchWizard() {
       const renderIncoming = (prev) => {
         const list = (prev && prev.incoming) || [];
         ctl.setExtraBadge(String(list.length));
-        if (!ctl.extraBody) return;
-        ctl.extraBody.innerHTML = list.length
+        const extraPane = typeof ctl.getExtraPane === 'function' ? ctl.getExtraPane() : ctl.extraBody;
+        if (!extraPane) return;
+        extraPane.innerHTML = list.length
           ? `<div style="padding:10px;display:flex;flex-direction:column;gap:6px;">
               <div style="font-size:12px;color:var(--muted);">來源：<code class="mono">${esc(prev.target_ref || '-')}</code> · 共 ${list.length} 筆待合入提交</div>
               ${list.map(c => `<div style="padding:6px 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;">
@@ -1744,7 +1848,8 @@ function openSyncBranchWizard() {
           : `<div style="padding:16px;color:var(--muted);font-size:12px;">目前沒有落後的待合入提交（${esc(prev.target_ref || '無上游')}）。</div>`;
       };
       const loadPreview = async () => {
-        const srcBr = (q('gwSwSourceSel') && q('gwSwSourceSel').value) || '';
+        const rawSrc = (q('gwSwSourceSel') && q('gwSwSourceSel').value) || '';
+        const srcBr = rawSrc === '__pull_rebase__' ? '' : rawSrc;
         try {
           const prev = await api('/api/git-wb/sync-preview', { target_dir: tgt, source_branch: srcBr });
           renderIncoming(prev);
@@ -1792,13 +1897,15 @@ function openSyncBranchWizard() {
         }
       };
       const runStep3 = async () => {
-        const srcBr = (q('gwSwSourceSel') && q('gwSwSourceSel').value) || '';
+        const rawSrc = (q('gwSwSourceSel') && q('gwSwSourceSel').value) || '';
+        const isRebase = rawSrc === '__pull_rebase__';
+        const srcBr = isRebase ? '' : rawSrc;
         ctl.setTermState('整合中', 'info');
-        ctl.appendLog(srcBr ? `\n$ git merge ${srcBr}` : '\n$ git pull --ff-only');
+        ctl.appendLog(srcBr ? `\n$ git merge ${srcBr}` : (isRebase ? '\n$ git pull --rebase' : '\n$ git pull --ff-only'));
         try {
           const r = srcBr
             ? await api('/api/git-wb/branch-merge', { target_dir: tgt, name: srcBr, into_target: false })
-            : await api('/api/git-wb/pull', { target_dir: tgt });
+            : await api('/api/git-wb/pull', { target_dir: tgt, rebase: isRebase });
           didMutate = true;
           ctl.setStep('3', { state: 'ok', badge: '已完成', badgeCls: 'ok' });
           ctl.setOverall({ text: '同步完成', cls: 'ok' });
@@ -1815,15 +1922,19 @@ function openSyncBranchWizard() {
       q('gwSwStep1Btn').onclick = () => withBtnBusy(q('gwSwStep1Btn'), '', runStep1);
       if (q('gwSwStep2Btn')) q('gwSwStep2Btn').onclick = () => withBtnBusy(q('gwSwStep2Btn'), '', runStep2);
       q('gwSwStep3Btn').onclick = () => withBtnBusy(q('gwSwStep3Btn'), '', runStep3);
-      q('gwSwPopBtn').onclick = () => withBtnBusy(q('gwSwPopBtn'), '', async () => {
-        ctl.appendLog('\n$ git stash pop stash@{0}');
-        try {
-          await api('/api/git-wb/stash-action', { target_dir: tgt, ref: 'stash@{0}', action: 'pop' });
-          q('gwSwPopBtn').disabled = true;
-          ctl.setStep('4', { state: 'ok', badge: '已還原', badgeCls: 'ok' });
-          ctl.appendLog('已還原 Stash 變更');
-        } catch (err) { ctl.appendLog(`錯誤：${err.message || '還原 Stash 失敗'}`); }
-      });
+      q('gwSwPopBtn').onclick = async () => {
+        let popped = false;
+        await withBtnBusy(q('gwSwPopBtn'), '', async () => {
+          ctl.appendLog('\n$ git stash pop stash@{0}');
+          try {
+            await api('/api/git-wb/stash-action', { target_dir: tgt, ref: 'stash@{0}', action: 'pop' });
+            popped = true;
+            ctl.setStep('4', { state: 'ok', badge: '已還原', badgeCls: 'ok' });
+            ctl.appendLog('已還原 Stash 變更');
+          } catch (err) { ctl.appendLog(`錯誤：${err.message || '還原 Stash 失敗'}`); }
+        });
+        if (popped && q('gwSwPopBtn')) q('gwSwPopBtn').disabled = true;
+      };
       q('gwSwCleanBtn').onclick = () => withBtnBusy(q('gwSwCleanBtn'), '', async () => {
         ctl.appendLog('\n$ git branch --merged (clean)');
         try {
@@ -2301,11 +2412,15 @@ if ($('openCloneWizBtn')) $('openCloneWizBtn').onclick = openCloneRepoWizard;
   function refreshTopGhBadge(force) {
     const el = $('gwTopGhBadge');
     if (!el) return;
+    if (_isInHubFrame()) { el.style.display = 'none'; return; }
     fetch(force ? '/api/hub/gh-user?force=1' : '/api/hub/gh-user', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => {
       if (!d || !d.authenticated || !d.user) { el.style.display = 'none'; return; }
       el.innerHTML = typeof window.azuRenderGhUserBadge === 'function' ? window.azuRenderGhUserBadge(d.user, 18) : ('@' + esc(d.user));
       el.style.display = 'inline-flex';
-      el.onclick = () => { if (typeof switchTab === 'function') switchTab('github'); };
+      el.onclick = () => _openStandaloneGhModal(() => {
+        refreshTopGhBadge(true);
+        if (typeof loadGithubOverview === 'function') loadGithubOverview();
+      });
     }).catch(() => {});
   }
   refreshTopGhBadge(false);

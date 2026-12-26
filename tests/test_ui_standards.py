@@ -135,7 +135,99 @@ def _inject_legacy_html() -> str:
     return tool_runtime.inject_shared_ui(sample, ROOT, include_base_css=False).decode("utf-8")
 
 
+_NODE_BATCH_WORKER_JS = r"""
+const readline = require('readline');
+const vm = require('vm');
+const util = require('util');
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+rl.on('line', async (line) => {
+  if (!line.trim()) return;
+  let req;
+  try { req = JSON.parse(line); } catch (e) {
+    process.stdout.write(JSON.stringify({ rc: 1, stdout: '', stderr: String(e) }) + '\n');
+    return;
+  }
+  const outBuf = [];
+  const errBuf = [];
+  const fakeConsole = {
+    log: (...a) => outBuf.push(util.format(...a) + '\n'),
+    info: (...a) => outBuf.push(util.format(...a) + '\n'),
+    warn: (...a) => errBuf.push(util.format(...a) + '\n'),
+    error: (...a) => errBuf.push(util.format(...a) + '\n'),
+  };
+  let rc = 0;
+  const fakeProcess = Object.create(process);
+  fakeProcess.argv = [process.execPath, ...(req.args || [])];
+  fakeProcess.stdout = { write: (s) => { outBuf.push(String(s)); return true; } };
+  fakeProcess.stderr = { write: (s) => { errBuf.push(String(s)); return true; } };
+  const EXIT_SENTINEL = Symbol('exit');
+  fakeProcess.exit = (code) => { rc = (code == null ? 0 : Number(code)) || 0; throw EXIT_SENTINEL; };
+  const ctx = vm.createContext({
+    require,
+    console: fakeConsole,
+    process: fakeProcess,
+    Buffer,
+    URL,
+    URLSearchParams,
+    TextEncoder,
+    TextDecoder,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+  });
+  try {
+    const ret = vm.runInContext(req.script, ctx, { filename: '[eval]' });
+    if (ret && typeof ret.then === 'function') await ret;
+    await new Promise((r) => setImmediate(r));
+  } catch (err) {
+    if (err !== EXIT_SENTINEL) {
+      rc = 1;
+      errBuf.push((err && err.stack) ? String(err.stack) : String(err));
+    }
+  }
+  process.stdout.write(JSON.stringify({ rc, stdout: outBuf.join(''), stderr: errBuf.join('') }) + '\n');
+});
+"""
+
+
 class TestUIStandards(unittest.TestCase):
+    _node_proc: subprocess.Popen[str] | None = None
+
+    @classmethod
+    def tearDownClass(cls):
+        proc = cls._node_proc
+        cls._node_proc = None
+        if proc is not None:
+            try:
+                if proc.stdin:
+                    proc.stdin.close()
+                proc.wait(timeout=3)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+
+    @classmethod
+    def _ensure_node_worker(cls) -> subprocess.Popen[str] | None:
+        if cls._node_proc is not None and cls._node_proc.poll() is None:
+            return cls._node_proc
+        try:
+            cls._node_proc = subprocess.Popen(
+                ["node", "-e", _NODE_BATCH_WORKER_JS],
+                cwd=str(ROOT),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+            )
+            return cls._node_proc
+        except Exception:
+            cls._node_proc = None
+            return None
+
     def _run_node(
         self,
         script: str,
@@ -148,6 +240,27 @@ class TestUIStandards(unittest.TestCase):
         if shutil.which("node") is None:
             self.skipTest("Node.js unavailable")
         full_script = (_JS_DOM_MOCK_PRELUDE + "\n" + script) if with_dom_mock else script
+        if input_text is None and Path(cwd).resolve() == ROOT.resolve():
+            proc = self._ensure_node_worker()
+            if proc is not None and proc.stdin is not None and proc.stdout is not None:
+                try:
+                    payload = json.dumps({"script": full_script, "args": list(args)}, ensure_ascii=False)
+                    proc.stdin.write(payload + "\n")
+                    proc.stdin.flush()
+                    resp_line = proc.stdout.readline()
+                    if resp_line:
+                        data = json.loads(resp_line)
+                        rc = int(data.get("rc", 1))
+                        out = str(data.get("stdout", ""))
+                        err = str(data.get("stderr", ""))
+                        cp = subprocess.CompletedProcess(["node", "-e", full_script, *args], rc, out, err)
+                        if check and rc != 0:
+                            raise subprocess.CalledProcessError(rc, cp.args, output=out, stderr=err)
+                        return cp
+                except subprocess.CalledProcessError:
+                    raise
+                except Exception:
+                    self.tearDownClass()
         return subprocess.run(
             ["node", "-e", full_script, *args],
             cwd=str(cwd),

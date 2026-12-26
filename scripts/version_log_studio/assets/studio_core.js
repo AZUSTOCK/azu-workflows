@@ -670,28 +670,6 @@ function renderTagPaletteControls() {
   const prev = sel.value;
   sel.innerHTML = keys.map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join('');
   if (prev && keys.includes(prev)) sel.value = prev;
-  window.syncVlsStatusPills = function syncVlsStatusPills() {
-    const wrap = document.getElementById('det-status-pills');
-    const curSel = document.getElementById('det-status');
-    if (!wrap || !curSel) return;
-    if (curSel._azuColorSelect) curSel._azuColorSelect.sync();
-    const curVal = String(curSel.value || '').trim().toUpperCase();
-    const curPal = state.palette || {};
-    const curKeys = Object.keys(curPal).length ? Object.keys(curPal) : ['FEATURE','UPDATED','PATCH','FIX','MAJOR','REFACTOR','WIP'];
-    wrap.innerHTML = '<span class="vls-status-quick-label">狀態快選：</span>' + curKeys.map(k => {
-      const col = curPal[k] || '#38bdf8';
-      const isAct = curVal === String(k).toUpperCase();
-      return `<button type="button" class="vls-status-pill${isAct ? ' active' : ''}" style="--tag-col:${esc(col)};" data-vls-status="${esc(k)}"><span class="vls-dot" style="background:${esc(col)};"></span><span>${esc(k)}</span></button>`;
-    }).join('');
-    wrap.querySelectorAll('[data-vls-status]').forEach(btn => {
-      btn.onclick = () => {
-        curSel.value = btn.dataset.vlsStatus;
-        curSel.dispatchEvent(new Event('change', { bubbles: true }));
-        curSel.dispatchEvent(new Event('input', { bubbles: true }));
-        window.syncVlsStatusPills();
-      };
-    });
-  };
   if (typeof window.azuEnhanceColorSelect === 'function') {
     window.azuEnhanceColorSelect(sel, {
       getColor: (v) => (state.palette && state.palette[String(v || '').toUpperCase()]) || '#38bdf8',
@@ -701,11 +679,9 @@ function renderTagPaletteControls() {
     sel._vlsPillBound = true;
     sel.addEventListener('change', () => {
       if (sel._azuColorSelect) sel._azuColorSelect.sync();
-      if (typeof window.syncVlsStatusPills === 'function') window.syncVlsStatusPills();
     });
   }
   if (sel._azuColorSelect) sel._azuColorSelect.sync();
-  window.syncVlsStatusPills();
   const presets = getLogSectionPresets();
   const bar = document.getElementById('tag-bar');
   const secItems = presets.map(sec =>

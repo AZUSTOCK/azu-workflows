@@ -445,18 +445,18 @@
             ctrl.appendLog(`$ git commit -m ${JSON.stringify(msg)}`);
             const cr = await _post('/api/git-wb/commit', { message: msg });
             if (!cr || !cr.ok) throw new Error((cr && cr.error) || 'git commit failed');
-            ctrl.appendLog(cr.message || 'Commit OK');
+            ctrl.appendLog(cr.output || cr.message || 'Commit OK');
             if (ctrl.q('#gwScPullChk')?.checked) {
               ctrl.appendLog('$ git pull --ff-only');
               const pr = await _post('/api/git-wb/pull', {});
               if (!pr || !pr.ok) throw new Error((pr && pr.error) || 'git pull failed');
-              ctrl.appendLog(pr.message || 'Pull OK');
+              ctrl.appendLog(pr.output || pr.message || 'Pull OK');
             }
             if (ctrl.q('#gwScPushChk')?.checked) {
               ctrl.appendLog('$ git push');
               const psr = await _post('/api/git-wb/push', {});
               if (!psr || !psr.ok) throw new Error((psr && psr.error) || 'git push failed');
-              ctrl.appendLog(psr.message || 'Push OK');
+              ctrl.appendLog(psr.output || psr.message || 'Push OK');
             }
             ctrl.setStepState('exec', 'ok', _tr('已完成'), 'ok');
             ctrl.setOverallBadge(_tr('全部完成'), 'ok');

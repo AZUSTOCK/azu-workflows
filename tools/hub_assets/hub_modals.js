@@ -198,6 +198,7 @@
   const stList = document.getElementById('st-list');
   const stLog = document.getElementById('st-log');
   const stCleanBtn = document.getElementById('st-clean-btn');
+  const stCopyBtn = document.getElementById('st-copy-btn');
   let _bkTab = 'backups';
 
   function switchBkTab(tab) {
@@ -248,6 +249,7 @@
     if (!stSum || !stList) return;
     stSum.textContent = hubTr('正在掃描暫存與快取空間…');
     if (stLog) { stLog.style.display = 'none'; stLog.textContent = ''; }
+    if (stCopyBtn) stCopyBtn.style.display = 'none';
     try {
       const qs = _bkTargetDir ? ('?target_dir=' + encodeURIComponent(_bkTargetDir)) : '';
       const d = await api('/api/hub/storage-scan' + qs);
@@ -279,6 +281,7 @@
           : [hubTr('沒有需要清理的項目。')];
         stLog.textContent = lines.join('\n');
         stLog.style.display = 'block';
+        if (stCopyBtn) stCopyBtn.style.display = '';
       }
       const msg = dryRun
         ? hubTr(`模擬預覽：預計可清理 ${d.removed_count || 0} 個項目（${_fmtBytes(d.reclaimed_bytes || 0)}）`)
@@ -303,6 +306,9 @@
   if (stRef) stRef.addEventListener('click', loadStorageScan);
   if (stDry) stDry.addEventListener('click', () => runStorageClean(true));
   if (stCleanBtn) stCleanBtn.addEventListener('click', () => runStorageClean(false));
+  if (stCopyBtn) stCopyBtn.addEventListener('click', () => {
+    if (typeof window.azuCopyTerminalOutput === 'function') window.azuCopyTerminalOutput(stLog ? stLog.textContent : '', stCopyBtn, { onNotify: (m, err) => hubToast(m, err) });
+  });
 
   const openBtn = document.getElementById('hub-backups-btn');
   const closeBk = () => { modal.classList.remove('open'); modal.style.display = 'none'; };

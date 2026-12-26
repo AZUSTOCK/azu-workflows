@@ -39,12 +39,17 @@ function summarizePrChecks(rollup) {
     tipLines.push(info.name + ': ' + info.label);
   }
   const total = list.length;
-  if (!total) return { total: 0, html: '' };
+  if (!total) return { total: 0, pass: 0, fail: 0, pending: 0, cls: '', label: '', html: '' };
   let cls = 'ok', text = ['檢查通過', pass + '/' + total].join(' ');
   if (fail > 0) { cls = 'warn'; text = ['檢查失敗', fail + '/' + total].join(' '); }
   else if (pending > 0) { cls = 'info'; text = ['檢查中…', pass + '/' + total].join(' '); }
   return {
     total,
+    pass,
+    fail,
+    pending,
+    cls,
+    label: text,
     html: `<span class="azu-pill ${cls}" style="font-size:10px;" title="${esc(tipLines.join('\n'))}">${esc(text)}</span>`,
   };
 }
@@ -2975,17 +2980,15 @@ document.addEventListener('keydown', (e) => {
     };
   }
 
-  window.addEventListener('message', (e) => {
+  window.addEventListener('message', async (e) => {
     if (!e.data || e.data.type !== 'azu-release-handoff') return;
     const p = e.data.payload || {};
     state.releaseHandoff = p;
     const tgtEl = $('targetDir');
-    if (p.targetDir && tgtEl && tgtEl.value.trim() !== p.targetDir) {
-      tgtEl.value = p.targetDir;
-      if (typeof inspectRepo === 'function') inspectRepo();
-    }
-    if ($('gwCommitBox') && $('gwCommitBox').classList.contains('is-collapsed') && $('gwCommitQuickExpandBtn')) {
-      $('gwCommitQuickExpandBtn').click();
+    const dirChanged = Boolean(p.targetDir && tgtEl && tgtEl.value.trim() !== p.targetDir);
+    if (dirChanged || !state.data) {
+      if (p.targetDir && tgtEl) tgtEl.value = p.targetDir;
+      if (typeof inspectRepo === 'function') await inspectRepo();
     }
     if (p.commitMsg && $('commitMsgInp')) {
       $('commitMsgInp').value = p.commitMsg;
@@ -2996,6 +2999,22 @@ document.addEventListener('keydown', (e) => {
     if (p.tagMsg && $('newTagMsg')) $('newTagMsg').value = p.tagMsg;
     if (tag && $('ghRelTag')) $('ghRelTag').value = tag;
     if (p.releaseTitle && $('ghRelTitle')) $('ghRelTitle').value = p.releaseTitle;
+    if (p.prTitle && $('ghPrTitle')) $('ghPrTitle').value = p.prTitle;
+    if (p.headBranch && $('ghPrHead')) $('ghPrHead').value = p.headBranch;
+    if (p.action === 'quick-pr') {
+      if (typeof switchTab === 'function') switchTab('github');
+      if (typeof loadGithubOverview === 'function') {
+        try { await loadGithubOverview({ silent: true }); } catch (_) {}
+      }
+      if (p.prTitle && $('ghPrTitle')) $('ghPrTitle').value = p.prTitle;
+      if (p.headBranch && $('ghPrHead')) $('ghPrHead').value = p.headBranch;
+      if (typeof openQuickPrWizard === 'function') openQuickPrWizard();
+      toast(`已銜接至快速 PR 流程${tag ? '（' + tag + '）' : ''}`);
+      return;
+    }
+    if ($('gwCommitBox') && $('gwCommitBox').classList.contains('is-collapsed') && $('gwCommitQuickExpandBtn')) {
+      $('gwCommitQuickExpandBtn').click();
+    }
     if ($('gwHandoffBanner') && $('gwHandoffBannerText')) {
       $('gwHandoffBannerText').textContent = `發版接力：已帶入 ${tag || '新版本'}（Commit 訊息與 Tag 欄位已預填）`;
       $('gwHandoffBanner').style.display = '';

@@ -343,7 +343,7 @@ async function openLog(ver) {
     resetEditorHistory(d.markdown);
     const det = d.detail || {};
     if (det.status) document.getElementById('det-status').value = String(det.status).toUpperCase();
-    if (typeof window.syncVlsStatusPills === 'function') window.syncVlsStatusPills();
+    { const _stSel = document.getElementById('det-status'); if (_stSel && _stSel._azuColorSelect) _stSel._azuColorSelect.sync(); }
     document.getElementById('det-date').value = det.date || new Date().toISOString().slice(0, 10);
     if (document.getElementById('det-version')) document.getElementById('det-version').value = det.version || state.activeVer || '';
     if (document.getElementById('det-hidden')) document.getElementById('det-hidden').checked = Boolean(det.hidden);
@@ -858,7 +858,7 @@ async function saveActiveLogWithDiff(opts) {
               const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ''; };
               setVal('det-version', parsed.version || '');
               setVal('det-status', parsed.status || '');
-              if (typeof window.syncVlsStatusPills === 'function') window.syncVlsStatusPills();
+              { const _stSel = document.getElementById('det-status'); if (_stSel && _stSel._azuColorSelect) _stSel._azuColorSelect.sync(); }
               setVal('det-date', parsed.date || '');
               setVal('det-desc', parsed.description || '');
               setVal('det-discord-desc', parsed.discord_description || '');
@@ -1270,6 +1270,68 @@ document.getElementById('open-folder-btn').onclick = async () => {
 
 let _lastPreflight = null;
 let _pfBuildState = { status: 'idle', label: '', detail: '' };
+let _pfPrevStepOk = null;
+let _pfFocusedStep = 0;
+const _pfManualExpanded = new Set();
+const _pfManualCollapsed = new Set();
+
+function resetPreflightWizardUiState() {
+  _pfPrevStepOk = null;
+  _pfFocusedStep = 0;
+  _pfManualExpanded.clear();
+  _pfManualCollapsed.clear();
+}
+
+function scrollPfCardIntoView(stepNum, opts = {}) {
+  const container = document.getElementById('pf-cards');
+  const card = document.getElementById('pf-card-step-' + stepNum);
+  if (!container || !card) return;
+  if (typeof window.azuScrollCardIntoView === 'function') {
+    window.azuScrollCardIntoView(container, card, opts);
+  } else {
+    card.scrollIntoView({ behavior: opts.instant ? 'auto' : 'smooth', block: 'nearest' });
+  }
+}
+
+function setPfStepCollapsed(stepNum, collapsed, opts = {}) {
+  const n = Number(stepNum);
+  const card = document.getElementById('pf-card-step-' + n);
+  if (!card) return;
+  const next = Boolean(collapsed);
+  card.classList.toggle('is-collapsed', next);
+  const head = card.querySelector(':scope > .pf-card-head');
+  if (head && card.classList.contains('is-collapsible')) {
+    head.setAttribute('aria-expanded', String(!next));
+  }
+  if (opts.manual) {
+    if (next) {
+      _pfManualExpanded.delete(n);
+      _pfManualCollapsed.add(n);
+    } else {
+      _pfManualCollapsed.delete(n);
+      _pfManualExpanded.add(n);
+    }
+  }
+}
+
+function focusPreflightStep(stepNum, opts = {}) {
+  const n = Number(stepNum);
+  if (!n) return;
+  _pfFocusedStep = n;
+  const card = document.getElementById('pf-card-step-' + n);
+  if (card && card.classList.contains('is-collapsed')) {
+    setPfStepCollapsed(n, false, { manual: Boolean(opts.manual) });
+  }
+  document.querySelectorAll('#pf-cards .pf-card[data-step]').forEach(c => {
+    c.classList.toggle('is-focus', Number(c.dataset.step) === n);
+  });
+  document.querySelectorAll('#pf-stepper .pf-step-pill[data-step]').forEach(p => {
+    p.classList.toggle('is-current', Number(p.dataset.step) === n);
+  });
+  if (opts.scroll !== false) {
+    scrollPfCardIntoView(n, opts);
+  }
+}
 let _pfGitOp = '';
 let _pfDiffMode = 'unified';
 let _pfActivePath = '';
@@ -1370,7 +1432,7 @@ function _studioRenderPfDiffHtml(raw, mode) {
   }).join('');
 }
 
-function renderPreflightWizard(res) {
+function renderPreflightWizard(res, opts = {}) {
   _lastPreflight = res;
   renderPreflightSidebar(res);
   const s = (res && res.summary) || {};
@@ -1404,6 +1466,68 @@ function renderPreflightWizard(res) {
   const step4Ok = !s.in_git || (s.dirty_count === 0);
   const step5Ok = !s.in_git || (s.dirty_count === 0 && (s.ahead_count || 0) === 0);
 
+  const curStepOk = { 1: step1Ok, 2: step2Ok, 3: step3Ok, 4: step4Ok, 5: step5Ok };
+  let newlyCompletedStep = 0;
+  for (const n of [1, 2, 3, 4, 5]) {
+    if (_pfPrevStepOk && !_pfPrevStepOk[n] && curStepOk[n]) {
+      _pfManualExpanded.delete(n);
+      _pfManualCollapsed.delete(n);
+      newlyCompletedStep = n;
+    }
+    if (!curStepOk[n]) {
+      _pfManualCollapsed.delete(n);
+    }
+  }
+  const firstPendingFrom = (start) => {
+    for (let n = start; n <= 5; n++) {
+      if (!curStepOk[n]) return n;
+    }
+    for (let n = 1; n < start; n++) {
+      if (!curStepOk[n]) return n;
+    }
+    return 0;
+  };
+  let targetFocusStep = _pfFocusedStep || firstPendingFrom(1) || 5;
+  let shouldScroll = false;
+  if (opts && opts.focusStep) {
+    const reqStep = Number(opts.focusStep);
+    if (opts.autoCollapseBefore) {
+      for (let n = 1; n < reqStep; n++) {
+        if (curStepOk[n]) {
+          _pfManualExpanded.delete(n);
+          _pfManualCollapsed.delete(n);
+        }
+      }
+    }
+    targetFocusStep = (reqStep === 4 && curStepOk[4] && !curStepOk[5]) ? 5 : reqStep;
+    shouldScroll = opts.scroll !== false;
+  } else if (opts && opts.initialOpen) {
+    targetFocusStep = firstPendingFrom(1) || 5;
+    shouldScroll = targetFocusStep > 1;
+  } else if (newlyCompletedStep > 0) {
+    targetFocusStep = firstPendingFrom(Math.min(5, newlyCompletedStep + 1)) || Math.min(5, newlyCompletedStep + 1);
+    shouldScroll = true;
+  }
+  _pfPrevStepOk = curStepOk;
+  _pfFocusedStep = targetFocusStep;
+
+  const isStepCollapsed = (n) => {
+    if (!curStepOk[n]) return false;
+    if (_pfManualExpanded.has(n)) return false;
+    if (_pfManualCollapsed.has(n)) return true;
+    return n !== targetFocusStep;
+  };
+  const cardCls = (n) => {
+    const cls = ['pf-card'];
+    if (curStepOk[n]) cls.push('is-collapsible');
+    if (isStepCollapsed(n)) cls.push('is-collapsed');
+    if (n === targetFocusStep) cls.push('is-focus');
+    return cls.join(' ');
+  };
+  const headAria = (n) => curStepOk[n]
+    ? ` role="button" tabindex="0" aria-expanded="${String(!isStepCollapsed(n))}" title="點擊展開或收合此已完成步驟"`
+    : '';
+
   const steps = [
     { num: 1, label: '狀態與版號', cls: step1Ok ? 'ok' : 'warn' },
     { num: 2, label: '版本快照', cls: step2Cls },
@@ -1414,19 +1538,25 @@ function renderPreflightWizard(res) {
   const stepper = document.getElementById('pf-stepper');
   if (stepper) {
     stepper.innerHTML = steps.map(x =>
-      `<div class="pf-step-pill ${x.cls}" data-step="${x.num}"><span class="pf-step-num">${x.num}</span><span>${esc(x.label)}</span></div>`
+      `<div class="pf-step-pill ${x.cls}${x.num === targetFocusStep ? ' is-current' : ''}" data-step="${x.num}"><span class="pf-step-num">${x.num}</span><span>${esc(x.label)}</span></div>`
     ).join('');
     stepper.querySelectorAll('.pf-step-pill[data-step]').forEach(el => {
       el.onclick = () => {
-        const card = document.getElementById('pf-card-step-' + el.dataset.step);
-        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        if (el.dataset.step === '4' && window.setPfRightTab) window.setPfRightTab('diff');
+        const stepNum = Number(el.dataset.step);
+        focusPreflightStep(stepNum, { manual: true, scroll: true });
+        if (stepNum === 4 && !step4Ok) {
+          if (window.pfShowStepLog) window.pfShowStepLog(4, { switchTabIfPresent: false });
+          if (window.setPfRightTab) window.setPfRightTab('diff');
+        } else if (window.pfShowStepLog) {
+          window.pfShowStepLog(stepNum, { switchTabIfPresent: true });
+        }
       };
     });
   }
 
   const cardsEl = document.getElementById('pf-cards');
   if (!cardsEl) return;
+  const prevScrollTop = cardsEl.scrollTop;
   const verInfo = s.latest_log ? `<span>最新日誌</span> <code>${esc(s.latest_log)}</code>` : '<span>尚未建立發版日誌</span>';
   const verSyncTxt = (s.has_version_json && s.site_version)
     ? (s.version_synced ? `<code>version.json</code> <span>已同步</span> (${esc(s.site_version)})` : `<code>version.json</code> (${esc(s.site_version)}) <span>與最新日誌不同步</span> (${esc(s.latest_log)})`)
@@ -1571,87 +1701,135 @@ function renderPreflightWizard(res) {
   cardsEl.innerHTML = `
     ${errBannerHtml}
     ${unsavedBannerHtml}
-    <div class="pf-card" id="pf-card-step-1">
-      <div class="pf-card-head">
-        <div class="pf-card-title"><span>1. 發佈狀態與版號同步</span><span class="pill ${step1Ok ? 'ok' : 'warn'}">${step1Ok ? 'OK' : '待處理'}</span></div>
+    <div class="${cardCls(1)}" id="pf-card-step-1" data-step="1">
+      <div class="pf-card-head"${headAria(1)}>
+        <div class="pf-card-title"><span>1. 發佈狀態與版號同步</span><span class="pill ${step1Ok ? 'ok' : 'warn'}">${step1Ok ? 'OK' : '待處理'}</span><span class="pf-card-chev" aria-hidden="true">▾</span></div>
         <div class="pf-card-actions">
           ${s.latest_hidden ? '<button id="pf-unhide-btn" class="btn" type="button">取消隱藏、轉為正式待發佈</button>' : ''}
           ${(s.has_version_json && s.version_synced === false) ? `<button id="pf-syncver-btn" class="btn" type="button">同步 version.json 至 ${esc(s.latest_log)}</button>` : ''}
         </div>
       </div>
-      <div class="pf-card-desc">${verInfo} · ${verSyncTxt}<br>${hiddenTxt}${hiddenMismatchHtml}</div>
+      <div class="pf-card-body">
+        <div class="pf-card-desc">${verInfo} · ${verSyncTxt}<br>${hiddenTxt}${hiddenMismatchHtml}</div>
+      </div>
     </div>
 
-    <div class="pf-card" id="pf-card-step-2">
-      <div class="pf-card-head">
-        <div class="pf-card-title"><span>2. 更新版本快照</span><span class="pill ${step2Cls}">${step2HasErr ? '有錯誤項目' : (step2Ok ? 'OK' : '待更新')}</span></div>
+    <div class="${cardCls(2)}" id="pf-card-step-2" data-step="2">
+      <div class="pf-card-head"${headAria(2)}>
+        <div class="pf-card-title"><span>2. 更新版本快照</span><span class="pill ${step2Cls}">${step2HasErr ? '有錯誤項目' : (step2Ok ? 'OK' : '待更新')}</span><span class="pf-card-chev" aria-hidden="true">▾</span></div>
         <div class="pf-card-actions">
           <button id="pf-changelog-btn" class="btn" type="button">${s.changelog_exists ? '更新 CHANGELOG.md' : '產生 CHANGELOG.md'}</button>
           ${s.has_items ? `<button id="pf-snap-btn" class="btn ${step2Ok ? '' : 'primary'}" type="button">${step2Ok ? '重新寫入快照' : '立即更新快照至 ' + esc(s.latest_log || '')}</button>` : ''}
         </div>
       </div>
-      <div class="pf-card-desc">${snapDesc}</div>
+      <div class="pf-card-body">
+        <div class="pf-card-desc">${snapDesc}</div>
+      </div>
     </div>
 
-    <div class="pf-card" id="pf-card-step-3">
-      <div class="pf-card-head">
-        <div class="pf-card-title"><span>3. 建置／驗證門檻（選用）</span><span class="pill ${step3Cls}">${!hasBuilds ? '略過' : (_pfBuildState.status === 'ok' ? '已通過' : (_pfBuildState.status === 'error' ? '失敗' : '待執行'))}</span></div>
+    <div class="${cardCls(3)}" id="pf-card-step-3" data-step="3">
+      <div class="pf-card-head"${headAria(3)}>
+        <div class="pf-card-title"><span>3. 建置／驗證門檻（選用）</span><span class="pill ${step3Cls}">${!hasBuilds ? '略過' : (_pfBuildState.status === 'ok' ? '已通過' : (_pfBuildState.status === 'error' ? '失敗' : '待執行'))}</span><span class="pf-card-chev" aria-hidden="true">▾</span></div>
         <div class="pf-card-actions">${buildBtnsHtml}</div>
       </div>
-      <div class="pf-card-desc">${buildStatusTxt}</div>
-    </div>
-
-    <div class="pf-card" id="pf-card-step-4">
-      <div class="pf-card-head">
-        <div class="pf-card-title"><span>4. 檢視變更並 Commit</span><span class="pill ${step4Ok ? 'ok' : 'warn'}">${step4Ok ? '工作區乾淨' : esc(String(s.dirty_count || 0)) + ' 筆未提交'}</span></div>
+      <div class="pf-card-body">
+        <div class="pf-card-desc">${buildStatusTxt}</div>
       </div>
-      ${dirtyListHtml}
-      ${s.in_git ? `
-        <div style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:11.5px;color:var(--muted);">
-          <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="pf-guard-chk" checked /><span>Commit 前執行 Repo Guard 安全檢查</span></label>
-        </div>
-        ${s.dirty_count ? `<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:6px;">` + ['feat:', 'fix:', 'docs:', 'refactor:'].map(px => `<button type="button" class="btn pf-commit-prefix" data-pf-prefix="${px}" style="padding:1px 6px;font-size:10.5px;font-family:var(--font-mono);">${px}</button>`).join('') + `</div>` : ''}
-        <div class="pf-commit-row">
-          <input id="pf-commit-msg" type="text" value="${esc(s.suggested_commit_msg || '')}" placeholder="輸入 Commit 訊息…" ${s.dirty_count ? '' : 'disabled'}>
-          <button id="pf-commit-btn" class="btn primary" type="button" ${s.dirty_count ? '' : 'disabled'}>全部暫存並提交</button>
-          <button id="pf-commit-staged-btn" class="btn" type="button" style="display:${dirtyList.some(f => f.staged) ? '' : 'none'};">僅提交已暫存 (${dirtyList.filter(f => f.staged).length})</button>
-        </div>
-        <pre id="pf-commit-out" class="pf-git-out"></pre>
-      ` : '<div class="pf-card-desc">非 Git 儲存庫，略過 Commit</div>'}
     </div>
 
-    <div class="pf-card" id="pf-card-step-5">
-      <div class="pf-card-head">
-        <div class="pf-card-title"><span>5. 推送至遠端分支</span><span class="pill ${step5Ok ? 'ok' : 'warn'}">${s.ahead_count ? `待推送 ${s.ahead_count} 筆` : (s.dirty_count ? '請先 Commit' : '已同步')}</span></div>
+    <div class="${cardCls(4)}" id="pf-card-step-4" data-step="4">
+      <div class="pf-card-head"${headAria(4)}>
+        <div class="pf-card-title"><span>4. 檢視變更並 Commit</span><span class="pill ${step4Ok ? 'ok' : 'warn'}">${step4Ok ? '工作區乾淨' : esc(String(s.dirty_count || 0)) + ' 筆未提交'}</span><span class="pf-card-chev" aria-hidden="true">▾</span></div>
+      </div>
+      <div class="pf-card-body">
+        ${dirtyListHtml}
+        ${s.in_git ? `
+          <div style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:11.5px;color:var(--muted);">
+            <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="pf-guard-chk" checked /><span>Commit 前執行 Repo Guard 安全檢查</span></label>
+          </div>
+          ${s.dirty_count ? `<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:6px;">` + ['feat:', 'fix:', 'docs:', 'refactor:'].map(px => `<button type="button" class="btn pf-commit-prefix" data-pf-prefix="${px}" style="padding:1px 6px;font-size:10.5px;font-family:var(--font-mono);">${px}</button>`).join('') + `</div>` : ''}
+          <div class="pf-commit-row">
+            <input id="pf-commit-msg" type="text" value="${esc(s.suggested_commit_msg || '')}" placeholder="輸入 Commit 訊息…" ${s.dirty_count ? '' : 'disabled'}>
+            <button id="pf-commit-btn" class="btn primary" type="button" ${s.dirty_count ? '' : 'disabled'}>全部暫存並提交</button>
+            <button id="pf-commit-staged-btn" class="btn" type="button" style="display:${dirtyList.some(f => f.staged) ? '' : 'none'};">僅提交已暫存 (${dirtyList.filter(f => f.staged).length})</button>
+          </div>
+        ` : '<div class="pf-card-desc">非 Git 儲存庫，略過 Commit</div>'}
+      </div>
+    </div>
+
+    <div class="${cardCls(5)}" id="pf-card-step-5" data-step="5">
+      <div class="pf-card-head"${headAria(5)}>
+        <div class="pf-card-title"><span>5. 推送至遠端分支</span><span class="pill ${step5Ok ? 'ok' : 'warn'}">${s.ahead_count ? `待推送 ${s.ahead_count} 筆` : (s.dirty_count ? '請先 Commit' : '已同步')}</span><span class="pf-card-chev" aria-hidden="true">▾</span></div>
         <div class="pf-card-actions">
           ${s.in_git ? `<button id="pf-push-btn" class="btn primary" type="button" ${s.dirty_count ? 'title="尚有未提交變更，建議先完成第 4 步"' : ''}>Push 到遠端</button>` : ''}
         </div>
       </div>
-      <div class="pf-card-desc">${branchTxt}${s.in_git ? ` · <span>本機最新 Tag：</span><code>${esc(s.latest_local_tag || '-')}</code>` : ''}</div>
-      ${draftHintHtml}
-      ${s.in_git ? `
-        <details class="pf-files-details" style="margin-top:6px;">
-          <summary>本機 Git Tag 管理（${(s.local_tags || []).length} 筆）</summary>
-          <div class="pf-commit-row" style="margin-top:6px;">
-            <input id="pf-tag-name" type="text" value="${esc(s.latest_log || '')}" placeholder="Tag 名稱（例如 v1.0.0）" style="max-width:160px;">
-            <input id="pf-tag-msg" type="text" value="${esc(s.latest_description || ('Release ' + (s.latest_log || '')))}" placeholder="Tag 註解訊息">
-            <button id="pf-tag-create-btn" class="btn" type="button">建立 Tag</button>
-            <button id="pf-tag-push-btn" class="btn primary" type="button">建立並推送</button>
-            <button id="pf-tag-del-btn" class="btn" type="button">刪除本機 Tag</button>
-          </div>
-        </details>
-        <details class="pf-files-details" style="margin-top:6px;" id="pf-gh-runs-details">
-          <summary style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <span>GitHub Actions 最近執行紀錄</span>
-            <button type="button" class="btn" id="pf-gh-runs-refresh" style="padding:1px 7px;font-size:10.5px;" onclick="event.stopPropagation()">讀取最新 5 筆</button>
-          </summary>
-          <div id="pf-gh-runs-body" style="margin-top:6px;font-size:11.5px;color:var(--muted);">點擊「讀取最新 5 筆」以透過本機 <code>gh</code> CLI 查詢遠端 CI 狀態。</div>
-          <pre id="pf-gh-run-log" class="pf-git-out" style="max-height:180px;"></pre>
-        </details>
-      ` : ''}
-      <pre id="pf-push-out" class="pf-git-out"></pre>
+      <div class="pf-card-body">
+        <div class="pf-card-desc">${branchTxt}${s.in_git ? ` · <span>本機最新 Tag：</span><code>${esc(s.latest_local_tag || '-')}</code>` : ''}</div>
+        ${draftHintHtml}
+        ${s.in_git ? `
+          <details class="pf-files-details" style="margin-top:6px;">
+            <summary>本機 Git Tag 管理（${(s.local_tags || []).length} 筆）</summary>
+            <div class="pf-commit-row" style="margin-top:6px;">
+              <input id="pf-tag-name" type="text" value="${esc(s.latest_log || '')}" placeholder="Tag 名稱（例如 v1.0.0）" style="max-width:160px;">
+              <input id="pf-tag-msg" type="text" value="${esc(s.latest_description || ('Release ' + (s.latest_log || '')))}" placeholder="Tag 註解訊息">
+              <button id="pf-tag-create-btn" class="btn" type="button">建立 Tag</button>
+              <button id="pf-tag-push-btn" class="btn primary" type="button">建立並推送</button>
+              <button id="pf-tag-del-btn" class="btn" type="button">刪除本機 Tag</button>
+            </div>
+          </details>
+          <details class="pf-files-details" style="margin-top:6px;" id="pf-gh-runs-details">
+            <summary style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span>GitHub Actions 最近執行紀錄</span>
+              <button type="button" class="btn" id="pf-gh-runs-refresh" style="padding:1px 7px;font-size:10.5px;" onclick="event.stopPropagation()">讀取最新 5 筆</button>
+            </summary>
+            <div id="pf-gh-runs-body" style="margin-top:6px;font-size:11.5px;color:var(--muted);">點擊「讀取最新 5 筆」以透過本機 <code>gh</code> CLI 查詢遠端 CI 狀態。</div>
+            <pre id="pf-gh-run-log" class="pf-git-out" style="max-height:180px;"></pre>
+          </details>
+        ` : ''}
+      </div>
     </div>
   `;
+
+  const _syncStepLogOnSelect = (stepNum) => {
+    if (!window.pfShowStepLog) return;
+    const isStep4Pending = (stepNum === 4 && !step4Ok);
+    window.pfShowStepLog(stepNum, { switchTabIfPresent: !isStep4Pending });
+  };
+  cardsEl.querySelectorAll('.pf-card[data-step]').forEach(card => {
+    const stepNum = Number(card.dataset.step);
+    const head = card.querySelector(':scope > .pf-card-head');
+    if (card.classList.contains('is-collapsible') && head) {
+      const toggleCard = (ev) => {
+        if (ev && ev.target && ev.target.closest('button, a, input, label, select, summary')) return;
+        const willCollapse = !card.classList.contains('is-collapsed');
+        setPfStepCollapsed(stepNum, willCollapse, { manual: true });
+        if (!willCollapse) {
+          focusPreflightStep(stepNum, { scroll: true });
+          _syncStepLogOnSelect(stepNum);
+        }
+      };
+      head.onclick = toggleCard;
+      head.onkeydown = (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          toggleCard(ev);
+        }
+      };
+    }
+    card.addEventListener('click', (ev) => {
+      if (ev.target && ev.target.closest('button, a, input, label, select, summary, .pf-card-head')) return;
+      focusPreflightStep(stepNum, { scroll: false });
+      _syncStepLogOnSelect(stepNum);
+    });
+    if (head && !card.classList.contains('is-collapsible')) {
+      head.addEventListener('click', (ev) => {
+        if (ev.target && ev.target.closest('button, a, input, label, select, summary')) return;
+        focusPreflightStep(stepNum, { scroll: false });
+        _syncStepLogOnSelect(stepNum);
+      });
+    }
+  });
 
   const saveRecheckBtn = document.getElementById('pf-save-recheck-btn');
   if (saveRecheckBtn) saveRecheckBtn.onclick = async () => {
@@ -1682,6 +1860,8 @@ function renderPreflightWizard(res) {
         updateLivePreview(false);
       }
       await refreshState();
+      pfTermReset('OK', 'ok', 1, { switchTab: false });
+      pfTermAppend('[OK] 已取消隱藏，轉為正式待發佈 (' + (s.latest_log || '') + ')', 'OK', 'ok', 1);
       renderPreflightWizard(r.preflight);
       toast('已取消隱藏，轉為正式待發佈');
     } catch (err) { toast(err.message, true); }
@@ -1708,6 +1888,8 @@ function renderPreflightWizard(res) {
     setLoading(true, '正在同步 version.json');
     try {
       const r = await api('/preflight/sync-version', 'POST', { version: s.latest_log || '' });
+      pfTermReset('OK', 'ok', 1, { switchTab: false });
+      pfTermAppend('[OK] 已同步 version.json 至 ' + (s.latest_log || ''), 'OK', 'ok', 1);
       renderPreflightWizard(r.preflight);
       toast('已同步 version.json 至 ' + (s.latest_log || ''));
     } catch (err) { toast(err.message, true); }
@@ -1719,6 +1901,8 @@ function renderPreflightWizard(res) {
     setLoading(true, '正在更新版本快照');
     try {
       const r = await api('/snapshot', 'POST', { release_tag: s.latest_log || '' });
+      pfTermReset('OK', 'ok', 2, { switchTab: false });
+      pfTermAppend('[OK] 已更新版本快照 ' + (s.snapshot_file || '') + ' 至 ' + (s.latest_log || ''), 'OK', 'ok', 2);
       renderPreflightWizard(r.preflight || await api('/preflight'));
       toast('已更新版本快照至 ' + (s.latest_log || ''));
     } catch (err) { toast(err.message, true); }
@@ -1978,12 +2162,12 @@ function renderPreflightWizard(res) {
       if (!fp || _pfGitOp) return;
       _pfGitOp = 'stage';
       syncPfGitControls();
-      pfTermAppend(`$ git ${unstage ? 'restore --staged' : 'add'} -- ${fp}`);
+      pfTermAppend(`$ git ${unstage ? 'restore --staged' : 'add'} -- ${fp}`, null, null, 4);
       try {
         const r = await api('/preflight/stage', 'POST', { path: fp, unstage });
         if (r.preflight) renderPreflightWizard(r.preflight);
       } catch (err) {
-        pfTermAppend('[ERR] ' + (err.message || '暫存操作失敗'), '失敗', 'err');
+        pfTermAppend('[ERR] ' + (err.message || '暫存操作失敗'), '失敗', 'err', 4);
         toast(err.message || '暫存操作失敗', true);
       } finally {
         _pfGitOp = '';
@@ -2009,14 +2193,14 @@ function renderPreflightWizard(res) {
     if (!msg) { toast('請輸入 Commit 訊息', true); return; }
     _pfGitOp = 'commit';
     syncPfGitControls();
-    pfTermReset('Commit 中', 'warn');
+    pfTermReset('Commit 中', 'warn', 4);
     const guardEnabled = !!(document.getElementById('pf-guard-chk')?.checked);
-    pfTermAppend('$ git commit -m ' + JSON.stringify(msg) + ' (staged only)');
+    pfTermAppend('$ git commit -m ' + JSON.stringify(msg) + ' (staged only)', null, null, 4);
     setLoading(true, '正在提交已暫存檔案');
     try {
       const r = await api('/preflight/commit', 'POST', { message: msg, staged_only: true, run_guard: guardEnabled });
       if (r.preflight) renderPreflightWizard(r.preflight);
-      pfTermAppend([r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? 'Commit 完成' : 'Commit 失敗'), r.ok ? 'OK' : '失敗', r.ok ? 'ok' : 'err');
+      pfTermAppend([r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? 'Commit 完成' : 'Commit 失敗'), r.ok ? 'OK' : '失敗', r.ok ? 'ok' : 'err', 4);
       toast(r.ok ? `已完成 Commit ${r.commit_hash || ''}` : 'Commit 失敗', !r.ok);
     } catch (err) { toast(err.message, true); }
     finally {
@@ -2062,21 +2246,21 @@ function renderPreflightWizard(res) {
     if (!(await window.azuConfirm(msg))) return;
     _pfGitOp = 'discard';
     syncPfGitControls();
-    pfTermAppend('$ git checkout HEAD -- (' + clean.length + ' file(s))');
+    pfTermAppend('$ git checkout HEAD -- (' + clean.length + ' file(s))', null, null, 4);
     setLoading(true, '正在備份並捨棄變更');
     try {
       const r = await api('/preflight/discard', 'POST', { paths: clean });
       clean.forEach(p => { delete _pfDiffCache[p]; });
       if (clean.includes(_pfActivePath)) _pfActivePath = '';
       if (r.backups && r.backups.length) {
-        pfTermAppend('已備份至: ' + r.backups.slice(0, 5).join(', ') + (r.backups.length > 5 ? ' …' : ''), 'OK', 'ok');
+        pfTermAppend('已備份至: ' + r.backups.slice(0, 5).join(', ') + (r.backups.length > 5 ? ' …' : ''), 'OK', 'ok', 4);
       } else {
-        pfTermAppend('已捨棄 ' + (r.count || clean.length) + ' 個檔案變更', 'OK', 'ok');
+        pfTermAppend('已捨棄 ' + (r.count || clean.length) + ' 個檔案變更', 'OK', 'ok', 4);
       }
       toast('已備份並捨棄 ' + (r.count || clean.length) + ' 個檔案變更');
       if (r.preflight) renderPreflightWizard(r.preflight);
     } catch (err) {
-      pfTermAppend('[ERR] ' + (err.message || '捨棄變更失敗'), '失敗', 'err');
+      pfTermAppend('[ERR] ' + (err.message || '捨棄變更失敗'), '失敗', 'err', 4);
       toast(err.message || '捨棄變更失敗', true);
     } finally {
       _pfGitOp = '';
@@ -2090,17 +2274,17 @@ function renderPreflightWizard(res) {
     const target = _pfPendingPartial;
     _pfGitOp = 'partial_revert';
     syncPfGitControls();
-    pfTermAppend('$ partial revert (' + target.count + ' block(s)) -- ' + target.path);
+    pfTermAppend('$ partial revert (' + target.count + ' block(s)) -- ' + target.path, null, null, 4);
     setLoading(true, '正在套用局部區塊還原');
     try {
       const r = await api('/preflight/apply-file-text', 'POST', { path: target.path, content: target.content });
       setPfPartialBtn(null);
       delete _pfDiffCache[target.path];
-      if (r.backup_rel) pfTermAppend('已備份至: ' + r.backup_rel, 'OK', 'ok');
+      if (r.backup_rel) pfTermAppend('已備份至: ' + r.backup_rel, 'OK', 'ok', 4);
       toast('已備份並套用局部區塊還原');
       if (r.preflight) renderPreflightWizard(r.preflight);
     } catch (err) {
-      pfTermAppend('[ERR] ' + (err.message || '套用局部還原失敗'), '失敗', 'err');
+      pfTermAppend('[ERR] ' + (err.message || '套用局部還原失敗'), '失敗', 'err', 4);
       toast(err.message || '套用局部還原失敗', true);
     } finally {
       _pfGitOp = '';
@@ -2177,7 +2361,7 @@ function renderPreflightWizard(res) {
     if (!msg) { toast('請輸入 Commit 訊息', true); return; }
     _pfGitOp = 'commit';
     syncPfGitControls();
-    pfTermReset('Commit 中', 'warn');
+    pfTermReset('Commit 中', 'warn', 4);
     const selectedPaths = Array.from(diffScope.querySelectorAll('.pf-file-chk:checked')).map(el => el.value).filter(Boolean);
     const guardEnabled = !!(document.getElementById('pf-guard-chk')?.checked);
     if (dirtyList.length > 0 && !selectedPaths.length) {
@@ -2186,18 +2370,13 @@ function renderPreflightWizard(res) {
       toast('請至少勾選一個要提交的檔案', true);
       return;
     }
-    pfTermAppend('$ git add (' + (selectedPaths.length || 'all') + ' file(s)) && git commit -m ' + JSON.stringify(msg));
+    pfTermAppend('$ git add (' + (selectedPaths.length || 'all') + ' file(s)) && git commit -m ' + JSON.stringify(msg), null, null, 4);
     setLoading(true, '正在暫存並 Commit');
     try {
       const allChecked = dirtyList.length > 0 && selectedPaths.length === dirtyList.length;
       const r = await api('/preflight/commit', 'POST', { message: msg, paths: (selectedPaths.length && !allChecked) ? selectedPaths : null, run_guard: guardEnabled });
+      pfTermAppend([r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? 'Commit 完成' : 'Commit 失敗'), r.ok ? 'OK' : '失敗', r.ok ? 'ok' : 'err', 4);
       if (r.preflight) renderPreflightWizard(r.preflight);
-      const outEl = document.getElementById('pf-commit-out');
-      if (outEl) {
-        outEl.textContent = [r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? 'Commit 完成' : 'Commit 失敗');
-        outEl.style.display = 'block';
-      }
-      pfTermAppend([r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? 'Commit 完成' : 'Commit 失敗'), r.ok ? 'OK' : '失敗', r.ok ? 'ok' : 'err');
       toast(r.ok ? `已完成 Commit ${r.commit_hash || ''}` : 'Commit 失敗', !r.ok);
     } catch (err) { toast(err.message, true); }
     finally {
@@ -2217,19 +2396,14 @@ function renderPreflightWizard(res) {
     if (s.dirty_count === 0 && !(await window.azuConfirm(window.azuTranslateText('確定要將目前分支推送至遠端？')))) return;
     _pfGitOp = 'push';
     syncPfGitControls();
-    pfTermReset('Push 中', 'warn');
-    pfTermAppend(`$ git push (${targetBranch} -> ${targetRemote})`);
+    pfTermReset('Push 中', 'warn', 5);
+    pfTermAppend(`$ git push (${targetBranch} -> ${targetRemote})`, null, null, 5);
     setLoading(true, '正在推送至遠端分支');
     try {
       const r = await api('/preflight/push', 'POST', {});
+      pfTermAppend([r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? 'Push 完成' : 'Push 失敗'), r.ok ? 'OK' : '失敗', r.ok ? 'ok' : 'err', 5);
       if (r.preflight) renderPreflightWizard(r.preflight);
-      const outEl = document.getElementById('pf-push-out');
-      if (outEl) {
-        outEl.textContent = [r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? 'Push 完成' : 'Push 失敗');
-        outEl.style.display = 'block';
-      }
       await refreshState();
-      pfTermAppend([r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? 'Push 完成' : 'Push 失敗'), r.ok ? 'OK' : '失敗', r.ok ? 'ok' : 'err');
       toast(r.ok ? `已推送至 ${r.upstream || targetRemote}` : 'Push 失敗', !r.ok);
     } catch (err) { toast(err.message, true); }
     finally {
@@ -2269,10 +2443,52 @@ function renderPreflightWizard(res) {
     finally { setLoading(false); }
   };
 
+  const quickPrBtn = document.getElementById('pf-quick-pr-btn');
+  if (quickPrBtn) {
+    const curBr = String(s.branch || '').trim();
+    const isNonMain = Boolean(s.in_git && curBr && !/^(main|master)$/i.test(curBr));
+    const inHub = (() => { try { return Boolean(window.parent && window.parent !== window); } catch { return false; } })();
+    quickPrBtn.style.display = (isNonMain && inHub) ? '' : 'none';
+    if (isNonMain && inHub) {
+      quickPrBtn.classList.toggle('primary', Boolean(step5Ok));
+      quickPrBtn.title = step5Ok
+        ? `將目前分支 ${curBr} 切換至 Git 工作台並開啟快速 PR 與合併精靈`
+        : '建議先完成 Commit 與 Push 後再建立 PR（點擊仍可前往快速 PR 精靈）';
+      quickPrBtn.onclick = () => {
+        const dlg = document.getElementById('preflightModal');
+        if (dlg && dlg.open) dlg.close();
+        const verTag = String(s.latest_log || state.activeVer || '').trim();
+        const desc = String(s.latest_description || '').trim();
+        const prTitle = verTag ? (desc ? `${verTag}: ${desc}` : `Release ${verTag}`) : '';
+        try {
+          window.parent.postMessage({
+            type: 'azu-release-handoff',
+            tool: 'git-workbench',
+            payload: {
+              targetDir: state.root || '',
+              action: 'quick-pr',
+              version: verTag,
+              tagName: verTag,
+              headBranch: curBr,
+              prTitle,
+              commitMsg: s.suggested_commit_msg || '',
+            },
+          }, '*');
+        } catch (_) {}
+      };
+    }
+  }
+
   syncPfGitControls();
   if (window.azuInitSplitters) window.azuInitSplitters();
   const pfDlgEl = document.getElementById('preflightModal');
   if (pfDlgEl && window.azuApplyI18n) window.azuApplyI18n(pfDlgEl);
+  if (!(opts && opts.initialOpen)) {
+    cardsEl.scrollTop = prevScrollTop;
+  }
+  if (shouldScroll && targetFocusStep) {
+    scrollPfCardIntoView(targetFocusStep, { instant: Boolean(opts && opts.initialOpen) });
+  }
 }
 window.addEventListener('azu:langchange', () => {
   const pfDlgEl = document.getElementById('preflightModal');

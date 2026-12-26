@@ -65,6 +65,8 @@ function openDepModal(taskId, st) {
   const logEl = document.getElementById('dep-modal-log');
   logEl.style.display = 'none';
   logEl.textContent = '';
+  const depCopyBtn = document.getElementById('dep-modal-copy-btn');
+  if (depCopyBtn) depCopyBtn.style.display = 'none';
   const instBtn = document.getElementById('dep-modal-install');
   const cancelBtn = document.getElementById('dep-modal-cancel');
   instBtn.disabled = false;
@@ -78,6 +80,11 @@ function closeDepModal() {
   document.getElementById('dep-modal-overlay').classList.remove('show');
 }
 document.getElementById('dep-modal-close').onclick = closeDepModal;
+const _depCopyEl = document.getElementById('dep-modal-copy-btn');
+if (_depCopyEl) _depCopyEl.onclick = () => {
+  const pre = document.getElementById('dep-modal-log');
+  if (typeof window.azuCopyTerminalOutput === 'function') window.azuCopyTerminalOutput(pre ? pre.textContent : '', _depCopyEl, { onNotify: (m, err) => hubToast(m, err) });
+};
 document.getElementById('dep-modal-cancel').onclick = closeDepModal;
 document.getElementById('dep-modal-overlay').onclick = (e) => { if (e.target.id === 'dep-modal-overlay') closeDepModal(); };
 document.getElementById('dep-modal-install').onclick = async () => {
@@ -90,6 +97,8 @@ document.getElementById('dep-modal-install').onclick = async () => {
   cancelBtn.disabled = true;
   instBtn.textContent = '正在透過 pip 安裝…';
   logEl.style.display = 'block';
+  const depCopyBtn = document.getElementById('dep-modal-copy-btn');
+  if (depCopyBtn) depCopyBtn.style.display = '';
   logEl.textContent = `啟動 pip 安裝：${ctx.packages.join(' ')} ...\n`;
   try {
     const startRes = await api('/api/hub/install-packages', 'POST', { packages: ctx.packages, stream: true });

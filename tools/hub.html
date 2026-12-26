@@ -204,6 +204,7 @@
                 <button type="button" id="hub-tr-expand-btn" class="azu-btn small" style="display:none;" title="展開或收合完整測試清單與細項">展開全部</button>
               </div>
               <div class="azu-row" style="gap:6px;">
+                <button type="button" id="hub-tr-changed-btn" class="azu-btn small" title="依目前 Git 變動自動篩選相關測試模組">僅跑變動 (--changed)</button>
                 <button type="button" id="hub-tr-lf-btn" class="azu-btn small">僅重跑失敗 (--lf)</button>
                 <button type="button" id="hub-tr-run-btn" class="azu-btn small primary"><span class="ico-svg" data-svg="refresh"></span><span>執行視覺化測試</span></button>
               </div>
@@ -306,7 +307,10 @@
       <details id="hub-ci-collapse" class="azu-collapse" style="margin-top:10px;">
         <summary class="azu-collapse-head">
           <span class="azu-row" style="gap:6px;"><span class="azu-chev" data-svg="chevronRight"></span><span class="ico-svg" data-svg="github"></span><span>GitHub Actions 最近執行紀錄</span><span id="hub-ci-repo-label" class="azu-collapse-meta"></span></span>
-          <button type="button" id="hub-ci-expand-btn" class="azu-btn xs" title="展開滿版工作台檢視">展開</button>
+          <span class="azu-row" style="gap:6px;">
+            <button type="button" id="hub-ci-copy-btn" class="azu-btn xs" style="display:none;" title="複製 CI 執行日誌">複製</button>
+            <button type="button" id="hub-ci-expand-btn" class="azu-btn xs" title="展開滿版工作台檢視">展開</button>
+          </span>
         </summary>
         <div class="azu-collapse-body">
           <div id="hub-ci-runs-list" style="font-size:12px;color:var(--muted);">點擊「查詢目前專案 CI」或上方任一專案的「查 CI」按鈕載入最新 5 筆 Workflow Run。</div>
@@ -356,6 +360,7 @@
       </div>
       <pre id="dep-modal-log" class="console-pre azu-resizable-box" data-resize-h-key="hub-dep-log" style="display:none;height:200px;margin:0;font-size:11.5px;"></pre>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+        <button id="dep-modal-copy-btn" class="azu-btn" type="button" style="display:none;" title="複製安裝日誌">複製日誌</button>
         <button id="dep-modal-cancel" class="azu-btn" type="button">暫不安裝</button>
         <button id="dep-modal-install" class="azu-btn primary" type="button">立即安裝並重新執行</button>
       </div>
@@ -518,6 +523,7 @@
           <span class="azu-row" style="gap:6px;">
             <button type="button" id="st-refresh-btn" class="azu-btn small">重新掃描</button>
             <button type="button" id="st-dryrun-btn" class="azu-btn small">模擬預覽</button>
+            <button type="button" id="st-copy-btn" class="azu-btn small" style="display:none;" title="複製清理日誌">複製日誌</button>
             <button type="button" id="st-clean-btn" class="azu-btn small danger" disabled>清理已勾選快取</button>
           </span>
         </div>

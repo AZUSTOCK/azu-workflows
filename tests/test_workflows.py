@@ -3546,15 +3546,15 @@ github.com
         self.assertEqual(
             accs,
             [
-                {"user": "work-bot", "active": False},
-                {"user": "Kazekawa-azusa", "active": True},
+                {"user": "work-bot", "active": False, "protocol": "https", "scopes": []},
+                {"user": "Kazekawa-azusa", "active": True, "protocol": "https", "scopes": []},
             ],
         )
 
         legacy_out = "github.com\n  ✓ Logged in to github.com as solo-dev (oauth_token)\n"
         active2, accs2 = tool_runtime.parse_gh_auth_accounts(legacy_out)
         self.assertEqual(active2, "solo-dev")
-        self.assertEqual(accs2, [{"user": "solo-dev", "active": True}])
+        self.assertEqual(accs2, [{"user": "solo-dev", "active": True, "protocol": "", "scopes": []}])
 
     def test_switch_gh_account_validation_and_success(self):
         from tools import tool_runtime

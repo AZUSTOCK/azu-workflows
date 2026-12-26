@@ -782,6 +782,7 @@ async function closeGhDetailModal(force = false) {
       if (!allow) return false;
     }
     _ghDetailBeforeClose = null;
+    state.ghDetailOpenCtx = null;
     bd.classList.remove('open');
     return true;
   } finally {
@@ -829,7 +830,7 @@ async function copyTextWithToast(txt) {
   if (typeof window.azuCopyTextWithToast === 'function') {
     return window.azuCopyTextWithToast(txt, '已複製內容', '無法寫入剪貼簿');
   }
-  const ok = typeof window.azuCopyText === 'function' ? await window.azuCopyText(txt) : false;
+  const ok = await navigator.clipboard.writeText(txt).then(() => true, () => false);
   toast(ok ? '已複製內容' : '無法寫入剪貼簿', !ok);
   return ok;
 }
@@ -852,7 +853,7 @@ function wireMdDetailControls(container, rawMap) {
   if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(container);
 }
 
-async function openGhItemDetail(kind, ref, title, extraDate, presetUrl) {
+async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
   const bd = $('ghDetailBackdrop');
   const modalBox = $('ghDetailModal');
   const body = $('ghDetailBody');
@@ -884,7 +885,33 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl) {
   if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(bd);
 
   try {
-    const cached = state.ghDetailCache.get(cacheKey);
+    const _prChecksSig = (rollup) => (Array.isArray(rollup) ? rollup : []).map((c) => `${c.name || c.context || ''}:${c.status || ''}:${c.conclusion || c.state || ''}`).join('|');
+    const forceRefresh = Boolean(opts && opts.forceRefresh);
+    let cached = forceRefresh ? null : state.ghDetailCache.get(cacheKey);
+    if (cached && state.ghData) {
+      const cd = (cached.res && cached.res.data) || {};
+      let stale = false;
+      if (kind === 'release') {
+        const ovRels = Array.isArray(state.ghData.releases) ? state.ghData.releases : [];
+        const ovMatch = ovRels.find((r) => String((r && r.tagName) || '').trim() === String(ref || '').trim());
+        if (ovMatch && Boolean(ovMatch.isDraft) !== Boolean(cd.isDraft)) stale = true;
+      } else if (kind === 'run') {
+        const ovRuns = Array.isArray(state.ghData.runs) ? state.ghData.runs : [];
+        const ovMatch = ovRuns.find((r) => String((r && r.databaseId) || '').trim() === String(ref || '').trim());
+        const cSt = String(cd.status || '').toLowerCase();
+        if (cSt && cSt !== 'completed') stale = true;
+        else if (ovMatch && (String(ovMatch.status || '') !== String(cd.status || '') || String(ovMatch.conclusion || '') !== String(cd.conclusion || ''))) stale = true;
+      } else if (kind === 'pr') {
+        const ovPrs = Array.isArray(state.ghData.prs) ? state.ghData.prs : [];
+        const ovMatch = ovPrs.find((p) => String((p && p.number) || '').trim() === String(ref || '').trim());
+        if (!ovMatch && String(cd.state || '').toUpperCase() === 'OPEN') stale = true;
+        else if (ovMatch && (Boolean(ovMatch.isDraft) !== Boolean(cd.isDraft) || _prChecksSig(ovMatch.statusCheckRollup) !== _prChecksSig(cd.statusCheckRollup))) stale = true;
+      }
+      if (stale) {
+        state.ghDetailCache.delete(cacheKey);
+        cached = null;
+      }
+    }
     let res;
     if (cached && (Date.now() - cached.ts) < 60000) {
       res = cached.res;
@@ -1109,6 +1136,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl) {
         runViewer.mode = 'fail';
         renderRunRightPane();
       }
+      state.ghDetailOpenCtx = { kind: 'run', ref: String(d.databaseId || ref), title: title || `Run #${ref}`, extraDate, presetUrl: d.url || presetUrl, status: String(d.status || ''), conclusion: String(d.conclusion || '') };
     } else if (kind === 'release') {
       badge.textContent = d.isDraft ? 'Draft' : (d.isPrerelease ? 'Prerelease' : 'Published');
       badge.className = 'azu-pill ' + (d.isDraft ? 'warn' : 'ok');
@@ -1164,7 +1192,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl) {
       ].join('');
       body.innerHTML = [
         `<div style="flex:0 0 auto;display:flex;flex-direction:column;gap:8px;">`
-          + `<div class="azu-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><div style="font-size:12px;color:var(--muted);" class="mono">Tag: ${esc(relTag)} · Date: ${esc((d.publishedAt || d.createdAt || '').slice(0, 10))}</div>${draftActHtml}</div>`
+          + `<div class="azu-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><div style="font-size:12px;color:var(--muted);" class="mono">Tag: ${esc(relTag)} · Date: ${esc(((d.publishedAt && !String(d.publishedAt).startsWith('0001-') ? d.publishedAt : d.createdAt) || '').slice(0, 10))}</div>${draftActHtml}</div>`
           + relCommitChip
           + `</div>`,
         `<div class="gw-rel-split">`
@@ -1344,7 +1372,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl) {
             await window.gwPublishDraftRelease(relTag, pubDraftBtn, () => {
               _ghDetailBeforeClose = null;
               state.ghDetailCache.delete(cacheKey);
-              openGhItemDetail('release', relTag, title || `Release ${relTag}`, extraDate, presetUrl);
+              openGhItemDetail('release', relTag, title || `Release ${relTag}`, extraDate, presetUrl, { forceRefresh: true });
             });
           }
         };
@@ -1361,6 +1389,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl) {
         };
       }
       if (typeof window.gwBindCommitChips === 'function') window.gwBindCommitChips(body, { returnLabel: `Release ${relTag}`, reopen: () => bd.classList.add('open') });
+      state.ghDetailOpenCtx = { kind: 'release', ref: relTag, title: title || `Release ${relTag}`, extraDate, presetUrl, isDraft: Boolean(d.isDraft), isDirty: isRelNotesDirty };
       if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(body);
     } else if (kind === 'pr') {
       badge.textContent = d.isDraft ? 'Draft' : (d.state || 'OPEN');
@@ -1380,6 +1409,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl) {
         buildMdDetailHtml('PR 說明', d.body || '', 'pr'),
       ].join('');
       wireMdDetailControls(body, { pr: d.body || '' });
+      state.ghDetailOpenCtx = { kind: 'pr', ref: String(d.number || ref), title: title || `PR #${d.number || ref}`, extraDate, presetUrl: d.url || presetUrl, state: String(d.state || ''), isDraft: Boolean(d.isDraft), checksSig: _prChecksSig(d.statusCheckRollup) };
       if (typeof window.gwBindCommitChips === 'function') window.gwBindCommitChips(body, { returnLabel: `PR #${d.number || ref}`, reopen: () => bd.classList.add('open') });
       if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(body);
     } else if (kind === 'secret') {
@@ -1403,3 +1433,34 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl) {
 if ($('termNewBtn')) $('termNewBtn').onclick = () => createTermSession();
 if ($('termSbAddBtn')) $('termSbAddBtn').onclick = () => createTermSession();
 renderTermSidebar();
+
+window.gwSyncOpenGhDetailModal = function gwSyncOpenGhDetailModal(overview) {
+  const ctx = state.ghDetailOpenCtx;
+  const bd = $('ghDetailBackdrop');
+  if (!ctx || !bd || !bd.classList.contains('open')) return;
+  if (typeof ctx.isDirty === 'function' && ctx.isDirty()) return;
+  const ov = overview || {};
+  if (ctx.kind === 'release') {
+    const list = Array.isArray(ov.releases) ? ov.releases : [];
+    const match = list.find((r) => String((r && r.tagName) || '').trim() === String(ctx.ref || '').trim());
+    if (match && Boolean(match.isDraft) !== Boolean(ctx.isDraft)) {
+      openGhItemDetail('release', ctx.ref, ctx.title, ctx.extraDate || '', match.url || ctx.presetUrl || '', { forceRefresh: true });
+    }
+  } else if (ctx.kind === 'run') {
+    const list = Array.isArray(ov.runs) ? ov.runs : [];
+    const match = list.find((r) => String((r && r.databaseId) || '').trim() === String(ctx.ref || '').trim());
+    if (match && (String(match.status || '') !== String(ctx.status || '') || String(match.conclusion || '') !== String(ctx.conclusion || ''))) {
+      if (state.ghJobLogCache) state.ghJobLogCache.clear();
+      openGhItemDetail('run', ctx.ref, ctx.title, ctx.extraDate || '', match.url || ctx.presetUrl || '', { forceRefresh: true });
+    }
+  } else if (ctx.kind === 'pr') {
+    const list = Array.isArray(ov.prs) ? ov.prs : [];
+    const match = list.find((p) => String((p && p.number) || '').trim() === String(ctx.ref || '').trim());
+    const sig = (rollup) => (Array.isArray(rollup) ? rollup : []).map((c) => `${c.name || c.context || ''}:${c.status || ''}:${c.conclusion || c.state || ''}`).join('|');
+    const changed = (!match && String(ctx.state || '').toUpperCase() === 'OPEN')
+      || (match && (Boolean(match.isDraft) !== Boolean(ctx.isDraft) || sig(match.statusCheckRollup) !== String(ctx.checksSig || '')));
+    if (changed) {
+      openGhItemDetail('pr', ctx.ref, ctx.title, ctx.extraDate || '', (match && match.url) || ctx.presetUrl || '', { forceRefresh: true });
+    }
+  }
+};

@@ -863,6 +863,11 @@
   $('btnPresetNone').addEventListener('click', () => { attachSelected.clear(); renderAttachModGrid(); });
   $('btnAttachSnippet').addEventListener('click', () => openSnippetModal(Array.from(attachSelected)));
   $('btnPreviewApply').addEventListener('click', () => previewAndApplyProject());
+  $('btnCopyResult')?.addEventListener('click', () => {
+    const pre = $('applyResultLog');
+    if (typeof window.azuCopyTerminalOutput === 'function') window.azuCopyTerminalOutput(pre ? pre.textContent : '', $('btnCopyResult'));
+    else if (typeof window.azuCopyTextWithToast === 'function') window.azuCopyTextWithToast(pre ? pre.textContent : '');
+  });
   $('btnCloseResult').addEventListener('click', () => { $('applyResultCard').style.display = 'none'; lastApplyRenderer = null; });
   $('btnCheckAll').addEventListener('click', checkAllProjects);
   $('btnSyncAll').addEventListener('click', previewAllSync);

@@ -2256,6 +2256,7 @@ def _build_test_runner_cmd(
     category: str = "",
     keyword: str = "",
     last_failed: bool = False,
+    changed: bool = False,
     jobs: int = 0,
     stream: bool = False,
 ) -> tuple[Path, list[str] | None, dict[str, str], str]:
@@ -2272,6 +2273,8 @@ def _build_test_runner_cmd(
         cmd.extend(["-k", keyword.strip()])
     if last_failed:
         cmd.append("--lf")
+    if changed:
+        cmd.append("--changed")
     if int(jobs or 0) > 0:
         cmd.extend(["-j", str(int(jobs))])
     env = dict(os.environ)
@@ -2287,11 +2290,12 @@ def run_visual_test_runner(
     category: str = "",
     keyword: str = "",
     last_failed: bool = False,
+    changed: bool = False,
     jobs: int = 0,
 ) -> dict:
     """Invoke tests/run_tests.py --json-report in root_dir and return structured results."""
     base, cmd, env, err = _build_test_runner_cmd(
-        root_dir, category=category, keyword=keyword, last_failed=last_failed, jobs=jobs, stream=False
+        root_dir, category=category, keyword=keyword, last_failed=last_failed, changed=changed, jobs=jobs, stream=False
     )
     if err or cmd is None:
         return {"ok": False, "error": err}
@@ -2334,11 +2338,12 @@ def stream_visual_test_runner(
     category: str = "",
     keyword: str = "",
     last_failed: bool = False,
+    changed: bool = False,
     jobs: int = 0,
 ) -> None:
     """Stream NDJSON progress and final report from tests/run_tests.py --json-report --json-progress."""
     base, cmd, env, err = _build_test_runner_cmd(
-        root_dir, category=category, keyword=keyword, last_failed=last_failed, jobs=jobs, stream=True
+        root_dir, category=category, keyword=keyword, last_failed=last_failed, changed=changed, jobs=jobs, stream=True
     )
 
     def _send_ndjson(obj: dict) -> bool:
@@ -2696,6 +2701,7 @@ def _hub_post_test_runner(handler, req_path: str, body: dict, *, root_dir: Path)
         category=str(body.get("category") or ""),
         keyword=str(body.get("keyword") or ""),
         last_failed=bool(body.get("last_failed", False)),
+        changed=bool(body.get("changed", False)),
         jobs=int(body.get("jobs") or 0),
     )
     if req_path.endswith("-stream"):
@@ -2819,6 +2825,16 @@ def _handle_hub_gh_post(handler, req_path: str, body: dict, *, root_dir: Path) -
         return True
     if req_path == "/api/hub/gh-setup-git":
         res = tool_runtime.setup_gh_git_credential()
+        if res.get("ok"):
+            invalidate_gh_auth_user_cache()
+        tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
+        return True
+    if req_path == "/api/hub/git-author-set":
+        res = tool_runtime.set_repo_git_author(
+            tgt,
+            str(body.get("name") or ""),
+            str(body.get("email") or ""),
+        )
         tool_runtime.send_json(handler, res, status=200 if res.get("ok") else 400)
         return True
     if req_path == "/api/hub/gh-rerun":
@@ -2856,6 +2872,8 @@ def get_gh_auth_user_cached(*, ttl: float = 60.0, force: bool = False) -> dict:
         "authenticated": bool(st.get("authenticated") and user),
         "user": user,
         "accounts": list(st.get("accounts") or []),
+        "git_https_bound": bool(st.get("git_https_bound")),
+        "token_scopes": list(st.get("token_scopes") or []),
     }
     with _HUB_LOCK:
         _GH_USER_CACHE["ts"] = now

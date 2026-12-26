@@ -18,7 +18,7 @@
       <span class="ico" data-svg="doc" data-size="17px"></span>
       <span>Version &amp; Log Studio</span>
       <span id="locked-project-pill" class="pill" style="display:none;"></span>
-      <select id="project-select" class="azu-select" title="切換管理的專案"></select>
+      <select id="project-select" title="切換管理的專案"></select>
       <button id="browse-proj-btn" class="azu-btn" type="button" title="切換或瀏覽其他本機專案資料夾">
         <span class="ico" data-svg="folder"></span>
         <span>切換資料夾…</span>
@@ -129,7 +129,7 @@
             <button type="button" class="series-act" data-bump="patch">+Patch</button>
             <button type="button" class="series-act" data-bump="minor">+Minor</button>
             <button type="button" class="series-act" data-bump="major">+Major</button>
-            <select id="new-log-mode" class="azu-select" title="選擇新日誌 Markdown 結構（Flat 單層或 Scoped 雙層分組）" style="margin-left:auto;width:auto;font-size:11px;padding:2px 6px;">
+            <select id="new-log-mode" title="選擇新日誌 Markdown 結構（Flat 單層或 Scoped 雙層分組）" style="margin-left:auto;width:auto;font-size:11px;padding:2px 6px;">
               <option value="flat">單層 Flat</option>
               <option value="scoped">雙層 Scoped</option>
             </select>
@@ -198,7 +198,7 @@
             <label>搜尋專案路徑快速加入</label>
             <div class="row">
               <input id="path-search" placeholder="篩選路徑..." />
-              <select id="path-picker" class="azu-select" style="max-width:155px;"></select>
+              <select id="path-picker" style="max-width:155px;"></select>
               <button id="add-path-btn" class="azu-btn" type="button">+</button>
             </div>
           </div>
@@ -277,10 +277,9 @@
       <div class="meta-strip">
         <div class="det-core-col">
           <div class="det-core-row">
-            <select id="det-status" class="azu-select" title="detail.json status 標籤"></select>
+            <select id="det-status" title="detail.json status 標籤"></select>
             <input id="det-date" type="date" title="detail.json 日期" />
           </div>
-          <div id="det-status-pills" class="vls-status-quick-bar" aria-label="狀態標籤快選"></div>
           <div class="det-core-row">
             <div class="det-ver-wrap" title="detail.json 對外版號（留空則同目錄名稱；修改不會重命名資料夾）">
               <label for="det-version">對外版號</label>
@@ -314,7 +313,7 @@
           </summary>
           <div id="det-extra-rows" style="margin-top:6px;"></div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">
-            <select id="det-preset-sel" class="azu-select">
+            <select id="det-preset-sel">
               <option value="">＋ 快速加入預設可選參數…</option>
               <option value="no_track|true">no_track — 不追蹤此版本號 (true)</option>
               <option value="group|">group — 指定主站更新紀錄分組 ID</option>
@@ -461,6 +460,7 @@
                 <span>終端機即時輸出預覽</span>
                 <div class="row" style="gap:6px;">
                   <button id="pf-term-stop" class="azu-btn danger" type="button" style="display:none;padding:2px 9px;font-size:11px;">停止</button>
+                  <button id="pf-term-copy" class="azu-btn" type="button" style="padding:2px 8px;font-size:11px;" title="複製目前終端機輸出內容">複製</button>
                   <button id="pf-term-toggle" class="azu-btn" type="button" style="padding:2px 8px;font-size:11px;">收合</button>
                   <button id="pf-term-clear" class="azu-btn" type="button" style="padding:2px 8px;font-size:11px;">清除</button>
                 </div>
@@ -474,6 +474,7 @@
     <div class="build-dialog-foot">
       <span id="pf-foot-note" class="muted" style="font-size:11.5px;margin-right:auto;">建議依序完成 1～4 步後再推送至遠端</span>
       <span id="pf-busy-pill" class="pf-busy-pill"><span id="pf-busy-label">處理中</span><span class="loading-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></span>
+      <button id="pf-quick-pr-btn" class="azu-btn" type="button" style="display:none;" title="切換至 Git 工作台並開啟快速 PR 與合併精靈"><span>前往快速 PR 合併 →</span></button>
       <button id="pf-close-btn" class="azu-btn" type="button"><span>關閉</span></button>
     </div>
   </dialog>
