@@ -416,12 +416,18 @@ class TestGitWorkbenchSourceControl(unittest.TestCase):
 
     def test_gh_scope_refresh_modal_and_push_recovery_wiring(self):
         self.assertIn("/api/git-wb/gh-setup-git", git_workbench._GIT_WB_POST_ROUTES)
+        self.assertIn("/api/git-wb/git-author-set", git_workbench._GIT_WB_POST_ROUTES)
+
+        shared_ui = (ROOT / "tools" / "shared_ui.js").read_text(encoding="utf-8")
+        self.assertIn("btn.innerHTML === htmlDuringBusy", shared_ui)
+
         modals_js = (ROOT / "tools" / "shared_ui_modals.js").read_text(encoding="utf-8")
         self.assertIn("autoAction: ''", modals_js)
         self.assertIn("autoAct === 'refresh-scopes'", modals_js)
 
         gw_term = (ROOT / "tools" / "git_workbench_assets" / "gw_terminal.js").read_text(encoding="utf-8")
         self.assertIn("setupGitUrl: '/api/git-wb/gh-setup-git'", gw_term)
+        self.assertIn("setAuthorUrl: '/api/git-wb/git-author-set'", gw_term)
         self.assertIn("window.gwOpenGhSetupModal = openGhSetupModal;", gw_term)
 
         gw_gh = (ROOT / "tools" / "git_workbench_assets" / "gw_github.js").read_text(encoding="utf-8")
@@ -429,7 +435,8 @@ class TestGitWorkbenchSourceControl(unittest.TestCase):
         self.assertIn("autoAction: 'refresh-scopes'", gw_gh)
 
         gw_core = (ROOT / "tools" / "git_workbench_assets" / "gw_core.js").read_text(encoding="utf-8")
-        self.assertIn("window.gwMaybePromptWorkflowScope = gwMaybePromptWorkflowScope;", gw_core)
+        self.assertIn("window.gwHandleGitActionError = gwHandleGitActionError;", gw_core)
+        self.assertIn("function openRebasePushRecoveryWizard(", gw_core)
 
 if __name__ == "__main__":
     unittest.main()

@@ -2093,7 +2093,7 @@ const runCommitAction = async (forceStageAll = false, pushAfter = false) => {
         const pr = await api('/api/git-wb/push', { target_dir: $('targetDir').value.trim() });
         toast(`已提交並推送分支 ${pr.branch || ''}`.trim());
       } catch (perr) {
-        if (!gwMaybePromptWorkflowScope(perr && perr.message)) {
+        if (!gwHandleGitActionError(perr && perr.message, { action: 'push', retryFn: _execPushOnce })) {
           toast(`Commit 已成功，但 Push 失敗：${perr.message || '請稍後手動推送'}`, true);
         }
       }
@@ -2102,7 +2102,11 @@ const runCommitAction = async (forceStageAll = false, pushAfter = false) => {
     }
     if (window.azuLoadingUpdate) window.azuLoadingUpdate('正在更新工作區狀態');
     await inspectRepo();
-  } catch (err) { toast(err.message || 'Commit 失敗', true); }
+  } catch (err) {
+    if (!gwHandleGitActionError(err && err.message, { action: 'commit', retryFn: () => runCommitAction(stageAll, pushAfter) })) {
+      toast(err.message || 'Commit 失敗', true);
+    }
+  }
   finally {
     if (window.azuLoading) window.azuLoading(false);
     if (btn) { btn.classList.remove('is-busy'); btn.disabled = false; }
@@ -2229,7 +2233,14 @@ if ($('forcePushLeaseBtn')) $('forcePushLeaseBtn').onclick = async () => {
       toast(`已完成安全強推 ${r.branch || br}`);
       await inspectRepo();
     } catch (err) {
-      if (!gwMaybePromptWorkflowScope(err && err.message)) toast(err.message || '安全強推失敗', true);
+      const retryForce = async () => {
+        const r2 = await api('/api/git-wb/push', { target_dir: $('targetDir').value.trim(), force_with_lease: true });
+        toast(`已完成安全強推 ${r2.branch || br}`);
+        await inspectRepo();
+      };
+      if (!gwHandleGitActionError(err && err.message, { action: 'push', retryFn: retryForce })) {
+        toast(err.message || '安全強推失敗', true);
+      }
     }
   });
 };
@@ -2274,41 +2285,200 @@ if ($('gwAbortOpBtn')) $('gwAbortOpBtn').onclick = async () => {
     } catch (err) { toast(err.message || '中止操作失敗', true); }
   });
 };
-$('pullBtn').onclick = () => withBtnBusy($('pullBtn'), 'Pull…', async () => {
-  try {
-    const r = await api('/api/git-wb/pull', { target_dir: $('targetDir').value.trim() });
-    toast([r.branch || '', '已同步完成'].join(' ').trim());
-    await inspectRepo();
-  } catch (err) { toast(err.message || 'Pull 失敗', true); }
-});
-const _GW_WORKFLOW_SCOPE_ERR_RE = /without\s+[`'"]?workflow[`'"]?\s+scope/i;
-function gwMaybePromptWorkflowScope(errMsg) {
-  const msg = String(errMsg || '');
-  if (!_GW_WORKFLOW_SCOPE_ERR_RE.test(msg)) return false;
-  toast('Push 被拒：GitHub Token 缺少 workflow 權限，無法推送 .github/workflows/ 變更。', true);
-  if (typeof window.gwOpenGhSetupModal === 'function') {
-    confirmDialog(
-      'GitHub 拒絕此次推送，因為目前的 OAuth Token 缺少 workflow 權限（無法建立或更新 .github/workflows/）。\n\n要立即開啟 GitHub CLI 補授權進度視窗嗎？',
-      { title: '缺少 workflow 推送權限', confirmText: '立即補授權', cancelText: '稍後處理' }
-    ).then((okGo) => {
-      if (okGo) {
-        window.gwOpenGhSetupModal({
-          autoAction: 'refresh-scopes',
-          onAfterDone: () => { if (typeof loadGhRepoMeta === 'function') loadGhRepoMeta(); },
+const _GW_ERR_WORKFLOW_SCOPE_RE = /without\s+[`'"]?workflow[`'"]?\s+scope/i;
+const _GW_ERR_NON_FF_RE = /non-fast-forward|fetch first|tip of your current branch is behind|remote contains work that you do/i;
+const _GW_ERR_AUTH_RE = /authentication failed|could not read username|terminal prompts disabled|invalid username or (?:password|token)|permission to .* denied/i;
+const _GW_ERR_AUTHOR_RE = /author identity unknown|please tell me who you are|unable to auto-detect email address/i;
+
+function openRebasePushRecoveryWizard(retryFn) {
+  if (typeof window.azuOpenStepperModal !== 'function') return false;
+  const tgt = $('targetDir').value.trim();
+  const br = (state.data && state.data.summary && state.data.summary.branch) || '';
+  let didMutate = false;
+  window.azuOpenStepperModal({
+    id: 'gwRebasePushBackdrop',
+    title: '遠端已有新進度 — Rebase 並重新推送',
+    icon: 'gitBranch',
+    overallBadge: { text: '待同步', cls: 'warn' },
+    splitKey: 'gw_rebase_push_left',
+    initialLog: '偵測到遠端分支領先本機（non-fast-forward）。將依序執行 git pull --rebase 與 git push。',
+    footHint: '若 Rebase 過程遇到衝突，可關閉此視窗後直接在工作區解決衝突。',
+    steps: [
+      {
+        id: '1',
+        label: 'Rebase 拉取',
+        title: '拉取遠端最新進度（git pull --rebase）',
+        badge: '待執行',
+        desc: '先將遠端的新 Commit 拉回本機並把本機 Commit 重播在其上方。',
+        bodyHtml: '<div class="azu-row" style="gap:8px;flex-wrap:wrap;"><button type="button" class="azu-btn small primary" id="gwRpRunAllBtn">一鍵執行：Rebase 並推送</button><button type="button" class="azu-btn small" id="gwRpStep1Btn">僅執行步驟 1</button></div>',
+      },
+      {
+        id: '2',
+        label: '重新推送',
+        title: '重新推送至遠端（git push）',
+        badge: '等待步驟 1',
+        desc: 'Rebase 完成且無衝突後，將本機分支推送至遠端。',
+        bodyHtml: '<button type="button" class="azu-btn small primary" id="gwRpStep2Btn">執行推送</button>',
+      },
+    ],
+    onClose: () => { if (didMutate) inspectRepo(); },
+    onMount: (ctl) => {
+      const runStep1 = async () => {
+        ctl.setStep('1', { state: 'run', badge: '拉取中…', badgeCls: 'info' });
+        ctl.setTermState('執行中', 'info');
+        ctl.appendLog(`\n$ git pull --rebase${br ? ' origin ' + br : ''}`);
+        try {
+          const r = await api('/api/git-wb/pull', { target_dir: tgt, rebase: true });
+          didMutate = true;
+          ctl.appendLog(r.output || 'Rebase 同步完成');
+          ctl.setStep('1', { state: 'ok', badge: '已完成', badgeCls: 'ok' });
+          ctl.setTermState('完成', 'ok');
+          return true;
+        } catch (err) {
+          didMutate = true;
+          ctl.appendLog(`[ERROR] ${err.message || 'Pull --rebase 失敗'}`);
+          ctl.setStep('1', { state: 'err', badge: '發生衝突或失敗', badgeCls: 'warn' });
+          ctl.setOverall({ text: '需手動處理', cls: 'warn' });
+          ctl.setTermState('失敗', 'warn');
+          await inspectRepo();
+          return false;
+        }
+      };
+      const runStep2 = async () => {
+        ctl.setStep('2', { state: 'run', badge: '推送中…', badgeCls: 'info' });
+        ctl.setTermState('執行中', 'info');
+        ctl.appendLog(`\n$ git push${br ? ' origin ' + br : ''}`);
+        try {
+          if (typeof retryFn === 'function') {
+            await retryFn();
+            ctl.appendLog('推送完成');
+          } else {
+            const r = await api('/api/git-wb/push', { target_dir: tgt });
+            ctl.appendLog(r.output || `已推送分支 ${r.branch || br}`);
+            await inspectRepo();
+          }
+          didMutate = true;
+          ctl.setStep('2', { state: 'ok', badge: '已推送', badgeCls: 'ok' });
+          ctl.setOverall({ text: '全部完成', cls: 'ok' });
+          ctl.setTermState('完成', 'ok');
+          return true;
+        } catch (err) {
+          ctl.appendLog(`[ERROR] ${err.message || 'Push 失敗'}`);
+          ctl.setStep('2', { state: 'err', badge: '失敗', badgeCls: 'warn' });
+          ctl.setOverall({ text: '推送失敗', cls: 'warn' });
+          ctl.setTermState('失敗', 'warn');
+          gwHandleGitActionError(err && err.message, { action: 'push' });
+          return false;
+        }
+      };
+      if (ctl.q('#gwRpStep1Btn')) ctl.q('#gwRpStep1Btn').onclick = () => withBtnBusy(ctl.q('#gwRpStep1Btn'), '執行中…', runStep1);
+      if (ctl.q('#gwRpStep2Btn')) ctl.q('#gwRpStep2Btn').onclick = () => withBtnBusy(ctl.q('#gwRpStep2Btn'), '推送中…', runStep2);
+      if (ctl.q('#gwRpRunAllBtn')) {
+        ctl.q('#gwRpRunAllBtn').onclick = () => withBtnBusy(ctl.q('#gwRpRunAllBtn'), '執行中…', async () => {
+          if (await runStep1()) await runStep2();
         });
       }
-    });
-  }
+    },
+  });
   return true;
 }
-window.gwMaybePromptWorkflowScope = gwMaybePromptWorkflowScope;
+
+function gwHandleGitActionError(errMsg, opts) {
+  const msg = String(errMsg || '');
+  const cfg = opts || {};
+  const action = String(cfg.action || 'push');
+  const retryFn = typeof cfg.retryFn === 'function' ? cfg.retryFn : null;
+  const runRetry = async () => {
+    if (!retryFn) return;
+    try {
+      await retryFn();
+    } catch (rerr) {
+      toast(rerr.message || '自動重試失敗，請手動再試一次', true);
+    }
+  };
+
+  if (_GW_ERR_WORKFLOW_SCOPE_RE.test(msg)) {
+    toast('Push 被拒：GitHub Token 缺少 workflow 權限，無法推送 .github/workflows/ 變更。', true);
+    if (typeof window.gwOpenGhSetupModal === 'function') {
+      confirmDialog(
+        'GitHub 拒絕此次推送，因為目前的 OAuth Token 缺少 workflow 權限（無法建立或更新 .github/workflows/）。\n\n要立即開啟 GitHub CLI 補授權進度視窗嗎？',
+        { title: '缺少 workflow 推送權限', confirmText: '立即補授權', cancelText: '稍後處理' }
+      ).then((okGo) => {
+        if (okGo) {
+          window.gwOpenGhSetupModal({
+            autoAction: 'refresh-scopes',
+            onAfterDone: async () => {
+              if (typeof loadGhRepoMeta === 'function') await loadGhRepoMeta();
+              await runRetry();
+            },
+          });
+        }
+      });
+    }
+    return true;
+  }
+
+  if (action === 'push' && _GW_ERR_NON_FF_RE.test(msg)) {
+    toast('Push 被拒：遠端分支已有新進度，需先同步再推送。', true);
+    return openRebasePushRecoveryWizard(retryFn);
+  }
+
+  if ((action === 'push' || action === 'pull') && _GW_ERR_AUTH_RE.test(msg)) {
+    toast('Git HTTPS 驗證失敗，請透過 GitHub CLI 啟用憑證同步或重新登入。', true);
+    if (typeof window.gwOpenGhSetupModal === 'function') {
+      confirmDialog(
+        '遠端 HTTPS 驗證失敗。要立即開啟 GitHub CLI 引導視窗（可一鍵啟用 Git HTTPS 憑證同步或重新登入）嗎？',
+        { title: '遠端驗證失敗', confirmText: '開啟引導視窗', cancelText: '稍後處理' }
+      ).then((okGo) => {
+        if (okGo) window.gwOpenGhSetupModal({ onAfterDone: runRetry });
+      });
+    }
+    return true;
+  }
+
+  if (action === 'commit' && _GW_ERR_AUTHOR_RE.test(msg)) {
+    toast('Commit 失敗：尚未設定 Git 作者姓名與 Email。', true);
+    if (typeof window.gwOpenGhSetupModal === 'function') {
+      confirmDialog(
+        '此儲存庫尚未設定 Commit 作者（user.name / user.email）。要立即開啟設定視窗填寫並自動接續提交嗎？',
+        { title: '尚未設定 Commit 作者', confirmText: '立即設定', cancelText: '稍後處理' }
+      ).then((okGo) => {
+        if (okGo) window.gwOpenGhSetupModal({ onAfterDone: runRetry });
+      });
+    }
+    return true;
+  }
+
+  return false;
+}
+window.gwHandleGitActionError = gwHandleGitActionError;
+
+async function _execPullOnce() {
+  const r = await api('/api/git-wb/pull', { target_dir: $('targetDir').value.trim() });
+  toast([r.branch || '', '已同步完成'].join(' ').trim());
+  await inspectRepo();
+}
+async function _execPushOnce() {
+  const r = await api('/api/git-wb/push', { target_dir: $('targetDir').value.trim() });
+  toast(`已推送分支 ${r.branch || ''}`.trim());
+  await inspectRepo();
+}
+$('pullBtn').onclick = () => withBtnBusy($('pullBtn'), 'Pull…', async () => {
+  try {
+    await _execPullOnce();
+  } catch (err) {
+    if (!gwHandleGitActionError(err && err.message, { action: 'pull', retryFn: _execPullOnce })) {
+      toast(err.message || 'Pull 失敗', true);
+    }
+  }
+});
 $('pushBtn').onclick = () => withBtnBusy($('pushBtn'), 'Push…', async () => {
   try {
-    const r = await api('/api/git-wb/push', { target_dir: $('targetDir').value.trim() });
-    toast(`已推送分支 ${r.branch || ''}`);
-    await inspectRepo();
+    await _execPushOnce();
   } catch (err) {
-    if (!gwMaybePromptWorkflowScope(err && err.message)) toast(err.message || 'Push 失敗', true);
+    if (!gwHandleGitActionError(err && err.message, { action: 'push', retryFn: _execPushOnce })) {
+      toast(err.message || 'Push 失敗', true);
+    }
   }
 });
 

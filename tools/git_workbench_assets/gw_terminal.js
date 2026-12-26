@@ -714,12 +714,17 @@ function openGhSetupModal(extraOpts) {
       logoutUrl: '/api/git-wb/gh-logout',
       switchUrl: '/api/git-wb/gh-auth-switch',
       setupGitUrl: '/api/git-wb/gh-setup-git',
+      setAuthorUrl: '/api/git-wb/git-author-set',
       jobStartUrl: '/api/git-wb/gh-job-start',
       jobPollUrl: '/api/git-wb/gh-job-poll',
       targetDir: () => $('targetDir').value.trim(),
       initialStatus: { gh_available: !!st.installed, authenticated: !!st.auth, active_user: st.user || '', accounts: Array.isArray(st.accounts) ? st.accounts : [] },
       autoAction: opts.autoAction || '',
       autoStartLogin: Boolean(opts.autoStartLogin),
+      onUserChanged: async (u) => {
+        await loadGithubOverview();
+        if (typeof notifyHubGhUserChanged === 'function') notifyHubGhUserChanged(u || (state.ghStatus && state.ghStatus.user) || '');
+      },
       onDone: async (latest) => {
         await loadGithubOverview();
         if (typeof opts.onAfterDone === 'function') await opts.onAfterDone(latest);

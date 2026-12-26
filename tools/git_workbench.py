@@ -3288,6 +3288,7 @@ _GIT_WB_POST_ROUTES = {
     "/api/git-wb/gh-job-poll": lambda t, d: tool_runtime.poll_gh_setup_job(_p_str(d, "job_id"), _p_int(d, "offset")),
     "/api/git-wb/gh-logout": _route_gh_logout,
     "/api/git-wb/gh-setup-git": _route_gh_setup_git,
+    "/api/git-wb/git-author-set": lambda t, d: tool_runtime.set_repo_git_author(t, _p_str(d, "name"), _p_str(d, "email")),
     "/api/git-wb/term-log": lambda t, d: git_term_log(_p_int(d, "since_seq")),
     "/api/git-wb/term-clear": lambda t, d: git_term_clear(),
     "/api/git-wb/term-exec": lambda t, d: git_term_exec(t, _p_str(d, "command")),

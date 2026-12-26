@@ -3,22 +3,11 @@ function _isInHubFrame() {
   try { return Boolean(window.parent && window.parent !== window); } catch { return false; }
 }
 function _openStandaloneGhModal(onRefresh) {
-  if (typeof window.azuOpenGhSetupModal !== 'function') {
-    if (typeof switchTab === 'function') switchTab('github');
+  if (typeof window.gwOpenGhSetupModal === 'function') {
+    window.gwOpenGhSetupModal({ onAfterDone: onRefresh });
     return;
   }
-  const done = () => { if (typeof onRefresh === 'function') onRefresh(); };
-  window.azuOpenGhSetupModal({
-    statusUrl: '/api/git-wb/gh-status',
-    logoutUrl: '/api/git-wb/gh-logout',
-    switchUrl: '/api/git-wb/gh-auth-switch',
-    setupGitUrl: '/api/git-wb/gh-setup-git',
-    jobStartUrl: '/api/git-wb/gh-job-start',
-    jobPollUrl: '/api/git-wb/gh-job-poll',
-    targetDir: () => ($('targetDir') ? $('targetDir').value.trim() : ''),
-    onUserChanged: done,
-    onDone: done,
-  });
+  if (typeof switchTab === 'function') switchTab('github');
 }
 window.gwClearGhCaches = function gwClearGhCaches() {
   if (state.ghDetailCache) state.ghDetailCache.clear();
@@ -1466,7 +1455,7 @@ async function openQuickPrWizard() {
             ctrl.appendLog(['[ERROR]', err.message || 'Push / 建立 PR 失敗'].join(' '));
             ctrl.setStepState('2', 'err', '失敗', 'err');
             ctrl.setTermState('失敗', 'err');
-            if (!(typeof window.gwMaybePromptWorkflowScope === 'function' && window.gwMaybePromptWorkflowScope(err && err.message))) {
+            if (!(typeof window.gwHandleGitActionError === 'function' && window.gwHandleGitActionError(err && err.message, { action: 'push' }))) {
               toast(err.message || '建立 PR 失敗', true);
             }
           }
@@ -2390,7 +2379,7 @@ function openInitRepoWizard() {
           ctl.setStep('4', { state: 'err', badge: '失敗', badgeCls: 'warn' });
           ctl.appendLog(`錯誤：${err.message || '推送失敗'}`);
           ctl.setTermState('失敗', 'warn');
-          if (typeof window.gwMaybePromptWorkflowScope === 'function') window.gwMaybePromptWorkflowScope(err && err.message);
+          if (typeof window.gwHandleGitActionError === 'function') window.gwHandleGitActionError(err && err.message, { action: 'push' });
           return false;
         }
       };

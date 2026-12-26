@@ -2520,10 +2520,11 @@
     if (busyText) {
       btn.textContent = (typeof global.azuTranslateText === 'function' ? global.azuTranslateText(busyText) : busyText);
     }
+    const htmlDuringBusy = btn.innerHTML;
     try {
       return await fn();
     } finally {
-      if (document.body.contains(btn)) {
+      if (document.body.contains(btn) && btn.innerHTML === htmlDuringBusy) {
         btn.innerHTML = prevHtml;
         btn.disabled = prevDis;
       }
