@@ -12,6 +12,7 @@ function _openStandaloneGhModal(onRefresh) {
     statusUrl: '/api/git-wb/gh-status',
     logoutUrl: '/api/git-wb/gh-logout',
     switchUrl: '/api/git-wb/gh-auth-switch',
+    setupGitUrl: '/api/git-wb/gh-setup-git',
     jobStartUrl: '/api/git-wb/gh-job-start',
     jobPollUrl: '/api/git-wb/gh-job-poll',
     targetDir: () => ($('targetDir') ? $('targetDir').value.trim() : ''),
@@ -1465,7 +1466,9 @@ async function openQuickPrWizard() {
             ctrl.appendLog(['[ERROR]', err.message || 'Push / 建立 PR 失敗'].join(' '));
             ctrl.setStepState('2', 'err', '失敗', 'err');
             ctrl.setTermState('失敗', 'err');
-            toast(err.message || '建立 PR 失敗', true);
+            if (!(typeof window.gwMaybePromptWorkflowScope === 'function' && window.gwMaybePromptWorkflowScope(err && err.message))) {
+              toast(err.message || '建立 PR 失敗', true);
+            }
           }
         }));
         return ok;
@@ -2387,6 +2390,7 @@ function openInitRepoWizard() {
           ctl.setStep('4', { state: 'err', badge: '失敗', badgeCls: 'warn' });
           ctl.appendLog(`錯誤：${err.message || '推送失敗'}`);
           ctl.setTermState('失敗', 'warn');
+          if (typeof window.gwMaybePromptWorkflowScope === 'function') window.gwMaybePromptWorkflowScope(err && err.message);
           return false;
         }
       };
@@ -2550,13 +2554,31 @@ function renderGhRepoMeta(r) {
       : '<span class="azu-pill">GitHub Pages：未啟用</span>';
     const scopes = r.scopes || [];
     const scopePills = scopes.length ? scopes.map((s) => `<span class="azu-pill" style="font-size:10.5px;">${esc(s)}</span>`).join(' ') : '<span class="azu-pill">未偵測到 Scopes</span>';
+    const missingRepo = scopes.length && !scopes.includes('repo');
     const missingWf = scopes.length && !scopes.includes('workflow');
-    const refreshHint = missingWf ? ` <button type="button" class="azu-btn xs" id="ghCopyScopeRefreshBtn" title="複製補授權 workflow 權限指令">複製補授權指令</button>` : '';
-    envBox.innerHTML = `<div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">${pagesHtml}</div><div class="azu-row" style="gap:4px;flex-wrap:wrap;align-items:center;"><span>Token Scopes：</span>${scopePills}${refreshHint}</div>`;
-    if ($('ghCopyScopeRefreshBtn')) {
-      $('ghCopyScopeRefreshBtn').onclick = () => {
-        const cmd = 'gh auth refresh -h github.com -s workflow';
-        if (window.azuCopyTextWithToast) window.azuCopyTextWithToast(cmd, `已複製：${cmd}`);
+    const hasMissingScope = Boolean(missingRepo || missingWf);
+    const warnText = missingWf
+      ? '缺少 workflow 權限（無法推送 Actions）'
+      : (missingRepo ? '缺少 repo 權限' : '');
+    const btnText = missingWf ? '補授權 workflow 權限' : '補授權 repo 權限';
+    const warnPill = hasMissingScope
+      ? ` <span class="azu-pill warn" style="font-size:11px;">${esc(warnText)}</span>`
+      : '';
+    const refreshHint = hasMissingScope
+      ? ` <button type="button" class="azu-btn xs primary" id="ghRefreshScopeBtn" title="開啟 GitHub CLI 進度彈窗補授權缺少的權限">${esc(btnText)}</button>`
+      : '';
+    envBox.innerHTML = `<div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">${pagesHtml}</div><div class="azu-row" style="gap:4px;flex-wrap:wrap;align-items:center;"><span>Token Scopes：</span>${scopePills}${warnPill}${refreshHint}</div>`;
+    if ($('ghRefreshScopeBtn')) {
+      $('ghRefreshScopeBtn').onclick = () => {
+        if (typeof window.gwOpenGhSetupModal === 'function') {
+          window.gwOpenGhSetupModal({
+            autoAction: 'refresh-scopes',
+            onAfterDone: () => loadGhRepoMeta(),
+          });
+        } else if (window.azuCopyTextWithToast) {
+          const cmd = 'gh auth refresh -h github.com -s repo,workflow,read:org';
+          window.azuCopyTextWithToast(cmd, `已複製：${cmd}`);
+        }
       };
     }
   }

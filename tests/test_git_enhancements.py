@@ -16,7 +16,7 @@ for _p in (str(ROOT), str(ROOT / "tools"), str(ROOT / "scripts")):
 
 import build_changelog  # noqa: E402
 from scripts.version_log_studio.version_engine import VersionLogEngine  # noqa: E402
-from tools import hub_server, init_workflow, repo_guard  # noqa: E402
+from tools import git_workbench, hub_server, init_workflow, repo_guard  # noqa: E402
 
 
 def _init_git_repo(repo: Path) -> None:
@@ -412,6 +412,24 @@ class TestGitWorkbenchSourceControl(unittest.TestCase):
             log_res = gw.git_term_log(0)
             cmds = [e.get("cmd", "") for e in log_res.get("entries", [])]
             self.assertTrue(any("commit.gpgsign" in c for c in cmds), cmds)
+
+
+    def test_gh_scope_refresh_modal_and_push_recovery_wiring(self):
+        self.assertIn("/api/git-wb/gh-setup-git", git_workbench._GIT_WB_POST_ROUTES)
+        modals_js = (ROOT / "tools" / "shared_ui_modals.js").read_text(encoding="utf-8")
+        self.assertIn("autoAction: ''", modals_js)
+        self.assertIn("autoAct === 'refresh-scopes'", modals_js)
+
+        gw_term = (ROOT / "tools" / "git_workbench_assets" / "gw_terminal.js").read_text(encoding="utf-8")
+        self.assertIn("setupGitUrl: '/api/git-wb/gh-setup-git'", gw_term)
+        self.assertIn("window.gwOpenGhSetupModal = openGhSetupModal;", gw_term)
+
+        gw_gh = (ROOT / "tools" / "git_workbench_assets" / "gw_github.js").read_text(encoding="utf-8")
+        self.assertIn('id="ghRefreshScopeBtn"', gw_gh)
+        self.assertIn("autoAction: 'refresh-scopes'", gw_gh)
+
+        gw_core = (ROOT / "tools" / "git_workbench_assets" / "gw_core.js").read_text(encoding="utf-8")
+        self.assertIn("window.gwMaybePromptWorkflowScope = gwMaybePromptWorkflowScope;", gw_core)
 
 if __name__ == "__main__":
     unittest.main()

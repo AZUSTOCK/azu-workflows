@@ -468,6 +468,7 @@
           } catch (e) {
             ctrl.appendLog('ERROR: ' + (e.message || 'failed'));
             ctrl.setStepState('exec', 'err', _tr('失敗'), 'danger');
+            if (typeof window.gwMaybePromptWorkflowScope === 'function') window.gwMaybePromptWorkflowScope(e && e.message);
             ctrl.setOverallBadge(_tr('執行中斷'), 'danger');
             ctrl.setTermState(_tr('失敗'), 'danger');
             toast(e.message || _tr('提交流程失敗'), true);

@@ -705,18 +705,24 @@ document.querySelectorAll('[data-fill-cmd]').forEach(btn => {
   btn.onclick = () => fillTermInput(btn.dataset.fillCmd);
 });
 
-function openGhSetupModal() {
+function openGhSetupModal(extraOpts) {
+  const opts = (extraOpts && typeof extraOpts === 'object' && !(extraOpts instanceof Event)) ? extraOpts : {};
   const st = state.ghStatus || { installed: false, auth: false };
   if (typeof window.azuOpenGhSetupModal === 'function') {
     window.azuOpenGhSetupModal({
       statusUrl: '/api/git-wb/gh-status',
       logoutUrl: '/api/git-wb/gh-logout',
+      switchUrl: '/api/git-wb/gh-auth-switch',
+      setupGitUrl: '/api/git-wb/gh-setup-git',
       jobStartUrl: '/api/git-wb/gh-job-start',
       jobPollUrl: '/api/git-wb/gh-job-poll',
       targetDir: () => $('targetDir').value.trim(),
       initialStatus: { gh_available: !!st.installed, authenticated: !!st.auth, active_user: st.user || '', accounts: Array.isArray(st.accounts) ? st.accounts : [] },
+      autoAction: opts.autoAction || '',
+      autoStartLogin: Boolean(opts.autoStartLogin),
       onDone: async (latest) => {
         await loadGithubOverview();
+        if (typeof opts.onAfterDone === 'function') await opts.onAfterDone(latest);
         if (typeof notifyHubGhUserChanged === 'function') notifyHubGhUserChanged((latest && latest.active_user) || (state.ghStatus && state.ghStatus.user) || '');
       },
       onToast: toast,
@@ -725,7 +731,8 @@ function openGhSetupModal() {
   }
   toast('GitHub CLI 引導模組尚未載入', true);
 }
-$('ghSetupGuideBtn').onclick = openGhSetupModal;
+window.gwOpenGhSetupModal = openGhSetupModal;
+$('ghSetupGuideBtn').onclick = () => openGhSetupModal();
 let ghFocusedView = 'all';
 let ghLastFocusedCard = 'runs';
 let ghAutoFocusedByTerm = false;

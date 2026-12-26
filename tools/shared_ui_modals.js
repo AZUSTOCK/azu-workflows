@@ -284,6 +284,7 @@
       targetDir: '',
       initialStatus: null,
       autoStartLogin: false,
+      autoAction: '',
       onDone: null,
       onUserChanged: null,
       onToast: null,
@@ -834,8 +835,10 @@
     bd.classList.add('open');
     document.addEventListener('keydown', onEscKey);
     refreshStatus().then(() => {
-      if (cfg.autoStartLogin && bd.classList.contains('open') && latestStatus.gh_available && !isRunning) {
-        runStreamingJob('login', false);
+      if (!bd.classList.contains('open') || !latestStatus.gh_available || isRunning) return;
+      const autoAct = String(cfg.autoAction || (cfg.autoStartLogin ? 'login' : '')).trim();
+      if (autoAct === 'login' || autoAct === 'refresh-scopes') {
+        runStreamingJob(autoAct, false);
       }
     });
   }

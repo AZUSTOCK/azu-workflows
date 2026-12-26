@@ -12,6 +12,7 @@
 1. **Multi-Repo Work-Root Defaults**: Updated `project_hub.py`, `init_workflow.py`, `repo_docs_studio.py`, `launcher_builder.py`, `scripts/build_release_bundle.py`, and all CLI audit tools (`git_workbench`, `release_bundle`, `dep_auditor`, `media_pipeline`, `seo_inspector`, `svg_studio`) to default to `resolve_work_root()` instead of the package installation directory.
 2. **Hub User-Backup Integration (`tools/hub_server.py`)**: Extended backup listing, deletion (with path-traversal guard), and storage footprint scanning to include `@user-backups/init_workflow/<snapshot>` under the user data directory.
 3. **Trilingual Quick Start Docs (`README.md`, `README.zh-Hant.md`, `README.ja.md`)**: Added 30-second `pipx` / `uvx` / `pip` installation and `azu` CLI Quick Start sections while preserving existing GitHub Actions reusable workflow and local-clone documentation.
+4. **Git Workbench Scope Refresh & Push Recovery (`shared_ui_modals.js`, `git_workbench.py`, `gw_terminal.js`, `gw_github.js`, `gw_core.js`, `gw_insights.js`)**: Added `autoAction: 'refresh-scopes'` to `azuOpenGhSetupModal`, wired `/api/git-wb/gh-setup-git` (`setupGitUrl`) in Git Workbench, upgraded the missing-scope badge/button in Repo Settings to launch the streaming `gh auth refresh` modal directly, and added automatic prompt-to-authorize recovery when `git push` is rejected due to a missing `workflow` scope.
 
 ## refactor
 

@@ -2093,7 +2093,9 @@ const runCommitAction = async (forceStageAll = false, pushAfter = false) => {
         const pr = await api('/api/git-wb/push', { target_dir: $('targetDir').value.trim() });
         toast(`已提交並推送分支 ${pr.branch || ''}`.trim());
       } catch (perr) {
-        toast(`Commit 已成功，但 Push 失敗：${perr.message || '請稍後手動推送'}`, true);
+        if (!gwMaybePromptWorkflowScope(perr && perr.message)) {
+          toast(`Commit 已成功，但 Push 失敗：${perr.message || '請稍後手動推送'}`, true);
+        }
       }
     } else {
       toast(amend ? '已修補上一筆 Commit (--amend)' : (stageAll ? '已暫存全部變更並 Commit 成功' : 'Commit 成功'));
@@ -2226,7 +2228,9 @@ if ($('forcePushLeaseBtn')) $('forcePushLeaseBtn').onclick = async () => {
       const r = await api('/api/git-wb/push', { target_dir: $('targetDir').value.trim(), force_with_lease: true });
       toast(`已完成安全強推 ${r.branch || br}`);
       await inspectRepo();
-    } catch (err) { toast(err.message || '安全強推失敗', true); }
+    } catch (err) {
+      if (!gwMaybePromptWorkflowScope(err && err.message)) toast(err.message || '安全強推失敗', true);
+    }
   });
 };
 window.gwRefreshChangesOnly = refreshChangesOnly;
@@ -2277,12 +2281,35 @@ $('pullBtn').onclick = () => withBtnBusy($('pullBtn'), 'Pull…', async () => {
     await inspectRepo();
   } catch (err) { toast(err.message || 'Pull 失敗', true); }
 });
+const _GW_WORKFLOW_SCOPE_ERR_RE = /without\s+[`'"]?workflow[`'"]?\s+scope/i;
+function gwMaybePromptWorkflowScope(errMsg) {
+  const msg = String(errMsg || '');
+  if (!_GW_WORKFLOW_SCOPE_ERR_RE.test(msg)) return false;
+  toast('Push 被拒：GitHub Token 缺少 workflow 權限，無法推送 .github/workflows/ 變更。', true);
+  if (typeof window.gwOpenGhSetupModal === 'function') {
+    confirmDialog(
+      'GitHub 拒絕此次推送，因為目前的 OAuth Token 缺少 workflow 權限（無法建立或更新 .github/workflows/）。\n\n要立即開啟 GitHub CLI 補授權進度視窗嗎？',
+      { title: '缺少 workflow 推送權限', confirmText: '立即補授權', cancelText: '稍後處理' }
+    ).then((okGo) => {
+      if (okGo) {
+        window.gwOpenGhSetupModal({
+          autoAction: 'refresh-scopes',
+          onAfterDone: () => { if (typeof loadGhRepoMeta === 'function') loadGhRepoMeta(); },
+        });
+      }
+    });
+  }
+  return true;
+}
+window.gwMaybePromptWorkflowScope = gwMaybePromptWorkflowScope;
 $('pushBtn').onclick = () => withBtnBusy($('pushBtn'), 'Push…', async () => {
   try {
     const r = await api('/api/git-wb/push', { target_dir: $('targetDir').value.trim() });
     toast(`已推送分支 ${r.branch || ''}`);
     await inspectRepo();
-  } catch (err) { toast(err.message || 'Push 失敗', true); }
+  } catch (err) {
+    if (!gwMaybePromptWorkflowScope(err && err.message)) toast(err.message || 'Push 失敗', true);
+  }
 });
 
 $('undoCommitBtn').onclick = () => withBtnBusy($('undoCommitBtn'), '', async () => {

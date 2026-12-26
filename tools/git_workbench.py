@@ -3174,6 +3174,13 @@ def _route_gh_logout(tgt: str, data: dict) -> dict:
     return tool_runtime.logout_gh_cli(tgt, _p_str(data, "user"))
 
 
+def _route_gh_setup_git(_tgt: str, _data: dict) -> dict:
+    res = tool_runtime.setup_gh_git_credential()
+    if res.get("ok"):
+        _invalidate_hub_gh_cache()
+    return res
+
+
 _GIT_WB_POST_ROUTES = {
     "/api/git-wb/inspect": lambda t, d: inspect_git_workbench(t),
     "/api/git-wb/status-only": lambda t, d: git_status_only(t),
@@ -3280,6 +3287,7 @@ _GIT_WB_POST_ROUTES = {
     "/api/git-wb/gh-job-start": lambda t, d: tool_runtime.start_gh_setup_job(_p_str(d, "action"), t),
     "/api/git-wb/gh-job-poll": lambda t, d: tool_runtime.poll_gh_setup_job(_p_str(d, "job_id"), _p_int(d, "offset")),
     "/api/git-wb/gh-logout": _route_gh_logout,
+    "/api/git-wb/gh-setup-git": _route_gh_setup_git,
     "/api/git-wb/term-log": lambda t, d: git_term_log(_p_int(d, "since_seq")),
     "/api/git-wb/term-clear": lambda t, d: git_term_clear(),
     "/api/git-wb/term-exec": lambda t, d: git_term_exec(t, _p_str(d, "command")),

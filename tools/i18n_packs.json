@@ -5579,7 +5579,17 @@
     "？合併後將一併刪除來源分支（--delete-branch）。": "? The source branch will also be deleted after merge (--delete-branch).",
     "？合併後將保留來源分支。": "? The source branch will be kept after merge.",
     "拉取並變基上游分支 (git pull --rebase)": "Pull and rebase upstream branch (git pull --rebase)",
-    "GitHub 未登入": "GitHub Signed Out"
+    "GitHub 未登入": "GitHub Signed Out",
+    "Push 被拒：GitHub Token 缺少 workflow 權限，無法推送 .github/workflows/ 變更。": "Push rejected: GitHub Token is missing the workflow scope and cannot push .github/workflows/ changes.",
+    "GitHub 拒絕此次推送，因為目前的 OAuth Token 缺少 workflow 權限（無法建立或更新 .github/workflows/）。\n\n要立即開啟 GitHub CLI 補授權進度視窗嗎？": "GitHub rejected this push because your OAuth Token is missing the workflow scope (cannot create or update .github/workflows/).\n\nOpen the GitHub CLI scope authorization modal now?",
+    "缺少 workflow 推送權限": "Missing workflow push scope",
+    "立即補授權": "Authorize Now",
+    "稍後處理": "Later",
+    "缺少 workflow 權限（無法推送 Actions）": "Missing workflow scope (cannot push Actions)",
+    "缺少 repo 權限": "Missing repo scope",
+    "補授權 workflow 權限": "Grant workflow Scope",
+    "補授權 repo 權限": "Grant repo Scope",
+    "開啟 GitHub CLI 進度彈窗補授權缺少的權限": "Open the GitHub CLI progress modal to grant missing scopes"
   },
   "zh_to_en_patterns": [
     [
