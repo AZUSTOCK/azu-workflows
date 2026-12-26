@@ -1690,6 +1690,7 @@ async function syncRemoteTags() {
       renderTagsList(state.tags);
       if ($('tagSyncHint')) { $('tagSyncHint').textContent = '已同步遠端'; $('tagSyncHint').className = 'azu-pill ok'; }
       toast('已同步遠端 Tags');
+      inspectRepo();
     }
   } catch (err) {
     toast(err.message || '同步遠端 Tags 失敗', true);
@@ -1750,6 +1751,7 @@ async function loadTagDetail(name, syncState) {
           pane.innerHTML = '<div class="gw-diff-placeholder">已刪除本機 Tag。</div>';
           acts.innerHTML = '';
           await loadTagRemoteStatus();
+          inspectRepo();
         } catch (err) { toast(err.message || '刪除本機 Tag 失敗', true); }
       });
     };
@@ -1830,6 +1832,7 @@ async function inspectRepo() {
   state.ghLoaded = false;
   try {
     const res = await api('/api/git-wb/inspect', { target_dir: $('targetDir').value.trim() });
+    state.lastInspectAt = Date.now();
     renderAll(res);
     if (res && res.is_git_repo !== false) {
       if (state.activeTab === 'github') {
@@ -2591,7 +2594,25 @@ window.gwOpenFileHistory = (relPath) => {
   }
   fetchCommitsPage(false);
 };
+function _canAutoRefreshGit() {
+  if (localStorage.getItem('azu_gw_auto_refresh') === '0') return false;
+  if (document.hidden) return false;
+  if (document.querySelector('.azu-modal-backdrop.open, .azu-cmdp-backdrop.open')) return false;
+  const ae = document.activeElement;
+  if (ae && (ae.id === 'commitMsgInp' || ae.tagName === 'TEXTAREA')) return false;
+  return true;
+}
+async function ensureFreshGitState(opts) {
+  const cfg = opts || {};
+  const maxAgeMs = typeof cfg.maxAgeMs === 'number' ? cfg.maxAgeMs : 1500;
+  const force = Boolean(cfg.force);
+  const stale = !state.data || !state.lastInspectAt || (Date.now() - state.lastInspectAt > maxAgeMs);
+  if (force || stale) {
+    try { await inspectRepo(); } catch (_) {}
+  }
+}
 window.gwInspectRepo = inspectRepo;
+window.gwEnsureFreshState = ensureFreshGitState;
 
 if ($('gwChangeFileHistBtn')) $('gwChangeFileHistBtn').onclick = () => {
   if (state.selectedChangePath) window.gwOpenFileHistory(state.selectedChangePath);
@@ -2874,13 +2895,9 @@ document.addEventListener('keydown', (e) => {
   // 4. Focus Auto-Refresh (throttled 4s, skips active modal or typing)
   let lastFocusRefresh = 0;
   const maybeFocusRefresh = () => {
-    if (localStorage.getItem('azu_gw_auto_refresh') === '0') return;
-    if (document.hidden) return;
+    if (!_canAutoRefreshGit()) return;
     const now = Date.now();
     if (now - lastFocusRefresh < 4000) return;
-    if (document.querySelector('.azu-modal-backdrop.open, .azu-cmdp-backdrop.open')) return;
-    const ae = document.activeElement;
-    if (ae && (ae.id === 'commitMsgInp' || ae.tagName === 'TEXTAREA')) return;
     lastFocusRefresh = now;
     if (typeof refreshChangesOnly === 'function' && state && state.isGit) {
       refreshChangesOnly().catch(() => {});
@@ -2981,15 +2998,21 @@ document.addEventListener('keydown', (e) => {
   }
 
   window.addEventListener('message', async (e) => {
-    if (!e.data || e.data.type !== 'azu-release-handoff') return;
+    if (!e.data) return;
+    if (e.data.type === 'azu-tool-activated') {
+      if (state && state.isGit && _canAutoRefreshGit()) {
+        await ensureFreshGitState({ maxAgeMs: 2500 });
+      }
+      return;
+    }
+    if (e.data.type !== 'azu-release-handoff') return;
     const p = e.data.payload || {};
     state.releaseHandoff = p;
     const tgtEl = $('targetDir');
-    const dirChanged = Boolean(p.targetDir && tgtEl && tgtEl.value.trim() !== p.targetDir);
-    if (dirChanged || !state.data) {
-      if (p.targetDir && tgtEl) tgtEl.value = p.targetDir;
-      if (typeof inspectRepo === 'function') await inspectRepo();
+    if (p.targetDir && tgtEl && tgtEl.value.trim() !== p.targetDir) {
+      tgtEl.value = p.targetDir;
     }
+    await ensureFreshGitState({ force: true });
     if (p.commitMsg && $('commitMsgInp')) {
       $('commitMsgInp').value = p.commitMsg;
       $('commitMsgInp').dispatchEvent(new Event('input', { bubbles: true }));
@@ -3008,7 +3031,7 @@ document.addEventListener('keydown', (e) => {
       }
       if (p.prTitle && $('ghPrTitle')) $('ghPrTitle').value = p.prTitle;
       if (p.headBranch && $('ghPrHead')) $('ghPrHead').value = p.headBranch;
-      if (typeof openQuickPrWizard === 'function') openQuickPrWizard();
+      if (typeof openQuickPrWizard === 'function') await openQuickPrWizard();
       toast(`已銜接至快速 PR 流程${tag ? '（' + tag + '）' : ''}`);
       return;
     }

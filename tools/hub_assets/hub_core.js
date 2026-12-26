@@ -308,7 +308,9 @@ if (_navMenuBtn && _navMenuWrap) {
   });
 }
 
+let _lastHomeHealthRefresh = 0;
 function showHome() {
+  const fromTool = Boolean(hub.activeToolId);
   hub.activeToolId = '';
   document.getElementById('hub-home').style.display = 'block';
   document.getElementById('tool-stage').classList.remove('active');
@@ -316,6 +318,13 @@ function showHome() {
   renderHubTasksRepoBar();
   renderQuickBar();
   renderHomeGrids();
+  if (fromTool && _hubHealthLoaded && typeof loadHubReposHealth === 'function') {
+    const now = Date.now();
+    if (now - _lastHomeHealthRefresh > 3000) {
+      _lastHomeHealthRefresh = now;
+      loadHubReposHealth(true, { silent: true }).catch(() => {});
+    }
+  }
 }
 
 function renderQuickBar() {
@@ -462,8 +471,15 @@ async function openTool(toolId, extraQuery = '') {
   if (existing && (!extraQuery || existing.url === targetUrl)) {
     existing.lastUsedAt = Date.now();
     existing.iframe.classList.add('active');
-    if (existing.loaded) mask.classList.remove('show');
-    else { ltext.textContent = `正在載入 ${tool.name}`; mask.classList.add('show'); }
+    if (existing.loaded) {
+      mask.classList.remove('show');
+      if (existing.iframe.contentWindow) {
+        try { existing.iframe.contentWindow.postMessage({ type: 'azu-tool-activated', toolId }, '*'); } catch {}
+      }
+    } else {
+      ltext.textContent = `正在載入 ${tool.name}`;
+      mask.classList.add('show');
+    }
     renderQuickBar();
     return;
   }
@@ -1223,12 +1239,14 @@ function _fmtHubBytes(b) {
   if (n >= 1024) return (n / 1024).toFixed(1) + ' KB';
   return n + ' B';
 }
-async function loadHubReposHealth(force) {
+async function loadHubReposHealth(force, opts) {
   const tbody = document.getElementById('hub-health-tbody');
   const kpiEl = document.getElementById('hub-health-kpi');
   if (!tbody) return;
   if (_hubHealthLoaded && !force) return;
-  tbody.innerHTML = '<tr><td colspan="7" style="padding:12px;color:var(--muted);text-align:center;">掃描追蹤專案中…</td></tr>';
+  if (!(opts && opts.silent)) {
+    tbody.innerHTML = '<tr><td colspan="7" style="padding:12px;color:var(--muted);text-align:center;">掃描追蹤專案中…</td></tr>';
+  }
   try {
     const r = await api('/api/hub/repos-health');
     const repos = Array.isArray(r.repos) ? r.repos : [];

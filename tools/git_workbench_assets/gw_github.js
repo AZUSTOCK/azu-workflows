@@ -168,6 +168,7 @@ async function loadGithubOverview(opts) {
           window.gwClearGhCaches();
             toast(['已成功合併 PR', '#' + num, dir ? '(' + dir + ')' : ''].filter(Boolean).join(' '));
             await loadGithubOverview();
+            if (typeof window.gwEnsureFreshState === 'function') window.gwEnsureFreshState({ force: true });
           } catch (err) { toast(err.message || '合併 PR 失敗', true); }
         });
       };
@@ -776,11 +777,12 @@ function _gwBuildQuickPrSteps(ctx) {
   ];
 }
 
-function openQuickPrWizard() {
+async function openQuickPrWizard() {
   if (typeof window.azuOpenStepperModal !== 'function') {
     toast('精靈元件尚未載入', true);
     return;
   }
+  if (window.gwEnsureFreshState) await window.gwEnsureFreshState();
   const tgt = $('targetDir').value.trim();
   const curFiles = (state.data && state.data.files) || [];
   const curBranch = (state.data && state.data.branch && state.data.branch !== '-') ? state.data.branch : '';
@@ -1589,11 +1591,12 @@ $('ghSecSetBtn').onclick = async () => {
 // =========================================================
 // Stepper Modal Wizards: Tag & Quick Release, Safe Sync, Init Repo
 // =========================================================
-function openTagReleaseWizard() {
+async function openTagReleaseWizard() {
   if (typeof window.azuOpenStepperModal !== 'function') {
     toast('精靈元件尚未載入', true);
     return;
   }
+  if (window.gwEnsureFreshState) await window.gwEnsureFreshState();
   const tgt = $('targetDir').value.trim();
   const curBranch = (state.data && state.data.branch) || 'HEAD';
   const dirtyCnt = (state.data && state.data.summary && state.data.summary.dirty_files) || 0;
@@ -1752,11 +1755,12 @@ function openTagReleaseWizard() {
   });
 }
 
-function openSyncBranchWizard() {
+async function openSyncBranchWizard() {
   if (typeof window.azuOpenStepperModal !== 'function') {
     toast('精靈元件尚未載入', true);
     return;
   }
+  if (window.gwEnsureFreshState) await window.gwEnsureFreshState();
   const tgt = $('targetDir').value.trim();
   const curBranch = (state.data && state.data.branch) || 'HEAD';
   const branches = ((state.data && state.data.branches) || []).filter(b => b.name && !b.current);

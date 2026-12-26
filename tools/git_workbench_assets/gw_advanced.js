@@ -784,6 +784,7 @@
   async function loadSubmodulesWorktrees(action, extra) {
     try {
       const r = await api('/api/git-wb/submodule-worktree', Object.assign({ target_dir: targetDir(), action: action || 'list' }, extra || {}));
+      if (action && action !== 'list' && typeof window.gwInspectRepo === 'function') window.gwInspectRepo();
       const smBox = $('advSubmoduleList');
       if (smBox) {
         const sms = r.submodules || [];
@@ -1348,6 +1349,7 @@
         if (r.status) renderLfsStatus(r.status);
         else await loadLfsStatus();
         toast(`已完成 git lfs ${action}${pattern ? ' ' + pattern : ''}`);
+        if (action !== 'install' && typeof window.gwRefreshChangesOnly === 'function') window.gwRefreshChangesOnly();
       } catch (err) {
         toast(err.message || `git lfs ${action} 失敗`, true);
       }

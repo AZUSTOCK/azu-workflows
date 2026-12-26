@@ -329,8 +329,9 @@
   }
 
   // ── 8. Stepper Wizards: Safe Commit & Push, Signing Setup, Repo Cleanup ───
-  function openSafeCommitWizard() {
+  async function openSafeCommitWizard() {
     if (typeof window.azuOpenStepperModal !== 'function') { toast(_tr('流程精靈元件尚未載入'), true); return; }
+    if (window.gwEnsureFreshState) await window.gwEnsureFreshState();
     const files = (typeof state !== 'undefined' && state.data && Array.isArray(state.data.files)) ? state.data.files : [];
     const staged = files.filter((f) => f && f.staged);
     const risky = files.filter((f) => /(^|\/)(\.env(\..+)?|.*\.(pem|key|p12)|.*_ori\.[^/]+)$/i.test(String(f.path || '').replace(/\\/g, '/')));
