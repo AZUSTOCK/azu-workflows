@@ -1149,8 +1149,9 @@ class TestGitWorkbenchWave48FolderAndExplorer(unittest.TestCase):
         assert "azuOpenCommandPalette" in Path("tools/shared_ui_modals.js").read_text(encoding="utf-8")
         assert "azuRegisterCommands" in Path("tools/shared_ui.js").read_text(encoding="utf-8")
         gw_html = Path("tools/git_workbench.html").read_text(encoding="utf-8")
-        for elem_id in ("gwCommitBoxToggleBtn", "gwRecentCommitMsgSel", "gwDiffIgnoreWsBtn", "gwCommitIgnoreWsBtn"):
+        for elem_id in ("gwCommitBoxToggleBtn", "gwCommitCollapsedBar", "gwCommitSplitMenuBtn", "gwDiffIgnoreWsBtn", "gwCommitIgnoreWsBtn"):
             assert elem_id in gw_html, f"Missing {elem_id} in git_workbench.html"
+        assert "gwRecentCommitMsgSel" not in gw_html, "gwRecentCommitMsgSel should be removed"
         gw_css = Path("tools/git_workbench_assets/git_workbench.css").read_text(encoding="utf-8")
         assert ".gw-op-banner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;" in gw_css
         assert 'data-resize-h-key="hub-ci-log"' in Path("tools/hub.html").read_text(encoding="utf-8")

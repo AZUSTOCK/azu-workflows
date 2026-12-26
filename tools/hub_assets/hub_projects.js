@@ -92,8 +92,9 @@
           const outEl = document.getElementById('hub-batch-audit-out');
           if (btnEl) btnEl.disabled = true;
           if (outEl) outEl.innerHTML = `<div class="azu-empty">正在跨專案執行 ${esc(label)}…</div>`;
+          if (window.azuLoading) window.azuLoading(true, `正在跨專案執行 ${label}`);
           try {
-            const res = await window.azuFetch('/api/hub/batch-audit', { method: 'POST', body: { mode }, checkOk: false });
+            const res = await window.azuFetch('/api/hub/batch-audit', { method: 'POST', body: { mode }, label: false, checkOk: false });
             const items = (res && res.results) || [];
             if (outEl) {
               outEl.innerHTML = `<div style="font-size:12px;font-weight:700;margin-bottom:6px;">${esc(label)}結果（通過 ${res.clean || 0} / ${res.total || 0}）</div>`
@@ -104,6 +105,7 @@
           } catch (err) {
             hubToast(`${label}失敗：` + (err && err.message || String(err)), true);
           } finally {
+            if (window.azuLoading) window.azuLoading(false);
             if (btnEl) btnEl.disabled = false;
           }
         };
@@ -279,15 +281,34 @@
 (function initHubGlobalRepoSwitcher() {
   const sel = document.getElementById('hub-global-repo-sel');
   if (!sel) return;
+  const wrap = document.getElementById('hub-repo-wrap');
+  const trigger = document.getElementById('hub-repo-trigger');
+  const labelEl = document.getElementById('hub-repo-label');
+  const searchInput = document.getElementById('hub-repo-search');
+  const listEl = document.getElementById('hub-repo-list');
   const normPath = (p) => (typeof window.azuNormPath === 'function' ? window.azuNormPath(p) : String(p || '').toLowerCase());
   const broadcast = (dir, force = false) => {
     document.querySelectorAll('iframe.tool-frame').forEach((f) => {
       try { f.contentWindow.postMessage({ type: 'azu-active-repo', targetDir: dir, force: Boolean(force) }, '*'); } catch {}
     });
   };
+  const picker = (wrap && trigger && listEl && typeof window.azuBindSearchPicker === 'function')
+    ? window.azuBindSearchPicker({
+        wrap,
+        trigger,
+        labelEl,
+        searchInput,
+        listEl,
+        backingSelect: sel,
+        onSelect: () => {
+          sel.dispatchEvent(new Event('change'));
+        },
+      })
+    : null;
   sel.addEventListener('change', () => {
     const val = sel.value || '';
     try { localStorage.setItem('azu_hub_active_repo', val); } catch {}
+    if (picker) picker.setValue(val, true);
     if (val) broadcast(val, true);
     if (typeof window.refreshHubTasksForActiveRepo === 'function') window.refreshHubTasksForActiveRepo(val);
   });
@@ -301,6 +322,7 @@
     const hit = Array.from(sel.options || []).find((o) => normPath(o.value) === targetNorm);
     if (hit && sel.value !== hit.value) {
       sel.value = hit.value;
+      if (picker) picker.setValue(hit.value, true);
       if (typeof window.refreshHubTasksForActiveRepo === 'function') window.refreshHubTasksForActiveRepo(hit.value);
     }
   });
@@ -310,18 +332,32 @@
     _repoSwitcherLoaded = true;
     api('/api/registry').then((data) => {
       const repos = (data && Array.isArray(data.repos)) ? data.repos : [];
+      if (typeof window.showHubOnboardingCard === 'function') window.showHubOnboardingCard(!repos.length);
       if (!repos.length) return;
-      sel.innerHTML = `<option value="">-- 切換專案 --</option>` + repos.map((r) =>
-        `<option value="${esc(r.target_dir || '')}">${esc(r.repo_name || r.target_dir || '')}</option>`
-      ).join('');
       let saved = '';
       try { saved = localStorage.getItem('azu_hub_active_repo') || ''; } catch {}
-      if (saved && repos.some((r) => r.target_dir === saved)) {
-        sel.value = saved;
-      } else if (saved && typeof window.refreshHubTasksForActiveRepo === 'function') {
+      const initialVal = (saved && repos.some((r) => r.target_dir === saved)) ? saved : '';
+      if (saved && !initialVal && typeof window.refreshHubTasksForActiveRepo === 'function') {
         window.refreshHubTasksForActiveRepo('');
       }
-      sel.style.display = '';
+      if (picker) {
+        const items = [
+          { value: '', label: '切換專案（各分頁獨立）', group: '全域模式' },
+          ...repos.map((r) => ({
+            value: r.target_dir || '',
+            label: r.repo_name || r.target_dir || '',
+            group: '已追蹤專案',
+          })),
+        ];
+        picker.setItems(items, initialVal);
+      } else {
+        sel.innerHTML = `<option value="">-- 切換專案 --</option>` + repos.map((r) =>
+          `<option value="${esc(r.target_dir || '')}">${esc(r.repo_name || r.target_dir || '')}</option>`
+        ).join('');
+        sel.value = initialVal;
+      }
+      if (wrap) wrap.style.display = '';
+      else sel.style.display = '';
     }).catch(() => {});
   };
 })();
@@ -394,6 +430,7 @@
         summary: '整理版本日誌、跑完發版前總檢、打包發版壓縮檔與設定 Discord 通知。',
         steps: [
           { title: '撰寫或整理版本更新日誌', desc: '從 Git Commit 自動產生草稿，調整版號與分類。', actionLabel: '開啟版本日誌工作室', tool: 'version-log' },
+          { title: '檢查與同步 README／LICENSE', desc: '更新 Badges、專案結構與授權年份，並保留手寫段落。', actionLabel: '開啟 Repo Docs Studio', tool: 'repo-docs-studio' },
           { title: '執行發版前總檢精靈', desc: '一次跑完 Repo Guard、文字編碼、SVG 與單元測試確認。', actionLabel: '開啟發版前總檢精靈', clickId: 'hub-rd-wiz-btn' },
           { title: '建置發版壓縮包（含 SHA-256）', desc: '預覽打包規則並產出乾淨的發佈 ZIP 與校驗碼。', actionLabel: '開啟 Release Bundle', tool: 'release-bundle' },
           { title: '確認 Discord 發版公告樣式', desc: '預覽或微調發版卡片欄位與顏色設定。', actionLabel: '開啟 Discord Embed', tool: 'embed-studio' },
@@ -417,6 +454,7 @@
         summary: '為新儲存庫產生 GitHub Actions、同步共用程式庫並檢查工作流依賴版本。',
         steps: [
           { title: '產生或更新 GitHub Workflows', desc: '套用發版、Pages 部署、CI 測試與 .gitignore 託管區塊。', actionLabel: '開啟 Workflow 精靈', tool: 'wizard' },
+          { title: '建立 README 與 SPDX 授權檔', desc: '自動偵測專案技術棧，產生雙語 README 與標準 LICENSE。', actionLabel: '開啟 Repo Docs Studio', tool: 'repo-docs-studio' },
           { title: '同步共用前端／工具程式庫', desc: '比對與更新共用底座檔案並保留本機客製區塊。', actionLabel: '開啟共用程式庫', tool: 'shared-library' },
           { title: '稽核 Action 與套件依賴版本', desc: '檢查工作流 pin 版本與過期依賴。', actionLabel: '開啟依賴稽核器', tool: 'dep-auditor' },
         ],
@@ -439,6 +477,7 @@
         steps: [
           { title: '檢查文字編碼與 Markdown 語法', desc: '抓出 BOM、亂碼、未閉合程式碼區塊與無效本地連結。', actionLabel: '開啟文字編碼檢查', tool: 'text-inspector' },
           { title: '檢查 SEO、OG 圖與 PWA 設定', desc: '驗證各頁標題、描述、robots.txt、sitemap 與 manifest。', actionLabel: '開啟 SEO 檢查器', tool: 'seo-inspector' },
+          { title: '管理 Sitemap、robots.txt 與媒體封鎖規則', desc: '雙模式配置 sitemap.xml、AI 爬蟲防護、媒體索引與安全鎖定規則。', actionLabel: '開啟 SEO 工作台', tool: 'seo-studio' },
           { title: '掃描外部斷連與多語系缺漏', desc: '確認外部連結可達並補齊介面翻譯鍵值。', actionLabel: '開啟斷連檢查器', tool: 'link-checker' },
           { title: '補齊介面多語系翻譯', desc: '檢視並編輯未翻譯字串與語系包。', actionLabel: '開啟 i18n Studio', tool: 'i18n-studio' },
         ],
@@ -461,18 +500,33 @@
       }
       return null;
     };
-    const serializeActive = (raw) => ({
-      id: String(raw.id),
-      stepIdx: Number(raw.stepIdx) || 0,
-      collapsed: Boolean(raw.collapsed),
-      anchor: parsePos(raw.anchor) || parsePos(raw.fabPos),
-    });
+    const serializeActive = (raw) => {
+      const out = {
+        id: String(raw.id),
+        stepIdx: Number(raw.stepIdx) || 0,
+        collapsed: Boolean(raw.collapsed),
+        anchor: parsePos(raw.anchor) || parsePos(raw.fabPos),
+      };
+      if (raw.customScen && Array.isArray(raw.customScen.steps) && raw.customScen.steps.length) {
+        out.customScen = raw.customScen;
+      }
+      return out;
+    };
     const readActive = () => {
       try {
         const raw = JSON.parse(sessionStorage.getItem(activeKey) || 'null');
-        if (raw && raw.id && HUB_SCENARIOS.some((s) => s.id === raw.id)) return serializeActive(raw);
+        const hasBuiltin = raw && raw.id && HUB_SCENARIOS.some((s) => s.id === raw.id);
+        const hasCustom = raw && raw.id && raw.customScen && Array.isArray(raw.customScen.steps) && raw.customScen.steps.length;
+        if (hasBuiltin || hasCustom) return serializeActive(raw);
       } catch (_) {}
       return null;
+    };
+    const stopActiveRun = () => {
+      activeRun = null;
+      dockPositioned = false;
+      saveActive(null);
+      renderDock();
+      if (modal.classList.contains('open')) render();
     };
     const saveActive = (st) => {
       try {
@@ -717,6 +771,28 @@
       }
     };
 
+    const getScenarioById = (id) => HUB_SCENARIOS.find((x) => x.id === id)
+      || (activeRun && activeRun.id === id && activeRun.customScen ? activeRun.customScen : null);
+
+    window.hubStartCustomScenario = (scenObj, startIdx = 0) => {
+      if (!scenObj || !scenObj.id || !Array.isArray(scenObj.steps) || !scenObj.steps.length) return;
+      const ds = readDone();
+      const prefix = scenObj.id + ':';
+      Array.from(ds).forEach((k) => { if (k.startsWith(prefix)) ds.delete(k); });
+      saveDone(ds);
+      const idx = Math.max(0, Math.min(Number(startIdx) || 0, scenObj.steps.length - 1));
+      activeRun = {
+        id: scenObj.id,
+        stepIdx: idx,
+        collapsed: false,
+        anchor: activeRun ? activeRun.anchor : null,
+        customScen: scenObj,
+      };
+      saveActive(activeRun);
+      launchStep(scenObj.steps[idx]);
+      renderDock();
+    };
+
     const renderDock = () => {
       const el = ensureDock();
       if (!activeRun) {
@@ -724,7 +800,7 @@
         el.classList.remove('collapsed');
         return;
       }
-      const sc = HUB_SCENARIOS.find((x) => x.id === activeRun.id);
+      const sc = getScenarioById(activeRun.id);
       if (!sc) {
         activeRun = null;
         saveActive(null);
@@ -760,6 +836,7 @@
             `<button type="button" id="hub-scen-dock-done" class="azu-btn xs${isStepDone ? '' : ' primary'}"><span data-svg="check"></span><span>${isStepDone ? '取消完成' : '標記完成'}</span></button>` +
             (nextIdx >= 0 ? `<button type="button" id="hub-scen-dock-next" class="azu-btn xs"><span>下一步</span><span data-svg="chevronRight"></span></button>` : '') +
             `<button type="button" id="hub-scen-dock-list" class="azu-btn xs${isModalOpen ? ' primary' : ''}"><span>${isModalOpen ? '收合清單' : '展開清單'}</span></button>` +
+            (sc.returnTo ? `<button type="button" id="hub-scen-dock-back" class="azu-btn xs${allDone && sc.returnTo.rerunBtnId ? ' primary' : ''}"><span data-svg="${allDone && sc.returnTo.rerunBtnId ? 'refresh' : 'arrowLeft'}"></span><span>${esc(allDone && sc.returnTo.rerunBtnId ? (sc.returnTo.rerunLabel || sc.returnTo.label || '返回') : (sc.returnTo.label || '返回'))}</span></button>` : '') +
             `<button type="button" id="hub-scen-dock-close" class="azu-btn xs hub-scen-dock-icon-btn" title="結束情境引導" aria-label="結束情境引導"><span data-svg="x"></span></button>` +
             `<button type="button" id="hub-scen-dock-min" class="azu-btn xs hub-scen-dock-icon-btn" title="收合引導" aria-label="收合引導"><span data-svg="chevronsDown"></span></button>` +
           `</div>` +
@@ -820,6 +897,26 @@
           syncDockListBtn();
         }
       };
+      const backDockBtn = el.querySelector('#hub-scen-dock-back');
+      if (backDockBtn && sc.returnTo) backDockBtn.onclick = () => {
+        const shouldRerun = Boolean(allDone && sc.returnTo.rerunBtnId);
+        const rerunId = sc.returnTo.rerunBtnId;
+        closeModal();
+        if (typeof showHome === 'function' && hub.activeToolId) showHome();
+        if (sc.returnTo.tab && typeof switchHubTab === 'function') switchHubTab(sc.returnTo.tab);
+        if (sc.returnTo.detailsId) {
+          const det = document.getElementById(sc.returnTo.detailsId);
+          if (det) {
+            det.open = true;
+            det.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        }
+        if (shouldRerun) {
+          stopActiveRun();
+          const rb = document.getElementById(rerunId);
+          if (rb && !rb.disabled) rb.click();
+        }
+      };
       const minBtn = el.querySelector('#hub-scen-dock-min');
       if (minBtn) minBtn.onclick = () => {
         activeRun.collapsed = true;
@@ -828,13 +925,7 @@
         applyDockPosition(el, false);
       };
       const closeBtn = el.querySelector('#hub-scen-dock-close');
-      if (closeBtn) closeBtn.onclick = () => {
-        activeRun = null;
-        dockPositioned = false;
-        saveActive(null);
-        renderDock();
-        if (modal.classList.contains('open')) render();
-      };
+      if (closeBtn) closeBtn.onclick = stopActiveRun;
 
       hydrateEl(el);
       applyDockPosition(el, !dockPositioned);
@@ -880,7 +971,7 @@
           card.onclick = () => { activeScenId = card.getAttribute('data-scen-pick') || ''; render(); };
         });
       } else {
-        const sc = HUB_SCENARIOS.find((x) => x.id === activeScenId) || HUB_SCENARIOS[0];
+        const sc = getScenarioById(activeScenId) || HUB_SCENARIOS[0];
         const doneSet = readDone();
         const prog = getScenarioProgress(sc, doneSet);
         const allDone = prog.done >= prog.total;

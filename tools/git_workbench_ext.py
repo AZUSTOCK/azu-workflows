@@ -27,25 +27,11 @@ _REMOTE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _SAFE_SHA_RE = re.compile(r"^[0-9a-fA-F]{4,64}$")
 
 
-def _run_git(
-    root: Path,
-    args: list[str],
-    *,
-    timeout: int = 30,
-    env_extra: dict[str, str] | None = None,
-) -> tuple[int, str, str]:
-    from tools import git_workbench as _gw
-    return _gw._run_git(root, args, timeout=timeout, env_extra=env_extra)
-
-
-def _resolve_repo(target_dir: str | Path) -> tuple[Path | None, str]:
-    return tool_runtime.resolve_git_repo(target_dir)
-
-
-def _safe_rel_str(root: Path, rel_path: str) -> tuple[str | None, str]:
-    from tools import git_workbench as _gw
-    rel, _, err = _gw._safe_rel_path(root, rel_path)
-    return (rel or None), err
+from tools.git_workbench_common import (
+    resolve_repo as _resolve_repo,
+    run_git as _run_git,
+    safe_rel_str as _safe_rel_str,
+)
 
 
 def _valid_ref(ref: str) -> bool:
@@ -553,6 +539,97 @@ def git_patch_apply(
 
 # ── 8. Submodule & Worktree Management ───────────────────────────────────────
 
+def _resolve_worktree_path(root: Path, raw_path: str) -> tuple[Path | None, str]:
+    wt_raw = str(raw_path or "").strip()
+    if not wt_raw or wt_raw.startswith("-"):
+        return None, "Invalid worktree path"
+    wt_p = Path(wt_raw).expanduser()
+    resolved = wt_p.resolve() if wt_p.is_absolute() else (root.parent / wt_p).resolve()
+    return resolved, ""
+
+
+def _wt_add_action(root: Path, path: str, branch: str) -> str | None:
+    wt_path, err = _resolve_worktree_path(root, path)
+    if wt_path is None:
+        return err
+    if wt_path.exists() and (wt_path.is_file() or any(wt_path.iterdir())):
+        return "Target worktree path already exists and is not empty"
+    args = ["worktree", "add", str(wt_path)]
+    br = str(branch or "").strip()
+    if br:
+        if not _valid_ref(br):
+            return "Invalid branch name"
+        args.append(br)
+    rc, out, werr = _run_git(root, args)
+    return (werr or out or "git worktree add failed").strip() if rc != 0 else None
+
+
+def _wt_remove_action(root: Path, path: str) -> str | None:
+    req_resolved, err = _resolve_worktree_path(root, path)
+    if req_resolved is None:
+        return err
+    rc_chk, out_chk, _ = _run_git(root, ["worktree", "list", "--porcelain"])
+    registered = {
+        Path(ln[9:].strip()).resolve()
+        for ln in (out_chk.splitlines() if rc_chk == 0 else [])
+        if ln.startswith("worktree ")
+    } - {root}
+    if req_resolved not in registered:
+        return "Worktree path is not a registered linked worktree"
+    rc, out, werr = _run_git(root, ["worktree", "remove", str(req_resolved)])
+    return (werr or out or "git worktree remove failed").strip() if rc != 0 else None
+
+
+def _collect_submodules(root: Path) -> list[dict[str, str]]:
+    if not (root / ".gitmodules").is_file():
+        return []
+    rc_s, out_s, _ = _run_git(root, ["submodule", "status"])
+    if rc_s != 0:
+        return []
+    submodules: list[dict[str, str]] = []
+    for line in out_s.splitlines():
+        if not line.strip():
+            continue
+        prefix = line[0] if line[0] in ("-", "+", "U", " ") else " "
+        rest = line[1:].strip().split()
+        if len(rest) >= 2:
+            submodules.append({
+                "state": prefix.strip() or "clean",
+                "sha": rest[0][:10],
+                "path": rest[1],
+                "describe": " ".join(rest[2:]).strip("()"),
+            })
+    return submodules
+
+
+def _collect_worktrees(root: Path) -> list[dict[str, Any]]:
+    rc_w, out_w, _ = _run_git(root, ["worktree", "list", "--porcelain"])
+    if rc_w != 0:
+        return []
+    worktrees: list[dict[str, Any]] = []
+    cur: dict[str, Any] = {}
+    for line in out_w.splitlines():
+        if not line.strip():
+            if cur:
+                worktrees.append(cur)
+                cur = {}
+            continue
+        if line.startswith("worktree "):
+            cur["path"] = line[9:].strip()
+            cur["is_main"] = Path(cur["path"]).resolve() == root
+        elif line.startswith("HEAD "):
+            cur["head"] = line[5:].strip()[:10]
+        elif line.startswith("branch "):
+            cur["branch"] = line[7:].strip().replace("refs/heads/", "")
+        elif line == "detached":
+            cur["branch"] = "(detached)"
+        elif line == "bare":
+            cur["bare"] = True
+    if cur:
+        worktrees.append(cur)
+    return worktrees
+
+
 def git_submodule_worktree(
     target_dir: str | Path,
     *,
@@ -568,94 +645,19 @@ def git_submodule_worktree(
 
     if act == "submodule_update":
         rc, out, serr = _run_git(root, ["submodule", "update", "--init", "--recursive"], timeout=120)
-        if rc != 0:
-            return {"ok": False, "error": (serr or out or "submodule update failed").strip()}
+        act_err = (serr or out or "submodule update failed").strip() if rc != 0 else None
     elif act == "worktree_add":
-        wt_raw = str(path or "").strip()
-        br = str(branch or "").strip()
-        if not wt_raw or wt_raw.startswith("-"):
-            return {"ok": False, "error": "Invalid worktree path"}
-        wt_path = Path(wt_raw).expanduser()
-        if not wt_path.is_absolute():
-            wt_path = (root.parent / wt_path).resolve()
-        else:
-            wt_path = wt_path.resolve()
-        if wt_path.exists() and (wt_path.is_file() or any(wt_path.iterdir())):
-            return {"ok": False, "error": "Target worktree path already exists and is not empty"}
-        args = ["worktree", "add", str(wt_path)]
-        if br:
-            if not _valid_ref(br):
-                return {"ok": False, "error": "Invalid branch name"}
-            args.append(br)
-        rc, out, werr = _run_git(root, args)
-        if rc != 0:
-            return {"ok": False, "error": (werr or out or "git worktree add failed").strip()}
+        act_err = _wt_add_action(root, path, branch)
     elif act == "worktree_remove":
-        wt_raw = str(path or "").strip()
-        if not wt_raw or wt_raw.startswith("-"):
-            return {"ok": False, "error": "Invalid worktree path"}
-        req_p = Path(wt_raw).expanduser()
-        req_resolved = req_p.resolve() if req_p.is_absolute() else (root.parent / req_p).resolve()
-        rc_chk, out_chk, _ = _run_git(root, ["worktree", "list", "--porcelain"])
-        registered: set[Path] = set()
-        if rc_chk == 0:
-            for ln in out_chk.splitlines():
-                if ln.startswith("worktree "):
-                    wp = Path(ln[9:].strip()).resolve()
-                    if wp != root:
-                        registered.add(wp)
-        if req_resolved not in registered:
-            return {"ok": False, "error": "Worktree path is not a registered linked worktree"}
-        rc, out, werr = _run_git(root, ["worktree", "remove", str(req_resolved)])
-        if rc != 0:
-            return {"ok": False, "error": (werr or out or "git worktree remove failed").strip()}
-    elif act != "list":
-        return {"ok": False, "error": f"Unsupported action: {action}"}
+        act_err = _wt_remove_action(root, path)
+    elif act == "list":
+        act_err = None
+    else:
+        act_err = f"Unsupported action: {action}"
 
-    # Collect current submodules
-    submodules: list[dict[str, str]] = []
-    if (root / ".gitmodules").is_file():
-        rc_s, out_s, _ = _run_git(root, ["submodule", "status"])
-        if rc_s == 0:
-            for line in out_s.splitlines():
-                if not line.strip():
-                    continue
-                prefix = line[0] if line[0] in ("-", "+", "U", " ") else " "
-                rest = line[1:].strip().split()
-                if len(rest) >= 2:
-                    submodules.append({
-                        "state": prefix.strip() or "clean",
-                        "sha": rest[0][:10],
-                        "path": rest[1],
-                        "describe": " ".join(rest[2:]).strip("()"),
-                    })
-
-    # Collect current worktrees
-    worktrees: list[dict[str, Any]] = []
-    rc_w, out_w, _ = _run_git(root, ["worktree", "list", "--porcelain"])
-    if rc_w == 0:
-        cur: dict[str, Any] = {}
-        for line in out_w.splitlines():
-            if not line.strip():
-                if cur:
-                    worktrees.append(cur)
-                    cur = {}
-                continue
-            if line.startswith("worktree "):
-                cur["path"] = line[9:].strip()
-                cur["is_main"] = Path(cur["path"]).resolve() == root
-            elif line.startswith("HEAD "):
-                cur["head"] = line[5:].strip()[:10]
-            elif line.startswith("branch "):
-                cur["branch"] = line[7:].strip().replace("refs/heads/", "")
-            elif line == "detached":
-                cur["branch"] = "(detached)"
-            elif line == "bare":
-                cur["bare"] = True
-        if cur:
-            worktrees.append(cur)
-
-    return {"ok": True, "submodules": submodules, "worktrees": worktrees}
+    if act_err:
+        return {"ok": False, "error": act_err}
+    return {"ok": True, "submodules": _collect_submodules(root), "worktrees": _collect_worktrees(root)}
 
 
 

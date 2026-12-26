@@ -17,9 +17,10 @@ async function openPreflightWizard() {
   setLoading(true, '正在執行發版前檢查');
   try {
     const res = await api('/preflight');
-    renderPreflightWizard(res);
+    if (typeof resetPreflightWizardUiState === 'function') resetPreflightWizardUiState();
     const dlg = document.getElementById('preflightModal');
     if (dlg && typeof dlg.showModal === 'function' && !dlg.open) dlg.showModal();
+    renderPreflightWizard(res, { initialOpen: true });
     if (window.azuInitSplitters) window.azuInitSplitters();
   } catch (err) { toast(err.message, true); }
   finally { setLoading(false); }
@@ -51,39 +52,117 @@ function setPfStopVisible(show, disabled = false) {
   btn.disabled = Boolean(disabled);
 }
 
-function pfTermReset(statusText, cls) {
-  const logEl = document.getElementById('pf-live-term');
-  const stEl = document.getElementById('pf-term-status');
-  setPfTermCollapsed(false);
-  if (window.setPfRightTab) window.setPfRightTab('term');
-  if (logEl) logEl.textContent = '';
-  if (stEl) { stEl.className = 'pill ' + (cls || 'warn'); stEl.textContent = statusText || '執行中'; }
-}
+const _PF_STEP_TERM_LABELS = {
+  1: '步驟 1 · 狀態與版號',
+  2: '步驟 2 · 版本快照',
+  3: '步驟 3 · 建置驗證',
+  4: '步驟 4 · 檢視並 Commit',
+  5: '步驟 5 · Push 遠端',
+};
+let _pfStepLogs = Object.create(null);
+let _pfActiveTermStep = 0;
 
-function pfTermAppend(line, statusText, cls) {
+function _pfRenderTermView(stepNum) {
+  const step = Number(stepNum) || _pfActiveTermStep || 0;
+  const entry = step ? _pfStepLogs[step] : null;
   const logEl = document.getElementById('pf-live-term');
   const stEl = document.getElementById('pf-term-status');
-  if (logEl && line !== undefined && line !== null) {
-    logEl.textContent += (logEl.textContent ? '\n' : '') + String(line);
+  const headEl = document.querySelector('#pf-term-wrap .pf-term-head > span');
+  if (headEl) {
+    const lbl = _PF_STEP_TERM_LABELS[step];
+    headEl.textContent = lbl ? ('終端機即時輸出 · ' + lbl) : '終端機即時輸出預覽';
+  }
+  if (logEl) {
+    logEl.textContent = (entry && entry.text) ? entry.text : (step ? '此步驟尚未產生終端機輸出。' : '');
     logEl.scrollTop = logEl.scrollHeight;
   }
-  if (stEl && statusText) {
-    stEl.className = 'pill ' + (cls || '');
-    stEl.textContent = statusText;
+  if (stEl) {
+    if (entry && entry.status) {
+      stEl.className = 'pill ' + (entry.cls || '');
+      stEl.textContent = entry.status;
+    } else {
+      stEl.className = 'pill';
+      stEl.textContent = '待機';
+    }
+  }
+}
+
+window.pfHasStepLog = function pfHasStepLog(stepNum) {
+  const entry = _pfStepLogs[Number(stepNum)];
+  return Boolean(entry && entry.text);
+};
+
+window.pfShowStepLog = function pfShowStepLog(stepNum, opts = {}) {
+  const step = Number(stepNum);
+  if (!step) return false;
+  const hasLog = window.pfHasStepLog(step);
+  const termPane = document.getElementById('pf-pane-term');
+  const termActive = Boolean(termPane && termPane.classList.contains('active'));
+  if (!hasLog && !termActive && !opts.forceSwitch) {
+    return false;
+  }
+  _pfActiveTermStep = step;
+  _pfRenderTermView(step);
+  if (opts.forceSwitch || (opts.switchTabIfPresent && hasLog)) {
+    setPfTermCollapsed(false);
+    if (window.setPfRightTab) window.setPfRightTab('term');
+  }
+  return hasLog;
+};
+
+function pfTermReset(statusText, cls, stepNum, opts = {}) {
+  const step = Number(stepNum) || _pfActiveTermStep || 3;
+  _pfActiveTermStep = step;
+  _pfStepLogs[step] = { text: '', status: statusText || '執行中', cls: cls || 'warn' };
+  if (opts.switchTab !== false) {
+    setPfTermCollapsed(false);
+    if (window.setPfRightTab) window.setPfRightTab('term');
+  }
+  _pfRenderTermView(step);
+}
+
+function pfTermAppend(line, statusText, cls, stepNum) {
+  const step = Number(stepNum) || _pfActiveTermStep || 3;
+  if (!_pfStepLogs[step]) _pfStepLogs[step] = { text: '', status: '待機', cls: '' };
+  const entry = _pfStepLogs[step];
+  if (line !== undefined && line !== null) {
+    entry.text += (entry.text ? '\n' : '') + String(line);
+  }
+  if (statusText) {
+    entry.status = statusText;
+    entry.cls = cls || '';
+  }
+  if (_pfActiveTermStep === step || !_pfActiveTermStep) {
+    _pfActiveTermStep = step;
+    _pfRenderTermView(step);
+  }
+}
+
+function pfTermSetText(fullText, statusText, cls, stepNum) {
+  const step = Number(stepNum) || _pfActiveTermStep || 3;
+  if (!_pfStepLogs[step]) _pfStepLogs[step] = { text: '', status: '待機', cls: '' };
+  const entry = _pfStepLogs[step];
+  entry.text = String(fullText || '');
+  if (statusText) {
+    entry.status = statusText;
+    entry.cls = cls || '';
+  }
+  if (_pfActiveTermStep === step) {
+    _pfRenderTermView(step);
   }
 }
 
 async function runPreflightBuildLive(actionId, label, opts = {}) {
   const keepLog = Boolean(opts.keepLog);
-  if (!keepLog) pfTermReset('執行中', 'warn');
-  pfTermAppend(`$ [BUILD] ${label || actionId}`, '執行中', 'warn');
+  const stepNum = Number(opts.step) || 3;
+  if (!keepLog) pfTermReset('執行中', 'warn', stepNum);
+  pfTermAppend(`$ [BUILD] ${label || actionId}`, '執行中', 'warn', stepNum);
   setLoading(true, '正在執行建置／驗證');
   try {
     const start = await api('/run-action', 'POST', { action_id: actionId, async: true });
     let st = start;
-    if (start && start.command) pfTermAppend('$ ' + start.command);
-    const logEl = document.getElementById('pf-live-term');
-    const basePrefix = logEl ? logEl.textContent : '';
+    if (start && start.command) pfTermAppend('$ ' + start.command, null, null, stepNum);
+    const basePrefix = (_pfStepLogs[stepNum] && _pfStepLogs[stepNum].text) ? _pfStepLogs[stepNum].text : '';
     if (start && start.job_id) {
       _activePfJobId = start.job_id;
       setPfStopVisible(true, false);
@@ -92,14 +171,15 @@ async function runPreflightBuildLive(actionId, label, opts = {}) {
         st = await api('/action-status?job_id=' + encodeURIComponent(start.job_id));
         if (!st || st.error) throw new Error((st && st.error) || '建置失敗');
         const outTxt = (st.output || '').trim();
-        if (logEl && outTxt) {
-          logEl.textContent = (basePrefix ? basePrefix + '\n' : '') + outTxt;
-          logEl.scrollTop = logEl.scrollHeight;
-        }
         const statusTxt = st.done
           ? (st.cancelled ? '已停止' : (st.ok ? 'OK' : `EXIT ${st.returncode}`))
           : `執行中 (${st.duration_sec}s)`;
-        pfTermAppend(null, statusTxt, st.done ? (st.ok ? 'ok' : 'err') : 'warn');
+        const statusCls = st.done ? (st.ok ? 'ok' : 'err') : 'warn';
+        if (outTxt) {
+          pfTermSetText((basePrefix ? basePrefix + '\n' : '') + outTxt, statusTxt, statusCls, stepNum);
+        } else {
+          pfTermAppend(null, statusTxt, statusCls, stepNum);
+        }
         if (st.done) break;
       }
     }
@@ -109,13 +189,13 @@ async function runPreflightBuildLive(actionId, label, opts = {}) {
       ? { status: 'ok', label: label || actionId, detail: '' }
       : { status: 'error', label: label || actionId, detail: st.cancelled ? '已手動停止' : (st.stderr || st.error || `EXIT ${st.returncode}`) };
     if (!keepLog) {
-      renderPreflightWizard(await api('/preflight'));
+      renderPreflightWizard(await api('/preflight'), { focusStep: st.ok ? 4 : 3, autoCollapseBefore: Boolean(st.ok) });
       toast(st.ok ? '建置／驗證通過' : '建置／驗證失敗', !st.ok);
     }
     return st;
   } catch (err) {
     _pfBuildState = { status: 'error', label: label || actionId, detail: err.message };
-    pfTermAppend('[ERROR] ' + err.message, '失敗', 'err');
+    pfTermAppend('[ERROR] ' + err.message, '失敗', 'err', stepNum);
     if (!keepLog) toast(err.message, true);
     return { ok: false, error: err.message };
   } finally {
@@ -141,48 +221,60 @@ document.getElementById('pf-term-stop')?.addEventListener('click', async () => {
   }
 });
 
+document.getElementById('pf-term-copy')?.addEventListener('click', () => {
+  const pre = document.getElementById('pf-live-term');
+  const btn = document.getElementById('pf-term-copy');
+  if (typeof window.azuCopyTerminalOutput === 'function') {
+    window.azuCopyTerminalOutput(pre ? pre.textContent : '', btn, { onNotify: (msg, isErr) => toast(msg, !!isErr) });
+  }
+});
+
 document.getElementById('pf-term-clear')?.addEventListener('click', () => {
-  const logEl = document.getElementById('pf-live-term');
-  const stEl = document.getElementById('pf-term-status');
-  if (logEl) logEl.textContent = '';
-  if (stEl) { stEl.className = 'pill'; stEl.textContent = '待機'; }
+  if (_pfActiveTermStep && _pfStepLogs[_pfActiveTermStep]) {
+    delete _pfStepLogs[_pfActiveTermStep];
+  }
+  _pfRenderTermView(_pfActiveTermStep);
 });
 
 document.getElementById('pf-prepare-btn').onclick = async () => {
-  pfTermReset('執行中', 'warn');
-  pfTermAppend('[1/3] Checking release status & version sync...');
   if (state.dirty && !(await window.azuConfirm(window.azuTranslateText('編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？')))) return;
+  pfTermReset('執行中', 'warn', 1);
+  pfTermAppend('[1/3] Checking release status & version sync...', '執行中', 'warn', 1);
   setLoading(true, '正在執行一鍵準備（步驟 1～3）');
   try {
     let res = await api('/preflight');
     const s = res.summary || {};
     if (s.has_version_json && s.version_synced === false && s.latest_log) {
-      pfTermAppend(`-> Syncing version.json to ${s.latest_log}`);
+      pfTermAppend(`-> Syncing version.json to ${s.latest_log}`, null, null, 1);
       res = (await api('/preflight/sync-version', 'POST', { version: s.latest_log })).preflight;
-      pfTermAppend('[OK] version.json synced');
+      pfTermAppend('[OK] version.json synced', 'OK', 'ok', 1);
     } else {
-      pfTermAppend('[OK] Version sync check complete');
+      pfTermAppend('[OK] Version sync check complete', 'OK', 'ok', 1);
     }
-    pfTermAppend('[2/3] Checking & updating version snapshot...');
+    pfTermReset('執行中', 'warn', 2);
+    pfTermAppend('[2/3] Checking & updating version snapshot...', '執行中', 'warn', 2);
     if (s.has_items && !s.snapshot_synced && s.latest_log) {
-      pfTermAppend(`-> Writing snapshot ${s.snapshot_file || ''} (${s.latest_log})`);
+      pfTermAppend(`-> Writing snapshot ${s.snapshot_file || ''} (${s.latest_log})`, null, null, 2);
       res = (await api('/snapshot', 'POST', { release_tag: s.latest_log })).preflight || await api('/preflight');
-      pfTermAppend('[OK] Version snapshot updated');
+      pfTermAppend('[OK] Version snapshot updated', 'OK', 'ok', 2);
     } else {
-      pfTermAppend('[OK] Version snapshot is up to date');
+      pfTermAppend('[OK] Version snapshot is up to date', 'OK', 'ok', 2);
     }
     const actions = (res.summary && res.summary.build_actions) || [];
+    let step3Passed = true;
+    pfTermReset('執行中', 'warn', 3);
     if (actions.length) {
-      pfTermAppend('[3/3] Running build / verification gate...');
-      const r = await runPreflightBuildLive(actions[0].id, actions[0].label || actions[0].id, { keepLog: true });
+      pfTermAppend('[3/3] Running build / verification gate...', '執行中', 'warn', 3);
+      const r = await runPreflightBuildLive(actions[0].id, actions[0].label || actions[0].id, { keepLog: true, step: 3 });
+      step3Passed = Boolean(r && r.ok);
       res = await api('/preflight');
-      pfTermAppend(r.ok ? '[DONE] Steps 1-3 complete. Review files in Step 4 before committing.' : '[FAIL] Step 3 build / verification failed. Inspect output above.', r.ok ? '已完成' : '失敗', r.ok ? 'ok' : 'err');
+      pfTermAppend(step3Passed ? '[DONE] Steps 1-3 complete. Review files in Step 4 before committing.' : '[FAIL] Step 3 build / verification failed. Inspect output above.', step3Passed ? '已完成' : '失敗', step3Passed ? 'ok' : 'err', 3);
     } else {
-      pfTermAppend('[3/3] No build hooks configured (skipped)');
-      pfTermAppend('[DONE] Steps 1-3 complete. Review files in Step 4 before committing.', '已完成', 'ok');
+      pfTermAppend('[3/3] No build hooks configured (skipped)', null, null, 3);
+      pfTermAppend('[DONE] Steps 1-3 complete. Review files in Step 4 before committing.', '已完成', 'ok', 3);
     }
-    renderPreflightWizard(res);
-    toast('已完成步驟 1～3 準備，請確認第 4 步檔案清單後 Commit');
+    renderPreflightWizard(res, { focusStep: step3Passed ? 4 : 3, autoCollapseBefore: step3Passed });
+    toast(step3Passed ? '已完成步驟 1～3 準備，請確認第 4 步檔案清單後 Commit' : '步驟 3 建置／驗證失敗，請檢視右側終端機輸出', !step3Passed);
   } catch (err) {
     pfTermAppend('[ERROR] ' + err.message, '失敗', 'err');
     toast(err.message, true);
@@ -235,9 +327,7 @@ const reloadLogBtn = document.getElementById('reload-log-btn');
 if (reloadLogBtn) {
   reloadLogBtn.onclick = async () => {
     if (state.dirty) {
-      const ok = typeof window.azuConfirm === 'function'
-        ? await window.azuConfirm('目前日誌有未儲存變更，重新載入將捨棄草稿，確定繼續？', { title: '重新載入目前日誌', confirmText: '重新載入', cancelText: '取消', danger: true })
-        : window.confirm('目前日誌有未儲存變更，重新載入將捨棄草稿，確定繼續？');
+      const ok = await window.azuConfirm('目前日誌有未儲存變更，重新載入將捨棄草稿，確定繼續？', { title: '重新載入目前日誌', confirmText: '重新載入', cancelText: '取消', danger: true });
       if (!ok) return;
     }
     await reloadCurrentStudioData(true);

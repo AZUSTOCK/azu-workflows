@@ -196,8 +196,6 @@ $("refreshAllBtn").addEventListener("click", async () => {
 
 if ($("fetchAllTagsBtn")) {
   $("fetchAllTagsBtn").addEventListener("click", () => window.azuWithBtnBusy($("fetchAllTagsBtn"), "拉取中…", async () => {
-    const moreWrap = $("trackedMoreWrap");
-    if (moreWrap) moreWrap.classList.remove("open");
     if (window.azuLoading) window.azuLoading(true, "正在拉取遠端 Tag");
     try {
       const data = await _wizFetch("/api/hub/git-fetch-all", {}, { checkOk: false });
@@ -249,6 +247,7 @@ $("importBundleFile").addEventListener("change", async (e) => {
 });
 
 async function runSyncAllNow(perRepoOverrides = null) {
+  if (window.azuLoading) window.azuLoading(true, "正在批次同步所有已追蹤專案");
   try {
     const payload = perRepoOverrides && Object.keys(perRepoOverrides).length ? { per_repo_overrides: perRepoOverrides } : {};
     const data = await _wizFetch("/api/registry/sync-all", payload);
@@ -262,6 +261,8 @@ async function runSyncAllNow(perRepoOverrides = null) {
     toast(t("toast_synced_all").replace("{ok}", okCount).replace("{total}", results.length), okCount !== results.length);
   } catch (err) {
     toast(err.message || "同步失敗", true);
+  } finally {
+    if (window.azuLoading) window.azuLoading(false);
   }
 }
 

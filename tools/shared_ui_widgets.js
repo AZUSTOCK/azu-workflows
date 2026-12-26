@@ -31,6 +31,8 @@
       .azu-tag-suggest-row .azu-tag-suggest.is-added{background:var(--tag-col,#64748b) !important;border-color:transparent !important;color:#ffffff !important;opacity:1 !important;}
       .azu-tag-suggest-row .azu-tag-suggest.is-added .azu-tag-dot{display:none;}
       .azu-tag-input.is-disabled,.azu-tag-suggest-row.is-disabled{opacity:.52;pointer-events:none;}
+      .azu-tag-input > .azu-combo-wrap{flex:1 1 220px;min-width:180px;}
+      .azu-tag-input > .azu-combo-wrap > .azu-tag-editor{width:100%;min-width:0;padding-right:22px !important;}
     `;
     document.head.appendChild(st);
   }
@@ -54,9 +56,10 @@
       separator: ', ',
       splitRe: rawOpts.splitRegex || /[,\uFF0C\r\n]+/,
       stripHash: false,
+      suggestMode: 'auto',
+      suggestMenuLabel: 'Common options',
       onChange: null,
     }, rawOpts);
-    if (rawOpts.splitRegex) cfg.splitRe = rawOpts.splitRegex;
 
     const colorMap = cfg.colors ? Object.assign({}, cfg.colors) : null;
     let tags = [];
@@ -102,21 +105,69 @@
     input.insertAdjacentElement('afterend', box);
 
     let sugWrap = null;
-    const _ensureSugWrap = () => {
-      if (sugWrap || !Array.isArray(cfg.suggestions) || !cfg.suggestions.length) return;
-      sugWrap = document.createElement('div');
-      sugWrap.className = 'azu-tag-suggest-row';
-      if (box.style.display === 'none') sugWrap.style.display = 'none';
-      box.insertAdjacentElement('afterend', sugWrap);
-      sugWrap.addEventListener('click', (e) => {
-        if (_isLocked()) return;
-        const sb = e.target && e.target.closest('[data-azu-sug-tag]');
-        if (!sb) return;
-        const tVal = sb.dataset.azuSugTag;
-        const tKey = _tagKey(tVal);
-        if (tags.some((x) => _tagKey(x) === tKey)) _remove(tVal);
-        else _add(tVal);
-      });
+    let combo = null;
+
+    const _useMenuMode = () => {
+      const cnt = Array.isArray(cfg.suggestions) ? cfg.suggestions.length : 0;
+      if (!cnt) return false;
+      if (cfg.suggestMode === 'menu') return true;
+      if (cfg.suggestMode === 'pills') return false;
+      return cnt > 6;
+    };
+
+    const _toComboItems = () => (cfg.suggestions || []).map(_normTag).filter(Boolean).map((v) => ({ value: v, label: v }));
+
+    const _ensureSugUI = () => {
+      const hasSugs = Array.isArray(cfg.suggestions) && cfg.suggestions.length > 0;
+      const wantMenu = _useMenuMode();
+      if (wantMenu) {
+        if (sugWrap && sugWrap.parentNode) { sugWrap.parentNode.removeChild(sugWrap); sugWrap = null; }
+        if (!combo) {
+          combo = azuCreateCombobox(editor, {
+            items: _toComboItems(),
+            showAllOnEmpty: true,
+            hideOnEmpty: true,
+            autoSelectFirst: false,
+            getExcludeSet: () => new Set(tags.map((t) => String(t).toLowerCase())),
+            onSelect: (it) => {
+              if (_isLocked()) return;
+              _add(it.value || it.label || '');
+              editor.value = '';
+              editor.focus();
+            },
+          });
+        } else {
+          combo.setItems(_toComboItems());
+        }
+      } else {
+        if (combo) {
+          const w = combo.wrap;
+          combo.destroy();
+          if (w && w.parentNode) {
+            w.parentNode.insertBefore(editor, w);
+            w.parentNode.removeChild(w);
+          }
+          combo = null;
+        }
+        if (hasSugs && !sugWrap) {
+          sugWrap = document.createElement('div');
+          sugWrap.className = 'azu-tag-suggest-row';
+          if (box.style.display === 'none') sugWrap.style.display = 'none';
+          box.insertAdjacentElement('afterend', sugWrap);
+          sugWrap.addEventListener('click', (e) => {
+            if (_isLocked()) return;
+            const sb = e.target && e.target.closest('[data-azu-sug-tag]');
+            if (!sb) return;
+            const tVal = sb.dataset.azuSugTag;
+            const tKey = _tagKey(tVal);
+            if (tags.some((x) => _tagKey(x) === tKey)) _remove(tVal);
+            else _add(tVal);
+          });
+        } else if (!hasSugs && sugWrap && sugWrap.parentNode) {
+          sugWrap.parentNode.removeChild(sugWrap);
+          sugWrap = null;
+        }
+      }
     };
 
     const _isLocked = () => Boolean(input.disabled || input.readOnly);
@@ -127,9 +178,10 @@
       if (sugWrap) sugWrap.classList.toggle('is-disabled', dis);
       box.querySelectorAll('button').forEach((b) => { b.disabled = dis; });
       if (sugWrap) sugWrap.querySelectorAll('button').forEach((b) => { b.disabled = dis; });
+      if (dis && combo) combo.close();
     };
 
-    _ensureSugWrap();
+    _ensureSugUI();
 
     const _render = () => {
       const disAttr = _isLocked() ? ' disabled' : '';
@@ -141,7 +193,9 @@
         const dblHint = global.azuTranslateText ? global.azuTranslateText('Double-click to edit') : 'Double-click to edit';
         return `<span class="azu-tag-chip${colCls}"${colStyle} data-azu-tag="${escHtml(tag)}" title="${escHtml(dblHint)}"><span class="azu-tag-text">${escHtml(cfg.prefix + tag)}</span><button type="button" class="azu-tag-rm" data-azu-rm-tag="${escHtml(tag)}" aria-label="${escHtml((global.azuTranslateText ? global.azuTranslateText('Remove') : 'Remove') + ' ' + tag)}"${disAttr}>\u00D7</button></span>`;
       }).join('');
-      if (sugWrap) {
+      if (combo) {
+        combo.setItems(_toComboItems());
+      } else if (sugWrap) {
         if (!Array.isArray(cfg.suggestions) || !cfg.suggestions.length) {
           sugWrap.innerHTML = '';
         } else {
@@ -259,9 +313,11 @@
       if (chip) { e.stopPropagation(); _startInlineEdit(chip); }
     });
     editor.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && combo && combo.hasActive()) return;
       if (e.key === 'Enter' || e.key === ',') {
         e.preventDefault();
         if (editor.value.trim()) { _add(editor.value); editor.value = ''; }
+        if (combo) combo.close();
       } else if (e.key === 'Backspace' && !editor.value && tags.length) {
         _remove(tags[tags.length - 1]);
       }
@@ -281,7 +337,7 @@
       setValues(arr, emit = false) { tags = _parse(Array.isArray(arr) ? arr.join(cfg.separator) : arr); _commit(emit); },
       setSuggestions(nextArr) {
         cfg.suggestions = Array.isArray(nextArr) ? nextArr.slice() : [];
-        _ensureSugWrap();
+        _ensureSugUI();
         _render();
       },
       setColors(nextColors) {
@@ -313,6 +369,7 @@
       _obsStyle.observe(box, { attributes: true, attributeFilter: ['style'] });
     }
     api.destroy = () => {
+      if (combo) { combo.destroy(); combo = null; }
       try { if (_obsAttr) _obsAttr.disconnect(); } catch {}
       try { if (_obsStyle) _obsStyle.disconnect(); } catch {}
       _obsAttr = null;
@@ -338,7 +395,7 @@
       .azu-combo-wrap{position:relative;display:inline-flex;align-items:center;min-width:0;max-width:100%;}
       .azu-combo-wrap > input{width:100%;padding-right:24px !important;box-sizing:border-box;}
       .azu-combo-caret{position:absolute;right:7px;top:50%;transform:translateY(-50%);pointer-events:none;font-size:10px;color:var(--muted,#94a3b8);opacity:.8;}
-      .azu-combo-menu{position:fixed;z-index:99999;max-height:260px;overflow-y:auto;background:var(--panel,#0f172a);border:1px solid var(--border,#334155);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.45);padding:4px;box-sizing:border-box;display:none;}
+      .azu-combo-menu{position:fixed;z-index:99999;max-height:260px;overflow-y:auto;scrollbar-gutter:stable;background:var(--panel,#0f172a);border:1px solid var(--border,#334155);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.45);padding:4px;box-sizing:border-box;display:none;}
       .azu-combo-menu.open{display:block;}
       .azu-combo-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:7px;font-size:12px;color:var(--text,#e2e8f0);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
       .azu-combo-item:hover,.azu-combo-item.is-active{background:rgba(56,189,248,.16);color:var(--text,#fff);}
@@ -565,7 +622,8 @@
     const st = document.createElement('style');
     st.id = 'azu-custom-picker-style';
     st.textContent = [
-      '.azu-csel-btn{display:inline-flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px;padding:4px 10px;border-radius:8px;border:1px solid var(--border,#273144);background:var(--field,var(--bg,#0b0f17));color:var(--text,#e6edf7);font:600 12.5px/1.3 var(--font-sans,system-ui,sans-serif);cursor:pointer;transition:border-color .15s ease,background .15s ease,box-shadow .15s ease;width:100%;max-width:100%;min-width:110px;text-align:left;}',
+      '.azu-csel-btn{display:inline-flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px;padding:4px 10px;border-radius:8px;border:1px solid var(--border,#273144);background:var(--field,var(--bg,#0b0f17));color:var(--text,#e6edf7);font:600 12.5px/1.3 var(--font-sans,system-ui,sans-serif);cursor:pointer;transition:border-color .15s ease,background .15s ease,box-shadow .15s ease;flex:1 1 140px;width:auto;max-width:100%;min-width:110px;text-align:left;}',
+      '.field>.azu-csel-btn,.azu-field>.azu-csel-btn{width:100%;flex:0 0 auto;}',
       '.azu-csel-btn:hover,.azu-csel-btn[aria-expanded="true"]{border-color:var(--border-accent,rgba(56,189,248,.5));background:color-mix(in srgb,var(--bg,#0b0f17) 85%,var(--accent,#38bdf8) 15%);}',
       '.azu-csel-btn:focus-visible{outline:2px solid var(--accent,#38bdf8);outline-offset:1px;}',
       '.azu-csel-btn:disabled{opacity:.48;cursor:not-allowed;}',
@@ -573,7 +631,7 @@
       '.azu-csel-dot{width:8px;height:8px;border-radius:999px;flex:0 0 auto;box-shadow:0 0 0 2px color-mix(in srgb,currentColor 20%,transparent);}',
       '.azu-csel-chev{width:6px;height:6px;border-right:1.8px solid var(--muted,#8fa0b8);border-bottom:1.8px solid var(--muted,#8fa0b8);transform:rotate(45deg) translateY(-1px);flex:0 0 auto;transition:transform .15s ease;}',
       '.azu-csel-btn[aria-expanded="true"] .azu-csel-chev{transform:rotate(-135deg) translateY(-1px);border-color:var(--accent,#38bdf8);}',
-      '.azu-csel-pop{position:fixed;z-index:9500;min-width:180px;max-width:280px;max-height:280px;overflow-y:auto;padding:6px;border-radius:10px;border:1px solid var(--border,#273144);background:var(--panel,#111722);color:var(--text,#e6edf7);box-shadow:0 14px 36px rgba(2,6,23,.52);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;}',
+      '.azu-csel-pop{position:fixed;z-index:9500;min-width:180px;max-width:280px;max-height:280px;overflow-y:auto;scrollbar-gutter:stable;padding:6px;border-radius:10px;border:1px solid var(--border,#273144);background:var(--panel,#111722);color:var(--text,#e6edf7);box-shadow:0 14px 36px rgba(2,6,23,.52);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;}',
       '.azu-csel-pop.is-single{grid-template-columns:minmax(0,1fr);}',
       '.azu-csel-opt{display:inline-flex;align-items:center;gap:7px;padding:6px 8px;border-radius:7px;border:1px solid transparent;background:transparent;color:var(--text,#e6edf7);font:600 11.5px/1.25 var(--font-sans,system-ui,sans-serif);cursor:pointer;text-align:left;min-width:0;transition:background .12s ease,border-color .12s ease;}',
       '.azu-csel-opt span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
@@ -1122,6 +1180,333 @@
       }
     };
   }
+
+
+  /* ===== Stage A: Dual-Mode Blocks <-> Raw Text, Floating Action Bar & Cross-Tool Handoff ===== */
+
+  function azuBindDualModeEditor(rootEl, opts) {
+    opts = opts || {};
+    const doc = (rootEl && rootEl.ownerDocument) || document;
+    let mode = opts.initialMode === 'raw' ? 'raw' : 'visual';
+    const unbinders = [];
+
+    function getTab(m) { return rootEl ? rootEl.querySelector('[data-dual-tab="' + m + '"]') : null; }
+    function getPane(m) { return rootEl ? rootEl.querySelector('[data-dual-pane="' + m + '"]') : null; }
+    function getRawInput() {
+      if (opts.rawEl) return opts.rawEl;
+      return rootEl ? rootEl.querySelector('[data-dual-raw], textarea.azu-dual-raw-ta') : null;
+    }
+
+    function applyDom(nextMode) {
+      mode = nextMode;
+      ['visual', 'raw'].forEach(function (m) {
+        const t = getTab(m);
+        const p = getPane(m);
+        const active = m === mode;
+        if (t) {
+          t.classList.toggle('active', active);
+          t.setAttribute('aria-selected', active ? 'true' : 'false');
+        }
+        if (p) p.classList.toggle('active', active);
+      });
+      if (typeof opts.onModeChange === 'function') opts.onModeChange(mode);
+    }
+
+    function setMode(nextMode, force) {
+      const target = nextMode === 'raw' ? 'raw' : 'visual';
+      if (!force && target === mode) return true;
+      const rawEl = getRawInput();
+      if (target === 'raw') {
+        if (typeof opts.toRaw === 'function') {
+          try {
+            const rawText = opts.toRaw();
+            if (rawEl && typeof rawText === 'string') rawEl.value = rawText;
+          } catch (err) {
+            if (typeof global.azuToast === 'function') global.azuToast(String(err && err.message ? err.message : err), 'err');
+            return false;
+          }
+        }
+        applyDom('raw');
+        return true;
+      }
+      if (typeof opts.fromRaw === 'function') {
+        const rawText = rawEl ? String(rawEl.value || '') : '';
+        try {
+          const res = opts.fromRaw(rawText);
+          if (res && typeof res === 'object' && res.ok === false) {
+            const fb = typeof global.azuUiString === 'function' ? global.azuUiString('dualParseError', 'Unable to parse raw text into blocks.') : 'Unable to parse raw text into blocks.';
+            if (typeof global.azuToast === 'function') global.azuToast(String(res.error || fb), 'err');
+            return false;
+          }
+        } catch (err) {
+          if (typeof global.azuToast === 'function') global.azuToast(String(err && err.message ? err.message : err), 'err');
+          return false;
+        }
+      }
+      applyDom('visual');
+      return true;
+    }
+
+    ['visual', 'raw'].forEach(function (m) {
+      const t = getTab(m);
+      if (!t) return;
+      const onClick = function () { setMode(m, false); };
+      t.addEventListener('click', onClick);
+      unbinders.push(function () { t.removeEventListener('click', onClick); });
+    });
+
+    if (opts.shortcut !== false) {
+      const onKey = function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && String(e.key || '').toLowerCase() === 'm') {
+          if (!rootEl || !rootEl.isConnected) return;
+          e.preventDefault();
+          setMode(mode === 'visual' ? 'raw' : 'visual', false);
+        }
+      };
+      doc.addEventListener('keydown', onKey);
+      unbinders.push(function () { doc.removeEventListener('keydown', onKey); });
+    }
+
+    applyDom(mode);
+    return {
+      getMode: function () { return mode; },
+      setMode: setMode,
+      syncToRaw: function () { return setMode('raw', true); },
+      syncToVisual: function () { return setMode('visual', true); },
+      destroy: function () {
+        for (let i = 0; i < unbinders.length; i++) { try { unbinders[i](); } catch (_) {} }
+      },
+    };
+  }
+
+  function azuCreateFloatingActionBar(opts) {
+    opts = opts || {};
+    const mount = opts.mount || document.body;
+    const uiStr = typeof global.azuUiString === 'function' ? global.azuUiString : function (_, fb) { return fb; };
+    const el = document.createElement('div');
+    el.className = 'azu-float-bar';
+    el.setAttribute('role', 'region');
+    el.setAttribute('aria-label', opts.ariaLabel || uiStr('selectionActions', 'Selection actions'));
+
+    const countEl = document.createElement('span');
+    countEl.className = 'azu-float-count';
+    const actsEl = document.createElement('div');
+    actsEl.className = 'azu-float-acts';
+    el.appendChild(countEl);
+    el.appendChild(actsEl);
+    mount.appendChild(el);
+
+    let actions = Array.isArray(opts.actions) ? opts.actions : [];
+    let currentCtx = null;
+
+    function renderActions() {
+      actsEl.innerHTML = '';
+      for (let i = 0; i < actions.length; i++) {
+        const act = actions[i];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'azu-btn small' + (act.variant ? ' ' + act.variant : '');
+        if (act.id) btn.setAttribute('data-action-id', String(act.id));
+        if (act.disabled) btn.disabled = true;
+        btn.textContent = String(act.label || act.id || '');
+        if (act.title) btn.title = String(act.title);
+        btn.addEventListener('click', function () {
+          if (typeof act.onClick === 'function') act.onClick(currentCtx);
+        });
+        actsEl.appendChild(btn);
+      }
+      if (typeof opts.onClear === 'function') {
+        const clr = document.createElement('button');
+        clr.type = 'button';
+        clr.className = 'azu-btn small';
+        clr.textContent = opts.clearLabel || uiStr('clearSelection', 'Clear');
+        clr.addEventListener('click', function () { opts.onClear(currentCtx); });
+        actsEl.appendChild(clr);
+      }
+    }
+
+    renderActions();
+    return {
+      el: el,
+      update: function (count, ctx) {
+        currentCtx = ctx;
+        const n = Number(count) || 0;
+        const fmt = typeof opts.formatCount === 'function'
+          ? opts.formatCount(n)
+          : String(n) + ' ' + uiStr('selectedItems', 'selected');
+        countEl.textContent = fmt;
+        el.classList.toggle('is-open', n > 0);
+      },
+      setActions: function (next) { actions = Array.isArray(next) ? next : []; renderActions(); },
+      setActionDisabled: function (id, disabled) {
+        const key = String(id || '');
+        if (!key) return;
+        const btns = actsEl.querySelectorAll ? actsEl.querySelectorAll('button[data-action-id]') : [];
+        for (let i = 0; i < btns.length; i++) {
+          if (btns[i].getAttribute('data-action-id') === key) btns[i].disabled = Boolean(disabled);
+        }
+      },
+      hide: function () { el.classList.remove('is-open'); },
+      destroy: function () { if (el.parentNode) el.parentNode.removeChild(el); },
+    };
+  }
+
+  const HANDOFF_STORAGE_KEY = 'azu_handoff_payload';
+  const HANDOFF_TTL_MS = 5 * 60 * 1000;
+
+  function azuPublishHandoff(targetTool, payload) {
+    const rec = {
+      target: String(targetTool || ''),
+      payload: payload || {},
+      ts: Date.now(),
+    };
+    try {
+      global.sessionStorage.setItem(HANDOFF_STORAGE_KEY, JSON.stringify(rec));
+    } catch (_) {}
+    try {
+      if (global.parent && global.parent !== global) {
+        global.parent.postMessage({ type: 'azu-handoff', target: rec.target, payload: rec.payload }, global.location.origin);
+      }
+    } catch (_) {}
+    return rec;
+  }
+
+  function azuConsumeHandoff(targetTool) {
+    try {
+      const raw = global.sessionStorage.getItem(HANDOFF_STORAGE_KEY);
+      if (!raw) return null;
+      const rec = JSON.parse(raw);
+      if (!rec || typeof rec !== 'object') return null;
+      if (Date.now() - Number(rec.ts || 0) > HANDOFF_TTL_MS) {
+        global.sessionStorage.removeItem(HANDOFF_STORAGE_KEY);
+        return null;
+      }
+      if (targetTool && rec.target && String(rec.target) !== String(targetTool)) return null;
+      global.sessionStorage.removeItem(HANDOFF_STORAGE_KEY);
+      return rec.payload || {};
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function azuCreateHandoffDock(opts) {
+    opts = opts || {};
+    const mount = opts.mount || document.body;
+    const uiStr = typeof global.azuUiString === 'function' ? global.azuUiString : function (_, fb) { return fb; };
+    const el = document.createElement('aside');
+    el.className = 'azu-handoff-dock';
+    el.setAttribute('aria-label', opts.ariaLabel || uiStr('handoffDock', 'Cross-tool dock'));
+
+    const head = document.createElement('div');
+    head.className = 'azu-handoff-head';
+    const titleEl = document.createElement('span');
+    titleEl.textContent = opts.title || uiStr('handoffTitle', 'Quick Handoff');
+    const headBtns = document.createElement('div');
+    headBtns.style.display = 'inline-flex';
+    headBtns.style.gap = '4px';
+
+    const colBtn = document.createElement('button');
+    colBtn.type = 'button';
+    colBtn.className = 'azu-btn xs';
+    colBtn.textContent = '-';
+    colBtn.title = uiStr('toggleCollapse', 'Collapse / Expand');
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'azu-btn xs';
+    closeBtn.textContent = 'x';
+    closeBtn.title = uiStr('close', 'Close');
+
+    headBtns.appendChild(colBtn);
+    headBtns.appendChild(closeBtn);
+    head.appendChild(titleEl);
+    head.appendChild(headBtns);
+
+    const body = document.createElement('div');
+    body.className = 'azu-handoff-body';
+    const summaryEl = document.createElement('div');
+    const chipsEl = document.createElement('div');
+    chipsEl.className = 'azu-handoff-chips';
+    const actsEl = document.createElement('div');
+    actsEl.className = 'azu-handoff-acts';
+    body.appendChild(summaryEl);
+    body.appendChild(chipsEl);
+    body.appendChild(actsEl);
+
+    el.appendChild(head);
+    el.appendChild(body);
+    mount.appendChild(el);
+
+    function toggleCollapse() {
+      const collapsed = el.classList.toggle('is-collapsed');
+      colBtn.textContent = collapsed ? '+' : '-';
+    }
+    colBtn.addEventListener('click', toggleCollapse);
+    closeBtn.addEventListener('click', function () { el.classList.remove('is-open'); });
+
+    return {
+      el: el,
+      setContext: function (ctx) {
+        ctx = ctx || {};
+        if (ctx.title) titleEl.textContent = String(ctx.title);
+        summaryEl.textContent = String(ctx.summary || '');
+        summaryEl.style.display = ctx.summary ? '' : 'none';
+        chipsEl.innerHTML = '';
+        const items = Array.isArray(ctx.items) ? ctx.items : [];
+        for (let i = 0; i < items.length; i++) {
+          const sp = document.createElement('span');
+          sp.className = 'azu-badge';
+          sp.textContent = String(items[i]);
+          chipsEl.appendChild(sp);
+        }
+        chipsEl.style.display = items.length ? '' : 'none';
+        actsEl.innerHTML = '';
+        const acts = Array.isArray(ctx.actions) ? ctx.actions : [];
+        for (let i = 0; i < acts.length; i++) {
+          const act = acts[i];
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'azu-btn small' + (act.variant ? ' ' + act.variant : '');
+          b.textContent = String(act.label || act.target || '');
+          b.addEventListener('click', function () {
+            if (act.target) azuPublishHandoff(act.target, act.payload || { items: items });
+            if (typeof act.onClick === 'function') act.onClick(act);
+          });
+          actsEl.appendChild(b);
+        }
+        if (ctx.open !== false) el.classList.add('is-open');
+      },
+      open: function () { el.classList.add('is-open'); },
+      close: function () { el.classList.remove('is-open'); },
+      toggleCollapse: toggleCollapse,
+      destroy: function () { if (el.parentNode) el.parentNode.removeChild(el); },
+    };
+  }
+
+  global.azuBindDualModeEditor = azuBindDualModeEditor;
+  global.azuCreateFloatingActionBar = azuCreateFloatingActionBar;
+  function azuBuildHandoffActions(currentTool, payload, entries) {
+    const cur = String(currentTool || '');
+    const list = Array.isArray(entries) ? entries : [];
+    const out = [];
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      if (!it || !it.target || String(it.target) === cur) continue;
+      out.push({
+        label: String(it.label || it.target),
+        target: String(it.target),
+        variant: it.variant !== undefined ? it.variant : (out.length === 0 ? 'primary' : ''),
+        payload: it.payload !== undefined ? it.payload : (payload || {}),
+        onClick: typeof it.onClick === 'function' ? it.onClick : undefined,
+      });
+    }
+    return out;
+  }
+
+  global.azuCreateHandoffDock = azuCreateHandoffDock;
+  global.azuPublishHandoff = azuPublishHandoff;
+  global.azuConsumeHandoff = azuConsumeHandoff;
+  global.azuBuildHandoffActions = azuBuildHandoffActions;
 
   global.azuBindBlockSort = azuBindBlockSort;
 })(window);

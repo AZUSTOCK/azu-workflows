@@ -329,8 +329,9 @@
   }
 
   // ── 8. Stepper Wizards: Safe Commit & Push, Signing Setup, Repo Cleanup ───
-  function openSafeCommitWizard() {
+  async function openSafeCommitWizard() {
     if (typeof window.azuOpenStepperModal !== 'function') { toast(_tr('流程精靈元件尚未載入'), true); return; }
+    if (window.gwEnsureFreshState) await window.gwEnsureFreshState();
     const files = (typeof state !== 'undefined' && state.data && Array.isArray(state.data.files)) ? state.data.files : [];
     const staged = files.filter((f) => f && f.staged);
     const risky = files.filter((f) => /(^|\/)(\.env(\..+)?|.*\.(pem|key|p12)|.*_ori\.[^/]+)$/i.test(String(f.path || '').replace(/\\/g, '/')));
@@ -445,18 +446,18 @@
             ctrl.appendLog(`$ git commit -m ${JSON.stringify(msg)}`);
             const cr = await _post('/api/git-wb/commit', { message: msg });
             if (!cr || !cr.ok) throw new Error((cr && cr.error) || 'git commit failed');
-            ctrl.appendLog(cr.message || 'Commit OK');
+            ctrl.appendLog(cr.output || cr.message || 'Commit OK');
             if (ctrl.q('#gwScPullChk')?.checked) {
               ctrl.appendLog('$ git pull --ff-only');
               const pr = await _post('/api/git-wb/pull', {});
               if (!pr || !pr.ok) throw new Error((pr && pr.error) || 'git pull failed');
-              ctrl.appendLog(pr.message || 'Pull OK');
+              ctrl.appendLog(pr.output || pr.message || 'Pull OK');
             }
             if (ctrl.q('#gwScPushChk')?.checked) {
               ctrl.appendLog('$ git push');
               const psr = await _post('/api/git-wb/push', {});
               if (!psr || !psr.ok) throw new Error((psr && psr.error) || 'git push failed');
-              ctrl.appendLog(psr.message || 'Push OK');
+              ctrl.appendLog(psr.output || psr.message || 'Push OK');
             }
             ctrl.setStepState('exec', 'ok', _tr('已完成'), 'ok');
             ctrl.setOverallBadge(_tr('全部完成'), 'ok');
@@ -583,7 +584,6 @@
         ctrl.q('#gwSwCopyCmdBtn').onclick = () => {
           const txt = cmdEl ? cmdEl.textContent : '';
           if (window.azuCopyTextWithToast) window.azuCopyTextWithToast(txt, _tr('已複製 gh 指令'));
-          else if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast(_tr('已複製 gh 指令')));
         };
         ctrl.q('#gwSwVerifyBtn').onclick = async () => {
           await probe();

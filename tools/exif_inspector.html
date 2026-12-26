@@ -70,6 +70,7 @@
         <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
           <button type="button" id="signSelBtn" class="azu-btn small" disabled><span data-svg="save"></span><span>寫入作者資訊</span></button>
           <button type="button" id="openBackupsBtn" class="azu-btn small" data-tooltip="檢視、比對、採用或刪除每張圖片的 EXIF 中繼資料備份"><span data-svg="undo"></span><span>備份管理</span></button>
+          <button type="button" id="btnExifWizard" class="azu-btn small"><span data-svg="sparkle"></span><span>流程精靈</span></button>
           <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="exif-inspector"><span data-svg="book"></span><span>使用說明書</span></button>
         </div>
       </div>
@@ -82,11 +83,11 @@
 
   <div class="azu-card">
     <div class="azu-row azu-sticky-bar">
-      <select id="repoSelect" class="azu-input" style="width:auto;max-width:200px;display:none;" aria-label="快速切換已追蹤專案"></select>
+      <select id="repoSelect" class="azu-select" style="width:auto;max-width:200px;display:none;" aria-label="快速切換已追蹤專案"></select>
       <input id="targetDir" class="azu-input" style="flex:1;min-width:240px;" placeholder="輸入要掃描圖片的專案或資料夾路徑…" />
       <button type="button" class="azu-btn small" id="browseDirBtn" style="white-space:nowrap;display:inline-flex;align-items:center;gap:5px;"><span data-svg="folder"></span><span>選擇資料夾…</span></button>
-      <input type="text" id="pathSearchInput" class="azu-input" placeholder="篩選路徑、作者或版權…" style="max-width:220px;" />
-      <select id="filterMode" class="azu-input" style="width:auto;min-width:170px;">
+      <input type="text" id="pathSearchInput" class="azu-input" placeholder="篩選路徑、作者或版權…" list="exifPathSearchList" autocomplete="off" style="max-width:220px;" /><datalist id="exifPathSearchList"></datalist>
+      <select id="filterMode" class="azu-select" style="width:auto;min-width:170px;">
         <option value="all">顯示全部圖片</option>
         <option value="signed">僅顯示含版權簽章</option>
         <option value="unsigned">僅顯示無版權簽章</option>
@@ -96,7 +97,7 @@
         <option value="gps">僅顯示含 GPS 座標</option>
         <option value="clean">僅顯示乾淨圖片</option>
       </select>
-      <select id="authorFilterSelect" class="azu-input" style="width:auto;min-width:170px;max-width:260px;display:none;" aria-label="依作者／版權簽章篩選"></select>
+      <select id="authorFilterSelect" class="azu-select" style="width:auto;min-width:170px;max-width:260px;display:none;" aria-label="依作者／版權簽章篩選"></select>
     </div>
     <div class="azu-row" style="margin-top:8px;justify-content:space-between;">
       <label id="preserveCopyLabel" data-tooltip="執行「清理已勾選 EXIF」刪除 GPS、相機、拍攝時間等隱私中繼資料時，保留圖片原本的作者與版權欄位（僅適用點陣圖；不含寫入新簽章）" style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-soft);cursor:pointer;">

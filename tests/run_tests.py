@@ -6,9 +6,11 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 import io
 import json
+import math
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import time
 import unicodedata
@@ -82,6 +84,7 @@ def _iter_test_cases(suite: unittest.TestSuite):
 
 
 _LAST_FAILED_CACHE = ROOT / ".azu-backups" / ".last_failed_tests.json"
+_TIMINGS_CACHE = ROOT / ".azu-backups" / ".test_timings.json"
 _REQUIRED_CORE_FILES = (
     "tools/shared_ui.js",
     "tools/shared_ui_widgets.js",
@@ -106,6 +109,76 @@ def _run_preflight_checks() -> list[str]:
     return warnings
 
 
+
+_CHANGED_PATH_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("tools/tool_runtime.py", ("test_shared_lib", "test_ui_standards", "test_seo_studio", "test_hub_enhancements", "test_workflows")),
+    ("tools/i18n_packs.json", ("test_ui_standards", "test_shared_lib")),
+    ("tools/base_ui.css", ("test_ui_standards",)),
+    ("tools/shared_ui.js", ("test_ui_standards", "test_new_tools")),
+    ("tools/shared_ui_modals.js", ("test_ui_standards", "test_new_tools")),
+    ("tools/hub_server.py", ("test_hub_enhancements", "test_workflows", "test_seo_studio")),
+    ("tools/hub.html", ("test_hub_enhancements", "test_ui_standards")),
+    ("tools/hub_assets/", ("test_hub_enhancements", "test_ui_standards")),
+    ("tools/git_workbench", ("test_git_enhancements", "test_new_tools", "test_ui_standards")),
+    ("tools/seo_studio", ("test_seo_studio", "test_ui_standards")),
+    ("tools/seo_core.py", ("test_seo_studio",)),
+    ("tools/shared_lib", ("test_shared_lib", "test_ui_standards")),
+    ("tools/repo_guard", ("test_repo_guard", "test_ui_standards")),
+    ("tools/text_inspector", ("test_text_inspector", "test_ui_standards")),
+    ("tools/repo_docs_studio", ("test_repo_docs_studio", "test_ui_standards")),
+    ("tools/svg_auditor", ("test_svg_auditor",)),
+    ("tools/link_checker", ("test_link_checker",)),
+    ("tools/dep_auditor", ("test_dep_auditor",)),
+    ("scripts/version_log_studio/", ("test_version_log_studio", "test_scoped_changelog", "test_ui_standards")),
+    ("scripts/discord", ("test_discord_enhancements",)),
+)
+
+
+def _detect_changed_modules() -> set[str]:
+    """Infer affected test module names from uncommitted (or HEAD~1..HEAD) git changes."""
+    paths: list[str] = []
+    try:
+        p = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=str(ROOT), capture_output=True, text=True, timeout=5,
+        )
+        if p.returncode == 0 and p.stdout.strip():
+            for line in p.stdout.splitlines():
+                raw = line[3:].strip() if len(line) > 3 else ""
+                if " -> " in raw:
+                    raw = raw.split(" -> ", 1)[1].strip()
+                raw = raw.strip('"')
+                if raw:
+                    paths.append(raw.replace("\\", "/"))
+        if not paths:
+            p2 = subprocess.run(
+                ["git", "diff", "--name-only", "HEAD~1..HEAD"],
+                cwd=str(ROOT), capture_output=True, text=True, timeout=5,
+            )
+            if p2.returncode == 0:
+                paths = [ln.strip().replace("\\", "/") for ln in p2.stdout.splitlines() if ln.strip()]
+    except Exception:
+        return set()
+    if not paths:
+        return set()
+    all_test_stems = {f.stem for f in (ROOT / "tests").glob("test_*.py")}
+    matched: set[str] = set()
+    for rel in paths:
+        low = rel.lower()
+        if low.startswith("tests/test_") and low.endswith(".py"):
+            matched.add(Path(rel).stem)
+            continue
+        for prefix, mods in _CHANGED_PATH_RULES:
+            if low.startswith(prefix.lower()):
+                matched.update(m for m in mods if m in all_test_stems)
+        stem = Path(rel).stem.lower()
+        if stem and len(stem) >= 4:
+            for ts in all_test_stems:
+                if stem in ts.lower():
+                    matched.add(ts)
+    return matched
+
+
 def _load_last_failed() -> set[str]:
     try:
         data = json.loads(_LAST_FAILED_CACHE.read_text(encoding="utf-8"))
@@ -123,6 +196,47 @@ def _save_last_failed(failed_ids: list[str], *, full_run: bool) -> None:
             _LAST_FAILED_CACHE.write_text(json.dumps(sorted(set(failed_ids)), indent=2) + "\n", encoding="utf-8")
         elif full_run and _LAST_FAILED_CACHE.is_file():
             _LAST_FAILED_CACHE.unlink()
+    except Exception:
+        pass
+
+
+def _load_test_timings() -> tuple[dict[str, float], dict[str, float]]:
+    """Load cached historical per-test and per-module durations (seconds) for LPT scheduling."""
+    try:
+        data = json.loads(_TIMINGS_CACHE.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            raw_t = data.get("tests") if isinstance(data.get("tests"), dict) else {}
+            raw_m = data.get("modules") if isinstance(data.get("modules"), dict) else {}
+            t_map = {str(k): float(v) for k, v in raw_t.items() if isinstance(v, (int, float)) and v >= 0}
+            m_map = {str(k): float(v) for k, v in raw_m.items() if isinstance(v, (int, float)) and v >= 0}
+            return t_map, m_map
+    except Exception:
+        pass
+    return {}, {}
+
+
+def _save_test_timings(module_stats: dict[str, dict]) -> None:
+    """Merge observed test/module durations into the timing cache using an EMA."""
+    if not module_stats:
+        return
+    try:
+        t_map, m_map = _load_test_timings()
+        for mod, st in module_stats.items():
+            mod_dt = float(st.get("time") or 0.0)
+            if mod_dt > 0:
+                prev_m = m_map.get(mod)
+                m_map[mod] = round(0.7 * mod_dt + 0.3 * prev_m, 4) if prev_m is not None else round(mod_dt, 4)
+            for item in (st.get("tests") or ()):
+                tid = str(item.get("id") or "")
+                dt = float(item.get("time") or 0.0)
+                if tid and dt >= 0:
+                    prev_t = t_map.get(tid)
+                    t_map[tid] = round(0.7 * dt + 0.3 * prev_t, 4) if prev_t is not None else round(dt, 4)
+        _TIMINGS_CACHE.parent.mkdir(parents=True, exist_ok=True)
+        _TIMINGS_CACHE.write_text(
+            json.dumps({"tests": t_map, "modules": m_map}, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
     except Exception:
         pass
 
@@ -209,6 +323,7 @@ def _group_suite(
     category_filter: str = "",
     keyword_filter: str = "",
     only_ids: set[str] | None = None,
+    only_modules: set[str] | None = None,
 ) -> unittest.TestSuite:
     filt = category_filter.strip().lower()
     kw = keyword_filter.strip().lower()
@@ -225,6 +340,8 @@ def _group_suite(
             if kw in tc.id().lower()
             or kw in _module_category(tc.__class__.__module__.split(".")[-1]).lower()
         ]
+    if only_modules is not None:
+        cases = [tc for tc in cases if tc.__class__.__module__.split(".")[-1] in only_modules]
     if only_ids is not None:
         cases = [tc for tc in cases if tc.id() in only_ids]
     cases.sort(
@@ -459,8 +576,9 @@ class _WorkerResult(unittest.TestResult):
         self.err_items.append((test.id(), tb))
 
 
-_CHUNK_THRESHOLD = 6
-_CHUNK_SIZE = 5
+_CHUNK_THRESHOLD = 12
+_CHUNK_SIZE = 12
+_HEAVY_MODULE_SEC = 0.8
 
 
 def _run_module_worker(mod_name: str, tests_dir: str, root_dir: str, test_ids: list[str] | None = None) -> dict:
@@ -499,17 +617,39 @@ def _run_module_worker(mod_name: str, tests_dir: str, root_dir: str, test_ids: l
 
 
 def _build_work_chunks(suite: unittest.TestSuite, *, filtered: bool = False) -> list[tuple[str, list[str] | None]]:
-    """Split large test modules into balanced test-ID chunks while keeping setUpClass classes intact."""
+    """Split large/heavy test modules into LPT-balanced chunks while keeping setUpClass classes intact."""
+    t_timings, m_timings = _load_test_timings()
     mod_cases: dict[str, list[unittest.TestCase]] = {}
     for tc in _iter_test_cases(suite):
         m = tc.__class__.__module__.split(".")[-1]
         mod_cases.setdefault(m, []).append(tc)
 
-    ordered_mods = sorted(mod_cases.keys(), key=lambda m: (-len(mod_cases[m]), m))
+    _HEAVY_TOKENS = (
+        "test_audit6_", "test_cli_check_json_modes", "test_hub_dispatch_utility_tool_post",
+        "test_runs_cleanly_on_azu_workflows_repo", "test_preflight_wizard_and_guide_section_jump",
+        "test_hub_managed_projects_and_open_project_preview_routes",
+    )
+
+    def _est_test_sec(tid: str) -> float:
+        if tid in t_timings:
+            return max(0.005, t_timings[tid])
+        return 0.6 if any(tok in tid for tok in _HEAVY_TOKENS) else 0.04
+
+    def _est_mod_sec(mod: str, cases: list[unittest.TestCase]) -> float:
+        if mod in m_timings and not filtered:
+            return max(0.01, m_timings[mod])
+        if cases and any(tc.id() in t_timings for tc in cases):
+            return sum(_est_test_sec(tc.id()) for tc in cases)
+        if mod == "test_svg_auditor":
+            return 1.2
+        return sum(_est_test_sec(tc.id()) for tc in cases)
+
+    ordered_mods = sorted(mod_cases.keys(), key=lambda m: (-_est_mod_sec(m, mod_cases[m]), -len(mod_cases[m]), m))
     chunks: list[tuple[str, list[str] | None]] = []
     for mod in ordered_mods:
         cases = mod_cases[mod]
-        if len(cases) <= _CHUNK_THRESHOLD:
+        est_mod = _est_mod_sec(mod, cases)
+        if len(cases) <= _CHUNK_THRESHOLD and est_mod < _HEAVY_MODULE_SEC:
             chunks.append((mod, [tc.id() for tc in cases] if filtered else None))
             continue
         # Keep classes with custom setUpClass/tearDownClass together so fixtures run once.
@@ -520,27 +660,35 @@ def _build_work_chunks(suite: unittest.TestSuite, *, filtered: bool = False) -> 
             or getattr(getattr(tc.__class__, "tearDownClass", None), "__func__", None) is not base_teardown
             for tc in cases
         )
-        if has_class_fixture:
+        if has_class_fixture or len(cases) <= 2:
             chunks.append((mod, [tc.id() for tc in cases] if filtered else None))
             continue
-        ids = [tc.id() for tc in cases]
-        for i in range(0, len(ids), _CHUNK_SIZE):
-            chunks.append((mod, ids[i : i + _CHUNK_SIZE]))
-    # LPT (Longest Processing Time first): dispatch heavier chunks first to minimize tail idle time.
-    _HEAVY_TOKENS = (
-        "test_audit6_", "test_cli_check_json_modes", "test_hub_dispatch_utility_tool_post",
-        "test_runs_cleanly_on_azu_workflows_repo", "test_preflight_wizard_and_guide_section_jump",
-        "test_hub_managed_projects_and_open_project_preview_routes",
-    )
-    def _chunk_weight(ch: tuple[str, list[str] | None]) -> tuple[int, int, str]:
+        # LPT bin-packing across chunks so slow tests within a module are spread across workers.
+        n_bins = max(2, math.ceil(len(cases) / _CHUNK_SIZE))
+        n_bins = min(n_bins, len(cases))
+        ids_sorted = sorted((tc.id() for tc in cases), key=lambda tid: (-_est_test_sec(tid), tid))
+        bins: list[tuple[float, list[str]]] = [(0.0, []) for _ in range(n_bins)]
+        for tid in ids_sorted:
+            # Pick the lightest bin (LPT greedy assignment)
+            min_idx = min(range(n_bins), key=lambda idx: (bins[idx][0], len(bins[idx][1])))
+            load, bucket = bins[min_idx]
+            bucket.append(tid)
+            bins[min_idx] = (load + _est_test_sec(tid), bucket)
+        for _, bucket in bins:
+            if bucket:
+                chunks.append((mod, bucket))
+
+    def _chunk_weight(ch: tuple[str, list[str] | None]) -> tuple[float, int, str]:
         mod, tids = ch
-        heavy = 0
         if tids:
-            heavy = sum(1 for t in tids if any(tok in t for tok in _HEAVY_TOKENS))
-        elif mod == "test_svg_auditor":
-            heavy = 1
-        size = len(tids) if tids is not None else len(mod_cases.get(mod, ()))
-        return (-heavy, -size, mod)
+            est = sum(_est_test_sec(t) for t in tids)
+            size = len(tids)
+        else:
+            cases = mod_cases.get(mod, [])
+            est = _est_mod_sec(mod, cases)
+            size = len(cases)
+        return (-est, -size, mod)
+
     chunks.sort(key=_chunk_weight)
     return chunks
 
@@ -676,6 +824,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-c", "--category", default="", help="Filter tests by subcategory or module substring")
     ap.add_argument("-k", "--keyword", default="", help="Filter tests by module/class/method substring")
     ap.add_argument("--lf", "--last-failed", dest="last_failed", action="store_true", help="Re-run only tests that failed in the previous run")
+    ap.add_argument("--changed", action="store_true", help="Run only test modules affected by current git changes")
     ap.add_argument("--no-preflight", action="store_true", help="Skip fast repository integrity preflight check")
     ap.add_argument("--all-tracebacks", action="store_true", help="Print every individual traceback without root-cause grouping")
     ap.add_argument("-q", "--quiet", action="store_true", help="Hide per-test OK lines and show summary table only")
@@ -692,13 +841,18 @@ def main(argv: list[str] | None = None) -> int:
     only_ids: set[str] | None = None
     if args.last_failed:
         only_ids = _load_last_failed()
+    changed_mods: set[str] | None = None
+    if args.changed:
+        changed_mods = _detect_changed_modules() or None
+        if not changed_mods and not args.json_report:
+            cout.info("No matching test modules for current git changes; running full suite.")
 
     loader = unittest.TestLoader()
     raw_suite = loader.discover(start_dir=str(ROOT / "tests"), pattern=args.pattern)
-    suite = _group_suite(raw_suite, args.category, kw_filter, only_ids if only_ids else None)
+    suite = _group_suite(raw_suite, args.category, kw_filter, only_ids if only_ids else None, changed_mods)
 
     if args.json_report:
-        is_filtered = bool(args.category or kw_filter or (args.last_failed and only_ids))
+        is_filtered = bool(args.category or kw_filter or (args.last_failed and only_ids) or changed_mods)
         work_chunks = _build_work_chunks(suite, filtered=is_filtered)
         jobs = _resolve_jobs(args.jobs, len(work_chunks))
         total_tests = suite.countTestCases()
@@ -765,6 +919,7 @@ def main(argv: list[str] | None = None) -> int:
                     fail_err_list = [(t.id(), tb) for t, tb in result.failures + result.errors]
         wall_time = round(time.perf_counter() - t0, 3)
         _save_last_failed([tid for tid, _ in fail_err_list], full_run=not is_filtered)
+        _save_test_timings(module_stats)
         ordered = sorted(module_stats.items(), key=lambda kv: (_category_rank(kv[1]["category"]), kv[0]))
         modules_out = [
             {
@@ -819,15 +974,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.last_failed and not only_ids:
         cout.info("No previously failed tests recorded — running full discovered suite.")
 
-    is_filtered = bool(args.category or kw_filter or (args.last_failed and only_ids))
+    is_filtered = bool(args.category or kw_filter or (args.last_failed and only_ids) or changed_mods)
     work_chunks = _build_work_chunks(suite, filtered=is_filtered)
     jobs = _resolve_jobs(args.jobs, len(work_chunks))
     total_tests = suite.countTestCases()
     cat_note = f" | Filter: {args.category}" if args.category else ""
     kw_note = f" | Keyword: {kw_filter}" if kw_filter else ""
     lf_note = f" | Last-Failed: {len(only_ids)}" if (args.last_failed and only_ids) else ""
+    chg_note = f" | Changed: {len(changed_mods)} mod(s)" if changed_mods else ""
     par_note = f" | Parallel: {jobs} workers ({len(work_chunks)} chunks)" if jobs > 1 else ""
-    cout.info(f"Tests dir: {ROOT / 'tests'} | Discovered {total_tests} test(s){cat_note}{kw_note}{lf_note}{par_note}")
+    cout.info(f"Tests dir: {ROOT / 'tests'} | Discovered {total_tests} test(s){cat_note}{kw_note}{lf_note}{chg_note}{par_note}")
 
     if total_tests == 0:
         cout.warn("No tests matched the current filter.")
@@ -867,6 +1023,7 @@ def main(argv: list[str] | None = None) -> int:
     _print_skip_breakdown(skip_reasons)
 
     _save_last_failed([tid for tid, _ in fail_err_list], full_run=not is_filtered)
+    _save_test_timings(module_stats)
 
     if fail_err_list:
         fail_n = sum(st["fail"] for st in module_stats.values())

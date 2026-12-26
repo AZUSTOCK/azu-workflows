@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -122,18 +123,19 @@ def cross_repo_search(
     except re.error as exc:
         return {"ok": False, "error": f"Invalid regex: {exc}"}
     cap = max(1, min(int(max_matches or 120), 300))
-    matches: list[dict[str, Any]] = []
-    scanned_repos = 0
-    truncated = False
+    valid_repos: list[tuple[Path, str]] = []
     for rp in repos:
         root = Path(str(rp.get("path") or "")).resolve()
-        if not root.is_dir():
-            continue
-        scanned_repos += 1
-        rname = str(rp.get("name") or root.name)
+        if root.is_dir():
+            valid_repos.append((root, str(rp.get("name") or root.name)))
+
+    def _search_one_repo(item: tuple[Path, str]) -> tuple[list[dict[str, Any]], bool]:
+        root, rname = item
+        local_matches: list[dict[str, Any]] = []
+        local_trunc = False
         # Fast path: use `git grep` for Git repos (C-level speed, respects .gitignore, O(1) Python RAM)
         if (root / ".git").exists():
-            g_args = ["grep", "-n", "-I", "--untracked", "-E" if is_regex else "-F"]
+            g_args = ["-c", "core.quotepath=false", "grep", "-n", "-I", "--untracked", "-E" if is_regex else "-F"]
             if not case_sensitive:
                 g_args.append("-i")
             g_args.extend(["-e", q])
@@ -143,17 +145,17 @@ def cross_repo_search(
                     p1 = raw_ln.find(":")
                     p2 = raw_ln.find(":", p1 + 1) if p1 > 0 else -1
                     if p1 > 0 and p2 > p1 and raw_ln[p1 + 1:p2].isdigit():
-                        matches.append({
+                        local_matches.append({
                             "repo": rname,
                             "repo_path": str(root),
                             "rel_path": raw_ln[:p1],
                             "line": int(raw_ln[p1 + 1:p2]),
                             "snippet": raw_ln[p2 + 1:].strip()[:180],
                         })
-                        if len(matches) >= cap:
-                            truncated = True
+                        if len(local_matches) >= cap:
+                            local_trunc = True
                             break
-                continue
+                return local_matches, local_trunc
         # Streaming line-by-line fallback for non-Git directories (avoids loading entire files into RAM)
         for cur_dir, dirs, files in os.walk(root):
             dirs[:] = [d for d in dirs if d not in _SKIP_DIRS and not d.startswith(".git")]
@@ -168,24 +170,45 @@ def cross_repo_search(
                     with fp.open("r", encoding="utf-8", errors="ignore") as fh:
                         for lineno, line in enumerate(fh, 1):
                             if pat.search(line):
-                                matches.append({
+                                local_matches.append({
                                     "repo": rname,
                                     "repo_path": str(root),
                                     "rel_path": rel,
                                     "line": lineno,
                                     "snippet": line.strip()[:180],
                                 })
-                                if len(matches) >= cap:
-                                    truncated = True
+                                if len(local_matches) >= cap:
+                                    local_trunc = True
                                     break
                 except OSError:
                     continue
-                if truncated:
+                if local_trunc:
                     break
-            if truncated:
+            if local_trunc:
                 break
-        if truncated:
+        return local_matches, local_trunc
+
+    matches: list[dict[str, Any]] = []
+    scanned_repos = len(valid_repos)
+    truncated = False
+    if len(valid_repos) > 1:
+        with ThreadPoolExecutor(max_workers=min(6, len(valid_repos))) as pool:
+            per_repo_results = list(pool.map(_search_one_repo, valid_repos))
+    else:
+        per_repo_results = [_search_one_repo(vr) for vr in valid_repos]
+    for repo_matches, repo_trunc in per_repo_results:
+        if repo_trunc:
+            truncated = True
+        remaining = cap - len(matches)
+        if remaining <= 0:
+            if repo_matches:
+                truncated = True
             break
+        if len(repo_matches) > remaining:
+            matches.extend(repo_matches[:remaining])
+            truncated = True
+            break
+        matches.extend(repo_matches)
     return {
         "ok": True,
         "query": q,

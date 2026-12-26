@@ -42,17 +42,46 @@
     }
   }
 
+  function highlightVariantPair(idx) {
+    document.querySelectorAll('#livePreview .arr-card').forEach((c) => {
+      c.classList.toggle('active', Number(c.dataset.vidx) === idx);
+    });
+    document.querySelectorAll('#variantList .variant-row').forEach((r) => {
+      r.classList.toggle('is-focus', Number(r.dataset.vidx) === idx);
+    });
+  }
+
   function updateLivePreview() {
     const box = $('livePreview');
     const title = $('previewTitle');
     if (state.isArray) {
-      title.textContent = `多圖示組即時預覽（共 ${state.variants.length} 款）`;
+      title.textContent = `多圖示組獨立預覽（共 ${state.variants.length} 款 · 點擊定位）`;
+      box.classList.add('is-multi');
       box.innerHTML = state.variants.map((v, i) => {
         const s = safeSvgHtml(v);
-        return `<div class="arr-item">${s || '<span style="font-size:11px;color:var(--muted);">空白</span>'}<span class="arr-idx">#${i + 1}</span></div>`;
+        const stage = s
+          ? `<span class="sz-sm">${s}</span><span class="sz-md">${s}</span><span class="sz-lg">${s}</span>`
+          : '<span style="font-size:11px;color:var(--muted);">空白</span>';
+        return `<div class="arr-card" data-vidx="${i}" title="點擊聚焦左側變體 #${i + 1}">`
+          + `<div class="arr-card-head"><span class="arr-idx">#${i + 1}</span><span class="arr-size-hint">16 / 28 / 48px</span></div>`
+          + `<div class="arr-stage">${stage}</div>`
+          + `</div>`;
       }).join('');
+      box.querySelectorAll('.arr-card').forEach((card) => {
+        card.onclick = () => {
+          const idx = Number(card.dataset.vidx);
+          highlightVariantPair(idx);
+          const row = document.querySelector(`#variantList .variant-row[data-vidx="${idx}"]`);
+          if (row) {
+            row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            const ta = row.querySelector('.v-input');
+            if (ta) ta.focus({ preventScroll: true });
+          }
+        };
+      });
       return;
     }
+    box.classList.remove('is-multi');
     title.textContent = '即時尺寸預覽（16px / 28px / 48px）';
     const safe = safeSvgHtml($('editSvg').value);
     box.innerHTML = `<span class="sz-sm">${safe}</span><span class="sz-md">${safe}</span><span class="sz-lg">${safe}</span>`;
@@ -90,11 +119,13 @@
       const idx = Number(row.dataset.vidx);
       const ta = row.querySelector('.v-input');
       const thumb = row.querySelector('.variant-thumb');
+      ta.onfocus = () => { highlightVariantPair(idx); };
       ta.oninput = () => {
         state.variants[idx] = ta.value;
         thumb.innerHTML = safeSvgHtml(ta.value);
         setDirty(true);
         updateLivePreview();
+        highlightVariantPair(idx);
       };
       row.querySelector('.v-up').onclick = () => {
         if (idx <= 0) return;

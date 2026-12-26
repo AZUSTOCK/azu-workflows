@@ -122,6 +122,17 @@ _BUILTIN_UTILITY_TOOLS: tuple[dict, ...] = (
         "wf_paths": ["tools/seo_inspector.py", "tools/seo_inspector.html"],
     },
     {
+        "id": "azu_seo_studio",
+        "aliases": ("seo-studio", "seo_studio"),
+        "name": "SEO & Sitemap Studio",
+        "tag": "SEO",
+        "category": "guard",
+        "url": "/seo-studio",
+        "desc": "Dual-mode sitemap.xml, robots.txt, AI crawler guard, and media indexing studio for Azustock sites and generic static HTML repositories.",
+        "html": "seo_studio.html",
+        "wf_paths": ["tools/seo_core.py", "tools/seo_studio.py", "tools/seo_studio.html", "tools/seo_studio_assets"],
+    },
+    {
         "id": "azu_dep_auditor",
         "aliases": ("dep-auditor", "dep_auditor"),
         "name": "Workflow & Dependency Auditor",
@@ -131,6 +142,17 @@ _BUILTIN_UTILITY_TOOLS: tuple[dict, ...] = (
         "desc": "Audit .github/workflows Actions (including reusable workflows) and Python/Node dependencies with one-click major upgrades.",
         "html": "dep_auditor.html",
         "wf_paths": ["tools/dep_auditor.py", "tools/dep_auditor.html"],
+    },
+    {
+        "id": "azu_repo_docs",
+        "aliases": ("repo-docs-studio", "repo_docs_studio", "repo-docs"),
+        "name": "Repo Docs Studio (README & LICENSE)",
+        "tag": "Docs",
+        "category": "release",
+        "url": "/repo-docs-studio",
+        "desc": "Auto-detect repo context to generate or partially update README.md (bilingual & marker-safe) and SPDX LICENSE files via offline templates or GitHub Licenses API.",
+        "html": "repo_docs_studio.html",
+        "wf_paths": ["tools/repo_docs_studio.py", "tools/repo_docs_studio.html", "tools/repo_docs_studio_assets", "tools/license_templates.json"],
     },
     {
         "id": "azu_link_checker",
@@ -286,6 +308,7 @@ def _detect_repo_builtin_tools(proj: Path, existing_tools: list[dict]) -> list[d
     ):
         added.append({
             "id": "azu_site_preview",
+            "aliases": ["site-preview", "site_preview"],
             "num": str(next_num),
             "name": "Site Live Preview",
             "tag": "Preview",
@@ -299,6 +322,7 @@ def _detect_repo_builtin_tools(proj: Path, existing_tools: list[dict]) -> list[d
     if has_logs and "azu_version_log" not in existing_ids and "version-log" not in existing_ids:
         added.append({
             "id": "azu_version_log",
+            "aliases": ["version-log", "version_log"],
             "num": str(next_num),
             "name": "Version & Release Log",
             "tag": "Logs",
@@ -312,6 +336,7 @@ def _detect_repo_builtin_tools(proj: Path, existing_tools: list[dict]) -> list[d
     if has_discord and not has_logs and "azu_embed_studio" not in existing_ids and "embed-studio" not in existing_ids:
         added.append({
             "id": "azu_embed_studio",
+            "aliases": ["embed-studio", "embed_studio"],
             "num": str(next_num),
             "name": "Discord Embed Studio",
             "tag": "Discord",
@@ -330,6 +355,7 @@ def _detect_repo_builtin_tools(proj: Path, existing_tools: list[dict]) -> list[d
             continue
         added.append({
             "id": spec["id"],
+            "aliases": list(spec.get("aliases") or ()),
             "num": str(next_num),
             "name": spec["name"],
             "tag": spec["tag"],
@@ -369,11 +395,13 @@ _PROJECT_HUB_STATIC_PAGES: dict[str, tuple[Path, bool | None]] = {
     "/repo-guard": (TOOLS_DIR / "repo_guard.html", True),
     "/svg-studio": (TOOLS_DIR / "svg_studio.html", True),
     "/seo-inspector": (TOOLS_DIR / "seo_inspector.html", True),
+    "/seo-studio": (TOOLS_DIR / "seo_studio.html", True),
     "/dep-auditor": (TOOLS_DIR / "dep_auditor.html", True),
     "/link-checker": (TOOLS_DIR / "link_checker.html", True),
     "/launcher-builder": (TOOLS_DIR / "launcher_builder.html", True),
     "/git-workbench": (TOOLS_DIR / "git_workbench.html", True),
     "/release-bundle": (TOOLS_DIR / "release_bundle_studio.html", True),
+    "/repo-docs-studio": (TOOLS_DIR / "repo_docs_studio.html", True),
     "/image-tool": (TOOLS_DIR / "image_tool.html", False),
     "/webp-converter": (TOOLS_DIR / "webp_converter.html", True),
     "/media-pipeline": (TOOLS_DIR / "media_pipeline.html", True),

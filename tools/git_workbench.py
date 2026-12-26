@@ -30,6 +30,10 @@ if str(REPO_ROOT) not in sys.path:
 from tools import diff_utils, release_bundle, tool_runtime  # noqa: E402
 
 _BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,120}$")
+
+def _is_valid_branch_name(name: str) -> bool:
+    """Validate a Git branch/ref name against allowed characters and reserved suffixes."""
+    return bool(name and _BRANCH_RE.match(name) and ".." not in name and not name.endswith(".lock"))
 _SECRET_NAME_RE = re.compile(r"^[A-Z_][A-Z0-9_]{0,127}$")
 _RELEASE_TAG_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _HASH_RE = re.compile(r"^[0-9a-fA-F]{6,40}$")
@@ -637,6 +641,26 @@ def git_apply_file_text(target_dir: str | Path, rel_path: str, content: str) -> 
     return {"ok": True, "path": clean, "backup_rel": backup_rel}
 
 
+def _run_git_chunked(
+    root: Path,
+    prefix_args: list[str],
+    paths: list[str],
+    *,
+    chunk_size: int = 60,
+    timeout: int = 30,
+) -> tuple[int, str, str]:
+    """Run a git command over path arguments in safe command-line chunks."""
+    outs: list[str] = []
+    for i in range(0, len(paths), max(1, chunk_size)):
+        chunk = paths[i : i + max(1, chunk_size)]
+        rc, out, stderr = _run_git(root, [*prefix_args, *chunk], timeout=timeout)
+        if rc != 0:
+            return rc, out, stderr
+        if out:
+            outs.append(out)
+    return 0, "\n".join(outs), ""
+
+
 def git_stage_files(target_dir: str | Path, paths: list[str] | None = None, *, unstage: bool = False, stage_all: bool = False) -> dict:
     """Stage or unstage specific files/folders or all working-tree changes."""
     root, err = _resolve_git_root(target_dir)
@@ -656,8 +680,8 @@ def git_stage_files(target_dir: str | Path, paths: list[str] | None = None, *, u
         clean_paths.append(clean)
     if not clean_paths:
         return {"ok": False, "error": "No file paths provided"}
-    args = (["reset", "HEAD", "--"] if unstage else ["add", "--"]) + clean_paths
-    rc, out, stderr = _run_git(root, args)
+    prefix = ["reset", "HEAD", "--"] if unstage else ["add", "--"]
+    rc, out, stderr = _run_git_chunked(root, prefix, clean_paths)
     if rc != 0:
         return {"ok": False, "error": (stderr or out or "git stage failed").strip()}
     return {"ok": True, "paths": clean_paths, "unstage": unstage}
@@ -670,6 +694,8 @@ def git_commit(
     stage_all: bool = False,
     amend: bool = False,
     paths: list[str] | None = None,
+    signoff: bool = False,
+    no_verify: bool = False,
 ) -> dict:
     """Create a Git commit (optionally staging all changes, specific paths, or amending an unpushed commit)."""
     root, err = _resolve_git_root(target_dir)
@@ -688,7 +714,7 @@ def git_commit(
                 clean_paths.append(rel)
         if not clean_paths:
             return {"ok": False, "error": "Select at least one file to commit"}
-        rc_add, out_add, err_add = _run_git(root, ["add", "--", *clean_paths])
+        rc_add, out_add, err_add = _run_git_chunked(root, ["add", "--"], clean_paths)
         if rc_add != 0:
             return {"ok": False, "error": (err_add or out_add or "git add failed").strip()}
     elif stage_all:
@@ -696,6 +722,10 @@ def git_commit(
         if rc_add != 0:
             return {"ok": False, "error": (err_add or out_add or "git add -A failed").strip()}
     args = ["commit"]
+    if signoff:
+        args.append("-s")
+    if no_verify:
+        args.append("--no-verify")
     if amend:
         st = _parse_status(root)
         if st.get("upstream") and int(st.get("ahead") or 0) <= 0:
@@ -711,7 +741,14 @@ def git_commit(
     return {"ok": True, "output": (out or stderr).strip()}
 
 
-def _git_remote_sync(target_dir: str | Path, action: str, remote: str = "origin") -> dict:
+def _git_remote_sync(
+    target_dir: str | Path,
+    action: str,
+    remote: str = "origin",
+    *,
+    force_with_lease: bool = False,
+    rebase: bool = False,
+) -> dict:
     """Shared push/pull helper for current branch with detached-HEAD guard."""
     root, err = _resolve_git_root(target_dir)
     if root is None:
@@ -722,23 +759,102 @@ def _git_remote_sync(target_dir: str | Path, action: str, remote: str = "origin"
         return {"ok": False, "error": f"Cannot {action} on detached HEAD"}
     rem = str(remote or "origin").strip() or "origin"
     if action == "push":
-        args = ["push"] if st.get("upstream") else ["push", "-u", rem, branch]
+        args = ["push"]
+        if force_with_lease:
+            args.append("--force-with-lease")
+        if not st.get("upstream"):
+            args.extend(["-u", rem, branch])
     else:
-        args = ["pull", "--ff-only"] if st.get("upstream") else ["pull", "--ff-only", rem, branch]
+        flag = "--rebase" if rebase else "--ff-only"
+        args = ["pull", flag] if st.get("upstream") else ["pull", flag, rem, branch]
     rc, out, stderr = _run_git(root, args, timeout=60)
     if rc != 0:
         return {"ok": False, "error": (stderr or out or f"git {action} failed").strip()}
-    return {"ok": True, "branch": branch, "output": (out or stderr).strip()}
+    return {
+        "ok": True,
+        "branch": branch,
+        "force_with_lease": bool(force_with_lease) if action == "push" else False,
+        "rebase": bool(rebase) if action == "pull" else False,
+        "output": (out or stderr).strip(),
+    }
 
 
-def git_push(target_dir: str | Path, remote: str = "origin") -> dict:
-    """Push current branch to remote (auto-setting upstream if missing)."""
-    return _git_remote_sync(target_dir, "push", remote)
+def git_push(target_dir: str | Path, remote: str = "origin", *, force_with_lease: bool = False) -> dict:
+    """Push current branch to remote (auto-setting upstream if missing; optional --force-with-lease)."""
+    return _git_remote_sync(target_dir, "push", remote, force_with_lease=force_with_lease)
 
 
-def git_pull(target_dir: str | Path, remote: str = "origin") -> dict:
-    """Fast-forward pull current branch from remote."""
-    return _git_remote_sync(target_dir, "pull", remote)
+def git_pull(target_dir: str | Path, remote: str = "origin", *, rebase: bool = False) -> dict:
+    """Pull current branch from remote (--ff-only by default, or --rebase)."""
+    return _git_remote_sync(target_dir, "pull", remote, rebase=rebase)
+
+
+def git_lfs_status(target_dir: str | Path) -> dict:
+    """Inspect Git LFS installation, tracked patterns, and LFS-managed files."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    rc_v, out_v, err_v = _run_git(root, ["lfs", "version"], timeout=10)
+    installed = rc_v == 0
+    version = (out_v or err_v).strip().splitlines()[0] if installed and (out_v or err_v).strip() else ""
+    patterns: list[str] = []
+    files: list[dict] = []
+    if installed:
+        rc_t, out_t, _ = _run_git(root, ["lfs", "track"], timeout=10)
+        if rc_t == 0:
+            for ln in out_t.splitlines():
+                s = ln.strip()
+                if not s or s.lower().startswith("listing tracked patterns"):
+                    continue
+                pat = s.split(" (", 1)[0].strip()
+                if pat and pat not in patterns:
+                    patterns.append(pat)
+        rc_f, out_f, _ = _run_git(root, ["lfs", "ls-files", "-l"], timeout=15)
+        if rc_f == 0:
+            for ln in out_f.splitlines():
+                s = ln.strip()
+                if not s:
+                    continue
+                parts = s.split(None, 2)
+                if len(parts) == 3:
+                    files.append({"oid": parts[0][:12], "downloaded": parts[1] == "*", "path": parts[2]})
+                else:
+                    files.append({"oid": "", "downloaded": False, "path": s})
+    return {
+        "ok": True,
+        "installed": installed,
+        "version": version,
+        "patterns": patterns,
+        "files": files,
+    }
+
+
+def git_lfs_action(target_dir: str | Path, action: str, pattern: str = "") -> dict:
+    """Run a Git LFS management action (install, track, untrack, pull, fetch)."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    act = str(action or "").strip().lower()
+    if act not in ("install", "track", "untrack", "pull", "fetch"):
+        return {"ok": False, "error": f"Unsupported LFS action: {act}"}
+    pat = str(pattern or "").strip()
+    if act in ("track", "untrack"):
+        if not pat or pat.startswith("-") or any(ch in pat for ch in ("\n", "\r")):
+            return {"ok": False, "error": "Valid file pattern is required (e.g. *.psd or assets/*.wav)"}
+        args = ["lfs", act, pat]
+    else:
+        args = ["lfs", act]
+    rc, out, stderr = _run_git(root, args, timeout=60)
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or f"git lfs {act} failed").strip()}
+    status = git_lfs_status(root)
+    return {
+        "ok": True,
+        "action": act,
+        "pattern": pat,
+        "output": (out or stderr).strip(),
+        "status": status if status.get("ok") else None,
+    }
 
 
 _EXPLORER_SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv", "venv", ".azu-backups", ".pytest_cache", ".mypy_cache"}
@@ -871,7 +987,7 @@ def git_branch_create(
     if root is None:
         return {"ok": False, "error": err}
     bname = str(name or "").strip()
-    if not _BRANCH_RE.match(bname) or ".." in bname or bname.endswith(".lock"):
+    if not _is_valid_branch_name(bname):
         return {"ok": False, "error": f"Invalid branch name: {bname}"}
     sp = str(start_point or "").strip()
     if sp and (sp.startswith("-") or any(c.isspace() for c in sp) or ".." in sp):
@@ -891,7 +1007,7 @@ def git_branch_delete(target_dir: str | Path, name: str, *, force: bool = False)
     if root is None:
         return {"ok": False, "error": err}
     bname = str(name or "").strip()
-    if not _BRANCH_RE.match(bname) or ".." in bname or bname.endswith(".lock"):
+    if not _is_valid_branch_name(bname):
         return {"ok": False, "error": f"Invalid branch name: {bname}"}
     st = _parse_status(root)
     if st.get("ok") and st.get("branch") == bname:
@@ -912,9 +1028,9 @@ def git_branch_rename(target_dir: str | Path, old_name: str, new_name: str) -> d
         return {"ok": False, "error": err}
     src = str(old_name or "").strip()
     dst = str(new_name or "").strip()
-    if not _BRANCH_RE.match(src) or ".." in src or src.endswith(".lock"):
+    if not _is_valid_branch_name(src):
         return {"ok": False, "error": f"Invalid source branch name: {src}"}
-    if not _BRANCH_RE.match(dst) or ".." in dst or dst.endswith(".lock"):
+    if not _is_valid_branch_name(dst):
         return {"ok": False, "error": f"Invalid new branch name: {dst}"}
     if src == dst:
         return {"ok": False, "error": "New branch name is identical to the current name"}
@@ -1060,7 +1176,7 @@ def git_branch_switch(target_dir: str | Path, name: str, *, auto_stash: bool = F
     if root is None:
         return {"ok": False, "error": err}
     bname = str(name or "").strip()
-    if not _BRANCH_RE.match(bname):
+    if not _is_valid_branch_name(bname):
         return {"ok": False, "error": f"Invalid branch name: {bname}"}
     stashed = False
     if auto_stash:
@@ -1087,7 +1203,7 @@ def git_branch_merge(target_dir: str | Path, name: str, *, into_target: bool = F
     if root is None:
         return {"ok": False, "error": err}
     bname = str(name or "").strip()
-    if not _BRANCH_RE.match(bname):
+    if not _is_valid_branch_name(bname):
         return {"ok": False, "error": f"Invalid branch name: {bname}"}
     if not into_target:
         rc, out, stderr = _run_git(root, ["merge", "--no-edit", bname], timeout=30)
@@ -1180,23 +1296,61 @@ def git_discard_file(target_dir: str | Path, rel_path: str) -> dict:
 
 
 def git_discard_paths(target_dir: str | Path, paths: list[str]) -> dict:
-    """Safely discard uncommitted changes across multiple files (e.g. a folder) with backups."""
+    """Safely discard uncommitted changes across multiple files (e.g. a folder) with batched git calls and backups."""
     root, err = _resolve_git_root(target_dir)
     if root is None:
         return {"ok": False, "error": err}
     clean_list = [str(p or "").strip() for p in (paths or []) if str(p or "").strip()]
     if not clean_list:
         return {"ok": False, "error": "No file paths provided."}
-    done: list[str] = []
-    backups: list[str] = []
-    for rel_p in clean_list:
-        res, derr = _discard_one(root, rel_p)
+    if len(clean_list) == 1:
+        res, derr = _discard_one(root, clean_list[0])
         if res is None:
-            return {"ok": False, "error": f"{rel_p}: {derr}", "paths": done, "backups": backups}
-        done.append(res["path"])
-        if res["backup_rel"]:
-            backups.append(res["backup_rel"])
-    return {"ok": True, "count": len(done), "paths": done, "backups": backups}
+            return {"ok": False, "error": f"{clean_list[0]}: {derr}", "paths": [], "backups": []}
+        bks = [res["backup_rel"]] if res["backup_rel"] else []
+        return {"ok": True, "count": 1, "paths": [res["path"]], "backups": bks}
+
+    validated: list[tuple[str, Path]] = []
+    seen: set[str] = set()
+    for rel_p in clean_list:
+        rel, abs_p, perr = _safe_rel_path(root, rel_p)
+        if abs_p is None:
+            return {"ok": False, "error": f"{rel_p}: {perr}", "paths": [], "backups": []}
+        if rel not in seen:
+            seen.add(rel)
+            validated.append((rel, abs_p))
+
+    backups: list[str] = []
+    for rel, abs_p in validated:
+        bk = _backup_discard_file(root, rel, abs_p)
+        if bk:
+            backups.append(bk)
+
+    all_rels = [rel for rel, _ in validated]
+    in_head: set[str] = set()
+    rc_ls, out_ls, _ = _run_git_chunked(root, ["-c", "core.quotepath=false", "ls-tree", "-r", "--name-only", "HEAD", "--"], all_rels)
+    if rc_ls == 0 and out_ls:
+        for line in out_ls.splitlines():
+            p_norm = line.strip().replace("\\", "/")
+            if p_norm:
+                in_head.add(p_norm)
+
+    tracked_rels = [rel for rel in all_rels if rel in in_head]
+    untracked_pairs = [(rel, abs_p) for rel, abs_p in validated if rel not in in_head]
+
+    if tracked_rels:
+        rc_co, out_co, err_co = _run_git_chunked(root, ["checkout", "HEAD", "--"], tracked_rels)
+        if rc_co != 0:
+            return {"ok": False, "error": (err_co or out_co or "git checkout HEAD failed").strip(), "paths": [], "backups": backups}
+
+    if untracked_pairs:
+        untracked_rels = [rel for rel, _ in untracked_pairs]
+        _run_git_chunked(root, ["rm", "--cached", "--ignore-unmatch", "--"], untracked_rels)
+        for _, abs_p in untracked_pairs:
+            if abs_p.is_file():
+                abs_p.unlink()
+
+    return {"ok": True, "count": len(all_rels), "paths": all_rels, "backups": backups}
 
 
 def git_undo_last_commit(target_dir: str | Path) -> dict:
@@ -1864,12 +2018,12 @@ def gh_pr_create(
         cmd.extend(["--body", ""])
     h = str(head or "").strip()
     if h:
-        if not _BRANCH_RE.match(h):
+        if not _is_valid_branch_name(h):
             return {"ok": False, "error": f"Invalid head branch: {head}"}
         cmd.extend(["--head", h])
     b = str(base or "").strip()
     if b:
-        if not _BRANCH_RE.match(b):
+        if not _is_valid_branch_name(b):
             return {"ok": False, "error": f"Invalid base branch: {base}"}
         cmd.extend(["--base", b])
     if draft:
@@ -1893,7 +2047,7 @@ def gh_pr_close(target_dir: str | Path, number: str | int) -> dict:
     return {"ok": True, "number": int(num), "output": (out or stderr).strip()}
 
 
-def gh_pr_merge(target_dir: str | Path, number: str | int, method: str = "merge") -> dict:
+def gh_pr_merge(target_dir: str | Path, number: str | int, method: str = "merge", *, delete_branch: bool = False) -> dict:
     root, err = _resolve_git_root(target_dir)
     if root is None:
         return {"ok": False, "error": err}
@@ -1901,10 +2055,13 @@ def gh_pr_merge(target_dir: str | Path, number: str | int, method: str = "merge"
     if not num.isdigit():
         return {"ok": False, "error": "Invalid PR number"}
     flag = {"merge": "--merge", "squash": "--squash", "rebase": "--rebase"}.get(str(method or "merge").lower(), "--merge")
-    rc, out, stderr = _run_gh(root, ["pr", "merge", num, flag], timeout=30)
+    args = ["pr", "merge", num, flag]
+    if delete_branch:
+        args.append("--delete-branch")
+    rc, out, stderr = _run_gh(root, args, timeout=30)
     if rc != 0:
         return {"ok": False, "error": (stderr or out or "gh pr merge failed").strip()}
-    return {"ok": True, "number": int(num), "output": (out or stderr).strip()}
+    return {"ok": True, "number": int(num), "delete_branch": bool(delete_branch), "output": (out or stderr).strip()}
 
 
 def gh_secret_set(target_dir: str | Path, name: str, value: str) -> dict:
@@ -1983,7 +2140,7 @@ def gh_workflow_run(
     cmd = ["workflow", "run", wf]
     branch = str(ref or "").strip()
     if branch:
-        if not _BRANCH_RE.match(branch):
+        if not _is_valid_branch_name(branch):
             return {"ok": False, "error": f"Invalid branch ref: {ref}"}
         cmd.extend(["--ref", branch])
     if isinstance(inputs, dict):
@@ -2131,6 +2288,20 @@ def gh_delete_draft_release(target_dir: str | Path, tag: str, *, cleanup_tag: bo
     return {"ok": True, "tag": clean_tag, "cleanup_tag": bool(cleanup_tag), "output": (out or stderr).strip()}
 
 
+_GH_REPO_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)?$")
+_REMOTE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
+def _validate_remote_url(remote_url: str, *, allow_file: bool = False) -> tuple[str, str]:
+    """Validate and normalize a Git remote URL."""
+    clean = str(remote_url or "").strip()
+    prefixes = ("https://", "http://", "git@", "ssh://", "file://") if allow_file else ("https://", "http://", "git@", "ssh://")
+    if not clean or any(ch.isspace() for ch in clean) or not clean.startswith(prefixes):
+        allowed = ", ".join(prefixes)
+        return "", f"Invalid remote URL (must start with {allowed})"
+    return clean, ""
+
+
 def git_init_repo(
     target_dir: str | Path,
     *,
@@ -2138,23 +2309,32 @@ def git_init_repo(
     remote_url: str = "",
     initial_commit: bool = False,
     commit_message: str = "Initial commit",
+    create_dir: bool = False,
 ) -> dict:
-    """Initialize a new Git repository in an existing non-Git folder."""
+    """Initialize a new Git repository in an existing or newly created folder."""
     raw = str(target_dir or "").strip()
     root = Path(raw).expanduser().resolve() if raw else REPO_ROOT
-    if not root.is_dir():
-        return {"ok": False, "error": f"Folder not found: {root}"}
+    created_dir = False
+    if not root.exists():
+        if not create_dir:
+            return {"ok": False, "error": f"Folder not found: {root}"}
+        try:
+            root.mkdir(parents=True, exist_ok=True)
+            created_dir = True
+        except OSError as exc:
+            return {"ok": False, "error": f"Failed to create folder {root}: {exc}"}
+    elif not root.is_dir():
+        return {"ok": False, "error": f"Target path is not a directory: {root}"}
     if (root / ".git").exists():
         return {"ok": False, "error": f"Already a Git repository: {root}"}
     branch = str(default_branch or "main").strip()
-    if not _BRANCH_RE.match(branch) or ".." in branch or branch.endswith(".lock"):
+    if not _is_valid_branch_name(branch):
         return {"ok": False, "error": f"Invalid initial branch name: {branch}"}
     clean_remote = str(remote_url or "").strip()
-    if clean_remote and (
-        any(ch.isspace() for ch in clean_remote)
-        or not clean_remote.startswith(("https://", "http://", "git@", "ssh://"))
-    ):
-        return {"ok": False, "error": "Invalid remote URL (must start with https://, http://, git@, or ssh://)"}
+    if clean_remote:
+        clean_remote, rem_err = _validate_remote_url(clean_remote, allow_file=False)
+        if rem_err:
+            return {"ok": False, "error": rem_err}
     rc, out, stderr = _run_git(root, ["init", "-b", branch])
     if rc != 0:
         rc2, out2, stderr2 = _run_git(root, ["init"])
@@ -2190,10 +2370,142 @@ def git_init_repo(
     return {
         "ok": True,
         "target_dir": str(root),
+        "created_dir": created_dir,
         "branch": branch,
         "remote_url": clean_remote,
         "initial_commit": committed,
         "output": " | ".join(x for x in logs if x),
+    }
+
+
+def git_clone_repo(
+    remote_url: str,
+    dest_dir: str | Path,
+    *,
+    branch: str = "",
+    shallow: bool = False,
+) -> dict:
+    """Clone a remote Git repository into a new or empty local folder."""
+    clean_remote, rem_err = _validate_remote_url(remote_url, allow_file=True)
+    if rem_err:
+        return {"ok": False, "error": rem_err}
+    raw_dest = str(dest_dir or "").strip()
+    if not raw_dest:
+        return {"ok": False, "error": "Destination folder path is required."}
+    dest = Path(raw_dest).expanduser().resolve()
+    if dest.exists():
+        if not dest.is_dir():
+            return {"ok": False, "error": f"Destination path is a file: {dest}"}
+        try:
+            if any(dest.iterdir()):
+                return {"ok": False, "error": f"Destination folder is not empty: {dest}"}
+        except OSError as exc:
+            return {"ok": False, "error": f"Cannot inspect destination folder: {exc}"}
+    else:
+        try:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            return {"ok": False, "error": f"Failed to create parent folder {dest.parent}: {exc}"}
+
+    clean_branch = str(branch or "").strip()
+    if clean_branch and (
+        not _is_valid_branch_name(clean_branch)
+    ):
+        return {"ok": False, "error": f"Invalid branch name: {clean_branch}"}
+
+    args = ["clone"]
+    if shallow:
+        args.extend(["--depth", "1"])
+    if clean_branch:
+        args.extend(["-b", clean_branch])
+    args.extend(["--", clean_remote, str(dest)])
+
+    rc, out, stderr = _run_git(dest.parent, args, timeout=180)
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or "git clone failed").strip()}
+    return {
+        "ok": True,
+        "target_dir": str(dest),
+        "remote_url": clean_remote,
+        "branch": clean_branch,
+        "shallow": bool(shallow),
+        "output": (out or stderr or f"Cloned into {dest}").strip(),
+    }
+
+
+def gh_repo_create(
+    target_dir: str | Path,
+    *,
+    name: str = "",
+    visibility: str = "private",
+    description: str = "",
+    remote: str = "origin",
+    push: bool = True,
+) -> dict:
+    """Create a GitHub repository via gh CLI, bind remote, and optionally push."""
+    root, err = _resolve_git_root(target_dir)
+    if err or root is None:
+        return {"ok": False, "error": err or "Not a Git repository"}
+
+    repo_name = str(name or "").strip() or root.name
+    if (
+        not _GH_REPO_NAME_RE.match(repo_name)
+        or ".." in repo_name
+        or repo_name.startswith("-")
+    ):
+        return {"ok": False, "error": f"Invalid GitHub repository name: {repo_name}"}
+
+    vis = str(visibility or "private").strip().lower()
+    if vis not in ("private", "public", "internal"):
+        return {"ok": False, "error": f"Invalid visibility: {vis} (use private, public, or internal)"}
+
+    remote_name = str(remote or "origin").strip() or "origin"
+    if not _REMOTE_NAME_RE.match(remote_name) or remote_name.startswith("-"):
+        return {"ok": False, "error": f"Invalid remote name: {remote_name}"}
+
+    rc_rem, out_rem, _ = _run_git(root, ["remote", "get-url", remote_name])
+    if rc_rem == 0 and out_rem.strip():
+        return {
+            "ok": False,
+            "error": f"Remote '{remote_name}' already exists ({out_rem.strip()}). Push directly or remove/rename it first.",
+        }
+
+    do_push = bool(push)
+    warning = ""
+    if do_push:
+        rc_head, _, _ = _run_git(root, ["rev-parse", "--verify", "HEAD"])
+        if rc_head != 0:
+            do_push = False
+            warning = "GitHub repository created and remote bound, but initial push was skipped because there are no commits yet."
+
+    cmd = ["repo", "create", repo_name, f"--{vis}", "--source", str(root), "--remote", remote_name]
+    desc = str(description or "").strip()[:350]
+    if desc:
+        cmd.extend(["--description", desc])
+    if do_push:
+        cmd.append("--push")
+
+    rc, out, stderr = _run_gh(root, cmd, timeout=60)
+    if rc != 0:
+        return {"ok": False, "error": (stderr or out or "gh repo create failed").strip()}
+
+    _, url_out, _ = _run_git(root, ["remote", "get-url", remote_name])
+    remote_url = url_out.strip()
+    if not remote_url:
+        for line in (out or "").splitlines():
+            if line.strip().startswith(("https://", "http://", "git@")):
+                remote_url = line.strip()
+                break
+    return {
+        "ok": True,
+        "target_dir": str(root),
+        "name": repo_name,
+        "visibility": vis,
+        "remote": remote_name,
+        "remote_url": remote_url,
+        "pushed": do_push,
+        "warning": warning,
+        "output": (out or stderr).strip(),
     }
 
 
@@ -2532,6 +2844,51 @@ def gh_run_failed_log(target_dir: str | Path, run_id: str) -> dict:
     return {"ok": True, "run_id": rid, "failed_log": raw_log}
 
 
+def gh_run_job_log(target_dir: str | Path, job_id: str) -> dict:
+    """Fetch execution log for a specific GitHub Actions job, grouped by step name."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    jid = str(job_id or "").strip()
+    if not jid or not jid.isdigit():
+        return {"ok": False, "error": "Invalid job ID."}
+    rc_l, out_l, err_l = _run_gh(root, ["run", "view", "--job", jid, "--log"], timeout=25)
+    raw_log = (out_l or err_l or "").strip()
+    if rc_l != 0 and not raw_log:
+        return {"ok": False, "error": "Failed to load job log."}
+    clean_log = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", raw_log)
+    steps_buckets: dict[str, list[str]] = {}
+    step_order: list[str] = []
+    for line in clean_log.splitlines():
+        parts = line.split("\t", 2)
+        if len(parts) == 3:
+            step_name = parts[1].strip() or "UNKNOWN STEP"
+            content = parts[2]
+        else:
+            step_name = step_order[-1] if step_order else "General"
+            content = line
+        if step_name not in steps_buckets:
+            steps_buckets[step_name] = []
+            step_order.append(step_name)
+        steps_buckets[step_name].append(content)
+    steps_logs: dict[str, str] = {}
+    for sname, slines in steps_buckets.items():
+        stxt = "\n".join(slines)
+        if len(stxt) > 16000:
+            stxt = "... (truncated; showing last 16000 chars) ...\n" + stxt[-16000:]
+        steps_logs[sname] = stxt
+    full_log = clean_log
+    if len(full_log) > 30000:
+        full_log = "... (truncated; showing last 30000 chars) ...\n" + full_log[-30000:]
+    return {
+        "ok": True,
+        "job_id": jid,
+        "log": full_log,
+        "steps_logs": steps_logs,
+        "step_order": step_order,
+    }
+
+
 _RULE_MODE_FILES = {
     "gitignore": ".gitignore",
     "gitattributes": ".gitattributes",
@@ -2828,6 +3185,21 @@ _GIT_WB_POST_ROUTES = {
     "/api/git-wb/init-repo": lambda t, d: git_init_repo(
         t, default_branch=_p_str(d, "default_branch", "main"), remote_url=_p_str(d, "remote_url"),
         initial_commit=_p_bool(d, "initial_commit"), commit_message=_p_str(d, "commit_message", "Initial commit"),
+        create_dir=_p_bool(d, "create_dir"),
+    ),
+    "/api/git-wb/clone-repo": lambda t, d: git_clone_repo(
+        _p_str(d, "remote_url"),
+        _p_str(d, "dest_dir") or t,
+        branch=_p_str(d, "branch"),
+        shallow=_p_bool(d, "shallow"),
+    ),
+    "/api/git-wb/gh-repo-create": lambda t, d: gh_repo_create(
+        t,
+        name=_p_str(d, "name"),
+        visibility=_p_str(d, "visibility", "private"),
+        description=_p_str(d, "description"),
+        remote=_p_str(d, "remote", "origin"),
+        push=_p_bool(d, "push", True),
     ),
     "/api/git-wb/stash-push": lambda t, d: git_stash_push(t, _p_str(d, "message"), include_untracked=_p_bool(d, "include_untracked", True)),
     "/api/git-wb/stash-show": lambda t, d: git_stash_show(t, _p_str(d, "ref")),
@@ -2845,9 +3217,14 @@ _GIT_WB_POST_ROUTES = {
     "/api/git-wb/file-diff": lambda t, d: git_working_file_diff(t, _p_str(d, "path"), ignore_ws=_p_bool(d, "ignore_ws")),
     "/api/git-wb/apply-file-text": lambda t, d: git_apply_file_text(t, _p_str(d, "path"), _p_raw_str(d, "content")),
     "/api/git-wb/stage": _route_stage,
-    "/api/git-wb/commit": lambda t, d: git_commit(t, _p_str(d, "message"), stage_all=_p_bool(d, "stage_all"), amend=_p_bool(d, "amend"), paths=_p_list(d, "paths")),
-    "/api/git-wb/push": lambda t, d: git_push(t, _p_str(d, "remote", "origin")),
-    "/api/git-wb/pull": lambda t, d: git_pull(t, _p_str(d, "remote", "origin")),
+    "/api/git-wb/commit": lambda t, d: git_commit(
+        t, _p_str(d, "message"), stage_all=_p_bool(d, "stage_all"), amend=_p_bool(d, "amend"),
+        paths=_p_list(d, "paths"), signoff=_p_bool(d, "signoff"), no_verify=_p_bool(d, "no_verify"),
+    ),
+    "/api/git-wb/push": lambda t, d: git_push(t, _p_str(d, "remote", "origin"), force_with_lease=_p_bool(d, "force_with_lease")),
+    "/api/git-wb/pull": lambda t, d: git_pull(t, _p_str(d, "remote", "origin"), rebase=_p_bool(d, "rebase")),
+    "/api/git-wb/lfs-status": lambda t, d: git_lfs_status(t),
+    "/api/git-wb/lfs-action": lambda t, d: git_lfs_action(t, _p_str(d, "action"), _p_str(d, "pattern")),
     "/api/git-wb/repo-tree": lambda t, d: git_list_repo_tree(t),
     "/api/git-wb/file-preview": lambda t, d: git_read_file_preview(t, _p_str(d, "path")),
     "/api/git-wb/commit-diff": lambda t, d: git_commit_diff(t, _p_str(d, "hash"), ignore_ws=_p_bool(d, "ignore_ws")),
@@ -2873,6 +3250,7 @@ _GIT_WB_POST_ROUTES = {
         output_name=_p_str(d, "output_name"),
     ),
     "/api/git-wb/gh-run-failed-log": lambda t, d: gh_run_failed_log(t, _p_str(d, "run_id")),
+    "/api/git-wb/gh-job-log": lambda t, d: gh_run_job_log(t, _p_str(d, "job_id")),
     "/api/git-wb/rule-tree": lambda t, d: git_repo_rule_tree(t, _p_str(d, "mode", "gitignore"), draft_text=d.get("draft_text")),
     "/api/git-wb/rule-save": lambda t, d: git_rule_file_save(t, _p_str(d, "mode", "gitignore"), _p_raw_str(d, "content")),
     "/api/git-wb/check-ignore": lambda t, d: git_check_ignore(t, _p_str(d, "path")),
@@ -2882,7 +3260,7 @@ _GIT_WB_POST_ROUTES = {
         t, _p_str(d, "title"), _p_str(d, "body"), _p_str(d, "base"),
         head=_p_str(d, "head"), draft=_p_bool(d, "draft"), fill=_p_bool(d, "fill"),
     ),
-    "/api/git-wb/gh-pr-merge": lambda t, d: gh_pr_merge(t, d.get("number") or "", _p_str(d, "method", "merge")),
+    "/api/git-wb/gh-pr-merge": lambda t, d: gh_pr_merge(t, d.get("number") or "", _p_str(d, "method", "merge"), delete_branch=_p_bool(d, "delete_branch", False)),
     "/api/git-wb/gh-pr-close": lambda t, d: gh_pr_close(t, d.get("number") or ""),
     "/api/git-wb/gh-secret-set": lambda t, d: gh_secret_set(t, _p_str(d, "name"), _p_str(d, "value")),
     "/api/git-wb/gh-secret-delete": lambda t, d: gh_secret_delete(t, _p_str(d, "name")),

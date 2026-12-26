@@ -499,3 +499,4 @@
       .cat-grid { grid-template-columns: minmax(0, 1fr); }
       .search-inp { width: 100%; min-width: 0; }
     }
+dialog.snip-dlg > .code-box { scrollbar-gutter: stable; }

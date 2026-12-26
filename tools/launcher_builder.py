@@ -68,6 +68,13 @@ BUILTIN_PRESETS: dict[str, dict] = {
         "args": [],
         "hide_console": True,
     },
+    "seo-studio": {
+        "name": "AzuSeoStudio",
+        "title": "SEO & Sitemap Studio",
+        "script": "tools/seo_studio.py",
+        "args": [],
+        "hide_console": True,
+    },
     "dep-auditor": {
         "name": "AzuDepAuditor",
         "title": "Workflow & Dependency Auditor",
@@ -93,6 +100,13 @@ BUILTIN_PRESETS: dict[str, dict] = {
         "name": "AzuGitWorkbench",
         "title": "Git Workbench",
         "script": "tools/git_workbench.py",
+        "args": [],
+        "hide_console": True,
+    },
+    "repo-docs-studio": {
+        "name": "AzuRepoDocsStudio",
+        "title": "Repo Docs Studio (README & LICENSE)",
+        "script": "tools/repo_docs_studio.py",
         "args": [],
         "hide_console": True,
     },
@@ -500,7 +514,7 @@ def parse_azu_protocol_url(raw_url: str) -> dict:
     if repo_val:
         repo_path = Path(repo_val).expanduser().resolve()
         if repo_path.is_dir():
-            if tool_id in ("svg-studio", "seo-inspector", "dep-auditor", "launcher", "git-workbench", "release-bundle"):
+            if tool_id in ("svg-studio", "seo-inspector", "seo-studio", "dep-auditor", "launcher", "git-workbench", "release-bundle", "repo-docs-studio"):
                 cmd.extend(["--root", str(repo_path)])
             elif tool_id == "link-checker":
                 cmd.append(str(repo_path))

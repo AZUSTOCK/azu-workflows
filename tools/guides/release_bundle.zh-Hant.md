@@ -13,3 +13,9 @@
 python tools/release_bundle.py --root /path/to/repo
 python tools/release_bundle.py --check --json --root /path/to/repo
 ```
+
+## 進階流程與安全保護
+
+- **儲存前 Diff 預覽**：儲存 `.release_bundle.json` 前統一經由 `AzuSaveGuard` 檢視差異並確認後寫入。
+- **遠端標籤推送確認**：發版精靈 Step 3 建立並推送遠端 Git Tag 前會跳出 `azuConfirm` 二次確認，避免誤觸遠端發版流程。
+- **跨工具接續**：打包完成後可透過結果區的「跨工具接續」將專案與 Tag 交接至 `launcher_builder`、`embed_studio` 或 `repo_docs_studio`。

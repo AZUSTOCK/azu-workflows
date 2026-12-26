@@ -186,6 +186,120 @@ function updateStripBtn() {
     else if (chk.unresolvedAuthor) setBtnTip(signAll, '版權模板包含 {author}，請先填寫作者名稱');
     else setBtnTip(signAll, '一鍵為所有未簽章圖片補齊作者／版權資訊（寫入前自動備份）');
   }
+  if (state.floatBar) {
+    state.floatBar.update(checkedEls.length);
+    state.floatBar.setActionDisabled('strip', !state.hasPil || stripCount === 0);
+    state.floatBar.setActionDisabled('sign', signCount === 0);
+  }
+}
+
+function getCheckedExifRels() {
+  return Array.from(document.querySelectorAll('.row-chk:checked')).map(cb => cb.value);
+}
+
+function openExifHandoff() {
+  if (!state.handoffDock) return;
+  const rels = getCheckedExifRels();
+  const targetDir = (document.getElementById('targetDir')?.value || '').trim();
+  state.handoffDock.setContext({
+    title: rels.length ? `EXIF 跨工具傳遞（${rels.length} 張）` : 'EXIF 跨工具傳遞',
+    summary: '將目前目錄或已勾選圖片直接送往其他媒體工具繼續處理：',
+    items: rels.length ? rels.slice(0, 6).concat(rels.length > 6 ? [`+${rels.length - 6} 張`] : []) : (targetDir ? [targetDir] : []),
+    actions: window.azuBuildHandoffActions('azu_exif_inspector', { target_dir: targetDir, items: rels }, [
+      { label: '送往 WebP 轉換', target: 'azu_webp_converter', onClick: () => toast('已將目錄傳遞至 WebP 轉換器') },
+      { label: '送往媒體管線', target: 'azu_media_pipeline', onClick: () => toast('已將目錄傳遞至媒體發布管線') },
+      { label: '送往圖片裁切', target: 'azu_image_tool', onClick: () => toast('已將目錄傳遞至圖片工具') },
+    ]),
+  });
+}
+
+function openExifWizard() {
+  if (typeof window.azuOpenStepperModal !== 'function') {
+    runScan();
+    return;
+  }
+  const rels = getCheckedExifRels();
+  const byRel = new Map(state.items.map(it => [it.rel_path, it]));
+  const stripCount = rels.filter(r => {
+    const it = byRel.get(r);
+    return it && it.strippable && it.has_metadata && classifyOwnership(it) !== 'third_party';
+  }).length;
+  const signCount = rels.filter(r => {
+    const it = byRel.get(r);
+    return it && canSignItem(it);
+  }).length;
+  const targetDir = (document.getElementById('targetDir')?.value || '').trim() || '（尚未指定目錄）';
+  const chk = getProfileCheck();
+  const preserveCopy = Boolean(document.getElementById('preserveCopyCb')?.checked);
+  window.azuOpenStepperModal({
+    id: 'exifWizardBackdrop',
+    title: 'EXIF 檢查與版權簽章流程精靈',
+    icon: 'sparkle',
+    doneText: '關閉',
+    initialLog: `[EXIF Inspector] Target: ${targetDir}\nScanned: ${state.items.length} | Selected: ${rels.length} (strip=${stripCount}, sign=${signCount})\n`,
+    steps: [
+      {
+        id: 'scan',
+        label: '目錄與作者',
+        title: '掃描目錄與作者簽章設定',
+        badge: chk.hasAny ? '已設定作者' : '未設定作者',
+        state: state.items.length > 0 ? 'ok' : '',
+        bodyHtml: `<div class="azu-zone is-info"><div class="azu-zone-body">`
+          + `<div>目標資料夾：<code>${esc(targetDir)}</code></div>`
+          + `<div>Pillow 狀態：<strong>${state.hasPil ? '可用（支援讀寫）' : '未安裝（僅唯讀）'}</strong> · 清理時保留版權：${preserveCopy ? '是' : '否'}</div>`
+          + `<div>作者簽章設定：${chk.hasAny ? '已就緒' : '尚未設定（寫入作者前請先填寫）'}</div>`
+          + `<div class="azu-row" style="margin-top:6px;"><button type="button" id="exWizScanBtn" class="azu-btn small">重新掃描圖片</button></div>`
+          + `</div></div>`,
+      },
+      {
+        id: 'review',
+        label: '選取檢核',
+        title: '已勾選圖片風險與數量檢核',
+        badge: `${rels.length} 張已選`,
+        state: rels.length > 0 ? 'ok' : '',
+        bodyHtml: `<div class="azu-zone ${stripCount > 0 ? 'is-warn' : 'is-ok'}"><div class="azu-zone-body">`
+          + `<div>已掃描總計：<strong>${state.items.length}</strong> 張 · 已勾選：<strong>${rels.length}</strong> 張</div>`
+          + `<div>可清理隱私 EXIF：<strong>${stripCount}</strong> 張 · 可寫入作者簽章：<strong>${signCount}</strong> 張</div>`
+          + `<div style="color:var(--muted);">所有清理與簽章作業都會先自動備份至中繼資料備份區，可隨時比對或還原。</div>`
+          + `</div></div>`,
+      },
+      {
+        id: 'exec',
+        label: '執行與接續',
+        title: '批次處理與跨工具接續',
+        badge: (stripCount > 0 || signCount > 0) ? '就緒' : '等待勾選',
+        bodyHtml: `<div class="azu-zone is-accent"><div class="azu-zone-body">`
+          + `<div>可於此直接執行 EXIF 清理或寫入作者資訊，完成後可將圖片交接至 WebP 轉換器或媒體發布管線。</div>`
+          + `<div class="azu-row" style="margin-top:6px;">`
+          + `<button type="button" id="exWizStripBtn" class="azu-btn small danger" ${(!state.hasPil || stripCount === 0) ? 'disabled' : ''}>清理 EXIF (${stripCount})</button>`
+          + `<button type="button" id="exWizSignBtn" class="azu-btn small primary" ${signCount === 0 ? 'disabled' : ''}>寫入作者 (${signCount})</button>`
+          + `<button type="button" id="exWizHandoffBtn" class="azu-btn small">開啟跨工具傳遞</button>`
+          + `</div></div></div>`,
+      },
+    ],
+    onMount: (ctrl) => {
+      document.getElementById('exWizScanBtn')?.addEventListener('click', async () => {
+        ctrl.appendLog('[Scan] Scanning images...\n');
+        await runScan();
+        ctrl.setStepState('scan', 'ok', `${state.items.length} 張`);
+        ctrl.appendLog(`[Scan] Done. Total=${state.items.length}\n`);
+      });
+      document.getElementById('exWizStripBtn')?.addEventListener('click', async () => {
+        ctrl.appendLog('[Strip] Launching EXIF strip...\n');
+        ctrl.close();
+        await runStrip();
+      });
+      document.getElementById('exWizSignBtn')?.addEventListener('click', async () => {
+        ctrl.appendLog('[Sign] Launching author signing...\n');
+        ctrl.close();
+        await runSign(false);
+      });
+      document.getElementById('exWizHandoffBtn')?.addEventListener('click', () => {
+        ctrl.close();
+        openExifHandoff();
+      });
+    },
+  });
 }
 
 function openDetail(item) {
@@ -309,6 +423,17 @@ function getItemSigKey(it) {
 }
 
 function syncAuthorFilterSelect() {
+  if (typeof window.azuSyncDatalist === 'function') {
+    const vals = [];
+    (state.items || []).forEach((it) => {
+      if (it.author) vals.push(it.author);
+      if (it.copyright) vals.push(it.copyright);
+      const rel = String(it.rel_path || '').replace(/\\/g, '/');
+      const slash = rel.lastIndexOf('/');
+      if (slash > 0) vals.push(rel.slice(0, slash + 1));
+    });
+    window.azuSyncDatalist('pathSearchInput', 'exifPathSearchList', vals, { max: 60 });
+  }
   const sel = document.getElementById('authorFilterSelect');
   if (!sel) return;
   const counts = new Map();
@@ -852,16 +977,46 @@ window.addEventListener('azu:langchange', () => {
   }
 });
 
+document.getElementById('btnExifWizard')?.addEventListener('click', openExifWizard);
+
 document.addEventListener('DOMContentLoaded', async () => {
   loadAuthorProfile();
+  if (typeof window.azuCreateHandoffDock === 'function') {
+    state.handoffDock = window.azuCreateHandoffDock({ title: 'EXIF 跨工具傳遞' });
+  }
+  if (typeof window.azuCreateFloatingActionBar === 'function') {
+    state.floatBar = window.azuCreateFloatingActionBar({
+      formatCount: (n) => `已選 ${n} 張`,
+      clearLabel: '清除選取',
+      actions: [
+        { id: 'strip', label: '清理 EXIF', variant: 'danger', onClick: () => runStrip() },
+        { id: 'sign', label: '寫入作者資訊', variant: 'primary', onClick: () => runSign(false) },
+        { id: 'wizard', label: '流程精靈', onClick: () => openExifWizard() },
+        { id: 'handoff', label: '送往其他工具', onClick: () => openExifHandoff() },
+      ],
+      onClear: () => {
+        document.querySelectorAll('.row-chk:checked').forEach(c => { c.checked = false; });
+        const chkAll = document.getElementById('chkAll');
+        if (chkAll) chkAll.checked = false;
+        updateStripBtn();
+      },
+    });
+  }
+  const handoff = typeof window.azuConsumeHandoff === 'function' ? window.azuConsumeHandoff('azu_exif_inspector') : null;
   try {
     const d = await window.azuFetch('/api/exif/default-root', { label: false, silent: true });
-    if (d.target_dir) document.getElementById('targetDir').value = d.target_dir;
+    if (d.target_dir && !(handoff && handoff.target_dir)) document.getElementById('targetDir').value = d.target_dir;
     state.hasPil = !!d.has_pil;
     syncPilWarn();
   } catch (_) {}
   if (window.azuPopulateRepoSelect) {
     await window.azuPopulateRepoSelect(document.getElementById('repoSelect'), document.getElementById('targetDir'), () => runScan());
+  }
+  if (handoff && handoff.target_dir) {
+    const inp = document.getElementById('targetDir');
+    if (inp) inp.value = String(handoff.target_dir);
+    toast('已接收來自其他工具的目錄交接');
+    await runScan();
   }
   if (window.azuBindTableSort) {
     window.azuBindTableSort(document.querySelector('.azu-table-wrap table'), state.sort, () => renderList());
@@ -880,9 +1035,9 @@ if (window.azuBindBrowseFolder) {
   );
 }
 
-  if (window.azuBindTemplateTokens) {
-    window.azuBindTemplateTokens('copyrightTplInput', [
-      { tok: '{year}', desc: 'Current year (YYYY)', sample: () => String(new Date().getFullYear()) },
-      { tok: '{author}', desc: 'Author name', sample: () => (document.getElementById('authorNameInput') && document.getElementById('authorNameInput').value.trim()) || 'Author' },
-    ]);
-  }
+if (window.azuBindTemplateTokens) {
+  window.azuBindTemplateTokens('copyrightTplInput', [
+    { tok: '{year}', desc: 'Current year (YYYY)', sample: () => String(new Date().getFullYear()) },
+    { tok: '{author}', desc: 'Author name', sample: () => (document.getElementById('authorNameInput') && document.getElementById('authorNameInput').value.trim()) || 'Author' },
+  ]);
+}

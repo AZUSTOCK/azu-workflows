@@ -69,3 +69,9 @@ Use binary search to pinpoint the exact commit that introduced a regression:
 python tools/git_workbench.py --root /path/to/repo
 python tools/git_workbench.py --check --json --root /path/to/repo
 ```
+
+## 0→1 Repository Bootstrap & Clone
+
+Click **New / Clone** in the top bar at any time to either:
+- **Bootstrap from scratch (0→1)**: Create a missing folder automatically (`create_dir`), run `git init -b <branch>`, apply a starter `.gitignore`, make the initial commit, and optionally create a Private/Public GitHub repository (`gh repo create`) with origin binding and initial push.
+- **Clone a remote repository**: Paste an HTTPS/SSH remote URL, choose a destination folder (plus optional branch or shallow `--depth 1` clone), and auto-load the cloned repo into Git Workbench.

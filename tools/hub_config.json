@@ -2,7 +2,7 @@
   "schema_version": 1,
   "brand": "AzuWorkflows",
   "title": "AzuWorkflows Local Tools Hub",
-  "subtitle": "Pick a tab below for tools, checks, or protocol guides (number keys select, arrow keys move, Enter launches, Esc returns; open tools stay alive when switching).",
+  "subtitle": "Pick a tab below for tools, checks, or protocol guides (Ctrl+K quick search, arrow keys move, Enter launches, Esc returns; open tools stay alive when switching).",
   "tools": [
     {
       "id": "wizard",
@@ -267,6 +267,36 @@
         "tools/release_bundle_studio.html",
         "tools/release_bundle_assets"
       ]
+    },
+    {
+      "num": "20",
+      "id": "repo-docs-studio",
+      "name": "Repo Docs Studio (README & LICENSE)",
+      "tag": "Docs",
+      "category": "release",
+      "url": "/repo-docs-studio",
+      "desc": "Auto-detect repo context to generate or partially update README.md (bilingual & marker-safe) and SPDX LICENSE files via offline templates or GitHub Licenses API.",
+      "paths": [
+        "tools/repo_docs_studio.py",
+        "tools/repo_docs_studio.html",
+        "tools/license_templates.json",
+        "tools/repo_docs_studio_assets"
+      ]
+    },
+    {
+      "num": "21",
+      "id": "seo-studio",
+      "name": "SEO & Sitemap Studio",
+      "tag": "SEO",
+      "category": "guard",
+      "url": "/seo-studio",
+      "desc": "Dual-mode sitemap.xml, robots.txt, AI crawler guard, and media indexing studio for Azustock sites and generic static HTML repositories.",
+      "paths": [
+        "tools/seo_core.py",
+        "tools/seo_studio.py",
+        "tools/seo_studio.html",
+        "tools/seo_studio_assets"
+      ]
     }
   ],
   "tasks": [
@@ -377,6 +407,11 @@
       "file": "tools/I18N_GUIDE.md",
       "title": "i18n Translation & Extension Guide",
       "summary": "i18n_packs.json structure, display defaults, missing-phrase scanning, and adding locales such as Japanese."
+    },
+    {
+      "file": "tools/UI_DESIGN_GUIDE.md",
+      "title": "UI Design System & Template Guide",
+      "summary": "Level 1 (basic) & Level 2 (advanced) UI component rules, anti-jitter, picker/splitter conventions, and pre-flight checklist."
     },
     {
       "file": "LICENSE",

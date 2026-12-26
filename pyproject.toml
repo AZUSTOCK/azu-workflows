@@ -1,0 +1,63 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "azu-workflows"
+version = "0.1.2"
+description = "Reusable GitHub Actions workflows, log-driven release engine, and zero-dependency local GUI Project Hub."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+authors = [{ name = "AZUSTOCK" }]
+keywords = ["github-actions", "workflows", "release", "changelog", "dev-tools", "gui"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Software Development :: Build Tools",
+]
+dependencies = []
+
+[project.optional-dependencies]
+media = ["Pillow>=10.0.0"]
+ui = ["azucout>=0.1.0"]
+all = ["Pillow>=10.0.0", "azucout>=0.1.0"]
+
+[project.scripts]
+azu-hub = "tools.init_workflow:main"
+azu-project-hub = "tools.project_hub:main"
+azu-import-changelog = "scripts.import_changelog:main"
+
+[project.urls]
+Homepage = "https://github.com/AZUSTOCK/azu-workflows"
+Repository = "https://github.com/AZUSTOCK/azu-workflows"
+Issues = "https://github.com/AZUSTOCK/azu-workflows/issues"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["tools*", "scripts*"]
+
+[tool.setuptools.package-data]
+tools = [
+  "*.html",
+  "*.css",
+  "*.js",
+  "*.json",
+  "*.md",
+  "*_assets/*",
+  "guides/*.md",
+  "templates/*",
+]
+scripts = [
+  "*.json",
+  "version_log_studio/*.html",
+  "version_log_studio/*.md",
+  "version_log_studio/assets/*",
+]

@@ -830,6 +830,7 @@ def detect_release_context(repo_root: str | Path, version_tag: str = "") -> dict
     branch = ""
     dirty_files = 0
     local_tags: list[str] = []
+    local_branches: list[str] = []
 
     if (root / ".git").exists():
         is_git_repo = True
@@ -837,6 +838,9 @@ def detect_release_context(repo_root: str | Path, version_tag: str = "") -> dict
         if rc_t == 0 and out_t.strip():
             local_tags = [ln.strip() for ln in out_t.splitlines() if ln.strip()]
             suggested_tag = local_tags[0]
+        rc_b, out_b, _ = _tr.run_git(root, ["branch", "--format=%(refname:short)"], timeout=8)
+        if rc_b == 0 and out_b.strip():
+            local_branches = [ln.strip() for ln in out_b.splitlines() if ln.strip()]
         rc_s, out_s, _ = _tr.run_git(root, ["status", "--porcelain", "-b"], timeout=8)
         if rc_s == 0:
             lines = out_s.splitlines()
@@ -889,6 +893,8 @@ def detect_release_context(repo_root: str | Path, version_tag: str = "") -> dict
         "branch": branch,
         "dirty_files": dirty_files,
         "tag_local_exists": eff_tag in set(local_tags),
+        "local_tags": local_tags[:60],
+        "local_branches": local_branches[:40],
         "suggested_notes": notes,
         "notes_source": notes_source,
     }
@@ -1305,6 +1311,51 @@ def preview_git_archive(
     }
 
 
+def _rb_post_build(target: str, body: dict) -> dict:
+    root = Path(target).expanduser().resolve()
+    if not root.is_dir():
+        return {"ok": False, "error": f"Target directory does not exist: {root}"}
+    cfg = body.get("config") if isinstance(body.get("config"), dict) else load_repo_bundle_config(root)[0]
+    out_dir = _resolve_safe_out_dir(root, str(body.get("out_dir") or "dist"))
+    sha_mode = "all" if body.get("merge_sha256") else None
+    res = build_generic_release_bundle(root, cfg, out_dir, version_tag=str(body.get("version_tag") or ""), sha256=sha_mode)
+    res["ok"] = True
+    return res
+
+
+def _rb_post_open_dir(target: str, body: dict) -> dict:
+    root = Path(target).expanduser().resolve()
+    out_dir = _resolve_safe_out_dir(root, str(body.get("out_dir") or "dist"))
+    if not out_dir.is_dir():
+        return {"ok": False, "error": f"Output directory does not exist: {out_dir}"}
+    try:
+        import subprocess, sys
+        if sys.platform == "win32":
+            os.startfile(str(out_dir))  # type: ignore[attr-defined]
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(out_dir)])
+        else:
+            subprocess.Popen(["xdg-open", str(out_dir)])
+    except Exception as exc:
+        return {"ok": False, "error": f"Failed to open folder: {exc}"}
+    return {"ok": True, "opened": True, "path": str(out_dir)}
+
+
+def _rb_post_draft_release(target: str, body: dict) -> dict:
+    try:
+        from tools import git_workbench as _gw
+    except ImportError:
+        import git_workbench as _gw
+    return _gw.gh_create_draft_release(
+        target,
+        str(body.get("tag") or ""),
+        title=str(body.get("title") or ""),
+        notes=str(body.get("notes") or ""),
+        files=body.get("files") if isinstance(body.get("files"), list) else [],
+        prerelease=bool(body.get("prerelease", False)),
+    )
+
+
 def handle_release_bundle_post(
     handler,
     req_path: str,
@@ -1316,99 +1367,32 @@ def handle_release_bundle_post(
     if not req_path.startswith("/api/release-bundle/"):
         return False
     target = str(body.get("target_dir") or default_root).strip() or str(default_root)
-    if req_path == "/api/release-bundle/preview":
-        cfg = body.get("config") if isinstance(body.get("config"), dict) else None
-        res = preview_release_bundle(
-            target, config=cfg, version_tag=str(body.get("version_tag") or ""),
-        )
-        _tr.send_json(handler, res, status=200 if res.get("ok") else 400)
-        return True
-    if req_path == "/api/release-bundle/save-config":
-        cfg = body.get("config") if isinstance(body.get("config"), dict) else {}
-        res = save_repo_bundle_config(target, cfg)
-        _tr.send_json(handler, res, status=200 if res.get("ok") else 400)
-        return True
-    if req_path == "/api/release-bundle/build":
-        root = Path(target).expanduser().resolve()
-        if not root.is_dir():
-            _tr.send_json(handler, {"ok": False, "error": f"Target directory does not exist: {root}"}, status=400)
-            return True
-        cfg = body.get("config") if isinstance(body.get("config"), dict) else load_repo_bundle_config(root)[0]
-        out_dir = _resolve_safe_out_dir(root, str(body.get("out_dir") or "dist"))
-        sha_mode = "all" if body.get("merge_sha256") else None
-        res = build_generic_release_bundle(
-            root, cfg, out_dir, version_tag=str(body.get("version_tag") or ""), sha256=sha_mode,
-        )
-        res["ok"] = True
-        _tr.send_json(handler, res)
-        return True
-    if req_path == "/api/release-bundle/git-archive-preview":
-        res = preview_git_archive(
+    opt_cfg = body.get("config") if isinstance(body.get("config"), dict) else None
+    routes = {
+        "/api/release-bundle/preview": lambda: preview_release_bundle(target, config=opt_cfg, version_tag=str(body.get("version_tag") or "")),
+        "/api/release-bundle/save-config": lambda: save_repo_bundle_config(target, opt_cfg or {}),
+        "/api/release-bundle/build": lambda: _rb_post_build(target, body),
+        "/api/release-bundle/git-archive-preview": lambda: preview_git_archive(
             target,
             ref=str(body.get("ref") or "HEAD"),
             fmt=str(body.get("format") or "zip"),
             write_output=bool(body.get("write_output", False)),
             out_dir=str(body.get("out_dir") or "dist"),
             output_name=str(body.get("output_name") or ""),
-        )
-        _tr.send_json(handler, res, status=200 if res.get("ok") else 400)
-        return True
-    if req_path == "/api/release-bundle/diff":
-        cfg = body.get("config") if isinstance(body.get("config"), dict) else None
-        res = diff_release_bundle(
-            target,
-            config=cfg,
-            version_tag=str(body.get("version_tag") or ""),
-            compare_zip=str(body.get("compare_zip") or ""),
-        )
-        _tr.send_json(handler, res, status=200 if res.get("ok") else 400)
-        return True
-    if req_path == "/api/release-bundle/preflight":
-        cfg = body.get("config") if isinstance(body.get("config"), dict) else None
-        res = preflight_release_bundle(
-            target, config=cfg, version_tag=str(body.get("version_tag") or ""),
-        )
-        _tr.send_json(handler, res, status=200 if res.get("ok") else 400)
-        return True
-    if req_path == "/api/release-bundle/open-dir":
-        root = Path(target).expanduser().resolve()
-        out_dir = _resolve_safe_out_dir(root, str(body.get("out_dir") or "dist"))
-        if not out_dir.is_dir():
-            _tr.send_json(handler, {"ok": False, "error": f"Output directory does not exist: {out_dir}"}, status=400)
-            return True
-        opened = False
-        try:
-            import subprocess, sys
-            if sys.platform == "win32":
-                os.startfile(str(out_dir))  # type: ignore[attr-defined]
-                opened = True
-            elif sys.platform == "darwin":
-                subprocess.Popen(["open", str(out_dir)])
-                opened = True
-            else:
-                subprocess.Popen(["xdg-open", str(out_dir)])
-                opened = True
-        except Exception as exc:
-            _tr.send_json(handler, {"ok": False, "error": f"Failed to open folder: {exc}"}, status=400)
-            return True
-        _tr.send_json(handler, {"ok": True, "opened": opened, "path": str(out_dir)})
-        return True
-    if req_path == "/api/release-bundle/draft-release":
-        try:
-            from tools import git_workbench as _gw
-        except ImportError:
-            import git_workbench as _gw
-        res = _gw.gh_create_draft_release(
-            target,
-            str(body.get("tag") or ""),
-            title=str(body.get("title") or ""),
-            notes=str(body.get("notes") or ""),
-            files=body.get("files") if isinstance(body.get("files"), list) else [],
-            prerelease=bool(body.get("prerelease", False)),
-        )
-        _tr.send_json(handler, res, status=200 if res.get("ok") else 400)
-        return True
-    return False
+        ),
+        "/api/release-bundle/diff": lambda: diff_release_bundle(
+            target, config=opt_cfg, version_tag=str(body.get("version_tag") or ""), compare_zip=str(body.get("compare_zip") or ""),
+        ),
+        "/api/release-bundle/preflight": lambda: preflight_release_bundle(target, config=opt_cfg, version_tag=str(body.get("version_tag") or "")),
+        "/api/release-bundle/open-dir": lambda: _rb_post_open_dir(target, body),
+        "/api/release-bundle/draft-release": lambda: _rb_post_draft_release(target, body),
+    }
+    fn = routes.get(req_path)
+    if fn is None:
+        return False
+    res = fn()
+    _tr.send_json(handler, res, status=200 if res.get("ok") else 400)
+    return True
 
 
 def handle_release_bundle_get(handler, req_path: str, qs: dict, *, default_root: Path) -> bool:

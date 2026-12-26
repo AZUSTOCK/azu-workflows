@@ -21,10 +21,15 @@
     <div class="top-actions">
       <button type="button" id="undoBtn" class="azu-btn" title="復原 (Ctrl+Z)" aria-label="復原" disabled><span class="ico" data-svg="undo"></span></button>
       <button type="button" id="redoBtn" class="azu-btn" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" disabled><span class="ico" data-svg="redo"></span></button>
-      <button type="button" id="openGuideBtn" class="azu-btn" data-guide-tool="i18n-studio"><span data-svg="book"></span><span>使用說明書</span></button>
-      <button type="button" id="scanBtn" class="azu-btn"><span data-svg="sparkle"></span><span>掃描未翻譯字串</span></button>
       <button type="button" id="addRowBtn" class="azu-btn"><span data-svg="plus"></span><span>新增條目</span></button>
-      <button type="button" id="reloadBtn" class="azu-btn"><span data-svg="refresh"></span><span>重新讀取</span></button>
+      <button type="button" id="scanBtn" class="azu-btn"><span data-svg="sparkle"></span><span>掃描未翻譯字串</span></button>
+      <div class="azu-more-drawer" data-azu-drawer>
+        <button type="button" class="azu-btn azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多</button>
+        <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
+          <button type="button" id="reloadBtn" class="azu-btn"><span data-svg="refresh"></span><span>重新讀取</span></button>
+          <button type="button" id="openGuideBtn" class="azu-btn" data-guide-tool="i18n-studio"><span data-svg="book"></span><span>使用說明書</span></button>
+        </div>
+      </div>
       <button type="button" id="saveBtn" class="azu-btn primary"><span data-svg="save"></span><span>儲存 (Ctrl+S)</span></button>
     </div>
   </div>
@@ -32,7 +37,7 @@
   <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 14px;">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;min-width:260px;">
       <strong style="font-size:12.5px;white-space:nowrap;">目標專案</strong>
-      <select id="repoSelect" class="azu-input" style="width:auto;min-width:170px;max-width:220px;padding:4px 8px;font-size:12px;display:none;"></select>
+      <select id="repoSelect" class="azu-select" style="width:auto;min-width:170px;max-width:220px;padding:4px 8px;font-size:12px;display:none;"></select>
       <input id="targetDir" class="azu-input" style="flex:1;min-width:200px;padding:5px 8px;font-size:12px;" placeholder="留空使用 AzuWorkflows 內建詞庫，或選擇外部專案資料夾…" />
       <button type="button" id="browseDirBtn" class="azu-btn small">瀏覽</button>
       <button type="button" id="loadTargetBtn" class="azu-btn small primary">載入專案</button>
@@ -65,7 +70,7 @@
     <div id="unifiedPolicyWrap" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <span data-svg="globe" style="color:var(--accent);"></span>
       <strong style="font-size:12.5px;">統一顯示設定</strong>
-      <select id="unifiedPolicySel" class="azu-input" style="width:auto;min-width:190px;padding:4px 8px;font-size:12px;">
+      <select id="unifiedPolicySel" class="azu-select" style="width:auto;min-width:190px;padding:4px 8px;font-size:12px;">
         <option value="auto">跟隨語系切換（預設）</option>
         <option value="en">統一以英文顯示 (EN)</option>
         <option value="zh">統一以繁體中文顯示 (ZH)</option>
@@ -93,9 +98,9 @@
         <span style="position:relative;display:inline-flex;align-items:center;"><span class="ico-svg" data-svg="search" style="position:absolute;left:10px;width:14px;height:14px;color:var(--muted);pointer-events:none;display:inline-flex;align-items:center;"></span><input id="searchInput" class="azu-input" style="width:270px;padding-left:32px;" placeholder="搜尋原文、譯文或規則…" /></span>
       </div>
     </div>
-    <div id="comparePairBar" class="tool-filter-bar" style="justify-content:space-between;background:var(--panel-2,var(--panel));"><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);font-weight:600;">語言對照：</span><select id="cmpLeftLang" class="azu-input" style="width:auto;padding:4px 10px;font-size:12px;"></select><span style="color:var(--muted);font-weight:700;">⇄</span><select id="cmpRightLang" class="azu-input" style="width:auto;padding:4px 10px;font-size:12px;"></select></div><span style="font-size:11.5px;color:var(--muted);">預設替代層級：EN → ZH → JA（留空自動沿用上層）</span></div>
-    <div id="enToLangBar" class="tool-filter-bar" style="display:none;justify-content:space-between;background:var(--panel-2,var(--panel));"><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);font-weight:600;">目標語系：</span><select id="enToLangSel" class="azu-input" style="width:auto;padding:4px 10px;font-size:12px;"></select></div><span style="font-size:11.5px;color:var(--muted);">編輯英文源頁面（如共用函式庫與元件）的目標語系翻譯</span></div>
-    <div id="sharedUiLangBar" class="tool-filter-bar" style="display:none;justify-content:space-between;background:var(--panel-2,var(--panel));"><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);font-weight:600;">元件語系：</span><select id="sharedUiLangSel" class="azu-input" style="width:auto;padding:4px 10px;font-size:12px;"></select></div><span style="font-size:11.5px;color:var(--muted);">切換要檢視與編輯的共用元件語系（留空將沿用元件預設英文）</span></div>
+    <div id="comparePairBar" class="tool-filter-bar" style="justify-content:space-between;background:var(--panel-2,var(--panel));"><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);font-weight:600;">語言對照：</span><select id="cmpLeftLang" class="azu-select" style="width:auto;padding:4px 10px;font-size:12px;"></select><span style="color:var(--muted);font-weight:700;">⇄</span><select id="cmpRightLang" class="azu-select" style="width:auto;padding:4px 10px;font-size:12px;"></select></div><span style="font-size:11.5px;color:var(--muted);">預設替代層級：EN → ZH → JA（留空自動沿用上層）</span></div>
+    <div id="enToLangBar" class="tool-filter-bar" style="display:none;justify-content:space-between;background:var(--panel-2,var(--panel));"><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);font-weight:600;">目標語系：</span><select id="enToLangSel" class="azu-select" style="width:auto;padding:4px 10px;font-size:12px;"></select></div><span style="font-size:11.5px;color:var(--muted);">編輯英文源頁面（如共用函式庫與元件）的目標語系翻譯</span></div>
+    <div id="sharedUiLangBar" class="tool-filter-bar" style="display:none;justify-content:space-between;background:var(--panel-2,var(--panel));"><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);font-weight:600;">元件語系：</span><select id="sharedUiLangSel" class="azu-select" style="width:auto;padding:4px 10px;font-size:12px;"></select></div><span style="font-size:11.5px;color:var(--muted);">切換要檢視與編輯的共用元件語系（留空將沿用元件預設英文）</span></div>
     <div id="toolFilterBar" class="tool-filter-bar"></div>
     <div class="azu-table-wrap" id="dictTblWrap">
       <table class="azu-table vmid">

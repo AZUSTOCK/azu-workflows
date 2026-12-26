@@ -361,9 +361,11 @@ class TestThreeWaySync(unittest.TestCase):
         finally:
             exif_inspector.tool_runtime.send_json = orig_send_json
 
-        # 5. git_workbench_ext._run_git delegates to git_workbench._run_git
+        # 5. git_workbench_ext._run_git delegates to git_workbench._run_git via git_workbench_common
         ext_src = (ROOT / "tools" / "git_workbench_ext.py").read_text(encoding="utf-8")
-        self.assertIn("return _gw._run_git(", ext_src)
+        common_src = (ROOT / "tools" / "git_workbench_common.py").read_text(encoding="utf-8")
+        self.assertIn("from tools.git_workbench_common import", ext_src)
+        self.assertIn("return _gw._run_git(", common_src)
         self.assertNotIn("subprocess.run", ext_src)
 
 
@@ -748,3 +750,26 @@ class TestCommitTrackingHelpers(unittest.TestCase):
         self.assertIn("getHubActiveTargetDir", core_js)
         self.assertIn("target_dir", core_js)
         self.assertIn("target_dir", tasks_js)
+
+    def test_p1_onboarding_core_filter_and_pyproject_cli(self):
+        import tomllib
+
+        pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        scripts = pyproject.get("project", {}).get("scripts", {})
+        self.assertEqual(scripts.get("azu-hub"), "tools.init_workflow:main")
+        self.assertEqual(scripts.get("azu-project-hub"), "tools.project_hub:main")
+        self.assertTrue((ROOT / "tools" / "__init__.py").is_file())
+
+        hub_cfg = json.loads((ROOT / "tools" / "hub_config.json").read_text(encoding="utf-8"))
+        self.assertNotIn("number keys select", hub_cfg.get("subtitle", ""))
+        self.assertIn("Ctrl+K", hub_cfg.get("subtitle", ""))
+
+        hub_html = (ROOT / "tools" / "hub.html").read_text(encoding="utf-8")
+        core_js = (ROOT / "tools" / "hub_assets" / "hub_core.js").read_text(encoding="utf-8")
+        proj_js = (ROOT / "tools" / "hub_assets" / "hub_projects.js").read_text(encoding="utf-8")
+        self.assertIn('id="hub-onboarding-card"', hub_html)
+        self.assertIn("HUB_CORE_TOOL_IDS", core_js)
+        self.assertIn("showHubOnboardingCard", core_js)
+        self.assertIn("showHubOnboardingCard", proj_js)
+        self.assertIn("HUB_MAX_LIVE_FRAMES", core_js)
+        self.assertIn("pruneIdleToolFrames", core_js)

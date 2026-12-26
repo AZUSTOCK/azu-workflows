@@ -102,49 +102,64 @@
               <button type="button" id="undoCommitBtn" class="azu-btn xs danger" style="white-space:nowrap;flex-shrink:0;" title="將上一筆未推送 Commit 退回暫存區"><span data-svg="undo"></span><span>撤銷上筆 Commit</span></button>
             </div>
           </div>
-          <div class="gw-commit-box">
-            <div class="azu-row" id="gwCcChips" style="gap:4px;flex-wrap:wrap;align-items:center;">
-              <span style="font-size:10.5px;color:var(--muted);">前綴：</span>
-              <button type="button" class="azu-btn xs mono" data-cc="feat">feat:</button>
-              <button type="button" class="azu-btn xs mono" data-cc="fix">fix:</button>
-              <button type="button" class="azu-btn xs mono" data-cc="docs">docs:</button>
-              <button type="button" class="azu-btn xs mono" data-cc="refactor">refactor:</button>
-              <button type="button" class="azu-btn xs mono" data-cc="chore">chore:</button>
-              <button type="button" class="azu-btn xs mono" data-cc="test">test:</button>
-              <button type="button" id="gwCcScopeBtn" class="azu-btn xs" title="依已暫存檔案資料夾自動帶入 Conventional Commit Scope">+ Scope</button>
-              <select id="gwRecentCommitMsgSel" class="azu-input" style="font-size:11px;padding:1px 6px;max-width:140px;height:22px;margin-left:auto;" title="快速帶入最近提交訊息"><option value="">最近訊息…</option></select>
+          <div id="gwHandoffBanner" class="azu-row" style="display:none;flex:0 0 auto;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 9px;margin-bottom:6px;border:1px solid var(--accent);border-radius:var(--radius-sm);background:var(--panel-2);font-size:12px;">
+            <span id="gwHandoffBannerText" style="min-width:0;flex:1;"></span>
+            <div class="azu-row" style="gap:4px;flex-shrink:0;">
+              <button type="button" id="gwHandoffOpenTagWizBtn" class="azu-btn xs primary"><span data-svg="tag"></span><span>開啟發版精靈</span></button>
+              <button type="button" id="gwHandoffDismissBtn" class="azu-btn xs" title="關閉提示">✕</button>
             </div>
-            <textarea id="commitMsgInp" class="gw-commit-ta" rows="2" placeholder="輸入 Commit 訊息（Ctrl+Enter 直接提交）…"></textarea>
-            <div class="azu-row" style="justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-              <div class="azu-row" style="gap:8px;align-items:center;">
-                <span id="commitLenHint" class="mono" style="font-size:10.5px;color:var(--muted);" title="建議首行不超過 72 字">0 / 72</span>
-                <label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;cursor:pointer;color:var(--muted);" title="修補上一筆尚未推送的 Commit（--amend）">
-                  <input id="commitAmendChk" type="checkbox" /><span>修補上筆</span>
-                </label>
-              </div>
-              <div class="gw-commit-actions">
-                <div class="gw-commit-actions-row">
-                  <button type="button" id="stageCommitBtn" class="azu-btn small" title="一鍵全部暫存並提交（git add -A &amp;&amp; commit）">全部暫存並提交</button>
-                  <button type="button" id="commitBtn" class="azu-btn small primary" title="提交變更（Ctrl+Enter）">Commit</button>
-                  <button type="button" id="pullBtn" class="azu-btn xs" title="快速拉取遠端更新（git pull --ff-only）">Pull</button>
-                  <button type="button" id="pushBtn" class="azu-btn xs ok" title="推送至遠端倉庫" disabled>Push</button>
-                  <div class="azu-more-drawer" data-azu-drawer>
-                    <button type="button" class="azu-btn xs azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多</button>
-                    <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
-                      <button type="button" id="stageAllBtn" class="azu-btn xs" title="暫存全部變更（git add -A）">+ 全部暫存</button>
-                      <button type="button" id="unstageAllBtn" class="azu-btn xs" title="取消全部暫存（git reset HEAD）">- 取消暫存</button>
-                      <button type="button" id="fetchBtn" class="azu-btn xs" title="同步遠端參照並清理過期追蹤分支（git fetch --prune）">Fetch</button>
-                      <span class="azu-more-drawer-sep" aria-hidden="true"></span>
-                      <button type="button" id="gwSafeCommitWizBtn" class="azu-btn xs primary" title="開啟安全提交與推送 3 步驟精靈"><span data-svg="sparkle"></span><span>提交精靈</span></button>
-                      <button type="button" id="openSyncWizBtn" class="azu-btn xs" title="開啟分支安全同步與整合精靈"><span data-svg="sparkle"></span><span>同步精靈</span></button>
-                    </div>
+          </div>
+          <div class="gw-commit-box" id="gwCommitBox">
+            <div class="gw-commit-collapsed-bar" id="gwCommitCollapsedBar">
+              <button type="button" id="gwCommitQuickExpandBtn" class="gw-commit-quick-trigger" title="點擊展開提交區輸入 Commit 訊息">展開輸入 Commit 訊息…</button>
+              <button type="button" id="gwQuickCommitBtn" class="azu-btn xs primary" title="提交變更（若尚未填寫訊息則展開輸入框）">✓ 提交</button>
+              <button type="button" id="gwQuickPullBtn" class="azu-btn xs" title="快速拉取遠端更新（git pull --ff-only）">Pull</button>
+              <button type="button" id="gwQuickPushBtn" class="azu-btn xs ok" title="推送至遠端倉庫" disabled>Push</button>
+            </div>
+            <div class="gw-commit-expanded-body" id="gwCommitExpandedBody">
+              <textarea id="commitMsgInp" class="gw-commit-ta" rows="2" placeholder="訊息（Ctrl+Enter 直接提交）…"></textarea>
+              <div class="gw-commit-split-row">
+                <div class="azu-menu-wrap gw-split-btn" id="gwCommitSplitWrap">
+                  <button type="button" id="commitBtn" class="azu-btn small primary gw-split-main" title="提交變更（Ctrl+Enter）">✓ 提交</button>
+                  <button type="button" id="gwCommitSplitMenuBtn" class="azu-btn small primary gw-split-caret" title="更多提交與同步動作" aria-haspopup="menu" aria-expanded="false">▾</button>
+                  <div class="azu-menu-pop" id="gwCommitSplitPop" role="menu">
+                    <button type="button" id="stageCommitBtn" class="azu-menu-item" role="menuitem" title="一鍵全部暫存並提交（git add -A &amp;&amp; commit）">全部暫存並提交</button>
+                    <button type="button" id="commitPushBtn" class="azu-menu-item" role="menuitem" title="提交變更後立即推送至遠端">提交並推送</button>
+                    <button type="button" id="stageCommitPushBtn" class="azu-menu-item" role="menuitem" title="全部暫存、提交並推送至遠端">全部暫存、提交並推送</button>
+                    <div class="azu-menu-div"></div>
+                    <button type="button" id="stageAllBtn" class="azu-menu-item" role="menuitem" title="暫存全部變更（git add -A）">+ 全部暫存</button>
+                    <button type="button" id="unstageAllBtn" class="azu-menu-item" role="menuitem" title="取消全部暫存（git reset HEAD）">- 取消全部暫存</button>
+                    <button type="button" id="fetchBtn" class="azu-menu-item" role="menuitem" title="同步遠端參照並清理過期追蹤分支（git fetch --prune）">Fetch 同步遠端</button>
+                    <div class="azu-menu-div"></div>
+                    <button type="button" id="gwSafeCommitWizBtn" class="azu-menu-item" role="menuitem" title="開啟安全提交與推送 3 步驟精靈"><span data-svg="sparkle"></span><span>提交精靈</span></button>
+                    <button type="button" id="openSyncWizBtn" class="azu-menu-item" role="menuitem" title="開啟分支安全同步與整合精靈"><span data-svg="sparkle"></span><span>同步精靈</span></button>
                   </div>
                 </div>
+                <button type="button" id="pullBtn" class="azu-btn xs" title="快速拉取遠端更新（git pull --ff-only）">Pull</button>
+                <button type="button" id="pushBtn" class="azu-btn xs ok" title="推送至遠端倉庫" disabled>Push</button>
+              </div>
+              <div class="gw-commit-meta-row">
+                <div class="azu-row" style="gap:8px;align-items:center;">
+                  <span id="commitLenHint" class="mono" style="font-size:10.5px;color:var(--muted);" title="建議首行不超過 72 字">0 / 72</span>
+                  <label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;cursor:pointer;color:var(--muted);" title="修補上一筆尚未推送的 Commit（--amend）">
+                    <input id="commitAmendChk" type="checkbox" /><span>修補上筆</span>
+                  </label>
+                </div>
+                <button type="button" id="gwCcToggleBtn" class="azu-btn xs" aria-expanded="false" title="展開或隱藏 Conventional Commit 前綴按鈕">前綴 ▾</button>
+              </div>
+              <div class="azu-row gw-cc-chips is-hidden" id="gwCcChips" style="gap:4px;flex-wrap:wrap;align-items:center;">
+                <button type="button" class="azu-btn xs mono" data-cc="feat">feat:</button>
+                <button type="button" class="azu-btn xs mono" data-cc="fix">fix:</button>
+                <button type="button" class="azu-btn xs mono" data-cc="docs">docs:</button>
+                <button type="button" class="azu-btn xs mono" data-cc="refactor">refactor:</button>
+                <button type="button" class="azu-btn xs mono" data-cc="chore">chore:</button>
+                <button type="button" class="azu-btn xs mono" data-cc="test">test:</button>
+                <button type="button" id="gwCcScopeBtn" class="azu-btn xs" title="依已暫存檔案資料夾自動帶入 Conventional Commit Scope">+ Scope</button>
               </div>
             </div>
           </div>
           <div id="gwChangesFilterBar" class="gw-changes-filter-bar">
-            <input id="gwChangesSearch" class="azu-input" style="flex:1 1 130px;min-width:110px;padding:3px 8px;font-size:12px;" placeholder="搜尋變更檔名…" autocomplete="off" />
+            <input id="gwChangesSearch" class="azu-input" style="flex:1 1 130px;min-width:110px;padding:3px 8px;font-size:12px;" placeholder="搜尋變更檔名…" list="gwChangesSearchList" autocomplete="off" /><datalist id="gwChangesSearchList"></datalist>
             <div class="azu-row" style="gap:3px;flex-wrap:wrap;" role="group" aria-label="狀態篩選">
               <button type="button" class="azu-btn xs primary" data-gw-status-filter="">全部</button>
               <button type="button" class="azu-btn xs mono" data-gw-status-filter="M" title="已修改 (Modified)">M</button>
@@ -239,12 +254,22 @@
             <span id="commitCountBadge" class="azu-pill" style="font-size:10.5px;">0</span>
           </div>
           <div class="gw-commit-filter-bar">
-            <select id="commitBranchSel" class="azu-select gw-commit-branch-sel" title="篩選檢視的分支">
-              <option value="">所有分支</option>
-              <option value="HEAD">目前分支 (HEAD)</option>
-            </select>
+            <div class="azu-picker gw-commit-branch-sel" id="commitBranchPickerWrap">
+              <button type="button" class="azu-picker-trigger" id="commitBranchPickerBtn" title="篩選檢視的分支">
+                <span class="azu-picker-lbl" id="commitBranchPickerLbl">所有分支</span>
+                <span aria-hidden="true">▾</span>
+              </button>
+              <div class="azu-picker-pop" role="listbox">
+                <input type="text" class="azu-picker-search" id="commitBranchPickerSearch" placeholder="篩選分支…" autocomplete="off" />
+                <div class="azu-picker-list" id="commitBranchPickerList"></div>
+              </div>
+              <select id="commitBranchSel" style="display:none;" aria-hidden="true" tabindex="-1">
+                <option value="">所有分支</option>
+                <option value="HEAD">目前分支 (HEAD)</option>
+              </select>
+            </div>
             <input id="commitSearchInp" class="azu-input gw-commit-search-inp" placeholder="搜尋 Commit 訊息…" autocomplete="off" />
-            <input id="commitAuthorInp" class="azu-input gw-commit-author-inp" placeholder="作者…" title="依作者名稱篩選" autocomplete="off" />
+            <input id="commitAuthorInp" class="azu-input gw-commit-author-inp" list="commitAuthorList" placeholder="作者…" title="依作者名稱篩選（點開可快速帶入）" autocomplete="off" /><datalist id="commitAuthorList"></datalist>
             <button type="button" id="commitFilterClearBtn" class="azu-btn small" style="display:none;" title="重設分支與搜尋篩選">重設</button>
           </div>
           <div id="commitPathBar" class="gw-commit-path-bar" style="display:none;">
@@ -302,6 +327,13 @@
           <button type="button" id="createTagBtn" class="azu-btn small primary"><span data-svg="plus"></span><span>建立 Tag</span></button>
           <button type="button" id="syncTagsBtn" class="azu-btn small"><span data-svg="refresh"></span><span>同步雲端 Tags</span></button>
           <button type="button" id="openTagRelWizBtn" class="azu-btn small primary" title="開啟四步驟 Tag 與快速發版精靈"><span data-svg="sparkle"></span><span>Tag 與快速發版精靈</span></button>
+        </div>
+      </div>
+      <div id="gwTagActionsBanner" class="azu-row" style="display:none;flex:0 0 auto;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px;border:1px solid var(--ok);border-radius:var(--radius-md);background:var(--panel-2);font-size:12px;">
+        <span id="gwTagActionsBannerText" style="min-width:0;flex:1;"></span>
+        <div class="azu-row" style="gap:6px;flex-shrink:0;">
+          <button type="button" id="gwTagJumpActionsBtn" class="azu-btn small primary"><span data-svg="github"></span><span>前往 Actions 追蹤</span></button>
+          <button type="button" id="gwTagActionsDismissBtn" class="azu-btn xs" title="關閉提示">✕</button>
         </div>
       </div>
       <div class="gw-tag-split">
@@ -371,9 +403,9 @@
           <div class="azu-row" style="gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center;">
             <input id="ghPrTitle" class="azu-input" style="flex:1;min-width:150px;" placeholder="PR 標題" />
             <div class="azu-row" style="gap:4px;align-items:center;">
-              <select id="ghPrHead" class="azu-input mono" style="width:auto;min-width:96px;max-width:145px;padding:4px 6px;font-size:11.5px;" title="來源分支 (Head)" aria-label="來源分支 (Head)"></select>
+              <select id="ghPrHead" class="azu-select mono" style="width:auto;min-width:96px;max-width:145px;padding:4px 6px;font-size:11.5px;" title="來源分支 (Head)" aria-label="來源分支 (Head)"></select>
               <span style="color:var(--muted);font-size:12px;">→</span>
-              <select id="ghPrBase" class="azu-input mono" style="width:auto;min-width:96px;max-width:145px;padding:4px 6px;font-size:11.5px;" title="目標分支 (Base)" aria-label="目標分支 (Base)"></select>
+              <select id="ghPrBase" class="azu-select mono" style="width:auto;min-width:96px;max-width:145px;padding:4px 6px;font-size:11.5px;" title="目標分支 (Base)" aria-label="目標分支 (Base)"></select>
             </div>
             <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;" title="從分支 Commit 自動帶入 PR 說明（--fill）"><input id="ghPrFill" type="checkbox" checked /><span>帶入說明</span></label>
             <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;"><input id="ghPrDraft" type="checkbox" /><span>Draft</span></label>
@@ -401,8 +433,8 @@
             <div class="gw-gh-runs-main">
               <div id="ghRunToolbar" class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">
                 <span id="ghRunWfHeading" class="gw-gh-wf-side-title">全部 Workflow</span>
-                <select id="ghRunWfFilter" class="azu-input" style="flex:1;min-width:140px;padding:4px 6px;font-size:11.5px;" aria-label="篩選 Workflow"><option value="">全部 Workflow</option></select>
-                <select id="ghRunStFilter" class="azu-input" style="width:auto;min-width:92px;padding:4px 6px;font-size:11.5px;" aria-label="篩選執行狀態">
+                <select id="ghRunWfFilter" class="azu-select" style="flex:1;min-width:140px;padding:4px 6px;font-size:11.5px;" aria-label="篩選 Workflow"><option value="">全部 Workflow</option></select>
+                <select id="ghRunStFilter" class="azu-select" style="width:auto;min-width:92px;padding:4px 6px;font-size:11.5px;" aria-label="篩選執行狀態">
                   <option value="all">全部狀態</option>
                   <option value="running">執行中</option>
                   <option value="failed">失敗</option>
@@ -412,8 +444,8 @@
               </div>
               <div id="ghWfDispatchBox" style="display:none;margin-top:8px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--panel-2);">
                 <div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">
-                  <select id="ghWfDispSel" class="azu-input" style="flex:1;min-width:150px;padding:4px 6px;font-size:11.5px;" aria-label="選擇要觸發的 Workflow"></select>
-                  <select id="ghWfDispRef" class="azu-input mono" style="width:auto;min-width:96px;max-width:150px;padding:4px 6px;font-size:11.5px;" aria-label="目標分支"></select>
+                  <select id="ghWfDispSel" class="azu-select" style="flex:1;min-width:150px;padding:4px 6px;font-size:11.5px;" aria-label="選擇要觸發的 Workflow"></select>
+                  <select id="ghWfDispRef" class="azu-select mono" style="width:auto;min-width:96px;max-width:150px;padding:4px 6px;font-size:11.5px;" aria-label="目標分支"></select>
                   <button type="button" id="ghWfDispRunBtn" class="azu-btn small primary"><span data-svg="sparkle"></span><span>執行 Workflow</span></button>
                   <button type="button" id="ghWfDispCloseBtn" class="azu-btn small">收合</button>
                 </div>
@@ -671,10 +703,15 @@
               <strong style="font-size:13px;">Patch 匯出與套用</strong>
               <div class="azu-row" style="gap:4px;flex-wrap:wrap;">
                 <button type="button" id="advPatchWorkBtn" class="azu-btn xs">匯出工作區</button>
-                <button type="button" id="advPatchStagedBtn" class="azu-btn xs">匯出已暫存</button>
-                <button type="button" id="advPatchDlBtn" class="azu-btn xs"><span data-svg="download"></span><span>下載 .patch</span></button>
-                <button type="button" id="advPatchCheckBtn" class="azu-btn xs">Dry-run 檢查</button>
                 <button type="button" id="advPatchApplyBtn" class="azu-btn xs primary">套用 Patch</button>
+                <div class="azu-more-drawer" data-azu-drawer>
+                  <button type="button" class="azu-btn xs azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多</button>
+                  <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
+                    <button type="button" id="advPatchStagedBtn" class="azu-btn xs">匯出已暫存</button>
+                    <button type="button" id="advPatchDlBtn" class="azu-btn xs"><span data-svg="download"></span><span>下載 .patch</span></button>
+                    <button type="button" id="advPatchCheckBtn" class="azu-btn xs">Dry-run 檢查</button>
+                  </div>
+                </div>
               </div>
             </div>
             <textarea id="advPatchText" class="azu-textarea azu-resizable-box mono" data-resize-h-key="gw-adv-patch" rows="6" placeholder="點擊上方按鈕匯出差異，或直接貼上 .patch 內容進行檢查與套用…"></textarea>
@@ -776,7 +813,7 @@
             </div>
             <div class="azu-row" style="gap:8px;flex-wrap:wrap;align-items:center;font-size:12px;">
               <label class="azu-row" style="gap:5px;cursor:pointer;"><input type="checkbox" id="advSignEnabledChk" /><span>啟用 commit.gpgsign</span></label>
-              <select id="advSignFmtSel" class="azu-input" style="width:120px;font-size:12px;padding:3px 6px;">
+              <select id="advSignFmtSel" class="azu-select" style="width:120px;font-size:12px;padding:3px 6px;">
                 <option value="ssh">SSH 簽章</option>
                 <option value="openpgp">GPG (OpenPGP)</option>
               </select>
@@ -827,19 +864,25 @@
       </div>
       <div class="gw-term-chips">
         <button type="button" class="gw-term-chip" data-quick-cmd="git status" title="執行：檢視工作區與暫存狀態">git status</button>
-        <button type="button" class="gw-term-chip" data-quick-cmd="git fetch --prune" title="執行：同步遠端並清除過期追蹤分支">git fetch --prune</button>
         <button type="button" class="gw-term-chip" data-quick-cmd="git pull" title="執行：拉取遠端最新提交">git pull</button>
         <button type="button" class="gw-term-chip" data-quick-cmd="git push" title="執行：推送目前分支至遠端">git push</button>
-        <button type="button" class="gw-term-chip" data-quick-cmd="git log --oneline -10" title="執行：檢視最近 10 筆簡短紀錄">git log -10</button>
-        <button type="button" class="gw-term-chip" data-quick-cmd="git branch -vv" title="執行：列出所有本地分支與遠端追蹤">git branch -vv</button>
-        <button type="button" class="gw-term-chip" data-quick-cmd="gh auth status" title="執行：檢查 GitHub CLI 登入狀態">gh auth status</button>
-        <button type="button" class="gw-term-chip" data-quick-cmd="gh auth login --web -h github.com -p https" title="執行：登入其他 GitHub 帳號">gh auth login</button>
-        <button type="button" class="gw-term-chip" data-quick-cmd="gh pr list" title="執行：列出目前開啟中的 Pull Request">gh pr list</button>
         <button type="button" class="gw-term-chip is-fill" data-fill-cmd="git add -A" title="帶入：將所有變更加入暫存區">git add -A</button>
         <button type="button" class="gw-term-chip is-fill" data-fill-cmd='git commit -m ""' title="帶入：提交暫存區變更並輸入訊息">git commit -m</button>
         <button type="button" class="gw-term-chip is-fill" data-fill-cmd="git checkout -b " title="帶入：建立並切換至新分支">git checkout -b</button>
-        <button type="button" class="gw-term-chip is-fill" data-fill-cmd="gh run list" title="帶入：列出最近 Actions Workflow 執行">gh run list</button>
         <button type="button" class="gw-term-chip" data-quick-cmd="cls" title="執行：清除終端機輸出畫面">cls</button>
+        <div class="azu-menu-wrap" id="gwTermMoreWrap" style="flex:0 0 auto;">
+          <button type="button" class="gw-term-chip gw-term-more-btn" id="gwTermMoreBtn" aria-expanded="false" aria-haspopup="true" title="更多 Git / GitHub CLI 快捷指令">⋯ 更多指令 ▾</button>
+          <div class="azu-menu-pop gw-term-menu-pop" id="gwTermMoreMenu" role="menu" aria-label="更多終端機快捷指令">
+            <button type="button" class="azu-menu-item mono" data-quick-cmd="git fetch --prune" title="執行：同步遠端並清除過期追蹤分支">git fetch --prune</button>
+            <button type="button" class="azu-menu-item mono" data-quick-cmd="git log --oneline -10" title="執行：檢視最近 10 筆簡短紀錄">git log -10</button>
+            <button type="button" class="azu-menu-item mono" data-quick-cmd="git branch -vv" title="執行：列出所有本地分支與遠端追蹤">git branch -vv</button>
+            <div class="azu-menu-div"></div>
+            <button type="button" class="azu-menu-item mono" data-quick-cmd="gh auth status" title="執行：檢查 GitHub CLI 登入狀態">gh auth status</button>
+            <button type="button" class="azu-menu-item mono" data-quick-cmd="gh auth login --web -h github.com -p https" title="執行：登入其他 GitHub 帳號">gh auth login</button>
+            <button type="button" class="azu-menu-item mono" data-quick-cmd="gh pr list" title="執行：列出目前開啟中的 Pull Request">gh pr list</button>
+            <button type="button" class="azu-menu-item mono" data-fill-cmd="gh run list" title="帶入：列出最近 Actions Workflow 執行">gh run list <span class="gw-term-fill-tag">帶入</span></button>
+          </div>
+        </div>
         <span id="gwTermCustomChips" style="flex:0 0 auto;display:inline-flex;gap:5px;align-items:center;"></span>
         <button type="button" id="gwTermAddSnippetBtn" class="gw-term-chip is-fill" title="新增自訂常用指令書籤（儲存在本機）">+ 收藏指令</button>
       </div>

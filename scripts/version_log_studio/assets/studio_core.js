@@ -670,28 +670,6 @@ function renderTagPaletteControls() {
   const prev = sel.value;
   sel.innerHTML = keys.map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join('');
   if (prev && keys.includes(prev)) sel.value = prev;
-  window.syncVlsStatusPills = function syncVlsStatusPills() {
-    const wrap = document.getElementById('det-status-pills');
-    const curSel = document.getElementById('det-status');
-    if (!wrap || !curSel) return;
-    if (curSel._azuColorSelect) curSel._azuColorSelect.sync();
-    const curVal = String(curSel.value || '').trim().toUpperCase();
-    const curPal = state.palette || {};
-    const curKeys = Object.keys(curPal).length ? Object.keys(curPal) : ['FEATURE','UPDATED','PATCH','FIX','MAJOR','REFACTOR','WIP'];
-    wrap.innerHTML = '<span class="vls-status-quick-label">狀態快選：</span>' + curKeys.map(k => {
-      const col = curPal[k] || '#38bdf8';
-      const isAct = curVal === String(k).toUpperCase();
-      return `<button type="button" class="vls-status-pill${isAct ? ' active' : ''}" style="--tag-col:${esc(col)};" data-vls-status="${esc(k)}"><span class="vls-dot" style="background:${esc(col)};"></span><span>${esc(k)}</span></button>`;
-    }).join('');
-    wrap.querySelectorAll('[data-vls-status]').forEach(btn => {
-      btn.onclick = () => {
-        curSel.value = btn.dataset.vlsStatus;
-        curSel.dispatchEvent(new Event('change', { bubbles: true }));
-        curSel.dispatchEvent(new Event('input', { bubbles: true }));
-        window.syncVlsStatusPills();
-      };
-    });
-  };
   if (typeof window.azuEnhanceColorSelect === 'function') {
     window.azuEnhanceColorSelect(sel, {
       getColor: (v) => (state.palette && state.palette[String(v || '').toUpperCase()]) || '#38bdf8',
@@ -701,11 +679,9 @@ function renderTagPaletteControls() {
     sel._vlsPillBound = true;
     sel.addEventListener('change', () => {
       if (sel._azuColorSelect) sel._azuColorSelect.sync();
-      if (typeof window.syncVlsStatusPills === 'function') window.syncVlsStatusPills();
     });
   }
   if (sel._azuColorSelect) sel._azuColorSelect.sync();
-  window.syncVlsStatusPills();
   const presets = getLogSectionPresets();
   const bar = document.getElementById('tag-bar');
   const secItems = presets.map(sec =>
@@ -1658,6 +1634,285 @@ function _bindMediaBlockPreview(row, blk, commitDoc) {
 
 let _lbCollapsedMap = {};
 
+function _studioAutoSizeTa(el, minPx = 30, maxPx = 220) {
+  if (!el) return;
+  if (el.dataset.azuTaExpanded === '1') {
+    el.style.height = 'auto';
+    el.style.height = Math.min(6000, Math.max((el.scrollHeight || minPx) + 2, minPx)) + 'px';
+    return;
+  }
+  if (window.azuAutoResizeTextarea) { window.azuAutoResizeTextarea(el, { minPx, maxPx }); return; }
+  el.style.height = 'auto';
+  el.style.height = Math.max(minPx, Math.min((el.scrollHeight || minPx) + 2, maxPx)) + 'px';
+}
+
+function _studioClearDragClasses(wrap) {
+  if (!wrap) return;
+  wrap.querySelectorAll('.drag-over, .drop-tail, .block-drag-into, .sec-drag-over, .scope-drag-over, .sec-drag-into').forEach(el => {
+    el.classList.remove('drag-over', 'drop-tail', 'block-drag-into', 'sec-drag-over', 'scope-drag-over', 'sec-drag-into');
+  });
+}
+
+function _studioBuildLogSectionCard(ctx, sec, scopeIdx, sIdx) {
+  const { doc, isScoped, getSectionRef, getSiblings, syncBlockTarget, commitDoc, autoSizeTa, clearDragClasses } = ctx;
+  const prefix = isScoped ? '###' : '##';
+  const collapseKey = _sectionCollapseKey(doc, scopeIdx, sIdx);
+  const occSuffix = collapseKey.slice(collapseKey.lastIndexOf('#'));
+  const normKey = normalizeLogCategory(sec.heading);
+  const addKey = isScoped ? `s${scopeIdx}:${normKey}${occSuffix}` : `flat:${normKey}${occSuffix}`;
+  const isCollapsed = Boolean(_lbCollapsedMap[collapseKey]);
+  const secCol = getLogSectionColor(sec.heading);
+  const card = document.createElement('div');
+  card.className = 'azu-block-card lb-card' + (isCollapsed ? ' collapsed' : '');
+  card.dataset.lbSection = sec.heading;
+  card.dataset.lbCollapseKey = collapseKey;
+  card.dataset.lbSecScope = scopeIdx === null ? '' : String(scopeIdx);
+  card.dataset.lbSecIdx = String(sIdx);
+  card.style.borderLeft = `3px solid ${secCol}`;
+  const lvStyles = _ensureSectionLevelStyles(sec);
+  const curMode = _detectSectionListStyle(lvStyles);
+  const styleLbl = _sectionStyleBadge(sec);
+  const dragHint = isScoped ? '拖曳調整 H3 小節順序（可跨分組）' : '拖曳調整 H2 小節順序';
+  const delHint = isScoped ? '刪除此 H3 小節' : '刪除此 H2 小節';
+  card.innerHTML = `
+    <div class="azu-block-head lb-head">
+      <span class="lb-head-left">
+        <span class="azu-block-handle lb-sec-handle" title="${dragHint}">::</span>
+        <span style="color:${esc(secCol)};">${isCollapsed ? '▸' : '▾'}</span>
+        <span style="color:${esc(secCol)};">${prefix} ${esc(sec.heading)}</span>
+        <span class="lb-type-pill">${sec.blocks.length}</span>
+      </span>
+      <span class="lb-head-right">
+        <span class="lb-style-wrap">
+          <button type="button" class="azu-block-btn lb-act-btn" data-lb-style aria-haspopup="true" aria-expanded="false" title="設定此小節的各層編號與項目符號">${esc(styleLbl)} ▾</button>
+          <div class="lb-style-menu" hidden>
+            <div class="lb-style-presets">
+              <button type="button" class="lb-style-opt${curMode === 'mixed' ? ' active' : ''}" data-lb-preset="mixed">1. → • 混合層級</button>
+              <button type="button" class="lb-style-opt${curMode === 'ordered' ? ' active' : ''}" data-lb-preset="ordered">1. → 1. 全部編號</button>
+              <button type="button" class="lb-style-opt${curMode === 'bullet' ? ' active' : ''}" data-lb-preset="bullet">• → • 全部符號</button>
+            </div>
+            <div class="lb-style-levels">
+              ${[0, 1, 2].map((lv) => `
+                <div class="lb-style-lv-row">
+                  <span>L${lv + 1}</span>
+                  <span class="lb-style-lv-btns">
+                    <button type="button" class="lb-style-lv-btn${lvStyles[lv] === 'ordered' ? ' active' : ''}" data-lb-lv="${lv}" data-lb-lv-val="ordered">1.2.3</button>
+                    <button type="button" class="lb-style-lv-btn${lvStyles[lv] === 'bullet' ? ' active' : ''}" data-lb-lv="${lv}" data-lb-lv-val="bullet">•</button>
+                  </span>
+                </div>`).join('')}
+            </div>
+          </div>
+        </span>
+        <button type="button" class="azu-block-btn lb-act-btn del" data-lb-del-sec title="${delHint}">×</button>
+      </span>
+    </div>
+    <div class="azu-block-body lb-body"></div>`;
+
+  const secHandle = card.querySelector('.lb-sec-handle');
+  if (secHandle) secHandle.addEventListener('click', (e) => e.stopPropagation());
+  card.querySelector('.lb-head').addEventListener('click', (e) => {
+    if (e.target.closest('button') || e.target.closest('.lb-sec-handle') || e.target.closest('.lb-style-wrap')) return;
+    _lbCollapsedMap[collapseKey] = !isCollapsed;
+    renderLogBlocks(doc);
+  });
+  const styleWrap = card.querySelector('.lb-style-wrap');
+  const styleBtn = card.querySelector('[data-lb-style]');
+  const styleMenu = card.querySelector('.lb-style-menu');
+  styleBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const willOpen = styleMenu.hidden;
+    document.querySelectorAll('.lb-style-menu:not([hidden])').forEach((m) => {
+      m.hidden = true;
+      const b = m.parentElement && m.parentElement.querySelector('[data-lb-style]');
+      if (b) b.setAttribute('aria-expanded', 'false');
+    });
+    styleMenu.hidden = !willOpen;
+    styleBtn.setAttribute('aria-expanded', String(willOpen));
+  });
+  styleWrap.addEventListener('click', (e) => e.stopPropagation());
+  styleMenu.querySelectorAll('[data-lb-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = btn.dataset.lbPreset;
+      sec.listStyle = p;
+      sec.levelStyles = p === 'bullet'
+        ? ['bullet', 'bullet', 'bullet', 'bullet']
+        : (p === 'ordered' ? ['ordered', 'ordered', 'ordered', 'ordered'] : ['ordered', 'bullet', 'bullet', 'bullet']);
+      (sec.blocks || []).forEach((b) => { if (b.type === 'item') delete b.style; });
+      commitDoc(true);
+    });
+  });
+  styleMenu.querySelectorAll('[data-lb-lv]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const lv = Number(btn.dataset.lbLv);
+      const val = btn.dataset.lbLvVal;
+      const ls = _ensureSectionLevelStyles(sec);
+      ls[lv] = val;
+      if (lv === 2) ls[3] = val;
+      sec.listStyle = _detectSectionListStyle(ls);
+      (sec.blocks || []).forEach((b) => { if (b.type === 'item' && (b.level || 0) === lv) delete b.style; });
+      commitDoc(true);
+    });
+  });
+  card.querySelector('[data-lb-del-sec]').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const sibs = getSiblings(scopeIdx);
+    if (isScoped && sibs.length <= 1) {
+      toast('每個 Scope 至少需保留 1 個 H3 小節以維持 Scoped 格式', true);
+      return;
+    }
+    sibs.splice(sIdx, 1);
+    commitDoc(true);
+  });
+
+  const body = card.querySelector('.lb-body');
+  if (!sec.blocks.length) {
+    const hint = document.createElement('div');
+    hint.className = 'azu-empty-drop lb-empty-drop';
+    hint.textContent = '將條目拖放至此，或在下方點選新增';
+    body.appendChild(hint);
+  }
+  let prevItemLvl = -1;
+  _walkSectionItemMeta(sec, (blk, bIdx, m) => {
+    const row = document.createElement('div');
+    const isItem = blk.type === 'item';
+    const lvl = isItem ? m.lvl : 0;
+    const canOutdent = isItem && lvl > 0;
+    const canIndent = isItem && prevItemLvl >= 0 && lvl < 3 && lvl <= prevItemLvl;
+    if (isItem) prevItemLvl = lvl;
+
+    row.className = 'azu-block-row lb-row' + (blk.indent ? ' indented' : '');
+    if (isItem && lvl > 0) row.dataset.lbLevel = String(lvl);
+    row.dataset.lbBlkKey = `${addKey}:${bIdx}`;
+    row.dataset.lbBlkScope = scopeIdx === null ? '' : String(scopeIdx);
+    row.dataset.lbBlkSec = String(sIdx);
+    row.dataset.lbBlkIdx = String(bIdx);
+
+    const badge = isItem ? (m.isBullet ? '•' : `${m.itemNum}.`) : blk.type.toUpperCase();
+    const badgeHtml = isItem
+      ? `<button type="button" class="azu-block-num lb-num lb-num-btn${blk.style ? ' is-override' : ''}" data-lb-item-style title="點擊切換此條目為編號或符號">${esc(badge)}</button>`
+      : `<span class="azu-block-num lb-num">${esc(badge)}</span>`;
+
+    const indentHtml = `<label style="font-size:11px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" data-lb-ind ${blk.indent ? 'checked' : ''} style="width:auto;" /> 附屬上一條（縮排不中斷編號）</label>`;
+    let innerHtml = '';
+    if (isItem) {
+      innerHtml = `<textarea rows="1" data-azu-expand="overflow" data-lb-txt placeholder="輸入更新項目內容...">${esc(blk.text || '')}</textarea>`;
+    } else if (blk.type === 'media') {
+      innerHtml = `<div style="display:flex;gap:6px;"><input data-lb-alt placeholder="圖片說明 (alt)" value="${esc(blk.alt || '')}" style="flex:1;" /><input data-lb-src placeholder="圖片路徑或 URL" value="${esc(blk.src || '')}" style="flex:2;" /></div><div class="lb-media-preview"><img class="lb-media-thumb" data-lb-thumb alt="" loading="lazy" /><span class="lb-media-hint" data-lb-mhint></span></div>` + indentHtml;
+    } else if (blk.type === 'code') {
+      innerHtml = `<input data-lb-lang placeholder="語言（如 bash / python / yaml）" value="${esc(blk.lang || '')}" /><textarea rows="1" class="mono" data-azu-expand="overflow" data-lb-code placeholder="程式碼內容...">${esc(blk.code || '')}</textarea>` + indentHtml;
+    } else {
+      innerHtml = `<textarea rows="1" class="mono" data-azu-expand="overflow" data-lb-raw placeholder="原始 HTML 或自訂 Markdown...">${esc(blk.text || '')}</textarea>` + indentHtml;
+    }
+
+    const levelBtnsHtml = isItem
+      ? `<button type="button" class="azu-block-btn lb-act-btn" data-lb-outdent title="減少縮排 (Shift+Tab)" ${canOutdent ? '' : 'disabled'}>←</button>
+         <button type="button" class="azu-block-btn lb-act-btn" data-lb-indent title="增加縮排 (Tab)" ${canIndent ? '' : 'disabled'}>→</button>`
+      : '';
+
+    row.innerHTML = `<span class="azu-block-handle lb-handle" title="拖曳排序">::</span>${badgeHtml}<div class="azu-block-main lb-main">${innerHtml}</div>
+      <div class="azu-block-acts lb-acts">
+        ${levelBtnsHtml}
+        <button type="button" class="azu-block-btn lb-act-btn" data-lb-up title="上移" ${bIdx === 0 ? 'disabled' : ''}>↑</button>
+        <button type="button" class="azu-block-btn lb-act-btn" data-lb-dn title="下移" ${bIdx === sec.blocks.length - 1 ? 'disabled' : ''}>↓</button>
+        <button type="button" class="azu-block-btn lb-act-btn del" data-lb-del title="刪除">×</button>
+      </div>`;
+
+    let _lastRowSyncTs = 0;
+    const syncThisRow = (ev) => {
+      if (ev && ev.target && ev.target.closest && ev.target.closest('[data-lb-up], [data-lb-dn], [data-lb-del], [data-lb-outdent], [data-lb-indent], [data-lb-item-style], .azu-ta-toggle-btn')) return;
+      const now = Date.now();
+      if (now - _lastRowSyncTs < 150) return;
+      _lastRowSyncTs = now;
+      syncBlockTarget({ type: 'blk', scopeIdx, sIdx, bIdx });
+    };
+    row.addEventListener('click', syncThisRow);
+    row.addEventListener('focusin', syncThisRow);
+
+    const refocusThisItem = () => {
+      const nextRow = document.querySelector(`.lb-row[data-lb-blk-key="${CSS.escape(`${addKey}:${bIdx}`)}"]`);
+      const field = nextRow && nextRow.querySelector('[data-lb-txt]');
+      if (field) field.focus();
+    };
+
+    if (isItem) {
+      const t = row.querySelector('[data-lb-txt]');
+      t.addEventListener('input', () => { autoSizeTa(t, 30, 220); blk.text = t.value; commitDoc(false, { type: 'blk', scopeIdx, sIdx, bIdx }, { flash: false }); });
+      t.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Tab' && !ev.ctrlKey && !ev.altKey && !ev.metaKey) {
+          ev.preventDefault();
+          if (ev.shiftKey) {
+            if (canOutdent) { blk.level = Math.max(0, lvl - 1); commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx }); refocusThisItem(); }
+          } else {
+            if (canIndent) { blk.level = Math.min(3, lvl + 1); commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx }); refocusThisItem(); }
+          }
+        }
+      });
+      const outBtn = row.querySelector('[data-lb-outdent]');
+      const inBtn = row.querySelector('[data-lb-indent]');
+      if (outBtn) outBtn.addEventListener('click', () => { if (!canOutdent) return; blk.level = Math.max(0, lvl - 1); commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx }); refocusThisItem(); });
+      if (inBtn) inBtn.addEventListener('click', () => { if (!canIndent) return; blk.level = Math.min(3, lvl + 1); commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx }); refocusThisItem(); });
+      const itemStyleBtn = row.querySelector('[data-lb-item-style]');
+      if (itemStyleBtn) itemStyleBtn.addEventListener('click', () => {
+        const next = m.isBullet ? 'ordered' : 'bullet';
+        const def = _resolveSectionLevelStyle(sec, lvl);
+        if (next === def) delete blk.style; else blk.style = next;
+        commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx });
+      });
+    } else if (blk.type === 'media') {
+      _bindMediaBlockPreview(row, blk, commitDoc);
+    } else if (blk.type === 'code') {
+      const cTa = row.querySelector('[data-lb-code]');
+      row.querySelector('[data-lb-lang]').addEventListener('input', (e) => { blk.lang = e.target.value; commitDoc(false); });
+      cTa.addEventListener('input', () => { autoSizeTa(cTa, 30, 220); blk.code = cTa.value; commitDoc(false, { type: 'blk', scopeIdx, sIdx, bIdx }, { flash: false }); });
+    } else {
+      const rTa = row.querySelector('[data-lb-raw]');
+      rTa.addEventListener('input', () => { autoSizeTa(rTa, 30, 220); blk.text = rTa.value; commitDoc(false, { type: 'blk', scopeIdx, sIdx, bIdx }, { flash: false }); });
+    }
+    const indCb = row.querySelector('[data-lb-ind]');
+    if (indCb) indCb.addEventListener('change', (e) => { blk.indent = e.target.checked; commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx }); });
+
+    row.querySelector('[data-lb-up]').addEventListener('click', () => {
+      if (bIdx === 0) return;
+      [sec.blocks[bIdx - 1], sec.blocks[bIdx]] = [sec.blocks[bIdx], sec.blocks[bIdx - 1]];
+      commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: bIdx - 1 });
+    });
+    row.querySelector('[data-lb-dn]').addEventListener('click', () => {
+      if (bIdx >= sec.blocks.length - 1) return;
+      [sec.blocks[bIdx + 1], sec.blocks[bIdx]] = [sec.blocks[bIdx], sec.blocks[bIdx + 1]];
+      commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: bIdx + 1 });
+    });
+    row.querySelector('[data-lb-del]').addEventListener('click', () => {
+      sec.blocks.splice(bIdx, 1);
+      commitDoc(true);
+    });
+    body.appendChild(row);
+  });
+
+  const addBar = document.createElement('div');
+  addBar.className = 'lb-add-bar';
+  addBar.innerHTML = `<button type="button" class="azu-block-btn lb-act-btn" data-add-item>+ 條目</button>
+    <button type="button" class="azu-block-btn lb-act-btn" data-add-media>+ 媒體</button>
+    <button type="button" class="azu-block-btn lb-act-btn" data-add-code>+ 程式碼</button>
+    <button type="button" class="azu-block-btn lb-act-btn" data-add-raw>+ HTML/原始</button>`;
+  const addBlockAndFocus = (blk, focusSel) => {
+    sec.blocks.push(blk);
+    const nextIdx = sec.blocks.length - 1;
+    commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: nextIdx });
+    const nextRow = document.querySelector(`.lb-row[data-lb-blk-key="${CSS.escape(`${addKey}:${nextIdx}`)}"]`);
+    const field = nextRow && nextRow.querySelector(focusSel);
+    if (field) {
+      field.focus();
+      field.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  };
+  addBar.querySelector('[data-add-item]').addEventListener('click', () => addBlockAndFocus({ type: 'item', text: '' }, '[data-lb-txt]'));
+  addBar.querySelector('[data-add-media]').addEventListener('click', () => addBlockAndFocus({ type: 'media', alt: '', src: '', indent: false }, '[data-lb-alt]'));
+  addBar.querySelector('[data-add-code]').addEventListener('click', () => addBlockAndFocus({ type: 'code', lang: '', fence: '```', code: '', indent: false }, '[data-lb-code]'));
+  addBar.querySelector('[data-add-raw]').addEventListener('click', () => addBlockAndFocus({ type: 'raw', text: '', indent: false }, '[data-lb-raw]'));
+  body.appendChild(addBar);
+  return card;
+}
+
 function renderLogBlocks(preParsedDoc = null) {
   const wrap = document.getElementById('log-blocks-wrap');
   const ta = document.getElementById('log-editor');
@@ -1704,22 +1959,8 @@ function renderLogBlocks(preParsedDoc = null) {
   };
 
   const prevScrollTop = wrap.scrollTop;
-  const autoSizeTa = (el, minPx = 30, maxPx = 220) => {
-    if (!el) return;
-    if (el.dataset.azuTaExpanded === '1') {
-      el.style.height = 'auto';
-      el.style.height = Math.min(6000, Math.max((el.scrollHeight || minPx) + 2, minPx)) + 'px';
-      return;
-    }
-    if (window.azuAutoResizeTextarea) { window.azuAutoResizeTextarea(el, { minPx, maxPx }); return; }
-    el.style.height = 'auto';
-    el.style.height = Math.max(minPx, Math.min((el.scrollHeight || minPx) + 2, maxPx)) + 'px';
-  };
-  const clearDragClasses = () => {
-    wrap.querySelectorAll('.drag-over, .drop-tail, .block-drag-into, .sec-drag-over, .scope-drag-over, .sec-drag-into').forEach(el => {
-      el.classList.remove('drag-over', 'drop-tail', 'block-drag-into', 'sec-drag-over', 'scope-drag-over', 'sec-drag-into');
-    });
-  };
+  const autoSizeTa = _studioAutoSizeTa;
+  const clearDragClasses = () => _studioClearDragClasses(wrap);
   wrap.innerHTML = '';
 
   // Preamble card (optional H1 [TAG] summary + intro)
@@ -1733,265 +1974,8 @@ function renderLogBlocks(preParsedDoc = null) {
   preTa.addEventListener('focus', () => syncBlockTarget({ type: 'preamble', scopeIdx: null }));
   wrap.appendChild(preCard);
 
-  // Shared section card builder (renders ## in Flat mode, ### inside Scope in Scoped mode)
-  const buildSectionCard = (sec, scopeIdx, sIdx) => {
-    const prefix = isScoped ? '###' : '##';
-    const collapseKey = _sectionCollapseKey(doc, scopeIdx, sIdx);
-    const occSuffix = collapseKey.slice(collapseKey.lastIndexOf('#'));
-    const normKey = normalizeLogCategory(sec.heading);
-    const addKey = isScoped ? `s${scopeIdx}:${normKey}${occSuffix}` : `flat:${normKey}${occSuffix}`;
-    const isCollapsed = Boolean(_lbCollapsedMap[collapseKey]);
-    const secCol = getLogSectionColor(sec.heading);
-    const card = document.createElement('div');
-    card.className = 'azu-block-card lb-card' + (isCollapsed ? ' collapsed' : '');
-    card.dataset.lbSection = sec.heading;
-    card.dataset.lbCollapseKey = collapseKey;
-    card.dataset.lbSecScope = scopeIdx === null ? '' : String(scopeIdx);
-    card.dataset.lbSecIdx = String(sIdx);
-    card.style.borderLeft = `3px solid ${secCol}`;
-    const lvStyles = _ensureSectionLevelStyles(sec);
-    const curMode = _detectSectionListStyle(lvStyles);
-    const styleLbl = _sectionStyleBadge(sec);
-    const dragHint = isScoped ? '拖曳調整 H3 小節順序（可跨分組）' : '拖曳調整 H2 小節順序';
-    const delHint = isScoped ? '刪除此 H3 小節' : '刪除此 H2 小節';
-    card.innerHTML = `
-      <div class="azu-block-head lb-head">
-        <span class="lb-head-left">
-          <span class="azu-block-handle lb-sec-handle" title="${dragHint}">::</span>
-          <span style="color:${esc(secCol)};">${isCollapsed ? '▸' : '▾'}</span>
-          <span style="color:${esc(secCol)};">${prefix} ${esc(sec.heading)}</span>
-          <span class="lb-type-pill">${sec.blocks.length}</span>
-        </span>
-        <span class="lb-head-right">
-          <span class="lb-style-wrap">
-            <button type="button" class="azu-block-btn lb-act-btn" data-lb-style aria-haspopup="true" aria-expanded="false" title="設定此小節的各層編號與項目符號">${esc(styleLbl)} ▾</button>
-            <div class="lb-style-menu" hidden>
-              <div class="lb-style-presets">
-                <button type="button" class="lb-style-opt${curMode === 'mixed' ? ' active' : ''}" data-lb-preset="mixed">1. → • 混合層級</button>
-                <button type="button" class="lb-style-opt${curMode === 'ordered' ? ' active' : ''}" data-lb-preset="ordered">1. → 1. 全部編號</button>
-                <button type="button" class="lb-style-opt${curMode === 'bullet' ? ' active' : ''}" data-lb-preset="bullet">• → • 全部符號</button>
-              </div>
-              <div class="lb-style-levels">
-                ${[0, 1, 2].map((lv) => `
-                  <div class="lb-style-lv-row">
-                    <span>L${lv + 1}</span>
-                    <span class="lb-style-lv-btns">
-                      <button type="button" class="lb-style-lv-btn${lvStyles[lv] === 'ordered' ? ' active' : ''}" data-lb-lv="${lv}" data-lb-lv-val="ordered">1.2.3</button>
-                      <button type="button" class="lb-style-lv-btn${lvStyles[lv] === 'bullet' ? ' active' : ''}" data-lb-lv="${lv}" data-lb-lv-val="bullet">•</button>
-                    </span>
-                  </div>`).join('')}
-              </div>
-            </div>
-          </span>
-          <button type="button" class="azu-block-btn lb-act-btn del" data-lb-del-sec title="${delHint}">×</button>
-        </span>
-      </div>
-      <div class="azu-block-body lb-body"></div>`;
-
-    const secHandle = card.querySelector('.lb-sec-handle');
-    if (secHandle) secHandle.addEventListener('click', (e) => e.stopPropagation());
-    card.querySelector('.lb-head').addEventListener('click', (e) => {
-      if (e.target.closest('button') || e.target.closest('.lb-sec-handle') || e.target.closest('.lb-style-wrap')) return;
-      _lbCollapsedMap[collapseKey] = !isCollapsed;
-      renderLogBlocks(doc);
-    });
-    const styleWrap = card.querySelector('.lb-style-wrap');
-    const styleBtn = card.querySelector('[data-lb-style]');
-    const styleMenu = card.querySelector('.lb-style-menu');
-    styleBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const willOpen = styleMenu.hidden;
-      document.querySelectorAll('.lb-style-menu:not([hidden])').forEach((m) => {
-        m.hidden = true;
-        const b = m.parentElement && m.parentElement.querySelector('[data-lb-style]');
-        if (b) b.setAttribute('aria-expanded', 'false');
-      });
-      styleMenu.hidden = !willOpen;
-      styleBtn.setAttribute('aria-expanded', String(willOpen));
-    });
-    styleWrap.addEventListener('click', (e) => e.stopPropagation());
-    styleMenu.querySelectorAll('[data-lb-preset]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const p = btn.dataset.lbPreset;
-        sec.listStyle = p;
-        sec.levelStyles = p === 'bullet'
-          ? ['bullet', 'bullet', 'bullet', 'bullet']
-          : (p === 'ordered' ? ['ordered', 'ordered', 'ordered', 'ordered'] : ['ordered', 'bullet', 'bullet', 'bullet']);
-        (sec.blocks || []).forEach((b) => { if (b.type === 'item') delete b.style; });
-        commitDoc(true);
-      });
-    });
-    styleMenu.querySelectorAll('[data-lb-lv]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const lv = Number(btn.dataset.lbLv);
-        const val = btn.dataset.lbLvVal;
-        const ls = _ensureSectionLevelStyles(sec);
-        ls[lv] = val;
-        if (lv === 2) ls[3] = val;
-        sec.listStyle = _detectSectionListStyle(ls);
-        (sec.blocks || []).forEach((b) => { if (b.type === 'item' && (b.level || 0) === lv) delete b.style; });
-        commitDoc(true);
-      });
-    });
-    card.querySelector('[data-lb-del-sec]').addEventListener('click', (e) => {
-      e.stopPropagation();
-      const sibs = getSiblings(scopeIdx);
-      if (isScoped && sibs.length <= 1) {
-        toast('每個 Scope 至少需保留 1 個 H3 小節以維持 Scoped 格式', true);
-        return;
-      }
-      sibs.splice(sIdx, 1);
-      commitDoc(true);
-    });
-
-    const body = card.querySelector('.lb-body');
-    if (!sec.blocks.length) {
-      const hint = document.createElement('div');
-      hint.className = 'azu-empty-drop lb-empty-drop';
-      hint.textContent = '將條目拖放至此，或在下方點選新增';
-      body.appendChild(hint);
-    }
-    let prevItemLvl = -1;
-    _walkSectionItemMeta(sec, (blk, bIdx, m) => {
-      const row = document.createElement('div');
-      const isItem = blk.type === 'item';
-      const lvl = isItem ? m.lvl : 0;
-      const canOutdent = isItem && lvl > 0;
-      const canIndent = isItem && prevItemLvl >= 0 && lvl < 3 && lvl <= prevItemLvl;
-      if (isItem) prevItemLvl = lvl;
-
-      row.className = 'azu-block-row lb-row' + (blk.indent ? ' indented' : '');
-      if (isItem && lvl > 0) row.dataset.lbLevel = String(lvl);
-      row.dataset.lbBlkKey = `${addKey}:${bIdx}`;
-      row.dataset.lbBlkScope = scopeIdx === null ? '' : String(scopeIdx);
-      row.dataset.lbBlkSec = String(sIdx);
-      row.dataset.lbBlkIdx = String(bIdx);
-
-      const badge = isItem ? (m.isBullet ? '•' : `${m.itemNum}.`) : blk.type.toUpperCase();
-      const badgeHtml = isItem
-        ? `<button type="button" class="azu-block-num lb-num lb-num-btn${blk.style ? ' is-override' : ''}" data-lb-item-style title="點擊切換此條目為編號或符號">${esc(badge)}</button>`
-        : `<span class="azu-block-num lb-num">${esc(badge)}</span>`;
-
-      const indentHtml = `<label style="font-size:11px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" data-lb-ind ${blk.indent ? 'checked' : ''} style="width:auto;" /> 附屬上一條（縮排不中斷編號）</label>`;
-      let innerHtml = '';
-      if (isItem) {
-        innerHtml = `<textarea rows="1" data-azu-expand="overflow" data-lb-txt placeholder="輸入更新項目內容...">${esc(blk.text || '')}</textarea>`;
-      } else if (blk.type === 'media') {
-        innerHtml = `<div style="display:flex;gap:6px;"><input data-lb-alt placeholder="圖片說明 (alt)" value="${esc(blk.alt || '')}" style="flex:1;" /><input data-lb-src placeholder="圖片路徑或 URL" value="${esc(blk.src || '')}" style="flex:2;" /></div><div class="lb-media-preview"><img class="lb-media-thumb" data-lb-thumb alt="" loading="lazy" /><span class="lb-media-hint" data-lb-mhint></span></div>` + indentHtml;
-      } else if (blk.type === 'code') {
-        innerHtml = `<input data-lb-lang placeholder="語言（如 bash / python / yaml）" value="${esc(blk.lang || '')}" /><textarea rows="1" class="mono" data-azu-expand="overflow" data-lb-code placeholder="程式碼內容...">${esc(blk.code || '')}</textarea>` + indentHtml;
-      } else {
-        innerHtml = `<textarea rows="1" class="mono" data-azu-expand="overflow" data-lb-raw placeholder="原始 HTML 或自訂 Markdown...">${esc(blk.text || '')}</textarea>` + indentHtml;
-      }
-
-      const levelBtnsHtml = isItem
-        ? `<button type="button" class="azu-block-btn lb-act-btn" data-lb-outdent title="減少縮排 (Shift+Tab)" ${canOutdent ? '' : 'disabled'}>←</button>
-           <button type="button" class="azu-block-btn lb-act-btn" data-lb-indent title="增加縮排 (Tab)" ${canIndent ? '' : 'disabled'}>→</button>`
-        : '';
-
-      row.innerHTML = `<span class="azu-block-handle lb-handle" title="拖曳排序">::</span>${badgeHtml}<div class="azu-block-main lb-main">${innerHtml}</div>
-        <div class="azu-block-acts lb-acts">
-          ${levelBtnsHtml}
-          <button type="button" class="azu-block-btn lb-act-btn" data-lb-up title="上移" ${bIdx === 0 ? 'disabled' : ''}>↑</button>
-          <button type="button" class="azu-block-btn lb-act-btn" data-lb-dn title="下移" ${bIdx === sec.blocks.length - 1 ? 'disabled' : ''}>↓</button>
-          <button type="button" class="azu-block-btn lb-act-btn del" data-lb-del title="刪除">×</button>
-        </div>`;
-
-      let _lastRowSyncTs = 0;
-      const syncThisRow = (ev) => {
-        if (ev && ev.target && ev.target.closest && ev.target.closest('[data-lb-up], [data-lb-dn], [data-lb-del], [data-lb-outdent], [data-lb-indent], [data-lb-item-style], .azu-ta-toggle-btn')) return;
-        const now = Date.now();
-        if (now - _lastRowSyncTs < 150) return;
-        _lastRowSyncTs = now;
-        syncBlockTarget({ type: 'blk', scopeIdx, sIdx, bIdx });
-      };
-      row.addEventListener('click', syncThisRow);
-      row.addEventListener('focusin', syncThisRow);
-
-      const refocusThisItem = () => {
-        const nextRow = document.querySelector(`.lb-row[data-lb-blk-key="${CSS.escape(`${addKey}:${bIdx}`)}"]`);
-        const field = nextRow && nextRow.querySelector('[data-lb-txt]');
-        if (field) field.focus();
-      };
-
-      if (isItem) {
-        const t = row.querySelector('[data-lb-txt]');
-        t.addEventListener('input', () => { autoSizeTa(t, 30, 220); blk.text = t.value; commitDoc(false, { type: 'blk', scopeIdx, sIdx, bIdx }, { flash: false }); });
-        t.addEventListener('keydown', (ev) => {
-          if (ev.key === 'Tab' && !ev.ctrlKey && !ev.altKey && !ev.metaKey) {
-            ev.preventDefault();
-            if (ev.shiftKey) {
-              if (canOutdent) { blk.level = Math.max(0, lvl - 1); commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx }); refocusThisItem(); }
-            } else {
-              if (canIndent) { blk.level = Math.min(3, lvl + 1); commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx }); refocusThisItem(); }
-            }
-          }
-        });
-        const outBtn = row.querySelector('[data-lb-outdent]');
-        const inBtn = row.querySelector('[data-lb-indent]');
-        if (outBtn) outBtn.addEventListener('click', () => { if (!canOutdent) return; blk.level = Math.max(0, lvl - 1); commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx }); refocusThisItem(); });
-        if (inBtn) inBtn.addEventListener('click', () => { if (!canIndent) return; blk.level = Math.min(3, lvl + 1); commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx }); refocusThisItem(); });
-        const itemStyleBtn = row.querySelector('[data-lb-item-style]');
-        if (itemStyleBtn) itemStyleBtn.addEventListener('click', () => {
-          const next = m.isBullet ? 'ordered' : 'bullet';
-          const def = _resolveSectionLevelStyle(sec, lvl);
-          if (next === def) delete blk.style; else blk.style = next;
-          commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx });
-        });
-      } else if (blk.type === 'media') {
-        _bindMediaBlockPreview(row, blk, commitDoc);
-      } else if (blk.type === 'code') {
-        const cTa = row.querySelector('[data-lb-code]');
-        row.querySelector('[data-lb-lang]').addEventListener('input', (e) => { blk.lang = e.target.value; commitDoc(false); });
-        cTa.addEventListener('input', () => { autoSizeTa(cTa, 30, 220); blk.code = cTa.value; commitDoc(false, { type: 'blk', scopeIdx, sIdx, bIdx }, { flash: false }); });
-      } else {
-        const rTa = row.querySelector('[data-lb-raw]');
-        rTa.addEventListener('input', () => { autoSizeTa(rTa, 30, 220); blk.text = rTa.value; commitDoc(false, { type: 'blk', scopeIdx, sIdx, bIdx }, { flash: false }); });
-      }
-      const indCb = row.querySelector('[data-lb-ind]');
-      if (indCb) indCb.addEventListener('change', (e) => { blk.indent = e.target.checked; commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx }); });
-
-      row.querySelector('[data-lb-up]').addEventListener('click', () => {
-        if (bIdx === 0) return;
-        [sec.blocks[bIdx - 1], sec.blocks[bIdx]] = [sec.blocks[bIdx], sec.blocks[bIdx - 1]];
-        commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: bIdx - 1 });
-      });
-      row.querySelector('[data-lb-dn]').addEventListener('click', () => {
-        if (bIdx >= sec.blocks.length - 1) return;
-        [sec.blocks[bIdx + 1], sec.blocks[bIdx]] = [sec.blocks[bIdx], sec.blocks[bIdx + 1]];
-        commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: bIdx + 1 });
-      });
-      row.querySelector('[data-lb-del]').addEventListener('click', () => {
-        sec.blocks.splice(bIdx, 1);
-        commitDoc(true);
-      });
-      body.appendChild(row);
-    });
-
-    const addBar = document.createElement('div');
-    addBar.className = 'lb-add-bar';
-    addBar.innerHTML = `<button type="button" class="azu-block-btn lb-act-btn" data-add-item>+ 條目</button>
-      <button type="button" class="azu-block-btn lb-act-btn" data-add-media>+ 媒體</button>
-      <button type="button" class="azu-block-btn lb-act-btn" data-add-code>+ 程式碼</button>
-      <button type="button" class="azu-block-btn lb-act-btn" data-add-raw>+ HTML/原始</button>`;
-    const addBlockAndFocus = (blk, focusSel) => {
-      sec.blocks.push(blk);
-      const nextIdx = sec.blocks.length - 1;
-      commitDoc(true, { type: 'blk', scopeIdx, sIdx, bIdx: nextIdx });
-      const nextRow = document.querySelector(`.lb-row[data-lb-blk-key="${CSS.escape(`${addKey}:${nextIdx}`)}"]`);
-      const field = nextRow && nextRow.querySelector(focusSel);
-      if (field) {
-        field.focus();
-        field.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      }
-    };
-    addBar.querySelector('[data-add-item]').addEventListener('click', () => addBlockAndFocus({ type: 'item', text: '' }, '[data-lb-txt]'));
-    addBar.querySelector('[data-add-media]').addEventListener('click', () => addBlockAndFocus({ type: 'media', alt: '', src: '', indent: false }, '[data-lb-alt]'));
-    addBar.querySelector('[data-add-code]').addEventListener('click', () => addBlockAndFocus({ type: 'code', lang: '', fence: '```', code: '', indent: false }, '[data-lb-code]'));
-    addBar.querySelector('[data-add-raw]').addEventListener('click', () => addBlockAndFocus({ type: 'raw', text: '', indent: false }, '[data-lb-raw]'));
-    body.appendChild(addBar);
-    return card;
-  };
+  const _secCtx = { doc, isScoped, getSectionRef, getSiblings, syncBlockTarget, commitDoc, autoSizeTa, clearDragClasses };
+  const buildSectionCard = (sec, scopeIdx, sIdx) => _studioBuildLogSectionCard(_secCtx, sec, scopeIdx, sIdx);
 
   if (isScoped) {
     const totalSecs = doc.scopes.reduce((a, sp) => a + sp.sections.length, 0);

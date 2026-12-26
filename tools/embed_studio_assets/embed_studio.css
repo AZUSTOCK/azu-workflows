@@ -188,3 +188,4 @@
   .emb-more-pop > button { width: 100%; justify-content: flex-start; text-align: left; }
   main.pv-collapsed { grid-template-columns: minmax(0, 1fr) !important; gap: 0 !important; }
   main.pv-collapsed > #emb-splitter, main.pv-collapsed > .preview-col { display: none !important; }
+.dc-embed-wrap { scrollbar-gutter: stable; }

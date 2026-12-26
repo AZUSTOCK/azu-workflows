@@ -27,7 +27,9 @@
     };
   }
 
+  let _diskConfigJson = '';
   function applyConfigToForm(cfg) {
+    try { _diskConfigJson = JSON.stringify(cfg || {}, null, 2) + '\n'; } catch { _diskConfigJson = ''; }
     if (!cfg) return;
     $('zipNameInput').value = cfg.zip_name || '{repo}-{tag}.zip';
     $('chkWrapRoot').checked = cfg.wrap_root_dir !== false;
@@ -125,6 +127,13 @@
       if ((repoChanged || !tagTouched) && res.suggested_tag) {
         $('versionTagInput').value = res.suggested_tag;
       }
+      const _ctx = res.context || {};
+      const _tags = Array.isArray(_ctx.local_tags) ? _ctx.local_tags : [];
+      const _branches = Array.isArray(_ctx.local_branches) ? _ctx.local_branches : [];
+      if (typeof window.azuSyncDatalist === 'function') {
+        window.azuSyncDatalist('versionTagInput', 'rbVersionTagList', [res.suggested_tag, ..._tags], { max: 60 });
+        window.azuSyncDatalist('archRefInput', 'rbArchRefList', ['HEAD', _ctx.branch, ..._branches, ..._tags], { max: 80 });
+      }
       renderPreview(res);
     } catch (err) {
       window.azuToast(err.message || '預覽失敗', true);
@@ -134,14 +143,31 @@
   async function saveConfig() {
     const target_dir = $('targetInput').value.trim();
     if (!target_dir) return;
-    await withBtnBusy($('btnSaveCfg'), '', async () => {
-      try {
-        await window.azuApiJson('/api/release-bundle/save-config', { target_dir, config: readFormConfig() });
-        window.azuToast('已儲存 .release_bundle.json');
-      } catch (err) {
-        window.azuToast(err.message || '儲存失敗', true);
-      }
-    });
+    const cfg = readFormConfig();
+    const nextJson = JSON.stringify(cfg, null, 2) + '\n';
+    const doWrite = async () => {
+      await withBtnBusy($('btnSaveCfg'), '', async () => {
+        try {
+          await window.azuApiJson('/api/release-bundle/save-config', { target_dir, config: cfg });
+          _diskConfigJson = nextJson;
+          window.azuToast('已儲存 .release_bundle.json');
+        } catch (err) {
+          window.azuToast(err.message || '儲存失敗', true);
+        }
+      });
+    };
+    if (window.AzuSaveGuard && typeof window.AzuSaveGuard.confirmAndSave === 'function') {
+      await window.AzuSaveGuard.confirmAndSave({
+        title: '儲存 .release_bundle.json 前差異比對',
+        files: [{ rel_path: '.release_bundle.json', old_text: _diskConfigJson, new_text: nextJson }],
+        confirmLabel: '確認儲存設定',
+        emptyMessage: '設定與磁碟內容完全一致，無須儲存',
+        onEmpty: (m) => window.azuToast(m),
+        onConfirm: doWrite,
+      });
+    } else {
+      await doWrite();
+    }
   }
 
   function renderBuildResultBox(res, target_dir) {
@@ -154,16 +180,19 @@
     const shaPreview = (res.sha256_text || '').trim();
     box.style.display = 'block';
     box.innerHTML = `
-      <div style="font-weight:600;margin-bottom:6px;">壓縮包建立完成</div>
-      <div class="rb-mono">ZIP：${esc(res.zip_path)}${esc(ratioTxt)}</div>
-      ${res.sha256_path ? `<div class="rb-mono" style="margin-top:4px;">SHA256：${esc(res.sha256_path)}</div>` : ''}
-      ${shaPreview ? `<pre class="rb-mono" style="margin:6px 0 0;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);overflow:auto;max-height:72px;">${esc(shaPreview)}</pre>` : ''}
-      <div class="rb-row" style="margin-top:10px;">
-        <a class="azu-btn small" href="${esc(dlUrl)}" download style="text-decoration:none;"><span data-svg="download"></span><span>下載 ZIP</span></a>
-        <button type="button" class="azu-btn small" id="btnOpenOutDir"><span data-svg="folder"></span><span>開啟輸出資料夾</span></button>
-        ${shaPreview ? `<button type="button" class="azu-btn small" id="btnCopySha"><span data-svg="copy"></span><span>複製雜湊</span></button>` : ''}
-        <button type="button" class="azu-btn small primary" id="btnResWizard"><span data-svg="sparkle"></span><span>前往發版精靈</span></button>
-      </div>
+      <div class="azu-zone is-ok"><div class="azu-zone-body">
+        <div style="font-weight:600;margin-bottom:6px;">壓縮包建立完成</div>
+        <div class="rb-mono">ZIP：${esc(res.zip_path)}${esc(ratioTxt)}</div>
+        ${res.sha256_path ? `<div class="rb-mono" style="margin-top:4px;">SHA256：${esc(res.sha256_path)}</div>` : ''}
+        ${shaPreview ? `<pre class="rb-mono" style="margin:6px 0 0;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);overflow:auto;max-height:72px;">${esc(shaPreview)}</pre>` : ''}
+        <div class="rb-row" style="margin-top:10px;">
+          <a class="azu-btn small" href="${esc(dlUrl)}" download style="text-decoration:none;"><span data-svg="download"></span><span>下載 ZIP</span></a>
+          <button type="button" class="azu-btn small" id="btnOpenOutDir"><span data-svg="folder"></span><span>開啟輸出資料夾</span></button>
+          ${shaPreview ? `<button type="button" class="azu-btn small" id="btnCopySha"><span data-svg="copy"></span><span>複製雜湊</span></button>` : ''}
+          <button type="button" class="azu-btn small" id="btnResHandoff"><span data-svg="externalLink"></span><span>跨工具接續</span></button>
+          <button type="button" class="azu-btn small primary" id="btnResWizard"><span data-svg="sparkle"></span><span>前往發版精靈</span></button>
+        </div>
+      </div></div>
     `;
     if (window.azuHydrateSvgs) window.azuHydrateSvgs(box);
     if ($('btnOpenOutDir')) $('btnOpenOutDir').onclick = () => withBtnBusy($('btnOpenOutDir'), '', async () => {
@@ -177,6 +206,7 @@
       }
     };
     if ($('btnResWizard')) $('btnResWizard').onclick = () => openReleaseBundleWizard();
+    if ($('btnResHandoff')) $('btnResHandoff').onclick = () => openReleaseHandoff(target_dir, res.zip_path || '');
   }
 
   async function buildBundle() {
@@ -274,7 +304,8 @@
       onMount: (ctl) => {
         const q = (id) => ctl.backdrop.querySelector('#' + id);
         const renderPreflightPane = (pf) => {
-          if (!ctl.extraBody) return;
+          const extraPane = typeof ctl.getExtraPane === 'function' ? ctl.getExtraPane() : ctl.extraBody;
+          if (!extraPane) return;
           const g = pf.guard || { errors: 0, warnings: 0, findings: [] };
           const ta = pf.text_audit || { errors: 0, warnings: 0, scanned: 0 };
           const sa = pf.svg_audit || { available: false, missing: 0, inline: 0, unused: 0 };
@@ -292,7 +323,7 @@
           const foldersHtml = (prev.folder_breakdown || []).slice(0, 8).map(r =>
             `<tr><td class="rb-mono">${esc(r.folder)}</td><td>${r.files}</td><td>${fmtBytes(r.bytes)}</td></tr>`
           ).join('');
-          ctl.extraBody.innerHTML = `<div style="padding:10px;display:flex;flex-direction:column;gap:10px;">
+          extraPane.innerHTML = `<div style="padding:10px;display:flex;flex-direction:column;gap:10px;">
             <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:12px;">
               <span class="azu-pill ${g.errors ? 'warn' : 'ok'}">Repo Guard：${g.errors} 錯誤 / ${g.warnings} 警告</span>
               <span class="azu-pill ${ta.errors ? 'warn' : 'ok'}"><span>文字編碼：</span>${ta.errors} <span>錯誤</span> / ${ta.warnings} <span>警告</span></span>
@@ -371,6 +402,10 @@
         const runStep3 = async () => {
           const tag = (q('rbWizTagInp').value || '').trim();
           if (!tag) { window.azuToast('請填寫版本標籤', true); return false; }
+          if (typeof window.azuConfirm === 'function') {
+            const ok = await window.azuConfirm(`確定要建立並推送遠端標籤「${tag}」至 origin 嗎？推送遠端標籤屬不可逆操作，並可能自動觸發 GitHub Actions 發版流程。`);
+            if (!ok) return false;
+          }
           ctl.setRightTab('term');
           ctl.setTermState('推送 Tag', 'info');
           try {
@@ -642,11 +677,101 @@ if (typeof window.azuRegisterCommands === 'function') {
     window.azuBindRuleBlocks('excludeInput', { emptyText: '尚無排除規則' });
   }
 
+  const repoSelEl = $('repoSel');
+  const repoPickerWrap = $('repoPickerWrap');
+  let repoPicker = null;
+  if (repoPickerWrap && $('repoPickerBtn') && $('repoPickerList') && typeof window.azuBindSearchPicker === 'function') {
+    repoPicker = window.azuBindSearchPicker({
+      wrap: repoPickerWrap,
+      trigger: $('repoPickerBtn'),
+      labelEl: $('repoPickerLbl'),
+      searchInput: $('repoPickerSearch'),
+      listEl: $('repoPickerList'),
+      backingSelect: repoSelEl,
+      onSelect: (item) => {
+        if (!repoSelEl || !item) return;
+        repoSelEl.value = item.value;
+        repoSelEl.dispatchEvent(new Event('change', { bubbles: true }));
+      },
+    });
+  }
+  let lastRepoOptsSig = '';
+  function syncRepoPickerFromSelect() {
+    if (!repoSelEl || !repoPickerWrap || !repoPicker) return;
+    if (repoSelEl.style.display !== 'none') repoSelEl.style.display = 'none';
+    const opts = Array.from(repoSelEl.options || []);
+    const hasRepos = !repoSelEl.disabled && opts.length > 1;
+    repoPickerWrap.style.display = hasRepos ? '' : 'none';
+    if (!hasRepos) return;
+    const sig = opts.map((o) => o.value + '\0' + (o.textContent || '')).join('\n');
+    if (sig === lastRepoOptsSig) {
+      if (typeof repoPicker.setValue === 'function') repoPicker.setValue(repoSelEl.value);
+      return;
+    }
+    lastRepoOptsSig = sig;
+    const items = opts.map((o) => ({
+      value: o.value,
+      label: o.textContent || o.value,
+      searchText: (o.textContent || '') + ' ' + (o.value || ''),
+    }));
+    repoPicker.setItems(items, repoSelEl.value);
+  }
+  if (repoSelEl && repoPicker) {
+    const repoSelObserver = new MutationObserver(() => syncRepoPickerFromSelect());
+    repoSelObserver.observe(repoSelEl, { childList: true, attributes: true, attributeFilter: ['style', 'disabled'] });
+    repoSelEl.addEventListener('change', () => {
+      if (repoPicker && typeof repoPicker.setValue === 'function') repoPicker.setValue(repoSelEl.value);
+    });
+  }
+
+  let _rbHandoffDock = null;
+  if (typeof window.azuCreateHandoffDock === 'function') {
+    _rbHandoffDock = window.azuCreateHandoffDock({ title: '發版跨工具傳遞' });
+  }
+  function openReleaseHandoff(targetDir, zipPath) {
+    if (!_rbHandoffDock) return;
+    const root = targetDir || ($('targetInput').value || '').trim();
+    const tag = ($('versionTagInput').value || '').trim();
+    const repoFolder = root.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || '';
+    _rbHandoffDock.setContext({
+      title: '發版產物跨工具接續',
+      summary: '將目前專案與版本標籤交接至啟動器、Discord Embed 預覽或文件工作室：',
+      items: [zipPath || root, tag ? `Tag: ${tag}` : ''].filter(Boolean),
+      actions: [
+        {
+          label: '送往啟動器建置',
+          target: 'azu_launcher_builder',
+          variant: 'primary',
+          payload: { target_dir: root, tag },
+          onClick: () => window.azuToast && window.azuToast('已交接專案至啟動器建置工具'),
+        },
+        {
+          label: '送往 Embed 預覽',
+          target: 'azu_embed_studio',
+          payload: { target_dir: root, repo: repoFolder, tag },
+          onClick: () => window.azuToast && window.azuToast('已交接版本資訊至 Embed 樣式編輯器'),
+        },
+        {
+          label: '送往文件工作室',
+          target: 'azu_repo_docs',
+          payload: { target_dir: root, tag },
+          onClick: () => window.azuToast && window.azuToast('已交接專案至文件工作室'),
+        },
+      ],
+    });
+  }
+
   window.azuInitRepoTool({
     defaultRootUrl: '/api/release-bundle/default-root',
-    repoSel: $('repoSel'),
+    repoSel: repoSelEl,
     targetInput: $('targetInput'),
+    handoffTool: 'azu_release_bundle',
+    onHandoff: (h) => {
+      if (h && h.tag && $('versionTagInput')) $('versionTagInput').value = String(h.tag);
+      if (window.azuToast) window.azuToast('已接收來自其他工具的發版交接');
+    },
     onScan: () => {
+      syncRepoPickerFromSelect();
       lastArchivePreview = null;
       if ($('tabArchive') && $('tabArchive').style.display !== 'none') runGitArchivePreview(false);
       return runPreview(false);

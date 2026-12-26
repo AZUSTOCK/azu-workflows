@@ -5,38 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="azu-base-ui" content="standalone-preview" />
   <title>Site Live Preview</title>
+  <style data-azu-shared="base-ui">__AZU_BASE_UI_CSS__</style>
   <style>
     :root {
-      color-scheme: dark;
-      --bg: #08101c;
-      --bar-bg: #0c1626;
-      --stage-bg: #050a14;
-      --stage-dot: rgba(148, 163, 184, 0.12);
-      --panel: #111f35;
-      --border: rgba(148, 163, 184, 0.22);
-      --text: #e2e8f0;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --accent-soft: rgba(56, 189, 248, 0.16);
-      --accent-border: rgba(56, 189, 248, 0.48);
-      --device-bezel: #0f172a;
-      --device-shadow: 0 22px 56px rgba(0, 0, 0, 0.55);
-    }
-    html[data-theme="light"] {
-      color-scheme: light;
-      --bg: #f1f5f9;
-      --bar-bg: #ffffff;
-      --stage-bg: #e2e8f0;
-      --stage-dot: rgba(15, 23, 42, 0.08);
-      --panel: #f8fafc;
-      --border: rgba(15, 23, 42, 0.14);
-      --text: #0f172a;
-      --muted: #475569;
-      --accent: #0284c7;
-      --accent-soft: rgba(2, 132, 199, 0.12);
-      --accent-border: rgba(2, 132, 199, 0.45);
-      --device-bezel: #cbd5e1;
-      --device-shadow: 0 18px 44px rgba(15, 23, 42, 0.18);
+      --bar-bg: var(--header-bg);
+      --stage-bg: var(--bg);
+      --stage-dot: var(--border);
+      --accent-border: var(--border-accent);
+      --device-bezel: var(--border-strong);
+      --device-shadow: var(--shadow-modal);
     }
     * { box-sizing: border-box; }
     html, body {
@@ -251,7 +228,7 @@
       width: 100%;
       height: 100%;
       border: none;
-      background: #020617;
+      background: var(--bg);
     }
     .stage:not(.is-full) .preview-frame {
       border-radius: 12px;
@@ -298,7 +275,7 @@
       <div class="tb-group">
         <label class="select-wrap" for="pwa-mode-select">
           <span data-i18n="pwaLabel">PWA</span>
-          <select id="pwa-mode-select" aria-label="PWA 預覽模式">
+          <select id="pwa-mode-select" class="azu-select" aria-label="PWA 預覽模式">
             <option value="normal" data-i18n="pwaNormal">一般</option>
             <option value="native" data-i18n="pwaNative">原生安裝橫幅</option>
             <option value="ios" data-i18n="pwaIos">iOS 教學橫幅</option>

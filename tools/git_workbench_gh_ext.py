@@ -14,13 +14,10 @@ _TOPIC_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,49}$")
 _ISSUE_NUM_RE = re.compile(r"^\d{1,8}$")
 
 
-def _resolve_repo(target_dir: str | Path) -> tuple[Path | None, str]:
-    return tool_runtime.resolve_git_repo(target_dir)
-
-
-def _run_gh(root: Path, args: list[str], *, timeout: int = 20) -> tuple[int, str, str]:
-    from tools import git_workbench as _gw
-    return _gw._run_gh(root, args, timeout=timeout)
+from tools.git_workbench_common import (
+    resolve_repo as _resolve_repo,
+    run_gh as _run_gh,
+)
 
 
 def parse_gh_token_scopes(auth_output: str) -> list[str]:

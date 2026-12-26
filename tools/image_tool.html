@@ -111,7 +111,7 @@
 
             <div class="space">
               <label class="field" for="boundary">裁切區超出原圖時</label>
-              <select id="boundary">
+              <select id="boundary" class="azu-select">
                 <option value="pad">保留指定大小，超出部分留白</option>
                 <option value="clamp">保持大小，自動移回原圖內</option>
                 <option value="strict">禁止超出原圖（停止下載）</option>
@@ -130,7 +130,7 @@
 
           <div id="resize-controls" class="section-body dimmed">
             <label class="field" for="resize-mode">縮放方式</label>
-            <select id="resize-mode">
+            <select id="resize-mode" class="azu-select">
               <option value="proportional">等比例縮放 — 長寬連動</option>
               <option value="contain">等比例縮放 — 完整保留＋留白</option>
               <option value="cover">等比例縮放 — 填滿＋裁切</option>
@@ -157,7 +157,7 @@
 
             <div class="space">
               <label class="field" for="sampling">縮放取樣</label>
-              <select id="sampling">
+              <select id="sampling" class="azu-select">
                 <option value="smooth">平滑（照片／插畫）</option>
                 <option value="pixel">最近鄰（像素圖）</option>
               </select>
@@ -184,7 +184,7 @@
           <div class="row">
             <div>
               <label class="field" for="format">輸出格式</label>
-              <select id="format">
+              <select id="format" class="azu-select">
                 <option value="png">PNG</option>
                 <option value="jpeg">JPG</option>
                 <option value="webp">WebP</option>

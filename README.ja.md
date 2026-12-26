@@ -6,6 +6,17 @@
 
 ![Discord Release Preview](docs/discord-release-preview.svg)
 
+## 導入パスの選択（2 つの独立した使い方）
+
+AzuWorkflows は目的に応じて**どちらか一方のみ**を導入できます：
+
+1. **GitHub Actions のみ（ダウンロード不要）**：リポジトリから `.github/workflows/reusable-*.yml@U0.1.2` を直接参照するだけで利用可能で、クローンやローカル GUI は不要です。標準 SemVer（`v1.2.3`）と Keep a Changelog 形式の `CHANGELOG.md` をお使いの場合、1 コマンドで既存履歴を移行できます：
+   ```bash
+   python scripts/import_changelog.py CHANGELOG.md --prefix v
+   # パッケージ導入後は：azu-import-changelog CHANGELOG.md --prefix v
+   ```
+2. **ローカル GUI ハブのみ（CI/CD 設定不要）**：`azu-hub`（`azu_hub.bat` / `./azu_hub.sh`）を起動するだけで、Git・ドキュメント・SEO・画像・ガード系ツールを任意のローカルリポジトリで単体利用できます。
+
 ## 主な機能
 
 - **ログ駆動 GitHub Releases**：`logs/**/detail.json` から最新の公開バージョン（`U1.0.1.1` など 3〜4 セグメント形式に対応）を自動検出し、下書き（`hidden: true` / `no_track: true`）をスキップしてリトライ保護付きでタグ＆リリースを作成します。
@@ -44,7 +55,7 @@ permissions:
 
 jobs:
   log-release:
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.1.1
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.1.2
     with:
       logs_dir: "logs"
       tag_prefix: "v"
@@ -52,7 +63,7 @@ jobs:
   discord-notify:
     needs: [log-release]
     if: needs.log-release.outputs.created == 'true'
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.1.1
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.1.2
     with:
       tag: ${{ needs.log-release.outputs.tag }}
       author_mode: "actor" # actor | owner | custom | release
@@ -66,8 +77,9 @@ jobs:
 
 ## リリース配布物
 
-各 GitHub Release では **AzuWorkflows** を 3 通りの方法で導入できます：
+各 GitHub Release では **AzuWorkflows** を 4 通りの方法で導入できます：
 - **GitHub Actions のみ（ダウンロード不要）**：`uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-*.yml@<tag>` を直接参照。
+- **Windows ポータブル版（`azu-workflows-hub-win64-portable-<tag>.zip`）**：組み込み Python 3.12（`runtime/python/`）とローカルツールハブ一式を同梱。解凍後 `azu_hub.bat` をダブルクリックするだけでシステム Python 不要で起動可能。
 - **外部ローカルツールバンドル（`azu-workflows-local-tools-<tag>.zip`）**：バージョン付きフォルダ内に事前構成済みのハブ設定、セットアップウィザード、Embed スタジオ、バージョン＆ログスタジオ、EXIF インスペクター、テキスト検査、Repo Guard、画像ツール、WebP 変換、バイリンガルガイドを同梱（内部テストとメンテナー専用ツールは除外）。
 - **リリースソース（`Source code (zip)`）**：`.gitattributes` の `export-ignore` により軽量化された Git アーカイブ（除外されたメンテナー用カードは実行時にハブが自動で非表示化）。`tests/` を含む完全なソースが必要な場合は `git clone` をご利用ください。
 
@@ -77,6 +89,8 @@ jobs:
 
 ```bash
 python tools/init_workflow.py
+# または統一 CLI エントリポイントをインストール（pip / pipx 対応）：
+pip install -e . && azu-hub
 ```
 
 単一の外部リポジトリに固定してプロジェクトハブを起動する場合は `python -m tools.project_hub --root <project_dir>` を実行します。
@@ -91,6 +105,7 @@ python tools/init_workflow.py
 | **テキスト＆文字コード検査** | ハブ / CLI | テキスト・Markdown・JSON の NUL バイト、UTF-16 混在、U+FFFD 文字化け、BOM、未閉鎖コードブロックを検出しバックアップ付きで自動修復。 |
 | **画像トリミング＆リサイズ** | ハブ経由 | ブラウザ完結の完全オフライン画像トリミング、縦横比固定、リサイズ、PNG/JPG/WebP 出力、JSON プリセット入出力に対応。 |
 | **メディアパイプライン（Media Pipeline）** | Hub から起動 | EXIF 検査・署名、WebP 一括変換、画像最適化をプリセットで連続実行できるメディア処理パイプライン。 |
+| **リポジトリドキュメントスタジオ（Repo Docs Studio）** | Hub から起動 | 多言語 README と SPDX LICENSE を生成するスタジオ。ビジュアル／生テキスト二刀流編集、非破壊マーカー更新、書き込み前 Diff 確認に対応。 |
 | **WebP 一括変換ツール** | ハブ経由 | マルチコアによる PNG/JPG/JPEG → WebP 一括変換。`_ori` 元画像保護、著作権 EXIF 引き継ぎ、上書き前バックアップに対応。 |
 | **リポジトリガード** | ハブ / CLI | 追跡中・ローカルファイルからバックアップ、`.env`/鍵、シークレットパターン、大容量ファイル、禁止ファイル名（`*_ori.*`、`*_raw.*`、`*.psd` など）をスキャン。 |
 | **共有ライブラリ** | ハブ / CLI | 共通 Python/JS モジュールの閲覧、単体／ZIP ダウンロード、動的ブリッジ（`azu_bridge.py`）、`path_map` ベンダリング、Diff 確認付き複数リポジトリ同期。 |
@@ -98,6 +113,7 @@ python tools/init_workflow.py
 | **i18n スタジオ** | ハブ経由 | 全ツールの翻訳マップと正規表現ルールを閲覧・編集し、リアルタイム変換テストや未翻訳 UI 文字列のスキャンを実行。 |
 | **SVG アイコンスタジオ** | ハブ / CLI | `svgs.json` アイコンの視覚的閲覧、参照元ファイルの追跡、未使用キー削除、`currentColor` 最適化を実行。 |
 | **Meta / OG ＆ SEO インスペクター** | ハブ / CLI | 静的 HTML の OG/Twitter/Canonical タグ、PWA Manifest と Service Worker キャッシュ、`robots.txt` AI 保護、`sitemap.xml` を監査。 |
+| **SEO ＆ Sitemap スタジオ** | ハブ / CLI | `sitemap.xml`、`robots.txt`、AI クローラー遮断、メディアインデックス方針、安全ロック規則をデュアルモードで管理（Diff プレビュー・バックアップ復元対応）。 |
 | **Workflow ＆ 依存関係監査** | ハブ / CLI | `.github/workflows` の Actions（再利用ワークフロー含む）と Python/Node 依存関係を監査し、メジャー更新をワンクリック適用。 |
 | **外部リンクチェッカー** | ハブ / CLI | Markdown・JSON・HTML 内の外部リンクをライブ HTTP ステータス検査付きでスキャンし、個別再試行とレポート出力に対応。 |
 | **Windows ランチャー＆PWA ブリッジ** | ハブ / CLI | Windows `csc.exe` で軽量ネイティブ `.exe` ランチャーをビルドし、PWA 起動用 `azu://` プロトコル登録とスクリプトブロック解除を実行。 |

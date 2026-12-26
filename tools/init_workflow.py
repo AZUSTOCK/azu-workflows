@@ -44,20 +44,18 @@ TEXT_INSPECTOR_HTML_PATH = TOOLS_DIR / "text_inspector.html"
 REPO_GUARD_HTML_PATH = TOOLS_DIR / "repo_guard.html"
 SVG_STUDIO_HTML_PATH = TOOLS_DIR / "svg_studio.html"
 SEO_INSPECTOR_HTML_PATH = TOOLS_DIR / "seo_inspector.html"
+SEO_STUDIO_HTML_PATH = TOOLS_DIR / "seo_studio.html"
 DEP_AUDITOR_HTML_PATH = TOOLS_DIR / "dep_auditor.html"
 LAUNCHER_BUILDER_HTML_PATH = TOOLS_DIR / "launcher_builder.html"
 LINK_CHECKER_HTML_PATH = TOOLS_DIR / "link_checker.html"
 GIT_WORKBENCH_HTML_PATH = TOOLS_DIR / "git_workbench.html"
 RELEASE_BUNDLE_HTML_PATH = TOOLS_DIR / "release_bundle_studio.html"
+REPO_DOCS_HTML_PATH = TOOLS_DIR / "repo_docs_studio.html"
 IMAGE_TOOL_HTML_PATH = TOOLS_DIR / "image_tool.html"
 WEBP_CONVERTER_HTML_PATH = TOOLS_DIR / "webp_converter.html"
 HTML_PATH = TOOLS_DIR / "init_workflow.html"
 GUIDE_PATH = TOOLS_DIR / "GUIDE.md"
 import hub_server as _hub_server  # noqa: E402
-import exif_inspector  # noqa: E402
-import text_inspector  # noqa: E402
-import repo_guard  # noqa: E402
-import webp_converter  # noqa: E402
 try:
     import i18n_studio  # noqa: E402
 except ImportError:
@@ -2182,11 +2180,13 @@ def _serve_static_tool_page(handler, req_path: str) -> bool:
         "/repo-guard": (REPO_GUARD_HTML_PATH, True),
         "/svg-studio": (SVG_STUDIO_HTML_PATH, True),
         "/seo-inspector": (SEO_INSPECTOR_HTML_PATH, True),
+        "/seo-studio": (SEO_STUDIO_HTML_PATH, True),
         "/dep-auditor": (DEP_AUDITOR_HTML_PATH, True),
         "/launcher-builder": (LAUNCHER_BUILDER_HTML_PATH, True),
         "/link-checker": (LINK_CHECKER_HTML_PATH, True),
         "/git-workbench": (GIT_WORKBENCH_HTML_PATH, True),
         "/release-bundle": (RELEASE_BUNDLE_HTML_PATH, True),
+        "/repo-docs-studio": (REPO_DOCS_HTML_PATH, True),
         "/image-tool": (IMAGE_TOOL_HTML_PATH, False),
         "/webp-converter": (WEBP_CONVERTER_HTML_PATH, True),
         "/media-pipeline": (TOOLS_DIR / "media_pipeline.html", True),
@@ -2422,121 +2422,139 @@ def _start_managed_project_hub(proj_dir: Path) -> dict:
     )
 
 
+def _reg_post_relocate(handler, data: dict) -> None:
+    try:
+        handler._send_json(relocate_registry_entry(str(data.get("old_dir") or ""), str(data.get("new_dir") or "")))
+    except Exception as exc:
+        handler._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+
+
+def _reg_post_diff(handler, data: dict) -> None:
+    target = str(data.get("target_dir") or "").strip()
+    match = _find_registry_entry(target)
+    if not match:
+        handler._send_json({"ok": False, "error": "Tracked repository not found."}, status=HTTPStatus.NOT_FOUND)
+        return
+    _, sync_expected, _, meta = _plan_effective_expected(target, match)
+    handler._send_json({
+        "ok": True,
+        "repo_name": match.get("repo_name") or Path(target).name,
+        "target_dir": target,
+        "pinned_files": meta["pinned_files"],
+        "header_ignored_files": meta["header_ignored_files"],
+        "local_custom_files": meta["local_custom_files"],
+        "diff": diff_file_map(target, sync_expected, include_content=True),
+    })
+
+
+def _reg_post_sync_or_rollback(handler, data: dict, *, is_sync: bool) -> None:
+    match = _find_registry_entry(str(data.get("target_dir") or ""))
+    if not match:
+        handler._send_json({"ok": False, "error": "Tracked repo not found."}, status=HTTPStatus.NOT_FOUND)
+        return
+    if is_sync:
+        skip_files, file_overrides = _normalize_override_maps(data)
+        res = sync_registered_repo(match, skip_files=skip_files, file_overrides=file_overrides)
+    else:
+        res = rollback_registered_repo(match)
+    handler._send_json({"ok": res["ok"], "result": res, "repos": load_registry_with_status()})
+
+
+def _reg_post_diff_all(handler, _data: dict) -> None:
+    entries = [e for e in load_registry() if e.get("target_dir") and Path(e.get("target_dir", "")).is_dir()]
+
+    def _diff_one(e: dict) -> list[dict]:
+        tdir = e.get("target_dir", "")
+        _, sync_expected, _, _ = _plan_effective_expected(tdir, e)
+        rep = diff_file_map(tdir, sync_expected, include_content=True)
+        rname = e.get("repo_name") or Path(tdir).name
+        return [{**f, "rel_path": f"[{rname}] {f['rel_path']}", "repo_target_dir": tdir, "orig_rel_path": f["rel_path"]} for f in rep["files"]]
+
+    chunks = tool_runtime.parallel_map(_diff_one, entries, threshold=2, max_workers=8)
+    handler._send_json({"ok": True, "files": [item for chunk in chunks for item in chunk]})
+
+
+def _merge_synced_registry_entry(entry: dict, res: dict, now_str: str) -> dict:
+    if not res.get("ok"):
+        return entry
+    synced_opts = _clean_registry_options(res.get("_synced_opts") or entry.get("options") or {})
+    merged_hashes = dict(entry.get("template_hashes") or {})
+    if isinstance(res.get("_template_hashes"), dict):
+        merged_hashes.update({_norm_rel_path(k): str(v) for k, v in res["_template_hashes"].items()})
+    return {
+        **entry,
+        "repo_name": res.get("repo_name") or entry.get("repo_name"),
+        "workflows": list(synced_opts.get("workflows") or entry.get("workflows") or []),
+        "options": synced_opts,
+        "last_synced": now_str,
+        "last_files": list(res.get("written") or []),
+        "template_hashes": merged_hashes,
+    }
+
+
+def _reg_post_sync_all(handler, data: dict) -> None:
+    entries = load_registry()
+    raw_per_repo = data.get("per_repo_overrides") if isinstance(data.get("per_repo_overrides"), dict) else {}
+    norm_per_repo = {
+        os.path.normcase(str(k).strip()): _normalize_override_maps(v)
+        for k, v in raw_per_repo.items()
+        if isinstance(v, dict)
+    }
+
+    def _sync_entry(e: dict) -> dict:
+        tkey = os.path.normcase(str(e.get("target_dir") or "").strip())
+        skips, ovs = norm_per_repo.get(tkey, (set(), {}))
+        return sync_registered_repo(e, update_registry=False, skip_files=skips, file_overrides=ovs)
+
+    raw_results = tool_runtime.parallel_map(_sync_entry, entries, threshold=2, max_workers=8)
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    results = [{k: v for k, v in res.items() if not k.startswith("_")} for res in raw_results]
+    updated_entries = [_merge_synced_registry_entry(entry, res, now_str) for entry, res in zip(entries, raw_results)]
+    if any(r.get("ok") for r in results):
+        save_registry(updated_entries)
+    handler._send_json({"ok": True, "results": results, "repos": load_registry_with_status()})
+
+
 def _handle_registry_post(handler, req_path: str, data: dict) -> bool:
-    if req_path == "/api/registry/relocate":
-        try:
-            handler._send_json(relocate_registry_entry(str(data.get("old_dir") or ""), str(data.get("new_dir") or "")))
-        except Exception as exc:
-            handler._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
-        return True
-    if req_path == "/api/registry/delete":
-        remove_registry_entry(str(data.get("target_dir") or ""))
-        handler._send_json({"ok": True, "repos": load_registry_with_status()})
-        return True
-    if req_path == "/api/registry/prune-missing":
-        _, removed = prune_missing_registry_entries()
-        handler._send_json({"ok": True, "removed_count": removed, "repos": load_registry_with_status()})
-        return True
-    if req_path == "/api/registry/pin-file":
-        res = pin_registered_repo_file(
-            str(data.get("target_dir") or ""),
-            str(data.get("rel_path") or ""),
-            pinned=bool(data.get("pinned", True)),
-        )
-        handler._send_json(res, status=HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
-        return True
-    if req_path == "/api/registry/accept-baseline":
-        files_arg = data.get("files") if isinstance(data.get("files"), list) else None
-        res = accept_registered_repo_baseline(str(data.get("target_dir") or ""), files=files_arg)
-        handler._send_json(res, status=HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
-        return True
-    if req_path == "/api/registry/diff":
-        target = str(data.get("target_dir") or "").strip()
-        match = _find_registry_entry(target)
-        if not match:
-            handler._send_json({"ok": False, "error": "Tracked repository not found."}, status=HTTPStatus.NOT_FOUND)
-            return True
-        _, sync_expected, _, meta = _plan_effective_expected(target, match)
-        handler._send_json({
-            "ok": True,
-            "repo_name": match.get("repo_name") or Path(target).name,
-            "target_dir": target,
-            "pinned_files": meta["pinned_files"],
-            "header_ignored_files": meta["header_ignored_files"],
-            "local_custom_files": meta["local_custom_files"],
-            "diff": diff_file_map(target, sync_expected, include_content=True),
-        })
-        return True
-    if req_path in ("/api/registry/sync-one", "/api/registry/rollback"):
-        target = str(data.get("target_dir") or "")
-        match = _find_registry_entry(target)
-        if not match:
-            handler._send_json({"ok": False, "error": "Tracked repo not found."}, status=HTTPStatus.NOT_FOUND)
-            return True
-        if req_path.endswith("sync-one"):
-            skip_files, file_overrides = _normalize_override_maps(data)
-            res = sync_registered_repo(match, skip_files=skip_files, file_overrides=file_overrides)
-        else:
-            res = rollback_registered_repo(match)
-        handler._send_json({"ok": res["ok"], "result": res, "repos": load_registry_with_status()})
-        return True
-    if req_path == "/api/registry/diff-all":
-        entries = [e for e in load_registry() if e.get("target_dir") and Path(e.get("target_dir", "")).is_dir()]
-        def _diff_one(e: dict) -> list[dict]:
-            tdir = e.get("target_dir", "")
-            _, sync_expected, _, _ = _plan_effective_expected(tdir, e)
-            rep = diff_file_map(tdir, sync_expected, include_content=True)
-            rname = e.get("repo_name") or Path(tdir).name
-            return [{**f, "rel_path": f"[{rname}] {f['rel_path']}", "repo_target_dir": tdir, "orig_rel_path": f["rel_path"]} for f in rep["files"]]
-        chunks = tool_runtime.parallel_map(_diff_one, entries, threshold=2, max_workers=8)
-        all_files = [item for chunk in chunks for item in chunk]
-        handler._send_json({"ok": True, "files": all_files})
-        return True
-    if req_path == "/api/registry/sync-all":
-        entries = load_registry()
-        raw_per_repo = data.get("per_repo_overrides") if isinstance(data.get("per_repo_overrides"), dict) else {}
-        norm_per_repo = {
-            os.path.normcase(str(k).strip()): _normalize_override_maps(v)
-            for k, v in raw_per_repo.items()
-            if isinstance(v, dict)
-        }
-        def _sync_entry(e: dict) -> dict:
-            tkey = os.path.normcase(str(e.get("target_dir") or "").strip())
-            skips, ovs = norm_per_repo.get(tkey, (set(), {}))
-            return sync_registered_repo(e, update_registry=False, skip_files=skips, file_overrides=ovs)
-        raw_results = tool_runtime.parallel_map(
-            _sync_entry,
-            entries,
-            threshold=2,
-            max_workers=8,
-        )
-        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        updated_entries = []
-        results = []
-        for entry, res in zip(entries, raw_results):
-            clean_res = {k: v for k, v in res.items() if not k.startswith("_")}
-            results.append(clean_res)
-            if res.get("ok"):
-                synced_opts = _clean_registry_options(res.get("_synced_opts") or entry.get("options") or {})
-                merged_hashes = dict(entry.get("template_hashes") or {})
-                if isinstance(res.get("_template_hashes"), dict):
-                    merged_hashes.update({_norm_rel_path(k): str(v) for k, v in res["_template_hashes"].items()})
-                updated_entries.append({
-                    **entry,
-                    "repo_name": res.get("repo_name") or entry.get("repo_name"),
-                    "workflows": list(synced_opts.get("workflows") or entry.get("workflows") or []),
-                    "options": synced_opts,
-                    "last_synced": now_str,
-                    "last_files": list(res.get("written") or []),
-                    "template_hashes": merged_hashes,
-                })
-            else:
-                updated_entries.append(entry)
-        if any(r.get("ok") for r in results):
-            save_registry(updated_entries)
-        handler._send_json({"ok": True, "results": results, "repos": load_registry_with_status()})
-        return True
-    return False
+    routes = {
+        "/api/registry/relocate": _reg_post_relocate,
+        "/api/registry/delete": lambda h, d: (
+            remove_registry_entry(str(d.get("target_dir") or "")),
+            h._send_json({"ok": True, "repos": load_registry_with_status()}),
+        ),
+        "/api/registry/prune-missing": lambda h, _d: h._send_json(
+            {"ok": True, "removed_count": prune_missing_registry_entries()[1], "repos": load_registry_with_status()}
+        ),
+        "/api/registry/pin-file": lambda h, d: _send_ok_or_bad_req(
+            h,
+            pin_registered_repo_file(
+                str(d.get("target_dir") or ""),
+                str(d.get("rel_path") or ""),
+                pinned=bool(d.get("pinned", True)),
+            ),
+        ),
+        "/api/registry/accept-baseline": lambda h, d: _send_ok_or_bad_req(
+            h,
+            accept_registered_repo_baseline(
+                str(d.get("target_dir") or ""),
+                files=d.get("files") if isinstance(d.get("files"), list) else None,
+            ),
+        ),
+        "/api/registry/diff": _reg_post_diff,
+        "/api/registry/sync-one": lambda h, d: _reg_post_sync_or_rollback(h, d, is_sync=True),
+        "/api/registry/rollback": lambda h, d: _reg_post_sync_or_rollback(h, d, is_sync=False),
+        "/api/registry/diff-all": _reg_post_diff_all,
+        "/api/registry/sync-all": _reg_post_sync_all,
+    }
+    fn = routes.get(req_path)
+    if fn is None:
+        return False
+    fn(handler, data)
+    return True
+
+
+def _send_ok_or_bad_req(handler, res: dict) -> None:
+    handler._send_json(res, status=HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
 
 
 def _handle_optional_tool_post(handler, req_path: str, data: dict) -> bool:

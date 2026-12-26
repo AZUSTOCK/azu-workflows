@@ -166,6 +166,83 @@ def _probe_stdlib_metadata(path: Path, *, raw_svg: bytes | None = None) -> dict:
     return {"chunks": sorted(set(flags))}
 
 
+def _read_svg_metadata(p: Path, result: dict, raw_svg: bytes | None) -> dict:
+    if raw_svg is None and p.stat().st_size > MAX_SVG_BYTES:
+        raise ValueError("SVG exceeds 10 MiB limit")
+    svg = ET.fromstring(raw_svg if raw_svg is not None else p.read_bytes())
+    if svg.tag.split("}")[-1] != "svg":
+        raise ValueError("File root element is not <svg>")
+    viewbox = re.split(r"[\s,]+", (svg.get("viewBox") or "").strip())
+    for key, idx in (("width", 2), ("height", 3)):
+        raw_dim = (svg.get(key) or "").strip()
+        m = re.fullmatch(r"([\d.]+)(?:px)?", raw_dim)
+        if m:
+            val = float(m.group(1))
+            result[key] = int(val) if val.is_integer() else val
+        elif len(viewbox) == 4:
+            try:
+                val = float(viewbox[idx])
+                result[key] = int(val) if val.is_integer() else val
+            except ValueError:
+                pass
+    result["format"] = "SVG"
+    _read_dc_fields(svg, result, "SVG metadata")
+    return result
+
+
+def _populate_exif_metadata(exif, tag_names: dict, result: dict) -> None:
+    for tag_id, value in exif.items():
+        t_name = str(tag_names.get(tag_id, tag_id))
+        if tag_id == 34853 or "GPS" in t_name.upper():
+            result["has_gps"] = True
+        if isinstance(value, bytes) and tag_id not in XP_EXIF_TAGS:
+            text = f"binary ({len(value)} bytes)"
+        else:
+            text = decode_exif_text(value, utf16=(tag_id in XP_EXIF_TAGS))
+        result["exif"].append({"tag": int(tag_id), "name": t_name, "value": text})
+    for field, tag_ids in (("author", (40093, 315)), ("copyright", (33432, 40092))):
+        candidates = [
+            (tid, txt)
+            for tid in tag_ids
+            if (txt := decode_exif_text(exif.get(tid), utf16=(tid in XP_EXIF_TAGS)))
+        ]
+        if not candidates:
+            continue
+        chosen_tid, chosen_text = candidates[0]
+        if (
+            field == "copyright"
+            and len(candidates) > 1
+            and ("??" in chosen_text or " ? " in chosen_text)
+            and "??" not in candidates[1][1]
+        ):
+            chosen_tid, chosen_text = candidates[1]
+        result[field] = chosen_text
+        result[f"{field}_source"] = f"EXIF {tag_names.get(chosen_tid, chosen_tid)} ({chosen_tid})"
+
+
+def _populate_info_and_xmp_metadata(info: dict, result: dict) -> None:
+    for key, value in info.items():
+        norm_k = str(key).strip().lower()
+        if norm_k not in TEXT_INFO_KEYS:
+            continue
+        text = decode_exif_text(value)
+        result["text_fields"].append({"name": str(key), "value": text})
+        field = (
+            "author" if norm_k in ("author", "artist", "creator")
+            else ("copyright" if norm_k in ("copyright", "rights") else None)
+        )
+        if field and text and not result[field]:
+            result[field] = text
+            result[f"{field}_source"] = f"Info {key}"
+
+    xmp = info.get("xmp") or info.get("XML:com.adobe.xmp")
+    if isinstance(xmp, (str, bytes)) and len(xmp) <= MAX_XMP_BYTES:
+        try:
+            _read_dc_fields(ET.fromstring(xmp), result, "XMP")
+        except ET.ParseError:
+            pass
+
+
 def read_image_metadata(path: Path | str, *, _raw_svg: bytes | None = None) -> dict:
     """Read structured image metadata (EXIF, XP UTF-16LE, PNG text, XMP, SVG DC) without modifying the file."""
     p = Path(path)
@@ -185,87 +262,18 @@ def read_image_metadata(path: Path | str, *, _raw_svg: bytes | None = None) -> d
     }
     try:
         if ext == ".svg":
-            if _raw_svg is None and p.stat().st_size > MAX_SVG_BYTES:
-                raise ValueError("SVG exceeds 10 MiB limit")
-            svg = ET.fromstring(_raw_svg if _raw_svg is not None else p.read_bytes())
-            if svg.tag.split("}")[-1] != "svg":
-                raise ValueError("File root element is not <svg>")
-            viewbox = re.split(r"[\s,]+", (svg.get("viewBox") or "").strip())
-            for key, idx in (("width", 2), ("height", 3)):
-                raw_dim = (svg.get(key) or "").strip()
-                m = re.fullmatch(r"([\d.]+)(?:px)?", raw_dim)
-                if m:
-                    val = float(m.group(1))
-                    result[key] = int(val) if val.is_integer() else val
-                elif len(viewbox) == 4:
-                    try:
-                        val = float(viewbox[idx])
-                        result[key] = int(val) if val.is_integer() else val
-                    except ValueError:
-                        pass
-            result["format"] = "SVG"
-            _read_dc_fields(svg, result, "SVG metadata")
-            return result
-
+            return _read_svg_metadata(p, result, _raw_svg)
         if not HAS_PIL or Image is None:
             return result
-
         tag_names = (ExifTags.TAGS or {}) if ExifTags is not None else {}
         with Image.open(p) as img:
             result["width"] = img.width
             result["height"] = img.height
             result["format"] = img.format or result["format"]
-            info = img.info or {}
             exif = img.getexif()
             if exif:
-                for tag_id, value in exif.items():
-                    t_name = str(tag_names.get(tag_id, tag_id))
-                    if tag_id == 34853 or "GPS" in t_name.upper():
-                        result["has_gps"] = True
-                    if isinstance(value, bytes) and tag_id not in XP_EXIF_TAGS:
-                        text = f"binary ({len(value)} bytes)"
-                    else:
-                        text = decode_exif_text(value, utf16=(tag_id in XP_EXIF_TAGS))
-                    result["exif"].append({"tag": int(tag_id), "name": t_name, "value": text})
-                for field, tag_ids in (("author", (40093, 315)), ("copyright", (33432, 40092))):
-                    candidates = []
-                    for tid in tag_ids:
-                        text = decode_exif_text(exif.get(tid), utf16=(tid in XP_EXIF_TAGS))
-                        if text:
-                            candidates.append((tid, text))
-                    if candidates:
-                        chosen_tid, chosen_text = candidates[0]
-                        if (
-                            field == "copyright"
-                            and len(candidates) > 1
-                            and ("??" in chosen_text or " ? " in chosen_text)
-                            and "??" not in candidates[1][1]
-                        ):
-                            chosen_tid, chosen_text = candidates[1]
-                        result[field] = chosen_text
-                        result[f"{field}_source"] = f"EXIF {tag_names.get(chosen_tid, chosen_tid)} ({chosen_tid})"
-
-            for key, value in info.items():
-                norm_k = str(key).strip().lower()
-                if norm_k not in TEXT_INFO_KEYS:
-                    continue
-                text = decode_exif_text(value)
-                result["text_fields"].append({"name": str(key), "value": text})
-                field = (
-                    "author" if norm_k in ("author", "artist", "creator")
-                    else ("copyright" if norm_k in ("copyright", "rights") else None)
-                )
-                if field and text and not result[field]:
-                    result[field] = text
-                    result[f"{field}_source"] = f"Info {key}"
-
-            xmp = info.get("xmp") or info.get("XML:com.adobe.xmp")
-            if isinstance(xmp, (str, bytes)) and len(xmp) <= MAX_XMP_BYTES:
-                try:
-                    tree = ET.fromstring(xmp)
-                    _read_dc_fields(tree, result, "XMP")
-                except ET.ParseError:
-                    pass
+                _populate_exif_metadata(exif, tag_names, result)
+            _populate_info_and_xmp_metadata(img.info or {}, result)
     except Exception as exc:
         result["error"] = str(exc)
     return result
@@ -954,6 +962,81 @@ def sign_image_metadata(
     }
 
 
+def _extract_kept_copyright_meta(img, orig_info: dict, fmt: str) -> tuple[bytes, object | None]:
+    orig_exif = img.getexif()
+    kept = Image.Exif()
+    for tid in COPYRIGHT_EXIF_TAGS:
+        if tid in orig_exif and orig_exif.get(tid) is not None:
+            raw_v = orig_exif[tid]
+            kept[tid] = decode_exif_text(raw_v).encode("utf-8") if (tid in (315, 33432) and isinstance(raw_v, str)) else raw_v
+    kept_exif_bytes = kept.tobytes() if len(kept) else b""
+    kept_pnginfo = None
+    if fmt == "PNG" and PngImagePlugin is not None:
+        pi = PngImagePlugin.PngInfo()
+        has_pi = False
+        for k, v in orig_info.items():
+            if str(k).strip().lower() in PNG_COPYRIGHT_KEYS:
+                txt = decode_exif_text(v)
+                if txt:
+                    _add_png_text(pi, str(k), txt)
+                    has_pi = True
+        if has_pi:
+            kept_pnginfo = pi
+    return kept_exif_bytes, kept_pnginfo
+
+
+def _build_clean_raster_copy(img, orig_info: dict, fmt: str):
+    # Bake EXIF Orientation into pixels before dropping EXIF tag 274
+    transposed = ImageOps.exif_transpose(img) if ImageOps is not None else img
+    if fmt == "JPEG":
+        work = transposed.convert("RGB")
+    elif transposed.mode == "P" and "transparency" in orig_info:
+        work = transposed.convert("RGBA")
+    else:
+        work = transposed
+    # Fast C-level buffer copy (~50x faster than putdata(list(getdata())))
+    clean = Image.frombytes(work.mode, work.size, work.tobytes())
+    if work.mode == "P":
+        pal = work.getpalette()
+        if pal:
+            clean.putpalette(pal)
+    return clean
+
+
+def _strip_single_image(
+    pair: tuple[Path, str],
+    *,
+    preserve_copyright: bool,
+    owner_author: str,
+    owner_aliases: list[str] | str | None,
+    protect_third_party: bool,
+) -> tuple[str, str, dict | None]:
+    src, canon_rel = pair
+    ext = src.suffix.lower()
+    if ext not in RASTER_EXTS:
+        return ("readonly", canon_rel, None) if ext in IMAGE_EXTS else ("ignore", canon_rel, None)
+    if protect_third_party:
+        meta = read_image_metadata(src)
+        if classify_ownership(meta.get("author", ""), meta.get("copyright", ""), owner_author=owner_author, owner_aliases=owner_aliases) == "third_party":
+            return ("third_party", canon_rel, None)
+    snap = _capture_metadata_backup(src, canon_rel, "strip")
+    with Image.open(src) as img:
+        if getattr(img, "is_animated", False) and int(getattr(img, "n_frames", 1) or 1) > 1:
+            return ("readonly", canon_rel, None)
+        orig_info = dict(img.info or {})
+        fmt = (img.format or ("JPEG" if ext in (".jpg", ".jpeg") else ext.lstrip(".").upper())).upper()
+        kept_exif_bytes, kept_pnginfo = _extract_kept_copyright_meta(img, orig_info, fmt) if preserve_copyright else (b"", None)
+        clean = _build_clean_raster_copy(img, orig_info, fmt)
+
+    save_kwargs: dict = {"quality": 95} if fmt in ("JPEG", "WEBP") else {}
+    if kept_exif_bytes and fmt in ("JPEG", "WEBP", "PNG"):
+        save_kwargs["exif"] = kept_exif_bytes
+    if kept_pnginfo is not None and fmt == "PNG":
+        save_kwargs["pnginfo"] = kept_pnginfo
+    clean.save(src, format=fmt, **save_kwargs)
+    return ("stripped", canon_rel, snap)
+
+
 def strip_image_metadata(
     target_dir: Path | str,
     rel_paths: list[str],
@@ -970,91 +1053,24 @@ def strip_image_metadata(
     if not root.is_dir():
         raise FileNotFoundError(f"Directory not found: {root}")
 
-    def _strip_one(pair: tuple[Path, str]) -> tuple[str, str, dict | None]:
-        src, canon_rel = pair
-        ext = src.suffix.lower()
-        if ext not in RASTER_EXTS:
-            return ("readonly", canon_rel, None) if ext in IMAGE_EXTS else ("ignore", canon_rel, None)
-        if protect_third_party:
-            meta = read_image_metadata(src)
-            if classify_ownership(
-                meta.get("author", ""),
-                meta.get("copyright", ""),
-                owner_author=owner_author,
-                owner_aliases=owner_aliases,
-            ) == "third_party":
-                return ("third_party", canon_rel, None)
-        snap = _capture_metadata_backup(src, canon_rel, "strip")
-        with Image.open(src) as img:
-            if getattr(img, "is_animated", False) and int(getattr(img, "n_frames", 1) or 1) > 1:
-                return ("readonly", canon_rel, None)
-
-            orig_info = dict(img.info or {})
-            fmt = (img.format or ("JPEG" if ext in (".jpg", ".jpeg") else ext.lstrip(".").upper())).upper()
-            kept_exif_bytes = b""
-            kept_pnginfo = None
-            if preserve_copyright:
-                orig_exif = img.getexif()
-                kept = Image.Exif()
-                for tid in COPYRIGHT_EXIF_TAGS:
-                    if tid in orig_exif and orig_exif.get(tid) is not None:
-                        raw_v = orig_exif[tid]
-                        if tid in (315, 33432) and isinstance(raw_v, str):
-                            kept[tid] = decode_exif_text(raw_v).encode("utf-8")
-                        else:
-                            kept[tid] = raw_v
-                if len(kept):
-                    kept_exif_bytes = kept.tobytes()
-                if fmt == "PNG" and PngImagePlugin is not None:
-                    pi = PngImagePlugin.PngInfo()
-                    has_pi = False
-                    for k, v in orig_info.items():
-                        if str(k).strip().lower() in PNG_COPYRIGHT_KEYS:
-                            txt = decode_exif_text(v)
-                            if txt:
-                                _add_png_text(pi, str(k), txt)
-                                has_pi = True
-                    if has_pi:
-                        kept_pnginfo = pi
-
-            # Bake EXIF Orientation into pixels before dropping EXIF tag 274
-            transposed = ImageOps.exif_transpose(img) if ImageOps is not None else img
-            if fmt == "JPEG":
-                work = transposed.convert("RGB")
-            elif transposed.mode == "P" and "transparency" in orig_info:
-                work = transposed.convert("RGBA")
-            else:
-                work = transposed
-
-            # Fast C-level buffer copy (~50x faster than putdata(list(getdata())))
-            clean = Image.frombytes(work.mode, work.size, work.tobytes())
-            if work.mode == "P":
-                pal = work.getpalette()
-                if pal:
-                    clean.putpalette(pal)
-
-        save_kwargs: dict = {"quality": 95} if fmt in ("JPEG", "WEBP") else {}
-        if kept_exif_bytes and fmt in ("JPEG", "WEBP", "PNG"):
-            save_kwargs["exif"] = kept_exif_bytes
-        if kept_pnginfo is not None and fmt == "PNG":
-            save_kwargs["pnginfo"] = kept_pnginfo
-        clean.save(src, format=fmt, **save_kwargs)
-        return ("stripped", canon_rel, snap)
-
+    worker = lambda pair: _strip_single_image(
+        pair,
+        preserve_copyright=preserve_copyright,
+        owner_author=owner_author,
+        owner_aliases=owner_aliases,
+        protect_third_party=protect_third_party,
+    )
     targets = _resolve_unique_targets(root, rel_paths)
     if len(targets) >= 4:
-        workers = min(8, os.cpu_count() or 4)
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            outcomes = list(pool.map(_strip_one, targets))
+        with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 4)) as pool:
+            outcomes = list(pool.map(worker, targets))
     else:
-        outcomes = [_strip_one(pair) for pair in targets]
+        outcomes = [worker(pair) for pair in targets]
 
     stripped = [r for kind, r, _ in outcomes if kind == "stripped"]
     skipped_readonly = [r for kind, r, _ in outcomes if kind == "readonly"]
     skipped_third_party = [r for kind, r, _ in outcomes if kind == "third_party"]
     captured_backups = {r: snap for kind, r, snap in outcomes if kind == "stripped" and snap is not None}
-
-    backup_ref = _merge_meta_backups(root, captured_backups)
 
     return {
         "ok": True,
@@ -1063,7 +1079,7 @@ def strip_image_metadata(
         "skipped_third_party": skipped_third_party,
         "preserve_copyright": preserve_copyright,
         "count": len(stripped),
-        "backup_dir": backup_ref,
+        "backup_dir": _merge_meta_backups(root, captured_backups),
     }
 
 

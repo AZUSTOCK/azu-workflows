@@ -19,3 +19,9 @@ Offline scanner for JPEG, PNG, WebP, and SVG images to inspect sensitive metadat
 ## 4. Metadata Backup Manager & Restore
 - Every metadata edit or strip records a snapshot in `.azu-backups/exif_meta_backups.json`.
 - Open the built-in **Metadata Backups** manager to inspect backup history and restore original metadata per image or in batch.
+
+## Advanced Workflow & Cross-Tool Integration
+
+- **Floating Selection Bar**: Selecting rows reveals quick actions for EXIF stripping, author signing, wizard launch, and handoff (with automatic disabled states).
+- **Stepper Wizard**: Three-step flow covering directory/author checks, privacy risk review, and batch execution.
+- **Cross-Tool Handoff**: Bidirectional directory and selection handoff with `webp_converter`, `media_pipeline`, and `image_tool`.

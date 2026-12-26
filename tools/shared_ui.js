@@ -139,6 +139,13 @@
         const label = String(repo.repo_name || dir);
         return '<option value="' + escHtml(dir) + '">' + escHtml(label) + '</option>';
       }).join('');
+      if (inputEl && !inputEl.getAttribute('list') && typeof global.azuSyncDatalist === 'function') {
+        global.azuSyncDatalist(inputEl, 'azuTrackedReposDatalist', repos.map(function (repo) {
+          const dir = String(repo.target_dir || '');
+          const label = String(repo.repo_name || '');
+          return { value: dir, label: label && label !== dir ? label : '' };
+        }), { max: 80 });
+      }
       selectEl.onchange = function (e) {
         const val = e.target.value;
         if (!val) return;
@@ -228,14 +235,203 @@
       originEl.__azuPopHosts = null;
     }
   }
-  function _closeAllAzuMenus(exceptWrap) {
+  const _registeredPopovers = new Map();
+  global.azuSyncDatalist = function (inputOrId, listId, items, opts) {
+    const inp = typeof inputOrId === 'string' ? document.getElementById(inputOrId) : inputOrId;
+    const lid = String(listId || (inp && inp.getAttribute('list')) || '').trim();
+    if (!lid) return null;
+    let dl = document.getElementById(lid);
+    if (!dl) {
+      dl = document.createElement('datalist');
+      dl.id = lid;
+      document.body.appendChild(dl);
+    }
+    if (inp && inp.getAttribute('list') !== lid) inp.setAttribute('list', lid);
+    const maxItems = (opts && Number(opts.max) > 0) ? Number(opts.max) : 60;
+    const seen = new Set();
+    const html = [];
+    (items || []).forEach(function (it) {
+      if (html.length >= maxItems) return;
+      const val = typeof it === 'string' ? it.trim() : String((it && it.value) || '').trim();
+      if (!val || seen.has(val)) return;
+      seen.add(val);
+      const lbl = (it && typeof it === 'object' && it.label) ? String(it.label).trim() : '';
+      html.push('<option value="' + escHtml(val) + '"' + (lbl && lbl !== val ? ' label="' + escHtml(lbl) + '"' : '') + '></option>');
+    });
+    dl.innerHTML = html.join('');
+    return dl;
+  };
+  global.azuRegisterPopover = function (el, closeFn) {
+    if (!el || typeof closeFn !== 'function') return;
+    _registeredPopovers.set(el, closeFn);
+    _ensurePopoverDocListeners();
+  };
+  global.azuCloseAllPopovers = function (exceptEl) {
     document.querySelectorAll('.azu-menu-wrap.open, .azu-picker.open').forEach(function (el) {
-      if (el === exceptWrap) return;
+      if (el === exceptEl) return;
       el.classList.remove('open');
       if (el._azuMenuBtn) el._azuMenuBtn.setAttribute('aria-expanded', 'false');
       if (typeof el._azuOnClose === 'function') el._azuOnClose();
     });
+    _registeredPopovers.forEach(function (closeFn, el) {
+      if (el === exceptEl) return;
+      try { closeFn(); } catch (_) {}
+    });
+  };
+  function _closeAllAzuMenus(exceptWrap) {
+    global.azuCloseAllPopovers(exceptWrap);
   }
+  global.azuScrollItemIfClipped = function (container, itemEl, opts) {
+    if (!container || !itemEl) return false;
+    const cfg = opts || {};
+    const cRect = container.getBoundingClientRect();
+    const iRect = itemEl.getBoundingClientRect();
+    if (!cRect.width || !iRect.width) return false;
+    const tol = (typeof cfg.tolerance === 'number') ? cfg.tolerance : 1;
+    const clippedLeft = iRect.left < cRect.left - tol;
+    const clippedRight = iRect.right > cRect.right + tol;
+    if (!clippedLeft && !clippedRight) return false;
+    const maxScroll = Math.max(0, container.scrollWidth - container.clientWidth);
+    const relLeft = container.scrollLeft + (iRect.left - cRect.left);
+    let targetLeft;
+    if (iRect.width >= container.clientWidth) {
+      targetLeft = relLeft;
+    } else {
+      targetLeft = relLeft - Math.max(0, (container.clientWidth - iRect.width) / 2);
+    }
+    const clamped = Math.max(0, Math.min(maxScroll, Math.round(targetLeft)));
+    if (Math.abs(clamped - container.scrollLeft) <= 1) return false;
+    if (cfg.smooth !== false && typeof container.scrollTo === 'function') {
+      container.scrollTo({ left: clamped, behavior: 'smooth' });
+    } else {
+      container.scrollLeft = clamped;
+    }
+    return true;
+  };
+
+  global.azuEnableDragScroll = function (el, opts) {
+    if (!el || el._azuDragScrollBound) return;
+    el._azuDragScrollBound = true;
+    const cfg = opts || {};
+    const threshold = (typeof cfg.threshold === 'number') ? cfg.threshold : 5;
+    let isDown = false;
+    let dragged = false;
+    let startX = 0;
+    let startScrollLeft = 0;
+    let pointerId = null;
+
+    const syncCursor = function () {
+      const canScroll = el.scrollWidth > el.clientWidth + 2;
+      el.classList.toggle('azu-drag-scroll', canScroll);
+    };
+    syncCursor();
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(syncCursor);
+      ro.observe(el);
+    }
+
+    el.addEventListener('pointerdown', function (ev) {
+      if (ev.button !== 0 || ev.pointerType === 'touch') return;
+      if (el.scrollWidth <= el.clientWidth + 2) return;
+      isDown = true;
+      dragged = false;
+      startX = ev.clientX;
+      startScrollLeft = el.scrollLeft;
+      pointerId = ev.pointerId;
+    });
+
+    el.addEventListener('pointermove', function (ev) {
+      if (!isDown || ev.pointerId !== pointerId) return;
+      const dx = ev.clientX - startX;
+      if (!dragged && Math.abs(dx) >= threshold) {
+        dragged = true;
+        el.classList.add('is-dragging');
+        try { el.setPointerCapture(ev.pointerId); } catch (_) {}
+      }
+      if (dragged) {
+        ev.preventDefault();
+        el.scrollLeft = startScrollLeft - dx;
+      }
+    });
+
+    const endDrag = function (ev) {
+      if (!isDown) return;
+      isDown = false;
+      if (dragged) {
+        el.classList.remove('is-dragging');
+        try {
+          if (pointerId !== null && el.hasPointerCapture && el.hasPointerCapture(pointerId)) {
+            el.releasePointerCapture(pointerId);
+          }
+        } catch (_) {}
+        const suppressClick = function (ce) {
+          ce.preventDefault();
+          ce.stopPropagation();
+        };
+        el.addEventListener('click', suppressClick, { capture: true, once: true });
+        setTimeout(function () { el.removeEventListener('click', suppressClick, { capture: true }); }, 120);
+      }
+      pointerId = null;
+    };
+    el.addEventListener('pointerup', endDrag);
+    el.addEventListener('pointercancel', endDrag);
+  };
+
+  global.azuLoadingHtml = function (label) {
+    const raw = String(label || 'Loading').replace(/(?:\.{2,}|\u2026+)$/, '').trim() || 'Loading';
+    return '<span class="azu-loading-text">' + escHtml(raw) + '<span class="azu-loading-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></span>';
+  };
+  const _AZU_LOADING_TEXT_RE = /^(\u6b63\u5728[^\n]{1,56}|[^\n]{0,40}?(?:(?:\u8f09\u5165|\u8b80\u53d6|\u6383\u63cf|\u8655\u7406|\u6aa2\u67e5|\u540c\u6b65|\u5206\u6790|\u57f7\u884c|\u5132\u5b58|\u62c9\u53d6|\u63a8\u9001|\u5efa\u7acb|\u5207\u63db|\u641c\u5c0b|\u8a08\u7b97|\u67e5\u8a62|\u63a2\u7d22|\u6e96\u5099|\u5b89\u88dd|\u66f4\u65b0|\u7522\u751f|\u532f\u51fa|\u8aad\u307f\u8fbc\u307f|\u30ed\u30fc\u30c9|\u51e6\u7406|\u30b9\u30ad\u30e3\u30f3|\u78ba\u8a8d|\u4fdd\u5b58|\u5b9f\u884c|\u691c\u7d22)(?:[^\n]{0,28})?\u4e2d|\b(?:Loading|Scanning|Checking|Fetching|Syncing|Analyzing|Saving|Building|Installing|Updating|Preparing|Running|Processing|Searching|Switching|Deleting|Pushing|Pulling|Generating|Exporting)\b[^\n]{0,36}))(?:\.{2,}|\u2026+)$/i;
+  function _upgradeLoadingNode(el) {
+    if (!el || el.nodeType !== 1) return;
+    const tag = el.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'OPTION' || tag === 'SCRIPT' || tag === 'STYLE' || tag === 'CODE' || tag === 'PRE') return;
+    if (el.classList && (el.classList.contains('azu-loading-text') || el.classList.contains('azu-loading-dots'))) return;
+    if (el.children && el.children.length > 0) return;
+    const txt = (el.textContent || '').trim();
+    if (!txt || txt.length > 64) return;
+    const m = txt.match(_AZU_LOADING_TEXT_RE);
+    if (!m) return;
+    el.innerHTML = global.azuLoadingHtml(m[1]);
+  }
+  function _installAutoLoadingDots() {
+    if (typeof document === 'undefined' || !document.body || document.body._azuAutoLoadingBound) return;
+    document.body._azuAutoLoadingBound = true;
+    const scanRoot = function (node) {
+      if (!node || node.nodeType !== 1) return;
+      _upgradeLoadingNode(node);
+      if (node.querySelectorAll) {
+        node.querySelectorAll('div, span, p, small, strong, em, td, li, button').forEach(_upgradeLoadingNode);
+      }
+    };
+    scanRoot(document.body);
+    if (typeof MutationObserver === 'function') {
+      const mo = new MutationObserver(function (muts) {
+        for (let i = 0; i < muts.length; i++) {
+          const mut = muts[i];
+          if (mut.type === 'characterData' && mut.target && mut.target.parentElement) {
+            _upgradeLoadingNode(mut.target.parentElement);
+          } else if (mut.type === 'childList') {
+            if (mut.target) _upgradeLoadingNode(mut.target);
+            mut.addedNodes.forEach(function (n) {
+              if (n.nodeType === 1) scanRoot(n);
+              else if (n.nodeType === 3 && n.parentElement) _upgradeLoadingNode(n.parentElement);
+            });
+          }
+        }
+      });
+      mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+    }
+  }
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', _installAutoLoadingDots, { once: true });
+    } else {
+      setTimeout(_installAutoLoadingDots, 0);
+    }
+  }
+
+
   function _findClippingAncestor(el) {
     if (!el || typeof global.getComputedStyle !== 'function') return null;
     let p = el.parentElement;
@@ -252,7 +448,7 @@
     return null;
   }
   function _repositionOpenFixedMenus() {
-    document.querySelectorAll('.azu-menu-wrap.open').forEach(function (el) {
+    document.querySelectorAll('.azu-menu-wrap.open, .azu-picker.open').forEach(function (el) {
       if (typeof el._azuReposition === 'function') el._azuReposition();
     });
   }
@@ -338,13 +534,15 @@
         clearFixedStyles();
       }
     });
-    wrapEl.querySelectorAll('.azu-menu-pop button').forEach(function (b) {
-      b.addEventListener('click', function () {
-        wrapEl.classList.remove('open');
-        btnEl.setAttribute('aria-expanded', 'false');
-        clearFixedStyles();
+    if (popEl) {
+      popEl.addEventListener('click', function (e) {
+        if (e.target && e.target.closest('button')) {
+          wrapEl.classList.remove('open');
+          btnEl.setAttribute('aria-expanded', 'false');
+          clearFixedStyles();
+        }
       });
-    });
+    }
     _ensurePopoverDocListeners();
   };
   global.azuBindBrowseFolder = function (btnEl, inputEl, onPicked, opts) {
@@ -405,6 +603,28 @@
       ? (okMsg || uiStr('copied', 'Copied'))
       : (failMsg || uiStr('copyFailed', 'Copy failed'));
     if (typeof global.azuToast === 'function') global.azuToast(msg, !ok);
+    return ok;
+  };
+
+  global.azuCopyTerminalOutput = async function (text, btnEl, opts) {
+    const cfg = typeof opts === 'function' ? { onNotify: opts } : (opts || {});
+    const tr = (s) => (typeof global.azuTranslateText === 'function' ? global.azuTranslateText(s) : s);
+    const notifyFn = typeof cfg.onNotify === 'function'
+      ? cfg.onNotify
+      : (msg, isErr) => { if (typeof global.azuToast === 'function') global.azuToast(msg, !!isErr); };
+    const content = String(text == null ? '' : text);
+    if (!content.trim()) {
+      if (cfg.emptyMsg !== false) notifyFn(cfg.emptyMsg || tr('No terminal output to copy.'), true);
+      return false;
+    }
+    const ok = btnEl && typeof global.azuCopyWithReset === 'function'
+      ? await global.azuCopyWithReset(btnEl, content, {
+          copiedText: cfg.copiedLabel || tr('Copied'),
+          failedText: cfg.failedLabel || tr('Copy failed'),
+          delayMs: 1500,
+        })
+      : await global.azuCopyText(content);
+    notifyFn(ok ? (cfg.okMsg || tr('Copied terminal output')) : (cfg.failMsg || tr('Failed to copy terminal output')), !ok);
     return ok;
   };
 
@@ -910,7 +1130,7 @@
       .azu-fetch-cancel:hover:not(:disabled) { border-color: var(--err, #ef4444); color: var(--err, #ef4444); background: var(--err-soft, rgba(239,68,68,.12)); }
       .azu-fetch-cancel:disabled { opacity: .55; cursor: not-allowed; }
       .azu-loading-dots { display: inline-flex; width: 1.4em; text-align: left; }
-      .azu-loading-dots span { opacity: 0.2; animation: azuDotWave 1.2s infinite; }
+      .azu-loading-dots span { display: inline-block; opacity: 0.2; animation: azuDot 1.2s infinite; font-weight: 900; }
       .azu-loading-dots span:nth-child(2) { animation-delay: 0.2s; }
       .azu-loading-dots span:nth-child(3) { animation-delay: 0.4s; }
       .azu-inline-loading {
@@ -918,7 +1138,7 @@
         background: var(--accent-soft); border: 1px dashed var(--border-accent);
         color: #7dd3fc; font: 600 12px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
       }
-      @keyframes azuDotWave { 0%, 20% { opacity: 0.2; } 50% { opacity: 1; } 100% { opacity: 0.2; } }
+      @keyframes azuDot { 0%, 80%, 100% { opacity: 0.2; } 40% { opacity: 1; } }
     `;
     document.head.appendChild(st);
   }
@@ -2597,6 +2817,7 @@
     function close() {
       wrap.classList.remove('open');
       trigger.setAttribute('aria-expanded', 'false');
+      clearFixedPopover();
       resetTransientState();
     }
 
@@ -2804,15 +3025,34 @@
       }
     }
 
+    function clearFixedPopover() {
+      var pop = wrap.querySelector('.azu-picker-pop');
+      if (!pop) return;
+      pop.style.position = '';
+      pop.style.top = '';
+      pop.style.bottom = '';
+      pop.style.left = '';
+      pop.style.right = '';
+      pop.style.zIndex = '';
+    }
+
     function alignPopover() {
       var pop = wrap.querySelector('.azu-picker-pop');
       if (!pop || typeof trigger.getBoundingClientRect !== 'function') return;
+      var hadStaticRight = pop.dataset && pop.dataset.azuPreferRight === '1';
+      if (!hadStaticRight && pop.classList.contains('right') && pop.dataset && !pop.dataset.azuAlignInit) {
+        pop.dataset.azuPreferRight = '1';
+        hadStaticRight = true;
+      }
+      if (pop.dataset) pop.dataset.azuAlignInit = '1';
       pop.classList.remove('right');
       var tr = trigger.getBoundingClientRect();
       var pr = typeof pop.getBoundingClientRect === 'function' ? pop.getBoundingClientRect() : null;
       var popW = (pr && pr.width > 0) ? pr.width : 252;
+      var vw = (typeof global.innerWidth === 'number' && global.innerWidth > 0) ? global.innerWidth : 1280;
+      var vh = (typeof global.innerHeight === 'number' && global.innerHeight > 0) ? global.innerHeight : 800;
       var boundLeft = 4;
-      var boundRight = (typeof global.innerWidth === 'number' && global.innerWidth > 0) ? (global.innerWidth - 4) : Infinity;
+      var boundRight = vw - 4;
       var cur = wrap.parentElement;
       while (cur && cur !== document.body && cur !== document.documentElement) {
         if (typeof global.getComputedStyle === 'function') {
@@ -2828,13 +3068,35 @@
       }
       var spaceRight = boundRight - tr.left;
       var spaceLeft = tr.right - boundLeft;
-      if (popW > spaceRight && spaceLeft > spaceRight) {
+      if (hadStaticRight || (popW > spaceRight && spaceLeft > spaceRight)) {
         pop.classList.add('right');
+      }
+      var clipped = Boolean(_findClippingAncestor(wrap));
+      if (clipped && typeof tr.bottom === 'number' && isFinite(tr.bottom)) {
+        pop.style.position = 'fixed';
+        pop.style.zIndex = '9999';
+        pop.style.right = 'auto';
+        pop.style.bottom = 'auto';
+        var popH = (pr && pr.height > 0) ? pr.height : 280;
+        var left = pop.classList.contains('right') ? (tr.right - popW) : tr.left;
+        if (left + popW > vw - 8) left = Math.max(8, tr.right - popW);
+        if (left < 8) left = 8;
+        var top = tr.bottom + 5;
+        if (top + popH > vh - 8 && typeof tr.top === 'number' && tr.top - 5 - popH >= 8) {
+          top = tr.top - 5 - popH;
+        } else if (top + popH > vh - 8) {
+          top = Math.max(8, vh - popH - 8);
+        }
+        pop.style.left = Math.round(left) + 'px';
+        pop.style.top = Math.round(top) + 'px';
+      } else {
+        clearFixedPopover();
       }
     }
 
     wrap._azuMenuBtn = trigger;
-    wrap._azuOnClose = resetTransientState;
+    wrap._azuReposition = alignPopover;
+    wrap._azuOnClose = function () { clearFixedPopover(); resetTransientState(); };
     _ensurePopoverDocListeners();
     trigger.setAttribute('aria-haspopup', 'listbox');
     trigger.setAttribute('aria-expanded', 'false');

@@ -115,7 +115,7 @@ function syncDirtyState() {
   setDirty(dirty);
   return dirty;
 }
-function escapeHtml(s) { return window.azuEsc ? window.azuEsc(s) : String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function escapeHtml(s) { return window.azuEsc(s); }
 const _DC_CODE_STYLE = "background:rgba(255,255,255,0.08);padding:0 4px;border-radius:3px;font-size:0.9em;";
 function renderMarkdownLinks(text) {
   return window.azuRenderDiscordInline(text, { codeStyle: _DC_CODE_STYLE });
@@ -324,6 +324,19 @@ async function loadConfig() {
     const addScopeBtn = $("addRepoScopeBtn");
     if (addScopeBtn) addScopeBtn.style.display = 'none';
     if ($("s_repo")) $("s_repo").value = lockedRepoName;
+  } else {
+    let initDir = _pendingActiveRepoDir || "";
+    if (!initDir) {
+      try { initDir = localStorage.getItem("azu_hub_active_repo") || ""; } catch {}
+    }
+    if (initDir && typeof window.azuNormPath === "function") {
+      const target = window.azuNormPath(initDir);
+      const matched = trackedRepos.find((r) => window.azuNormPath(r && r.target_dir) === target);
+      if (matched && matched.full_name) {
+        activeScope = matched.full_name;
+      }
+    }
+    _pendingActiveRepoDir = "";
   }
   $("configPathPill").textContent = data.config_path;
   renderBackups(data.backups || []);
@@ -534,13 +547,14 @@ function bindEvents() {
     });
   }
   if ($("saveWebhookProfileBtn")) {
-    $("saveWebhookProfileBtn").addEventListener("click", () => {
+    $("saveWebhookProfileBtn").addEventListener("click", async () => {
       const url = ($("testWebhookUrl") ? $("testWebhookUrl").value : "").trim();
       const threadId = ($("testThreadId") ? $("testThreadId").value : "").trim();
       if (!url) { showToast("請先輸入 Webhook 網址", true); return; }
       const currentName = ($("webhookProfileSelect") && $("webhookProfileSelect").value) || "";
       const promptMsg = window.azuTranslateText ? window.azuTranslateText("請輸入 Webhook 設定檔名稱（例如：測試頻道、正式公告）") : "Webhook profile name:";
-      const name = (window.prompt(promptMsg, currentName || "測試頻道") || "").trim();
+      const rawName = await window.azuPrompt(promptMsg, { defaultValue: currentName || "測試頻道", title: "儲存 Webhook 設定檔" });
+      const name = (rawName || "").trim();
       if (!name) return;
       const list = _loadWebhookProfiles().filter(p => p.name !== name);
       list.push({ name, url, thread_id: threadId });
@@ -886,6 +900,7 @@ function initEsI18n() {
 
 let activeScope = "__global__";
 let trackedRepos = [];
+let _pendingActiveRepoDir = "";
 let lockedRepoName = '';
 const _embUrlParams = new URLSearchParams(location.search);
 let hasPinnedTarget = _embUrlParams.has("target");
@@ -946,17 +961,49 @@ function applyLockedReadOnlyState() {
   });
 }
 
+let _repoScopePicker = null;
+function _ensureRepoScopePicker() {
+  if (_repoScopePicker) return _repoScopePicker;
+  const wrap = $("repoScopePickerWrap");
+  const trigger = $("repoScopePickerBtn");
+  const listEl = $("repoScopePickerList");
+  const sel = $("repoScopeSelect");
+  if (wrap && trigger && listEl && typeof window.azuBindSearchPicker === "function") {
+    _repoScopePicker = window.azuBindSearchPicker({
+      wrap,
+      trigger,
+      labelEl: $("repoScopePickerLbl"),
+      searchInput: $("repoScopePickerSearch"),
+      listEl,
+      backingSelect: sel,
+      onSelect: () => {
+        if (sel) sel.dispatchEvent(new Event("change", { bubbles: true }));
+      },
+    });
+  }
+  return _repoScopePicker;
+}
+
 function renderScopeSelect() {
   const sel = $("repoScopeSelect");
   const ovMap = (config && config.repo_overrides) || {};
+  const picker = _ensureRepoScopePicker();
   if (lockedRepoName) {
     const isCustom = activeScope === lockedRepoName && Object.prototype.hasOwnProperty.call(ovMap, lockedRepoName);
     if (!isCustom) activeScope = "__global__";
     const customLbl = window.azuTranslateText(`自訂此專案：${lockedRepoName}（可更改）`);
-    sel.innerHTML =
-      `<option value="__global__">${escapeHtml(esT("scope_locked_global"))}</option>` +
-      `<option value="${escapeHtml(lockedRepoName)}">${escapeHtml(customLbl)}</option>`;
-    sel.value = isCustom ? lockedRepoName : "__global__";
+    const nextVal = isCustom ? lockedRepoName : "__global__";
+    if (picker) {
+      picker.setItems([
+        { value: "__global__", label: esT("scope_locked_global"), group: window.azuTranslateText("編輯模式") },
+        { value: lockedRepoName, label: customLbl, group: window.azuTranslateText("編輯模式") },
+      ], nextVal);
+    } else {
+      sel.innerHTML =
+        `<option value="__global__">${escapeHtml(esT("scope_locked_global"))}</option>` +
+        `<option value="${escapeHtml(lockedRepoName)}">${escapeHtml(customLbl)}</option>`;
+      sel.value = nextVal;
+    }
     if ($("delRepoScopeBtn")) $("delRepoScopeBtn").style.display = "none";
     if ($("addRepoScopeBtn")) $("addRepoScopeBtn").style.display = "none";
     setTimeout(applyLockedReadOnlyState, 0);
@@ -967,24 +1014,39 @@ function renderScopeSelect() {
   const validChoices = new Set(["__global__", ...trackedKeys, ...overrides]);
   if (!validChoices.has(activeScope)) activeScope = "__global__";
 
-  let html = `<option value="__global__">${escapeHtml(esT("scope_global"))}</option>`;
+  const items = [
+    { value: "__global__", label: esT("scope_global"), group: window.azuTranslateText("全域") },
+  ];
   if (trackedRepos.length) {
-    const opts = trackedRepos.map((r) => {
+    const grpTracked = window.azuTranslateText("已追蹤專案");
+    trackedRepos.forEach((r) => {
       const hasOv = Object.prototype.hasOwnProperty.call(ovMap, r.full_name);
-      const badge = hasOv ? " [已覆寫]" : " [沿用全域]";
+      const badgeTxt = window.azuTranslateText(hasOv ? "已覆寫" : "沿用全域");
       const label = r.full_name === r.repo_name ? r.full_name : `${r.repo_name} (${r.full_name})`;
-      const fullLbl = window.azuTranslateText(label + badge);
-      return `<option value="${escapeHtml(r.full_name)}">${escapeHtml(fullLbl)}</option>`;
-    }).join("");
-    html += `<optgroup label="${escapeHtml(window.azuTranslateText("已追蹤專案"))}">${opts}</optgroup>`;
+      items.push({
+        value: r.full_name,
+        label,
+        group: grpTracked,
+        badge: badgeTxt,
+        triggerLabel: `${label} [${badgeTxt}]`,
+        optionLabel: `${label} [${badgeTxt}]`,
+        search: `${r.repo_name || ""} ${r.full_name || ""}`,
+      });
+    });
   }
   const extraOverrides = overrides.filter((k) => !trackedKeys.has(k));
   if (extraOverrides.length) {
-    const opts = extraOverrides.map((r) => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join("");
-    html += `<optgroup label="${escapeHtml(window.azuTranslateText("其他 Repo 覆寫"))}">${opts}</optgroup>`;
+    const grpExtra = window.azuTranslateText("其他 Repo 覆寫");
+    extraOverrides.forEach((r) => {
+      items.push({ value: r, label: r, group: grpExtra, badge: window.azuTranslateText("已覆寫") });
+    });
   }
-  sel.innerHTML = html;
-  sel.value = activeScope;
+  if (picker) {
+    picker.setItems(items, activeScope);
+  } else {
+    sel.innerHTML = items.map((it) => `<option value="${escapeHtml(it.value)}">${escapeHtml(it.optionLabel || it.label)}</option>`).join("");
+    sel.value = activeScope;
+  }
   const hasActiveOv = activeScope !== "__global__" && Object.prototype.hasOwnProperty.call(ovMap, activeScope);
   $("delRepoScopeBtn").style.display = hasActiveOv ? "inline-block" : "none";
   $("addRepoScopeBtn").textContent = (activeScope !== "__global__" && !hasActiveOv)
@@ -1167,12 +1229,43 @@ function _ensureEmbVerPicker() {
         search: esT("ph_search_ver"),
       }),
       onSelect: (ver) => {
-        if ($("localVersionSelect")) $("localVersionSelect").value = ver;
+        if (_localVerPicker) _localVerPicker.setValue(ver, true);
+        else if ($("localVersionSelect")) $("localVersionSelect").value = ver;
         loadLocalVersion(_lastResolvedTargetDir, ver);
       },
     });
   }
   return _embVerPicker;
+}
+
+let _localVerPicker = null;
+function _ensureLocalVerPicker() {
+  if (_localVerPicker) return _localVerPicker;
+  const wrap = $("localVerPickerWrap");
+  const trigger = $("localVerPickerBtn");
+  const listEl = $("localVerPickerList");
+  const sel = $("localVersionSelect");
+  if (wrap && trigger && listEl && typeof window.azuBindSearchPicker === "function") {
+    _localVerPicker = window.azuBindSearchPicker({
+      wrap,
+      trigger,
+      labelEl: $("localVerPickerLbl"),
+      searchInput: $("localVerPickerSearch"),
+      listEl,
+      backingSelect: sel,
+      sidebarThreshold: 12,
+      getStrings: () => ({
+        all: esT("grp_all_vers"),
+        empty: esT("lbl_no_match_ver"),
+        placeholder: esT("ph_search_ver"),
+      }),
+      onSelect: (ver) => {
+        if (_embVerPicker) _embVerPicker.setValue(ver, true);
+        loadLocalVersion(_lastResolvedTargetDir, ver);
+      },
+    });
+  }
+  return _localVerPicker;
 }
 
 function renderVersionSelectOptions(preferredVal = null) {
@@ -1203,7 +1296,17 @@ function renderVersionSelectOptions(preferredVal = null) {
   const picker = _ensureEmbVerPicker();
   const curVal = preferredVal !== null ? preferredVal : ((picker && picker.getValue()) || (sel && sel.value) || "");
   const pick = picker ? picker.setItems(items, curVal) : "";
-  if (sel) {
+  const localPicker = _ensureLocalVerPicker();
+  const localWrap = $("localVerPickerWrap");
+  if (localPicker) {
+    if (vers.length) {
+      localPicker.setItems(items, pick);
+      if (localWrap) localWrap.style.display = "";
+    } else {
+      localPicker.setItems([], "");
+      if (localWrap) localWrap.style.display = "none";
+    }
+  } else if (sel) {
     if (vers.length && inl) {
       sel.style.display = "";
       sel.disabled = false;
@@ -1233,9 +1336,10 @@ async function loadLocalVersion(targetDir, version) {
     $("s_tag").value = r.tag || "";
     $("s_body").value = r.body || "";
     if ($("s_prerelease")) $("s_prerelease").checked = Boolean(r.prerelease);
-    if ($("localVersionSelect") && r.folder_version) $("localVersionSelect").value = r.folder_version;
     if (r.folder_version) {
-      if (_embVerPicker) _embVerPicker.setValue(r.folder_version);
+      if (_localVerPicker) _localVerPicker.setValue(r.folder_version, true);
+      else if ($("localVersionSelect")) $("localVersionSelect").value = r.folder_version;
+      if (_embVerPicker) _embVerPicker.setValue(r.folder_version, true);
       else if ($("embInlineVerSelect")) $("embInlineVerSelect").value = r.folder_version;
     }
     if ($("embInlinePreCheck")) $("embInlinePreCheck").checked = Boolean(r.prerelease);
@@ -1399,20 +1503,161 @@ async function hydrateRealRepoContext(preferredVersion = "") {
 
 if (window.azuEnhanceSelect) {
   if ($('backupSelect')) window.azuEnhanceSelect('backupSelect', { placeholder: '搜尋備份…', minWidth: '130px', maxWidth: '210px' });
-  if ($('localVersionSelect')) window.azuEnhanceSelect('localVersionSelect', { placeholder: '搜尋專案版本…', minWidth: '135px', maxWidth: '190px' });
 }
 if (typeof window.azuOnActiveRepo === 'function') {
   window.azuOnActiveRepo((dir) => {
     const sel = document.getElementById('repoScopeSelect');
-    if (!sel || typeof lockedRepoName === 'string' && lockedRepoName) return;
+    if (!sel || (typeof lockedRepoName === 'string' && lockedRepoName)) return;
+    if (!Array.isArray(trackedRepos) || !trackedRepos.length) {
+      _pendingActiveRepoDir = String(dir || '').trim();
+      return;
+    }
     const target = window.azuNormPath(dir);
-    const matched = (Array.isArray(trackedRepos) ? trackedRepos : []).find(
+    const matched = trackedRepos.find(
       (r) => window.azuNormPath(r && r.target_dir) === target
     );
     const nextVal = matched ? matched.full_name : '';
     if (nextVal && sel.value !== nextVal && Array.from(sel.options || []).some((o) => o.value === nextVal)) {
       sel.value = nextVal;
+      if (_repoScopePicker) _repoScopePicker.setValue(nextVal, true);
       sel.dispatchEvent(new Event('change', { bubbles: true }));
     }
   });
 }
+
+
+/* ── Stage B: Stepper Wizard & Cross-tool Handoff ── */
+(function initEmbedStudioWorkflowUi() {
+  let _embHandoffDock = null;
+  if (typeof window.azuCreateHandoffDock === 'function') {
+    _embHandoffDock = window.azuCreateHandoffDock({ title: 'Embed 跨工具傳遞' });
+  }
+
+  function openEmbedWizard() {
+    if (typeof window.azuOpenStepperModal !== 'function') {
+      if (typeof saveConfig === 'function') saveConfig();
+      return;
+    }
+    const esc = (s) => (window.azuEsc ? window.azuEsc(s) : String(s == null ? '' : s));
+    const scopeLbl = (document.getElementById('repoScopePickerLbl')?.textContent || 'Global').trim();
+    const dirtyTxt = (document.getElementById('dirtyPill')?.textContent || '').trim();
+    const isDirty = document.getElementById('dirtyPill')?.classList.contains('dirty');
+    const limTotal = (document.getElementById('limTotal')?.textContent || '0 / 6000').trim();
+    const limDesc = (document.getElementById('limDesc')?.textContent || '0 / 4096').trim();
+    const limFields = (document.getElementById('limFields')?.textContent || '0 / 25').trim();
+    const hasLimErr = Boolean(document.querySelector('#embLimitMeter .emb-limit-pill.err'));
+    const whUrl = (document.getElementById('testWebhookUrl')?.value || '').trim();
+
+    window.azuOpenStepperModal({
+      id: 'embWizardBackdrop',
+      title: 'Discord Embed 發佈與驗證精靈',
+      icon: 'sparkle',
+      doneText: '關閉',
+      initialLog: `[Embed Studio] Scope: ${scopeLbl} | Status: ${dirtyTxt}\nLimits: total=${limTotal}, desc=${limDesc}, fields=${limFields}\n`,
+      steps: [
+        {
+          id: 'check',
+          label: '限制檢核',
+          title: '範圍設定與 Discord 字數上限檢核',
+          badge: hasLimErr ? '超出上限' : '符合規範',
+          state: hasLimErr ? 'err' : 'ok',
+          bodyHtml: `<div class="azu-zone ${hasLimErr ? 'is-err' : 'is-info'}"><div class="azu-zone-body">`
+            + `<div>編輯範圍：<strong>${esc(scopeLbl)}</strong>（狀態：${esc(dirtyTxt || 'Saved')}）</div>`
+            + `<div>Discord 上限：總字數 <code>${esc(limTotal)}</code> · 描述 <code>${esc(limDesc)}</code> · 欄位 <code>${esc(limFields)}</code></div>`
+            + (hasLimErr ? `<div style="color:var(--err);">提醒：目前預覽內容超出 Discord Embed 上限，發送前請調整長度或列點上限。</div>` : '')
+            + `</div></div>`,
+        },
+        {
+          id: 'save',
+          label: '儲存與同步',
+          title: '儲存設定並同步文件配色表',
+          badge: isDirty ? '有未儲存變更' : '已同步',
+          state: isDirty ? '' : 'ok',
+          bodyHtml: `<div class="azu-zone is-accent"><div class="azu-zone-body">`
+            + `<div>將目前配色與版面規則寫入 <code>discord_embed_config.json</code>（含差異預覽與自動備份），並可一鍵同步至 README 與預覽 SVG。</div>`
+            + `<div class="azu-row" style="margin-top:6px;">`
+            + `<button type="button" id="embWizSaveBtn" class="azu-btn small primary">儲存設定</button>`
+            + `<button type="button" id="embWizSyncBtn" class="azu-btn small">同步 README &amp; SVG</button>`
+            + `</div></div></div>`,
+        },
+        {
+          id: 'test',
+          label: '測試發送',
+          title: '發送測試 Webhook 與跨工具接續',
+          badge: whUrl ? 'Webhook 已填' : '未填 Webhook',
+          bodyHtml: `<div class="azu-zone ${whUrl ? 'is-ok' : 'is-warn'}"><div class="azu-zone-body">`
+            + `<div>測試 Webhook：${whUrl ? '<code>已設定</code>' : '尚未填寫（請於左側 Playground 填入 Discord Webhook URL）'}</div>`
+            + `<div class="azu-row" style="margin-top:6px;">`
+            + `<button type="button" id="embWizSendBtn" class="azu-btn small primary" ${whUrl ? '' : 'disabled'}>發送測試訊息</button>`
+            + `<button type="button" id="embWizHandoffBtn" class="azu-btn small">交接至發版壓縮包</button>`
+            + `</div></div></div>`,
+        },
+      ],
+      onMount: (ctrl) => {
+        document.getElementById('embWizSaveBtn')?.addEventListener('click', () => {
+          ctrl.appendLog('[Save] Opening save diff confirmation...\n');
+          ctrl.close();
+          document.getElementById('saveBtn')?.click();
+        });
+        document.getElementById('embWizSyncBtn')?.addEventListener('click', () => {
+          ctrl.appendLog('[Sync] Syncing README & preview SVG...\n');
+          ctrl.close();
+          document.getElementById('syncDocsBtn')?.click();
+        });
+        document.getElementById('embWizSendBtn')?.addEventListener('click', () => {
+          ctrl.appendLog('[Webhook] Sending test embed...\n');
+          ctrl.close();
+          document.getElementById('sendTestBtn')?.click();
+        });
+        document.getElementById('embWizHandoffBtn')?.addEventListener('click', () => {
+          ctrl.close();
+          if (_embHandoffDock) {
+            const tag = (document.getElementById('s_tag')?.value || '').trim();
+            _embHandoffDock.setContext({
+              title: 'Embed 樣式跨工具接續',
+              summary: '將目前版本標籤交接至發版壓縮包或文件工作室：',
+              items: [scopeLbl, tag ? `Tag: ${tag}` : ''].filter(Boolean),
+              actions: [
+                {
+                  label: '送往發版壓縮包',
+                  target: 'azu_release_bundle',
+                  variant: 'primary',
+                  payload: { tag },
+                  onClick: () => window.azuToast && window.azuToast('已交接至發版壓縮包工作室'),
+                },
+                {
+                  label: '送往文件工作室',
+                  target: 'azu_repo_docs',
+                  payload: { tag },
+                  onClick: () => window.azuToast && window.azuToast('已交接至文件工作室'),
+                },
+              ],
+            });
+          }
+        });
+      },
+    });
+  }
+
+  document.getElementById('embWizardBtn')?.addEventListener('click', openEmbedWizard);
+
+  window.addEventListener('DOMContentLoaded', () => {
+    if (typeof window.azuConsumeHandoff !== 'function') return;
+    const h = window.azuConsumeHandoff('azu_embed_studio');
+    if (!h) return;
+    setTimeout(() => {
+      let applied = false;
+      if (h.tag && document.getElementById('s_tag')) {
+        document.getElementById('s_tag').value = String(h.tag);
+        document.getElementById('s_tag').dispatchEvent(new Event('input', { bubbles: true }));
+        applied = true;
+      }
+      if (h.repo && document.getElementById('s_repo') && !document.getElementById('s_repo').value) {
+        document.getElementById('s_repo').value = String(h.repo);
+        document.getElementById('s_repo').dispatchEvent(new Event('input', { bubbles: true }));
+        applied = true;
+      }
+      if (applied && window.azuToast) window.azuToast('已接收來自其他工具的發版預覽資訊');
+    }, 260);
+  });
+})();

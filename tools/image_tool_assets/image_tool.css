@@ -264,3 +264,4 @@ a{color:var(--accent)}
   .viewer{height:380px}
   .result-stage{height:180px}
 }
+.viewer { scrollbar-gutter: stable; }

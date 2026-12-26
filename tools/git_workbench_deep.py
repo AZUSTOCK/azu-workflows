@@ -2,10 +2,8 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import stat
-import subprocess
 import sys
 import tempfile
 from http import HTTPStatus
@@ -21,14 +19,11 @@ _ALLOWED_CONFLICT_CHOICES = {"ours", "theirs", "both_ours_first", "both_theirs_f
 _ALLOWED_REBASE_ACTIONS = {"pick", "squash", "reword", "drop"}
 
 
-def _resolve_repo(target_dir: str | Path) -> tuple[Path | None, str]:
-    return tool_runtime.resolve_git_repo(target_dir)
-
-
-def _safe_rel_full(root: Path, rel_path: str) -> tuple[Path | None, str]:
-    from tools import git_workbench as _gw
-    _, full, err = _gw._safe_rel_path(root, rel_path)
-    return full, err
+from tools.git_workbench_common import (
+    resolve_repo as _resolve_repo,
+    run_git as _run_git,
+    safe_rel_full as _safe_rel_full,
+)
 
 
 def _resolve_git_dir(root: Path) -> Path:
@@ -148,7 +143,7 @@ def git_conflict_blocks_apply(
     fp.write_text("".join(out_parts), encoding="utf-8", newline="")
     rel_norm = str(fp.relative_to(root)).replace("\\", "/")
     if stage:
-        rc, _, aerr = tool_runtime.run_git(root, ["add", "--", rel_norm], timeout=10)
+        rc, _, aerr = _run_git(root, ["add", "--", rel_norm], timeout=10)
         if rc != 0:
             return {"ok": False, "error": (aerr or "git add failed").strip()}
     return {"ok": True, "path": rel_norm, "resolved_blocks": count, "staged": bool(stage)}
@@ -161,13 +156,13 @@ def git_unpushed_commits_list(target_dir: str | Path, *, limit: int = 15) -> dic
     if root is None:
         return {"ok": False, "error": err}
     cap = max(1, min(int(limit or 15), 40))
-    rc_u, up_out, _ = tool_runtime.run_git(root, ["rev-parse", "--abbrev-ref", "@{u}"], timeout=5)
+    rc_u, up_out, _ = _run_git(root, ["rev-parse", "--abbrev-ref", "@{u}"], timeout=5)
     has_upstream = rc_u == 0 and bool(up_out.strip())
     rev_range = "@{u}..HEAD" if has_upstream else f"HEAD~{cap}..HEAD"
     fmt = "%H\x1f%h\x1f%s\x1f%an\x1f%cr"
-    rc_l, out_l, _ = tool_runtime.run_git(root, ["log", "--reverse", f"-n{cap}", f"--pretty=format:{fmt}", rev_range], timeout=10)
+    rc_l, out_l, _ = _run_git(root, ["log", "--reverse", f"-n{cap}", f"--pretty=format:{fmt}", rev_range], timeout=10)
     if rc_l != 0 and not has_upstream:
-        rc_l, out_l, _ = tool_runtime.run_git(root, ["log", "--reverse", f"-n{cap}", f"--pretty=format:{fmt}"], timeout=10)
+        rc_l, out_l, _ = _run_git(root, ["log", "--reverse", f"-n{cap}", f"--pretty=format:{fmt}"], timeout=10)
     commits: list[dict[str, str]] = []
     if rc_l == 0:
         for ln in out_l.splitlines():
@@ -182,7 +177,7 @@ def git_unpushed_commits_list(target_dir: str | Path, *, limit: int = 15) -> dic
                 })
     base_sha = ""
     if commits:
-        rc_p, p_out, _ = tool_runtime.run_git(root, ["rev-parse", f"{commits[0]['sha']}~1"], timeout=5)
+        rc_p, p_out, _ = _run_git(root, ["rev-parse", f"{commits[0]['sha']}~1"], timeout=5)
         if rc_p == 0:
             base_sha = p_out.strip()
     return {
@@ -233,7 +228,7 @@ def git_interactive_rebase_plan(
     cleaned, perr = _validate_rebase_plan(plan)
     if perr:
         return {"ok": False, "error": perr}
-    rc_st, st_out, _ = tool_runtime.run_git(root, ["status", "--porcelain"], timeout=5)
+    rc_st, st_out, _ = _run_git(root, ["status", "--porcelain"], timeout=5)
     if rc_st == 0 and st_out.strip():
         return {"ok": False, "error": "Working tree has uncommitted changes. Commit or stash before rebasing."}
 
@@ -270,24 +265,15 @@ def git_interactive_rebase_plan(
             "        target.write_text(m + '\\n', encoding='utf-8')\n",
             encoding="utf-8",
         )
-        env = os.environ.copy()
         py = sys.executable.replace("\\", "/")
-        env["GIT_SEQUENCE_EDITOR"] = f'"{py}" "{str(seq_py).replace(chr(92), "/")}" "{str(todo_src).replace(chr(92), "/")}"'
-        env["GIT_EDITOR"] = f'"{py}" "{str(msg_py).replace(chr(92), "/")}" "{str(msg_queue).replace(chr(92), "/")}"'
-        proc = subprocess.run(
-            ["git", "rebase", "-i", base],
-            cwd=str(root),
-            env=env,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=45,
-            check=False,
-        )
-        if proc.returncode != 0:
-            tool_runtime.run_git(root, ["rebase", "--abort"], timeout=10)
-            return {"ok": False, "error": (proc.stderr or proc.stdout or "Interactive rebase failed (auto-aborted)").strip()}
+        env_extra = {
+            "GIT_SEQUENCE_EDITOR": f'"{py}" "{str(seq_py).replace(chr(92), "/")}" "{str(todo_src).replace(chr(92), "/")}"',
+            "GIT_EDITOR": f'"{py}" "{str(msg_py).replace(chr(92), "/")}" "{str(msg_queue).replace(chr(92), "/")}"',
+        }
+        rc_rb, out_rb, err_rb = _run_git(root, ["rebase", "-i", base], timeout=45, env_extra=env_extra)
+        if rc_rb != 0:
+            _run_git(root, ["rebase", "--abort"], timeout=10)
+            return {"ok": False, "error": (err_rb or out_rb or "Interactive rebase failed (auto-aborted)").strip()}
     return {"ok": True, "message": "Interactive rebase completed cleanly", "steps": len(cleaned)}
 
 

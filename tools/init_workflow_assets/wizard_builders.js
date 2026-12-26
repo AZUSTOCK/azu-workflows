@@ -882,12 +882,8 @@ if ($("rtTrackedWarn")) {
     const paths = (_rtLastData && Array.isArray(_rtLastData.tracked_ignored_paths)) ? _rtLastData.tracked_ignored_paths : [];
     if (!paths.length) return;
     const cmd = "git rm --cached " + paths.map((fp) => `"${fp.replace(/"/g, '\\"')}"`).join(" ");
-    try {
-      await navigator.clipboard.writeText(cmd);
-      toast(t("rt_copied_rm").replace("{0}", String(paths.length)));
-    } catch {
-      toast(cmd);
-    }
+    const ok = typeof window.azuCopyText === "function" ? await window.azuCopyText(cmd) : false;
+    toast(ok ? t("rt_copied_rm").replace("{0}", String(paths.length)) : cmd);
   });
 }
 

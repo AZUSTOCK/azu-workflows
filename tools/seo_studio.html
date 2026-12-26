@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="azu-base-ui" content="1" />
+  <title>Azustock SEO &amp; Sitemap Studio</title>
+  <link rel="stylesheet" href="/assets/seo_studio/studio.css" />
+</head>
+<body>
+<div class="seo-shell">
+  <header class="azu-topbar seo-topbar azu-unified-topbar">
+    <div class="topbar-group azu-tb-zone azu-tb-left">
+      <button id="btn-back-hub" class="azu-btn small azu-tb-back" type="button" data-azu-back-btn title="返回主頁 / Hub (Shift+Esc)"><span aria-hidden="true">←</span><span class="azu-tb-back-txt">返回</span></button>
+      <span class="azu-tb-divider" aria-hidden="true"></span>
+      <h1 class="azu-tb-brand"><span class="azu-tb-brand-sub">Azustock</span>SEO &amp; Sitemap Studio</h1>
+      <span id="dirty-badge" class="status-pill azu-tb-status is-synced">已同步</span>
+    </div>
+    <div class="topbar-group azu-tb-zone azu-tb-mid">
+      <span id="stats-pill" class="stats-pill azu-tb-path">載入中...</span>
+    </div>
+    <div class="topbar-group azu-tb-zone azu-tb-right">
+      <button id="btn-undo" class="azu-btn small azu-tb-icon-btn" type="button" title="復原 (Ctrl+Z)" disabled>↩</button>
+      <button id="btn-redo" class="azu-btn small azu-tb-icon-btn" type="button" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" disabled>↪</button>
+      <div class="azu-more-drawer" id="topbarMoreWrap" data-azu-drawer>
+        <button id="topbarMoreBtn" data-azu-drawer-btn class="azu-btn small azu-more-drawer-btn" type="button" aria-expanded="false" aria-haspopup="true" title="更多設定、備份與外觀選項">⋯ 更多</button>
+        <div class="azu-more-drawer-pop" id="topbarMorePanel" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
+          <button id="btn-reload" class="azu-btn small" type="button" title="重新從磁碟讀取設定與文章清單">↻ 重新載入</button>
+          <button id="btn-backups" class="azu-btn small" type="button" title="檢視與還原歷史備份">備份還原</button>
+          <button id="btn-save-only" class="azu-btn small" type="button" disabled title="檢視差異後僅儲存設定檔，不覆寫 sitemap.xml / robots.txt">僅存設定</button>
+          <span class="azu-more-drawer-sep" aria-hidden="true"></span>
+          <button id="btn-theme" class="azu-btn small" type="button" data-keep-open title="切換深／淺色主題（同步所有本機工具）">淺色模式</button>
+        </div>
+      </div>
+      <span class="azu-tb-save-group">
+        <button id="btn-discard" class="azu-btn small danger" type="button" disabled title="捨棄目前未儲存的 SEO 設定變更">捨棄</button>
+        <button id="btn-save-gen" class="azu-btn small primary" type="button" title="檢視差異並儲存至 site_config.json 與重產 SEO 檔 (Ctrl+S)">✓ 儲存</button>
+      </span>
+    </div>
+  </header>
+
+  <div class="seo-target-bar">
+    <div class="seo-target-left">
+      <label for="targetDir">目標專案</label>
+      <select id="repoSelect" class="azu-select" style="width:auto;min-width:160px;max-width:220px;padding:4px 8px;font-size:12px;display:none;"></select>
+      <input id="targetDir" class="azu-input mono" type="text" placeholder="留空使用目前工作目錄，或選擇專案資料夾…" />
+      <button id="browseDirBtn" class="azu-btn xs" type="button">瀏覽</button>
+      <button id="loadTargetBtn" class="azu-btn xs primary" type="button">載入專案</button>
+    </div>
+    <div class="seo-target-right">
+      <span id="mode-pill" class="mode-pill">偵測中…</span>
+      <a id="link-seo-inspector" class="azu-btn xs" href="/seo-inspector" title="開啟唯讀 Meta / OG 分享卡片健檢">↗ OG 健檢</a>
+    </div>
+  </div>
+
+  <main class="seo-workspace" id="seo-workspace">
+    <!-- 左欄（單一捲動容器）：全站策略、媒體與爬蟲規則、專案與文章索引樹 -->
+    <section class="seo-pane seo-pane-left" id="pane-left">
+      <div class="pane-scroll" id="left-scroll">
+        <div id="init-banner" class="seo-init-banner" hidden>
+          <span class="init-banner-icon" aria-hidden="true">✦</span>
+          <span id="init-banner-text"></span>
+        </div>
+
+        <details class="azu-collapse seo-card" open>
+          <summary class="card-head">
+            <span class="card-title-wrap"><span class="azu-chev" aria-hidden="true">▸</span><span class="card-title">① 網站基本設定與快速範本</span></span>
+            <span class="card-hint">決定網站網域、發布目錄與一鍵策略</span>
+          </summary>
+          <div class="card-body">
+            <div class="form-row">
+              <label class="form-label" for="sel-seo-preset">快速套用推薦策略範本</label>
+              <div class="inline-add">
+                <select id="sel-seo-preset" class="azu-select">
+                  <option value="portfolio_whitelist">作品集白名單（個人站：封鎖 AI 與原始檔，僅收錄核心頁）</option>
+                  <option value="docs_open">開源文件站（全收錄：開放搜尋與圖片，封鎖 AI 與原始檔）</option>
+                  <option value="minimal_home">低調展示（僅首頁：封鎖所有媒體與 AI 爬蟲）</option>
+                </select>
+                <button id="btn-apply-preset" class="azu-btn small" type="button">套用範本</button>
+              </div>
+            </div>
+            <div class="form-row" id="row-site-url" data-generic-only="1" hidden>
+              <label class="form-label" for="inp-site-url">網站主網址 (Site URL，自動從 CNAME / canonical 推斷)</label>
+              <input id="inp-site-url" class="azu-input mono" type="text" placeholder="https://example.com" />
+              <span id="site-url-warn" class="help-note warn-note" hidden>目前為預設範例網址，正式產出前請改為您的實際網域。</span>
+            </div>
+            <div class="form-row" data-generic-only="1" hidden>
+              <label class="form-label" for="sel-publish-root">網站發布根目錄 (Publish Root，掃描 HTML 與寫入 sitemap/robots 的位置)</label>
+              <select id="sel-publish-root" class="azu-select">
+                <option value="">專案根目錄 (.)</option>
+              </select>
+            </div>
+          </div>
+        </details>
+
+        <details class="azu-collapse seo-card" open>
+          <summary class="card-head">
+            <span class="card-title-wrap"><span class="azu-chev" aria-hidden="true">▸</span><span class="card-title">② Sitemap 產出規則</span></span>
+            <span class="card-hint">控制網址格式、日期來源與預設收錄範圍</span>
+          </summary>
+          <div class="card-body">
+            <div class="priority-note">
+              <span>規則優先順序：</span>
+              <span class="prio-step is-lock">① 安全鎖定（最高，不可覆寫）</span>
+              <span class="muted">→</span>
+              <span class="prio-step is-ov">② 單頁手動覆寫</span>
+              <span class="muted">→</span>
+              <span class="prio-step">③ 整批規則（分類／WIP／文章開關）</span>
+            </div>
+            <div class="form-row" data-generic-only="1" hidden>
+              <label class="form-label" for="sel-generic-url-style">靜態頁面網址格式</label>
+              <select id="sel-generic-url-style" class="azu-select">
+                <option value="html">保留 .html 副檔名（/about.html，GitHub Pages / 一般靜態站）</option>
+                <option value="clean">無副檔名潔淨網址（/about，Cloudflare Pages / Netlify / Vercel）</option>
+                <option value="slash">結尾斜線目錄式（/about/，Hugo / Eleventy / Astro）</option>
+              </select>
+            </div>
+            <div class="form-row" data-generic-only="1" hidden>
+              <label class="form-label" for="sel-lastmod-source">lastmod 日期來源</label>
+              <select id="sel-lastmod-source" class="azu-select">
+                <option value="auto">自動（優先 Git 最後提交日，無 Git 則用檔案時間）</option>
+                <option value="git">僅使用 Git 最後提交日期</option>
+                <option value="mtime">使用磁碟檔案修改時間</option>
+                <option value="none">不輸出 &lt;lastmod&gt; 標籤</option>
+              </select>
+            </div>
+            <label class="check-row" data-generic-only="1" hidden>
+              <input id="chk-exclude-special" type="checkbox" />
+              <span>自動排除 <code>404.html</code> 與搜尋引擎驗證檔（<code>google*.html</code> / <code>yandex_*.html</code>）</span>
+            </label>
+            <div class="form-row" data-azu-only="1">
+              <label class="form-label" for="sel-url-mode">Sitemap 網址格式</label>
+              <select id="sel-url-mode" class="azu-select">
+                <option value="spa">SPA 落地網址 /?p=...&amp;a=...（推薦，解決轉址不收錄）</option>
+                <option value="api">舊版分享轉址 /api/.../index.html</option>
+              </select>
+            </div>
+            <label class="check-row" data-azu-only="1">
+              <input id="chk-include-wip" type="checkbox" />
+              <span>預設收錄標記為 <code>is_wip</code>（施工中）的專案與文章</span>
+            </label>
+            <label class="check-row" data-azu-only="1">
+              <input id="chk-include-projects" type="checkbox" />
+              <span>預設收錄「專案總覽頁」（<code>/?p=&lt;proj&gt;</code>）</span>
+            </label>
+            <label class="check-row" data-azu-only="1">
+              <input id="chk-include-articles" type="checkbox" />
+              <span>預設收錄「文章頁」（關閉即為白名單模式：僅收錄首頁、專案頁與手動勾選文章）</span>
+            </label>
+            <details class="sub-box sub-drawer" id="cat-exclude-box" data-azu-only="1">
+              <summary class="sub-drawer-head">
+                <span class="sub-drawer-title"><span class="azu-chev" aria-hidden="true">▸</span><span>整批排除分類（點擊展開切換，仍可對單篇覆寫）</span></span>
+                <span class="muted" id="cat-exclude-count"></span>
+              </summary>
+              <div class="sub-drawer-body">
+                <div class="cat-drawer-actions">
+                  <button id="btn-cat-exclude-all" class="azu-btn xs" type="button">全部排除</button>
+                  <button id="btn-cat-include-all" class="azu-btn xs" type="button">全部啟用</button>
+                </div>
+                <div id="category-chip-grid" class="chip-grid"></div>
+              </div>
+            </details>
+            <details class="sub-box sub-drawer" id="lock-rules-drawer">
+              <summary class="sub-drawer-head">
+                <span class="sub-drawer-title"><span class="azu-chev" aria-hidden="true">▸</span><span>安全鎖定條件（強制排除，不可由單頁覆寫開啟）</span></span>
+                <span class="lock-head-meta"><span class="tag" id="lock-rules-source"></span><span class="muted" id="lock-rules-count"></span></span>
+              </summary>
+              <div class="sub-drawer-body">
+                <div id="lock-rules-list" class="lock-rules-list"></div>
+                <div class="lock-rule-add">
+                  <select id="sel-lock-rule-type" class="azu-select">
+                    <option value="path_glob">網址／檔案路徑符合</option>
+                    <option value="meta_noindex">網頁宣告禁止搜尋 (noindex)</option>
+                    <option value="meta_match">HTML Meta 標籤符合</option>
+                    <option value="field_truthy" data-azu-only="1">資料欄位已啟用（有值）</option>
+                    <option value="field_equals" data-azu-only="1">資料欄位等於特定文字</option>
+                  </select>
+                  <div id="lock-field-wrap" class="lock-field-wrap">
+                    <input id="inp-lock-rule-key" class="azu-input mono" type="text" autocomplete="off" placeholder="例如 /private/* 或 *.draft.html" />
+                    <button id="btn-lock-field-picker" class="lock-field-trigger" type="button" aria-haspopup="true" aria-expanded="false" title="瀏覽專案欄位清單" hidden>▾</button>
+                  </div>
+                  <span id="lock-rule-eq" class="lock-rule-eq" hidden>=</span>
+                  <input id="inp-lock-rule-val" class="azu-input mono" type="text" placeholder="符合的值" hidden />
+                  <input id="inp-lock-rule-label" class="azu-input" type="text" placeholder="顯示標籤（選填）" style="max-width:130px;" />
+                  <button id="btn-add-lock-rule" class="azu-btn small" type="button">加入</button>
+                  <button id="btn-reset-lock-rules" class="azu-btn small" type="button" title="回復此模式的預設安全鎖定條件">重設預設</button>
+                </div>
+                <div id="lock-rule-hint" class="help-note lock-rule-hint"></div>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details class="azu-collapse seo-card" open>
+          <summary class="card-head">
+            <span class="card-title-wrap"><span class="azu-chev" aria-hidden="true">▸</span><span class="card-title">③ robots.txt 爬蟲與媒體規則</span></span>
+            <span class="card-hint">控管 AI 爬蟲、開發目錄、媒體索引與自訂規則</span>
+          </summary>
+          <div class="card-body">
+            <label class="check-row">
+              <input id="chk-block-ai" type="checkbox" />
+              <span>封鎖 20 組主要 AI 訓練／爬蟲（GPTBot、ClaudeBot、Google-Extended 等）</span>
+            </label>
+            <label class="check-row" data-azu-only="1">
+              <input id="chk-block-api" type="checkbox" />
+              <span>在 robots.txt 加入 <code>Disallow: /api/</code>（一般建議關閉，<code>/api/</code> 已自帶 <code>noindex, follow</code>，保留可讓社群分享抓 OG 卡片）</span>
+            </label>
+            <label class="check-row">
+              <input id="chk-block-source" type="checkbox" />
+              <span>封鎖原始內文與開發目錄（<code>/*.md$</code>、<code>/tools/</code>、<code>/src/</code>、<code>/locales/</code>、<code>/logs/</code><span data-azu-only="1">；保留 <code>all_projects.json</code> 供 SPA 渲染</span>）</span>
+            </label>
+
+            <details class="sub-box sub-drawer" id="media-matrix-drawer">
+              <summary class="sub-drawer-head">
+                <span class="sub-drawer-title"><span class="azu-chev" aria-hidden="true">▸</span><span>各類媒體索引策略（PDF / 影片 / 音訊 / 壓縮檔 / 圖片）</span></span>
+                <span class="muted" id="media-matrix-summary"></span>
+              </summary>
+              <div class="sub-drawer-body">
+                <div id="media-policy-matrix" class="media-matrix"></div>
+                <div id="media-paths-box" class="sub-box" hidden>
+                  <div class="sub-head">
+                    <span>指定封鎖媒體的資料夾（僅套用於選取「指定資料夾」之媒體類型）</span>
+                    <span class="muted" id="media-folder-count"></span>
+                  </div>
+                  <div id="media-folder-chips" class="chip-grid"></div>
+                  <div class="inline-add">
+                    <input id="inp-media-path" class="azu-input" type="text" placeholder="手動新增資料夾，例如 /projects/archive/" />
+                    <button id="btn-add-media-path" class="azu-btn small" type="button">加入</button>
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <details class="sub-box sub-drawer" id="adv-robots-drawer">
+              <summary class="sub-drawer-head">
+                <span class="sub-drawer-title"><span class="azu-chev" aria-hidden="true">▸</span><span>進階封鎖副檔名、Allow / Disallow 與額外 Sitemap</span></span>
+                <span class="muted" id="adv-rules-count">0 條自訂規則</span>
+              </summary>
+              <div class="sub-drawer-body">
+                <div class="sub-box">
+                  <div class="sub-head">
+                    <span>額外封鎖副檔名</span>
+                    <span class="muted">例如 .psd、.md、.json</span>
+                  </div>
+                  <div id="blocked-ext-list" class="chip-list"></div>
+                  <div class="inline-add">
+                    <input id="inp-blocked-ext" class="azu-input" type="text" placeholder="輸入副檔名，例如 .psd 或 txt" />
+                    <button id="btn-add-ext" class="azu-btn small" type="button">加入</button>
+                  </div>
+                </div>
+
+                <div class="rule-grid-2">
+                  <div class="sub-box">
+                    <div class="sub-head">
+                      <span>自訂 Allow 白名單</span>
+                      <span class="muted">優先於較短 Disallow</span>
+                    </div>
+                    <div id="custom-allow-list" class="chip-list"></div>
+                    <div class="inline-add">
+                      <input id="inp-custom-allow" class="azu-input" type="text" placeholder="例如 /projects/public/demo.pdf" />
+                      <button id="btn-add-allow" class="azu-btn small" type="button">加入</button>
+                    </div>
+                  </div>
+                  <div class="sub-box">
+                    <div class="sub-head">
+                      <span>自訂額外 Disallow 規則</span>
+                      <span class="muted">每條須以 / 開頭</span>
+                    </div>
+                    <div id="custom-disallow-list" class="chip-list"></div>
+                    <div class="inline-add">
+                      <input id="inp-custom-disallow" class="azu-input" type="text" placeholder="例如 /projects/drafts/ 或 /*.tmp$" />
+                      <button id="btn-add-disallow" class="azu-btn small" type="button">加入</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="sub-box">
+                  <div class="sub-head">
+                    <span>額外 Sitemap 網址（多語系／子站／部落格）</span>
+                    <span class="muted">每條須為完整 https:// 網址</span>
+                  </div>
+                  <div id="extra-sitemaps-list" class="chip-list"></div>
+                  <div class="inline-add">
+                    <input id="inp-extra-sitemap" class="azu-input mono" type="text" placeholder="例如 https://example.com/blog/sitemap.xml" />
+                    <button id="btn-add-sitemap" class="azu-btn small" type="button">加入</button>
+                  </div>
+                </div>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <section class="seo-card tree-card">
+          <div class="card-head tree-head">
+            <div>
+              <span class="card-title" id="tree-card-title">④ 專案與文章索引清單</span>
+              <span class="card-hint" id="tree-summary"></span>
+            </div>
+            <div class="tree-actions">
+              <button id="btn-expand-all" class="azu-btn xs" type="button">全部展開</button>
+              <button id="btn-collapse-all" class="azu-btn xs" type="button">全部收合</button>
+              <button id="btn-batch-include" class="azu-btn xs" type="button" title="將目前篩選出的非鎖定項目批次設為強制收錄">篩選全收錄</button>
+              <button id="btn-batch-exclude" class="azu-btn xs" type="button" title="將目前篩選出的非鎖定項目批次設為手動排除">篩選全排除</button>
+              <button id="btn-clear-overrides" class="azu-btn xs" type="button" title="清除所有單篇手動覆寫，回復全站規則">清除全部覆寫</button>
+            </div>
+          </div>
+          <div class="tree-filter-bar" id="tree-filter-bar">
+            <input id="inp-tree-search" class="azu-input" type="search" placeholder="搜尋專案 ID、標題、分類、文章 ID..." />
+            <select id="sel-tree-cat" class="azu-select" data-azu-only="1" style="width:auto;min-width:110px;max-width:150px;">
+              <option value="all">全部分類</option>
+            </select>
+            <select id="sel-tree-filter" class="azu-select" style="width:auto;min-width:115px;max-width:150px;">
+              <option value="all">全部項目</option>
+              <option value="included">僅已收錄</option>
+              <option value="excluded">僅已排除</option>
+              <option value="override">僅有手動覆寫</option>
+              <option value="wip">僅 WIP 項目</option>
+              <option value="locked">僅系統鎖定</option>
+            </select>
+          </div>
+          <div id="content-tree" class="content-tree"></div>
+        </section>
+      </div>
+    </section>
+
+    <div class="azu-splitter" id="seo-splitter" role="separator" aria-orientation="vertical" title="拖曳調整左右面板寬度"></div>
+
+    <!-- 右欄：即時預覽、媒體稽核、SEO 健檢與變更差異 -->
+    <section class="seo-pane seo-pane-right" id="pane-right">
+      <div class="preview-tabs" role="tablist">
+        <button class="tab-btn active" data-tab="sitemap" role="tab" aria-selected="true" type="button">sitemap.xml</button>
+        <button class="tab-btn" data-tab="robots" role="tab" aria-selected="false" type="button">robots.txt</button>
+        <button class="tab-btn" data-tab="media" role="tab" aria-selected="false" type="button">媒體稽核 <span id="tab-media-badge" class="mini-badge">0</span></button>
+        <button class="tab-btn" data-tab="audit" role="tab" aria-selected="false" type="button">SEO 健檢 <span id="tab-audit-badge" class="mini-badge">0</span></button>
+        <button class="tab-btn" data-tab="diff" role="tab" aria-selected="false" type="button">變更差異 <span id="tab-diff-badge" class="mini-badge">0</span></button>
+        <div class="tab-spacer"></div>
+        <button id="btn-copy-preview" class="azu-btn xs" type="button">複製目前內容</button>
+      </div>
+      <div class="preview-body">
+        <div class="tab-panel active" id="panel-sitemap">
+          <pre id="code-sitemap" class="code-view"></pre>
+        </div>
+        <div class="tab-panel" id="panel-robots">
+          <div class="panel-sticky-bar robots-tester-bar">
+            <input id="inp-test-path" class="azu-input" type="text" placeholder="測試任意站內路徑是否被阻擋，例如 /projects/archive/01_data/articles/01_vocaloid/ボかロ.pdf" />
+            <button id="btn-test-path" class="azu-btn small" type="button">測試規則</button>
+            <span id="test-path-result" class="test-result muted"></span>
+          </div>
+          <pre id="code-robots" class="code-view"></pre>
+        </div>
+        <div class="tab-panel" id="panel-media">
+          <div class="panel-sticky-bar media-filter-bar">
+            <select id="sel-media-type" class="azu-select">
+              <option value="all">全部媒體類型</option>
+              <option value="pdf">PDF 文件</option>
+              <option value="video">影片</option>
+              <option value="audio">音訊</option>
+              <option value="archive">壓縮檔</option>
+              <option value="image">圖片</option>
+            </select>
+            <select id="sel-media-status" class="azu-select">
+              <option value="all">全部狀態</option>
+              <option value="blocked">僅已封鎖</option>
+              <option value="allowed">僅允許索引</option>
+            </select>
+            <input id="inp-media-search" class="azu-input" type="search" placeholder="篩選檔案路徑或副檔名..." />
+          </div>
+          <div id="media-audit-list" class="pdf-audit-list"></div>
+        </div>
+        <div class="tab-panel" id="panel-audit">
+          <div id="seo-audit-list" class="pdf-audit-list"></div>
+        </div>
+        <div class="tab-panel" id="panel-diff">
+          <div id="diff-view" class="diff-view"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- 備份還原對話框 -->
+<div id="backup-modal" class="modal-backdrop" hidden>
+  <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="backup-modal-title">
+    <div class="modal-head">
+      <h2 id="backup-modal-title">歷史備份還原</h2>
+      <button id="btn-close-backup" class="azu-btn xs" type="button">關閉</button>
+    </div>
+    <div class="modal-body" id="backup-list"></div>
+  </div>
+</div>
+
+<script src="/assets/seo_studio/rules.js"></script>
+<script src="/assets/seo_studio/preview.js"></script>
+<script src="/assets/seo_studio/app.js"></script>
+</body>
+</html>

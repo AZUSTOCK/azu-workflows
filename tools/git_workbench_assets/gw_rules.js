@@ -923,7 +923,7 @@ async function refreshAfterTermCmd(cmd) {
   const syncPill = $('termSyncPill');
   if (syncPill) syncPill.style.display = '';
   try {
-    if (state.ghDetailCache) state.ghDetailCache.clear();
+    if (typeof window.gwClearGhCaches === 'function') window.gwClearGhCaches(); else { if (state.ghDetailCache) state.ghDetailCache.clear(); if (state.ghJobLogCache) state.ghJobLogCache.clear(); }
     state.ruleTreeDirty = true;
     await inspectRepo();
     const tasks = [];

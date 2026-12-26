@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="azu-base-ui" content="1" />
+  <title>AZUSTOCK · Repo Docs Studio（README 與 LICENSE 生成器）</title>
+  <style>
+    html, body { height: 100vh; margin: 0; overflow: hidden; }
+    body.rds-body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
+
+    /* Single-row fixed topbar (anti-jitter fixed action width) */
+    .rds-topbar {
+      flex: 0 0 auto;
+      display: flex; align-items: center; gap: 8px; flex-wrap: nowrap;
+      padding: 8px 12px;
+      background: var(--panel, var(--card));
+      border-bottom: 1px solid var(--border);
+      min-height: 46px; box-sizing: border-box;
+    }
+    .rds-brand { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; white-space: nowrap; margin: 0; flex-shrink: 0; }
+    .rds-dir-wrap { flex: 1 1 240px; min-width: 140px; display: flex; align-items: center; gap: 6px; }
+    .rds-dir-wrap input { flex: 1 1 auto; min-width: 0; }
+    .rds-status-bar { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; flex-shrink: 1; }
+    .rds-top-actions { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: auto; }
+    #writeBtn { min-width: 114px; justify-content: center; }
+
+    /* Main 100vh split workspace */
+    .rds-workspace {
+      flex: 1 1 auto; min-height: 0;
+      display: grid; grid-template-columns: var(--rds-side-w, 370px) 8px minmax(0, 1fr);
+      overflow: hidden;
+    }
+    .rds-workspace.side-collapsed { grid-template-columns: 0px 0px minmax(0, 1fr); }
+    .rds-workspace.side-collapsed > .rds-sidebar,
+    .rds-workspace.side-collapsed > .azu-splitter { display: none; }
+
+    /* Left VLS-style sidebar */
+    .rds-sidebar {
+      display: flex; flex-direction: column; min-width: 0; min-height: 0;
+      background: var(--panel, var(--card));
+      border-right: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .rds-side-head {
+      flex: 0 0 auto; height: 46px; box-sizing: border-box;
+      display: flex; align-items: center; gap: 6px;
+      padding: 7px 10px;
+      background: var(--panel-2, var(--panel, var(--card)));
+      border-bottom: 1px solid var(--border);
+    }
+    .rds-side-tabs {
+      flex: 1 1 auto; min-width: 0;
+      display: grid; grid-template-columns: 1fr 1fr; gap: 3px;
+      padding: 2px; border-radius: var(--radius-sm);
+      background: var(--bg); border: 1px solid var(--border);
+    }
+    .rds-side-tab {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      padding: 4px 8px; border-radius: calc(var(--radius-sm) - 2px);
+      border: 1px solid transparent; background: transparent; color: var(--muted);
+      font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.2; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s;
+    }
+    .rds-side-tab:hover { color: var(--text); }
+    .rds-side-tab.active {
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-color: var(--border-accent);
+    }
+    .rds-side-collapse-btn {
+      flex: 0 0 auto; width: 28px; height: 28px; padding: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      border-radius: var(--radius-sm); border: 1px solid var(--border);
+      background: var(--bg); color: var(--muted); cursor: pointer;
+    }
+    .rds-side-collapse-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .rds-side-body {
+      flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable;
+      padding: 0; display: flex; flex-direction: column;
+    }
+    .rds-pane-pad { padding: 10px; }
+
+    /* Pinned non-scrolling sidebar toolbar (Undo/Redo + Expand/Collapse + Palette) */
+    .rds-side-toolbar {
+      flex: 0 0 auto;
+      display: flex; flex-direction: column; gap: 7px;
+      padding: 8px 10px;
+      background: var(--panel, var(--card));
+      border-bottom: 1px solid var(--border);
+    }
+    .rds-opts-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .rds-opts-acts { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .rds-icon-btn { width: 26px; height: 26px; padding: 0; justify-content: center; }
+
+    /* Content Studio style block palette tray (pinned above scrollable list) */
+    .rds-palette-tray {
+      flex: 0 0 auto;
+      display: none; flex-direction: column; gap: 6px;
+      padding: 8px 10px 10px;
+      background: var(--panel-2, var(--panel, var(--card)));
+      border-bottom: 1px solid var(--border);
+      max-height: 240px; overflow-y: auto;
+    }
+    .rds-palette-tray.open { display: flex; }
+
+    /* Extensible README language picker popover in preview header */
+    .rds-lang-wrap { position: relative; display: inline-flex; align-items: center; }
+    .rds-lang-pop {
+      position: absolute; top: calc(100% + 6px); left: 0; z-index: var(--z-popover, 60);
+      width: 240px; padding: 10px;
+      background: var(--panel, var(--card));
+      border: 1px solid var(--border); border-radius: var(--radius);
+      box-shadow: 0 12px 32px color-mix(in srgb, var(--bg) 70%, transparent);
+      display: none; flex-direction: column; gap: 8px;
+    }
+    .rds-lang-pop.open { display: flex; }
+    .rds-lang-list { display: flex; flex-direction: column; gap: 5px; }
+    .rds-lang-custom-row { display: flex; align-items: center; gap: 5px; padding-top: 6px; border-top: 1px solid var(--border); }
+    .rds-lang-custom-row input { flex: 1 1 auto; min-width: 0; font-size: 12px; padding: 4px 7px; }
+    .rds-tab-x {
+      display: inline-flex; align-items: center; justify-content: center;
+      margin-left: 5px; width: 15px; height: 15px; border-radius: 50%;
+      font-size: 11px; line-height: 1; color: var(--muted);
+      transition: background .12s, color .12s;
+    }
+    .rds-tab-x:hover { background: var(--err-border, var(--border)); color: var(--err); }
+    .rds-palette-cat {
+      font-size: 10.5px; font-weight: 700; color: var(--accent);
+      letter-spacing: .04em; margin: 2px 0 0;
+    }
+    .rds-palette-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
+    }
+    .rds-palette-item {
+      display: flex; flex-direction: column; gap: 2px; text-align: left;
+      padding: 7px 9px; border-radius: var(--radius-sm);
+      border: 1px solid var(--border); background: var(--bg);
+      cursor: pointer; user-select: none;
+      transition: border-color .14s, background .14s, opacity .14s;
+    }
+    .rds-palette-item:hover:not(:disabled) {
+      border-color: var(--accent); background: var(--accent-soft);
+    }
+    .rds-palette-item:disabled { opacity: 0.42; cursor: default; }
+    .rds-palette-item.custom-item {
+      grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between;
+      border-style: dashed; border-color: var(--border-accent);
+    }
+    .rds-palette-title { font-size: 12px; font-weight: 700; color: var(--text); display: inline-flex; align-items: center; gap: 5px; }
+    .rds-palette-desc { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Content Studio style pointer-draggable collapsible blocks (zero-jitter drop indicator) */
+    .rds-vblock-list { display: flex; flex-direction: column; gap: 8px; }
+    .rds-vblock {
+      border: 1px solid var(--border); border-radius: var(--radius);
+      background: var(--bg); overflow: hidden;
+      transition: border-color .15s, opacity .15s, box-shadow .12s;
+    }
+    .rds-vblock.open { border-color: var(--border-accent); }
+    .rds-vblock.disabled { opacity: 0.48; }
+    .rds-vblock.dragging-card { opacity: 0.38; border-style: dashed; }
+    .rds-vblock.drop-before { box-shadow: inset 0 2px 0 0 var(--accent), 0 -2px 0 0 var(--accent); }
+    .rds-vblock.drop-after { box-shadow: inset 0 -2px 0 0 var(--accent), 0 2px 0 0 var(--accent); }
+    .rds-vblock-head {
+      display: flex; align-items: center; gap: 7px;
+      padding: 8px 10px; cursor: grab; user-select: none;
+      background: var(--panel-2, var(--panel, var(--card)));
+    }
+    .rds-vblock-head:active { cursor: grabbing; }
+    .rds-vblock-head:hover { background: color-mix(in srgb, var(--accent) 8%, var(--panel-2, var(--panel, var(--card)))); }
+    .rds-drag-grip {
+      cursor: grab; color: var(--muted); font-size: 13px; line-height: 1;
+      padding: 1px 2px; border-radius: 4px; flex-shrink: 0;
+    }
+    .rds-drag-grip:hover { color: var(--accent); }
+    .rds-vblock-title { font-size: 12.5px; font-weight: 600; flex-shrink: 0; }
+    .rds-vblock-summary {
+      flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      font-size: 11px; color: var(--muted); text-align: right;
+    }
+    .rds-vblock-chev {
+      display: inline-flex; align-items: center; justify-content: center;
+      color: var(--muted); transition: transform .15s ease; flex-shrink: 0;
+    }
+    .rds-vblock.open .rds-vblock-chev { transform: rotate(90deg); color: var(--accent); }
+    .rds-vblock-del {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 22px; height: 22px; padding: 0; border-radius: 5px;
+      border: 1px solid transparent; background: transparent; color: var(--muted);
+      cursor: pointer; flex-shrink: 0; transition: color .14s, border-color .14s, background .14s;
+    }
+    .rds-vblock-del:hover { color: var(--err); border-color: var(--err-border, var(--err)); background: var(--bg); }
+    .rds-vblock-body {
+      display: none; padding: 10px; border-top: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .rds-vblock.open .rds-vblock-body { display: block; }
+
+    .rds-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+    .rds-field:last-child { margin-bottom: 0; }
+    .rds-field label { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+    .rds-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .rds-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .rds-inline-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+    .rds-perm-group { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; font-size: 11.5px; }
+    .rds-perm-row { display: flex; align-items: flex-start; gap: 6px; flex-wrap: wrap; }
+    .rds-perm-lbl { min-width: 44px; color: var(--muted); font-weight: 600; }
+
+    /* Right preview pane (aligned 46px header) */
+    .rds-preview-pane {
+      display: flex; flex-direction: column; min-width: 0; min-height: 0;
+      background: var(--bg); overflow: hidden;
+    }
+    .rds-pane-head {
+      flex: 0 0 auto; height: 46px; box-sizing: border-box;
+      padding: 7px 12px; border-bottom: 1px solid var(--border);
+      background: var(--panel-2, var(--panel, var(--card)));
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .rds-pane-body {
+      flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable;
+      padding: 14px 18px; display: flex; flex-direction: column;
+    }
+    .rds-code-pre { margin: 0; font-family: var(--font-mono, monospace); font-size: 12px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+    .rds-md-preview { font-size: 13.5px; line-height: 1.65; color: var(--text); max-width: 860px; }
+    .rds-md-preview pre { background: var(--panel, var(--card)); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; overflow: auto; }
+    .rds-md-preview a.rds-badge-link { display: inline-block; margin: 2px 4px 2px 0; text-decoration: none; vertical-align: middle; }
+    .rds-md-preview a.rds-badge-link img { height: 20px; display: block; border-radius: 3px; }
+    .rds-sec-anchor { display: block; height: 0; overflow: hidden; scroll-margin-top: 14px; }
+    .rds-sec-flash {
+      outline: 2px solid var(--accent);
+      outline-offset: 4px;
+      border-radius: var(--radius-sm);
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+      transition: background .6s ease, outline-color .6s ease;
+    }
+    .rds-preset-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-bottom: 4px; }
+    .rds-vblock-body textarea.azu-input { resize: vertical; min-height: 60px; }
+    #previewFileTabs:empty { display: none; }
+    /* Non-overlapping pre-write check bar (pinned in flex flow, never covers cards) */
+    .rds-precheck-bar {
+      flex: 0 0 auto;
+      display: flex; align-items: center; gap: 6px;
+      padding: 6px 10px;
+      font-size: 11.5px; line-height: 1.45;
+      color: var(--warn);
+      background: var(--warn-soft, rgba(245, 158, 11, 0.12));
+      border-bottom: 1px solid var(--warn-border, rgba(245, 158, 11, 0.35));
+    }
+    .rds-precheck-bar[hidden] { display: none !important; }
+
+    /* Content Studio style selected block, type pill & move buttons */
+    .rds-vblock.is-selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent-soft);
+    }
+    .rds-type-pill {
+      display: inline-flex; align-items: center; padding: 1px 6px;
+      border-radius: 999px; font-size: 10px; font-weight: 700; line-height: 1.4;
+      border: 1px solid var(--border); background: var(--bg); color: var(--muted);
+      flex-shrink: 0; white-space: nowrap;
+    }
+    .rds-type-pill.is-core { color: var(--accent); border-color: var(--border-accent); background: var(--accent-soft); }
+    .rds-type-pill.is-custom { color: var(--ok); border-color: var(--ok-border, var(--border)); background: var(--ok-soft, transparent); }
+    .rds-vblock-acts {
+      display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0;
+    }
+    .rds-vblock-act {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 21px; height: 21px; padding: 0; border-radius: 5px;
+      border: 1px solid transparent; background: transparent; color: var(--muted);
+      font-family: inherit; font-size: 11px; line-height: 1; cursor: pointer;
+      transition: color .14s, border-color .14s, background .14s;
+    }
+    .rds-vblock-act:hover:not(:disabled) { color: var(--accent); border-color: var(--border-accent); background: var(--bg); }
+    .rds-vblock-act:disabled { opacity: 0.32; cursor: default; }
+
+    /* Content Studio 3-drawer compact Markdown toolbar inside block textareas */
+    .rds-md-bar {
+      display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+      margin-bottom: 5px;
+    }
+    .rds-md-drawer { position: relative; display: inline-flex; }
+    .rds-md-drawer-btn {
+      display: inline-flex; align-items: center; gap: 4px;
+      height: 24px; padding: 0 8px; border-radius: 6px;
+      border: 1px solid var(--border); background: var(--panel-2, var(--panel, var(--card)));
+      color: var(--muted); font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1;
+      cursor: pointer; white-space: nowrap; transition: border-color .14s, color .14s, background .14s;
+    }
+    .rds-md-drawer-btn:hover,
+    .rds-md-drawer.open > .rds-md-drawer-btn {
+      color: var(--accent); border-color: var(--border-accent); background: var(--accent-soft);
+    }
+    .rds-md-drawer-pop {
+      position: absolute; top: calc(100% + 4px); left: 0; z-index: 40;
+      min-width: 196px; max-width: 280px; padding: 6px;
+      display: none; flex-wrap: wrap; gap: 4px;
+      background: var(--panel, var(--card)); border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      box-shadow: 0 10px 26px color-mix(in srgb, var(--bg) 72%, transparent);
+    }
+    .rds-md-drawer.open > .rds-md-drawer-pop { display: flex; }
+    .rds-md-chip {
+      height: 24px; padding: 0 7px; border-radius: 5px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text);
+      font-family: inherit; font-size: 11px; line-height: 1; cursor: pointer;
+      white-space: nowrap; transition: border-color .12s, background .12s, color .12s;
+    }
+    .rds-md-chip:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+    .rds-palette-tray { scrollbar-gutter: stable; max-height: 290px; }
+
+
+    @media (max-width: 960px) {
+      html, body { height: auto; overflow: auto; }
+      .rds-topbar { flex-wrap: wrap; }
+      .rds-workspace { grid-template-columns: minmax(0, 1fr); overflow: visible; }
+      .rds-workspace > .azu-splitter { display: none; }
+      .rds-sidebar { border-right: 0; border-bottom: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body class="azu-viewport-lock rds-body">
+  <!-- Single-row fixed topbar -->
+  <header class="rds-topbar">
+    <h1 class="rds-brand"><span data-svg="doc"></span><span>Repo Docs Studio</span></h1>
+    <div class="rds-dir-wrap">
+      <input id="targetDir" class="azu-input mono" placeholder="輸入目標專案目錄路徑…" />
+      <button type="button" id="browseDirBtn" class="azu-btn small" title="瀏覽選擇目標專案資料夾"><span data-svg="folder"></span><span>選擇資料夾</span></button>
+    </div>
+    <div id="detectSummaryBar" class="rds-status-bar">正在初始化…</div>
+    <div class="rds-top-actions">
+      <div class="azu-more-drawer" data-azu-drawer>
+        <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多</button>
+        <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
+          <button type="button" id="copyPreviewBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製目前內容</span></button>
+          <button type="button" id="downloadPreviewBtn" class="azu-btn small"><span data-svg="download"></span><span>下載目前檔案</span></button>
+          <button type="button" id="scanTreeBtn" class="azu-btn small"><span data-svg="folder"></span><span>重新掃描目錄樹</span></button>
+        </div>
+      </div>
+      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="repo-docs-studio"><span data-svg="book"></span><span>使用指南</span></button>
+      <button type="button" id="detectBtn" class="azu-btn small"><span data-svg="refresh"></span><span>重新偵測</span></button>
+      <button type="button" id="writeBtn" class="azu-btn small primary"><span data-svg="save"></span><span id="writeBtnLabel">寫入 README</span></button>
+    </div>
+  </header>
+
+  <!-- Main 100vh left/right workspace -->
+  <main class="rds-workspace" id="rdsSplit">
+    <!-- Left VLS-style sidebar -->
+    <aside class="rds-sidebar" id="rdsSidebar">
+      <div class="rds-side-head">
+        <div class="rds-side-tabs" role="tablist" aria-label="編輯模式">
+          <button type="button" class="rds-side-tab active" id="tabReadmeBtn" data-mode="readme" role="tab" aria-selected="true">
+            <span data-svg="doc"></span><span>README (<span id="cntBlocks">7</span>)</span>
+          </button>
+          <button type="button" class="rds-side-tab" id="tabLicenseBtn" data-mode="license" role="tab" aria-selected="false">
+            <span data-svg="tag"></span><span>LICENSE</span>
+          </button>
+        </div>
+        <button type="button" class="rds-side-collapse-btn" id="sideCollapseBtn" title="收合側欄" aria-label="收合側欄">
+          <span data-svg="arrowLeft"></span>
+        </button>
+      </div>
+
+      <!-- Pinned non-scrolling README toolbar -->
+      <div id="rdsReadmeToolbar" class="rds-side-toolbar">
+        <div class="rds-opts-acts">
+          <button type="button" id="undoBtn" class="azu-btn xs rds-icon-btn" title="復原 (Ctrl+Z)" aria-label="復原" disabled><span data-svg="undo"></span></button>
+          <button type="button" id="redoBtn" class="azu-btn xs rds-icon-btn" title="重做 (Ctrl+Y / Ctrl+Shift+Z)" aria-label="重做" disabled><span data-svg="redo"></span></button>
+          <button type="button" id="expandAllBlocksBtn" class="azu-btn xs" title="展開全部積木">全展</button>
+          <button type="button" id="collapseAllBlocksBtn" class="azu-btn xs" title="收合全部積木">全收</button>
+          <button type="button" id="togglePaletteBtn" class="azu-btn xs primary" style="margin-left:auto;" aria-expanded="false"><span data-svg="plus"></span><span>積木庫</span></button>
+        </div>
+        <div class="rds-opts-row">
+          <label class="azu-chk-row" title="僅寫入 README 中既有 <!-- azu:xxx:start/end --> 標記區塊，保留手寫內容">
+            <input type="checkbox" id="partialUpdateCb" />
+            <span>僅更新標記區塊</span>
+          </label>
+          <span id="editingLangPill" class="azu-pill" title="右側切換 README 語系分頁即可獨立編輯該語系內文">編輯：en</span>
+        </div>
+      </div>
+
+      <!-- Non-overlapping pre-write check bar -->
+      <div id="rdsPrecheckBar" class="rds-precheck-bar" role="status" hidden></div>
+
+      <!-- Content Studio style draggable/clickable block palette (pinned above scrollable list) -->
+      <div id="rdsPaletteTray" class="rds-palette-tray" aria-label="積木庫">
+        <div class="rds-palette-cat">快速版面範本（一鍵套用積木組合）</div>
+        <div class="rds-preset-row" id="rdsTemplatePresets">
+          <button type="button" class="azu-btn xs" data-tpl-preset="minimal" title="標題、Badges、安裝與授權">簡潔版</button>
+          <button type="button" class="azu-btn xs" data-tpl-preset="standard" title="7 個標準核心積木">標準開源版</button>
+          <button type="button" class="azu-btn xs" data-tpl-preset="full" title="標準積木 + 使用範例、設定、貢獻、版本與 FAQ">完整文件版</button>
+        </div>
+        <div class="rds-palette-cat">內建智能積木（點擊加入，插於選取積木下方）</div>
+        <div id="rdsPaletteGrid" class="rds-palette-grid"></div>
+        <div class="rds-palette-cat">自由 Markdown 積木（Content Studio 風格，可新增多個）</div>
+        <div id="rdsMdBlockGrid" class="rds-palette-grid"></div>
+      </div>
+
+      <div class="rds-side-body">
+        <!-- README Mode Pane -->
+        <div id="paneReadmeForm">
+          <!-- Content Studio style pointer-draggable collapsible blocks -->
+          <div id="sectionList" class="rds-vblock-list rds-pane-pad">
+            <div class="rds-vblock open" data-block-id="header">
+              <div class="rds-vblock-head" data-block-toggle="header" title="拖曳標題列調整順序，點擊展開或收合">
+                <span class="rds-drag-grip" title="拖曳標題列調整積木順序">⠿</span>
+                <input type="checkbox" checked data-block-en="header" title="啟用／停用此積木" />
+                <span class="rds-vblock-title">標題與簡介</span>
+                <span class="rds-vblock-summary" data-block-sum="header"></span>
+                <span class="rds-vblock-chev"><span data-svg="chevronRight"></span></span>
+              </div>
+              <div class="rds-vblock-body">
+                <div class="rds-grid-2">
+                  <div class="rds-field">
+                    <label for="projectNameInp">專案名稱</label>
+                    <input id="projectNameInp" class="azu-input" placeholder="my-project" />
+                  </div>
+                  <div class="rds-field">
+                    <label for="repoSlugInp">GitHub Repo（owner/repo）</label>
+                    <input id="repoSlugInp" class="azu-input mono" placeholder="AZUSTOCK/azu-workflows" />
+                  </div>
+                </div>
+                <div class="rds-field">
+                  <label for="descInp">專案簡介</label>
+                  <textarea id="descInp" class="azu-input" rows="2" placeholder="簡短說明專案用途與核心價值…"></textarea>
+                </div>
+              </div>
+            </div>
+
+            <div class="rds-vblock" data-block-id="badges">
+              <div class="rds-vblock-head" data-block-toggle="badges" title="拖曳標題列調整順序，點擊展開或收合">
+                <span class="rds-drag-grip" title="拖曳標題列調整積木順序">⠿</span>
+                <input type="checkbox" checked data-block-en="badges" title="啟用／停用此積木" />
+                <span class="rds-vblock-title">Shields.io Badges</span>
+                <span class="rds-vblock-summary" data-block-sum="badges"></span>
+                <span class="rds-vblock-chev"><span data-svg="chevronRight"></span></span>
+              </div>
+              <div class="rds-vblock-body">
+                <div class="rds-chips" id="badgesBox">
+                  <label class="azu-chk-row"><input type="checkbox" value="license" checked /><span>License</span></label>
+                  <label class="azu-chk-row"><input type="checkbox" value="release" checked /><span>Release</span></label>
+                  <label class="azu-chk-row"><input type="checkbox" value="ci" checked /><span>CI</span></label>
+                  <label class="azu-chk-row"><input type="checkbox" value="pypi" /><span>PyPI</span></label>
+                  <label class="azu-chk-row"><input type="checkbox" value="pages" /><span>Pages</span></label>
+                </div>
+              </div>
+            </div>
+
+            <div class="rds-vblock" data-block-id="features">
+              <div class="rds-vblock-head" data-block-toggle="features" title="拖曳標題列調整順序，點擊展開或收合">
+                <span class="rds-drag-grip" title="拖曳標題列調整積木順序">⠿</span>
+                <input type="checkbox" checked data-block-en="features" title="啟用／停用此積木" />
+                <span class="rds-vblock-title">特色亮點</span>
+                <span class="rds-vblock-summary" data-block-sum="features"></span>
+                <span class="rds-vblock-chev"><span data-svg="chevronRight"></span></span>
+              </div>
+              <div class="rds-vblock-body">
+                <div class="rds-field">
+                  <label for="featuresInp">特色亮點（每行一項）</label>
+                  <textarea id="featuresInp" class="azu-input" rows="3" placeholder="輕量零相依核心&#10;完整單元測試與 CI 檢查"></textarea>
+                </div>
+              </div>
+            </div>
+
+            <div class="rds-vblock" data-block-id="install">
+              <div class="rds-vblock-head" data-block-toggle="install" title="拖曳標題列調整順序，點擊展開或收合">
+                <span class="rds-drag-grip" title="拖曳標題列調整積木順序">⠿</span>
+                <input type="checkbox" checked data-block-en="install" title="啟用／停用此積木" />
+                <span class="rds-vblock-title">安裝與快速開始</span>
+                <span class="rds-vblock-summary" data-block-sum="install"></span>
+                <span class="rds-vblock-chev"><span data-svg="chevronRight"></span></span>
+              </div>
+              <div class="rds-vblock-body">
+                <div class="rds-field">
+                  <label for="installCmdInp">安裝與快速開始指令</label>
+                  <textarea id="installCmdInp" class="azu-input mono" rows="2" placeholder="留空將依專案類型自動推斷"></textarea>
+                </div>
+              </div>
+            </div>
+
+            <div class="rds-vblock" data-block-id="tree">
+              <div class="rds-vblock-head" data-block-toggle="tree" title="拖曳標題列調整順序，點擊展開或收合">
+                <span class="rds-drag-grip" title="拖曳標題列調整積木順序">⠿</span>
+                <input type="checkbox" checked data-block-en="tree" title="啟用／停用此積木" />
+                <span class="rds-vblock-title">專案目錄樹</span>
+                <span class="rds-vblock-summary" data-block-sum="tree"></span>
+                <span class="rds-vblock-chev"><span data-svg="chevronRight"></span></span>
+              </div>
+              <div class="rds-vblock-body">
+                <div class="rds-inline-row">
+                  <span>自動掃描專案頂層結構</span>
+                  <button type="button" id="scanTreeInlineBtn" class="azu-btn xs"><span data-svg="folder"></span><span>重新掃描目錄樹</span></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="rds-vblock" data-block-id="dev">
+              <div class="rds-vblock-head" data-block-toggle="dev" title="拖曳標題列調整順序，點擊展開或收合">
+                <span class="rds-drag-grip" title="拖曳標題列調整積木順序">⠿</span>
+                <input type="checkbox" checked data-block-en="dev" title="啟用／停用此積木" />
+                <span class="rds-vblock-title">開發與測試</span>
+                <span class="rds-vblock-summary" data-block-sum="dev"></span>
+                <span class="rds-vblock-chev"><span data-svg="chevronRight"></span></span>
+              </div>
+              <div class="rds-vblock-body">
+                <div class="rds-field">
+                  <label for="devCmdInp">開發與測試指令</label>
+                  <textarea id="devCmdInp" class="azu-input mono" rows="2" placeholder="留空將依專案類型自動推斷"></textarea>
+                </div>
+              </div>
+            </div>
+
+            <div class="rds-vblock" data-block-id="license">
+              <div class="rds-vblock-head" data-block-toggle="license" title="拖曳標題列調整順序，點擊展開或收合">
+                <span class="rds-drag-grip" title="拖曳標題列調整積木順序">⠿</span>
+                <input type="checkbox" checked data-block-en="license" title="啟用／停用此積木" />
+                <span class="rds-vblock-title">授權段落</span>
+                <span class="rds-vblock-summary" data-block-sum="license"></span>
+                <span class="rds-vblock-chev"><span data-svg="chevronRight"></span></span>
+              </div>
+              <div class="rds-vblock-body">
+                <div class="rds-inline-row">
+                  <span>引用目前專案 LICENSE</span>
+                  <button type="button" id="jumpLicenseTabBtn" class="azu-btn xs"><span data-svg="tag"></span><span>前往編輯 LICENSE</span></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- LICENSE Mode Pane -->
+        <div id="paneLicenseForm" class="rds-pane-pad" style="display:none;">
+          <div class="rds-vblock open" style="cursor:default;">
+            <div class="rds-vblock-head" style="cursor:default;">
+              <span class="rds-vblock-title">SPDX 條款與版權設定</span>
+            </div>
+            <div class="rds-vblock-body" style="display:block;">
+              <div class="rds-field">
+                <label for="licenseSelect">SPDX 授權條款</label>
+                <div class="azu-row" style="gap:6px;">
+                  <div id="licensePickerHost" style="flex:1;min-width:0;">
+                    <select id="licenseSelect" class="azu-select" style="width:100%;"></select>
+                  </div>
+                  <button type="button" id="loadRemoteLicBtn" class="azu-btn small" title="從 GitHub Licenses API 載入完整 SPDX 清單">
+                    <span data-svg="globe"></span><span>載入更多</span>
+                  </button>
+                </div>
+              </div>
+              <div id="licenseMetaBox" style="padding:10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--panel-2, var(--card));margin-bottom:10px;">
+                <div id="licDescTxt" style="font-size:12px;color:var(--muted);">寬鬆簡短的開源授權。</div>
+                <div class="rds-perm-group" id="licPermGroup"></div>
+              </div>
+              <div class="rds-grid-2">
+                <div class="rds-field">
+                  <label for="copyrightYearInp">版權年份</label>
+                  <input id="copyrightYearInp" class="azu-input mono" placeholder="2026" />
+                </div>
+                <div class="rds-field">
+                  <label for="copyrightAuthorInp">版權持有人</label>
+                  <input id="copyrightAuthorInp" class="azu-input" placeholder="AZUSTOCK" />
+                </div>
+              </div>
+              <div id="existingLicHint" style="font-size:11.5px;color:var(--muted);margin-top:8px;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="azu-splitter" id="rdsSplitter" title="拖曳調整左右寬度"></div>
+
+    <!-- Right Preview Pane (Render / Raw only; Diff opens on Write) -->
+    <section class="rds-preview-pane">
+      <div class="rds-pane-head">
+        <div class="azu-row" style="gap:8px;flex-wrap:nowrap;align-items:center;min-width:0;">
+          <button type="button" class="rds-side-collapse-btn" id="sideExpandBtn" title="展開側欄" aria-label="展開側欄" style="display:none;">
+            <span data-svg="chevronRight"></span>
+          </button>
+          <div class="azu-seg" id="previewFileTabs" role="tablist" aria-label="預覽檔案"></div>
+          <div class="rds-lang-wrap" id="langPickerWrap">
+            <button type="button" id="addLangBtn" class="azu-btn xs" title="新增或管理 README 語系" aria-expanded="false" aria-haspopup="true"><span data-svg="plus"></span><span>語系</span></button>
+            <div id="langPickerPop" class="rds-lang-pop" role="dialog" aria-label="管理 README 語系">
+              <div class="rds-palette-cat" style="margin:0;">多語系 README 檔案</div>
+              <div id="langPresetList" class="rds-lang-list"></div>
+              <div class="rds-lang-custom-row">
+                <input id="customLangInp" class="azu-input mono" placeholder="自訂代碼（如 fr、de）" />
+                <button type="button" id="addCustomLangBtn" class="azu-btn xs primary">新增</button>
+              </div>
+            </div>
+          </div>
+          <span id="previewChangedBadge" class="azu-pill ok" style="display:none;">有變更</span>
+        </div>
+        <div class="azu-seg" role="tablist" aria-label="預覽檢視模式">
+          <button type="button" class="azu-seg-btn active" data-pview="render" role="tab" aria-selected="true">即時渲染</button>
+          <button type="button" class="azu-seg-btn" data-pview="raw" role="tab" aria-selected="false">原始碼</button>
+        </div>
+      </div>
+      <div class="rds-pane-body">
+        <div id="previewRenderEl" class="rds-md-preview"></div>
+        <pre id="previewRawEl" class="rds-code-pre" style="display:none;"></pre>
+      </div>
+    </section>
+  </main>
+
+  <script src="/assets/repo_docs_studio/repo_docs_studio.js"></script>
+</body>
+</html>

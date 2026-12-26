@@ -828,9 +828,14 @@ def _scan_en_tr_calls(js: str, emit) -> None:
         i += 1
 
 
+_BILINGUAL_SEARCH_KEYS_RE = re.compile(r"\bkeys\s*:\s*['\"][^'\"\n]*['\"]")
+_ADD_BTN_ACT_KEYS_RE = re.compile(r"(\baddBtnAct\s*\(\s*[^,]+,[^,]+,[^,]+,\s*)['\"][^'\"\n]*['\"]")
+
+
 def _scan_script(js: str, emit) -> None:
     page_covered = _extract_page_messages(js)
-    for raw, plus_before, plus_after in _iter_js_literals(js):
+    js_clean = _ADD_BTN_ACT_KEYS_RE.sub(r"\1''", _BILINGUAL_SEARCH_KEYS_RE.sub("keys: ''", js))
+    for raw, plus_before, plus_after in _iter_js_literals(js_clean):
         text = _unescape_js(raw)
         if not CJK_RE.search(text):
             continue
@@ -915,7 +920,10 @@ def _scan_project_js_files(root: Path, add_zh, add_en) -> None:
             rel = cand.relative_to(root).as_posix()
             if rel in shared_js_rels:
                 continue
-            _scan_en_tr_calls(cand.read_text(encoding="utf-8", errors="ignore"), lambda text, kind, _rel=rel: add_en(text, _rel, kind))
+            js_txt = cand.read_text(encoding="utf-8", errors="ignore")
+            if "_assets/" in rel:
+                _scan_script(js_txt, lambda text, kind, _rel=rel: add_zh(text, _rel, kind))
+            _scan_en_tr_calls(js_txt, lambda text, kind, _rel=rel: add_en(text, _rel, kind))
 
 
 def _scan_project_hub_injected(root: Path, add_zh, add_en) -> None:
@@ -962,32 +970,7 @@ def _scan_project_hub_injected(root: Path, add_zh, add_en) -> None:
         pass
 
 
-def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
-    root = Path(wf_root)
-    info = detect_project_i18n(root)
-    if info["mode"] in ("phrase_table_js", "phrase_table_json"):
-        missing, _ = _scan_phrase_table_project(root, info)
-        return missing
-    if info["mode"] == "locales_json_dir":
-        missing, _ = _scan_locales_json_project(root, info)
-        return missing
-    packs = load_packs(root)
-    zh2en = packs.get("zh_to_en") or {}
-    fixed_phrases = (packs.get("display_defaults") or {}).get("phrases", {})
-    patterns = _compile_patterns(packs.get("zh_to_en_patterns") or [])
-    seen: set[str] = set()
-    missing: list[dict] = []
-
-    def _add(text: str, source: str, kind: str) -> None:
-        t = text.strip()
-        if not t or t in seen:
-            return
-        seen.add(t)
-        example = re.sub(r"\$\{[^{}]*\}", "1", t) if "${" in t else t
-        if example in fixed_phrases or _is_covered(example, zh2en, patterns):
-            return
-        missing.append({"text": t, "source": source, "kind": kind, "direction": "zh_to_en"})
-
+def _collect_scan_html_rels(root: Path) -> list[str]:
     html_rels = list(SCAN_HTML_FILES)
     seen_rels = set(html_rels)
     for base_sub in ("tools", "scripts"):
@@ -1001,22 +984,101 @@ def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
             if rel_s not in seen_rels:
                 seen_rels.add(rel_s)
                 html_rels.append(rel_s)
+    return html_rels
 
+
+def _build_en_coverage(packs: dict) -> tuple[set[str], list[re.Pattern]]:
     en_covered: set[str] = set((packs.get("en_to_zh") or {}).keys())
-    for pair in packs.get("shared_lib_messages") or []:
-        if isinstance(pair, (list, tuple)) and len(pair) >= 2 and str(pair[1]).strip():
-            en_covered.add(str(pair[1]).strip())
-    for v in (packs.get("shared_ui_zh") or {}).keys():
-        en_covered.add(str(v).strip())
-
     en_template_pats: list[re.Pattern] = []
     for pair in packs.get("shared_lib_messages") or []:
-        if isinstance(pair, (list, tuple)) and len(pair) >= 2 and "{" in str(pair[1]):
-            pat_s = re.sub(r"\\\{\d+\\\}", ".+", re.escape(str(pair[1]).strip()))
+        if not (isinstance(pair, (list, tuple)) and len(pair) >= 2):
+            continue
+        en_s = str(pair[1]).strip()
+        if en_s:
+            en_covered.add(en_s)
+        if "{" in en_s:
+            pat_s = re.sub(r"\\\{\d+\\\}", ".+", re.escape(en_s))
             try:
                 en_template_pats.append(re.compile("^" + pat_s + "$"))
             except re.error:
                 pass
+    for v in (packs.get("shared_ui_zh") or {}).keys():
+        en_covered.add(str(v).strip())
+    return en_covered, en_template_pats
+
+
+def _scan_single_html_file(root: Path, rel: str, en_covered: set[str], add_zh, add_en) -> None:
+    p = root / rel
+    if not p.is_file():
+        return
+    html = p.read_text(encoding="utf-8", errors="ignore")
+    html_no_script = re.sub(r"<(script|style)\b[^>]*>.*?</\1>", "", html, flags=re.S | re.I)
+    is_cjk_page = bool(CJK_RE.search(html_no_script))
+    page_en_covered = set(en_covered)
+    for js_m in re.finditer(r"<script\b[^>]*>(.*?)</script>", html, re.S | re.I):
+        js_body = js_m.group(1)
+        page_en_covered.update(_extract_page_en_messages(js_body))
+        if is_cjk_page:
+            for m in _EN_TOAST_CALL_RE.finditer(js_body):
+                val = m.group(1).strip()
+                if val not in page_en_covered:
+                    add_en(val, rel, "hardcoded-en toast", page_en_covered)
+        _scan_en_tr_calls(js_body, lambda tx, kd: add_en(tx, rel, kd, page_en_covered))
+
+    ui_non_placeholder = _UI_ATTRS - {"placeholder"}
+
+    def _emit_html(text: str, kind: str) -> None:
+        if CJK_RE.search(text):
+            add_zh(text, rel, kind)
+        elif is_cjk_page and kind in ui_non_placeholder:
+            if text.strip() not in page_en_covered:
+                add_en(text, rel, "hardcoded-en " + kind, page_en_covered)
+        elif (not is_cjk_page) and kind in ({"text"} | ui_non_placeholder):
+            norm = " ".join(text.split())
+            if norm and norm not in page_en_covered:
+                add_en(norm, rel, "hardcoded-en " + kind, page_en_covered)
+
+    _MarkupScanner(_emit_html, lambda js: _scan_script(js, lambda tx, kd: add_zh(tx, rel, kd))).feed(html)
+
+
+def _scan_scaffolder_templates(root: Path, add_zh) -> None:
+    rel = "tools/tool_scaffolder.py"
+    template_file = root / rel
+    if not template_file.is_file():
+        return
+    # Read string literals from the generator; never execute it during a scan.
+    tree = ast.parse(template_file.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.startswith("<!DOCTYPE html>"):
+            emit = lambda text, kind: add_zh(text, rel, "template " + kind)
+            _MarkupScanner(emit, lambda js: _scan_script(js, emit)).feed(node.value)
+
+
+def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
+    root = Path(wf_root)
+    info = detect_project_i18n(root)
+    if info["mode"] in ("phrase_table_js", "phrase_table_json"):
+        return _scan_phrase_table_project(root, info)[0]
+    if info["mode"] == "locales_json_dir":
+        return _scan_locales_json_project(root, info)[0]
+
+    packs = load_packs(root)
+    zh2en = packs.get("zh_to_en") or {}
+    fixed_phrases = (packs.get("display_defaults") or {}).get("phrases", {})
+    patterns = _compile_patterns(packs.get("zh_to_en_patterns") or [])
+    en_covered, en_template_pats = _build_en_coverage(packs)
+    seen: set[str] = set()
+    missing: list[dict] = []
+
+    def _add(text: str, source: str, kind: str) -> None:
+        t = text.strip()
+        if not t or t in seen:
+            return
+        seen.add(t)
+        example = re.sub(r"\$\{[^{}]*\}", "1", t) if "${" in t else t
+        if example in fixed_phrases or _is_covered(example, zh2en, patterns):
+            return
+        missing.append({"text": t, "source": source, "kind": kind, "direction": "zh_to_en"})
 
     def _add_en(text: str, source: str, kind: str, page_cov: set[str] | None = None) -> None:
         t = " ".join(text.split())
@@ -1028,52 +1090,12 @@ def scan_untranslated(wf_root: Path = ROOT_DIR) -> list[dict]:
         seen.add(t)
         missing.append({"text": t, "source": source, "kind": kind, "direction": "en_to_zh"})
 
-    for rel in html_rels:
-        p = root / rel
-        if not p.is_file():
-            continue
-        html = p.read_text(encoding="utf-8", errors="ignore")
-        html_no_script = re.sub(r"<(script|style)\b[^>]*>.*?</\1>", "", html, flags=re.S | re.I)
-        is_cjk_page = bool(CJK_RE.search(html_no_script))
-        page_en_covered = set(en_covered)
-        for js_m in re.finditer(r"<script\b[^>]*>(.*?)</script>", html, re.S | re.I):
-            js_body = js_m.group(1)
-            page_en_covered.update(_extract_page_en_messages(js_body))
-            if is_cjk_page:
-                for m in _EN_TOAST_CALL_RE.finditer(js_body):
-                    val = m.group(1).strip()
-                    if val not in page_en_covered:
-                        _add_en(val, rel, "hardcoded-en toast", page_en_covered)
-            _scan_en_tr_calls(js_body, lambda tx, kd, _rel=rel, _pec=page_en_covered: _add_en(tx, _rel, kd, _pec))
-
-        def _emit_html(text: str, kind: str, _rel=rel, _is_cjk=is_cjk_page, _pec=page_en_covered) -> None:
-            if CJK_RE.search(text):
-                _add(text, _rel, kind)
-            elif _is_cjk and kind in (_UI_ATTRS - {"placeholder"}):
-                if text.strip() not in _pec:
-                    _add_en(text, _rel, "hardcoded-en " + kind, _pec)
-            elif (not _is_cjk) and kind in ({"text"} | (_UI_ATTRS - {"placeholder"})):
-                norm = " ".join(text.split())
-                if norm and norm not in _pec:
-                    _add_en(norm, _rel, "hardcoded-en " + kind, _pec)
-
-        _MarkupScanner(_emit_html, lambda js, _rel=rel: _scan_script(js, lambda tx, kd: _add(tx, _rel, kd))).feed(html)
-
+    for rel in _collect_scan_html_rels(root):
+        _scan_single_html_file(root, rel, en_covered, _add, _add_en)
     _scan_project_js_files(root, _add, _add_en)
-
-    rel = "tools/tool_scaffolder.py"
-    template_file = root / rel
-    if template_file.is_file():
-        # Read string literals from the generator; never execute it during a scan.
-        tree = ast.parse(template_file.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.startswith("<!DOCTYPE html>"):
-                emit = lambda text, kind: _add(text, rel, "template " + kind)
-                _MarkupScanner(emit, lambda js: _scan_script(js, emit)).feed(node.value)
-
+    _scan_scaffolder_templates(root, _add)
     _scan_project_hub_injected(root, _add, _add_en)
     _scan_missing_ja(packs, missing)
-
     return missing
 
 

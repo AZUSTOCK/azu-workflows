@@ -14,3 +14,9 @@ Batch-process images through a unified 3-step publishing pipeline:
 - Files containing the exclusion token (default `_ori`) are automatically skipped.
 - When overwrite is enabled, existing destination files are backed up to `.azu-backups/` before replacement.
 - Requires `Pillow>=10.0.0` for image execution (dry-run scanning works without Pillow).
+
+## Advanced Workflow & Cross-Tool Integration
+
+- **Floating Selection Bar**: Checking images reveals a bottom quick-action bar to run the pipeline, open the stepper wizard, or clear selection.
+- **Stepper Wizard**: Guides you through parameter review, Dry-Run planning, and batch execution.
+- **Cross-Tool Handoff Dock**: Hand off selected images and target folders to `webp_converter`, `exif_inspector`, or `image_tool`, and automatically consume incoming handoffs.
