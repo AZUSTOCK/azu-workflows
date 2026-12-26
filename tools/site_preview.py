@@ -59,7 +59,7 @@ class SitePreviewHandler(SimpleHTTPRequestHandler):
         if not SHELL_HTML_PATH.is_file():
             return False
         svgs_raw = SVGS_JSON_PATH.read_text(encoding="utf-8").replace("</", "<\\/") if SVGS_JSON_PATH.is_file() else "{}"
-        base_css = BASE_UI_CSS_PATH.read_text(encoding="utf-8").replace("</style", "<\/style") if BASE_UI_CSS_PATH.is_file() else ""
+        base_css = BASE_UI_CSS_PATH.read_text(encoding="utf-8").replace("</style", "<\\/style") if BASE_UI_CSS_PATH.is_file() else ""
         html = (
             SHELL_HTML_PATH.read_text(encoding="utf-8")
             .replace("__AZU_BASE_UI_CSS__", base_css)
