@@ -15,7 +15,15 @@ AzuWorkflows 可依需求**分開導入**，不需要一次全部採用：
    python scripts/import_changelog.py CHANGELOG.md --prefix v
    # 或安裝套件後執行：azu-import-changelog CHANGELOG.md --prefix v
    ```
-2. **純用本機 GUI 工具中心（免設定 CI/CD）**：直接執行 `azu-hub`（或 `azu_hub.bat`／`./azu_hub.sh`）即可在任意本機專案使用 Git、文件、SEO、圖片與安全檢查工具，不強制綁定 GitHub Actions。
+2. **純用本機 GUI 工具中心（透過 PyPI 安裝，免 clone、免設定 CI/CD）**：用 `pipx` 或 `uv` 全域安裝後，進到任意本機專案直接執行 `azu` 即可啟動 Git、文件、SEO、圖片與安全檢查工具：
+   ```bash
+   pipx install azu-workflows    # 或：uv tool install azu-workflows / pip install azu-workflows
+   cd /path/to/your-repo
+   azu                           # 啟動本機 Project Hub（自動鎖定最近的 .git 根目錄）
+   azu init                      # 啟動 GitHub Actions Workflow 設定精靈
+   azu git --check               # 執行 Git Workbench CLI 檢查
+   # 免安裝直接試用：uvx azu-workflows
+   ```
 
 ## 核心特色
 

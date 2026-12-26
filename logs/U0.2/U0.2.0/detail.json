@@ -1,0 +1,6 @@
+{
+  "version": "U0.2.0",
+  "status": "FEATURE",
+  "date": "2026-12-26",
+  "description": "PyPI-ready packaging (`azu` CLI, `azu_workflows.*` namespace isolation, user-data path decoupling), read-only wheel CI gate, and OIDC PyPI publishing"
+}

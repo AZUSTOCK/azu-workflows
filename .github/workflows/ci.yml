@@ -26,10 +26,12 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile-check Python syntax
-        run: python -W error::SyntaxWarning -m compileall -q scripts tools tests
+        run: python -W error::SyntaxWarning -m compileall -q azu_workflows scripts tools tests
       - name: Run text & encoding inspector
         run: python -m tools.text_inspector .
       - name: Run repo guard
         run: python -m tools.repo_guard .
       - name: Run unit tests
         run: python -m tests.run_tests
+      - name: Verify PyPI wheel namespace & read-only install
+        run: python scripts/verify_wheel_install.py

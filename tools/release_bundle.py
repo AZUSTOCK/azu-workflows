@@ -1449,7 +1449,6 @@ def main(argv: list[str] | None = None) -> int:
         argv,
         description="Release Bundle Studio & ZIP packager.",
         label="Release Bundle Studio",
-        default_root=Path(__file__).resolve().parent.parent,
         scan_fn=preview_release_bundle,
         format_summary=lambda rep: (
             f"Release Bundle ({rep.get('zip_name') or '-'}): "

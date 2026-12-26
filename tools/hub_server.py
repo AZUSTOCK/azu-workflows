@@ -1069,6 +1069,14 @@ def _resolve_allowed_backup_root(
     raise ValueError("Target repository is not in the allowed tracked repositories list.")
 
 
+_USER_BACKUP_PREFIX = "@user-backups/init_workflow"
+
+
+def _user_init_workflow_backup_dir(root: Path) -> Path:
+    import paths as _azu_paths
+    return _azu_paths.get_backup_root("init_workflow") / root.name
+
+
 def list_repo_backups(root_dir: Path) -> dict:
     """List removable backup entries across .azu-backups, tools/.backups, and tools/**/backups."""
     from datetime import datetime
@@ -1131,6 +1139,25 @@ def list_repo_backups(root_dir: Path) -> dict:
                             _append_entry(snap, broot_rel)
                 continue
             _append_entry(child, broot_rel)
+    user_iw_dir = _user_init_workflow_backup_dir(root)
+    if user_iw_dir.is_dir():
+        try:
+            for snap in sorted(user_iw_dir.iterdir(), reverse=True):
+                fc, sz, mt = _entry_stats(snap)
+                is_dir = snap.is_dir()
+                items.append({
+                    "rel_path": f"{_USER_BACKUP_PREFIX}/{snap.name}",
+                    "root": _USER_BACKUP_PREFIX,
+                    "kind": "dir" if is_dir else "file",
+                    "files": fc,
+                    "size": sz,
+                    "restorable": False,
+                    "sample_files": [],
+                    "modified": datetime.fromtimestamp(mt).strftime("%Y-%m-%d %H:%M:%S"),
+                    "_mt": mt,
+                })
+        except OSError:
+            pass
     items.sort(key=lambda x: x["_mt"], reverse=True)
     for it in items:
         it.pop("_mt", None)
@@ -1188,24 +1215,36 @@ def delete_repo_backups(root_dir: Path, rel_paths: list[str], *, use_trash: bool
     import shutil as _shutil
     root = Path(root_dir).resolve()
     allowed_roots = _discover_backup_roots(root)
-    valid_targets: list[tuple[Path, int]] = []
+    user_iw_dir = _user_init_workflow_backup_dir(root).resolve()
+    valid_targets: list[tuple[Path, int, str]] = []
     seen_targets: set[Path] = set()
     for rel in (rel_paths or []):
         if not isinstance(rel, str) or not rel.strip():
             continue
-        target = (root / rel.strip()).resolve()
-        if target in seen_targets or target in allowed_roots or target == root:
-            continue
-        if not any(target.is_relative_to(ar) for ar in allowed_roots):
-            continue
-        if not target.exists():
+        raw = rel.strip()
+        if raw.startswith(f"{_USER_BACKUP_PREFIX}/"):
+            sub = raw[len(_USER_BACKUP_PREFIX) + 1:]
+            if not sub or "/" in sub or "\\" in sub or sub in (".", ".."):
+                continue
+            target = (user_iw_dir / sub).resolve()
+            if not target.is_relative_to(user_iw_dir) or target == user_iw_dir:
+                continue
+            label_rel = f"{_USER_BACKUP_PREFIX}/{target.name}"
+        else:
+            target = (root / raw).resolve()
+            if target in allowed_roots or target == root:
+                continue
+            if not any(target.is_relative_to(ar) for ar in allowed_roots):
+                continue
+            label_rel = target.relative_to(root).as_posix()
+        if target in seen_targets or not target.exists():
             continue
         seen_targets.add(target)
         try:
             _, sz, _ = _entry_stats(target)
         except OSError:
             sz = 0
-        valid_targets.append((target, sz))
+        valid_targets.append((target, sz, label_rel))
 
     deleted: list[str] = []
     freed = 0
@@ -1213,19 +1252,20 @@ def delete_repo_backups(root_dir: Path, rel_paths: list[str], *, use_trash: bool
     want_trash = bool(use_trash) and tool_runtime.can_use_recycle_bin()
 
     if want_trash and valid_targets:
-        size_map = {t: sz for t, sz in valid_targets}
-        removed_paths, error_msg = tool_runtime.send_to_recycle_bin([t for t, _ in valid_targets])
+        meta_map = {t: (sz, lbl) for t, sz, lbl in valid_targets}
+        removed_paths, error_msg = tool_runtime.send_to_recycle_bin([t for t, _, _ in valid_targets])
         for rp in removed_paths:
-            deleted.append(rp.relative_to(root).as_posix())
-            freed += size_map.get(rp, 0)
+            sz, lbl = meta_map.get(rp, (0, rp.name))
+            deleted.append(lbl)
+            freed += sz
     else:
-        for target, sz in valid_targets:
+        for target, sz, lbl in valid_targets:
             try:
                 if target.is_dir():
                     _shutil.rmtree(target)
                 else:
                     target.unlink(missing_ok=True)
-                deleted.append(target.relative_to(root).as_posix())
+                deleted.append(lbl)
                 freed += sz
             except OSError as exc:
                 error_msg = str(exc)
@@ -1981,7 +2021,7 @@ def _probe_single_repo_health(repo_path: Path, display_name: str = "") -> dict:
     # Backup footprint (.azu-backups + tools/.backups)
     bk_count = 0
     bk_bytes = 0
-    for bk_dir in (repo_path / ".azu-backups", repo_path / "tools" / ".backups"):
+    for bk_dir in (repo_path / ".azu-backups", repo_path / "tools" / ".backups", _user_init_workflow_backup_dir(repo_path)):
         if not bk_dir.is_dir():
             continue
         try:
@@ -2128,7 +2168,7 @@ def scan_repo_storage(root_dir: Path) -> dict:
     dp_fc, dp_bc, dp_paths = _summarize_dirs(deep_dirs)
     bd_fc, bd_bc, bd_paths = _summarize_dirs(build_dirs)
 
-    bk_dirs = [d for d in (base / ".azu-backups", base / "tools" / ".backups") if d.is_dir()]
+    bk_dirs = [d for d in (base / ".azu-backups", base / "tools" / ".backups", _user_init_workflow_backup_dir(base)) if d.is_dir()]
     bk_fc, bk_bc, bk_paths = _summarize_dirs(bk_dirs)
 
     categories = [

@@ -221,7 +221,7 @@ def _run_config_mode(args: argparse.Namespace, repo_root: Path) -> list[Path]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build Release ZIP bundle for GitHub Release.")
-    parser.add_argument("--repo-root", default=str(Path(__file__).resolve().parent.parent), help="Repository root path")
+    parser.add_argument("--repo-root", default=str(Path.cwd()), help="Repository root path")
     parser.add_argument("--config", default="", help="Optional path to .release_bundle.json for generic repo bundling")
     parser.add_argument("--tag", default="dev", help="Release tag used in output filename and root folder")
     parser.add_argument("--out", default="", help="Explicit output ZIP path")

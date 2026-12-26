@@ -585,7 +585,6 @@ def main(argv=None) -> int:
         argv,
         description="AZUSTOCK Meta / OG Share Card & SEO Inspector",
         label="SEO Inspector",
-        default_root=REPO_ROOT,
         scan_fn=inspect_site_seo,
         format_summary=lambda rep: (
             f"SEO Inspector: pages={(rep.get('summary') or {}).get('page_count', 0)} "

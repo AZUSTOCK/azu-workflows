@@ -15,7 +15,15 @@ AzuWorkflows can be adopted in **two independent ways** — you do not need both
    python scripts/import_changelog.py CHANGELOG.md --prefix v
    # or after pip install -e .: azu-import-changelog CHANGELOG.md --prefix v
    ```
-2. **Local Tools Hub Only (standalone desktop/web suite)**: Run `azu-hub` (`azu_hub.bat` / `./azu_hub.sh`) on any local repository for Git, Docs, SEO, Media, and Guard tools — no GitHub Actions setup required.
+2. **Local Tools Hub Only (PyPI / zero-clone CLI & Web UI)**: Install globally via `pipx` / `uv` (or try without installing) and run `azu` inside any local repository for Git, Docs, SEO, Media, and Guard tools — no GitHub Actions setup required:
+   ```bash
+   pipx install azu-workflows    # or: uv tool install azu-workflows / pip install azu-workflows
+   cd /path/to/your-repo
+   azu                           # launch local Project Hub (auto-detects nearest .git root)
+   azu init                      # launch GitHub Actions Workflow Setup Wizard
+   azu git --check               # run Git Workbench CLI check
+   # Try without installing: uvx azu-workflows
+   ```
 
 ## Key Features
 

@@ -70,19 +70,42 @@ except ImportError:
     shared_lib = None  # type: ignore[assignment]
 load_hub_config = _hub_server.load_hub_config
 _hub_task_snapshot = _hub_server.hub_task_snapshot
-BACKUP_ROOT = TOOLS_DIR / ".backups" / "init_workflow"
+import atomic_io as _atomic_io  # noqa: E402
+import paths as _azu_paths  # noqa: E402
+_DEFAULT_BACKUP_ROOT = _azu_paths.get_backup_root("init_workflow")
+BACKUP_ROOT = _DEFAULT_BACKUP_ROOT
 try:
     from diff_utils import diff_file_map
 except ImportError:
     from tools.diff_utils import diff_file_map
 
-REGISTRY_PATH = TOOLS_DIR / ".managed_repos.json"
+LEGACY_REGISTRY_PATH = TOOLS_DIR / ".managed_repos.json"
+_DEFAULT_REGISTRY_PATH = _azu_paths.get_registry_path()
+REGISTRY_PATH = _DEFAULT_REGISTRY_PATH
+
+
+def _active_registry_path() -> Path:
+    """Return active registry path, honoring dynamic AZU_HOME and test monkeypatches."""
+    if REGISTRY_PATH != _DEFAULT_REGISTRY_PATH:
+        return Path(REGISTRY_PATH)
+    return _azu_paths.get_registry_path()
+
+
+def _active_backup_root() -> Path:
+    """Return active backup root, honoring dynamic AZU_HOME and test monkeypatches."""
+    if BACKUP_ROOT != _DEFAULT_BACKUP_ROOT:
+        return Path(BACKUP_ROOT)
+    return _azu_paths.get_backup_root("init_workflow")
+
 
 def load_registry() -> list[dict]:
-    if not REGISTRY_PATH.is_file():
+    reg_path = _active_registry_path()
+    if REGISTRY_PATH == _DEFAULT_REGISTRY_PATH and not reg_path.is_file():
+        _azu_paths.migrate_legacy_registry(LEGACY_REGISTRY_PATH, reg_path)
+    if not reg_path.is_file():
         return []
     try:
-        data = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
+        data = json.loads(reg_path.read_text(encoding="utf-8"))
         if isinstance(data, list):
             return [item for item in data if isinstance(item, dict) and item.get("target_dir")]
     except (OSError, ValueError):
@@ -91,8 +114,8 @@ def load_registry() -> list[dict]:
 
 
 def save_registry(entries: list[dict]) -> None:
-    REGISTRY_PATH.parent.mkdir(parents=True, exist_ok=True)
-    REGISTRY_PATH.write_text(json.dumps(entries, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    reg_path = _active_registry_path()
+    _atomic_io.atomic_write_json(reg_path, entries, indent=2)
 
 
 def _clean_registry_options(options: dict) -> dict:
@@ -1370,7 +1393,8 @@ def backup_existing_workflows(target_root: Path, rel_paths: list[str]) -> str | 
     if not existing:
         return None
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-    repo_backup_root = BACKUP_ROOT / target_root.name
+    backup_root = _active_backup_root()
+    repo_backup_root = backup_root / target_root.name
     dest_root = repo_backup_root / stamp
     for rel in existing:
         src = target_root / rel
@@ -2414,7 +2438,7 @@ def _start_managed_project_hub(proj_dir: Path) -> dict:
     return tool_runtime.start_managed_http_subproc(
         _PROJECT_HUB_PROCS,
         key,
-        cmd_prefix=[sys.executable, "-m", "tools.project_hub", "--root", key],
+        cmd_prefix=[sys.executable, "-m", _azu_paths.resolve_module_name("tools.project_hub"), "--root", key],
         cwd=ROOT_DIR,
         preferred_port=8790,
         label="Project Hub",
@@ -2739,7 +2763,7 @@ def run_web_wizard(host: str, port: int, open_browser: bool, open_page: str = "h
         server.server_close()
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description="Launch the AZUSTOCK/azu-workflows setup wizard.")
     parser.add_argument("--target", help="Target repository directory (enables non-interactive CLI mode)")
     parser.add_argument("--workflows", default="discord", help="Comma-separated: discord,log_release,pypi,pages,python_ci")
@@ -2756,7 +2780,7 @@ def main():
     parser.add_argument("pos_root", nargs="?", default="", help="Optional dragged folder path for version-log page")
     parser.add_argument("--no-browser", "--no-open", dest="no_browser", action="store_true", help="Do not auto-open browser tab")
     parser.add_argument("--open", "--page", dest="open_page", choices=["hub", *_HUB_TOOL_PAGES], default="hub", help="Initial page to open")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if not args.target:
         initial_root = args.root or args.pos_root

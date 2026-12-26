@@ -2425,7 +2425,7 @@ def run_audit_tool_cli(
     *,
     description: str,
     label: str,
-    default_root: Path,
+    default_root: Path | None = None,
     scan_fn,
     format_summary,
     has_failure,
@@ -2434,9 +2434,11 @@ def run_audit_tool_cli(
 ) -> int:
     """Shared CLI + local GUI launcher for standalone audit tools (--root/--port/--no-browser/--check/--json)."""
     import argparse
+    import paths as _azu_paths
 
+    effective_default = default_root if default_root is not None else _azu_paths.resolve_work_root()
     parser = argparse.ArgumentParser(description=description)
-    parser.add_argument("--root", type=Path, default=default_root)
+    parser.add_argument("--root", type=Path, default=effective_default)
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--check", action="store_true", help=check_help)

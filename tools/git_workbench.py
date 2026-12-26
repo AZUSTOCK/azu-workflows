@@ -3342,7 +3342,6 @@ def main(argv=None) -> int:
         argv,
         description="AZUSTOCK Git Workbench (Stash, Branches, History & Safe Undo)",
         label="Git Workbench",
-        default_root=REPO_ROOT,
         scan_fn=inspect_git_workbench,
         format_summary=lambda rep: (
             f"Git Workbench ({rep.get('branch') or '-'}): "

@@ -756,8 +756,8 @@ class TestCommitTrackingHelpers(unittest.TestCase):
 
         pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         scripts = pyproject.get("project", {}).get("scripts", {})
-        self.assertEqual(scripts.get("azu-hub"), "tools.init_workflow:main")
-        self.assertEqual(scripts.get("azu-project-hub"), "tools.project_hub:main")
+        self.assertEqual(scripts.get("azu-hub"), "azu_workflows.tools.init_workflow:main")
+        self.assertEqual(scripts.get("azu-project-hub"), "azu_workflows.tools.project_hub:main")
         self.assertTrue((ROOT / "tools" / "__init__.py").is_file())
 
         hub_cfg = json.loads((ROOT / "tools" / "hub_config.json").read_text(encoding="utf-8"))

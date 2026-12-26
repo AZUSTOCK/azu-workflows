@@ -38,8 +38,8 @@ _MARKER_RE_CACHE: dict[str, re.Pattern[str]] = {}
 
 
 def _license_cache_dir() -> Path:
-    base = Path.home() / ".cache" / "azu_workflows" / "licenses"
-    return base
+    import paths as _azu_paths
+    return _azu_paths.get_cache_dir("licenses")
 
 
 def load_builtin_licenses() -> list[dict]:
@@ -1195,7 +1195,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--port", type=int, default=0)
     ap.add_argument("--no-browser", "--no-open", dest="no_browser", action="store_true")
     args = ap.parse_args(argv)
-    default_root = Path(args.root).resolve() if args.root else ROOT_DIR
+    import paths as _azu_paths
+    default_root = _azu_paths.resolve_work_root(args.root or None)
 
     def _on_get(handler, req_path: str, _qs: dict) -> bool:
         if req_path == "/api/docs/default-root":

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "azu-workflows"
-version = "0.1.2"
+version = "0.2.0"
 description = "Reusable GitHub Actions workflows, log-driven release engine, and zero-dependency local GUI Project Hub."
 readme = "README.md"
 license = { text = "MIT" }
@@ -31,21 +31,31 @@ ui = ["azucout>=0.1.0"]
 all = ["Pillow>=10.0.0", "azucout>=0.1.0"]
 
 [project.scripts]
-azu-hub = "tools.init_workflow:main"
-azu-project-hub = "tools.project_hub:main"
-azu-import-changelog = "scripts.import_changelog:main"
+azu = "azu_workflows.tools.cli:main"
+azu-hub = "azu_workflows.tools.init_workflow:main"
+azu-project-hub = "azu_workflows.tools.project_hub:main"
+azu-import-changelog = "azu_workflows.scripts.import_changelog:main"
 
 [project.urls]
 Homepage = "https://github.com/AZUSTOCK/azu-workflows"
 Repository = "https://github.com/AZUSTOCK/azu-workflows"
 Issues = "https://github.com/AZUSTOCK/azu-workflows/issues"
 
-[tool.setuptools.packages.find]
-where = ["."]
-include = ["tools*", "scripts*"]
+[tool.setuptools]
+packages = [
+  "azu_workflows",
+  "azu_workflows.tools",
+  "azu_workflows.scripts",
+  "azu_workflows.scripts.version_log_studio",
+]
+
+[tool.setuptools.package-dir]
+"azu_workflows" = "azu_workflows"
+"azu_workflows.tools" = "tools"
+"azu_workflows.scripts" = "scripts"
 
 [tool.setuptools.package-data]
-tools = [
+"azu_workflows.tools" = [
   "*.html",
   "*.css",
   "*.js",
@@ -55,7 +65,7 @@ tools = [
   "guides/*.md",
   "templates/*",
 ]
-scripts = [
+"azu_workflows.scripts" = [
   "*.json",
   "version_log_studio/*.html",
   "version_log_studio/*.md",

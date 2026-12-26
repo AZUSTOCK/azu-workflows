@@ -365,7 +365,6 @@ def main(argv: list[str] | None = None) -> int:
         argv,
         description="AZUSTOCK Media Publish Pipeline (Crop/Resize -> WebP -> EXIF)",
         label="Media Pipeline",
-        default_root=REPO_ROOT,
         scan_fn=scan_media_pipeline,
         format_summary=lambda rep: (
             f"Total: {rep.get('summary', {}).get('total', 0)} image(s) | "

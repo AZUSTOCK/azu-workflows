@@ -744,7 +744,8 @@ def create_handler(default_root: Path):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="AZUSTOCK Windows Launcher Builder & PWA Protocol Bridge")
-    parser.add_argument("--root", type=Path, default=REPO_ROOT)
+    import paths as _azu_paths
+    parser.add_argument("--root", type=Path, default=_azu_paths.resolve_work_root())
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--dispatch", default="", help="Dispatch an azu:// protocol URL to the matching local tool")

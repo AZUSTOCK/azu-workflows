@@ -15,7 +15,15 @@ AzuWorkflows は目的に応じて**どちらか一方のみ**を導入できま
    python scripts/import_changelog.py CHANGELOG.md --prefix v
    # パッケージ導入後は：azu-import-changelog CHANGELOG.md --prefix v
    ```
-2. **ローカル GUI ハブのみ（CI/CD 設定不要）**：`azu-hub`（`azu_hub.bat` / `./azu_hub.sh`）を起動するだけで、Git・ドキュメント・SEO・画像・ガード系ツールを任意のローカルリポジトリで単体利用できます。
+2. **ローカル GUI ハブのみ（PyPI インストール・クローン／CI 設定不要）**：`pipx` や `uv` でグローバル導入し、任意のローカルリポジトリで `azu` を実行するだけで Git・ドキュメント・SEO・画像・ガード系ツールをすぐに使えます：
+   ```bash
+   pipx install azu-workflows    # または：uv tool install azu-workflows / pip install azu-workflows
+   cd /path/to/your-repo
+   azu                           # ローカル Project Hub を起動（最寄りの .git ルートを自動検出）
+   azu init                      # GitHub Actions ワークフロー設定ウィザードを起動
+   azu git --check               # Git Workbench CLI チェックを実行
+   # インストールなしで試す：uvx azu-workflows
+   ```
 
 ## 主な機能
 

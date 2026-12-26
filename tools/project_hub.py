@@ -23,6 +23,7 @@ for _p in (str(WF_ROOT), str(TOOLS_DIR)):
         sys.path.insert(0, _p)
 
 import hub_server  # noqa: E402
+import paths as _azu_paths  # noqa: E402
 import tool_runtime  # noqa: E402
 
 HUB_HTML_PATH = TOOLS_DIR / "hub.html"
@@ -373,7 +374,7 @@ def _start_workflows_hub() -> dict:
     """Start (or reuse) azu-workflows' own Hub server on a free local port."""
     return tool_runtime.start_managed_http_subproc(
         _WF_HUB_PROC,
-        cmd_prefix=[sys.executable, "-m", "tools.init_workflow"],
+        cmd_prefix=[sys.executable, "-m", _azu_paths.resolve_module_name("tools.init_workflow")],
         cwd=WF_ROOT,
         preferred_port=8788,
         label="azu-workflows Hub",
@@ -801,7 +802,7 @@ def create_project_hub_handler(project_root: Path):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="AZUSTOCK Universal Project Hub")
-    parser.add_argument("--root", type=Path, default=Path.cwd(), help="Target repository root directory")
+    parser.add_argument("--root", type=Path, default=_azu_paths.resolve_work_root(), help="Target repository root directory")
     parser.add_argument("--port", type=int, default=0, help="Port to bind (0 for automatic)")
     parser.add_argument("--no-open", action="store_true", help="Do not open browser automatically")
     args = parser.parse_args(argv)
