@@ -13,12 +13,14 @@ Generate, inspect, diff, and sync `.github/workflows/*.yml` for any local reposi
 ## 2. Draft Releases (`draft: true`) & Discord Trigger Timing
 - **With `Create as draft (draft)` enabled (default)**: Pushing a non-hidden `logs/` update creates a **GitHub Draft Release** (with assets & `SHA256SUMS.txt`) **without notifying Discord** or triggering cross-repo `repository_dispatch`. Review the draft on GitHub and click **Publish release** to trigger Discord (and PyPI publishing).
 - **With `draft` unchecked**: Pushing `logs/` publishes the Release immediately and chains Discord notification right away.
+- **Auto-Update `CHANGELOG.md` (`generate_changelog`)**: Toggle **Auto-update `CHANGELOG.md`** in Step 3 (`reusable-log-release.yml`) to rebuild and commit/push `CHANGELOG.md` with `[skip ci]` automatically on release.
 
 ## 3. Release Assets & `.gitattributes`
 - Expand **Release Assets & `.gitattributes` Bundle Control** in Step 3 to manage `export-ignore` rules, generate `.release_bundle.json`, upload `SHA256SUMS.txt`, preview exported/excluded files, or configure post-release `dispatch_repo` triggers.
 
-## 4. 3-Way Baseline Sync & Customization Protection
-- **3-State Sync Tracking**: Tracked repositories record `template_hashes` so you can see at a glance whether workflows are **`Synced`**, **`Synced · N customized`**, **`Template Update`**, or **`Both Modified`**.
+## 4. 3-Way Template Merge & Customization Protection
+- **Grouped Tracked List & Streamlined Actions**: Tracked repositories are grouped into **Needs Update / Attention** vs. **Synced**, keeping primary actions visible while tucking secondary actions into the **`⋯`** menu.
+- **True 3-Way Merge (`git merge-file`)**: Baseline snapshots stored under `template_bases/` let the wizard distinguish upstream template updates from your local edits (`Synced`, `Synced · N customized`, `Template Update`, `Both Modified`). Non-overlapping local edits merge cleanly (`auto_merged_files`), while overlapping edits emit standard conflict markers (`conflict_files`) and show a confirmation guard before writing unresolved `<<<<<<< Local (Disk)` markers to disk.
 - **Preserved Custom Blocks**: Wrap hand-edited YAML lines between `# azu:custom-start` and `# azu:custom-end` to preserve them automatically across template updates.
 - **Per-File Opt-Out & Pinning**: Add `# azu-workflows: ignore` to a workflow header to opt out of syncing, or use **Pin / Unpin** and **Keep Current as Baseline** (available both in the repo list and inside the Diff Modal) to lock customized workflows without false drift alerts.
 

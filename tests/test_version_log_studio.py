@@ -797,7 +797,7 @@ class TestVersionLogStudio(unittest.TestCase):
                 (proj_dir / '.github' / 'workflows').mkdir(parents=True)
                 (proj_dir / '.github' / 'workflows' / 'ci.yml').write_text('name: CI\n', encoding='utf-8')
                 bk_path = Path(init_workflow.backup_existing_workflows(proj_dir, ['.github/workflows/ci.yml']))
-                self.assertEqual(bk_path.parent.name, 'demo_repo')
+                self.assertTrue(bk_path.parent.name.startswith('demo_repo_'))
                 self.assertEqual(init_workflow.find_latest_repo_backup('demo_repo'), bk_path)
             finally:
                 init_workflow.BACKUP_ROOT = orig_bk_root
@@ -1181,6 +1181,191 @@ class TestVersionLogStudio(unittest.TestCase):
             self.assertEqual(len(res["backups"]), 2)
             for b_rel in res["backups"]:
                 self.assertTrue((root / b_rel).is_file())
+
+    def test_git_fetch_remote_and_preflight_fetch_route(self):
+        from scripts.version_log_studio.studio_server import handle_vls_post
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            # 1. Non-git directory returns safely without error
+            plain = tmp_path / "plain"
+            plain.mkdir()
+            eng_plain = VersionLogEngine(plain, config_store_dir=tmp_path / "_cfg_plain")
+            r_plain = eng_plain.git_fetch_remote()
+            self.assertTrue(r_plain["ok"])
+            self.assertFalse(r_plain["fetched"])
+            self.assertEqual(r_plain.get("reason"), "not_git")
+
+            # 2. Real bare remote + two clones: detects remote commit/tag update
+            bare = tmp_path / "remote.git"
+            subprocess.run(["git", "init", "--bare", str(bare)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            c1 = tmp_path / "clone1"
+            subprocess.run(["git", "clone", str(bare), str(c1)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=c1, check=True)
+            subprocess.run(["git", "config", "user.name", "Tester"], cwd=c1, check=True)
+            (c1 / "a.txt").write_text("v1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "a.txt"], cwd=c1, check=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=c1, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["git", "push", "origin", "HEAD"], cwd=c1, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+            c2 = tmp_path / "clone2"
+            subprocess.run(["git", "clone", str(bare), str(c2)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=c2, check=True)
+            subprocess.run(["git", "config", "user.name", "Tester"], cwd=c2, check=True)
+            (c2 / "a.txt").write_text("v2\n", encoding="utf-8")
+            subprocess.run(["git", "add", "a.txt"], cwd=c2, check=True)
+            subprocess.run(["git", "commit", "-m", "remote update"], cwd=c2, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["git", "push", "origin", "HEAD"], cwd=c2, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+            eng_c1 = VersionLogEngine(c1, config_store_dir=tmp_path / "_cfg_c1")
+            code, payload = handle_vls_post(eng_c1, "/preflight/fetch", {})
+            self.assertEqual(int(code), 200)
+            self.assertTrue(payload["ok"] and payload["fetched"] and payload["changed"], payload)
+
+            # Second fetch with no new remote refs reports changed=False
+            code2, payload2 = handle_vls_post(eng_c1, "/preflight/fetch", {})
+            self.assertEqual(int(code2), 200)
+            self.assertTrue(payload2["ok"] and payload2["fetched"] and not payload2["changed"], payload2)
+
+        repo_root = Path(__file__).resolve().parents[1]
+        preflight_js = (repo_root / "scripts" / "version_log_studio" / "assets" / "studio_preflight.js").read_text(encoding="utf-8")
+        self.assertIn("function _vlsScheduleBgGitFetch(", preflight_js)
+        self.assertIn("/preflight/fetch", preflight_js)
+        ws_js = (repo_root / "scripts" / "version_log_studio" / "assets" / "studio_workspace.js").read_text(encoding="utf-8")
+        self.assertIn("_vlsScheduleBgGitFetch", ws_js)
+
+    def test_sticky_aware_scroll_jump_helper_and_vls_blocks(self):
+        """azuScrollCardIntoView must auto-clear sticky toolbars and VLS block jump must use it."""
+        repo_root = Path(__file__).resolve().parents[1]
+        modals_js = (repo_root / "tools" / "shared_ui_modals.js").read_text(encoding="utf-8")
+        self.assertIn("function azuMeasureStickyTop(", modals_js)
+        self.assertIn("global.azuMeasureStickyTop = azuMeasureStickyTop", modals_js)
+        self.assertIn("align === 'start'", modals_js)
+        self.assertIn("cfg.stickyOffset", modals_js)
+
+        base_css = (repo_root / "tools" / "base_ui.css").read_text(encoding="utf-8")
+        self.assertIn("scroll-padding-top: 56px;", base_css)
+
+        core_js = (repo_root / "scripts" / "version_log_studio" / "assets" / "studio_core.js").read_text(encoding="utf-8")
+        self.assertIn("window.azuScrollCardIntoView(wrap, target, { align: 'start', padTop: 12, sync: true })", core_js)
+        self.assertIn("window.azuScrollCardIntoView(blocksWrap, nextRow || field, { align: 'nearest', padTop: 12, padBottom: 20, sync: true })", core_js)
+
+        # Functional Node.js verification against real shared_ui_modals.js
+        node_bin = shutil.which("node")
+        if node_bin:
+            script = r"""
+const fs = require('fs');
+const vm = require('vm');
+const code = fs.readFileSync('tools/shared_ui_modals.js', 'utf8');
+const ctx = {
+  window: {},
+  document: {},
+  getComputedStyle: (el) => ({ position: el._pos || 'static' }),
+};
+ctx.window = ctx;
+vm.runInNewContext(code, ctx);
+
+let scrolledTo = null;
+const toolbar = {
+  _pos: 'sticky',
+  hidden: false,
+  offsetParent: {},
+  getBoundingClientRect: () => ({ top: 100, bottom: 146, height: 46 }),
+  contains: () => false,
+};
+const target = {
+  _pos: 'static',
+  hidden: false,
+  offsetParent: {},
+  getBoundingClientRect: () => ({ top: 420, bottom: 520, height: 100 }),
+};
+const container = {
+  clientHeight: 400,
+  scrollTop: 0,
+  children: [toolbar, target],
+  querySelectorAll: () => [toolbar],
+  getBoundingClientRect: () => ({ top: 100, bottom: 500, height: 400 }),
+  scrollTo: (arg) => { scrolledTo = arg; },
+};
+
+const measured = ctx.azuMeasureStickyTop(container, null, target);
+if (measured !== 46) throw new Error('expected stickyTop=46, got ' + measured);
+
+ctx.azuScrollCardIntoView(container, target, { align: 'start', padTop: 12, sync: true });
+// target cardTop = (420 - 100) + 0 = 320; effTop = 46 + 12 = 58; destTop = 262
+if (!scrolledTo || scrolledTo.top !== 262) {
+  throw new Error('expected destTop=262, got ' + JSON.stringify(scrolledTo));
+}
+
+// Explicit stickyOffset override
+scrolledTo = null;
+ctx.azuScrollCardIntoView(container, target, { align: 'start', padTop: 10, stickyOffset: 80, sync: true });
+if (!scrolledTo || scrolledTo.top !== 230) {
+  throw new Error('expected override destTop=230, got ' + JSON.stringify(scrolledTo));
+}
+console.log('OK');
+"""
+            res = subprocess.run([node_bin, "-e", script], cwd=repo_root, capture_output=True, text=True, check=True)
+            self.assertEqual(res.stdout.strip(), "OK")
+
+            # Verify stacked sticky bars + auto scroll parent + horizontal azuScrollItemIfClipped padLeft/padRight
+            script2 = r"""
+const fs = require('fs');
+const vm = require('vm');
+const modCode = fs.readFileSync('tools/shared_ui_modals.js', 'utf8');
+const ctx = {
+  window: {},
+  document: { scrollingElement: null, documentElement: null, body: null },
+  innerHeight: 600,
+  scrollY: 0,
+  getComputedStyle: (el) => ({ position: el._pos || 'static', overflowY: el._ovY || 'visible' }),
+};
+ctx.window = ctx;
+vm.runInNewContext(modCode, ctx);
+
+const topbar = { _pos: 'sticky', hidden: false, offsetParent: {}, getBoundingClientRect: () => ({ top: 0, bottom: 48, height: 48 }), contains: () => false };
+const subbar = { _pos: 'sticky', hidden: false, offsetParent: {}, getBoundingClientRect: () => ({ top: 48, bottom: 88, height: 40 }), contains: () => false };
+const midSticky = { _pos: 'sticky', hidden: false, offsetParent: {}, getBoundingClientRect: () => ({ top: 360, bottom: 390, height: 30 }), contains: () => false };
+let scrolled = null;
+const pane = {
+  _ovY: 'auto',
+  clientHeight: 500,
+  scrollHeight: 1500,
+  scrollTop: 0,
+  children: [topbar, subbar, midSticky],
+  querySelectorAll: () => [topbar, subbar, midSticky],
+  getBoundingClientRect: () => ({ top: 0, bottom: 500, height: 500 }),
+  scrollTo: (a) => { scrolled = a; },
+};
+const row = {
+  parentElement: pane,
+  getBoundingClientRect: () => ({ top: 400, bottom: 440, height: 40 }),
+};
+const stacked = ctx.azuMeasureStickyTop(pane, null, row);
+if (stacked !== 88) throw new Error('expected stacked=88, got ' + stacked);
+ctx.azuScrollCardIntoView(null, row, { align: 'start', padTop: 12, sync: true });
+if (!scrolled || scrolled.top !== 300) throw new Error('expected auto-parent destTop=300, got ' + JSON.stringify(scrolled));
+console.log('OK2');
+"""
+            res2 = subprocess.run([node_bin, "-e", script2], cwd=repo_root, capture_output=True, text=True, check=True)
+            self.assertEqual(res2.stdout.strip(), "OK2")
+
+        shared_js = (repo_root / "tools" / "shared_ui.js").read_text(encoding="utf-8")
+        self.assertIn("global.azuMountGuideToc = function (tocListEl, contentEl, headings, opts)", shared_js)
+        self.assertIn("const topInset = typeof cfg.topInset === 'number'", shared_js)
+        self.assertIn("const padLeft = (typeof cfg.padLeft === 'number')", shared_js)
+
+        diff_js = (repo_root / "tools" / "diff_ui.js").read_text(encoding="utf-8")
+        self.assertIn('window.azuScrollCardIntoView(scroller, target', diff_js)
+
+        self.assertIn("body:has(.azu-float-bar.is-open) :is(.azu-block-wrap, .azu-list, .tbl-wrap, .gw-list)", base_css)
+        for rel in (
+            "tools/repo_docs_studio_assets/repo_docs_studio.js",
+            "tools/git_workbench_assets/gw_core.js",
+            "tools/i18n_studio_assets/i18n_studio.js",
+            "tools/exif_inspector_assets/exif_inspector.js",
+        ):
+            self.assertIn("window.azuScrollCardIntoView(", (repo_root / rel).read_text(encoding="utf-8"), rel)
 
 if __name__ == '__main__':
     unittest.main()

@@ -9,7 +9,9 @@ site-packages or treat site-packages as the user's target project:
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
+import re
 import os
 import shutil
 import sys
@@ -78,6 +80,28 @@ def get_backup_root(namespace: str = "init_workflow") -> Path:
     return get_user_data_dir() / "backups" / clean
 
 
+
+
+def project_backup_bucket(target_dir: str | Path) -> str:
+    """Return a stable, path-scoped backup directory name so same-named folders never collide."""
+    resolved = Path(target_dir).expanduser().resolve()
+    norm = os.path.normcase(str(resolved))
+    digest = hashlib.sha1(norm.encode("utf-8")).hexdigest()[:10]
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", resolved.name.strip()).strip("._-") or "repo"
+    return f"{safe}_{digest}"
+
+
+def get_project_configs_dir(repo_root: Path | None = None) -> Path:
+    """Return writable directory for per-project Version Log Studio configs."""
+    base = Path(repo_root).expanduser().resolve() if repo_root is not None else PKG_ROOT.resolve()
+    parts = {pt.lower() for pt in base.parts}
+    in_site = "site-packages" in parts or "dist-packages" in parts
+    is_ro = base.exists() and not os.access(base, os.W_OK)
+    if in_site or is_ro or (base == PKG_ROOT.resolve() and _is_installed_package(base)):
+        return get_user_data_dir() / "projects"
+    return base / "config" / "projects"
+
+
 def migrate_legacy_registry(
     legacy_path: Path | None = None,
     target_path: Path | None = None,
@@ -121,13 +145,27 @@ def resolve_work_root(explicit: str | Path | None = None) -> Path:
     return Path.cwd().resolve()
 
 
+def _has_azu_module_spec(qualified_name: str) -> bool:
+    """Safely check if a dotted module under azu_workflows exists without raising on missing parents."""
+    parts = qualified_name.split(".")
+    for idx in range(1, len(parts) + 1):
+        prefix = ".".join(parts[:idx])
+        try:
+            if importlib.util.find_spec(prefix) is None:
+                return False
+        except (ModuleNotFoundError, ValueError):
+            return False
+    return True
+
+
 def resolve_module_name(rel_module: str) -> str:
-    """Resolve 'tools.X' / 'scripts.Y' to 'azu_workflows.tools.X' when installed under azu_workflows."""
+    """Resolve 'tools.X' / 'scripts.Y' to 'azu_workflows.tools.X' when that subpackage is actually importable."""
     clean = str(rel_module or "").strip()
     if not clean or clean.startswith("azu_workflows."):
         return clean
-    if _is_installed_package() or importlib.util.find_spec(f"azu_workflows.{clean}") is not None:
-        return f"azu_workflows.{clean}"
+    candidate = f"azu_workflows.{clean}"
+    if _is_installed_package() or _has_azu_module_spec(candidate):
+        return candidate
     return clean
 
 

@@ -1075,5 +1075,170 @@ console.log('STEPPER_AUTO_ADVANCE_OK');
         self.assertIn("STEPPER_AUTO_ADVANCE_OK", proc.stdout)
 
 
+    def test_popover_portal_tooltip_suppression_and_select_upgrade(self):
+        js = """
+const fs = require('fs');
+const vm = require('vm');
+const win = mkBrowserWindow();
+const docListeners = {};
+win.document.addEventListener = (ev, fn) => { (docListeners[ev] = docListeners[ev] || []).push(fn); };
+const allEls = [];
+const origCreate = win.document.createElement;
+win.document.createElement = (tag) => {
+  const el = origCreate(tag);
+  el.isConnected = true;
+  el.closest = function (sel) {
+    let cur = this;
+    while (cur) {
+      if (sel.split(',').some((s) => {
+        s = s.trim();
+        if (s === 'dialog[open]') return cur.tagName === 'DIALOG' && cur.open;
+        if (s.startsWith('.')) {
+          const parts = s.slice(1).split('.');
+          return parts.every((c) => cur.classList && cur.classList.contains(c));
+        }
+        return false;
+      })) return cur;
+      cur = cur.parentNode;
+    }
+    return null;
+  };
+  el.contains = function (node) {
+    let cur = node;
+    while (cur) {
+      if (cur === this) return true;
+      cur = cur.parentNode;
+    }
+    return false;
+  };
+  el.insertBefore = function (newNode, refNode) {
+    newNode.parentNode = this;
+    const idx = this.children.indexOf(refNode);
+    if (idx >= 0) this.children.splice(idx, 0, newNode);
+    else this.children.push(newNode);
+    return newNode;
+  };
+  el.getBoundingClientRect = () => ({ left: 40, right: 200, top: 60, bottom: 90, width: 160, height: 30 });
+  allEls.push(el);
+  return el;
+};
+win.document.querySelectorAll = (sel) => {
+  const parts = sel.split(',').map((s) => s.trim());
+  return allEls.filter((el) => parts.some((s) => {
+    if (!s.startsWith('.')) return false;
+    return s.slice(1).split('.').every((c) => el.classList && el.classList.contains(c));
+  }));
+};
+win.document.body.isConnected = true;
+win.document.body.contains = function (node) {
+  let cur = node;
+  while (cur) { if (cur === this) return true; cur = cur.parentNode; }
+  return false;
+};
+win.Event = function Event(type) { this.type = type; };
+win.HTMLSelectElement = { prototype: {} };
+
+vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), vm.createContext(win), { filename: 'shared_ui.js' });
+
+// 1. Dropdown menu portals to body on open & restores on close
+const mWrap = win.document.createElement('div');
+mWrap.classList.add('azu-menu-wrap');
+const mBtn = win.document.createElement('button');
+const mPop = win.document.createElement('div');
+mPop.classList.add('azu-menu-pop');
+mWrap.appendChild(mBtn);
+mWrap.appendChild(mPop);
+mWrap.querySelector = (s) => (s === '.azu-menu-pop' ? mPop : null);
+win.document.body.appendChild(mWrap);
+
+win.azuBindDropdownMenu(mWrap, mBtn);
+mBtn._emit('click');
+if (!mWrap.classList.contains('open')) throw new Error('menu failed to open');
+if (mPop.parentNode !== win.document.body || !mPop.classList.contains('azu-pop-open')) {
+  throw new Error('menu pop did not portal to document.body');
+}
+// Click inside portaled pop (non-button) must NOT close
+(docListeners.click || []).forEach((fn) => fn({ target: mPop }));
+if (!mWrap.classList.contains('open')) throw new Error('click inside portaled menu should not close it');
+// Click outside must close and restore pop to mWrap
+const outside = win.document.createElement('div');
+(docListeners.click || []).forEach((fn) => fn({ target: outside }));
+if (mWrap.classList.contains('open') || mPop.parentNode !== mWrap || mPop.classList.contains('azu-pop-open')) {
+  throw new Error('click outside did not close and restore menu pop');
+}
+
+// 2. Search picker portals to body on open & restores on close
+const pWrap = win.document.createElement('div');
+pWrap.classList.add('azu-picker');
+const pTrig = win.document.createElement('button');
+const pLbl = win.document.createElement('span');
+const pPop = win.document.createElement('div');
+pPop.classList.add('azu-picker-pop');
+const pSearch = win.document.createElement('input');
+const pList = win.document.createElement('div');
+pPop.appendChild(pSearch);
+pPop.appendChild(pList);
+pWrap.appendChild(pTrig);
+pWrap.appendChild(pPop);
+pWrap.querySelector = (s) => (s === '.azu-picker-pop' ? pPop : null);
+win.document.body.appendChild(pWrap);
+const pk = win.azuBindSearchPicker({ wrap: pWrap, trigger: pTrig, labelEl: pLbl, searchInput: pSearch, listEl: pList });
+pk.setItems([{ value: 'main', label: 'main' }, { value: 'dev', label: 'dev' }]);
+pTrig._emit('click');
+if (pPop.parentNode !== win.document.body || !pPop.classList.contains('azu-pop-open')) {
+  throw new Error('picker pop did not portal to document.body');
+}
+pk.close();
+if (pPop.parentNode !== pWrap || pPop.classList.contains('azu-pop-open')) {
+  throw new Error('picker pop did not restore to wrap on close');
+}
+
+// 3. azuUpgradeSelectToPicker reads options and keeps backing select hidden & synced
+const hostDiv = win.document.createElement('div');
+const sel = win.document.createElement('select');
+const opt1 = win.document.createElement('option');
+opt1.value = 'alpha'; opt1.textContent = 'Alpha';
+const opt2 = win.document.createElement('option');
+opt2.value = 'beta'; opt2.textContent = 'Beta';
+sel.appendChild(opt1);
+sel.appendChild(opt2);
+sel.value = 'beta';
+hostDiv.appendChild(sel);
+win.document.body.appendChild(hostDiv);
+const up = win.azuUpgradeSelectToPicker(sel, { compact: true, mono: true });
+if (!up || !up.wrap.className.includes('is-compact') || !up.wrap.className.includes('is-mono')) {
+  throw new Error('azuUpgradeSelectToPicker classes missing');
+}
+if (sel.style.display !== 'none' || up.picker.getValue() !== 'beta') {
+  throw new Error('azuUpgradeSelectToPicker did not hide select or sync initial value');
+}
+// 4. azuLockRepoInputs must hide upgraded picker wrap too
+win.azuLockRepoInputs(sel, null);
+if (up.wrap.style.display !== 'none' || sel.style.display !== 'none') {
+  throw new Error('azuLockRepoInputs did not hide upgraded picker wrapper');
+}
+// 5. azuPortalPopover mounts into dialog[open] when inside a modal dialog and restores cleanly
+const dlg = win.document.createElement('dialog');
+dlg.open = true;
+const dWrap = win.document.createElement('div');
+const dBtn = win.document.createElement('button');
+const dPop = win.document.createElement('div');
+dWrap.appendChild(dBtn);
+dWrap.appendChild(dPop);
+dlg.appendChild(dWrap);
+win.document.body.appendChild(dlg);
+win.azuPortalPopover(dBtn, dPop, { align: 'right', offset: 4, openClass: 'azu-pop-open' });
+if (dPop.parentNode !== dlg || !dPop.classList.contains('azu-pop-open')) {
+  throw new Error('azuPortalPopover did not mount into active dialog[open]');
+}
+win.azuRestorePopover(dWrap, dPop, { openClass: 'azu-pop-open' });
+if (dPop.parentNode !== dWrap || dPop.classList.contains('azu-pop-open') || dPop.style.position !== '') {
+  throw new Error('azuRestorePopover did not restore popover to owner wrap');
+}
+console.log('PORTAL_AND_UPGRADE_OK');
+"""
+        proc = self._run_node(js, str(TOOLS / "shared_ui.js"), with_dom_mock=True)
+        self.assertIn("PORTAL_AND_UPGRADE_OK", proc.stdout)
+
 if __name__ == "__main__":
     unittest.main()

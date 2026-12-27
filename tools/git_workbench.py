@@ -156,15 +156,17 @@ def _parse_status(root: Path) -> dict:
     lines = out.splitlines()
     branch, upstream, ahead, behind = "-", "", 0, 0
     if lines and lines[0].startswith("## "):
-        hdr = lines[0][3:]
-        if "..." in hdr:
+        hdr = lines[0][3:].strip()
+        if hdr.startswith("No commits yet on "):
+            branch = hdr[len("No commits yet on "):].split(" ", 1)[0].strip()
+        elif hdr.startswith("Initial commit on "):
+            branch = hdr[len("Initial commit on "):].split(" ", 1)[0].strip()
+        elif "..." in hdr:
             b_part, rest = hdr.split("...", 1)
             branch = b_part.strip()
             upstream = rest.split(" ", 1)[0].strip()
         else:
             branch = hdr.split(" ", 1)[0].strip()
-        if branch.startswith("No commits yet on "):
-            branch = branch[len("No commits yet on "):]
         ma = re.search(r"ahead\s+(\d+)", hdr)
         mb = re.search(r"behind\s+(\d+)", hdr)
         ahead = int(ma.group(1)) if ma else 0

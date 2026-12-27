@@ -1,16 +1,16 @@
 # AzuWorkflows
 
-> Language: **English** | [繁體中文](README.zh-Hant.md) | [日本語](README.ja.md)
+> Language: **English** | [繁體中文](https://github.com/AZUSTOCK/azu-workflows/blob/main/README.zh-Hant.md) | [日本語](https://github.com/AZUSTOCK/azu-workflows/blob/main/README.ja.md)
 
 Reusable GitHub Actions workflows, a generic log-driven release and version-tracking engine, and a zero-dependency local GUI Project Hub built for `AZUSTOCK` repositories and any external GitHub project.
 
-![Discord Release Preview](docs/discord-release-preview.svg)
+![Discord Release Preview](https://raw.githubusercontent.com/AZUSTOCK/azu-workflows/main/docs/discord-release-preview.svg)
 
 ## Choose Your Adoption Path
 
 AzuWorkflows can be adopted in **two independent ways** — you do not need both:
 
-1. **GitHub Actions Only (zero download)**: Reference `.github/workflows/reusable-*.yml@U0.1.2` directly in your repository's workflows. No clone or local GUI tools required. Already using standard SemVer (`v1.2.3`) and `CHANGELOG.md` (Keep a Changelog)? Migrate existing entries in one command:
+1. **GitHub Actions Only (zero download)**: Reference `.github/workflows/reusable-*.yml@U0.2.0` directly in your repository's workflows. No clone or local GUI tools required. Already using standard SemVer (`v1.2.3`) and `CHANGELOG.md` (Keep a Changelog)? Migrate existing entries in one command:
    ```bash
    python scripts/import_changelog.py CHANGELOG.md --prefix v
    # or after pip install -e .: azu-import-changelog CHANGELOG.md --prefix v
@@ -25,12 +25,38 @@ AzuWorkflows can be adopted in **two independent ways** — you do not need both
    # Try without installing: uvx azu-workflows
    ```
 
+### CLI Command Reference
+
+After installing `azu-workflows`, `azu`, `azu-workflows`, and `python -m azu_workflows` all invoke the same CLI:
+
+| Command | Purpose |
+| :--- | :--- |
+| `azu` / `azu hub` | Launch the local Universal Project Hub for the current repository. |
+| `azu init` | Launch the GitHub Actions Workflow Setup Wizard (supports CLI flags). |
+| `azu git` | Launch Git Workbench or run non-interactive checks (`azu git --check`). |
+| `azu docs` | Launch Repo Docs Studio (README & LICENSE generator/checker). |
+| `azu changelog <file>` | Import an existing Keep a Changelog `CHANGELOG.md` into `logs/`. |
+| `azu paths [--json]` | Print resolved package, `AZU_HOME` user-data, backup, and work-root paths. |
+| `azu help [command]` / `--help` | Show top-level help or pass `--help` to any subcommand (e.g. `azu git --help`). |
+| `azu --version` (`-V`) | Print the installed `azu-workflows` version. |
+
 ## Key Features
 
 - **Log-Driven GitHub Releases**: Automatically scans `logs/**/detail.json` for the latest public version (supports 3- and 4-segment versions such as `U1.0.1.1`), skips drafts (`hidden: true` / `no_track: true`), and creates tags and GitHub Releases with retry protection.
 - **Styled Discord Release Embeds**: Supports status-based color palettes, pre-release styling (`prerelease_color`, `skip_prerelease`, `suppress_mention_on_prerelease`), role mentions, and flexible author resolution (`author_mode`: `actor` / `owner` / `custom` / `release`).
 - **GitHub Pages & PyPI Automation**: Concurrency-safe static site deployment and PyPI Trusted Publishing (OIDC) with automatic `__version__` syncing from logs and distribution checks.
-- **Unified Local GUI Hub (Python 3.9+ stdlib)**: Single-window local suite for all tools with instant English / Traditional Chinese / Japanese switching, pre-save diff previews, automatic backups, and auto-shutdown when the tab closes.
+- **Unified Local GUI Hub (Python 3.10+ stdlib)**: Single-window local suite for all tools with instant English / Traditional Chinese / Japanese switching, pre-save diff previews, automatic backups, and auto-shutdown when the tab closes.
+
+## Architecture Overview
+
+| Layer | Core Components | Role |
+| :--- | :--- | :--- |
+| **CI/CD & Release** | 12 GitHub Actions (`reusable-*.yml`), `scripts/` | Log-driven Releases, `CHANGELOG.md` sync, OIDC PyPI, Pages, Wiki & Discord |
+| **Python Core & CLI** | `azu_workflows/`, `tools/cli.py`, `tools/paths.py` | Zero-dependency Python 3.10+ CLI, namespace isolation & `AZU_HOME` decoupling |
+| **Local Tool Suite** | 19 localhost tools (`hub_server.py`, `git_workbench`, `init_workflow`, `seo_studio`, …) | Visual Git/PR ops, 3-way template merge, SEO/EXIF/security/link/SVG auditors |
+| **Shared UI System** | `shared_ui*.js`, `diff_ui.js`, `base_ui.css` | Vanilla JS top-layer portals, searchable `.azu-picker`, diff UI & EN/zh-Hant/JA i18n |
+
+For module boundaries, data flows, and design decisions, see [`docs/ARCHITECTURE.md`](https://github.com/AZUSTOCK/azu-workflows/blob/main/docs/ARCHITECTURE.md).
 
 ## Reusable Workflows
 
@@ -63,7 +89,7 @@ permissions:
 
 jobs:
   log-release:
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.1.2
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.2.0
     with:
       logs_dir: "logs"
       tag_prefix: "v"
@@ -71,7 +97,7 @@ jobs:
   discord-notify:
     needs: [log-release]
     if: needs.log-release.outputs.created == 'true'
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.1.2
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.2.0
     with:
       tag: ${{ needs.log-release.outputs.tag }}
       author_mode: "actor" # actor | owner | custom | release
@@ -81,7 +107,7 @@ jobs:
       DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
 ```
 
-See [`examples/`](examples/) for additional workflow templates.
+See [`examples/`](https://github.com/AZUSTOCK/azu-workflows/tree/main/examples) for additional workflow templates.
 
 ## Release Distributions
 
@@ -93,12 +119,12 @@ Each GitHub Release offers four ways to adopt **AzuWorkflows**:
 
 ## Local Tools Hub
 
-Requires **Python 3.9+** (or use the Windows Portable Bundle with embedded Python; zero external core dependencies — optional packages are listed in `requirements-optional.txt`). Double-click `azu_hub.bat` (Windows) or run `./azu_hub.sh` (macOS/Linux) — Git clones include background version checks and one-click `git pull` self-updates — or run:
+Requires **Python 3.10+** (or use the Windows Portable Bundle with embedded Python; zero external core dependencies — optional packages are listed in `requirements-optional.txt`). Double-click `azu_hub.bat` (Windows) or run `./azu_hub.sh` (macOS/Linux) — Git clones include background version checks and one-click `git pull` self-updates — or run:
 
 ```bash
 python tools/init_workflow.py
 # Or install the unified CLI entry point (editable / pipx):
-pip install -e . && azu-hub
+pip install -e . && azu init  # (legacy alias: azu-hub)
 ```
 
 To launch a Project Hub scoped to a single external repository, run `python -m tools.project_hub --root <project_dir>`.
@@ -129,7 +155,7 @@ To launch a Project Hub scoped to a single external repository, run `python -m t
 
 > The Hub also includes an interactive **Scenario Guide & Tool Quick Reference** (`Ctrl+K` command palette, resizable panels/modals with persisted dimensions and viewport clamping, and settings export/import), repo-scoped **Build & Verification Tasks** and **Visual Unit Test Runner** (isolated per-repo state, live progress streaming, master-detail view, KPI filters, and single-test/module reruns), shared **Full-Workbench Expand** (Test Runner, CLI Console, and GitHub Actions CI panel, press `Esc` to exit), one-click **Rerun Failed** for GitHub Actions (`gh` CLI), and Backup Manager with **Local Backup Restore** and **Prune Backups >30d**.
 
-For shortcuts and advanced usage, see [Local Tools Guide (EN)](tools/GUIDE.md) | [本機工具使用指南（繁體中文）](tools/GUIDE.zh-Hant.md).
+For shortcuts and advanced usage, see [Local Tools Guide (EN)](https://github.com/AZUSTOCK/azu-workflows/blob/main/tools/GUIDE.md) | [本機工具使用指南（繁體中文）](https://github.com/AZUSTOCK/azu-workflows/blob/main/tools/GUIDE.zh-Hant.md).
 
 ## Running Tests
 
@@ -146,7 +172,7 @@ python -m tests.run_tests
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+Licensed under the [MIT License](https://github.com/AZUSTOCK/azu-workflows/blob/main/LICENSE).
 
 ### Third-Party Acknowledgements
 

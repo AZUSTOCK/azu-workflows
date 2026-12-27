@@ -602,7 +602,15 @@ async function runSign(relPaths) {
     const panel = document.getElementById('authorPanel');
     if (panel) panel.open = true;
     const inp = document.getElementById('authorNameInput');
-    if (inp) { inp.focus(); inp.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    if (inp) {
+      if (typeof window.azuScrollCardIntoView === 'function') {
+        try { inp.focus({ preventScroll: true }); } catch { inp.focus(); }
+        window.azuScrollCardIntoView(null, inp, { align: 'center', padTop: 12, sync: true });
+      } else {
+        inp.focus();
+        inp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
     return;
   }
   const byRel = new Map(state.items.map(it => [it.rel_path, it]));
@@ -1041,3 +1049,15 @@ if (window.azuBindTemplateTokens) {
     { tok: '{author}', desc: 'Author name', sample: () => (document.getElementById('authorNameInput') && document.getElementById('authorNameInput').value.trim()) || 'Author' },
   ]);
 }
+
+(function _azuUpgradeSelectsAuto() {
+  const apply = () => {
+    if (typeof window.azuUpgradeSelectToPicker !== 'function') return;
+    window.azuUpgradeSelectToPicker('filterMode', { compact: true, minWidth: '170px', maxWidth: '240px' });
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', apply, { once: true });
+  } else {
+    apply();
+  }
+})();

@@ -67,14 +67,16 @@ Use these primitives for standard tool pages, settings panels, auditors, and sin
 
 Use these patterns for multi-pane workbenches (Git Workbench, Embed Studio, Version & Log Studio, Hub).
 
-### 1. Searchable Grouped Picker (`.azu-picker` + `azuBindSearchPicker`)
+### 1. Searchable Grouped Picker (`.azu-picker` + `azuBindSearchPicker` / `azuUpgradeSelectToPicker`)
 - **When to use**: Branch switchers, project/scope selectors, version lists, guide pickers, or any dynamic list with > 6 items or groups.
-- **Implementation**: Keep a hidden `<select>` as `backingSelect` for form/event compatibility and bind `.azu-picker` via `window.azuBindSearchPicker(...)`.
-- **Built-in Guarantees**: Automatically escapes clipping ancestors (`overflow: hidden / clip / auto / scroll`) using `position: fixed; z-index: 9999`, clamps to viewport edges, flips upward near the bottom, repositions on scroll/resize, and supports keyboard navigation.
+- **Implementation**:
+  - For custom markup, keep a hidden `<select>` as `backingSelect` and bind `.azu-picker` via `window.azuBindSearchPicker(...)`.
+  - To upgrade an existing dynamic `<select>` in place without rewriting its `innerHTML` / `value` / `selectedIndex` / `change` listeners, call `window.azuUpgradeSelectToPicker(selectOrId, { compact, mono, minWidth, maxWidth, width, align })` (automatically invoked by `azuPopulateRepoSelect` and hidden in locked mode via `azuLockRepoInputs`).
+- **Built-in Guarantees**: Portals `.azu-picker-pop` into `window.azuGetPortalHost(originEl)` (`closest('dialog[open]')` or `document.body`) with `position: fixed; z-index: 99990`, clamps to viewport edges, flips upward near the bottom, suppresses global tooltips while open, repositions on scroll/resize, restores back to its owner wrapper on close, and supports keyboard navigation.
 
-### 2. Floating Action Menus (`.azu-menu-wrap` + `azuBindDropdownMenu`)
+### 2. Floating Action Menus & Shared Portal Helpers (`.azu-menu-wrap` + `azuBindDropdownMenu`)
 - **When to use**: Overflow "More..." menus, clickable status popovers (e.g., Current Branch switcher), and grouped sub-tab menus.
-- **Mutual Exclusion**: Managed globally via `azuRegisterPopover` / `azuCloseAllPopovers` so opening one popover cleanly closes any other.
+- **Mutual Exclusion & Shared Portals**: Managed globally via `azuRegisterPopover` / `azuCloseAllPopovers` so opening one popover cleanly closes any other. Custom floating panels (e.g., block style menus or inline drawers) must delegate mounting/clamping/cleanup to `window.azuPortalPopover(anchorEl, popEl, { align, offset, openClass })` and `window.azuRestorePopover(ownerWrap, popEl, { openClass })` (using `window.azuGetPortalHost()` so popovers inside native `<dialog open>` stay in the top layer).
 
 ### 3. Draggable Split Panes (`.azu-splitter` + `azuBindSplitter`)
 - **When to use**: Master-detail layouts (list + Diff / preview / Actions step log) and horizontal terminal splits.
@@ -87,7 +89,8 @@ Use these patterns for multi-pane workbenches (Git Workbench, Embed Studio, Vers
 ### 5. Sticky Toolbars & Master-Detail Ergonomics
 - Place list filters and batch actions in `.azu-sticky-bar`.
 - Clicking an already-selected item in a single-select master list must deselect it and restore the default right-pane prompt.
-- Diff/detail scrolling must operate only on inner containers (`scrollTop`); never call `scrollIntoView()` which scrolls outer frames.
+- Diff/detail and block-jump scrolling must operate only on inner containers via `window.azuScrollCardIntoView(container, target, { align: 'start' | 'nearest' | 'center', padTop: 12 })` (auto-measures top sticky toolbars via `stickyOffset: 'auto'`, with optional `stickyOffset` / `stickySelector` override); never call raw `scrollIntoView()` which scrolls outer frames or hardcode small top offsets without clearing sticky bars.
+- Scroll containers with internal `position: sticky; top: 0` toolbars (such as `.azu-block-wrap` and `.azu-list`) must declare `scroll-padding-top` so native Tab-focus scrolling also clears the sticky bar.
 
 ### 6. Draggable Block Cards (`.azu-block-*` + `azuBindPointerDrag`)
 - Use `azuBindPointerDrag` for reorderable fields/rules (includes wheel-scroll support and drag ghost preview).

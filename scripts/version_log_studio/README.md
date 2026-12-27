@@ -1,6 +1,6 @@
 # Azu Version & Release Log Studio
 
-Cross-repository local version tracking and release log studio built with pure Python 3.9+ standard library (zero external dependencies).
+Cross-repository local version tracking and release log studio built with pure Python 3.10+ standard library (zero external dependencies).
 
 ## Quick Install into a Target Repository
 

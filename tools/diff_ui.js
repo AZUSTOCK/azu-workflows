@@ -610,10 +610,14 @@
       delBuf = [];
       addBuf = [];
     };
+    let inHunk = false;
     for (const line of lines) {
-      if (line.startsWith("--- ") || line.startsWith("+++ ") || line.startsWith("\\")) continue;
+      if (line.startsWith("diff --git ")) { inHunk = false; continue; }
+      if (!inHunk && (line.startsWith("--- ") || line.startsWith("+++ "))) continue;
+      if (line.startsWith("\\")) continue;
       const hm = line.match(/^@@\s+-(\d+)(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s+@@(.*)$/);
       if (hm) {
+        inHunk = true;
         flush();
         leftNo = parseInt(hm[1], 10) || 1;
         rightNo = parseInt(hm[2], 10) || 1;
@@ -699,10 +703,14 @@
       delBuf = [];
       addBuf = [];
     };
+    let inHunk = false;
     for (const line of lines) {
-      if (line.startsWith("--- ") || line.startsWith("+++ ") || line.startsWith("\\")) continue;
+      if (line.startsWith("diff --git ")) { inHunk = false; continue; }
+      if (!inHunk && (line.startsWith("--- ") || line.startsWith("+++ "))) continue;
+      if (line.startsWith("\\")) continue;
       const hm = line.match(/^@@\s+-(\d+)(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s+@@(.*)$/);
       if (hm) {
+        inHunk = true;
         flush();
         leftNo = parseInt(hm[1], 10) || 1;
         rightNo = parseInt(hm[2], 10) || 1;
@@ -744,11 +752,22 @@
 
   function scrollChildIntoContainer(scroller, target, align) {
     if (!scroller || !target) return;
+    if (typeof window.azuScrollCardIntoView === "function") {
+      window.azuScrollCardIntoView(scroller, target, {
+        align: align === "start" ? "start" : "center",
+        padTop: 8,
+        sync: true,
+      });
+      return;
+    }
+    const stickyH = typeof window.azuMeasureStickyTop === "function"
+      ? window.azuMeasureStickyTop(scroller, null, target)
+      : 0;
     const sRect = scroller.getBoundingClientRect();
     const tRect = target.getBoundingClientRect();
     const offset = align === "start"
-      ? 8
-      : Math.max(0, (scroller.clientHeight - tRect.height) / 2);
+      ? (stickyH + 8)
+      : Math.max(stickyH + 8, (scroller.clientHeight - tRect.height) / 2);
     const nextTop = scroller.scrollTop + (tRect.top - sRect.top) - offset;
     scroller.scrollTo({ top: Math.max(0, nextTop), behavior: "smooth" });
   }

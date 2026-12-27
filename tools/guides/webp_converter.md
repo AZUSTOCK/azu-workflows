@@ -10,7 +10,7 @@ Multi-core batch converter from PNG/JPG/JPEG to WebP (requires `Pillow` from `re
 
 ## 2. Usage
 - Choose a directory, adjust quality and optional copyright EXIF fields, preview pending files, then convert.
-- CLI usage: `python -m tools.webp_converter <dir> [--scan-only] [--gui]`.
+- CLI usage: `python -m tools.webp_converter <dir> [--scan-only] [--gui] [--exclude-glob <pattern>]` (repeat `--exclude-glob` to skip custom paths or filenames).
 
 ## Advanced Workflow & Cross-Tool Integration
 

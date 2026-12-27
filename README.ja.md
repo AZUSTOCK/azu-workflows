@@ -10,7 +10,7 @@
 
 AzuWorkflows は目的に応じて**どちらか一方のみ**を導入できます：
 
-1. **GitHub Actions のみ（ダウンロード不要）**：リポジトリから `.github/workflows/reusable-*.yml@U0.1.2` を直接参照するだけで利用可能で、クローンやローカル GUI は不要です。標準 SemVer（`v1.2.3`）と Keep a Changelog 形式の `CHANGELOG.md` をお使いの場合、1 コマンドで既存履歴を移行できます：
+1. **GitHub Actions のみ（ダウンロード不要）**：リポジトリから `.github/workflows/reusable-*.yml@U0.2.0` を直接参照するだけで利用可能で、クローンやローカル GUI は不要です。標準 SemVer（`v1.2.3`）と Keep a Changelog 形式の `CHANGELOG.md` をお使いの場合、1 コマンドで既存履歴を移行できます：
    ```bash
    python scripts/import_changelog.py CHANGELOG.md --prefix v
    # パッケージ導入後は：azu-import-changelog CHANGELOG.md --prefix v
@@ -25,12 +25,38 @@ AzuWorkflows は目的に応じて**どちらか一方のみ**を導入できま
    # インストールなしで試す：uvx azu-workflows
    ```
 
+### CLI コマンド一覧
+
+`azu-workflows` をインストールすると、`azu`・`azu-workflows`・`python -m azu_workflows` のいずれからも同じ統一 CLI を実行できます：
+
+| コマンド | 用途 |
+| :--- | :--- |
+| `azu` / `azu hub` | 現在のリポジトリ向けにローカル Universal Project Hub を起動。 |
+| `azu init` | GitHub Actions ワークフロー設定ウィザードを起動（CLI オプション対応）。 |
+| `azu git` | Git Workbench を起動、または非対話チェックを実行（例：`azu git --check`）。 |
+| `azu docs` | Repo Docs Studio（README / LICENSE 生成・検査）を起動。 |
+| `azu changelog <file>` | 既存の Keep a Changelog 形式 `CHANGELOG.md` を `logs/` にインポート。 |
+| `azu paths [--json]` | パッケージ・`AZU_HOME` ユーザーデータ・バックアップ・作業ルートパスを表示。 |
+| `azu help [command]` / `--help` | 全体ヘルプまたは各サブコマンドのヘルプを表示（例：`azu git --help`）。 |
+| `azu --version`（`-V`） | インストール済みの `azu-workflows` バージョンを表示。 |
+
 ## 主な機能
 
 - **ログ駆動 GitHub Releases**：`logs/**/detail.json` から最新の公開バージョン（`U1.0.1.1` など 3〜4 セグメント形式に対応）を自動検出し、下書き（`hidden: true` / `no_track: true`）をスキップしてリトライ保護付きでタグ＆リリースを作成します。
 - **スタイル付き Discord Release Embed**：ステータス別カラー配色、プレリリース用スタイル（`prerelease_color`、`skip_prerelease`、`suppress_mention_on_prerelease`）、ロールメンション、汎用作成者解決（`author_mode`: `actor` / `owner` / `custom` / `release`）に対応。
 - **Pages ＆ PyPI 自動化**：同時実行競合を防ぐ GitHub Pages デプロイと、ログからの `__version__` 同期・配布物検証を含む PyPI Trusted Publishing（OIDC）。
-- **統合ローカル GUI ハブ（Python 3.9+ 標準ライブラリ）**：単一ウィンドウで全ツールを統合し、リアルタイムの日／英／繁中切り替え、保存前 Diff 確認、自動バックアップ、タブ終了時の自動停止を備えています。
+- **統合ローカル GUI ハブ（Python 3.10+ 標準ライブラリ）**：単一ウィンドウで全ツールを統合し、リアルタイムの日／英／繁中切り替え、保存前 Diff 確認、自動バックアップ、タブ終了時の自動停止を備えています。
+
+## アーキテクチャ概要
+
+| レイヤー | 主なコンポーネント | 役割 |
+| :--- | :--- | :--- |
+| **CI/CD・リリース** | 12 本の GitHub Actions（`reusable-*.yml`）、`scripts/` | ログ駆動リリース、`CHANGELOG.md` 自動同期、OIDC PyPI、Pages、Wiki、Discord |
+| **Python コア ＆ CLI** | `azu_workflows/`、`tools/cli.py`、`tools/paths.py` | 外部依存ゼロの Python 3.10+ CLI、名前空間分離、`AZU_HOME` データ分離 |
+| **ローカルツール群** | 19 種の localhost ツール（`hub_server.py`、`git_workbench`、`init_workflow`、`seo_studio` など） | GUI Git/PR 操作、3-Way テンプレートマージ、SEO・EXIF・セキュリティ・リンク・SVG 監査 |
+| **共通 UI システム** | `shared_ui*.js`、`diff_ui.js`、`base_ui.css` | Vanilla JS トップレイヤー Portal、検索可能 `.azu-picker`、Diff UI、3 言語即時切替 |
+
+モジュール境界・データフロー・設計判断の詳細は [`docs/ARCHITECTURE.md`](https://github.com/AZUSTOCK/azu-workflows/blob/main/docs/ARCHITECTURE.md) を参照してください。
 
 ## 再利用可能ワークフロー
 
@@ -63,7 +89,7 @@ permissions:
 
 jobs:
   log-release:
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.1.2
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.2.0
     with:
       logs_dir: "logs"
       tag_prefix: "v"
@@ -71,7 +97,7 @@ jobs:
   discord-notify:
     needs: [log-release]
     if: needs.log-release.outputs.created == 'true'
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.1.2
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.2.0
     with:
       tag: ${{ needs.log-release.outputs.tag }}
       author_mode: "actor" # actor | owner | custom | release
@@ -93,12 +119,12 @@ jobs:
 
 ## ローカルツールハブ
 
-**Python 3.9+** が必要です（コアは標準ライブラリのみ。任意機能は `requirements-optional.txt` を参照）。`azu_hub.bat`（Windows）または `./azu_hub.sh`（macOS/Linux）を起動するか、次を実行してください：
+**Python 3.10+** が必要です（コアは標準ライブラリのみ。任意機能は `requirements-optional.txt` を参照）。`azu_hub.bat`（Windows）または `./azu_hub.sh`（macOS/Linux）を起動するか、次を実行してください：
 
 ```bash
 python tools/init_workflow.py
 # または統一 CLI エントリポイントをインストール（pip / pipx 対応）：
-pip install -e . && azu-hub
+pip install -e . && azu init  # (legacy alias: azu-hub)
 ```
 
 単一の外部リポジトリに固定してプロジェクトハブを起動する場合は `python -m tools.project_hub --root <project_dir>` を実行します。

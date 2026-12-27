@@ -23,7 +23,10 @@ for _p in (str(WF_ROOT), str(TOOLS_DIR)):
         sys.path.insert(0, _p)
 
 import hub_server  # noqa: E402
-import paths as _azu_paths  # noqa: E402
+try:
+    from . import paths as _azu_paths  # noqa: E402
+except ImportError:
+    from tools import paths as _azu_paths  # noqa: E402
 import tool_runtime  # noqa: E402
 
 HUB_HTML_PATH = TOOLS_DIR / "hub.html"
@@ -412,10 +415,23 @@ _PROJECT_HUB_STATIC_PAGES: dict[str, tuple[Path, bool | None]] = {
 }
 
 
+_VLS_ENGINE_CACHE: dict[tuple[str, str], object] = {}
+
+
+def _get_project_vls_engine(proj: Path):
+    from scripts.version_log_studio.version_engine import VersionLogEngine
+    cfg_dir = _azu_paths.get_project_configs_dir(WF_ROOT)
+    key = (str(proj.resolve()), str(cfg_dir.resolve()))
+    eng = _VLS_ENGINE_CACHE.get(key)
+    if eng is None:
+        eng = VersionLogEngine(proj, config_store_dir=cfg_dir)
+        _VLS_ENGINE_CACHE[key] = eng
+    return eng
+
+
 def _serve_project_vls_get(handler, proj: Path, req_path: str, qs: dict) -> None:
     from scripts.version_log_studio.studio_server import handle_vls_get, send_vls_media
-    from scripts.version_log_studio.version_engine import VersionLogEngine
-    eng = VersionLogEngine(proj, config_store_dir=WF_ROOT / "config" / "projects")
+    eng = _get_project_vls_engine(proj)
     sub = req_path[len("/api/vls"):]
     if sub == "/managed-projects":
         handler._send_json({"ok": True, "projects": [{"name": proj.name, "path": str(proj), "locked": True}], "current": str(proj)})
@@ -600,24 +616,11 @@ def _dispatch_project_hub_get(handler, proj: Path, req_path: str, qs: dict) -> N
         except Exception as exc:
             handler._send_json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
             return
-    if req_path.startswith("/api/i18n-studio/"):
-        import i18n_studio as _i18n
-        eff_body = dict(body or {})
-        if not str(eff_body.get("target_dir") or "").strip():
-            eff_body["target_dir"] = str(proj)
-        try:
-            res = _i18n.handle_i18n_post(req_path, eff_body, wf_root=WF_ROOT)
-            if res is not None:
-                handler._send_json(res)
-                return
-        except Exception as exc:
-            handler._send_json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
-            return
     if req_path.startswith("/api/lib/"):
         import shared_lib as _sl
         if _sl.handle_shared_lib_get(handler, req_path, qs, wf_root=WF_ROOT, default_root=proj, locked=True):
             return
-    if req_path.endswith("/default-root"):
+    if req_path.endswith("/default-root") or req_path == "/api/release-bundle/download":
         import init_workflow as _iw
         if _iw._serve_default_root(handler, req_path, default_root=proj):
             return
@@ -625,16 +628,18 @@ def _dispatch_project_hub_get(handler, proj: Path, req_path: str, qs: dict) -> N
         handler._send_json({"ok": True, "locked_target_dir": str(proj), "repo_name": proj.name, "full_name": _detect_repo_full_name(proj)})
         return
     if req_path == "/api/config":
-        import discord_release
-        import embed_studio as _es
+        try:
+            from tools import embed_studio as _es
+        except ImportError:
+            import embed_studio as _es
         full_name = _detect_repo_full_name(proj)
-        handler._send_json({
-            "config": discord_release.load_config(_es.CONFIG_PATH),
-            "config_path": str(_es.CONFIG_PATH.relative_to(WF_ROOT).as_posix()),
-            "backups": _es.list_backups(),
-            "locked_repo": full_name,
-            "tracked_repos": [{"repo_name": proj.name, "full_name": full_name, "target_dir": str(proj), "locked": True}],
-        })
+        handler._send_json(
+            _es.build_config_payload(
+                WF_ROOT,
+                locked_repo=full_name,
+                tracked_repos=[{"repo_name": proj.name, "full_name": full_name, "target_dir": str(proj), "locked": True}],
+            )
+        )
         return
     if req_path == "/api/hub/status":
         handler._send_json(_build_project_hub_status(proj))
@@ -653,6 +658,11 @@ def _dispatch_project_hub_get(handler, proj: Path, req_path: str, qs: dict) -> N
         proj_res = proj.resolve()
         target = (proj_res / rel).resolve()
         if not rel or proj_res not in target.parents or not target.is_file():
+            if rel.upper() == "LICENSE" and proj_res == WF_ROOT.resolve():
+                lic_text = hub_server.read_installed_license_text()
+                if lic_text is not None:
+                    handler._send_json({"ok": True, "file": rel, "content": lic_text})
+                    return
             handler._send_json({"ok": False, "error": "Guide not found"}, HTTPStatus.NOT_FOUND)
             return
         req_lang = (qs.get("lang") or [""])[0]
@@ -691,6 +701,22 @@ def _dispatch_project_hub_post(handler, proj: Path, cfg_path: Path, req_path: st
         if lib_res is not None:
             handler._send_json(lib_res[1], status=lib_res[0])
             return
+    if req_path.startswith("/api/i18n-studio/"):
+        try:
+            from tools import i18n_studio as _i18n
+        except ImportError:
+            import i18n_studio as _i18n
+        eff_body = dict(body or {})
+        if not str(eff_body.get("target_dir") or "").strip():
+            eff_body["target_dir"] = str(proj)
+        try:
+            res = _i18n.handle_i18n_post(req_path, eff_body, wf_root=WF_ROOT)
+            if res is not None:
+                handler._send_json(res)
+                return
+        except Exception as exc:
+            handler._send_json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
     if req_path == "/api/hub/base-sync":
         sel = body.get("selected_files") if isinstance(body.get("selected_files"), list) else None
         packs = body.get("packs") if isinstance(body.get("packs"), list) else None
@@ -702,12 +728,11 @@ def _dispatch_project_hub_post(handler, proj: Path, cfg_path: Path, req_path: st
         return
     if req_path.startswith("/api/vls/"):
         from scripts.version_log_studio.studio_server import handle_vls_post
-        from scripts.version_log_studio.version_engine import VersionLogEngine
         sub = req_path[len("/api/vls"):]
         if sub == "/switch-project":
             handler._send_json({"ok": False, "error": "Locked to current repository."}, HTTPStatus.FORBIDDEN)
             return
-        eng = VersionLogEngine(proj, config_store_dir=WF_ROOT / "config" / "projects")
+        eng = _get_project_vls_engine(proj)
         code, payload = handle_vls_post(eng, sub, body, wf_root=WF_ROOT)
         handler._send_json(payload, HTTPStatus(code))
         return
@@ -804,8 +829,10 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="AZUSTOCK Universal Project Hub")
     parser.add_argument("--root", type=Path, default=_azu_paths.resolve_work_root(), help="Target repository root directory")
     parser.add_argument("--port", type=int, default=0, help="Port to bind (0 for automatic)")
-    parser.add_argument("--no-open", action="store_true", help="Do not open browser automatically")
+    parser.add_argument("--no-open", "--no-browser", dest="no_open", action="store_true", help="Do not open browser automatically")
     args = parser.parse_args(argv)
+    if not (0 <= args.port <= 65535):
+        parser.error(f"--port must be between 0 and 65535 (got {args.port})")
     tool_runtime.record_workflows_root(WF_ROOT)
     proj = args.root.expanduser().resolve()
     if not proj.is_dir():

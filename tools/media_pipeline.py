@@ -21,10 +21,9 @@ except ImportError:
 
 TOOLS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TOOLS_DIR.parent
-MEDIA_PIPELINE_HTML = TOOLS_DIR / "media_pipeline.html"
 
 IMAGE_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"})
-SKIP_DIRS = frozenset({".git", ".azu-backups", ".backups", "node_modules", "__pycache__", ".venv", "venv"})
+SKIP_DIRS = tool_runtime.DEFAULT_SKIP_DIRS
 
 PRESETS: dict[str, dict] = {
     "sns_art": {

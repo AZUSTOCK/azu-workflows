@@ -1661,3 +1661,15 @@ if (typeof window.azuOnActiveRepo === 'function') {
     }, 260);
   });
 })();
+
+(function _azuUpgradeSelectsAuto() {
+  const apply = () => {
+    if (typeof window.azuUpgradeSelectToPicker !== 'function') return;
+    window.azuUpgradeSelectToPicker('webhookProfileSelect', { compact: true, minWidth: '150px', maxWidth: '280px' });
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', apply, { once: true });
+  } else {
+    apply();
+  }
+})();

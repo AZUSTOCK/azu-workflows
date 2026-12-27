@@ -151,7 +151,8 @@ def clean_pycache(root: Path, *, dry_run: bool = False, include_deep: bool = Fal
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Clean Python __pycache__ directories and .pyc/.pyo files.")
-    ap.add_argument("root", nargs="?", default=".", help="Target project root directory (default: .)")
+    ap.add_argument("root", nargs="?", default=None, help="Target project root directory (default: .)")
+    ap.add_argument("--root", dest="root_opt", default=None, help="Target project root directory (alias for positional root)")
     ap.add_argument("--dry-run", action="store_true", help="List cache paths without deleting")
     ap.add_argument("--include-pytest", "--deep", dest="deep", action="store_true", help="Also remove .pytest_cache / .mypy_cache / .ruff_cache")
     args = ap.parse_args(argv)
@@ -161,7 +162,8 @@ def main(argv: list[str] | None = None) -> int:
     include_deep = args.deep or env_mode == "deep"
 
     try:
-        res = clean_pycache(Path(args.root), dry_run=dry_run, include_deep=include_deep)
+        target_root = args.root_opt if args.root_opt is not None else (args.root if args.root is not None else ".")
+        res = clean_pycache(Path(target_root), dry_run=dry_run, include_deep=include_deep)
     except FileNotFoundError as exc:
         print(f"[ERR] {exc}", file=sys.stderr, flush=True)
         return 1

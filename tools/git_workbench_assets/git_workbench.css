@@ -324,6 +324,13 @@
   .gw-commit-quick-trigger.has-draft { color: var(--text); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
   .gw-commit-expanded-body { display: flex; flex-direction: column; gap: 6px; width: 100%; }
   .gw-commit-split-row { display: flex; align-items: center; gap: 5px; width: 100%; }
+  .gw-fetch-btn { flex: 0 0 auto; min-width: 28px; padding-left: 6px !important; padding-right: 6px !important; justify-content: center; color: var(--text-soft); border-color: color-mix(in srgb, var(--border) 85%, var(--accent) 15%); }
+  .gw-fetch-btn:hover:not(:disabled) { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+  .gw-pull-btn { flex: 0 0 auto; font-weight: 600; color: var(--text); background: color-mix(in srgb, var(--accent) 12%, var(--panel-2)); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+  .gw-pull-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 22%, var(--panel-2)); border-color: var(--accent); color: var(--text); }
+  .gw-pull-btn.warn { background: color-mix(in srgb, var(--warn) 22%, var(--panel-2)); border-color: var(--warn); color: var(--warn); box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent); }
+  .gw-pull-btn.warn:hover:not(:disabled) { background: color-mix(in srgb, var(--warn) 32%, var(--panel-2)); }
+  .gw-pull-btn:disabled { opacity: .45; background: var(--panel-2); border-color: var(--border); color: var(--muted); box-shadow: none; }
   .gw-split-btn { position: relative; display: inline-flex; flex: 1 1 auto; min-width: 0; }
   .gw-split-main { flex: 1 1 auto; border-top-right-radius: 0 !important; border-bottom-right-radius: 0 !important; justify-content: center; font-weight: 600; }
   .gw-split-caret { flex: 0 0 auto; padding-left: 8px !important; padding-right: 8px !important; border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; border-left: 1px solid rgba(255,255,255,.22) !important; }

@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   window.__SEO_RULES__ = function createSeoRules(ctx) {
-    const { state, $, esc, mediaLabel, schedulePreview, renderTree } = ctx;
+    const { state, $, esc, mediaLabel, REASON_LABELS, LOCK_RULE_UI, schedulePreview, renderTree } = ctx;
 
   function syncLockRuleAddUI() {
     const sel = $('sel-lock-rule-type');

@@ -1084,17 +1084,21 @@ function _formatRepoSyncBadge(repo) {
     ? ` (${ds.changed_count} 檔 +${ds.added_total || 0}/-${ds.removed_total || 0})`
     : "";
   const customCount = ((repo && repo.local_custom_files) || []).length + ((repo && repo.pinned_files) || []).length + ((repo && repo.header_ignored_files) || []).length;
+  const autoMergedCount = ((repo && repo.auto_merged_files) || []).length;
   let stCls = "ok";
   let stLabel = t("state_ok");
   if (st === "missing" || detail === "missing") {
     stCls = "err";
     stLabel = t("state_missing");
   } else if (detail === "conflict") {
-    stCls = "warn";
-    stLabel = "雙方皆有改動" + diffMeta;
+    stCls = "err";
+    stLabel = "雙方衝突" + diffMeta;
+  } else if (detail === "auto_merge") {
+    stCls = "info";
+    stLabel = "可自動合併" + diffMeta;
   } else if (st === "outdated" || detail === "template_update") {
     stCls = "warn";
-    stLabel = "範本可更新" + diffMeta;
+    stLabel = (autoMergedCount > 0 ? "範本可更新 · 可自動合併" : "範本可更新") + diffMeta;
   } else if (detail === "customized" && customCount > 0) {
     stCls = "info";
     stLabel = `已同步 · ${customCount} 檔自訂`;
@@ -1120,16 +1124,18 @@ function renderTrackedRepos() {
   if (hintBox) {
     if (outdatedRepos.length > 0) {
       hintBox.style.display = "flex";
-      const hintTxt = `有 ${outdatedRepos.length} 個已追蹤專案與最新範本有差異，點擊「同步」將自動保留專案既有設定並合併套用最新範本。`;
+      const hintTxt = `有 ${outdatedRepos.length} 個已追蹤專案與最新範本有差異，點擊「同步」將自動保留專案既有設定並三向合併套用最新範本。`;
       if (window.azuSetText) window.azuSetText(hintBox, hintTxt);
       else hintBox.textContent = hintTxt;
     } else {
       hintBox.style.display = "none";
     }
   }
-  list.innerHTML = trackedRepos.map((r, idx) => {
+  const renderRepoRow = (r, idx) => {
     const { st, stCls, stLabel } = _formatRepoSyncBadge(r);
     const titleParts = [];
+    if (r.auto_merged_files && r.auto_merged_files.length) titleParts.push("可自動三向合併（保留本機自訂）：" + r.auto_merged_files.join(", "));
+    if (r.conflict_files && r.conflict_files.length) titleParts.push("雙方衝突（含衝突標記，請預覽確認）：" + r.conflict_files.join(", "));
     if (r.changed_files && r.changed_files.length) titleParts.push("待同步：" + r.changed_files.join(", "));
     if (r.local_custom_files && r.local_custom_files.length) titleParts.push("本機自訂（已保留）：" + r.local_custom_files.join(", "));
     if (r.pinned_files && r.pinned_files.length) titleParts.push("已鎖定（略過同步）：" + r.pinned_files.join(", "));
@@ -1146,12 +1152,17 @@ function renderTrackedRepos() {
       }),
     ].join("");
     const rbDisabled = r.has_backup ? "" : " disabled";
-    const diffBtn = st === "outdated"
-      ? `<button class="small" data-reg-diff="${idx}">預覽差異</button><button class="small" data-reg-accept-base="${idx}" title="保留磁碟現有內容不覆寫，並將目前範本設為基準（下次範本更新才再提示）">保留現狀</button>`
-      : "";
-    const syncBtn = st === "outdated"
-      ? `<button class="small primary" data-reg-sync="${idx}" title="合併同步：保留目標專案磁碟既有設定並套用最新範本，同時更新追蹤紀錄">${esc(t("btn_sync_one"))}</button>`
-      : `<button class="small" data-reg-sync="${idx}" title="目前已是最新，仍可強制重新合併同步並更新追蹤紀錄">${esc(t("btn_sync_one"))}</button>`;
+    const primaryActions = st === "outdated"
+      ? `<button class="small" data-reg-diff="${idx}">預覽差異</button><button class="small primary" data-reg-sync="${idx}" title="合併同步：保留目標專案磁碟既有設定並套用最新範本，同時更新追蹤紀錄">${esc(t("btn_sync_one"))}</button>`
+      : `<button class="small" data-reg-load="${idx}">${esc(t("btn_load"))}</button><button class="small" data-reg-sync="${idx}" title="目前已是最新，仍可強制重新合併同步並更新追蹤紀錄">${esc(t("btn_sync_one"))}</button>`;
+    const menuItems = [
+      st === "outdated" ? `<button type="button" class="azu-menu-item" data-reg-load="${idx}">${esc(t("btn_load"))}</button>` : "",
+      `<a class="azu-menu-item" style="text-decoration:none;" href="/version-log?root=${encodeURIComponent(r.target_dir || "")}">開啟版本日誌</a>`,
+      st === "outdated" ? `<button type="button" class="azu-menu-item" data-reg-accept-base="${idx}" title="保留磁碟現有內容不覆寫，並將目前範本設為基準（下次範本更新才再提示）">保留現狀（設為基準）</button>` : "",
+      `<button type="button" class="azu-menu-item" data-reg-rb="${idx}"${rbDisabled}>${esc(t("btn_rollback"))}</button>`,
+      `<div class="azu-menu-div"></div>`,
+      `<button type="button" class="azu-menu-item danger" data-reg-del="${idx}">${esc(t("btn_remove"))}</button>`,
+    ].filter(Boolean).join("");
     return `
     <div class="repo-row${st === "outdated" ? " outdated" : ""}${(activeRepoDir && activeRepoDir.toLowerCase() === String(r.target_dir || "").toLowerCase()) ? " active" : ""}">
       <div class="repo-head">
@@ -1172,17 +1183,45 @@ function renderTrackedRepos() {
       </div>
       <div class="repo-foot">
         <div class="repo-path" title="${esc(r.target_dir)}">${esc(r.target_dir)} · ${esc(r.last_synced || "")}</div>
-        <div class="row" style="gap:6px;flex-shrink:0;">
-          <a class="small" style="text-decoration:none;padding:4px 8px;border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;" href="/version-log?root=${encodeURIComponent(r.target_dir || "")}">日誌</a>
-          ${diffBtn}
-          <button class="small" data-reg-load="${idx}">${esc(t("btn_load"))}</button>
-          ${syncBtn}
-          <button class="small" data-reg-rb="${idx}"${rbDisabled}>${esc(t("btn_rollback"))}</button>
-          <button class="small danger" data-reg-del="${idx}">${esc(t("btn_remove"))}</button>
+        <div class="row" style="gap:6px;flex-shrink:0;align-items:center;">
+          ${primaryActions}
+          <div class="azu-menu-wrap repo-more-menu">
+            <button type="button" class="small repo-more-btn" aria-label="更多操作" title="更多操作">⋯</button>
+            <div class="azu-menu-pop">${menuItems}</div>
+          </div>
         </div>
       </div>
     </div>`;
-  }).join("");
+  };
+  const indexed = trackedRepos.map((r, idx) => ({ r, idx }));
+  const pendingItems = indexed
+    .filter(({ r }) => r.sync_state === "outdated" || r.sync_state === "missing")
+    .sort((a, b) => {
+      const rank = (x) => (x.sync_detail === "conflict" ? 0 : (x.sync_state === "outdated" ? 1 : 2));
+      return rank(a.r) - rank(b.r);
+    });
+  const syncedItems = indexed.filter(({ r }) => r.sync_state !== "outdated" && r.sync_state !== "missing");
+  const showGroups = pendingItems.length > 0 && syncedItems.length > 0;
+  const htmlParts = [];
+  if (pendingItems.length > 0) {
+    if (showGroups) {
+      htmlParts.push(`<div class="repo-group-head"><span>待更新 / 需處理</span><span class="pill warn">${pendingItems.length}</span></div>`);
+    }
+    htmlParts.push(pendingItems.map(({ r, idx }) => renderRepoRow(r, idx)).join(""));
+  }
+  if (syncedItems.length > 0) {
+    if (showGroups) {
+      htmlParts.push(`<div class="repo-group-head"><span>已同步</span><span class="pill ok">${syncedItems.length}</span></div>`);
+    }
+    htmlParts.push(syncedItems.map(({ r, idx }) => renderRepoRow(r, idx)).join(""));
+  }
+  list.innerHTML = htmlParts.join("");
+  if (typeof window.azuBindDropdownMenu === "function") {
+    list.querySelectorAll(".repo-more-menu").forEach((wrap) => {
+      const btn = wrap.querySelector(".repo-more-btn");
+      if (btn) window.azuBindDropdownMenu(wrap, btn);
+    });
+  }
   if (window.azuApplyI18n) window.azuApplyI18n(list);
   list.querySelectorAll("[data-reg-diff]").forEach((b) => {
     b.addEventListener("click", () => previewRepoDiff(trackedRepos[Number(b.dataset.regDiff)]));

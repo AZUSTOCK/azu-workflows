@@ -75,16 +75,18 @@
 
 適用於多面板工作台（Git Workbench、Embed Studio、Version & Log Studio、Hub 等）。
 
-### 1. 可搜尋分組下拉選單（`.azu-picker` + `azuBindSearchPicker`）
+### 1. 可搜尋分組下拉選單（`.azu-picker` + `azuBindSearchPicker` / `azuUpgradeSelectToPicker`）
 - **適用場景**：分支切換、專案／編輯對象切換、版本清單、使用指南選擇、任何動態或 > 6 項的選擇器。
-- **標準寫法**：保留隱藏 `<select>` 作為 `backingSelect` 維持表單與事件相容，外層以 `.azu-picker` 包裝觸發鈕（`.azu-picker-trigger`）與彈出層（`.azu-picker-pop`），透過 `window.azuBindSearchPicker(...)` 綁定。
+- **標準寫法**：
+  - 自訂標記時，保留隱藏 `<select>` 作為 `backingSelect` 維持表單與事件相容，並透過 `window.azuBindSearchPicker(...)` 綁定。
+  - 既有動態 `<select>` 若不想重寫 `innerHTML`／`value`／`selectedIndex`／`change` 監聽，直接呼叫 `window.azuUpgradeSelectToPicker(selectOrId, { compact, mono, minWidth, maxWidth, width, align })` 原地升級（`azuPopulateRepoSelect` 已內建自動升級，且 `azuLockRepoInputs` 會同步隱藏鎖定狀態下的外框）。
 - **模板內建保障**：
-  - 偵測到父層具有 `overflow: hidden / clip / auto / scroll`（例如 `.card`）時，自動切換為 `position: fixed; z-index: 9999` 逃逸裁切，並在捲動／縮放時即時重算位置。
-  - 自動處理視窗左右防溢出、接近底部向上翻轉，以及鍵盤上下／`Enter`／`Esc` 操作。
+  - 開啟時自動透過 `window.azuGetPortalHost(originEl)` 將彈出層 Portal 掛載至 `closest('dialog[open]')` 或 `document.body`（`position: fixed; z-index: 99990`），徹底避開卡片裁切與原生 `<dialog>` top-layer 遮擋，並於展開時自動抑制全域 Tooltip。
+  - 自動處理視窗左右防溢出、接近底部向上翻轉、捲動／縮放即時重算、關閉後歸位與孤兒節點清理，以及鍵盤上下／`Enter`／`Esc` 操作。
 
-### 2. 浮動動作選單（`.azu-menu-wrap` + `azuBindDropdownMenu`）
+### 2. 浮動動作選單與共用 Portal 工具（`.azu-menu-wrap` + `azuBindDropdownMenu`）
 - **適用場景**：工具列「更多…」收斂、狀態卡點擊快速切換（如「目前分支」Popover）、群組型子頁籤選單。
-- **互斥管理**：所有彈出選單與 Picker 皆透過 `azuRegisterPopover` 納入全域管理，開啟任一彈出層時自動關閉其他未關閉的彈出層，避免疊層殘留。
+- **互斥與共用 Portal 規範**：所有彈出選單與 Picker 皆透過 `azuRegisterPopover` 納入全域互斥管理；工具內若有客製浮動面板（例如積木樣式選單或行內抽屜），一律改用 `window.azuPortalPopover(anchorEl, popEl, { align, offset, openClass })` 與 `window.azuRestorePopover(ownerWrap, popEl, { openClass })`（搭配 `window.azuGetPortalHost()`）統一掛載、定位與歸位，禁止各別手寫 `position: fixed` 邊界計算。
 
 ### 3. 可拖曳分割視窗（`.azu-splitter` + `azuBindSplitter`）
 - **適用場景**：主從式雙欄（左清單、右預覽／Diff／Step Log）或上下分欄（清單 + 終端機）。
@@ -102,7 +104,7 @@
 ### 5. 黏性工具列與主從互動守則
 - **黏性條（`.azu-sticky-bar`）**：長清單頂部的搜尋框、狀態篩選 chip 與批次按鈕應置於 `.azu-sticky-bar`，捲動時維持可見。
 - **再次點擊取消選取**：單選主從清單點擊已選取的項目時，應清除選取態並將右側預覽回復為預設空狀態提示。
-- **捲動隔離**：`diff_ui.js` 或詳情檢視的定位捲動僅操作內部容器 `scrollTop`，**禁止**使用會連帶捲動外層頁面的 `scrollIntoView()`。
+- **捲動隔離與黏性避讓**：詳情檢視與積木跳轉應統一呼叫 `window.azuScrollCardIntoView(container, target, { align: 'start' | 'nearest' | 'center', padTop: 12 })`（預設 `stickyOffset: 'auto'` 會自動量測容器頂部的 sticky 工具列高度，亦支援手動指定 `stickyOffset`／`stickySelector`），**禁止**使用會連帶捲動外層頁面的原生 `scrollIntoView()`，也避免寫死固定 `padTop` 導致目標被黏性條裁切；含內部 `position: sticky; top: 0` 工具列的捲動容器（如 `.azu-block-wrap`、`.azu-list`）應同步宣告 `scroll-padding-top` 作為原生 Tab 焦點捲動的防線。
 
 ### 6. 積木卡片與拖曳排序（`.azu-block-*` + `azuBindPointerDrag`）
 - 適用可重排欄位、規則清單或流程積木；`azuBindPointerDrag` 已內建拖曳時的滾輪自動捲動與幽靈預覽，禁止自行手寫 `HTML5 dragover` 造成跨瀏覽器異常。

@@ -360,7 +360,7 @@ def format_summary_md(
 
 def _build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Static site health, size diff, EXIF, and WebP CI checks.")
-    parser.add_argument("--repo-root", default=".", help="Repository root for EXIF/WebP scans")
+    parser.add_argument("--repo-root", "--root", dest="repo_root", default=".", help="Repository root for EXIF/WebP scans")
     parser.add_argument("--publish-dir", default="", help="Built Pages output directory to check")
     parser.add_argument("--site-health", action="store_true", help="Inspect publish-dir health and file counts")
     parser.add_argument("--required-files", default="", help="Comma/newline-separated required files in publish-dir")

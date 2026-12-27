@@ -6,13 +6,19 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: "Publish target (testpypi or pypi)"
+        description: "Publish target (build-only, testpypi, or pypi)"
         required: true
         type: choice
-        default: testpypi
+        default: build-only
         options:
+          - build-only
           - testpypi
           - pypi
+      release_tag:
+        description: "Release tag for version cross-check (required when target is pypi)"
+        required: false
+        type: string
+        default: ""
 
 concurrency:
   group: pypi-publish-${{ github.ref }}
@@ -32,21 +38,32 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install build and verification tools
-        run: python -m pip install --upgrade pip build packaging
+      - name: Install build, test, and verification tools
+        run: python -m pip install --upgrade pip build "setuptools>=77.0" "packaging>=24.2" "PyYAML>=6.0" wheel "twine>=6.1.0"
       - name: Run unit tests
         run: python -m tests.run_tests
       - name: Verify wheel namespace & read-only install
         run: python scripts/verify_wheel_install.py
       - name: Build sdist and wheel
         run: python -m build --outdir dist
-      - name: Verify distributions (metadata, version, excluded dirs)
+      - name: Verify distributions in clean installed wheel environment
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+          DISPATCH_TARGET: ${{ inputs.target }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          TAG="${RELEASE_TAG#U}"
-          TAG="${TAG#u}"
-          python scripts/verify_distributions.py dist --package azu_workflows --exclude-dirs logs ${TAG:+--tag "$TAG"}
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$DISPATCH_TARGET" = "pypi" ] && [ -z "$RELEASE_TAG" ]; then
+            echo "::error::Manual PyPI publish requires inputs.release_tag" >&2
+            exit 1
+          fi
+          VENV_DIR="$RUNNER_TEMP/verify-dist-venv"
+          python -m venv "$VENV_DIR"
+          "$VENV_DIR/bin/python" -m pip install --no-deps dist/*.whl
+          "$VENV_DIR/bin/python" -m pip install "packaging>=24.2"
+          "$VENV_DIR/bin/python" -I scripts/verify_distributions.py dist --package azu_workflows --exclude-dirs logs ${RELEASE_TAG:+--tag "$RELEASE_TAG"}
+      - name: Check distribution metadata & README rendering (twine)
+        run: python -m twine check --strict dist/*
       - name: Upload distribution artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -78,8 +95,8 @@ jobs:
   publish-pypi:
     needs: [build-and-verify]
     if: >-
-      (github.event_name == 'release' && !github.event.release.prerelease) ||
-      (github.event_name == 'workflow_dispatch' && inputs.target == 'pypi')
+      (github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease) ||
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'pypi' && inputs.release_tag != '')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment:

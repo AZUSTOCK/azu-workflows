@@ -4,9 +4,10 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
+import fnmatch
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import shutil
 import sys
 import time
@@ -84,7 +85,50 @@ def _iter_source_images(
     )
 
 
-def _should_ignore(path: Path, skip_token: str, *, root: Path | None = None) -> bool:
+def _normalize_exclude_globs(exclude_globs: str | list[str] | tuple[str, ...] | None) -> tuple[str, ...]:
+    if not exclude_globs:
+        return ()
+    if isinstance(exclude_globs, str):
+        raw_items = [p.strip() for chunk in exclude_globs.splitlines() for p in chunk.split(",")]
+    else:
+        raw_items = [str(p or "").strip() for p in exclude_globs]
+    return tuple(p.replace("\\", "/") for p in raw_items if p)
+
+
+def _matches_exclude_globs(path: Path, globs: tuple[str, ...], *, root: Path | None = None) -> bool:
+    if not globs:
+        return False
+    rel_posix = ""
+    if root is not None:
+        try:
+            rel_posix = path.resolve().relative_to(root.resolve()).as_posix()
+        except ValueError:
+            rel_posix = ""
+    name = path.name
+    for pat in globs:
+        if fnmatch.fnmatch(name, pat) or fnmatch.fnmatchcase(name, pat):
+            return True
+        if rel_posix:
+            if fnmatch.fnmatch(rel_posix, pat) or fnmatch.fnmatchcase(rel_posix, pat):
+                return True
+            try:
+                if PurePosixPath(rel_posix).match(pat):
+                    return True
+            except ValueError:
+                pass
+    return False
+
+
+def _should_ignore(
+    path: Path,
+    skip_token: str,
+    *,
+    root: Path | None = None,
+    exclude_globs: str | list[str] | tuple[str, ...] | None = None,
+) -> bool:
+    norm_globs = _normalize_exclude_globs(exclude_globs)
+    if _matches_exclude_globs(path, norm_globs, root=root):
+        return True
     if not skip_token:
         return False
     use_ori_rule = skip_token.lower() == DEFAULT_SKIP_TOKEN
@@ -109,6 +153,7 @@ def convert_single_image(
     max_size: tuple[int, int] = DEFAULT_MAX_SIZE,
     ratio: float = DEFAULT_RATIO,
     skip_token: str = DEFAULT_SKIP_TOKEN,
+    exclude_globs: str | list[str] | tuple[str, ...] | None = None,
     author: str = "",
     artist: str = "",
     copyright_template: str = "",
@@ -124,7 +169,7 @@ def convert_single_image(
     src_str = str(img_path)
     src = Path(img_path)
     try:
-        if _should_ignore(src, skip_token, root=root):
+        if _should_ignore(src, skip_token, root=root, exclude_globs=exclude_globs):
             return ("IGNORE", src_str, None, None)
 
         webp_path = src.with_suffix(".webp")
@@ -171,7 +216,13 @@ def convert_single_image(
         return ("ERROR", src_str, None, str(exc))
 
 
-def scan_images(target_dir: str, *, skip_token: str = DEFAULT_SKIP_TOKEN, exclude_prefix: str = "") -> dict:
+def scan_images(
+    target_dir: str,
+    *,
+    skip_token: str = DEFAULT_SKIP_TOKEN,
+    exclude_prefix: str = "",
+    exclude_globs: str | list[str] | tuple[str, ...] | None = None,
+) -> dict:
     """Scan a folder for PNG/JPG/JPEG files and report WebP conversion status."""
     root = Path(target_dir).expanduser().resolve()
     if not root.is_dir():
@@ -184,7 +235,7 @@ def scan_images(target_dir: str, *, skip_token: str = DEFAULT_SKIP_TOKEN, exclud
         except OSError:
             continue
         webp_p = p.with_suffix(".webp")
-        ignored = _should_ignore(p, skip_token, root=root)
+        ignored = _should_ignore(p, skip_token, root=root, exclude_globs=exclude_globs)
         webp_exists = webp_p.is_file()
         webp_size = webp_p.stat().st_size if webp_exists else 0
         status = "ignored" if ignored else ("exists" if webp_exists else "pending")
@@ -233,6 +284,7 @@ def convert_directory(
     max_size: tuple[int, int] = DEFAULT_MAX_SIZE,
     ratio: float = DEFAULT_RATIO,
     skip_token: str = DEFAULT_SKIP_TOKEN,
+    exclude_globs: str | list[str] | tuple[str, ...] | None = None,
     author: str = "",
     artist: str = "",
     copyright_template: str = "",
@@ -283,6 +335,7 @@ def convert_directory(
                     max_size=max_size,
                     ratio=ratio,
                     skip_token=skip_token,
+                    exclude_globs=exclude_globs,
                     author=author,
                     artist=artist,
                     copyright_template=copyright_template,
@@ -380,6 +433,7 @@ def handle_webp_post(sub_path: str, body: dict) -> dict | None:
         return scan_images(
             str(body.get("target_dir") or WF_ROOT),
             skip_token=str(body.get("skip_token") if body.get("skip_token") is not None else DEFAULT_SKIP_TOKEN),
+            exclude_globs=body.get("exclude_globs"),
         )
     if sub_path == "/api/webp/convert":
         raw_max = body.get("max_dim")
@@ -396,6 +450,7 @@ def handle_webp_post(sub_path: str, body: dict) -> dict | None:
             max_size=(max_dim, max_dim),
             ratio=ratio_val,
             skip_token=str(body.get("skip_token") if body.get("skip_token") is not None else DEFAULT_SKIP_TOKEN),
+            exclude_globs=body.get("exclude_globs"),
             author=str(body.get("author") or ""),
             artist=str(body.get("artist") or ""),
             rel_paths=list(rels) if isinstance(rels, list) else None,
@@ -413,7 +468,8 @@ def main(argv=None) -> int:
     parser.add_argument("--quality", type=int, default=DEFAULT_QUALITY, help="WebP quality (1-100, default 90)")
     parser.add_argument("--max-size", type=int, default=DEFAULT_MAX_SIZE[0], help="Max width/height in px (default 1920)")
     parser.add_argument("--ratio", type=float, default=DEFAULT_RATIO, help="Downscale ratio (0.05-1.0, default 0.8)")
-    parser.add_argument("--skip-token", default=DEFAULT_SKIP_TOKEN, help="Skip filename containing token (default _ori)")
+    parser.add_argument("--skip-token", default=DEFAULT_SKIP_TOKEN, help="Skip filename containing token (default _ori; pass empty string to disable)")
+    parser.add_argument("--exclude-glob", action="append", default=[], help="Glob pattern to skip (repeatable, e.g. *.orig.png or raw/*)")
     parser.add_argument("--author", default="", help="Optional EXIF author / copyright owner")
     parser.add_argument("--artist", default="", help="Optional EXIF ASCII artist tag")
     parser.add_argument("--json", action="store_true", help="Output JSON report in CLI mode")
@@ -424,7 +480,7 @@ def main(argv=None) -> int:
 
     if args.target:
         if args.scan_only:
-            res = scan_images(args.target, skip_token=args.skip_token)
+            res = scan_images(args.target, skip_token=args.skip_token, exclude_globs=args.exclude_glob)
             if args.json:
                 print(json.dumps(res, ensure_ascii=False, indent=2))
             elif not res.get("ok"):
@@ -445,6 +501,7 @@ def main(argv=None) -> int:
             max_size=(args.max_size, args.max_size),
             ratio=args.ratio,
             skip_token=args.skip_token,
+            exclude_globs=args.exclude_glob,
             author=args.author,
             artist=args.artist,
             backup_overwritten=not args.no_backup,

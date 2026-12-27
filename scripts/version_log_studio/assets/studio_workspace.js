@@ -227,8 +227,10 @@ function updateLivePreview(scrollSync = false) {
     try {
       const hasHeading = /^#{1,3}\s+\[/.test(md.trim());
       const bodyForPreview = hasHeading ? md : (`# ${formattedSummary}\n\n` + md);
+      const _tokHdr = (typeof TOKEN === 'string' && TOKEN && TOKEN !== ('__STUDIO_' + 'TOKEN__')) ? { 'X-Studio-Token': TOKEN } : {};
       const data = await window.azuFetch('/api/preview', {
         method: 'POST',
+        headers: _tokHdr,
         body: {
           config: _embedRawCfg,
           sample: {
@@ -641,6 +643,7 @@ async function _vlsSwitchProject(targetDir, opts = {}) {
     window.azuNotifyActiveRepo(state.root);
   }
   await refreshState();
+  if (typeof window._vlsScheduleBgGitFetch === 'function') window._vlsScheduleBgGitFetch({ force: false });
   await refreshPathPicker('');
   if (typeof window._reloadRealEmbedConfig === 'function') await window._reloadRealEmbedConfig();
   syncEmbedTabTarget(true);
@@ -2495,3 +2498,16 @@ window.addEventListener('azu:langchange', () => {
   if (pfDlgEl && pfDlgEl.open && _lastPreflight) renderPreflightWizard(_lastPreflight);
 });
 
+(function _azuUpgradeVlsSelects() {
+  const apply = () => {
+    if (typeof window.azuUpgradeSelectToPicker !== 'function') return;
+    window.azuUpgradeSelectToPicker('project-select', { minWidth: '160px', maxWidth: '260px' });
+    window.azuUpgradeSelectToPicker('path-picker', { compact: true, minWidth: '110px', maxWidth: '170px', align: 'right' });
+    window.azuUpgradeSelectToPicker('det-preset-sel', { compact: true, minWidth: '150px', maxWidth: '240px' });
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', apply, { once: true });
+  } else {
+    apply();
+  }
+})();

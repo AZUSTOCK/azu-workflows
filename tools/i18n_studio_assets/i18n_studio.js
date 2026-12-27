@@ -127,7 +127,11 @@ function focusRowValue(key) {
   const rows = body ? Array.from(body.querySelectorAll('tr[data-key]')) : [];
   const targetTr = rows.find(tr => tr.dataset.key === String(key));
   if (targetTr) {
-    targetTr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (typeof window.azuScrollCardIntoView === 'function') {
+      window.azuScrollCardIntoView(null, targetTr, { align: 'center', padTop: 12, sync: true });
+    } else {
+      targetTr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
     targetTr.classList.remove('row-flash');
     void targetTr.offsetWidth;
     targetTr.classList.add('row-flash');

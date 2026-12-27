@@ -8,7 +8,41 @@ from importlib import import_module
 from pathlib import Path, PurePosixPath
 
 from packaging.utils import canonicalize_name, parse_sdist_filename, parse_wheel_filename
-from packaging.version import Version
+from packaging.version import InvalidVersion, Version
+
+FORBIDDEN_ENTRY_NAMES = {
+    ".managed_repos.json",
+    ".azu_python",
+    ".env",
+}
+ALLOWED_ENV_TEMPLATES = {
+    ".env.example",
+    ".env.sample",
+    ".env.template",
+    ".env.dist",
+    ".env.schema",
+}
+FORBIDDEN_ENTRY_DIRS = {
+    ".backups",
+    "__pycache__",
+}
+
+
+def _check_forbidden_entry(archive_name, entry, parts):
+    for part in parts[:-1]:
+        if part in FORBIDDEN_ENTRY_DIRS:
+            raise ValueError(f"{archive_name}: forbidden directory in archive: {entry}")
+    if not parts:
+        return
+    leaf = parts[-1]
+    if leaf in FORBIDDEN_ENTRY_DIRS:
+        raise ValueError(f"{archive_name}: forbidden directory in archive: {entry}")
+    if leaf in FORBIDDEN_ENTRY_NAMES:
+        raise ValueError(f"{archive_name}: forbidden local/state file in archive: {entry}")
+    if leaf.startswith(".env.") and leaf not in ALLOWED_ENV_TEMPLATES:
+        raise ValueError(f"{archive_name}: forbidden env file in archive: {entry}")
+    if leaf.endswith((".pyc", ".pyo")):
+        raise ValueError(f"{archive_name}: compiled bytecode file in archive: {entry}")
 
 
 def read_distribution(path, excluded):
@@ -27,6 +61,7 @@ def read_distribution(path, excluded):
                 parts = parts[1:]
             if parts and parts[0] in excluded:
                 raise ValueError(f"{path.name}: excluded top-level path {entry}")
+            _check_forbidden_entry(path.name, entry, parts)
             if wheel:
                 if len(parts) == 2 and parts[0].endswith(".dist-info") and parts[1] == "METADATA":
                     metadata_paths.append(entry)
@@ -52,11 +87,24 @@ def read_distribution(path, excluded):
     return identity
 
 
+def _normalize_release_tag(raw_tag: str, tag_prefix: str = "") -> Version:
+    clean = str(raw_tag or "").strip()
+    if tag_prefix and clean.startswith(tag_prefix):
+        clean = clean[len(tag_prefix):]
+    elif len(clean) >= 2 and clean[0] in "vVuU" and clean[1].isdigit():
+        clean = clean[1:]
+    try:
+        return Version(clean)
+    except InvalidVersion as exc:
+        raise ValueError(f"invalid release tag {raw_tag!r}: {exc}") from exc
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dist", type=Path)
     parser.add_argument("--exclude-dirs", default=os.getenv("EXCLUDE_DIRS", "logs"))
     parser.add_argument("--tag", default=os.getenv("RELEASE_TAG", ""))
+    parser.add_argument("--tag-prefix", default=os.getenv("TAG_PREFIX", ""))
     parser.add_argument("--package", default=os.getenv("PACKAGE_NAME", ""))
     args = parser.parse_args()
     wheels = sorted(args.dist.glob("*.whl"))
@@ -69,12 +117,20 @@ def main():
         parser.error("the distributions disagree on package name or version")
     name, version = identities.pop()
     if args.tag:
-        if Version(args.tag) != version:
+        try:
+            tag_version = _normalize_release_tag(args.tag, args.tag_prefix)
+        except ValueError as exc:
+            parser.error(str(exc))
+        if tag_version != version:
             parser.error(f"release tag {args.tag} differs from distribution version {version}")
-        if args.package:
-            source_version = getattr(import_module(args.package), "__version__", None)
-            if source_version is None or Version(str(source_version)) != version:
-                parser.error(f"{args.package}.__version__ differs from {version}")
+    if args.package:
+        try:
+            mod = import_module(args.package)
+        except ModuleNotFoundError as exc:
+            parser.error(f"cannot import package {args.package!r} for version check: {exc}")
+        source_version = getattr(mod, "__version__", None)
+        if source_version is None or Version(str(source_version)) != version:
+            parser.error(f"{args.package}.__version__ differs from {version}")
     print(f"Verified {name} {version}: {len(wheels)} wheel(s), {len(sdists)} sdist(s).")
 
 

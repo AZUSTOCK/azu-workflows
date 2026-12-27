@@ -38,8 +38,38 @@ _RE_SCOPE_BUILD = re.compile(r"^(?:build|pipeline|dev\s*tools)\b", re.IGNORECASE
 _RE_SCOPE_DOCS = re.compile(r"^docs?\b", re.IGNORECASE)
 
 
-def parse_version_tuple(version_str: str) -> list[int]:
-    return [int(x) for x in re.findall(r"\d+", str(version_str))]
+_PRE_STAGE_RANK = {
+    "dev": -1,
+    "a": 0,
+    "alpha": 0,
+    "b": 1,
+    "beta": 1,
+    "c": 2,
+    "pre": 2,
+    "preview": 2,
+    "rc": 2,
+}
+_VER_SPLIT_RE = re.compile(
+    r"^[vVuU]?(?P<core>\d+(?:\.\d+)*)(?:[-._]?(?P<pre>[A-Za-z][A-Za-z0-9._-]*))?(?:\+.*)?$"
+)
+
+
+def parse_version_tuple(version_str: str) -> tuple:
+    """Return a sortable key where stable releases rank higher than prereleases of the same core."""
+    raw = str(version_str or "").strip()
+    m = _VER_SPLIT_RE.match(raw)
+    if not m:
+        nums = tuple(int(x) for x in re.findall(r"\d+", raw))
+        return (nums, 1, 0, ())
+    core = tuple(int(x) for x in m.group("core").split("."))
+    pre = m.group("pre")
+    if not pre:
+        return (core, 1, 0, ())
+    pre_tokens = re.findall(r"[A-Za-z]+|\d+", pre.lower())
+    stage = pre_tokens[0] if pre_tokens and pre_tokens[0].isalpha() else ""
+    rank = _PRE_STAGE_RANK.get(stage, 0)
+    pre_key = tuple((0, int(tok)) if tok.isdigit() else (1, tok) for tok in pre_tokens)
+    return (core, 0, rank, pre_key)
 
 
 def _advance_fence(line: str, fence: str) -> tuple[str, bool]:

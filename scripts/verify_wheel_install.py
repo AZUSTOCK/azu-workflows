@@ -22,6 +22,7 @@ from pathlib import Path
 
 
 def _run(cmd: list[str], **kwargs) -> subprocess.CompletedProcess[str]:
+    kwargs.setdefault("timeout", 120)
     return subprocess.run(
         cmd,
         capture_output=True,
@@ -100,7 +101,7 @@ def verify_wheel_install(repo_root: Path) -> int:
                 os.chmod(cur, 0o555)
 
         # Colliding user project with its own tools/ and scripts/
-        subprocess.run(["git", "init", "-q"], cwd=proj_dir, check=True)
+        subprocess.run(["git", "init", "-q"], cwd=proj_dir, check=True, timeout=30)
         (proj_dir / "tools").mkdir()
         (proj_dir / "tools" / "__init__.py").write_text('OWNER = "USER_PROJECT"\n', encoding="utf-8")
         (proj_dir / "scripts").mkdir()
@@ -127,6 +128,8 @@ def verify_wheel_install(repo_root: Path) -> int:
         exe_ext = ".exe" if os.name == "nt" else ""
         checks = [
             [str(bin_dir / f"azu{exe_ext}"), "--version"],
+            [str(bin_dir / f"azu-workflows{exe_ext}"), "--version"],
+            [sys.executable, "-m", "azu_workflows", "--version"],
             [str(bin_dir / f"azu{exe_ext}"), "paths", "--json"],
             [str(bin_dir / f"azu{exe_ext}"), "git", "--json"],
             [str(bin_dir / f"azu{exe_ext}"), "init", "--help"],

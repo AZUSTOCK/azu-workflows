@@ -438,5 +438,104 @@ class TestGitWorkbenchSourceControl(unittest.TestCase):
         self.assertIn("window.gwHandleGitActionError = gwHandleGitActionError;", gw_core)
         self.assertIn("function openRebasePushRecoveryWizard(", gw_core)
 
+    def test_pull_fetch_ux_auto_sync_and_recovery_wiring(self):
+        gw_html = (ROOT / "tools" / "git_workbench.html").read_text(encoding="utf-8")
+        self.assertIn('id="gwFetchBtn"', gw_html)
+        self.assertIn('id="gwQuickFetchBtn"', gw_html)
+        self.assertIn('gw-pull-btn', gw_html)
+        gw_css = (ROOT / "tools" / "git_workbench_assets" / "git_workbench.css").read_text(encoding="utf-8")
+        self.assertIn(".gw-pull-btn", gw_css)
+        self.assertIn(".gw-fetch-btn", gw_css)
+        gw_core = (ROOT / "tools" / "git_workbench_assets" / "gw_core.js").read_text(encoding="utf-8")
+        self.assertIn("function _gwScheduleBgFetch(", gw_core)
+        self.assertIn("inspectRepo({ forceFetch: true })", gw_core)
+        self.assertIn("if (action === 'pull')", gw_core)
+        self.assertIn("rebase: true", gw_core)
+
+    def test_gh_repo_rename_validation_confirmation_and_origin_url_sync(self):
+        from tools import git_workbench_gh_ext as gh_ext
+
+        self.assertEqual(
+            gh_ext._rewrite_github_remote_repo_name("https://github.com/AZUSTOCK/old-repo.git", "new-repo"),
+            "https://github.com/AZUSTOCK/new-repo.git",
+        )
+        self.assertEqual(
+            gh_ext._rewrite_github_remote_repo_name("git@github.com:AZUSTOCK/old-repo.git", "new-repo"),
+            "git@github.com:AZUSTOCK/new-repo.git",
+        )
+        self.assertEqual(
+            gh_ext._rewrite_github_remote_repo_name("ssh://git@github.com/AZUSTOCK/old-repo.git", "new-repo"),
+            "ssh://git@github.com/AZUSTOCK/new-repo.git",
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            _init_git_repo(repo)
+            from tools import tool_runtime
+            subprocess.run(
+                ["git", "remote", "add", "origin", "https://github.com/AZUSTOCK/old-repo.git"],
+                cwd=str(repo),
+                check=True,
+            )
+            subprocess.run(
+                ["git", "remote", "set-url", "--push", "origin", "git@github.com:AZUSTOCK/old-repo.git"],
+                cwd=str(repo),
+                check=True,
+            )
+            self.assertEqual(tool_runtime.detect_github_slug(repo), "AZUSTOCK/old-repo")
+
+            bad_name = gh_ext.gh_repo_rename(repo, "../bad", confirm_name="../bad")
+            self.assertFalse(bad_name["ok"])
+
+            bad_confirm = gh_ext.gh_repo_rename(repo, "new-repo", confirm_name="wrong")
+            self.assertFalse(bad_confirm["ok"])
+
+            same_name = gh_ext.gh_repo_rename(repo, "old-repo", confirm_name="old-repo")
+            self.assertFalse(same_name["ok"])
+
+            def _fake_gh(_root, args, timeout=20):
+                if args[:2] == ["repo", "rename"]:
+                    return 0, "Renamed to AZUSTOCK/new-repo", ""
+                if args[:2] == ["repo", "view"]:
+                    return 0, json.dumps({
+                        "nameWithOwner": "AZUSTOCK/new-repo",
+                        "description": "Demo",
+                        "homepageUrl": "",
+                        "repositoryTopics": [],
+                        "url": "https://github.com/AZUSTOCK/new-repo",
+                    }), ""
+                return 0, "", ""
+
+            with mock.patch.object(gh_ext, "_run_gh", side_effect=_fake_gh):
+                res = gh_ext.gh_repo_rename(repo, "new-repo", confirm_name="new-repo")
+            self.assertTrue(res["ok"], res)
+            self.assertEqual(res["renamed_from"], "old-repo")
+            self.assertEqual(res["renamed_to"], "new-repo")
+            self.assertTrue(res["origin_updated"])
+            cur_origin = subprocess.run(
+                ["git", "remote", "get-url", "origin"],
+                cwd=str(repo),
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+            self.assertEqual(cur_origin, "https://github.com/AZUSTOCK/new-repo.git")
+            cur_push = subprocess.run(
+                ["git", "config", "--get", "remote.origin.pushurl"],
+                cwd=str(repo),
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+            self.assertEqual(cur_push, "git@github.com:AZUSTOCK/new-repo.git")
+            self.assertEqual(tool_runtime.detect_github_slug(repo), "AZUSTOCK/new-repo")
+
+        gw_html = (ROOT / "tools" / "git_workbench.html").read_text(encoding="utf-8")
+        self.assertIn('id="ghMetaRenameIn"', gw_html)
+        self.assertIn('id="ghMetaRenameBtn"', gw_html)
+        gw_gh = (ROOT / "tools" / "git_workbench_assets" / "gw_github.js").read_text(encoding="utf-8")
+        self.assertIn("/api/git-wb/gh-repo-rename", gw_gh)
+        self.assertIn("loadGithubOverview({ force: true })", gw_gh)
+
 if __name__ == "__main__":
     unittest.main()

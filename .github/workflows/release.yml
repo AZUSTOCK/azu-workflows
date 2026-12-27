@@ -48,6 +48,7 @@ jobs:
       tag_prefix: "U"
       draft: ${{ github.event_name != 'workflow_dispatch' || inputs.draft }}
       prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease }}
+      generate_changelog: true
 
   release-assets:
     needs: [log-release]

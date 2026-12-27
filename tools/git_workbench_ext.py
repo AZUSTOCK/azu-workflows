@@ -390,6 +390,7 @@ def git_remote_action(
         return {"ok": False, "error": f"Unsupported remote action: {action}"}
     if rc != 0:
         return {"ok": False, "error": (e or "git remote command failed").strip()}
+    tool_runtime.invalidate_git_meta_cache(root)
     res = git_remote_list(root)
     res["updated_url"] = _mask_remote_url(u)[0]
     return res

@@ -67,9 +67,15 @@ async function previewRepoDiff(entry) {
   } catch { return; }
   if (!data || !data.ok) { toast((data && data.error) || "無法取得差異", true); return; }
   const d = data.diff || {};
+  const autoMerged = Array.isArray(data.auto_merged_files) ? data.auto_merged_files : [];
+  const conflictFiles = Array.isArray(data.conflict_files) ? data.conflict_files : [];
+  const mergeNotes = [];
+  if (autoMerged.length) mergeNotes.push(`${autoMerged.length} 檔已自動三向合併`);
+  if (conflictFiles.length) mergeNotes.push(`${conflictFiles.length} 檔含衝突標記，請先確認`);
+  const mergeSuffix = mergeNotes.length ? ` · ${mergeNotes.join("、")}` : "";
   window.AzuDiffUI.openDiffModal({
     title: `前後差異預覽：${data.repo_name || entry.repo_name}`,
-    subtitle: `${entry.target_dir} · 共 ${d.changed_count || 0} 個檔案有變更 (+${d.added_total || 0} / -${d.removed_total || 0})`,
+    subtitle: `${entry.target_dir} · 共 ${d.changed_count || 0} 個檔案有變更 (+${d.added_total || 0} / -${d.removed_total || 0})${mergeSuffix}`,
     files: d.files || [],
     allowDiscard: true,
     confirmLabel: "確認套用同步",
@@ -93,7 +99,29 @@ async function previewRepoDiff(entry) {
         },
       },
     ],
-    onConfirm: async (modalFiles, extra) => { await syncOneRepo(entry, extra); },
+    onConfirm: async (modalFiles, extra) => {
+      const ex = extra || {};
+      const skipSet = new Set((ex.skip_files || []).map((x) => String(x).replace(/\\/g, "/").replace(/^\.\//, "")));
+      const overrides = ex.file_overrides || {};
+      const unresolved = (Array.isArray(modalFiles) ? modalFiles : []).filter((f) => {
+        if (!f || !f.rel_path) return false;
+        const norm = String(f.rel_path).replace(/\\/g, "/").replace(/^\.\//, "");
+        if (skipSet.has(norm)) return false;
+        const txt = typeof overrides[norm] === "string"
+          ? overrides[norm]
+          : (typeof f.new_content === "string" ? f.new_content : "");
+        return txt.includes("<<<<<<< Local (Disk)") || txt.includes(">>>>>>> New Template");
+      });
+      if (unresolved.length) {
+        const names = unresolved.map((f) => f.rel_path).join("\n");
+        const msg = `以下檔案仍包含未解決的衝突標記（可能會導致 YAML 語法錯誤）：\n\n${names}\n\n是否仍要寫入這些檔案？`;
+        const ok = (typeof window.azuConfirm === "function")
+          ? await window.azuConfirm(msg, { title: "偵測到衝突標記", confirmText: "仍要寫入", danger: true })
+          : window.confirm(msg);
+        if (!ok) return;
+      }
+      await syncOneRepo(entry, extra);
+    },
   });
 }
 

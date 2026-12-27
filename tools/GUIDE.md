@@ -12,7 +12,21 @@ This guide covers the **Project Hub** and its 19 built-in local tools (Workflows
 - **Single-Repo Project Hub**: Run `python -m tools.project_hub --root <repo_dir>` to launch a Hub locked to one repository (automatically mounts Version Log / Discord Studio when enabled, plus built-in utility tools including Git Workbench, EXIF Inspector, Text Inspector, Repository Guard, Image Tool, WebP Converter, and Shared Library — and auto-mounts Site Live Preview for static sites).
 - **Auto-Stop**: Closing the browser tab (or pressing `Ctrl+C` in the terminal) automatically stops the local server after ~2 seconds. Switching tabs or refreshing (`F5`) keeps the server running.
 - **Update Check & One-Click Self-Update**: Performs a silent background update check on launch (or manually via `Menu` → **Check for Updates** / clicking the version pill). Git-cloned installations support one-click **Self-Update** (`git fetch --tags && git pull --ff-only` with dirty-tree protection and restart reminder).
-- **Optional Dependencies**: Core tools run on Python 3.9+ stdlib only. For WebP batch conversion or colored test tables, run `pip install -r requirements-optional.txt` (`Pillow`, `azucout`).
+- **PyPI / CLI Install (`pip install azu-workflows`)**: Install globally or in a virtualenv and launch from anywhere via `azu` (or `python -m azu_workflows`). Use `pip install "azu-workflows[media]"` (or `"azu-workflows[all]"`) for Pillow WebP support.
+- **Optional Dependencies (Source Checkout)**: Core tools run on Python 3.10+ stdlib only. For WebP batch conversion or colored test tables, run `pip install -r requirements-optional.txt` (`Pillow`, `azucout`).
+
+### CLI Command Reference (`azu` / `python -m azu_workflows`)
+
+| Command | Description |
+| :--- | :--- |
+| `azu` / `azu hub` | Launch the local Project Hub UI (defaults to `hub`). |
+| `azu init [options]` | Launch the Workflow Setup Wizard. |
+| `azu git [options]` | Launch Git Workbench (`--check --json` for scripted checks). |
+| `azu docs [options]` | Launch Repo Docs Studio. |
+| `azu changelog <file> [options]` | Import a Keep-a-Changelog Markdown file into `logs/`. |
+| `azu paths [--json]` | Print active install mode, data/config/backup directories (`azu paths --help`). |
+| `azu help [command]` / `--help` | Show top-level or per-subcommand usage help. |
+| `azu --version` | Print installed `azu-workflows` version. |
 
 ## 2. Using AzuWorkflows
 

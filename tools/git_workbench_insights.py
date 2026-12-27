@@ -81,10 +81,17 @@ def git_signing_status(target_dir: str | Path) -> dict[str, Any]:
     root, err = tool_runtime.resolve_git_repo(target_dir)
     if root is None:
         return {"ok": False, "error": err}
-    cfg: dict[str, str] = {}
-    for k in ("commit.gpgsign", "gpg.format", "user.signingkey"):
-        rc, out, _ = _run_git(root, ["config", "--get", k], timeout=5)
-        cfg[k] = out.strip() if rc == 0 else ""
+    cfg: dict[str, str] = {"commit.gpgsign": "", "gpg.format": "", "user.signingkey": ""}
+    rc, out, _ = _run_git(
+        root,
+        ["config", "--get-regexp", r"^(commit\.gpgsign|gpg\.format|user\.signingkey)$"],
+        timeout=5,
+    )
+    if rc == 0:
+        for line in out.splitlines():
+            parts = line.split(None, 1)
+            if len(parts) == 2 and parts[0].lower() in cfg:
+                cfg[parts[0].lower()] = parts[1].strip()
     ssh_dir = Path.home() / ".ssh"
     pub_keys: list[str] = []
     if ssh_dir.is_dir():

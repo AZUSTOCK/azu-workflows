@@ -2517,8 +2517,11 @@ async function loadGhVariables() {
   }
 }
 
+let _ghMetaCurrentSlug = '';
+
 function renderGhRepoMeta(r) {
   if (!r || !r.ok) return;
+  _ghMetaCurrentSlug = r.slug || '';
   if ($('ghMetaDesc')) $('ghMetaDesc').value = r.description || '';
   if ($('ghMetaHome')) $('ghMetaHome').value = r.homepage || '';
   const tBox = $('ghMetaTopics');
@@ -2574,10 +2577,12 @@ function renderGhRepoMeta(r) {
 }
 
 async function loadGhRepoMeta() {
+  _ghMetaCurrentSlug = '';
   try {
     const r = await api('/api/git-wb/gh-repo-meta', { target_dir: $('targetDir').value.trim() });
     renderGhRepoMeta(r);
   } catch (err) {
+    _ghMetaCurrentSlug = '';
     if ($('ghMetaEnvBox')) $('ghMetaEnvBox').textContent = err.message || '無法讀取 Repo 設定';
   }
 }
@@ -2646,5 +2651,41 @@ if ($('ghMetaTopicAddBtn')) {
       renderGhRepoMeta(res);
       toast(`已加入 Topic：${topic}`);
     } catch (err) { toast(err.message || '加入 Topic 失敗', true); }
+  };
+}
+if ($('ghMetaRenameBtn')) {
+  $('ghMetaRenameBtn').onclick = async () => {
+    const newName = ($('ghMetaRenameIn')?.value || '').trim();
+    if (!newName) { toast('請輸入新的 Repository 名稱', true); return; }
+    const curName = _ghMetaCurrentSlug.includes('/') ? _ghMetaCurrentSlug.split('/')[1] : _ghMetaCurrentSlug;
+    if (curName && newName === curName) { toast('新名稱與目前名稱相同', true); return; }
+    const typed = await promptDialog(
+      `此操作會將 GitHub 儲存庫「${_ghMetaCurrentSlug || curName || '目前專案'}」重新命名為「${newName}」，並自動更新本機 origin 遠端網址。\n\n提醒：其他專案若引用此庫的 Reusable Workflows 或連結需一併確認。\n\n請輸入新名稱「${newName}」以確認：`,
+      '',
+      { title: '確認重新命名 GitHub 儲存庫', danger: true },
+    );
+    if (typed === null) return;
+    if (String(typed).trim() !== newName) {
+      toast('輸入的確認名稱不符，已取消重新命名', true);
+      return;
+    }
+    await withBtnBusy($('ghMetaRenameBtn'), '', async () => {
+      try {
+        const res = await api('/api/git-wb/gh-repo-rename', {
+          target_dir: $('targetDir').value.trim(),
+          new_name: newName,
+          confirm_name: String(typed).trim(),
+        });
+        if ($('ghMetaRenameIn')) $('ghMetaRenameIn').value = '';
+        renderGhRepoMeta(res);
+        if (typeof inspectRepo === 'function') inspectRepo();
+        if (typeof loadGithubOverview === 'function') loadGithubOverview({ force: true });
+        if (res.origin_warning) {
+          toast(`已重新命名儲存庫為：${newName}（但本機 origin 更新失敗，請手動檢查）`, true);
+        } else {
+          toast(`已重新命名儲存庫為：${newName}`);
+        }
+      } catch (err) { toast(err.message || '重新命名儲存庫失敗', true); }
+    });
   };
 }

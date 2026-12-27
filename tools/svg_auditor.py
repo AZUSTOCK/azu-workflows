@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -72,11 +73,13 @@ def find_svgs_file(repo_root: Path, explicit: str | Path | None = None) -> Path 
         cand = root / rel
         if cand.is_file():
             return cand
-    for cand in sorted(root.rglob("*svgs*.json")):
-        if any(part in DEFAULT_AUDIT_SKIP_DIRS for part in cand.parts):
-            continue
-        if cand.is_file():
-            return cand
+    for cur_dir, dirs, files in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if d not in DEFAULT_AUDIT_SKIP_DIRS)
+        for fn in sorted(files):
+            if "svgs" in fn and fn.endswith(".json"):
+                cand = Path(cur_dir) / fn
+                if cand.is_file():
+                    return cand
     return None
 
 

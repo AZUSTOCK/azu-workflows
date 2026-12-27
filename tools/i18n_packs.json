@@ -5617,9 +5617,56 @@
     "尚未設定 Commit 作者": "Commit Author Not Set",
     "立即設定": "Configure Now",
     "推送中…": "Pushing...",
-    "推送完成": "Push completed"
+    "推送完成": "Push completed",
+    "同步遠端參照（git fetch --prune）": "Fetch remote refs (git fetch --prune)",
+    "同步遠端參照並更新落後／領先數（git fetch --prune）": "Fetch remote refs and update ahead/behind counts (git fetch --prune)",
+    "分支已分叉，無法直接 Fast-Forward Pull": "Branch has diverged; fast-forward pull is not possible",
+    "本地與遠端分支已分叉，無法使用 fast-forward 直接拉取。是否改用 git pull --rebase 將本地提交變基到遠端最新狀態？": "Local and remote branches have diverged and cannot be fast-forwarded. Rebase your local commits onto the latest remote state with git pull --rebase?",
+    "分支已分叉，改用 Rebase 拉取？": "Diverged branch — Pull with Rebase?",
+    "改用 Pull --rebase": "Pull --rebase",
+    "已透過 Rebase 同步完成": "Synced via rebase",
+    "Pull --rebase 失敗，請改用同步精靈處理衝突": "Pull --rebase failed; please use the Sync Wizard to resolve conflicts",
+    "工作區有未提交變更，阻擋了 Pull": "Uncommitted working tree changes blocked Pull",
+    "工作區尚有未提交或未追蹤的變更會被遠端覆蓋。要開啟「同步精靈」（或切換至 Stash 暫存）協助先暫存再拉取嗎？": "Uncommitted or untracked changes would be overwritten by remote updates. Open the Sync Wizard (or Stash tab) to stash before pulling?",
+    "工作區變更阻擋 Pull": "Local Changes Blocked Pull",
+    "開啟同步精靈": "Open Sync Wizard",
+    "範本可更新 · 可自動合併": "Template update · Auto-mergeable",
+    "開啟版本日誌": "Open Version Log",
+    "保留現狀（設為基準）": "Keep Current (Set Baseline)",
+    "待更新 / 需處理": "Pending Updates / Action Needed",
+    "雙方衝突": "Both Modified (Conflict)",
+    "可自動合併": "Auto-mergeable",
+    "偵測到衝突標記": "Conflict Markers Detected",
+    "仍要寫入": "Write Anyway",
+    "新 Repository 名稱（Rename）": "New repository name (Rename)",
+    "重新命名庫": "Rename Repo",
+    "請輸入新的 Repository 名稱": "Please enter a new repository name",
+    "新名稱與目前名稱相同": "New name is identical to the current name",
+    "確認重新命名 GitHub 儲存庫": "Confirm GitHub Repository Rename",
+    "輸入的確認名稱不符，已取消重新命名": "Confirmation name did not match; rename cancelled",
+    "重新命名儲存庫失敗": "Failed to rename repository"
   },
   "zh_to_en_patterns": [
+    [
+      "^以下檔案仍包含未解決的衝突標記（可能會導致 YAML 語法錯誤）：\\s*([\\s\\S]+?)\\s*是否仍要寫入這些檔案？$",
+      "The following files still contain unresolved conflict markers (which may break YAML syntax):\n\n$1\n\nWrite these files anyway?"
+    ],
+    [
+      "^(.+?) · 共 (.+?) 個檔案有變更 \\(\\+(.+?) / -(.+?)\\)(.*)$",
+      "$1 · $2 file(s) changed (+$3 / -$4)$5"
+    ],
+    [
+      "^(.+?) 檔含衝突標記，請先確認$",
+      "$1 file(s) contain conflict markers — review first"
+    ],
+    [
+      "^(.+?) 檔已自動三向合併$",
+      "$1 file(s) auto 3-way merged"
+    ],
+    [
+      "^遠端有 (\\d+) 筆新提交可 Pull$",
+      "$1 new remote commit(s) ready to pull"
+    ],
     [
       "^總檢失敗： (.+)$",
       "Preflight failed: $1"
@@ -8823,6 +8870,38 @@
     [
       "^登出\\s+@(.+)$",
       "Sign out @$1"
+    ],
+    [
+      "^雙方衝突（含衝突標記，請預覽確認）：(.*)$",
+      "Both modified (conflict markers included; preview first):$1"
+    ],
+    [
+      "^雙方衝突(.*)$",
+      "Both Modified (Conflict)$1"
+    ],
+    [
+      "^可自動合併(.*)$",
+      "Auto-mergeable$1"
+    ],
+    [
+      "^可自動三向合併（保留本機自訂）：(.*)$",
+      "Auto 3-way mergeable (preserves local edits):$1"
+    ],
+    [
+      "^有 (.+?) 個已追蹤專案與最新範本有差異，點擊「同步」將自動保留專案既有設定並三向合併套用最新範本。$",
+      "$1 tracked repo(s) differ from the latest templates. Click Sync to preserve local settings and 3-way merge the latest templates."
+    ],
+    [
+      "^此操作會將 GitHub 儲存庫「(.+?)」重新命名為「(.+?)」，並自動更新本機 origin 遠端網址。\\n\\n提醒：其他專案若引用此庫的 Reusable Workflows 或連結需一併確認。\\n\\n請輸入新名稱「(.+?)」以確認：$",
+      "This will rename the GitHub repository \"$1\" to \"$2\" and automatically update your local origin remote URL.\n\nNote: Verify any other repositories referencing this repo's Reusable Workflows or links.\n\nType the new name \"$3\" to confirm:"
+    ],
+    [
+      "^已重新命名儲存庫為：(.+)（但本機 origin 更新失敗，請手動檢查）$",
+      "Renamed repository to: $1 (failed to update local origin; please check manually)"
+    ],
+    [
+      "^已重新命名儲存庫為：(.+)$",
+      "Renamed repository to: $1"
     ]
   ],
   "shared_ui_ja": {
@@ -15127,6 +15206,13 @@
     "? The source branch will also be deleted after merge (--delete-branch).": "？マージ後にソースブランチも削除されます (--delete-branch)。",
     "? The source branch will be kept after merge.": "？マージ後もソースブランチは保持されます。",
     "Pull and rebase upstream branch (git pull --rebase)": "上流ブランチをプルしてリベース (git pull --rebase)",
-    "GitHub Signed Out": "GitHub 未サインイン"
+    "GitHub Signed Out": "GitHub 未サインイン",
+    "New repository name (Rename)": "新しいリポジトリ名 (Rename)",
+    "Rename Repo": "リポジトリ名を変更",
+    "Please enter a new repository name": "新しいリポジトリ名を入力してください",
+    "New name is identical to the current name": "新しい名前が現在の名前と同じです",
+    "Confirm GitHub Repository Rename": "GitHub リポジトリ名の変更を確認",
+    "Confirmation name did not match; rename cancelled": "確認名が一致しないため、名前変更をキャンセルしました",
+    "Failed to rename repository": "リポジトリ名の変更に失敗しました"
   }
 }

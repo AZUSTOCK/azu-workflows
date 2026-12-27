@@ -227,4 +227,3 @@
   if ($('openDepWizBtn')) $('openDepWizBtn').onclick = openDepUpgradeWizard;
   $('scanBtn').onclick = async () => { await runScan(); applyDepFilter(); };
   window.azuInitRepoTool({ defaultRootUrl: '/api/dep-auditor/default-root', repoSel: 'repoSel', targetInput: 'targetDir', onScan: runScan });
-  

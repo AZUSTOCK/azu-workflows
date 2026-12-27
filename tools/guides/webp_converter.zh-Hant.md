@@ -10,7 +10,7 @@
 
 ## 2. 使用方式
 - 在介面選擇目錄、調整畫質與選填版權 EXIF 欄位後，可先預覽掃描清單再執行批次轉檔。
-- 命令列用法：`python -m tools.webp_converter <目錄> [--scan-only] [--gui]`。
+- 命令列用法：`python -m tools.webp_converter <目錄> [--scan-only] [--gui] [--exclude-glob <pattern>]`（可重複傳入 `--exclude-glob` 略過自訂路徑或檔名）。
 
 ## 進階流程與跨工具整合
 

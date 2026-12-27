@@ -405,6 +405,14 @@
     document.head.appendChild(st);
   }
 
+  function _azuWidgetPortalHost(originEl) {
+    if (typeof global.azuGetPortalHost === 'function') return global.azuGetPortalHost(originEl);
+    return (originEl && typeof originEl.closest === 'function' && originEl.closest('dialog[open]')) || document.body || document.documentElement;
+  }
+  function _azuHideTooltip() {
+    if (typeof global._azuHideGlobalTooltip === 'function') global._azuHideGlobalTooltip();
+  }
+
   function azuCreateCombobox(inputEl, opts) {
     const inp = typeof inputEl === 'string' ? document.getElementById(inputEl) : inputEl;
     if (!inp) return null;
@@ -438,9 +446,11 @@
 
     const menu = document.createElement('div');
     menu.className = 'azu-combo-menu';
-    document.body.appendChild(menu);
+    _azuWidgetPortalHost(inp).appendChild(menu);
 
     const positionMenu = () => {
+      const host = _azuWidgetPortalHost(inp);
+      if (host && menu.parentNode !== host) host.appendChild(menu);
       const r = inp.getBoundingClientRect();
       menu.style.left = Math.max(6, Math.min(r.left, global.innerWidth - Math.max(r.width, 220) - 8)) + 'px';
       menu.style.width = Math.max(r.width, 200) + 'px';
@@ -479,6 +489,7 @@
           `<div class="azu-combo-item${idx === activeIdx ? ' is-active' : ''}" data-cidx="${idx}"><span>${global.azuEsc(it.label || it.value)}</span>${it.meta ? `<span class="azu-combo-meta">${global.azuEsc(it.meta)}</span>` : ''}</div>`
         ).join('');
       }
+      _azuHideTooltip();
       positionMenu();
       menu.classList.add('open');
     };
@@ -787,7 +798,8 @@
         });
         pop.appendChild(item);
       });
-      document.body.appendChild(pop);
+      _azuHideTooltip();
+      _azuWidgetPortalHost(btn).appendChild(pop);
       _placeFixedPopover(btn, pop, false);
       btn.setAttribute('aria-expanded', 'true');
       dismiss.attach();
@@ -978,7 +990,8 @@
       pop = document.createElement('div');
       pop.className = 'azu-date-pop';
       pop.setAttribute('role', 'dialog');
-      document.body.appendChild(pop);
+      _azuHideTooltip();
+      _azuWidgetPortalHost(wrap).appendChild(pop);
       renderPop();
       _placeFixedPopover(wrap, pop, true);
       btn.setAttribute('aria-expanded', 'true');

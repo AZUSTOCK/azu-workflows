@@ -113,7 +113,8 @@
             <div class="gw-commit-collapsed-bar" id="gwCommitCollapsedBar">
               <button type="button" id="gwCommitQuickExpandBtn" class="gw-commit-quick-trigger" title="點擊展開提交區輸入 Commit 訊息">展開輸入 Commit 訊息…</button>
               <button type="button" id="gwQuickCommitBtn" class="azu-btn xs primary" title="提交變更（若尚未填寫訊息則展開輸入框）">✓ 提交</button>
-              <button type="button" id="gwQuickPullBtn" class="azu-btn xs" title="快速拉取遠端更新（git pull --ff-only）">Pull</button>
+              <button type="button" id="gwQuickFetchBtn" class="azu-btn xs gw-fetch-btn" title="同步遠端參照（git fetch --prune）">↻</button>
+              <button type="button" id="gwQuickPullBtn" class="azu-btn xs gw-pull-btn" title="快速拉取遠端更新（git pull --ff-only）">↓ Pull</button>
               <button type="button" id="gwQuickPushBtn" class="azu-btn xs ok" title="推送至遠端倉庫" disabled>Push</button>
             </div>
             <div class="gw-commit-expanded-body" id="gwCommitExpandedBody">
@@ -135,7 +136,8 @@
                     <button type="button" id="openSyncWizBtn" class="azu-menu-item" role="menuitem" title="開啟分支安全同步與整合精靈"><span data-svg="sparkle"></span><span>同步精靈</span></button>
                   </div>
                 </div>
-                <button type="button" id="pullBtn" class="azu-btn xs" title="快速拉取遠端更新（git pull --ff-only）">Pull</button>
+                <button type="button" id="gwFetchBtn" class="azu-btn xs gw-fetch-btn" title="同步遠端參照並更新落後／領先數（git fetch --prune）">↻</button>
+                <button type="button" id="pullBtn" class="azu-btn xs gw-pull-btn" title="快速拉取遠端更新（git pull --ff-only）">↓ Pull</button>
                 <button type="button" id="pushBtn" class="azu-btn xs ok" title="推送至遠端倉庫" disabled>Push</button>
               </div>
               <div class="gw-commit-meta-row">
@@ -502,6 +504,10 @@
             <input id="ghMetaTopicIn" class="azu-input mono" style="width:160px;padding:3px 7px;font-size:11.5px;" placeholder="新增 topic（小寫英文）" />
             <button type="button" id="ghMetaTopicAddBtn" class="azu-btn xs">加入 Topic</button>
             <div id="ghMetaTopics" class="azu-row" style="gap:4px;flex-wrap:wrap;"></div>
+          </div>
+          <div class="azu-row" style="gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center;">
+            <input id="ghMetaRenameIn" class="azu-input mono" style="width:200px;padding:3px 7px;font-size:11.5px;" placeholder="新 Repository 名稱（Rename）" />
+            <button type="button" id="ghMetaRenameBtn" class="azu-btn xs danger">重新命名庫</button>
           </div>
           <div id="ghMetaEnvBox" style="margin-top:8px;font-size:11.5px;color:var(--muted);display:flex;flex-direction:column;gap:6px;">
             <div>切換至此分頁將自動載入 Repo 設定、Pages 與 Token Scopes。</div>

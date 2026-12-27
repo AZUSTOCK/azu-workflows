@@ -237,6 +237,8 @@ def _run_git_full(root_dir: Path, args: list[str], *, timeout: int = 30) -> tupl
     except ImportError:
         pass
     try:
+        env = dict(os.environ)
+        env['GIT_TERMINAL_PROMPT'] = '0'
         res = subprocess.run(
             ['git', '-c', 'core.quotepath=false', *args],
             cwd=str(root_dir),
@@ -245,6 +247,7 @@ def _run_git_full(root_dir: Path, args: list[str], *, timeout: int = 30) -> tupl
             encoding='utf-8',
             errors='replace',
             timeout=timeout,
+            env=env,
         )
         return int(res.returncode), (res.stdout or ''), (res.stderr or '')
     except (OSError, subprocess.SubprocessError) as exc:
@@ -386,7 +389,14 @@ def project_config_slug(root_dir: Path) -> str:
 class VersionLogEngine:
     def __init__(self, root_dir: Path | str, *, config_store_dir: Path | str | None = None):
         self.root = Path(root_dir).expanduser().resolve()
-        self.config_store_dir = Path(config_store_dir).resolve() if config_store_dir else (WF_ROOT / 'config' / 'projects')
+        if config_store_dir:
+            self.config_store_dir = Path(config_store_dir).resolve()
+        else:
+            try:
+                from tools import paths as _azu_paths
+                self.config_store_dir = _azu_paths.get_project_configs_dir(WF_ROOT).resolve()
+            except Exception:
+                self.config_store_dir = (WF_ROOT / 'config' / 'projects').resolve()
         self.config_path = self._resolve_config_path()
         self.legacy_config_paths = (
             self.root / '.azuworkflows' / '.azu_versions.json',
@@ -783,17 +793,46 @@ class VersionLogEngine:
                 return True
         return False
 
+    @staticmethod
+    def _lookup_snapshot_version(meta: dict, item_id: str) -> str:
+        snap_vers = meta['snapshot'].get('versions') if isinstance(meta['snapshot'], dict) else None
+        if not isinstance(snap_vers, dict) or item_id not in snap_vers:
+            return ''
+        sv = snap_vers[item_id]
+        return str(sv.get('version') if isinstance(sv, dict) else sv or '').strip()
+
+    def _is_any_path_dirty(self, norm: list[str], excludes: list[str], dirty_files: list[str]) -> bool:
+        return any(
+            (df == np or df.startswith(np + '/') or (df.endswith('/') and (np + '/').startswith(df)))
+            and not self._is_excluded(df, excludes)
+            for df in dirty_files
+            for np in norm
+        )
+
+    def _find_matching_commit(self, norm: list[str], excludes: list[str], path_commits: dict[str, str]) -> str:
+        for fp, ch in path_commits.items():
+            if any(fp == np or fp.startswith(np + '/') for np in norm) and not self._is_excluded(fp, excludes):
+                return ch
+        return ''
+
+    def _resolve_incremental_fast_path(self, item_id: str, norm: list[str], excludes: list[str], meta: dict) -> dict | None:
+        if self._find_matching_commit(norm, excludes, meta['path_commits']):
+            return self._pending_or_dev_result(item_id, meta)
+        latest_tag = meta['latest_tag']
+        vstr = self._lookup_snapshot_version(meta, item_id)
+        sv_tup, lt_tup = semver_tuple(vstr), semver_tuple(latest_tag)
+        if vstr and vstr in meta.get('all_tags_set', ()) and sv_tup and lt_tup and sv_tup <= lt_tup:
+            return {'id': item_id, 'version': vstr, 'status': 'released', 'latest_tag': latest_tag}
+        self._ensure_full_path_commits(meta)
+        return None
+
     def _resolve_one(self, item_id: str, paths: list[str], meta: dict, exclude_paths: list[str] | None = None) -> dict:
         site_ver = meta['site_ver']
         latest_tag = meta['latest_tag']
-        log_ver = meta['log_ver']
         if not meta['in_git'] or not paths or not latest_tag:
-            snap_vers = meta['snapshot'].get('versions') if isinstance(meta['snapshot'], dict) else None
-            if isinstance(snap_vers, dict) and item_id in snap_vers:
-                sv = snap_vers[item_id]
-                vstr = sv.get('version') if isinstance(sv, dict) else str(sv)
-                if vstr:
-                    return {'id': item_id, 'version': vstr, 'status': 'snapshot', 'latest_tag': latest_tag}
+            vstr = self._lookup_snapshot_version(meta, item_id)
+            if vstr:
+                return {'id': item_id, 'version': vstr, 'status': 'snapshot', 'latest_tag': latest_tag}
             if not meta['in_git'] or not paths:
                 return {'id': item_id, 'version': site_ver or '-', 'status': 'fallback', 'latest_tag': ''}
 
@@ -801,50 +840,20 @@ class VersionLogEngine:
         if norm and not any((self.root / np).exists() for np in norm):
             return {'id': item_id, 'version': '-', 'status': 'missing', 'latest_tag': latest_tag}
         excludes = exclude_paths or []
-        is_dirty = any(
-            (
-                df == np
-                or df.startswith(np + '/')
-                or (df.endswith('/') and (np + '/').startswith(df))
-            ) and not self._is_excluded(df, excludes)
-            for df in meta['dirty_files'] for np in norm
-        )
+        is_dirty = self._is_any_path_dirty(norm, excludes, meta['dirty_files'])
 
-        # Fast path: when incremental scan (latest_tag..HEAD) is active and item wasn't touched
-        # since latest_tag, reuse its verified historical release tag directly from snapshot.
         if not is_dirty and meta.get('_incremental') and not meta.get('_full_log_loaded'):
-            touched_since_tag = any(
-                any(fp == np or fp.startswith(np + '/') for np in norm) and not self._is_excluded(fp, excludes)
-                for fp in meta['path_commits']
-            )
-            if not touched_since_tag:
-                snap_vers = meta['snapshot'].get('versions') if isinstance(meta['snapshot'], dict) else None
-                if isinstance(snap_vers, dict) and item_id in snap_vers:
-                    sv = snap_vers[item_id]
-                    vstr = (sv.get('version') if isinstance(sv, dict) else str(sv)).strip()
-                    sv_tup = semver_tuple(vstr)
-                    lt_tup = semver_tuple(latest_tag)
-                    if vstr and vstr in meta.get('all_tags_set', ()) and sv_tup and lt_tup and sv_tup <= lt_tup:
-                        return {'id': item_id, 'version': vstr, 'status': 'released', 'latest_tag': latest_tag}
-                # Unresolved item (new item or reverted dev entry): lazily load full git log once
-                self._ensure_full_path_commits(meta)
-            else:
-                # Modified in latest_tag..HEAD -> definitely unreleased (pending_release / dev)
-                return self._pending_or_dev_result(item_id, meta)
+            fast = self._resolve_incremental_fast_path(item_id, norm, excludes, meta)
+            if fast is not None:
+                return fast
 
-        last_commit = ''
-        if not is_dirty:
-            for fp, ch in meta['path_commits'].items():
-                if any(fp == np or fp.startswith(np + '/') for np in norm) and not self._is_excluded(fp, excludes):
-                    last_commit = ch
-                    break
-        if not is_dirty and last_commit:
+        last_commit = '' if is_dirty else self._find_matching_commit(norm, excludes, meta['path_commits'])
+        if last_commit:
             tcache = meta['tags_by_commit']
             if not meta.get('_tags_map_built'):
                 tcache.update(_build_commit_earliest_tag_map(self.root))
                 meta['_tags_map_built'] = True
-            if last_commit not in tcache:
-                tcache[last_commit] = ''
+            tcache.setdefault(last_commit, '')
             if tcache[last_commit]:
                 return {'id': item_id, 'version': tcache[last_commit], 'status': 'released', 'latest_tag': latest_tag}
 
@@ -1465,7 +1474,7 @@ class VersionLogEngine:
                 }
         except (ImportError, OSError):
             res = None
-        rc, out, err = _run_git_full(self.root, ['diff', '--', clean], timeout=15)
+        _, out, _ = _run_git_full(self.root, ['diff', '--', clean], timeout=15)
         diff_txt = out
         if not diff_txt.strip():
             rc_c, out_c, _ = _run_git_full(self.root, ['diff', '--cached', '--', clean], timeout=15)
@@ -1750,6 +1759,25 @@ class VersionLogEngine:
             'stdout': out.strip(),
             'stderr': err.strip(),
             'preflight': self.preflight_check(),
+        }
+
+    def git_fetch_remote(self) -> dict:
+        """Silently fetch remote refs/tags (prune) for fresh git status on load/reload."""
+        in_git = bool(_run_git(self.root, ['rev-parse', '--is-inside-work-tree']))
+        if not in_git:
+            return {'ok': True, 'fetched': False, 'changed': False, 'reason': 'not_git'}
+        remotes = [r.strip() for r in (_run_git(self.root, ['remote']) or '').splitlines() if r.strip()]
+        if not remotes:
+            return {'ok': True, 'fetched': False, 'changed': False, 'reason': 'no_remote'}
+        before_refs = _run_git(self.root, ['for-each-ref', '--format=%(refname) %(objectname)', 'refs/remotes', 'refs/tags']) or ''
+        rc, _out, err = _run_git_full(self.root, ['fetch', '--prune', '--tags'], timeout=15)
+        if rc != 0:
+            return {'ok': False, 'fetched': False, 'changed': False, 'stderr': err.strip()[:300]}
+        after_refs = _run_git(self.root, ['for-each-ref', '--format=%(refname) %(objectname)', 'refs/remotes', 'refs/tags']) or ''
+        return {
+            'ok': True,
+            'fetched': True,
+            'changed': after_refs != before_refs,
         }
 
     def write_snapshot(self, *, release_tag: str = '', _state: dict | None = None) -> dict:

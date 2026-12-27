@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   window.__SEO_PREVIEW__ = function createSeoPreview(ctx) {
-    const { state, $, esc, mediaLabel, REASON_LABELS, renderGlobalInputs, renderRuleWidgets } = ctx;
+    const { state, $, esc, mediaLabel, REASON_LABELS, renderGlobalInputs, updateDirtyUI, renderRuleWidgets } = ctx;
 
   function matchesFilter(node, query, filterMode) {
     if (state.activeLockRuleFilter !== null) {

@@ -18,6 +18,7 @@ AZU_WORKFLOWS_ROOT = Path(__file__).resolve().parents[2]
 if str(AZU_WORKFLOWS_ROOT) not in sys.path:
     sys.path.insert(0, str(AZU_WORKFLOWS_ROOT))
 
+from tools import paths as _azu_paths  # noqa: E402
 from tools.tool_runtime import ensure_gitignore_entries  # noqa: E402
 
 BAT_TEMPLATE = """@echo off
@@ -74,7 +75,7 @@ def install_to_project(target_dir: Path | str, *, wf_root: Path = AZU_WORKFLOWS_
     target = Path(target_dir).expanduser().resolve()
     if not target.is_dir():
         raise FileNotFoundError(f'Target repository directory not found: {target}')
-    engine = VersionLogEngine(target, config_store_dir=wf_root / 'config' / 'projects')
+    engine = VersionLogEngine(target, config_store_dir=_azu_paths.get_project_configs_dir(wf_root))
     created_cfg = False
     if not engine.config_path.is_file():
         engine.save_config(engine.load_config())

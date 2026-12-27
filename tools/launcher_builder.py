@@ -23,6 +23,10 @@ LAUNCHER_HTML = TOOLS_DIR / "launcher_builder.html"
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+try:
+    from . import paths as _azu_paths  # noqa: E402
+except ImportError:
+    from tools import paths as _azu_paths  # noqa: E402
 from tools import tool_runtime  # noqa: E402
 
 BUILTIN_PRESETS: dict[str, dict] = {
@@ -118,6 +122,39 @@ BUILTIN_PRESETS: dict[str, dict] = {
         "hide_console": True,
     },
 }
+
+_PRESET_MODULES: dict[str, tuple[str, str]] = {
+    "hub": ("tools.project_hub", "azu hub"),
+    "wizard": ("tools.init_workflow", "azu init"),
+    "studio": ("scripts.version_log_studio.studio_server", "python -m azu_workflows.scripts.version_log_studio.studio_server"),
+    "embed-studio": ("tools.embed_studio", "python -m azu_workflows.tools.embed_studio"),
+    "svg-studio": ("tools.svg_studio", "python -m azu_workflows.tools.svg_studio"),
+    "seo-inspector": ("tools.seo_inspector", "python -m azu_workflows.tools.seo_inspector"),
+    "seo-studio": ("tools.seo_studio", "python -m azu_workflows.tools.seo_studio"),
+    "dep-auditor": ("tools.dep_auditor", "python -m azu_workflows.tools.dep_auditor"),
+    "link-checker": ("tools.link_checker", "python -m azu_workflows.tools.link_checker --serve"),
+    "launcher": ("tools.launcher_builder", "python -m azu_workflows.tools.launcher_builder"),
+    "git-workbench": ("tools.git_workbench", "azu git"),
+    "repo-docs-studio": ("tools.repo_docs_studio", "azu docs"),
+    "release-bundle": ("tools.release_bundle", "python -m azu_workflows.tools.release_bundle"),
+}
+
+
+def _resolve_preset_command(tool_id: str, preset: dict) -> tuple[list[str], str]:
+    """Return (command_argv, resolved_target) supporting both repo checkouts and PyPI installs."""
+    args = list(preset.get("args") or [])
+    mod_rel = _PRESET_MODULES.get(tool_id, ("", ""))[0]
+    if _azu_paths._is_installed_package(REPO_ROOT) and mod_rel:
+        mod_full = _azu_paths.resolve_module_name(mod_rel)
+        return [_find_pythonw(), "-m", mod_full, *args], mod_full
+    script_path = (REPO_ROOT / preset["script"]).resolve()
+    if script_path.is_file():
+        return [_find_pythonw(), str(script_path), *args], str(script_path)
+    if mod_rel:
+        mod_full = _azu_paths.resolve_module_name(mod_rel)
+        return [_find_pythonw(), "-m", mod_full, *args], mod_full
+    return [], str(script_path)
+
 
 _UNBLOCK_EXTS = frozenset({".bat", ".cmd", ".ps1", ".py", ".pyw", ".exe", ".vbs"})
 _SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]{1,24}$")
@@ -428,13 +465,17 @@ def generate_protocol_reg(scheme: str = "azu") -> dict:
     if not _SCHEME_RE.match(sc):
         return {"ok": False, "error": f"Invalid protocol scheme: {scheme}"}
     pyw = _find_pythonw()
-    script_path = str(Path(__file__).resolve())
-    cmd_val = f'"{pyw}" "{script_path}" --dispatch "%1"'
+    if _azu_paths._is_installed_package(REPO_ROOT):
+        mod_full = _azu_paths.resolve_module_name("tools.launcher_builder")
+        cmd_val = f'"{pyw}" -m {mod_full} --dispatch "%1"'
+    else:
+        script_path = str(Path(__file__).resolve())
+        cmd_val = f'"{pyw}" "{script_path}" --dispatch "%1"'
     reg_cmd = cmd_val.replace("\\", "\\\\").replace('"', '\\"')
     reg_text = (
         "Windows Registry Editor Version 5.00\r\n\r\n"
         f"[HKEY_CURRENT_USER\\Software\\Classes\\{sc}]\r\n"
-        f'@="URL:AZUSTOCK Workflow Protocol ({sc})"\r\n'
+        f'@="URL:AzuWorkflows Protocol ({sc})"\r\n'
         '"URL Protocol"=""\r\n\r\n'
         f"[HKEY_CURRENT_USER\\Software\\Classes\\{sc}\\shell]\r\n\r\n"
         f"[HKEY_CURRENT_USER\\Software\\Classes\\{sc}\\shell\\open]\r\n\r\n"
@@ -460,7 +501,7 @@ def register_protocol(scheme: str = "azu") -> dict:
         import winreg  # type: ignore
 
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{sc}") as k:
-            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, f"URL:AZUSTOCK Workflow Protocol ({sc})")
+            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, f"URL:AzuWorkflows Protocol ({sc})")
             winreg.SetValueEx(k, "URL Protocol", 0, winreg.REG_SZ, "")
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{sc}\shell\open\command") as ck:
             winreg.SetValueEx(ck, "", 0, winreg.REG_SZ, reg_info["command"])
@@ -503,14 +544,13 @@ def parse_azu_protocol_url(raw_url: str) -> dict:
     preset = BUILTIN_PRESETS.get(tool_id)
     if not preset:
         return {"ok": False, "error": f"Unknown tool id in protocol URL: {tool_id}"}
-    script_path = (REPO_ROOT / preset["script"]).resolve()
-    if not script_path.is_file():
-        return {"ok": False, "error": f"Tool script not found: {script_path}"}
+    cmd, resolved_target = _resolve_preset_command(tool_id, preset)
+    if not cmd:
+        return {"ok": False, "error": f"Tool script not found: {resolved_target}"}
 
     qs = parse_qs(parsed.query)
     repo_val = str((qs.get("repo") or [""])[0]).strip()
     port_val = str((qs.get("port") or [""])[0]).strip()
-    cmd = [_find_pythonw(), str(script_path), *list(preset.get("args") or [])]
     if repo_val:
         repo_path = Path(repo_val).expanduser().resolve()
         if repo_path.is_dir():
@@ -526,7 +566,7 @@ def parse_azu_protocol_url(raw_url: str) -> dict:
         "ok": True,
         "scheme": parsed.scheme or "azu",
         "tool_id": tool_id,
-        "script": str(script_path),
+        "script": resolved_target,
         "cmd": cmd,
     }
 
@@ -536,7 +576,8 @@ def dispatch_protocol_url(raw_url: str, *, dry_run: bool = False) -> dict:
     info = parse_azu_protocol_url(raw_url)
     if not info.get("ok") or dry_run:
         return info
-    kwargs: dict = {"cwd": str(REPO_ROOT)}
+    launch_cwd = _azu_paths.resolve_work_root() if _azu_paths._is_installed_package(REPO_ROOT) else REPO_ROOT
+    kwargs: dict = {"cwd": str(launch_cwd)}
     if sys.platform == "win32":
         kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
     try:
@@ -636,7 +677,13 @@ def inspect_launcher_env(target_dir: str | Path, *, scheme: str = "azu") -> dict
     proto_ok, proto_cmd = _read_protocol_registry(scheme)
     blocked = scan_zone_identifiers(root)
     presets = [
-        {"id": k, **v, "protocol_url": f"{scheme}://{k}"}
+        {
+            "id": k,
+            **v,
+            "module": _PRESET_MODULES.get(k, ("", ""))[0],
+            "cli_command": _PRESET_MODULES.get(k, ("", ""))[1],
+            "protocol_url": f"{scheme}://{k}",
+        }
         for k, v in BUILTIN_PRESETS.items()
     ]
     return {
@@ -744,7 +791,10 @@ def create_handler(default_root: Path):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="AZUSTOCK Windows Launcher Builder & PWA Protocol Bridge")
-    import paths as _azu_paths
+    try:
+        from . import paths as _azu_paths
+    except ImportError:
+        from tools import paths as _azu_paths
     parser.add_argument("--root", type=Path, default=_azu_paths.resolve_work_root())
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--no-browser", action="store_true")

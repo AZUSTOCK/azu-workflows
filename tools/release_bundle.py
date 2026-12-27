@@ -5,7 +5,9 @@ from collections import deque
 import fnmatch
 from functools import lru_cache
 from datetime import datetime
+import functools
 import json
+import shutil
 import os
 import re
 import zipfile
@@ -220,8 +222,13 @@ def _compile_rule_entries(rules: list[str], kind: str) -> list[tuple[str, str, b
         rx_str = _git_pattern_to_regex(eff)
         if not rx_str:
             continue
-        compiled.append((pat, kind, negated, dir_only, re.compile(rx_str)))
+        compiled.append((pat, kind, negated, dir_only, _compile_cached_regex(rx_str)))
     return compiled
+
+
+@functools.lru_cache(maxsize=512)
+def _compile_cached_regex(rx_str: str) -> re.Pattern:
+    return re.compile(rx_str)
 
 
 def _match_compiled_rule(
@@ -1050,6 +1057,79 @@ def preview_release_bundle(
     }
 
 
+def _rel_or_str(path: Path, root: Path) -> str:
+    try:
+        return path.relative_to(root).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def _select_baseline_zip(
+    root: Path,
+    cfg: dict,
+    available: list[Path],
+    *,
+    version_tag: str,
+    compare_zip: str,
+) -> tuple[Path | None, str | None]:
+    if compare_zip:
+        cand = Path(compare_zip).expanduser()
+        cand = (cand if cand.is_absolute() else (root / cand)).resolve()
+        try:
+            cand.relative_to(root)
+        except ValueError:
+            return None, "Baseline ZIP path escapes repository root"
+        if not cand.is_file():
+            return None, f"Baseline ZIP not found: {compare_zip}"
+        return cand, None
+    if not available:
+        return None, None
+    ctx = detect_release_context(root, version_tag=version_tag)
+    eff_tag = str(version_tag or "").strip() or ctx["suggested_tag"]
+    cur_name = resolve_bundle_zip_name(cfg["zip_name"], root.name, eff_tag or "v0.0.0")
+    others = [p for p in available if p.name != cur_name]
+    return (others[0] if others else available[0]), None
+
+
+def _read_zip_size_map(base_path: Path) -> dict[str, int]:
+    prev_map: dict[str, int] = {}
+    with zipfile.ZipFile(base_path, "r") as zf:
+        infos = [zi for zi in zf.infolist() if not zi.is_dir()]
+        names = [zi.filename for zi in infos]
+        strip_prefix = ""
+        if names and all("/" in n for n in names):
+            first = names[0].split("/", 1)[0]
+            if all(n.startswith(first + "/") for n in names):
+                strip_prefix = first + "/"
+        for zi in infos:
+            rel = zi.filename[len(strip_prefix):] if strip_prefix else zi.filename
+            prev_map[rel] = zi.file_size
+    return prev_map
+
+
+def _compute_bundle_size_diff(
+    cur_map: dict[str, int],
+    prev_map: dict[str, int],
+) -> tuple[list[dict], list[dict], list[dict]]:
+    added = sorted(
+        [{"path": p, "bytes": cur_map[p]} for p in (cur_map.keys() - prev_map.keys())],
+        key=lambda x: (-x["bytes"], x["path"]),
+    )
+    removed = sorted(
+        [{"path": p, "bytes": prev_map[p]} for p in (prev_map.keys() - cur_map.keys())],
+        key=lambda x: (-x["bytes"], x["path"]),
+    )
+    changed = sorted(
+        [
+            {"path": p, "prev_bytes": prev_map[p], "cur_bytes": cur_map[p], "delta": cur_map[p] - prev_map[p]}
+            for p in (cur_map.keys() & prev_map.keys())
+            if cur_map[p] != prev_map[p]
+        ],
+        key=lambda x: (-abs(x["delta"]), x["path"]),
+    )
+    return added, removed, changed
+
+
 def diff_release_bundle(
     repo_root: str | Path,
     *,
@@ -1064,37 +1144,15 @@ def diff_release_bundle(
     disk_cfg, _ = load_repo_bundle_config(root)
     cfg = normalize_bundle_config(config) if isinstance(config, dict) else disk_cfg
     out_dir = _resolve_safe_out_dir(root, cfg.get("output_dir") or "dist")
-    available: list[Path] = []
-    if out_dir.is_dir():
-        available = sorted(
-            [p for p in out_dir.glob("*.zip") if p.is_file()],
-            key=lambda p: p.stat().st_mtime,
-            reverse=True,
-        )
-    avail_rels: list[str] = []
-    for p in available[:30]:
-        try:
-            avail_rels.append(p.relative_to(root).as_posix())
-        except ValueError:
-            avail_rels.append(str(p))
-
-    base_path: Path | None = None
-    if compare_zip:
-        cand = Path(compare_zip).expanduser()
-        cand = (cand if cand.is_absolute() else (root / cand)).resolve()
-        try:
-            cand.relative_to(root)
-        except ValueError:
-            return {"ok": False, "error": "Baseline ZIP path escapes repository root"}
-        if not cand.is_file():
-            return {"ok": False, "error": f"Baseline ZIP not found: {compare_zip}"}
-        base_path = cand
-    elif available:
-        ctx = detect_release_context(root, version_tag=version_tag)
-        eff_tag = str(version_tag or "").strip() or ctx["suggested_tag"]
-        cur_name = resolve_bundle_zip_name(cfg["zip_name"], root.name, eff_tag or "v0.0.0")
-        others = [p for p in available if p.name != cur_name]
-        base_path = others[0] if others else available[0]
+    available = (
+        sorted([p for p in out_dir.glob("*.zip") if p.is_file()], key=lambda p: p.stat().st_mtime, reverse=True)
+        if out_dir.is_dir()
+        else []
+    )
+    avail_rels = [_rel_or_str(p, root) for p in available[:30]]
+    base_path, err = _select_baseline_zip(root, cfg, available, version_tag=version_tag, compare_zip=compare_zip)
+    if err:
+        return {"ok": False, "error": err}
 
     included, _, _ = collect_bundle_files(root, cfg, max_scan=50000)
     skip_zips = set(avail_rels)
@@ -1126,46 +1184,17 @@ def diff_release_bundle(
             "total_delta_bytes": 0,
         }
 
-    prev_map: dict[str, int] = {}
     try:
-        with zipfile.ZipFile(base_path, "r") as zf:
-            infos = [zi for zi in zf.infolist() if not zi.is_dir()]
-            # Strip common single top-level wrapper folder if wrap_root_dir was enabled
-            names = [zi.filename for zi in infos]
-            strip_prefix = ""
-            if names and all("/" in n for n in names):
-                first = names[0].split("/", 1)[0]
-                if all(n.startswith(first + "/") for n in names):
-                    strip_prefix = first + "/"
-            for zi in infos:
-                rel = zi.filename[len(strip_prefix):] if strip_prefix else zi.filename
-                prev_map[rel] = zi.file_size
+        prev_map = _read_zip_size_map(base_path)
     except (OSError, zipfile.BadZipFile) as exc:
         return {"ok": False, "error": f"Failed to read baseline ZIP: {exc}"}
 
-    added = [{"path": p, "bytes": cur_map[p]} for p in sorted(cur_map.keys() - prev_map.keys())]
-    removed = [{"path": p, "bytes": prev_map[p]} for p in sorted(prev_map.keys() - cur_map.keys())]
-    changed = []
-    for p in cur_map.keys() & prev_map.keys():
-        if cur_map[p] != prev_map[p]:
-            changed.append({
-                "path": p,
-                "prev_bytes": prev_map[p],
-                "cur_bytes": cur_map[p],
-                "delta": cur_map[p] - prev_map[p],
-            })
-    changed.sort(key=lambda x: (-abs(x["delta"]), x["path"]))
-    added.sort(key=lambda x: (-x["bytes"], x["path"]))
-    removed.sort(key=lambda x: (-x["bytes"], x["path"]))
+    added, removed, changed = _compute_bundle_size_diff(cur_map, prev_map)
     prev_total = sum(prev_map.values())
-    try:
-        base_rel = base_path.relative_to(root).as_posix()
-    except ValueError:
-        base_rel = str(base_path)
     return {
         "ok": True,
         "has_baseline": True,
-        "baseline_zip": base_rel,
+        "baseline_zip": _rel_or_str(base_path, root),
         "available_zips": avail_rels,
         "added": added[:100],
         "removed": removed[:100],
@@ -1417,7 +1446,7 @@ def handle_release_bundle_get(handler, req_path: str, qs: dict, *, default_root:
     except ValueError:
         _tr.send_json(handler, {"ok": False, "error": "File is outside target repository"}, status=403)
         return True
-    data = cand.read_bytes()
+    file_size = cand.stat().st_size
     if name_l.endswith(".zip"):
         ctype = "application/zip"
     elif name_l.endswith(".tar.gz"):
@@ -1427,20 +1456,33 @@ def handle_release_bundle_get(handler, req_path: str, qs: dict, *, default_root:
     handler.send_response(200)
     handler.send_header("Content-Type", ctype)
     handler.send_header("Content-Disposition", f'attachment; filename="{cand.name}"')
-    handler.send_header("Content-Length", str(len(data)))
+    handler.send_header("Content-Length", str(file_size))
     handler.end_headers()
-    handler.wfile.write(data)
+    with cand.open("rb") as fh:
+        shutil.copyfileobj(fh, handler.wfile, 65536)
     return True
 
 
 def create_handler(default_root: Path):
+    def _on_post(h, p, b):
+        if handle_release_bundle_post(h, p, b, default_root=default_root):
+            return True
+        if p in ("/api/git-wb/tag-create", "/api/git-wb/tag-push"):
+            try:
+                from tools import git_workbench as _gw
+            except ImportError:
+                import git_workbench as _gw
+            return _gw.handle_git_workbench_post(h, p, b, default_root=default_root)
+        return False
+
     return _tr.make_tool_handler(
-        default_root=default_root,
-        html_path=RELEASE_BUNDLE_HTML,
-        default_root_path="/api/release-bundle/default-root",
+        RELEASE_BUNDLE_HTML,
+        root_dir=Path(__file__).resolve().parent.parent,
+        title="Release Bundle Studio",
         extra_html_paths=("/release-bundle",),
+        on_get=lambda p, _qs: (200, {"ok": True, "root": str(default_root)}) if p == "/api/release-bundle/default-root" else None,
         on_get_direct=lambda h, p, qs: handle_release_bundle_get(h, p, qs, default_root=default_root),
-        on_post_direct=lambda h, p, b: handle_release_bundle_post(h, p, b, default_root=default_root),
+        on_post_direct=_on_post,
     )
 
 

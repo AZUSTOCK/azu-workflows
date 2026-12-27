@@ -1351,8 +1351,6 @@ def serve_tool(
 ) -> int:
     """One-call local web tool server with --port, --no-open, auto-close watchdog, and shared UI injection."""
     import argparse
-    import webbrowser
-    from http.server import ThreadingHTTPServer
 
     ap = argparse.ArgumentParser(description=f"Launch {title}")
     ap.add_argument("--host", default="127.0.0.1")
@@ -1568,6 +1566,21 @@ def _get_git_meta_cached(kind: str, root: Path, loader) -> str:
             _GIT_META_CACHE.clear()
         _GIT_META_CACHE[key] = (now, stamp, val)
     return val
+
+
+def invalidate_git_meta_cache(target_dir: str | Path | None = None) -> None:
+    """Evict cached Git metadata (slug/actor) for target_dir, or all entries if None."""
+    if target_dir is None:
+        with _GIT_META_LOCK:
+            _GIT_META_CACHE.clear()
+        return
+    try:
+        key_root = str(Path(target_dir).expanduser().resolve())
+    except OSError:
+        key_root = str(target_dir)
+    with _GIT_META_LOCK:
+        for k in [k for k in _GIT_META_CACHE if k[1] == key_root]:
+            _GIT_META_CACHE.pop(k, None)
 
 
 AZU_WORKFLOWS_DIR = ".azuworkflows"
@@ -2382,6 +2395,40 @@ def run_git(
         return 1, "", str(exc)
 
 
+def parse_git_status_porcelain_b(raw: str) -> tuple[str, int, int, int]:
+    """Parse `git status --porcelain=v1 -b` output into (branch, dirty_count, ahead, behind)."""
+    branch = ""
+    ahead = 0
+    behind = 0
+    dirty = 0
+    for ln in (raw or "").splitlines():
+        if not ln.strip():
+            continue
+        if ln.startswith("## "):
+            hdr = ln[3:].strip()
+            if hdr.startswith("HEAD (no branch)"):
+                branch = "HEAD"
+            else:
+                m_unborn = re.match(r"^(?:No commits yet|Initial commit) on (.+)$", hdr)
+                if m_unborn:
+                    branch = m_unborn.group(1).strip()
+                else:
+                    main_part = hdr.split("...", 1)[0].strip()
+                    branch = main_part.split(" [", 1)[0].strip()
+            m_br = re.search(r"\[([^\]]+)\]$", hdr)
+            if m_br:
+                info = m_br.group(1)
+                ma = re.search(r"ahead\s+(\d+)", info)
+                mb = re.search(r"behind\s+(\d+)", info)
+                if ma:
+                    ahead = int(ma.group(1))
+                if mb:
+                    behind = int(mb.group(1))
+        else:
+            dirty += 1
+    return branch, dirty, ahead, behind
+
+
 def _run_git_ls_files(repo_str: str) -> frozenset[str]:
     try:
         r = subprocess.run(
@@ -2434,23 +2481,29 @@ def run_audit_tool_cli(
 ) -> int:
     """Shared CLI + local GUI launcher for standalone audit tools (--root/--port/--no-browser/--check/--json)."""
     import argparse
-    import paths as _azu_paths
+    try:
+        from . import paths as _azu_paths
+    except ImportError:
+        from tools import paths as _azu_paths
 
     effective_default = default_root if default_root is not None else _azu_paths.resolve_work_root()
     parser = argparse.ArgumentParser(description=description)
-    parser.add_argument("--root", type=Path, default=effective_default)
+    parser.add_argument("target_dir", nargs="?", type=Path, default=None, help="Target repository root directory (optional positional alias for --root)")
+    parser.add_argument("--root", "--repo-root", dest="root", type=Path, default=None, help="Target repository root directory")
     parser.add_argument("--port", type=int, default=0)
-    parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--no-browser", "--no-open", dest="no_browser", action="store_true")
     parser.add_argument("--check", action="store_true", help=check_help)
     parser.add_argument("--json", action="store_true", dest="as_json", help="Output CLI audit report as JSON")
     args = parser.parse_args(argv)
-    resolved_root = args.root.resolve()
+    resolved_root = (args.root or args.target_dir or effective_default).resolve()
     if args.check or args.as_json:
         rep = scan_fn(str(resolved_root))
         if args.as_json:
             print(json.dumps(rep, ensure_ascii=False, indent=2))
         else:
             print(format_summary(rep))
+        if rep.get("ok") is False:
+            return 1
         if args.check and has_failure(rep):
             return 1
         return 0

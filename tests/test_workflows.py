@@ -877,7 +877,7 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
 
         req = (ROOT / "requirements-optional.txt").read_text(encoding="utf-8")
         self.assertIn("Pillow", req)
-        self.assertIn("azucout", req)
+        self.assertNotIn("azucout>=0.1.0", req)
 
         guide_en = (ROOT / "tools" / "GUIDE.md").read_text(encoding="utf-8")
         guide_zh = (ROOT / "tools" / "GUIDE.zh-Hant.md").read_text(encoding="utf-8")
@@ -1563,10 +1563,13 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
             (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"),
         )
         reusable_txt = (ROOT / ".github" / "workflows" / "reusable-log-release.yml").read_text(encoding="utf-8")
-        for inp in ("tag_override:", "generate_release_notes:", "bundle_config:", "asset_files:", "generate_sha256:", "reupload_assets:"):
+        self.assertIn("generate_changelog: true", gen_self["files"][".github/workflows/release.yml"])
+        self.assertIn("[skip ci]", reusable_txt)
+        self.assertIn("git -C project add CHANGELOG.md", reusable_txt)
+        for inp in ("tag_override:", "generate_release_notes:", "generate_changelog:", "bundle_config:", "asset_files:", "generate_sha256:", "reupload_assets:"):
             self.assertIn(inp, reusable_txt)
         iw_html = _read_html_bundle((ROOT / "tools" / "init_workflow.html"))
-        for key in ("grp_release_bundle", "lbl_gen_release_notes", "lbl_gen_sha256", "lbl_allow_tag_override", "lbl_manage_gitattributes", "lbl_manage_bundle", "btn_preview_bundle"):
+        for key in ("grp_release_bundle", "lbl_gen_release_notes", "lbl_gen_changelog", "lbl_gen_sha256", "lbl_allow_tag_override", "lbl_manage_gitattributes", "lbl_manage_bundle", "btn_preview_bundle"):
             self.assertGreaterEqual(iw_html.count(f"{key}:"), 3, f"Missing {key} in 3 langs")
         # Auto-import detection: unmanaged .gitattributes + scripts/build_release_bundle.py AST hint
         self.assertGreaterEqual(len(parsed_self.get("detected_export_ignore") or []), 25)

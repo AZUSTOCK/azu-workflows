@@ -12,7 +12,21 @@
 - **單一專案 Hub**：執行 `python -m tools.project_hub --root <專案目錄>` 可鎖定單一儲存庫（依專案自動掛載發版日誌／Discord Studio，並內建 Git 工作台、EXIF、文字編碼、儲存庫安全、圖片裁切、WebP 轉檔與共用函式庫等通用工具，靜態網站亦會自動掛載 Site Live Preview）。
 - **自動停止**：關閉瀏覽器分頁或在終端機按 `Ctrl+C` 約 2 秒後會自動結束背景伺服器；切換分頁或按 `F5` 重整不會中斷服務。
 - **檢查版本更新與一鍵自我更新**：啟動後會以低干擾方式於背景靜默檢查是否有新版（亦可隨時從「選單 ▾ → 檢查版本更新」或版本膠囊手動觸發）；Git 複製版支援於更新彈窗一鍵執行 **線上自我更新**（`git fetch --tags && git pull --ff-only`，具未提交變更保護與重啟提醒）。
-- **選用套件**：核心工具僅依賴 Python 3.9+ 標準函式庫；如需 WebP 批次轉檔或彩色測試報表，執行 `pip install -r requirements-optional.txt`（`Pillow`、`azucout`）。
+- **PyPI／CLI 安裝（`pip install azu-workflows`）**：安裝後可在任意目錄以 `azu`（或 `python -m azu_workflows`）啟動工具；如需 Pillow WebP 轉檔支援，可執行 `pip install "azu-workflows[media]"`（或 `"azu-workflows[all]"`）。
+- **選用套件（原始碼環境）**：核心工具僅依賴 Python 3.10+ 標準函式庫；如需 WebP 批次轉檔或彩色測試報表，執行 `pip install -r requirements-optional.txt`（`Pillow`、`azucout`）。
+
+### CLI 指令速查表（`azu` / `python -m azu_workflows`）
+
+| 指令 | 說明 |
+| :--- | :--- |
+| `azu` / `azu hub` | 啟動本機 Project Hub 視覺化中心（預設執行 `hub`）。 |
+| `azu init [options]` | 啟動 Workflow 安裝精靈。 |
+| `azu git [options]` | 啟動 Git 工作台（支援 `--check --json` 腳本檢查）。 |
+| `azu docs [options]` | 啟動 Repo Docs Studio 文件工作台。 |
+| `azu changelog <file> [options]` | 匯入 Keep-a-Changelog Markdown 至 `logs/` 結構。 |
+| `azu paths [--json]` | 顯示安裝模式與資料／設定／備份目錄路徑（支援 `azu paths --help`）。 |
+| `azu help [command]` / `--help` | 顯示總覽或指定子指令的使用說明。 |
+| `azu --version` | 顯示目前安裝的 `azu-workflows` 版本。 |
 
 ## 2. AzuWorkflows 操作說明
 

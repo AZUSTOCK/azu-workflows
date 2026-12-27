@@ -405,6 +405,7 @@ class TestThreeWaySync(unittest.TestCase):
         import subprocess as _sp
         import tempfile
         from unittest import mock
+        from tools import init_workflow
         from tools import git_workbench, release_bundle
 
         # 1. Real git archive preview respects .gitattributes export-ignore & writes test-release.zip
@@ -533,6 +534,73 @@ class TestThreeWaySync(unittest.TestCase):
             parsed_def = {}
             init_workflow._parse_log_release_yml(yml_default, "release-from-logs.yml", False, [], parsed_def)
             self.assertTrue(parsed_def["update_draft"])
+
+    def test_three_way_merge_preserves_local_edits_and_marks_overlapping_conflicts(self):
+        from unittest import mock
+        from tools import init_workflow
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            repo = td_path / "merge_repo"
+            repo.mkdir()
+            reg_path = td_path / "managed_repos.json"
+            bak_root = td_path / "backups"
+            rel = ".github/workflows/demo.yml"
+
+            base_tpl = "\n".join([
+                "name: Demo CI",
+                "on: [push]",
+                "jobs:",
+                "  build:",
+                "    runs-on: ubuntu-latest",
+                "    steps:",
+                "      - uses: actions/checkout@v4",
+                "      - run: echo step1",
+                "      - run: echo step2",
+                "      - run: echo v1",
+                "",
+            ])
+            new_tpl = base_tpl.replace("echo v1", "echo v2")
+
+            # Case A: non-overlapping local edit (line 2) + template update (line 10) -> clean auto-merge
+            local_non_overlap = base_tpl.replace("on: [push]", "on: [push, pull_request]")
+            dest = repo / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(local_non_overlap, encoding="utf-8")
+
+            with mock.patch.object(init_workflow, "REGISTRY_PATH", reg_path),                  mock.patch.object(init_workflow, "BACKUP_ROOT", bak_root),                  mock.patch.object(
+                     init_workflow,
+                     "_plan_repo_sync",
+                     return_value=({"workflows": ["discord"]}, {rel: new_tpl}, []),
+                 ):
+                init_workflow.upsert_registry_entry(
+                    str(repo),
+                    {"workflows": ["discord"]},
+                    [rel],
+                    template_hashes={rel: init_workflow._sha256_text(base_tpl)},
+                    template_texts={rel: base_tpl},
+                )
+                entry = init_workflow.load_registry()[0]
+                _, sync_expected, _, meta = init_workflow._plan_effective_expected(str(repo), entry)
+                self.assertIn(rel, meta["auto_merged_files"])
+                self.assertEqual(meta["conflict_files"], [])
+                merged = sync_expected[rel]
+                self.assertIn("on: [push, pull_request]", merged)
+                self.assertIn("echo v2", merged)
+                self.assertNotIn("<<<<<<<", merged)
+                st = init_workflow.check_repo_sync_status(entry)
+                self.assertEqual(st["sync_detail"], "auto_merge")
+
+                # Case B: overlapping edit on the exact same line -> conflict markers, never silent overwrite
+                local_overlap = base_tpl.replace("echo v1", "echo custom_local")
+                dest.write_text(local_overlap, encoding="utf-8")
+                _, sync_expected2, _, meta2 = init_workflow._plan_effective_expected(str(repo), entry)
+                self.assertIn(rel, meta2["conflict_files"])
+                self.assertEqual(meta2["auto_merged_files"], [])
+                self.assertIn("<<<<<<< Local (Disk)", sync_expected2[rel])
+                self.assertIn("echo custom_local", sync_expected2[rel])
+                self.assertIn("echo v2", sync_expected2[rel])
+                st2 = init_workflow.check_repo_sync_status(entry)
+                self.assertEqual(st2["sync_detail"], "conflict")
 
 if __name__ == "__main__":
     unittest.main()
@@ -752,10 +820,14 @@ class TestCommitTrackingHelpers(unittest.TestCase):
         self.assertIn("target_dir", tasks_js)
 
     def test_p1_onboarding_core_filter_and_pyproject_cli(self):
-        import tomllib
-
-        pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-        scripts = pyproject.get("project", {}).get("scripts", {})
+        raw_pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        try:
+            import tomllib  # Python 3.11+
+            scripts = tomllib.loads(raw_pyproject).get("project", {}).get("scripts", {})
+        except ModuleNotFoundError:
+            import re as _re
+            m_sec = _re.search(r"(?ms)^\[project\.scripts\]\s*\n(.*?)(?:^\[|\Z)", raw_pyproject)
+            scripts = dict(_re.findall(r'(?m)^([\w-]+)\s*=\s*"([^"]+)"', m_sec.group(1))) if m_sec else {}
         self.assertEqual(scripts.get("azu-hub"), "azu_workflows.tools.init_workflow:main")
         self.assertEqual(scripts.get("azu-project-hub"), "azu_workflows.tools.project_hub:main")
         self.assertTrue((ROOT / "tools" / "__init__.py").is_file())

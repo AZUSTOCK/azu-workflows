@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
 import sys
 from html.parser import HTMLParser
@@ -41,7 +42,7 @@ SCAN_HTML_FILES = [
 
 PHRASES_START_MARKER = "/* AZU_I18N_PHRASES_START */"
 PHRASES_END_MARKER = "/* AZU_I18N_PHRASES_END */"
-_SKIP_DIRS = {".git", "node_modules", ".gh-pages-temp", ".azu-backups", ".backups", "backups", "__pycache__", ".venv", "venv"}
+_SKIP_DIRS = tool_runtime.DEFAULT_SKIP_DIRS | {".gh-pages-temp"}
 _JS_PATTERN_RE = re.compile(r"\bre\s*:\s*/((?:\\.|[^/\n])+)/")
 
 _LOCALE_CODE_RE = re.compile(r"^[a-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})?$")
@@ -109,17 +110,25 @@ def _unflatten_locale_json(flat: dict[str, str], template: dict | None = None) -
 
 def _iter_locale_project_sources(root: Path, dict_rel: str) -> list[str]:
     rels: list[str] = []
-    for cand in sorted(root.rglob("*")):
-        if not cand.is_file() or cand.suffix.lower() not in _LOCALE_SRC_EXTS:
-            continue
-        if any(part in _SKIP_DIRS or part.startswith(".") for part in cand.parts):
-            continue
-        if cand.name.endswith(".min.js"):
-            continue
-        rel = cand.relative_to(root).as_posix()
-        if rel.startswith(dict_rel + "/"):
-            continue
-        rels.append(rel)
+    dict_prefix = dict_rel.rstrip("/")
+    for cur_dir, dirs, files in os.walk(root):
+        cur_p = Path(cur_dir)
+        dirs[:] = sorted(
+            d for d in dirs
+            if d not in _SKIP_DIRS
+            and not d.startswith(".")
+            and (cur_p / d).relative_to(root).as_posix() != dict_prefix
+        )
+        for fn in sorted(files):
+            if fn.startswith(".") or fn.endswith(".min.js"):
+                continue
+            cand = cur_p / fn
+            if cand.suffix.lower() not in _LOCALE_SRC_EXTS:
+                continue
+            rel = cand.relative_to(root).as_posix()
+            if rel.startswith(dict_rel + "/"):
+                continue
+            rels.append(rel)
     return rels
 
 
@@ -198,7 +207,7 @@ def _scan_locales_json_project(root: Path, info: dict) -> tuple[list[dict], int]
     missing: list[dict] = []
     seen_m: set[tuple[str, str]] = set()
     for k in all_keys:
-        for loc in locale_files:
+        for loc in ordered_locs:
             if not str(flat_maps[loc].get(k, "")).strip():
                 sig = (k, f"missing-{loc}")
                 if sig not in seen_m:

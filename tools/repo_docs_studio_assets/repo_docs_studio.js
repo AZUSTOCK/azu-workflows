@@ -243,7 +243,11 @@
     // If the anchor sits right below an <h2>, scroll to the heading so context is visible
     const prev = (anchor.parentElement && anchor.parentElement !== renderEl ? anchor.parentElement : anchor).previousElementSibling;
     const scrollTarget = (prev && /^H[1-3]$/.test(prev.tagName)) ? prev : anchor;
-    scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (typeof window.azuScrollCardIntoView === 'function') {
+      window.azuScrollCardIntoView(null, scrollTarget, { align: 'nearest', padTop: 12, sync: true });
+    } else {
+      scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
     if (highlightEl) {
       renderEl.querySelectorAll('.rds-sec-flash').forEach((el) => el.classList.remove('rds-sec-flash'));
       highlightEl.classList.add('rds-sec-flash');
@@ -527,9 +531,24 @@
     }
   }
 
+  function _rdsPortalPop(anchorBtn, popEl, alignRight) {
+    if (typeof window.azuPortalPopover === 'function') {
+      window.azuPortalPopover(anchorBtn, popEl, { align: alignRight ? 'right' : 'left', offset: 4, fallbackWidth: 220, fallbackHeight: 160 });
+    }
+  }
+  function _rdsRestorePop(ownerWrap, popEl) {
+    if (typeof window.azuRestorePopover === 'function') window.azuRestorePopover(ownerWrap, popEl);
+  }
+
   function closeAllMdDrawers(exceptDrawer) {
     document.querySelectorAll('.rds-md-drawer.open').forEach((d) => {
-      if (d !== exceptDrawer) d.classList.remove('open');
+      if (d !== exceptDrawer) {
+        d.classList.remove('open');
+        if (d._rdsPop) {
+          d._rdsPop.classList.remove('rds-pop-portal-open');
+          _rdsRestorePop(d, d._rdsPop);
+        }
+      }
     });
   }
 
@@ -585,14 +604,25 @@
           ev.stopPropagation();
           applyMdAction(ta, item);
           wrap.classList.remove('open');
+          pop.classList.remove('rds-pop-portal-open');
+          _rdsRestorePop(wrap, pop);
         });
         pop.appendChild(chip);
       });
+      wrap._rdsPop = pop;
+      pop.addEventListener('click', (ev) => ev.stopPropagation());
       btn.addEventListener('click', (ev) => {
         ev.stopPropagation();
         const willOpen = !wrap.classList.contains('open');
         closeAllMdDrawers(wrap);
         wrap.classList.toggle('open', willOpen);
+        if (willOpen) {
+          pop.classList.add('rds-pop-portal-open');
+          _rdsPortalPop(btn, pop, false);
+        } else {
+          pop.classList.remove('rds-pop-portal-open');
+          _rdsRestorePop(wrap, pop);
+        }
       });
       wrap.appendChild(btn);
       wrap.appendChild(pop);
@@ -661,7 +691,11 @@
     syncBlockOrderFromDom();
     recordHistory(true);
     schedulePreview();
-    card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (typeof window.azuScrollCardIntoView === 'function') {
+      window.azuScrollCardIntoView(null, card, { align: 'nearest', padTop: 12, sync: true });
+    } else {
+      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
   }
 
   /* ---- Block Summaries, Palette & Pointer Drag ---- */
@@ -818,7 +852,11 @@
     syncBlockOrderFromDom();
     renderPaletteGrid();
     recordHistory(true);
-    card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (typeof window.azuScrollCardIntoView === 'function') {
+      window.azuScrollCardIntoView(null, card, { align: 'nearest', padTop: 12, sync: true });
+    } else {
+      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
     schedulePreview();
   }
 
@@ -834,8 +872,14 @@
     setSelectedBlock(cid);
     syncBlockOrderFromDom();
     recordHistory(true);
-    card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    card.querySelector('textarea[data-custom-body]')?.focus();
+    const customTa = card.querySelector('textarea[data-custom-body]');
+    if (typeof window.azuScrollCardIntoView === 'function') {
+      if (customTa) { try { customTa.focus({ preventScroll: true }); } catch { customTa.focus(); } }
+      window.azuScrollCardIntoView(null, card, { align: 'nearest', padTop: 12, sync: true });
+    } else {
+      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      customTa?.focus();
+    }
     schedulePreview();
   }
 
@@ -1440,6 +1484,7 @@
     }
     if ($('langPickerWrap')) $('langPickerWrap').style.display = isReadme ? 'inline-flex' : 'none';
     $('langPickerPop')?.classList.remove('open');
+    _rdsRestorePop($('langPickerWrap'), $('langPickerPop'));
     if ($('paneReadmeForm')) $('paneReadmeForm').style.display = isReadme ? 'block' : 'none';
     if ($('paneLicenseForm')) $('paneLicenseForm').style.display = isReadme ? 'none' : 'block';
     if ($('writeBtnLabel')) $('writeBtnLabel').textContent = mode === 'readme' ? '寫入 README' : '寫入 LICENSE';
@@ -1575,14 +1620,20 @@
     $('addLangBtn')?.addEventListener('click', (e) => {
       e.stopPropagation();
       const pop = $('langPickerPop');
+      const wrap = $('langPickerWrap');
       if (!pop) return;
       const open = pop.classList.toggle('open');
       $('addLangBtn')?.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) _rdsPortalPop($('addLangBtn'), pop, true);
+      else _rdsRestorePop(wrap, pop);
     });
+    $('langPickerPop')?.addEventListener('click', (e) => e.stopPropagation());
     document.addEventListener('click', (e) => {
       const wrap = $('langPickerWrap');
-      if (wrap && !wrap.contains(e.target)) {
-        $('langPickerPop')?.classList.remove('open');
+      const pop = $('langPickerPop');
+      if (wrap && !wrap.contains(e.target) && !(pop && pop.contains(e.target))) {
+        pop?.classList.remove('open');
+        _rdsRestorePop(wrap, pop);
         $('addLangBtn')?.setAttribute('aria-expanded', 'false');
       }
     });
@@ -1601,6 +1652,9 @@
     $('partialUpdateCb')?.addEventListener('change', () => { recordHistory(true); schedulePreview(); });
 
     $('licenseSelect')?.addEventListener('change', (e) => selectLicense(e.target.value));
+    if (typeof window.azuUpgradeSelectToPicker === 'function') {
+      window.azuUpgradeSelectToPicker('licenseSelect', { width: '100%', maxWidth: '100%' });
+    }
     $('loadRemoteLicBtn')?.addEventListener('click', () => withBusy($('loadRemoteLicBtn'), '載入中…', async () => {
       try {
         const res = await apiPost('/api/docs/licenses', { remote: true });

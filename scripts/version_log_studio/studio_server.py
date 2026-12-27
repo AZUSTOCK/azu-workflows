@@ -223,6 +223,7 @@ _VLS_POST_ROUTES = {
         )
     ),
     '/preflight/push': lambda e, b, _w: _vls_status(e.git_push_current()),
+    '/preflight/fetch': lambda e, b, _w: (HTTPStatus.OK, e.git_fetch_remote()),
     '/preflight/tag/create': lambda e, b, _w: _vls_status(e.git_tag_create(_vls_str(b, 'tag'), _vls_str(b, 'message'), push=bool(b.get('push', False)))),
     '/preflight/tag/delete': lambda e, b, _w: _vls_status(e.git_tag_delete(_vls_str(b, 'tag'), remote=bool(b.get('remote', False)))),
     '/preflight/changelog': lambda e, b, _w: (HTTPStatus.OK, e.generate_changelog()),
@@ -272,6 +273,12 @@ def create_handler(engine: VersionLogEngine, token: str):
                     )
                 elif path == '/api/media':
                     send_vls_media(self, engine, qs)
+                elif path == '/api/config':
+                    try:
+                        from tools import embed_studio as _es
+                    except ImportError:
+                        import embed_studio as _es
+                    tool_runtime.send_json(self, _es.build_config_payload(_ROOT), nosniff=True)
                 elif path == '/api/versions':
                     tool_runtime.send_json(
                         self,
@@ -309,9 +316,18 @@ def create_handler(engine: VersionLogEngine, token: str):
                     init_dir = str((body or {}).get('initial_dir') or engine.root)
                     tool_runtime.send_json(self, tool_runtime.pick_folder_dialog(init_dir, title='Version & Log Studio - Select folder'), nosniff=True)
                 elif path == '/api/repo-context':
-                    import embed_studio as _es
+                    try:
+                        from tools import embed_studio as _es
+                    except ImportError:
+                        import embed_studio as _es
                     ctx_body = body if (body or {}).get('target_dir') else {**(body or {}), 'target_dir': str(engine.root)}
                     _es.handle_embed_post(self, '/api/repo-context', ctx_body)
+                elif path == '/api/preview':
+                    try:
+                        from tools import embed_studio as _es
+                    except ImportError:
+                        import embed_studio as _es
+                    _es.handle_embed_post(self, '/api/preview', body)
                 elif path.startswith('/api/'):
                     code, payload = handle_vls_post(engine, path[len('/api'):], body, wf_root=_ROOT)
                     tool_runtime.send_json(self, payload, status=code, nosniff=True)
@@ -337,7 +353,7 @@ def _run_pre_release_cli(root: Path) -> int:
         print('[SKIP] Version snapshot already up to date (or latest log <= latest tag).', flush=True)
     if mode == 'snapshot':
         return 0
-    proc = subprocess.run([sys.executable, '-u', '-m', 'tests.run_tests'], cwd=str(root))
+    proc = subprocess.run([sys.executable, '-u', '-m', 'tests.run_tests'], cwd=str(root), timeout=600)
     return int(proc.returncode)
 
 

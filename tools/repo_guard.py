@@ -846,22 +846,39 @@ def _render_precommit_hook(wf_root: Path) -> str:
     )
 
 
+def _run_git(root: Path, args: list[str], *, timeout: int = 5) -> tuple[int, str, str]:
+    tr = _import_tool_module("tool_runtime")
+    if tr is not None:
+        return tr.run_git(root, args, timeout=timeout)
+    env = dict(os.environ)
+    env.setdefault("GIT_TERMINAL_PROMPT", "0")
+    try:
+        proc = subprocess.run(
+            ["git", "-c", "core.quotepath=false", *args],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            env=env,
+            check=False,
+        )
+        return proc.returncode, proc.stdout or "", proc.stderr or ""
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 1, "", str(exc)
+
+
 def get_precommit_hook_status(target_dir: str | Path) -> dict:
     """Inspect whether target_dir is a Git repo with an AzuWorkflows-managed pre-commit hook."""
     root = Path(target_dir).expanduser().resolve()
     if not root.is_dir():
         return {"ok": False, "in_git": False, "installed": False, "error": f"Directory not found: {root}"}
-    chk = subprocess.run(
-        ["git", "-C", str(root), "rev-parse", "--is-inside-work-tree"],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
-    )
-    if chk.returncode != 0 or chk.stdout.strip().lower() != "true":
+    chk_rc, chk_out, _ = _run_git(root, ["rev-parse", "--is-inside-work-tree"], timeout=5)
+    if chk_rc != 0 or chk_out.strip().lower() != "true":
         return {"ok": True, "in_git": False, "installed": False, "hooks_path": "", "hook_file": ""}
-    hp_res = subprocess.run(
-        ["git", "-C", str(root), "config", "--local", "--get", "core.hooksPath"],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
-    )
-    hooks_path = hp_res.stdout.strip() if hp_res.returncode == 0 else ""
+    hp_rc, hp_out, _ = _run_git(root, ["config", "--local", "--get", "core.hooksPath"], timeout=5)
+    hooks_path = hp_out.strip() if hp_rc == 0 else ""
     hook_file = root / _HOOK_DIR_NAME / "pre-commit"
     managed = False
     if hook_file.is_file():
@@ -898,12 +915,12 @@ def install_precommit_hook(target_dir: str | Path, *, wf_root: Path = WF_ROOT) -
         os.chmod(hook_file, 0o755)
     except OSError:
         pass
-    cfg_res = subprocess.run(
-        ["git", "-C", str(root), "config", "--local", "core.hooksPath", _HOOK_DIR_NAME],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
-    )
-    if cfg_res.returncode != 0:
-        return {"ok": False, "error": cfg_res.stderr.strip() or "Failed to set git core.hooksPath"}
+    prev_hooks_path = st.get("hooks_path", "").strip()
+    if prev_hooks_path and prev_hooks_path.rstrip("/") != _HOOK_DIR_NAME:
+        _run_git(root, ["config", "--local", "azuworkflows.prevHooksPath", prev_hooks_path], timeout=5)
+    cfg_rc, _, cfg_err = _run_git(root, ["config", "--local", "core.hooksPath", _HOOK_DIR_NAME], timeout=5)
+    if cfg_rc != 0:
+        return {"ok": False, "error": cfg_err.strip() or "Failed to set git core.hooksPath"}
     return {**get_precommit_hook_status(root), "ok": True, "action": "installed"}
 
 
@@ -926,10 +943,13 @@ def uninstall_precommit_hook(target_dir: str | Path) -> dict:
         except OSError:
             pass
     if st.get("hooks_path", "").rstrip("/") == _HOOK_DIR_NAME:
-        subprocess.run(
-            ["git", "-C", str(root), "config", "--local", "--unset", "core.hooksPath"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
-        )
+        prev_rc, prev_out, _ = _run_git(root, ["config", "--local", "--get", "azuworkflows.prevHooksPath"], timeout=5)
+        prev_val = prev_out.strip() if prev_rc == 0 else ""
+        if prev_val:
+            _run_git(root, ["config", "--local", "core.hooksPath", prev_val], timeout=5)
+            _run_git(root, ["config", "--local", "--unset", "azuworkflows.prevHooksPath"], timeout=5)
+        else:
+            _run_git(root, ["config", "--local", "--unset", "core.hooksPath"], timeout=5)
     return {**get_precommit_hook_status(root), "ok": True, "action": "uninstalled"}
 
 

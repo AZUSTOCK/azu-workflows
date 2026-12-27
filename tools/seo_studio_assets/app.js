@@ -348,12 +348,12 @@
   };
 
   const Rules = window.__SEO_RULES__({
-    state, $, esc, mediaLabel, schedulePreview,
+    state, $, esc, mediaLabel, REASON_LABELS, LOCK_RULE_UI, schedulePreview,
     renderTree: () => Preview.renderTree(),
   });
   const Preview = window.__SEO_PREVIEW__({
     state, $, esc, mediaLabel, REASON_LABELS,
-    renderGlobalInputs,
+    renderGlobalInputs, updateDirtyUI,
     renderRuleWidgets: () => Rules.renderRuleWidgets(),
   });
   const {
@@ -1261,10 +1261,8 @@
       });
     }
     if (repoSel && targetInput && typeof window.azuPopulateRepoSelect === 'function') {
-      window.azuPopulateRepoSelect(repoSel, targetInput, {
-        onSelect(picked) {
-          switchTarget(picked);
-        },
+      window.azuPopulateRepoSelect(repoSel, targetInput, (picked) => {
+        switchTarget(picked);
       });
     }
   }
@@ -1283,12 +1281,13 @@
     }
   }
 
-  window.azuOnActiveRepo = (newDir, force) => {
-    const cleaned = String(newDir || '').trim();
-    if (!cleaned) return;
-    if (!force && cleaned === state.targetDir) return;
-    switchTarget(cleaned);
-  };
+  if (typeof window.azuOnActiveRepo === 'function') {
+    window.azuOnActiveRepo((newDir) => {
+      const cleaned = String(newDir || '').trim();
+      if (!cleaned || cleaned === state.targetDir) return;
+      switchTarget(cleaned);
+    });
+  }
 
   bindEvents();
   bindTargetControls();

@@ -565,7 +565,13 @@ function bindCommitTreeRefBadges() {
       loadTagDetail(val, syncState);
       requestAnimationFrame(() => {
         const tagRow = $('tagList')?.querySelector(`[data-tag-row="${CSS.escape(val)}"]`);
-        if (tagRow) tagRow.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        if (tagRow) {
+          if (typeof window.azuScrollCardIntoView === 'function') {
+            window.azuScrollCardIntoView(null, tagRow, { align: 'center', padTop: 12, sync: true });
+          } else {
+            tagRow.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          }
+        }
       });
       return;
     }
@@ -575,7 +581,11 @@ function bindCommitTreeRefBadges() {
       requestAnimationFrame(() => {
         const card = $('branchList')?.querySelector(`[data-branch-card="${CSS.escape(val)}"]`);
         if (card) {
-          card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          if (typeof window.azuScrollCardIntoView === 'function') {
+            window.azuScrollCardIntoView(null, card, { align: 'center', padTop: 12, sync: true });
+          } else {
+            card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          }
           card.classList.remove('gw-jump-flash');
           void card.offsetWidth;
           card.classList.add('gw-jump-flash');
@@ -861,7 +871,7 @@ function renderAll(d, opts) {
   }
   const behindCnt = Number(s.behind || 0);
   const detached = !s.branch || s.branch === '-';
-  const pullLabel = behindCnt > 0 ? `Pull ↓${behindCnt}` : 'Pull';
+  const pullLabel = behindCnt > 0 ? `↓ Pull ${behindCnt}` : '↓ Pull';
   const pullBtn = $('pullBtn');
   if (pullBtn) {
     pullBtn.disabled = detached;
@@ -874,6 +884,9 @@ function renderAll(d, opts) {
     qPullBtn.classList.toggle('warn', behindCnt > 0);
     qPullBtn.textContent = pullLabel;
   }
+  const fetchDisabled = d.is_git_repo === false;
+  if ($('gwFetchBtn')) $('gwFetchBtn').disabled = fetchDisabled;
+  if ($('gwQuickFetchBtn')) $('gwQuickFetchBtn').disabled = fetchDisabled;
   const stagedCount = files.filter(f => f.staged).length;
   if ($('stageAllBtn')) $('stageAllBtn').disabled = !files.length;
   if ($('unstageAllBtn')) $('unstageAllBtn').disabled = stagedCount === 0;
@@ -1795,7 +1808,40 @@ async function loadTagDetail(name, syncState) {
   }
 }
 
-async function inspectRepo() {
+const _GW_BG_FETCH_TTL_MS = 60 * 1000;
+const _gwBgFetchAt = new Map();
+let _gwBgFetchInFlight = '';
+function _gwScheduleBgFetch(dir, opts) {
+  const target = String(dir || '').trim();
+  if (!target) return;
+  const force = Boolean(opts && opts.force);
+  const lastAt = _gwBgFetchAt.get(target) || 0;
+  if (!force && (Date.now() - lastAt) < _GW_BG_FETCH_TTL_MS) return;
+  if (_gwBgFetchInFlight === target) return;
+  _gwBgFetchInFlight = target;
+  const req = (typeof window.azuFetch === 'function')
+    ? window.azuFetch('/api/git-wb/fetch', { method: 'POST', body: { target_dir: target }, label: false, silent: true, checkOk: false })
+    : api('/api/git-wb/fetch', { target_dir: target });
+  Promise.resolve(req).then((r) => {
+    _gwBgFetchAt.set(target, Date.now());
+    if (!r || !r.ok) return;
+    if (state.lastRepoDir !== target || !state.data) return;
+    const prevAhead = Number(state.data.ahead || 0);
+    const prevBehind = Number(state.data.behind || 0);
+    const nextAhead = Number(r.ahead || 0);
+    const nextBehind = Number(r.behind || 0);
+    if (nextAhead !== prevAhead || nextBehind !== prevBehind) {
+      refreshChangesOnly();
+      if (nextBehind > prevBehind) {
+        toast(`遠端有 ${nextBehind} 筆新提交可 Pull`);
+      }
+    }
+  }).catch(() => {}).finally(() => {
+    if (_gwBgFetchInFlight === target) _gwBgFetchInFlight = '';
+  });
+}
+
+async function inspectRepo(opts) {
   const curDir = ($('targetDir').value || '').trim();
   const repoChanged = Boolean(state.lastRepoDir && state.lastRepoDir !== curDir);
   if (repoChanged) {
@@ -1843,6 +1889,9 @@ async function inspectRepo() {
     }
     if (typeof window.gwSyncAdvancedRepo === 'function') {
       window.gwSyncAdvancedRepo(res, repoChanged);
+    }
+    if (res && res.is_git_repo !== false && !(opts && opts.skipBgFetch)) {
+      _gwScheduleBgFetch(curDir, { force: Boolean(opts && opts.forceFetch) });
     }
   } catch (err) { toast(err.message || '掃描失敗', true); }
 }
@@ -1969,7 +2018,7 @@ function bindCommitHistoryControls() {
 bindCommitHistoryControls();
 
 document.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
-$('refreshBtn').onclick = inspectRepo;
+$('refreshBtn').onclick = () => inspectRepo({ forceFetch: true });
 $('dlJsonBtn').onclick = () => {
   if (!state.data) { toast('請先執行掃描', true); return; }
   window.azuDownloadFile('git_workbench_report.json', state.data, 'application/json');
@@ -2121,13 +2170,21 @@ $('commitMsgInp').addEventListener('input', syncCommitLen);
 $('commitMsgInp').addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runCommitAction(); }
 });
-if ($('fetchBtn')) $('fetchBtn').onclick = () => withBtnBusy($('fetchBtn'), 'Fetch…', async () => {
-  try {
-    const r = await api('/api/git-wb/fetch', { target_dir: $('targetDir').value.trim() });
-    toast(`Fetch 完成（ahead ${r.ahead || 0} / behind ${r.behind || 0}）`);
-    await inspectRepo();
-  } catch (err) { toast(err.message || 'Fetch 失敗', true); }
-});
+async function _execFetchAction(triggerBtn, busyLabel) {
+  const btn = triggerBtn || $('fetchBtn');
+  const run = async () => {
+    const dir = $('targetDir').value.trim();
+    try {
+      const r = await api('/api/git-wb/fetch', { target_dir: dir });
+      _gwBgFetchAt.set(dir, Date.now());
+      toast(`Fetch 完成（ahead ${r.ahead || 0} / behind ${r.behind || 0}）`);
+      await inspectRepo({ skipBgFetch: true });
+    } catch (err) { toast(err.message || 'Fetch 失敗', true); }
+  };
+  return btn ? withBtnBusy(btn, busyLabel || '…', run) : run();
+}
+if ($('fetchBtn')) $('fetchBtn').onclick = () => _execFetchAction($('fetchBtn'), 'Fetch…');
+if ($('gwFetchBtn')) $('gwFetchBtn').onclick = () => _execFetchAction($('gwFetchBtn'), '…');
 
 let gwChangesFloatBar = null;
 function syncChangesFloatBar() {
@@ -2449,14 +2506,48 @@ function gwHandleGitActionError(errMsg, opts) {
     return true;
   }
 
+  if (action === 'pull') {
+    if (/not possible to fast-forward|diverging branches|non-fast-forward|need to specify how to reconcile/i.test(raw)) {
+      toast('分支已分叉，無法直接 Fast-Forward Pull', true);
+      confirmDialog(
+        '本地與遠端分支已分叉，無法使用 fast-forward 直接拉取。是否改用 git pull --rebase 將本地提交變基到遠端最新狀態？',
+        { title: '分支已分叉，改用 Rebase 拉取？', confirmText: '改用 Pull --rebase', cancelText: '稍後處理' }
+      ).then(async (okRebase) => {
+        if (!okRebase) return;
+        try {
+          const r = await api('/api/git-wb/pull', { target_dir: $('targetDir').value.trim(), rebase: true });
+          toast([r.branch || '', '已透過 Rebase 同步完成'].join(' ').trim());
+          await inspectRepo({ skipBgFetch: true });
+        } catch (rebErr) {
+          toast((rebErr && rebErr.message) || 'Pull --rebase 失敗，請改用同步精靈處理衝突', true);
+        }
+      });
+      return true;
+    }
+    if (/local changes to the following files would be overwritten|untracked working tree files would be overwritten|cannot pull with rebase:.*unstaged|please commit or stash them/i.test(raw)) {
+      toast('工作區有未提交變更，阻擋了 Pull', true);
+      confirmDialog(
+        '工作區尚有未提交或未追蹤的變更會被遠端覆蓋。要開啟「同步精靈」（或切換至 Stash 暫存）協助先暫存再拉取嗎？',
+        { title: '工作區變更阻擋 Pull', confirmText: '開啟同步精靈', cancelText: '取消' }
+      ).then((okWiz) => {
+        if (!okWiz) return;
+        if ($('openSyncWizBtn')) $('openSyncWizBtn').click();
+        else if (typeof switchTab === 'function') switchTab('stash');
+      });
+      return true;
+    }
+  }
+
   return false;
 }
 window.gwHandleGitActionError = gwHandleGitActionError;
 
 async function _execPullOnce() {
-  const r = await api('/api/git-wb/pull', { target_dir: $('targetDir').value.trim() });
+  const dir = $('targetDir').value.trim();
+  const r = await api('/api/git-wb/pull', { target_dir: dir });
+  _gwBgFetchAt.set(dir, Date.now());
   toast([r.branch || '', '已同步完成'].join(' ').trim());
-  await inspectRepo();
+  await inspectRepo({ skipBgFetch: true });
 }
 async function _execPushOnce() {
   const r = await api('/api/git-wb/push', { target_dir: $('targetDir').value.trim() });
@@ -2717,7 +2808,11 @@ window.gwJumpToCommit = async (sha, opts) => {
   if (match) {
     const row = $('commitList')?.querySelector(`[data-commit="${match.hash}"]`);
     if (row) {
-      row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      if (typeof window.azuScrollCardIntoView === 'function') {
+        window.azuScrollCardIntoView(null, row, { align: 'center', padTop: 12, sync: true });
+      } else {
+        row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
       row.classList.remove('gw-jump-flash');
       void row.offsetWidth;
       row.classList.add('gw-jump-flash');
@@ -2899,6 +2994,7 @@ document.addEventListener('keydown', (e) => {
       }
     });
   }
+  if ($('gwQuickFetchBtn')) $('gwQuickFetchBtn').addEventListener('click', () => _execFetchAction($('gwQuickFetchBtn'), '…'));
   if ($('gwQuickPullBtn')) $('gwQuickPullBtn').addEventListener('click', () => { if ($('pullBtn')) $('pullBtn').click(); });
   if ($('gwQuickPushBtn')) $('gwQuickPushBtn').addEventListener('click', () => { if ($('pushBtn')) $('pushBtn').click(); });
 
@@ -3192,6 +3288,14 @@ document.addEventListener('keydown', (e) => {
       if (typeof openTagReleaseWizard === 'function') openTagReleaseWizard();
       else if (typeof switchTab === 'function') switchTab('tags');
     };
+  }
+
+  if (typeof window.azuUpgradeSelectToPicker === 'function') {
+    window.azuUpgradeSelectToPicker('repoSel', { minWidth: '150px', maxWidth: '260px' });
+    window.azuUpgradeSelectToPicker('ghPrHead', { compact: true, mono: true, minWidth: '96px', maxWidth: '150px' });
+    window.azuUpgradeSelectToPicker('ghPrBase', { compact: true, mono: true, minWidth: '96px', maxWidth: '150px' });
+    window.azuUpgradeSelectToPicker('ghWfDispSel', { compact: true, flex: '1', minWidth: '150px', maxWidth: '280px' });
+    window.azuUpgradeSelectToPicker('ghWfDispRef', { compact: true, mono: true, minWidth: '96px', maxWidth: '150px', align: 'right' });
   }
 
   window.addEventListener('message', async (e) => {

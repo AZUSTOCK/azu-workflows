@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68.0"]
+requires = ["setuptools>=77.0", "packaging>=24.2"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,31 +7,52 @@ name = "azu-workflows"
 version = "0.2.0"
 description = "Reusable GitHub Actions workflows, log-driven release engine, and zero-dependency local GUI Project Hub."
 readme = "README.md"
-license = { text = "MIT" }
-requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
 authors = [{ name = "AZUSTOCK" }]
-keywords = ["github-actions", "workflows", "release", "changelog", "dev-tools", "gui"]
+keywords = [
+  "github-actions",
+  "reusable-workflows",
+  "workflows",
+  "release-automation",
+  "changelog",
+  "cli",
+  "git",
+  "dev-tools",
+  "gui",
+  "seo",
+  "static-site",
+  "discord",
+  "zero-dependency",
+  "automation",
+]
 classifiers = [
   "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Environment :: Web Environment",
   "Intended Audience :: Developers",
-  "License :: OSI Approved :: MIT License",
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.9",
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Topic :: Software Development :: Build Tools",
+  "Topic :: Software Development :: Quality Assurance",
+  "Topic :: Software Development :: Version Control :: Git",
+  "Typing :: Typed",
 ]
 dependencies = []
 
 [project.optional-dependencies]
 media = ["Pillow>=10.0.0"]
-ui = ["azucout>=0.1.0"]
-all = ["Pillow>=10.0.0", "azucout>=0.1.0"]
+all = ["Pillow>=10.0.0"]
 
 [project.scripts]
 azu = "azu_workflows.tools.cli:main"
+azu-workflows = "azu_workflows.tools.cli:main"
 azu-hub = "azu_workflows.tools.init_workflow:main"
 azu-project-hub = "azu_workflows.tools.project_hub:main"
 azu-import-changelog = "azu_workflows.scripts.import_changelog:main"
@@ -39,9 +60,12 @@ azu-import-changelog = "azu_workflows.scripts.import_changelog:main"
 [project.urls]
 Homepage = "https://github.com/AZUSTOCK/azu-workflows"
 Repository = "https://github.com/AZUSTOCK/azu-workflows"
+Documentation = "https://github.com/AZUSTOCK/azu-workflows/blob/main/tools/GUIDE.md"
+Changelog = "https://github.com/AZUSTOCK/azu-workflows/blob/main/CHANGELOG.md"
 Issues = "https://github.com/AZUSTOCK/azu-workflows/issues"
 
 [tool.setuptools]
+include-package-data = false
 packages = [
   "azu_workflows",
   "azu_workflows.tools",
@@ -55,6 +79,7 @@ packages = [
 "azu_workflows.scripts" = "scripts"
 
 [tool.setuptools.package-data]
+"azu_workflows" = ["py.typed"]
 "azu_workflows.tools" = [
   "*.html",
   "*.css",
@@ -70,4 +95,17 @@ packages = [
   "version_log_studio/*.html",
   "version_log_studio/*.md",
   "version_log_studio/assets/*",
+]
+
+[tool.setuptools.exclude-package-data]
+"*" = [
+  ".managed_repos.json",
+  ".backups",
+  ".backups/*",
+  ".azu_python",
+  ".env",
+  ".env.*",
+  "*.pyc",
+  "*.pyo",
+  "__pycache__/*",
 ]

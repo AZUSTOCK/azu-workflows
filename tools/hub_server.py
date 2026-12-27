@@ -4,6 +4,7 @@ from __future__ import annotations
 import atexit
 from collections import deque
 import importlib.util
+import importlib.metadata
 import json
 import re
 import shutil
@@ -130,6 +131,33 @@ def renumber_hub_entries(tools_list: list[dict], tasks_list: list[dict]) -> None
             item["num"] = str(base_task_num + offset)
 
 
+def read_installed_license_text(package_name: str = "azu-workflows") -> str | None:
+    """Read LICENSE from installed package dist-info metadata (PEP 639 / legacy fallback)."""
+    try:
+        dist = importlib.metadata.distribution(package_name)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+    for rel in ("licenses/LICENSE", "LICENSE"):
+        try:
+            text = dist.read_text(rel)
+            if text:
+                return text
+        except OSError:
+            continue
+    return None
+
+
+def _guide_entry_available(repo_root: Path, entry: dict) -> bool:
+    rel = str(entry.get("file") or "").strip()
+    if not rel:
+        return True
+    if (repo_root / rel).is_file():
+        return True
+    if rel.upper() == "LICENSE" and repo_root.resolve() == ROOT_DIR.resolve():
+        return read_installed_license_text() is not None
+    return False
+
+
 def load_hub_config(config_path: Path = HUB_CONFIG_PATH) -> dict:
     cfg = {
         "brand": "AzuWorkflows",
@@ -152,10 +180,7 @@ def load_hub_config(config_path: Path = HUB_CONFIG_PATH) -> dict:
     raw_tasks = [t for t in (cfg.get("tasks") or []) if isinstance(t, dict)]
     tasks_list = [t for t in raw_tasks if _task_entry_available(repo_root, t)]
     raw_guides = [g for g in (cfg.get("guides") or []) if isinstance(g, dict)]
-    guides_list = [
-        g for g in raw_guides
-        if not g.get("file") or (repo_root / str(g["file"])).is_file()
-    ]
+    guides_list = [g for g in raw_guides if _guide_entry_available(repo_root, g)]
     if len(tools_list) != len(raw_tools) or len(tasks_list) != len(raw_tasks):
         renumber_hub_entries(tools_list, tasks_list)
     tools_list.extend(_auto_discover_tools(config_path.parent, tools_list))
@@ -1073,8 +1098,11 @@ _USER_BACKUP_PREFIX = "@user-backups/init_workflow"
 
 
 def _user_init_workflow_backup_dir(root: Path) -> Path:
-    import paths as _azu_paths
-    return _azu_paths.get_backup_root("init_workflow") / root.name
+    try:
+        from . import paths as _azu_paths
+    except ImportError:
+        from tools import paths as _azu_paths
+    return _azu_paths.get_backup_root("init_workflow") / _azu_paths.project_backup_bucket(root)
 
 
 def list_repo_backups(root_dir: Path) -> dict:
@@ -1687,36 +1715,25 @@ def _scan_draft_logs(repo_root: Path) -> list[str]:
 
 def _probe_repo_git_summary(repo_path: Path | None) -> dict:
     """Return lightweight Git branch, ahead/behind, dirty, and stash counts for a repo."""
-    from tools import init_workflow
-
     empty = {"in_git": False, "branch": "", "ahead": 0, "behind": 0, "dirty": 0, "stash": 0}
     if not repo_path or not repo_path.is_dir():
         return empty
-    try:
-        st = subprocess.run(
-            ["git", "-C", str(repo_path), "status", "--porcelain=v1", "-b"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=8,
-        )
-        if st.returncode != 0:
-            return empty
-        branch, dirty, ahead, behind = init_workflow._parse_git_status_porcelain_b(st.stdout)
-        stash_cnt = 0
-        sh = subprocess.run(
-            ["git", "-C", str(repo_path), "stash", "list"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
-        )
-        if sh.returncode == 0:
-            stash_cnt = sum(1 for ln in sh.stdout.splitlines() if ln.strip())
-        return {
-            "in_git": True,
-            "branch": branch,
-            "ahead": ahead,
-            "behind": behind,
-            "dirty": dirty,
-            "stash": stash_cnt,
-        }
-    except (OSError, subprocess.SubprocessError):
+    rc, out, _ = tool_runtime.run_git(repo_path, ["status", "--porcelain=v1", "-b"], timeout=8)
+    if rc != 0:
         return empty
+    branch, dirty, ahead, behind = tool_runtime.parse_git_status_porcelain_b(out)
+    stash_cnt = 0
+    sh_rc, sh_out, _ = tool_runtime.run_git(repo_path, ["stash", "list"], timeout=5)
+    if sh_rc == 0:
+        stash_cnt = sum(1 for ln in sh_out.splitlines() if ln.strip())
+    return {
+        "in_git": True,
+        "branch": branch,
+        "ahead": ahead,
+        "behind": behind,
+        "dirty": dirty,
+        "stash": stash_cnt,
+    }
 
 
 def _run_on_managed_git_repos(worker, wf_root: Path = ROOT_DIR) -> list[dict]:
@@ -1746,14 +1763,11 @@ def _run_on_managed_git_repos(worker, wf_root: Path = ROOT_DIR) -> list[dict]:
 def fetch_all_managed_repos(wf_root: Path = ROOT_DIR) -> dict:
     """Run `git fetch --prune --tags` in parallel across all existing managed Git repos."""
     def _fetch(p_dir: Path, _g: dict) -> dict:
-        proc = subprocess.run(
-            ["git", "-C", str(p_dir), "fetch", "--prune", "--tags"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=25,
-        )
+        rc, _, err = tool_runtime.run_git(p_dir, ["fetch", "--prune", "--tags"], timeout=25)
         return {
-            "ok": proc.returncode == 0,
+            "ok": rc == 0,
             "skipped": False,
-            "reason": "" if proc.returncode == 0 else (proc.stderr.strip() or "git fetch failed"),
+            "reason": "" if rc == 0 else (err.strip() or "git fetch failed"),
         }
 
     results = _run_on_managed_git_repos(_fetch, wf_root)
@@ -1821,14 +1835,11 @@ def pull_all_managed_repos(wf_root: Path = ROOT_DIR) -> dict:
             return {"ok": False, "skipped": True, "reason": f"Working tree dirty ({g['dirty']})"}
         if g.get("behind", 0) <= 0:
             return {"ok": True, "skipped": True, "reason": "Already up to date"}
-        proc = subprocess.run(
-            ["git", "-C", str(p_dir), "pull", "--ff-only", "--tags"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
-        )
+        rc, out, err = tool_runtime.run_git(p_dir, ["pull", "--ff-only", "--tags"], timeout=30)
         return {
-            "ok": proc.returncode == 0,
+            "ok": rc == 0,
             "skipped": False,
-            "reason": proc.stdout.strip() if proc.returncode == 0 else (proc.stderr.strip() or "git pull --ff-only failed"),
+            "reason": out.strip() if rc == 0 else (err.strip() or "git pull --ff-only failed"),
         }
 
     results = _run_on_managed_git_repos(_pull, wf_root)
@@ -1930,6 +1941,59 @@ def build_multi_repo_drift_overview(wf_root: Path = ROOT_DIR) -> dict:
 
 
 
+def _scan_repo_latest_log_version(repo_path: Path) -> str:
+    def _ver_sort_key(v: str):
+        return tuple(int(tok) if tok.isdigit() else tok.lower() for tok in re.split(r"(\d+)", str(v)))
+
+    for log_dir_name in ("version_logs", "logs", "changelogs"):
+        ld = repo_path / log_dir_name
+        if not ld.is_dir():
+            continue
+        found_vers: list[str] = []
+        for det in ld.rglob("detail.json"):
+            if any(part.startswith((".", "_")) for part in det.relative_to(ld).parts[:-1]):
+                continue
+            ver_name = det.parent.name
+            if ver_name and not ver_name.startswith((".", "_")):
+                found_vers.append(ver_name)
+        if not found_vers:
+            found_vers = [
+                p.stem for p in ld.glob("*.json")
+                if not p.stem.startswith((".", "_")) and p.stem.lower() != "index"
+            ]
+        if found_vers:
+            return max(found_vers, key=_ver_sort_key)
+
+    cl = repo_path / "CHANGELOG.md"
+    if cl.is_file():
+        try:
+            for ln in cl.read_text(encoding="utf-8", errors="ignore").splitlines()[:40]:
+                m_v = re.match(r"^##\s+\[?([^\]\s]+)", ln.strip())
+                if m_v and m_v.group(1).lower() not in ("unreleased",):
+                    return m_v.group(1)
+        except (OSError, ValueError):
+            return ""
+    return ""
+
+
+def _measure_repo_backup_footprint(repo_path: Path) -> tuple[int, int]:
+    bk_count, bk_bytes = 0, 0
+    for bk_dir in (repo_path / ".azu-backups", repo_path / "tools" / ".backups", _user_init_workflow_backup_dir(repo_path)):
+        if not bk_dir.is_dir():
+            continue
+        try:
+            for item in bk_dir.rglob("*"):
+                if item.is_file() and not item.is_symlink():
+                    bk_count += 1
+                    try:
+                        bk_bytes += item.stat().st_size
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+    return bk_count, bk_bytes
+
+
 def _probe_single_repo_health(repo_path: Path, display_name: str = "") -> dict:
     """Inspect a single local repo's git branch/dirty/ahead/behind and version sync."""
     rec = {
@@ -1947,33 +2011,14 @@ def _probe_single_repo_health(repo_path: Path, display_name: str = "") -> dict:
     }
     if not repo_path.is_dir():
         return rec
-    try:
-        proc = subprocess.run(
-            ["git", "status", "--porcelain=v1", "-b"],
-            cwd=str(repo_path),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=3,
-            check=False,
-        )
-        if proc.returncode == 0:
-            rec["in_git"] = True
-            lines = proc.stdout.splitlines()
-            if lines and lines[0].startswith("## "):
-                hdr = lines[0][3:]
-                branch = hdr.split("...")[0].strip()
-                if branch.startswith("No commits yet on "):
-                    branch = branch[len("No commits yet on "):]
-                rec["branch"] = branch or "-"
-                m_a = re.search(r"ahead\s+(\d+)", hdr)
-                m_b = re.search(r"behind\s+(\d+)", hdr)
-                rec["ahead"] = int(m_a.group(1)) if m_a else 0
-                rec["behind"] = int(m_b.group(1)) if m_b else 0
-            rec["dirty_count"] = sum(1 for ln in lines[1:] if ln.strip())
-    except (OSError, subprocess.SubprocessError, ValueError):
-        rec["in_git"] = False
+    rc, out, _ = tool_runtime.run_git(repo_path, ["status", "--porcelain=v1", "-b"], timeout=3)
+    if rc == 0:
+        rec["in_git"] = True
+        branch, dirty_cnt, ahead, behind = tool_runtime.parse_git_status_porcelain_b(out)
+        rec["branch"] = branch or "-"
+        rec["ahead"] = ahead
+        rec["behind"] = behind
+        rec["dirty_count"] = dirty_cnt
     tv_path = repo_path / "tools" / "tool_versions.json"
     if tv_path.is_file():
         try:
@@ -1981,59 +2026,10 @@ def _probe_single_repo_health(repo_path: Path, display_name: str = "") -> dict:
             rec["tool_version"] = str(tv_data.get("site_version") or tv_data.get("release_tag") or "").strip()
         except (OSError, ValueError):
             rec["tool_version"] = rec.get("tool_version", "")
-    def _ver_sort_key(v: str):
-        return tuple(int(tok) if tok.isdigit() else tok.lower() for tok in re.split(r"(\d+)", str(v)))
-
-    for log_dir_name in ("version_logs", "logs", "changelogs"):
-        ld = repo_path / log_dir_name
-        if not ld.is_dir():
-            continue
-        found_vers: list[str] = []
-        # Support hierarchical logs/<series>/<ver>/detail.json (azu-workflows convention)
-        for det in ld.rglob("detail.json"):
-            rel_parts = det.relative_to(ld).parts
-            if any(part.startswith((".", "_")) for part in rel_parts[:-1]):
-                continue
-            ver_name = det.parent.name
-            if ver_name and not ver_name.startswith((".", "_")):
-                found_vers.append(ver_name)
-        if not found_vers:
-            found_vers = [
-                p.stem for p in ld.glob("*.json")
-                if not p.stem.startswith((".", "_")) and p.stem.lower() != "index"
-            ]
-        if found_vers:
-            rec["latest_log_version"] = max(found_vers, key=_ver_sort_key)
-            break
-    if not rec["latest_log_version"]:
-        cl = repo_path / "CHANGELOG.md"
-        if cl.is_file():
-            try:
-                for ln in cl.read_text(encoding="utf-8", errors="ignore").splitlines()[:40]:
-                    m_v = re.match(r"^##\s+\[?([^\]\s]+)", ln.strip())
-                    if m_v and m_v.group(1).lower() not in ("unreleased",):
-                        rec["latest_log_version"] = m_v.group(1)
-                        break
-            except (OSError, ValueError):
-                rec["latest_log_version"] = rec.get("latest_log_version", "")
+    rec["latest_log_version"] = _scan_repo_latest_log_version(repo_path)
     if rec["tool_version"] and rec["latest_log_version"]:
         rec["version_synced"] = rec["tool_version"].lstrip("vV") == rec["latest_log_version"].lstrip("vV")
-    # Backup footprint (.azu-backups + tools/.backups)
-    bk_count = 0
-    bk_bytes = 0
-    for bk_dir in (repo_path / ".azu-backups", repo_path / "tools" / ".backups", _user_init_workflow_backup_dir(repo_path)):
-        if not bk_dir.is_dir():
-            continue
-        try:
-            for item in bk_dir.rglob("*"):
-                if item.is_file() and not item.is_symlink():
-                    bk_count += 1
-                    try:
-                        bk_bytes += item.stat().st_size
-                    except OSError:
-                        pass
-        except OSError:
-            pass
+    bk_count, bk_bytes = _measure_repo_backup_footprint(repo_path)
     rec["backup_count"] = bk_count
     rec["backup_bytes"] = bk_bytes
     rec["wf_sync_status"] = "unmanaged"
@@ -2466,13 +2462,10 @@ def stream_visual_test_runner(
 def _readiness_chk_git(base: Path) -> tuple[str, str, list[str]]:
     if not (base / ".git").exists():
         return "skip", "Not a Git repository", []
-    proc = subprocess.run(
-        ["git", "status", "--porcelain", "-b"],
-        cwd=str(base), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15,
-    )
-    if proc.returncode != 0:
+    rc, out, _ = tool_runtime.run_git(base, ["status", "--porcelain", "-b"], timeout=15)
+    if rc != 0:
         return "warn", "git status failed", []
-    lines = [ln for ln in proc.stdout.splitlines() if ln.strip()]
+    lines = [ln for ln in out.splitlines() if ln.strip()]
     dirty = lines[1:] if lines and lines[0].startswith("##") else lines
     return ("pass", "Working tree is clean", []) if not dirty else ("warn", f"{len(dirty)} uncommitted change(s)", dirty[:8])
 

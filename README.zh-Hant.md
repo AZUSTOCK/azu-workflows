@@ -10,7 +10,7 @@
 
 AzuWorkflows 可依需求**分開導入**，不需要一次全部採用：
 
-1. **純用 GitHub Actions 工作流（免下載）**：直接在你的專案引用 `.github/workflows/reusable-*.yml@U0.1.2`，完全不需要 clone 或安裝本機 GUI 工具。若專案原本採用標準 SemVer（`v1.2.3`）與 Keep a Changelog 格式的 `CHANGELOG.md`，可用一行指令無痛匯入既有版本紀錄：
+1. **純用 GitHub Actions 工作流（免下載）**：直接在你的專案引用 `.github/workflows/reusable-*.yml@U0.2.0`，完全不需要 clone 或安裝本機 GUI 工具。若專案原本採用標準 SemVer（`v1.2.3`）與 Keep a Changelog 格式的 `CHANGELOG.md`，可用一行指令無痛匯入既有版本紀錄：
    ```bash
    python scripts/import_changelog.py CHANGELOG.md --prefix v
    # 或安裝套件後執行：azu-import-changelog CHANGELOG.md --prefix v
@@ -25,12 +25,38 @@ AzuWorkflows 可依需求**分開導入**，不需要一次全部採用：
    # 免安裝直接試用：uvx azu-workflows
    ```
 
+### CLI 指令速查
+
+安裝 `azu-workflows` 後，`azu`、`azu-workflows` 與 `python -m azu_workflows` 皆對應同一個統一 CLI：
+
+| 指令 | 用途 |
+| :--- | :--- |
+| `azu` / `azu hub` | 啟動當前專案的本機 Universal Project Hub（自動鎖定最近的 `.git` 根目錄）。 |
+| `azu init` | 啟動 GitHub Actions Workflow 設定精靈（亦支援 CLI 參數）。 |
+| `azu git` | 啟動 Git Workbench，或執行非互動檢查（如 `azu git --check`）。 |
+| `azu docs` | 啟動 Repo Docs Studio（README 與 LICENSE 產生／檢查）。 |
+| `azu changelog <file>` | 將既有 Keep a Changelog 格式的 `CHANGELOG.md` 匯入至 `logs/`。 |
+| `azu paths [--json]` | 顯示套件路徑、`AZU_HOME` 使用者資料目錄、備份與工作根目錄。 |
+| `azu help [command]` / `--help` | 顯示總說明或查詢特定子指令參數（例如 `azu git --help`、`azu help init`）。 |
+| `azu --version`（`-V`） | 顯示目前安裝的 `azu-workflows` 版本號。 |
+
 ## 核心特色
 
 - **日誌驅動自動發版**：自動掃描 `logs/**/detail.json` 最新公開版本（支援三段／四段版號如 `U1.0.1.1`），略過草稿（`hidden: true`／`no_track: true`）並建立帶重試機制的 GitHub Release。
 - **Discord Release Embed 推播**：支援狀態配色、Pre-release 專屬樣式（`prerelease_color`、`skip_prerelease`、`suppress_mention_on_prerelease`）、身分組提及與通用作者來源（`author_mode`: `actor` / `owner` / `custom` / `release`）。
 - **GitHub Pages 與 PyPI 自動化**：防並行衝突的靜態網站部署，以及支援日誌版號同步與套件結構檢查的 PyPI Trusted Publishing（OIDC）。
-- **統一本機 GUI 工具中心（Python 3.9+ 標準函式庫）**：單一視窗整合所有本機工具，支援即時英文／繁體中文／日文切換、儲存前差異比對、自動備份與關閉分頁自動停止。
+- **統一本機 GUI 工具中心（Python 3.10+ 標準函式庫）**：單一視窗整合所有本機工具，支援即時英文／繁體中文／日文切換、儲存前差異比對、自動備份與關閉分頁自動停止。
+
+## 系統架構速覽
+
+| 層級 | 核心元件 | 職責 |
+| :--- | :--- | :--- |
+| **CI/CD 與發版管線** | 12 支 GitHub Actions（`reusable-*.yml`）、`scripts/` | 日誌驅動發版、`CHANGELOG.md` 自動同步、OIDC PyPI、Pages、Wiki 與 Discord |
+| **Python 核心與 CLI** | `azu_workflows/`、`tools/cli.py`、`tools/paths.py` | 零外部相依 Python 3.10+ CLI、命名空間隔離與 `AZU_HOME` 資料解耦 |
+| **本機工具群** | 19 項 localhost 工具（`hub_server.py`、`git_workbench`、`init_workflow`、`seo_studio`…） | 視覺化 Git／PR 操作、三向範本合併、SEO／EXIF／安全／連結／SVG 稽核 |
+| **共用 UI 設計系統** | `shared_ui*.js`、`diff_ui.js`、`base_ui.css` | 原生 Vanilla JS Top-layer Portal、可搜尋 `.azu-picker`、Diff UI 與三語系即時切換 |
+
+完整模組邊界、資料流與設計取捨請見 [`docs/ARCHITECTURE.md`](https://github.com/AZUSTOCK/azu-workflows/blob/main/docs/ARCHITECTURE.md)。
 
 ## 可重用 Workflows
 
@@ -63,7 +89,7 @@ permissions:
 
 jobs:
   log-release:
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.1.2
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@U0.2.0
     with:
       logs_dir: "logs"
       tag_prefix: "v"
@@ -71,7 +97,7 @@ jobs:
   discord-notify:
     needs: [log-release]
     if: needs.log-release.outputs.created == 'true'
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.1.2
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@U0.2.0
     with:
       tag: ${{ needs.log-release.outputs.tag }}
       author_mode: "actor" # actor | owner | custom | release
@@ -93,12 +119,12 @@ jobs:
 
 ## 本機工具中心（Hub）
 
-需求 **Python 3.9+**（或直接使用內嵌 Python 的 Windows 免安裝可攜包；核心零外部依賴，選用套件見 `requirements-optional.txt`）。雙擊 `azu_hub.bat`（Windows）／執行 `./azu_hub.sh`（macOS／Linux）——Git 複製版內建背景版本檢查與 Hub 一鍵 `git pull` 自我更新——或直接執行：
+需求 **Python 3.10+**（或直接使用內嵌 Python 的 Windows 免安裝可攜包；核心零外部依賴，選用套件見 `requirements-optional.txt`）。雙擊 `azu_hub.bat`（Windows）／執行 `./azu_hub.sh`（macOS／Linux）——Git 複製版內建背景版本檢查與 Hub 一鍵 `git pull` 自我更新——或直接執行：
 
 ```bash
 python tools/init_workflow.py
 # 或透過標準套件安裝統一 CLI 入口（支援 pip / pipx）：
-pip install -e . && azu-hub
+pip install -e . && azu init  # (legacy alias: azu-hub)
 ```
 
 若要針對單一外部專案開啟 Project Hub，請執行 `python -m tools.project_hub --root <專案目錄>`。
