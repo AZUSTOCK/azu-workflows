@@ -90,7 +90,7 @@
       </div>
       <div class="card-body">
         <div class="row">
-          <input type="text" id="targetDir" placeholder="EX: C:\Projects\azucout" />
+          <input type="text" id="targetDir" placeholder="EX: C:\Projects\my-app" />
           <button class="azu-btn small" id="inspectBtn" data-i18n="btn_inspect">檢查</button>
           <button class="azu-btn small" id="ghHealthBtn" title="使用 gh CLI 檢查遠端 Secrets 設定狀態">檢查 Secrets</button>
         </div>
@@ -100,7 +100,7 @@
 
     <div id="ghHealthBox" class="status-box" style="display:none;margin-bottom:10px;"></div>
 
-    <section class="card">
+    <section class="card" id="step2Card">
       <div class="card-head">
         <h2 data-i18n="step2_title">2. 選擇要套用的流程</h2>
         <div class="row">
@@ -173,10 +173,10 @@
         </details>
 
         <details id="grp-pypi" class="opt-panel opt-pypi hidden" open>
-          <summary><span data-i18n="grp_pypi">Python 套件 / PyPI Trusted Publishing</span></summary>
+          <summary style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"><span data-i18n="grp_pypi">Python 套件 / PyPI Trusted Publishing</span><button type="button" class="azu-btn small" id="openPypiWizBtn" style="margin-left:auto;"><span data-svg="sparkle"></span><span data-i18n="btn_open_pypi_wiz">PyPI 發佈精靈</span><span class="pill" id="pypiWizCountBadge" style="font-size:11px;padding:1px 6px;font-variant-numeric:tabular-nums;display:none;"></span></button></summary>
           <div class="opt-body">
             <div class="grid-2">
-              <div class="field"><label data-i18n="lbl_pkg_name">package_name *（Python import 名稱）</label><input type="text" id="p_package_name" placeholder="EX: azucout" /></div>
+              <div class="field"><label data-i18n="lbl_pkg_name">package_name *（Python import 名稱）</label><input type="text" id="p_package_name" placeholder="EX: my_pkg" /></div>
               <div class="field"><label>PyPI Environment</label><input type="text" id="p_env_name" value="pypi" /></div>
               <div class="field"><label>exclude_dirs</label><input type="text" id="p_exclude_dirs" value="logs" /></div>
               <div class="field"><label>python_version</label><input type="text" id="p_py_ver" value="3.12" /></div>
@@ -667,18 +667,25 @@
   </div>
 </main>
 
-<div class="modal-backdrop" id="confirmModal">
-  <div class="modal">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px;">
-      <h3 data-i18n="modal_title" style="margin:0;">確認寫入 Workflow 檔案</h3>
-      <button type="button" class="azu-btn small" id="closeConfirmModalBtn" aria-label="關閉">關閉</button>
+<div class="azu-modal-backdrop" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+  <div class="azu-modal wiz-confirm-modal">
+    <div class="azu-modal-head">
+      <div style="min-width:0;">
+        <h3 id="confirmModalTitle" data-i18n="modal_title" style="margin:0;">確認寫入 Workflow 檔案</h3>
+        <div class="azu-modal-sub mono" id="confirmSub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+        <button type="button" class="azu-btn small" id="closeConfirmModalBtn" aria-label="關閉">關閉</button>
+      </div>
     </div>
-    <div id="confirmBody" style="font-size:13px;color:var(--text-soft);"></div>
-    <label class="toggle" id="overwriteWrap" style="margin:8px 0 0;flex:0 0 auto;"><input type="checkbox" id="overwriteToggle" /> <span data-i18n="lbl_overwrite">允許修改已存在的 Workflow</span><span id="overwriteSkipHint" class="azu-skip-hint"></span></label>
-    <div class="modal-actions">
-      <button id="restoreAllDiscardBtn" class="azu-btn small danger" style="display:none;margin-right:auto;" data-i18n="btn_restore_all">還原全部變更</button>
-      <button id="cancelModalBtn" data-i18n="btn_cancel">取消</button>
-      <button class="primary" id="confirmWriteBtn" data-i18n="btn_confirm">確認寫入</button>
+    <div class="azu-modal-body wiz-confirm-body" id="confirmBody"></div>
+    <div class="wiz-confirm-opts" id="confirmOptsBar">
+      <label class="toggle" id="overwriteWrap" style="margin:0;flex:0 0 auto;"><input type="checkbox" id="overwriteToggle" /> <span data-i18n="lbl_overwrite">允許修改已存在的 Workflow</span><span id="overwriteSkipHint" class="azu-skip-hint"></span></label>
+    </div>
+    <div class="azu-modal-foot">
+      <button type="button" id="restoreAllDiscardBtn" class="azu-btn small danger" style="display:none;margin-right:auto;" data-i18n="btn_restore_all">還原全部變更</button>
+      <button type="button" class="azu-btn" id="cancelModalBtn" data-i18n="btn_cancel">取消</button>
+      <button type="button" class="azu-btn primary" id="confirmWriteBtn" data-i18n="btn_confirm">確認寫入</button>
     </div>
   </div>
 </div>

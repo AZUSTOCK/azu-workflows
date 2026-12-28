@@ -52,13 +52,26 @@ def _import_subcommand(mod_name: str):
 
 
 def _invoke_subcommand(prog: str, mod_name: str, rest: list[str]) -> int:
+    import argparse
+
     mod = _import_subcommand(mod_name)
     old_argv0 = sys.argv[0] if sys.argv else ""
     if sys.argv:
         sys.argv[0] = prog
+    orig_init = argparse.ArgumentParser.__init__
+
+    def _patched_init(self, *args, **kwargs):
+        if not args and kwargs.get("prog") is None:
+            kwargs["prog"] = prog
+        elif args and args[0] is None:
+            args = (prog, *args[1:])
+        return orig_init(self, *args, **kwargs)
+
+    argparse.ArgumentParser.__init__ = _patched_init  # type: ignore[method-assign]
     try:
         return int(mod.main(rest) or 0)
     finally:
+        argparse.ArgumentParser.__init__ = orig_init  # type: ignore[method-assign]
         if sys.argv:
             sys.argv[0] = old_argv0
 

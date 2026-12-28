@@ -240,7 +240,7 @@
         </div>
         <pre style="margin:0;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--code-bg,var(--panel-2));font-size:11.5px;overflow-x:auto;overflow-y:hidden;flex:0 0 auto;">${esc(r.diff || '')}</pre>
         <div class="azu-row" style="gap:8px;flex-wrap:wrap;align-items:center;flex:0 0 auto;">
-          <select id="gwPrRevEvent" class="azu-input" style="width:160px;font-size:12px;">
+          <select id="gwPrRevEvent" class="azu-select" style="width:160px;font-size:12px;">
             <option value="comment">Comment</option>
             <option value="approve">Approve</option>
             <option value="request-changes">Request Changes</option>

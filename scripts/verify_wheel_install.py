@@ -149,7 +149,31 @@ def verify_wheel_install(repo_root: Path) -> int:
                 if Path(info["work_root"]).resolve() != proj_dir.resolve():
                     print(f"[FAIL] Unexpected work_root: {info['work_root']} != {proj_dir}", file=sys.stderr)
                     return 1
-        print(f"[OK] All {len(checks)} read-only CLI & subprocess module checks passed")
+        # 3) Verify PyPI wizard state writes into AZU_HOME (not read-only site-packages)
+        r = _run(
+            [
+                sys.executable,
+                "-c",
+                (
+                    "import pathlib; "
+                    "from azu_workflows.tools import pypi_wizard; "
+                    "res = pypi_wizard.set_pypi_oidc_confirmed(pathlib.Path.cwd(), True); "
+                    "assert res.get('ok') and res.get('confirmed'); "
+                    "rd = pypi_wizard.inspect_pypi_readiness(pathlib.Path.cwd()); "
+                    "assert rd['steps']['oidc']['done']"
+                ),
+            ],
+            cwd=proj_dir,
+            env=env,
+            timeout=20,
+        )
+        if r.returncode != 0:
+            print(f"[FAIL] Read-only pypi_wizard state persistence failed:\n{r.stderr}", file=sys.stderr)
+            return 1
+        if not (azu_home / "pypi_wizard_state.json").is_file():
+            print(f"[FAIL] Expected state file in AZU_HOME: {azu_home / 'pypi_wizard_state.json'}", file=sys.stderr)
+            return 1
+        print(f"[OK] All {len(checks)} read-only CLI, module & AZU_HOME state checks passed")
         return 0
     finally:
         _clean_build_artifacts(repo)

@@ -51,7 +51,7 @@
     }
     .rds-side-tabs {
       flex: 1 1 auto; min-width: 0;
-      display: grid; grid-template-columns: 1fr 1fr; gap: 3px;
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3px;
       padding: 2px; border-radius: var(--radius-sm);
       background: var(--bg); border: 1px solid var(--border);
     }
@@ -100,7 +100,7 @@
       padding: 8px 10px 10px;
       background: var(--panel-2, var(--panel, var(--card)));
       border-bottom: 1px solid var(--border);
-      max-height: 240px; overflow-y: auto;
+      max-height: 240px; overflow-y: auto; scrollbar-gutter: stable;
     }
     .rds-palette-tray.open { display: flex; }
 

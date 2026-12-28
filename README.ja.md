@@ -53,7 +53,7 @@ AzuWorkflows は目的に応じて**どちらか一方のみ**を導入できま
 | :--- | :--- | :--- |
 | **CI/CD・リリース** | 12 本の GitHub Actions（`reusable-*.yml`）、`scripts/` | ログ駆動リリース、`CHANGELOG.md` 自動同期、OIDC PyPI、Pages、Wiki、Discord |
 | **Python コア ＆ CLI** | `azu_workflows/`、`tools/cli.py`、`tools/paths.py` | 外部依存ゼロの Python 3.10+ CLI、名前空間分離、`AZU_HOME` データ分離 |
-| **ローカルツール群** | 19 種の localhost ツール（`hub_server.py`、`git_workbench`、`init_workflow`、`seo_studio` など） | GUI Git/PR 操作、3-Way テンプレートマージ、SEO・EXIF・セキュリティ・リンク・SVG 監査 |
+| **ローカルツール群** | 21 種の localhost ツール（`hub_server.py`、`git_workbench`、`init_workflow`、`seo_studio` など） | GUI Git/PR 操作、3-Way テンプレートマージ、SEO・EXIF・セキュリティ・リンク・SVG 監査 |
 | **共通 UI システム** | `shared_ui*.js`、`diff_ui.js`、`base_ui.css` | Vanilla JS トップレイヤー Portal、検索可能 `.azu-picker`、Diff UI、3 言語即時切替 |
 
 モジュール境界・データフロー・設計判断の詳細は [`docs/ARCHITECTURE.md`](https://github.com/AZUSTOCK/azu-workflows/blob/main/docs/ARCHITECTURE.md) を参照してください。
@@ -131,7 +131,7 @@ pip install -e . && azu init  # (legacy alias: azu-hub)
 
 | ツール | 起動方法 | 概要 |
 | :--- | :--- | :--- |
-| **Workflow セットアップウィザード** | `init_workflow.bat` / `.sh` | `.github/workflows/*.yml` を生成・Diff プレビュー・書き込みし、リアルタイム YAML＋Discord プレビューと **3-Way Baseline Sync**（`# azu:custom-start` 保護ブロック、`# azu-workflows: ignore`、Pin／現行基準化）付きで複数リポジトリへ一括同期。 |
+| **Workflow セットアップウィザード** | `init_workflow.bat` / `.sh` | `.github/workflows/*.yml` を生成・Diff プレビュー・書き込みし、リアルタイム YAML＋Discord プレビュー、**4 ステップ PyPI パッケージ公開ウィザード（OIDC）**、および **3-Way Baseline Sync**（`# azu:custom-start` 保護ブロック、`# azu-workflows: ignore`、Pin／現行基準化）付きで複数リポジトリへ一括同期。 |
 | **Discord Embed スタジオ** | `embed_studio.bat` / `.sh` | `scripts/discord_embed_config.json`（ステータス配色、レイアウト、プレリリース規則、既定 `author_mode`）を視覚的に編集。 |
 | **バージョン＆ログスタジオ** | `azu_version_log.bat` / `.sh` | 4 タブ作業画面（`ログ`、`追跡`、`Embed スタイル`、`Workflow 設定`）に目次付き Markdown プレビュー、Discord プレビュー、`hidden` 下書き保護を統合。 |
 | **Git ワークベンチ** | ハブ / CLI | Git と GitHub CLI（`gh`）を統合：3 モード変更閲覧・ハンク単位復元、ワンクリック全ステージ＆コミット／Pull、ライブ CI ポーリング付き 4 ステップ高速 PR＆マージウィザード、双方向ブランチマージ・ブランチツリー、Tag 同期、`.gitignore`/`.gitattributes` ルール管理、バックアップ付き破棄、内蔵 Git/`gh` ターミナル。 |
@@ -139,7 +139,7 @@ pip install -e . && azu init  # (legacy alias: azu-hub)
 | **テキスト＆文字コード検査** | ハブ / CLI | テキスト・Markdown・JSON の NUL バイト、UTF-16 混在、U+FFFD 文字化け、BOM、未閉鎖コードブロックを検出しバックアップ付きで自動修復。 |
 | **画像トリミング＆リサイズ** | ハブ経由 | ブラウザ完結の完全オフライン画像トリミング、縦横比固定、リサイズ、PNG/JPG/WebP 出力、JSON プリセット入出力に対応。 |
 | **メディアパイプライン（Media Pipeline）** | Hub から起動 | EXIF 検査・署名、WebP 一括変換、画像最適化をプリセットで連続実行できるメディア処理パイプライン。 |
-| **リポジトリドキュメントスタジオ（Repo Docs Studio）** | Hub から起動 | 多言語 README と SPDX LICENSE を生成するスタジオ。ビジュアル／生テキスト二刀流編集、非破壊マーカー更新、書き込み前 Diff 確認に対応。 |
+| **リポジトリドキュメントスタジオ（Repo Docs Studio）** | ハブ / CLI | 多言語 README と SPDX LICENSE を生成するスタジオ。ビジュアル／生テキスト二刀流編集、非破壊マーカー更新、書き込み前 Diff 確認に対応。 |
 | **WebP 一括変換ツール** | ハブ経由 | マルチコアによる PNG/JPG/JPEG → WebP 一括変換。`_ori` 元画像保護、著作権 EXIF 引き継ぎ、上書き前バックアップに対応。 |
 | **リポジトリガード** | ハブ / CLI | 追跡中・ローカルファイルからバックアップ、`.env`/鍵、シークレットパターン、大容量ファイル、禁止ファイル名（`*_ori.*`、`*_raw.*`、`*.psd` など）をスキャン。 |
 | **共有ライブラリ** | ハブ / CLI | 共通 Python/JS モジュールの閲覧、単体／ZIP ダウンロード、動的ブリッジ（`azu_bridge.py`）、`path_map` ベンダリング、Diff 確認付き複数リポジトリ同期。 |
@@ -153,7 +153,7 @@ pip install -e . && azu init  # (legacy alias: azu-hub)
 | **Windows ランチャー＆PWA ブリッジ** | ハブ / CLI | Windows `csc.exe` で軽量ネイティブ `.exe` ランチャーをビルドし、PWA 起動用 `azu://` プロトコル登録とスクリプトブロック解除を実行。 |
 | **Release Bundle スタジオ** | ハブ / CLI | `.release_bundle.json` の収録内容・サイズ確認、`.gitattributes` `export-ignore` 準拠の `git archive`（`zip`/`tar.gz`）実測プレビュー、Full/Slim 切替、ZIP＋統合 `SHA256SUMS.txt` 生成、GitHub Draft Release 作成（`gh` CLI）を実行。 |
 
-> ハブには **シナリオガイド＆ツール早見表**（`Ctrl+K` コマンドパレット、サイズ記憶・自動クランプ付きのリサイズ可能なパネル／モーダル、設定のエクスポート／インポート）、右上のプロジェクト切替に連動する **ビルド＆検証タスク** と **ビジュアル単体テストランナー**（リポジトリ別の状態分離、リアルタイム進捗ストリーミング、Master-Detail 分割、KPI フィルタ、個別再実行）、**フルワークベンチ展開**（テストランナー・CLI コンソール・GitHub Actions CI パネル共通、`Esc` で終了）、失敗した GitHub Actions 実行のワンクリック **失敗を再実行（Rerun Failed）**（`gh` CLI）、およびバックアップ管理の **ローカルバックアップ復元** と **30 日超のバックアップ削除（Prune Backups >30d）** も搭載されています。
+> ハブには **追跡プロジェクト＆5 項目レディネスチェック**（`.git`・`.gitignore`・`.github/workflows/`・`README.md`・`LICENSE` と各サブパネルへの直通リンク）、**シナリオガイド＆ツール早見表**（`Ctrl+K` コマンドパレット、サイズ記憶・自動クランプ付きのリサイズ可能なパネル／モーダル、設定のエクスポート／インポート）、右上のプロジェクト切替に連動する **ビルド＆検証タスク** と **ビジュアル単体テストランナー**（リポジトリ別の状態分離、リアルタイム進捗ストリーミング、Master-Detail 分割、KPI フィルタ、個別再実行）、**フルワークベンチ展開**（テストランナー・CLI コンソール・GitHub Actions CI パネル共通、`Esc` で終了）、失敗した GitHub Actions 実行のワンクリック **失敗を再実行（Rerun Failed）**（`gh` CLI）、およびバックアップ管理の **ローカルバックアップ復元** と **30 日超のバックアップ削除（Prune Backups >30d）** も搭載されています。
 
 ショートカットや詳細な使い方は [Local Tools Guide (EN)](tools/GUIDE.md) | [本機工具指南 (繁體中文)](tools/GUIDE.zh-Hant.md) をご覧ください。
 

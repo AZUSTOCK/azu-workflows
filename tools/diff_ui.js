@@ -267,22 +267,85 @@
     const midA = a.slice(pre, a.length - suf);
     const midB = b.slice(pre, b.length - suf);
     const m = midA.length, n = midB.length;
-    if (m * n <= 250000) {
-      const dp = Array.from({ length: m + 1 }, () => new Uint32Array(n + 1));
-      for (let i = m - 1; i >= 0; i--) {
-        for (let j = n - 1; j >= 0; j--) {
-          dp[i][j] = midA[i] === midB[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
-        }
-      }
-      let i = 0, j = 0;
-      while (i < m && j < n) {
-        if (midA[i] === midB[j]) { ops.push([" ", midA[i], pre + i + 1, pre + j + 1]); i++; j++; }
-        else if (dp[i + 1][j] >= dp[i][j + 1]) { ops.push(["-", midA[i], pre + i + 1, pre + j + 1]); i++; }
-        else { ops.push(["+", midB[j], pre + i + 1, pre + j + 1]); j++; }
-      }
-      while (i < m) { ops.push(["-", midA[i], pre + i + 1, pre + j + 1]); i++; }
-      while (j < n) { ops.push(["+", midB[j], pre + i + 1, pre + j + 1]); j++; }
+    const maxD = Math.min(m + n, 2500);
+    let myersDone = false;
+    if (m === 0 && n === 0) {
+      myersDone = true;
+    } else if (m === 0) {
+      for (let j = 0; j < n; j++) ops.push(["+", midB[j], pre + 1, pre + j + 1]);
+      myersDone = true;
+    } else if (n === 0) {
+      for (let i = 0; i < m; i++) ops.push(["-", midA[i], pre + i + 1, pre + 1]);
+      myersDone = true;
     } else {
+      // Myers O((m+n)D) diff: exact minimal edit script without O(m*n) DP matrix blowup
+      const offset = maxD;
+      const v = new Int32Array(2 * maxD + 1);
+      v.fill(-1);
+      v[offset + 1] = 0;
+      const trace = [];
+      let foundD = -1;
+      for (let d = 0; d <= maxD; d++) {
+        const snap = new Int32Array(2 * d + 1);
+        for (let k = -d; k <= d; k += 2) {
+          let x;
+          if (k === -d || (k !== d && v[offset + k - 1] < v[offset + k + 1])) {
+            x = v[offset + k + 1];
+          } else {
+            x = v[offset + k - 1] + 1;
+          }
+          let y = x - k;
+          while (x < m && y < n && midA[x] === midB[y]) {
+            x++;
+            y++;
+          }
+          v[offset + k] = x;
+          snap[k + d] = x;
+          if (x >= m && y >= n) {
+            foundD = d;
+            break;
+          }
+        }
+        trace.push(snap);
+        if (foundD >= 0) break;
+      }
+      if (foundD >= 0) {
+        const midOps = [];
+        let x = m, y = n;
+        for (let d = foundD; d > 0; d--) {
+          const prev = trace[d - 1];
+          const k = x - y;
+          let prevK;
+          if (k === -d || (k !== d && prev[k - 1 + (d - 1)] < prev[k + 1 + (d - 1)])) {
+            prevK = k + 1;
+          } else {
+            prevK = k - 1;
+          }
+          const prevX = prev[prevK + (d - 1)];
+          const prevY = prevX - prevK;
+          while (x > prevX && y > prevY) {
+            midOps.push([" ", midA[x - 1], pre + x, pre + y]);
+            x--;
+            y--;
+          }
+          if (x === prevX) {
+            midOps.push(["+", midB[y - 1], pre + x + 1, pre + y]);
+            y--;
+          } else {
+            midOps.push(["-", midA[x - 1], pre + x, pre + y + 1]);
+            x--;
+          }
+        }
+        while (x > 0 && y > 0) {
+          midOps.push([" ", midA[x - 1], pre + x, pre + y]);
+          x--;
+          y--;
+        }
+        for (let idx = midOps.length - 1; idx >= 0; idx--) ops.push(midOps[idx]);
+        myersDone = true;
+      }
+    }
+    if (!myersDone) {
       midA.forEach((ln, idx) => ops.push(["-", ln, pre + idx + 1, pre + 1]));
       midB.forEach((ln, idx) => ops.push(["+", ln, pre + m + 1, pre + idx + 1]));
     }

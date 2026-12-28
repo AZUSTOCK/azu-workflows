@@ -36,6 +36,7 @@
 - **視覺化單元測試面板與滿版工作台展開**：於「建置與驗證指令」分頁可即時串流執行單元測試，查看百分比進度條、各模組通過／略過／失敗分段長條、點擊 KPI 篩選與 Master-Detail 錯誤詳情／單項重跑；測試面板、指令輸出主控台與 GitHub Actions CI 面板皆支援「展開」進入視窗鎖定的 **滿版工作台檢視**（固定標頭＋左右／上下獨立捲軸，按 `Esc` 退出）。
 - **右上角「選單 ▾」**：整合目前工具操作、**專案與備份**（在檔案總管／VS Code 開啟專案、**跨專案關鍵字／TODO 搜尋**、**`.env` 環境檔對照編輯器**、**背景工具與 Port 監控**、本機備份管理與清理 30 天前舊備份）、深／淺色主題與調色盤、自訂工具順序與顯示、**AzuWorkflows 設定（確認提示與偏好匯出入）**、開啟本 **工具中心使用指南**、手動檢查版本更新與介面語系切換。
 - **各工具專屬說明書**：進入個別工具後，點工具頁內的「使用說明書」會開啟該工具專屬的獨立說明；本份全域指南隨時可從 Hub 右上角「選單 ▾ → 工具中心使用指南」開啟。
+- **追蹤專案管理與 5 項就緒檢查**：可由 Hub 專案列開啟「管理追蹤專案」新增／切換／取消追蹤或清理失效路徑並同步至所有已開啟工具；點擊各專案的「待設定／已就緒」可檢視 `.git`、`.gitignore`、`.github/workflows/`、`README.md`、`LICENSE` 狀態，原地初始化 `.git`／`.gitignore`，或直接透過 `hub-scen-dock` 跳轉至對應工具子分頁完成設定。
 - **情境引導精靈與可拖曳浮動進度列**：可從 Hub 首頁、選單或 `Ctrl+K` 指令面板開啟，提供 6 大常見情境的步驟勾選與一鍵啟動；啟動步驟後會顯示可自由拖曳的浮動進度列（支援標記完成、下一步、展開／收合清單切換，並可點擊「收合引導」平滑變形為圓形按鈕，再次點擊依所在左右半邊朝螢幕中央展開）。
 - **可拖拉尺寸記憶與偏好匯出入**：分隔線、可調高度區塊與 Hub／工具彈窗均支援拖拉調整並自動記憶尺寸（視窗縮小時自動夾限），可於 **選單 → 設定** 匯出／匯入可攜式偏好或一鍵重設所有版面尺寸。
 
@@ -52,6 +53,7 @@
 ## 4. 主要工具功能速查
 
 ### Workflow 安裝精靈（`init_workflow.bat` / `init_workflow.sh`）
+- 內建非阻塞 **4 步驟 PyPI 套件發佈精靈**（`PyPI` 面板標題列 `PyPI 發佈精靈` 與即時 `N/4` 徽章）：（1）套件結構與 `pyproject.toml` 檢查／骨架補齊、（2）寫入 `release.yml`／`pypi-publish.yml` 差異預覽、（3）本機 Wheel 建置與乾淨 venv smoke import 實測、（4）右側 OIDC 對照表一鍵複製與 GitHub／PyPI 後台導引。
 - 支援勾選 **GitHub Wiki 自動同步**（`reusable-wiki-sync.yml`／`scripts/wiki_sync.py`），並內建 3 步驟 **GitHub Wiki 啟用與同步檢查** 進度彈窗（一鍵 `gh repo edit --enable-wiki`、`.wiki.git` 初始化檢查與本機乾跑預覽）。
 - 選擇本機專案資料夾後會自動偵測既有 `.github/workflows/*.yml`；已啟用流程的參數面板圓點會自動亮燈，並可在「Release 資產與 .gitattributes 打包控管」中獨立勾選 **建置 Windows 免安裝可攜包**（`build_portable_bundle`，支援自託管與外部專案自動打包 `<repo>-win64-portable-<TAG>.zip`）。
 - 可一鍵設定 `reusable-log-release`、`reusable-discord-release`、`reusable-pages-deploy`、`reusable-pypi-publish` 與 `reusable-python-ci`（支援 `text_inspector`、`repo_guard`、`forbid_ori` 與自訂 `forbid_patterns` 檢查閘門）。
@@ -121,6 +123,9 @@
 ### Meta / OG 與 SEO／PWA 檢查工具（`/seo-inspector`）
 - 稽核靜態網站 Open Graph／Twitter／Canonical 標籤、PWA Manifest 與 Service Worker 快取、`robots.txt` AI 爬蟲防護與 `sitemap.xml`。
 
+### SEO 與 Sitemap 工作台（`/seo-studio`）
+- 雙模式管理 `sitemap.xml`、`robots.txt`（支援 RFC 9309 查詢字串規則）、AI 爬蟲封鎖、媒體索引策略與可配置安全鎖定規則，附即時 Diff 預覽與備份還原。
+
 ### Workflow 與相依套件稽核工具（`/dep-auditor`）
 - 掃描 `.github/workflows` 的 GitHub Actions 版本（含 Reusable Workflows）與 Python／Node 相依套件，並支援一鍵升級主版本。
 
@@ -132,6 +137,9 @@
 
 ### 發版壓縮包工作台（`/release-bundle`）
 - 視覺化編輯 `.release_bundle.json`、切換完整版／精簡版變體預設、分析資料夾體積佔比、透過真實 **`git archive`（`zip`／`tar.gz`）實測分頁**驗證 `.gitattributes` `export-ignore` 實際打包內容（並可輸出 `test-release.zip`／`test-release.tar.gz` 測試檔）、產出 ZIP 與合併版 `SHA256SUMS.txt`，以及透過 `gh` CLI 建立 GitHub Draft Release。
+
+### 儲存庫文件工作台（`/repo-docs`）
+- 視覺化／原始碼雙模式生成與維護多語系 `README` 與 SPDX `LICENSE`，支援非破壞性標記區塊更新、儲存前差異比對與自動備份還原。
 
 > **Hub 進階操作**：Hub 內建 GitHub Actions 失敗紀錄一鍵「重跑失敗」（`gh` CLI），以及備份管理中心「清理 30 天前舊備份」。
 

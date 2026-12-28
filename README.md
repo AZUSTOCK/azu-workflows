@@ -53,7 +53,7 @@ After installing `azu-workflows`, `azu`, `azu-workflows`, and `python -m azu_wor
 | :--- | :--- | :--- |
 | **CI/CD & Release** | 12 GitHub Actions (`reusable-*.yml`), `scripts/` | Log-driven Releases, `CHANGELOG.md` sync, OIDC PyPI, Pages, Wiki & Discord |
 | **Python Core & CLI** | `azu_workflows/`, `tools/cli.py`, `tools/paths.py` | Zero-dependency Python 3.10+ CLI, namespace isolation & `AZU_HOME` decoupling |
-| **Local Tool Suite** | 19 localhost tools (`hub_server.py`, `git_workbench`, `init_workflow`, `seo_studio`, …) | Visual Git/PR ops, 3-way template merge, SEO/EXIF/security/link/SVG auditors |
+| **Local Tool Suite** | 21 localhost tools (`hub_server.py`, `git_workbench`, `init_workflow`, `seo_studio`, …) | Visual Git/PR ops, 3-way template merge, SEO/EXIF/security/link/SVG auditors |
 | **Shared UI System** | `shared_ui*.js`, `diff_ui.js`, `base_ui.css` | Vanilla JS top-layer portals, searchable `.azu-picker`, diff UI & EN/zh-Hant/JA i18n |
 
 For module boundaries, data flows, and design decisions, see [`docs/ARCHITECTURE.md`](https://github.com/AZUSTOCK/azu-workflows/blob/main/docs/ARCHITECTURE.md).
@@ -131,7 +131,7 @@ To launch a Project Hub scoped to a single external repository, run `python -m t
 
 | Tool | Launcher | Description |
 | :--- | :--- | :--- |
-| **Workflow Setup Wizard** | `init_workflow.bat` / `.sh` | Visually generate, diff-preview, write, and batch-sync `.github/workflows/*.yml` across repositories with live YAML/Discord previews and **3-Way Baseline Sync** (`# azu:custom-start` protected blocks, `# azu-workflows: ignore`, pin, and baseline update). |
+| **Workflow Setup Wizard** | `init_workflow.bat` / `.sh` | Visually generate, diff-preview, write, and batch-sync `.github/workflows/*.yml` across repositories with live YAML/Discord previews, a **4-Step PyPI Package Publishing Wizard** (OIDC), and **3-Way Baseline Sync** (`# azu:custom-start` protected blocks, `# azu-workflows: ignore`, pin, and baseline update). |
 | **Discord Embed Studio** | `embed_studio.bat` / `.sh` | Edit shared `scripts/discord_embed_config.json` (status color palettes, layout text, pre-release rules, and default `author_mode`). |
 | **Version & Release Log Studio** | `azu_version_log.bat` / `.sh` | 4-tab studio (Release Logs, Version Tracking, Embed Style, Workflow Settings) with live Markdown TOC preview, Discord preview, and hidden draft reminders. |
 | **Git Workbench** | Hub / CLI | Everyday Git and GitHub CLI (`gh`) workspace: 3-mode diff viewer with hunk discard, one-click stage-all & commit/pull, 4-step Quick PR & Merge wizard with live CI polling, bidirectional branch merge & graph, tag sync, `.gitignore`/`.gitattributes` rule management, backup-protected discard, and built-in Git/`gh` terminal. |
@@ -153,7 +153,7 @@ To launch a Project Hub scoped to a single external repository, run `python -m t
 | **Release Bundle Studio** | Hub / CLI | Preview `.release_bundle.json` file lists and size breakdown, inspect actual `git archive` (`zip`/`tar.gz`) output against `.gitattributes` `export-ignore`, toggle Full/Slim presets, build ZIP + merged `SHA256SUMS.txt`, and create GitHub Draft Releases (`gh` CLI). |
 | **Repo Docs Studio (README & LICENSE)** | Hub / CLI | Generate multilingual READMEs and SPDX LICENSE files with visual/raw dual-mode editing, non-destructive marker updates, and pre-write diff previews. |
 
-> The Hub also includes an interactive **Scenario Guide & Tool Quick Reference** (`Ctrl+K` command palette, resizable panels/modals with persisted dimensions and viewport clamping, and settings export/import), repo-scoped **Build & Verification Tasks** and **Visual Unit Test Runner** (isolated per-repo state, live progress streaming, master-detail view, KPI filters, and single-test/module reruns), shared **Full-Workbench Expand** (Test Runner, CLI Console, and GitHub Actions CI panel, press `Esc` to exit), one-click **Rerun Failed** for GitHub Actions (`gh` CLI), and Backup Manager with **Local Backup Restore** and **Prune Backups >30d**.
+> The Hub also includes a **Tracked-Project & 5-Item Project Readiness Checklist** (`.git`, `.gitignore`, `.github/workflows/`, `README.md`, `LICENSE` with direct sub-panel deep-links), an interactive **Scenario Guide & Tool Quick Reference** (`Ctrl+K` command palette, resizable panels/modals with persisted dimensions and viewport clamping, and settings export/import), repo-scoped **Build & Verification Tasks** and **Visual Unit Test Runner** (isolated per-repo state, live progress streaming, master-detail view, KPI filters, and single-test/module reruns), shared **Full-Workbench Expand** (Test Runner, CLI Console, and GitHub Actions CI panel, press `Esc` to exit), one-click **Rerun Failed** for GitHub Actions (`gh` CLI), and Backup Manager with **Local Backup Restore** and **Prune Backups >30d**.
 
 For shortcuts and advanced usage, see [Local Tools Guide (EN)](https://github.com/AZUSTOCK/azu-workflows/blob/main/tools/GUIDE.md) | [本機工具使用指南（繁體中文）](https://github.com/AZUSTOCK/azu-workflows/blob/main/tools/GUIDE.zh-Hant.md).
 

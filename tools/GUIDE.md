@@ -36,6 +36,7 @@ This guide covers the **Project Hub** and its 19 built-in local tools (Workflows
 - **Visual Unit Test Runner & Full-Workbench Expand**: In the **Build & Verification Tasks** tab, run unit tests with live NDJSON progress streaming, segmented module bars, clickable Pass/Fail/Skip KPI filters, Master-Detail inspection (skip reasons & tracebacks), and single-test/module re-runs. Click **Expand** on the Test Runner, CLI Console, or GitHub Actions CI panel to enter a viewport-locked **Full-Workbench** view with fixed headers and independent scrollbars (`Esc` to exit).
 - **Top-Right Menu (`Menu ▾`)**: Access active tool actions, **Projects & Backups** (open in Explorer / VS Code, **Cross-Repo Keyword / TODO Search**, **`.env` Diff Editor**, **Background Tools & Port Monitor**, Local Backup Manager & **Prune Backups >30d**), Light/Dark theme & palette customization, custom tool ordering/visibility, **AzuWorkflows Settings** (confirmation preferences & portable export/import), this **Hub User Guide**, manual update checks, and language switching.
 - **Per-Tool Guides**: Clicking **User Guide** inside an individual tool opens that tool's dedicated guide; open this global Hub guide anytime from **Menu ▾ -> Hub user guide**.
+- **Tracked Projects & 5-Item Readiness Checklist**: Open **Manage Tracked Projects** from the Hub project bar to add/switch/untrack folders or prune missing paths across all open tools; click any repo's **Setup Needed / Ready** badge to inspect `.git`, `.gitignore`, `.github/workflows/`, `README.md`, and `LICENSE`, quick-init `.git`/`.gitignore` in place, or launch a guided `hub-scen-dock` flow jumping straight to the exact target sub-panel.
 - **Guided Scenario Wizard & Draggable Floating Step Dock**: Open from the Hub header, menu, or `Ctrl+K` Command Palette for step-by-step interactive checklists and one-click tool launching; launching a step opens a freely draggable floating progress bar (with Mark Done, Next Step, live Show/Hide Steps toggle, and **Collapse Guide** morphing into a circular FAB that expands back toward screen center).
 - **Persistent Resizable Layout & Preferences**: Drag panel splitters, resizable containers, and Hub/tool modals to save custom sizes automatically (with viewport-resize reclamping). Export/import portable UI preferences or reset all saved layout sizes under **Menu → Settings**.
 
@@ -52,6 +53,7 @@ This guide covers the **Project Hub** and its 19 built-in local tools (Workflows
 ## 4. Core Tools Overview
 
 ### Workflow Setup Wizard (`init_workflow.bat` / `init_workflow.sh`)
+- Includes a non-blocking **4-Step PyPI Package Publishing Wizard** (`PyPI` panel -> `PyPI Publishing Wizard` with live `N/4` badge): (1) check/scaffold `pyproject.toml` & `__init__.py`, (2) preview & write `release.yml` / `pypi-publish.yml`, (3) run local Wheel build + clean-venv smoke import, and (4) copy GitHub/PyPI OIDC Trusted Publishing fields from the right-hand reference tab.
 - Supports **GitHub Wiki Auto-Sync** (`reusable-wiki-sync.yml` / `scripts/wiki_sync.py`) with a built-in 3-step **GitHub Wiki Setup & Sync Check** modal (one-click `gh repo edit --enable-wiki`, `.wiki.git` init check, and offline dry-run preview).
 - Select any local repository folder to auto-detect existing `.github/workflows/*.yml`; enabled workflow option panels light up their status indicators automatically, and **Release Assets & .gitattributes** includes a standalone **Build Windows portable bundle (`build_portable_bundle`)** toggle for both self-hosted and external repos (`<repo>-win64-portable-<TAG>.zip`).
 - Configure `reusable-log-release`, `reusable-discord-release`, `reusable-pages-deploy`, `reusable-pypi-publish`, and `reusable-python-ci` (with inspection gates for `text_inspector`, `repo_guard`, `forbid_ori`, and custom `forbid_patterns`).
@@ -121,6 +123,9 @@ This guide covers the **Project Hub** and its 19 built-in local tools (Workflows
 ### Meta / OG & SEO Inspector (`/seo-inspector`)
 - Audit static HTML Open Graph / Twitter / Canonical tags, PWA Manifest & Service Worker caches, `robots.txt` AI crawler guards, and `sitemap.xml`.
 
+### SEO & Sitemap Studio (`/seo-studio`)
+- Dual-mode studio for managing `sitemap.xml`, `robots.txt` (with RFC 9309 query-string rules), AI crawler blocking, media indexing policies, and configurable safety locks with live diff preview and backup restore.
+
 ### Workflow & Dependency Auditor (`/dep-auditor`)
 - Audit `.github/workflows` GitHub Actions versions (including reusable workflows) and Python/Node dependencies with one-click upgrades.
 
@@ -132,6 +137,9 @@ This guide covers the **Project Hub** and its 19 built-in local tools (Workflows
 
 ### Release Bundle Studio (`/release-bundle`)
 - Visually configure `.release_bundle.json`, switch Full/Slim variant presets, inspect folder size breakdowns, run real **`git archive` (`zip` / `tar.gz`)** previews honoring `.gitattributes` `export-ignore` (with optional `test-release.zip` / `test-release.tar.gz` export), build ZIP + merged `SHA256SUMS.txt`, and create GitHub Draft Releases via `gh` CLI.
+
+### Repo Docs Studio (`/repo-docs`)
+- Generate and maintain multilingual `README` files and SPDX `LICENSE` files with visual/raw dual-mode editing, non-destructive marker updates, pre-write diff previews, and automatic backups.
 
 > **Hub Operations**: AzuWorkflows Hub also supports one-click **Rerun Failed** on failed GitHub Actions runs (`gh` CLI) and **Prune Backups >30d** in the Backup Manager.
 

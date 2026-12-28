@@ -283,9 +283,12 @@ class TestVersionLogStudio(unittest.TestCase):
                 self.assertEqual(resp.status, 200)
                 html = resp.read().decode('utf-8')
             self.assertIn('window.AZU_WF_SVGS=', html)
+            self.assertIn('/assets/shared/shared_ui.js', html)
             self.assertNotIn('startHeartbeat', html)
-            self.assertIn('visibilitychange', html)
-            self.assertIn('v.targets', html)
+            with urlopen(f'http://127.0.0.1:{port}/assets/shared/shared_ui.js') as r_ui:
+                ui_js = r_ui.read().decode('utf-8')
+            self.assertIn('visibilitychange', ui_js)
+            self.assertIn('v.targets', ui_js)
         finally:
             srv.shutdown()
             srv.server_close()
@@ -1366,6 +1369,73 @@ console.log('OK2');
             "tools/exif_inspector_assets/exif_inspector.js",
         ):
             self.assertIn("window.azuScrollCardIntoView(", (repo_root / rel).read_text(encoding="utf-8"), rel)
+
+    def test_prefix_suffix_pep440_sorting_config_and_preflight(self):
+        from scripts.version_log_studio.version_engine import (
+            inspect_version_pep440,
+            is_prerelease_version,
+            version_sort_key,
+        )
+
+        # Sorting: prerelease < stable < post-release
+        ordered = sorted(
+            ['U0.2.0.post1', 'U0.2.0-rc.1', 'U0.2.0', 'U0.2.0-alpha.1', 'U0.2.0-beta.2'],
+            key=version_sort_key,
+        )
+        self.assertEqual(ordered, ['U0.2.0-alpha.1', 'U0.2.0-beta.2', 'U0.2.0-rc.1', 'U0.2.0', 'U0.2.0.post1'])
+        self.assertTrue(is_prerelease_version('U0.2.0-rc.1'))
+        self.assertTrue(is_prerelease_version('0.2.0a1'))
+        self.assertTrue(is_prerelease_version('0.2.0.dev0'))
+        self.assertFalse(is_prerelease_version('U0.2.0'))
+        self.assertFalse(is_prerelease_version('U0.2.0.post1'))
+
+        # PEP 440 inspector
+        ok_info = inspect_version_pep440('tool2-v1.2.0-rc.1', tag_prefix='tool2-v')
+        self.assertTrue(ok_info['valid_pep440'])
+        self.assertEqual(ok_info['pep440'], '1.2.0rc1')
+        self.assertTrue(ok_info['is_prerelease'])
+        bad_info = inspect_version_pep440('U0.2.0-hotfix', tag_prefix='U')
+        self.assertFalse(bad_info['valid_pep440'])
+
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td) / 'py_pkg'
+            cfg_store = Path(td) / 'cfg'
+            proj.mkdir()
+            (proj / 'pyproject.toml').write_text('[project]\nname = "demo"\nversion = "0.2.0rc1"\n', encoding='utf-8')
+            eng = VersionLogEngine(proj, config_store_dir=cfg_store)
+
+            # Empty prefix and custom multi-char prefix config persistence + validation
+            eng.save_config({'version_prefix': '', 'version_scheme': 'auto'})
+            self.assertEqual(eng.load_config()['version_prefix'], '')
+            self.assertEqual(eng.suggest_next_versions()['patch'], '0.0.1')
+            self.assertEqual(eng.effective_version_scheme(), 'pep440')
+
+            with self.assertRaises(ValueError):
+                eng.save_config({'version_prefix': '../bad'})
+
+            eng.save_config({'version_prefix': 'release-', 'version_scheme': 'pep440'})
+            eng.save_log('release-0.2.0-rc.1', '## add\n1. RC1\n', {'status': 'FEATURE', 'prerelease': True})
+            logs = eng.list_logs()
+            self.assertEqual([l['version'] for l in logs], ['release-0.2.0-rc.1'])
+            log_data = eng.read_log('release-0.2.0-rc.1')
+            self.assertTrue(log_data['pep440']['valid_pep440'])
+            self.assertEqual(log_data['pep440']['pep440'], '0.2.0rc1')
+
+            # Preflight matches pyproject.toml 0.2.0rc1
+            pf = eng.preflight_check()
+            self.assertTrue(any('PyPI PEP 440 & pyproject.toml in sync' in c['title'] for c in pf['checks']))
+
+            # Non-PEP 440 suffix triggers preflight warning
+            eng.save_log('release-0.2.1-hotfix', '## fix\n1. Hotfix\n', {'status': 'FIX'})
+            pf2 = eng.preflight_check()
+            self.assertTrue(any('not PyPI PEP 440 compatible' in c['title'] for c in pf2['checks']))
+
+        # Frontend controls & handoff contract
+        studio_bundle = _read_html_bundle(WF_ROOT / 'scripts/version_log_studio/studio.html')
+        for token in ('new-log-suffix', 'new-log-ver-preview', 'ver-prefix-preset', 'ver-scheme-select', 'rename-ver-preview', '_vlsNormalizePep440Preview'):
+            self.assertIn(token, studio_bundle)
+        gw_gh = (WF_ROOT / 'tools/git_workbench_assets/gw_github.js').read_text(encoding='utf-8')
+        self.assertIn('initPrerelease', gw_gh)
 
 if __name__ == '__main__':
     unittest.main()

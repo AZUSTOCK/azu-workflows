@@ -791,7 +791,7 @@
 
   async function initProjectContext() {
     if (typeof window.azuPopulateRepoSelect === 'function') {
-      window.azuPopulateRepoSelect($('repoSelect'), $('targetDir'), inspectProject);
+      await window.azuPopulateRepoSelect($('repoSelect'), $('targetDir'), inspectProject);
     }
     try {
       const dr = await apiGet('/api/lib/default-root');
@@ -802,6 +802,8 @@
       } else if (qsDir) {
         $('targetDir').value = qsDir;
         if (typeof switchTab === 'function') switchTab('attach');
+        await inspectProject();
+      } else if ($('targetDir') && $('targetDir').value.trim()) {
         await inspectProject();
       }
     } catch (err) {}

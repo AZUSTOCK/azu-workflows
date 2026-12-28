@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import html
 import json
 import os
 import re
@@ -1374,6 +1375,166 @@ def build_tool_index(packs: dict, wf_root: Path = ROOT_DIR) -> dict:
     return {"groups": groups, "index": index}
 
 
+def _collect_unused_corpus(root: Path, info: dict) -> str:
+    """Read project source files into one corpus string for unused-key detection."""
+    rels: list[str] = []
+    if info["mode"] == "locales_json_dir":
+        rels = _iter_locale_project_sources(root, info["dict_rel"])
+    elif info["mode"] in ("phrase_table_js", "phrase_table_json"):
+        html_rels, js_rels = _iter_phrase_project_sources(root, info["dict_rel"])
+        rels = html_rels + js_rels
+    else:
+        seen: set[str] = set()
+        for base_dir in ("tools", "scripts"):
+            d = root / base_dir
+            if not d.is_dir():
+                continue
+            for f in sorted(d.rglob("*")):
+                if not f.is_file() or "__pycache__" in f.parts:
+                    continue
+                if f.suffix.lower() not in (".html", ".js", ".py") and f.name not in ("hub_config.json", ".azu_versions.json"):
+                    continue
+                rel = f.relative_to(root).as_posix()
+                if rel not in seen:
+                    seen.add(rel)
+                    rels.append(rel)
+    buf: list[str] = []
+    for rel in rels:
+        fp = root / rel
+        if fp.is_file():
+            try:
+                raw = fp.read_text(encoding="utf-8", errors="ignore")
+                buf.append(raw)
+                suf = fp.suffix.lower()
+                if suf == ".html":
+                    buf.append(html.unescape(raw))
+                elif suf in (".js", ".py"):
+                    # Decode common string-literal escapes (\n, \t, \\) so multi-line or regex keys match
+                    buf.append(raw.replace("\\n", "\n").replace("\\t", "\t").replace("\\\\", "\\"))
+            except OSError:
+                pass
+    return "\n".join(buf)
+
+
+def _is_dynamic_fragment_risk(key: str) -> bool:
+    s = str(key or "").strip()
+    if len(s) <= 2:
+        return True
+    if s.endswith((":", "：", "(", "（", "-", "—", "/")) or s.startswith((")", "）", "，", "。", "、", "：", ":")):
+        return True
+    return False
+
+
+def _aho_corasick_find_present(corpus: str, keys: list[str]) -> set[str]:
+    """Single-pass Aho-Corasick multi-pattern matcher returning all keys present in corpus."""
+    if not corpus or not keys:
+        return set()
+    from collections import deque
+
+    # Parallel arrays keep per-node overhead minimal in pure Python
+    goto: list[dict[str, int]] = [{}]
+    fail: list[int] = [0]
+    out: list[list[str]] = [[]]
+
+    for key in set(keys):
+        if not key:
+            continue
+        state = 0
+        for ch in key:
+            nxt = goto[state].get(ch)
+            if nxt is None:
+                nxt = len(goto)
+                goto[state][ch] = nxt
+                goto.append({})
+                fail.append(0)
+                out.append([])
+            state = nxt
+        out[state].append(key)
+
+    q: deque[int] = deque()
+    for ch, nxt in goto[0].items():
+        fail[nxt] = 0
+        q.append(nxt)
+    while q:
+        r = q.popleft()
+        for ch, u in goto[r].items():
+            q.append(u)
+            f = fail[r]
+            while f and ch not in goto[f]:
+                f = fail[f]
+            fail[u] = goto[f].get(ch, 0)
+            if out[fail[u]]:
+                out[u].extend(out[fail[u]])
+
+    found: set[str] = set()
+    state = 0
+    root_goto = goto[0]
+    for ch in corpus:
+        nxt = goto[state].get(ch)
+        if nxt is None:
+            while state and ch not in goto[state]:
+                state = fail[state]
+            nxt = goto[state].get(ch, 0) if state else root_goto.get(ch, 0)
+        state = nxt
+        if out[state]:
+            found.update(out[state])
+    return found
+
+
+def scan_unused(packs: dict | None = None, wf_root: Path = ROOT_DIR) -> list[dict]:
+    """Find zh_to_en / en_to_ja dictionary entries not referenced anywhere in project sources."""
+    root = Path(wf_root)
+    info = detect_project_i18n(root)
+    if packs is None:
+        packs = load_packs(root)
+    corpus = _collect_unused_corpus(root, info)
+    unused: list[dict] = []
+
+    zh2en = packs.get("zh_to_en") or {}
+    zh_keys = [k for k in zh2en.keys() if k] if isinstance(zh2en, dict) else []
+
+    en2ja: dict = {}
+    en_keys_to_check: list[str] = []
+    referenced_en: set[str] = set()
+    check_en2ja = info["mode"] not in ("phrase_table_js", "phrase_table_json", "locales_json_dir")
+    if check_en2ja:
+        referenced_en = {str(v) for v in (zh2en.values() if isinstance(zh2en, dict) else ()) if isinstance(v, str) and v}
+        for extra_map in ("shared_ui_zh", "shared_ui_ja", "en_to_zh"):
+            m = packs.get(extra_map)
+            if isinstance(m, dict):
+                referenced_en.update(str(k) for k in m.keys() if k)
+        en2ja = packs.get("en_to_ja") or {}
+        if isinstance(en2ja, dict):
+            en_keys_to_check = [k for k in en2ja.keys() if k and k not in referenced_en]
+
+    present = _aho_corasick_find_present(corpus, zh_keys + en_keys_to_check)
+
+    if isinstance(zh2en, dict):
+        for key, val in zh2en.items():
+            if not key:
+                continue
+            if key not in present:
+                unused.append({
+                    "section": "zh_to_en",
+                    "key": key,
+                    "value": str(val or ""),
+                    "dynamic_risk": _is_dynamic_fragment_risk(key),
+                })
+
+    if check_en2ja and isinstance(en2ja, dict):
+        for key, val in en2ja.items():
+            if not key:
+                continue
+            if key not in referenced_en and key not in present:
+                unused.append({
+                    "section": "en_to_ja",
+                    "key": key,
+                    "value": str(val or ""),
+                    "dynamic_risk": _is_dynamic_fragment_risk(key),
+                })
+    return unused
+
+
 def handle_i18n_get(sub_path: str, wf_root: Path = ROOT_DIR, qs: dict | None = None) -> dict | None:
     target_param = ((qs or {}).get("target_dir") or [""])[0]
     target_root, is_builtin = _resolve_target_root(target_param, wf_root)
@@ -1411,14 +1572,23 @@ def handle_i18n_get(sub_path: str, wf_root: Path = ROOT_DIR, qs: dict | None = N
                 if (target_root / "tools").is_dir() else len(SCAN_HTML_FILES)
             )
             scanned_files = html_cnt + 5
+        unused = scan_unused(load_packs(target_root), target_root)
         affected = len({it.get("source") for it in items if it.get("source")})
         summary = {
             "scanned_files": scanned_files,
             "missing": len(items),
+            "unused": len(unused),
             "affected_files": affected,
             "clean_files": max(0, scanned_files - affected),
         }
-        return {"ok": True, "missing": items, "count": len(items), "summary": summary}
+        return {
+            "ok": True,
+            "missing": items,
+            "count": len(items),
+            "unused": unused,
+            "unused_count": len(unused),
+            "summary": summary,
+        }
     return None
 
 

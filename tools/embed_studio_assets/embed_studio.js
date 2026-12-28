@@ -325,10 +325,7 @@ async function loadConfig() {
     if (addScopeBtn) addScopeBtn.style.display = 'none';
     if ($("s_repo")) $("s_repo").value = lockedRepoName;
   } else {
-    let initDir = _pendingActiveRepoDir || "";
-    if (!initDir) {
-      try { initDir = localStorage.getItem("azu_hub_active_repo") || ""; } catch {}
-    }
+    let initDir = _pendingActiveRepoDir || (typeof window.azuGetActiveRepo === "function" ? window.azuGetActiveRepo() : "");
     if (initDir && typeof window.azuNormPath === "function") {
       const target = window.azuNormPath(initDir);
       const matched = trackedRepos.find((r) => window.azuNormPath(r && r.target_dir) === target);

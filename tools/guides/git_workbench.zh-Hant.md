@@ -16,7 +16,7 @@ Git 工作台提供完整的日常 Git 與 GitHub CLI 操作介面，整合檔�
 - **GitHub 操作、多帳號切換與擴充管理**：
   - 頂部顯示 GitHub 登入頭像徽章與 **多帳號 `gh` 切換選單**，並內建 `gh` 安裝／登入／登出精靈與 3 步驟 **Wiki 檢查** 進度彈窗。於 Hub 頂部 `@帳號 ▾` 選單可直接點 **＋ 登入其他 GitHub 帳號…**（或在終端機快速指令點 `gh auth login`）登入多個帳號，點一次 **綁定 Git HTTPS 憑證（`gh auth setup-git`）** 後，切換帳號時 HTTPS `git push`／`fetch` 即會自動跟隨目前作用中帳號（專案 Commit 作者仍獨立由「進階工具 → 遠端與設定」控管）。
   - 整合 4 步驟 **快速 PR 與合併精靈**（`add . & Commit` → `Push & 建立 PR` → 即時 CI 檢查輪詢與合併 → 同步目標分支）、**PR Diff & Checks 檢視與 PR Review（Comment / Approve / Request Changes）**、**Issues**、**Actions Workflow 與 Variables**（含手動觸發、重跑／取消與兩段式失敗 Log 載入）、**Release**、**Secrets**、**Repo Meta／重新命名庫／Topics／Pages／Token Scopes** 與 **Branch Protection（分支保護規則）** 檢視。
-- **多終端機側邊欄與常用指令片段**：可折疊的底部安全終端機支援多終端機分頁（新增／切換／關閉與背景未讀輸出提示點）、`git` / `gh` 自動補全、**自訂常用指令片段（Saved Snippets）** 儲存與一鍵執行，以及執行後自動即時刷新畫面；中風險操作的「不再顯示確認提示」偏好可隨時於 Hub 右上角 **選單 → AzuWorkflows → 設定 → 確認提示** 還原。
+- **多終端機側邊欄與常用指令片段**：可折疊的底部安全終端機支援多終端機分頁（新增／切換／關閉與背景未讀輸出提示點）、`git` / `gh` 自動補全、**自訂常用指令片段（Saved Snippets）** 儲存與一鍵執行，以及執行後自動即時刷新畫面。基於安全限制，內建終端機僅允許執行 `git`、`gh` 與 `winget install --id GitHub.cli`（並阻擋 `git -c` 與 `--config-env`/`--exec-path`/`--upload-pack`/`--receive-pack` 等執行旗標）；中風險操作的「不再顯示確認提示」偏好可隨時於 Hub 右上角 **選單 → AzuWorkflows → 設定 → 確認提示** 還原。
 
 ## 進階工具操作指南
 

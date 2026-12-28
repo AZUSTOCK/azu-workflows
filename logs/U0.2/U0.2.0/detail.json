@@ -1,6 +1,6 @@
 {
   "version": "U0.2.0",
-  "status": "FEATURE",
+  "status": "MAJOR",
   "date": "2026-12-27",
-  "description": "PyPI-ready packaging (`azu` CLI, `azu_workflows.*` namespace isolation, user-data path decoupling), read-only wheel CI & OIDC publishing, automated `CHANGELOG.md` sync, RFC 9309 `robots.txt` query-string rules, true 3-way workflow template merge (`git merge-file`), top-layer popover portals & searchable `.azu-picker` rollout, sticky-aware scrolling, Git auto-fetch / Pull recovery, and scanner/memory optimizations"
+  "description": "PyPI-ready packaging (`azu` CLI, `azu_workflows.*` namespace isolation, user-data path decoupling), read-only wheel CI & OIDC publishing, automated `CHANGELOG.md` sync, RFC 9309 `robots.txt` query-string rules, true 3-way workflow template merge (`git merge-file`), top-layer popover portals & searchable `.azu-picker` rollout, sticky-aware scrolling, Git auto-fetch / Pull recovery, UI anti-jitter & theme token unification, and scanner/memory optimizations"
 }

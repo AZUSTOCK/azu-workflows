@@ -285,6 +285,44 @@ def upsert_registry_entry(
     return entries
 
 
+def add_tracked_repo_entry(target_dir: str) -> dict:
+    """Register an existing local project directory without requiring workflow installation."""
+    raw = str(target_dir or "").strip()
+    if not raw:
+        raise ValueError("target_dir is required")
+    p = Path(raw).expanduser().resolve()
+    if not p.is_dir():
+        raise ValueError(f"Directory does not exist: {p}")
+    resolved = str(p)
+    entries = load_registry()
+    idx = _find_registry_index(entries, resolved)
+    if idx is not None:
+        return {
+            "ok": True,
+            "already_tracked": True,
+            "entry": entries[idx],
+            "repos": load_registry_with_status(),
+        }
+    record = {
+        "target_dir": resolved,
+        "repo_name": p.name,
+        "workflows": [],
+        "options": {},
+        "last_synced": "",
+        "last_files": [],
+        "template_hashes": {},
+        "pinned_files": [],
+    }
+    entries.append(record)
+    save_registry(entries)
+    return {
+        "ok": True,
+        "already_tracked": False,
+        "entry": record,
+        "repos": load_registry_with_status(),
+    }
+
+
 def prune_missing_registry_entries() -> tuple[list[dict], int]:
     """Remove tracked repository entries whose target_dir no longer exists on disk."""
     entries = load_registry()
@@ -781,10 +819,142 @@ def import_settings_bundle(bundle: dict) -> dict:
     return {"ok": True, "restored_projects": restored_projects, "repos": load_registry_with_status()}
 
 
+_READINESS_README_NAMES = {"readme.md", "readme.rst", "readme.txt", "readme"}
+_READINESS_LICENSE_NAMES = {"license", "license.md", "license.txt", "copying", "copying.md", "copying.txt"}
+_STARTER_GITIGNORE = (
+    "# Python\n"
+    "__pycache__/\n"
+    "*.py[cod]\n"
+    ".venv/\n"
+    "venv/\n"
+    "dist/\n"
+    "build/\n"
+    ".pytest_cache/\n"
+    "\n"
+    "# Node / Frontend\n"
+    "node_modules/\n"
+    "\n"
+    "# OS / Editor / Env\n"
+    ".DS_Store\n"
+    "Thumbs.db\n"
+    ".vscode/\n"
+    ".idea/\n"
+    "*.log\n"
+    ".env\n"
+    ".env.local\n"
+)
+
+
+def check_repo_readiness(target_dir: str) -> dict:
+    raw = str(target_dir or "").strip()
+    if not raw:
+        return {
+            "exists": False,
+            "target_dir": "",
+            "repo_name": "",
+            "checks": {"git": False, "gitignore": False, "workflows": False, "readme": False, "license": False},
+            "done_count": 0,
+            "total_count": 5,
+            "missing_count": 5,
+        }
+    root = Path(raw).expanduser().resolve()
+    if not root.is_dir():
+        return {
+            "exists": False,
+            "target_dir": str(root),
+            "repo_name": root.name,
+            "checks": {"git": False, "gitignore": False, "workflows": False, "readme": False, "license": False},
+            "done_count": 0,
+            "total_count": 5,
+            "missing_count": 5,
+        }
+    has_git = (root / ".git").exists()
+    has_gitignore = (root / ".gitignore").is_file()
+    wf_dir = root / ".github" / "workflows"
+    has_workflows = False
+    if wf_dir.is_dir():
+        try:
+            has_workflows = any(
+                p.is_file() and p.suffix.lower() in {".yml", ".yaml"}
+                for p in wf_dir.iterdir()
+            )
+        except OSError:
+            has_workflows = False
+    has_readme = False
+    has_license = False
+    try:
+        for p in root.iterdir():
+            if not p.is_file():
+                continue
+            lname = p.name.lower()
+            if lname in _READINESS_README_NAMES:
+                has_readme = True
+            if lname in _READINESS_LICENSE_NAMES:
+                has_license = True
+            if has_readme and has_license:
+                break
+    except OSError:
+        pass
+    checks = {
+        "git": has_git,
+        "gitignore": has_gitignore,
+        "workflows": has_workflows,
+        "readme": has_readme,
+        "license": has_license,
+    }
+    done_count = sum(1 for v in checks.values() if v)
+    return {
+        "exists": True,
+        "target_dir": str(root),
+        "repo_name": root.name,
+        "checks": checks,
+        "done_count": done_count,
+        "total_count": 5,
+        "missing_count": 5 - done_count,
+    }
+
+
+def quick_init_repo_item(target_dir: str, item: str) -> dict:
+    raw = str(target_dir or "").strip()
+    if not raw:
+        raise ValueError("target_dir is required")
+    root = Path(raw).expanduser().resolve()
+    if not root.is_dir():
+        raise ValueError(f"Target folder does not exist: {root}")
+    key = str(item or "").strip().lower()
+    if key == "git":
+        if (root / ".git").exists():
+            return {"ok": True, "item": "git", "already_exists": True, "readiness": check_repo_readiness(str(root)), "repos": load_registry_with_status()}
+        env = dict(os.environ)
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        cp = subprocess.run(
+            ["git", "init"],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+            env=env,
+            check=False,
+        )
+        if cp.returncode != 0:
+            raise RuntimeError((cp.stderr or cp.stdout or "git init failed").strip())
+        return {"ok": True, "item": "git", "already_exists": False, "readiness": check_repo_readiness(str(root)), "repos": load_registry_with_status()}
+    if key == "gitignore":
+        gi_path = root / ".gitignore"
+        if gi_path.is_file():
+            return {"ok": True, "item": "gitignore", "already_exists": True, "readiness": check_repo_readiness(str(root)), "repos": load_registry_with_status()}
+        tool_runtime.atomic_write_text(gi_path, _STARTER_GITIGNORE)
+        return {"ok": True, "item": "gitignore", "already_exists": False, "readiness": check_repo_readiness(str(root)), "repos": load_registry_with_status()}
+    raise ValueError(f"Unsupported quick-init item: {item!r}")
+
+
 def _enrich_registry_entry(entry: dict) -> dict:
     item = dict(entry)
     item.update(check_repo_sync_status(entry))
     item.update(_repo_version_summary(entry.get("target_dir", "")))
+    item["readiness"] = check_repo_readiness(entry.get("target_dir", ""))
     return item
 
 
@@ -2364,6 +2534,46 @@ def _wiz_wiki_delegate(send, eff_target, data, action: str):
     send(res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
 
 
+def _wiz_pypi_delegate(send, eff_target, data, action: str):
+    try:
+        from . import pypi_wizard as _pw
+    except ImportError:
+        import pypi_wizard as _pw
+    tgt = eff_target()
+    pkg = str(data.get("package_name") or "").strip()
+    env_name = str(data.get("environment_name") or "pypi").strip() or "pypi"
+    en_test = bool(data.get("enable_testpypi", False))
+    owner_repo = str(data.get("owner_repo") or "").strip()
+    try:
+        if action == "readiness":
+            res = _pw.inspect_pypi_readiness(
+                tgt, package_name=pkg, environment_name=env_name,
+                enable_testpypi=en_test, owner_repo=owner_repo, root_dir=ROOT_DIR,
+            )
+        elif action == "scaffold":
+            res = _pw.scaffold_pypi_structure(
+                tgt, pkg,
+                version=str(data.get("version") or "0.1.0"),
+                description=str(data.get("description") or ""),
+                environment_name=env_name, enable_testpypi=en_test,
+                owner_repo=owner_repo, root_dir=ROOT_DIR,
+            )
+        elif action == "verify":
+            res = _pw.verify_pypi_wheel(
+                tgt, package_name=pkg, environment_name=env_name,
+                enable_testpypi=en_test, owner_repo=owner_repo, root_dir=ROOT_DIR,
+            )
+        else:
+            res = _pw.set_pypi_oidc_confirmed(
+                tgt, bool(data.get("confirmed", True)),
+                package_name=pkg, environment_name=env_name,
+                enable_testpypi=en_test, owner_repo=owner_repo, root_dir=ROOT_DIR,
+            )
+        send(res, HTTPStatus.OK)
+    except (ValueError, OSError) as exc:
+        send({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
+
+
 _WIZARD_POST_ROUTES = {
     "/api/read-existing": _wiz_read_existing,
     "/api/inspect-target": _wiz_inspect_target,
@@ -2385,6 +2595,10 @@ _WIZARD_POST_ROUTES = {
     "/api/git-wb/wiki-status": lambda s, e, d: _wiz_wiki_delegate(s, e, d, "status"),
     "/api/git-wb/wiki-enable": lambda s, e, d: _wiz_wiki_delegate(s, e, d, "enable"),
     "/api/git-wb/wiki-preview": lambda s, e, d: _wiz_wiki_delegate(s, e, d, "preview"),
+    "/api/pypi/readiness": lambda s, e, d: _wiz_pypi_delegate(s, e, d, "readiness"),
+    "/api/pypi/scaffold": lambda s, e, d: _wiz_pypi_delegate(s, e, d, "scaffold"),
+    "/api/pypi/verify-wheel": lambda s, e, d: _wiz_pypi_delegate(s, e, d, "verify"),
+    "/api/pypi/oidc-confirm": lambda s, e, d: _wiz_pypi_delegate(s, e, d, "oidc"),
 }
 
 
@@ -2435,7 +2649,7 @@ def _serve_static_tool_page(handler, req_path: str) -> bool:
     if entry is not None:
         html_path, inc_css = entry
         raw = html_path.read_bytes()
-        body = tool_runtime.inject_shared_ui(raw, ROOT_DIR) if inc_css is None else tool_runtime.inject_shared_ui(raw, ROOT_DIR, include_base_css=inc_css, include_diff_ui=None)
+        body = tool_runtime.inject_shared_ui(raw, ROOT_DIR, external_assets=True) if inc_css is None else tool_runtime.inject_shared_ui(raw, ROOT_DIR, include_base_css=inc_css, include_diff_ui=None, external_assets=True)
         tool_runtime.send_bytes(handler, body, "text/html; charset=utf-8")
         return True
     optional_pages = {
@@ -2449,7 +2663,7 @@ def _serve_static_tool_page(handler, req_path: str) -> bool:
         if mod_obj is None or not html_path.is_file():
             handler._send_json({"ok": False, "error": f"{mod_name} is not included in this package."}, status=HTTPStatus.NOT_FOUND)
             return True
-        body = tool_runtime.inject_shared_ui(html_path.read_bytes(), ROOT_DIR, include_base_css=True)
+        body = tool_runtime.inject_shared_ui(html_path.read_bytes(), ROOT_DIR, include_base_css=True, external_assets=True)
         tool_runtime.send_bytes(handler, body, "text/html; charset=utf-8")
         return True
     return False
@@ -2597,7 +2811,7 @@ def _handle_optional_tool_get(handler, req_path: str, req_qs: dict) -> bool:
 def _handle_misc_get(handler, req_path: str, req_qs: dict) -> bool:
     if req_path in ("/version-log", "/version-log/"):
         raw_html = VERSION_LOG_HTML_PATH.read_text(encoding="utf-8")
-        body = tool_runtime.inject_shared_ui(raw_html.replace("__VLS_API_PREFIX__", "/api/vls").replace("__STUDIO_TOKEN__", "").encode("utf-8"), ROOT_DIR)
+        body = tool_runtime.inject_shared_ui(raw_html.replace("__VLS_API_PREFIX__", "/api/vls").replace("__STUDIO_TOKEN__", "").encode("utf-8"), ROOT_DIR, external_assets=True)
         tool_runtime.send_bytes(handler, body, "text/html; charset=utf-8")
         return True
     if req_path == "/api/config":

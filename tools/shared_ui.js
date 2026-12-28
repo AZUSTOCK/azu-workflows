@@ -100,6 +100,25 @@
   global.azuIsLockedRepo = function () {
     try { return new URLSearchParams(global.location.search).get('locked_repo') === '1'; } catch { return false; }
   };
+  global.azuGetActiveRepo = function () {
+    if (global.azuIsLockedRepo()) return '';
+    try { return String(global.localStorage.getItem('azu_hub_active_repo') || '').trim(); } catch { return ''; }
+  };
+  global.azuSyncSelectByPath = function azuSyncSelectByPath(selectEl, targetPath, opts) {
+    if (!selectEl) return null;
+    const cfg = opts || {};
+    const norm = global.azuNormPath;
+    const targetNorm = norm(targetPath);
+    const hit = targetNorm
+      ? Array.from(selectEl.options || []).find(function (o) { return norm(o.value) === targetNorm; })
+      : null;
+    if (hit) {
+      if (selectEl.value !== hit.value) selectEl.value = hit.value;
+      return hit;
+    }
+    if (cfg.clearIfUnmatched && selectEl.value !== '') selectEl.value = '';
+    return null;
+  };
   global.azuLockRepoInputs = function (selectEl, inputEl) {
     const tr = (s) => (global.azuTranslateText ? global.azuTranslateText(s) : s);
     if (selectEl) {
@@ -117,6 +136,49 @@
       inputEl.title = tr('Locked to current repository (multi-repo switching is only available in AzuWorkflows)');
     }
   };
+  global.azuFormatPathTail = function azuFormatPathTail(rawPath, maxSegs) {
+    const clean = String(rawPath || '').trim().replace(/\\+/g, '/').replace(/\/+$/, '');
+    if (!clean) return '';
+    const parts = clean.split('/').filter(Boolean);
+    const limit = Math.max(1, Number(maxSegs || 2));
+    if (parts.length <= limit) return clean;
+    return parts.slice(-limit).join('/');
+  };
+
+  global.azuBuildTrackedRepoItems = function azuBuildTrackedRepoItems(repos, opts) {
+    const cfg = opts || {};
+    const tr = (s) => (global.azuTranslateText ? global.azuTranslateText(s) : s);
+    const groupLbl = cfg.groupLabel || tr('Tracked Projects');
+    const maxSegs = Math.max(1, Number(cfg.maxPathSegs || 2));
+    const items = [];
+    if (cfg.leadingItem && typeof cfg.leadingItem === 'object') {
+      items.push(Object.assign({
+        value: '',
+        label: '',
+        group: cfg.leadingGroup || '',
+        icon: '',
+        inlineSub: '',
+        title: '',
+      }, cfg.leadingItem));
+    }
+    (Array.isArray(repos) ? repos : []).forEach(function (repo) {
+      if (!repo) return;
+      const dir = String(repo.target_dir || '').trim();
+      const tail = global.azuFormatPathTail(dir, maxSegs);
+      const label = String(repo.repo_name || tail || dir);
+      items.push({
+        value: dir,
+        label: label,
+        group: groupLbl,
+        icon: 'folder',
+        inlineSub: tail,
+        title: dir,
+        search: (label + ' ' + dir + ' ' + tail).trim(),
+      });
+    });
+    return items;
+  };
+
   global.azuPopulateRepoSelect = async function (selectEl, inputElOrOpts, onPicked) {
     if (!selectEl) return [];
     let inputEl = inputElOrOpts;
@@ -132,31 +194,66 @@
       return [];
     }
     const tr = (s) => (global.azuTranslateText ? global.azuTranslateText(s) : s);
-    try {
+    const loadAndSync = async function (preserveVal) {
       const data = await global.azuFetch('/api/registry', { label: false, silent: true });
       const repos = (data && Array.isArray(data.repos)) ? data.repos : [];
+      const hubActive = (!preserveVal && typeof global.azuGetActiveRepo === 'function') ? global.azuGetActiveRepo() : '';
+      if (hubActive && inputEl) inputEl.value = hubActive;
+      const curVal = preserveVal
+        ? (selectEl.value || (inputEl && inputEl.value) || '')
+        : (hubActive || (inputEl && inputEl.value) || selectEl.value || '');
       if (!repos.length) {
-        if (selectEl._azuPickerApi) selectEl._azuPickerApi.setVisible(false);
+        selectEl.innerHTML = '<option value="">' + escHtml(tr('Quick switch tracked repo...')) + '</option>';
+        if (selectEl._azuPickerApi) {
+          selectEl._azuPickerApi.sync();
+          selectEl._azuPickerApi.setVisible(false);
+        }
         return [];
       }
       selectEl.disabled = false;
-      selectEl.innerHTML = '<option value="">' + escHtml(tr('Quick switch tracked repo...')) + '</option>' + repos.map(function (repo) {
+      const groupLbl = tr('Tracked Projects');
+      const repoOptsHtml = repos.map(function (repo) {
         const dir = String(repo.target_dir || '');
-        const label = String(repo.repo_name || dir);
-        return '<option value="' + escHtml(dir) + '">' + escHtml(label) + '</option>';
+        const tail = global.azuFormatPathTail(dir, 2);
+        const label = String(repo.repo_name || tail || dir);
+        return '<option value="' + escHtml(dir) + '" data-icon="folder" data-sub="' + escHtml(tail) + '" title="' + escHtml(dir) + '">' + escHtml(label) + '</option>';
       }).join('');
+      selectEl.innerHTML = '<option value="">' + escHtml(tr('Quick switch tracked repo...')) + '</option>'
+        + '<optgroup label="' + escHtml(groupLbl) + '">' + repoOptsHtml + '</optgroup>';
+      if (curVal) global.azuSyncSelectByPath(selectEl, curVal);
       if (typeof global.azuUpgradeSelectToPicker === 'function' && !selectEl._azuColorSelect) {
-        const api = global.azuUpgradeSelectToPicker(selectEl, { minWidth: '150px', maxWidth: '260px' });
-        if (api) api.setVisible(true);
+        const api = global.azuUpgradeSelectToPicker(selectEl, {
+          minWidth: '170px',
+          maxWidth: '260px',
+          triggerIcon: 'folder',
+          popClass: 'is-repo-picker',
+          searchPlaceholder: tr('Search project name or path...'),
+        });
+        if (api) {
+          api.sync();
+          api.setVisible(true);
+        }
       } else {
         selectEl.style.display = '';
       }
-      if (inputEl && !inputEl.getAttribute('list') && typeof global.azuSyncDatalist === 'function') {
+      if (inputEl && typeof global.azuSyncDatalist === 'function') {
         global.azuSyncDatalist(inputEl, 'azuTrackedReposDatalist', repos.map(function (repo) {
           const dir = String(repo.target_dir || '');
           const label = String(repo.repo_name || '');
           return { value: dir, label: label && label !== dir ? label : '' };
         }), { max: 80 });
+      }
+      return repos;
+    };
+    try {
+      const repos = await loadAndSync(false);
+      if (!selectEl.dataset.azuRegSyncBound) {
+        selectEl.dataset.azuRegSyncBound = '1';
+        global.addEventListener('message', function (ev) {
+          const d = ev && ev.data;
+          if (!d || d.type !== 'azu-registry-changed') return;
+          loadAndSync(true).catch(function () {});
+        });
       }
       selectEl.onchange = function (e) {
         const val = e.target.value;
@@ -168,12 +265,8 @@
       if (!selectEl.dataset.azuRepoSyncBound && typeof global.azuOnActiveRepo === 'function') {
         selectEl.dataset.azuRepoSyncBound = '1';
         global.azuOnActiveRepo(function (dir) {
-          const norm = global.azuNormPath;
-          const targetNorm = norm(dir);
-          if (inputEl && norm(inputEl.value) === targetNorm) return;
-          const opts = Array.from(selectEl.options || []);
-          const hit = opts.find(function (o) { return norm(o.value) === targetNorm; });
-          if (hit) selectEl.value = hit.value;
+          global.azuSyncSelectByPath(selectEl, dir, { clearIfUnmatched: true });
+          if (inputEl && global.azuNormPath(inputEl.value) === global.azuNormPath(dir)) return;
           if (inputEl) inputEl.value = dir;
           if (typeof cb === 'function') cb(dir);
         });
@@ -1622,7 +1715,11 @@
       translateCache.clear();
     }
     const cached = phraseCache.get(text);
-    if (cached) return cached;
+    if (cached) {
+      phraseCache.delete(text);
+      phraseCache.set(text, cached);
+      return cached;
+    }
 
     const choiceOf = key => Object.hasOwn(choices, key) ? choices[key] : null;
     const has = key => Object.hasOwn(map, key) && (map[key] || choiceOf(key) === 'zh');
@@ -1706,6 +1803,8 @@
     }
     const fastHit = translateCache.get(phrase);
     if (fastHit !== undefined) {
+      translateCache.delete(phrase);
+      translateCache.set(phrase, fastHit);
       return fastHit === phrase ? text : text.replace(phrase, () => fastHit);
     }
     const saveHit = (res) => {
@@ -1837,6 +1936,38 @@
     return has;
   }
   let _lastBroadcastLang = null;
+  const _loadedLazyLangs = new Set();
+  const _pendingLazyFetches = new Map();
+  global.azuEnsureI18nPacks = function (lang) {
+    const packs = global.AZU_I18N_PACKS;
+    const baseUrl = global.AZU_I18N_PACK_URL;
+    if (!packs || !packs._lazy || !baseUrl || typeof fetch !== 'function') {
+      return Promise.resolve(packs || {});
+    }
+    const norm = _normLang(lang || global.azuGetLang());
+    if (_loadedLazyLangs.has(norm)) return Promise.resolve(packs);
+    if (_pendingLazyFetches.has(norm)) return _pendingLazyFetches.get(norm);
+    const sep = baseUrl.includes('?') ? '&' : '?';
+    const url = baseUrl + sep + 'lang=' + encodeURIComponent(norm);
+    const req = fetch(url)
+      .then((r) => (r && r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && typeof data === 'object') {
+          Object.assign(global.AZU_I18N_PACKS, data);
+          _loadedLazyLangs.add(norm);
+          patternSource = null;
+          phraseCache.clear();
+          translateCache.clear();
+          if (typeof global.azuApplyI18n === 'function') global.azuApplyI18n();
+        }
+        return global.AZU_I18N_PACKS;
+      })
+      .catch(() => global.AZU_I18N_PACKS)
+      .finally(() => { _pendingLazyFetches.delete(norm); });
+    _pendingLazyFetches.set(norm, req);
+    return req;
+  };
+
   global.azuSetLang = function (lang, fromParent, _ignoreSource) {
     const norm = _normLang(lang);
     _lastBroadcastLang = norm;
@@ -1845,6 +1976,9 @@
       localStorage.setItem('azu_ui_lang', norm);
       localStorage.setItem('azu_wizard_lang', norm === 'zh-Hant' ? 'zh-TW' : norm);
     } catch (_) {}
+    if (global.AZU_I18N_PACKS && global.AZU_I18N_PACKS._lazy) {
+      global.azuEnsureI18nPacks(norm);
+    }
     global.azuApplyI18n();
     document.querySelectorAll('[data-lang-opt]').forEach((btn) => {
       const active = btn.getAttribute('data-lang-opt') === norm;
@@ -1930,6 +2064,9 @@
     const initLang = global.azuGetLang();
     document.documentElement.lang = initLang;
     _syncUiStrings(initLang);
+    if (global.AZU_I18N_PACKS && global.AZU_I18N_PACKS._lazy) {
+      global.azuEnsureI18nPacks(initLang);
+    }
     if (initLang !== 'zh-Hant' || global.azuPagePhrase || _hasPackChoiceOverrides(global.AZU_I18N_PACKS)) {
       global.azuApplyI18n();
     }
@@ -2636,6 +2773,11 @@
   }
 
   global.azuWithBtnBusy = async function azuWithBtnBusy(btn, busyText, fn) {
+    if (typeof busyText === 'function') {
+      fn = busyText;
+      busyText = '';
+    }
+    if (typeof fn !== 'function') return;
     if (!btn) return fn();
     if (btn.disabled) return;
     const prevHtml = btn.innerHTML;
@@ -2918,6 +3060,14 @@
     if (popEl) {
       wrap._azuPopEl = popEl;
       popEl._azuOwnerWrap = wrap;
+      if (cfg.popClass) popEl.classList.add(cfg.popClass);
+    }
+    if (cfg.triggerIcon && !trigger.querySelector('.azu-picker-ico') && typeof global.azuSvg === 'function') {
+      var icoSpan = document.createElement('span');
+      icoSpan.className = 'azu-picker-ico';
+      icoSpan.setAttribute('aria-hidden', 'true');
+      icoSpan.innerHTML = global.azuSvg(cfg.triggerIcon);
+      trigger.insertBefore(icoSpan, trigger.firstChild);
     }
 
     var _items = [];
@@ -3020,7 +3170,7 @@
       _pendingGroup = '';
       var pop = popEl || wrap.querySelector('.azu-picker-pop');
       var filtered = q ? _items.filter(function (it) {
-        var hay = ((it.label || '') + ' ' + (it.value || '') + ' ' + (it.search || '')).toLowerCase();
+        var hay = ((it.label || '') + ' ' + (it.value || '') + ' ' + (it.search || '') + ' ' + (it.searchText || '') + ' ' + (it.inlineSub || '')).toLowerCase();
         return hay.indexOf(q) !== -1;
       }) : _items;
       _focusIdx = -1;
@@ -3037,8 +3187,16 @@
       });
       var rowHtml = function (it) {
         var isAct = it.value === _value;
+        var ico = (it.icon && typeof global.azuSvg === 'function')
+          ? '<span class="azu-picker-ico" aria-hidden="true">' + global.azuSvg(it.icon) + '</span>'
+          : '';
+        var sub = it.inlineSub
+          ? '<span class="azu-picker-inline-sub"><bdi>' + escHtml(it.inlineSub) + '</bdi></span>'
+          : '';
         var badge = it.badge ? '<span class="azu-picker-badge">' + escHtml(it.badge) + '</span>' : '';
-        return '<button type="button" class="azu-picker-opt' + (isAct ? ' active' : '') + '" data-azu-pick="' + escHtml(it.value) + '" role="option" aria-selected="' + (isAct ? 'true' : 'false') + '"><span>' + escHtml(it.label) + '</span>' + badge + '</button>';
+        var right = (sub || badge) ? '<span class="azu-picker-opt-right">' + sub + badge + '</span>' : '';
+        var tip = it.title ? ' title="' + escHtml(it.title) + '"' : '';
+        return '<button type="button" class="azu-picker-opt' + (isAct ? ' active' : '') + '" data-azu-pick="' + escHtml(it.value) + '"' + tip + ' role="option" aria-selected="' + (isAct ? 'true' : 'false') + '"><span class="azu-picker-opt-main">' + ico + '<span class="azu-picker-opt-lbl">' + escHtml(it.label) + '</span></span>' + right + '</button>';
       };
       var bindPickBtns = function (scope) {
         scope.querySelectorAll('[data-azu-pick]').forEach(function (b) {
@@ -3355,6 +3513,7 @@
 
     sel.setAttribute('aria-hidden', 'true');
     sel.tabIndex = -1;
+    sel.classList.add('azu-picker-hidden-select');
     sel.style.display = 'none';
     if (sel.parentNode) sel.parentNode.insertBefore(wrap, sel.nextSibling);
 
@@ -3365,6 +3524,8 @@
       labelEl: labelEl,
       searchInput: searchInput,
       listEl: listEl,
+      triggerIcon: cfg.triggerIcon || '',
+      popClass: cfg.popClass || '',
       sidebarThreshold: cfg.sidebarThreshold || 0,
       onChange: function (val) {
         if (_syncing) return;
@@ -3385,11 +3546,16 @@
       var pushOpt = function (opt, groupLabel) {
         if (!opt || opt.tagName !== 'OPTION') return;
         var txt = (opt.textContent || opt.label || opt.value || '').trim();
+        var sub = opt.getAttribute('data-sub') || '';
         items.push({
           value: opt.value,
           label: txt || opt.value,
           group: groupLabel || '',
-          searchText: (txt + ' ' + (opt.value || '') + ' ' + (groupLabel || '')).trim(),
+          icon: opt.getAttribute('data-icon') || '',
+          inlineSub: sub,
+          badge: opt.getAttribute('data-badge') || '',
+          title: opt.title || '',
+          searchText: (txt + ' ' + (opt.value || '') + ' ' + sub + ' ' + (groupLabel || '')).trim(),
         });
       };
       Array.from(sel.children || []).forEach(function (child) {
@@ -3451,6 +3617,7 @@
         if (picker) picker.close();
         if (mo) mo.disconnect();
         if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+        sel.classList.remove('azu-picker-hidden-select');
         sel.style.display = '';
         sel.removeAttribute('aria-hidden');
         sel.tabIndex = 0;
@@ -3701,23 +3868,79 @@
       : uiStr(expanded ? 'collapseTextarea' : 'expandTextarea', expanded ? 'Collapse' : 'Expand');
   }
 
+  function azuGetTaCopySvg(copied) {
+    const key = copied ? 'check' : 'copy';
+    const raw = (global.AZU_WF_SVGS && global.AZU_WF_SVGS[key]) || (global.AZU_SVGS && global.AZU_SVGS[key]);
+    return (typeof raw === 'string' && raw.trim().startsWith('<svg'))
+      ? raw
+      : uiStr(copied ? 'copied' : 'copyTextarea', copied ? 'Copied' : 'Copy');
+  }
+
+  function azuSyncTaCopyBtn(btn, copied, opts) {
+    if (!btn) return;
+    const isCopied = Boolean(copied);
+    const label = isCopied
+      ? uiStr('copied', 'Copied')
+      : uiStr('copyTextarea', 'Copy text');
+    if (!(opts && opts.labelOnly)) btn.innerHTML = azuGetTaCopySvg(isCopied);
+    btn.classList.toggle('is-copied', isCopied);
+    btn.setAttribute('data-tooltip', label);
+    btn.setAttribute('aria-label', label);
+  }
+
+  function _makeCornerCopyBtn(getTextFn) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'azu-ta-toggle-btn azu-ta-copy-btn';
+    azuSyncTaCopyBtn(btn, false);
+    btn.addEventListener('click', async function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const raw = String(typeof getTextFn === 'function' ? (getTextFn() || '') : '');
+      if (!raw.trim()) {
+        if (typeof global.azuToast === 'function') global.azuToast(uiStr('nothingToCopy', 'Nothing to copy'), true);
+        return;
+      }
+      const ok = typeof global.azuCopyText === 'function' ? await global.azuCopyText(raw) : false;
+      if (ok) {
+        clearTimeout(btn._azuCornerCopyTimer);
+        azuSyncTaCopyBtn(btn, true);
+        if (typeof global.azuToast === 'function') global.azuToast(uiStr('copied', 'Copied'));
+        btn._azuCornerCopyTimer = setTimeout(function () {
+          azuSyncTaCopyBtn(btn, false);
+          btn._azuCornerCopyTimer = null;
+        }, 1400);
+      } else if (typeof global.azuToast === 'function') {
+        global.azuToast(uiStr('copyFailed', 'Copy failed'), true);
+      }
+    });
+    return btn;
+  }
+
   function _ensureTextareaToggleStyles() {
     if (typeof document === 'undefined' || document.getElementById('azu-ta-toggle-style')) return;
     const st = document.createElement('style');
     st.id = 'azu-ta-toggle-style';
     st.textContent = [
       '.azu-ta-wrap{position:relative;width:100%;display:grid;grid-template-columns:minmax(0,1fr);}',
-      '.azu-ta-wrap>textarea' + (_sharedOpts().textareaWrapClass ? ',.azu-ta-wrap>.' + _sharedOpts().textareaWrapClass : '') + '{grid-area:1/1;width:100%;min-width:0;box-sizing:border-box;}',
+      '.azu-ta-wrap>textarea,.azu-ta-wrap>pre[data-azu-ta-bound="1"]' + (_sharedOpts().textareaWrapClass ? ',.azu-ta-wrap>.' + _sharedOpts().textareaWrapClass : '') + '{grid-area:1/1;width:100%;min-width:0;box-sizing:border-box;scrollbar-gutter:stable;}',
+      '.azu-ta-wrap.has-corner-actions>textarea,.azu-ta-wrap.has-corner-actions>pre[data-azu-ta-bound="1"]{padding-right:68px;}',
+      '.azu-ta-wrap.is-azu-ta-expanded>textarea,.azu-ta-wrap>textarea.azu-ta-expanded{overflow-y:hidden;resize:none;}',
+      '.azu-ta-wrap.is-azu-ta-expanded>pre,.azu-ta-wrap>pre.azu-ta-expanded{max-height:none !important;height:auto !important;overflow-y:visible !important;resize:none !important;}',
+      '.azu-code-corner-actions{grid-area:1/1;align-self:start;justify-self:end;position:sticky;top:var(--azu-ta-sticky-top,4px);z-index:6;display:inline-flex;align-items:center;gap:4px;margin:4px 6px 0 0;}',
+      '.azu-code-corner-actions>.azu-ta-toggle-btn,.azu-code-corner-actions>.azu-ta-copy-btn{position:static;margin:0;}',
       '.azu-ta-toggle-btn{grid-area:1/1;align-self:start;justify-self:end;position:sticky;top:var(--azu-ta-sticky-top,4px);z-index:2;margin:3px 6px 0 0;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border-radius:6px;border:1px solid rgba(148,163,184,.30);background:rgba(15,23,42,.78);color:#94a3b8;backdrop-filter:blur(4px);cursor:pointer;opacity:.78;transition:opacity .15s ease,color .15s ease,border-color .15s ease,background .15s ease;}',
       '.azu-ta-toggle-btn:hover,.azu-ta-toggle-btn:focus-visible{opacity:1;color:var(--accent,#38bdf8);border-color:rgba(56,189,248,.58);background:rgba(15,23,42,.94);}',
       '.azu-ta-toggle-btn[aria-expanded="true"]{color:var(--accent,#38bdf8);border-color:rgba(56,189,248,.46);}',
+      '.azu-ta-copy-btn.is-copied{opacity:1;color:var(--ok,#22c55e);border-color:rgba(34,197,94,.58);}',
       ':root[data-theme="light"] .azu-ta-toggle-btn{background:rgba(255,255,255,.88);color:#475569;border-color:rgba(100,116,139,.32);}',
       ':root[data-theme="light"] .azu-ta-toggle-btn:hover,:root[data-theme="light"] .azu-ta-toggle-btn:focus-visible{color:var(--accent,#0284c7);border-color:rgba(2,132,199,.58);background:#ffffff;}',
       ':root[data-theme="light"] .azu-ta-toggle-btn[aria-expanded="true"]{color:var(--accent,#0284c7);border-color:rgba(2,132,199,.46);}',
       '.azu-ta-toggle-btn svg,.azu-ta-inline-btn svg{display:block;width:15px;height:15px;flex:0 0 auto;pointer-events:none;}',
       '.azu-ta-inline-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;padding:3px 6px;}'
     ].join('');
-    (document.head || document.documentElement).appendChild(st);
+    const host = document.head || document.documentElement;
+    host.insertBefore(st, host.firstChild);
   }
 
   function azuSyncTaToggleBtn(btn, expanded, opts) {
@@ -3730,6 +3953,74 @@
     btn.setAttribute('data-tooltip', label);
     btn.setAttribute('aria-label', label);
     btn.setAttribute('aria-expanded', String(isExp));
+  }
+
+  function _wrapCornerBox(targetNode, getTextFn, cfg) {
+    const o = cfg || {};
+    const outerParent = targetNode.parentElement;
+    if (!outerParent) return null;
+    _ensureTextareaToggleStyles();
+
+    const wrap = document.createElement('div');
+    wrap.className = 'azu-ta-wrap has-corner-actions';
+    if (o.inheritFlex && typeof global.getComputedStyle === 'function') {
+      const cs = global.getComputedStyle(targetNode);
+      if (cs && parseFloat(cs.flexGrow) > 0) {
+        wrap.style.flex = cs.flex || '1 1 auto';
+        wrap.style.minHeight = '0';
+      }
+    }
+    const syncVis = function () {
+      const hidden = targetNode.hidden || targetNode.style.display === 'none' ||
+        (typeof global.getComputedStyle === 'function' && global.getComputedStyle(targetNode).display === 'none');
+      wrap.style.display = hidden ? 'none' : '';
+    };
+    outerParent.insertBefore(wrap, targetNode);
+    wrap.appendChild(targetNode);
+    syncVis();
+
+    const actions = document.createElement('div');
+    actions.className = 'azu-code-corner-actions';
+    const copyBtn = _makeCornerCopyBtn(getTextFn);
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'azu-ta-toggle-btn';
+    azuSyncTaToggleBtn(toggleBtn, false);
+
+    const measureEl = o.overflowTarget || targetNode;
+    const overflowOnly = Boolean(o.overflowOnly);
+    const syncOverflow = function () {
+      if (!overflowOnly) return;
+      const isExp = typeof o.getExpanded === 'function' ? Boolean(o.getExpanded()) : false;
+      const needsToggle = isExp || (measureEl.clientHeight > 0 && measureEl.scrollHeight > measureEl.clientHeight + 2);
+      toggleBtn.style.display = needsToggle ? '' : 'none';
+    };
+    const scheduleOverflowSync = function () {
+      if (!overflowOnly) return;
+      if (typeof global.requestAnimationFrame === 'function') global.requestAnimationFrame(syncOverflow);
+      else setTimeout(syncOverflow, 0);
+    };
+
+    if (typeof MutationObserver === 'function') {
+      const attrObs = new MutationObserver(function () { syncVis(); scheduleOverflowSync(); });
+      attrObs.observe(targetNode, { attributes: true, attributeFilter: ['style', 'hidden', 'class'] });
+      if (overflowOnly && o.observeContent) {
+        new MutationObserver(scheduleOverflowSync).observe(measureEl, { childList: true, characterData: true, subtree: true });
+      }
+    }
+    if (overflowOnly) {
+      toggleBtn.style.display = 'none';
+      if (measureEl.tagName === 'TEXTAREA') measureEl.addEventListener('input', scheduleOverflowSync);
+      if (typeof global.ResizeObserver === 'function') {
+        new global.ResizeObserver(syncOverflow).observe(measureEl);
+      }
+      scheduleOverflowSync();
+    }
+
+    actions.appendChild(copyBtn);
+    actions.appendChild(toggleBtn);
+    wrap.appendChild(actions);
+    return { wrap, actions, copyBtn, toggleBtn, scheduleOverflowSync };
   }
 
   function _attachTextareaToggle(ta) {
@@ -3748,106 +4039,139 @@
     const isMdHl = Boolean(wrapCls && parent.classList.contains(wrapCls));
     const mdWrap = isMdHl ? parent : null;
     const targetNode = isMdHl ? mdWrap : ta;
-    const outerParent = targetNode.parentElement;
-    if (!outerParent) return;
 
-    _ensureTextareaToggleStyles();
-    ta.dataset.azuTaBound = '1';
-    const wrap = document.createElement('div');
-    wrap.className = 'azu-ta-wrap';
-    const syncVis = function () {
-      const hidden = targetNode.hidden || targetNode.style.display === 'none' ||
-        (typeof global.getComputedStyle === 'function' && global.getComputedStyle(targetNode).display === 'none');
-      wrap.style.display = hidden ? 'none' : '';
-    };
-    outerParent.insertBefore(wrap, targetNode);
-    wrap.appendChild(targetNode);
-    syncVis();
-    if (typeof MutationObserver === 'function') {
-      new MutationObserver(syncVis).observe(targetNode, { attributes: true, attributeFilter: ['style', 'hidden', 'class'] });
-    }
-
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'azu-ta-toggle-btn';
     let expanded = false;
     let savedHeight = '';
     let savedMaxHeight = '';
+    let savedOverflowY = '';
     let savedWrapHeight = '';
 
-    const syncOverflow = function () {
-      if (!overflowOnly) return;
-      const needsToggle = expanded || (ta.clientHeight > 0 && ta.scrollHeight > ta.clientHeight + 2);
-      btn.style.display = needsToggle ? '' : 'none';
-    };
-    const scheduleOverflowSync = function () {
-      if (!overflowOnly) return;
-      if (typeof global.requestAnimationFrame === 'function') global.requestAnimationFrame(syncOverflow);
-      else setTimeout(syncOverflow, 0);
-    };
+    ta.dataset.azuTaBound = '1';
+    const box = _wrapCornerBox(targetNode, function () { return ta.value || ''; }, {
+      overflowOnly: overflowOnly,
+      overflowTarget: ta,
+      getExpanded: function () { return expanded; }
+    });
+    if (!box) return;
 
     const fitExpanded = function () {
       if (!expanded) return;
       ta.style.maxHeight = 'none';
       ta.style.height = 'auto';
       if (isMdHl && mdWrap) mdWrap.style.height = 'auto';
-      const targetH = Math.min(6000, Math.max((ta.scrollHeight || 0) + 4, 48));
+      const rawH = (ta.scrollHeight || 0) + 4;
+      const targetH = Math.min(6000, Math.max(rawH, 48));
       ta.style.height = targetH + 'px';
+      ta.style.overflowY = rawH > 6000 ? 'auto' : 'hidden';
       if (isMdHl && mdWrap) mdWrap.style.height = targetH + 'px';
     };
 
-    btn.addEventListener('click', function () {
+    box.toggleBtn.addEventListener('click', function () {
       if (!expanded) {
         savedHeight = ta.style.height;
         savedMaxHeight = ta.style.maxHeight;
+        savedOverflowY = ta.style.overflowY;
         savedWrapHeight = (isMdHl && mdWrap) ? mdWrap.style.height : '';
         expanded = true;
+        box.wrap.classList.add('is-azu-ta-expanded');
+        ta.classList.add('azu-ta-expanded');
         fitExpanded();
         ta.addEventListener('input', fitExpanded);
       } else {
         expanded = false;
         ta.removeEventListener('input', fitExpanded);
+        box.wrap.classList.remove('is-azu-ta-expanded');
+        ta.classList.remove('azu-ta-expanded');
         ta.style.height = savedHeight;
         ta.style.maxHeight = savedMaxHeight;
+        ta.style.overflowY = savedOverflowY;
         if (isMdHl && mdWrap) mdWrap.style.height = savedWrapHeight;
       }
       ta.dataset.azuTaExpanded = expanded ? '1' : '0';
-      azuSyncTaToggleBtn(btn, expanded);
-      scheduleOverflowSync();
+      azuSyncTaToggleBtn(box.toggleBtn, expanded);
+      box.scheduleOverflowSync();
     });
+  }
 
-    azuSyncTaToggleBtn(btn, false);
-    if (overflowOnly) {
-      btn.style.display = 'none';
-      ta.addEventListener('input', scheduleOverflowSync);
-      if (typeof global.ResizeObserver === 'function') {
-        new global.ResizeObserver(syncOverflow).observe(ta);
+  function _isEnhanceablePre(pre) {
+    if (!pre || pre.nodeType !== 1 || pre.tagName !== 'PRE') return false;
+    if (pre.dataset.azuTaBound === '1' || pre.hasAttribute('data-azu-no-expand')) return false;
+    if (pre.closest && (pre.closest('.azu-ta-wrap') || pre.closest('.cm-editor'))) return false;
+    if (!pre.parentElement) return false;
+    return true;
+  }
+
+  function _attachPreActions(pre) {
+    if (!_isEnhanceablePre(pre)) return;
+    let expanded = false;
+    let savedHeight = '';
+    let savedMaxHeight = '';
+    let savedOverflowY = '';
+    let savedResize = '';
+
+    pre.dataset.azuTaBound = '1';
+    const box = _wrapCornerBox(pre, function () { return pre.textContent || ''; }, {
+      inheritFlex: true,
+      overflowOnly: true,
+      overflowTarget: pre,
+      observeContent: true,
+      getExpanded: function () { return expanded; }
+    });
+    if (!box) return;
+
+    box.toggleBtn.addEventListener('click', function () {
+      if (!expanded) {
+        savedHeight = pre.style.height;
+        savedMaxHeight = pre.style.maxHeight;
+        savedOverflowY = pre.style.overflowY;
+        savedResize = pre.style.resize;
+        expanded = true;
+        box.wrap.classList.add('is-azu-ta-expanded');
+        pre.classList.add('azu-ta-expanded');
+        pre.style.maxHeight = 'none';
+        pre.style.height = 'auto';
+        pre.style.overflowY = 'visible';
+        pre.style.resize = 'none';
+      } else {
+        expanded = false;
+        box.wrap.classList.remove('is-azu-ta-expanded');
+        pre.classList.remove('azu-ta-expanded');
+        pre.style.height = savedHeight;
+        pre.style.maxHeight = savedMaxHeight;
+        pre.style.overflowY = savedOverflowY;
+        pre.style.resize = savedResize;
       }
-      scheduleOverflowSync();
-    }
-    wrap.appendChild(btn);
+      pre.dataset.azuTaExpanded = expanded ? '1' : '0';
+      azuSyncTaToggleBtn(box.toggleBtn, expanded);
+      box.scheduleOverflowSync();
+    });
   }
 
   function azuEnhanceTextareas(root) {
     if (typeof document === 'undefined') return;
     const scope = root && root.querySelectorAll ? root : document;
-    const list = scope.querySelectorAll('textarea');
-    for (let i = 0; i < list.length; i++) _attachTextareaToggle(list[i]);
+    const taList = scope.querySelectorAll('textarea');
+    for (let i = 0; i < taList.length; i++) _attachTextareaToggle(taList[i]);
+    const preList = scope.querySelectorAll('pre');
+    for (let i = 0; i < preList.length; i++) _attachPreActions(preList[i]);
   }
 
   function _hasUnboundTextarea(nodes) {
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
       if (!n || n.nodeType !== 1) continue;
-      if (n.tagName === 'TEXTAREA' && n.dataset.azuTaBound !== '1') return true;
-      if (n.querySelector && n.querySelector('textarea:not([data-azu-ta-bound="1"])')) return true;
+      if ((n.tagName === 'TEXTAREA' || n.tagName === 'PRE') && n.dataset.azuTaBound !== '1') return true;
+      if (n.querySelector && n.querySelector('textarea:not([data-azu-ta-bound="1"]),pre:not([data-azu-ta-bound="1"])')) return true;
     }
     return false;
   }
 
   function _refreshAllTaToggleLabels() {
-    document.querySelectorAll('.azu-ta-toggle-btn').forEach(function (btn) {
+    document.querySelectorAll('.azu-ta-toggle-btn:not(.azu-ta-copy-btn)').forEach(function (btn) {
       azuSyncTaToggleBtn(btn, btn.getAttribute('aria-expanded') === 'true', { labelOnly: true });
+    });
+    document.querySelectorAll('.azu-ta-copy-btn').forEach(function (btn) {
+      azuSyncTaCopyBtn(btn, btn.classList.contains('is-copied'), { labelOnly: true });
     });
   }
 
@@ -3870,7 +4194,10 @@
 
   global.azuGetTaToggleSvg = azuGetTaToggleSvg;
   global.azuSyncTaToggleBtn = azuSyncTaToggleBtn;
+  global.azuGetTaCopySvg = azuGetTaCopySvg;
+  global.azuSyncTaCopyBtn = azuSyncTaCopyBtn;
   global.azuEnhanceTextareas = azuEnhanceTextareas;
+  global.azuEnhanceOutputBoxes = azuEnhanceTextareas;
 
   /* ── Global Frosted Glass + Keycap Tooltip Controller ── */
   const _AZU_KBD_RE = /\(((?:Ctrl|Cmd|Alt|Shift|Meta|Esc|Enter|Tab|Space|Backspace|Delete|F\d{1,2})(?:\s*\+\s*[A-Za-z0-9+\-/]+)?)\)/gi;
@@ -4448,6 +4775,25 @@
         body.appendChild(errEl);
       }
 
+      let optChk = null;
+      if (cfg.checkbox && typeof cfg.checkbox === 'object' && cfg.checkbox.label) {
+        const optWrap = document.createElement('label');
+        optWrap.className = 'azu-chk-row';
+        optWrap.style.cssText = 'display:flex;align-items:center;gap:7px;margin-top:12px;font-size:12.5px;color:var(--text);cursor:pointer;user-select:none;';
+        optChk = document.createElement('input');
+        optChk.type = 'checkbox';
+        optChk.checked = Boolean(cfg.checkbox.checked);
+        const optTxt = document.createElement('span');
+        optTxt.textContent = String(cfg.checkbox.label);
+        optWrap.appendChild(optChk);
+        optWrap.appendChild(optTxt);
+        body.appendChild(optWrap);
+        if (typeof cfg.checkbox.onChange === 'function') {
+          const ctx = { setMessage: (nextMsg) => { msgEl.textContent = String(nextMsg == null ? '' : nextMsg); } };
+          optChk.addEventListener('change', () => cfg.checkbox.onChange(optChk.checked, ctx));
+        }
+      }
+
       let dontAskChk = null;
       if (canSkip) {
         const skipWrap = document.createElement('label');
@@ -4615,14 +4961,15 @@
     if (locked) {
       if (global.azuLockRepoInputs) global.azuLockRepoInputs(sel, input);
     } else {
+      const hubActive = typeof global.azuGetActiveRepo === 'function' ? global.azuGetActiveRepo() : '';
+      if (hubActive && input) input.value = hubActive;
       if (sel && global.azuPopulateRepoSelect) {
         await global.azuPopulateRepoSelect(sel, input, (p) => {
           if (p && onScan) onScan();
         });
-      }
-      if (global.azuOnActiveRepo) {
+      } else if (global.azuOnActiveRepo) {
         global.azuOnActiveRepo((p) => {
-          if (p && input && input.value !== p) { input.value = p; if (onScan) onScan(); }
+          if (p && input && global.azuNormPath(input.value) !== global.azuNormPath(p)) { input.value = p; if (onScan) onScan(); }
         });
       }
       if (input && input.parentElement && global.azuBindBrowseFolder) {

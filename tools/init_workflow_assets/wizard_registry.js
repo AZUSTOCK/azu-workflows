@@ -210,6 +210,9 @@ async function deleteTrackedRepo(entry) {
     const data = await _wizFetch("/api/registry/delete", { target_dir: entry.target_dir });
     trackedRepos = data.repos || [];
     renderTrackedRepos();
+    if (window.parent && window.parent !== window) {
+      try { window.parent.postMessage({ type: "azu-registry-changed" }, "*"); } catch {}
+    }
   } catch (err) {
     toast(err.message || "刪除失敗", true);
   }
@@ -670,6 +673,9 @@ function showMissingWorkflowModal(repoName) {
         if (Array.isArray(res && res.repos)) {
           trackedRepos = res.repos;
           renderTrackedRepos();
+          if (window.parent && window.parent !== window) {
+            try { window.parent.postMessage({ type: "azu-registry-changed" }, "*"); } catch {}
+          }
         }
         _lastDcPreviewKey = "";
         await refreshAll(true);
@@ -1316,7 +1322,14 @@ async function checkGhHealth() {
   if (pcIns) pcIns.addEventListener("click", () => runPreCommitAction("install"));
   if (pcRem) pcRem.addEventListener("click", () => runPreCommitAction("uninstall"));
   const td = $("targetDir");
-  if (td) td.addEventListener("change", refreshPreCommitStatus);
+  if (td) {
+    td.addEventListener("change", refreshPreCommitStatus);
+    const hubActive = typeof window.azuGetActiveRepo === "function" ? window.azuGetActiveRepo() : "";
+    if (hubActive && !td.value.trim()) {
+      td.value = hubActive;
+      if (typeof loadExistingFromTargetDir === "function") loadExistingFromTargetDir();
+    }
+  }
   setTimeout(refreshPreCommitStatus, 400);
 
   const optSearch = $("wizOptSearch");

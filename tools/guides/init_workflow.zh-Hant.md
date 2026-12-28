@@ -34,7 +34,10 @@
 - 於步驟 2 勾選 **GitHub Wiki 自動同步** 即可產生呼叫 `reusable-wiki-sync.yml` 的 `.github/workflows/wiki-sync.yml`（將 `docs/` 與 `README.md` 同步至 `.wiki.git`、自動產生 `_Sidebar.md` 並改寫相對圖片連結為 `raw.githubusercontent.com`）。
 - 勾選後（或點擊旁邊的 **Wiki 檢查** 按鈕）可開啟 3 步驟進度彈窗：檢查 GitHub Wiki 狀態並一鍵 `gh repo edit --enable-wiki`、確認 `.wiki.git` 是否已初始化，以及執行本機離線乾跑預覽。
 
-## 6. GitHub Secrets 與 Discord Webhook 設定
+## 6. 4 步驟 PyPI 套件發佈精靈（OIDC）
+- 勾選 **Python 套件 (PyPI)** 後，可隨時點擊 PyPI 參數面板標題列的 **PyPI 發佈精靈**（附即時 `N/4` 進度徽章），依序完成：（1）`pyproject.toml` 與套件 `__init__.py` 結構檢查／骨架補齊、（2）預覽並寫入 `release.yml` 或 `pypi-publish.yml` 工作流、（3）本機建置 Wheel 並於乾淨 venv 執行 smoke import 驗證、（4）右側 OIDC 對照表一鍵複製欄位與持久化確認。
+
+## 7. GitHub Secrets 與 Discord Webhook 設定
 1. 在目標 Discord 頻道開啟 **編輯頻道 → 整合 → Webhook → 新 Webhook**，複製 Webhook URL。
 2. 到目標 GitHub 儲存庫 **Settings → Secrets and variables → Actions → New repository secret**，新增 **`DISCORD_WEBHOOK`** 並貼上 URL。
 3. 選用 Secrets：`PRERELEASE_DISCORD_WEBHOOK`（預覽版雙頻道分流）、`ALERT_DISCORD_WEBHOOK`（CI／Pages 失敗告警）、`GH_SYNC_TOKEN`（Pages 建置同步）、`MAIN_PAGE_DISPATCH_TOKEN`（跨庫通知重建）。

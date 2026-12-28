@@ -7,7 +7,7 @@ const I18N = {
     step1_title: "1. 選擇目標專案資料夾",
     btn_browse: "選擇資料夾...",
     btn_inspect: "檢查",
-    target_placeholder: "例如：C:\\Projects\\azucout（可點右上按鈕選擇）",
+    target_placeholder: "例如：C:\\Projects\\my-app（可點右上按鈕選擇）",
     step2_title: "2. 選擇要套用的流程",
     preset_pages: "靜態網站",
     preset_pypi: "Python 套件",
@@ -219,6 +219,22 @@ const I18N = {
     lbl_dc_include_assets: "自動附加 Release 附檔清單、大小與下載連結",
     lbl_pypi_smoke: "建置後在乾淨 venv 執行 smoke_import",
     lbl_pypi_testpypi: "加入手動 TestPyPI 預覽發布工作",
+    btn_open_pypi_wiz: "PyPI 發佈精靈",
+    pypi_wiz_title: "PyPI 套件發佈精靈",
+    pypi_wiz_tab_oidc: "OIDC 對照表",
+    pypi_wiz_hint: "依序完成套件結構、工作流寫入、本機 Wheel 驗證與 OIDC 綁定；已完成步驟將自動收合。",
+    pypi_wiz_step1_lbl: "套件結構",
+    pypi_wiz_step1_title: "套件設定與結構檢查",
+    pypi_wiz_step1_desc: "偵測 pyproject.toml（PEP 621/639）與套件 __init__.py 版本入口，缺少時可原地建立基礎骨架。",
+    pypi_wiz_step2_lbl: "寫入工作流",
+    pypi_wiz_step2_title: "寫入 pypi-publish.yml",
+    pypi_wiz_step2_desc: "套用精靈參數並預覽差異後寫入 .github/workflows/pypi-publish.yml。",
+    pypi_wiz_step3_lbl: "本機驗證",
+    pypi_wiz_step3_title: "本機 Wheel 建置與安裝驗證",
+    pypi_wiz_step3_desc: "於乾淨虛擬環境執行 python -m build 與 smoke_import，確認打包無漏檔。",
+    pypi_wiz_step4_lbl: "OIDC 綁定",
+    pypi_wiz_step4_title: "GitHub Environment 與 PyPI OIDC",
+    pypi_wiz_step4_desc: "依據右側 OIDC 對照表完成一次性平台綁定（免 API Token），完成後可標記記憶於此專案。",
     lbl_pages_dry_run: "僅建置與檢查，略過部署 (dry_run)",
     lbl_site_health: "輸出網站健康與大小摘要報告",
     lbl_check_exif: "掃描圖片 EXIF／GPS (check_exif)",
@@ -244,7 +260,7 @@ const I18N = {
     step1_title: "1. Select Target Repository Folder",
     btn_browse: "Browse...",
     btn_inspect: "Inspect",
-    target_placeholder: "e.g. C:\\Projects\\azucout (or click Browse)",
+    target_placeholder: "e.g. C:\\Projects\\my-app (or click Browse)",
     step2_title: "2. Choose Workflows to Install",
     preset_pages: "Static Site",
     preset_pypi: "Python Package",
@@ -456,6 +472,22 @@ const I18N = {
     lbl_dc_include_assets: "Auto-attach Release asset list, sizes & download links",
     lbl_pypi_smoke: "Run smoke_import in a clean venv after build",
     lbl_pypi_testpypi: "Add manual TestPyPI preview publish job",
+    btn_open_pypi_wiz: "PyPI Publish Wizard",
+    pypi_wiz_title: "PyPI Package Publish Wizard",
+    pypi_wiz_tab_oidc: "OIDC Mapping",
+    pypi_wiz_hint: "Complete package structure, workflow write, local wheel verification, and OIDC binding in sequence; done steps collapse automatically.",
+    pypi_wiz_step1_lbl: "Structure",
+    pypi_wiz_step1_title: "Package Structure & pyproject.toml",
+    pypi_wiz_step1_desc: "Check pyproject.toml (PEP 621/639) and package __init__.py version entry; scaffold missing files in place.",
+    pypi_wiz_step2_lbl: "Workflow",
+    pypi_wiz_step2_title: "Write pypi-publish.yml",
+    pypi_wiz_step2_desc: "Apply wizard parameters, review diff, and write .github/workflows/pypi-publish.yml.",
+    pypi_wiz_step3_lbl: "Verify",
+    pypi_wiz_step3_title: "Local Wheel Build & Smoke Import",
+    pypi_wiz_step3_desc: "Run python -m build and clean-venv smoke_import locally to catch packaging issues before release.",
+    pypi_wiz_step4_lbl: "OIDC Setup",
+    pypi_wiz_step4_title: "GitHub Environment & PyPI OIDC",
+    pypi_wiz_step4_desc: "Use the right-hand OIDC Mapping tab to configure Trusted Publishing once (no API token needed), then mark confirmed.",
     lbl_pages_dry_run: "Build and check only, skip deploy (dry_run)",
     lbl_site_health: "Write site health & size summary report",
     lbl_check_exif: "Scan images for EXIF/GPS (check_exif)",
@@ -481,7 +513,7 @@ const I18N = {
     step1_title: "1. 対象リポジトリフォルダを選択",
     btn_browse: "参照...",
     btn_inspect: "チェック",
-    target_placeholder: "例：C:\\Projects\\azucout（右上の「参照...」からも選択可能）",
+    target_placeholder: "例：C:\\Projects\\my-app（右上の「参照...」からも選択可能）",
     step2_title: "2. 導入するワークフローを選択",
     preset_pages: "静的サイト",
     preset_pypi: "Python パッケージ",
@@ -693,6 +725,22 @@ const I18N = {
     lbl_dc_include_assets: "Release アセット一覧・サイズ・DL リンクを自動添付",
     lbl_pypi_smoke: "ビルド後にクリーン venv で smoke_import を実行",
     lbl_pypi_testpypi: "手動 TestPyPI プレビュー公開ジョブを追加",
+    btn_open_pypi_wiz: "PyPI 公開ウィザード",
+    pypi_wiz_title: "PyPI パッケージ公開ウィザード",
+    pypi_wiz_tab_oidc: "OIDC 設定一覧",
+    pypi_wiz_hint: "構成・ワークフロー書込・ローカル Wheel 検証・OIDC 連携を順に完了します（完了ステップは自動折畳）。",
+    pypi_wiz_step1_lbl: "構成",
+    pypi_wiz_step1_title: "パッケージ構成と pyproject.toml",
+    pypi_wiz_step1_desc: "pyproject.toml（PEP 621/639）と __init__.py のバージョン定義を確認し、不足分を自動生成します。",
+    pypi_wiz_step2_lbl: "ワークフロー",
+    pypi_wiz_step2_title: "pypi-publish.yml を書き込み",
+    pypi_wiz_step2_desc: "設定を反映し差分プレビュー後に .github/workflows/pypi-publish.yml を書き込みます。",
+    pypi_wiz_step3_lbl: "ローカル検証",
+    pypi_wiz_step3_title: "Wheel ビルド＆インポート検証",
+    pypi_wiz_step3_desc: "クリーン venv で python -m build と smoke_import を実行し、同梱漏れを事前検出します。",
+    pypi_wiz_step4_lbl: "OIDC 連携",
+    pypi_wiz_step4_title: "GitHub Environment と PyPI OIDC",
+    pypi_wiz_step4_desc: "右側の OIDC 設定一覧を使って Trusted Publishing を一度設定し、完了として記録します。",
     lbl_pages_dry_run: "ビルドと検査のみ実行しデプロイをスキップ (dry_run)",
     lbl_site_health: "サイト健全性・サイズサマリーを出力",
     lbl_check_exif: "画像の EXIF／GPS を検査 (check_exif)",
@@ -1202,6 +1250,7 @@ function updateGroupVisibility() {
   $("grp-discord").classList.toggle("hidden", !hasDiscord);
   $("dcPreviewCard").classList.toggle("hidden", !hasDiscord);
   $("grp-pypi").classList.toggle("hidden", !hasPypi);
+  if (hasPypi && typeof window.refreshPypiWizBadge === "function") window.refreshPypiWizBadge();
   $("grp-log").classList.toggle("hidden", !hasLog && !hasScaffold);
   $("grp-scaffold").classList.toggle("hidden", !hasScaffold);
   $("grp-pages").classList.toggle("hidden", !hasPages);
@@ -1634,3 +1683,24 @@ if ($("wfWikiSetupBtn")) {
 if ($("grpWikiCheckBtn")) {
   $("grpWikiCheckBtn").addEventListener("click", () => openWizardWikiSetupModal());
 }
+
+(function initWizardDeepLinkFocus() {
+  const applyFocus = (rawQuery) => {
+    try {
+      const focus = new URLSearchParams(rawQuery || '').get('focus');
+      if (focus === 'workflows') {
+        const card = document.getElementById('step2Card');
+        if (card) {
+          if (typeof window.azuScrollCardIntoView === 'function') window.azuScrollCardIntoView(card, { align: 'start' });
+          else card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }
+    } catch (_) {}
+  };
+  window.addEventListener('DOMContentLoaded', () => setTimeout(() => applyFocus(window.location.search), 180));
+  window.addEventListener('message', (ev) => {
+    if (ev && ev.data && ev.data.type === 'azu-tool-activated' && ev.data.query) {
+      applyFocus(ev.data.query);
+    }
+  });
+})();

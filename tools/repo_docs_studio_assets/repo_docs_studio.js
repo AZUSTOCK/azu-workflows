@@ -1766,15 +1766,28 @@
       renderLicenseOptions();
     } catch (_) {}
 
+    const applyTabFromQuery = (rawQuery) => {
+      try {
+        const q = new URLSearchParams(rawQuery || '');
+        const tab = (q.get('tab') || '').toLowerCase();
+        if (tab === 'readme' || tab === 'license') switchMode(tab);
+      } catch (_) {}
+    };
+    window.addEventListener('message', (ev) => {
+      if (ev && ev.data && ev.data.type === 'azu-tool-activated' && ev.data.query) {
+        applyTabFromQuery(ev.data.query);
+      }
+    });
+
     const params = new URLSearchParams(window.location.search);
-    const qsDir = params.get('dir') || params.get('root') || '';
+    const qsDir = params.get('target_dir') || params.get('dir') || params.get('root') || '';
     if (qsDir && $('targetDir')) {
       $('targetDir').value = qsDir;
     } else {
       try {
         const def = await apiGet('/api/docs/default-root');
         const isLocked = Boolean(def && def.locked);
-        const hubActive = (!isLocked && localStorage.getItem('azu_hub_active_repo')) || '';
+        const hubActive = (!isLocked && typeof window.azuGetActiveRepo === 'function' ? window.azuGetActiveRepo() : '') || '';
         if ($('targetDir')) {
           $('targetDir').value = hubActive || (def && def.root) || '';
           if (isLocked) $('targetDir').readOnly = true;
@@ -1784,6 +1797,7 @@
     }
 
     await runDetect();
+    applyTabFromQuery(window.location.search);
   }
 
   document.addEventListener('DOMContentLoaded', init);

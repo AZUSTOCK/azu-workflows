@@ -53,7 +53,7 @@ AzuWorkflows 可依需求**分開導入**，不需要一次全部採用：
 | :--- | :--- | :--- |
 | **CI/CD 與發版管線** | 12 支 GitHub Actions（`reusable-*.yml`）、`scripts/` | 日誌驅動發版、`CHANGELOG.md` 自動同步、OIDC PyPI、Pages、Wiki 與 Discord |
 | **Python 核心與 CLI** | `azu_workflows/`、`tools/cli.py`、`tools/paths.py` | 零外部相依 Python 3.10+ CLI、命名空間隔離與 `AZU_HOME` 資料解耦 |
-| **本機工具群** | 19 項 localhost 工具（`hub_server.py`、`git_workbench`、`init_workflow`、`seo_studio`…） | 視覺化 Git／PR 操作、三向範本合併、SEO／EXIF／安全／連結／SVG 稽核 |
+| **本機工具群** | 21 項 localhost 工具（`hub_server.py`、`git_workbench`、`init_workflow`、`seo_studio`…） | 視覺化 Git／PR 操作、三向範本合併、SEO／EXIF／安全／連結／SVG 稽核 |
 | **共用 UI 設計系統** | `shared_ui*.js`、`diff_ui.js`、`base_ui.css` | 原生 Vanilla JS Top-layer Portal、可搜尋 `.azu-picker`、Diff UI 與三語系即時切換 |
 
 完整模組邊界、資料流與設計取捨請見 [`docs/ARCHITECTURE.md`](https://github.com/AZUSTOCK/azu-workflows/blob/main/docs/ARCHITECTURE.md)。
@@ -131,7 +131,7 @@ pip install -e . && azu init  # (legacy alias: azu-hub)
 
 | 工具 | 啟動檔 | 說明 |
 | :--- | :--- | :--- |
-| **Workflow 安裝精靈** | `init_workflow.bat` / `.sh` | 視覺化產生、差異預覽、寫入與一鍵同步各專案 `.github/workflows/*.yml`，附即時 YAML／Discord 預覽與 **三方基準同步（3-Way Baseline Sync）**（`# azu:custom-start` 客製保護區塊、`# azu-workflows: ignore`、釘選與基準更新）。 |
+| **Workflow 安裝精靈** | `init_workflow.bat` / `.sh` | 視覺化產生、差異預覽、寫入與一鍵同步各專案 `.github/workflows/*.yml`，附即時 YAML／Discord 預覽、**4 步驟 PyPI 套件發佈精靈（OIDC）**與 **三方基準同步（3-Way Baseline Sync）**（`# azu:custom-start` 客製保護區塊、`# azu-workflows: ignore`、釘選與基準更新）。 |
 | **Discord Embed Studio** | `embed_studio.bat` / `.sh` | 編輯共用 `scripts/discord_embed_config.json`（狀態色票、版面文字、Pre-release 規則、預設 `author_mode`）。 |
 | **版本＆發版日誌工作台** | `azu_version_log.bat` / `.sh` | 4 分頁整合工作台（發版日誌、版本追蹤、Embed 樣式、Workflow 設定），含即時 Markdown 目錄、Discord 預覽與隱藏草稿提醒。 |
 | **Git 工作台** | 由 Hub / CLI 開啟 | 整合日常 Git 與 GitHub CLI（`gh`）操作：三模式變更檢視與單段還原、一鍵全部暫存並提交／Pull、4 步驟快速 PR 與合併精靈（即時 CI 輪詢）、雙向分支合併與分支樹、Tag 雲端同步、`.gitignore`/`.gitattributes` 雙向規則管理、備份還原與底部互動終端機。 |
@@ -153,7 +153,7 @@ pip install -e . && azu init  # (legacy alias: azu-hub)
 | **發版壓縮包工作台** | 由 Hub / CLI 開啟 | 預覽 `.release_bundle.json` 收錄檔案與體積分布、以真實 `git archive`（`zip`／`tar.gz`）實測 `.gitattributes` `export-ignore` 打包內容、切換完整／精簡預設、建立 ZIP＋合併 `SHA256SUMS.txt` 與 GitHub Draft Release（`gh` CLI）。 |
 | **儲存庫文件工作台（Repo Docs Studio）** | 由 Hub / CLI 開啟 | 視覺化／原始碼雙模式生成多語系 `README` 與 SPDX `LICENSE`，支援非破壞性標記區塊更新、儲存前差異比對與自動備份還原。 |
 
-> Hub 另內建互動式 **情境引導精靈與工具速查**（支援 `Ctrl+K` 指令面板、全站可拖拉調整寬高並記憶尺寸與視窗夾限、設定匯出／匯入）、跟隨右上角專案切換的 **建置與驗證指令** 與 **視覺化單元測試面板**（各專案獨立隔離執行狀態、即時進度串流、Master-Detail 雙欄檢視、KPI 篩選與單項／單模組重跑）、共用 **滿版工作台展開**（測試面板、指令輸出主控台與 GitHub Actions CI 面板，支援 `Esc` 退出）、GitHub Actions 一鍵「重跑失敗」（`gh` CLI），以及備份管理中心「本地備份還原」與「清理 30 天前舊備份」。
+> Hub 另內建 **追蹤專案與 5 項就緒檢查**（`.git`、`.gitignore`、`.github/workflows/`、`README.md`、`LICENSE` 與直達子分頁導引）、互動式 **情境引導精靈與工具速查**（支援 `Ctrl+K` 指令面板、全站可拖拉調整寬高並記憶尺寸與視窗夾限、設定匯出／匯入）、跟隨右上角專案切換的 **建置與驗證指令** 與 **視覺化單元測試面板**（各專案獨立隔離執行狀態、即時進度串流、Master-Detail 雙欄檢視、KPI 篩選與單項／單模組重跑）、共用 **滿版工作台展開**（測試面板、指令輸出主控台與 GitHub Actions CI 面板，支援 `Esc` 退出）、GitHub Actions 一鍵「重跑失敗」（`gh` CLI），以及備份管理中心「本地備份還原」與「清理 30 天前舊備份」。
 
 快捷鍵與進階操作請見 [本機工具使用指南（繁體中文）](tools/GUIDE.zh-Hant.md) | [Local Tools Guide (EN)](tools/GUIDE.md)。
 

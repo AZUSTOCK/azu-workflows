@@ -777,14 +777,57 @@ function renderTagPaletteControls() {
   if (rawBtn) rawBtn.onclick = () => setLogEditorMode('raw');
   if (blkBtn) blkBtn.onclick = () => setLogEditorMode('blocks');
   const _logEd = document.getElementById('log-editor');
-  if (_logEd && window.AzuCm6MdEditor && typeof window.AzuCm6MdEditor.attach === 'function') {
-    window.AzuCm6MdEditor.attach(_logEd);
-  } else if (_logEd && window.azuAttachMdHighlighter) {
-    window.azuAttachMdHighlighter(_logEd, {
-      getSectionColor: getLogSectionColor,
-      onBeforeEdit: () => pushEditorSnapshot(true),
-      onAfterEdit: () => pushEditorSnapshot(true),
+  let _cm6LoadPromise = null;
+  function ensureCm6MdEditor() {
+    if (!_logEd) return Promise.resolve(false);
+    if (window.AzuCm6MdEditor && typeof window.AzuCm6MdEditor.attach === 'function') {
+      if (!_logEd.dataset.azuCm6Attached) {
+        _logEd.dataset.azuCm6Attached = '1';
+        window.AzuCm6MdEditor.attach(_logEd);
+      }
+      return Promise.resolve(true);
+    }
+    if (_cm6LoadPromise) return _cm6LoadPromise;
+    _cm6LoadPromise = new Promise((resolve) => {
+      const s = document.createElement('script');
+      s.src = '/assets/vls/cm6_md_editor.min.js';
+      s.async = true;
+      s.onload = () => {
+        if (window.AzuCm6MdEditor && typeof window.AzuCm6MdEditor.attach === 'function' && !_logEd.dataset.azuCm6Attached) {
+          _logEd.dataset.azuCm6Attached = '1';
+          window.AzuCm6MdEditor.attach(_logEd);
+        }
+        resolve(true);
+      };
+      s.onerror = () => {
+        _cm6LoadPromise = null;
+        if (window.azuAttachMdHighlighter && !_logEd.dataset.azuFallbackAttached) {
+          _logEd.dataset.azuFallbackAttached = '1';
+          window.azuAttachMdHighlighter(_logEd, {
+            getSectionColor: getLogSectionColor,
+            onBeforeEdit: () => pushEditorSnapshot(true),
+            onAfterEdit: () => pushEditorSnapshot(true),
+          });
+        }
+        resolve(false);
+      };
+      document.head.appendChild(s);
     });
+    return _cm6LoadPromise;
+  }
+  window.azuEnsureCm6MdEditor = ensureCm6MdEditor;
+  if (_logEd) {
+    const _triggerCm6 = () => { ensureCm6MdEditor(); };
+    _logEd.addEventListener('focus', _triggerCm6, { once: true });
+    _logEd.addEventListener('pointerdown', _triggerCm6, { once: true });
+    if (rawBtn) rawBtn.addEventListener('click', _triggerCm6, { once: true });
+    if (state.edMode === 'raw') {
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(_triggerCm6, { timeout: 1200 });
+      } else {
+        setTimeout(_triggerCm6, 400);
+      }
+    }
   }
   setLogEditorMode(state.edMode);
 }

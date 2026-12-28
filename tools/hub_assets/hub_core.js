@@ -312,6 +312,7 @@ let _lastHomeHealthRefresh = 0;
 function showHome() {
   const fromTool = Boolean(hub.activeToolId);
   hub.activeToolId = '';
+  try { sessionStorage.removeItem('azu_wf_hub_active_tool'); } catch {}
   document.getElementById('hub-home').style.display = 'block';
   document.getElementById('tool-stage').classList.remove('active');
   updateNavMenuState();
@@ -432,6 +433,7 @@ async function openTool(toolId, extraQuery = '') {
   toolId = tool.id;
   hubWorkbenchExpand.exit();
   hub.activeToolId = toolId;
+  try { sessionStorage.setItem('azu_wf_hub_active_tool', toolId); } catch {}
   hub.mruStack = [toolId, ...(hub.mruStack || []).filter(id => id !== toolId)];
   document.getElementById('hub-home').style.display = 'none';
   document.getElementById('tool-stage').classList.add('active');
@@ -474,7 +476,7 @@ async function openTool(toolId, extraQuery = '') {
     if (existing.loaded) {
       mask.classList.remove('show');
       if (existing.iframe.contentWindow) {
-        try { existing.iframe.contentWindow.postMessage({ type: 'azu-tool-activated', toolId }, '*'); } catch {}
+        try { existing.iframe.contentWindow.postMessage({ type: 'azu-tool-activated', toolId, query: extraQuery || '' }, '*'); } catch {}
       }
     } else {
       ltext.textContent = `正在載入 ${tool.name}`;
@@ -821,6 +823,7 @@ function renderHomeGrids() {
     card.className = 'card' + (hub.selectedTaskId === task.id ? ' selected' : '');
     card.dataset.taskCard = task.id;
     card.tabIndex = -1;
+    const optHtml = renderTaskOptionSelectHtml(task);
     card.innerHTML = `
       <div>
         <div class="card-top">
@@ -830,12 +833,14 @@ function renderHomeGrids() {
         <h3>${esc(task.name)}</h3>
         <p>${esc(task.desc)}</p>
       </div>
-      <div class="card-foot">
-        <span data-task-badge="${esc(task.id)}" style="font-size:11.5px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;">${taskBadgeHtml(task)}</span>
-        <span class="card-foot-acts">
-          ${renderTaskOptionSelectHtml(task)}
-          <button type="button" class="btn ${st.status === 'running' ? 'danger' : 'run-btn'}" data-action="${st.status === 'running' ? 'stop' : 'run'}">${st.status === 'running' ? '停止' : '執行'}</button>
-        </span>
+      <div class="card-foot-wrap">
+        ${optHtml ? `<div class="card-task-mode-row"><span class="card-task-mode-lbl">模式</span>${optHtml}</div>` : ''}
+        <div class="card-foot">
+          <span data-task-badge="${esc(task.id)}" style="font-size:11.5px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;">${taskBadgeHtml(task)}</span>
+          <span class="card-foot-acts">
+            <button type="button" class="btn ${st.status === 'running' ? 'danger' : 'run-btn'}" data-action="${st.status === 'running' ? 'stop' : 'run'}">${st.status === 'running' ? '停止' : '執行'}</button>
+          </span>
+        </div>
       </div>`;
     card.onclick = () => selectTask(task.id, { toggle: true });
     card.querySelector('button[data-action]').onclick = (e) => {
@@ -1077,7 +1082,6 @@ const DEFAULT_TEST_OPTION_SPEC = {
   label: '輸出',
   title: '選擇測試輸出引擎',
   options: [
-    { value: 'azucout', label: 'azucout' },
     { value: 'table', label: '內建表格' },
     { value: 'unittest', label: '原生 unittest' },
   ],
@@ -1140,8 +1144,8 @@ function renderTaskOptionSelectHtml(task) {
     const act = String(o.value) === cur;
     return `<button type="button" class="azu-menu-item${act ? ' active' : ''}" role="menuitemradio" aria-checked="${act ? 'true' : 'false'}" data-task-opt-val="${esc(o.value)}">${esc(o.label)}</button>`;
   }).join('');
-  return `<div class="azu-menu-wrap" data-task-opt-wrap="${esc(task.id)}">`
-    + `<button type="button" class="azu-btn xs" data-task-opt-btn="${esc(task.id)}" aria-haspopup="menu" aria-expanded="false" title="${esc(spec.title || spec.label || '選擇執行選項')}" style="max-width:172px;">`
+  return `<div class="azu-menu-wrap card-task-opt-wrap" data-task-opt-wrap="${esc(task.id)}">`
+    + `<button type="button" class="azu-btn xs card-task-opt-btn" data-task-opt-btn="${esc(task.id)}" aria-haspopup="menu" aria-expanded="false" title="${esc(spec.title || spec.label || '選擇執行選項')}">`
     + `<span data-task-opt-lbl style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(curOpt ? curOpt.label : cur)}</span>`
     + `<span style="opacity:.75;flex-shrink:0;">▾</span></button>`
     + `<div class="azu-menu-pop" role="menu" data-task-opt-pop style="min-width:180px;">${items}</div></div>`;
@@ -1639,7 +1643,6 @@ async function runHubVisualTests(opts) {
   const detEl = document.getElementById('hub-tr-collapse');
   if (detEl) detEl.open = true;
   const runBtn = document.getElementById('hub-tr-run-btn');
-  const lfBtn = document.getElementById('hub-tr-lf-btn');
   const chBtn = document.getElementById('hub-tr-changed-btn');
   const sumEl = document.getElementById('hub-tr-summary');
   const stEl = document.getElementById('hub-tr-status');
@@ -1652,7 +1655,6 @@ async function runHubVisualTests(opts) {
   const changedOnly = Boolean(opts && opts.changed);
   const targetDir = getHubActiveTargetDir();
   if (runBtn) runBtn.disabled = true;
-  if (lfBtn) lfBtn.disabled = true;
   if (chBtn) chBtn.disabled = true;
   const splitEl = document.getElementById('hub-tr-split');
   const splitterEl = document.getElementById('hub-tr-splitter');
@@ -1973,6 +1975,7 @@ async function runHubVisualTests(opts) {
             ${cFail ? `<button type="button" class="hub-tr-fchip ${viewState.detailTab === 'fail' ? 'active' : ''}" data-dtab="fail">${esc(hubTr('失敗'))} (${cFail})</button>` : ''}
             ${cSkip ? `<button type="button" class="hub-tr-fchip ${viewState.detailTab === 'skip' ? 'active' : ''}" data-dtab="skip">${esc(hubTr('略過'))} (${cSkip})</button>` : ''}
             ${cOk ? `<button type="button" class="hub-tr-fchip ${viewState.detailTab === 'ok' ? 'active' : ''}" data-dtab="ok">${esc(hubTr('通過'))} (${cOk})</button>` : ''}
+            <button type="button" id="hub-tr-lf-btn" class="azu-btn xs hub-tr-lf-btn ${totFail ? 'danger' : 'is-muted'}" ${totFail ? '' : 'disabled aria-disabled="true"'} title="${esc(hubTr(totFail ? '僅重跑上次失敗項目 (--lf)' : '目前無失敗項目可重跑 (--lf)'))}">${esc(hubTr('僅跑失敗 (--lf)'))}</button>
           </div>
           <div class="hub-tr-detail-list">
             ${shown.length ? shown.map(t => renderTcCard(t, showFull)).join('') : `<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">${esc(hubTr('此篩選條件下無測試項目。'))}</div>`}
@@ -1984,12 +1987,15 @@ async function runHubVisualTests(opts) {
         if (dExp) dExp.onclick = toggleExpand;
         const dClose = document.getElementById('hub-tr-detail-close');
         if (dClose) dClose.onclick = () => { viewState.selectedMod = null; renderView(); };
+        const dLf = document.getElementById('hub-tr-lf-btn');
+        if (dLf && totFail > 0) dLf.onclick = () => runHubVisualTests({ lastFailed: true });
         detailEl.querySelectorAll('.hub-tr-fchip').forEach(ch => {
           ch.onclick = () => { viewState.detailTab = ch.dataset.dtab || 'all'; renderView(); };
         });
         detailEl.querySelectorAll('.hub-tr-tc-rerun').forEach(btn => {
           btn.onclick = () => runHubVisualTests({ keyword: btn.dataset.kw || '' });
         });
+        if (typeof window.azuEnhanceTextareas === 'function') window.azuEnhanceTextareas(detailEl);
       }
 
       syncExpandButtons();
@@ -2006,7 +2012,8 @@ async function runHubVisualTests(opts) {
   } finally {
     clearInterval(timerId);
     if (runBtn) runBtn.disabled = false;
-    if (lfBtn) lfBtn.disabled = false;
+    const curLf = document.getElementById('hub-tr-lf-btn');
+    if (curLf && !curLf.classList.contains('is-muted')) curLf.disabled = false;
     if (chBtn) chBtn.disabled = false;
   }
 }
@@ -2021,8 +2028,6 @@ async function loadHubGhRuns(targetPath, labelName) {
   const tgt = targetPath || getHubActiveTargetDir();
   if (lblEl) lblEl.textContent = labelName ? `（${labelName}）` : (tgt ? `（${tgt.split(/[\\/]/).pop()}）` : '');
   if (logEl) { logEl.style.display = 'none'; logEl.textContent = ''; }
-  const ciCopyBtn = document.getElementById('hub-ci-copy-btn');
-  if (ciCopyBtn) ciCopyBtn.style.display = 'none';
   listEl.textContent = '查詢 GitHub Actions 中…';
   try {
     const qs = tgt ? ('?limit=5&target_dir=' + encodeURIComponent(tgt)) : '?limit=5';
@@ -2047,7 +2052,6 @@ async function loadHubGhRuns(targetPath, labelName) {
       btn.onclick = async () => {
         if (!logEl) return;
         logEl.style.display = 'block';
-        if (ciCopyBtn) ciCopyBtn.style.display = '';
         logEl.textContent = '載入失敗步驟 Log 中…';
         try {
           const lqs = '?run_id=' + encodeURIComponent(btn.dataset.runId || '') + (btn.dataset.tgt ? '&target_dir=' + encodeURIComponent(btn.dataset.tgt) : '');
@@ -2082,16 +2086,8 @@ document.addEventListener('DOMContentLoaded', () => {
   if (bRd) bRd.onclick = () => runHubReadiness();
   const bTr = document.getElementById('hub-tr-run-btn');
   if (bTr) bTr.onclick = () => runHubVisualTests({ lastFailed: false });
-  const bLf = document.getElementById('hub-tr-lf-btn');
-  if (bLf) bLf.onclick = () => runHubVisualTests({ lastFailed: true });
   const bCh = document.getElementById('hub-tr-changed-btn');
   if (bCh) bCh.onclick = () => runHubVisualTests({ lastFailed: false, changed: true });
-  const bCiCopy = document.getElementById('hub-ci-copy-btn');
-  if (bCiCopy) bCiCopy.onclick = (e) => {
-    e.preventDefault(); e.stopPropagation();
-    const pre = document.getElementById('hub-ci-log-pre');
-    if (typeof window.azuCopyTerminalOutput === 'function') window.azuCopyTerminalOutput(pre ? pre.textContent : '', bCiCopy, { onNotify: (m, err) => hubToast(m, err) });
-  };
 });
 
 function switchHubTab(tabId, { toggle = false } = {}) {
@@ -2503,6 +2499,11 @@ async function initHub() {
   const initRoot = qs.get('root');
   if (initTool) {
     openTool(initTool, initRoot ? ('root=' + encodeURIComponent(initRoot)) : '');
+  } else {
+    try {
+      const savedTool = sessionStorage.getItem('azu_wf_hub_active_tool');
+      if (savedTool && resolveHubTool(savedTool)) openTool(savedTool);
+    } catch {}
   }
 }
 

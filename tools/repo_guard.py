@@ -37,6 +37,7 @@ FORBIDDEN_DIR_NAMES = frozenset({
 
 FORBIDDEN_BASENAMES = frozenset({
     ".managed_repos.json",
+    "pypi_wizard_state.json",
     ".azu_python",
     ".github_sync.json",
     ".secrets.json",
@@ -213,13 +214,15 @@ def _match_forbidden_patterns(rel: str, name: str, patterns: tuple[str, ...]) ->
 def _run_git_null_paths(root: Path, git_args: list[str]) -> list[str] | None:
     """Run a NUL-delimited Git file-listing command in a Git work tree, or return None."""
     try:
+        git_env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
         chk = subprocess.run(
             ["git", "-C", str(root), "rev-parse", "--is-inside-work-tree"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
+            env=git_env,
         )
         if chk.returncode != 0 or chk.stdout.strip().lower() != "true":
             return None
-        res = subprocess.run(["git", "-C", str(root), *git_args], capture_output=True, timeout=15)
+        res = subprocess.run(["git", "-C", str(root), *git_args], capture_output=True, timeout=15, env=git_env)
         if res.returncode != 0:
             return None
         items = [
@@ -266,10 +269,15 @@ def _scan_text_secrets(path: Path, *, file_size: int | None = None) -> list[tupl
         sz = path.stat().st_size if file_size is None else file_size
         if sz > MAX_SECRET_SCAN_BYTES:
             return []
-        raw = path.read_bytes()
+        with path.open("rb") as fh:
+            head = fh.read(8192)
+            if b"\x00" in head:
+                return []
+            rest = fh.read(MAX_SECRET_SCAN_BYTES - len(head) + 1)
+        raw = head + rest
     except OSError:
         return []
-    if len(raw) > MAX_SECRET_SCAN_BYTES or b"\x00" in raw[:8192]:
+    if len(raw) > MAX_SECRET_SCAN_BYTES:
         return []
     active = [
         (rule_id, regex, s_markers)

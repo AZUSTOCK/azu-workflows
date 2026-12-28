@@ -27,9 +27,13 @@
 /tools/I18N_GUIDE.zh-Hant.md export-ignore
 /tools/INTEGRATION_GUIDE.md export-ignore
 /tools/SELF_HOSTING_GUIDE.md export-ignore
+/tools/UI_DESIGN_GUIDE.md export-ignore
+/tools/UI_DESIGN_GUIDE.zh-Hant.md export-ignore
 /tools/.azu_versions.json export-ignore
 /scripts/build_release_bundle.py export-ignore
 /scripts/verify_distributions.py export-ignore
+/scripts/verify_wheel_install.py export-ignore
+/scripts/update_major_tag.py export-ignore
 /scripts/log_release.py export-ignore
 /scripts/sync_version_from_logs.py export-ignore
 /scripts/site_health_check.py export-ignore
@@ -39,6 +43,7 @@
 backups/ export-ignore
 .cache/ export-ignore
 tools/.managed_repos.json export-ignore
+tools/pypi_wizard_state.json export-ignore
 tools/.azu_python export-ignore
 
 # === Defense-in-depth: never export local secrets/keys ===

@@ -30,8 +30,14 @@
           <span aria-hidden="true">▾</span>
         </button>
         <div class="azu-picker-pop right" role="listbox">
-          <input type="text" class="azu-picker-search" id="hub-repo-search" placeholder="篩選已追蹤專案…" autocomplete="off" />
+          <input type="text" class="azu-picker-search" id="hub-repo-search" placeholder="搜尋專案名稱或路徑…" autocomplete="off" />
           <div class="azu-picker-list" id="hub-repo-list"></div>
+          <div class="hub-repo-pop-foot">
+            <button type="button" id="hub-repo-manage-btn" class="hub-repo-manage-entry">
+              <span class="hub-repo-manage-entry-lbl"><span data-svg="folder"></span><span>管理追蹤專案…</span></span>
+              <span id="hub-repo-manage-badge" class="hub-repo-manage-badge">0</span>
+            </button>
+          </div>
         </div>
         <select id="hub-global-repo-sel" style="display:none;" aria-hidden="true" tabindex="-1"></select>
       </div>
@@ -205,7 +211,6 @@
               </div>
               <div class="azu-row" style="gap:6px;">
                 <button type="button" id="hub-tr-changed-btn" class="azu-btn small" title="依目前 Git 變動自動篩選相關測試模組">僅跑變動 (--changed)</button>
-                <button type="button" id="hub-tr-lf-btn" class="azu-btn small">僅重跑失敗 (--lf)</button>
                 <button type="button" id="hub-tr-run-btn" class="azu-btn small primary"><span class="ico-svg" data-svg="refresh"></span><span>執行視覺化測試</span></button>
               </div>
             </div>
@@ -224,13 +229,12 @@
             <strong id="console-title">指令輸出</strong>
             <div class="console-actions">
               <select id="console-output-mode" style="display:none;" aria-hidden="true" tabindex="-1">
-          <option value="azucout">輸出：azucout</option>
           <option value="table">輸出：內建表格</option>
           <option value="unittest">輸出：原生 unittest</option>
         </select>
               <div class="azu-menu-wrap" id="console-output-mode-wrap" style="display:none;">
                 <button type="button" id="console-output-mode-btn" class="azu-btn small" style="min-height:26px;padding:3px 9px;font-size:11.5px;gap:6px;" title="選擇測試輸出引擎" aria-haspopup="menu" aria-expanded="false">
-                  <span id="console-output-mode-label">輸出：azucout</span><span aria-hidden="true">▾</span>
+                  <span id="console-output-mode-label">輸出：內建表格</span><span aria-hidden="true">▾</span>
                 </button>
                 <div class="azu-menu-pop" id="console-output-mode-pop" role="menu" style="min-width:170px;"></div>
               </div>
@@ -308,7 +312,6 @@
         <summary class="azu-collapse-head">
           <span class="azu-row" style="gap:6px;"><span class="azu-chev" data-svg="chevronRight"></span><span class="ico-svg" data-svg="github"></span><span>GitHub Actions 最近執行紀錄</span><span id="hub-ci-repo-label" class="azu-collapse-meta"></span></span>
           <span class="azu-row" style="gap:6px;">
-            <button type="button" id="hub-ci-copy-btn" class="azu-btn xs" style="display:none;" title="複製 CI 執行日誌">複製</button>
             <button type="button" id="hub-ci-expand-btn" class="azu-btn xs" title="展開滿版工作台檢視">展開</button>
           </span>
         </summary>
@@ -485,16 +488,10 @@
       </div>
       <div id="bk-pane-backups" style="display:flex;flex-direction:column;flex:1 1 auto;min-height:0;padding:10px 16px 14px;gap:8px;">
         <div id="bk-warn-banner" class="azu-warn-banner" style="margin:0;">
-          提示：在 Windows 上預設會移至資源回收筒（可從回收筒還原）；取消勾選則會永久刪除且無法復原。
+          提示：在 Windows 上刪除備份時，可在確認視窗中選擇移至資源回收筒（可還原）或永久刪除。
         </div>
         <div class="azu-row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
-          <span class="azu-row" style="gap:12px;flex-wrap:wrap;">
-            <span id="bk-summary" style="font-size:12px;color:var(--muted);">正在讀取備份清單…</span>
-            <label id="bk-trash-wrap" class="azu-chk-row">
-              <input type="checkbox" id="bk-trash-cb" checked />
-              <span>移至資源回收筒（Windows）</span>
-            </label>
-          </span>
+          <span id="bk-summary" style="font-size:12px;color:var(--muted);">正在讀取備份清單…</span>
           <span class="azu-row" style="gap:6px;">
             <button type="button" id="bk-refresh-btn" class="azu-btn small">重新整理</button>
             <button type="button" id="bk-del-sel-btn" class="azu-btn small danger" disabled>移除已勾選</button>
@@ -525,6 +522,8 @@
             <button type="button" id="st-dryrun-btn" class="azu-btn small">模擬預覽</button>
             <button type="button" id="st-copy-btn" class="azu-btn small" style="display:none;" title="複製清理日誌">複製日誌</button>
             <button type="button" id="st-clean-btn" class="azu-btn small danger" disabled>清理已勾選快取</button>
+            <button type="button" id="st-open-userdata-btn" class="azu-btn small" title="開啟 AzuWorkflows 使用者資料夾（managed_repos.json、專案設定、備份）">開啟使用者資料夾</button>
+            <button type="button" id="st-clear-browser-mem-btn" class="azu-btn small danger" title="清除瀏覽器 localStorage / sessionStorage 中的 AzuWorkflows 記憶（主題、語言、分頁狀態）">清除瀏覽器記憶</button>
           </span>
         </div>
         <div id="st-list" style="display:flex;flex-direction:column;gap:8px;"></div>
@@ -617,6 +616,42 @@
       </div>
     </div>
     <div class="azu-modal-body" id="hub-projects-body" style="overflow:auto;flex:1 1 auto;min-height:220px;"></div>
+  </div>
+</div>
+
+<div id="hub-tracked-backdrop" class="azu-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="hub-tracked-title">
+  <div class="azu-modal" style="width:min(700px,94vw);max-height:84vh;display:flex;flex-direction:column;">
+    <div class="azu-modal-head">
+      <div>
+        <h3 id="hub-tracked-title" style="margin:0;">管理追蹤專案</h3>
+        <div class="azu-modal-sub">新增、切換或取消追蹤本機資料夾（不影響實體檔案），變更將即時同步至所有已開啟工具。</div>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+        <button type="button" id="hub-tracked-prune-btn" class="azu-btn small" disabled>清理失效路徑</button>
+        <button type="button" id="hub-tracked-close-btn" class="azu-btn small">關閉</button>
+      </div>
+    </div>
+    <div class="hub-rm-add-bar">
+      <input type="text" id="hub-tracked-path-input" class="azu-input mono" placeholder="貼上本機專案路徑，或點擊右側瀏覽資料夾…" autocomplete="off" />
+      <button type="button" id="hub-tracked-browse-btn" class="azu-btn small"><span data-svg="folder"></span><span>瀏覽…</span></button>
+      <button type="button" id="hub-tracked-add-btn" class="azu-btn small primary">+ 加入追蹤</button>
+    </div>
+    <div class="azu-modal-body" id="hub-tracked-body" style="overflow-y:auto;overflow-x:hidden;flex:1 1 auto;min-height:180px;scrollbar-gutter:stable;"></div>
+  </div>
+</div>
+<div id="hub-readiness-backdrop" class="azu-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="hub-readiness-title">
+  <div class="azu-modal" style="width:min(660px,94vw);max-height:84vh;display:flex;flex-direction:column;">
+    <div class="azu-modal-head">
+      <div style="min-width:0;">
+        <h3 id="hub-readiness-title" style="margin:0;">專案就緒設定</h3>
+        <div class="azu-modal-sub mono" id="hub-readiness-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+        <button type="button" id="hub-readiness-refresh-btn" class="azu-btn small"><span data-svg="refresh"></span><span>重新偵測</span></button>
+        <button type="button" id="hub-readiness-close-btn" class="azu-btn small">關閉</button>
+      </div>
+    </div>
+    <div class="azu-modal-body" id="hub-readiness-body" style="overflow-y:auto;overflow-x:hidden;flex:1 1 auto;min-height:220px;scrollbar-gutter:stable;"></div>
   </div>
 </div>
 <div id="hub-scenario-backdrop" class="azu-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="hub-scenario-title">

@@ -24,6 +24,14 @@ for _p in (str(ROOT_DIR), str(TOOLS_DIR)):
 
 import tool_runtime  # noqa: E402
 
+
+def _load_paths_module():
+    try:
+        from . import paths as _azu_paths
+    except ImportError:
+        from tools import paths as _azu_paths
+    return _azu_paths
+
 HUB_CONFIG_PATH = TOOLS_DIR / "hub_config.json"
 
 
@@ -809,11 +817,21 @@ def _find_hub_task(cfg: dict, task_id: str) -> dict | None:
 
 
 def _detect_repo_log_prefix(logs_dir: Path) -> str:
-    """Infer tag prefix (e.g. 'U' or 'v') from version folders under logs/."""
+    """Infer tag prefix (e.g. 'U', 'v', 'release-') from version config or logs/."""
+    repo_root = logs_dir.parent
+    for rel in ("tools/.azu_versions.json", ".azu_versions.json"):
+        cfg_path = repo_root / rel
+        if cfg_path.is_file():
+            try:
+                cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+                if isinstance(cfg, dict) and isinstance(cfg.get("version_prefix"), str):
+                    return cfg["version_prefix"]
+            except (OSError, ValueError):
+                pass
     try:
         for child in sorted(logs_dir.iterdir()):
             if child.is_dir():
-                m = re.match(r"^([A-Za-z]+)\d", child.name)
+                m = re.match(r"^([A-Za-z][A-Za-z0-9_.-]*?)(?=\d+(?:\.\d+)+)", child.name)
                 if m:
                     return m.group(1)
     except OSError:
@@ -841,7 +859,7 @@ def list_hub_tasks_for_repo(root_dir: Path | str, *, config_path: Path | None = 
             "id": "unittest",
             "num": "",
             "name": "Run All Unit Tests",
-            "desc": f"Run all unit tests under {rel_dir}/ with azucout formatted reporting (falls back to standard output when unavailable).",
+            "desc": f"Run all unit tests under {rel_dir}/ with built-in table or native unittest reporting.",
             "cmd": ["-m", runner_mod],
             "option_select": {
                 "param": "output_mode",
@@ -851,7 +869,6 @@ def list_hub_tasks_for_repo(root_dir: Path | str, *, config_path: Path | None = 
                 "title": "Select test output renderer",
                 "options": [
                     {"value": "table", "label": "Built-in Table"},
-                    {"value": "azucout", "label": "azucout"},
                     {"value": "unittest", "label": "Native unittest"},
                 ],
             },
@@ -1098,10 +1115,7 @@ _USER_BACKUP_PREFIX = "@user-backups/init_workflow"
 
 
 def _user_init_workflow_backup_dir(root: Path) -> Path:
-    try:
-        from . import paths as _azu_paths
-    except ImportError:
-        from tools import paths as _azu_paths
+    _azu_paths = _load_paths_module()
     return _azu_paths.get_backup_root("init_workflow") / _azu_paths.project_backup_bucket(root)
 
 
@@ -1234,24 +1248,21 @@ def restore_repo_backup(root_dir: Path, rel_path: str) -> dict:
     }
 
 
-def delete_repo_backups(root_dir: Path, rel_paths: list[str], *, use_trash: bool = True) -> dict:
-    """Delete selected backup files/directories (strictly confined to discovered backup roots).
-
-    When use_trash=True on Windows, moves items to the Recycle Bin instead of permanently deleting.
-    Never falls back to permanent deletion if Recycle Bin fails.
-    """
-    import shutil as _shutil
-    root = Path(root_dir).resolve()
-    allowed_roots = _discover_backup_roots(root)
-    user_iw_dir = _user_init_workflow_backup_dir(root).resolve()
+def _collect_valid_backup_targets(
+    root: Path,
+    rel_paths: list[str],
+    allowed_roots: list[Path],
+    user_iw_dir: Path,
+) -> list[tuple[Path, int, str]]:
     valid_targets: list[tuple[Path, int, str]] = []
     seen_targets: set[Path] = set()
+    user_prefix = f"{_USER_BACKUP_PREFIX}/"
     for rel in (rel_paths or []):
         if not isinstance(rel, str) or not rel.strip():
             continue
         raw = rel.strip()
-        if raw.startswith(f"{_USER_BACKUP_PREFIX}/"):
-            sub = raw[len(_USER_BACKUP_PREFIX) + 1:]
+        if raw.startswith(user_prefix):
+            sub = raw[len(user_prefix):]
             if not sub or "/" in sub or "\\" in sub or sub in (".", ".."):
                 continue
             target = (user_iw_dir / sub).resolve()
@@ -1260,9 +1271,7 @@ def delete_repo_backups(root_dir: Path, rel_paths: list[str], *, use_trash: bool
             label_rel = f"{_USER_BACKUP_PREFIX}/{target.name}"
         else:
             target = (root / raw).resolve()
-            if target in allowed_roots or target == root:
-                continue
-            if not any(target.is_relative_to(ar) for ar in allowed_roots):
+            if target in allowed_roots or target == root or not any(target.is_relative_to(ar) for ar in allowed_roots):
                 continue
             label_rel = target.relative_to(root).as_posix()
         if target in seen_targets or not target.exists():
@@ -1273,12 +1282,15 @@ def delete_repo_backups(root_dir: Path, rel_paths: list[str], *, use_trash: bool
         except OSError:
             sz = 0
         valid_targets.append((target, sz, label_rel))
+    return valid_targets
+
+
+def _execute_backup_deletion(valid_targets: list[tuple[Path, int, str]], *, want_trash: bool) -> tuple[list[str], int, str]:
+    import shutil as _shutil
 
     deleted: list[str] = []
     freed = 0
     error_msg = ""
-    want_trash = bool(use_trash) and tool_runtime.can_use_recycle_bin()
-
     if want_trash and valid_targets:
         meta_map = {t: (sz, lbl) for t, sz, lbl in valid_targets}
         removed_paths, error_msg = tool_runtime.send_to_recycle_bin([t for t, _, _ in valid_targets])
@@ -1286,36 +1298,47 @@ def delete_repo_backups(root_dir: Path, rel_paths: list[str], *, use_trash: bool
             sz, lbl = meta_map.get(rp, (0, rp.name))
             deleted.append(lbl)
             freed += sz
-    else:
-        for target, sz, lbl in valid_targets:
-            try:
-                if target.is_dir():
-                    _shutil.rmtree(target)
-                else:
-                    target.unlink(missing_ok=True)
-                deleted.append(lbl)
-                freed += sz
-            except OSError as exc:
-                error_msg = str(exc)
+        return deleted, freed, error_msg
+    for target, sz, lbl in valid_targets:
+        try:
+            if target.is_dir():
+                _shutil.rmtree(target)
+            else:
+                target.unlink(missing_ok=True)
+            deleted.append(lbl)
+            freed += sz
+        except OSError as exc:
+            error_msg = str(exc)
+    return deleted, freed, error_msg
 
-    # Clean empty repo grouping subdirs under tools/.backups/init_workflow/
+
+def _cleanup_empty_backup_subdirs(root: Path) -> None:
     iw_bk = root / "tools" / ".backups" / "init_workflow"
-    if iw_bk.is_dir():
-        for sub in list(iw_bk.iterdir()):
-            if sub.is_dir():
-                try:
-                    if not any(sub.iterdir()):
-                        sub.rmdir()
-                except OSError:
-                    pass
-    for grp_name in ("git_discard", "vls_discard"):
-        grp_dir = root / ".azu-backups" / grp_name
-        if grp_dir.is_dir():
+    candidates = [sub for sub in (list(iw_bk.iterdir()) if iw_bk.is_dir() else []) if sub.is_dir()]
+    candidates.extend(root / ".azu-backups" / grp for grp in ("git_discard", "vls_discard"))
+    for d in candidates:
+        if d.is_dir():
             try:
-                if not any(grp_dir.iterdir()):
-                    grp_dir.rmdir()
+                if not any(d.iterdir()):
+                    d.rmdir()
             except OSError:
                 pass
+
+
+def delete_repo_backups(root_dir: Path, rel_paths: list[str], *, use_trash: bool = True) -> dict:
+    """Delete selected backup files/directories (strictly confined to discovered backup roots).
+
+    When use_trash=True on Windows, moves items to the Recycle Bin instead of permanently deleting.
+    Never falls back to permanent deletion if Recycle Bin fails.
+    """
+    root = Path(root_dir).resolve()
+    allowed_roots = _discover_backup_roots(root)
+    user_iw_dir = _user_init_workflow_backup_dir(root).resolve()
+    valid_targets = _collect_valid_backup_targets(root, rel_paths, allowed_roots, user_iw_dir)
+
+    want_trash = bool(use_trash) and tool_runtime.can_use_recycle_bin()
+    deleted, freed, error_msg = _execute_backup_deletion(valid_targets, want_trash=want_trash)
+    _cleanup_empty_backup_subdirs(root)
 
     after = list_repo_backups(root)
     res = {
@@ -2715,6 +2738,13 @@ def dispatch_common_hub_get(
     return False
 
 
+def _hub_post_open_user_data(handler) -> None:
+    user_dir = _load_paths_module().get_user_data_dir()
+    user_dir.mkdir(parents=True, exist_ok=True)
+    ok = tool_runtime.open_folder_in_os(user_dir)
+    tool_runtime.send_json(handler, {"ok": ok, "path": str(user_dir)})
+
+
 def _hub_post_task(handler, req_path: str, body: dict, *, root_dir: Path, config_path: Path | None) -> None:
     tid = str(body.get("id") or "").strip()
     eff_root = _resolve_allowed_backup_root(root_dir, str(body.get("target_dir") or ""))
@@ -2791,6 +2821,7 @@ def dispatch_common_hub_post(
             "/api/hub/stop-task": lambda: _hub_post_task(handler, req_path, body, root_dir=root_dir, config_path=config_path),
             "/api/hub/clear-task": lambda: _hub_post_task(handler, req_path, body, root_dir=root_dir, config_path=config_path),
             "/api/hub/install-packages": lambda: _hub_post_install_packages(handler, body, root_dir=root_dir),
+            "/api/hub/open-user-data": lambda: _hub_post_open_user_data(handler),
             "/api/hub/storage-clean": lambda: tool_runtime.send_json(
                 handler,
                 clean_repo_storage(
@@ -2815,6 +2846,11 @@ def dispatch_common_hub_post(
             "/api/hub/set-python": lambda: tool_runtime.send_json(handler, set_project_python_override(root_dir, str(body.get("python_executable") or ""))),
             "/api/hub/tool-layout": lambda: tool_runtime.send_json(handler, save_hub_tool_layout(resolve_target_hub_config(root_dir, config_path), body)),
             "/api/hub/metadata": lambda: tool_runtime.send_json(handler, save_hub_metadata(resolve_target_hub_config(root_dir, config_path), body)),
+            "/api/hub/registry/add": lambda: _hub_post_registry(handler, req_path, body),
+            "/api/hub/registry/delete": lambda: _hub_post_registry(handler, req_path, body),
+            "/api/hub/registry/prune-missing": lambda: _hub_post_registry(handler, req_path, body),
+            "/api/hub/registry/readiness": lambda: _hub_post_registry(handler, req_path, body),
+            "/api/hub/registry/quick-init": lambda: _hub_post_registry(handler, req_path, body),
         }
         fn = routes.get(req_path)
         if fn is None:
@@ -2824,6 +2860,47 @@ def dispatch_common_hub_post(
     except Exception as exc:
         tool_runtime.send_json(handler, {"ok": False, "error": str(exc)}, status=400)
         return True
+
+
+def _hub_post_registry(handler, req_path: str, body: dict) -> None:
+    """Handle Hub quick tracked-project add, remove, and prune-missing endpoints."""
+    from tools import init_workflow as _iw
+
+    if req_path == "/api/hub/registry/add":
+        try:
+            res = _iw.add_tracked_repo_entry(str(body.get("target_dir") or ""))
+        except ValueError as exc:
+            tool_runtime.send_json(handler, {"ok": False, "error": str(exc)}, status=400)
+            return
+        tool_runtime.send_json(handler, res)
+        return
+    if req_path == "/api/hub/registry/delete":
+        tdir = str(body.get("target_dir") or "").strip()
+        if not tdir:
+            tool_runtime.send_json(handler, {"ok": False, "error": "target_dir is required"}, status=400)
+            return
+        _iw.remove_registry_entry(tdir)
+        tool_runtime.send_json(handler, {"ok": True, "repos": _iw.load_registry_with_status()})
+        return
+    if req_path == "/api/hub/registry/prune-missing":
+        _kept, removed = _iw.prune_missing_registry_entries()
+        tool_runtime.send_json(handler, {"ok": True, "removed_count": removed, "repos": _iw.load_registry_with_status()})
+        return
+    if req_path == "/api/hub/registry/readiness":
+        tdir = str(body.get("target_dir") or "").strip()
+        if not tdir:
+            tool_runtime.send_json(handler, {"ok": False, "error": "target_dir is required"}, status=400)
+            return
+        tool_runtime.send_json(handler, {"ok": True, "readiness": _iw.check_repo_readiness(tdir)})
+        return
+    if req_path == "/api/hub/registry/quick-init":
+        try:
+            res = _iw.quick_init_repo_item(str(body.get("target_dir") or ""), str(body.get("item") or ""))
+        except (ValueError, RuntimeError) as exc:
+            tool_runtime.send_json(handler, {"ok": False, "error": str(exc)}, status=400)
+            return
+        tool_runtime.send_json(handler, res)
+        return
 
 
 def _handle_hub_gh_post(handler, req_path: str, body: dict, *, root_dir: Path) -> bool:

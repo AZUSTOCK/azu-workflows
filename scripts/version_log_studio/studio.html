@@ -129,13 +129,46 @@
             <button type="button" class="series-act" data-bump="patch">+Patch</button>
             <button type="button" class="series-act" data-bump="minor">+Minor</button>
             <button type="button" class="series-act" data-bump="major">+Major</button>
-            <select id="new-log-mode" title="選擇新日誌 Markdown 結構（Flat 單層或 Scoped 雙層分組）" style="margin-left:auto;width:auto;font-size:11px;padding:2px 6px;">
+            <select id="new-log-mode" class="azu-select" title="選擇新日誌 Markdown 結構（Flat 單層或 Scoped 雙層分組）" style="margin-left:auto;width:auto;font-size:11px;padding:2px 6px;">
               <option value="flat">單層 Flat</option>
               <option value="scoped">雙層 Scoped</option>
             </select>
           </div>
+          <div class="row ver-suffix-row" id="new-log-suffix-row">
+            <span class="ver-mini-lbl">後綴</span>
+            <select id="new-log-suffix" class="azu-select" title="為新版號附加預發佈／開發／修訂後綴">
+              <option value="">穩定版 (無)</option>
+              <option value="a">Alpha (-a)</option>
+              <option value="b">Beta (-b)</option>
+              <option value="rc">RC (-rc)</option>
+              <option value="dev">Dev (.dev)</option>
+              <option value="post">Post (.post)</option>
+              <option value="custom">自訂後綴</option>
+            </select>
+            <input id="new-log-suffix-num" placeholder="1" title="後綴序號（如 1）或自訂後綴字串" style="display:none;" />
+          </div>
+          <div id="new-log-ver-preview" class="ver-preview-strip" style="display:none;"></div>
           <div id="preflight-box" style="display:none;margin-top:8px;padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--bg);font-size:11.5px;"></div>
-          <div class="row" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);">
+          <div class="ver-cfg-wrap">
+            <div class="row ver-cfg-row">
+              <span class="ver-mini-lbl">前綴</span>
+              <select id="ver-prefix-preset" class="azu-select" title="專案預設版號前綴（將套用於建議版號與 PEP 440 正規化）">
+                <option value="v">v</option>
+                <option value="U">U</option>
+                <option value="">無前綴</option>
+                <option value="release-">release-</option>
+                <option value="__custom__">自訂…</option>
+              </select>
+              <input id="ver-prefix-custom" placeholder="如 tool2-v" title="自訂版號前綴（僅允許英數字與 . _ -）" style="display:none;" />
+              <select id="ver-scheme-select" class="azu-select" title="版號檢查模式：自動偵測 pyproject.toml、強制 PyPI PEP 440 或一般專案">
+                <option value="auto">自動</option>
+                <option value="pep440">PEP 440</option>
+                <option value="general">一般</option>
+              </select>
+              <button id="save-ver-cfg-btn" class="azu-btn" type="button" style="white-space:nowrap;font-size:12px;padding:4px 9px;">套用</button>
+            </div>
+          </div>
+          <div class="row" style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);">
             <span style="font-size:11.5px;color:var(--muted);white-space:nowrap;">封存資料夾</span>
             <input id="archive-dir-input" placeholder="_archive / old / history" style="font-size:12px;" title="自訂封存資料夾名稱（留空則自動偵測既有封存資料夾或預設 _archive）" />
             <button id="save-archive-dir-btn" class="azu-btn" type="button" style="white-space:nowrap;font-size:12px;padding:4px 9px;">套用</button>
@@ -238,6 +271,7 @@
                 <input id="rename-ver-input" placeholder="改名為如 U1.8.0" />
                 <button id="rename-log-btn" class="azu-btn" type="button" style="white-space:nowrap;">改名</button>
               </div>
+              <div id="rename-ver-preview" class="ver-preview-strip" style="display:none;margin:4px 6px 2px;"></div>
               <div class="tag-menu-div"></div>
               <button id="copy-md-btn" class="azu-btn" type="button">
                 <span class="ico" data-svg="copy"></span>
@@ -508,7 +542,6 @@
   </div>
 
 <script>window.AZU_VLS_TOKEN = '__STUDIO_TOKEN__'; window.AZU_VLS_API_PREFIX = '__VLS_API_PREFIX__';</script>
-<script src="/assets/vls/cm6_md_editor.min.js"></script>
 <script src="/assets/vls/studio_core.js"></script>
 <script src="/assets/vls/studio_workspace.js"></script>
 <script src="/assets/vls/studio_preflight.js">

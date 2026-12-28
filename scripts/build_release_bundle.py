@@ -22,6 +22,7 @@ from tools.repo_guard import SAFE_ENV_NAMES as ALLOWED_ENV_TEMPLATES  # noqa: E4
 ROOT_FILES = (
     "README.md",
     "README.zh-Hant.md",
+    "README.ja.md",
     "LICENSE",
     "LICENSE.md",
     "requirements-optional.txt",
@@ -40,6 +41,8 @@ INCLUDE_DIRS = ("scripts", "tools", "docs", "examples")
 EXCLUDED_SCRIPT_FILES = {
     "build_release_bundle.py",
     "verify_distributions.py",
+    "verify_wheel_install.py",
+    "update_major_tag.py",
     "log_release.py",
     "sync_version_from_logs.py",
     "site_health_check.py",
@@ -60,6 +63,7 @@ EXCLUDED_TOOL_FILES = {
     "ui_kit.html",
     ".azu_versions.json",
     ".managed_repos.json",
+    "pypi_wizard_state.json",
     ".azu_python",
 }
 

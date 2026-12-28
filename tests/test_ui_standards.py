@@ -206,8 +206,16 @@ class TestUIStandards(unittest.TestCase):
             except Exception:
                 try:
                     proc.kill()
+                    proc.wait(timeout=3)
                 except Exception:
                     pass
+            finally:
+                for stream in (proc.stdout, proc.stderr):
+                    if stream is not None:
+                        try:
+                            stream.close()
+                        except Exception:
+                            pass
 
     @classmethod
     def _ensure_node_worker(cls) -> subprocess.Popen[str] | None:
@@ -1239,6 +1247,28 @@ console.log('PORTAL_AND_UPGRADE_OK');
 """
         proc = self._run_node(js, str(TOOLS / "shared_ui.js"), with_dom_mock=True)
         self.assertIn("PORTAL_AND_UPGRADE_OK", proc.stdout)
+
+    def test_js_templates_no_select_azu_input_and_quick_pr_picker(self) -> None:
+        """Dynamic JS templates must style <select> with .azu-select (never .azu-input),
+        and Quick PR branch selectors must upgrade to searchable .azu-picker."""
+        pat = re.compile(r'<select\b[^>]*class="[^"]*\bazu-input\b', re.I)
+        offenders: list[str] = []
+        for base in (TOOLS, ROOT / "scripts" / "version_log_studio"):
+            if not base.exists():
+                continue
+            for js_file in sorted(base.rglob("*.js")):
+                if ".backups" in js_file.parts or "templates" in js_file.parts:
+                    continue
+                txt = js_file.read_text(encoding="utf-8", errors="replace")
+                for ln, line in enumerate(txt.splitlines(), 1):
+                    if pat.search(line):
+                        offenders.append(f"{js_file.relative_to(ROOT)}:{ln}")
+        self.assertEqual(offenders, [], f"JS template <select> using .azu-input: {offenders}")
+
+        gw_gh = (TOOLS / "git_workbench_assets" / "gw_github.js").read_text(encoding="utf-8")
+        self.assertIn("azuUpgradeSelectToPicker(qpHeadEl", gw_gh)
+        self.assertIn("azuUpgradeSelectToPicker(qpBaseEl", gw_gh)
+
 
 if __name__ == "__main__":
     unittest.main()

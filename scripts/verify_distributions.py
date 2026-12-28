@@ -1,6 +1,7 @@
 """Validate the archives that a caller will upload to PyPI."""
 import argparse
 import os
+import sys
 import tarfile
 import zipfile
 from email.parser import BytesParser
@@ -10,8 +11,15 @@ from pathlib import Path, PurePosixPath
 from packaging.utils import canonicalize_name, parse_sdist_filename, parse_wheel_filename
 from packaging.version import InvalidVersion, Version
 
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+
+from log_utils import normalize_pep440_version  # noqa: E402
+
 FORBIDDEN_ENTRY_NAMES = {
     ".managed_repos.json",
+    "pypi_wizard_state.json",
     ".azu_python",
     ".env",
 }
@@ -87,15 +95,20 @@ def read_distribution(path, excluded):
     return identity
 
 
-def _normalize_release_tag(raw_tag: str, tag_prefix: str = "") -> Version:
-    clean = str(raw_tag or "").strip()
-    if tag_prefix and clean.startswith(tag_prefix):
-        clean = clean[len(tag_prefix):]
-    elif len(clean) >= 2 and clean[0] in "vVuU" and clean[1].isdigit():
-        clean = clean[1:]
+def _normalize_release_tag(
+    raw_tag: str,
+    tag_prefix: str = "",
+    *,
+    allow_local: bool = False,
+) -> Version:
     try:
-        return Version(clean)
-    except InvalidVersion as exc:
+        normalized = normalize_pep440_version(
+            raw_tag,
+            tag_prefix=tag_prefix,
+            allow_local=allow_local,
+        )
+        return Version(normalized)
+    except (InvalidVersion, ValueError) as exc:
         raise ValueError(f"invalid release tag {raw_tag!r}: {exc}") from exc
 
 
@@ -105,6 +118,7 @@ def main():
     parser.add_argument("--exclude-dirs", default=os.getenv("EXCLUDE_DIRS", "logs"))
     parser.add_argument("--tag", default=os.getenv("RELEASE_TAG", ""))
     parser.add_argument("--tag-prefix", default=os.getenv("TAG_PREFIX", ""))
+    parser.add_argument("--allow-local", action="store_true", help="Allow PEP 440 +local version suffixes")
     parser.add_argument("--package", default=os.getenv("PACKAGE_NAME", ""))
     args = parser.parse_args()
     wheels = sorted(args.dist.glob("*.whl"))
@@ -118,7 +132,7 @@ def main():
     name, version = identities.pop()
     if args.tag:
         try:
-            tag_version = _normalize_release_tag(args.tag, args.tag_prefix)
+            tag_version = _normalize_release_tag(args.tag, args.tag_prefix, allow_local=args.allow_local)
         except ValueError as exc:
             parser.error(str(exc))
         if tag_version != version:

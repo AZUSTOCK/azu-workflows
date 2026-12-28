@@ -1,3 +1,115 @@
+const _VLS_PEP440_RE = /^(?:(\d+)!)?(\d+(?:\.\d+)*)(?:[-_.]?(alpha|beta|preview|pre|a|b|c|rc)[-_.]?(\d+)?)?(?:-(\d+)|[-_.]?(post|rev|r)[-_.]?(\d+)?)?(?:[-_.]?(dev)[-_.]?(\d+)?)?(?:\+([a-z0-9]+(?:[-_.][a-z0-9]+)*))?$/i;
+const _VLS_LEAD_PFX_RE = /^[A-Za-z]+[-_/]?(?=\d)/;
+const _VLS_PRE_CANON = { a: 'a', alpha: 'a', b: 'b', beta: 'b', c: 'rc', pre: 'rc', preview: 'rc', rc: 'rc' };
+const _VLS_VER_CORE_RE = /^((?:[A-Za-z][A-Za-z0-9_-]*[-_][A-Za-z]*|[A-Za-z]+)?)(\d+\.\d+\.\d+(?:\.\d+)?)/;
+
+function _vlsIsPrereleaseVersion(ver) {
+  const s = String(ver || '').trim().split('+')[0];
+  if (!s) return false;
+  if (/(?:^|[-._])(post|rev|r)[-_.]?\d*$/i.test(s)) return false;
+  return /(?:^|[-._])(alpha|beta|preview|pre|rc|dev)(?:[-._0-9]*)$|\d(?:a|b|c|rc)\d+$/i.test(s);
+}
+
+function _vlsCanonicalizePep440(cand) {
+  const m = _VLS_PEP440_RE.exec(cand);
+  if (!m) return null;
+  const [, epoch, rel, preL, preN, postN1, postL, postN2, devL, devN, local] = m;
+  if (local) return { ok: false, isLocal: true, local, pep440: '' };
+  const parts = [];
+  if (epoch && Number(epoch) !== 0) parts.push(`${Number(epoch)}!`);
+  parts.push(rel.split('.').map(x => String(Number(x))).join('.'));
+  if (preL) parts.push(`${_VLS_PRE_CANON[preL.toLowerCase()]}${preN ? Number(preN) : 0}`);
+  if (postN1) parts.push(`.post${Number(postN1)}`);
+  else if (postL) parts.push(`.post${postN2 ? Number(postN2) : 0}`);
+  if (devL) parts.push(`.dev${devN ? Number(devN) : 0}`);
+  return { ok: true, isLocal: false, pep440: parts.join('') };
+}
+
+function _vlsNormalizePep440Preview(raw, tagPrefix) {
+  const text = String(raw || '').trim();
+  const isPre = _vlsIsPrereleaseVersion(text);
+  if (!text) return { raw: '', ok: false, pep440: '', isPre: false, isLocal: false, note: '' };
+  const pfx = String(tagPrefix || '');
+  let res = null;
+  if (pfx) {
+    const cand = text.startsWith(pfx) ? text.slice(pfx.length) : text;
+    res = _vlsCanonicalizePep440(cand);
+  } else {
+    res = _vlsCanonicalizePep440(text);
+    if (!res) {
+      const stripped = text.replace(_VLS_LEAD_PFX_RE, '');
+      if (stripped !== text) res = _vlsCanonicalizePep440(stripped);
+    }
+  }
+  if (res && res.ok) {
+    return { raw: text, ok: true, pep440: res.pep440, isPre, isLocal: false, note: '' };
+  }
+  if (res && res.isLocal) {
+    return { raw: text, ok: false, pep440: '', isPre, isLocal: true, note: 'PyPI 不允許 +local 識別碼，建議改用標準版本或 .post1' };
+  }
+  return { raw: text, ok: false, pep440: '', isPre, isLocal: false, note: '非標準 PEP 440 後綴（PyPI 建議使用 a/b/rc/.dev/.post）' };
+}
+
+function _vlsEffectiveScheme() {
+  if (state.data && state.data.effective_version_scheme) return state.data.effective_version_scheme;
+  const cfg = (state.data && state.data.config) || {};
+  if (cfg.version_scheme === 'pep440' || cfg.version_scheme === 'general') return cfg.version_scheme;
+  return (state.data && state.data.is_python_project) ? 'pep440' : 'general';
+}
+
+function _vlsRenderVerPreview(el, rawVal) {
+  if (!el) return;
+  const raw = String(rawVal || '').trim();
+  if (!raw) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  const cfg = (state.data && state.data.config) || {};
+  const pfx = typeof cfg.version_prefix === 'string' ? cfg.version_prefix : '';
+  const scheme = _vlsEffectiveScheme();
+  const info = _vlsNormalizePep440Preview(raw, pfx);
+  const pills = [`<span class="ver-preview-pill">Tag: ${esc(raw)}</span>`];
+  if (info.ok) {
+    pills.push(`<span class="ver-preview-pill ok">PyPI: ${esc(info.pep440)}</span>`);
+  } else if (scheme === 'pep440') {
+    pills.push(`<span class="ver-preview-pill warn">PyPI: 不相容</span>`);
+  }
+  if (info.isPre) {
+    pills.push(`<span class="ver-preview-pill pre">Pre-release</span>`);
+  }
+  let noteHtml = '';
+  if (!info.ok && scheme === 'pep440' && info.note) {
+    noteHtml = `<span class="ver-preview-note">${esc(info.note)}</span>`;
+  }
+  el.innerHTML = pills.join('') + noteHtml;
+  el.style.display = 'flex';
+}
+
+function _vlsApplySuffixToNewVer() {
+  const inp = document.getElementById('new-log-ver');
+  const sel = document.getElementById('new-log-suffix');
+  const numEl = document.getElementById('new-log-suffix-num');
+  if (!inp || !sel || !numEl) return;
+  const kind = sel.value;
+  numEl.style.display = kind ? '' : 'none';
+  if (kind === 'custom') {
+    numEl.placeholder = '-nightly';
+  } else {
+    numEl.placeholder = '1';
+    if (kind && !numEl.value.trim()) numEl.value = (kind === 'dev') ? '0' : '1';
+  }
+  const cur = inp.value.trim();
+  const m = _VLS_VER_CORE_RE.exec(cur);
+  if (m) {
+    const base = m[1] + m[2];
+    let suf = '';
+    const nv = numEl.value.trim();
+    if (kind === 'a' || kind === 'b' || kind === 'rc') suf = `-${kind}.${nv || '1'}`;
+    else if (kind === 'dev') suf = `.dev${nv || '0'}`;
+    else if (kind === 'post') suf = `.post${nv || '1'}`;
+    else if (kind === 'custom') suf = nv ? (nv.startsWith('-') || nv.startsWith('.') || nv.startsWith('+') ? nv : `-${nv}`) : '';
+    inp.value = base + suf;
+  }
+  _vlsRenderVerPreview(document.getElementById('new-log-ver-preview'), inp.value);
+}
+
 function syncMetaStripSummary(tag, color, dispVer, isHiddenDraft, extraMap) {
   const stEl = document.getElementById('meta-sum-status');
   if (stEl) {
@@ -130,7 +242,8 @@ function updateLivePreview(scrollSync = false) {
     if (m) { tag = m[1].toUpperCase(); summary = m[2].trim(); break; }
   }
   const dispVer = (document.getElementById('det-version') && document.getElementById('det-version').value.trim()) || state.activeVer || '';
-  const isPre = /(?:^|[-._])(alpha|beta|rc|pre|dev)(?:[-._0-9]*)$/i.test(dispVer);
+  const _detExtraPre = Array.isArray(state.extraPairs) && state.extraPairs.some(([k, v]) => String(k).trim() === 'prerelease' && String(v).trim().toLowerCase() === 'true');
+  const isPre = _detExtraPre || _vlsIsPrereleaseVersion(dispVer);
   let color = (state.palette && state.palette[tag]) || (_embedCfg && _embedCfg.default_color) || '#44D4BE';
   if (isPre && _embedCfg && _embedCfg.layout && _embedCfg.layout.prerelease_color) {
     color = _embedCfg.layout.prerelease_color;
@@ -405,6 +518,26 @@ function renderLists() {
     if (archInput && document.activeElement !== archInput) {
       archInput.value = archName;
     }
+    const pfxPreset = document.getElementById('ver-prefix-preset');
+    const pfxCustom = document.getElementById('ver-prefix-custom');
+    const schemeSel = document.getElementById('ver-scheme-select');
+    if (pfxPreset && pfxCustom && document.activeElement !== pfxPreset && document.activeElement !== pfxCustom) {
+      const cfgPfx = (d.config && typeof d.config.version_prefix === 'string') ? d.config.version_prefix : 'v';
+      const known = ['v', 'U', '', 'release-'];
+      if (known.includes(cfgPfx)) {
+        pfxPreset.value = cfgPfx;
+        pfxCustom.style.display = 'none';
+        pfxCustom.value = '';
+      } else {
+        pfxPreset.value = '__custom__';
+        pfxCustom.style.display = '';
+        pfxCustom.value = cfgPfx;
+      }
+    }
+    if (schemeSel && document.activeElement !== schemeSel) {
+      schemeSel.value = (d.config && d.config.version_scheme) || 'auto';
+    }
+    _vlsRenderVerPreview(document.getElementById('new-log-ver-preview'), document.getElementById('new-log-ver')?.value || '');
     const activeIsArchived = archivedLogs.some(l => l.version === state.activeVer);
 
     const _savedSeriesOpen = (() => { try { return JSON.parse(sessionStorage.getItem('azu_vls_series_open') || '{}'); } catch { return {}; } })();
@@ -487,12 +620,19 @@ async function loadManagedProjects() {
   const lockedPill = document.getElementById('locked-project-pill');
   const qRoot = new URLSearchParams(location.search).get('root') || '';
   if (qRoot) state.root = qRoot;
+  else if (!state.root && IS_HOSTED && typeof window.azuGetActiveRepo === 'function') {
+    const hubActive = window.azuGetActiveRepo();
+    if (hubActive) state.root = hubActive;
+  }
   if (IS_HOSTED) {
     try {
       const mp = await api('/managed-projects');
       if (mp && Array.isArray(mp.projects) && mp.projects.length === 1 && mp.projects[0].locked) {
         state.root = '';
-        if (sel) sel.style.display = 'none';
+        if (sel) {
+          if (sel._azuPickerApi) sel._azuPickerApi.setVisible(false);
+          else sel.style.display = 'none';
+        }
         if (browseBtn) browseBtn.style.display = 'none';
         if (_bkLink) _bkLink.style.display = 'none';
         if (lockedPill) {
@@ -503,7 +643,10 @@ async function loadManagedProjects() {
       }
     } catch {}
   }
-  if (sel) sel.style.display = '';
+  if (sel) {
+    if (sel._azuPickerApi) sel._azuPickerApi.setVisible(true);
+    else sel.style.display = '';
+  }
   if (browseBtn) browseBtn.style.display = '';
   if (_bkLink && IS_HOSTED) _bkLink.style.display = '';
   if (lockedPill) lockedPill.style.display = 'none';
@@ -530,10 +673,13 @@ async function loadManagedProjects() {
   }
   if (!opts.length) opts.push({ label: '目前專案', path: '' });
   const targetNorm = normPath(state.root);
+  const fmtTail = typeof window.azuFormatPathTail === 'function' ? window.azuFormatPathTail : (p) => p;
   sel.innerHTML = opts.map(o => {
     const isSel = state.root ? (normPath(o.path) === targetNorm) : (o.path === '');
-    return `<option value="${esc(o.path)}" ${isSel ? 'selected' : ''}>${esc(o.label)}</option>`;
+    const sub = o.path ? fmtTail(o.path, 2) : '';
+    return `<option value="${esc(o.path)}" data-icon="folder" data-sub="${esc(sub)}" title="${esc(o.path || o.label)}" ${isSel ? 'selected' : ''}>${esc(o.label)}</option>`;
   }).join('');
+  if (sel._azuPickerApi) sel._azuPickerApi.sync();
 }
 
 async function refreshState(reloadActive = false) {
@@ -613,10 +759,7 @@ async function _vlsSwitchProject(targetDir, opts = {}) {
   if (!dir) return false;
   const norm = window.azuNormPath;
   if (norm(state.root) === norm(dir)) {
-    if (sel) {
-      const hit = Array.from(sel.options || []).find((o) => norm(o.value) === norm(dir));
-      if (hit && sel.value !== hit.value) sel.value = hit.value;
-    }
+    if (sel && typeof window.azuSyncSelectByPath === 'function') window.azuSyncSelectByPath(sel, dir);
     return true;
   }
   if (state.dirty && !(await window.azuConfirm(window.azuTranslateText('目前日誌尚未儲存，確定要切換專案？')))) {
@@ -629,15 +772,14 @@ async function _vlsSwitchProject(targetDir, opts = {}) {
   bumpEmbedSyncSeq();
   if (opts.reloadManaged) await loadManagedProjects();
   if (sel) {
-    let hit = Array.from(sel.options || []).find((o) => norm(o.value) === norm(dir));
+    const hit = typeof window.azuSyncSelectByPath === 'function' ? window.azuSyncSelectByPath(sel, dir) : null;
     if (!hit) {
       const opt = document.createElement('option');
       opt.value = dir;
       opt.textContent = dir.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || dir;
       sel.appendChild(opt);
-      hit = opt;
+      sel.value = opt.value;
     }
-    sel.value = hit.value;
   }
   if (opts.notifyHub !== false && typeof window.azuNotifyActiveRepo === 'function') {
     window.azuNotifyActiveRepo(state.root);
@@ -675,6 +817,45 @@ document.getElementById('install-bat-btn').onclick = async () => {
   } catch (err) { toast(err.message, true); }
   finally { setLoading(false); }
 };
+
+const _pfxPresetEl = document.getElementById('ver-prefix-preset');
+const _pfxCustomEl = document.getElementById('ver-prefix-custom');
+if (_pfxPresetEl && _pfxCustomEl) {
+  _pfxPresetEl.onchange = () => {
+    _pfxCustomEl.style.display = _pfxPresetEl.value === '__custom__' ? '' : 'none';
+    if (_pfxPresetEl.value === '__custom__') _pfxCustomEl.focus();
+  };
+}
+const _saveVerCfgBtn = document.getElementById('save-ver-cfg-btn');
+if (_saveVerCfgBtn) _saveVerCfgBtn.onclick = async () => {
+  const pfx = _pfxPresetEl && _pfxPresetEl.value === '__custom__'
+    ? (_pfxCustomEl ? _pfxCustomEl.value.trim() : '')
+    : (_pfxPresetEl ? _pfxPresetEl.value : 'v');
+  if (/[\/\\]|\.\./.test(pfx) || !/^[A-Za-z0-9._-]{0,32}$/.test(pfx)) {
+    toast('版號前綴僅允許英數字與 . _ -（最長 32 字元）', true);
+    return;
+  }
+  const scheme = (document.getElementById('ver-scheme-select')?.value || 'auto').trim();
+  setLoading(true, '正在更新版號前綴與規則');
+  try {
+    const curCfg = Object.assign({}, (state.data && state.data.config) || {}, { version_prefix: pfx, version_scheme: scheme });
+    await api('/config', 'POST', curCfg);
+    await refreshState();
+    toast(`已套用前綴「${pfx || '(無)'}」與模式（${scheme}）`);
+  } catch (err) {
+    toast(err.message || '設定失敗', true);
+  } finally {
+    setLoading(false);
+  }
+};
+const _newLogVerEl = document.getElementById('new-log-ver');
+if (_newLogVerEl) _newLogVerEl.addEventListener('input', () => _vlsRenderVerPreview(document.getElementById('new-log-ver-preview'), _newLogVerEl.value));
+const _newLogSufSel = document.getElementById('new-log-suffix');
+const _newLogSufNum = document.getElementById('new-log-suffix-num');
+if (_newLogSufSel) _newLogSufSel.onchange = _vlsApplySuffixToNewVer;
+if (_newLogSufNum) _newLogSufNum.addEventListener('input', _vlsApplySuffixToNewVer);
+const _renameVerEl = document.getElementById('rename-ver-input');
+if (_renameVerEl) _renameVerEl.addEventListener('input', () => _vlsRenderVerPreview(document.getElementById('rename-ver-preview'), _renameVerEl.value));
 
 document.getElementById('save-archive-dir-btn').onclick = async () => {
   const val = (document.getElementById('archive-dir-input').value || '').trim();
@@ -770,9 +951,15 @@ document.getElementById('create-log-btn').onclick = async () => {
     await api('/logs/save', 'POST', {
       version: ver,
       markdown: tpl,
-      detail: { version: ver, date: new Date().toISOString().slice(0, 10), status: 'FEATURE', description: '' },
+      detail: Object.assign(
+        { version: ver, date: new Date().toISOString().slice(0, 10), status: 'FEATURE', description: '' },
+        _vlsIsPrereleaseVersion(ver) ? { prerelease: true } : {}
+      ),
     });
     document.getElementById('new-log-ver').value = '';
+    if (document.getElementById('new-log-suffix')) document.getElementById('new-log-suffix').value = '';
+    if (document.getElementById('new-log-suffix-num')) { document.getElementById('new-log-suffix-num').value = ''; document.getElementById('new-log-suffix-num').style.display = 'none'; }
+    _vlsRenderVerPreview(document.getElementById('new-log-ver-preview'), '');
     await refreshState();
     await openLog(ver);
     toast(`已建立 ${ver} 日誌`);
@@ -985,7 +1172,9 @@ if (_handoffGitBtn) _handoffGitBtn.onclick = async () => {
   const tagMsg = firstLine ? `Release ${version}: ${firstLine.slice(0, 120)}` : `Release ${version}`;
   const releaseTitle = firstLine ? `${version} — ${firstLine.slice(0, 80)}` : version;
   const releaseNotes = assembleReleaseBodyForCopy(md, status, summary);
-  const payload = { version, tagName: version, tagMsg, commitMsg, releaseTitle, releaseNotes, targetDir: state.root || '' };
+  const detExtraPre = Array.isArray(state.extraPairs) && state.extraPairs.some(([k, v]) => String(k).trim() === 'prerelease' && String(v).trim().toLowerCase() === 'true');
+  const prerelease = Boolean(detExtraPre || _vlsIsPrereleaseVersion(version));
+  const payload = { version, tagName: version, tagMsg, commitMsg, releaseTitle, releaseNotes, prerelease, targetDir: state.root || '' };
   if (window.parent && window.parent !== window) {
     window.parent.postMessage({ type: 'azu-release-handoff', tool: 'git-workbench', payload }, '*');
     toast(`已將 ${version} 發版資訊送至 Git 工作台`);
@@ -1260,6 +1449,7 @@ document.getElementById('next-ver-btns').onclick = (e) => {
   const b = e.target.closest('[data-ver]');
   if (b && b.dataset.ver) {
     document.getElementById('new-log-ver').value = b.dataset.ver;
+    _vlsApplySuffixToNewVer();
     document.getElementById('new-log-ver').focus();
   }
 };
@@ -2493,6 +2683,10 @@ function renderPreflightWizard(res, opts = {}) {
     scrollPfCardIntoView(targetFocusStep, { instant: Boolean(opts && opts.initialOpen) });
   }
 }
+window.addEventListener('message', (ev) => {
+  const d = ev && ev.data;
+  if (d && d.type === 'azu-registry-changed') loadManagedProjects().catch(() => {});
+});
 window.addEventListener('azu:langchange', () => {
   const pfDlgEl = document.getElementById('preflightModal');
   if (pfDlgEl && pfDlgEl.open && _lastPreflight) renderPreflightWizard(_lastPreflight);
@@ -2501,7 +2695,7 @@ window.addEventListener('azu:langchange', () => {
 (function _azuUpgradeVlsSelects() {
   const apply = () => {
     if (typeof window.azuUpgradeSelectToPicker !== 'function') return;
-    window.azuUpgradeSelectToPicker('project-select', { minWidth: '160px', maxWidth: '260px' });
+    window.azuUpgradeSelectToPicker('project-select', { minWidth: '170px', maxWidth: '260px', triggerIcon: 'folder', popClass: 'is-repo-picker' });
     window.azuUpgradeSelectToPicker('path-picker', { compact: true, minWidth: '110px', maxWidth: '170px', align: 'right' });
     window.azuUpgradeSelectToPicker('det-preset-sel', { compact: true, minWidth: '150px', maxWidth: '240px' });
   };

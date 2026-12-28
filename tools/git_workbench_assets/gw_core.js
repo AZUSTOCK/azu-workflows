@@ -3227,12 +3227,26 @@ document.addEventListener('keydown', (e) => {
       }
     };
   }
-  try {
-    const tabParam = new URLSearchParams(window.location.search).get('tab');
-    if (tabParam && ['changes', 'stash', 'branches', 'commits', 'tags', 'github', 'rules', 'advanced'].includes(tabParam)) {
-      if (typeof switchTab === 'function') switchTab(tabParam);
+  const applyGwQueryNav = (rawQuery) => {
+    try {
+      const q = new URLSearchParams(rawQuery || '');
+      const tabParam = q.get('tab');
+      if (tabParam && ['changes', 'stash', 'branches', 'commits', 'tags', 'github', 'rules', 'advanced'].includes(tabParam)) {
+        if (typeof switchTab === 'function') switchTab(tabParam);
+      }
+      const rtParam = q.get('rt');
+      if (rtParam) {
+        const rtBtn = document.querySelector(`[data-rt-mode="${rtParam}"]`);
+        if (rtBtn) rtBtn.click();
+      }
+    } catch (_) {}
+  };
+  applyGwQueryNav(window.location.search);
+  window.addEventListener('message', (ev) => {
+    if (ev && ev.data && ev.data.type === 'azu-tool-activated' && ev.data.query) {
+      applyGwQueryNav(ev.data.query);
     }
-  } catch (_) {}
+  });
 
   let _lastPushedTag = '';
   let _actionsFollowupTimer = null;
@@ -3291,7 +3305,6 @@ document.addEventListener('keydown', (e) => {
   }
 
   if (typeof window.azuUpgradeSelectToPicker === 'function') {
-    window.azuUpgradeSelectToPicker('repoSel', { minWidth: '150px', maxWidth: '260px' });
     window.azuUpgradeSelectToPicker('ghPrHead', { compact: true, mono: true, minWidth: '96px', maxWidth: '150px' });
     window.azuUpgradeSelectToPicker('ghPrBase', { compact: true, mono: true, minWidth: '96px', maxWidth: '150px' });
     window.azuUpgradeSelectToPicker('ghWfDispSel', { compact: true, flex: '1', minWidth: '150px', maxWidth: '280px' });

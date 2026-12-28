@@ -3,7 +3,9 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
+import gzip
 import json
+from urllib.parse import parse_qs, urlsplit
 import os
 import mimetypes
 import re
@@ -189,6 +191,31 @@ def start_managed_http_subproc(
     return _run()
 
 
+_COMPRESSIBLE_MIME_PREFIXES = (
+    "text/",
+    "application/javascript",
+    "application/json",
+    "image/svg+xml",
+)
+
+
+def _etag_matches(if_none_match: str, etag: str) -> bool:
+    if not if_none_match or not etag:
+        return False
+    norm_target = etag.strip()
+    if norm_target.startswith("W/"):
+        norm_target = norm_target[2:].strip()
+    for part in if_none_match.split(","):
+        tok = part.strip()
+        if tok == "*":
+            return True
+        if tok.startswith("W/"):
+            tok = tok[2:].strip()
+        if tok == norm_target:
+            return True
+    return False
+
+
 def send_bytes(
     handler,
     data: bytes,
@@ -197,11 +224,45 @@ def send_bytes(
     *,
     nosniff: bool = False,
     extra_headers: dict[str, str] | None = None,
+    etag: str | None = None,
+    cache_control: str = "no-store",
+    compress: bool = True,
 ) -> None:
+    req_headers = getattr(handler, "headers", None)
+    if etag and status == HTTPStatus.OK and req_headers is not None:
+        inm = req_headers.get("If-None-Match", "")
+        if _etag_matches(inm, etag):
+            handler.send_response(HTTPStatus.NOT_MODIFIED)
+            handler.send_header("ETag", etag)
+            handler.send_header("Cache-Control", cache_control)
+            if extra_headers:
+                for h_key, h_val in extra_headers.items():
+                    handler.send_header(h_key, h_val)
+            handler.end_headers()
+            return
+
+    payload = data
+    use_gzip = False
+    if (
+        compress
+        and status == HTTPStatus.OK
+        and len(data) >= 1024
+        and req_headers is not None
+        and any(content_type.startswith(p) for p in _COMPRESSIBLE_MIME_PREFIXES)
+        and "gzip" in (req_headers.get("Accept-Encoding") or "").lower()
+    ):
+        payload = gzip.compress(data, compresslevel=6)
+        use_gzip = True
+
     handler.send_response(status)
     handler.send_header("Content-Type", content_type)
-    handler.send_header("Content-Length", str(len(data)))
-    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("Content-Length", str(len(payload)))
+    handler.send_header("Cache-Control", cache_control)
+    if etag:
+        handler.send_header("ETag", etag)
+    if use_gzip:
+        handler.send_header("Content-Encoding", "gzip")
+        handler.send_header("Vary", "Accept-Encoding")
     if nosniff:
         handler.send_header("X-Content-Type-Options", "nosniff")
     if extra_headers:
@@ -209,7 +270,7 @@ def send_bytes(
             handler.send_header(h_key, h_val)
     handler.end_headers()
     try:
-        handler.wfile.write(data)
+        handler.wfile.write(payload)
     except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
         pass
 
@@ -576,6 +637,7 @@ def _git_output(repo_root: Path, args: list[str]) -> tuple[int, str]:
             encoding="utf-8",
             errors="replace",
             timeout=3,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
         )
         return proc.returncode, (proc.stdout or "").strip()
     except (OSError, subprocess.SubprocessError):
@@ -910,6 +972,122 @@ _MODAL_TRIGGER_TOKENS = (
 )
 
 
+def _build_lazy_i18n_bootstrap(i18n_path: Path) -> str:
+    """Return minimal JSON bootstrap (policy + display_defaults + shared_ui_*) for lazy i18n loading."""
+    if not i18n_path.is_file():
+        return '{"_lazy":true}'
+    try:
+        full = json.loads(i18n_path.read_text(encoding='utf-8'))
+    except (OSError, json.JSONDecodeError):
+        return '{"_lazy":true}'
+    if not isinstance(full, dict):
+        return '{"_lazy":true}'
+    shared_ui_keys = {k for k in full if isinstance(k, str) and k.startswith("shared_ui_")}
+    boot = {"_lazy": True}
+    for k in sorted({"meta", "policy", "display_defaults"} | shared_ui_keys):
+        if k in full:
+            boot[k] = full[k]
+    return json.dumps(boot, ensure_ascii=False, separators=(',', ':')).replace('</script>', r'<\/script>')
+
+
+def _slice_i18n_packs_for_lang(i18n_path: Path, lang: str) -> bytes:
+    """Return per-language sliced i18n_packs.json bytes to avoid shipping unused language tables."""
+    raw = i18n_path.read_bytes()
+    norm = (lang or "").strip().lower()
+    if not norm or norm in ("all", "full"):
+        return raw
+    try:
+        full = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return raw
+    if not isinstance(full, dict):
+        return raw
+    base_keep = {"meta", "policy", "display_defaults"} | {
+        k for k in full if isinstance(k, str) and k.startswith("shared_ui_")
+    }
+    if norm == "en":
+        keep = base_keep | {"zh_to_en", "zh_to_en_patterns"}
+    elif norm in ("zh", "zh-hant", "zh-tw"):
+        keep = base_keep | {"en_to_zh"}
+    else:
+        # Target language (e.g. ja) translates zh->en->lang and direct zh->lang
+        keep = base_keep | {"zh_to_en", "zh_to_en_patterns", f"en_to_{norm}", f"zh_to_{norm}"}
+    sliced = {k: v for k, v in full.items() if k in keep}
+    return json.dumps(sliced, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def _extract_tokens_css(css_path: Path) -> bytes:
+    if not css_path.is_file():
+        return b""
+    css_raw = css_path.read_text(encoding='utf-8')
+    token_end = '/* === AZU_GLOBAL_TOKENS_END === */'
+    comp_start = '/* === AZU_SHARED_COMPONENTS_START === */'
+    token_css = css_raw.split(token_end, 1)[0] if token_end in css_raw else ''
+    comp_css = css_raw.split(comp_start, 1)[1] if comp_start in css_raw else ''
+    return f'{token_css}\n{comp_css}'.strip().encode('utf-8')
+
+
+_THEME_BOOT_SCRIPT = (
+    '<script data-azu-wf-shared="theme-boot">'
+    '(function(){try{var p=new URLSearchParams(location.search).get("theme");'
+    'var t=(p==="light"||p==="dark")?p:(localStorage.getItem("azu-theme")||localStorage.getItem("azu-tool-theme")||localStorage.getItem("azu_theme")||"");'
+    'if(t==="light"||t==="dark"){document.documentElement.setAttribute("data-theme",t);}'
+    '}catch(e){}})();'
+    '</script>'
+)
+
+
+def _asset_ver_tag(p: Path) -> str:
+    try:
+        st = p.stat()
+        return f"{st.st_mtime_ns:x}-{st.st_size:x}"
+    except OSError:
+        return "0"
+
+
+def _build_external_shared_ui_snippet(
+    base: Path,
+    *,
+    want_css: bool,
+    want_diff: bool,
+    want_modals: bool,
+) -> bytes:
+    svgs_json = _compact_json_for_script(base / 'svgs.json')
+    i18n_path = base / 'i18n_packs.json'
+    css_path = base / 'base_ui.css'
+    i18n_boot = _build_lazy_i18n_bootstrap(i18n_path)
+    i18n_ver = _asset_ver_tag(i18n_path)
+    css_href = (
+        f'/assets/shared/base_ui.css?v={_asset_ver_tag(css_path)}'
+        if want_css
+        else f'/assets/shared/base_ui_tokens.css?v={_asset_ver_tag(css_path)}'
+    )
+    css_tag = (
+        f'<link rel="stylesheet" data-azu-wf-shared="{"css" if want_css else "tokens"}" href="{css_href}">'
+        if css_path.is_file()
+        else ''
+    )
+    script_names = ['shared_ui.js', 'shared_ui_widgets.js', 'shared_ui_layout.js']
+    if want_modals:
+        script_names.append('shared_ui_modals.js')
+    script_names.append('markdown.js')
+    if want_diff:
+        script_names.append('diff_ui.js')
+    ext_scripts = ''.join(
+        f'<script src="/assets/shared/{name}?v={_asset_ver_tag(base / name)}"></script>'
+        for name in script_names
+        if (base / name).is_file()
+    )
+    return (
+        f'{_THEME_BOOT_SCRIPT}{css_tag}'
+        f'<script data-azu-wf-shared="ui">'
+        f'window.AZU_WF_SVGS={svgs_json};'
+        f'window.AZU_I18N_PACKS={i18n_boot};'
+        f'window.AZU_I18N_PACK_URL="/assets/shared/i18n_packs.json?v={i18n_ver}";'
+        f'</script>{ext_scripts}'
+    ).encode('utf-8')
+
+
 def inject_shared_ui(
     html_bytes: bytes,
     root_dir: Path | None = None,
@@ -917,6 +1095,7 @@ def inject_shared_ui(
     include_base_css: bool = False,
     include_diff_ui: bool | None = True,
     include_modals: bool | None = None,
+    external_assets: bool = False,
 ) -> bytes:
     """Inject global SVG registry, shared UI scripts, and optional base_ui.css / diff_ui.js / modals (mtime-cached)."""
     if b'data-azu-wf-shared="ui"' in html_bytes:
@@ -958,11 +1137,16 @@ def inject_shared_ui(
         + ((modals_js_path,) if want_modals else ())
         + ((diff_js_path,) if want_diff else ())
     )
-    cache_key = (str(base), want_css, want_diff, want_modals)
+    cache_key = (str(base), want_css, want_diff, want_modals, bool(external_assets))
     sig = _asset_stat_sig(watched)
     cached = _SHARED_UI_CACHE.get(cache_key)
     if cached is not None and cached[0] == sig:
         snippet = cached[1]
+    elif external_assets:
+        snippet = _build_external_shared_ui_snippet(
+            base, want_css=want_css, want_diff=want_diff, want_modals=want_modals
+        )
+        _SHARED_UI_CACHE[cache_key] = (sig, snippet)
     else:
         svgs_json = _compact_json_for_script(svgs_path)
         ui_parts = [
@@ -1042,7 +1226,21 @@ _UI_ASSET_MOUNTS: dict[str, str] = {
 _UI_ASSET_MIME: dict[str, str] = {
     ".css": "text/css; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
 }
+
+_SHARED_ASSET_ALLOWLIST: frozenset[str] = frozenset({
+    "base_ui.css",
+    "base_ui_tokens.css",
+    "shared_ui.js",
+    "shared_ui_widgets.js",
+    "shared_ui_layout.js",
+    "shared_ui_modals.js",
+    "markdown.js",
+    "diff_ui.js",
+    "svgs.json",
+    "i18n_packs.json",
+})
 
 _UI_ASSET_TAG_RE = re.compile(
     r"""(?:href|src)=["'](/assets/(?:"""
@@ -1075,14 +1273,50 @@ def resolve_ui_asset_path(req_path: str, wf_root: Path | None = None) -> Path | 
 
 
 def serve_ui_asset(handler, req_path: str, wf_root: Path | None = None) -> bool:
-    """Serve modular UI .css/.js files mounted under /assets/<namespace>/<filename>."""
+    """Serve modular UI .css/.js/.json files mounted under /assets/<namespace>/<filename> with ETag & gzip."""
     if not req_path or not req_path.startswith("/assets/"):
         return False
+    raw_url = getattr(handler, "path", "") or req_path
+    qs = parse_qs(urlsplit(raw_url).query)
+    has_ver = bool((qs.get("v") or [""])[0])
+    cache_ctrl = "public, max-age=3600" if has_ver else "public, max-age=0, must-revalidate"
+
+    if req_path.startswith("/assets/shared/"):
+        parts = [p for p in req_path.split("/") if p]
+        if len(parts) != 3 or parts[2] not in _SHARED_ASSET_ALLOWLIST:
+            return False
+        fname = parts[2]
+        tools_dir = _resolve_asset_dir(wf_root)
+        if fname == "base_ui_tokens.css":
+            src = tools_dir / "base_ui.css"
+            if not src.is_file():
+                return False
+            st = src.stat()
+            etag = f'"azu-tokens-{st.st_mtime_ns:x}-{st.st_size:x}"'
+            send_bytes(handler, _extract_tokens_css(src), _UI_ASSET_MIME[".css"], etag=etag, cache_control=cache_ctrl, nosniff=True)
+            return True
+        target = tools_dir / fname
+        if not target.is_file():
+            return False
+        st = target.stat()
+        if fname == "i18n_packs.json":
+            lang_q = ((qs.get("lang") or [""])[0]).strip().lower()
+            etag = f'"azu-i18n-{lang_q or "all"}-{st.st_mtime_ns:x}-{st.st_size:x}"'
+            payload = _slice_i18n_packs_for_lang(target, lang_q)
+            send_bytes(handler, payload, _UI_ASSET_MIME[".json"], etag=etag, cache_control=cache_ctrl, nosniff=True)
+            return True
+        mime = _UI_ASSET_MIME.get(target.suffix.lower(), "application/octet-stream")
+        etag = f'"azu-{fname}-{st.st_mtime_ns:x}-{st.st_size:x}"'
+        send_bytes(handler, target.read_bytes(), mime, etag=etag, cache_control=cache_ctrl, nosniff=True)
+        return True
+
     target = resolve_ui_asset_path(req_path, wf_root=wf_root)
     if target is None:
         return False
+    st = target.stat()
     mime = _UI_ASSET_MIME[target.suffix.lower()]
-    send_bytes(handler, target.read_bytes(), mime)
+    etag = f'"azu-{target.name}-{st.st_mtime_ns:x}-{st.st_size:x}"'
+    send_bytes(handler, target.read_bytes(), mime, etag=etag, cache_control=cache_ctrl, nosniff=True)
     return True
 
 
@@ -1234,7 +1468,7 @@ def make_tool_handler(
             if serve_ui_asset(self, path, root_p):
                 return
             if path in ("/", "/index.html") or path in extra_html_paths:
-                body = inject_shared_ui(html_p.read_bytes(), root_p, include_base_css=include_base_css, include_diff_ui=None)
+                body = inject_shared_ui(html_p.read_bytes(), root_p, include_base_css=include_base_css, include_diff_ui=None, external_assets=True)
                 send_bytes(self, body, "text/html; charset=utf-8", nosniff=True)
                 return
             if path == "/api/versions":
@@ -1618,6 +1852,7 @@ def detect_github_slug(target_dir: str | Path, fallback_name: str = "") -> str:
             r = subprocess.run(
                 ["git", "-C", str(resolved), "remote", "get-url", "origin"],
                 capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=4,
+                env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
             )
             if r.returncode == 0:
                 url = r.stdout.strip()
@@ -2436,6 +2671,7 @@ def _run_git_ls_files(repo_str: str) -> frozenset[str]:
             cwd=repo_str,
             capture_output=True,
             timeout=5,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
         )
         if r.returncode != 0:
             return frozenset()

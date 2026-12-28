@@ -995,12 +995,13 @@ $("openConfirmBtn").addEventListener("click", async () => {
   _confirmHasObs = hasObs;
   const hasMod = diffFiles.some(_isModifiedConfirmFile);
   $("overwriteWrap").style.display = (hasMod || diffFiles.length > 0) ? "inline-flex" : "none";
+  const subEl = $("confirmSub");
+  if (subEl) subEl.textContent = `${t("modal_target")}${targetInfo.path || ""}`;
   const nonGitWarn = !targetInfo.is_git
-    ? `<p style="color:#fbbf24;margin:4px 0 0;flex:0 0 auto;">${esc(t("modal_non_git"))}</p>` : "";
+    ? `<p style="color:#fbbf24;margin:0 0 8px;flex:0 0 auto;">${esc(t("modal_non_git"))}</p>` : "";
   $("confirmBody").innerHTML = `
-    <div style="flex:0 0 auto;">${esc(t("modal_target"))}<code>${esc(targetInfo.path)}</code></div>
     ${nonGitWarn}
-    <div id="confirmDiffMount" style="margin-top:8px;"></div>
+    <div id="confirmDiffMount" style="flex:1 1 auto;min-height:0;display:flex;flex-direction:column;"></div>
   `;
   if (window.AzuDiffUI) {
     _confirmDiffCtrl = window.AzuDiffUI.renderFileDiffs($("confirmDiffMount"), diffFiles, {
@@ -1024,6 +1025,7 @@ $("openConfirmBtn").addEventListener("click", async () => {
 function _closeConfirmModal() { $("confirmModal").classList.remove("open"); }
 $("cancelModalBtn").addEventListener("click", _closeConfirmModal);
 if ($("closeConfirmModalBtn")) $("closeConfirmModalBtn").addEventListener("click", _closeConfirmModal);
+if ($("confirmModal")) $("confirmModal").addEventListener("click", (e) => { if (e.target === $("confirmModal")) _closeConfirmModal(); });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && $("confirmModal") && $("confirmModal").classList.contains("open")) _closeConfirmModal();
 });
@@ -1297,3 +1299,412 @@ function renderTrackedRepos() {
   }
 }
 
+// ── 4-Step PyPI Package Publishing Wizard (reusing window.azuOpenStepperModal) ──
+(() => {
+  const _tr = (zh) => (typeof azuTr === "function" ? azuTr(zh) : zh);
+
+  function _getPypiPayload() {
+    return {
+      target_dir: ($("targetDir") && $("targetDir").value || "").trim(),
+      package_name: ($("p_package_name") && $("p_package_name").value || "").trim(),
+      environment_name: ($("p_env_name") && $("p_env_name").value || "pypi").trim() || "pypi",
+      enable_testpypi: Boolean($("p_pypi_testpypi") && $("p_pypi_testpypi").checked),
+      owner_repo: ($("p_owner_repo") && $("p_owner_repo").value || "").trim(),
+    };
+  }
+
+  async function refreshPypiWizBadge() {
+    const badge = $("pypiWizCountBadge");
+    if (!badge) return;
+    const payload = _getPypiPayload();
+    if (!payload.target_dir || !($("wf_pypi") && $("wf_pypi").checked)) {
+      badge.style.display = "none";
+      return;
+    }
+    try {
+      const res = await _wizFetch("/api/pypi/readiness", payload, { checkOk: false });
+      if (!res || !res.ok) {
+        badge.style.display = "none";
+        return;
+      }
+      const done = Number(res.done_count || 0);
+      const total = Number(res.total_count || 4);
+      badge.textContent = `${done}/${total}`;
+      badge.className = `pill ${res.all_done ? "ok" : "warn"}`;
+      badge.style.display = "inline-flex";
+    } catch (_) {
+      badge.style.display = "none";
+    }
+  }
+  window.refreshPypiWizBadge = refreshPypiWizBadge;
+
+  async function openPypiStepperWizard() {
+    if (typeof window.azuOpenStepperModal !== "function") {
+      toast(_tr("步驟精靈元件尚未載入"), true);
+      return;
+    }
+    const payload = _getPypiPayload();
+    if (!payload.target_dir) {
+      toast(_tr("請先選擇目標專案資料夾"), true);
+      return;
+    }
+    let rd = null;
+    try {
+      rd = await _wizFetch("/api/pypi/readiness", payload, { checkOk: false });
+    } catch (err) {
+      toast((err && err.message) || _tr("無法讀取 PyPI 就緒狀態"), true);
+      return;
+    }
+    if (!rd || !rd.ok) {
+      toast((rd && rd.error) || _tr("無法讀取 PyPI 就緒狀態"), true);
+      return;
+    }
+    if (rd.package_name && $("p_package_name") && !$("p_package_name").value.trim()) {
+      $("p_package_name").value = rd.package_name;
+    }
+
+    const firstUndone = (r) => {
+      const st = (r && r.steps) || {};
+      if (!st.structure || !st.structure.done) return "1";
+      if (!st.workflow || !st.workflow.done) return "2";
+      if (!st.verify || !st.verify.done) return "3";
+      if (!st.oidc || !st.oidc.done) return "4";
+      return "4";
+    };
+
+    const st0 = rd.steps || {};
+    window.azuOpenStepperModal({
+      id: "azuPypiWizBackdrop",
+      title: t("pypi_wiz_title"),
+      icon: "sparkle",
+      overallBadge: {
+        text: rd.all_done ? _tr("已就緒 (4/4)") : `${_tr("進度")} ${rd.done_count || 0}/4`,
+        cls: rd.all_done ? "ok" : "warn",
+      },
+      headerActionsHtml: `<button type="button" class="azu-btn small" id="pypiWizRefreshBtn"><span data-svg="refresh"></span><span>${esc(_tr("重新偵測"))}</span></button>`,
+      rightExtraTab: { id: "oidc", label: t("pypi_wiz_tab_oidc"), position: "second", defaultActive: false },
+      collapsibleDone: true,
+      autoAdvance: true,
+      initialFocusStep: firstUndone(rd),
+      footHint: t("pypi_wiz_hint"),
+      doneText: _tr("完成並關閉"),
+      steps: [
+        {
+          id: "1",
+          label: t("pypi_wiz_step1_lbl"),
+          title: t("pypi_wiz_step1_title"),
+          desc: t("pypi_wiz_step1_desc"),
+          state: st0.structure && st0.structure.done ? "ok" : "warn",
+          badge: st0.structure && st0.structure.done ? _tr("已完成") : _tr("待設定"),
+          badgeCls: st0.structure && st0.structure.done ? "ok" : "warn",
+          bodyHtml: `<div id="pypiWizS1Info" style="font-size:12px;color:var(--muted);margin-bottom:8px;"></div>
+            <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
+              <button type="button" class="azu-btn small primary" id="pypiWizScaffoldBtn">${esc(_tr("建立基礎 pyproject.toml 與骨架"))}</button>
+            </div>`,
+        },
+        {
+          id: "2",
+          label: t("pypi_wiz_step2_lbl"),
+          title: t("pypi_wiz_step2_title"),
+          desc: t("pypi_wiz_step2_desc"),
+          state: st0.workflow && st0.workflow.done ? "ok" : "",
+          badge: st0.workflow && st0.workflow.done ? _tr("已完成") : _tr("待寫入"),
+          badgeCls: st0.workflow && st0.workflow.done ? "ok" : "",
+          bodyHtml: `<div id="pypiWizS2Info" style="font-size:12px;color:var(--muted);margin-bottom:8px;"></div>
+            <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
+              <button type="button" class="azu-btn small primary" id="pypiWizWriteWfBtn">${esc(_tr("預覽差異並寫入工作流"))}</button>
+            </div>`,
+        },
+        {
+          id: "3",
+          label: t("pypi_wiz_step3_lbl"),
+          title: t("pypi_wiz_step3_title"),
+          desc: t("pypi_wiz_step3_desc"),
+          state: st0.verify && st0.verify.done ? "ok" : "",
+          badge: st0.verify && st0.verify.done ? _tr("已驗證") : _tr("待驗證"),
+          badgeCls: st0.verify && st0.verify.done ? "ok" : "",
+          bodyHtml: `<div id="pypiWizS3Info" style="font-size:12px;color:var(--muted);margin-bottom:8px;"></div>
+            <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
+              <button type="button" class="azu-btn small primary" id="pypiWizVerifyBtn">${esc(_tr("執行本機 Wheel 建置與驗證"))}</button>
+            </div>`,
+        },
+        {
+          id: "4",
+          label: t("pypi_wiz_step4_lbl"),
+          title: t("pypi_wiz_step4_title"),
+          desc: t("pypi_wiz_step4_desc"),
+          state: st0.oidc && st0.oidc.done ? "ok" : "",
+          badge: st0.oidc && st0.oidc.done ? _tr("已確認") : _tr("待綁定"),
+          badgeCls: st0.oidc && st0.oidc.done ? "ok" : "",
+          bodyHtml: `<div id="pypiWizS4Info" style="font-size:12px;color:var(--muted);margin-bottom:8px;"></div>
+            <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
+              <button type="button" class="azu-btn small" id="pypiWizShowOidcBtn">${esc(_tr("開啟 OIDC 對照表"))}</button>
+              <button type="button" class="azu-btn small primary" id="pypiWizConfirmOidcBtn">${esc(_tr("標記已完成綁定"))}</button>
+            </div>`,
+        },
+      ],
+      onMount: (ctl) => {
+        const q = (id) => ctl.backdrop.querySelector("#" + id);
+        let cur = rd;
+
+        const renderOidcPane = (r) => {
+          const pane = typeof ctl.getExtraPane === "function" ? ctl.getExtraPane() : null;
+          if (!pane) return;
+          const o = (r && r.steps && r.steps.oidc) || {};
+          const rows = [
+            ["Owner", o.owner || _tr("（請填入 GitHub Owner）")],
+            ["Repository", o.repo || r.repo_name || ""],
+            ["Workflow filename", o.workflow_filename || "pypi-publish.yml"],
+            ["Environment name", o.environment_name || "pypi"],
+          ];
+          if (o.enable_testpypi) {
+            rows.push(["TestPyPI Environment", o.testpypi_environment || "testpypi"]);
+          }
+          const rowsHtml = rows.map(([k, v]) => `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--panel-2);">
+              <div style="min-width:0;">
+                <div style="font-size:11px;color:var(--muted);">${esc(k)}</div>
+                <div class="mono" style="font-size:12.5px;font-weight:600;color:var(--text);word-break:break-all;">${esc(v)}</div>
+              </div>
+              <button type="button" class="azu-btn small pypi-oidc-copy" data-copy-val="${esc(v)}" title="${esc(_tr("複製"))}"><span data-svg="copy"></span><span>${esc(_tr("複製"))}</span></button>
+            </div>
+          `).join("");
+          pane.innerHTML = `
+            <div style="padding:12px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;scrollbar-gutter:stable;height:100%;">
+              <div style="font-size:12px;color:var(--muted);line-height:1.5;">${esc(_tr("於 GitHub 建立對應 Environment 後，至 PyPI Trusted Publishing 貼上下列欄位即可免 API Token 自動發佈："))}</div>
+              <div style="display:flex;flex-direction:column;gap:6px;">${rowsHtml}</div>
+              <div class="azu-row" style="gap:6px;flex-wrap:wrap;margin-top:4px;">
+                <a class="azu-btn small" href="${esc(o.github_env_url || "https://github.com")}" target="_blank" rel="noopener"><span data-svg="externalLink"></span><span>${esc(_tr("前往 GitHub Environments"))}</span></a>
+                <a class="azu-btn small" href="${esc(o.pypi_publish_url || "https://pypi.org/manage/account/publishing/")}" target="_blank" rel="noopener"><span data-svg="externalLink"></span><span>${esc(_tr("前往 PyPI Publishing"))}</span></a>
+                ${o.enable_testpypi ? `<a class="azu-btn small" href="${esc(o.testpypi_publish_url || "https://test.pypi.org/manage/account/publishing/")}" target="_blank" rel="noopener"><span data-svg="externalLink"></span><span>${esc(_tr("前往 TestPyPI Publishing"))}</span></a>` : ""}
+              </div>
+            </div>
+          `;
+          if (typeof window.azuHydrateSvgs === "function") window.azuHydrateSvgs(pane);
+          pane.querySelectorAll(".pypi-oidc-copy").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              const val = btn.getAttribute("data-copy-val") || "";
+              try {
+                await navigator.clipboard.writeText(val);
+                toast(`${_tr("已複製：")}${val}`);
+              } catch (_) {
+                toast(_tr("複製失敗，請手動選取"), true);
+              }
+            });
+          });
+        };
+
+        const syncUi = (r, autoFocus) => {
+          cur = r;
+          const s = (r && r.steps) || {};
+          const s1 = s.structure || {};
+          const s2 = s.workflow || {};
+          const s3 = s.verify || {};
+          const s4 = s.oidc || {};
+
+          ctl.setOverallBadge(
+            r.all_done ? _tr("已就緒 (4/4)") : `${_tr("進度")} ${r.done_count || 0}/4`,
+            r.all_done ? "ok" : "warn"
+          );
+          ctl.setStep("1", { state: s1.done ? "ok" : "warn", badge: s1.done ? _tr("已完成") : _tr("待設定"), badgeCls: s1.done ? "ok" : "warn", autoAdvance: false });
+          ctl.setStep("2", { state: s2.done ? "ok" : "", badge: s2.done ? _tr("已完成") : _tr("待寫入"), badgeCls: s2.done ? "ok" : "", autoAdvance: false });
+          ctl.setStep("3", { state: s3.done ? "ok" : "", badge: s3.done ? _tr("已驗證") : _tr("待驗證"), badgeCls: s3.done ? "ok" : "", autoAdvance: false });
+          ctl.setStep("4", { state: s4.done ? "ok" : "", badge: s4.done ? _tr("已確認") : _tr("待綁定"), badgeCls: s4.done ? "ok" : "", autoAdvance: false });
+
+          const s1El = q("pypiWizS1Info");
+          if (s1El) {
+            const parts = [];
+            parts.push(`pyproject.toml: ${s1.has_pyproject ? _tr("已存在") : _tr("缺少")}`);
+            parts.push(`__init__.py: ${s1.has_pkg_init ? (s1.pkg_init_rel || _tr("已存在")) : _tr("缺少")}`);
+            if (s1.version) parts.push(`version: ${s1.version}`);
+            s1El.textContent = parts.join(" · ");
+          }
+          const scaffBtn = q("pypiWizScaffoldBtn");
+          if (scaffBtn) {
+            scaffBtn.textContent = s1.done ? _tr("重新檢查結構") : _tr("建立基礎 pyproject.toml 與骨架");
+            scaffBtn.className = s1.done ? "azu-btn small" : "azu-btn small primary";
+            scaffBtn.disabled = false;
+          }
+
+          const s2El = q("pypiWizS2Info");
+          if (s2El) {
+            s2El.textContent = s2.done
+              ? `${_tr("已偵測工作流：")}${s2.path || ".github/workflows/pypi-publish.yml"}`
+              : `${_tr("尚未建立：")}${s2.path || ".github/workflows/pypi-publish.yml"}`;
+          }
+          const wfBtn = q("pypiWizWriteWfBtn");
+          if (wfBtn) {
+            wfBtn.textContent = s2.done ? _tr("檢視差異／更新工作流") : _tr("預覽差異並寫入工作流");
+            wfBtn.className = s2.done ? "azu-btn small" : "azu-btn small primary";
+          }
+
+          const s3El = q("pypiWizS3Info");
+          if (s3El) {
+            s3El.textContent = s3.done
+              ? `${_tr("上次驗證通過：")}${s3.last_wheel || "wheel OK"}`
+              : _tr("尚未於本機執行 Wheel 建置與乾淨 venv 導入驗證。");
+          }
+
+          const s4El = q("pypiWizS4Info");
+          if (s4El) {
+            s4El.textContent = s4.done
+              ? `${_tr("已標記完成 OIDC 綁定（Environment：")}${s4.environment_name || "pypi"}）`
+              : `${_tr("請確認右側 OIDC 對照表並於 GitHub／PyPI 綁定 Environment：")}${s4.environment_name || "pypi"}`;
+          }
+          const oidcBtn = q("pypiWizConfirmOidcBtn");
+          if (oidcBtn) {
+            oidcBtn.textContent = s4.done ? _tr("取消綁定標記") : _tr("標記已完成綁定");
+            oidcBtn.className = s4.done ? "azu-btn small" : "azu-btn small primary";
+            oidcBtn.disabled = false;
+          }
+
+          renderOidcPane(r);
+          refreshPypiWizBadge();
+          if (autoFocus && typeof ctl.focusStep === "function") {
+            const nxt = firstUndone(r);
+            ctl.focusStep(nxt, { scroll: true, expand: true, collapseDone: true });
+            if (nxt === "4" && typeof ctl.setRightTab === "function") ctl.setRightTab("extra");
+          }
+        };
+
+        const reloadReadiness = async (autoFocus) => {
+          const res = await _wizFetch("/api/pypi/readiness", _getPypiPayload(), { checkOk: false });
+          if (res && res.ok) syncUi(res, autoFocus);
+          return res;
+        };
+
+        syncUi(rd, false);
+        ctl.appendLog(`[INFO] ${_tr("目標專案：")}${rd.target_dir}\n[INFO] ${_tr("套件名稱：")}${rd.package_name || _tr("（尚未指定）")}`);
+        if (firstUndone(rd) === "4" && typeof ctl.setRightTab === "function") ctl.setRightTab("extra");
+
+        const refBtn = q("pypiWizRefreshBtn");
+        if (refBtn) {
+          refBtn.addEventListener("click", () => {
+            window.azuWithBtnBusy(refBtn, _tr("偵測中…"), async () => {
+              await reloadReadiness(false);
+              ctl.appendLog(`[OK] ${_tr("已重新偵測 PyPI 就緒狀態。")}`);
+            });
+          });
+        }
+
+        const scaffBtn = q("pypiWizScaffoldBtn");
+        if (scaffBtn) {
+          scaffBtn.addEventListener("click", () => {
+            window.azuWithBtnBusy(scaffBtn, _tr("處理中…"), async () => {
+              const pl = _getPypiPayload();
+              if (!pl.package_name && cur && cur.package_name) pl.package_name = cur.package_name;
+              if (!pl.package_name) {
+                toast(_tr("請先在設定面板填寫 package_name（Python import 名稱）"), true);
+                return;
+              }
+              if (cur && cur.steps && cur.steps.structure && cur.steps.structure.done) {
+                await reloadReadiness(true);
+                ctl.appendLog(`[OK] ${_tr("套件結構檢查通過。")}`);
+                return;
+              }
+              ctl.setTermState(_tr("建立中…"), "run");
+              if (typeof ctl.setRightTab === "function") ctl.setRightTab("term");
+              const res = await _wizFetch("/api/pypi/scaffold", pl, { checkOk: false });
+              if (!res || !res.ok) {
+                ctl.setTermState(_tr("失敗"), "err");
+                ctl.appendLog(`[ERROR] ${(res && res.error) || _tr("建立失敗")}`);
+                toast((res && res.error) || _tr("建立失敗"), true);
+                return;
+              }
+              ctl.setTermState(_tr("完成"), "ok");
+              const created = (res.created || []).join(", ") || _tr("無新增（已存在）");
+              ctl.appendLog(`[OK] ${_tr("已建立：")}${created}`);
+              if (res.readiness) syncUi(res.readiness, true);
+              await refreshAll(true);
+            });
+          });
+        }
+
+        const wfBtn = q("pypiWizWriteWfBtn");
+        if (wfBtn) {
+          wfBtn.addEventListener("click", () => {
+            const cBtn = $("openConfirmBtn");
+            if (!cBtn || cBtn.disabled) {
+              toast(_tr("請先在設定面板補齊必要欄位（例如 package_name）後再寫入工作流"), true);
+              ctl.close();
+              if ($("p_package_name")) $("p_package_name").focus();
+              return;
+            }
+            ctl.close();
+            cBtn.click();
+          });
+        }
+
+        const verifyBtn = q("pypiWizVerifyBtn");
+        if (verifyBtn) {
+          verifyBtn.addEventListener("click", () => {
+            window.azuWithBtnBusy(verifyBtn, _tr("驗證中…"), async () => {
+              const pl = _getPypiPayload();
+              if (!pl.package_name && cur && cur.package_name) pl.package_name = cur.package_name;
+              ctl.setStep("3", { state: "run", badge: _tr("驗證中…") });
+              ctl.setTermState(_tr("建置與驗證中…"), "run");
+              if (typeof ctl.setRightTab === "function") ctl.setRightTab("term");
+              const res = await _wizFetch("/api/pypi/verify-wheel", pl, { checkOk: false });
+              if (!res || !res.ok) {
+                ctl.setStep("3", { state: "err", badge: _tr("失敗"), badgeCls: "warn" });
+                ctl.setTermState(_tr("失敗"), "err");
+                ctl.appendLog(`[ERROR] ${(res && res.error) || _tr("驗證失敗")}`);
+                toast((res && res.error) || _tr("驗證失敗"), true);
+                return;
+              }
+              if (res.log) ctl.appendLog(res.log);
+              if (res.passed) {
+                ctl.setTermState(_tr("驗證通過"), "ok");
+                toast(_tr("本機 Wheel 建置與導入驗證通過！"));
+                if (res.readiness) syncUi(res.readiness, true);
+              } else {
+                ctl.setStep("3", { state: "warn", badge: _tr("未通過"), badgeCls: "warn" });
+                ctl.setTermState(_tr("未通過"), "err");
+                toast(_tr("Wheel 驗證未通過，請檢視右側終端輸出"), true);
+              }
+            });
+          });
+        }
+
+        const showOidcBtn = q("pypiWizShowOidcBtn");
+        if (showOidcBtn) {
+          showOidcBtn.addEventListener("click", () => {
+            if (typeof ctl.setRightTab === "function") ctl.setRightTab("extra");
+          });
+        }
+
+        const oidcBtn = q("pypiWizConfirmOidcBtn");
+        if (oidcBtn) {
+          oidcBtn.addEventListener("click", () => {
+            window.azuWithBtnBusy(oidcBtn, _tr("儲存中…"), async () => {
+              const nextVal = !(cur && cur.steps && cur.steps.oidc && cur.steps.oidc.done);
+              const res = await _wizFetch("/api/pypi/oidc-confirm", Object.assign(_getPypiPayload(), { confirmed: nextVal }), { checkOk: false });
+              if (!res || !res.ok) {
+                toast((res && res.error) || _tr("更新失敗"), true);
+                return;
+              }
+              ctl.appendLog(`[OK] ${nextVal ? _tr("已標記完成 PyPI OIDC 綁定。") : _tr("已取消 PyPI OIDC 完成標記。")}`);
+              if (res.readiness) syncUi(res.readiness, false);
+            });
+          });
+        }
+      },
+      onClose: () => {
+        refreshPypiWizBadge();
+      },
+    });
+  }
+
+  const openBtn = $("openPypiWizBtn");
+  if (openBtn) {
+    openBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openPypiStepperWizard();
+    });
+  }
+  ["p_package_name", "p_env_name", "p_pypi_testpypi", "targetDir"].forEach((id) => {
+    const el = $(id);
+    if (el) el.addEventListener("change", () => refreshPypiWizBadge());
+  });
+})();

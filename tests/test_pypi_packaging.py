@@ -423,6 +423,18 @@ class TestUnifiedCli(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("usage: azu git", proc.stdout)
 
+        # In-process check: _invoke_subcommand must force prog="azu git" even if Python 3.14
+        # argparse defaults prog to `python.exe -m azu_workflows` when prog=None, and restore __init__.
+        import argparse
+        orig_ap_init = argparse.ArgumentParser.__init__
+        out_help = io.StringIO()
+        with mock.patch("sys.stdout", out_help):
+            with self.assertRaises(SystemExit) as cm_help:
+                azu_cli._invoke_subcommand("azu git", "tools.git_workbench", ["--help"])
+        self.assertEqual(cm_help.exception.code, 0)
+        self.assertIn("usage: azu git", out_help.getvalue())
+        self.assertIs(argparse.ArgumentParser.__init__, orig_ap_init)
+
         # KeyboardInterrupt returns standard POSIX 130
         with mock.patch.object(azu_cli, "_invoke_subcommand", side_effect=KeyboardInterrupt):
             self.assertEqual(azu_cli.main(["git"]), 130)
@@ -544,6 +556,7 @@ class TestAuditBatch1And2Regressions(unittest.TestCase):
             self.assertTrue(any("collides with" in c for c in res["conflicts"]))
 
     def test_b2_c2_b3_pyproject_python310_no_azucout_and_verify_distributions_tags(self):
+        import sys
         from scripts import verify_distributions as vd
 
         pp = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
@@ -554,6 +567,31 @@ class TestAuditBatch1And2Regressions(unittest.TestCase):
         self.assertEqual(str(vd._normalize_release_tag("v0.2.0")), "0.2.0")
         with self.assertRaises(ValueError):
             vd._normalize_release_tag("not-a-version")
+        self.assertEqual(str(vd._normalize_release_tag("release-0.2.0-rc.1")), "0.2.0rc1")
+        self.assertEqual(str(vd._normalize_release_tag("tool2-v0.2.0", tag_prefix="tool2-v")), "0.2.0")
+        with self.assertRaises(ValueError):
+            vd._normalize_release_tag("0.2.0+local1")
+        self.assertEqual(str(vd._normalize_release_tag("0.2.0+local1", allow_local=True)), "0.2.0+local1")
+        with self.assertRaises(ValueError):
+            vd._normalize_release_tag("U0.2.0-hotfix")
+
+        # Isolated mode (`python -I`, as invoked by CI) must still import sibling log_utils cleanly
+        repo_root = Path(__file__).resolve().parents[1]
+        proc = subprocess.run(
+            [sys.executable, "-I", str(repo_root / "scripts" / "verify_distributions.py"), "--help"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("--allow-local", proc.stdout)
+
+        wf_txt = (repo_root / ".github" / "workflows" / "reusable-pypi-publish.yml").read_text(encoding="utf-8")
+        self.assertIn("tag_prefix:", wf_txt)
+        self.assertIn('--tag-prefix "$TAG_PREFIX"', wf_txt)
+        self.assertIn("TAG_PREFIX: ${{ inputs.tag_prefix }}", wf_txt)
 
     def test_c4_precommit_hooks_compile_valid_flags_and_restore_custom_hooks_path(self):
         from tools import git_workbench_deep as gwd
@@ -607,19 +645,22 @@ class TestAuditBatch1And2Regressions(unittest.TestCase):
             project_hub.main(["--port", "65536"])
         self.assertEqual(cm.exception.code, 2)
 
-        # C6: diff_ui.js preserves --- OLD and +++ NEW inside hunk
-        node_check = (
-            "const fs=require('fs'), vm=require('vm');"
-            "const code=fs.readFileSync('tools/diff_ui.js','utf8');"
-            "const ctx={window:{azuUiString:(k,f)=>f||k},document:{},console};"
-            "vm.runInNewContext(code, ctx);"
-            r"const d='--- a/f.txt\n+++ b/f.txt\n@@ -1 +1 @@\n--- OLD\n+++ NEW\n';"
-            "const s=ctx.window.AzuDiffUI.renderDiffHtml(d, {mode:'split'});"
-            "const u=ctx.window.AzuDiffUI.renderDiffHtml(d, {mode:'unified'});"
-            "if(!s.includes('OLD')||!s.includes('NEW')||!u.includes('OLD')||!u.includes('NEW')) process.exit(1);"
-        )
-        proc = subprocess.run(["node", "-e", node_check], cwd=str(Path(__file__).resolve().parents[1]), capture_output=True, text=True)
-        self.assertEqual(proc.returncode, 0, proc.stderr)
+        # C6: diff_ui.js preserves --- OLD and +++ NEW inside hunk (skip JS runtime check if node is absent)
+        import shutil
+        node_bin = shutil.which("node")
+        if node_bin:
+            node_check = (
+                "const fs=require('fs'), vm=require('vm');"
+                "const code=fs.readFileSync('tools/diff_ui.js','utf8');"
+                "const ctx={window:{azuUiString:(k,f)=>f||k},document:{},console};"
+                "vm.runInNewContext(code, ctx);"
+                r"const d='--- a/f.txt\n+++ b/f.txt\n@@ -1 +1 @@\n--- OLD\n+++ NEW\n';"
+                "const s=ctx.window.AzuDiffUI.renderDiffHtml(d, {mode:'split'});"
+                "const u=ctx.window.AzuDiffUI.renderDiffHtml(d, {mode:'unified'});"
+                "if(!s.includes('OLD')||!s.includes('NEW')||!u.includes('OLD')||!u.includes('NEW')) process.exit(1);"
+            )
+            proc = subprocess.run([node_bin, "-e", node_check], cwd=str(Path(__file__).resolve().parents[1]), capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
 
 
     def test_cli_flag_consistency_aliases_and_discord_release_help(self):
@@ -663,7 +704,7 @@ class TestAuditBatch1And2Regressions(unittest.TestCase):
         self.assertIs(embed_studio._azu_paths, canonical_paths)
 
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
 
             # 2. P1: text_inspector single-file scan (pre-commit passes clean text, blocks BOM)
             clean_f = root / "clean.txt"
@@ -709,7 +750,7 @@ class TestAuditBatch1And2Regressions(unittest.TestCase):
                 mock.patch.object(itp, "_load_templates", return_value={"update.md": "# Tpl\n", "LOG_CONVENTION.md": "# Conv\n", "README.md": "# Guide\n"}),
             ):
                 res = itp.install_to_project(proj_c, wf_root=ro_wf)
-                self.assertTrue(Path(res["config_path"]).is_relative_to(azu_home))
+                self.assertTrue(Path(res["config_path"]).resolve().is_relative_to(azu_home.resolve()))
 
             # 5. P1: import_changelog rolls back detail.json if update.md replace fails
             logs_dir = root / "logs"

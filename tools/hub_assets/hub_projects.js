@@ -1,18 +1,24 @@
 (() => {
   const hubPill = (text, cls, cnt) => `<span class="pill ${cls}" style="font-size:11px;"><span>${esc(text)}</span>${cnt ? ` (${cnt})` : ''}</span>`;
   function bindHubModal(openBtn, modal, closeBtn, refreshBtn, onOpen) {
-    if (!openBtn || !modal) return () => {};
+    if (!modal) return () => {};
     const closeModal = () => modal.classList.remove('open');
-    openBtn.addEventListener('click', () => {
-      document.getElementById('nav-menu-wrap')?.classList.remove('open');
-      modal.classList.add('open');
-      if (onOpen) onOpen();
-    });
+    if (openBtn) {
+      openBtn.addEventListener('click', () => {
+        document.getElementById('nav-menu-wrap')?.classList.remove('open');
+        modal.classList.add('open');
+        if (onOpen) onOpen();
+      });
+    }
     refreshBtn?.addEventListener('click', () => { if (onOpen) onOpen(); });
     closeBtn?.addEventListener('click', closeModal);
     modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && modal.classList.contains('open')) closeModal();
+    });
     return closeModal;
   }
+  window.bindHubModal = bindHubModal;
 
   // Drift modal
   (() => {
@@ -286,7 +292,7 @@
   const labelEl = document.getElementById('hub-repo-label');
   const searchInput = document.getElementById('hub-repo-search');
   const listEl = document.getElementById('hub-repo-list');
-  const normPath = (p) => (typeof window.azuNormPath === 'function' ? window.azuNormPath(p) : String(p || '').toLowerCase());
+  const normPath = window.azuNormPath;
   const broadcast = (dir, force = false) => {
     document.querySelectorAll('iframe.tool-frame').forEach((f) => {
       try { f.contentWindow.postMessage({ type: 'azu-active-repo', targetDir: dir, force: Boolean(force) }, '*'); } catch {}
@@ -299,6 +305,7 @@
         labelEl,
         searchInput,
         listEl,
+        popClass: 'is-repo-picker',
         backingSelect: sel,
         onSelect: () => {
           sel.dispatchEvent(new Event('change'));
@@ -312,9 +319,83 @@
     if (val) broadcast(val, true);
     if (typeof window.refreshHubTasksForActiveRepo === 'function') window.refreshHubTasksForActiveRepo(val);
   });
+  let _latestRepos = [];
+  let _isProjectHubMode = false;
+  const broadcastRegistryChanged = (excludeWin) => {
+    document.querySelectorAll('iframe.tool-frame').forEach((f) => {
+      try {
+        if (excludeWin && f.contentWindow === excludeWin) return;
+        f.contentWindow.postMessage({ type: 'azu-registry-changed' }, '*');
+      } catch {}
+    });
+    if (typeof window.loadHubReposHealth === 'function' && window._hubHealthLoaded) {
+      window.loadHubReposHealth(true, { silent: true }).catch(() => {});
+    }
+  };
+  const manageBadgeEl = document.getElementById('hub-repo-manage-badge');
+  const applyReposToSwitcher = (repos) => {
+    _latestRepos = Array.isArray(repos) ? repos : [];
+    if (manageBadgeEl) {
+      const missCnt = _latestRepos.filter((r) => r && r.exists === false).length;
+      manageBadgeEl.textContent = missCnt > 0 ? `${missCnt} ${hubTr('失效')}` : String(_latestRepos.length);
+      manageBadgeEl.classList.toggle('is-warn', missCnt > 0);
+    }
+    if (typeof window.showHubOnboardingCard === 'function') window.showHubOnboardingCard(!_latestRepos.length);
+    let saved = '';
+    try { saved = localStorage.getItem('azu_hub_active_repo') || ''; } catch {}
+    const initialVal = (saved && _latestRepos.some((r) => r.target_dir === saved)) ? saved : '';
+    if (saved && !initialVal) {
+      try { localStorage.setItem('azu_hub_active_repo', ''); } catch {}
+      if (typeof window.refreshHubTasksForActiveRepo === 'function') window.refreshHubTasksForActiveRepo('');
+    }
+    if (picker) {
+      const items = (typeof window.azuBuildTrackedRepoItems === 'function')
+        ? window.azuBuildTrackedRepoItems(_latestRepos, {
+            leadingGroup: '全域模式',
+            leadingItem: { value: '', label: '切換專案（各分頁獨立）', icon: 'globe', inlineSub: '' },
+            groupLabel: '已追蹤專案',
+          })
+        : [
+            { value: '', label: '切換專案（各分頁獨立）', group: '全域模式' },
+            ..._latestRepos.map((r) => ({
+              value: r.target_dir || '',
+              label: r.repo_name || r.target_dir || '',
+              group: '已追蹤專案',
+            })),
+          ];
+      picker.setItems(items, initialVal);
+    } else {
+      sel.innerHTML = `<option value="">-- 切換專案 --</option>` + _latestRepos.map((r) =>
+        `<option value="${esc(r.target_dir || '')}">${esc(r.repo_name || r.target_dir || '')}</option>`
+      ).join('');
+      sel.value = initialVal;
+    }
+    if (wrap) wrap.style.display = '';
+    else sel.style.display = '';
+  };
+
+  window.refreshHubRepoSwitcher = async function refreshHubRepoSwitcher(opts) {
+    const cfg = opts || {};
+    if (_isProjectHubMode) return [];
+    try {
+      const data = await api('/api/registry');
+      const repos = (data && Array.isArray(data.repos)) ? data.repos : [];
+      applyReposToSwitcher(repos);
+      if (cfg.broadcast) broadcastRegistryChanged(cfg.excludeWin || null);
+      return repos;
+    } catch {
+      return _latestRepos;
+    }
+  };
+
   window.addEventListener('message', (ev) => {
     const d = ev && ev.data;
-    if (!d || d.type !== 'azu-repo-changed' || !d.targetDir) return;
+    if (!d) return;
+    if (d.type === 'azu-registry-changed') {
+      window.refreshHubRepoSwitcher({ broadcast: true, excludeWin: ev.source });
+      return;
+    }
+    if (d.type !== 'azu-repo-changed' || !d.targetDir) return;
     const dir = String(d.targetDir).trim();
     if (!dir) return;
     try { localStorage.setItem('azu_hub_active_repo', dir); } catch {}
@@ -326,39 +407,323 @@
       if (typeof window.refreshHubTasksForActiveRepo === 'function') window.refreshHubTasksForActiveRepo(hit.value);
     }
   });
+
   let _repoSwitcherLoaded = false;
   window.loadHubRepoSwitcher = function loadHubRepoSwitcher(isProjectHub) {
-    if (isProjectHub || _repoSwitcherLoaded) return;
+    _isProjectHubMode = Boolean(isProjectHub);
+    if (_isProjectHubMode || _repoSwitcherLoaded) return;
     _repoSwitcherLoaded = true;
-    api('/api/registry').then((data) => {
-      const repos = (data && Array.isArray(data.repos)) ? data.repos : [];
-      if (typeof window.showHubOnboardingCard === 'function') window.showHubOnboardingCard(!repos.length);
-      if (!repos.length) return;
-      let saved = '';
-      try { saved = localStorage.getItem('azu_hub_active_repo') || ''; } catch {}
-      const initialVal = (saved && repos.some((r) => r.target_dir === saved)) ? saved : '';
-      if (saved && !initialVal && typeof window.refreshHubTasksForActiveRepo === 'function') {
-        window.refreshHubTasksForActiveRepo('');
+    window.refreshHubRepoSwitcher({ broadcast: false });
+  };
+
+  const commitRegistryUpdate = (repos, opts = {}) => {
+    const list = Array.isArray(repos) ? repos : [];
+    applyReposToSwitcher(list);
+    broadcastRegistryChanged(opts.excludeWin || null);
+    if (opts.refreshModal) renderTrackedModalList(list);
+    return list;
+  };
+
+  const runBtnTask = (btn, fn) => (typeof window.azuWithBtnBusy === 'function' ? window.azuWithBtnBusy(btn, '', fn) : fn());
+  const trackedModal = document.getElementById('hub-tracked-backdrop');
+  const trackedBody = document.getElementById('hub-tracked-body');
+  const trackedPathInput = document.getElementById('hub-tracked-path-input');
+  const trackedBrowseBtn = document.getElementById('hub-tracked-browse-btn');
+  const trackedAddBtn = document.getElementById('hub-tracked-add-btn');
+  const trackedPruneBtn = document.getElementById('hub-tracked-prune-btn');
+
+  async function addTrackedFolderByPath(rawPath, opts = {}) {
+    const tdir = String(rawPath || '').trim();
+    if (!tdir) {
+      hubToast(hubTr('請先輸入或瀏覽專案資料夾路徑'), true);
+      return null;
+    }
+    try {
+      const res = await api('/api/hub/registry/add', 'POST', { target_dir: tdir });
+      if (!res || !res.ok) throw new Error((res && res.error) || hubTr('加入追蹤失敗'));
+      const list = commitRegistryUpdate(res.repos || [], { refreshModal: Boolean(opts.refreshModal) });
+      if (trackedPathInput) trackedPathInput.value = '';
+      const name = (res.entry && res.entry.repo_name) || tdir;
+      hubToast(res.already_tracked ? `${name} (${hubTr('已在追蹤清單中')})` : `${hubTr('已加入追蹤專案')}：${name}`);
+      return list;
+    } catch (err) {
+      hubToast(`${hubTr('加入追蹤失敗')}：${err.message || err}`, true);
+      return null;
+    }
+  }
+
+  const renderTrackedModalList = (repos) => {
+    if (!trackedBody) return;
+    const list = Array.isArray(repos) ? repos : [];
+    const missingCnt = list.filter((r) => r && r.exists === false).length;
+    const activeNorm = normPath(typeof window.azuGetActiveRepo === 'function' ? window.azuGetActiveRepo() : '');
+    if (trackedPruneBtn) {
+      trackedPruneBtn.disabled = missingCnt === 0;
+      trackedPruneBtn.textContent = missingCnt > 0 ? `${hubTr('清理失效路徑')} (${missingCnt})` : hubTr('清理失效路徑');
+    }
+    if (!list.length) {
+      trackedBody.innerHTML = `<div style="padding:20px;text-align:center;color:var(--muted);font-size:13px;">${esc(hubTr('尚未追蹤任何專案資料夾，請於上方貼上路徑或點擊「瀏覽…」加入。'))}</div>`;
+      return;
+    }
+    trackedBody.innerHTML = '<div class="hub-rm-list">' + list.map((r, idx) => {
+      const isActive = Boolean(activeNorm && normPath(r.target_dir) === activeNorm);
+      const activePill = isActive ? `<span class="azu-pill ok">${esc(hubTr('目前作用中'))}</span>` : '';
+      const missingPill = r.exists === false ? `<span class="azu-pill warn">${esc(hubTr('路徑不存在'))}</span>` : '';
+      const rd = r.readiness && typeof r.readiness === 'object' ? r.readiness : null;
+      const rdMissing = rd && Number.isFinite(Number(rd.missing_count)) ? Number(rd.missing_count) : 0;
+      const setupBtn = r.exists !== false
+        ? (rdMissing > 0
+          ? `<button type="button" class="azu-btn xs hub-rm-setup-btn is-missing" data-hub-readiness="${idx}">${esc(hubTr('尚缺設定'))} (${rdMissing})</button>`
+          : `<button type="button" class="azu-btn xs hub-rm-setup-btn is-ready" data-hub-readiness="${idx}">${esc(hubTr('已就緒'))}</button>`)
+        : `<button type="button" class="azu-btn xs hub-rm-setup-btn hub-rm-switch-placeholder" disabled tabindex="-1" aria-hidden="true">${esc(hubTr('尚缺設定'))}</button>`;
+      const switchBtn = (r.exists !== false && !isActive)
+        ? `<button type="button" class="azu-btn xs" data-hub-switch="${idx}">${esc(hubTr('切換'))}</button>`
+        : `<button type="button" class="azu-btn xs hub-rm-switch-placeholder" disabled tabindex="-1" aria-hidden="true">${esc(hubTr('切換'))}</button>`;
+      return `
+        <div class="hub-rm-row">
+          <div class="hub-rm-info">
+            <div class="hub-rm-name">
+              <span class="ico-svg" data-svg="folder"></span>
+              <span>${esc(r.repo_name || r.target_dir || '')}</span>
+              ${activePill}${missingPill}
+            </div>
+            <div class="hub-rm-path" title="${esc(r.target_dir || '')}"><bdi>${esc(r.target_dir || '')}</bdi></div>
+          </div>
+          <div class="hub-rm-acts">
+            ${setupBtn}
+            ${switchBtn}
+            <button type="button" class="azu-btn xs danger" data-hub-untrack="${idx}">${esc(hubTr('取消追蹤'))}</button>
+          </div>
+        </div>
+      `;
+    }).join('') + '</div>';
+    if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(trackedBody);
+    trackedBody.querySelectorAll('[data-hub-readiness]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const entry = list[Number(btn.dataset.hubReadiness)];
+        if (entry && entry.target_dir && typeof window.hubOpenRepoReadiness === 'function') {
+          window.hubOpenRepoReadiness(entry.target_dir);
+        }
+      });
+    });
+    trackedBody.querySelectorAll('[data-hub-switch]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const entry = list[Number(btn.dataset.hubSwitch)];
+        if (!entry || !entry.target_dir) return;
+        try { localStorage.setItem('azu_hub_active_repo', entry.target_dir); } catch {}
+        applyReposToSwitcher(list);
+        broadcast(entry.target_dir, true);
+        if (typeof window.refreshHubTasksForActiveRepo === 'function') window.refreshHubTasksForActiveRepo(entry.target_dir);
+        renderTrackedModalList(list);
+        hubToast(`${hubTr('已切換作用中專案')}：${entry.repo_name || entry.target_dir}`);
+      });
+    });
+    trackedBody.querySelectorAll('[data-hub-untrack]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const entry = list[Number(btn.dataset.hubUntrack)];
+        if (!entry) return;
+        const ok = typeof window.azuConfirm === 'function'
+          ? await window.azuConfirm(`${entry.repo_name || entry.target_dir}
+${hubTr('確定要取消追蹤此專案？本機資料夾與檔案皆不會被刪除。')}`, { title: hubTr('取消追蹤專案'), confirmText: hubTr('取消追蹤'), danger: true })
+          : true;
+        if (!ok) return;
+        await runBtnTask(btn, async () => {
+          try {
+            const res = await api('/api/hub/registry/delete', 'POST', { target_dir: entry.target_dir });
+            commitRegistryUpdate((res && res.repos) || [], { refreshModal: true });
+            hubToast(`${hubTr('已取消追蹤')}：${entry.repo_name || entry.target_dir}`);
+          } catch (err) {
+            hubToast(`${hubTr('取消追蹤失敗')}：${err.message || err}`, true);
+          }
+        });
+      });
+    });
+  };
+
+  if (trackedModal) {
+    const manageBtn = document.getElementById('hub-repo-manage-btn');
+    window.bindHubModal(
+      manageBtn,
+      trackedModal,
+      document.getElementById('hub-tracked-close-btn'),
+      null,
+      async () => {
+        if (picker && typeof picker.close === 'function') picker.close();
+        const repos = await window.refreshHubRepoSwitcher({ broadcast: false });
+        renderTrackedModalList(repos);
+      },
+    );
+    trackedBrowseBtn?.addEventListener('click', () => runBtnTask(trackedBrowseBtn, async () => {
+      try {
+        const pick = await api('/api/browse-folder', 'POST', {});
+        if (!pick || pick.cancelled || !pick.path) return;
+        await addTrackedFolderByPath(pick.path, { refreshModal: true });
+      } catch (err) {
+        hubToast(`${hubTr('加入追蹤失敗')}：${err.message || err}`, true);
       }
-      if (picker) {
-        const items = [
-          { value: '', label: '切換專案（各分頁獨立）', group: '全域模式' },
-          ...repos.map((r) => ({
-            value: r.target_dir || '',
-            label: r.repo_name || r.target_dir || '',
-            group: '已追蹤專案',
-          })),
-        ];
-        picker.setItems(items, initialVal);
-      } else {
-        sel.innerHTML = `<option value="">-- 切換專案 --</option>` + repos.map((r) =>
-          `<option value="${esc(r.target_dir || '')}">${esc(r.repo_name || r.target_dir || '')}</option>`
-        ).join('');
-        sel.value = initialVal;
+    }));
+    trackedAddBtn?.addEventListener('click', () => runBtnTask(trackedAddBtn, () => addTrackedFolderByPath(trackedPathInput ? trackedPathInput.value : '', { refreshModal: true })));
+    trackedPathInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runBtnTask(trackedAddBtn, () => addTrackedFolderByPath(trackedPathInput.value, { refreshModal: true }));
       }
-      if (wrap) wrap.style.display = '';
-      else sel.style.display = '';
-    }).catch(() => {});
+    });
+    trackedPruneBtn?.addEventListener('click', () => runBtnTask(trackedPruneBtn, async () => {
+      try {
+        const res = await api('/api/hub/registry/prune-missing', 'POST', {});
+        const removed = Number((res && res.removed_count) || 0);
+        commitRegistryUpdate((res && res.repos) || [], { refreshModal: true });
+        hubToast(removed > 0 ? `${hubTr('已清理失效路徑')} (${removed})` : hubTr('目前沒有失效的追蹤專案'));
+      } catch (err) {
+        hubToast(`${hubTr('清理失效路徑失敗')}：${err.message || err}`, true);
+      }
+    }));
+  }
+
+  const readinessModal = document.getElementById('hub-readiness-backdrop');
+  const readinessTitle = document.getElementById('hub-readiness-title');
+  const readinessSub = document.getElementById('hub-readiness-sub');
+  const readinessBody = document.getElementById('hub-readiness-body');
+  const readinessRefreshBtn = document.getElementById('hub-readiness-refresh-btn');
+  const readinessCloseBtn = document.getElementById('hub-readiness-close-btn');
+  let currentReadinessDir = '';
+
+  const READINESS_SPECS = [
+    { key: 'git', title: 'Git 儲存庫（.git）', desc: '本機版本控制基礎，可直接原地初始化或開啟 Git 工作台。', inlineAction: 'git', inlineLabel: '直接初始化', tool: 'git-workbench', query: 'tab=changes', toolLabel: '前往工作區變更' },
+    { key: 'gitignore', title: '忽略規則（.gitignore）', desc: '避免快取與暫存檔進入版控，可原地建立基礎範本或開啟 Git 工作台調整。', inlineAction: 'gitignore', inlineLabel: '建立基礎範本', tool: 'git-workbench', query: 'tab=rules&rt=gitignore', toolLabel: '前往 .gitignore 規則' },
+    { key: 'workflows', title: 'GitHub Actions Workflows', desc: '透過安裝精靈挑選工作流範本並預覽差異。', inlineAction: '', inlineLabel: '', tool: 'wizard', query: 'focus=workflows', toolLabel: '前往流程選擇' },
+    { key: 'readme', title: '專案說明文件（README.md）', desc: '透過 Repo Docs Studio 偵測專案上下文並生成雙語 README。', inlineAction: '', inlineLabel: '', tool: 'repo-docs-studio', query: 'tab=readme', toolLabel: '前往 README 編輯' },
+    { key: 'license', title: '授權條款（LICENSE）', desc: '透過 Repo Docs Studio 挑選適合的 SPDX 授權條款建立 LICENSE。', inlineAction: '', inlineLabel: '', tool: 'repo-docs-studio', query: 'tab=license', toolLabel: '前往 LICENSE 選擇' },
+  ];
+
+  const launchReadinessToolFlow = (rd, startIdx) => {
+    const targetDir = (rd && rd.target_dir) || currentReadinessDir;
+    const repoName = (rd && rd.repo_name) || targetDir;
+    if (!targetDir) return;
+    try { localStorage.setItem('azu_hub_active_repo', targetDir); } catch {}
+    broadcast(targetDir, true);
+    if (typeof window.refreshHubRepoSwitcher === 'function') window.refreshHubRepoSwitcher({ broadcast: false });
+    if (readinessModal) readinessModal.classList.remove('open');
+    if (trackedModal) trackedModal.classList.remove('open');
+    const checks = (rd && rd.checks) || {};
+    const preDone = [];
+    const steps = READINESS_SPECS.map((sp, i) => {
+      if (checks[sp.key]) preDone.push(i);
+      return {
+        title: hubTr(sp.title),
+        desc: hubTr(sp.desc),
+        actionLabel: hubTr(sp.toolLabel),
+        tool: sp.tool,
+        query: sp.query || '',
+      };
+    });
+    if (typeof window.hubStartCustomScenario === 'function') {
+      window.hubStartCustomScenario({
+        id: 'repo-readiness:' + repoName,
+        icon: 'folder',
+        title: `${hubTr('專案設定')}：${repoName}`,
+        summary: hubTr('完成專案就緒設定後，可點返回設定清單自動重新偵測狀態。'),
+        steps,
+        returnTo: { label: hubTr('返回設定清單'), readinessRepo: targetDir },
+      }, startIdx, preDone);
+    }
+  };
+
+  const renderReadinessModal = (rd) => {
+    if (!readinessBody) return;
+    if (!rd || !rd.exists) {
+      readinessBody.innerHTML = `<div style="padding:20px;text-align:center;color:var(--muted);font-size:13px;">${esc(hubTr('找不到此專案資料夾，請確認路徑是否存在。'))}</div>`;
+      return;
+    }
+    const checks = rd.checks || {};
+    const done = Number(rd.done_count || 0);
+    const total = Number(rd.total_count || READINESS_SPECS.length);
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+    const allDone = done >= total;
+    if (readinessTitle) readinessTitle.textContent = `${hubTr('專案就緒設定')}：${rd.repo_name || ''}`;
+    if (readinessSub) {
+      readinessSub.textContent = rd.target_dir || '';
+      readinessSub.title = rd.target_dir || '';
+    }
+    const rowsHtml = READINESS_SPECS.map((sp, idx) => {
+      const isDone = Boolean(checks[sp.key]);
+      const pill = isDone
+        ? `<span class="azu-pill ok">${esc(hubTr('已完成'))}</span>`
+        : `<span class="azu-pill warn">${esc(hubTr('待設定'))}</span>`;
+      const inlineBtn = (!isDone && sp.inlineAction)
+        ? `<button type="button" class="azu-btn xs primary" data-rd-inline="${esc(sp.inlineAction)}">${esc(hubTr(sp.inlineLabel))}</button>`
+        : '';
+      const jumpCls = (!isDone && !sp.inlineAction) ? 'azu-btn xs primary' : 'azu-btn xs';
+      const jumpBtn = `<button type="button" class="${jumpCls}" data-rd-jump="${idx}">${esc(hubTr(sp.toolLabel))}</button>`;
+      return `
+        <div class="hub-rd-row">
+          <div class="hub-rd-info">
+            <div class="hub-rd-title"><span>${esc(hubTr(sp.title))}</span>${pill}</div>
+            <div class="hub-rd-desc">${esc(hubTr(sp.desc))}</div>
+          </div>
+          <div class="hub-rd-acts">${inlineBtn}${jumpBtn}</div>
+        </div>
+      `;
+    }).join('');
+    readinessBody.innerHTML = `
+      <div class="hub-rd-prog-card">
+        <div class="hub-rd-prog-head">
+          <span>${esc(hubTr('就緒進度'))}：${done} / ${total} (${pct}%)</span>
+          <span class="azu-pill ${allDone ? 'ok' : 'warn'}">${esc(allDone ? hubTr('已就緒') : `${hubTr('尚缺設定')} (${total - done})`)}</span>
+        </div>
+        <div class="hub-rd-prog-track"><div class="hub-rd-prog-fill${allDone ? ' is-done' : ''}" style="width:${pct}%;"></div></div>
+      </div>
+      <div class="hub-rd-list">${rowsHtml}</div>
+    `;
+    if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(readinessBody);
+    readinessBody.querySelectorAll('[data-rd-inline]').forEach((btn) => {
+      btn.addEventListener('click', () => runBtnTask(btn, async () => {
+        const item = btn.dataset.rdInline;
+        try {
+          const res = await api('/api/hub/registry/quick-init', 'POST', { target_dir: rd.target_dir, item });
+          if (!res || !res.ok) throw new Error((res && res.error) || hubTr('初始化失敗'));
+          if (Array.isArray(res.repos)) commitRegistryUpdate(res.repos, { refreshModal: Boolean(trackedModal && trackedModal.classList.contains('open')) });
+          renderReadinessModal(res.readiness);
+          hubToast(res.already_exists ? hubTr('此項目已存在') : hubTr('已完成初始化設定'));
+        } catch (err) {
+          hubToast(`${hubTr('初始化失敗')}：${err.message || err}`, true);
+        }
+      }));
+    });
+    readinessBody.querySelectorAll('[data-rd-jump]').forEach((btn) => {
+      btn.addEventListener('click', () => launchReadinessToolFlow(rd, Number(btn.dataset.rdJump) || 0));
+    });
+  };
+
+  const loadReadinessForDir = async (targetDir) => {
+    currentReadinessDir = String(targetDir || '').trim();
+    if (!readinessBody || !currentReadinessDir) return;
+    readinessBody.innerHTML = `<div style="padding:20px;text-align:center;color:var(--muted);font-size:13px;">${esc(hubTr('正在偵測專案設定狀態…'))}</div>`;
+    try {
+      const res = await api('/api/hub/registry/readiness', 'POST', { target_dir: currentReadinessDir });
+      if (!res || !res.ok) throw new Error((res && res.error) || hubTr('偵測失敗'));
+      renderReadinessModal(res.readiness);
+    } catch (err) {
+      readinessBody.innerHTML = `<div style="padding:20px;text-align:center;color:var(--err);font-size:13px;">${esc(err.message || String(err))}</div>`;
+    }
+  };
+
+  if (readinessModal) {
+    window.bindHubModal(null, readinessModal, readinessCloseBtn, null, null);
+    readinessRefreshBtn?.addEventListener('click', () => runBtnTask(readinessRefreshBtn, async () => {
+      await loadReadinessForDir(currentReadinessDir);
+      if (typeof window.refreshHubRepoSwitcher === 'function') {
+        const repos = await window.refreshHubRepoSwitcher({ broadcast: false });
+        if (trackedModal && trackedModal.classList.contains('open')) renderTrackedModalList(repos);
+      }
+    }));
+  }
+
+  window.hubOpenRepoReadiness = async (targetDir) => {
+    if (!readinessModal || !targetDir) return;
+    readinessModal.classList.add('open');
+    await loadReadinessForDir(targetDir);
   };
 })();
 
@@ -774,11 +1139,14 @@
     const getScenarioById = (id) => HUB_SCENARIOS.find((x) => x.id === id)
       || (activeRun && activeRun.id === id && activeRun.customScen ? activeRun.customScen : null);
 
-    window.hubStartCustomScenario = (scenObj, startIdx = 0) => {
+    window.hubStartCustomScenario = (scenObj, startIdx = 0, preDoneIndices = null) => {
       if (!scenObj || !scenObj.id || !Array.isArray(scenObj.steps) || !scenObj.steps.length) return;
       const ds = readDone();
       const prefix = scenObj.id + ':';
       Array.from(ds).forEach((k) => { if (k.startsWith(prefix)) ds.delete(k); });
+      if (Array.isArray(preDoneIndices)) {
+        preDoneIndices.forEach((i) => { if (Number.isInteger(i) && i >= 0 && i < scenObj.steps.length) ds.add(prefix + i); });
+      }
       saveDone(ds);
       const idx = Math.max(0, Math.min(Number(startIdx) || 0, scenObj.steps.length - 1));
       activeRun = {
@@ -833,10 +1201,10 @@
             `<span class="hub-scen-dock-step">${stepIdx + 1}. ${esc(st.title)}</span>` +
           `</div>` +
           `<div class="hub-scen-dock-actions">` +
-            `<button type="button" id="hub-scen-dock-done" class="azu-btn xs${isStepDone ? '' : ' primary'}"><span data-svg="check"></span><span>${isStepDone ? '取消完成' : '標記完成'}</span></button>` +
+            `<button type="button" id="hub-scen-dock-done" class="azu-btn xs${isStepDone ? ' hub-scen-dock-undo' : ' primary'}"><span data-svg="${isStepDone ? 'undo' : 'check'}"></span><span>${isStepDone ? '取消完成' : '標記完成'}</span></button>` +
             (nextIdx >= 0 ? `<button type="button" id="hub-scen-dock-next" class="azu-btn xs"><span>下一步</span><span data-svg="chevronRight"></span></button>` : '') +
             `<button type="button" id="hub-scen-dock-list" class="azu-btn xs${isModalOpen ? ' primary' : ''}"><span>${isModalOpen ? '收合清單' : '展開清單'}</span></button>` +
-            (sc.returnTo ? `<button type="button" id="hub-scen-dock-back" class="azu-btn xs${allDone && sc.returnTo.rerunBtnId ? ' primary' : ''}"><span data-svg="${allDone && sc.returnTo.rerunBtnId ? 'refresh' : 'arrowLeft'}"></span><span>${esc(allDone && sc.returnTo.rerunBtnId ? (sc.returnTo.rerunLabel || sc.returnTo.label || '返回') : (sc.returnTo.label || '返回'))}</span></button>` : '') +
+            (sc.returnTo ? `<button type="button" id="hub-scen-dock-back" class="azu-btn xs${allDone ? ' primary' : ''}"><span data-svg="${allDone && sc.returnTo.rerunBtnId ? 'refresh' : 'arrowLeft'}"></span><span>${esc(allDone && sc.returnTo.rerunBtnId ? (sc.returnTo.rerunLabel || sc.returnTo.label || '返回') : (sc.returnTo.label || '返回'))}</span></button>` : '') +
             `<button type="button" id="hub-scen-dock-close" class="azu-btn xs hub-scen-dock-icon-btn" title="結束情境引導" aria-label="結束情境引導"><span data-svg="x"></span></button>` +
             `<button type="button" id="hub-scen-dock-min" class="azu-btn xs hub-scen-dock-icon-btn" title="收合引導" aria-label="收合引導"><span data-svg="chevronsDown"></span></button>` +
           `</div>` +
@@ -899,6 +1267,12 @@
       };
       const backDockBtn = el.querySelector('#hub-scen-dock-back');
       if (backDockBtn && sc.returnTo) backDockBtn.onclick = () => {
+        if (sc.returnTo.readinessRepo && typeof window.hubOpenRepoReadiness === 'function') {
+          closeModal();
+          window.hubOpenRepoReadiness(sc.returnTo.readinessRepo);
+          if (typeof window.refreshHubRepoSwitcher === 'function') window.refreshHubRepoSwitcher({ broadcast: false });
+          return;
+        }
         const shouldRerun = Boolean(allDone && sc.returnTo.rerunBtnId);
         const rerunId = sc.returnTo.rerunBtnId;
         closeModal();

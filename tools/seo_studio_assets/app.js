@@ -1271,8 +1271,9 @@
     try {
       const params = new URLSearchParams(window.location.search);
       const qTarget = params.get('target_dir') || params.get('target') || '';
-      if (qTarget && !state.targetDir) {
-        state.targetDir = qTarget;
+      const hubActive = typeof window.azuGetActiveRepo === 'function' ? window.azuGetActiveRepo() : '';
+      if (!state.targetDir && (qTarget || hubActive)) {
+        state.targetDir = qTarget || hubActive;
       }
       const data = await apiPost('state', {});
       applyStatePayload(data, opts);
@@ -1281,13 +1282,7 @@
     }
   }
 
-  if (typeof window.azuOnActiveRepo === 'function') {
-    window.azuOnActiveRepo((newDir) => {
-      const cleaned = String(newDir || '').trim();
-      if (!cleaned || cleaned === state.targetDir) return;
-      switchTarget(cleaned);
-    });
-  }
+
 
   bindEvents();
   bindTargetControls();

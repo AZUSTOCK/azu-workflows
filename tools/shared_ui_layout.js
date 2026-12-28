@@ -414,6 +414,23 @@
     return removed;
   };
 
+  global.azuClearBrowserMemory = function azuClearBrowserMemory() {
+    let removed = 0;
+    for (const store of [global.localStorage, global.sessionStorage]) {
+      try {
+        if (!store) continue;
+        const keys = [];
+        for (let i = 0; i < store.length; i += 1) {
+          const k = store.key(i);
+          if (k && /^azu[_-]/i.test(k)) keys.push(k);
+        }
+        keys.forEach((k) => { store.removeItem(k); removed += 1; });
+      } catch (_) {}
+    }
+    if (typeof global.azuResetLayoutSizes === 'function') global.azuResetLayoutSizes();
+    return removed;
+  };
+
   // -- Shared GitHub CLI (gh) Install & Login Setup Modal (Preflight Style) ---
   function azuPersistModalSize(el, sizeKey, isOpenFn, opts) {
     if (!el || !sizeKey) return () => {};

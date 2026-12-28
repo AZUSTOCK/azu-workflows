@@ -226,7 +226,10 @@ class TestRepoDocsStudio(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertEqual(r.status, 200)
                 self.assertIn("openGuideBtn", body)
-                self.assertIn("AzuDiffUI", body)
+                self.assertIn("/assets/shared/diff_ui.js", body)
+            with urllib.request.urlopen(f"{base}/assets/shared/diff_ui.js") as r:
+                self.assertEqual(r.status, 200)
+                self.assertIn("AzuDiffUI", r.read().decode("utf-8"))
             with urllib.request.urlopen(f"{base}/api/guide?lang=zh-Hant") as r:
                 gd = json.loads(r.read().decode("utf-8"))
                 self.assertTrue(gd.get("ok"))

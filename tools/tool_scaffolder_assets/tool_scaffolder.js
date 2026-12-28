@@ -123,11 +123,9 @@
 
     async function loadTrackedChoices() {
       try {
-        const data = await window.azuFetch('/api/registry', { label: false, silent: true });
-        const repos = (data && data.repos) || [];
-        $('trackedSelect').innerHTML = '<option value="">從已追蹤專案快速選擇…</option>' + repos.map(r =>
-          `<option value="${esc(r.target_dir || '')}">${esc(r.repo_name || r.target_dir || '')}</option>`
-        ).join('');
+        if (typeof window.azuPopulateRepoSelect === 'function') {
+          await window.azuPopulateRepoSelect($('trackedSelect'), $('targetDir'), () => scanProjectTools());
+        }
       } catch {}
     }
 
@@ -558,9 +556,6 @@
       const data = await apiPost('/api/browse-folder', { initial_dir: $('targetDir').value.trim(), lang: window.azuGetLang() });
       if (data.path) { $('targetDir').value = data.path; await scanProjectTools(); }
     });
-    $('trackedSelect').addEventListener('change', () => {
-      if ($('trackedSelect').value) { $('targetDir').value = $('trackedSelect').value; scanProjectTools(); }
-    });
     $('targetDir').addEventListener('change', scanProjectTools);
   $('targetDir').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); scanProjectTools(); } });
     $('scanToolsBtn').onclick = scanProjectTools;
@@ -648,10 +643,14 @@
 
     loadTrackedChoices().then(() => {
       try {
+        if ($('targetDir').value.trim()) {
+          scanProjectTools();
+          return;
+        }
         const lastDir = localStorage.getItem('azu_scaffolder_last_dir') || '';
-        if (lastDir && !$('targetDir').value.trim()) {
+        if (lastDir) {
           $('targetDir').value = lastDir;
-          if ($('trackedSelect')) $('trackedSelect').value = lastDir;
+          if (typeof window.azuSyncSelectByPath === 'function') window.azuSyncSelectByPath($('trackedSelect'), lastDir);
           scanProjectTools();
         }
       } catch {}
@@ -664,11 +663,4 @@
   if (window.azuBindExpandToggle) {
     window.azuBindExpandToggle({ btn: 'resultExpandBtn', target: 'resultFiles' });
   }
-  if (typeof window.azuOnActiveRepo === 'function') {
-    window.azuOnActiveRepo((dir) => {
-      const inp = document.getElementById('targetDir');
-      if (!inp || inp.value.trim() === dir) return;
-      inp.value = dir;
-      if (typeof scanProjectTools === 'function') scanProjectTools();
-    });
-  }
+

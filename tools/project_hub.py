@@ -453,9 +453,9 @@ def _serve_project_static_page(handler, req_path: str) -> bool:
         return True
     raw_html = static_html.read_bytes()
     body = (
-        tool_runtime.inject_shared_ui(raw_html, WF_ROOT)
+        tool_runtime.inject_shared_ui(raw_html, WF_ROOT, external_assets=True)
         if inc_css is None
-        else tool_runtime.inject_shared_ui(raw_html, WF_ROOT, include_base_css=inc_css, include_diff_ui=None)
+        else tool_runtime.inject_shared_ui(raw_html, WF_ROOT, include_base_css=inc_css, include_diff_ui=None, external_assets=True)
     )
     handler._send_html(body)
     return True
@@ -595,6 +595,7 @@ def _dispatch_project_hub_get(handler, proj: Path, req_path: str, qs: dict) -> N
         body = tool_runtime.inject_shared_ui(
             vls_html.replace("__VLS_API_PREFIX__", "/api/vls").replace("__STUDIO_TOKEN__", "").encode("utf-8"),
             WF_ROOT,
+            external_assets=True,
         )
         handler._send_html(body)
         return

@@ -32,6 +32,17 @@ const state = {
   targetDir: '',
   projectMode: 'azu_packs',
   packsPath: 'tools/i18n_packs.json',
+  renderChunkSize: 80,
+  renderLimit: 80,
+  _filteredRows: [],
+  auditOpen: false,
+  auditHasScanned: false,
+  auditTab: 'missing',
+  auditSummary: null,
+  missingItems: [],
+  unusedItems: [],
+  unusedSet: new Set(),
+  unusedRenderLimit: 80,
 };
 
 function apiUrl(base) {
@@ -123,9 +134,17 @@ function setActiveTab(tab) {
   document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
 }
 function focusRowValue(key) {
+  const kStr = String(key);
+  if (Array.isArray(state._filteredRows)) {
+    const idx = state._filteredRows.findIndex((r) => String(r.key) === kStr);
+    if (idx >= state.renderLimit) {
+      state.renderLimit = idx + state.renderChunkSize;
+      renderTable({ keepLimit: true, keepScroll: true });
+    }
+  }
   const body = byId('dictBody');
   const rows = body ? Array.from(body.querySelectorAll('tr[data-key]')) : [];
-  const targetTr = rows.find(tr => tr.dataset.key === String(key));
+  const targetTr = rows.find(tr => tr.dataset.key === kStr);
   if (targetTr) {
     if (typeof window.azuScrollCardIntoView === 'function') {
       window.azuScrollCardIntoView(null, targetTr, { align: 'center', padTop: 12, sync: true });
@@ -319,7 +338,65 @@ function renderToolFilterBar() {
   });
 }
 
-function renderTable() {
+function _buildTableRowHtml(row) {
+  const { key, source, value, isCustomPair, lLang, rLang, isEnTo, tab, isUnused } = row;
+  const mode = isEnTo ? null : getChoice(tab, key);
+  const hasSrc = Boolean(String(source || '').trim());
+  const hasVal = Boolean(String(value || '').trim());
+  const srcTag = isCustomPair ? lLang.toUpperCase() : '繁中';
+  const valTag = isCustomPair ? rLang.toUpperCase() : '英文';
+  const fbLabel = mode
+    ? (mode === 'zh' ? '固定繁中' : (mode === 'en' ? '固定英文' : `固定 ${mode.toUpperCase()}`))
+    : (hasSrc && hasVal ? '雙語' : (isEnTo ? '缺譯文' : (hasSrc ? `僅${srcTag}` : `僅${valTag}`)));
+  const fbCls = mode ? 'single' : (hasSrc && hasVal ? 'bi' : 'single');
+  const action = mode ? 'Follow Switcher' : 'Pin Display Language';
+  const actBtn = isEnTo ? '' : `<button type="button" class="azu-btn small btn-del" aria-label="${action}" title="${action}"><span data-svg="globe"></span></button>`;
+  const rowCls = isUnused ? ' class="row-unused"' : (!hasVal ? ' class="row-missing"' : '');
+  const orphanPill = isUnused ? '<span class="fb-pill err">孤兒</span>' : '';
+  return `<tr data-key="${esc(key)}"${rowCls}>
+      <td><input class="in-k" value="${esc(source)}"${isCustomPair && lLang !== 'zh' ? ' readonly title="基準鍵為繁中原文，請於右側編輯目標語系"' : ''}></td>
+      <td><input class="in-v" value="${esc(value)}" placeholder="${isCustomPair ? esc(getFallbackHint(key, rLang)) : ''}"></td>
+      <td><div class="row-actions">${orphanPill}<span class="fb-pill ${fbCls}">${fbLabel}</span>${actBtn}</div></td></tr>`;
+}
+
+function _syncLazyBar(renderedCount, totalCount) {
+  const stEl = byId('lazyRenderStatus');
+  const moreBtn = byId('loadMoreRowsBtn');
+  const allBtn = byId('loadAllRowsBtn');
+  const sentEl = byId('dictLoadSentinel');
+  const hasMore = renderedCount < totalCount;
+  if (stEl) {
+    stEl.textContent = totalCount > state.renderChunkSize
+      ? `顯示中：${renderedCount.toLocaleString()} / ${totalCount.toLocaleString()} 筆（分批捲動載入）`
+      : `共 ${totalCount.toLocaleString()} 筆`;
+  }
+  if (moreBtn) moreBtn.style.display = hasMore ? '' : 'none';
+  if (allBtn) allBtn.style.display = hasMore ? '' : 'none';
+  if (sentEl) {
+    sentEl.style.display = hasMore ? '' : 'none';
+    if (hasMore) sentEl.textContent = `往下捲動自動載入下一批（剩餘 ${(totalCount - renderedCount).toLocaleString()} 筆）…`;
+  }
+}
+
+function appendNextRowsChunk(loadAll = false) {
+  const list = state._filteredRows || [];
+  if (state.renderLimit >= list.length) return;
+  const prev = state.renderLimit;
+  state.renderLimit = loadAll ? list.length : Math.min(list.length, state.renderLimit + state.renderChunkSize);
+  const body = byId('dictBody');
+  if (!body) return;
+  const slice = list.slice(prev, state.renderLimit);
+  if (!slice.length) return;
+  const tpl = document.createElement('template');
+  tpl.innerHTML = slice.map(_buildTableRowHtml).join('');
+  const frag = tpl.content;
+  window.azuHydrateSvgs(frag);
+  body.appendChild(frag);
+  _syncLazyBar(state.renderLimit, list.length);
+}
+
+function renderTable(opts) {
+  const cfg = opts || {};
   renderLocaleControls();
   renderToolFilterBar();
   const tab = activePackTab(), isPattern = tab === patternTab;
@@ -348,8 +425,7 @@ function renderTable() {
     oeBtn.classList.toggle('active', Boolean(state.onlyEmpty));
     oeBtn.textContent = emptyCount > 0 ? `僅顯示缺譯文 (${emptyCount})` : '僅顯示缺譯文';
   }
-  const body = byId('dictBody');
-  const rows = [];
+  const filtered = [];
   for (const [key, source, value] of entries) {
     if (tab === 'zh_to_en' && curTg !== 'all') {
       const gs = (state.toolIndex && state.toolIndex[key]) || ['other'];
@@ -357,24 +433,18 @@ function renderTable() {
     }
     if (state.onlyEmpty && String(value || '').trim()) continue;
     if (q && !String(key).toLowerCase().includes(q) && !String(source).toLowerCase().includes(q) && !String(value).toLowerCase().includes(q)) continue;
-    const mode = isEnTo ? null : getChoice(tab, key);
-    const hasSrc = Boolean(String(source || '').trim());
-    const hasVal = Boolean(String(value || '').trim());
-    const srcTag = isCustomPair ? lLang.toUpperCase() : '繁中';
-    const valTag = isCustomPair ? rLang.toUpperCase() : '英文';
-    const fbLabel = mode
-      ? (mode === 'zh' ? '固定繁中' : (mode === 'en' ? '固定英文' : `固定 ${mode.toUpperCase()}`))
-      : (hasSrc && hasVal ? '雙語' : (isEnTo ? '缺譯文' : (hasSrc ? `僅${srcTag}` : `僅${valTag}`)));
-    const fbCls = mode ? 'single' : (hasSrc && hasVal ? 'bi' : 'single');
-    const action = mode ? 'Follow Switcher' : 'Pin Display Language';
-    const actBtn = isEnTo ? '' : `<button type="button" class="azu-btn small btn-del" aria-label="${action}" title="${action}"><span data-svg="globe"></span></button>`;
-    rows.push(`<tr data-key="${esc(key)}">
-      <td><input class="in-k" value="${esc(source)}"${isCustomPair && lLang !== 'zh' ? ' readonly title="基準鍵為繁中原文，請於右側編輯目標語系"' : ''}></td>
-      <td><input class="in-v" value="${esc(value)}" placeholder="${isCustomPair ? esc(getFallbackHint(key, rLang)) : ''}"></td>
-      <td><div class="row-actions"><span class="fb-pill ${fbCls}">${fbLabel}</span>${actBtn}</div></td></tr>`);
+    const isUnused = !isPattern && state.unusedSet.has(`${tab}::${key}`);
+    filtered.push({ key, source, value, isCustomPair, lLang, rLang, isEnTo, tab, isUnused });
   }
-  body.innerHTML = rows.join('') || '<tr><td colspan="3">No entries</td></tr>';
+  state._filteredRows = filtered;
+  if (!cfg.keepLimit) state.renderLimit = state.renderChunkSize;
+  const shown = filtered.slice(0, state.renderLimit);
+  const body = byId('dictBody');
+  body.innerHTML = shown.map(_buildTableRowHtml).join('') || '<tr><td colspan="3">No entries</td></tr>';
   window.azuHydrateSvgs(body);
+  const tblWrap = byId('dictTblWrap');
+  if (tblWrap && !cfg.keepScroll) tblWrap.scrollTop = 0;
+  _syncLazyBar(shown.length, filtered.length);
 }
 function rowKey(tr) {
   return state.tab === patternTab ? Number(tr.dataset.key) : tr.dataset.key;
@@ -539,8 +609,12 @@ async function loadState(resetHistory = false) {
     if (resetHistory) {
       undoStack.length = 0;
       redoStack.length = 0;
-      const mp = byId('missPanel');
-      if (mp) mp.classList.remove('show');
+      closeAuditDrawer(false);
+      state.auditHasScanned = false;
+      state.missingItems = [];
+      state.unusedItems = [];
+      state.unusedSet = new Set();
+      syncAuditBadges();
     } else if (state.tracker && getSnapshot() !== JSON.stringify(res.packs)) {
       undoStack.push(getSnapshot());
       if (undoStack.length > historyLimit) undoStack.shift();
@@ -562,9 +636,8 @@ function syncTargetInputs(dir) {
   const tdIn = byId('targetDir');
   if (tdIn && tdIn.value.trim() !== val) tdIn.value = val;
   const sel = byId('repoSelect');
-  if (sel) {
-    const hasOpt = Array.from(sel.options || []).some((o) => o.value === val);
-    sel.value = hasOpt ? val : '';
+  if (sel && typeof window.azuSyncSelectByPath === 'function') {
+    window.azuSyncSelectByPath(sel, val, { clearIfUnmatched: true });
   }
 }
 
@@ -599,117 +672,344 @@ async function switchTargetProject(nextDir) {
   }
 }
 
-async function scanMissing() {
-  const res = await window.azuFetch(apiUrl('/api/i18n-studio/scan'), { label: '正在掃描未翻譯字串' });
-  const panel = document.getElementById('missPanel');
-  const list = document.getElementById('missList');
-  const title = document.getElementById('missTitle');
-  const items = res.missing || [];
-  const sum = res.summary || {
-    scanned_files: 0,
-    missing: items.length,
-    affected_files: new Set(items.map(it => it.source)).size,
-    clean_files: 0,
-  };
-  title.textContent = `未翻譯字串（${items.length}）`;
-  const statsEl = document.getElementById('missStatsRow');
-  if (statsEl) {
-    statsEl.innerHTML = [
-      `<span class="azu-pill"><span>掃描檔案：</span>${sum.scanned_files}</span>`,
-      `<span class="azu-pill ${sum.missing ? 'err' : 'ok'}"><span>漏譯項目：</span>${sum.missing}</span>`,
-      `<span class="azu-pill ${sum.affected_files ? 'warn' : 'ok'}"><span>受影響檔案：</span>${sum.affected_files}</span>`,
-      `<span class="azu-pill ok"><span>正常檔案：</span>${sum.clean_files}</span>`,
-    ].join('');
+function rebuildUnusedSet() {
+  const s = new Set();
+  for (const it of (state.unusedItems || [])) {
+    s.add(`${it.section}::${it.key}`);
   }
-  const addAllBtn = byId('addAllMissBtn');
-  if (addAllBtn) addAllBtn.style.display = items.length > 1 ? '' : 'none';
-  function insertMissingItem(it) {
-    const isPhrase = isExternalTableMode();
-    const isJaMissing = !isPhrase && it.direction === 'en_to_ja';
-    const isEnMissing = !isPhrase && (isJaMissing || it.direction === 'en_to_zh' || String(it.kind || '').startsWith('hardcoded-en'));
-    const dynamic = !isPhrase && !isEnMissing && /\$\{[^{}]*\}/.test(it.text);
-    if (isEnMissing) {
-      if (isJaMissing) {
-        state.packs.en_to_ja = state.packs.en_to_ja || {};
-        if (!Object.hasOwn(state.packs.en_to_ja, it.text)) state.packs.en_to_ja = { [it.text]: '', ...state.packs.en_to_ja };
-        return { tab: 'en_to_lang', enToLang: 'ja', key: it.text, query: it.text };
-      }
-      state.packs.en_to_zh = state.packs.en_to_zh || {};
-      if (!Object.hasOwn(state.packs.en_to_zh, it.text)) state.packs.en_to_zh = { [it.text]: '', ...state.packs.en_to_zh };
-      return { tab: 'en_to_lang', enToLang: 'zh', key: it.text, query: it.text };
-    }
-    if (dynamic) {
-      const source = it.text.split(/(\$\{[^{}]*\})/).map(part =>
-        part.startsWith('${') ? '(.+?)' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('');
-      const pattern = '^' + source + '$';
-      if (!state.packs.zh_to_en_patterns.some(row => row[0] === pattern)) {
-        state.packs.zh_to_en_patterns = [[pattern, ''], ...state.packs.zh_to_en_patterns];
-      }
-      return { tab: 'zh_to_en_patterns', key: 0, query: source };
-    }
-    if (!Object.hasOwn(state.packs.zh_to_en, it.text)) state.packs.zh_to_en = { [it.text]: '', ...state.packs.zh_to_en };
-    let cmpRight = null;
-    if (isPhrase) {
-      const dir = String(it.direction || '');
-      if (dir.startsWith('locale_') && dir !== 'locale_key') cmpRight = dir.slice(7);
-      else if (dir.startsWith('zh_to_')) cmpRight = dir.slice(6);
-      if (cmpRight && cmpRight !== 'en') {
-        const mapName = 'zh_to_' + cmpRight;
-        state.packs[mapName] = state.packs[mapName] || {};
-        if (!Object.hasOwn(state.packs[mapName], it.text)) state.packs[mapName] = { [it.text]: '', ...state.packs[mapName] };
-      }
-    }
-    return { tab: 'zh_to_en', cmpRight, key: it.text, query: it.text };
+  state.unusedSet = s;
+}
+
+function syncAuditBadges() {
+  const m = (state.missingItems || []).length;
+  const u = (state.unusedItems || []).length;
+  const scanBtn = byId('scanBtn');
+  const badge = byId('scanBadge');
+  const mCnt = byId('auditTabMissingCnt');
+  const uCnt = byId('auditTabUnusedCnt');
+  const strip = byId('auditStrip');
+  const stripStats = byId('auditStripStats');
+  if (mCnt) {
+    mCnt.textContent = String(m);
+    mCnt.classList.toggle('ok', m === 0);
   }
-  if (!items.length) {
-    list.innerHTML = '<table><thead><tr><th style="width:28%;">來源檔案</th><th style="width:12%;">類型</th><th>未翻譯字串</th><th style="width:14%;">操作</th></tr></thead><tbody><tr><td colspan="4" style="text-align:center;color:var(--ok);padding:16px;">掃描範圍內未發現缺少對照的介面字串。</td></tr></tbody></table>';
+  if (uCnt) {
+    uCnt.textContent = String(u);
+    uCnt.classList.toggle('ok', u === 0);
+    uCnt.classList.toggle('err', u > 0);
+  }
+  if (badge && scanBtn) {
+    if (!state.auditHasScanned) {
+      badge.style.display = 'none';
+      scanBtn.classList.remove('all-clean');
+    } else {
+      badge.style.display = 'inline-flex';
+      if (m === 0 && u === 0) {
+        badge.textContent = '全部乾淨';
+        badge.className = 'scan-badge ok';
+        scanBtn.classList.add('all-clean');
+      } else {
+        badge.textContent = `${m} 漏譯 · ${u} 孤兒`;
+        badge.className = 'scan-badge';
+        scanBtn.classList.remove('all-clean');
+      }
+    }
+  }
+  if (strip && stripStats) {
+    if (!state.auditHasScanned) {
+      strip.style.display = 'none';
+    } else {
+      const sum = state.auditSummary || { scanned_files: 0 };
+      strip.style.display = 'flex';
+      stripStats.innerHTML = [
+        `<span class="azu-pill"><span>掃描檔案：</span>${sum.scanned_files || 0}</span>`,
+        `<span class="azu-pill ${m ? 'warn' : 'ok'}"><span>漏譯項目：</span>${m}</span>`,
+        `<span class="azu-pill ${u ? 'err' : 'ok'}"><span>未使用（孤兒）：</span>${u}</span>`,
+      ].join('');
+    }
+  }
+}
+
+function openAuditDrawer(tab) {
+  if (tab) state.auditTab = tab;
+  state.auditOpen = true;
+  byId('auditDrawer')?.classList.add('open');
+  byId('auditBackdrop')?.classList.add('open');
+  renderAuditDrawer();
+}
+
+function closeAuditDrawer(showStrip = true) {
+  state.auditOpen = false;
+  byId('auditDrawer')?.classList.remove('open');
+  byId('auditBackdrop')?.classList.remove('open');
+  if (showStrip) syncAuditBadges();
+}
+
+function _insertMissingItem(it) {
+  const isPhrase = isExternalTableMode();
+  const isJaMissing = !isPhrase && it.direction === 'en_to_ja';
+  const isEnMissing = !isPhrase && (isJaMissing || it.direction === 'en_to_zh' || String(it.kind || '').startsWith('hardcoded-en'));
+  const dynamic = !isPhrase && !isEnMissing && /\$\{[^{}]*\}/.test(it.text);
+  if (isEnMissing) {
+    if (isJaMissing) {
+      state.packs.en_to_ja = state.packs.en_to_ja || {};
+      if (!Object.hasOwn(state.packs.en_to_ja, it.text)) state.packs.en_to_ja = { [it.text]: '', ...state.packs.en_to_ja };
+      return { tab: 'en_to_lang', enToLang: 'ja', key: it.text, query: it.text };
+    }
+    state.packs.en_to_zh = state.packs.en_to_zh || {};
+    if (!Object.hasOwn(state.packs.en_to_zh, it.text)) state.packs.en_to_zh = { [it.text]: '', ...state.packs.en_to_zh };
+    return { tab: 'en_to_lang', enToLang: 'zh', key: it.text, query: it.text };
+  }
+  if (dynamic) {
+    const source = it.text.split(/(\$\{[^{}]*\})/).map(part =>
+      part.startsWith('${') ? '(.+?)' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('');
+    const pattern = '^' + source + '$';
+    if (!state.packs.zh_to_en_patterns.some(row => row[0] === pattern)) {
+      state.packs.zh_to_en_patterns = [[pattern, ''], ...state.packs.zh_to_en_patterns];
+    }
+    return { tab: 'zh_to_en_patterns', key: 0, query: source };
+  }
+  if (!Object.hasOwn(state.packs.zh_to_en, it.text)) state.packs.zh_to_en = { [it.text]: '', ...state.packs.zh_to_en };
+  let cmpRight = null;
+  if (isPhrase) {
+    const dir = String(it.direction || '');
+    if (dir.startsWith('locale_') && dir !== 'locale_key') cmpRight = dir.slice(7);
+    else if (dir.startsWith('zh_to_')) cmpRight = dir.slice(6);
+    if (cmpRight && cmpRight !== 'en') {
+      const mapName = 'zh_to_' + cmpRight;
+      state.packs[mapName] = state.packs[mapName] || {};
+      if (!Object.hasOwn(state.packs[mapName], it.text)) state.packs[mapName] = { [it.text]: '', ...state.packs[mapName] };
+    }
+  }
+  return { tab: 'zh_to_en', cmpRight, key: it.text, query: it.text };
+}
+
+function locateUnusedItem(item) {
+  if (!item) return;
+  state.onlyEmpty = false;
+  byId('onlyEmptyBtn')?.classList.remove('active');
+  state.toolGroup = 'all';
+  if (item.section === 'en_to_ja') {
+    state.enToLang = 'ja';
+    setActiveTab('en_to_lang');
   } else {
-    const rows = items.map((it, idx) =>
-      `<tr><td><code>${esc(it.source)}</code></td><td><span class="azu-pill">${esc(it.kind)}</span></td><td><code>${esc(it.text)}</code></td>` +
-      `<td><button type="button" class="azu-btn small primary" data-add-miss="${idx}">+ 加入對照</button></td></tr>`
-    ).join('');
-    list.innerHTML = `<table><thead><tr><th style="width:28%;">來源檔案</th><th style="width:12%;">類型</th><th>未翻譯字串</th><th style="width:14%;">操作</th></tr></thead><tbody>${rows}</tbody></table>`;
-    list.querySelectorAll('[data-add-miss]').forEach((b) => {
-      b.onclick = () => {
-        const it = items[Number(b.dataset.addMiss)];
-        let resInfo = null;
-        changeDraft(() => { resInfo = insertMissingItem(it); }, false);
-        if (!resInfo) return;
-        if (resInfo.tab === 'en_to_lang') state.enToLang = resInfo.enToLang || 'zh';
-        else if (resInfo.cmpRight) state.cmpRight = resInfo.cmpRight;
-        state.onlyEmpty = false;
-        state.query = resInfo.query;
-        document.getElementById('searchInput').value = state.query;
-        setActiveTab(resInfo.tab);
-        renderTable();
-        focusRowValue(resInfo.key);
-      };
-    });
+    state.cmpLeft = 'zh';
+    setActiveTab('zh_to_en');
+  }
+  if (state.query) {
+    state.query = '';
+    const searchEl = byId('searchInput');
+    if (searchEl) searchEl.value = '';
+  }
+  closeAuditDrawer(true);
+  renderTable();
+  focusRowValue(item.key);
+}
+
+function removeUnusedEntries(targets) {
+  if (!targets || !targets.length) return;
+  const removeKeys = new Set(targets.map((it) => `${it.section}::${it.key}`));
+  changeDraft(() => {
+    for (const it of targets) {
+      const map = state.packs && state.packs[it.section];
+      if (map && Object.hasOwn(map, it.key)) {
+        const next = { ...map };
+        delete next[it.key];
+        state.packs[it.section] = next;
+      }
+    }
+  }, false);
+  state.unusedItems = state.unusedItems.filter((it) => !removeKeys.has(`${it.section}::${it.key}`));
+  rebuildUnusedSet();
+  renderTable({ keepLimit: true, keepScroll: true });
+  renderAuditDrawer();
+}
+
+function renderAuditDrawer() {
+  syncAuditBadges();
+  const isMissing = state.auditTab !== 'unused';
+  byId('auditTabMissing')?.classList.toggle('active', isMissing);
+  byId('auditTabUnused')?.classList.toggle('active', !isMissing);
+  const body = byId('auditDrawerBody');
+  const hint = byId('auditDrawerHint');
+  const addAllBtn = byId('addAllMissBtn');
+  const selSafeBtn = byId('selectSafeUnusedBtn');
+  const batchRmBtn = byId('batchRemoveUnusedBtn');
+  const filesPill = byId('auditFilesPill');
+  if (filesPill && state.auditSummary) {
+    filesPill.style.display = '';
+    filesPill.textContent = `${state.auditSummary.scanned_files || 0} 檔`;
+  }
+  if (!body) return;
+
+  if (isMissing) {
+    const items = state.missingItems || [];
+    if (hint) hint.textContent = '點「加入對照」可直接寫入詞庫並定位至該列。';
+    if (addAllBtn) addAllBtn.style.display = items.length > 1 ? '' : 'none';
+    if (selSafeBtn) selSafeBtn.style.display = 'none';
+    if (batchRmBtn) batchRmBtn.style.display = 'none';
+
+    if (!items.length) {
+      body.innerHTML = '<div class="audit-item" style="color:var(--ok);border-color:var(--ok-border);">掃描範圍內未發現缺少對照的介面字串。</div>';
+    } else {
+      body.innerHTML = items.map((it, idx) => `
+        <div class="audit-item is-missing">
+          <div class="audit-item-top">
+            <span class="audit-item-key">${esc(it.text)}</span>
+            <span class="azu-pill warn">${esc(it.kind || 'text')}</span>
+          </div>
+          <div class="audit-item-actions">
+            <span class="audit-item-meta">${esc(it.source || '')}</span>
+            <button type="button" class="azu-btn small primary" data-add-miss="${idx}">+ 加入對照</button>
+          </div>
+        </div>
+      `).join('');
+      body.querySelectorAll('[data-add-miss]').forEach((b) => {
+        b.onclick = () => {
+          const idx = Number(b.dataset.addMiss);
+          const it = state.missingItems[idx];
+          if (!it) return;
+          let resInfo = null;
+          changeDraft(() => { resInfo = _insertMissingItem(it); }, false);
+          if (!resInfo) return;
+          state.missingItems.splice(idx, 1);
+          if (resInfo.tab === 'en_to_lang') state.enToLang = resInfo.enToLang || 'zh';
+          else if (resInfo.cmpRight) state.cmpRight = resInfo.cmpRight;
+          state.onlyEmpty = false;
+          byId('onlyEmptyBtn')?.classList.remove('active');
+          state.toolGroup = 'all';
+          if (state.query) {
+            state.query = '';
+            const si = byId('searchInput');
+            if (si) si.value = '';
+          }
+          setActiveTab(resInfo.tab);
+          closeAuditDrawer(true);
+          renderTable();
+          focusRowValue(resInfo.key);
+        };
+      });
+    }
     if (addAllBtn) {
       addAllBtn.onclick = () => {
+        const itemsNow = state.missingItems.slice();
         let firstInfo = null;
         changeDraft(() => {
-          for (const it of items) {
-            const info = insertMissingItem(it);
+          for (const it of itemsNow) {
+            const info = _insertMissingItem(it);
             if (!firstInfo) firstInfo = info;
           }
         }, false);
+        state.missingItems = [];
         if (firstInfo) {
           if (firstInfo.tab === 'en_to_lang') state.enToLang = firstInfo.enToLang || 'zh';
           else if (firstInfo.cmpRight) state.cmpRight = firstInfo.cmpRight;
           state.onlyEmpty = true;
+          state.toolGroup = 'all';
           state.query = '';
-          document.getElementById('searchInput').value = '';
+          byId('searchInput').value = '';
           setActiveTab(firstInfo.tab);
+          closeAuditDrawer(true);
           renderTable();
           focusRowValue(firstInfo.key);
-          toast(`已全部加入對照（共 ${items.length} 筆），已自動篩選缺譯文`);
+          toast(`已全部加入對照（共 ${itemsNow.length} 筆），已自動篩選缺譯文`);
         }
       };
     }
+  } else {
+    const items = state.unusedItems || [];
+    const checkedCnt = items.filter((x) => x.checked).length;
+    if (hint) hint.textContent = '未在專案原始碼中出現的孤兒條目；動態拼接字串已自動標記且預設不勾選。';
+    if (addAllBtn) addAllBtn.style.display = 'none';
+    if (selSafeBtn) selSafeBtn.style.display = items.length ? '' : 'none';
+    if (batchRmBtn) {
+      batchRmBtn.style.display = items.length ? '' : 'none';
+      batchRmBtn.disabled = checkedCnt === 0;
+      batchRmBtn.textContent = `移除已勾選 (${checkedCnt})`;
+    }
+    if (!items.length) {
+      body.innerHTML = '<div class="audit-item" style="color:var(--ok);border-color:var(--ok-border);">詞庫中沒有未使用的孤兒字串。</div>';
+    } else {
+      const slice = items.slice(0, state.unusedRenderLimit);
+      const cardsHtml = slice.map((it, idx) => {
+        const badge = it.dynamic_risk
+          ? '<span class="azu-pill warn" title="此字串可能由程式動態拼接，請先確認再移除">疑似動態拼接</span>'
+          : '<span class="azu-pill err">未引用</span>';
+        return `
+          <div class="audit-item is-unused">
+            <div class="audit-item-top">
+              <label style="display:flex;align-items:flex-start;gap:7px;cursor:pointer;flex:1;">
+                <input type="checkbox" data-unused-chk="${idx}" ${it.checked ? 'checked' : ''} style="margin-top:3px;" />
+                <span class="audit-item-key">${esc(it.key)}</span>
+              </label>
+              ${badge}
+            </div>
+            <div class="audit-item-meta">
+              <span>區段：${esc(it.section)}</span>
+              <span>·</span>
+              <span>${esc(it.value || '（空譯文）')}</span>
+            </div>
+            <div class="audit-item-actions">
+              <button type="button" class="azu-btn small" data-unused-loc="${idx}">左側定位</button>
+              <button type="button" class="azu-btn small danger" data-unused-rm="${idx}">移除</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      const moreHtml = items.length > slice.length
+        ? `<button type="button" id="auditLoadMoreUnusedBtn" class="azu-btn small" style="align-self:center;">載入更多孤兒項目（已顯示 ${slice.length} / ${items.length}）</button>`
+        : '';
+      body.innerHTML = cardsHtml + moreHtml;
+
+      body.querySelectorAll('[data-unused-chk]').forEach((cb) => {
+        cb.onchange = () => {
+          const it = state.unusedItems[Number(cb.dataset.unusedChk)];
+          if (it) it.checked = cb.checked;
+          const cnt = state.unusedItems.filter((x) => x.checked).length;
+          if (batchRmBtn) {
+            batchRmBtn.disabled = cnt === 0;
+            batchRmBtn.textContent = `移除已勾選 (${cnt})`;
+          }
+        };
+      });
+      body.querySelectorAll('[data-unused-loc]').forEach((btn) => {
+        btn.onclick = () => locateUnusedItem(state.unusedItems[Number(btn.dataset.unusedLoc)]);
+      });
+      body.querySelectorAll('[data-unused-rm]').forEach((btn) => {
+        btn.onclick = () => {
+          const it = state.unusedItems[Number(btn.dataset.unusedRm)];
+          if (!it) return;
+          removeUnusedEntries([it]);
+          toast('已從草稿移除 1 筆未使用條目');
+        };
+      });
+      const moreBtn = byId('auditLoadMoreUnusedBtn');
+      if (moreBtn) {
+        moreBtn.onclick = () => {
+          state.unusedRenderLimit += 80;
+          renderAuditDrawer();
+        };
+      }
+    }
   }
-  panel.classList.add('show');
-  if (window.azuApplyI18n) window.azuApplyI18n(panel);
+  if (window.azuApplyI18n) window.azuApplyI18n(byId('auditDrawer'));
+}
+
+async function scanMissing() {
+  const res = await window.azuFetch(apiUrl('/api/i18n-studio/scan'), { label: '正在掃描詞庫漏譯與孤兒字串' });
+  state.missingItems = Array.isArray(res.missing) ? res.missing : [];
+  state.unusedItems = (Array.isArray(res.unused) ? res.unused : []).map((it) => ({ ...it, checked: false }));
+  state.unusedRenderLimit = 80;
+  rebuildUnusedSet();
+  state.auditSummary = res.summary || {
+    scanned_files: 0,
+    missing: state.missingItems.length,
+    unused: state.unusedItems.length,
+  };
+  state.auditHasScanned = true;
+  state.auditTab = state.missingItems.length > 0 ? 'missing' : (state.unusedItems.length > 0 ? 'unused' : 'missing');
+  renderTable({ keepLimit: true, keepScroll: true });
+  openAuditDrawer(state.auditTab);
 }
 
 async function saveWithDiff() {
@@ -744,11 +1044,44 @@ document.querySelectorAll('.tab-btn').forEach((btn) => {
     renderTable();
   };
 });
-document.getElementById('searchInput').addEventListener('input', (e) => { state.query = e.target.value; renderTable(); });
+let _searchDebounce = null;
+document.getElementById('searchInput').addEventListener('input', (e) => {
+  const val = e.target.value;
+  clearTimeout(_searchDebounce);
+  _searchDebounce = setTimeout(() => { state.query = val; renderTable(); }, 120);
+});
 if (byId('onlyEmptyBtn')) byId('onlyEmptyBtn').onclick = () => { state.onlyEmpty = !state.onlyEmpty; renderTable(); };
+byId('loadMoreRowsBtn')?.addEventListener('click', () => appendNextRowsChunk(false));
+byId('loadAllRowsBtn')?.addEventListener('click', () => appendNextRowsChunk(true));
+byId('dictTblWrap')?.addEventListener('scroll', (e) => {
+  const el = e.currentTarget;
+  if (el.scrollTop + el.clientHeight >= el.scrollHeight - 100) appendNextRowsChunk(false);
+});
 document.getElementById('testerInput').addEventListener('input', runTester);
 document.getElementById('scanBtn').onclick = scanMissing;
-document.getElementById('closeMissBtn').onclick = () => document.getElementById('missPanel').classList.remove('show');
+byId('reopenAuditBtn')?.addEventListener('click', () => openAuditDrawer());
+byId('auditRescanBtn')?.addEventListener('click', scanMissing);
+byId('closeAuditBtn')?.addEventListener('click', () => closeAuditDrawer(true));
+byId('auditBackdrop')?.addEventListener('click', () => closeAuditDrawer(true));
+document.querySelectorAll('.audit-dtab').forEach((btn) => {
+  btn.onclick = () => { state.auditTab = btn.dataset.auditTab || 'missing'; renderAuditDrawer(); };
+});
+byId('selectSafeUnusedBtn')?.addEventListener('click', () => {
+  const targets = state.unusedItems.filter((x) => !x.dynamic_risk);
+  const allChecked = targets.length > 0 && targets.every((x) => x.checked);
+  targets.forEach((x) => { x.checked = !allChecked; });
+  renderAuditDrawer();
+});
+byId('batchRemoveUnusedBtn')?.addEventListener('click', async () => {
+  const picked = state.unusedItems.filter((x) => x.checked);
+  if (!picked.length) return;
+  if (!(await window.azuConfirm(`確定要從詞庫草稿移除已勾選的 ${picked.length} 筆未使用條目嗎？按 Ctrl+S 儲存後才會寫入磁碟。`, { danger: true }))) return;
+  removeUnusedEntries(picked);
+  toast(`已移除 ${picked.length} 筆未使用條目（按 Ctrl+S 儲存）`);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.auditOpen) closeAuditDrawer(true);
+});
 document.getElementById('reloadBtn').onclick = () => loadState(false);
 document.getElementById('saveBtn').onclick = saveWithDiff;
 byId('addRowBtn').onclick = addEntry;
@@ -797,6 +1130,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (picked) await switchTargetProject(picked);
       });
     } catch (_) {}
+  }
+  if (!state.targetDir && byId('targetDir') && byId('targetDir').value.trim()) {
+    state.targetDir = byId('targetDir').value.trim();
   }
   try {
     await loadState(false);

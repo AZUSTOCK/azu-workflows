@@ -8,6 +8,8 @@ tools/.backups/
 .DS_Store
 Thumbs.db
 tools/.managed_repos.json
+tools/pypi_wizard_state.json
+pypi_wizard_state.json
 tools/.azu_python
 config/projects/*.json
 .env

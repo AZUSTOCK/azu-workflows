@@ -2751,6 +2751,60 @@ def _resolve_release_target_commit(root: Path, tag: str, *, is_draft: bool, repo
     )
 
 
+def _gh_secret_detail(root: Path, secret_name: str) -> dict:
+    used_in: list[str] = []
+    wf_dir = root / ".github" / "workflows"
+    if wf_dir.is_dir():
+        pat = re.compile(rf"secrets\.{re.escape(secret_name)}\b")
+        for yml in sorted(wf_dir.glob("*.y*ml")):
+            txt = yml.read_text(encoding="utf-8", errors="ignore")
+            if pat.search(txt):
+                used_in.append(f".github/workflows/{yml.name}")
+    repo_url = _resolve_github_repo_url(root)
+    sec_url = f"{repo_url}/settings/secrets/actions" if repo_url else ""
+    return {"ok": True, "kind": "secret", "data": {"name": secret_name, "used_in": used_in, "url": sec_url}}
+
+
+def _resolve_gh_item_repo_base(root: Path, data: dict) -> str:
+    item_url = str(data.get("url") or "").strip()
+    for sep in ("/releases/", "/actions/", "/pull/"):
+        if sep in item_url:
+            base = item_url.split(sep, 1)[0].rstrip("/")
+            if base:
+                return base
+            break
+    return _resolve_github_repo_url(root).rstrip("/")
+
+
+def _enrich_gh_item_data(root: Path, kind: str, ref: str, data: dict) -> None:
+    repo_base = _resolve_gh_item_repo_base(root, data)
+    if kind == "release":
+        tag = str(data.get("tagName") or ref).strip()
+        is_draft_rel = bool(data.get("isDraft"))
+        if not is_draft_rel:
+            data["source_archives"] = (
+                [
+                    {"name": "Source code (zip)", "format": "zip", "url": f"{repo_base}/archive/refs/tags/{tag}.zip"},
+                    {"name": "Source code (tar.gz)", "format": "tar.gz", "url": f"{repo_base}/archive/refs/tags/{tag}.tar.gz"},
+                ]
+                if (repo_base and tag)
+                else []
+            )
+        data["log_release_updates_draft"] = bool(is_draft_rel and _detect_log_release_draft_sync(root))
+        tc_info = _resolve_release_target_commit(root, tag, is_draft=is_draft_rel, repo_base=repo_base)
+    elif kind == "run":
+        head_sha = str(data.get("headSha") or "").strip()
+        tc_info = _build_commit_target(root, head_sha, ref=head_sha, is_branch=False, repo_base=repo_base)
+    elif kind == "pr":
+        head_oid = str(data.get("headRefOid") or "").strip()
+        head_br = str(data.get("headRefName") or "").strip()
+        tc_info = _build_commit_target(root, head_oid, ref=head_br or head_oid, is_branch=bool(head_br), repo_base=repo_base)
+    else:
+        tc_info = None
+    if tc_info:
+        data["target_commit"] = tc_info
+
+
 def gh_item_detail(target_dir: str | Path, kind: str, ref: str, *, include_log: bool = False) -> dict:
     """Fetch structured detail for a GitHub PR, Actions run, Release, or Repository Secret."""
     root, err = _resolve_git_root(target_dir)
@@ -2761,17 +2815,7 @@ def gh_item_detail(target_dir: str | Path, kind: str, ref: str, *, include_log: 
     if not r or r.startswith("-"):
         return {"ok": False, "error": "Invalid item reference."}
     if k == "secret":
-        used_in: list[str] = []
-        wf_dir = root / ".github" / "workflows"
-        if wf_dir.is_dir():
-            pat = re.compile(rf"secrets\.{re.escape(r)}\b")
-            for yml in sorted(wf_dir.glob("*.y*ml")):
-                txt = yml.read_text(encoding="utf-8", errors="ignore")
-                if pat.search(txt):
-                    used_in.append(f".github/workflows/{yml.name}")
-        repo_url = _resolve_github_repo_url(root)
-        sec_url = f"{repo_url}/settings/secrets/actions" if repo_url else ""
-        return {"ok": True, "kind": "secret", "data": {"name": r, "used_in": used_in, "url": sec_url}}
+        return _gh_secret_detail(root, r)
     spec = {
         "run": ["run", "view", r, "--json", "databaseId,displayTitle,workflowName,status,conclusion,headBranch,headSha,event,url,createdAt,updatedAt,jobs"],
         "release": ["release", "view", r, "--json", "tagName,name,body,isDraft,isPrerelease,publishedAt,createdAt,url,assets"],
@@ -2787,40 +2831,7 @@ def gh_item_detail(target_dir: str | Path, kind: str, ref: str, *, include_log: 
     except ValueError:
         return {"ok": False, "error": "Failed to parse gh JSON output."}
     if isinstance(data, dict):
-        repo_base = ""
-        item_url = str(data.get("url") or "").strip()
-        for sep in ("/releases/", "/actions/", "/pull/"):
-            if sep in item_url:
-                repo_base = item_url.split(sep, 1)[0].rstrip("/")
-                break
-        if not repo_base:
-            repo_base = _resolve_github_repo_url(root).rstrip("/")
-        if k == "release":
-            tag = str(data.get("tagName") or r).strip()
-            is_draft_rel = bool(data.get("isDraft"))
-            if not is_draft_rel:
-                if repo_base and tag:
-                    data["source_archives"] = [
-                        {"name": "Source code (zip)", "format": "zip", "url": f"{repo_base}/archive/refs/tags/{tag}.zip"},
-                        {"name": "Source code (tar.gz)", "format": "tar.gz", "url": f"{repo_base}/archive/refs/tags/{tag}.tar.gz"},
-                    ]
-                else:
-                    data["source_archives"] = []
-            data["log_release_updates_draft"] = bool(is_draft_rel and _detect_log_release_draft_sync(root))
-            tc_info = _resolve_release_target_commit(root, tag, is_draft=is_draft_rel, repo_base=repo_base)
-            if tc_info:
-                data["target_commit"] = tc_info
-        elif k == "run":
-            head_sha = str(data.get("headSha") or "").strip()
-            tc_info = _build_commit_target(root, head_sha, ref=head_sha, is_branch=False, repo_base=repo_base)
-            if tc_info:
-                data["target_commit"] = tc_info
-        elif k == "pr":
-            head_oid = str(data.get("headRefOid") or "").strip()
-            head_br = str(data.get("headRefName") or "").strip()
-            tc_info = _build_commit_target(root, head_oid, ref=head_br or head_oid, is_branch=bool(head_br), repo_base=repo_base)
-            if tc_info:
-                data["target_commit"] = tc_info
+        _enrich_gh_item_data(root, k, r, data)
     has_failed = k == "run" and str(data.get("conclusion") or "").lower() in ("failure", "timed_out", "cancelled")
     failed_log = ""
     if has_failed and include_log:

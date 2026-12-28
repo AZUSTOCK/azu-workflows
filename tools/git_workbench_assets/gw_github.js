@@ -131,7 +131,7 @@ async function loadGithubOverview(opts) {
           <div class="mono" style="font-size:11px;color:var(--muted);">${esc(dirText)}</div>
         </div>
         <div class="azu-row" style="gap:4px;flex-shrink:0;" onclick="event.stopPropagation()">
-          <select class="azu-input mono" data-gh-pr-method="${esc(pr.number)}" style="width:auto;padding:2px 5px;font-size:11px;" title="合併方式">
+          <select class="azu-select mono" data-gh-pr-method="${esc(pr.number)}" style="width:auto;padding:2px 5px;font-size:11px;" title="合併方式">
             <option value="merge">Merge</option>
             <option value="squash">Squash</option>
             <option value="rebase">Rebase</option>
@@ -478,7 +478,7 @@ function renderGhWfDispatchInputs() {
     }
     if (inp.type === 'choice' && Array.isArray(inp.options) && inp.options.length) {
       const opts = inp.options.map(o => `<option value="${esc(o)}"${String(o) === String(inp.default || '') ? ' selected' : ''}>${esc(o)}</option>`).join('');
-      return `<div class="azu-row" style="gap:6px;font-size:11.5px;flex-wrap:wrap;"><span class="mono" style="font-weight:600;">${esc(nm)}</span><select class="azu-input" style="width:auto;padding:3px 6px;font-size:11.5px;" data-wf-inp="${esc(nm)}" data-wf-type="choice">${opts}</select>${desc}</div>`;
+      return `<div class="azu-row" style="gap:6px;font-size:11.5px;flex-wrap:wrap;"><span class="mono" style="font-weight:600;">${esc(nm)}</span><select class="azu-select" style="width:auto;padding:3px 6px;font-size:11.5px;" data-wf-inp="${esc(nm)}" data-wf-type="choice">${opts}</select>${desc}</div>`;
     }
     return `<div class="azu-row" style="gap:6px;font-size:11.5px;flex-wrap:wrap;"><span class="mono" style="font-weight:600;">${esc(nm)}</span><input class="azu-input mono" style="flex:1;min-width:120px;padding:3px 6px;font-size:11.5px;" data-wf-inp="${esc(nm)}" data-wf-type="${esc(inp.type || 'string')}" value="${esc(inp.default || '')}" placeholder="${esc(inp.description || nm)}" /></div>`;
   }).join('');
@@ -718,9 +718,9 @@ function _gwBuildQuickPrSteps(ctx) {
       desc: '自動推送目前分支至遠端，並建立 Head → Base Pull Request。',
       bodyHtml: [
         '<div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">',
-          `<select id="gwQpHead" class="azu-input mono" style="width:auto;min-width:96px;padding:4px 6px;font-size:11.5px;">${branchOptsHtml(initHead)}</select>`,
+          `<select id="gwQpHead" class="azu-select mono" style="width:auto;min-width:96px;padding:4px 6px;font-size:11.5px;">${branchOptsHtml(initHead)}</select>`,
           '<span style="color:var(--muted);font-size:12px;">→</span>',
-          `<select id="gwQpBase" class="azu-input mono" style="width:auto;min-width:96px;padding:4px 6px;font-size:11.5px;">${branchOptsHtml(initBase)}</select>`,
+          `<select id="gwQpBase" class="azu-select mono" style="width:auto;min-width:96px;padding:4px 6px;font-size:11.5px;">${branchOptsHtml(initBase)}</select>`,
           '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;" title="對應 gh pr create --fill：自動以 Commit 訊息填入 PR 內文（若標題留空也會一併帶入）"><input id="gwQpFill" type="checkbox" checked /><span>自動帶入 Commit 說明</span></label>',
           '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;" title="建立為草稿 PR（--draft），尚未開放正式合併"><input id="gwQpDraft" type="checkbox" /><span>Draft</span></label>',
         '</div>',
@@ -742,7 +742,7 @@ function _gwBuildQuickPrSteps(ctx) {
         `<div id="gwQpPrInfo" class="azu-gh-cmd">${activePr ? esc(`#${activePr.number} ${activePr.title || ''} (${activePr.headRefName || ''} → ${activePr.baseRefName || ''})`) : '尚未建立或選定 PR'}</div>`,
         '<div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">',
           `<button type="button" id="gwQpRecheckBtn" class="azu-btn small"${activePr ? '' : ' disabled'}>重新整理檢查</button>`,
-          '<select id="gwQpMergeMethod" class="azu-input" style="width:auto;padding:4px 6px;font-size:11.5px;"><option value="merge">Merge</option><option value="squash">Squash</option><option value="rebase">Rebase</option></select>',
+          '<select id="gwQpMergeMethod" class="azu-select" style="width:auto;padding:4px 6px;font-size:11.5px;"><option value="merge">Merge</option><option value="squash">Squash</option><option value="rebase">Rebase</option></select>',
           '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;" title="合併後一併刪除來源分支（--delete-branch）"><input id="gwQpDeleteBranch" type="checkbox" checked /><span>刪除來源分支</span></label>',
           `<button type="button" id="gwQpMergeBtn" class="azu-btn small primary"${activePr ? '' : ' disabled'}>合併 PR</button>`,
           `<a id="gwQpOpenGhBtn" class="azu-btn small" href="${esc((activePr && activePr.url) || '#')}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;${activePr && activePr.url ? '' : 'display:none;'}"><span data-svg="externalLink"></span><span>在 GitHub 開啟</span></a>`,
@@ -838,6 +838,12 @@ async function openQuickPrWizard() {
     },
     onMount: (ctrl) => {
       const q = (sel) => ctrl.q(sel);
+      if (typeof window.azuUpgradeSelectToPicker === 'function') {
+        const qpHeadEl = q('#gwQpHead');
+        const qpBaseEl = q('#gwQpBase');
+        if (qpHeadEl) window.azuUpgradeSelectToPicker(qpHeadEl, { compact: true, mono: true, minWidth: '96px', maxWidth: '160px' });
+        if (qpBaseEl) window.azuUpgradeSelectToPicker(qpBaseEl, { compact: true, mono: true, minWidth: '96px', maxWidth: '160px' });
+      }
       let step1Done = isCleanInit;
 
       const syncOpenGhBtn = (url) => {
@@ -1599,6 +1605,9 @@ async function openTagReleaseWizard() {
   const useHandoff = Boolean(handoff && (!initTag || handoff.tagName === initTag || handoff.version === initTag));
   const initRelTitle = useHandoff ? (handoff.releaseTitle || '') : '';
   const initRelNotes = useHandoff ? (handoff.releaseNotes || '') : '';
+  const initPrerelease = useHandoff && typeof handoff.prerelease === 'boolean'
+    ? handoff.prerelease
+    : /(?:^|[-._])(alpha|beta|preview|pre|rc|dev)(?:[-._0-9]*)$|\d(?:a|b|c|rc)\d+$/i.test(String(initTag || '').split('+')[0]);
   let didMutate = false;
 
   window.azuOpenStepperModal({
@@ -1654,7 +1663,7 @@ async function openTagReleaseWizard() {
         bodyHtml: [
           `<input id="gwTrRelTitle" class="azu-input" placeholder="Release 標題（選填，預設同 Tag）" value="${esc(initRelTitle)}" />`,
           `<textarea id="gwTrRelNotes" class="azu-textarea" rows="3" placeholder="Release Notes（留空將使用 GitHub 自動生成）">${esc(initRelNotes)}</textarea>`,
-          `<label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input id="gwTrPrerelease" type="checkbox" /><span>標記為 Pre-release</span></label>`,
+          `<label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input id="gwTrPrerelease" type="checkbox"${initPrerelease ? ' checked' : ''} /><span>標記為 Pre-release</span></label>`,
           `<button type="button" id="gwTrStep4Btn" class="azu-btn small primary">建立 Draft Release</button>`,
         ].join(''),
       },

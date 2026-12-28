@@ -20,7 +20,8 @@
         "tools/GUIDE.md",
         "tools/GUIDE.zh-Hant.md",
         "tools/hub_assets",
-        "tools/hub_workspace_ops.py"
+        "tools/hub_workspace_ops.py",
+        "tools/site_preview.py"
       ]
     },
     {
@@ -106,7 +107,11 @@
         "tools/path_utils.py",
         "tools/shared_ui_modals.js",
         "tools/shared_ui_widgets.js",
-        "tools/shared_ui_layout.js"
+        "tools/shared_ui_layout.js",
+        "tools/__init__.py",
+        "tools/cli.py",
+        "tools/paths.py",
+        "tools/default_root_router.py"
       ]
     },
     {
@@ -121,7 +126,11 @@
         "scripts/verify_distributions.py",
         "scripts/build_release_bundle.py",
         "scripts/wiki_sync.py",
-        "scripts/update_major_tag.py"
+        "scripts/update_major_tag.py",
+        "scripts/verify_wheel_install.py",
+        "scripts/build_changelog.py",
+        "scripts/discord_notify_event.py",
+        "scripts/site_health_check.py"
       ]
     },
     {
@@ -151,6 +160,7 @@
     {
       "id": "text_inspector",
       "name": "Text & Encoding Inspector",
+      "category": "tool",
       "paths": [
         "tools/text_inspector.py",
         "tools/text_inspector.html",
@@ -214,7 +224,8 @@
         "tools/git_workbench_ext.py",
         "tools/git_workbench_deep.py",
         "tools/git_workbench_gh_ext.py",
-        "tools/git_workbench_insights.py"
+        "tools/git_workbench_insights.py",
+        "tools/git_workbench_common.py"
       ]
     },
     {
@@ -226,7 +237,8 @@
         "tools/svg_studio.html",
         "tools/guides/svg_studio.md",
         "tools/guides/svg_studio.zh-Hant.md",
-        "tools/svg_studio_assets"
+        "tools/svg_studio_assets",
+        "tools/svg_auditor.py"
       ]
     },
     {

@@ -1214,6 +1214,61 @@ def _resolve_safe_out_dir(root: Path, raw_out: str) -> Path:
     return (cand if cand.is_absolute() else (root / cand)).resolve()
 
 
+def _normalize_archive_filename(fmt_s: str, output_name: str) -> str:
+    ext = ".zip" if fmt_s == "zip" else ".tar.gz"
+    default_name = f"test-release{ext}"
+    out_name = re.sub(r"[^A-Za-z0-9._-]+", "-", str(output_name or default_name).strip()).strip("-") or default_name
+    if not out_name.lower().endswith(ext):
+        out_name += ext
+    return out_name
+
+
+def _inspect_archive_entries(work_path: Path, fmt_s: str) -> tuple[list[dict], int]:
+    import tarfile
+
+    files: list[dict] = []
+    uncompressed = 0
+    if fmt_s == "zip":
+        with zipfile.ZipFile(work_path, "r") as zf:
+            for info in zf.infolist():
+                if info.is_dir():
+                    continue
+                size = int(info.file_size)
+                files.append({
+                    "path": info.filename.replace("\\", "/"),
+                    "bytes": size,
+                    "compressed_bytes": int(info.compress_size),
+                })
+                uncompressed += size
+    else:
+        with tarfile.open(work_path, mode="r:gz") as tf:
+            for mem in tf:
+                if not mem.isfile():
+                    continue
+                size = int(mem.size)
+                files.append({
+                    "path": mem.name.replace("\\", "/"),
+                    "bytes": size,
+                    "compressed_bytes": 0,
+                })
+                uncompressed += size
+    files.sort(key=lambda x: x["path"])
+    return files, uncompressed
+
+
+def _list_archive_excluded_tracked(root: Path, ref_s: str, included_set: set[str]) -> list[str]:
+    rc_ls, out_ls, _ = _tr.run_git(root, ["ls-tree", "-r", "--name-only", ref_s], timeout=20)
+    if rc_ls != 0:
+        return []
+    excluded = [
+        rel
+        for ln in (out_ls or "").splitlines()
+        if (rel := ln.strip().replace("\\", "/")) and rel not in included_set
+    ]
+    excluded.sort()
+    return excluded
+
+
 def preview_git_archive(
     target_dir: str | Path,
     *,
@@ -1238,13 +1293,7 @@ def preview_git_archive(
     if fmt_s not in ("zip", "tar.gz"):
         return {"ok": False, "error": f"Unsupported archive format: {fmt_s}"}
 
-    default_name = "test-release.zip" if fmt_s == "zip" else "test-release.tar.gz"
-    out_name = re.sub(r"[^A-Za-z0-9._-]+", "-", str(output_name or default_name).strip()).strip("-") or default_name
-    if fmt_s == "zip" and not out_name.lower().endswith(".zip"):
-        out_name += ".zip"
-    elif fmt_s == "tar.gz" and not out_name.lower().endswith(".tar.gz"):
-        out_name += ".tar.gz"
-
+    out_name = _normalize_archive_filename(fmt_s, output_name)
     output_rel_path = ""
     tmp_dir_ctx = None
     if write_output:
@@ -1257,12 +1306,8 @@ def preview_git_archive(
         tmp_dir_ctx = tempfile.TemporaryDirectory(prefix="azu_archive_")
         work_path = Path(tmp_dir_ctx.name) / out_name
 
-    env = dict(os.environ)
-    env["GIT_TERMINAL_PROMPT"] = "0"
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
     cmd = ["git", "-c", "core.quotepath=false", "archive", f"--format={fmt_s}", f"--output={work_path}", ref_s]
-    files: list[dict] = []
-    uncompressed = 0
-    archive_bytes = 0
     try:
         try:
             proc = subprocess.run(cmd, cwd=str(root), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=60, env=env)
@@ -1278,28 +1323,7 @@ def preview_git_archive(
 
         archive_bytes = work_path.stat().st_size if work_path.is_file() else 0
         try:
-            if fmt_s == "zip":
-                with zipfile.ZipFile(work_path, "r") as zf:
-                    for info in zf.infolist():
-                        if info.is_dir():
-                            continue
-                        files.append({
-                            "path": info.filename.replace("\\", "/"),
-                            "bytes": int(info.file_size),
-                            "compressed_bytes": int(info.compress_size),
-                        })
-                        uncompressed += int(info.file_size)
-            else:
-                with tarfile.open(work_path, mode="r:gz") as tf:
-                    for mem in tf:
-                        if not mem.isfile():
-                            continue
-                        files.append({
-                            "path": mem.name.replace("\\", "/"),
-                            "bytes": int(mem.size),
-                            "compressed_bytes": 0,
-                        })
-                        uncompressed += int(mem.size)
+            files, uncompressed = _inspect_archive_entries(work_path, fmt_s)
         except (zipfile.BadZipFile, tarfile.TarError, OSError) as exc:
             if write_output:
                 work_path.unlink(missing_ok=True)
@@ -1308,25 +1332,12 @@ def preview_git_archive(
         if tmp_dir_ctx is not None:
             tmp_dir_ctx.cleanup()
 
-    files.sort(key=lambda x: x["path"])
-    included_set = {f["path"] for f in files}
-
-    # Compare against tracked files at <ref> to identify files excluded by .gitattributes export-ignore
-    rc_ls, out_ls, _ = _tr.run_git(root, ["ls-tree", "-r", "--name-only", ref_s], timeout=20)
-    excluded_tracked: list[str] = []
-    if rc_ls == 0:
-        for ln in (out_ls or "").splitlines():
-            rel = ln.strip().replace("\\", "/")
-            if rel and rel not in included_set:
-                excluded_tracked.append(rel)
-        excluded_tracked.sort()
-
-    cli_cmd = f"git archive --format={fmt_s} --output={out_name} {ref_s}"
+    excluded_tracked = _list_archive_excluded_tracked(root, ref_s, {f["path"] for f in files})
     return {
         "ok": True,
         "ref": ref_s,
         "format": fmt_s,
-        "command": cli_cmd,
+        "command": f"git archive --format={fmt_s} --output={out_name} {ref_s}",
         "total_files": len(files),
         "archive_bytes": archive_bytes,
         "uncompressed_bytes": uncompressed,

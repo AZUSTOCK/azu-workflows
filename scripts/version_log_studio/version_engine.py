@@ -32,10 +32,33 @@ DEFAULT_SNAPSHOT_REL = 'tools/tool_versions.json'
 WF_ROOT = Path(__file__).resolve().parents[2]
 DISCORD_CFG_PATH = WF_ROOT / 'scripts' / 'discord_embed_config.json'
 
-_RE_SEMVER = re.compile(r'^(?P<pre>[A-Za-z]?)(?P<maj>\d+)\.(?P<min>\d+)\.(?P<pat>\d+)(?:\.(?P<rev>\d+))?$')
-_RE_MINOR_SERIES = re.compile(r'^[A-Za-z]?\d+\.\d+$')
+_RE_VERSION_PREFIX = re.compile(r'^[A-Za-z0-9._-]{0,32}$')
+_RE_SEMVER = re.compile(
+    r'^(?P<pre>(?:[A-Za-z][A-Za-z0-9_-]*[-_][A-Za-z]*|[A-Za-z]+)?)'
+    r'(?P<maj>\d+)\.(?P<min>\d+)\.(?P<pat>\d+)(?:\.(?P<rev>\d+))?'
+    r'(?P<suffix>(?:[-._]?(?:[A-Za-z][A-Za-z0-9._-]*|\d+))?(?:\+[A-Za-z0-9._-]+)?)?$'
+)
+_RE_MINOR_SERIES = re.compile(r'^(?:[A-Za-z][A-Za-z0-9_-]*[-_][A-Za-z]*|[A-Za-z]+)?\d+\.\d+$')
+_RE_PRERELEASE_SUFFIX = re.compile(
+    r'(?:^|[-._])(?:alpha|beta|preview|pre|rc|dev)(?:[-._0-9]*)$'
+    r'|^(?:a|b|c|rc)\d+$',
+    re.IGNORECASE,
+)
+_RE_POST_SUFFIX = re.compile(r'^(?:[-._]?(?:post|rev|r)[-_.]?\d*|-(?P<n>\d+))$', re.IGNORECASE)
 COMMON_ARCHIVE_DIRS = ('_archive', '_archived', 'archive', 'archived', 'old', 'history', 'legacy')
 _RE_TAG_HEADING = re.compile(r'^#{1,3}\s+\[([A-Za-z0-9_/-]+)\]\s*(.+)$')
+VALID_VERSION_SCHEMES = ('auto', 'pep440', 'general')
+
+
+def _load_log_utils_module():
+    scripts_dir = str(WF_ROOT / 'scripts')
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    try:
+        import log_utils  # type: ignore
+        return log_utils
+    except Exception:
+        return None
 
 
 def _load_discord_release_module():
@@ -77,6 +100,76 @@ def minor_group_name(ver: str) -> str:
     if not m:
         return ''
     return f"{m.group('pre')}{m.group('maj')}.{m.group('min')}"
+
+
+def is_prerelease_version(ver: str) -> bool:
+    """Return True if version carries a prerelease/dev suffix (e.g. -rc.1, a1, .dev0)."""
+    m = _RE_SEMVER.match(str(ver or '').strip())
+    if not m:
+        return False
+    suf = (m.group('suffix') or '').split('+', 1)[0].strip()
+    if not suf:
+        return False
+    if _RE_POST_SUFFIX.match(suf):
+        return False
+    return bool(_RE_PRERELEASE_SUFFIX.search(suf))
+
+
+def version_sort_key(ver: str) -> tuple:
+    """Sortable key where prereleases < stable < post-releases of the same core."""
+    raw = str(ver or '').strip()
+    m = _RE_SEMVER.match(raw)
+    if not m:
+        return ((0, 0, 0, 0), 1, 0, ())
+    core = (
+        int(m.group('maj')),
+        int(m.group('min')),
+        int(m.group('pat')),
+        int(m.group('rev') or 0),
+    )
+    suf = (m.group('suffix') or '').split('+', 1)[0].strip()
+    if not suf:
+        return (core, 1, 0, ())
+    if _RE_POST_SUFFIX.match(suf):
+        nums = tuple(int(x) for x in re.findall(r'\d+', suf))
+        return (core, 2, nums[0] if nums else 0, nums)
+    lu = _load_log_utils_module()
+    if lu is not None and hasattr(lu, '_PRE_STAGE_RANK'):
+        pre_tokens = re.findall(r'[A-Za-z]+|\d+', suf.lower())
+        stage = pre_tokens[0] if pre_tokens and pre_tokens[0].isalpha() else ''
+        rank = lu._PRE_STAGE_RANK.get(stage, 0)
+        pre_key = tuple((0, int(tok)) if tok.isdigit() else (1, tok) for tok in pre_tokens)
+        return (core, 0, rank, pre_key)
+    pre_tokens = re.findall(r'[A-Za-z]+|\d+', suf.lower())
+    pre_key = tuple((0, int(tok)) if tok.isdigit() else (1, tok) for tok in pre_tokens)
+    return (core, 0, 0, pre_key)
+
+
+def inspect_version_pep440(version: str, *, tag_prefix: str = '') -> dict:
+    """Inspect a version string against PEP 440 PyPI normalization rules."""
+    raw = str(version or '').strip()
+    out = {
+        'raw': raw,
+        'valid_pep440': False,
+        'pep440': '',
+        'is_prerelease': is_prerelease_version(raw),
+        'is_local': '+' in raw,
+        'error': '',
+    }
+    if not raw:
+        out['error'] = 'Empty version string'
+        return out
+    lu = _load_log_utils_module()
+    if lu is None or not hasattr(lu, 'normalize_pep440_version'):
+        out['error'] = 'log_utils.normalize_pep440_version unavailable'
+        return out
+    try:
+        norm = lu.normalize_pep440_version(raw, tag_prefix=tag_prefix, allow_local=False)
+        out['valid_pep440'] = True
+        out['pep440'] = norm
+    except ValueError as exc:
+        out['error'] = str(exc)
+    return out
 
 
 _BUILD_JOBS_LOCK = threading.Lock()
@@ -439,6 +532,7 @@ class VersionLogEngine:
             'schema_version': 1,
             'project_name': self.root.name,
             'version_prefix': prefix,
+            'version_scheme': 'auto',
             'logs_dir': logs_dir,
             'log_layout': layout,
             'log_filename': 'update.md',
@@ -566,6 +660,15 @@ class VersionLogEngine:
             if excludes:
                 entry_clean['exclude_paths'] = excludes
             clean_items.append(entry_clean)
+        raw_pfx = merged.get('version_prefix')
+        clean_prefix = '' if raw_pfx is None else str(raw_pfx).strip()
+        if '/' in clean_prefix or '\\' in clean_prefix or '..' in clean_prefix or not _RE_VERSION_PREFIX.match(clean_prefix):
+            raise ValueError(f'Invalid version_prefix: {clean_prefix!r} (only A-Z, a-z, 0-9, ., _, - allowed)')
+        clean_scheme = str(merged.get('version_scheme') or 'auto').strip().lower()
+        if clean_scheme not in VALID_VERSION_SCHEMES:
+            clean_scheme = 'auto'
+        merged['version_prefix'] = clean_prefix
+        merged['version_scheme'] = clean_scheme
         merged['items'] = clean_items
         envelope = {
             'schema_version': 1,
@@ -573,7 +676,8 @@ class VersionLogEngine:
             'project_name': merged.get('project_name') or self.root.name,
             'target_dir': str(self.root),
             'version_tracking': {
-                'version_prefix': merged.get('version_prefix', 'v'),
+                'version_prefix': clean_prefix,
+                'version_scheme': clean_scheme,
                 'logs_dir': merged.get('logs_dir', 'logs'),
                 'log_layout': merged.get('log_layout', 'nested'),
                 'log_filename': merged.get('log_filename', 'update.md'),
@@ -779,6 +883,44 @@ class VersionLogEngine:
                 pass
         return ''
 
+    def is_python_project(self) -> bool:
+        return (self.root / 'pyproject.toml').is_file() or (self.root / 'setup.py').is_file()
+
+    def effective_version_scheme(self, cfg: dict | None = None) -> str:
+        c = cfg or self.load_config()
+        scheme = str(c.get('version_scheme') or 'auto').strip().lower()
+        if scheme in ('pep440', 'general'):
+            return scheme
+        return 'pep440' if self.is_python_project() else 'general'
+
+    def read_pyproject_version(self) -> str:
+        pp = self.root / 'pyproject.toml'
+        if not pp.is_file():
+            return ''
+        try:
+            raw = pp.read_text(encoding='utf-8-sig')
+        except OSError:
+            return ''
+        try:
+            import tomllib  # type: ignore
+            data = tomllib.loads(raw)
+            proj = data.get('project') if isinstance(data, dict) else None
+            if isinstance(proj, dict) and isinstance(proj.get('version'), str):
+                return proj['version'].strip()
+            return ''
+        except Exception:
+            in_proj = False
+            for ln in raw.splitlines():
+                s = ln.strip()
+                if s.startswith('['):
+                    in_proj = (s == '[project]')
+                    continue
+                if in_proj:
+                    m = re.match(r'^version\s*=\s*["\']([^"\']+)["\']', s)
+                    if m:
+                        return m.group(1).strip()
+            return ''
+
     @staticmethod
     def _is_excluded(rel_path: str, excludes: list[str]) -> bool:
         if not excludes:
@@ -890,6 +1032,8 @@ class VersionLogEngine:
             'all_tags': meta['all_tags'],
             'latest_log_version': meta['log_ver'],
             'site_version': meta['site_ver'],
+            'is_python_project': self.is_python_project(),
+            'effective_version_scheme': self.effective_version_scheme(cfg),
             'next_versions': {} if lightweight else self.suggest_next_versions(cfg, meta),
             'archive_suggestion': None if lightweight else self._archive_suggestion(cfg),
             'items': items_out,
@@ -897,12 +1041,13 @@ class VersionLogEngine:
 
     def suggest_next_versions(self, cfg: dict | None = None, meta: dict | None = None) -> dict:
         c = cfg or self.load_config()
-        pref = str(c.get('version_prefix') or 'v')
+        has_cfg_pfx = 'version_prefix' in c and c.get('version_prefix') is not None
+        pref = str(c.get('version_prefix')) if has_cfg_pfx else 'v'
         cur = (meta or {}).get('log_ver') or (meta or {}).get('latest_tag') or self.latest_log_version(c) or ''
         m = _RE_SEMVER.match(cur.strip()) if cur else None
         if not m:
             return {'current': cur, 'patch': f'{pref}0.0.1', 'minor': f'{pref}0.1.0', 'major': f'{pref}1.0.0'}
-        p = m.group('pre') or pref
+        p = pref if has_cfg_pfx else (m.group('pre') or pref)
         maj, mn, pat = int(m.group('maj')), int(m.group('min')), int(m.group('pat'))
         return {
             'current': cur,
@@ -1305,6 +1450,108 @@ class VersionLogEngine:
             'draft_release_hint': self._detect_draft_release_hint(),
         }
 
+    def _preflight_check_snapshot(self, cfg: dict, has_items: bool, latest_log: str) -> tuple[dict | None, str, bool]:
+        if not has_items:
+            return None, '', True
+        snap_path = self.root / str(cfg.get('snapshot_file') or DEFAULT_SNAPSHOT_REL)
+        if not snap_path.is_file():
+            return (
+                {'level': 'warn', 'title': 'Version snapshot not generated yet', 'detail': f'Generate {snap_path.relative_to(self.root).as_posix()} before release'},
+                '',
+                False,
+            )
+        try:
+            snap_data = json.loads(snap_path.read_text(encoding='utf-8-sig'))
+        except (OSError, ValueError):
+            return {'level': 'error', 'title': 'Version snapshot JSON is invalid', 'detail': str(snap_path.name)}, '', False
+        snap_tag = str(snap_data.get('release_tag') or snap_data.get('site_version') or '')
+        if latest_log and snap_tag != latest_log:
+            return (
+                {'level': 'warn', 'title': 'Version snapshot behind latest log', 'detail': f'snapshot={snap_tag or "-"}, latest_log={latest_log}'},
+                snap_tag,
+                False,
+            )
+        return {'level': 'ok', 'title': 'Version snapshot in sync', 'detail': snap_tag or 'OK'}, snap_tag, True
+
+    def _preflight_check_latest_log_tag(self, latest_log: str) -> tuple[dict | None, dict]:
+        latest_detail: dict = {}
+        if not latest_log:
+            return None, latest_detail
+        try:
+            log_data = self.read_log(latest_log)
+            latest_detail = dict(log_data.get('detail') or {})
+            tag = (log_data.get('discord_preview') or {}).get('tag') or ''
+            palette = load_discord_tag_palette()
+            if tag in palette:
+                return {'level': 'ok', 'title': f'Latest log tag [{tag}] valid', 'detail': f'{latest_log} color {palette[tag]}'}, latest_detail
+            return {'level': 'warn', 'title': f'Latest log tag [{tag}] not in palette', 'detail': 'Default accent color will be used'}, latest_detail
+        except (OSError, ValueError, KeyError, TypeError):
+            return None, latest_detail
+
+    def _preflight_check_secrets(self) -> tuple[dict | None, dict]:
+        sec_audit = audit_workflow_secrets(self.root)
+        if not sec_audit['required']:
+            return None, sec_audit
+        if not sec_audit['gh_available']:
+            return {'level': 'ok', 'title': 'Required workflow secrets detected', 'detail': ', '.join(sec_audit['required'])}, sec_audit
+        if sec_audit['missing']:
+            return {'level': 'warn', 'title': 'Missing GitHub Actions secret(s)', 'detail': ', '.join(sec_audit['missing'])}, sec_audit
+        if sec_audit['stale']:
+            stale_txt = ', '.join(f"{s['name']} ({s['age_days']}d)" for s in sec_audit['stale'])
+            return {'level': 'warn', 'title': 'GitHub secret(s) nearing PAT expiry (>300d)', 'detail': stale_txt}, sec_audit
+        return {'level': 'ok', 'title': 'GitHub Actions secrets verified', 'detail': ', '.join(sec_audit['configured'])}, sec_audit
+
+    def _preflight_check_duplicate_tag(self, in_git: bool, latest_log: str) -> tuple[dict | None, bool, str]:
+        if not (in_git and latest_log):
+            return None, False, ''
+        tag_candidates = [latest_log]
+        if not latest_log.startswith(('v', 'V')):
+            tag_candidates.append('v' + latest_log)
+        existing_tags = [t.strip() for t in (_run_git(self.root, ['tag', '-l', *tag_candidates]) or '').splitlines() if t.strip()]
+        if existing_tags:
+            dup_tag = existing_tags[0]
+            return (
+                {
+                    'level': 'warn',
+                    'title': 'Duplicate release tag detected',
+                    'detail': f'Tag {dup_tag} already exists; create a new version log before releasing again',
+                },
+                True,
+                dup_tag,
+            )
+        return {'level': 'ok', 'title': 'No duplicate release tag', 'detail': f'{latest_log} is not tagged yet'}, False, ''
+
+    def _preflight_check_pep440(self, cfg: dict, latest_log: str) -> dict | None:
+        if not latest_log or self.effective_version_scheme(cfg) != 'pep440':
+            return None
+        pfx = str(cfg.get('version_prefix') or '')
+        info = inspect_version_pep440(latest_log, tag_prefix=pfx)
+        if not info['valid_pep440']:
+            return {
+                'level': 'warn',
+                'title': 'Latest log version is not PyPI PEP 440 compatible',
+                'detail': info['error'] or f'{latest_log} cannot normalize to PEP 440',
+            }
+        pyproj_ver = self.read_pyproject_version()
+        if pyproj_ver:
+            pyproj_info = inspect_version_pep440(pyproj_ver, tag_prefix=pfx)
+            if pyproj_info['valid_pep440'] and pyproj_info['pep440'] != info['pep440']:
+                return {
+                    'level': 'warn',
+                    'title': 'pyproject.toml version out of sync with latest log',
+                    'detail': f"pyproject.toml={pyproj_ver}, latest_log={latest_log} (PEP 440: {info['pep440']})",
+                }
+            return {
+                'level': 'ok',
+                'title': 'PyPI PEP 440 & pyproject.toml in sync',
+                'detail': f"{latest_log} -> {info['pep440']}",
+            }
+        return {
+            'level': 'ok',
+            'title': 'Latest log version is PyPI PEP 440 compatible',
+            'detail': f"{latest_log} -> {info['pep440']}",
+        }
+
     def preflight_check(self) -> dict:
         st = self.resolve_all()
         cfg = st['config']
@@ -1315,98 +1562,33 @@ class VersionLogEngine:
         if st['in_git']:
             dirty = _run_git(self.root, ['status', '--porcelain']) or ''
             dirty_lines = [ln for ln in dirty.splitlines() if ln.strip()]
-            if dirty_lines:
-                checks.append({'level': 'warn', 'title': 'Uncommitted working tree changes', 'detail': f'{len(dirty_lines)} file(s) not committed'})
-            else:
-                checks.append({'level': 'ok', 'title': 'Git working tree clean', 'detail': 'No uncommitted changes'})
+            checks.append(
+                {'level': 'warn', 'title': 'Uncommitted working tree changes', 'detail': f'{len(dirty_lines)} file(s) not committed'}
+                if dirty_lines
+                else {'level': 'ok', 'title': 'Git working tree clean', 'detail': 'No uncommitted changes'}
+            )
 
         # 2. Version sync check (latest log vs version.json / pyproject.toml)
         latest_log = st.get('latest_log_version') or ''
         site_ver = self.read_site_version(cfg)
         if latest_log and site_ver:
-            if latest_log.lstrip('vVuU') == site_ver.lstrip('vVuU'):
-                checks.append({'level': 'ok', 'title': 'version.json matches latest log', 'detail': site_ver})
-            else:
-                checks.append({'level': 'warn', 'title': 'version.json out of sync with latest log', 'detail': f'version.json={site_ver}, latest_log={latest_log}'})
+            checks.append(
+                {'level': 'ok', 'title': 'version.json matches latest log', 'detail': site_ver}
+                if latest_log.lstrip('vVuU') == site_ver.lstrip('vVuU')
+                else {'level': 'warn', 'title': 'version.json out of sync with latest log', 'detail': f'version.json={site_ver}, latest_log={latest_log}'}
+            )
 
-        # 3. Snapshot freshness
-        snap_path = self.root / str(cfg.get('snapshot_file') or DEFAULT_SNAPSHOT_REL)
-        snap_tag = ''
-        snap_synced = True
-        if st.get('items'):
-            if not snap_path.is_file():
-                snap_synced = False
-                checks.append({'level': 'warn', 'title': 'Version snapshot not generated yet', 'detail': f'Generate {snap_path.relative_to(self.root).as_posix()} before release'})
-            else:
-                try:
-                    snap_data = json.loads(snap_path.read_text(encoding='utf-8-sig'))
-                    snap_tag = str(snap_data.get('release_tag') or snap_data.get('site_version') or '')
-                    if latest_log and snap_tag != latest_log:
-                        snap_synced = False
-                        checks.append({'level': 'warn', 'title': 'Version snapshot behind latest log', 'detail': f'snapshot={snap_tag or "-"}, latest_log={latest_log}'})
-                    else:
-                        checks.append({'level': 'ok', 'title': 'Version snapshot in sync', 'detail': snap_tag or 'OK'})
-                except (OSError, ValueError):
-                    snap_synced = False
-                    checks.append({'level': 'error', 'title': 'Version snapshot JSON is invalid', 'detail': str(snap_path.name)})
-
-        # 4. Latest log [TAG] validity & draft status
-        latest_detail: dict = {}
-        if latest_log:
-            try:
-                log_data = self.read_log(latest_log)
-                latest_detail = dict(log_data.get('detail') or {})
-                tag = (log_data.get('discord_preview') or {}).get('tag') or ''
-                palette = load_discord_tag_palette()
-                if tag in palette:
-                    checks.append({'level': 'ok', 'title': f'Latest log tag [{tag}] valid', 'detail': f'{latest_log} color {palette[tag]}'})
-                else:
-                    checks.append({'level': 'warn', 'title': f'Latest log tag [{tag}] not in palette', 'detail': 'Default accent color will be used'})
-            except (OSError, ValueError, KeyError, TypeError):
-                pass
-
-        # 5. Missing tracked paths
+        # 3–8. PEP 440 / PyPI check, snapshot, log tag, tracked paths, workflow secrets & duplicate tag guard
+        pep440_chk = self._preflight_check_pep440(cfg, latest_log)
+        snap_chk, snap_tag, snap_synced = self._preflight_check_snapshot(cfg, bool(st.get('items')), latest_log)
+        tag_chk, latest_detail = self._preflight_check_latest_log_tag(latest_log)
         missing_items = self._missing_item_ids(st)
-        if missing_items:
-            checks.append({'level': 'error', 'title': 'Tracked item path missing', 'detail': ', '.join(missing_items)})
-
-        # 6. GitHub Actions Secrets & PAT expiry check
-        sec_audit = audit_workflow_secrets(self.root)
-        if sec_audit['required']:
-            if sec_audit['gh_available']:
-                if sec_audit['missing']:
-                    checks.append({'level': 'warn', 'title': 'Missing GitHub Actions secret(s)', 'detail': ', '.join(sec_audit['missing'])})
-                elif sec_audit['stale']:
-                    stale_txt = ', '.join(f"{s['name']} ({s['age_days']}d)" for s in sec_audit['stale'])
-                    checks.append({'level': 'warn', 'title': 'GitHub secret(s) nearing PAT expiry (>300d)', 'detail': stale_txt})
-                else:
-                    checks.append({'level': 'ok', 'title': 'GitHub Actions secrets verified', 'detail': ', '.join(sec_audit['configured'])})
-            else:
-                checks.append({'level': 'ok', 'title': 'Required workflow secrets detected', 'detail': ', '.join(sec_audit['required'])})
-
-        # 7. Duplicate release tag guard
-        duplicate_release = False
-        duplicate_release_tag = ''
-        if st['in_git'] and latest_log:
-            tag_candidates = [latest_log]
-            if not latest_log.startswith(('v', 'V')):
-                tag_candidates.append('v' + latest_log)
-            existing_tags = (_run_git(self.root, ['tag', '-l', *tag_candidates]) or '').splitlines()
-            existing_tags = [t.strip() for t in existing_tags if t.strip()]
-            if existing_tags:
-                duplicate_release = True
-                duplicate_release_tag = existing_tags[0]
-                checks.append({
-                    'level': 'warn',
-                    'title': 'Duplicate release tag detected',
-                    'detail': f'Tag {duplicate_release_tag} already exists; create a new version log before releasing again',
-                })
-            else:
-                checks.append({
-                    'level': 'ok',
-                    'title': 'No duplicate release tag',
-                    'detail': f'{latest_log} is not tagged yet',
-                })
+        missing_chk = {'level': 'error', 'title': 'Tracked item path missing', 'detail': ', '.join(missing_items)} if missing_items else None
+        sec_chk, sec_audit = self._preflight_check_secrets()
+        dup_chk, duplicate_release, duplicate_release_tag = self._preflight_check_duplicate_tag(bool(st['in_git']), latest_log)
+        for chk in (pep440_chk, snap_chk, tag_chk, missing_chk, sec_chk, dup_chk):
+            if chk is not None:
+                checks.append(chk)
 
         has_err = any(c['level'] == 'error' for c in checks)
         has_warn = any(c['level'] == 'warn' for c in checks)
@@ -1886,7 +2068,7 @@ class VersionLogEngine:
                 'rel_path': md_file.relative_to(self.root).as_posix(),
                 'dir_rel': ver_dir.relative_to(self.root).as_posix(),
                 'has_detail': (ver_dir / 'detail.json').is_file(),
-                '_sort': semver_tuple(ver),
+                '_sort': version_sort_key(ver),
             })
 
         def _scan_root(scan_dir: Path, *, archived: bool = False, archive_dir: str = ''):
@@ -1914,7 +2096,7 @@ class VersionLogEngine:
                             'rel_path': p.relative_to(self.root).as_posix(),
                             'dir_rel': '',
                             'has_detail': False,
-                            '_sort': semver_tuple(p.stem),
+                            '_sort': version_sort_key(p.stem),
                         })
 
         _scan_root(ldir, archived=False, archive_dir='')
@@ -2059,6 +2241,7 @@ class VersionLogEngine:
             'markdown': content,
             'detail': detail,
             'discord_preview': embed,
+            'pep440': inspect_version_pep440(version, tag_prefix=str(cfg.get('version_prefix') or '')),
         }
 
     def save_log(self, version: str, markdown: str, detail: dict | None = None) -> dict:

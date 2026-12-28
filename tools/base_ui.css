@@ -302,6 +302,8 @@
     flex-wrap: wrap;
   }
   .azu-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+  [data-svg] { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; line-height: 1; }
+  [data-svg] > svg { display: block; }
   .azu-stats { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); }
   .azu-main { width: 100%; max-width: none; margin: 0; padding: 10px 10px 24px; }
   .azu-scanner-wrap {
@@ -1066,6 +1068,59 @@
   .azu-picker-opt:hover,
   .azu-picker-opt.focused { background: var(--panel-2); border-color: var(--border); }
   .azu-picker-opt.active { background: var(--accent-soft); color: var(--accent); border-color: var(--border-accent); }
+  .azu-picker-hidden-select { display: none !important; }
+.azu-picker-pop.is-repo-picker {
+    width: 320px;
+    max-width: min(86vw, calc(100vw - 24px));
+  }
+  .azu-picker-ico {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: var(--muted);
+  }
+  .azu-picker-trigger .azu-picker-ico,
+  .azu-picker-opt.active .azu-picker-ico {
+    color: var(--accent);
+  }
+  .azu-picker-opt-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .azu-picker-opt-lbl {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .azu-picker-opt-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 48%;
+  }
+  .azu-picker-inline-sub {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 400;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    direction: rtl;
+    text-align: left;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .azu-picker-inline-sub bdi {
+    unicode-bidi: plaintext;
+  }
   .azu-picker-opt .azu-picker-badge {
     font-family: var(--font-sans);
     font-size: 10px;
@@ -1676,7 +1731,7 @@
     display: none !important;
   }
 
-  /* 18. Textarea Expand / Collapse Toggle */
+  /* 18. Textarea & Terminal Output Copy / Expand Corner Bar */
   .azu-ta-wrap {
     position: relative;
     width: 100%;
@@ -1684,18 +1739,30 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .azu-ta-wrap > textarea,
-  .azu-ta-wrap > pre.code {
+  .azu-ta-wrap > pre.code,
+  .azu-ta-wrap > pre[data-azu-ta-bound="1"] {
     grid-area: 1 / 1;
     width: 100%;
     min-width: 0;
     box-sizing: border-box;
     scrollbar-gutter: stable;
   }
+  .azu-ta-wrap.has-corner-actions > textarea,
+  .azu-ta-wrap.has-corner-actions > pre[data-azu-ta-bound="1"] {
+    padding-right: 68px;
+  }
   .azu-ta-wrap.is-azu-ta-expanded > textarea,
   .azu-ta-wrap > textarea.azu-ta-expanded {
-    overflow-y: auto;
+    overflow-y: hidden;
     scrollbar-gutter: stable;
     resize: none;
+  }
+  .azu-ta-wrap.is-azu-ta-expanded > pre,
+  .azu-ta-wrap > pre.azu-ta-expanded {
+    max-height: none !important;
+    height: auto !important;
+    overflow-y: visible !important;
+    resize: none !important;
   }
   .azu-code-corner-actions {
     grid-area: 1 / 1;
@@ -1703,15 +1770,21 @@
     justify-self: end;
     position: sticky;
     top: var(--azu-ta-sticky-top, 4px);
-    z-index: 3;
+    z-index: 6;
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    margin: 4px;
+    margin: 4px 6px 0 0;
   }
-  .azu-code-corner-actions > .azu-ta-toggle-btn {
+  .azu-code-corner-actions > .azu-ta-toggle-btn,
+  .azu-code-corner-actions > .azu-ta-copy-btn {
     position: static;
     margin: 0;
+  }
+  .azu-ta-copy-btn.is-copied {
+    opacity: 1;
+    color: var(--ok, #22c55e);
+    border-color: color-mix(in srgb, var(--ok, #22c55e) 58%, var(--border));
   }
   .azu-ta-toggle-btn {
     grid-area: 1 / 1;
@@ -2398,7 +2471,7 @@ body.azu-resizing-row, body.azu-resizing-row * { cursor: row-resize !important; 
 body::after {
   content: "Azustock Co., Phy.";
   position: fixed;
-  right: 16px;
+  right: 22px;
   bottom: 10px;
   z-index: 0;
   pointer-events: none;
@@ -2410,6 +2483,7 @@ body::after {
   letter-spacing: 0.04em;
   line-height: 1;
 }
+body:has(.hub-shell)::after,
 body:has(#tool-stage.active)::after {
   display: none;
 }

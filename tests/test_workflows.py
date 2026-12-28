@@ -250,6 +250,110 @@ class TestPerRepoOverridesAndSync(unittest.TestCase):
             self.assertTrue(changed)
             self.assertIn('__version__ = "0.0.2"', (root / "demo/__init__.py").read_text(encoding="utf-8"))
 
+    def test_normalize_pep440_version_prefixes_suffixes_and_local(self):
+        import log_utils
+
+        cases = [
+            ("0.2.0", "", "0.2.0"),
+            ("U0.2.0", "", "0.2.0"),
+            ("v0.2.0", "", "0.2.0"),
+            ("V1.0.0", "", "1.0.0"),
+            ("r1.2.3", "", "1.2.3"),
+            ("ver-1.2.3", "", "1.2.3"),
+            ("release-1.2.3", "", "1.2.3"),
+            ("release/1.2.3", "", "1.2.3"),
+            ("U0.2.0-alpha.1", "", "0.2.0a1"),
+            ("v0.2.0-beta.2", "", "0.2.0b2"),
+            ("U0.2.0-rc.1", "", "0.2.0rc1"),
+            ("release-1.0.0-dev.0", "", "1.0.0.dev0"),
+            ("v1.0.0-post.1", "", "1.0.0.post1"),
+            ("1!2.0.0-preview.3", "", "1!2.0.0rc3"),
+            ("tool2-v1.0.0", "tool2-v", "1.0.0"),
+            ("1.0.0", "tool2-v", "1.0.0"),
+        ]
+        for raw, pfx, expected in cases:
+            with self.subTest(raw=raw, tag_prefix=pfx):
+                self.assertEqual(
+                    log_utils.normalize_pep440_version(raw, tag_prefix=pfx),
+                    expected,
+                )
+
+        # Digit-containing prefix must not be stripped heuristically without tag_prefix
+        with self.assertRaises(ValueError):
+            log_utils.normalize_pep440_version("tool2-v1.0.0")
+
+        # +local rejected by default for PyPI safety, permitted when allow_local=True
+        with self.assertRaises(ValueError):
+            log_utils.normalize_pep440_version("U0.2.0+abc123")
+        self.assertEqual(
+            log_utils.normalize_pep440_version("U0.2.0+abc123", allow_local=True),
+            "0.2.0+abc123",
+        )
+
+        # Unknown non-PEP 440 suffixes fail fast
+        for bad in ("0.2.0-hotfix", "U0.2.0-nightly", "1.0.0-lts", "not-a-version", ""):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    log_utils.normalize_pep440_version(bad)
+
+    def test_sync_version_from_logs_normalization_and_flags(self):
+        import sync_version_from_logs
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "demo").mkdir()
+            (root / "demo/__init__.py").write_text('__version__ = "0.0.1"\n', encoding="utf-8")
+
+            # Prerelease & prefix normalization
+            (root / "logs/U0.2/U0.2.0-rc.1").mkdir(parents=True)
+            (root / "logs/U0.2/U0.2.0-rc.1/detail.json").write_text(
+                json.dumps({"version": "U0.2.0-rc.1"}), encoding="utf-8"
+            )
+            ver, changed = sync_version_from_logs.sync_package_version(root, "demo")
+            self.assertEqual(ver, "0.2.0rc1")
+            self.assertTrue(changed)
+            self.assertIn('__version__ = "0.2.0rc1"', (root / "demo/__init__.py").read_text(encoding="utf-8"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "demo").mkdir()
+            (root / "demo/__init__.py").write_text('__version__ = "0.0.1"\n', encoding="utf-8")
+            (root / "logs/tool2/tool2-v1.2.0").mkdir(parents=True)
+            (root / "logs/tool2/tool2-v1.2.0/detail.json").write_text(
+                json.dumps({"version": "tool2-v1.2.0"}), encoding="utf-8"
+            )
+            with self.assertRaises(ValueError):
+                sync_version_from_logs.sync_package_version(root, "demo")
+            ver, changed = sync_version_from_logs.sync_package_version(root, "demo", tag_prefix="tool2-v")
+            self.assertEqual(ver, "1.2.0")
+            self.assertTrue(changed)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "demo").mkdir()
+            (root / "demo/__init__.py").write_text('__version__ = "0.0.1"\n', encoding="utf-8")
+            (root / "logs/U0.3/U0.3.0+local1").mkdir(parents=True)
+            (root / "logs/U0.3/U0.3.0+local1/detail.json").write_text(
+                json.dumps({"version": "U0.3.0+local1"}), encoding="utf-8"
+            )
+            with self.assertRaises(ValueError):
+                sync_version_from_logs.sync_package_version(root, "demo")
+            ver, _ = sync_version_from_logs.sync_package_version(root, "demo", allow_local=True)
+            self.assertEqual(ver, "0.3.0+local1")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "demo").mkdir()
+            (root / "demo/__init__.py").write_text('__version__ = "0.0.1"\n', encoding="utf-8")
+            (root / "logs/U0.4/U0.4.0-hotfix").mkdir(parents=True)
+            (root / "logs/U0.4/U0.4.0-hotfix/detail.json").write_text(
+                json.dumps({"version": "0.4.0-hotfix"}), encoding="utf-8"
+            )
+            with self.assertRaises(ValueError):
+                sync_version_from_logs.sync_package_version(root, "demo")
+            ver, _ = sync_version_from_logs.sync_package_version(root, "demo", raw=True)
+            self.assertEqual(ver, "0.4.0-hotfix")
+
 
 
 

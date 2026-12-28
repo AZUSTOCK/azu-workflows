@@ -267,7 +267,7 @@ def create_handler(engine: VersionLogEngine, token: str):
                     html = HTML_PATH.read_text(encoding='utf-8').replace('__STUDIO_TOKEN__', token).replace('__VLS_API_PREFIX__', '/api')
                     tool_runtime.send_bytes(
                         self,
-                        tool_runtime.inject_shared_ui(html.encode('utf-8'), _ROOT),
+                        tool_runtime.inject_shared_ui(html.encode('utf-8'), _ROOT, external_assets=True),
                         'text/html; charset=utf-8',
                         nosniff=True,
                     )

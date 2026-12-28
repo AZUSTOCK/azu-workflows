@@ -5,5 +5,5 @@ include pyproject.toml
 include tests/run_tests.py
 include tests/test_*.py
 prune tools/.backups
-global-exclude .managed_repos.json .azu_python .env *.py[cod]
+global-exclude .managed_repos.json pypi_wizard_state.json .azu_python .env *.py[cod]
 global-exclude __pycache__/*
