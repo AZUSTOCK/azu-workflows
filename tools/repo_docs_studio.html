@@ -28,7 +28,7 @@
     /* Main 100vh split workspace */
     .rds-workspace {
       flex: 1 1 auto; min-height: 0;
-      display: grid; grid-template-columns: var(--rds-side-w, 370px) 8px minmax(0, 1fr);
+      display: grid; grid-template-columns: minmax(0, min(var(--rds-side-w, 370px), 48vw)) 8px minmax(0, 1fr);
       overflow: hidden;
     }
     .rds-workspace.side-collapsed { grid-template-columns: 0px 0px minmax(0, 1fr); }
@@ -312,6 +312,10 @@
     .rds-palette-tray { scrollbar-gutter: stable; max-height: 290px; }
 
 
+    @media (max-width: 1180px) {
+      .rds-topbar { flex-wrap: wrap; }
+      .rds-top-actions { flex-wrap: wrap; }
+    }
     @media (max-width: 960px) {
       html, body { height: auto; overflow: auto; }
       .rds-topbar { flex-wrap: wrap; }

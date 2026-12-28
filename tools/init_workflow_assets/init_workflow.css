@@ -42,7 +42,7 @@
 
   main {
     flex: 1 1 0; width: 100%; min-height: 0; overflow: hidden; align-items: stretch;
-    display: grid; grid-template-columns: minmax(340px, 1fr) 8px var(--wiz-pv-w, minmax(380px, 48%));
+    display: grid; grid-template-columns: minmax(0, 1fr) 8px minmax(0, min(var(--wiz-pv-w, 48%), 58%));
     gap: 12px; padding: 0 10px; max-width: none; margin: 0;
   }
   main > .azu-splitter { align-self: stretch; height: auto; margin: 12px 0; }

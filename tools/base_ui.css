@@ -2885,6 +2885,16 @@ pre.build-dialog-log {
       padding: 0;
     }
   }
+  @media (max-width: 960px) {
+    .azu-unified-topbar {
+      height: auto;
+      padding: 6px 10px;
+      flex-wrap: wrap;
+    }
+    .azu-unified-topbar .azu-tb-right {
+      flex-wrap: wrap;
+    }
+  }
   @media (max-width: 640px) {
     .azu-unified-topbar {
       height: auto;
