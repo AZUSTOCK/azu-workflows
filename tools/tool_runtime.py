@@ -1045,35 +1045,48 @@ def _asset_ver_tag(p: Path) -> str:
         return "0"
 
 
-def resolve_favicon_path(root_dir: Path | None = None, *, prefer_svg: bool = True) -> Path | None:
-    """Return the drop-in shared favicon path under tools/ (favicon.svg preferred, optional favicon.ico)."""
-    base = _resolve_asset_dir(root_dir)
-    order = ("favicon.svg", "favicon.ico") if prefer_svg else ("favicon.ico", "favicon.svg")
-    for name in order:
-        cand = base / name
+def _favicon_search_dirs(base: Path) -> tuple[Path, ...]:
+    """Search order for drop-in shared favicon files: assets/, tools/assets/, then tools/."""
+    return (base.parent / "assets", base / "assets", base)
+
+
+def _resolve_favicon_file(base: Path, fname: str) -> Path | None:
+    for d in _favicon_search_dirs(base):
+        cand = d / fname
         if cand.is_file():
             return cand
     return None
 
 
+def resolve_favicon_path(root_dir: Path | None = None, *, prefer_svg: bool = True) -> Path | None:
+    """Return the drop-in shared favicon path under assets/ (or tools/assets/, tools/)."""
+    base = _resolve_asset_dir(root_dir)
+    order = ("favicon.svg", "favicon.ico") if prefer_svg else ("favicon.ico", "favicon.svg")
+    for name in order:
+        cand = _resolve_favicon_file(base, name)
+        if cand is not None:
+            return cand
+    return None
+
+
 def _build_favicon_link_tag(base: Path) -> str:
-    svg_p = base / "favicon.svg"
-    if svg_p.is_file():
+    svg_p = _resolve_favicon_file(base, "favicon.svg")
+    if svg_p is not None:
         return f'<link rel="icon" type="image/svg+xml" data-azu-wf-shared="favicon" href="/favicon.svg?v={_asset_ver_tag(svg_p)}">'
-    ico_p = base / "favicon.ico"
-    if ico_p.is_file():
+    ico_p = _resolve_favicon_file(base, "favicon.ico")
+    if ico_p is not None:
         return f'<link rel="icon" data-azu-wf-shared="favicon" href="/favicon.ico?v={_asset_ver_tag(ico_p)}">'
     return ""
 
 
 def serve_favicon(handler, req_path: str, root_dir: Path | None = None) -> bool:
-    """Serve /favicon.svg or /favicon.ico from tools/ with ETag/Cache-Control, or 204 when not yet provided."""
+    """Serve /favicon.svg or /favicon.ico from assets/ (or tools/) with ETag/Cache-Control, or 204 when absent."""
     if req_path not in ("/favicon.svg", "/favicon.ico"):
         return False
     base = _resolve_asset_dir(root_dir)
     fname = "favicon.svg" if req_path == "/favicon.svg" else "favicon.ico"
-    target = base / fname
-    if not target.is_file():
+    target = _resolve_favicon_file(base, fname)
+    if target is None:
         handler.send_response(HTTPStatus.NO_CONTENT)
         handler.end_headers()
         return True
@@ -1177,12 +1190,14 @@ def inject_shared_ui(
     diff_js_path = base / 'diff_ui.js'
     css_path = base / 'base_ui.css'
     i18n_path = base / 'i18n_packs.json'
-    favicon_svg_path = base / 'favicon.svg'
-    favicon_ico_path = base / 'favicon.ico'
+    favicon_watched = tuple(
+        d / fn for d in _favicon_search_dirs(base) for fn in ('favicon.svg', 'favicon.ico')
+    )
     lower_head = html_bytes[:4096].lower()
     want_favicon = (b'rel="icon"' not in lower_head) and (b"rel='icon'" not in lower_head) and (b'rel="shortcut icon"' not in lower_head)
     watched = (
-        (svgs_path, ui_js_path, widgets_js_path, layout_js_path, md_js_path, css_path, i18n_path, favicon_svg_path, favicon_ico_path)
+        (svgs_path, ui_js_path, widgets_js_path, layout_js_path, md_js_path, css_path, i18n_path)
+        + favicon_watched
         + ((modals_js_path,) if want_modals else ())
         + ((diff_js_path,) if want_diff else ())
     )
@@ -1347,8 +1362,8 @@ def serve_ui_asset(handler, req_path: str, wf_root: Path | None = None) -> bool:
             etag = f'"azu-tokens-{st.st_mtime_ns:x}-{st.st_size:x}"'
             send_bytes(handler, _extract_tokens_css(src), _UI_ASSET_MIME[".css"], etag=etag, cache_control=cache_ctrl, nosniff=True)
             return True
-        target = tools_dir / fname
-        if not target.is_file():
+        target = _resolve_favicon_file(tools_dir, fname) if fname == "favicon.svg" else (tools_dir / fname)
+        if target is None or not target.is_file():
             return False
         st = target.stat()
         if fname == "i18n_packs.json":

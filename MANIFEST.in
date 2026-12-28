@@ -2,6 +2,7 @@ include LICENSE
 include README.md
 include CHANGELOG.md
 include pyproject.toml
+recursive-include assets *.svg *.ico *.png
 include tests/run_tests.py
 include tests/test_*.py
 prune tools/.backups

@@ -1130,7 +1130,7 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
                 self.assertTrue(g_zh["ok"])
                 self.assertIn("GUIDE.zh-Hant.md", g_zh["path"])
                 with urlopen(f"http://127.0.0.1:{port}/favicon.ico") as resp:
-                    self.assertEqual(resp.status, 204)
+                    self.assertIn(resp.status, (200, 204))
             finally:
                 srv.shutdown()
                 srv.server_close()
@@ -1291,7 +1291,7 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
                     self.assertTrue(gd["ok"])
                     self.assertIn("Demo Guide", gd["content"])
                 with urllib.request.urlopen(f"http://127.0.0.1:{port}/favicon.ico", timeout=5) as r:
-                    self.assertEqual(r.status, 204)
+                    self.assertIn(r.status, (200, 204))
             finally:
                 srv.shutdown()
                 srv.server_close()
@@ -4118,6 +4118,20 @@ class TestGitWorkbenchDeepOps(unittest.TestCase):
             self.assertTrue(tool_runtime.serve_ui_asset(h_shared, "/assets/shared/favicon.svg", wf_root=fake_root))
             self.assertEqual(h_shared.status, 200)
             self.assertEqual(h_shared.resp_headers.get("content-type"), "image/svg+xml")
+
+            # Root assets/favicon.svg takes precedence over tools/favicon.svg
+            assets_svg = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>'
+            fake_assets = fake_root / "assets"
+            fake_assets.mkdir()
+            (fake_assets / "favicon.svg").write_bytes(assets_svg)
+            self.assertEqual(tool_runtime.resolve_favicon_path(fake_root), fake_assets / "favicon.svg")
+            h_assets = _DummyHandler("/favicon.svg?v=456")
+            self.assertTrue(tool_runtime.dispatch_common_tool_get(h_assets, "/favicon.svg", asset_root=fake_root))
+            self.assertEqual(h_assets.status, 200)
+            self.assertEqual(h_assets.wfile.getvalue(), assets_svg)
+            h_shared_assets = _DummyHandler("/assets/shared/favicon.svg?v=456")
+            self.assertTrue(tool_runtime.serve_ui_asset(h_shared_assets, "/assets/shared/favicon.svg", wf_root=fake_root))
+            self.assertEqual(h_shared_assets.wfile.getvalue(), assets_svg)
 
 
 if __name__ == "__main__":

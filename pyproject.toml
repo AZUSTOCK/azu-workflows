@@ -68,6 +68,7 @@ Issues = "https://github.com/AZUSTOCK/azu-workflows/issues"
 include-package-data = false
 packages = [
   "azu_workflows",
+  "azu_workflows.assets",
   "azu_workflows.tools",
   "azu_workflows.scripts",
   "azu_workflows.scripts.version_log_studio",
@@ -75,11 +76,13 @@ packages = [
 
 [tool.setuptools.package-dir]
 "azu_workflows" = "azu_workflows"
+"azu_workflows.assets" = "assets"
 "azu_workflows.tools" = "tools"
 "azu_workflows.scripts" = "scripts"
 
 [tool.setuptools.package-data]
 "azu_workflows" = ["py.typed"]
+"azu_workflows.assets" = ["*.svg", "*.ico", "*.png"]
 "azu_workflows.tools" = [
   "*.html",
   "*.css",
