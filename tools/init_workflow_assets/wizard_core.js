@@ -1691,7 +1691,7 @@ if ($("grpWikiCheckBtn")) {
       if (focus === 'workflows') {
         const card = document.getElementById('step2Card');
         if (card) {
-          if (typeof window.azuScrollCardIntoView === 'function') window.azuScrollCardIntoView(card, { align: 'start' });
+          if (typeof window.azuScrollCardIntoView === 'function') window.azuScrollCardIntoView(null, card, { align: 'start', padTop: 12, sync: true });
           else card.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
       }

@@ -804,10 +804,41 @@
     const all = Array.isArray(headings) ? headings : [];
     const sub = all.filter(function (h) { return h && h.level >= minLevel; });
     const list = sub.length ? sub : all;
+    const topHeading = all.find(function (h) { return h && h.level === 1; }) || null;
+    const flashHeading = function (el) {
+      if (!el) return;
+      el.classList.remove('azu-heading-flash');
+      void el.offsetWidth;
+      el.classList.add('azu-heading-flash');
+      if (el._azuFlashTid) clearTimeout(el._azuFlashTid);
+      el._azuFlashTid = setTimeout(function () { el.classList.remove('azu-heading-flash'); }, 1200);
+    };
+    let topBtn = null;
+    if (list.length > 0 && cfg.includeTopButton !== false) {
+      topBtn = document.createElement('button');
+      topBtn.type = 'button';
+      topBtn.className = 'guide-toc-item guide-toc-top active';
+      topBtn.textContent = '↑ ' + uiStr('guideBackToTop', 'Back to Top');
+      if (topHeading && topHeading.text) topBtn.title = topHeading.text;
+      topBtn.dataset.tocTop = '1';
+      topBtn.onclick = function () {
+        if (typeof contentEl.scrollTo === 'function') {
+          contentEl.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+          contentEl.scrollTop = 0;
+        }
+        const topEl = (topHeading && topHeading.id && document.getElementById(topHeading.id)) || contentEl.querySelector('h1');
+        flashHeading(topEl);
+        tocListEl.querySelectorAll('.guide-toc-item').forEach(function (x) {
+          x.classList.toggle('active', x === topBtn);
+        });
+      };
+      tocListEl.appendChild(topBtn);
+    }
     list.forEach(function (h, idx) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'guide-toc-item lvl-' + h.level + (idx === 0 ? ' active' : '');
+      b.className = 'guide-toc-item lvl-' + h.level + (!topBtn && idx === 0 ? ' active' : '');
       b.textContent = h.text;
       b.dataset.tocTarget = h.id;
       b.onclick = function () {
@@ -824,11 +855,7 @@
           } else if (el.scrollIntoView) {
             el.scrollIntoView({ behavior: 'smooth', block: 'start' });
           }
-          el.classList.remove('azu-heading-flash');
-          void el.offsetWidth;
-          el.classList.add('azu-heading-flash');
-          if (el._azuFlashTid) clearTimeout(el._azuFlashTid);
-          el._azuFlashTid = setTimeout(function () { el.classList.remove('azu-heading-flash'); }, 1200);
+          flashHeading(el);
         }
         tocListEl.querySelectorAll('.guide-toc-item').forEach(function (x) {
           x.classList.toggle('active', x === b);
@@ -837,7 +864,7 @@
       tocListEl.appendChild(b);
     });
     const tocItems = Array.from(tocListEl.querySelectorAll('.guide-toc-item'));
-    const targets = tocItems.map(function (b) {
+    const targets = tocItems.filter(function (b) { return Boolean(b.dataset.tocTarget); }).map(function (b) {
       return { btn: b, el: document.getElementById(b.dataset.tocTarget) };
     }).filter(function (x) { return Boolean(x.el); });
     if (contentEl._azuTocRaf && typeof cancelAnimationFrame === 'function') {
@@ -852,27 +879,32 @@
       contentEl._azuTocRaf = 0;
       if (!targets.length) return;
       const scTop = contentEl.scrollTop;
-      const atBottom = (scTop + contentEl.clientHeight) >= (contentEl.scrollHeight - 16);
-      let active = targets[0];
-      if (atBottom) {
-        active = targets[targets.length - 1];
+      const atTop = topBtn && scTop <= 16;
+      const atBottom = !atTop && (scTop + contentEl.clientHeight) >= (contentEl.scrollHeight - 16);
+      let activeBtn = topBtn || targets[0].btn;
+      if (atTop) {
+        activeBtn = topBtn;
+      } else if (atBottom) {
+        activeBtn = targets[targets.length - 1].btn;
       } else {
         const baseTop = contentEl.getBoundingClientRect().top;
         const stickyH = typeof cfg.stickyOffset === 'number'
           ? Math.max(0, cfg.stickyOffset)
           : (cfg.stickyOffset === false ? 0 : (typeof global.azuMeasureStickyTop === 'function' ? global.azuMeasureStickyTop(contentEl, cfg.stickySelector) : 0));
         const threshold = typeof cfg.activeThreshold === 'number' ? cfg.activeThreshold : Math.max(56, stickyH + 20);
+        let matched = null;
         for (let i = 0; i < targets.length; i++) {
-          if (targets[i].el.getBoundingClientRect().top - baseTop <= threshold) active = targets[i];
+          if (targets[i].el.getBoundingClientRect().top - baseTop <= threshold) matched = targets[i].btn;
           else break;
         }
+        activeBtn = matched || (topBtn || targets[0].btn);
       }
-      tocItems.forEach(function (x) { x.classList.toggle('active', x === active.btn); });
-      if (active.btn) {
+      tocItems.forEach(function (x) { x.classList.toggle('active', x === activeBtn); });
+      if (activeBtn) {
         if (typeof global.azuScrollCardIntoView === 'function') {
-          global.azuScrollCardIntoView(tocListEl, active.btn, { align: 'nearest', padTop: 6, padBottom: 6, sync: true });
-        } else if (active.btn.scrollIntoView) {
-          active.btn.scrollIntoView({ block: 'nearest' });
+          global.azuScrollCardIntoView(tocListEl, activeBtn, { align: 'nearest', padTop: 6, padBottom: 6, sync: true });
+        } else if (activeBtn.scrollIntoView) {
+          activeBtn.scrollIntoView({ block: 'nearest' });
         }
       }
     };
@@ -886,7 +918,7 @@
         contentEl.onscroll = contentEl._azuTocScrollHandler;
       }
     }
-    return tocItems.length;
+    return list.length;
   };
 
   function setLoadingLabel(el, raw, fallbackKey, fallbackEn) {

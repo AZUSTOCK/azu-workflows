@@ -144,7 +144,10 @@ function bindCollapsiblePanels() {
       const sec = $(id);
       const willOpen = sec.classList.contains("collapsed");
       setPanelOpen(id, willOpen);
-      if (willOpen) sec.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      if (willOpen) {
+        if (typeof window.azuScrollCardIntoView === "function") window.azuScrollCardIntoView(null, sec, { align: "nearest", padTop: 12, sync: true });
+        else sec.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
     });
   });
   document.querySelectorAll("[data-toggle-panel]").forEach((head) => {

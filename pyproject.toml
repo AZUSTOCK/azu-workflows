@@ -86,6 +86,8 @@ packages = [
   "*.js",
   "*.json",
   "*.md",
+  "*.svg",
+  "*.ico",
   "*_assets/*",
   "guides/*.md",
   "templates/*",

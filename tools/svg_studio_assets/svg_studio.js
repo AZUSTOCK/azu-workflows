@@ -73,7 +73,8 @@
           highlightVariantPair(idx);
           const row = document.querySelector(`#variantList .variant-row[data-vidx="${idx}"]`);
           if (row) {
-            row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            if (typeof window.azuScrollCardIntoView === 'function') window.azuScrollCardIntoView(null, row, { align: 'nearest', padTop: 12, sync: true });
+            else row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             const ta = row.querySelector('.v-input');
             if (ta) ta.focus({ preventScroll: true });
           }

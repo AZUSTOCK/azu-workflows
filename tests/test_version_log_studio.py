@@ -1240,11 +1240,11 @@ class TestVersionLogStudio(unittest.TestCase):
     def test_sticky_aware_scroll_jump_helper_and_vls_blocks(self):
         """azuScrollCardIntoView must auto-clear sticky toolbars and VLS block jump must use it."""
         repo_root = Path(__file__).resolve().parents[1]
-        modals_js = (repo_root / "tools" / "shared_ui_modals.js").read_text(encoding="utf-8")
-        self.assertIn("function azuMeasureStickyTop(", modals_js)
-        self.assertIn("global.azuMeasureStickyTop = azuMeasureStickyTop", modals_js)
-        self.assertIn("align === 'start'", modals_js)
-        self.assertIn("cfg.stickyOffset", modals_js)
+        layout_js = (repo_root / "tools" / "shared_ui_layout.js").read_text(encoding="utf-8")
+        self.assertIn("function azuMeasureStickyTop(", layout_js)
+        self.assertIn("global.azuMeasureStickyTop = azuMeasureStickyTop", layout_js)
+        self.assertIn("align === 'start'", layout_js)
+        self.assertIn("cfg.stickyOffset", layout_js)
 
         base_css = (repo_root / "tools" / "base_ui.css").read_text(encoding="utf-8")
         self.assertIn("scroll-padding-top: 56px;", base_css)
@@ -1259,7 +1259,7 @@ class TestVersionLogStudio(unittest.TestCase):
             script = r"""
 const fs = require('fs');
 const vm = require('vm');
-const code = fs.readFileSync('tools/shared_ui_modals.js', 'utf8');
+const code = fs.readFileSync('tools/shared_ui_layout.js', 'utf8');
 const ctx = {
   window: {},
   document: {},
@@ -1315,7 +1315,7 @@ console.log('OK');
             script2 = r"""
 const fs = require('fs');
 const vm = require('vm');
-const modCode = fs.readFileSync('tools/shared_ui_modals.js', 'utf8');
+const modCode = fs.readFileSync('tools/shared_ui_layout.js', 'utf8');
 const ctx = {
   window: {},
   document: { scrollingElement: null, documentElement: null, body: null },
@@ -1367,8 +1367,61 @@ console.log('OK2');
             "tools/git_workbench_assets/gw_core.js",
             "tools/i18n_studio_assets/i18n_studio.js",
             "tools/exif_inspector_assets/exif_inspector.js",
+            "tools/hub_assets/hub_core.js",
+            "tools/hub_assets/hub_tasks.js",
+            "tools/embed_studio_assets/embed_studio.js",
+            "tools/svg_studio_assets/svg_studio.js",
         ):
             self.assertIn("window.azuScrollCardIntoView(", (repo_root / rel).read_text(encoding="utf-8"), rel)
+
+        wiz_js = (repo_root / "tools" / "init_workflow_assets" / "wizard_core.js").read_text(encoding="utf-8")
+        self.assertIn("window.azuScrollCardIntoView(null, card, { align: 'start'", wiz_js)
+
+        if node_bin:
+            script3 = r"""
+const fs = require('fs');
+const vm = require('vm');
+const core = fs.readFileSync('scripts/version_log_studio/assets/studio_core.js', 'utf8');
+const mdJs = fs.readFileSync('tools/markdown.js', 'utf8');
+const ctx = { window: {}, document: { getElementById: () => null } };
+ctx.window = ctx;
+vm.runInNewContext(mdJs, ctx);
+const mStart = core.indexOf('function _matchFenceLine(');
+const mEnd = core.indexOf('function _isFenceClose(');
+const f1 = core.slice(mStart, core.indexOf('function mapScopeTabLabel('));
+const f2 = core.slice(core.indexOf('function _parseSectionBlocks('), core.indexOf('function applyMdFromBlocks('));
+vm.runInNewContext(f1 + '\n' + f2, ctx);
+
+const sample = [
+  '## add',
+  '',
+  '1. First item',
+  '2. Second item',
+  '',
+  '## adjust',
+  '',
+  '1. Third item',
+  '2. Fourth item',
+  '',
+  '## fix',
+  '',
+  '1. Fifth item',
+].join('\n');
+
+const doc = ctx.parseLogMdToDoc(sample);
+const lm = doc._parsedLineMap;
+if (lm.get('sec:flat:0') !== 1) throw new Error('sec 0 expected 1, got ' + lm.get('sec:flat:0'));
+if (lm.get('blk:flat:0:0') !== 3) throw new Error('blk 0:0 expected 3, got ' + lm.get('blk:flat:0:0'));
+if (lm.get('blk:flat:0:1') !== 4) throw new Error('blk 0:1 expected 4, got ' + lm.get('blk:flat:0:1'));
+if (lm.get('sec:flat:1') !== 6) throw new Error('sec 1 expected 6, got ' + lm.get('sec:flat:1'));
+if (lm.get('blk:flat:1:0') !== 8) throw new Error('blk 1:0 expected 8, got ' + lm.get('blk:flat:1:0'));
+if (lm.get('blk:flat:1:1') !== 9) throw new Error('blk 1:1 expected 9, got ' + lm.get('blk:flat:1:1'));
+if (lm.get('sec:flat:2') !== 11) throw new Error('sec 2 expected 11, got ' + lm.get('sec:flat:2'));
+if (lm.get('blk:flat:2:0') !== 13) throw new Error('blk 2:0 expected 13, got ' + lm.get('blk:flat:2:0'));
+console.log('OK3');
+"""
+            res3 = subprocess.run([node_bin, "-e", script3], cwd=repo_root, capture_output=True, text=True, check=True)
+            self.assertEqual(res3.stdout.strip(), "OK3")
 
     def test_prefix_suffix_pep440_sorting_config_and_preflight(self):
         from scripts.version_log_studio.version_engine import (

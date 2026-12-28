@@ -519,5 +519,135 @@ class WebpAndImageToolTests(unittest.TestCase):
             self.assertFalse((root / exif_inspector.META_BACKUP_REL).exists())
 
 
+    def test_image_tool_favicon_packer_ico_zip_svg_and_snippets(self):
+        import shutil
+        import struct
+        import subprocess
+        import zipfile
+
+        html = (TOOLS_DIR / "image_tool.html").read_text(encoding="utf-8")
+        self.assertIn('/assets/image/favicon_packer.js', html)
+        self.assertIn('data-tab="favicon"', html)
+        self.assertIn('id="pane-favicon"', html)
+        self.assertIn('image/svg+xml', html)
+        self.assertIn(',.svg,', html)
+        self.assertIn('id="btn-fav-zip"', html)
+        self.assertIn('id="fav-head-snippet"', html)
+
+        packer_js = TOOLS_DIR / "image_tool_assets" / "favicon_packer.js"
+        self.assertTrue(packer_js.is_file())
+
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+
+        # Syntax-check both image_tool JS assets
+        for js_file in (packer_js, TOOLS_DIR / "image_tool_assets" / "image_tool.js"):
+            chk = subprocess.run([node, "--check", str(js_file)], capture_output=True, text=True)
+            self.assertEqual(chk.returncode, 0, f"node --check failed for {js_file}: {chk.stderr}")
+
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = Path(td)
+            ico_path = out_dir / "favicon.ico"
+            zip_path = out_dir / "favicon-bundle.zip"
+            meta_path = out_dir / "meta.json"
+            script = r"""
+const fs = require('fs');
+const packer = require(process.argv[1]);
+const icoPath = process.argv[2];
+const zipPath = process.argv[3];
+const metaPath = process.argv[4];
+
+function fakePng(tag) {
+  const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  return new Uint8Array(Buffer.concat([sig, Buffer.from(tag, 'utf8')]));
+}
+
+const p16 = fakePng('PNG16');
+const p32 = fakePng('PNG32');
+const p48 = fakePng('PNG48');
+const ico = packer.encodeIcoFromPngs([
+  { size: 16, png: p16 },
+  { size: 32, png: p32 },
+  { size: 48, png: p48 },
+]);
+fs.writeFileSync(icoPath, Buffer.from(ico));
+
+const manifest = packer.buildWebManifest({
+  appName: 'Azu Site',
+  shortName: 'Azu',
+  themeColor: '#0f172a',
+  bgColor: '#0f172a',
+  basePath: '/static/icons',
+  includePwa: true,
+});
+const snippet = packer.buildFaviconHeadSnippet({
+  basePath: '/static/icons',
+  includeIco: true,
+  includeSvg: true,
+  includePng32: true,
+  includeApple: true,
+  includeManifest: true,
+  themeColor: '#0f172a',
+});
+const svgText = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32"/></svg>';
+const zip = packer.buildStoreZip([
+  { name: 'favicon.ico', data: ico },
+  { name: 'favicon.svg', data: svgText },
+  { name: 'favicon-32x32.png', data: p32 },
+  { name: 'site.webmanifest', data: manifest },
+  { name: 'head-snippet.html', data: snippet },
+]);
+fs.writeFileSync(zipPath, Buffer.from(zip));
+
+const meta = {
+  manifest: JSON.parse(manifest),
+  snippet,
+  svgSquare: packer.parseSvgDimensions(svgText, 1024, 4096),
+  svgWide: packer.parseSvgDimensions('<svg viewBox="0 0 64 32"></svg>', 1024, 4096),
+  normRoot: packer.normalizeBasePath(''),
+  normSub: packer.normalizeBasePath('/assets/img'),
+};
+fs.writeFileSync(metaPath, JSON.stringify(meta));
+"""
+            res = subprocess.run(
+                [node, "-e", script, str(packer_js), str(ico_path), str(zip_path), str(meta_path)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+
+            # Verify binary ICO structure (ICONDIR + 3 ICONDIRENTRY + embedded PNG signatures)
+            ico_bytes = ico_path.read_bytes()
+            reserved, ico_type, count = struct.unpack_from("<HHH", ico_bytes, 0)
+            self.assertEqual((reserved, ico_type, count), (0, 1, 3))
+            sizes_seen = []
+            for i in range(count):
+                w, h, _cc, _res, planes, bpp, byte_len, offset = struct.unpack_from("<BBBBHHII", ico_bytes, 6 + i * 16)
+                sizes_seen.append((w, h, planes, bpp))
+                self.assertEqual(ico_bytes[offset:offset + 8], b"\x89PNG\r\n\x1a\n")
+                self.assertGreater(byte_len, 8)
+            self.assertEqual(sizes_seen, [(16, 16, 1, 32), (32, 32, 1, 32), (48, 48, 1, 32)])
+
+            # Verify ZIP integrity via Python stdlib zipfile (CRC-32 + EOCD + UTF-8 entries)
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                self.assertIsNone(zf.testzip())
+                self.assertEqual(
+                    zf.namelist(),
+                    ["favicon.ico", "favicon.svg", "favicon-32x32.png", "site.webmanifest", "head-snippet.html"],
+                )
+                self.assertEqual(zf.read("favicon.ico"), ico_bytes)
+                self.assertIn('viewBox="0 0 32 32"', zf.read("favicon.svg").decode("utf-8"))
+                self.assertIn('/static/icons/apple-touch-icon.png', zf.read("head-snippet.html").decode("utf-8"))
+
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            self.assertEqual(meta["svgSquare"], {"width": 1024, "height": 1024})
+            self.assertEqual(meta["svgWide"], {"width": 1024, "height": 512})
+            self.assertEqual(meta["normRoot"], "/")
+            self.assertEqual(meta["normSub"], "/assets/img/")
+            self.assertEqual(meta["manifest"]["short_name"], "Azu")
+            self.assertEqual(meta["manifest"]["icons"][0]["src"], "/static/icons/icon-192.png")
+            self.assertIn('<link rel="icon" href="/static/icons/favicon.svg" type="image/svg+xml">', meta["snippet"])
+
 if __name__ == "__main__":
     unittest.main()

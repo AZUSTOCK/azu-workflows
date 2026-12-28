@@ -215,7 +215,8 @@
     "複製帳號名稱": "複製帳號名稱",
     "登出此帳號": "登出此帳號",
     "copyTextarea": "複製內容",
-    "nothingToCopy": "目前沒有可複製的內容"
+    "nothingToCopy": "目前沒有可複製的內容",
+    "guideBackToTop": "回到頂部"
   },
   "zh_to_en": {
     "AzuWorkflows 本機工具中心": "AzuWorkflows Local Tools Hub",
@@ -5218,7 +5219,52 @@
     "更新失敗": "Update failed",
     "已標記完成 PyPI OIDC 綁定。": "Marked PyPI OIDC binding as completed.",
     "已取消 PyPI OIDC 完成標記。": "Cleared PyPI OIDC completion mark.",
-    "請先在設定面板補齊必要欄位（例如 package_name）後再寫入工作流": "Please fill in required settings (such as package_name) before writing workflows"
+    "請先在設定面板補齊必要欄位（例如 package_name）後再寫入工作流": "Please fill in required settings (such as package_name) before writing workflows",
+    "Favicon 打包": "Favicon Packager",
+    "點選上方「圖片／裁切／縮放／匯出／Favicon」可切換設定面板；再次點擊目前分頁可快速收合左側欄。": "Click Image / Crop / Resize / Export / Favicon above to switch panels; click the active tab again to collapse the left sidebar.",
+    "一鍵網站圖示打包": "One-Click Site Icon Packager",
+    "將目前裁切區設為 1:1 置中正方形": "Set current crop area to a centered 1:1 square",
+    "套用 1:1 裁切": "Apply 1:1 Crop",
+    "載入 PNG 或 SVG 後，直接依目前裁切範圍產出多尺寸 ICO、Apple Touch Icon、PWA 圖示與 HTML 片段。": "Load a PNG or SVG to generate multi-size ICO, Apple Touch Icon, PWA icons, and an HTML snippet from the current crop.",
+    "多尺寸即時預覽": "Live Multi-Size Preview",
+    "Favicon 多尺寸預覽": "Favicon Multi-Size Preview",
+    "方形適配方式": "Square Fit Mode",
+    "完整保留（留白）": "Contain (Pad)",
+    "填滿（中央裁切）": "Cover (Center Crop)",
+    "安全留白": "Safe Padding",
+    "實心背景色": "Solid Background",
+    "Favicon 與 Apple Touch Icon 背景色": "Background color for Favicon and Apple Touch Icon",
+    "網站主題色": "Site Theme Color",
+    "Apple Touch Icon 填入實心背景（避免 iOS 透明變黑）": "Fill solid background on Apple Touch Icon (prevents black fill on iOS)",
+    "Favicon 與 PWA 圖示保留透明背景": "Keep transparent background for Favicon and PWA icons",
+    "打包輸出項目": "Bundle Contents",
+    "favicon.ico（16 + 32 + 48 px 多尺寸）": "favicon.ico (16 + 32 + 48 px multi-size)",
+    "favicon.svg（保留原始向量 SVG）": "favicon.svg (keep original vector SVG)",
+    "icon-192.png + icon-512.png（PWA 圖示）": "icon-192.png + icon-512.png (PWA icons)",
+    "HTML 路徑前綴": "HTML Path Prefix",
+    "網站名稱": "Site Name",
+    "短名稱（選填，留空同網站名稱）": "Short Name (optional, defaults to Site Name)",
+    "留空時自動沿用網站名稱": "Leave blank to reuse Site Name",
+    "一鍵打包下載 ZIP（favicon-bundle.zip）": "Download Bundle ZIP (favicon-bundle.zip)",
+    "單獨下載 favicon.ico": "Download favicon.ico Only",
+    "複製 <head> 片段": "Copy <head> Snippet",
+    "HTML <head> 掛載片段": "HTML <head> Snippet",
+    "HTML head 片段": "HTML head snippet",
+    "檢視 site.webmanifest 內容": "Inspect site.webmanifest",
+    "site.webmanifest 預覽": "site.webmanifest Preview",
+    "複製 site.webmanifest": "Copy site.webmanifest",
+    "請選擇 PNG、JPG、WebP、SVG、GIF、BMP 或 AVIF 圖片。": "Please select a PNG, JPG, WebP, SVG, GIF, BMP, or AVIF image.",
+    "已載入向量 SVG：打包時會直接附帶原始 favicon.svg，並以高解析度輸出各尺寸 PNG 與 ICO。": "Vector SVG loaded: original favicon.svg will be bundled directly, with high-DPI PNG and ICO renders.",
+    "已載入點陣圖片：將依目前裁切範圍自動多階降採樣，產出清晰的多尺寸 ICO、iOS 與 PWA 圖示。": "Raster image loaded: progressive downsampling will generate crisp multi-size ICO, iOS, and PWA icons from the current crop.",
+    "無法建立裁切中繼畫布。": "Unable to create intermediate crop canvas.",
+    "無法建立圖示輸出畫布。": "Unable to create icon output canvas.",
+    "正在產生多尺寸 favicon.ico（16 / 32 / 48 px）…": "Generating multi-size favicon.ico (16 / 32 / 48 px)...",
+    "已下載多尺寸 favicon.ico": "Downloaded multi-size favicon.ico",
+    "產生 favicon.ico 失敗。": "Failed to generate favicon.ico.",
+    "正在打包 Favicon / App Icon ZIP…": "Packaging Favicon / App Icon ZIP...",
+    "請至少勾選一項打包輸出項目。": "Please select at least one bundle output item.",
+    "打包 Favicon ZIP 失敗。": "Failed to package Favicon ZIP.",
+    "HTML 片段": "HTML snippet"
   },
   "zh_to_en_patterns": [
     [
@@ -7706,6 +7752,10 @@
       "[Tool] $1 ($2)"
     ],
     [
+      "^已複製 (.+?) 至剪貼簿。$",
+      "Copied $1 to clipboard."
+    ],
+    [
       "^已複製 (.+)$",
       "Copied $1"
     ],
@@ -8512,6 +8562,22 @@
     [
       "^已重新命名儲存庫為：(.+)$",
       "Renamed repository to: $1"
+    ],
+    [
+      "^已下載 favicon\\.ico（16/32/48 px，(.+?) KB）。$",
+      "Downloaded favicon.ico (16/32/48 px, $1 KB)."
+    ],
+    [
+      "^已下載 favicon-bundle\\.zip（共 (\\d+) 個檔案，(.+?) KB）。$",
+      "Downloaded favicon-bundle.zip ($1 files, $2 KB)."
+    ],
+    [
+      "^已打包下載 (\\d+) 個 Favicon 檔案$",
+      "Downloaded $1 bundled Favicon files"
+    ],
+    [
+      "^已套用 1:1 置中裁切（(\\d+) × (\\d+) px）。$",
+      "Applied centered 1:1 crop ($1 × $2 px)."
     ]
   ],
   "shared_ui_ja": {
@@ -8730,7 +8796,8 @@
     "複製帳號名稱": "ユーザー名をコピー",
     "登出此帳號": "このアカウントからサインアウト",
     "copyTextarea": "内容をコピー",
-    "nothingToCopy": "コピーする内容がありません"
+    "nothingToCopy": "コピーする内容がありません",
+    "guideBackToTop": "トップへ戻る"
   },
   "wizard_messages": {
     "zh-TW": {
@@ -14659,6 +14726,51 @@
     "Update failed": "更新に失敗しました",
     "Marked PyPI OIDC binding as completed.": "PyPI OIDC 連携を完了として記録しました。",
     "Cleared PyPI OIDC completion mark.": "PyPI OIDC 完了記録を解除しました。",
-    "Please fill in required settings (such as package_name) before writing workflows": "先に設定パネルで必須項目（package_name など）を入力してからワークフローを書き込んでください"
+    "Please fill in required settings (such as package_name) before writing workflows": "先に設定パネルで必須項目（package_name など）を入力してからワークフローを書き込んでください",
+    "Favicon Packager": "Favicon パッケージ化",
+    "Click Image / Crop / Resize / Export / Favicon above to switch panels; click the active tab again to collapse the left sidebar.": "上部の「画像／切り抜き／リサイズ／書き出し／Favicon」でパネルを切替；現在のタブを再クリックすると左サイドバーを折りたためます。",
+    "One-Click Site Icon Packager": "ワンクリックサイトアイコン出力",
+    "Set current crop area to a centered 1:1 square": "現在の切り抜き範囲を中央揃えの 1:1 正方形に設定",
+    "Apply 1:1 Crop": "1:1 切り抜きを適用",
+    "Load a PNG or SVG to generate multi-size ICO, Apple Touch Icon, PWA icons, and an HTML snippet from the current crop.": "PNG または SVG を読み込むと、現在の切り抜き範囲からマルチサイズ ICO、Apple Touch Icon、PWA アイコン、HTML スニペットを一括生成します。",
+    "Live Multi-Size Preview": "マルチサイズ即時プレビュー",
+    "Favicon Multi-Size Preview": "Favicon マルチサイズプレビュー",
+    "Square Fit Mode": "正方形フィット方式",
+    "Contain (Pad)": "全体を表示（余白あり）",
+    "Cover (Center Crop)": "枠いっぱいに表示（中央切り抜き）",
+    "Safe Padding": "セーフ余白",
+    "Solid Background": "塗りつぶし背景色",
+    "Background color for Favicon and Apple Touch Icon": "Favicon および Apple Touch Icon の背景色",
+    "Site Theme Color": "サイトテーマカラー",
+    "Fill solid background on Apple Touch Icon (prevents black fill on iOS)": "Apple Touch Icon に単色背景を適用（iOS での透過黒塗り防止）",
+    "Keep transparent background for Favicon and PWA icons": "Favicon と PWA アイコンの透過背景を維持",
+    "Bundle Contents": "パッケージ出力項目",
+    "favicon.ico (16 + 32 + 48 px multi-size)": "favicon.ico（16 + 32 + 48 px マルチサイズ）",
+    "favicon.svg (keep original vector SVG)": "favicon.svg（元のベクター SVG を保持）",
+    "icon-192.png + icon-512.png (PWA icons)": "icon-192.png + icon-512.png（PWA アイコン）",
+    "HTML Path Prefix": "HTML パス接頭辞",
+    "Site Name": "サイト名",
+    "Short Name (optional, defaults to Site Name)": "短縮名（任意、空欄時はサイト名を使用）",
+    "Leave blank to reuse Site Name": "空欄の場合はサイト名を自動使用",
+    "Download Bundle ZIP (favicon-bundle.zip)": "一括 ZIP ダウンロード（favicon-bundle.zip）",
+    "Download favicon.ico Only": "favicon.ico のみダウンロード",
+    "Copy <head> Snippet": "<head> スニペットをコピー",
+    "HTML <head> Snippet": "HTML <head> 埋め込みスニペット",
+    "HTML head snippet": "HTML head スニペット",
+    "Inspect site.webmanifest": "site.webmanifest の内容を表示",
+    "site.webmanifest Preview": "site.webmanifest プレビュー",
+    "Copy site.webmanifest": "site.webmanifest をコピー",
+    "Please select a PNG, JPG, WebP, SVG, GIF, BMP, or AVIF image.": "PNG、JPG、WebP、SVG、GIF、BMP、または AVIF 画像を選択してください。",
+    "Vector SVG loaded: original favicon.svg will be bundled directly, with high-DPI PNG and ICO renders.": "ベクター SVG を読み込みました：元の favicon.svg をそのまま同梱し、高解像度で各サイズ PNG・ICO を出力します。",
+    "Raster image loaded: progressive downsampling will generate crisp multi-size ICO, iOS, and PWA icons from the current crop.": "ラスター画像を読み込みました：現在の切り抜き範囲から段階的ダウンサンプリングで鮮明な ICO・iOS・PWA アイコンを生成します。",
+    "Unable to create intermediate crop canvas.": "切り抜き用の中間キャンバスを作成できません。",
+    "Unable to create icon output canvas.": "アイコン出力キャンバスを作成できません。",
+    "Generating multi-size favicon.ico (16 / 32 / 48 px)...": "マルチサイズ favicon.ico（16 / 32 / 48 px）を生成中…",
+    "Downloaded multi-size favicon.ico": "マルチサイズ favicon.ico をダウンロードしました",
+    "Failed to generate favicon.ico.": "favicon.ico の生成に失敗しました。",
+    "Packaging Favicon / App Icon ZIP...": "Favicon / App Icon ZIP を作成中…",
+    "Please select at least one bundle output item.": "出力項目を1つ以上選択してください。",
+    "Failed to package Favicon ZIP.": "Favicon ZIP の作成に失敗しました。",
+    "HTML snippet": "HTML スニペット"
   }
 }

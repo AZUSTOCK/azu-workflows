@@ -1282,7 +1282,8 @@ ${hubTr('確定要取消追蹤此專案？本機資料夾與檔案皆不會被�
           const det = document.getElementById(sc.returnTo.detailsId);
           if (det) {
             det.open = true;
-            det.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            if (typeof window.azuScrollCardIntoView === 'function') window.azuScrollCardIntoView(null, det, { align: 'nearest', padTop: 12, sync: true });
+            else det.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
           }
         }
         if (shouldRerun) {

@@ -158,19 +158,19 @@ body{line-height:1.55;overflow:hidden;transition:background .16s ease,color .16s
 .shortcut-hint{font-size:11.5px;color:var(--muted)}
 
 /* ── Form Controls ── */
-p{margin:0;color:var(--muted)}
-hr{border:0;border-top:1px solid var(--border);margin:14px 0}
-button,.file-button{
+.app-shell p{margin:0;color:var(--muted)}
+.app-shell hr{border:0;border-top:1px solid var(--border);margin:14px 0}
+.app-shell button,.app-shell .file-button{
   font:inherit;line-height:1.35;padding:6px 10px;border-radius:var(--radius-sm);
   border:1px solid var(--border);background:var(--bg);color:var(--text);cursor:pointer;
   display:inline-flex;align-items:center;justify-content:center;gap:5px;
   transition:background .13s ease,border-color .13s ease,opacity .13s ease;
 }
-button:hover:not(:disabled),.file-button:hover{background:var(--surface-hover)}
-button:disabled{opacity:.42;cursor:not-allowed}
+.app-shell button:hover:not(:disabled),.app-shell .file-button:hover{background:var(--surface-hover)}
+.app-shell button:disabled{opacity:.42;cursor:not-allowed}
 .primary,.file-button{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:700}
 .primary:hover:not(:disabled),.file-button:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
-button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.file-button:focus-within,.surface:focus-visible{
+.app-shell button:focus-visible,.app-shell input:focus-visible,.app-shell select:focus-visible,.app-shell textarea:focus-visible,.app-shell .file-button:focus-within,.surface:focus-visible{
   outline:2.5px solid var(--accent);outline-offset:2px;
 }
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
@@ -179,14 +179,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .file-name{margin-top:9px;font-size:var(--fs-sm);overflow-wrap:anywhere;color:var(--muted)}
 .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px}
 .field{display:block;font-size:var(--fs-sm);font-weight:600;margin-bottom:4px}
-input[type=number],input[type=text],select,textarea{
+.app-shell input[type=number],.app-shell input[type=text],.app-shell select,.app-shell textarea{
   font:inherit;color:var(--text);width:100%;background:var(--bg);
   border:1px solid var(--border);padding:6px 9px;border-radius:var(--radius-sm);
 }
-input[type=number]{font-variant-numeric:tabular-nums}
-input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px;margin:0}
-input[type=range]{accent-color:var(--accent);width:100%}
-input[type=color]{width:36px;height:30px;border:1px solid var(--border);background:var(--bg);padding:2px;border-radius:var(--radius-sm);cursor:pointer}
+.app-shell input[type=number]{font-variant-numeric:tabular-nums}
+.app-shell input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px;margin:0}
+.app-shell input[type=range]{accent-color:var(--accent);width:100%}
+.app-shell input[type=color]{width:36px;height:30px;border:1px solid var(--border);background:var(--bg);padding:2px;border-radius:var(--radius-sm);cursor:pointer}
 .section-toggle-bar{
   display:flex;align-items:center;justify-content:space-between;gap:8px;
   padding:8px 10px;border-radius:var(--radius-sm);border:1px solid var(--border);
@@ -239,11 +239,11 @@ input[type=color]{width:36px;height:30px;border:1px solid var(--border);backgrou
 }
 .boundary-note{font-size:var(--fs-sm);margin-top:8px;color:var(--muted);min-height:20px}
 .boundary-note.warning{color:var(--warn)}
-details{margin-top:12px;color:var(--muted);font-size:11.5px;border-top:1px solid var(--border);padding-top:10px}
-summary{cursor:pointer;color:var(--text);font-weight:600}
-details p{margin-top:6px}
-details ul{padding-left:18px;margin:6px 0}
-a{color:var(--accent)}
+.app-shell details{margin-top:12px;color:var(--muted);font-size:11.5px;border-top:1px solid var(--border);padding-top:10px}
+.app-shell summary{cursor:pointer;color:var(--text);font-weight:600}
+.app-shell details p{margin-top:6px}
+.app-shell details ul{padding-left:18px;margin:6px 0}
+.app-shell a{color:var(--accent)}
 
 /* ── Responsive Fallback ── */
 @media(max-width:1080px){
@@ -265,3 +265,25 @@ a{color:var(--accent)}
   .result-stage{height:180px}
 }
 .viewer { scrollbar-gutter: stable; }
+
+/* ── Favicon / App Icon Packager ── */
+.fav-preview-grid{
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:4px;
+}
+.fav-preview-item{
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+  padding:6px 4px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg);
+}
+.fav-preview-item small{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.fav-preview-box{
+  width:42px;height:42px;display:flex;align-items:center;justify-content:center;
+  border-radius:6px;overflow:hidden;border:1px solid var(--border);
+  background:repeating-conic-gradient(var(--checker-a) 0% 25%,var(--checker-b) 0% 50%) 50% / 10px 10px;
+}
+.fav-preview-box.ios{border-radius:10px}
+.fav-preview-box canvas{display:block;max-width:100%;max-height:100%}
+.fav-checks{display:flex;flex-direction:column;gap:6px}
+.fav-code-box{
+  font:11.5px/1.45 var(--font-mono);resize:vertical;min-height:84px;
+  white-space:pre;overflow-x:auto;tab-size:2;
+}

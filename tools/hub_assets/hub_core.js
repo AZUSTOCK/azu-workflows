@@ -1061,7 +1061,8 @@ async function selectTask(taskId, opts) {
   _syncCardSelectedClasses();
   const prevCard = document.querySelector(`[data-task-card="${CSS.escape(taskId)}"]`);
   if (prevCard) {
-    prevCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (typeof window.azuScrollCardIntoView === 'function') window.azuScrollCardIntoView(null, prevCard, { align: 'nearest', padTop: 12, sync: true });
+    else prevCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     _focusCardEl(prevCard);
   }
   try { hub.taskCache[taskId] = await api(_buildHubTaskStatusUrl(taskId)); } catch {}
@@ -1213,8 +1214,9 @@ async function runTask(taskId) {
   renderHomeGrids();
   renderConsole();
   const cCard = document.getElementById('console-card');
-  if (cCard && cCard.classList.contains('show') && cCard.scrollIntoView) {
-    cCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  if (cCard && cCard.classList.contains('show')) {
+    if (typeof window.azuScrollCardIntoView === 'function') window.azuScrollCardIntoView(null, cCard, { align: 'nearest', padTop: 12, sync: true });
+    else if (cCard.scrollIntoView) cCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
   ensurePolling();
 }

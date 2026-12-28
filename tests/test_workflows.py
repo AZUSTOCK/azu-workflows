@@ -4048,5 +4048,77 @@ class TestGitWorkbenchDeepOps(unittest.TestCase):
             self.assertIsNotNone(resolved, f"Asset mount missing for {ns}")
             self.assertTrue(resolved.is_file(), f"Asset file missing for {ns}")
 
+    def test_unified_favicon_svg_hook(self):
+        import io
+        from tools import tool_runtime
+
+        class _DummyHandler:
+            def __init__(self, path):
+                self.path = path
+                self.headers = {}
+                self.status = None
+                self.resp_headers = {}
+                self.wfile = io.BytesIO()
+
+            def send_response(self, code):
+                self.status = int(code)
+
+            def send_header(self, k, v):
+                self.resp_headers[k.lower()] = v
+
+            def end_headers(self):
+                pass
+
+        with tempfile.TemporaryDirectory() as td:
+            fake_root = Path(td)
+            fake_tools = fake_root / "tools"
+            fake_tools.mkdir()
+            (fake_tools / "svgs.json").write_text("{}", encoding="utf-8")
+            (fake_tools / "i18n_packs.json").write_text("{}", encoding="utf-8")
+            (fake_tools / "shared_ui.js").write_text("", encoding="utf-8")
+            (fake_tools / "shared_ui_widgets.js").write_text("", encoding="utf-8")
+            (fake_tools / "shared_ui_layout.js").write_text("", encoding="utf-8")
+            (fake_tools / "markdown.js").write_text("", encoding="utf-8")
+
+            html = b"<html><head><title>T</title></head><body></body></html>"
+            with mock.patch.object(tool_runtime, "_resolve_asset_dir", return_value=fake_tools):
+                self._assert_favicon_hook_behavior(tool_runtime, fake_root, fake_tools, html, _DummyHandler)
+
+    def _assert_favicon_hook_behavior(self, tool_runtime, fake_root, fake_tools, html, _DummyHandler):
+            # Absent favicon.svg -> no broken link tag, HTTP 204 on /favicon.svg and /favicon.ico
+            out_absent = tool_runtime.inject_shared_ui(html, fake_root, external_assets=True)
+            self.assertNotIn(b'data-azu-wf-shared="favicon"', out_absent)
+            h_svg_404 = _DummyHandler("/favicon.svg")
+            self.assertTrue(tool_runtime.dispatch_common_tool_get(h_svg_404, "/favicon.svg", asset_root=fake_root))
+            self.assertEqual(h_svg_404.status, 204)
+            h_ico_404 = _DummyHandler("/favicon.ico")
+            self.assertTrue(tool_runtime.dispatch_common_tool_get(h_ico_404, "/favicon.ico", asset_root=fake_root))
+            self.assertEqual(h_ico_404.status, 204)
+
+            # Present tools/favicon.svg -> auto-injected link tag + HTTP 200 image/svg+xml
+            svg_bytes = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32"/></svg>'
+            (fake_tools / "favicon.svg").write_bytes(svg_bytes)
+            out_ext = tool_runtime.inject_shared_ui(html, fake_root, external_assets=True)
+            self.assertIn(b'rel="icon" type="image/svg+xml" data-azu-wf-shared="favicon" href="/favicon.svg?v=', out_ext)
+            out_inline = tool_runtime.inject_shared_ui(html, fake_root, external_assets=False)
+            self.assertIn(b'rel="icon" type="image/svg+xml" data-azu-wf-shared="favicon" href="/favicon.svg?v=', out_inline)
+
+            # Respect custom page favicon without duplicating
+            custom_html = b'<html><head><link rel="icon" href="/custom.svg"></head><body></body></html>'
+            out_custom = tool_runtime.inject_shared_ui(custom_html, fake_root, external_assets=True)
+            self.assertNotIn(b'data-azu-wf-shared="favicon"', out_custom)
+
+            h_svg = _DummyHandler("/favicon.svg?v=123")
+            self.assertTrue(tool_runtime.dispatch_common_tool_get(h_svg, "/favicon.svg", asset_root=fake_root))
+            self.assertEqual(h_svg.status, 200)
+            self.assertEqual(h_svg.resp_headers.get("content-type"), "image/svg+xml")
+            self.assertEqual(h_svg.wfile.getvalue(), svg_bytes)
+
+            h_shared = _DummyHandler("/assets/shared/favicon.svg?v=123")
+            self.assertTrue(tool_runtime.serve_ui_asset(h_shared, "/assets/shared/favicon.svg", wf_root=fake_root))
+            self.assertEqual(h_shared.status, 200)
+            self.assertEqual(h_shared.resp_headers.get("content-type"), "image/svg+xml")
+
+
 if __name__ == "__main__":
     unittest.main()

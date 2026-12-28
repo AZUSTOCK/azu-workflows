@@ -651,8 +651,10 @@ function syncPreviewScrollToLine(lineNo, { scopeIdx = null, flash = true, onlyIf
   const scroller = document.getElementById('md-preview-scroll') || document.getElementById('preview-col');
   let shouldScroll = true;
   if (onlyIfOffscreen && scroller && target && !target.closest('[hidden]')) {
-    const tabBar = scroller.querySelector('.azu-preview-tabs');
-    const stickyOffset = tabBar ? (tabBar.offsetHeight + 8) : 0;
+    const stickyH = typeof window.azuMeasureStickyTop === 'function'
+      ? window.azuMeasureStickyTop(scroller, null, target)
+      : ((scroller.querySelector('.azu-preview-tabs')?.offsetHeight) || 0);
+    const stickyOffset = stickyH ? (stickyH + 8) : 0;
     const sRect = scroller.getBoundingClientRect();
     const tRect = target.getBoundingClientRect();
     if (tRect.top >= sRect.top + stickyOffset + 8 && tRect.bottom <= sRect.bottom - 16) {
@@ -939,7 +941,10 @@ function toggleSectionPresetsPanel(forceOpen = null, focusTarget = '') {
       }
       if (focusTarget === 'scope') {
         const target = panel.querySelector('#scope-cfg-reset') || panel.querySelector('#scope-cfg-list');
-        if (target) target.scrollIntoView({ block: 'start' });
+        if (target) {
+          if (typeof window.azuScrollCardIntoView === 'function') window.azuScrollCardIntoView(null, target, { align: 'start', padTop: 12, sync: true });
+          else target.scrollIntoView({ block: 'start' });
+        }
       }
     } else if (dlg.open) {
       dlg.close();
@@ -1100,6 +1105,7 @@ function renderSectionPresetsPanel() {
 }
 
 function _parseSectionBlocks(sLines) {
+  const baseLine = Number(arguments[1]) || 1;
   const blocks = [];
   const orderedByLvl = [0, 0, 0, 0];
   const bulletByLvl = [0, 0, 0, 0];
@@ -1114,6 +1120,7 @@ function _parseSectionBlocks(sLines) {
     const ln = sLines[i];
     if (!ln.trim()) { i++; continue; }
 
+    const blkLine = baseLine + i;
     // Fenced code block (``` or ~~~, optional leading indent)
     const fm = ln.match(/^([ ]{0,4})(`{3,}|~{3,})(.*)$/);
     if (fm) {
@@ -1129,14 +1136,14 @@ function _parseSectionBlocks(sLines) {
         i++;
       }
       if (i < sLines.length) i++;
-      blocks.push({ type: 'code', lang, fence, code: codeLines.join('\n'), indent });
+      blocks.push({ type: 'code', lang, fence, code: codeLines.join('\n'), indent, _srcLine: blkLine });
       continue;
     }
 
     // Standalone media line ![alt](src) (optional leading indent)
     const mm = ln.match(/^([ ]{0,4})!\[([^\]]*)\]\(([^)]+)\)\s*$/);
     if (mm) {
-      blocks.push({ type: 'media', alt: mm[2], src: mm[3], indent: mm[1].length >= 2 });
+      blocks.push({ type: 'media', alt: mm[2], src: mm[3], indent: mm[1].length >= 2, _srcLine: blkLine });
       i++;
       continue;
     }
@@ -1170,7 +1177,7 @@ function _parseSectionBlocks(sLines) {
         itemLines.push(sLines[i].replace(stripRe, ''));
         i++;
       }
-      blocks.push({ type: 'item', text: itemLines.join('\n'), level, _parsedStyle: parsedStyle });
+      blocks.push({ type: 'item', text: itemLines.join('\n'), level, _parsedStyle: parsedStyle, _srcLine: blkLine });
       continue;
     }
 
@@ -1185,7 +1192,7 @@ function _parseSectionBlocks(sLines) {
       rawLines.push(indent ? sLines[i].replace(/^[ ]{2,4}/, '') : sLines[i]);
       i++;
     }
-    blocks.push({ type: 'raw', text: rawLines.join('\n'), indent });
+    blocks.push({ type: 'raw', text: rawLines.join('\n'), indent, _srcLine: blkLine });
   }
   const levelStyles = [0, 1, 2, 3].map((lvl) => {
     if (bulletByLvl[lvl] > orderedByLvl[lvl]) return 'bullet';
@@ -1335,18 +1342,20 @@ function _computeBlockLineMap(doc) {
   return map;
 }
 
-function _splitScopeH3(sLines) {
+function _splitScopeH3(sLines, baseLine = 1) {
   const introLines = [];
   const rawH3s = [];
   let cur = null;
   let fenceMark = '';
-  for (const line of sLines) {
+  for (let idx = 0; idx < sLines.length; idx++) {
+    const line = sLines[idx];
+    const lineNo = baseLine + idx;
     const fm = _matchFenceLine(line);
     if (fm && !fenceMark) fenceMark = fm.marker;
     else if (fenceMark && _isFenceClose(fm, fenceMark)) fenceMark = '';
     if (!fenceMark && /^###[ \t]+(.+)$/.test(line)) {
       const heading = line.replace(/^###[ \t]+/, '').trim();
-      cur = { heading, lines: [] };
+      cur = { heading, lines: [], srcLine: lineNo, bodyStartLine: lineNo + 1 };
       rawH3s.push(cur);
       continue;
     }
@@ -1356,42 +1365,89 @@ function _splitScopeH3(sLines) {
   return { intro: introLines.join('\n').trim(), rawH3s };
 }
 
+function _buildParsedLineMap(doc) {
+  const map = new Map();
+  if (doc._preambleSrcLine) map.set('preamble', doc._preambleSrcLine);
+  if (doc.mode === 'scoped' && Array.isArray(doc.scopes)) {
+    doc.scopes.forEach((scope, spIdx) => {
+      if (scope._srcLine) map.set(`scope:${spIdx}`, scope._srcLine);
+      (scope.sections || []).forEach((sec, sIdx) => {
+        if (sec._srcLine) map.set(`sec:${spIdx}:${sIdx}`, sec._srcLine);
+        (sec.blocks || []).forEach((blk, bIdx) => {
+          if (blk._srcLine) map.set(`blk:${spIdx}:${sIdx}:${bIdx}`, blk._srcLine);
+        });
+      });
+    });
+  } else {
+    (doc.sections || []).forEach((sec, sIdx) => {
+      if (sec._srcLine) map.set(`sec:flat:${sIdx}`, sec._srcLine);
+      (sec.blocks || []).forEach((blk, bIdx) => {
+        if (blk._srcLine) map.set(`blk:flat:${sIdx}:${bIdx}`, blk._srcLine);
+      });
+    });
+  }
+  return map;
+}
+
 function parseLogMdToDoc(mdText) {
   const lines = String(mdText || '').replace(/^\ufeff/, '').replace(/\r\n/g, '\n').split('\n');
   const preambleLines = [];
+  let preambleSrcLine = 0;
   const rawSections = [];
   let curSec = null;
   let fenceMark = '';
 
-  for (const line of lines) {
+  for (let idx = 0; idx < lines.length; idx++) {
+    const line = lines[idx];
+    const lineNo = idx + 1;
     const fm = _matchFenceLine(line);
     if (fm && !fenceMark) fenceMark = fm.marker;
     else if (fenceMark && _isFenceClose(fm, fenceMark)) fenceMark = '';
     if (!fenceMark && /^##[ \t]+(.+)$/.test(line)) {
       const heading = line.replace(/^##[ \t]+/, '').trim();
-      curSec = { heading, lines: [] };
+      curSec = { heading, lines: [], srcLine: lineNo, bodyStartLine: lineNo + 1 };
       rawSections.push(curSec);
       continue;
     }
     if (curSec) curSec.lines.push(line);
-    else preambleLines.push(line);
+    else {
+      if (!preambleSrcLine && line.trim()) preambleSrcLine = lineNo;
+      preambleLines.push(line);
+    }
   }
 
   const preamble = preambleLines.join('\n').trimEnd();
-  const split = rawSections.map((rs) => ({ heading: rs.heading, ..._splitScopeH3(rs.lines) }));
+  const split = rawSections.map((rs) => ({
+    heading: rs.heading,
+    srcLine: rs.srcLine,
+    ..._splitScopeH3(rs.lines, rs.bodyStartLine),
+  }));
   const isScoped = split.length >= 2 && split.every((s) => s.rawH3s.length >= 1);
 
   if (isScoped) {
     const scopes = split.map((sp) => ({
       heading: sp.heading,
       preamble: sp.intro,
-      sections: sp.rawH3s.map((h3) => ({ heading: h3.heading, ..._parseSectionBlocks(h3.lines) })),
+      _srcLine: sp.srcLine,
+      sections: sp.rawH3s.map((h3) => ({
+        heading: h3.heading,
+        _srcLine: h3.srcLine,
+        ..._parseSectionBlocks(h3.lines, h3.bodyStartLine),
+      })),
     }));
-    return { mode: 'scoped', preamble, scopes, sections: [] };
+    const doc = { mode: 'scoped', preamble, _preambleSrcLine: preambleSrcLine, scopes, sections: [] };
+    doc._parsedLineMap = _buildParsedLineMap(doc);
+    return doc;
   }
 
-  const sections = rawSections.map((rs) => ({ heading: rs.heading, ..._parseSectionBlocks(rs.lines) }));
-  return { mode: 'flat', preamble, scopes: [], sections };
+  const sections = rawSections.map((rs) => ({
+    heading: rs.heading,
+    _srcLine: rs.srcLine,
+    ..._parseSectionBlocks(rs.lines, rs.bodyStartLine),
+  }));
+  const doc = { mode: 'flat', preamble, _preambleSrcLine: preambleSrcLine, scopes: [], sections };
+  doc._parsedLineMap = _buildParsedLineMap(doc);
+  return doc;
 }
 
 function serializeLogDocToMd(doc) {
@@ -1999,7 +2055,7 @@ function renderLogBlocks(preParsedDoc = null) {
   let _cachedLineMap = null;
   const syncBlockTarget = (target, opts = {}) => {
     if (!target) return;
-    const lineMap = _cachedLineMap || (_cachedLineMap = _computeBlockLineMap(doc));
+    const lineMap = doc._parsedLineMap || _cachedLineMap || (_cachedLineMap = _computeBlockLineMap(doc));
     const scopeKey = (target.scopeIdx === null || target.scopeIdx === undefined) ? 'flat' : String(target.scopeIdx);
     let key = 'preamble';
     if (target.type === 'blk') key = `blk:${scopeKey}:${target.sIdx}:${target.bIdx}`;
@@ -2011,6 +2067,7 @@ function renderLogBlocks(preParsedDoc = null) {
 
   const commitDoc = (reRender = false, focusTarget = null, syncOpts = {}) => {
     const nextMd = serializeLogDocToMd(doc);
+    doc._parsedLineMap = null;
     _cachedLineMap = null;
     ta.value = nextMd;
     if (ta._azuMdHl) ta._azuMdHl.sync();

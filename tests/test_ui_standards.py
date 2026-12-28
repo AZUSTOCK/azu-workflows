@@ -1062,6 +1062,7 @@ bd.querySelectorAll = (sel) => {
 
 const sandbox = mkBrowserWindow();
 sandbox.document.createElement = (tag) => (tag === 'div' ? bd : mkEl(tag));
+vm.runInNewContext(fs.readFileSync('tools/shared_ui_layout.js', 'utf8'), sandbox);
 vm.runInNewContext(fs.readFileSync('tools/shared_ui_modals.js', 'utf8'), sandbox);
 
 const ctl = sandbox.azuOpenStepperModal({

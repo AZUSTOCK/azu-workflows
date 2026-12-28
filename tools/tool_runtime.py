@@ -1045,12 +1045,56 @@ def _asset_ver_tag(p: Path) -> str:
         return "0"
 
 
+def resolve_favicon_path(root_dir: Path | None = None, *, prefer_svg: bool = True) -> Path | None:
+    """Return the drop-in shared favicon path under tools/ (favicon.svg preferred, optional favicon.ico)."""
+    base = _resolve_asset_dir(root_dir)
+    order = ("favicon.svg", "favicon.ico") if prefer_svg else ("favicon.ico", "favicon.svg")
+    for name in order:
+        cand = base / name
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _build_favicon_link_tag(base: Path) -> str:
+    svg_p = base / "favicon.svg"
+    if svg_p.is_file():
+        return f'<link rel="icon" type="image/svg+xml" data-azu-wf-shared="favicon" href="/favicon.svg?v={_asset_ver_tag(svg_p)}">'
+    ico_p = base / "favicon.ico"
+    if ico_p.is_file():
+        return f'<link rel="icon" data-azu-wf-shared="favicon" href="/favicon.ico?v={_asset_ver_tag(ico_p)}">'
+    return ""
+
+
+def serve_favicon(handler, req_path: str, root_dir: Path | None = None) -> bool:
+    """Serve /favicon.svg or /favicon.ico from tools/ with ETag/Cache-Control, or 204 when not yet provided."""
+    if req_path not in ("/favicon.svg", "/favicon.ico"):
+        return False
+    base = _resolve_asset_dir(root_dir)
+    fname = "favicon.svg" if req_path == "/favicon.svg" else "favicon.ico"
+    target = base / fname
+    if not target.is_file():
+        handler.send_response(HTTPStatus.NO_CONTENT)
+        handler.end_headers()
+        return True
+    raw_url = getattr(handler, "path", "") or req_path
+    qs = parse_qs(urlsplit(raw_url).query)
+    has_ver = bool((qs.get("v") or [""])[0])
+    cache_ctrl = "public, max-age=3600" if has_ver else "public, max-age=0, must-revalidate"
+    st = target.stat()
+    etag = f'"azu-{fname}-{st.st_mtime_ns:x}-{st.st_size:x}"'
+    mime = "image/svg+xml" if fname.endswith(".svg") else "image/x-icon"
+    send_bytes(handler, target.read_bytes(), mime, etag=etag, cache_control=cache_ctrl, nosniff=True)
+    return True
+
+
 def _build_external_shared_ui_snippet(
     base: Path,
     *,
     want_css: bool,
     want_diff: bool,
     want_modals: bool,
+    want_favicon: bool = True,
 ) -> bytes:
     svgs_json = _compact_json_for_script(base / 'svgs.json')
     i18n_path = base / 'i18n_packs.json'
@@ -1078,8 +1122,9 @@ def _build_external_shared_ui_snippet(
         for name in script_names
         if (base / name).is_file()
     )
+    favicon_tag = _build_favicon_link_tag(base) if want_favicon else ''
     return (
-        f'{_THEME_BOOT_SCRIPT}{css_tag}'
+        f'{favicon_tag}{_THEME_BOOT_SCRIPT}{css_tag}'
         f'<script data-azu-wf-shared="ui">'
         f'window.AZU_WF_SVGS={svgs_json};'
         f'window.AZU_I18N_PACKS={i18n_boot};'
@@ -1132,19 +1177,23 @@ def inject_shared_ui(
     diff_js_path = base / 'diff_ui.js'
     css_path = base / 'base_ui.css'
     i18n_path = base / 'i18n_packs.json'
+    favicon_svg_path = base / 'favicon.svg'
+    favicon_ico_path = base / 'favicon.ico'
+    lower_head = html_bytes[:4096].lower()
+    want_favicon = (b'rel="icon"' not in lower_head) and (b"rel='icon'" not in lower_head) and (b'rel="shortcut icon"' not in lower_head)
     watched = (
-        (svgs_path, ui_js_path, widgets_js_path, layout_js_path, md_js_path, css_path, i18n_path)
+        (svgs_path, ui_js_path, widgets_js_path, layout_js_path, md_js_path, css_path, i18n_path, favicon_svg_path, favicon_ico_path)
         + ((modals_js_path,) if want_modals else ())
         + ((diff_js_path,) if want_diff else ())
     )
-    cache_key = (str(base), want_css, want_diff, want_modals, bool(external_assets))
+    cache_key = (str(base), want_css, want_diff, want_modals, bool(external_assets), want_favicon)
     sig = _asset_stat_sig(watched)
     cached = _SHARED_UI_CACHE.get(cache_key)
     if cached is not None and cached[0] == sig:
         snippet = cached[1]
     elif external_assets:
         snippet = _build_external_shared_ui_snippet(
-            base, want_css=want_css, want_diff=want_diff, want_modals=want_modals
+            base, want_css=want_css, want_diff=want_diff, want_modals=want_modals, want_favicon=want_favicon
         )
         _SHARED_UI_CACHE[cache_key] = (sig, snippet)
     else:
@@ -1190,7 +1239,8 @@ def inject_shared_ui(
             '}catch(e){}})();'
             '</script>'
         )
-        snippet = f'{theme_boot}{css_tag}<script data-azu-wf-shared="ui">window.AZU_WF_SVGS={svgs_json};window.AZU_I18N_PACKS={i18n_json};{body_js}</script>'.encode('utf-8')
+        favicon_tag = _build_favicon_link_tag(base) if want_favicon else ''
+        snippet = f'{favicon_tag}{theme_boot}{css_tag}<script data-azu-wf-shared="ui">window.AZU_WF_SVGS={svgs_json};window.AZU_I18N_PACKS={i18n_json};{body_js}</script>'.encode('utf-8')
         _SHARED_UI_CACHE[cache_key] = (sig, snippet)
 
     if b'</head>' in html_bytes:
@@ -1227,6 +1277,7 @@ _UI_ASSET_MIME: dict[str, str] = {
     ".css": "text/css; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",
     ".json": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
 }
 
 _SHARED_ASSET_ALLOWLIST: frozenset[str] = frozenset({
@@ -1240,6 +1291,7 @@ _SHARED_ASSET_ALLOWLIST: frozenset[str] = frozenset({
     "diff_ui.js",
     "svgs.json",
     "i18n_packs.json",
+    "favicon.svg",
 })
 
 _UI_ASSET_TAG_RE = re.compile(
@@ -1352,13 +1404,12 @@ def dispatch_common_tool_get(
     guide_missing_text: str = "# Guide not found",
     registry_root: Path | None = None,
     registry_loader=None,
+    asset_root: Path | None = None,
     nosniff: bool = True,
 ) -> bool:
-    """Handle shared GET /favicon.ico, /api/guide, and /api/registry routes across local tool servers."""
-    if req_path == "/favicon.ico":
-        handler.send_response(HTTPStatus.NO_CONTENT)
-        handler.end_headers()
-        return True
+    """Handle shared GET /favicon.svg, /favicon.ico, /api/guide, and /api/registry routes across local tool servers."""
+    if req_path in ("/favicon.svg", "/favicon.ico"):
+        return serve_favicon(handler, req_path, asset_root)
     if req_path == "/api/guide" and guide_path is not None:
         base_gp = Path(guide_path)
         req_lang = ((qs or {}).get("lang") or [""])[0]

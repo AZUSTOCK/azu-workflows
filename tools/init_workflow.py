@@ -2827,7 +2827,7 @@ def _handle_misc_get(handler, req_path: str, req_qs: dict) -> bool:
             "tracked_repos": _embed_studio.load_tracked_repo_choices(),
         })
         return True
-    if req_path in ("/api/guide", "/api/registry", "/favicon.ico"):
+    if req_path in ("/api/guide", "/api/registry", "/favicon.svg", "/favicon.ico"):
         ref = handler.headers.get("Referer") or ""
         tool_hint = (req_qs.get("tool") or [""])[0]
         base_gp = tool_runtime.resolve_tool_guide_path(
