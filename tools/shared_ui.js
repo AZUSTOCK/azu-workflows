@@ -513,8 +513,25 @@
   };
 
   global.azuLoadingHtml = function (label) {
-    const raw = String(label || 'Loading').replace(/(?:\.{2,}|\u2026+)$/, '').trim() || 'Loading';
-    return '<span class="azu-loading-text">' + escHtml(raw) + '<span class="azu-loading-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></span>';
+    const orig = String(label || 'Loading').trim() || 'Loading';
+    const base = orig.replace(/(?:\.{2,}|\u2026+)$/, '').trim() || 'Loading';
+    let translated = orig;
+    if (typeof global.azuTranslateText === 'function') {
+      const tOrig = global.azuTranslateText(orig);
+      if (tOrig && tOrig !== orig) {
+        translated = tOrig;
+      } else {
+        const tEllip = global.azuTranslateText(base + '\u2026');
+        const tDots = global.azuTranslateText(base + '...');
+        const tBase = global.azuTranslateText(base);
+        if (tEllip && tEllip !== base + '\u2026') translated = tEllip;
+        else if (tDots && tDots !== base + '...') translated = tDots;
+        else if (tBase && tBase !== base) translated = tBase;
+        else translated = base;
+      }
+    }
+    const display = String(translated || base).replace(/(?:\.{2,}|\u2026+)$/, '').trim() || 'Loading';
+    return '<span class="azu-loading-text">' + escHtml(display) + '<span class="azu-loading-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></span>';
   };
   const _AZU_LOADING_TEXT_RE = /^(\u6b63\u5728[^\n]{1,56}|[^\n]{0,40}?(?:(?:\u8f09\u5165|\u8b80\u53d6|\u6383\u63cf|\u8655\u7406|\u6aa2\u67e5|\u540c\u6b65|\u5206\u6790|\u57f7\u884c|\u5132\u5b58|\u62c9\u53d6|\u63a8\u9001|\u5efa\u7acb|\u5207\u63db|\u641c\u5c0b|\u8a08\u7b97|\u67e5\u8a62|\u63a2\u7d22|\u6e96\u5099|\u5b89\u88dd|\u66f4\u65b0|\u7522\u751f|\u532f\u51fa|\u8aad\u307f\u8fbc\u307f|\u30ed\u30fc\u30c9|\u51e6\u7406|\u30b9\u30ad\u30e3\u30f3|\u78ba\u8a8d|\u4fdd\u5b58|\u5b9f\u884c|\u691c\u7d22)(?:[^\n]{0,28})?\u4e2d|\b(?:Loading|Scanning|Checking|Fetching|Syncing|Analyzing|Saving|Building|Installing|Updating|Preparing|Running|Processing|Searching|Switching|Deleting|Pushing|Pulling|Generating|Exporting)\b[^\n]{0,36}))(?:\.{2,}|\u2026+)$/i;
   function _upgradeLoadingNode(el) {
@@ -527,7 +544,7 @@
     if (!txt || txt.length > 64) return;
     const m = txt.match(_AZU_LOADING_TEXT_RE);
     if (!m) return;
-    el.innerHTML = global.azuLoadingHtml(m[1]);
+    el.innerHTML = global.azuLoadingHtml(txt);
   }
   function _installAutoLoadingDots() {
     if (typeof document === 'undefined' || !document.body || document.body._azuAutoLoadingBound) return;
@@ -2949,14 +2966,24 @@
     const prevHtml = btn.innerHTML;
     const prevDis = btn.disabled;
     btn.disabled = true;
+    let upgradedBusyHtml = '';
     if (busyText) {
-      btn.textContent = (typeof global.azuTranslateText === 'function' ? global.azuTranslateText(busyText) : busyText);
+      const translated = (typeof global.azuTranslateText === 'function' ? global.azuTranslateText(busyText) : busyText);
+      if (typeof global.azuLoadingHtml === 'function' && _AZU_LOADING_TEXT_RE.test(String(translated || '').trim())) {
+        btn.innerHTML = global.azuLoadingHtml(busyText);
+        upgradedBusyHtml = btn.innerHTML;
+      } else {
+        btn.textContent = translated;
+        if (typeof global.azuLoadingHtml === 'function') {
+          upgradedBusyHtml = global.azuLoadingHtml(translated);
+        }
+      }
     }
     const htmlDuringBusy = btn.innerHTML;
     try {
       return await fn();
     } finally {
-      if (document.body.contains(btn) && btn.innerHTML === htmlDuringBusy) {
+      if (document.body.contains(btn) && (btn.innerHTML === htmlDuringBusy || (upgradedBusyHtml && btn.innerHTML === upgradedBusyHtml))) {
         btn.innerHTML = prevHtml;
         btn.disabled = prevDis;
       }

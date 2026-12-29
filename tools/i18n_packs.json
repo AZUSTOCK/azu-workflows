@@ -8905,6 +8905,102 @@
     [
       "^已取消保護分支 (.+)$",
       "Unprotected branch $1"
+    ],
+    [
+      "^已取消清理（已完成 (.+) 張）$",
+      "Cleanup cancelled ($1 image(s) completed)"
+    ],
+    [
+      "^已清理 (.+) 張圖片中繼資料（已備份至 (.+)）$",
+      "Stripped metadata from $1 image(s) (backed up to $2)"
+    ],
+    [
+      "^已取消寫入（已完成 (.+) 張）$",
+      "Write cancelled ($1 image(s) completed)"
+    ],
+    [
+      "^已取消還原（已完成 (.+) 張）$",
+      "Restore cancelled ($1 image(s) completed)"
+    ],
+    [
+      "^已還原 (.+) 張圖片中繼資料（(.+) 張略過或失敗）$",
+      "Restored metadata for $1 image(s) ($2 skipped or failed)"
+    ],
+    [
+      "^已還原 (.+) 張圖片中繼資料$",
+      "Restored metadata for $1 image(s)"
+    ],
+    [
+      "^已產生 (.+)（(.+) bytes）$",
+      "Generated $1 ($2 bytes)"
+    ],
+    [
+      "^已解決 (.+) 的 (.+) 處衝突並暫存$",
+      "Resolved $2 conflict(s) in $1 and staged"
+    ],
+    [
+      "^確定要備份並捨棄「(.+)」的所有未提交變更嗎？\\n\\n原檔案將先備份至 \\.azu-backups/git_discard/。$",
+      "Back up and discard all uncommitted changes in '$1'?\\n\\nThe original file will be backed up to .azu-backups/git_discard/ first."
+    ],
+    [
+      "^確定要備份並捨棄資料夾「(.+)」內共 (.+) 個變更檔案嗎？\\n\\n所有原檔將先備份至 \\.azu-backups/git_discard/。$",
+      "Back up and discard all $2 changed file(s) in folder '$1'?\\n\\nAll originals will be backed up to .azu-backups/git_discard/ first."
+    ],
+    [
+      "^Fetch 完成（ahead (.+) / behind (.+)）$",
+      "Fetch complete (ahead $1 / behind $2)"
+    ],
+    [
+      "^已取消暫存 (.+) 個檔案$",
+      "Unstaged $1 file(s)"
+    ],
+    [
+      "^確定要備份並捨棄已勾選的 (.+) 個檔案變更？$",
+      "Back up and discard changes in the $1 selected file(s)?"
+    ],
+    [
+      "^已完成遠端 Tag 同步（成功 (.+)、失敗 (.+)）$",
+      "Remote tag sync complete (succeeded: $1, failed: $2)"
+    ],
+    [
+      "^已還原設定（(.+) 個專案設定）$",
+      "Restored settings ($1 project config(s))"
+    ],
+    [
+      "^已傳遞 (.+) 張圖片至 WebP 轉換器$",
+      "Sent $1 image(s) to WebP Converter"
+    ],
+    [
+      "^已傳遞 (.+) 張圖片至圖片工具$",
+      "Sent $1 image(s) to Image Tool"
+    ],
+    [
+      "^已傳遞 (.+) 張圖片至 EXIF 檢視器$",
+      "Sent $1 image(s) to EXIF Inspector"
+    ],
+    [
+      "^掃描完成：(.+) 檔，錯誤 (.+)、警告 (.+)$",
+      "Scan complete: $1 file(s), $2 error(s), $3 warning(s)"
+    ],
+    [
+      "^掃描完成：共 (.+) 檔，錯誤 (.+)、警告 (.+)$",
+      "Scan complete: $1 file(s), $2 error(s), $3 warning(s)"
+    ],
+    [
+      "^已儲存並更新 SEO 檔案（sitemap (.+) 網址）$",
+      "Saved and updated SEO files ($1 sitemap URL(s))"
+    ],
+    [
+      "^已在背景啟動 (.+)（PID (.+)）$",
+      "Started $1 in background (PID $2)"
+    ],
+    [
+      "^已完成 (.+) 個專案底座同步$",
+      "Synced shared base for $1 project(s)"
+    ],
+    [
+      "^已取消轉檔（已完成 (.+) 張）$",
+      "Conversion cancelled ($1 image(s) completed)"
     ]
   ],
   "shared_ui_ja": {
@@ -15219,6 +15315,10 @@
     "Delete this local branch": "このローカルブランチを削除",
     "Click a step to view output": "ステップをクリックして出力を表示",
     "Jobs & Steps": "Jobs と実行ステップ",
-    "Fetch Remote": "リモートを Fetch"
+    "Fetch Remote": "リモートを Fetch",
+    "Loading execution log": "実行ログを読込中",
+    "Loading run log…": "実行ログを読込中…",
+    "Loading failure log summary": "失敗ログ概要を読込中",
+    "Loading failed log summary…": "失敗ログ概要を読込中…"
   }
 }
