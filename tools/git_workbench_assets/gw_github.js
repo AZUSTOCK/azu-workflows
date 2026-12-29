@@ -311,12 +311,14 @@ async function loadGithubOverview(opts) {
       if ($('ghRunWfSidebar')) $('ghRunWfSidebar').scrollTop = prevSideScroll;
     }
     if (typeof window.gwSyncOpenGhDetailModal === 'function') window.gwSyncOpenGhDetailModal(r);
-    if (typeof ghCiAutoPoll !== 'undefined') ghCiAutoPoll.sync();
+    if (typeof ghCiAutoPoll !== 'undefined') ghCiAutoPoll.noteSuccess();
   } catch (err) {
     if (!silent) {
       $('ghAuthBadge').textContent = '載入失敗';
       $('ghAuthBadge').className = 'azu-pill warn';
       toast(err.message || '載入 GitHub 資訊失敗', true);
+    } else if (typeof ghCiAutoPoll !== 'undefined') {
+      ghCiAutoPoll.noteError();
     }
   } finally {
     _ghOverviewInFlight = false;
@@ -345,7 +347,11 @@ const ghCiAutoPoll = (() => {
   let timer = null;
   let paused = false;
   let boostUntil = 0;
+  let tickCount = 0;
+  let failCount = 0;
   const INTERVAL_MS = 15000;
+  const MAX_TICKS = 60;
+  const MAX_FAILS = 4;
   const tr = (s) => (typeof window.azuTranslateText === 'function' ? window.azuTranslateText(s) : s);
   const clear = () => { if (timer) { clearInterval(timer); timer = null; } };
   const hasRunning = () => ((state.ghData && state.ghData.runs) || []).some(run => !_isGhRunDone(run));
@@ -357,6 +363,8 @@ const ghCiAutoPoll = (() => {
     if (!shouldTrack) {
       clear();
       paused = false;
+      tickCount = 0;
+      failCount = 0;
       if (btn) btn.style.display = 'none';
       return;
     }
@@ -372,17 +380,24 @@ const ghCiAutoPoll = (() => {
     if (!timer) {
       timer = setInterval(() => {
         if (paused || !isVisible()) { clear(); return; }
+        tickCount += 1;
+        if (tickCount > MAX_TICKS) { paused = true; sync(); return; }
         loadGithubOverview({ silent: true });
       }, INTERVAL_MS);
     }
   };
-  const boost = (ms = 35000) => { boostUntil = Math.max(boostUntil, Date.now() + ms); paused = false; sync(); };
-  const togglePause = () => { paused = !paused; sync(); };
-  const stop = () => { boostUntil = 0; paused = false; clear(); if ($('ghCiAutoBtn')) $('ghCiAutoBtn').style.display = 'none'; };
+  const noteSuccess = () => { failCount = 0; sync(); };
+  const noteError = () => {
+    failCount += 1;
+    if (failCount >= MAX_FAILS) { paused = true; sync(); }
+  };
+  const boost = (ms = 35000) => { boostUntil = Math.max(boostUntil, Date.now() + ms); paused = false; tickCount = 0; failCount = 0; sync(); };
+  const togglePause = () => { paused = !paused; if (!paused) { tickCount = 0; failCount = 0; } sync(); };
+  const stop = () => { boostUntil = 0; paused = false; tickCount = 0; failCount = 0; clear(); if ($('ghCiAutoBtn')) $('ghCiAutoBtn').style.display = 'none'; };
   if ($('ghCiAutoBtn')) $('ghCiAutoBtn').onclick = togglePause;
   document.addEventListener('visibilitychange', sync);
   window.addEventListener('azu:langchange', sync);
-  return { sync, boost, stop };
+  return { sync, boost, stop, noteSuccess, noteError };
 })();
 
 function resetGhActionsUi() {

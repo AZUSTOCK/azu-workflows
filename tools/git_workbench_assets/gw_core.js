@@ -1412,8 +1412,10 @@ function renderAll(d, opts) {
   const protectPillHtml = (isProt) => (isProt ? '<span class="azu-pill local" style="font-size:10.5px;">受保護</span>' : '');
   const protectBtnHtml = (bname, isProt, remote = '') => {
     const remAttr = remote ? ` data-remote-name="${esc(remote)}"` : '';
+    const label = isProt ? '取消保護' : '保護';
     const title = isProt ? '取消此分支的防誤刪保護（僅套用於此 Repo）' : '將此分支設為受保護，防止誤刪與自動清理（僅套用於此 Repo）';
-    return `<button type="button" class="azu-btn xs" data-toggle-protect-branch="${esc(bname)}"${remAttr} data-protected="${isProt ? '1' : '0'}" title="${title}">${isProt ? '取消保護' : '保護'}</button>`;
+    const icon = isProt ? 'lock' : 'unlock';
+    return `<button type="button" class="azu-btn xs azu-icon-btn" data-toggle-protect-branch="${esc(bname)}"${remAttr} data-protected="${isProt ? '1' : '0'}" title="${title}" aria-label="${label}"><span data-svg="${icon}"></span></button>`;
   };
   $('branchList').innerHTML = branches.length
     ? branches.map(br => {
@@ -1590,6 +1592,7 @@ function renderAll(d, opts) {
   });
   const bindProtectToggle = (container) => {
     if (!container) return;
+    if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(container);
     container.querySelectorAll('[data-toggle-protect-branch]').forEach(btn => {
       btn.onclick = async (e) => {
         e.stopPropagation();

@@ -1145,7 +1145,7 @@ win.document.createElement = (tag) => {
         const cls = /\\bclass="([^"]*)"/i.exec(attrsStr);
         if (cls) {
           btn.className = cls[1];
-          cls[1].split(/\s+/).filter(Boolean).forEach((c) => btn.classList.add(c));
+          cls[1].split(/\\s+/).filter(Boolean).forEach((c) => btn.classList.add(c));
         }
         const pick = /\\bdata-azu-pick="([^"]*)"/i.exec(attrsStr);
         if (pick) btn.setAttribute('data-azu-pick', pick[1]);
@@ -1165,7 +1165,7 @@ win.document.createElement = (tag) => {
           }
           if (!s.startsWith('.')) return false;
           const classes = s.slice(1).split('.');
-          const cn = String(ch.className || '').split(/\s+/).filter(Boolean);
+          const cn = String(ch.className || '').split(/\\s+/).filter(Boolean);
           return classes.every((c) => (ch.classList && ch.classList.contains(c)) || cn.includes(c));
         });
         if (hit) out.push(ch);
