@@ -2817,6 +2817,7 @@
     var backdrop = document.createElement('pre');
     backdrop.className = 'azu-md-hl-backdrop';
     backdrop.setAttribute('aria-hidden', 'true');
+    backdrop.setAttribute('data-azu-no-expand', '1');
     var parent = ta.parentNode;
     parent.insertBefore(wrap, ta);
     wrap.appendChild(backdrop);
@@ -4364,7 +4365,7 @@
   function _isEnhanceablePre(pre) {
     if (!pre || pre.nodeType !== 1 || pre.tagName !== 'PRE') return false;
     if (pre.dataset.azuTaBound === '1' || pre.hasAttribute('data-azu-no-expand')) return false;
-    if (pre.closest && (pre.closest('.azu-ta-wrap') || pre.closest('.cm-editor'))) return false;
+    if (pre.classList.contains('azu-md-hl-backdrop') || (pre.closest && (pre.closest('.azu-ta-wrap') || pre.closest('.cm-editor') || pre.closest('.azu-md-hl-wrap')))) return false;
     if (!pre.parentElement) return false;
     return true;
   }
