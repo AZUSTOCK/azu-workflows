@@ -180,3 +180,15 @@ This guide covers the **Project Hub** and its 21 built-in local tools (Workflows
 ### Step 4: Draft Releases (`draft: true`) & Discord Trigger Timing
 - Enabling **`Log-Driven Release (logs/)`** in the Setup Wizard defaults **`Create as draft (draft)`** to checked.
 - Pushing a non-hidden `logs/` entry creates a **GitHub Draft Release** (with assets attached) **without notifying Discord**. Once you review the draft on GitHub Releases and click **Publish release**, GitHub triggers `release: published` and sends the Discord announcement (or after PyPI publish succeeds for Python packages).
+
+### Step 5: Built-In Actions Workflow Trigger Matrix
+The **Manual Dispatch** dropdown in Git Workbench only lists workflows that declare `workflow_dispatch`. Automatic triggers for each built-in workflow:
+
+| Workflow | File | Automatic Triggers | Manual Dispatch |
+| --- | --- | --- | --- |
+| **CI** | `ci.yml` | `push` or `pull_request` targeting `main` (Ubuntu 3.10/3.12/3.13, Windows 3.12, macOS 3.12; also callable from `release.yml` via `workflow_call`) | No |
+| **Release & Discord Notify** | `release.yml` | `push` to `main` touching `logs/**`, or publishing a GitHub Release (`release: published`) | Yes (`workflow_dispatch`) |
+| **Publish Python package** | `pypi-publish.yml` | Only on GitHub Release publication (`release: published`; does not run on `push` or `merge`) | Yes (`workflow_dispatch`: `build-only` / `testpypi` / `pypi`) |
+| **Wiki Sync** | `wiki-sync.yml` | `push` to `main` touching `tools/**/*.md` or `README.md` | Yes (`workflow_dispatch`) |
+
+> Tip: If Ubuntu and Windows jobs pass while `macos-latest` stays on `Waiting for a runner to pick up this job...`, GitHub's hosted macOS runner pool is queueing (not a test hang; `timeout-minutes` starts only after a runner picks up the job). Wait for allocation or cancel and re-run on GitHub Actions.

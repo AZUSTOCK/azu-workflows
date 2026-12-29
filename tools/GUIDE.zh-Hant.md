@@ -180,3 +180,15 @@
 ### 步驟 4：草稿 Release（`draft: true`）與 Discord 推播時機
 - 在安裝精靈勾選 **`logs/ 自動建 Release`** 時，預設會一併勾選 **`建立為草稿 (draft)`**。
 - 推送非隱藏（非 `hidden: true`）的 `logs/` 更新後，CI 只會先建立 **GitHub Draft Release**（上傳資產，**不推播 Discord**）；等你到 GitHub Releases 確認無誤並點 **Publish release** 正式發布後，才會觸發 Discord 推播（Python 套件則於 PyPI 上架成功後推播）。
+
+### 步驟 5：內建 Actions Workflow 觸發條件對照
+Git 工作台「手動觸發」下拉選單只會列出宣告了 `workflow_dispatch` 的工作流；各工作流的自動觸發時機如下：
+
+| Workflow | 檔案 | 自動觸發條件 | 支援手動觸發 |
+| --- | --- | --- | --- |
+| **CI** | `ci.yml` | `push` 或 `pull_request` 至 `main`（涵蓋 Ubuntu 3.10／3.12／3.13、Windows 3.12、macOS 3.12；或由 `release.yml` 透過 `workflow_call` 呼叫） | 否 |
+| **Release & Discord Notify** | `release.yml` | `push` 至 `main` 且異動包含 `logs/**`，或 GitHub Release 正式發布（`release: published`） | 是（`workflow_dispatch`） |
+| **Publish Python package** | `pypi-publish.yml` | 僅於 GitHub Release 正式發布（`release: published`）時執行（`push`／`merge` 不會觸發） | 是（`workflow_dispatch`，可選 `build-only`／`testpypi`／`pypi`） |
+| **Wiki Sync** | `wiki-sync.yml` | `push` 至 `main` 且異動包含 `tools/**/*.md` 或 `README.md` | 是（`workflow_dispatch`） |
+
+> 提示：若 CI 中 Ubuntu／Windows 皆已通過但 `macos-latest` 顯示 `Waiting for a runner to pick up this job...`，代表 GitHub 雲端 macOS 託管機器池正在排隊（非程式卡死，`timeout-minutes` 於機器接手後才起算）；等待配對或於 GitHub Actions 取消重跑即可。

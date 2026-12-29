@@ -274,7 +274,7 @@ def start_hub_subproc_tool(tool_id: str, *, root_dir: Path = ROOT_DIR, config_pa
 
     import socket as _sock
     ready = False
-    deadline = time.monotonic() + 8.0
+    deadline = time.monotonic() + 15.0
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             break
@@ -291,6 +291,7 @@ def start_hub_subproc_tool(tool_id: str, *, root_dir: Path = ROOT_DIR, config_pa
         err_tail = " | ".join(tail_lines[-4:]) if tail_lines else f"exit code {proc.returncode}"
         raise RuntimeError(f"Tool '{tool_id}' exited early: {err_tail}")
     if not ready:
+        stop_hub_subproc_tool(tool_id)
         err_tail = " | ".join(tail_lines[-3:]) if tail_lines else "port did not open in time"
         raise RuntimeError(f"Tool '{tool_id}' timed out starting on port {port}: {err_tail}")
     return {"ok": True, "url": url}

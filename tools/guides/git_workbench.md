@@ -15,7 +15,7 @@ Git Workbench provides a unified Source Control and GitHub CLI workspace with a 
 - **Safe Undo & Revert**: Soft-reset (`git reset --soft HEAD~1`) is restricted to unpushed HEAD commits; pushed commits use safe `git revert --no-edit`.
 - **GitHub CLI, Multi-Account Switching & Extended Management**:
   - Shows your GitHub login avatar badge and **multi-account `gh` switcher** in the header, plus a guided `gh` install/login/logout wizard and a 3-step **Wiki Check** modal. From the Hub top-bar `@account ▾` menu, click **+ Sign in to another GitHub account…** (or click the `gh auth login` quick chip in the terminal drawer) to add multiple accounts, and click **Bind Git HTTPS Credentials (`gh auth setup-git`)** once so HTTPS `git push`/`fetch` automatically follows the active account (per-repo commit authorship remains independent under **Advanced → Remotes & Local Config**).
-  - Includes the 4-step **Quick PR & Merge Wizard** (`add . & Commit` → `Push & Create PR` → live CI polling & merge → optional base-branch `git pull --ff-only`), **PR Diff & Checks** inspector with **PR Review** (`comment` / `approve` / `request-changes`), **Issues**, **Actions Workflows & Variables** (with manual dispatch, rerun/cancel, and 2-stage failed-log loading), **Releases**, **Secrets**, **Repo Meta / Rename / Topics / Pages / Token Scopes**, and **Branch Protection** rules inspection.
+  - Includes the 4-step **Quick PR & Merge Wizard** (`add . & Commit` → `Push & Create PR` → live CI polling & merge → optional base-branch `git pull --ff-only`), **PR Diff & Checks** inspector with **PR Review** (`comment` / `approve` / `request-changes`), **Issues**, **Actions Workflows & Variables** (with manual dispatch listing `workflow_dispatch`-enabled workflows, background auto-polling, live-updating Run detail modal, rerun/cancel, and 2-stage failed-log loading), **Releases**, **Secrets**, **Repo Meta / Rename / Topics / Pages / Token Scopes**, and **Branch Protection** rules inspection.
 - **Multi-Terminal Sidebar & Saved Snippets**: Collapsible terminal drawer with multiple sessions (add/switch/close with unread-output indicator dots), `git`/`gh` autocomplete, **Saved Snippets** for one-click reusable commands, and automatic UI refresh after commands. For safety, only `git`, `gh`, and `winget install --id GitHub.cli` are permitted (inline `git -c` and `--config-env`/`--exec-path`/`--upload-pack`/`--receive-pack` flags are blocked); "Don't show again" confirmation preferences can be managed anytime under Hub **Menu → AzuWorkflows → Settings → Confirmations**.
 
 ## Advanced Tools Guide
@@ -75,3 +75,15 @@ python tools/git_workbench.py --check --json --root /path/to/repo
 Click **New / Clone** in the top bar at any time to either:
 - **Bootstrap from scratch (0→1)**: Create a missing folder automatically (`create_dir`), run `git init -b <branch>`, apply a starter `.gitignore`, make the initial commit, and optionally create a Private/Public GitHub repository (`gh repo create`) with origin binding and initial push.
 - **Clone a remote repository**: Paste an HTTPS/SSH remote URL, choose a destination folder (plus optional branch or shallow `--depth 1` clone), and auto-load the cloned repo into Git Workbench.
+
+## Actions Workflow Trigger Reference
+The **Manual Dispatch** dropdown lists only workflows that declare `workflow_dispatch` (so auto-only `CI` is intentionally omitted):
+
+| Workflow | Automatic Triggers | Manual Dispatch |
+| --- | --- | --- |
+| **CI** (`ci.yml`) | `push` / `pull_request` targeting `main` (or called by release workflow) | No |
+| **Release & Discord Notify** (`release.yml`) | `push` to `main` touching `logs/**`, or GitHub Release published (`release: published`) | Yes |
+| **Publish Python package** (`pypi-publish.yml`) | GitHub Release published (`release: published`) only | Yes (`build-only` / `testpypi` / `pypi`) |
+| **Wiki Sync** (`wiki-sync.yml`) | `push` to `main` touching `tools/**/*.md` or `README.md` | Yes |
+
+- Active runs auto-refresh both in the runs list (every 15s) and inside the Run detail modal (every 8s), stopping automatically when finished or upon reaching safety ceilings.

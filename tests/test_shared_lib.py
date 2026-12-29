@@ -526,7 +526,12 @@ class TestSharedLibEngine(unittest.TestCase):
                 "    def do_GET(self):\n"
                 "        self.send_response(200); self.end_headers(); self.wfile.write(b'ok')\n"
                 "    def log_message(self, *a): pass\n"
-                "HTTPServer(('127.0.0.1', args.port), H).serve_forever()\n",
+                "class S(HTTPServer):\n"
+                "    def server_bind(self):\n"
+                "        super(HTTPServer, self).server_bind()\n"
+                "        self.server_name = '127.0.0.1'\n"
+                "        self.server_port = self.server_address[1]\n"
+                "S(('127.0.0.1', args.port), H).serve_forever()\n",
                 encoding="utf-8",
             )
             (azu / "hub_config.json").write_text(
