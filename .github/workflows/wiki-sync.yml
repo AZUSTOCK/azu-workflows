@@ -14,6 +14,6 @@ permissions:
 
 jobs:
   wiki-sync:
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-wiki-sync.yml@main
+    uses: ./.github/workflows/reusable-wiki-sync.yml
     with:
       docs_dir: "tools"

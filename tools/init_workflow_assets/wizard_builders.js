@@ -184,10 +184,10 @@ function _renderBuildSteps() {
       `<div class="azu-block-title"><span class="azu-block-grip" title="${esc(gripTitle)}">&#10303;</span><span class="azu-block-badge${isIf ? " is-info" : ""}">${badge} #${idx + 1}</span><span class="azu-block-summary" data-b-sum="${idx}" title="${esc(summary)}">${esc(summary)}</span></div>` +
       `<div class="azu-block-acts">` +
       `<button type="button" class="small" data-b-fold="${idx}" title="${esc(foldTitle)}">${folded ? "+" : "&#8722;"}</button>` +
-      `<button type="button" class="small" data-b-dup="${idx}" title="${esc(dupTitle)}">&#10697;</button>` +
-      `<button type="button" class="small" data-b-move="-1" data-b-idx="${idx}"${idx === 0 ? " disabled" : ""}>&#8593;</button>` +
-      `<button type="button" class="small" data-b-move="1" data-b-idx="${idx}"${idx === _buildSteps.length - 1 ? " disabled" : ""}>&#8595;</button>` +
-      `<button type="button" class="small danger" data-b-del="${idx}">&#215;</button>` +
+      `<button type="button" class="small" data-b-dup="${idx}" title="${esc(dupTitle)}">${azuSvg("copy", "12px", "&#10697;")}</button>` +
+      `<button type="button" class="small" data-b-move="-1" data-b-idx="${idx}"${idx === 0 ? " disabled" : ""}>${azuSvg("arrowUp", "12px", "&#8593;")}</button>` +
+      `<button type="button" class="small" data-b-move="1" data-b-idx="${idx}"${idx === _buildSteps.length - 1 ? " disabled" : ""}>${azuSvg("arrowDown", "12px", "&#8595;")}</button>` +
+      `<button type="button" class="small danger" data-b-del="${idx}">${azuSvg("x", "12px", "&#215;")}</button>` +
       `</div></div><div class="azu-block-body">${bodyHtml}</div></div>`;
   }).join("");
 
@@ -403,9 +403,9 @@ function _renderExtraKv() {
     `<input type="text" data-kv-f="key" data-kv-i="${idx}" value="${esc(row.key || "")}" placeholder="custom_flag" />` +
     `<input type="text" data-kv-f="val" data-kv-i="${idx}" value="${esc(row.val || "")}" placeholder="true" />` +
     `<div class="vbuild-kv-acts">` +
-    `<button type="button" class="small" data-kv-move="-1" data-kv-i="${idx}"${idx === 0 ? " disabled" : ""}>&#8593;</button>` +
-    `<button type="button" class="small" data-kv-move="1" data-kv-i="${idx}"${idx === _extraKvRows.length - 1 ? " disabled" : ""}>&#8595;</button>` +
-    `<button type="button" class="small danger" data-kv-del="${idx}">&#215;</button>` +
+    `<button type="button" class="small" data-kv-move="-1" data-kv-i="${idx}"${idx === 0 ? " disabled" : ""}>${azuSvg("arrowUp", "12px", "&#8593;")}</button>` +
+    `<button type="button" class="small" data-kv-move="1" data-kv-i="${idx}"${idx === _extraKvRows.length - 1 ? " disabled" : ""}>${azuSvg("arrowDown", "12px", "&#8595;")}</button>` +
+    `<button type="button" class="small danger" data-kv-del="${idx}">${azuSvg("x", "12px", "&#215;")}</button>` +
     `</div>` +
     `</div>`
   ).join("");
@@ -931,6 +931,7 @@ $("copyBtn").addEventListener("click", async () => {
 
 let _confirmChangedFiles = [];
 let _confirmHasObs = false;
+let _confirmDeselected = [];
 let _confirmDiscarded = new Set();
 let _confirmOverrides = {};
 let _confirmDiffCtrl = null;
@@ -959,16 +960,22 @@ function _updateConfirmState() {
   if (hintEl) hintEl.textContent = hintParts.join(" ");
   const restoreBtn = $("restoreAllDiscardBtn");
   if (restoreBtn) restoreBtn.style.display = (_confirmDiscarded.size > 0 || Object.keys(_confirmOverrides).length > 0) ? "inline-flex" : "none";
+  const rmToggle = $("removeDeselectedToggle");
+  const rmCount = (rmToggle && rmToggle.checked) ? _confirmDeselected.length : 0;
+  const totalActions = willWriteCount + rmCount;
   const btn = $("confirmWriteBtn");
   if (btn) {
-    btn.textContent = t("btn_confirm_count").replace("{n}", willWriteCount);
-    btn.disabled = willWriteCount === 0 && !(_confirmHasObs && overwrite);
+    btn.textContent = t("btn_confirm_count").replace("{n}", totalActions);
+    btn.disabled = totalActions === 0 && !(_confirmHasObs && overwrite);
   }
 }
 $("overwriteToggle").addEventListener("change", () => {
   _updateConfirmState();
   if (_confirmDiffCtrl && typeof _confirmDiffCtrl.rerender === "function") _confirmDiffCtrl.rerender();
 });
+if ($("removeDeselectedToggle")) {
+  $("removeDeselectedToggle").addEventListener("change", () => _updateConfirmState());
+}
 $("restoreAllDiscardBtn").addEventListener("click", () => {
   _confirmDiscarded.clear();
   _confirmOverrides = {};
@@ -980,21 +987,29 @@ $("openConfirmBtn").addEventListener("click", async () => {
   await refreshAll(true);
   if ($("openConfirmBtn").disabled) return;
   $("overwriteToggle").checked = false;
+  if ($("removeDeselectedToggle")) $("removeDeselectedToggle").checked = false;
   _confirmDiscarded = new Set();
   _confirmOverrides = {};
   let diffFiles = [];
   let hasObs = false;
+  let deselectedFiles = [];
   try {
     const ddata = await _wizFetch("/api/diff-preview", { target_dir: $("targetDir").value.trim(), options: getOptions() }, { checkOk: false });
     if (ddata.ok && ddata.diff) {
       diffFiles = ddata.diff.files || [];
       hasObs = Array.isArray(ddata.obsolete_files) && ddata.obsolete_files.length > 0;
+      deselectedFiles = Array.isArray(ddata.deselected_managed_files) ? ddata.deselected_managed_files : [];
     }
   } catch (_) {}
   _confirmChangedFiles = diffFiles;
   _confirmHasObs = hasObs;
+  _confirmDeselected = deselectedFiles;
   const hasMod = diffFiles.some(_isModifiedConfirmFile);
   $("overwriteWrap").style.display = (hasMod || diffFiles.length > 0) ? "inline-flex" : "none";
+  const rmWrap = $("removeDeselectedWrap");
+  const rmHint = $("removeDeselectedHint");
+  if (rmWrap) rmWrap.style.display = deselectedFiles.length > 0 ? "inline-flex" : "none";
+  if (rmHint) rmHint.textContent = deselectedFiles.length > 0 ? `(${deselectedFiles.map((p) => p.split("/").pop()).join(", ")})` : "";
   const subEl = $("confirmSub");
   if (subEl) subEl.textContent = `${t("modal_target")}${targetInfo.path || ""}`;
   const nonGitWarn = !targetInfo.is_git
@@ -1037,6 +1052,7 @@ $("confirmWriteBtn").addEventListener("click", async () => {
     data = await _wizFetch("/api/write", {
       target_dir: $("targetDir").value.trim(),
       overwrite: $("overwriteToggle").checked,
+      remove_deselected: Boolean($("removeDeselectedToggle") && $("removeDeselectedToggle").checked),
       skip_files: Array.from(_confirmDiscarded),
       file_overrides: _confirmOverrides,
       options: getOptions(),
@@ -1055,13 +1071,17 @@ $("confirmWriteBtn").addEventListener("click", async () => {
   const doneMsg = t("write_done").replace("{w}", data.written.length).replace("{s}", data.skipped.length);
   box.innerHTML = `
     <div>${esc(doneMsg)}</div>
-    ${data.removed && data.removed.length ? `<div class="sub">${esc(typeof azuTr === "function" ? azuTr("已備份並移除重複工作流：") : "已備份並移除重複工作流：")}${esc(data.removed.join(", "))}</div>` : ""}
+    ${data.removed && data.removed.length ? `<div class="sub">${esc(t("removed_wf_label"))}${esc(data.removed.join(", "))}</div>` : ""}
     ${data.gitignore_added && data.gitignore_added.length ? `<div class="sub">${esc(t("gi_added"))}${esc(data.gitignore_added.join(", "))}</div>` : ""}
     ${data.backup_path ? `<div class="sub">${esc(t("backup_at"))}${esc(data.backup_path)}</div>` : ""}
   `;
   activeRepoDir = data.target_dir || $("targetDir").value.trim();
   if (data.repos) { trackedRepos = data.repos; renderTrackedRepos(); }
-  toast(t("toast_written").replace("{n}", data.written.length));
+  if (data.written.length === 0 && data.removed && data.removed.length > 0) {
+    toast(t("toast_removed").replace("{n}", data.removed.length));
+  } else {
+    toast(t("toast_written").replace("{n}", data.written.length));
+  }
   await refreshAll(true);
 });
 
@@ -1188,7 +1208,7 @@ function renderTrackedRepos() {
         <div class="row" style="gap:6px;flex-shrink:0;align-items:center;">
           ${primaryActions}
           <div class="azu-menu-wrap repo-more-menu">
-            <button type="button" class="small repo-more-btn" aria-label="更多操作" title="更多操作">⋯</button>
+            <button type="button" class="small repo-more-btn" aria-label="更多操作" title="更多操作">${azuSvg("moreHorizontal", "14px", "⋯")}</button>
             <div class="azu-menu-pop">${menuItems}</div>
           </div>
         </div>
@@ -1373,6 +1393,7 @@ function renderTrackedRepos() {
     };
 
     const st0 = rd.steps || {};
+    let _langHandler = null;
     window.azuOpenStepperModal({
       id: "azuPypiWizBackdrop",
       title: t("pypi_wiz_title"),
@@ -1688,8 +1709,17 @@ function renderTrackedRepos() {
             });
           });
         }
+
+        _langHandler = () => {
+          if (cur) syncUi(cur, false);
+        };
+        window.addEventListener("azu:langchange", _langHandler);
       },
       onClose: () => {
+        if (_langHandler) {
+          window.removeEventListener("azu:langchange", _langHandler);
+          _langHandler = null;
+        }
         refreshPypiWizBadge();
       },
     });

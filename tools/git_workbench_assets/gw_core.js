@@ -887,6 +887,7 @@ function renderAll(d, opts) {
   const fetchDisabled = d.is_git_repo === false;
   if ($('gwFetchBtn')) $('gwFetchBtn').disabled = fetchDisabled;
   if ($('gwQuickFetchBtn')) $('gwQuickFetchBtn').disabled = fetchDisabled;
+  if ($('fetchPruneRemoteBtn')) $('fetchPruneRemoteBtn').disabled = fetchDisabled;
   const stagedCount = files.filter(f => f.staged).length;
   if ($('stageAllBtn')) $('stageAllBtn').disabled = !files.length;
   if ($('unstageAllBtn')) $('unstageAllBtn').disabled = stagedCount === 0;
@@ -1406,7 +1407,14 @@ function renderAll(d, opts) {
   });
 
   const branches = d.branches || [];
+  if ($('localBranchCountBadge')) $('localBranchCountBadge').textContent = String(branches.length);
   const mergedSet = new Set(d.merged_cleanable || []);
+  const protectPillHtml = (isProt) => (isProt ? '<span class="azu-pill local" style="font-size:10.5px;">受保護</span>' : '');
+  const protectBtnHtml = (bname, isProt, remote = '') => {
+    const remAttr = remote ? ` data-remote-name="${esc(remote)}"` : '';
+    const title = isProt ? '取消此分支的防誤刪保護（僅套用於此 Repo）' : '將此分支設為受保護，防止誤刪與自動清理（僅套用於此 Repo）';
+    return `<button type="button" class="azu-btn xs" data-toggle-protect-branch="${esc(bname)}"${remAttr} data-protected="${isProt ? '1' : '0'}" title="${title}">${isProt ? '取消保護' : '保護'}</button>`;
+  };
   $('branchList').innerHTML = branches.length
     ? branches.map(br => {
         const isCur = !!br.current;
@@ -1418,6 +1426,7 @@ function renderAll(d, opts) {
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <strong class="mono" style="font-size:13px;">${esc(br.name)}</strong>
               ${isCur ? '<span class="azu-pill ok" style="font-size:10.5px;">目前分支</span>' : ''}
+              ${protectPillHtml(br.protected)}
               ${mergedSet.has(br.name) ? '<span class="azu-pill warn" style="font-size:10.5px;">已合併可清理</span>' : ''}
               ${upPill}
             </div>
@@ -1425,8 +1434,9 @@ function renderAll(d, opts) {
           </div>
           <div class="azu-row" style="gap:5px;flex-shrink:0;flex-wrap:wrap;">
             ${br.short_hash ? `<button type="button" class="azu-btn xs" data-jump-commit="${esc(br.short_hash)}" title="在分支樹定位此分支 HEAD">在分支樹定位</button>` : ''}
+            ${protectBtnHtml(br.name, br.protected)}
             <button type="button" class="azu-btn xs" data-rename-branch="${esc(br.name)}" title="重新命名分支">改名</button>${isCur ? "" : `<button type="button" class="azu-btn xs" data-rebase-branch="${esc(br.name)}" title="將目前分支 Rebase 至此分支之上">Rebase</button>`}
-            ${isCur ? '' : `<button type="button" class="azu-btn small" data-merge-branch="${esc(br.name)}" title="${esc(['將', br.name, '合併進目前分支', d.branch || 'HEAD'].join(' '))}">← 合入目前</button><button type="button" class="azu-btn small" data-merge-into="${esc(br.name)}" title="${esc(['將目前分支', d.branch || 'HEAD', '合併進', br.name].join(' '))}">合進此分支 →</button><button type="button" class="azu-btn xs danger" data-delete-branch="${esc(br.name)}" title="刪除此本地分支">刪除</button><span style="font-size:11px;color:var(--muted);">點擊切換</span>`}
+            ${isCur ? '' : `<button type="button" class="azu-btn small" data-merge-branch="${esc(br.name)}" title="${esc(['將', br.name, '合併進目前分支', d.branch || 'HEAD'].join(' '))}">← 合入目前</button><button type="button" class="azu-btn small" data-merge-into="${esc(br.name)}" title="${esc(['將目前分支', d.branch || 'HEAD', '合併進', br.name].join(' '))}">合進此分支 →</button>${br.protected ? '' : `<button type="button" class="azu-btn xs danger" data-delete-branch="${esc(br.name)}" title="刪除此本地分支">刪除</button>`}<span style="font-size:11px;color:var(--muted);">點擊切換</span>`}
           </div>
         </div>`;
       }).join('')
@@ -1578,16 +1588,61 @@ function renderAll(d, opts) {
 
     };
   });
+  const bindProtectToggle = (container) => {
+    if (!container) return;
+    container.querySelectorAll('[data-toggle-protect-branch]').forEach(btn => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        const bname = btn.dataset.toggleProtectBranch;
+        const nextProtected = btn.dataset.protected !== '1';
+        const remote = btn.dataset.remoteName || 'origin';
+        await withBtnBusy(btn, '', async () => {
+          try {
+            await api('/api/git-wb/branch-protect', {
+              target_dir: $('targetDir').value.trim(),
+              name: bname,
+              protected: nextProtected,
+              remote,
+            });
+            toast([nextProtected ? '已保護分支' : '已取消保護分支', bname].join(' '));
+            await inspectRepo();
+          } catch (err) {
+            toast((err && err.message) || '更新分支保護狀態失敗', true);
+          }
+        });
+      };
+    });
+  };
+  bindProtectToggle($('branchList'));
   $('branchList').querySelectorAll('[data-delete-branch]').forEach(btn => {
     btn.onclick = async (e) => {
       e.stopPropagation();
       const bname = btn.dataset.deleteBranch;
-      const ok = await confirmDialog(`確定要刪除本地分支「${bname}」嗎？`, { title: '刪除本地分支', confirmText: '刪除分支', danger: true });
+      let deleteRemote = false;
+      const ok = await confirmDialog(`確定要刪除本地分支「${bname}」嗎？`, {
+        title: '刪除本地分支',
+        confirmText: '刪除分支',
+        danger: true,
+        checkbox: {
+          label: '同時刪除遠端分支（origin）',
+          checked: false,
+          onChange: (checked) => { deleteRemote = Boolean(checked); },
+        },
+      });
       if (!ok) return;
+      const reportBranchDel = (res, forced) => {
+        if (res && res.remote_deleted) {
+          toast(forced ? `已強制刪除分支 ${bname}（含遠端 origin）` : `已刪除分支 ${bname}（含遠端 origin）`);
+        } else if (res && res.remote_error) {
+          toast(forced ? `已強制刪除分支 ${bname}，但遠端刪除失敗：${res.remote_error}` : `已刪除分支 ${bname}，但遠端刪除失敗：${res.remote_error}`, true);
+        } else {
+          toast(forced ? `已強制刪除分支 ${bname}` : `已刪除分支 ${bname}`);
+        }
+      };
       await withBtnBusy(btn, '', async () => {
         try {
-          await api('/api/git-wb/branch-delete', { target_dir: $('targetDir').value.trim(), name: bname, force: false });
-          toast(`已刪除分支 ${bname}`);
+          const r = await api('/api/git-wb/branch-delete', { target_dir: $('targetDir').value.trim(), name: bname, force: false, delete_remote: deleteRemote });
+          reportBranchDel(r, false);
           await inspectRepo();
         } catch (err) {
           const msg = (err && err.message) ? String(err.message) : '';
@@ -1597,8 +1652,8 @@ function renderAll(d, opts) {
 是否改用強制刪除（git branch -D）？`, { title: '強制刪除未合併分支', confirmText: '強制刪除 (-D)', danger: true });
             if (!okForce) return;
             try {
-              await api('/api/git-wb/branch-delete', { target_dir: $('targetDir').value.trim(), name: bname, force: true });
-              toast(`已強制刪除分支 ${bname}`);
+              const r2 = await api('/api/git-wb/branch-delete', { target_dir: $('targetDir').value.trim(), name: bname, force: true, delete_remote: deleteRemote });
+              reportBranchDel(r2, true);
               await inspectRepo();
             } catch (err2) { toast(err2.message || '強制刪除分支失敗', true); }
             return;
@@ -1608,6 +1663,86 @@ function renderAll(d, opts) {
       });
     };
   });
+
+  const remoteBranches = d.remote_branches || [];
+  if ($('remoteBranchCountBadge')) $('remoteBranchCountBadge').textContent = String(remoteBranches.length);
+  if ($('remoteBranchList')) {
+    $('remoteBranchList').innerHTML = remoteBranches.length
+      ? remoteBranches.map(rb => {
+          const metaParts = [rb.short_hash, rb.subject, rb.author, rb.date].filter(Boolean);
+          const metaLine = metaParts.length ? metaParts.join(' · ') : '尚無 Commit 資訊';
+          const statusPill = rb.has_local
+            ? '<span class="azu-pill ok" style="font-size:10.5px;">已有本地</span>'
+            : '<span class="azu-pill warn" style="font-size:10.5px;">僅遠端</span>';
+          const actionBtn = rb.has_local
+            ? `<button type="button" class="azu-btn xs" data-sw-local-branch="${esc(rb.branch)}" title="切換至對應本地分支">切換本地</button>`
+            : `<button type="button" class="azu-btn xs primary" data-checkout-remote="${esc(rb.full_name)}" title="檢出並建立追蹤此遠端分支的本地分支">檢出追蹤</button>`;
+          return `<div class="gw-branch-card">
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span class="gw-ref remote" style="font-size:12px;">${esc(rb.full_name)}</span>
+                ${protectPillHtml(rb.protected)}
+                ${statusPill}
+              </div>
+              <div class="gw-branch-meta" title="${esc(metaLine)}">${esc(metaLine)}</div>
+            </div>
+            <div class="azu-row" style="gap:5px;flex-shrink:0;flex-wrap:wrap;">
+              ${rb.short_hash ? `<button type="button" class="azu-btn xs" data-jump-commit="${esc(rb.short_hash)}" title="在分支樹定位此分支 HEAD">在分支樹定位</button>` : ''}
+              ${protectBtnHtml(rb.branch, rb.protected, rb.remote)}
+              ${actionBtn}
+              ${rb.protected ? '' : `<button type="button" class="azu-btn xs danger" data-delete-remote-branch="${esc(rb.full_name)}" data-remote-name="${esc(rb.remote)}" data-remote-branch="${esc(rb.branch)}" title="直接刪除此遠端分支（git push --delete）">刪除遠端</button>`}
+            </div>
+          </div>`;
+        }).join('')
+      : '<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">尚無遠端分支（可點擊「Fetch 同步遠端」取得最新遠端分支）。</div>';
+
+    if (typeof window.gwBindCommitChips === 'function') window.gwBindCommitChips($('remoteBranchList'), { returnLabel: '分支管理' });
+    $('remoteBranchList').querySelectorAll('[data-sw-local-branch]').forEach(btn => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        await switchBranchSmart(btn.dataset.swLocalBranch);
+      };
+    });
+    $('remoteBranchList').querySelectorAll('[data-checkout-remote]').forEach(btn => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        const ref = btn.dataset.checkoutRemote;
+        await withBtnBusy(btn, '', async () => {
+          try {
+            const r = await api('/api/git-wb/remote-branch-checkout', { target_dir: $('targetDir').value.trim(), remote_ref: ref });
+            toast(`已檢出並追蹤遠端分支 ${r.branch || ref}`);
+            await inspectRepo();
+          } catch (err) {
+            toast((err && err.message) || '檢出遠端分支失敗', true);
+          }
+        });
+      };
+    });
+    bindProtectToggle($('remoteBranchList'));
+    $('remoteBranchList').querySelectorAll('[data-delete-remote-branch]').forEach(btn => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        const full = btn.dataset.deleteRemoteBranch;
+        const remote = btn.dataset.remoteName || 'origin';
+        const branch = btn.dataset.remoteBranch || '';
+        const ok = await confirmDialog(`確定要從遠端刪除分支「${full}」嗎？此操作會立即移除伺服器上的遠端分支。`, {
+          title: '刪除遠端分支',
+          confirmText: '刪除遠端分支',
+          danger: true,
+        });
+        if (!ok) return;
+        await withBtnBusy(btn, '', async () => {
+          try {
+            const r = await api('/api/git-wb/remote-branch-delete', { target_dir: $('targetDir').value.trim(), remote, branch });
+            toast(r.remote_skipped ? `遠端分支已不存在，已清理過期參照 ${full}` : `已刪除遠端分支 ${full}`);
+            await inspectRepo();
+          } catch (err) {
+            toast((err && err.message) || '刪除遠端分支失敗', true);
+          }
+        });
+      };
+    });
+  }
 
   syncCommitBranchOptions(branches);
   if (state.commitBranch || state.commitQuery || state.commitAuthor || state.commitPath) {
@@ -2076,13 +2211,44 @@ $('createBranchBtn').onclick = async () => {
     } catch (err) { toast(err.message || '建立分支失敗', true); }
   });
 };
-$('cleanMergedBtn').onclick = () => withBtnBusy($('cleanMergedBtn'), '', async () => {
-  try {
-    const r = await api('/api/git-wb/branch-clean-merged', { target_dir: $('targetDir').value.trim() });
-    toast(`已清理 ${(r.deleted || []).length} 個已合併分支`);
-    await inspectRepo();
-  } catch (err) { toast(err.message || '清理分支失敗', true); }
-});
+$('cleanMergedBtn').onclick = async () => {
+  const cleanable = (state.data && state.data.merged_cleanable) || [];
+  if (!cleanable.length) {
+    toast('目前沒有可清理的已合併分支');
+    return;
+  }
+  let deleteRemote = false;
+  const preview = cleanable.slice(0, 8).join('、') + (cleanable.length > 8 ? ` 等共 ${cleanable.length} 個` : '');
+  const ok = await confirmDialog(`確定要清理以下 ${cleanable.length} 個已合併的本地分支嗎？
+
+${preview}`, {
+    title: '清理已合併分支',
+    confirmText: '清理分支',
+    danger: true,
+    checkbox: {
+      label: '同時刪除遠端分支（origin）',
+      checked: false,
+      onChange: (checked) => { deleteRemote = Boolean(checked); },
+    },
+  });
+  if (!ok) return;
+  await withBtnBusy($('cleanMergedBtn'), '', async () => {
+    try {
+      const r = await api('/api/git-wb/branch-clean-merged', { target_dir: $('targetDir').value.trim(), delete_remote: deleteRemote });
+      const localCnt = (r.deleted || []).length;
+      const remCnt = (r.remote_deleted || []).length;
+      const remErrs = r.remote_failed || [];
+      if (remErrs.length) {
+        toast(`已清理 ${localCnt} 個本地分支（遠端刪除 ${remCnt} 個、失敗 ${remErrs.length} 個）`, true);
+      } else if (deleteRemote && remCnt > 0) {
+        toast(`已清理 ${localCnt} 個本地分支與 ${remCnt} 個遠端分支`);
+      } else {
+        toast(`已清理 ${localCnt} 個已合併分支`);
+      }
+      await inspectRepo();
+    } catch (err) { toast(err.message || '清理分支失敗', true); }
+  });
+};
 const syncCommitLen = () => {
   const first = ($('commitMsgInp').value || '').split('\n')[0].length;
   const el = $('commitLenHint');
@@ -2185,6 +2351,23 @@ async function _execFetchAction(triggerBtn, busyLabel) {
 }
 if ($('fetchBtn')) $('fetchBtn').onclick = () => _execFetchAction($('fetchBtn'), 'Fetch…');
 if ($('gwFetchBtn')) $('gwFetchBtn').onclick = () => _execFetchAction($('gwFetchBtn'), '…');
+if ($('fetchPruneRemoteBtn')) $('fetchPruneRemoteBtn').onclick = () => _execFetchAction($('fetchPruneRemoteBtn'), '…');
+const switchBranchScope = (scope) => {
+  const isRemote = scope === 'remote';
+  document.querySelectorAll('#branchScopeSeg [data-branch-scope]').forEach(b => {
+    const active = b.dataset.branchScope === (isRemote ? 'remote' : 'local');
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  if ($('branchPaneLocal')) $('branchPaneLocal').style.display = isRemote ? 'none' : 'flex';
+  if ($('branchPaneRemote')) $('branchPaneRemote').style.display = isRemote ? 'flex' : 'none';
+  document.querySelectorAll('#panel-branches [data-branch-pane-ctl]').forEach(el => {
+    el.style.display = el.dataset.branchPaneCtl === (isRemote ? 'remote' : 'local') ? '' : 'none';
+  });
+};
+document.querySelectorAll('#branchScopeSeg [data-branch-scope]').forEach(b => {
+  b.onclick = () => switchBranchScope(b.dataset.branchScope);
+});
 
 let gwChangesFloatBar = null;
 function syncChangesFloatBar() {

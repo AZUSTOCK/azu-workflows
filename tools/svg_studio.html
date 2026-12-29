@@ -120,7 +120,7 @@
         <div class="azu-row" style="gap:6px;">
           <button type="button" id="cleanUnusedBtn" class="azu-btn small" style="display:none;"><span data-svg="doc"></span><span>管理未引用 Key…</span></button>
           <div class="azu-more-drawer" data-azu-drawer>
-            <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多</button>
+            <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> 更多</button>
             <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
               <button type="button" id="copyMdBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 Markdown</span></button>
               <button type="button" id="dlJsonBtn" class="azu-btn small"><span data-svg="download"></span><span>下載 JSON</span></button>
@@ -165,7 +165,7 @@
             <span id="renameHint" class="azu-pill rename-hint" style="display:none;"></span>
             <button type="button" id="newKeyBtn" class="azu-btn small" style="display:none;"><span data-svg="plus"></span><span>新增 Key</span></button>
             <div class="azu-more-drawer" data-azu-drawer>
-              <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多</button>
+              <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> 更多</button>
               <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
                 <button type="button" id="addVariantBtn" class="azu-btn small"><span data-svg="plus"></span><span>新增變體</span></button>
                 <button type="button" id="copyRefBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 data-svg</span></button>
@@ -207,7 +207,7 @@
     <div class="unused-dialog">
       <div class="azu-row" style="justify-content:space-between;align-items:center;">
         <strong id="unusedModalTitle" style="font-size:14px;">管理未引用 SVG Key</strong>
-        <button type="button" id="unusedCloseBtn" class="azu-btn small">關閉</button>
+        <button type="button" id="unusedCloseBtn" class="azu-btn small" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
       </div>
       <div style="font-size:12px;color:var(--muted);line-height:1.5;">
         以下圖示目前未在程式碼或 Markdown 文章（<code>:svg[...]:</code>）中被引用；部分可能是預留給之後文章使用。請僅勾選確定要移除的項目：

@@ -254,6 +254,7 @@ def upsert_registry_entry(
     template_hashes: dict[str, str] | None = None,
     template_texts: dict[str, str] | None = None,
     pinned_files: list[str] | None = None,
+    removed_files: list[str] | None = None,
 ) -> list[dict]:
     resolved = str(Path(target_dir).expanduser().resolve())
     entries = load_registry()
@@ -265,6 +266,11 @@ def upsert_registry_entry(
     if isinstance(template_hashes, dict):
         merged_hashes.update({_norm_rel_path(k): str(v) for k, v in template_hashes.items()})
     kept_pins = list(pinned_files) if pinned_files is not None else list(prev.get("pinned_files") or [])
+    if removed_files:
+        removed_norm = {_norm_rel_path(x) for x in removed_files if str(x).strip()}
+        for rem in removed_norm:
+            merged_hashes.pop(rem, None)
+        kept_pins = [x for x in kept_pins if _norm_rel_path(x) not in removed_norm]
     record = {
         "target_dir": resolved,
         "repo_name": Path(resolved).name,
@@ -391,6 +397,51 @@ def _find_registry_entry(target_dir: str) -> dict | None:
     entries = load_registry()
     idx = _find_registry_index(entries, target_dir)
     return entries[idx] if idx is not None else None
+
+
+def _find_deselected_managed_workflows(
+    target_dir: str,
+    planned_files: dict[str, str],
+    obsolete_files: list[str] | None = None,
+) -> list[str]:
+    """Return previously managed .github/workflows/*.yml|yaml files no longer in planned_files."""
+    entry = _find_registry_entry(target_dir)
+    if not entry:
+        return []
+    root = Path(target_dir).expanduser().resolve()
+    planned_norm = {_norm_rel_path(k) for k in (planned_files or {}).keys()}
+    obsolete_norm = {_norm_rel_path(x) for x in (obsolete_files or [])}
+    prev_managed: set[str] = set()
+    for rel in (entry.get("template_hashes") or {}).keys():
+        prev_managed.add(_norm_rel_path(rel))
+    for rel in (entry.get("last_files") or []):
+        prev_managed.add(_norm_rel_path(rel))
+    is_self_hosted = (root / ".github" / "workflows" / "reusable-log-release.yml").is_file()
+    native_self_hosted_guards = {
+        ".github/workflows/ci.yml": "reusable-python-ci.yml",
+    }
+    deselected: list[str] = []
+    for rel in sorted(prev_managed):
+        if not rel.startswith(".github/workflows/"):
+            continue
+        if not (rel.endswith(".yml") or rel.endswith(".yaml")):
+            continue
+        if Path(rel).name.startswith("reusable-"):
+            continue
+        if rel in planned_norm or rel in obsolete_norm:
+            continue
+        fpath = root / rel
+        if not fpath.is_file():
+            continue
+        if is_self_hosted and rel in native_self_hosted_guards:
+            reusable_marker = native_self_hosted_guards[rel]
+            try:
+                if reusable_marker not in fpath.read_text(encoding="utf-8", errors="ignore"):
+                    continue
+            except OSError:
+                continue
+        deselected.append(rel)
+    return deselected
 
 
 _BACKUP_META_FILENAME = "_azu_backup_meta.json"
@@ -1096,6 +1147,7 @@ def sync_registered_repo(
 
 
 PY_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+PYPI_DIST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$")
 URL_RE = re.compile(r"^https?://[^\s]+$", re.IGNORECASE)
 ROLE_ID_RE = re.compile(r"^[0-9]{15,22}$")
 
@@ -1103,6 +1155,7 @@ _DEFAULT_EN_MSG: dict[str, str] = {
     "no_wf": "Please select at least one workflow.",
     "pkg_req": "package_name is required when PyPI publishing is enabled.",
     "pkg_invalid": "package_name '{pkg}' must be a valid Python identifier (letters, digits, underscores only).",
+    "pypi_pkg_invalid": "pypi_package '{pkg}' must be a valid PyPI distribution name (letters, digits, hyphens, underscores, or dots).",
     "branch_req": "deploy_branch cannot be empty when GitHub Pages is enabled.",
     "pubdir_req": "publish_dir cannot be empty when GitHub Pages is enabled.",
     "logsdir_req": "logs_dir cannot be empty when Log Release is enabled.",
@@ -1181,6 +1234,9 @@ def _validate_workflow_fields(options: dict, selected: set[str], lang: str) -> l
             errors.append(_tr(lang, "pkg_req"))
         elif not PY_IDENT_RE.match(pkg):
             errors.append(_tr(lang, "pkg_invalid", pkg=pkg))
+    pypi_pkg = str(options.get("pypi_package") or "").strip()
+    if pypi_pkg and not PYPI_DIST_RE.match(pypi_pkg):
+        errors.append(_tr(lang, "pypi_pkg_invalid", pkg=pypi_pkg))
     if "pages" in selected:
         for key, msg_key in (("deploy_branch", "branch_req"), ("publish_dir", "pubdir_req")):
             if key in options and not str(options.get(key) or "").strip():
@@ -1551,7 +1607,7 @@ def _parse_single_workflow_yml(
         ))
         if "PRERELEASE_DISCORD_WEBHOOK" in txt:
             opts["use_prerelease_webhook"] = True
-        if opts.get("pypi_package") and not opts.get("package_name"):
+        if opts.get("pypi_package") and not opts.get("package_name") and PY_IDENT_RE.match(str(opts["pypi_package"])):
             opts["package_name"] = opts["pypi_package"]
         _parse_dispatch_opts(txt, opts)
     if "reusable-log-release.yml" in txt:
@@ -1678,6 +1734,11 @@ def parse_existing_workflows(target_dir: str) -> dict:
         if _parse_single_workflow_yml(txt, yml_path.name, is_self_hosted, workflows, opts):
             read_files.append(f".github/workflows/{yml_path.name}")
 
+    if "pypi" in workflows and not opts.get("package_name"):
+        detected = _detect_python_package(root)
+        if detected:
+            opts["package_name"] = detected
+
     opts["workflows"] = workflows
     _parse_aux_repo_files(root, workflows, opts, read_files)
     rel_meta = _parse_release_config_files(root, opts, read_files)
@@ -1695,6 +1756,38 @@ def parse_existing_workflows(target_dir: str) -> dict:
     }
 
 
+def _detect_python_package(root: Path) -> str:
+    """Return the primary importable Python package directory name under root, or empty string."""
+    guess = root.name.replace("-", "_")
+    if PY_IDENT_RE.match(guess) and (root / guess / "__init__.py").is_file():
+        return guess
+    for child in sorted(root.iterdir()):
+        if child.is_dir() and not child.name.startswith((".", "_")) and (child / "__init__.py").is_file():
+            if PY_IDENT_RE.match(child.name):
+                return child.name
+    return ""
+
+
+def _detect_pypi_distribution(root: Path) -> str:
+    """Read [project].name from pyproject.toml if present and valid as a PyPI distribution name."""
+    pyproject = root / "pyproject.toml"
+    if not pyproject.is_file():
+        return ""
+    try:
+        raw = pyproject.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return ""
+    m_sec = re.search(r"(?m)^\[project\]\s*$", raw)
+    if not m_sec:
+        return ""
+    rest = raw[m_sec.end():]
+    next_sec = re.search(r"(?m)^\[", rest)
+    block = rest[:next_sec.start()] if next_sec else rest
+    m_name = re.search(r'''(?m)^\s*name\s*=\s*["']([^"']+)["']''', block)
+    cand = m_name.group(1).strip() if m_name else ""
+    return cand if cand and PYPI_DIST_RE.match(cand) else ""
+
+
 def inspect_target_dir(target_dir: str, planned_files: list[str] | None = None, lang: str = "zh-TW", obsolete_files: list[str] | None = None) -> dict:
     raw = str(target_dir or "").strip()
     if not raw:
@@ -1710,17 +1803,8 @@ def inspect_target_dir(target_dir: str, planned_files: list[str] | None = None, 
     wf_dir = resolved / ".github" / "workflows"
     existing_wfs = sorted(f.name for f in wf_dir.glob("*.yml")) if wf_dir.is_dir() else []
 
-    detected_pkg = ""
-    if has_pyproject:
-        guess = resolved.name.replace("-", "_")
-        if PY_IDENT_RE.match(guess) and (resolved / guess / "__init__.py").is_file():
-            detected_pkg = guess
-        else:
-            for child in sorted(resolved.iterdir()):
-                if child.is_dir() and not child.name.startswith((".", "_")) and (child / "__init__.py").is_file():
-                    if PY_IDENT_RE.match(child.name):
-                        detected_pkg = child.name
-                        break
+    detected_pkg = _detect_python_package(resolved) if has_pyproject else ""
+    detected_pypi = _detect_pypi_distribution(resolved) if has_pyproject else ""
 
     conflicts = [rel for rel in (planned_files or []) if (resolved / rel).exists()]
     obsolete_present = [rel for rel in (obsolete_files or []) if (resolved / rel).is_file()]
@@ -1737,6 +1821,7 @@ def inspect_target_dir(target_dir: str, planned_files: list[str] | None = None, 
         "has_pyproject": has_pyproject,
         "has_logs": has_logs,
         "detected_package": detected_pkg,
+        "detected_pypi_package": detected_pypi,
         "existing_workflows": existing_wfs,
         "conflicts": conflicts,
         "obsolete_files": obsolete_present,
@@ -1834,12 +1919,19 @@ def _wiz_diff_preview(_send, _eff_target, data: dict) -> None:
         return
     gen = generate_workflows(options)
     obsolete_present = [rel for rel in (gen.get("obsolete_files") or []) if (Path(target) / rel).is_file()]
-    _send({"ok": True, "diff": diff_file_map(target, gen["files"], include_content=True), "obsolete_files": obsolete_present})
+    deselected_present = _find_deselected_managed_workflows(target, gen["files"], obsolete_present)
+    _send({
+        "ok": True,
+        "diff": diff_file_map(target, gen["files"], include_content=True),
+        "obsolete_files": obsolete_present,
+        "deselected_managed_files": deselected_present,
+    })
 
 
 def _wiz_write(_send, _eff_target, data: dict) -> None:
     target_dir = _eff_target()
     overwrite = bool(data.get("overwrite", False))
+    remove_deselected = bool(data.get("remove_deselected", False))
     options = _with_self_hosted_flag(target_dir, data.get("options") or {})
     lang = str(data.get("lang") or "zh-TW")
     errors = validate_options(options, lang=lang)
@@ -1863,17 +1955,28 @@ def _wiz_write(_send, _eff_target, data: dict) -> None:
         rel for rel in (info.get("obsolete_files") or [])
         if rel.replace("\\", "/") not in skip_files
     ]
+    deselected_present = [
+        rel for rel in _find_deselected_managed_workflows(info["path"], generated["files"], obsolete_present)
+        if rel not in skip_files
+    ]
+    deselected_to_remove = deselected_present if remove_deselected else []
     modified_conflicts = [rel for rel in (info.get("conflicts") or []) if rel in changed_files]
-    backup_targets = modified_conflicts + list(obsolete_present)
-    backup_path = None
-    if overwrite and backup_targets:
-        backup_path = backup_existing_workflows(root_path, backup_targets)
+    backup_targets: list[str] = []
+    if overwrite:
+        backup_targets.extend(modified_conflicts)
+        backup_targets.extend(obsolete_present)
+    if deselected_to_remove:
+        backup_targets.extend(deselected_to_remove)
+    backup_targets = list(dict.fromkeys(backup_targets))
+    backup_path = backup_existing_workflows(root_path, backup_targets) if backup_targets else None
     report = write_workflows(info["path"], changed_files, overwrite=overwrite, gitignore_entries=generated.get("gitignore_entries"))
     if discarded_files:
         report["skipped"] = list(report.get("skipped") or []) + discarded_files
     report["unchanged"] = unchanged_files
     report["discarded"] = discarded_files
-    removed = _remove_obsolete_workflows(root_path, obsolete_present) if overwrite else []
+    removed_obsolete = _remove_obsolete_workflows(root_path, obsolete_present) if overwrite else []
+    removed_deselected = _remove_obsolete_workflows(root_path, deselected_to_remove) if deselected_to_remove else []
+    removed = removed_obsolete + removed_deselected
     if options.get("workflows"):
         tpl_hashes = {
             _norm_rel_path(k): _sha256_text(v)
@@ -1885,12 +1988,14 @@ def _wiz_write(_send, _eff_target, data: dict) -> None:
             report["written"],
             template_hashes=tpl_hashes,
             template_texts=dict(generated.get("files") or {}),
+            removed_files=removed,
         )
     repos = load_registry_with_status()
     _send({
         "ok": True,
         **report,
         "removed": removed,
+        "removed_deselected": removed_deselected,
         "backup_path": backup_path,
         "checklist": generated["checklist"],
         "repos": repos,

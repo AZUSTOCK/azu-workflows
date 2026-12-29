@@ -873,6 +873,8 @@ window.azuRegisterPageMessages([
 let esLang = "zh-TW";
 function esT(k) { return (ES_I18N[esLang] && ES_I18N[esLang][k]) || ES_I18N["zh-TW"][k] || k; }
 
+if (typeof window.azuRegisterI18nDict === "function") window.azuRegisterI18nDict(ES_I18N);
+
 function applyEsI18n() {
   document.documentElement.lang = esLang;
   $("esLangSelect").value = esLang;

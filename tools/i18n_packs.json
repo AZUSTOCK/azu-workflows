@@ -5346,7 +5346,39 @@
     "未指定版本標籤或 SHA": "No version tag or SHA specified",
     "已鎖定 40 碼 Commit SHA": "Pinned to 40-char Commit SHA",
     "作者：": "Author: ",
-    "版權：": "Copyright: "
+    "版權：": "Copyright: ",
+    "選單": "Menu",
+    "更多": "More",
+    "提交": "Commit",
+    "返回分支樹": "Back to Branch Graph",
+    "其他面板": "Other Panels",
+    "工具與引導": "Tools & Guide",
+    "更多工具": "More Tools",
+    "更多指令": "More Commands",
+    "同時刪除遠端分支（origin）": "Also delete remote branch (origin)",
+    "清理分支": "Clean Branches",
+    "目前沒有可清理的已合併分支": "No merged branches available to clean",
+    "遠端分支（Remote）": "Remote Branches",
+    "已有本地": "Local Exists",
+    "僅遠端": "Remote Only",
+    "切換至對應本地分支": "Switch to corresponding local branch",
+    "切換本地": "Switch Local",
+    "檢出並建立追蹤此遠端分支的本地分支": "Checkout and create a local tracking branch for this remote branch",
+    "檢出追蹤": "Checkout & Track",
+    "直接刪除此遠端分支（git push --delete）": "Delete this remote branch directly (git push --delete)",
+    "刪除遠端": "Delete Remote",
+    "尚無遠端分支（可點擊「Fetch 同步遠端」取得最新遠端分支）。": "No remote branches found (click Fetch to sync latest remote branches).",
+    "檢出遠端分支失敗": "Failed to check out remote branch",
+    "刪除遠端分支失敗": "Failed to delete remote branch",
+    "分支來源": "Branch Scope",
+    "遠端分支": "Remote Branches",
+    "保護": "Protect",
+    "取消保護": "Unprotect",
+    "取消此分支的防誤刪保護（僅套用於此 Repo）": "Remove delete protection for this branch (this repo only)",
+    "將此分支設為受保護，防止誤刪與自動清理（僅套用於此 Repo）": "Protect this branch from deletion and merged cleanup (this repo only)",
+    "已保護分支": "Protected branch",
+    "已取消保護分支": "Unprotected branch",
+    "更新分支保護狀態失敗": "Failed to update branch protection"
   },
   "zh_to_en_patterns": [
     [
@@ -5696,6 +5728,38 @@
     [
       "^確定要刪除本地分支「(.+)」嗎？$",
       "Delete local branch '$1'?"
+    ],
+    [
+      "^已強制刪除分支 (.+)（含遠端 origin）$",
+      "Force-deleted branch $1 (including remote origin)"
+    ],
+    [
+      "^已刪除分支 (.+)（含遠端 origin）$",
+      "Deleted branch $1 (including remote origin)"
+    ],
+    [
+      "^已強制刪除分支 (.+)，但遠端刪除失敗：(.+)$",
+      "Force-deleted branch $1, but remote delete failed: $2"
+    ],
+    [
+      "^已刪除分支 (.+)，但遠端刪除失敗：(.+)$",
+      "Deleted branch $1, but remote delete failed: $2"
+    ],
+    [
+      "^等共 (.+) 個$",
+      "and $1 total"
+    ],
+    [
+      "^確定要清理以下 (.+) 個已合併的本地分支嗎？\\n\\n([\\s\\S]+)$",
+      "Clean up the following $1 merged local branch(es)?\n\n$2"
+    ],
+    [
+      "^已清理 (.+) 個本地分支（遠端刪除 (.+) 個、失敗 (.+) 個）$",
+      "Cleaned $1 local branch(es) (remote deleted: $2, failed: $3)"
+    ],
+    [
+      "^已清理 (.+) 個本地分支與 (.+) 個遠端分支$",
+      "Cleaned $1 local and $2 remote branch(es)"
     ],
     [
       "^已刪除分支 (.+)$",
@@ -8816,6 +8880,22 @@
     [
       "^終端機即時輸出 · (.+)$",
       "Live Terminal Output · $1"
+    ],
+    [
+      "^已檢出並追蹤遠端分支 (.+)$",
+      "Checked out and tracking remote branch $1"
+    ],
+    [
+      "^確定要從遠端刪除分支「(.+)」嗎？此操作會立即移除伺服器上的遠端分支。$",
+      "Delete remote branch '$1'? This immediately removes the branch from the remote server."
+    ],
+    [
+      "^遠端分支已不存在，已清理過期參照 (.+)$",
+      "Remote branch no longer exists; pruned stale ref $1"
+    ],
+    [
+      "^已刪除遠端分支 (.+)$",
+      "Deleted remote branch $1"
     ]
   ],
   "shared_ui_ja": {
@@ -9056,7 +9136,8 @@
       "dialog_title": "選擇要套用 Workflow 的目標專案資料夾",
       "thread_invalid": "thread_id 必須為 15–22 位純數字的 Discord Thread ID。",
       "timeout_invalid": "timeout_minutes 必須為 1 到 360 之間的整數。",
-      "webp_kb_invalid": "webp_warn_kb 必須為正整數（KiB）。"
+      "webp_kb_invalid": "webp_warn_kb 必須為正整數（KiB）。",
+      "pypi_pkg_invalid": "pypi_package '{pkg}' 格式無效（僅限英數、連字號、底線或小數點，且首尾須為英數）。"
     },
     "ja": {
       "no_wf": "少なくとも1つのワークフローを選択してください。",
@@ -9076,7 +9157,8 @@
       "dialog_title": "ワークフローを適用する対象リポジトリを選択",
       "thread_invalid": "thread_id は 15〜22 桁の数字の Discord Thread ID を指定してください。",
       "timeout_invalid": "timeout_minutes は 1〜360 の整数で指定してください。",
-      "webp_kb_invalid": "webp_warn_kb は正の整数（KiB）で指定してください。"
+      "webp_kb_invalid": "webp_warn_kb は正の整数（KiB）で指定してください。",
+      "pypi_pkg_invalid": "pypi_package '{pkg}' の形式が無効です（英数字・ハイフン・アンダースコア・ドットのみ使用可能）。"
     }
   },
   "shared_lib_messages": [
@@ -15092,6 +15174,37 @@
     "Current Project": "現在のプロジェクト",
     "Author: ": "作者：",
     "Copyright: ": "著作権：",
-    "Browse...": "参照…"
+    "Browse...": "参照…",
+    "Menu": "メニュー",
+    "More": "その他",
+    "Commit": "コミット",
+    "Back to Branch Graph": "ブランチグラフに戻る",
+    "Other Panels": "その他のパネル",
+    "Tools & Guide": "ツールとガイド",
+    "More Tools": "その他のツール",
+    "More Commands": "その他のコマンド",
+    "Also delete remote branch (origin)": "リモートブランチ（origin）も同時に削除",
+    "Clean Branches": "ブランチを整理",
+    "No merged branches available to clean": "整理可能なマージ済みブランチはありません",
+    "Remote Branches": "リモートブランチ",
+    "Local Exists": "ローカルあり",
+    "Remote Only": "リモートのみ",
+    "Switch to corresponding local branch": "対応するローカルブランチに切り替え",
+    "Switch Local": "ローカルへ切替",
+    "Checkout and create a local tracking branch for this remote branch": "このリモートブランチを追跡するローカルブランチをチェックアウト作成",
+    "Checkout & Track": "チェックアウト追跡",
+    "Delete this remote branch directly (git push --delete)": "このリモートブランチを直接削除 (git push --delete)",
+    "Delete Remote": "リモート削除",
+    "No remote branches found (click Fetch to sync latest remote branches).": "リモートブランチがありません（「Fetch 同步遠端」で最新状態を取得できます）。",
+    "Failed to check out remote branch": "リモートブランチのチェックアウトに失敗しました",
+    "Failed to delete remote branch": "リモートブランチの削除に失敗しました",
+    "Branch Scope": "ブランチ種別",
+    "Protect": "保護",
+    "Unprotect": "保護解除",
+    "Remove delete protection for this branch (this repo only)": "このブランチの削除保護を解除（この Repo のみ）",
+    "Protect this branch from deletion and merged cleanup (this repo only)": "このブランチを削除およびマージ済みクリーンアップから保護（この Repo のみ）",
+    "Protected branch": "ブランチを保護しました",
+    "Unprotected branch": "ブランチの保護を解除しました",
+    "Failed to update branch protection": "ブランチ保護状態の更新に失敗しました"
   }
 }

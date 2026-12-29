@@ -79,7 +79,7 @@
 - 內建**進階與深度 Git 功能組**（Compare Refs、File Blame、Hunk 局部暫存、視覺化 Bisect、Reflog／安全重設、區塊級衝突解決器、視覺化互動式 Rebase、Pre-commit Hooks、Remote／Config／Patch／Worktree，以及單檔歷史與還原、SSH／GPG 簽章、`.git` Top 20 大檔健檢與 90 天 Repo Insights）、Conventional Commits `+ Scope` 自動推斷、`M/A/D/U` 狀態篩選、視窗聚焦自動重整、GitHub 多帳號切換與頭像徽章，以及 GitHub 分頁的 3 步驟 **Wiki 檢查** 進度彈窗。
 - **工作區變更與快速提交**：支援清單／變更樹／檔案總管三模式檢視、AzuDiffUI 即時左右對比與單段還原、一鍵 **全部暫存並提交（`git add -A && commit`）**、**Pull（`--ff-only`）** 與 Push；整檔還原前一律自動備份至 `.azu-backups/git_discard/`。
 - **GitHub CLI（`gh`）與快速 PR 精靈**：內建 4 步驟 **快速 PR 與合併精靈**（`add . & Commit` → `Push & 建立 PR` → 即時 CI 檢查輪詢與安全合併 → 同步目標分支），並整合 PR／Actions Workflow（含 Workflow 與狀態篩選、自動解析 `workflow_dispatch` 參數手動觸發、取消／刪除／重跑 Run、啟用／停用 Workflow 與 Log 檢視）／Release／Secrets 管理、Issues、Actions Variables、Repo Meta／Topics／Pages／Token Scopes、Branch Protection、PR Diff & Review，以及支援多終端機分頁與自訂常用指令片段（Saved Snippets）的底部互動式 `git`／`gh` 終端機。
-- **分支、Tag、安全撤銷與規則雙向管理**：支援 Stash 暫存、雙向分支合併（衝突自動中止還原）、已合併分支清理、Canvas 分支樹與 Commit Diff、本機／遠端 Tag 同步、未推送軟撤銷（`reset --soft`）與安全 `revert`，以及 `.gitignore`／`.gitattributes`／`.release_bundle.json` 積木＋即時檔案樹雙向編輯器。
+- **分支、Tag、安全撤銷與規則雙向管理**：支援 Stash 暫存、本地／遠端分支分頁管理（遠端檢出追蹤、同步／直接刪遠端與每 Repo 可自訂分支保護）、雙向分支合併（衝突自動中止還原）、已合併分支清理、Canvas 分支樹與 Commit Diff、本機／遠端 Tag 同步、未推送軟撤銷（`reset --soft`）與安全 `revert`，以及 `.gitignore`／`.gitattributes`／`.release_bundle.json` 積木＋即時檔案樹雙向編輯器。
 - CLI／GUI：`azu git --root <專案目錄>`（`--check --json` 可供腳本檢查；原始碼環境可用 `python -m tools.git_workbench --root <專案目錄>`）。
 
 ### 圖片 EXIF 與版權檢查工具

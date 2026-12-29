@@ -26,7 +26,7 @@
     <button id="undoBtn" type="button" class="azu-btn small" title="復原 (Ctrl+Z)" aria-label="復原" disabled><span class="ico" data-svg="undo"></span></button>
     <button id="redoBtn" type="button" class="azu-btn small" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" disabled><span class="ico" data-svg="redo"></span></button>
     <div class="azu-menu-wrap" id="embMoreWrap">
-      <button type="button" class="azu-btn small" id="embMoreBtn" data-i18n="btn_more">更多 ▾</button>
+      <button type="button" class="azu-btn small" id="embMoreBtn" data-i18n="btn_more"><span data-svg="moreHorizontal"></span> 更多</button>
       <div class="azu-menu-pop emb-more-pop" role="menu" onclick="event.stopPropagation()">
         <div class="emb-more-lbl" data-i18n="lbl_backups">備份與還原</div>
         <div class="emb-more-row">
@@ -312,7 +312,7 @@
         <strong id="guideModalTitle">工具使用說明書</strong>
         <span class="ver-pill" id="guideVersionPill">…</span>
       </div>
-      <button type="button" class="azu-btn small" id="closeGuideBtn">關閉</button>
+      <button type="button" class="azu-btn small" id="closeGuideBtn" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
     </div>
     <div class="guide-body" id="guideBody">載入中…</div>
   </div>

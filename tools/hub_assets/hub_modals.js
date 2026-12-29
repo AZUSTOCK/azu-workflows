@@ -610,8 +610,8 @@ document.getElementById('hub-uikit-btn')?.addEventListener('click', () => { docu
           </div>
         </div>
         <div class="tl-acts">
-          <button type="button" class="btn" data-tl-up="${i}" ${i === 0 ? 'disabled' : ''} title="上移">↑</button>
-          <button type="button" class="btn" data-tl-dn="${i}" ${i === draft.length - 1 ? 'disabled' : ''} title="下移">↓</button>
+          <button type="button" class="btn" data-tl-up="${i}" ${i === 0 ? 'disabled' : ''} title="上移">${azuSvg("arrowUp", "12px", "↑")}</button>
+          <button type="button" class="btn" data-tl-dn="${i}" ${i === draft.length - 1 ? 'disabled' : ''} title="下移">${azuSvg("arrowDown", "12px", "↓")}</button>
         </div>
       </div>`).join('');
     listEl.querySelectorAll('[data-tl-chk]').forEach((chk) => {

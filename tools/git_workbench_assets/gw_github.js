@@ -1052,7 +1052,7 @@ async function openQuickPrWizard() {
               (dirName ? ` <span class="mono" style="font-size:10px;color:var(--muted);">${esc(dirName)}</span>` : '') +
             `</div>` +
             `<span class="gw-qp-file-acts">` +
-              `<button type="button" class="gw-qp-act-btn danger" data-qp-discard="${esc(fp)}" title="捨棄此檔案變更（會先備份）">↶</button>` +
+              `<button type="button" class="gw-qp-act-btn danger" data-qp-discard="${esc(fp)}" title="捨棄此檔案變更（會先備份）">${azuSvg("undo", "12px", "↶")}</button>` +
               `<button type="button" class="gw-qp-act-btn mono" data-qp-stage="${esc(fp)}" data-qp-act="${stgAct}" title="${stgTitle}" style="font-weight:700;">${stgSym}</button>` +
             `</span>` +
           `</div>`;
@@ -2536,7 +2536,7 @@ function renderGhRepoMeta(r) {
   const tBox = $('ghMetaTopics');
   if (tBox) {
     const topics = r.topics || [];
-    tBox.innerHTML = topics.length ? topics.map((t) => `<span class="gw-topic-chip">${esc(t)}<button type="button" data-rm-topic="${esc(t)}" title="移除 Topic">×</button></span>`).join('') : '<span style="font-size:11px;color:var(--muted);">尚無 Topics</span>';
+    tBox.innerHTML = topics.length ? topics.map((t) => `<span class="gw-topic-chip">${esc(t)}<button type="button" data-rm-topic="${esc(t)}" title="移除 Topic">${azuSvg("x", "11px", "×")}</button></span>`).join('') : '<span style="font-size:11px;color:var(--muted);">尚無 Topics</span>';
     tBox.querySelectorAll('[data-rm-topic]').forEach((b) => {
       b.onclick = async () => {
         try {

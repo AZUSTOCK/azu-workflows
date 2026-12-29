@@ -222,7 +222,7 @@
         </label>
         <div class="lock-rule-acts">
           <button type="button" class="${hitCls}" data-lock-filter="${idx}"${h === 0 && !isFiltering ? ' disabled' : ''} title="${esc(hitTitle)}">${isFiltering ? `篩選中 (${h})` : `命中 ${h} 筆`}</button>
-          <button type="button" class="azu-btn xs" data-lock-del="${idx}" title="移除此鎖定條件">×</button>
+          <button type="button" class="azu-btn xs" data-lock-del="${idx}" title="移除此鎖定條件">${azuSvg("x", "12px", "×")}</button>
         </div>
       </div>
     `;
@@ -341,7 +341,7 @@
     list.innerHTML = items.map((item, idx) => `
       <span class="${cls}">
         <span>${esc(formatItem(item))}</span>
-        <button type="button" ${delAttr}="${idx}" title="${esc(title)}">×</button>
+        <button type="button" ${delAttr}="${idx}" title="${esc(title)}">${azuSvg("x", "12px", "×")}</button>
       </span>
     `).join('');
   }

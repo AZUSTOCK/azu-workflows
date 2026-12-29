@@ -27,7 +27,7 @@ function renderTermSidebar() {
       <span style="opacity:.75;">&gt;_</span>
       <span class="gw-term-sb-name">${esc(s.name)}</span>
       ${s.hasError ? '<span class="gw-term-sb-err" title="此工作階段有未檢視的錯誤"></span>' : ''}
-      ${canClose ? `<button type="button" class="gw-term-sb-close" data-term-close="${esc(s.id)}" title="關閉此終端機">×</button>` : ''}
+      ${canClose ? `<button type="button" class="gw-term-sb-close" data-term-close="${esc(s.id)}" title="關閉此終端機">${azuSvg("x", "12px", "×")}</button>` : ''}
     </div>`).join('');
   list.querySelectorAll('[data-term-sid]').forEach((row) => {
     row.onclick = () => switchTermSession(row.dataset.termSid);

@@ -28,10 +28,10 @@
     });
   }
 
-  global.azuSvg = function (key, size) {
+  global.azuSvg = function (key, size, fallback) {
     const map = global.AZU_WF_SVGS || {};
     const raw = map[key] || '';
-    if (!raw) return '';
+    if (!raw) return fallback || '';
     const sz = size || '14px';
     return '<span class="azu-ico" style="display:inline-flex;align-items:center;width:' + sz + ';height:' + sz + ';">' + raw + '</span>';
   };
@@ -436,6 +436,8 @@
     if (Math.abs(clamped - container.scrollLeft) <= 1) return false;
     if (cfg.smooth !== false && typeof container.scrollTo === 'function') {
       container.scrollTo({ left: clamped, behavior: 'smooth' });
+    } else if (typeof container.scrollTo === 'function') {
+      container.scrollTo({ left: clamped, behavior: 'instant' });
     } else {
       container.scrollLeft = clamped;
     }
@@ -1887,30 +1889,57 @@
 
   // Wizard and Embed Studio also offer Japanese. Look up complete messages,
   // including their named fields, before putting repository data back in.
-  global.azuRegisterPageMessages = function (rows) {
-    const exact = new Map();
-    const templates = [];
-    for (const row of rows) {
-      for (const source of new Set(row.slice(0, 2))) {
-        if (!/\{\d+\}/.test(source)) { exact.set(source, row); continue; }
+  let _pageMsgExact = new Map();
+  let _pageMsgTemplates = [];
+  global.azuRegisterPageMessages = function (rows, opts) {
+    const append = Boolean(opts && opts.append);
+    if (!append) {
+      _pageMsgExact = new Map();
+      _pageMsgTemplates = [];
+    }
+    for (const row of rows || []) {
+      if (!Array.isArray(row) || row.length < 2) continue;
+      const normRow = [row[0] || '', row[1] || row[0] || '', row[2] || row[1] || row[0] || ''];
+      for (const source of new Set(normRow.filter(Boolean))) {
+        if (!/\{\d+\}/.test(source)) {
+          if (!append || !_pageMsgExact.has(source)) _pageMsgExact.set(source, normRow);
+          continue;
+        }
         const fields = [];
         const parts = source.split(/(\{\d+\})/).map(part => {
           if (/^\{\d+\}$/.test(part)) { fields.push(part); return '(.*?)'; }
           return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         });
-        templates.push({pattern: new RegExp('^' + parts.join('') + '$'), fields, row, spec: source.replace(/\{\d+\}/g, '').length});
+        _pageMsgTemplates.push({pattern: new RegExp('^' + parts.join('') + '$'), fields, row: normRow, spec: source.replace(/\{\d+\}/g, '').length});
       }
     }
-    templates.sort((a, b) => (b.spec - a.spec) || (b.fields.length - a.fields.length));
+    _pageMsgTemplates.sort((a, b) => (b.spec - a.spec) || (b.fields.length - a.fields.length));
     translateCache.clear();
     global.azuPagePhrase = function (phrase, lang) {
       const index = lang === 'zh-Hant' ? 0 : lang === 'ja' ? 2 : 1;
-      if (exact.has(phrase)) return exact.get(phrase)[index];
-      for (const {pattern, fields, row} of templates) {
+      if (_pageMsgExact.has(phrase)) return _pageMsgExact.get(phrase)[index];
+      const stepPref = phrase.match(/^(\d+\.\s+)(.+)$/);
+      if (stepPref && _pageMsgExact.has(stepPref[2])) return stepPref[1] + _pageMsgExact.get(stepPref[2])[index];
+      for (const {pattern, fields, row} of _pageMsgTemplates) {
         const match = pattern.exec(phrase);
         if (match) return row[index].replace(/\{\d+\}/g, field => match[1 + fields.indexOf(field)]);
       }
     };
+  };
+  global.azuRegisterI18nDict = function (dict) {
+    if (!dict || typeof dict !== 'object') return;
+    const zh = dict['zh-TW'] || dict['zh-Hant'] || {};
+    const en = dict.en || {};
+    const ja = dict.ja || {};
+    const keys = new Set([...Object.keys(zh), ...Object.keys(en), ...Object.keys(ja)]);
+    const rows = [];
+    keys.forEach((k) => {
+      const z = zh[k], e = en[k], j = ja[k];
+      if (typeof z === 'string' && typeof e === 'string' && z.trim() && e.trim()) {
+        rows.push([z, e, typeof j === 'string' && j.trim() ? j : e]);
+      }
+    });
+    if (rows.length) global.azuRegisterPageMessages(rows, { append: true });
   };
 
   global.azuTr = function (raw) {
@@ -5446,7 +5475,7 @@
       }
       box.innerHTML = items.map((pat, i) => {
         const m = classify(pat);
-        return '<span class="azu-block-chip"><span class="azu-btag ' + m.cls + '">' + esc(m.label) + '</span><code class="mono">' + esc(pat) + '</code><button type="button" class="azu-bdel" data-azu-rm="' + i + '" aria-label="' + esc(tr('Remove rule')) + '">&times;</button></span>';
+        return '<span class="azu-block-chip"><span class="azu-btag ' + m.cls + '">' + esc(m.label) + '</span><code class="mono">' + esc(pat) + '</code><button type="button" class="azu-bdel" data-azu-rm="' + i + '" aria-label="' + esc(tr('Remove rule')) + '">' + global.azuSvg('x', '11px', '&times;') + '</button></span>';
       }).join('');
       box.querySelectorAll('[data-azu-rm]').forEach((b) => {
         b.onclick = () => {

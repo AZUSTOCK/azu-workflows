@@ -1,4 +1,4 @@
-name: Publish to PyPI
+name: Publish Python package
 
 on:
   release:
@@ -14,101 +14,50 @@ on:
           - build-only
           - testpypi
           - pypi
-      release_tag:
-        description: "Release tag for version cross-check (required when target is pypi)"
-        required: false
-        type: string
-        default: ""
-
-concurrency:
-  group: pypi-publish-${{ github.ref }}
-  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  build-and-verify:
+  build:
+    uses: ./.github/workflows/reusable-pypi-publish.yml
+    with:
+      package_name: "azu_workflows"
+      test_command: "python -m pip install -q 'PyYAML>=6.0' && python -m tests.run_tests"
+      version_check_command: "python scripts/verify_wheel_install.py"
+      smoke_import: true
+
+  publish:
+    needs: build
+    if: (github.event_name == 'release' && github.event.action == 'published' && !github.event.release.draft && !github.event.release.prerelease) || (github.event_name == 'workflow_dispatch' && inputs.target == 'pypi')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    permissions:
+      id-token: write
+    environment:
+      name: ${{ needs.build.outputs.environment_name }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
         with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
+          name: release-dists
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          python-version: "3.12"
-      - name: Install build, test, and verification tools
-        run: python -m pip install --upgrade pip build "setuptools>=77.0" "packaging>=24.2" "PyYAML>=6.0" wheel "twine>=6.1.0"
-      - name: Run unit tests
-        run: python -m tests.run_tests
-      - name: Verify wheel namespace & read-only install
-        run: python scripts/verify_wheel_install.py
-      - name: Build sdist and wheel
-        run: python -m build --outdir dist
-      - name: Verify distributions in clean installed wheel environment
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
-          DISPATCH_TARGET: ${{ inputs.target }}
-          EVENT_NAME: ${{ github.event_name }}
-        run: |
-          set -euo pipefail
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$DISPATCH_TARGET" = "pypi" ] && [ -z "$RELEASE_TAG" ]; then
-            echo "::error::Manual PyPI publish requires inputs.release_tag" >&2
-            exit 1
-          fi
-          VENV_DIR="$RUNNER_TEMP/verify-dist-venv"
-          python -m venv "$VENV_DIR"
-          "$VENV_DIR/bin/python" -m pip install --no-deps dist/*.whl
-          "$VENV_DIR/bin/python" -m pip install "packaging>=24.2"
-          "$VENV_DIR/bin/python" -I scripts/verify_distributions.py dist --package azu_workflows --exclude-dirs logs ${RELEASE_TAG:+--tag "$RELEASE_TAG"}
-      - name: Check distribution metadata & README rendering (twine)
-        run: python -m twine check --strict dist/*
-      - name: Upload distribution artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: pypi-dist
-          path: dist/*
-          retention-days: 7
+          packages-dir: dist/
 
   publish-testpypi:
-    needs: [build-and-verify]
-    if: github.event_name == 'workflow_dispatch' && inputs.target == 'testpypi'
+    needs: build
+    if: always() && !cancelled() && needs.build.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.target == 'testpypi'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    permissions:
+      id-token: write
     environment:
       name: testpypi
-      url: https://test.pypi.org/p/azu-workflows
-    permissions:
-      id-token: write
     steps:
-      - name: Download distribution artifacts
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
-          name: pypi-dist
-          path: dist
-      - name: Publish to TestPyPI (OIDC)
-        uses: pypa/gh-action-pypi-publish@release/v1
+          name: release-dists
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           repository-url: https://test.pypi.org/legacy/
-
-  publish-pypi:
-    needs: [build-and-verify]
-    if: >-
-      (github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease) ||
-      (github.event_name == 'workflow_dispatch' && inputs.target == 'pypi' && inputs.release_tag != '')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    environment:
-      name: pypi
-      url: https://pypi.org/p/azu-workflows
-    permissions:
-      id-token: write
-    steps:
-      - name: Download distribution artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: pypi-dist
-          path: dist
-      - name: Publish to PyPI (OIDC)
-        uses: pypa/gh-action-pypi-publish@release/v1
+          packages-dir: dist/

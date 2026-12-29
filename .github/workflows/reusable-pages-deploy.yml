@@ -383,23 +383,19 @@ jobs:
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            .github/actions/discord-notify
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
       - name: Send Pages deployment notification
-        env:
-          WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK }}
-          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
-          SITE_FILE_COUNT: ${{ needs.build-and-verify.outputs.file_count }}
-          SITE_TOTAL_SIZE: ${{ needs.build-and-verify.outputs.total_size }}
-        run: |
-          if [ -z "${WEBHOOK_URL}" ]; then
-            echo "DISCORD_WEBHOOK secret not set; skipping Pages deploy notification."
-            exit 0
-          fi
-          python scripts/discord_notify_event.py --event pages_success
+        uses: ./.github/actions/discord-notify
+        with:
+          event: pages_success
+          webhook_url: ${{ secrets.DISCORD_WEBHOOK }}
+          page_url: ${{ needs.deploy.outputs.page_url }}
+          file_count: ${{ needs.build-and-verify.outputs.file_count }}
+          total_size: ${{ needs.build-and-verify.outputs.total_size }}
+          setup_python: "true"
 
   alert-failure:
     needs: [build-and-verify, deploy]
@@ -411,17 +407,14 @@ jobs:
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            .github/actions/discord-notify
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
       - name: Send Pages failure alert
-        env:
-          WEBHOOK_URL: ${{ secrets.ALERT_DISCORD_WEBHOOK }}
-        run: |
-          if [ -z "${WEBHOOK_URL}" ]; then
-            echo "ALERT_DISCORD_WEBHOOK secret not set; skipping failure alert."
-            exit 0
-          fi
-          python scripts/discord_notify_event.py --event failure --workflow "Pages Deploy"
+        uses: ./.github/actions/discord-notify
+        with:
+          event: failure
+          webhook_url: ${{ secrets.ALERT_DISCORD_WEBHOOK }}
+          workflow_name: "Pages Deploy"
+          setup_python: "true"

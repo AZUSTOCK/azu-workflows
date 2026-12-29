@@ -664,8 +664,8 @@
     if (!head.querySelector('.rds-vblock-acts')) {
       const acts = document.createElement('span');
       acts.className = 'rds-vblock-acts';
-      acts.innerHTML = `<button type="button" class="rds-vblock-act" data-block-move="up" title="上移此積木">↑</button>`
-        + `<button type="button" class="rds-vblock-act" data-block-move="down" title="下移此積木">↓</button>`;
+      acts.innerHTML = `<button type="button" class="rds-vblock-act" data-block-move="up" title="上移此積木">${azuSvg("arrowUp", "12px", "↑")}</button>`
+        + `<button type="button" class="rds-vblock-act" data-block-move="down" title="下移此積木">${azuSvg("arrowDown", "12px", "↓")}</button>`;
       const anchor = head.querySelector('.rds-vblock-del') || head.querySelector('.rds-vblock-chev');
       if (anchor) head.insertBefore(acts, anchor);
       else head.appendChild(acts);

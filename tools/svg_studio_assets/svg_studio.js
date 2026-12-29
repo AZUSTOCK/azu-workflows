@@ -107,9 +107,9 @@
             <span class="variant-thumb">${safeSvgHtml(v)}</span>
           </div>
           <div class="variant-actions">
-            <button type="button" class="azu-btn small v-up" ${i === 0 ? 'disabled' : ''} title="上移">↑</button>
-            <button type="button" class="azu-btn small v-down" ${i === state.variants.length - 1 ? 'disabled' : ''} title="下移">↓</button>
-            <button type="button" class="azu-btn small danger v-del" ${state.variants.length <= 1 ? 'disabled' : ''} title="移除此變體">×</button>
+            <button type="button" class="azu-btn small v-up" ${i === 0 ? 'disabled' : ''} title="上移">${azuSvg("arrowUp", "12px", "↑")}</button>
+            <button type="button" class="azu-btn small v-down" ${i === state.variants.length - 1 ? 'disabled' : ''} title="下移">${azuSvg("arrowDown", "12px", "↓")}</button>
+            <button type="button" class="azu-btn small danger v-del" ${state.variants.length <= 1 ? 'disabled' : ''} title="移除此變體">${azuSvg("x", "12px", "×")}</button>
           </div>
         </div>
         <textarea class="azu-textarea mono v-input" rows="2" placeholder="貼上變體 #${i + 1} 的純 SVG 原始碼…">${esc(v)}</textarea>

@@ -1068,7 +1068,7 @@ function openMissingSecretsModal(missSec, targetDir, secretsUrl) {
     <div class="azu-modal" role="dialog" aria-modal="true" style="width:min(680px,96vw);max-height:88vh;display:flex;flex-direction:column;overflow:hidden;padding:0;">
       <div style="padding:16px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;">
         <div style="font-size:15px;font-weight:700;">${esc(tr("Set Missing Secrets"))} (${missSec.length})</div>
-        <button type="button" id="wizSecCloseX" class="btn small" aria-label="Close">&times;</button>
+        <button type="button" id="wizSecCloseX" class="azu-btn small" aria-label="Close" title="Close"><span data-svg="x"></span></button>
       </div>
       <div style="padding:16px 22px;flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable;display:flex;flex-direction:column;gap:12px;">
         <div style="font-size:12px;color:var(--muted);line-height:1.55;">${esc(tr("Values are written directly via gh CLI stdin and are never stored in browser storage or logs. Leave optional items blank to skip."))}</div>

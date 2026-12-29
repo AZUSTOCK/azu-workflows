@@ -45,7 +45,7 @@
         </div>
         <div class="azu-row" style="gap:6px;flex-shrink:0;">
           ${cfg.headerActionsHtml || ''}
-          <button type="button" class="azu-btn small" data-gw-modal-close="1">關閉</button>
+          <button type="button" class="azu-btn small" data-gw-modal-close="1" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
         </div>
       </div>
       ${cfg.subbarHtml || ''}
@@ -1048,8 +1048,8 @@
       return;
     }
     box.innerHTML = items.map((it, idx) => `<div class="azu-list-item" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-      <button type="button" class="azu-btn xs" data-rb-mv="up" data-rb-i="${idx}" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
-      <button type="button" class="azu-btn xs" data-rb-mv="dn" data-rb-i="${idx}" ${idx === items.length - 1 ? 'disabled' : ''} title="下移">↓</button>
+      <button type="button" class="azu-btn xs" data-rb-mv="up" data-rb-i="${idx}" ${idx === 0 ? 'disabled' : ''} title="上移">${azuSvg("arrowUp", "12px", "↑")}</button>
+      <button type="button" class="azu-btn xs" data-rb-mv="dn" data-rb-i="${idx}" ${idx === items.length - 1 ? 'disabled' : ''} title="下移">${azuSvg("arrowDown", "12px", "↓")}</button>
       <select class="azu-select" style="width:92px;padding:2px 6px;font-size:11.5px;" data-rb-act="${idx}">
         <option value="pick"${it.action === 'pick' ? ' selected' : ''}>pick</option>
         <option value="squash"${it.action === 'squash' ? ' selected' : ''}>squash</option>

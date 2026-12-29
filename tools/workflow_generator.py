@@ -900,10 +900,18 @@ def _gen_log_release_workflow(
     checklist.append(f"Track versions in {logs_dir}/vX.Y/vX.Y.Z/detail.json + update.md (tag prefix: '{tag_prefix}').")
 
 
+def _reusable_uses(wf_name: str, base_uses: str, ref: str, self_hosted: bool) -> str:
+    """Return local relative reusable workflow path for self-hosted repo, else remote @ref."""
+    if self_hosted:
+        return f"./.github/workflows/{wf_name}"
+    return f"{base_uses}/{wf_name}@{ref}"
+
+
 def _gen_pypi_workflow(
     options: dict, base_uses: str, ref: str, files: dict[str, str], checklist: list[str]
 ) -> None:
     """Generate standalone workflow for Python package publishing without clobbering existing release.yml."""
+    self_hosted = bool(options.get("self_hosted"))
     env_name = str(options.get("environment_name") or "pypi").strip()
     logs_d = str(options.get("logs_dir") or "logs").strip()
     with_lines = _build_pypi_with_lines(options, include_release_tag=False, logs_dir=logs_d)
@@ -930,7 +938,7 @@ def _gen_pypi_workflow(
         "  contents: read\n\n"
         "jobs:\n"
         "  build:\n"
-        f"    uses: {base_uses}/reusable-pypi-publish.yml@{ref}\n"
+        f"    uses: {_reusable_uses('reusable-pypi-publish.yml', base_uses, ref, self_hosted)}\n"
         "    with:\n"
         + "\n".join(with_lines) + "\n\n"
         "  publish:\n"
@@ -1205,7 +1213,7 @@ def _gen_pages_workflow(
         f"  cancel-in-progress: ${{{{ github.ref != 'refs/heads/{deploy_branch}' }}}}\n\n"
         "jobs:\n"
         "  pages:\n"
-        f"    uses: {base_uses}/reusable-pages-deploy.yml@{ref}\n"
+        f"    uses: {_reusable_uses('reusable-pages-deploy.yml', base_uses, ref, bool(options.get('self_hosted')))}\n"
         "    with:\n"
         + "\n".join(with_lines) + "\n"
         + secrets_block
@@ -1258,7 +1266,7 @@ def _gen_node_ci_workflow(
         "  contents: read\n\n"
         "jobs:\n"
         "  ci:\n"
-        f"    uses: {base_uses}/reusable-node-ci.yml@{ref}\n"
+        f"    uses: {_reusable_uses('reusable-node-ci.yml', base_uses, ref, bool(options.get('self_hosted')))}\n"
         "    with:\n"
         + "\n".join(with_lines) + "\n"
     )
@@ -1316,7 +1324,7 @@ def _gen_link_check_workflow(
         "  contents: read\n\n"
         "jobs:\n"
         "  link-check:\n"
-        f"    uses: {base_uses}/reusable-link-check.yml@{ref}\n"
+        f"    uses: {_reusable_uses('reusable-link-check.yml', base_uses, ref, bool(options.get('self_hosted')))}\n"
         "    with:\n"
         + "\n".join(with_lines) + "\n"
         + secrets_block
@@ -1366,7 +1374,7 @@ def _gen_wiki_sync_workflow(
         "  contents: write\n\n"
         "jobs:\n"
         "  wiki-sync:\n"
-        f"    uses: {base_uses}/reusable-wiki-sync.yml@{ref}\n"
+        f"    uses: {_reusable_uses('reusable-wiki-sync.yml', base_uses, ref, bool(options.get('self_hosted')))}\n"
         "    with:\n"
         + "\n".join(with_lines) + "\n"
     )

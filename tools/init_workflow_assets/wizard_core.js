@@ -108,6 +108,7 @@ const I18N = {
     grp_pages: "GitHub Pages 部署",
     lbl_role_id: "mention_role_id（純數字）",
     lbl_pkg_name: "package_name *（Python import 名稱）",
+    lbl_pypi_pkg: "pypi_package（PyPI 套件名稱，留空同上）",
     lbl_tag_prefix: "tag_prefix（如 v 或 U）",
     lbl_trigger_branches: "trigger_branches（逗號分隔）",
     lbl_pages_py_ver: "python_version（留空略過 Python 環境）",
@@ -125,6 +126,7 @@ const I18N = {
     step4_title: "4. 套用寫入",
     step4_sub: "覆寫前會自動備份舊檔至 azu-workflows/tools/.backups/",
     lbl_overwrite: "允許修改已存在的 Workflow",
+    lbl_remove_deselected: "同時移除已取消勾選的受管 Workflow（刪除前自動備份）",
     btn_write: "寫入並同步 .github/workflows/",
     btn_write_mixed: "檢查並寫入設定檔（含 .github/workflows/）",
     btn_write_cfg: "檢查並寫入專案設定檔",
@@ -155,6 +157,8 @@ const I18N = {
     toast_copied: "已複製 ",
     toast_py_hint: "偵測到 Python 專案，可點擊「Python 套件」預設套用",
     toast_written: "完成寫入（{n} 個檔案）",
+    toast_removed: "已備份並移除 {n} 個工作流",
+    removed_wf_label: "已備份並移除工作流：",
     write_done: "寫入完成：新增／更新 {w} 個、略過 {s} 個",
     backup_at: "舊檔備份位置：",
     grp_dispatch: "跨庫通知 (repository_dispatch)",
@@ -361,6 +365,7 @@ const I18N = {
     grp_pages: "GitHub Pages Deployment",
     lbl_role_id: "mention_role_id (numeric)",
     lbl_pkg_name: "package_name * (Python import name)",
+    lbl_pypi_pkg: "pypi_package (PyPI distribution name, blank = same)",
     lbl_tag_prefix: "tag_prefix (e.g. v or U)",
     lbl_trigger_branches: "trigger_branches (comma-separated)",
     lbl_pages_py_ver: "python_version (blank to skip Python setup)",
@@ -378,6 +383,7 @@ const I18N = {
     step4_title: "4. Apply & Write",
     step4_sub: "Overwritten files are auto-backed up to azu-workflows/tools/.backups/",
     lbl_overwrite: "Allow modifying existing workflows",
+    lbl_remove_deselected: "Also remove deselected managed workflows (auto-backed up first)",
     btn_write: "Write & Sync .github/workflows/",
     btn_write_mixed: "Review & Write Config & Workflow Files",
     btn_write_cfg: "Review & Write Project Config Files",
@@ -408,6 +414,8 @@ const I18N = {
     toast_copied: "Copied ",
     toast_py_hint: "Python project detected — try the 'Python Package' preset",
     toast_written: "Written {n} file(s)",
+    toast_removed: "Backed up and removed {n} workflow(s)",
+    removed_wf_label: "Backed up and removed workflow(s): ",
     write_done: "Done: written {w}, skipped {s}",
     backup_at: "Backup saved to: ",
     grp_dispatch: "Cross-Repo Dispatch (repository_dispatch)",
@@ -614,6 +622,7 @@ const I18N = {
     grp_pages: "GitHub Pages デプロイ",
     lbl_role_id: "mention_role_id（数字のみ）",
     lbl_pkg_name: "package_name *（Python import 名）",
+    lbl_pypi_pkg: "pypi_package（PyPI 配布名、空欄なら上記と同じ）",
     lbl_tag_prefix: "tag_prefix（例：v または U）",
     lbl_trigger_branches: "trigger_branches（カンマ区切り）",
     lbl_pages_py_ver: "python_version（空欄で Python 設定をスキップ）",
@@ -631,6 +640,7 @@ const I18N = {
     step4_title: "4. 書き込み実行",
     step4_sub: "上書き前の既存ファイルは azu-workflows/tools/.backups/ に自動バックアップ",
     lbl_overwrite: "既存のワークフローの変更を許可する",
+    lbl_remove_deselected: "選択解除された管理対象ワークフローも削除（削除前に自動バックアップ）",
     btn_write: ".github/workflows/ に書き込み・同期",
     btn_write_mixed: "確認して設定・ワークフローを書き込む",
     btn_write_cfg: "確認してプロジェクト設定を書き込む",
@@ -661,6 +671,8 @@ const I18N = {
     toast_copied: "コピーしました：",
     toast_py_hint: "Python プロジェクトを検出しました。「Python パッケージ」プリセットが使えます",
     toast_written: "{n} 件のファイルを書き込みました",
+    toast_removed: "{n} 件のワークフローをバックアップして削除しました",
+    removed_wf_label: "バックアップして削除したワークフロー：",
     write_done: "完了：書き込み {w} 件、スキップ {s} 件",
     backup_at: "バックアップ保存先：",
     grp_dispatch: "クロスリポジトリ通知 (repository_dispatch)",
@@ -866,6 +878,8 @@ function _wizFetch(url, body, extra) {
   return window.azuFetch(url, opts);
 }
 
+if (typeof window.azuRegisterI18nDict === "function") window.azuRegisterI18nDict(I18N);
+
 function applyI18n() {
   document.documentElement.lang = currentLang;
   document.title = t("app_title");
@@ -905,6 +919,7 @@ const _WIZ_FIELDS = [
   ["p_author_url", "author_url", "val", ""],
   ["p_author_icon_url", "author_icon_url", "val", ""],
   ["p_package_name", "package_name", "val", ""],
+  ["p_pypi_package", "pypi_package", "trim", ""],
   ["p_env_name", "environment_name", "val", "pypi"],
   ["p_exclude_dirs", "exclude_dirs", "val", "logs", true],
   ["p_py_ver", "python_version", "val", "3.12"],
@@ -1037,9 +1052,10 @@ function getOptions() {
     }
   }
   const hasPypi = $("wf_pypi") && $("wf_pypi").checked;
-  const pkg = hasPypi ? ($("p_package_name").value || "") : "";
+  const pkg = hasPypi ? ($("p_package_name").value || "").trim() : "";
+  const pypiDist = hasPypi && $("p_pypi_package") ? ($("p_pypi_package").value || "").trim() : "";
   out.package_name = pkg;
-  out.pypi_package = pkg;
+  out.pypi_package = pypiDist || pkg;
   return out;
 }
 
@@ -1372,6 +1388,10 @@ async function refreshAll(inspectDir = true) {
     }
     if (targetInfo.valid && targetInfo.detected_package && !$("p_package_name").value.trim()) {
       $("p_package_name").value = targetInfo.detected_package;
+    }
+    if (targetInfo.valid && targetInfo.detected_pypi_package && $("p_pypi_package") && !$("p_pypi_package").value.trim()
+        && targetInfo.detected_pypi_package !== $("p_package_name").value.trim()) {
+      $("p_pypi_package").value = targetInfo.detected_pypi_package;
     }
   } else if (!tDir) {
     targetInfo = { valid: false, conflicts: [], warnings: [] };

@@ -1645,7 +1645,7 @@ function _hubTrRenderTcCard(t, showFullId) {
         </div>
         <div class="azu-row" style="gap:6px;flex-shrink:0;">
           <span style="font-family:var(--font-mono);font-size:10.5px;color:var(--muted);">${t.time.toFixed(2)}s</span>
-          <button type="button" class="hub-tr-rerun-ico hub-tr-tc-rerun" data-kw="${esc(methodKey)}" title="${esc(hubTr('僅重跑此單一測試'))}">↻</button>
+          <button type="button" class="hub-tr-rerun-ico hub-tr-tc-rerun" data-kw="${esc(methodKey)}" title="${esc(hubTr('僅重跑此單一測試'))}">${azuSvg("refresh", "12px", "↻")}</button>
         </div>
       </div>
       ${t.reason ? `<div class="hub-tr-tc-reason">${esc(hubTr('略過原因：') + t.reason)}</div>` : ''}
@@ -1926,7 +1926,7 @@ async function runHubVisualTests(opts) {
             ${mFail ? `<div class="hub-tr-bar-fail" style="width:${Math.max(3, flW).toFixed(1)}%;"></div>` : ''}
           </div>
           <div class="hub-tr-mod-stat">${badges}</div>
-          <button type="button" class="hub-tr-rerun-ico hub-tr-mod-rerun" data-mod="${esc(m.module)}" title="${esc(hubTr('單獨重跑此模組'))}">↻</button>
+          <button type="button" class="hub-tr-rerun-ico hub-tr-mod-rerun" data-mod="${esc(m.module)}" title="${esc(hubTr('單獨重跑此模組'))}">${azuSvg("refresh", "12px", "↻")}</button>
         </div>`;
       }).join('') : `<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">${esc(hubTr('此篩選條件下無符合的模組。'))}</div>`;
 
@@ -1979,9 +1979,9 @@ async function runHubVisualTests(opts) {
         detailEl.innerHTML = `<div class="hub-tr-detail-head">
             <span class="hub-tr-detail-title" title="${esc(title)}">${esc(title)}</span>
             <div class="azu-row" style="gap:4px;flex-shrink:0;">
-              ${!isGlobalSel ? `<button type="button" class="azu-btn xs" id="hub-tr-detail-rerun" title="${esc(hubTr('單獨重跑此模組'))}">↻ ${esc(hubTr('重跑此模組'))}</button>` : ''}
+              ${!isGlobalSel ? `<button type="button" class="azu-btn xs" id="hub-tr-detail-rerun" title="${esc(hubTr('單獨重跑此模組'))}">${azuSvg("refresh", "12px", "↻")} ${esc(hubTr('重跑此模組'))}</button>` : ''}
               <button type="button" class="azu-btn xs" id="hub-tr-detail-expand"></button>
-              <button type="button" class="azu-btn xs" id="hub-tr-detail-close" title="${esc(hubTr('關閉細項欄'))}">✕</button>
+              <button type="button" class="azu-btn xs" id="hub-tr-detail-close" aria-label="${esc(hubTr('關閉細項欄'))}" title="${esc(hubTr('關閉細項欄'))}"><span data-svg="x"></span></button>
             </div>
           </div>
           <div class="hub-tr-detail-filters">
@@ -2833,7 +2833,7 @@ let _depPollTimer = null;
       const rowTip = a.active ? '點擊開啟操作選單' : '點擊切換帳號';
       return `<div class="hub-gh-acc-row">` +
         `<button type="button" class="hub-gh-item${a.active ? ' active' : ''}" role="menuitem" data-gh-switch-user="${esc(a.user)}" title="${rowTip}">${av}<span>@${esc(a.user)}</span>${a.active ? '<span class="hub-gh-check">✓</span>' : ''}</button>` +
-        `<button type="button" class="hub-gh-more" data-gh-more-user="${esc(a.user)}" data-gh-more-active="${a.active ? '1' : '0'}" title="操作選單" aria-label="帳號操作">⋯</button>` +
+        `<button type="button" class="hub-gh-more" data-gh-more-user="${esc(a.user)}" data-gh-more-active="${a.active ? '1' : '0'}" title="操作選單" aria-label="帳號操作">${azuSvg("moreHorizontal", "14px", "⋯")}</button>` +
       `</div>`;
     }).join('');
     const hintHtml = accs.length <= 1

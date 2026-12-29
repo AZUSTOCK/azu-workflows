@@ -4134,5 +4134,104 @@ class TestGitWorkbenchDeepOps(unittest.TestCase):
             self.assertEqual(h_shared_assets.wfile.getvalue(), assets_svg)
 
 
+    def test_opt_in_remove_deselected_managed_workflows(self):
+        import os
+        from tools import init_workflow
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            azu_home = root / "_azu_home"
+            azu_home.mkdir()
+            repo = root / "demo_repo"
+            repo.mkdir()
+            (repo / ".git").mkdir()
+
+            orig_env = os.environ.get("AZU_HOME")
+            os.environ["AZU_HOME"] = str(azu_home)
+            try:
+                resp = {}
+                def _send(payload, status=200):
+                    resp.clear()
+                    resp.update(payload)
+                    resp["_status"] = status
+
+                eff = lambda: str(repo)
+
+                # 1. Install discord + wiki_sync workflows (separate .yml files)
+                opts_both = {"workflows": ["discord", "wiki_sync"], "ref": "main"}
+                init_workflow._wiz_write(_send, eff, {"options": opts_both, "overwrite": True})
+                self.assertTrue(resp.get("ok"), resp)
+                wiki_wf = repo / ".github" / "workflows" / "wiki-sync.yml"
+                rel_wf = repo / ".github" / "workflows" / "discord-release.yml"
+                self.assertTrue(wiki_wf.is_file())
+                self.assertTrue(rel_wf.is_file())
+
+                # Add an unmanaged handwritten workflow
+                custom_wf = repo / ".github" / "workflows" / "custom-handwritten.yml"
+                custom_wf.write_text("name: Custom\non: workflow_dispatch\n", encoding="utf-8")
+
+                # 2. Diff preview after unchecking wiki_sync -> detects ONLY managed deselected file
+                opts_only_discord = {"workflows": ["discord"], "ref": "main"}
+                init_workflow._wiz_diff_preview(_send, eff, {"options": opts_only_discord})
+                self.assertTrue(resp.get("ok"), resp)
+                self.assertEqual(resp.get("deselected_managed_files"), [".github/workflows/wiki-sync.yml"])
+
+                # 3. Default write (remove_deselected omitted / False) keeps wiki-sync.yml untouched
+                init_workflow._wiz_write(_send, eff, {"options": opts_only_discord, "overwrite": False})
+                self.assertTrue(resp.get("ok"), resp)
+                self.assertEqual(resp.get("removed"), [])
+                self.assertTrue(wiki_wf.is_file())
+                self.assertTrue(custom_wf.is_file())
+
+                # 4. Opt-in write (remove_deselected=True, overwrite=False) backs up & deletes ONLY wiki-sync.yml
+                init_workflow._wiz_write(_send, eff, {"options": opts_only_discord, "overwrite": False, "remove_deselected": True})
+                self.assertTrue(resp.get("ok"), resp)
+                self.assertEqual(resp.get("removed"), [".github/workflows/wiki-sync.yml"])
+                self.assertEqual(resp.get("removed_deselected"), [".github/workflows/wiki-sync.yml"])
+                self.assertFalse(wiki_wf.is_file())
+                self.assertTrue(rel_wf.is_file())
+                self.assertTrue(custom_wf.is_file())
+                self.assertTrue(resp.get("backup_path"))
+                self.assertTrue((Path(resp["backup_path"]) / ".github" / "workflows" / "wiki-sync.yml").is_file())
+
+                # 5. Registry cleaned up -> subsequent diff preview reports no deselected files
+                entry = init_workflow._find_registry_entry(str(repo))
+                self.assertIsNotNone(entry)
+                self.assertNotIn(".github/workflows/wiki-sync.yml", entry.get("template_hashes") or {})
+                init_workflow._wiz_diff_preview(_send, eff, {"options": opts_only_discord})
+                self.assertEqual(resp.get("deselected_managed_files"), [])
+            finally:
+                if orig_env is None:
+                    os.environ.pop("AZU_HOME", None)
+                else:
+                    os.environ["AZU_HOME"] = orig_env
+
+
+    def test_separate_package_name_and_pypi_package_distribution(self) -> None:
+        from tools.init_workflow import generate_workflows, inspect_target_dir, validate_options
+        info = inspect_target_dir(str(Path(__file__).resolve().parent.parent))
+        self.assertTrue(info["valid"])
+        self.assertEqual(info["detected_package"], "azu_workflows")
+        self.assertEqual(info["detected_pypi_package"], "azu-workflows")
+
+        opts = {
+            "workflows": ["discord", "log_release", "pypi"],
+            "package_name": "azu_workflows",
+            "pypi_package": "azu-workflows",
+        }
+        self.assertEqual(validate_options(opts), [])
+        files = generate_workflows(opts)["files"]
+        self.assertIn('package_name: "azu_workflows"', files[".github/workflows/release.yml"])
+        self.assertIn('pypi_package: "azu-workflows"', files[".github/workflows/release.yml"])
+        sh_files = generate_workflows({**opts, "self_hosted": True})["files"]
+        self.assertIn('package_name: "azu_workflows"', sh_files[".github/workflows/pypi-publish.yml"])
+        self.assertIn('pypi_package: "azu-workflows"', sh_files[".github/workflows/release.yml"])
+
+        bad_errs = validate_options({
+            "workflows": ["discord", "pypi"],
+            "package_name": "azu_workflows",
+            "pypi_package": "bad pkg!",
+        })
+        self.assertTrue(any("pypi_package" in e for e in bad_errs))
+
 if __name__ == "__main__":
     unittest.main()

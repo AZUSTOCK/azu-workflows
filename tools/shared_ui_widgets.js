@@ -191,7 +191,7 @@
         const colCls = col ? ' is-colored' : '';
         const colStyle = col ? ` style="--tag-col:${escHtml(col)};"` : '';
         const dblHint = global.azuTranslateText ? global.azuTranslateText('Double-click to edit') : 'Double-click to edit';
-        return `<span class="azu-tag-chip${colCls}"${colStyle} data-azu-tag="${escHtml(tag)}" title="${escHtml(dblHint)}"><span class="azu-tag-text">${escHtml(cfg.prefix + tag)}</span><button type="button" class="azu-tag-rm" data-azu-rm-tag="${escHtml(tag)}" aria-label="${escHtml((global.azuTranslateText ? global.azuTranslateText('Remove') : 'Remove') + ' ' + tag)}"${disAttr}>\u00D7</button></span>`;
+        return `<span class="azu-tag-chip${colCls}"${colStyle} data-azu-tag="${escHtml(tag)}" title="${escHtml(dblHint)}"><span class="azu-tag-text">${escHtml(cfg.prefix + tag)}</span><button type="button" class="azu-tag-rm" data-azu-rm-tag="${escHtml(tag)}" aria-label="${escHtml((global.azuTranslateText ? global.azuTranslateText('Remove') : 'Remove') + ' ' + tag)}"${disAttr}>${global.azuSvg("x", "11px", "\u00D7")}</button></span>`;
       }).join('');
       if (combo) {
         combo.setItems(_toComboItems());
@@ -934,11 +934,11 @@
         '<div class="azu-date-head">' +
           '<span class="azu-date-nav">' +
             '<button type="button" data-dp-act="py" title="-1Y">&laquo;</button>' +
-            '<button type="button" data-dp-act="pm" title="-1M">&lsaquo;</button>' +
+            '<button type="button" data-dp-act="pm" title="-1M">' + global.azuSvg('chevronLeft', '12px', '&lsaquo;') + '</button>' +
           '</span>' +
           '<span class="azu-date-title">' + titleTxt + '</span>' +
           '<span class="azu-date-nav">' +
-            '<button type="button" data-dp-act="nm" title="+1M">&rsaquo;</button>' +
+            '<button type="button" data-dp-act="nm" title="+1M">' + global.azuSvg('chevronRight', '12px', '&rsaquo;') + '</button>' +
             '<button type="button" data-dp-act="ny" title="+1Y">&raquo;</button>' +
           '</span>' +
         '</div>' +

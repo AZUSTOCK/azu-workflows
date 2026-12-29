@@ -1500,7 +1500,7 @@
       '    </div>',
       '    <div style="display:flex;align-items:center;gap:6px;flex:0 0 auto;">',
       '      <button type="button" class="azu-btn small" id="azuWikiRecheckTopBtn"></button>',
-      '      <button type="button" class="azu-btn small" id="azuWikiCloseTopBtn" aria-label="Close">×</button>',
+      '      <button type="button" class="azu-btn small" id="azuWikiCloseTopBtn" aria-label="Close" title="Close"><span data-svg="x"></span></button>',
       '    </div>',
       '  </div>',
       '  <div class="azu-gh-stepper" style="--azu-step-cols:3;">',

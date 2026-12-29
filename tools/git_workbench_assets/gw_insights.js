@@ -299,7 +299,7 @@
   function renderSnips() {
     if (!snipWrap) return;
     const arr = loadSnips();
-    snipWrap.innerHTML = arr.map((cmd, idx) => `<span class="gw-snip-pill"><button type="button" class="gw-snip-run" data-idx="${idx}" title="${esc(cmd)}">${esc(cmd.length > 24 ? cmd.slice(0, 23) + '…' : cmd)}</button><button type="button" class="gw-snip-del" data-idx="${idx}" title="${esc(_tr('移除收藏'))}" aria-label="${esc(_tr('移除收藏'))}">×</button></span>`).join('');
+    snipWrap.innerHTML = arr.map((cmd, idx) => `<span class="gw-snip-pill"><button type="button" class="gw-snip-run" data-idx="${idx}" title="${esc(cmd)}">${esc(cmd.length > 24 ? cmd.slice(0, 23) + '…' : cmd)}</button><button type="button" class="gw-snip-del" data-idx="${idx}" title="${esc(_tr('移除收藏'))}" aria-label="${esc(_tr('移除收藏'))}">${azuSvg("x", "11px", "×")}</button></span>`).join('');
     snipWrap.querySelectorAll('.gw-snip-run').forEach((b) => {
       b.onclick = () => {
         const cmd = loadSnips()[Number(b.getAttribute('data-idx'))];

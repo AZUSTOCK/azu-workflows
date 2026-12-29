@@ -72,7 +72,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           persist-credentials: false
 
@@ -82,14 +82,15 @@ jobs:
           python-version: ${{ inputs.python_version }}
 
       - name: Checkout shared link checker
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
-          repository: AZUSTOCK/azu-workflows
-          ref: main
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
           path: .azu-shared-workflows
           sparse-checkout: |
             tools
             scripts
+            .github/actions/discord-notify
           persist-credentials: false
 
       - name: Run external link check
@@ -116,15 +117,13 @@ jobs:
       - name: Notify Discord on broken links
         if: failure()
         continue-on-error: true
-        env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-          DISCORD_THREAD_ID: ${{ inputs.discord_thread_id }}
-        run: |
-          if [ -z "${DISCORD_WEBHOOK}" ]; then
-            echo "DISCORD_WEBHOOK not set; skipping Discord notification."
-            exit 0
-          fi
-          python .azu-shared-workflows/scripts/discord_notify_event.py --event link_check_failed --workflow "$GITHUB_WORKFLOW"
+        uses: ./.azu-shared-workflows/.github/actions/discord-notify
+        with:
+          event: link_check_failed
+          webhook_url: ${{ secrets.DISCORD_WEBHOOK }}
+          workflow_name: ${{ github.workflow }}
+          thread_id: ${{ inputs.discord_thread_id }}
+          script_path: .azu-shared-workflows/scripts/discord_notify_event.py
 
       - name: Clean up shared tools checkout
         if: always()

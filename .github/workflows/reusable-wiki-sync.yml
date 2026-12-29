@@ -43,15 +43,19 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Checkout azu-workflows scripts
-        if: ${{ github.repository != 'AZUSTOCK/azu-workflows' }}
-        uses: actions/checkout@v4
+        if: ${{ github.repository != job.workflow_repository }}
+        uses: actions/checkout@v6
         with:
-          repository: AZUSTOCK/azu-workflows
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
           sparse-checkout: scripts/wiki_sync.py
           path: .azu-wf-scripts
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5

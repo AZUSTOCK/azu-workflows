@@ -206,8 +206,10 @@ class TestUnifiedCli(unittest.TestCase):
         self.assertEqual(azu_workflows.get_version(), m.group(1))
 
         pub_txt = (azu_paths.PKG_ROOT / ".github" / "workflows" / "pypi-publish.yml").read_text(encoding="utf-8")
-        self.assertIn("scripts/verify_distributions.py", pub_txt)
-        self.assertIn("twine check --strict dist/*", pub_txt)
+        self.assertIn("./.github/workflows/reusable-pypi-publish.yml", pub_txt)
+        reusable_txt = (azu_paths.PKG_ROOT / ".github" / "workflows" / "reusable-pypi-publish.yml").read_text(encoding="utf-8")
+        self.assertIn("scripts/verify_distributions.py", reusable_txt)
+        self.assertIn("twine check --strict", reusable_txt)
 
 
     def test_embed_studio_and_init_workflow_decouple_writes_when_installed(self):

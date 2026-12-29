@@ -156,6 +156,7 @@ jobs:
     uses: ./.github/workflows/reusable-discord-release.yml
     with:
       site_url: "https://github.com/AZUSTOCK/azu-workflows"
+      pypi_package: "azu-workflows"
       author_mode: "owner"
       silent_tags: "PATCH"
       tag: ${{ github.event_name == 'release' && github.event.release.tag_name || needs.log-release.outputs.tag }}

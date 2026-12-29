@@ -1,4 +1,5 @@
 (function () {
+  const svgIcon = (k, sz, fb) => (typeof window !== "undefined" && typeof window.azuSvg === "function" ? window.azuSvg(k, sz, fb) : (fb || ""));
   if (window.AzuDiffUI && window.AzuSaveGuard) return;
 
   function esc(s) {
@@ -16,7 +17,7 @@
     const style = document.createElement("style");
     style.id = "azu-diff-ui-style";
     style.textContent = `
-      .azu-diff-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; margin: 0; padding: 0; scrollbar-width: none; scroll-behavior: smooth; }
+      .azu-diff-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; margin: 0; padding: 0; scrollbar-width: none; }
       .azu-diff-tabs::-webkit-scrollbar { display: none; height: 0; }
       .azu-diff-tab { flex: 0 0 auto; white-space: nowrap; height: 30px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 7px; border: 1px solid rgba(148,163,184,.28); background: rgba(15,23,42,.55); color: #cbd5e1; font: 600 12px/1 ui-monospace, Consolas, monospace; cursor: pointer; }
       .azu-diff-tab.active { border-color: #38bdf8; background: rgba(56,189,248,.14); color: #e0f2fe; }
@@ -51,7 +52,7 @@
       .azu-diff-file-nav .azu-diff-nav-count { height: 100%; display: inline-flex; align-items: center; justify-content: center; color: #e0f2fe; font-weight: 700; min-width: 38px; text-align: center; }
       .azu-diff-actions { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; flex-wrap: nowrap; }
       .azu-diff-nav-grp { display: inline-flex; align-items: center; height: 30px; box-sizing: border-box; border: 1px solid rgba(148,163,184,.28); border-radius: 7px; overflow: hidden; flex-shrink: 0; background: rgba(15,23,42,.55); }
-      .azu-diff-nav-btn { padding: 4px 8px; border: 0; background: transparent; color: #cbd5e1; font: 700 12px/1.3 system-ui, sans-serif; cursor: pointer; transition: background .15s ease, color .15s ease; }
+      .azu-diff-nav-btn { display: inline-flex; align-items: center; justify-content: center; height: 100%; padding: 0 8px; border: 0; border-radius: 0; background: transparent; color: #cbd5e1; font: 700 12px/1 system-ui, sans-serif; cursor: pointer; transition: background .15s ease, color .15s ease; }
       .azu-diff-nav-btn:hover:not(:disabled) { background: rgba(56,189,248,.16); color: #e0f2fe; }
       .azu-diff-nav-btn:disabled { opacity: .4; cursor: not-allowed; }
       .azu-diff-nav-count { padding: 0 6px; font: 600 11px/1.3 ui-monospace, Consolas, monospace; color: #94a3b8; border-left: 1px solid rgba(148,163,184,.2); border-right: 1px solid rgba(148,163,184,.2); user-select: none; }
@@ -85,7 +86,7 @@
       .azu-diff-uni td.azu-diff-code { white-space: pre; width: 100%; }
       .azu-diff-uni tr.azu-diff-split-hunk td { background: rgba(56,189,248,.08); color: #38bdf8; font-weight: 700; padding: 4px 8px; border-bottom: 1px solid rgba(56,189,248,.2); }
       .azu-diff-mode-grp { display: inline-flex; align-items: stretch; height: 30px; box-sizing: border-box; border: 1px solid rgba(148,163,184,.28); border-radius: 7px; overflow: hidden; flex-shrink: 0; }
-      .azu-diff-mode-btn { padding: 4px 10px; border: 0; background: rgba(15,23,42,.55); color: #94a3b8; font: 600 11.5px/1.3 system-ui, sans-serif; cursor: pointer; transition: background .15s ease, color .15s ease; }
+      .azu-diff-mode-btn { display: inline-flex; align-items: center; justify-content: center; height: 100%; padding: 0 10px; border: 0; border-radius: 0; background: rgba(15,23,42,.55); color: #94a3b8; font: 600 11.5px/1 system-ui, sans-serif; cursor: pointer; transition: background .15s ease, color .15s ease; }
       .azu-diff-mode-btn + .azu-diff-mode-btn { border-left: 1px solid rgba(148,163,184,.25); }
       .azu-diff-mode-btn.active { background: rgba(56,189,248,.18); color: #e0f2fe; }
       .azu-diff-split-wrap { margin: 6px 0 0; border-radius: 8px; border: 1px solid rgba(148,163,184,.22); background: #020617; overflow: auto; scrollbar-gutter: stable; max-height: 420px; }
@@ -662,7 +663,7 @@
           : `<td class="azu-diff-ln"></td><td class="azu-diff-sign is-empty"></td><td class="azu-diff-code azu-diff-empty-cell"></td>`;
         const actTd = allowRevert
           ? (i === 0
-            ? `<td class="azu-diff-act"><button type="button" class="azu-diff-revert-btn" data-azu-revert-block="${blockId}" data-azu-ui-title="diffRevertBlock" data-azu-ui-title-fb="Revert this block" title="${revertTitle}">&#8594;</button></td>`
+            ? `<td class="azu-diff-act"><button type="button" class="azu-diff-revert-btn" data-azu-revert-block="${blockId}" data-azu-ui-title="diffRevertBlock" data-azu-ui-title-fb="Revert this block" title="${revertTitle}">${svgIcon("undo", "12px", "&#8594;")}</button></td>`
             : `<td class="azu-diff-act"></td>`)
           : "";
         const rTd = hasR
@@ -741,7 +742,7 @@
       const makeActTd = () => {
         if (!allowRevert) return "";
         if (firstRow) {
-          return `<td class="azu-diff-act"><button type="button" class="azu-diff-revert-btn" data-azu-revert-block="${blockId}" data-azu-ui-title="diffRevertBlock" data-azu-ui-title-fb="Revert this block" title="${revertTitle}">&#8595;</button></td>`;
+          return `<td class="azu-diff-act"><button type="button" class="azu-diff-revert-btn" data-azu-revert-block="${blockId}" data-azu-ui-title="diffRevertBlock" data-azu-ui-title-fb="Revert this block" title="${revertTitle}">${svgIcon("undo", "12px", "&#8595;")}</button></td>`;
         }
         return `<td class="azu-diff-act"></td>`;
       };
@@ -980,9 +981,9 @@
         (typeof cur.new_text === "string" || cur.new_text === null) &&
         cur.has_changes !== false;
       const navHtml = `<div class="azu-diff-nav-grp">` +
-        `<button type="button" class="azu-diff-nav-btn" data-azu-chg-dir="-1" data-azu-ui-title="diffPrevChange" data-azu-ui-title-fb="Previous change" title="${esc(uiStr("diffPrevChange", "Previous change"))}">&#8593;</button>` +
+        `<button type="button" class="azu-diff-nav-btn" data-azu-chg-dir="-1" data-azu-ui-title="diffPrevChange" data-azu-ui-title-fb="Previous change" title="${esc(uiStr("diffPrevChange", "Previous change"))}">${svgIcon("arrowUp", "13px", "&#8593;")}</button>` +
         `<span class="azu-diff-nav-count">0/0</span>` +
-        `<button type="button" class="azu-diff-nav-btn" data-azu-chg-dir="1" data-azu-ui-title="diffNextChange" data-azu-ui-title-fb="Next change" title="${esc(uiStr("diffNextChange", "Next change"))}">&#8595;</button>` +
+        `<button type="button" class="azu-diff-nav-btn" data-azu-chg-dir="1" data-azu-ui-title="diffNextChange" data-azu-ui-title-fb="Next change" title="${esc(uiStr("diffNextChange", "Next change"))}">${svgIcon("arrowDown", "13px", "&#8595;")}</button>` +
         `</div>`;
       const curRevCount = cur._revertCount || 0;
       const resetRevHtml = (!curUnapplied && curRevCount > 0)
@@ -1009,14 +1010,14 @@
 
       const fileNavDisabled = list.length <= 1 ? " disabled" : "";
       const fileNavHtml = `<div class="azu-diff-file-nav">` +
-        `<button type="button" class="azu-diff-nav-btn" data-azu-file-dir="-1"${fileNavDisabled} title="${esc(uiStr("diffPrevFile", "Previous file"))}">&#8249;</button>` +
+        `<button type="button" class="azu-diff-nav-btn" data-azu-file-dir="-1"${fileNavDisabled} title="${esc(uiStr("diffPrevFile", "Previous file"))}">${svgIcon("chevronLeft", "13px", "&#8249;")}</button>` +
         `<span class="azu-diff-nav-count" title="${esc(uiStr("diffFileCountTitle", "Changed files (current / total)"))}">${activeIdx + 1}/${list.length}</span>` +
-        `<button type="button" class="azu-diff-nav-btn" data-azu-file-dir="1"${fileNavDisabled} title="${esc(uiStr("diffNextFile", "Next file"))}">&#8250;</button>` +
+        `<button type="button" class="azu-diff-nav-btn" data-azu-file-dir="1"${fileNavDisabled} title="${esc(uiStr("diffNextFile", "Next file"))}">${svgIcon("chevronRight", "13px", "&#8250;")}</button>` +
         `</div>`;
       const tabsShellHtml = `<div class="azu-diff-tabs-shell">` +
-        `<button type="button" class="azu-diff-tabs-edge is-left" data-azu-tabs-scroll="-1" title="${esc(uiStr("diffScrollLeft", "Scroll left for more files"))}" aria-label="${esc(uiStr("diffScrollLeft", "Scroll left for more files"))}" disabled>&#8249;</button>` +
+        `<button type="button" class="azu-diff-tabs-edge is-left" data-azu-tabs-scroll="-1" title="${esc(uiStr("diffScrollLeft", "Scroll left for more files"))}" aria-label="${esc(uiStr("diffScrollLeft", "Scroll left for more files"))}" disabled>${svgIcon("chevronLeft", "13px", "&#8249;")}</button>` +
         `<div class="azu-diff-tabs-viewport"><div class="azu-diff-tabs">${tabsHtml}</div></div>` +
-        `<button type="button" class="azu-diff-tabs-edge is-right" data-azu-tabs-scroll="1" title="${esc(uiStr("diffScrollRight", "Scroll right for more files"))}" aria-label="${esc(uiStr("diffScrollRight", "Scroll right for more files"))}" disabled>&#8250;</button>` +
+        `<button type="button" class="azu-diff-tabs-edge is-right" data-azu-tabs-scroll="1" title="${esc(uiStr("diffScrollRight", "Scroll right for more files"))}" aria-label="${esc(uiStr("diffScrollRight", "Scroll right for more files"))}" disabled>${svgIcon("chevronRight", "13px", "&#8250;")}</button>` +
         `</div>`;
 
       const diffTableHtml = renderDiffHtml(cur.diff_text !== undefined ? cur.diff_text : cur.diff, viewMode, { allowRevert: canRevert, oldLabel: opts.oldLabel, newLabel: opts.newLabel });
@@ -1060,7 +1061,7 @@
         }
         if (activeTabEl) {
           if (typeof window.azuScrollItemIfClipped === "function") {
-            window.azuScrollItemIfClipped(nextTabsEl, activeTabEl, { smooth: false, tolerance: 1 });
+            window.azuScrollItemIfClipped(nextTabsEl, activeTabEl, { smooth: false, tolerance: 1, padLeft: 18, padRight: 18 });
           } else {
             const leftEdge = activeTabEl.offsetLeft;
             const rightEdge = leftEdge + activeTabEl.offsetWidth;
@@ -1216,7 +1217,7 @@
             <h3>${esc(opts.title || uiStr("diffTitle", "Diff Preview"))}</h3>
             ${opts.subtitle ? `<div class="azu-diff-sub" id="azuDiffSub">${esc(opts.subtitle)}</div>` : `<div class="azu-diff-sub" id="azuDiffSub" style="display:none;"></div>`}
           </div>
-          <button type="button" class="azu-diff-btn" id="azuDiffCloseBtn">${esc(uiStr("close", "Close"))}</button>
+          <button type="button" class="azu-diff-btn" id="azuDiffCloseBtn" title="${esc(uiStr("close", "Close"))}" aria-label="${esc(uiStr("close", "Close"))}">${svgIcon("x", "14px", esc(uiStr("close", "Close")))}</button>
         </div>
         <div class="azu-diff-body">
           ${previewBoxHtml}
@@ -1571,7 +1572,7 @@
               ` : ''}
               <button type="button" class="azu-diff-btn" data-accept-all>${esc(tx('Accept All'))}</button>
               <button type="button" class="azu-diff-btn" data-keep-all>${esc(tx('Keep All Original'))}</button>
-              <button type="button" class="azu-diff-btn" data-act="cancel">${esc(tx('Close (Esc)'))}</button>
+              <button type="button" class="azu-diff-btn" data-act="cancel" title="${esc(tx('Close (Esc)'))}" aria-label="${esc(tx('Close (Esc)'))}">${svgIcon("x", "14px", esc(tx('Close (Esc)')))}</button>
             </div>
           </div>
           <div class="azu-diff-rev-split">
@@ -1918,7 +1919,7 @@
             <div style="display:flex;align-items:center;gap:6px;">
               <button type="button" class="azu-diff-btn primary" data-h-view="diff">${esc(tx('Code Diff'))}</button>
               <button type="button" class="azu-diff-btn" data-h-view="preview">${esc(tx('Preview'))}</button>
-              <button type="button" class="azu-diff-btn" data-h-act="close">${esc(tx('Close (Esc)'))}</button>
+              <button type="button" class="azu-diff-btn" data-h-act="close" title="${esc(tx('Close (Esc)'))}" aria-label="${esc(tx('Close (Esc)'))}">${svgIcon("x", "14px", esc(tx('Close (Esc)')))}</button>
             </div>
           </div>
           <div class="azu-diff-rev-split">
