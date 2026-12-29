@@ -489,7 +489,7 @@ class TestSharedLibEngine(unittest.TestCase):
         from tools import hub_server, tool_runtime
         from scripts.version_log_studio import version_engine
         with tempfile.TemporaryDirectory() as tmp:
-            proj = Path(tmp)
+            proj = Path(tmp).resolve()
             azu = proj / ".azuworkflows"
             azu.mkdir()
             (azu / "hub_config.json").write_text('{"brand": "AZU TEST", "tools": []}\n', encoding="utf-8")

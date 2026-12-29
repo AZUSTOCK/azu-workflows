@@ -784,6 +784,73 @@ $('ghLogoutBtn').onclick = async () => {
     }
   });
 };
+function _isGhRunDetailDone(d) {
+  const st = String((d && d.status) || '').toLowerCase();
+  const conc = String((d && d.conclusion) || '').toLowerCase();
+  return st === 'completed' || Boolean(conc);
+}
+function _ghRunDetailSig(d, res) {
+  const jobs = Array.isArray(d && d.jobs) ? d.jobs : [];
+  const jSig = jobs.map((j) => {
+    const steps = Array.isArray(j && j.steps) ? j.steps : [];
+    const sSig = steps.map((s) => `${s.number || ''}:${s.name || ''}:${s.status || ''}:${s.conclusion || ''}:${s.completedAt || ''}`).join(',');
+    return `${j.databaseId || j.name || ''}:${j.status || ''}:${j.conclusion || ''}:${j.completedAt || ''}[${sSig}]`;
+  }).join('|');
+  return `${(d && d.status) || ''}|${(d && d.conclusion) || ''}|${Boolean(res && (res.failed_log || res.has_failed_log))}|${jSig}`;
+}
+const ghRunDetailAutoPoll = (() => {
+  let timer = null;
+  let inFlight = false;
+  let tickCount = 0;
+  let failCount = 0;
+  const INTERVAL_MS = 8000;
+  const MAX_TICKS = 90;
+  const MAX_FAILS = 4;
+  const stop = () => {
+    if (timer) { clearInterval(timer); timer = null; }
+    inFlight = false;
+    tickCount = 0;
+    failCount = 0;
+  };
+  const isActiveRunModal = () => {
+    const bd = $('ghDetailBackdrop');
+    const ctx = state.ghDetailOpenCtx;
+    return Boolean(bd && bd.classList.contains('open') && ctx && ctx.kind === 'run' && !ctx.done);
+  };
+  const sync = () => {
+    if (!isActiveRunModal()) { stop(); return; }
+    if (document.hidden) {
+      if (timer) { clearInterval(timer); timer = null; }
+      return;
+    }
+    if (!timer) {
+      timer = setInterval(async () => {
+        if (!isActiveRunModal() || document.hidden) {
+          if (!isActiveRunModal()) stop();
+          else if (timer) { clearInterval(timer); timer = null; }
+          return;
+        }
+        if (inFlight) return;
+        tickCount += 1;
+        if (tickCount > MAX_TICKS) { stop(); return; }
+        const ctx = state.ghDetailOpenCtx;
+        inFlight = true;
+        try {
+          await openGhItemDetail('run', ctx.ref, ctx.title, ctx.extraDate || '', ctx.presetUrl || '', { forceRefresh: true, silent: true });
+          failCount = 0;
+        } catch (_) {
+          failCount += 1;
+          if (failCount >= MAX_FAILS) stop();
+        } finally {
+          inFlight = false;
+        }
+      }, INTERVAL_MS);
+    }
+  };
+  document.addEventListener('visibilitychange', sync);
+  return { sync, stop };
+})();
+
 let _ghDetailBeforeClose = null;
 let _ghDetailClosing = false;
 async function closeGhDetailModal(force = false) {
@@ -796,6 +863,7 @@ async function closeGhDetailModal(force = false) {
       const allow = await _ghDetailBeforeClose();
       if (!allow) return false;
     }
+    ghRunDetailAutoPoll.stop();
     _ghDetailBeforeClose = null;
     state.ghDetailOpenCtx = null;
     bd.classList.remove('open');
@@ -874,30 +942,58 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
   const body = $('ghDetailBody');
   const badge = $('ghDetailBadge');
   const ext = $('ghDetailExtLink');
-  if (typeof _ghDetailBeforeClose === 'function') {
-    if (_ghDetailClosing) return;
-    _ghDetailClosing = true;
-    let allow = true;
-    try { allow = await _ghDetailBeforeClose(); } finally { _ghDetailClosing = false; }
-    if (!allow) return;
+  const silent = Boolean(
+    opts && opts.silent && kind === 'run'
+    && bd && bd.classList.contains('open')
+    && state.ghDetailOpenCtx && state.ghDetailOpenCtx.kind === 'run'
+    && String(state.ghDetailOpenCtx.ref) === String(ref)
+  );
+  let prevRunSnap = null;
+  if (silent) {
+    const prevCtx = state.ghDetailOpenCtx;
+    const prevOpenJobs = new Set();
+    body.querySelectorAll('details[data-gh-job-key]').forEach((el) => {
+      if (el.open) prevOpenJobs.add(el.dataset.ghJobKey);
+    });
+    const leftPane = body.querySelector('.gw-gh-run-left');
+    const rightLog = $('ghRunLogBody');
+    prevRunSnap = {
+      sig: prevCtx.sig || '',
+      wasDone: Boolean(prevCtx.done),
+      openJobs: prevOpenJobs,
+      leftScroll: leftPane ? leftPane.scrollTop : 0,
+      rightScroll: rightLog ? rightLog.scrollTop : 0,
+      viewer: prevCtx.runViewer ? { ...prevCtx.runViewer } : null,
+    };
+  } else {
+    if (typeof _ghDetailBeforeClose === 'function') {
+      if (_ghDetailClosing) return;
+      _ghDetailClosing = true;
+      let allow = true;
+      try { allow = await _ghDetailBeforeClose(); } finally { _ghDetailClosing = false; }
+      if (!allow) return;
+    }
+    ghRunDetailAutoPoll.stop();
+    _ghDetailBeforeClose = null;
+    if (modalBox) modalBox.classList.toggle('is-split', kind === 'release' || kind === 'run');
   }
-  _ghDetailBeforeClose = null;
-  if (modalBox) modalBox.classList.toggle('is-split', kind === 'release' || kind === 'run');
   const reqId = ++state.ghDetailReqId;
   const tgt = $('targetDir').value.trim();
   const cacheKey = `${tgt}|${kind}|${ref}`;
 
-  $('ghDetailTitle').textContent = title || ref;
-  badge.style.display = 'none';
-  if (presetUrl) {
-    ext.href = presetUrl;
-    ext.style.display = '';
-  } else {
-    ext.style.display = 'none';
+  if (!silent) {
+    $('ghDetailTitle').textContent = title || ref;
+    badge.style.display = 'none';
+    if (presetUrl) {
+      ext.href = presetUrl;
+      ext.style.display = '';
+    } else {
+      ext.style.display = 'none';
+    }
+    body.innerHTML = '<div style="padding:8px 2px;color:var(--muted);font-size:12.5px;">載入細項資訊中...</div>';
+    bd.classList.add('open');
+    if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(bd);
   }
-  body.innerHTML = '<div style="padding:8px 2px;color:var(--muted);font-size:12.5px;">載入細項資訊中...</div>';
-  bd.classList.add('open');
-  if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(bd);
 
   try {
     const _prChecksSig = (rollup) => (Array.isArray(rollup) ? rollup : []).map((c) => `${c.name || c.context || ''}:${c.status || ''}:${c.conclusion || c.state || ''}`).join('|');
@@ -935,9 +1031,22 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
       state.ghDetailCache.set(cacheKey, { ts: Date.now(), res });
     }
     if (reqId !== state.ghDetailReqId) return;
+    if (silent && (!bd || !bd.classList.contains('open'))) return;
     const d = res.data || {};
     if (d.url) { ext.href = d.url; ext.style.display = ''; }
     if (kind === 'run') {
+      const done = _isGhRunDetailDone(d);
+      const sig = _ghRunDetailSig(d, res);
+      if (silent && prevRunSnap && sig === prevRunSnap.sig) {
+        if (state.ghDetailOpenCtx) {
+          state.ghDetailOpenCtx.status = String(d.status || '');
+          state.ghDetailOpenCtx.conclusion = String(d.conclusion || '');
+          state.ghDetailOpenCtx.done = done;
+        }
+        ghRunDetailAutoPoll.sync();
+        return;
+      }
+      if (silent && state.ghJobLogCache) state.ghJobLogCache.clear();
       const conc = d.conclusion || d.status || '';
       badge.textContent = conc;
       badge.className = 'azu-pill ' + (conc === 'success' ? 'ok' : (conc === 'failure' ? 'warn' : ''));
@@ -956,8 +1065,11 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
             const jc = j.conclusion === 'success' ? 'ok' : (j.conclusion === 'failure' ? 'warn' : '');
             const steps = Array.isArray(j.steps) ? j.steps : [];
             const jDur = _fmtStepDur(j.startedAt, j.completedAt);
-            const autoOpen = jobs.length === 1 || j.conclusion === 'failure' || jIdx === 0;
             const jobIdStr = j.databaseId ? String(j.databaseId) : '';
+            const jobKey = jobIdStr || String(j.name || jIdx);
+            const autoOpen = (silent && prevRunSnap)
+              ? prevRunSnap.openJobs.has(jobKey)
+              : (jobs.length === 1 || j.conclusion === 'failure' || jIdx === 0);
             const stepsHtml = steps.length
               ? `<div class="gw-gh-steps-list">` + steps.map((st, sIdx) => {
                   const sc = String(st.conclusion || st.status || '').toLowerCase();
@@ -972,10 +1084,11 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
               ? `<div class="gw-gh-job-log-bar"><span style="font-size:11px;color:var(--muted);">Job #${esc(jobIdStr)}</span><button type="button" class="azu-btn xs" data-gh-job-full-btn="1" data-gh-job-id="${esc(jobIdStr)}" data-gh-job-name="${esc(j.name || 'Job')}">檢視完整 Job Log</button></div>`
               : '';
             const metaTxt = [steps.length ? `${steps.length} 步驟` : '', jDur].filter(Boolean).join(' · ');
-            return `<details class="azu-collapse"${autoOpen ? ' open' : ''}><summary class="azu-collapse-head"><span style="display:inline-flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto;"><span class="azu-chev" data-svg="chevronRight"></span><span style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(j.name || 'Job')}">${esc(j.name || 'Job')}</span>${metaTxt ? `<span style="font-size:11px;color:var(--muted);font-weight:400;flex-shrink:0;">${esc(metaTxt)}</span>` : ''}</span><span class="azu-collapse-meta" style="flex-shrink:0;"><span class="azu-pill ${jc}" style="font-size:10.5px;">${esc(j.conclusion || j.status || '')}</span></span></summary><div class="azu-collapse-body">${stepsHtml}${logBar}</div></details>`;
+            return `<details class="azu-collapse" data-gh-job-key="${esc(jobKey)}"${autoOpen ? ' open' : ''}><summary class="azu-collapse-head"><span style="display:inline-flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto;"><span class="azu-chev" data-svg="chevronRight"></span><span style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(j.name || 'Job')}">${esc(j.name || 'Job')}</span>${metaTxt ? `<span style="font-size:11px;color:var(--muted);font-weight:400;flex-shrink:0;">${esc(metaTxt)}</span>` : ''}</span><span class="azu-collapse-meta" style="flex-shrink:0;"><span class="azu-pill ${jc}" style="font-size:10.5px;">${esc(j.conclusion || j.status || '')}</span></span></summary><div class="azu-collapse-body">${stepsHtml}${logBar}</div></details>`;
           }).join('')
         : '<div style="font-size:12px;color:var(--muted);padding:10px;">此執行紀錄尚無 Job 明細。</div>';
       const hasFailedSummary = Boolean(res.failed_log || res.has_failed_log);
+      const tr = (s) => (typeof window.azuTranslateText === 'function' ? window.azuTranslateText(s) : s);
       body.innerHTML = [
         `<div style="flex:0 0 auto;display:flex;flex-direction:column;gap:6px;">
           <div style="font-size:12px;color:var(--muted);" class="mono">Workflow: ${esc(d.workflowName || '')} · Branch: ${esc(d.headBranch || '')} · Event: ${esc(d.event || '')}</div>
@@ -983,7 +1096,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
         </div>`,
         `<div class="gw-gh-run-split">
           <div class="gw-gh-run-left">
-            <div style="font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:space-between;"><span>Jobs 與執行步驟</span><span style="font-size:11px;color:var(--muted);font-weight:400;">點選步驟查看輸出</span></div>
+            <div style="font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:space-between;"><span>Jobs 與執行步驟</span><span style="font-size:11px;color:${done ? 'var(--muted)' : 'var(--warn)'};font-weight:400;">${esc(tr(done ? '點選步驟查看輸出' : '即時更新中 (8s)'))}</span></div>
             ${jobsHtml}
           </div>
           <div class="azu-splitter" data-split-key="gw-gh-run" data-split-var="--gw-gh-run-left" data-split-min="240" data-split-other-min="300" title="拖曳調整左右寬度（雙擊重設）"></div>
@@ -1143,15 +1256,53 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
       if (modeFailBtn) modeFailBtn.onclick = () => { runViewer.mode = 'fail'; renderRunRightPane(); };
       if (copyBtn) copyBtn.onclick = () => { if (runViewer.currentText) copyTextWithToast(runViewer.currentText); };
 
-      const autoStep = stepBtns.find((b) => b.dataset.ghJobId && (b.dataset.ghStepConc === 'failure' || b.dataset.ghStepConc === 'cancelled' || b.dataset.ghStepConc === 'timed_out'))
-        || stepBtns.find((b) => b.dataset.ghJobId);
-      if (autoStep) {
-        autoStep.click();
-      } else if (hasFailedSummary) {
-        runViewer.mode = 'fail';
-        renderRunRightPane();
+      const restoreFromSnap = Boolean(silent && prevRunSnap);
+      if (restoreFromSnap) {
+        const leftPane = body.querySelector('.gw-gh-run-left');
+        if (leftPane) leftPane.scrollTop = prevRunSnap.leftScroll || 0;
       }
-      state.ghDetailOpenCtx = { kind: 'run', ref: String(d.databaseId || ref), title: title || `Run #${ref}`, extraDate, presetUrl: d.url || presetUrl, status: String(d.status || ''), conclusion: String(d.conclusion || '') };
+      const pv = restoreFromSnap ? prevRunSnap.viewer : null;
+      let restored = false;
+      if (pv && pv.mode === 'fail' && hasFailedSummary) {
+        runViewer.mode = 'fail';
+        restored = true;
+        renderRunRightPane().then(() => { if (logBodyEl) logBodyEl.scrollTop = prevRunSnap.rightScroll || 0; });
+      } else if (pv && pv.jobId) {
+        if (pv.mode === 'step' && pv.stepName) {
+          const matchBtn = stepBtns.find((b) => b.dataset.ghJobId === pv.jobId && b.dataset.ghStepName === pv.stepName);
+          if (matchBtn) {
+            stepBtns.forEach((b) => b.classList.toggle('active', b === matchBtn));
+            runViewer.jobId = pv.jobId;
+            runViewer.jobName = pv.jobName || matchBtn.dataset.ghJobName || 'Job';
+            runViewer.stepName = pv.stepName;
+            runViewer.mode = 'step';
+            restored = true;
+            renderRunRightPane().then(() => { if (logBodyEl) logBodyEl.scrollTop = prevRunSnap.rightScroll || 0; });
+          }
+        } else if (pv.mode === 'full') {
+          runViewer.jobId = pv.jobId;
+          runViewer.jobName = pv.jobName || 'Job';
+          runViewer.stepName = '';
+          runViewer.mode = 'full';
+          restored = true;
+          renderRunRightPane().then(() => { if (logBodyEl) logBodyEl.scrollTop = prevRunSnap.rightScroll || 0; });
+        }
+      }
+      if (!restored) {
+        const autoStep = stepBtns.find((b) => b.dataset.ghJobId && (b.dataset.ghStepConc === 'failure' || b.dataset.ghStepConc === 'cancelled' || b.dataset.ghStepConc === 'timed_out'))
+          || stepBtns.find((b) => b.dataset.ghJobId);
+        if (autoStep) {
+          autoStep.click();
+        } else if (hasFailedSummary) {
+          runViewer.mode = 'fail';
+          renderRunRightPane();
+        }
+      }
+      state.ghDetailOpenCtx = { kind: 'run', ref: String(d.databaseId || ref), title: title || `Run #${ref}`, extraDate, presetUrl: d.url || presetUrl, status: String(d.status || ''), conclusion: String(d.conclusion || ''), done, sig, runViewer };
+      ghRunDetailAutoPoll.sync();
+      if (restoreFromSnap && !prevRunSnap.wasDone && done && typeof loadGithubOverview === 'function') {
+        loadGithubOverview({ silent: true });
+      }
     } else if (kind === 'release') {
       badge.textContent = d.isDraft ? 'Draft' : (d.isPrerelease ? 'Prerelease' : 'Published');
       badge.className = 'azu-pill ' + (d.isDraft ? 'warn' : 'ok');
@@ -1440,6 +1591,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
     }
   } catch (err) {
     if (reqId !== state.ghDetailReqId) return;
+    if (silent) throw err;
     body.innerHTML = `<div style="padding:12px;color:var(--err);font-size:12.5px;">${esc(err.message || '載入細項失敗')}</div>`;
   }
 }
@@ -1464,9 +1616,8 @@ window.gwSyncOpenGhDetailModal = function gwSyncOpenGhDetailModal(overview) {
   } else if (ctx.kind === 'run') {
     const list = Array.isArray(ov.runs) ? ov.runs : [];
     const match = list.find((r) => String((r && r.databaseId) || '').trim() === String(ctx.ref || '').trim());
-    if (match && (String(match.status || '') !== String(ctx.status || '') || String(match.conclusion || '') !== String(ctx.conclusion || ''))) {
-      if (state.ghJobLogCache) state.ghJobLogCache.clear();
-      openGhItemDetail('run', ctx.ref, ctx.title, ctx.extraDate || '', match.url || ctx.presetUrl || '', { forceRefresh: true });
+    if (match && (!_isGhRunDetailDone(match) || String(match.status || '') !== String(ctx.status || '') || String(match.conclusion || '') !== String(ctx.conclusion || ''))) {
+      openGhItemDetail('run', ctx.ref, ctx.title, ctx.extraDate || '', match.url || ctx.presetUrl || '', { forceRefresh: true, silent: true }).catch(() => {});
     }
   } else if (ctx.kind === 'pr') {
     const list = Array.isArray(ov.prs) ? ov.prs : [];

@@ -47,21 +47,29 @@ def make_auto_close_state() -> dict:
 
 def record_heartbeat(state: dict, payload: dict | None = None) -> None:
     now = time.monotonic()
-    state["last_seen"] = now
-    state["client_connected"] = True
     visible = state.get("visible", True)
     cid = ""
     if isinstance(payload, dict):
         if "visible" in payload:
             visible = bool(payload["visible"])
-            state["visible"] = visible
         cid = str(payload.get("client_id") or "").strip()
     if cid:
+        state["last_seen"] = now
+        state["client_connected"] = True
+        state["visible"] = visible
         clients = state.setdefault("clients", {})
         prev = clients.get(cid)
         if prev and prev.get("bye_at", 0.0) > 0.0 and not visible and (now - prev["bye_at"]) < 3.0:
             return
         clients[cid] = {"last_seen": now, "visible": visible, "bye_at": 0.0}
+        return
+    prev_bye = float(state.get("bye_at", 0.0))
+    if prev_bye > 0.0 and not visible and (now - prev_bye) < 3.0:
+        return
+    state["last_seen"] = now
+    state["client_connected"] = True
+    state["visible"] = visible
+    state["bye_at"] = 0.0
 
 
 def record_client_bye(state: dict, payload: dict | None = None) -> None:
@@ -80,7 +88,7 @@ def record_client_bye(state: dict, payload: dict | None = None) -> None:
 def _is_client_alive(entry: dict, cur: float) -> bool:
     last_seen = float(entry.get("last_seen", 0.0))
     bye_at = float(entry.get("bye_at", 0.0))
-    if bye_at > last_seen and (cur - bye_at) > 2.2:
+    if bye_at > 0.0 and bye_at >= last_seen and (cur - bye_at) > 2.2:
         return False
     idle_limit = 60.0 if entry.get("visible", True) else 86400.0
     return (cur - last_seen) <= idle_limit
@@ -94,8 +102,8 @@ def should_auto_shutdown(state: dict, now: float | None = None) -> bool:
     if isinstance(clients, dict) and clients:
         return not any(_is_client_alive(entry, cur) for entry in clients.values())
     idle = cur - state["last_seen"]
-    bye_at = state.get("bye_at", 0.0)
-    if bye_at > state["last_seen"] and (cur - bye_at) > 2.2:
+    bye_at = float(state.get("bye_at", 0.0))
+    if bye_at > 0.0 and bye_at >= state["last_seen"] and (cur - bye_at) > 2.2:
         return True
     idle_limit = 60.0 if state.get("visible", True) else 86400.0
     return idle > idle_limit

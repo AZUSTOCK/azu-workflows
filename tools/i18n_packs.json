@@ -5378,7 +5378,8 @@
     "將此分支設為受保護，防止誤刪與自動清理（僅套用於此 Repo）": "Protect this branch from deletion and merged cleanup (this repo only)",
     "已保護分支": "Protected branch",
     "已取消保護分支": "Unprotected branch",
-    "更新分支保護狀態失敗": "Failed to update branch protection"
+    "更新分支保護狀態失敗": "Failed to update branch protection",
+    "即時更新中 (8s)": "Live updating (8s)"
   },
   "zh_to_en_patterns": [
     [
@@ -15205,6 +15206,7 @@
     "Protect this branch from deletion and merged cleanup (this repo only)": "このブランチを削除およびマージ済みクリーンアップから保護（この Repo のみ）",
     "Protected branch": "ブランチを保護しました",
     "Unprotected branch": "ブランチの保護を解除しました",
-    "Failed to update branch protection": "ブランチ保護状態の更新に失敗しました"
+    "Failed to update branch protection": "ブランチ保護状態の更新に失敗しました",
+    "Live updating (8s)": "リアルタイム更新中 (8s)"
   }
 }

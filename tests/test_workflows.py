@@ -479,6 +479,25 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         t_after_tab2 = state["clients"]["tab_2"]["bye_at"] + 2.5
         self.assertTrue(tool_runtime.should_auto_shutdown(state, t_after_tab2))
 
+    def test_auto_close_handles_same_monotonic_tick_on_windows(self):
+        import sys
+        from unittest import mock
+        sys.path.insert(0, str(ROOT / "tools"))
+        import tool_runtime
+        with mock.patch.object(tool_runtime.time, "monotonic", return_value=100.0):
+            state = tool_runtime.make_auto_close_state()
+            tool_runtime.record_heartbeat(state, {"visible": True, "client_id": "tab_1"})
+            tool_runtime.record_client_bye(state, {"client_id": "tab_1"})
+            self.assertTrue(tool_runtime.should_auto_shutdown(state, 102.5))
+            # A subsequent visible heartbeat in the same tick clears bye_at
+            tool_runtime.record_heartbeat(state, {"visible": True, "client_id": "tab_1"})
+            self.assertFalse(tool_runtime.should_auto_shutdown(state, 102.5))
+            # Legacy single-client mode (no client_id)
+            legacy = tool_runtime.make_auto_close_state()
+            tool_runtime.record_heartbeat(legacy, {"visible": True})
+            tool_runtime.record_client_bye(legacy)
+            self.assertTrue(tool_runtime.should_auto_shutdown(legacy, 102.5))
+
 
 
     def test_log_utils_tracks_archived_dirs_and_skips_template(self):

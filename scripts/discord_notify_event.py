@@ -206,7 +206,17 @@ def send_webhook(webhook_url: str, payload: dict, *, thread_id: str = "") -> int
     return int(res["status"])
 
 
+def _ensure_utf8_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError, AttributeError):
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _ensure_utf8_stdio()
     parser = argparse.ArgumentParser(description="Send CI failure or Pages deploy notification to Discord.")
     parser.add_argument("--event", choices=("failure", "pages_success", "pypi_success", "link_check_failed"), required=True)
     parser.add_argument("--workflow", default=os.environ.get("GITHUB_WORKFLOW", ""))
