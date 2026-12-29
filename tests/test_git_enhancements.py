@@ -16,7 +16,7 @@ for _p in (str(ROOT), str(ROOT / "tools"), str(ROOT / "scripts")):
 
 import build_changelog  # noqa: E402
 from scripts.version_log_studio.version_engine import VersionLogEngine  # noqa: E402
-from tools import hub_server, init_workflow, repo_guard  # noqa: E402
+from tools import git_workbench, hub_server, init_workflow, repo_guard  # noqa: E402
 
 
 def _init_git_repo(repo: Path) -> None:
@@ -412,6 +412,256 @@ class TestGitWorkbenchSourceControl(unittest.TestCase):
             log_res = gw.git_term_log(0)
             cmds = [e.get("cmd", "") for e in log_res.get("entries", [])]
             self.assertTrue(any("commit.gpgsign" in c for c in cmds), cmds)
+
+
+    def test_gh_scope_refresh_modal_and_push_recovery_wiring(self):
+        self.assertIn("/api/git-wb/gh-setup-git", git_workbench._GIT_WB_POST_ROUTES)
+        self.assertIn("/api/git-wb/git-author-set", git_workbench._GIT_WB_POST_ROUTES)
+
+        shared_ui = (ROOT / "tools" / "shared_ui.js").read_text(encoding="utf-8")
+        self.assertIn("btn.innerHTML === htmlDuringBusy", shared_ui)
+
+        modals_js = (ROOT / "tools" / "shared_ui_modals.js").read_text(encoding="utf-8")
+        self.assertIn("autoAction: ''", modals_js)
+        self.assertIn("autoAct === 'refresh-scopes'", modals_js)
+
+        gw_term = (ROOT / "tools" / "git_workbench_assets" / "gw_terminal.js").read_text(encoding="utf-8")
+        self.assertIn("setupGitUrl: '/api/git-wb/gh-setup-git'", gw_term)
+        self.assertIn("setAuthorUrl: '/api/git-wb/git-author-set'", gw_term)
+        self.assertIn("window.gwOpenGhSetupModal = openGhSetupModal;", gw_term)
+
+        gw_gh = (ROOT / "tools" / "git_workbench_assets" / "gw_github.js").read_text(encoding="utf-8")
+        self.assertIn('id="ghRefreshScopeBtn"', gw_gh)
+        self.assertIn("autoAction: 'refresh-scopes'", gw_gh)
+
+        gw_core = (ROOT / "tools" / "git_workbench_assets" / "gw_core.js").read_text(encoding="utf-8")
+        self.assertIn("window.gwHandleGitActionError = gwHandleGitActionError;", gw_core)
+        self.assertIn("function openRebasePushRecoveryWizard(", gw_core)
+
+    def test_pull_fetch_ux_auto_sync_and_recovery_wiring(self):
+        gw_html = (ROOT / "tools" / "git_workbench.html").read_text(encoding="utf-8")
+        self.assertIn('id="gwFetchBtn"', gw_html)
+        self.assertIn('id="gwQuickFetchBtn"', gw_html)
+        self.assertIn('gw-pull-btn', gw_html)
+        gw_css = (ROOT / "tools" / "git_workbench_assets" / "git_workbench.css").read_text(encoding="utf-8")
+        self.assertIn(".gw-pull-btn", gw_css)
+        self.assertIn(".gw-fetch-btn", gw_css)
+        gw_core = (ROOT / "tools" / "git_workbench_assets" / "gw_core.js").read_text(encoding="utf-8")
+        self.assertIn("function _gwScheduleBgFetch(", gw_core)
+        self.assertIn("inspectRepo({ forceFetch: true })", gw_core)
+        self.assertIn("if (action === 'pull')", gw_core)
+        self.assertIn("rebase: true", gw_core)
+
+    def test_gh_repo_rename_validation_confirmation_and_origin_url_sync(self):
+        from tools import git_workbench_gh_ext as gh_ext
+
+        self.assertEqual(
+            gh_ext._rewrite_github_remote_repo_name("https://github.com/AZUSTOCK/old-repo.git", "new-repo"),
+            "https://github.com/AZUSTOCK/new-repo.git",
+        )
+        self.assertEqual(
+            gh_ext._rewrite_github_remote_repo_name("git@github.com:AZUSTOCK/old-repo.git", "new-repo"),
+            "git@github.com:AZUSTOCK/new-repo.git",
+        )
+        self.assertEqual(
+            gh_ext._rewrite_github_remote_repo_name("ssh://git@github.com/AZUSTOCK/old-repo.git", "new-repo"),
+            "ssh://git@github.com/AZUSTOCK/new-repo.git",
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            _init_git_repo(repo)
+            from tools import tool_runtime
+            subprocess.run(
+                ["git", "remote", "add", "origin", "https://github.com/AZUSTOCK/old-repo.git"],
+                cwd=str(repo),
+                check=True,
+            )
+            subprocess.run(
+                ["git", "remote", "set-url", "--push", "origin", "git@github.com:AZUSTOCK/old-repo.git"],
+                cwd=str(repo),
+                check=True,
+            )
+            self.assertEqual(tool_runtime.detect_github_slug(repo), "AZUSTOCK/old-repo")
+
+            bad_name = gh_ext.gh_repo_rename(repo, "../bad", confirm_name="../bad")
+            self.assertFalse(bad_name["ok"])
+
+            bad_confirm = gh_ext.gh_repo_rename(repo, "new-repo", confirm_name="wrong")
+            self.assertFalse(bad_confirm["ok"])
+
+            same_name = gh_ext.gh_repo_rename(repo, "old-repo", confirm_name="old-repo")
+            self.assertFalse(same_name["ok"])
+
+            def _fake_gh(_root, args, timeout=20):
+                if args[:2] == ["repo", "rename"]:
+                    return 0, "Renamed to AZUSTOCK/new-repo", ""
+                if args[:2] == ["repo", "view"]:
+                    return 0, json.dumps({
+                        "nameWithOwner": "AZUSTOCK/new-repo",
+                        "description": "Demo",
+                        "homepageUrl": "",
+                        "repositoryTopics": [],
+                        "url": "https://github.com/AZUSTOCK/new-repo",
+                    }), ""
+                return 0, "", ""
+
+            with mock.patch.object(gh_ext, "_run_gh", side_effect=_fake_gh):
+                res = gh_ext.gh_repo_rename(repo, "new-repo", confirm_name="new-repo")
+            self.assertTrue(res["ok"], res)
+            self.assertEqual(res["renamed_from"], "old-repo")
+            self.assertEqual(res["renamed_to"], "new-repo")
+            self.assertTrue(res["origin_updated"])
+            cur_origin = subprocess.run(
+                ["git", "remote", "get-url", "origin"],
+                cwd=str(repo),
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+            self.assertEqual(cur_origin, "https://github.com/AZUSTOCK/new-repo.git")
+            cur_push = subprocess.run(
+                ["git", "config", "--get", "remote.origin.pushurl"],
+                cwd=str(repo),
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+            self.assertEqual(cur_push, "git@github.com:AZUSTOCK/new-repo.git")
+            self.assertEqual(tool_runtime.detect_github_slug(repo), "AZUSTOCK/new-repo")
+
+        gw_html = (ROOT / "tools" / "git_workbench.html").read_text(encoding="utf-8")
+        self.assertIn('id="ghMetaRenameIn"', gw_html)
+        self.assertIn('id="ghMetaRenameBtn"', gw_html)
+        gw_gh = (ROOT / "tools" / "git_workbench_assets" / "gw_github.js").read_text(encoding="utf-8")
+        self.assertIn("/api/git-wb/gh-repo-rename", gw_gh)
+        self.assertIn("loadGithubOverview({ force: true })", gw_gh)
+
+    def test_branch_delete_and_clean_merged_with_remote_option(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            bare = base / "origin.git"
+            repo = base / "repo"
+            bare.mkdir()
+            repo.mkdir()
+            subprocess.run(["git", "init", "--bare", str(bare)], check=True, capture_output=True)
+            subprocess.run(["git", "init", "-b", "main", str(repo)], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "test@example.com"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", str(bare)], check=True, capture_output=True)
+            (repo / "README.md").write_text("hi\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "init"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "push", "-u", "origin", "main"], check=True, capture_output=True)
+
+            # Create and push feat/single, merge back to main
+            subprocess.run(["git", "-C", str(repo), "checkout", "-b", "feat/single"], check=True, capture_output=True)
+            (repo / "a.txt").write_text("a\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "feat a"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "push", "-u", "origin", "feat/single"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "checkout", "main"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "merge", "feat/single"], check=True, capture_output=True)
+
+            res = git_workbench.git_branch_delete(repo, "feat/single", delete_remote=True)
+            self.assertTrue(res["ok"])
+            self.assertTrue(res["remote_deleted"])
+            rem_heads = subprocess.run(["git", "-C", str(bare), "branch"], capture_output=True, text=True, check=True).stdout
+            self.assertNotIn("feat/single", rem_heads)
+
+            # Local-only branch with delete_remote=True should skip cleanly
+            subprocess.run(["git", "-C", str(repo), "branch", "feat/local-only"], check=True, capture_output=True)
+            res_loc = git_workbench.git_branch_delete(repo, "feat/local-only", delete_remote=True)
+            self.assertTrue(res_loc["ok"])
+            self.assertTrue(res_loc["remote_skipped"])
+            self.assertEqual(res_loc["remote_error"], "")
+
+            # Batch clean merged with delete_remote=True
+            subprocess.run(["git", "-C", str(repo), "checkout", "-b", "feat/batch"], check=True, capture_output=True)
+            (repo / "b.txt").write_text("b\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "feat b"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "push", "-u", "origin", "feat/batch"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "checkout", "main"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "merge", "feat/batch"], check=True, capture_output=True)
+
+            res_clean = git_workbench.git_branch_delete_merged(repo, delete_remote=True)
+            self.assertTrue(res_clean["ok"])
+            self.assertIn("feat/batch", res_clean["deleted"])
+            self.assertIn("feat/batch", res_clean["remote_deleted"])
+            self.assertEqual(res_clean["remote_failed"], [])
+            rem_heads2 = subprocess.run(["git", "-C", str(bare), "branch"], capture_output=True, text=True, check=True).stdout
+            self.assertNotIn("feat/batch", rem_heads2)
+
+            # Remote-only branch: visible in inspect_git_repo, checkout & track, and direct remote delete
+            subprocess.run(["git", "-C", str(repo), "checkout", "-b", "feat/remote-only"], check=True, capture_output=True)
+            (repo / "ro.txt").write_text("remote only\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "remote only"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "push", "-u", "origin", "feat/remote-only"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "checkout", "main"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "branch", "-D", "feat/remote-only"], check=True, capture_output=True)
+
+            rep = git_workbench.inspect_git_workbench(repo)
+            rem_map = {rb["full_name"]: rb for rb in rep.get("remote_branches", [])}
+            self.assertIn("origin/feat/remote-only", rem_map)
+            self.assertFalse(rem_map["origin/feat/remote-only"]["has_local"])
+
+            rco = git_workbench.git_remote_branch_checkout(repo, "origin/feat/remote-only")
+            self.assertTrue(rco["ok"], rco)
+            self.assertEqual(rco["branch"], "feat/remote-only")
+
+            subprocess.run(["git", "-C", str(repo), "checkout", "main"], check=True, capture_output=True)
+            rdel_rem = git_workbench.git_remote_branch_delete(repo, "origin", "feat/remote-only")
+            self.assertTrue(rdel_rem["ok"], rdel_rem)
+            self.assertTrue(rdel_rem["remote_deleted"])
+            rep2 = git_workbench.inspect_git_workbench(repo)
+            self.assertNotIn("origin/feat/remote-only", {rb["full_name"] for rb in rep2.get("remote_branches", [])})
+
+            # Protected branches (main / origin/main) are flagged and blocked from deletion
+            self.assertTrue(any(b["name"] == "main" and b.get("protected") for b in rep2.get("branches", [])))
+            self.assertTrue(any(rb["full_name"] == "origin/main" and rb.get("protected") for rb in rep2.get("remote_branches", [])))
+            r_prot_rem = git_workbench.git_remote_branch_delete(repo, "origin", "main")
+            self.assertFalse(r_prot_rem["ok"])
+            self.assertIn("Protected", r_prot_rem["error"])
+            subprocess.run(["git", "-C", str(repo), "checkout", "-b", "feat/tmp-cur"], check=True, capture_output=True)
+            r_prot_loc = git_workbench.git_branch_delete(repo, "main", force=True)
+            self.assertFalse(r_prot_loc["ok"])
+            self.assertIn("Protected", r_prot_loc["error"])
+
+            # Per-repo custom branch protection toggle stored in .git/config
+            subprocess.run(["git", "-C", str(repo), "checkout", "main"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "branch", "release-keep"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "push", "-u", "origin", "release-keep"], check=True, capture_output=True)
+            r_set = git_workbench.git_branch_set_protected(repo, "release-keep", True)
+            self.assertTrue(r_set["ok"], r_set)
+            self.assertTrue(r_set["protected"])
+            rep3 = git_workbench.inspect_git_workbench(repo)
+            self.assertTrue(any(b["name"] == "release-keep" and b.get("protected") for b in rep3["branches"]))
+            self.assertTrue(any(rb["full_name"] == "origin/release-keep" and rb.get("protected") for rb in rep3["remote_branches"]))
+            self.assertNotIn("release-keep", rep3["merged_cleanable"])
+            self.assertEqual(rep3["files"], [])  # stored in .git/config, working tree stays clean
+            self.assertFalse(git_workbench.git_branch_delete(repo, "release-keep", force=True)["ok"])
+            self.assertFalse(git_workbench.git_remote_branch_delete(repo, "origin", "release-keep")["ok"])
+
+            # Unprotect custom branch -> now cleanable & deletable
+            r_unset = git_workbench.git_branch_set_protected(repo, "release-keep", False)
+            self.assertTrue(r_unset["ok"], r_unset)
+            self.assertFalse(r_unset["protected"])
+            rep4 = git_workbench.inspect_git_workbench(repo)
+            self.assertTrue(any(b["name"] == "release-keep" and not b.get("protected") for b in rep4["branches"]))
+            self.assertIn("release-keep", rep4["merged_cleanable"])
+            self.assertTrue(git_workbench.git_branch_delete(repo, "release-keep", delete_remote=True)["ok"])
+
+            # Unprotect a default-protected branch (develop) -> deletable, then re-protect
+            subprocess.run(["git", "-C", str(repo), "branch", "develop"], check=True, capture_output=True)
+            self.assertFalse(git_workbench.git_branch_delete(repo, "develop")["ok"])
+            self.assertTrue(git_workbench.git_branch_set_protected(repo, "develop", False)["ok"])
+            self.assertTrue(git_workbench.git_branch_delete(repo, "develop")["ok"])
+            self.assertTrue(git_workbench.git_branch_set_protected(repo, "develop", True)["ok"])
+            self.assertTrue(git_workbench._is_background_probe("git", ["config", "--local", "--get-regexp", r"^azu-wb\.(protected|unprotected)branches$"]))
+            self.assertTrue(git_workbench._is_background_probe("git", ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]))
+            self.assertFalse(git_workbench._is_background_probe("git", ["config", "--local", "azu-wb.protectedBranches", "foo"]))
 
 if __name__ == "__main__":
     unittest.main()

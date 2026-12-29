@@ -17,7 +17,7 @@ WF_ROOT = Path(__file__).resolve().parents[1]
 def _run_step(title: str, cmd: list[str], cwd: Path, *, env: dict[str, str] | None = None) -> int:
     print(f"\n=== [CI] {title} ===", flush=True)
     print(f"$ {' '.join(cmd)}", flush=True)
-    proc = subprocess.run(cmd, cwd=str(cwd), env=env, check=False)
+    proc = subprocess.run(cmd, cwd=str(cwd), env=env, check=False, timeout=600)
     status = "PASS" if proc.returncode == 0 else f"FAIL (exit {proc.returncode})"
     print(f"--- {title}: {status} ---", flush=True)
     return proc.returncode

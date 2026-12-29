@@ -36,9 +36,12 @@ def _is_valid_branch_name(name: str) -> bool:
     return bool(name and _BRANCH_RE.match(name) and ".." not in name and not name.endswith(".lock"))
 _SECRET_NAME_RE = re.compile(r"^[A-Z_][A-Z0-9_]{0,127}$")
 _RELEASE_TAG_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_REMOTE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 _HASH_RE = re.compile(r"^[0-9a-fA-F]{6,40}$")
 _STASH_RE = re.compile(r"^stash@\{\d+\}$")
 _PROTECTED_BRANCHES = frozenset({"main", "master", "develop", "gh-pages"})
+_CFG_PROTECTED_KEY = "azu-wb.protectedBranches"
+_CFG_UNPROTECTED_KEY = "azu-wb.unprotectedBranches"
 
 
 _CMD_LOCK = threading.Lock()
@@ -63,6 +66,10 @@ def _is_background_probe(exe: str, args: list[str]) -> bool:
         if sub == "stash" and len(args) > 1 and args[1] == "list":
             return True
         if sub == "tag" and any(a.startswith("--sort=") or a.startswith("--format=") for a in args[1:]):
+            return True
+        if sub == "config" and any(a in ("--get", "--get-all", "--get-regexp", "--list") for a in args[1:]):
+            return True
+        if sub == "symbolic-ref" and "--short" in args[1:]:
             return True
         return False
     if exe == "gh":
@@ -156,15 +163,17 @@ def _parse_status(root: Path) -> dict:
     lines = out.splitlines()
     branch, upstream, ahead, behind = "-", "", 0, 0
     if lines and lines[0].startswith("## "):
-        hdr = lines[0][3:]
-        if "..." in hdr:
+        hdr = lines[0][3:].strip()
+        if hdr.startswith("No commits yet on "):
+            branch = hdr[len("No commits yet on "):].split(" ", 1)[0].strip()
+        elif hdr.startswith("Initial commit on "):
+            branch = hdr[len("Initial commit on "):].split(" ", 1)[0].strip()
+        elif "..." in hdr:
             b_part, rest = hdr.split("...", 1)
             branch = b_part.strip()
             upstream = rest.split(" ", 1)[0].strip()
         else:
             branch = hdr.split(" ", 1)[0].strip()
-        if branch.startswith("No commits yet on "):
-            branch = branch[len("No commits yet on "):]
         ma = re.search(r"ahead\s+(\d+)", hdr)
         mb = re.search(r"behind\s+(\d+)", hdr)
         ahead = int(ma.group(1)) if ma else 0
@@ -189,7 +198,13 @@ def _parse_status(root: Path) -> dict:
     return {"ok": True, "branch": branch, "upstream": upstream, "ahead": ahead, "behind": behind, "files": files}
 
 
-def _parse_branches_output(out_local: str, out_merged: str, current_branch: str) -> dict:
+def _parse_branches_output(
+    out_local: str,
+    out_merged: str,
+    current_branch: str,
+    *,
+    protected_names: set[str] | frozenset[str] | None = None,
+) -> dict:
     local = []
     for ln in (out_local or "").splitlines():
         parts = ln.split("\t", 7)
@@ -206,30 +221,177 @@ def _parse_branches_output(out_local: str, out_merged: str, current_branch: str)
             "author": parts[6].strip() if len(parts) > 6 else "",
             "subject": parts[7].strip() if len(parts) > 7 else "",
         })
-    merged = []
+    prot = _PROTECTED_BRANCHES if protected_names is None else protected_names
+    return {"local": local, "merged_cleanable": _filter_merged_cleanable(out_merged, current_branch, prot)}
+
+
+def _filter_merged_cleanable(
+    out_merged: str,
+    current_branch: str,
+    protected_names: set[str] | frozenset[str] = _PROTECTED_BRANCHES,
+) -> list[str]:
+    merged: list[str] = []
     for ln in (out_merged or "").splitlines():
         b = ln.lstrip("* ").strip()
-        if b and b != current_branch and b not in _PROTECTED_BRANCHES:
+        if b and b != current_branch and b not in protected_names:
             merged.append(b)
-    return {"local": local, "merged_cleanable": merged}
+    return merged
 
 
 _BRANCH_LIST_FMT = "%(refname:short)\t%(HEAD)\t%(upstream:short)\t%(upstream:track,nobracket)\t%(objectname:short)\t%(committerdate:format:%Y-%m-%d %H:%M)\t%(authorname)\t%(subject)"
+_REMOTE_BRANCH_LIST_FMT = "%(refname:short)\t%(objectname:short)\t%(committerdate:format:%Y-%m-%d %H:%M)\t%(authorname)\t%(subject)\t%(symref:short)"
 
 
-def _collect_branches(root: Path, current_branch: str) -> dict:
+def _parse_csv_branch_set(raw: str) -> set[str]:
+    return {tok.strip() for tok in str(raw or "").split(",") if tok.strip()}
+
+
+def _read_branch_protection_overrides(root: Path) -> tuple[set[str], set[str]]:
+    """Read per-repo branch protection overrides from local .git/config."""
+    custom_protected: set[str] = set()
+    custom_unprotected: set[str] = set()
+    rc, out, _ = _run_git(
+        root,
+        ["config", "--local", "--get-regexp", r"^azu-wb\.(protected|unprotected)branches$"],
+        timeout=5,
+    )
+    if rc != 0 or not out:
+        return custom_protected, custom_unprotected
+    for line in out.splitlines():
+        parts = line.strip().split(None, 1)
+        if len(parts) < 2:
+            continue
+        key, val = parts[0].lower(), parts[1]
+        if key == _CFG_PROTECTED_KEY.lower():
+            custom_protected |= _parse_csv_branch_set(val)
+        elif key == _CFG_UNPROTECTED_KEY.lower():
+            custom_unprotected |= _parse_csv_branch_set(val)
+    return custom_protected, custom_unprotected
+
+
+def _write_branch_protection_overrides(
+    root: Path,
+    custom_protected: set[str],
+    custom_unprotected: set[str],
+) -> tuple[bool, str]:
+    """Persist per-repo branch protection overrides into local .git/config."""
+    for key, values in (
+        (_CFG_PROTECTED_KEY, custom_protected),
+        (_CFG_UNPROTECTED_KEY, custom_unprotected),
+    ):
+        cleaned = sorted(v for v in values if v)
+        if cleaned:
+            rc, out, stderr = _run_git(root, ["config", "--local", key, ",".join(cleaned)], timeout=5)
+            if rc != 0:
+                return False, (stderr or out or f"Failed to write git config {key}").strip()
+        else:
+            rc, out, stderr = _run_git(root, ["config", "--local", "--unset-all", key], timeout=5)
+            if rc not in (0, 5):
+                return False, (stderr or out or f"Failed to unset git config {key}").strip()
+    return True, ""
+
+
+def _remote_default_branch(root: Path, remote: str = "origin") -> str:
+    rem = str(remote or "origin").strip() or "origin"
+    if not _REMOTE_NAME_RE.match(rem):
+        return ""
+    rc, out, _ = _run_git(root, ["symbolic-ref", "--short", f"refs/remotes/{rem}/HEAD"], timeout=5)
+    if rc == 0:
+        target = (out or "").strip()
+        if target.startswith(f"{rem}/"):
+            return target[len(rem) + 1:]
+    return ""
+
+
+def _effective_protected_branches(
+    root: Path,
+    *,
+    remote_defaults: set[str] | None = None,
+    overrides: tuple[set[str], set[str]] | None = None,
+    remote: str = "origin",
+) -> set[str]:
+    """Compute effective protected branch names: (defaults - unprotected) | custom_protected."""
+    defaults = set(_PROTECTED_BRANCHES)
+    if remote_defaults is not None:
+        defaults |= remote_defaults
+    else:
+        rdef = _remote_default_branch(root, remote=remote)
+        if rdef:
+            defaults.add(rdef)
+    custom_protected, custom_unprotected = (
+        overrides if overrides is not None else _read_branch_protection_overrides(root)
+    )
+    return (defaults - custom_unprotected) | custom_protected
+
+
+def _is_protected_branch(root: Path, branch: str, remote: str = "origin") -> bool:
+    """Return True if branch is effectively protected in this repository."""
+    bname = str(branch or "").strip()
+    if not bname:
+        return False
+    return bname in _effective_protected_branches(root, remote=remote)
+
+
+def _parse_remote_branches_output(
+    raw: str,
+    local_names: set[str],
+    *,
+    return_defaults: bool = False,
+) -> list[dict] | tuple[list[dict], set[str]]:
+    items: list[dict] = []
+    defaults: set[str] = set()
+    for line in (raw or "").splitlines():
+        if not line.strip():
+            continue
+        parts = line.split("\t")
+        full = parts[0].strip()
+        symref = parts[5].strip() if len(parts) > 5 else ""
+        if full.endswith("/HEAD") and symref and "/" in symref:
+            defaults.add(symref.split("/", 1)[1])
+            continue
+        if not full or "/" not in full or symref or full.endswith("/HEAD"):
+            continue
+        rem, short_br = full.split("/", 1)
+        if not rem or not short_br or short_br == "HEAD":
+            continue
+        items.append({
+            "full_name": full,
+            "remote": rem,
+            "branch": short_br,
+            "short_hash": parts[1].strip() if len(parts) > 1 else "",
+            "date": parts[2].strip() if len(parts) > 2 else "",
+            "author": parts[3].strip() if len(parts) > 3 else "",
+            "subject": parts[4].strip() if len(parts) > 4 else "",
+            "has_local": short_br in local_names,
+        })
+    if return_defaults:
+        return items, defaults
+    return items
+
+
+def _collect_branches(root: Path, current_branch: str, *, include_remote: bool = False) -> dict:
     rc, out, _ = _run_git(root, ["branch", f"--format={_BRANCH_LIST_FMT}"])
     local_out = out if rc == 0 else ""
-    parsed = _parse_branches_output(local_out, "", current_branch)
+    protected_names = _effective_protected_branches(root)
+    parsed = _parse_branches_output(local_out, "", current_branch, protected_names=protected_names)
     # Fast-path: skip `git branch --merged` when no non-current, non-protected branch exists.
     has_cleanable_candidate = any(
-        b["name"] and b["name"] != current_branch and b["name"] not in _PROTECTED_BRANCHES
+        b["name"] and b["name"] != current_branch and b["name"] not in protected_names
         for b in parsed["local"]
     )
-    if not has_cleanable_candidate:
-        return parsed
-    rc_m, out_m, _ = _run_git(root, ["branch", "--merged"])
-    return _parse_branches_output(local_out, out_m if rc_m == 0 else "", current_branch)
+    if has_cleanable_candidate:
+        rc_m, out_m, _ = _run_git(root, ["branch", "--merged"])
+        parsed = _parse_branches_output(
+            local_out, out_m if rc_m == 0 else "", current_branch, protected_names=protected_names
+        )
+    if include_remote:
+        rc_r, out_r, _ = _run_git(root, ["branch", "-r", f"--format={_REMOTE_BRANCH_LIST_FMT}"])
+        local_names = {b["name"] for b in parsed["local"] if b.get("name")}
+        rem_items = _parse_remote_branches_output(out_r if rc_r == 0 else "", local_names)
+        for item in rem_items:
+            item["protected"] = item.get("branch", "") in protected_names
+        parsed["remote"] = rem_items
+    return parsed
 
 
 def _parse_ref_badges(raw_refs: str) -> list[dict]:
@@ -398,6 +560,7 @@ def inspect_git_workbench(target_dir: str | Path) -> dict:
             "behind": 0,
             "files": [],
             "branches": [],
+            "remote_branches": [],
             "merged_cleanable": [],
             "stashes": [],
             "commits": [],
@@ -415,10 +578,12 @@ def inspect_git_workbench(target_dir: str | Path) -> dict:
                 "behind": 0,
             },
         }
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=8) as pool:
         f_st = pool.submit(_parse_status, root)
         f_br = pool.submit(_run_git, root, ["branch", f"--format={_BRANCH_LIST_FMT}"])
+        f_rb = pool.submit(_run_git, root, ["branch", "-r", f"--format={_REMOTE_BRANCH_LIST_FMT}"])
         f_bm = pool.submit(_run_git, root, ["branch", "--merged"])
+        f_po = pool.submit(_read_branch_protection_overrides, root)
         f_sh = pool.submit(_collect_stashes, root)
         f_cm = pool.submit(_collect_commits, root, limit=60)
         f_tg = pool.submit(_collect_tags, root)
@@ -426,8 +591,25 @@ def inspect_git_workbench(target_dir: str | Path) -> dict:
         if not st.get("ok"):
             return st
         rc_br, out_br, _ = f_br.result()
+        rc_rb, out_rb, _ = f_rb.result()
         rc_bm, out_bm, _ = f_bm.result()
-        branches = _parse_branches_output(out_br if rc_br == 0 else "", out_bm if rc_bm == 0 else "", st["branch"])
+        prot_overrides = f_po.result()
+        branches = _parse_branches_output(out_br if rc_br == 0 else "", "", st["branch"])
+        local_names = {b["name"] for b in branches["local"] if b.get("name")}
+        rem_items, rem_defaults = _parse_remote_branches_output(
+            out_rb if rc_rb == 0 else "", local_names, return_defaults=True
+        )
+        protected_names = _effective_protected_branches(
+            root, remote_defaults=rem_defaults, overrides=prot_overrides
+        )
+        branches["merged_cleanable"] = _filter_merged_cleanable(
+            out_bm if rc_bm == 0 else "", st["branch"], protected_names
+        )
+        for b in branches["local"]:
+            b["protected"] = b.get("name", "") in protected_names
+        for rb in rem_items:
+            rb["protected"] = rb.get("branch", "") in protected_names
+        branches["remote"] = rem_items
         stashes = f_sh.result()
         commits, commits_has_more = f_cm.result()
         tags = f_tg.result()
@@ -441,6 +623,7 @@ def inspect_git_workbench(target_dir: str | Path) -> dict:
         "behind": st["behind"],
         "files": st["files"],
         "branches": branches["local"],
+        "remote_branches": branches.get("remote", []),
         "merged_cleanable": branches["merged_cleanable"],
         "stashes": stashes,
         "commits": commits,
@@ -1001,8 +1184,41 @@ def git_branch_create(
     return {"ok": True, "branch": bname, "start_point": sp, "output": (out or stderr).strip()}
 
 
-def git_branch_delete(target_dir: str | Path, name: str, *, force: bool = False) -> dict:
-    """Delete a single local branch (-d by default, -D when force=True)."""
+def _delete_remote_branch(
+    root: Path,
+    branch: str,
+    remote: str = "origin",
+    *,
+    check_remote_exists: bool = True,
+) -> dict:
+    """Delete a single branch on the specified remote via git push <remote> --delete <branch>."""
+    rem = str(remote or "origin").strip() or "origin"
+    if not _REMOTE_NAME_RE.match(rem):
+        return {"remote_deleted": False, "remote_skipped": False, "remote_error": f"Invalid remote name: {rem}"}
+    if check_remote_exists:
+        rc_url, _, _ = _run_git(root, ["remote", "get-url", rem], timeout=10)
+        if rc_url != 0:
+            return {"remote_deleted": False, "remote_skipped": True, "remote_error": ""}
+    rc, out, stderr = _run_git(root, ["push", rem, "--delete", branch], timeout=30)
+    if rc == 0:
+        _run_git(root, ["branch", "-dr", f"{rem}/{branch}"], timeout=10)
+        return {"remote_deleted": True, "remote_skipped": False, "remote_error": ""}
+    msg = (stderr or out or "Failed to delete remote branch").strip()
+    if "remote ref does not exist" in msg.lower():
+        _run_git(root, ["branch", "-dr", f"{rem}/{branch}"], timeout=10)
+        return {"remote_deleted": False, "remote_skipped": True, "remote_error": ""}
+    return {"remote_deleted": False, "remote_skipped": False, "remote_error": msg}
+
+
+def git_branch_delete(
+    target_dir: str | Path,
+    name: str,
+    *,
+    force: bool = False,
+    delete_remote: bool = False,
+    remote: str = "origin",
+) -> dict:
+    """Delete a single local branch (-d by default, -D when force=True), optionally deleting the remote branch."""
     root, err = _resolve_git_root(target_dir)
     if root is None:
         return {"ok": False, "error": err}
@@ -1012,13 +1228,108 @@ def git_branch_delete(target_dir: str | Path, name: str, *, force: bool = False)
     st = _parse_status(root)
     if st.get("ok") and st.get("branch") == bname:
         return {"ok": False, "error": f"Cannot delete the currently checked-out branch: {bname}"}
+    if _is_protected_branch(root, bname, remote=remote):
+        return {"ok": False, "error": f"Protected branch cannot be deleted: {bname}"}
     flag = "-D" if force else "-d"
     rc, out, stderr = _run_git(root, ["branch", flag, bname])
     if rc != 0:
         msg = (stderr or out or "Failed to delete branch").strip()
         not_merged = "not fully merged" in msg.lower()
         return {"ok": False, "error": msg, "code": "NOT_MERGED" if not_merged else ""}
-    return {"ok": True, "branch": bname, "forced": bool(force), "output": (out or stderr).strip()}
+    res = {"ok": True, "branch": bname, "forced": bool(force), "output": (out or stderr).strip()}
+    if delete_remote:
+        res.update(_delete_remote_branch(root, bname, remote=remote))
+    return res
+
+
+def git_remote_branch_checkout(
+    target_dir: str | Path,
+    remote_ref: str,
+    *,
+    local_name: str = "",
+) -> dict:
+    """Create and check out a local tracking branch from a remote branch (e.g. origin/feat)."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    ref = str(remote_ref or "").strip()
+    if not ref or "/" not in ref or ref.startswith("-") or any(c.isspace() for c in ref) or ".." in ref:
+        return {"ok": False, "error": f"Invalid remote branch reference: {ref}"}
+    rem, rem_branch = ref.split("/", 1)
+    if not _REMOTE_NAME_RE.match(rem) or not _is_valid_branch_name(rem_branch):
+        return {"ok": False, "error": f"Invalid remote branch reference: {ref}"}
+    bname = str(local_name or rem_branch).strip()
+    if not _is_valid_branch_name(bname):
+        return {"ok": False, "error": f"Invalid local branch name: {bname}"}
+    rc, out, stderr = _run_git(root, ["checkout", "--track", "-b", bname, ref])
+    if rc != 0:
+        msg = (stderr or out or "Failed to check out remote branch").strip()
+        dirty = "would be overwritten by checkout" in msg.lower() or "please commit your changes or stash them" in msg.lower()
+        return {"ok": False, "error": msg, "code": "DIRTY_OVERWRITE" if dirty else ""}
+    return {"ok": True, "branch": bname, "remote_ref": ref, "output": (out or stderr).strip()}
+
+
+def git_remote_branch_delete(
+    target_dir: str | Path,
+    remote: str = "origin",
+    branch: str = "",
+) -> dict:
+    """Delete a remote branch directly via git push <remote> --delete <branch> and prune local tracking ref."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    rem = str(remote or "origin").strip() or "origin"
+    bname = str(branch or "").strip()
+    if not _REMOTE_NAME_RE.match(rem):
+        return {"ok": False, "error": f"Invalid remote name: {rem}"}
+    if not _is_valid_branch_name(bname):
+        return {"ok": False, "error": f"Invalid branch name: {bname}"}
+    if _is_protected_branch(root, bname, remote=rem):
+        return {"ok": False, "error": f"Protected remote branch cannot be deleted: {rem}/{bname}"}
+    info = _delete_remote_branch(root, bname, remote=rem)
+    if info.get("remote_error"):
+        return {"ok": False, "error": info["remote_error"], "remote": rem, "branch": bname}
+    return {
+        "ok": True,
+        "remote": rem,
+        "branch": bname,
+        "remote_deleted": bool(info.get("remote_deleted")),
+        "remote_skipped": bool(info.get("remote_skipped")),
+    }
+
+
+def git_branch_set_protected(
+    target_dir: str | Path,
+    name: str,
+    protected: bool = True,
+    *,
+    remote: str = "origin",
+) -> dict:
+    """Enable or disable per-repo branch protection in local .git/config."""
+    root, err = _resolve_git_root(target_dir)
+    if root is None:
+        return {"ok": False, "error": err}
+    bname = str(name or "").strip()
+    if not _is_valid_branch_name(bname):
+        return {"ok": False, "error": f"Invalid branch name: {bname}"}
+    custom_protected, custom_unprotected = _read_branch_protection_overrides(root)
+    is_default = bname in _PROTECTED_BRANCHES or bname == _remote_default_branch(root, remote=remote)
+    if protected:
+        custom_unprotected.discard(bname)
+        if is_default:
+            custom_protected.discard(bname)
+        else:
+            custom_protected.add(bname)
+    else:
+        custom_protected.discard(bname)
+        if is_default:
+            custom_unprotected.add(bname)
+        else:
+            custom_unprotected.discard(bname)
+    ok, werr = _write_branch_protection_overrides(root, custom_protected, custom_unprotected)
+    if not ok:
+        return {"ok": False, "error": werr}
+    return {"ok": True, "branch": bname, "protected": bool(protected)}
 
 
 def git_branch_rename(target_dir: str | Path, old_name: str, new_name: str) -> dict:
@@ -1233,7 +1544,13 @@ def git_branch_merge(target_dir: str | Path, name: str, *, into_target: bool = F
     return {"ok": True, "branch": bname, "source": orig_branch, "target": bname, "into_target": True, "output": (out or stderr).strip()}
 
 
-def git_branch_delete_merged(target_dir: str | Path, names: list[str] | None = None) -> dict:
+def git_branch_delete_merged(
+    target_dir: str | Path,
+    names: list[str] | None = None,
+    *,
+    delete_remote: bool = False,
+    remote: str = "origin",
+) -> dict:
     root, err = _resolve_git_root(target_dir)
     if root is None:
         return {"ok": False, "error": err}
@@ -1249,7 +1566,27 @@ def git_branch_delete_merged(target_dir: str | Path, names: list[str] | None = N
             deleted.append(b)
         else:
             failed.append({"branch": b, "error": stderr.strip()})
-    return {"ok": True, "deleted": deleted, "failed": failed}
+    remote_deleted, remote_failed = [], []
+    if delete_remote and deleted:
+        rem = str(remote or "origin").strip() or "origin"
+        if not _REMOTE_NAME_RE.match(rem):
+            remote_failed.append({"branch": deleted[0], "error": f"Invalid remote name: {rem}"})
+        else:
+            rc_url, _, _ = _run_git(root, ["remote", "get-url", rem], timeout=10)
+            if rc_url == 0:
+                for b in deleted:
+                    rinfo = _delete_remote_branch(root, b, remote=rem, check_remote_exists=False)
+                    if rinfo["remote_deleted"]:
+                        remote_deleted.append(b)
+                    elif rinfo["remote_error"]:
+                        remote_failed.append({"branch": b, "error": rinfo["remote_error"]})
+    return {
+        "ok": True,
+        "deleted": deleted,
+        "failed": failed,
+        "remote_deleted": remote_deleted,
+        "remote_failed": remote_failed,
+    }
 
 
 def git_commit_diff(target_dir: str | Path, commit_hash: str, ignore_ws: bool = False) -> dict:
@@ -2289,7 +2626,6 @@ def gh_delete_draft_release(target_dir: str | Path, tag: str, *, cleanup_tag: bo
 
 
 _GH_REPO_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)?$")
-_REMOTE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
 def _validate_remote_url(remote_url: str, *, allow_file: bool = False) -> tuple[str, str]:
@@ -2749,6 +3085,60 @@ def _resolve_release_target_commit(root: Path, tag: str, *, is_draft: bool, repo
     )
 
 
+def _gh_secret_detail(root: Path, secret_name: str) -> dict:
+    used_in: list[str] = []
+    wf_dir = root / ".github" / "workflows"
+    if wf_dir.is_dir():
+        pat = re.compile(rf"secrets\.{re.escape(secret_name)}\b")
+        for yml in sorted(wf_dir.glob("*.y*ml")):
+            txt = yml.read_text(encoding="utf-8", errors="ignore")
+            if pat.search(txt):
+                used_in.append(f".github/workflows/{yml.name}")
+    repo_url = _resolve_github_repo_url(root)
+    sec_url = f"{repo_url}/settings/secrets/actions" if repo_url else ""
+    return {"ok": True, "kind": "secret", "data": {"name": secret_name, "used_in": used_in, "url": sec_url}}
+
+
+def _resolve_gh_item_repo_base(root: Path, data: dict) -> str:
+    item_url = str(data.get("url") or "").strip()
+    for sep in ("/releases/", "/actions/", "/pull/"):
+        if sep in item_url:
+            base = item_url.split(sep, 1)[0].rstrip("/")
+            if base:
+                return base
+            break
+    return _resolve_github_repo_url(root).rstrip("/")
+
+
+def _enrich_gh_item_data(root: Path, kind: str, ref: str, data: dict) -> None:
+    repo_base = _resolve_gh_item_repo_base(root, data)
+    if kind == "release":
+        tag = str(data.get("tagName") or ref).strip()
+        is_draft_rel = bool(data.get("isDraft"))
+        if not is_draft_rel:
+            data["source_archives"] = (
+                [
+                    {"name": "Source code (zip)", "format": "zip", "url": f"{repo_base}/archive/refs/tags/{tag}.zip"},
+                    {"name": "Source code (tar.gz)", "format": "tar.gz", "url": f"{repo_base}/archive/refs/tags/{tag}.tar.gz"},
+                ]
+                if (repo_base and tag)
+                else []
+            )
+        data["log_release_updates_draft"] = bool(is_draft_rel and _detect_log_release_draft_sync(root))
+        tc_info = _resolve_release_target_commit(root, tag, is_draft=is_draft_rel, repo_base=repo_base)
+    elif kind == "run":
+        head_sha = str(data.get("headSha") or "").strip()
+        tc_info = _build_commit_target(root, head_sha, ref=head_sha, is_branch=False, repo_base=repo_base)
+    elif kind == "pr":
+        head_oid = str(data.get("headRefOid") or "").strip()
+        head_br = str(data.get("headRefName") or "").strip()
+        tc_info = _build_commit_target(root, head_oid, ref=head_br or head_oid, is_branch=bool(head_br), repo_base=repo_base)
+    else:
+        tc_info = None
+    if tc_info:
+        data["target_commit"] = tc_info
+
+
 def gh_item_detail(target_dir: str | Path, kind: str, ref: str, *, include_log: bool = False) -> dict:
     """Fetch structured detail for a GitHub PR, Actions run, Release, or Repository Secret."""
     root, err = _resolve_git_root(target_dir)
@@ -2759,17 +3149,7 @@ def gh_item_detail(target_dir: str | Path, kind: str, ref: str, *, include_log: 
     if not r or r.startswith("-"):
         return {"ok": False, "error": "Invalid item reference."}
     if k == "secret":
-        used_in: list[str] = []
-        wf_dir = root / ".github" / "workflows"
-        if wf_dir.is_dir():
-            pat = re.compile(rf"secrets\.{re.escape(r)}\b")
-            for yml in sorted(wf_dir.glob("*.y*ml")):
-                txt = yml.read_text(encoding="utf-8", errors="ignore")
-                if pat.search(txt):
-                    used_in.append(f".github/workflows/{yml.name}")
-        repo_url = _resolve_github_repo_url(root)
-        sec_url = f"{repo_url}/settings/secrets/actions" if repo_url else ""
-        return {"ok": True, "kind": "secret", "data": {"name": r, "used_in": used_in, "url": sec_url}}
+        return _gh_secret_detail(root, r)
     spec = {
         "run": ["run", "view", r, "--json", "databaseId,displayTitle,workflowName,status,conclusion,headBranch,headSha,event,url,createdAt,updatedAt,jobs"],
         "release": ["release", "view", r, "--json", "tagName,name,body,isDraft,isPrerelease,publishedAt,createdAt,url,assets"],
@@ -2785,40 +3165,7 @@ def gh_item_detail(target_dir: str | Path, kind: str, ref: str, *, include_log: 
     except ValueError:
         return {"ok": False, "error": "Failed to parse gh JSON output."}
     if isinstance(data, dict):
-        repo_base = ""
-        item_url = str(data.get("url") or "").strip()
-        for sep in ("/releases/", "/actions/", "/pull/"):
-            if sep in item_url:
-                repo_base = item_url.split(sep, 1)[0].rstrip("/")
-                break
-        if not repo_base:
-            repo_base = _resolve_github_repo_url(root).rstrip("/")
-        if k == "release":
-            tag = str(data.get("tagName") or r).strip()
-            is_draft_rel = bool(data.get("isDraft"))
-            if not is_draft_rel:
-                if repo_base and tag:
-                    data["source_archives"] = [
-                        {"name": "Source code (zip)", "format": "zip", "url": f"{repo_base}/archive/refs/tags/{tag}.zip"},
-                        {"name": "Source code (tar.gz)", "format": "tar.gz", "url": f"{repo_base}/archive/refs/tags/{tag}.tar.gz"},
-                    ]
-                else:
-                    data["source_archives"] = []
-            data["log_release_updates_draft"] = bool(is_draft_rel and _detect_log_release_draft_sync(root))
-            tc_info = _resolve_release_target_commit(root, tag, is_draft=is_draft_rel, repo_base=repo_base)
-            if tc_info:
-                data["target_commit"] = tc_info
-        elif k == "run":
-            head_sha = str(data.get("headSha") or "").strip()
-            tc_info = _build_commit_target(root, head_sha, ref=head_sha, is_branch=False, repo_base=repo_base)
-            if tc_info:
-                data["target_commit"] = tc_info
-        elif k == "pr":
-            head_oid = str(data.get("headRefOid") or "").strip()
-            head_br = str(data.get("headRefName") or "").strip()
-            tc_info = _build_commit_target(root, head_oid, ref=head_br or head_oid, is_branch=bool(head_br), repo_base=repo_base)
-            if tc_info:
-                data["target_commit"] = tc_info
+        _enrich_gh_item_data(root, k, r, data)
     has_failed = k == "run" and str(data.get("conclusion") or "").lower() in ("failure", "timed_out", "cancelled")
     failed_log = ""
     if has_failed and include_log:
@@ -3174,6 +3521,13 @@ def _route_gh_logout(tgt: str, data: dict) -> dict:
     return tool_runtime.logout_gh_cli(tgt, _p_str(data, "user"))
 
 
+def _route_gh_setup_git(_tgt: str, _data: dict) -> dict:
+    res = tool_runtime.setup_gh_git_credential()
+    if res.get("ok"):
+        _invalidate_hub_gh_cache()
+    return res
+
+
 _GIT_WB_POST_ROUTES = {
     "/api/git-wb/inspect": lambda t, d: inspect_git_workbench(t),
     "/api/git-wb/status-only": lambda t, d: git_status_only(t),
@@ -3207,9 +3561,12 @@ _GIT_WB_POST_ROUTES = {
     "/api/git-wb/branch-create": lambda t, d: git_branch_create(t, _p_str(d, "name"), checkout=_p_bool(d, "checkout", True), start_point=_p_str(d, "start_point")),
     "/api/git-wb/branch-switch": lambda t, d: git_branch_switch(t, _p_str(d, "name"), auto_stash=_p_bool(d, "auto_stash")),
     "/api/git-wb/branch-merge": lambda t, d: git_branch_merge(t, _p_str(d, "name"), into_target=_p_bool(d, "into_target")),
-    "/api/git-wb/branch-delete": lambda t, d: git_branch_delete(t, _p_str(d, "name"), force=_p_bool(d, "force")),
+    "/api/git-wb/branch-delete": lambda t, d: git_branch_delete(t, _p_str(d, "name"), force=_p_bool(d, "force"), delete_remote=_p_bool(d, "delete_remote", False), remote=_p_str(d, "remote", "origin")),
     "/api/git-wb/branch-rename": lambda t, d: git_branch_rename(t, _p_str(d, "old_name"), _p_str(d, "new_name")),
-    "/api/git-wb/branch-clean-merged": lambda t, d: git_branch_delete_merged(t, d.get("names")),
+    "/api/git-wb/branch-clean-merged": lambda t, d: git_branch_delete_merged(t, d.get("names"), delete_remote=_p_bool(d, "delete_remote", False), remote=_p_str(d, "remote", "origin")),
+    "/api/git-wb/remote-branch-checkout": lambda t, d: git_remote_branch_checkout(t, _p_str(d, "remote_ref"), local_name=_p_str(d, "local_name")),
+    "/api/git-wb/remote-branch-delete": lambda t, d: git_remote_branch_delete(t, _p_str(d, "remote", "origin"), _p_str(d, "branch")),
+    "/api/git-wb/branch-protect": lambda t, d: git_branch_set_protected(t, _p_str(d, "name"), _p_bool(d, "protected", True), remote=_p_str(d, "remote", "origin")),
     "/api/git-wb/fetch": lambda t, d: git_fetch_prune(t, _p_str(d, "remote", "origin")),
     "/api/git-wb/resolve-conflict": lambda t, d: git_resolve_conflict(t, _p_str(d, "path"), strategy=_p_str(d, "strategy", "ours")),
     "/api/git-wb/abort-op": lambda t, d: git_abort_op(t),
@@ -3280,6 +3637,8 @@ _GIT_WB_POST_ROUTES = {
     "/api/git-wb/gh-job-start": lambda t, d: tool_runtime.start_gh_setup_job(_p_str(d, "action"), t),
     "/api/git-wb/gh-job-poll": lambda t, d: tool_runtime.poll_gh_setup_job(_p_str(d, "job_id"), _p_int(d, "offset")),
     "/api/git-wb/gh-logout": _route_gh_logout,
+    "/api/git-wb/gh-setup-git": _route_gh_setup_git,
+    "/api/git-wb/git-author-set": lambda t, d: tool_runtime.set_repo_git_author(t, _p_str(d, "name"), _p_str(d, "email")),
     "/api/git-wb/term-log": lambda t, d: git_term_log(_p_int(d, "since_seq")),
     "/api/git-wb/term-clear": lambda t, d: git_term_clear(),
     "/api/git-wb/term-exec": lambda t, d: git_term_exec(t, _p_str(d, "command")),
@@ -3342,7 +3701,6 @@ def main(argv=None) -> int:
         argv,
         description="AZUSTOCK Git Workbench (Stash, Branches, History & Safe Undo)",
         label="Git Workbench",
-        default_root=REPO_ROOT,
         scan_fn=inspect_git_workbench,
         format_summary=lambda rep: (
             f"Git Workbench ({rep.get('branch') or '-'}): "

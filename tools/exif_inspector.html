@@ -66,7 +66,7 @@
     </div>
     <div class="azu-row">
       <div class="azu-more-drawer" data-azu-drawer>
-        <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多</button>
+        <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> 更多</button>
         <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
           <button type="button" id="signSelBtn" class="azu-btn small" disabled><span data-svg="save"></span><span>寫入作者資訊</span></button>
           <button type="button" id="openBackupsBtn" class="azu-btn small" data-tooltip="檢視、比對、採用或刪除每張圖片的 EXIF 中繼資料備份"><span data-svg="undo"></span><span>備份管理</span></button>
@@ -74,8 +74,8 @@
           <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="exif-inspector"><span data-svg="book"></span><span>使用說明書</span></button>
         </div>
       </div>
-      <button type="button" id="stripSelBtn" class="azu-btn danger" disabled><span data-svg="trash"></span><span>清理已勾選 EXIF</span></button>
-      <button type="button" id="scanBtn" class="azu-btn primary"><span data-svg="refresh"></span><span>開始掃描圖片</span></button>
+      <button type="button" id="stripSelBtn" class="azu-btn danger small" disabled><span data-svg="trash"></span><span>清理已勾選 EXIF</span></button>
+      <button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span>開始掃描圖片</span></button>
     </div>
   </div>
 
@@ -85,7 +85,7 @@
     <div class="azu-row azu-sticky-bar">
       <select id="repoSelect" class="azu-select" style="width:auto;max-width:200px;display:none;" aria-label="快速切換已追蹤專案"></select>
       <input id="targetDir" class="azu-input" style="flex:1;min-width:240px;" placeholder="輸入要掃描圖片的專案或資料夾路徑…" />
-      <button type="button" class="azu-btn small" id="browseDirBtn" style="white-space:nowrap;display:inline-flex;align-items:center;gap:5px;"><span data-svg="folder"></span><span>選擇資料夾…</span></button>
+      <button type="button" id="browseDirBtn" class="azu-btn small"><span data-svg="folder"></span><span>瀏覽…</span></button>
       <input type="text" id="pathSearchInput" class="azu-input" placeholder="篩選路徑、作者或版權…" list="exifPathSearchList" autocomplete="off" style="max-width:220px;" /><datalist id="exifPathSearchList"></datalist>
       <select id="filterMode" class="azu-select" style="width:auto;min-width:170px;">
         <option value="all">顯示全部圖片</option>
@@ -180,7 +180,7 @@
   <div class="detail-box">
     <div class="detail-head">
       <strong id="detTitle" style="font-size:13.5px;font-family:var(--font-mono);word-break:break-all;"></strong>
-      <button type="button" id="detCloseBtn" class="azu-btn small">關閉</button>
+      <button type="button" id="detCloseBtn" class="azu-btn small" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
     </div>
     <div class="detail-body">
       <div style="display:flex;justify-content:center;"><img id="detPreview" class="detail-preview" alt="" /></div>
@@ -198,7 +198,7 @@
         <strong id="backupModalTitle" style="font-size:14px;">EXIF 中繼資料備份管理</strong>
         <span class="azu-pill">每圖僅留 1 份純 EXIF 備份</span>
       </div>
-      <button type="button" id="backupCloseBtn" class="azu-btn small">關閉</button>
+      <button type="button" id="backupCloseBtn" class="azu-btn small" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
     </div>
     <div class="detail-body">
       <div class="backup-toolbar">
@@ -239,7 +239,7 @@
       <div class="guide-head-left">
         <strong id="guideModalTitle">圖片 EXIF 與版權檢查工具 使用說明書</strong>
       </div>
-      <button type="button" id="closeGuideBtn" class="azu-btn small">關閉</button>
+      <button type="button" id="closeGuideBtn" class="azu-btn small" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
     </div>
     <div id="guideBody" class="guide-body">載入中…</div>
   </div>

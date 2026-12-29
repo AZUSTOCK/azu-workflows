@@ -27,7 +27,7 @@ function renderTermSidebar() {
       <span style="opacity:.75;">&gt;_</span>
       <span class="gw-term-sb-name">${esc(s.name)}</span>
       ${s.hasError ? '<span class="gw-term-sb-err" title="此工作階段有未檢視的錯誤"></span>' : ''}
-      ${canClose ? `<button type="button" class="gw-term-sb-close" data-term-close="${esc(s.id)}" title="關閉此終端機">×</button>` : ''}
+      ${canClose ? `<button type="button" class="gw-term-sb-close" data-term-close="${esc(s.id)}" title="關閉此終端機">${azuSvg("x", "12px", "×")}</button>` : ''}
     </div>`).join('');
   list.querySelectorAll('[data-term-sid]').forEach((row) => {
     row.onclick = () => switchTermSession(row.dataset.termSid);
@@ -363,7 +363,10 @@ function renderTermAutocomplete() {
   `).join('');
   popEl.classList.add('open');
   const activeRow = popEl.querySelector('.gw-sug-item.active');
-  if (activeRow) activeRow.scrollIntoView({ block: 'nearest' });
+  if (activeRow) {
+    if (typeof window.azuScrollCardIntoView === 'function') window.azuScrollCardIntoView(popEl, activeRow, { align: 'nearest', padTop: 6, padBottom: 6, instant: true, sync: true });
+    else if (activeRow.scrollIntoView) activeRow.scrollIntoView({ block: 'nearest' });
+  }
 
   popEl.querySelectorAll('[data-sug-idx]').forEach(row => {
     row.onmousedown = (e) => {
@@ -705,18 +708,29 @@ document.querySelectorAll('[data-fill-cmd]').forEach(btn => {
   btn.onclick = () => fillTermInput(btn.dataset.fillCmd);
 });
 
-function openGhSetupModal() {
+function openGhSetupModal(extraOpts) {
+  const opts = (extraOpts && typeof extraOpts === 'object' && !(extraOpts instanceof Event)) ? extraOpts : {};
   const st = state.ghStatus || { installed: false, auth: false };
   if (typeof window.azuOpenGhSetupModal === 'function') {
     window.azuOpenGhSetupModal({
       statusUrl: '/api/git-wb/gh-status',
       logoutUrl: '/api/git-wb/gh-logout',
+      switchUrl: '/api/git-wb/gh-auth-switch',
+      setupGitUrl: '/api/git-wb/gh-setup-git',
+      setAuthorUrl: '/api/git-wb/git-author-set',
       jobStartUrl: '/api/git-wb/gh-job-start',
       jobPollUrl: '/api/git-wb/gh-job-poll',
       targetDir: () => $('targetDir').value.trim(),
       initialStatus: { gh_available: !!st.installed, authenticated: !!st.auth, active_user: st.user || '', accounts: Array.isArray(st.accounts) ? st.accounts : [] },
+      autoAction: opts.autoAction || '',
+      autoStartLogin: Boolean(opts.autoStartLogin),
+      onUserChanged: async (u) => {
+        await loadGithubOverview();
+        if (typeof notifyHubGhUserChanged === 'function') notifyHubGhUserChanged(u || (state.ghStatus && state.ghStatus.user) || '');
+      },
       onDone: async (latest) => {
         await loadGithubOverview();
+        if (typeof opts.onAfterDone === 'function') await opts.onAfterDone(latest);
         if (typeof notifyHubGhUserChanged === 'function') notifyHubGhUserChanged((latest && latest.active_user) || (state.ghStatus && state.ghStatus.user) || '');
       },
       onToast: toast,
@@ -725,7 +739,8 @@ function openGhSetupModal() {
   }
   toast('GitHub CLI 引導模組尚未載入', true);
 }
-$('ghSetupGuideBtn').onclick = openGhSetupModal;
+window.gwOpenGhSetupModal = openGhSetupModal;
+$('ghSetupGuideBtn').onclick = () => openGhSetupModal();
 let ghFocusedView = 'all';
 let ghLastFocusedCard = 'runs';
 let ghAutoFocusedByTerm = false;

@@ -304,7 +304,7 @@
       "id": "unittest",
       "num": "12",
       "name": "Run All Unit Tests",
-      "desc": "Run all unit tests under tests/ with azucout formatted reporting (falls back to standard output when unavailable).",
+      "desc": "Run all unit tests under tests/ with built-in table or native unittest reporting.",
       "cmd": [
         "-m",
         "tests.run_tests"
@@ -319,10 +319,6 @@
           {
             "value": "table",
             "label": "Built-in Table"
-          },
-          {
-            "value": "azucout",
-            "label": "azucout"
           },
           {
             "value": "unittest",

@@ -29,11 +29,17 @@ Use these primitives for standard tool pages, settings panels, auditors, and sin
   - Horizontal groups: `.azu-row` with `gap` and `flex-wrap: wrap`.
   - Compact metrics row: `.azu-stats.is-compact` for 2–6 key counters.
 
-### 2. Button Hierarchy (`.azu-btn`)
-- **Size Scale**: `.xs` (inline row/header actions) → `.small` (toolbars & filters) → default (primary page/modal actions).
+### 2. Button Hierarchy & 3-Tier Height Contract (`.azu-btn`)
+- **3-Tier Height Tokens (`base_ui.css`)**:
+  - `--azu-h-bar: 30px`: All controls inside `.azu-topbar` and `.azu-path-bar` (`.azu-btn`, `<a>.azu-btn`, icon Undo/Redo, `.azu-select`, `.azu-input`, `.azu-picker-trigger`) automatically lock to uniform `30px` height via container contracts—never hand-tune inline `padding` on topbar buttons.
+  - `--azu-h-ctrl: 26px`: In-card secondary buttons, filter bars, and `.azu-seg` segmented controls.
+  - `--azu-h-xs: 22px`: Inline table row and micro header actions (`.azu-btn.xs`).
+- **Topbar Single-Primary Rule**: Limit `<header>` / `.azu-topbar` to **at most 1 `.primary` CTA** (e.g., Save / Scan / Write). Back-navigation links (e.g., `← Back to Setup Wizard`) must use neutral secondary styling (`.azu-btn.small`).
+- **Unified Folder Picker Bar (`.azu-path-bar`)**: Directory browse triggers (`#browseDirBtn` / `#btnBrowseDir`) must use `.azu-btn.small` with `<span data-svg="folder"></span><span>瀏覽…</span>` (no inline `white-space:nowrap`).
+- **No Duplicate `<pre>` Expand Controls**: `shared_ui.js` automatically injects the corner `[Copy][↕]` action bar on `<pre>` blocks. Never add a second manual Expand/Collapse button above a `<pre>` unless the `<pre>` explicitly opts out with `data-azu-no-expand="1"`.
 - **Semantic Variants**:
   - Default neutral button for routine actions.
-  - `.primary`: limit to 1–2 primary CTAs per visual region.
+  - `.primary`: limit to 1 primary CTA per visual region.
   - `.danger`: destructive actions (delete, reset, force-overwrite), **always** paired with `window.azuConfirm(..., { danger: true })`.
   - `.azu-icon-btn`: icon-only buttons, **always** paired with `title` (or `data-azu-tip`) and `aria-label`.
 - **Busy State**: Wrap async button actions in `await window.azuWithBtnBusy(btn, 'Processing...', fn)` rather than manually toggling `disabled`.
@@ -67,14 +73,16 @@ Use these primitives for standard tool pages, settings panels, auditors, and sin
 
 Use these patterns for multi-pane workbenches (Git Workbench, Embed Studio, Version & Log Studio, Hub).
 
-### 1. Searchable Grouped Picker (`.azu-picker` + `azuBindSearchPicker`)
+### 1. Searchable Grouped Picker (`.azu-picker` + `azuBindSearchPicker` / `azuUpgradeSelectToPicker`)
 - **When to use**: Branch switchers, project/scope selectors, version lists, guide pickers, or any dynamic list with > 6 items or groups.
-- **Implementation**: Keep a hidden `<select>` as `backingSelect` for form/event compatibility and bind `.azu-picker` via `window.azuBindSearchPicker(...)`.
-- **Built-in Guarantees**: Automatically escapes clipping ancestors (`overflow: hidden / clip / auto / scroll`) using `position: fixed; z-index: 9999`, clamps to viewport edges, flips upward near the bottom, repositions on scroll/resize, and supports keyboard navigation.
+- **Implementation**:
+  - For custom markup, keep a hidden `<select>` as `backingSelect` and bind `.azu-picker` via `window.azuBindSearchPicker(...)`.
+  - To upgrade an existing dynamic `<select>` in place without rewriting its `innerHTML` / `value` / `selectedIndex` / `change` listeners, call `window.azuUpgradeSelectToPicker(selectOrId, { compact, mono, minWidth, maxWidth, width, align })` (automatically invoked by `azuPopulateRepoSelect` and hidden in locked mode via `azuLockRepoInputs`).
+- **Built-in Guarantees**: Portals `.azu-picker-pop` into `window.azuGetPortalHost(originEl)` (`closest('dialog[open]')` or `document.body`) with `position: fixed; z-index: 99990`, clamps to viewport edges, flips upward near the bottom, suppresses global tooltips while open, repositions on scroll/resize, restores back to its owner wrapper on close, and supports keyboard navigation.
 
-### 2. Floating Action Menus (`.azu-menu-wrap` + `azuBindDropdownMenu`)
+### 2. Floating Action Menus & Shared Portal Helpers (`.azu-menu-wrap` + `azuBindDropdownMenu`)
 - **When to use**: Overflow "More..." menus, clickable status popovers (e.g., Current Branch switcher), and grouped sub-tab menus.
-- **Mutual Exclusion**: Managed globally via `azuRegisterPopover` / `azuCloseAllPopovers` so opening one popover cleanly closes any other.
+- **Mutual Exclusion & Shared Portals**: Managed globally via `azuRegisterPopover` / `azuCloseAllPopovers` so opening one popover cleanly closes any other. Custom floating panels (e.g., block style menus or inline drawers) must delegate mounting/clamping/cleanup to `window.azuPortalPopover(anchorEl, popEl, { align, offset, openClass })` and `window.azuRestorePopover(ownerWrap, popEl, { openClass })` (using `window.azuGetPortalHost()` so popovers inside native `<dialog open>` stay in the top layer).
 
 ### 3. Draggable Split Panes (`.azu-splitter` + `azuBindSplitter`)
 - **When to use**: Master-detail layouts (list + Diff / preview / Actions step log) and horizontal terminal splits.
@@ -87,7 +95,8 @@ Use these patterns for multi-pane workbenches (Git Workbench, Embed Studio, Vers
 ### 5. Sticky Toolbars & Master-Detail Ergonomics
 - Place list filters and batch actions in `.azu-sticky-bar`.
 - Clicking an already-selected item in a single-select master list must deselect it and restore the default right-pane prompt.
-- Diff/detail scrolling must operate only on inner containers (`scrollTop`); never call `scrollIntoView()` which scrolls outer frames.
+- Diff/detail and block-jump scrolling must operate only on inner containers via `window.azuScrollCardIntoView(container, target, { align: 'start' | 'nearest' | 'center', padTop: 12 })` (auto-measures top sticky toolbars via `stickyOffset: 'auto'`, with optional `stickyOffset` / `stickySelector` override); never call raw `scrollIntoView()` which scrolls outer frames or hardcode small top offsets without clearing sticky bars.
+- Scroll containers with internal `position: sticky; top: 0` toolbars (such as `.azu-block-wrap` and `.azu-list`) must declare `scroll-padding-top` so native Tab-focus scrolling also clears the sticky bar.
 
 ### 6. Draggable Block Cards (`.azu-block-*` + `azuBindPointerDrag`)
 - Use `azuBindPointerDrag` for reorderable fields/rules (includes wheel-scroll support and drag ghost preview).
@@ -142,4 +151,5 @@ Use these patterns for multi-pane workbenches (Git Workbench, Embed Studio, Vers
 - [ ] **Keyboard & Focus**: `Esc` closes popovers/modals; interactive controls preserve the unified focus ring.
 - [ ] **Shared Helpers**: Uses `azuCopyText`, `azuConfirm`, `azuWithBtnBusy`, and `azuNormPath`.
 - [ ] **i18n Cleanliness**: Zero literal CJK in `shared_ui.js`; verified across `zh-TW`, `en`, and `ja`.
+- [ ] **Container & Topbar Contracts**: `<header class="azu-topbar">` has `<= 1` `.primary` CTA, uniform `30px` heights, standardized folder browse markup, and zero duplicate `<pre>` expand toggles.
 - [ ] **Tests Pass**: `python3 tests/run_tests.py` (including `test_ui_standards` and `test_i18n`) passes 100%.

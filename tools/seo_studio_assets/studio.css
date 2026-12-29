@@ -1070,7 +1070,7 @@ details[open] > summary .azu-chev {
   z-index: calc(var(--z-pop, 300) + 15);
   min-width: 210px;
   max-height: min(360px, calc(100vh - 32px));
-  overflow-y: auto;
+  overflow-y: auto; scrollbar-gutter: stable;
   background: var(--panel, var(--paper));
   border: 1px solid var(--border, var(--line));
   border-radius: var(--radius-md, 10px);

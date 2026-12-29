@@ -34,6 +34,10 @@ on:
         description: "Optional release tag override for verifying distribution version (e.g. from log-release output)."
         type: string
         default: ""
+      tag_prefix:
+        description: "Optional custom version/tag prefix to strip during log sync and distribution verification (e.g. 'tool2-v')."
+        type: string
+        default: ""
       smoke_import:
         description: "Install the built wheel into a clean temp venv and verify import outside the source tree."
         type: boolean
@@ -84,12 +88,14 @@ jobs:
         env:
           PACKAGE_NAME: ${{ inputs.package_name }}
           LOGS_DIR: ${{ inputs.logs_dir }}
+          TAG_PREFIX: ${{ inputs.tag_prefix }}
         run: >
           python "$GITHUB_WORKSPACE/shared-workflows/scripts/sync_version_from_logs.py"
           --package "$PACKAGE_NAME"
           --logs-dir "$LOGS_DIR"
+          --tag-prefix "$TAG_PREFIX"
       - name: Install package and build tools
-        run: python -m pip install . build packaging
+        run: python -m pip install . build packaging "twine>=6.1.0"
       - name: Run tests
         if: inputs.test_command != ''
         run: ${{ inputs.test_command }}
@@ -102,8 +108,11 @@ jobs:
         env:
           EXCLUDE_DIRS: ${{ inputs.exclude_dirs }}
           RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name }}
+          TAG_PREFIX: ${{ inputs.tag_prefix }}
           PACKAGE_NAME: ${{ inputs.package_name }}
         run: python -I "$GITHUB_WORKSPACE/shared-workflows/scripts/verify_distributions.py" "$RUNNER_TEMP/release-dists"
+      - name: Check distribution metadata & README rendering (twine)
+        run: python -m twine check --strict "$RUNNER_TEMP/release-dists/"*
       - name: Post-build wheel smoke import
         if: inputs.smoke_import
         working-directory: ${{ runner.temp }}
@@ -120,17 +129,20 @@ jobs:
           name: release-dists
           path: ${{ runner.temp }}/release-dists/
           if-no-files-found: error
+      - name: Count built distributions
+        id: dist_meta
+        continue-on-error: true
+        run: echo "count=$(ls -1 "$RUNNER_TEMP/release-dists/" 2>/dev/null | wc -l | tr -d ' ')" >> "$GITHUB_OUTPUT"
       - name: Notify Discord on PyPI distributions ready
         continue-on-error: true
-        env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-          DISCORD_THREAD_ID: ${{ inputs.discord_thread_id }}
-          PACKAGE_NAME: ${{ inputs.package_name }}
-          RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name }}
-        run: |
-          if [ -z "${DISCORD_WEBHOOK}" ]; then
-            echo "DISCORD_WEBHOOK not set; skipping Discord notification."
-            exit 0
-          fi
-          DIST_COUNT=$(ls -1 "$RUNNER_TEMP/release-dists/" 2>/dev/null | wc -l | tr -d ' ')
-          python "$GITHUB_WORKSPACE/shared-workflows/scripts/discord_notify_event.py" --event pypi_success --stage verified --workflow "$GITHUB_WORKFLOW" --package "${PACKAGE_NAME}" --version "${RELEASE_TAG}" --dist-count "${DIST_COUNT}"
+        uses: ./shared-workflows/.github/actions/discord-notify
+        with:
+          event: pypi_success
+          stage: verified
+          webhook_url: ${{ secrets.DISCORD_WEBHOOK }}
+          workflow_name: ${{ github.workflow }}
+          thread_id: ${{ inputs.discord_thread_id }}
+          package_name: ${{ inputs.package_name }}
+          version: ${{ inputs.release_tag || github.event.release.tag_name }}
+          dist_count: ${{ steps.dist_meta.outputs.count }}
+          script_path: ${{ github.workspace }}/shared-workflows/scripts/discord_notify_event.py

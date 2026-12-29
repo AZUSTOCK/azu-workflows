@@ -314,14 +314,37 @@ document.getElementById('git-draft-btn').onclick = async () => {
   finally { setLoading(false); }
 };
 
-async function reloadCurrentStudioData(forceActiveReload) {
+const _VLS_BG_FETCH_TTL_MS = 60 * 1000;
+const _vlsBgFetchAt = new Map();
+let _vlsBgFetchInFlight = '';
+function _vlsScheduleBgGitFetch(opts) {
+  const rootKey = String(state.root || '__default__');
+  const force = Boolean(opts && opts.force);
+  const lastAt = _vlsBgFetchAt.get(rootKey) || 0;
+  if (!force && (Date.now() - lastAt) < _VLS_BG_FETCH_TTL_MS) return;
+  if (_vlsBgFetchInFlight === rootKey) return;
+  _vlsBgFetchInFlight = rootKey;
+  api('/preflight/fetch', 'POST', {}).then((res) => {
+    _vlsBgFetchAt.set(rootKey, Date.now());
+    if (String(state.root || '__default__') !== rootKey) return;
+    if (res && res.ok && res.changed && !state.dirty) {
+      refreshState(false).catch(() => {});
+    }
+  }).catch(() => {}).finally(() => {
+    if (_vlsBgFetchInFlight === rootKey) _vlsBgFetchInFlight = '';
+  });
+}
+window._vlsScheduleBgGitFetch = _vlsScheduleBgGitFetch;
+
+async function reloadCurrentStudioData(forceActiveReload, opts) {
   bumpEmbedSyncSeq();
   await refreshState(forceActiveReload);
   if (typeof window._reloadRealEmbedConfig === 'function') await window._reloadRealEmbedConfig();
   syncEmbedTabTarget(true);
+  _vlsScheduleBgGitFetch({ force: Boolean(opts && opts.forceFetch) });
 }
 
-document.getElementById('refresh-btn').onclick = () => reloadCurrentStudioData(!state.dirty);
+document.getElementById('refresh-btn').onclick = () => reloadCurrentStudioData(!state.dirty, { forceFetch: true });
 
 const reloadLogBtn = document.getElementById('reload-log-btn');
 if (reloadLogBtn) {
@@ -481,8 +504,9 @@ function collectExtraDetailMap() {
   } finally {
     if (window.azuPageLoading) window.azuPageLoading(false);
   }
-  // Load secondary path picker & first log asynchronously without blocking the main page mask
+  // Load secondary path picker, background git fetch & first log asynchronously without blocking the main page mask
   refreshPathPicker('').catch(() => {});
+  _vlsScheduleBgGitFetch({ force: false });
   if (!state.activeVer && state.data && Array.isArray(state.data.logs) && state.data.logs.length) {
     openLog(state.data.logs[0].version).catch(() => {});
   }
@@ -495,8 +519,9 @@ function collectExtraDetailMap() {
       if (!raw) return;
       _embedRawCfg = raw;
       try {
+        const _tokHdr = (typeof TOKEN === 'string' && TOKEN && TOKEN !== ('__STUDIO_' + 'TOKEN__')) ? { 'X-Studio-Token': TOKEN } : {};
         const cd = await window.azuFetch('/api/repo-context', {
-          method: 'POST', body: { target_dir: state.root || '' }, label: false, silent: true,
+          method: 'POST', headers: _tokHdr, body: { target_dir: state.root || '' }, label: false, silent: true,
         });
         if (cd && cd.context) _repoCtx = cd.context;
       } catch {
@@ -629,9 +654,12 @@ function collectExtraDetailMap() {
   const syncVerBtn = document.getElementById('det-sync-ver-btn');
   if (syncVerBtn) {
     syncVerBtn.onclick = () => {
-      const inp = document.getElementById('det-version');
-      if (inp && state.activeVer) {
-        inp.value = state.activeVer;
+      if (state.activeVer) {
+        if (typeof window._vlsSetDetVersionParts === 'function') window._vlsSetDetVersionParts(state.activeVer);
+        else {
+          const inp = document.getElementById('det-version');
+          if (inp) inp.value = state.activeVer;
+        }
         syncLogDirty(true);
         updateLivePreview(false);
       }
@@ -710,15 +738,16 @@ if (_gotoSnapBtn) {
     if (inp) { inp.focus(); inp.select(); }
   };
 }
-const _renameInp = document.getElementById('rename-ver-input');
-if (_renameInp) {
-  _renameInp.addEventListener('keydown', (e) => {
+['det-ver-prefix', 'det-ver-core', 'det-ver-suffix'].forEach((id) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('keydown', (e) => {
     if (_isPlainEnter(e)) {
       e.preventDefault();
       document.getElementById('rename-log-btn')?.click();
     }
   });
-}
+});
 document.addEventListener('keydown', (e) => {
   if (_isComposing(e)) return;
   const mod = e.ctrlKey || e.metaKey;

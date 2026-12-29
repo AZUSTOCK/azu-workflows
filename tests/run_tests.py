@@ -849,6 +849,10 @@ def main(argv: list[str] | None = None) -> int:
 
     loader = unittest.TestLoader()
     raw_suite = loader.discover(start_dir=str(ROOT / "tests"), pattern=args.pattern)
+    if loader.errors:
+        for err_msg in loader.errors:
+            print(err_msg, file=sys.stderr)
+        return 1
     suite = _group_suite(raw_suite, args.category, kw_filter, only_ids if only_ids else None, changed_mods)
 
     if args.json_report:

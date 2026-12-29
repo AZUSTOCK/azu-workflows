@@ -20,11 +20,12 @@
       <button type="button" class="tool-tab" data-tab="crop"><span class="tab-dot on" id="dot-crop"></span>裁切</button>
       <button type="button" class="tool-tab" data-tab="resize"><span class="tab-dot" id="dot-resize"></span>縮放</button>
       <button type="button" class="tool-tab" data-tab="io">匯出</button>
+      <button type="button" class="tool-tab" data-tab="favicon">Favicon</button>
     </nav>
 
     <div class="top-actions">
       <div class="azu-more-drawer" data-azu-drawer>
-        <button type="button" class="icon-btn azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多</button>
+        <button type="button" class="icon-btn azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> 更多</button>
         <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
           <button type="button" id="toggle-left" class="icon-btn active" data-drawer-keep-open title="收合或展開左側設定面板">左欄</button>
           <button type="button" id="toggle-right" class="icon-btn active" data-drawer-keep-open title="收合或展開右側預覽面板">預覽欄</button>
@@ -48,8 +49,8 @@
         <!-- Pane: Image -->
         <section class="tab-pane" id="pane-image">
           <div id="drop" class="drop">
-            <label class="file-button">選擇圖片<input id="upload" type="file" class="sr-only" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif"></label>
-            <p class="hint space">拖曳圖片到此處或右側畫布<br>PNG / JPG / WebP / GIF / BMP / AVIF</p>
+            <label class="file-button">選擇圖片<input id="upload" type="file" class="sr-only" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif,image/bmp,image/avif,.png,.jpg,.jpeg,.webp,.svg,.gif,.bmp,.avif"></label>
+            <p class="hint space">拖曳圖片到此處或右側畫布<br>PNG / JPG / WebP / SVG / GIF / BMP / AVIF</p>
           </div>
           <div class="file-name" id="file-name">尚未選擇圖片</div>
           <label class="inline space"><input id="keep-settings" type="checkbox">換圖時保留裁切與縮放設定</label>
@@ -59,9 +60,10 @@
           <div class="buttons">
             <button type="button" id="quick-go-crop">前往裁切設定</button>
             <button type="button" id="quick-go-resize">前往縮放設定</button>
+            <button type="button" id="quick-go-favicon">Favicon 打包</button>
             <button type="button" id="quick-reset-all" class="azu-btn small danger">重設全部參數</button>
           </div>
-          <p class="hint space">點選上方「圖片／裁切／縮放／匯出」可切換設定面板；再次點擊目前分頁可快速收合左側欄。</p>
+          <p class="hint space">點選上方「圖片／裁切／縮放／匯出／Favicon」可切換設定面板；再次點擊目前分頁可快速收合左側欄。</p>
         </section>
 
         <!-- Pane: Crop -->
@@ -222,6 +224,120 @@
             </div>
           </div>
         </section>
+
+        <!-- Pane: Favicon / App Icon Packager -->
+        <section class="tab-pane" id="pane-favicon" hidden>
+          <div class="section-toggle-bar">
+            <span class="field" style="margin:0">一鍵網站圖示打包</span>
+            <button type="button" id="fav-apply-square" class="collapse-btn" title="將目前裁切區設為 1:1 置中正方形">套用 1:1 裁切</button>
+          </div>
+          <div class="section-note" id="fav-source-note">載入 PNG 或 SVG 後，直接依目前裁切範圍產出多尺寸 ICO、Apple Touch Icon、PWA 圖示與 HTML 片段。</div>
+
+          <span class="field">多尺寸即時預覽</span>
+          <div class="fav-preview-grid" aria-label="Favicon 多尺寸預覽">
+            <div class="fav-preview-item">
+              <div class="fav-preview-box"><canvas id="fav-prev-16" width="16" height="16"></canvas></div>
+              <small>16×16</small>
+            </div>
+            <div class="fav-preview-item">
+              <div class="fav-preview-box"><canvas id="fav-prev-32" width="32" height="32"></canvas></div>
+              <small>32×32</small>
+            </div>
+            <div class="fav-preview-item">
+              <div class="fav-preview-box"><canvas id="fav-prev-48" width="48" height="48"></canvas></div>
+              <small>48×48</small>
+            </div>
+            <div class="fav-preview-item">
+              <div class="fav-preview-box ios"><canvas id="fav-prev-180" width="48" height="48"></canvas></div>
+              <small>iOS 180</small>
+            </div>
+            <div class="fav-preview-item">
+              <div class="fav-preview-box"><canvas id="fav-prev-192" width="48" height="48"></canvas></div>
+              <small>PWA 192</small>
+            </div>
+          </div>
+
+          <div class="row space">
+            <div>
+              <label class="field" for="fav-fit">方形適配方式</label>
+              <select id="fav-fit" class="azu-select">
+                <option value="contain">完整保留（留白）</option>
+                <option value="cover">填滿（中央裁切）</option>
+              </select>
+            </div>
+            <div>
+              <label class="field" for="fav-padding">安全留白 <span id="fav-padding-val">0%</span></label>
+              <input id="fav-padding" type="range" min="0" max="24" step="1" value="0">
+            </div>
+          </div>
+
+          <div class="row space">
+            <div>
+              <label class="field" for="fav-bg">實心背景色</label>
+              <div class="bg-row">
+                <input id="fav-bg" type="color" value="#0f172a" aria-label="Favicon 與 Apple Touch Icon 背景色">
+                <span class="hint" id="fav-bg-hex">#0f172a</span>
+              </div>
+            </div>
+            <div>
+              <label class="field" for="fav-theme-color">theme-color</label>
+              <div class="bg-row">
+                <input id="fav-theme-color" type="color" value="#0f172a" aria-label="網站主題色">
+                <span class="hint" id="fav-theme-hex">#0f172a</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="fav-checks space">
+            <label class="inline"><input id="fav-apple-opaque" type="checkbox" checked>Apple Touch Icon 填入實心背景（避免 iOS 透明變黑）</label>
+            <label class="inline"><input id="fav-transparent" type="checkbox" checked>Favicon 與 PWA 圖示保留透明背景</label>
+          </div>
+
+          <hr>
+          <span class="field">打包輸出項目</span>
+          <div class="fav-checks">
+            <label class="inline"><input id="fav-inc-ico" type="checkbox" checked>favicon.ico（16 + 32 + 48 px 多尺寸）</label>
+            <label class="inline"><input id="fav-inc-svg" type="checkbox" disabled>favicon.svg（保留原始向量 SVG）</label>
+            <label class="inline"><input id="fav-inc-png32" type="checkbox" checked>favicon-32x32.png（32×32）</label>
+            <label class="inline"><input id="fav-inc-apple" type="checkbox" checked>apple-touch-icon.png（180×180）</label>
+            <label class="inline"><input id="fav-inc-pwa" type="checkbox" checked>icon-192.png + icon-512.png（PWA 圖示）</label>
+            <label class="inline"><input id="fav-inc-manifest" type="checkbox" checked>site.webmanifest + head-snippet.html</label>
+          </div>
+
+          <div class="row space">
+            <div>
+              <label class="field" for="fav-base-path">HTML 路徑前綴</label>
+              <input id="fav-base-path" type="text" value="/" placeholder="/">
+            </div>
+            <div>
+              <label class="field" for="fav-app-name">網站名稱</label>
+              <input id="fav-app-name" type="text" value="My Site" placeholder="My Site">
+            </div>
+          </div>
+          <div class="space">
+            <label class="field" for="fav-short-name">短名稱（選填，留空同網站名稱）</label>
+            <input id="fav-short-name" type="text" value="" placeholder="留空時自動沿用網站名稱">
+          </div>
+
+          <button type="button" class="primary download" id="btn-fav-zip" disabled>一鍵打包下載 ZIP（favicon-bundle.zip）</button>
+          <div class="buttons space">
+            <button type="button" id="btn-fav-ico" disabled>單獨下載 favicon.ico</button>
+            <button type="button" id="btn-copy-head">複製 &lt;head&gt; 片段</button>
+          </div>
+
+          <div class="io-box space">
+            <h3>HTML &lt;head&gt; 掛載片段</h3>
+            <textarea id="fav-head-snippet" class="fav-code-box" rows="6" readonly aria-label="HTML head 片段"></textarea>
+          </div>
+
+          <details class="space">
+            <summary>檢視 site.webmanifest 內容</summary>
+            <textarea id="fav-manifest-preview" class="fav-code-box space" rows="8" readonly aria-label="site.webmanifest 預覽"></textarea>
+            <div class="buttons space">
+              <button type="button" id="btn-copy-manifest">複製 site.webmanifest</button>
+            </div>
+          </details>
+        </section>
       </div>
     </aside>
     <div class="azu-splitter" data-split-key="img-left" data-split-var="--left-w" data-split-min="220" data-split-max="460" data-split-other-min="420" title="拖曳調整欄寬（雙擊重設）"></div>
@@ -250,7 +366,7 @@
           <strong>先載入一張圖片</strong>
           <p>直接將圖片拖曳到此處，或在左側「圖片」分頁選擇檔案。</p>
           <div class="space">
-            <label class="file-button">選擇圖片<input id="upload-stage" type="file" class="sr-only" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif"></label>
+            <label class="file-button">選擇圖片<input id="upload-stage" type="file" class="sr-only" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif,image/bmp,image/avif,.png,.jpg,.jpeg,.webp,.svg,.gif,.bmp,.avif"></label>
           </div>
         </div>
 
@@ -316,6 +432,7 @@
   </div>
 </div>
 
+<script src="/assets/image/favicon_packer.js"></script>
 <script src="/assets/image/image_tool.js"></script>
 
 <div id="guideModal" class="guide-backdrop" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
@@ -324,7 +441,7 @@
       <div class="guide-head-left">
         <strong id="guideModalTitle">圖片裁切與尺寸工具 使用說明書</strong>
       </div>
-      <button type="button" id="closeGuideBtn" class="azu-btn small">關閉</button>
+      <button type="button" id="closeGuideBtn" class="azu-btn small" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
     </div>
     <div id="guideBody" class="guide-body">載入中…</div>
   </div>

@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   window.__SEO_PREVIEW__ = function createSeoPreview(ctx) {
-    const { state, $, esc, mediaLabel, REASON_LABELS, renderGlobalInputs, renderRuleWidgets } = ctx;
+    const { state, $, esc, mediaLabel, REASON_LABELS, renderGlobalInputs, updateDirtyUI, renderRuleWidgets } = ctx;
 
   function matchesFilter(node, query, filterMode) {
     if (state.activeLockRuleFilter !== null) {
@@ -131,11 +131,12 @@
 
   function renderPreview() {
     const st = state.preview.stats || {};
-    const pairLabel = state.mode === 'generic_static'
+    const tr = (s) => (typeof window.azuTranslateText === 'function' ? window.azuTranslateText(s) : s);
+    const pairLabel = tr(state.mode === 'generic_static'
       ? `目錄 ${st.project_urls ?? 0} / 頁面 ${st.article_urls ?? 0}`
-      : `專案 ${st.project_urls ?? 0} / 文章 ${st.article_urls ?? 0}`;
+      : `專案 ${st.project_urls ?? 0} / 文章 ${st.article_urls ?? 0}`);
     $('stats-pill').textContent =
-      `收錄 ${st.total_urls ?? 0} 網址（${pairLabel}）｜媒體封鎖 ${st.media_blocked ?? 0}/${st.media_total ?? 0}`;
+      tr(`收錄 ${st.total_urls ?? 0} 網址（${pairLabel}）｜媒體封鎖 ${st.media_blocked ?? 0}/${st.media_total ?? 0}`);
 
     $('code-sitemap').textContent = state.preview.sitemap_xml || '';
     $('code-robots').textContent = state.preview.robots_txt || '';

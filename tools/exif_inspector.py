@@ -84,83 +84,111 @@ def _read_dc_fields(tree: ET.Element, result: dict, source: str) -> None:
                 result[f"{field}_source"] = f"{source} dc:{dc_name}"
 
 
+def _probe_svg_metadata(path: Path, raw_svg: bytes | None) -> list[str]:
+    if raw_svg is not None:
+        raw = raw_svg
+    elif path.stat().st_size <= MAX_SVG_BYTES:
+        raw = path.read_bytes()
+    else:
+        raw = b""
+    if raw and (b"<metadata" in raw.lower() or b"dc:creator" in raw or b"dc:rights" in raw):
+        return ["SVG-DC"]
+    return []
+
+
+def _probe_jpeg_metadata(fh) -> list[str]:
+    if fh.read(2) != b"\xff\xd8":
+        return []
+    flags: list[str] = []
+    while True:
+        b = fh.read(1)
+        if not b or b[0] != 0xFF:
+            break
+        # Skip JPEG fill 0xFF padding bytes before marker code
+        while b == b"\xff":
+            b = fh.read(1)
+        if not b:
+            break
+        marker = b[0]
+        if marker in (0xDA, 0xD9):
+            break
+        if marker == 0x01 or 0xD0 <= marker <= 0xD7:
+            continue
+        len_b = fh.read(2)
+        if len(len_b) < 2:
+            break
+        payload_len = max(0, struct.unpack(">H", len_b)[0] - 2)
+        if marker == 0xE1:
+            head = fh.read(min(64, payload_len))
+            if head.startswith(b"Exif\x00\x00"):
+                flags.append("EXIF")
+            elif b"http://ns.adobe.com/xap/1.0/" in head:
+                flags.append("XMP")
+            rem = payload_len - len(head)
+            if rem > 0:
+                fh.seek(rem, os.SEEK_CUR)
+            continue
+        if marker == 0xED:
+            flags.append("IPTC")
+        if payload_len > 0:
+            fh.seek(payload_len, os.SEEK_CUR)
+    return flags
+
+
+def _probe_png_metadata(fh) -> list[str]:
+    if fh.read(8) != b"\x89PNG\r\n\x1a\n":
+        return []
+    flags: list[str] = []
+    while True:
+        hdr = fh.read(8)
+        if len(hdr) < 8:
+            break
+        length = struct.unpack(">I", hdr[0:4])[0]
+        ctype = hdr[4:8]
+        if ctype in (b"eXIf", b"tEXt", b"iTXt", b"zTXt"):
+            flags.append(ctype.decode("ascii", errors="ignore"))
+        if ctype == b"IEND":
+            break
+        fh.seek(length + 4, os.SEEK_CUR)
+    return flags
+
+
+def _probe_webp_metadata(fh) -> list[str]:
+    sig = fh.read(12)
+    if len(sig) != 12 or sig[:4] != b"RIFF" or sig[8:12] != b"WEBP":
+        return []
+    flags: list[str] = []
+    while True:
+        hdr = fh.read(8)
+        if len(hdr) < 8:
+            break
+        ctype = hdr[0:4]
+        length = struct.unpack("<I", hdr[4:8])[0]
+        if ctype in (b"EXIF", b"XMP "):
+            flags.append(ctype.decode("ascii", errors="ignore").strip())
+        fh.seek(length + (length % 2), os.SEEK_CUR)
+    return flags
+
+
+_BINARY_PROBES = {
+    ".jpg": _probe_jpeg_metadata,
+    ".jpeg": _probe_jpeg_metadata,
+    ".png": _probe_png_metadata,
+    ".webp": _probe_webp_metadata,
+}
+
+
 def _probe_stdlib_metadata(path: Path, *, raw_svg: bytes | None = None) -> dict:
     """Fast pure-stdlib binary scan for EXIF/XMP/IPTC/PNG-text/SVG-metadata chunks."""
     ext = path.suffix.lower()
-    flags: list[str] = []
     try:
         if ext == ".svg":
-            if raw_svg is not None:
-                raw = raw_svg
-            elif path.stat().st_size <= MAX_SVG_BYTES:
-                raw = path.read_bytes()
-            else:
-                raw = b""
-            if raw and (b"<metadata" in raw.lower() or b"dc:creator" in raw or b"dc:rights" in raw):
-                flags.append("SVG-DC")
-            return {"chunks": flags}
+            return {"chunks": _probe_svg_metadata(path, raw_svg)}
+        probe = _BINARY_PROBES.get(ext)
+        if probe is None:
+            return {"chunks": []}
         with path.open("rb") as fh:
-            if ext in (".jpg", ".jpeg"):
-                if fh.read(2) == b"\xff\xd8":
-                    while True:
-                        b = fh.read(1)
-                        if not b or b[0] != 0xFF:
-                            break
-                        # Skip JPEG fill 0xFF padding bytes before marker code
-                        while b == b"\xff":
-                            b = fh.read(1)
-                        if not b:
-                            break
-                        marker = b[0]
-                        if marker in (0xDA, 0xD9):
-                            break
-                        if marker == 0x01 or 0xD0 <= marker <= 0xD7:
-                            continue
-                        len_b = fh.read(2)
-                        if len(len_b) < 2:
-                            break
-                        length = struct.unpack(">H", len_b)[0]
-                        payload_len = max(0, length - 2)
-                        if marker == 0xE1:
-                            peek_n = min(64, payload_len)
-                            head = fh.read(peek_n)
-                            if head.startswith(b"Exif\x00\x00"):
-                                flags.append("EXIF")
-                            elif b"http://ns.adobe.com/xap/1.0/" in head:
-                                flags.append("XMP")
-                            rem = payload_len - len(head)
-                            if rem > 0:
-                                fh.seek(rem, os.SEEK_CUR)
-                        else:
-                            if marker == 0xED:
-                                flags.append("IPTC")
-                            if payload_len > 0:
-                                fh.seek(payload_len, os.SEEK_CUR)
-            elif ext == ".png":
-                if fh.read(8) == b"\x89PNG\r\n\x1a\n":
-                    while True:
-                        hdr = fh.read(8)
-                        if len(hdr) < 8:
-                            break
-                        length = struct.unpack(">I", hdr[0:4])[0]
-                        ctype = hdr[4:8]
-                        if ctype in (b"eXIf", b"tEXt", b"iTXt", b"zTXt"):
-                            flags.append(ctype.decode("ascii", errors="ignore"))
-                        if ctype == b"IEND":
-                            break
-                        fh.seek(length + 4, os.SEEK_CUR)
-            elif ext == ".webp":
-                sig = fh.read(12)
-                if len(sig) == 12 and sig[:4] == b"RIFF" and sig[8:12] == b"WEBP":
-                    while True:
-                        hdr = fh.read(8)
-                        if len(hdr) < 8:
-                            break
-                        ctype = hdr[0:4]
-                        length = struct.unpack("<I", hdr[4:8])[0]
-                        if ctype in (b"EXIF", b"XMP "):
-                            flags.append(ctype.decode("ascii", errors="ignore").strip())
-                        fh.seek(length + (length % 2), os.SEEK_CUR)
+            flags = probe(fh)
     except OSError:
         return {"chunks": []}
     return {"chunks": sorted(set(flags))}

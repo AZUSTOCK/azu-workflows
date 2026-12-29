@@ -498,5 +498,77 @@ class TestSeoStudioDualMode(unittest.TestCase):
             self.assertEqual(pages["index_local.html"]["exclude_reason"], "本機開發頁")
 
 
+    def test_robots_extension_rules_block_query_string_urls_without_prefix_collision(self) -> None:
+        cfg = seo_core.normalize_seo_config({
+            "robots": {
+                "block_source_files": True,
+                "media_policies": {
+                    "pdf": "block_all",
+                    "video": "block_all",
+                    "audio": "block_paths",
+                },
+                "blocked_media_paths": ["/media/"],
+                "blocked_extensions": [".js"],
+            }
+        })
+        rules = seo_core.compute_robots_disallow_rules(cfg)
+
+        for expected in (
+            "/*.md$",
+            "/*.md?*",
+            "/*.pdf$",
+            "/*.pdf?*",
+            "/*.mp4$",
+            "/*.mp4?*",
+            "/media/*.wav$",
+            "/media/*.wav?*",
+            "/*.js$",
+            "/*.js?*",
+        ):
+            self.assertIn(expected, rules)
+
+        # Cache-busted percent-encoded PDF URL (RFC 9309 path+query matching)
+        pdf_qs = seo_core.evaluate_robots_path(
+            "/%E3%83%9C%E3%81%8B%E3%83%AD.pdf?v=2bec296e960eb477",
+            rules,
+        )
+        self.assertFalse(pdf_qs["allowed"])
+        self.assertEqual(pdf_qs["matched_rule"], "/*.pdf?*")
+
+        # Case-insensitive match on uppercase extension with query string
+        pdf_upper_qs = seo_core.evaluate_robots_path("/DEMO/FILE.PDF?v=1", rules)
+        self.assertFalse(pdf_upper_qs["allowed"])
+        self.assertEqual(pdf_upper_qs["matched_rule"], "/*.pdf?*")
+
+        # Clean URL, video/audio/markdown with ?v= query strings are all blocked
+        self.assertFalse(seo_core.evaluate_robots_path("/docs/guide.pdf", rules)["allowed"])
+        self.assertFalse(seo_core.evaluate_robots_path("/clips/demo.mp4?v=abc", rules)["allowed"])
+        self.assertFalse(seo_core.evaluate_robots_path("/media/track.wav?v=99", rules)["allowed"])
+        self.assertFalse(seo_core.evaluate_robots_path("/README.md?v=1", rules)["allowed"])
+
+        # Extension boundary safety: blocking .js must block .js and .js?v=... but NOT .json
+        self.assertFalse(seo_core.evaluate_robots_path("/app.js", rules)["allowed"])
+        self.assertFalse(seo_core.evaluate_robots_path("/app.js?v=42", rules)["allowed"])
+        self.assertTrue(seo_core.evaluate_robots_path("/data.json", rules)["allowed"])
+        self.assertTrue(seo_core.evaluate_robots_path("/data.json?v=42", rules)["allowed"])
+
+
+    def test_frontend_split_modules_receive_required_ctx_symbols(self) -> None:
+        assets = Path(__file__).resolve().parent.parent / "tools" / "seo_studio_assets"
+        app_js = (assets / "app.js").read_text(encoding="utf-8")
+        rules_js = (assets / "rules.js").read_text(encoding="utf-8")
+        preview_js = (assets / "preview.js").read_text(encoding="utf-8")
+
+        # rules.js requires LOCK_RULE_UI and REASON_LABELS from ctx
+        self.assertIn("LOCK_RULE_UI", rules_js.splitlines()[3])
+        self.assertIn("REASON_LABELS", rules_js.splitlines()[3])
+        # preview.js requires updateDirtyUI from ctx
+        self.assertIn("updateDirtyUI", preview_js.splitlines()[3])
+        # app.js passes them and registers (does not overwrite) window.azuOnActiveRepo
+        self.assertIn("LOCK_RULE_UI", app_js)
+        self.assertIn("updateDirtyUI,", app_js)
+        self.assertNotRegex(app_js, r"window\.azuOnActiveRepo\s*=(?!=)")
+
+
 if __name__ == "__main__":
     unittest.main()

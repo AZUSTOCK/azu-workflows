@@ -791,7 +791,7 @@
 
   async function initProjectContext() {
     if (typeof window.azuPopulateRepoSelect === 'function') {
-      window.azuPopulateRepoSelect($('repoSelect'), $('targetDir'), inspectProject);
+      await window.azuPopulateRepoSelect($('repoSelect'), $('targetDir'), inspectProject);
     }
     try {
       const dr = await apiGet('/api/lib/default-root');
@@ -802,6 +802,8 @@
       } else if (qsDir) {
         $('targetDir').value = qsDir;
         if (typeof switchTab === 'function') switchTab('attach');
+        await inspectProject();
+      } else if ($('targetDir') && $('targetDir').value.trim()) {
         await inspectProject();
       }
     } catch (err) {}
@@ -892,8 +894,10 @@
   function _focusRoving(list, target) {
     if (!target) return;
     list.forEach((el) => { el.tabIndex = el === target ? 0 : -1; });
-    target.focus({ preventScroll: false });
-    if (typeof target.scrollIntoView === 'function') {
+    target.focus({ preventScroll: true });
+    if (typeof window.azuScrollCardIntoView === 'function') {
+      window.azuScrollCardIntoView(null, target, { align: 'nearest', padTop: 12, instant: true, sync: true });
+    } else if (typeof target.scrollIntoView === 'function') {
       target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   }

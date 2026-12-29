@@ -4,6 +4,8 @@ Python 3.9+, stdlib only. Used by generate_projects.py, release_validation.py, a
 """
 from __future__ import annotations
 
+import os
+
 from datetime import date as _date
 from pathlib import Path
 import re
@@ -17,9 +19,9 @@ ATOM_NS = "http://www.w3.org/2005/Atom"
 DEFAULT_MAX_FEED_ENTRIES = 30
 DEFAULT_RESERVED_ARTICLES = 15
 DEFAULT_FEED_TIMEZONE = "+08:00"
-DEFAULT_SITE_TITLE = "風川梓 | Azustock"
-DEFAULT_SITE_SUBTITLE = "程式、金融、像素、音符、字詞。"
-DEFAULT_AUTHOR_NAME = "風川梓"
+DEFAULT_SITE_TITLE = "Site Feed"
+DEFAULT_SITE_SUBTITLE = ""
+DEFAULT_AUTHOR_NAME = "Site Author"
 FALLBACK_ATOM_UPDATED = "1970-01-01T00:00:00Z"
 
 VALID_URL_MODES = frozenset({"spa", "api"})
@@ -672,52 +674,26 @@ def changelog_url(site_url: str, version: str) -> str:
     return f"{origin}/?sys=changelog&v={quote(str(version), safe='')}"
 
 
-def evaluate_sitemap_entry(
+def _collect_entry_lock_reasons(
     project: Mapping[str, Any],
-    article: Mapping[str, Any] | None = None,
-    *,
-    site_url: str = "",
-    seo_config: Mapping[str, Any] | None = None,
-) -> dict[str, Any]:
-    """Evaluate sitemap inclusion, lock status, reasons, and resolved lastmod for a project or article."""
-    cfg = normalize_seo_config(seo_config)["sitemap"]
-    proj_id = str(project.get("id") or "") if isinstance(project, Mapping) else ""
-    art_id = str(article.get("id") or "") if isinstance(article, Mapping) else ""
-    key = f"{proj_id}/{art_id}" if article is not None else proj_id
+    article: Mapping[str, Any] | None,
+    lock_rules: Sequence[Mapping[str, Any]],
+) -> list[str]:
+    reasons: list[str] = []
+    for obj in (project, article):
+        if isinstance(obj, Mapping):
+            for r in evaluate_entry_lock_reasons(obj, lock_rules):
+                if r not in reasons:
+                    reasons.append(r)
+    return reasons
 
-    lock_rules = resolve_lock_rules(seo_config, "azustock_site")
-    hard_reasons: list[str] = []
-    if isinstance(project, Mapping):
-        for r in evaluate_entry_lock_reasons(project, lock_rules):
-            if r not in hard_reasons:
-                hard_reasons.append(r)
-    if article is not None and isinstance(article, Mapping):
-        for r in evaluate_entry_lock_reasons(article, lock_rules):
-            if r not in hard_reasons:
-                hard_reasons.append(r)
 
-    override = cfg["overrides"].get(key)
-    entry_obj = article if article is not None else project
-    base_date = parse_iso_date(entry_obj.get("date")) if isinstance(entry_obj, Mapping) else None
-    lastmod = (override.get("lastmod") if override and override.get("lastmod") else base_date)
-    loc = sitemap_entry_url(site_url, proj_id, art_id if article is not None else None, url_mode=cfg["url_mode"]) if (site_url and proj_id and (article is None or art_id)) else ""
-
-    if hard_reasons or not proj_id or (article is not None and not art_id):
-        return {
-            "key": key,
-            "loc": loc,
-            "included": False,
-            "locked_excluded": True,
-            "reasons": hard_reasons or ["invalid_id"],
-            "override": override,
-            "lastmod": lastmod,
-            "default_lastmod": base_date,
-        }
-
-    is_wip = bool(
-        is_truthy_flag(project.get("is_wip"))
-        or (article is not None and is_truthy_flag(article.get("is_wip")))
-    )
+def _evaluate_default_sitemap_inclusion(
+    project: Mapping[str, Any],
+    article: Mapping[str, Any] | None,
+    cfg: Mapping[str, Any],
+    is_wip: bool,
+) -> tuple[bool, list[str]]:
     reasons: list[str] = []
     default_included = True
     excluded_cats = {c.lower() for c in cfg.get("exclude_categories") or ()}
@@ -734,7 +710,47 @@ def evaluate_sitemap_entry(
     if is_wip and not cfg["include_wip"]:
         default_included = False
         reasons.append("wip")
+    return default_included, reasons
 
+
+def evaluate_sitemap_entry(
+    project: Mapping[str, Any],
+    article: Mapping[str, Any] | None = None,
+    *,
+    site_url: str = "",
+    seo_config: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Evaluate sitemap inclusion, lock status, reasons, and resolved lastmod for a project or article."""
+    cfg = normalize_seo_config(seo_config)["sitemap"]
+    proj_id = str(project.get("id") or "") if isinstance(project, Mapping) else ""
+    art_id = str(article.get("id") or "") if isinstance(article, Mapping) else ""
+    key = f"{proj_id}/{art_id}" if article is not None else proj_id
+
+    hard_reasons = _collect_entry_lock_reasons(project, article, resolve_lock_rules(seo_config, "azustock_site"))
+    override = cfg["overrides"].get(key)
+    entry_obj = article if article is not None else project
+    base_date = parse_iso_date(entry_obj.get("date")) if isinstance(entry_obj, Mapping) else None
+    lastmod = override.get("lastmod") if override and override.get("lastmod") else base_date
+    has_valid_ids = bool(proj_id and (article is None or art_id))
+    loc = sitemap_entry_url(site_url, proj_id, art_id if article is not None else None, url_mode=cfg["url_mode"]) if (site_url and has_valid_ids) else ""
+
+    if hard_reasons or not has_valid_ids:
+        return {
+            "key": key,
+            "loc": loc,
+            "included": False,
+            "locked_excluded": True,
+            "reasons": hard_reasons or ["invalid_id"],
+            "override": override,
+            "lastmod": lastmod,
+            "default_lastmod": base_date,
+        }
+
+    is_wip = bool(
+        is_truthy_flag(project.get("is_wip"))
+        or (article is not None and is_truthy_flag(article.get("is_wip")))
+    )
+    default_included, reasons = _evaluate_default_sitemap_inclusion(project, article, cfg, is_wip)
     included = default_included
     if override and "include" in override:
         included = bool(override["include"])
@@ -798,10 +814,18 @@ def compute_robots_disallow_rules(seo_config: Mapping[str, Any] | None = None) -
             seen.add(rule)
             rules.append(rule)
 
+    def _add_ext_rule(prefix: str, ext: str) -> None:
+        # RFC 9309: '$' anchors to the end of path+query, so emit both exact-end
+        # and query-string forms to block cache-busted URLs (e.g. .pdf?v=...)
+        # without prefix-colliding with longer extensions (e.g. .js vs .json).
+        _add(f"{prefix}*{ext}$")
+        _add(f"{prefix}*{ext}?*")
+
     if rb["block_api_share_pages"]:
         _add("/api/")
     if rb["block_source_files"]:
-        for rule in ("/*.md$", "/tools/", "/src/", "/locales/", "/logs/"):
+        _add_ext_rule("/", ".md")
+        for rule in ("/tools/", "/src/", "/locales/", "/logs/"):
             _add(rule)
 
     media_policies = rb["media_policies"]
@@ -812,17 +836,17 @@ def compute_robots_disallow_rules(seo_config: Mapping[str, Any] | None = None) -
         pol = media_policies.get(mtype, "allow")
         if pol == "block_all":
             for ext in exts:
-                _add(f"/*{ext}$")
+                _add_ext_rule("/", ext)
         elif pol == "block_paths":
             folders = pdf_folders if mtype == "pdf" else media_folders
             for folder in folders:
                 norm = normalize_robots_path(folder, ensure_trailing_slash=True)
                 if norm:
                     for ext in exts:
-                        _add(f"{norm}*{ext}$")
+                        _add_ext_rule(norm, ext)
 
     for ext in rb["blocked_extensions"]:
-        _add(f"/*{ext}$")
+        _add_ext_rule("/", ext)
 
     for custom in rb["custom_disallow"]:
         _add(custom)
@@ -836,7 +860,7 @@ def _robots_rule_matches(norm_path: str, rule: str) -> bool:
     end_anchor = rule.endswith("$")
     pattern_body = rule[:-1] if end_anchor else rule
     regex_str = "^" + re.escape(pattern_body).replace(r"\*", ".*") + ("$" if end_anchor else "")
-    case_insensitive = bool(re.search(r"\.[a-z0-9]{1,12}$", pattern_body, re.IGNORECASE))
+    case_insensitive = bool(re.search(r"\.[a-z0-9]{1,12}(?:\?\*)?$", pattern_body, re.IGNORECASE))
     return bool(re.match(regex_str, norm_path, flags=re.IGNORECASE if case_insensitive else 0))
 
 
@@ -1240,24 +1264,40 @@ def resolve_publish_root(repo_root: Path, publish_root: str = "") -> Path:
     return base
 
 
+def _iter_pruned_html_files(scan_root: Path, *, in_subdir: bool) -> list[Path]:
+    """Walk scan_root for *.html files while pruning skipped directories in-place."""
+    out: list[Path] = []
+    if not scan_root.is_dir():
+        return out
+    for cur_dir, dirs, files in os.walk(scan_root):
+        cur_p = Path(cur_dir)
+        rel_dir_parts = cur_p.relative_to(scan_root).parts
+        pruned: list[str] = []
+        for d in sorted(dirs):
+            if in_subdir:
+                if d.startswith(".") or d == "node_modules":
+                    continue
+            elif _is_skipped_path((*rel_dir_parts, d, "_")):
+                continue
+            pruned.append(d)
+        dirs[:] = pruned
+        for fn in sorted(files):
+            if fn.lower().endswith(".html"):
+                out.append(cur_p / fn)
+    return out
+
+
 def detect_publish_roots(repo_root: Path) -> list[dict[str, Any]]:
     """Detect candidate publish directories (repo root + existing dist/docs/public/build/out/_site with HTML)."""
     base = Path(repo_root).expanduser().resolve()
     results: list[dict[str, Any]] = []
-    root_html = 0
-    if base.is_dir():
-        for p in base.rglob("*.html"):
-            if p.is_file() and not _is_skipped_path(p.relative_to(base).parts):
-                root_html += 1
+    root_html = sum(1 for _ in _iter_pruned_html_files(base, in_subdir=False)) if base.is_dir() else 0
     results.append({"path": "", "label": "專案根目錄 (.)", "html_count": root_html})
     for cand in PUBLISH_ROOT_CANDIDATES:
         sub = base / cand
         if not sub.is_dir():
             continue
-        cnt = 0
-        for p in sub.rglob("*.html"):
-            if p.is_file() and not any(part.startswith(".") or part == "node_modules" for part in p.relative_to(sub).parts[:-1]):
-                cnt += 1
+        cnt = sum(1 for _ in _iter_pruned_html_files(sub, in_subdir=True))
         if cnt > 0:
             results.append({"path": cand, "label": f"{cand}/", "html_count": cnt})
     return results
@@ -1265,27 +1305,38 @@ def detect_publish_roots(repo_root: Path) -> list[dict[str, Any]]:
 
 def get_git_lastmod_map(repo_root: Path) -> dict[str, str]:
     """Return {repo_rel_posix: 'YYYY-MM-DD'} from a single fast git log pass; {} on failure."""
-    import subprocess
     base = Path(repo_root).expanduser().resolve()
     if not (base / ".git").exists():
         return {}
+    git_args = ["log", "--name-only", "--pretty=format:__AZU_DATE__:%cs", "-n", "400"]
     try:
-        proc = subprocess.run(
-            ["git", "-C", str(base), "log", "--name-only", "--pretty=format:__AZU_DATE__:%cs", "-n", "400"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=5,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return {}
-    if proc.returncode != 0:
+        from tools import tool_runtime as _tr
+        rc, stdout, _ = _tr.run_git(base, git_args, timeout=5)
+    except ImportError:
+        import os
+        import subprocess
+        env = dict(os.environ)
+        env.setdefault("GIT_TERMINAL_PROMPT", "0")
+        try:
+            proc = subprocess.run(
+                ["git", "-c", "core.quotepath=false", *git_args],
+                cwd=str(base),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=5,
+                env=env,
+                check=False,
+            )
+            rc, stdout = proc.returncode, proc.stdout or ""
+        except (OSError, subprocess.SubprocessError):
+            return {}
+    if rc != 0:
         return {}
     out: dict[str, str] = {}
     cur_date = ""
-    for raw_line in proc.stdout.splitlines():
+    for raw_line in stdout.splitlines():
         line = raw_line.strip()
         if not line:
             continue
@@ -1320,15 +1371,8 @@ def scan_static_html_pages(
     pages: list[dict[str, Any]] = []
     if not scan_root.is_dir():
         return pages
-    for path in sorted(scan_root.rglob("*.html")):
-        if not path.is_file():
-            continue
+    for path in _iter_pruned_html_files(scan_root, in_subdir=in_subdir):
         rel = path.relative_to(scan_root)
-        if in_subdir:
-            if any(part.startswith(".") or part == "node_modules" for part in rel.parts[:-1]):
-                continue
-        elif _is_skipped_path(rel.parts):
-            continue
         rel_posix = rel.as_posix()
         try:
             head_raw = path.read_text(encoding="utf-8", errors="ignore")[:24000]

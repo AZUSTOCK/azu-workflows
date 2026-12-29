@@ -1,0 +1,98 @@
+name: Send Discord Workflow Event Notification
+description: Unified wrapper for scripts/discord_notify_event.py across AzuWorkflows reusable workflows.
+
+inputs:
+  event:
+    description: "Event type (failure, pages_success, pypi_success, link_check_failed)"
+    required: true
+  webhook_url:
+    description: "Discord webhook URL (skips notification gracefully if empty)"
+    required: false
+    default: ""
+  workflow_name:
+    description: "Display workflow name"
+    required: false
+    default: ""
+  thread_id:
+    description: "Optional Discord forum/thread ID"
+    required: false
+    default: ""
+  page_url:
+    description: "Deployed Pages URL (for pages_success)"
+    required: false
+    default: ""
+  file_count:
+    description: "Deployed file count (for pages_success)"
+    required: false
+    default: ""
+  total_size:
+    description: "Deployed total size (for pages_success)"
+    required: false
+    default: ""
+  package_name:
+    description: "Python package name (for pypi_success)"
+    required: false
+    default: ""
+  version:
+    description: "Release tag / version (for pypi_success)"
+    required: false
+    default: ""
+  dist_count:
+    description: "Number of built distribution files (for pypi_success)"
+    required: false
+    default: ""
+  stage:
+    description: "PyPI stage (published or verified)"
+    required: false
+    default: "published"
+  script_path:
+    description: "Path to scripts/discord_notify_event.py"
+    required: false
+    default: "scripts/discord_notify_event.py"
+  setup_python:
+    description: "Whether to run actions/setup-python@v5 before invoking the script"
+    required: false
+    default: "false"
+  python_version:
+    description: "Python version when setup_python is true"
+    required: false
+    default: "3.12"
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      if: inputs.setup_python == 'true' && inputs.webhook_url != ''
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python_version }}
+
+    - name: Dispatch Discord event notification
+      shell: bash
+      env:
+        EVENT_TYPE: ${{ inputs.event }}
+        WEBHOOK_URL: ${{ inputs.webhook_url }}
+        WORKFLOW_NAME: ${{ inputs.workflow_name }}
+        DISCORD_THREAD_ID: ${{ inputs.thread_id }}
+        PAGE_URL: ${{ inputs.page_url }}
+        SITE_FILE_COUNT: ${{ inputs.file_count }}
+        SITE_TOTAL_SIZE: ${{ inputs.total_size }}
+        PACKAGE_NAME: ${{ inputs.package_name }}
+        RELEASE_TAG: ${{ inputs.version }}
+        DIST_COUNT: ${{ inputs.dist_count }}
+        PYPI_STAGE: ${{ inputs.stage }}
+        SCRIPT_PATH: ${{ inputs.script_path }}
+      run: |
+        if [ -z "${WEBHOOK_URL}" ]; then
+          echo "Discord webhook secret not set; skipping ${EVENT_TYPE} notification."
+          exit 0
+        fi
+        args=(--event "${EVENT_TYPE}")
+        if [ -n "${WORKFLOW_NAME}" ]; then args+=(--workflow "${WORKFLOW_NAME}"); fi
+        if [ "${EVENT_TYPE}" = "pypi_success" ]; then
+          args+=(--stage "${PYPI_STAGE}")
+          if [ -n "${PACKAGE_NAME}" ]; then args+=(--package "${PACKAGE_NAME}"); fi
+          if [ -n "${RELEASE_TAG}" ]; then args+=(--version "${RELEASE_TAG}"); fi
+          if [ -n "${DIST_COUNT}" ]; then args+=(--dist-count "${DIST_COUNT}"); fi
+        fi
+        python "${SCRIPT_PATH}" "${args[@]}"

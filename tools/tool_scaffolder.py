@@ -1250,6 +1250,27 @@ endlocal
 """
 
 
+def _scaffold_tool_args(target_dir: str, data: dict, wf_root: Path) -> tuple[tuple, dict]:
+    return (
+        (target_dir, str(data.get("tool_id") or "").strip(), str(data.get("name") or "").strip()),
+        {
+            "desc": str(data.get("desc") or "").strip(),
+            "tag": str(data.get("tag") or "Tool").strip(),
+            "port": int(data.get("port") or 8780),
+            "include_bat": bool(data.get("include_bat", True)),
+            "overwrite_base": bool(data.get("overwrite_base", True)),
+            "overwrite_tool": bool(data.get("overwrite_tool", False)),
+            "wf_root": wf_root,
+        },
+    )
+
+
+def _attach_registry_repos(res: dict, load_registry_status_fn) -> dict:
+    if callable(load_registry_status_fn):
+        res["repos"] = load_registry_status_fn()
+    return res
+
+
 def handle_scaffolder_post(
     path: str,
     data: dict,
@@ -1262,81 +1283,47 @@ def handle_scaffolder_post(
     if not path.startswith("/api/scaffold-"):
         return None
     target_dir = str(data.get("target_dir") or "").strip()
-    try:
-        if path == "/api/scaffold-tool/preview":
-            return 200, preview_scaffold_tool(
-                target_dir,
-                str(data.get("tool_id") or "").strip(),
-                str(data.get("name") or "").strip(),
-                desc=str(data.get("desc") or "").strip(),
-                tag=str(data.get("tag") or "Tool").strip(),
-                port=int(data.get("port") or 8780),
-                include_bat=bool(data.get("include_bat", True)),
-                overwrite_base=bool(data.get("overwrite_base", True)),
-                overwrite_tool=bool(data.get("overwrite_tool", False)),
-                wf_root=wf_root,
-            )
-        if path == "/api/scaffold-tool":
-            res = scaffold_tool_to_project(
-                target_dir,
-                str(data.get("tool_id") or "").strip(),
-                str(data.get("name") or "").strip(),
-                desc=str(data.get("desc") or "").strip(),
-                tag=str(data.get("tag") or "Tool").strip(),
-                port=int(data.get("port") or 8780),
-                include_bat=bool(data.get("include_bat", True)),
-                overwrite_base=bool(data.get("overwrite_base", True)),
-                overwrite_tool=bool(data.get("overwrite_tool", False)),
-                wf_root=wf_root,
-            )
-            if callable(load_registry_status_fn):
-                res["repos"] = load_registry_status_fn()
-            return 200, res
-        if path == "/api/scaffold-tool/register":
-            return 200, register_tool_tracking(
-                target_dir,
-                str(data.get("tool_id") or "").strip(),
-                str(data.get("name") or "").strip(),
-                include_bat=bool(data.get("include_bat", False)),
-                wf_root=wf_root,
-            )
-        if path == "/api/scaffold-tracking/preview":
-            return 200, preview_tracking_changes(target_dir, data.get("changes") or [], wf_root=wf_root)
-        if path == "/api/scaffold-tracking/apply":
-            return 200, apply_tracking_changes(target_dir, data.get("changes") or [], wf_root=wf_root)
-        if path == "/api/scaffold-bat/preview":
-            return 200, preview_create_tool_bat(target_dir, str(data.get("tool_id") or "").strip())
-        if path == "/api/scaffold-bat/create":
-            return 200, create_tool_bat(target_dir, str(data.get("tool_id") or "").strip())
-        if path == "/api/scaffold-tool/launch":
-            return 200, launch_project_tool(target_dir, str(data.get("tool_id") or "").strip())
-        if path == "/api/scaffold-base/preview":
-            packs = data.get("packs") if isinstance(data.get("packs"), list) else None
-            return 200, preview_sync_azu_base(target_dir, wf_root=wf_root, packs=packs)
-        if path == "/api/scaffold-base/sync":
-            packs = data.get("packs") if isinstance(data.get("packs"), list) else None
-            sel_files = data.get("selected_files") if isinstance(data.get("selected_files"), list) else None
-            res = sync_azu_base_to_project(target_dir, wf_root=wf_root, packs=packs, selected_files=sel_files)
-            if callable(load_registry_status_fn):
-                res["repos"] = load_registry_status_fn()
-            return 200, res
-        if path == "/api/scaffold-base/check-all":
-            repos = load_registry_fn() if callable(load_registry_fn) else []
-            return 200, check_all_tracked_bases(repos, wf_root=wf_root)
-        if path == "/api/scaffold-base/preview-all":
-            repos = load_registry_fn() if callable(load_registry_fn) else []
-            return 200, preview_sync_all_bases(repos, wf_root=wf_root)
-        if path == "/api/scaffold-base/sync-all":
-            repos = load_registry_fn() if callable(load_registry_fn) else []
-            res = sync_all_tracked_bases(repos, wf_root=wf_root)
-            if callable(load_registry_status_fn):
-                res["repos"] = load_registry_status_fn()
-            return 200, res
-        if path == "/api/scaffold-backups/preview":
-            return 200, preview_restore_backup(target_dir, str(data.get("backup_id") or "").strip())
-        if path == "/api/scaffold-backups/restore":
-            return 200, restore_scaffolder_backup(target_dir, str(data.get("backup_id") or "").strip())
+    tool_id = str(data.get("tool_id") or "").strip()
+    backup_id = str(data.get("backup_id") or "").strip()
+    packs = data.get("packs") if isinstance(data.get("packs"), list) else None
+    sel_files = data.get("selected_files") if isinstance(data.get("selected_files"), list) else None
+    repos = load_registry_fn() if callable(load_registry_fn) else []
+
+    def _run_tool(fn, *, attach_repos: bool = False) -> dict:
+        args, kwargs = _scaffold_tool_args(target_dir, data, wf_root)
+        res = fn(*args, **kwargs)
+        return _attach_registry_repos(res, load_registry_status_fn) if attach_repos else res
+
+    routes = {
+        "/api/scaffold-tool/preview": lambda: _run_tool(preview_scaffold_tool),
+        "/api/scaffold-tool": lambda: _run_tool(scaffold_tool_to_project, attach_repos=True),
+        "/api/scaffold-tool/register": lambda: register_tool_tracking(
+            target_dir, tool_id, str(data.get("name") or "").strip(),
+            include_bat=bool(data.get("include_bat", False)), wf_root=wf_root,
+        ),
+        "/api/scaffold-tracking/preview": lambda: preview_tracking_changes(target_dir, data.get("changes") or [], wf_root=wf_root),
+        "/api/scaffold-tracking/apply": lambda: apply_tracking_changes(target_dir, data.get("changes") or [], wf_root=wf_root),
+        "/api/scaffold-bat/preview": lambda: preview_create_tool_bat(target_dir, tool_id),
+        "/api/scaffold-bat/create": lambda: create_tool_bat(target_dir, tool_id),
+        "/api/scaffold-tool/launch": lambda: launch_project_tool(target_dir, tool_id),
+        "/api/scaffold-base/preview": lambda: preview_sync_azu_base(target_dir, wf_root=wf_root, packs=packs),
+        "/api/scaffold-base/sync": lambda: _attach_registry_repos(
+            sync_azu_base_to_project(target_dir, wf_root=wf_root, packs=packs, selected_files=sel_files),
+            load_registry_status_fn,
+        ),
+        "/api/scaffold-base/check-all": lambda: check_all_tracked_bases(repos, wf_root=wf_root),
+        "/api/scaffold-base/preview-all": lambda: preview_sync_all_bases(repos, wf_root=wf_root),
+        "/api/scaffold-base/sync-all": lambda: _attach_registry_repos(
+            sync_all_tracked_bases(repos, wf_root=wf_root), load_registry_status_fn,
+        ),
+        "/api/scaffold-backups/preview": lambda: preview_restore_backup(target_dir, backup_id),
+        "/api/scaffold-backups/restore": lambda: restore_scaffolder_backup(target_dir, backup_id),
+    }
+    handler = routes.get(path)
+    if handler is None:
         return None
+    try:
+        return 200, handler()
     except Exception as exc:
         return 400, {"ok": False, "error": str(exc)}
 

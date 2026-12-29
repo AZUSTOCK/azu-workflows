@@ -253,17 +253,14 @@ jobs:
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            .github/actions/discord-notify
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
       - name: Send CI failure alert
-        env:
-          WEBHOOK_URL: ${{ secrets.ALERT_DISCORD_WEBHOOK }}
-        run: |
-          if [ -z "${WEBHOOK_URL}" ]; then
-            echo "ALERT_DISCORD_WEBHOOK secret not set; skipping CI failure alert."
-            exit 0
-          fi
-          python scripts/discord_notify_event.py --event failure --workflow "Python CI"
+        uses: ./.github/actions/discord-notify
+        with:
+          event: failure
+          webhook_url: ${{ secrets.ALERT_DISCORD_WEBHOOK }}
+          workflow_name: "Python CI"
+          setup_python: "true"

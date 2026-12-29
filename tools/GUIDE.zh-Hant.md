@@ -2,17 +2,33 @@
 
 > 語言：[English](GUIDE.md) | **繁體中文**
 
-本指南說明 **本機工具中心（Project Hub）** 與旗下 19 項本機開發工具（涵蓋 Workflow、發版日誌、Git 工作台、Discord Embed、媒體與圖片處理、儲存庫／文字／SEO／相依性／連結稽核、共用函式庫、多語系與 SVG 工具等）的操作方式。
+本指南說明 **本機工具中心（Project Hub）** 與旗下 21 項本機開發工具（涵蓋 Workflow、發版日誌、Git 工作台、Discord Embed、媒體與圖片處理、儲存庫／文字／SEO／相依性／連結稽核、共用函式庫、多語系與 SVG 工具等）的操作方式。
 
 ## 1. 啟動、自動停止、更新檢查與語系切換
 
 - **Windows（推薦入口／支援免安裝可攜包）**：雙擊 `azu_hub.bat` 即可在單一視窗內切換全部工具（若使用 Release 提供的 `azu-workflows-hub-win64-portable-<TAG>.zip` 免安裝可攜包，`azu_hub.bat` 會自動偵測內嵌 Python 環境，免另外安裝 Python）；右上角「選單 ▾ → Language」可即時切換英文／繁體中文／日文（指南視窗也會自動跟著切換）。
 - **macOS / Linux**：執行 `./azu_hub.sh`（首次使用若無執行權限，先執行 `chmod +x *.sh`）；獨立啟動腳本為 `./init_workflow.sh`、`./embed_studio.sh`、`./azu_version_log.sh`。
 - **Windows 獨立啟動器**：`init_workflow.bat`、`embed_studio.bat`、`azu_version_log.bat` 可直接開啟對應工具（同樣支援免安裝可攜包內嵌 Python 自動偵測）。
-- **單一專案 Hub**：執行 `python -m tools.project_hub --root <專案目錄>` 可鎖定單一儲存庫（依專案自動掛載發版日誌／Discord Studio，並內建 Git 工作台、EXIF、文字編碼、儲存庫安全、圖片裁切、WebP 轉檔與共用函式庫等通用工具，靜態網站亦會自動掛載 Site Live Preview）。
+- **單一專案 Hub**：執行 `azu --root <專案目錄>`（或 `python -m azu_workflows.tools.project_hub --root <專案目錄>`；原始碼環境可用 `python -m tools.project_hub --root <專案目錄>`）可鎖定單一儲存庫（依專案自動掛載發版日誌／Discord Studio，並內建 Git 工作台、EXIF、文字編碼、儲存庫安全、圖片裁切、WebP 轉檔與共用函式庫等通用工具，靜態網站亦會自動掛載 Site Live Preview）。
 - **自動停止**：關閉瀏覽器分頁或在終端機按 `Ctrl+C` 約 2 秒後會自動結束背景伺服器；切換分頁或按 `F5` 重整不會中斷服務。
 - **檢查版本更新與一鍵自我更新**：啟動後會以低干擾方式於背景靜默檢查是否有新版（亦可隨時從「選單 ▾ → 檢查版本更新」或版本膠囊手動觸發）；Git 複製版支援於更新彈窗一鍵執行 **線上自我更新**（`git fetch --tags && git pull --ff-only`，具未提交變更保護與重啟提醒）。
-- **選用套件**：核心工具僅依賴 Python 3.9+ 標準函式庫；如需 WebP 批次轉檔或彩色測試報表，執行 `pip install -r requirements-optional.txt`（`Pillow`、`azucout`）。
+- **PyPI／CLI 安裝（`pip install azu-workflows`）**：安裝後可在任意目錄以 `azu`（或 `python -m azu_workflows`）啟動工具；如需 Pillow WebP 轉檔支援，可執行 `pip install "azu-workflows[media]"`（或 `"azu-workflows[all]"`）。
+- **選用套件（原始碼環境）**：核心工具僅依賴 Python 3.10+ 標準函式庫；如需 WebP 批次轉檔或彩色測試報表，執行 `pip install -r requirements-optional.txt`（`Pillow`、`azucout`）。
+
+### CLI 指令速查表（`azu` / `python -m azu_workflows`）
+
+| 指令 | 說明 | 常用參數 |
+| :--- | :--- | :--- |
+| `azu` / `azu hub` | 啟動本機 Project Hub 視覺化中心（預設執行 `hub`）。 | `--root <dir>`、`--port <port>`、`--no-open` |
+| `azu init [options]` | 啟動 Workflow 安裝精靈（支援 GUI 與非互動 CLI）。 | `--target <dir>`、`--workflows ...`、`--package-name`、`--overwrite`、`--open <tool>` |
+| `azu git [options]` | 啟動 Git 工作台或執行非互動狀態檢查。 | `--root <dir>`、`--check`、`--json`、`--port`、`--no-open` |
+| `azu docs [options]` | 啟動 Repo Docs Studio 文件工作台。 | `--root <dir>`、`--host`、`--port`、`--no-open` |
+| `azu changelog <file> [options]` | 匯入 Keep-a-Changelog Markdown 至 `logs/` 結構。 | `--logs-dir`、`--prefix`、`--layout {nested,flat}`、`--dry-run`、`--overwrite`、`--include-unreleased` |
+| `azu paths [--json]` | 顯示安裝模式、`AZU_HOME`、快取、備份與工作根目錄路徑。 | `--json`、`--help` |
+| `azu help [command]` / `--help` | 顯示總覽或指定子指令的使用說明。 | `azu help <command>`、`azu <command> --help` |
+| `azu --version`（`-V`） | 顯示目前安裝的 `azu-workflows` 版本。 | `-V` |
+
+> **PyPI 模組呼叫與 `AZU_HOME` 說明**：所有 CLI 子指令統一由 `azu <command>`（或 `azu-workflows`、`python -m azu_workflows`）進入；其餘具 CLI 的工具於 PyPI 安裝環境可執行 `python -m azu_workflows.tools.<模組> --help`（原始碼環境為 `python -m tools.<模組>`）。設定 `AZU_HOME`（或 `AZU_WORKFLOWS_HOME`）可自訂資料與備份目錄。
 
 ## 2. AzuWorkflows 操作說明
 
@@ -22,6 +38,7 @@
 - **視覺化單元測試面板與滿版工作台展開**：於「建置與驗證指令」分頁可即時串流執行單元測試，查看百分比進度條、各模組通過／略過／失敗分段長條、點擊 KPI 篩選與 Master-Detail 錯誤詳情／單項重跑；測試面板、指令輸出主控台與 GitHub Actions CI 面板皆支援「展開」進入視窗鎖定的 **滿版工作台檢視**（固定標頭＋左右／上下獨立捲軸，按 `Esc` 退出）。
 - **右上角「選單 ▾」**：整合目前工具操作、**專案與備份**（在檔案總管／VS Code 開啟專案、**跨專案關鍵字／TODO 搜尋**、**`.env` 環境檔對照編輯器**、**背景工具與 Port 監控**、本機備份管理與清理 30 天前舊備份）、深／淺色主題與調色盤、自訂工具順序與顯示、**AzuWorkflows 設定（確認提示與偏好匯出入）**、開啟本 **工具中心使用指南**、手動檢查版本更新與介面語系切換。
 - **各工具專屬說明書**：進入個別工具後，點工具頁內的「使用說明書」會開啟該工具專屬的獨立說明；本份全域指南隨時可從 Hub 右上角「選單 ▾ → 工具中心使用指南」開啟。
+- **追蹤專案管理與 5 項就緒檢查**：可由 Hub 專案列開啟「管理追蹤專案」新增／切換／取消追蹤或清理失效路徑並同步至所有已開啟工具；點擊各專案的「待設定／已就緒」可檢視 `.git`、`.gitignore`、`.github/workflows/`、`README.md`、`LICENSE` 狀態，原地初始化 `.git`／`.gitignore`，或直接透過 `hub-scen-dock` 跳轉至對應工具子分頁完成設定。
 - **情境引導精靈與可拖曳浮動進度列**：可從 Hub 首頁、選單或 `Ctrl+K` 指令面板開啟，提供 6 大常見情境的步驟勾選與一鍵啟動；啟動步驟後會顯示可自由拖曳的浮動進度列（支援標記完成、下一步、展開／收合清單切換，並可點擊「收合引導」平滑變形為圓形按鈕，再次點擊依所在左右半邊朝螢幕中央展開）。
 - **可拖拉尺寸記憶與偏好匯出入**：分隔線、可調高度區塊與 Hub／工具彈窗均支援拖拉調整並自動記憶尺寸（視窗縮小時自動夾限），可於 **選單 → 設定** 匯出／匯入可攜式偏好或一鍵重設所有版面尺寸。
 
@@ -38,6 +55,7 @@
 ## 4. 主要工具功能速查
 
 ### Workflow 安裝精靈（`init_workflow.bat` / `init_workflow.sh`）
+- 內建非阻塞 **4 步驟 PyPI 套件發佈精靈**（`PyPI` 面板標題列 `PyPI 發佈精靈` 與即時 `N/4` 徽章）：（1）套件結構與 `pyproject.toml` 檢查／骨架補齊、（2）寫入 `release.yml`／`pypi-publish.yml` 差異預覽、（3）本機 Wheel 建置與乾淨 venv smoke import 實測、（4）右側 OIDC 對照表一鍵複製與 GitHub／PyPI 後台導引。
 - 支援勾選 **GitHub Wiki 自動同步**（`reusable-wiki-sync.yml`／`scripts/wiki_sync.py`），並內建 3 步驟 **GitHub Wiki 啟用與同步檢查** 進度彈窗（一鍵 `gh repo edit --enable-wiki`、`.wiki.git` 初始化檢查與本機乾跑預覽）。
 - 選擇本機專案資料夾後會自動偵測既有 `.github/workflows/*.yml`；已啟用流程的參數面板圓點會自動亮燈，並可在「Release 資產與 .gitattributes 打包控管」中獨立勾選 **建置 Windows 免安裝可攜包**（`build_portable_bundle`，支援自託管與外部專案自動打包 `<repo>-win64-portable-<TAG>.zip`）。
 - 可一鍵設定 `reusable-log-release`、`reusable-discord-release`、`reusable-pages-deploy`、`reusable-pypi-publish` 與 `reusable-python-ci`（支援 `text_inspector`、`repo_guard`、`forbid_ori` 與自訂 `forbid_patterns` 檢查閘門）。
@@ -61,30 +79,30 @@
 - 內建**進階與深度 Git 功能組**（Compare Refs、File Blame、Hunk 局部暫存、視覺化 Bisect、Reflog／安全重設、區塊級衝突解決器、視覺化互動式 Rebase、Pre-commit Hooks、Remote／Config／Patch／Worktree，以及單檔歷史與還原、SSH／GPG 簽章、`.git` Top 20 大檔健檢與 90 天 Repo Insights）、Conventional Commits `+ Scope` 自動推斷、`M/A/D/U` 狀態篩選、視窗聚焦自動重整、GitHub 多帳號切換與頭像徽章，以及 GitHub 分頁的 3 步驟 **Wiki 檢查** 進度彈窗。
 - **工作區變更與快速提交**：支援清單／變更樹／檔案總管三模式檢視、AzuDiffUI 即時左右對比與單段還原、一鍵 **全部暫存並提交（`git add -A && commit`）**、**Pull（`--ff-only`）** 與 Push；整檔還原前一律自動備份至 `.azu-backups/git_discard/`。
 - **GitHub CLI（`gh`）與快速 PR 精靈**：內建 4 步驟 **快速 PR 與合併精靈**（`add . & Commit` → `Push & 建立 PR` → 即時 CI 檢查輪詢與安全合併 → 同步目標分支），並整合 PR／Actions Workflow（含 Workflow 與狀態篩選、自動解析 `workflow_dispatch` 參數手動觸發、取消／刪除／重跑 Run、啟用／停用 Workflow 與 Log 檢視）／Release／Secrets 管理、Issues、Actions Variables、Repo Meta／Topics／Pages／Token Scopes、Branch Protection、PR Diff & Review，以及支援多終端機分頁與自訂常用指令片段（Saved Snippets）的底部互動式 `git`／`gh` 終端機。
-- **分支、Tag、安全撤銷與規則雙向管理**：支援 Stash 暫存、雙向分支合併（衝突自動中止還原）、已合併分支清理、Canvas 分支樹與 Commit Diff、本機／遠端 Tag 同步、未推送軟撤銷（`reset --soft`）與安全 `revert`，以及 `.gitignore`／`.gitattributes`／`.release_bundle.json` 積木＋即時檔案樹雙向編輯器。
-- CLI／GUI：`python tools/git_workbench.py --root <專案目錄>`（`--check --json` 可供腳本檢查）。
+- **分支、Tag、安全撤銷與規則雙向管理**：支援 Stash 暫存、本地／遠端分支分頁管理（遠端檢出追蹤、同步／直接刪遠端與每 Repo 可自訂分支保護）、雙向分支合併（衝突自動中止還原）、已合併分支清理、Canvas 分支樹與 Commit Diff、本機／遠端 Tag 同步、未推送軟撤銷（`reset --soft`）與安全 `revert`，以及 `.gitignore`／`.gitattributes`／`.release_bundle.json` 積木＋即時檔案樹雙向編輯器。
+- CLI／GUI：`azu git --root <專案目錄>`（`--check --json` 可供腳本檢查；原始碼環境可用 `python -m tools.git_workbench --root <專案目錄>`）。
 
 ### 圖片 EXIF 與版權檢查工具
 - 掃描 JPEG／PNG／WebP／SVG 的 `EXIF`、`GPS`、`XMP` 與 `XPAuthor`／`XPComment` 版權簽章，支援依路徑與檔名即時篩選，清理前自動備份並可選擇保留版權欄位。
 - 支援 **批次作者／版權署名**（內建 `©` 常用模板，並自動略過既有第三方版權避免誤覆寫）以及 **中繼資料備份管理員**（`.azu-backups/exif_meta_backups.json`），可單筆或整批一鍵還原。
 
 ### 文字編碼與損毀檢查工具
-- 可透過 Hub 或 CLI（`python -m tools.text_inspector <目錄> [--fix]`）掃描 NUL 位元組、UTF-16 混碼、`U+FFFD` 亂碼、BOM、隱形字元、JSON 語法、失效的本機 Markdown 連結與未閉合程式碼區塊，修復前自動備份。
+- 可透過 Hub 或 CLI（`python -m azu_workflows.tools.text_inspector <目錄> [--fix]`，原始碼環境為 `python -m tools.text_inspector`）掃描 NUL 位元組、UTF-16 混碼、`U+FFFD` 亂碼、BOM、隱形字元、JSON 語法、失效的本機 Markdown 連結與未閉合程式碼區塊，修復前自動備份。
 
 ### 圖片裁切與尺寸工具
 - 純離線瀏覽器端圖片裁切、比例鎖定、等比縮放、安全邊距與多格式（PNG／JPEG／WebP）匯出工具，支援拖放批次處理與參數 JSON 匯入匯出。
-- 獨立啟動：`python -m tools.image_tool`。
+- 獨立啟動：`python -m azu_workflows.tools.image_tool`（原始碼環境為 `python -m tools.image_tool`）。
 
 ### WebP 批次轉檔工具
 - 多核心平行將 PNG／JPG／JPEG 轉為 WebP（需先安裝 `requirements-optional.txt` 內的選用套件 `Pillow`）。
 - 自動略過 `*_ori.*` 原圖、可選填版權 EXIF 欄位，覆寫既有檔案前會自動備份至 `.azu-backups/`。
-- CLI／GUI：`python -m tools.webp_converter <目錄> [--scan-only] [--gui]`。
+- CLI／GUI：`python -m azu_workflows.tools.webp_converter <目錄> [--scan-only] [--gui]`（原始碼環境為 `python -m tools.webp_converter`）。
 
 ### 媒體發布管線（`/media-pipeline`）
 - 串聯圖片裁切縮放、WebP 批次轉檔、EXIF 清理與版權署名的一站式靜態網站媒體發布流程，保留 `*_ori.*` 原圖保護與備份還原。
 
 ### 儲存庫安全與原圖檢查工具（Repository Guard）
-- 唯讀掃描工具（Hub 或 CLI `python -m tools.repo_guard <目錄> [--gui]`），可偵測誤追蹤的備份資料夾、本機狀態檔、`.env`／私鑰、疑似密鑰（不外洩原文）與超大檔案。
+- 唯讀掃描工具（Hub 或 CLI `python -m azu_workflows.tools.repo_guard <目錄> [--gui]`，原始碼環境為 `python -m tools.repo_guard`），可偵測誤追蹤的備份資料夾、本機狀態檔、`.env`／私鑰、疑似密鑰（不外洩原文）與超大檔案。
 - 支援 **自訂多筆禁用檔名／原圖規則**（如 `*_ori.*`、`*_raw.*`、`*.psd`、`originals/`），點擊標籤即可行內修改，並附常用快捷切換。
 - 可將規則存成目標專案的 **`.repo_guard.json`**，讓 GUI、CLI 與 CI 共用同一份規則（CLI 預設自動合併，可用 `--no-config` 略過）。
 - 提供一鍵 **寫入 `.gitignore`**（附差異比對確認、去重與自動備份），以及整批／單檔 **`git rm --cached`** 指令複製（僅取消 Git 追蹤，不刪除本機檔案）。
@@ -93,7 +111,7 @@
 - 獨立 3 分頁管理器（**函式庫目錄**、**專案接入**、**更新總覽**），統一分發零反向依賴的通用 Python／JS 模組（`atomic_io`、`json_utils`、`build_cache`、`markdown_code`、`path_utils`、`azu_bridge_template`、`markdown.js`、`diff_ui.js` 等）。
 - 支援三種取用模式：**`bridge`**（僅放 `azu_bridge.py` 動態隔離載入）、**`vendor`**（直接下載／複製落地並寫入 schema v2 `manifest.json`）、**`hybrid`**（本機優先動態橋接，無相鄰 repo 時自動降級）。
 - 支援自訂 `path_map`（對應既有 `tools/common/` 等目錄）、本地修改偵測、`orphaned_files` 舊檔提示與備份後移除（`.azu-backups/shared_lib_*`），批次同步會保留各專案 `packs` 並自動略過純 `bridge` 專案。
-- CLI／GUI：`python -m tools.shared_lib [catalog | download <ids> -o <out> | inspect <dir> | sync <dir> [--dry-run] [--remove-orphans]]`。
+- CLI／GUI：`python -m azu_workflows.tools.shared_lib [catalog | download <ids> -o <out> | inspect <dir> | sync <dir> [--dry-run] [--remove-orphans]]`（原始碼環境為 `python -m tools.shared_lib`）。
 
 ### 工具模板建置器（`/tool-scaffolder`）
 - 在目標專案快速建立共用基礎執行環境（`tools/_azu_base/`）與輕量自訂工具骨架，並自動納入版本追蹤。
@@ -107,6 +125,9 @@
 ### Meta / OG 與 SEO／PWA 檢查工具（`/seo-inspector`）
 - 稽核靜態網站 Open Graph／Twitter／Canonical 標籤、PWA Manifest 與 Service Worker 快取、`robots.txt` AI 爬蟲防護與 `sitemap.xml`。
 
+### SEO 與 Sitemap 工作台（`/seo-studio`）
+- 雙模式管理 `sitemap.xml`、`robots.txt`（支援 RFC 9309 查詢字串規則）、AI 爬蟲封鎖、媒體索引策略與可配置安全鎖定規則，附即時 Diff 預覽與備份還原。
+
 ### Workflow 與相依套件稽核工具（`/dep-auditor`）
 - 掃描 `.github/workflows` 的 GitHub Actions 版本（含 Reusable Workflows）與 Python／Node 相依套件，並支援一鍵升級主版本。
 
@@ -118,6 +139,9 @@
 
 ### 發版壓縮包工作台（`/release-bundle`）
 - 視覺化編輯 `.release_bundle.json`、切換完整版／精簡版變體預設、分析資料夾體積佔比、透過真實 **`git archive`（`zip`／`tar.gz`）實測分頁**驗證 `.gitattributes` `export-ignore` 實際打包內容（並可輸出 `test-release.zip`／`test-release.tar.gz` 測試檔）、產出 ZIP 與合併版 `SHA256SUMS.txt`，以及透過 `gh` CLI 建立 GitHub Draft Release。
+
+### 儲存庫文件工作台（`/repo-docs`）
+- 視覺化／原始碼雙模式生成與維護多語系 `README` 與 SPDX `LICENSE`，支援非破壞性標記區塊更新、儲存前差異比對與自動備份還原。
 
 > **Hub 進階操作**：Hub 內建 GitHub Actions 失敗紀錄一鍵「重跑失敗」（`gh` CLI），以及備份管理中心「清理 30 天前舊備份」。
 

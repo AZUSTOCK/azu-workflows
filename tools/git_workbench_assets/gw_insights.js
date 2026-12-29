@@ -240,7 +240,7 @@
         </div>
         <pre style="margin:0;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--code-bg,var(--panel-2));font-size:11.5px;overflow-x:auto;overflow-y:hidden;flex:0 0 auto;">${esc(r.diff || '')}</pre>
         <div class="azu-row" style="gap:8px;flex-wrap:wrap;align-items:center;flex:0 0 auto;">
-          <select id="gwPrRevEvent" class="azu-input" style="width:160px;font-size:12px;">
+          <select id="gwPrRevEvent" class="azu-select" style="width:160px;font-size:12px;">
             <option value="comment">Comment</option>
             <option value="approve">Approve</option>
             <option value="request-changes">Request Changes</option>
@@ -299,7 +299,7 @@
   function renderSnips() {
     if (!snipWrap) return;
     const arr = loadSnips();
-    snipWrap.innerHTML = arr.map((cmd, idx) => `<span class="gw-snip-pill"><button type="button" class="gw-snip-run" data-idx="${idx}" title="${esc(cmd)}">${esc(cmd.length > 24 ? cmd.slice(0, 23) + '…' : cmd)}</button><button type="button" class="gw-snip-del" data-idx="${idx}" title="${esc(_tr('移除收藏'))}" aria-label="${esc(_tr('移除收藏'))}">×</button></span>`).join('');
+    snipWrap.innerHTML = arr.map((cmd, idx) => `<span class="gw-snip-pill"><button type="button" class="gw-snip-run" data-idx="${idx}" title="${esc(cmd)}">${esc(cmd.length > 24 ? cmd.slice(0, 23) + '…' : cmd)}</button><button type="button" class="gw-snip-del" data-idx="${idx}" title="${esc(_tr('移除收藏'))}" aria-label="${esc(_tr('移除收藏'))}">${azuSvg("x", "11px", "×")}</button></span>`).join('');
     snipWrap.querySelectorAll('.gw-snip-run').forEach((b) => {
       b.onclick = () => {
         const cmd = loadSnips()[Number(b.getAttribute('data-idx'))];
@@ -468,6 +468,7 @@
           } catch (e) {
             ctrl.appendLog('ERROR: ' + (e.message || 'failed'));
             ctrl.setStepState('exec', 'err', _tr('失敗'), 'danger');
+            if (typeof window.gwHandleGitActionError === 'function') window.gwHandleGitActionError(e && e.message, { action: 'push' });
             ctrl.setOverallBadge(_tr('執行中斷'), 'danger');
             ctrl.setTermState(_tr('失敗'), 'danger');
             toast(e.message || _tr('提交流程失敗'), true);

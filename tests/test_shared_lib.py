@@ -347,8 +347,8 @@ class TestSharedLibEngine(unittest.TestCase):
         wm = packs.get("wizard_messages") or {}
         self.assertIn("zh-TW", wm)
         self.assertIn("ja", wm)
-        self.assertEqual(len(wm["zh-TW"]), 18)
-        self.assertEqual(len(wm["ja"]), 18)
+        self.assertEqual(len(wm["zh-TW"]), 19)
+        self.assertEqual(len(wm["ja"]), 19)
 
     def test_standalone_and_project_hub_http_routes(self):
         from http.server import ThreadingHTTPServer

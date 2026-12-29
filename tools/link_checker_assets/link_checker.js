@@ -134,5 +134,5 @@
   window.azuInitRepoTool({ defaultRootUrl: '/api/link-checker/default-root', repoSel: 'repoSel', targetInput: 'targetDir', onScan: runScan });
   
   if (window.azuBindRuleBlocks) {
-    window.azuBindRuleBlocks('ignoreDomains', { kind: 'domain', initialMode: 'text' });
+    window.azuBindRuleBlocks('ignoreDomains', { kind: 'domain', initialMode: 'text', inlineToggle: true });
   }

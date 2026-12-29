@@ -250,8 +250,35 @@ def inspect_file(path: Path, rel_path: str = "", repo_root: Path | None = None, 
 
 
 def scan_directory(target_dir: str) -> dict:
-    """Scan a target folder for text encoding, null-byte, mojibake, and Markdown/JSON issues."""
+    """Scan a target folder or single file for text encoding, null-byte, mojibake, and Markdown/JSON issues."""
     root = Path(target_dir).expanduser().resolve()
+    if root.is_file():
+        items: list[dict] = []
+        skipped_large = 0
+        if _is_text_candidate(root):
+            try:
+                if root.stat().st_size > MAX_FILE_BYTES:
+                    skipped_large = 1
+                else:
+                    repo_root = root.parent
+                    for anc in (root.parent, *root.parent.parents):
+                        if (anc / ".git").exists():
+                            repo_root = anc
+                            break
+                    rel = root.relative_to(repo_root).as_posix() if repo_root in root.parents else root.name
+                    items = [inspect_file(root, rel, repo_root=repo_root, _exists_cache={})]
+            except OSError:
+                pass
+        summary = {
+            "total": len(items),
+            "error": sum(1 for x in items if x["status"] == "error"),
+            "warn": sum(1 for x in items if x["status"] == "warn"),
+            "info": sum(1 for x in items if x["status"] == "info"),
+            "clean": sum(1 for x in items if x["status"] == "clean"),
+            "fixable": sum(1 for x in items if x["auto_fixable"]),
+            "skipped_large": skipped_large,
+        }
+        return {"ok": True, "target_dir": str(root), "summary": summary, "items": items}
     if not root.is_dir():
         return {"ok": False, "error": f"Folder not found: {root}"}
     candidates: list[tuple[Path, str]] = []

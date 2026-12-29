@@ -38,8 +38,141 @@ _RE_SCOPE_BUILD = re.compile(r"^(?:build|pipeline|dev\s*tools)\b", re.IGNORECASE
 _RE_SCOPE_DOCS = re.compile(r"^docs?\b", re.IGNORECASE)
 
 
-def parse_version_tuple(version_str: str) -> list[int]:
-    return [int(x) for x in re.findall(r"\d+", str(version_str))]
+_PRE_STAGE_RANK = {
+    "dev": -1,
+    "a": 0,
+    "alpha": 0,
+    "b": 1,
+    "beta": 1,
+    "c": 2,
+    "pre": 2,
+    "preview": 2,
+    "rc": 2,
+}
+_VER_SPLIT_RE = re.compile(
+    r"^(?:[A-Za-z]+[-_/]?)?(?P<core>\d+(?:\.\d+)*)(?:[-._]?(?P<pre>[A-Za-z][A-Za-z0-9._-]*))?(?:\+.*)?$"
+)
+_LEADING_TAG_PREFIX_RE = re.compile(r"^[A-Za-z]+[-_/]?(?=\d)")
+_PEP440_RE = re.compile(
+    r"^"
+    r"(?:(?P<epoch>\d+)!)?"
+    r"(?P<release>\d+(?:\.\d+)*)"
+    r"(?:[-_.]?(?P<pre_l>alpha|beta|preview|pre|a|b|c|rc)[-_.]?(?P<pre_n>\d+)?)?"
+    r"(?:-(?P<post_n1>\d+)|[-_.]?(?P<post_l>post|rev|r)[-_.]?(?P<post_n2>\d+)?)?"
+    r"(?:[-_.]?(?P<dev_l>dev)[-_.]?(?P<dev_n>\d+)?)?"
+    r"(?:\+(?P<local>[a-z0-9]+(?:[-_.][a-z0-9]+)*))?"
+    r"$",
+    re.IGNORECASE,
+)
+_PEP440_PRE_CANON = {
+    "a": "a",
+    "alpha": "a",
+    "b": "b",
+    "beta": "b",
+    "c": "rc",
+    "pre": "rc",
+    "preview": "rc",
+    "rc": "rc",
+}
+
+
+def _canonicalize_pep440(candidate: str, *, raw_input: str, allow_local: bool) -> str | None:
+    """Parse `candidate` strictly against PEP 440 and return its canonical string, or None."""
+    m = _PEP440_RE.match(candidate)
+    if not m:
+        return None
+    local = m.group("local")
+    if local is not None and not allow_local:
+        raise ValueError(
+            f"Version {raw_input!r} contains PEP 440 local identifier '+{local}', "
+            "which is disallowed on PyPI (pass allow_local=True / --allow-local to permit it)."
+        )
+    parts: list[str] = []
+    epoch = m.group("epoch")
+    if epoch is not None and int(epoch) != 0:
+        parts.append(f"{int(epoch)}!")
+    parts.append(".".join(str(int(seg)) for seg in m.group("release").split(".")))
+    pre_l = m.group("pre_l")
+    if pre_l is not None:
+        pre_n = int(m.group("pre_n")) if m.group("pre_n") is not None else 0
+        parts.append(f"{_PEP440_PRE_CANON[pre_l.lower()]}{pre_n}")
+    if m.group("post_n1") is not None:
+        parts.append(f".post{int(m.group('post_n1'))}")
+    elif m.group("post_l") is not None:
+        post_n = int(m.group("post_n2")) if m.group("post_n2") is not None else 0
+        parts.append(f".post{post_n}")
+    if m.group("dev_l") is not None:
+        dev_n = int(m.group("dev_n")) if m.group("dev_n") is not None else 0
+        parts.append(f".dev{dev_n}")
+    if local is not None:
+        norm_segs = [
+            str(int(seg)) if seg.isdigit() else seg.lower()
+            for seg in re.split(r"[-_.]", local)
+        ]
+        parts.append("+" + ".".join(norm_segs))
+    return "".join(parts)
+
+
+def normalize_pep440_version(
+    raw: str,
+    *,
+    tag_prefix: str = "",
+    allow_local: bool = False,
+) -> str:
+    """Normalize a tag or log version string into a canonical PyPI-safe PEP 440 version.
+
+    Prefix stripping runs in two stages:
+      1. If `tag_prefix` is given and matches the start of `raw`, strip it explicitly.
+      2. Otherwise try `raw` directly; if invalid, strip a conservative leading alphabetic
+         prefix before a digit (e.g. `v`, `V`, `u`, `U`, `r`, `ver-`, `release-`).
+
+    Standard PEP 440 pre/post/dev suffixes are canonicalized (`-rc.1` -> `rc1`,
+    `-alpha.1` -> `a1`, `-beta.2` -> `b2`, `-dev.0` -> `.dev0`, `-post.1` -> `.post1`).
+    Local `+...` suffixes are rejected unless `allow_local=True`, and non-PEP 440 custom
+    suffixes (e.g. `-hotfix`, `-nightly`) raise ValueError.
+    """
+    text = str(raw or "").strip()
+    if not text:
+        raise ValueError("Empty version string")
+
+    if tag_prefix:
+        candidate = text[len(tag_prefix):] if text.startswith(tag_prefix) else text
+        normalized = _canonicalize_pep440(candidate, raw_input=raw, allow_local=allow_local)
+        if normalized is not None:
+            return normalized
+    else:
+        normalized = _canonicalize_pep440(text, raw_input=raw, allow_local=allow_local)
+        if normalized is not None:
+            return normalized
+        stripped = _LEADING_TAG_PREFIX_RE.sub("", text, count=1)
+        if stripped != text:
+            normalized = _canonicalize_pep440(stripped, raw_input=raw, allow_local=allow_local)
+            if normalized is not None:
+                return normalized
+
+    raise ValueError(
+        f"Invalid PEP 440 version {raw!r}. "
+        "Use a standard PEP 440 version (e.g. 0.2.0, 0.2.0rc1, 0.2.0.dev0, 0.2.0.post1), "
+        "or pass --tag-prefix for custom prefixes containing digits."
+    )
+
+
+def parse_version_tuple(version_str: str) -> tuple:
+    """Return a sortable key where stable releases rank higher than prereleases of the same core."""
+    raw = str(version_str or "").strip()
+    m = _VER_SPLIT_RE.match(raw)
+    if not m:
+        nums = tuple(int(x) for x in re.findall(r"\d+", raw))
+        return (nums, 1, 0, ())
+    core = tuple(int(x) for x in m.group("core").split("."))
+    pre = m.group("pre")
+    if not pre:
+        return (core, 1, 0, ())
+    pre_tokens = re.findall(r"[A-Za-z]+|\d+", pre.lower())
+    stage = pre_tokens[0] if pre_tokens and pre_tokens[0].isalpha() else ""
+    rank = _PRE_STAGE_RANK.get(stage, 0)
+    pre_key = tuple((0, int(tok)) if tok.isdigit() else (1, tok) for tok in pre_tokens)
+    return (core, 0, rank, pre_key)
 
 
 def _advance_fence(line: str, fence: str) -> tuple[str, bool]:

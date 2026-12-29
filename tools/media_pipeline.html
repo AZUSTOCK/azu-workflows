@@ -13,7 +13,7 @@
     .mp-side { padding: 12px; overflow-y: auto; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: 10px; background: var(--panel-2); }
     .mp-main { padding: 12px; overflow: hidden; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
     .preset-col { display: flex; flex-direction: column; gap: 5px; }
-    .preset-btn { text-align: left; justify-content: flex-start; font-size: 12px; }
+    .preset-btn { text-align: left; justify-content: flex-start; font-size: 12px; white-space: normal; line-height: 1.35; height: auto; width: 100%; padding: 6px 10px; }
     .preset-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
     .opt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 7px; }
     .opt-field { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); }
@@ -37,7 +37,7 @@
       <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="media-pipeline"><span data-svg="book"></span><span>使用說明書</span></button>
       <button type="button" id="wizardBtn" class="azu-btn small"><span data-svg="sparkle"></span><span>流程精靈</span></button>
       <button type="button" id="scanBtn" class="azu-btn"><span data-svg="refresh"></span><span>預覽管線計畫</span></button>
-      <button type="button" id="runBtn" class="azu-btn primary" disabled><span data-svg="check"></span><span>執行管線</span></button>
+      <button type="button" id="runBtn" class="azu-btn primary small" disabled><span data-svg="check"></span><span>執行管線</span></button>
     </div>
   </div>
 
@@ -113,7 +113,7 @@
       <div class="azu-row azu-sticky-bar">
         <select id="repoSelect" class="azu-select" style="width:auto;max-width:190px;display:none;" aria-label="快速切換已追蹤專案"></select>
         <input id="targetDir" class="azu-input" style="flex:1;min-width:180px;" placeholder="輸入要處理的圖片資料夾路徑…" />
-        <button type="button" id="browseDirBtn" class="azu-btn small"><span data-svg="folder"></span><span>選擇資料夾…</span></button>
+        <button type="button" id="browseDirBtn" class="azu-btn small"><span data-svg="folder"></span><span>瀏覽…</span></button>
         <input type="text" id="pathSearchInput" class="azu-input" placeholder="篩選路徑或檔名…" style="max-width:170px;" />
         <select id="filterMode" class="azu-select" style="width:auto;min-width:125px;">
           <option value="all">顯示全部圖片</option>

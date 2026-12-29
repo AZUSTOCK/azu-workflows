@@ -405,6 +405,7 @@ class TestThreeWaySync(unittest.TestCase):
         import subprocess as _sp
         import tempfile
         from unittest import mock
+        from tools import init_workflow
         from tools import git_workbench, release_bundle
 
         # 1. Real git archive preview respects .gitattributes export-ignore & writes test-release.zip
@@ -533,6 +534,143 @@ class TestThreeWaySync(unittest.TestCase):
             parsed_def = {}
             init_workflow._parse_log_release_yml(yml_default, "release-from-logs.yml", False, [], parsed_def)
             self.assertTrue(parsed_def["update_draft"])
+
+    def test_three_way_merge_preserves_local_edits_and_marks_overlapping_conflicts(self):
+        from unittest import mock
+        from tools import init_workflow
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            repo = td_path / "merge_repo"
+            repo.mkdir()
+            reg_path = td_path / "managed_repos.json"
+            bak_root = td_path / "backups"
+            rel = ".github/workflows/demo.yml"
+
+            base_tpl = "\n".join([
+                "name: Demo CI",
+                "on: [push]",
+                "jobs:",
+                "  build:",
+                "    runs-on: ubuntu-latest",
+                "    steps:",
+                "      - uses: actions/checkout@v4",
+                "      - run: echo step1",
+                "      - run: echo step2",
+                "      - run: echo v1",
+                "",
+            ])
+            new_tpl = base_tpl.replace("echo v1", "echo v2")
+
+            # Case A: non-overlapping local edit (line 2) + template update (line 10) -> clean auto-merge
+            local_non_overlap = base_tpl.replace("on: [push]", "on: [push, pull_request]")
+            dest = repo / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(local_non_overlap, encoding="utf-8")
+
+            with mock.patch.object(init_workflow, "REGISTRY_PATH", reg_path),                  mock.patch.object(init_workflow, "BACKUP_ROOT", bak_root),                  mock.patch.object(
+                     init_workflow,
+                     "_plan_repo_sync",
+                     return_value=({"workflows": ["discord"]}, {rel: new_tpl}, []),
+                 ):
+                init_workflow.upsert_registry_entry(
+                    str(repo),
+                    {"workflows": ["discord"]},
+                    [rel],
+                    template_hashes={rel: init_workflow._sha256_text(base_tpl)},
+                    template_texts={rel: base_tpl},
+                )
+                entry = init_workflow.load_registry()[0]
+                _, sync_expected, _, meta = init_workflow._plan_effective_expected(str(repo), entry)
+                self.assertIn(rel, meta["auto_merged_files"])
+                self.assertEqual(meta["conflict_files"], [])
+                merged = sync_expected[rel]
+                self.assertIn("on: [push, pull_request]", merged)
+                self.assertIn("echo v2", merged)
+                self.assertNotIn("<<<<<<<", merged)
+                st = init_workflow.check_repo_sync_status(entry)
+                self.assertEqual(st["sync_detail"], "auto_merge")
+
+                # Case B: overlapping edit on the exact same line -> conflict markers, never silent overwrite
+                local_overlap = base_tpl.replace("echo v1", "echo custom_local")
+                dest.write_text(local_overlap, encoding="utf-8")
+                _, sync_expected2, _, meta2 = init_workflow._plan_effective_expected(str(repo), entry)
+                self.assertIn(rel, meta2["conflict_files"])
+                self.assertEqual(meta2["auto_merged_files"], [])
+                self.assertIn("<<<<<<< Local (Disk)", sync_expected2[rel])
+                self.assertIn("echo custom_local", sync_expected2[rel])
+                self.assertIn("echo v2", sync_expected2[rel])
+                st2 = init_workflow.check_repo_sync_status(entry)
+                self.assertEqual(st2["sync_detail"], "conflict")
+
+    def test_performance_optimizations_lazy_assets_myers_aho_corasick_and_etag(self):
+        """Verify external cached shared assets, per-lang i18n slicing, gzip/304, Aho-Corasick, and CM6 lazy load."""
+        import gzip as _gzip
+        import io as _io
+        import tempfile as _tf
+        from tools import tool_runtime, i18n_studio, repo_guard
+
+        # 1. External shared assets shrink HTML & emit lazy i18n bootstrap
+        sample = b"<html><head></head><body><script>AzuDiffUI</script></body></html>"
+        inline_out = tool_runtime.inject_shared_ui(sample, ROOT, include_base_css=True, include_diff_ui=None)
+        ext_out = tool_runtime.inject_shared_ui(sample, ROOT, include_base_css=True, include_diff_ui=None, external_assets=True)
+        self.assertGreater(len(inline_out), 900_000)
+        self.assertLess(len(ext_out), 60_000)
+        ext_str = ext_out.decode("utf-8")
+        self.assertIn('"_lazy":true', ext_str)
+        self.assertIn('/assets/shared/i18n_packs.json?v=', ext_str)
+        self.assertIn('/assets/shared/shared_ui.js?v=', ext_str)
+        self.assertIn('/assets/shared/diff_ui.js?v=', ext_str)
+
+        # 2. send_bytes gzip + ETag / 304 Not Modified
+        class _DummyHandler:
+            def __init__(self, path="", headers=None):
+                self.path = path
+                self.headers = headers or {}
+                self.status = None
+                self.resp_headers = {}
+                self.wfile = _io.BytesIO()
+            def send_response(self, status):
+                self.status = int(status)
+            def send_header(self, k, v):
+                self.resp_headers[k] = v
+            def end_headers(self):
+                pass
+
+        h_en = _DummyHandler("/assets/shared/i18n_packs.json?lang=en&v=1", {"Accept-Encoding": "gzip"})
+        self.assertTrue(tool_runtime.serve_ui_asset(h_en, "/assets/shared/i18n_packs.json", ROOT))
+        self.assertEqual(h_en.status, 200)
+        self.assertEqual(h_en.resp_headers.get("Content-Encoding"), "gzip")
+        self.assertTrue(h_en.resp_headers.get("ETag"))
+        en_payload = json.loads(_gzip.decompress(h_en.wfile.getvalue()).decode("utf-8"))
+        self.assertIn("zh_to_en", en_payload)
+        self.assertNotIn("en_to_ja", en_payload)
+
+        h_304 = _DummyHandler("/assets/shared/i18n_packs.json?lang=en&v=1", {"If-None-Match": h_en.resp_headers["ETag"]})
+        self.assertTrue(tool_runtime.serve_ui_asset(h_304, "/assets/shared/i18n_packs.json", ROOT))
+        self.assertEqual(h_304.status, 304)
+        self.assertEqual(h_304.wfile.getvalue(), b"")
+
+        # Allowlist blocks Python source under /assets/shared/
+        h_bad = _DummyHandler("/assets/shared/tool_runtime.py")
+        self.assertFalse(tool_runtime.serve_ui_asset(h_bad, "/assets/shared/tool_runtime.py", ROOT))
+
+        # 3. Aho-Corasick multi-pattern matcher
+        found = i18n_studio._aho_corasick_find_present(
+            "alpha beta gamma delta", ["beta", "gamma", "missing_key", "alp"]
+        )
+        self.assertEqual(found, {"beta", "gamma", "alp"})
+
+        # 4. repo_guard 8 KB header pre-read skips binary files with NUL byte
+        with _tf.TemporaryDirectory() as td:
+            bin_p = Path(td) / "blob.dat"
+            bin_p.write_bytes(b"\x89PNG\r\n\x1a\n\x00" + b"ghp_" + b"A" * 40)
+            self.assertEqual(repo_guard._scan_text_secrets(bin_p), [])
+
+        # 5. VLS lazy-loads cm6_md_editor.min.js instead of blocking initial HTML parse
+        studio_html = (ROOT / "scripts" / "version_log_studio" / "studio.html").read_text(encoding="utf-8")
+        studio_core = (ROOT / "scripts" / "version_log_studio" / "assets" / "studio_core.js").read_text(encoding="utf-8")
+        self.assertNotIn('<script src="/assets/vls/cm6_md_editor.min.js"></script>', studio_html)
+        self.assertIn("azuEnsureCm6MdEditor", studio_core)
 
 if __name__ == "__main__":
     unittest.main()
@@ -752,12 +890,19 @@ class TestCommitTrackingHelpers(unittest.TestCase):
         self.assertIn("target_dir", tasks_js)
 
     def test_p1_onboarding_core_filter_and_pyproject_cli(self):
-        import tomllib
-
-        pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-        scripts = pyproject.get("project", {}).get("scripts", {})
-        self.assertEqual(scripts.get("azu-hub"), "tools.init_workflow:main")
-        self.assertEqual(scripts.get("azu-project-hub"), "tools.project_hub:main")
+        raw_pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        try:
+            import tomllib  # Python 3.11+
+            scripts = tomllib.loads(raw_pyproject).get("project", {}).get("scripts", {})
+        except ModuleNotFoundError:
+            import re as _re
+            m_sec = _re.search(r"(?ms)^\[project\.scripts\]\s*\n(.*?)(?:^\[|\Z)", raw_pyproject)
+            scripts = dict(_re.findall(r'(?m)^([\w-]+)\s*=\s*"([^"]+)"', m_sec.group(1))) if m_sec else {}
+        self.assertEqual(scripts.get("azu"), "azu_workflows.tools.cli:main")
+        self.assertEqual(scripts.get("azu-workflows"), "azu_workflows.tools.cli:main")
+        self.assertNotIn("azu-hub", scripts)
+        self.assertNotIn("azu-project-hub", scripts)
+        self.assertNotIn("azu-import-changelog", scripts)
         self.assertTrue((ROOT / "tools" / "__init__.py").is_file())
 
         hub_cfg = json.loads((ROOT / "tools" / "hub_config.json").read_text(encoding="utf-8"))
@@ -773,3 +918,253 @@ class TestCommitTrackingHelpers(unittest.TestCase):
         self.assertIn("showHubOnboardingCard", proj_js)
         self.assertIn("HUB_MAX_LIVE_FRAMES", core_js)
         self.assertIn("pruneIdleToolFrames", core_js)
+
+    def test_hub_open_user_data_and_browser_memory_controls(self):
+        """POST /api/hub/open-user-data opens AZU_HOME and Hub exposes manual state/memory buttons."""
+        import os
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as td:
+            user_home = Path(td) / "azu_home_test"
+            captured = {}
+
+            class _FakeHandler:
+                pass
+
+            def _fake_send_json(_handler, payload, status=200):
+                captured["payload"] = payload
+                captured["status"] = status
+
+            with mock.patch.dict(os.environ, {"AZU_HOME": str(user_home)}, clear=False),                  mock.patch.object(hub_server.tool_runtime, "open_folder_in_os", return_value=True) as mock_open,                  mock.patch.object(hub_server.tool_runtime, "send_json", side_effect=_fake_send_json):
+                handled = hub_server.dispatch_common_hub_post(
+                    _FakeHandler(), "/api/hub/open-user-data", {}, root_dir=ROOT, config_path=None
+                )
+            self.assertTrue(handled)
+            self.assertTrue(user_home.is_dir())
+            mock_open.assert_called_once_with(user_home.resolve())
+            self.assertEqual(captured["payload"], {"ok": True, "path": str(user_home.resolve())})
+
+        hub_html = (ROOT / "tools" / "hub.html").read_text(encoding="utf-8")
+        modals_js = (ROOT / "tools" / "hub_assets" / "hub_modals.js").read_text(encoding="utf-8")
+        self.assertIn('id="st-open-userdata-btn"', hub_html)
+        self.assertIn('id="st-clear-browser-mem-btn"', hub_html)
+        self.assertIn("/api/hub/open-user-data", modals_js)
+        self.assertIn("st-clear-browser-mem-btn", modals_js)
+        self.assertIn("azuClearBrowserMemory", modals_js)
+        self.assertIn("window.azuConfirm", modals_js)
+        layout_js = (ROOT / "tools" / "shared_ui_layout.js").read_text(encoding="utf-8")
+        self.assertIn("global.azuClearBrowserMemory", layout_js)
+        self.assertNotIn('id="bk-trash-cb"', hub_html)
+        self.assertIn("confirmBackupDelete", modals_js)
+        shared_js = (ROOT / "tools" / "shared_ui.js").read_text(encoding="utf-8")
+        self.assertIn("cfg.checkbox", shared_js)
+
+    def test_generalized_ui_has_no_azucout_residuals(self):
+        """User-facing UI options and placeholders stay generalized with no azucout leftovers."""
+        for rel in (
+            "tools/hub.html",
+            "tools/hub_config.json",
+            "tools/hub_assets/hub_core.js",
+            "tools/init_workflow.html",
+            "tools/init_workflow_assets/wizard_core.js",
+        ):
+            content = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn("azucout", content.lower(), f"Unexpected azucout leftover in {rel}")
+        with tempfile.TemporaryDirectory() as td:
+            troot = Path(td)
+            (troot / "tests").mkdir()
+            (troot / "tests" / "run_tests.py").write_text("# runner\n", encoding="utf-8")
+            tasks = hub_server.list_hub_tasks_for_repo(troot)
+            ut = next(t for t in tasks if t.get("id") == "unittest")
+            self.assertNotIn("azucout", ut["desc"].lower())
+            opt_vals = [o["value"] for o in ut["option_select"]["options"]]
+            self.assertEqual(opt_vals, ["table", "unittest"])
+
+    def test_detect_repo_log_prefix_custom_and_config(self):
+        """_detect_repo_log_prefix supports custom hyphenated prefixes and .azu_versions.json override."""
+        with tempfile.TemporaryDirectory() as td:
+            troot = Path(td)
+            logs_dir = troot / "logs"
+            (logs_dir / "release-1.0").mkdir(parents=True)
+            self.assertEqual(hub_server._detect_repo_log_prefix(logs_dir), "release-")
+            (troot / "tools").mkdir()
+            (troot / "tools" / ".azu_versions.json").write_text(
+                json.dumps({"version_prefix": "pkg-v"}), encoding="utf-8"
+            )
+            self.assertEqual(hub_server._detect_repo_log_prefix(logs_dir), "pkg-v")
+            (troot / "tools" / ".azu_versions.json").write_text(
+                json.dumps({"version_prefix": ""}), encoding="utf-8"
+            )
+            self.assertEqual(hub_server._detect_repo_log_prefix(logs_dir), "")
+
+    def test_i18n_studio_lazy_render_and_audit_drawer_unused_scan(self):
+        """i18n_studio supports unused/orphan scanning, chunked rendering, color-coded rows, and slide-over audit drawer."""
+        from tools import i18n_studio
+
+        with tempfile.TemporaryDirectory() as td:
+            troot = Path(td)
+            (troot / "tools").mkdir()
+            (troot / "tools" / "demo.html").write_text("<div>已使用文字</div>", encoding="utf-8")
+            packs = {
+                "zh_to_en": {
+                    "已使用文字": "Used Text",
+                    "未使用的舊條目": "Unused Legacy Entry",
+                    "前綴：": "Prefix: ",
+                },
+                "en_to_ja": {
+                    "Used Text": "使用済み",
+                    "Orphan English Key": "孤児英語キー",
+                },
+            }
+            unused = i18n_studio.scan_unused(packs, troot)
+            by_key = {(u["section"], u["key"]): u for u in unused}
+            self.assertNotIn(("zh_to_en", "已使用文字"), by_key)
+            self.assertIn(("zh_to_en", "未使用的舊條目"), by_key)
+            self.assertFalse(by_key[("zh_to_en", "未使用的舊條目")]["dynamic_risk"])
+            self.assertIn(("zh_to_en", "前綴："), by_key)
+            self.assertTrue(by_key[("zh_to_en", "前綴：")]["dynamic_risk"])
+            self.assertIn(("en_to_ja", "Orphan English Key"), by_key)
+
+        html = (ROOT / "tools" / "i18n_studio.html").read_text(encoding="utf-8")
+        css = (ROOT / "tools" / "i18n_studio_assets" / "i18n_studio.css").read_text(encoding="utf-8")
+        js = (ROOT / "tools" / "i18n_studio_assets" / "i18n_studio.js").read_text(encoding="utf-8")
+        self.assertIn('id="auditDrawer"', html)
+        self.assertIn('id="auditStrip"', html)
+        self.assertIn('id="lazyRenderBar"', html)
+        self.assertNotIn('id="missPanel"', html)
+        self.assertIn("tr.row-missing", css)
+        self.assertIn("tr.row-unused", css)
+        self.assertIn("appendNextRowsChunk", js)
+        self.assertIn("locateUnusedItem", js)
+        self.assertIn("state.onlyEmpty = false;", js)
+        self.assertNotIn("state.query = item.key;", js)
+        self.assertNotIn("state.query = resInfo.query;", js)
+        self.assertIn(".azu_versions.json", (ROOT / "tools" / "i18n_studio.py").read_text(encoding="utf-8"))
+        self.assertNotIn("audit-drawer-foot", html)
+        self.assertIn("azu_wf_hub_active_tool", (ROOT / "tools" / "hub_assets" / "hub_core.js").read_text(encoding="utf-8"))
+        shared_js = (ROOT / "tools" / "shared_ui.js").read_text(encoding="utf-8")
+        base_css = (ROOT / "tools" / "base_ui.css").read_text(encoding="utf-8")
+        self.assertIn("azuFormatPathTail", shared_js)
+        self.assertIn("azuBuildTrackedRepoItems", shared_js)
+        self.assertIn(".azu-picker-inline-sub", base_css)
+        self.assertIn("direction: rtl;", base_css)
+        self.assertIn("azu-registry-changed", shared_js)
+        hub_srv = (ROOT / "tools" / "hub_server.py").read_text(encoding="utf-8")
+        self.assertIn("/api/hub/registry/add", hub_srv)
+        self.assertIn("/api/hub/registry/delete", hub_srv)
+        self.assertIn("/api/hub/registry/prune-missing", hub_srv)
+        from tools import init_workflow as _iw
+        with tempfile.TemporaryDirectory() as td:
+            reg_file = Path(td) / "managed_repos.json"
+            reg_file.write_text("[]", encoding="utf-8")
+            proj_a = Path(td) / "demo_proj_a"
+            proj_a.mkdir()
+            orig_fn = _iw._active_registry_path
+            _iw._active_registry_path = lambda: reg_file
+            try:
+                r1 = _iw.add_tracked_repo_entry(str(proj_a))
+                self.assertTrue(r1["ok"] and not r1["already_tracked"])
+                r2 = _iw.add_tracked_repo_entry(str(proj_a))
+                self.assertTrue(r2["ok"] and r2["already_tracked"])
+                rem = _iw.remove_registry_entry(str(proj_a))
+                self.assertEqual(len(rem), 0)
+            finally:
+                _iw._active_registry_path = orig_fn
+
+    def test_unified_corner_actions_and_hub_tr_lf_filter_slot(self):
+        """All textareas and terminal <pre> outputs get Copy + Expand corner actions; #hub-tr-lf-btn lives in .hub-tr-detail-filters with mute-on-0-fail."""
+        shared_js = (ROOT / "tools" / "shared_ui.js").read_text(encoding="utf-8")
+        base_css = (ROOT / "tools" / "base_ui.css").read_text(encoding="utf-8")
+        hub_html = (ROOT / "tools" / "hub.html").read_text(encoding="utf-8")
+        hub_css = (ROOT / "tools" / "hub_assets" / "hub.css").read_text(encoding="utf-8")
+        hub_js = (ROOT / "tools" / "hub_assets" / "hub_core.js").read_text(encoding="utf-8")
+
+        for token in (
+            "azuGetTaCopySvg",
+            "azuSyncTaCopyBtn",
+            "_makeCornerCopyBtn",
+            "_attachPreActions",
+            "azu-code-corner-actions",
+            "azu-ta-copy-btn",
+            "global.azuEnhanceOutputBoxes = azuEnhanceTextareas",
+        ):
+            self.assertIn(token, shared_js)
+
+        self.assertIn(".azu-ta-wrap.is-azu-ta-expanded > pre", base_css)
+        self.assertIn("overflow-y: visible !important;", base_css)
+        self.assertIn(".azu-ta-copy-btn.is-copied", base_css)
+
+        self.assertNotIn('id="hub-tr-lf-btn"', hub_html)
+        self.assertIn('id="hub-tr-lf-btn"', hub_js)
+        self.assertIn("hub-tr-lf-btn ${totFail ? 'danger' : 'is-muted'}", hub_js)
+        self.assertIn("僅跑失敗 (--lf)", hub_js)
+        self.assertIn('disabled aria-disabled="true"', hub_js)
+        self.assertIn(".hub-tr-lf-btn.is-muted", hub_css)
+        fchip_active_line = [ln for ln in hub_css.splitlines() if ".hub-tr-fchip.active" in ln][0]
+        self.assertNotIn("font-weight", fchip_active_line)
+        # zh-Hant must lazily fetch en_to_zh rather than skipping azuEnsureI18nPacks
+        self.assertNotIn("if (norm === 'zh-Hant' && !_hasPackChoiceOverrides(packs))", shared_js)
+        self.assertNotIn("if (initLang !== 'zh-Hant' && global.AZU_I18N_PACKS && global.AZU_I18N_PACKS._lazy)", shared_js)
+        # Task card Plan A: dedicated option row above status/run footer
+        self.assertIn("card-task-mode-row", hub_js)
+        self.assertIn("card-foot-wrap", hub_css)
+        self.assertIn(".card-task-opt-btn", hub_css)
+        # Shared corner-box helper + low-priority style injection + no duplicate CI copy button
+        self.assertIn("function _wrapCornerBox(targetNode, getTextFn, cfg)", shared_js)
+        self.assertIn("host.insertBefore(st, host.firstChild)", shared_js)
+        self.assertNotIn('id="hub-ci-copy-btn"', hub_html)
+        # Dynamic shared_ui_* preservation for arbitrary added languages
+        from tools import tool_runtime
+        with tempfile.TemporaryDirectory() as td_lang:
+            fake_i18n = Path(td_lang) / "i18n_packs.json"
+            fake_i18n.write_text(json.dumps({"shared_ui_zh": {}, "shared_ui_ko": {"ok": "확인"}, "en_to_zh": {"Hi": "嗨"}}), encoding="utf-8")
+            boot = json.loads(tool_runtime._build_lazy_i18n_bootstrap(fake_i18n))
+            self.assertIn("shared_ui_ko", boot)
+            sliced = json.loads(tool_runtime._slice_i18n_packs_for_lang(fake_i18n, "zh-Hant").decode("utf-8"))
+            self.assertIn("shared_ui_ko", sliced)
+            self.assertIn("en_to_zh", sliced)
+        self.assertNotIn("resize: vertical;", [ln for ln in hub_css.splitlines() if ".hub-tr-tc-tb" in ln][0])
+
+    def test_repo_readiness_and_quick_init(self):
+        from tools import init_workflow as iw
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "sample-proj"
+            root.mkdir()
+            rd0 = iw.check_repo_readiness(str(root))
+            self.assertTrue(rd0["exists"])
+            self.assertEqual(rd0["done_count"], 0)
+            self.assertEqual(rd0["total_count"], 5)
+            self.assertEqual(rd0["missing_count"], 5)
+
+            # Quick-init .gitignore (atomic write, idempotent without overwriting)
+            r_gi = iw.quick_init_repo_item(str(root), "gitignore")
+            self.assertTrue(r_gi["ok"])
+            self.assertFalse(r_gi["already_exists"])
+            self.assertTrue((root / ".gitignore").is_file())
+            (root / ".gitignore").write_text("custom-keep\n", encoding="utf-8")
+            r_gi2 = iw.quick_init_repo_item(str(root), "gitignore")
+            self.assertTrue(r_gi2["already_exists"])
+            self.assertEqual((root / ".gitignore").read_text(encoding="utf-8"), "custom-keep\n")
+
+            # Quick-init .git
+            r_git = iw.quick_init_repo_item(str(root), "git")
+            self.assertTrue(r_git["ok"])
+            self.assertTrue((root / ".git").exists())
+            self.assertEqual(r_git["readiness"]["done_count"], 2)
+
+            # Unsupported items (e.g., license must go to Repo Docs Studio)
+            with self.assertRaises(ValueError):
+                iw.quick_init_repo_item(str(root), "license")
+
+            # Complete remaining 3 items -> 5/5 ready
+            (root / ".github" / "workflows").mkdir(parents=True)
+            (root / ".github" / "workflows" / "ci.yml").write_text("name: CI\n", encoding="utf-8")
+            (root / "README.md").write_text("# Demo\n", encoding="utf-8")
+            (root / "LICENSE").write_text("MIT\n", encoding="utf-8")
+            rd_full = iw.check_repo_readiness(str(root))
+            self.assertEqual(rd_full["done_count"], 5)
+            self.assertEqual(rd_full["missing_count"], 0)
+
+            # Missing folder check
+            rd_miss = iw.check_repo_readiness(str(Path(td) / "does-not-exist"))
+            self.assertFalse(rd_miss["exists"])
+            self.assertEqual(rd_miss["missing_count"], 5)

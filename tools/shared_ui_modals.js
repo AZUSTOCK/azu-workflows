@@ -223,54 +223,6 @@
     return typeof global.azuCopyText === 'function' ? global.azuCopyText(String(text == null ? '' : text)) : Promise.resolve(false);
   }
 
-  function azuScrollCardIntoView(container, target, opts) {
-    if (!container || !target) return;
-    const cfg = opts || {};
-    const behavior = cfg.instant ? 'auto' : 'smooth';
-    const padTop = typeof cfg.padTop === 'number' ? cfg.padTop : 6;
-    const padBottom = typeof cfg.padBottom === 'number' ? cfg.padBottom : 18;
-    const run = () => {
-      if (typeof cfg.shouldAbort === 'function' && cfg.shouldAbort()) return;
-      const paneH = container.clientHeight || 0;
-      if (!paneH) return;
-      let cardTop, cardH;
-      if (typeof container.getBoundingClientRect === 'function' && typeof target.getBoundingClientRect === 'function') {
-        const cRect = container.getBoundingClientRect();
-        const tRect = target.getBoundingClientRect();
-        cardTop = (tRect.top - cRect.top) + container.scrollTop;
-        cardH = tRect.height;
-      } else {
-        cardTop = target.offsetTop || 0;
-        cardH = target.offsetHeight || 0;
-      }
-      const cardBottom = cardTop + cardH;
-      const viewTop = container.scrollTop;
-      const viewBottom = viewTop + paneH;
-      let destTop = null;
-      if (cardH <= paneH - padTop - padBottom) {
-        if (cardBottom > viewBottom - 8) {
-          destTop = Math.min(Math.max(0, cardTop - padTop), Math.max(0, cardBottom - paneH + padBottom));
-        } else if (cardTop < viewTop + 4) {
-          destTop = Math.max(0, cardTop - padTop);
-        }
-      } else {
-        destTop = Math.max(0, cardTop - padTop);
-      }
-      if (destTop !== null && Math.abs(destTop - viewTop) > 2) {
-        if (typeof container.scrollTo === 'function') {
-          container.scrollTo({ top: destTop, behavior });
-        } else {
-          container.scrollTop = destTop;
-        }
-      }
-    };
-    if (typeof global.requestAnimationFrame === 'function') {
-      global.requestAnimationFrame(() => global.requestAnimationFrame(run));
-    } else {
-      run();
-    }
-  }
-  global.azuScrollCardIntoView = azuScrollCardIntoView;
 
   function azuOpenGhSetupModal(opts) {
     const cfg = Object.assign({
@@ -284,6 +236,7 @@
       targetDir: '',
       initialStatus: null,
       autoStartLogin: false,
+      autoAction: '',
       onDone: null,
       onUserChanged: null,
       onToast: null,
@@ -834,8 +787,10 @@
     bd.classList.add('open');
     document.addEventListener('keydown', onEscKey);
     refreshStatus().then(() => {
-      if (cfg.autoStartLogin && bd.classList.contains('open') && latestStatus.gh_available && !isRunning) {
-        runStreamingJob('login', false);
+      if (!bd.classList.contains('open') || !latestStatus.gh_available || isRunning) return;
+      const autoAct = String(cfg.autoAction || (cfg.autoStartLogin ? 'login' : '')).trim();
+      if (autoAct === 'login' || autoAct === 'refresh-scopes') {
+        runStreamingJob(autoAct, false);
       }
     });
   }
@@ -1064,7 +1019,7 @@
       if (fo.scroll && leftPane) {
         const targetCard = bd.querySelector('[data-stepper-card="' + sid + '"]');
         if (targetCard) {
-          azuScrollCardIntoView(leftPane, targetCard, { padTop: 6, padBottom: 22, shouldAbort: () => closed });
+          if (typeof global.azuScrollCardIntoView === 'function') global.azuScrollCardIntoView(leftPane, targetCard, { padTop: 6, padBottom: 22, shouldAbort: () => closed });
         }
       }
     };
@@ -1545,7 +1500,7 @@
       '    </div>',
       '    <div style="display:flex;align-items:center;gap:6px;flex:0 0 auto;">',
       '      <button type="button" class="azu-btn small" id="azuWikiRecheckTopBtn"></button>',
-      '      <button type="button" class="azu-btn small" id="azuWikiCloseTopBtn" aria-label="Close">×</button>',
+      '      <button type="button" class="azu-btn small" id="azuWikiCloseTopBtn" aria-label="Close" title="Close"><span data-svg="x"></span></button>',
       '    </div>',
       '  </div>',
       '  <div class="azu-gh-stepper" style="--azu-step-cols:3;">',

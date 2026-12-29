@@ -399,6 +399,10 @@
         `<span class="azu-pill ${sf.not_found_exists ? 'ok' : 'warn'}">404.html：${sf.not_found_exists ? '有' : '缺少'}</span>`,
         sf.cname ? `<span class="azu-pill ok">CNAME：${esc(sf.cname)}</span>` : '',
       ].join('');
+      if (typeof window.azuApplyI18n === 'function') {
+        window.azuApplyI18n($('statsRow'));
+        window.azuApplyI18n($('siteBadges'));
+      }
       renderPwa(r.pwa);
       updateFilterCounters();
       renderList();

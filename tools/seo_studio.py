@@ -11,6 +11,7 @@ import difflib
 import hashlib
 from http import HTTPStatus
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -124,14 +125,19 @@ def scan_media_files(root: Path, mode: str, *, in_subdir: bool = False) -> tuple
                         })
     else:
         if root.is_dir():
-            for path in sorted(root.rglob("*")):
-                if not path.is_file():
-                    continue
-                rel_obj = path.relative_to(root)
+            walk_paths: list[Path] = []
+            for cur_dir, dirs, files in os.walk(root):
+                cur_p = Path(cur_dir)
+                rel_dir_parts = cur_p.relative_to(root).parts
                 if in_subdir:
-                    if any(part.startswith(".") or part == "node_modules" for part in rel_obj.parts[:-1]):
-                        continue
-                elif seo_core._is_skipped_path(rel_obj.parts):
+                    dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d != "node_modules")
+                else:
+                    dirs[:] = sorted(d for d in dirs if not seo_core._is_skipped_path((*rel_dir_parts, d, "_")))
+                for fn in sorted(files):
+                    walk_paths.append(cur_p / fn)
+            for path in walk_paths:
+                rel_obj = path.relative_to(root)
+                if not in_subdir and seo_core._is_skipped_path(rel_obj.parts):
                     continue
                 rel = rel_obj.as_posix()
                 mtype = seo_core.classify_media_type(rel)

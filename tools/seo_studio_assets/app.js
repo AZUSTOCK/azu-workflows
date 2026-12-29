@@ -348,12 +348,12 @@
   };
 
   const Rules = window.__SEO_RULES__({
-    state, $, esc, mediaLabel, schedulePreview,
+    state, $, esc, mediaLabel, REASON_LABELS, LOCK_RULE_UI, schedulePreview,
     renderTree: () => Preview.renderTree(),
   });
   const Preview = window.__SEO_PREVIEW__({
     state, $, esc, mediaLabel, REASON_LABELS,
-    renderGlobalInputs,
+    renderGlobalInputs, updateDirtyUI,
     renderRuleWidgets: () => Rules.renderRuleWidgets(),
   });
   const {
@@ -1224,7 +1224,8 @@
     try {
       const data = await apiPost('state', {});
       applyStatePayload(data, { preserveOpen: false });
-      toast(`已載入：${data.project_name || cleaned || '目前專案'}（${data.mode === 'generic_static' ? '通用靜態模式' : 'Azustock 模式'}）`);
+      const _trMode = (s) => (typeof window.azuTranslateText === 'function' ? window.azuTranslateText(s) : s);
+        toast(`已載入：${data.project_name || cleaned || _trMode('目前專案')}（${_trMode(data.mode === 'generic_static' ? '通用靜態模式' : 'Azustock 模式')}）`);
     } catch (err) {
       state.targetDir = prevDir;
       syncModeUI();
@@ -1261,10 +1262,8 @@
       });
     }
     if (repoSel && targetInput && typeof window.azuPopulateRepoSelect === 'function') {
-      window.azuPopulateRepoSelect(repoSel, targetInput, {
-        onSelect(picked) {
-          switchTarget(picked);
-        },
+      window.azuPopulateRepoSelect(repoSel, targetInput, (picked) => {
+        switchTarget(picked);
       });
     }
   }
@@ -1273,8 +1272,9 @@
     try {
       const params = new URLSearchParams(window.location.search);
       const qTarget = params.get('target_dir') || params.get('target') || '';
-      if (qTarget && !state.targetDir) {
-        state.targetDir = qTarget;
+      const hubActive = typeof window.azuGetActiveRepo === 'function' ? window.azuGetActiveRepo() : '';
+      if (!state.targetDir && (qTarget || hubActive)) {
+        state.targetDir = qTarget || hubActive;
       }
       const data = await apiPost('state', {});
       applyStatePayload(data, opts);
@@ -1283,12 +1283,7 @@
     }
   }
 
-  window.azuOnActiveRepo = (newDir, force) => {
-    const cleaned = String(newDir || '').trim();
-    if (!cleaned) return;
-    if (!force && cleaned === state.targetDir) return;
-    switchTarget(cleaned);
-  };
+
 
   bindEvents();
   bindTargetControls();

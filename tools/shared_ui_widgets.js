@@ -191,7 +191,7 @@
         const colCls = col ? ' is-colored' : '';
         const colStyle = col ? ` style="--tag-col:${escHtml(col)};"` : '';
         const dblHint = global.azuTranslateText ? global.azuTranslateText('Double-click to edit') : 'Double-click to edit';
-        return `<span class="azu-tag-chip${colCls}"${colStyle} data-azu-tag="${escHtml(tag)}" title="${escHtml(dblHint)}"><span class="azu-tag-text">${escHtml(cfg.prefix + tag)}</span><button type="button" class="azu-tag-rm" data-azu-rm-tag="${escHtml(tag)}" aria-label="${escHtml((global.azuTranslateText ? global.azuTranslateText('Remove') : 'Remove') + ' ' + tag)}"${disAttr}>\u00D7</button></span>`;
+        return `<span class="azu-tag-chip${colCls}"${colStyle} data-azu-tag="${escHtml(tag)}" title="${escHtml(dblHint)}"><span class="azu-tag-text">${escHtml(cfg.prefix + tag)}</span><button type="button" class="azu-tag-rm" data-azu-rm-tag="${escHtml(tag)}" aria-label="${escHtml((global.azuTranslateText ? global.azuTranslateText('Remove') : 'Remove') + ' ' + tag)}"${disAttr}>${global.azuSvg("x", "11px", "\u00D7")}</button></span>`;
       }).join('');
       if (combo) {
         combo.setItems(_toComboItems());
@@ -405,6 +405,14 @@
     document.head.appendChild(st);
   }
 
+  function _azuWidgetPortalHost(originEl) {
+    if (typeof global.azuGetPortalHost === 'function') return global.azuGetPortalHost(originEl);
+    return (originEl && typeof originEl.closest === 'function' && originEl.closest('dialog[open]')) || document.body || document.documentElement;
+  }
+  function _azuHideTooltip() {
+    if (typeof global._azuHideGlobalTooltip === 'function') global._azuHideGlobalTooltip();
+  }
+
   function azuCreateCombobox(inputEl, opts) {
     const inp = typeof inputEl === 'string' ? document.getElementById(inputEl) : inputEl;
     if (!inp) return null;
@@ -438,9 +446,11 @@
 
     const menu = document.createElement('div');
     menu.className = 'azu-combo-menu';
-    document.body.appendChild(menu);
+    _azuWidgetPortalHost(inp).appendChild(menu);
 
     const positionMenu = () => {
+      const host = _azuWidgetPortalHost(inp);
+      if (host && menu.parentNode !== host) host.appendChild(menu);
       const r = inp.getBoundingClientRect();
       menu.style.left = Math.max(6, Math.min(r.left, global.innerWidth - Math.max(r.width, 220) - 8)) + 'px';
       menu.style.width = Math.max(r.width, 200) + 'px';
@@ -479,6 +489,7 @@
           `<div class="azu-combo-item${idx === activeIdx ? ' is-active' : ''}" data-cidx="${idx}"><span>${global.azuEsc(it.label || it.value)}</span>${it.meta ? `<span class="azu-combo-meta">${global.azuEsc(it.meta)}</span>` : ''}</div>`
         ).join('');
       }
+      _azuHideTooltip();
       positionMenu();
       menu.classList.add('open');
     };
@@ -524,7 +535,7 @@
       if (menu.parentNode) menu.parentNode.removeChild(menu);
     };
     document.addEventListener('mousedown', onDocDown);
-    global.addEventListener('scroll', onWinScroll, true);
+    global.addEventListener('scroll', onWinScroll, { capture: true, passive: true });
 
     return {
       wrap,
@@ -588,20 +599,19 @@
       syncLabel();
     };
     sel.addEventListener('change', syncLabel);
-    let mo = null;
-    if (typeof MutationObserver !== 'undefined') {
-      mo = new MutationObserver(() => {
-        if (sel.style.display && sel.style.display !== 'none') {
-          sel.dataset.azuOrigHidden = '0';
-          sel.style.display = 'none';
-        }
-        refresh();
-      });
-      mo.observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'style'] });
-    }
+    const onMutate = () => {
+      if (sel.style.display && sel.style.display !== 'none') {
+        sel.dataset.azuOrigHidden = '0';
+        sel.style.display = 'none';
+      }
+      refresh();
+    };
+    const stopObserve = typeof global.azuObserveSelectSync === 'function'
+      ? global.azuObserveSelectSync(sel, onMutate, { attributeFilter: ['disabled', 'style'], onLangChange: refresh })
+      : (() => {});
     refresh();
     const destroy = () => {
-      if (mo) mo.disconnect();
+      stopObserve();
       if (combo && combo.destroy) combo.destroy();
       if (combo && combo.wrap && combo.wrap.parentNode) combo.wrap.parentNode.removeChild(combo.wrap);
       sel.style.display = '';
@@ -704,8 +714,8 @@
       attach: () => {
         document.addEventListener('pointerdown', onOutside, true);
         document.addEventListener('keydown', onKey, true);
-        global.addEventListener('resize', closeFn);
-        global.addEventListener('scroll', onScroll, true);
+        global.addEventListener('resize', closeFn, { passive: true });
+        global.addEventListener('scroll', onScroll, { capture: true, passive: true });
       },
       detach: () => {
         document.removeEventListener('pointerdown', onOutside, true);
@@ -787,7 +797,8 @@
         });
         pop.appendChild(item);
       });
-      document.body.appendChild(pop);
+      _azuHideTooltip();
+      _azuWidgetPortalHost(btn).appendChild(pop);
       _placeFixedPopover(btn, pop, false);
       btn.setAttribute('aria-expanded', 'true');
       dismiss.attach();
@@ -795,11 +806,9 @@
 
     btn.addEventListener('click', (e) => { e.stopPropagation(); openPop(); });
     sel.addEventListener('change', sync);
-    let mo = null;
-    if (typeof MutationObserver !== 'undefined') {
-      mo = new MutationObserver(sync);
-      mo.observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
-    }
+    const stopObserve = typeof global.azuObserveSelectSync === 'function'
+      ? global.azuObserveSelectSync(sel, sync, { attributeFilter: ['disabled'] })
+      : (() => {});
     sync();
     const api = {
       button: btn,
@@ -809,7 +818,7 @@
       _setGetColor: (fn) => { getColorFn = fn; },
       destroy: () => {
         closePop();
-        if (mo) mo.disconnect();
+        stopObserve();
         if (btn.parentNode) btn.parentNode.removeChild(btn);
         sel.style.display = '';
         delete sel._azuColorSelect;
@@ -876,6 +885,11 @@
       dismiss.detach();
     };
     const dismiss = _bindPopoverDismiss(wrap, () => pop, closePop, inp);
+    const onLangChange = () => {
+      btn.setAttribute('aria-label', inp.title || _tr('Select date'));
+      if (pop) renderPop();
+    };
+    global.addEventListener('azu:langchange', onLangChange);
 
     const emitVal = (nextVal) => {
       inp.value = nextVal;
@@ -920,11 +934,11 @@
         '<div class="azu-date-head">' +
           '<span class="azu-date-nav">' +
             '<button type="button" data-dp-act="py" title="-1Y">&laquo;</button>' +
-            '<button type="button" data-dp-act="pm" title="-1M">&lsaquo;</button>' +
+            '<button type="button" data-dp-act="pm" title="-1M">' + global.azuSvg('chevronLeft', '12px', '&lsaquo;') + '</button>' +
           '</span>' +
           '<span class="azu-date-title">' + titleTxt + '</span>' +
           '<span class="azu-date-nav">' +
-            '<button type="button" data-dp-act="nm" title="+1M">&rsaquo;</button>' +
+            '<button type="button" data-dp-act="nm" title="+1M">' + global.azuSvg('chevronRight', '12px', '&rsaquo;') + '</button>' +
             '<button type="button" data-dp-act="ny" title="+1Y">&raquo;</button>' +
           '</span>' +
         '</div>' +
@@ -978,7 +992,8 @@
       pop = document.createElement('div');
       pop.className = 'azu-date-pop';
       pop.setAttribute('role', 'dialog');
-      document.body.appendChild(pop);
+      _azuHideTooltip();
+      _azuWidgetPortalHost(wrap).appendChild(pop);
       renderPop();
       _placeFixedPopover(wrap, pop, true);
       btn.setAttribute('aria-expanded', 'true');
@@ -1008,6 +1023,7 @@
       close: closePop,
       sync: syncDisabled,
       destroy: () => {
+        global.removeEventListener('azu:langchange', onLangChange);
         closePop();
         if (mo) mo.disconnect();
       },

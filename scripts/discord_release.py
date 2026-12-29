@@ -1010,9 +1010,17 @@ def fetch_release(repo, tag, token=""):
         return json.load(response)
 
 
-def main():
+def main(argv: list[str] | None = None):
+    import argparse
+    parser = argparse.ArgumentParser(
+        description="Format and send GitHub Release announcements to Discord via webhook (configured by GitHub Actions env vars).",
+        epilog="Required env vars: GITHUB_REPOSITORY, GITHUB_EVENT_NAME (and GITHUB_EVENT_PATH for release events, or INPUT_TAG/GITHUB_TOKEN); DISCORD_WEBHOOK when sending.",
+    )
+    parser.parse_args(argv)
     env = os.environ
-    repo = env["GITHUB_REPOSITORY"]
+    repo = env.get("GITHUB_REPOSITORY", "").strip()
+    if not repo:
+        raise ValueError("Missing required environment variable: GITHUB_REPOSITORY (run with --help for usage).")
     if env["GITHUB_EVENT_NAME"] == "release":
         release = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))["release"]
         send = True

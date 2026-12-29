@@ -7,7 +7,7 @@ const I18N = {
     step1_title: "1. 選擇目標專案資料夾",
     btn_browse: "選擇資料夾...",
     btn_inspect: "檢查",
-    target_placeholder: "例如：C:\\Projects\\azucout（可點右上按鈕選擇）",
+    target_placeholder: "例如：C:\\Projects\\my-app（可點右上按鈕選擇）",
     step2_title: "2. 選擇要套用的流程",
     preset_pages: "靜態網站",
     preset_pypi: "Python 套件",
@@ -108,6 +108,7 @@ const I18N = {
     grp_pages: "GitHub Pages 部署",
     lbl_role_id: "mention_role_id（純數字）",
     lbl_pkg_name: "package_name *（Python import 名稱）",
+    lbl_pypi_pkg: "pypi_package（PyPI 套件名稱，留空同上）",
     lbl_tag_prefix: "tag_prefix（如 v 或 U）",
     lbl_trigger_branches: "trigger_branches（逗號分隔）",
     lbl_pages_py_ver: "python_version（留空略過 Python 環境）",
@@ -125,6 +126,7 @@ const I18N = {
     step4_title: "4. 套用寫入",
     step4_sub: "覆寫前會自動備份舊檔至 azu-workflows/tools/.backups/",
     lbl_overwrite: "允許修改已存在的 Workflow",
+    lbl_remove_deselected: "同時移除已取消勾選的受管 Workflow（刪除前自動備份）",
     btn_write: "寫入並同步 .github/workflows/",
     btn_write_mixed: "檢查並寫入設定檔（含 .github/workflows/）",
     btn_write_cfg: "檢查並寫入專案設定檔",
@@ -155,11 +157,14 @@ const I18N = {
     toast_copied: "已複製 ",
     toast_py_hint: "偵測到 Python 專案，可點擊「Python 套件」預設套用",
     toast_written: "完成寫入（{n} 個檔案）",
+    toast_removed: "已備份並移除 {n} 個工作流",
+    removed_wf_label: "已備份並移除工作流：",
     write_done: "寫入完成：新增／更新 {w} 個、略過 {s} 個",
     backup_at: "舊檔備份位置：",
     grp_dispatch: "跨庫通知 (repository_dispatch)",
     grp_release_bundle: "Release 資產與 .gitattributes 打包控管",
     lbl_gen_release_notes: "附加 GitHub 自動產生 Notes",
+    lbl_gen_changelog: "發版時自動生成並提交 CHANGELOG.md (generate_changelog)",
     lbl_gen_sha256: "產生並上傳 SHA256SUMS.txt",
     lbl_log_manual_only: "純手動觸發（不監聽 push，改於 workflow_dispatch 執行時自選 draft／prerelease）",
       lbl_allow_tag_override: "手動觸發支援指定 Tag 重建／補傳資產 (tag_override)",
@@ -218,6 +223,22 @@ const I18N = {
     lbl_dc_include_assets: "自動附加 Release 附檔清單、大小與下載連結",
     lbl_pypi_smoke: "建置後在乾淨 venv 執行 smoke_import",
     lbl_pypi_testpypi: "加入手動 TestPyPI 預覽發布工作",
+    btn_open_pypi_wiz: "PyPI 發佈精靈",
+    pypi_wiz_title: "PyPI 套件發佈精靈",
+    pypi_wiz_tab_oidc: "OIDC 對照表",
+    pypi_wiz_hint: "依序完成套件結構、工作流寫入、本機 Wheel 驗證與 OIDC 綁定；已完成步驟將自動收合。",
+    pypi_wiz_step1_lbl: "套件結構",
+    pypi_wiz_step1_title: "套件設定與結構檢查",
+    pypi_wiz_step1_desc: "偵測 pyproject.toml（PEP 621/639）與套件 __init__.py 版本入口，缺少時可原地建立基礎骨架。",
+    pypi_wiz_step2_lbl: "寫入工作流",
+    pypi_wiz_step2_title: "寫入 pypi-publish.yml",
+    pypi_wiz_step2_desc: "套用精靈參數並預覽差異後寫入 .github/workflows/pypi-publish.yml。",
+    pypi_wiz_step3_lbl: "本機驗證",
+    pypi_wiz_step3_title: "本機 Wheel 建置與安裝驗證",
+    pypi_wiz_step3_desc: "於乾淨虛擬環境執行 python -m build 與 smoke_import，確認打包無漏檔。",
+    pypi_wiz_step4_lbl: "OIDC 綁定",
+    pypi_wiz_step4_title: "GitHub Environment 與 PyPI OIDC",
+    pypi_wiz_step4_desc: "依據右側 OIDC 對照表完成一次性平台綁定（免 API Token），完成後可標記記憶於此專案。",
     lbl_pages_dry_run: "僅建置與檢查，略過部署 (dry_run)",
     lbl_site_health: "輸出網站健康與大小摘要報告",
     lbl_check_exif: "掃描圖片 EXIF／GPS (check_exif)",
@@ -243,7 +264,7 @@ const I18N = {
     step1_title: "1. Select Target Repository Folder",
     btn_browse: "Browse...",
     btn_inspect: "Inspect",
-    target_placeholder: "e.g. C:\\Projects\\azucout (or click Browse)",
+    target_placeholder: "e.g. C:\\Projects\\my-app (or click Browse)",
     step2_title: "2. Choose Workflows to Install",
     preset_pages: "Static Site",
     preset_pypi: "Python Package",
@@ -344,6 +365,7 @@ const I18N = {
     grp_pages: "GitHub Pages Deployment",
     lbl_role_id: "mention_role_id (numeric)",
     lbl_pkg_name: "package_name * (Python import name)",
+    lbl_pypi_pkg: "pypi_package (PyPI distribution name, blank = same)",
     lbl_tag_prefix: "tag_prefix (e.g. v or U)",
     lbl_trigger_branches: "trigger_branches (comma-separated)",
     lbl_pages_py_ver: "python_version (blank to skip Python setup)",
@@ -361,6 +383,7 @@ const I18N = {
     step4_title: "4. Apply & Write",
     step4_sub: "Overwritten files are auto-backed up to azu-workflows/tools/.backups/",
     lbl_overwrite: "Allow modifying existing workflows",
+    lbl_remove_deselected: "Also remove deselected managed workflows (auto-backed up first)",
     btn_write: "Write & Sync .github/workflows/",
     btn_write_mixed: "Review & Write Config & Workflow Files",
     btn_write_cfg: "Review & Write Project Config Files",
@@ -391,11 +414,14 @@ const I18N = {
     toast_copied: "Copied ",
     toast_py_hint: "Python project detected — try the 'Python Package' preset",
     toast_written: "Written {n} file(s)",
+    toast_removed: "Backed up and removed {n} workflow(s)",
+    removed_wf_label: "Backed up and removed workflow(s): ",
     write_done: "Done: written {w}, skipped {s}",
     backup_at: "Backup saved to: ",
     grp_dispatch: "Cross-Repo Dispatch (repository_dispatch)",
     grp_release_bundle: "Release Assets & .gitattributes Bundle Control",
     lbl_gen_release_notes: "Append GitHub auto-generated release notes",
+    lbl_gen_changelog: "Auto-generate & commit CHANGELOG.md on release (generate_changelog)",
     lbl_gen_sha256: "Generate and upload SHA256SUMS.txt",
     lbl_log_manual_only: "Manual dispatch only (disable push trigger; choose draft/prerelease at runtime)",
       lbl_allow_tag_override: "Allow manual tag override to rebuild/re-upload assets (tag_override)",
@@ -454,6 +480,22 @@ const I18N = {
     lbl_dc_include_assets: "Auto-attach Release asset list, sizes & download links",
     lbl_pypi_smoke: "Run smoke_import in a clean venv after build",
     lbl_pypi_testpypi: "Add manual TestPyPI preview publish job",
+    btn_open_pypi_wiz: "PyPI Publish Wizard",
+    pypi_wiz_title: "PyPI Package Publish Wizard",
+    pypi_wiz_tab_oidc: "OIDC Mapping",
+    pypi_wiz_hint: "Complete package structure, workflow write, local wheel verification, and OIDC binding in sequence; done steps collapse automatically.",
+    pypi_wiz_step1_lbl: "Structure",
+    pypi_wiz_step1_title: "Package Structure & pyproject.toml",
+    pypi_wiz_step1_desc: "Check pyproject.toml (PEP 621/639) and package __init__.py version entry; scaffold missing files in place.",
+    pypi_wiz_step2_lbl: "Workflow",
+    pypi_wiz_step2_title: "Write pypi-publish.yml",
+    pypi_wiz_step2_desc: "Apply wizard parameters, review diff, and write .github/workflows/pypi-publish.yml.",
+    pypi_wiz_step3_lbl: "Verify",
+    pypi_wiz_step3_title: "Local Wheel Build & Smoke Import",
+    pypi_wiz_step3_desc: "Run python -m build and clean-venv smoke_import locally to catch packaging issues before release.",
+    pypi_wiz_step4_lbl: "OIDC Setup",
+    pypi_wiz_step4_title: "GitHub Environment & PyPI OIDC",
+    pypi_wiz_step4_desc: "Use the right-hand OIDC Mapping tab to configure Trusted Publishing once (no API token needed), then mark confirmed.",
     lbl_pages_dry_run: "Build and check only, skip deploy (dry_run)",
     lbl_site_health: "Write site health & size summary report",
     lbl_check_exif: "Scan images for EXIF/GPS (check_exif)",
@@ -479,7 +521,7 @@ const I18N = {
     step1_title: "1. 対象リポジトリフォルダを選択",
     btn_browse: "参照...",
     btn_inspect: "チェック",
-    target_placeholder: "例：C:\\Projects\\azucout（右上の「参照...」からも選択可能）",
+    target_placeholder: "例：C:\\Projects\\my-app（右上の「参照...」からも選択可能）",
     step2_title: "2. 導入するワークフローを選択",
     preset_pages: "静的サイト",
     preset_pypi: "Python パッケージ",
@@ -580,6 +622,7 @@ const I18N = {
     grp_pages: "GitHub Pages デプロイ",
     lbl_role_id: "mention_role_id（数字のみ）",
     lbl_pkg_name: "package_name *（Python import 名）",
+    lbl_pypi_pkg: "pypi_package（PyPI 配布名、空欄なら上記と同じ）",
     lbl_tag_prefix: "tag_prefix（例：v または U）",
     lbl_trigger_branches: "trigger_branches（カンマ区切り）",
     lbl_pages_py_ver: "python_version（空欄で Python 設定をスキップ）",
@@ -597,6 +640,7 @@ const I18N = {
     step4_title: "4. 書き込み実行",
     step4_sub: "上書き前の既存ファイルは azu-workflows/tools/.backups/ に自動バックアップ",
     lbl_overwrite: "既存のワークフローの変更を許可する",
+    lbl_remove_deselected: "選択解除された管理対象ワークフローも削除（削除前に自動バックアップ）",
     btn_write: ".github/workflows/ に書き込み・同期",
     btn_write_mixed: "確認して設定・ワークフローを書き込む",
     btn_write_cfg: "確認してプロジェクト設定を書き込む",
@@ -627,11 +671,14 @@ const I18N = {
     toast_copied: "コピーしました：",
     toast_py_hint: "Python プロジェクトを検出しました。「Python パッケージ」プリセットが使えます",
     toast_written: "{n} 件のファイルを書き込みました",
+    toast_removed: "{n} 件のワークフローをバックアップして削除しました",
+    removed_wf_label: "バックアップして削除したワークフロー：",
     write_done: "完了：書き込み {w} 件、スキップ {s} 件",
     backup_at: "バックアップ保存先：",
     grp_dispatch: "クロスリポジトリ通知 (repository_dispatch)",
     grp_release_bundle: "Release アセット & .gitattributes パッケージ管理",
     lbl_gen_release_notes: "GitHub 自動生成ノートを追加",
+    lbl_gen_changelog: "リリース時に CHANGELOG.md を自動生成・コミット (generate_changelog)",
     lbl_gen_sha256: "SHA256SUMS.txt を生成してアップロード",
     lbl_log_manual_only: "手動実行のみ（push トリガー無効、実行時に draft／prerelease を選択）",
       lbl_allow_tag_override: "手動実行時にタグ指定でアセット再ビルド／再アップロード (tag_override)",
@@ -690,6 +737,22 @@ const I18N = {
     lbl_dc_include_assets: "Release アセット一覧・サイズ・DL リンクを自動添付",
     lbl_pypi_smoke: "ビルド後にクリーン venv で smoke_import を実行",
     lbl_pypi_testpypi: "手動 TestPyPI プレビュー公開ジョブを追加",
+    btn_open_pypi_wiz: "PyPI 公開ウィザード",
+    pypi_wiz_title: "PyPI パッケージ公開ウィザード",
+    pypi_wiz_tab_oidc: "OIDC 設定一覧",
+    pypi_wiz_hint: "構成・ワークフロー書込・ローカル Wheel 検証・OIDC 連携を順に完了します（完了ステップは自動折畳）。",
+    pypi_wiz_step1_lbl: "構成",
+    pypi_wiz_step1_title: "パッケージ構成と pyproject.toml",
+    pypi_wiz_step1_desc: "pyproject.toml（PEP 621/639）と __init__.py のバージョン定義を確認し、不足分を自動生成します。",
+    pypi_wiz_step2_lbl: "ワークフロー",
+    pypi_wiz_step2_title: "pypi-publish.yml を書き込み",
+    pypi_wiz_step2_desc: "設定を反映し差分プレビュー後に .github/workflows/pypi-publish.yml を書き込みます。",
+    pypi_wiz_step3_lbl: "ローカル検証",
+    pypi_wiz_step3_title: "Wheel ビルド＆インポート検証",
+    pypi_wiz_step3_desc: "クリーン venv で python -m build と smoke_import を実行し、同梱漏れを事前検出します。",
+    pypi_wiz_step4_lbl: "OIDC 連携",
+    pypi_wiz_step4_title: "GitHub Environment と PyPI OIDC",
+    pypi_wiz_step4_desc: "右側の OIDC 設定一覧を使って Trusted Publishing を一度設定し、完了として記録します。",
     lbl_pages_dry_run: "ビルドと検査のみ実行しデプロイをスキップ (dry_run)",
     lbl_site_health: "サイト健全性・サイズサマリーを出力",
     lbl_check_exif: "画像の EXIF／GPS を検査 (check_exif)",
@@ -815,6 +878,8 @@ function _wizFetch(url, body, extra) {
   return window.azuFetch(url, opts);
 }
 
+if (typeof window.azuRegisterI18nDict === "function") window.azuRegisterI18nDict(I18N);
+
 function applyI18n() {
   document.documentElement.lang = currentLang;
   document.title = t("app_title");
@@ -854,6 +919,7 @@ const _WIZ_FIELDS = [
   ["p_author_url", "author_url", "val", ""],
   ["p_author_icon_url", "author_icon_url", "val", ""],
   ["p_package_name", "package_name", "val", ""],
+  ["p_pypi_package", "pypi_package", "trim", ""],
   ["p_env_name", "environment_name", "val", "pypi"],
   ["p_exclude_dirs", "exclude_dirs", "val", "logs", true],
   ["p_py_ver", "python_version", "val", "3.12"],
@@ -927,6 +993,7 @@ const _WIZ_FIELDS = [
   ["p_init_status", "init_status", "val", "", false, true],
   ["p_init_desc", "init_description", "val", "", false, true],
   ["p_gen_release_notes", "generate_release_notes", "chk", false],
+  ["p_gen_changelog", "generate_changelog", "chk", false],
   ["p_gen_sha256", "generate_sha256", "chk", false],
   ["p_allow_tag_override", "allow_tag_override", "chk", false],
   ["p_build_portable_bundle", "build_portable_bundle", "chk", false],
@@ -985,9 +1052,10 @@ function getOptions() {
     }
   }
   const hasPypi = $("wf_pypi") && $("wf_pypi").checked;
-  const pkg = hasPypi ? ($("p_package_name").value || "") : "";
+  const pkg = hasPypi ? ($("p_package_name").value || "").trim() : "";
+  const pypiDist = hasPypi && $("p_pypi_package") ? ($("p_pypi_package").value || "").trim() : "";
   out.package_name = pkg;
-  out.pypi_package = pkg;
+  out.pypi_package = pypiDist || pkg;
   return out;
 }
 
@@ -1198,6 +1266,7 @@ function updateGroupVisibility() {
   $("grp-discord").classList.toggle("hidden", !hasDiscord);
   $("dcPreviewCard").classList.toggle("hidden", !hasDiscord);
   $("grp-pypi").classList.toggle("hidden", !hasPypi);
+  if (hasPypi && typeof window.refreshPypiWizBadge === "function") window.refreshPypiWizBadge();
   $("grp-log").classList.toggle("hidden", !hasLog && !hasScaffold);
   $("grp-scaffold").classList.toggle("hidden", !hasScaffold);
   $("grp-pages").classList.toggle("hidden", !hasPages);
@@ -1319,6 +1388,10 @@ async function refreshAll(inspectDir = true) {
     }
     if (targetInfo.valid && targetInfo.detected_package && !$("p_package_name").value.trim()) {
       $("p_package_name").value = targetInfo.detected_package;
+    }
+    if (targetInfo.valid && targetInfo.detected_pypi_package && $("p_pypi_package") && !$("p_pypi_package").value.trim()
+        && targetInfo.detected_pypi_package !== $("p_package_name").value.trim()) {
+      $("p_pypi_package").value = targetInfo.detected_pypi_package;
     }
   } else if (!tDir) {
     targetInfo = { valid: false, conflicts: [], warnings: [] };
@@ -1630,3 +1703,24 @@ if ($("wfWikiSetupBtn")) {
 if ($("grpWikiCheckBtn")) {
   $("grpWikiCheckBtn").addEventListener("click", () => openWizardWikiSetupModal());
 }
+
+(function initWizardDeepLinkFocus() {
+  const applyFocus = (rawQuery) => {
+    try {
+      const focus = new URLSearchParams(rawQuery || '').get('focus');
+      if (focus === 'workflows') {
+        const card = document.getElementById('step2Card');
+        if (card) {
+          if (typeof window.azuScrollCardIntoView === 'function') window.azuScrollCardIntoView(null, card, { align: 'start', padTop: 12, sync: true });
+          else card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }
+    } catch (_) {}
+  };
+  window.addEventListener('DOMContentLoaded', () => setTimeout(() => applyFocus(window.location.search), 180));
+  window.addEventListener('message', (ev) => {
+    if (ev && ev.data && ev.data.type === 'azu-tool-activated' && ev.data.query) {
+      applyFocus(ev.data.query);
+    }
+  });
+})();

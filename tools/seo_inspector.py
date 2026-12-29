@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html as _html
 import json
+import os
 import mimetypes
 import re
 import sys
@@ -27,7 +28,7 @@ from tools import tool_runtime  # noqa: E402
 from tools.seo_core import AI_CRAWLER_USER_AGENTS as _AI_BOTS  # noqa: E402
 
 SEO_INSPECTOR_HTML = TOOLS_DIR / "seo_inspector.html"
-_SKIP_DIRS = {".git", "node_modules", ".azu-backups", "__pycache__", ".venv", "venv", "tools", "scripts", "tests", ".github"}
+_SKIP_DIRS = tool_runtime.DEFAULT_SKIP_DIRS | {"tools", "scripts", "tests", ".github"}
 _IMG_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".ico", ".avif"}
 _SPECIAL_EXEMPT_RE = re.compile(r"^(?:404\.html|google[0-9a-f]{8,}\.html|yandex_[0-9a-f]+\.html)$", re.I)
 _LOCAL_HTML_RE = re.compile(r"(?:^|/)[^/]*_local\.html$", re.I)
@@ -487,10 +488,13 @@ def inspect_site_seo(target_dir: str, *, max_pages: int = 200) -> dict:
         return {"ok": False, "error": f"目錄不存在：{root}"}
 
     html_files: list[Path] = []
-    for p in sorted(root.rglob("*.html")):
-        if any(part in _SKIP_DIRS for part in p.parts):
-            continue
-        html_files.append(p)
+    for cur_dir, dirs, files in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if d not in _SKIP_DIRS)
+        for fn in sorted(files):
+            if fn.lower().endswith(".html"):
+                html_files.append(Path(cur_dir) / fn)
+                if len(html_files) >= max_pages:
+                    break
         if len(html_files) >= max_pages:
             break
     # Prioritize root index.html first
@@ -585,7 +589,6 @@ def main(argv=None) -> int:
         argv,
         description="AZUSTOCK Meta / OG Share Card & SEO Inspector",
         label="SEO Inspector",
-        default_root=REPO_ROOT,
         scan_fn=inspect_site_seo,
         format_summary=lambda rep: (
             f"SEO Inspector: pages={(rep.get('summary') or {}).get('page_count', 0)} "

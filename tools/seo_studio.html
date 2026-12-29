@@ -11,7 +11,7 @@
 <div class="seo-shell">
   <header class="azu-topbar seo-topbar azu-unified-topbar">
     <div class="topbar-group azu-tb-zone azu-tb-left">
-      <button id="btn-back-hub" class="azu-btn small azu-tb-back" type="button" data-azu-back-btn title="返回主頁 / Hub (Shift+Esc)"><span aria-hidden="true">←</span><span class="azu-tb-back-txt">返回</span></button>
+      <button id="btn-back-hub" class="azu-btn small azu-tb-back" type="button" data-azu-back-btn title="返回主頁 / Hub (Shift+Esc)"><span data-svg="arrowLeft" aria-hidden="true"></span><span class="azu-tb-back-txt">返回</span></button>
       <span class="azu-tb-divider" aria-hidden="true"></span>
       <h1 class="azu-tb-brand"><span class="azu-tb-brand-sub">Azustock</span>SEO &amp; Sitemap Studio</h1>
       <span id="dirty-badge" class="status-pill azu-tb-status is-synced">已同步</span>
@@ -20,12 +20,12 @@
       <span id="stats-pill" class="stats-pill azu-tb-path">載入中...</span>
     </div>
     <div class="topbar-group azu-tb-zone azu-tb-right">
-      <button id="btn-undo" class="azu-btn small azu-tb-icon-btn" type="button" title="復原 (Ctrl+Z)" disabled>↩</button>
-      <button id="btn-redo" class="azu-btn small azu-tb-icon-btn" type="button" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" disabled>↪</button>
+      <button id="btn-undo" class="azu-btn small azu-tb-icon-btn" type="button" title="復原 (Ctrl+Z)" disabled><span data-svg="undo"></span></button>
+      <button id="btn-redo" class="azu-btn small azu-tb-icon-btn" type="button" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" disabled><span data-svg="redo"></span></button>
       <div class="azu-more-drawer" id="topbarMoreWrap" data-azu-drawer>
-        <button id="topbarMoreBtn" data-azu-drawer-btn class="azu-btn small azu-more-drawer-btn" type="button" aria-expanded="false" aria-haspopup="true" title="更多設定、備份與外觀選項">⋯ 更多</button>
+        <button id="topbarMoreBtn" data-azu-drawer-btn class="azu-btn small azu-more-drawer-btn" type="button" aria-expanded="false" aria-haspopup="true" title="更多設定、備份與外觀選項"><span data-svg="moreHorizontal"></span> 更多</button>
         <div class="azu-more-drawer-pop" id="topbarMorePanel" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
-          <button id="btn-reload" class="azu-btn small" type="button" title="重新從磁碟讀取設定與文章清單">↻ 重新載入</button>
+          <button id="btn-reload" class="azu-btn small" type="button" title="重新從磁碟讀取設定與文章清單"><span data-svg="refresh"></span> 重新載入</button>
           <button id="btn-backups" class="azu-btn small" type="button" title="檢視與還原歷史備份">備份還原</button>
           <button id="btn-save-only" class="azu-btn small" type="button" disabled title="檢視差異後僅儲存設定檔，不覆寫 sitemap.xml / robots.txt">僅存設定</button>
           <span class="azu-more-drawer-sep" aria-hidden="true"></span>
@@ -34,7 +34,7 @@
       </div>
       <span class="azu-tb-save-group">
         <button id="btn-discard" class="azu-btn small danger" type="button" disabled title="捨棄目前未儲存的 SEO 設定變更">捨棄</button>
-        <button id="btn-save-gen" class="azu-btn small primary" type="button" title="檢視差異並儲存至 site_config.json 與重產 SEO 檔 (Ctrl+S)">✓ 儲存</button>
+        <button id="btn-save-gen" class="azu-btn small primary" type="button" title="檢視差異並儲存至 site_config.json 與重產 SEO 檔 (Ctrl+S)"><span data-svg="save"></span> 儲存</button>
       </span>
     </div>
   </header>
@@ -44,8 +44,8 @@
       <label for="targetDir">目標專案</label>
       <select id="repoSelect" class="azu-select" style="width:auto;min-width:160px;max-width:220px;padding:4px 8px;font-size:12px;display:none;"></select>
       <input id="targetDir" class="azu-input mono" type="text" placeholder="留空使用目前工作目錄，或選擇專案資料夾…" />
-      <button id="browseDirBtn" class="azu-btn xs" type="button">瀏覽</button>
-      <button id="loadTargetBtn" class="azu-btn xs primary" type="button">載入專案</button>
+      <button type="button" id="browseDirBtn" class="azu-btn small"><span data-svg="folder"></span><span>瀏覽…</span></button>
+      <button id="loadTargetBtn" class="azu-btn small primary" type="button">載入專案</button>
     </div>
     <div class="seo-target-right">
       <span id="mode-pill" class="mode-pill">偵測中…</span>
@@ -177,7 +177,7 @@
                   </select>
                   <div id="lock-field-wrap" class="lock-field-wrap">
                     <input id="inp-lock-rule-key" class="azu-input mono" type="text" autocomplete="off" placeholder="例如 /private/* 或 *.draft.html" />
-                    <button id="btn-lock-field-picker" class="lock-field-trigger" type="button" aria-haspopup="true" aria-expanded="false" title="瀏覽專案欄位清單" hidden>▾</button>
+                    <button id="btn-lock-field-picker" class="lock-field-trigger" type="button" aria-haspopup="true" aria-expanded="false" title="瀏覽專案欄位清單" hidden><span data-svg="chevronDown" data-size="12px"></span></button>
                   </div>
                   <span id="lock-rule-eq" class="lock-rule-eq" hidden>=</span>
                   <input id="inp-lock-rule-val" class="azu-input mono" type="text" placeholder="符合的值" hidden />
@@ -383,7 +383,7 @@
   <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="backup-modal-title">
     <div class="modal-head">
       <h2 id="backup-modal-title">歷史備份還原</h2>
-      <button id="btn-close-backup" class="azu-btn xs" type="button">關閉</button>
+      <button id="btn-close-backup" class="azu-btn xs" type="button" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
     </div>
     <div class="modal-body" id="backup-list"></div>
   </div>

@@ -7,10 +7,6 @@ on:
     paths:
       - "tools/**/*.md"
       - "README.md"
-      - "README.*.md"
-      - "scripts/wiki_sync.py"
-      - ".github/workflows/wiki-sync.yml"
-      - ".github/workflows/reusable-wiki-sync.yml"
   workflow_dispatch:
 
 permissions:
@@ -18,6 +14,6 @@ permissions:
 
 jobs:
   wiki-sync:
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-wiki-sync.yml@main
+    uses: ./.github/workflows/reusable-wiki-sync.yml
     with:
       docs_dir: "tools"

@@ -304,11 +304,32 @@ jobs:
             gh release upload "$TAG" "${files[@]}" --clobber
           fi
 
-      - name: Generate CHANGELOG.md from logs/
+      - name: Generate and commit CHANGELOG.md from logs/
         if: inputs.generate_changelog == true && steps.resolve.outputs.tag != ''
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           LOGS_DIR: ${{ inputs.logs_dir }}
-        run: python shared-workflows/scripts/build_changelog.py project --logs-dir "$LOGS_DIR"
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          python shared-workflows/scripts/build_changelog.py project --logs-dir "$LOGS_DIR"
+          if [ -z "$(git -C project status --porcelain -- CHANGELOG.md)" ]; then
+            echo "CHANGELOG.md is already up to date."
+            exit 0
+          fi
+          if [ "${GITHUB_REF_TYPE:-}" != "branch" ] || [ -z "${GITHUB_REF_NAME:-}" ]; then
+            echo "::warning::Skipping CHANGELOG.md push because ref is not a branch (${GITHUB_REF_TYPE:-unknown}:${GITHUB_REF_NAME:-})."
+            exit 0
+          fi
+          git -C project add CHANGELOG.md
+          git -C project \
+            -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "docs(changelog): update CHANGELOG.md for ${TAG} [skip ci]"
+          AUTH_B64="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')"
+          git -C project \
+            -c "http.extraheader=AUTHORIZATION: basic ${AUTH_B64}" \
+            push origin "HEAD:refs/heads/${GITHUB_REF_NAME}"
 
       - name: Notify target repository via repository_dispatch
         if: >-

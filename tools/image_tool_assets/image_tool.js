@@ -14,7 +14,8 @@ const CONFIG = {
     image:  { step: '01', title: '圖片載入',   pane: 'pane-image'  },
     crop:   { step: '02', title: '裁切範圍',   pane: 'pane-crop'   },
     resize: { step: '03', title: '輸出尺寸縮放', pane: 'pane-resize' },
-    io:     { step: '04', title: '匯入 / 匯出', pane: 'pane-io'     }
+    io:     { step: '04', title: '匯入 / 匯出', pane: 'pane-io'     },
+    favicon:{ step: '05', title: 'Favicon / App Icon', pane: 'pane-favicon' }
   },
   RESIZE_HINTS: {
     proportional: '修改任一邊，另一邊會依裁切區比例自動計算；像素四捨五入。',
@@ -27,6 +28,9 @@ const CONFIG = {
 const State = {
   source: null,
   name: '',
+  isSvg: false,
+  svgText: '',
+  lastValidCrop: null,
   loading: false,
   exporting: false,
   revision: 0,
@@ -50,6 +54,35 @@ function readNumber(id, label) {
   const value = Number(raw);
   if (!raw || !Number.isFinite(value)) throw Error(`請輸入有效的${label}。`);
   return value;
+}
+
+function downloadBlob(blob, filename, revokeMs = 30000) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), revokeMs);
+}
+
+function createHiResCanvas(width, height, errMsg) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, width);
+  canvas.height = Math.max(1, height);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw Error(errMsg || '無法建立圖示輸出畫布。');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  return { canvas, ctx };
+}
+
+function disposeCanvas(canvas) {
+  if (canvas) {
+    canvas.width = 1;
+    canvas.height = 1;
+  }
 }
 
 /* ============================================================================
@@ -108,6 +141,7 @@ const PanelRouter = {
     for (const btn of document.querySelectorAll('.tool-tab')) {
       btn.classList.toggle('active', btn.dataset.tab === tabKey && !State.leftCollapsed);
     }
+    if (tabKey === 'favicon' && State.source) App.schedule();
   },
   setLeftCollapsed(collapsed) {
     State.leftCollapsed = collapsed;
@@ -138,7 +172,13 @@ const PanelRouter = {
     $('collapse-right').addEventListener('click', () => this.setRightCollapsed(true));
     $('quick-go-crop').addEventListener('click', () => this.selectTab('crop'));
     $('quick-go-resize').addEventListener('click', () => this.selectTab('resize'));
-    this.selectTab('image');
+    if ($('quick-go-favicon')) $('quick-go-favicon').addEventListener('click', () => this.selectTab('favicon'));
+    let initialTab = 'image';
+    try {
+      const qTab = new URLSearchParams(window.location.search).get('tab');
+      if (qTab && CONFIG.TABS[qTab]) initialTab = qTab;
+    } catch {}
+    this.selectTab(initialTab);
   }
 };
 
@@ -526,6 +566,23 @@ const CropInteraction = {
  * ========================================================================== */
 const PresetIO = {
   async decodeImage(file) {
+    const isSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name);
+    if (isSvg) {
+      const svgText = await file.text();
+      const packer = window.AzuFaviconPacker;
+      const dims = packer ? packer.parseSvgDimensions(svgText, 1024, 4096) : { width: 1024, height: 1024 };
+      const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      try {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = url;
+        await img.decode();
+        return { img, isSvg: true, svgText, width: dims.width, height: dims.height };
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
     if ('createImageBitmap' in window) {
       return await createImageBitmap(file, { imageOrientation: 'from-image' });
     }
@@ -549,16 +606,18 @@ const PresetIO = {
     setStatus('正在讀取圖片…');
     let decoded;
     try {
-      if (!/\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(file.name)) {
-        throw Error('請選擇 PNG、JPG、WebP、GIF、BMP 或 AVIF 圖片。');
+      if (!/\.(png|jpe?g|webp|svg|gif|bmp|avif)$/i.test(file.name)) {
+        throw Error('請選擇 PNG、JPG、WebP、SVG、GIF、BMP 或 AVIF 圖片。');
       }
       if (file.size > CONFIG.MAX_BYTES) {
         throw Error('原檔超過 50 MiB，請先減少檔案大小。');
       }
       decoded = await this.decodeImage(file);
       if (token !== State.revision) return;
-      const w = decoded.naturalWidth || decoded.width;
-      const h = decoded.naturalHeight || decoded.height;
+      const isSvg = Boolean(decoded && decoded.isSvg);
+      const drawTarget = isSvg ? decoded.img : decoded;
+      const w = isSvg ? decoded.width : (decoded.naturalWidth || decoded.width);
+      const h = isSvg ? decoded.height : (decoded.naturalHeight || decoded.height);
       if (!w || !h || w > CONFIG.MAX_SIDE || h > CONFIG.MAX_SIDE || w * h > CONFIG.MAX_PIXELS) {
         throw Error('原圖太大：單邊最多 16,384 px，總像素最多 3,200 萬。');
       }
@@ -567,7 +626,9 @@ const PresetIO = {
       candidate.height = h;
       const candidateCtx = candidate.getContext('2d');
       if (!candidateCtx) throw Error('無法讀取圖片，請嘗試較小檔案。');
-      candidateCtx.drawImage(decoded, 0, 0);
+      candidateCtx.imageSmoothingEnabled = true;
+      candidateCtx.imageSmoothingQuality = 'high';
+      candidateCtx.drawImage(drawTarget, 0, 0, w, h);
 
       const old = $('source-view');
       candidate.id = 'source-view';
@@ -577,6 +638,9 @@ const PresetIO = {
 
       State.source = candidate;
       State.name = file.name;
+      State.isSvg = isSvg;
+      State.svgText = isSvg ? decoded.svgText : '';
+      FaviconModule.syncSvgOption(true);
 
       if (!$('keep-settings').checked) {
         const prevCw = Number($('cw').value);
@@ -665,18 +729,12 @@ const PresetIO = {
       const blob = await this.encodeCanvas(canvas, mime, opts.quality);
       const extension = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[blob.type];
       if (!extension) throw Error('瀏覽器回傳了不支援的圖檔格式。');
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${name}.${extension}`;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      const outName = `${name}.${extension}`;
+      downloadBlob(blob, outName, 60000);
       State.exporting = false;
       App.update();
       setStatus(
-        `已開始下載 ${link.download}（${resize.w} × ${resize.h} px，${(blob.size / 1024 / 1024).toFixed(2)} MiB）。${
+        `已開始下載 ${outName}（${resize.w} × ${resize.h} px，${(blob.size / 1024 / 1024).toFixed(2)} MiB）。${
           blob.type !== mime ? `所選格式不受支援，已改用 ${extension.toUpperCase()}。` : ''
         }`
       );
@@ -716,15 +774,7 @@ const PresetIO = {
         background: $('background').value
       }
     };
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'image_tool_preset.json';
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), 'image_tool_preset.json');
     setStatus('已匯出設定檔 image_tool_preset.json。');
   },
 
@@ -763,6 +813,351 @@ const PresetIO = {
     } finally {
       $('import-preset').value = '';
     }
+  }
+};
+
+/* ============================================================================
+ * 6.5 FAVICON / APP ICON PACKAGER MODULE
+ * ========================================================================== */
+const FaviconModule = {
+  PREVIEW_SPECS: [
+    { id: 'fav-prev-16', size: 16, apple: false },
+    { id: 'fav-prev-32', size: 32, apple: false },
+    { id: 'fav-prev-48', size: 48, apple: false },
+    { id: 'fav-prev-180', size: 48, apple: true },
+    { id: 'fav-prev-192', size: 48, apple: false }
+  ],
+
+  getOptions() {
+    const paddingPct = Math.max(0, Math.min(24, Number($('fav-padding')?.value || 0)));
+    const bg = $('fav-bg')?.value || '#0f172a';
+    const themeColor = $('fav-theme-color')?.value || '#0f172a';
+    return {
+      fit: $('fav-fit')?.value === 'cover' ? 'cover' : 'contain',
+      paddingPct,
+      bg,
+      themeColor,
+      appleOpaque: Boolean($('fav-apple-opaque')?.checked),
+      transparentIcons: Boolean($('fav-transparent')?.checked),
+      includeIco: Boolean($('fav-inc-ico')?.checked),
+      includeSvg: Boolean(State.isSvg && $('fav-inc-svg')?.checked),
+      includePng32: Boolean($('fav-inc-png32')?.checked),
+      includeApple: Boolean($('fav-inc-apple')?.checked),
+      includePwa: Boolean($('fav-inc-pwa')?.checked),
+      includeManifest: Boolean($('fav-inc-manifest')?.checked),
+      basePath: $('fav-base-path')?.value ?? '/',
+      appName: $('fav-app-name')?.value ?? 'My Site',
+      shortName: $('fav-short-name')?.value ?? ''
+    };
+  },
+
+  syncSvgOption(resetChecked = false) {
+    const cb = $('fav-inc-svg');
+    const note = $('fav-source-note');
+    if (cb) {
+      cb.disabled = !State.isSvg;
+      if (resetChecked || !State.isSvg) cb.checked = State.isSvg;
+    }
+    if (note) {
+      note.textContent = State.isSvg
+        ? '已載入向量 SVG：打包時會直接附帶原始 favicon.svg，並以高解析度輸出各尺寸 PNG 與 ICO。'
+        : State.source
+          ? '已載入點陣圖片：將依目前裁切範圍自動多階降採樣，產出清晰的多尺寸 ICO、iOS 與 PWA 圖示。'
+          : '載入 PNG 或 SVG 後，直接依目前裁切範圍產出多尺寸 ICO、Apple Touch Icon、PWA 圖示與 HTML 片段。';
+    }
+  },
+
+  buildMetaFiles(opts) {
+    const packer = window.AzuFaviconPacker;
+    if (!packer) return { snippet: '', manifest: '' };
+    return {
+      snippet: packer.buildFaviconHeadSnippet({
+        basePath: opts.basePath,
+        includeIco: opts.includeIco,
+        includeSvg: opts.includeSvg,
+        includePng32: opts.includePng32,
+        includeApple: opts.includeApple,
+        includeManifest: opts.includeManifest,
+        themeColor: opts.themeColor
+      }),
+      manifest: packer.buildWebManifest({
+        appName: opts.appName,
+        shortName: opts.shortName,
+        themeColor: opts.themeColor,
+        bgColor: opts.bg,
+        basePath: opts.basePath,
+        includePwa: opts.includePwa
+      })
+    };
+  },
+
+  updateMetaOutputs(opts = this.getOptions()) {
+    if ($('fav-padding-val')) $('fav-padding-val').textContent = `${opts.paddingPct}%`;
+    if ($('fav-bg-hex')) $('fav-bg-hex').textContent = opts.bg;
+    if ($('fav-theme-hex')) $('fav-theme-hex').textContent = opts.themeColor;
+    const { snippet, manifest } = this.buildMetaFiles(opts);
+    if ($('fav-head-snippet')) $('fav-head-snippet').value = snippet;
+    if ($('fav-manifest-preview')) $('fav-manifest-preview').value = manifest;
+  },
+
+  syncButtons(crop, opts = this.getOptions()) {
+    const busy = !State.source || State.loading || State.exporting || !crop;
+    const anyAsset = opts.includeIco || opts.includeSvg || opts.includePng32 || opts.includeApple || opts.includePwa || opts.includeManifest;
+    if ($('btn-fav-zip')) $('btn-fav-zip').disabled = busy || !anyAsset;
+    if ($('btn-fav-ico')) $('btn-fav-ico').disabled = busy;
+    if ($('fav-apply-square')) $('fav-apply-square').disabled = !State.source || State.loading || State.exporting;
+    return busy;
+  },
+
+  buildCropCanvas(crop) {
+    const { canvas, ctx } = createHiResCanvas(crop.w, crop.h, '無法建立裁切中繼畫布。');
+    const r = Pipeline.intersection(crop, State.source.width, State.source.height);
+    if (r.w > 0 && r.h > 0) {
+      ctx.drawImage(State.source, r.x, r.y, r.w, r.h, r.dx, r.dy, r.w, r.h);
+    }
+    return canvas;
+  },
+
+  renderSquareIcon(cropCanvas, size, opts, isApple) {
+    const { canvas: out, ctx } = createHiResCanvas(size, size, '無法建立圖示輸出畫布。');
+    if (isApple ? opts.appleOpaque : !opts.transparentIcons) {
+      ctx.fillStyle = opts.bg;
+      ctx.fillRect(0, 0, size, size);
+    }
+
+    const pad = Math.round(size * (opts.paddingPct / 100));
+    const inner = Math.max(1, size - pad * 2);
+    const g = Pipeline.resizeGeometry(cropCanvas.width, cropCanvas.height, inner, inner, opts.fit);
+
+    let { canvas: cur, ctx: cctx } = createHiResCanvas(Math.round(g.cw), Math.round(g.ch));
+    cctx.drawImage(cropCanvas, g.sx, g.sy, g.cw, g.ch, 0, 0, cur.width, cur.height);
+
+    const targetW = Math.max(1, Math.round(g.rw));
+    const targetH = Math.max(1, Math.round(g.rh));
+    while (cur.width > targetW * 2 && cur.height > targetH * 2) {
+      const { canvas: next, ctx: nctx } = createHiResCanvas(
+        Math.max(targetW, Math.round(cur.width / 2)),
+        Math.max(targetH, Math.round(cur.height / 2))
+      );
+      nctx.drawImage(cur, 0, 0, cur.width, cur.height, 0, 0, next.width, next.height);
+      disposeCanvas(cur);
+      cur = next;
+    }
+
+    ctx.drawImage(cur, 0, 0, cur.width, cur.height, pad + g.dx, pad + g.dy, g.rw, g.rh);
+    disposeCanvas(cur);
+    return out;
+  },
+
+  updatePreviews(crop) {
+    this.syncSvgOption(false);
+    const opts = this.getOptions();
+    this.updateMetaOutputs(opts);
+    const busy = this.syncButtons(crop, opts);
+
+    if (busy) {
+      for (const s of this.PREVIEW_SPECS) {
+        const el = $(s.id);
+        const ctx = el?.getContext('2d');
+        if (ctx) ctx.clearRect(0, 0, el.width, el.height);
+      }
+      return;
+    }
+    if (State.activeTab !== 'favicon') return;
+
+    const cropCanvas = this.buildCropCanvas(crop);
+    try {
+      for (const s of this.PREVIEW_SPECS) {
+        const el = $(s.id);
+        if (!el) continue;
+        const rendered = this.renderSquareIcon(cropCanvas, s.size, opts, s.apple);
+        try {
+          el.width = s.size;
+          el.height = s.size;
+          const ctx = el.getContext('2d');
+          ctx.clearRect(0, 0, s.size, s.size);
+          ctx.drawImage(rendered, 0, 0);
+        } finally {
+          disposeCanvas(rendered);
+        }
+      }
+    } finally {
+      disposeCanvas(cropCanvas);
+    }
+  },
+
+  async buildIcoBytes(getPng) {
+    const items = [];
+    for (const sz of [16, 32, 48]) {
+      items.push({ size: sz, png: await getPng(sz, false) });
+    }
+    return window.AzuFaviconPacker.encodeIcoFromPngs(items);
+  },
+
+  async runExport(statusMsg, errFallback, runner) {
+    if (!State.source || State.loading || State.exporting || !window.AzuFaviconPacker) return;
+    let crop, opts;
+    try {
+      crop = Pipeline.computeCropSpec();
+      opts = this.getOptions();
+      if (crop.outside && $('boundary').value === 'strict') {
+        throw Error('裁切區超出原圖，請先調整設定。');
+      }
+    } catch (error) {
+      setStatus(error.message, true);
+      return;
+    }
+
+    State.exporting = true;
+    App.update();
+    setStatus(statusMsg);
+
+    let cropCanvas = null;
+    try {
+      await new Promise(requestAnimationFrame);
+      cropCanvas = this.buildCropCanvas(crop);
+      const pngCache = new Map();
+      const getPng = async (sz, isApple = false) => {
+        const key = `${sz}:${isApple ? 'a' : 'n'}`;
+        if (pngCache.has(key)) return pngCache.get(key);
+        const c = this.renderSquareIcon(cropCanvas, sz, opts, isApple);
+        try {
+          const blob = await PresetIO.encodeCanvas(c, 'image/png', 1);
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          pngCache.set(key, bytes);
+          return bytes;
+        } finally {
+          disposeCanvas(c);
+        }
+      };
+
+      const result = await runner({ packer: window.AzuFaviconPacker, opts, getPng });
+      State.exporting = false;
+      App.update();
+      setStatus(result.status);
+      if (result.toast && window.azuToast) window.azuToast(result.toast);
+    } catch (error) {
+      State.exporting = false;
+      App.update();
+      setStatus(error.message || errFallback, true);
+    } finally {
+      disposeCanvas(cropCanvas);
+      State.exporting = false;
+    }
+  },
+
+  exportIcoOnly() {
+    return this.runExport(
+      '正在產生多尺寸 favicon.ico（16 / 32 / 48 px）…',
+      '產生 favicon.ico 失敗。',
+      async ({ getPng }) => {
+        const icoBytes = await this.buildIcoBytes(getPng);
+        downloadBlob(new Blob([icoBytes], { type: 'image/x-icon' }), 'favicon.ico');
+        return {
+          status: `已下載 favicon.ico（16/32/48 px，${(icoBytes.length / 1024).toFixed(1)} KB）。`,
+          toast: '已下載多尺寸 favicon.ico'
+        };
+      }
+    );
+  },
+
+  exportZipBundle() {
+    return this.runExport(
+      '正在打包 Favicon / App Icon ZIP…',
+      '打包 Favicon ZIP 失敗。',
+      async ({ packer, opts, getPng }) => {
+        const entries = [];
+        if (opts.includeIco) {
+          entries.push({ name: 'favicon.ico', data: await this.buildIcoBytes(getPng) });
+        }
+        if (opts.includeSvg && State.isSvg && State.svgText) {
+          entries.push({ name: 'favicon.svg', data: State.svgText });
+        }
+        if (opts.includePng32) {
+          entries.push({ name: 'favicon-32x32.png', data: await getPng(32, false) });
+        }
+        if (opts.includeApple) {
+          entries.push({ name: 'apple-touch-icon.png', data: await getPng(180, true) });
+        }
+        if (opts.includePwa) {
+          entries.push({ name: 'icon-192.png', data: await getPng(192, false) });
+          entries.push({ name: 'icon-512.png', data: await getPng(512, false) });
+        }
+        if (opts.includeManifest) {
+          const { snippet, manifest } = this.buildMetaFiles(opts);
+          entries.push({ name: 'site.webmanifest', data: manifest });
+          entries.push({ name: 'head-snippet.html', data: snippet });
+        }
+        if (!entries.length) {
+          throw Error('請至少勾選一項打包輸出項目。');
+        }
+        const zipBytes = packer.buildStoreZip(entries);
+        downloadBlob(new Blob([zipBytes], { type: 'application/zip' }), 'favicon-bundle.zip');
+        return {
+          status: `已下載 favicon-bundle.zip（共 ${entries.length} 個檔案，${(zipBytes.length / 1024).toFixed(1)} KB）。`,
+          toast: `已打包下載 ${entries.length} 個 Favicon 檔案`
+        };
+      }
+    );
+  },
+
+  applySquareCrop() {
+    if (!State.source) return;
+    const side = Math.min(State.source.width, State.source.height);
+    $('crop-enabled').checked = true;
+    $('cw').value = side;
+    $('ch').value = side;
+    $('lock-ratio').checked = true;
+    State.ratio = 1;
+    App.align(0.5, 0.5);
+    setStatus(`已套用 1:1 置中裁切（${side} × ${side} px）。`);
+  },
+
+  async copyText(textareaId, label) {
+    const el = $(textareaId);
+    if (!el || !el.value) return;
+    let ok = false;
+    if (typeof window.azuCopyText === 'function') {
+      ok = Boolean(await window.azuCopyText(el.value));
+    } else {
+      try {
+        await navigator.clipboard.writeText(el.value);
+        ok = true;
+      } catch {
+        el.select();
+        ok = document.execCommand('copy');
+      }
+    }
+    if (ok) {
+      setStatus(`已複製 ${label} 至剪貼簿。`);
+      if (window.azuToast) window.azuToast(`已複製 ${label}`);
+    }
+  },
+
+  bindEvents() {
+    for (const id of ['fav-fit', 'fav-padding', 'fav-bg', 'fav-apple-opaque', 'fav-transparent']) {
+      const el = $(id);
+      if (el) el.addEventListener('input', () => App.schedule());
+    }
+    for (const id of [
+      'fav-theme-color', 'fav-inc-ico', 'fav-inc-svg', 'fav-inc-png32',
+      'fav-inc-apple', 'fav-inc-pwa', 'fav-inc-manifest',
+      'fav-base-path', 'fav-app-name', 'fav-short-name'
+    ]) {
+      const el = $(id);
+      if (el) {
+        el.addEventListener('input', () => {
+          const opts = this.getOptions();
+          this.updateMetaOutputs(opts);
+          this.syncButtons(State.lastValidCrop, opts);
+        });
+      }
+    }
+    if ($('fav-apply-square')) $('fav-apply-square').addEventListener('click', () => this.applySquareCrop());
+    if ($('btn-fav-zip')) $('btn-fav-zip').addEventListener('click', () => this.exportZipBundle());
+    if ($('btn-fav-ico')) $('btn-fav-ico').addEventListener('click', () => this.exportIcoOnly());
+    if ($('btn-copy-head')) $('btn-copy-head').addEventListener('click', () => this.copyText('fav-head-snippet', '<head> HTML 片段'));
+    if ($('btn-copy-manifest')) $('btn-copy-manifest').addEventListener('click', () => this.copyText('fav-manifest-preview', 'site.webmanifest'));
   }
 };
 
@@ -861,7 +1256,11 @@ const App = {
     for (const el of document.querySelectorAll('[data-ratio],[data-align],[data-percent],[data-size],#ratio-source,#whole-image,#swap-size,#fit,#actual-size,#zoom-in,#zoom-out,#apply-scale,#reset-resize,#match-crop-ratio,#quick-reset-all')) {
       el.disabled = busy;
     }
-    if (!State.source) return;
+    if (!State.source) {
+      State.lastValidCrop = null;
+      FaviconModule.updatePreviews(null);
+      return;
+    }
 
     this.updateView();
     try {
@@ -907,6 +1306,8 @@ const App = {
         throw Error('裁切區超出原圖，已停止下載。請調整位置、縮小裁切區或切換邊界模式。');
       }
 
+      State.lastValidCrop = crop;
+      FaviconModule.updatePreviews(crop);
       const canExport = !State.loading && !State.exporting;
       $('btn-export').disabled = !canExport;
       $('btn-export-top').disabled = !canExport;
@@ -921,6 +1322,8 @@ const App = {
         $('selection-info').textContent = '目前參數無效';
         $('boundary-note').textContent = '';
       }
+      State.lastValidCrop = null;
+      FaviconModule.updatePreviews(null);
       setStatus(error.message, true);
     }
   },
@@ -1221,6 +1624,7 @@ const App = {
     $('btn-export-top').addEventListener('click', () => PresetIO.exportImage());
     $('btn-export-preset').addEventListener('click', () => PresetIO.exportPresetJson());
     $('import-preset').addEventListener('change', e => PresetIO.importPresetJson(e.target.files[0]));
+    FaviconModule.bindEvents();
 
     if ('ResizeObserver' in window) new ResizeObserver(() => this.schedule()).observe($('viewer'));
     else window.addEventListener('resize', () => this.schedule());

@@ -122,24 +122,32 @@ def _build_discord_secrets_block(
     return "\n".join(lines) + "\n"
 
 
-def _build_testpypi_input_yaml(enabled: bool) -> str:
-    if not enabled:
-        return ""
+def _build_publish_target_input_yaml(want_testpypi: bool) -> str:
+    opts = ["build-only", *(["testpypi"] if want_testpypi else []), "pypi"]
+    opts_yaml = "".join(f"          - {opt}\n" for opt in opts)
     return (
-        "      testpypi:\n"
-        '        description: "Publish to TestPyPI preview index instead of PyPI"\n'
-        "        type: boolean\n"
-        "        default: false\n"
+        "      target:\n"
+        '        description: "Publish target (build-only, testpypi, or pypi)"\n'
+        "        required: true\n"
+        "        type: choice\n"
+        "        default: build-only\n"
+        "        options:\n"
+        f"{opts_yaml}"
     )
 
 
 def _build_testpypi_job_yaml(enabled: bool, needs_expr: str) -> str:
     if not enabled:
         return ""
+    pre_guard = (
+        "needs.log-release.result != 'failure' && needs.log-release.result != 'cancelled' && "
+        if "log-release" in needs_expr
+        else ""
+    )
     return (
         "\n  publish-testpypi:\n"
         f"    needs: {needs_expr}\n"
-        "    if: needs.build.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.testpypi == true\n"
+        f"    if: always() && !cancelled() && {pre_guard}needs.build.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.target == 'testpypi'\n"
         "    runs-on: ubuntu-latest\n"
         "    permissions:\n"
         "      id-token: write\n"
@@ -215,6 +223,8 @@ def _log_release_extra_with_lines(
         lines.append("      tag_override: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || '' }}")
     if bool(options.get("generate_release_notes", False)):
         lines.append("      generate_release_notes: true")
+    if bool(options.get("generate_changelog", False)):
+        lines.append("      generate_changelog: true")
     bundle_cfg = _resolve_bundle_config_path(options) if include_bundle_config else ""
     if bundle_cfg:
         lines.append(f"      bundle_config: {_yaml_quote(bundle_cfg)}")
@@ -340,8 +350,6 @@ def _build_self_hosted_assets_job(options: dict) -> str:
         + _SELF_HOSTED_UPDATE_MAJOR_TAG_JOB
     )
 
-
-_SELF_HOSTED_RELEASE_ASSETS_JOB = _build_self_hosted_assets_job({"build_portable_bundle": True})
 
 
 def _build_external_portable_bundle_job(options: dict, checklist: list[str] | None = None) -> str:
@@ -655,6 +663,17 @@ def _gen_unified_python_release(
     verify_job, log_needs = _build_ci_verify_gate(
         options, selected, non_release_if="    if: github.event_name != 'release'\n", checklist=checklist
     )
+    verify_ids: list[str] = []
+    if log_needs:
+        m_needs = re.search(r"\[([^\]]+)\]", log_needs)
+        if m_needs:
+            verify_ids = [s.strip() for s in m_needs.group(1).split(",") if s.strip()]
+    build_needs_list = [*verify_ids, "log-release"]
+    build_needs_str = ", ".join(build_needs_list)
+    verify_guard = "".join(
+        f"needs.{vid}.result != 'failure' && needs.{vid}.result != 'cancelled' && "
+        for vid in verify_ids
+    )
     files[".github/workflows/release.yml"] = (
         "name: Release & Publish\n\n"
         "on:\n"
@@ -666,11 +685,7 @@ def _gen_unified_python_release(
         "    types: [published]\n"
         "  workflow_dispatch:\n"
         "    inputs:\n"
-        "      publish:\n"
-        '        description: "Publish to PyPI (leave unchecked for build-only test)"\n'
-        "        type: boolean\n"
-        "        default: false\n"
-        + _build_testpypi_input_yaml(want_testpypi)
+        + _build_publish_target_input_yaml(want_testpypi)
         + _build_tag_dispatch_inputs_yaml(allow_tag, has_assets)
         + "\n"
         "permissions:\n"
@@ -687,10 +702,10 @@ def _gen_unified_python_release(
         f"{log_extra_flags}"
         f"{_build_log_release_secrets_block(options, checklist)}\n"
         "  build:\n"
-        "    needs: [log-release]\n"
+        f"    needs: [{build_needs_str}]\n"
         "    if: |\n"
-        "      always() && (\n"
-        "        (github.event_name == 'push' && needs.log-release.outputs.created == 'true') ||\n"
+        f"      always() && !cancelled() && {verify_guard}needs.log-release.result != 'failure' && needs.log-release.result != 'cancelled' && (\n"
+        "        (github.event_name == 'push' && needs.log-release.result == 'success' && needs.log-release.outputs.created == 'true') ||\n"
         "        github.event_name == 'release' ||\n"
         "        github.event_name == 'workflow_dispatch'\n"
         "      )\n"
@@ -700,10 +715,10 @@ def _gen_unified_python_release(
         "  publish:\n"
         "    needs: [log-release, build]\n"
         "    if: |\n"
-        "      needs.build.result == 'success' && (\n"
-        "        (github.event_name == 'push' && needs.log-release.outputs.created == 'true') ||\n"
-        "        (github.event_name == 'release' && github.event.action == 'published') ||\n"
-        "        (github.event_name == 'workflow_dispatch' && inputs.publish == true)\n"
+        "      always() && !cancelled() && needs.log-release.result != 'failure' && needs.log-release.result != 'cancelled' && needs.build.result == 'success' && (\n"
+        + ("" if (draft or prerelease) else "        (github.event_name == 'push' && needs.log-release.result == 'success' && needs.log-release.outputs.created == 'true') ||\n")
+        + "        (github.event_name == 'release' && github.event.action == 'published' && !github.event.release.draft && !github.event.release.prerelease) ||\n"
+        "        (github.event_name == 'workflow_dispatch' && inputs.target == 'pypi')\n"
         "      )\n"
         "    runs-on: ubuntu-latest\n"
         "    permissions:\n"
@@ -885,40 +900,50 @@ def _gen_log_release_workflow(
     checklist.append(f"Track versions in {logs_dir}/vX.Y/vX.Y.Z/detail.json + update.md (tag prefix: '{tag_prefix}').")
 
 
+def _reusable_uses(wf_name: str, base_uses: str, ref: str, self_hosted: bool) -> str:
+    """Return local relative reusable workflow path for self-hosted repo, else remote @ref."""
+    if self_hosted:
+        return f"./.github/workflows/{wf_name}"
+    return f"{base_uses}/{wf_name}@{ref}"
+
+
 def _gen_pypi_workflow(
     options: dict, base_uses: str, ref: str, files: dict[str, str], checklist: list[str]
 ) -> None:
-    """Generate standalone .github/workflows/release.yml for Python package publishing."""
+    """Generate standalone workflow for Python package publishing without clobbering existing release.yml."""
+    self_hosted = bool(options.get("self_hosted"))
     env_name = str(options.get("environment_name") or "pypi").strip()
     logs_d = str(options.get("logs_dir") or "logs").strip()
     with_lines = _build_pypi_with_lines(options, include_release_tag=False, logs_dir=logs_d)
     want_testpypi = bool(options.get("enable_testpypi", False))
+    wf_rel = (
+        ".github/workflows/pypi-publish.yml"
+        if ".github/workflows/release.yml" in files
+        else ".github/workflows/release.yml"
+    )
+    wf_name = wf_rel.rsplit("/", 1)[-1]
     if want_testpypi:
-        checklist.append("Register TestPyPI Trusted Publisher with workflow 'release.yml' and environment 'testpypi'.")
+        checklist.append(f"Register TestPyPI Trusted Publisher with workflow '{wf_name}' and environment 'testpypi'.")
 
-    files[".github/workflows/release.yml"] = (
+    files[wf_rel] = (
         "name: Publish Python package\n\n"
         "on:\n"
         "  release:\n"
         "    types: [published]\n"
         "  workflow_dispatch:\n"
         "    inputs:\n"
-        "      publish:\n"
-        '        description: "Publish to PyPI (leave unchecked for build-only test)"\n'
-        "        type: boolean\n"
-        "        default: false\n"
-        + _build_testpypi_input_yaml(want_testpypi)
+        + _build_publish_target_input_yaml(want_testpypi)
         + "\n"
         "permissions:\n"
         "  contents: read\n\n"
         "jobs:\n"
         "  build:\n"
-        f"    uses: {base_uses}/reusable-pypi-publish.yml@{ref}\n"
+        f"    uses: {_reusable_uses('reusable-pypi-publish.yml', base_uses, ref, self_hosted)}\n"
         "    with:\n"
         + "\n".join(with_lines) + "\n\n"
         "  publish:\n"
         "    needs: build\n"
-        "    if: (github.event_name == 'release' && github.event.action == 'published') || (github.event_name == 'workflow_dispatch' && inputs.publish == true)\n"
+        "    if: (github.event_name == 'release' && github.event.action == 'published' && !github.event.release.draft && !github.event.release.prerelease) || (github.event_name == 'workflow_dispatch' && inputs.target == 'pypi')\n"
         "    runs-on: ubuntu-latest\n"
         "    permissions:\n"
         "      id-token: write\n"
@@ -935,7 +960,7 @@ def _gen_pypi_workflow(
         + _build_testpypi_job_yaml(want_testpypi, "build")
     )
     checklist.append(
-        f"Register PyPI Trusted Publisher for this repo with workflow 'release.yml' and environment '{env_name}'."
+        f"Register PyPI Trusted Publisher for this repo with workflow '{wf_name}' and environment '{env_name}'."
     )
 
 
@@ -1188,7 +1213,7 @@ def _gen_pages_workflow(
         f"  cancel-in-progress: ${{{{ github.ref != 'refs/heads/{deploy_branch}' }}}}\n\n"
         "jobs:\n"
         "  pages:\n"
-        f"    uses: {base_uses}/reusable-pages-deploy.yml@{ref}\n"
+        f"    uses: {_reusable_uses('reusable-pages-deploy.yml', base_uses, ref, bool(options.get('self_hosted')))}\n"
         "    with:\n"
         + "\n".join(with_lines) + "\n"
         + secrets_block
@@ -1241,7 +1266,7 @@ def _gen_node_ci_workflow(
         "  contents: read\n\n"
         "jobs:\n"
         "  ci:\n"
-        f"    uses: {base_uses}/reusable-node-ci.yml@{ref}\n"
+        f"    uses: {_reusable_uses('reusable-node-ci.yml', base_uses, ref, bool(options.get('self_hosted')))}\n"
         "    with:\n"
         + "\n".join(with_lines) + "\n"
     )
@@ -1299,7 +1324,7 @@ def _gen_link_check_workflow(
         "  contents: read\n\n"
         "jobs:\n"
         "  link-check:\n"
-        f"    uses: {base_uses}/reusable-link-check.yml@{ref}\n"
+        f"    uses: {_reusable_uses('reusable-link-check.yml', base_uses, ref, bool(options.get('self_hosted')))}\n"
         "    with:\n"
         + "\n".join(with_lines) + "\n"
         + secrets_block
@@ -1349,7 +1374,7 @@ def _gen_wiki_sync_workflow(
         "  contents: write\n\n"
         "jobs:\n"
         "  wiki-sync:\n"
-        f"    uses: {base_uses}/reusable-wiki-sync.yml@{ref}\n"
+        f"    uses: {_reusable_uses('reusable-wiki-sync.yml', base_uses, ref, bool(options.get('self_hosted')))}\n"
         "    with:\n"
         + "\n".join(with_lines) + "\n"
     )

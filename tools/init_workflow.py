@@ -9,6 +9,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import sys
 import webbrowser
 from datetime import datetime
@@ -18,7 +19,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
 TOOLS_DIR = Path(__file__).resolve().parent
-ROOT_DIR = TOOLS_DIR.parent
+_DEFAULT_ROOT_DIR = TOOLS_DIR.parent
+ROOT_DIR = _DEFAULT_ROOT_DIR
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 if str(TOOLS_DIR) not in sys.path:
@@ -70,19 +72,137 @@ except ImportError:
     shared_lib = None  # type: ignore[assignment]
 load_hub_config = _hub_server.load_hub_config
 _hub_task_snapshot = _hub_server.hub_task_snapshot
-BACKUP_ROOT = TOOLS_DIR / ".backups" / "init_workflow"
+import atomic_io as _atomic_io  # noqa: E402
+try:
+    from . import paths as _azu_paths  # noqa: E402
+except ImportError:
+    from tools import paths as _azu_paths  # noqa: E402
+_DEFAULT_BACKUP_ROOT = _azu_paths.get_backup_root("init_workflow")
+BACKUP_ROOT = _DEFAULT_BACKUP_ROOT
 try:
     from diff_utils import diff_file_map
 except ImportError:
     from tools.diff_utils import diff_file_map
 
-REGISTRY_PATH = TOOLS_DIR / ".managed_repos.json"
+LEGACY_REGISTRY_PATH = TOOLS_DIR / ".managed_repos.json"
+_DEFAULT_REGISTRY_PATH = _azu_paths.get_registry_path()
+REGISTRY_PATH = _DEFAULT_REGISTRY_PATH
+
+
+def _active_registry_path() -> Path:
+    """Return active registry path, honoring dynamic AZU_HOME and test monkeypatches."""
+    if REGISTRY_PATH != _DEFAULT_REGISTRY_PATH:
+        return Path(REGISTRY_PATH)
+    return _azu_paths.get_registry_path()
+
+
+def _active_backup_root() -> Path:
+    """Return active backup root, honoring dynamic AZU_HOME and test monkeypatches."""
+    if BACKUP_ROOT != _DEFAULT_BACKUP_ROOT:
+        return Path(BACKUP_ROOT)
+    return _azu_paths.get_backup_root("init_workflow")
+
+
+def _active_template_bases_root() -> Path:
+    """Return base-template snapshot directory colocated with the active registry."""
+    return _active_registry_path().parent / "template_bases"
+
+
+def _repo_base_dir(target_dir: str) -> Path:
+    norm = os.path.normcase(str(Path(target_dir).expanduser().resolve()))
+    digest = hashlib.sha256(norm.encode("utf-8")).hexdigest()[:16]
+    return _active_template_bases_root() / digest
+
+
+def _save_template_bases(target_dir: str, template_texts: dict[str, str] | None) -> None:
+    if not target_dir or not isinstance(template_texts, dict) or not template_texts:
+        return
+    base_dir = _repo_base_dir(target_dir).resolve()
+    for rel_path, content in template_texts.items():
+        norm_rel = _norm_rel_path(rel_path)
+        if not norm_rel or not isinstance(content, str):
+            continue
+        dest = (base_dir / norm_rel).resolve()
+        try:
+            dest.relative_to(base_dir)
+        except ValueError:
+            continue
+        try:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            norm_text = content.replace("\r\n", "\n").replace("\r", "\n")
+            dest.write_text(norm_text, encoding="utf-8")
+        except OSError:
+            continue
+
+
+def _load_template_base(target_dir: str, rel_path: str) -> str | None:
+    norm_rel = _norm_rel_path(rel_path)
+    if not target_dir or not norm_rel:
+        return None
+    base_dir = _repo_base_dir(target_dir).resolve()
+    dest = (base_dir / norm_rel).resolve()
+    try:
+        dest.relative_to(base_dir)
+    except ValueError:
+        return None
+    if not dest.is_file():
+        return None
+    try:
+        return dest.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+
+
+def _three_way_merge_text(disk_text: str, base_text: str, new_tpl_text: str) -> tuple[str, str]:
+    """Run `git merge-file -p` 3-way merge. Returns (merged_text, 'clean' | 'conflict' | 'unavailable')."""
+    disk_n = str(disk_text or "").replace("\r\n", "\n").replace("\r", "\n")
+    base_n = str(base_text or "").replace("\r\n", "\n").replace("\r", "\n")
+    new_n = str(new_tpl_text or "").replace("\r\n", "\n").replace("\r", "\n")
+    try:
+        with tempfile.TemporaryDirectory(prefix="azu_merge_") as td:
+            td_path = Path(td)
+            f_disk = td_path / "disk.txt"
+            f_base = td_path / "base.txt"
+            f_new = td_path / "new.txt"
+            f_disk.write_text(disk_n, encoding="utf-8")
+            f_base.write_text(base_n, encoding="utf-8")
+            f_new.write_text(new_n, encoding="utf-8")
+            kw: dict = {
+                "capture_output": True,
+                "text": True,
+                "encoding": "utf-8",
+                "errors": "replace",
+                "timeout": 10,
+            }
+            if hasattr(subprocess, "CREATE_NO_WINDOW"):
+                kw["creationflags"] = subprocess.CREATE_NO_WINDOW
+            proc = subprocess.run(
+                [
+                    "git", "merge-file", "-p",
+                    "-L", "Local (Disk)",
+                    "-L", "Previous Template",
+                    "-L", "New Template",
+                    str(f_disk), str(f_base), str(f_new),
+                ],
+                **kw,
+            )
+        if proc.returncode == 0:
+            return proc.stdout, "clean"
+        if proc.returncode > 0:
+            return proc.stdout, "conflict"
+        return new_tpl_text, "unavailable"
+    except (OSError, subprocess.SubprocessError):
+        return new_tpl_text, "unavailable"
+
 
 def load_registry() -> list[dict]:
-    if not REGISTRY_PATH.is_file():
+    reg_path = _active_registry_path()
+    if REGISTRY_PATH == _DEFAULT_REGISTRY_PATH and not reg_path.is_file():
+        _azu_paths.migrate_legacy_registry(LEGACY_REGISTRY_PATH, reg_path)
+    if not reg_path.is_file():
         return []
     try:
-        data = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
+        data = json.loads(reg_path.read_text(encoding="utf-8"))
         if isinstance(data, list):
             return [item for item in data if isinstance(item, dict) and item.get("target_dir")]
     except (OSError, ValueError):
@@ -91,8 +211,8 @@ def load_registry() -> list[dict]:
 
 
 def save_registry(entries: list[dict]) -> None:
-    REGISTRY_PATH.parent.mkdir(parents=True, exist_ok=True)
-    REGISTRY_PATH.write_text(json.dumps(entries, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    reg_path = _active_registry_path()
+    _atomic_io.atomic_write_json(reg_path, entries, indent=2)
 
 
 def _clean_registry_options(options: dict) -> dict:
@@ -132,7 +252,9 @@ def upsert_registry_entry(
     written: list[str],
     *,
     template_hashes: dict[str, str] | None = None,
+    template_texts: dict[str, str] | None = None,
     pinned_files: list[str] | None = None,
+    removed_files: list[str] | None = None,
 ) -> list[dict]:
     resolved = str(Path(target_dir).expanduser().resolve())
     entries = load_registry()
@@ -144,6 +266,11 @@ def upsert_registry_entry(
     if isinstance(template_hashes, dict):
         merged_hashes.update({_norm_rel_path(k): str(v) for k, v in template_hashes.items()})
     kept_pins = list(pinned_files) if pinned_files is not None else list(prev.get("pinned_files") or [])
+    if removed_files:
+        removed_norm = {_norm_rel_path(x) for x in removed_files if str(x).strip()}
+        for rem in removed_norm:
+            merged_hashes.pop(rem, None)
+        kept_pins = [x for x in kept_pins if _norm_rel_path(x) not in removed_norm]
     record = {
         "target_dir": resolved,
         "repo_name": Path(resolved).name,
@@ -159,7 +286,47 @@ def upsert_registry_entry(
     else:
         entries.append(record)
     save_registry(entries)
+    if isinstance(template_texts, dict) and template_texts:
+        _save_template_bases(resolved, template_texts)
     return entries
+
+
+def add_tracked_repo_entry(target_dir: str) -> dict:
+    """Register an existing local project directory without requiring workflow installation."""
+    raw = str(target_dir or "").strip()
+    if not raw:
+        raise ValueError("target_dir is required")
+    p = Path(raw).expanduser().resolve()
+    if not p.is_dir():
+        raise ValueError(f"Directory does not exist: {p}")
+    resolved = str(p)
+    entries = load_registry()
+    idx = _find_registry_index(entries, resolved)
+    if idx is not None:
+        return {
+            "ok": True,
+            "already_tracked": True,
+            "entry": entries[idx],
+            "repos": load_registry_with_status(),
+        }
+    record = {
+        "target_dir": resolved,
+        "repo_name": p.name,
+        "workflows": [],
+        "options": {},
+        "last_synced": "",
+        "last_files": [],
+        "template_hashes": {},
+        "pinned_files": [],
+    }
+    entries.append(record)
+    save_registry(entries)
+    return {
+        "ok": True,
+        "already_tracked": False,
+        "entry": record,
+        "repos": load_registry_with_status(),
+    }
 
 
 def prune_missing_registry_entries() -> tuple[list[dict], int]:
@@ -232,18 +399,100 @@ def _find_registry_entry(target_dir: str) -> dict | None:
     return entries[idx] if idx is not None else None
 
 
-def find_latest_repo_backup(repo_name: str) -> Path | None:
-    if not BACKUP_ROOT.is_dir() or not repo_name:
+def _find_deselected_managed_workflows(
+    target_dir: str,
+    planned_files: dict[str, str],
+    obsolete_files: list[str] | None = None,
+) -> list[str]:
+    """Return previously managed .github/workflows/*.yml|yaml files no longer in planned_files."""
+    entry = _find_registry_entry(target_dir)
+    if not entry:
+        return []
+    root = Path(target_dir).expanduser().resolve()
+    planned_norm = {_norm_rel_path(k) for k in (planned_files or {}).keys()}
+    obsolete_norm = {_norm_rel_path(x) for x in (obsolete_files or [])}
+    prev_managed: set[str] = set()
+    for rel in (entry.get("template_hashes") or {}).keys():
+        prev_managed.add(_norm_rel_path(rel))
+    for rel in (entry.get("last_files") or []):
+        prev_managed.add(_norm_rel_path(rel))
+    is_self_hosted = (root / ".github" / "workflows" / "reusable-log-release.yml").is_file()
+    native_self_hosted_guards = {
+        ".github/workflows/ci.yml": "reusable-python-ci.yml",
+    }
+    deselected: list[str] = []
+    for rel in sorted(prev_managed):
+        if not rel.startswith(".github/workflows/"):
+            continue
+        if not (rel.endswith(".yml") or rel.endswith(".yaml")):
+            continue
+        if Path(rel).name.startswith("reusable-"):
+            continue
+        if rel in planned_norm or rel in obsolete_norm:
+            continue
+        fpath = root / rel
+        if not fpath.is_file():
+            continue
+        if is_self_hosted and rel in native_self_hosted_guards:
+            reusable_marker = native_self_hosted_guards[rel]
+            try:
+                if reusable_marker not in fpath.read_text(encoding="utf-8", errors="ignore"):
+                    continue
+            except OSError:
+                continue
+        deselected.append(rel)
+    return deselected
+
+
+_BACKUP_META_FILENAME = "_azu_backup_meta.json"
+
+
+def _backup_matches_target(snap_dir: Path, target_norm: str) -> bool:
+    meta_file = snap_dir / _BACKUP_META_FILENAME
+    if not meta_file.is_file():
+        return True
+    try:
+        meta = json.loads(meta_file.read_text(encoding="utf-8"))
+        stored = str(meta.get("target_dir") or "").strip()
+        if stored:
+            return os.path.normcase(str(Path(stored).expanduser().resolve())) == target_norm
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def find_latest_repo_backup(repo_name: str, target_dir: str | Path | None = None) -> Path | None:
+    backup_root = _active_backup_root()
+    if not backup_root.is_dir() or (not repo_name and not target_dir):
         return None
     stamp_pat = re.compile(r"^\d{8}_\d{6}(?:_\d{6})?$")
-    legacy_pat = re.compile(rf"^{re.escape(repo_name)}_(\d{{8}}_\d{{6}}(?:_\d{{6}})?)$")
     candidates: list[tuple[str, Path]] = []
-    repo_dir = BACKUP_ROOT / repo_name
+    if target_dir:
+        resolved_target = Path(target_dir).expanduser().resolve()
+        target_norm = os.path.normcase(str(resolved_target))
+        bucket_dir = backup_root / _azu_paths.project_backup_bucket(resolved_target)
+        if bucket_dir.is_dir():
+            for p in bucket_dir.iterdir():
+                if p.is_dir() and stamp_pat.match(p.name) and _backup_matches_target(p, target_norm):
+                    candidates.append((p.name, p))
+        if not candidates:
+            return None
+        candidates.sort(key=lambda pair: pair[0], reverse=True)
+        return candidates[0][1]
+
+    legacy_pat = re.compile(rf"^{re.escape(repo_name)}_(\d{{8}}_\d{{6}}(?:_\d{{6}})?)$")
+    scoped_pat = re.compile(rf"^{re.escape(repo_name)}_[0-9a-f]{{10}}$")
+    repo_dir = backup_root / repo_name
     if repo_dir.is_dir():
         for p in repo_dir.iterdir():
             if p.is_dir() and stamp_pat.match(p.name):
                 candidates.append((p.name, p))
-    for p in BACKUP_ROOT.iterdir():
+    for bdir in backup_root.iterdir():
+        if bdir.is_dir() and scoped_pat.match(bdir.name):
+            for p in bdir.iterdir():
+                if p.is_dir() and stamp_pat.match(p.name):
+                    candidates.append((p.name, p))
+    for p in backup_root.iterdir():
         if p.is_dir():
             m = legacy_pat.match(p.name)
             if m:
@@ -306,6 +555,7 @@ def _expected_files_for_repo(target: str, opts: dict) -> dict[str, str]:
     return expected
 
 
+
 _CUSTOM_BLOCK_RE = re.compile(
     r"(?m)^([ \t]*#\s*azu:custom-start\b[^\n]*\n.*?^[ \t]*#\s*azu:custom-end\b[^\n]*)",
     re.DOTALL,
@@ -345,16 +595,19 @@ def _plan_effective_expected(target: str, entry: dict) -> tuple[dict, dict[str, 
 
     sync_expected: dict[str, str] = {}
     all_tpl_hashes: dict[str, str] = {}
+    all_tpl_texts: dict[str, str] = {}
     pinned_files: list[str] = []
     header_ignored_files: list[str] = []
     local_custom_files: list[str] = []
     template_update_files: list[str] = []
+    auto_merged_files: list[str] = []
     conflict_files: list[str] = []
 
     for rel_path, tpl_content in raw_expected.items():
         norm_rel = _norm_rel_path(rel_path)
         tpl_hash = _sha256_text(tpl_content)
         all_tpl_hashes[norm_rel] = tpl_hash
+        all_tpl_texts[norm_rel] = tpl_content
         dest = root / rel_path
         if not dest.is_file():
             if norm_rel in pinned_set:
@@ -383,10 +636,25 @@ def _plan_effective_expected(target: str, entry: dict) -> tuple[dict, dict[str, 
             local_custom_files.append(rel_path)
             continue
 
-        sync_expected[rel_path] = merged_tpl
         if base_h and base_h != local_hash:
+            base_text = _load_template_base(target, norm_rel)
+            if base_text is not None and _sha256_text(base_text) == base_h:
+                merged_3way, merge_status = _three_way_merge_text(disk_text, base_text, merged_tpl)
+                if merge_status == "clean":
+                    if _sha256_text(merged_3way) == local_hash:
+                        local_custom_files.append(rel_path)
+                        continue
+                    sync_expected[rel_path] = merged_3way
+                    auto_merged_files.append(rel_path)
+                    continue
+                if merge_status == "conflict":
+                    sync_expected[rel_path] = merged_3way
+                    conflict_files.append(rel_path)
+                    continue
+            sync_expected[rel_path] = merged_tpl
             conflict_files.append(rel_path)
         else:
+            sync_expected[rel_path] = merged_tpl
             template_update_files.append(rel_path)
 
     meta = {
@@ -394,8 +662,10 @@ def _plan_effective_expected(target: str, entry: dict) -> tuple[dict, dict[str, 
         "header_ignored_files": sorted(header_ignored_files),
         "local_custom_files": sorted(local_custom_files),
         "template_update_files": sorted(template_update_files),
+        "auto_merged_files": sorted(auto_merged_files),
         "conflict_files": sorted(conflict_files),
         "all_template_hashes": all_tpl_hashes,
+        "all_template_texts": all_tpl_texts,
     }
     return opts, sync_expected, obsolete, meta
 
@@ -426,26 +696,33 @@ def accept_registered_repo_baseline(target_dir: str, files: list[str] | None = N
     entry = entries[idx]
     _, _, _, meta = _plan_effective_expected(entry.get("target_dir", ""), entry)
     all_h = meta.get("all_template_hashes") or {}
+    all_t = meta.get("all_template_texts") or {}
     cur_h = dict(entry.get("template_hashes") or {})
+    accepted_texts: dict[str, str] = {}
     if files:
         wanted = {_norm_rel_path(x) for x in files if str(x).strip()}
         updated = 0
         for k in wanted:
             if k in all_h:
                 cur_h[k] = all_h[k]
+                if k in all_t:
+                    accepted_texts[k] = all_t[k]
                 updated += 1
     else:
         cur_h.update(all_h)
+        accepted_texts = dict(all_t)
         updated = len(all_h)
     entries[idx]["template_hashes"] = cur_h
     save_registry(entries)
+    if accepted_texts:
+        _save_template_bases(entry.get("target_dir", ""), accepted_texts)
     return {"ok": True, "accepted_count": updated, "repos": load_registry_with_status()}
 
 
 def check_repo_sync_status(entry: dict) -> dict:
     target = entry.get("target_dir", "")
     repo_name = entry.get("repo_name") or (Path(target).name if target else "")
-    has_backup = find_latest_repo_backup(repo_name) is not None
+    has_backup = find_latest_repo_backup(repo_name, target_dir=target) is not None
     if not target or not Path(target).is_dir():
         return {
             "sync_state": "missing",
@@ -455,6 +732,7 @@ def check_repo_sync_status(entry: dict) -> dict:
             "header_ignored_files": [],
             "local_custom_files": [],
             "template_update_files": [],
+            "auto_merged_files": [],
             "conflict_files": [],
             "has_backup": has_backup,
             "diff_summary": {"changed_count": 0, "added_total": 0, "removed_total": 0},
@@ -463,7 +741,12 @@ def check_repo_sync_status(entry: dict) -> dict:
     diff_report = diff_file_map(target, sync_expected) if sync_expected else {"changed_files": [], "changed_count": 0, "added_total": 0, "removed_total": 0}
     changed = diff_report["changed_files"]
     if changed:
-        sync_detail = "conflict" if meta["conflict_files"] else "template_update"
+        if meta["conflict_files"]:
+            sync_detail = "conflict"
+        elif meta["auto_merged_files"] and not meta["template_update_files"]:
+            sync_detail = "auto_merge"
+        else:
+            sync_detail = "template_update"
     elif meta["pinned_files"] or meta["header_ignored_files"] or meta["local_custom_files"]:
         sync_detail = "customized"
     else:
@@ -476,6 +759,7 @@ def check_repo_sync_status(entry: dict) -> dict:
         "header_ignored_files": meta["header_ignored_files"],
         "local_custom_files": meta["local_custom_files"],
         "template_update_files": meta["template_update_files"],
+        "auto_merged_files": meta["auto_merged_files"],
         "conflict_files": meta["conflict_files"],
         "has_backup": has_backup,
         "diff_summary": {
@@ -486,38 +770,7 @@ def check_repo_sync_status(entry: dict) -> dict:
     }
 
 
-def _parse_git_status_porcelain_b(raw: str) -> tuple[str, int, int, int]:
-    """Parse `git status --porcelain=v1 -b` output into (branch, dirty_count, ahead, behind)."""
-    branch = ""
-    ahead = 0
-    behind = 0
-    dirty = 0
-    for ln in (raw or "").splitlines():
-        if not ln.strip():
-            continue
-        if ln.startswith("## "):
-            hdr = ln[3:].strip()
-            if hdr.startswith("HEAD (no branch)"):
-                branch = "HEAD"
-            else:
-                m_unborn = re.match(r"^(?:No commits yet|Initial commit) on (.+)$", hdr)
-                if m_unborn:
-                    branch = m_unborn.group(1).strip()
-                else:
-                    main_part = hdr.split("...", 1)[0].strip()
-                    branch = main_part.split(" [", 1)[0].strip()
-            m_br = re.search(r"\[([^\]]+)\]$", hdr)
-            if m_br:
-                info = m_br.group(1)
-                ma = re.search(r"ahead\s+(\d+)", info)
-                mb = re.search(r"behind\s+(\d+)", info)
-                if ma:
-                    ahead = int(ma.group(1))
-                if mb:
-                    behind = int(mb.group(1))
-        else:
-            dirty += 1
-    return branch, dirty, ahead, behind
+_parse_git_status_porcelain_b = tool_runtime.parse_git_status_porcelain_b
 
 
 def _repo_version_summary(target_dir: str) -> dict:
@@ -568,8 +821,14 @@ def _repo_version_summary(target_dir: str) -> dict:
         return empty
 
 
+def _project_configs_dir() -> Path:
+    if ROOT_DIR != _DEFAULT_ROOT_DIR:
+        return Path(ROOT_DIR) / "config" / "projects"
+    return _azu_paths.get_project_configs_dir(ROOT_DIR)
+
+
 def export_settings_bundle() -> dict:
-    cfg_dir = ROOT_DIR / "config" / "projects"
+    cfg_dir = _project_configs_dir()
     projects = {}
     if cfg_dir.is_dir():
         for p in sorted(cfg_dir.glob("*.json")):
@@ -581,7 +840,7 @@ def export_settings_bundle() -> dict:
         "schema_version": 1,
         "exported_at": datetime.now().isoformat(timespec="seconds"),
         "managed_repos": load_registry(),
-        "discord_embed_config": discord_release.load_config(_embed_studio.CONFIG_PATH),
+        "discord_embed_config": _embed_studio.load_effective_config(),
         "project_configs": projects,
     }
 
@@ -595,9 +854,11 @@ def import_settings_bundle(bundle: dict) -> dict:
     if isinstance(bundle.get("discord_embed_config"), dict):
         norm = discord_release.normalize_config(bundle["discord_embed_config"])
         _embed_studio.create_backup()
-        tool_runtime.atomic_write_json(_embed_studio.CONFIG_PATH, norm)
+        embed_cfg_path = _embed_studio.resolve_config_path()
+        embed_cfg_path.parent.mkdir(parents=True, exist_ok=True)
+        tool_runtime.atomic_write_json(embed_cfg_path, norm)
     if isinstance(bundle.get("project_configs"), dict):
-        cfg_dir = ROOT_DIR / "config" / "projects"
+        cfg_dir = _project_configs_dir()
         cfg_dir.mkdir(parents=True, exist_ok=True)
         for fname, content in bundle["project_configs"].items():
             raw_fname = str(fname or "").strip()
@@ -609,10 +870,142 @@ def import_settings_bundle(bundle: dict) -> dict:
     return {"ok": True, "restored_projects": restored_projects, "repos": load_registry_with_status()}
 
 
+_READINESS_README_NAMES = {"readme.md", "readme.rst", "readme.txt", "readme"}
+_READINESS_LICENSE_NAMES = {"license", "license.md", "license.txt", "copying", "copying.md", "copying.txt"}
+_STARTER_GITIGNORE = (
+    "# Python\n"
+    "__pycache__/\n"
+    "*.py[cod]\n"
+    ".venv/\n"
+    "venv/\n"
+    "dist/\n"
+    "build/\n"
+    ".pytest_cache/\n"
+    "\n"
+    "# Node / Frontend\n"
+    "node_modules/\n"
+    "\n"
+    "# OS / Editor / Env\n"
+    ".DS_Store\n"
+    "Thumbs.db\n"
+    ".vscode/\n"
+    ".idea/\n"
+    "*.log\n"
+    ".env\n"
+    ".env.local\n"
+)
+
+
+def check_repo_readiness(target_dir: str) -> dict:
+    raw = str(target_dir or "").strip()
+    if not raw:
+        return {
+            "exists": False,
+            "target_dir": "",
+            "repo_name": "",
+            "checks": {"git": False, "gitignore": False, "workflows": False, "readme": False, "license": False},
+            "done_count": 0,
+            "total_count": 5,
+            "missing_count": 5,
+        }
+    root = Path(raw).expanduser().resolve()
+    if not root.is_dir():
+        return {
+            "exists": False,
+            "target_dir": str(root),
+            "repo_name": root.name,
+            "checks": {"git": False, "gitignore": False, "workflows": False, "readme": False, "license": False},
+            "done_count": 0,
+            "total_count": 5,
+            "missing_count": 5,
+        }
+    has_git = (root / ".git").exists()
+    has_gitignore = (root / ".gitignore").is_file()
+    wf_dir = root / ".github" / "workflows"
+    has_workflows = False
+    if wf_dir.is_dir():
+        try:
+            has_workflows = any(
+                p.is_file() and p.suffix.lower() in {".yml", ".yaml"}
+                for p in wf_dir.iterdir()
+            )
+        except OSError:
+            has_workflows = False
+    has_readme = False
+    has_license = False
+    try:
+        for p in root.iterdir():
+            if not p.is_file():
+                continue
+            lname = p.name.lower()
+            if lname in _READINESS_README_NAMES:
+                has_readme = True
+            if lname in _READINESS_LICENSE_NAMES:
+                has_license = True
+            if has_readme and has_license:
+                break
+    except OSError:
+        pass
+    checks = {
+        "git": has_git,
+        "gitignore": has_gitignore,
+        "workflows": has_workflows,
+        "readme": has_readme,
+        "license": has_license,
+    }
+    done_count = sum(1 for v in checks.values() if v)
+    return {
+        "exists": True,
+        "target_dir": str(root),
+        "repo_name": root.name,
+        "checks": checks,
+        "done_count": done_count,
+        "total_count": 5,
+        "missing_count": 5 - done_count,
+    }
+
+
+def quick_init_repo_item(target_dir: str, item: str) -> dict:
+    raw = str(target_dir or "").strip()
+    if not raw:
+        raise ValueError("target_dir is required")
+    root = Path(raw).expanduser().resolve()
+    if not root.is_dir():
+        raise ValueError(f"Target folder does not exist: {root}")
+    key = str(item or "").strip().lower()
+    if key == "git":
+        if (root / ".git").exists():
+            return {"ok": True, "item": "git", "already_exists": True, "readiness": check_repo_readiness(str(root)), "repos": load_registry_with_status()}
+        env = dict(os.environ)
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        cp = subprocess.run(
+            ["git", "init"],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+            env=env,
+            check=False,
+        )
+        if cp.returncode != 0:
+            raise RuntimeError((cp.stderr or cp.stdout or "git init failed").strip())
+        return {"ok": True, "item": "git", "already_exists": False, "readiness": check_repo_readiness(str(root)), "repos": load_registry_with_status()}
+    if key == "gitignore":
+        gi_path = root / ".gitignore"
+        if gi_path.is_file():
+            return {"ok": True, "item": "gitignore", "already_exists": True, "readiness": check_repo_readiness(str(root)), "repos": load_registry_with_status()}
+        tool_runtime.atomic_write_text(gi_path, _STARTER_GITIGNORE)
+        return {"ok": True, "item": "gitignore", "already_exists": False, "readiness": check_repo_readiness(str(root)), "repos": load_registry_with_status()}
+    raise ValueError(f"Unsupported quick-init item: {item!r}")
+
+
 def _enrich_registry_entry(entry: dict) -> dict:
     item = dict(entry)
     item.update(check_repo_sync_status(entry))
     item.update(_repo_version_summary(entry.get("target_dir", "")))
+    item["readiness"] = check_repo_readiness(entry.get("target_dir", ""))
     return item
 
 
@@ -625,13 +1018,13 @@ def rollback_registered_repo(entry: dict) -> dict:
     repo_name = entry.get("repo_name") or Path(target).name
     if not target or not Path(target).is_dir():
         return {"ok": False, "error": "Target folder not found."}
-    backup_dir = find_latest_repo_backup(repo_name)
+    backup_dir = find_latest_repo_backup(repo_name, target_dir=target)
     if not backup_dir:
         return {"ok": False, "error": "No backup found for this repository."}
     root = Path(target).resolve()
     restored = []
     for src_file in sorted(backup_dir.rglob("*")):
-        if not src_file.is_file():
+        if not src_file.is_file() or src_file.name == _BACKUP_META_FILENAME:
             continue
         rel = src_file.relative_to(backup_dir)
         dest = (root / rel).resolve()
@@ -716,6 +1109,7 @@ def sync_registered_repo(
         return {"target_dir": target, "repo_name": entry.get("repo_name", ""), "ok": False, "error": "Folder not found"}
     opts, sync_expected, obsolete_candidates, meta = _plan_effective_expected(target, entry)
     all_tpl_hashes = meta.get("all_template_hashes") or {}
+    all_tpl_texts = meta.get("all_template_texts") or {}
     if not all_tpl_hashes:
         return {"target_dir": target, "repo_name": entry.get("repo_name", ""), "ok": False, "error": "No workflows configured"}
     target_root = Path(target)
@@ -733,7 +1127,9 @@ def sync_registered_repo(
         report["skipped"] = list(report.get("skipped") or []) + discarded_files
     removed = _remove_obsolete_workflows(target_root, obsolete_present)
     if update_registry:
-        upsert_registry_entry(target, opts, report["written"], template_hashes=all_tpl_hashes)
+        upsert_registry_entry(target, opts, report["written"], template_hashes=all_tpl_hashes, template_texts=all_tpl_texts)
+    elif all_tpl_texts:
+        _save_template_bases(target, all_tpl_texts)
     result = {
         "target_dir": target,
         "repo_name": target_root.name,
@@ -751,6 +1147,7 @@ def sync_registered_repo(
 
 
 PY_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+PYPI_DIST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$")
 URL_RE = re.compile(r"^https?://[^\s]+$", re.IGNORECASE)
 ROLE_ID_RE = re.compile(r"^[0-9]{15,22}$")
 
@@ -758,6 +1155,7 @@ _DEFAULT_EN_MSG: dict[str, str] = {
     "no_wf": "Please select at least one workflow.",
     "pkg_req": "package_name is required when PyPI publishing is enabled.",
     "pkg_invalid": "package_name '{pkg}' must be a valid Python identifier (letters, digits, underscores only).",
+    "pypi_pkg_invalid": "pypi_package '{pkg}' must be a valid PyPI distribution name (letters, digits, hyphens, underscores, or dots).",
     "branch_req": "deploy_branch cannot be empty when GitHub Pages is enabled.",
     "pubdir_req": "publish_dir cannot be empty when GitHub Pages is enabled.",
     "logsdir_req": "logs_dir cannot be empty when Log Release is enabled.",
@@ -807,38 +1205,66 @@ def _tr(lang: str, key: str, **kwargs) -> str:
 find_open_port = tool_runtime.find_open_port
 
 
-def validate_options(options: dict, lang: str = "zh-TW") -> list[str]:
-    errors = []
-    selected = set(options.get("workflows") or [])
-    if not selected and not options.get("scaffold_logs") and not options.get("manage_gitattributes") and not options.get("manage_gitignore") and not options.get("manage_release_bundle"):
+_KNOWN_WORKFLOWS = frozenset({
+    "log_release", "discord", "pypi", "pages", "python_ci",
+    "node_ci", "link_check", "wiki_sync", "dependabot", "community",
+})
+
+
+_MANAGE_OPTION_KEYS = ("scaffold_logs", "manage_gitattributes", "manage_gitignore", "manage_release_bundle")
+_URL_OPTION_KEYS = ("site_url", "banner_url", "thumbnail_url", "docs_url", "changelog_url", "author_url", "author_icon_url")
+_OWNER_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+
+
+def _validate_workflow_selection(options: dict, selected: set[str], lang: str) -> list[str]:
+    errors: list[str] = []
+    unknown_wfs = sorted(w for w in selected if w not in _KNOWN_WORKFLOWS)
+    if unknown_wfs:
+        errors.append(f"Unknown workflow(s): {', '.join(unknown_wfs)}. Valid options: {', '.join(sorted(_KNOWN_WORKFLOWS))}")
+    if not selected and not any(options.get(k) for k in _MANAGE_OPTION_KEYS):
         errors.append(_tr(lang, "no_wf"))
+    return errors
+
+
+def _validate_workflow_fields(options: dict, selected: set[str], lang: str) -> list[str]:
+    errors: list[str] = []
     if "pypi" in selected:
         pkg = str(options.get("package_name") or "").strip()
         if not pkg:
             errors.append(_tr(lang, "pkg_req"))
         elif not PY_IDENT_RE.match(pkg):
             errors.append(_tr(lang, "pkg_invalid", pkg=pkg))
+    pypi_pkg = str(options.get("pypi_package") or "").strip()
+    if pypi_pkg and not PYPI_DIST_RE.match(pypi_pkg):
+        errors.append(_tr(lang, "pypi_pkg_invalid", pkg=pypi_pkg))
     if "pages" in selected:
-        if "deploy_branch" in options and not str(options.get("deploy_branch") or "").strip():
-            errors.append(_tr(lang, "branch_req"))
-        if "publish_dir" in options and not str(options.get("publish_dir") or "").strip():
-            errors.append(_tr(lang, "pubdir_req"))
-    if "log_release" in selected or options.get("scaffold_logs"):
-        if "logs_dir" in options and not str(options.get("logs_dir") or "").strip():
+        for key, msg_key in (("deploy_branch", "branch_req"), ("publish_dir", "pubdir_req")):
+            if key in options and not str(options.get(key) or "").strip():
+                errors.append(_tr(lang, msg_key))
+    if ("log_release" in selected or options.get("scaffold_logs")) and "logs_dir" in options:
+        if not str(options.get("logs_dir") or "").strip():
             errors.append(_tr(lang, "logsdir_req"))
+    return errors
+
+
+def _validate_urls_and_ids(options: dict, lang: str) -> list[str]:
+    errors: list[str] = []
     owner_repo = str(options.get("owner_repo") or "").strip()
-    if owner_repo and not re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", owner_repo):
+    if owner_repo and not _OWNER_REPO_RE.match(owner_repo):
         errors.append(_tr(lang, "owner_repo_invalid"))
-    for field in ("site_url", "banner_url", "thumbnail_url", "docs_url", "changelog_url", "author_url", "author_icon_url"):
+    for field in _URL_OPTION_KEYS:
         val = str(options.get(field) or "").strip()
         if val and not URL_RE.match(val):
             errors.append(_tr(lang, "url_invalid", field=field))
-    role_id = str(options.get("mention_role_id") or "").strip()
-    if role_id and not ROLE_ID_RE.match(role_id):
-        errors.append(_tr(lang, "role_invalid"))
-    thread_id = str(options.get("discord_thread_id") or "").strip()
-    if thread_id and not ROLE_ID_RE.match(thread_id):
-        errors.append(_tr(lang, "thread_invalid"))
+    for field, msg_key in (("mention_role_id", "role_invalid"), ("discord_thread_id", "thread_invalid")):
+        val = str(options.get(field) or "").strip()
+        if val and not ROLE_ID_RE.match(val):
+            errors.append(_tr(lang, msg_key))
+    return errors
+
+
+def _validate_numeric_options(options: dict, selected: set[str], lang: str) -> list[str]:
+    errors: list[str] = []
     if "python_ci" in selected:
         raw_tm = str(options.get("ci_timeout_minutes") or "").strip()
         if raw_tm and (not raw_tm.isdigit() or not (1 <= int(raw_tm) <= 360)):
@@ -848,6 +1274,16 @@ def validate_options(options: dict, lang: str = "zh-TW") -> list[str]:
         if raw_kb and (not raw_kb.isdigit() or int(raw_kb) < 1):
             errors.append(_tr(lang, "webp_kb_invalid"))
     return errors
+
+
+def validate_options(options: dict, lang: str = "zh-TW") -> list[str]:
+    selected = set(options.get("workflows") or [])
+    return [
+        *_validate_workflow_selection(options, selected, lang),
+        *_validate_workflow_fields(options, selected, lang),
+        *_validate_urls_and_ids(options, lang),
+        *_validate_numeric_options(options, selected, lang),
+    ]
 
 
 
@@ -937,7 +1373,7 @@ def _parse_log_release_yml(txt: str, yml_name: str, is_self_hosted: bool, workfl
         opts["chain_discord_from_log"] = True
     elif yml_name == "release-from-logs.yml":
         opts["chain_discord_from_log"] = False
-    _parse_bool_map(txt, opts, (("generate_release_notes", True), ("generate_sha256", True), ("update_major_tag", True)))
+    _parse_bool_map(txt, opts, (("generate_release_notes", True), ("generate_changelog", True), ("generate_sha256", True), ("update_major_tag", True)))
     opts["update_draft"] = not bool(re.search(r"(?m)^\s*update_draft:\s*false\b", txt))
     bcfg = _extract_yaml_scalar(txt, "bundle_config")
     if bcfg:
@@ -1171,7 +1607,7 @@ def _parse_single_workflow_yml(
         ))
         if "PRERELEASE_DISCORD_WEBHOOK" in txt:
             opts["use_prerelease_webhook"] = True
-        if opts.get("pypi_package") and not opts.get("package_name"):
+        if opts.get("pypi_package") and not opts.get("package_name") and PY_IDENT_RE.match(str(opts["pypi_package"])):
             opts["package_name"] = opts["pypi_package"]
         _parse_dispatch_opts(txt, opts)
     if "reusable-log-release.yml" in txt:
@@ -1298,6 +1734,11 @@ def parse_existing_workflows(target_dir: str) -> dict:
         if _parse_single_workflow_yml(txt, yml_path.name, is_self_hosted, workflows, opts):
             read_files.append(f".github/workflows/{yml_path.name}")
 
+    if "pypi" in workflows and not opts.get("package_name"):
+        detected = _detect_python_package(root)
+        if detected:
+            opts["package_name"] = detected
+
     opts["workflows"] = workflows
     _parse_aux_repo_files(root, workflows, opts, read_files)
     rel_meta = _parse_release_config_files(root, opts, read_files)
@@ -1315,6 +1756,38 @@ def parse_existing_workflows(target_dir: str) -> dict:
     }
 
 
+def _detect_python_package(root: Path) -> str:
+    """Return the primary importable Python package directory name under root, or empty string."""
+    guess = root.name.replace("-", "_")
+    if PY_IDENT_RE.match(guess) and (root / guess / "__init__.py").is_file():
+        return guess
+    for child in sorted(root.iterdir()):
+        if child.is_dir() and not child.name.startswith((".", "_")) and (child / "__init__.py").is_file():
+            if PY_IDENT_RE.match(child.name):
+                return child.name
+    return ""
+
+
+def _detect_pypi_distribution(root: Path) -> str:
+    """Read [project].name from pyproject.toml if present and valid as a PyPI distribution name."""
+    pyproject = root / "pyproject.toml"
+    if not pyproject.is_file():
+        return ""
+    try:
+        raw = pyproject.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return ""
+    m_sec = re.search(r"(?m)^\[project\]\s*$", raw)
+    if not m_sec:
+        return ""
+    rest = raw[m_sec.end():]
+    next_sec = re.search(r"(?m)^\[", rest)
+    block = rest[:next_sec.start()] if next_sec else rest
+    m_name = re.search(r'''(?m)^\s*name\s*=\s*["']([^"']+)["']''', block)
+    cand = m_name.group(1).strip() if m_name else ""
+    return cand if cand and PYPI_DIST_RE.match(cand) else ""
+
+
 def inspect_target_dir(target_dir: str, planned_files: list[str] | None = None, lang: str = "zh-TW", obsolete_files: list[str] | None = None) -> dict:
     raw = str(target_dir or "").strip()
     if not raw:
@@ -1330,17 +1803,8 @@ def inspect_target_dir(target_dir: str, planned_files: list[str] | None = None, 
     wf_dir = resolved / ".github" / "workflows"
     existing_wfs = sorted(f.name for f in wf_dir.glob("*.yml")) if wf_dir.is_dir() else []
 
-    detected_pkg = ""
-    if has_pyproject:
-        guess = resolved.name.replace("-", "_")
-        if PY_IDENT_RE.match(guess) and (resolved / guess / "__init__.py").is_file():
-            detected_pkg = guess
-        else:
-            for child in sorted(resolved.iterdir()):
-                if child.is_dir() and not child.name.startswith((".", "_")) and (child / "__init__.py").is_file():
-                    if PY_IDENT_RE.match(child.name):
-                        detected_pkg = child.name
-                        break
+    detected_pkg = _detect_python_package(resolved) if has_pyproject else ""
+    detected_pypi = _detect_pypi_distribution(resolved) if has_pyproject else ""
 
     conflicts = [rel for rel in (planned_files or []) if (resolved / rel).exists()]
     obsolete_present = [rel for rel in (obsolete_files or []) if (resolved / rel).is_file()]
@@ -1357,6 +1821,7 @@ def inspect_target_dir(target_dir: str, planned_files: list[str] | None = None, 
         "has_pyproject": has_pyproject,
         "has_logs": has_logs,
         "detected_package": detected_pkg,
+        "detected_pypi_package": detected_pypi,
         "existing_workflows": existing_wfs,
         "conflicts": conflicts,
         "obsolete_files": obsolete_present,
@@ -1365,20 +1830,40 @@ def inspect_target_dir(target_dir: str, planned_files: list[str] | None = None, 
     }
 
 
+def _snapshot_payload(snap_dir: Path) -> dict[str, bytes]:
+    out: dict[str, bytes] = {}
+    if not snap_dir.is_dir():
+        return out
+    for fp in snap_dir.rglob("*"):
+        if fp.is_file() and fp.name != _BACKUP_META_FILENAME:
+            out[fp.relative_to(snap_dir).as_posix()] = fp.read_bytes()
+    return out
+
+
 def backup_existing_workflows(target_root: Path, rel_paths: list[str]) -> str | None:
-    existing = [rel for rel in rel_paths if (target_root / rel).is_file()]
+    resolved_target = Path(target_root).expanduser().resolve()
+    existing = [rel for rel in rel_paths if (resolved_target / rel).is_file()]
     if not existing:
         return None
+    payload = {Path(rel).as_posix(): (resolved_target / rel).read_bytes() for rel in existing}
+    backup_root = _active_backup_root()
+    repo_backup_root = backup_root / _azu_paths.project_backup_bucket(resolved_target)
+    latest_snap = find_latest_repo_backup(resolved_target.name, target_dir=resolved_target)
+    if latest_snap is not None and _snapshot_payload(latest_snap) == payload:
+        return str(latest_snap)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-    repo_backup_root = BACKUP_ROOT / target_root.name
     dest_root = repo_backup_root / stamp
-    for rel in existing:
-        src = target_root / rel
+    for rel, raw_bytes in payload.items():
         dst = dest_root / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
-        dst.write_bytes(src.read_bytes())
+        dst.write_bytes(raw_bytes)
+    meta_path = dest_root / _BACKUP_META_FILENAME
+    meta_path.write_text(
+        json.dumps({"target_dir": str(resolved_target), "repo_name": resolved_target.name}, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
     tool_runtime.prune_old_backups(repo_backup_root, r"^\d{8}_\d{6}(?:_\d{6})?$", keep=5)
-    tool_runtime.prune_old_backups(BACKUP_ROOT, rf"^{re.escape(target_root.name)}_\d{{8}}_\d{{6}}(?:_\d{{6}})?$", keep=0)
     return str(dest_root)
 
 
@@ -1434,12 +1919,19 @@ def _wiz_diff_preview(_send, _eff_target, data: dict) -> None:
         return
     gen = generate_workflows(options)
     obsolete_present = [rel for rel in (gen.get("obsolete_files") or []) if (Path(target) / rel).is_file()]
-    _send({"ok": True, "diff": diff_file_map(target, gen["files"], include_content=True), "obsolete_files": obsolete_present})
+    deselected_present = _find_deselected_managed_workflows(target, gen["files"], obsolete_present)
+    _send({
+        "ok": True,
+        "diff": diff_file_map(target, gen["files"], include_content=True),
+        "obsolete_files": obsolete_present,
+        "deselected_managed_files": deselected_present,
+    })
 
 
 def _wiz_write(_send, _eff_target, data: dict) -> None:
     target_dir = _eff_target()
     overwrite = bool(data.get("overwrite", False))
+    remove_deselected = bool(data.get("remove_deselected", False))
     options = _with_self_hosted_flag(target_dir, data.get("options") or {})
     lang = str(data.get("lang") or "zh-TW")
     errors = validate_options(options, lang=lang)
@@ -1463,28 +1955,47 @@ def _wiz_write(_send, _eff_target, data: dict) -> None:
         rel for rel in (info.get("obsolete_files") or [])
         if rel.replace("\\", "/") not in skip_files
     ]
+    deselected_present = [
+        rel for rel in _find_deselected_managed_workflows(info["path"], generated["files"], obsolete_present)
+        if rel not in skip_files
+    ]
+    deselected_to_remove = deselected_present if remove_deselected else []
     modified_conflicts = [rel for rel in (info.get("conflicts") or []) if rel in changed_files]
-    backup_targets = modified_conflicts + list(obsolete_present)
-    backup_path = None
-    if overwrite and backup_targets:
-        backup_path = backup_existing_workflows(root_path, backup_targets)
+    backup_targets: list[str] = []
+    if overwrite:
+        backup_targets.extend(modified_conflicts)
+        backup_targets.extend(obsolete_present)
+    if deselected_to_remove:
+        backup_targets.extend(deselected_to_remove)
+    backup_targets = list(dict.fromkeys(backup_targets))
+    backup_path = backup_existing_workflows(root_path, backup_targets) if backup_targets else None
     report = write_workflows(info["path"], changed_files, overwrite=overwrite, gitignore_entries=generated.get("gitignore_entries"))
     if discarded_files:
         report["skipped"] = list(report.get("skipped") or []) + discarded_files
     report["unchanged"] = unchanged_files
     report["discarded"] = discarded_files
-    removed = _remove_obsolete_workflows(root_path, obsolete_present) if overwrite else []
+    removed_obsolete = _remove_obsolete_workflows(root_path, obsolete_present) if overwrite else []
+    removed_deselected = _remove_obsolete_workflows(root_path, deselected_to_remove) if deselected_to_remove else []
+    removed = removed_obsolete + removed_deselected
     if options.get("workflows"):
         tpl_hashes = {
             _norm_rel_path(k): _sha256_text(v)
             for k, v in (generated.get("files") or {}).items()
         }
-        upsert_registry_entry(info["path"], options, report["written"], template_hashes=tpl_hashes)
+        upsert_registry_entry(
+            info["path"],
+            options,
+            report["written"],
+            template_hashes=tpl_hashes,
+            template_texts=dict(generated.get("files") or {}),
+            removed_files=removed,
+        )
     repos = load_registry_with_status()
     _send({
         "ok": True,
         **report,
         "removed": removed,
+        "removed_deselected": removed_deselected,
         "backup_path": backup_path,
         "checklist": generated["checklist"],
         "repos": repos,
@@ -1739,11 +2250,10 @@ def _wiz_repo_rule_tree(_send, _eff_target, data):
 
 
 _PRE_COMMIT_MARKER = "# AZUWORKFLOWS_PRE_COMMIT"
-_PRE_COMMIT_BODY = """#!/usr/bin/env python3
+_PRE_COMMIT_BODY = r"""#!/usr/bin/env python3
 # AZUWORKFLOWS_PRE_COMMIT
 import fnmatch
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -1778,9 +2288,13 @@ def main() -> int:
             errors.append(f"[guard] File exceeds 10 MiB ({fp.stat().st_size // (1024*1024)} MiB): {norm}")
     text_insp = root / "tools" / "text_inspector.py"
     if text_insp.is_file():
-        r = subprocess.run([sys.executable, str(text_insp), "--strict", *staged], cwd=str(root), check=False)
-        if r.returncode != 0:
-            errors.append("[text_inspector] Encoding or text check failed.")
+        for rel in staged:
+            fp = root / rel.replace("\\", "/")
+            if not fp.is_file():
+                continue
+            r = subprocess.run([sys.executable, str(text_insp), "--strict-warn", str(fp)], cwd=str(root), check=False)
+            if r.returncode != 0:
+                errors.append(f"[text_inspector] Encoding or text check failed: {rel}")
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1
@@ -2125,6 +2639,46 @@ def _wiz_wiki_delegate(send, eff_target, data, action: str):
     send(res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
 
 
+def _wiz_pypi_delegate(send, eff_target, data, action: str):
+    try:
+        from . import pypi_wizard as _pw
+    except ImportError:
+        import pypi_wizard as _pw
+    tgt = eff_target()
+    pkg = str(data.get("package_name") or "").strip()
+    env_name = str(data.get("environment_name") or "pypi").strip() or "pypi"
+    en_test = bool(data.get("enable_testpypi", False))
+    owner_repo = str(data.get("owner_repo") or "").strip()
+    try:
+        if action == "readiness":
+            res = _pw.inspect_pypi_readiness(
+                tgt, package_name=pkg, environment_name=env_name,
+                enable_testpypi=en_test, owner_repo=owner_repo, root_dir=ROOT_DIR,
+            )
+        elif action == "scaffold":
+            res = _pw.scaffold_pypi_structure(
+                tgt, pkg,
+                version=str(data.get("version") or "0.1.0"),
+                description=str(data.get("description") or ""),
+                environment_name=env_name, enable_testpypi=en_test,
+                owner_repo=owner_repo, root_dir=ROOT_DIR,
+            )
+        elif action == "verify":
+            res = _pw.verify_pypi_wheel(
+                tgt, package_name=pkg, environment_name=env_name,
+                enable_testpypi=en_test, owner_repo=owner_repo, root_dir=ROOT_DIR,
+            )
+        else:
+            res = _pw.set_pypi_oidc_confirmed(
+                tgt, bool(data.get("confirmed", True)),
+                package_name=pkg, environment_name=env_name,
+                enable_testpypi=en_test, owner_repo=owner_repo, root_dir=ROOT_DIR,
+            )
+        send(res, HTTPStatus.OK)
+    except (ValueError, OSError) as exc:
+        send({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
+
+
 _WIZARD_POST_ROUTES = {
     "/api/read-existing": _wiz_read_existing,
     "/api/inspect-target": _wiz_inspect_target,
@@ -2146,6 +2700,10 @@ _WIZARD_POST_ROUTES = {
     "/api/git-wb/wiki-status": lambda s, e, d: _wiz_wiki_delegate(s, e, d, "status"),
     "/api/git-wb/wiki-enable": lambda s, e, d: _wiz_wiki_delegate(s, e, d, "enable"),
     "/api/git-wb/wiki-preview": lambda s, e, d: _wiz_wiki_delegate(s, e, d, "preview"),
+    "/api/pypi/readiness": lambda s, e, d: _wiz_pypi_delegate(s, e, d, "readiness"),
+    "/api/pypi/scaffold": lambda s, e, d: _wiz_pypi_delegate(s, e, d, "scaffold"),
+    "/api/pypi/verify-wheel": lambda s, e, d: _wiz_pypi_delegate(s, e, d, "verify"),
+    "/api/pypi/oidc-confirm": lambda s, e, d: _wiz_pypi_delegate(s, e, d, "oidc"),
 }
 
 
@@ -2196,7 +2754,7 @@ def _serve_static_tool_page(handler, req_path: str) -> bool:
     if entry is not None:
         html_path, inc_css = entry
         raw = html_path.read_bytes()
-        body = tool_runtime.inject_shared_ui(raw, ROOT_DIR) if inc_css is None else tool_runtime.inject_shared_ui(raw, ROOT_DIR, include_base_css=inc_css, include_diff_ui=None)
+        body = tool_runtime.inject_shared_ui(raw, ROOT_DIR, external_assets=True) if inc_css is None else tool_runtime.inject_shared_ui(raw, ROOT_DIR, include_base_css=inc_css, include_diff_ui=None, external_assets=True)
         tool_runtime.send_bytes(handler, body, "text/html; charset=utf-8")
         return True
     optional_pages = {
@@ -2210,7 +2768,7 @@ def _serve_static_tool_page(handler, req_path: str) -> bool:
         if mod_obj is None or not html_path.is_file():
             handler._send_json({"ok": False, "error": f"{mod_name} is not included in this package."}, status=HTTPStatus.NOT_FOUND)
             return True
-        body = tool_runtime.inject_shared_ui(html_path.read_bytes(), ROOT_DIR, include_base_css=True)
+        body = tool_runtime.inject_shared_ui(html_path.read_bytes(), ROOT_DIR, include_base_css=True, external_assets=True)
         tool_runtime.send_bytes(handler, body, "text/html; charset=utf-8")
         return True
     return False
@@ -2291,7 +2849,12 @@ def _handle_hub_get(handler, req_path: str, req_qs: dict) -> bool:
         gp = (ROOT_DIR / req_file).resolve()
         req_lang = (req_qs.get("lang") or [""])[0]
         eff_gp = tool_runtime.resolve_localized_guide(gp, req_lang) or gp
-        content = eff_gp.read_text(encoding="utf-8") if eff_gp.is_file() else "# Guide not found"
+        if eff_gp.is_file():
+            content = eff_gp.read_text(encoding="utf-8")
+        elif req_file.strip().lstrip("/").upper() == "LICENSE":
+            content = _hub_server.read_installed_license_text() or "# Guide not found"
+        else:
+            content = "# Guide not found"
         handler._send_json({"ok": True, "file": req_file, "content": content})
         return True
     return False
@@ -2301,7 +2864,7 @@ def _handle_vls_get(handler, req_path: str, req_qs: dict) -> None:
     from scripts.version_log_studio.studio_server import handle_vls_get, send_vls_media
     from scripts.version_log_studio.version_engine import VersionLogEngine
     target_root = Path((req_qs.get("root") or [str(ROOT_DIR)])[0]).expanduser().resolve()
-    eng = VersionLogEngine(target_root)
+    eng = VersionLogEngine(target_root, config_store_dir=_project_configs_dir())
     sub = req_path[len("/api/vls"):]
     try:
         if sub == "/media":
@@ -2353,18 +2916,23 @@ def _handle_optional_tool_get(handler, req_path: str, req_qs: dict) -> bool:
 def _handle_misc_get(handler, req_path: str, req_qs: dict) -> bool:
     if req_path in ("/version-log", "/version-log/"):
         raw_html = VERSION_LOG_HTML_PATH.read_text(encoding="utf-8")
-        body = tool_runtime.inject_shared_ui(raw_html.replace("__VLS_API_PREFIX__", "/api/vls").replace("__STUDIO_TOKEN__", "").encode("utf-8"), ROOT_DIR)
+        body = tool_runtime.inject_shared_ui(raw_html.replace("__VLS_API_PREFIX__", "/api/vls").replace("__STUDIO_TOKEN__", "").encode("utf-8"), ROOT_DIR, external_assets=True)
         tool_runtime.send_bytes(handler, body, "text/html; charset=utf-8")
         return True
     if req_path == "/api/config":
+        eff_path = _embed_studio.resolve_config_path()
+        try:
+            disp_path = str(eff_path.relative_to(ROOT_DIR).as_posix())
+        except ValueError:
+            disp_path = str(eff_path)
         handler._send_json({
-            "config": discord_release.load_config(_embed_studio.CONFIG_PATH),
-            "config_path": str(_embed_studio.CONFIG_PATH.relative_to(ROOT_DIR).as_posix()),
+            "config": _embed_studio.load_effective_config(),
+            "config_path": disp_path,
             "backups": _embed_studio.list_backups(),
             "tracked_repos": _embed_studio.load_tracked_repo_choices(),
         })
         return True
-    if req_path in ("/api/guide", "/api/registry", "/favicon.ico"):
+    if req_path in ("/api/guide", "/api/registry", "/favicon.svg", "/favicon.ico"):
         ref = handler.headers.get("Referer") or ""
         tool_hint = (req_qs.get("tool") or [""])[0]
         base_gp = tool_runtime.resolve_tool_guide_path(
@@ -2414,7 +2982,7 @@ def _start_managed_project_hub(proj_dir: Path) -> dict:
     return tool_runtime.start_managed_http_subproc(
         _PROJECT_HUB_PROCS,
         key,
-        cmd_prefix=[sys.executable, "-m", "tools.project_hub", "--root", key],
+        cmd_prefix=[sys.executable, "-m", _azu_paths.resolve_module_name("tools.project_hub"), "--root", key],
         cwd=ROOT_DIR,
         preferred_port=8790,
         label="Project Hub",
@@ -2443,6 +3011,8 @@ def _reg_post_diff(handler, data: dict) -> None:
         "pinned_files": meta["pinned_files"],
         "header_ignored_files": meta["header_ignored_files"],
         "local_custom_files": meta["local_custom_files"],
+        "auto_merged_files": meta["auto_merged_files"],
+        "conflict_files": meta["conflict_files"],
         "diff": diff_file_map(target, sync_expected, include_content=True),
     })
 
@@ -2594,7 +3164,7 @@ def _handle_vls_post(handler, req_path: str, data: dict) -> None:
     from scripts.version_log_studio.studio_server import handle_vls_post
     from scripts.version_log_studio.version_engine import VersionLogEngine
     target_root = Path(str(data.get("root") or ROOT_DIR)).expanduser().resolve()
-    eng = VersionLogEngine(target_root)
+    eng = VersionLogEngine(target_root, config_store_dir=_project_configs_dir())
     try:
         code, payload = handle_vls_post(eng, req_path[len("/api/vls"):], data, wf_root=ROOT_DIR)
         handler._send_json(payload, status=code)
@@ -2699,14 +3269,24 @@ _HUB_TOOL_PAGES: tuple[str, ...] = (
     "wizard",
     "embed-studio",
     "version-log",
+    "git-workbench",
+    "repo-guard",
+    "text-inspector",
+    "exif-inspector",
+    "webp-converter",
+    "image-tool",
+    "media-pipeline",
     "shared-library",
     "tool-scaffolder",
     "i18n-studio",
-    "exif-inspector",
-    "text-inspector",
-    "repo-guard",
-    "image-tool",
-    "webp-converter",
+    "svg-studio",
+    "seo-inspector",
+    "dep-auditor",
+    "link-checker",
+    "launcher-builder",
+    "release-bundle",
+    "repo-docs-studio",
+    "seo-studio",
 )
 
 
@@ -2739,10 +3319,10 @@ def run_web_wizard(host: str, port: int, open_browser: bool, open_page: str = "h
         server.server_close()
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description="Launch the AZUSTOCK/azu-workflows setup wizard.")
     parser.add_argument("--target", help="Target repository directory (enables non-interactive CLI mode)")
-    parser.add_argument("--workflows", default="discord", help="Comma-separated: discord,log_release,pypi,pages,python_ci")
+    parser.add_argument("--workflows", default="discord", help="Comma-separated: discord,log_release,pypi,pages,python_ci,node_ci,link_check,wiki_sync,dependabot,community")
     parser.add_argument("--package-name", default="", help="Python package name for pypi/discord")
     parser.add_argument("--site-url", default="", help="Public site URL for Discord embed")
     parser.add_argument("--banner-url", default="", help="Public banner URL for Discord embed")
@@ -2756,7 +3336,7 @@ def main():
     parser.add_argument("pos_root", nargs="?", default="", help="Optional dragged folder path for version-log page")
     parser.add_argument("--no-browser", "--no-open", dest="no_browser", action="store_true", help="Do not auto-open browser tab")
     parser.add_argument("--open", "--page", dest="open_page", choices=["hub", *_HUB_TOOL_PAGES], default="hub", help="Initial page to open")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if not args.target:
         initial_root = args.root or args.pos_root
@@ -2779,13 +3359,28 @@ def main():
             print(f"[ERROR] {err}", file=sys.stderr)
         sys.exit(1)
 
-    opts = _with_self_hosted_flag(args.target, opts)
-    result = generate_workflows(opts)
     target_root = Path(args.target).expanduser().resolve()
+    if not target_root.is_dir():
+        print(f"[ERROR] Target directory does not exist: {target_root}", file=sys.stderr)
+        sys.exit(1)
+    opts = _with_self_hosted_flag(target_root, opts)
+    result = generate_workflows(opts)
     obsolete_present = [rel for rel in (result.get("obsolete_files") or []) if (target_root / rel).is_file()]
-    if args.overwrite and obsolete_present:
-        backup_existing_workflows(target_root, obsolete_present)
-    report = write_workflows(args.target, result["files"], overwrite=args.overwrite)
+    existing_changed = []
+    for rel, new_content in (result.get("files") or {}).items():
+        disk_p = target_root / rel
+        if disk_p.is_file():
+            new_bytes = new_content.encode("utf-8") if isinstance(new_content, str) else bytes(new_content)
+            if disk_p.read_bytes() != new_bytes:
+                existing_changed.append(rel)
+    backup_targets = list(dict.fromkeys([*existing_changed, *obsolete_present]))
+    try:
+        if args.overwrite and backup_targets:
+            backup_existing_workflows(target_root, backup_targets)
+        report = write_workflows(target_root, result["files"], overwrite=args.overwrite)
+    except OSError as exc:
+        print(f"[ERROR] Failed to write workflows: {exc}", file=sys.stderr)
+        sys.exit(1)
     removed = _remove_obsolete_workflows(target_root, obsolete_present) if args.overwrite else []
     print(f"Target: {report['target_dir']}")
     for path in report["written"]:

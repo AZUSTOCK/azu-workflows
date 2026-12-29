@@ -24,7 +24,7 @@
           <td class="mono">${esc(w.file)}:${w.line}</td>
           <td><span class="azu-pill">${kindLabel}</span></td>
           <td class="mono">${esc(w.raw_ref)}</td>
-          <td><span class="azu-pill ${cls}" style="margin-right:6px;">${esc(w.status)}</span><span>${esc(w.note)}</span></td>
+          <td><span class="azu-pill ${cls}" style="margin-right:6px;">${esc(w.status)}</span><span>${esc(typeof window.azuTranslateText === 'function' ? window.azuTranslateText(w.note) : w.note)}</span></td>
           <td style="text-align:right;">
             ${w.upgrade_to ? `<button type="button" class="azu-btn primary small upg-btn" data-file="${esc(w.file)}" data-old="${esc(w.raw_ref)}" data-new="${esc(w.upgrade_to)}">升至 ${esc(w.upgrade_to.split('@')[1])}</button>` : '<span style="color:var(--muted);font-size:11.5px;">-</span>'}
           </td>
@@ -227,4 +227,3 @@
   if ($('openDepWizBtn')) $('openDepWizBtn').onclick = openDepUpgradeWizard;
   $('scanBtn').onclick = async () => { await runScan(); applyDepFilter(); };
   window.azuInitRepoTool({ defaultRootUrl: '/api/dep-auditor/default-root', repoSel: 'repoSel', targetInput: 'targetDir', onScan: runScan });
-  

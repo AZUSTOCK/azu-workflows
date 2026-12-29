@@ -250,6 +250,110 @@ class TestPerRepoOverridesAndSync(unittest.TestCase):
             self.assertTrue(changed)
             self.assertIn('__version__ = "0.0.2"', (root / "demo/__init__.py").read_text(encoding="utf-8"))
 
+    def test_normalize_pep440_version_prefixes_suffixes_and_local(self):
+        import log_utils
+
+        cases = [
+            ("0.2.0", "", "0.2.0"),
+            ("U0.2.0", "", "0.2.0"),
+            ("v0.2.0", "", "0.2.0"),
+            ("V1.0.0", "", "1.0.0"),
+            ("r1.2.3", "", "1.2.3"),
+            ("ver-1.2.3", "", "1.2.3"),
+            ("release-1.2.3", "", "1.2.3"),
+            ("release/1.2.3", "", "1.2.3"),
+            ("U0.2.0-alpha.1", "", "0.2.0a1"),
+            ("v0.2.0-beta.2", "", "0.2.0b2"),
+            ("U0.2.0-rc.1", "", "0.2.0rc1"),
+            ("release-1.0.0-dev.0", "", "1.0.0.dev0"),
+            ("v1.0.0-post.1", "", "1.0.0.post1"),
+            ("1!2.0.0-preview.3", "", "1!2.0.0rc3"),
+            ("tool2-v1.0.0", "tool2-v", "1.0.0"),
+            ("1.0.0", "tool2-v", "1.0.0"),
+        ]
+        for raw, pfx, expected in cases:
+            with self.subTest(raw=raw, tag_prefix=pfx):
+                self.assertEqual(
+                    log_utils.normalize_pep440_version(raw, tag_prefix=pfx),
+                    expected,
+                )
+
+        # Digit-containing prefix must not be stripped heuristically without tag_prefix
+        with self.assertRaises(ValueError):
+            log_utils.normalize_pep440_version("tool2-v1.0.0")
+
+        # +local rejected by default for PyPI safety, permitted when allow_local=True
+        with self.assertRaises(ValueError):
+            log_utils.normalize_pep440_version("U0.2.0+abc123")
+        self.assertEqual(
+            log_utils.normalize_pep440_version("U0.2.0+abc123", allow_local=True),
+            "0.2.0+abc123",
+        )
+
+        # Unknown non-PEP 440 suffixes fail fast
+        for bad in ("0.2.0-hotfix", "U0.2.0-nightly", "1.0.0-lts", "not-a-version", ""):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    log_utils.normalize_pep440_version(bad)
+
+    def test_sync_version_from_logs_normalization_and_flags(self):
+        import sync_version_from_logs
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "demo").mkdir()
+            (root / "demo/__init__.py").write_text('__version__ = "0.0.1"\n', encoding="utf-8")
+
+            # Prerelease & prefix normalization
+            (root / "logs/U0.2/U0.2.0-rc.1").mkdir(parents=True)
+            (root / "logs/U0.2/U0.2.0-rc.1/detail.json").write_text(
+                json.dumps({"version": "U0.2.0-rc.1"}), encoding="utf-8"
+            )
+            ver, changed = sync_version_from_logs.sync_package_version(root, "demo")
+            self.assertEqual(ver, "0.2.0rc1")
+            self.assertTrue(changed)
+            self.assertIn('__version__ = "0.2.0rc1"', (root / "demo/__init__.py").read_text(encoding="utf-8"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "demo").mkdir()
+            (root / "demo/__init__.py").write_text('__version__ = "0.0.1"\n', encoding="utf-8")
+            (root / "logs/tool2/tool2-v1.2.0").mkdir(parents=True)
+            (root / "logs/tool2/tool2-v1.2.0/detail.json").write_text(
+                json.dumps({"version": "tool2-v1.2.0"}), encoding="utf-8"
+            )
+            with self.assertRaises(ValueError):
+                sync_version_from_logs.sync_package_version(root, "demo")
+            ver, changed = sync_version_from_logs.sync_package_version(root, "demo", tag_prefix="tool2-v")
+            self.assertEqual(ver, "1.2.0")
+            self.assertTrue(changed)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "demo").mkdir()
+            (root / "demo/__init__.py").write_text('__version__ = "0.0.1"\n', encoding="utf-8")
+            (root / "logs/U0.3/U0.3.0+local1").mkdir(parents=True)
+            (root / "logs/U0.3/U0.3.0+local1/detail.json").write_text(
+                json.dumps({"version": "U0.3.0+local1"}), encoding="utf-8"
+            )
+            with self.assertRaises(ValueError):
+                sync_version_from_logs.sync_package_version(root, "demo")
+            ver, _ = sync_version_from_logs.sync_package_version(root, "demo", allow_local=True)
+            self.assertEqual(ver, "0.3.0+local1")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "demo").mkdir()
+            (root / "demo/__init__.py").write_text('__version__ = "0.0.1"\n', encoding="utf-8")
+            (root / "logs/U0.4/U0.4.0-hotfix").mkdir(parents=True)
+            (root / "logs/U0.4/U0.4.0-hotfix/detail.json").write_text(
+                json.dumps({"version": "0.4.0-hotfix"}), encoding="utf-8"
+            )
+            with self.assertRaises(ValueError):
+                sync_version_from_logs.sync_package_version(root, "demo")
+            ver, _ = sync_version_from_logs.sync_package_version(root, "demo", raw=True)
+            self.assertEqual(ver, "0.4.0-hotfix")
+
 
 
 
@@ -877,7 +981,7 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
 
         req = (ROOT / "requirements-optional.txt").read_text(encoding="utf-8")
         self.assertIn("Pillow", req)
-        self.assertIn("azucout", req)
+        self.assertNotIn("azucout>=0.1.0", req)
 
         guide_en = (ROOT / "tools" / "GUIDE.md").read_text(encoding="utf-8")
         guide_zh = (ROOT / "tools" / "GUIDE.zh-Hant.md").read_text(encoding="utf-8")
@@ -1026,7 +1130,7 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
                 self.assertTrue(g_zh["ok"])
                 self.assertIn("GUIDE.zh-Hant.md", g_zh["path"])
                 with urlopen(f"http://127.0.0.1:{port}/favicon.ico") as resp:
-                    self.assertEqual(resp.status, 204)
+                    self.assertIn(resp.status, (200, 204))
             finally:
                 srv.shutdown()
                 srv.server_close()
@@ -1187,7 +1291,7 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
                     self.assertTrue(gd["ok"])
                     self.assertIn("Demo Guide", gd["content"])
                 with urllib.request.urlopen(f"http://127.0.0.1:{port}/favicon.ico", timeout=5) as r:
-                    self.assertEqual(r.status, 204)
+                    self.assertIn(r.status, (200, 204))
             finally:
                 srv.shutdown()
                 srv.server_close()
@@ -1563,10 +1667,13 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
             (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"),
         )
         reusable_txt = (ROOT / ".github" / "workflows" / "reusable-log-release.yml").read_text(encoding="utf-8")
-        for inp in ("tag_override:", "generate_release_notes:", "bundle_config:", "asset_files:", "generate_sha256:", "reupload_assets:"):
+        self.assertIn("generate_changelog: true", gen_self["files"][".github/workflows/release.yml"])
+        self.assertIn("[skip ci]", reusable_txt)
+        self.assertIn("git -C project add CHANGELOG.md", reusable_txt)
+        for inp in ("tag_override:", "generate_release_notes:", "generate_changelog:", "bundle_config:", "asset_files:", "generate_sha256:", "reupload_assets:"):
             self.assertIn(inp, reusable_txt)
         iw_html = _read_html_bundle((ROOT / "tools" / "init_workflow.html"))
-        for key in ("grp_release_bundle", "lbl_gen_release_notes", "lbl_gen_sha256", "lbl_allow_tag_override", "lbl_manage_gitattributes", "lbl_manage_bundle", "btn_preview_bundle"):
+        for key in ("grp_release_bundle", "lbl_gen_release_notes", "lbl_gen_changelog", "lbl_gen_sha256", "lbl_allow_tag_override", "lbl_manage_gitattributes", "lbl_manage_bundle", "btn_preview_bundle"):
             self.assertGreaterEqual(iw_html.count(f"{key}:"), 3, f"Missing {key} in 3 langs")
         # Auto-import detection: unmanaged .gitattributes + scripts/build_release_bundle.py AST hint
         self.assertGreaterEqual(len(parsed_self.get("detected_export_ignore") or []), 25)
@@ -3940,6 +4047,191 @@ class TestGitWorkbenchDeepOps(unittest.TestCase):
             resolved = tool_runtime.resolve_ui_asset_path(f"/assets/{ns}/{ns}.js", ROOT)
             self.assertIsNotNone(resolved, f"Asset mount missing for {ns}")
             self.assertTrue(resolved.is_file(), f"Asset file missing for {ns}")
+
+    def test_unified_favicon_svg_hook(self):
+        import io
+        from tools import tool_runtime
+
+        class _DummyHandler:
+            def __init__(self, path):
+                self.path = path
+                self.headers = {}
+                self.status = None
+                self.resp_headers = {}
+                self.wfile = io.BytesIO()
+
+            def send_response(self, code):
+                self.status = int(code)
+
+            def send_header(self, k, v):
+                self.resp_headers[k.lower()] = v
+
+            def end_headers(self):
+                pass
+
+        with tempfile.TemporaryDirectory() as td:
+            fake_root = Path(td)
+            fake_tools = fake_root / "tools"
+            fake_tools.mkdir()
+            (fake_tools / "svgs.json").write_text("{}", encoding="utf-8")
+            (fake_tools / "i18n_packs.json").write_text("{}", encoding="utf-8")
+            (fake_tools / "shared_ui.js").write_text("", encoding="utf-8")
+            (fake_tools / "shared_ui_widgets.js").write_text("", encoding="utf-8")
+            (fake_tools / "shared_ui_layout.js").write_text("", encoding="utf-8")
+            (fake_tools / "markdown.js").write_text("", encoding="utf-8")
+
+            html = b"<html><head><title>T</title></head><body></body></html>"
+            with mock.patch.object(tool_runtime, "_resolve_asset_dir", return_value=fake_tools):
+                self._assert_favicon_hook_behavior(tool_runtime, fake_root, fake_tools, html, _DummyHandler)
+
+    def _assert_favicon_hook_behavior(self, tool_runtime, fake_root, fake_tools, html, _DummyHandler):
+            # Absent favicon.svg -> no broken link tag, HTTP 204 on /favicon.svg and /favicon.ico
+            out_absent = tool_runtime.inject_shared_ui(html, fake_root, external_assets=True)
+            self.assertNotIn(b'data-azu-wf-shared="favicon"', out_absent)
+            h_svg_404 = _DummyHandler("/favicon.svg")
+            self.assertTrue(tool_runtime.dispatch_common_tool_get(h_svg_404, "/favicon.svg", asset_root=fake_root))
+            self.assertEqual(h_svg_404.status, 204)
+            h_ico_404 = _DummyHandler("/favicon.ico")
+            self.assertTrue(tool_runtime.dispatch_common_tool_get(h_ico_404, "/favicon.ico", asset_root=fake_root))
+            self.assertEqual(h_ico_404.status, 204)
+
+            # Present tools/favicon.svg -> auto-injected link tag + HTTP 200 image/svg+xml
+            svg_bytes = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32"/></svg>'
+            (fake_tools / "favicon.svg").write_bytes(svg_bytes)
+            out_ext = tool_runtime.inject_shared_ui(html, fake_root, external_assets=True)
+            self.assertIn(b'rel="icon" type="image/svg+xml" data-azu-wf-shared="favicon" href="/favicon.svg?v=', out_ext)
+            out_inline = tool_runtime.inject_shared_ui(html, fake_root, external_assets=False)
+            self.assertIn(b'rel="icon" type="image/svg+xml" data-azu-wf-shared="favicon" href="/favicon.svg?v=', out_inline)
+
+            # Respect custom page favicon without duplicating
+            custom_html = b'<html><head><link rel="icon" href="/custom.svg"></head><body></body></html>'
+            out_custom = tool_runtime.inject_shared_ui(custom_html, fake_root, external_assets=True)
+            self.assertNotIn(b'data-azu-wf-shared="favicon"', out_custom)
+
+            h_svg = _DummyHandler("/favicon.svg?v=123")
+            self.assertTrue(tool_runtime.dispatch_common_tool_get(h_svg, "/favicon.svg", asset_root=fake_root))
+            self.assertEqual(h_svg.status, 200)
+            self.assertEqual(h_svg.resp_headers.get("content-type"), "image/svg+xml")
+            self.assertEqual(h_svg.wfile.getvalue(), svg_bytes)
+
+            h_shared = _DummyHandler("/assets/shared/favicon.svg?v=123")
+            self.assertTrue(tool_runtime.serve_ui_asset(h_shared, "/assets/shared/favicon.svg", wf_root=fake_root))
+            self.assertEqual(h_shared.status, 200)
+            self.assertEqual(h_shared.resp_headers.get("content-type"), "image/svg+xml")
+
+            # Root assets/favicon.svg takes precedence over tools/favicon.svg
+            assets_svg = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>'
+            fake_assets = fake_root / "assets"
+            fake_assets.mkdir()
+            (fake_assets / "favicon.svg").write_bytes(assets_svg)
+            self.assertEqual(tool_runtime.resolve_favicon_path(fake_root), fake_assets / "favicon.svg")
+            h_assets = _DummyHandler("/favicon.svg?v=456")
+            self.assertTrue(tool_runtime.dispatch_common_tool_get(h_assets, "/favicon.svg", asset_root=fake_root))
+            self.assertEqual(h_assets.status, 200)
+            self.assertEqual(h_assets.wfile.getvalue(), assets_svg)
+            h_shared_assets = _DummyHandler("/assets/shared/favicon.svg?v=456")
+            self.assertTrue(tool_runtime.serve_ui_asset(h_shared_assets, "/assets/shared/favicon.svg", wf_root=fake_root))
+            self.assertEqual(h_shared_assets.wfile.getvalue(), assets_svg)
+
+
+    def test_opt_in_remove_deselected_managed_workflows(self):
+        import os
+        from tools import init_workflow
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            azu_home = root / "_azu_home"
+            azu_home.mkdir()
+            repo = root / "demo_repo"
+            repo.mkdir()
+            (repo / ".git").mkdir()
+
+            orig_env = os.environ.get("AZU_HOME")
+            os.environ["AZU_HOME"] = str(azu_home)
+            try:
+                resp = {}
+                def _send(payload, status=200):
+                    resp.clear()
+                    resp.update(payload)
+                    resp["_status"] = status
+
+                eff = lambda: str(repo)
+
+                # 1. Install discord + wiki_sync workflows (separate .yml files)
+                opts_both = {"workflows": ["discord", "wiki_sync"], "ref": "main"}
+                init_workflow._wiz_write(_send, eff, {"options": opts_both, "overwrite": True})
+                self.assertTrue(resp.get("ok"), resp)
+                wiki_wf = repo / ".github" / "workflows" / "wiki-sync.yml"
+                rel_wf = repo / ".github" / "workflows" / "discord-release.yml"
+                self.assertTrue(wiki_wf.is_file())
+                self.assertTrue(rel_wf.is_file())
+
+                # Add an unmanaged handwritten workflow
+                custom_wf = repo / ".github" / "workflows" / "custom-handwritten.yml"
+                custom_wf.write_text("name: Custom\non: workflow_dispatch\n", encoding="utf-8")
+
+                # 2. Diff preview after unchecking wiki_sync -> detects ONLY managed deselected file
+                opts_only_discord = {"workflows": ["discord"], "ref": "main"}
+                init_workflow._wiz_diff_preview(_send, eff, {"options": opts_only_discord})
+                self.assertTrue(resp.get("ok"), resp)
+                self.assertEqual(resp.get("deselected_managed_files"), [".github/workflows/wiki-sync.yml"])
+
+                # 3. Default write (remove_deselected omitted / False) keeps wiki-sync.yml untouched
+                init_workflow._wiz_write(_send, eff, {"options": opts_only_discord, "overwrite": False})
+                self.assertTrue(resp.get("ok"), resp)
+                self.assertEqual(resp.get("removed"), [])
+                self.assertTrue(wiki_wf.is_file())
+                self.assertTrue(custom_wf.is_file())
+
+                # 4. Opt-in write (remove_deselected=True, overwrite=False) backs up & deletes ONLY wiki-sync.yml
+                init_workflow._wiz_write(_send, eff, {"options": opts_only_discord, "overwrite": False, "remove_deselected": True})
+                self.assertTrue(resp.get("ok"), resp)
+                self.assertEqual(resp.get("removed"), [".github/workflows/wiki-sync.yml"])
+                self.assertEqual(resp.get("removed_deselected"), [".github/workflows/wiki-sync.yml"])
+                self.assertFalse(wiki_wf.is_file())
+                self.assertTrue(rel_wf.is_file())
+                self.assertTrue(custom_wf.is_file())
+                self.assertTrue(resp.get("backup_path"))
+                self.assertTrue((Path(resp["backup_path"]) / ".github" / "workflows" / "wiki-sync.yml").is_file())
+
+                # 5. Registry cleaned up -> subsequent diff preview reports no deselected files
+                entry = init_workflow._find_registry_entry(str(repo))
+                self.assertIsNotNone(entry)
+                self.assertNotIn(".github/workflows/wiki-sync.yml", entry.get("template_hashes") or {})
+                init_workflow._wiz_diff_preview(_send, eff, {"options": opts_only_discord})
+                self.assertEqual(resp.get("deselected_managed_files"), [])
+            finally:
+                if orig_env is None:
+                    os.environ.pop("AZU_HOME", None)
+                else:
+                    os.environ["AZU_HOME"] = orig_env
+
+
+    def test_separate_package_name_and_pypi_package_distribution(self) -> None:
+        from tools.init_workflow import generate_workflows, inspect_target_dir, validate_options
+        info = inspect_target_dir(str(Path(__file__).resolve().parent.parent))
+        self.assertTrue(info["valid"])
+        self.assertEqual(info["detected_package"], "azu_workflows")
+        self.assertEqual(info["detected_pypi_package"], "azu-workflows")
+
+        opts = {
+            "workflows": ["discord", "log_release", "pypi"],
+            "package_name": "azu_workflows",
+            "pypi_package": "azu-workflows",
+        }
+        self.assertEqual(validate_options(opts), [])
+        files = generate_workflows(opts)["files"]
+        self.assertIn('package_name: "azu_workflows"', files[".github/workflows/release.yml"])
+        self.assertIn('pypi_package: "azu-workflows"', files[".github/workflows/release.yml"])
+        sh_files = generate_workflows({**opts, "self_hosted": True})["files"]
+        self.assertIn('package_name: "azu_workflows"', sh_files[".github/workflows/pypi-publish.yml"])
+        self.assertIn('pypi_package: "azu-workflows"', sh_files[".github/workflows/release.yml"])
+
+        bad_errs = validate_options({
+            "workflows": ["discord", "pypi"],
+            "package_name": "azu_workflows",
+            "pypi_package": "bad pkg!",
+        })
+        self.assertTrue(any("pypi_package" in e for e in bad_errs))
 
 if __name__ == "__main__":
     unittest.main()

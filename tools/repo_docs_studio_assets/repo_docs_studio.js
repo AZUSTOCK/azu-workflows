@@ -107,6 +107,7 @@
     selectedLicenseKey: 'mit',
     selectedLicenseDetail: null,
     previewFiles: {},
+    rawOverrides: {},
     previewTimer: null,
     historyTimer: null,
     restoringHistory: false,
@@ -243,7 +244,11 @@
     // If the anchor sits right below an <h2>, scroll to the heading so context is visible
     const prev = (anchor.parentElement && anchor.parentElement !== renderEl ? anchor.parentElement : anchor).previousElementSibling;
     const scrollTarget = (prev && /^H[1-3]$/.test(prev.tagName)) ? prev : anchor;
-    scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (typeof window.azuScrollCardIntoView === 'function') {
+      window.azuScrollCardIntoView(null, scrollTarget, { align: 'nearest', padTop: 12, sync: true });
+    } else {
+      scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
     if (highlightEl) {
       renderEl.querySelectorAll('.rds-sec-flash').forEach((el) => el.classList.remove('rds-sec-flash'));
       highlightEl.classList.add('rds-sec-flash');
@@ -370,6 +375,9 @@
         tEl.placeholder = (!isPrimary && priCb.title) ? `留空沿用主檔：${priCb.title}` : '例如 Architecture';
       }
       if (bEl) bEl.value = curCb.body || '';
+    });
+    document.querySelectorAll('#sectionList textarea[data-azu-ta-expanded="1"]').forEach((ta) => {
+      if (typeof ta._azuFitExpanded === 'function') ta._azuFitExpanded();
     });
     updateEditingLangPill();
     updateBlockSummaries();
@@ -527,9 +535,24 @@
     }
   }
 
+  function _rdsPortalPop(anchorBtn, popEl, alignRight) {
+    if (typeof window.azuPortalPopover === 'function') {
+      window.azuPortalPopover(anchorBtn, popEl, { align: alignRight ? 'right' : 'left', offset: 4, fallbackWidth: 220, fallbackHeight: 160 });
+    }
+  }
+  function _rdsRestorePop(ownerWrap, popEl) {
+    if (typeof window.azuRestorePopover === 'function') window.azuRestorePopover(ownerWrap, popEl);
+  }
+
   function closeAllMdDrawers(exceptDrawer) {
     document.querySelectorAll('.rds-md-drawer.open').forEach((d) => {
-      if (d !== exceptDrawer) d.classList.remove('open');
+      if (d !== exceptDrawer) {
+        d.classList.remove('open');
+        if (d._rdsPop) {
+          d._rdsPop.classList.remove('rds-pop-portal-open');
+          _rdsRestorePop(d, d._rdsPop);
+        }
+      }
     });
   }
 
@@ -585,14 +608,25 @@
           ev.stopPropagation();
           applyMdAction(ta, item);
           wrap.classList.remove('open');
+          pop.classList.remove('rds-pop-portal-open');
+          _rdsRestorePop(wrap, pop);
         });
         pop.appendChild(chip);
       });
+      wrap._rdsPop = pop;
+      pop.addEventListener('click', (ev) => ev.stopPropagation());
       btn.addEventListener('click', (ev) => {
         ev.stopPropagation();
         const willOpen = !wrap.classList.contains('open');
         closeAllMdDrawers(wrap);
         wrap.classList.toggle('open', willOpen);
+        if (willOpen) {
+          pop.classList.add('rds-pop-portal-open');
+          _rdsPortalPop(btn, pop, false);
+        } else {
+          pop.classList.remove('rds-pop-portal-open');
+          _rdsRestorePop(wrap, pop);
+        }
       });
       wrap.appendChild(btn);
       wrap.appendChild(pop);
@@ -630,8 +664,8 @@
     if (!head.querySelector('.rds-vblock-acts')) {
       const acts = document.createElement('span');
       acts.className = 'rds-vblock-acts';
-      acts.innerHTML = `<button type="button" class="rds-vblock-act" data-block-move="up" title="上移此積木">↑</button>`
-        + `<button type="button" class="rds-vblock-act" data-block-move="down" title="下移此積木">↓</button>`;
+      acts.innerHTML = `<button type="button" class="rds-vblock-act" data-block-move="up" title="上移此積木">${azuSvg("arrowUp", "12px", "↑")}</button>`
+        + `<button type="button" class="rds-vblock-act" data-block-move="down" title="下移此積木">${azuSvg("arrowDown", "12px", "↓")}</button>`;
       const anchor = head.querySelector('.rds-vblock-del') || head.querySelector('.rds-vblock-chev');
       if (anchor) head.insertBefore(acts, anchor);
       else head.appendChild(acts);
@@ -661,7 +695,11 @@
     syncBlockOrderFromDom();
     recordHistory(true);
     schedulePreview();
-    card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (typeof window.azuScrollCardIntoView === 'function') {
+      window.azuScrollCardIntoView(null, card, { align: 'nearest', padTop: 12, sync: true });
+    } else {
+      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
   }
 
   /* ---- Block Summaries, Palette & Pointer Drag ---- */
@@ -818,7 +856,11 @@
     syncBlockOrderFromDom();
     renderPaletteGrid();
     recordHistory(true);
-    card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (typeof window.azuScrollCardIntoView === 'function') {
+      window.azuScrollCardIntoView(null, card, { align: 'nearest', padTop: 12, sync: true });
+    } else {
+      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
     schedulePreview();
   }
 
@@ -834,8 +876,14 @@
     setSelectedBlock(cid);
     syncBlockOrderFromDom();
     recordHistory(true);
-    card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    card.querySelector('textarea[data-custom-body]')?.focus();
+    const customTa = card.querySelector('textarea[data-custom-body]');
+    if (typeof window.azuScrollCardIntoView === 'function') {
+      if (customTa) { try { customTa.focus({ preventScroll: true }); } catch { customTa.focus(); } }
+      window.azuScrollCardIntoView(null, card, { align: 'nearest', padTop: 12, sync: true });
+    } else {
+      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      customTa?.focus();
+    }
     schedulePreview();
   }
 
@@ -1120,7 +1168,10 @@
 
   function renderLicenseMeta(detail) {
     if (!detail) return;
-    if ($('licDescTxt')) $('licDescTxt').textContent = detail.summary || detail.description || `${detail.name || detail.spdx_id} 授權條款`;
+    if ($('licDescTxt')) {
+      const rawDesc = detail.summary || detail.description || `${detail.name || detail.spdx_id} 授權條款`;
+      $('licDescTxt').textContent = typeof window.azuTranslateText === 'function' ? window.azuTranslateText(rawDesc) : rawDesc;
+    }
     const pg = $('licPermGroup');
     if (!pg) return;
     const mkRow = (label, arr, cls) => {
@@ -1134,6 +1185,7 @@
       mkRow('條件', detail.conditions, 'warn'),
       mkRow('限制', detail.limitations, 'err'),
     ].filter(Boolean).join('') || '<span style="color:var(--muted);">條款詳情將於載入完整內容後顯示。</span>';
+    if (typeof window.azuApplyI18n === 'function') window.azuApplyI18n(pg);
   }
 
   async function selectLicense(key) {
@@ -1193,6 +1245,7 @@
       year: ($('copyrightYearInp')?.value || '').trim(),
       author: ($('copyrightAuthorInp')?.value || '').trim(),
       allow_remote: true,
+      raw_overrides: Object.assign({}, state.rawOverrides),
     };
     EXTRA_PRESETS.forEach((p) => {
       payload[p.payloadKey] = primary[p.payloadKey] || '';
@@ -1245,10 +1298,13 @@
 
     const renderEl = $('previewRenderEl');
     const rawEl = $('previewRawEl');
+    const resetOvBtn = $('resetRawOverrideBtn');
+    const hasOv = Boolean(state.activeFile && Object.prototype.hasOwnProperty.call(state.rawOverrides, state.activeFile));
+    if (resetOvBtn) resetOvBtn.style.display = hasOv ? 'inline-flex' : 'none';
     if (renderEl) renderEl.style.display = state.pview === 'render' ? 'block' : 'none';
     if (rawEl) rawEl.style.display = state.pview === 'raw' ? 'block' : 'none';
 
-    const content = info.content || '';
+    const content = hasOv ? state.rawOverrides[state.activeFile] : (info.content || '');
     if (state.pview === 'render' && renderEl) {
       if (state.activeFile === 'LICENSE') {
         renderEl.innerHTML = `<pre class="rds-code-pre">${esc(content)}</pre>`;
@@ -1256,7 +1312,7 @@
         renderEl.innerHTML = renderMarkdownForPreview(content);
       }
     } else if (state.pview === 'raw' && rawEl) {
-      rawEl.textContent = content;
+      if (rawEl.value !== content) rawEl.value = content;
     }
   }
 
@@ -1440,6 +1496,7 @@
     }
     if ($('langPickerWrap')) $('langPickerWrap').style.display = isReadme ? 'inline-flex' : 'none';
     $('langPickerPop')?.classList.remove('open');
+    _rdsRestorePop($('langPickerWrap'), $('langPickerPop'));
     if ($('paneReadmeForm')) $('paneReadmeForm').style.display = isReadme ? 'block' : 'none';
     if ($('paneLicenseForm')) $('paneLicenseForm').style.display = isReadme ? 'none' : 'block';
     if ($('writeBtnLabel')) $('writeBtnLabel').textContent = mode === 'readme' ? '寫入 README' : '寫入 LICENSE';
@@ -1575,14 +1632,20 @@
     $('addLangBtn')?.addEventListener('click', (e) => {
       e.stopPropagation();
       const pop = $('langPickerPop');
+      const wrap = $('langPickerWrap');
       if (!pop) return;
       const open = pop.classList.toggle('open');
       $('addLangBtn')?.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) _rdsPortalPop($('addLangBtn'), pop, true);
+      else _rdsRestorePop(wrap, pop);
     });
+    $('langPickerPop')?.addEventListener('click', (e) => e.stopPropagation());
     document.addEventListener('click', (e) => {
       const wrap = $('langPickerWrap');
-      if (wrap && !wrap.contains(e.target)) {
-        $('langPickerPop')?.classList.remove('open');
+      const pop = $('langPickerPop');
+      if (wrap && !wrap.contains(e.target) && !(pop && pop.contains(e.target))) {
+        pop?.classList.remove('open');
+        _rdsRestorePop(wrap, pop);
         $('addLangBtn')?.setAttribute('aria-expanded', 'false');
       }
     });
@@ -1601,6 +1664,9 @@
     $('partialUpdateCb')?.addEventListener('change', () => { recordHistory(true); schedulePreview(); });
 
     $('licenseSelect')?.addEventListener('change', (e) => selectLicense(e.target.value));
+    if (typeof window.azuUpgradeSelectToPicker === 'function') {
+      window.azuUpgradeSelectToPicker('licenseSelect', { width: '100%', maxWidth: '100%' });
+    }
     $('loadRemoteLicBtn')?.addEventListener('click', () => withBusy($('loadRemoteLicBtn'), '載入中…', async () => {
       try {
         const res = await apiPost('/api/docs/licenses', { remote: true });
@@ -1646,10 +1712,37 @@
       URL.revokeObjectURL(a.href);
     });
 
-    const executeWrite = async () => {
-      const res = await apiPost('/api/docs/write', collectPayload());
+    $('previewRawEl')?.addEventListener('input', () => {
+      const fname = state.activeFile;
+      if (!fname) return;
+      const val = $('previewRawEl').value;
+      state.rawOverrides[fname] = val;
+      if (!state.previewFiles[fname]) state.previewFiles[fname] = { rel_path: fname };
+      state.previewFiles[fname].content = val;
+      state.previewFiles[fname].new_text = val;
+      const oldTxt = state.previewFiles[fname].old_text ?? '';
+      state.previewFiles[fname].changed = (val !== oldTxt);
+      if ($('resetRawOverrideBtn')) $('resetRawOverrideBtn').style.display = 'inline-flex';
+      const changedBadge = $('previewChangedBadge');
+      if (changedBadge) {
+        changedBadge.style.display = state.previewFiles[fname].changed ? 'inline-flex' : 'none';
+      }
+    });
+
+    $('resetRawOverrideBtn')?.addEventListener('click', () => {
+      if (state.activeFile) delete state.rawOverrides[state.activeFile];
+      runPreview();
+    });
+
+    const executeWrite = async (diffOverrides) => {
+      const payload = collectPayload();
+      if (diffOverrides && typeof diffOverrides === 'object' && Object.keys(diffOverrides).length) {
+        payload.raw_overrides = Object.assign({}, payload.raw_overrides || {}, diffOverrides);
+      }
+      const res = await apiPost('/api/docs/write', payload);
       const w = res.written || [];
       if (w.length) {
+        state.rawOverrides = {};
         toast(`已寫入 ${w.join('、')}${res.backed_up && res.backed_up.length ? '（已自動備份至 .azu-backups）' : ''}`, 'ok');
         await runDetect();
       } else {
@@ -1680,9 +1773,9 @@
               new_text: f.new_text ?? f.content ?? '',
             })),
             confirmLabel: '確認寫入檔案',
-            allowRevertBlock: false,
-            onConfirm: async () => {
-              await executeWrite();
+            allowRevertBlock: true,
+            onConfirm: async (_modalFiles, meta) => {
+              await executeWrite(meta && meta.overrides);
             },
           });
         } else {
@@ -1712,15 +1805,28 @@
       renderLicenseOptions();
     } catch (_) {}
 
+    const applyTabFromQuery = (rawQuery) => {
+      try {
+        const q = new URLSearchParams(rawQuery || '');
+        const tab = (q.get('tab') || '').toLowerCase();
+        if (tab === 'readme' || tab === 'license') switchMode(tab);
+      } catch (_) {}
+    };
+    window.addEventListener('message', (ev) => {
+      if (ev && ev.data && ev.data.type === 'azu-tool-activated' && ev.data.query) {
+        applyTabFromQuery(ev.data.query);
+      }
+    });
+
     const params = new URLSearchParams(window.location.search);
-    const qsDir = params.get('dir') || params.get('root') || '';
+    const qsDir = params.get('target_dir') || params.get('dir') || params.get('root') || '';
     if (qsDir && $('targetDir')) {
       $('targetDir').value = qsDir;
     } else {
       try {
         const def = await apiGet('/api/docs/default-root');
         const isLocked = Boolean(def && def.locked);
-        const hubActive = (!isLocked && localStorage.getItem('azu_hub_active_repo')) || '';
+        const hubActive = (!isLocked && typeof window.azuGetActiveRepo === 'function' ? window.azuGetActiveRepo() : '') || '';
         if ($('targetDir')) {
           $('targetDir').value = hubActive || (def && def.root) || '';
           if (isLocked) $('targetDir').readOnly = true;
@@ -1730,6 +1836,7 @@
     }
 
     await runDetect();
+    applyTabFromQuery(window.location.search);
   }
 
   document.addEventListener('DOMContentLoaded', init);

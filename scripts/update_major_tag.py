@@ -49,7 +49,7 @@ def update_major_tag(
     def _git(*args: str, auth: bool = False) -> None:
         cmd = ["git", *(["-c", auth_header] if auth else []), *args]
         try:
-            subprocess.run(cmd, cwd=str(cwd), env=env, check=True)
+            subprocess.run(cmd, cwd=str(cwd), env=env, check=True, timeout=60)
         except subprocess.CalledProcessError as exc:
             safe_args = " ".join(args)
             raise RuntimeError(f"git {safe_args} failed with exit code {exc.returncode}") from None

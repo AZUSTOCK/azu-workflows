@@ -3,6 +3,7 @@
   let _bkItems = [];
   let _bkTotalSize = 0;
   let _canTrash = false;
+  let _preferTrash = true;
   let _bkTargetDir = '';
   const _fmtBytes = (n) => (window.azuFmtSize ? window.azuFmtSize(n) : String(n || 0) + ' B');
   const modal = document.getElementById('backup-modal');
@@ -21,22 +22,34 @@
         { align: 'left', fixed: true }
       )
     : { sync: () => {} };
-  const trashCb = document.getElementById('bk-trash-cb');
-  const trashWrap = document.getElementById('bk-trash-wrap');
   const delSelBtn = document.getElementById('bk-del-sel-btn');
   const delAllBtn = document.getElementById('bk-del-all-btn');
   const pruneBtn = document.getElementById('bk-prune-btn');
   const chkAll = document.getElementById('bk-chk-all');
 
-  function useTrashNow() { return Boolean(_canTrash && trashCb && trashCb.checked); }
+  async function confirmBackupDelete(buildMsg) {
+    let toTrash = Boolean(_canTrash && _preferTrash);
+    const ok = await window.azuConfirm(buildMsg(toTrash), {
+      danger: true,
+      checkbox: _canTrash ? {
+        label: hubTr('移至資源回收筒（Windows）'),
+        checked: toTrash,
+        onChange: (checked, ctx) => {
+          toTrash = checked;
+          _preferTrash = checked;
+          ctx.setMessage(buildMsg(checked));
+        },
+      } : undefined,
+    });
+    return { ok: Boolean(ok), useTrash: Boolean(_canTrash && toTrash) };
+  }
 
   function updateWarnBanner() {
-    if (trashWrap) trashWrap.style.display = _canTrash ? 'inline-flex' : 'none';
-    if (useTrashNow()) {
+    if (_canTrash) {
       warnEl.style.background = 'var(--warn-soft)';
       warnEl.style.borderColor = 'var(--warn-border)';
       warnEl.style.color = 'var(--warn)';
-      warnEl.textContent = hubTr('提示：目前已啟用「移至資源回收筒」，刪除的備份可從 Windows 資源回收筒還原；若取消勾選將直接永久刪除。');
+      warnEl.textContent = hubTr('提示：在 Windows 上刪除備份時，可在確認視窗中選擇移至資源回收筒（可還原）或永久刪除。');
     } else {
       warnEl.style.background = 'var(--err-soft)';
       warnEl.style.borderColor = 'var(--err-border)';
@@ -48,8 +61,7 @@
   function updateBkBtns() {
     const cnt = tbody.querySelectorAll('.bk-chk:checked').length;
     delSelBtn.disabled = cnt === 0;
-    const base = useTrashNow() ? '移至回收筒' : '永久刪除已勾選';
-    delSelBtn.textContent = hubTr(cnt > 0 ? `${base} (${cnt})` : base);
+    delSelBtn.textContent = cnt > 0 ? `${hubTr('移除已勾選')} (${cnt})` : hubTr('移除已勾選');
     delAllBtn.disabled = _bkItems.length === 0;
     if (pruneBtn) pruneBtn.disabled = _bkItems.length === 0;
     updateWarnBanner();
@@ -165,11 +177,10 @@
 
   async function doDeleteBackups(rels, totalBytes) {
     if (!rels.length) return;
-    const toTrash = useTrashNow();
-    const msg = toTrash
+    const { ok, useTrash: toTrash } = await confirmBackupDelete((useTrash) => (useTrash
       ? hubTr(`警告：確定要將 ${rels.length} 筆備份（共 ${_fmtBytes(totalBytes)}）移至 Windows 資源回收筒嗎？`)
-      : hubTr(`警告：即將永久刪除 ${rels.length} 筆備份（共 ${_fmtBytes(totalBytes)}），不會進入資源回收筒且無法復原！確定要繼續嗎？`);
-    if (!(await window.azuConfirm(msg, { danger: true }))) return;
+      : hubTr(`警告：即將永久刪除 ${rels.length} 筆備份（共 ${_fmtBytes(totalBytes)}），不會進入資源回收筒且無法復原！確定要繼續嗎？`)));
+    if (!ok) return;
     delSelBtn.disabled = true;
     delAllBtn.disabled = true;
     try {
@@ -309,6 +320,24 @@
   if (stCopyBtn) stCopyBtn.addEventListener('click', () => {
     if (typeof window.azuCopyTerminalOutput === 'function') window.azuCopyTerminalOutput(stLog ? stLog.textContent : '', stCopyBtn, { onNotify: (m, err) => hubToast(m, err) });
   });
+  const stOpenUserBtn = document.getElementById('st-open-userdata-btn');
+  if (stOpenUserBtn) stOpenUserBtn.addEventListener('click', async () => {
+    stOpenUserBtn.disabled = true;
+    try {
+      const d = await api('/api/hub/open-user-data', 'POST', {});
+      hubToast(d.ok ? (hubTr('已開啟使用者資料夾：') + (d.path || '')) : hubTr('無法開啟使用者資料夾'), !d.ok);
+    } catch (e) {
+      hubToast(e.message || hubTr('無法開啟使用者資料夾'), true);
+    } finally {
+      stOpenUserBtn.disabled = false;
+    }
+  });
+  const stClearMemBtn = document.getElementById('st-clear-browser-mem-btn');
+  if (stClearMemBtn) stClearMemBtn.addEventListener('click', async () => {
+    if (!(await window.azuConfirm(hubTr('確定要清除瀏覽器中的 AzuWorkflows 記憶（主題、語言、偏好與快取狀態）嗎？這不會刪除本機檔案或專案設定。'), { danger: true }))) return;
+    const removed = typeof window.azuClearBrowserMemory === 'function' ? window.azuClearBrowserMemory() : 0;
+    hubToast(removed ? (hubTr('已清除瀏覽器記憶，重新整理頁面後生效') + ' (' + removed + ')') : hubTr('目前沒有可清除的瀏覽器記憶'));
+  });
 
   const openBtn = document.getElementById('hub-backups-btn');
   const closeBk = () => { modal.classList.remove('open'); modal.style.display = 'none'; };
@@ -317,7 +346,6 @@
   modal.addEventListener('click', (e) => { if (e.target === modal) closeBk(); });
   document.getElementById('bk-refresh-btn').addEventListener('click', loadBkList);
   if (repoSel) repoSel.addEventListener('change', () => { _bkTargetDir = repoSel.value || ''; if (_bkTab === 'storage') loadStorageScan(); else loadBkList(); });
-  if (trashCb) trashCb.addEventListener('change', updateBkBtns);
   chkAll.addEventListener('change', (e) => {
     tbody.querySelectorAll('.bk-chk').forEach(c => { c.checked = e.target.checked; });
     updateBkBtns();
@@ -327,8 +355,10 @@
     doDeleteBackups(chks.map(c => c.dataset.rel), chks.reduce((a, c) => a + Number(c.dataset.size || 0), 0));
   });
   if (pruneBtn) pruneBtn.addEventListener('click', async () => {
-    const toTrash = useTrashNow();
-    if (!(await window.azuConfirm(hubTr('確定要清理 30 天前的舊備份嗎？'), { danger: true }))) return;
+    const { ok, useTrash: toTrash } = await confirmBackupDelete((useTrash) => (useTrash
+      ? hubTr('確定要將 30 天前的舊備份移至 Windows 資源回收筒嗎？')
+      : hubTr('警告：確定要永久刪除 30 天前的舊備份嗎？不會進入資源回收筒且無法復原。')));
+    if (!ok) return;
     pruneBtn.disabled = true;
     try {
       const payload = { older_than_days: 30, use_trash: toTrash };
@@ -580,8 +610,8 @@ document.getElementById('hub-uikit-btn')?.addEventListener('click', () => { docu
           </div>
         </div>
         <div class="tl-acts">
-          <button type="button" class="btn" data-tl-up="${i}" ${i === 0 ? 'disabled' : ''} title="上移">↑</button>
-          <button type="button" class="btn" data-tl-dn="${i}" ${i === draft.length - 1 ? 'disabled' : ''} title="下移">↓</button>
+          <button type="button" class="btn" data-tl-up="${i}" ${i === 0 ? 'disabled' : ''} title="上移">${azuSvg("arrowUp", "12px", "↑")}</button>
+          <button type="button" class="btn" data-tl-dn="${i}" ${i === draft.length - 1 ? 'disabled' : ''} title="下移">${azuSvg("arrowDown", "12px", "↓")}</button>
         </div>
       </div>`).join('');
     listEl.querySelectorAll('[data-tl-chk]').forEach((chk) => {

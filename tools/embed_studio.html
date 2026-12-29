@@ -8,25 +8,25 @@
 <link rel="stylesheet" href="/assets/embed/embed_studio.css">
 </head>
 <body data-azu-own-i18n="1">
-<header>
+<header class="azu-topbar">
   <div class="brand">
-    <a id="backWizardLink" href="/" style="text-decoration:none;"><button type="button" class="azu-btn primary small" data-i18n="btn_back_wizard">← 返回 Workflow 安裝精靈</button></a>
+    <a id="backWizardLink" href="/" class="azu-btn small" data-i18n="btn_back_wizard">← 返回 Workflow 安裝精靈</a>
     <h1 data-i18n="es_title">Embed 樣式編輯器</h1>
     <span class="pill" id="configPathPill">scripts/discord_embed_config.json</span>
     <span class="pill saved" id="dirtyPill">Saved</span>
     <span class="ver-pill" id="toolVersionPill">工具 …</span>
   </div>
   <div class="actions">
-    <button type="button" class="azu-btn small" id="openGuideBtn" style="display:inline-flex;align-items:center;gap:5px;"><span data-svg="book"></span><span>使用說明書</span></button>
+    <button type="button" class="azu-btn small" id="openGuideBtn"><span data-svg="book"></span><span>使用說明書</span></button>
     <select id="esLangSelect" class="azu-select" aria-label="Language">
       <option value="zh-TW">繁體中文</option>
       <option value="en">English</option>
       <option value="ja">日本語</option>
     </select>
-    <button id="undoBtn" type="button" class="azu-btn small" title="復原 (Ctrl+Z)" aria-label="復原" disabled style="display:inline-flex;align-items:center;padding:5px 8px;"><span class="ico" data-svg="undo"></span></button>
-    <button id="redoBtn" type="button" class="azu-btn small" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" disabled style="display:inline-flex;align-items:center;padding:5px 8px;"><span class="ico" data-svg="redo"></span></button>
+    <button id="undoBtn" type="button" class="azu-btn small" title="復原 (Ctrl+Z)" aria-label="復原" disabled><span class="ico" data-svg="undo"></span></button>
+    <button id="redoBtn" type="button" class="azu-btn small" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" disabled><span class="ico" data-svg="redo"></span></button>
     <div class="azu-menu-wrap" id="embMoreWrap">
-      <button type="button" class="azu-btn small" id="embMoreBtn" data-i18n="btn_more">更多 ▾</button>
+      <button type="button" class="azu-btn small" id="embMoreBtn" data-i18n="btn_more"><span data-svg="moreHorizontal"></span> 更多</button>
       <div class="azu-menu-pop emb-more-pop" role="menu" onclick="event.stopPropagation()">
         <div class="emb-more-lbl" data-i18n="lbl_backups">備份與還原</div>
         <div class="emb-more-row">
@@ -40,7 +40,7 @@
     </div>
     <button class="azu-btn small" id="embWizardBtn" type="button" title="開啟設定檢核、同步與測試發送精靈"><span data-svg="sparkle"></span><span>發佈精靈</span></button>
     <button class="azu-btn small" id="embTogglePvBtn" type="button" title="收合或展開右側預覽區">收合預覽</button>
-    <button class="primary" id="saveBtn" data-i18n="btn_save">Save Config</button>
+    <button class="azu-btn primary small" id="saveBtn" data-i18n="btn_save">Save Config</button>
   </div>
 </header>
 
@@ -198,14 +198,14 @@
           <summary data-i18n="sum_webhook" style="cursor:pointer;font-weight:600;">Send live test to a Discord Webhook (saved locally in browser only)</summary>
           <div class="webhook-profile-row">
             <select id="webhookProfileSelect" class="azu-select" aria-label="Webhook Profile"></select>
-            <button type="button" class="azu-btn small" id="saveWebhookProfileBtn" data-i18n="btn_save_wh_profile" style="white-space:nowrap;">儲存設定檔</button>
-            <button type="button" class="azu-btn small danger" id="delWebhookProfileBtn" data-i18n="btn_del_wh_profile" style="white-space:nowrap;">刪除設定檔</button>
+            <button type="button" class="azu-btn small" id="saveWebhookProfileBtn" data-i18n="btn_save_wh_profile">儲存設定檔</button>
+            <button type="button" class="azu-btn small danger" id="delWebhookProfileBtn" data-i18n="btn_del_wh_profile">刪除設定檔</button>
           </div>
           <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
             <input type="url" id="testWebhookUrl" style="flex:2 1 220px;" placeholder="EX: https://discord.com/api/webhooks/..." />
             <input type="text" id="testThreadId" style="flex:1 1 130px;max-width:190px;" placeholder="thread_id" />
-            <button class="azu-btn primary small" id="sendTestBtn" data-i18n="btn_send_test" style="white-space:nowrap;">Send Test</button>
-            <button type="button" class="azu-btn small danger" id="deleteLastTestBtn" data-i18n="btn_del_last_test" style="display:none;white-space:nowrap;">刪除上次測試</button>
+            <button class="azu-btn primary small" id="sendTestBtn" data-i18n="btn_send_test">Send Test</button>
+            <button type="button" class="azu-btn small danger" id="deleteLastTestBtn" data-i18n="btn_del_last_test" style="display:none;">刪除上次測試</button>
           </div>
         </details>
       </div>
@@ -283,9 +283,6 @@
               <span class="raw-json-chev" aria-hidden="true">▾</span>
               <span data-i18n="sum_raw_json">Inspect raw Discord JSON payload</span>
             </span>
-            <span class="raw-json-tools">
-              <button type="button" class="azu-btn small" id="rawJsonExpandBtn" aria-expanded="false" data-i18n="btn_raw_expand">展開</button>
-            </span>
           </summary>
           <pre translate="no" id="rawJson" style="resize:vertical;overflow:auto;">{}</pre>
         </details>
@@ -315,7 +312,7 @@
         <strong id="guideModalTitle">工具使用說明書</strong>
         <span class="ver-pill" id="guideVersionPill">…</span>
       </div>
-      <button type="button" class="azu-btn small" id="closeGuideBtn">關閉</button>
+      <button type="button" class="azu-btn small" id="closeGuideBtn" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
     </div>
     <div class="guide-body" id="guideBody">載入中…</div>
   </div>

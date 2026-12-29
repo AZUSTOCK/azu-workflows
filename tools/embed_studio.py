@@ -4,12 +4,9 @@ import argparse
 import json
 import os
 import re
-import subprocess
 import sys
-import webbrowser
 from datetime import datetime
 from http import HTTPStatus
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
@@ -23,11 +20,17 @@ for _p in (str(TOOLS_DIR), str(SCRIPTS_DIR)):
 
 from backup_store import BackupStore  # noqa: E402
 import discord_release  # noqa: E402
+try:
+    from . import paths as _azu_paths  # noqa: E402
+except ImportError:
+    from tools import paths as _azu_paths  # noqa: E402
 import tool_runtime  # noqa: E402
 
 HTML_PATH = Path(__file__).resolve().with_name("embed_studio.html")
-CONFIG_PATH = SCRIPTS_DIR / "discord_embed_config.json"
-BACKUP_DIR = Path(__file__).resolve().parent / ".backups"
+DEFAULT_CONFIG_PATH = SCRIPTS_DIR / "discord_embed_config.json"
+CONFIG_PATH = DEFAULT_CONFIG_PATH
+_DEFAULT_BACKUP_DIR = Path(__file__).resolve().parent / ".backups"
+BACKUP_DIR = _DEFAULT_BACKUP_DIR
 README_PATH = ROOT / "README.md"
 GUIDE_PATH = Path(__file__).resolve().with_name("guides") / "embed_studio.md"
 PREVIEW_SVG_PATH = ROOT / "docs" / "discord-release-preview.svg"
@@ -37,9 +40,35 @@ PALETTE_START = "<!-- STATUS_PALETTE_START -->"
 PALETTE_END = "<!-- STATUS_PALETTE_END -->"
 
 
+def resolve_config_path() -> Path:
+    """Return writable config path (USER_DATA_DIR when installed from PyPI, repo scripts/ otherwise)."""
+    if CONFIG_PATH != DEFAULT_CONFIG_PATH:
+        return Path(CONFIG_PATH)
+    if _azu_paths._is_installed_package(ROOT):
+        return _azu_paths.get_user_data_dir() / "discord_embed_config.json"
+    return CONFIG_PATH
+
+
+def load_effective_config() -> dict:
+    """Load user embed config if present, falling back to bundled default config."""
+    target = resolve_config_path()
+    if target.is_file():
+        return discord_release.load_config(target)
+    return discord_release.load_config(DEFAULT_CONFIG_PATH)
+
+
+def resolve_backup_dir() -> Path:
+    """Return writable backup directory (outside read-only site-packages when installed)."""
+    if BACKUP_DIR != _DEFAULT_BACKUP_DIR:
+        return Path(BACKUP_DIR)
+    if _azu_paths._is_installed_package(ROOT):
+        return _azu_paths.get_backup_root("embed_studio")
+    return BACKUP_DIR
+
+
 def _backup_store() -> BackupStore:
     return BackupStore(
-        BACKUP_DIR,
+        resolve_backup_dir(),
         "discord_embed_config",
         ext=".json",
         max_backups=MAX_BACKUPS,
@@ -48,7 +77,10 @@ def _backup_store() -> BackupStore:
 
 
 def create_backup() -> str | None:
-    dst = _backup_store().create(CONFIG_PATH)
+    src = resolve_config_path()
+    if not src.is_file():
+        return None
+    dst = _backup_store().create(src)
     return dst.name if dst is not None else None
 
 
@@ -57,7 +89,9 @@ _detect_github_slug = tool_runtime.detect_github_slug
 
 def load_tracked_repo_choices() -> list[dict]:
     """Load tracked repository list from tools/.managed_repos.json for the Embed Studio selector."""
-    reg_path = Path(__file__).resolve().parent / ".managed_repos.json"
+    reg_path = _azu_paths.get_registry_path()
+    if not reg_path.is_file():
+        reg_path = Path(__file__).resolve().parent / ".managed_repos.json"
     if not reg_path.is_file():
         return []
     try:
@@ -113,6 +147,8 @@ def build_palette_markdown(cfg: dict) -> str:
 
 
 def sync_docs_from_config(cfg: dict) -> list[str]:
+    if _azu_paths._is_installed_package(ROOT):
+        return []
     updated = []
     if README_PATH.is_file():
         text = README_PATH.read_text(encoding="utf-8")
@@ -158,15 +194,9 @@ def _extract_repo_workflow_context(target_dir: str | Path) -> dict:
     root = Path(target_dir).resolve()
     repo_slug = _detect_github_slug(root, root.name)
     author = ""
-    try:
-        r = subprocess.run(
-            ["git", "-C", str(root), "config", "--get", "user.name"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=4,
-        )
-        if r.returncode == 0 and r.stdout.strip():
-            author = r.stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        pass
+    rc, out, _ = tool_runtime.run_git(root, ["config", "--get", "user.name"], timeout=4)
+    if rc == 0 and out.strip():
+        author = out.strip()
     if not author and "/" in repo_slug:
         author = repo_slug.split("/", 1)[0]
 
@@ -247,7 +277,9 @@ def _ep_save_config(handler, data: dict) -> None:
     try:
         normalized = discord_release.normalize_config(data.get("config", data))
         create_backup()
-        tool_runtime.atomic_write_json(CONFIG_PATH, normalized)
+        cfg_path = resolve_config_path()
+        cfg_path.parent.mkdir(parents=True, exist_ok=True)
+        tool_runtime.atomic_write_json(cfg_path, normalized)
         tool_runtime.send_json(handler, {"ok": True, "config": normalized, "backups": list_backups()})
     except Exception as exc:
         tool_runtime.send_json(handler, {"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
@@ -258,14 +290,16 @@ def _ep_restore_backup(handler, data: dict) -> None:
     if not name or "/" in name or "\\" in name or not name.startswith("discord_embed_config_"):
         tool_runtime.send_json(handler, {"error": "Invalid backup name."}, status=HTTPStatus.BAD_REQUEST)
         return
-    target = BACKUP_DIR / name
+    target = resolve_backup_dir() / name
     if not target.is_file():
         tool_runtime.send_json(handler, {"error": "Backup not found."}, status=HTTPStatus.NOT_FOUND)
         return
     try:
         restored = discord_release.normalize_config(json.loads(target.read_text(encoding="utf-8")))
         create_backup()
-        tool_runtime.atomic_write_json(CONFIG_PATH, restored)
+        cfg_path = resolve_config_path()
+        cfg_path.parent.mkdir(parents=True, exist_ok=True)
+        tool_runtime.atomic_write_json(cfg_path, restored)
         tool_runtime.send_json(handler, {"ok": True, "config": restored, "backups": list_backups()})
     except Exception as exc:
         tool_runtime.send_json(handler, {"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
@@ -273,7 +307,7 @@ def _ep_restore_backup(handler, data: dict) -> None:
 
 def _ep_sync_docs(handler, data: dict) -> None:
     try:
-        cfg = discord_release.normalize_config(data.get("config")) if data.get("config") else discord_release.load_config(CONFIG_PATH)
+        cfg = discord_release.normalize_config(data.get("config")) if data.get("config") else load_effective_config()
         updated = sync_docs_from_config(cfg)
         tool_runtime.send_json(handler, {"ok": True, "updated": updated})
     except Exception as exc:
@@ -523,15 +557,34 @@ def handle_embed_post(handler, path: str, data: dict) -> bool:
     return True
 
 
+def build_config_payload(
+    base_root: Path | None = None,
+    *,
+    locked_repo: str | None = None,
+    tracked_repos: list[dict] | None = None,
+) -> dict:
+    """Assemble the standard GET /api/config payload for Embed Studio and host servers."""
+    cfg_path = resolve_config_path()
+    ref_root = base_root if base_root is not None else ROOT
+    try:
+        rel_cfg = str(cfg_path.relative_to(ref_root).as_posix())
+    except ValueError:
+        rel_cfg = str(cfg_path)
+    payload: dict = {
+        "config": load_effective_config(),
+        "config_path": rel_cfg,
+        "backups": list_backups(),
+        "tracked_repos": load_tracked_repo_choices() if tracked_repos is None else tracked_repos,
+    }
+    if locked_repo is not None:
+        payload["locked_repo"] = locked_repo
+    return payload
+
+
 def make_handler():
     def _on_get(req_path, _qs):
         if req_path == "/api/config":
-            return (HTTPStatus.OK, {
-                "config": discord_release.load_config(CONFIG_PATH),
-                "config_path": str(CONFIG_PATH.relative_to(ROOT).as_posix()),
-                "backups": list_backups(),
-                "tracked_repos": load_tracked_repo_choices(),
-            })
+            return (HTTPStatus.OK, build_config_payload(ROOT))
         if req_path == "/api/backups":
             return (HTTPStatus.OK, {"backups": list_backups()})
         return None
@@ -557,23 +610,14 @@ def main():
     parser.add_argument("--no-browser", "--no-open", dest="no_browser", action="store_true", help="Do not open a browser tab automatically")
     args = parser.parse_args()
 
-    port = tool_runtime.find_open_port(args.host, args.port)
-    url = f"http://{args.host}:{port}/"
-    server = ThreadingHTTPServer((args.host, port), make_handler())
-    print(f"AzuWorkflows Embed Studio running at {url}")
-    print(f"Editing: {CONFIG_PATH}")
-    print("Press Ctrl+C to stop.")
-    if not args.no_browser:
-        state = tool_runtime.make_auto_close_state()
-        server._auto_close_state = state
-        tool_runtime.start_auto_close_watchdog(server, state, "Embed Studio")
-        webbrowser.open(url)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print("\nStopping Embed Studio...")
-    finally:
-        server.server_close()
+    print(f"Editing: {resolve_config_path()}", flush=True)
+    tool_runtime.run_tool_server(
+        make_handler(),
+        host=args.host,
+        port=args.port,
+        open_browser=not args.no_browser,
+        label="AzuWorkflows Embed Studio",
+    )
 
 
 if __name__ == "__main__":

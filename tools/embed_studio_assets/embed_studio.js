@@ -144,7 +144,10 @@ function bindCollapsiblePanels() {
       const sec = $(id);
       const willOpen = sec.classList.contains("collapsed");
       setPanelOpen(id, willOpen);
-      if (willOpen) sec.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      if (willOpen) {
+        if (typeof window.azuScrollCardIntoView === "function") window.azuScrollCardIntoView(null, sec, { align: "nearest", padTop: 12, sync: true });
+        else sec.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
     });
   });
   document.querySelectorAll("[data-toggle-panel]").forEach((head) => {
@@ -325,10 +328,7 @@ async function loadConfig() {
     if (addScopeBtn) addScopeBtn.style.display = 'none';
     if ($("s_repo")) $("s_repo").value = lockedRepoName;
   } else {
-    let initDir = _pendingActiveRepoDir || "";
-    if (!initDir) {
-      try { initDir = localStorage.getItem("azu_hub_active_repo") || ""; } catch {}
-    }
+    let initDir = _pendingActiveRepoDir || (typeof window.azuGetActiveRepo === "function" ? window.azuGetActiveRepo() : "");
     if (initDir && typeof window.azuNormPath === "function") {
       const target = window.azuNormPath(initDir);
       const matched = trackedRepos.find((r) => window.azuNormPath(r && r.target_dir) === target);
@@ -872,6 +872,8 @@ window.azuRegisterPageMessages([
 
 let esLang = "zh-TW";
 function esT(k) { return (ES_I18N[esLang] && ES_I18N[esLang][k]) || ES_I18N["zh-TW"][k] || k; }
+
+if (typeof window.azuRegisterI18nDict === "function") window.azuRegisterI18nDict(ES_I18N);
 
 function applyEsI18n() {
   document.documentElement.lang = esLang;
@@ -1462,21 +1464,6 @@ async function hydrateRealRepoContext(preferredVersion = "") {
   if (window.azuBindDropdownMenu) {
     window.azuBindDropdownMenu(document.getElementById("embMoreWrap"), document.getElementById("embMoreBtn"));
   }
-  const rawDetails = document.getElementById("rawJsonDetails");
-  const rawCtrl = window.azuBindExpandToggle ? window.azuBindExpandToggle({
-    btn: "rawJsonExpandBtn",
-    target: "rawJson",
-    getLabel: (exp) => exp ? esT("btn_raw_collapse") : esT("btn_raw_expand"),
-    ensureOpen: () => {
-      if (rawDetails && !rawDetails.open) { rawDetails.open = true; return true; }
-      return false;
-    },
-  }) : null;
-  if (rawDetails && rawCtrl) {
-    rawDetails.addEventListener("toggle", () => {
-      if (!rawDetails.open && rawCtrl.isExpanded()) rawCtrl.setExpanded(false);
-    });
-  }
   const secTags = document.getElementById("sec-tags");
   const tagCtrl = window.azuBindExpandToggle ? window.azuBindExpandToggle({
     btn: "tagListExpandBtn",
@@ -1490,7 +1477,7 @@ async function hydrateRealRepoContext(preferredVersion = "") {
       return false;
     },
   }) : null;
-  window._syncEmbPvBtn = () => { if (pvCtrl) pvCtrl.sync(); if (rawCtrl) rawCtrl.sync(); if (tagCtrl) tagCtrl.sync(); };
+  window._syncEmbPvBtn = () => { if (pvCtrl) pvCtrl.sync(); if (tagCtrl) tagCtrl.sync(); };
   if (window.azuBindSplitter && spEl) {
     window.azuBindSplitter({
       handle: spEl, target: mainEl, measureEl: pvEl,
@@ -1660,4 +1647,16 @@ if (typeof window.azuOnActiveRepo === 'function') {
       if (applied && window.azuToast) window.azuToast('已接收來自其他工具的發版預覽資訊');
     }, 260);
   });
+})();
+
+(function _azuUpgradeSelectsAuto() {
+  const apply = () => {
+    if (typeof window.azuUpgradeSelectToPicker !== 'function') return;
+    window.azuUpgradeSelectToPicker('webhookProfileSelect', { compact: true, minWidth: '150px', maxWidth: '280px' });
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', apply, { once: true });
+  } else {
+    apply();
+  }
 })();

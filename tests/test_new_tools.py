@@ -1155,7 +1155,7 @@ class TestGitWorkbenchWave48FolderAndExplorer(unittest.TestCase):
         gw_css = Path("tools/git_workbench_assets/git_workbench.css").read_text(encoding="utf-8")
         assert ".gw-op-banner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;" in gw_css
         assert 'data-resize-h-key="hub-ci-log"' in Path("tools/hub.html").read_text(encoding="utf-8")
-        assert 'data-resize-h-key="i18n-miss-list"' in Path("tools/i18n_studio.html").read_text(encoding="utf-8")
+        assert 'id="auditDrawer"' in Path("tools/i18n_studio.html").read_text(encoding="utf-8")
         assert 'data-resize-h-key="exif-backup-list"' in Path("tools/exif_inspector.html").read_text(encoding="utf-8")
         assert 'data-resize-h-key="link-results"' in Path("tools/link_checker.html").read_text(encoding="utf-8")
 

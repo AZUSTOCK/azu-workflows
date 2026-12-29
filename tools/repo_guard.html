@@ -60,7 +60,7 @@
         </div>
       </div>
       <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="repo-guard"><span data-svg="book"></span><span>使用說明書</span></button>
-      <button type="button" id="openRgWizBtn" class="azu-btn small"><span data-svg="sparkle"></span><span>修復與防護精靈</span></button><button type="button" id="scanBtn" class="azu-btn primary"><span data-svg="refresh"></span><span>開始掃描</span></button>
+      <button type="button" id="openRgWizBtn" class="azu-btn small"><span data-svg="sparkle"></span><span>修復與防護精靈</span></button><button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span>開始掃描</span></button>
     </div>
   </div>
 
@@ -70,7 +70,7 @@
         <option value="">已追蹤專案…</option>
       </select>
       <input id="targetDir" class="azu-input" style="flex:1;min-width:240px;" placeholder="輸入要掃描的專案或資料夾路徑…" />
-      <button type="button" class="azu-btn small" id="browseDirBtn" style="white-space:nowrap;display:inline-flex;align-items:center;gap:5px;"><span data-svg="folder"></span><span>選擇資料夾…</span></button>
+      <button type="button" id="browseDirBtn" class="azu-btn small"><span data-svg="folder"></span><span>瀏覽…</span></button>
     </div>
 
     <details id="scanOptsDetails" class="azu-collapse" open>
@@ -126,7 +126,7 @@
             <button type="button" id="writeGitignoreBtn" class="azu-btn small"><span data-svg="save"></span><span>寫入 .gitignore</span></button>
             <button type="button" id="saveRepoCfgBtn" class="azu-btn small" title="儲存為目標專案 .repo_guard.json（本機與 CI 共用）"><span data-svg="save"></span><span>儲存至專案</span></button>
             <div class="azu-more-drawer" data-azu-drawer>
-              <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true">⋯ 更多</button>
+              <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> 更多</button>
               <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
                 <button type="button" id="copyGitignoreBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 .gitignore 規則</span></button>
                 <button type="button" id="toggleHookBtn" class="azu-btn small" title="在目標 Git 專案安裝或移除 .githooks/pre-commit"><span data-svg="tag"></span><span id="toggleHookLabel">安裝 Pre-Commit Hook</span></button>
@@ -227,7 +227,7 @@
       <div class="guide-head-left">
         <strong id="guideModalTitle">儲存庫安全與原圖檢查工具 使用說明書</strong>
       </div>
-      <button type="button" id="closeGuideBtn" class="azu-btn small">關閉</button>
+      <button type="button" id="closeGuideBtn" class="azu-btn small" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
     </div>
     <div id="guideBody" class="guide-body">載入中…</div>
   </div>

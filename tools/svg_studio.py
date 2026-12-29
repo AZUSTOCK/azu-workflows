@@ -313,7 +313,6 @@ def main(argv=None) -> int:
         argv,
         description="AZUSTOCK SVG Icon Studio",
         label="SVG Studio",
-        default_root=REPO_ROOT,
         scan_fn=scan_svg_workspace,
         format_summary=lambda rep: (
             f"SVG Studio ({rep.get('registry_rel') or 'not found'}): "

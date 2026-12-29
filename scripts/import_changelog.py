@@ -186,17 +186,31 @@ def import_changelog_to_logs(
 
     written: list[str] = []
     skipped: list[str] = []
+    conflicts: list[str] = []
+    seen_targets: dict[Path, str] = {}
 
     for entry in entries:
         ver_label = f"{clean_prefix}{entry['version']}"
+        raw_ver = str(entry.get("raw_version") or entry["version"])
         if layout == "flat":
             target_dir = out_root / ver_label
         else:
             target_dir = out_root / _group_folder(entry["numeric_core"], clean_prefix) / ver_label
 
+        if target_dir in seen_targets:
+            conflicts.append(f"{raw_ver} (collides with {seen_targets[target_dir]} -> {ver_label})")
+            skipped.append(ver_label)
+            continue
+        seen_targets[target_dir] = raw_ver
+
         detail_path = target_dir / "detail.json"
         update_path = target_dir / "update.md"
-        if detail_path.exists() and not overwrite:
+        has_detail = detail_path.exists()
+        has_update = update_path.exists()
+        if (has_detail or has_update) and not overwrite:
+            if has_detail != has_update:
+                existing_name = "detail.json" if has_detail else "update.md"
+                conflicts.append(f"{ver_label} (partial existing: {existing_name}; pass --overwrite to replace)")
             skipped.append(ver_label)
             continue
 
@@ -209,7 +223,7 @@ def import_changelog_to_logs(
             detail_payload["date"] = entry["date"]
         if entry["prerelease"]:
             detail_payload["prerelease"] = True
-        if entry["raw_version"].lower() == "unreleased":
+        if raw_ver.lower() == "unreleased":
             detail_payload["hidden"] = True
 
         update_body = entry["body"] or f"## Update\n\n- {entry['description']}\n"
@@ -217,12 +231,33 @@ def import_changelog_to_logs(
             update_body += "\n"
 
         if not dry_run:
+            detail_text = json.dumps(detail_payload, ensure_ascii=False, indent=2) + "\n"
             target_dir.mkdir(parents=True, exist_ok=True)
-            detail_path.write_text(
-                json.dumps(detail_payload, ensure_ascii=False, indent=2) + "\n",
-                encoding="utf-8",
-            )
-            update_path.write_text(update_body, encoding="utf-8")
+            orig_detail = detail_path.read_bytes() if detail_path.is_file() else None
+            detail_tmp = target_dir / ".detail.json.tmp"
+            update_tmp = target_dir / ".update.md.tmp"
+            detail_replaced = False
+            try:
+                detail_tmp.write_text(detail_text, encoding="utf-8", newline="\n")
+                update_tmp.write_text(update_body, encoding="utf-8", newline="\n")
+                detail_tmp.replace(detail_path)
+                detail_replaced = True
+                update_tmp.replace(update_path)
+            except Exception:
+                if detail_replaced:
+                    try:
+                        if orig_detail is None:
+                            detail_path.unlink(missing_ok=True)
+                        else:
+                            detail_path.write_bytes(orig_detail)
+                    except OSError:
+                        pass
+                for tmp_f in (detail_tmp, update_tmp):
+                    try:
+                        tmp_f.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                raise
         written.append(ver_label)
 
     return {
@@ -231,6 +266,7 @@ def import_changelog_to_logs(
         "parsed_count": len(entries),
         "written": written,
         "skipped": skipped,
+        "conflicts": conflicts,
         "dry_run": dry_run,
     }
 
@@ -258,6 +294,8 @@ def main(argv: list[str] | None = None) -> int:
             dry_run=args.dry_run,
             include_unreleased=args.include_unreleased,
         )
+    except KeyboardInterrupt:
+        return 130
     except Exception as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
         return 1

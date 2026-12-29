@@ -3,21 +3,11 @@ function _isInHubFrame() {
   try { return Boolean(window.parent && window.parent !== window); } catch { return false; }
 }
 function _openStandaloneGhModal(onRefresh) {
-  if (typeof window.azuOpenGhSetupModal !== 'function') {
-    if (typeof switchTab === 'function') switchTab('github');
+  if (typeof window.gwOpenGhSetupModal === 'function') {
+    window.gwOpenGhSetupModal({ onAfterDone: onRefresh });
     return;
   }
-  const done = () => { if (typeof onRefresh === 'function') onRefresh(); };
-  window.azuOpenGhSetupModal({
-    statusUrl: '/api/git-wb/gh-status',
-    logoutUrl: '/api/git-wb/gh-logout',
-    switchUrl: '/api/git-wb/gh-auth-switch',
-    jobStartUrl: '/api/git-wb/gh-job-start',
-    jobPollUrl: '/api/git-wb/gh-job-poll',
-    targetDir: () => ($('targetDir') ? $('targetDir').value.trim() : ''),
-    onUserChanged: done,
-    onDone: done,
-  });
+  if (typeof switchTab === 'function') switchTab('github');
 }
 window.gwClearGhCaches = function gwClearGhCaches() {
   if (state.ghDetailCache) state.ghDetailCache.clear();
@@ -141,7 +131,7 @@ async function loadGithubOverview(opts) {
           <div class="mono" style="font-size:11px;color:var(--muted);">${esc(dirText)}</div>
         </div>
         <div class="azu-row" style="gap:4px;flex-shrink:0;" onclick="event.stopPropagation()">
-          <select class="azu-input mono" data-gh-pr-method="${esc(pr.number)}" style="width:auto;padding:2px 5px;font-size:11px;" title="合併方式">
+          <select class="azu-select mono" data-gh-pr-method="${esc(pr.number)}" style="width:auto;padding:2px 5px;font-size:11px;" title="合併方式">
             <option value="merge">Merge</option>
             <option value="squash">Squash</option>
             <option value="rebase">Rebase</option>
@@ -488,7 +478,7 @@ function renderGhWfDispatchInputs() {
     }
     if (inp.type === 'choice' && Array.isArray(inp.options) && inp.options.length) {
       const opts = inp.options.map(o => `<option value="${esc(o)}"${String(o) === String(inp.default || '') ? ' selected' : ''}>${esc(o)}</option>`).join('');
-      return `<div class="azu-row" style="gap:6px;font-size:11.5px;flex-wrap:wrap;"><span class="mono" style="font-weight:600;">${esc(nm)}</span><select class="azu-input" style="width:auto;padding:3px 6px;font-size:11.5px;" data-wf-inp="${esc(nm)}" data-wf-type="choice">${opts}</select>${desc}</div>`;
+      return `<div class="azu-row" style="gap:6px;font-size:11.5px;flex-wrap:wrap;"><span class="mono" style="font-weight:600;">${esc(nm)}</span><select class="azu-select" style="width:auto;padding:3px 6px;font-size:11.5px;" data-wf-inp="${esc(nm)}" data-wf-type="choice">${opts}</select>${desc}</div>`;
     }
     return `<div class="azu-row" style="gap:6px;font-size:11.5px;flex-wrap:wrap;"><span class="mono" style="font-weight:600;">${esc(nm)}</span><input class="azu-input mono" style="flex:1;min-width:120px;padding:3px 6px;font-size:11.5px;" data-wf-inp="${esc(nm)}" data-wf-type="${esc(inp.type || 'string')}" value="${esc(inp.default || '')}" placeholder="${esc(inp.description || nm)}" /></div>`;
   }).join('');
@@ -728,9 +718,9 @@ function _gwBuildQuickPrSteps(ctx) {
       desc: '自動推送目前分支至遠端，並建立 Head → Base Pull Request。',
       bodyHtml: [
         '<div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">',
-          `<select id="gwQpHead" class="azu-input mono" style="width:auto;min-width:96px;padding:4px 6px;font-size:11.5px;">${branchOptsHtml(initHead)}</select>`,
+          `<select id="gwQpHead" class="azu-select mono" style="width:auto;min-width:96px;padding:4px 6px;font-size:11.5px;">${branchOptsHtml(initHead)}</select>`,
           '<span style="color:var(--muted);font-size:12px;">→</span>',
-          `<select id="gwQpBase" class="azu-input mono" style="width:auto;min-width:96px;padding:4px 6px;font-size:11.5px;">${branchOptsHtml(initBase)}</select>`,
+          `<select id="gwQpBase" class="azu-select mono" style="width:auto;min-width:96px;padding:4px 6px;font-size:11.5px;">${branchOptsHtml(initBase)}</select>`,
           '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;" title="對應 gh pr create --fill：自動以 Commit 訊息填入 PR 內文（若標題留空也會一併帶入）"><input id="gwQpFill" type="checkbox" checked /><span>自動帶入 Commit 說明</span></label>',
           '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;" title="建立為草稿 PR（--draft），尚未開放正式合併"><input id="gwQpDraft" type="checkbox" /><span>Draft</span></label>',
         '</div>',
@@ -752,7 +742,7 @@ function _gwBuildQuickPrSteps(ctx) {
         `<div id="gwQpPrInfo" class="azu-gh-cmd">${activePr ? esc(`#${activePr.number} ${activePr.title || ''} (${activePr.headRefName || ''} → ${activePr.baseRefName || ''})`) : '尚未建立或選定 PR'}</div>`,
         '<div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">',
           `<button type="button" id="gwQpRecheckBtn" class="azu-btn small"${activePr ? '' : ' disabled'}>重新整理檢查</button>`,
-          '<select id="gwQpMergeMethod" class="azu-input" style="width:auto;padding:4px 6px;font-size:11.5px;"><option value="merge">Merge</option><option value="squash">Squash</option><option value="rebase">Rebase</option></select>',
+          '<select id="gwQpMergeMethod" class="azu-select" style="width:auto;padding:4px 6px;font-size:11.5px;"><option value="merge">Merge</option><option value="squash">Squash</option><option value="rebase">Rebase</option></select>',
           '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;" title="合併後一併刪除來源分支（--delete-branch）"><input id="gwQpDeleteBranch" type="checkbox" checked /><span>刪除來源分支</span></label>',
           `<button type="button" id="gwQpMergeBtn" class="azu-btn small primary"${activePr ? '' : ' disabled'}>合併 PR</button>`,
           `<a id="gwQpOpenGhBtn" class="azu-btn small" href="${esc((activePr && activePr.url) || '#')}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;${activePr && activePr.url ? '' : 'display:none;'}"><span data-svg="externalLink"></span><span>在 GitHub 開啟</span></a>`,
@@ -848,6 +838,12 @@ async function openQuickPrWizard() {
     },
     onMount: (ctrl) => {
       const q = (sel) => ctrl.q(sel);
+      if (typeof window.azuUpgradeSelectToPicker === 'function') {
+        const qpHeadEl = q('#gwQpHead');
+        const qpBaseEl = q('#gwQpBase');
+        if (qpHeadEl) window.azuUpgradeSelectToPicker(qpHeadEl, { compact: true, mono: true, minWidth: '96px', maxWidth: '160px' });
+        if (qpBaseEl) window.azuUpgradeSelectToPicker(qpBaseEl, { compact: true, mono: true, minWidth: '96px', maxWidth: '160px' });
+      }
       let step1Done = isCleanInit;
 
       const syncOpenGhBtn = (url) => {
@@ -1056,7 +1052,7 @@ async function openQuickPrWizard() {
               (dirName ? ` <span class="mono" style="font-size:10px;color:var(--muted);">${esc(dirName)}</span>` : '') +
             `</div>` +
             `<span class="gw-qp-file-acts">` +
-              `<button type="button" class="gw-qp-act-btn danger" data-qp-discard="${esc(fp)}" title="捨棄此檔案變更（會先備份）">↶</button>` +
+              `<button type="button" class="gw-qp-act-btn danger" data-qp-discard="${esc(fp)}" title="捨棄此檔案變更（會先備份）">${azuSvg("undo", "12px", "↶")}</button>` +
               `<button type="button" class="gw-qp-act-btn mono" data-qp-stage="${esc(fp)}" data-qp-act="${stgAct}" title="${stgTitle}" style="font-weight:700;">${stgSym}</button>` +
             `</span>` +
           `</div>`;
@@ -1465,7 +1461,9 @@ async function openQuickPrWizard() {
             ctrl.appendLog(['[ERROR]', err.message || 'Push / 建立 PR 失敗'].join(' '));
             ctrl.setStepState('2', 'err', '失敗', 'err');
             ctrl.setTermState('失敗', 'err');
-            toast(err.message || '建立 PR 失敗', true);
+            if (!(typeof window.gwHandleGitActionError === 'function' && window.gwHandleGitActionError(err && err.message, { action: 'push' }))) {
+              toast(err.message || '建立 PR 失敗', true);
+            }
           }
         }));
         return ok;
@@ -1607,6 +1605,9 @@ async function openTagReleaseWizard() {
   const useHandoff = Boolean(handoff && (!initTag || handoff.tagName === initTag || handoff.version === initTag));
   const initRelTitle = useHandoff ? (handoff.releaseTitle || '') : '';
   const initRelNotes = useHandoff ? (handoff.releaseNotes || '') : '';
+  const initPrerelease = useHandoff && typeof handoff.prerelease === 'boolean'
+    ? handoff.prerelease
+    : /(?:^|[-._])(alpha|beta|preview|pre|rc|dev)(?:[-._0-9]*)$|\d(?:a|b|c|rc)\d+$/i.test(String(initTag || '').split('+')[0]);
   let didMutate = false;
 
   window.azuOpenStepperModal({
@@ -1662,7 +1663,7 @@ async function openTagReleaseWizard() {
         bodyHtml: [
           `<input id="gwTrRelTitle" class="azu-input" placeholder="Release 標題（選填，預設同 Tag）" value="${esc(initRelTitle)}" />`,
           `<textarea id="gwTrRelNotes" class="azu-textarea" rows="3" placeholder="Release Notes（留空將使用 GitHub 自動生成）">${esc(initRelNotes)}</textarea>`,
-          `<label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input id="gwTrPrerelease" type="checkbox" /><span>標記為 Pre-release</span></label>`,
+          `<label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input id="gwTrPrerelease" type="checkbox"${initPrerelease ? ' checked' : ''} /><span>標記為 Pre-release</span></label>`,
           `<button type="button" id="gwTrStep4Btn" class="azu-btn small primary">建立 Draft Release</button>`,
         ].join(''),
       },
@@ -2043,7 +2044,7 @@ function openCloneRepoWizard() {
     ],
     onClose: () => {
       if (clonedDir) {
-        $('targetDir').value = clonedDir;
+        $('targetDir').value = clonedDir; $('targetDir').dispatchEvent(new Event('change', { bubbles: true }));
         inspectRepo();
       }
     },
@@ -2101,7 +2102,7 @@ function openCloneRepoWizard() {
             shallow,
           });
           clonedDir = r.target_dir || destDir;
-          $('targetDir').value = clonedDir;
+          $('targetDir').value = clonedDir; $('targetDir').dispatchEvent(new Event('change', { bubbles: true }));
           ctl.setStep('1', { state: 'ok', badge: '已完成', badgeCls: 'ok' });
           ctl.setStep('2', { state: 'active', badge: '可載入', badgeCls: 'info' });
           ctl.setOverall({ text: 'Clone 完成', cls: 'ok' });
@@ -2272,7 +2273,7 @@ function openInitRepoWizard() {
           didMutate = true;
           const resolvedDir = r.target_dir || curTgt;
           q('gwIwTargetDir').value = resolvedDir;
-          $('targetDir').value = resolvedDir;
+          $('targetDir').value = resolvedDir; $('targetDir').dispatchEvent(new Event('change', { bubbles: true }));
           if (q('gwIwGhName') && !q('gwIwGhName').value.trim()) {
             q('gwIwGhName').value = _gwBaseName(resolvedDir);
           }
@@ -2387,6 +2388,7 @@ function openInitRepoWizard() {
           ctl.setStep('4', { state: 'err', badge: '失敗', badgeCls: 'warn' });
           ctl.appendLog(`錯誤：${err.message || '推送失敗'}`);
           ctl.setTermState('失敗', 'warn');
+          if (typeof window.gwHandleGitActionError === 'function') window.gwHandleGitActionError(err && err.message, { action: 'push' });
           return false;
         }
       };
@@ -2524,14 +2526,17 @@ async function loadGhVariables() {
   }
 }
 
+let _ghMetaCurrentSlug = '';
+
 function renderGhRepoMeta(r) {
   if (!r || !r.ok) return;
+  _ghMetaCurrentSlug = r.slug || '';
   if ($('ghMetaDesc')) $('ghMetaDesc').value = r.description || '';
   if ($('ghMetaHome')) $('ghMetaHome').value = r.homepage || '';
   const tBox = $('ghMetaTopics');
   if (tBox) {
     const topics = r.topics || [];
-    tBox.innerHTML = topics.length ? topics.map((t) => `<span class="gw-topic-chip">${esc(t)}<button type="button" data-rm-topic="${esc(t)}" title="移除 Topic">×</button></span>`).join('') : '<span style="font-size:11px;color:var(--muted);">尚無 Topics</span>';
+    tBox.innerHTML = topics.length ? topics.map((t) => `<span class="gw-topic-chip">${esc(t)}<button type="button" data-rm-topic="${esc(t)}" title="移除 Topic">${azuSvg("x", "11px", "×")}</button></span>`).join('') : '<span style="font-size:11px;color:var(--muted);">尚無 Topics</span>';
     tBox.querySelectorAll('[data-rm-topic]').forEach((b) => {
       b.onclick = async () => {
         try {
@@ -2550,23 +2555,43 @@ function renderGhRepoMeta(r) {
       : '<span class="azu-pill">GitHub Pages：未啟用</span>';
     const scopes = r.scopes || [];
     const scopePills = scopes.length ? scopes.map((s) => `<span class="azu-pill" style="font-size:10.5px;">${esc(s)}</span>`).join(' ') : '<span class="azu-pill">未偵測到 Scopes</span>';
+    const missingRepo = scopes.length && !scopes.includes('repo');
     const missingWf = scopes.length && !scopes.includes('workflow');
-    const refreshHint = missingWf ? ` <button type="button" class="azu-btn xs" id="ghCopyScopeRefreshBtn" title="複製補授權 workflow 權限指令">複製補授權指令</button>` : '';
-    envBox.innerHTML = `<div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">${pagesHtml}</div><div class="azu-row" style="gap:4px;flex-wrap:wrap;align-items:center;"><span>Token Scopes：</span>${scopePills}${refreshHint}</div>`;
-    if ($('ghCopyScopeRefreshBtn')) {
-      $('ghCopyScopeRefreshBtn').onclick = () => {
-        const cmd = 'gh auth refresh -h github.com -s workflow';
-        if (window.azuCopyTextWithToast) window.azuCopyTextWithToast(cmd, `已複製：${cmd}`);
+    const hasMissingScope = Boolean(missingRepo || missingWf);
+    const warnText = missingWf
+      ? '缺少 workflow 權限（無法推送 Actions）'
+      : (missingRepo ? '缺少 repo 權限' : '');
+    const btnText = missingWf ? '補授權 workflow 權限' : '補授權 repo 權限';
+    const warnPill = hasMissingScope
+      ? ` <span class="azu-pill warn" style="font-size:11px;">${esc(warnText)}</span>`
+      : '';
+    const refreshHint = hasMissingScope
+      ? ` <button type="button" class="azu-btn xs primary" id="ghRefreshScopeBtn" title="開啟 GitHub CLI 進度彈窗補授權缺少的權限">${esc(btnText)}</button>`
+      : '';
+    envBox.innerHTML = `<div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">${pagesHtml}</div><div class="azu-row" style="gap:4px;flex-wrap:wrap;align-items:center;"><span>Token Scopes：</span>${scopePills}${warnPill}${refreshHint}</div>`;
+    if ($('ghRefreshScopeBtn')) {
+      $('ghRefreshScopeBtn').onclick = () => {
+        if (typeof window.gwOpenGhSetupModal === 'function') {
+          window.gwOpenGhSetupModal({
+            autoAction: 'refresh-scopes',
+            onAfterDone: () => loadGhRepoMeta(),
+          });
+        } else if (window.azuCopyTextWithToast) {
+          const cmd = 'gh auth refresh -h github.com -s repo,workflow,read:org';
+          window.azuCopyTextWithToast(cmd, `已複製：${cmd}`);
+        }
       };
     }
   }
 }
 
 async function loadGhRepoMeta() {
+  _ghMetaCurrentSlug = '';
   try {
     const r = await api('/api/git-wb/gh-repo-meta', { target_dir: $('targetDir').value.trim() });
     renderGhRepoMeta(r);
   } catch (err) {
+    _ghMetaCurrentSlug = '';
     if ($('ghMetaEnvBox')) $('ghMetaEnvBox').textContent = err.message || '無法讀取 Repo 設定';
   }
 }
@@ -2635,5 +2660,41 @@ if ($('ghMetaTopicAddBtn')) {
       renderGhRepoMeta(res);
       toast(`已加入 Topic：${topic}`);
     } catch (err) { toast(err.message || '加入 Topic 失敗', true); }
+  };
+}
+if ($('ghMetaRenameBtn')) {
+  $('ghMetaRenameBtn').onclick = async () => {
+    const newName = ($('ghMetaRenameIn')?.value || '').trim();
+    if (!newName) { toast('請輸入新的 Repository 名稱', true); return; }
+    const curName = _ghMetaCurrentSlug.includes('/') ? _ghMetaCurrentSlug.split('/')[1] : _ghMetaCurrentSlug;
+    if (curName && newName === curName) { toast('新名稱與目前名稱相同', true); return; }
+    const typed = await promptDialog(
+      `此操作會將 GitHub 儲存庫「${_ghMetaCurrentSlug || curName || '目前專案'}」重新命名為「${newName}」，並自動更新本機 origin 遠端網址。\n\n提醒：其他專案若引用此庫的 Reusable Workflows 或連結需一併確認。\n\n請輸入新名稱「${newName}」以確認：`,
+      '',
+      { title: '確認重新命名 GitHub 儲存庫', danger: true },
+    );
+    if (typed === null) return;
+    if (String(typed).trim() !== newName) {
+      toast('輸入的確認名稱不符，已取消重新命名', true);
+      return;
+    }
+    await withBtnBusy($('ghMetaRenameBtn'), '', async () => {
+      try {
+        const res = await api('/api/git-wb/gh-repo-rename', {
+          target_dir: $('targetDir').value.trim(),
+          new_name: newName,
+          confirm_name: String(typed).trim(),
+        });
+        if ($('ghMetaRenameIn')) $('ghMetaRenameIn').value = '';
+        renderGhRepoMeta(res);
+        if (typeof inspectRepo === 'function') inspectRepo();
+        if (typeof loadGithubOverview === 'function') loadGithubOverview({ force: true });
+        if (res.origin_warning) {
+          toast(`已重新命名儲存庫為：${newName}（但本機 origin 更新失敗，請手動檢查）`, true);
+        } else {
+          toast(`已重新命名儲存庫為：${newName}`);
+        }
+      } catch (err) { toast(err.message || '重新命名儲存庫失敗', true); }
+    });
   };
 }

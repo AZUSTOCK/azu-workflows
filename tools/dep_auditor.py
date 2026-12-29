@@ -303,7 +303,6 @@ def main(argv=None) -> int:
         argv,
         description="AZUSTOCK Workflow Action & Dependency Auditor",
         label="Dep Auditor",
-        default_root=REPO_ROOT,
         scan_fn=audit_dependencies_and_workflows,
         format_summary=lambda rep: (
             f"Dep Auditor: workflow_uses={(rep.get('summary') or {}).get('workflow_uses', 0)} "

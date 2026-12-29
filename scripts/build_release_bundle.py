@@ -22,6 +22,7 @@ from tools.repo_guard import SAFE_ENV_NAMES as ALLOWED_ENV_TEMPLATES  # noqa: E4
 ROOT_FILES = (
     "README.md",
     "README.zh-Hant.md",
+    "README.ja.md",
     "LICENSE",
     "LICENSE.md",
     "requirements-optional.txt",
@@ -40,6 +41,8 @@ INCLUDE_DIRS = ("scripts", "tools", "docs", "examples")
 EXCLUDED_SCRIPT_FILES = {
     "build_release_bundle.py",
     "verify_distributions.py",
+    "verify_wheel_install.py",
+    "update_major_tag.py",
     "log_release.py",
     "sync_version_from_logs.py",
     "site_health_check.py",
@@ -60,6 +63,7 @@ EXCLUDED_TOOL_FILES = {
     "ui_kit.html",
     ".azu_versions.json",
     ".managed_repos.json",
+    "pypi_wizard_state.json",
     ".azu_python",
 }
 
@@ -221,10 +225,10 @@ def _run_config_mode(args: argparse.Namespace, repo_root: Path) -> list[Path]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build Release ZIP bundle for GitHub Release.")
-    parser.add_argument("--repo-root", default=str(Path(__file__).resolve().parent.parent), help="Repository root path")
+    parser.add_argument("--repo-root", "--root", dest="repo_root", default=str(Path.cwd()), help="Repository root path")
     parser.add_argument("--config", default="", help="Optional path to .release_bundle.json for generic repo bundling")
     parser.add_argument("--tag", default="dev", help="Release tag used in output filename and root folder")
-    parser.add_argument("--out", default="", help="Explicit output ZIP path")
+    parser.add_argument("--out", "--output", dest="out", default="", help="Explicit output ZIP path")
     parser.add_argument("--out-dir", default="", help="Output directory when using --config (default: <repo>/dist)")
     parser.add_argument("--flat", action="store_true", help="Do not wrap files inside a top-level folder")
     parser.add_argument("--sha256", action="store_true", help="Write SHA256SUMS.txt alongside the built ZIP")

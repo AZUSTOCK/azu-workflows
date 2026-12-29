@@ -414,6 +414,23 @@
     return removed;
   };
 
+  global.azuClearBrowserMemory = function azuClearBrowserMemory() {
+    let removed = 0;
+    for (const store of [global.localStorage, global.sessionStorage]) {
+      try {
+        if (!store) continue;
+        const keys = [];
+        for (let i = 0; i < store.length; i += 1) {
+          const k = store.key(i);
+          if (k && /^azu[_-]/i.test(k)) keys.push(k);
+        }
+        keys.forEach((k) => { store.removeItem(k); removed += 1; });
+      } catch (_) {}
+    }
+    if (typeof global.azuResetLayoutSizes === 'function') global.azuResetLayoutSizes();
+    return removed;
+  };
+
   // -- Shared GitHub CLI (gh) Install & Login Setup Modal (Preflight Style) ---
   function azuPersistModalSize(el, sizeKey, isOpenFn, opts) {
     if (!el || !sizeKey) return () => {};
@@ -486,5 +503,190 @@
     return { code: raw || '?', title: raw || '?', titleKey: '', titleFb: raw || '?', untracked: false };
   }
   global.azuGitStatusMeta = azuGitStatusMeta;
+
+
+  const AZU_DEFAULT_STICKY_SEL = [
+    '.azu-topbar',
+    '.azu-block-toolbar',
+    '.azu-sticky-bar',
+    '.azu-preview-tabs',
+    '.azu-precheck-bar',
+    '.azu-inline-bar',
+    '.azu-sticky-group-head',
+    'thead',
+  ].join(', ');
+
+  function _azuIsDocScroller(el) {
+    if (!el || typeof document === 'undefined') return false;
+    return el === document.scrollingElement || el === document.documentElement || el === document.body;
+  }
+
+  function azuFindScrollParent(target) {
+    if (!target) return null;
+    let cur = target.parentElement;
+    while (cur && !_azuIsDocScroller(cur)) {
+      if (typeof global.getComputedStyle === 'function') {
+        const ovY = global.getComputedStyle(cur).overflowY;
+        if ((ovY === 'auto' || ovY === 'scroll' || ovY === 'overlay') && cur.scrollHeight > cur.clientHeight + 2) {
+          return cur;
+        }
+      } else if (cur.scrollHeight > cur.clientHeight + 2) {
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+    return (typeof document !== 'undefined' && (document.scrollingElement || document.documentElement || document.body)) || null;
+  }
+  global.azuFindScrollParent = azuFindScrollParent;
+
+  function azuMeasureStickyTop(container, stickySelector, target) {
+    if (!container) return 0;
+    const isDoc = _azuIsDocScroller(container);
+    const cTop = isDoc ? 0 : (typeof container.getBoundingClientRect === 'function' ? container.getBoundingClientRect().top : 0);
+    const queryRoot = isDoc ? document : container;
+    const candidates = new Set();
+    if (typeof stickySelector === 'string' && stickySelector.trim()) {
+      try {
+        queryRoot.querySelectorAll(stickySelector).forEach((el) => candidates.add(el));
+      } catch (_) {}
+    } else {
+      if (!isDoc && container.children) {
+        Array.from(container.children).forEach((el) => candidates.add(el));
+      }
+      if (queryRoot && typeof queryRoot.querySelectorAll === 'function') {
+        try {
+          queryRoot.querySelectorAll(AZU_DEFAULT_STICKY_SEL).forEach((el) => candidates.add(el));
+        } catch (_) {}
+      }
+    }
+    const explicitSel = typeof stickySelector === 'string' && Boolean(stickySelector.trim());
+    const targetRect = (target && typeof target.getBoundingClientRect === 'function') ? target.getBoundingClientRect() : null;
+    const measured = [];
+    for (const el of candidates) {
+      if (!el || el === target) continue;
+      if (target && typeof el.contains === 'function' && el.contains(target)) continue;
+      if (el.hidden || el.offsetParent === null) continue;
+      const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+      if (!rect || rect.height <= 0) continue;
+      let pos = '';
+      let stickyTopPx = NaN;
+      let isSticky = false;
+      if (typeof global.getComputedStyle === 'function') {
+        const cs = global.getComputedStyle(el) || {};
+        pos = cs.position || '';
+        const th = el.tagName === 'THEAD' && el.querySelector ? el.querySelector('th') : null;
+        const thCs = th ? (global.getComputedStyle(th) || {}) : null;
+        const isStickyThead = Boolean(thCs && thCs.position === 'sticky');
+        isSticky = (pos === 'sticky' || isStickyThead);
+        if (!explicitSel && !isSticky && pos !== 'fixed') continue;
+        if (isSticky) {
+          const rawTop = isStickyThead ? thCs.top : cs.top;
+          if (typeof rawTop === 'string' && rawTop.trim() !== '' && rawTop !== 'auto') {
+            stickyTopPx = parseFloat(rawTop);
+          }
+        }
+      }
+      // If a sticky bar follows target in DOM order, scrolling up to target will un-pin it.
+      if (isSticky && target && typeof target.compareDocumentPosition === 'function' && (target.compareDocumentPosition(el) & 4)) {
+        continue;
+      }
+      if (rect.bottom > cTop) {
+        const canPinAboveTarget = Boolean(
+          isSticky &&
+          Number.isFinite(stickyTopPx) && stickyTopPx >= 0 &&
+          targetRect && rect.top < targetRect.top &&
+          (el.parentElement === container || (el.parentElement && typeof el.parentElement.contains === 'function' && el.parentElement.contains(target)))
+        );
+        measured.push({ rect, stickyTopPx, canPinAboveTarget });
+      }
+    }
+    measured.sort((a, b) => a.rect.top - b.rect.top);
+    let maxOffset = 0;
+    for (const item of measured) {
+      const rect = item.rect;
+      // Accumulate contiguous top-pinned sticky bars (including stacked topbar + sticky-bar).
+      if (rect.top <= cTop + maxOffset + 16) {
+        const occ = Math.ceil(rect.bottom - cTop);
+        if (occ > maxOffset) maxOffset = occ;
+      } else if (item.canPinAboveTarget) {
+        // Sticky bar is currently below cTop in flow (e.g. under a preamble at scrollTop=0)
+        // but sits above target and will pin at stickyTopPx once scrolled down to target.
+        const occ = Math.ceil(item.stickyTopPx + rect.height);
+        if (occ > maxOffset) maxOffset = occ;
+      }
+    }
+    return maxOffset;
+  }
+  global.azuMeasureStickyTop = azuMeasureStickyTop;
+
+  function azuScrollCardIntoView(container, target, opts) {
+    if (!target) return;
+    const scroller = (!container || container === 'auto') ? azuFindScrollParent(target) : container;
+    if (!scroller) return;
+    const cfg = opts || {};
+    const behavior = cfg.instant ? 'auto' : 'smooth';
+    const align = cfg.align || 'nearest'; // 'nearest' | 'start' | 'center'
+    const padTop = typeof cfg.padTop === 'number' ? cfg.padTop : 6;
+    const padBottom = typeof cfg.padBottom === 'number' ? cfg.padBottom : 18;
+    const run = () => {
+      if (typeof cfg.shouldAbort === 'function' && cfg.shouldAbort()) return;
+      const isDoc = _azuIsDocScroller(scroller);
+      const paneH = isDoc ? (global.innerHeight || scroller.clientHeight || 0) : (scroller.clientHeight || 0);
+      if (!paneH) return;
+      let stickyTop = 0;
+      if (typeof cfg.stickyOffset === 'number') {
+        stickyTop = Math.max(0, cfg.stickyOffset);
+      } else if (cfg.stickyOffset !== false) {
+        stickyTop = azuMeasureStickyTop(scroller, cfg.stickySelector, target);
+      }
+      const effTop = stickyTop + padTop;
+      const viewTop = isDoc
+        ? (typeof global.scrollY === 'number' ? global.scrollY : (scroller.scrollTop || 0))
+        : (scroller.scrollTop || 0);
+      let cardTop, cardH;
+      if (typeof target.getBoundingClientRect === 'function' && (isDoc || typeof scroller.getBoundingClientRect === 'function')) {
+        const cTop = isDoc ? 0 : scroller.getBoundingClientRect().top;
+        const tRect = target.getBoundingClientRect();
+        cardTop = (tRect.top - cTop) + viewTop;
+        cardH = tRect.height;
+      } else {
+        cardTop = target.offsetTop || 0;
+        cardH = target.offsetHeight || 0;
+      }
+      const cardBottom = cardTop + cardH;
+      const viewBottom = viewTop + paneH;
+      let destTop = null;
+      if (align === 'start') {
+        destTop = Math.max(0, cardTop - effTop);
+      } else if (align === 'center') {
+        const availH = Math.max(0, paneH - effTop - padBottom);
+        const centerPad = availH > cardH ? Math.floor((availH - cardH) / 2) : 0;
+        destTop = Math.max(0, cardTop - effTop - centerPad);
+      } else if (cardH <= paneH - effTop - padBottom) {
+        if (cardBottom > viewBottom - 8) {
+          destTop = Math.min(Math.max(0, cardTop - effTop), Math.max(0, cardBottom - paneH + padBottom));
+        } else if (cardTop < viewTop + effTop) {
+          destTop = Math.max(0, cardTop - effTop);
+        }
+      } else {
+        destTop = Math.max(0, cardTop - effTop);
+      }
+      if (destTop !== null && Math.abs(destTop - viewTop) > 2) {
+        if (isDoc && typeof global.scrollTo === 'function') {
+          global.scrollTo({ top: destTop, behavior });
+        } else if (typeof scroller.scrollTo === 'function') {
+          scroller.scrollTo({ top: destTop, behavior });
+        } else {
+          scroller.scrollTop = destTop;
+        }
+      }
+    };
+    if (cfg.sync || typeof global.requestAnimationFrame !== 'function') {
+      run();
+    } else {
+      global.requestAnimationFrame(() => global.requestAnimationFrame(run));
+    }
+  }
+  global.azuScrollCardIntoView = azuScrollCardIntoView;
 
 })(window);

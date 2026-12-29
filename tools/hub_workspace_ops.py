@@ -13,7 +13,7 @@ from typing import Any
 
 from tools import site_preview, tool_runtime
 
-_SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".mypy_cache", ".pytest_cache", ".azu-backups", "dist", "build"}
+_SKIP_DIRS = tool_runtime.DEFAULT_SKIP_DIRS | {".mypy_cache"}
 _TEXT_EXTS = {
     ".py", ".js", ".ts", ".jsx", ".tsx", ".html", ".css", ".json", ".yml", ".yaml",
     ".md", ".txt", ".toml", ".ini", ".cfg", ".sh", ".bat", ".ps1", ".env", ".example",
@@ -105,97 +105,81 @@ def env_save(target_dir: Path, entries: list[dict[str, Any]]) -> dict[str, Any]:
     return res
 
 
-def cross_repo_search(
-    repos: list[dict[str, Any]],
+def _search_repo_git_grep(
+    root: Path,
+    rname: str,
     query: str,
     *,
-    is_regex: bool = False,
-    case_sensitive: bool = False,
-    max_matches: int = 120,
-) -> dict[str, Any]:
-    """Search for a keyword or regex pattern across tracked repositories."""
-    q = str(query or "").strip()
-    if not q:
-        return {"ok": False, "error": "Search query is required"}
-    flags = 0 if case_sensitive else re.IGNORECASE
-    try:
-        pat = re.compile(q if is_regex else re.escape(q), flags)
-    except re.error as exc:
-        return {"ok": False, "error": f"Invalid regex: {exc}"}
-    cap = max(1, min(int(max_matches or 120), 300))
-    valid_repos: list[tuple[Path, str]] = []
-    for rp in repos:
-        root = Path(str(rp.get("path") or "")).resolve()
-        if root.is_dir():
-            valid_repos.append((root, str(rp.get("name") or root.name)))
-
-    def _search_one_repo(item: tuple[Path, str]) -> tuple[list[dict[str, Any]], bool]:
-        root, rname = item
-        local_matches: list[dict[str, Any]] = []
-        local_trunc = False
-        # Fast path: use `git grep` for Git repos (C-level speed, respects .gitignore, O(1) Python RAM)
-        if (root / ".git").exists():
-            g_args = ["-c", "core.quotepath=false", "grep", "-n", "-I", "--untracked", "-E" if is_regex else "-F"]
-            if not case_sensitive:
-                g_args.append("-i")
-            g_args.extend(["-e", q])
-            rc_g, out_g, _ = tool_runtime.run_git(root, g_args, timeout=12)
-            if rc_g in (0, 1):
-                for raw_ln in out_g.splitlines():
-                    p1 = raw_ln.find(":")
-                    p2 = raw_ln.find(":", p1 + 1) if p1 > 0 else -1
-                    if p1 > 0 and p2 > p1 and raw_ln[p1 + 1:p2].isdigit():
-                        local_matches.append({
-                            "repo": rname,
-                            "repo_path": str(root),
-                            "rel_path": raw_ln[:p1],
-                            "line": int(raw_ln[p1 + 1:p2]),
-                            "snippet": raw_ln[p2 + 1:].strip()[:180],
-                        })
-                        if len(local_matches) >= cap:
-                            local_trunc = True
-                            break
-                return local_matches, local_trunc
-        # Streaming line-by-line fallback for non-Git directories (avoids loading entire files into RAM)
-        for cur_dir, dirs, files in os.walk(root):
-            dirs[:] = [d for d in dirs if d not in _SKIP_DIRS and not d.startswith(".git")]
-            for fn in files:
-                fp = Path(cur_dir) / fn
-                if fp.suffix.lower() not in _TEXT_EXTS and fp.name not in (".env", ".gitignore", "Dockerfile", "Makefile"):
-                    continue
-                try:
-                    if fp.stat().st_size > 512 * 1024:
-                        continue
-                    rel = str(fp.relative_to(root)).replace("\\", "/")
-                    with fp.open("r", encoding="utf-8", errors="ignore") as fh:
-                        for lineno, line in enumerate(fh, 1):
-                            if pat.search(line):
-                                local_matches.append({
-                                    "repo": rname,
-                                    "repo_path": str(root),
-                                    "rel_path": rel,
-                                    "line": lineno,
-                                    "snippet": line.strip()[:180],
-                                })
-                                if len(local_matches) >= cap:
-                                    local_trunc = True
-                                    break
-                except OSError:
-                    continue
-                if local_trunc:
-                    break
-            if local_trunc:
-                break
-        return local_matches, local_trunc
-
+    is_regex: bool,
+    case_sensitive: bool,
+    cap: int,
+) -> tuple[list[dict[str, Any]], bool] | None:
+    if not (root / ".git").exists():
+        return None
+    g_args = ["-c", "core.quotepath=false", "grep", "-n", "-I", "--untracked", "-E" if is_regex else "-F"]
+    if not case_sensitive:
+        g_args.append("-i")
+    g_args.extend(["-e", query])
+    rc_g, out_g, _ = tool_runtime.run_git(root, g_args, timeout=12)
+    if rc_g not in (0, 1):
+        return None
     matches: list[dict[str, Any]] = []
-    scanned_repos = len(valid_repos)
+    for raw_ln in out_g.splitlines():
+        p1 = raw_ln.find(":")
+        p2 = raw_ln.find(":", p1 + 1) if p1 > 0 else -1
+        if p1 > 0 and p2 > p1 and raw_ln[p1 + 1:p2].isdigit():
+            matches.append({
+                "repo": rname,
+                "repo_path": str(root),
+                "rel_path": raw_ln[:p1],
+                "line": int(raw_ln[p1 + 1:p2]),
+                "snippet": raw_ln[p2 + 1:].strip()[:180],
+            })
+            if len(matches) >= cap:
+                return matches, True
+    return matches, False
+
+
+def _search_repo_fs_walk(
+    root: Path,
+    rname: str,
+    pat: re.Pattern[str],
+    cap: int,
+) -> tuple[list[dict[str, Any]], bool]:
+    matches: list[dict[str, Any]] = []
+    for cur_dir, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in _SKIP_DIRS and not d.startswith(".git")]
+        for fn in files:
+            fp = Path(cur_dir) / fn
+            if fp.suffix.lower() not in _TEXT_EXTS and fp.name not in (".env", ".gitignore", "Dockerfile", "Makefile"):
+                continue
+            try:
+                if fp.stat().st_size > 512 * 1024:
+                    continue
+                rel = str(fp.relative_to(root)).replace("\\", "/")
+                with fp.open("r", encoding="utf-8", errors="ignore") as fh:
+                    for lineno, line in enumerate(fh, 1):
+                        if pat.search(line):
+                            matches.append({
+                                "repo": rname,
+                                "repo_path": str(root),
+                                "rel_path": rel,
+                                "line": lineno,
+                                "snippet": line.strip()[:180],
+                            })
+                            if len(matches) >= cap:
+                                return matches, True
+            except OSError:
+                continue
+    return matches, False
+
+
+def _merge_repo_search_results(
+    per_repo_results: list[tuple[list[dict[str, Any]], bool]],
+    cap: int,
+) -> tuple[list[dict[str, Any]], bool]:
+    matches: list[dict[str, Any]] = []
     truncated = False
-    if len(valid_repos) > 1:
-        with ThreadPoolExecutor(max_workers=min(6, len(valid_repos))) as pool:
-            per_repo_results = list(pool.map(_search_one_repo, valid_repos))
-    else:
-        per_repo_results = [_search_one_repo(vr) for vr in valid_repos]
     for repo_matches, repo_trunc in per_repo_results:
         if repo_trunc:
             truncated = True
@@ -209,10 +193,47 @@ def cross_repo_search(
             truncated = True
             break
         matches.extend(repo_matches)
+    return matches, truncated
+
+
+def cross_repo_search(
+    repos: list[dict[str, Any]],
+    query: str,
+    *,
+    is_regex: bool = False,
+    case_sensitive: bool = False,
+    max_matches: int = 120,
+) -> dict[str, Any]:
+    """Search for a keyword or regex pattern across tracked repositories."""
+    q = str(query or "").strip()
+    if not q:
+        return {"ok": False, "error": "Search query is required"}
+    try:
+        pat = re.compile(q if is_regex else re.escape(q), 0 if case_sensitive else re.IGNORECASE)
+    except re.error as exc:
+        return {"ok": False, "error": f"Invalid regex: {exc}"}
+    cap = max(1, min(int(max_matches or 120), 300))
+    valid_repos = [
+        (rp_root, str(rp.get("name") or rp_root.name))
+        for rp in repos
+        if (rp_root := Path(str(rp.get("path") or "")).resolve()).is_dir()
+    ]
+
+    def _search_one_repo(item: tuple[Path, str]) -> tuple[list[dict[str, Any]], bool]:
+        repo_root, rname = item
+        res = _search_repo_git_grep(repo_root, rname, q, is_regex=is_regex, case_sensitive=case_sensitive, cap=cap)
+        return res if res is not None else _search_repo_fs_walk(repo_root, rname, pat, cap)
+
+    if len(valid_repos) > 1:
+        with ThreadPoolExecutor(max_workers=min(6, len(valid_repos))) as pool:
+            per_repo_results = list(pool.map(_search_one_repo, valid_repos))
+    else:
+        per_repo_results = [_search_one_repo(vr) for vr in valid_repos]
+    matches, truncated = _merge_repo_search_results(per_repo_results, cap)
     return {
         "ok": True,
         "query": q,
-        "scanned_repos": scanned_repos,
+        "scanned_repos": len(valid_repos),
         "count": len(matches),
         "truncated": truncated,
         "matches": matches,

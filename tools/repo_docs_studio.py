@@ -38,8 +38,11 @@ _MARKER_RE_CACHE: dict[str, re.Pattern[str]] = {}
 
 
 def _license_cache_dir() -> Path:
-    base = Path.home() / ".cache" / "azu_workflows" / "licenses"
-    return base
+    try:
+        from . import paths as _azu_paths
+    except ImportError:
+        from tools import paths as _azu_paths
+    return _azu_paths.get_cache_dir("licenses")
 
 
 def load_builtin_licenses() -> list[dict]:
@@ -635,65 +638,32 @@ def _strip_bullet_lines(md_text: str) -> str:
     return "\n".join(out)
 
 
-def parse_existing_readme(text: str) -> dict:
-    """Reverse-import an existing README (azu markers or standard headings) into Studio fields."""
-    raw = str(text or "")
-    if not raw.strip():
-        return {}
-    result: dict = {}
-    custom_blocks: dict[str, dict[str, str]] = {}
-    extra_sections: list[str] = []
-    extra_set = {"usage", "config", "contributing", "changelog", "roadmap", "faq"}
+_README_EXTRA_SECTIONS = frozenset({"usage", "config", "contributing", "changelog", "roadmap", "faq"})
 
-    # 1. Extract <!-- azu:<id>:start/end --> marker blocks first
-    found_markers: dict[str, tuple[str, int]] = {}
+
+def _extract_readme_markers(raw: str) -> dict[str, tuple[str, int]]:
+    found: dict[str, tuple[str, int]] = {}
     for m in re.finditer(r"<!--\s*azu:([a-z0-9_-]+):start\s*-->([\s\S]*?)<!--\s*azu:\1:end\s*-->", raw, re.IGNORECASE):
         bid = m.group(1).lower()
-        body = m.group(2).strip()
-        if bid not in found_markers:
-            found_markers[bid] = (body, m.start())
+        if bid not in found:
+            found[bid] = (m.group(2).strip(), m.start())
+    return found
 
-    if found_markers:
-        result["from_markers"] = True
 
-    for bid, (body, start_pos) in found_markers.items():
-        if bid == "description" and body:
-            result["description"] = body
-        elif bid == "features" and body:
-            result["features"] = _strip_bullet_lines(body)
-        elif bid == "install" and body:
-            result["install_cmd"] = _strip_single_fence(body)
-        elif bid == "dev" and body:
-            result["dev_cmd"] = _strip_single_fence(body)
-        elif bid in extra_set and body:
-            key = f"{bid}_text"
-            result[key] = _strip_bullet_lines(body) if bid == "roadmap" else body
-            if bid not in extra_sections:
-                extra_sections.append(bid)
-        elif bid not in ("badges", "tree", "license") and body:
-            before = raw[:start_pos].rstrip()
-            heading_m = re.search(r"^##\s+([^\n]+)\s*$", before.splitlines()[-1] if before else "")
-            c_title = heading_m.group(1).strip() if heading_m else bid
-            custom_blocks[bid] = {"title": c_title, "body": body}
-
-    # 2. Fallback: parse intro description & standard ## sections outside code fences
-    lines = raw.splitlines()
+def _split_readme_h2_sections(lines: list[str]) -> tuple[int, list[tuple[str, list[str]]]]:
     in_fence = False
     fence_char = ""
     h1_idx = -1
     h2_sections: list[tuple[str, list[str]]] = []
     cur_h2: str | None = None
     cur_buf: list[str] = []
-
     for idx, line in enumerate(lines):
         fm = re.match(r"^\s*(`{3,}|~{3,})", line)
         if fm:
             if not in_fence:
-                in_fence = True
-                fence_char = fm[1][0]
+                in_fence, fence_char = True, fm[1][0]
             elif fm[1][0] == fence_char:
-                in_fence = False
-                fence_char = ""
+                in_fence, fence_char = False, ""
             if cur_h2 is not None:
                 cur_buf.append(line)
             continue
@@ -708,28 +678,92 @@ def parse_existing_readme(text: str) -> dict:
         if hm:
             if cur_h2 is not None:
                 h2_sections.append((cur_h2, cur_buf))
-            cur_h2 = hm.group(1).strip()
-            cur_buf = []
+            cur_h2, cur_buf = hm.group(1).strip(), []
         elif cur_h2 is not None:
             cur_buf.append(line)
     if cur_h2 is not None:
         h2_sections.append((cur_h2, cur_buf))
+    return h1_idx, h2_sections
 
-    if "description" not in result and h1_idx >= 0:
-        intro_lines: list[str] = []
-        for line in lines[h1_idx + 1:]:
-            if re.match(r"^##\s+", line):
+
+def _extract_readme_intro(lines: list[str], h1_idx: int) -> str:
+    if h1_idx < 0:
+        return ""
+    intro_lines: list[str] = []
+    for line in lines[h1_idx + 1:]:
+        if re.match(r"^##\s+", line):
+            break
+        s = line.strip()
+        if not s or s.startswith("<!--") or s.startswith("[![") or s.startswith("!["):
+            if intro_lines:
                 break
-            s = line.strip()
-            if not s or s.startswith("<!--") or s.startswith("[![") or s.startswith("!["):
-                if intro_lines:
-                    break
-                continue
-            if "|" in s and re.search(r"README(?:\.[A-Za-z0-9-]+)?\.md", s):
-                continue
-            intro_lines.append(s)
-        if intro_lines:
-            result["description"] = "\n".join(intro_lines)
+            continue
+        if "|" in s and re.search(r"README(?:\.[A-Za-z0-9-]+)?\.md", s):
+            continue
+        intro_lines.append(s)
+    return "\n".join(intro_lines)
+
+
+def _apply_readme_section_value(
+    sec_id: str,
+    body: str,
+    result: dict,
+    extra_sections: list[str],
+    *,
+    overwrite: bool,
+) -> bool:
+    if sec_id == "description":
+        if overwrite or "description" not in result:
+            result["description"] = body
+        return True
+    if sec_id == "features":
+        if overwrite or "features" not in result:
+            result["features"] = _strip_bullet_lines(body)
+        return True
+    if sec_id in ("install", "dev"):
+        key = f"{sec_id}_cmd"
+        if overwrite or key not in result:
+            result[key] = _strip_single_fence(body)
+        return True
+    if sec_id in _README_EXTRA_SECTIONS:
+        key = f"{sec_id}_text"
+        if overwrite or key not in result:
+            result[key] = _strip_bullet_lines(body) if sec_id == "roadmap" else body
+        if sec_id not in extra_sections:
+            extra_sections.append(sec_id)
+        return True
+    return False
+
+
+def parse_existing_readme(text: str) -> dict:
+    """Reverse-import an existing README (azu markers or standard headings) into Studio fields."""
+    raw = str(text or "")
+    if not raw.strip():
+        return {}
+    result: dict = {}
+    custom_blocks: dict[str, dict[str, str]] = {}
+    extra_sections: list[str] = []
+
+    found_markers = _extract_readme_markers(raw)
+    if found_markers:
+        result["from_markers"] = True
+    for bid, (body, start_pos) in found_markers.items():
+        if not body:
+            continue
+        if _apply_readme_section_value(bid, body, result, extra_sections, overwrite=True):
+            continue
+        if bid not in ("badges", "tree", "license"):
+            before = raw[:start_pos].rstrip()
+            heading_m = re.search(r"^##\s+([^\n]+)\s*$", before.splitlines()[-1] if before else "")
+            c_title = heading_m.group(1).strip() if heading_m else bid
+            custom_blocks[bid] = {"title": c_title, "body": body}
+
+    lines = raw.splitlines()
+    h1_idx, h2_sections = _split_readme_h2_sections(lines)
+    if "description" not in result:
+        intro = _extract_readme_intro(lines, h1_idx)
+        if intro:
+            result["description"] = intro
 
     for heading, buf in h2_sections:
         low_h = heading.lower()
@@ -737,23 +771,9 @@ def parse_existing_readme(text: str) -> dict:
         body_clean = re.sub(r"<!--\s*azu:[a-z0-9_-]+:(?:start|end)\s*-->", "", body, flags=re.IGNORECASE).strip()
         if not body_clean:
             continue
-        matched_sec = ""
-        for sec_id, kws in _HEADING_SECTION_KEYWORDS:
-            if any(kw in low_h for kw in kws):
-                matched_sec = sec_id
-                break
-        if matched_sec == "features" and "features" not in result:
-            result["features"] = _strip_bullet_lines(body_clean)
-        elif matched_sec == "install" and "install_cmd" not in result:
-            result["install_cmd"] = _strip_single_fence(body_clean)
-        elif matched_sec == "dev" and "dev_cmd" not in result:
-            result["dev_cmd"] = _strip_single_fence(body_clean)
-        elif matched_sec in extra_set:
-            key = f"{matched_sec}_text"
-            if key not in result:
-                result[key] = _strip_bullet_lines(body_clean) if matched_sec == "roadmap" else body_clean
-            if matched_sec not in extra_sections:
-                extra_sections.append(matched_sec)
+        matched_sec = next((sid for sid, kws in _HEADING_SECTION_KEYWORDS if any(kw in low_h for kw in kws)), "")
+        if matched_sec:
+            _apply_readme_section_value(matched_sec, body_clean, result, extra_sections, overwrite=False)
 
     if custom_blocks:
         result["custom_blocks"] = custom_blocks
@@ -762,173 +782,183 @@ def parse_existing_readme(text: str) -> dict:
     return result
 
 
-def _render_extra_readme_section(sec: str, cfg: dict, *, lang: str, is_zh: bool, name: str, stack: str, slug: str) -> str:
-    """Render optional built-in preset blocks (usage/config/contributing/changelog/roadmap/faq) or custom blocks."""
-    if sec == "usage":
-        title = _lang_meta(lang)["usage"]
-        custom_usage = str(_lang_field(cfg, lang, "usage_text") or "").strip()
-        if not custom_usage:
-            if stack == "python":
-                custom_usage = f"```python\nimport {name.replace('-', '_')}\n```"
-            elif stack == "node":
-                custom_usage = "```bash\nnpm start\n```"
-            else:
-                custom_usage = "```bash\n# Add usage examples here\n```"
-        return f"{title}\n\n" + _wrap_marker("usage", custom_usage)
-    if sec == "config":
-        title = _lang_meta(lang)["config"]
-        custom_cfg = str(_lang_field(cfg, lang, "config_text") or "").strip()
-        if not custom_cfg:
-            if is_zh:
-                custom_cfg = "| 變數 / 欄位 | 說明 | 預設值 |\n| --- | --- | --- |\n| `PORT` | 服務監聽埠號 | `8000` |"
-            else:
-                custom_cfg = "| Variable / Key | Description | Default |\n| --- | --- | --- |\n| `PORT` | Server listening port | `8000` |"
-        return f"{title}\n\n" + _wrap_marker("config", custom_cfg)
-    if sec == "contributing":
-        title = _lang_meta(lang)["contributing"]
-        custom_contrib = str(_lang_field(cfg, lang, "contributing_text") or "").strip()
-        if not custom_contrib:
-            if cfg.get("has_contributing"):
-                custom_contrib = (
-                    "歡迎提交 Issue 與 Pull Request，請先閱讀 [CONTRIBUTING.md](CONTRIBUTING.md)。"
-                    if is_zh
-                    else "Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a Pull Request."
-                )
-            else:
-                custom_contrib = (
-                    "歡迎透過 Issue 回報問題，或直接 Fork 專案並提交 Pull Request。"
-                    if is_zh
-                    else "Issues and Pull Requests are welcome. Fork the repository, create a feature branch, and submit a PR."
-                )
-        return f"{title}\n\n" + _wrap_marker("contributing", custom_contrib)
-    if sec == "changelog":
-        title = _lang_meta(lang)["changelog"]
-        custom_cl = str(_lang_field(cfg, lang, "changelog_text") or "").strip()
-        if not custom_cl:
-            rel_url = f"https://github.com/{slug}/releases" if slug else "CHANGELOG.md"
-            custom_cl = (
-                f"完整版本更新紀錄請參閱 [Releases]({rel_url})。"
-                if is_zh
-                else f"See [Releases]({rel_url}) for the full version history."
-            )
-        return f"{title}\n\n" + _wrap_marker("changelog", custom_cl)
-    if sec == "roadmap":
-        title = _lang_meta(lang)["roadmap"]
-        raw_rm = _lang_field(cfg, lang, "roadmap_text") or ""
-        rm_lines = [x.strip().lstrip("-* ").strip() for x in str(raw_rm).splitlines() if x.strip()]
-        if not rm_lines:
-            rm_lines = (
-                ["完善自動化文件與範例", "持續擴充核心測試覆蓋率"]
-                if is_zh
-                else ["Expand documentation and examples", "Increase automated test coverage"]
-            )
-        rm_md = "\n".join(line if line.startswith("- [") else f"- [ ] {line}" for line in rm_lines)
-        return f"{title}\n\n" + _wrap_marker("roadmap", rm_md)
-    if sec == "faq":
-        title = _lang_meta(lang)["faq"]
-        custom_faq = str(_lang_field(cfg, lang, "faq_text") or "").strip()
-        if not custom_faq:
-            custom_faq = (
-                "**Q: 如何回報問題或提出功能建議？**\n\n請直接建立 GitHub Issue 並附上重現步驟。"
-                if is_zh
-                else "**Q: How do I report a bug or request a feature?**\n\nOpen a GitHub Issue with reproduction steps or details."
-            )
-        return f"{title}\n\n" + _wrap_marker("faq", custom_faq)
+def _default_usage_body(name: str, stack: str) -> str:
+    if stack == "python":
+        return f"```python\nimport {name.replace('-', '_')}\n```"
+    if stack == "node":
+        return "```bash\nnpm start\n```"
+    return "```bash\n# Add usage examples here\n```"
+
+
+def _default_contributing_body(cfg: dict, is_zh: bool) -> str:
+    if cfg.get("has_contributing"):
+        return (
+            "歡迎提交 Issue 與 Pull Request，請先閱讀 [CONTRIBUTING.md](CONTRIBUTING.md)。"
+            if is_zh
+            else "Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a Pull Request."
+        )
+    return (
+        "歡迎透過 Issue 回報問題，或直接 Fork 專案並提交 Pull Request。"
+        if is_zh
+        else "Issues and Pull Requests are welcome. Fork the repository, create a feature branch, and submit a PR."
+    )
+
+
+def _render_roadmap_body(cfg: dict, lang: str, is_zh: bool) -> str:
+    raw_rm = _lang_field(cfg, lang, "roadmap_text") or ""
+    rm_lines = [x.strip().lstrip("-* ").strip() for x in str(raw_rm).splitlines() if x.strip()]
+    if not rm_lines:
+        rm_lines = (
+            ["完善自動化文件與範例", "持續擴充核心測試覆蓋率"]
+            if is_zh
+            else ["Expand documentation and examples", "Increase automated test coverage"]
+        )
+    return "\n".join(line if line.startswith("- [") else f"- [ ] {line}" for line in rm_lines)
+
+
+def _render_custom_readme_block(sec: str, cfg: dict, *, lang: str, is_zh: bool) -> str:
     lang_cb_map = _lang_content_map(cfg, lang).get("custom_blocks")
     lcb = lang_cb_map.get(sec) if isinstance(lang_cb_map, dict) else None
     custom_map = cfg.get("custom_blocks") or {}
     cb = custom_map.get(sec) if isinstance(custom_map, dict) else None
-    if isinstance(lcb, dict) or isinstance(cb, dict):
-        lcb = lcb if isinstance(lcb, dict) else {}
-        cb = cb if isinstance(cb, dict) else {}
-        c_title = str(lcb.get("title") or (cb.get("title_zh") if is_zh else cb.get("title")) or cb.get("title") or "").strip()
-        c_body = str(lcb.get("body") or (cb.get("body_zh") if is_zh else cb.get("body")) or cb.get("body") or "").strip()
-        safe_id = re.sub(r"[^a-z0-9_-]+", "_", str(sec).lower()).strip("_") or "custom"
-        if c_title or c_body:
-            head_line = f"## {c_title}\n\n" if c_title else ""
-            return f"{head_line}" + _wrap_marker(safe_id, c_body or "<!-- TODO -->")
-    return ""
+    if not (isinstance(lcb, dict) or isinstance(cb, dict)):
+        return ""
+    lcb = lcb if isinstance(lcb, dict) else {}
+    cb = cb if isinstance(cb, dict) else {}
+    c_title = str(lcb.get("title") or (cb.get("title_zh") if is_zh else cb.get("title")) or cb.get("title") or "").strip()
+    c_body = str(lcb.get("body") or (cb.get("body_zh") if is_zh else cb.get("body")) or cb.get("body") or "").strip()
+    if not (c_title or c_body):
+        return ""
+    safe_id = re.sub(r"[^a-z0-9_-]+", "_", str(sec).lower()).strip("_") or "custom"
+    head_line = f"## {c_title}\n\n" if c_title else ""
+    return f"{head_line}" + _wrap_marker(safe_id, c_body or "<!-- TODO -->")
+
+
+def _render_extra_readme_section(sec: str, cfg: dict, *, lang: str, is_zh: bool, name: str, stack: str, slug: str) -> str:
+    """Render optional built-in preset blocks (usage/config/contributing/changelog/roadmap/faq) or custom blocks."""
+    if sec not in _README_EXTRA_SECTIONS:
+        return _render_custom_readme_block(sec, cfg, lang=lang, is_zh=is_zh)
+    title = _lang_meta(lang)[sec]
+    if sec == "roadmap":
+        return f"{title}\n\n" + _wrap_marker("roadmap", _render_roadmap_body(cfg, lang, is_zh))
+    body = str(_lang_field(cfg, lang, f"{sec}_text") or "").strip()
+    if not body:
+        rel_url = f"https://github.com/{slug}/releases" if slug else "CHANGELOG.md"
+        defaults = {
+            "usage": _default_usage_body(name, stack),
+            "config": (
+                "| 變數 / 欄位 | 說明 | 預設值 |\n| --- | --- | --- |\n| `PORT` | 服務監聽埠號 | `8000` |"
+                if is_zh
+                else "| Variable / Key | Description | Default |\n| --- | --- | --- |\n| `PORT` | Server listening port | `8000` |"
+            ),
+            "contributing": _default_contributing_body(cfg, is_zh),
+            "changelog": (
+                f"完整版本更新紀錄請參閱 [Releases]({rel_url})。"
+                if is_zh
+                else f"See [Releases]({rel_url}) for the full version history."
+            ),
+            "faq": (
+                "**Q: 如何回報問題或提出功能建議？**\n\n請直接建立 GitHub Issue 並附上重現步驟。"
+                if is_zh
+                else "**Q: How do I report a bug or request a feature?**\n\nOpen a GitHub Issue with reproduction steps or details."
+            ),
+        }
+        body = defaults[sec]
+    return f"{title}\n\n" + _wrap_marker(sec, body)
+
+
+def _render_readme_header(cfg: dict, *, lang: str, name: str) -> str:
+    hdr = [f"# {name}"]
+    switcher = _build_lang_switcher(_normalize_readme_langs(cfg), lang)
+    if switcher:
+        hdr.append(f"\n{switcher}")
+    desc = str(_lang_field(cfg, lang, "description", "description_zh") or "").strip()
+    if desc:
+        hdr.append("\n" + _wrap_marker("description", desc))
+    return "\n".join(hdr)
+
+
+def _render_readme_features(cfg: dict, *, lang: str, is_zh: bool) -> str:
+    raw_feats = _lang_field(cfg, lang, "features", "features_zh") or []
+    if isinstance(raw_feats, str):
+        feat_list = [x.strip().lstrip("-* ").strip() for x in raw_feats.splitlines() if x.strip()]
+    else:
+        feat_list = [str(x).strip() for x in raw_feats if str(x).strip()]
+    if not feat_list:
+        feat_list = (
+            ["輕量零相依核心設計", "完整單元測試與自動化檢查"]
+            if is_zh
+            else ["Lightweight, maintainable architecture", "Automated verification and test coverage"]
+        )
+    title = _lang_meta(lang)["features"]
+    return title + "\n\n" + _wrap_marker("features", "\n".join(f"- {f}" for f in feat_list))
+
+
+def _render_readme_install(cfg: dict, *, lang: str, name: str, stack: str, slug: str) -> str:
+    title = _lang_meta(lang)["install"]
+    cmd = str(_lang_field(cfg, lang, "install_cmd") or "").strip()
+    if not cmd:
+        repo = slug or "owner/repo"
+        if stack == "python":
+            cmd = f"git clone https://github.com/{repo}.git\ncd {name}\npip install -e ."
+        elif stack == "node":
+            cmd = f"git clone https://github.com/{repo}.git\ncd {name}\nnpm install\nnpm run dev"
+        else:
+            cmd = f"git clone https://github.com/{repo}.git\ncd {name}"
+    return f"{title}\n\n" + _wrap_marker("install", f"```bash\n{cmd}\n```")
+
+
+def _render_readme_dev(cfg: dict, *, lang: str, stack: str) -> str:
+    title = _lang_meta(lang)["dev"]
+    cmd = str(_lang_field(cfg, lang, "dev_cmd") or "").strip()
+    if not cmd:
+        cmd = {"python": "python -m unittest discover -s tests", "node": "npm test"}.get(
+            stack, "# Run project checks here"
+        )
+    return f"{title}\n\n" + _wrap_marker("dev", f"```bash\n{cmd}\n```")
+
+
+def _render_readme_license(cfg: dict, *, lang: str, is_zh: bool) -> str:
+    title = _lang_meta(lang)["license"]
+    spdx = str(cfg.get("license_spdx") or "MIT").strip()
+    author = str(cfg.get("author") or "").strip()
+    if is_zh:
+        body = f"本專案採用 [{spdx}](LICENSE) 授權條款釋出" + (f"（© {author}）。" if author else "。")
+    else:
+        body = f"Distributed under the [{spdx}](LICENSE) License" + (f". Copyright (c) {author}." if author else ".")
+    return f"{title}\n\n" + _wrap_marker("license", body)
 
 
 def build_readme_markdown(cfg: dict, *, lang: str = "en") -> str:
     """Assemble modular README Markdown with azu marker comments for safe partial updates."""
     is_zh = lang.lower().startswith("zh")
     name = str(cfg.get("project_name") or "My Project").strip()
-    desc = str(_lang_field(cfg, lang, "description", "description_zh") or "").strip()
     sections = list(cfg.get("sections") or ["header", "badges", "features", "install", "tree", "dev", "license"])
     stack = str(cfg.get("stack") or "generic").strip().lower()
-    spdx = str(cfg.get("license_spdx") or "MIT").strip()
-    author = str(cfg.get("author") or "").strip()
     slug = str(cfg.get("repo_slug") or "").strip()
+
+    def _render_tree() -> str:
+        tree_str = str(cfg.get("tree_text") or "").strip()
+        return f"{_lang_meta(lang)['tree']}\n\n" + _wrap_marker("tree", f"```text\n{tree_str}\n```") if tree_str else ""
+
+    renderers = {
+        "header": lambda: _render_readme_header(cfg, lang=lang, name=name),
+        "badges": lambda: (b := _build_badges_md(cfg)) and _wrap_marker("badges", b) or "",
+        "features": lambda: _render_readme_features(cfg, lang=lang, is_zh=is_zh),
+        "install": lambda: _render_readme_install(cfg, lang=lang, name=name, stack=stack, slug=slug),
+        "tree": _render_tree,
+        "dev": lambda: _render_readme_dev(cfg, lang=lang, stack=stack),
+        "license": lambda: _render_readme_license(cfg, lang=lang, is_zh=is_zh),
+    }
 
     parts: list[str] = []
     for sec in sections:
-        if sec == "header":
-            hdr = [f"# {name}"]
-            langs = _normalize_readme_langs(cfg)
-            switcher = _build_lang_switcher(langs, lang)
-            if switcher:
-                hdr.append(f"\n{switcher}")
-            if desc:
-                hdr.append("\n" + _wrap_marker("description", desc))
-            parts.append("\n".join(hdr))
-        elif sec == "badges":
-            b_md = _build_badges_md(cfg)
-            if b_md:
-                parts.append(_wrap_marker("badges", b_md))
-        elif sec == "features":
-            raw_feats = _lang_field(cfg, lang, "features", "features_zh") or []
-            if isinstance(raw_feats, str):
-                feat_list = [x.strip().lstrip("-* ").strip() for x in raw_feats.splitlines() if x.strip()]
-            else:
-                feat_list = [str(x).strip() for x in raw_feats if str(x).strip()]
-            if not feat_list:
-                feat_list = (
-                    ["輕量零相依核心設計", "完整單元測試與自動化檢查"]
-                    if is_zh
-                    else ["Lightweight, maintainable architecture", "Automated verification and test coverage"]
-                )
-            title = _lang_meta(lang)["features"]
-            parts.append(title + "\n\n" + _wrap_marker("features", "\n".join(f"- {f}" for f in feat_list)))
-        elif sec == "install":
-            title = _lang_meta(lang)["install"]
-            custom_install = str(_lang_field(cfg, lang, "install_cmd") or "").strip()
-            if not custom_install:
-                if stack == "python":
-                    custom_install = f"git clone https://github.com/{slug or 'owner/repo'}.git\ncd {name}\npip install -e ."
-                elif stack == "node":
-                    custom_install = f"git clone https://github.com/{slug or 'owner/repo'}.git\ncd {name}\nnpm install\nnpm run dev"
-                else:
-                    custom_install = f"git clone https://github.com/{slug or 'owner/repo'}.git\ncd {name}"
-            parts.append(f"{title}\n\n" + _wrap_marker("install", f"```bash\n{custom_install}\n```"))
-        elif sec == "tree":
-            tree_str = str(cfg.get("tree_text") or "").strip()
-            if tree_str:
-                title = _lang_meta(lang)["tree"]
-                parts.append(f"{title}\n\n" + _wrap_marker("tree", f"```text\n{tree_str}\n```"))
-        elif sec == "dev":
-            title = _lang_meta(lang)["dev"]
-            custom_dev = str(_lang_field(cfg, lang, "dev_cmd") or "").strip()
-            if not custom_dev:
-                if stack == "python":
-                    custom_dev = "python -m unittest discover -s tests"
-                elif stack == "node":
-                    custom_dev = "npm test"
-                else:
-                    custom_dev = "# Run project checks here"
-            parts.append(f"{title}\n\n" + _wrap_marker("dev", f"```bash\n{custom_dev}\n```"))
-        elif sec == "license":
-            title = _lang_meta(lang)["license"]
-            if is_zh:
-                body = f"本專案採用 [{spdx}](LICENSE) 授權條款釋出" + (f"（© {author}）。" if author else "。")
-            else:
-                body = f"Distributed under the [{spdx}](LICENSE) License" + (f". Copyright (c) {author}." if author else ".")
-            parts.append(f"{title}\n\n" + _wrap_marker("license", body))
-        else:
-            extra_md = _render_extra_readme_section(sec, cfg, lang=lang, is_zh=is_zh, name=name, stack=stack, slug=slug)
-            if extra_md:
-                parts.append(extra_md)
-
+        fn = renderers.get(sec)
+        md = fn() if fn is not None else _render_extra_readme_section(
+            sec, cfg, lang=lang, is_zh=is_zh, name=name, stack=stack, slug=slug
+        )
+        if md:
+            parts.append(md)
     return "\n\n".join(p.strip("\n") for p in parts if p.strip()) + "\n"
 
 
@@ -1037,15 +1067,21 @@ def preview_docs(root: Path, data: dict) -> dict:
     targets = set(data.get("targets") or ["readme", "license"])
     partial_mode = bool(data.get("partial_update"))
 
+    raw_overrides = data.get("raw_overrides") if isinstance(data.get("raw_overrides"), dict) else {}
+
     if "license" in targets:
         lic_key = _normalize_license_key(str(data.get("license_key") or "mit"), default="mit")
         detail = get_license_detail(lic_key, allow_remote=bool(data.get("allow_remote", True)))
         body = detail.get("body") or ""
-        rendered = render_license_text(
-            body,
-            year=str(data.get("year") or datetime.datetime.now().year),
-            fullname=str(data.get("author") or "Author"),
-        ) if body else ""
+        lic_ov = raw_overrides.get("LICENSE")
+        if isinstance(lic_ov, str) and lic_ov.strip():
+            rendered = lic_ov
+        else:
+            rendered = render_license_text(
+                body,
+                year=str(data.get("year") or datetime.datetime.now().year),
+                fullname=str(data.get("author") or "Author"),
+            ) if body else ""
         lic_fp = base / "LICENSE"
         exists = lic_fp.is_file()
         old_txt = lic_fp.read_text(encoding="utf-8", errors="replace") if exists else ""
@@ -1056,7 +1092,7 @@ def preview_docs(root: Path, data: dict) -> dict:
             rendered,
             compute_diff=bool(rendered),
             spdx_id=detail.get("spdx_id") or lic_key.upper(),
-            requires_fetch=bool(not body),
+            requires_fetch=bool(not rendered),
             fetch_error=detail.get("fetch_error", ""),
         )
 
@@ -1191,11 +1227,15 @@ def handle_repo_docs_post(handler, req_path: str, data: dict, *, default_root: P
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="AZUSTOCK Repo Docs Studio (README & LICENSE Generator)")
     ap.add_argument("--root", default="", help="Default target repository directory")
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=0)
-    ap.add_argument("--no-browser", "--no-open", dest="no_browser", action="store_true")
+    ap.add_argument("--host", default="127.0.0.1", help="Local server bind host (default: 127.0.0.1)")
+    ap.add_argument("--port", type=int, default=0, help="Port to bind (0 for automatic)")
+    ap.add_argument("--no-browser", "--no-open", dest="no_browser", action="store_true", help="Do not open browser automatically")
     args = ap.parse_args(argv)
-    default_root = Path(args.root).resolve() if args.root else ROOT_DIR
+    try:
+        from . import paths as _azu_paths
+    except ImportError:
+        from tools import paths as _azu_paths
+    default_root = _azu_paths.resolve_work_root(args.root or None)
 
     def _on_get(handler, req_path: str, _qs: dict) -> bool:
         if req_path == "/api/docs/default-root":

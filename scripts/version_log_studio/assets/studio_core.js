@@ -312,8 +312,10 @@ function enhancePreviewScopeTabs(pv) {
       if (scroller) {
         const sRect = scroller.getBoundingClientRect();
         const bRect = tabBar.getBoundingClientRect();
-        if (bRect.top <= sRect.top + 1 && scroller.scrollTop > tabBar.offsetTop) {
-          scroller.scrollTo({ top: Math.max(0, tabBar.offsetTop), behavior: 'smooth' });
+        const prevSib = tabBar.previousElementSibling;
+        const naturalTop = prevSib ? Math.max(0, scroller.scrollTop + (prevSib.getBoundingClientRect().bottom - sRect.top)) : 0;
+        if (bRect.top <= sRect.top + 1 && scroller.scrollTop > naturalTop + 1) {
+          scroller.scrollTo({ top: naturalTop, behavior: 'smooth' });
         }
       }
     };
@@ -388,8 +390,10 @@ function _flashEditorLine(ta, charPos) {
 function _scrollPreviewColTo(node) {
   const scroller = document.getElementById('md-preview-scroll') || document.getElementById('preview-col');
   if (!scroller || !node || node.closest('[hidden]')) return;
-  const tabBar = scroller.querySelector('.azu-preview-tabs');
-  const stickyOffset = tabBar ? (tabBar.offsetHeight + 8) : 0;
+  const stickyH = typeof window.azuMeasureStickyTop === 'function'
+    ? window.azuMeasureStickyTop(scroller, null, node)
+    : ((scroller.querySelector('.azu-preview-tabs')?.offsetHeight) || 0);
+  const stickyOffset = stickyH ? (stickyH + 10) : 0;
   const sRect = scroller.getBoundingClientRect();
   const tRect = node.getBoundingClientRect();
   const pad = Math.max(stickyOffset, scroller.clientHeight * 0.24);
@@ -606,10 +610,16 @@ function _jumpBlocksViewToLine(lines, lineNo) {
     target = findTarget();
     if (!target) return;
   }
-  const wrapRect = wrap.getBoundingClientRect();
-  const targetRect = target.getBoundingClientRect();
-  const nextTop = Math.max(0, wrap.scrollTop + (targetRect.top - wrapRect.top) - 12);
-  wrap.scrollTo({ top: nextTop, behavior: 'smooth' });
+  if (typeof window.azuScrollCardIntoView === 'function') {
+    window.azuScrollCardIntoView(wrap, target, { align: 'start', padTop: 12, sync: true });
+  } else {
+    const tb = wrap.querySelector(':scope > .azu-block-toolbar');
+    const stickyOffset = tb ? tb.offsetHeight : 0;
+    const wrapRect = wrap.getBoundingClientRect();
+    const targetRect = target.getBoundingClientRect();
+    const nextTop = Math.max(0, wrap.scrollTop + (targetRect.top - wrapRect.top) - stickyOffset - 12);
+    wrap.scrollTo({ top: nextTop, behavior: 'smooth' });
+  }
   _flashPreviewNode(target);
 }
 
@@ -643,8 +653,10 @@ function syncPreviewScrollToLine(lineNo, { scopeIdx = null, flash = true, onlyIf
   const scroller = document.getElementById('md-preview-scroll') || document.getElementById('preview-col');
   let shouldScroll = true;
   if (onlyIfOffscreen && scroller && target && !target.closest('[hidden]')) {
-    const tabBar = scroller.querySelector('.azu-preview-tabs');
-    const stickyOffset = tabBar ? (tabBar.offsetHeight + 8) : 0;
+    const stickyH = typeof window.azuMeasureStickyTop === 'function'
+      ? window.azuMeasureStickyTop(scroller, null, target)
+      : ((scroller.querySelector('.azu-preview-tabs')?.offsetHeight) || 0);
+    const stickyOffset = stickyH ? (stickyH + 8) : 0;
     const sRect = scroller.getBoundingClientRect();
     const tRect = target.getBoundingClientRect();
     if (tRect.top >= sRect.top + stickyOffset + 8 && tRect.bottom <= sRect.bottom - 16) {
@@ -684,16 +696,35 @@ function renderTagPaletteControls() {
   if (sel._azuColorSelect) sel._azuColorSelect.sync();
   const presets = getLogSectionPresets();
   const bar = document.getElementById('tag-bar');
+  const curEdVal = (document.getElementById('log-editor')?.value || '');
+  const curIsScoped = typeof parseLogMdToDoc === 'function' && parseLogMdToDoc(curEdVal).mode === 'scoped';
+  const secPrefix = curIsScoped ? '###' : '##';
+  const secLvlTag = curIsScoped ? 'H3' : 'H2';
+  bar.dataset.vlsScoped = curIsScoped ? '1' : '0';
   const secItems = presets.map(sec =>
-    `<button class="tag-menu-item" data-sec="${esc(sec.name)}" type="button" title="依標準順序插入或跳轉至 ## ${esc(sec.name)} 小節"><span class="tm-left"><span class="tm-dot" style="background:${esc(sec.color)};"></span><span>## ${esc(sec.name)}</span></span></button>`
+    `<button class="tag-menu-item" data-sec="${esc(sec.name)}" type="button" title="依標準順序插入或跳轉至 ## ${esc(sec.name)} 小節"><span class="tm-left"><span class="tm-dot" style="background:${esc(sec.color)};"></span><span>${secPrefix} ${esc(sec.name)}</span></span><span class="tm-lvl">${secLvlTag}</span></button>`
   ).join('');
   const secMenuHtml = `<div class="azu-menu-wrap" id="sec-menu-wrap">
     <button type="button" class="tag-menu-btn" id="sec-menu-btn" title="插入或跳轉至預設 ## H2 小節"><span>## 插入小節 (${presets.length}) ▾</span></button>
     <div class="azu-menu-pop left tag-menu-pop" role="menu">
       ${secItems}
       <div class="tag-menu-div"></div>
-      <button type="button" id="add-scope-menu-btn" class="tag-menu-item ui-font" title="新增 ## Scope 分組（雙層 Scoped Changelog 格式）"><span>+ 新增分組 (Scope)</span></button>
       <button type="button" id="sec-cfg-btn" class="tag-menu-item ui-font" title="自訂預設小節色票與分組 (Scope) 模板"><span>自訂小節與分組…</span></button>
+    </div>
+  </div>`;
+  const scopePresets = typeof getLogScopePresets === 'function' ? getLogScopePresets() : [];
+  const scopePresetItems = scopePresets.map(sp => {
+    const spName = String(typeof sp === 'string' ? sp : (sp && sp.name) || '').trim();
+    if (!spName) return '';
+    return `<button class="tag-menu-item" data-add-scope="${esc(spName)}" type="button" title="快速新增此 Scope 分組"><span class="tm-left"><span class="tm-scope-ico">§</span><span>${esc(spName)}</span></span><span class="tm-lvl scope">Scope</span></button>`;
+  }).filter(Boolean).join('');
+  const scopeMenuHtml = `<div class="azu-menu-wrap" id="scope-menu-wrap">
+    <button type="button" class="tag-menu-btn" id="scope-menu-btn" title="新增或管理 ## Scope 雙層分組"><span>Scope ▾</span></button>
+    <div class="azu-menu-pop left tag-menu-pop" role="menu">
+      <button type="button" id="add-scope-menu-btn" class="tag-menu-item ui-font" title="新增 ## Scope 分組（雙層 Scoped Changelog 格式）"><span>+ 新增分組 (Scope)</span></button>
+      ${scopePresetItems ? `<div class="tag-menu-div"></div>${scopePresetItems}` : ''}
+      <div class="tag-menu-div"></div>
+      <button type="button" id="scope-cfg-btn" class="tag-menu-item ui-font" title="自訂預設小節與分組 (Scope) 模板"><span>分組模板…</span></button>
     </div>
   </div>`;
   const tagItems = keys.map(k => {
@@ -711,7 +742,7 @@ function renderTagPaletteControls() {
     <button type="button" id="mode-raw-btn" class="ed-mode-btn ${state.edMode !== 'blocks' ? 'active' : ''}">文字檢視</button>
     <button type="button" id="mode-blocks-btn" class="ed-mode-btn ${state.edMode === 'blocks' ? 'active' : ''}">積木檢視</button>
   </span>`;
-  bar.innerHTML = secMenuHtml + tagMenuHtml + sortHtml + modeHtml;
+  bar.innerHTML = secMenuHtml + scopeMenuHtml + tagMenuHtml + sortHtml + modeHtml;
   const insertAtCursor = (ins) => {
     if (state.edMode === 'blocks') {
       const ta = document.getElementById('log-editor');
@@ -754,12 +785,18 @@ function renderTagPaletteControls() {
   bar.querySelectorAll('[data-ins]').forEach(btn => {
     btn.onclick = () => insertAtCursor(btn.dataset.ins);
   });
+  bar.querySelectorAll('[data-add-scope]').forEach(btn => {
+    btn.onclick = () => addNewLogScope(btn.dataset.addScope || '');
+  });
   if (window.azuBindDropdownMenu) {
     window.azuBindDropdownMenu(document.getElementById('sec-menu-wrap'), document.getElementById('sec-menu-btn'));
+    window.azuBindDropdownMenu(document.getElementById('scope-menu-wrap'), document.getElementById('scope-menu-btn'));
     window.azuBindDropdownMenu(document.getElementById('tag-menu-wrap'), document.getElementById('tag-menu-btn'));
   }
   const addScopeMenuBtn = document.getElementById('add-scope-menu-btn');
   if (addScopeMenuBtn) addScopeMenuBtn.onclick = () => addNewLogScope();
+  const scopeCfgBtn = document.getElementById('scope-cfg-btn');
+  if (scopeCfgBtn) scopeCfgBtn.onclick = () => toggleSectionPresetsPanel(true, 'scope');
   const cfgBtn = document.getElementById('sec-cfg-btn');
   if (cfgBtn) cfgBtn.onclick = () => toggleSectionPresetsPanel();
   const sortBtn = document.getElementById('sort-h2-btn');
@@ -769,14 +806,57 @@ function renderTagPaletteControls() {
   if (rawBtn) rawBtn.onclick = () => setLogEditorMode('raw');
   if (blkBtn) blkBtn.onclick = () => setLogEditorMode('blocks');
   const _logEd = document.getElementById('log-editor');
-  if (_logEd && window.AzuCm6MdEditor && typeof window.AzuCm6MdEditor.attach === 'function') {
-    window.AzuCm6MdEditor.attach(_logEd);
-  } else if (_logEd && window.azuAttachMdHighlighter) {
-    window.azuAttachMdHighlighter(_logEd, {
-      getSectionColor: getLogSectionColor,
-      onBeforeEdit: () => pushEditorSnapshot(true),
-      onAfterEdit: () => pushEditorSnapshot(true),
+  let _cm6LoadPromise = null;
+  function ensureCm6MdEditor() {
+    if (!_logEd) return Promise.resolve(false);
+    if (window.AzuCm6MdEditor && typeof window.AzuCm6MdEditor.attach === 'function') {
+      if (!_logEd.dataset.azuCm6Attached) {
+        _logEd.dataset.azuCm6Attached = '1';
+        window.AzuCm6MdEditor.attach(_logEd);
+      }
+      return Promise.resolve(true);
+    }
+    if (_cm6LoadPromise) return _cm6LoadPromise;
+    _cm6LoadPromise = new Promise((resolve) => {
+      const s = document.createElement('script');
+      s.src = '/assets/vls/cm6_md_editor.min.js';
+      s.async = true;
+      s.onload = () => {
+        if (window.AzuCm6MdEditor && typeof window.AzuCm6MdEditor.attach === 'function' && !_logEd.dataset.azuCm6Attached) {
+          _logEd.dataset.azuCm6Attached = '1';
+          window.AzuCm6MdEditor.attach(_logEd);
+        }
+        resolve(true);
+      };
+      s.onerror = () => {
+        _cm6LoadPromise = null;
+        if (window.azuAttachMdHighlighter && !_logEd.dataset.azuFallbackAttached) {
+          _logEd.dataset.azuFallbackAttached = '1';
+          window.azuAttachMdHighlighter(_logEd, {
+            getSectionColor: getLogSectionColor,
+            onBeforeEdit: () => pushEditorSnapshot(true),
+            onAfterEdit: () => pushEditorSnapshot(true),
+          });
+        }
+        resolve(false);
+      };
+      document.head.appendChild(s);
     });
+    return _cm6LoadPromise;
+  }
+  window.azuEnsureCm6MdEditor = ensureCm6MdEditor;
+  if (_logEd) {
+    const _triggerCm6 = () => { ensureCm6MdEditor(); };
+    _logEd.addEventListener('focus', _triggerCm6, { once: true });
+    _logEd.addEventListener('pointerdown', _triggerCm6, { once: true });
+    if (rawBtn) rawBtn.addEventListener('click', _triggerCm6, { once: true });
+    if (state.edMode === 'raw') {
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(_triggerCm6, { timeout: 1200 });
+      } else {
+        setTimeout(_triggerCm6, 400);
+      }
+    }
   }
   setLogEditorMode(state.edMode);
 }
@@ -888,7 +968,10 @@ function toggleSectionPresetsPanel(forceOpen = null, focusTarget = '') {
       }
       if (focusTarget === 'scope') {
         const target = panel.querySelector('#scope-cfg-reset') || panel.querySelector('#scope-cfg-list');
-        if (target) target.scrollIntoView({ block: 'start' });
+        if (target) {
+          if (typeof window.azuScrollCardIntoView === 'function') window.azuScrollCardIntoView(null, target, { align: 'start', padTop: 12, sync: true });
+          else target.scrollIntoView({ block: 'start' });
+        }
       }
     } else if (dlg.open) {
       dlg.close();
@@ -1049,6 +1132,7 @@ function renderSectionPresetsPanel() {
 }
 
 function _parseSectionBlocks(sLines) {
+  const baseLine = Number(arguments[1]) || 1;
   const blocks = [];
   const orderedByLvl = [0, 0, 0, 0];
   const bulletByLvl = [0, 0, 0, 0];
@@ -1063,6 +1147,7 @@ function _parseSectionBlocks(sLines) {
     const ln = sLines[i];
     if (!ln.trim()) { i++; continue; }
 
+    const blkLine = baseLine + i;
     // Fenced code block (``` or ~~~, optional leading indent)
     const fm = ln.match(/^([ ]{0,4})(`{3,}|~{3,})(.*)$/);
     if (fm) {
@@ -1078,14 +1163,14 @@ function _parseSectionBlocks(sLines) {
         i++;
       }
       if (i < sLines.length) i++;
-      blocks.push({ type: 'code', lang, fence, code: codeLines.join('\n'), indent });
+      blocks.push({ type: 'code', lang, fence, code: codeLines.join('\n'), indent, _srcLine: blkLine });
       continue;
     }
 
     // Standalone media line ![alt](src) (optional leading indent)
     const mm = ln.match(/^([ ]{0,4})!\[([^\]]*)\]\(([^)]+)\)\s*$/);
     if (mm) {
-      blocks.push({ type: 'media', alt: mm[2], src: mm[3], indent: mm[1].length >= 2 });
+      blocks.push({ type: 'media', alt: mm[2], src: mm[3], indent: mm[1].length >= 2, _srcLine: blkLine });
       i++;
       continue;
     }
@@ -1119,7 +1204,7 @@ function _parseSectionBlocks(sLines) {
         itemLines.push(sLines[i].replace(stripRe, ''));
         i++;
       }
-      blocks.push({ type: 'item', text: itemLines.join('\n'), level, _parsedStyle: parsedStyle });
+      blocks.push({ type: 'item', text: itemLines.join('\n'), level, _parsedStyle: parsedStyle, _srcLine: blkLine });
       continue;
     }
 
@@ -1134,7 +1219,7 @@ function _parseSectionBlocks(sLines) {
       rawLines.push(indent ? sLines[i].replace(/^[ ]{2,4}/, '') : sLines[i]);
       i++;
     }
-    blocks.push({ type: 'raw', text: rawLines.join('\n'), indent });
+    blocks.push({ type: 'raw', text: rawLines.join('\n'), indent, _srcLine: blkLine });
   }
   const levelStyles = [0, 1, 2, 3].map((lvl) => {
     if (bulletByLvl[lvl] > orderedByLvl[lvl]) return 'bullet';
@@ -1284,18 +1369,20 @@ function _computeBlockLineMap(doc) {
   return map;
 }
 
-function _splitScopeH3(sLines) {
+function _splitScopeH3(sLines, baseLine = 1) {
   const introLines = [];
   const rawH3s = [];
   let cur = null;
   let fenceMark = '';
-  for (const line of sLines) {
+  for (let idx = 0; idx < sLines.length; idx++) {
+    const line = sLines[idx];
+    const lineNo = baseLine + idx;
     const fm = _matchFenceLine(line);
     if (fm && !fenceMark) fenceMark = fm.marker;
     else if (fenceMark && _isFenceClose(fm, fenceMark)) fenceMark = '';
     if (!fenceMark && /^###[ \t]+(.+)$/.test(line)) {
       const heading = line.replace(/^###[ \t]+/, '').trim();
-      cur = { heading, lines: [] };
+      cur = { heading, lines: [], srcLine: lineNo, bodyStartLine: lineNo + 1 };
       rawH3s.push(cur);
       continue;
     }
@@ -1305,42 +1392,89 @@ function _splitScopeH3(sLines) {
   return { intro: introLines.join('\n').trim(), rawH3s };
 }
 
+function _buildParsedLineMap(doc) {
+  const map = new Map();
+  if (doc._preambleSrcLine) map.set('preamble', doc._preambleSrcLine);
+  if (doc.mode === 'scoped' && Array.isArray(doc.scopes)) {
+    doc.scopes.forEach((scope, spIdx) => {
+      if (scope._srcLine) map.set(`scope:${spIdx}`, scope._srcLine);
+      (scope.sections || []).forEach((sec, sIdx) => {
+        if (sec._srcLine) map.set(`sec:${spIdx}:${sIdx}`, sec._srcLine);
+        (sec.blocks || []).forEach((blk, bIdx) => {
+          if (blk._srcLine) map.set(`blk:${spIdx}:${sIdx}:${bIdx}`, blk._srcLine);
+        });
+      });
+    });
+  } else {
+    (doc.sections || []).forEach((sec, sIdx) => {
+      if (sec._srcLine) map.set(`sec:flat:${sIdx}`, sec._srcLine);
+      (sec.blocks || []).forEach((blk, bIdx) => {
+        if (blk._srcLine) map.set(`blk:flat:${sIdx}:${bIdx}`, blk._srcLine);
+      });
+    });
+  }
+  return map;
+}
+
 function parseLogMdToDoc(mdText) {
   const lines = String(mdText || '').replace(/^\ufeff/, '').replace(/\r\n/g, '\n').split('\n');
   const preambleLines = [];
+  let preambleSrcLine = 0;
   const rawSections = [];
   let curSec = null;
   let fenceMark = '';
 
-  for (const line of lines) {
+  for (let idx = 0; idx < lines.length; idx++) {
+    const line = lines[idx];
+    const lineNo = idx + 1;
     const fm = _matchFenceLine(line);
     if (fm && !fenceMark) fenceMark = fm.marker;
     else if (fenceMark && _isFenceClose(fm, fenceMark)) fenceMark = '';
     if (!fenceMark && /^##[ \t]+(.+)$/.test(line)) {
       const heading = line.replace(/^##[ \t]+/, '').trim();
-      curSec = { heading, lines: [] };
+      curSec = { heading, lines: [], srcLine: lineNo, bodyStartLine: lineNo + 1 };
       rawSections.push(curSec);
       continue;
     }
     if (curSec) curSec.lines.push(line);
-    else preambleLines.push(line);
+    else {
+      if (!preambleSrcLine && line.trim()) preambleSrcLine = lineNo;
+      preambleLines.push(line);
+    }
   }
 
   const preamble = preambleLines.join('\n').trimEnd();
-  const split = rawSections.map((rs) => ({ heading: rs.heading, ..._splitScopeH3(rs.lines) }));
+  const split = rawSections.map((rs) => ({
+    heading: rs.heading,
+    srcLine: rs.srcLine,
+    ..._splitScopeH3(rs.lines, rs.bodyStartLine),
+  }));
   const isScoped = split.length >= 2 && split.every((s) => s.rawH3s.length >= 1);
 
   if (isScoped) {
     const scopes = split.map((sp) => ({
       heading: sp.heading,
       preamble: sp.intro,
-      sections: sp.rawH3s.map((h3) => ({ heading: h3.heading, ..._parseSectionBlocks(h3.lines) })),
+      _srcLine: sp.srcLine,
+      sections: sp.rawH3s.map((h3) => ({
+        heading: h3.heading,
+        _srcLine: h3.srcLine,
+        ..._parseSectionBlocks(h3.lines, h3.bodyStartLine),
+      })),
     }));
-    return { mode: 'scoped', preamble, scopes, sections: [] };
+    const doc = { mode: 'scoped', preamble, _preambleSrcLine: preambleSrcLine, scopes, sections: [] };
+    doc._parsedLineMap = _buildParsedLineMap(doc);
+    return doc;
   }
 
-  const sections = rawSections.map((rs) => ({ heading: rs.heading, ..._parseSectionBlocks(rs.lines) }));
-  return { mode: 'flat', preamble, scopes: [], sections };
+  const sections = rawSections.map((rs) => ({
+    heading: rs.heading,
+    _srcLine: rs.srcLine,
+    ..._parseSectionBlocks(rs.lines, rs.bodyStartLine),
+  }));
+  const doc = { mode: 'flat', preamble, _preambleSrcLine: preambleSrcLine, scopes: [], sections };
+  doc._parsedLineMap = _buildParsedLineMap(doc);
+  return doc;
 }
 
 function serializeLogDocToMd(doc) {
@@ -1565,7 +1699,40 @@ function setLogEditorMode(mode) {
   if (ta && ta._azuMdHl) ta._azuMdHl.setVisible(state.edMode !== 'blocks');
   else if (ta) ta.style.display = state.edMode === 'blocks' ? 'none' : '';
   if (wrap) wrap.classList.toggle('active', state.edMode === 'blocks');
-  if (state.edMode === 'blocks') renderLogBlocks();
+  if (state.edMode === 'blocks') {
+    renderLogBlocks();
+  } else {
+    _syncBlockMeterControls(null);
+  }
+}
+
+function _syncBlockMeterControls(opts) {
+  const lbl = document.getElementById('ed-char-meter-lbl');
+  const stats = document.getElementById('ed-block-stats');
+  const acts = document.getElementById('ed-block-acts');
+  const expBtn = document.getElementById('lb-expand-all-btn');
+  const colBtn = document.getElementById('lb-collapse-all-btn');
+  if (!opts || state.edMode !== 'blocks') {
+    if (lbl) lbl.style.display = '';
+    if (stats) { stats.style.display = 'none'; stats.innerHTML = ''; }
+    if (acts) acts.style.display = 'none';
+    return;
+  }
+  if (lbl) lbl.style.display = 'none';
+  if (stats) {
+    stats.innerHTML = opts.statsHtml || '';
+    stats.style.display = opts.statsHtml ? 'inline-flex' : 'none';
+    if (typeof window.azuTranslateTree === 'function') window.azuTranslateTree(stats);
+  }
+  if (acts) acts.style.display = 'inline-flex';
+  if (expBtn) {
+    expBtn.disabled = !opts.anyCollapsed;
+    expBtn.onclick = opts.onExpandAll || null;
+  }
+  if (colBtn) {
+    colBtn.disabled = !opts.anyExpanded;
+    colBtn.onclick = opts.onCollapseAll || null;
+  }
 }
 
 function _bindMediaBlockPreview(row, blk, commitDoc) {
@@ -1636,14 +1803,12 @@ let _lbCollapsedMap = {};
 
 function _studioAutoSizeTa(el, minPx = 30, maxPx = 220) {
   if (!el) return;
-  if (el.dataset.azuTaExpanded === '1') {
-    el.style.height = 'auto';
-    el.style.height = Math.min(6000, Math.max((el.scrollHeight || minPx) + 2, minPx)) + 'px';
-    return;
-  }
-  if (window.azuAutoResizeTextarea) { window.azuAutoResizeTextarea(el, { minPx, maxPx }); return; }
+  const limit = el.dataset.azuTaExpanded === '1' ? 6000 : maxPx;
+  if (window.azuAutoResizeTextarea) { window.azuAutoResizeTextarea(el, { minPx, maxPx: limit }); return; }
   el.style.height = 'auto';
-  el.style.height = Math.max(minPx, Math.min((el.scrollHeight || minPx) + 2, maxPx)) + 'px';
+  const rawH = (el.scrollHeight || minPx) + 2;
+  el.style.height = Math.max(minPx, Math.min(rawH, limit)) + 'px';
+  el.style.overflowY = rawH > limit ? 'auto' : 'hidden';
 }
 
 function _studioClearDragClasses(wrap) {
@@ -1684,7 +1849,7 @@ function _studioBuildLogSectionCard(ctx, sec, scopeIdx, sIdx) {
       </span>
       <span class="lb-head-right">
         <span class="lb-style-wrap">
-          <button type="button" class="azu-block-btn lb-act-btn" data-lb-style aria-haspopup="true" aria-expanded="false" title="設定此小節的各層編號與項目符號">${esc(styleLbl)} ▾</button>
+          <button type="button" class="azu-block-btn lb-act-btn" data-lb-style aria-haspopup="true" aria-expanded="false" title="設定此小節的各層編號與項目符號"><span>${esc(styleLbl)}</span> ▾</button>
           <div class="lb-style-menu" hidden>
             <div class="lb-style-presets">
               <button type="button" class="lb-style-opt${curMode === 'mixed' ? ' active' : ''}" data-lb-preset="mixed">1. → • 混合層級</button>
@@ -1718,17 +1883,29 @@ function _studioBuildLogSectionCard(ctx, sec, scopeIdx, sIdx) {
   const styleWrap = card.querySelector('.lb-style-wrap');
   const styleBtn = card.querySelector('[data-lb-style]');
   const styleMenu = card.querySelector('.lb-style-menu');
+  styleMenu._lbOwnerWrap = styleWrap;
+  styleMenu._lbOwnerBtn = styleBtn;
+  const closeLbStyleMenu = (m) => {
+    if (!m) return;
+    m.hidden = true;
+    if (m._lbOwnerBtn) m._lbOwnerBtn.setAttribute('aria-expanded', 'false');
+    if (typeof window.azuRestorePopover === 'function') window.azuRestorePopover(m._lbOwnerWrap, m);
+    if (document._azuOpenLbStyleMenu === m) document._azuOpenLbStyleMenu = null;
+  };
   styleBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const willOpen = styleMenu.hidden;
-    document.querySelectorAll('.lb-style-menu:not([hidden])').forEach((m) => {
-      m.hidden = true;
-      const b = m.parentElement && m.parentElement.querySelector('[data-lb-style]');
-      if (b) b.setAttribute('aria-expanded', 'false');
-    });
-    styleMenu.hidden = !willOpen;
-    styleBtn.setAttribute('aria-expanded', String(willOpen));
+    if (document._azuOpenLbStyleMenu) closeLbStyleMenu(document._azuOpenLbStyleMenu);
+    if (willOpen) {
+      styleMenu.hidden = false;
+      styleBtn.setAttribute('aria-expanded', 'true');
+      document._azuOpenLbStyleMenu = styleMenu;
+      if (typeof window.azuPortalPopover === 'function') {
+        window.azuPortalPopover(styleBtn, styleMenu, { align: 'right', offset: 4, fallbackWidth: 196, fallbackHeight: 160 });
+      }
+    }
   });
+  styleMenu.addEventListener('click', (e) => e.stopPropagation());
   styleWrap.addEventListener('click', (e) => e.stopPropagation());
   styleMenu.querySelectorAll('[data-lb-preset]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1795,7 +1972,7 @@ function _studioBuildLogSectionCard(ctx, sec, scopeIdx, sIdx) {
     const indentHtml = `<label style="font-size:11px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" data-lb-ind ${blk.indent ? 'checked' : ''} style="width:auto;" /> 附屬上一條（縮排不中斷編號）</label>`;
     let innerHtml = '';
     if (isItem) {
-      innerHtml = `<textarea rows="1" data-azu-expand="overflow" data-lb-txt placeholder="輸入更新項目內容...">${esc(blk.text || '')}</textarea>`;
+      innerHtml = `<textarea rows="1" data-azu-expand="none" data-lb-txt placeholder="輸入更新項目內容...">${esc(blk.text || '')}</textarea>`;
     } else if (blk.type === 'media') {
       innerHtml = `<div style="display:flex;gap:6px;"><input data-lb-alt placeholder="圖片說明 (alt)" value="${esc(blk.alt || '')}" style="flex:1;" /><input data-lb-src placeholder="圖片路徑或 URL" value="${esc(blk.src || '')}" style="flex:2;" /></div><div class="lb-media-preview"><img class="lb-media-thumb" data-lb-thumb alt="" loading="lazy" /><span class="lb-media-hint" data-lb-mhint></span></div>` + indentHtml;
     } else if (blk.type === 'code') {
@@ -1836,7 +2013,7 @@ function _studioBuildLogSectionCard(ctx, sec, scopeIdx, sIdx) {
 
     if (isItem) {
       const t = row.querySelector('[data-lb-txt]');
-      t.addEventListener('input', () => { autoSizeTa(t, 30, 220); blk.text = t.value; commitDoc(false, { type: 'blk', scopeIdx, sIdx, bIdx }, { flash: false }); });
+      t.addEventListener('input', () => { autoSizeTa(t, 30, 1200); blk.text = t.value; commitDoc(false, { type: 'blk', scopeIdx, sIdx, bIdx }, { flash: false }); });
       t.addEventListener('keydown', (ev) => {
         if (ev.key === 'Tab' && !ev.ctrlKey && !ev.altKey && !ev.metaKey) {
           ev.preventDefault();
@@ -1901,8 +2078,14 @@ function _studioBuildLogSectionCard(ctx, sec, scopeIdx, sIdx) {
     const nextRow = document.querySelector(`.lb-row[data-lb-blk-key="${CSS.escape(`${addKey}:${nextIdx}`)}"]`);
     const field = nextRow && nextRow.querySelector(focusSel);
     if (field) {
-      field.focus();
-      field.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      const blocksWrap = document.getElementById('log-blocks-wrap');
+      if (blocksWrap && typeof window.azuScrollCardIntoView === 'function') {
+        try { field.focus({ preventScroll: true }); } catch { field.focus(); }
+        window.azuScrollCardIntoView(blocksWrap, nextRow || field, { align: 'nearest', padTop: 12, padBottom: 20, sync: true });
+      } else {
+        field.focus();
+        field.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
     }
   };
   addBar.querySelector('[data-add-item]').addEventListener('click', () => addBlockAndFocus({ type: 'item', text: '' }, '[data-lb-txt]'));
@@ -1919,6 +2102,8 @@ function renderLogBlocks(preParsedDoc = null) {
   if (!wrap || !ta) return;
   const doc = preParsedDoc || parseLogMdToDoc(ta.value);
   const isScoped = doc.mode === 'scoped';
+  const _tbar = document.getElementById('tag-bar');
+  if (_tbar && _tbar.dataset.vlsScoped !== (isScoped ? '1' : '0')) renderTagPaletteControls();
 
   const getSectionRef = (scopeIdx, sIdx) => {
     if (isScoped) {
@@ -1932,7 +2117,7 @@ function renderLogBlocks(preParsedDoc = null) {
   let _cachedLineMap = null;
   const syncBlockTarget = (target, opts = {}) => {
     if (!target) return;
-    const lineMap = _cachedLineMap || (_cachedLineMap = _computeBlockLineMap(doc));
+    const lineMap = doc._parsedLineMap || _cachedLineMap || (_cachedLineMap = _computeBlockLineMap(doc));
     const scopeKey = (target.scopeIdx === null || target.scopeIdx === undefined) ? 'flat' : String(target.scopeIdx);
     let key = 'preamble';
     if (target.type === 'blk') key = `blk:${scopeKey}:${target.sIdx}:${target.bIdx}`;
@@ -1944,6 +2129,7 @@ function renderLogBlocks(preParsedDoc = null) {
 
   const commitDoc = (reRender = false, focusTarget = null, syncOpts = {}) => {
     const nextMd = serializeLogDocToMd(doc);
+    doc._parsedLineMap = null;
     _cachedLineMap = null;
     ta.value = nextMd;
     if (ta._azuMdHl) ta._azuMdHl.sync();
@@ -1959,16 +2145,46 @@ function renderLogBlocks(preParsedDoc = null) {
   };
 
   const prevScrollTop = wrap.scrollTop;
+  const _getLbTaKey = (el) => {
+    if (!el) return '';
+    if (el.closest && el.closest('[data-lb-role="preamble"]')) return 'preamble';
+    const row = el.closest && el.closest('.lb-row[data-lb-blk-key]');
+    if (!row) return '';
+    const kind = el.hasAttribute('data-lb-code') ? 'code' : (el.hasAttribute('data-lb-raw') ? 'raw' : 'txt');
+    return `${row.dataset.lbBlkKey}:${kind}`;
+  };
+  const expandedTaKeys = typeof window.azuCaptureTaExpandState === 'function'
+    ? window.azuCaptureTaExpandState(wrap, _getLbTaKey)
+    : null;
+  const activeEl = document.activeElement;
+  const activeTaKey = (activeEl && activeEl.tagName === 'TEXTAREA' && wrap.contains(activeEl)) ? _getLbTaKey(activeEl) : '';
+  const activeSelStart = activeTaKey && typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : null;
+  const activeSelEnd = activeTaKey && typeof activeEl.selectionEnd === 'number' ? activeEl.selectionEnd : null;
   const autoSizeTa = _studioAutoSizeTa;
   const clearDragClasses = () => _studioClearDragClasses(wrap);
+  document._azuOpenLbStyleMenu = null;
+  document.querySelectorAll('.lb-style-menu').forEach((m) => { if (m._lbOwnerWrap && m.parentNode !== m._lbOwnerWrap) m.parentNode.removeChild(m); });
   wrap.innerHTML = '';
 
-  // Preamble card (optional H1 [TAG] summary + intro)
+  // Preamble card (optional H1 [TAG] summary + intro; collapsed by default when empty)
+  const preHasText = Boolean((doc.preamble || '').trim());
+  const preCollapsed = Object.prototype.hasOwnProperty.call(_lbCollapsedMap, '__preamble__')
+    ? Boolean(_lbCollapsedMap.__preamble__)
+    : !preHasText;
   const preCard = document.createElement('div');
-  preCard.className = 'azu-block-card lb-card';
+  preCard.className = 'azu-block-card lb-card' + (preCollapsed ? ' collapsed' : '');
   preCard.dataset.lbRole = 'preamble';
-  preCard.innerHTML = `<div class="azu-block-head lb-head"><span class="lb-head-left"><span>標題與前言（H1 [TAG] 摘要）</span></span><span class="lb-type-pill">Header</span></div>
+  preCard.innerHTML = `<div class="azu-block-head lb-head" title="點擊展開或收合標題與前言"><span class="lb-head-left"><span class="azu-block-chev lb-chev"></span><span>標題與前言（H1 [TAG] 摘要）</span></span><span class="lb-type-pill">${preHasText ? 'Header' : 'Header · 選填'}</span></div>
     <div class="azu-block-body lb-body"><div class="azu-block-main lb-main"><textarea rows="2" data-azu-expand="overflow" placeholder="選填前言或 # [FEATURE] 本次更新摘要...">${esc(doc.preamble || '')}</textarea></div></div>`;
+  preCard.querySelector('.lb-head').addEventListener('click', () => {
+    const nextCollapsed = !preCard.classList.contains('collapsed');
+    _lbCollapsedMap.__preamble__ = nextCollapsed;
+    preCard.classList.toggle('collapsed', nextCollapsed);
+    if (!nextCollapsed) {
+      const pTa = preCard.querySelector('textarea');
+      if (pTa) autoSizeTa(pTa, 44, 180);
+    }
+  });
   const preTa = preCard.querySelector('textarea');
   preTa.addEventListener('input', () => { autoSizeTa(preTa, 44, 180); doc.preamble = preTa.value; commitDoc(false, { type: 'preamble', scopeIdx: null }, { flash: false }); });
   preTa.addEventListener('focus', () => syncBlockTarget({ type: 'preamble', scopeIdx: null }));
@@ -1987,20 +2203,13 @@ function renderLogBlocks(preParsedDoc = null) {
     });
     const anyCollapsed = allKeys.some(k => Boolean(_lbCollapsedMap[k]));
     const anyExpanded = allKeys.some(k => !_lbCollapsedMap[k]);
-    const tb = document.createElement('div');
-    tb.className = 'azu-block-toolbar lb-toolbar';
-    tb.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;"><span class="azu-scope-pill">Scoped</span><span>${doc.scopes.length} 個分組 · ${totalSecs} 個小節 · ${totalBlocks} 筆項目</span></span>
-      <span class="lb-toolbar-acts">
-        <button type="button" class="azu-block-btn lb-act-btn" id="lb-add-scope-btn" title="新增一個 ## Scope 分組">+ 新增分組</button>
-        <button type="button" class="azu-block-btn lb-act-btn" id="lb-cfg-scope-btn" title="自訂預設小節與分組 (Scope) 模板">分組模板</button>
-        <button type="button" class="azu-block-btn lb-act-btn" id="lb-expand-all-btn" ${anyCollapsed ? '' : 'disabled'}>全部展開</button>
-        <button type="button" class="azu-block-btn lb-act-btn" id="lb-collapse-all-btn" ${anyExpanded ? '' : 'disabled'}>全部收合</button>
-      </span>`;
-    tb.querySelector('#lb-add-scope-btn').onclick = () => addNewLogScope();
-    tb.querySelector('#lb-cfg-scope-btn').onclick = () => toggleSectionPresetsPanel(true, 'scope');
-    tb.querySelector('#lb-expand-all-btn').onclick = () => { allKeys.forEach(k => { _lbCollapsedMap[k] = false; }); renderLogBlocks(doc); };
-    tb.querySelector('#lb-collapse-all-btn').onclick = () => { allKeys.forEach(k => { _lbCollapsedMap[k] = true; }); renderLogBlocks(doc); };
-    wrap.appendChild(tb);
+    _syncBlockMeterControls({
+      statsHtml: `<span class="azu-scope-pill">Scoped</span><span>${doc.scopes.length} 個分組 · ${totalSecs} 個小節 · ${totalBlocks} 筆項目</span>`,
+      anyCollapsed,
+      anyExpanded,
+      onExpandAll: () => { allKeys.forEach(k => { _lbCollapsedMap[k] = false; }); renderLogBlocks(doc); },
+      onCollapseAll: () => { allKeys.forEach(k => { _lbCollapsedMap[k] = true; }); renderLogBlocks(doc); },
+    });
 
     const presets = getLogSectionPresets();
     doc.scopes.forEach((scope, spIdx) => {
@@ -2098,6 +2307,7 @@ function renderLogBlocks(preParsedDoc = null) {
     });
   } else {
     if (!doc.sections.length) {
+      _syncBlockMeterControls(null);
       const empty = document.createElement('div');
       empty.style.cssText = 'text-align:center;color:var(--muted);font-size:12px;padding:14px;border:1px dashed var(--border);border-radius:8px;display:flex;flex-direction:column;gap:8px;align-items:center;';
       empty.innerHTML = '<span>尚無 H2 分類小節，請從上方「## 插入小節」清單選擇新增，或建立雙層 Scoped 分組。</span><button type="button" class="azu-block-btn lb-act-btn" id="lb-empty-add-scope">+ 新增分組 (Scope)</button>';
@@ -2108,34 +2318,44 @@ function renderLogBlocks(preParsedDoc = null) {
       const flatKeys = doc.sections.map((s, sIdx) => _sectionCollapseKey(doc, null, sIdx));
       const anyCollapsed = flatKeys.some(k => Boolean(_lbCollapsedMap[k]));
       const anyExpanded = flatKeys.some(k => !_lbCollapsedMap[k]);
-      const tb = document.createElement('div');
-      tb.className = 'azu-block-toolbar lb-toolbar';
-      tb.innerHTML = `<span>${doc.sections.length} 個小節 · ${totalBlocks} 筆項目</span>
-        <span class="lb-toolbar-acts">
-          <button type="button" class="azu-block-btn lb-act-btn" id="lb-add-scope-btn" title="將目前日誌升格為雙層 Scoped 分組格式">+ 新增分組 (Scope)</button>
-          <button type="button" class="azu-block-btn lb-act-btn" id="lb-cfg-scope-btn" title="自訂預設小節與分組 (Scope) 模板">分組模板</button>
-          <button type="button" class="azu-block-btn lb-act-btn" id="lb-expand-all-btn" ${anyCollapsed ? '' : 'disabled'}>全部展開</button>
-          <button type="button" class="azu-block-btn lb-act-btn" id="lb-collapse-all-btn" ${anyExpanded ? '' : 'disabled'}>全部收合</button>
-        </span>`;
-      tb.querySelector('#lb-add-scope-btn').onclick = () => addNewLogScope();
-      tb.querySelector('#lb-cfg-scope-btn').onclick = () => toggleSectionPresetsPanel(true, 'scope');
-      tb.querySelector('#lb-expand-all-btn').onclick = () => { flatKeys.forEach(k => { _lbCollapsedMap[k] = false; }); renderLogBlocks(doc); };
-      tb.querySelector('#lb-collapse-all-btn').onclick = () => { flatKeys.forEach(k => { _lbCollapsedMap[k] = true; }); renderLogBlocks(doc); };
-      wrap.appendChild(tb);
+      _syncBlockMeterControls({
+        statsHtml: `<span>${doc.sections.length} 個小節 · ${totalBlocks} 筆項目</span>`,
+        anyCollapsed,
+        anyExpanded,
+        onExpandAll: () => { flatKeys.forEach(k => { _lbCollapsedMap[k] = false; }); renderLogBlocks(doc); },
+        onCollapseAll: () => { flatKeys.forEach(k => { _lbCollapsedMap[k] = true; }); renderLogBlocks(doc); },
+      });
       doc.sections.forEach((sec, sIdx) => {
         wrap.appendChild(buildSectionCard(sec, null, sIdx));
       });
     }
   }
 
+  if (typeof window.azuEnhanceTextareas === 'function') window.azuEnhanceTextareas(wrap);
   const resizeAllBlockTas = () => {
     if (!wrap.isConnected || wrap.offsetParent === null) return;
+    const savedTop = wrap.scrollTop;
     const pTa = wrap.querySelector('[data-lb-role="preamble"] textarea');
     if (pTa) autoSizeTa(pTa, 44, 180);
-    wrap.querySelectorAll('textarea[data-lb-txt], textarea[data-lb-code], textarea[data-lb-raw]').forEach((t) => autoSizeTa(t, 30, 220));
+    wrap.querySelectorAll('textarea[data-lb-txt]').forEach((t) => autoSizeTa(t, 30, 1200));
+    wrap.querySelectorAll('textarea[data-lb-code], textarea[data-lb-raw]').forEach((t) => autoSizeTa(t, 30, 220));
+    if (wrap.scrollTop !== savedTop) wrap.scrollTop = savedTop;
   };
   wrap._azuResizeBlockTas = resizeAllBlockTas;
   resizeAllBlockTas();
+  if (expandedTaKeys && expandedTaKeys.size && typeof window.azuRestoreTaExpandState === 'function') {
+    window.azuRestoreTaExpandState(wrap, expandedTaKeys, _getLbTaKey);
+  }
+  if (activeTaKey) {
+    const matchTa = Array.from(wrap.querySelectorAll('textarea')).find((t) => _getLbTaKey(t) === activeTaKey);
+    if (matchTa) {
+      try { matchTa.focus({ preventScroll: true }); } catch { matchTa.focus(); }
+      if (activeSelStart !== null && typeof matchTa.setSelectionRange === 'function') {
+        const len = (matchTa.value || '').length;
+        matchTa.setSelectionRange(Math.min(activeSelStart, len), Math.min(activeSelEnd ?? activeSelStart, len));
+      }
+    }
+  }
   requestAnimationFrame(resizeAllBlockTas);
   if (!wrap.dataset.azuFontsBound && document.fonts && document.fonts.ready) {
     wrap.dataset.azuFontsBound = '1';
@@ -2340,13 +2560,18 @@ function renderLogBlocks(preParsedDoc = null) {
   }
   if (!document._azuLbStyleMenuBound) {
     document._azuLbStyleMenuBound = true;
-    document.addEventListener('click', () => {
-      document.querySelectorAll('.lb-style-menu:not([hidden])').forEach((m) => {
-        m.hidden = true;
-        const b = m.parentElement && m.parentElement.querySelector('[data-lb-style]');
-        if (b) b.setAttribute('aria-expanded', 'false');
-      });
-    });
+    const hideAllLbMenus = () => {
+      const m = document._azuOpenLbStyleMenu;
+      if (!m) return;
+      document._azuOpenLbStyleMenu = null;
+      m.hidden = true;
+      const ownerBtn = m._lbOwnerBtn || (m.parentElement && m.parentElement.querySelector('[data-lb-style]'));
+      if (ownerBtn) ownerBtn.setAttribute('aria-expanded', 'false');
+      if (typeof window.azuRestorePopover === 'function') window.azuRestorePopover(m._lbOwnerWrap, m);
+    };
+    document.addEventListener('click', hideAllLbMenus);
+    window.addEventListener('resize', hideAllLbMenus, { passive: true });
+    window.addEventListener('scroll', hideAllLbMenus, { passive: true, capture: true });
   }
   wrap.scrollTop = prevScrollTop;
 }

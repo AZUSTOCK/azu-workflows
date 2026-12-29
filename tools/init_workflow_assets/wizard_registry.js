@@ -67,9 +67,15 @@ async function previewRepoDiff(entry) {
   } catch { return; }
   if (!data || !data.ok) { toast((data && data.error) || "無法取得差異", true); return; }
   const d = data.diff || {};
+  const autoMerged = Array.isArray(data.auto_merged_files) ? data.auto_merged_files : [];
+  const conflictFiles = Array.isArray(data.conflict_files) ? data.conflict_files : [];
+  const mergeNotes = [];
+  if (autoMerged.length) mergeNotes.push(`${autoMerged.length} 檔已自動三向合併`);
+  if (conflictFiles.length) mergeNotes.push(`${conflictFiles.length} 檔含衝突標記，請先確認`);
+  const mergeSuffix = mergeNotes.length ? ` · ${mergeNotes.join("、")}` : "";
   window.AzuDiffUI.openDiffModal({
     title: `前後差異預覽：${data.repo_name || entry.repo_name}`,
-    subtitle: `${entry.target_dir} · 共 ${d.changed_count || 0} 個檔案有變更 (+${d.added_total || 0} / -${d.removed_total || 0})`,
+    subtitle: `${entry.target_dir} · 共 ${d.changed_count || 0} 個檔案有變更 (+${d.added_total || 0} / -${d.removed_total || 0})${mergeSuffix}`,
     files: d.files || [],
     allowDiscard: true,
     confirmLabel: "確認套用同步",
@@ -93,7 +99,29 @@ async function previewRepoDiff(entry) {
         },
       },
     ],
-    onConfirm: async (modalFiles, extra) => { await syncOneRepo(entry, extra); },
+    onConfirm: async (modalFiles, extra) => {
+      const ex = extra || {};
+      const skipSet = new Set((ex.skip_files || []).map((x) => String(x).replace(/\\/g, "/").replace(/^\.\//, "")));
+      const overrides = ex.file_overrides || {};
+      const unresolved = (Array.isArray(modalFiles) ? modalFiles : []).filter((f) => {
+        if (!f || !f.rel_path) return false;
+        const norm = String(f.rel_path).replace(/\\/g, "/").replace(/^\.\//, "");
+        if (skipSet.has(norm)) return false;
+        const txt = typeof overrides[norm] === "string"
+          ? overrides[norm]
+          : (typeof f.new_content === "string" ? f.new_content : "");
+        return txt.includes("<<<<<<< Local (Disk)") || txt.includes(">>>>>>> New Template");
+      });
+      if (unresolved.length) {
+        const names = unresolved.map((f) => f.rel_path).join("\n");
+        const msg = `以下檔案仍包含未解決的衝突標記（可能會導致 YAML 語法錯誤）：\n\n${names}\n\n是否仍要寫入這些檔案？`;
+        const ok = (typeof window.azuConfirm === "function")
+          ? await window.azuConfirm(msg, { title: "偵測到衝突標記", confirmText: "仍要寫入", danger: true })
+          : window.confirm(msg);
+        if (!ok) return;
+      }
+      await syncOneRepo(entry, extra);
+    },
   });
 }
 
@@ -182,6 +210,9 @@ async function deleteTrackedRepo(entry) {
     const data = await _wizFetch("/api/registry/delete", { target_dir: entry.target_dir });
     trackedRepos = data.repos || [];
     renderTrackedRepos();
+    if (window.parent && window.parent !== window) {
+      try { window.parent.postMessage({ type: "azu-registry-changed" }, "*"); } catch {}
+    }
   } catch (err) {
     toast(err.message || "刪除失敗", true);
   }
@@ -642,6 +673,9 @@ function showMissingWorkflowModal(repoName) {
         if (Array.isArray(res && res.repos)) {
           trackedRepos = res.repos;
           renderTrackedRepos();
+          if (window.parent && window.parent !== window) {
+            try { window.parent.postMessage({ type: "azu-registry-changed" }, "*"); } catch {}
+          }
         }
         _lastDcPreviewKey = "";
         await refreshAll(true);
@@ -1034,7 +1068,7 @@ function openMissingSecretsModal(missSec, targetDir, secretsUrl) {
     <div class="azu-modal" role="dialog" aria-modal="true" style="width:min(680px,96vw);max-height:88vh;display:flex;flex-direction:column;overflow:hidden;padding:0;">
       <div style="padding:16px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;">
         <div style="font-size:15px;font-weight:700;">${esc(tr("Set Missing Secrets"))} (${missSec.length})</div>
-        <button type="button" id="wizSecCloseX" class="btn small" aria-label="Close">&times;</button>
+        <button type="button" id="wizSecCloseX" class="azu-btn small" aria-label="Close" title="Close"><span data-svg="x"></span></button>
       </div>
       <div style="padding:16px 22px;flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable;display:flex;flex-direction:column;gap:12px;">
         <div style="font-size:12px;color:var(--muted);line-height:1.55;">${esc(tr("Values are written directly via gh CLI stdin and are never stored in browser storage or logs. Leave optional items blank to skip."))}</div>
@@ -1288,7 +1322,14 @@ async function checkGhHealth() {
   if (pcIns) pcIns.addEventListener("click", () => runPreCommitAction("install"));
   if (pcRem) pcRem.addEventListener("click", () => runPreCommitAction("uninstall"));
   const td = $("targetDir");
-  if (td) td.addEventListener("change", refreshPreCommitStatus);
+  if (td) {
+    td.addEventListener("change", refreshPreCommitStatus);
+    const hubActive = typeof window.azuGetActiveRepo === "function" ? window.azuGetActiveRepo() : "";
+    if (hubActive && !td.value.trim()) {
+      td.value = hubActive;
+      if (typeof loadExistingFromTargetDir === "function") loadExistingFromTargetDir();
+    }
+  }
   setTimeout(refreshPreCommitStatus, 400);
 
   const optSearch = $("wizOptSearch");

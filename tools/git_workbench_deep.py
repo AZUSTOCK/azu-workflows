@@ -331,8 +331,8 @@ def git_hooks_set(
     if not sel:
         return {"ok": False, "error": "Select at least one check to enable pre-commit hook"}
     cmd_map = {
-        "repo_guard": '$PY tools/repo_guard.py --check . || exit 1',
-        "text_inspector": '$PY tools/text_inspector.py --check . || exit 1',
+        "repo_guard": '$PY tools/repo_guard.py --staged . || exit 1',
+        "text_inspector": '$PY tools/text_inspector.py --strict-warn . || exit 1',
         "unittest": '$PY -m unittest discover -s tests -p "test_*.py" || exit 1',
     }
     lines = [

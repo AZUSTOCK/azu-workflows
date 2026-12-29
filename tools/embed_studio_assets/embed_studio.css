@@ -10,23 +10,23 @@
   .brand h1 { margin: 0; font-size: 16px; font-weight: 700; }
   /* .pill tokens unified in base_ui.css */
 
-  button:not(.guide-toc-item), select {
+  button:not(.guide-toc-item):not(.azu-btn), select:not(.azu-select) {
     font: inherit; font-size: 12.5px; font-weight: 600; padding: 6px 12px; border-radius: var(--radius-sm);
     border: 1px solid var(--border); background: var(--panel-2); color: var(--text); cursor: pointer;
     transition: background .14s, border-color .14s, color .14s;
   }
-  button:not(.guide-toc-item):hover { background: var(--surface-hover); border-color: var(--border-accent); }
-  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-  button.primary:hover { background: var(--accent-hover); }
-  button.danger { color: var(--err); border-color: var(--err-border); background: var(--err-soft); }
-  button.small { padding: 4px 9px; font-size: var(--fs-sm); }
-  button.small.active { background: var(--accent-soft); border-color: var(--border-accent); color: var(--accent); }
+  button:not(.guide-toc-item):not(.azu-btn):hover { background: var(--surface-hover); border-color: var(--border-accent); }
+  button.primary:not(.azu-btn) { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+  button.primary:not(.azu-btn):hover { background: var(--accent-hover); }
+  button.danger:not(.azu-btn) { color: var(--err); border-color: var(--err-border); background: var(--err-soft); }
+  button.small:not(.azu-btn) { padding: 4px 9px; font-size: var(--fs-sm); }
+  button.small.active:not(.azu-btn) { background: var(--accent-soft); border-color: var(--border-accent); color: var(--accent); }
   button:disabled { opacity: 0.42; cursor: not-allowed; }
 
   /* Split layout: Independent scrollable left editor & right preview columns */
   main {
     flex: 1 1 0; width: 100%; min-height: 0; overflow: hidden; align-items: stretch;
-    display: grid; grid-template-columns: minmax(340px, 1fr) 8px var(--emb-pv-w, minmax(380px, 46%));
+    display: grid; grid-template-columns: minmax(0, 1fr) 8px minmax(0, min(var(--emb-pv-w, 46%), 58%));
     gap: 12px; padding: 0 10px; max-width: none; margin: 0;
   }
   main > .azu-splitter { align-self: stretch; height: auto; margin: 14px 0; }
@@ -133,20 +133,16 @@
   details { margin-top: 10px; }
   summary { cursor: pointer; font-size: 12.5px; color: var(--muted); user-select: none; }
   #rawJson { margin: 8px 0 0; padding: 10px; border-radius: 8px; background: var(--code-bg); border: 1px solid var(--border); font-size: 11.5px; overflow: auto; scrollbar-gutter: stable; max-height: 240px; }
-  #rawJson.expanded { max-height: none; white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
   .raw-json-details > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; list-style: none; padding: 3px 0; }
   .raw-json-details > summary::-webkit-details-marker { display: none; }
-  .raw-json-sum-left, .raw-json-tools { display: inline-flex; align-items: center; gap: 6px; }
-  .raw-json-sum-left { min-width: 0; }
-  .raw-json-tools { flex-shrink: 0; }
-  .raw-json-tools button { padding: 2px 8px; font-size: var(--fs-xs); border-radius: var(--radius-sm); }
+  .raw-json-sum-left { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
   .raw-json-chev { display: inline-block; font-size: var(--fs-xs); color: var(--muted); transition: transform .15s ease; }
   .raw-json-details:not([open]) .raw-json-chev { transform: rotate(-90deg); }
 
   body.embedded-tab header { padding: 5px 12px; gap: 6px; }
   body.embedded-tab header .brand { gap: 6px; }
   body.embedded-tab header .actions { gap: 5px; }
-  body.embedded-tab header button, body.embedded-tab header select { padding: 4px 8px; font-size: 11.5px; border-radius: var(--radius-sm); }
+  body.embedded-tab header button, body.embedded-tab header select { padding-inline: 8px; font-size: 11.5px; border-radius: var(--radius-sm); }
   body.embedded-tab main { padding: 0 10px; gap: 10px; }
   body.embedded-tab .col { padding: 11px 5px 26px 0; }
   body.embedded-tab .preview-col { padding: 11px 3px 26px 2px; }
