@@ -1735,6 +1735,76 @@
   let translateCacheLang = '';
   let translateCachePacks;
   let translateCache = new Map();
+  let _i18nPacksVersion = 0;
+  const reverseRuntimeMap = new Map();
+  let reversePacksRef = null;
+  let reversePacksVer = -1;
+  let reverseStaticMap = null;
+  function _lruSet(map, key, val, limit = 4000, evict = 1000) {
+    if (map.size >= limit) {
+      const it = map.keys();
+      for (let k = 0; k < evict; k++) map.delete(it.next().value);
+    }
+    map.set(key, val);
+  }
+  function _rememberReverse(output, source) {
+    if (output && source && output !== source) _lruSet(reverseRuntimeMap, output, source);
+  }
+  function _getReverseStaticMap(packs) {
+    if (!packs || typeof packs !== 'object') return null;
+    if (reverseStaticMap && reversePacksRef === packs && reversePacksVer === _i18nPacksVersion) {
+      return reverseStaticMap;
+    }
+    const rev = new Map();
+    const addRev = (val, canon) => {
+      if (canon && typeof val === 'string' && val.trim() && !rev.has(val)) rev.set(val, canon);
+    };
+    const enToZhKey = new Map();
+    if (packs.zh_to_en && typeof packs.zh_to_en === 'object') {
+      for (const [zh, en] of Object.entries(packs.zh_to_en)) {
+        if (typeof en === 'string' && en.trim()) {
+          if (!enToZhKey.has(en)) enToZhKey.set(en, zh);
+          addRev(en, zh);
+        }
+      }
+    }
+    const uiKeyToCanon = new Map();
+    for (const [k, v] of sharedKeys.entries()) {
+      if (v && v.key && !uiKeyToCanon.has(v.key)) uiKeyToCanon.set(v.key, k);
+    }
+    const uiZh = (packs.shared_ui_zh && typeof packs.shared_ui_zh === 'object') ? packs.shared_ui_zh : null;
+    if (uiZh) {
+      for (const [uKey, val] of Object.entries(uiZh)) addRev(val, uiKeyToCanon.get(uKey));
+    }
+    for (const [k, dict] of Object.entries(packs)) {
+      if (!dict || typeof dict !== 'object') continue;
+      if (k.startsWith('en_to_') && k !== 'en_to_zh') {
+        for (const [en, trVal] of Object.entries(dict)) addRev(trVal, enToZhKey.get(en) || en);
+      } else if (k.startsWith('zh_to_') && k !== 'zh_to_en' && k !== 'zh_to_en_patterns') {
+        for (const [zh, trVal] of Object.entries(dict)) addRev(trVal, zh);
+      } else if (k.startsWith('shared_ui_') && k !== 'shared_ui_zh') {
+        for (const [uKey, val] of Object.entries(dict)) addRev(val, uiKeyToCanon.get(uKey) || (uiZh && uiZh[uKey]));
+      }
+    }
+    reversePacksRef = packs;
+    reversePacksVer = _i18nPacksVersion;
+    reverseStaticMap = rev;
+    return rev;
+  }
+  function _resolveCanonicalSource(rawText) {
+    const phrase = String(rawText || '').trim();
+    if (!phrase || _NON_TRANSLATABLE_RE.test(phrase)) return rawText;
+    const rt = reverseRuntimeMap.get(phrase);
+    if (rt && rt !== phrase) return rawText.replace(phrase, () => rt);
+    const packs = global.AZU_I18N_PACKS;
+    if (packs && packs.en_to_zh && Object.hasOwn(packs.en_to_zh, phrase)) return rawText;
+    const rev = _getReverseStaticMap(packs);
+    if (rev) {
+      const hit = rev.get(phrase);
+      if (hit && hit !== phrase) return rawText.replace(phrase, () => hit);
+    }
+    return rawText;
+  }
   function getPatterns(raw) {
     if (raw !== patternSource || !firstCharBuckets) {
       patternSource = raw;
@@ -1782,11 +1852,7 @@
     const has = key => Object.hasOwn(map, key) && (map[key] || choiceOf(key) === 'zh');
     const exact = key => choiceOf(key) === 'zh' || !has(key) ? key : map[key];
     const remember = (res) => {
-      if (phraseCache.size >= 4000) {
-        const it = phraseCache.keys();
-        for (let k = 0; k < 1000; k++) phraseCache.delete(it.next().value);
-      }
-      phraseCache.set(text, res);
+      _lruSet(phraseCache, text, res);
       return res;
     };
     if (has(text)) return remember({kind: 'exact', text: exact(text), choice: choiceOf(text)});
@@ -1869,11 +1935,8 @@
       return fastHit === phrase ? text : text.replace(phrase, () => fastHit);
     }
     const saveHit = (res) => {
-      if (translateCache.size >= 4000) {
-        const it = translateCache.keys();
-        for (let k = 0; k < 1000; k++) translateCache.delete(it.next().value);
-      }
-      translateCache.set(phrase, res);
+      _lruSet(translateCache, phrase, res);
+      if (res && res !== phrase) _rememberReverse(res, phrase);
       return res === phrase ? text : text.replace(phrase, () => res);
     };
     // Fast path for source language (zh-Hant) when no choice overrides exist
@@ -1922,7 +1985,7 @@
     const current = node.nodeValue;
     if (!current.trim()) return;
     const last = textState.get(node);
-    const source = last && last.output === current ? last.source : current;
+    const source = last && last.output === current ? last.source : _resolveCanonicalSource(current);
     let output = global.azuTranslateText(source);
     if (last && last.dots) output = output.replace(/[….]+$/, '').trimEnd();
     if (current !== output) node.nodeValue = output;
@@ -1944,7 +2007,7 @@
       if (!el.hasAttribute(key)) { delete state[key]; continue; }
       const current = el.getAttribute(key);
       const last = state[key];
-      const source = last && last.output === current ? last.source : current;
+      const source = last && last.output === current ? last.source : _resolveCanonicalSource(current);
       const output = global.azuTranslateText(source);
       if (current !== output) el.setAttribute(key, output);
       state[key] = {source, output};
@@ -2015,11 +2078,17 @@
       .then((data) => {
         if (data && typeof data === 'object') {
           Object.assign(global.AZU_I18N_PACKS, data);
+          _i18nPacksVersion += 1;
           _loadedLazyLangs.add(norm);
           patternSource = null;
           phraseCache.clear();
           translateCache.clear();
           if (typeof global.azuApplyI18n === 'function') global.azuApplyI18n();
+          if (global.azuGetLang() === norm) {
+            try {
+              global.dispatchEvent(new CustomEvent('azu:langchange', { detail: { lang: norm, packLoaded: true } }));
+            } catch (_) {}
+          }
         }
         return global.AZU_I18N_PACKS;
       })
@@ -2128,7 +2197,14 @@
     if (global.AZU_I18N_PACKS && global.AZU_I18N_PACKS._lazy) {
       global.azuEnsureI18nPacks(initLang);
     }
-    if (initLang !== 'zh-Hant' || global.azuPagePhrase || _hasPackChoiceOverrides(global.AZU_I18N_PACKS)) {
+    global.addEventListener('storage', function (e) {
+      if (e && e.key === 'azu_ui_lang' && e.newValue) {
+        const next = _normLang(e.newValue);
+        if (next !== _lastBroadcastLang) global.azuSetLang(next, true);
+      }
+    });
+    const _hasEnToZh = (p) => Boolean(p && p.en_to_zh && Object.keys(p.en_to_zh).length);
+    if (initLang !== 'zh-Hant' || global.azuPagePhrase || _hasPackChoiceOverrides(global.AZU_I18N_PACKS) || _hasEnToZh(global.AZU_I18N_PACKS)) {
       global.azuApplyI18n();
     }
     _mountStandaloneLangMenu();
@@ -2157,7 +2233,7 @@
         }
       };
       const obs = new MutationObserver(records => {
-        if (!_i18nLeftSourceLang && global.azuGetLang() === 'zh-Hant' && !global.azuPagePhrase && !_hasPackChoiceOverrides(global.AZU_I18N_PACKS)) {
+        if (!_i18nLeftSourceLang && global.azuGetLang() === 'zh-Hant' && !global.azuPagePhrase && !_hasPackChoiceOverrides(global.AZU_I18N_PACKS) && !_hasEnToZh(global.AZU_I18N_PACKS)) {
           return;
         }
         for (const record of records) {
@@ -3548,6 +3624,26 @@
     };
   };
 
+  global.azuObserveSelectSync = function azuObserveSelectSync(sel, onSync, opts) {
+    var cfg = opts || {};
+    var mo = null;
+    if (sel && typeof MutationObserver === 'function') {
+      mo = new MutationObserver(function () { if (typeof onSync === 'function') onSync(); });
+      var moOpts = { childList: true, subtree: true, characterData: true, attributes: true };
+      if (Array.isArray(cfg.attributeFilter) && cfg.attributeFilter.length) moOpts.attributeFilter = cfg.attributeFilter;
+      mo.observe(sel, moOpts);
+    }
+    var onLang = function () {
+      if (typeof cfg.onLangChange === 'function') cfg.onLangChange();
+      else if (typeof onSync === 'function') onSync();
+    };
+    global.addEventListener('azu:langchange', onLang);
+    return function disconnect() {
+      global.removeEventListener('azu:langchange', onLang);
+      if (mo) mo.disconnect();
+    };
+  };
+
   global.azuUpgradeSelectToPicker = function azuUpgradeSelectToPicker(selectOrId, opts) {
     var sel = (typeof selectOrId === 'string') ? document.getElementById(selectOrId) : selectOrId;
     if (!sel || sel.tagName !== 'SELECT') return null;
@@ -3686,11 +3782,15 @@
     } catch (_) {}
 
     sel.addEventListener('change', sync);
-    var mo = null;
-    if (typeof MutationObserver === 'function') {
-      mo = new MutationObserver(sync);
-      mo.observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'selected', 'value', 'label'] });
-    }
+    var stopObserve = global.azuObserveSelectSync(sel, sync, {
+      attributeFilter: ['disabled', 'selected', 'value', 'label'],
+      onLangChange: function () {
+        if (!cfg.searchPlaceholder) {
+          searchInput.placeholder = global.azuTranslateText ? global.azuTranslateText('Search...') : 'Search...';
+        }
+        sync();
+      },
+    });
     sync();
 
     var api = {
@@ -3702,7 +3802,7 @@
       close: function () { if (picker) picker.close(); },
       destroy: function () {
         if (picker) picker.close();
-        if (mo) mo.disconnect();
+        stopObserve();
         if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
         sel.classList.remove('azu-picker-hidden-select');
         sel.style.display = '';

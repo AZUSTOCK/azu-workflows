@@ -599,20 +599,19 @@
       syncLabel();
     };
     sel.addEventListener('change', syncLabel);
-    let mo = null;
-    if (typeof MutationObserver !== 'undefined') {
-      mo = new MutationObserver(() => {
-        if (sel.style.display && sel.style.display !== 'none') {
-          sel.dataset.azuOrigHidden = '0';
-          sel.style.display = 'none';
-        }
-        refresh();
-      });
-      mo.observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'style'] });
-    }
+    const onMutate = () => {
+      if (sel.style.display && sel.style.display !== 'none') {
+        sel.dataset.azuOrigHidden = '0';
+        sel.style.display = 'none';
+      }
+      refresh();
+    };
+    const stopObserve = typeof global.azuObserveSelectSync === 'function'
+      ? global.azuObserveSelectSync(sel, onMutate, { attributeFilter: ['disabled', 'style'], onLangChange: refresh })
+      : (() => {});
     refresh();
     const destroy = () => {
-      if (mo) mo.disconnect();
+      stopObserve();
       if (combo && combo.destroy) combo.destroy();
       if (combo && combo.wrap && combo.wrap.parentNode) combo.wrap.parentNode.removeChild(combo.wrap);
       sel.style.display = '';
@@ -807,11 +806,9 @@
 
     btn.addEventListener('click', (e) => { e.stopPropagation(); openPop(); });
     sel.addEventListener('change', sync);
-    let mo = null;
-    if (typeof MutationObserver !== 'undefined') {
-      mo = new MutationObserver(sync);
-      mo.observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
-    }
+    const stopObserve = typeof global.azuObserveSelectSync === 'function'
+      ? global.azuObserveSelectSync(sel, sync, { attributeFilter: ['disabled'] })
+      : (() => {});
     sync();
     const api = {
       button: btn,
@@ -821,7 +818,7 @@
       _setGetColor: (fn) => { getColorFn = fn; },
       destroy: () => {
         closePop();
-        if (mo) mo.disconnect();
+        stopObserve();
         if (btn.parentNode) btn.parentNode.removeChild(btn);
         sel.style.display = '';
         delete sel._azuColorSelect;
@@ -888,6 +885,11 @@
       dismiss.detach();
     };
     const dismiss = _bindPopoverDismiss(wrap, () => pop, closePop, inp);
+    const onLangChange = () => {
+      btn.setAttribute('aria-label', inp.title || _tr('Select date'));
+      if (pop) renderPop();
+    };
+    global.addEventListener('azu:langchange', onLangChange);
 
     const emitVal = (nextVal) => {
       inp.value = nextVal;
@@ -1021,6 +1023,7 @@
       close: closePop,
       sync: syncDisabled,
       destroy: () => {
+        global.removeEventListener('azu:langchange', onLangChange);
         closePop();
         if (mo) mo.disconnect();
       },

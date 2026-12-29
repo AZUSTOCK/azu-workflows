@@ -379,6 +379,10 @@
     else sel.style.display = '';
   };
 
+  window.addEventListener('azu:langchange', () => {
+    if (!_isProjectHubMode && Array.isArray(_latestRepos)) applyReposToSwitcher(_latestRepos);
+  });
+
   window.refreshHubRepoSwitcher = async function refreshHubRepoSwitcher(opts) {
     const cfg = opts || {};
     if (_isProjectHubMode) return [];

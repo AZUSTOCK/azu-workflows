@@ -2505,7 +2505,16 @@ async function initHub() {
 
   if (!hub._titleLangBound) {
     hub._titleLangBound = true;
-    window.addEventListener('azu:langchange', () => { syncHubDocumentTitle(); renderQuickBar(); if (hub.updateInfo) syncHubUpdatePill(hub.updateInfo); });
+    window.addEventListener('azu:langchange', () => {
+      syncHubDocumentTitle();
+      renderQuickBar();
+      renderHomeGrids();
+      if (hub.updateInfo) syncHubUpdatePill(hub.updateInfo);
+      const guideOv = document.getElementById('guide-modal-overlay');
+      if (guideOv && guideOv.classList.contains('show') && hub.activeGuideFile) openGuideModal(hub.activeGuideFile);
+      const verOv = document.getElementById('ver-modal-overlay');
+      if (verOv && verOv.classList.contains('show')) openVersionModal();
+    });
   }
 
   // Deep-link support: ?tool=version-log&root=...
