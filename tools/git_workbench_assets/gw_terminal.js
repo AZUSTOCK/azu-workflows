@@ -873,6 +873,19 @@ async function closeGhDetailModal(force = false) {
   }
 }
 $('ghDetailCloseBtn').onclick = () => { closeGhDetailModal(); };
+if ($('ghDetailRefreshBtn')) {
+  $('ghDetailRefreshBtn').onclick = async () => {
+    const ctx = state.ghDetailOpenCtx;
+    if (!ctx || ctx.kind !== 'run') return;
+    await withBtnBusy($('ghDetailRefreshBtn'), '', async () => {
+      await openGhItemDetail('run', ctx.ref, ctx.title, ctx.extraDate || '', ctx.presetUrl || '', {
+        forceRefresh: true,
+        silent: true,
+        forceRender: true,
+      });
+    });
+  };
+}
 $('ghDetailBackdrop').onclick = (e) => { if (e.target === $('ghDetailBackdrop')) closeGhDetailModal(); };
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('ghDetailBackdrop').classList.contains('open')) {
@@ -942,6 +955,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
   const body = $('ghDetailBody');
   const badge = $('ghDetailBadge');
   const ext = $('ghDetailExtLink');
+  const refreshBtn = $('ghDetailRefreshBtn');
   const silent = Boolean(
     opts && opts.silent && kind === 'run'
     && bd && bd.classList.contains('open')
@@ -984,6 +998,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
   if (!silent) {
     $('ghDetailTitle').textContent = title || ref;
     badge.style.display = 'none';
+    if (refreshBtn) refreshBtn.style.display = (kind === 'run') ? '' : 'none';
     if (presetUrl) {
       ext.href = presetUrl;
       ext.style.display = '';
@@ -998,6 +1013,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
   try {
     const _prChecksSig = (rollup) => (Array.isArray(rollup) ? rollup : []).map((c) => `${c.name || c.context || ''}:${c.status || ''}:${c.conclusion || c.state || ''}`).join('|');
     const forceRefresh = Boolean(opts && opts.forceRefresh);
+    const forceRender = Boolean(opts && opts.forceRender);
     let cached = forceRefresh ? null : state.ghDetailCache.get(cacheKey);
     if (cached && state.ghData) {
       const cd = (cached.res && cached.res.data) || {};
@@ -1037,7 +1053,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
     if (kind === 'run') {
       const done = _isGhRunDetailDone(d);
       const sig = _ghRunDetailSig(d, res);
-      if (silent && prevRunSnap && sig === prevRunSnap.sig) {
+      if (silent && !forceRender && prevRunSnap && sig === prevRunSnap.sig) {
         if (state.ghDetailOpenCtx) {
           state.ghDetailOpenCtx.status = String(d.status || '');
           state.ghDetailOpenCtx.conclusion = String(d.conclusion || '');
@@ -1299,7 +1315,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
       }
       state.ghDetailOpenCtx = { kind: 'run', ref: String(d.databaseId || ref), title: title || `Run #${ref}`, extraDate, presetUrl: d.url || presetUrl, status: String(d.status || ''), conclusion: String(d.conclusion || ''), done, sig, runViewer };
       ghRunDetailAutoPoll.sync();
-      if (restoreFromSnap && !prevRunSnap.wasDone && done && typeof loadGithubOverview === 'function') {
+      if (((restoreFromSnap && !prevRunSnap.wasDone && done) || forceRender) && typeof loadGithubOverview === 'function') {
         loadGithubOverview({ silent: true });
       }
     } else if (kind === 'release') {

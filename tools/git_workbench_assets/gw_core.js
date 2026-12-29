@@ -1017,20 +1017,25 @@ function renderAll(d, opts) {
     dlg.showModal();
   };
 
+  const syncChangeSelectionUi = (relPath, scope) => {
+    const normScope = scope === 'untracked' ? 'unstaged' : (scope || 'auto');
+    if ($('changeDiffTitle')) $('changeDiffTitle').textContent = normScope === 'staged' ? '已暫存 Diff 預覽' : '變更 Diff 預覽';
+    $('changesList').querySelectorAll('[data-change-path]').forEach(rowEl => {
+      const samePath = rowEl.dataset.changePath === relPath;
+      const sameScope = !rowEl.dataset.changeScope || normScope === 'auto' || rowEl.dataset.changeScope === normScope;
+      rowEl.classList.toggle('active', samePath && sameScope);
+    });
+  };
+
   const loadChangeFileDiff = async (relPath, scope = 'auto', loadOpts = null) => {
     const reqScope = scope || state.selectedChangeScope || 'auto';
     const silentReload = Boolean(loadOpts && loadOpts.silentReload);
     const prevScroller = silentReload ? $('changeDiff').querySelector('.azu-diff-split-wrap, .azu-diff-uni-wrap') : null;
     const prevScrollTop = prevScroller ? prevScroller.scrollTop : null;
     state.selectedChangePath = relPath;
-    state.selectedChangeScope = reqScope;
+    state.selectedChangeScope = reqScope === 'untracked' ? 'unstaged' : reqScope;
     setPartialRevertBtn(null);
-    $('changesList').querySelectorAll('[data-change-path]').forEach(r => {
-      const samePath = r.dataset.changePath === relPath;
-      const sameScope = !r.dataset.changeScope || reqScope === 'auto' || r.dataset.changeScope === reqScope;
-      r.classList.toggle('active', samePath && sameScope);
-    });
-    if ($('changeDiffTitle')) $('changeDiffTitle').textContent = reqScope === 'staged' ? '已暫存 Diff 預覽' : '變更 Diff 預覽';
+    syncChangeSelectionUi(relPath, reqScope);
     if (!silentReload) {
       $('changeDiff').innerHTML = '<div class="gw-diff-placeholder">載入檔案 Diff 中…</div>';
     }
@@ -1076,13 +1081,8 @@ function renderAll(d, opts) {
       const resolvedScope = r.scope || (r.untracked ? 'untracked' : 'unstaged');
       const isUntrackedFile = Boolean(r.untracked || (_fMeta && _fMeta.untracked));
       const isStagedDiff = resolvedScope === 'staged';
-      state.selectedChangeScope = resolvedScope;
-      if ($('changeDiffTitle')) $('changeDiffTitle').textContent = isStagedDiff ? '已暫存 Diff 預覽' : '變更 Diff 預覽';
-      $('changesList').querySelectorAll('[data-change-path]').forEach(rowEl => {
-        const samePath = rowEl.dataset.changePath === relPath;
-        const sameScope = !rowEl.dataset.changeScope || (isUntrackedFile ? rowEl.dataset.changeScope === 'unstaged' : rowEl.dataset.changeScope === resolvedScope);
-        rowEl.classList.toggle('active', samePath && sameScope);
-      });
+      state.selectedChangeScope = isUntrackedFile ? 'unstaged' : resolvedScope;
+      syncChangeSelectionUi(relPath, state.selectedChangeScope);
       window.gwCurrentChangeDiff = { path: relPath, diff: r.diff || '', staged: isStagedDiff };
       if ($('gwHunkStageBtn')) $('gwHunkStageBtn').style.display = (!isUntrackedFile && r.diff && r.diff.includes('@@ ')) ? '' : 'none';
       if ($('gwChangeFileHistBtn')) $('gwChangeFileHistBtn').style.display = '';

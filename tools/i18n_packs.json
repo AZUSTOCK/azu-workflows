@@ -5399,7 +5399,8 @@
     "暫存區塊失敗": "Failed to stage block",
     "取消暫存區塊失敗": "Failed to unstage block",
     "已儲存檔案變更": "File changes saved",
-    "儲存檔案失敗": "Failed to save file"
+    "儲存檔案失敗": "Failed to save file",
+    "重新整理最新狀態": "Refresh latest status"
   },
   "zh_to_en_patterns": [
     [
@@ -9025,6 +9026,50 @@
     [
       "^已備份至 (.+?) 並儲存變更$",
       "Backed up to $1 and saved changes"
+    ],
+    [
+      "^確定要將草稿 Release (.+?) 轉為正式發佈？公開發佈後將觸發 GitHub Release 通知且無法退回草稿。$",
+      "Publish draft Release $1? Once published, GitHub Release notifications will be sent and it cannot be reverted to a draft."
+    ],
+    [
+      "^確定要永久刪除草稿 Release (.+?) ？此操作無法復原（不會刪除本地 Git Tag）。$",
+      "Permanently delete draft Release $1? This cannot be undone (local Git tags will not be deleted)."
+    ],
+    [
+      "^已正式發佈 Release (.+)$",
+      "Published Release $1"
+    ],
+    [
+      "^已刪除草稿 Release (.+)$",
+      "Deleted draft Release $1"
+    ],
+    [
+      "^確定要在 GitHub 上以 (.+?) 方式合併 PR (#\\d+)(\\s+.+)?$",
+      "Merge PR $2 on GitHub via $1$3?"
+    ],
+    [
+      "^確定要在 GitHub 上關閉 PR (#\\d+) （不會合併變更）？$",
+      "Close PR $1 on GitHub (without merging changes)?"
+    ],
+    [
+      "^確定要永久刪除 Repository Secret (.+?) ？刪除後無法還原原本的密鑰值。$",
+      "Permanently delete Repository Secret $1? The original secret value cannot be recovered."
+    ],
+    [
+      "^確定要永久刪除 Workflow Run (#\\d+) 的執行紀錄與 Log？$",
+      "Permanently delete Workflow Run $1 history and logs?"
+    ],
+    [
+      "^確定要停用 Workflow「(.+?)」？停用後將不再自動觸發。$",
+      "Disable workflow \"$1\"? It will no longer trigger automatically."
+    ],
+    [
+      "^確定合併 PR (#\\d+) \\(([^)]+)\\)(.*)$",
+      "Merge PR $1 ($2)$3?"
+    ],
+    [
+      "^(\\d+) 步驟 · (.+)$",
+      "$1 step(s) · $2"
     ]
   ],
   "shared_ui_ja": {
@@ -15365,6 +15410,7 @@
     "Failed to stage block": "ブロックのステージに失敗しました",
     "Failed to unstage block": "ブロックのステージ解除に失敗しました",
     "File changes saved": "ファイルの変更を保存しました",
-    "Failed to save file": "ファイルの保存に失敗しました"
+    "Failed to save file": "ファイルの保存に失敗しました",
+    "Refresh latest status": "最新ステータスに更新"
   }
 }
