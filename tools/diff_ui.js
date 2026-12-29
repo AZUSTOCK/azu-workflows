@@ -65,7 +65,9 @@
       .azu-diff-banner.is-discarded { border: 1px solid rgba(251,191,36,.4); background: rgba(245,158,11,.1); color: #fde68a; }
       .azu-diff-hl-del { background: rgba(248,113,113,.42); color: #fee2e2; border-radius: 2px; padding: 0 1px; }
       .azu-diff-hl-add { background: rgba(52,211,153,.38); color: #d1fae5; border-radius: 2px; padding: 0 1px; }
-      .azu-diff-line.is-active-change, tr.is-active-change td:first-child { box-shadow: inset 3px 0 0 #38bdf8; }
+      .azu-diff-line.is-active-change { box-shadow: inset 3px 0 0 #38bdf8; }
+      .azu-diff-split tbody td:first-child, .azu-diff-uni tbody td:first-child { border-left: 3px solid transparent; }
+      .azu-diff-split tbody tr.is-active-change > td:first-child, .azu-diff-uni tbody tr.is-active-change > td:first-child { border-left-color: #38bdf8; }
       .azu-diff-fill { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
       .azu-diff-fill .azu-diff-bar { flex: 0 0 auto; margin: 0 0 8px; }
       .azu-diff-fill .azu-diff-pre, .azu-diff-fill .azu-diff-uni-wrap, .azu-diff-fill .azu-diff-split-wrap { flex: 1 1 auto; min-height: 0; max-height: none; margin: 0; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
@@ -896,6 +898,7 @@
     let activeIdx = 0;
     let tabRo = null;
     let activeChgIdx = 0;
+    let hasNavigatedChg = false;
     let viewMode = opts.mode || getSavedDiffMode("unified");
     if (viewMode !== "split" && viewMode !== "unified") viewMode = "unified";
     const discardedSet = opts.discardedSet instanceof Set ? opts.discardedSet : new Set();
@@ -916,12 +919,19 @@
         if (nextBtn) nextBtn.disabled = true;
         return;
       }
-      if (reset) activeChgIdx = Math.min(activeChgIdx, chgEls.length - 1);
-      else activeChgIdx = (activeChgIdx + delta + chgEls.length) % chgEls.length;
+      if (reset) {
+        activeChgIdx = Math.min(activeChgIdx, chgEls.length - 1);
+      } else {
+        if (!hasNavigatedChg && delta > 0) activeChgIdx = 0;
+        else activeChgIdx = (activeChgIdx + delta + chgEls.length) % chgEls.length;
+        hasNavigatedChg = true;
+      }
       const target = chgEls[activeChgIdx];
-      const blkId = target.getAttribute("data-azu-change-idx");
-      const blkRows = blkId ? Array.from(container.querySelectorAll(`[data-azu-change-block="${blkId}"]`)) : [];
-      (blkRows.length ? blkRows : [target]).forEach((el) => el.classList.add("is-active-change"));
+      if (hasNavigatedChg && target) {
+        const blkId = target.getAttribute("data-azu-change-idx");
+        const blkRows = blkId ? Array.from(container.querySelectorAll(`[data-azu-change-block="${blkId}"]`)) : [];
+        (blkRows.length ? blkRows : [target]).forEach((el) => el.classList.add("is-active-change"));
+      }
       if (countEl) countEl.textContent = `${activeChgIdx + 1}/${chgEls.length}`;
       if (prevBtn) prevBtn.disabled = chgEls.length <= 1;
       if (nextBtn) nextBtn.disabled = chgEls.length <= 1;
@@ -1101,6 +1111,7 @@
         btn.addEventListener("click", () => {
           activeIdx = Number(btn.dataset.azuDiffIdx);
           activeChgIdx = 0;
+          hasNavigatedChg = false;
           render();
         });
       });
@@ -1110,6 +1121,7 @@
           const dir = Number(btn.dataset.azuFileDir) || 0;
           activeIdx = (activeIdx + dir + list.length) % list.length;
           activeChgIdx = 0;
+          hasNavigatedChg = false;
           render();
         });
       });

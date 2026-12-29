@@ -81,9 +81,10 @@ function syncAuthorStatusPill() {
     } else {
       pvEl.className = 'sign-preview-text';
       const parts = [];
-      if (chk.author) parts.push(`${_tr('作者')}：${chk.author}`);
-      if (chk.renderedCopy) parts.push(`${_tr('版權')}：${chk.renderedCopy}`);
-      pvEl.textContent = parts.join(' ｜ ');
+      if (chk.author) parts.push(`${_tr('作者：')}${chk.author}`);
+      if (chk.renderedCopy) parts.push(`${_tr('版權：')}${chk.renderedCopy}`);
+      const sep = (typeof window.azuGetLang === 'function' && window.azuGetLang() !== 'zh') ? '  |  ' : ' ｜ ';
+      pvEl.textContent = parts.join(sep);
       if (copyBtn) copyBtn.disabled = false;
     }
   }

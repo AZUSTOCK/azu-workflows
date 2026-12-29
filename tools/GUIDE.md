@@ -2,14 +2,14 @@
 
 > Language: **English** | [繁體中文](GUIDE.zh-Hant.md)
 
-This guide covers the **Project Hub** and its 19 built-in local tools (Workflows, Version Logs, Git Workbench, Discord Embed Studio, media & image tools, repository/text/SEO/dependency/link auditors, Shared Library, i18n, SVG, and release packaging).
+This guide covers the **Project Hub** and its 21 built-in local tools (Workflows, Version Logs, Git Workbench, Discord Embed Studio, media & image tools, repository/text/SEO/dependency/link auditors, Shared Library, i18n, SVG, and release packaging).
 
 ## 1. Launch, Auto-Stop, Updates & Language Switching
 
 - **Windows (Recommended / Portable Bundle Ready)**: Double-click `azu_hub.bat` to open all tools in one unified top bar (when using the Release portable archive `azu-workflows-hub-win64-portable-<TAG>.zip`, `azu_hub.bat` auto-detects the bundled embedded Python with zero setup). `Menu` → `Language` switches between English, Traditional Chinese, and Japanese live without reload.
 - **macOS / Linux**: Run `./azu_hub.sh` (if needed, run `chmod +x *.sh` once). Direct launchers are `./init_workflow.sh`, `./embed_studio.sh`, and `./azu_version_log.sh`.
 - **Windows Direct Launchers**: `init_workflow.bat`, `embed_studio.bat`, and `azu_version_log.bat` open their respective tools directly (with the same embedded-Python auto-detection in portable bundles).
-- **Single-Repo Project Hub**: Run `python -m tools.project_hub --root <repo_dir>` to launch a Hub locked to one repository (automatically mounts Version Log / Discord Studio when enabled, plus built-in utility tools including Git Workbench, EXIF Inspector, Text Inspector, Repository Guard, Image Tool, WebP Converter, and Shared Library — and auto-mounts Site Live Preview for static sites).
+- **Single-Repo Project Hub**: Run `azu --root <repo_dir>` (or `python -m azu_workflows.tools.project_hub --root <repo_dir>`; in a source checkout, `python -m tools.project_hub --root <repo_dir>`) to launch a Hub locked to one repository (automatically mounts Version Log / Discord Studio when enabled, plus built-in utility tools including Git Workbench, EXIF Inspector, Text Inspector, Repository Guard, Image Tool, WebP Converter, and Shared Library — and auto-mounts Site Live Preview for static sites).
 - **Auto-Stop**: Closing the browser tab (or pressing `Ctrl+C` in the terminal) automatically stops the local server after ~2 seconds. Switching tabs or refreshing (`F5`) keeps the server running.
 - **Update Check & One-Click Self-Update**: Performs a silent background update check on launch (or manually via `Menu` → **Check for Updates** / clicking the version pill). Git-cloned installations support one-click **Self-Update** (`git fetch --tags && git pull --ff-only` with dirty-tree protection and restart reminder).
 - **PyPI / CLI Install (`pip install azu-workflows`)**: Install globally or in a virtualenv and launch from anywhere via `azu` (or `python -m azu_workflows`). Use `pip install "azu-workflows[media]"` (or `"azu-workflows[all]"`) for Pillow WebP support.
@@ -17,16 +17,18 @@ This guide covers the **Project Hub** and its 19 built-in local tools (Workflows
 
 ### CLI Command Reference (`azu` / `python -m azu_workflows`)
 
-| Command | Description |
-| :--- | :--- |
-| `azu` / `azu hub` | Launch the local Project Hub UI (defaults to `hub`). |
-| `azu init [options]` | Launch the Workflow Setup Wizard. |
-| `azu git [options]` | Launch Git Workbench (`--check --json` for scripted checks). |
-| `azu docs [options]` | Launch Repo Docs Studio. |
-| `azu changelog <file> [options]` | Import a Keep-a-Changelog Markdown file into `logs/`. |
-| `azu paths [--json]` | Print active install mode, data/config/backup directories (`azu paths --help`). |
-| `azu help [command]` / `--help` | Show top-level or per-subcommand usage help. |
-| `azu --version` | Print installed `azu-workflows` version. |
+| Command | Description | Key Options |
+| :--- | :--- | :--- |
+| `azu` / `azu hub` | Launch the local Project Hub UI (defaults to `hub`). | `--root <dir>`, `--port <port>`, `--no-open` |
+| `azu init [options]` | Launch the Workflow Setup Wizard (GUI or non-interactive CLI). | `--target <dir>`, `--workflows ...`, `--package-name`, `--overwrite`, `--open <tool>` |
+| `azu git [options]` | Launch Git Workbench or run scripted status checks. | `--root <dir>`, `--check`, `--json`, `--port`, `--no-open` |
+| `azu docs [options]` | Launch Repo Docs Studio. | `--root <dir>`, `--host`, `--port`, `--no-open` |
+| `azu changelog <file> [options]` | Import a Keep-a-Changelog Markdown file into `logs/`. | `--logs-dir`, `--prefix`, `--layout {nested,flat}`, `--dry-run`, `--overwrite`, `--include-unreleased` |
+| `azu paths [--json]` | Print active install mode, `AZU_HOME`, cache, registry, backup, and work-root paths. | `--json`, `--help` |
+| `azu help [command]` / `--help` | Show top-level or per-subcommand usage help. | `azu help <command>`, `azu <command> --help` |
+| `azu --version` (`-V`) | Print installed `azu-workflows` version. | `-V` |
+
+> **PyPI module & `AZU_HOME` note**: All CLI subcommands go through `azu <command>` (or `azu-workflows` / `python -m azu_workflows`). Other CLI-capable tools can be invoked in PyPI installs via `python -m azu_workflows.tools.<module> --help` (in source checkouts, `python -m tools.<module>`). Set `AZU_HOME` (or `AZU_WORKFLOWS_HOME`) to customize the user-data/backup directory.
 
 ## 2. Using AzuWorkflows
 
@@ -78,29 +80,29 @@ This guide covers the **Project Hub** and its 19 built-in local tools (Workflows
 - **Working Tree & Fast Commit**: Switch between List, Changed Tree, and File Explorer views with live AzuDiffUI side-by-side diffs and per-hunk revert, one-click **Stage & Commit All (`git add -A && commit`)**, **Pull (`--ff-only`)**, and Push; full-file discards always back up to `.azu-backups/git_discard/` first.
 - **GitHub CLI (`gh`) & Quick PR Wizard**: Includes a 4-step **Quick PR & Merge Wizard** (`add . & Commit` → `Push & Create PR` → live CI polling & gated merge → sync base branch), PR / Actions (with workflow/status filters, `workflow_dispatch` manual trigger with auto-parsed YAML inputs, cancel/delete/rerun runs, enable/disable workflows & logs) / Release / Secrets panels, Issues, Actions Variables, Repo Meta/Topics/Pages/Token Scopes, Branch Protection, PR Diff & Review, and a collapsible multi-terminal `git` / `gh` drawer with Saved Snippets.
 - **Branches, Tags, Safe Undo & Visual Rule Manager**: Manage stashes, bidirectional branch merges (auto-abort on conflict), merged-branch cleanup, Canvas branch tree & commit diffs, local/remote Tag sync, unpushed soft undo (`reset --soft`), safe `revert`, and a split-pane visual block/tree editor for `.gitignore`, `.gitattributes`, and `.release_bundle.json`.
-- CLI / GUI: `python tools/git_workbench.py --root <repo_dir>` (`--check --json` for scripted checks).
+- CLI / GUI: `azu git --root <repo_dir>` (`--check --json` for scripted checks; source checkout: `python -m tools.git_workbench --root <repo_dir>`).
 
 ### EXIF Inspector
 - Inspect JPEG / PNG / WebP / SVG metadata (`EXIF`, `GPS`, `XMP`, `XPAuthor` / `XPComment` copyright tags) locally, filter by path/filename, and strip metadata cleanly with optional copyright preservation.
 - Supports **batch author/copyright signing** (with quick `©` templates and automatic skipping of existing third-party copyrights) and a built-in **metadata backup manager** (`.azu-backups/exif_meta_backups.json`) for one-click restore.
 
 ### Text & Encoding Inspector
-- Scan local repos via Hub or CLI (`python -m tools.text_inspector <dir> [--fix]`) for NUL bytes, mixed UTF-16, `U+FFFD` mojibake, BOM, invisible characters, JSON syntax, broken local Markdown links, and unclosed fences with automatic backup before fixing.
+- Scan local repos via Hub or CLI (`python -m azu_workflows.tools.text_inspector <dir> [--fix]`, or `python -m tools.text_inspector` in a source checkout) for NUL bytes, mixed UTF-16, `U+FFFD` mojibake, BOM, invisible characters, JSON syntax, broken local Markdown links, and unclosed fences with automatic backup before fixing.
 
 ### Image Crop & Resize Tool
 - Pure offline in-browser image cropping, aspect-ratio locking, proportional resizing, safe margins, drag-and-drop batch support, JSON preset import/export, and PNG / JPEG / WebP export.
-- Standalone launch: `python -m tools.image_tool`.
+- Standalone launch: `python -m azu_workflows.tools.image_tool` (source checkout: `python -m tools.image_tool`).
 
 ### WebP Batch Converter
 - Multi-core batch PNG / JPG / JPEG → WebP converter (requires optional `Pillow` from `requirements-optional.txt`).
 - Automatically skips `*_ori.*` original media files, optionally embeds copyright EXIF, and backs up overwritten files under `.azu-backups/`.
-- CLI / GUI: `python -m tools.webp_converter <dir> [--scan-only] [--gui]`.
+- CLI / GUI: `python -m azu_workflows.tools.webp_converter <dir> [--scan-only] [--gui]` (source checkout: `python -m tools.webp_converter`).
 
 ### Media Publish Pipeline (`/media-pipeline`)
 - End-to-end static-site media workflow chaining image crop/resize, WebP batch conversion, EXIF stripping, and copyright signing while protecting `*_ori.*` originals and backups.
 
 ### Repository Guard
-- Read-only scanner (Hub or CLI `python -m tools.repo_guard <dir> [--gui]`) that flags tracked backups, local state files, `.env` / private keys, suspected secrets (without exposing values), and oversized files.
+- Read-only scanner (Hub or CLI `python -m azu_workflows.tools.repo_guard <dir> [--gui]`, or `python -m tools.repo_guard` in a source checkout) that flags tracked backups, local state files, `.env` / private keys, suspected secrets (without exposing values), and oversized files.
 - Supports **customizable, inline-editable multi-pattern forbidden filename/original-media rules** (e.g. `*_ori.*`, `*_raw.*`, `*.psd`, `originals/`), plus quick preset pills.
 - Share rules across GUI, CLI, and CI by saving **`.repo_guard.json`** into the target repository (CLI merges it automatically unless `--no-config` is passed).
 - Includes one-click **Write to `.gitignore`** (with diff preview, deduplication, and backup) and batch or per-row **`git rm --cached`** command copy (untracks from Git without deleting local files).
@@ -109,7 +111,7 @@ This guide covers the **Project Hub** and its 19 built-in local tools (Workflows
 - Dedicated 3-tab manager (**Catalog**, **Attach Project**, **Updates**) for distributing zero-reverse-dependency Python/JS utility modules (`atomic_io`, `json_utils`, `build_cache`, `markdown_code`, `path_utils`, `azu_bridge_template`, `markdown.js`, `diff_ui.js`, and utility tools).
 - Supports three consumption modes: **`bridge`** (drop-in `azu_bridge.py` dynamic isolated loading), **`vendor`** (direct file/ZIP download with schema v2 `manifest.json`), and **`hybrid`** (local dynamic bridge first with vendored offline fallback).
 - Supports custom `path_map` mappings, local-modification detection, `orphaned_files` warnings with backup-first cleanup (`.azu-backups/shared_lib_*`), and batch sync that preserves per-repo `packs` while skipping pure `bridge` repos.
-- CLI / GUI: `python -m tools.shared_lib [catalog | download <ids> -o <out> | inspect <dir> | sync <dir> [--dry-run] [--remove-orphans]]`.
+- CLI / GUI: `python -m azu_workflows.tools.shared_lib [catalog | download <ids> -o <out> | inspect <dir> | sync <dir> [--dry-run] [--remove-orphans]]` (source checkout: `python -m tools.shared_lib`).
 
 ### Tool Scaffolder (`/tool-scaffolder`)
 - Generate a shared base runtime (`tools/_azu_base/`) and minimal custom tool scaffold in any target repository with automatic version tracking.

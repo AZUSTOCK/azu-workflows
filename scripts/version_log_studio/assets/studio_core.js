@@ -312,8 +312,10 @@ function enhancePreviewScopeTabs(pv) {
       if (scroller) {
         const sRect = scroller.getBoundingClientRect();
         const bRect = tabBar.getBoundingClientRect();
-        if (bRect.top <= sRect.top + 1 && scroller.scrollTop > tabBar.offsetTop) {
-          scroller.scrollTo({ top: Math.max(0, tabBar.offsetTop), behavior: 'smooth' });
+        const prevSib = tabBar.previousElementSibling;
+        const naturalTop = prevSib ? Math.max(0, scroller.scrollTop + (prevSib.getBoundingClientRect().bottom - sRect.top)) : 0;
+        if (bRect.top <= sRect.top + 1 && scroller.scrollTop > naturalTop + 1) {
+          scroller.scrollTo({ top: naturalTop, behavior: 'smooth' });
         }
       }
     };
@@ -694,16 +696,35 @@ function renderTagPaletteControls() {
   if (sel._azuColorSelect) sel._azuColorSelect.sync();
   const presets = getLogSectionPresets();
   const bar = document.getElementById('tag-bar');
+  const curEdVal = (document.getElementById('log-editor')?.value || '');
+  const curIsScoped = typeof parseLogMdToDoc === 'function' && parseLogMdToDoc(curEdVal).mode === 'scoped';
+  const secPrefix = curIsScoped ? '###' : '##';
+  const secLvlTag = curIsScoped ? 'H3' : 'H2';
+  bar.dataset.vlsScoped = curIsScoped ? '1' : '0';
   const secItems = presets.map(sec =>
-    `<button class="tag-menu-item" data-sec="${esc(sec.name)}" type="button" title="依標準順序插入或跳轉至 ## ${esc(sec.name)} 小節"><span class="tm-left"><span class="tm-dot" style="background:${esc(sec.color)};"></span><span>## ${esc(sec.name)}</span></span></button>`
+    `<button class="tag-menu-item" data-sec="${esc(sec.name)}" type="button" title="依標準順序插入或跳轉至 ## ${esc(sec.name)} 小節"><span class="tm-left"><span class="tm-dot" style="background:${esc(sec.color)};"></span><span>${secPrefix} ${esc(sec.name)}</span></span><span class="tm-lvl">${secLvlTag}</span></button>`
   ).join('');
   const secMenuHtml = `<div class="azu-menu-wrap" id="sec-menu-wrap">
     <button type="button" class="tag-menu-btn" id="sec-menu-btn" title="插入或跳轉至預設 ## H2 小節"><span>## 插入小節 (${presets.length}) ▾</span></button>
     <div class="azu-menu-pop left tag-menu-pop" role="menu">
       ${secItems}
       <div class="tag-menu-div"></div>
-      <button type="button" id="add-scope-menu-btn" class="tag-menu-item ui-font" title="新增 ## Scope 分組（雙層 Scoped Changelog 格式）"><span>+ 新增分組 (Scope)</span></button>
       <button type="button" id="sec-cfg-btn" class="tag-menu-item ui-font" title="自訂預設小節色票與分組 (Scope) 模板"><span>自訂小節與分組…</span></button>
+    </div>
+  </div>`;
+  const scopePresets = typeof getLogScopePresets === 'function' ? getLogScopePresets() : [];
+  const scopePresetItems = scopePresets.map(sp => {
+    const spName = String(typeof sp === 'string' ? sp : (sp && sp.name) || '').trim();
+    if (!spName) return '';
+    return `<button class="tag-menu-item" data-add-scope="${esc(spName)}" type="button" title="快速新增此 Scope 分組"><span class="tm-left"><span class="tm-scope-ico">§</span><span>${esc(spName)}</span></span><span class="tm-lvl scope">Scope</span></button>`;
+  }).filter(Boolean).join('');
+  const scopeMenuHtml = `<div class="azu-menu-wrap" id="scope-menu-wrap">
+    <button type="button" class="tag-menu-btn" id="scope-menu-btn" title="新增或管理 ## Scope 雙層分組"><span>Scope ▾</span></button>
+    <div class="azu-menu-pop left tag-menu-pop" role="menu">
+      <button type="button" id="add-scope-menu-btn" class="tag-menu-item ui-font" title="新增 ## Scope 分組（雙層 Scoped Changelog 格式）"><span>+ 新增分組 (Scope)</span></button>
+      ${scopePresetItems ? `<div class="tag-menu-div"></div>${scopePresetItems}` : ''}
+      <div class="tag-menu-div"></div>
+      <button type="button" id="scope-cfg-btn" class="tag-menu-item ui-font" title="自訂預設小節與分組 (Scope) 模板"><span>分組模板…</span></button>
     </div>
   </div>`;
   const tagItems = keys.map(k => {
@@ -721,7 +742,7 @@ function renderTagPaletteControls() {
     <button type="button" id="mode-raw-btn" class="ed-mode-btn ${state.edMode !== 'blocks' ? 'active' : ''}">文字檢視</button>
     <button type="button" id="mode-blocks-btn" class="ed-mode-btn ${state.edMode === 'blocks' ? 'active' : ''}">積木檢視</button>
   </span>`;
-  bar.innerHTML = secMenuHtml + tagMenuHtml + sortHtml + modeHtml;
+  bar.innerHTML = secMenuHtml + scopeMenuHtml + tagMenuHtml + sortHtml + modeHtml;
   const insertAtCursor = (ins) => {
     if (state.edMode === 'blocks') {
       const ta = document.getElementById('log-editor');
@@ -764,12 +785,18 @@ function renderTagPaletteControls() {
   bar.querySelectorAll('[data-ins]').forEach(btn => {
     btn.onclick = () => insertAtCursor(btn.dataset.ins);
   });
+  bar.querySelectorAll('[data-add-scope]').forEach(btn => {
+    btn.onclick = () => addNewLogScope(btn.dataset.addScope || '');
+  });
   if (window.azuBindDropdownMenu) {
     window.azuBindDropdownMenu(document.getElementById('sec-menu-wrap'), document.getElementById('sec-menu-btn'));
+    window.azuBindDropdownMenu(document.getElementById('scope-menu-wrap'), document.getElementById('scope-menu-btn'));
     window.azuBindDropdownMenu(document.getElementById('tag-menu-wrap'), document.getElementById('tag-menu-btn'));
   }
   const addScopeMenuBtn = document.getElementById('add-scope-menu-btn');
   if (addScopeMenuBtn) addScopeMenuBtn.onclick = () => addNewLogScope();
+  const scopeCfgBtn = document.getElementById('scope-cfg-btn');
+  if (scopeCfgBtn) scopeCfgBtn.onclick = () => toggleSectionPresetsPanel(true, 'scope');
   const cfgBtn = document.getElementById('sec-cfg-btn');
   if (cfgBtn) cfgBtn.onclick = () => toggleSectionPresetsPanel();
   const sortBtn = document.getElementById('sort-h2-btn');
@@ -1672,7 +1699,40 @@ function setLogEditorMode(mode) {
   if (ta && ta._azuMdHl) ta._azuMdHl.setVisible(state.edMode !== 'blocks');
   else if (ta) ta.style.display = state.edMode === 'blocks' ? 'none' : '';
   if (wrap) wrap.classList.toggle('active', state.edMode === 'blocks');
-  if (state.edMode === 'blocks') renderLogBlocks();
+  if (state.edMode === 'blocks') {
+    renderLogBlocks();
+  } else {
+    _syncBlockMeterControls(null);
+  }
+}
+
+function _syncBlockMeterControls(opts) {
+  const lbl = document.getElementById('ed-char-meter-lbl');
+  const stats = document.getElementById('ed-block-stats');
+  const acts = document.getElementById('ed-block-acts');
+  const expBtn = document.getElementById('lb-expand-all-btn');
+  const colBtn = document.getElementById('lb-collapse-all-btn');
+  if (!opts || state.edMode !== 'blocks') {
+    if (lbl) lbl.style.display = '';
+    if (stats) { stats.style.display = 'none'; stats.innerHTML = ''; }
+    if (acts) acts.style.display = 'none';
+    return;
+  }
+  if (lbl) lbl.style.display = 'none';
+  if (stats) {
+    stats.innerHTML = opts.statsHtml || '';
+    stats.style.display = opts.statsHtml ? 'inline-flex' : 'none';
+    if (typeof window.azuTranslateTree === 'function') window.azuTranslateTree(stats);
+  }
+  if (acts) acts.style.display = 'inline-flex';
+  if (expBtn) {
+    expBtn.disabled = !opts.anyCollapsed;
+    expBtn.onclick = opts.onExpandAll || null;
+  }
+  if (colBtn) {
+    colBtn.disabled = !opts.anyExpanded;
+    colBtn.onclick = opts.onCollapseAll || null;
+  }
 }
 
 function _bindMediaBlockPreview(row, blk, commitDoc) {
@@ -1743,14 +1803,12 @@ let _lbCollapsedMap = {};
 
 function _studioAutoSizeTa(el, minPx = 30, maxPx = 220) {
   if (!el) return;
-  if (el.dataset.azuTaExpanded === '1') {
-    el.style.height = 'auto';
-    el.style.height = Math.min(6000, Math.max((el.scrollHeight || minPx) + 2, minPx)) + 'px';
-    return;
-  }
-  if (window.azuAutoResizeTextarea) { window.azuAutoResizeTextarea(el, { minPx, maxPx }); return; }
+  const limit = el.dataset.azuTaExpanded === '1' ? 6000 : maxPx;
+  if (window.azuAutoResizeTextarea) { window.azuAutoResizeTextarea(el, { minPx, maxPx: limit }); return; }
   el.style.height = 'auto';
-  el.style.height = Math.max(minPx, Math.min((el.scrollHeight || minPx) + 2, maxPx)) + 'px';
+  const rawH = (el.scrollHeight || minPx) + 2;
+  el.style.height = Math.max(minPx, Math.min(rawH, limit)) + 'px';
+  el.style.overflowY = rawH > limit ? 'auto' : 'hidden';
 }
 
 function _studioClearDragClasses(wrap) {
@@ -1791,7 +1849,7 @@ function _studioBuildLogSectionCard(ctx, sec, scopeIdx, sIdx) {
       </span>
       <span class="lb-head-right">
         <span class="lb-style-wrap">
-          <button type="button" class="azu-block-btn lb-act-btn" data-lb-style aria-haspopup="true" aria-expanded="false" title="設定此小節的各層編號與項目符號">${esc(styleLbl)} ▾</button>
+          <button type="button" class="azu-block-btn lb-act-btn" data-lb-style aria-haspopup="true" aria-expanded="false" title="設定此小節的各層編號與項目符號"><span>${esc(styleLbl)}</span> ▾</button>
           <div class="lb-style-menu" hidden>
             <div class="lb-style-presets">
               <button type="button" class="lb-style-opt${curMode === 'mixed' ? ' active' : ''}" data-lb-preset="mixed">1. → • 混合層級</button>
@@ -1832,14 +1890,16 @@ function _studioBuildLogSectionCard(ctx, sec, scopeIdx, sIdx) {
     m.hidden = true;
     if (m._lbOwnerBtn) m._lbOwnerBtn.setAttribute('aria-expanded', 'false');
     if (typeof window.azuRestorePopover === 'function') window.azuRestorePopover(m._lbOwnerWrap, m);
+    if (document._azuOpenLbStyleMenu === m) document._azuOpenLbStyleMenu = null;
   };
   styleBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const willOpen = styleMenu.hidden;
-    document.querySelectorAll('.lb-style-menu:not([hidden])').forEach(closeLbStyleMenu);
+    if (document._azuOpenLbStyleMenu) closeLbStyleMenu(document._azuOpenLbStyleMenu);
     if (willOpen) {
       styleMenu.hidden = false;
       styleBtn.setAttribute('aria-expanded', 'true');
+      document._azuOpenLbStyleMenu = styleMenu;
       if (typeof window.azuPortalPopover === 'function') {
         window.azuPortalPopover(styleBtn, styleMenu, { align: 'right', offset: 4, fallbackWidth: 196, fallbackHeight: 160 });
       }
@@ -1912,7 +1972,7 @@ function _studioBuildLogSectionCard(ctx, sec, scopeIdx, sIdx) {
     const indentHtml = `<label style="font-size:11px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" data-lb-ind ${blk.indent ? 'checked' : ''} style="width:auto;" /> 附屬上一條（縮排不中斷編號）</label>`;
     let innerHtml = '';
     if (isItem) {
-      innerHtml = `<textarea rows="1" data-azu-expand="overflow" data-lb-txt placeholder="輸入更新項目內容...">${esc(blk.text || '')}</textarea>`;
+      innerHtml = `<textarea rows="1" data-azu-expand="none" data-lb-txt placeholder="輸入更新項目內容...">${esc(blk.text || '')}</textarea>`;
     } else if (blk.type === 'media') {
       innerHtml = `<div style="display:flex;gap:6px;"><input data-lb-alt placeholder="圖片說明 (alt)" value="${esc(blk.alt || '')}" style="flex:1;" /><input data-lb-src placeholder="圖片路徑或 URL" value="${esc(blk.src || '')}" style="flex:2;" /></div><div class="lb-media-preview"><img class="lb-media-thumb" data-lb-thumb alt="" loading="lazy" /><span class="lb-media-hint" data-lb-mhint></span></div>` + indentHtml;
     } else if (blk.type === 'code') {
@@ -1953,7 +2013,7 @@ function _studioBuildLogSectionCard(ctx, sec, scopeIdx, sIdx) {
 
     if (isItem) {
       const t = row.querySelector('[data-lb-txt]');
-      t.addEventListener('input', () => { autoSizeTa(t, 30, 220); blk.text = t.value; commitDoc(false, { type: 'blk', scopeIdx, sIdx, bIdx }, { flash: false }); });
+      t.addEventListener('input', () => { autoSizeTa(t, 30, 1200); blk.text = t.value; commitDoc(false, { type: 'blk', scopeIdx, sIdx, bIdx }, { flash: false }); });
       t.addEventListener('keydown', (ev) => {
         if (ev.key === 'Tab' && !ev.ctrlKey && !ev.altKey && !ev.metaKey) {
           ev.preventDefault();
@@ -2042,6 +2102,8 @@ function renderLogBlocks(preParsedDoc = null) {
   if (!wrap || !ta) return;
   const doc = preParsedDoc || parseLogMdToDoc(ta.value);
   const isScoped = doc.mode === 'scoped';
+  const _tbar = document.getElementById('tag-bar');
+  if (_tbar && _tbar.dataset.vlsScoped !== (isScoped ? '1' : '0')) renderTagPaletteControls();
 
   const getSectionRef = (scopeIdx, sIdx) => {
     if (isScoped) {
@@ -2083,17 +2145,46 @@ function renderLogBlocks(preParsedDoc = null) {
   };
 
   const prevScrollTop = wrap.scrollTop;
+  const _getLbTaKey = (el) => {
+    if (!el) return '';
+    if (el.closest && el.closest('[data-lb-role="preamble"]')) return 'preamble';
+    const row = el.closest && el.closest('.lb-row[data-lb-blk-key]');
+    if (!row) return '';
+    const kind = el.hasAttribute('data-lb-code') ? 'code' : (el.hasAttribute('data-lb-raw') ? 'raw' : 'txt');
+    return `${row.dataset.lbBlkKey}:${kind}`;
+  };
+  const expandedTaKeys = typeof window.azuCaptureTaExpandState === 'function'
+    ? window.azuCaptureTaExpandState(wrap, _getLbTaKey)
+    : null;
+  const activeEl = document.activeElement;
+  const activeTaKey = (activeEl && activeEl.tagName === 'TEXTAREA' && wrap.contains(activeEl)) ? _getLbTaKey(activeEl) : '';
+  const activeSelStart = activeTaKey && typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : null;
+  const activeSelEnd = activeTaKey && typeof activeEl.selectionEnd === 'number' ? activeEl.selectionEnd : null;
   const autoSizeTa = _studioAutoSizeTa;
   const clearDragClasses = () => _studioClearDragClasses(wrap);
+  document._azuOpenLbStyleMenu = null;
   document.querySelectorAll('.lb-style-menu').forEach((m) => { if (m._lbOwnerWrap && m.parentNode !== m._lbOwnerWrap) m.parentNode.removeChild(m); });
   wrap.innerHTML = '';
 
-  // Preamble card (optional H1 [TAG] summary + intro)
+  // Preamble card (optional H1 [TAG] summary + intro; collapsed by default when empty)
+  const preHasText = Boolean((doc.preamble || '').trim());
+  const preCollapsed = Object.prototype.hasOwnProperty.call(_lbCollapsedMap, '__preamble__')
+    ? Boolean(_lbCollapsedMap.__preamble__)
+    : !preHasText;
   const preCard = document.createElement('div');
-  preCard.className = 'azu-block-card lb-card';
+  preCard.className = 'azu-block-card lb-card' + (preCollapsed ? ' collapsed' : '');
   preCard.dataset.lbRole = 'preamble';
-  preCard.innerHTML = `<div class="azu-block-head lb-head"><span class="lb-head-left"><span>標題與前言（H1 [TAG] 摘要）</span></span><span class="lb-type-pill">Header</span></div>
+  preCard.innerHTML = `<div class="azu-block-head lb-head" title="點擊展開或收合標題與前言"><span class="lb-head-left"><span class="azu-block-chev lb-chev"></span><span>標題與前言（H1 [TAG] 摘要）</span></span><span class="lb-type-pill">${preHasText ? 'Header' : 'Header · 選填'}</span></div>
     <div class="azu-block-body lb-body"><div class="azu-block-main lb-main"><textarea rows="2" data-azu-expand="overflow" placeholder="選填前言或 # [FEATURE] 本次更新摘要...">${esc(doc.preamble || '')}</textarea></div></div>`;
+  preCard.querySelector('.lb-head').addEventListener('click', () => {
+    const nextCollapsed = !preCard.classList.contains('collapsed');
+    _lbCollapsedMap.__preamble__ = nextCollapsed;
+    preCard.classList.toggle('collapsed', nextCollapsed);
+    if (!nextCollapsed) {
+      const pTa = preCard.querySelector('textarea');
+      if (pTa) autoSizeTa(pTa, 44, 180);
+    }
+  });
   const preTa = preCard.querySelector('textarea');
   preTa.addEventListener('input', () => { autoSizeTa(preTa, 44, 180); doc.preamble = preTa.value; commitDoc(false, { type: 'preamble', scopeIdx: null }, { flash: false }); });
   preTa.addEventListener('focus', () => syncBlockTarget({ type: 'preamble', scopeIdx: null }));
@@ -2112,20 +2203,13 @@ function renderLogBlocks(preParsedDoc = null) {
     });
     const anyCollapsed = allKeys.some(k => Boolean(_lbCollapsedMap[k]));
     const anyExpanded = allKeys.some(k => !_lbCollapsedMap[k]);
-    const tb = document.createElement('div');
-    tb.className = 'azu-block-toolbar lb-toolbar';
-    tb.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;"><span class="azu-scope-pill">Scoped</span><span>${doc.scopes.length} 個分組 · ${totalSecs} 個小節 · ${totalBlocks} 筆項目</span></span>
-      <span class="lb-toolbar-acts">
-        <button type="button" class="azu-block-btn lb-act-btn" id="lb-add-scope-btn" title="新增一個 ## Scope 分組">+ 新增分組</button>
-        <button type="button" class="azu-block-btn lb-act-btn" id="lb-cfg-scope-btn" title="自訂預設小節與分組 (Scope) 模板">分組模板</button>
-        <button type="button" class="azu-block-btn lb-act-btn" id="lb-expand-all-btn" ${anyCollapsed ? '' : 'disabled'}>全部展開</button>
-        <button type="button" class="azu-block-btn lb-act-btn" id="lb-collapse-all-btn" ${anyExpanded ? '' : 'disabled'}>全部收合</button>
-      </span>`;
-    tb.querySelector('#lb-add-scope-btn').onclick = () => addNewLogScope();
-    tb.querySelector('#lb-cfg-scope-btn').onclick = () => toggleSectionPresetsPanel(true, 'scope');
-    tb.querySelector('#lb-expand-all-btn').onclick = () => { allKeys.forEach(k => { _lbCollapsedMap[k] = false; }); renderLogBlocks(doc); };
-    tb.querySelector('#lb-collapse-all-btn').onclick = () => { allKeys.forEach(k => { _lbCollapsedMap[k] = true; }); renderLogBlocks(doc); };
-    wrap.appendChild(tb);
+    _syncBlockMeterControls({
+      statsHtml: `<span class="azu-scope-pill">Scoped</span><span>${doc.scopes.length} 個分組 · ${totalSecs} 個小節 · ${totalBlocks} 筆項目</span>`,
+      anyCollapsed,
+      anyExpanded,
+      onExpandAll: () => { allKeys.forEach(k => { _lbCollapsedMap[k] = false; }); renderLogBlocks(doc); },
+      onCollapseAll: () => { allKeys.forEach(k => { _lbCollapsedMap[k] = true; }); renderLogBlocks(doc); },
+    });
 
     const presets = getLogSectionPresets();
     doc.scopes.forEach((scope, spIdx) => {
@@ -2223,6 +2307,7 @@ function renderLogBlocks(preParsedDoc = null) {
     });
   } else {
     if (!doc.sections.length) {
+      _syncBlockMeterControls(null);
       const empty = document.createElement('div');
       empty.style.cssText = 'text-align:center;color:var(--muted);font-size:12px;padding:14px;border:1px dashed var(--border);border-radius:8px;display:flex;flex-direction:column;gap:8px;align-items:center;';
       empty.innerHTML = '<span>尚無 H2 分類小節，請從上方「## 插入小節」清單選擇新增，或建立雙層 Scoped 分組。</span><button type="button" class="azu-block-btn lb-act-btn" id="lb-empty-add-scope">+ 新增分組 (Scope)</button>';
@@ -2233,34 +2318,44 @@ function renderLogBlocks(preParsedDoc = null) {
       const flatKeys = doc.sections.map((s, sIdx) => _sectionCollapseKey(doc, null, sIdx));
       const anyCollapsed = flatKeys.some(k => Boolean(_lbCollapsedMap[k]));
       const anyExpanded = flatKeys.some(k => !_lbCollapsedMap[k]);
-      const tb = document.createElement('div');
-      tb.className = 'azu-block-toolbar lb-toolbar';
-      tb.innerHTML = `<span>${doc.sections.length} 個小節 · ${totalBlocks} 筆項目</span>
-        <span class="lb-toolbar-acts">
-          <button type="button" class="azu-block-btn lb-act-btn" id="lb-add-scope-btn" title="將目前日誌升格為雙層 Scoped 分組格式">+ 新增分組 (Scope)</button>
-          <button type="button" class="azu-block-btn lb-act-btn" id="lb-cfg-scope-btn" title="自訂預設小節與分組 (Scope) 模板">分組模板</button>
-          <button type="button" class="azu-block-btn lb-act-btn" id="lb-expand-all-btn" ${anyCollapsed ? '' : 'disabled'}>全部展開</button>
-          <button type="button" class="azu-block-btn lb-act-btn" id="lb-collapse-all-btn" ${anyExpanded ? '' : 'disabled'}>全部收合</button>
-        </span>`;
-      tb.querySelector('#lb-add-scope-btn').onclick = () => addNewLogScope();
-      tb.querySelector('#lb-cfg-scope-btn').onclick = () => toggleSectionPresetsPanel(true, 'scope');
-      tb.querySelector('#lb-expand-all-btn').onclick = () => { flatKeys.forEach(k => { _lbCollapsedMap[k] = false; }); renderLogBlocks(doc); };
-      tb.querySelector('#lb-collapse-all-btn').onclick = () => { flatKeys.forEach(k => { _lbCollapsedMap[k] = true; }); renderLogBlocks(doc); };
-      wrap.appendChild(tb);
+      _syncBlockMeterControls({
+        statsHtml: `<span>${doc.sections.length} 個小節 · ${totalBlocks} 筆項目</span>`,
+        anyCollapsed,
+        anyExpanded,
+        onExpandAll: () => { flatKeys.forEach(k => { _lbCollapsedMap[k] = false; }); renderLogBlocks(doc); },
+        onCollapseAll: () => { flatKeys.forEach(k => { _lbCollapsedMap[k] = true; }); renderLogBlocks(doc); },
+      });
       doc.sections.forEach((sec, sIdx) => {
         wrap.appendChild(buildSectionCard(sec, null, sIdx));
       });
     }
   }
 
+  if (typeof window.azuEnhanceTextareas === 'function') window.azuEnhanceTextareas(wrap);
   const resizeAllBlockTas = () => {
     if (!wrap.isConnected || wrap.offsetParent === null) return;
+    const savedTop = wrap.scrollTop;
     const pTa = wrap.querySelector('[data-lb-role="preamble"] textarea');
     if (pTa) autoSizeTa(pTa, 44, 180);
-    wrap.querySelectorAll('textarea[data-lb-txt], textarea[data-lb-code], textarea[data-lb-raw]').forEach((t) => autoSizeTa(t, 30, 220));
+    wrap.querySelectorAll('textarea[data-lb-txt]').forEach((t) => autoSizeTa(t, 30, 1200));
+    wrap.querySelectorAll('textarea[data-lb-code], textarea[data-lb-raw]').forEach((t) => autoSizeTa(t, 30, 220));
+    if (wrap.scrollTop !== savedTop) wrap.scrollTop = savedTop;
   };
   wrap._azuResizeBlockTas = resizeAllBlockTas;
   resizeAllBlockTas();
+  if (expandedTaKeys && expandedTaKeys.size && typeof window.azuRestoreTaExpandState === 'function') {
+    window.azuRestoreTaExpandState(wrap, expandedTaKeys, _getLbTaKey);
+  }
+  if (activeTaKey) {
+    const matchTa = Array.from(wrap.querySelectorAll('textarea')).find((t) => _getLbTaKey(t) === activeTaKey);
+    if (matchTa) {
+      try { matchTa.focus({ preventScroll: true }); } catch { matchTa.focus(); }
+      if (activeSelStart !== null && typeof matchTa.setSelectionRange === 'function') {
+        const len = (matchTa.value || '').length;
+        matchTa.setSelectionRange(Math.min(activeSelStart, len), Math.min(activeSelEnd ?? activeSelStart, len));
+      }
+    }
+  }
   requestAnimationFrame(resizeAllBlockTas);
   if (!wrap.dataset.azuFontsBound && document.fonts && document.fonts.ready) {
     wrap.dataset.azuFontsBound = '1';
@@ -2466,12 +2561,13 @@ function renderLogBlocks(preParsedDoc = null) {
   if (!document._azuLbStyleMenuBound) {
     document._azuLbStyleMenuBound = true;
     const hideAllLbMenus = () => {
-      document.querySelectorAll('.lb-style-menu:not([hidden])').forEach((m) => {
-        m.hidden = true;
-        const ownerBtn = m._lbOwnerBtn || (m.parentElement && m.parentElement.querySelector('[data-lb-style]'));
-        if (ownerBtn) ownerBtn.setAttribute('aria-expanded', 'false');
-        if (typeof window.azuRestorePopover === 'function') window.azuRestorePopover(m._lbOwnerWrap, m);
-      });
+      const m = document._azuOpenLbStyleMenu;
+      if (!m) return;
+      document._azuOpenLbStyleMenu = null;
+      m.hidden = true;
+      const ownerBtn = m._lbOwnerBtn || (m.parentElement && m.parentElement.querySelector('[data-lb-style]'));
+      if (ownerBtn) ownerBtn.setAttribute('aria-expanded', 'false');
+      if (typeof window.azuRestorePopover === 'function') window.azuRestorePopover(m._lbOwnerWrap, m);
     };
     document.addEventListener('click', hideAllLbMenus);
     window.addEventListener('resize', hideAllLbMenus, { passive: true });

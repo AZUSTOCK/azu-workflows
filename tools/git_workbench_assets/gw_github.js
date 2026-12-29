@@ -2044,7 +2044,7 @@ function openCloneRepoWizard() {
     ],
     onClose: () => {
       if (clonedDir) {
-        $('targetDir').value = clonedDir;
+        $('targetDir').value = clonedDir; $('targetDir').dispatchEvent(new Event('change', { bubbles: true }));
         inspectRepo();
       }
     },
@@ -2102,7 +2102,7 @@ function openCloneRepoWizard() {
             shallow,
           });
           clonedDir = r.target_dir || destDir;
-          $('targetDir').value = clonedDir;
+          $('targetDir').value = clonedDir; $('targetDir').dispatchEvent(new Event('change', { bubbles: true }));
           ctl.setStep('1', { state: 'ok', badge: '已完成', badgeCls: 'ok' });
           ctl.setStep('2', { state: 'active', badge: '可載入', badgeCls: 'info' });
           ctl.setOverall({ text: 'Clone 完成', cls: 'ok' });
@@ -2273,7 +2273,7 @@ function openInitRepoWizard() {
           didMutate = true;
           const resolvedDir = r.target_dir || curTgt;
           q('gwIwTargetDir').value = resolvedDir;
-          $('targetDir').value = resolvedDir;
+          $('targetDir').value = resolvedDir; $('targetDir').dispatchEvent(new Event('change', { bubbles: true }));
           if (q('gwIwGhName') && !q('gwIwGhName').value.trim()) {
             q('gwIwGhName').value = _gwBaseName(resolvedDir);
           }

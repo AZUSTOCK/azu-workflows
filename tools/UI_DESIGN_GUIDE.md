@@ -29,11 +29,17 @@ Use these primitives for standard tool pages, settings panels, auditors, and sin
   - Horizontal groups: `.azu-row` with `gap` and `flex-wrap: wrap`.
   - Compact metrics row: `.azu-stats.is-compact` for 2–6 key counters.
 
-### 2. Button Hierarchy (`.azu-btn`)
-- **Size Scale**: `.xs` (inline row/header actions) → `.small` (toolbars & filters) → default (primary page/modal actions).
+### 2. Button Hierarchy & 3-Tier Height Contract (`.azu-btn`)
+- **3-Tier Height Tokens (`base_ui.css`)**:
+  - `--azu-h-bar: 30px`: All controls inside `.azu-topbar` and `.azu-path-bar` (`.azu-btn`, `<a>.azu-btn`, icon Undo/Redo, `.azu-select`, `.azu-input`, `.azu-picker-trigger`) automatically lock to uniform `30px` height via container contracts—never hand-tune inline `padding` on topbar buttons.
+  - `--azu-h-ctrl: 26px`: In-card secondary buttons, filter bars, and `.azu-seg` segmented controls.
+  - `--azu-h-xs: 22px`: Inline table row and micro header actions (`.azu-btn.xs`).
+- **Topbar Single-Primary Rule**: Limit `<header>` / `.azu-topbar` to **at most 1 `.primary` CTA** (e.g., Save / Scan / Write). Back-navigation links (e.g., `← Back to Setup Wizard`) must use neutral secondary styling (`.azu-btn.small`).
+- **Unified Folder Picker Bar (`.azu-path-bar`)**: Directory browse triggers (`#browseDirBtn` / `#btnBrowseDir`) must use `.azu-btn.small` with `<span data-svg="folder"></span><span>瀏覽…</span>` (no inline `white-space:nowrap`).
+- **No Duplicate `<pre>` Expand Controls**: `shared_ui.js` automatically injects the corner `[Copy][↕]` action bar on `<pre>` blocks. Never add a second manual Expand/Collapse button above a `<pre>` unless the `<pre>` explicitly opts out with `data-azu-no-expand="1"`.
 - **Semantic Variants**:
   - Default neutral button for routine actions.
-  - `.primary`: limit to 1–2 primary CTAs per visual region.
+  - `.primary`: limit to 1 primary CTA per visual region.
   - `.danger`: destructive actions (delete, reset, force-overwrite), **always** paired with `window.azuConfirm(..., { danger: true })`.
   - `.azu-icon-btn`: icon-only buttons, **always** paired with `title` (or `data-azu-tip`) and `aria-label`.
 - **Busy State**: Wrap async button actions in `await window.azuWithBtnBusy(btn, 'Processing...', fn)` rather than manually toggling `disabled`.
@@ -145,4 +151,5 @@ Use these patterns for multi-pane workbenches (Git Workbench, Embed Studio, Vers
 - [ ] **Keyboard & Focus**: `Esc` closes popovers/modals; interactive controls preserve the unified focus ring.
 - [ ] **Shared Helpers**: Uses `azuCopyText`, `azuConfirm`, `azuWithBtnBusy`, and `azuNormPath`.
 - [ ] **i18n Cleanliness**: Zero literal CJK in `shared_ui.js`; verified across `zh-TW`, `en`, and `ja`.
+- [ ] **Container & Topbar Contracts**: `<header class="azu-topbar">` has `<= 1` `.primary` CTA, uniform `30px` heights, standardized folder browse markup, and zero duplicate `<pre>` expand toggles.
 - [ ] **Tests Pass**: `python3 tests/run_tests.py` (including `test_ui_standards` and `test_i18n`) passes 100%.

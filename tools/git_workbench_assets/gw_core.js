@@ -2038,7 +2038,7 @@ $('initRepoBtn').onclick = () => withBtnBusy($('initRepoBtn'), '', async () => {
       commit_message: msg,
       create_dir: !!($('initCreateDirChk') && $('initCreateDirChk').checked),
     });
-    if (r.target_dir) $('targetDir').value = r.target_dir;
+    if (r.target_dir) { $('targetDir').value = r.target_dir; $('targetDir').dispatchEvent(new Event('change', { bubbles: true })); }
     toast(r.warning ? '已初始化 Git，但初始 Commit 已略過' : '已初始化 Git 儲存庫');
     await inspectRepo();
   } catch (err) { toast(err.message || '初始化 Git 失敗', true); }
@@ -3325,6 +3325,7 @@ document.addEventListener('keydown', (e) => {
     const tgtEl = $('targetDir');
     if (p.targetDir && tgtEl && tgtEl.value.trim() !== p.targetDir) {
       tgtEl.value = p.targetDir;
+      tgtEl.dispatchEvent(new Event('change', { bubbles: true }));
     }
     await ensureFreshGitState({ force: true });
     if (p.commitMsg && $('commitMsgInp')) {

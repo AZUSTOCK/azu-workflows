@@ -1348,6 +1348,55 @@ const stacked = ctx.azuMeasureStickyTop(pane, null, row);
 if (stacked !== 88) throw new Error('expected stacked=88, got ' + stacked);
 ctx.azuScrollCardIntoView(null, row, { align: 'start', padTop: 12, sync: true });
 if (!scrolled || scrolled.top !== 300) throw new Error('expected auto-parent destTop=300, got ' + JSON.stringify(scrolled));
+
+// Unpinned sticky toolbar under a preamble (at scrollTop=0) must still be accounted for on first jump to a lower target
+const vlsCtx = {
+  window: {},
+  document: { scrollingElement: null, documentElement: null, body: null },
+  innerHeight: 650,
+  scrollY: 0,
+  getComputedStyle: (el) => ({ position: el._pos || 'static', top: el._top || 'auto', overflowY: el._ovY || 'visible' }),
+};
+vlsCtx.window = vlsCtx;
+vm.runInNewContext(modCode, vlsCtx);
+let vlsScrolled = null;
+const vlsWrap = {
+  _ovY: 'auto',
+  clientHeight: 600,
+  scrollHeight: 2400,
+  scrollTop: 0,
+  getBoundingClientRect: () => ({ top: 100, bottom: 700, height: 600 }),
+  scrollTo: (a) => { vlsScrolled = a; },
+};
+const vlsToolbar = {
+  _pos: 'sticky',
+  _top: '0px',
+  hidden: false,
+  offsetParent: {},
+  parentElement: vlsWrap,
+  getBoundingClientRect: () => ({ top: 240, bottom: 278, height: 38 }),
+  contains: () => false,
+};
+const vlsPreamble = {
+  parentElement: vlsWrap,
+  getBoundingClientRect: () => ({ top: 112, bottom: 230, height: 118 }),
+  compareDocumentPosition: (other) => (other === vlsToolbar ? 4 : 0),
+};
+const vlsItem1 = {
+  parentElement: vlsWrap,
+  getBoundingClientRect: () => ({ top: 340, bottom: 520, height: 180 }),
+  compareDocumentPosition: (other) => (other === vlsToolbar ? 2 : 0),
+};
+vlsWrap.children = [vlsPreamble, vlsToolbar, vlsItem1];
+vlsWrap.querySelectorAll = () => [vlsToolbar];
+const predictedSticky = vlsCtx.azuMeasureStickyTop(vlsWrap, null, vlsItem1);
+if (predictedSticky !== 38) throw new Error('expected predictedSticky=38, got ' + predictedSticky);
+vlsCtx.azuScrollCardIntoView(vlsWrap, vlsItem1, { align: 'start', padTop: 12, sync: true });
+// cardTop = (340 - 100) + 0 = 240; effTop = 38 + 12 = 50; destTop = 190
+if (!vlsScrolled || vlsScrolled.top !== 190) throw new Error('expected first-jump destTop=190, got ' + JSON.stringify(vlsScrolled));
+// Target above the sticky toolbar must NOT reserve space for it
+const aboveSticky = vlsCtx.azuMeasureStickyTop(vlsWrap, null, vlsPreamble);
+if (aboveSticky !== 0) throw new Error('expected aboveSticky=0, got ' + aboveSticky);
 console.log('OK2');
 """
             res2 = subprocess.run([node_bin, "-e", script2], cwd=repo_root, capture_output=True, text=True, check=True)

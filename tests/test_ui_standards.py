@@ -430,6 +430,9 @@ if (pClosed || !ec.isExpanded() || eb.textContent !== 'Collapse Height') throw n
 eb._emit('click');
 if (ec.isExpanded() || eb.textContent !== 'Expand Full') throw new Error('azuBindExpandToggle collapse failed');
 win.azuAutoResizeTextarea(mkEl(), { minPx: 28, maxPx: 120 });
+if (typeof win.azuCaptureTaExpandState !== 'function' || typeof win.azuRestoreTaExpandState !== 'function') {
+  throw new Error('Missing azuCaptureTaExpandState/azuRestoreTaExpandState');
+}
 console.log('VM_OK');
 """
         proc = self._run_node(js, str(TOOLS / "shared_ui.js"), with_dom_mock=True)
@@ -465,8 +468,8 @@ console.log('VM_OK');
         self.assertIn('id="embRepoActions"', wiz)
         # Embed Studio inline preview bar single-line & raw JSON full expand toggle
         self.assertIn("flex-wrap: nowrap;", emb)
-        self.assertIn('id="rawJsonExpandBtn"', emb)
-        self.assertIn("#rawJson.expanded", emb)
+        self.assertNotIn('id="rawJsonExpandBtn"', emb)
+        self.assertNotIn("#rawJson.expanded", emb)
         self.assertIn('id="tagListExpandBtn"', emb)
         # Cross-tool layout audit L1-L7
         scaff = (TOOLS / "tool_scaffolder.html").read_text(encoding="utf-8")
@@ -1128,6 +1131,53 @@ win.document.createElement = (tag) => {
     return newNode;
   };
   el.getBoundingClientRect = () => ({ left: 40, right: 200, top: 60, bottom: 90, width: 160, height: 30 });
+  let _html = '';
+  Object.defineProperty(el, 'innerHTML', {
+    get() { return _html; },
+    set(val) {
+      _html = String(val || '');
+      el.children = [];
+      const re = /<button\\b([^>]*)>/gi;
+      let m;
+      while ((m = re.exec(_html)) !== null) {
+        const attrsStr = m[1] || '';
+        const btn = win.document.createElement('button');
+        const cls = /\\bclass="([^"]*)"/i.exec(attrsStr);
+        if (cls) {
+          btn.className = cls[1];
+          cls[1].split(/\s+/).filter(Boolean).forEach((c) => btn.classList.add(c));
+        }
+        const pick = /\\bdata-azu-pick="([^"]*)"/i.exec(attrsStr);
+        if (pick) btn.setAttribute('data-azu-pick', pick[1]);
+        el.appendChild(btn);
+      }
+    },
+  });
+  el.querySelectorAll = function (sel) {
+    const parts = String(sel || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const out = [];
+    const walk = (node) => {
+      for (const ch of (node.children || [])) {
+        const hit = parts.some((s) => {
+          if (s.startsWith('[') && s.endsWith(']')) {
+            const attr = s.slice(1, -1).trim();
+            return ch.getAttribute && ch.getAttribute(attr) !== null;
+          }
+          if (!s.startsWith('.')) return false;
+          const classes = s.slice(1).split('.');
+          const cn = String(ch.className || '').split(/\s+/).filter(Boolean);
+          return classes.every((c) => (ch.classList && ch.classList.contains(c)) || cn.includes(c));
+        });
+        if (hit) out.push(ch);
+        walk(ch);
+      }
+    };
+    walk(this);
+    return out;
+  };
+  el.querySelector = function (sel) { return this.querySelectorAll(sel)[0] || null; };
+  el.click = function () { this._emit('click'); };
+  el.dispatchEvent = function (ev) { this._emit((ev && ev.type) || '', ev); return true; };
   allEls.push(el);
   return el;
 };
@@ -1221,6 +1271,15 @@ if (!up || !up.wrap.className.includes('is-compact') || !up.wrap.className.inclu
 if (sel.style.display !== 'none' || up.picker.getValue() !== 'beta') {
   throw new Error('azuUpgradeSelectToPicker did not hide select or sync initial value');
 }
+// 3b. Clicking an option in upgraded picker MUST update backing select.value and fire change
+let selChangedTo = '';
+sel.addEventListener('change', () => { selChangedTo = sel.value; });
+const optBtnAlpha = up.wrap.querySelectorAll('.azu-picker-opt')[0];
+if (!optBtnAlpha) throw new Error('azuUpgradeSelectToPicker missing option button');
+optBtnAlpha.click();
+if (sel.value !== 'alpha' || selChangedTo !== 'alpha') {
+  throw new Error('azuUpgradeSelectToPicker click did not sync backing select or fire change: ' + sel.value + ' / ' + selChangedTo);
+}
 // 4. azuLockRepoInputs must hide upgraded picker wrap too
 win.azuLockRepoInputs(sel, null);
 if (up.wrap.style.display !== 'none' || sel.style.display !== 'none') {
@@ -1269,6 +1328,48 @@ console.log('PORTAL_AND_UPGRADE_OK');
         gw_gh = (TOOLS / "git_workbench_assets" / "gw_github.js").read_text(encoding="utf-8")
         self.assertIn("azuUpgradeSelectToPicker(qpHeadEl", gw_gh)
         self.assertIn("azuUpgradeSelectToPicker(qpBaseEl", gw_gh)
+
+    def test_ui_container_and_button_contracts(self) -> None:
+        """Enforce 3-tier height tokens, <=1 .primary CTA per topbar, standardized
+        folder browse buttons, and zero duplicate rawJsonExpandBtn controls."""
+        bcss = (TOOLS / "base_ui.css").read_text(encoding="utf-8")
+        for tok in ("--azu-h-bar: 30px", "--azu-h-ctrl: 26px", "--azu-h-xs: 22px", ".azu-topbar", ".azu-path-bar", ".azu-header-card > .azu-row:first-child"):
+            self.assertIn(tok, bcss, f"Missing UI height contract token/rule in base_ui.css: {tok}")
+        sui = (TOOLS / "shared_ui.js").read_text(encoding="utf-8")
+        self.assertIn("tip.style.left = '0px';", sui)
+        self.assertIn(".azu-header-card > .azu-row:first-child > .azu-row:last-child", sui)
+        self.assertIn("_activeRepoNormTrackers", sui)
+
+        html_files = [
+            p for p in sorted(list(TOOLS.rglob("*.html")) + list((ROOT / "scripts").rglob("*.html")))
+            if ".backups" not in p.parts and "templates" not in p.parts
+        ]
+        multi_primary: list[str] = []
+        bare_primary: list[str] = []
+        bad_browse: list[str] = []
+        dup_expand: list[str] = []
+        for p in html_files:
+            rel = str(p.relative_to(ROOT))
+            txt = p.read_text(encoding="utf-8", errors="replace")
+            for m in re.finditer(r"<header\b[^>]*>.*?</header>", txt, re.S | re.I):
+                block = m.group(0)
+                primaries = re.findall(r"<(?:button|a)\b[^>]*\bclass=\"[^\"]*\bprimary\b[^\"]*\"[^>]*>", block, re.I)
+                if len(primaries) > 1:
+                    multi_primary.append(f"{rel} ({len(primaries)} primary controls)")
+                for pr in primaries:
+                    if "azu-btn" not in pr and "top-export" not in pr:
+                        bare_primary.append(f"{rel}: {pr[:90]}")
+            for m in re.finditer(r"<button\b[^>]*id=\"(?:browseDirBtn|btnBrowseDir)\"[^>]*>.*?</button>", txt, re.S | re.I):
+                b = re.sub(r"\s+", " ", m.group(0))
+                if 'data-svg="folder"' not in b or "azu-btn" not in b or "white-space:nowrap" in b:
+                    bad_browse.append(f"{rel}: {b[:100]}")
+            if 'id="rawJsonExpandBtn"' in txt:
+                dup_expand.append(rel)
+
+        self.assertEqual(multi_primary, [], f"Topbar has >1 .primary CTA: {multi_primary}")
+        self.assertEqual(bare_primary, [], f"Topbar .primary control missing .azu-btn: {bare_primary}")
+        self.assertEqual(bad_browse, [], f"Non-standard folder browse button: {bad_browse}")
+        self.assertEqual(dup_expand, [], f"Duplicate manual rawJsonExpandBtn found: {dup_expand}")
 
 
 if __name__ == "__main__":

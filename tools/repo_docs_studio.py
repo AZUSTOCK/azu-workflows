@@ -1067,15 +1067,21 @@ def preview_docs(root: Path, data: dict) -> dict:
     targets = set(data.get("targets") or ["readme", "license"])
     partial_mode = bool(data.get("partial_update"))
 
+    raw_overrides = data.get("raw_overrides") if isinstance(data.get("raw_overrides"), dict) else {}
+
     if "license" in targets:
         lic_key = _normalize_license_key(str(data.get("license_key") or "mit"), default="mit")
         detail = get_license_detail(lic_key, allow_remote=bool(data.get("allow_remote", True)))
         body = detail.get("body") or ""
-        rendered = render_license_text(
-            body,
-            year=str(data.get("year") or datetime.datetime.now().year),
-            fullname=str(data.get("author") or "Author"),
-        ) if body else ""
+        lic_ov = raw_overrides.get("LICENSE")
+        if isinstance(lic_ov, str) and lic_ov.strip():
+            rendered = lic_ov
+        else:
+            rendered = render_license_text(
+                body,
+                year=str(data.get("year") or datetime.datetime.now().year),
+                fullname=str(data.get("author") or "Author"),
+            ) if body else ""
         lic_fp = base / "LICENSE"
         exists = lic_fp.is_file()
         old_txt = lic_fp.read_text(encoding="utf-8", errors="replace") if exists else ""
@@ -1086,7 +1092,7 @@ def preview_docs(root: Path, data: dict) -> dict:
             rendered,
             compute_diff=bool(rendered),
             spdx_id=detail.get("spdx_id") or lic_key.upper(),
-            requires_fetch=bool(not body),
+            requires_fetch=bool(not rendered),
             fetch_error=detail.get("fetch_error", ""),
         )
 
@@ -1221,9 +1227,9 @@ def handle_repo_docs_post(handler, req_path: str, data: dict, *, default_root: P
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="AZUSTOCK Repo Docs Studio (README & LICENSE Generator)")
     ap.add_argument("--root", default="", help="Default target repository directory")
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=0)
-    ap.add_argument("--no-browser", "--no-open", dest="no_browser", action="store_true")
+    ap.add_argument("--host", default="127.0.0.1", help="Local server bind host (default: 127.0.0.1)")
+    ap.add_argument("--port", type=int, default=0, help="Port to bind (0 for automatic)")
+    ap.add_argument("--no-browser", "--no-open", dest="no_browser", action="store_true", help="Do not open browser automatically")
     args = ap.parse_args(argv)
     try:
         from . import paths as _azu_paths

@@ -181,7 +181,8 @@
         e.preventDefault();
         kbIdx = e.key === 'ArrowDown' ? (kbIdx + 1) % opts.length : (kbIdx - 1 + opts.length) % opts.length;
         opts.forEach((o, i) => o.classList.toggle('kb-active', i === kbIdx));
-        opts[kbIdx].scrollIntoView({ block: 'nearest' });
+        if (typeof window.azuScrollCardIntoView === 'function') window.azuScrollCardIntoView(null, opts[kbIdx], { align: 'nearest', padTop: 6, padBottom: 6, instant: true, sync: true });
+        else if (opts[kbIdx].scrollIntoView) opts[kbIdx].scrollIntoView({ block: 'nearest' });
       } else if (e.key === 'Enter' && kbIdx >= 0 && opts[kbIdx]) {
         e.preventDefault();
         if (cfg.stopPropagation) e.stopPropagation();

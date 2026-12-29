@@ -654,9 +654,12 @@ function collectExtraDetailMap() {
   const syncVerBtn = document.getElementById('det-sync-ver-btn');
   if (syncVerBtn) {
     syncVerBtn.onclick = () => {
-      const inp = document.getElementById('det-version');
-      if (inp && state.activeVer) {
-        inp.value = state.activeVer;
+      if (state.activeVer) {
+        if (typeof window._vlsSetDetVersionParts === 'function') window._vlsSetDetVersionParts(state.activeVer);
+        else {
+          const inp = document.getElementById('det-version');
+          if (inp) inp.value = state.activeVer;
+        }
         syncLogDirty(true);
         updateLivePreview(false);
       }
@@ -735,15 +738,16 @@ if (_gotoSnapBtn) {
     if (inp) { inp.focus(); inp.select(); }
   };
 }
-const _renameInp = document.getElementById('rename-ver-input');
-if (_renameInp) {
-  _renameInp.addEventListener('keydown', (e) => {
+['det-ver-prefix', 'det-ver-core', 'det-ver-suffix'].forEach((id) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('keydown', (e) => {
     if (_isPlainEnter(e)) {
       e.preventDefault();
       document.getElementById('rename-log-btn')?.click();
     }
   });
-}
+});
 document.addEventListener('keydown', (e) => {
   if (_isComposing(e)) return;
   const mod = e.ctrlKey || e.metaKey;

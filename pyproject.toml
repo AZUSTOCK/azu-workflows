@@ -53,9 +53,6 @@ all = ["Pillow>=10.0.0"]
 [project.scripts]
 azu = "azu_workflows.tools.cli:main"
 azu-workflows = "azu_workflows.tools.cli:main"
-azu-hub = "azu_workflows.tools.init_workflow:main"
-azu-project-hub = "azu_workflows.tools.project_hub:main"
-azu-import-changelog = "azu_workflows.scripts.import_changelog:main"
 
 [project.urls]
 Homepage = "https://github.com/AZUSTOCK/azu-workflows"

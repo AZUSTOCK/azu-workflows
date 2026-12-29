@@ -1462,21 +1462,6 @@ async function hydrateRealRepoContext(preferredVersion = "") {
   if (window.azuBindDropdownMenu) {
     window.azuBindDropdownMenu(document.getElementById("embMoreWrap"), document.getElementById("embMoreBtn"));
   }
-  const rawDetails = document.getElementById("rawJsonDetails");
-  const rawCtrl = window.azuBindExpandToggle ? window.azuBindExpandToggle({
-    btn: "rawJsonExpandBtn",
-    target: "rawJson",
-    getLabel: (exp) => exp ? esT("btn_raw_collapse") : esT("btn_raw_expand"),
-    ensureOpen: () => {
-      if (rawDetails && !rawDetails.open) { rawDetails.open = true; return true; }
-      return false;
-    },
-  }) : null;
-  if (rawDetails && rawCtrl) {
-    rawDetails.addEventListener("toggle", () => {
-      if (!rawDetails.open && rawCtrl.isExpanded()) rawCtrl.setExpanded(false);
-    });
-  }
   const secTags = document.getElementById("sec-tags");
   const tagCtrl = window.azuBindExpandToggle ? window.azuBindExpandToggle({
     btn: "tagListExpandBtn",
@@ -1490,7 +1475,7 @@ async function hydrateRealRepoContext(preferredVersion = "") {
       return false;
     },
   }) : null;
-  window._syncEmbPvBtn = () => { if (pvCtrl) pvCtrl.sync(); if (rawCtrl) rawCtrl.sync(); if (tagCtrl) tagCtrl.sync(); };
+  window._syncEmbPvBtn = () => { if (pvCtrl) pvCtrl.sync(); if (tagCtrl) tagCtrl.sync(); };
   if (window.azuBindSplitter && spEl) {
     window.azuBindSplitter({
       handle: spEl, target: mainEl, measureEl: pvEl,

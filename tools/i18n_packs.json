@@ -447,7 +447,7 @@
     "尚未建立日誌": "No logs yet",
     "尚未選擇專案": "No repo selected",
     "讀取失敗": "Load failed",
-    "目前專案": "Current Repo",
+    "目前專案": "Current Project",
     "正在匯入追蹤項目": "Importing tracked items",
     "正在執行發版前檢查": "Running preflight checks",
     "正在導入標準化 .bat 與範本": "Installing .bat launcher & templates",
@@ -5140,7 +5140,7 @@
     "管理追蹤專案": "Manage Tracked Projects",
     "新增、切換或取消追蹤本機資料夾（不影響實體檔案），變更將即時同步至所有已開啟工具。": "Add, switch, or untrack local folders (files on disk are never deleted). Changes sync live to all open tools.",
     "貼上本機專案路徑，或點擊右側瀏覽資料夾…": "Paste a local project path, or click Browse…",
-    "瀏覽…": "Browse…",
+    "瀏覽…": "Browse...",
     "+ 加入追蹤": "+ Track",
     "失效": "missing",
     "請先輸入或瀏覽專案資料夾路徑": "Please enter or browse a project folder path first",
@@ -5264,9 +5264,143 @@
     "正在打包 Favicon / App Icon ZIP…": "Packaging Favicon / App Icon ZIP...",
     "請至少勾選一項打包輸出項目。": "Please select at least one bundle output item.",
     "打包 Favicon ZIP 失敗。": "Failed to package Favicon ZIP.",
-    "HTML 片段": "HTML snippet"
+    "HTML 片段": "HTML snippet",
+    "前綴（可直接輸入或點右側三角選擇，預設沿用上一筆日誌）": "Prefix (type freely or pick from dropdown; defaults to previous log)",
+    "選擇前綴": "Select prefix",
+    "版號數字（如 0.2.1）": "Version number (e.g. 0.2.1)",
+    "後綴（留空為穩定版，可直接輸入或點右側三角選擇）": "Suffix (leave empty for stable; type freely or pick from dropdown)",
+    "選擇後綴": "Select suffix",
+    "設定 ▾": "Settings ▾",
+    "展開／收合專案日誌設定（格式、預設前綴、封存資料夾）": "Expand/collapse project log settings (layout, default prefix, archive dir)",
+    "日誌結構": "Log Layout",
+    "專案前綴": "Project Prefix",
+    "專案預設版號前綴（套用於建議版號與 PEP 440 檢查）": "Default project version prefix (used for suggestions & PEP 440 checks)",
+    "複製全文與 Release 內文": "Copy full Markdown & Release body",
+    "修改前綴、版號數字或後綴（預設同步重命名資料夾；取消下方勾選則只改對外顯示版號）": "Edit prefix, version number, or suffix (syncs folder rename by default; uncheck below for display-only)",
+    "版號": "Version",
+    "前綴（可直接輸入或下拉選擇）": "Prefix (type freely or pick from dropdown)",
+    "版號數字": "Version number",
+    "套用版號變更": "Apply version change",
+    "還原為目前日誌資料夾名稱": "Reset to current log folder name",
+    "勾選時按「套用」會同步重命名日誌資料夾；取消勾選則只修改 detail.json 對外顯示版號、不搬移資料夾": "When checked, Apply renames the log folder too; uncheck to update only detail.json display version",
+    "同步重命名目錄": "Sync folder rename",
+    "點擊展開或收合標題與前言": "Click to expand or collapse Header & Intro",
+    "Header · 選填": "Header · Optional",
+    "大寫 V": "Uppercase V",
+    "小寫 v (PEP 440)": "Lowercase v (PEP 440)",
+    "更新版 U": "Update U",
+    "stable (無後綴)": "stable (none)",
+    "請輸入版本號數字（如 0.2.1）": "Enter a version number (e.g. 0.2.1)",
+    "請輸入版號數字": "Enter a version number",
+    "後綴（留空為穩定版，可直接輸入或下拉選擇）": "Suffix (leave empty for stable; type freely or pick from dropdown)",
+    "(無)": "(none)",
+    "PyPI 不允許 +local 識別碼，建議改用標準版本或 .post1": "PyPI does not allow +local identifiers; use a standard version or .post1 instead",
+    "非標準 PEP 440 後綴（PyPI 建議使用 a/b/rc/.dev/.post）": "Non-standard PEP 440 suffix (PyPI recommends a/b/rc/.dev/.post)",
+    "PyPI: 不相容": "PyPI: Incompatible",
+    "版號前綴僅允許英數字與 . _ -（最長 32 字元）": "Version prefix may only contain letters, digits, and . _ - (max 32 chars)",
+    "正在更新版號前綴與規則": "Updating version prefix and scheme",
+    "移除缺失追蹤項目": "Remove Missing Tracked Items",
+    "若已刻意刪除上述檔案，可一鍵從追蹤設定移除並重新檢查。": "If these files were intentionally deleted, remove them from tracking config and re-check in one click.",
+    "確定從版本追蹤設定移除缺失項目": "Confirm removing missing items from version tracking config",
+    "正在移除缺失追蹤項目": "Removing missing tracked items",
+    "已移除缺失追蹤項目": "Removed missing tracked items",
+    "確定捨棄此檔案的未提交變更嗎？（系統會先自動備份至 .azu-backups/vls_discard/）": "Discard uncommitted changes in this file? (A backup will be saved to .azu-backups/vls_discard/ first.)",
+    "步驟 1 · 狀態與版號": "Step 1 · Status & Version",
+    "步驟 2 · 版本快照": "Step 2 · Version Snapshot",
+    "步驟 3 · 建置驗證": "Step 3 · Build & Verify",
+    "步驟 4 · 檢視並 Commit": "Step 4 · Review & Commit",
+    "步驟 5 · Push 遠端": "Step 5 · Push to Remote",
+    "此步驟尚未產生終端機輸出。": "No terminal output for this step yet.",
+    "步驟 3 建置／驗證失敗，請檢視右側終端機輸出": "Step 3 build/verification failed; check the terminal output on the right",
+    "快速新增此 Scope 分組": "Quickly add this Scope group",
+    "新增或管理 ## Scope 雙層分組": "Add or manage ## Scope groups",
+    "分組模板…": "Scope Presets…",
+    "展開／收合專案日誌設定（結構、預設前綴、版號規則、封存目錄）": "Toggle project log settings (layout, default prefix, version scheme, archive dir)",
+    "新日誌結構": "New Log Layout",
+    "僅影響新建日誌的 Markdown 結構（立即生效，無須儲存）": "Affects newly created logs only (applies immediately, no save needed)",
+    "預設前綴": "Default Prefix",
+    "專案預設版號前綴（寫入設定檔，可直接輸入或下拉選擇）": "Project default version prefix (saved to config; type or pick from dropdown)",
+    "版號規則": "Version Scheme",
+    "封存目錄": "Archive Dir",
+    "儲存專案設定": "Save Settings",
+    "正在儲存專案設定": "Saving project settings",
+    "已儲存專案設定": "Saved project settings",
+    "寬鬆簡短的開源授權，允許商用、修改與閉源散佈，僅需保留版權與授權聲明。": "Permissive, short open-source license allowing commercial use, modification, and closed-source distribution with copyright notice.",
+    "寬鬆授權並附帶明確專利授權條款，修改檔案需標註變更說明與保留 NOTICE。": "Permissive license with explicit patent grant; requires documenting changes and preserving NOTICE.",
+    "強著佐權（Copyleft）授權，衍生作品散佈時必須以相同授權公開原始碼。": "Strong copyleft license requiring derivative works to be distributed under the same license with source code.",
+    "寬鬆授權，保留版權聲明並禁止未經許可使用原作者名稱背書。": "Permissive license preserving copyright notice and prohibiting unauthorized use of author names for endorsement.",
+    "弱著佐權授權，修改既有檔案需同授權開源，但可與閉源程式碼合併專案。": "Weak copyleft license requiring changes to existing files to stay open-source while allowing proprietary integration.",
+    "放棄著作權釋入公有領域，幾乎無任何使用限制。": "Public domain dedication waiving copyright with virtually no usage restrictions.",
+    "公有領域貢獻宣告，適合文件、素材與資料集。": "Public domain dedication suited for documentation, media assets, and datasets.",
+    "姓名標示授權，允許自由使用與改作，需標註原作者與連結授權條款。": "Attribution license allowing free use and adaptation with credit to the author and a link to the license.",
+    "原始碼編輯器": "Source code editor",
+    "還原表單生成": "Reset to generated",
+    "放棄手動原始碼編輯，還原由表單生成的內容": "Discard manual source edits and restore form-generated content",
+    "robots.txt：缺少": "robots.txt: Missing",
+    "sitemap.xml：缺少": "sitemap.xml: Missing",
+    "RSS / Atom Feed：有": "RSS / Atom Feed: Present",
+    "RSS / Atom Feed：無": "RSS / Atom Feed: None",
+    "404.html：有": "404.html: Present",
+    "404.html：缺少": "404.html: Missing",
+    "版本為最新建議值": "Up to date with recommended version",
+    "未指定版本標籤或 SHA": "No version tag or SHA specified",
+    "已鎖定 40 碼 Commit SHA": "Pinned to 40-char Commit SHA",
+    "作者：": "Author: ",
+    "版權：": "Copyright: "
   },
   "zh_to_en_patterns": [
+    [
+      "^robots\\.txt：已設（擋 (\\d+) 隻 AI 爬蟲）$",
+      "robots.txt: Configured ($1 AI bots blocked)"
+    ],
+    [
+      "^sitemap\\.xml：(\\d+) 筆（(\\d+) 筆本機無檔）$",
+      "sitemap.xml: $1 URLs ($2 missing on disk)"
+    ],
+    [
+      "^sitemap\\.xml：(\\d+) 筆$",
+      "sitemap.xml: $1 URLs"
+    ],
+    [
+      "^CNAME：(.+)$",
+      "CNAME: $1"
+    ],
+    [
+      "^符合建議主版本 @(.+)$",
+      "Matches recommended major @$1"
+    ],
+    [
+      "^可升級至建議主版本 @(.+)$",
+      "Can upgrade to recommended major @$1"
+    ],
+    [
+      "^參考建議版本 @(.+)$",
+      "Recommended reference @$1"
+    ],
+    [
+      "^使用版本 @(.+)$",
+      "Using version @$1"
+    ],
+    [
+      "^追蹤內部 Reusable Workflow \\((.+) 分支\\)$",
+      "Tracking internal Reusable Workflow ($1 branch)"
+    ],
+    [
+      "^已鎖定 Reusable Workflow \\((.+)\\)$",
+      "Pinned Reusable Workflow ($1)"
+    ],
+    [
+      "^第三方 Action 使用浮動分支 @(.+)，建議改用穩定版本$",
+      "Third-party action uses floating branch @$1; pin a stable version"
+    ],
+    [
+      "^收錄 (\\d+) 網址（目錄 (\\d+) / 頁面 (\\d+)）｜媒體封鎖 (\\d+)/(\\d+)$",
+      "$1 URL(s) indexed (Dirs $2 / Pages $3) | Media blocked $4/$5"
+    ],
+    [
+      "^收錄 (\\d+) 網址（專案 (\\d+) / 文章 (\\d+)）｜媒體封鎖 (\\d+)/(\\d+)$",
+      "$1 URL(s) indexed (Projects $2 / Articles $3) | Media blocked $4/$5"
+    ],
     [
       "^顯示中：(.+?)\\s*/\\s*(.+?)\\s*筆（分批捲動載入）$",
       "Showing: $1 / $2 (chunked scroll)"
@@ -7696,6 +7830,10 @@
       "Configured ($1 AI bots blocked)"
     ],
     [
+      "^/ (\\d+) 筆（於右側檢視與篩選）$",
+      "/ $1 items (inspect & filter on the right)"
+    ],
+    [
       "^(.+?)\\s*筆(.*)$",
       "$1 items$2"
     ],
@@ -7942,6 +8080,10 @@
     [
       "^固定\\s+(.+)$",
       "Pinned $1"
+    ],
+    [
+      "^僅提交已暫存 \\((.+?)\\)$",
+      "Commit staged only ($1)"
     ],
     [
       "^僅(.+)$",
@@ -8578,6 +8720,102 @@
     [
       "^已套用 1:1 置中裁切（(\\d+) × (\\d+) px）。$",
       "Applied centered 1:1 crop ($1 × $2 px)."
+    ],
+    [
+      "^([\\d,]+) 字 · ([\\d,]+) 行$",
+      "$1 chars · $2 lines"
+    ],
+    [
+      "^已選取 (\\d+) 張圖片（另有 (\\d+) 張輸出已存在）$",
+      "$1 image(s) selected ($2 output(s) already exist)"
+    ],
+    [
+      "^已選取 (\\d+) 張圖片，可直接執行管線或透過浮動工具傳遞。$",
+      "$1 image(s) selected, ready to run pipeline or hand off via floating bar."
+    ],
+    [
+      "^已選取 (\\d+) 張圖片$",
+      "$1 image(s) selected"
+    ],
+    [
+      "^(\\d+) 字$",
+      "$1 chars"
+    ],
+    [
+      "^([\\d,]+) 文字 · ([\\d,]+) 行$",
+      "$1 chars · $2 lines"
+    ],
+    [
+      "^已套用前綴「(.+?)」與模式（(.+?)）$",
+      "Applied prefix \"$1\" and scheme ($2)"
+    ],
+    [
+      "^已更新對外顯示版號為 (.+?)（未搬移資料夾，請儲存）$",
+      "Updated display version to $1 (folder not moved; remember to save)"
+    ],
+    [
+      "^對外版號已對齊目錄 (.+)$",
+      "Display version aligned to folder $1"
+    ],
+    [
+      "^正在同步重命名為 (.+)$",
+      "Renaming folder and version to $1"
+    ],
+    [
+      "^已同步重命名為 (.+)$",
+      "Renamed folder and version to $1"
+    ],
+    [
+      "^獨立模式：已複製 Commit 訊息（(.+?)）$",
+      "Standalone mode: copied commit message ($1)"
+    ],
+    [
+      "^\\[OK\\] 已取消隱藏，轉為正式待發佈 \\( (.+)$",
+      "[OK] Unhidden and set to pending release ($1"
+    ],
+    [
+      "^\\[OK\\] 已同步 version\\.json 至 (.+)$",
+      "[OK] Synced version.json to $1"
+    ],
+    [
+      "^\\[OK\\] 已更新版本快照 (.+)$",
+      "[OK] Updated version snapshot $1"
+    ],
+    [
+      "^(.+?) 至 (.+)$",
+      "$1 to $2"
+    ],
+    [
+      "^確定批次捨棄已勾選的 (.+)$",
+      "Confirm batch-discarding selected $1"
+    ],
+    [
+      "^(.+?) 個檔案未提交變更嗎？（系統會先自動備份至 \\.azu-backups/vls_discard/）$",
+      "$1 file(s)' uncommitted changes? (Backed up to .azu-backups/vls_discard/ first.)"
+    ],
+    [
+      "^已備份至: (.+)$",
+      "Backed up to: $1"
+    ],
+    [
+      "^已捨棄 (.+)$",
+      "Discarded $1"
+    ],
+    [
+      "^(.+?) 個檔案變更$",
+      "$1 file changes"
+    ],
+    [
+      "^已備份並捨棄 (.+)$",
+      "Backed up and discarded $1"
+    ],
+    [
+      "^將目前分支 (.+?) 切換至 Git 工作台並開啟快速 PR 與合併精靈$",
+      "Switch current branch $1 to Git Workbench and open Quick PR & Merge Wizard"
+    ],
+    [
+      "^終端機即時輸出 · (.+)$",
+      "Live Terminal Output · $1"
     ]
   ],
   "shared_ui_ja": {
@@ -10643,7 +10881,8 @@
     "Copied terminal output": "已複製終端機輸出",
     "Failed to copy terminal output": "複製終端機輸出失敗",
     "Tracked Projects": "已追蹤專案",
-    "Search project name or path...": "搜尋專案名稱或路徑…"
+    "Search project name or path...": "搜尋專案名稱或路徑…",
+    "Browse...": "瀏覽…"
   },
   "en_to_ja": {
     "Quick switch tracked repo...": "追跡リポジトリを切替...",
@@ -11581,7 +11820,7 @@
     "Artist Tag (optional ASCII)": "Artist タグ（任意 ASCII）",
     "Attach Project": "プロジェクト連携",
     "Attached Assets": "添付アセット",
-    "Author": "作成者",
+    "Author": "作者",
     "Author / Copyright": "作成者／著作権",
     "Auto": "自動",
     "Auto (Git tracked files when inside a repo)": "自動（Git 管理下では追跡ファイルのみ）",
@@ -14771,6 +15010,88 @@
     "Packaging Favicon / App Icon ZIP...": "Favicon / App Icon ZIP を作成中…",
     "Please select at least one bundle output item.": "出力項目を1つ以上選択してください。",
     "Failed to package Favicon ZIP.": "Favicon ZIP の作成に失敗しました。",
-    "HTML snippet": "HTML スニペット"
+    "HTML snippet": "HTML スニペット",
+    "Prefix (type freely or pick from dropdown; defaults to previous log)": "プレフィックス（直接入力または右の▼から選択、既定は直前のログを継承）",
+    "Select prefix": "プレフィックスを選択",
+    "Version number (e.g. 0.2.1)": "バージョン番号（例: 0.2.1）",
+    "Suffix (leave empty for stable; type freely or pick from dropdown)": "サフィックス（空欄で安定版、直接入力または右の▼から選択）",
+    "Select suffix": "サフィックスを選択",
+    "Settings ▾": "設定 ▾",
+    "Expand/collapse project log settings (layout, default prefix, archive dir)": "プロジェクトログ設定を展開／折りたたみ（形式、既定プレフィックス、アーカイブ先）",
+    "Log Layout": "ログ構造",
+    "Project Prefix": "プロジェクト接頭辞",
+    "Default project version prefix (used for suggestions & PEP 440 checks)": "プロジェクト既定のプレフィックス（候補バージョンと PEP 440 検証に使用）",
+    "Copy full Markdown & Release body": "全文と Release 本文をコピー",
+    "Edit prefix, version number, or suffix (syncs folder rename by default; uncheck below for display-only)": "プレフィックス・番号・サフィックスを編集（既定はフォルダ名も同期、下のチェックを外すと表示用のみ変更）",
+    "Prefix (type freely or pick from dropdown)": "プレフィックス（直接入力またはドロップダウン選択）",
+    "Version number": "バージョン番号",
+    "Apply version change": "バージョン変更を適用",
+    "Reset to current log folder name": "現在のログフォルダ名に戻す",
+    "When checked, Apply renames the log folder too; uncheck to update only detail.json display version": "オンで「適用」時にログフォルダ名も変更、オフで detail.json の表示バージョンのみ変更",
+    "Sync folder rename": "フォルダ名も同期変更",
+    "Click to expand or collapse Header & Intro": "クリックして見出し・前書きを展開／折りたたみ",
+    "Header · Optional": "Header · 任意",
+    "Uppercase V": "大文字 V",
+    "Lowercase v (PEP 440)": "小文字 v (PEP 440)",
+    "Update U": "更新版 U",
+    "stable (none)": "stable（なし）",
+    "Enter a version number (e.g. 0.2.1)": "バージョン番号を入力してください（例: 0.2.1）",
+    "Enter a version number": "バージョン番号を入力してください",
+    "Global Mode": "グローバルモード",
+    "PyPI does not allow +local identifiers; use a standard version or .post1 instead": "PyPI では +local 識別子は使用できません。標準バージョンまたは .post1 を使用してください",
+    "Non-standard PEP 440 suffix (PyPI recommends a/b/rc/.dev/.post)": "非標準の PEP 440 サフィックスです（PyPI では a/b/rc/.dev/.post を推奨）",
+    "PyPI: Incompatible": "PyPI: 非互換",
+    "Version prefix may only contain letters, digits, and . _ - (max 32 chars)": "バージョン接頭辞には英数字と . _ - のみ使用できます（最大 32 文字）",
+    "Updating version prefix and scheme": "バージョン接頭辞とルールを更新中",
+    "Remove Missing Tracked Items": "欠落した追跡項目を削除",
+    "If these files were intentionally deleted, remove them from tracking config and re-check in one click.": "これらのファイルを意図的に削除した場合は、追跡設定から一括削除して再チェックできます。",
+    "Confirm removing missing items from version tracking config": "バージョン追跡設定から欠落項目を削除してもよろしいですか",
+    "Removing missing tracked items": "欠落した追跡項目を削除中",
+    "Removed missing tracked items": "欠落した追跡項目を削除しました",
+    "Discard uncommitted changes in this file? (A backup will be saved to .azu-backups/vls_discard/ first.)": "このファイルの未コミット変更を破棄しますか？（先に .azu-backups/vls_discard/ へ自動バックアップされます）",
+    "Step 1 · Status & Version": "ステップ 1 · 状態とバージョン",
+    "Step 2 · Version Snapshot": "ステップ 2 · バージョンスナップショット",
+    "Step 3 · Build & Verify": "ステップ 3 · ビルドと検証",
+    "Step 4 · Review & Commit": "ステップ 4 · レビューと Commit",
+    "Step 5 · Push to Remote": "ステップ 5 · リモートへ Push",
+    "No terminal output for this step yet.": "このステップのターミナル出力はまだありません。",
+    "Step 3 build/verification failed; check the terminal output on the right": "ステップ 3 のビルド／検証に失敗しました。右側のターミナル出力を確認してください",
+    "Quickly add this Scope group": "この Scope グループを素早く追加",
+    "Add or manage ## Scope groups": "## Scope グループの追加・管理",
+    "Scope Presets…": "グループテンプレート…",
+    "Toggle project log settings (layout, default prefix, version scheme, archive dir)": "プロジェクトログ設定を開閉（構造、デフォルト接頭辞、バージョン規則、アーカイブ先）",
+    "New Log Layout": "新規ログ構造",
+    "Affects newly created logs only (applies immediately, no save needed)": "新しく作成するログの Markdown 構造にのみ適用（即時反映・保存不要）",
+    "Default Prefix": "既定の接頭辞",
+    "Project default version prefix (saved to config; type or pick from dropdown)": "プロジェクト既定のバージョン接頭辞（設定に保存・手入力または選択可）",
+    "Version Scheme": "バージョン規則",
+    "Save Settings": "設定を保存",
+    "Saving project settings": "プロジェクト設定を保存中",
+    "Saved project settings": "プロジェクト設定を保存しました",
+    "Permissive, short open-source license allowing commercial use, modification, and closed-source distribution with copyright notice.": "商用・改変・クローズド配布を許可する簡潔な寛容型ライセンス（著作権表示が必要）。",
+    "Permissive license with explicit patent grant; requires documenting changes and preserving NOTICE.": "明示的な特許許諾付きの寛容型ライセンス（変更記載と NOTICE の保持が必要）。",
+    "Strong copyleft license requiring derivative works to be distributed under the same license with source code.": "派生物も同一ライセンスでソース公開を義務付ける強力なコピーレフトライセンス。",
+    "Permissive license preserving copyright notice and prohibiting unauthorized use of author names for endorsement.": "著作権表示を保持し、無断での推奨表記を禁じる寛容型ライセンス。",
+    "Weak copyleft license requiring changes to existing files to stay open-source while allowing proprietary integration.": "既存ファイルの改変は同ライセンスで公開しつつ、プロプライエタリ結合を許可する弱コピーレフト。",
+    "Public domain dedication waiving copyright with virtually no usage restrictions.": "著作権を放棄しパブリックドメインへ解放（ほぼ制限なし）。",
+    "Public domain dedication suited for documentation, media assets, and datasets.": "ドキュメント・素材・データセット向けのパブリックドメイン献呈宣言。",
+    "Attribution license allowing free use and adaptation with credit to the author and a link to the license.": "著作者表示とライセンスリンクを条件に自由利用・改変を許可するライセンス。",
+    "Source code editor": "ソースコードエディタ",
+    "Reset to generated": "自動生成に戻す",
+    "Discard manual source edits and restore form-generated content": "手動編集を破棄し、フォーム生成内容に戻す",
+    "robots.txt: Missing": "robots.txt: なし",
+    "sitemap.xml: Missing": "sitemap.xml: なし",
+    "RSS / Atom Feed: Present": "RSS / Atom Feed: あり",
+    "RSS / Atom Feed: None": "RSS / Atom Feed: なし",
+    "404.html: Present": "404.html: あり",
+    "404.html: Missing": "404.html: なし",
+    "Up to date with recommended version": "最新の推奨バージョンです",
+    "No version tag or SHA specified": "バージョンタグまたは SHA 未指定",
+    "Pinned to 40-char Commit SHA": "40文字 Commit SHA で固定済み",
+    "Azustock Mode": "Azustock モード",
+    "Current Project": "現在のプロジェクト",
+    "Author: ": "作者：",
+    "Copyright: ": "著作権：",
+    "Browse...": "参照…"
   }
 }

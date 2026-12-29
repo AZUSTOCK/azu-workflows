@@ -82,33 +82,185 @@ function _vlsRenderVerPreview(el, rawVal) {
   el.style.display = 'flex';
 }
 
-function _vlsApplySuffixToNewVer() {
-  const inp = document.getElementById('new-log-ver');
-  const sel = document.getElementById('new-log-suffix');
-  const numEl = document.getElementById('new-log-suffix-num');
-  if (!inp || !sel || !numEl) return;
-  const kind = sel.value;
-  numEl.style.display = kind ? '' : 'none';
-  if (kind === 'custom') {
-    numEl.placeholder = '-nightly';
-  } else {
-    numEl.placeholder = '1';
-    if (kind && !numEl.value.trim()) numEl.value = (kind === 'dev') ? '0' : '1';
-  }
-  const cur = inp.value.trim();
-  const m = _VLS_VER_CORE_RE.exec(cur);
-  if (m) {
-    const base = m[1] + m[2];
-    let suf = '';
-    const nv = numEl.value.trim();
-    if (kind === 'a' || kind === 'b' || kind === 'rc') suf = `-${kind}.${nv || '1'}`;
-    else if (kind === 'dev') suf = `.dev${nv || '0'}`;
-    else if (kind === 'post') suf = `.post${nv || '1'}`;
-    else if (kind === 'custom') suf = nv ? (nv.startsWith('-') || nv.startsWith('.') || nv.startsWith('+') ? nv : `-${nv}`) : '';
-    inp.value = base + suf;
-  }
-  _vlsRenderVerPreview(document.getElementById('new-log-ver-preview'), inp.value);
+const _VLS_PREFIX_PRESETS = [
+  { value: 'V', label: '大寫 V' },
+  { value: 'v', label: '小寫 v (PEP 440)' },
+  { value: 'U', label: '更新版 U' },
+  { value: '', label: '無前綴' },
+  { value: 'release-', label: 'release-' },
+];
+const _VLS_SUFFIX_PRESETS = [
+  { value: '', label: 'stable (無後綴)' },
+  { value: '-a.1', label: 'Alpha' },
+  { value: '-b.1', label: 'Beta' },
+  { value: '-rc.1', label: 'RC' },
+  { value: '.dev0', label: 'Dev' },
+  { value: '.post1', label: 'Post' },
+];
+
+function _vlsSplitVersion(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return { prefix: '', core: '', suffix: '' };
+  const m = _VLS_VER_CORE_RE.exec(s);
+  if (m) return { prefix: m[1] || '', core: m[2] || '', suffix: s.slice(m[0].length) || '' };
+  const m2 = /^([^0-9]*?)(\d+(?:\.\d+)*)(.*)$/.exec(s);
+  if (m2) return { prefix: m2[1] || '', core: m2[2] || '', suffix: m2[3] || '' };
+  return { prefix: '', core: s, suffix: '' };
 }
+
+function _vlsJoinVersion(prefix, core, suffix) {
+  const c = String(core || '').trim();
+  if (!c) return '';
+  const p = String(prefix || '').trim();
+  const sf = String(suffix || '').trim();
+  if (/^[A-Za-z]/.test(c)) {
+    const sp = _vlsSplitVersion(c);
+    if (sp.prefix && sp.core) return c + (sf && !sp.suffix ? sf : '');
+  }
+  return p + c + sf;
+}
+
+function _vlsDefaultPrefixSuffix() {
+  const logs = (state.data && Array.isArray(state.data.logs)) ? state.data.logs : [];
+  const activeLogs = logs.filter(l => !l.archived);
+  const src = activeLogs.length ? activeLogs[0] : (logs.length ? logs[0] : null);
+  if (src && src.version) {
+    const sp = _vlsSplitVersion(src.version);
+    return { prefix: sp.prefix, suffix: sp.suffix };
+  }
+  return { prefix: 'V', suffix: '' };
+}
+
+let _vlsOpenComboPop = null;
+function _vlsCloseAllCombos() {
+  const pop = _vlsOpenComboPop;
+  if (!pop) return;
+  _vlsOpenComboPop = null;
+  pop.hidden = true;
+  if (typeof window.azuRestorePopover === 'function' && pop._ownerWrap) {
+    window.azuRestorePopover(pop._ownerWrap, pop);
+  }
+}
+
+function _vlsBindCombo(inputId, items) {
+  const inp = document.getElementById(inputId);
+  if (!inp || inp._vlsComboBound) return;
+  const wrap = inp.closest('.vls-combo');
+  const btn = wrap && wrap.querySelector('.vls-combo-btn');
+  if (!wrap || !btn) return;
+  inp._vlsComboBound = true;
+
+  const pop = document.createElement('div');
+  pop.className = 'vls-combo-pop';
+  pop.hidden = true;
+  pop._ownerWrap = wrap;
+  const renderComboItems = () => {
+    const trTxt = (s) => (typeof window.azuTranslateText === 'function' ? window.azuTranslateText(s) : s);
+    pop.innerHTML = items.map((it) =>
+      `<button type="button" class="vls-combo-opt" data-val="${esc(it.value)}"><code>${esc(it.value || trTxt('(無)'))}</code><span>${esc(trTxt(it.label))}</span></button>`
+    ).join('');
+  };
+  renderComboItems();
+  wrap.appendChild(pop);
+
+  const openMenu = () => {
+    const wasSame = _vlsOpenComboPop === pop;
+    _vlsCloseAllCombos();
+    if (wasSame) return;
+    renderComboItems();
+    const cur = inp.value;
+    pop.querySelectorAll('.vls-combo-opt').forEach((opt) => {
+      opt.classList.toggle('active', opt.dataset.val === cur);
+    });
+    pop.hidden = false;
+    _vlsOpenComboPop = pop;
+    if (typeof window.azuPortalPopover === 'function') {
+      window.azuPortalPopover(wrap, pop, { align: 'left', offset: 4, fallbackWidth: 150, fallbackHeight: 170 });
+    }
+  };
+
+  btn.addEventListener('click', (e) => { e.stopPropagation(); openMenu(); });
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); openMenu(); }
+    else if (e.key === 'Escape' && _vlsOpenComboPop === pop) { e.stopPropagation(); _vlsCloseAllCombos(); }
+  });
+  pop.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const opt = e.target.closest('.vls-combo-opt');
+    if (!opt) return;
+    inp.value = opt.dataset.val || '';
+    _vlsCloseAllCombos();
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+    inp.focus();
+  });
+  if (!document._vlsComboGlobalBound) {
+    document._vlsComboGlobalBound = true;
+    document.addEventListener('click', _vlsCloseAllCombos);
+    window.addEventListener('resize', _vlsCloseAllCombos, { passive: true });
+    window.addEventListener('scroll', (e) => {
+      if (!_vlsOpenComboPop) return;
+      if (e.target && _vlsOpenComboPop.contains(e.target)) return;
+      _vlsCloseAllCombos();
+    }, { capture: true, passive: true });
+  }
+}
+
+function _vlsGetNewLogFullVer() {
+  const pfx = document.getElementById('new-log-prefix')?.value || '';
+  const core = document.getElementById('new-log-ver')?.value || '';
+  const suf = document.getElementById('new-log-suffix')?.value || '';
+  return _vlsJoinVersion(pfx, core, suf);
+}
+
+function _vlsSyncNewLogPreview() {
+  _vlsRenderVerPreview(document.getElementById('new-log-ver-preview'), _vlsGetNewLogFullVer());
+}
+
+function _vlsSetDetVersionParts(fullVer) {
+  const sp = _vlsSplitVersion(fullVer);
+  const pEl = document.getElementById('det-ver-prefix');
+  const cEl = document.getElementById('det-ver-core');
+  const sEl = document.getElementById('det-ver-suffix');
+  const hEl = document.getElementById('det-version');
+  if (pEl) pEl.value = sp.prefix;
+  if (cEl) cEl.value = sp.core;
+  if (sEl) sEl.value = sp.suffix;
+  if (hEl) hEl.value = fullVer || '';
+  const pv = document.getElementById('rename-ver-preview');
+  if (pv) { pv.style.display = 'none'; pv.innerHTML = ''; }
+}
+window._vlsSetDetVersionParts = _vlsSetDetVersionParts;
+
+function _vlsReadDetVersionParts() {
+  const pfx = document.getElementById('det-ver-prefix')?.value || '';
+  const core = document.getElementById('det-ver-core')?.value || '';
+  const suf = document.getElementById('det-ver-suffix')?.value || '';
+  return _vlsJoinVersion(pfx, core, suf);
+}
+
+function _vlsSyncDetVersionEdit() {
+  const full = _vlsReadDetVersionParts();
+  const hEl = document.getElementById('det-version');
+  const renameChk = document.getElementById('det-rename-dir-chk');
+  const syncDir = !renameChk || renameChk.checked;
+  const pv = document.getElementById('rename-ver-preview');
+  if (full && full !== state.activeVer) {
+    _vlsRenderVerPreview(pv, full);
+  } else if (pv) {
+    pv.style.display = 'none';
+    pv.innerHTML = '';
+  }
+  if (!syncDir) {
+    if (hEl) hEl.value = full;
+    syncLogDirty(true);
+    updateLivePreview(false);
+  }
+}
+
+let _vlsLastProjectSlug = '';
+let _vlsUserTouchedNewPfx = false;
+let _vlsUserTouchedNewSuf = false;
 
 function syncMetaStripSummary(tag, color, dispVer, isHiddenDraft, extraMap) {
   const stEl = document.getElementById('meta-sum-status');
@@ -306,7 +458,11 @@ function updateLivePreview(scrollSync = false) {
     const edVal = document.getElementById('ed-char-meter-val');
     if (edVal) {
       const lineCnt = md ? md.split('\n').length : 0;
-      edVal.textContent = `${md.length.toLocaleString()} 字 · ${lineCnt} 行`;
+      const _rawMeter = `${md.length.toLocaleString()} 字 · ${lineCnt} 行`;
+      const _curLang = typeof window.azuGetLang === 'function' ? window.azuGetLang() : '';
+      edVal.textContent = _curLang === 'ja'
+        ? `${md.length.toLocaleString()} 文字 · ${lineCnt} 行`
+        : (window.azuTranslateText ? window.azuTranslateText(_rawMeter) : _rawMeter);
       edVal.classList.remove('ok', 'warn', 'err');
     }
   };
@@ -453,14 +609,13 @@ async function openLog(ver) {
     state.origMd = d.markdown;
     document.getElementById('active-log-label').textContent = `版本日誌：${d.version}`;
     document.getElementById('active-log-path').textContent = d.rel_path;
-    document.getElementById('rename-ver-input').value = d.version;
     const _ed = document.getElementById('log-editor'); _ed.value = d.markdown; if (_ed._azuMdHl) _ed._azuMdHl.sync();
     resetEditorHistory(d.markdown);
     const det = d.detail || {};
     if (det.status) document.getElementById('det-status').value = String(det.status).toUpperCase();
     { const _stSel = document.getElementById('det-status'); if (_stSel && _stSel._azuColorSelect) _stSel._azuColorSelect.sync(); }
     document.getElementById('det-date').value = det.date || new Date().toISOString().slice(0, 10);
-    if (document.getElementById('det-version')) document.getElementById('det-version').value = det.version || state.activeVer || '';
+    _vlsSetDetVersionParts(det.version || state.activeVer || '');
     if (document.getElementById('det-hidden')) document.getElementById('det-hidden').checked = Boolean(det.hidden);
     document.getElementById('det-desc').value = det.description || '';
   if (document.getElementById('det-discord-desc')) document.getElementById('det-discord-desc').value = det.discord_description || '';
@@ -518,26 +673,29 @@ function renderLists() {
     if (archInput && document.activeElement !== archInput) {
       archInput.value = archName;
     }
+    const curProjSlug = String(d.project_root || (d.config && d.config.project_name) || '');
+    if (curProjSlug !== _vlsLastProjectSlug) {
+      _vlsLastProjectSlug = curProjSlug;
+      _vlsUserTouchedNewPfx = false;
+      _vlsUserTouchedNewSuf = false;
+    }
+    const defPS = _vlsDefaultPrefixSuffix();
+    const newPfxEl = document.getElementById('new-log-prefix');
+    const newSufEl = document.getElementById('new-log-suffix');
+    if (newPfxEl && !_vlsUserTouchedNewPfx && document.activeElement !== newPfxEl) newPfxEl.value = defPS.prefix;
+    if (newSufEl && !_vlsUserTouchedNewSuf && document.activeElement !== newSufEl) newSufEl.value = defPS.suffix;
+
     const pfxPreset = document.getElementById('ver-prefix-preset');
-    const pfxCustom = document.getElementById('ver-prefix-custom');
     const schemeSel = document.getElementById('ver-scheme-select');
-    if (pfxPreset && pfxCustom && document.activeElement !== pfxPreset && document.activeElement !== pfxCustom) {
-      const cfgPfx = (d.config && typeof d.config.version_prefix === 'string') ? d.config.version_prefix : 'v';
-      const known = ['v', 'U', '', 'release-'];
-      if (known.includes(cfgPfx)) {
-        pfxPreset.value = cfgPfx;
-        pfxCustom.style.display = 'none';
-        pfxCustom.value = '';
-      } else {
-        pfxPreset.value = '__custom__';
-        pfxCustom.style.display = '';
-        pfxCustom.value = cfgPfx;
-      }
+    if (pfxPreset && document.activeElement !== pfxPreset) {
+      const cfgPfx = (d.config && typeof d.config.version_prefix === 'string') ? d.config.version_prefix : 'V';
+      pfxPreset.value = cfgPfx;
     }
     if (schemeSel && document.activeElement !== schemeSel) {
       schemeSel.value = (d.config && d.config.version_scheme) || 'auto';
     }
-    _vlsRenderVerPreview(document.getElementById('new-log-ver-preview'), document.getElementById('new-log-ver')?.value || '');
+    if (typeof _syncProjCfgDirty === 'function') _syncProjCfgDirty();
+    _vlsSyncNewLogPreview();
     const activeIsArchived = archivedLogs.some(l => l.version === state.activeVer);
 
     const _savedSeriesOpen = (() => { try { return JSON.parse(sessionStorage.getItem('azu_vls_series_open') || '{}'); } catch { return {}; } })();
@@ -570,7 +728,8 @@ function renderLists() {
     document.querySelectorAll('#next-ver-btns [data-bump]').forEach(btn => {
       const k = btn.dataset.bump;
       if (nv[k]) {
-        btn.textContent = '+' + k[0].toUpperCase() + k.slice(1) + ' (' + nv[k] + ')';
+        const sp = _vlsSplitVersion(nv[k]);
+        btn.textContent = '+' + k[0].toUpperCase() + k.slice(1) + ' (' + (sp.core || nv[k]) + ')';
         btn.dataset.ver = nv[k];
       }
     });
@@ -819,62 +978,92 @@ document.getElementById('install-bat-btn').onclick = async () => {
 };
 
 const _pfxPresetEl = document.getElementById('ver-prefix-preset');
-const _pfxCustomEl = document.getElementById('ver-prefix-custom');
-if (_pfxPresetEl && _pfxCustomEl) {
-  _pfxPresetEl.onchange = () => {
-    _pfxCustomEl.style.display = _pfxPresetEl.value === '__custom__' ? '' : 'none';
-    if (_pfxPresetEl.value === '__custom__') _pfxCustomEl.focus();
-  };
-}
+const _schemeSelEl = document.getElementById('ver-scheme-select');
+const _archDirEl = document.getElementById('archive-dir-input');
 const _saveVerCfgBtn = document.getElementById('save-ver-cfg-btn');
+const _cfgStatusEl = document.getElementById('vls-cfg-status');
+
+function _syncProjCfgDirty() {
+  const cfg = (state.data && state.data.config) || {};
+  const savedPfx = typeof cfg.version_prefix === 'string' ? cfg.version_prefix : 'V';
+  const savedScheme = cfg.version_scheme || 'auto';
+  const savedArch = cfg.archive_dir || (state.data && state.data.archive_dir) || '_archive';
+  const curPfx = (_pfxPresetEl ? _pfxPresetEl.value : savedPfx).trim();
+  const curScheme = (_schemeSelEl ? _schemeSelEl.value : savedScheme).trim();
+  const curArch = (_archDirEl ? _archDirEl.value : savedArch).trim();
+  const dirty = curPfx !== savedPfx || curScheme !== savedScheme || curArch !== savedArch;
+  if (_saveVerCfgBtn) {
+    _saveVerCfgBtn.disabled = !dirty;
+    _saveVerCfgBtn.classList.toggle('is-dirty', dirty);
+  }
+  if (_cfgStatusEl) {
+    const raw = dirty ? '有未儲存變更' : '已同步';
+    _cfgStatusEl.textContent = typeof window.azuTranslateText === 'function' ? window.azuTranslateText(raw) : raw;
+    _cfgStatusEl.classList.toggle('dirty', dirty);
+  }
+}
+
+if (_pfxPresetEl) _pfxPresetEl.addEventListener('input', _syncProjCfgDirty);
+if (_schemeSelEl) _schemeSelEl.addEventListener('change', _syncProjCfgDirty);
+if (_archDirEl) _archDirEl.addEventListener('input', _syncProjCfgDirty);
+
 if (_saveVerCfgBtn) _saveVerCfgBtn.onclick = async () => {
-  const pfx = _pfxPresetEl && _pfxPresetEl.value === '__custom__'
-    ? (_pfxCustomEl ? _pfxCustomEl.value.trim() : '')
-    : (_pfxPresetEl ? _pfxPresetEl.value : 'v');
+  const pfx = (_pfxPresetEl ? _pfxPresetEl.value : 'V').trim();
   if (/[\/\\]|\.\./.test(pfx) || !/^[A-Za-z0-9._-]{0,32}$/.test(pfx)) {
     toast('版號前綴僅允許英數字與 . _ -（最長 32 字元）', true);
     return;
   }
-  const scheme = (document.getElementById('ver-scheme-select')?.value || 'auto').trim();
-  setLoading(true, '正在更新版號前綴與規則');
-  try {
-    const curCfg = Object.assign({}, (state.data && state.data.config) || {}, { version_prefix: pfx, version_scheme: scheme });
-    await api('/config', 'POST', curCfg);
-    await refreshState();
-    toast(`已套用前綴「${pfx || '(無)'}」與模式（${scheme}）`);
-  } catch (err) {
-    toast(err.message || '設定失敗', true);
-  } finally {
-    setLoading(false);
-  }
-};
-const _newLogVerEl = document.getElementById('new-log-ver');
-if (_newLogVerEl) _newLogVerEl.addEventListener('input', () => _vlsRenderVerPreview(document.getElementById('new-log-ver-preview'), _newLogVerEl.value));
-const _newLogSufSel = document.getElementById('new-log-suffix');
-const _newLogSufNum = document.getElementById('new-log-suffix-num');
-if (_newLogSufSel) _newLogSufSel.onchange = _vlsApplySuffixToNewVer;
-if (_newLogSufNum) _newLogSufNum.addEventListener('input', _vlsApplySuffixToNewVer);
-const _renameVerEl = document.getElementById('rename-ver-input');
-if (_renameVerEl) _renameVerEl.addEventListener('input', () => _vlsRenderVerPreview(document.getElementById('rename-ver-preview'), _renameVerEl.value));
-
-document.getElementById('save-archive-dir-btn').onclick = async () => {
-  const val = (document.getElementById('archive-dir-input').value || '').trim();
-  if (/[\/\\]|\.\./.test(val) || val.startsWith('.') || val === '_template') {
+  const archVal = (_archDirEl ? _archDirEl.value : '').trim();
+  if (/[\/\\]|\.\./.test(archVal) || archVal.startsWith('.') || archVal === '_template') {
     toast('封存資料夾名稱無效', true);
     return;
   }
-  setLoading(true, '正在更新封存資料夾設定');
+  const scheme = (_schemeSelEl ? _schemeSelEl.value : 'auto').trim();
+  setLoading(true, '正在儲存專案設定');
   try {
-    const curCfg = Object.assign({}, (state.data && state.data.config) || {}, { archive_dir: val });
+    const curCfg = Object.assign({}, (state.data && state.data.config) || {}, {
+      version_prefix: pfx,
+      version_scheme: scheme,
+      archive_dir: archVal,
+    });
     await api('/config', 'POST', curCfg);
     await refreshState();
-    toast(val ? `已設定封存資料夾為 ${val}` : '已恢復自動偵測封存資料夾');
+    toast('已儲存專案設定');
   } catch (err) {
     toast(err.message || '設定失敗', true);
   } finally {
     setLoading(false);
   }
 };
+_vlsBindCombo('new-log-prefix', _VLS_PREFIX_PRESETS);
+_vlsBindCombo('new-log-suffix', _VLS_SUFFIX_PRESETS);
+_vlsBindCombo('det-ver-prefix', _VLS_PREFIX_PRESETS);
+_vlsBindCombo('det-ver-suffix', _VLS_SUFFIX_PRESETS);
+_vlsBindCombo('ver-prefix-preset', _VLS_PREFIX_PRESETS);
+
+const _projCfgBtn = document.getElementById('vls-proj-cfg-btn');
+const _projCfgPanel = document.getElementById('vls-proj-cfg-panel');
+if (_projCfgBtn && _projCfgPanel) {
+  _projCfgBtn.onclick = () => {
+    const willOpen = _projCfgPanel.hidden;
+    _projCfgPanel.hidden = !willOpen;
+    _projCfgBtn.setAttribute('aria-expanded', String(willOpen));
+    _projCfgBtn.classList.toggle('is-open', willOpen);
+  };
+}
+const _newLogPfxEl = document.getElementById('new-log-prefix');
+const _newLogVerEl = document.getElementById('new-log-ver');
+const _newLogSufEl = document.getElementById('new-log-suffix');
+if (_newLogPfxEl) _newLogPfxEl.addEventListener('input', () => { _vlsUserTouchedNewPfx = true; _vlsSyncNewLogPreview(); });
+if (_newLogVerEl) _newLogVerEl.addEventListener('input', _vlsSyncNewLogPreview);
+if (_newLogSufEl) _newLogSufEl.addEventListener('input', () => { _vlsUserTouchedNewSuf = true; _vlsSyncNewLogPreview(); });
+
+['det-ver-prefix', 'det-ver-core', 'det-ver-suffix'].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('input', _vlsSyncDetVersionEdit);
+});
+
+
 
 document.getElementById('logs-list').onclick = async (e) => {
   const archBtn = e.target.closest('[data-archive-series]');
@@ -935,8 +1124,8 @@ document.getElementById('items-list').onclick = async (e) => {
 };
 
 document.getElementById('create-log-btn').onclick = async () => {
-  const ver = document.getElementById('new-log-ver').value.trim();
-  if (!ver) return toast('請輸入版本號（如 U1.7.6）', true);
+  const ver = _vlsGetNewLogFullVer();
+  if (!ver) return toast('請輸入版本號數字（如 0.2.1）', true);
   setLoading(true, `正在建立 ${ver}`);
   try {
     const logMode = (document.getElementById('new-log-mode') && document.getElementById('new-log-mode').value) || 'flat';
@@ -957,9 +1146,9 @@ document.getElementById('create-log-btn').onclick = async () => {
       ),
     });
     document.getElementById('new-log-ver').value = '';
-    if (document.getElementById('new-log-suffix')) document.getElementById('new-log-suffix').value = '';
-    if (document.getElementById('new-log-suffix-num')) { document.getElementById('new-log-suffix-num').value = ''; document.getElementById('new-log-suffix-num').style.display = 'none'; }
-    _vlsRenderVerPreview(document.getElementById('new-log-ver-preview'), '');
+    _vlsUserTouchedNewPfx = false;
+    _vlsUserTouchedNewSuf = false;
+    _vlsSyncNewLogPreview();
     await refreshState();
     await openLog(ver);
     toast(`已建立 ${ver} 日誌`);
@@ -1046,7 +1235,7 @@ async function saveActiveLogWithDiff(opts) {
             if (parsed && typeof parsed === 'object') {
               curDetObj = { ...parsed, __replace_extra__: true };
               const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ''; };
-              setVal('det-version', parsed.version || '');
+              _vlsSetDetVersionParts(parsed.version || '');
               setVal('det-status', parsed.status || '');
               { const _stSel = document.getElementById('det-status'); if (_stSel && _stSel._azuColorSelect) _stSel._azuColorSelect.sync(); }
               setVal('det-date', parsed.date || '');
@@ -1080,9 +1269,28 @@ if (window.AzuSaveGuard) {
 
 document.getElementById('rename-log-btn').onclick = async () => {
   if (!state.activeVer) return;
-  const nextVer = document.getElementById('rename-ver-input').value.trim();
-  if (!nextVer || nextVer === state.activeVer) return;
-  setLoading(true, `正在改名為 ${nextVer}`);
+  const nextVer = _vlsReadDetVersionParts();
+  if (!nextVer) { toast('請輸入版號數字', true); return; }
+  const syncDir = Boolean(document.getElementById('det-rename-dir-chk')?.checked);
+  if (!syncDir) {
+    const hEl = document.getElementById('det-version');
+    if (hEl) hEl.value = nextVer;
+    syncLogDirty(true);
+    updateLivePreview(false);
+    toast(`已更新對外顯示版號為 ${nextVer}（未搬移資料夾，請儲存）`);
+    return;
+  }
+  if (nextVer === state.activeVer) {
+    const hEl = document.getElementById('det-version');
+    if (hEl && hEl.value !== nextVer) {
+      hEl.value = nextVer;
+      syncLogDirty(true);
+      updateLivePreview(false);
+      toast(`對外版號已對齊目錄 ${nextVer}`);
+    }
+    return;
+  }
+  setLoading(true, `正在同步重命名為 ${nextVer}`);
   try {
     if (state.dirty) {
       await api('/logs/save', 'POST', {
@@ -1098,7 +1306,7 @@ document.getElementById('rename-log-btn').onclick = async () => {
     await refreshState();
     await openLog(state.activeVer);
     syncEmbedTabTarget(true);
-    toast(`已改名為 ${state.activeVer}`);
+    toast(`已同步重命名為 ${state.activeVer}`);
   } catch (err) { toast(err.message, true); }
   finally { setLoading(false); }
 };
@@ -1448,8 +1656,11 @@ if (!window.azuTheme) {
 document.getElementById('next-ver-btns').onclick = (e) => {
   const b = e.target.closest('[data-ver]');
   if (b && b.dataset.ver) {
-    document.getElementById('new-log-ver').value = b.dataset.ver;
-    _vlsApplySuffixToNewVer();
+    const sp = _vlsSplitVersion(b.dataset.ver);
+    document.getElementById('new-log-ver').value = sp.core || b.dataset.ver;
+    const sufEl = document.getElementById('new-log-suffix');
+    if (sufEl) sufEl.value = '';
+    _vlsSyncNewLogPreview();
     document.getElementById('new-log-ver').focus();
   }
 };
@@ -2420,7 +2631,8 @@ function renderPreflightWizard(res, opts = {}) {
     const curIdx = Math.max(0, visible.findIndex(li => li.dataset.path === _pfActivePath));
     const next = visible[(curIdx + delta + visible.length) % visible.length];
     if (next) {
-      next.scrollIntoView({ block: 'nearest' });
+      if (typeof window.azuScrollCardIntoView === 'function') window.azuScrollCardIntoView(null, next, { align: 'nearest', padTop: 6, padBottom: 6, instant: true, sync: true });
+      else if (next.scrollIntoView) next.scrollIntoView({ block: 'nearest' });
       showPfFileDiff(next.dataset.path || '');
     }
   };

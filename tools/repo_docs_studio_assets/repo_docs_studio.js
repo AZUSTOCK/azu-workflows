@@ -107,6 +107,7 @@
     selectedLicenseKey: 'mit',
     selectedLicenseDetail: null,
     previewFiles: {},
+    rawOverrides: {},
     previewTimer: null,
     historyTimer: null,
     restoringHistory: false,
@@ -374,6 +375,9 @@
         tEl.placeholder = (!isPrimary && priCb.title) ? `留空沿用主檔：${priCb.title}` : '例如 Architecture';
       }
       if (bEl) bEl.value = curCb.body || '';
+    });
+    document.querySelectorAll('#sectionList textarea[data-azu-ta-expanded="1"]').forEach((ta) => {
+      if (typeof ta._azuFitExpanded === 'function') ta._azuFitExpanded();
     });
     updateEditingLangPill();
     updateBlockSummaries();
@@ -1164,7 +1168,10 @@
 
   function renderLicenseMeta(detail) {
     if (!detail) return;
-    if ($('licDescTxt')) $('licDescTxt').textContent = detail.summary || detail.description || `${detail.name || detail.spdx_id} 授權條款`;
+    if ($('licDescTxt')) {
+      const rawDesc = detail.summary || detail.description || `${detail.name || detail.spdx_id} 授權條款`;
+      $('licDescTxt').textContent = typeof window.azuTranslateText === 'function' ? window.azuTranslateText(rawDesc) : rawDesc;
+    }
     const pg = $('licPermGroup');
     if (!pg) return;
     const mkRow = (label, arr, cls) => {
@@ -1178,6 +1185,7 @@
       mkRow('條件', detail.conditions, 'warn'),
       mkRow('限制', detail.limitations, 'err'),
     ].filter(Boolean).join('') || '<span style="color:var(--muted);">條款詳情將於載入完整內容後顯示。</span>';
+    if (typeof window.azuApplyI18n === 'function') window.azuApplyI18n(pg);
   }
 
   async function selectLicense(key) {
@@ -1237,6 +1245,7 @@
       year: ($('copyrightYearInp')?.value || '').trim(),
       author: ($('copyrightAuthorInp')?.value || '').trim(),
       allow_remote: true,
+      raw_overrides: Object.assign({}, state.rawOverrides),
     };
     EXTRA_PRESETS.forEach((p) => {
       payload[p.payloadKey] = primary[p.payloadKey] || '';
@@ -1289,10 +1298,13 @@
 
     const renderEl = $('previewRenderEl');
     const rawEl = $('previewRawEl');
+    const resetOvBtn = $('resetRawOverrideBtn');
+    const hasOv = Boolean(state.activeFile && Object.prototype.hasOwnProperty.call(state.rawOverrides, state.activeFile));
+    if (resetOvBtn) resetOvBtn.style.display = hasOv ? 'inline-flex' : 'none';
     if (renderEl) renderEl.style.display = state.pview === 'render' ? 'block' : 'none';
     if (rawEl) rawEl.style.display = state.pview === 'raw' ? 'block' : 'none';
 
-    const content = info.content || '';
+    const content = hasOv ? state.rawOverrides[state.activeFile] : (info.content || '');
     if (state.pview === 'render' && renderEl) {
       if (state.activeFile === 'LICENSE') {
         renderEl.innerHTML = `<pre class="rds-code-pre">${esc(content)}</pre>`;
@@ -1300,7 +1312,7 @@
         renderEl.innerHTML = renderMarkdownForPreview(content);
       }
     } else if (state.pview === 'raw' && rawEl) {
-      rawEl.textContent = content;
+      if (rawEl.value !== content) rawEl.value = content;
     }
   }
 
@@ -1700,10 +1712,37 @@
       URL.revokeObjectURL(a.href);
     });
 
-    const executeWrite = async () => {
-      const res = await apiPost('/api/docs/write', collectPayload());
+    $('previewRawEl')?.addEventListener('input', () => {
+      const fname = state.activeFile;
+      if (!fname) return;
+      const val = $('previewRawEl').value;
+      state.rawOverrides[fname] = val;
+      if (!state.previewFiles[fname]) state.previewFiles[fname] = { rel_path: fname };
+      state.previewFiles[fname].content = val;
+      state.previewFiles[fname].new_text = val;
+      const oldTxt = state.previewFiles[fname].old_text ?? '';
+      state.previewFiles[fname].changed = (val !== oldTxt);
+      if ($('resetRawOverrideBtn')) $('resetRawOverrideBtn').style.display = 'inline-flex';
+      const changedBadge = $('previewChangedBadge');
+      if (changedBadge) {
+        changedBadge.style.display = state.previewFiles[fname].changed ? 'inline-flex' : 'none';
+      }
+    });
+
+    $('resetRawOverrideBtn')?.addEventListener('click', () => {
+      if (state.activeFile) delete state.rawOverrides[state.activeFile];
+      runPreview();
+    });
+
+    const executeWrite = async (diffOverrides) => {
+      const payload = collectPayload();
+      if (diffOverrides && typeof diffOverrides === 'object' && Object.keys(diffOverrides).length) {
+        payload.raw_overrides = Object.assign({}, payload.raw_overrides || {}, diffOverrides);
+      }
+      const res = await apiPost('/api/docs/write', payload);
       const w = res.written || [];
       if (w.length) {
+        state.rawOverrides = {};
         toast(`已寫入 ${w.join('、')}${res.backed_up && res.backed_up.length ? '（已自動備份至 .azu-backups）' : ''}`, 'ok');
         await runDetect();
       } else {
@@ -1734,9 +1773,9 @@
               new_text: f.new_text ?? f.content ?? '',
             })),
             confirmLabel: '確認寫入檔案',
-            allowRevertBlock: false,
-            onConfirm: async () => {
-              await executeWrite();
+            allowRevertBlock: true,
+            onConfirm: async (_modalFiles, meta) => {
+              await executeWrite(meta && meta.overrides);
             },
           });
         } else {

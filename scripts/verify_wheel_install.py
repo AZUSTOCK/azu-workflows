@@ -5,7 +5,7 @@ Verifies:
      (zero `tools/` or `scripts/` namespace pollution in site-packages).
   2. Installing into a read-only (`0555`/`0444`) site-packages works cleanly.
   3. A user project with its own `tools/` and `scripts/` packages is NOT shadowed.
-  4. `azu`, `azu-hub`, `azu-project-hub`, `azu-import-changelog`, and subprocess
+  4. `azu`, `azu-workflows`, all `azu <subcommand>` commands, and subprocess
      `-m azu_workflows.tools.*` all work from inside that colliding user project.
 """
 
@@ -132,10 +132,10 @@ def verify_wheel_install(repo_root: Path) -> int:
             [sys.executable, "-m", "azu_workflows", "--version"],
             [str(bin_dir / f"azu{exe_ext}"), "paths", "--json"],
             [str(bin_dir / f"azu{exe_ext}"), "git", "--json"],
+            [str(bin_dir / f"azu{exe_ext}"), "hub", "--help"],
             [str(bin_dir / f"azu{exe_ext}"), "init", "--help"],
-            [str(bin_dir / f"azu-hub{exe_ext}"), "--help"],
-            [str(bin_dir / f"azu-project-hub{exe_ext}"), "--help"],
-            [str(bin_dir / f"azu-import-changelog{exe_ext}"), "--help"],
+            [str(bin_dir / f"azu{exe_ext}"), "docs", "--help"],
+            [str(bin_dir / f"azu{exe_ext}"), "changelog", "--help"],
             [sys.executable, "-m", "azu_workflows.tools.project_hub", "--help"],
             [sys.executable, "-m", "azu_workflows.tools.init_workflow", "--help"],
         ]

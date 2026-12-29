@@ -3164,14 +3164,24 @@ _HUB_TOOL_PAGES: tuple[str, ...] = (
     "wizard",
     "embed-studio",
     "version-log",
+    "git-workbench",
+    "repo-guard",
+    "text-inspector",
+    "exif-inspector",
+    "webp-converter",
+    "image-tool",
+    "media-pipeline",
     "shared-library",
     "tool-scaffolder",
     "i18n-studio",
-    "exif-inspector",
-    "text-inspector",
-    "repo-guard",
-    "image-tool",
-    "webp-converter",
+    "svg-studio",
+    "seo-inspector",
+    "dep-auditor",
+    "link-checker",
+    "launcher-builder",
+    "release-bundle",
+    "repo-docs-studio",
+    "seo-studio",
 )
 
 
@@ -3207,7 +3217,7 @@ def run_web_wizard(host: str, port: int, open_browser: bool, open_page: str = "h
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Launch the AZUSTOCK/azu-workflows setup wizard.")
     parser.add_argument("--target", help="Target repository directory (enables non-interactive CLI mode)")
-    parser.add_argument("--workflows", default="discord", help="Comma-separated: discord,log_release,pypi,pages,python_ci")
+    parser.add_argument("--workflows", default="discord", help="Comma-separated: discord,log_release,pypi,pages,python_ci,node_ci,link_check,wiki_sync,dependabot,community")
     parser.add_argument("--package-name", default="", help="Python package name for pypi/discord")
     parser.add_argument("--site-url", default="", help="Public site URL for Discord embed")
     parser.add_argument("--banner-url", default="", help="Public banner URL for Discord embed")

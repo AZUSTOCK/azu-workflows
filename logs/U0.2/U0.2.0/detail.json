@@ -1,6 +1,6 @@
 {
   "version": "U0.2.0",
   "status": "MAJOR",
-  "date": "2026-12-28",
-  "description": "PyPI packaging (`azu` CLI, `AZU_HOME`, OIDC CI & 4-step wizard), Favicon/App Icon packager, 3-way template merge, top-layer popovers & searchable pickers, unified guide styling & Back-to-Top, and runtime/UI fixes"
+  "date": "2026-12-29",
+  "description": "PyPI release (`azu` unified CLI, `AZU_HOME`, OIDC CI & 4-step wizard), Favicon packager, 3-way template merge, top-layer pickers, Repo Docs Source editing, full trilingual i18n, and Hub sync fixes"
 }

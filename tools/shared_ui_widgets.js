@@ -535,7 +535,7 @@
       if (menu.parentNode) menu.parentNode.removeChild(menu);
     };
     document.addEventListener('mousedown', onDocDown);
-    global.addEventListener('scroll', onWinScroll, true);
+    global.addEventListener('scroll', onWinScroll, { capture: true, passive: true });
 
     return {
       wrap,
@@ -715,8 +715,8 @@
       attach: () => {
         document.addEventListener('pointerdown', onOutside, true);
         document.addEventListener('keydown', onKey, true);
-        global.addEventListener('resize', closeFn);
-        global.addEventListener('scroll', onScroll, true);
+        global.addEventListener('resize', closeFn, { passive: true });
+        global.addEventListener('scroll', onScroll, { capture: true, passive: true });
       },
       detach: () => {
         document.removeEventListener('pointerdown', onOutside, true);

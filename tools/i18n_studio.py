@@ -931,7 +931,7 @@ def _scan_project_js_files(root: Path, add_zh, add_en) -> None:
             if rel in shared_js_rels:
                 continue
             js_txt = cand.read_text(encoding="utf-8", errors="ignore")
-            if "_assets/" in rel:
+            if "_assets/" in rel or "/assets/" in rel:
                 _scan_script(js_txt, lambda text, kind, _rel=rel: add_zh(text, _rel, kind))
             _scan_en_tr_calls(js_txt, lambda text, kind, _rel=rel: add_en(text, _rel, kind))
 

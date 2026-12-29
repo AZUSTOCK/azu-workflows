@@ -293,9 +293,12 @@
   const searchInput = document.getElementById('hub-repo-search');
   const listEl = document.getElementById('hub-repo-list');
   const normPath = window.azuNormPath;
-  const broadcast = (dir, force = false) => {
+  const broadcast = (dir, force = false, excludeWin = null) => {
     document.querySelectorAll('iframe.tool-frame').forEach((f) => {
-      try { f.contentWindow.postMessage({ type: 'azu-active-repo', targetDir: dir, force: Boolean(force) }, '*'); } catch {}
+      try {
+        if (excludeWin && f.contentWindow === excludeWin) return;
+        f.contentWindow.postMessage({ type: 'azu-active-repo', targetDir: dir, force: Boolean(force) }, '*');
+      } catch {}
     });
   };
   const picker = (wrap && trigger && listEl && typeof window.azuBindSearchPicker === 'function')
@@ -343,7 +346,9 @@
     if (typeof window.showHubOnboardingCard === 'function') window.showHubOnboardingCard(!_latestRepos.length);
     let saved = '';
     try { saved = localStorage.getItem('azu_hub_active_repo') || ''; } catch {}
-    const initialVal = (saved && _latestRepos.some((r) => r.target_dir === saved)) ? saved : '';
+    const savedNorm = saved ? normPath(saved) : '';
+    const savedHit = savedNorm ? _latestRepos.find((r) => normPath(r.target_dir) === savedNorm) : null;
+    const initialVal = savedHit ? savedHit.target_dir : '';
     if (saved && !initialVal) {
       try { localStorage.setItem('azu_hub_active_repo', ''); } catch {}
       if (typeof window.refreshHubTasksForActiveRepo === 'function') window.refreshHubTasksForActiveRepo('');
@@ -398,14 +403,16 @@
     if (d.type !== 'azu-repo-changed' || !d.targetDir) return;
     const dir = String(d.targetDir).trim();
     if (!dir) return;
-    try { localStorage.setItem('azu_hub_active_repo', dir); } catch {}
     const targetNorm = normPath(dir);
     const hit = Array.from(sel.options || []).find((o) => normPath(o.value) === targetNorm);
-    if (hit && sel.value !== hit.value) {
+    if (!hit) return;
+    try { localStorage.setItem('azu_hub_active_repo', hit.value); } catch {}
+    if (sel.value !== hit.value) {
       sel.value = hit.value;
       if (picker) picker.setValue(hit.value, true);
       if (typeof window.refreshHubTasksForActiveRepo === 'function') window.refreshHubTasksForActiveRepo(hit.value);
     }
+    broadcast(hit.value, false, ev.source);
   });
 
   let _repoSwitcherLoaded = false;

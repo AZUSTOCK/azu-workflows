@@ -1,4 +1,4 @@
-# AzuWorkflows
+# <img src="https://raw.githubusercontent.com/AZUSTOCK/azu-workflows/main/assets/favicon.svg" width="28" height="28" align="absmiddle" alt="AzuWorkflows Logo" /> AzuWorkflows
 
 > 言語：[English](README.md) | [繁體中文](README.zh-Hant.md) | **日本語**
 
@@ -12,16 +12,19 @@ AzuWorkflows は目的に応じて**どちらか一方のみ**を導入できま
 
 1. **GitHub Actions のみ（ダウンロード不要）**：リポジトリから `.github/workflows/reusable-*.yml@U0.2.0` を直接参照するだけで利用可能で、クローンやローカル GUI は不要です。標準 SemVer（`v1.2.3`）と Keep a Changelog 形式の `CHANGELOG.md` をお使いの場合、1 コマンドで既存履歴を移行できます：
    ```bash
-   python scripts/import_changelog.py CHANGELOG.md --prefix v
-   # パッケージ導入後は：azu-import-changelog CHANGELOG.md --prefix v
+   azu changelog CHANGELOG.md --prefix v --dry-run
+   azu changelog CHANGELOG.md --prefix v
+   # ソース環境：python scripts/import_changelog.py CHANGELOG.md --prefix v
    ```
 2. **ローカル GUI ハブのみ（PyPI インストール・クローン／CI 設定不要）**：`pipx` や `uv` でグローバル導入し、任意のローカルリポジトリで `azu` を実行するだけで Git・ドキュメント・SEO・画像・ガード系ツールをすぐに使えます：
    ```bash
-   pipx install azu-workflows    # または：uv tool install azu-workflows / pip install azu-workflows
+   pipx install azu-workflows            # または：uv tool install azu-workflows / pip install azu-workflows
+   pip install "azu-workflows[media]"    # 任意：WebP 一括変換・EXIF 削除向けに Pillow を追加
    cd /path/to/your-repo
-   azu                           # ローカル Project Hub を起動（最寄りの .git ルートを自動検出）
-   azu init                      # GitHub Actions ワークフロー設定ウィザードを起動
-   azu git --check               # Git Workbench CLI チェックを実行
+   azu                                   # ローカル Project Hub を起動（最寄りの .git ルートを自動検出）
+   azu --root /path/to/repo --no-open    # 対象リポジトリを固定しブラウザ自動起動を抑止
+   azu init                              # GitHub Actions ワークフロー設定ウィザードを起動
+   azu git --check --json                # 非対話の Git Workbench ステータスチェックを実行
    # インストールなしで試す：uvx azu-workflows
    ```
 
@@ -29,16 +32,19 @@ AzuWorkflows は目的に応じて**どちらか一方のみ**を導入できま
 
 `azu-workflows` をインストールすると、`azu`・`azu-workflows`・`python -m azu_workflows` のいずれからも同じ統一 CLI を実行できます：
 
-| コマンド | 用途 |
-| :--- | :--- |
-| `azu` / `azu hub` | 現在のリポジトリ向けにローカル Universal Project Hub を起動。 |
-| `azu init` | GitHub Actions ワークフロー設定ウィザードを起動（CLI オプション対応）。 |
-| `azu git` | Git Workbench を起動、または非対話チェックを実行（例：`azu git --check`）。 |
-| `azu docs` | Repo Docs Studio（README / LICENSE 生成・検査）を起動。 |
-| `azu changelog <file>` | 既存の Keep a Changelog 形式 `CHANGELOG.md` を `logs/` にインポート。 |
-| `azu paths [--json]` | パッケージ・`AZU_HOME` ユーザーデータ・バックアップ・作業ルートパスを表示。 |
-| `azu help [command]` / `--help` | 全体ヘルプまたは各サブコマンドのヘルプを表示（例：`azu git --help`）。 |
-| `azu --version`（`-V`） | インストール済みの `azu-workflows` バージョンを表示。 |
+| コマンド | 用途 | 主なオプション・例 |
+| :--- | :--- | :--- |
+| `azu` / `azu hub` | 現在のリポジトリ向けにローカル Universal Project Hub を起動。 | `--root <dir>`, `--port <port>`, `--no-open` |
+| `azu init` | GitHub Actions ワークフロー設定ウィザードを起動（GUI / 非対話 CLI 両対応）。 | `--target <dir> --workflows python_ci,pypi --package-name my_pkg --overwrite`, `--open <tool>` |
+| `azu git` | Git Workbench を起動、または非対話チェックを実行。 | `azu git --check --json`, `--root <dir>`, `--port <port>`, `--no-open` |
+| `azu docs` | Repo Docs Studio（README / LICENSE 生成・検査）を起動。 | `--root <dir>`, `--host 127.0.0.1`, `--port <port>`, `--no-open` |
+| `azu changelog <file>` | 既存の Keep a Changelog 形式 `CHANGELOG.md` を `logs/` にインポート。 | `--logs-dir logs`, `--prefix v`, `--layout {nested,flat}`, `--dry-run`, `--overwrite`, `--include-unreleased` |
+| `azu paths [--json]` | パッケージ・`AZU_HOME` ユーザーデータ・バックアップ・作業ルートパスを表示。 | `azu paths --json` |
+| `azu help [command]` / `--help` | 全体ヘルプまたは各サブコマンドのヘルプを表示。 | `azu help init`, `azu git --help` |
+| `azu --version`（`-V`） | インストール済みの `azu-workflows` バージョンを表示。 | `azu -V` |
+
+- **その他の CLI 対応ツール（PyPI インストール環境）**：下表で `ハブ / CLI` と表記されたツール（`repo_guard`、`text_inspector`、`link_checker`、`seo_inspector`、`seo_studio`、`svg_auditor`、`dep_auditor`、`webp_converter`、`shared_lib`、`release_bundle`、`launcher_builder`）は `python -m azu_workflows.tools.<モジュール> --help` から直接実行できます（例：`python -m azu_workflows.tools.repo_guard .`、`python -m azu_workflows.tools.text_inspector . --fix`）。
+- **環境変数とユーザーデータ（`AZU_HOME`）**：PyPI インストール時は管理リポジトリ一覧・バックアップ・キャッシュを `%LOCALAPPDATA%\azu-workflows`（Windows）、`~/Library/Application Support/azu-workflows`（macOS）、`~/.local/share/azu-workflows`（Linux）に分離保存します。`AZU_HOME`（または `AZU_WORKFLOWS_HOME`）で上書きでき、`azu paths` で確認できます。
 
 ## 主な機能
 
@@ -124,10 +130,10 @@ jobs:
 ```bash
 python tools/init_workflow.py
 # または統一 CLI エントリポイントをインストール（pip / pipx 対応）：
-pip install -e . && azu init  # (legacy alias: azu-hub)
+pip install -e . && azu init
 ```
 
-単一の外部リポジトリに固定してプロジェクトハブを起動する場合は `python -m tools.project_hub --root <project_dir>` を実行します。
+単一の外部リポジトリに固定してプロジェクトハブを起動する場合は `azu --root <project_dir>`（または `python -m azu_workflows.tools.project_hub --root <project_dir>`、ソース環境では `python -m tools.project_hub --root <project_dir>`）を実行します。
 
 | ツール | 起動方法 | 概要 |
 | :--- | :--- | :--- |
@@ -137,7 +143,7 @@ pip install -e . && azu init  # (legacy alias: azu-hub)
 | **Git ワークベンチ** | ハブ / CLI | Git と GitHub CLI（`gh`）を統合：3 モード変更閲覧・ハンク単位復元、ワンクリック全ステージ＆コミット／Pull、ライブ CI ポーリング付き 4 ステップ高速 PR＆マージウィザード、双方向ブランチマージ・ブランチツリー、Tag 同期、`.gitignore`/`.gitattributes` ルール管理、バックアップ付き破棄、内蔵 Git/`gh` ターミナル。 |
 | **EXIF インスペクター** | ハブ経由 | 画像フォルダの閲覧・フィルタ、メタデータ確認、作者／著作権タグの一括署名（第三者著作権は自動スキップ）、EXIF 安全削除、バックアップ復元に対応。 |
 | **テキスト＆文字コード検査** | ハブ / CLI | テキスト・Markdown・JSON の NUL バイト、UTF-16 混在、U+FFFD 文字化け、BOM、未閉鎖コードブロックを検出しバックアップ付きで自動修復。 |
-| **画像トリミング＆リサイズ** | ハブ経由 | ブラウザ完結の完全オフライン画像トリミング、縦横比固定、リサイズ、PNG/JPG/WebP 出力、JSON プリセット入出力に対応。 |
+| **画像トリミング＆リサイズ** | ハブ経由 | ブラウザ完結の完全オフライン画像トリミング、縦横比固定、リサイズ、PNG/JPG/WebP 出力、JSON プリセット入出力に加え、**Favicon / App Icon ワンクリック生成**（`?tab=favicon` → `favicon.ico`・`favicon.svg`・`apple-touch-icon.png`・PWA アイコン・`site.webmanifest`・HTML `<head>` スニペット＆ZIP）に対応。 |
 | **メディアパイプライン（Media Pipeline）** | Hub から起動 | EXIF 検査・署名、WebP 一括変換、画像最適化をプリセットで連続実行できるメディア処理パイプライン。 |
 | **リポジトリドキュメントスタジオ（Repo Docs Studio）** | ハブ / CLI | 多言語 README と SPDX LICENSE を生成するスタジオ。ビジュアル／生テキスト二刀流編集、非破壊マーカー更新、書き込み前 Diff 確認に対応。 |
 | **WebP 一括変換ツール** | ハブ経由 | マルチコアによる PNG/JPG/JPEG → WebP 一括変換。`_ori` 元画像保護、著作権 EXIF 引き継ぎ、上書き前バックアップに対応。 |

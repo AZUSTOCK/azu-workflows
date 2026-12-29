@@ -560,6 +560,7 @@
       }
     }
     const explicitSel = typeof stickySelector === 'string' && Boolean(stickySelector.trim());
+    const targetRect = (target && typeof target.getBoundingClientRect === 'function') ? target.getBoundingClientRect() : null;
     const measured = [];
     for (const el of candidates) {
       if (!el || el === target) continue;
@@ -567,19 +568,50 @@
       if (el.hidden || el.offsetParent === null) continue;
       const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
       if (!rect || rect.height <= 0) continue;
-      if (!explicitSel && typeof global.getComputedStyle === 'function') {
-        const pos = global.getComputedStyle(el).position;
-        const isStickyThead = el.tagName === 'THEAD' && Boolean(el.querySelector && el.querySelector('th')) && global.getComputedStyle(el.querySelector('th')).position === 'sticky';
-        if (pos !== 'sticky' && pos !== 'fixed' && !isStickyThead) continue;
+      let pos = '';
+      let stickyTopPx = NaN;
+      let isSticky = false;
+      if (typeof global.getComputedStyle === 'function') {
+        const cs = global.getComputedStyle(el) || {};
+        pos = cs.position || '';
+        const th = el.tagName === 'THEAD' && el.querySelector ? el.querySelector('th') : null;
+        const thCs = th ? (global.getComputedStyle(th) || {}) : null;
+        const isStickyThead = Boolean(thCs && thCs.position === 'sticky');
+        isSticky = (pos === 'sticky' || isStickyThead);
+        if (!explicitSel && !isSticky && pos !== 'fixed') continue;
+        if (isSticky) {
+          const rawTop = isStickyThead ? thCs.top : cs.top;
+          if (typeof rawTop === 'string' && rawTop.trim() !== '' && rawTop !== 'auto') {
+            stickyTopPx = parseFloat(rawTop);
+          }
+        }
       }
-      if (rect.bottom > cTop) measured.push(rect);
+      // If a sticky bar follows target in DOM order, scrolling up to target will un-pin it.
+      if (isSticky && target && typeof target.compareDocumentPosition === 'function' && (target.compareDocumentPosition(el) & 4)) {
+        continue;
+      }
+      if (rect.bottom > cTop) {
+        const canPinAboveTarget = Boolean(
+          isSticky &&
+          Number.isFinite(stickyTopPx) && stickyTopPx >= 0 &&
+          targetRect && rect.top < targetRect.top &&
+          (el.parentElement === container || (el.parentElement && typeof el.parentElement.contains === 'function' && el.parentElement.contains(target)))
+        );
+        measured.push({ rect, stickyTopPx, canPinAboveTarget });
+      }
     }
-    measured.sort((a, b) => a.top - b.top);
+    measured.sort((a, b) => a.rect.top - b.rect.top);
     let maxOffset = 0;
-    for (const rect of measured) {
+    for (const item of measured) {
+      const rect = item.rect;
       // Accumulate contiguous top-pinned sticky bars (including stacked topbar + sticky-bar).
       if (rect.top <= cTop + maxOffset + 16) {
         const occ = Math.ceil(rect.bottom - cTop);
+        if (occ > maxOffset) maxOffset = occ;
+      } else if (item.canPinAboveTarget) {
+        // Sticky bar is currently below cTop in flow (e.g. under a preamble at scrollTop=0)
+        // but sits above target and will pin at stickyTopPx once scrolled down to target.
+        const occ = Math.ceil(item.stickyTopPx + rect.height);
         if (occ > maxOffset) maxOffset = occ;
       }
     }

@@ -223,6 +223,8 @@
       padding: 14px 18px; display: flex; flex-direction: column;
     }
     .rds-code-pre { margin: 0; font-family: var(--font-mono, monospace); font-size: 12px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+    .rds-code-editor { flex: 1 1 auto; width: 100%; min-height: 100%; resize: none; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); padding: 12px 14px; outline: none; box-sizing: border-box; }
+    .rds-code-editor:focus { border-color: var(--accent); box-shadow: var(--focus-ring); }
     .rds-md-preview { font-size: 13.5px; line-height: 1.65; color: var(--text); max-width: 860px; }
     .rds-md-preview pre { background: var(--panel, var(--card)); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; overflow: auto; }
     .rds-md-preview a.rds-badge-link { display: inline-block; margin: 2px 4px 2px 0; text-decoration: none; vertical-align: middle; }
@@ -332,7 +334,7 @@
     <h1 class="rds-brand"><span data-svg="doc"></span><span>Repo Docs Studio</span></h1>
     <div class="rds-dir-wrap">
       <input id="targetDir" class="azu-input mono" placeholder="輸入目標專案目錄路徑…" />
-      <button type="button" id="browseDirBtn" class="azu-btn small" title="瀏覽選擇目標專案資料夾"><span data-svg="folder"></span><span>選擇資料夾</span></button>
+      <button type="button" id="browseDirBtn" class="azu-btn small" title="瀏覽選擇目標專案資料夾"><span data-svg="folder"></span><span>瀏覽…</span></button>
     </div>
     <div id="detectSummaryBar" class="rds-status-bar">正在初始化…</div>
     <div class="rds-top-actions">
@@ -596,6 +598,7 @@
             </div>
           </div>
           <span id="previewChangedBadge" class="azu-pill ok" style="display:none;">有變更</span>
+          <button type="button" id="resetRawOverrideBtn" class="azu-btn xs" style="display:none;" title="放棄手動原始碼編輯，還原由表單生成的內容">還原表單生成</button>
         </div>
         <div class="azu-seg" role="tablist" aria-label="預覽檢視模式">
           <button type="button" class="azu-seg-btn active" data-pview="render" role="tab" aria-selected="true">即時渲染</button>
@@ -604,7 +607,7 @@
       </div>
       <div class="rds-pane-body">
         <div id="previewRenderEl" class="rds-md-preview"></div>
-        <pre id="previewRawEl" class="rds-code-pre" style="display:none;"></pre>
+        <textarea id="previewRawEl" class="rds-code-pre rds-code-editor" style="display:none;" spellcheck="false" aria-label="原始碼編輯器"></textarea>
       </div>
     </section>
   </main>

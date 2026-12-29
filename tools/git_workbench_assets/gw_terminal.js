@@ -363,7 +363,10 @@ function renderTermAutocomplete() {
   `).join('');
   popEl.classList.add('open');
   const activeRow = popEl.querySelector('.gw-sug-item.active');
-  if (activeRow) activeRow.scrollIntoView({ block: 'nearest' });
+  if (activeRow) {
+    if (typeof window.azuScrollCardIntoView === 'function') window.azuScrollCardIntoView(popEl, activeRow, { align: 'nearest', padTop: 6, padBottom: 6, instant: true, sync: true });
+    else if (activeRow.scrollIntoView) activeRow.scrollIntoView({ block: 'nearest' });
+  }
 
   popEl.querySelectorAll('[data-sug-idx]').forEach(row => {
     row.onmousedown = (e) => {

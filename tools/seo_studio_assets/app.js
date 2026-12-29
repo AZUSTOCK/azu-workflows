@@ -1224,7 +1224,8 @@
     try {
       const data = await apiPost('state', {});
       applyStatePayload(data, { preserveOpen: false });
-      toast(`已載入：${data.project_name || cleaned || '目前專案'}（${data.mode === 'generic_static' ? '通用靜態模式' : 'Azustock 模式'}）`);
+      const _trMode = (s) => (typeof window.azuTranslateText === 'function' ? window.azuTranslateText(s) : s);
+        toast(`已載入：${data.project_name || cleaned || _trMode('目前專案')}（${_trMode(data.mode === 'generic_static' ? '通用靜態模式' : 'Azustock 模式')}）`);
     } catch (err) {
       state.targetDir = prevDir;
       syncModeUI();

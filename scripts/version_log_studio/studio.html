@@ -117,10 +117,18 @@
 
       <div id="pane-logs" class="pane active">
         <details class="create-log-sticky" id="create-log-box" open>
-          <summary><span>新增發版日誌與檢查</span></summary>
-          <div class="row">
-            <input id="new-log-ver" placeholder="例如 U1.7.6 或 v1.2.0" />
-            <button id="create-log-btn" class="azu-btn primary" type="button" style="white-space:nowrap;">
+          <summary><span>新增發版日誌</span></summary>
+          <div class="vls-ver-tri" id="new-log-ver-tri">
+            <div class="vls-combo vls-combo-pfx">
+              <input id="new-log-prefix" class="vls-combo-inp" placeholder="V" autocomplete="off" title="前綴（可直接輸入或點右側三角選擇，預設沿用上一筆日誌）" />
+              <button type="button" class="vls-combo-btn" tabindex="-1" aria-label="選擇前綴" title="選擇前綴">▾</button>
+            </div>
+            <input id="new-log-ver" class="vls-ver-core" placeholder="0.2.1" autocomplete="off" title="版號數字（如 0.2.1）" />
+            <div class="vls-combo vls-combo-suf">
+              <input id="new-log-suffix" class="vls-combo-inp" placeholder="stable" autocomplete="off" title="後綴（留空為穩定版，可直接輸入或點右側三角選擇）" />
+              <button type="button" class="vls-combo-btn" tabindex="-1" aria-label="選擇後綴" title="選擇後綴">▾</button>
+            </div>
+            <button id="create-log-btn" class="azu-btn primary" type="button" style="white-space:nowrap;padding:4px 9px;">
               <span class="ico" data-svg="plus"></span>
               <span>新增</span>
             </button>
@@ -129,49 +137,38 @@
             <button type="button" class="series-act" data-bump="patch">+Patch</button>
             <button type="button" class="series-act" data-bump="minor">+Minor</button>
             <button type="button" class="series-act" data-bump="major">+Major</button>
-            <select id="new-log-mode" class="azu-select" title="選擇新日誌 Markdown 結構（Flat 單層或 Scoped 雙層分組）" style="margin-left:auto;width:auto;font-size:11px;padding:2px 6px;">
-              <option value="flat">單層 Flat</option>
-              <option value="scoped">雙層 Scoped</option>
-            </select>
-          </div>
-          <div class="row ver-suffix-row" id="new-log-suffix-row">
-            <span class="ver-mini-lbl">後綴</span>
-            <select id="new-log-suffix" class="azu-select" title="為新版號附加預發佈／開發／修訂後綴">
-              <option value="">穩定版 (無)</option>
-              <option value="a">Alpha (-a)</option>
-              <option value="b">Beta (-b)</option>
-              <option value="rc">RC (-rc)</option>
-              <option value="dev">Dev (.dev)</option>
-              <option value="post">Post (.post)</option>
-              <option value="custom">自訂後綴</option>
-            </select>
-            <input id="new-log-suffix-num" placeholder="1" title="後綴序號（如 1）或自訂後綴字串" style="display:none;" />
+            <button type="button" class="series-act vls-cfg-toggle" id="vls-proj-cfg-btn" aria-expanded="false" title="展開／收合專案日誌設定（結構、預設前綴、版號規則、封存目錄）" style="margin-left:auto;"><span>設定</span><span class="vls-cfg-chev" aria-hidden="true">▾</span></button>
           </div>
           <div id="new-log-ver-preview" class="ver-preview-strip" style="display:none;"></div>
           <div id="preflight-box" style="display:none;margin-top:8px;padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--bg);font-size:11.5px;"></div>
-          <div class="ver-cfg-wrap">
-            <div class="row ver-cfg-row">
-              <span class="ver-mini-lbl">前綴</span>
-              <select id="ver-prefix-preset" class="azu-select" title="專案預設版號前綴（將套用於建議版號與 PEP 440 正規化）">
-                <option value="v">v</option>
-                <option value="U">U</option>
-                <option value="">無前綴</option>
-                <option value="release-">release-</option>
-                <option value="__custom__">自訂…</option>
+          <div id="vls-proj-cfg-panel" class="vls-proj-cfg-panel" hidden>
+            <div class="vls-cfg-grid">
+              <label class="vls-cfg-lbl" for="new-log-mode">新日誌結構</label>
+              <select id="new-log-mode" class="azu-select vls-cfg-ctrl" title="僅影響新建日誌的 Markdown 結構（立即生效，無須儲存）">
+                <option value="flat">單層 Flat</option>
+                <option value="scoped">雙層 Scoped</option>
               </select>
-              <input id="ver-prefix-custom" placeholder="如 tool2-v" title="自訂版號前綴（僅允許英數字與 . _ -）" style="display:none;" />
-              <select id="ver-scheme-select" class="azu-select" title="版號檢查模式：自動偵測 pyproject.toml、強制 PyPI PEP 440 或一般專案">
+            </div>
+            <div class="vls-cfg-div"></div>
+            <div class="vls-cfg-grid">
+              <label class="vls-cfg-lbl" for="ver-prefix-preset">預設前綴</label>
+              <div class="vls-combo vls-cfg-combo">
+                <input id="ver-prefix-preset" class="vls-combo-inp" placeholder="V" autocomplete="off" title="專案預設版號前綴（寫入設定檔，可直接輸入或下拉選擇）" />
+                <button type="button" class="vls-combo-btn" tabindex="-1" aria-label="選擇前綴" title="選擇前綴">▾</button>
+              </div>
+              <label class="vls-cfg-lbl" for="ver-scheme-select">版號規則</label>
+              <select id="ver-scheme-select" class="azu-select vls-cfg-ctrl" title="版號檢查模式：自動偵測 pyproject.toml、強制 PyPI PEP 440 或一般專案">
                 <option value="auto">自動</option>
                 <option value="pep440">PEP 440</option>
                 <option value="general">一般</option>
               </select>
-              <button id="save-ver-cfg-btn" class="azu-btn" type="button" style="white-space:nowrap;font-size:12px;padding:4px 9px;">套用</button>
+              <label class="vls-cfg-lbl" for="archive-dir-input">封存目錄</label>
+              <input id="archive-dir-input" class="vls-cfg-ctrl" placeholder="_archive" autocomplete="off" title="自訂封存資料夾名稱（留空則自動偵測既有封存資料夾或預設 _archive）" />
             </div>
-          </div>
-          <div class="row" style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);">
-            <span style="font-size:11.5px;color:var(--muted);white-space:nowrap;">封存資料夾</span>
-            <input id="archive-dir-input" placeholder="_archive / old / history" style="font-size:12px;" title="自訂封存資料夾名稱（留空則自動偵測既有封存資料夾或預設 _archive）" />
-            <button id="save-archive-dir-btn" class="azu-btn" type="button" style="white-space:nowrap;font-size:12px;padding:4px 9px;">套用</button>
+            <div class="vls-cfg-foot">
+              <span id="vls-cfg-status" class="vls-cfg-status">已同步</span>
+              <button id="save-ver-cfg-btn" class="azu-btn vls-cfg-save" type="button" disabled>儲存專案設定</button>
+            </div>
           </div>
         </details>
         <div id="logs-list"></div>
@@ -264,15 +261,8 @@
             <span>帶入 Git 草稿</span>
           </button>
           <div class="azu-menu-wrap" id="ed-more-wrap">
-            <button id="ed-more-btn" class="azu-btn" type="button" title="改名版本與複製全文"><span>…</span></button>
+            <button id="ed-more-btn" class="azu-btn" type="button" title="複製全文與 Release 內文"><span>…</span></button>
             <div class="azu-menu-pop ed-more-pop" role="menu">
-              <div class="ed-rename-lbl">重命名目前版本</div>
-              <div class="ed-rename-row">
-                <input id="rename-ver-input" placeholder="改名為如 U1.8.0" />
-                <button id="rename-log-btn" class="azu-btn" type="button" style="white-space:nowrap;">改名</button>
-              </div>
-              <div id="rename-ver-preview" class="ver-preview-strip" style="display:none;margin:4px 6px 2px;"></div>
-              <div class="tag-menu-div"></div>
               <button id="copy-md-btn" class="azu-btn" type="button">
                 <span class="ico" data-svg="copy"></span>
                 <span>複製全文</span>
@@ -314,17 +304,34 @@
             <select id="det-status" title="detail.json status 標籤"></select>
             <input id="det-date" type="date" title="detail.json 日期" />
           </div>
-          <div class="det-core-row">
-            <div class="det-ver-wrap" title="detail.json 對外版號（留空則同目錄名稱；修改不會重命名資料夾）">
-              <label for="det-version">對外版號</label>
-              <input id="det-version" placeholder="同目錄名" />
-              <button type="button" id="det-sync-ver-btn" class="det-sync-ver" style="display:none;" title="同步為目前日誌資料夾名稱"></button>
+          <div class="det-core-row det-ver-row">
+            <input type="hidden" id="det-version" />
+            <div class="det-ver-wrap" title="修改前綴、版號數字或後綴（預設同步重命名資料夾；取消下方勾選則只改對外顯示版號）">
+              <label for="det-ver-core">版號</label>
+              <div class="vls-combo vls-combo-pfx">
+                <input id="det-ver-prefix" class="vls-combo-inp" placeholder="V" autocomplete="off" title="前綴（可直接輸入或下拉選擇）" />
+                <button type="button" class="vls-combo-btn" tabindex="-1" aria-label="選擇前綴" title="選擇前綴">▾</button>
+              </div>
+              <input id="det-ver-core" class="vls-ver-core" placeholder="0.2.0" autocomplete="off" title="版號數字" />
+              <div class="vls-combo vls-combo-suf">
+                <input id="det-ver-suffix" class="vls-combo-inp" placeholder="stable" autocomplete="off" title="後綴（留空為穩定版，可直接輸入或下拉選擇）" />
+                <button type="button" class="vls-combo-btn" tabindex="-1" aria-label="選擇後綴" title="選擇後綴">▾</button>
+              </div>
+              <button type="button" id="rename-log-btn" class="azu-btn det-apply-ver" title="套用版號變更">套用</button>
+              <button type="button" id="det-sync-ver-btn" class="det-sync-ver" style="display:none;" title="還原為目前日誌資料夾名稱"></button>
             </div>
+          </div>
+          <div class="det-core-row">
+            <label class="det-rename-chk" title="勾選時按「套用」會同步重命名日誌資料夾；取消勾選則只修改 detail.json 對外顯示版號、不搬移資料夾">
+              <input type="checkbox" id="det-rename-dir-chk" checked />
+              <span>同步重命名目錄</span>
+            </label>
             <label class="det-hidden-toggle" id="det-hidden-label" title="勾選後 detail.json 會寫入 hidden: true，主站與 Discord 發版流程將略過此草稿">
               <input type="checkbox" id="det-hidden" />
               <span>隱藏草稿 (hidden)</span>
             </label>
           </div>
+          <div id="rename-ver-preview" class="ver-preview-strip" style="display:none;margin-top:0;"></div>
         </div>
         <div class="det-desc-stack">
           <div class="det-field" id="det-desc-wrap">
@@ -366,7 +373,7 @@
       <div class="split">
         <section class="editor-col">
           <div id="tag-bar" class="tag-bar"></div>
-          <div id="ed-char-meter" class="ed-char-meter"><span>日誌字數（無上限）</span><span id="ed-char-meter-val" class="ed-meter-val">0 字 · 0 行</span></div>
+          <div id="ed-char-meter" class="ed-char-meter"><span class="ed-meter-left"><span id="ed-char-meter-lbl">日誌字數（無上限）</span><span id="ed-block-stats" class="ed-block-stats" style="display:none;"></span></span><span class="ed-meter-right"><span id="ed-char-meter-val" class="ed-meter-val">0 字 · 0 行</span><span id="ed-block-acts" class="ed-block-acts" style="display:none;"><button type="button" class="ed-meter-btn" id="lb-expand-all-btn" disabled>全部展開</button><button type="button" class="ed-meter-btn" id="lb-collapse-all-btn" disabled>全部收合</button></span></span></div>
           <textarea id="log-editor" placeholder="選擇左側版本日誌或新增新版，即可在此撰寫並即時預覽 Markdown 與 Discord 發版通知..."></textarea>
           <div id="log-blocks-wrap" class="azu-block-wrap log-blocks-wrap"></div>
         </section>

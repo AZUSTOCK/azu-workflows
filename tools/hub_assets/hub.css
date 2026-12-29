@@ -7,7 +7,7 @@
       background: var(--nav-bg); border-bottom: 1px solid var(--border); flex-wrap: nowrap;
     }
     .nav-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .nav-bar > .nav-group:first-child { flex: 1; min-width: 0; flex-wrap: nowrap; overflow: hidden; gap: 10px; }
+    .nav-bar > .nav-group:first-child { flex: 1; min-width: 0; flex-wrap: nowrap; overflow: visible; gap: 10px; }
     .nav-bar > .nav-actions { flex: 0 0 auto; flex-wrap: nowrap; gap: 6px; padding-left: 11px; border-left: 1px solid var(--border-strong); position: relative; }
     .brand { font-weight: 800; color: var(--accent); letter-spacing: 0.03em; margin-right: 6px; cursor: pointer; }
     .nav-bar .brand { height: 30px; display: inline-flex; align-items: center; padding: 0 6px; border-radius: 7px; flex-shrink: 0; }
@@ -208,9 +208,9 @@
 
     /* Quick Switch Scroll Rail & Category Groups */
     .qs-wrap { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; gap: 3px; height: 36px; padding: 3px 4px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--bg) 86%, var(--panel) 14%); border: 1px solid var(--border); box-shadow: inset 0 1px 3px rgba(0,0,0,.24); overflow: hidden; }
-    .qs-wrap.can-prev #quick-switch-bar { padding-left: 26px; -webkit-mask-image: linear-gradient(to right, transparent 0, transparent 24px, #000 46px, #000 100%); mask-image: linear-gradient(to right, transparent 0, transparent 24px, #000 46px, #000 100%); }
-    .qs-wrap.can-next #quick-switch-bar { padding-right: 26px; -webkit-mask-image: linear-gradient(to left, transparent 0, transparent 24px, #000 46px, #000 100%); mask-image: linear-gradient(to left, transparent 0, transparent 24px, #000 46px, #000 100%); }
-    .qs-wrap.can-prev.can-next #quick-switch-bar { padding-inline: 26px; -webkit-mask-image: linear-gradient(to right, transparent 0, transparent 24px, #000 46px, #000 calc(100% - 46px), transparent calc(100% - 24px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, transparent 24px, #000 46px, #000 calc(100% - 46px), transparent calc(100% - 24px), transparent 100%); }
+    .qs-wrap.can-prev #quick-switch-bar { padding-left: 28px; -webkit-mask-image: linear-gradient(to right, transparent 0, transparent 26px, #000 62px, #000 100%); mask-image: linear-gradient(to right, transparent 0, transparent 26px, #000 62px, #000 100%); }
+    .qs-wrap.can-next #quick-switch-bar { padding-right: 28px; -webkit-mask-image: linear-gradient(to left, transparent 0, transparent 26px, #000 62px, #000 100%); mask-image: linear-gradient(to left, transparent 0, transparent 26px, #000 62px, #000 100%); }
+    .qs-wrap.can-prev.can-next #quick-switch-bar { padding-inline: 28px; -webkit-mask-image: linear-gradient(to right, transparent 0, transparent 26px, #000 62px, #000 calc(100% - 62px), transparent calc(100% - 26px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, transparent 26px, #000 62px, #000 calc(100% - 62px), transparent calc(100% - 26px), transparent 100%); }
     .qs-scroll-btn { position: absolute; top: 50%; transform: translateY(-50%); z-index: 3; display: inline-flex; opacity: 0; pointer-events: none; width: 22px; height: 26px; padding: 0; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--panel); color: var(--text-soft); cursor: pointer; align-items: center; justify-content: center; font-size: var(--fs-md); font-weight: 700; line-height: 1; box-shadow: 0 2px 6px rgba(0,0,0,.35); transition: opacity .13s ease, border-color .13s ease, color .13s ease, background-color .13s ease; }
     #qs-prev { left: 4px; }
     #qs-next { right: 4px; }

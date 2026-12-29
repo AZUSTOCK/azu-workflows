@@ -898,8 +898,11 @@ class TestCommitTrackingHelpers(unittest.TestCase):
             import re as _re
             m_sec = _re.search(r"(?ms)^\[project\.scripts\]\s*\n(.*?)(?:^\[|\Z)", raw_pyproject)
             scripts = dict(_re.findall(r'(?m)^([\w-]+)\s*=\s*"([^"]+)"', m_sec.group(1))) if m_sec else {}
-        self.assertEqual(scripts.get("azu-hub"), "azu_workflows.tools.init_workflow:main")
-        self.assertEqual(scripts.get("azu-project-hub"), "azu_workflows.tools.project_hub:main")
+        self.assertEqual(scripts.get("azu"), "azu_workflows.tools.cli:main")
+        self.assertEqual(scripts.get("azu-workflows"), "azu_workflows.tools.cli:main")
+        self.assertNotIn("azu-hub", scripts)
+        self.assertNotIn("azu-project-hub", scripts)
+        self.assertNotIn("azu-import-changelog", scripts)
         self.assertTrue((ROOT / "tools" / "__init__.py").is_file())
 
         hub_cfg = json.loads((ROOT / "tools" / "hub_config.json").read_text(encoding="utf-8"))

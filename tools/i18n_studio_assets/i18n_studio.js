@@ -1056,7 +1056,7 @@ byId('loadAllRowsBtn')?.addEventListener('click', () => appendNextRowsChunk(true
 byId('dictTblWrap')?.addEventListener('scroll', (e) => {
   const el = e.currentTarget;
   if (el.scrollTop + el.clientHeight >= el.scrollHeight - 100) appendNextRowsChunk(false);
-});
+}, { passive: true });
 document.getElementById('testerInput').addEventListener('input', runTester);
 document.getElementById('scanBtn').onclick = scanMissing;
 byId('reopenAuditBtn')?.addEventListener('click', () => openAuditDrawer());

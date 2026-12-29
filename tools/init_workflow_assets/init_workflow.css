@@ -27,17 +27,17 @@
   .vbuild-kv-row input { font-size: 12px; padding: 5px 8px; font-family: var(--font-mono); }
   .vbuild-kv-acts { display: inline-flex; align-items: center; gap: 4px; }
 
-  button:not(.guide-toc-item), select {
+  button:not(.guide-toc-item):not(.azu-btn), select:not(.azu-select) {
     font: inherit; font-size: 12.5px; font-weight: 600; padding: 6px 12px; border-radius: var(--radius-sm);
     border: 1px solid var(--border); background: var(--panel-2); color: var(--text); cursor: pointer;
     transition: background .14s, border-color .14s, color .14s;
   }
-  button:not(.guide-toc-item):hover:not(:disabled) { background: var(--surface-hover); border-color: var(--border-accent); }
-  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-  button.primary:hover:not(:disabled) { background: var(--accent-hover); }
-  button.danger { color: var(--err); border-color: var(--err-border); background: var(--err-soft); }
-  button.small { padding: 4px 10px; font-size: var(--fs-sm); }
-  button.small.active { background: var(--accent-soft); border-color: var(--border-accent); color: var(--accent); }
+  button:not(.guide-toc-item):not(.azu-btn):hover:not(:disabled) { background: var(--surface-hover); border-color: var(--border-accent); }
+  button.primary:not(.azu-btn) { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+  button.primary:not(.azu-btn):hover:not(:disabled) { background: var(--accent-hover); }
+  button.danger:not(.azu-btn) { color: var(--err); border-color: var(--err-border); background: var(--err-soft); }
+  button.small:not(.azu-btn) { padding: 4px 10px; font-size: var(--fs-sm); }
+  button.small.active:not(.azu-btn) { background: var(--accent-soft); border-color: var(--border-accent); color: var(--accent); }
   button:disabled { opacity: 0.42; cursor: not-allowed; }
 
   main {

@@ -259,7 +259,8 @@ function updateCatBarKbFocus(moveDomFocus = false) {
   });
   if (hit && moveDomFocus) {
     hit.focus({ preventScroll: true });
-    hit.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    if (typeof window.azuScrollCardIntoView === 'function') window.azuScrollCardIntoView(null, hit, { align: 'nearest', padTop: 12, sync: true });
+    else if (hit.scrollIntoView) hit.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
   }
 }
 function updateGroupHeadKbFocus(moveDomFocus = false) {
@@ -272,7 +273,8 @@ function updateGroupHeadKbFocus(moveDomFocus = false) {
   });
   if (hit && moveDomFocus) {
     hit.focus({ preventScroll: true });
-    hit.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (typeof window.azuScrollCardIntoView === 'function') window.azuScrollCardIntoView(null, hit, { align: 'nearest', padTop: 12, sync: true });
+    else if (hit.scrollIntoView) hit.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 }
 function enterCatBarFocus(preferredKey) {
@@ -406,7 +408,8 @@ function enterTabsFocus() {
   const activeBtn = document.querySelector(`#hub-tabs [data-hub-tab="${hub.activeHubTab}"]`);
   if (activeBtn) {
     activeBtn.focus({ preventScroll: true });
-    activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (typeof window.azuScrollCardIntoView === 'function') window.azuScrollCardIntoView(null, activeBtn, { align: 'nearest', padTop: 12, sync: true });
+    else if (activeBtn.scrollIntoView) activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 }
 
@@ -479,7 +482,10 @@ function updateNavBarKbFocus(moveDomFocus = false) {
   if (moveDomFocus && typeof cur.focus === 'function' && document.activeElement !== cur) {
     cur.focus({ preventScroll: true });
   }
-  if (cur.scrollIntoView) cur.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+  const navRail = cur.closest ? cur.closest('.qs-rail') : null;
+  if (navRail && typeof window.azuScrollItemIfClipped === 'function') window.azuScrollItemIfClipped(navRail, cur, { padLeft: 18, padRight: 18 });
+  else if (typeof window.azuScrollCardIntoView === 'function') window.azuScrollCardIntoView(null, cur, { align: 'nearest', padTop: 8, sync: true });
+  else if (cur.scrollIntoView) cur.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
 }
 function enterNavBarFocus(idx) {
   hub.focusZone = 'navbar';
@@ -1111,7 +1117,10 @@ function _renderPalette() {
   if (window.azuHydrateSvgs) window.azuHydrateSvgs(list);
   if (window.azuApplyI18n) window.azuApplyI18n(list);
   const act = list.querySelector('.cmd-palette-item.active');
-  if (act && act.scrollIntoView) act.scrollIntoView({ block: 'nearest' });
+  if (act) {
+    if (typeof window.azuScrollCardIntoView === 'function') window.azuScrollCardIntoView(null, act, { align: 'nearest', padTop: 6, padBottom: 6, instant: true, sync: true });
+    else if (act.scrollIntoView) act.scrollIntoView({ block: 'nearest' });
+  }
 
   list.querySelectorAll('[data-pal-grp]').forEach(btn => {
     const k = btn.dataset.palGrp;
@@ -1244,7 +1253,8 @@ function _syncPaletteActiveFromEl(el) {
   if (list) {
     list.querySelectorAll('.cmd-palette-item').forEach(b => b.classList.toggle('active', Number(b.dataset.palIdx) === _paletteIdx));
   }
-  if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' });
+  if (typeof window.azuScrollCardIntoView === 'function') window.azuScrollCardIntoView(null, el, { align: 'nearest', padTop: 6, padBottom: 6, instant: true, sync: true });
+  else if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' });
 }
 const _palList = document.getElementById('cmd-palette-list');
 if (_palList) {

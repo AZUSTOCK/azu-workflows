@@ -894,8 +894,10 @@
   function _focusRoving(list, target) {
     if (!target) return;
     list.forEach((el) => { el.tabIndex = el === target ? 0 : -1; });
-    target.focus({ preventScroll: false });
-    if (typeof target.scrollIntoView === 'function') {
+    target.focus({ preventScroll: true });
+    if (typeof window.azuScrollCardIntoView === 'function') {
+      window.azuScrollCardIntoView(null, target, { align: 'nearest', padTop: 12, instant: true, sync: true });
+    } else if (typeof target.scrollIntoView === 'function') {
       target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   }

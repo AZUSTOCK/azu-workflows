@@ -1,4 +1,4 @@
-# AzuWorkflows
+# <img src="https://raw.githubusercontent.com/AZUSTOCK/azu-workflows/main/assets/favicon.svg" width="28" height="28" align="absmiddle" alt="AzuWorkflows Logo" /> AzuWorkflows
 
 > 語言：[English](README.md) | **繁體中文** | [日本語](README.ja.md)
 
@@ -12,16 +12,19 @@ AzuWorkflows 可依需求**分開導入**，不需要一次全部採用：
 
 1. **純用 GitHub Actions 工作流（免下載）**：直接在你的專案引用 `.github/workflows/reusable-*.yml@U0.2.0`，完全不需要 clone 或安裝本機 GUI 工具。若專案原本採用標準 SemVer（`v1.2.3`）與 Keep a Changelog 格式的 `CHANGELOG.md`，可用一行指令無痛匯入既有版本紀錄：
    ```bash
-   python scripts/import_changelog.py CHANGELOG.md --prefix v
-   # 或安裝套件後執行：azu-import-changelog CHANGELOG.md --prefix v
+   azu changelog CHANGELOG.md --prefix v --dry-run
+   azu changelog CHANGELOG.md --prefix v
+   # 原始碼環境：python scripts/import_changelog.py CHANGELOG.md --prefix v
    ```
 2. **純用本機 GUI 工具中心（透過 PyPI 安裝，免 clone、免設定 CI/CD）**：用 `pipx` 或 `uv` 全域安裝後，進到任意本機專案直接執行 `azu` 即可啟動 Git、文件、SEO、圖片與安全檢查工具：
    ```bash
-   pipx install azu-workflows    # 或：uv tool install azu-workflows / pip install azu-workflows
+   pipx install azu-workflows            # 或：uv tool install azu-workflows / pip install azu-workflows
+   pip install "azu-workflows[media]"    # 選配：安裝 Pillow 以啟用 WebP 批次轉檔與 EXIF 清除
    cd /path/to/your-repo
-   azu                           # 啟動本機 Project Hub（自動鎖定最近的 .git 根目錄）
-   azu init                      # 啟動 GitHub Actions Workflow 設定精靈
-   azu git --check               # 執行 Git Workbench CLI 檢查
+   azu                                   # 啟動本機 Project Hub（自動鎖定最近的 .git 根目錄）
+   azu --root /path/to/repo --no-open    # 鎖定指定專案目錄且不自動開啟瀏覽器
+   azu init                              # 啟動 GitHub Actions Workflow 設定精靈
+   azu git --check --json                # 執行非互動 Git Workbench 狀態檢查
    # 免安裝直接試用：uvx azu-workflows
    ```
 
@@ -29,16 +32,19 @@ AzuWorkflows 可依需求**分開導入**，不需要一次全部採用：
 
 安裝 `azu-workflows` 後，`azu`、`azu-workflows` 與 `python -m azu_workflows` 皆對應同一個統一 CLI：
 
-| 指令 | 用途 |
-| :--- | :--- |
-| `azu` / `azu hub` | 啟動當前專案的本機 Universal Project Hub（自動鎖定最近的 `.git` 根目錄）。 |
-| `azu init` | 啟動 GitHub Actions Workflow 設定精靈（亦支援 CLI 參數）。 |
-| `azu git` | 啟動 Git Workbench，或執行非互動檢查（如 `azu git --check`）。 |
-| `azu docs` | 啟動 Repo Docs Studio（README 與 LICENSE 產生／檢查）。 |
-| `azu changelog <file>` | 將既有 Keep a Changelog 格式的 `CHANGELOG.md` 匯入至 `logs/`。 |
-| `azu paths [--json]` | 顯示套件路徑、`AZU_HOME` 使用者資料目錄、備份與工作根目錄。 |
-| `azu help [command]` / `--help` | 顯示總說明或查詢特定子指令參數（例如 `azu git --help`、`azu help init`）。 |
-| `azu --version`（`-V`） | 顯示目前安裝的 `azu-workflows` 版本號。 |
+| 指令 | 用途 | 常用參數與範例 |
+| :--- | :--- | :--- |
+| `azu` / `azu hub` | 啟動當前專案的本機 Universal Project Hub（自動鎖定最近的 `.git` 根目錄）。 | `--root <dir>`、`--port <port>`、`--no-open` |
+| `azu init` | 啟動 GitHub Actions Workflow 設定精靈（支援 GUI 與非互動 CLI 模式）。 | `--target <dir> --workflows python_ci,pypi --package-name my_pkg --overwrite`、`--open <tool>` |
+| `azu git` | 啟動 Git Workbench，或執行非互動狀態檢查。 | `azu git --check --json`、`--root <dir>`、`--port <port>`、`--no-open` |
+| `azu docs` | 啟動 Repo Docs Studio（README 與 LICENSE 產生／檢查）。 | `--root <dir>`、`--host 127.0.0.1`、`--port <port>`、`--no-open` |
+| `azu changelog <file>` | 將既有 Keep a Changelog 格式的 `CHANGELOG.md` 匯入至 `logs/`。 | `--logs-dir logs`、`--prefix v`、`--layout {nested,flat}`、`--dry-run`、`--overwrite`、`--include-unreleased` |
+| `azu paths [--json]` | 顯示套件路徑、`AZU_HOME` 使用者資料目錄、備份與工作根目錄。 | `azu paths --json` |
+| `azu help [command]` / `--help` | 顯示總說明或查詢特定子指令參數。 | `azu help init`、`azu git --help` |
+| `azu --version`（`-V`） | 顯示目前安裝的 `azu-workflows` 版本號。 | `azu -V` |
+
+- **其他具 CLI 的工具（PyPI 安裝環境）**：下表標註為 `Hub / CLI` 的工具（如 `repo_guard`、`text_inspector`、`link_checker`、`seo_inspector`、`seo_studio`、`svg_auditor`、`dep_auditor`、`webp_converter`、`shared_lib`、`release_bundle`、`launcher_builder`）皆可透過 `python -m azu_workflows.tools.<模組> --help` 執行（例如 `python -m azu_workflows.tools.repo_guard .` 或 `python -m azu_workflows.tools.text_inspector . --fix`）。
+- **環境變數與資料目錄（`AZU_HOME`）**：透過 PyPI 安裝時，專案清單、備份與快取預設存於 `%LOCALAPPDATA%\azu-workflows`（Windows）、`~/Library/Application Support/azu-workflows`（macOS）或 `~/.local/share/azu-workflows`（Linux），不寫入唯讀 `site-packages`；可設定 `AZU_HOME`（或 `AZU_WORKFLOWS_HOME`）覆寫路徑，並以 `azu paths` 檢視目前生效目錄。
 
 ## 核心特色
 
@@ -124,10 +130,10 @@ jobs:
 ```bash
 python tools/init_workflow.py
 # 或透過標準套件安裝統一 CLI 入口（支援 pip / pipx）：
-pip install -e . && azu init  # (legacy alias: azu-hub)
+pip install -e . && azu init
 ```
 
-若要針對單一外部專案開啟 Project Hub，請執行 `python -m tools.project_hub --root <專案目錄>`。
+若要針對單一外部專案開啟 Project Hub，請執行 `azu --root <專案目錄>`（或 `python -m azu_workflows.tools.project_hub --root <專案目錄>`；原始碼環境可用 `python -m tools.project_hub --root <專案目錄>`）。
 
 | 工具 | 啟動檔 | 說明 |
 | :--- | :--- | :--- |
@@ -137,7 +143,7 @@ pip install -e . && azu init  # (legacy alias: azu-hub)
 | **Git 工作台** | 由 Hub / CLI 開啟 | 整合日常 Git 與 GitHub CLI（`gh`）操作：三模式變更檢視與單段還原、一鍵全部暫存並提交／Pull、4 步驟快速 PR 與合併精靈（即時 CI 輪詢）、雙向分支合併與分支樹、Tag 雲端同步、`.gitignore`/`.gitattributes` 雙向規則管理、備份還原與底部互動終端機。 |
 | **圖片 EXIF 檢查工具** | 由 Hub 開啟 | 選擇本機資料夾掃描、依路徑／檔名篩選、批次署名作者與版權（自動略過第三方版權）、安全清除 EXIF，並支援中繼資料備份還原。 |
 | **文字編碼與損毀檢查工具** | 由 Hub / CLI 開啟 | 掃描文字／Markdown／JSON 的 NUL 位元組、UTF-16 混碼、U+FFFD 亂碼、BOM 與未閉合程式碼區塊，支援備份後安全修復。 |
-| **圖片裁切與尺寸工具** | 由 Hub 開啟 | 純離線瀏覽器端圖片裁切、等比縮放與 PNG／JPG／WebP 匯出工具，支援參數 JSON 匯入匯出。 |
+| **圖片裁切與尺寸工具** | 由 Hub 開啟 | 純離線瀏覽器端圖片裁切、等比縮放與 PNG／JPG／WebP 匯出、參數 JSON 匯入匯出，並內建 **Favicon / App Icon 一鍵打包模式**（`?tab=favicon` → `favicon.ico`、`favicon.svg`、`apple-touch-icon.png`、PWA 圖示、`site.webmanifest`、HTML `<head>` 片段與 ZIP）。 |
 | **媒體管線工具（Media Pipeline）** | 由 Hub 開啟 | 串聯 EXIF 檢查／署名、WebP 批次轉檔與圖片最佳化流程，支援預設方案與整批掃描處理。 |
 | **WebP 批次轉檔工具** | 由 Hub 開啟 | 多核心批次將 PNG／JPG／JPEG 轉為 WebP，支援 `_ori` 原圖保護、版權 EXIF 與覆寫前自動備份。 |
 | **儲存庫安全與原圖檢查工具** | 由 Hub / CLI 開啟 | 掃描誤追蹤備份、`.env`／金鑰、疑似密鑰與大檔，並支援自訂多筆禁用檔名／原圖規則（如 `*_ori.*`、`*_raw.*`、`*.psd`）。 |

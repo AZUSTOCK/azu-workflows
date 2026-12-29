@@ -367,13 +367,25 @@ function renderQuickBar() {
   if (typeof window.azuEnableDragScroll === 'function') {
     window.azuEnableDragScroll(bar);
   }
+  syncQuickBarArrows();
   const activeTabBtn = bar.querySelector('.btn.active');
-  if (activeTabBtn) {
-    if (typeof window.azuScrollItemIfClipped === 'function') {
-      window.azuScrollItemIfClipped(bar, activeTabBtn, { smooth: true, tolerance: 1 });
+  if (activeTabBtn && typeof window.azuScrollItemIfClipped === 'function') {
+    const centerActiveTab = () => {
+      window.azuScrollItemIfClipped(bar, activeTabBtn, {
+        smooth: true,
+        padLeft: 44,
+        padRight: 44,
+        tolerance: 1,
+        forceCenter: true,
+      });
+      syncQuickBarArrows();
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(centerActiveTab);
+    } else {
+      centerActiveTab();
     }
   }
-  syncQuickBarArrows();
 }
 
 function syncQuickBarArrows() {
@@ -2108,6 +2120,7 @@ function switchHubTab(tabId, { toggle = false } = {}) {
     btn.setAttribute('aria-selected', on ? 'true' : 'false');
     btn.tabIndex = btn.dataset.hubTab === tabStop ? 0 : -1;
   });
+  if (typeof updateTabKbFocus === 'function') updateTabKbFocus();
   valid.forEach((id) => {
     const p = document.getElementById('tab-panel-' + id);
     if (p) p.classList.toggle('active', id === next);
@@ -2523,8 +2536,8 @@ try { const _sc = JSON.parse(localStorage.getItem('azu_hub_collapsed_cats') || '
       syncQuickBarArrows();
     }
   }, { passive: false });
-  bar.addEventListener('scroll', syncQuickBarArrows);
-  window.addEventListener('resize', syncQuickBarArrows);
+  bar.addEventListener('scroll', syncQuickBarArrows, { passive: true });
+  window.addEventListener('resize', syncQuickBarArrows, { passive: true });
   if (prev) prev.onclick = () => { bar.scrollBy({ left: -220, behavior: 'smooth' }); };
   if (next) next.onclick = () => { bar.scrollBy({ left: 220, behavior: 'smooth' }); };
 })();
