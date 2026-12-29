@@ -1742,7 +1742,7 @@ def _probe_repo_git_summary(repo_path: Path | None) -> dict:
     empty = {"in_git": False, "branch": "", "ahead": 0, "behind": 0, "dirty": 0, "stash": 0}
     if not repo_path or not repo_path.is_dir():
         return empty
-    rc, out, _ = tool_runtime.run_git(repo_path, ["status", "--porcelain=v1", "-b"], timeout=8)
+    rc, out, _ = tool_runtime.run_git(repo_path, ["status", "--porcelain=v1", "-b", "-uall"], timeout=8)
     if rc != 0:
         return empty
     branch, dirty, ahead, behind = tool_runtime.parse_git_status_porcelain_b(out)
@@ -2035,7 +2035,7 @@ def _probe_single_repo_health(repo_path: Path, display_name: str = "") -> dict:
     }
     if not repo_path.is_dir():
         return rec
-    rc, out, _ = tool_runtime.run_git(repo_path, ["status", "--porcelain=v1", "-b"], timeout=3)
+    rc, out, _ = tool_runtime.run_git(repo_path, ["status", "--porcelain=v1", "-b", "-uall"], timeout=3)
     if rc == 0:
         rec["in_git"] = True
         branch, dirty_cnt, ahead, behind = tool_runtime.parse_git_status_porcelain_b(out)
@@ -2486,7 +2486,7 @@ def stream_visual_test_runner(
 def _readiness_chk_git(base: Path) -> tuple[str, str, list[str]]:
     if not (base / ".git").exists():
         return "skip", "Not a Git repository", []
-    rc, out, _ = tool_runtime.run_git(base, ["status", "--porcelain", "-b"], timeout=15)
+    rc, out, _ = tool_runtime.run_git(base, ["status", "--porcelain", "-b", "-uall"], timeout=15)
     if rc != 0:
         return "warn", "git status failed", []
     lines = [ln for ln in out.splitlines() if ln.strip()]

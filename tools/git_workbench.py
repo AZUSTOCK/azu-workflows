@@ -157,7 +157,7 @@ def _detect_git_op_state(root: Path, files: list[dict] | None = None) -> dict:
 
 
 def _parse_status(root: Path) -> dict:
-    rc, out, err = _run_git(root, ["-c", "core.quotepath=false", "status", "--porcelain=v1", "-b"])
+    rc, out, err = _run_git(root, ["-c", "core.quotepath=false", "status", "--porcelain=v1", "-b", "-uall"])
     if rc != 0:
         return {"ok": False, "error": err.strip() or "git status failed"}
     lines = out.splitlines()
@@ -751,8 +751,18 @@ def _read_text_if_small(path: Path, max_bytes: int = 200000) -> str | None:
     return _norm_lf(raw.decode("utf-8", errors="replace"))
 
 
-def git_working_file_diff(target_dir: str | Path, rel_path: str, ignore_ws: bool = False) -> dict:
-    """Return unified diff, parsed file_diffs, and old/new text for block-level revert."""
+def _read_git_blob_text(root: Path, spec: str, max_bytes: int = 200000) -> str | None:
+    """Read a git object (e.g. HEAD:path or :path) as normalized text if small and non-binary."""
+    rc_show, raw_txt, _ = _run_git(root, ["show", spec])
+    if rc_show != 0:
+        return ""
+    if len(raw_txt) > max_bytes or "\x00" in raw_txt[:4096]:
+        return None
+    return _norm_lf(raw_txt)
+
+
+def git_working_file_diff(target_dir: str | Path, rel_path: str, ignore_ws: bool = False, scope: str = "auto") -> dict:
+    """Return unified diff, parsed file_diffs, scope, and old/new text for block-level revert, staging, and editing."""
     root, err = _resolve_git_root(target_dir)
     if root is None:
         return {"ok": False, "error": err}
@@ -764,38 +774,69 @@ def git_working_file_diff(target_dir: str | Path, rel_path: str, ignore_ws: bool
     if rc_ls != 0 and full.is_file():
         new_txt = _read_text_if_small(full, 150000)
         if new_txt is None:
-            return {"ok": True, "path": clean, "diff": "", "file_diffs": []}
+            return {"ok": True, "path": clean, "diff": "", "file_diffs": [], "scope": "untracked", "untracked": True}
         lines = new_txt.splitlines()
-        body = [f"diff --git a/{clean} b/{clean}", "new file mode 100644", "--- /dev/null", f"+++ b/{clean}", f"@@ -0,0 +1,{len(lines)} @@"]
-        body.extend("+" + ln for ln in lines)
+        body = [f"diff --git a/{clean} b/{clean}", "new file mode 100644", "--- /dev/null", f"+++ b/{clean}"]
+        if lines:
+            body.append(f"@@ -0,0 +1,{len(lines)} @@")
+            body.extend("+" + ln for ln in lines)
         clipped = "\n".join(body)[:200000]
         fdiffs = _parse_unified_diff_files(clipped)
-        if fdiffs:
-            fdiffs[0]["old_text"] = ""
-            fdiffs[0]["new_text"] = new_txt
-        return {"ok": True, "path": clean, "diff": clipped, "file_diffs": fdiffs}
+        if not fdiffs:
+            fdiffs = [{
+                "rel_path": clean,
+                "status": "added",
+                "added": len(lines),
+                "removed": 0,
+                "has_changes": True,
+                "diff_text": clipped,
+            }]
+        fdiffs[0]["old_text"] = ""
+        fdiffs[0]["new_text"] = new_txt
+        fdiffs[0]["untracked"] = True
+        fdiffs[0]["scope"] = "untracked"
+        return {"ok": True, "path": clean, "diff": clipped, "file_diffs": fdiffs, "scope": "untracked", "untracked": True}
 
     ws_flags = ["-w"] if ignore_ws else []
-    rc, out, _ = _run_git(root, ["-c", "core.quotepath=false", "diff", *ws_flags, "HEAD", "--", clean])
-    if rc != 0:
-        _, out1, _ = _run_git(root, ["-c", "core.quotepath=false", "diff", *ws_flags, "--cached", "--", clean])
-        _, out2, _ = _run_git(root, ["-c", "core.quotepath=false", "diff", *ws_flags, "--", clean])
-        out = (out1 or "") + ("\n" if out1 and out2 else "") + (out2 or "")
+    req_scope = str(scope or "auto").strip().lower()
+    if req_scope not in ("auto", "unstaged", "staged"):
+        req_scope = "auto"
+
+    resolved_scope = req_scope
+    out = ""
+    if req_scope == "staged":
+        _, out, _ = _run_git(root, ["-c", "core.quotepath=false", "diff", *ws_flags, "--cached", "--", clean])
+    elif req_scope == "unstaged":
+        _, out, _ = _run_git(root, ["-c", "core.quotepath=false", "diff", *ws_flags, "--", clean])
+    else:
+        _, out_wt, _ = _run_git(root, ["-c", "core.quotepath=false", "diff", *ws_flags, "--", clean])
+        if (out_wt or "").strip():
+            out = out_wt
+            resolved_scope = "unstaged"
+        else:
+            _, out_idx, _ = _run_git(root, ["-c", "core.quotepath=false", "diff", *ws_flags, "--cached", "--", clean])
+            if (out_idx or "").strip():
+                out = out_idx
+                resolved_scope = "staged"
+            else:
+                _, out, _ = _run_git(root, ["-c", "core.quotepath=false", "diff", *ws_flags, "HEAD", "--", clean])
+                resolved_scope = "unstaged"
+
     clipped = (out or "")[:200000]
     fdiffs = _parse_unified_diff_files(clipped)
     if fdiffs:
-        new_txt = _read_text_if_small(full)
-        if new_txt is not None:
-            rc_show, head_txt, _ = _run_git(root, ["show", f"HEAD:{clean}"])
-            old_txt = (
-                _norm_lf(head_txt)
-                if rc_show == 0 and len(head_txt) <= 200000 and "\x00" not in head_txt[:4096]
-                else ("" if rc_show != 0 else None)
-            )
-            if old_txt is not None:
-                fdiffs[0]["old_text"] = old_txt
-                fdiffs[0]["new_text"] = new_txt
-    return {"ok": True, "path": clean, "diff": clipped, "file_diffs": fdiffs}
+        if resolved_scope == "staged":
+            old_txt = _read_git_blob_text(root, f"HEAD:{clean}")
+            new_txt = _read_git_blob_text(root, f":{clean}")
+        else:
+            old_txt = _read_git_blob_text(root, f":{clean}")
+            new_txt = _read_text_if_small(full)
+        if old_txt is not None and new_txt is not None:
+            fdiffs[0]["old_text"] = old_txt
+            fdiffs[0]["new_text"] = new_txt
+        fdiffs[0]["scope"] = resolved_scope
+        fdiffs[0]["untracked"] = False
+    return {"ok": True, "path": clean, "diff": clipped, "file_diffs": fdiffs, "scope": resolved_scope, "untracked": False}
 
 
 def _backup_discard_file(root: Path, clean: str, full: Path) -> str:
@@ -3571,7 +3612,7 @@ _GIT_WB_POST_ROUTES = {
     "/api/git-wb/resolve-conflict": lambda t, d: git_resolve_conflict(t, _p_str(d, "path"), strategy=_p_str(d, "strategy", "ours")),
     "/api/git-wb/abort-op": lambda t, d: git_abort_op(t),
     "/api/git-wb/sync-preview": lambda t, d: git_sync_preview(t, _p_str(d, "source_branch")),
-    "/api/git-wb/file-diff": lambda t, d: git_working_file_diff(t, _p_str(d, "path"), ignore_ws=_p_bool(d, "ignore_ws")),
+    "/api/git-wb/file-diff": lambda t, d: git_working_file_diff(t, _p_str(d, "path"), ignore_ws=_p_bool(d, "ignore_ws"), scope=_p_str(d, "scope", "auto")),
     "/api/git-wb/apply-file-text": lambda t, d: git_apply_file_text(t, _p_str(d, "path"), _p_raw_str(d, "content")),
     "/api/git-wb/stage": _route_stage,
     "/api/git-wb/commit": lambda t, d: git_commit(

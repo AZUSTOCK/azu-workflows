@@ -216,7 +216,20 @@
     "登出此帳號": "登出此帳號",
     "copyTextarea": "複製內容",
     "nothingToCopy": "目前沒有可複製的內容",
-    "guideBackToTop": "回到頂部"
+    "guideBackToTop": "回到頂部",
+    "diffStageBlock": "暫存此區塊",
+    "diffUnstageBlock": "取消暫存此區塊",
+    "diffExpandUnchanged": "展開 {n} 行未變更內容",
+    "diffExpandFullFile": "展開全文",
+    "diffCollapseUnchanged": "摺疊未變更",
+    "diffEditFile": "編輯",
+    "diffSaveEdit": "儲存 (Ctrl+S)",
+    "diffCancelEdit": "返回 Diff",
+    "diffResetEdit": "還原編輯",
+    "diffUnsaved": "未儲存",
+    "diffEmptyUntracked": "空白的未追蹤檔案。",
+    "diffJumpChange": "跳至變更區塊",
+    "diffOverviewRuler": "Diff 概覽色條"
   },
   "zh_to_en": {
     "AzuWorkflows 本機工具中心": "AzuWorkflows Local Tools Hub",
@@ -5379,7 +5392,14 @@
     "已保護分支": "Protected branch",
     "已取消保護分支": "Unprotected branch",
     "更新分支保護狀態失敗": "Failed to update branch protection",
-    "即時更新中 (8s)": "Live updating (8s)"
+    "即時更新中 (8s)": "Live updating (8s)",
+    "已暫存 Diff 預覽": "Staged Diff Preview",
+    "HEAD（上次提交）": "HEAD (Last Commit)",
+    "暫存區（Staged）": "Index (Staged)",
+    "暫存區塊失敗": "Failed to stage block",
+    "取消暫存區塊失敗": "Failed to unstage block",
+    "已儲存檔案變更": "File changes saved",
+    "儲存檔案失敗": "Failed to save file"
   },
   "zh_to_en_patterns": [
     [
@@ -9001,6 +9021,10 @@
     [
       "^已取消轉檔（已完成 (.+) 張）$",
       "Conversion cancelled ($1 image(s) completed)"
+    ],
+    [
+      "^已備份至 (.+?) 並儲存變更$",
+      "Backed up to $1 and saved changes"
     ]
   ],
   "shared_ui_ja": {
@@ -9220,7 +9244,20 @@
     "登出此帳號": "このアカウントからサインアウト",
     "copyTextarea": "内容をコピー",
     "nothingToCopy": "コピーする内容がありません",
-    "guideBackToTop": "トップへ戻る"
+    "guideBackToTop": "トップへ戻る",
+    "diffStageBlock": "このブロックをステージ",
+    "diffUnstageBlock": "このブロックのステージを解除",
+    "diffExpandUnchanged": "未変更の {n} 行を展開",
+    "diffExpandFullFile": "全文を表示",
+    "diffCollapseUnchanged": "未変更を折りたたむ",
+    "diffEditFile": "編集",
+    "diffSaveEdit": "保存 (Ctrl+S)",
+    "diffCancelEdit": "Diff に戻る",
+    "diffResetEdit": "編集を元に戻す",
+    "diffUnsaved": "未保存",
+    "diffEmptyUntracked": "空の未追跡ファイルです。",
+    "diffJumpChange": "変更ブロックへ移動",
+    "diffOverviewRuler": "Diff 概要バー"
   },
   "wizard_messages": {
     "zh-TW": {
@@ -15319,6 +15356,15 @@
     "Loading execution log": "実行ログを読込中",
     "Loading run log…": "実行ログを読込中…",
     "Loading failure log summary": "失敗ログ概要を読込中",
-    "Loading failed log summary…": "失敗ログ概要を読込中…"
+    "Loading failed log summary…": "失敗ログ概要を読込中…",
+    "Staged Diff Preview": "ステージ済み Diff プレビュー",
+    "HEAD (Last Commit)": "HEAD（直前のコミット）",
+    "Index (Staged)": "ステージング領域（Staged）",
+    "Block staged": "ブロックをステージしました",
+    "Block unstaged": "ブロックのステージを解除しました",
+    "Failed to stage block": "ブロックのステージに失敗しました",
+    "Failed to unstage block": "ブロックのステージ解除に失敗しました",
+    "File changes saved": "ファイルの変更を保存しました",
+    "Failed to save file": "ファイルの保存に失敗しました"
   }
 }

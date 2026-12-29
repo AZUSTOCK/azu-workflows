@@ -237,6 +237,58 @@
       :root[data-theme="light"] .azu-diff-badge.added, :root[data-theme="light"] .azu-diff-badge.new { color: #047857; border-color: rgba(5,150,105,.35); background: rgba(16,185,129,.1); }
       :root[data-theme="light"] .azu-diff-badge.modified, :root[data-theme="light"] .azu-diff-badge.upd { color: #b45309; border-color: rgba(217,119,6,.35); background: rgba(245,158,11,.1); }
       :root[data-theme="light"] .azu-diff-badge.deleted, :root[data-theme="light"] .azu-diff-badge.err { color: #b91c1c; border-color: rgba(220,38,38,.35); background: rgba(239,68,68,.1); }
+      .azu-diff-act-stack { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 1px 0; }
+      .azu-diff-stage-btn { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 20px; padding: 0; border-radius: 5px; border: 1px solid rgba(52,211,153,.42); background: rgba(16,185,129,.14); color: #6ee7b7; font: 700 13px/1 system-ui, sans-serif; cursor: pointer; transition: background .15s ease, border-color .15s ease, color .15s ease; }
+      .azu-diff-stage-btn:hover:not(:disabled) { background: rgba(16,185,129,.28); border-color: #34d399; color: #d1fae5; }
+      .azu-diff-stage-btn.is-unstage { border-color: rgba(251,191,36,.45); background: rgba(245,158,11,.14); color: #fcd34d; }
+      .azu-diff-stage-btn.is-unstage:hover:not(:disabled) { background: rgba(245,158,11,.28); border-color: #fbbf24; color: #fef3c7; }
+      .azu-diff-stage-btn:disabled { opacity: .45; cursor: wait; }
+      .azu-diff-fold-row td { padding: 3px 10px !important; background: rgba(30,41,59,.72); color: #94a3b8; border-top: 1px dashed rgba(148,163,184,.22); border-bottom: 1px dashed rgba(148,163,184,.22); text-align: center; cursor: pointer; user-select: none; font: 600 11.5px/1.4 system-ui, sans-serif; transition: background .15s ease, color .15s ease; }
+      .azu-diff-fold-row:hover td { background: rgba(56,189,248,.14); color: #7dd3fc; }
+      .azu-diff-fold-inner { display: inline-flex; align-items: center; gap: 6px; }
+      .azu-diff-body-shell { position: relative; display: flex; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+      .azu-diff-body-shell > .azu-diff-split-wrap, .azu-diff-body-shell > .azu-diff-uni-wrap { flex: 1 1 auto; min-width: 0; }
+      .azu-diff-ruler { position: relative; flex: 0 0 11px; width: 11px; margin: 6px 0 0 3px; border-radius: 5px; background: rgba(15,23,42,.72); border: 1px solid rgba(148,163,184,.18); overflow: hidden; user-select: none; }
+      .azu-diff-fill .azu-diff-ruler, .azu-diff-merged-body .azu-diff-ruler { margin-top: 0; }
+      .azu-diff-ruler-tick { position: absolute; left: 1px; right: 1px; min-height: 4px; border: 0; padding: 0; border-radius: 2px; cursor: pointer; opacity: .82; transition: opacity .12s ease, transform .12s ease; }
+      .azu-diff-ruler-tick:hover { opacity: 1; transform: scaleX(1.15); }
+      .azu-diff-ruler-tick.is-add { background: #34d399; }
+      .azu-diff-ruler-tick.is-del { background: #f87171; }
+      .azu-diff-ruler-tick.is-mod { background: #38bdf8; }
+      .azu-diff-ruler-tick.is-active { opacity: 1; box-shadow: 0 0 0 1px #ffffff; z-index: 2; }
+      .azu-diff-tool-btn { display: inline-flex; align-items: center; gap: 4px; height: 30px; box-sizing: border-box; padding: 0 9px; border-radius: 7px; border: 1px solid rgba(148,163,184,.28); background: rgba(15,23,42,.55); color: #cbd5e1; font: 600 11.5px/1 system-ui, sans-serif; cursor: pointer; white-space: nowrap; transition: background .15s ease, border-color .15s ease, color .15s ease; }
+      .azu-diff-tool-btn:hover:not(:disabled) { border-color: #38bdf8; background: rgba(56,189,248,.14); color: #e0f2fe; }
+      .azu-diff-tool-btn.active { border-color: #38bdf8; background: rgba(56,189,248,.2); color: #e0f2fe; }
+      .azu-diff-tool-btn.primary { border-color: #38bdf8; background: #38bdf8; color: #020617; }
+      .azu-diff-tool-btn.primary:hover:not(:disabled) { background: #7dd3fc; border-color: #7dd3fc; color: #020617; }
+      .azu-diff-tool-btn:disabled { opacity: .45; cursor: not-allowed; }
+      .azu-diff-inline-acts .azu-diff-tool-btn { height: 24px; padding: 0 7px; font-size: 11px; }
+      .azu-diff-editor-wrap { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 260px; margin: 6px 0 0; border-radius: 8px; border: 1px solid rgba(56,189,248,.4); background: #020617; overflow: hidden; }
+      .azu-diff-fill .azu-diff-editor-wrap, .azu-diff-merged-body .azu-diff-editor-wrap { margin-top: 0; }
+      .azu-diff-editor-bar { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: #0f172a; border-bottom: 1px solid rgba(148,163,184,.2); font-size: 12px; flex-wrap: wrap; }
+      .azu-diff-editor-meta { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: #cbd5e1; font-family: ui-monospace, Consolas, monospace; }
+      .azu-diff-dirty-dot { color: #fbbf24; font-weight: 700; font-family: system-ui, sans-serif; font-size: 11.5px; }
+      .azu-diff-editor-acts { display: inline-flex; align-items: center; gap: 6px; }
+      .azu-diff-editor-body { flex: 1 1 auto; min-height: 0; display: flex; overflow: hidden; position: relative; }
+      .azu-diff-editor-gutter { flex: 0 0 46px; width: 46px; padding: 8px 6px 8px 0; text-align: right; font: 12px/1.55 ui-monospace, Consolas, monospace; color: #64748b; background: rgba(15,23,42,.55); border-right: 1px solid rgba(148,163,184,.14); overflow: hidden; user-select: none; white-space: pre; box-sizing: border-box; }
+      .azu-diff-editor-ta { flex: 1 1 auto; min-width: 0; width: 100%; height: 100%; border: 0; outline: none; resize: none; padding: 8px 10px; margin: 0; background: #020617; color: #e2e8f0; font: 12px/1.55 ui-monospace, Consolas, monospace; tab-size: 2; white-space: pre; overflow: auto; box-sizing: border-box; }
+      .azu-diff-code.is-editable-hint { cursor: text; }
+      :root[data-theme="light"] .azu-diff-stage-btn { border-color: rgba(5,150,105,.38); background: rgba(16,185,129,.1); color: #047857; }
+      :root[data-theme="light"] .azu-diff-stage-btn:hover:not(:disabled) { background: rgba(16,185,129,.22); border-color: #059669; color: #065f46; }
+      :root[data-theme="light"] .azu-diff-stage-btn.is-unstage { border-color: rgba(217,119,6,.38); background: rgba(245,158,11,.1); color: #b45309; }
+      :root[data-theme="light"] .azu-diff-stage-btn.is-unstage:hover:not(:disabled) { background: rgba(245,158,11,.22); border-color: #d97706; color: #92400e; }
+      :root[data-theme="light"] .azu-diff-fold-row td { background: #e2e8f0; color: #475569; border-color: rgba(15,23,42,.15); }
+      :root[data-theme="light"] .azu-diff-fold-row:hover td { background: #e0f2fe; color: #0369a1; }
+      :root[data-theme="light"] .azu-diff-ruler { background: #f1f5f9; border-color: rgba(15,23,42,.14); }
+      :root[data-theme="light"] .azu-diff-ruler-tick.is-active { box-shadow: 0 0 0 1px #0f172a; }
+      :root[data-theme="light"] .azu-diff-tool-btn { background: #f1f5f9; color: #334155; border-color: rgba(15,23,42,.18); }
+      :root[data-theme="light"] .azu-diff-tool-btn:hover:not(:disabled), :root[data-theme="light"] .azu-diff-tool-btn.active { background: #e0f2fe; border-color: #0284c7; color: #0369a1; }
+      :root[data-theme="light"] .azu-diff-tool-btn.primary { background: #0284c7; border-color: #0284c7; color: #ffffff; }
+      :root[data-theme="light"] .azu-diff-editor-wrap { background: #ffffff; border-color: rgba(2,132,199,.45); }
+      :root[data-theme="light"] .azu-diff-editor-bar { background: #f1f5f9; border-bottom-color: rgba(15,23,42,.14); }
+      :root[data-theme="light"] .azu-diff-editor-meta { color: #0f172a; }
+      :root[data-theme="light"] .azu-diff-editor-gutter { background: #f8fafc; color: #64748b; border-right-color: rgba(15,23,42,.12); }
+      :root[data-theme="light"] .azu-diff-editor-ta { background: #ffffff; color: #0f172a; }
     `;
     document.head.appendChild(style);
   }
@@ -630,21 +682,186 @@
     return out;
   }
 
+  function splitFileLines(txt) {
+    if (typeof txt !== "string" || !txt.length) return [];
+    const norm = normText(txt);
+    const arr = norm.split("\n");
+    if (arr.length && arr[arr.length - 1] === "") arr.pop();
+    return arr;
+  }
+
+  function buildBlockPatch(diffText, blockIdx) {
+    const lines = String(diffText || "").replace(/\r\n/g, "\n").split("\n");
+    const hdrs = [];
+    let leftNo = 1, rightNo = 1;
+    let delBuf = [], addBuf = [];
+    let delNoNewline = false, addNoNewline = false;
+    let blockOldStart = 1, blockNewStart = 1;
+    let chgIdx = 0;
+    let foundPatch = "";
+    let inHunk = false;
+    let lastKind = "";
+    const flush = () => {
+      if (!delBuf.length && !addBuf.length) return;
+      const curIdx = chgIdx++;
+      if (curIdx === blockIdx) {
+        const oldCnt = delBuf.length;
+        const newCnt = addBuf.length;
+        const oldHdrStart = oldCnt === 0 ? Math.max(0, blockOldStart - 1) : blockOldStart;
+        const newHdrStart = newCnt === 0 ? Math.max(0, blockNewStart - 1) : blockNewStart;
+        const out = hdrs.slice();
+        out.push(`@@ -${oldHdrStart},${oldCnt} +${newHdrStart},${newCnt} @@`);
+        for (const d of delBuf) out.push("-" + d);
+        if (delNoNewline) out.push("\\ No newline at end of file");
+        for (const a of addBuf) out.push("+" + a);
+        if (addNoNewline) out.push("\\ No newline at end of file");
+        foundPatch = out.join("\n") + "\n";
+      }
+      leftNo += delBuf.length;
+      rightNo += addBuf.length;
+      delBuf = [];
+      addBuf = [];
+      delNoNewline = false;
+      addNoNewline = false;
+      lastKind = "";
+    };
+    for (const line of lines) {
+      if (!inHunk) {
+        if (line.startsWith("diff --git ") || line.startsWith("--- ") || line.startsWith("+++ ")) {
+          hdrs.push(line);
+          continue;
+        }
+      }
+      const hm = line.match(/^@@\s+-(\d+)(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s+@@/);
+      if (hm) {
+        inHunk = true;
+        flush();
+        leftNo = parseInt(hm[1], 10) || 1;
+        rightNo = parseInt(hm[2], 10) || 1;
+        continue;
+      }
+      if (!inHunk) continue;
+      if (line.startsWith("\\")) {
+        if (lastKind === "del") delNoNewline = true;
+        else if (lastKind === "add") addNoNewline = true;
+        continue;
+      }
+      if (line.startsWith("-")) {
+        if (!delBuf.length && !addBuf.length) { blockOldStart = leftNo; blockNewStart = rightNo; }
+        delBuf.push(line.slice(1));
+        lastKind = "del";
+        continue;
+      }
+      if (line.startsWith("+")) {
+        if (!delBuf.length && !addBuf.length) { blockOldStart = leftNo; blockNewStart = rightNo; }
+        addBuf.push(line.slice(1));
+        lastKind = "add";
+        continue;
+      }
+      flush();
+      if (line === "") continue;
+      leftNo++;
+      rightNo++;
+    }
+    flush();
+    return foundPatch;
+  }
+
+  function buildActButtonsHtml(blockId, opts, mode) {
+    const allowRevert = Boolean(opts && opts.allowRevert);
+    const stageMode = opts && opts.allowStageBlock;
+    if (!allowRevert && !stageMode) return "";
+    const revertTitle = esc(uiStr("diffRevertBlock", "Revert this block"));
+    const stageTitle = esc(uiStr("diffStageBlock", "Stage this block"));
+    const unstageTitle = esc(uiStr("diffUnstageBlock", "Unstage this block"));
+    const btns = [];
+    if (allowRevert) {
+      const iconHtml = mode === "split"
+        ? svgIcon("arrowRight", "12px", "&#8594;")
+        : svgIcon("arrowDown", "12px", "&#8595;");
+      btns.push(`<button type="button" class="azu-diff-revert-btn" data-azu-revert-block="${blockId}" data-azu-ui-title="diffRevertBlock" data-azu-ui-title-fb="Revert this block" title="${revertTitle}">${iconHtml}</button>`);
+    }
+    if (stageMode === "stage") {
+      btns.push(`<button type="button" class="azu-diff-stage-btn" data-azu-stage-block="${blockId}" data-azu-stage-mode="stage" title="${stageTitle}">${svgIcon("plus", "11px", "+")}</button>`);
+    } else if (stageMode === "unstage") {
+      btns.push(`<button type="button" class="azu-diff-stage-btn is-unstage" data-azu-stage-block="${blockId}" data-azu-stage-mode="unstage" title="${unstageTitle}">${svgIcon("minus", "11px", "&#8722;")}</button>`);
+    }
+    return `<td class="azu-diff-act"><div class="azu-diff-act-stack">${btns.join("")}</div></td>`;
+  }
+
+  function createDiffGapEmitter(cfg) {
+    const oldLines = splitFileLines(cfg.oldText);
+    const canFold = oldLines.length > 0 && typeof cfg.oldText === "string" && typeof cfg.newText === "string";
+    const fullFile = Boolean(cfg.fullFile);
+    const expandedGaps = (cfg.expandedGaps instanceof Set) ? cfg.expandedGaps : new Set();
+    const foldInfo = (cfg.foldInfo && typeof cfg.foldInfo === "object") ? cfg.foldInfo : null;
+    const colSpan = cfg.colSpan;
+    const renderContextRow = cfg.renderContextRow;
+    let gapIdx = 0;
+    return {
+      canFold,
+      oldLineCount: oldLines.length,
+      emit(rows, fromOld, toOld, fromNew) {
+        if (!canFold) return;
+        const count = toOld - fromOld;
+        if (count <= 0) return;
+        const gId = gapIdx++;
+        if (foldInfo) foldInfo.totalGaps = (foldInfo.totalGaps || 0) + 1;
+        if (fullFile || expandedGaps.has(gId)) {
+          for (let k = 0; k < count; k++) {
+            const lNum = fromOld + k;
+            const rNum = fromNew + k;
+            const txt = oldLines[lNum - 1] !== undefined ? oldLines[lNum - 1] : "";
+            rows.push(renderContextRow(lNum, rNum, txt));
+          }
+        } else {
+          if (foldInfo) foldInfo.collapsedGaps = (foldInfo.collapsedGaps || 0) + 1;
+          const lbl = esc(uiStr("diffExpandUnchanged", "Expand {n} unchanged line(s)").replace("{n}", String(count)));
+          rows.push(
+            `<tr class="azu-diff-fold-row" data-azu-expand-gap="${gId}"><td colspan="${colSpan}"><span class="azu-diff-fold-inner">${svgIcon("unfoldVertical", "12px", "&#8597;")}<span>${lbl}</span></span></td></tr>`
+          );
+        }
+      },
+    };
+  }
+
   function renderSplitDiffHtml(diffText, opts = {}) {
     const allowRevert = Boolean(opts && opts.allowRevert);
+    const stageMode = (opts && opts.allowStageBlock) || false;
+    const hasAct = allowRevert || Boolean(stageMode);
     const revertTitle = esc(uiStr("diffRevertBlock", "Revert this block"));
     const delTitle = esc(uiStr("diffDelLine", "Deleted line"));
     const addTitle = esc(uiStr("diffAddLine", "Added line"));
+    const fullFile = Boolean(opts && opts.fullFile);
+    const rulerBlocks = Array.isArray(opts && opts._rulerBlocks) ? opts._rulerBlocks : null;
+    const editableRightCls = (opts && opts.allowEdit) ? " is-editable-hint" : "";
     const lines = String(diffText).replace(/\r\n/g, "\n").split("\n");
     const rows = [];
     let leftNo = 1, rightNo = 1;
+    let prevOldEnd = 1, prevNewEnd = 1;
     let delBuf = [], addBuf = [];
     let chgIdx = 0;
-    const colSpan = allowRevert ? 7 : 6;
+    const colSpan = hasAct ? 7 : 6;
+    const actEmpty = hasAct ? `<td class="azu-diff-act"></td>` : "";
+    const gapEmitter = createDiffGapEmitter({
+      oldText: opts && opts.oldText,
+      newText: opts && opts.newText,
+      fullFile,
+      expandedGaps: opts && opts.expandedGaps,
+      foldInfo: opts && opts._foldInfo,
+      colSpan,
+      renderContextRow: (lNum, rNum, txt) =>
+        `<tr><td class="azu-diff-ln">${lNum}</td><td class="azu-diff-sign"> </td><td class="azu-diff-code">${esc(txt) || " "}</td>` +
+        actEmpty +
+        `<td class="azu-diff-ln">${rNum}</td><td class="azu-diff-sign"> </td><td class="azu-diff-code${editableRightCls}">${esc(txt) || " "}</td></tr>`,
+    });
+
     const flush = () => {
       if (!delBuf.length && !addBuf.length) return;
       const pairs = alignBlockLines(delBuf, addBuf);
       const blockId = chgIdx++;
+      const startRow = rows.length;
+      const kind = (delBuf.length && addBuf.length) ? "mod" : (addBuf.length ? "add" : "del");
       for (let i = 0; i < pairs.length; i++) {
         const pr = pairs[i];
         const hasL = pr.delIdx !== null;
@@ -661,18 +878,17 @@
         const lTd = hasL
           ? `<td class="azu-diff-ln">${lLn}</td><td class="azu-diff-sign is-del" title="${delTitle}">-</td><td class="azu-diff-code azu-diff-del${lBlank ? " is-blank" : ""}"${lBlank ? ` title="${delTitle}"` : ""}>${lHtml}</td>`
           : `<td class="azu-diff-ln"></td><td class="azu-diff-sign is-empty"></td><td class="azu-diff-code azu-diff-empty-cell"></td>`;
-        const actTd = allowRevert
-          ? (i === 0
-            ? `<td class="azu-diff-act"><button type="button" class="azu-diff-revert-btn" data-azu-revert-block="${blockId}" data-azu-ui-title="diffRevertBlock" data-azu-ui-title-fb="Revert this block" title="${revertTitle}">${svgIcon("undo", "12px", "&#8594;")}</button></td>`
-            : `<td class="azu-diff-act"></td>`)
+        const actTd = hasAct
+          ? (i === 0 ? buildActButtonsHtml(blockId, opts, "split") : `<td class="azu-diff-act"></td>`)
           : "";
         const rTd = hasR
-          ? `<td class="azu-diff-ln">${rLn}</td><td class="azu-diff-sign is-add" title="${addTitle}">+</td><td class="azu-diff-code azu-diff-add${rBlank ? " is-blank" : ""}"${rBlank ? ` title="${addTitle}"` : ""}>${rHtml}</td>`
+          ? `<td class="azu-diff-ln">${rLn}</td><td class="azu-diff-sign is-add" title="${addTitle}">+</td><td class="azu-diff-code azu-diff-add${rBlank ? " is-blank" : ""}${editableRightCls}"${rBlank ? ` title="${addTitle}"` : ""}>${rHtml}</td>`
           : `<td class="azu-diff-ln"></td><td class="azu-diff-sign is-empty"></td><td class="azu-diff-code azu-diff-empty-cell"></td>`;
         const rowCls = (hasL && !hasR) ? ' class="is-del-only"' : "";
         const chgAttr = (i === 0 ? ` data-azu-change-idx="${blockId}"` : "") + ` data-azu-change-block="${blockId}"`;
         rows.push(`<tr${rowCls}${chgAttr}>${lTd}${actTd}${rTd}</tr>`);
       }
+      if (rulerBlocks) rulerBlocks.push({ blockId, kind, startRow, span: Math.max(1, pairs.length) });
       delBuf = [];
       addBuf = [];
     };
@@ -683,11 +899,20 @@
       if (line.startsWith("\\")) continue;
       const hm = line.match(/^@@\s+-(\d+)(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s+@@(.*)$/);
       if (hm) {
+        if (inHunk) {
+          flush();
+          prevOldEnd = leftNo;
+          prevNewEnd = rightNo;
+        }
         inHunk = true;
-        flush();
         leftNo = parseInt(hm[1], 10) || 1;
         rightNo = parseInt(hm[2], 10) || 1;
-        rows.push(`<tr class="azu-diff-split-hunk"><td colspan="${colSpan}">${esc(line)}</td></tr>`);
+        if (gapEmitter.canFold && leftNo > prevOldEnd) {
+          gapEmitter.emit(rows, prevOldEnd, leftNo, prevNewEnd);
+        }
+        if (!fullFile || !gapEmitter.canFold) {
+          rows.push(`<tr class="azu-diff-split-hunk"><td colspan="${colSpan}">${esc(line)}</td></tr>`);
+        }
         continue;
       }
       if (line.startsWith("-")) { delBuf.push(line.slice(1)); continue; }
@@ -695,39 +920,62 @@
       flush();
       const txt = line.startsWith(" ") ? line.slice(1) : line;
       if (line === "") continue;
-      const actEmpty = allowRevert ? `<td class="azu-diff-act"></td>` : "";
       rows.push(
         `<tr><td class="azu-diff-ln">${leftNo++}</td><td class="azu-diff-sign"> </td><td class="azu-diff-code">${esc(txt) || " "}</td>` +
         actEmpty +
-        `<td class="azu-diff-ln">${rightNo++}</td><td class="azu-diff-sign"> </td><td class="azu-diff-code">${esc(txt) || " "}</td></tr>`
+        `<td class="azu-diff-ln">${rightNo++}</td><td class="azu-diff-sign"> </td><td class="azu-diff-code${editableRightCls}">${esc(txt) || " "}</td></tr>`
       );
     }
     flush();
-    const colGroup = allowRevert
+    if (inHunk && gapEmitter.canFold && leftNo <= gapEmitter.oldLineCount) {
+      gapEmitter.emit(rows, leftNo, gapEmitter.oldLineCount + 1, rightNo);
+    }
+    if (opts && opts._rulerMeta) opts._rulerMeta.totalRows = Math.max(1, rows.length);
+    const colGroup = hasAct
       ? `<colgroup><col class="ln"><col class="sign"><col class="code"><col class="act"><col class="ln"><col class="sign"><col class="code"></colgroup>`
       : `<colgroup><col class="ln"><col class="sign"><col class="code"><col class="ln"><col class="sign"><col class="code"></colgroup>`;
     const oldHdr = esc((opts && opts.oldLabel) ? opts.oldLabel : uiStr("diffColOld", "Current (Disk)"));
     const newHdr = esc((opts && opts.newLabel) ? opts.newLabel : uiStr("diffColNew", "Incoming (New)"));
-    const actTh = allowRevert ? `<th class="azu-diff-th-act" title="${revertTitle}">&#8594;</th>` : "";
+    const actTh = hasAct ? `<th class="azu-diff-th-act" title="${revertTitle}">&#8594;</th>` : "";
     const theadHtml = `<thead><tr><th colspan="3">${oldHdr}</th>${actTh}<th colspan="3">${newHdr}</th></tr></thead>`;
-    return `<div translate="no" class="azu-diff-split-wrap"><table class="azu-diff-split${allowRevert ? " has-act" : ""}">` +
+    return `<div translate="no" class="azu-diff-split-wrap"><table class="azu-diff-split${hasAct ? " has-act" : ""}">` +
       colGroup + theadHtml + `<tbody>${rows.join("")}</tbody></table></div>`;
   }
 
   function renderUnifiedDiffHtml(diffText, opts = {}) {
     const allowRevert = Boolean(opts && opts.allowRevert);
-    const revertTitle = esc(uiStr("diffRevertBlock", "Revert this block"));
+    const stageMode = (opts && opts.allowStageBlock) || false;
+    const hasAct = allowRevert || Boolean(stageMode);
     const delTitle = esc(uiStr("diffDelLine", "Deleted line"));
     const addTitle = esc(uiStr("diffAddLine", "Added line"));
+    const fullFile = Boolean(opts && opts.fullFile);
+    const rulerBlocks = Array.isArray(opts && opts._rulerBlocks) ? opts._rulerBlocks : null;
+    const editableCls = (opts && opts.allowEdit) ? " is-editable-hint" : "";
     const lines = String(diffText).replace(/\r\n/g, "\n").split("\n");
     const rows = [];
     let leftNo = 1, rightNo = 1;
+    let prevOldEnd = 1, prevNewEnd = 1;
     let delBuf = [], addBuf = [];
     let chgIdx = 0;
-    const colSpan = allowRevert ? 5 : 4;
+    const colSpan = hasAct ? 5 : 4;
+    const actEmpty = hasAct ? `<td class="azu-diff-act"></td>` : "";
+    const gapEmitter = createDiffGapEmitter({
+      oldText: opts && opts.oldText,
+      newText: opts && opts.newText,
+      fullFile,
+      expandedGaps: opts && opts.expandedGaps,
+      foldInfo: opts && opts._foldInfo,
+      colSpan,
+      renderContextRow: (lNum, rNum, txt) =>
+        `<tr>${actEmpty}<td class="azu-diff-ln">${lNum}</td><td class="azu-diff-ln">${rNum}</td>` +
+        `<td class="azu-diff-sign"> </td><td class="azu-diff-code${editableCls}">${esc(txt) || " "}</td></tr>`,
+    });
+
     const flush = () => {
       if (!delBuf.length && !addBuf.length) return;
       const blockId = chgIdx++;
+      const startRow = rows.length;
+      const kind = (delBuf.length && addBuf.length) ? "mod" : (addBuf.length ? "add" : "del");
       const pairs = alignBlockLines(delBuf, addBuf);
       const delHtmls = delBuf.map((ln) => esc(ln) || " ");
       const addHtmls = addBuf.map((ln) => esc(ln) || " ");
@@ -740,10 +988,8 @@
       }
       let firstRow = true;
       const makeActTd = () => {
-        if (!allowRevert) return "";
-        if (firstRow) {
-          return `<td class="azu-diff-act"><button type="button" class="azu-diff-revert-btn" data-azu-revert-block="${blockId}" data-azu-ui-title="diffRevertBlock" data-azu-ui-title-fb="Revert this block" title="${revertTitle}">${svgIcon("undo", "12px", "&#8595;")}</button></td>`;
-        }
+        if (!hasAct) return "";
+        if (firstRow) return buildActButtonsHtml(blockId, opts, "unified");
         return `<td class="azu-diff-act"></td>`;
       };
       for (let i = 0; i < delBuf.length; i++) {
@@ -763,9 +1009,10 @@
         firstRow = false;
         rows.push(
           `<tr${chgAttr}>${actTd}<td class="azu-diff-ln"></td><td class="azu-diff-ln">${rightNo++}</td>` +
-          `<td class="azu-diff-sign is-add azu-diff-add" title="${addTitle}">+</td><td class="azu-diff-code azu-diff-add${isBlank ? " is-blank" : ""}"${isBlank ? ` title="${addTitle}"` : ""}>${addHtmls[i]}</td></tr>`
+          `<td class="azu-diff-sign is-add azu-diff-add" title="${addTitle}">+</td><td class="azu-diff-code azu-diff-add${isBlank ? " is-blank" : ""}${editableCls}"${isBlank ? ` title="${addTitle}"` : ""}>${addHtmls[i]}</td></tr>`
         );
       }
+      if (rulerBlocks) rulerBlocks.push({ blockId, kind, startRow, span: Math.max(1, delBuf.length + addBuf.length) });
       delBuf = [];
       addBuf = [];
     };
@@ -776,11 +1023,20 @@
       if (line.startsWith("\\")) continue;
       const hm = line.match(/^@@\s+-(\d+)(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s+@@(.*)$/);
       if (hm) {
+        if (inHunk) {
+          flush();
+          prevOldEnd = leftNo;
+          prevNewEnd = rightNo;
+        }
         inHunk = true;
-        flush();
         leftNo = parseInt(hm[1], 10) || 1;
         rightNo = parseInt(hm[2], 10) || 1;
-        rows.push(`<tr class="azu-diff-split-hunk"><td colspan="${colSpan}">${esc(line)}</td></tr>`);
+        if (gapEmitter.canFold && leftNo > prevOldEnd) {
+          gapEmitter.emit(rows, prevOldEnd, leftNo, prevNewEnd);
+        }
+        if (!fullFile || !gapEmitter.canFold) {
+          rows.push(`<tr class="azu-diff-split-hunk"><td colspan="${colSpan}">${esc(line)}</td></tr>`);
+        }
         continue;
       }
       if (line.startsWith("-")) { delBuf.push(line.slice(1)); continue; }
@@ -788,14 +1044,17 @@
       flush();
       const txt = line.startsWith(" ") ? line.slice(1) : line;
       if (line === "") continue;
-      const actEmpty = allowRevert ? `<td class="azu-diff-act"></td>` : "";
       rows.push(
         `<tr>${actEmpty}<td class="azu-diff-ln">${leftNo++}</td><td class="azu-diff-ln">${rightNo++}</td>` +
-        `<td class="azu-diff-sign"> </td><td class="azu-diff-code">${esc(txt) || " "}</td></tr>`
+        `<td class="azu-diff-sign"> </td><td class="azu-diff-code${editableCls}">${esc(txt) || " "}</td></tr>`
       );
     }
     flush();
-    const colGroup = allowRevert
+    if (inHunk && gapEmitter.canFold && leftNo <= gapEmitter.oldLineCount) {
+      gapEmitter.emit(rows, leftNo, gapEmitter.oldLineCount + 1, rightNo);
+    }
+    if (opts && opts._rulerMeta) opts._rulerMeta.totalRows = Math.max(1, rows.length);
+    const colGroup = hasAct
       ? `<colgroup><col class="act"><col class="ln"><col class="ln"><col class="sign"><col class="code"></colgroup>`
       : `<colgroup><col class="ln"><col class="ln"><col class="sign"><col class="code"></colgroup>`;
     return `<div translate="no" class="azu-diff-uni-wrap"><table class="azu-diff-uni">` +
@@ -902,25 +1161,38 @@
     let hasNavigatedChg = false;
     let viewMode = opts.mode || getSavedDiffMode("unified");
     if (viewMode !== "split" && viewMode !== "unified") viewMode = "unified";
+    let userPinnedMode = false;
+    let fullFileMode = false;
+    try { fullFileMode = localStorage.getItem("azu_diff_full_file") === "1"; } catch (_) {}
+    const expandedGapsByFile = new Map();
+    let isEditing = false;
+    let editDraft = "";
+    let editDirty = false;
     const discardedSet = opts.discardedSet instanceof Set ? opts.discardedSet : new Set();
     const isUnappliedFn = typeof opts.isUnapplied === "function" ? opts.isUnapplied : () => false;
     const onDiscardChange = typeof opts.onDiscardChange === "function" ? opts.onDiscardChange : () => {};
     const onDiscardClick = typeof opts.onDiscardClick === "function" ? opts.onDiscardClick : null;
     const onFileChange = typeof opts.onFileChange === "function" ? opts.onFileChange : null;
+    const onStageBlock = typeof opts.onStageBlock === "function" ? opts.onStageBlock : null;
+    const onSaveEdit = typeof opts.onSaveEdit === "function" ? opts.onSaveEdit : null;
 
-    const jumpToChange = (delta, reset) => {
+    const jumpToChange = (delta, reset, exactIdx = null) => {
       const chgEls = Array.from(container.querySelectorAll("[data-azu-change-idx]"));
       const countEl = barRoot.querySelector(".azu-diff-nav-grp .azu-diff-nav-count");
       const prevBtn = barRoot.querySelector("[data-azu-chg-dir='-1']");
       const nextBtn = barRoot.querySelector("[data-azu-chg-dir='1']");
       container.querySelectorAll(".is-active-change").forEach((el) => el.classList.remove("is-active-change"));
+      container.querySelectorAll(".azu-diff-ruler-tick.is-active").forEach((el) => el.classList.remove("is-active"));
       if (!chgEls.length) {
         if (countEl) countEl.textContent = "0/0";
         if (prevBtn) prevBtn.disabled = true;
         if (nextBtn) nextBtn.disabled = true;
         return;
       }
-      if (reset) {
+      if (typeof exactIdx === "number" && exactIdx >= 0 && exactIdx < chgEls.length) {
+        activeChgIdx = exactIdx;
+        hasNavigatedChg = true;
+      } else if (reset) {
         activeChgIdx = Math.min(activeChgIdx, chgEls.length - 1);
       } else {
         if (!hasNavigatedChg && delta > 0) activeChgIdx = 0;
@@ -932,6 +1204,8 @@
         const blkId = target.getAttribute("data-azu-change-idx");
         const blkRows = blkId ? Array.from(container.querySelectorAll(`[data-azu-change-block="${blkId}"]`)) : [];
         (blkRows.length ? blkRows : [target]).forEach((el) => el.classList.add("is-active-change"));
+        const tick = container.querySelector(`.azu-diff-ruler-tick[data-azu-ruler-idx="${activeChgIdx}"]`);
+        if (tick) tick.classList.add("is-active");
       }
       if (countEl) countEl.textContent = `${activeChgIdx + 1}/${chgEls.length}`;
       if (prevBtn) prevBtn.disabled = chgEls.length <= 1;
@@ -976,15 +1250,86 @@
 
       const curUnapplied = isUnappliedFn(cur);
       const curDiscarded = !curUnapplied && discardedSet.has(cur.rel_path);
-      const canRevert = opts.allowRevertBlock !== false && !curUnapplied && !curDiscarded &&
+      const curUntracked = Boolean(cur.untracked || opts.isUntracked);
+      const effectiveMode = (curUntracked && !userPinnedMode) ? "unified" : viewMode;
+      const canRevert = opts.allowRevertBlock !== false && !curUnapplied && !curDiscarded && !curUntracked &&
         (typeof cur.old_text === "string" || cur.old_text === null) &&
         (typeof cur.new_text === "string" || cur.new_text === null) &&
         cur.has_changes !== false;
+      const stageBlockMode = (!curUnapplied && !curDiscarded && !curUntracked && !(cur._revertCount > 0) && opts.allowStageBlock) ? opts.allowStageBlock : false;
+      const canEdit = Boolean(opts.allowEdit && onSaveEdit && !curUnapplied && !curDiscarded && typeof cur.new_text === "string");
+      if (!canEdit) { isEditing = false; editDirty = false; }
+      const fileKey = cur.rel_path || cur.path || String(activeIdx);
+      if (!expandedGapsByFile.has(fileKey)) expandedGapsByFile.set(fileKey, new Set());
+      const curExpandedGaps = expandedGapsByFile.get(fileKey);
+
+      const rulerBlocks = [];
+      const rulerMeta = { totalRows: 1 };
+      const foldInfo = { totalGaps: 0, collapsedGaps: 0 };
+      const rawDiffText = cur.diff_text !== undefined ? cur.diff_text : cur.diff;
+      let bodyMainHtml = "";
+      if (isEditing && canEdit) {
+        const lineCount = Math.max(1, editDraft.split("\n").length);
+        const gutterNums = Array.from({ length: lineCount }, (_, i) => String(i + 1)).join("\n");
+        const saveLbl = esc(uiStr("diffSaveEdit", "Save (Ctrl+S)"));
+        const cancelEditLbl = esc(uiStr("diffCancelEdit", "Back to Diff"));
+        const revertEditLbl = esc(uiStr("diffResetEdit", "Revert Edits"));
+        const dirtyHtml = editDirty ? `<span class="azu-diff-dirty-dot">&#9679; ${esc(uiStr("diffUnsaved", "Unsaved"))}</span>` : "";
+        bodyMainHtml = `<div class="azu-diff-editor-wrap" translate="no">` +
+          `<div class="azu-diff-editor-bar">` +
+            `<div class="azu-diff-editor-meta"><span>${esc(cur.rel_path || "")}</span>${dirtyHtml}</div>` +
+            `<div class="azu-diff-editor-acts">` +
+              `<button type="button" class="azu-diff-tool-btn" data-azu-edit-revert="1" style="${editDirty ? "" : "display:none;"}">${revertEditLbl}</button>` +
+              `<button type="button" class="azu-diff-tool-btn primary" data-azu-edit-save="1">${svgIcon("save", "12px", "")}<span>${saveLbl}</span></button>` +
+              `<button type="button" class="azu-diff-tool-btn" data-azu-edit-close="1">${cancelEditLbl}</button>` +
+            `</div>` +
+          `</div>` +
+          `<div class="azu-diff-editor-body">` +
+            `<div class="azu-diff-editor-gutter" aria-hidden="true">${gutterNums}</div>` +
+            `<textarea class="azu-diff-editor-ta" spellcheck="false" data-azu-diff-editor="1">${esc(editDraft)}</textarea>` +
+          `</div>` +
+        `</div>`;
+      } else if (curUntracked && (!rawDiffText || !String(rawDiffText).trim()) && canEdit) {
+        bodyMainHtml = `<div class="azu-diff-empty">${esc(uiStr("diffEmptyUntracked", "Empty untracked file."))} <button type="button" class="azu-diff-tool-btn primary" style="margin-left:8px;" data-azu-edit-toggle="1">${svgIcon("edit", "12px", "")}<span>${esc(uiStr("diffEditFile", "Edit"))}</span></button></div>`;
+      } else {
+        const diffInnerHtml = renderDiffHtml(rawDiffText, effectiveMode, {
+          allowRevert: canRevert,
+          allowStageBlock: stageBlockMode,
+          allowEdit: canEdit,
+          oldLabel: opts.oldLabel,
+          newLabel: opts.newLabel,
+          oldText: cur.old_text,
+          newText: cur.new_text,
+          fullFile: fullFileMode,
+          expandedGaps: curExpandedGaps,
+          _rulerBlocks: rulerBlocks,
+          _rulerMeta: rulerMeta,
+          _foldInfo: foldInfo,
+        });
+        if (rulerBlocks.length > 0 && !opts.noInnerScroll) {
+          const totalR = Math.max(1, rulerMeta.totalRows);
+          const ticksHtml = rulerBlocks.map((b, idx) => {
+            const topPct = ((b.startRow / totalR) * 100).toFixed(2);
+            const hPct = Math.max(1.2, (b.span / totalR) * 100).toFixed(2);
+            return `<button type="button" class="azu-diff-ruler-tick is-${b.kind}" data-azu-ruler-idx="${idx}" style="top:${topPct}%;height:${hPct}%;" title="${esc(uiStr("diffJumpChange", "Jump to change"))} #${idx + 1}"></button>`;
+          }).join("");
+          bodyMainHtml = `<div class="azu-diff-body-shell">${diffInnerHtml}<div class="azu-diff-ruler" aria-label="${esc(uiStr("diffOverviewRuler", "Diff overview"))}">${ticksHtml}</div></div>`;
+        } else {
+          bodyMainHtml = diffInnerHtml;
+        }
+      }
+
       const navHtml = `<div class="azu-diff-nav-grp">` +
         `<button type="button" class="azu-diff-nav-btn" data-azu-chg-dir="-1" data-azu-ui-title="diffPrevChange" data-azu-ui-title-fb="Previous change" title="${esc(uiStr("diffPrevChange", "Previous change"))}">${svgIcon("arrowUp", "13px", "&#8593;")}</button>` +
         `<span class="azu-diff-nav-count">0/0</span>` +
         `<button type="button" class="azu-diff-nav-btn" data-azu-chg-dir="1" data-azu-ui-title="diffNextChange" data-azu-ui-title-fb="Next change" title="${esc(uiStr("diffNextChange", "Next change"))}">${svgIcon("arrowDown", "13px", "&#8595;")}</button>` +
         `</div>`;
+      const fullFileHtml = (!isEditing && (foldInfo.totalGaps > 0 || fullFileMode) && typeof cur.old_text === "string" && typeof cur.new_text === "string" && !curUntracked)
+        ? `<button type="button" class="azu-diff-tool-btn${fullFileMode ? " active" : ""}" data-azu-fullfile-toggle="1" title="${esc(fullFileMode ? uiStr("diffCollapseUnchanged", "Collapse unchanged") : uiStr("diffExpandFullFile", "Expand full file"))}">${svgIcon(fullFileMode ? "foldVertical" : "unfoldVertical", "12px", "&#8597;")}<span>${esc(fullFileMode ? uiStr("diffCollapseUnchanged", "Collapse unchanged") : uiStr("diffExpandFullFile", "Full file"))}</span></button>`
+        : "";
+      const editToggleHtml = canEdit
+        ? `<button type="button" class="azu-diff-tool-btn${isEditing ? " active" : ""}" data-azu-edit-toggle="1" title="${esc(isEditing ? uiStr("diffCancelEdit", "Back to Diff") : uiStr("diffEditFile", "Edit"))}">${svgIcon("edit", "12px", "")}<span>${esc(isEditing ? uiStr("diffCancelEdit", "Back to Diff") : uiStr("diffEditFile", "Edit"))}</span></button>`
+        : "";
       const curRevCount = cur._revertCount || 0;
       const resetRevHtml = (!curUnapplied && curRevCount > 0)
         ? `<button type="button" class="azu-diff-reset-btn" data-azu-reset-reverts="1">${esc(uiStr("diffResetReverts", "Reset Reverts"))}</button>`
@@ -993,8 +1338,8 @@
         ? `<button type="button" class="azu-diff-discard-btn${curDiscarded ? " is-restore" : ""}" data-azu-discard-toggle="1">${esc(curDiscarded ? uiStr("diffRestoreChanges", "Restore Changes") : uiStr("diffDiscardChanges", "Discard Changes"))}</button>`
         : "";
       const modeHtml = `<div class="azu-diff-mode-grp">` +
-        `<button type="button" class="azu-diff-mode-btn${viewMode === "unified" ? " active" : ""}" data-azu-diff-mode="unified">${esc(uiStr("diffModeUnified", "Unified"))}</button>` +
-        `<button type="button" class="azu-diff-mode-btn${viewMode === "split" ? " active" : ""}" data-azu-diff-mode="split">${esc(uiStr("diffModeSplit", "Side-by-Side"))}</button>` +
+        `<button type="button" class="azu-diff-mode-btn${effectiveMode === "unified" ? " active" : ""}" data-azu-diff-mode="unified">${esc(uiStr("diffModeUnified", "Unified"))}</button>` +
+        `<button type="button" class="azu-diff-mode-btn${effectiveMode === "split" ? " active" : ""}" data-azu-diff-mode="split">${esc(uiStr("diffModeSplit", "Side-by-Side"))}</button>` +
         `</div>`;
       let bannerHtml = "";
       if (curUnapplied) {
@@ -1020,15 +1365,14 @@
         `<button type="button" class="azu-diff-tabs-edge is-right" data-azu-tabs-scroll="1" title="${esc(uiStr("diffScrollRight", "Scroll right for more files"))}" aria-label="${esc(uiStr("diffScrollRight", "Scroll right for more files"))}" disabled>${svgIcon("chevronRight", "13px", "&#8250;")}</button>` +
         `</div>`;
 
-      const diffTableHtml = renderDiffHtml(cur.diff_text !== undefined ? cur.diff_text : cur.diff, viewMode, { allowRevert: canRevert, oldLabel: opts.oldLabel, newLabel: opts.newLabel });
       if (toolbarTarget) {
-        toolbarTarget.innerHTML = `<div class="azu-diff-actions azu-diff-inline-acts">${navHtml}${resetRevHtml}${discardHtml}${modeHtml}</div>`;
-        container.innerHTML = bannerHtml + diffTableHtml;
+        toolbarTarget.innerHTML = `<div class="azu-diff-actions azu-diff-inline-acts">${navHtml}${fullFileHtml}${editToggleHtml}${resetRevHtml}${discardHtml}${modeHtml}</div>`;
+        container.innerHTML = bannerHtml + bodyMainHtml;
       } else {
         container.innerHTML =
-          `<div class="azu-diff-bar">${fileNavHtml}${tabsShellHtml}<div class="azu-diff-actions">${navHtml}${resetRevHtml}${discardHtml}${modeHtml}</div></div>` +
+          `<div class="azu-diff-bar">${fileNavHtml}${tabsShellHtml}<div class="azu-diff-actions">${navHtml}${fullFileHtml}${editToggleHtml}${resetRevHtml}${discardHtml}${modeHtml}</div></div>` +
           bannerHtml +
-          diffTableHtml;
+          bodyMainHtml;
       }
 
       const nextTabsEl = container.querySelector(".azu-diff-tabs");
@@ -1108,11 +1452,13 @@
 
       jumpToChange(0, true);
 
+      const resetEditState = () => { isEditing = false; editDirty = false; editDraft = ""; };
       container.querySelectorAll("[data-azu-diff-idx]").forEach((btn) => {
         btn.addEventListener("click", () => {
           activeIdx = Number(btn.dataset.azuDiffIdx);
           activeChgIdx = 0;
           hasNavigatedChg = false;
+          resetEditState();
           render();
         });
       });
@@ -1123,6 +1469,7 @@
           activeIdx = (activeIdx + dir + list.length) % list.length;
           activeChgIdx = 0;
           hasNavigatedChg = false;
+          resetEditState();
           render();
         });
       });
@@ -1174,11 +1521,181 @@
       barRoot.querySelectorAll("[data-azu-diff-mode]").forEach((btn) => {
         btn.addEventListener("click", () => {
           viewMode = btn.dataset.azuDiffMode;
+          userPinnedMode = true;
+          isEditing = false;
           try { localStorage.setItem("azu_diff_view_mode", viewMode); } catch (_) {}
           render();
         });
       });
+      barRoot.querySelectorAll("[data-azu-fullfile-toggle]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          fullFileMode = !fullFileMode;
+          try { localStorage.setItem("azu_diff_full_file", fullFileMode ? "1" : "0"); } catch (_) {}
+          if (!fullFileMode) curExpandedGaps.clear();
+          render();
+        });
+      });
+      container.querySelectorAll("[data-azu-expand-gap]").forEach((row) => {
+        row.addEventListener("click", () => {
+          const scroller = resolveDiffScroller(container);
+          const prevScroll = scroller ? scroller.scrollTop : 0;
+          curExpandedGaps.add(Number(row.dataset.azuExpandGap));
+          render(prevScroll);
+        });
+      });
+      container.querySelectorAll("[data-azu-ruler-idx]").forEach((tick) => {
+        tick.addEventListener("click", () => {
+          jumpToChange(0, false, Number(tick.dataset.azuRulerIdx));
+        });
+      });
+      container.querySelectorAll("[data-azu-stage-block]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          if (!onStageBlock) return;
+          const blockIdx = Number(btn.dataset.azuStageBlock);
+          const isUnstage = btn.dataset.azuStageMode === "unstage";
+          const patch = buildBlockPatch(rawDiffText, blockIdx);
+          if (!patch) return;
+          btn.disabled = true;
+          try {
+            await onStageBlock(blockIdx, patch, isUnstage, cur);
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      });
+      const enterEditMode = () => {
+        if (!canEdit) return;
+        isEditing = true;
+        editDraft = typeof cur.new_text === "string" ? cur.new_text : "";
+        editDirty = false;
+        render();
+        const ta = container.querySelector("[data-azu-diff-editor]");
+        if (ta) ta.focus();
+      };
+      const editToggleBtns = new Set([
+        ...Array.from(barRoot.querySelectorAll("[data-azu-edit-toggle]")),
+        ...Array.from(container.querySelectorAll("[data-azu-edit-toggle]")),
+      ]);
+      editToggleBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (isEditing) {
+            isEditing = false;
+            editDirty = false;
+            render();
+          } else {
+            enterEditMode();
+          }
+        });
+      });
+      if (canEdit && !isEditing) {
+        container.querySelectorAll("td.azu-diff-code.is-editable-hint").forEach((td) => {
+          td.addEventListener("dblclick", enterEditMode);
+        });
+      }
+      if (isEditing) {
+        const ta = container.querySelector("[data-azu-diff-editor]");
+        const gutter = container.querySelector(".azu-diff-editor-gutter");
+        const saveBtn = container.querySelector("[data-azu-edit-save]");
+        const closeBtn = container.querySelector("[data-azu-edit-close]");
+        const revEditBtn = container.querySelector("[data-azu-edit-revert]");
+        const syncGutter = () => {
+          if (!ta || !gutter) return;
+          const cnt = Math.max(1, ta.value.split("\n").length);
+          const curLines = gutter.textContent ? gutter.textContent.split("\n").length : 0;
+          if (curLines !== cnt) {
+            gutter.textContent = Array.from({ length: cnt }, (_, i) => String(i + 1)).join("\n");
+          }
+          gutter.scrollTop = ta.scrollTop;
+        };
+        const doSaveEdit = async () => {
+          if (!ta || !onSaveEdit) return;
+          if (saveBtn) saveBtn.disabled = true;
+          try {
+            const ok = await onSaveEdit(cur.rel_path, ta.value, cur);
+            if (ok === "reloaded") {
+              editDirty = false;
+              isEditing = false;
+            } else if (ok !== false) {
+              cur.new_text = ta.value;
+              editDraft = ta.value;
+              editDirty = false;
+              isEditing = false;
+              if (typeof cur.old_text === "string") {
+                const nextDiff = buildLocalDiff(cur.old_text, ta.value, cur.rel_path);
+                cur.diff_text = nextDiff.diff_text;
+                cur.added = nextDiff.added;
+                cur.removed = nextDiff.removed;
+                cur.has_changes = nextDiff.has_changes;
+              }
+              render();
+            }
+          } finally {
+            if (saveBtn) saveBtn.disabled = false;
+          }
+        };
+        if (ta) {
+          ta.addEventListener("scroll", () => { if (gutter) gutter.scrollTop = ta.scrollTop; }, { passive: true });
+          ta.addEventListener("input", () => {
+            editDraft = ta.value;
+            const nextDirty = editDraft !== (cur.new_text || "");
+            if (nextDirty !== editDirty) {
+              editDirty = nextDirty;
+              if (revEditBtn) revEditBtn.style.display = editDirty ? "" : "none";
+              const meta = container.querySelector(".azu-diff-editor-meta");
+              if (meta) {
+                let dot = meta.querySelector(".azu-diff-dirty-dot");
+                if (editDirty && !dot) {
+                  dot = document.createElement("span");
+                  dot.className = "azu-diff-dirty-dot";
+                  dot.textContent = "\u25cf " + uiStr("diffUnsaved", "Unsaved");
+                  meta.appendChild(dot);
+                } else if (!editDirty && dot) {
+                  dot.remove();
+                }
+              }
+            }
+            syncGutter();
+          });
+          ta.addEventListener("keydown", (ev) => {
+            if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") {
+              ev.preventDefault();
+              doSaveEdit();
+            } else if (ev.key === "Tab") {
+              ev.preventDefault();
+              const s = ta.selectionStart;
+              const e = ta.selectionEnd;
+              ta.value = ta.value.slice(0, s) + "  " + ta.value.slice(e);
+              ta.selectionStart = ta.selectionEnd = s + 2;
+              ta.dispatchEvent(new Event("input"));
+            } else if (ev.key === "Escape" && !editDirty) {
+              ev.preventDefault();
+              isEditing = false;
+              render();
+            }
+          });
+        }
+        if (saveBtn) saveBtn.addEventListener("click", doSaveEdit);
+        if (closeBtn) closeBtn.addEventListener("click", () => { isEditing = false; editDirty = false; render(); });
+        if (revEditBtn) revEditBtn.addEventListener("click", () => {
+          editDraft = cur.new_text || "";
+          editDirty = false;
+          render();
+        });
+      }
     };
+    if (!container._azuDiffKeyBound) {
+      container._azuDiffKeyBound = true;
+      if (!container.hasAttribute("tabindex")) container.setAttribute("tabindex", "-1");
+      container.addEventListener("keydown", (ev) => {
+        if (ev.target && /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) return;
+        if ((ev.altKey && ev.key === "F5") || ev.key === "F7") {
+          ev.preventDefault();
+          const fn = container._azuJumpChange;
+          if (typeof fn === "function") fn(ev.shiftKey ? -1 : 1, false);
+        }
+      });
+    }
+    container._azuJumpChange = jumpToChange;
     render();
     return {
       rerender: () => render(),
@@ -2061,7 +2578,7 @@
       });
   }
 
-  window.AzuDiffUI = { renderDiffHtml, renderFileDiffs, openDiffModal, openReviewModal, openHistoryModal, renderRichPreview, buildFileReviewItems, buildLocalDiff, revertDiffBlock };
+  window.AzuDiffUI = { renderDiffHtml, renderFileDiffs, openDiffModal, openReviewModal, openHistoryModal, renderRichPreview, buildFileReviewItems, buildLocalDiff, revertDiffBlock, buildBlockPatch };
   window.AzuSaveGuard = { createTracker, bindCtrlS, confirmAndSave, buildLocalDiff };
   window.AzuStageStore = { create: createStageStore };
   window.AzuHistory = { create: createHistory };

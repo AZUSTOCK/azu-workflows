@@ -848,7 +848,7 @@ def detect_release_context(repo_root: str | Path, version_tag: str = "") -> dict
         rc_b, out_b, _ = _tr.run_git(root, ["branch", "--format=%(refname:short)"], timeout=8)
         if rc_b == 0 and out_b.strip():
             local_branches = [ln.strip() for ln in out_b.splitlines() if ln.strip()]
-        rc_s, out_s, _ = _tr.run_git(root, ["status", "--porcelain", "-b"], timeout=8)
+        rc_s, out_s, _ = _tr.run_git(root, ["status", "--porcelain", "-b", "-uall"], timeout=8)
         if rc_s == 0:
             lines = out_s.splitlines()
             if lines and lines[0].startswith("## "):

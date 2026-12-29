@@ -775,10 +775,19 @@ function _gwRenderTreeHtml(node, depth = 0, isExplorer = false) {
 }
 
 function _gwRenderFlatRow(f, isStaged) {
+  const rawCode = String(f.code || '');
+  const isConflict = /^(UU|AA|DD|AU|UA|DU|UD)$/.test(rawCode.trim());
+  let displayCode = rawCode;
+  if (!f.untracked && !isConflict && rawCode.length === 2) {
+    const ch = isStaged ? rawCode[0] : rawCode[1];
+    if (ch && ch !== ' ' && ch !== '?') displayCode = ch;
+  }
   const stMeta = (typeof window.azuGitStatusMeta === 'function')
-    ? window.azuGitStatusMeta(f.code, f.untracked)
-    : { code: f.untracked ? 'U' : (String(f.code || '').trim() || '?'), title: String(f.code || ''), untracked: Boolean(f.untracked) };
-  return `<div class="azu-list-item${f.path === state.selectedChangePath ? ' active' : ''}" data-change-path="${esc(f.path)}">
+    ? window.azuGitStatusMeta(displayCode, f.untracked)
+    : { code: f.untracked ? 'U' : (String(displayCode || '').trim() || '?'), title: String(displayCode || ''), untracked: Boolean(f.untracked) };
+  const rowScope = isStaged ? 'staged' : 'unstaged';
+  const isActiveRow = f.path === state.selectedChangePath && (!state.selectedChangeScope || state.selectedChangeScope === 'auto' || state.selectedChangeScope === rowScope);
+  return `<div class="azu-list-item${isActiveRow ? ' active' : ''}" data-change-path="${esc(f.path)}" data-change-scope="${rowScope}">
   <div style="min-width:0;flex:1;display:flex;align-items:center;">
     <input type="checkbox" class="gw-chg-sel" data-chg-sel="${esc(f.path)}" ${state.selectedChangePaths.has(f.path) ? 'checked' : ''} style="margin:0 6px 0 0;flex-shrink:0;cursor:pointer;" title="勾選以批次操作" />
     <span class="azu-pill ${isStaged ? 'ok' : (stMeta.untracked ? 'warn' : 'local')}" title="${esc(stMeta.title)}"${stMeta.titleKey ? ` data-azu-ui-title="${esc(stMeta.titleKey)}" data-azu-ui-title-fb="${esc(stMeta.titleFb || stMeta.title)}"` : ''} style="font-size:10px;">${esc(stMeta.code)}</span>
@@ -1008,14 +1017,30 @@ function renderAll(d, opts) {
     dlg.showModal();
   };
 
-  const loadChangeFileDiff = async (relPath) => {
+  const loadChangeFileDiff = async (relPath, scope = 'auto', loadOpts = null) => {
+    const reqScope = scope || state.selectedChangeScope || 'auto';
+    const silentReload = Boolean(loadOpts && loadOpts.silentReload);
+    const prevScroller = silentReload ? $('changeDiff').querySelector('.azu-diff-split-wrap, .azu-diff-uni-wrap') : null;
+    const prevScrollTop = prevScroller ? prevScroller.scrollTop : null;
     state.selectedChangePath = relPath;
+    state.selectedChangeScope = reqScope;
     setPartialRevertBtn(null);
-    $('changesList').querySelectorAll('[data-change-path]').forEach(r => r.classList.toggle('active', r.dataset.changePath === relPath));
-    if ($('changeDiffTitle')) $('changeDiffTitle').textContent = '變更 Diff 預覽';
-    $('changeDiff').innerHTML = '<div class="gw-diff-placeholder">載入檔案 Diff 中…</div>';
+    $('changesList').querySelectorAll('[data-change-path]').forEach(r => {
+      const samePath = r.dataset.changePath === relPath;
+      const sameScope = !r.dataset.changeScope || reqScope === 'auto' || r.dataset.changeScope === reqScope;
+      r.classList.toggle('active', samePath && sameScope);
+    });
+    if ($('changeDiffTitle')) $('changeDiffTitle').textContent = reqScope === 'staged' ? '已暫存 Diff 預覽' : '變更 Diff 預覽';
+    if (!silentReload) {
+      $('changeDiff').innerHTML = '<div class="gw-diff-placeholder">載入檔案 Diff 中…</div>';
+    }
     try {
-      const r = await api('/api/git-wb/file-diff', { target_dir: $('targetDir').value.trim(), path: relPath, ignore_ws: localStorage.getItem('azu_gw_diff_ignore_ws') === '1' });
+      const r = await api('/api/git-wb/file-diff', {
+        target_dir: $('targetDir').value.trim(),
+        path: relPath,
+        ignore_ws: localStorage.getItem('azu_gw_diff_ignore_ws') === '1',
+        scope: reqScope,
+      });
       const _fMeta = fileMap.get(relPath);
       const _isConflict = Boolean(_fMeta && /^(UU|AA|DD|AU|UA|DU|UD)$/.test(String(_fMeta.code || '')));
       let _diffHost = $('changeDiff');
@@ -1048,32 +1073,80 @@ function renderAll(d, opts) {
           };
         });
       }
-      window.gwCurrentChangeDiff = { path: relPath, diff: r.diff || '', staged: Boolean(_fMeta && _fMeta.staged && !_fMeta.unstaged) };
-      if ($('gwHunkStageBtn')) $('gwHunkStageBtn').style.display = (r.diff && r.diff.includes('@@ ')) ? '' : 'none';
+      const resolvedScope = r.scope || (r.untracked ? 'untracked' : 'unstaged');
+      const isUntrackedFile = Boolean(r.untracked || (_fMeta && _fMeta.untracked));
+      const isStagedDiff = resolvedScope === 'staged';
+      state.selectedChangeScope = resolvedScope;
+      if ($('changeDiffTitle')) $('changeDiffTitle').textContent = isStagedDiff ? '已暫存 Diff 預覽' : '變更 Diff 預覽';
+      $('changesList').querySelectorAll('[data-change-path]').forEach(rowEl => {
+        const samePath = rowEl.dataset.changePath === relPath;
+        const sameScope = !rowEl.dataset.changeScope || (isUntrackedFile ? rowEl.dataset.changeScope === 'unstaged' : rowEl.dataset.changeScope === resolvedScope);
+        rowEl.classList.toggle('active', samePath && sameScope);
+      });
+      window.gwCurrentChangeDiff = { path: relPath, diff: r.diff || '', staged: isStagedDiff };
+      if ($('gwHunkStageBtn')) $('gwHunkStageBtn').style.display = (!isUntrackedFile && r.diff && r.diff.includes('@@ ')) ? '' : 'none';
       if ($('gwChangeFileHistBtn')) $('gwChangeFileHistBtn').style.display = '';
       if ($('gwCopyChangePathBtn')) $('gwCopyChangePathBtn').style.display = '';
       if ($('gwChangeFileBlameBtn')) $('gwChangeFileBlameBtn').style.display = '';
       renderDiffViewer(_diffHost, r, '此檔案無文字差異（可能為二進位檔或空白變更）。', {
-        allowRevertBlock: true,
+        oldLabel: isStagedDiff ? 'HEAD（上次提交）' : '變更前（舊）',
+        newLabel: isStagedDiff ? '暫存區（Staged）' : '變更後（新）',
+        allowRevertBlock: !isStagedDiff && !isUntrackedFile,
+        allowStageBlock: isStagedDiff ? 'unstage' : (isUntrackedFile ? false : 'stage'),
+        allowEdit: !isStagedDiff,
+        isUntracked: isUntrackedFile,
         allowDiscard: true,
         onFileChange: (fp, nextText, curObj) => {
           const cnt = Number((curObj && curObj._revertCount) || 0);
           setPartialRevertBtn(cnt > 0 ? { path: fp || relPath, content: nextText, count: cnt } : null);
         },
+        onStageBlock: async (_blockIdx, patchText, isUnstage) => {
+          try {
+            await api('/api/git-wb/apply-hunk', {
+              target_dir: $('targetDir').value.trim(),
+              patch: patchText,
+              reverse: Boolean(isUnstage),
+            });
+            toast(isUnstage ? '已取消暫存該區塊' : '已暫存該區塊');
+            await refreshChangesOnly();
+          } catch (err) {
+            toast(err.message || (isUnstage ? '取消暫存區塊失敗' : '暫存區塊失敗'), true);
+          }
+        },
+        onSaveEdit: async (fp, nextText) => {
+          try {
+            const res = await api('/api/git-wb/apply-file-text', {
+              target_dir: $('targetDir').value.trim(),
+              path: fp || relPath,
+              content: nextText,
+            });
+            toast(res && res.backup_rel ? `已備份至 ${res.backup_rel} 並儲存變更` : '已儲存檔案變更');
+            setPartialRevertBtn(null);
+            await refreshChangesOnly();
+            return 'reloaded';
+          } catch (err) {
+            toast(err.message || '儲存檔案失敗', true);
+            return false;
+          }
+        },
         onDiscardChange: async (discSet) => {
           if (discSet && discSet.has(relPath)) {
             const done = await runDiscardFile(relPath);
-            if (!done) loadChangeFileDiff(relPath);
+            if (!done) loadChangeFileDiff(relPath, reqScope);
           }
         },
       });
+      if (prevScrollTop !== null) {
+        const nextScroller = $('changeDiff').querySelector('.azu-diff-split-wrap, .azu-diff-uni-wrap');
+        if (nextScroller) nextScroller.scrollTop = prevScrollTop;
+      }
     } catch (err) {
       toast(err.message || '載入檔案 Diff 失敗', true);
       $('changeDiff').innerHTML = `<div class="gw-diff-placeholder">${esc(err.message || '載入檔案 Diff 失敗')}</div>`;
     }
   };
 
-  window.gwReloadActiveChangeDiff = () => { if (state.selectedChangePath && fileMap.has(state.selectedChangePath)) loadChangeFileDiff(state.selectedChangePath); };
+  window.gwReloadActiveChangeDiff = () => { if (state.selectedChangePath && fileMap.has(state.selectedChangePath)) loadChangeFileDiff(state.selectedChangePath, state.selectedChangeScope || 'auto'); };
 
   const loadExplorerFilePreview = async (relPath) => {
     state.selectedChangePath = relPath;
@@ -1102,8 +1175,8 @@ function renderAll(d, opts) {
     }
   };
 
-  const openFileInRightPane = (relPath) => {
-    if (fileMap.has(relPath)) loadChangeFileDiff(relPath);
+  const openFileInRightPane = (relPath, scope = 'auto', loadOpts = null) => {
+    if (fileMap.has(relPath)) loadChangeFileDiff(relPath, scope, loadOpts);
     else loadExplorerFilePreview(relPath);
   };
 
@@ -1135,15 +1208,17 @@ function renderAll(d, opts) {
       row.onclick = (e) => {
         if (e.target.closest('button, input')) return;
         const rel = row.dataset.changePath;
-        if (state.selectedChangePath === rel) {
+        const rowScope = row.dataset.changeScope || 'auto';
+        if (state.selectedChangePath === rel && (!state.selectedChangeScope || state.selectedChangeScope === rowScope)) {
           state.selectedChangePath = '';
+          state.selectedChangeScope = '';
           setPartialRevertBtn(null);
           $('changesList').querySelectorAll('[data-change-path]').forEach(r => r.classList.remove('active'));
           if ($('changeDiffTitle')) $('changeDiffTitle').textContent = '變更 Diff 預覽';
           $('changeDiff').innerHTML = '<div class="gw-diff-placeholder">點選左側任一檔案檢視 Diff 或預覽。</div>';
           return;
         }
-        openFileInRightPane(rel);
+        openFileInRightPane(rel, rowScope);
       };
     });
     $('changesList').querySelectorAll('[data-stage-one]').forEach(b => {
@@ -1357,7 +1432,13 @@ function renderAll(d, opts) {
   } else if (!state.selectedChangePath) {
     $('changeDiff').innerHTML = '<div class="gw-diff-placeholder">點選左側任一變更檔案檢視 Diff（支援逐區塊還原與捨棄變更）。</div>';
   } else {
-    openFileInRightPane(state.selectedChangePath);
+    const selMeta = fileMap.get(state.selectedChangePath);
+    let keepScope = state.selectedChangeScope || 'auto';
+    if (selMeta) {
+      if (keepScope === 'staged' && !selMeta.staged) keepScope = 'auto';
+      else if (keepScope === 'unstaged' && !selMeta.unstaged && !selMeta.untracked) keepScope = 'auto';
+    }
+    openFileInRightPane(state.selectedChangePath, keepScope, { silentReload: Boolean(opts && opts.partialChangesOnly) });
   }
 
   if (opts && opts.partialChangesOnly) return;

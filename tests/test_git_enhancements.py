@@ -663,5 +663,122 @@ class TestGitWorkbenchSourceControl(unittest.TestCase):
             self.assertTrue(git_workbench._is_background_probe("git", ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]))
             self.assertFalse(git_workbench._is_background_probe("git", ["config", "--local", "azu-wb.protectedBranches", "foo"]))
 
+
+    def test_diff_ui_arrows_gutter_stage_fold_and_ruler(self):
+        import json, shutil, subprocess
+        if not shutil.which("node"):
+            self.skipTest("node not installed")
+        js_path = Path(__file__).resolve().parents[1] / "tools" / "diff_ui.js"
+        code = (
+            "const fs = require('fs');"
+            "global.window = { azuUiString: (k, fb) => fb, azuSvg: (k, sz, fb) => `<svg data-k=\"${k}\">${fb || ''}</svg>` };"
+            f"eval(fs.readFileSync({json.dumps(str(js_path))}, 'utf8'));"
+            "const nl = String.fromCharCode(10);"
+            "const oldArr = Array.from({length: 30}, (_, i) => 'line-' + (i + 1));"
+            "const newArr = oldArr.slice();"
+            "newArr[2] = 'line-3-MOD';"
+            "newArr[25] = 'line-26-MOD';"
+            "const oldTxt = oldArr.join(nl) + nl;"
+            "const newTxt = newArr.join(nl) + nl;"
+            "const d = window.AzuDiffUI.buildLocalDiff(oldTxt, newTxt, 'demo.txt');"
+            "const rb = []; const rm = { totalRows: 1 }; const fi = { totalGaps: 0, collapsedGaps: 0 };"
+            "const splitFolded = window.AzuDiffUI.renderDiffHtml(d.diff_text, 'split', { allowRevert: true, allowStageBlock: 'stage', oldText: oldTxt, newText: newTxt, fullFile: false, _rulerBlocks: rb, _rulerMeta: rm, _foldInfo: fi });"
+            "const splitFull = window.AzuDiffUI.renderDiffHtml(d.diff_text, 'split', { allowRevert: true, allowStageBlock: 'unstage', oldText: oldTxt, newText: newTxt, fullFile: true });"
+            "const uniFolded = window.AzuDiffUI.renderDiffHtml(d.diff_text, 'unified', { allowRevert: true, allowStageBlock: 'stage', oldText: oldTxt, newText: newTxt, fullFile: false });"
+            "console.log(JSON.stringify({ splitFolded, splitFull, uniFolded, rb, rm, fi }));"
+        )
+        proc = subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8", check=True)
+        out = json.loads(proc.stdout.strip())
+        # 1. Right arrow in split, down arrow in unified
+        self.assertIn('data-k="arrowRight"', out["splitFolded"])
+        self.assertIn('data-k="arrowDown"', out["uniFolded"])
+        # 2. Gutter stage (+) and unstage (-)
+        self.assertIn('data-azu-stage-block="0"', out["splitFolded"])
+        self.assertIn('data-k="plus"', out["splitFolded"])
+        self.assertIn('data-azu-stage-mode="unstage"', out["splitFull"])
+        self.assertIn('data-k="minus"', out["splitFull"])
+        # 3. Collapsible unchanged gaps vs full file expansion
+        self.assertIn('azu-diff-fold-row', out["splitFolded"])
+        self.assertIn('data-azu-expand-gap="0"', out["splitFolded"])
+        self.assertGreaterEqual(out["fi"]["collapsedGaps"], 1)
+        self.assertNotIn('azu-diff-fold-row', out["splitFull"])
+        self.assertIn('line-15', out["splitFull"])
+        # 4. Overview ruler metadata
+        self.assertEqual(len(out["rb"]), 2)
+        self.assertEqual(out["rb"][0]["kind"], "mod")
+
+    def test_working_file_diff_scope_untracked_and_block_patch_stage_unstage(self):
+        import json, shutil, subprocess, tempfile
+        import git_workbench
+        import git_workbench_ext
+        if not shutil.which("git") or not shutil.which("node"):
+            self.skipTest("git or node not installed")
+        js_path = Path(__file__).resolve().parents[1] / "tools" / "diff_ui.js"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=root, check=True)
+            f = root / "sample.txt"
+            orig = "\n".join(f"row-{i}" for i in range(1, 25)) + "\n"
+            f.write_text(orig, encoding="utf-8")
+            subprocess.run(["git", "add", "sample.txt"], cwd=root, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=root, check=True)
+
+            # Modify block 0 (row-2) and block 1 (row-20)
+            lines = orig.splitlines()
+            lines[1] = "row-2-edited"
+            lines[19] = "row-20-edited"
+            f.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+            # Unstaged diff
+            d_unstaged = git_workbench.git_working_file_diff(root, "sample.txt", scope="unstaged")
+            self.assertTrue(d_unstaged["ok"])
+            self.assertEqual(d_unstaged["scope"], "unstaged")
+            self.assertFalse(d_unstaged["untracked"])
+
+            # Build single-block patch via AzuDiffUI.buildBlockPatch and stage block 0
+            node_cmd = (
+                "const fs = require('fs');"
+                "global.window = {};"
+                f"eval(fs.readFileSync({json.dumps(str(js_path))}, 'utf8'));"
+                f"const diff = {json.dumps(d_unstaged['diff'])};"
+                "console.log(JSON.stringify({ p0: window.AzuDiffUI.buildBlockPatch(diff, 0) }));"
+            )
+            patch0 = json.loads(subprocess.run(["node", "-e", node_cmd], capture_output=True, text=True, check=True).stdout)["p0"]
+            self.assertIn("row-2-edited", patch0)
+            self.assertNotIn("row-20-edited", patch0)
+
+            res_stage = git_workbench_ext.git_apply_hunk(root, patch0, reverse=False)
+            self.assertTrue(res_stage["ok"], res_stage)
+
+            # Now staged diff has ONLY block 0, unstaged diff has ONLY block 1
+            d_st = git_workbench.git_working_file_diff(root, "sample.txt", scope="staged")
+            d_un = git_workbench.git_working_file_diff(root, "sample.txt", scope="unstaged")
+            self.assertEqual(d_st["scope"], "staged")
+            self.assertIn("row-2-edited", d_st["diff"])
+            self.assertNotIn("row-20-edited", d_st["diff"])
+            self.assertIn("row-20-edited", d_un["diff"])
+            self.assertNotIn("row-2-edited", d_un["diff"])
+
+            # Unstage block 0
+            res_unstage = git_workbench_ext.git_apply_hunk(root, patch0, reverse=True)
+            self.assertTrue(res_unstage["ok"], res_unstage)
+
+            # Untracked files (non-empty and empty)
+            u1 = root / "new_note.md"
+            u1.write_text("# Hello\nWorld\n", encoding="utf-8")
+            du1 = git_workbench.git_working_file_diff(root, "new_note.md")
+            self.assertTrue(du1["untracked"])
+            self.assertEqual(du1["scope"], "untracked")
+            self.assertEqual(du1["file_diffs"][0]["new_text"], "# Hello\nWorld\n")
+
+            u2 = root / "empty_new.txt"
+            u2.write_text("", encoding="utf-8")
+            du2 = git_workbench.git_working_file_diff(root, "empty_new.txt")
+            self.assertTrue(du2["untracked"])
+            self.assertEqual(len(du2["file_diffs"]), 1)
+            self.assertEqual(du2["file_diffs"][0]["new_text"], "")
+
 if __name__ == "__main__":
     unittest.main()

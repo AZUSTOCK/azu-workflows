@@ -800,7 +800,7 @@ def _repo_version_summary(target_dir: str) -> dict:
         git_ahead = 0
         git_behind = 0
         if st.get("in_git"):
-            porcelain = _run_git(repo_path, ["status", "--porcelain=v1", "-b"]) or ""
+            porcelain = _run_git(repo_path, ["status", "--porcelain=v1", "-b", "-uall"]) or ""
             git_branch, git_dirty, git_ahead, git_behind = _parse_git_status_porcelain_b(porcelain)
         lt = semver_tuple(latest_log)
         tt = semver_tuple(latest_tag)
