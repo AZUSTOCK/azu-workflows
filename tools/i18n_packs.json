@@ -8897,6 +8897,14 @@
     [
       "^已刪除遠端分支 (.+)$",
       "Deleted remote branch $1"
+    ],
+    [
+      "^已保護分支 (.+)$",
+      "Protected branch $1"
+    ],
+    [
+      "^已取消保護分支 (.+)$",
+      "Unprotected branch $1"
     ]
   ],
   "shared_ui_ja": {
@@ -15207,6 +15215,10 @@
     "Protected branch": "ブランチを保護しました",
     "Unprotected branch": "ブランチの保護を解除しました",
     "Failed to update branch protection": "ブランチ保護状態の更新に失敗しました",
-    "Live updating (8s)": "リアルタイム更新中 (8s)"
+    "Live updating (8s)": "リアルタイム更新中 (8s)",
+    "Delete this local branch": "このローカルブランチを削除",
+    "Click a step to view output": "ステップをクリックして出力を表示",
+    "Jobs & Steps": "Jobs と実行ステップ",
+    "Fetch Remote": "リモートを Fetch"
   }
 }

@@ -1088,7 +1088,6 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
           }).join('')
         : '<div style="font-size:12px;color:var(--muted);padding:10px;">此執行紀錄尚無 Job 明細。</div>';
       const hasFailedSummary = Boolean(res.failed_log || res.has_failed_log);
-      const tr = (s) => (typeof window.azuTranslateText === 'function' ? window.azuTranslateText(s) : s);
       body.innerHTML = [
         `<div style="flex:0 0 auto;display:flex;flex-direction:column;gap:6px;">
           <div style="font-size:12px;color:var(--muted);" class="mono">Workflow: ${esc(d.workflowName || '')} · Branch: ${esc(d.headBranch || '')} · Event: ${esc(d.event || '')}</div>
@@ -1096,7 +1095,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
         </div>`,
         `<div class="gw-gh-run-split">
           <div class="gw-gh-run-left">
-            <div style="font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:space-between;"><span>Jobs 與執行步驟</span><span style="font-size:11px;color:${done ? 'var(--muted)' : 'var(--warn)'};font-weight:400;">${esc(tr(done ? '點選步驟查看輸出' : '即時更新中 (8s)'))}</span></div>
+            <div style="font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:space-between;"><span>Jobs 與執行步驟</span><span style="font-size:11px;color:${done ? 'var(--muted)' : 'var(--warn)'};font-weight:400;">${done ? '點選步驟查看輸出' : '即時更新中 (8s)'}</span></div>
             ${jobsHtml}
           </div>
           <div class="azu-splitter" data-split-key="gw-gh-run" data-split-var="--gw-gh-run-left" data-split-min="240" data-split-other-min="300" title="拖曳調整左右寬度（雙擊重設）"></div>
