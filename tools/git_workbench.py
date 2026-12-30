@@ -3428,7 +3428,10 @@ def gh_run_job_log(target_dir: str | Path, job_id: str, steps: list[dict] | None
     # Prefer the per-job REST API first so completed jobs return logs immediately
     # even while sibling jobs in the same workflow run are still queued or in progress.
     slug = _repo_slug_from_url(_resolve_github_repo_url(root)) or "{owner}/{repo}"
-    rc_l, out_l, err_l = _run_gh(root, ["api", f"repos/{slug}/actions/jobs/{jid}/logs"], timeout=25)
+    api_path = f"repos/{slug}/actions/jobs/{jid}/logs"
+    rc_l, out_l, err_l = _run_gh(root, ["api", "--allow-escape-sequences", api_path], timeout=25)
+    if rc_l != 0 and "unknown flag" in (err_l or "").lower():
+        rc_l, out_l, err_l = _run_gh(root, ["api", api_path], timeout=25)
     raw_log = (out_l or "").strip() if rc_l == 0 else ""
 
     if not raw_log:

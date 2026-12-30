@@ -637,7 +637,27 @@ class TestUnifiedCli(unittest.TestCase):
             with mock.patch.object(gw, "_resolve_git_root", return_value=(proj, "")),                  mock.patch.object(gw, "_resolve_github_repo_url", return_value="https://github.com/AZUSTOCK/azu-workflows"),                  mock.patch.object(gw, "_run_gh", side_effect=fake_run_gh):
                 res = gw.gh_run_job_log(proj, "163067219803")
             self.assertTrue(res["ok"])
-            self.assertEqual(calls, [["api", "repos/AZUSTOCK/azu-workflows/actions/jobs/163067219803/logs"]])
+            self.assertEqual(calls, [["api", "--allow-escape-sequences", "repos/AZUSTOCK/azu-workflows/actions/jobs/163067219803/logs"]])
+
+            # Older gh (<2.97) without --allow-escape-sequences retries cleanly without the flag
+            legacy_calls: list[list[str]] = []
+
+            def fake_run_gh_legacy(_root, args, **_kw):
+                legacy_calls.append(list(args))
+                if "--allow-escape-sequences" in args:
+                    return 1, "", "unknown flag: --allow-escape-sequences"
+                return 0, "2026-12-30T05:58:02.0000000Z ok\n", ""
+
+            with mock.patch.object(gw, "_resolve_git_root", return_value=(proj, "")), mock.patch.object(gw, "_resolve_github_repo_url", return_value="https://github.com/AZUSTOCK/azu-workflows"), mock.patch.object(gw, "_run_gh", side_effect=fake_run_gh_legacy):
+                res_leg = gw.gh_run_job_log(proj, "163067219803")
+            self.assertTrue(res_leg["ok"])
+            self.assertEqual(
+                legacy_calls,
+                [
+                    ["api", "--allow-escape-sequences", "repos/AZUSTOCK/azu-workflows/actions/jobs/163067219803/logs"],
+                    ["api", "repos/AZUSTOCK/azu-workflows/actions/jobs/163067219803/logs"],
+                ],
+            )
 
             # When both job API and run view fail, return ok=False with error message
             def fake_run_gh_fail(_root, _args, **_kw):
