@@ -592,6 +592,44 @@ class TestUnifiedCli(unittest.TestCase):
             raw = (proj / "CHANGELOG.md").read_bytes()
             self.assertNotIn(b"\r\n", raw)
 
+    def test_gh_run_job_log_prefers_job_api_and_falls_back_cleanly(self):
+        from tools import git_workbench as gw
+
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td).resolve()
+            calls: list[list[str]] = []
+
+            def fake_run_gh(_root, args, **_kw):
+                calls.append(list(args))
+                if args[:1] == ["api"]:
+                    return 0, "2026-12-30T05:58:01.0000000Z ##[group]Run pytest\n2026-12-30T05:58:02.0000000Z ok\n", ""
+                return 1, "", "still in progress"
+
+            with mock.patch.object(gw, "_resolve_git_root", return_value=(proj, "")),                  mock.patch.object(gw, "_resolve_github_repo_url", return_value="https://github.com/AZUSTOCK/azu-workflows"),                  mock.patch.object(gw, "_run_gh", side_effect=fake_run_gh):
+                res = gw.gh_run_job_log(proj, "163067219803")
+            self.assertTrue(res["ok"])
+            self.assertEqual(calls, [["api", "repos/AZUSTOCK/azu-workflows/actions/jobs/163067219803/logs"]])
+
+            # When both job API and run view fail, return ok=False with error message
+            def fake_run_gh_fail(_root, _args, **_kw):
+                return 1, "", "run is still in progress"
+
+            with mock.patch.object(gw, "_resolve_git_root", return_value=(proj, "")),                  mock.patch.object(gw, "_resolve_github_repo_url", return_value="https://github.com/AZUSTOCK/azu-workflows"),                  mock.patch.object(gw, "_run_gh", side_effect=fake_run_gh_fail):
+                res_fail = gw.gh_run_job_log(proj, "163067219803")
+            self.assertFalse(res_fail["ok"])
+            self.assertIn("still in progress", res_fail["error"])
+
+            # gh_run_failed_log returns ok=False on non-zero rc instead of treating stderr as log, and strips ANSI
+            with mock.patch.object(gw, "_resolve_git_root", return_value=(proj, "")),                  mock.patch.object(gw, "_run_gh", return_value=(1, "", "run is still in progress")):
+                fl_err = gw.gh_run_failed_log(proj, "999")
+            self.assertFalse(fl_err["ok"])
+            self.assertIn("still in progress", fl_err["error"])
+
+            with mock.patch.object(gw, "_resolve_git_root", return_value=(proj, "")),                  mock.patch.object(gw, "_run_gh", return_value=(0, "\x1b[31mFAIL\x1b[0m line", "")):
+                fl_ok = gw.gh_run_failed_log(proj, "999")
+            self.assertTrue(fl_ok["ok"])
+            self.assertEqual(fl_ok["failed_log"], "FAIL line")
+
 
 
 

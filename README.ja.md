@@ -1,4 +1,4 @@
-# <img src="https://raw.githubusercontent.com/AZUSTOCK/azu-workflows/main/assets/favicon.svg" width="28" height="28" align="absmiddle" alt="AzuWorkflows Logo" /> AzuWorkflows
+# <img src="https://raw.githubusercontent.com/AZUSTOCK/azu-workflows/main/assets/favicon.svg" width="35" height="35" align="absmiddle" alt="AzuWorkflows Logo" /> AzuWorkflows
 
 > 言語：[English](README.md) | [繁體中文](README.zh-Hant.md) | **日本語**
 

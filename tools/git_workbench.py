@@ -3246,6 +3246,13 @@ def gh_item_detail(target_dir: str | Path, kind: str, ref: str, *, include_log: 
     return {"ok": True, "kind": k, "data": data, "has_failed_log": has_failed, "failed_log": failed_log}
 
 
+def _strip_ansi_and_truncate(text: str, limit: int, prefix: str = "...(truncated)...\n") -> str:
+    clean = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", text)
+    if len(clean) > limit:
+        return prefix + clean[-limit:]
+    return clean
+
+
 def gh_run_failed_log(target_dir: str | Path, run_id: str) -> dict:
     """Fetch truncated failed-step log for a GitHub Actions run separately to avoid blocking detail open."""
     root, err = _resolve_git_root(target_dir)
@@ -3255,11 +3262,10 @@ def gh_run_failed_log(target_dir: str | Path, run_id: str) -> dict:
     if not rid or not rid.isdigit():
         return {"ok": False, "error": "Invalid run ID."}
     rc_l, out_l, err_l = _run_gh(root, ["run", "view", rid, "--log-failed"], timeout=25)
-    raw_log = (out_l or err_l or "").strip()
-    if rc_l != 0 and not raw_log:
-        return {"ok": False, "error": "Failed to load run failed log."}
-    if len(raw_log) > 8000:
-        raw_log = "...(truncated)...\n" + raw_log[-8000:]
+    if rc_l != 0:
+        err_msg = (err_l or out_l or "").strip()
+        return {"ok": False, "error": err_msg or "Failed to load run failed log."}
+    raw_log = _strip_ansi_and_truncate((out_l or "").strip(), 8000)
     return {"ok": True, "run_id": rid, "failed_log": raw_log}
 
 
@@ -3418,15 +3424,23 @@ def gh_run_job_log(target_dir: str | Path, job_id: str, steps: list[dict] | None
     jid = str(job_id or "").strip()
     if not jid or not jid.isdigit():
         return {"ok": False, "error": "Invalid job ID."}
-    rc_l, out_l, err_l = _run_gh(root, ["run", "view", "--job", jid, "--log"], timeout=25)
-    raw_log = (out_l or err_l or "").strip()
-    if rc_l != 0 and not raw_log:
-        return {"ok": False, "error": "Failed to load job log."}
-    clean_log = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", raw_log)
+
+    # Prefer the per-job REST API first so completed jobs return logs immediately
+    # even while sibling jobs in the same workflow run are still queued or in progress.
+    slug = _repo_slug_from_url(_resolve_github_repo_url(root)) or "{owner}/{repo}"
+    rc_l, out_l, err_l = _run_gh(root, ["api", f"repos/{slug}/actions/jobs/{jid}/logs"], timeout=25)
+    raw_log = (out_l or "").strip() if rc_l == 0 else ""
+
+    if not raw_log:
+        rc_fb, out_fb, err_fb = _run_gh(root, ["run", "view", "--job", jid, "--log"], timeout=25)
+        if rc_fb == 0 and (out_fb or "").strip():
+            raw_log = (out_fb or "").strip()
+        else:
+            err_msg = (err_fb or err_l or out_fb or out_l or "").strip()
+            return {"ok": False, "error": err_msg or "Failed to load job log."}
+    clean_log = _strip_ansi_and_truncate(raw_log, len(raw_log) + 1)
     steps_logs, step_order = _split_gh_job_log_by_steps(clean_log, steps)
-    full_log = clean_log
-    if len(full_log) > 30000:
-        full_log = "... (truncated; showing last 30000 chars) ...\n" + full_log[-30000:]
+    full_log = _strip_ansi_and_truncate(clean_log, 30000, "... (truncated; showing last 30000 chars) ...\n")
     return {
         "ok": True,
         "job_id": jid,

@@ -1011,6 +1011,9 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
   }
 
   try {
+    const _bgApi = (url, payload) => (typeof window.azuFetch === 'function'
+      ? window.azuFetch(url, { method: 'POST', body: payload, silent: true, label: false })
+      : api(url, payload));
     const _prChecksSig = (rollup) => (Array.isArray(rollup) ? rollup : []).map((c) => `${c.name || c.context || ''}:${c.status || ''}:${c.conclusion || c.state || ''}`).join('|');
     const forceRefresh = Boolean(opts && opts.forceRefresh);
     const forceRender = Boolean(opts && opts.forceRender);
@@ -1043,7 +1046,9 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
     if (cached && (Date.now() - cached.ts) < 60000) {
       res = cached.res;
     } else {
-      res = await api('/api/git-wb/gh-item-detail', { target_dir: tgt, kind, ref, include_log: false });
+      res = silent
+        ? await _bgApi('/api/git-wb/gh-item-detail', { target_dir: tgt, kind, ref, include_log: false })
+        : await api('/api/git-wb/gh-item-detail', { target_dir: tgt, kind, ref, include_log: false });
       state.ghDetailCache.set(cacheKey, { ts: Date.now(), res });
     }
     if (reqId !== state.ghDetailReqId) return;
@@ -1062,7 +1067,21 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
         ghRunDetailAutoPoll.sync();
         return;
       }
-      if ((silent || forceRefresh || !done) && state.ghJobLogCache) state.ghJobLogCache.clear();
+      if (state.ghJobLogCache) {
+        if (forceRefresh && !silent) {
+          state.ghJobLogCache.clear();
+          if (state.ghJobLogInflight) state.ghJobLogInflight.clear();
+        } else if (silent || !done) {
+          const doneJobKeys = new Set(
+            (Array.isArray(d.jobs) ? d.jobs : [])
+              .filter((j) => j && j.databaseId && (String(j.status || '').toLowerCase() === 'completed' || j.conclusion))
+              .map((j) => `${tgt}|${String(j.databaseId)}`)
+          );
+          for (const k of Array.from(state.ghJobLogCache.keys())) {
+            if (!doneJobKeys.has(k)) state.ghJobLogCache.delete(k);
+          }
+        }
+      }
       const conc = d.conclusion || d.status || '';
       badge.textContent = conc;
       badge.className = 'azu-pill ' + (conc === 'success' ? 'ok' : (conc === 'failure' ? 'warn' : ''));
@@ -1186,16 +1205,26 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
         }
       });
 
+      if (!state.ghJobLogInflight) state.ghJobLogInflight = new Map();
       const fetchJobLogCached = async (jid) => {
         const key = `${tgt}|${jid}`;
         if (state.ghJobLogCache.has(key)) return state.ghJobLogCache.get(key);
-        const lr = await api('/api/git-wb/gh-job-log', {
+        if (state.ghJobLogInflight.has(key)) return state.ghJobLogInflight.get(key);
+        const payload = {
           target_dir: tgt,
           job_id: jid,
           steps: jobStepsMap.get(String(jid)) || [],
+        };
+        const req = _bgApi('/api/git-wb/gh-job-log', payload).then((lr) => {
+          if (state.ghJobLogInflight.get(key) === req && lr && lr.ok !== false && (lr.log || (lr.steps_logs && Object.keys(lr.steps_logs).length))) {
+            state.ghJobLogCache.set(key, lr);
+          }
+          return lr;
+        }).finally(() => {
+          if (state.ghJobLogInflight.get(key) === req) state.ghJobLogInflight.delete(key);
         });
-        state.ghJobLogCache.set(key, lr);
-        return lr;
+        state.ghJobLogInflight.set(key, req);
+        return req;
       };
 
       const renderRunRightPane = async () => {
@@ -1212,7 +1241,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
           syncModeButtons();
           logBodyEl.innerHTML = `<div style="font-size:12px;color:var(--muted);">${typeof window.azuLoadingHtml === 'function' ? window.azuLoadingHtml(azuT('gw.terminal.run_fail_log_loading', '載入失敗 Log 摘要中')) : esc(azuT('gw.terminal.run_fail_log_loading', '載入失敗 Log 摘要中') + '…')}</div>`;
           try {
-            const lr = await api('/api/git-wb/gh-run-failed-log', { target_dir: tgt, run_id: ref });
+            const lr = await _bgApi('/api/git-wb/gh-run-failed-log', { target_dir: tgt, run_id: ref });
             if (reqId !== state.ghDetailReqId || runViewer.mode !== 'fail') return;
             res.failed_log = (lr && lr.failed_log) ? String(lr.failed_log) : '';
             runViewer.currentText = res.failed_log;

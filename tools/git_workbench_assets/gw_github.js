@@ -12,6 +12,7 @@ function _openStandaloneGhModal(onRefresh) {
 window.gwClearGhCaches = function gwClearGhCaches() {
   if (state.ghDetailCache) state.ghDetailCache.clear();
   if (state.ghJobLogCache) state.ghJobLogCache.clear();
+  if (state.ghJobLogInflight) state.ghJobLogInflight.clear();
 };
 let _ghOverviewInFlight = false;
 let _ghOverviewQueued = false;
