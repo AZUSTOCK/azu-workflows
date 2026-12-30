@@ -14,7 +14,7 @@ document.querySelectorAll('#preflightModal [data-pf-tab]').forEach((btn) => {
 });
 
 async function openPreflightWizard() {
-  setLoading(true, '正在執行發版前檢查');
+  setLoading(true, azuT('vls.running_preflight_checks', '正在執行發版前檢查'));
   try {
     const res = await api('/preflight');
     if (typeof resetPreflightWizardUiState === 'function') resetPreflightWizardUiState();
@@ -28,7 +28,7 @@ async function openPreflightWizard() {
 
 document.getElementById('preflight-btn').onclick = openPreflightWizard;
 document.getElementById('pf-recheck-btn').onclick = async () => {
-  setLoading(true, '正在重新檢查');
+  setLoading(true, azuT('vls.re_checking', '正在重新檢查'));
   try { renderPreflightWizard(await api('/preflight')); }
   catch (err) { toast(err.message, true); }
   finally { setLoading(false); }
@@ -40,7 +40,7 @@ function setPfTermCollapsed(collapsed) {
   const btn = document.getElementById('pf-term-toggle');
   if (wrap) wrap.classList.toggle('collapsed', Boolean(collapsed));
   if (btn) {
-    const lbl = collapsed ? '展開' : '收合';
+    const lbl = collapsed ? azuT('common.shared.expand', '展開') : azuT('common.shared.collapse', '收合');
     setUiText(btn, lbl);
   }
 }
@@ -53,11 +53,11 @@ function setPfStopVisible(show, disabled = false) {
 }
 
 const _PF_STEP_TERM_LABELS = {
-  1: '步驟 1 · 狀態與版號',
-  2: '步驟 2 · 版本快照',
-  3: '步驟 3 · 建置驗證',
-  4: '步驟 4 · 檢視並 Commit',
-  5: '步驟 5 · Push 遠端',
+  get 1() { return azuT('vls.step_1_status_version', '步驟 1 · 狀態與版號'); },
+  get 2() { return azuT('vls.step_2_version_snapshot', '步驟 2 · 版本快照'); },
+  get 3() { return azuT('vls.step_3_build_verify', '步驟 3 · 建置驗證'); },
+  get 4() { return azuT('vls.step_4_review_commit', '步驟 4 · 檢視並 Commit'); },
+  get 5() { return azuT('vls.step_5_push_to_remote', '步驟 5 · Push 遠端'); },
 };
 let _pfStepLogs = Object.create(null);
 let _pfActiveTermStep = 0;
@@ -70,10 +70,10 @@ function _pfRenderTermView(stepNum) {
   const headEl = document.querySelector('#pf-term-wrap .pf-term-head > span');
   if (headEl) {
     const lbl = _PF_STEP_TERM_LABELS[step];
-    headEl.textContent = lbl ? ('終端機即時輸出 · ' + lbl) : '終端機即時輸出預覽';
+    headEl.textContent = lbl ? (azuT('vls.live_terminal_output', '終端機即時輸出 ·') + ' ' + lbl) : azuT('vls.live_terminal_output_preview', '終端機即時輸出預覽');
   }
   if (logEl) {
-    logEl.textContent = (entry && entry.text) ? entry.text : (step ? '此步驟尚未產生終端機輸出。' : '');
+    logEl.textContent = (entry && entry.text) ? entry.text : (step ? azuT('vls.no_term_output_yet', '此步驟尚未產生終端機輸出。') : '');
     logEl.scrollTop = logEl.scrollHeight;
   }
   if (stEl) {
@@ -82,7 +82,7 @@ function _pfRenderTermView(stepNum) {
       stEl.textContent = entry.status;
     } else {
       stEl.className = 'pill';
-      stEl.textContent = '待機';
+      stEl.textContent = azuT('vls.idle', '待機');
     }
   }
 }
@@ -113,7 +113,7 @@ window.pfShowStepLog = function pfShowStepLog(stepNum, opts = {}) {
 function pfTermReset(statusText, cls, stepNum, opts = {}) {
   const step = Number(stepNum) || _pfActiveTermStep || 3;
   _pfActiveTermStep = step;
-  _pfStepLogs[step] = { text: '', status: statusText || '執行中', cls: cls || 'warn' };
+  _pfStepLogs[step] = { text: '', status: statusText || azuT('common.shared.running_2', '執行中'), cls: cls || 'warn' };
   if (opts.switchTab !== false) {
     setPfTermCollapsed(false);
     if (window.setPfRightTab) window.setPfRightTab('term');
@@ -123,7 +123,7 @@ function pfTermReset(statusText, cls, stepNum, opts = {}) {
 
 function pfTermAppend(line, statusText, cls, stepNum) {
   const step = Number(stepNum) || _pfActiveTermStep || 3;
-  if (!_pfStepLogs[step]) _pfStepLogs[step] = { text: '', status: '待機', cls: '' };
+  if (!_pfStepLogs[step]) _pfStepLogs[step] = { text: '', status: azuT('vls.idle', '待機'), cls: '' };
   const entry = _pfStepLogs[step];
   if (line !== undefined && line !== null) {
     entry.text += (entry.text ? '\n' : '') + String(line);
@@ -140,7 +140,7 @@ function pfTermAppend(line, statusText, cls, stepNum) {
 
 function pfTermSetText(fullText, statusText, cls, stepNum) {
   const step = Number(stepNum) || _pfActiveTermStep || 3;
-  if (!_pfStepLogs[step]) _pfStepLogs[step] = { text: '', status: '待機', cls: '' };
+  if (!_pfStepLogs[step]) _pfStepLogs[step] = { text: '', status: azuT('vls.idle', '待機'), cls: '' };
   const entry = _pfStepLogs[step];
   entry.text = String(fullText || '');
   if (statusText) {
@@ -155,9 +155,12 @@ function pfTermSetText(fullText, statusText, cls, stepNum) {
 async function runPreflightBuildLive(actionId, label, opts = {}) {
   const keepLog = Boolean(opts.keepLog);
   const stepNum = Number(opts.step) || 3;
-  if (!keepLog) pfTermReset('執行中', 'warn', stepNum);
-  pfTermAppend(`$ [BUILD] ${label || actionId}`, '執行中', 'warn', stepNum);
-  setLoading(true, '正在執行建置／驗證');
+  const displayLabel = (label && typeof window.azuTranslateText === 'function')
+    ? window.azuTranslateText(label)
+    : (label || actionId);
+  if (!keepLog) pfTermReset(azuT('common.shared.running_2', '執行中'), 'warn', stepNum);
+  pfTermAppend(`$ [BUILD] ${displayLabel}`, azuT('common.shared.running_2', '執行中'), 'warn', stepNum);
+  setLoading(true, azuT('vls.running_build_verification', '正在執行建置／驗證'));
   try {
     const start = await api('/run-action', 'POST', { action_id: actionId, async: true });
     let st = start;
@@ -169,11 +172,11 @@ async function runPreflightBuildLive(actionId, label, opts = {}) {
       while (true) {
         await new Promise(r => setTimeout(r, 350));
         st = await api('/action-status?job_id=' + encodeURIComponent(start.job_id));
-        if (!st || st.error) throw new Error((st && st.error) || '建置失敗');
+        if (!st || st.error) throw new Error((st && st.error) || azuT('vls.build_failed', '建置失敗'));
         const outTxt = (st.output || '').trim();
         const statusTxt = st.done
-          ? (st.cancelled ? '已停止' : (st.ok ? 'OK' : `EXIT ${st.returncode}`))
-          : `執行中 (${st.duration_sec}s)`;
+          ? (st.cancelled ? azuT('common.shared.stopped', '已停止') : (st.ok ? 'OK' : `EXIT ${st.returncode}`))
+          : azuT('vls.running_s', { p1: st.duration_sec }, '執行中 ({p1}s)');
         const statusCls = st.done ? (st.ok ? 'ok' : 'err') : 'warn';
         if (outTxt) {
           pfTermSetText((basePrefix ? basePrefix + '\n' : '') + outTxt, statusTxt, statusCls, stepNum);
@@ -186,16 +189,16 @@ async function runPreflightBuildLive(actionId, label, opts = {}) {
     _activePfJobId = '';
     setPfStopVisible(false, false);
     _pfBuildState = st.ok
-      ? { status: 'ok', label: label || actionId, detail: '' }
-      : { status: 'error', label: label || actionId, detail: st.cancelled ? '已手動停止' : (st.stderr || st.error || `EXIT ${st.returncode}`) };
+      ? { status: 'ok', label: displayLabel, detail: '' }
+      : { status: 'error', label: displayLabel, detail: st.cancelled ? azuT('vls.manually_stopped', '已手動停止') : (st.stderr || st.error || `EXIT ${st.returncode}`) };
     if (!keepLog) {
       renderPreflightWizard(await api('/preflight'), { focusStep: st.ok ? 4 : 3, autoCollapseBefore: Boolean(st.ok) });
-      toast(st.ok ? '建置／驗證通過' : '建置／驗證失敗', !st.ok);
+      toast(st.ok ? azuT('vls.build_verification_passed', '建置／驗證通過') : azuT('vls.build_verification_failed', '建置／驗證失敗'), !st.ok);
     }
     return st;
   } catch (err) {
-    _pfBuildState = { status: 'error', label: label || actionId, detail: err.message };
-    pfTermAppend('[ERROR] ' + err.message, '失敗', 'err', stepNum);
+    _pfBuildState = { status: 'error', label: displayLabel, detail: err.message };
+    pfTermAppend('[ERROR] ' + err.message, azuT('common.shared.failed', '失敗'), 'err', stepNum);
     if (!keepLog) toast(err.message, true);
     return { ok: false, error: err.message };
   } finally {
@@ -215,8 +218,8 @@ document.getElementById('pf-term-stop')?.addEventListener('click', async () => {
   if (_activePfJobId) {
     try {
       await api('/action-cancel', 'POST', { job_id: _activePfJobId });
-      pfTermAppend('[STOP] Cancelling running build job...', '已停止', 'err');
-      toast('已送出停止指令');
+      pfTermAppend('[STOP] Cancelling running build job...', azuT('common.shared.stopped', '已停止'), 'err');
+      toast(azuT('vls.stop_signal_sent', '已送出停止指令'));
     } catch (err) { toast(err.message, true); }
   }
 });
@@ -237,10 +240,10 @@ document.getElementById('pf-term-clear')?.addEventListener('click', () => {
 });
 
 document.getElementById('pf-prepare-btn').onclick = async () => {
-  if (state.dirty && !(await window.azuConfirm(window.azuTranslateText('編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？')))) return;
-  pfTermReset('執行中', 'warn', 1);
-  pfTermAppend('[1/3] Checking release status & version sync...', '執行中', 'warn', 1);
-  setLoading(true, '正在執行一鍵準備（步驟 1～3）');
+  if (state.dirty && !(await window.azuConfirm(azuT('vls.the_editor_has_unsaved_changes_that', '編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？')))) return;
+  pfTermReset(azuT('common.shared.running_2', '執行中'), 'warn', 1);
+  pfTermAppend('[1/3] Checking release status & version sync...', azuT('common.shared.running_2', '執行中'), 'warn', 1);
+  setLoading(true, azuT('vls.running_quick_prepare_steps_1_3', '正在執行一鍵準備（步驟 1～3）'));
   try {
     let res = await api('/preflight');
     const s = res.summary || {};
@@ -251,8 +254,8 @@ document.getElementById('pf-prepare-btn').onclick = async () => {
     } else {
       pfTermAppend('[OK] Version sync check complete', 'OK', 'ok', 1);
     }
-    pfTermReset('執行中', 'warn', 2);
-    pfTermAppend('[2/3] Checking & updating version snapshot...', '執行中', 'warn', 2);
+    pfTermReset(azuT('common.shared.running_2', '執行中'), 'warn', 2);
+    pfTermAppend('[2/3] Checking & updating version snapshot...', azuT('common.shared.running_2', '執行中'), 'warn', 2);
     if (s.has_items && !s.snapshot_synced && s.latest_log) {
       pfTermAppend(`-> Writing snapshot ${s.snapshot_file || ''} (${s.latest_log})`, null, null, 2);
       res = (await api('/snapshot', 'POST', { release_tag: s.latest_log })).preflight || await api('/preflight');
@@ -262,21 +265,21 @@ document.getElementById('pf-prepare-btn').onclick = async () => {
     }
     const actions = (res.summary && res.summary.build_actions) || [];
     let step3Passed = true;
-    pfTermReset('執行中', 'warn', 3);
+    pfTermReset(azuT('common.shared.running_2', '執行中'), 'warn', 3);
     if (actions.length) {
-      pfTermAppend('[3/3] Running build / verification gate...', '執行中', 'warn', 3);
+      pfTermAppend('[3/3] Running build / verification gate...', azuT('common.shared.running_2', '執行中'), 'warn', 3);
       const r = await runPreflightBuildLive(actions[0].id, actions[0].label || actions[0].id, { keepLog: true, step: 3 });
       step3Passed = Boolean(r && r.ok);
       res = await api('/preflight');
-      pfTermAppend(step3Passed ? '[DONE] Steps 1-3 complete. Review files in Step 4 before committing.' : '[FAIL] Step 3 build / verification failed. Inspect output above.', step3Passed ? '已完成' : '失敗', step3Passed ? 'ok' : 'err', 3);
+      pfTermAppend(step3Passed ? '[DONE] Steps 1-3 complete. Review files in Step 4 before committing.' : '[FAIL] Step 3 build / verification failed. Inspect output above.', step3Passed ? azuT('common.shared.completed', '已完成') : azuT('common.shared.failed', '失敗'), step3Passed ? 'ok' : 'err', 3);
     } else {
       pfTermAppend('[3/3] No build hooks configured (skipped)', null, null, 3);
-      pfTermAppend('[DONE] Steps 1-3 complete. Review files in Step 4 before committing.', '已完成', 'ok', 3);
+      pfTermAppend('[DONE] Steps 1-3 complete. Review files in Step 4 before committing.', azuT('common.shared.completed', '已完成'), 'ok', 3);
     }
     renderPreflightWizard(res, { focusStep: step3Passed ? 4 : 3, autoCollapseBefore: step3Passed });
-    toast(step3Passed ? '已完成步驟 1～3 準備，請確認第 4 步檔案清單後 Commit' : '步驟 3 建置／驗證失敗，請檢視右側終端機輸出', !step3Passed);
+    toast(step3Passed ? azuT('vls.steps_1_3_ready_toast', '已完成步驟 1～3 準備，請確認第 4 步檔案清單後 Commit') : azuT('vls.step_3_build_verification_failed_che', '步驟 3 建置／驗證失敗，請檢視右側終端機輸出'), !step3Passed);
   } catch (err) {
-    pfTermAppend('[ERROR] ' + err.message, '失敗', 'err');
+    pfTermAppend('[ERROR] ' + err.message, azuT('common.shared.failed', '失敗'), 'err');
     toast(err.message, true);
   }
   finally { setLoading(false); }
@@ -292,7 +295,7 @@ document.getElementById('pf-prepare-btn').onclick = async () => {
 });
 
 document.getElementById('git-draft-btn').onclick = async () => {
-  setLoading(true, '正在從 Git Commits 產生草稿');
+  setLoading(true, azuT('vls.generating_draft_from_git_commits', '正在從 Git Commits 產生草稿'));
   try {
     const res = await api('/logs/draft', 'POST', { version: state.activeVer || '' });
     const ed = document.getElementById('log-editor');
@@ -309,7 +312,7 @@ document.getElementById('git-draft-btn').onclick = async () => {
     pushEditorSnapshot(true);
     syncLogDirty();
     updateLivePreview(true);
-    toast(`已帶入 ${res.commit_count || 0} 筆 commit 草稿（已自動依 Conventional Commits 分類）`);
+    toast(azuT('vls.imported_commit_draft_s_auto_grouped', { p1: res.commit_count || 0 }, '已帶入 {p1} 筆 commit 草稿（已自動依 Conventional Commits 分類）'));
   } catch (err) { toast(err.message, true); }
   finally { setLoading(false); }
 };
@@ -350,11 +353,11 @@ const reloadLogBtn = document.getElementById('reload-log-btn');
 if (reloadLogBtn) {
   reloadLogBtn.onclick = async () => {
     if (state.dirty) {
-      const ok = await window.azuConfirm('目前日誌有未儲存變更，重新載入將捨棄草稿，確定繼續？', { title: '重新載入目前日誌', confirmText: '重新載入', cancelText: '取消', danger: true });
+      const ok = await window.azuConfirm(azuT('vls.current_log_has_unsaved_changes_relo', '目前日誌有未儲存變更，重新載入將捨棄草稿，確定繼續？'), { title: azuT('vls.reload_current_log', '重新載入目前日誌'), confirmText: azuT('vls.reload', '重新載入'), cancelText: azuT('common.action.cancel', '取消'), danger: true });
       if (!ok) return;
     }
     await reloadCurrentStudioData(true);
-    toast('已重新載入目前日誌');
+    toast(azuT('vls.reloaded_current_log', '已重新載入目前日誌'));
   };
 }
 
@@ -394,9 +397,9 @@ function renderExtraDetailRows(detObj) {
   const addRow = (k = '', v = '') => {
     const row = document.createElement('div');
     row.className = 'det-kv-row';
-    row.innerHTML = `<input class="det-kv-k" style="width:36%;" placeholder="鍵名 (例: hidden, group)" value="${esc(k)}" />` +
-      `<input class="det-kv-v" style="flex:1;" placeholder="值 (true / 數字 / 文字)" value="${esc(v)}" />` +
-      `<button type="button" class="series-act det-kv-del" title="刪除此鍵值">×</button>`;
+    row.innerHTML = `<input class="det-kv-k" style="width:36%;" placeholder="${azuT('vls.key_e_g_hidden_group', '鍵名 (例: hidden, group)')}" value="${esc(k)}" />` +
+      `<input class="det-kv-v" style="flex:1;" placeholder="${azuT('vls.value_true_number_text', '值 (true / 數字 / 文字)')}" value="${esc(v)}" />` +
+      `<button type="button" class="series-act det-kv-del" title="${azuT('vls.delete_this_key_value_pair', '刪除此鍵值')}">×</button>`;
     row.querySelector('.det-kv-k').oninput = () => syncLogDirty(true);
     row.querySelector('.det-kv-v').oninput = () => syncLogDirty(true);
     row.querySelector('.det-kv-del').onclick = () => { row.remove(); updateExtraCount(); syncLogDirty(true); };
@@ -435,7 +438,7 @@ function collectExtraDetailMap() {
   const msh = document.getElementById('meta-sum-hint');
   const syncMetaHint = () => {
     if (!msb || !msh) return;
-    const lbl = msb.open ? '收合' : '展開';
+    const lbl = msb.open ? azuT('common.shared.collapse', '收合') : azuT('common.shared.expand', '展開');
     setUiText(msh, lbl);
   };
   if (msb) {
@@ -445,7 +448,17 @@ function collectExtraDetailMap() {
       try { localStorage.setItem('azu_vls_meta_open', msb.open ? '1' : '0'); } catch {}
       syncMetaHint();
     });
-    window.addEventListener('azu:langchange', syncMetaHint);
+    window.addEventListener('azu:langchange', () => {
+  try { syncMetaHint(); } catch (_) {}
+  try {
+    const dlg = document.getElementById('preflightModal');
+    if (dlg && dlg.open) {
+      _pfRenderTermView(_pfActiveTermStep);
+      const wrap = document.getElementById('pf-term-wrap');
+      if (wrap) setPfTermCollapsed(wrap.classList.contains('collapsed'));
+    }
+  } catch (_) {}
+});
   }
   const cb = document.getElementById('create-log-box');
   if (cb) {
@@ -498,7 +511,7 @@ function collectExtraDetailMap() {
 })();
 
 (async () => {
-  if (window.azuPageLoading) window.azuPageLoading(true, '正在載入版本與發版日誌工作台');
+  if (window.azuPageLoading) window.azuPageLoading(true, azuT('vls.loading_version_log_studio', '正在載入版本與發版日誌工作台'));
   try {
     await Promise.all([loadManagedProjects(), refreshState()]);
   } finally {
@@ -595,7 +608,7 @@ function collectExtraDetailMap() {
       mode = 'workspace';
     }
     if (!IS_HOSTED && (mode === 'embed' || mode === 'workflow')) {
-      toast('獨立模式不支援此分頁，請從 Hub 開啟以使用 Embed Studio 與 Workflow 設定', true);
+      toast(azuT('vls.unavailable_in_standalone_mode_launc', '獨立模式不支援此分頁，請從 Hub 開啟以使用 Embed Studio 與 Workflow 設定'), true);
       mode = 'workspace';
     }
     if (mode !== 'embed' && mode !== 'workflow') mode = 'workspace';
@@ -672,8 +685,8 @@ function collectExtraDetailMap() {
     toggleBtn: sideBtn,
     collapseBtn: sideInlineCollapseBtn,
     expandBtn: sideInlineExpandBtn,
-    labelOpen: '收合側欄',
-    labelClosed: '展開側欄',
+    labelOpen: azuT('common.shared.hide_sidebar', '收合側欄'),
+    labelClosed: azuT('common.shared.show_sidebar', '展開側欄'),
   }) : null;
   if (window.azuBindCollapse && splitEl) {
     window.azuBindCollapse({
@@ -681,8 +694,8 @@ function collectExtraDetailMap() {
       className: 'pv-collapsed',
       storageKey: 'azu_vls_pv_collapsed',
       toggleBtn: pvBtn,
-      labelOpen: '收合預覽',
-      labelClosed: '展開預覽',
+      labelOpen: azuT('common.shared.hide_preview', '收合預覽'),
+      labelClosed: azuT('vls.show_preview', '展開預覽'),
     });
     if (pvBtn) {
       pvBtn.addEventListener('click', () => {
@@ -800,8 +813,8 @@ function renderBuildActions() {
   }
   wrap.style.display = '';
   const singleDirect = actions.length === 1 && !(actions[0].modes && actions[0].modes.length);
-  lbl.textContent = singleDirect ? '執行建置' : '執行建置 ▾';
-  btn.title = actions[0].desc || '執行此專案註冊的建置指令';
+  lbl.textContent = singleDirect ? azuT('vls.run_build_direct', '執行建置') : azuT('vls.run_build', '執行建置 ▾');
+  btn.title = actions[0].desc || azuT('vls.run_registered_build_command_for_thi', '執行此專案註冊的建置指令');
   if (singleDirect) {
     menu.innerHTML = '';
     menu.style.display = 'none';
@@ -823,7 +836,7 @@ function renderBuildActions() {
     if (modes.length) {
       for (const m of modes) {
         const prefixHtml = actions.length > 1 ? `<span>${esc(act.label)}</span><span> · </span>` : '';
-        const suffixHtml = m.value === act.default_mode ? ' <span>(預設)</span>' : '';
+        const suffixHtml = m.value === act.default_mode ? ` <span>${esc(azuT('vls.default_paren', '(預設)'))}</span>` : '';
         rows.push(`<button class="btn" type="button" data-build-id="${esc(act.id)}" data-build-mode="${esc(m.value)}" title="${esc(act.desc || act.label)}">${prefixHtml}<span>${esc(m.label)}</span>${suffixHtml}</button>`);
       }
     } else {
@@ -852,15 +865,15 @@ async function runBuildAction(actionId, mode) {
   if (btn) btn.disabled = true;
   if (rerunBtn) rerunBtn.disabled = true;
   const actObj = ((state.data && state.data.build_actions) || []).find(a => a.id === actionId);
-  if (badge) { badge.className = 'pill warn'; badge.textContent = '執行中…'; }
-  if (title) title.textContent = (actObj && actObj.label) || '建置輸出';
+  if (badge) { badge.className = 'pill warn'; badge.textContent = azuT('common.shared.running', '執行中…'); }
+  if (title) title.textContent = (actObj && actObj.label) || azuT('vls.build_output', '建置輸出');
   if (meta) meta.textContent = `${mode ? `[${mode}] ` : ''}0.0s`;
   if (cmdEl) cmdEl.textContent = '$ ...';
-  if (logEl) logEl.textContent = '正在啟動建置程序…';
+  if (logEl) logEl.textContent = azuT('vls.starting_build_process', '正在啟動建置程序…');
   if (dlg && typeof dlg.showModal === 'function' && !dlg.open) dlg.showModal();
   try {
     const start = await api('/run-action', 'POST', { action_id: actionId, mode: mode || '', async: true });
-    if (!start || start.error) throw new Error((start && start.error) || '建置失敗');
+    if (!start || start.error) throw new Error((start && start.error) || azuT('vls.build_failed', '建置失敗'));
     if (title && start.label) title.textContent = start.label;
     if (cmdEl && start.command) cmdEl.textContent = `$ ${start.command}`;
     let st = null;
@@ -868,16 +881,16 @@ async function runBuildAction(actionId, mode) {
       const combined = [start.stdout || '', start.stderr ? `\n--- stderr ---\n${start.stderr}` : ''].join('').trim();
       st = { ok: Boolean(start.ok), returncode: start.returncode, duration_sec: start.duration_sec || 0, mode: start.mode || mode || '', output: combined, done: true };
       if (meta) meta.textContent = `${st.mode ? `[${st.mode}] ` : ''}${st.duration_sec}s`;
-      if (logEl) logEl.textContent = st.output || '(無輸出)';
+      if (logEl) logEl.textContent = st.output || azuT('vls.no_output', '(無輸出)');
     } else {
       while (true) {
         await new Promise(r => setTimeout(r, 350));
         st = await api('/action-status?job_id=' + encodeURIComponent(start.job_id));
-        if (!st || st.error) throw new Error((st && st.error) || '建置失敗');
+        if (!st || st.error) throw new Error((st && st.error) || azuT('vls.build_failed', '建置失敗'));
         if (meta) meta.textContent = `${st.mode ? `[${st.mode}] ` : ''}${st.duration_sec}s`;
         if (logEl) {
           const atBottom = (logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight) < 40;
-          logEl.textContent = (st.output || '').trim() || '正在執行中…';
+          logEl.textContent = (st.output || '').trim() || azuT('vls.running_3', '正在執行中…');
           if (atBottom) logEl.scrollTop = logEl.scrollHeight;
         }
         if (st.done) break;
@@ -887,13 +900,13 @@ async function runBuildAction(actionId, mode) {
       badge.className = 'pill ' + (st.ok ? 'ok' : 'err');
       badge.textContent = st.ok ? 'OK' : `EXIT ${st.returncode}`;
     }
-    if (logEl && !(st.output || '').trim()) logEl.textContent = '(無輸出)';
-    toast(st.ok ? '建置完成' : '建置失敗', !st.ok);
+    if (logEl && !(st.output || '').trim()) logEl.textContent = azuT('vls.no_output', '(無輸出)');
+    toast(st.ok ? azuT('vls.build_completed', '建置完成') : azuT('vls.build_failed', '建置失敗'), !st.ok);
     await refreshState();
   } catch (e) {
     if (badge) { badge.className = 'pill err'; badge.textContent = 'ERROR'; }
-    if (logEl) logEl.textContent = e.message || '建置失敗';
-    toast(e.message || '建置失敗', true);
+    if (logEl) logEl.textContent = e.message || azuT('vls.build_failed', '建置失敗');
+    toast(e.message || azuT('vls.build_failed', '建置失敗'), true);
   } finally {
     if (btn) btn.disabled = false;
     if (rerunBtn) rerunBtn.disabled = false;

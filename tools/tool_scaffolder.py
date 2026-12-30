@@ -295,37 +295,38 @@ def _render_custom_tool_html(tool_id: str, name: str, desc: str) -> str:
   <header class="azu-topbar">
     <div class="azu-row">
       <strong style="font-size:15px;">__NAME__</strong>
-      <span class="azu-pill" id="toolVersionPill">Tool ...</span>
-      <span class="azu-pill warn" id="dirtyPill" style="display:none;">Unsaved (staged)</span>
+      <span class="azu-pill" id="toolVersionPill" data-i18n="scaf_tpl.tool_ver_placeholder">Tool ...</span>
+      <span class="azu-pill warn" id="dirtyPill" style="display:none;" data-i18n="common.status.unsaved_staged">Unsaved (staged)</span>
     </div>
     <div class="azu-row">
-      <button type="button" class="azu-btn small" id="themeBtn"><span data-svg="sun"></span><span>Theme</span></button>
-      <button type="button" class="azu-btn small danger" id="closeBtn"><span data-svg="x"></span><span>Close Tool</span></button>
+      <button type="button" class="azu-btn small" id="themeBtn"><span data-svg="sun"></span><span data-i18n="common.nav.theme">Theme</span></button>
+      <button type="button" class="azu-btn small danger" id="closeBtn"><span data-svg="x"></span><span data-i18n="common.nav.close_tool">Close Tool</span></button>
     </div>
   </header>
 
   <main class="azu-main">
     <section class="azu-card">
-      <h2>Custom Workspace</h2>
+      <h2 data-i18n="scaf_tpl.custom_workspace">Custom Workspace</h2>
       <p style="margin:0 0 12px;color:var(--muted);">__DESC__</p>
       <div class="azu-field">
-        <label for="customInput">Sample Input</label>
-        <input id="customInput" class="azu-input" placeholder="Enter any text to test the backend API..." />
+        <label for="customInput" data-i18n="scaf_tpl.sample_input">Sample Input</label>
+        <input id="customInput" class="azu-input" placeholder="Enter any text to test the backend API..." data-i18n-placeholder="scaf_tpl.sample_input_ph" />
       </div>
       <div class="azu-row">
-        <button type="button" class="azu-btn primary" id="runActionBtn"><span data-svg="sparkle"></span><span>Run Custom Action</span></button>
+        <button type="button" class="azu-btn primary" id="runActionBtn"><span data-svg="sparkle"></span><span data-i18n="scaf_tpl.run_custom_action">Run Custom Action</span></button>
       </div>
-      <pre id="resultBox" class="azu-resizable-box" data-resize-h-key="__SLUG__-result" style="margin:12px 0 0;padding:10px;border-radius:8px;background:var(--panel-2);border:1px solid var(--border);font-size:12px;">Ready...</pre>
+      <pre id="resultBox" class="azu-resizable-box" data-resize-h-key="__SLUG__-result" style="margin:12px 0 0;padding:10px;border-radius:8px;background:var(--panel-2);border:1px solid var(--border);font-size:12px;" data-i18n="scaf_tpl.ready_dots">Ready...</pre>
     </section>
   </main>
 
   <script>
+    const azuT = (k, p, fb) => (typeof window.azuT === 'function' ? window.azuT(k, p, fb) : (typeof p === 'string' ? p : (fb || k)));
     document.getElementById('themeBtn').onclick = () => {
       if (window.azuToggleTheme) window.azuToggleTheme();
     };
     document.getElementById('closeBtn').onclick = async () => {
       try { await window.azuFetch('/api/shutdown', { method: 'POST', body: {}, label: false, silent: true }); } catch {}
-      document.body.innerHTML = '<div style="padding:32px;">Tool stopped safely. You may close this tab.</div>';
+      document.body.innerHTML = '<div style="padding:32px;">' + azuT('scaf_tpl.tool_stopped', 'Tool stopped safely. You may close this tab.') + '</div>';
     };
     const inputEl = document.getElementById('customInput');
     const dirtyPill = document.getElementById('dirtyPill');
@@ -337,11 +338,11 @@ def _render_custom_tool_html(tool_id: str, name: str, desc: str) -> str:
     if (window.AzuSaveGuard) {
       window.AzuSaveGuard.bindCtrlS(() => {
         window.AzuSaveGuard.confirmAndSave({
-          title: 'Diff Preview Before Saving',
+          title: azuT('scaf_tpl.diff_preview_title', 'Diff Preview Before Saving'),
           files: [{ rel_path: 'draft.txt', old_text: saveTracker ? saveTracker.getCleanSnapshot() : '', new_text: inputEl.value }],
           onConfirm: async () => {
             if (saveTracker) saveTracker.markClean();
-            if (window.azuToast) window.azuToast('Save confirmed');
+            if (window.azuToast) window.azuToast(azuT('scaf_tpl.save_confirmed', 'Save confirmed'));
           },
         });
       });
@@ -349,18 +350,25 @@ def _render_custom_tool_html(tool_id: str, name: str, desc: str) -> str:
     document.getElementById('runActionBtn').onclick = async () => {
       try {
         const text = document.getElementById('customInput').value;
-        const d = await window.azuFetch('/api/action', { method: 'POST', body: { text }, label: 'Run Custom Action' });
+        const d = await window.azuFetch('/api/action', { method: 'POST', body: { text }, label: azuT('scaf_tpl.run_custom_action', 'Run Custom Action') });
         const result = document.getElementById('resultBox');
+        result.removeAttribute('data-i18n');
         result.translate = false;
         result.textContent = JSON.stringify(d, null, 2);
-        if (window.azuToast) window.azuToast('Action completed');
+        if (window.azuToast) window.azuToast(azuT('scaf_tpl.action_completed', 'Action completed'));
       } catch {}
     };
+    function renderDynamicUi() {
+      // Re-render any JS-generated sections here when the user switches UI language.
+    }
+    window.addEventListener('azu:langchange', () => {
+      try { renderDynamicUi(); } catch (_) {}
+    });
   </script>
 </body>
 </html>
 """
-    return tpl.replace("__NAME__", name).replace("__DESC__", safe_desc)
+    return tpl.replace("__NAME__", name).replace("__DESC__", safe_desc).replace("__SLUG__", tool_id)
 
 
 def build_new_tool_scaffold(

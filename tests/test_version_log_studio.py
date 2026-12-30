@@ -988,8 +988,9 @@ class TestVersionLogStudio(unittest.TestCase):
             'id="backWizardLink"',
         ):
             self.assertIn(token, es_html, f'embed_studio.html missing {token}')
-        self.assertGreaterEqual(es_html.count('tag_archived:'), 3)
-        self.assertGreaterEqual(es_html.count('no_local_logs:'), 3)
+        for _lc in ('zh-Hant', 'en', 'ja'):
+            _ed = json.loads((WF_ROOT / 'tools' / 'locales' / f'{_lc}.json').read_text(encoding='utf-8'))['embed']['dict']
+            self.assertTrue(_ed.get('tag_archived') and _ed.get('no_local_logs'), _lc)
 
         # 4. shared_ui.js relays azu-lang to nested child iframes even when fromParent is true
         shared_js = (WF_ROOT / 'tools' / 'shared_ui.js').read_text(encoding='utf-8')
@@ -1021,8 +1022,9 @@ class TestVersionLogStudio(unittest.TestCase):
             'scope_hint_override',
         ):
             self.assertIn(token, es_html, f'embed_studio.html missing round-2 {token}')
-        self.assertGreaterEqual(es_html.count('grp_active_vers:'), 3)
-        self.assertGreaterEqual(es_html.count('scope_hint_override:'), 3)
+        for _lc in ('zh-Hant', 'en', 'ja'):
+            _ed = json.loads((WF_ROOT / 'tools' / 'locales' / f'{_lc}.json').read_text(encoding='utf-8'))['embed']['dict']
+            self.assertTrue(_ed.get('grp_active_vers') and _ed.get('scope_hint_override'), _lc)
 
 
     def test_preflight_wizard_and_guide_section_jump(self):
@@ -1098,8 +1100,10 @@ class TestVersionLogStudio(unittest.TestCase):
         self.assertIn('Localization Dictionary', en_i18n_g.read_text(encoding='utf-8'))
         self.assertIn('多語系對照與擴充指南', zh_i18n_g.read_text(encoding='utf-8'))
         iw_html = _read_html_bundle((repo_root / 'tools' / 'init_workflow.html'))
-        for token in ('id="embBackBtn"', 'id="embUndoBtn"', 'class="azu-ta-toggle-btn" id="codeExpandBtn"', 'Write & Sync .github/workflows/'):
+        for token in ('id="embBackBtn"', 'id="embUndoBtn"', 'class="azu-ta-toggle-btn" id="codeExpandBtn"', 'data-i18n="init.dict.btn_write"'):
             self.assertIn(token, iw_html)
+        en_loc = json.loads((repo_root / 'tools' / 'locales' / 'en.json').read_text(encoding='utf-8'))
+        self.assertEqual(en_loc['init']['dict']['btn_write'], 'Write & Sync .github/workflows/')
         if shutil.which('node'):
             for idx, blk in enumerate(re.findall(r'<script\b[^>]*>([\s\S]*?)</script>', iw_html)):
                 if not blk.strip():

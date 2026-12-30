@@ -11,89 +11,89 @@
 <div class="shell">
   <header class="topbar">
     <div class="brand">
-      <a id="back-wizard-link" href="/wizard" class="azu-btn" style="padding:4px 8px;" title="開啟 Workflow 安裝精靈">
+      <a id="back-wizard-link" href="/wizard" class="azu-btn" style="padding:4px 8px;" title="開啟 Workflow 安裝精靈" data-i18n-title="vls.ui.open_workflow_setup_wizard">
         <span class="ico" data-svg="arrowLeft"></span>
-        <span>安裝精靈</span>
+        <span data-i18n="vls.ui.wizard">安裝精靈</span>
       </a>
       <span class="ico" data-svg="doc" data-size="17px"></span>
       <span>Version &amp; Log Studio</span>
       <span id="locked-project-pill" class="pill" style="display:none;"></span>
-      <select id="project-select" title="切換管理的專案"></select>
-      <button id="browse-proj-btn" class="azu-btn" type="button" title="切換或瀏覽其他本機專案資料夾">
+      <select id="project-select" title="切換管理的專案" data-i18n-title="vls.ui.switch_managed_repository"></select>
+      <button id="browse-proj-btn" class="azu-btn" type="button" title="切換或瀏覽其他本機專案資料夾" data-i18n-title="vls.ui.switch_to_or_browse_another_local_re">
         <span class="ico" data-svg="folder"></span>
-        <span>切換資料夾…</span>
+        <span data-i18n="vls.ui.switch_folder">切換資料夾…</span>
       </button>
-      <button id="refresh-btn" class="azu-btn" type="button" title="重新整理">
+      <button id="refresh-btn" class="azu-btn" type="button" title="重新整理" data-i18n-title="common.action.refresh">
         <span class="ico" data-svg="refresh"></span>
       </button>
       <span id="git-tag-pill" class="pill ok">Tag -</span>
     </div>
     <div class="row">
-      <button id="preflight-btn" class="azu-btn primary pf-hero-btn" type="button" title="開啟發版前檢查與一條龍精靈（版號、快照、建置、Commit 與 Push）">
+      <button id="preflight-btn" class="azu-btn primary pf-hero-btn" type="button" title="開啟發版前檢查與一條龍精靈（版號、快照、建置、Commit 與 Push）" data-i18n-title="vls.ui.open_pre_release_check_release_wizar">
         <span class="ico" data-svg="check"></span>
-        <span>發版前檢查</span>
+        <span data-i18n="vls.ui.preflight">發版前檢查</span>
       </button>
       <div class="azu-menu-wrap" id="build-action-wrap" style="display:none;">
-        <button id="build-action-btn" class="azu-btn" type="button" title="執行此專案註冊的建置指令">
+        <button id="build-action-btn" class="azu-btn" type="button" title="執行此專案註冊的建置指令" data-i18n-title="vls.ui.run_registered_build_command_for_thi">
           <span class="ico" data-svg="sparkle"></span>
-          <span id="build-action-label">執行建置</span>
+          <span id="build-action-label" data-i18n="vls.ui.run_build">執行建置</span>
         </button>
         <div class="azu-menu-pop" id="build-action-menu" role="menu"></div>
       </div>
-      <button id="openGuideBtn" class="azu-btn" type="button" title="工具使用說明書" data-guide-tool="version-log" data-guide-section="1.">
+      <button id="openGuideBtn" class="azu-btn" type="button" title="工具使用說明書" data-i18n-title="common.shared.tool_user_guide" data-guide-tool="version-log" data-guide-section="1.">
         <span class="ico" data-svg="book"></span>
-        <span>使用說明書</span>
+        <span data-i18n="common.shared.user_guide">使用說明書</span>
       </button>
       <div class="azu-menu-wrap" id="studio-more-wrap">
-        <button id="studio-more-btn" class="azu-btn" type="button" title="專案資料夾、快照與 .bat 工具動作"><span>更多 ▾</span></button>
+        <button id="studio-more-btn" class="azu-btn" type="button" title="專案資料夾、快照與 .bat 工具動作" data-i18n-title="vls.ui.project_folder_snapshot_and_bat_acti"><span data-i18n="vls.ui.more">更多 ▾</span></button>
         <div class="azu-menu-pop" role="menu">
-          <button id="more-presets-btn" class="azu-btn" type="button" title="自訂預設小節與分組 (Scope) 模板">
+          <button id="more-presets-btn" class="azu-btn" type="button" title="自訂預設小節與分組 (Scope) 模板" data-i18n-title="vls.ui.customize_default_section_and_scope">
             <span class="ico" data-svg="palette"></span>
-            <span>小節與分組模板…</span>
+            <span data-i18n="vls.ui.section_scope_presets">小節與分組模板…</span>
           </button>
-          <button id="goto-snap-btn" class="azu-btn" type="button" title="前往版本追蹤側欄產出版本快照">
+          <button id="goto-snap-btn" class="azu-btn" type="button" title="前往版本追蹤側欄產出版本快照" data-i18n-title="vls.ui.open_tracking_sidebar_to_write_a_ver">
             <span class="ico" data-svg="clock"></span>
-            <span>產出版本快照…</span>
+            <span data-i18n="vls.ui.write_snapshot">產出版本快照…</span>
           </button>
-          <button id="open-folder-btn" class="azu-btn" type="button" title="在系統檔案總管開啟目前專案目錄">
+          <button id="open-folder-btn" class="azu-btn" type="button" title="在系統檔案總管開啟目前專案目錄" data-i18n-title="vls.ui.open_current_repository_folder_in_sy">
             <span class="ico" data-svg="externalLink"></span>
-            <span>在總管開啟</span>
+            <span data-i18n="vls.ui.open_in_explorer">在總管開啟</span>
           </button>
-          <button id="install-bat-btn" class="azu-btn" type="button" title="在此專案建立標準化 azu_log_manager.bat、logs/_template/ 並更新 .gitignore">
+          <button id="install-bat-btn" class="azu-btn" type="button" title="在此專案建立標準化 azu_log_manager.bat、logs/_template/ 並更新 .gitignore" data-i18n-title="vls.ui.install_azu_log_manager_bat_logs_tem">
             <span class="ico" data-svg="download"></span>
-            <span>導入 .bat</span>
+            <span data-i18n="vls.ui.install_bat">導入 .bat</span>
           </button>
         </div>
       </div>
-      <button id="theme-toggle-btn" class="azu-btn" type="button" data-azu-theme-btn title="切換深淺色主題">
+      <button id="theme-toggle-btn" class="azu-btn" type="button" data-azu-theme-btn title="切換深淺色主題" data-i18n-title="vls.ui.toggle_dark_light_theme">
         <span class="ico" data-svg="sun"></span>
       </button>
     </div>
   </header>
 
   <div id="loading-bar" class="azu-loading-pill">
-    <span id="loading-label">正在讀取專案資料</span><span class="loading-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
+    <span id="loading-label" data-i18n="vls.ui.loading_project_data">正在讀取專案資料</span><span class="loading-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
   </div>
 
   <div class="mode-bar">
     <div class="mode-tabs" role="tablist">
-      <button class="tab active" data-tab="workspace" type="button" title="編輯發版日誌與管理版本追蹤項目">
+      <button class="tab active" data-tab="workspace" type="button" title="編輯發版日誌與管理版本追蹤項目" data-i18n-title="vls.ui.edit_release_logs_and_manage_tracked">
         <span class="ico" data-svg="book"></span>
-        <span>日誌與追蹤</span>
+        <span data-i18n="vls.ui.logs_tracking">日誌與追蹤</span>
       </button>
-      <button class="tab" data-tab="embed" type="button" title="調整 Discord Release Embed 樣式並以真實版本預覽">
+      <button class="tab" data-tab="embed" type="button" title="調整 Discord Release Embed 樣式並以真實版本預覽" data-i18n-title="vls.ui.customize_discord_release_embed_styl">
         <span class="ico" data-svg="discord"></span>
         <span>Embed Studio</span>
       </button>
-      <button class="tab" data-tab="workflow" type="button" title="修改與預覽本專案的 GitHub Actions Workflow 設定">
+      <button class="tab" data-tab="workflow" type="button" title="修改與預覽本專案的 GitHub Actions Workflow 設定" data-i18n-title="vls.ui.edit_and_preview_github_actions_work">
         <span class="ico" data-svg="sparkle"></span>
-        <span>Workflow 設定</span>
+        <span data-i18n="vls.ui.workflow_setup">Workflow 設定</span>
       </button>
     </div>
-    <span id="standalone-hub-hint" class="standalone-hint" title="以 Hub 啟動即可使用 Embed Studio 與 Workflow 設定">獨立模式：Embed／Workflow 請從 Hub 開啟</span>
+    <span id="standalone-hub-hint" class="standalone-hint" title="以 Hub 啟動即可使用 Embed Studio 與 Workflow 設定" data-i18n-title="vls.ui.launch_via_hub_to_use_embed_studio_a" data-i18n="vls.ui.standalone_mode_open_via_hub_for_emb">獨立模式：Embed／Workflow 請從 Hub 開啟</span>
     <div class="mode-actions" id="mode-layout-actions">
-      <button type="button" class="mode-toggle-btn" id="toggle-side-btn" title="收合或展開左側日誌清單（Ctrl+Shift+B）">收合側欄</button>
-      <button type="button" class="mode-toggle-btn" id="toggle-pv-btn" title="收合或展開右側預覽區（Ctrl+\，拖曳中間分隔線可調寬）">收合預覽</button>
+      <button type="button" class="mode-toggle-btn" id="toggle-side-btn" title="收合或展開左側日誌清單（Ctrl+Shift+B）" data-i18n-title="vls.ui.collapse_or_expand_left_sidebar_ctrl" data-i18n="common.shared.hide_sidebar">收合側欄</button>
+      <button type="button" class="mode-toggle-btn" id="toggle-pv-btn" title="收合或展開右側預覽區（Ctrl+\，拖曳中間分隔線可調寬）" data-i18n-title="vls.ui.collapse_or_expand_right_preview_ctr" data-i18n="common.shared.hide_preview">收合預覽</button>
     </div>
   </div>
 
@@ -110,64 +110,64 @@
             <span>版本追蹤 (<span id="cnt-items">0</span>)</span>
           </button>
         </div>
-        <button type="button" class="side-collapse-btn" id="side-collapse-btn" title="收合側欄" aria-label="收合側欄">
+        <button type="button" class="side-collapse-btn" id="side-collapse-btn" title="收合側欄" data-i18n-title="common.shared.hide_sidebar" aria-label="收合側欄" data-i18n-aria="common.shared.hide_sidebar">
           <span class="ico" data-svg="arrowLeft"></span>
         </button>
       </div>
 
       <div id="pane-logs" class="pane active">
         <details class="create-log-sticky" id="create-log-box" open>
-          <summary><span>新增發版日誌</span></summary>
+          <summary><span data-i18n="vls.ui.new_release_log">新增發版日誌</span></summary>
           <div class="vls-ver-tri" id="new-log-ver-tri">
             <div class="vls-combo vls-combo-pfx">
-              <input id="new-log-prefix" class="vls-combo-inp" placeholder="V" autocomplete="off" title="前綴（可直接輸入或點右側三角選擇，預設沿用上一筆日誌）" />
-              <button type="button" class="vls-combo-btn" tabindex="-1" aria-label="選擇前綴" title="選擇前綴">▾</button>
+              <input id="new-log-prefix" class="vls-combo-inp" placeholder="V" autocomplete="off" title="前綴（可直接輸入或點右側三角選擇，預設沿用上一筆日誌）" data-i18n-title="vls.ui.prefix_type_freely_or_pick_from_drop" />
+              <button type="button" class="vls-combo-btn" tabindex="-1" aria-label="選擇前綴" data-i18n-aria="vls.ui.select_prefix" title="選擇前綴" data-i18n-title="vls.ui.select_prefix">▾</button>
             </div>
-            <input id="new-log-ver" class="vls-ver-core" placeholder="0.2.1" autocomplete="off" title="版號數字（如 0.2.1）" />
+            <input id="new-log-ver" class="vls-ver-core" placeholder="0.2.1" autocomplete="off" title="版號數字（如 0.2.1）" data-i18n-title="vls.ui.version_number_e_g_0_2_1" />
             <div class="vls-combo vls-combo-suf">
-              <input id="new-log-suffix" class="vls-combo-inp" placeholder="stable" autocomplete="off" title="後綴（留空為穩定版，可直接輸入或點右側三角選擇）" />
-              <button type="button" class="vls-combo-btn" tabindex="-1" aria-label="選擇後綴" title="選擇後綴">▾</button>
+              <input id="new-log-suffix" class="vls-combo-inp" placeholder="stable" autocomplete="off" title="後綴（留空為穩定版，可直接輸入或點右側三角選擇）" data-i18n-title="vls.ui.suffix_leave_empty_for_stable_type_f" />
+              <button type="button" class="vls-combo-btn" tabindex="-1" aria-label="選擇後綴" data-i18n-aria="vls.ui.select_suffix" title="選擇後綴" data-i18n-title="vls.ui.select_suffix">▾</button>
             </div>
             <button id="create-log-btn" class="azu-btn primary" type="button" style="white-space:nowrap;padding:4px 9px;">
               <span class="ico" data-svg="plus"></span>
-              <span>新增</span>
+              <span data-i18n="common.status.added">新增</span>
             </button>
           </div>
           <div class="row" id="next-ver-btns" style="margin-top:6px;gap:5px;flex-wrap:wrap;">
             <button type="button" class="series-act" data-bump="patch">+Patch</button>
             <button type="button" class="series-act" data-bump="minor">+Minor</button>
             <button type="button" class="series-act" data-bump="major">+Major</button>
-            <button type="button" class="series-act vls-cfg-toggle" id="vls-proj-cfg-btn" aria-expanded="false" title="展開／收合專案日誌設定（結構、預設前綴、版號規則、封存目錄）" style="margin-left:auto;"><span>設定</span><span class="vls-cfg-chev" aria-hidden="true">▾</span></button>
+            <button type="button" class="series-act vls-cfg-toggle" id="vls-proj-cfg-btn" aria-expanded="false" title="展開／收合專案日誌設定（結構、預設前綴、版號規則、封存目錄）" data-i18n-title="vls.ui.toggle_project_log_settings_layout_d" style="margin-left:auto;"><span data-i18n="vls.ui.configure">設定</span><span class="vls-cfg-chev" aria-hidden="true">▾</span></button>
           </div>
           <div id="new-log-ver-preview" class="ver-preview-strip" style="display:none;"></div>
           <div id="preflight-box" style="display:none;margin-top:8px;padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--bg);font-size:11.5px;"></div>
           <div id="vls-proj-cfg-panel" class="vls-proj-cfg-panel" hidden>
             <div class="vls-cfg-grid">
-              <label class="vls-cfg-lbl" for="new-log-mode">新日誌結構</label>
-              <select id="new-log-mode" class="azu-select vls-cfg-ctrl" title="僅影響新建日誌的 Markdown 結構（立即生效，無須儲存）">
-                <option value="flat">單層 Flat</option>
-                <option value="scoped">雙層 Scoped</option>
+              <label class="vls-cfg-lbl" for="new-log-mode" data-i18n="vls.ui.new_log_layout">新日誌結構</label>
+              <select id="new-log-mode" class="azu-select vls-cfg-ctrl" title="僅影響新建日誌的 Markdown 結構（立即生效，無須儲存）" data-i18n-title="vls.ui.affects_newly_created_logs_only_appl">
+                <option value="flat" data-i18n="vls.ui.flat_single">單層 Flat</option>
+                <option value="scoped" data-i18n="vls.ui.scoped_dual">雙層 Scoped</option>
               </select>
             </div>
             <div class="vls-cfg-div"></div>
             <div class="vls-cfg-grid">
-              <label class="vls-cfg-lbl" for="ver-prefix-preset">預設前綴</label>
+              <label class="vls-cfg-lbl" for="ver-prefix-preset" data-i18n="vls.ui.default_prefix">預設前綴</label>
               <div class="vls-combo vls-cfg-combo">
-                <input id="ver-prefix-preset" class="vls-combo-inp" placeholder="V" autocomplete="off" title="專案預設版號前綴（寫入設定檔，可直接輸入或下拉選擇）" />
-                <button type="button" class="vls-combo-btn" tabindex="-1" aria-label="選擇前綴" title="選擇前綴">▾</button>
+                <input id="ver-prefix-preset" class="vls-combo-inp" placeholder="V" autocomplete="off" title="專案預設版號前綴（寫入設定檔，可直接輸入或下拉選擇）" data-i18n-title="vls.ui.project_default_version_prefix_saved" />
+                <button type="button" class="vls-combo-btn" tabindex="-1" aria-label="選擇前綴" data-i18n-aria="vls.ui.select_prefix" title="選擇前綴" data-i18n-title="vls.ui.select_prefix">▾</button>
               </div>
-              <label class="vls-cfg-lbl" for="ver-scheme-select">版號規則</label>
-              <select id="ver-scheme-select" class="azu-select vls-cfg-ctrl" title="版號檢查模式：自動偵測 pyproject.toml、強制 PyPI PEP 440 或一般專案">
-                <option value="auto">自動</option>
+              <label class="vls-cfg-lbl" for="ver-scheme-select" data-i18n="vls.ui.version_scheme">版號規則</label>
+              <select id="ver-scheme-select" class="azu-select vls-cfg-ctrl" title="版號檢查模式：自動偵測 pyproject.toml、強制 PyPI PEP 440 或一般專案" data-i18n-title="vls.ui.version_check_mode_auto_detect_pypro">
+                <option value="auto" data-i18n="vls.ui.auto">自動</option>
                 <option value="pep440">PEP 440</option>
-                <option value="general">一般</option>
+                <option value="general" data-i18n="vls.ui.general">一般</option>
               </select>
-              <label class="vls-cfg-lbl" for="archive-dir-input">封存目錄</label>
-              <input id="archive-dir-input" class="vls-cfg-ctrl" placeholder="_archive" autocomplete="off" title="自訂封存資料夾名稱（留空則自動偵測既有封存資料夾或預設 _archive）" />
+              <label class="vls-cfg-lbl" for="archive-dir-input" data-i18n="vls.ui.archive_dir">封存目錄</label>
+              <input id="archive-dir-input" class="vls-cfg-ctrl" placeholder="_archive" autocomplete="off" title="自訂封存資料夾名稱（留空則自動偵測既有封存資料夾或預設 _archive）" data-i18n-title="vls.ui.custom_archive_folder_name_blank_aut" />
             </div>
             <div class="vls-cfg-foot">
-              <span id="vls-cfg-status" class="vls-cfg-status">已同步</span>
-              <button id="save-ver-cfg-btn" class="azu-btn vls-cfg-save" type="button" disabled>儲存專案設定</button>
+              <span id="vls-cfg-status" class="vls-cfg-status" data-i18n="common.shared.synced">已同步</span>
+              <button id="save-ver-cfg-btn" class="azu-btn vls-cfg-save" type="button" disabled data-i18n="vls.ui.save_settings">儲存專案設定</button>
             </div>
           </div>
         </details>
@@ -177,22 +177,22 @@
       <div id="pane-items" class="pane">
         <div class="snap-card" id="snap-card">
           <div class="snap-card-head">
-            <span style="display:inline-flex;align-items:center;gap:5px;"><span class="ico" data-svg="clock"></span><span>版本快照 (tool_versions.json)</span></span>
+            <span style="display:inline-flex;align-items:center;gap:5px;"><span class="ico" data-svg="clock"></span><span data-i18n="vls.ui.snapshot_tool_versions_json">版本快照 (tool_versions.json)</span></span>
           </div>
           <div class="row">
-            <input id="snap-tag-input" style="flex:1;min-width:0;padding:4px 8px;" placeholder="目標 Tag" title="寫入快照時將異動項目定版為此 Tag，如 U1.8.0" />
+            <input id="snap-tag-input" style="flex:1;min-width:0;padding:4px 8px;" placeholder="目標 Tag" data-i18n-placeholder="vls.ui.target_tag" title="寫入快照時將異動項目定版為此 Tag，如 U1.8.0" data-i18n-title="vls.ui.release_tag_used_when_writing_versio" />
             <button id="write-snap-btn" class="azu-btn primary" type="button" style="white-space:nowrap;">
               <span class="ico" data-svg="clock"></span>
-              <span>產出快照</span>
+              <span data-i18n="vls.ui.snapshot">產出快照</span>
             </button>
           </div>
         </div>
 
         <details class="help-box" id="tracking-help-box">
-          <summary><span class="ico" data-svg="help"></span><span>版本追蹤怎麼用？</span></summary>
+          <summary><span class="ico" data-svg="help"></span><span data-i18n="vls.ui.how_does_version_tracking_work">版本追蹤怎麼用？</span></summary>
           <ol>
-            <li>按下方「自動掃描推薦項目」或手動填寫 ID 與路徑，加入要各自追蹤版號的工具／模組／指南。</li>
-            <li>系統會自動從 Git Tag 計算每個項目的實際版號（已發布 / 待發 / 開發中）。</li>
+            <li data-i18n="vls.ui.click_auto_discover_or_add_an_item_i">按下方「自動掃描推薦項目」或手動填寫 ID 與路徑，加入要各自追蹤版號的工具／模組／指南。</li>
+            <li data-i18n="vls.ui.versions_are_computed_automatically">系統會自動從 Git Tag 計算每個項目的實際版號（已發布 / 待發 / 開發中）。</li>
             <li>發版前點上方「產出快照」，即會寫入 <code>tools/tool_versions.json</code> 供 Download ZIP 還原。</li>
           </ol>
         </details>
@@ -200,86 +200,86 @@
         <div class="row" style="margin-bottom:8px;">
           <button id="discover-btn" class="azu-btn" type="button" style="flex:1;justify-content:center;">
             <span class="ico" data-svg="sparkle"></span>
-            <span>自動掃描推薦項目</span>
+            <span data-i18n="vls.ui.auto_discover_items">自動掃描推薦項目</span>
           </button>
         </div>
         <div id="discover-box" class="discover-box">
           <div class="row" style="margin-bottom:6px;">
-            <strong style="font-size:12px;">勾選要加入追蹤的項目</strong>
-            <button id="discover-close-btn" class="azu-btn" type="button" style="padding:2px 6px;font-size:11px;">關閉</button>
+            <strong style="font-size:12px;" data-i18n="vls.ui.select_items_to_track">勾選要加入追蹤的項目</strong>
+            <button id="discover-close-btn" class="azu-btn" type="button" style="padding:2px 6px;font-size:11px;" data-i18n="common.action.close">關閉</button>
           </div>
           <div id="discover-list" style="max-height:170px;overflow:auto;margin-bottom:8px;"></div>
-          <button id="discover-import-btn" class="azu-btn primary" type="button" style="width:100%;justify-content:center;">一鍵加入已勾選項目</button>
+          <button id="discover-import-btn" class="azu-btn primary" type="button" style="width:100%;justify-content:center;" data-i18n="vls.ui.add_selected">一鍵加入已勾選項目</button>
         </div>
 
         <div class="card">
-          <strong style="font-size:12.5px;display:block;margin-bottom:6px;">手動新增／編輯追蹤項目</strong>
-          <div class="field"><label>項目 ID</label><input id="item-id" placeholder="例如 content_studio" /></div>
-          <div class="field"><label>顯示名稱</label><input id="item-name" placeholder="例如 Content Studio" /></div>
+          <strong style="font-size:12.5px;display:block;margin-bottom:6px;" data-i18n="vls.ui.add_edit_tracked_item">手動新增／編輯追蹤項目</strong>
+          <div class="field"><label data-i18n="vls.ui.item_id">項目 ID</label><input id="item-id" placeholder="例如 content_studio" data-i18n-placeholder="vls.ui.e_g_content_studio" /></div>
+          <div class="field"><label data-i18n="vls.ui.display_name">顯示名稱</label><input id="item-name" placeholder="例如 Content Studio" data-i18n-placeholder="vls.ui.e_g_content_studio_2" /></div>
           <div class="field">
-            <label>監控檔案或資料夾路徑（每行一個）</label>
+            <label data-i18n="vls.ui.tracked_file_or_directory_paths_one">監控檔案或資料夾路徑（每行一個）</label>
             <textarea id="item-paths" rows="3" placeholder="tools/content_studio&#10;tools/common/web_server.py"></textarea>
           </div>
           <div class="field">
-            <label>排除路徑／樣式（選填，逗號或換行分隔，如 *.md, tests/*）</label>
-            <input id="item-excludes" placeholder="例如 *.md, tests/*" />
+            <label data-i18n="vls.ui.exclude_paths_globs_optional_e_g_md">排除路徑／樣式（選填，逗號或換行分隔，如 *.md, tests/*）</label>
+            <input id="item-excludes" placeholder="例如 *.md, tests/*" data-i18n-placeholder="vls.ui.e_g_md_tests" />
           </div>
           <div class="field">
-            <label>搜尋專案路徑快速加入</label>
+            <label data-i18n="vls.ui.search_repo_paths_to_add">搜尋專案路徑快速加入</label>
             <div class="row">
-              <input id="path-search" placeholder="篩選路徑..." />
+              <input id="path-search" placeholder="篩選路徑..." data-i18n-placeholder="vls.ui.filter_paths" />
               <select id="path-picker" style="max-width:155px;"></select>
               <button id="add-path-btn" class="azu-btn" type="button">+</button>
             </div>
           </div>
-          <button id="save-item-btn" class="azu-btn primary" type="button" style="width:100%;justify-content:center;">儲存追蹤項目</button>
+          <button id="save-item-btn" class="azu-btn primary" type="button" style="width:100%;justify-content:center;" data-i18n="vls.ui.save_tracked_item">儲存追蹤項目</button>
         </div>
         <div id="items-list"></div>
       </div>
     </aside>
-    <div id="body-splitter" class="azu-splitter" title="拖曳調整欄寬（雙擊重設）"></div>
+    <div id="body-splitter" class="azu-splitter" title="拖曳調整欄寬（雙擊重設）" data-i18n-title="common.shared.drag_to_resize_columns_double_cl"></div>
 
     <main class="workspace">
       <div class="ed-bar">
         <div class="row">
-          <button type="button" class="azu-btn" id="side-expand-inline-btn" style="padding:3px 7px;" title="展開側欄" aria-label="展開側欄">
+          <button type="button" class="azu-btn" id="side-expand-inline-btn" style="padding:3px 7px;" title="展開側欄" data-i18n-title="common.shared.show_sidebar" aria-label="展開側欄" data-i18n-aria="common.shared.show_sidebar">
             <span class="ico" data-svg="chevronRight"></span>
           </button>
-          <strong id="active-log-label">尚未選擇日誌</strong>
+          <strong id="active-log-label" data-i18n="vls.ui.no_log_selected">尚未選擇日誌</strong>
           <span id="active-log-path" style="font-size:11.5px;color:var(--muted);font-family:ui-monospace,monospace;"></span>
-          <span id="dirty-pill" class="pill dev" style="display:none;">尚未儲存</span>
+          <span id="dirty-pill" class="pill dev" style="display:none;" data-i18n="common.shared.unsaved">尚未儲存</span>
         </div>
         <div class="row">
-          <button id="undo-btn" class="azu-btn" type="button" title="復原 (Ctrl+Z)" aria-label="復原" disabled><span class="ico" data-svg="undo"></span></button>
-          <button id="redo-btn" class="azu-btn" type="button" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" disabled><span class="ico" data-svg="redo"></span></button>
-          <button id="reload-log-btn" class="azu-btn" type="button" title="重新載入目前日誌">
+          <button id="undo-btn" class="azu-btn" type="button" title="復原 (Ctrl+Z)" data-i18n-title="common.shared.undo_ctrl_z" aria-label="復原" data-i18n-aria="common.shared.undo" disabled><span class="ico" data-svg="undo"></span></button>
+          <button id="redo-btn" class="azu-btn" type="button" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" data-i18n-title="common.shared.redo_ctrl_shift_z_ctrl_y" aria-label="重做" data-i18n-aria="common.shared.redo" disabled><span class="ico" data-svg="redo"></span></button>
+          <button id="reload-log-btn" class="azu-btn" type="button" title="重新載入目前日誌" data-i18n-title="vls.ui.reload_current_log">
             <span class="ico" data-svg="refresh"></span>
-            <span>重整</span>
+            <span data-i18n="vls.ui.refresh">重整</span>
           </button>
-          <button id="git-draft-btn" class="azu-btn" type="button" title="從上個 Tag 以來的 Git Commits 自動帶入草稿">
+          <button id="git-draft-btn" class="azu-btn" type="button" title="從上個 Tag 以來的 Git Commits 自動帶入草稿" data-i18n-title="vls.ui.generate_draft_from_git_commits_sinc">
             <span class="ico" data-svg="sparkle"></span>
-            <span>帶入 Git 草稿</span>
+            <span data-i18n="vls.ui.git_draft">帶入 Git 草稿</span>
           </button>
           <div class="azu-menu-wrap" id="ed-more-wrap">
-            <button id="ed-more-btn" class="azu-btn" type="button" title="複製全文與 Release 內文"><span>…</span></button>
+            <button id="ed-more-btn" class="azu-btn" type="button" title="複製全文與 Release 內文" data-i18n-title="vls.ui.copy_full_markdown_release_body"><span>…</span></button>
             <div class="azu-menu-pop ed-more-pop" role="menu">
               <button id="copy-md-btn" class="azu-btn" type="button">
                 <span class="ico" data-svg="copy"></span>
-                <span>複製全文</span>
+                <span data-i18n="vls.ui.copy_all">複製全文</span>
               </button>
-              <button id="copy-release-body-btn" class="azu-btn" type="button" title="組裝含 # [TAG] 摘要的完整 GitHub Release 內文並複製">
+              <button id="copy-release-body-btn" class="azu-btn" type="button" title="組裝含 # [TAG] 摘要的完整 GitHub Release 內文並複製" data-i18n-title="vls.ui.assemble_and_copy_full_github_releas">
                 <span class="ico" data-svg="copy"></span>
-                <span>複製 Release 內文</span>
+                <span data-i18n="vls.ui.copy_release_body">複製 Release 內文</span>
               </button>
             </div>
           </div>
-          <button id="handoff-git-btn" class="azu-btn" type="button" title="將目前版本、Commit 訊息與 Tag 帶入 Git 工作台進行提交與發版">
+          <button id="handoff-git-btn" class="azu-btn" type="button" title="將目前版本、Commit 訊息與 Tag 帶入 Git 工作台進行提交與發版" data-i18n-title="vls.ui.send_current_version_commit_message">
             <span class="ico" data-svg="gitBranch"></span>
-            <span>送至 Git 發版</span>
+            <span data-i18n="vls.ui.send_to_git_release">送至 Git 發版</span>
           </button>
           <button id="save-log-btn" class="azu-btn primary" type="button">
             <span class="ico" data-svg="save"></span>
-            <span>儲存 (Ctrl+S)</span>
+            <span data-i18n="common.shared.save_ctrl_s">儲存 (Ctrl+S)</span>
           </button>
         </div>
       </div>
@@ -288,83 +288,83 @@
         <summary class="meta-strip-summary">
           <span class="meta-sum-left">
             <span class="meta-sum-chev" aria-hidden="true"></span>
-            <span class="meta-sum-title">版本中繼資料</span>
+            <span class="meta-sum-title" data-i18n="vls.ui.metadata">版本中繼資料</span>
             <span class="pill" id="meta-sum-status">-</span>
             <span class="meta-sum-date" id="meta-sum-date"></span>
             <span class="pill dev" id="meta-sum-ver-diff" style="display:none;"></span>
-            <span class="pill dev" id="meta-sum-hidden" style="display:none;">隱藏草稿</span>
+            <span class="pill dev" id="meta-sum-hidden" style="display:none;" data-i18n="vls.ui.hidden_draft">隱藏草稿</span>
             <span class="pill muted" id="meta-sum-extra" style="display:none;"></span>
             <span class="meta-sum-desc" id="meta-sum-desc" translate="no"></span>
           </span>
-          <span class="meta-sum-hint" id="meta-sum-hint">收合</span>
+          <span class="meta-sum-hint" id="meta-sum-hint" data-i18n="common.shared.collapse">收合</span>
         </summary>
       <div class="meta-strip">
         <div class="det-core-col">
           <div class="det-core-row">
-            <select id="det-status" title="detail.json status 標籤"></select>
-            <input id="det-date" type="date" title="detail.json 日期" />
+            <select id="det-status" title="detail.json status 標籤" data-i18n-title="vls.ui.detail_json_status_tag"></select>
+            <input id="det-date" type="date" title="detail.json 日期" data-i18n-title="vls.ui.detail_json_date" />
           </div>
           <div class="det-core-row det-ver-row">
             <input type="hidden" id="det-version" />
-            <div class="det-ver-wrap" title="修改前綴、版號數字或後綴（預設同步重命名資料夾；取消下方勾選則只改對外顯示版號）">
-              <label for="det-ver-core">版號</label>
+            <div class="det-ver-wrap" title="修改前綴、版號數字或後綴（預設同步重命名資料夾；取消下方勾選則只改對外顯示版號）" data-i18n-title="vls.ui.edit_prefix_version_number_or_suffix">
+              <label for="det-ver-core" data-i18n="vls.ui.version">版號</label>
               <div class="vls-combo vls-combo-pfx">
-                <input id="det-ver-prefix" class="vls-combo-inp" placeholder="V" autocomplete="off" title="前綴（可直接輸入或下拉選擇）" />
-                <button type="button" class="vls-combo-btn" tabindex="-1" aria-label="選擇前綴" title="選擇前綴">▾</button>
+                <input id="det-ver-prefix" class="vls-combo-inp" placeholder="V" autocomplete="off" title="前綴（可直接輸入或下拉選擇）" data-i18n-title="vls.ui.prefix_type_freely_or_pick_from_drop_2" />
+                <button type="button" class="vls-combo-btn" tabindex="-1" aria-label="選擇前綴" data-i18n-aria="vls.ui.select_prefix" title="選擇前綴" data-i18n-title="vls.ui.select_prefix">▾</button>
               </div>
-              <input id="det-ver-core" class="vls-ver-core" placeholder="0.2.0" autocomplete="off" title="版號數字" />
+              <input id="det-ver-core" class="vls-ver-core" placeholder="0.2.0" autocomplete="off" title="版號數字" data-i18n-title="vls.ui.version_number" />
               <div class="vls-combo vls-combo-suf">
-                <input id="det-ver-suffix" class="vls-combo-inp" placeholder="stable" autocomplete="off" title="後綴（留空為穩定版，可直接輸入或下拉選擇）" />
-                <button type="button" class="vls-combo-btn" tabindex="-1" aria-label="選擇後綴" title="選擇後綴">▾</button>
+                <input id="det-ver-suffix" class="vls-combo-inp" placeholder="stable" autocomplete="off" title="後綴（留空為穩定版，可直接輸入或下拉選擇）" data-i18n-title="vls.ui.suffix_leave_empty_for_stable_type_f_2" />
+                <button type="button" class="vls-combo-btn" tabindex="-1" aria-label="選擇後綴" data-i18n-aria="vls.ui.select_suffix" title="選擇後綴" data-i18n-title="vls.ui.select_suffix">▾</button>
               </div>
-              <button type="button" id="rename-log-btn" class="azu-btn det-apply-ver" title="套用版號變更">套用</button>
-              <button type="button" id="det-sync-ver-btn" class="det-sync-ver" style="display:none;" title="還原為目前日誌資料夾名稱"></button>
+              <button type="button" id="rename-log-btn" class="azu-btn det-apply-ver" title="套用版號變更" data-i18n-title="vls.ui.apply_version_change" data-i18n="common.action.apply">套用</button>
+              <button type="button" id="det-sync-ver-btn" class="det-sync-ver" style="display:none;" title="還原為目前日誌資料夾名稱" data-i18n-title="vls.ui.reset_to_current_log_folder_name"></button>
             </div>
           </div>
           <div class="det-core-row">
-            <label class="det-rename-chk" title="勾選時按「套用」會同步重命名日誌資料夾；取消勾選則只修改 detail.json 對外顯示版號、不搬移資料夾">
+            <label class="det-rename-chk" title="勾選時按「套用」會同步重命名日誌資料夾；取消勾選則只修改 detail.json 對外顯示版號、不搬移資料夾" data-i18n-title="vls.ui.when_checked_apply_renames_the_log_f">
               <input type="checkbox" id="det-rename-dir-chk" checked />
-              <span>同步重命名目錄</span>
+              <span data-i18n="vls.ui.sync_folder_rename">同步重命名目錄</span>
             </label>
-            <label class="det-hidden-toggle" id="det-hidden-label" title="勾選後 detail.json 會寫入 hidden: true，主站與 Discord 發版流程將略過此草稿">
+            <label class="det-hidden-toggle" id="det-hidden-label" title="勾選後 detail.json 會寫入 hidden: true，主站與 Discord 發版流程將略過此草稿" data-i18n-title="vls.ui.when_checked_writes_hidden_true_so_s">
               <input type="checkbox" id="det-hidden" />
-              <span>隱藏草稿 (hidden)</span>
+              <span data-i18n="vls.ui.hidden_draft_hidden">隱藏草稿 (hidden)</span>
             </label>
           </div>
           <div id="rename-ver-preview" class="ver-preview-strip" style="display:none;margin-top:0;"></div>
         </div>
         <div class="det-desc-stack">
           <div class="det-field" id="det-desc-wrap">
-            <span class="det-field-ico info" data-svg="info" title="主站摘要 (detail.json description)"></span>
-            <textarea id="det-desc" rows="1" data-azu-expand="overflow" placeholder="detail.json description（主站摘要，留空則自動取首個 [TAG] 標題）"></textarea>
+            <span class="det-field-ico info" data-svg="info" title="主站摘要 (detail.json description)" data-i18n-title="vls.ui.site_summary_detail_json_description"></span>
+            <textarea id="det-desc" rows="1" data-azu-expand="overflow" placeholder="detail.json description（主站摘要，留空則自動取首個 [TAG] 標題）" data-i18n-placeholder="vls.ui.detail_json_description_site_summary"></textarea>
             <span class="det-char-count" id="det-desc-cnt"></span>
           </div>
           <div class="det-field" id="det-discord-desc-wrap">
-            <span class="det-field-ico discord" data-svg="discord" title="Discord／GitHub Release 專用英文摘要 (discord_description，選填)"></span>
-            <textarea id="det-discord-desc" rows="1" data-azu-expand="overflow" placeholder="discord_description（選填；Discord／Release 英文摘要，留空則沿用上方摘要）"></textarea>
+            <span class="det-field-ico discord" data-svg="discord" title="Discord／GitHub Release 專用英文摘要 (discord_description，選填)" data-i18n-title="vls.ui.optional_english_summary_for_github"></span>
+            <textarea id="det-discord-desc" rows="1" data-azu-expand="overflow" placeholder="discord_description（選填；Discord／Release 英文摘要，留空則沿用上方摘要）" data-i18n-placeholder="vls.ui.discord_description_optional_english"></textarea>
             <span class="det-char-count" id="det-discord-desc-cnt"></span>
           </div>
         </div>
         <details class="det-extra-box" id="det-extra-box">
           <summary>
             <span style="display:inline-flex;align-items:center;gap:8px;">
-              <span>進階 detail.json 參數（可自訂鍵值）</span>
+              <span data-i18n="vls.ui.advanced_detail_json_fields_extensib">進階 detail.json 參數（可自訂鍵值）</span>
               <span class="pill muted" id="det-extra-cnt">0</span>
             </span>
           </summary>
           <div id="det-extra-rows" style="margin-top:6px;"></div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">
             <select id="det-preset-sel">
-              <option value="">＋ 快速加入預設可選參數…</option>
-              <option value="no_track|true">no_track — 不追蹤此版本號 (true)</option>
-              <option value="group|">group — 指定主站更新紀錄分組 ID</option>
-              <option value="prerelease|true">prerelease — 標記為 GitHub Pre-release (true)</option>
-              <option value="draft|true">draft — 建立為 GitHub Release 草稿 (true)</option>
-              <option value="skip_discord|true">skip_discord — 本次發版略過 Discord 推播 (true)</option>
-              <option value="breaking|true">breaking — 標記含破壞性變更 (true)</option>
+              <option value="" data-i18n="vls.ui.quick_add_optional_preset_field">＋ 快速加入預設可選參數…</option>
+              <option value="no_track|true" data-i18n="vls.ui.no_track_exclude_this_version_from_t">no_track — 不追蹤此版本號 (true)</option>
+              <option value="group|" data-i18n="vls.ui.group_assign_site_changelog_group_id">group — 指定主站更新紀錄分組 ID</option>
+              <option value="prerelease|true" data-i18n="vls.ui.prerelease_mark_as_github_pre_releas">prerelease — 標記為 GitHub Pre-release (true)</option>
+              <option value="draft|true" data-i18n="vls.ui.draft_create_as_draft_github_release">draft — 建立為 GitHub Release 草稿 (true)</option>
+              <option value="skip_discord|true" data-i18n="vls.ui.skip_discord_skip_discord_notificati">skip_discord — 本次發版略過 Discord 推播 (true)</option>
+              <option value="breaking|true" data-i18n="vls.ui.breaking_mark_as_containing_breaking">breaking — 標記含破壞性變更 (true)</option>
             </select>
-            <button type="button" class="series-act" id="det-add-kv-btn">+ 自訂鍵值</button>
-            <span style="font-size:11px;color:var(--muted);">自動解析布林（true/false）、數字、JSON 或字串</span>
+            <button type="button" class="series-act" id="det-add-kv-btn" data-i18n="vls.ui.custom_field">+ 自訂鍵值</button>
+            <span style="font-size:11px;color:var(--muted);" data-i18n="vls.ui.auto_parses_booleans_true_false_numb">自動解析布林（true/false）、數字、JSON 或字串</span>
           </div>
         </details>
       </div>
@@ -373,21 +373,21 @@
       <div class="split">
         <section class="editor-col">
           <div id="tag-bar" class="tag-bar"></div>
-          <div id="ed-char-meter" class="ed-char-meter"><span class="ed-meter-left"><span id="ed-char-meter-lbl">日誌字數（無上限）</span><span id="ed-block-stats" class="ed-block-stats" style="display:none;"></span></span><span class="ed-meter-right"><span id="ed-char-meter-val" class="ed-meter-val">0 字 · 0 行</span><span id="ed-block-acts" class="ed-block-acts" style="display:none;"><button type="button" class="ed-meter-btn" id="lb-expand-all-btn" disabled>全部展開</button><button type="button" class="ed-meter-btn" id="lb-collapse-all-btn" disabled>全部收合</button></span></span></div>
-          <textarea id="log-editor" placeholder="選擇左側版本日誌或新增新版，即可在此撰寫並即時預覽 Markdown 與 Discord 發版通知..."></textarea>
+          <div id="ed-char-meter" class="ed-char-meter"><span class="ed-meter-left"><span id="ed-char-meter-lbl" data-i18n="vls.ui.log_length_unlimited">日誌字數（無上限）</span><span id="ed-block-stats" class="ed-block-stats" style="display:none;"></span></span><span class="ed-meter-right"><span id="ed-char-meter-val" class="ed-meter-val" data-i18n="vls.ui.k_0_chars_0_lines">0 字 · 0 行</span><span id="ed-block-acts" class="ed-block-acts" style="display:none;"><button type="button" class="ed-meter-btn" id="lb-expand-all-btn" disabled data-i18n="common.shared.expand_all">全部展開</button><button type="button" class="ed-meter-btn" id="lb-collapse-all-btn" disabled data-i18n="common.shared.collapse_all">全部收合</button></span></span></div>
+          <textarea id="log-editor" placeholder="選擇左側版本日誌或新增新版，即可在此撰寫並即時預覽 Markdown 與 Discord 發版通知..." data-i18n-placeholder="vls.ui.select_a_release_log_on_the_left_or"></textarea>
           <div id="log-blocks-wrap" class="azu-block-wrap log-blocks-wrap"></div>
         </section>
-        <div id="split-resizer" class="azu-splitter" title="拖曳調整欄寬（雙擊重設）"></div>
+        <div id="split-resizer" class="azu-splitter" title="拖曳調整欄寬（雙擊重設）" data-i18n-title="common.shared.drag_to_resize_columns_double_cl"></div>
         <section id="preview-col" class="preview-col">
           <div class="side-head preview-head">
-            <div class="side-tabs preview-tabs" role="tablist" aria-label="預覽模式切換">
+            <div class="side-tabs preview-tabs" role="tablist" aria-label="預覽模式切換" data-i18n-aria="vls.ui.preview_mode_switcher">
               <button class="side-tab active" id="pv-tab-md" data-pv-tab="md" type="button" role="tab" aria-selected="true">
                 <span class="ico" data-svg="book"></span>
-                <span>Markdown 即時渲染</span>
+                <span data-i18n="vls.ui.markdown_live_preview">Markdown 即時渲染</span>
               </button>
               <button class="side-tab" id="pv-tab-dc" data-pv-tab="discord" type="button" role="tab" aria-selected="false">
                 <span class="dc-dot" id="dp-dot"></span>
-                <span>Discord 預覽</span>
+                <span data-i18n="vls.ui.discord_preview">Discord 預覽</span>
                 <span class="d-tag" id="dp-tag" style="margin:0;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.35);color:var(--accent);">RELEASE</span>
               </button>
             </div>
@@ -395,13 +395,13 @@
           <div class="md-preview-stage pv-pane active" data-pv-pane="md">
             <div id="preview-toc" class="preview-toc-float">
               <div class="toc-wrap" id="toc-wrap">
-                <button type="button" class="toc-trigger-btn" id="toc-trigger-btn" title="展開／收合版本目錄">
+                <button type="button" class="toc-trigger-btn" id="toc-trigger-btn" title="展開／收合版本目錄" data-i18n-title="vls.ui.toggle_version_outline">
                   <span class="ico" data-svg="book" data-size="13px"></span>
-                  <span>目錄</span>
+                  <span data-i18n="vls.ui.toc">目錄</span>
                   <span id="preview-toc-count" style="color:var(--accent);"></span>
                 </button>
                 <div class="toc-dropdown" id="toc-dropdown">
-                  <div class="toc-dropdown-head"><span>版本日誌目錄</span><span style="font-size:10.5px;">點擊跳轉</span></div>
+                  <div class="toc-dropdown-head"><span data-i18n="vls.ui.log_outline">版本日誌目錄</span><span style="font-size:10.5px;" data-i18n="vls.ui.jump">點擊跳轉</span></div>
                   <div id="preview-toc-list" class="preview-toc-list"></div>
                 </div>
               </div>
@@ -413,9 +413,9 @@
           <div id="dc-preview-box" class="dc-preview-box pv-pane" data-pv-pane="discord">
             <div class="dc-preview-body">
               <div class="dc-pane-head">
-                <span class="dc-hidden-pill" id="dp-hidden-pill">隱藏不推播</span>
+                <span class="dc-hidden-pill" id="dp-hidden-pill" data-i18n="vls.ui.hidden_no_notify">隱藏不推播</span>
               </div>
-              <div id="dc-hidden-notice" class="dc-hidden-notice">此版本已設為隱藏草稿（hidden: true 或 no_track: true），正式發版時將略過 GitHub Release 與 Discord 推播，以下僅供預覽。</div>
+              <div id="dc-hidden-notice" class="dc-hidden-notice" data-i18n="vls.ui.this_version_is_marked_as_a_hidden_d">此版本已設為隱藏草稿（hidden: true 或 no_track: true），正式發版時將略過 GitHub Release 與 Discord 推播，以下僅供預覽。</div>
               <div class="dc-limit-row" id="dc-limit-row">
                 <span class="dc-limit-pill ok" id="dcLimTotalPill">總字數 <strong id="dcLimTotal">0 / 6000</strong></span>
                 <span class="dc-limit-pill ok" id="dcLimDescPill">描述 <strong id="dcLimDesc">0 / 4000</strong></span>
@@ -430,7 +430,7 @@
       </div>
     </main>
     <section id="full-embed-pane" class="full-pane">
-      <iframe id="embed-tab-iframe" aria-label="Discord Embed 樣式編輯器"></iframe>
+      <iframe id="embed-tab-iframe" aria-label="Discord Embed 樣式編輯器" data-i18n-aria="vls.ui.discord_embed_studio"></iframe>
     </section>
     <section id="full-workflow-pane" class="full-pane">
       <iframe id="workflow-tab-iframe" aria-label="Workflow Setup Wizard"></iframe>
@@ -442,18 +442,18 @@
     <div class="build-dialog-head">
       <div class="row" style="gap:8px;align-items:center;">
         <span id="build-output-badge" class="pill ok">OK</span>
-        <strong id="build-output-title">建置輸出</strong>
+        <strong id="build-output-title" data-i18n="vls.ui.build_output">建置輸出</strong>
         <span id="build-output-meta" class="muted" style="font-size:12px;"></span>
       </div>
-      <button id="build-output-close-x" class="azu-btn" type="button" title="關閉"><span class="ico" data-svg="x"></span></button>
+      <button id="build-output-close-x" class="azu-btn" type="button" title="關閉" data-i18n-title="common.action.close"><span class="ico" data-svg="x"></span></button>
     </div>
     <div class="build-dialog-body">
       <div id="build-output-cmd" class="build-dialog-cmd"></div>
       <pre id="build-output-log" class="build-dialog-log"></pre>
     </div>
     <div class="build-dialog-foot">
-      <button id="build-output-rerun" class="azu-btn primary" type="button"><span class="ico" data-svg="refresh"></span><span>重新執行</span></button>
-      <button id="build-output-close" class="azu-btn" type="button"><span>關閉</span></button>
+      <button id="build-output-rerun" class="azu-btn primary" type="button"><span class="ico" data-svg="refresh"></span><span data-i18n="vls.ui.re_run">重新執行</span></button>
+      <button id="build-output-close" class="azu-btn" type="button"><span data-i18n="common.action.close">關閉</span></button>
     </div>
   </dialog>
 
@@ -461,19 +461,19 @@
     <div class="build-dialog-head">
       <div class="row" style="gap:8px;align-items:center;">
         <span class="ico" data-svg="check"></span>
-        <strong>發版前檢查與一條龍精靈</strong>
-        <span id="pf-overall-pill" class="pill">檢查中</span>
+        <strong data-i18n="vls.ui.pre_release_check_release_wizard">發版前檢查與一條龍精靈</strong>
+        <span id="pf-overall-pill" class="pill" data-i18n="common.shared.checking">檢查中</span>
       </div>
       <div class="row" style="gap:6px;">
-        <button id="pf-prepare-btn" class="azu-btn primary" type="button" title="自動同步版號、更新版本快照並執行建置驗證">
+        <button id="pf-prepare-btn" class="azu-btn primary" type="button" title="自動同步版號、更新版本快照並執行建置驗證" data-i18n-title="vls.ui.auto_sync_version_update_snapshot_an">
           <span class="ico" data-svg="sparkle"></span>
-          <span>一鍵準備（步驟 1～3）</span>
+          <span data-i18n="vls.ui.quick_prepare_steps_1_3">一鍵準備（步驟 1～3）</span>
         </button>
-        <button id="pf-recheck-btn" class="azu-btn" type="button" title="重新掃描發版前狀態">
+        <button id="pf-recheck-btn" class="azu-btn" type="button" title="重新掃描發版前狀態" data-i18n-title="vls.ui.re_scan_pre_release_status">
           <span class="ico" data-svg="refresh"></span>
-          <span>重新檢查</span>
+          <span data-i18n="vls.ui.re_check">重新檢查</span>
         </button>
-        <button id="pf-close-x" class="azu-btn" type="button" title="關閉"><span class="ico" data-svg="x"></span></button>
+        <button id="pf-close-x" class="azu-btn" type="button" title="關閉" data-i18n-title="common.action.close"><span class="ico" data-svg="x"></span></button>
       </div>
     </div>
     <div class="build-dialog-body pf-body">
@@ -482,28 +482,28 @@
         <div id="pf-left" class="pf-left">
           <div id="pf-cards" class="pf-cards"></div>
         </div>
-        <div id="pf-main-splitter" class="azu-splitter pf-main-splitter" data-split-key="vls_pf_left_w" data-split-var="--pf-left-w" data-split-min="280" data-split-max="560" data-split-other-min="420" title="拖曳調整左右寬度（雙擊重設）"></div>
+        <div id="pf-main-splitter" class="azu-splitter pf-main-splitter" data-split-key="vls_pf_left_w" data-split-var="--pf-left-w" data-split-min="280" data-split-max="560" data-split-other-min="420" title="拖曳調整左右寬度（雙擊重設）" data-i18n-title="common.shared.drag_to_resize_panes_double_clic"></div>
         <div id="pf-right" class="pf-right">
           <div class="pf-right-tabs" role="tablist">
             <button id="pf-tab-diff" class="pf-right-tab active" type="button" role="tab" aria-selected="true" data-pf-tab="diff">
-              <span>變更檢視 &amp; Diff</span>
+              <span data-i18n="vls.ui.changes_diff">變更檢視 &amp; Diff</span>
               <span id="pf-tab-diff-cnt" class="pill">0</span>
             </button>
             <button id="pf-tab-term" class="pf-right-tab" type="button" role="tab" aria-selected="false" data-pf-tab="term">
-              <span>終端機即時輸出</span>
-              <span id="pf-term-status" class="pill">待機</span>
+              <span data-i18n="vls.ui.live_terminal_output">終端機即時輸出</span>
+              <span id="pf-term-status" class="pill" data-i18n="vls.ui.idle">待機</span>
             </button>
           </div>
           <div id="pf-pane-diff" class="pf-right-pane active" data-pf-pane="diff"></div>
           <div id="pf-pane-term" class="pf-right-pane" data-pf-pane="term">
             <div id="pf-term-wrap" class="pf-term-wrap">
               <div class="pf-term-head">
-                <span>終端機即時輸出預覽</span>
+                <span data-i18n="vls.ui.live_terminal_output_preview">終端機即時輸出預覽</span>
                 <div class="row" style="gap:6px;">
-                  <button id="pf-term-stop" class="azu-btn danger" type="button" style="display:none;padding:2px 9px;font-size:11px;">停止</button>
-                  <button id="pf-term-copy" class="azu-btn" type="button" style="padding:2px 8px;font-size:11px;" title="複製目前終端機輸出內容">複製</button>
-                  <button id="pf-term-toggle" class="azu-btn" type="button" style="padding:2px 8px;font-size:11px;">收合</button>
-                  <button id="pf-term-clear" class="azu-btn" type="button" style="padding:2px 8px;font-size:11px;">清除</button>
+                  <button id="pf-term-stop" class="azu-btn danger" type="button" style="display:none;padding:2px 9px;font-size:11px;" data-i18n="common.shared.stop">停止</button>
+                  <button id="pf-term-copy" class="azu-btn" type="button" style="padding:2px 8px;font-size:11px;" title="複製目前終端機輸出內容" data-i18n-title="vls.ui.copy_current_terminal_output" data-i18n="common.action.copy">複製</button>
+                  <button id="pf-term-toggle" class="azu-btn" type="button" style="padding:2px 8px;font-size:11px;" data-i18n="common.shared.collapse">收合</button>
+                  <button id="pf-term-clear" class="azu-btn" type="button" style="padding:2px 8px;font-size:11px;" data-i18n="common.shared.clear">清除</button>
                 </div>
               </div>
               <pre id="pf-live-term" class="pf-term-log"></pre>
@@ -513,17 +513,17 @@
       </div>
     </div>
     <div class="build-dialog-foot">
-      <span id="pf-foot-note" class="muted" style="font-size:11.5px;margin-right:auto;">建議依序完成 1～4 步後再推送至遠端</span>
-      <span id="pf-busy-pill" class="pf-busy-pill"><span id="pf-busy-label">處理中</span><span class="loading-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></span>
-      <button id="pf-quick-pr-btn" class="azu-btn" type="button" style="display:none;" title="切換至 Git 工作台並開啟快速 PR 與合併精靈"><span>前往快速 PR 合併 →</span></button>
-      <button id="pf-close-btn" class="azu-btn" type="button"><span>關閉</span></button>
+      <span id="pf-foot-note" class="muted" style="font-size:11.5px;margin-right:auto;" data-i18n="vls.ui.recommended_complete_steps_1_4_in_or">建議依序完成 1～4 步後再推送至遠端</span>
+      <span id="pf-busy-pill" class="pf-busy-pill"><span id="pf-busy-label" data-i18n="vls.ui.working">處理中</span><span class="loading-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></span>
+      <button id="pf-quick-pr-btn" class="azu-btn" type="button" style="display:none;" title="切換至 Git 工作台並開啟快速 PR 與合併精靈" data-i18n-title="vls.ui.switch_to_git_workbench_and_open_qui"><span data-i18n="vls.ui.quick_pr_merge">前往快速 PR 合併 →</span></button>
+      <button id="pf-close-btn" class="azu-btn" type="button"><span data-i18n="common.action.close">關閉</span></button>
     </div>
   </dialog>
 
   <dialog id="sec-cfg-dialog" class="build-dialog sec-cfg-dialog" aria-labelledby="sec-cfg-dialog-title">
     <div class="build-dialog-head">
-      <strong id="sec-cfg-dialog-title">自訂小節與分組模板</strong>
-      <button type="button" class="azu-btn" id="sec-cfg-x-btn" title="關閉" aria-label="關閉">
+      <strong id="sec-cfg-dialog-title" data-i18n="vls.ui.customize_section_scope_presets">自訂小節與分組模板</strong>
+      <button type="button" class="azu-btn" id="sec-cfg-x-btn" title="關閉" data-i18n-title="common.action.close" aria-label="關閉" data-i18n-aria="common.action.close">
         <span class="ico" data-svg="x"></span>
       </button>
     </div>
@@ -531,7 +531,7 @@
       <div id="sec-cfg-panel" class="sec-cfg-panel"></div>
     </div>
     <div class="build-dialog-foot">
-      <button type="button" class="azu-btn" id="sec-cfg-close"><span>關閉</span></button>
+      <button type="button" class="azu-btn" id="sec-cfg-close"><span data-i18n="common.action.close">關閉</span></button>
     </div>
   </dialog>
 
@@ -539,12 +539,12 @@
     <div class="guide-modal">
       <div class="guide-head">
         <div class="guide-head-left">
-          <strong id="guideModalTitle">工具使用說明書</strong>
+          <strong id="guideModalTitle" data-i18n="common.shared.tool_user_guide">工具使用說明書</strong>
           <span class="ver-pill" id="guideVersionPill">…</span>
         </div>
-        <button type="button" class="azu-btn" id="closeGuideBtn">關閉</button>
+        <button type="button" class="azu-btn" id="closeGuideBtn" data-i18n="common.action.close">關閉</button>
       </div>
-      <div class="guide-body" id="guideBody">載入中…</div>
+      <div class="guide-body" id="guideBody" data-i18n="common.status.loading">載入中…</div>
     </div>
   </div>
 

@@ -57,13 +57,13 @@ function syncAuthorStatusPill() {
   const chk = getProfileCheck();
   if (pill) {
     if (chk.unresolvedAuthor) {
-      pill.textContent = _tr('缺少作者名稱');
+      pill.textContent = azuT('exif.author_name_missing', '缺少作者名稱');
       pill.className = 'azu-pill warn';
     } else if (chk.hasAny) {
-      pill.textContent = chk.author || _tr('已設定版權宣告');
+      pill.textContent = chk.author || azuT('exif.copyright_configured', '已設定版權宣告');
       pill.className = 'azu-pill ok';
     } else {
-      pill.textContent = _tr('尚未設定');
+      pill.textContent = azuT('common.shared.not_set', '尚未設定');
       pill.className = 'azu-pill';
     }
   }
@@ -72,17 +72,17 @@ function syncAuthorStatusPill() {
   if (pvEl) {
     if (chk.unresolvedAuthor) {
       pvEl.className = 'sign-preview-text warn';
-      pvEl.textContent = _tr('版權模板包含 {author}，請先填寫「作者名稱」才能寫入。');
+      pvEl.textContent = azuT('exif.copyright_template_uses_fill_in_auth', '版權模板包含 {author}，請先填寫「作者名稱」才能寫入。');
       if (copyBtn) copyBtn.disabled = true;
     } else if (!chk.hasAny) {
       pvEl.className = 'sign-preview-text muted';
-      pvEl.textContent = _tr('實際寫入預覽：尚未設定（請填寫作者名稱或點上方快速模板）。');
+      pvEl.textContent = azuT('exif.preview_not_configured_enter_author', '實際寫入預覽：尚未設定（請填寫作者名稱或點上方快速模板）。');
       if (copyBtn) copyBtn.disabled = true;
     } else {
       pvEl.className = 'sign-preview-text';
       const parts = [];
-      if (chk.author) parts.push(`${_tr('作者：')}${chk.author}`);
-      if (chk.renderedCopy) parts.push(`${_tr('版權：')}${chk.renderedCopy}`);
+      if (chk.author) parts.push(`${azuT('exif.author', '作者：')}${chk.author}`);
+      if (chk.renderedCopy) parts.push(`${azuT('exif.copyright', '版權：')}${chk.renderedCopy}`);
       const sep = (typeof window.azuGetLang === 'function' && window.azuGetLang() !== 'zh') ? '  |  ' : ' ｜ ';
       pvEl.textContent = parts.join(sep);
       if (copyBtn) copyBtn.disabled = false;
@@ -156,24 +156,24 @@ function updateStripBtn() {
   if (stripBtn) {
     stripBtn.disabled = !state.hasPil || stripCount === 0;
     const sp = stripBtn.querySelector('span:last-child');
-    if (sp) sp.textContent = stripCount ? _tr(`清理已勾選 EXIF (${stripCount})`) : _tr('清理已勾選 EXIF');
-    if (!state.hasPil) setBtnTip(stripBtn, '缺少 Pillow 套件，無法清理點陣圖 EXIF');
-    else if (stripCount === 0) setBtnTip(stripBtn, '目前勾選的圖片沒有可清理的點陣 EXIF（SVG 不需清理 EXIF）');
-    else setBtnTip(stripBtn, '清理已勾選點陣圖的 EXIF／GPS／中繼資料（清理前自動備份）');
+    if (sp) sp.textContent = stripCount ? azuT('exif.clean_selected_exif', { p1: stripCount }, '清理已勾選 EXIF ({p1})') : azuT('exif.strip_selected_exif', '清理已勾選 EXIF');
+    if (!state.hasPil) setBtnTip(stripBtn, azuT('exif.pillow_is_not_installed_cannot_strip', '缺少 Pillow 套件，無法清理點陣圖 EXIF'));
+    else if (stripCount === 0) setBtnTip(stripBtn, azuT('exif.selected_images_have_no_strippable_r', '目前勾選的圖片沒有可清理的點陣 EXIF（SVG 不需清理 EXIF）'));
+    else setBtnTip(stripBtn, azuT('exif.strip_exif_gps_metadata_from_selecte', '清理已勾選點陣圖的 EXIF／GPS／中繼資料（清理前自動備份）'));
   }
   const signBtn = document.getElementById('signSelBtn');
   if (signBtn) {
     signBtn.disabled = signCount === 0;
     const sp = signBtn.querySelector('span:last-child');
-    if (sp) sp.textContent = signCount ? _tr(`寫入作者資訊 (${signCount})`) : _tr('寫入作者資訊');
+    if (sp) sp.textContent = signCount ? azuT('exif.write_author_metadata', { p1: signCount }, '寫入作者資訊 ({p1})') : azuT('exif.write_author_info', '寫入作者資訊');
     if (signCount === 0) {
-      setBtnTip(signBtn, checkedEls.length ? '已勾選的圖片為他人版權（已鎖定）或缺少 Pillow 無法寫入' : '請先勾選至少一張要寫入的圖片');
+      setBtnTip(signBtn, checkedEls.length ? azuT('exif.selected_locked_or_no_pil', '已勾選的圖片為他人版權（已鎖定）或缺少 Pillow 無法寫入') : azuT('exif.select_at_least_one_image_to_sign', '請先勾選至少一張要寫入的圖片'));
     } else if (!chk.hasAny) {
-      setBtnTip(signBtn, '尚未設定作者名稱或版權宣告，點擊展開設定面板');
+      setBtnTip(signBtn, azuT('exif.author_or_copyright_not_configured_y', '尚未設定作者名稱或版權宣告，點擊展開設定面板'));
     } else if (chk.unresolvedAuthor) {
-      setBtnTip(signBtn, '版權模板包含 {author}，請先填寫作者名稱（點擊展開設定）');
+      setBtnTip(signBtn, azuT('exif.copyright_template_uses_click_to_fil', '版權模板包含 {author}，請先填寫作者名稱（點擊展開設定）'));
     } else {
-      setBtnTip(signBtn, '為已勾選圖片寫入作者／版權簽章（寫入前自動備份）');
+      setBtnTip(signBtn, azuT('exif.write_author_copyright_metadata_to_s', '為已勾選圖片寫入作者／版權簽章（寫入前自動備份）'));
     }
   }
   const unclaimedSignable = state.items.filter(it => classifyOwnership(it) === 'unclaimed' && canSignItem(it)).length;
@@ -182,10 +182,10 @@ function updateStripBtn() {
   const signAll = document.getElementById('signAllUnsignedBtn');
   if (signAll) {
     signAll.disabled = unclaimedSignable === 0;
-    if (unclaimedSignable === 0) setBtnTip(signAll, '目前沒有可寫入的未簽章圖片');
-    else if (!chk.hasAny) setBtnTip(signAll, '尚未設定作者名稱或版權宣告，點擊展開設定面板');
-    else if (chk.unresolvedAuthor) setBtnTip(signAll, '版權模板包含 {author}，請先填寫作者名稱');
-    else setBtnTip(signAll, '一鍵為所有未簽章圖片補齊作者／版權資訊（寫入前自動備份）');
+    if (unclaimedSignable === 0) setBtnTip(signAll, azuT('exif.no_signable_unsigned_images_found', '目前沒有可寫入的未簽章圖片'));
+    else if (!chk.hasAny) setBtnTip(signAll, azuT('exif.author_or_copyright_not_configured_y', '尚未設定作者名稱或版權宣告，點擊展開設定面板'));
+    else if (chk.unresolvedAuthor) setBtnTip(signAll, azuT('exif.copyright_template_uses_fill_in_auth_2', '版權模板包含 {author}，請先填寫作者名稱'));
+    else setBtnTip(signAll, azuT('exif.write_author_copyright_metadata_to_a', '一鍵為所有未簽章圖片補齊作者／版權資訊（寫入前自動備份）'));
   }
   if (state.floatBar) {
     state.floatBar.update(checkedEls.length);
@@ -203,13 +203,13 @@ function openExifHandoff() {
   const rels = getCheckedExifRels();
   const targetDir = (document.getElementById('targetDir')?.value || '').trim();
   state.handoffDock.setContext({
-    title: rels.length ? `EXIF 跨工具傳遞（${rels.length} 張）` : 'EXIF 跨工具傳遞',
-    summary: '將目前目錄或已勾選圖片直接送往其他媒體工具繼續處理：',
-    items: rels.length ? rels.slice(0, 6).concat(rels.length > 6 ? [`+${rels.length - 6} 張`] : []) : (targetDir ? [targetDir] : []),
+    title: rels.length ? azuT('exif.exif_cross_tool_handoff_image_s', { p1: rels.length }, 'EXIF 跨工具傳遞（{p1} 張）') : azuT('exif.exif_cross_tool_handoff', 'EXIF 跨工具傳遞'),
+    summary: azuT('exif.send_current_folder_or_selected_imag', '將目前目錄或已勾選圖片直接送往其他媒體工具繼續處理：'),
+    items: rels.length ? rels.slice(0, 6).concat(rels.length > 6 ? [azuT('exif.more', { p1: rels.length - 6 }, '+{p1} 張')] : []) : (targetDir ? [targetDir] : []),
     actions: window.azuBuildHandoffActions('azu_exif_inspector', { target_dir: targetDir, items: rels }, [
-      { label: '送往 WebP 轉換', target: 'azu_webp_converter', onClick: () => toast('已將目錄傳遞至 WebP 轉換器') },
-      { label: '送往媒體管線', target: 'azu_media_pipeline', onClick: () => toast('已將目錄傳遞至媒體發布管線') },
-      { label: '送往圖片裁切', target: 'azu_image_tool', onClick: () => toast('已將目錄傳遞至圖片工具') },
+      { label: azuT('common.shared.send_to_webp_converter', '送往 WebP 轉換'), target: 'azu_webp_converter', onClick: () => toast(azuT('exif.folder_handed_off_to_webp_converter', '已將目錄傳遞至 WebP 轉換器')) },
+      { label: azuT('common.shared.send_to_media_pipeline', '送往媒體管線'), target: 'azu_media_pipeline', onClick: () => toast(azuT('exif.folder_handed_off_to_media_publish_p', '已將目錄傳遞至媒體發布管線')) },
+      { label: azuT('exif.send_to_image_crop', '送往圖片裁切'), target: 'azu_image_tool', onClick: () => toast(azuT('exif.folder_handed_off_to_image_tool', '已將目錄傳遞至圖片工具')) },
     ]),
   });
 }
@@ -229,52 +229,52 @@ function openExifWizard() {
     const it = byRel.get(r);
     return it && canSignItem(it);
   }).length;
-  const targetDir = (document.getElementById('targetDir')?.value || '').trim() || '（尚未指定目錄）';
+  const targetDir = (document.getElementById('targetDir')?.value || '').trim() || azuT('common.shared.no_folder_selected', '（尚未指定目錄）');
   const chk = getProfileCheck();
   const preserveCopy = Boolean(document.getElementById('preserveCopyCb')?.checked);
   window.azuOpenStepperModal({
     id: 'exifWizardBackdrop',
-    title: 'EXIF 檢查與版權簽章流程精靈',
+    title: azuT('exif.exif_inspection_copyright_signing_wi', 'EXIF 檢查與版權簽章流程精靈'),
     icon: 'sparkle',
-    doneText: '關閉',
+    doneText: azuT('common.action.close', '關閉'),
     initialLog: `[EXIF Inspector] Target: ${targetDir}\nScanned: ${state.items.length} | Selected: ${rels.length} (strip=${stripCount}, sign=${signCount})\n`,
     steps: [
       {
         id: 'scan',
-        label: '目錄與作者',
-        title: '掃描目錄與作者簽章設定',
-        badge: chk.hasAny ? '已設定作者' : '未設定作者',
+        label: azuT('exif.folder_author', '目錄與作者'),
+        title: azuT('exif.scan_folder_author_signing_settings', '掃描目錄與作者簽章設定'),
+        badge: chk.hasAny ? azuT('exif.author_set', '已設定作者') : azuT('exif.author_not_set', '未設定作者'),
         state: state.items.length > 0 ? 'ok' : '',
         bodyHtml: `<div class="azu-zone is-info"><div class="azu-zone-body">`
-          + `<div>目標資料夾：<code>${esc(targetDir)}</code></div>`
-          + `<div>Pillow 狀態：<strong>${state.hasPil ? '可用（支援讀寫）' : '未安裝（僅唯讀）'}</strong> · 清理時保留版權：${preserveCopy ? '是' : '否'}</div>`
-          + `<div>作者簽章設定：${chk.hasAny ? '已就緒' : '尚未設定（寫入作者前請先填寫）'}</div>`
-          + `<div class="azu-row" style="margin-top:6px;"><button type="button" id="exWizScanBtn" class="azu-btn small">重新掃描圖片</button></div>`
+          + `<div>${azuT('common.shared.target_folder', '目標資料夾：')}<code>${esc(targetDir)}</code></div>`
+          + `<div>${azuT('exif.pillow_status', 'Pillow 狀態：')}<strong>${state.hasPil ? azuT('exif.pil_available_rw', '可用（支援讀寫）') : azuT('exif.not_installed_read_only', '未安裝（僅唯讀）')}</strong> · ${esc(azuT('exif.preserve_copy_lbl', '清理時保留版權：'))}${preserveCopy ? azuT('common.status.yes', '是') : azuT('common.status.no', '否')}</div>`
+          + `<div>${esc(azuT('exif.author_sig_lbl', '作者簽章設定：'))}${chk.hasAny ? azuT('common.shared.ready', '已就緒') : azuT('exif.not_set_fill_in_before_writing_autho', '尚未設定（寫入作者前請先填寫）')}</div>`
+          + `<div class="azu-row" style="margin-top:6px;"><button type="button" id="exWizScanBtn" class="azu-btn small">${azuT('exif.rescan_images', '重新掃描圖片')}</button></div>`
           + `</div></div>`,
       },
       {
         id: 'review',
-        label: '選取檢核',
-        title: '已勾選圖片風險與數量檢核',
-        badge: `${rels.length} 張已選`,
+        label: azuT('exif.selection_check', '選取檢核'),
+        title: azuT('exif.selected_images_risk_count_check', '已勾選圖片風險與數量檢核'),
+        badge: azuT('exif.selected', { p1: rels.length }, '{p1} 張已選'),
         state: rels.length > 0 ? 'ok' : '',
         bodyHtml: `<div class="azu-zone ${stripCount > 0 ? 'is-warn' : 'is-ok'}"><div class="azu-zone-body">`
-          + `<div>已掃描總計：<strong>${state.items.length}</strong> 張 · 已勾選：<strong>${rels.length}</strong> 張</div>`
-          + `<div>可清理隱私 EXIF：<strong>${stripCount}</strong> 張 · 可寫入作者簽章：<strong>${signCount}</strong> 張</div>`
-          + `<div style="color:var(--muted);">所有清理與簽章作業都會先自動備份至中繼資料備份區，可隨時比對或還原。</div>`
+          + `<div>${azuT('exif.total_scanned', '已掃描總計：')}<strong>${state.items.length}</strong> ${azuT('exif.image_s_selected', '張 · 已勾選：')}<strong>${rels.length}</strong> ${azuT('common.shared.image_s', '張')}</div>`
+          + `<div>${azuT('exif.privacy_exif_cleanable', '可清理隱私 EXIF：')}<strong>${stripCount}</strong> ${azuT('exif.image_s_author_signable', '張 · 可寫入作者簽章：')}<strong>${signCount}</strong> ${azuT('common.shared.image_s', '張')}</div>`
+          + `<div style="color:var(--muted);">${azuT('exif.all_cleanup_and_signing_operations_a', '所有清理與簽章作業都會先自動備份至中繼資料備份區，可隨時比對或還原。')}</div>`
           + `</div></div>`,
       },
       {
         id: 'exec',
-        label: '執行與接續',
-        title: '批次處理與跨工具接續',
-        badge: (stripCount > 0 || signCount > 0) ? '就緒' : '等待勾選',
+        label: azuT('exif.run_handoff', '執行與接續'),
+        title: azuT('exif.batch_processing_cross_tool_handoff', '批次處理與跨工具接續'),
+        badge: (stripCount > 0 || signCount > 0) ? azuT('common.status.ready', '就緒') : azuT('exif.waiting_for_selection', '等待勾選'),
         bodyHtml: `<div class="azu-zone is-accent"><div class="azu-zone-body">`
-          + `<div>可於此直接執行 EXIF 清理或寫入作者資訊，完成後可將圖片交接至 WebP 轉換器或媒體發布管線。</div>`
+          + `<div>${azuT('exif.run_exif_cleanup_or_write_author_met', '可於此直接執行 EXIF 清理或寫入作者資訊，完成後可將圖片交接至 WebP 轉換器或媒體發布管線。')}</div>`
           + `<div class="azu-row" style="margin-top:6px;">`
-          + `<button type="button" id="exWizStripBtn" class="azu-btn small danger" ${(!state.hasPil || stripCount === 0) ? 'disabled' : ''}>清理 EXIF (${stripCount})</button>`
-          + `<button type="button" id="exWizSignBtn" class="azu-btn small primary" ${signCount === 0 ? 'disabled' : ''}>寫入作者 (${signCount})</button>`
-          + `<button type="button" id="exWizHandoffBtn" class="azu-btn small">開啟跨工具傳遞</button>`
+          + `<button type="button" id="exWizStripBtn" class="azu-btn small danger" ${(!state.hasPil || stripCount === 0) ? 'disabled' : ''}>${esc(azuT('exif.btn_clean_exif_cnt', { p1: stripCount }, '清理 EXIF ({p1})'))}</button>`
+          + `<button type="button" id="exWizSignBtn" class="azu-btn small primary" ${signCount === 0 ? 'disabled' : ''}>${esc(azuT('exif.btn_write_author_cnt', { p1: signCount }, '寫入作者 ({p1})'))}</button>`
+          + `<button type="button" id="exWizHandoffBtn" class="azu-btn small">${azuT('exif.open_cross_tool_handoff', '開啟跨工具傳遞')}</button>`
           + `</div></div></div>`,
       },
     ],
@@ -282,7 +282,7 @@ function openExifWizard() {
       document.getElementById('exWizScanBtn')?.addEventListener('click', async () => {
         ctrl.appendLog('[Scan] Scanning images...\n');
         await runScan();
-        ctrl.setStepState('scan', 'ok', `${state.items.length} 張`);
+        ctrl.setStepState('scan', 'ok', azuT('exif.image_s_2', { p1: state.items.length }, '{p1} 張'));
         ctrl.appendLog(`[Scan] Done. Total=${state.items.length}\n`);
       });
       document.getElementById('exWizStripBtn')?.addEventListener('click', async () => {
@@ -316,21 +316,21 @@ function openDetail(item) {
   }
   const dim = (item.width && item.height) ? `${item.width}×${item.height}` : '—';
   document.getElementById('detKv').innerHTML = `
-    <div class="k">${esc(_tr('格式／尺寸'))}</div><div>${esc(item.format || item.ext)} · ${esc(dim)} · ${item.size_kb} KB</div>
-    <div class="k">${esc(_tr('作者'))}</div><div>${item.author ? esc(item.author) : `<span style="color:var(--muted);">${esc(_tr('未找到作者資訊'))}</span>`}${item.author_source ? ` <span class="copy-src">[${esc(item.author_source)}]</span>` : ''}</div>
-    <div class="k">${esc(_tr('版權'))}</div><div>${item.copyright ? esc(item.copyright) : `<span style="color:var(--muted);">${esc(_tr('未找到版權資訊'))}</span>`}${item.copyright_source ? ` <span class="copy-src">[${esc(item.copyright_source)}]</span>` : ''}</div>
-    <div class="k">${esc(_tr('資料區塊'))}</div><div>${(item.chunks && item.chunks.length) ? item.chunks.map(c => `<span class="azu-pill">${esc(c)}</span>`).join(' ') : '—'}</div>
-    ${item.error ? `<div class="k">${esc(_tr('錯誤'))}</div><div style="color:var(--err);">${esc(item.error)}</div>` : ''}
+    <div class="k">${esc(azuT('exif.format_size', '格式／尺寸'))}</div><div>${esc(item.format || item.ext)} · ${esc(dim)} · ${item.size_kb} KB</div>
+    <div class="k">${esc(azuT('exif.author_2', '作者'))}</div><div>${item.author ? esc(item.author) : `<span style="color:var(--muted);">${esc(azuT('exif.no_author_metadata_found', '未找到作者資訊'))}</span>`}${item.author_source ? ` <span class="copy-src">[${esc(item.author_source)}]</span>` : ''}</div>
+    <div class="k">${esc(azuT('exif.copyright_2', '版權'))}</div><div>${item.copyright ? esc(item.copyright) : `<span style="color:var(--muted);">${esc(azuT('exif.no_copyright_metadata_found', '未找到版權資訊'))}</span>`}${item.copyright_source ? ` <span class="copy-src">[${esc(item.copyright_source)}]</span>` : ''}</div>
+    <div class="k">${esc(azuT('exif.chunks', '資料區塊'))}</div><div>${(item.chunks && item.chunks.length) ? item.chunks.map(c => `<span class="azu-pill">${esc(c)}</span>`).join(' ') : '—'}</div>
+    ${item.error ? `<div class="k">${esc(azuT('common.shared.error', '錯誤'))}</div><div style="color:var(--err);">${esc(item.error)}</div>` : ''}
   `;
   const ex = item.exif_entries || [];
   document.getElementById('detExifWrap').innerHTML = ex.length
-    ? `<div style="font-size:12px;font-weight:600;margin-bottom:5px;color:var(--text-soft);">${esc(_tr('EXIF 欄位'))} (${ex.length})</div>
+    ? `<div style="font-size:12px;font-weight:600;margin-bottom:5px;color:var(--text-soft);">${esc(azuT('exif.exif_tags', 'EXIF 欄位'))} (${ex.length})</div>
        <table class="azu-table" style="border:1px solid var(--border);"><thead><tr><th style="width:70px;">Tag</th><th style="width:180px;">Name</th><th>Value</th></tr></thead>
        <tbody>${ex.map(e => `<tr><td><code>${esc(e.tag)}</code></td><td>${esc(e.name)}</td><td style="word-break:break-all;">${esc(e.value)}</td></tr>`).join('')}</tbody></table>`
     : '';
   const tf = item.text_fields || [];
   document.getElementById('detTextWrap').innerHTML = tf.length
-    ? `<div style="font-size:12px;font-weight:600;margin-bottom:5px;color:var(--text-soft);">${esc(_tr('文字中繼欄位'))} (${tf.length})</div>
+    ? `<div style="font-size:12px;font-weight:600;margin-bottom:5px;color:var(--text-soft);">${esc(azuT('exif.text_metadata_fields', '文字中繼欄位'))} (${tf.length})</div>
        <table class="azu-table" style="border:1px solid var(--border);"><thead><tr><th style="width:180px;">Field</th><th>Value</th></tr></thead>
        <tbody>${tf.map(f => `<tr><td><code>${esc(f.name)}</code></td><td style="word-break:break-all;">${esc(f.value)}</td></tr>`).join('')}</tbody></table>`
     : '';
@@ -369,7 +369,7 @@ function renderList() {
     });
   }
   if (!filtered.length) {
-    body.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">${esc(_tr('沒有符合條件的圖片檔案。'))}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">${esc(azuT('exif.no_matching_image_files_found', '沒有符合條件的圖片檔案。'))}</td></tr>`;
     document.getElementById('chkAll').checked = false;
     updateStripBtn();
     return;
@@ -379,12 +379,12 @@ function renderList() {
     const badges = [];
     const ownership = classifyOwnership(it);
     if (it.has_gps) badges.push('<span class="azu-pill err">GPS</span>');
-    if (ownership === 'mine') badges.push(`<span class="azu-pill ok">${esc(_tr('本人作品'))}</span>`);
-    else if (ownership === 'third_party') badges.push(`<span class="azu-pill warn" title="${esc(_tr('偵測到非本人的作者／版權資訊，已自動鎖定防止誤改'))}">${esc(_tr('他人版權（已鎖定）'))}</span>`);
+    if (ownership === 'mine') badges.push(`<span class="azu-pill ok">${esc(azuT('exif.mine', '本人作品'))}</span>`);
+    else if (ownership === 'third_party') badges.push(`<span class="azu-pill warn" title="${esc(azuT('exif.detected_non_owner_author_copyright', '偵測到非本人的作者／版權資訊，已自動鎖定防止誤改'))}">${esc(azuT('exif.third_party_locked', '他人版權（已鎖定）'))}</span>`);
     else if (it.has_metadata) badges.push('<span class="azu-pill warn">EXIF</span>');
-    else badges.push(`<span class="azu-pill">${esc(_tr('乾淨'))}</span>`);
+    else badges.push(`<span class="azu-pill">${esc(azuT('common.shared.clean', '乾淨'))}</span>`);
     if (it.ext === '.svg') badges.push('<span class="azu-pill">SVG</span>');
-    if (it.has_backup) badges.push(`<button type="button" class="azu-pill ok backup-pill-btn" data-open-backup="${esc(it.rel_path)}" title="${esc(_tr('點此檢視並比對 EXIF 備份'))}">${esc(_tr('有備份'))}</button>`);
+    if (it.has_backup) badges.push(`<button type="button" class="azu-pill ok backup-pill-btn" data-open-backup="${esc(it.rel_path)}" title="${esc(azuT('exif.click_to_view_and_compare_exif_backu', '點此檢視並比對 EXIF 備份'))}">${esc(azuT('exif.backed_up', '有備份'))}</button>`);
 
     const copyHtml = it.has_copyright
       ? `<div class="copy-meta">${it.author ? `<div><strong>${esc(it.author)}</strong></div>` : ''}${it.copyright ? `<div>${esc(it.copyright)}</div>` : ''}</div>`
@@ -400,7 +400,7 @@ function renderList() {
       <td><div class="tag-list">${badges.join('')}</div></td>
       <td>${copyHtml}</td>
       <td><div class="tag-list">${chunks}</div><div style="font-size:11px;color:var(--muted);margin-top:3px;word-break:break-all;">${tagSummary}</div></td>
-      <td><button type="button" class="azu-btn small det-btn" data-idx="${idx}">${esc(_tr('詳情'))}</button></td>
+      <td><button type="button" class="azu-btn small det-btn" data-idx="${idx}">${esc(azuT('exif.details', '詳情'))}</button></td>
     </tr>`;
   }).join('');
   body.querySelectorAll('.row-chk').forEach(cb => cb.addEventListener('change', updateStripBtn));
@@ -460,7 +460,7 @@ function syncAuthorFilterSelect() {
     state.authorSig = '';
   }
   const totalSigned = entries.reduce((sum, [, n]) => sum + n, 0);
-  sel.innerHTML = `<option value="">${esc(_tr('全部作者簽章'))} (${totalSigned})</option>` +
+  sel.innerHTML = `<option value="">${esc(azuT('exif.all_author_signatures', '全部作者簽章'))} (${totalSigned})</option>` +
     entries.map(([key, cnt]) => {
       const full = labels.get(key) || '';
       const shortTxt = full.length > 42 ? `${full.slice(0, 40)}…` : full;
@@ -474,15 +474,15 @@ function renderStatsRow() {
   const res = state.scanStats;
   const row = document.getElementById('statsRow');
   if (!res || !row) return;
-  const tipFilter = esc(_tr('點擊篩選對應圖片'));
+  const tipFilter = esc(azuT('exif.click_to_filter_matching_images', '點擊篩選對應圖片'));
   row.innerHTML =
-    `<button type="button" class="azu-pill stat-pill" data-stat-filter="all" data-tooltip="${tipFilter}">${esc(_tr('總計'))}: ${res.total}</button>` +
-    `<button type="button" class="azu-pill ok stat-pill" data-stat-filter="signed" data-tooltip="${tipFilter}">${esc(_tr('有簽章'))}: ${res.with_copyright}</button>` +
-    `<button type="button" class="azu-pill stat-pill" data-stat-filter="unsigned" data-tooltip="${tipFilter}">${esc(_tr('無簽章'))}: ${res.without_copyright}</button>` +
-    `<button type="button" class="azu-pill warn stat-pill" data-stat-filter="meta" data-tooltip="${tipFilter}">${esc(_tr('中繼資料'))}: ${res.with_metadata}</button>` +
+    `<button type="button" class="azu-pill stat-pill" data-stat-filter="all" data-tooltip="${tipFilter}">${esc(azuT('exif.total', '總計'))}: ${res.total}</button>` +
+    `<button type="button" class="azu-pill ok stat-pill" data-stat-filter="signed" data-tooltip="${tipFilter}">${esc(azuT('exif.signed', '有簽章'))}: ${res.with_copyright}</button>` +
+    `<button type="button" class="azu-pill stat-pill" data-stat-filter="unsigned" data-tooltip="${tipFilter}">${esc(azuT('exif.unsigned', '無簽章'))}: ${res.without_copyright}</button>` +
+    `<button type="button" class="azu-pill warn stat-pill" data-stat-filter="meta" data-tooltip="${tipFilter}">${esc(azuT('exif.metadata', '中繼資料'))}: ${res.with_metadata}</button>` +
     `<button type="button" class="azu-pill err stat-pill" data-stat-filter="gps" data-tooltip="${tipFilter}">GPS: ${res.with_gps}</button>` +
-    `<span class="azu-pill">${esc(res.has_pil ? _tr('Pillow 就緒') : _tr('僅標準庫掃描'))}</span>` +
-    (res.truncated ? `<span class="azu-pill warn">${esc(_tr('已達掃描上限（部分圖片未顯示）'))}</span>` : '');
+    `<span class="azu-pill">${esc(res.has_pil ? azuT('exif.pillow_ready', 'Pillow 就緒') : azuT('exif.stdlib_scan_only', '僅標準庫掃描'))}</span>` +
+    (res.truncated ? `<span class="azu-pill warn">${esc(azuT('exif.scan_limit_reached_truncated', '已達掃描上限（部分圖片未顯示）'))}</span>` : '');
   row.querySelectorAll('.stat-pill').forEach(btn => {
     btn.addEventListener('click', () => {
       const next = btn.getAttribute('data-stat-filter') || 'all';
@@ -504,8 +504,8 @@ function syncStatPillActive() {
 
 async function runScan() {
   const target_dir = (document.getElementById('targetDir').value || '').trim();
-  if (!target_dir) { toast('請先輸入目標資料夾路徑', true); return; }
-  const res = await window.azuFetch('/api/exif/scan', { method: 'POST', body: { target_dir }, label: '正在掃描圖片 EXIF' });
+  if (!target_dir) { toast(azuT('exif.please_enter_a_target_folder_path_fi', '請先輸入目標資料夾路徑'), true); return; }
+  const res = await window.azuFetch('/api/exif/scan', { method: 'POST', body: { target_dir }, label: azuT('exif.scanning_image_exif', '正在掃描圖片 EXIF') });
   state.targetDir = res.target_dir;
   state.items = res.items || [];
   state.hasPil = !!res.has_pil;
@@ -526,7 +526,7 @@ async function runScan() {
   renderList();
 }
 
-const LEGAL_DISCLAIMER_ZH = '【免責聲明】使用本工具寫入或變更中繼資料前，請確認您為該圖片之合法權利人或已取得適當授權；因擅自篡改、移除或冒用他人著作權標示所衍生之一切法律責任，概由使用者自行承擔，與本工具提供者無涉。另請留意，EXIF／XMP／SVG 權屬欄位均屬明文中繼資料，僅供標示與聲明之用，寫入後不具防止第三方修改、覆寫或移除之技術效力。';
+function getLegalDisclaimer() { return azuT('exif.disclaimer_before_writing_or_modifyi', '【免責聲明】使用本工具寫入或變更中繼資料前，請確認您為該圖片之合法權利人或已取得適當授權；因擅自篡改、移除或冒用他人著作權標示所衍生之一切法律責任，概由使用者自行承擔，與本工具提供者無涉。另請留意，EXIF／XMP／SVG 權屬欄位均屬明文中繼資料，僅供標示與聲明之用，寫入後不具防止第三方修改、覆寫或移除之技術效力。'); }
 
 async function runBatchedExifOp({ url, paths, baseLabel, errorFallback, buildBody, onBatchResult }) {
   if (state.busy || !paths.length) return { cancelled: false, aborted: true };
@@ -557,16 +557,16 @@ async function runStrip() {
     });
   if (!rel_paths.length) return;
   const preserve = document.getElementById('preserveCopyCb').checked;
-  const note = preserve ? _tr('（保留作者與版權簽章）') : _tr('（會一併清除作者與版權簽章）');
-  if (!(await window.azuConfirm(_tr(`確定要清理 ${rel_paths.length} 張圖片的中繼資料嗎？${note}清理前會自動備份至 .azu-backups/。`) + '\n\n' + _tr(LEGAL_DISCLAIMER_ZH)))) return;
+  const note = preserve ? azuT('exif.author_copyright_signature_will_be_p', '（保留作者與版權簽章）') : azuT('exif.author_copyright_signature_will_also', '（會一併清除作者與版權簽章）');
+  if (!(await window.azuConfirm(azuT('exif.clean_metadata_on_image_s_automatica', { p1: rel_paths.length, p2: note }, '確定要清理 {p1} 張圖片的中繼資料嗎？{p2}清理前會自動備份至 .azu-backups/。') + '\n\n' + getLegalDisclaimer()))) return;
   let totalCount = 0;
   let skipRo = 0;
   let backupDir = '';
   const { cancelled } = await runBatchedExifOp({
     url: '/api/exif/strip',
     paths: rel_paths,
-    baseLabel: _tr('正在備份並清理 EXIF'),
-    errorFallback: _tr('清理 EXIF 時發生錯誤'),
+    baseLabel: azuT('exif.backing_up_stripping_exif', '正在備份並清理 EXIF'),
+    errorFallback: azuT('exif.error_while_stripping_exif', '清理 EXIF 時發生錯誤'),
     buildBody: (batch) => ({
       target_dir: state.targetDir,
       rel_paths: batch,
@@ -582,13 +582,13 @@ async function runStrip() {
     },
   });
   if (cancelled) {
-    toast(`已取消清理（已完成 ${totalCount} 張）`);
+    toast(azuT('exif.cleanup_cancelled_image_s_completed', { p1: totalCount }, '已取消清理（已完成 {p1} 張）'));
   } else if (totalCount === 0 && skipRo > 0) {
-    toast(`略過 ${skipRo} 張唯讀／動態圖片，未修改任何檔案`);
+    toast(azuT('exif.skipped_read_only_animated_image_s_n', { p1: skipRo }, '略過 {p1} 張唯讀／動態圖片，未修改任何檔案'));
   } else if (skipRo > 0) {
-    toast(`已清理 ${totalCount} 張（略過 ${skipRo} 張唯讀／動態圖，已備份至 ${backupDir}）`);
+    toast(azuT('exif.cleaned_image_s_skipped_read_only_an', { p1: totalCount, p2: skipRo, p3: backupDir }, '已清理 {p1} 張（略過 {p2} 張唯讀／動態圖，已備份至 {p3}）'));
   } else {
-    toast(`已清理 ${totalCount} 張圖片中繼資料（已備份至 ${backupDir}）`);
+    toast(azuT('exif.cleaned_metadata_on_image_s_backed_u', { p1: totalCount, p2: backupDir }, '已清理 {p1} 張圖片中繼資料（已備份至 {p2}）'));
   }
   await runScan();
 }
@@ -598,8 +598,8 @@ async function runSign(relPaths) {
   const chk = getProfileCheck();
   if (!chk.hasAny || chk.unresolvedAuthor) {
     toast(chk.unresolvedAuthor
-      ? '版權模板包含 {author}，請先在「作者簽章設定」填寫作者名稱'
-      : '請先在「作者簽章設定」填寫作者名稱或版權宣告', true);
+      ? azuT('exif.template_needs_author', '版權模板包含 {author}，請先在「作者簽章設定」填寫作者名稱')
+      : azuT('exif.please_enter_an_author_name_or_copyr', '請先在「作者簽章設定」填寫作者名稱或版權宣告'), true);
     const panel = document.getElementById('authorPanel');
     if (panel) panel.open = true;
     const inp = document.getElementById('authorNameInput');
@@ -622,7 +622,7 @@ async function runSign(relPaths) {
       return it && canSignItem(it);
     });
   if (!paths.length) return;
-  if (!(await window.azuConfirm(_tr(`確定要為 ${paths.length} 張圖片寫入作者／版權資訊嗎？寫入前會自動備份至 .azu-backups/，他人版權檔案將自動跳過。`) + '\n\n' + _tr(LEGAL_DISCLAIMER_ZH)))) return;
+  if (!(await window.azuConfirm(azuT('exif.write_author_copyright_metadata_to_i', { p1: paths.length }, '確定要為 {p1} 張圖片寫入作者／版權資訊嗎？寫入前會自動備份至 .azu-backups/，他人版權檔案將自動跳過。') + '\n\n' + getLegalDisclaimer()))) return;
   let totalCount = 0;
   let skipTp = 0;
   let skipRo = 0;
@@ -630,8 +630,8 @@ async function runSign(relPaths) {
   const { cancelled } = await runBatchedExifOp({
     url: '/api/exif/sign',
     paths,
-    baseLabel: _tr('正在備份並寫入作者資訊'),
-    errorFallback: _tr('寫入作者資訊時發生錯誤'),
+    baseLabel: azuT('exif.backing_up_writing_author_metadata', '正在備份並寫入作者資訊'),
+    errorFallback: azuT('exif.error_while_writing_author_metadata', '寫入作者資訊時發生錯誤'),
     buildBody: (batch) => ({
       target_dir: state.targetDir,
       rel_paths: batch,
@@ -648,13 +648,13 @@ async function runSign(relPaths) {
     },
   });
   if (cancelled) {
-    toast(`已取消寫入（已完成 ${totalCount} 張）`);
+    toast(azuT('exif.write_cancelled_image_s_completed', { p1: totalCount }, '已取消寫入（已完成 {p1} 張）'));
   } else if (totalCount === 0) {
-    toast(skipTp ? `略過 ${skipTp} 張他人版權圖片，未修改任何檔案` : '未修改任何圖片檔案', true);
+    toast(skipTp ? azuT('exif.skipped_third_party_copyrighted_imag', { p1: skipTp }, '略過 {p1} 張他人版權圖片，未修改任何檔案') : azuT('exif.no_image_files_were_modified', '未修改任何圖片檔案'), true);
   } else if (skipTp > 0 || skipRo > 0) {
-    toast(`已寫入 ${totalCount} 張（略過 ${skipTp + skipRo} 張受保護或唯讀圖片，已備份至 ${backupDir}）`);
+    toast(azuT('exif.wrote_image_s_skipped_protected_read', { p1: totalCount, p2: skipTp + skipRo, p3: backupDir }, '已寫入 {p1} 張（略過 {p2} 張受保護或唯讀圖片，已備份至 {p3}）'));
   } else {
-    toast(`已寫入 ${totalCount} 張圖片作者資訊（已備份至 ${backupDir}）`);
+    toast(azuT('exif.wrote_author_metadata_to_image_s_bac', { p1: totalCount, p2: backupDir }, '已寫入 {p1} 張圖片作者資訊（已備份至 {p2}）'));
   }
   await runScan();
 }
@@ -708,14 +708,14 @@ document.querySelectorAll('#authorPanel .tpl-chip[data-suffix]').forEach(btn => 
 });
 document.getElementById('copyCopyrightSymBtn').onclick = async () => {
   const ok = window.azuCopyText ? await window.azuCopyText('©') : false;
-  toast(ok ? '已複製 ©' : '無法存取剪貼簿', !ok);
+  toast(ok ? azuT('exif.copied_copyright', '已複製 ©') : azuT('common.shared.unable_to_access_clipboard', '無法存取剪貼簿'), !ok);
 };
 document.getElementById('copyPreviewBtn').onclick = async () => {
   const chk = getProfileCheck();
   const txt = chk.renderedCopy || chk.author;
   if (!txt) return;
   const ok = window.azuCopyText ? await window.azuCopyText(txt) : false;
-  toast(ok ? '已複製預覽文字' : '無法存取剪貼簿', !ok);
+  toast(ok ? azuT('exif.copied_preview_text', '已複製預覽文字') : azuT('common.shared.unable_to_access_clipboard', '無法存取剪貼簿'), !ok);
 };
 document.getElementById('clearAuthorBtn').onclick = () => {
   ['authorNameInput', 'copyrightTplInput', 'authorAliasesInput'].forEach(id => {
@@ -749,7 +749,7 @@ function syncBackupBtn() {
   const btn = document.getElementById('openBackupsBtn');
   if (!btn) return;
   const sp = btn.querySelector('span:last-child');
-  const base = _tr('備份管理');
+  const base = azuT('exif.backups', '備份管理');
   if (sp) sp.textContent = state.backupCount > 0 ? `${base} (${state.backupCount})` : base;
 }
 
@@ -772,16 +772,16 @@ function renderBackupList() {
     return hay.includes(q);
   });
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:16px;">${esc(_tr('目前尚無中繼資料備份。'))}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:16px;">${esc(azuT('exif.no_metadata_backups_stored_yet', '目前尚無中繼資料備份。'))}</td></tr>`;
     const allCb = document.getElementById('backupChkAll');
     if (allCb) allCb.checked = false;
     updateBackupSelBtns();
     return;
   }
   tbody.innerHTML = rows.map(it => {
-    const opLabel = it.op === 'strip' ? _tr('清理前') : (it.op === 'sign' ? _tr('寫入前') : (it.op || '—'));
-    const sig = it.author || it.copyright || _tr('無簽章');
-    const missBadge = it.exists ? '' : `<span class="azu-pill err" style="margin-left:4px;">${esc(_tr('原檔不存在'))}</span>`;
+    const opLabel = it.op === 'strip' ? azuT('exif.before_strip', '清理前') : (it.op === 'sign' ? azuT('exif.before_sign', '寫入前') : (it.op || '—'));
+    const sig = it.author || it.copyright || azuT('exif.unsigned', '無簽章');
+    const missBadge = it.exists ? '' : `<span class="azu-pill err" style="margin-left:4px;">${esc(azuT('exif.file_missing', '原檔不存在'))}</span>`;
     return `<tr>
       <td><input type="checkbox" class="bk-row-chk" value="${esc(it.rel_path)}" /></td>
       <td style="word-break:break-all;"><code>${esc(it.rel_path)}</code>${missBadge}</td>
@@ -789,9 +789,9 @@ function renderBackupList() {
       <td><span class="azu-pill">${esc(opLabel)}</span></td>
       <td style="font-size:11.5px;word-break:break-word;">${esc(sig)}</td>
       <td style="white-space:nowrap;">
-        <button type="button" class="azu-btn small bk-cmp-btn" data-rel="${esc(it.rel_path)}">${esc(_tr('比對'))}</button>
-        <button type="button" class="azu-btn small primary bk-rst-btn" data-rel="${esc(it.rel_path)}" ${it.exists ? '' : 'disabled'}>${esc(_tr('採用'))}</button>
-        <button type="button" class="azu-btn small danger bk-del-btn" data-rel="${esc(it.rel_path)}">${esc(_tr('刪除'))}</button>
+        <button type="button" class="azu-btn small bk-cmp-btn" data-rel="${esc(it.rel_path)}">${esc(azuT('exif.compare', '比對'))}</button>
+        <button type="button" class="azu-btn small primary bk-rst-btn" data-rel="${esc(it.rel_path)}" ${it.exists ? '' : 'disabled'}>${esc(azuT('exif.adopt', '採用'))}</button>
+        <button type="button" class="azu-btn small danger bk-del-btn" data-rel="${esc(it.rel_path)}">${esc(azuT('common.action.delete', '刪除'))}</button>
       </td>
     </tr>`;
   }).join('');
@@ -806,12 +806,12 @@ function renderBackupList() {
 
 async function openBackupManager(focusRel = '') {
   const target_dir = state.targetDir || (document.getElementById('targetDir')?.value || '').trim();
-  if (!target_dir) { toast('請先輸入目標資料夾路徑', true); return; }
+  if (!target_dir) { toast(azuT('exif.please_enter_a_target_folder_path_fi', '請先輸入目標資料夾路徑'), true); return; }
   state.targetDir = target_dir;
   const res = await window.azuFetch('/api/exif/backups/list', {
     method: 'POST',
     body: { target_dir },
-    label: '正在讀取 EXIF 備份清單',
+    label: azuT('exif.loading_exif_backup_list', '正在讀取 EXIF 備份清單'),
   });
   state.backups = res.items || [];
   state.backupCount = Number(res.count || state.backups.length);
@@ -830,27 +830,27 @@ async function compareBackupItem(relPath) {
   const res = await window.azuFetch('/api/exif/backups/compare', {
     method: 'POST',
     body: { target_dir: state.targetDir, rel_path: relPath },
-    label: '正在比對備份與目前檔案',
+    label: azuT('exif.comparing_backup_with_current_file', '正在比對備份與目前檔案'),
   });
   state.compareRel = relPath;
   const pane = document.getElementById('backupComparePane');
   if (!pane) return;
   const statusPill = !res.exists
-    ? `<span class="azu-pill err">${esc(_tr('原檔不存在'))}</span>`
+    ? `<span class="azu-pill err">${esc(azuT('exif.file_missing', '原檔不存在'))}</span>`
     : (res.has_diff
-      ? `<span class="azu-pill warn">${esc(_tr('與目前檔案有差異'))}</span>`
-      : `<span class="azu-pill ok">${esc(_tr('與目前檔案一致'))}</span>`);
+      ? `<span class="azu-pill warn">${esc(azuT('exif.differs_from_current_file', '與目前檔案有差異'))}</span>`
+      : `<span class="azu-pill ok">${esc(azuT('exif.matches_current_file', '與目前檔案一致'))}</span>`);
   const diffs = res.diffs || [];
   const rowsHtml = diffs.length
     ? diffs.map(d => {
         const cls = d.status === 'changed' ? 'diff-row-changed' : (d.status === 'removed' ? 'diff-row-removed' : (d.status === 'added' ? 'diff-row-added' : ''));
         const badge = d.status === 'changed'
-          ? `<span class="azu-pill warn">${esc(_tr('已變更'))}</span>`
+          ? `<span class="azu-pill warn">${esc(azuT('exif.changed', '已變更'))}</span>`
           : (d.status === 'removed'
-            ? `<span class="azu-pill err">${esc(_tr('備份獨有'))}</span>`
+            ? `<span class="azu-pill err">${esc(azuT('exif.backup_only', '備份獨有'))}</span>`
             : (d.status === 'added'
-              ? `<span class="azu-pill ok">${esc(_tr('目前新增'))}</span>`
-              : `<span class="azu-pill">${esc(_tr('相同'))}</span>`));
+              ? `<span class="azu-pill ok">${esc(azuT('exif.current_only', '目前新增'))}</span>`
+              : `<span class="azu-pill">${esc(azuT('exif.same', '相同'))}</span>`));
         return `<tr class="${cls}">
           <td style="white-space:nowrap;"><code>${esc(d.label)}</code></td>
           <td style="word-break:break-word;">${esc(d.backup || '—')}</td>
@@ -858,27 +858,27 @@ async function compareBackupItem(relPath) {
           <td>${badge}</td>
         </tr>`;
       }).join('')
-    : `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:10px;">${esc(_tr('備份與目前檔案皆無中繼資料欄位。'))}</td></tr>`;
+    : `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:10px;">${esc(azuT('exif.neither_the_backup_nor_the_current_f', '備份與目前檔案皆無中繼資料欄位。'))}</td></tr>`;
 
   pane.innerHTML = `
     <div class="backup-compare-head">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
         <code style="font-size:12.5px;word-break:break-all;">${esc(relPath)}</code>
         ${statusPill}
-        <span style="font-size:11.5px;color:var(--muted);">${esc(_tr('備份時間'))}：${esc(res.backup?.saved_at || '—')}</span>
+        <span style="font-size:11.5px;color:var(--muted);">${esc(azuT('exif.backup_time', '備份時間'))}：${esc(res.backup?.saved_at || '—')}</span>
       </div>
       <div class="azu-row" style="gap:6px;">
-        <button type="button" class="azu-btn small primary" id="cmpRestoreBtn" ${res.exists ? '' : 'disabled'}>${esc(_tr('採用此備份（還原 EXIF）'))}</button>
-        <button type="button" class="azu-btn small danger" id="cmpDeleteBtn">${esc(_tr('刪除此備份'))}</button>
+        <button type="button" class="azu-btn small primary" id="cmpRestoreBtn" ${res.exists ? '' : 'disabled'}>${esc(azuT('exif.adopt_backup_restore_exif', '採用此備份（還原 EXIF）'))}</button>
+        <button type="button" class="azu-btn small danger" id="cmpDeleteBtn">${esc(azuT('exif.delete_backup', '刪除此備份'))}</button>
       </div>
     </div>
     <table class="azu-table" style="border:1px solid var(--border);background:var(--panel);">
       <thead>
         <tr>
-          <th style="width:22%;">${esc(_tr('欄位'))}</th>
-          <th style="width:33%;">${esc(_tr('備份內容'))}</th>
-          <th style="width:33%;">${esc(_tr('目前檔案'))}</th>
-          <th style="width:12%;">${esc(_tr('狀態'))}</th>
+          <th style="width:22%;">${esc(azuT('exif.field', '欄位'))}</th>
+          <th style="width:33%;">${esc(azuT('exif.backup_value', '備份內容'))}</th>
+          <th style="width:33%;">${esc(azuT('exif.current_file', '目前檔案'))}</th>
+          <th style="width:12%;">${esc(azuT('common.shared.status', '狀態'))}</th>
         </tr>
       </thead>
       <tbody>${rowsHtml}</tbody>
@@ -892,14 +892,14 @@ async function compareBackupItem(relPath) {
 
 async function restoreBackupPaths(relPaths) {
   if (state.busy || !relPaths || !relPaths.length) return;
-  if (!(await window.azuConfirm(_tr(`確定要採用 ${relPaths.length} 張圖片的 EXIF 備份並覆寫目前中繼資料嗎？`)))) return;
+  if (!(await window.azuConfirm(azuT('exif.restore_exif_backups_for_image_s_and', { p1: relPaths.length }, '確定要採用 {p1} 張圖片的 EXIF 備份並覆寫目前中繼資料嗎？')))) return;
   let totalCount = 0;
   let failCnt = 0;
   const { cancelled } = await runBatchedExifOp({
     url: '/api/exif/backups/restore',
     paths: relPaths,
-    baseLabel: _tr('正在還原 EXIF 中繼資料'),
-    errorFallback: _tr('還原 EXIF 中繼資料時發生錯誤'),
+    baseLabel: azuT('exif.restoring_exif_metadata', '正在還原 EXIF 中繼資料'),
+    errorFallback: azuT('exif.error_while_restoring_exif_metadata', '還原 EXIF 中繼資料時發生錯誤'),
     buildBody: (batch) => ({ target_dir: state.targetDir, rel_paths: batch }),
     onBatchResult: (res) => {
       totalCount += Number(res.count || 0);
@@ -907,13 +907,13 @@ async function restoreBackupPaths(relPaths) {
     },
   });
   if (cancelled) {
-    toast(`已取消還原（已完成 ${totalCount} 張）`);
+    toast(azuT('exif.restore_cancelled_image_s_completed', { p1: totalCount }, '已取消還原（已完成 {p1} 張）'));
   } else if (totalCount > 0 && failCnt > 0) {
-    toast(`已還原 ${totalCount} 張圖片中繼資料（${failCnt} 張略過或失敗）`);
+    toast(azuT('exif.restored_metadata_for_image_s_skippe', { p1: totalCount, p2: failCnt }, '已還原 {p1} 張圖片中繼資料（{p2} 張略過或失敗）'));
   } else if (totalCount > 0) {
-    toast(`已還原 ${totalCount} 張圖片中繼資料`);
+    toast(azuT('exif.restored_metadata_for_image_s', { p1: totalCount }, '已還原 {p1} 張圖片中繼資料'));
   } else {
-    toast('未還原任何圖片中繼資料', true);
+    toast(azuT('exif.no_image_metadata_was_restored', '未還原任何圖片中繼資料'), true);
   }
   await runScan();
   if (document.getElementById('exifBackupModal').classList.contains('show')) {
@@ -924,8 +924,8 @@ async function restoreBackupPaths(relPaths) {
 async function deleteBackupPaths(relPaths, deleteAll) {
   if (state.busy) return;
   const msg = deleteAll
-    ? _tr('確定要清空此資料夾的全部 EXIF 備份嗎？此動作無法復原。')
-    : _tr(`確定要刪除 ${relPaths.length} 筆 EXIF 備份嗎？`);
+    ? azuT('exif.clear_all_exif_backups_for_this_fold', '確定要清空此資料夾的全部 EXIF 備份嗎？此動作無法復原。')
+    : azuT('exif.delete_exif_backup_s', { p1: relPaths.length }, '確定要刪除 {p1} 筆 EXIF 備份嗎？');
   if (!(await window.azuConfirm(msg, { danger: true }))) return;
   state.busy = true;
   let res;
@@ -933,12 +933,12 @@ async function deleteBackupPaths(relPaths, deleteAll) {
     res = await window.azuFetch('/api/exif/backups/delete', {
       method: 'POST',
       body: { target_dir: state.targetDir, rel_paths: relPaths || [], delete_all: !!deleteAll },
-      label: '正在刪除 EXIF 備份',
+      label: azuT('exif.deleting_exif_backups', '正在刪除 EXIF 備份'),
     });
   } finally {
     state.busy = false;
   }
-  toast(`已刪除 ${res.deleted || 0} 筆 EXIF 備份`);
+  toast(azuT('exif.deleted_exif_backup_s', { p1: res.deleted || 0 }, '已刪除 {p1} 筆 EXIF 備份'));
   if (deleteAll || (state.compareRel && (relPaths || []).includes(state.compareRel))) {
     state.compareRel = '';
   }
@@ -991,17 +991,17 @@ document.getElementById('btnExifWizard')?.addEventListener('click', openExifWiza
 document.addEventListener('DOMContentLoaded', async () => {
   loadAuthorProfile();
   if (typeof window.azuCreateHandoffDock === 'function') {
-    state.handoffDock = window.azuCreateHandoffDock({ title: 'EXIF 跨工具傳遞' });
+    state.handoffDock = window.azuCreateHandoffDock({ get title() { return azuT('exif.exif_cross_tool_handoff', 'EXIF 跨工具傳遞'); } });
   }
   if (typeof window.azuCreateFloatingActionBar === 'function') {
     state.floatBar = window.azuCreateFloatingActionBar({
-      formatCount: (n) => `已選 ${n} 張`,
-      clearLabel: '清除選取',
+      formatCount: (n) => azuT('exif.selected_2', { p1: n }, '已選 {p1} 張'),
+      clearLabel: azuT('common.shared.clear_selection', '清除選取'),
       actions: [
-        { id: 'strip', label: '清理 EXIF', variant: 'danger', onClick: () => runStrip() },
-        { id: 'sign', label: '寫入作者資訊', variant: 'primary', onClick: () => runSign(false) },
-        { id: 'wizard', label: '流程精靈', onClick: () => openExifWizard() },
-        { id: 'handoff', label: '送往其他工具', onClick: () => openExifHandoff() },
+        { id: 'strip', label: azuT('exif.strip_exif', '清理 EXIF'), variant: 'danger', onClick: () => runStrip() },
+        { id: 'sign', label: azuT('exif.write_author_info', '寫入作者資訊'), variant: 'primary', onClick: () => runSign(false) },
+        { id: 'wizard', label: azuT('common.shared.workflow_wizard', '流程精靈'), onClick: () => openExifWizard() },
+        { id: 'handoff', label: azuT('common.shared.send_to_another_tool', '送往其他工具'), onClick: () => openExifHandoff() },
       ],
       onClear: () => {
         document.querySelectorAll('.row-chk:checked').forEach(c => { c.checked = false; });
@@ -1024,7 +1024,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (handoff && handoff.target_dir) {
     const inp = document.getElementById('targetDir');
     if (inp) inp.value = String(handoff.target_dir);
-    toast('已接收來自其他工具的目錄交接');
+    toast(azuT('common.shared.received_folder_handoff_from_ano', '已接收來自其他工具的目錄交接'));
     await runScan();
   }
   if (window.azuBindTableSort) {
@@ -1040,7 +1040,7 @@ if (window.azuBindBrowseFolder) {
     document.getElementById('browseDirBtn'),
     document.getElementById('targetDir'),
     () => runScan(),
-    { errorMessage: '無法開啟資料夾選擇視窗' }
+    { errorMessage: azuT('exif.unable_to_open_folder_picker_dialog', '無法開啟資料夾選擇視窗') }
   );
 }
 

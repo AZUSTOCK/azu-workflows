@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="azu-base-ui" content="1" />
-  <title>AZUSTOCK · Git 工作台</title>
+  <title data-i18n="gw.ui.page_title">AZUSTOCK · Git 工作台</title>
   <link rel="stylesheet" href="/assets/git_wb/git_workbench.css">
 </head>
 <body class="azu-viewport-lock">
@@ -13,141 +13,141 @@
       <div class="azu-row" style="justify-content:space-between;align-items:center;">
         <div style="min-width:0;flex:1 1 280px;">
           <h1 style="margin:0;font-size:17px;display:flex;align-items:center;gap:8px;">
-            <span data-svg="github"></span><span>Git 工作台</span>
+            <span data-svg="github"></span><span data-i18n="gw.ui.git_workbench">Git 工作台</span>
           </h1>
         </div>
         <div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">
-          <span id="gwTopGhBadge" class="azu-pill ok" style="display:none;align-items:center;gap:5px;padding:2px 8px 2px 4px;font-size:11.5px;cursor:pointer;" title="目前已登入的 GitHub 帳號（點擊前往 GitHub 操作）"></span>
-          <button type="button" id="toggleTermBtn" class="azu-btn small"><span data-svg="monitor"></span><span>終端機</span><span id="termBadge" class="gw-term-dot" style="display:none;" title="終端機有未讀錯誤"></span></button>
-          <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="git-workbench"><span data-svg="book"></span><span>使用說明書</span></button>
-          <button type="button" id="dlJsonBtn" class="azu-btn small"><span data-svg="download"></span><span>下載 JSON</span></button>
-          <button type="button" id="refreshBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span>重新掃描</span></button>
+          <span id="gwTopGhBadge" class="azu-pill ok" style="display:none;align-items:center;gap:5px;padding:2px 8px 2px 4px;font-size:11.5px;cursor:pointer;" title="目前已登入的 GitHub 帳號（點擊前往 GitHub 操作）" data-i18n-title="gw.ui.signed_in_github_account_click_to"></span>
+          <button type="button" id="toggleTermBtn" class="azu-btn small"><span data-svg="monitor"></span><span data-i18n="gw.ui.terminal">終端機</span><span id="termBadge" class="gw-term-dot" style="display:none;" title="終端機有未讀錯誤" data-i18n-title="gw.ui.unread_terminal_error"></span></button>
+          <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="git-workbench"><span data-svg="book"></span><span data-i18n="common.shared.user_guide">使用說明書</span></button>
+          <button type="button" id="dlJsonBtn" class="azu-btn small"><span data-svg="download"></span><span data-i18n="common.shared.download_json">下載 JSON</span></button>
+          <button type="button" id="refreshBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span data-i18n="common.shared.rescan">重新掃描</span></button>
         </div>
       </div>
 
       <div class="azu-row" style="margin-top:6px;gap:6px;flex-wrap:wrap;">
         <select id="repoSel" class="azu-select" style="max-width:260px;"></select>
-        <input id="targetDir" class="azu-input mono" style="flex:1;min-width:220px;" placeholder="輸入 Git 專案根目錄路徑…" />
+        <input id="targetDir" class="azu-input mono" style="flex:1;min-width:220px;" placeholder="輸入 Git 專案根目錄路徑…" data-i18n-placeholder="gw.ui.enter_git_repository_root_path" />
       </div>
 
       <div id="statsRow" class="azu-stats is-compact"></div>
 
       <div id="gwTabs" class="gw-tabs">
-        <button type="button" class="azu-btn small primary" data-tab="changes"><span data-svg="doc"></span><span>工作區變更</span></button>
-        <button type="button" class="azu-btn small" data-tab="stash"><span data-svg="save"></span><span>Stash 暫存</span></button>
-        <button type="button" class="azu-btn small" data-tab="branches"><span data-svg="gitBranch"></span><span>分支管理</span></button>
-        <button type="button" class="azu-btn small" data-tab="commits"><span data-svg="clock"></span><span>分支樹與 Commit Diff</span></button>
-        <button type="button" class="azu-btn small" data-tab="tags"><span data-svg="tag"></span><span>Tag 管理</span></button>
-        <button type="button" class="azu-btn small" data-tab="github"><span data-svg="github"></span><span>GitHub 操作</span></button>
-        <button type="button" class="azu-btn small" data-tab="rules"><span data-svg="folder"></span><span>規則預覽</span></button>
-        <button type="button" class="azu-btn small" data-tab="advanced"><span data-svg="sparkle"></span><span>進階工具</span></button>
+        <button type="button" class="azu-btn small primary" data-tab="changes"><span data-svg="doc"></span><span data-i18n="gw.ui.working_tree">工作區變更</span></button>
+        <button type="button" class="azu-btn small" data-tab="stash"><span data-svg="save"></span><span data-i18n="common.shared.stash">Stash 暫存</span></button>
+        <button type="button" class="azu-btn small" data-tab="branches"><span data-svg="gitBranch"></span><span data-i18n="gw.ui.branches">分支管理</span></button>
+        <button type="button" class="azu-btn small" data-tab="commits"><span data-svg="clock"></span><span data-i18n="gw.ui.branch_tree_commit_diff">分支樹與 Commit Diff</span></button>
+        <button type="button" class="azu-btn small" data-tab="tags"><span data-svg="tag"></span><span data-i18n="gw.ui.tags">Tag 管理</span></button>
+        <button type="button" class="azu-btn small" data-tab="github"><span data-svg="github"></span><span data-i18n="gw.ui.github_actions_pr">GitHub 操作</span></button>
+        <button type="button" class="azu-btn small" data-tab="rules"><span data-svg="folder"></span><span data-i18n="gw.ui.rule_preview">規則預覽</span></button>
+        <button type="button" class="azu-btn small" data-tab="advanced"><span data-svg="sparkle"></span><span data-i18n="gw.ui.advanced_tools">進階工具</span></button>
       </div>
     </div>
 
     <div id="initRepoCard" class="azu-card" style="display:none;flex:0 0 auto;margin-bottom:0;overflow-y:auto;">
       <div class="azu-row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
         <div>
-          <strong style="font-size:14px;">此資料夾尚未建立 Git 儲存庫</strong>
-          <div style="font-size:12px;color:var(--muted);margin-top:3px;">可直接在此初始化 Git 並設定預設分支、遠端 origin 與第一筆初始 Commit。</div>
+          <strong style="font-size:14px;" data-i18n="gw.ui.this_folder_is_not_a_git">此資料夾尚未建立 Git 儲存庫</strong>
+          <div style="font-size:12px;color:var(--muted);margin-top:3px;" data-i18n="gw.ui.initialize_git_directly_here_with_a">可直接在此初始化 Git 並設定預設分支、遠端 origin 與第一筆初始 Commit。</div>
         </div>
-        <span class="azu-pill warn">尚未初始化</span>
+        <span class="azu-pill warn" data-i18n="gw.ui.not_initialized">尚未初始化</span>
       </div>
       <div class="gw-init-grid">
         <label class="gw-init-field">
-          <span>預設分支名稱</span>
+          <span data-i18n="gw.ui.default_branch_name">預設分支名稱</span>
           <input id="initBranchInput" class="azu-input mono" value="main" placeholder="main" />
         </label>
         <label class="gw-init-field">
-          <span>遠端 origin 網址（選填）</span>
+          <span data-i18n="gw.ui.remote_origin_url_optional">遠端 origin 網址（選填）</span>
           <input id="initRemoteInput" class="azu-input mono" placeholder="https://github.com/owner/repo.git" />
         </label>
       </div>
       <div class="azu-row" style="margin-top:10px;gap:10px;align-items:center;flex-wrap:wrap;">
         <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
-          <input id="initCommitChk" type="checkbox" /><span>同時建立第一筆初始 Commit</span>
+          <input id="initCommitChk" type="checkbox" /><span data-i18n="gw.ui.create_initial_commit">同時建立第一筆初始 Commit</span>
         </label>
-        <input id="initCommitMsg" class="azu-input" style="flex:1;min-width:200px;max-width:360px;" value="Initial commit" placeholder="初始 Commit 訊息" />
-        <button type="button" id="initRepoBtn" class="azu-btn primary small"><span data-svg="plus"></span><span>初始化 Git 儲存庫</span></button>
-        <button type="button" id="openInitWizBtn" class="azu-btn small" title="開啟四步驟初始化與首次推送精靈"><span data-svg="sparkle"></span><span>初始化引導精靈</span></button>
+        <input id="initCommitMsg" class="azu-input" style="flex:1;min-width:200px;max-width:360px;" value="Initial commit" placeholder="初始 Commit 訊息" data-i18n-placeholder="gw.ui.initial_commit_message" />
+        <button type="button" id="initRepoBtn" class="azu-btn primary small"><span data-svg="plus"></span><span data-i18n="gw.ui.initialize_git_repository">初始化 Git 儲存庫</span></button>
+        <button type="button" id="openInitWizBtn" class="azu-btn small" title="開啟四步驟初始化與首次推送精靈" data-i18n-title="gw.ui.open_4_step_repo_init_first"><span data-svg="sparkle"></span><span data-i18n="gw.ui.init_wizard">初始化引導精靈</span></button>
       </div>
     </div>
 
     <div id="panel-changes" class="gw-panel active">
       <div id="gwOpBanner" class="gw-op-banner" style="display:none;">
         <div class="azu-row" style="gap:8px;align-items:center;min-width:0;flex:1;">
-          <span class="azu-pill warn" id="gwOpBadge">衝突處理中</span>
+          <span class="azu-pill warn" id="gwOpBadge" data-i18n="gw.ui.conflict_active">衝突處理中</span>
           <span id="gwOpText" style="font-size:12px;"></span>
         </div>
         <div class="azu-row" style="gap:6px;flex-shrink:0;flex-wrap:wrap;">
           <button type="button" id="gwBisectGoodBtn" class="azu-btn small ok" style="display:none;">Bisect Good</button>
           <button type="button" id="gwBisectBadBtn" class="azu-btn small warn" style="display:none;">Bisect Bad</button>
           <button type="button" id="gwBisectSkipBtn" class="azu-btn small" style="display:none;">Skip</button>
-          <button type="button" id="gwBisectResetBtn" class="azu-btn small danger" style="display:none;">結束 Bisect</button>
-          <button type="button" id="gwContinueOpBtn" class="azu-btn small primary"><span data-svg="check"></span><span>繼續操作</span></button>
-          <button type="button" id="gwAbortOpBtn" class="azu-btn small danger"><span data-svg="x"></span><span>中止目前操作</span></button>
+          <button type="button" id="gwBisectResetBtn" class="azu-btn small danger" style="display:none;" data-i18n="gw.ui.end_bisect">結束 Bisect</button>
+          <button type="button" id="gwContinueOpBtn" class="azu-btn small primary"><span data-svg="check"></span><span data-i18n="gw.ui.continue_operation">繼續操作</span></button>
+          <button type="button" id="gwAbortOpBtn" class="azu-btn small danger"><span data-svg="x"></span><span data-i18n="gw.ui.abort_current_operation">中止目前操作</span></button>
         </div>
       </div>
       <div class="gw-split">
         <div class="azu-card">
           <div class="gw-changes-head">
             <div class="azu-row" style="gap:5px;min-width:0;flex-wrap:nowrap;">
-              <div class="azu-seg" id="changesViewSeg" role="tablist" aria-label="檢視模式">
-                <button type="button" class="azu-seg-btn active" data-changes-view="flat">清單</button>
-                <button type="button" class="azu-seg-btn" data-changes-view="tree">變更樹</button>
-                <button type="button" class="azu-seg-btn" data-changes-view="explorer">檔案總管</button>
+              <div class="azu-seg" id="changesViewSeg" role="tablist" aria-label="檢視模式" data-i18n-aria="gw.ui.view_mode">
+                <button type="button" class="azu-seg-btn active" data-changes-view="flat" data-i18n="common.shared.list">清單</button>
+                <button type="button" class="azu-seg-btn" data-changes-view="tree" data-i18n="gw.ui.change_tree">變更樹</button>
+                <button type="button" class="azu-seg-btn" data-changes-view="explorer" data-i18n="gw.ui.explorer">檔案總管</button>
               </div>
             </div>
             <div class="azu-row" style="gap:4px;flex-shrink:0;">
-              <button type="button" id="gwCommitBoxToggleBtn" class="azu-btn xs" style="white-space:nowrap;" title="折疊或展開提交區，讓檔案清單有更大檢視空間">折疊提交區</button>
-              <button type="button" id="undoCommitBtn" class="azu-btn xs danger" style="white-space:nowrap;flex-shrink:0;" title="將上一筆未推送 Commit 退回暫存區"><span data-svg="undo"></span><span>撤銷上筆 Commit</span></button>
+              <button type="button" id="gwCommitBoxToggleBtn" class="azu-btn xs" style="white-space:nowrap;" title="折疊或展開提交區，讓檔案清單有更大檢視空間" data-i18n-title="gw.ui.collapse_or_expand_the_commit_box" data-i18n="gw.ui.collapse_commit_box">折疊提交區</button>
+              <button type="button" id="undoCommitBtn" class="azu-btn xs danger" style="white-space:nowrap;flex-shrink:0;" title="將上一筆未推送 Commit 退回暫存區" data-i18n-title="gw.ui.reset_last_unpushed_commit_to_staging"><span data-svg="undo"></span><span data-i18n="gw.ui.undo_last_commit">撤銷上筆 Commit</span></button>
             </div>
           </div>
           <div id="gwHandoffBanner" class="azu-row" style="display:none;flex:0 0 auto;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 9px;margin-bottom:6px;border:1px solid var(--accent);border-radius:var(--radius-sm);background:var(--panel-2);font-size:12px;">
             <span id="gwHandoffBannerText" style="min-width:0;flex:1;"></span>
             <div class="azu-row" style="gap:4px;flex-shrink:0;">
-              <button type="button" id="gwHandoffOpenTagWizBtn" class="azu-btn xs primary"><span data-svg="tag"></span><span>開啟發版精靈</span></button>
-              <button type="button" id="gwHandoffDismissBtn" class="azu-btn xs" aria-label="關閉提示" title="關閉提示"><span data-svg="x"></span></button>
+              <button type="button" id="gwHandoffOpenTagWizBtn" class="azu-btn xs primary"><span data-svg="tag"></span><span data-i18n="gw.ui.open_release_wizard">開啟發版精靈</span></button>
+              <button type="button" id="gwHandoffDismissBtn" class="azu-btn xs" aria-label="關閉提示" title="關閉提示" data-i18n-aria="gw.ui.dismiss_notice" data-i18n-title="gw.ui.dismiss_notice"><span data-svg="x"></span></button>
             </div>
           </div>
           <div class="gw-commit-box" id="gwCommitBox">
             <div class="gw-commit-collapsed-bar" id="gwCommitCollapsedBar">
-              <button type="button" id="gwCommitQuickExpandBtn" class="gw-commit-quick-trigger" title="點擊展開提交區輸入 Commit 訊息">展開輸入 Commit 訊息…</button>
-              <button type="button" id="gwQuickCommitBtn" class="azu-btn xs primary" title="提交變更（若尚未填寫訊息則展開輸入框）"><span data-svg="check"></span> 提交</button>
-              <button type="button" id="gwQuickFetchBtn" class="azu-btn xs gw-fetch-btn" title="同步遠端參照（git fetch --prune）"><span data-svg="refresh"></span></button>
-              <button type="button" id="gwQuickPullBtn" class="azu-btn xs gw-pull-btn" title="快速拉取遠端更新（git pull --ff-only）"><span data-svg="arrowDown"></span> Pull</button>
-              <button type="button" id="gwQuickPushBtn" class="azu-btn xs ok" title="推送至遠端倉庫" disabled>Push</button>
+              <button type="button" id="gwCommitQuickExpandBtn" class="gw-commit-quick-trigger" title="點擊展開提交區輸入 Commit 訊息" data-i18n-title="gw.ui.click_to_expand_commit_box_and" data-i18n="gw.ui.expand_to_enter_commit_message">展開輸入 Commit 訊息…</button>
+              <button type="button" id="gwQuickCommitBtn" class="azu-btn xs primary" title="提交變更（若尚未填寫訊息則展開輸入框）" data-i18n-title="gw.ui.commit_changes_expands_input_if_message"><span data-svg="check"></span> <span data-i18n="gw.ui.commit">提交</span></button>
+              <button type="button" id="gwQuickFetchBtn" class="azu-btn xs gw-fetch-btn" title="同步遠端參照（git fetch --prune）" data-i18n-title="gw.ui.fetch_remote_refs_git_fetch_prune"><span data-svg="refresh"></span></button>
+              <button type="button" id="gwQuickPullBtn" class="azu-btn xs gw-pull-btn" title="快速拉取遠端更新（git pull --ff-only）" data-i18n-title="gw.ui.fast_forward_pull_remote_updates_git"><span data-svg="arrowDown"></span> Pull</button>
+              <button type="button" id="gwQuickPushBtn" class="azu-btn xs ok" title="推送至遠端倉庫" disabled data-i18n-title="gw.ui.push_to_remote_repository">Push</button>
             </div>
             <div class="gw-commit-expanded-body" id="gwCommitExpandedBody">
-              <textarea id="commitMsgInp" class="gw-commit-ta" rows="2" placeholder="訊息（Ctrl+Enter 直接提交）…"></textarea>
+              <textarea id="commitMsgInp" class="gw-commit-ta" rows="2" placeholder="訊息（Ctrl+Enter 直接提交）…" data-i18n-placeholder="gw.ui.message_ctrl_enter_to_commit"></textarea>
               <div class="gw-commit-split-row">
                 <div class="azu-menu-wrap gw-split-btn" id="gwCommitSplitWrap">
-                  <button type="button" id="commitBtn" class="azu-btn small primary gw-split-main" title="提交變更（Ctrl+Enter）"><span data-svg="check"></span> 提交</button>
-                  <button type="button" id="gwCommitSplitMenuBtn" class="azu-btn small primary gw-split-caret" title="更多提交與同步動作" aria-haspopup="menu" aria-expanded="false"><span data-svg="chevronDown" data-size="12px"></span></button>
+                  <button type="button" id="commitBtn" class="azu-btn small primary gw-split-main" title="提交變更（Ctrl+Enter）" data-i18n-title="gw.ui.commit_changes_ctrl_enter"><span data-svg="check"></span> <span data-i18n="gw.ui.commit">提交</span></button>
+                  <button type="button" id="gwCommitSplitMenuBtn" class="azu-btn small primary gw-split-caret" title="更多提交與同步動作" aria-haspopup="menu" aria-expanded="false" data-i18n-title="gw.ui.more_commit_and_sync_actions"><span data-svg="chevronDown" data-size="12px"></span></button>
                   <div class="azu-menu-pop" id="gwCommitSplitPop" role="menu">
-                    <button type="button" id="stageCommitBtn" class="azu-menu-item" role="menuitem" title="一鍵全部暫存並提交（git add -A &amp;&amp; commit）">全部暫存並提交</button>
-                    <button type="button" id="commitPushBtn" class="azu-menu-item" role="menuitem" title="提交變更後立即推送至遠端">提交並推送</button>
-                    <button type="button" id="stageCommitPushBtn" class="azu-menu-item" role="menuitem" title="全部暫存、提交並推送至遠端">全部暫存、提交並推送</button>
+                    <button type="button" id="stageCommitBtn" class="azu-menu-item" role="menuitem" title="一鍵全部暫存並提交（git add -A &amp;&amp; commit）" data-i18n-title="gw.ui.stage_all_and_commit_in_one" data-i18n="common.shared.stage_all_commit">全部暫存並提交</button>
+                    <button type="button" id="commitPushBtn" class="azu-menu-item" role="menuitem" title="提交變更後立即推送至遠端" data-i18n-title="gw.ui.commit_changes_and_push_immediately_to" data-i18n="gw.ui.commit_push">提交並推送</button>
+                    <button type="button" id="stageCommitPushBtn" class="azu-menu-item" role="menuitem" title="全部暫存、提交並推送至遠端" data-i18n-title="gw.ui.stage_all_commit_and_push_to" data-i18n="gw.ui.stage_all_commit_push">全部暫存、提交並推送</button>
                     <div class="azu-menu-div"></div>
-                    <button type="button" id="stageAllBtn" class="azu-menu-item" role="menuitem" title="暫存全部變更（git add -A）">+ 全部暫存</button>
-                    <button type="button" id="unstageAllBtn" class="azu-menu-item" role="menuitem" title="取消全部暫存（git reset HEAD）">- 取消全部暫存</button>
-                    <button type="button" id="fetchBtn" class="azu-menu-item" role="menuitem" title="同步遠端參照並清理過期追蹤分支（git fetch --prune）">Fetch 同步遠端</button>
+                    <button type="button" id="stageAllBtn" class="azu-menu-item" role="menuitem" title="暫存全部變更（git add -A）" data-i18n-title="gw.ui.stage_all_changes_git_add_a" data-i18n="gw.ui.stage_all">+ 全部暫存</button>
+                    <button type="button" id="unstageAllBtn" class="azu-menu-item" role="menuitem" title="取消全部暫存（git reset HEAD）" data-i18n-title="gw.ui.unstage_all_changes_git_reset_head" data-i18n="gw.ui.unstage_all">- 取消全部暫存</button>
+                    <button type="button" id="fetchBtn" class="azu-menu-item" role="menuitem" title="同步遠端參照並清理過期追蹤分支（git fetch --prune）" data-i18n-title="gw.ui.fetch_remote_refs_and_prune_stale" data-i18n="gw.ui.fetch_remote">Fetch 同步遠端</button>
                     <div class="azu-menu-div"></div>
-                    <button type="button" id="gwSafeCommitWizBtn" class="azu-menu-item" role="menuitem" title="開啟安全提交與推送 3 步驟精靈"><span data-svg="sparkle"></span><span>提交精靈</span></button>
-                    <button type="button" id="openSyncWizBtn" class="azu-menu-item" role="menuitem" title="開啟分支安全同步與整合精靈"><span data-svg="sparkle"></span><span>同步精靈</span></button>
+                    <button type="button" id="gwSafeCommitWizBtn" class="azu-menu-item" role="menuitem" title="開啟安全提交與推送 3 步驟精靈" data-i18n-title="gw.ui.open_3_step_safe_commit_push"><span data-svg="sparkle"></span><span data-i18n="gw.ui.commit_wizard">提交精靈</span></button>
+                    <button type="button" id="openSyncWizBtn" class="azu-menu-item" role="menuitem" title="開啟分支安全同步與整合精靈" data-i18n-title="gw.ui.open_safe_branch_sync_merge_wizard"><span data-svg="sparkle"></span><span data-i18n="gw.ui.sync_wizard">同步精靈</span></button>
                   </div>
                 </div>
-                <button type="button" id="gwFetchBtn" class="azu-btn xs gw-fetch-btn" title="同步遠端參照並更新落後／領先數（git fetch --prune）"><span data-svg="refresh"></span></button>
-                <button type="button" id="pullBtn" class="azu-btn xs gw-pull-btn" title="快速拉取遠端更新（git pull --ff-only）"><span data-svg="arrowDown"></span> Pull</button>
-                <button type="button" id="pushBtn" class="azu-btn xs ok" title="推送至遠端倉庫" disabled>Push</button>
+                <button type="button" id="gwFetchBtn" class="azu-btn xs gw-fetch-btn" title="同步遠端參照並更新落後／領先數（git fetch --prune）" data-i18n-title="gw.ui.fetch_remote_refs_and_update_ahead"><span data-svg="refresh"></span></button>
+                <button type="button" id="pullBtn" class="azu-btn xs gw-pull-btn" title="快速拉取遠端更新（git pull --ff-only）" data-i18n-title="gw.ui.fast_forward_pull_remote_updates_git"><span data-svg="arrowDown"></span> Pull</button>
+                <button type="button" id="pushBtn" class="azu-btn xs ok" title="推送至遠端倉庫" disabled data-i18n-title="gw.ui.push_to_remote_repository">Push</button>
               </div>
               <div class="gw-commit-meta-row">
                 <div class="azu-row" style="gap:8px;align-items:center;">
-                  <span id="commitLenHint" class="mono" style="font-size:10.5px;color:var(--muted);" title="建議首行不超過 72 字">0 / 72</span>
-                  <label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;cursor:pointer;color:var(--muted);" title="修補上一筆尚未推送的 Commit（--amend）">
-                    <input id="commitAmendChk" type="checkbox" /><span>修補上筆</span>
+                  <span id="commitLenHint" class="mono" style="font-size:10.5px;color:var(--muted);" title="建議首行不超過 72 字" data-i18n-title="gw.ui.keep_first_line_72_chars">0 / 72</span>
+                  <label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;cursor:pointer;color:var(--muted);" title="修補上一筆尚未推送的 Commit（--amend）" data-i18n-title="gw.ui.amend_last_unpushed_commit_amend">
+                    <input id="commitAmendChk" type="checkbox" /><span data-i18n="gw.ui.amend">修補上筆</span>
                   </label>
                 </div>
-                <button type="button" id="gwCcToggleBtn" class="azu-btn xs" aria-expanded="false" title="展開或隱藏 Conventional Commit 前綴按鈕">前綴 <span data-svg="chevronDown" data-size="12px"></span></button>
+                <button type="button" id="gwCcToggleBtn" class="azu-btn xs" aria-expanded="false" title="展開或隱藏 Conventional Commit 前綴按鈕" data-i18n-title="gw.ui.show_or_hide_conventional_commit_prefix"><span data-i18n="gw.ui.prefix">前綴</span> <span data-svg="chevronDown" data-size="12px"></span></button>
               </div>
               <div class="azu-row gw-cc-chips is-hidden" id="gwCcChips" style="gap:4px;flex-wrap:wrap;align-items:center;">
                 <button type="button" class="azu-btn xs mono" data-cc="feat">feat:</button>
@@ -156,53 +156,53 @@
                 <button type="button" class="azu-btn xs mono" data-cc="refactor">refactor:</button>
                 <button type="button" class="azu-btn xs mono" data-cc="chore">chore:</button>
                 <button type="button" class="azu-btn xs mono" data-cc="test">test:</button>
-                <button type="button" id="gwCcScopeBtn" class="azu-btn xs" title="依已暫存檔案資料夾自動帶入 Conventional Commit Scope">+ Scope</button>
+                <button type="button" id="gwCcScopeBtn" class="azu-btn xs" title="依已暫存檔案資料夾自動帶入 Conventional Commit Scope" data-i18n-title="gw.ui.auto_infer_conventional_commit_scope_from">+ Scope</button>
               </div>
             </div>
           </div>
           <div id="gwChangesFilterBar" class="gw-changes-filter-bar">
-            <input id="gwChangesSearch" class="azu-input" style="flex:1 1 130px;min-width:110px;padding:3px 8px;font-size:12px;" placeholder="搜尋變更檔名…" list="gwChangesSearchList" autocomplete="off" /><datalist id="gwChangesSearchList"></datalist>
-            <div class="azu-row" style="gap:3px;flex-wrap:wrap;" role="group" aria-label="狀態篩選">
-              <button type="button" class="azu-btn xs primary" data-gw-status-filter="">全部</button>
-              <button type="button" class="azu-btn xs mono" data-gw-status-filter="M" title="已修改 (Modified)">M</button>
-              <button type="button" class="azu-btn xs mono" data-gw-status-filter="A" title="已新增 (Added)">A</button>
-              <button type="button" class="azu-btn xs mono" data-gw-status-filter="D" title="已刪除 (Deleted)">D</button>
-              <button type="button" class="azu-btn xs mono" data-gw-status-filter="U" title="未追蹤 (Untracked)">U</button>
+            <input id="gwChangesSearch" class="azu-input" style="flex:1 1 130px;min-width:110px;padding:3px 8px;font-size:12px;" placeholder="搜尋變更檔名…" list="gwChangesSearchList" autocomplete="off" data-i18n-placeholder="gw.ui.filter_changed_filenames" /><datalist id="gwChangesSearchList"></datalist>
+            <div class="azu-row" style="gap:3px;flex-wrap:wrap;" role="group" aria-label="狀態篩選" data-i18n-aria="gw.ui.status_filter">
+              <button type="button" class="azu-btn xs primary" data-gw-status-filter="" data-i18n="common.shared.all">全部</button>
+              <button type="button" class="azu-btn xs mono" data-gw-status-filter="M" title="已修改 (Modified)" data-i18n-title="gw.ui.modified">M</button>
+              <button type="button" class="azu-btn xs mono" data-gw-status-filter="A" title="已新增 (Added)" data-i18n-title="gw.ui.added">A</button>
+              <button type="button" class="azu-btn xs mono" data-gw-status-filter="D" title="已刪除 (Deleted)" data-i18n-title="gw.ui.deleted">D</button>
+              <button type="button" class="azu-btn xs mono" data-gw-status-filter="U" title="未追蹤 (Untracked)" data-i18n-title="gw.ui.untracked">U</button>
             </div>
-            <div class="azu-row" style="gap:3px;flex-wrap:wrap;" role="group" aria-label="暫存範圍">
-              <button type="button" class="azu-btn xs primary" data-gw-scope-filter="all">全部範圍</button>
-              <button type="button" class="azu-btn xs" data-gw-scope-filter="staged">已暫存</button>
-              <button type="button" class="azu-btn xs" data-gw-scope-filter="unstaged">未暫存</button>
+            <div class="azu-row" style="gap:3px;flex-wrap:wrap;" role="group" aria-label="暫存範圍" data-i18n-aria="gw.ui.staging_scope">
+              <button type="button" class="azu-btn xs primary" data-gw-scope-filter="all" data-i18n="gw.ui.all_scopes">全部範圍</button>
+              <button type="button" class="azu-btn xs" data-gw-scope-filter="staged" data-i18n="common.shared.staged">已暫存</button>
+              <button type="button" class="azu-btn xs" data-gw-scope-filter="unstaged" data-i18n="gw.ui.unstaged">未暫存</button>
             </div>
-            <div class="azu-row" style="gap:3px;flex-shrink:0;" role="group" aria-label="目錄展開控制">
-              <button type="button" id="treeExpandAllBtn" class="azu-btn xs azu-icon-btn" style="display:none;" title="展開全部" aria-label="展開全部"><span data-svg="chevronsDown"></span></button>
-              <button type="button" id="treeCollapseAllBtn" class="azu-btn xs azu-icon-btn" style="display:none;" title="收合全部" aria-label="收合全部"><span data-svg="chevronsUp"></span></button>
+            <div class="azu-row" style="gap:3px;flex-shrink:0;" role="group" aria-label="目錄展開控制" data-i18n-aria="gw.ui.folder_expand_collapse_controls">
+              <button type="button" id="treeExpandAllBtn" class="azu-btn xs azu-icon-btn" style="display:none;" title="展開全部" aria-label="展開全部" data-i18n-title="gw.ui.expand_all" data-i18n-aria="gw.ui.expand_all"><span data-svg="chevronsDown"></span></button>
+              <button type="button" id="treeCollapseAllBtn" class="azu-btn xs azu-icon-btn" style="display:none;" title="收合全部" aria-label="收合全部" data-i18n-title="gw.ui.collapse_all" data-i18n-aria="gw.ui.collapse_all"><span data-svg="chevronsUp"></span></button>
             </div>
             <span id="gwChangesFilterCount" class="azu-pill" style="display:none;font-size:10.5px;"></span>
-            <button type="button" id="gwChangesFilterResetBtn" class="azu-btn xs" style="display:none;" title="重設變更篩選">重設</button>
+            <button type="button" id="gwChangesFilterResetBtn" class="azu-btn xs" style="display:none;" title="重設變更篩選" data-i18n-title="gw.ui.reset_change_filters" data-i18n="common.action.reset">重設</button>
           </div>
           <div id="changesList" class="azu-scroll-box" style="border:1px solid var(--border);border-radius:var(--radius-md);"></div>
         </div>
-        <div class="azu-splitter" data-split-key="gw-changes" data-split-min="260" data-split-other-min="300" title="拖曳調整欄寬（雙擊重設）"></div>
+        <div class="azu-splitter" data-split-key="gw-changes" data-split-min="260" data-split-other-min="300" title="拖曳調整欄寬（雙擊重設）" data-i18n-title="common.shared.drag_to_resize_columns_double_cl"></div>
         <div class="azu-card" style="display:flex;flex-direction:column;">
           <div class="azu-row" style="justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
-            <strong id="changeDiffTitle" style="font-size:13.5px;">變更 Diff 預覽</strong>
+            <strong id="changeDiffTitle" style="font-size:13.5px;" data-i18n="gw.ui.change_diff_preview">變更 Diff 預覽</strong>
             <div class="azu-row" style="gap:5px;flex-wrap:wrap;">
-              <button type="button" id="gwDiffIgnoreWsBtn" class="azu-btn xs" title="切換 Diff 是否略過空白與縮排差異（git diff -w）">略過空白</button>
-              <button type="button" id="gwHunkStageBtn" class="azu-btn xs" style="display:none;" title="逐區塊（Hunk）選擇暫存或取消暫存">分段暫存</button>
-              <button type="button" id="applyPartialRevertBtn" class="azu-btn small warn" style="display:none;" title="將區塊還原結果寫回檔案（自動備份至 .azu-backups/）">套用部分還原（自動備份）</button>
+              <button type="button" id="gwDiffIgnoreWsBtn" class="azu-btn xs" title="切換 Diff 是否略過空白與縮排差異（git diff -w）" data-i18n-title="gw.ui.toggle_ignoring_whitespace_changes_in_diff" data-i18n="gw.ui.ignore_ws">略過空白</button>
+              <button type="button" id="gwHunkStageBtn" class="azu-btn xs" style="display:none;" title="逐區塊（Hunk）選擇暫存或取消暫存" data-i18n-title="gw.ui.stage_or_unstage_individual_diff_hunks" data-i18n="gw.ui.stage_hunk">分段暫存</button>
+              <button type="button" id="applyPartialRevertBtn" class="azu-btn small warn" style="display:none;" title="將區塊還原結果寫回檔案（自動備份至 .azu-backups/）" data-i18n-title="gw.ui.write_reverted_blocks_to_disk_auto" data-i18n="gw.ui.apply_partial_revert_auto_backup">套用部分還原（自動備份）</button>
               <div class="azu-more-drawer" data-azu-drawer data-azu-drawer-auto-hide>
-                <button type="button" class="azu-btn xs azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> 更多</button>
-                <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
-                  <button type="button" id="gwChangeFileHistBtn" class="azu-btn xs" style="display:none;" title="檢視此檔案的歷史 Commit">查此檔歷史</button>
-                  <button type="button" id="gwChangeFileBlameBtn" class="azu-btn xs" style="display:none;" title="檢視此檔案的逐行 Git Blame">Blame</button>
-                  <button type="button" id="gwCopyChangePathBtn" class="azu-btn xs" style="display:none;" title="複製目前檔案相對路徑"><span data-svg="copy"></span><span>複製路徑</span></button>
+                <button type="button" class="azu-btn xs azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> <span data-i18n="gw.ui.more">更多</span></button>
+                <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作" data-i18n-aria="common.shared.more_actions">
+                  <button type="button" id="gwChangeFileHistBtn" class="azu-btn xs" style="display:none;" title="檢視此檔案的歷史 Commit" data-i18n-title="gw.ui.view_commit_history_for_this_file" data-i18n="gw.ui.file_history">查此檔歷史</button>
+                  <button type="button" id="gwChangeFileBlameBtn" class="azu-btn xs" style="display:none;" title="檢視此檔案的逐行 Git Blame" data-i18n-title="gw.ui.view_line_by_line_git_blame">Blame</button>
+                  <button type="button" id="gwCopyChangePathBtn" class="azu-btn xs" style="display:none;" title="複製目前檔案相對路徑" data-i18n-title="gw.ui.copy_relative_path_of_current_file"><span data-svg="copy"></span><span data-i18n="gw.ui.copy_path">複製路徑</span></button>
                 </div>
               </div>
             </div>
           </div>
           <div id="changeDiff" class="gw-diff-host">
-            <div class="gw-diff-placeholder">點選左側任一變更檔案檢視 Diff。</div>
+            <div class="gw-diff-placeholder" data-i18n="gw.ui.click_any_changed_file_on_the">點選左側任一變更檔案檢視 Diff。</div>
           </div>
         </div>
       </div>
@@ -211,21 +211,21 @@
     <div id="panel-stash" class="gw-panel">
       <div class="gw-split">
         <div class="azu-card">
-          <strong style="font-size:13.5px;">建立與管理 Stash 暫存</strong>
+          <strong style="font-size:13.5px;" data-i18n="gw.ui.create_manage_stashes">建立與管理 Stash 暫存</strong>
           <div class="azu-row" style="margin-top:8px;gap:6px;">
-            <input id="stashMsg" class="azu-input" style="flex:1;" placeholder="暫存備註（選填）…" />
-            <button type="button" id="stashPushBtn" class="azu-btn primary small"><span data-svg="save"></span><span>建立 Stash</span></button>
+            <input id="stashMsg" class="azu-input" style="flex:1;" placeholder="暫存備註（選填）…" data-i18n-placeholder="gw.ui.stash_message_optional" />
+            <button type="button" id="stashPushBtn" class="azu-btn primary small"><span data-svg="save"></span><span data-i18n="gw.ui.create_stash">建立 Stash</span></button>
           </div>
           <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;margin-top:6px;cursor:pointer;">
-            <input id="stashUntrackedChk" type="checkbox" checked /><span>包含未追蹤檔案（-u）</span>
+            <input id="stashUntrackedChk" type="checkbox" checked /><span data-i18n="gw.ui.include_untracked_files_u">包含未追蹤檔案（-u）</span>
           </label>
           <div id="stashList" class="azu-scroll-box" style="margin-top:10px;border:1px solid var(--border);border-radius:var(--radius-md);"></div>
         </div>
-        <div class="azu-splitter" data-split-key="gw-stash" data-split-min="240" data-split-other-min="300" title="拖曳調整欄寬（雙擊重設）"></div>
+        <div class="azu-splitter" data-split-key="gw-stash" data-split-min="240" data-split-other-min="300" title="拖曳調整欄寬（雙擊重設）" data-i18n-title="common.shared.drag_to_resize_columns_double_cl"></div>
         <div class="azu-card" style="display:flex;flex-direction:column;">
-          <strong style="font-size:13.5px;margin-bottom:8px;">Stash Diff 預覽</strong>
+          <strong style="font-size:13.5px;margin-bottom:8px;" data-i18n="gw.ui.stash_diff_preview">Stash Diff 預覽</strong>
           <div id="stashDiff" class="gw-diff-host">
-            <div class="gw-diff-placeholder">點選左側任一筆 Stash 檢視內容。</div>
+            <div class="gw-diff-placeholder" data-i18n="gw.ui.select_a_stash_on_the_left">點選左側任一筆 Stash 檢視內容。</div>
           </div>
         </div>
       </div>
@@ -235,21 +235,21 @@
       <div class="azu-card">
         <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;flex:0 0 auto;">
           <div class="azu-row" style="gap:8px;align-items:center;flex-wrap:wrap;">
-            <div class="azu-seg" id="branchScopeSeg" role="tablist" aria-label="分支來源">
-              <button type="button" class="azu-seg-btn active" data-branch-scope="local" role="tab" aria-selected="true"><span>本地分支</span><span id="localBranchCountBadge" class="azu-pill" style="margin-left:5px;font-size:10px;padding:0 5px;">0</span></button>
-              <button type="button" class="azu-seg-btn" data-branch-scope="remote" role="tab" aria-selected="false"><span>遠端分支</span><span id="remoteBranchCountBadge" class="azu-pill" style="margin-left:5px;font-size:10px;padding:0 5px;">0</span></button>
+            <div class="azu-seg" id="branchScopeSeg" role="tablist" aria-label="分支來源" data-i18n-aria="gw.ui.branch_scope">
+              <button type="button" class="azu-seg-btn active" data-branch-scope="local" role="tab" aria-selected="true"><span data-i18n="common.shared.local_branch">本地分支</span><span id="localBranchCountBadge" class="azu-pill" style="margin-left:5px;font-size:10px;padding:0 5px;">0</span></button>
+              <button type="button" class="azu-seg-btn" data-branch-scope="remote" role="tab" aria-selected="false"><span data-i18n="gw.ui.remote_branches">遠端分支</span><span id="remoteBranchCountBadge" class="azu-pill" style="margin-left:5px;font-size:10px;padding:0 5px;">0</span></button>
             </div>
-            <button type="button" id="gwBranchReturnGraphBtn" class="azu-btn small" style="display:none;" title="返回分支樹原定位 Commit"><span data-svg="arrowLeft"></span> 返回分支樹</button>
+            <button type="button" id="gwBranchReturnGraphBtn" class="azu-btn small" style="display:none;" title="返回分支樹原定位 Commit" data-i18n-title="gw.ui.return_to_the_commit_in_branch"><span data-svg="arrowLeft"></span> <span data-i18n="gw.ui.back_to_branch_graph">返回分支樹</span></button>
           </div>
           <div class="azu-row" style="gap:6px;align-items:center;">
-            <button type="button" id="cleanMergedBtn" class="azu-btn small danger" data-branch-pane-ctl="local"><span data-svg="trash"></span><span>清理已合併分支</span></button>
-            <button type="button" id="fetchPruneRemoteBtn" class="azu-btn small" data-branch-pane-ctl="remote" style="display:none;" title="同步遠端參照並清理過期追蹤分支（git fetch --prune）"><span data-svg="refresh"></span><span>Fetch 同步遠端</span></button>
+            <button type="button" id="cleanMergedBtn" class="azu-btn small danger" data-branch-pane-ctl="local"><span data-svg="trash"></span><span data-i18n="common.shared.clean_merged_branches">清理已合併分支</span></button>
+            <button type="button" id="fetchPruneRemoteBtn" class="azu-btn small" data-branch-pane-ctl="remote" style="display:none;" title="同步遠端參照並清理過期追蹤分支（git fetch --prune）" data-i18n-title="gw.ui.fetch_remote_refs_and_prune_stale"><span data-svg="refresh"></span><span data-i18n="gw.ui.fetch_remote">Fetch 同步遠端</span></button>
           </div>
         </div>
         <div id="branchPaneLocal" style="display:flex;flex-direction:column;flex:1 1 auto;min-height:0;">
           <div class="azu-row" style="gap:6px;margin-bottom:10px;flex:0 0 auto;">
-            <input id="newBranchName" class="azu-input mono" style="max-width:300px;" placeholder="輸入新分支名稱（如 feat/ui-polish）" />
-            <button type="button" id="createBranchBtn" class="azu-btn primary small"><span data-svg="plus"></span><span>建立並切換</span></button>
+            <input id="newBranchName" class="azu-input mono" style="max-width:300px;" placeholder="輸入新分支名稱（如 feat/ui-polish）" data-i18n-placeholder="gw.ui.new_branch_name_e_g_feat" />
+            <button type="button" id="createBranchBtn" class="azu-btn primary small"><span data-svg="plus"></span><span data-i18n="gw.ui.create_switch">建立並切換</span></button>
           </div>
           <div id="branchList" class="azu-scroll-box" style="border:1px solid var(--border);border-radius:var(--radius-md);flex:1 1 auto;min-height:0;"></div>
         </div>
@@ -263,31 +263,31 @@
       <div class="gw-split">
         <div class="azu-card" style="padding:0;overflow:hidden;display:flex;flex-direction:column;">
           <div class="azu-row" style="padding:10px 12px;border-bottom:1px solid var(--border);justify-content:space-between;align-items:center;">
-            <strong style="font-size:13px;">Git 分支樹與 Commit 紀錄</strong>
+            <strong style="font-size:13px;" data-i18n="gw.ui.git_branch_tree_commits">Git 分支樹與 Commit 紀錄</strong>
             <span id="commitCountBadge" class="azu-pill" style="font-size:10.5px;">0</span>
           </div>
           <div class="gw-commit-filter-bar">
             <div class="azu-picker gw-commit-branch-sel" id="commitBranchPickerWrap">
-              <button type="button" class="azu-picker-trigger" id="commitBranchPickerBtn" title="篩選檢視的分支">
-                <span class="azu-picker-lbl" id="commitBranchPickerLbl">所有分支</span>
+              <button type="button" class="azu-picker-trigger" id="commitBranchPickerBtn" title="篩選檢視的分支" data-i18n-title="gw.ui.filter_branch_to_view">
+                <span class="azu-picker-lbl" id="commitBranchPickerLbl" data-i18n="gw.ui.all_branches">所有分支</span>
                 <span aria-hidden="true">▾</span>
               </button>
               <div class="azu-picker-pop" role="listbox">
-                <input type="text" class="azu-picker-search" id="commitBranchPickerSearch" placeholder="篩選分支…" autocomplete="off" />
+                <input type="text" class="azu-picker-search" id="commitBranchPickerSearch" placeholder="篩選分支…" autocomplete="off" data-i18n-placeholder="gw.ui.filter_branches" />
                 <div class="azu-picker-list" id="commitBranchPickerList"></div>
               </div>
               <select id="commitBranchSel" style="display:none;" aria-hidden="true" tabindex="-1">
-                <option value="">所有分支</option>
-                <option value="HEAD">目前分支 (HEAD)</option>
+                <option value="" data-i18n="gw.ui.all_branches">所有分支</option>
+                <option value="HEAD" data-i18n="gw.ui.current_branch_head">目前分支 (HEAD)</option>
               </select>
             </div>
-            <input id="commitSearchInp" class="azu-input gw-commit-search-inp" placeholder="搜尋 Commit 訊息…" autocomplete="off" />
-            <input id="commitAuthorInp" class="azu-input gw-commit-author-inp" list="commitAuthorList" placeholder="作者…" title="依作者名稱篩選（點開可快速帶入）" autocomplete="off" /><datalist id="commitAuthorList"></datalist>
-            <button type="button" id="commitFilterClearBtn" class="azu-btn small" style="display:none;" title="重設分支與搜尋篩選">重設</button>
+            <input id="commitSearchInp" class="azu-input gw-commit-search-inp" placeholder="搜尋 Commit 訊息…" autocomplete="off" data-i18n-placeholder="gw.ui.search_commit_messages" />
+            <input id="commitAuthorInp" class="azu-input gw-commit-author-inp" list="commitAuthorList" placeholder="作者…" title="依作者名稱篩選（點開可快速帶入）" autocomplete="off" data-i18n-placeholder="gw.ui.author" data-i18n-title="gw.ui.filter_by_author_name_open_dropdown" /><datalist id="commitAuthorList"></datalist>
+            <button type="button" id="commitFilterClearBtn" class="azu-btn small" style="display:none;" title="重設分支與搜尋篩選" data-i18n-title="gw.ui.reset_branch_and_search_filters" data-i18n="common.action.reset">重設</button>
           </div>
           <div id="commitPathBar" class="gw-commit-path-bar" style="display:none;">
             <span class="azu-pill info" id="commitPathChip" style="font-size:11px;"></span>
-            <button type="button" id="commitPathClearBtn" class="azu-btn xs" title="清除檔案路徑篩選">清除檔案篩選</button>
+            <button type="button" id="commitPathClearBtn" class="azu-btn xs" title="清除檔案路徑篩選" data-i18n-title="gw.ui.clear_file_path_filter" data-i18n="gw.ui.clear_file_filter">清除檔案篩選</button>
           </div>
           <div id="commitGraphScroll" class="gw-graph-scroll">
             <div id="commitGraphWrap" class="gw-graph-wrap">
@@ -295,38 +295,38 @@
               <div id="commitList"></div>
             </div>
             <div id="commitLoadMoreWrap" class="gw-commit-more-wrap" style="display:none;">
-              <button type="button" id="commitLoadMoreBtn" class="azu-btn small">載入更多紀錄</button>
+              <button type="button" id="commitLoadMoreBtn" class="azu-btn small" data-i18n="gw.ui.load_more_history">載入更多紀錄</button>
               <span id="commitLoadHint" class="gw-commit-more-hint"></span>
             </div>
           </div>
         </div>
-        <div class="azu-splitter" data-split-key="gw-commits" data-split-min="240" data-split-other-min="300" title="拖曳調整欄寬（雙擊重設）"></div>
+        <div class="azu-splitter" data-split-key="gw-commits" data-split-min="240" data-split-other-min="300" title="拖曳調整欄寬（雙擊重設）" data-i18n-title="common.shared.drag_to_resize_columns_double_cl"></div>
         <div class="azu-card" style="display:flex;flex-direction:column;">
           <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;flex-wrap:wrap;">
             <div class="azu-row" style="gap:8px;align-items:center;flex-wrap:wrap;">
-              <strong style="font-size:13.5px;">Commit Diff 預覽</strong>
-              <button type="button" id="gwJumpBackBtn" class="azu-btn small" style="display:none;" title="返回跳轉前的分頁或視窗"></button>
+              <strong style="font-size:13.5px;" data-i18n="gw.ui.commit_diff_preview">Commit Diff 預覽</strong>
+              <button type="button" id="gwJumpBackBtn" class="azu-btn small" style="display:none;" title="返回跳轉前的分頁或視窗" data-i18n-title="gw.ui.return_to_the_previous_tab_or"></button>
             </div>
             <div class="azu-row" style="gap:5px;flex-wrap:wrap;">
-              <button type="button" id="gwCommitIgnoreWsBtn" class="azu-btn small" title="切換 Commit Diff 是否略過空白與縮排差異（-w）">略過空白</button>
-              <button type="button" id="gwCopyCommitShaBtn" class="azu-btn small" title="複製此 Commit 的完整 SHA" disabled><span data-svg="copy"></span><span>複製 SHA</span></button>
-              <a id="openCommitGhBtn" class="azu-btn small" style="display:none;" target="_blank" rel="noopener noreferrer" title="在 GitHub 開啟此 Commit"><span data-svg="externalLink"></span><span>GitHub</span></a>
+              <button type="button" id="gwCommitIgnoreWsBtn" class="azu-btn small" title="切換 Commit Diff 是否略過空白與縮排差異（-w）" data-i18n-title="gw.ui.toggle_ignoring_whitespace_changes_in_commit" data-i18n="gw.ui.ignore_ws">略過空白</button>
+              <button type="button" id="gwCopyCommitShaBtn" class="azu-btn small" title="複製此 Commit 的完整 SHA" disabled data-i18n-title="gw.ui.copy_full_commit_sha"><span data-svg="copy"></span><span data-i18n="gw.ui.copy_sha">複製 SHA</span></button>
+              <a id="openCommitGhBtn" class="azu-btn small" style="display:none;" target="_blank" rel="noopener noreferrer" title="在 GitHub 開啟此 Commit" data-i18n-title="gw.ui.open_this_commit_on_github"><span data-svg="externalLink"></span><span>GitHub</span></a>
               <div class="azu-more-drawer" data-azu-drawer>
-                <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> 更多</button>
-                <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
-                  <button type="button" id="branchFromCommitBtn" class="azu-btn small" title="從此 Commit 建立新分支" disabled><span data-svg="gitBranch"></span><span>從此建分支</span></button>
-                  <button type="button" id="tagFromCommitBtn" class="azu-btn small" title="在此 Commit 補打 Tag" disabled><span data-svg="tag"></span><span>補打 Tag</span></button>
-                  <button type="button" id="cherryPickBtn" class="azu-btn small" title="將此 Commit 套用至目前分支（衝突時自動中止）" disabled><span data-svg="plus"></span><span>Cherry-pick</span></button>
-                  <button type="button" id="exportCommitPatchBtn" class="azu-btn small" title="匯出此 Commit 的 .patch 補丁檔" disabled><span data-svg="download"></span><span>匯出 Patch</span></button>
+                <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> <span data-i18n="gw.ui.more">更多</span></button>
+                <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作" data-i18n-aria="common.shared.more_actions">
+                  <button type="button" id="branchFromCommitBtn" class="azu-btn small" title="從此 Commit 建立新分支" disabled data-i18n-title="gw.ui.create_branch_from_this_commit"><span data-svg="gitBranch"></span><span data-i18n="gw.ui.branch_here">從此建分支</span></button>
+                  <button type="button" id="tagFromCommitBtn" class="azu-btn small" title="在此 Commit 補打 Tag" disabled data-i18n-title="gw.ui.create_tag_on_this_commit"><span data-svg="tag"></span><span data-i18n="gw.ui.tag_here">補打 Tag</span></button>
+                  <button type="button" id="cherryPickBtn" class="azu-btn small" title="將此 Commit 套用至目前分支（衝突時自動中止）" disabled data-i18n-title="gw.ui.cherry_pick_commit_onto_current_branch"><span data-svg="plus"></span><span>Cherry-pick</span></button>
+                  <button type="button" id="exportCommitPatchBtn" class="azu-btn small" title="匯出此 Commit 的 .patch 補丁檔" disabled data-i18n-title="gw.ui.export_patch_file_for_this_commit"><span data-svg="download"></span><span data-i18n="gw.ui.export_patch">匯出 Patch</span></button>
                   <span class="azu-more-drawer-sep" aria-hidden="true"></span>
-                  <button type="button" id="revertCommitBtn" class="azu-btn small danger" title="以反向 Commit 還原此變更" disabled><span data-svg="undo"></span><span>安全 Revert 此筆</span></button>
-                  <button type="button" id="resetCommitBtn" class="azu-btn small" title="將 HEAD 重置至此 Commit（可選 Soft / Mixed / Hard）" disabled><span data-svg="clock"></span><span>Reset</span></button>
+                  <button type="button" id="revertCommitBtn" class="azu-btn small danger" title="以反向 Commit 還原此變更" disabled data-i18n-title="gw.ui.revert_this_change_with_a_reverse"><span data-svg="undo"></span><span data-i18n="gw.ui.safe_revert_commit">安全 Revert 此筆</span></button>
+                  <button type="button" id="resetCommitBtn" class="azu-btn small" title="將 HEAD 重置至此 Commit（可選 Soft / Mixed / Hard）" disabled data-i18n-title="gw.ui.reset_head_to_this_commit_soft"><span data-svg="clock"></span><span>Reset</span></button>
                 </div>
               </div>
             </div>
           </div>
           <div id="commitDiff" class="gw-diff-host">
-            <div class="gw-diff-placeholder">點選左側任一筆 Commit 檢視變更內容。</div>
+            <div class="gw-diff-placeholder" data-i18n="gw.ui.select_a_commit_on_the_left">點選左側任一筆 Commit 檢視變更內容。</div>
           </div>
         </div>
       </div>
@@ -335,39 +335,39 @@
     <div id="panel-tags" class="gw-panel" style="gap:10px;">
       <div class="azu-card" style="flex:0 0 auto;margin-bottom:0;padding:10px 12px;">
         <div class="azu-row" style="gap:8px;flex-wrap:wrap;align-items:center;">
-          <input id="newTagName" class="azu-input mono" type="text" placeholder="新 Tag 名稱（如 v1.2.0）" style="width:180px;">
-          <input id="newTagMsg" class="azu-input" type="text" placeholder="Tag 說明（選填）" style="flex:1;min-width:180px;">
-          <button type="button" id="createTagBtn" class="azu-btn small primary"><span data-svg="plus"></span><span>建立 Tag</span></button>
-          <button type="button" id="syncTagsBtn" class="azu-btn small"><span data-svg="refresh"></span><span>同步雲端 Tags</span></button>
-          <button type="button" id="openTagRelWizBtn" class="azu-btn small primary" title="開啟四步驟 Tag 與快速發版精靈"><span data-svg="sparkle"></span><span>Tag 與快速發版精靈</span></button>
+          <input id="newTagName" class="azu-input mono" type="text" placeholder="新 Tag 名稱（如 v1.2.0）" style="width:180px;" data-i18n-placeholder="gw.ui.new_tag_name_e_g_v1">
+          <input id="newTagMsg" class="azu-input" type="text" placeholder="Tag 說明（選填）" style="flex:1;min-width:180px;" data-i18n-placeholder="gw.ui.tag_message_optional">
+          <button type="button" id="createTagBtn" class="azu-btn small primary"><span data-svg="plus"></span><span data-i18n="common.shared.create_tag">建立 Tag</span></button>
+          <button type="button" id="syncTagsBtn" class="azu-btn small"><span data-svg="refresh"></span><span data-i18n="gw.ui.sync_remote_tags">同步雲端 Tags</span></button>
+          <button type="button" id="openTagRelWizBtn" class="azu-btn small primary" title="開啟四步驟 Tag 與快速發版精靈" data-i18n-title="gw.ui.open_4_step_tag_quick_release"><span data-svg="sparkle"></span><span data-i18n="gw.ui.tag_release_wizard">Tag 與快速發版精靈</span></button>
         </div>
       </div>
       <div id="gwTagActionsBanner" class="azu-row" style="display:none;flex:0 0 auto;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px;border:1px solid var(--ok);border-radius:var(--radius-md);background:var(--panel-2);font-size:12px;">
         <span id="gwTagActionsBannerText" style="min-width:0;flex:1;"></span>
         <div class="azu-row" style="gap:6px;flex-shrink:0;">
-          <button type="button" id="gwTagJumpActionsBtn" class="azu-btn small primary"><span data-svg="github"></span><span>前往 Actions 追蹤</span></button>
-          <button type="button" id="gwTagActionsDismissBtn" class="azu-btn xs" aria-label="關閉提示" title="關閉提示"><span data-svg="x"></span></button>
+          <button type="button" id="gwTagJumpActionsBtn" class="azu-btn small primary"><span data-svg="github"></span><span data-i18n="gw.ui.track_in_actions">前往 Actions 追蹤</span></button>
+          <button type="button" id="gwTagActionsDismissBtn" class="azu-btn xs" aria-label="關閉提示" title="關閉提示" data-i18n-aria="gw.ui.dismiss_notice" data-i18n-title="gw.ui.dismiss_notice"><span data-svg="x"></span></button>
         </div>
       </div>
       <div class="gw-tag-split">
         <div class="azu-card" style="min-height:0;display:flex;flex-direction:column;margin-bottom:0;padding:10px 12px;">
           <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">
-            <strong style="font-size:13px;">Tag 清單</strong>
-            <span id="tagSyncHint" class="azu-pill" style="font-size:11px;">本機清單</span>
+            <strong style="font-size:13px;" data-i18n="gw.ui.tag_list">Tag 清單</strong>
+            <span id="tagSyncHint" class="azu-pill" style="font-size:11px;" data-i18n="gw.ui.local_list">本機清單</span>
           </div>
           <div id="tagList" class="azu-scroll-box" style="flex:1 1 auto;min-height:0;border:1px solid var(--border);border-radius:var(--radius-md);"></div>
         </div>
-        <div class="azu-splitter" data-split-key="gw_tags_left" data-split-var="--gw-tags-left" data-split-min="280" data-split-other-min="320" data-tooltip="拖曳調整左右寬度（雙擊重設）"></div>
+        <div class="azu-splitter" data-split-key="gw_tags_left" data-split-var="--gw-tags-left" data-split-min="280" data-split-other-min="320" title="拖曳調整左右寬度（雙擊重設）" data-i18n-title="common.shared.drag_to_resize_panes_double_clic"></div>
         <div class="azu-card" style="min-height:0;display:flex;flex-direction:column;margin-bottom:0;padding:10px 12px;">
           <div class="azu-row" style="justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
             <div class="azu-row" style="gap:8px;align-items:center;flex-wrap:wrap;">
-              <strong style="font-size:13px;">Tag 細項資訊</strong>
-              <button type="button" id="gwTagReturnGraphBtn" class="azu-btn small" style="display:none;" title="返回分支樹原定位 Commit"><span data-svg="arrowLeft"></span> 返回分支樹</button>
+              <strong style="font-size:13px;" data-i18n="gw.ui.tag_details">Tag 細項資訊</strong>
+              <button type="button" id="gwTagReturnGraphBtn" class="azu-btn small" style="display:none;" title="返回分支樹原定位 Commit" data-i18n-title="gw.ui.return_to_the_commit_in_branch"><span data-svg="arrowLeft"></span> <span data-i18n="gw.ui.back_to_branch_graph">返回分支樹</span></button>
             </div>
             <div id="tagDetailActions" class="azu-row" style="gap:6px;"></div>
           </div>
           <div id="tagDetailPane" class="azu-scroll-box" style="flex:1 1 auto;min-height:0;">
-            <div class="gw-diff-placeholder">點選左側任一 Tag 檢視對應 Commit、完整說明、異動檔案與雲端同步操作。</div>
+            <div class="gw-diff-placeholder" data-i18n="gw.ui.select_a_tag_on_the_left">點選左側任一 Tag 檢視對應 Commit、完整說明、異動檔案與雲端同步操作。</div>
           </div>
         </div>
       </div>
@@ -377,151 +377,151 @@
       <div class="azu-card" style="flex:0 0 auto;margin-bottom:0;padding:10px 12px;">
         <div class="azu-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <div class="azu-row" style="gap:8px;align-items:center;flex-wrap:wrap;">
-            <strong style="font-size:13px;">GitHub CLI 狀態</strong>
-            <span id="ghAuthBadge" class="azu-pill">尚未載入</span>
+            <strong style="font-size:13px;" data-i18n="gw.ui.github_cli_status">GitHub CLI 狀態</strong>
+            <span id="ghAuthBadge" class="azu-pill" data-i18n="gw.ui.not_loaded">尚未載入</span>
             <select id="ghAccountSel" class="azu-select" style="width:auto;min-width:150px;display:none;"></select>
-            <button type="button" id="ghSwitchAccBtn" class="azu-btn small" style="display:none;">切換帳戶</button>
-            <button type="button" id="ghLogoutBtn" class="azu-btn small danger" style="display:none;">登出</button>
+            <button type="button" id="ghSwitchAccBtn" class="azu-btn small" style="display:none;" data-i18n="gw.ui.switch_account">切換帳戶</button>
+            <button type="button" id="ghLogoutBtn" class="azu-btn small danger" style="display:none;" data-i18n="common.shared.sign_out">登出</button>
           </div>
           <div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">
-            <div id="ghViewBar" class="gw-gh-view-bar" role="tablist" aria-label="GitHub 面板檢視">
-              <button type="button" class="azu-btn small gw-gh-view-btn active" data-gh-view="all">全部</button>
+            <div id="ghViewBar" class="gw-gh-view-bar" role="tablist" aria-label="GitHub 面板檢視" data-i18n-aria="gw.ui.github_panel_view">
+              <button type="button" class="azu-btn small gw-gh-view-btn active" data-gh-view="all" data-i18n="common.shared.all">全部</button>
               <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="pr">PR</button>
               <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="runs">Actions</button>
               <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="rel">Release</button>
               <div class="azu-more-drawer" data-azu-drawer data-azu-drawer-sync-label>
-                <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> 其他面板</button>
-                <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="切換其他 GitHub 面板">
+                <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> <span data-i18n="gw.ui.other_panels">其他面板</span></button>
+                <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="切換其他 GitHub 面板" data-i18n-aria="gw.ui.switch_other_github_panels">
                   <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="sec">Secrets</button>
                   <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="issues">Issues</button>
                   <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="vars">Variables</button>
-                  <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="meta">Repo 設定</button>
+                  <button type="button" class="azu-btn small gw-gh-view-btn" data-gh-view="meta" data-i18n="gw.ui.repo_settings">Repo 設定</button>
                 </div>
               </div>
             </div>
             <div class="azu-more-drawer" data-azu-drawer>
-              <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> 工具與引導</button>
-              <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="GitHub 工具與引導">
-                <button type="button" id="ghWikiSetupBtn" class="azu-btn small" title="檢查 GitHub Wiki 啟用狀態、初始化與本機文件預覽"><span data-svg="book"></span><span>Wiki 檢查</span></button>
-                <button type="button" id="ghSetupGuideBtn" class="azu-btn small"><span data-svg="help"></span><span>安裝與登入引導</span></button>
+              <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> <span data-i18n="gw.ui.tools_guide">工具與引導</span></button>
+              <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="GitHub 工具與引導" data-i18n-aria="gw.ui.github_tools_and_guide">
+                <button type="button" id="ghWikiSetupBtn" class="azu-btn small" title="檢查 GitHub Wiki 啟用狀態、初始化與本機文件預覽" data-i18n-title="gw.ui.check_github_wiki_status_initialization_and"><span data-svg="book"></span><span data-i18n="gw.ui.wiki_check">Wiki 檢查</span></button>
+                <button type="button" id="ghSetupGuideBtn" class="azu-btn small"><span data-svg="help"></span><span data-i18n="gw.ui.install_login_guide">安裝與登入引導</span></button>
               </div>
             </div>
-            <button type="button" id="ghRefreshBtn" class="azu-btn small primary"><span data-svg="refresh"></span><span>重新整理 GitHub</span></button>
+            <button type="button" id="ghRefreshBtn" class="azu-btn small primary"><span data-svg="refresh"></span><span data-i18n="gw.ui.refresh_github">重新整理 GitHub</span></button>
           </div>
         </div>
       </div>
       <div id="ghPanelsGrid" class="gw-gh-grid">
         <div class="azu-card gw-gh-card" data-gh-card="pr">
-          <div class="gw-gh-card-hd"><strong style="font-size:13px;">Pull Requests（建立與合併）</strong><div class="azu-row" style="gap:6px;"><button type="button" id="ghQuickPrBtn" class="azu-btn small primary" title="開啟四步驟快速 PR 與合併精靈"><span data-svg="sparkle"></span><span>快速 PR 流程</span></button><button type="button" class="azu-btn small" data-gh-focus="pr">展開</button></div></div>
+          <div class="gw-gh-card-hd"><strong style="font-size:13px;" data-i18n="gw.ui.pull_requests_create_merge">Pull Requests（建立與合併）</strong><div class="azu-row" style="gap:6px;"><button type="button" id="ghQuickPrBtn" class="azu-btn small primary" title="開啟四步驟快速 PR 與合併精靈" data-i18n-title="gw.ui.open_4_step_quick_pr_merge"><span data-svg="sparkle"></span><span data-i18n="gw.ui.quick_pr_flow">快速 PR 流程</span></button><button type="button" class="azu-btn small" data-gh-focus="pr" data-i18n="common.shared.expand">展開</button></div></div>
           <div class="azu-row" style="gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center;">
-            <input id="ghPrTitle" class="azu-input" style="flex:1;min-width:150px;" placeholder="PR 標題" />
+            <input id="ghPrTitle" class="azu-input" style="flex:1;min-width:150px;" placeholder="PR 標題" data-i18n-placeholder="gw.ui.pr_title" />
             <div class="azu-row" style="gap:4px;align-items:center;">
-              <select id="ghPrHead" class="azu-select mono" style="width:auto;min-width:96px;max-width:145px;padding:4px 6px;font-size:11.5px;" title="來源分支 (Head)" aria-label="來源分支 (Head)"></select>
+              <select id="ghPrHead" class="azu-select mono" style="width:auto;min-width:96px;max-width:145px;padding:4px 6px;font-size:11.5px;" title="來源分支 (Head)" aria-label="來源分支 (Head)" data-i18n-title="gw.ui.head_branch_from" data-i18n-aria="gw.ui.head_branch_from"></select>
               <span style="color:var(--muted);font-size:12px;">→</span>
-              <select id="ghPrBase" class="azu-select mono" style="width:auto;min-width:96px;max-width:145px;padding:4px 6px;font-size:11.5px;" title="目標分支 (Base)" aria-label="目標分支 (Base)"></select>
+              <select id="ghPrBase" class="azu-select mono" style="width:auto;min-width:96px;max-width:145px;padding:4px 6px;font-size:11.5px;" title="目標分支 (Base)" aria-label="目標分支 (Base)" data-i18n-title="gw.ui.base_branch_to" data-i18n-aria="gw.ui.base_branch_to"></select>
             </div>
-            <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;" title="從分支 Commit 自動帶入 PR 說明（--fill）"><input id="ghPrFill" type="checkbox" checked /><span>帶入說明</span></label>
+            <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;" title="從分支 Commit 自動帶入 PR 說明（--fill）" data-i18n-title="gw.ui.auto_fill_pr_body_from_commits"><input id="ghPrFill" type="checkbox" checked /><span data-i18n="gw.ui.auto_fill">帶入說明</span></label>
             <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;"><input id="ghPrDraft" type="checkbox" /><span>Draft</span></label>
-            <button type="button" id="ghPrCreateBtn" class="azu-btn small primary"><span data-svg="plus"></span><span>建立 PR</span></button>
+            <button type="button" id="ghPrCreateBtn" class="azu-btn small primary"><span data-svg="plus"></span><span data-i18n="gw.ui.create_pr">建立 PR</span></button>
           </div>
           <div id="gwGhInsightsBar" class="azu-row" style="gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center;">
             <input type="text" id="gwPrReviewNumInp" class="azu-input mono" style="width:96px;font-size:11.5px;padding:3px 7px;" placeholder="PR #" />
-            <button type="button" id="gwPrInspectBtn" class="azu-btn xs">檢視 PR Diff / Review</button>
-            <button type="button" id="gwBranchProtBtn" class="azu-btn xs" style="margin-left:auto;">檢查分支保護規則</button>
+            <button type="button" id="gwPrInspectBtn" class="azu-btn xs" data-i18n="gw.ui.inspect_pr_diff_review">檢視 PR Diff / Review</button>
+            <button type="button" id="gwBranchProtBtn" class="azu-btn xs" style="margin-left:auto;" data-i18n="gw.ui.check_branch_protection">檢查分支保護規則</button>
           </div>
           <div id="gwBranchProtOut" style="display:none;margin-top:6px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel-2);font-size:11.5px;"></div>
-          <div id="ghPrList" class="gw-gh-list"><div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">切換至此分頁將自動載入 PR 清單。</div></div>
+          <div id="ghPrList" class="gw-gh-list"><div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;" data-i18n="gw.ui.switch_to_this_tab_to_load">切換至此分頁將自動載入 PR 清單。</div></div>
         </div>
         <div class="azu-card gw-gh-card" data-gh-card="runs">
           <div class="gw-gh-card-hd">
-            <strong style="font-size:13px;">Actions Workflow（檢視、觸發與管理）</strong>
+            <strong style="font-size:13px;" data-i18n="gw.ui.actions_workflows_inspect_dispatch_manage">Actions Workflow（檢視、觸發與管理）</strong>
             <div class="azu-row" style="gap:6px;">
-              <button type="button" id="ghCiAutoBtn" class="azu-btn small" style="display:none;" title="有執行中 CI 時每 15 秒自動更新（點擊可暫停／恢復）"></button>
-              <button type="button" id="ghWfDispatchOpenBtn" class="azu-btn small primary" style="display:none;" title="手動觸發支援 workflow_dispatch 的 Workflow"><span data-svg="sparkle"></span><span>手動觸發</span></button>
-              <button type="button" class="azu-btn small" data-gh-focus="runs">展開</button>
+              <button type="button" id="ghCiAutoBtn" class="azu-btn small" style="display:none;" title="有執行中 CI 時每 15 秒自動更新（點擊可暫停／恢復）" data-i18n-title="gw.ui.auto_refresh_every_15s_while_ci"></button>
+              <button type="button" id="ghWfDispatchOpenBtn" class="azu-btn small primary" style="display:none;" title="手動觸發支援 workflow_dispatch 的 Workflow" data-i18n-title="gw.ui.manually_trigger_a_workflow_supporting_workflow"><span data-svg="sparkle"></span><span data-i18n="gw.ui.run_workflow">手動觸發</span></button>
+              <button type="button" class="azu-btn small" data-gh-focus="runs" data-i18n="common.shared.expand">展開</button>
             </div>
           </div>
           <div class="gw-gh-runs-body">
-            <aside id="ghRunWfSidebar" class="gw-gh-wf-side" aria-label="Workflow 清單"></aside>
+            <aside id="ghRunWfSidebar" class="gw-gh-wf-side" aria-label="Workflow 清單" data-i18n-aria="gw.ui.workflow_list"></aside>
             <div class="gw-gh-runs-main">
               <div id="ghRunToolbar" class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;">
-                <span id="ghRunWfHeading" class="gw-gh-wf-side-title">全部 Workflow</span>
-                <select id="ghRunWfFilter" class="azu-select" style="flex:1;min-width:140px;padding:4px 6px;font-size:11.5px;" aria-label="篩選 Workflow"><option value="">全部 Workflow</option></select>
-                <select id="ghRunStFilter" class="azu-select" style="width:auto;min-width:92px;padding:4px 6px;font-size:11.5px;" aria-label="篩選執行狀態">
-                  <option value="all">全部狀態</option>
-                  <option value="running">執行中</option>
-                  <option value="failed">失敗</option>
-                  <option value="success">成功</option>
+                <span id="ghRunWfHeading" class="gw-gh-wf-side-title" data-i18n="gw.ui.all_workflows">全部 Workflow</span>
+                <select id="ghRunWfFilter" class="azu-select" style="flex:1;min-width:140px;padding:4px 6px;font-size:11.5px;" aria-label="篩選 Workflow" data-i18n-aria="gw.ui.filter_workflow"><option value="" data-i18n="gw.ui.all_workflows">全部 Workflow</option></select>
+                <select id="ghRunStFilter" class="azu-select" style="width:auto;min-width:92px;padding:4px 6px;font-size:11.5px;" aria-label="篩選執行狀態" data-i18n-aria="gw.ui.filter_run_status">
+                  <option value="all" data-i18n="gw.ui.all_statuses">全部狀態</option>
+                  <option value="running" data-i18n="common.shared.running_2">執行中</option>
+                  <option value="failed" data-i18n="common.shared.failed">失敗</option>
+                  <option value="success" data-i18n="gw.ui.success">成功</option>
                 </select>
-                <button type="button" id="ghWfToggleBtn" class="azu-btn small" style="display:none;" title="切換此 Workflow 的啟用或停用狀態">停用</button>
+                <button type="button" id="ghWfToggleBtn" class="azu-btn small" style="display:none;" title="切換此 Workflow 的啟用或停用狀態" data-i18n-title="gw.ui.enable_or_disable_this_workflow" data-i18n="common.shared.disable">停用</button>
               </div>
               <div id="ghWfDispatchBox" style="display:none;margin-top:8px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--panel-2);">
                 <div class="azu-row" style="gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">
-                  <select id="ghWfDispSel" class="azu-select" style="flex:1;min-width:150px;padding:4px 6px;font-size:11.5px;" aria-label="選擇要觸發的 Workflow"></select>
-                  <select id="ghWfDispRef" class="azu-select mono" style="width:auto;min-width:96px;max-width:150px;padding:4px 6px;font-size:11.5px;" aria-label="目標分支"></select>
-                  <button type="button" id="ghWfDispRunBtn" class="azu-btn small primary"><span data-svg="sparkle"></span><span>執行 Workflow</span></button>
-                  <button type="button" id="ghWfDispCloseBtn" class="azu-btn small">收合</button>
+                  <select id="ghWfDispSel" class="azu-select" style="flex:1;min-width:150px;padding:4px 6px;font-size:11.5px;" aria-label="選擇要觸發的 Workflow" data-i18n-aria="gw.ui.select_workflow_to_trigger"></select>
+                  <select id="ghWfDispRef" class="azu-select mono" style="width:auto;min-width:96px;max-width:150px;padding:4px 6px;font-size:11.5px;" aria-label="目標分支" data-i18n-aria="gw.ui.target_branch"></select>
+                  <button type="button" id="ghWfDispRunBtn" class="azu-btn small primary"><span data-svg="sparkle"></span><span data-i18n="gw.ui.trigger_workflow">執行 Workflow</span></button>
+                  <button type="button" id="ghWfDispCloseBtn" class="azu-btn small" data-i18n="common.shared.collapse">收合</button>
                 </div>
                 <div id="ghWfDispInputs" style="display:flex;flex-direction:column;gap:6px;"></div>
               </div>
-              <div id="ghRunList" class="gw-gh-list"><div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">切換至此分頁將自動載入 Workflow 紀錄。</div></div>
+              <div id="ghRunList" class="gw-gh-list"><div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;" data-i18n="gw.ui.switch_to_this_tab_to_load_2">切換至此分頁將自動載入 Workflow 紀錄。</div></div>
             </div>
           </div>
         </div>
         <div class="azu-card gw-gh-card" data-gh-card="rel">
-          <div class="gw-gh-card-hd"><strong style="font-size:13px;">Release 草稿發佈</strong><button type="button" class="azu-btn small" data-gh-focus="rel">展開</button></div>
+          <div class="gw-gh-card-hd"><strong style="font-size:13px;" data-i18n="gw.ui.draft_release_publishing">Release 草稿發佈</strong><button type="button" class="azu-btn small" data-gh-focus="rel" data-i18n="common.shared.expand">展開</button></div>
           <div class="azu-row" style="gap:6px;margin-top:8px;flex-wrap:wrap;">
-            <input id="ghRelTag" class="azu-input mono" style="width:110px;" placeholder="Tag（如 v1.0.0）" />
-            <input id="ghRelTitle" class="azu-input" style="flex:1;min-width:130px;" placeholder="Release 標題（選填）" />
-            <button type="button" id="ghRelCreateBtn" class="azu-btn small primary"><span data-svg="plus"></span><span>建立草稿</span></button>
+            <input id="ghRelTag" class="azu-input mono" style="width:110px;" placeholder="Tag（如 v1.0.0）" data-i18n-placeholder="gw.ui.tag_e_g_v1_0_0" />
+            <input id="ghRelTitle" class="azu-input" style="flex:1;min-width:130px;" placeholder="Release 標題（選填）" data-i18n-placeholder="gw.ui.release_title_optional" />
+            <button type="button" id="ghRelCreateBtn" class="azu-btn small primary"><span data-svg="plus"></span><span data-i18n="gw.ui.create_draft">建立草稿</span></button>
           </div>
-          <div id="ghRelList" class="gw-gh-list"><div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">切換至此分頁將自動載入 Release 清單。</div></div>
+          <div id="ghRelList" class="gw-gh-list"><div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;" data-i18n="gw.ui.switch_to_this_tab_to_load_3">切換至此分頁將自動載入 Release 清單。</div></div>
         </div>
         <div class="azu-card gw-gh-card" data-gh-card="sec">
-          <div class="gw-gh-card-hd"><strong style="font-size:13px;">Repository Secrets（僅顯示名稱）</strong><button type="button" class="azu-btn small" data-gh-focus="sec">展開</button></div>
+          <div class="gw-gh-card-hd"><strong style="font-size:13px;" data-i18n="gw.ui.repository_secrets_names_only">Repository Secrets（僅顯示名稱）</strong><button type="button" class="azu-btn small" data-gh-focus="sec" data-i18n="common.shared.expand">展開</button></div>
           <div class="azu-row" style="gap:6px;margin-top:8px;flex-wrap:wrap;">
             <input id="ghSecName" class="azu-input mono" style="width:140px;" placeholder="SECRET_NAME" />
-            <input id="ghSecVal" class="azu-input mono" type="password" style="flex:1;min-width:130px;" placeholder="Secret 值（透過 stdin 寫入）" />
-            <button type="button" id="ghSecSetBtn" class="azu-btn small primary"><span data-svg="save"></span><span>寫入 Secret</span></button>
+            <input id="ghSecVal" class="azu-input mono" type="password" style="flex:1;min-width:130px;" placeholder="Secret 值（透過 stdin 寫入）" data-i18n-placeholder="gw.ui.secret_value_passed_via_stdin" />
+            <button type="button" id="ghSecSetBtn" class="azu-btn small primary"><span data-svg="save"></span><span data-i18n="gw.ui.save_secret">寫入 Secret</span></button>
           </div>
-          <div id="ghSecList" class="gw-gh-list"><div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">切換至此分頁將自動載入 Secret 清單。</div></div>
+          <div id="ghSecList" class="gw-gh-list"><div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;" data-i18n="gw.ui.switch_to_this_tab_to_load_4">切換至此分頁將自動載入 Secret 清單。</div></div>
         </div>
         <div class="azu-card gw-gh-card" data-gh-card="issues">
-          <div class="gw-gh-card-hd"><strong style="font-size:13px;">Issues（檢視與開分支）</strong><div class="azu-row" style="gap:4px;"><select id="ghIssueStateSel" class="azu-select" style="width:auto;padding:2px 6px;font-size:11px;"><option value="open">開啟中</option><option value="closed">已關閉</option><option value="all">全部</option></select><button type="button" class="azu-btn small" data-gh-focus="issues">展開</button></div></div>
+          <div class="gw-gh-card-hd"><strong style="font-size:13px;" data-i18n="gw.ui.issues_view_branch">Issues（檢視與開分支）</strong><div class="azu-row" style="gap:4px;"><select id="ghIssueStateSel" class="azu-select" style="width:auto;padding:2px 6px;font-size:11px;"><option value="open" data-i18n="gw.ui.open">開啟中</option><option value="closed" data-i18n="gw.ui.closed">已關閉</option><option value="all" data-i18n="common.shared.all">全部</option></select><button type="button" class="azu-btn small" data-gh-focus="issues" data-i18n="common.shared.expand">展開</button></div></div>
           <div class="azu-row" style="gap:6px;margin-top:8px;flex-wrap:wrap;">
-            <input id="ghIssueTitle" class="azu-input" style="flex:1;min-width:150px;" placeholder="新 Issue 標題" />
-            <input id="ghIssueLabels" class="azu-input" style="width:120px;" placeholder="Labels（選填）" />
-            <button type="button" id="ghIssueCreateBtn" class="azu-btn small primary"><span data-svg="plus"></span><span>建立 Issue</span></button>
+            <input id="ghIssueTitle" class="azu-input" style="flex:1;min-width:150px;" placeholder="新 Issue 標題" data-i18n-placeholder="gw.ui.new_issue_title" />
+            <input id="ghIssueLabels" class="azu-input" style="width:120px;" placeholder="Labels（選填）" data-i18n-placeholder="gw.ui.labels_optional" />
+            <button type="button" id="ghIssueCreateBtn" class="azu-btn small primary"><span data-svg="plus"></span><span data-i18n="gw.ui.create_issue">建立 Issue</span></button>
           </div>
-          <div id="ghIssueList" class="gw-gh-list"><div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">切換至此分頁將自動載入 Issue 清單。</div></div>
+          <div id="ghIssueList" class="gw-gh-list"><div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;" data-i18n="gw.ui.switch_to_this_tab_to_load_5">切換至此分頁將自動載入 Issue 清單。</div></div>
         </div>
         <div class="azu-card gw-gh-card" data-gh-card="vars">
-          <div class="gw-gh-card-hd"><strong style="font-size:13px;">Actions Variables（公開環境變數）</strong><button type="button" class="azu-btn small" data-gh-focus="vars">展開</button></div>
+          <div class="gw-gh-card-hd"><strong style="font-size:13px;" data-i18n="gw.ui.actions_variables_public_env">Actions Variables（公開環境變數）</strong><button type="button" class="azu-btn small" data-gh-focus="vars" data-i18n="common.shared.expand">展開</button></div>
           <div class="azu-row" style="gap:6px;margin-top:8px;flex-wrap:wrap;">
             <input id="ghVarName" class="azu-input mono" style="width:140px;" placeholder="VAR_NAME" />
-            <input id="ghVarVal" class="azu-input mono" style="flex:1;min-width:130px;" placeholder="變數值（公開可見）" />
-            <button type="button" id="ghVarSetBtn" class="azu-btn small primary"><span data-svg="save"></span><span>寫入變數</span></button>
+            <input id="ghVarVal" class="azu-input mono" style="flex:1;min-width:130px;" placeholder="變數值（公開可見）" data-i18n-placeholder="gw.ui.variable_value_public" />
+            <button type="button" id="ghVarSetBtn" class="azu-btn small primary"><span data-svg="save"></span><span data-i18n="gw.ui.set_variable">寫入變數</span></button>
           </div>
-          <div id="ghVarList" class="gw-gh-list"><div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">切換至此分頁將自動載入 Variables 清單。</div></div>
+          <div id="ghVarList" class="gw-gh-list"><div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;" data-i18n="gw.ui.switch_to_this_tab_to_load_6">切換至此分頁將自動載入 Variables 清單。</div></div>
         </div>
         <div class="azu-card gw-gh-card" data-gh-card="meta">
-          <div class="gw-gh-card-hd"><strong style="font-size:13px;">Repo 設定、Pages 與 Token 權限</strong><button type="button" class="azu-btn small" data-gh-focus="meta">展開</button></div>
+          <div class="gw-gh-card-hd"><strong style="font-size:13px;" data-i18n="gw.ui.repo_settings_pages_token_scopes">Repo 設定、Pages 與 Token 權限</strong><button type="button" class="azu-btn small" data-gh-focus="meta" data-i18n="common.shared.expand">展開</button></div>
           <div class="azu-row" style="gap:6px;margin-top:8px;flex-wrap:wrap;">
-            <input id="ghMetaDesc" class="azu-input" style="flex:1;min-width:180px;" placeholder="Repository 簡介（Description）" />
-            <input id="ghMetaHome" class="azu-input mono" style="flex:1;min-width:160px;" placeholder="Homepage URL（選填）" />
-            <button type="button" id="ghMetaSaveBtn" class="azu-btn small primary"><span data-svg="save"></span><span>儲存設定</span></button>
+            <input id="ghMetaDesc" class="azu-input" style="flex:1;min-width:180px;" placeholder="Repository 簡介（Description）" data-i18n-placeholder="gw.ui.repository_description" />
+            <input id="ghMetaHome" class="azu-input mono" style="flex:1;min-width:160px;" placeholder="Homepage URL（選填）" data-i18n-placeholder="gw.ui.homepage_url_optional" />
+            <button type="button" id="ghMetaSaveBtn" class="azu-btn small primary"><span data-svg="save"></span><span data-i18n="common.shared.save_layout">儲存設定</span></button>
           </div>
           <div class="azu-row" style="gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center;">
-            <input id="ghMetaTopicIn" class="azu-input mono" style="width:160px;padding:3px 7px;font-size:11.5px;" placeholder="新增 topic（小寫英文）" />
-            <button type="button" id="ghMetaTopicAddBtn" class="azu-btn xs">加入 Topic</button>
+            <input id="ghMetaTopicIn" class="azu-input mono" style="width:160px;padding:3px 7px;font-size:11.5px;" placeholder="新增 topic（小寫英文）" data-i18n-placeholder="gw.ui.add_topic_lowercase" />
+            <button type="button" id="ghMetaTopicAddBtn" class="azu-btn xs" data-i18n="gw.ui.add_topic">加入 Topic</button>
             <div id="ghMetaTopics" class="azu-row" style="gap:4px;flex-wrap:wrap;"></div>
           </div>
           <div class="azu-row" style="gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center;">
-            <input id="ghMetaRenameIn" class="azu-input mono" style="width:200px;padding:3px 7px;font-size:11.5px;" placeholder="新 Repository 名稱（Rename）" />
-            <button type="button" id="ghMetaRenameBtn" class="azu-btn xs danger">重新命名庫</button>
+            <input id="ghMetaRenameIn" class="azu-input mono" style="width:200px;padding:3px 7px;font-size:11.5px;" placeholder="新 Repository 名稱（Rename）" data-i18n-placeholder="gw.ui.new_repository_name_rename" />
+            <button type="button" id="ghMetaRenameBtn" class="azu-btn xs danger" data-i18n="gw.ui.rename_repo">重新命名庫</button>
           </div>
           <div id="ghMetaEnvBox" style="margin-top:8px;font-size:11.5px;color:var(--muted);display:flex;flex-direction:column;gap:6px;">
-            <div>切換至此分頁將自動載入 Repo 設定、Pages 與 Token Scopes。</div>
+            <div data-i18n="gw.ui.switch_to_this_tab_to_load_7">切換至此分頁將自動載入 Repo 設定、Pages 與 Token Scopes。</div>
           </div>
         </div>
       </div>
@@ -532,34 +532,34 @@
         <div class="gw-rt-pane">
           <div class="gw-rt-head">
             <div class="azu-row" style="gap:6px;align-items:center;">
-              <strong style="font-size:12.5px;">專案檔案樹</strong>
+              <strong style="font-size:12.5px;" data-i18n="gw.ui.project_file_tree">專案檔案樹</strong>
               <span id="gwRtLargeWarn" class="gw-rt-badge warn" style="display:none;"></span>
               <span id="gwRtTrackedWarn" class="gw-rt-badge warn" style="display:none;"></span>
             </div>
-            <button type="button" class="azu-btn small" id="gwRtRefreshBtn"><span data-svg="refresh"></span><span>重新掃描</span></button>
+            <button type="button" class="azu-btn small" id="gwRtRefreshBtn"><span data-svg="refresh"></span><span data-i18n="common.shared.rescan">重新掃描</span></button>
           </div>
           <div class="gw-rt-stats">
-            <span id="gwRtStatsText">切換至此分頁將自動掃描專案規則檔案樹。</span>
+            <span id="gwRtStatsText" data-i18n="gw.ui.switch_to_this_tab_to_scan">切換至此分頁將自動掃描專案規則檔案樹。</span>
           </div>
           <div class="gw-rt-bar"><div id="gwRtBarFill" class="gw-rt-bar-fill" style="width:100%;"></div></div>
           <div class="gw-rt-subbar">
             <input type="text" id="gwRtSearch" class="azu-input" style="flex:1 1 110px;min-width:90px;padding:3px 8px;font-size:11.5px;" placeholder="filter..." />
             <div class="azu-row" style="gap:3px;flex-wrap:wrap;">
-              <button type="button" class="gw-rt-flt-btn active" data-gw-rt-flt="all">全部</button>
-              <button type="button" class="gw-rt-flt-btn" data-gw-rt-flt="kept">僅保留</button>
-              <button type="button" class="gw-rt-flt-btn" data-gw-rt-flt="ignored">僅忽略</button>
-              <button type="button" class="gw-rt-flt-btn" data-gw-rt-flt="warn">僅警告</button>
-              <button type="button" class="gw-rt-flt-btn" id="gwRtExpandBtn">展開</button>
-              <button type="button" class="gw-rt-flt-btn" id="gwRtCollapseBtn">收合</button>
+              <button type="button" class="gw-rt-flt-btn active" data-gw-rt-flt="all" data-i18n="common.shared.all">全部</button>
+              <button type="button" class="gw-rt-flt-btn" data-gw-rt-flt="kept" data-i18n="gw.ui.kept_only">僅保留</button>
+              <button type="button" class="gw-rt-flt-btn" data-gw-rt-flt="ignored" data-i18n="gw.ui.ignored_only">僅忽略</button>
+              <button type="button" class="gw-rt-flt-btn" data-gw-rt-flt="warn" data-i18n="gw.ui.warnings_only">僅警告</button>
+              <button type="button" class="gw-rt-flt-btn" id="gwRtExpandBtn" data-i18n="common.shared.expand">展開</button>
+              <button type="button" class="gw-rt-flt-btn" id="gwRtCollapseBtn" data-i18n="common.shared.collapse">收合</button>
             </div>
           </div>
           <div id="gwRtTreeList" class="gw-rt-tree">
-            <div style="padding:18px;text-align:center;color:var(--muted);font-size:12px;">尚無檔案樹資料。</div>
+            <div style="padding:18px;text-align:center;color:var(--muted);font-size:12px;" data-i18n="gw.ui.no_file_tree_data_yet">尚無檔案樹資料。</div>
           </div>
-          <div id="gwRtCheckBar" class="gw-rt-foot">點擊檔案可查看 git check-ignore 命中來源，懸停可加入規則草稿。</div>
+          <div id="gwRtCheckBar" class="gw-rt-foot" data-i18n="gw.ui.click_a_file_to_inspect_git">點擊檔案可查看 git check-ignore 命中來源，懸停可加入規則草稿。</div>
         </div>
 
-        <div class="azu-splitter" data-split-key="gw_rules_left" data-split-var="--gw-rules-left" data-split-min="280" data-split-other-min="340" title="拖曳調整左右寬度（雙擊重設）"></div>
+        <div class="azu-splitter" data-split-key="gw_rules_left" data-split-var="--gw-rules-left" data-split-min="280" data-split-other-min="340" title="拖曳調整左右寬度（雙擊重設）" data-i18n-title="common.shared.drag_to_resize_panes_double_clic"></div>
 
         <div class="gw-rt-pane">
           <div class="gw-rt-head">
@@ -569,25 +569,25 @@
               <button type="button" class="gw-rt-tab" data-rt-mode="bundle">.release_bundle.json</button>
             </div>
             <div class="azu-row" style="gap:5px;align-items:center;">
-              <span id="gwRtDirtyBadge" class="azu-pill warn" style="display:none;font-size:10.5px;">未儲存變更</span>
-              <button type="button" class="azu-btn small" id="gwRtUndoBtn" title="復原 (Ctrl+Z)" aria-label="復原 (Ctrl+Z)" disabled><span data-svg="undo"></span></button>
-              <button type="button" class="azu-btn small" id="gwRtRedoBtn" title="重做 (Ctrl+Y)" aria-label="重做 (Ctrl+Y)" disabled><span data-svg="redo"></span></button>
-              <button type="button" class="azu-btn small" id="gwRtRevertBtn" disabled>還原</button>
-              <button type="button" class="azu-btn small primary" id="gwRtSaveBtn" disabled><span data-svg="save"></span><span>儲存</span></button>
+              <span id="gwRtDirtyBadge" class="azu-pill warn" style="display:none;font-size:10.5px;" data-i18n="gw.ui.unsaved_changes">未儲存變更</span>
+              <button type="button" class="azu-btn small" id="gwRtUndoBtn" title="復原 (Ctrl+Z)" aria-label="復原 (Ctrl+Z)" disabled data-i18n-title="common.shared.undo_ctrl_z" data-i18n-aria="common.shared.undo_ctrl_z"><span data-svg="undo"></span></button>
+              <button type="button" class="azu-btn small" id="gwRtRedoBtn" title="重做 (Ctrl+Y)" aria-label="重做 (Ctrl+Y)" disabled data-i18n-title="gw.ui.redo_ctrl_y" data-i18n-aria="gw.ui.redo_ctrl_y"><span data-svg="redo"></span></button>
+              <button type="button" class="azu-btn small" id="gwRtRevertBtn" disabled data-i18n="common.shared.restore">還原</button>
+              <button type="button" class="azu-btn small primary" id="gwRtSaveBtn" disabled><span data-svg="save"></span><span data-i18n="common.action.save">儲存</span></button>
             </div>
           </div>
           <div class="gw-rt-subbar">
             <div class="azu-row" style="gap:4px;">
-              <button type="button" class="azu-btn small primary" data-gw-rt-ed="blocks">積木模式</button>
-              <button type="button" class="azu-btn small" data-gw-rt-ed="raw">純文字</button>
-              <button type="button" class="azu-btn small" data-gw-rt-ed="diff" id="gwRtDiffTabBtn">差異 (Diff)</button>
+              <button type="button" class="azu-btn small primary" data-gw-rt-ed="blocks" data-i18n="gw.ui.blocks">積木模式</button>
+              <button type="button" class="azu-btn small" data-gw-rt-ed="raw" data-i18n="gw.ui.raw_text">純文字</button>
+              <button type="button" class="azu-btn small" data-gw-rt-ed="diff" id="gwRtDiffTabBtn" data-i18n="gw.ui.diff">差異 (Diff)</button>
             </div>
-            <span id="gwRtEdHint" style="font-size:11px;color:var(--muted);">草稿變更即時預覽左側檔案樹，按「儲存」才寫入磁碟</span>
+            <span id="gwRtEdHint" style="font-size:11px;color:var(--muted);" data-i18n="gw.ui.draft_changes_preview_live_on_the">草稿變更即時預覽左側檔案樹，按「儲存」才寫入磁碟</span>
           </div>
           <div id="gwRtParseErr" style="display:none;padding:6px 10px;background:rgba(248,113,113,.14);color:#fca5a5;font-size:11.5px;border-bottom:1px solid var(--border);"></div>
           <div class="gw-rt-ed-body">
             <div id="gwRtBlocksView" class="gw-rt-blocks"></div>
-            <textarea id="gwRtRawView" class="gw-rt-raw" spellcheck="false" style="display:none;" placeholder="在此直接編輯規則檔內容…"></textarea>
+            <textarea id="gwRtRawView" class="gw-rt-raw" spellcheck="false" style="display:none;" placeholder="在此直接編輯規則檔內容…" data-i18n-placeholder="gw.ui.edit_rule_file_content_directly_here"></textarea>
             <div id="gwRtDiffView" class="gw-rt-diff" style="display:none;"></div>
           </div>
         </div>
@@ -597,62 +597,62 @@
     <div id="panel-advanced" class="gw-panel">
       <div class="azu-card" style="gap:10px;">
         <div class="azu-row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;flex:0 0 auto;">
-          <div class="azu-seg" id="gwAdvSeg" role="tablist" aria-label="進階 Git 工具">
-            <button type="button" class="azu-seg-btn active" data-adv-sub="compare">兩點比較</button>
-            <button type="button" class="azu-seg-btn" data-adv-sub="blame">單檔 Blame</button>
-            <button type="button" class="azu-seg-btn" data-adv-sub="reflog">Reflog 時光機</button>
-            <button type="button" class="azu-seg-btn" data-adv-sub="deep">衝突・Rebase<span id="advDeepBadge" class="azu-pill warn" style="display:none;margin-left:5px;font-size:10px;padding:0 5px;"></span></button>
-            <button type="button" class="azu-seg-btn" data-adv-sub="insights">檔案歷史・洞察・維護</button>
+          <div class="azu-seg" id="gwAdvSeg" role="tablist" aria-label="進階 Git 工具" data-i18n-aria="gw.ui.advanced_git_tools">
+            <button type="button" class="azu-seg-btn active" data-adv-sub="compare" data-i18n="gw.ui.compare_refs">兩點比較</button>
+            <button type="button" class="azu-seg-btn" data-adv-sub="blame" data-i18n="gw.ui.file_blame">單檔 Blame</button>
+            <button type="button" class="azu-seg-btn" data-adv-sub="reflog" data-i18n="gw.ui.reflog_time_machine">Reflog 時光機</button>
+            <button type="button" class="azu-seg-btn" data-adv-sub="deep"><span data-i18n="gw.ui.conflicts_rebase">衝突・Rebase</span><span id="advDeepBadge" class="azu-pill warn" style="display:none;margin-left:5px;font-size:10px;padding:0 5px;"></span></button>
+            <button type="button" class="azu-seg-btn" data-adv-sub="insights" data-i18n="gw.ui.file_history_insights_maintenance">檔案歷史・洞察・維護</button>
             <div class="azu-more-drawer" data-azu-drawer data-azu-drawer-sync-label>
-              <button type="button" class="azu-seg-btn azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> 更多工具</button>
-              <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
-                <button type="button" class="azu-seg-btn" data-adv-sub="remotes">遠端與設定</button>
-                <button type="button" class="azu-seg-btn" data-adv-sub="patch">Patch・子模組・Worktree</button>
-                <button type="button" class="azu-seg-btn" data-adv-sub="bisect">Bisect 二分除錯</button>
+              <button type="button" class="azu-seg-btn azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> <span data-i18n="gw.ui.more_tools">更多工具</span></button>
+              <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作" data-i18n-aria="common.shared.more_actions">
+                <button type="button" class="azu-seg-btn" data-adv-sub="remotes" data-i18n="gw.ui.remotes_config">遠端與設定</button>
+                <button type="button" class="azu-seg-btn" data-adv-sub="patch" data-i18n="gw.ui.patch_submodules_worktree">Patch・子模組・Worktree</button>
+                <button type="button" class="azu-seg-btn" data-adv-sub="bisect" data-i18n="gw.ui.bisect_debug">Bisect 二分除錯</button>
               </div>
             </div>
           </div>
-          <button type="button" id="advGuideJumpBtn" class="azu-btn small" title="開啟目前進階功能的操作指南"><span data-svg="help"></span><span>使用指南</span></button>
+          <button type="button" id="advGuideJumpBtn" class="azu-btn small" title="開啟目前進階功能的操作指南" data-i18n-title="gw.ui.open_guide_for_the_active_advanced"><span data-svg="help"></span><span data-i18n="common.shared.guide">使用指南</span></button>
           <datalist id="gwAdvBranchDatalist"></datalist>
         </div>
 
         <div class="gw-adv-pane" data-adv-pane="compare" style="display:flex;flex-direction:column;flex:1 1 auto;min-height:0;gap:8px;">
           <div class="azu-row" style="gap:6px;flex-wrap:wrap;flex:0 0 auto;">
-            <input id="advCmpBase" data-ref-picker="1" autocomplete="off" class="azu-input mono" style="flex:1;min-width:150px;max-width:260px;" placeholder="基準 Ref（如 main / v1.0.0）" />
+            <input id="advCmpBase" data-ref-picker="1" autocomplete="off" class="azu-input mono" style="flex:1;min-width:150px;max-width:260px;" placeholder="基準 Ref（如 main / v1.0.0）" data-i18n-placeholder="gw.ui.base_ref_e_g_main_v1" />
             <span style="color:var(--muted);font-size:12px;">..</span>
-            <input id="advCmpHead" data-ref-picker="1" autocomplete="off" class="azu-input mono" style="flex:1;min-width:150px;max-width:260px;" value="HEAD" placeholder="目標 Ref（預設 HEAD）" />
-            <button type="button" id="advCmpRunBtn" class="azu-btn small primary"><span data-svg="search"></span><span>開始比較</span></button>
+            <input id="advCmpHead" data-ref-picker="1" autocomplete="off" class="azu-input mono" style="flex:1;min-width:150px;max-width:260px;" value="HEAD" placeholder="目標 Ref（預設 HEAD）" data-i18n-placeholder="gw.ui.head_ref_default_head" />
+            <button type="button" id="advCmpRunBtn" class="azu-btn small primary"><span data-svg="search"></span><span data-i18n="gw.ui.compare">開始比較</span></button>
             <div id="advCmpSummary" class="azu-row" style="gap:4px;flex-wrap:wrap;"></div>
           </div>
           <div class="gw-split" style="flex:1 1 auto;min-height:0;">
             <div class="azu-card" style="padding:8px;">
-              <div id="advCmpList" class="azu-scroll-box" style="flex:1;min-height:0;"><div class="azu-empty">輸入兩個分支、Tag 或 Commit SHA 後點擊「開始比較」。</div></div>
+              <div id="advCmpList" class="azu-scroll-box" style="flex:1;min-height:0;"><div class="azu-empty" data-i18n="gw.ui.enter_two_branches_tags_or_commit">輸入兩個分支、Tag 或 Commit SHA 後點擊「開始比較」。</div></div>
             </div>
-            <div class="azu-splitter" data-split-key="gw-adv-cmp" data-split-min="240" data-split-other-min="280" title="拖曳調整欄寬（雙擊重設）"></div>
+            <div class="azu-splitter" data-split-key="gw-adv-cmp" data-split-min="240" data-split-other-min="280" title="拖曳調整欄寬（雙擊重設）" data-i18n-title="common.shared.drag_to_resize_columns_double_cl"></div>
             <div class="azu-card" style="padding:8px;">
-              <div id="advCmpDiff" class="gw-diff-host"><div class="gw-diff-placeholder">點擊左側變更檔案檢視兩點差異。</div></div>
+              <div id="advCmpDiff" class="gw-diff-host"><div class="gw-diff-placeholder" data-i18n="gw.ui.click_a_changed_file_on_the">點擊左側變更檔案檢視兩點差異。</div></div>
             </div>
           </div>
         </div>
 
         <div class="gw-adv-pane" data-adv-pane="blame" style="display:none;flex-direction:column;flex:1 1 auto;min-height:0;gap:8px;">
           <div class="azu-row" style="gap:6px;flex-wrap:wrap;flex:0 0 auto;">
-            <input id="advBlamePath" data-file-picker="1" autocomplete="off" class="azu-input mono" style="flex:1;min-width:200px;" placeholder="輸入關鍵字檢索或點擊瀏覽檔案（例如 README.md）" />
-            <button type="button" id="advBlameBrowseBtn" class="azu-btn small" title="從專案資料夾挑選檔案"><span data-svg="folder"></span><span>瀏覽檔案</span></button>
-            <input id="advBlameRev" data-ref-picker="1" autocomplete="off" class="azu-input mono" style="width:140px;" value="HEAD" placeholder="版本 (HEAD)" />
-            <button type="button" id="advBlameRunBtn" class="azu-btn small primary"><span data-svg="search"></span><span>檢視 Blame</span></button>
+            <input id="advBlamePath" data-file-picker="1" autocomplete="off" class="azu-input mono" style="flex:1;min-width:200px;" placeholder="輸入關鍵字檢索或點擊瀏覽檔案（例如 README.md）" data-i18n-placeholder="gw.ui.type_to_search_or_click_browse" />
+            <button type="button" id="advBlameBrowseBtn" class="azu-btn small" title="從專案資料夾挑選檔案" data-i18n-title="gw.ui.pick_file_from_repository"><span data-svg="folder"></span><span data-i18n="gw.ui.browse_files">瀏覽檔案</span></button>
+            <input id="advBlameRev" data-ref-picker="1" autocomplete="off" class="azu-input mono" style="width:140px;" value="HEAD" placeholder="版本 (HEAD)" data-i18n-placeholder="gw.ui.revision_head" />
+            <button type="button" id="advBlameRunBtn" class="azu-btn small primary"><span data-svg="search"></span><span data-i18n="gw.ui.show_blame">檢視 Blame</span></button>
           </div>
           <div id="advBlameOut" class="azu-table-wrap" style="flex:1 1 auto;min-height:0;overflow:auto;">
-            <div class="azu-empty">輸入檔案路徑以逐行檢視最後修改 Commit，並可一鍵還原單檔至該歷史版本。</div>
+            <div class="azu-empty" data-i18n="gw.ui.enter_a_file_path_to_inspect">輸入檔案路徑以逐行檢視最後修改 Commit，並可一鍵還原單檔至該歷史版本。</div>
           </div>
         </div>
 
         <div class="gw-adv-pane" data-adv-pane="reflog" style="display:none;flex-direction:column;flex:1 1 auto;min-height:0;gap:8px;">
           <div class="azu-row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;flex:0 0 auto;">
-            <span style="font-size:12px;color:var(--muted);">檢視本機 HEAD 移動紀錄，誤刪分支或誤 Reset 時可直接在此救回。</span>
+            <span style="font-size:12px;color:var(--muted);" data-i18n="gw.ui.inspect_local_head_history_to_recover">檢視本機 HEAD 移動紀錄，誤刪分支或誤 Reset 時可直接在此救回。</span>
             <div class="azu-row" style="gap:6px;align-items:center;flex-wrap:wrap;">
-              <input id="advReflogFilter" class="azu-input" style="width:220px;padding:4px 8px;font-size:12px;" placeholder="篩選紀錄（commit / reset / checkout…）" />
-              <button type="button" id="advReflogRefreshBtn" class="azu-btn small"><span data-svg="refresh"></span><span>重新讀取 Reflog</span></button>
+              <input id="advReflogFilter" class="azu-input" style="width:220px;padding:4px 8px;font-size:12px;" placeholder="篩選紀錄（commit / reset / checkout…）" data-i18n-placeholder="gw.ui.filter_entries_commit_reset_checkout" />
+              <button type="button" id="advReflogRefreshBtn" class="azu-btn small"><span data-svg="refresh"></span><span data-i18n="gw.ui.reload_reflog">重新讀取 Reflog</span></button>
             </div>
           </div>
           <div id="advReflogList" class="azu-scroll-box" style="flex:1 1 auto;min-height:0;"></div>
@@ -660,92 +660,92 @@
 
         <div class="gw-adv-pane" data-adv-pane="remotes" style="display:none;flex-direction:column;flex:1 1 auto;min-height:0;gap:10px;overflow-y:auto;">
           <div class="azu-card" style="flex:0 0 auto;margin-bottom:0;">
-            <strong style="font-size:13px;">遠端 Remote 管理</strong>
+            <strong style="font-size:13px;" data-i18n="gw.ui.remote_management">遠端 Remote 管理</strong>
             <div class="azu-row" style="gap:6px;margin:8px 0;flex-wrap:wrap;">
-              <input id="advRemoteName" class="azu-input mono" style="width:130px;" placeholder="名稱（如 origin）" />
-              <input id="advRemoteUrl" class="azu-input mono" style="flex:1;min-width:220px;" placeholder="https://github.com/owner/repo.git 或 git@github.com:..." />
-              <button type="button" id="advRemoteAddBtn" class="azu-btn small primary"><span data-svg="plus"></span><span>新增 / 更新</span></button>
+              <input id="advRemoteName" class="azu-input mono" style="width:130px;" placeholder="名稱（如 origin）" data-i18n-placeholder="gw.ui.name_e_g_origin" />
+              <input id="advRemoteUrl" class="azu-input mono" style="flex:1;min-width:220px;" placeholder="https://github.com/owner/repo.git 或 git@github.com:..." data-i18n-placeholder="gw.ui.https_github_com_owner_repo_git" />
+              <button type="button" id="advRemoteAddBtn" class="azu-btn small primary"><span data-svg="plus"></span><span data-i18n="gw.ui.add_update">新增 / 更新</span></button>
             </div>
             <div id="advRemoteList"></div>
           </div>
           <div class="azu-card" style="flex:0 0 auto;margin-bottom:0;">
             <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">
-              <strong style="font-size:13px;">本機倉庫 Git 設定（.git/config，留空代表沿用全域）</strong>
-              <button type="button" id="advCfgSaveBtn" class="azu-btn small primary"><span data-svg="save"></span><span>儲存設定</span></button>
+              <strong style="font-size:13px;" data-i18n="gw.ui.local_git_config_git_config_blank">本機倉庫 Git 設定（.git/config，留空代表沿用全域）</strong>
+              <button type="button" id="advCfgSaveBtn" class="azu-btn small primary"><span data-svg="save"></span><span data-i18n="common.shared.save_layout">儲存設定</span></button>
             </div>
             <div id="advCfgEnvHint" class="gw-cfg-env-hint" style="display:none;"></div>
             <div class="gw-init-grid">
               <label class="gw-init-field"><span>user.name</span><input id="advCfgName" class="azu-input" /></label>
               <label class="gw-init-field"><span>user.email</span><input id="advCfgEmail" class="azu-input mono" /></label>
               <label class="gw-init-field"><span>core.autocrlf</span>
-                <select id="advCfgAutocrlf" class="azu-select"><option value="">（沿用全域）</option><option value="true">true</option><option value="input">input</option><option value="false">false</option></select>
+                <select id="advCfgAutocrlf" class="azu-select"><option value="" data-i18n="gw.ui.inherit_global">（沿用全域）</option><option value="true">true</option><option value="input">input</option><option value="false">false</option></select>
               </label>
               <label class="gw-init-field"><span>commit.gpgsign</span>
-                <select id="advCfgGpg" class="azu-select"><option value="">（沿用全域）</option><option value="true">true</option><option value="false">false</option></select>
+                <select id="advCfgGpg" class="azu-select"><option value="" data-i18n="gw.ui.inherit_global">（沿用全域）</option><option value="true">true</option><option value="false">false</option></select>
               </label>
               <label class="gw-init-field"><span>gpg.format</span>
-                <select id="advCfgGpgFormat" class="azu-select"><option value="">（沿用全域）</option><option value="openpgp">openpgp</option><option value="ssh">ssh</option><option value="x509">x509</option></select>
+                <select id="advCfgGpgFormat" class="azu-select"><option value="" data-i18n="gw.ui.inherit_global">（沿用全域）</option><option value="openpgp">openpgp</option><option value="ssh">ssh</option><option value="x509">x509</option></select>
               </label>
               <label class="gw-init-field"><span>pull.rebase</span>
-                <select id="advCfgPullRebase" class="azu-select"><option value="">（沿用全域）</option><option value="true">true</option><option value="false">false</option></select>
+                <select id="advCfgPullRebase" class="azu-select"><option value="" data-i18n="gw.ui.inherit_global">（沿用全域）</option><option value="true">true</option><option value="false">false</option></select>
               </label>
               <label class="gw-init-field"><span>fetch.prune</span>
-                <select id="advCfgFetchPrune" class="azu-select"><option value="">（沿用全域）</option><option value="true">true</option><option value="false">false</option></select>
+                <select id="advCfgFetchPrune" class="azu-select"><option value="" data-i18n="gw.ui.inherit_global">（沿用全域）</option><option value="true">true</option><option value="false">false</option></select>
               </label>
             </div>
           </div>
           <div class="azu-card" style="flex:0 0 auto;margin-bottom:0;">
             <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
               <div class="azu-row" style="gap:6px;align-items:center;flex-wrap:wrap;">
-                <strong style="font-size:13px;">Git Pre-commit Hooks 一鍵管理</strong>
-                <span id="advHookStatusPill" class="azu-pill" style="font-size:10.5px;">尚未載入</span>
+                <strong style="font-size:13px;" data-i18n="gw.ui.git_pre_commit_hooks_manager">Git Pre-commit Hooks 一鍵管理</strong>
+                <span id="advHookStatusPill" class="azu-pill" style="font-size:10.5px;" data-i18n="gw.ui.not_loaded">尚未載入</span>
               </div>
               <div class="azu-row" style="gap:4px;">
-                <button type="button" id="advHookSaveBtn" class="azu-btn xs primary">啟用／更新 Hook</button>
-                <button type="button" id="advHookDisableBtn" class="azu-btn xs danger">停用 Hook</button>
+                <button type="button" id="advHookSaveBtn" class="azu-btn xs primary" data-i18n="gw.ui.enable_update_hook">啟用／更新 Hook</button>
+                <button type="button" id="advHookDisableBtn" class="azu-btn xs danger" data-i18n="gw.ui.disable_hook">停用 Hook</button>
               </div>
             </div>
             <div class="azu-row" style="gap:12px;flex-wrap:wrap;font-size:12px;">
-              <label class="azu-row" style="gap:5px;cursor:pointer;"><input type="checkbox" id="advHookChkGuard" value="repo_guard" /><span>Repo Guard 安全檢查</span></label>
-              <label class="azu-row" style="gap:5px;cursor:pointer;"><input type="checkbox" id="advHookChkText" value="text_inspector" /><span>Text Inspector 編碼檢查</span></label>
-              <label class="azu-row" style="gap:5px;cursor:pointer;"><input type="checkbox" id="advHookChkTest" value="unittest" /><span>執行單元測試 (unittest)</span></label>
+              <label class="azu-row" style="gap:5px;cursor:pointer;"><input type="checkbox" id="advHookChkGuard" value="repo_guard" /><span data-i18n="gw.ui.repo_guard_security_check">Repo Guard 安全檢查</span></label>
+              <label class="azu-row" style="gap:5px;cursor:pointer;"><input type="checkbox" id="advHookChkText" value="text_inspector" /><span data-i18n="gw.ui.text_inspector_encoding_check">Text Inspector 編碼檢查</span></label>
+              <label class="azu-row" style="gap:5px;cursor:pointer;"><input type="checkbox" id="advHookChkTest" value="unittest" /><span data-i18n="gw.ui.run_unit_tests_unittest">執行單元測試 (unittest)</span></label>
             </div>
-            <div id="advHookNote" style="margin-top:6px;font-size:11.5px;color:var(--muted);">提交前自動執行所選檢查；若本機已有自訂 Hook，不會未經確認直接覆蓋。</div>
+            <div id="advHookNote" style="margin-top:6px;font-size:11.5px;color:var(--muted);" data-i18n="gw.ui.runs_selected_checks_before_commit_existing">提交前自動執行所選檢查；若本機已有自訂 Hook，不會未經確認直接覆蓋。</div>
           </div>
         </div>
 
         <div class="gw-adv-pane" data-adv-pane="patch" style="display:none;flex-direction:column;flex:1 1 auto;min-height:0;gap:10px;overflow-y:auto;">
           <div class="azu-card" style="flex:0 0 auto;margin-bottom:0;">
             <div class="azu-row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
-              <strong style="font-size:13px;">Patch 匯出與套用</strong>
+              <strong style="font-size:13px;" data-i18n="gw.ui.patch_export_apply">Patch 匯出與套用</strong>
               <div class="azu-row" style="gap:4px;flex-wrap:wrap;">
-                <button type="button" id="advPatchWorkBtn" class="azu-btn xs">匯出工作區</button>
-                <button type="button" id="advPatchApplyBtn" class="azu-btn xs primary">套用 Patch</button>
+                <button type="button" id="advPatchWorkBtn" class="azu-btn xs" data-i18n="gw.ui.export_working_tree">匯出工作區</button>
+                <button type="button" id="advPatchApplyBtn" class="azu-btn xs primary" data-i18n="gw.ui.apply_patch">套用 Patch</button>
                 <div class="azu-more-drawer" data-azu-drawer>
-                  <button type="button" class="azu-btn xs azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> 更多</button>
-                  <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
-                    <button type="button" id="advPatchStagedBtn" class="azu-btn xs">匯出已暫存</button>
-                    <button type="button" id="advPatchDlBtn" class="azu-btn xs"><span data-svg="download"></span><span>下載 .patch</span></button>
-                    <button type="button" id="advPatchCheckBtn" class="azu-btn xs">Dry-run 檢查</button>
+                  <button type="button" class="azu-btn xs azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> <span data-i18n="gw.ui.more">更多</span></button>
+                  <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作" data-i18n-aria="common.shared.more_actions">
+                    <button type="button" id="advPatchStagedBtn" class="azu-btn xs" data-i18n="gw.ui.export_staged">匯出已暫存</button>
+                    <button type="button" id="advPatchDlBtn" class="azu-btn xs"><span data-svg="download"></span><span data-i18n="gw.ui.download_patch">下載 .patch</span></button>
+                    <button type="button" id="advPatchCheckBtn" class="azu-btn xs" data-i18n="gw.ui.dry_run_check">Dry-run 檢查</button>
                   </div>
                 </div>
               </div>
             </div>
-            <textarea id="advPatchText" class="azu-textarea azu-resizable-box mono" data-resize-h-key="gw-adv-patch" rows="6" placeholder="點擊上方按鈕匯出差異，或直接貼上 .patch 內容進行檢查與套用…"></textarea>
+            <textarea id="advPatchText" class="azu-textarea azu-resizable-box mono" data-resize-h-key="gw-adv-patch" rows="6" placeholder="點擊上方按鈕匯出差異，或直接貼上 .patch 內容進行檢查與套用…" data-i18n-placeholder="gw.ui.click_above_to_export_a_diff"></textarea>
           </div>
           <div class="azu-card" style="flex:0 0 auto;margin-bottom:0;">
             <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <strong style="font-size:13px;">Submodule 子模組</strong>
-              <button type="button" id="advSubmoduleUpdateBtn" class="azu-btn xs"><span data-svg="refresh"></span><span>初始化並同步全部子模組</span></button>
+              <strong style="font-size:13px;" data-i18n="gw.ui.submodules">Submodule 子模組</strong>
+              <button type="button" id="advSubmoduleUpdateBtn" class="azu-btn xs"><span data-svg="refresh"></span><span data-i18n="gw.ui.init_update_all_submodules">初始化並同步全部子模組</span></button>
             </div>
             <div id="advSubmoduleList"></div>
           </div>
           <div class="azu-card" style="flex:0 0 auto;margin-bottom:0;">
-            <strong style="font-size:13px;">Worktree 多工作樹</strong>
+            <strong style="font-size:13px;" data-i18n="gw.ui.worktrees">Worktree 多工作樹</strong>
             <div class="azu-row" style="gap:6px;margin:8px 0;flex-wrap:wrap;">
-              <input id="advWtPath" class="azu-input mono" style="flex:1;min-width:180px;" placeholder="新工作樹路徑（相對於上層資料夾或絕對路徑）" />
-              <input id="advWtBranch" list="gwAdvBranchDatalist" class="azu-input mono" style="width:160px;" placeholder="分支名稱（選填）" />
-              <button type="button" id="advWtAddBtn" class="azu-btn small primary"><span data-svg="plus"></span><span>新增 Worktree</span></button>
+              <input id="advWtPath" class="azu-input mono" style="flex:1;min-width:180px;" placeholder="新工作樹路徑（相對於上層資料夾或絕對路徑）" data-i18n-placeholder="gw.ui.new_worktree_path_relative_to_parent" />
+              <input id="advWtBranch" list="gwAdvBranchDatalist" class="azu-input mono" style="width:160px;" placeholder="分支名稱（選填）" data-i18n-placeholder="gw.ui.branch_name_optional" />
+              <button type="button" id="advWtAddBtn" class="azu-btn small primary"><span data-svg="plus"></span><span data-i18n="gw.ui.add_worktree">新增 Worktree</span></button>
             </div>
             <div id="advWorktreeList"></div>
           </div>
@@ -753,34 +753,34 @@
 
         <div class="gw-adv-pane" data-adv-pane="bisect" style="display:none;flex-direction:column;flex:1 1 auto;min-height:0;gap:10px;overflow-y:auto;">
           <div class="azu-card" style="flex:0 0 auto;margin-bottom:0;">
-            <strong style="font-size:13px;">Git Bisect 二分除錯（快速定位引入 Bug 的 Commit）</strong>
+            <strong style="font-size:13px;" data-i18n="gw.ui.git_bisect_binary_search_locate_bug">Git Bisect 二分除錯（快速定位引入 Bug 的 Commit）</strong>
             <div class="azu-row" style="gap:6px;margin:8px 0;flex-wrap:wrap;align-items:center;">
-              <input id="advBisectBad" data-ref-picker="1" autocomplete="off" class="azu-input mono" style="flex:1;min-width:140px;max-width:220px;" value="HEAD" placeholder="已知有問題 Ref（預設 HEAD）" />
-              <button type="button" id="advBisectSwapBtn" class="azu-btn small" title="對調 Bad 與 Good Ref" aria-label="對調 Bad 與 Good Ref">⇄</button>
-              <input id="advBisectGood" data-ref-picker="1" autocomplete="off" class="azu-input mono" style="flex:1;min-width:140px;max-width:220px;" placeholder="已知正常 Ref（如 v1.0.0 或 SHA）" />
-              <button type="button" id="advBisectStartBtn" class="azu-btn small primary">開始 Bisect</button>
-              <button type="button" id="advBisectGoodBtn" class="azu-btn small ok" disabled>標記 Good</button>
-              <button type="button" id="advBisectBadBtn" class="azu-btn small warn" disabled>標記 Bad</button>
+              <input id="advBisectBad" data-ref-picker="1" autocomplete="off" class="azu-input mono" style="flex:1;min-width:140px;max-width:220px;" value="HEAD" placeholder="已知有問題 Ref（預設 HEAD）" data-i18n-placeholder="gw.ui.known_bad_ref_default_head" />
+              <button type="button" id="advBisectSwapBtn" class="azu-btn small" title="對調 Bad 與 Good Ref" aria-label="對調 Bad 與 Good Ref" data-i18n-title="gw.ui.swap_bad_and_good_refs" data-i18n-aria="gw.ui.swap_bad_and_good_refs">⇄</button>
+              <input id="advBisectGood" data-ref-picker="1" autocomplete="off" class="azu-input mono" style="flex:1;min-width:140px;max-width:220px;" placeholder="已知正常 Ref（如 v1.0.0 或 SHA）" data-i18n-placeholder="gw.ui.known_good_ref_e_g_v1" />
+              <button type="button" id="advBisectStartBtn" class="azu-btn small primary" data-i18n="gw.ui.start_bisect">開始 Bisect</button>
+              <button type="button" id="advBisectGoodBtn" class="azu-btn small ok" disabled data-i18n="gw.ui.mark_good">標記 Good</button>
+              <button type="button" id="advBisectBadBtn" class="azu-btn small warn" disabled data-i18n="gw.ui.mark_bad">標記 Bad</button>
               <button type="button" id="advBisectSkipBtn" class="azu-btn small" disabled>Skip</button>
-              <button type="button" id="advBisectResetBtn" class="azu-btn small danger" disabled>結束並還原</button>
+              <button type="button" id="advBisectResetBtn" class="azu-btn small danger" disabled data-i18n="gw.ui.reset_end">結束並還原</button>
             </div>
-            <div id="advBisectStatus" class="azu-empty" style="text-align:left;padding:10px 12px;">尚未啟動 Bisect。填入已知正常的 Commit／Tag 與有問題的 Commit 後點擊「開始 Bisect」。</div>
+            <div id="advBisectStatus" class="azu-empty" style="text-align:left;padding:10px 12px;" data-i18n="gw.ui.bisect_not_started_enter_a_known">尚未啟動 Bisect。填入已知正常的 Commit／Tag 與有問題的 Commit 後點擊「開始 Bisect」。</div>
           </div>
         </div>
 
         <div class="gw-adv-pane" data-adv-pane="deep" style="display:none;flex-direction:column;flex:1 1 auto;min-height:0;gap:10px;overflow-y:auto;">
-          <div style="font-size:12px;color:var(--muted);">平時沒有合併衝突或未推送提交時會自動收合；偵測到衝突或待整理提交時會自動展開。Pre-commit Hooks 已移至「遠端與設定」。</div>
+          <div style="font-size:12px;color:var(--muted);" data-i18n="gw.ui.collapsed_automatically_when_there_are_no">平時沒有合併衝突或未推送提交時會自動收合；偵測到衝突或待整理提交時會自動展開。Pre-commit Hooks 已移至「遠端與設定」。</div>
           <details id="advConflictFold" class="azu-card gw-adv-fold" style="flex:0 0 auto;margin-bottom:0;">
             <summary class="gw-adv-fold-sum">
               <div class="azu-row" style="gap:6px;align-items:center;flex-wrap:wrap;">
                 <span class="gw-fold-chev">▸</span>
-                <strong style="font-size:13px;">區塊級衝突解決器（Conflict Block Resolver）</strong>
-                <span id="advConflictPill" class="azu-pill" style="font-size:10.5px;">0 個衝突</span>
+                <strong style="font-size:13px;" data-i18n="gw.ui.conflict_block_resolver">區塊級衝突解決器（Conflict Block Resolver）</strong>
+                <span id="advConflictPill" class="azu-pill" style="font-size:10.5px;" data-i18n="gw.ui.s_0_conflicts">0 個衝突</span>
               </div>
-              <button type="button" id="advConflictRefreshBtn" class="azu-btn xs"><span data-svg="refresh"></span><span>重新掃描衝突</span></button>
+              <button type="button" id="advConflictRefreshBtn" class="azu-btn xs"><span data-svg="refresh"></span><span data-i18n="gw.ui.rescan_conflicts">重新掃描衝突</span></button>
             </summary>
             <div class="gw-adv-fold-body">
-              <div id="advConflictList" style="font-size:12px;color:var(--muted);">目前沒有合併衝突檔案。</div>
+              <div id="advConflictList" style="font-size:12px;color:var(--muted);" data-i18n="gw.ui.no_conflicted_files_right_now">目前沒有合併衝突檔案。</div>
             </div>
           </details>
 
@@ -788,17 +788,17 @@
             <summary class="gw-adv-fold-sum">
               <div class="azu-row" style="gap:6px;align-items:center;flex-wrap:wrap;">
                 <span class="gw-fold-chev">▸</span>
-                <strong style="font-size:13px;">未推送 Commit 視覺化 Rebase（Squash / 重排 / 改訊息）</strong>
-                <span id="advRebaseMeta" class="azu-pill" style="font-size:10.5px;">待載入</span>
+                <strong style="font-size:13px;" data-i18n="gw.ui.visual_interactive_rebase_squash_reorder_reword">未推送 Commit 視覺化 Rebase（Squash / 重排 / 改訊息）</strong>
+                <span id="advRebaseMeta" class="azu-pill" style="font-size:10.5px;" data-i18n="gw.ui.pending">待載入</span>
               </div>
               <div class="azu-row" style="gap:4px;">
-                <button type="button" id="advRebaseReloadBtn" class="azu-btn xs"><span data-svg="refresh"></span><span>重新載入</span></button>
-                <button type="button" id="advRebaseApplyBtn" class="azu-btn xs primary">套用 Rebase 計畫</button>
+                <button type="button" id="advRebaseReloadBtn" class="azu-btn xs"><span data-svg="refresh"></span><span data-i18n="gw.ui.reload">重新載入</span></button>
+                <button type="button" id="advRebaseApplyBtn" class="azu-btn xs primary" data-i18n="gw.ui.apply_rebase_plan">套用 Rebase 計畫</button>
               </div>
             </summary>
             <div class="gw-adv-fold-body">
               <div id="advRebaseList" style="display:flex;flex-direction:column;gap:5px;">
-                <div class="azu-empty">切換至此分頁將自動載入未推送的 Commit 清單。</div>
+                <div class="azu-empty" data-i18n="gw.ui.switch_to_this_tab_to_load_8">切換至此分頁將自動載入未推送的 Commit 清單。</div>
               </div>
             </div>
           </details>
@@ -807,149 +807,149 @@
         <div id="advSubInsights" class="gw-adv-pane" data-adv-pane="insights" style="display:none;flex-direction:column;gap:10px;flex:1 1 auto;min-height:0;overflow:auto;">
           <div class="azu-card" style="flex:0 0 auto;margin-bottom:0;">
             <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
-              <strong style="font-size:13px;">單檔完整歷史與版本還原（git log --follow）</strong>
+              <strong style="font-size:13px;" data-i18n="gw.ui.single_file_history_version_restore_git">單檔完整歷史與版本還原（git log --follow）</strong>
               <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
-                <input type="text" id="advHistPathInp" class="azu-input mono" data-file-picker="1" autocomplete="off" style="width:260px;font-size:12px;" placeholder="輸入關鍵字檢索或瀏覽檔案…" />
-                <button type="button" id="advHistBrowseBtn" class="azu-btn xs" title="從專案資料夾挑選檔案"><span data-svg="folder"></span><span>瀏覽檔案</span></button>
-                <button type="button" id="advHistLoadBtn" class="azu-btn xs primary">查詢檔案歷史</button>
+                <input type="text" id="advHistPathInp" class="azu-input mono" data-file-picker="1" autocomplete="off" style="width:260px;font-size:12px;" placeholder="輸入關鍵字檢索或瀏覽檔案…" data-i18n-placeholder="gw.ui.type_to_search_or_browse_files" />
+                <button type="button" id="advHistBrowseBtn" class="azu-btn xs" title="從專案資料夾挑選檔案" data-i18n-title="gw.ui.pick_file_from_repository"><span data-svg="folder"></span><span data-i18n="gw.ui.browse_files">瀏覽檔案</span></button>
+                <button type="button" id="advHistLoadBtn" class="azu-btn xs primary" data-i18n="gw.ui.load_file_history">查詢檔案歷史</button>
               </div>
             </div>
-            <div id="advHistList" style="max-height:200px;overflow-y:auto;font-size:12px;color:var(--muted);">輸入檔案路徑並點擊「查詢檔案歷史」，可檢視歷次提交並一鍵還原至指定版本。</div>
+            <div id="advHistList" style="max-height:200px;overflow-y:auto;font-size:12px;color:var(--muted);" data-i18n="gw.ui.enter_a_file_path_and_click">輸入檔案路徑並點擊「查詢檔案歷史」，可檢視歷次提交並一鍵還原至指定版本。</div>
           </div>
 
           <div class="azu-card" style="flex:0 0 auto;margin-bottom:0;">
             <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
               <div class="azu-row" style="gap:6px;align-items:center;">
-                <strong style="font-size:13px;">Commit 簽章設定（SSH / GPG Verified 徽章）</strong>
-                <span id="advSignPill" class="azu-pill" style="font-size:10.5px;">尚未載入</span>
+                <strong style="font-size:13px;" data-i18n="gw.ui.commit_signing_setup_ssh_gpg_verified">Commit 簽章設定（SSH / GPG Verified 徽章）</strong>
+                <span id="advSignPill" class="azu-pill" style="font-size:10.5px;" data-i18n="gw.ui.not_loaded">尚未載入</span>
               </div>
               <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
-                <button type="button" id="advSignWizBtn" class="azu-btn xs" title="以 3 步驟精靈引導完成 SSH / GPG 簽章設定"><span data-svg="sparkle"></span><span>設定精靈</span></button>
-                <button type="button" id="advSignSaveBtn" class="azu-btn xs primary">儲存簽章設定</button>
+                <button type="button" id="advSignWizBtn" class="azu-btn xs" title="以 3 步驟精靈引導完成 SSH / GPG 簽章設定" data-i18n-title="gw.ui.guided_3_step_ssh_gpg_commit"><span data-svg="sparkle"></span><span data-i18n="gw.ui.setup_wizard">設定精靈</span></button>
+                <button type="button" id="advSignSaveBtn" class="azu-btn xs primary" data-i18n="gw.ui.save_signing_config">儲存簽章設定</button>
               </div>
             </div>
             <div class="azu-row" style="gap:8px;flex-wrap:wrap;align-items:center;font-size:12px;">
-              <label class="azu-row" style="gap:5px;cursor:pointer;"><input type="checkbox" id="advSignEnabledChk" /><span>啟用 commit.gpgsign</span></label>
+              <label class="azu-row" style="gap:5px;cursor:pointer;"><input type="checkbox" id="advSignEnabledChk" /><span data-i18n="gw.ui.enable_commit_gpgsign">啟用 commit.gpgsign</span></label>
               <select id="advSignFmtSel" class="azu-select" style="width:120px;font-size:12px;padding:3px 6px;">
-                <option value="ssh">SSH 簽章</option>
+                <option value="ssh" data-i18n="gw.ui.ssh_signing">SSH 簽章</option>
                 <option value="openpgp">GPG (OpenPGP)</option>
               </select>
-              <input type="text" id="advSignKeyInp" list="advSignKeyList" class="azu-input mono" style="flex:1 1 220px;font-size:12px;" placeholder="金鑰路徑（~/.ssh/id_ed25519.pub）或 GPG Key ID" />
+              <input type="text" id="advSignKeyInp" list="advSignKeyList" class="azu-input mono" style="flex:1 1 220px;font-size:12px;" placeholder="金鑰路徑（~/.ssh/id_ed25519.pub）或 GPG Key ID" data-i18n-placeholder="gw.ui.key_path_ssh_id_ed25519_pub" />
               <datalist id="advSignKeyList"></datalist>
             </div>
           </div>
 
           <div class="azu-card" style="flex:0 0 auto;margin-bottom:0;">
             <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
-              <strong style="font-size:13px;">.git 歷史大檔 Top 20 與倉庫維護</strong>
+              <strong style="font-size:13px;" data-i18n="gw.ui.git_top_20_large_objects_repo">.git 歷史大檔 Top 20 與倉庫維護</strong>
               <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
-                <button type="button" id="advMaintWizBtn" class="azu-btn xs" title="以 3 步驟精靈依序掃描大檔、檢查完整性與壓縮回收"><span data-svg="sparkle"></span><span>瘦身精靈</span></button>
-                <button type="button" id="advLargeScanBtn" class="azu-btn xs primary">掃描歷史大檔</button>
-                <button type="button" id="advMaintGcBtn" class="azu-btn xs">執行 git gc</button>
-                <button type="button" id="advMaintFsckBtn" class="azu-btn xs">執行 git fsck</button>
+                <button type="button" id="advMaintWizBtn" class="azu-btn xs" title="以 3 步驟精靈依序掃描大檔、檢查完整性與壓縮回收" data-i18n-title="gw.ui.guided_3_step_large_object_scan"><span data-svg="sparkle"></span><span data-i18n="gw.ui.cleanup_wizard">瘦身精靈</span></button>
+                <button type="button" id="advLargeScanBtn" class="azu-btn xs primary" data-i18n="gw.ui.scan_large_objects">掃描歷史大檔</button>
+                <button type="button" id="advMaintGcBtn" class="azu-btn xs" data-i18n="gw.ui.run_git_gc">執行 git gc</button>
+                <button type="button" id="advMaintFsckBtn" class="azu-btn xs" data-i18n="gw.ui.run_git_fsck">執行 git fsck</button>
               </div>
             </div>
-            <div id="advLargeOut" style="font-size:12px;color:var(--muted);">以串流最小堆掃描物件庫，找出佔用空間最大的前 20 個歷史檔案。</div>
+            <div id="advLargeOut" style="font-size:12px;color:var(--muted);" data-i18n="gw.ui.streams_git_objects_with_a_min">以串流最小堆掃描物件庫，找出佔用空間最大的前 20 個歷史檔案。</div>
           </div>
 
           <div class="azu-card" style="flex:0 0 auto;margin-bottom:0;">
             <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
-              <strong style="font-size:13px;">倉庫活躍度與熱點檔案（近 90 天）</strong>
-              <button type="button" id="advInsightsLoadBtn" class="azu-btn xs primary">分析倉庫洞察</button>
+              <strong style="font-size:13px;" data-i18n="gw.ui.repository_activity_churn_hotspots_last_90">倉庫活躍度與熱點檔案（近 90 天）</strong>
+              <button type="button" id="advInsightsLoadBtn" class="azu-btn xs primary" data-i18n="gw.ui.analyze_insights">分析倉庫洞察</button>
             </div>
-            <div id="advInsightsOut" style="font-size:12px;color:var(--muted);">單次串流統計近 90 天提交頻率、作者貢獻占比與最常修改的熱點檔案。</div>
+            <div id="advInsightsOut" style="font-size:12px;color:var(--muted);" data-i18n="gw.ui.single_pass_stream_over_the_last">單次串流統計近 90 天提交頻率、作者貢獻占比與最常修改的熱點檔案。</div>
           </div>
         </div>
       </div>
     </div>
 
     <div id="gwTermDrawer" class="gw-term">
-      <div id="termResizer" class="azu-hsplitter" title="拖曳調整高度（雙擊重設）"></div>
+      <div id="termResizer" class="azu-hsplitter" title="拖曳調整高度（雙擊重設）" data-i18n-title="gw.ui.drag_to_resize_height_double_click"></div>
       <div class="gw-term-head">
         <div class="azu-row" style="gap:6px;align-items:center;flex-wrap:wrap;">
-          <strong style="font-size:12px;">Git / gh 終端機</strong>
-          <span id="termSyncPill" class="azu-pill" style="display:none;font-size:10.5px;">同步畫面中…</span>
-          <span style="font-size:11px;color:var(--muted);">同步顯示按鈕操作，支援 Tab 補全、cls 清除與拖曳高度</span>
+          <strong style="font-size:12px;" data-i18n="gw.ui.git_gh_terminal">Git / gh 終端機</strong>
+          <span id="termSyncPill" class="azu-pill" style="display:none;font-size:10.5px;" data-i18n="gw.ui.syncing_view">同步畫面中…</span>
+          <span style="font-size:11px;color:var(--muted);" data-i18n="gw.ui.mirrors_ui_actions_supports_tab_completion">同步顯示按鈕操作，支援 Tab 補全、cls 清除與拖曳高度</span>
         </div>
         <div class="azu-row" style="gap:4px;">
-          <button type="button" id="termNewBtn" class="azu-btn small" title="新增終端機工作階段"><span data-svg="plus"></span><span>新增終端機</span></button>
-          <button type="button" id="termCheatBtn" class="azu-btn small" title="查詢所有 Git / gh 指令與參數格式"><span data-svg="book"></span><span>指令總表</span></button>
-          <button type="button" id="termSizeBtn" class="azu-btn small">展開</button>
-          <button type="button" id="termClearBtn" class="azu-btn small">清除</button>
+          <button type="button" id="termNewBtn" class="azu-btn small" title="新增終端機工作階段" data-i18n-title="gw.ui.new_terminal_session"><span data-svg="plus"></span><span data-i18n="gw.ui.new_terminal">新增終端機</span></button>
+          <button type="button" id="termCheatBtn" class="azu-btn small" title="查詢所有 Git / gh 指令與參數格式" data-i18n-title="gw.ui.browse_and_search_all_git_gh"><span data-svg="book"></span><span data-i18n="gw.ui.command_reference">指令總表</span></button>
+          <button type="button" id="termSizeBtn" class="azu-btn small" data-i18n="common.shared.expand">展開</button>
+          <button type="button" id="termClearBtn" class="azu-btn small" data-i18n="common.shared.clear">清除</button>
           <button type="button" id="termCloseBtn" class="azu-btn small"><span data-svg="x"></span></button>
         </div>
       </div>
       <div class="gw-term-chips">
-        <button type="button" class="gw-term-chip" data-quick-cmd="git status" title="執行：檢視工作區與暫存狀態">git status</button>
-        <button type="button" class="gw-term-chip" data-quick-cmd="git pull" title="執行：拉取遠端最新提交">git pull</button>
-        <button type="button" class="gw-term-chip" data-quick-cmd="git push" title="執行：推送目前分支至遠端">git push</button>
-        <button type="button" class="gw-term-chip is-fill" data-fill-cmd="git add -A" title="帶入：將所有變更加入暫存區">git add -A</button>
-        <button type="button" class="gw-term-chip is-fill" data-fill-cmd='git commit -m ""' title="帶入：提交暫存區變更並輸入訊息">git commit -m</button>
-        <button type="button" class="gw-term-chip is-fill" data-fill-cmd="git checkout -b " title="帶入：建立並切換至新分支">git checkout -b</button>
-        <button type="button" class="gw-term-chip" data-quick-cmd="cls" title="執行：清除終端機輸出畫面">cls</button>
+        <button type="button" class="gw-term-chip" data-quick-cmd="git status" title="執行：檢視工作區與暫存狀態" data-i18n-title="gw.ui.run_check_working_tree_and_staging">git status</button>
+        <button type="button" class="gw-term-chip" data-quick-cmd="git pull" title="執行：拉取遠端最新提交" data-i18n-title="gw.ui.run_pull_latest_commits_from_remote">git pull</button>
+        <button type="button" class="gw-term-chip" data-quick-cmd="git push" title="執行：推送目前分支至遠端" data-i18n-title="gw.ui.run_push_current_branch_to_remote">git push</button>
+        <button type="button" class="gw-term-chip is-fill" data-fill-cmd="git add -A" title="帶入：將所有變更加入暫存區" data-i18n-title="gw.ui.insert_stage_all_changes">git add -A</button>
+        <button type="button" class="gw-term-chip is-fill" data-fill-cmd='git commit -m ""' title="帶入：提交暫存區變更並輸入訊息" data-i18n-title="gw.ui.insert_commit_staged_changes_with_a">git commit -m</button>
+        <button type="button" class="gw-term-chip is-fill" data-fill-cmd="git checkout -b " title="帶入：建立並切換至新分支" data-i18n-title="gw.ui.insert_create_and_switch_to_a">git checkout -b</button>
+        <button type="button" class="gw-term-chip" data-quick-cmd="cls" title="執行：清除終端機輸出畫面" data-i18n-title="gw.ui.run_clear_terminal_output">cls</button>
         <div class="azu-menu-wrap" id="gwTermMoreWrap" style="flex:0 0 auto;">
-          <button type="button" class="gw-term-chip gw-term-more-btn" id="gwTermMoreBtn" aria-expanded="false" aria-haspopup="true" title="更多 Git / GitHub CLI 快捷指令"><span data-svg="moreHorizontal"></span> 更多指令 <span data-svg="chevronDown" data-size="12px"></span></button>
-          <div class="azu-menu-pop gw-term-menu-pop" id="gwTermMoreMenu" role="menu" aria-label="更多終端機快捷指令">
-            <button type="button" class="azu-menu-item mono" data-quick-cmd="git fetch --prune" title="執行：同步遠端並清除過期追蹤分支">git fetch --prune</button>
-            <button type="button" class="azu-menu-item mono" data-quick-cmd="git log --oneline -10" title="執行：檢視最近 10 筆簡短紀錄">git log -10</button>
-            <button type="button" class="azu-menu-item mono" data-quick-cmd="git branch -vv" title="執行：列出所有本地分支與遠端追蹤">git branch -vv</button>
+          <button type="button" class="gw-term-chip gw-term-more-btn" id="gwTermMoreBtn" aria-expanded="false" aria-haspopup="true" title="更多 Git / GitHub CLI 快捷指令" data-i18n-title="gw.ui.more_git_github_cli_quick_commands"><span data-svg="moreHorizontal"></span> <span data-i18n="gw.ui.more_commands">更多指令</span> <span data-svg="chevronDown" data-size="12px"></span></button>
+          <div class="azu-menu-pop gw-term-menu-pop" id="gwTermMoreMenu" role="menu" aria-label="更多終端機快捷指令" data-i18n-aria="gw.ui.more_terminal_quick_commands">
+            <button type="button" class="azu-menu-item mono" data-quick-cmd="git fetch --prune" title="執行：同步遠端並清除過期追蹤分支" data-i18n-title="gw.ui.run_fetch_remote_and_prune_stale">git fetch --prune</button>
+            <button type="button" class="azu-menu-item mono" data-quick-cmd="git log --oneline -10" title="執行：檢視最近 10 筆簡短紀錄" data-i18n-title="gw.ui.run_view_last_10_oneline_commits">git log -10</button>
+            <button type="button" class="azu-menu-item mono" data-quick-cmd="git branch -vv" title="執行：列出所有本地分支與遠端追蹤" data-i18n-title="gw.ui.run_list_all_local_branches_with">git branch -vv</button>
             <div class="azu-menu-div"></div>
-            <button type="button" class="azu-menu-item mono" data-quick-cmd="gh auth status" title="執行：檢查 GitHub CLI 登入狀態">gh auth status</button>
-            <button type="button" class="azu-menu-item mono" data-quick-cmd="gh auth login --web -h github.com -p https" title="執行：登入其他 GitHub 帳號">gh auth login</button>
-            <button type="button" class="azu-menu-item mono" data-quick-cmd="gh pr list" title="執行：列出目前開啟中的 Pull Request">gh pr list</button>
-            <button type="button" class="azu-menu-item mono" data-fill-cmd="gh run list" title="帶入：列出最近 Actions Workflow 執行">gh run list <span class="gw-term-fill-tag">帶入</span></button>
+            <button type="button" class="azu-menu-item mono" data-quick-cmd="gh auth status" title="執行：檢查 GitHub CLI 登入狀態" data-i18n-title="gw.ui.run_check_github_cli_authentication_status">gh auth status</button>
+            <button type="button" class="azu-menu-item mono" data-quick-cmd="gh auth login --web -h github.com -p https" title="執行：登入其他 GitHub 帳號" data-i18n-title="gw.ui.run_sign_in_another_github_account">gh auth login</button>
+            <button type="button" class="azu-menu-item mono" data-quick-cmd="gh pr list" title="執行：列出目前開啟中的 Pull Request" data-i18n-title="gw.ui.run_list_open_pull_requests">gh pr list</button>
+            <button type="button" class="azu-menu-item mono" data-fill-cmd="gh run list" title="帶入：列出最近 Actions Workflow 執行" data-i18n-title="gw.ui.insert_list_recent_actions_workflow_runs">gh run list <span class="gw-term-fill-tag" data-i18n="gw.ui.insert">帶入</span></button>
           </div>
         </div>
         <span id="gwTermCustomChips" style="flex:0 0 auto;display:inline-flex;gap:5px;align-items:center;"></span>
-        <button type="button" id="gwTermAddSnippetBtn" class="gw-term-chip is-fill" title="新增自訂常用指令書籤（儲存在本機）">+ 收藏指令</button>
+        <button type="button" id="gwTermAddSnippetBtn" class="gw-term-chip is-fill" title="新增自訂常用指令書籤（儲存在本機）" data-i18n-title="gw.ui.save_a_custom_frequently_used_command" data-i18n="gw.ui.save_snippet">+ 收藏指令</button>
       </div>
       <div class="gw-term-body">
         <div class="gw-term-main">
           <div id="gwTermOut" class="gw-term-out">
-            <div style="color:#64748b;">終端機已就緒。支援 git / gh / cls / clear / help 指令；輸入時按 Tab 或 → 可接受自動補全，↑↓ 切換建議或歷史。</div>
+            <div style="color:#64748b;" data-i18n="gw.ui.terminal_ready_supports_git_gh_cls">終端機已就緒。支援 git / gh / cls / clear / help 指令；輸入時按 Tab 或 → 可接受自動補全，↑↓ 切換建議或歷史。</div>
           </div>
           <div class="gw-term-inbar">
             <div id="gwTermSuggest" class="gw-term-suggest" role="listbox"></div>
             <span class="mono" style="color:#34d399;font-weight:700;">$</span>
             <div class="gw-term-input-wrap">
               <div id="gwTermGhost" class="gw-term-ghost" aria-hidden="true"></div>
-              <input id="gwTermInput" type="text" autocomplete="off" spellcheck="false" placeholder="輸入 git / gh / cls 指令（Tab 自動補全）…" />
+              <input id="gwTermInput" type="text" autocomplete="off" spellcheck="false" placeholder="輸入 git / gh / cls 指令（Tab 自動補全）…" data-i18n-placeholder="gw.ui.enter_git_gh_cls_command_tab" />
             </div>
-            <button type="button" id="termRunBtn" class="azu-btn small primary">執行</button>
+            <button type="button" id="termRunBtn" class="azu-btn small primary" data-i18n="common.shared.run">執行</button>
           </div>
         </div>
-        <aside class="gw-term-sidebar" id="gwTermSidebar" aria-label="終端機工作階段清單">
-          <div class="gw-term-sb-head"><span>工作階段</span><button type="button" id="termSbAddBtn" class="gw-term-sb-add" title="新增終端機工作階段">+</button></div>
+        <aside class="gw-term-sidebar" id="gwTermSidebar" aria-label="終端機工作階段清單" data-i18n-aria="gw.ui.terminal_sessions_list">
+          <div class="gw-term-sb-head"><span data-i18n="gw.ui.sessions">工作階段</span><button type="button" id="termSbAddBtn" class="gw-term-sb-add" title="新增終端機工作階段" data-i18n-title="gw.ui.new_terminal_session">+</button></div>
           <div id="gwTermSessionList" class="gw-term-sb-list"></div>
         </aside>
       </div>
     </div>
   </div>
 
-  <div id="gwCheatBackdrop" class="azu-modal-backdrop" role="dialog" aria-modal="true" aria-label="Git 指令總表與速查">
+  <div id="gwCheatBackdrop" class="azu-modal-backdrop" role="dialog" aria-modal="true" aria-label="Git 指令總表與速查" data-i18n-aria="gw.ui.git_command_reference_cheat_sheet">
     <div class="azu-modal" style="width:min(920px,95vw);height:min(82vh,680px);">
       <div class="azu-modal-head">
         <div class="azu-row" style="gap:8px;align-items:center;">
           <span data-svg="book"></span>
-          <strong style="font-size:14px;">Git / gh 指令總表與速查</strong>
+          <strong style="font-size:14px;" data-i18n="gw.ui.git_gh_command_reference_cheat_sheet">Git / gh 指令總表與速查</strong>
           <span id="gwCheatCount" class="azu-pill">0</span>
         </div>
-        <button type="button" id="gwCheatCloseBtn" class="azu-btn small" aria-label="關閉"><span data-svg="x"></span></button>
+        <button type="button" id="gwCheatCloseBtn" class="azu-btn small" aria-label="關閉" data-i18n-aria="common.action.close"><span data-svg="x"></span></button>
       </div>
       <div class="azu-modal-body" style="padding:12px 16px 16px;display:flex;flex-direction:column;gap:10px;overflow:hidden;">
         <div class="azu-row" style="gap:8px;flex-wrap:wrap;align-items:center;">
-          <input type="search" id="gwCheatSearch" class="azu-input" style="flex:1 1 240px;min-width:180px;" placeholder="搜尋指令、參數或中文說明（例如 branch、還原、tag）…" />
-          <span style="font-size:11.5px;color:var(--muted);">黃色 <code>{參數}</code> 為需自行輸入項目，點「帶入」自動定位游標</span>
+          <input type="search" id="gwCheatSearch" class="azu-input" style="flex:1 1 240px;min-width:180px;" placeholder="搜尋指令、參數或中文說明（例如 branch、還原、tag）…" data-i18n-placeholder="gw.ui.search_commands_args_or_descriptions_e" />
+          <span style="font-size:11.5px;color:var(--muted);"><span data-i18n="gw.ui.yellow">黃色</span> <code>{<span data-i18n="gw.ui.arg">參數</span>}</code> <span data-i18n="gw.ui.placeholders_require_your_input_click_fill">為需自行輸入項目，點「帶入」自動定位游標</span></span>
         </div>
         <div id="gwCheatCats" class="gw-cheat-cats"></div>
         <div class="azu-table-wrap" style="flex:1 1 auto;min-height:0;max-height:none;margin-top:0;">
           <table id="gwCheatTable" class="azu-table">
             <thead>
               <tr>
-                <th style="width:38%;">指令與參數格式</th>
-                <th style="width:15%;">分類</th>
-                <th>用途說明</th>
-                <th style="width:128px;text-align:right;" data-nosort="1">操作</th>
+                <th style="width:38%;" data-i18n="gw.ui.command_arguments">指令與參數格式</th>
+                <th style="width:15%;" data-i18n="gw.ui.category">分類</th>
+                <th data-i18n="gw.ui.description">用途說明</th>
+                <th style="width:128px;text-align:right;" data-nosort="1" data-i18n="common.shared.action">操作</th>
               </tr>
             </thead>
             <tbody id="gwCheatTbody"></tbody>
@@ -962,13 +962,13 @@
     <div id="ghDetailModal" class="azu-modal gw-detail-modal">
       <div class="azu-modal-head">
         <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-          <strong id="ghDetailTitle" style="font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">項目細項資訊</strong>
+          <strong id="ghDetailTitle" style="font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" data-i18n="gw.ui.item_details">項目細項資訊</strong>
           <span id="ghDetailBadge" class="azu-pill" style="display:none;"></span>
         </div>
         <div class="azu-row" style="gap:6px;">
-          <button type="button" id="ghDetailRefreshBtn" class="azu-btn small" title="重新整理最新狀態" style="display:none;"><span data-svg="refresh"></span><span>重整</span></button>
-          <a id="ghDetailExtLink" class="azu-btn small" href="#" target="_blank" rel="noopener noreferrer" style="display:none;text-decoration:none;"><span data-svg="externalLink"></span><span>在 GitHub 開啟</span></a>
-          <button type="button" id="ghDetailCloseBtn" class="azu-btn small" aria-label="關閉"><span data-svg="x"></span></button>
+          <button type="button" id="ghDetailRefreshBtn" class="azu-btn small" title="重新整理最新狀態" style="display:none;" data-i18n-title="gw.ui.refresh_latest_status"><span data-svg="refresh"></span><span data-i18n="gw.ui.refresh">重整</span></button>
+          <a id="ghDetailExtLink" class="azu-btn small" href="#" target="_blank" rel="noopener noreferrer" style="display:none;text-decoration:none;"><span data-svg="externalLink"></span><span data-i18n="gw.ui.open_on_github">在 GitHub 開啟</span></a>
+          <button type="button" id="ghDetailCloseBtn" class="azu-btn small" aria-label="關閉" data-i18n-aria="common.action.close"><span data-svg="x"></span></button>
         </div>
       </div>
       <div id="ghDetailBody" class="azu-modal-body"></div>
@@ -976,23 +976,23 @@
   </div>
 <dialog id="ignoreModal" class="gw-modal">
   <div class="gw-modal-head">
-    <strong id="ignoreModalTitle" style="font-size:14px;">加入 .gitignore</strong>
-    <button type="button" id="ignoreModalClose" class="azu-btn xs" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
+    <strong id="ignoreModalTitle" style="font-size:14px;" data-i18n="gw.ui.add_to_gitignore">加入 .gitignore</strong>
+    <button type="button" id="ignoreModalClose" class="azu-btn xs" aria-label="關閉" title="關閉" data-i18n-aria="common.action.close" data-i18n-title="common.action.close"><span data-svg="x"></span></button>
   </div>
   <div class="gw-modal-body">
-    <div style="font-size:12.5px;">即將寫入以下規則至 <code class="mono">.gitignore</code>：</div>
+    <div style="font-size:12.5px;" data-i18n="gw.ui.will_append_the_following_rule_to">即將寫入以下規則至 .gitignore：</div>
     <div id="ignoreRulePreview" class="gw-modal-step mono" style="font-size:12.5px;font-weight:600;color:var(--accent);"></div>
     <label id="ignoreUntrackRow" style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:12px;">
       <input id="ignoreUntrackChk" type="checkbox" style="margin-top:2px;" />
       <span>
-        <strong>同時取消已追蹤（自動執行 <code id="ignoreRmCmd" class="mono">git rm --cached</code>）</strong>
-        <div id="ignoreUntrackHint" style="font-size:11.5px;color:var(--muted);margin-top:2px;">會從 Git 索引移除追蹤，但本機實體檔案將完整保留。</div>
+        <strong><span data-i18n="gw.ui.also_untrack_from_git">同時取消已追蹤</span>（<span data-i18n="gw.ui.runs">自動執行</span> <code id="ignoreRmCmd" class="mono">git rm --cached</code>）</strong>
+        <div id="ignoreUntrackHint" style="font-size:11.5px;color:var(--muted);margin-top:2px;" data-i18n="gw.ui.removes_from_git_index_while_keeping">會從 Git 索引移除追蹤，但本機實體檔案將完整保留。</div>
       </span>
     </label>
   </div>
   <div class="gw-modal-foot">
-    <button type="button" id="ignoreModalCancel" class="azu-btn small">取消</button>
-    <button type="button" id="ignoreModalConfirm" class="azu-btn small warn">確認加入忽略</button>
+    <button type="button" id="ignoreModalCancel" class="azu-btn small" data-i18n="common.action.cancel">取消</button>
+    <button type="button" id="ignoreModalConfirm" class="azu-btn small warn" data-i18n="gw.ui.add_to_ignore">確認加入忽略</button>
   </div>
 </dialog>
 

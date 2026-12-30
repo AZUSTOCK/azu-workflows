@@ -4,18 +4,18 @@
   const $ = (id) => document.getElementById(id);
 
   const REASON_LABELS = {
-    hidden: '已隱藏',
-    lock_hidden: '隱藏鎖',
-    required_key: '需解鎖金鑰',
-    sensitive: '敏感內容',
-    wip: 'WIP 施工中',
-    projects_disabled: '停用專案頁',
-    articles_disabled: '停用文章頁',
-    category_excluded: '分類排除',
-    manual_include: '手動收錄',
-    manual_exclude: '手動排除',
-    noindex: '頁面宣告 noindex',
-    special_html: '系統驗證／404 頁',
+    get hidden() { return azuT('seo.hidden', '已隱藏'); },
+    get lock_hidden() { return azuT('seo.hidden_lock', '隱藏鎖'); },
+    get required_key() { return azuT('seo.requires_unlock_key', '需解鎖金鑰'); },
+    get sensitive() { return azuT('seo.sensitive_content', '敏感內容'); },
+    get wip() { return azuT('seo.work_in_progress', 'WIP 施工中'); },
+    get projects_disabled() { return azuT('seo.project_pages_disabled', '停用專案頁'); },
+    get articles_disabled() { return azuT('seo.article_pages_disabled', '停用文章頁'); },
+    get category_excluded() { return azuT('seo.excluded_category', '分類排除'); },
+    get manual_include() { return azuT('seo.manually_included', '手動收錄'); },
+    get manual_exclude() { return azuT('seo.manually_excluded', '手動排除'); },
+    get noindex() { return azuT('seo.page_declares_noindex', '頁面宣告 noindex'); },
+    get special_html() { return azuT('seo.system_404_page', '系統驗證／404 頁'); },
   };
 
   const state = {
@@ -124,16 +124,16 @@
     );
     const badge = $('dirty-badge');
     if (badge) {
-      let badgeText = '已同步';
+      let badgeText = azuT('common.shared.synced', '已同步');
       let cls = 'is-synced';
       if (dirty) {
-        badgeText = '未儲存';
+        badgeText = azuT('common.shared.unsaved_2', '未儲存');
         cls = 'is-dirty';
       } else if (needsCreate) {
-        badgeText = '尚未建立';
+        badgeText = azuT('seo.not_created', '尚未建立');
         cls = 'is-dirty';
       } else if (hasDiskDrift) {
-        badgeText = '待重產';
+        badgeText = azuT('seo.rebuild_needed', '待重產');
         cls = 'is-pending';
       }
       badge.textContent = badgeText;
@@ -145,7 +145,7 @@
     const bannerText = $('init-banner-text');
     if (banner && bannerText) {
       if (needsCreate) {
-        bannerText.textContent = `尚未建立 ${missing.join('、')} — 請確認上方網站設定與範本，按右上角「建立並儲存」即可預覽 Diff 並一鍵建立。`;
+        bannerText.textContent = azuT('seo.not_created_yet_review_site_settings', { p1: missing.join('、') }, '尚未建立 {p1} — 請確認上方網站設定與範本，按右上角「建立並儲存」即可預覽 Diff 並一鍵建立。');
         banner.hidden = false;
       } else {
         banner.hidden = true;
@@ -164,7 +164,7 @@
     const saveGen = $('btn-save-gen');
     if (saveGen) {
       saveGen.disabled = state.saving;
-      saveGen.textContent = needsCreate ? '✓ 建立並儲存' : '✓ 儲存';
+      saveGen.textContent = needsCreate ? azuT('seo.create_and_save', '✓ 建立並儲存') : azuT('seo.save', '✓ 儲存');
     }
     syncHistoryButtons();
   }
@@ -196,7 +196,7 @@
   function schedulePreview() {
     updateDirtyUI();
     if (!_applyingSeoHistory && seoHistory) {
-      seoHistory.schedulePush(() => state.seo, '編輯 SEO 設定');
+      seoHistory.schedulePush(() => state.seo, azuT('seo.edit_seo_settings', '編輯 SEO 設定'));
     }
     if (state.previewTimer) clearTimeout(state.previewTimer);
     state.previewTimer = setTimeout(runPreview, 180);
@@ -218,7 +218,7 @@
       }
     } catch (err) {
       if (seq !== state.previewSeq) return;
-      toast(`即時預覽失敗：${err.message}`, true);
+      toast(azuT('seo.live_preview_failed', { p1: err.message }, '即時預覽失敗：{p1}'), true);
     }
   }
 
@@ -226,7 +226,7 @@
     const isGeneric = state.mode === 'generic_static';
     const modePill = $('mode-pill');
     if (modePill) {
-      modePill.textContent = isGeneric ? '通用靜態網站模式' : 'Azustock 站台模式';
+      modePill.textContent = isGeneric ? azuT('seo.generic_static_mode', '通用靜態網站模式') : azuT('seo.azustock_site_mode', 'Azustock 站台模式');
       modePill.classList.toggle('is-generic', isGeneric);
       modePill.classList.toggle('is-azustock', !isGeneric);
     }
@@ -244,7 +244,7 @@
     });
     const treeTitle = $('tree-card-title');
     if (treeTitle) {
-      treeTitle.textContent = isGeneric ? '④ 靜態 HTML 頁面索引清單' : '④ 專案與文章索引清單';
+      treeTitle.textContent = isGeneric ? azuT('seo.k_4_static_html_index', '④ 靜態 HTML 頁面索引清單') : azuT('seo.k_4_projects_articles_index', '④ 專案與文章索引清單');
     }
     const inspectorLink = $('link-seo-inspector');
     if (inspectorLink) {
@@ -268,7 +268,7 @@
     state.savedSiteUrl = state.siteUrl;
     applyEvaluationPayload(data);
     state.savedSeoJson = canonicalSeoJson(data.seo);
-    if (seoHistory) seoHistory.reset(state.seo, '已同步');
+    if (seoHistory) seoHistory.reset(state.seo, azuT('common.shared.synced', '已同步'));
     state.backups = data.backups || [];
     if (!preserveOpen) {
       state.openProjects.clear();
@@ -284,9 +284,9 @@
     const cur = (state.seo && state.seo.sitemap && state.seo.sitemap.publish_root) || '';
     const roots = state.publishRoots && state.publishRoots.length
       ? state.publishRoots
-      : [{ path: '', label: '專案根目錄 (.)', html_count: 0 }];
+      : [{ path: '', label: azuT('seo.repository_root', '專案根目錄 (.)'), html_count: 0 }];
     const opts = roots.map((r) => {
-      const cnt = typeof r.html_count === 'number' ? ` (${r.html_count} 頁)` : '';
+      const cnt = typeof r.html_count === 'number' ? azuT('seo.page_s', { p1: r.html_count }, '({p1} 頁)') : '';
       return `<option value="${esc(r.path)}">${esc(r.label)}${esc(cnt)}</option>`;
     });
     if (cur && !roots.some((r) => r.path === cur)) {
@@ -316,34 +316,34 @@
     path_glob: {
       showKey: true,
       showVal: false,
-      keyPh: '例如 /private/* 或 *.draft.html',
-      hint: '支援 * 萬用字元，例如 /private/* 會強制排除該資料夾下所有頁面。',
+      get keyPh() { return azuT('seo.e_g_private_or_draft_html', '例如 /private/* 或 *.draft.html'); },
+      get hint() { return azuT('seo.supports_wildcards_e_g_private_force', '支援 * 萬用字元，例如 /private/* 會強制排除該資料夾下所有頁面。'); },
     },
     meta_noindex: {
       showKey: false,
       showVal: false,
       keyPh: '',
-      hint: '自動偵測網頁內建的 noindex 標籤，無需輸入條件，直接點「加入」即可。',
+      get hint() { return azuT('seo.auto_detects_built_in_noindex_tags_o', '自動偵測網頁內建的 noindex 標籤，無需輸入條件，直接點「加入」即可。'); },
     },
     meta_match: {
       showKey: true,
       showVal: true,
-      keyPh: 'Meta 名稱（如 visibility）',
-      valPh: '內容包含（留空＝有此標籤即排除）',
-      hint: '比對網頁中的 <meta name="名稱" content="值">；右側留空表示只要有該標籤就排除。',
+      get keyPh() { return azuT('seo.meta_name_e_g_visibility', 'Meta 名稱（如 visibility）'); },
+      get valPh() { return azuT('seo.content_contains_blank_exclude_if_ta', '內容包含（留空＝有此標籤即排除）'); },
+      get hint() { return azuT('seo.meta_match_hint', '比對網頁中的 <meta name="名稱" content="值">；右側留空表示只要有該標籤就排除。'); },
     },
     field_truthy: {
       showKey: true,
       showVal: false,
-      keyPh: '輸入欄位名稱（可從專案欄位清單選取）',
-      hint: '當資料中的指定欄位為勾選（true）或非空值時，強制排除該項目。',
+      get keyPh() { return azuT('seo.enter_field_name_or_pick_from_projec', '輸入欄位名稱（可從專案欄位清單選取）'); },
+      get hint() { return azuT('seo.force_excludes_the_item_when_the_spe', '當資料中的指定欄位為勾選（true）或非空值時，強制排除該項目。'); },
     },
     field_equals: {
       showKey: true,
       showVal: true,
-      keyPh: '輸入欄位名稱（可從專案欄位清單選取）',
-      valPh: '符合的文字（如 private 或 hidden）',
-      hint: '當資料中的指定欄位內容完全等於右側文字時，強制排除該項目。',
+      get keyPh() { return azuT('seo.enter_field_name_or_pick_from_projec', '輸入欄位名稱（可從專案欄位清單選取）'); },
+      get valPh() { return azuT('seo.exact_value_e_g_private_or_hidden', '符合的文字（如 private 或 hidden）'); },
+      get hint() { return azuT('seo.force_excludes_the_item_when_the_spe_2', '當資料中的指定欄位內容完全等於右側文字時，強制排除該項目。'); },
     },
   };
 
@@ -403,14 +403,14 @@
     try {
       const res = await apiPost('test-path', { path: raw, seo: state.seo });
       if (res.allowed) {
-        out.textContent = res.matched_rule ? `允許（命中 Allow: ${res.matched_rule}）` : '允許抓取';
+        out.textContent = res.matched_rule ? azuT('seo.allowed_matched_allow', { p1: res.matched_rule }, '允許（命中 Allow: {p1}）') : azuT('seo.crawl_allowed', '允許抓取');
         out.className = 'test-result is-ok';
       } else {
-        out.textContent = `已封鎖（命中 Disallow: ${res.matched_rule}）`;
+        out.textContent = azuT('seo.blocked_matched_disallow', { p1: res.matched_rule }, '已封鎖（命中 Disallow: {p1}）');
         out.className = 'test-result is-danger';
       }
     } catch (err) {
-      out.textContent = `測試失敗：${err.message}`;
+      out.textContent = azuT('seo.test_failed', { p1: err.message }, '測試失敗：{p1}');
       out.className = 'test-result is-danger';
     }
   }
@@ -452,15 +452,15 @@
     if (state.activeTab === 'media') {
       return getFilteredMediaFiles().map((m) => {
         const status = m.blocked
-          ? `已封鎖 (${m.matched_rule})`
-          : (m.matched_type === 'allow' ? `白名單允許 (${m.matched_rule})` : '允許索引');
+          ? azuT('seo.blocked', { p1: m.matched_rule }, '已封鎖 ({p1})')
+          : (m.matched_type === 'allow' ? azuT('seo.allowlist', { p1: m.matched_rule }, '白名單允許 ({p1})') : azuT('seo.indexable', '允許索引'));
         return `[${mediaLabel(m.type)}] ${m.path || m.url_path || m.rel_path || ""}\t${status}`;
       }).join('\n');
     }
     if (state.activeTab === 'audit') {
       const issues = (state.seoAudit && state.seoAudit.issues) || [];
       return issues.map((it) => {
-        const lvl = it.severity === 'warn' ? '建議處理' : '提示';
+        const lvl = it.severity === 'warn' ? azuT('seo.severity_warn', '建議處理') : azuT('seo.notice', '提示');
         return `[${lvl}] ${it.key} | ${it.title} — ${it.message}`;
       }).join('\n');
     }
@@ -525,13 +525,13 @@
       return;
     }
     const labels = {
-      portfolio_whitelist: '作品集白名單（個人站）',
-      docs_open: '開源文件站（全收錄）',
-      minimal_home: '低調展示（僅首頁）',
+      portfolio_whitelist: azuT('seo.portfolio_allowlist_personal_site', '作品集白名單（個人站）'),
+      docs_open: azuT('seo.open_source_docs_index_all', '開源文件站（全收錄）'),
+      minimal_home: azuT('seo.minimal_presence_homepage_only', '低調展示（僅首頁）'),
     };
     renderAll();
     schedulePreview();
-    toast(`已套用範本：${labels[presetKey] || presetKey}（尚未寫入磁碟，按「儲存」後生效）`);
+    toast(azuT('seo.applied_preset_not_yet_written_click', { p1: labels[presetKey] || presetKey }, '已套用範本：{p1}（尚未寫入磁碟，按「儲存」後生效）'));
   }
 
   function batchApplyFiltered(includeFlag) {
@@ -550,11 +550,11 @@
       }
     }
     if (!count) {
-      toast('目前篩選範圍沒有可變更的非鎖定項目');
+      toast(azuT('seo.no_unlocked_items_to_update_in_the_c', '目前篩選範圍沒有可變更的非鎖定項目'));
       return;
     }
     schedulePreview();
-    toast(`已將 ${count} 個項目批次設為「${includeFlag ? '強制收錄' : '手動排除'}」`);
+    toast(azuT('seo.batch_set_item_s_to', { p1: count, p2: includeFlag ? '強制收錄' : azuT('seo.manually_excluded', '手動排除') }, '已將 {p1} 個項目批次設為「{p2}」'));
   }
 
   function bindEvents() {
@@ -675,8 +675,8 @@
       if (rtype === 'meta_noindex') {
         rule = { type: 'meta_noindex', label: label || 'noindex', enabled: true };
       } else if (rtype === 'path_glob') {
-        if (!rawKey) { toast('請輸入要排除的路徑，例如 /private/* 或 *.draft.html', true); return; }
-        rule = { type: 'path_glob', pattern: rawKey, label: label || `路徑 ${rawKey}`, enabled: true };
+        if (!rawKey) { toast(azuT('seo.enter_a_path_to_exclude_e_g_private', '請輸入要排除的路徑，例如 /private/* 或 *.draft.html'), true); return; }
+        rule = { type: 'path_glob', pattern: rawKey, label: label || azuT('seo.path', { p1: rawKey }, '路徑 {p1}'), enabled: true };
       } else if (rtype === 'meta_match') {
         let mname = rawKey;
         let mval = rawVal;
@@ -686,10 +686,10 @@
           mval = rest.join('=').trim();
         }
         mname = mname.toLowerCase();
-        if (!mname) { toast('請輸入 Meta 名稱，例如 visibility', true); return; }
+        if (!mname) { toast(azuT('seo.enter_a_meta_name_e_g_visibility', '請輸入 Meta 名稱，例如 visibility'), true); return; }
         rule = { type: 'meta_match', name: mname, value: mval, label: label || `meta:${mname}`, enabled: true };
       } else if (rtype === 'field_truthy') {
-        if (!rawKey) { toast('請輸入資料欄位名稱', true); return; }
+        if (!rawKey) { toast(azuT('seo.enter_a_data_field_name', '請輸入資料欄位名稱'), true); return; }
         rule = { type: 'field_truthy', field: rawKey, label: label || rawKey, enabled: true };
       } else if (rtype === 'field_equals') {
         let f = rawKey;
@@ -699,8 +699,8 @@
           f = (k || '').trim();
           v = rest.join('=').trim();
         }
-        if (!f) { toast('請輸入資料欄位名稱', true); return; }
-        if (!v) { toast('請輸入要符合的文字，例如 hidden', true); return; }
+        if (!f) { toast(azuT('seo.enter_a_data_field_name', '請輸入資料欄位名稱'), true); return; }
+        if (!v) { toast(azuT('seo.enter_the_exact_text_to_match_e_g_hi', '請輸入要符合的文字，例如 hidden'), true); return; }
         rule = { type: 'field_equals', field: f, value: v, label: label || `${f}=${v}`, enabled: true };
       }
       if (!rule) return;
@@ -726,7 +726,7 @@
       $('btn-reset-lock-rules').addEventListener('click', () => {
         state.seo.sitemap.lock_rules = null;
         schedulePreview();
-        toast('已重設為此模式的預設安全鎖定條件');
+        toast(azuT('seo.reset_to_default_safety_lock_rules_f', '已重設為此模式的預設安全鎖定條件'));
       });
     }
     if ($('btn-cat-include-all')) $('btn-cat-include-all').addEventListener('click', () => {
@@ -809,7 +809,7 @@
         if (!raw) return '';
         if (!raw.startsWith('.')) raw = '.' + raw;
         if (!/^\.[a-z0-9]{1,12}$/.test(raw)) {
-          toast('副檔名格式需為英數字，例如 .psd 或 .json', true);
+          toast(azuT('seo.extension_must_be_alphanumeric_e_g_p', '副檔名格式需為英數字，例如 .psd 或 .json'), true);
           return '';
         }
         return raw;
@@ -851,7 +851,7 @@
           const val = String(rawVal || '').trim();
           if (!val) return '';
           if (!/^https?:\/\/[^\s/]+\/.+/i.test(val)) {
-            toast('Sitemap 網址須為完整 http:// 或 https:// 網址', true);
+            toast(azuT('seo.sitemap_url_must_be_a_full_http_or_h', 'Sitemap 網址須為完整 http:// 或 https:// 網址'), true);
             return '';
           }
           return val;
@@ -880,7 +880,7 @@
 
     $('btn-clear-overrides').addEventListener('click', async () => {
       if (!Object.keys(state.seo.sitemap.overrides || {}).length) return;
-      if (!(await confirmDialog('清除手動覆寫', '確定要清除所有單篇收錄與日期覆寫，全部回復全站規則嗎？'))) return;
+      if (!(await confirmDialog(azuT('seo.clear_manual_overrides', '清除手動覆寫'), azuT('seo.clear_all_per_item_inclusion_and_dat', '確定要清除所有單篇收錄與日期覆寫，全部回復全站規則嗎？')))) return;
       state.seo.sitemap.overrides = {};
       schedulePreview();
     });
@@ -905,7 +905,7 @@
       if (lmKey) {
         const val = e.target.value.trim();
         if (val && !/^\d{4}-\d{2}-\d{2}$/.test(val)) {
-          toast('lastmod 日期格式必須為 YYYY-MM-DD', true);
+          toast(azuT('seo.lastmod_date_format_must_be_yyyy_mm', 'lastmod 日期格式必須為 YYYY-MM-DD'), true);
           return;
         }
         mutateOverride(lmKey, { lastmod: val });
@@ -940,12 +940,12 @@
     $('btn-copy-preview').addEventListener('click', () => {
       const text = buildCopyTextForActiveTab();
       if (!text) {
-        toast('目前分頁沒有可複製的內容');
+        toast(azuT('seo.nothing_to_copy_in_the_active_tab', '目前分頁沒有可複製的內容'));
         return;
       }
       if (typeof window.azuCopyText === 'function') {
         window.azuCopyText(text);
-        toast('已複製到剪貼簿');
+        toast(azuT('seo.copied_to_clipboard', '已複製到剪貼簿'));
       }
     });
 
@@ -959,18 +959,18 @@
       if (generate && state.mode === 'generic_static') {
         if (!state.siteUrl || /^https?:\/\/example\.com\b/i.test(state.siteUrl)) {
           const ok = await confirmDialog(
-            '使用預設範例網址？',
-            '目前的網站主網址仍為 https://example.com，直接寫入會使 sitemap.xml 與 robots.txt 指向範例網域。確定仍要繼續？',
-            { confirmText: '仍要繼續', cancelText: '先回去修改' }
+            azuT('seo.use_placeholder_example_url', '使用預設範例網址？'),
+            azuT('seo.the_site_base_url_is_still_https_exa', '目前的網站主網址仍為 https://example.com，直接寫入會使 sitemap.xml 與 robots.txt 指向範例網域。確定仍要繼續？'),
+            { confirmText: azuT('seo.continue_anyway', '仍要繼續'), cancelText: azuT('seo.go_back_edit', '先回去修改') }
           );
           if (!ok) return;
         }
         const totalUrls = (state.preview && state.preview.stats && state.preview.stats.total_urls) || 0;
         if (totalUrls === 0) {
           const ok = await confirmDialog(
-            '尚未掃描到 HTML 頁面',
-            '目前的發布根目錄下沒有可收錄的 .html 頁面（將產生空的 sitemap.xml）。建議先確認「網站發布根目錄」設定，確定仍要繼續？',
-            { confirmText: '仍要建立', cancelText: '返回檢查' }
+            azuT('seo.no_html_pages_scanned', '尚未掃描到 HTML 頁面'),
+            azuT('seo.no_indexable_html_pages_found_under', '目前的發布根目錄下沒有可收錄的 .html 頁面（將產生空的 sitemap.xml）。建議先確認「網站發布根目錄」設定，確定仍要繼續？'),
+            { confirmText: azuT('seo.create_anyway', '仍要建立'), cancelText: azuT('seo.go_back_check', '返回檢查') }
           );
           if (!ok) return;
         }
@@ -997,7 +997,7 @@
         });
       });
       if (!fileDiffs.length && !generate) {
-        toast('目前沒有設定變更可儲存');
+        toast(azuT('seo.no_setting_changes_to_save', '目前沒有設定變更可儲存'));
         return;
       }
 
@@ -1015,12 +1015,12 @@
           applyStatePayload(res.state, { preserveOpen: true });
           if (generate) {
             const urlCount = (state.preview && state.preview.stats && (state.preview.stats.total_urls ?? state.preview.stats.url_count)) || 0;
-            toast(`已儲存並更新 SEO 檔案（sitemap ${urlCount} 網址）`);
+            toast(azuT('seo.saved_updated_seo_files_sitemap_url', { p1: urlCount }, '已儲存並更新 SEO 檔案（sitemap {p1} 網址）'));
           } else {
-            toast(`已儲存 SEO 設定至 ${state.configRel}`);
+            toast(azuT('seo.saved_seo_settings_to', { p1: state.configRel }, '已儲存 SEO 設定至 {p1}'));
           }
         } catch (err) {
-          toast(`儲存失敗：${err.message}`, true);
+          toast(azuT('seo.save_failed', { p1: err.message }, '儲存失敗：{p1}'), true);
           throw err;
         } finally {
           state.saving = false;
@@ -1030,9 +1030,9 @@
 
       if (!fileDiffs.length) {
         const ok = await confirmDialog(
-          '強制重新產生 SEO 檔案',
-          '目前設定與磁碟上的 sitemap.xml / robots.txt 完全一致，確定要強制重新寫入？',
-          { confirmText: '重新寫入', cancelText: '取消' }
+          azuT('seo.force_regenerate_seo_files', '強制重新產生 SEO 檔案'),
+          azuT('seo.current_settings_already_match_sitem', '目前設定與磁碟上的 sitemap.xml / robots.txt 完全一致，確定要強制重新寫入？'),
+          { confirmText: azuT('seo.rewrite', '重新寫入'), cancelText: azuT('common.action.cancel', '取消') }
         );
         if (!ok) return;
         await executeWrite();
@@ -1043,15 +1043,15 @@
         const addedCount = fileDiffs.filter((f) => f.status === 'added').length;
         const modCount = fileDiffs.length - addedCount;
         const summaryParts = [];
-        if (addedCount) summaryParts.push(`新建 ${addedCount} 個`);
-        if (modCount) summaryParts.push(`更新 ${modCount} 個`);
+        if (addedCount) summaryParts.push(azuT('seo.create', { p1: addedCount }, '新建 {p1} 個'));
+        if (modCount) summaryParts.push(azuT('seo.update', { p1: modCount }, '更新 {p1} 個'));
         window.AzuDiffUI.openDiffModal({
-          title: generate ? (addedCount ? '確認建立／更新 SEO 檔案' : '確認儲存 SEO 設定並重產檔案') : '確認僅儲存 SEO 設定',
-          subtitle: `共將${summaryParts.join('、')}檔案（儲存前會自動建立還原備份）`,
+          title: generate ? (addedCount ? azuT('seo.confirm_create_update_seo', '確認建立／更新 SEO 檔案') : azuT('seo.confirm_save_seo_settings_regenerate', '確認儲存 SEO 設定並重產檔案')) : azuT('seo.confirm_save_seo_settings_only', '確認僅儲存 SEO 設定'),
+          subtitle: azuT('seo.will_file_s_automatic_backup_created', { p1: summaryParts.join('、') }, '共將{p1}檔案（儲存前會自動建立還原備份）'),
           fixedSubtitle: true,
           files: fileDiffs,
           allowRevertBlock: false,
-          confirmLabel: generate ? (addedCount ? '確認建立並儲存' : '確認儲存並重產') : '確認僅存設定',
+          confirmLabel: generate ? (addedCount ? azuT('seo.confirm_create_save', '確認建立並儲存') : azuT('seo.confirm_save_regenerate', '確認儲存並重產')) : azuT('seo.confirm_save_settings_only', '確認僅存設定'),
           onConfirm: executeWrite,
         });
         return;
@@ -1060,10 +1060,10 @@
     }
 
     $('btn-save-only').addEventListener('click', async () => {
-      try { await doSave(false); } catch (err) { toast(`儲存失敗：${err.message}`, true); }
+      try { await doSave(false); } catch (err) { toast(azuT('seo.save_failed', { p1: err.message }, '儲存失敗：{p1}'), true); }
     });
     $('btn-save-gen').addEventListener('click', async () => {
-      try { await doSave(true); } catch (err) { toast(`儲存與產檔失敗：${err.message}`, true); }
+      try { await doSave(true); } catch (err) { toast(azuT('seo.save_build_failed', { p1: err.message }, '儲存與產檔失敗：{p1}'), true); }
     });
     if (seoHistory) {
       if ($('btn-undo')) $('btn-undo').addEventListener('click', () => { seoHistory.undo(); });
@@ -1072,19 +1072,19 @@
     }
     if ($('btn-discard')) $('btn-discard').addEventListener('click', async () => {
       if (!isDirty()) return;
-      if (!(await confirmDialog('捨棄未儲存變更', '確定要捨棄目前所有未儲存的 SEO 設定並還原至磁碟狀態？', { confirmText: '捨棄變更', cancelText: '取消', danger: true }))) return;
+      if (!(await confirmDialog(azuT('seo.discard_unsaved_changes', '捨棄未儲存變更'), azuT('seo.discard_all_unsaved_seo_settings_and', '確定要捨棄目前所有未儲存的 SEO 設定並還原至磁碟狀態？'), { confirmText: azuT('seo.discard_changes', '捨棄變更'), cancelText: azuT('common.action.cancel', '取消'), danger: true }))) return;
       state.seo = JSON.parse(state.savedSeoJson || '{}');
       state.siteUrl = state.savedSiteUrl || '';
-      if (seoHistory) seoHistory.reset(state.seo, '捨棄變更');
+      if (seoHistory) seoHistory.reset(state.seo, azuT('seo.discard_changes', '捨棄變更'));
       syncModeUI();
       renderAll();
       runPreview();
-      toast('已捨棄未儲存變更');
+      toast(azuT('seo.unsaved_changes_discarded', '已捨棄未儲存變更'));
     });
 
     const goBackHub = async () => {
       if (isDirty()) {
-        const ok = await confirmDialog('離開頁面', '目前有未儲存的 SEO 變更，確定要返回 Hub？', { confirmText: '放棄並返回', cancelText: '留在此頁', danger: true });
+        const ok = await confirmDialog(azuT('seo.leave_page', '離開頁面'), azuT('seo.you_have_unsaved_seo_changes_return', '目前有未儲存的 SEO 變更，確定要返回 Hub？'), { confirmText: azuT('seo.discard_return', '放棄並返回'), cancelText: azuT('seo.stay_here', '留在此頁'), danger: true });
         if (!ok) return;
       }
       if (window.self !== window.top) {
@@ -1114,7 +1114,7 @@
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        doSave(true).catch((err) => toast(`儲存失敗：${err.message}`, true));
+        doSave(true).catch((err) => toast(azuT('seo.save_failed', { p1: err.message }, '儲存失敗：{p1}'), true));
         return;
       }
       if (e.shiftKey && e.key === 'Escape') {
@@ -1145,7 +1145,7 @@
         const cur = (window.azuTheme && typeof window.azuTheme.get === 'function')
           ? window.azuTheme.get()
           : (document.documentElement.getAttribute('data-theme') || 'dark');
-        btnTheme.textContent = cur === 'dark' ? '淺色模式' : '深色模式';
+        btnTheme.textContent = cur === 'dark' ? azuT('common.status.light_mode', '淺色模式') : azuT('seo.dark_mode', '深色模式');
       };
       syncThemeBtn();
       btnTheme.addEventListener('click', () => {
@@ -1161,20 +1161,20 @@
     }
 
     $('btn-reload').addEventListener('click', async () => {
-      if (isDirty() && !(await confirmDialog('放棄未儲存變更', '目前有未儲存的修改，確定要重新載入？'))) return;
+      if (isDirty() && !(await confirmDialog(azuT('seo.discard_unsaved_changes_2', '放棄未儲存變更'), azuT('seo.you_have_unsaved_changes_reload_anyw', '目前有未儲存的修改，確定要重新載入？')))) return;
       await loadInitial({ preserveOpen: true });
-      toast('已重新載入最新狀態');
+      toast(azuT('seo.reloaded_latest_state', '已重新載入最新狀態'));
     });
 
     $('btn-backups').addEventListener('click', () => {
       const list = $('backup-list');
       if (!state.backups.length) {
-        list.innerHTML = '<div class="empty-state">尚無備份紀錄</div>';
+        list.innerHTML = '<div class="empty-state">' + azuT('seo.no_backups_yet', '尚無備份紀錄') + '</div>';
       } else {
         list.innerHTML = state.backups.map((b) => `
           <div class="backup-item">
             <code>${esc(b.name || b)}</code>
-            <button type="button" class="azu-btn xs primary" data-restore-name="${esc(b.name || b)}">還原並重產</button>
+            <button type="button" class="azu-btn xs primary" data-restore-name="${esc(b.name || b)}">${azuT('seo.restore_regenerate', '還原並重產')}</button>
           </div>
         `).join('');
       }
@@ -1186,14 +1186,14 @@
     $('backup-list').addEventListener('click', async (e) => {
       const name = e.target.getAttribute('data-restore-name');
       if (!name) return;
-      if (!(await confirmDialog('還原備份', `確定要還原備份 ${name} 並重新產生 SEO 檔案？`))) return;
+      if (!(await confirmDialog(azuT('seo.restore_backup', '還原備份'), azuT('seo.restore_backup_and_regenerate_seo_fi', { p1: name }, '確定要還原備份 {p1} 並重新產生 SEO 檔案？')))) return;
       try {
         const res = await apiPost('restore', { name, generate_files: true });
         applyStatePayload(res.state, { preserveOpen: true });
         $('backup-modal').hidden = true;
-        toast(`已還原備份 ${name}`);
+        toast(azuT('seo.restored_backup', { p1: name }, '已還原備份 {p1}'));
       } catch (err) {
-        toast(`還原失敗：${err.message}`, true);
+        toast(azuT('seo.restore_failed', { p1: err.message }, '還原失敗：{p1}'), true);
       }
     });
 
@@ -1216,7 +1216,7 @@
   async function switchTarget(newDir) {
     const cleaned = String(newDir || '').trim();
     if (isDirty()) {
-      const ok = await confirmDialog('切換專案', '目前有未儲存的 SEO 修改，確定要放棄並切換專案？');
+      const ok = await confirmDialog(azuT('seo.switch_project', '切換專案'), azuT('seo.you_have_unsaved_seo_changes_discard', '目前有未儲存的 SEO 修改，確定要放棄並切換專案？'));
       if (!ok) return;
     }
     const prevDir = state.targetDir;
@@ -1225,11 +1225,11 @@
       const data = await apiPost('state', {});
       applyStatePayload(data, { preserveOpen: false });
       const _trMode = (s) => (typeof window.azuTranslateText === 'function' ? window.azuTranslateText(s) : s);
-        toast(`已載入：${data.project_name || cleaned || _trMode('目前專案')}（${_trMode(data.mode === 'generic_static' ? '通用靜態模式' : 'Azustock 模式')}）`);
+        toast(azuT('seo.loaded', { p1: data.project_name || cleaned || azuT('common.shared.current_project', '目前專案'), p2: _trMode(data.mode === 'generic_static' ? '通用靜態模式' : azuT('seo.azustock_mode', 'Azustock 模式')) }, '已載入：{p1}（{p2}）'));
     } catch (err) {
       state.targetDir = prevDir;
       syncModeUI();
-      toast(`載入目標失敗：${err.message}`, true);
+      toast(azuT('seo.failed_to_load_target', { p1: err.message }, '載入目標失敗：{p1}'), true);
     }
   }
 
@@ -1279,7 +1279,7 @@
       const data = await apiPost('state', {});
       applyStatePayload(data, opts);
     } catch (err) {
-      toast(`載入失敗：${err.message}`, true);
+      toast(azuT('seo.load_failed', { p1: err.message }, '載入失敗：{p1}'), true);
     }
   }
 
@@ -1288,4 +1288,5 @@
   bindEvents();
   bindTargetControls();
   loadInitial();
+  window.addEventListener('azu:langchange', () => { try { syncModeUI(); updateDirtyUI(); renderGlobalInputs(); } catch (_) {} });
 })();

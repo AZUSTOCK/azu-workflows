@@ -90,6 +90,7 @@ packages = [
   "*.ico",
   "*_assets/*",
   "guides/*.md",
+  "locales/*.json",
   "templates/*",
 ]
 "azu_workflows.scripts" = [

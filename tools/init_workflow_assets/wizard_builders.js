@@ -159,13 +159,13 @@ function _renderBuildSteps() {
   const listEl = $("buildStepsList");
   if (!listEl) return;
   if (!_buildSteps.length) {
-    const emptyTxt = window.azuTranslateText ? window.azuTranslateText("尚未新增建置步驟，點擊下方按鈕新增指令或條件分支。") : "No build steps yet.";
+    const emptyTxt = azuT('init.no_build_steps_yet_click_below_to_ad', '尚未新增建置步驟，點擊下方按鈕新增指令或條件分支。');
     listEl.innerHTML = `<div class="vbuild-empty">${esc(emptyTxt)}</div>`;
     return;
   }
-  const gripTitle = window.azuTranslateText ? window.azuTranslateText("拖曳調整步驟順序") : "Drag to reorder step";
-  const foldTitle = window.azuTranslateText ? window.azuTranslateText("折疊／展開此步驟") : "Collapse / expand step";
-  const dupTitle = window.azuTranslateText ? window.azuTranslateText("複製此步驟") : "Duplicate step";
+  const gripTitle = azuT('init.drag_to_reorder_step', '拖曳調整步驟順序');
+  const foldTitle = azuT('init.collapse_expand_step', '折疊／展開此步驟');
+  const dupTitle = azuT('init.duplicate_step', '複製此步驟');
   listEl.innerHTML = _buildSteps.map((st, idx) => {
     const isIf = st.type === "if";
     const badge = isIf ? "IF / ELSE" : "CMD";
@@ -276,7 +276,7 @@ if ($("buildModeVisualBtn")) {
   $("buildModeVisualBtn").addEventListener("click", () => {
     const parsed = parseBuildCommandToSteps($("p_build_cmd") ? $("p_build_cmd").value : "");
     if (parsed === null) {
-      toast("目前腳本包含進階語法，已保留於原始腳本模式", true);
+      toast(azuT('init.this_script_uses_advanced_shell_synt', '目前腳本包含進階語法，已保留於原始腳本模式'), true);
       _setBuildMode("raw");
       return;
     }
@@ -392,11 +392,11 @@ function _renderExtraKv() {
   const listEl = $("extraKvList");
   if (!listEl) return;
   if (!_extraKvRows.length) {
-    const emptyTxt = window.azuTranslateText ? window.azuTranslateText("尚未新增額外 with 參數。") : "No extra with parameters yet.";
+    const emptyTxt = azuT('init.no_extra_with_parameters_yet', '尚未新增額外 with 參數。');
     listEl.innerHTML = `<div class="vbuild-empty">${esc(emptyTxt)}</div>`;
     return;
   }
-  const gripTitle = window.azuTranslateText ? window.azuTranslateText("拖曳調整順序（聚焦後可按 Alt + ↑ / ↓）") : "Drag to reorder (Alt + Up/Down when focused)";
+  const gripTitle = azuT('init.drag_to_reorder_alt_when_focused', '拖曳調整順序（聚焦後可按 Alt + ↑ / ↓）');
   listEl.innerHTML = _extraKvRows.map((row, idx) =>
     `<div class="azu-block vbuild-kv-row" data-kv-row="${idx}" tabindex="0">` +
     `<span class="azu-block-grip" title="${esc(gripTitle)}">&#10303;</span>` +
@@ -465,7 +465,7 @@ if ($("extraModeVisualBtn")) {
   $("extraModeVisualBtn").addEventListener("click", () => {
     const parsed = parseExtraWithKv($("p_extra_with") ? $("p_extra_with").value : "");
     if (parsed === null) {
-      toast("目前 YAML 包含巢狀或多行語法，已保留於原始 YAML 模式", true);
+      toast(azuT('init.this_yaml_uses_nested_or_multiline_s', '目前 YAML 包含巢狀或多行語法，已保留於原始 YAML 模式'), true);
       _setExtraKvMode("raw");
       return;
     }
@@ -889,38 +889,38 @@ if ($("rtTrackedWarn")) {
 
 $("previewBundleBtn").addEventListener("click", async () => {
   const dir = ($("targetDir").value || "").trim();
-  if (!dir) { toast("請先選擇目標專案資料夾", true); return; }
+  if (!dir) { toast(azuT('init.please_select_a_target_repository_fo', '請先選擇目標專案資料夾'), true); return; }
   const box = $("bundlePreviewBox");
   box.style.display = "flex";
   box.className = "status-box";
-  box.textContent = "正在掃描專案檔案…";
+  box.textContent = azuT('init.scanning_repository_files', '正在掃描專案檔案…');
   try {
     const opts = getOptions();
     const data = await _wizFetch("/api/release-bundle-preview", { target_dir: dir, options: opts });
     const ga = data.gitattributes || {};
     const bd = data.bundle || null;
     const _listHtml = (items, total, label) => {
-      const cap = total > items.length ? ` <span class="sub">（僅顯示前 ${items.length} 筆）</span>` : "";
-      const body = items.length ? items.join("\n") : "（無）";
+      const cap = total > items.length ? ` <span class="sub">${esc(azuT('init.showing_first_n', { p1: items.length }, '（僅顯示前 {p1} 筆）'))}</span>` : "";
+      const body = items.length ? items.join("\n") : azuT('init.none', '（無）');
       return `<details style="margin-top:4px;"><summary style="cursor:pointer;font-size:12px;">${esc(label)} (${total})${cap}</summary><pre class="bundle-pv-list">${esc(body)}</pre></details>`;
     };
     const parts = [
-      `<div class="badges"><span class="pill">已掃描 ${data.total_scanned ?? ((ga.included_count || 0) + (ga.excluded_count || 0))} 檔</span>${data.truncated ? '<span class="pill warn">已達掃描上限，僅顯示部分結果</span>' : ""}</div>`,
-      `<div style="font-size:12px;"><strong>.gitattributes (Source Archive)</strong>： <span class="pill ok">保留 ${ga.included_count || 0} 檔</span> <span class="pill warn">排除 ${ga.excluded_count || 0} 檔</span></div>`,
-      _listHtml(ga.excluded_sample || [], ga.excluded_count || 0, "檢視排除清單"),
+      `<div class="badges"><span class="pill">${esc(azuT('init.scanned_files_pill', { p1: data.total_scanned ?? ((ga.included_count || 0) + (ga.excluded_count || 0)) }, '已掃描 {p1} 檔'))}</span>${data.truncated ? `<span class="pill warn">${esc(azuT('init.scan_limit_truncated', '已達掃描上限，僅顯示部分結果'))}</span>` : ""}</div>`,
+      `<div style="font-size:12px;"><strong>.gitattributes (Source Archive)</strong>: <span class="pill ok">${esc(azuT('init.kept_files_pill', { p1: ga.included_count || 0 }, '保留 {p1} 檔'))}</span> <span class="pill warn">${esc(azuT('init.excluded_files_pill', { p1: ga.excluded_count || 0 }, '排除 {p1} 檔'))}</span></div>`,
+      _listHtml(ga.excluded_sample || [], ga.excluded_count || 0, azuT('init.view_excluded_files', '檢視排除清單')),
     ];
     if (bd) {
       const bSrc = esc(bd.source || ".release_bundle.json");
-      const refTag = bd.managed === false ? ' <span class="pill info">參考預覽</span>' : "";
-      parts.push(`<div style="font-size:12px;margin-top:6px;"><strong>${bSrc}</strong>${refTag} (<code>${esc(bd.zip_name || "")}</code>)： <span class="pill ok">打包 ${bd.included_count || 0} 檔</span> <span class="pill">排除 ${bd.excluded_count || 0} 檔</span></div>`);
-      parts.push(_listHtml(bd.included_sample || [], bd.included_count || 0, "檢視打包清單"));
+      const refTag = bd.managed === false ? ` <span class="pill info">${esc(azuT('init.ref_preview_pill', '參考預覽'))}</span>` : "";
+      parts.push(`<div style="font-size:12px;margin-top:6px;"><strong>${bSrc}</strong>${refTag} (<code>${esc(bd.zip_name || "")}</code>): <span class="pill ok">${esc(azuT('init.bundled_files_pill', { p1: bd.included_count || 0 }, '打包 {p1} 檔'))}</span> <span class="pill">${esc(azuT('init.excluded_files_pill', { p1: bd.excluded_count || 0 }, '排除 {p1} 檔'))}</span></div>`);
+      parts.push(_listHtml(bd.included_sample || [], bd.included_count || 0, azuT('init.view_bundled_files', '檢視打包清單')));
     }
     box.className = "status-box ok";
     box.innerHTML = parts.join("");
     if (window.azuApplyI18n) window.azuApplyI18n(box);
   } catch (err) {
     box.className = "status-box err";
-    box.textContent = err.message || "預覽載入失敗";
+    box.textContent = err.message || azuT('init.preview_failed_to_load', '預覽載入失敗');
   }
 });
 
@@ -1020,7 +1020,7 @@ $("openConfirmBtn").addEventListener("click", async () => {
   `;
   if (window.AzuDiffUI) {
     _confirmDiffCtrl = window.AzuDiffUI.renderFileDiffs($("confirmDiffMount"), diffFiles, {
-      emptyText: "與磁碟現有檔案完全一致，無內容差異。",
+      emptyText: azuT('init.contents_match_the_file_on_disk', '與磁碟現有檔案完全一致，無內容差異。'),
       fillHeight: true,
       allowDiscard: true,
       discardedSet: _confirmDiscarded,
@@ -1059,7 +1059,7 @@ $("confirmWriteBtn").addEventListener("click", async () => {
       lang: currentLang,
     }, { checkOk: false });
   } catch (err) {
-    toast(err.message || "寫入失敗", true);
+    toast(err.message || azuT('init.write_failed', '寫入失敗'), true);
     return;
   }
   if (data.ok) {
@@ -1103,7 +1103,7 @@ function _formatRepoSyncBadge(repo) {
   const detail = (repo && repo.sync_detail) || (st === "up_to_date" ? "synced" : (st === "outdated" ? "template_update" : "missing"));
   const ds = (repo && repo.diff_summary) || {};
   const diffMeta = (st === "outdated" && ds.changed_count)
-    ? ` (${ds.changed_count} 檔 +${ds.added_total || 0}/-${ds.removed_total || 0})`
+    ? azuT('init.file_s', { p1: ds.changed_count, p2: ds.added_total || 0, p3: ds.removed_total || 0 }, '({p1} 檔 +{p2}/-{p3})')
     : "";
   const customCount = ((repo && repo.local_custom_files) || []).length + ((repo && repo.pinned_files) || []).length + ((repo && repo.header_ignored_files) || []).length;
   const autoMergedCount = ((repo && repo.auto_merged_files) || []).length;
@@ -1114,16 +1114,16 @@ function _formatRepoSyncBadge(repo) {
     stLabel = t("state_missing");
   } else if (detail === "conflict") {
     stCls = "err";
-    stLabel = "雙方衝突" + diffMeta;
+    stLabel = azuT('init.both_modified_conflict', '雙方衝突') + diffMeta;
   } else if (detail === "auto_merge") {
     stCls = "info";
-    stLabel = "可自動合併" + diffMeta;
+    stLabel = azuT('init.auto_mergeable', '可自動合併') + diffMeta;
   } else if (st === "outdated" || detail === "template_update") {
     stCls = "warn";
-    stLabel = (autoMergedCount > 0 ? "範本可更新 · 可自動合併" : "範本可更新") + diffMeta;
+    stLabel = (autoMergedCount > 0 ? azuT('init.template_update_auto_merge', '範本可更新 · 可自動合併') : azuT('init.template_update_available', '範本可更新')) + diffMeta;
   } else if (detail === "customized" && customCount > 0) {
     stCls = "info";
-    stLabel = `已同步 · ${customCount} 檔自訂`;
+    stLabel = azuT('init.synced_custom_file_s', { p1: customCount }, '已同步 · {p1} 檔自訂');
   }
   return { st, detail, stCls, stLabel };
 }
@@ -1146,7 +1146,7 @@ function renderTrackedRepos() {
   if (hintBox) {
     if (outdatedRepos.length > 0) {
       hintBox.style.display = "flex";
-      const hintTxt = `有 ${outdatedRepos.length} 個已追蹤專案與最新範本有差異，點擊「同步」將自動保留專案既有設定並三向合併套用最新範本。`;
+      const hintTxt = azuT('init.tracked_repo_s_differ_from_the_lates', { p1: outdatedRepos.length }, '有 {p1} 個已追蹤專案與最新範本有差異，點擊「同步」將自動保留專案既有設定並三向合併套用最新範本。');
       if (window.azuSetText) window.azuSetText(hintBox, hintTxt);
       else hintBox.textContent = hintTxt;
     } else {
@@ -1156,31 +1156,31 @@ function renderTrackedRepos() {
   const renderRepoRow = (r, idx) => {
     const { st, stCls, stLabel } = _formatRepoSyncBadge(r);
     const titleParts = [];
-    if (r.auto_merged_files && r.auto_merged_files.length) titleParts.push("可自動三向合併（保留本機自訂）：" + r.auto_merged_files.join(", "));
-    if (r.conflict_files && r.conflict_files.length) titleParts.push("雙方衝突（含衝突標記，請預覽確認）：" + r.conflict_files.join(", "));
-    if (r.changed_files && r.changed_files.length) titleParts.push("待同步：" + r.changed_files.join(", "));
-    if (r.local_custom_files && r.local_custom_files.length) titleParts.push("本機自訂（已保留）：" + r.local_custom_files.join(", "));
-    if (r.pinned_files && r.pinned_files.length) titleParts.push("已鎖定（略過同步）：" + r.pinned_files.join(", "));
-    if (r.header_ignored_files && r.header_ignored_files.length) titleParts.push("標頭略過（# azu-workflows: ignore）：" + r.header_ignored_files.join(", "));
+    if (r.auto_merged_files && r.auto_merged_files.length) titleParts.push(azuT('init.auto_3_way_mergeable_preserves_local', '可自動三向合併（保留本機自訂）：') + r.auto_merged_files.join(", "));
+    if (r.conflict_files && r.conflict_files.length) titleParts.push(azuT('init.both_modified_contains_conflict_mark', '雙方衝突（含衝突標記，請預覽確認）：') + r.conflict_files.join(", "));
+    if (r.changed_files && r.changed_files.length) titleParts.push(azuT('init.pending_sync', '待同步：') + r.changed_files.join(", "));
+    if (r.local_custom_files && r.local_custom_files.length) titleParts.push(azuT('init.local_customizations_preserved', '本機自訂（已保留）：') + r.local_custom_files.join(", "));
+    if (r.pinned_files && r.pinned_files.length) titleParts.push(azuT('init.locked_skipped_on_sync', '已鎖定（略過同步）：') + r.pinned_files.join(", "));
+    if (r.header_ignored_files && r.header_ignored_files.length) titleParts.push(azuT('init.header_ignored_azu_workflows_ignore', '標頭略過（# azu-workflows: ignore）：') + r.header_ignored_files.join(", "));
     const stTitle = titleParts.length ? ` title="${esc(titleParts.join(" | "))}"` : "";
     const pinnedChips = [
       ...(r.pinned_files || []).map((pf) => {
         const shortName = String(pf).split("/").pop();
-        return `<button type="button" class="pill" style="cursor:pointer;border:1px solid var(--border);background:transparent;" data-reg-unpin="${idx}" data-rel-path="${esc(pf)}" title="已鎖定（略過同步）：${esc(pf)}，點擊解除鎖定">鎖定: ${esc(shortName)} ×</button>`;
+        return `<button type="button" class="pill" style="cursor:pointer;border:1px solid var(--border);background:transparent;" data-reg-unpin="${idx}" data-rel-path="${esc(pf)}" title="${esc(azuT('init.pinned_skip_sync_tip', { p1: pf }, '已鎖定（略過同步）：{p1}，點擊解除鎖定'))}">${esc(azuT('init.pinned_short_lbl', { p1: shortName }, '鎖定: {p1} ×'))}</button>`;
       }),
       ...(r.header_ignored_files || []).map((hf) => {
         const shortName = String(hf).split("/").pop();
-        return `<span class="pill" title="檔案標頭含 # azu-workflows: ignore，同步時自動略過：${esc(hf)}">標頭略過: ${esc(shortName)}</span>`;
+        return `<span class="pill" title="${esc(azuT('init.header_ignore_tip', { p1: hf }, '檔案標頭含 # azu-workflows: ignore，同步時自動略過：{p1}'))}">${esc(azuT('init.header_ignore_short', { p1: shortName }, '標頭略過: {p1}'))}</span>`;
       }),
     ].join("");
     const rbDisabled = r.has_backup ? "" : " disabled";
     const primaryActions = st === "outdated"
-      ? `<button class="small" data-reg-diff="${idx}">預覽差異</button><button class="small primary" data-reg-sync="${idx}" title="合併同步：保留目標專案磁碟既有設定並套用最新範本，同時更新追蹤紀錄">${esc(t("btn_sync_one"))}</button>`
-      : `<button class="small" data-reg-load="${idx}">${esc(t("btn_load"))}</button><button class="small" data-reg-sync="${idx}" title="目前已是最新，仍可強制重新合併同步並更新追蹤紀錄">${esc(t("btn_sync_one"))}</button>`;
+      ? `<button class="small" data-reg-diff="${idx}">${azuT('init.preview_diff', '預覽差異')}</button><button class="small primary" data-reg-sync="${idx}" title="${azuT('init.merge_sync_preserve_existing_disk_op', '合併同步：保留目標專案磁碟既有設定並套用最新範本，同時更新追蹤紀錄')}">${esc(t("btn_sync_one"))}</button>`
+      : `<button class="small" data-reg-load="${idx}">${esc(t("btn_load"))}</button><button class="small" data-reg-sync="${idx}" title="${azuT('init.already_up_to_date_click_to_re_merge', '目前已是最新，仍可強制重新合併同步並更新追蹤紀錄')}">${esc(t("btn_sync_one"))}</button>`;
     const menuItems = [
       st === "outdated" ? `<button type="button" class="azu-menu-item" data-reg-load="${idx}">${esc(t("btn_load"))}</button>` : "",
-      `<a class="azu-menu-item" style="text-decoration:none;" href="/version-log?root=${encodeURIComponent(r.target_dir || "")}">開啟版本日誌</a>`,
-      st === "outdated" ? `<button type="button" class="azu-menu-item" data-reg-accept-base="${idx}" title="保留磁碟現有內容不覆寫，並將目前範本設為基準（下次範本更新才再提示）">保留現狀（設為基準）</button>` : "",
+      `<a class="azu-menu-item" style="text-decoration:none;" href="/version-log?root=${encodeURIComponent(r.target_dir || "")}">${azuT('init.open_version_log', '開啟版本日誌')}</a>`,
+      st === "outdated" ? `<button type="button" class="azu-menu-item" data-reg-accept-base="${idx}" title="${azuT('init.keep_disk_files_untouched_and_set_cu', '保留磁碟現有內容不覆寫，並將目前範本設為基準（下次範本更新才再提示）')}">${azuT('init.keep_current_set_baseline', '保留現狀（設為基準）')}</button>` : "",
       `<button type="button" class="azu-menu-item" data-reg-rb="${idx}"${rbDisabled}>${esc(t("btn_rollback"))}</button>`,
       `<div class="azu-menu-div"></div>`,
       `<button type="button" class="azu-menu-item danger" data-reg-del="${idx}">${esc(t("btn_remove"))}</button>`,
@@ -1195,12 +1195,12 @@ function renderTrackedRepos() {
           ${pinnedChips}
         </div>
         <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end;">
-          ${r.git_branch ? `<span class="pill" title="目前 Git 分支">${esc(r.git_branch)}</span>` : ""}
-          ${r.git_dirty ? `<span class="pill warn" title="有 ${r.git_dirty} 個尚未提交的本機變更檔">${r.git_dirty} 未提交</span>` : ""}
-          ${(r.git_ahead || r.git_behind) ? `<span class="pill info" title="與遠端追蹤分支的提交差距">${r.git_ahead ? `↑${r.git_ahead}` : ""}${r.git_ahead && r.git_behind ? " " : ""}${r.git_behind ? `↓${r.git_behind}` : ""}</span>` : ""}
+          ${r.git_branch ? `<span class="pill" title="${azuT('init.current_git_branch', '目前 Git 分支')}">${esc(r.git_branch)}</span>` : ""}
+          ${r.git_dirty ? `<span class="pill warn" title="${esc(azuT('init.git_dirty_tip', { p1: r.git_dirty }, '有 {p1} 個尚未提交的本機變更檔'))}">${esc(azuT('init.git_dirty_pill', { p1: r.git_dirty }, '{p1} 未提交'))}</span>` : ""}
+          ${(r.git_ahead || r.git_behind) ? `<span class="pill info" title="${azuT('init.commits_ahead_behind_upstream_branch', '與遠端追蹤分支的提交差距')}">${r.git_ahead ? `↑${r.git_ahead}` : ""}${r.git_ahead && r.git_behind ? " " : ""}${r.git_behind ? `↓${r.git_behind}` : ""}</span>` : ""}
           ${r.latest_tag ? `<span class="pill">${esc(r.latest_tag)}</span>` : ""}
-          ${r.pending_release ? `<span class="pill info" title="最新日誌版本尚未建立對應 Git Tag">待發版</span>` : ""}
-          ${r.dev_count ? `<span class="pill warn" title="有 ${r.dev_count} 個已追蹤工具／指南自上次發版後有尚未發版的本機變更">${r.dev_count} dev</span>` : ""}
+          ${r.pending_release ? `<span class="pill info" title="${azuT('init.latest_log_version_has_no_matching_g', '最新日誌版本尚未建立對應 Git Tag')}">${azuT('init.pending', '待發版')}</span>` : ""}
+          ${r.dev_count ? `<span class="pill warn" title="${esc(azuT('init.dev_count_tip', { p1: r.dev_count }, '有 {p1} 個已追蹤工具／指南自上次發版後有尚未發版的本機變更'))}">${r.dev_count} dev</span>` : ""}
         </div>
       </div>
       <div class="repo-foot">
@@ -1208,7 +1208,7 @@ function renderTrackedRepos() {
         <div class="row" style="gap:6px;flex-shrink:0;align-items:center;">
           ${primaryActions}
           <div class="azu-menu-wrap repo-more-menu">
-            <button type="button" class="small repo-more-btn" aria-label="更多操作" title="更多操作">${azuSvg("moreHorizontal", "14px", "⋯")}</button>
+            <button type="button" class="small repo-more-btn" aria-label="${azuT('common.shared.more_actions', '更多操作')}" title="${azuT('common.shared.more_actions', '更多操作')}">${azuSvg("moreHorizontal", "14px", "⋯")}</button>
             <div class="azu-menu-pop">${menuItems}</div>
           </div>
         </div>
@@ -1227,13 +1227,13 @@ function renderTrackedRepos() {
   const htmlParts = [];
   if (pendingItems.length > 0) {
     if (showGroups) {
-      htmlParts.push(`<div class="repo-group-head"><span>待更新 / 需處理</span><span class="pill warn">${pendingItems.length}</span></div>`);
+      htmlParts.push(`<div class="repo-group-head"><span>${azuT('init.pending_updates_action_needed', '待更新 / 需處理')}</span><span class="pill warn">${pendingItems.length}</span></div>`);
     }
     htmlParts.push(pendingItems.map(({ r, idx }) => renderRepoRow(r, idx)).join(""));
   }
   if (syncedItems.length > 0) {
     if (showGroups) {
-      htmlParts.push(`<div class="repo-group-head"><span>已同步</span><span class="pill ok">${syncedItems.length}</span></div>`);
+      htmlParts.push(`<div class="repo-group-head"><span>${azuT('common.shared.synced', '已同步')}</span><span class="pill ok">${syncedItems.length}</span></div>`);
     }
     htmlParts.push(syncedItems.map(({ r, idx }) => renderRepoRow(r, idx)).join(""));
   }
@@ -1305,7 +1305,7 @@ function renderTrackedRepos() {
       }
       if (rbB) { rbB.disabled = !matched.has_backup; rbB.onclick = () => rollbackOneRepo(matched); }
     } else {
-      if (stEl) { stEl.className = "pill"; stEl.textContent = "尚未追蹤（寫入後自動加入）"; }
+      if (stEl) { stEl.className = "pill"; stEl.textContent = azuT('init.not_tracked_yet_auto_added_on_write', '尚未追蹤（寫入後自動加入）'); }
       if (diffB) diffB.style.display = "none";
       if (syncB) syncB.style.display = "none";
       if (rbB) rbB.disabled = true;
@@ -1321,7 +1321,6 @@ function renderTrackedRepos() {
 
 // ── 4-Step PyPI Package Publishing Wizard (reusing window.azuOpenStepperModal) ──
 (() => {
-  const _tr = (zh) => (typeof azuTr === "function" ? azuTr(zh) : zh);
 
   function _getPypiPayload() {
     return {
@@ -1360,23 +1359,23 @@ function renderTrackedRepos() {
 
   async function openPypiStepperWizard() {
     if (typeof window.azuOpenStepperModal !== "function") {
-      toast(_tr("步驟精靈元件尚未載入"), true);
+      toast(azuT('init.stepper_wizard_component_not_loaded', '步驟精靈元件尚未載入'), true);
       return;
     }
     const payload = _getPypiPayload();
     if (!payload.target_dir) {
-      toast(_tr("請先選擇目標專案資料夾"), true);
+      toast(azuT('init.please_select_a_target_repository_fo', '請先選擇目標專案資料夾'), true);
       return;
     }
     let rd = null;
     try {
       rd = await _wizFetch("/api/pypi/readiness", payload, { checkOk: false });
     } catch (err) {
-      toast((err && err.message) || _tr("無法讀取 PyPI 就緒狀態"), true);
+      toast((err && err.message) || azuT('init.failed_to_load_pypi_readiness_status', '無法讀取 PyPI 就緒狀態'), true);
       return;
     }
     if (!rd || !rd.ok) {
-      toast((rd && rd.error) || _tr("無法讀取 PyPI 就緒狀態"), true);
+      toast((rd && rd.error) || azuT('init.failed_to_load_pypi_readiness_status', '無法讀取 PyPI 就緒狀態'), true);
       return;
     }
     if (rd.package_name && $("p_package_name") && !$("p_package_name").value.trim()) {
@@ -1399,16 +1398,16 @@ function renderTrackedRepos() {
       title: t("pypi_wiz_title"),
       icon: "sparkle",
       overallBadge: {
-        text: rd.all_done ? _tr("已就緒 (4/4)") : `${_tr("進度")} ${rd.done_count || 0}/4`,
+        text: rd.all_done ? azuT('init.ready_4_4', '已就緒 (4/4)') : `${azuT('init.progress', '進度')} ${rd.done_count || 0}/4`,
         cls: rd.all_done ? "ok" : "warn",
       },
-      headerActionsHtml: `<button type="button" class="azu-btn small" id="pypiWizRefreshBtn"><span data-svg="refresh"></span><span>${esc(_tr("重新偵測"))}</span></button>`,
+      headerActionsHtml: `<button type="button" class="azu-btn small" id="pypiWizRefreshBtn"><span data-svg="refresh"></span><span>${esc(azuT('common.shared.re_detect', '重新偵測'))}</span></button>`,
       rightExtraTab: { id: "oidc", label: t("pypi_wiz_tab_oidc"), position: "second", defaultActive: false },
       collapsibleDone: true,
       autoAdvance: true,
       initialFocusStep: firstUndone(rd),
       footHint: t("pypi_wiz_hint"),
-      doneText: _tr("完成並關閉"),
+      doneText: azuT('init.done_close', '完成並關閉'),
       steps: [
         {
           id: "1",
@@ -1416,11 +1415,11 @@ function renderTrackedRepos() {
           title: t("pypi_wiz_step1_title"),
           desc: t("pypi_wiz_step1_desc"),
           state: st0.structure && st0.structure.done ? "ok" : "warn",
-          badge: st0.structure && st0.structure.done ? _tr("已完成") : _tr("待設定"),
+          badge: st0.structure && st0.structure.done ? azuT('common.shared.completed', '已完成') : azuT('common.shared.not_configured', '待設定'),
           badgeCls: st0.structure && st0.structure.done ? "ok" : "warn",
           bodyHtml: `<div id="pypiWizS1Info" style="font-size:12px;color:var(--muted);margin-bottom:8px;"></div>
             <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
-              <button type="button" class="azu-btn small primary" id="pypiWizScaffoldBtn">${esc(_tr("建立基礎 pyproject.toml 與骨架"))}</button>
+              <button type="button" class="azu-btn small primary" id="pypiWizScaffoldBtn">${esc(azuT('init.scaffold_pyproject_toml_package', '建立基礎 pyproject.toml 與骨架'))}</button>
             </div>`,
         },
         {
@@ -1429,11 +1428,11 @@ function renderTrackedRepos() {
           title: t("pypi_wiz_step2_title"),
           desc: t("pypi_wiz_step2_desc"),
           state: st0.workflow && st0.workflow.done ? "ok" : "",
-          badge: st0.workflow && st0.workflow.done ? _tr("已完成") : _tr("待寫入"),
+          badge: st0.workflow && st0.workflow.done ? azuT('common.shared.completed', '已完成') : azuT('init.pending_2', '待寫入'),
           badgeCls: st0.workflow && st0.workflow.done ? "ok" : "",
           bodyHtml: `<div id="pypiWizS2Info" style="font-size:12px;color:var(--muted);margin-bottom:8px;"></div>
             <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
-              <button type="button" class="azu-btn small primary" id="pypiWizWriteWfBtn">${esc(_tr("預覽差異並寫入工作流"))}</button>
+              <button type="button" class="azu-btn small primary" id="pypiWizWriteWfBtn">${esc(azuT('init.preview_diff_write_workflow', '預覽差異並寫入工作流'))}</button>
             </div>`,
         },
         {
@@ -1442,11 +1441,11 @@ function renderTrackedRepos() {
           title: t("pypi_wiz_step3_title"),
           desc: t("pypi_wiz_step3_desc"),
           state: st0.verify && st0.verify.done ? "ok" : "",
-          badge: st0.verify && st0.verify.done ? _tr("已驗證") : _tr("待驗證"),
+          badge: st0.verify && st0.verify.done ? azuT('init.verified', '已驗證') : azuT('init.unverified', '待驗證'),
           badgeCls: st0.verify && st0.verify.done ? "ok" : "",
           bodyHtml: `<div id="pypiWizS3Info" style="font-size:12px;color:var(--muted);margin-bottom:8px;"></div>
             <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
-              <button type="button" class="azu-btn small primary" id="pypiWizVerifyBtn">${esc(_tr("執行本機 Wheel 建置與驗證"))}</button>
+              <button type="button" class="azu-btn small primary" id="pypiWizVerifyBtn">${esc(azuT('init.run_local_wheel_build_verify', '執行本機 Wheel 建置與驗證'))}</button>
             </div>`,
         },
         {
@@ -1455,12 +1454,12 @@ function renderTrackedRepos() {
           title: t("pypi_wiz_step4_title"),
           desc: t("pypi_wiz_step4_desc"),
           state: st0.oidc && st0.oidc.done ? "ok" : "",
-          badge: st0.oidc && st0.oidc.done ? _tr("已確認") : _tr("待綁定"),
+          badge: st0.oidc && st0.oidc.done ? azuT('init.confirmed', '已確認') : azuT('init.pending_oidc', '待綁定'),
           badgeCls: st0.oidc && st0.oidc.done ? "ok" : "",
           bodyHtml: `<div id="pypiWizS4Info" style="font-size:12px;color:var(--muted);margin-bottom:8px;"></div>
             <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
-              <button type="button" class="azu-btn small" id="pypiWizShowOidcBtn">${esc(_tr("開啟 OIDC 對照表"))}</button>
-              <button type="button" class="azu-btn small primary" id="pypiWizConfirmOidcBtn">${esc(_tr("標記已完成綁定"))}</button>
+              <button type="button" class="azu-btn small" id="pypiWizShowOidcBtn">${esc(azuT('init.open_oidc_mapping', '開啟 OIDC 對照表'))}</button>
+              <button type="button" class="azu-btn small primary" id="pypiWizConfirmOidcBtn">${esc(azuT('init.mark_oidc_configured', '標記已完成綁定'))}</button>
             </div>`,
         },
       ],
@@ -1473,7 +1472,7 @@ function renderTrackedRepos() {
           if (!pane) return;
           const o = (r && r.steps && r.steps.oidc) || {};
           const rows = [
-            ["Owner", o.owner || _tr("（請填入 GitHub Owner）")],
+            ["Owner", o.owner || azuT('init.enter_github_owner', '（請填入 GitHub Owner）')],
             ["Repository", o.repo || r.repo_name || ""],
             ["Workflow filename", o.workflow_filename || "pypi-publish.yml"],
             ["Environment name", o.environment_name || "pypi"],
@@ -1487,17 +1486,17 @@ function renderTrackedRepos() {
                 <div style="font-size:11px;color:var(--muted);">${esc(k)}</div>
                 <div class="mono" style="font-size:12.5px;font-weight:600;color:var(--text);word-break:break-all;">${esc(v)}</div>
               </div>
-              <button type="button" class="azu-btn small pypi-oidc-copy" data-copy-val="${esc(v)}" title="${esc(_tr("複製"))}"><span data-svg="copy"></span><span>${esc(_tr("複製"))}</span></button>
+              <button type="button" class="azu-btn small pypi-oidc-copy" data-copy-val="${esc(v)}" title="${esc(azuT('common.action.copy', '複製'))}"><span data-svg="copy"></span><span>${esc(azuT('common.action.copy', '複製'))}</span></button>
             </div>
           `).join("");
           pane.innerHTML = `
             <div style="padding:12px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;scrollbar-gutter:stable;height:100%;">
-              <div style="font-size:12px;color:var(--muted);line-height:1.5;">${esc(_tr("於 GitHub 建立對應 Environment 後，至 PyPI Trusted Publishing 貼上下列欄位即可免 API Token 自動發佈："))}</div>
+              <div style="font-size:12px;color:var(--muted);line-height:1.5;">${esc(azuT('init.after_creating_the_matching_github_e', '於 GitHub 建立對應 Environment 後，至 PyPI Trusted Publishing 貼上下列欄位即可免 API Token 自動發佈：'))}</div>
               <div style="display:flex;flex-direction:column;gap:6px;">${rowsHtml}</div>
               <div class="azu-row" style="gap:6px;flex-wrap:wrap;margin-top:4px;">
-                <a class="azu-btn small" href="${esc(o.github_env_url || "https://github.com")}" target="_blank" rel="noopener"><span data-svg="externalLink"></span><span>${esc(_tr("前往 GitHub Environments"))}</span></a>
-                <a class="azu-btn small" href="${esc(o.pypi_publish_url || "https://pypi.org/manage/account/publishing/")}" target="_blank" rel="noopener"><span data-svg="externalLink"></span><span>${esc(_tr("前往 PyPI Publishing"))}</span></a>
-                ${o.enable_testpypi ? `<a class="azu-btn small" href="${esc(o.testpypi_publish_url || "https://test.pypi.org/manage/account/publishing/")}" target="_blank" rel="noopener"><span data-svg="externalLink"></span><span>${esc(_tr("前往 TestPyPI Publishing"))}</span></a>` : ""}
+                <a class="azu-btn small" href="${esc(o.github_env_url || "https://github.com")}" target="_blank" rel="noopener"><span data-svg="externalLink"></span><span>${esc(azuT('init.open_github_environments', '前往 GitHub Environments'))}</span></a>
+                <a class="azu-btn small" href="${esc(o.pypi_publish_url || "https://pypi.org/manage/account/publishing/")}" target="_blank" rel="noopener"><span data-svg="externalLink"></span><span>${esc(azuT('init.open_pypi_publishing', '前往 PyPI Publishing'))}</span></a>
+                ${o.enable_testpypi ? `<a class="azu-btn small" href="${esc(o.testpypi_publish_url || "https://test.pypi.org/manage/account/publishing/")}" target="_blank" rel="noopener"><span data-svg="externalLink"></span><span>${esc(azuT('init.open_testpypi_publishing', '前往 TestPyPI Publishing'))}</span></a>` : ""}
               </div>
             </div>
           `;
@@ -1505,11 +1504,17 @@ function renderTrackedRepos() {
           pane.querySelectorAll(".pypi-oidc-copy").forEach((btn) => {
             btn.addEventListener("click", async () => {
               const val = btn.getAttribute("data-copy-val") || "";
+              const okMsg = `${azuT('init.copied', '已複製：')}${val}`;
+              const failMsg = azuT('init.copy_failed_please_select_manually', '複製失敗，請手動選取');
+              if (typeof window.azuCopyTextWithToast === "function") {
+                await window.azuCopyTextWithToast(val, okMsg, failMsg);
+                return;
+              }
               try {
                 await navigator.clipboard.writeText(val);
-                toast(`${_tr("已複製：")}${val}`);
+                toast(okMsg);
               } catch (_) {
-                toast(_tr("複製失敗，請手動選取"), true);
+                toast(failMsg, true);
               }
             });
           });
@@ -1524,25 +1529,25 @@ function renderTrackedRepos() {
           const s4 = s.oidc || {};
 
           ctl.setOverallBadge(
-            r.all_done ? _tr("已就緒 (4/4)") : `${_tr("進度")} ${r.done_count || 0}/4`,
+            r.all_done ? azuT('init.ready_4_4', '已就緒 (4/4)') : `${azuT('init.progress', '進度')} ${r.done_count || 0}/4`,
             r.all_done ? "ok" : "warn"
           );
-          ctl.setStep("1", { state: s1.done ? "ok" : "warn", badge: s1.done ? _tr("已完成") : _tr("待設定"), badgeCls: s1.done ? "ok" : "warn", autoAdvance: false });
-          ctl.setStep("2", { state: s2.done ? "ok" : "", badge: s2.done ? _tr("已完成") : _tr("待寫入"), badgeCls: s2.done ? "ok" : "", autoAdvance: false });
-          ctl.setStep("3", { state: s3.done ? "ok" : "", badge: s3.done ? _tr("已驗證") : _tr("待驗證"), badgeCls: s3.done ? "ok" : "", autoAdvance: false });
-          ctl.setStep("4", { state: s4.done ? "ok" : "", badge: s4.done ? _tr("已確認") : _tr("待綁定"), badgeCls: s4.done ? "ok" : "", autoAdvance: false });
+          ctl.setStep("1", { state: s1.done ? "ok" : "warn", badge: s1.done ? azuT('common.shared.completed', '已完成') : azuT('common.shared.not_configured', '待設定'), badgeCls: s1.done ? "ok" : "warn", autoAdvance: false });
+          ctl.setStep("2", { state: s2.done ? "ok" : "", badge: s2.done ? azuT('common.shared.completed', '已完成') : azuT('init.pending_2', '待寫入'), badgeCls: s2.done ? "ok" : "", autoAdvance: false });
+          ctl.setStep("3", { state: s3.done ? "ok" : "", badge: s3.done ? azuT('init.verified', '已驗證') : azuT('init.unverified', '待驗證'), badgeCls: s3.done ? "ok" : "", autoAdvance: false });
+          ctl.setStep("4", { state: s4.done ? "ok" : "", badge: s4.done ? azuT('init.confirmed', '已確認') : azuT('init.pending_oidc', '待綁定'), badgeCls: s4.done ? "ok" : "", autoAdvance: false });
 
           const s1El = q("pypiWizS1Info");
           if (s1El) {
             const parts = [];
-            parts.push(`pyproject.toml: ${s1.has_pyproject ? _tr("已存在") : _tr("缺少")}`);
-            parts.push(`__init__.py: ${s1.has_pkg_init ? (s1.pkg_init_rel || _tr("已存在")) : _tr("缺少")}`);
+            parts.push(`pyproject.toml: ${s1.has_pyproject ? azuT('common.shared.exists', '已存在') : azuT('common.shared.missing', '缺少')}`);
+            parts.push(`__init__.py: ${s1.has_pkg_init ? (s1.pkg_init_rel || azuT('common.shared.exists', '已存在')) : azuT('common.shared.missing', '缺少')}`);
             if (s1.version) parts.push(`version: ${s1.version}`);
             s1El.textContent = parts.join(" · ");
           }
           const scaffBtn = q("pypiWizScaffoldBtn");
           if (scaffBtn) {
-            scaffBtn.textContent = s1.done ? _tr("重新檢查結構") : _tr("建立基礎 pyproject.toml 與骨架");
+            scaffBtn.textContent = s1.done ? azuT('init.re_check_structure', '重新檢查結構') : azuT('init.scaffold_pyproject_toml_package', '建立基礎 pyproject.toml 與骨架');
             scaffBtn.className = s1.done ? "azu-btn small" : "azu-btn small primary";
             scaffBtn.disabled = false;
           }
@@ -1550,31 +1555,31 @@ function renderTrackedRepos() {
           const s2El = q("pypiWizS2Info");
           if (s2El) {
             s2El.textContent = s2.done
-              ? `${_tr("已偵測工作流：")}${s2.path || ".github/workflows/pypi-publish.yml"}`
-              : `${_tr("尚未建立：")}${s2.path || ".github/workflows/pypi-publish.yml"}`;
+              ? `${azuT('init.detected_workflow', '已偵測工作流：')}${s2.path || ".github/workflows/pypi-publish.yml"}`
+              : `${azuT('init.not_created_yet', '尚未建立：')}${s2.path || ".github/workflows/pypi-publish.yml"}`;
           }
           const wfBtn = q("pypiWizWriteWfBtn");
           if (wfBtn) {
-            wfBtn.textContent = s2.done ? _tr("檢視差異／更新工作流") : _tr("預覽差異並寫入工作流");
+            wfBtn.textContent = s2.done ? azuT('init.review_diff_update_workflow', '檢視差異／更新工作流') : azuT('init.preview_diff_write_workflow', '預覽差異並寫入工作流');
             wfBtn.className = s2.done ? "azu-btn small" : "azu-btn small primary";
           }
 
           const s3El = q("pypiWizS3Info");
           if (s3El) {
             s3El.textContent = s3.done
-              ? `${_tr("上次驗證通過：")}${s3.last_wheel || "wheel OK"}`
-              : _tr("尚未於本機執行 Wheel 建置與乾淨 venv 導入驗證。");
+              ? `${azuT('init.last_verified', '上次驗證通過：')}${s3.last_wheel || "wheel OK"}`
+              : azuT('init.local_wheel_build_and_clean_venv_imp', '尚未於本機執行 Wheel 建置與乾淨 venv 導入驗證。');
           }
 
           const s4El = q("pypiWizS4Info");
           if (s4El) {
             s4El.textContent = s4.done
-              ? `${_tr("已標記完成 OIDC 綁定（Environment：")}${s4.environment_name || "pypi"}）`
-              : `${_tr("請確認右側 OIDC 對照表並於 GitHub／PyPI 綁定 Environment：")}${s4.environment_name || "pypi"}`;
+              ? `${azuT('init.oidc_marked_configured_environment', '已標記完成 OIDC 綁定（Environment：')}${s4.environment_name || "pypi"}）`
+              : `${azuT('init.review_the_right_hand_oidc_mapping_t', '請確認右側 OIDC 對照表並於 GitHub／PyPI 綁定 Environment：')}${s4.environment_name || "pypi"}`;
           }
           const oidcBtn = q("pypiWizConfirmOidcBtn");
           if (oidcBtn) {
-            oidcBtn.textContent = s4.done ? _tr("取消綁定標記") : _tr("標記已完成綁定");
+            oidcBtn.textContent = s4.done ? azuT('init.unmark_oidc', '取消綁定標記') : azuT('init.mark_oidc_configured', '標記已完成綁定');
             oidcBtn.className = s4.done ? "azu-btn small" : "azu-btn small primary";
             oidcBtn.disabled = false;
           }
@@ -1595,15 +1600,15 @@ function renderTrackedRepos() {
         };
 
         syncUi(rd, false);
-        ctl.appendLog(`[INFO] ${_tr("目標專案：")}${rd.target_dir}\n[INFO] ${_tr("套件名稱：")}${rd.package_name || _tr("（尚未指定）")}`);
+        ctl.appendLog(`[INFO] ${azuT('init.target_repo', '目標專案：')}${rd.target_dir}\n[INFO] ${azuT('init.package_name', '套件名稱：')}${rd.package_name || azuT('init.not_set', '（尚未指定）')}`);
         if (firstUndone(rd) === "4" && typeof ctl.setRightTab === "function") ctl.setRightTab("extra");
 
         const refBtn = q("pypiWizRefreshBtn");
         if (refBtn) {
           refBtn.addEventListener("click", () => {
-            window.azuWithBtnBusy(refBtn, _tr("偵測中…"), async () => {
+            window.azuWithBtnBusy(refBtn, azuT('common.shared.detecting', '偵測中…'), async () => {
               await reloadReadiness(false);
-              ctl.appendLog(`[OK] ${_tr("已重新偵測 PyPI 就緒狀態。")}`);
+              ctl.appendLog(`[OK] ${azuT('init.refreshed_pypi_readiness_status', '已重新偵測 PyPI 就緒狀態。')}`);
             });
           });
         }
@@ -1611,30 +1616,30 @@ function renderTrackedRepos() {
         const scaffBtn = q("pypiWizScaffoldBtn");
         if (scaffBtn) {
           scaffBtn.addEventListener("click", () => {
-            window.azuWithBtnBusy(scaffBtn, _tr("處理中…"), async () => {
+            window.azuWithBtnBusy(scaffBtn, azuT('init.processing', '處理中…'), async () => {
               const pl = _getPypiPayload();
               if (!pl.package_name && cur && cur.package_name) pl.package_name = cur.package_name;
               if (!pl.package_name) {
-                toast(_tr("請先在設定面板填寫 package_name（Python import 名稱）"), true);
+                toast(azuT('init.please_fill_in_package_name_python_i', '請先在設定面板填寫 package_name（Python import 名稱）'), true);
                 return;
               }
               if (cur && cur.steps && cur.steps.structure && cur.steps.structure.done) {
                 await reloadReadiness(true);
-                ctl.appendLog(`[OK] ${_tr("套件結構檢查通過。")}`);
+                ctl.appendLog(`[OK] ${azuT('init.package_structure_check_passed', '套件結構檢查通過。')}`);
                 return;
               }
-              ctl.setTermState(_tr("建立中…"), "run");
+              ctl.setTermState(azuT('init.scaffolding', '建立中…'), "run");
               if (typeof ctl.setRightTab === "function") ctl.setRightTab("term");
               const res = await _wizFetch("/api/pypi/scaffold", pl, { checkOk: false });
               if (!res || !res.ok) {
-                ctl.setTermState(_tr("失敗"), "err");
-                ctl.appendLog(`[ERROR] ${(res && res.error) || _tr("建立失敗")}`);
-                toast((res && res.error) || _tr("建立失敗"), true);
+                ctl.setTermState(azuT('common.shared.failed', '失敗'), "err");
+                ctl.appendLog(`[ERROR] ${(res && res.error) || azuT('init.build_failed', '建立失敗')}`);
+                toast((res && res.error) || azuT('init.build_failed', '建立失敗'), true);
                 return;
               }
-              ctl.setTermState(_tr("完成"), "ok");
-              const created = (res.created || []).join(", ") || _tr("無新增（已存在）");
-              ctl.appendLog(`[OK] ${_tr("已建立：")}${created}`);
+              ctl.setTermState(azuT('common.shared.done', '完成'), "ok");
+              const created = (res.created || []).join(", ") || azuT('init.nothing_created_already_exists', '無新增（已存在）');
+              ctl.appendLog(`[OK] ${azuT('init.created', '已建立：')}${created}`);
               if (res.readiness) syncUi(res.readiness, true);
               await refreshAll(true);
             });
@@ -1646,7 +1651,7 @@ function renderTrackedRepos() {
           wfBtn.addEventListener("click", () => {
             const cBtn = $("openConfirmBtn");
             if (!cBtn || cBtn.disabled) {
-              toast(_tr("請先在設定面板補齊必要欄位（例如 package_name）後再寫入工作流"), true);
+              toast(azuT('init.please_fill_in_required_settings_suc', '請先在設定面板補齊必要欄位（例如 package_name）後再寫入工作流'), true);
               ctl.close();
               if ($("p_package_name")) $("p_package_name").focus();
               return;
@@ -1659,29 +1664,29 @@ function renderTrackedRepos() {
         const verifyBtn = q("pypiWizVerifyBtn");
         if (verifyBtn) {
           verifyBtn.addEventListener("click", () => {
-            window.azuWithBtnBusy(verifyBtn, _tr("驗證中…"), async () => {
+            window.azuWithBtnBusy(verifyBtn, azuT('init.verifying', '驗證中…'), async () => {
               const pl = _getPypiPayload();
               if (!pl.package_name && cur && cur.package_name) pl.package_name = cur.package_name;
-              ctl.setStep("3", { state: "run", badge: _tr("驗證中…") });
-              ctl.setTermState(_tr("建置與驗證中…"), "run");
+              ctl.setStep("3", { state: "run", badge: azuT('init.verifying', '驗證中…') });
+              ctl.setTermState(azuT('init.building_verifying', '建置與驗證中…'), "run");
               if (typeof ctl.setRightTab === "function") ctl.setRightTab("term");
               const res = await _wizFetch("/api/pypi/verify-wheel", pl, { checkOk: false });
               if (!res || !res.ok) {
-                ctl.setStep("3", { state: "err", badge: _tr("失敗"), badgeCls: "warn" });
-                ctl.setTermState(_tr("失敗"), "err");
-                ctl.appendLog(`[ERROR] ${(res && res.error) || _tr("驗證失敗")}`);
-                toast((res && res.error) || _tr("驗證失敗"), true);
+                ctl.setStep("3", { state: "err", badge: azuT('common.shared.failed', '失敗'), badgeCls: "warn" });
+                ctl.setTermState(azuT('common.shared.failed', '失敗'), "err");
+                ctl.appendLog(`[ERROR] ${(res && res.error) || azuT('init.verification_failed', '驗證失敗')}`);
+                toast((res && res.error) || azuT('init.verification_failed', '驗證失敗'), true);
                 return;
               }
               if (res.log) ctl.appendLog(res.log);
               if (res.passed) {
-                ctl.setTermState(_tr("驗證通過"), "ok");
-                toast(_tr("本機 Wheel 建置與導入驗證通過！"));
+                ctl.setTermState(azuT('init.verified_2', '驗證通過'), "ok");
+                toast(azuT('init.local_wheel_build_smoke_import_passe', '本機 Wheel 建置與導入驗證通過！'));
                 if (res.readiness) syncUi(res.readiness, true);
               } else {
-                ctl.setStep("3", { state: "warn", badge: _tr("未通過"), badgeCls: "warn" });
-                ctl.setTermState(_tr("未通過"), "err");
-                toast(_tr("Wheel 驗證未通過，請檢視右側終端輸出"), true);
+                ctl.setStep("3", { state: "warn", badge: azuT('init.failed_2', '未通過'), badgeCls: "warn" });
+                ctl.setTermState(azuT('init.failed_2', '未通過'), "err");
+                toast(azuT('init.wheel_verification_failed_check_term', 'Wheel 驗證未通過，請檢視右側終端輸出'), true);
               }
             });
           });
@@ -1697,14 +1702,14 @@ function renderTrackedRepos() {
         const oidcBtn = q("pypiWizConfirmOidcBtn");
         if (oidcBtn) {
           oidcBtn.addEventListener("click", () => {
-            window.azuWithBtnBusy(oidcBtn, _tr("儲存中…"), async () => {
+            window.azuWithBtnBusy(oidcBtn, azuT('init.saving', '儲存中…'), async () => {
               const nextVal = !(cur && cur.steps && cur.steps.oidc && cur.steps.oidc.done);
               const res = await _wizFetch("/api/pypi/oidc-confirm", Object.assign(_getPypiPayload(), { confirmed: nextVal }), { checkOk: false });
               if (!res || !res.ok) {
-                toast((res && res.error) || _tr("更新失敗"), true);
+                toast((res && res.error) || azuT('init.update_failed', '更新失敗'), true);
                 return;
               }
-              ctl.appendLog(`[OK] ${nextVal ? _tr("已標記完成 PyPI OIDC 綁定。") : _tr("已取消 PyPI OIDC 完成標記。")}`);
+              ctl.appendLog(`[OK] ${nextVal ? azuT('init.marked_pypi_oidc_binding_as_complete', '已標記完成 PyPI OIDC 綁定。') : azuT('init.cleared_pypi_oidc_completion_mark', '已取消 PyPI OIDC 完成標記。')}`);
               if (res.readiness) syncUi(res.readiness, false);
             });
           });

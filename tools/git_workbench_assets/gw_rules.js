@@ -70,7 +70,7 @@ function updateRuleDirtyUi() {
         else if (ln.startsWith('-') && !ln.startsWith('---')) dels++;
       }
     }
-    diffBtn.textContent = (dirty && (adds || dels)) ? ['差異', ' (+', adds, ' / -', dels, ')'].join('') : '差異 (Diff)';
+    diffBtn.textContent = (dirty && (adds || dels)) ? azuT('gw.rules.diff_btn_counts', { adds, dels }, '差異 (+{adds} / -{dels})') : azuT('gw.rules.diff_btn_label', '差異 (Diff)');
   }
 }
 
@@ -109,7 +109,7 @@ function applyDraftChange(nextText, immediate, skipHistory) {
 function parseRuleGroups(text, isExportIgnore) {
   const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
   const groups = [];
-  let cur = { id: 'g_default', title: '未分群規則', headerLineIdx: -1, startLine: 0, endLine: -1, managed: false, items: [] };
+  let cur = { id: 'g_default', title: azuT('gw.rules.ungrouped', '未分群規則'), headerLineIdx: -1, startLine: 0, endLine: -1, managed: false, items: [] };
   let inManaged = false;
   const pushCur = (endIdx) => {
     if (cur.items.length || cur.headerLineIdx >= 0) {
@@ -125,14 +125,14 @@ function parseRuleGroups(text, isExportIgnore) {
     if (/^#\s*>>>\s*azu-workflows/i.test(st)) {
       pushCur(i - 1);
       inManaged = true;
-      cur = { id: 'g_managed_' + i, title: 'AzuWorkflows 託管區塊', headerLineIdx: i, startLine: i, endLine: i, managed: true, items: [] };
+      cur = { id: 'g_managed_' + i, title: azuT('gw.rules.managed_block', 'AzuWorkflows 託管區塊'), headerLineIdx: i, startLine: i, endLine: i, managed: true, items: [] };
       continue;
     }
     if (/^#\s*<<<\s*azu-workflows/i.test(st)) {
       cur.endLine = i;
       pushCur(i);
       inManaged = false;
-      cur = { id: 'g_after_' + i, title: '未分群規則', headerLineIdx: -1, startLine: i + 1, endLine: -1, managed: false, items: [] };
+      cur = { id: 'g_after_' + i, title: azuT('gw.rules.ungrouped', '未分群規則'), headerLineIdx: -1, startLine: i + 1, endLine: -1, managed: false, items: [] };
       continue;
     }
     if (!st) continue;
@@ -165,7 +165,7 @@ function parseRuleGroups(text, isExportIgnore) {
     }
   }
   pushCur(lines.length - 1);
-  if (!groups.length) groups.push({ id: 'g_default', title: '未分群規則', headerLineIdx: -1, startLine: 0, endLine: 0, managed: false, items: [] });
+  if (!groups.length) groups.push({ id: 'g_default', title: azuT('gw.rules.ungrouped', '未分群規則'), headerLineIdx: -1, startLine: 0, endLine: 0, managed: false, items: [] });
   return groups;
 }
 
@@ -174,9 +174,9 @@ function mutateLineRule(action, lineIdx, newPat, extraIdx) {
   const lines = String(state.ruleDraftText || '').replace(/\r\n/g, '\n').split('\n');
   if (action === 'add') {
     const clean = String(newPat || '').trim();
-    if (!clean) { toast('請輸入要加入的規則', true); return; }
+    if (!clean) { toast(azuT('gw.rules.err_enter_rule', '請輸入要加入的規則'), true); return; }
     const entry = isExp ? `${clean} export-ignore` : clean;
-    if (lines.some(l => l.trim() === entry)) { toast('規則已存在於草稿中'); return; }
+    if (lines.some(l => l.trim() === entry)) { toast(azuT('gw.rules.toast_rule_exists', '規則已存在於草稿中')); return; }
     if (typeof extraIdx === 'number' && extraIdx >= 0 && extraIdx <= lines.length) {
       lines.splice(extraIdx, 0, entry);
     } else if (lines.length === 1 && lines[0] === '') {
@@ -267,7 +267,7 @@ function mutateBundleRule(field, action, val) {
     obj = state.ruleDraftText.trim() ? JSON.parse(state.ruleDraftText) : {};
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) obj = {};
   } catch (_) {
-    toast('JSON 格式有誤，請先切到純文字模式修正', true);
+    toast(azuT('gw.rules.err_invalid_json', 'JSON 格式有誤，請先切到純文字模式修正'), true);
     return;
   }
   if (field === 'prefix' || field === 'format') {
@@ -278,7 +278,7 @@ function mutateBundleRule(field, action, val) {
     const arr = Array.isArray(obj[field]) ? obj[field].slice() : [];
     const clean = String(val || '').trim();
     if (action === 'add') {
-      if (!clean) { toast('請輸入路徑或樣式', true); return; }
+      if (!clean) { toast(azuT('gw.rules.err_enter_path', '請輸入路徑或樣式'), true); return; }
       if (!arr.includes(clean)) arr.push(clean);
     } else if (action === 'delete') {
       const idx = arr.indexOf(clean);
@@ -293,12 +293,12 @@ function renderRuleDiff() {
   const el = $('gwRtDiffView');
   if (!el) return;
   if (!isRuleDraftDirty()) {
-    el.innerHTML = '<div style="padding:14px;color:var(--muted);font-family:system-ui,sans-serif;font-size:12px;">目前草稿與磁碟檔案一致，尚無未儲存差異。</div>';
+    el.innerHTML = `<div style="padding:14px;color:var(--muted);font-family:system-ui,sans-serif;font-size:12px;" data-i18n="gw.rules.diff_no_changes">${esc(azuT('gw.rules.diff_no_changes', '目前草稿與磁碟檔案一致，尚無未儲存差異。'))}</div>`;
     return;
   }
   const dt = (state.ruleTreeData && state.ruleTreeData.diff_text) || '';
   if (!dt.trim()) {
-    el.innerHTML = '<div style="padding:14px;color:var(--muted);font-family:system-ui,sans-serif;font-size:12px;">正在計算差異中…</div>';
+    el.innerHTML = `<div style="padding:14px;color:var(--muted);font-family:system-ui,sans-serif;font-size:12px;" data-i18n="gw.rules.diff_calculating">${esc(azuT('gw.rules.diff_calculating', '正在計算差異中…'))}</div>`;
     return;
   }
   el.innerHTML = dt.split('\n').map(ln => {
@@ -314,9 +314,9 @@ function renderBundleBlocks(box, hits, hl) {
   if (!state.ruleDraftText.trim()) {
     box.innerHTML = [
       `<div style="padding:18px;border:1px dashed var(--border);border-radius:10px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;">`,
-      `  <div style="font-size:12.5px;font-weight:600;">尚未建立 .release_bundle.json</div>`,
-      `  <div style="font-size:11.5px;color:var(--muted);">可用於自訂 GitHub Release 發版 ZIP 要包含與排除的檔案清單。</div>`,
-      `  <button type="button" class="azu-btn small primary" id="bndInitTplBtn">套用預設範本</button>`,
+      `  <div style="font-size:12.5px;font-weight:600;" data-i18n="gw.rules.bundle_not_created">${esc(azuT('gw.rules.bundle_not_created', '尚未建立 .release_bundle.json'))}</div>`,
+      `  <div style="font-size:11.5px;color:var(--muted);" data-i18n="gw.rules.bundle_desc">${esc(azuT('gw.rules.bundle_desc', '可用於自訂 GitHub Release 發版 ZIP 要包含與排除的檔案清單。'))}</div>`,
+      `  <button type="button" class="azu-btn small primary" id="bndInitTplBtn" data-i18n="gw.rules.bundle_apply_tpl">${esc(azuT('gw.rules.bundle_apply_tpl', '套用預設範本'))}</button>`,
       `</div>`,
     ].join('');
     if ($('bndInitTplBtn')) {
@@ -334,7 +334,7 @@ function renderBundleBlocks(box, hits, hl) {
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) { obj = {}; badJson = true; }
   } catch (_) { badJson = true; }
   if (badJson) {
-    box.innerHTML = '<div style="padding:14px;color:var(--warn);font-size:12px;">目前 .release_bundle.json 語法無效，請切換至「純文字」模式修正後再使用積木編輯。</div>';
+    box.innerHTML = `<div style="padding:14px;color:var(--warn);font-size:12px;" data-i18n="gw.rules.bundle_invalid_json">${esc(azuT('gw.rules.bundle_invalid_json', '目前 .release_bundle.json 語法無效，請切換至「純文字」模式修正後再使用積木編輯。'))}</div>`;
     return;
   }
   const incs = Array.isArray(obj.include_paths) ? obj.include_paths : [];
@@ -344,25 +344,25 @@ function renderBundleBlocks(box, hits, hl) {
         const hc = showHits ? Number(hits[v] || 0) : null;
         return `<div class="gw-rt-block-item ${hl === v ? 'highlighted' : ''}">` +
           `<span class="gw-rt-block-pat" title="${esc(v)}">${esc(v)}</span>` +
-          (hc !== null ? `<span class="gw-rt-badge ${hc > 0 ? 'managed' : 'manual'}">${hc > 0 ? (['命中', ' ', hc].join('')) : '0 命中'}</span>` : '') +
-          `<button type="button" class="azu-btn small" style="padding:1px 5px;" data-bnd-del="${esc(field)}" data-bnd-val="${esc(v)}" aria-label="移除"><span data-svg="x"></span></button>` +
+          (hc !== null ? `<span class="gw-rt-badge ${hc > 0 ? 'managed' : 'manual'}">${esc(hc > 0 ? azuT('gw.rules.hits_count', { count: hc }, '命中 {count}') : azuT('gw.rules.hits_zero', '0 命中'))}</span>` : '') +
+          `<button type="button" class="azu-btn small" style="padding:1px 5px;" data-bnd-del="${esc(field)}" data-bnd-val="${esc(v)}" data-i18n-aria="common.shared.remove" aria-label="${esc(azuT('common.shared.remove', '移除'))}"><span data-svg="x"></span></button>` +
         `</div>`;
       }).join('')
-    : '<div style="font-size:11.5px;color:var(--muted);padding:4px 2px;">尚未設定項目。</div>';
+    : `<div style="font-size:11.5px;color:var(--muted);padding:4px 2px;" data-i18n="gw.rules.no_items">${esc(azuT('gw.rules.no_items', '尚未設定項目。'))}</div>`;
 
   box.innerHTML = [
     `<div class="azu-row" style="gap:8px;flex-wrap:wrap;">`,
-    `  <label style="font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:5px;"><span>檔名前綴 (prefix)</span><input id="bndPrefixIn" class="azu-input mono" style="width:150px;padding:3px 7px;font-size:12px;" value="${esc(obj.prefix || '')}" placeholder="my-app" /></label>`,
-    `  <label style="font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:5px;"><span>格式 (format)</span><input id="bndFormatIn" class="azu-input mono" style="width:90px;padding:3px 7px;font-size:12px;" value="${esc(obj.format || '')}" placeholder="zip" /></label>`,
+    `  <label style="font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:5px;"><span data-i18n="gw.rules.bundle_prefix_lbl">${esc(azuT('gw.rules.bundle_prefix_lbl', '檔名前綴 (prefix)'))}</span><input id="bndPrefixIn" class="azu-input mono" style="width:150px;padding:3px 7px;font-size:12px;" value="${esc(obj.prefix || '')}" placeholder="my-app" /></label>`,
+    `  <label style="font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:5px;"><span data-i18n="gw.rules.bundle_format_lbl">${esc(azuT('gw.rules.bundle_format_lbl', '格式 (format)'))}</span><input id="bndFormatIn" class="azu-input mono" style="width:90px;padding:3px 7px;font-size:12px;" value="${esc(obj.format || '')}" placeholder="zip" /></label>`,
     `</div>`,
     `<div>`,
-    `  <div class="gw-rt-sec-title"><span>包含路徑 (include_paths)</span><span style="font-weight:400;">${incs.length}</span></div>`,
-    `  <div class="azu-row" style="gap:5px;margin-bottom:6px;"><input id="bndIncIn" class="azu-input mono" style="flex:1;padding:3px 8px;font-size:12px;" placeholder="例：src/、README.md" /><button type="button" class="azu-btn small primary" id="bndIncAddBtn">加入</button></div>`,
+    `  <div class="gw-rt-sec-title"><span data-i18n="gw.rules.bundle_include_lbl">${esc(azuT('gw.rules.bundle_include_lbl', '包含路徑 (include_paths)'))}</span><span style="font-weight:400;">${incs.length}</span></div>`,
+    `  <div class="azu-row" style="gap:5px;margin-bottom:6px;"><input id="bndIncIn" class="azu-input mono" style="flex:1;padding:3px 8px;font-size:12px;" data-i18n-placeholder="gw.rules.bundle_include_ph" placeholder="${esc(azuT('gw.rules.bundle_include_ph', '例：src/、README.md'))}" /><button type="button" class="azu-btn small primary" id="bndIncAddBtn" data-i18n="common.shared.add">${esc(azuT('common.shared.add', '加入'))}</button></div>`,
     `  <div class="gw-rt-block-list">${mkList(incs, 'include_paths', false)}</div>`,
     `</div>`,
     `<div>`,
-    `  <div class="gw-rt-sec-title"><span>排除規則 (exclude_globs)</span><span style="font-weight:400;">${excls.length}</span></div>`,
-    `  <div class="azu-row" style="gap:5px;margin-bottom:6px;"><input id="bndExclIn" class="azu-input mono" style="flex:1;padding:3px 8px;font-size:12px;" placeholder="例：*.log、tests/**" /><button type="button" class="azu-btn small primary" id="bndExclAddBtn">加入</button></div>`,
+    `  <div class="gw-rt-sec-title"><span data-i18n="gw.rules.bundle_exclude_lbl">${esc(azuT('gw.rules.bundle_exclude_lbl', '排除規則 (exclude_globs)'))}</span><span style="font-weight:400;">${excls.length}</span></div>`,
+    `  <div class="azu-row" style="gap:5px;margin-bottom:6px;"><input id="bndExclIn" class="azu-input mono" style="flex:1;padding:3px 8px;font-size:12px;" data-i18n-placeholder="gw.rules.bundle_exclude_ph" placeholder="${esc(azuT('gw.rules.bundle_exclude_ph', '例：*.log、tests/**'))}" /><button type="button" class="azu-btn small primary" id="bndExclAddBtn" data-i18n="common.shared.add">${esc(azuT('common.shared.add', '加入'))}</button></div>`,
     `  <div class="gw-rt-block-list">${mkList(excls, 'exclude_globs', true)}</div>`,
     `</div>`,
   ].join('');
@@ -375,7 +375,7 @@ function renderBundleBlocks(box, hits, hl) {
   if ($('bndExclIn')) $('bndExclIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); mutateBundleRule('exclude_globs', 'add', $('bndExclIn').value); } });
   box.querySelectorAll('[data-bnd-del]').forEach(btn => {
     btn.onclick = async () => {
-      const ok = await confirmDialog(['確定要移除規則', btn.dataset.bndVal].join(' '), { title: '移除規則積木', confirmText: '移除', cancelText: '取消', danger: true, confirmKey: 'git_wb.rule_delete_block', allowDontAsk: true });
+      const ok = await confirmDialog(azuT('gw.rules.confirm_remove_rule_msg', { rule: btn.dataset.bndVal || '' }, '確定要移除規則 {rule}'), { title: azuT('gw.rules.confirm_remove_rule_title', '移除規則積木'), confirmText: azuT('common.shared.remove', '移除'), cancelText: azuT('common.action.cancel', '取消'), danger: true, confirmKey: 'git_wb.rule_delete_block', allowDontAsk: true });
       if (ok) mutateBundleRule(btn.dataset.bndDel, 'delete', btn.dataset.bndVal);
     };
   });
@@ -388,7 +388,7 @@ function bindRuleBlockEvents(box) {
   if ($('gwRtBlkInput')) $('gwRtBlkInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); mutateLineRule('add', -1, $('gwRtBlkInput').value); } });
   if ($('gwRtAddGroupBtn')) {
     $('gwRtAddGroupBtn').onclick = async () => {
-      const nm = await promptDialog('請輸入新群組名稱（將寫入 # === 名稱 ===）：', '', { title: '新增規則群組' });
+      const nm = await promptDialog(azuT('gw.rules.prompt_new_group_msg', '請輸入新群組名稱（將寫入 # === 名稱 ===）：'), '', { title: azuT('gw.rules.prompt_new_group_title', '新增規則群組') });
       if (nm && nm.trim()) mutateLineRule('addGroup', -1, nm.trim());
     };
   }
@@ -405,14 +405,14 @@ function bindRuleBlockEvents(box) {
     el.ondblclick = async (e) => {
       e.stopPropagation();
       const cur = el.textContent || '';
-      const nm = await promptDialog('修改群組名稱：', cur, { title: '重新命名群組' });
+      const nm = await promptDialog(azuT('gw.rules.prompt_rename_group_msg', '修改群組名稱：'), cur, { title: azuT('gw.rules.prompt_rename_group_title', '重新命名群組') });
       if (nm && nm.trim() && nm.trim() !== cur) mutateLineRule('renameGroup', Number(el.dataset.grpRename), nm.trim());
     };
   });
   box.querySelectorAll('[data-grp-add-at]').forEach(btn => {
     btn.onclick = async (e) => {
       e.stopPropagation();
-      const pat = await promptDialog('輸入要加入此群組的規則：', '', { title: '加入規則到群組' });
+      const pat = await promptDialog(azuT('gw.rules.prompt_add_to_group_msg', '輸入要加入此群組的規則：'), '', { title: azuT('gw.rules.prompt_add_to_group_title', '加入規則到群組') });
       if (pat && pat.trim()) mutateLineRule('add', -1, pat.trim(), Number(btn.dataset.grpAddAt));
     };
   });
@@ -420,7 +420,7 @@ function bindRuleBlockEvents(box) {
   box.querySelectorAll('[data-blk-neg]').forEach(btn => { btn.onclick = () => mutateLineRule('negate', Number(btn.dataset.blkNeg)); });
   box.querySelectorAll('[data-blk-del]').forEach(btn => {
     btn.onclick = async () => {
-      const ok = await confirmDialog(['確定要移除規則', btn.dataset.blkDelPat || ''].join(' '), { title: '移除規則積木', confirmText: '移除', cancelText: '取消', danger: true, confirmKey: 'git_wb.rule_delete_block', allowDontAsk: true });
+      const ok = await confirmDialog(azuT('gw.rules.confirm_remove_rule_msg', { rule: btn.dataset.blkDelPat || '' }, '確定要移除規則 {rule}'), { title: azuT('gw.rules.confirm_remove_rule_title', '移除規則積木'), confirmText: azuT('common.shared.remove', '移除'), cancelText: azuT('common.action.cancel', '取消'), danger: true, confirmKey: 'git_wb.rule_delete_block', allowDontAsk: true });
       if (ok) mutateLineRule('delete', Number(btn.dataset.blkDel));
     };
   });
@@ -579,13 +579,13 @@ function renderRuleBlocks() {
     const hc = Number(hits[it.pat] || 0);
     const isNeg = !isExp && it.pat.startsWith('!');
     return `<div class="gw-rt-block-item ${it.disabled ? 'is-disabled' : ''} ${hl === it.pat ? 'highlighted' : ''}" draggable="true" data-blk-line="${it.lineIdx}">` +
-      `<span class="gw-rt-drag" title="拖曳調整順序或跨群組移動">::</span>` +
-      `<input type="checkbox" ${it.disabled ? '' : 'checked'} data-blk-toggle="${it.lineIdx}" title="啟用或註解此規則" />` +
-      (isNeg ? `<span class="gw-rt-badge neg">例外保留 (!)</span>` : '') +
-      `<span class="gw-rt-block-pat" data-blk-edit="${it.lineIdx}" data-blk-pat="${esc(it.pat)}" title="雙擊編輯規則">${esc(it.pat)}</span>` +
-      `<span class="gw-rt-badge ${hc > 0 ? 'managed' : 'manual'}">${hc > 0 ? (['命中', ' ', hc].join('')) : '0 命中'}</span>` +
-      (!isExp ? `<button type="button" class="azu-btn small" style="padding:1px 5px;font-family:var(--font-mono);font-weight:700;" data-blk-neg="${it.lineIdx}" title="切換例外保留 (!)">!</button>` : '') +
-      `<button type="button" class="azu-btn small" style="padding:1px 5px;" data-blk-del="${it.lineIdx}" data-blk-del-pat="${esc(it.pat)}" aria-label="移除"><span data-svg="x"></span></button>` +
+      `<span class="gw-rt-drag" data-i18n-title="gw.rules.drag_rule_title" title="${esc(azuT('gw.rules.drag_rule_title', '拖曳調整順序或跨群組移動'))}">::</span>` +
+      `<input type="checkbox" ${it.disabled ? '' : 'checked'} data-blk-toggle="${it.lineIdx}" data-i18n-title="gw.rules.toggle_rule_title" title="${esc(azuT('gw.rules.toggle_rule_title', '啟用或註解此規則'))}" />` +
+      (isNeg ? `<span class="gw-rt-badge neg" data-i18n="gw.rules.neg_badge">${esc(azuT('gw.rules.neg_badge', '例外保留 (!)'))}</span>` : '') +
+      `<span class="gw-rt-block-pat" data-blk-edit="${it.lineIdx}" data-blk-pat="${esc(it.pat)}" data-i18n-title="gw.rules.dblclick_edit_title" title="${esc(azuT('gw.rules.dblclick_edit_title', '雙擊編輯規則'))}">${esc(it.pat)}</span>` +
+      `<span class="gw-rt-badge ${hc > 0 ? 'managed' : 'manual'}">${esc(hc > 0 ? azuT('gw.rules.hits_count', { count: hc }, '命中 {count}') : azuT('gw.rules.hits_zero', '0 命中'))}</span>` +
+      (!isExp ? `<button type="button" class="azu-btn small" style="padding:1px 5px;font-family:var(--font-mono);font-weight:700;" data-blk-neg="${it.lineIdx}" data-i18n-title="gw.rules.toggle_neg_title" title="${esc(azuT('gw.rules.toggle_neg_title', '切換例外保留 (!)'))}">!</button>` : '') +
+      `<button type="button" class="azu-btn small" style="padding:1px 5px;" data-blk-del="${it.lineIdx}" data-blk-del-pat="${esc(it.pat)}" data-i18n-aria="common.shared.remove" aria-label="${esc(azuT('common.shared.remove', '移除'))}"><span data-svg="x"></span></button>` +
     `</div>`;
   };
   const groupsHtml = groups.map(g => {
@@ -600,18 +600,18 @@ function renderRuleBlocks() {
     return `<div class="gw-rt-group ${collapsed ? 'collapsed' : ''}" data-grp-id="${esc(g.id)}" data-grp-start="${g.startLine}" data-grp-end="${g.endLine}">` +
       `<div class="gw-rt-group-hd" data-grp-toggle="${esc(g.id)}" data-grp-hd-drop-at="${insertAt}" ${canDragGrp ? `draggable="true" data-grp-drag-start="${g.startLine}" data-grp-drag-end="${g.endLine}"` : ''}>` +
         `<div class="azu-row" style="gap:6px;align-items:center;min-width:0;">` +
-          (canDragGrp ? `<span class="gw-rt-drag" title="拖曳調整整個群組順序">::</span>` : '') +
+          (canDragGrp ? `<span class="gw-rt-drag" data-i18n-title="gw.rules.drag_group_title" title="${esc(azuT('gw.rules.drag_group_title', '拖曳調整整個群組順序'))}">::</span>` : '') +
           `<span style="font-size:10px;opacity:.75;">${collapsed ? '▸' : '▾'}</span>` +
-          `<strong style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" ${(!g.managed && g.headerLineIdx >= 0) ? `data-grp-rename="${g.headerLineIdx}" title="雙擊重新命名群組"` : ''}>${esc(g.title)}</strong>` +
+          `<strong style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" ${(!g.managed && g.headerLineIdx >= 0) ? `data-grp-rename="${g.headerLineIdx}" data-i18n-title="gw.rules.dblclick_rename_group_title" title="${esc(azuT('gw.rules.dblclick_rename_group_title', '雙擊重新命名群組'))}"` : ''}>${esc(g.title)}</strong>` +
           `<span class="gw-rt-badge manual">${g.items.length}</span>` +
-          (gHits > 0 ? `<span class="gw-rt-badge managed">${['命中', ' ', gHits].join('')}</span>` : '') +
+          (gHits > 0 ? `<span class="gw-rt-badge managed">${esc(azuT('gw.rules.hits_count', { count: gHits }, '命中 {count}'))}</span>` : '') +
         `</div>` +
         `<div class="azu-row" style="gap:4px;">` +
-          (!g.managed ? `<button type="button" class="azu-btn small" style="padding:1px 6px;font-size:10.5px;" data-grp-add-at="${insertAt}" title="加入規則到此群組">+</button>` : '') +
+          (!g.managed ? `<button type="button" class="azu-btn small" style="padding:1px 6px;font-size:10.5px;" data-grp-add-at="${insertAt}" data-i18n-title="gw.rules.add_to_group_title" title="${esc(azuT('gw.rules.add_to_group_title', '加入規則到此群組'))}">+</button>` : '') +
         `</div>` +
       `</div>` +
       `<div class="gw-rt-group-body" data-grp-drop-at="${insertAt}">` +
-        (filteredItems.length ? filteredItems.map(mkRow).join('') : '<div style="font-size:11px;color:var(--muted);padding:3px 2px;">此群組目前無符合篩選的規則。</div>') +
+        (filteredItems.length ? filteredItems.map(mkRow).join('') : `<div style="font-size:11px;color:var(--muted);padding:3px 2px;" data-i18n="gw.rules.group_no_matching">${esc(azuT('gw.rules.group_no_matching', '此群組目前無符合篩選的規則。'))}</div>`) +
       `</div>` +
     `</div>`;
   }).join('');
@@ -619,7 +619,7 @@ function renderRuleBlocks() {
     `<div class="gw-rt-blocks-top">`,
     `  <div class="azu-row" style="gap:5px;flex-wrap:wrap;align-items:center;justify-content:space-between;">`,
     `    <div class="azu-row" style="gap:4px;flex-wrap:wrap;align-items:center;">`,
-    `      <span style="font-size:11px;color:var(--muted);">格式快選：</span>`,
+    `      <span style="font-size:11px;color:var(--muted);" data-i18n="gw.rules.quick_presets">${esc(azuT('gw.rules.quick_presets', '格式快選：'))}</span>`,
     `      <button type="button" class="azu-btn small" data-blk-quick="*.bat">*.bat</button>`,
     `      <button type="button" class="azu-btn small" data-blk-quick="*.zip">*.zip</button>`,
     `      <button type="button" class="azu-btn small" data-blk-quick="*.py[cod]">*.py[cod]</button>`,
@@ -627,15 +627,15 @@ function renderRuleBlocks() {
     `      <button type="button" class="azu-btn small" data-blk-quick="*.log">*.log</button>`,
     `    </div>`,
     `    <div class="azu-row" style="gap:3px;">`,
-    `      <button type="button" class="gw-rt-flt-btn ${bFlt === 'all' ? 'active' : ''}" data-blk-flt="all">全部</button>`,
-    `      <button type="button" class="gw-rt-flt-btn ${bFlt === 'hit' ? 'active' : ''}" data-blk-flt="hit">有命中</button>`,
-    `      <button type="button" class="gw-rt-flt-btn ${bFlt === 'zero' ? 'active' : ''}" data-blk-flt="zero">0 命中</button>`,
+    `      <button type="button" class="gw-rt-flt-btn ${bFlt === 'all' ? 'active' : ''}" data-blk-flt="all" data-i18n="common.shared.all">${esc(azuT('common.shared.all', '全部'))}</button>`,
+    `      <button type="button" class="gw-rt-flt-btn ${bFlt === 'hit' ? 'active' : ''}" data-blk-flt="hit" data-i18n="gw.rules.filter_hit">${esc(azuT('gw.rules.filter_hit', '有命中'))}</button>`,
+    `      <button type="button" class="gw-rt-flt-btn ${bFlt === 'zero' ? 'active' : ''}" data-blk-flt="zero" data-i18n="gw.rules.hits_zero">${esc(azuT('gw.rules.hits_zero', '0 命中'))}</button>`,
     `    </div>`,
     `  </div>`,
     `  <div class="azu-row" style="gap:5px;">`,
-    `    <input id="gwRtBlkInput" class="azu-input mono" style="flex:1;padding:4px 8px;font-size:12px;" placeholder="${isExp ? '輸入路徑或檔名（自動附加 export-ignore）' : '*.tmp / dir/*.ext（雙擊積木可修改、拖曳可排序）'}" />`,
-    `    <button type="button" class="azu-btn small primary" id="gwRtBlkAddBtn">加入積木</button>`,
-    `    <button type="button" class="azu-btn small" id="gwRtAddGroupBtn">+ 新增群組</button>`,
+    `    <input id="gwRtBlkInput" class="azu-input mono" style="flex:1;padding:4px 8px;font-size:12px;" data-i18n-placeholder="${isExp ? 'gw.rules.input_export_ph' : 'gw.rules.input_ignore_ph'}" placeholder="${esc(isExp ? azuT('gw.rules.input_export_ph', '輸入路徑或檔名（自動附加 export-ignore）') : azuT('gw.rules.input_ignore_ph', '*.tmp / dir/*.ext（雙擊積木可修改、拖曳可排序）'))}" />`,
+    `    <button type="button" class="azu-btn small primary" id="gwRtBlkAddBtn" data-i18n="gw.rules.add_block_btn">${esc(azuT('gw.rules.add_block_btn', '加入積木'))}</button>`,
+    `    <button type="button" class="azu-btn small" id="gwRtAddGroupBtn" data-i18n="gw.rules.add_group_btn">${esc(azuT('gw.rules.add_group_btn', '+ 新增群組'))}</button>`,
     `  </div>`,
     `</div>`,
     `<div class="gw-rt-blocks-scroll">${groupsHtml}</div>`,
@@ -668,7 +668,7 @@ function renderRuleTree() {
   const data = state.ruleTreeData;
   if (!listEl) return;
   if (!data || !data.ok) {
-    listEl.innerHTML = '<div style="padding:18px;text-align:center;color:var(--muted);font-size:12px;">尚無檔案樹資料。</div>';
+    listEl.innerHTML = `<div style="padding:18px;text-align:center;color:var(--muted);font-size:12px;" data-i18n="gw.rules.no_tree_data">${esc(azuT('gw.rules.no_tree_data', '尚無檔案樹資料。'))}</div>`;
     return;
   }
   const modeLabel = data.file_name || '.gitignore';
@@ -677,16 +677,16 @@ function renderRuleTree() {
   const total = kept + ign;
   const pct = total ? Math.round((kept / total) * 100) : 100;
   const keptSize = fmtRtSize(Number(data.kept_bytes || 0)) || '0 B';
-  $('gwRtStatsText').textContent = [modeLabel, ' · ', '保留', ' ', kept, ' / ', total, ' (', pct, '%, ', keptSize, ') · ', '忽略', ' ', ign, data.truncated ? '（已截斷顯示前 3000 項）' : ''].join('');
+  $('gwRtStatsText').textContent = azuT('gw.rules.stats_line', { mode: modeLabel, kept, total, pct, keptSize, ignored: ign, trunc: data.truncated ? azuT('gw.rules.stats_truncated', '（已截斷顯示前 3000 項）') : '' }, '{mode} · 保留 {kept} / {total} ({pct}%, {keptSize}) · 忽略 {ignored}{trunc}');
   $('gwRtBarFill').style.width = pct + '%';
   const warnCnt = Number(data.tracked_ignored_count || 0);
   if ($('gwRtTrackedWarn')) {
-    $('gwRtTrackedWarn').textContent = [warnCnt, ' ', '個已追蹤檔案命中忽略規則'].join('');
+    $('gwRtTrackedWarn').textContent = azuT('gw.rules.tracked_warn', { count: warnCnt }, '{count} 個已追蹤檔案命中忽略規則');
     $('gwRtTrackedWarn').style.display = warnCnt > 0 ? '' : 'none';
   }
   const lgCnt = Number(data.large_kept_count || 0);
   if ($('gwRtLargeWarn')) {
-    $('gwRtLargeWarn').textContent = [lgCnt, ' ', '個保留大檔 (>5MB)'].join('');
+    $('gwRtLargeWarn').textContent = azuT('gw.rules.large_warn', { count: lgCnt }, '{count} 個保留大檔 (>5MB)');
     $('gwRtLargeWarn').style.display = lgCnt > 0 ? '' : 'none';
   }
   if ($('gwRtParseErr')) {
@@ -698,7 +698,7 @@ function renderRuleTree() {
   const q = String(state.ruleTreeSearch || '').trim().toLowerCase();
   const filtered = filterRuleNodes(data.tree || [], flt, q);
   if (!filtered.length) {
-    listEl.innerHTML = '<div style="padding:18px;text-align:center;color:var(--muted);font-size:12px;">沒有符合篩選條件的檔案。</div>';
+    listEl.innerHTML = `<div style="padding:18px;text-align:center;color:var(--muted);font-size:12px;" data-i18n="gw.rules.no_matching_files">${esc(azuT('gw.rules.no_matching_files', '沒有符合篩選條件的檔案。'))}</div>`;
     return;
   }
   const rows = [];
@@ -709,13 +709,13 @@ function renderRuleTree() {
       const chev = n.dir ? (isCollapsed ? '▸' : '▾') : '';
       const badgeCls = (n.ignored && n.tracked) ? 'warn' : (n.kind === 'managed' ? 'managed' : 'manual');
       const badgeText = (n.ignored && n.tracked)
-        ? ['已追蹤', n.rule ? ' · ' + n.rule : ''].join('')
-        : (n.ignored ? [(n.kind === 'managed' ? '託管' : '手動'), n.rule ? ' · ' + n.rule : ''].join('') : '');
+        ? [azuT('common.shared.tracked', '已追蹤'), n.rule ? ' · ' + n.rule : ''].join('')
+        : (n.ignored ? [(n.kind === 'managed' ? azuT('gw.rules.badge_managed', '託管') : azuT('gw.rules.badge_manual', '手動')), n.rule ? ' · ' + n.rule : ''].join('') : '');
       const isLarge = !n.dir && !n.ignored && Number(n.size || 0) >= 5 * 1024 * 1024;
       const actBtn = (state.ruleTreeMode === 'gitignore' && n.ignored && n.tracked)
-        ? `<button type="button" class="azu-btn small" style="padding:1px 6px;font-size:10.5px;" data-rt-untrack="${esc(n.path)}" data-rt-dir="${n.dir ? '1' : '0'}">取消追蹤</button>`
+        ? `<button type="button" class="azu-btn small" style="padding:1px 6px;font-size:10.5px;" data-rt-untrack="${esc(n.path)}" data-rt-dir="${n.dir ? '1' : '0'}" data-i18n="common.shared.untrack">${esc(azuT('common.shared.untrack', '取消追蹤'))}</button>`
         : (!n.ignored
-          ? `<button type="button" class="azu-btn small" style="padding:1px 6px;font-size:10.5px;" data-rt-add-draft="${esc(n.path)}" data-rt-dir="${n.dir ? '1' : '0'}">加入草稿</button>`
+          ? `<button type="button" class="azu-btn small" style="padding:1px 6px;font-size:10.5px;" data-rt-add-draft="${esc(n.path)}" data-rt-dir="${n.dir ? '1' : '0'}" data-i18n="gw.rules.add_draft_btn">${esc(azuT('gw.rules.add_draft_btn', '加入草稿'))}</button>`
           : '');
       rows.push(
         `<div class="gw-rt-row ${n.ignored ? 'is-muted' : ''} ${state.ruleSelectedPath === n.path ? 'selected' : ''}" style="padding-left:${pad}px;" data-rt-path="${esc(n.path)}" data-rt-dir="${n.dir ? '1' : '0'}" data-rt-rule="${esc(n.rule || '')}">` +
@@ -753,15 +753,15 @@ function renderRuleTree() {
       }
       renderRuleTree();
       if (state.ruleTreeMode === 'gitignore' && $('gwRtCheckBar')) {
-        $('gwRtCheckBar').textContent = '檢查 git check-ignore 中…';
+        $('gwRtCheckBar').textContent = azuT('gw.rules.checking_ignore', '檢查 git check-ignore 中…');
         try {
           const cr = await api('/api/git-wb/check-ignore', { target_dir: $('targetDir').value.trim(), path: rp });
           $('gwRtCheckBar').textContent = cr.ignored
-            ? ['git check-ignore 命中：', cr.pattern || '', '（', cr.source || '.gitignore', cr.line ? ':' + cr.line : '', '）'].join('')
-            : ['git check-ignore：', rp, ' 未被忽略'].join('');
+            ? azuT('gw.rules.check_ignore_hit', { pattern: cr.pattern || '', source: cr.source || '.gitignore', line: cr.line ? ':' + cr.line : '' }, 'git check-ignore 命中：{pattern}（{source}{line}）')
+            : azuT('gw.rules.check_ignore_miss', { path: rp }, 'git check-ignore：{path} 未被忽略');
         } catch (_) {}
       } else if ($('gwRtCheckBar')) {
-        $('gwRtCheckBar').textContent = hitRule ? ['目前命中規則：', hitRule].join('') : [rp, '（目前為保留狀態）'].join('');
+        $('gwRtCheckBar').textContent = hitRule ? azuT('gw.rules.current_hit_rule', { rule: hitRule }, '目前命中規則：{rule}') : azuT('gw.rules.currently_kept', { path: rp }, '{path}（目前為保留狀態）');
       }
     };
   });
@@ -780,21 +780,21 @@ function renderRuleTree() {
       e.stopPropagation();
       const rp = btn.dataset.rtUntrack;
       const isDir = btn.dataset.rtDir === '1';
-      const ok = await confirmDialog(['確定要取消追蹤（git rm --cached）', rp, '？本機檔案將完整保留。'].join(' '), { title: '確認取消追蹤', confirmText: '取消追蹤', cancelText: '取消', danger: true, confirmKey: 'git_wb.untrack_file', allowDontAsk: true });
+      const ok = await confirmDialog(azuT('gw.rules.confirm_untrack_msg', { path: rp }, '確定要取消追蹤（git rm --cached）{path}？本機檔案將完整保留。'), { title: azuT('gw.rules.confirm_untrack_title', '確認取消追蹤'), confirmText: azuT('common.shared.untrack', '取消追蹤'), cancelText: azuT('common.action.cancel', '取消'), danger: true, confirmKey: 'git_wb.untrack_file', allowDontAsk: true });
       if (!ok) return;
       try {
         await api('/api/git-wb/ignore-untrack', { target_dir: $('targetDir').value.trim(), path: rp, is_dir: isDir, untrack: true });
-        toast('已取消 Git 追蹤（保留本機檔案）');
+        toast(azuT('gw.rules.toast_untracked', '已取消 Git 追蹤（保留本機檔案）'));
         await inspectRepo();
         await loadRuleTree(false);
-      } catch (err) { toast(err.message || '取消追蹤失敗', true); }
+      } catch (err) { toast(err.message || azuT('gw.rules.err_untrack_failed', '取消追蹤失敗'), true); }
     };
   });
 }
 
 async function loadRuleTree(useDraft) {
   const listEl = $('gwRtTreeList');
-  if (!useDraft && listEl) listEl.innerHTML = '<div style="padding:18px;text-align:center;color:var(--muted);font-size:12px;">掃描專案規則檔案樹中…</div>';
+  if (!useDraft && listEl) listEl.innerHTML = `<div style="padding:18px;text-align:center;color:var(--muted);font-size:12px;" data-i18n="gw.rules.scanning_tree">${esc(azuT('gw.rules.scanning_tree', '掃描專案規則檔案樹中…'))}</div>`;
   try {
     const payload = { target_dir: $('targetDir').value.trim(), mode: state.ruleTreeMode };
     if (useDraft) payload.draft_text = state.ruleDraftText;
@@ -813,7 +813,7 @@ async function loadRuleTree(useDraft) {
     if (state.ruleTreeEdMode === 'blocks') renderRuleBlocks();
     if (state.ruleTreeEdMode === 'diff') renderRuleDiff();
   } catch (err) {
-    if (listEl) listEl.innerHTML = `<div style="padding:18px;text-align:center;color:var(--err);font-size:12px;">${esc(err.message || '載入規則檔案樹失敗')}</div>`;
+    if (listEl) listEl.innerHTML = `<div style="padding:18px;text-align:center;color:var(--err);font-size:12px;">${esc(err.message || azuT('gw.rules.err_load_tree', '載入規則檔案樹失敗'))}</div>`;
   }
 }
 
@@ -823,7 +823,7 @@ if ($('gwRtTabs')) {
       const nextMode = btn.dataset.rtMode;
       if (nextMode === state.ruleTreeMode) return;
       if (isRuleDraftDirty()) {
-        const ok = await confirmDialog('目前規則草稿尚未儲存，切換檔案將捨棄未儲存變更，確定切換？', { title: '尚有未儲存變更', confirmText: '捨棄並切換', cancelText: '取消', danger: true, confirmKey: 'git_wb.rule_discard_draft', allowDontAsk: true });
+        const ok = await confirmDialog(azuT('gw.rules.confirm_switch_msg', '目前規則草稿尚未儲存，切換檔案將捨棄未儲存變更，確定切換？'), { title: azuT('gw.rules.confirm_switch_title', '尚有未儲存變更'), confirmText: azuT('gw.rules.confirm_discard_switch', '捨棄並切換'), cancelText: azuT('common.action.cancel', '取消'), danger: true, confirmKey: 'git_wb.rule_discard_draft', allowDontAsk: true });
         if (!ok) return;
       }
       state.ruleTreeMode = nextMode;
@@ -855,12 +855,12 @@ if ($('gwRtUndoBtn')) $('gwRtUndoBtn').onclick = () => ruleUndo();
 if ($('gwRtRedoBtn')) $('gwRtRedoBtn').onclick = () => ruleRedo();
 if ($('gwRtRevertBtn')) {
   $('gwRtRevertBtn').onclick = async () => {
-    const ok = await confirmDialog('確定要捨棄目前的未儲存草稿並還原為磁碟內容嗎？', { title: '還原規則草稿', confirmText: '還原', cancelText: '取消', danger: true, confirmKey: 'git_wb.rule_discard_draft', allowDontAsk: true });
+    const ok = await confirmDialog(azuT('gw.rules.confirm_revert_msg', '確定要捨棄目前的未儲存草稿並還原為磁碟內容嗎？'), { title: azuT('gw.rules.confirm_revert_title', '還原規則草稿'), confirmText: azuT('common.shared.restore', '還原'), cancelText: azuT('common.action.cancel', '取消'), danger: true, confirmKey: 'git_wb.rule_discard_draft', allowDontAsk: true });
     if (!ok) return;
     state.ruleDraftText = state.ruleSavedText;
     if ($('gwRtRawView')) $('gwRtRawView').value = state.ruleSavedText;
     loadRuleTree(false);
-    toast('已還原為磁碟內容');
+    toast(azuT('gw.rules.toast_reverted', '已還原為磁碟內容'));
   };
 }
 document.addEventListener('keydown', (e) => {
@@ -884,10 +884,10 @@ if ($('gwRtSaveBtn')) {
   $('gwRtSaveBtn').onclick = () => withBtnBusy($('gwRtSaveBtn'), '', async () => {
     try {
       await api('/api/git-wb/rule-save', { target_dir: $('targetDir').value.trim(), mode: state.ruleTreeMode, content: state.ruleDraftText });
-      toast('已儲存規則檔案');
+      toast(azuT('gw.rules.toast_saved', '已儲存規則檔案'));
       await inspectRepo();
       await loadRuleTree(false);
-    } catch (err) { toast(err.message || '儲存規則檔案失敗', true); }
+    } catch (err) { toast(err.message || azuT('gw.rules.err_save_failed', '儲存規則檔案失敗'), true); }
   });
 }
 if ($('gwRtRefreshBtn')) $('gwRtRefreshBtn').onclick = () => loadRuleTree(isRuleDraftDirty());

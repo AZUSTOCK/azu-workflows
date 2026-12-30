@@ -10,37 +10,37 @@
 <body data-azu-own-i18n="1">
 <header class="azu-topbar">
   <div class="brand">
-    <a id="backWizardLink" href="/" class="azu-btn small" data-i18n="btn_back_wizard">← 返回 Workflow 安裝精靈</a>
-    <h1 data-i18n="es_title">Embed 樣式編輯器</h1>
+    <a id="backWizardLink" href="/" class="azu-btn small" data-i18n="embed.dict.btn_back_wizard">← 返回 Workflow 安裝精靈</a>
+    <h1 data-i18n="embed.dict.es_title">Embed 樣式編輯器</h1>
     <span class="pill" id="configPathPill">scripts/discord_embed_config.json</span>
     <span class="pill saved" id="dirtyPill">Saved</span>
-    <span class="ver-pill" id="toolVersionPill">工具 …</span>
+    <span class="ver-pill" id="toolVersionPill" data-i18n="common.shared.tool">工具 …</span>
   </div>
   <div class="actions">
-    <button type="button" class="azu-btn small" id="openGuideBtn"><span data-svg="book"></span><span>使用說明書</span></button>
+    <button type="button" class="azu-btn small" id="openGuideBtn"><span data-svg="book"></span><span data-i18n="common.shared.user_guide">使用說明書</span></button>
     <select id="esLangSelect" class="azu-select" aria-label="Language">
       <option value="zh-TW">繁體中文</option>
       <option value="en">English</option>
       <option value="ja">日本語</option>
     </select>
-    <button id="undoBtn" type="button" class="azu-btn small" title="復原 (Ctrl+Z)" aria-label="復原" disabled><span class="ico" data-svg="undo"></span></button>
-    <button id="redoBtn" type="button" class="azu-btn small" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" disabled><span class="ico" data-svg="redo"></span></button>
+    <button id="undoBtn" type="button" class="azu-btn small" title="復原 (Ctrl+Z)" data-i18n-title="common.shared.undo_ctrl_z" aria-label="復原" data-i18n-aria="common.shared.undo" disabled><span class="ico" data-svg="undo"></span></button>
+    <button id="redoBtn" type="button" class="azu-btn small" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" data-i18n-title="common.shared.redo_ctrl_shift_z_ctrl_y" aria-label="重做" data-i18n-aria="common.shared.redo" disabled><span class="ico" data-svg="redo"></span></button>
     <div class="azu-menu-wrap" id="embMoreWrap">
-      <button type="button" class="azu-btn small" id="embMoreBtn" data-i18n="btn_more"><span data-svg="moreHorizontal"></span> 更多</button>
+      <button type="button" class="azu-btn small" id="embMoreBtn" data-i18n="embed.dict.btn_more"><span data-svg="moreHorizontal"></span> 更多</button>
       <div class="azu-menu-pop emb-more-pop" role="menu" onclick="event.stopPropagation()">
-        <div class="emb-more-lbl" data-i18n="lbl_backups">備份與還原</div>
+        <div class="emb-more-lbl" data-i18n="embed.dict.lbl_backups">備份與還原</div>
         <div class="emb-more-row">
-          <select id="backupSelect" class="azu-select" title="還原先前的備份"><option value="">備份 (0)</option></select>
-          <button type="button" class="azu-btn small" id="restoreBtn" title="還原所選備份" data-i18n="btn_restore">Restore</button>
+          <select id="backupSelect" class="azu-select" title="還原先前的備份" data-i18n-title="embed.ui.restore_previous_backup"><option value="" data-i18n="embed.ui.backups_0">備份 (0)</option></select>
+          <button type="button" class="azu-btn small" id="restoreBtn" title="還原所選備份" data-i18n-title="embed.ui.restore_selected_backup" data-i18n="embed.dict.btn_restore">Restore</button>
         </div>
         <div class="emb-more-div"></div>
-        <button type="button" class="azu-btn small" id="syncDocsBtn" title="將配色表同步至 README.md 與預覽 SVG" data-i18n="btn_sync_docs">Sync README &amp; SVG</button>
-        <button type="button" class="azu-btn small" id="reloadBtn" data-i18n="btn_reload">Reload</button>
+        <button type="button" class="azu-btn small" id="syncDocsBtn" title="將配色表同步至 README.md 與預覽 SVG" data-i18n-title="embed.ui.sync_palette_table_to_readme_md_and" data-i18n="embed.dict.btn_sync_docs">Sync README &amp; SVG</button>
+        <button type="button" class="azu-btn small" id="reloadBtn" data-i18n="embed.dict.btn_reload">Reload</button>
       </div>
     </div>
-    <button class="azu-btn small" id="embWizardBtn" type="button" title="開啟設定檢核、同步與測試發送精靈"><span data-svg="sparkle"></span><span>發佈精靈</span></button>
-    <button class="azu-btn small" id="embTogglePvBtn" type="button" title="收合或展開右側預覽區">收合預覽</button>
-    <button class="azu-btn primary small" id="saveBtn" data-i18n="btn_save">Save Config</button>
+    <button class="azu-btn small" id="embWizardBtn" type="button" title="開啟設定檢核、同步與測試發送精靈" data-i18n-title="embed.ui.open_settings_check_sync_and_test_se"><span data-svg="sparkle"></span><span data-i18n="embed.ui.publish_wizard">發佈精靈</span></button>
+    <button class="azu-btn small" id="embTogglePvBtn" type="button" title="收合或展開右側預覽區" data-i18n-title="embed.ui.collapse_or_expand_right_preview" data-i18n="common.shared.hide_preview">收合預覽</button>
+    <button class="azu-btn primary small" id="saveBtn" data-i18n="embed.dict.btn_save">Save Config</button>
   </div>
 </header>
 
@@ -48,30 +48,30 @@
   <!-- Left Column: Collapsible Panels Controlled by Top Tabs -->
   <div class="col" id="leftCol">
     <div class="card" style="padding:10px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-      <strong style="font-size:12.5px;" data-i18n="lbl_scope">編輯對象</strong>
+      <strong style="font-size:12.5px;" data-i18n="embed.dict.lbl_scope">編輯對象</strong>
       <div class="azu-picker" id="repoScopePickerWrap">
         <button type="button" class="azu-picker-trigger" id="repoScopePickerBtn" style="min-width:210px;max-width:340px;">
-          <span class="azu-picker-lbl" id="repoScopePickerLbl">Global (全域預設)</span>
+          <span class="azu-picker-lbl" id="repoScopePickerLbl" data-i18n="embed.ui.global_default">Global (全域預設)</span>
           <span aria-hidden="true">▾</span>
         </button>
         <div class="azu-picker-pop" role="listbox" style="width:300px;">
-          <input type="text" class="azu-picker-search" id="repoScopePickerSearch" placeholder="篩選編輯對象…" autocomplete="off" />
+          <input type="text" class="azu-picker-search" id="repoScopePickerSearch" placeholder="篩選編輯對象…" data-i18n-placeholder="embed.ui.filter_target_scope" autocomplete="off" />
           <div class="azu-picker-list" id="repoScopePickerList"></div>
         </div>
-        <select id="repoScopeSelect" style="display:none;" aria-hidden="true" tabindex="-1"><option value="__global__">Global (全域預設)</option></select>
+        <select id="repoScopeSelect" style="display:none;" aria-hidden="true" tabindex="-1"><option value="__global__" data-i18n="embed.ui.global_default">Global (全域預設)</option></select>
       </div>
-      <button class="azu-btn small primary" id="addRepoScopeBtn" data-i18n="btn_add_scope">+ 新增 Repo 覆寫</button>
-      <button class="azu-btn small danger" id="delRepoScopeBtn" style="display:none;" data-i18n="btn_del_scope">刪除此覆寫</button>
+      <button class="azu-btn small primary" id="addRepoScopeBtn" data-i18n="embed.dict.btn_add_scope">+ 新增 Repo 覆寫</button>
+      <button class="azu-btn small danger" id="delRepoScopeBtn" style="display:none;" data-i18n="embed.dict.btn_del_scope">刪除此覆寫</button>
       <button type="button" class="emb-scope-hint" id="embScopeHintBtn"></button>
     </div>
 
-    <nav class="panel-tabs" aria-label="編輯區分頁">
-      <button class="tab-btn active" data-panel-tab="sec-tags"><span class="tab-dot"></span><span data-i18n="tab_tags">Tags &amp; Colors</span></button>
-      <button class="tab-btn active" data-panel-tab="sec-layout"><span class="tab-dot"></span><span data-i18n="tab_layout">Layout &amp; Behavior</span></button>
-      <button class="tab-btn active" data-panel-tab="sec-playground"><span class="tab-dot"></span><span data-i18n="tab_play">Sample Playground</span></button>
+    <nav class="panel-tabs" aria-label="編輯區分頁" data-i18n-aria="embed.ui.editor_sections">
+      <button class="tab-btn active" data-panel-tab="sec-tags"><span class="tab-dot"></span><span data-i18n="embed.dict.tab_tags">Tags &amp; Colors</span></button>
+      <button class="tab-btn active" data-panel-tab="sec-layout"><span class="tab-dot"></span><span data-i18n="embed.dict.tab_layout">Layout &amp; Behavior</span></button>
+      <button class="tab-btn active" data-panel-tab="sec-playground"><span class="tab-dot"></span><span data-i18n="embed.dict.tab_play">Sample Playground</span></button>
       <span class="tab-spacer"></span>
-      <button class="azu-btn small" id="expandAllBtn" data-i18n="btn_expand">Expand All</button>
-      <button class="azu-btn small" id="collapseAllBtn" data-i18n="btn_collapse">Collapse All</button>
+      <button class="azu-btn small" id="expandAllBtn" data-i18n="embed.dict.btn_expand">Expand All</button>
+      <button class="azu-btn small" id="collapseAllBtn" data-i18n="embed.dict.btn_collapse">Collapse All</button>
     </nav>
 
     <!-- Panel 1: Status Tags & Accent Colors -->
@@ -79,11 +79,11 @@
       <div class="card-head" data-toggle-panel="sec-tags">
         <div class="head-title">
           <span class="chevron">▾</span>
-          <h2 data-i18n="sec_tags">Status Tags &amp; Accent Colors</h2>
+          <h2 data-i18n="embed.dict.sec_tags">Status Tags &amp; Accent Colors</h2>
         </div>
         <div style="display:flex;align-items:center;gap:8px;" onclick="event.stopPropagation()">
-          <button type="button" class="azu-btn small" id="tagListExpandBtn" aria-expanded="false" data-i18n="btn_raw_expand">展開</button>
-          <span class="sub" data-i18n="lbl_default">Default</span>
+          <button type="button" class="azu-btn small" id="tagListExpandBtn" aria-expanded="false" data-i18n="embed.dict.btn_raw_expand">展開</button>
+          <span class="sub" data-i18n="embed.dict.lbl_default">Default</span>
           <input type="color" id="defaultColorPicker" />
           <input type="text" id="defaultColorHex" style="width:88px" maxlength="7" />
         </div>
@@ -94,7 +94,7 @@
           <input type="color" id="newTagColor" value="#10B981" />
           <input type="text" id="newTagName" placeholder="EX: DOCS" />
           <input type="text" id="newTagHex" value="#10B981" maxlength="7" />
-          <button class="azu-btn primary small" id="addTagBtn" data-i18n="btn_add_tag">+ Add</button>
+          <button class="azu-btn primary small" id="addTagBtn" data-i18n="embed.dict.btn_add_tag">+ Add</button>
         </div>
       </div>
     </section>
@@ -104,43 +104,43 @@
       <div class="card-head" data-toggle-panel="sec-layout">
         <div class="head-title">
           <span class="chevron">▾</span>
-          <h2 data-i18n="sec_layout">Embed Layout &amp; Behavior</h2>
+          <h2 data-i18n="embed.dict.sec_layout">Embed Layout &amp; Behavior</h2>
         </div>
         <span class="sub">discord_embed_config.json</span>
       </div>
       <div class="card-body">
         <div class="grid-2">
-          <div class="field"><label data-i18n="f_title_suffix">Title Suffix</label><input type="text" id="title_suffix" /></div>
-          <div class="field"><label data-i18n="f_footer_tpl">Footer Template ({tag}, {repo}, {status})</label><input type="text" id="footer_template" /></div>
-          <div class="field"><label data-i18n="f_web_lbl">Website Link Label</label><input type="text" id="website_label" /></div>
-          <div class="field"><label data-i18n="f_repo_lbl">Repo Link Label</label><input type="text" id="repo_label" /></div>
-          <div class="field"><label data-i18n="f_pypi_lbl">PyPI Link Label</label><input type="text" id="pypi_label" /></div>
-          <div class="field"><label data-i18n="f_docs_lbl">Docs Link Label</label><input type="text" id="docs_label" /></div>
-          <div class="field"><label data-i18n="f_chg_lbl">Changelog Link Label</label><input type="text" id="changelog_label" /></div>
-          <div class="field"><label data-i18n="f_link_sep">Link Separator</label><input type="text" id="link_separator" /></div>
-          <div class="field"><label data-i18n="f_sum_pre">Summary Heading Prefix</label><input type="text" id="summary_heading_prefix" /></div>
-          <div class="field"><label data-i18n="f_max_bul">Max Bullets (1–20)</label><input type="number" id="max_bullets" min="1" max="20" /></div>
-          <div class="field"><label data-i18n="f_desc_lim">Description UTF-16 Limit</label><input type="number" id="description_limit" min="256" max="4096" /></div>
-          <div class="field" style="grid-column:span 2;"><label data-i18n="f_mention_tags">Mention Tags (comma-separated)</label><input type="text" id="mention_tags" placeholder="EX: MAJOR, HOTFIX" /></div>
-          <div class="field"><label data-i18n="f_pre_suffix">Pre-release Title Suffix</label><input type="text" id="prerelease_title_suffix" placeholder="EX: PRE-RELEASE" /></div>
-          <div class="field"><label data-i18n="f_pre_footer">Pre-release Footer Template</label><input type="text" id="prerelease_footer_template" placeholder="EX: Pre-release · Version {tag}" /></div>
-          <div class="field" style="grid-column:span 2;"><label data-i18n="f_pre_color">Pre-release Color (blank = use status tag color)</label><div style="display:flex;gap:8px;align-items:center;"><input type="color" id="preColorPicker" value="#F59E0B" style="width:42px;height:34px;padding:2px;" /><input type="text" id="prerelease_color" placeholder="EX: #F59E0B (留空沿用標籤色)" style="flex:1;" /></div></div>
-          <div class="field"><label data-i18n="f_scoped_mode">雙層日誌欄位模式 (scoped_mode)</label><select id="scoped_mode" class="azu-select"><option value="scope_fields" data-i18n="opt_scoped_fields">依 Scope 分欄 (scope_fields)</option><option value="flat_merge" data-i18n="opt_scoped_merge">扁平合併同名分類 (flat_merge)</option><option value="off" data-i18n="opt_scoped_off">關閉欄位輸出 (off)</option></select></div>
-          <div class="field"><label data-i18n="f_author_mode">預設作者來源 (author_mode)</label><select id="author_mode" class="azu-select"><option value="actor">推送／建 Tag 者 (actor)</option><option value="owner">組織／擁有者 (owner)</option><option value="custom">自訂預設 (custom)</option><option value="release">Release 原作者 (release)</option></select></div>
-          <div class="field"><label data-i18n="f_author_name">預設作者名稱 (author_name)</label><input type="text" id="author_name" placeholder="自訂模式時選填，如組織名稱" /></div>
-          <div class="field"><label data-i18n="f_author_url">預設作者連結 (author_url)</label><input type="url" id="author_url" placeholder="EX: https://github.com/ORG" /></div>
-          <div class="field"><label data-i18n="f_author_icon">預設作者圖示 (author_icon_url)</label><input type="url" id="author_icon_url" placeholder="留空自動取 GitHub 頭像" /></div>
+          <div class="field"><label data-i18n="embed.dict.f_title_suffix">Title Suffix</label><input type="text" id="title_suffix" /></div>
+          <div class="field"><label data-i18n="embed.dict.f_footer_tpl">Footer Template ({tag}, {repo}, {status})</label><input type="text" id="footer_template" /></div>
+          <div class="field"><label data-i18n="embed.dict.f_web_lbl">Website Link Label</label><input type="text" id="website_label" /></div>
+          <div class="field"><label data-i18n="embed.dict.f_repo_lbl">Repo Link Label</label><input type="text" id="repo_label" /></div>
+          <div class="field"><label data-i18n="embed.dict.f_pypi_lbl">PyPI Link Label</label><input type="text" id="pypi_label" /></div>
+          <div class="field"><label data-i18n="embed.dict.f_docs_lbl">Docs Link Label</label><input type="text" id="docs_label" /></div>
+          <div class="field"><label data-i18n="embed.dict.f_chg_lbl">Changelog Link Label</label><input type="text" id="changelog_label" /></div>
+          <div class="field"><label data-i18n="embed.dict.f_link_sep">Link Separator</label><input type="text" id="link_separator" /></div>
+          <div class="field"><label data-i18n="embed.dict.f_sum_pre">Summary Heading Prefix</label><input type="text" id="summary_heading_prefix" /></div>
+          <div class="field"><label data-i18n="embed.dict.f_max_bul">Max Bullets (1–20)</label><input type="number" id="max_bullets" min="1" max="20" /></div>
+          <div class="field"><label data-i18n="embed.dict.f_desc_lim">Description UTF-16 Limit</label><input type="number" id="description_limit" min="256" max="4096" /></div>
+          <div class="field" style="grid-column:span 2;"><label data-i18n="embed.dict.f_mention_tags">Mention Tags (comma-separated)</label><input type="text" id="mention_tags" placeholder="EX: MAJOR, HOTFIX" /></div>
+          <div class="field"><label data-i18n="embed.dict.f_pre_suffix">Pre-release Title Suffix</label><input type="text" id="prerelease_title_suffix" placeholder="EX: PRE-RELEASE" /></div>
+          <div class="field"><label data-i18n="embed.dict.f_pre_footer">Pre-release Footer Template</label><input type="text" id="prerelease_footer_template" placeholder="EX: Pre-release · Version {tag}" /></div>
+          <div class="field" style="grid-column:span 2;"><label data-i18n="embed.dict.f_pre_color">Pre-release Color (blank = use status tag color)</label><div style="display:flex;gap:8px;align-items:center;"><input type="color" id="preColorPicker" value="#F59E0B" style="width:42px;height:34px;padding:2px;" /><input type="text" id="prerelease_color" placeholder="EX: #F59E0B (留空沿用標籤色)" data-i18n-placeholder="embed.ui.ex_f59e0b_blank_use_status_tag_color" style="flex:1;" /></div></div>
+          <div class="field"><label data-i18n="embed.dict.f_scoped_mode">雙層日誌欄位模式 (scoped_mode)</label><select id="scoped_mode" class="azu-select"><option value="scope_fields" data-i18n="embed.dict.opt_scoped_fields">依 Scope 分欄 (scope_fields)</option><option value="flat_merge" data-i18n="embed.dict.opt_scoped_merge">扁平合併同名分類 (flat_merge)</option><option value="off" data-i18n="embed.dict.opt_scoped_off">關閉欄位輸出 (off)</option></select></div>
+          <div class="field"><label data-i18n="embed.dict.f_author_mode">預設作者來源 (author_mode)</label><select id="author_mode" class="azu-select"><option value="actor" data-i18n="embed.ui.pusher_tag_creator_actor">推送／建 Tag 者 (actor)</option><option value="owner" data-i18n="embed.ui.org_repo_owner_owner">組織／擁有者 (owner)</option><option value="custom" data-i18n="embed.ui.custom_default_custom">自訂預設 (custom)</option><option value="release" data-i18n="embed.ui.release_author_release">Release 原作者 (release)</option></select></div>
+          <div class="field"><label data-i18n="embed.dict.f_author_name">預設作者名稱 (author_name)</label><input type="text" id="author_name" placeholder="自訂模式時選填，如組織名稱" data-i18n-placeholder="embed.ui.optional_for_custom_mode_e_g_org_nam" /></div>
+          <div class="field"><label data-i18n="embed.dict.f_author_url">預設作者連結 (author_url)</label><input type="url" id="author_url" placeholder="EX: https://github.com/ORG" /></div>
+          <div class="field"><label data-i18n="embed.dict.f_author_icon">預設作者圖示 (author_icon_url)</label><input type="url" id="author_icon_url" placeholder="留空自動取 GitHub 頭像" data-i18n-placeholder="common.shared.leave_blank_to_auto_use_github_a" /></div>
         </div>
         <div class="toggles">
-          <label class="toggle"><input type="checkbox" id="show_repo_subtitle" /> <span data-i18n="t_repo_sub">Show repo subtitle</span></label>
-          <label class="toggle"><input type="checkbox" id="show_author" /> <span data-i18n="t_author">Show release author</span></label>
-          <label class="toggle"><input type="checkbox" id="show_timestamp" /> <span data-i18n="t_ts">Show timestamp</span></label>
-          <label class="toggle"><input type="checkbox" id="include_bullets" /> <span data-i18n="t_bullets">Include release bullets</span></label>
-          <label class="toggle"><input type="checkbox" id="fallback_to_title" /> <span data-i18n="t_fallback">Fallback to release title</span></label>
-          <label class="toggle"><input type="checkbox" id="ignore_code_fences" /> <span data-i18n="t_fences">Ignore fenced code blocks</span></label>
-          <label class="toggle"><input type="checkbox" id="allow_plain_text_tag" /> <span data-i18n="t_plain">Allow plain-text [TAG]</span></label>
-          <label class="toggle"><input type="checkbox" id="suppress_mention_on_prerelease" /> <span data-i18n="t_sup_pre_mention">Suppress role mention on pre-release</span></label>
-          <label class="toggle"><input type="checkbox" id="skip_prerelease" /> <span data-i18n="t_skip_pre">Skip Discord post on pre-release</span></label>
+          <label class="toggle"><input type="checkbox" id="show_repo_subtitle" /> <span data-i18n="embed.dict.t_repo_sub">Show repo subtitle</span></label>
+          <label class="toggle"><input type="checkbox" id="show_author" /> <span data-i18n="embed.dict.t_author">Show release author</span></label>
+          <label class="toggle"><input type="checkbox" id="show_timestamp" /> <span data-i18n="embed.dict.t_ts">Show timestamp</span></label>
+          <label class="toggle"><input type="checkbox" id="include_bullets" /> <span data-i18n="embed.dict.t_bullets">Include release bullets</span></label>
+          <label class="toggle"><input type="checkbox" id="fallback_to_title" /> <span data-i18n="embed.dict.t_fallback">Fallback to release title</span></label>
+          <label class="toggle"><input type="checkbox" id="ignore_code_fences" /> <span data-i18n="embed.dict.t_fences">Ignore fenced code blocks</span></label>
+          <label class="toggle"><input type="checkbox" id="allow_plain_text_tag" /> <span data-i18n="embed.dict.t_plain">Allow plain-text [TAG]</span></label>
+          <label class="toggle"><input type="checkbox" id="suppress_mention_on_prerelease" /> <span data-i18n="embed.dict.t_sup_pre_mention">Suppress role mention on pre-release</span></label>
+          <label class="toggle"><input type="checkbox" id="skip_prerelease" /> <span data-i18n="embed.dict.t_skip_pre">Skip Discord post on pre-release</span></label>
         </div>
       </div>
     </section>
@@ -150,22 +150,22 @@
       <div class="card-head" data-toggle-panel="sec-playground">
         <div class="head-title">
           <span class="chevron">▾</span>
-          <h2 data-i18n="sec_play">Sample Release Playground</h2>
+          <h2 data-i18n="embed.dict.sec_play">Sample Release Playground</h2>
         </div>
         <div style="display:flex;gap:6px;" onclick="event.stopPropagation()">
           <div class="azu-picker" id="localVerPickerWrap" style="display:none;">
-            <button type="button" class="azu-picker-trigger" id="localVerPickerBtn" title="選擇本機專案版本即時預覽" style="min-width:135px;max-width:200px;">
+            <button type="button" class="azu-picker-trigger" id="localVerPickerBtn" title="選擇本機專案版本即時預覽" data-i18n-title="embed.ui.select_a_local_project_version_for_l" style="min-width:135px;max-width:200px;">
               <span class="azu-picker-lbl" id="localVerPickerLbl">—</span>
               <span aria-hidden="true">▾</span>
             </button>
             <div class="azu-picker-pop right" role="listbox">
-              <input type="text" class="azu-picker-search" id="localVerPickerSearch" placeholder="搜尋專案版本…" autocomplete="off" />
+              <input type="text" class="azu-picker-search" id="localVerPickerSearch" placeholder="搜尋專案版本…" data-i18n-placeholder="embed.ui.search_project_versions" autocomplete="off" />
               <div class="azu-picker-list" id="localVerPickerList"></div>
             </div>
             <select id="localVersionSelect" style="display:none;" aria-hidden="true" tabindex="-1"></select>
           </div>
-          <button class="azu-btn small" id="loadLocalLogBtn" data-i18n="btn_load_local" title="從已追蹤的本機專案載入最新未發版 update.md">載入本機日誌</button>
-          <button class="azu-btn small" id="fetchGhBtn" title="依據下方 Repo 與 Tag 從 GitHub API 抓取實際發版內容" data-i18n="btn_fetch_gh">Load from GitHub</button>
+          <button class="azu-btn small" id="loadLocalLogBtn" data-i18n="embed.dict.btn_load_local" title="從已追蹤的本機專案載入最新未發版 update.md" data-i18n-title="embed.ui.load_the_latest_unreleased_update_md">載入本機日誌</button>
+          <button class="azu-btn small" id="fetchGhBtn" title="依據下方 Repo 與 Tag 從 GitHub API 抓取實際發版內容" data-i18n-title="embed.ui.fetch_real_release_from_github_api_u" data-i18n="embed.dict.btn_fetch_gh">Load from GitHub</button>
         </div>
       </div>
       <div class="card-body">
@@ -176,14 +176,14 @@
           <button class="azu-btn small" data-preset="untagged">Untagged</button>
           <button class="azu-btn small" data-preset="scoped">[SCOPED]</button>
           <button class="azu-btn small" data-preset="prerelease">[PRE-RELEASE]</button>
-          <label class="toggle" style="margin-left:auto;font-size:12px;"><input type="checkbox" id="s_prerelease" /> <span data-i18n="t_sim_pre">Simulate Pre-release</span></label>
+          <label class="toggle" style="margin-left:auto;font-size:12px;"><input type="checkbox" id="s_prerelease" /> <span data-i18n="embed.dict.t_sim_pre">Simulate Pre-release</span></label>
         </div>
         <div class="grid-2" style="margin-bottom:10px;">
-          <div class="field"><label>Repository (owner/repo)</label><input type="text" id="s_repo" value="" placeholder="owner/repo（自動帶入本機專案）" /></div>
-          <div class="field"><label>Release Tag (blank = latest on GitHub)</label><input type="text" id="s_tag" value="" placeholder="EX: U1.7.6（留空取 GitHub 最新版）" /></div>
-          <div class="field"><label>Author Login</label><input type="text" id="s_author" value="" placeholder="留空不顯示作者" /></div>
-          <div class="field"><label>PyPI Package</label><input type="text" id="s_pypi" value="" placeholder="留空不顯示 PyPI 連結" /></div>
-          <div class="field"><label>site_url</label><input type="url" id="s_site" value="" placeholder="留空不顯示網站連結" /></div>
+          <div class="field"><label>Repository (owner/repo)</label><input type="text" id="s_repo" value="" placeholder="owner/repo（自動帶入本機專案）" data-i18n-placeholder="embed.ui.owner_repo_auto_filled_from_local_pr" /></div>
+          <div class="field"><label>Release Tag (blank = latest on GitHub)</label><input type="text" id="s_tag" value="" placeholder="EX: U1.7.6（留空取 GitHub 最新版）" data-i18n-placeholder="embed.ui.ex_u1_7_6_blank_latest_on_github" /></div>
+          <div class="field"><label>Author Login</label><input type="text" id="s_author" value="" placeholder="留空不顯示作者" data-i18n-placeholder="embed.ui.leave_blank_to_hide_author" /></div>
+          <div class="field"><label>PyPI Package</label><input type="text" id="s_pypi" value="" placeholder="留空不顯示 PyPI 連結" data-i18n-placeholder="embed.ui.leave_blank_to_hide_pypi_link" /></div>
+          <div class="field"><label>site_url</label><input type="url" id="s_site" value="" placeholder="留空不顯示網站連結" data-i18n-placeholder="embed.ui.leave_blank_to_hide_website_link" /></div>
           <div class="field"><label>docs_url</label><input type="url" id="s_docs" placeholder="EX: https://docs.example.com" /></div>
           <div class="field"><label>changelog_url</label><input type="url" id="s_changelog" placeholder="EX: https://github.com/org/repo/blob/main/logs" /></div>
           <div class="field"><label>mention_role_id</label><input type="text" id="s_role" placeholder="EX: 123456789012345678" /></div>
@@ -192,20 +192,20 @@
         </div>
         <div class="field">
           <label>Release Body (Markdown)</label>
-          <textarea id="s_body" style="resize:vertical;" placeholder="選擇上方本機版本、從 GitHub 載入，或輸入 Release Markdown 內容..."></textarea>
+          <textarea id="s_body" style="resize:vertical;" placeholder="選擇上方本機版本、從 GitHub 載入，或輸入 Release Markdown 內容..." data-i18n-placeholder="embed.ui.select_a_local_version_above_load_fr"></textarea>
         </div>
         <details class="azu-collapse" style="margin-top:12px;padding:8px 12px;">
-          <summary data-i18n="sum_webhook" style="cursor:pointer;font-weight:600;">Send live test to a Discord Webhook (saved locally in browser only)</summary>
+          <summary data-i18n="embed.dict.sum_webhook" style="cursor:pointer;font-weight:600;">Send live test to a Discord Webhook (saved locally in browser only)</summary>
           <div class="webhook-profile-row">
             <select id="webhookProfileSelect" class="azu-select" aria-label="Webhook Profile"></select>
-            <button type="button" class="azu-btn small" id="saveWebhookProfileBtn" data-i18n="btn_save_wh_profile">儲存設定檔</button>
-            <button type="button" class="azu-btn small danger" id="delWebhookProfileBtn" data-i18n="btn_del_wh_profile">刪除設定檔</button>
+            <button type="button" class="azu-btn small" id="saveWebhookProfileBtn" data-i18n="embed.dict.btn_save_wh_profile">儲存設定檔</button>
+            <button type="button" class="azu-btn small danger" id="delWebhookProfileBtn" data-i18n="embed.dict.btn_del_wh_profile">刪除設定檔</button>
           </div>
           <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
             <input type="url" id="testWebhookUrl" style="flex:2 1 220px;" placeholder="EX: https://discord.com/api/webhooks/..." />
             <input type="text" id="testThreadId" style="flex:1 1 130px;max-width:190px;" placeholder="thread_id" />
-            <button class="azu-btn primary small" id="sendTestBtn" data-i18n="btn_send_test">Send Test</button>
-            <button type="button" class="azu-btn small danger" id="deleteLastTestBtn" data-i18n="btn_del_last_test" style="display:none;">刪除上次測試</button>
+            <button class="azu-btn primary small" id="sendTestBtn" data-i18n="embed.dict.btn_send_test">Send Test</button>
+            <button type="button" class="azu-btn small danger" id="deleteLastTestBtn" data-i18n="embed.dict.btn_del_last_test" style="display:none;">刪除上次測試</button>
           </div>
         </details>
       </div>
@@ -213,37 +213,37 @@
   </div>
 
   <!-- Right Column: Sticky Live Discord Embed Preview -->
-  <div id="emb-splitter" class="azu-splitter" title="拖曳調整欄寬（雙擊重設）"></div>
+  <div id="emb-splitter" class="azu-splitter" title="拖曳調整欄寬（雙擊重設）" data-i18n-title="common.shared.drag_to_resize_columns_double_cl"></div>
   <div class="col preview-col" id="emb-pv-col">
     <section class="card">
       <div class="card-head">
-        <h2 data-i18n="sec_preview">Live Discord Embed Preview</h2>
+        <h2 data-i18n="embed.dict.sec_preview">Live Discord Embed Preview</h2>
         <div style="display:flex;align-items:center;gap:8px;">
           <span class="sub" id="embedSizeReadout">460 × auto px</span>
-          <button class="azu-btn small" id="resetSizeBtn" title="重設 Embed 預覽尺寸" data-i18n="btn_reset_size">Reset Size</button>
+          <button class="azu-btn small" id="resetSizeBtn" title="重設 Embed 預覽尺寸" data-i18n-title="embed.ui.reset_embed_preview_size" data-i18n="embed.dict.btn_reset_size">Reset Size</button>
         </div>
       </div>
       <div class="card-body">
         <div class="emb-inline-bar" id="embInlineBar">
-          <span class="pill emb-preview-repo-pill" id="embPreviewRepoPill" translate="no" style="display:none;" title="目前預覽專案"></span>
-          <span class="emb-inline-lbl" data-i18n="lbl_preview_ver">預覽版本</span>
+          <span class="pill emb-preview-repo-pill" id="embPreviewRepoPill" translate="no" style="display:none;" title="目前預覽專案" data-i18n-title="embed.ui.current_preview_repo"></span>
+          <span class="emb-inline-lbl" data-i18n="embed.dict.lbl_preview_ver">預覽版本</span>
           <div class="azu-picker" id="embVerPickerWrap">
             <button type="button" class="azu-picker-trigger" id="embVerPickerBtn">
               <span class="azu-picker-lbl" id="embVerPickerLbl">-</span><span aria-hidden="true">▾</span>
             </button>
             <div class="azu-picker-pop" id="embVerPickerPop" role="listbox">
-              <input type="text" class="azu-picker-search" id="embVerSearchInput" autocomplete="off" placeholder="搜尋版本號..." />
+              <input type="text" class="azu-picker-search" id="embVerSearchInput" autocomplete="off" placeholder="搜尋版本號..." data-i18n-placeholder="embed.ui.filter_versions" />
               <div class="azu-picker-list" id="embVerPickerList"></div>
             </div>
             <select id="embInlineVerSelect" style="display:none;" aria-hidden="true" tabindex="-1"></select>
           </div>
-          <label class="toggle"><input type="checkbox" id="embInlinePreCheck" /> <span data-i18n="t_sim_pre">模擬 Pre-release</span></label>
-          <button type="button" class="azu-btn small" id="embGotoWorkflowBtn" title="前往 Workflow 設定修改 site_url、banner_url、docs_url 等專案參數" data-i18n="btn_goto_workflow">Workflow 設定 →</button>
+          <label class="toggle"><input type="checkbox" id="embInlinePreCheck" /> <span data-i18n="embed.dict.t_sim_pre">模擬 Pre-release</span></label>
+          <button type="button" class="azu-btn small" id="embGotoWorkflowBtn" title="前往 Workflow 設定修改 site_url、banner_url、docs_url 等專案參數" data-i18n-title="embed.ui.open_workflow_setup_to_edit_site_url" data-i18n="embed.dict.btn_goto_workflow">Workflow 設定 →</button>
         </div>
         <div class="emb-limit-meter" id="embLimitMeter" aria-label="Discord Embed Limits">
-          <span class="emb-limit-pill ok" id="limTotalPill"><span data-i18n="lim_total">總字數</span> <strong id="limTotal">0 / 6000</strong></span>
-          <span class="emb-limit-pill ok" id="limDescPill"><span data-i18n="lim_desc">描述</span> <strong id="limDesc">0 / 4096</strong></span>
-          <span class="emb-limit-pill ok" id="limFieldsPill"><span data-i18n="lim_fields">欄位</span> <strong id="limFields">0 / 25</strong></span>
+          <span class="emb-limit-pill ok" id="limTotalPill"><span data-i18n="embed.dict.lim_total">總字數</span> <strong id="limTotal">0 / 6000</strong></span>
+          <span class="emb-limit-pill ok" id="limDescPill"><span data-i18n="embed.dict.lim_desc">描述</span> <strong id="limDesc">0 / 4096</strong></span>
+          <span class="emb-limit-pill ok" id="limFieldsPill"><span data-i18n="embed.dict.lim_fields">欄位</span> <strong id="limFields">0 / 25</strong></span>
         </div>
         <div class="discord-canvas">
           <div class="dc-msg">
@@ -255,7 +255,7 @@
                 <span class="dc-time">Today at 10:36 AM</span>
               </div>
               <div translate="no" id="dcMention" class="dc-mention" style="display:none;"></div>
-              <div class="dc-embed-wrap" id="dcEmbedWrap" title="拖曳右下角調整尺寸（上限 520 × 760 px）">
+              <div class="dc-embed-wrap" id="dcEmbedWrap" title="拖曳右下角調整尺寸（上限 520 × 760 px）" data-i18n-title="embed.ui.drag_bottom_right_corner_to_resize_m">
                 <div class="dc-embed" id="dcEmbed">
                   <div class="dc-embed-top">
                     <div class="dc-embed-main">
@@ -273,7 +273,7 @@
           </div>
         </div>
         <div class="resize-hint">
-          <span data-i18n="hint_resize">Drag bottom-right corner of the embed to resize (W: 280–520 px, H: 150–760 px)</span>
+          <span data-i18n="embed.dict.hint_resize">Drag bottom-right corner of the embed to resize (W: 280–520 px, H: 150–760 px)</span>
           <span id="unitCounter">0 / 4000 UTF-16 units</span>
         </div>
         <div class="meta-bar" id="metaBar"></div>
@@ -281,7 +281,7 @@
           <summary>
             <span class="raw-json-sum-left">
               <span class="raw-json-chev" aria-hidden="true">▾</span>
-              <span data-i18n="sum_raw_json">Inspect raw Discord JSON payload</span>
+              <span data-i18n="embed.dict.sum_raw_json">Inspect raw Discord JSON payload</span>
             </span>
           </summary>
           <pre translate="no" id="rawJson" style="resize:vertical;overflow:auto;">{}</pre>
@@ -309,12 +309,12 @@
   <div class="guide-modal">
     <div class="guide-head">
       <div class="guide-head-left">
-        <strong id="guideModalTitle">工具使用說明書</strong>
+        <strong id="guideModalTitle" data-i18n="common.shared.tool_user_guide">工具使用說明書</strong>
         <span class="ver-pill" id="guideVersionPill">…</span>
       </div>
-      <button type="button" class="azu-btn small" id="closeGuideBtn" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
+      <button type="button" class="azu-btn small" id="closeGuideBtn" aria-label="關閉" data-i18n-aria="common.action.close" title="關閉" data-i18n-title="common.action.close"><span data-svg="x"></span></button>
     </div>
-    <div class="guide-body" id="guideBody">載入中…</div>
+    <div class="guide-body" id="guideBody" data-i18n="common.status.loading">載入中…</div>
   </div>
 </div>
 

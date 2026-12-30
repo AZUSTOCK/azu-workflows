@@ -5416,7 +5416,9 @@
     "（含本機 Tag）": " (with local Tag)",
     "本機 Tag 刪除失敗：": "Failed to delete local Tag: ",
     "刪除 Release 失敗": "Failed to delete Release",
-    "已刪除 Release": "Deleted Release"
+    "已刪除 Release": "Deleted Release",
+    "展開／收合快速篩選標籤列": "Toggle quick filter chip bar",
+    "互換來源與目標語系": "Swap source and target languages"
   },
   "zh_to_en_patterns": [
     [
@@ -6952,6 +6954,10 @@
       "Archive folder set to $1"
     ],
     [
+      "^已將 (.+) 加入忽略路徑（點「儲存至專案」可寫入 \\.repo_guard\\.json）$",
+      "Added $1 to ignore paths (click \"Save to Repo\" to persist in .repo_guard.json)"
+    ],
+    [
       "^已將\\s+(.+?)\\s+(.+)$",
       "Updated $1"
     ],
@@ -7008,10 +7014,6 @@
       "Shared base updated to $1"
     ],
     [
-      "^已更新共用底座 tools/_azu_base/ 至\\s+(.+)$",
-      "Updated tools/_azu_base/ to $1"
-    ],
-    [
       "^共\\s*(\\d+)\\s*個專案的共用底座可更新$",
       "$1 repo(s) have shared base updates available"
     ],
@@ -7052,8 +7054,20 @@
       "Loaded $1 into form"
     ],
     [
+      "^已建立 Tag (.+)$",
+      "Created tag $1"
+    ],
+    [
       "^已建立\\s+(.+)$",
       "Created $1"
+    ],
+    [
+      "^已更新 (\\d+) 個檔案$",
+      "Updated $1 file(s)"
+    ],
+    [
+      "^已更新 (\\d+) 個檔案，移除 (\\d+) 個舊檔$",
+      "Updated $1 file(s), removed $2 legacy file(s)"
     ],
     [
       "^已更新\\s+(.+)$",
@@ -7564,10 +7578,6 @@
       " (current $1)"
     ],
     [
-      "^發現新版本 ([^\\s（]+)（點擊查看）$",
-      "New release available: $1 (click to inspect)"
-    ],
-    [
       "^目前 ([^\\s]+) ／ 最新 (.+)$",
       "Current $1 / Latest $2"
     ],
@@ -7606,14 +7616,6 @@
     [
       "^動態橋接呼叫範例：(.+)$",
       "Dynamic Bridge Usage Example: $1"
-    ],
-    [
-      "^已更新 (\\d+) 個檔案$",
-      "Updated $1 file(s)"
-    ],
-    [
-      "^已更新 (\\d+) 個檔案，移除 (\\d+) 個舊檔$",
-      "Updated $1 file(s), removed $2 legacy file(s)"
     ],
     [
       "^還原完成（(\\d+) 檔）$",
@@ -7718,10 +7720,6 @@
     [
       "^已在忽略路徑中：(.+)$",
       "Already in ignore paths: $1"
-    ],
-    [
-      "^已將 (.+) 加入忽略路徑（點「儲存至專案」可寫入 \\.repo_guard\\.json）$",
-      "Added $1 to ignore paths (click \"Save to Repo\" to persist in .repo_guard.json)"
     ],
     [
       "^顯示第 (\\d+) 行前後脈絡（單行誤報可在該行尾端加上 # (.+)）$",
@@ -7936,6 +7934,14 @@
       "/ $1 items (inspect & filter on the right)"
     ],
     [
+      "^SW 內引用之本機資源（(.+) 筆）$",
+      "Local Assets Referenced in SW ($1)"
+    ],
+    [
+      "^已清理 (.+) 筆 30 天前舊備份（(.+)）$",
+      "Pruned $1 backups older than 30 days ($2)"
+    ],
+    [
       "^(.+?)\\s*筆(.*)$",
       "$1 items$2"
     ],
@@ -8080,10 +8086,6 @@
       "- Pages: $1 | Avg SEO: $2 | PWA: $3 | AI Bots Blocked: $4 | Sitemap URLs: $5"
     ],
     [
-      "^SW 內引用之本機資源（(.+) 筆）$",
-      "Local Assets Referenced in SW ($1)"
-    ],
-    [
       "^已備份至 (.+) 並還原$",
       "Backed up to $1 and discarded"
     ],
@@ -8110,18 +8112,6 @@
     [
       "^已推送 Tag (.+)$",
       "Pushed tag $1"
-    ],
-    [
-      "^已刪除本機 Tag (.+)$",
-      "Deleted local tag $1"
-    ],
-    [
-      "^已建立 Tag (.+)$",
-      "Created tag $1"
-    ],
-    [
-      "^已清理 (.+) 筆 30 天前舊備份（(.+)）$",
-      "Pruned $1 backups older than 30 days ($2)"
     ],
     [
       "^套用部分還原（已還原 (.+) 區塊）$",
@@ -8252,10 +8242,6 @@
       "Restored $1 file(s) from backup"
     ],
     [
-      "^僅顯示前 (\\d+) 筆樣本（共 (\\d+) 筆），篩選範圍限於目前樣本。$",
-      "Showing first $1 of $2 items; filtering applies to the loaded sample."
-    ],
-    [
       "^（原始 (.+?) → 壓縮後 (.+?)，節省 (.+?)%，共 (\\d+) 檔）$",
       " (raw $1 -> $2, saved $3%, $4 files)"
     ],
@@ -8310,10 +8296,6 @@
     [
       "^本機已存在 Tag (.+?)，直接推送至遠端…$",
       "Tag $1 already exists locally; pushing to remote…"
-    ],
-    [
-      "^已推送 Tag (.+?) 至遠端 origin$",
-      "Pushed tag $1 to origin"
     ],
     [
       "^\\$ gh release create (.+?) --draft \\((\\d+) 資產\\)$",
@@ -9048,11 +9030,11 @@
       "Sent $1 image(s) to EXIF Inspector"
     ],
     [
-      "^掃描完成：(.+) 檔，錯誤 (.+)、警告 (.+)$",
+      "^掃描完成：共 (.+) 檔，錯誤 (.+)、警告 (.+)$",
       "Scan complete: $1 file(s), $2 error(s), $3 warning(s)"
     ],
     [
-      "^掃描完成：共 (.+) 檔，錯誤 (.+)、警告 (.+)$",
+      "^掃描完成：(.+) 檔，錯誤 (.+)、警告 (.+)$",
       "Scan complete: $1 file(s), $2 error(s), $3 warning(s)"
     ],
     [
@@ -15481,6 +15463,8 @@
     "Also delete local Git Tag": "ローカル Git Tag も同時に削除",
     "Failed to delete local Tag: ": "ローカル Tag の削除に失敗しました: ",
     "Failed to delete Release": "Release の削除に失敗しました",
-    "Deleted Release": "Release を削除しました"
+    "Deleted Release": "Release を削除しました",
+    "Toggle quick filter chip bar": "クイックフィルターバーを開閉",
+    "Swap source and target languages": "ソースと言語ターゲットを入れ替え"
   }
 }

@@ -28,16 +28,16 @@
     const mp = $('pwaManifestPanel');
     const sp = $('pwaSwPanel');
     if (!pwa) {
-      mp.innerHTML = '<div style="color:var(--muted);">尚未掃描。</div>';
+      mp.innerHTML = '<div style="color:var(--muted);">' + azuT('seoi.not_scanned_yet', '尚未掃描。') + '</div>';
       sp.innerHTML = '';
       return;
     }
     const m = pwa.manifest || {};
     const sw = pwa.service_worker || {};
-    $('pwaTabScore').textContent = `(${pwa.score || 0} 分)`;
+    $('pwaTabScore').textContent = azuT('seoi.pts', { p1: pwa.score || 0 }, '({p1} 分)');
 
     const fieldsHtml = Object.entries(m.fields || {}).map(([k, v]) =>
-      `<div><code>${esc(k)}</code>：${v ? `<span class="azu-pill ok">${esc(v)}</span>` : '<span class="azu-pill warn">缺少</span>'}</div>`
+      `<div><code>${esc(k)}</code>：${v ? `<span class="azu-pill ok">${esc(v)}</span>` : '<span class="azu-pill warn">' + azuT('common.shared.missing', '缺少') + '</span>'}</div>`
     ).join('');
     const iconsHtml = (m.icons || []).length
       ? `<div class="pwa-icon-grid">${m.icons.map(ic => {
@@ -49,44 +49,44 @@
             <div class="mono" style="word-break:break-all;">${esc(ic.src)}</div>
             <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">
               <span class="azu-pill">${esc(ic.sizes || '-')}</span>
-              <span class="azu-pill ${ic.exists_on_disk ? 'ok' : 'err'}">${ic.exists_on_disk ? '本機存在' : '缺檔'}</span>
+              <span class="azu-pill ${ic.exists_on_disk ? 'ok' : 'err'}">${ic.exists_on_disk ? azuT('seoi.exists_on_disk', '本機存在') : azuT('seoi.missing_2', '缺檔')}</span>
               ${String(ic.purpose || '').includes('maskable') ? '<span class="azu-pill ok">maskable</span>' : ''}
             </div>
           </div>`;
         }).join('')}</div>`
-      : '<div style="color:var(--muted);margin-top:6px;">Manifest 未宣告圖示。</div>';
+      : '<div style="color:var(--muted);margin-top:6px;">' + azuT('seoi.no_icons_declared_in_manifest', 'Manifest 未宣告圖示。') + '</div>';
 
     mp.innerHTML = `
       <div class="site-badges" style="margin-top:0;margin-bottom:8px;">
-        <span class="azu-pill ${m.exists ? 'ok' : 'err'}">Manifest：${m.exists ? esc(m.rel_path) : '缺少'}</span>
-        <span class="azu-pill ${m.linked_in_html ? 'ok' : 'warn'}">HTML link 參照：${m.linked_in_html ? '有' : '未偵測'}</span>
-        <span class="azu-pill ${m.has_192 ? 'ok' : 'warn'}">192x192：${m.has_192 ? '有' : '缺'}</span>
-        <span class="azu-pill ${m.has_512 ? 'ok' : 'warn'}">512x512：${m.has_512 ? '有' : '缺'}</span>
-        <span class="azu-pill ${m.has_maskable ? 'ok' : 'warn'}">maskable：${m.has_maskable ? '有' : '無'}</span>
+        <span class="azu-pill ${m.exists ? 'ok' : 'err'}">Manifest：${m.exists ? esc(m.rel_path) : azuT('common.shared.missing', '缺少')}</span>
+        <span class="azu-pill ${m.linked_in_html ? 'ok' : 'warn'}">${esc(azuT('seoi.html_link_ref_lbl', 'HTML link 參照：'))}${m.linked_in_html ? azuT('seoi.yes_short', '有') : azuT('seoi.not_detected', '未偵測')}</span>
+        <span class="azu-pill ${m.has_192 ? 'ok' : 'warn'}">192x192: ${m.has_192 ? azuT('seoi.yes_short', '有') : azuT('seoi.missing_3', '缺')}</span>
+        <span class="azu-pill ${m.has_512 ? 'ok' : 'warn'}">512x512: ${m.has_512 ? azuT('seoi.yes_short', '有') : azuT('seoi.missing_3', '缺')}</span>
+        <span class="azu-pill ${m.has_maskable ? 'ok' : 'warn'}">maskable: ${m.has_maskable ? azuT('seoi.yes_short', '有') : azuT('seoi.no', '無')}</span>
       </div>
-      <div style="display:flex;flex-direction:column;gap:4px;">${fieldsHtml || '<span style="color:var(--muted);">無可解析欄位</span>'}</div>
-      <div style="margin-top:10px;font-weight:700;">宣告圖示（${(m.icons || []).length} 個）</div>
+      <div style="display:flex;flex-direction:column;gap:4px;">${fieldsHtml || '<span style="color:var(--muted);">' + azuT('seoi.no_parseable_fields', '無可解析欄位') + '</span>'}</div>
+      <div style="margin-top:10px;font-weight:700;">${esc(azuT('seoi.declared_icons_hdr', { p1: (m.icons || []).length }, '宣告圖示（{p1} 個）'))}</div>
       ${iconsHtml}
     `;
 
     const precacheHtml = (sw.precache_assets || []).length
       ? `<ul style="margin:6px 0 0;padding-left:18px;max-height:240px;overflow:auto;">${sw.precache_assets.map(a =>
-          `<li class="mono">${esc(a.path)} <span class="azu-pill ${a.exists_on_disk ? 'ok' : 'err'}" style="font-size:10px;">${a.exists_on_disk ? 'OK' : '缺檔'}</span></li>`
+          `<li class="mono">${esc(a.path)} <span class="azu-pill ${a.exists_on_disk ? 'ok' : 'err'}" style="font-size:10px;">${a.exists_on_disk ? 'OK' : azuT('seoi.missing_2', '缺檔')}</span></li>`
         ).join('')}</ul>`
-      : '<div style="color:var(--muted);margin-top:4px;">未偵測到靜態預快取資源陣列。</div>';
+      : '<div style="color:var(--muted);margin-top:4px;">' + azuT('seoi.no_static_precache_asset_array_detec', '未偵測到靜態預快取資源陣列。') + '</div>';
     const warnsHtml = (pwa.warnings || []).length
       ? `<ul style="margin:8px 0 0;padding-left:18px;color:var(--warn);">${pwa.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>`
-      : '<div style="color:var(--ok);margin-top:8px;">PWA Manifest 與 Service Worker 檢查項目皆通過。</div>';
+      : '<div style="color:var(--ok);margin-top:8px;">' + azuT('seoi.all_pwa_manifest_and_service_worker', 'PWA Manifest 與 Service Worker 檢查項目皆通過。') + '</div>';
 
     sp.innerHTML = `
       <div class="site-badges" style="margin-top:0;margin-bottom:8px;">
-        <span class="azu-pill ${sw.exists ? 'ok' : 'warn'}">SW 檔案：${sw.exists ? esc(sw.rel_path) : '缺少'}</span>
-        <span class="azu-pill ${(sw.registered_in || []).length ? 'ok' : 'warn'}">註冊呼叫：${(sw.registered_in || []).length ? esc(sw.registered_in.join(', ')) : '未偵測'}</span>
+        <span class="azu-pill ${sw.exists ? 'ok' : 'warn'}">${esc(azuT('seoi.sw_file_lbl', 'SW 檔案：'))}${sw.exists ? esc(sw.rel_path) : azuT('common.shared.missing', '缺少')}</span>
+        <span class="azu-pill ${(sw.registered_in || []).length ? 'ok' : 'warn'}">${esc(azuT('seoi.sw_reg_lbl', '註冊呼叫：'))}${(sw.registered_in || []).length ? esc(sw.registered_in.join(', ')) : azuT('seoi.not_detected', '未偵測')}</span>
       </div>
-      ${(sw.cache_names || []).length ? `<div><b>快取名稱：</b><code>${esc(sw.cache_names.join(', '))}</code></div>` : ''}
-      <div style="margin-top:8px;font-weight:700;"><span>SW 內引用之本機資源</span> <span style="color:var(--muted);font-weight:400;">(${sw.precache_assets ? sw.precache_assets.length : 0})</span></div>
+      ${(sw.cache_names || []).length ? `<div><b>${azuT('seoi.cache_name', '快取名稱：')}</b><code>${esc(sw.cache_names.join(', '))}</code></div>` : ''}
+      <div style="margin-top:8px;font-weight:700;"><span>${azuT('seoi.local_assets_referenced_in_sw', 'SW 內引用之本機資源')}</span> <span style="color:var(--muted);font-weight:400;">(${sw.precache_assets ? sw.precache_assets.length : 0})</span></div>
       ${precacheHtml}
-      <div style="margin-top:10px;font-weight:700;">PWA 提醒項目</div>
+      <div style="margin-top:10px;font-weight:700;">${azuT('seoi.pwa_advisories', 'PWA 提醒項目')}</div>
       ${warnsHtml}
     `;
   }
@@ -95,7 +95,7 @@
     const box = $('cardPreview');
     const det = $('pageDetail');
     if (!page) {
-      box.innerHTML = '<div style="padding:18px;color:var(--muted);text-align:center;">請從左側選擇一個 HTML 頁面。</div>';
+      box.innerHTML = '<div style="padding:18px;color:var(--muted);text-align:center;">' + azuT('seoi.select_an_html_page_from_the_left', '請從左側選擇一個 HTML 頁面。') + '</div>';
       det.innerHTML = '';
       if ($('seoDraftTitle') && $('seoDraftDesc')) {
         $('seoDraftTitle').value = '';
@@ -104,20 +104,20 @@
       }
       return;
     }
-    const title = page.og.title || page.twitter.title || page.title || '(未設定標題)';
+    const title = page.og.title || page.twitter.title || page.title || azuT('seoi.no_title', '(未設定標題)');
     if ($('seoDraftTitle') && $('seoDraftDesc')) {
       $('seoDraftTitle').value = (page.og.title || page.twitter.title || page.title || '');
       $('seoDraftDesc').value = (page.og.description || page.twitter.description || page.description || '');
       if (typeof syncSeoDraftCounters === 'function') syncSeoDraftCounters();
     }
-    const desc = page.og.description || page.twitter.description || page.description || '(未設定描述)';
+    const desc = page.og.description || page.twitter.description || page.description || azuT('seoi.no_description', '(未設定描述)');
     const site = page.og.site_name || page.og.url || page.canonical || page.rel_path;
     const imgSrc = page.local_og_image
       ? `/api/seo/asset?target_dir=${encodeURIComponent(state.targetDir)}&rel=${encodeURIComponent(page.local_og_image)}`
       : '';
     const imgHtml = imgSrc
       ? `<img class="social-card-img" src="${imgSrc}" alt="OG preview" />`
-      : `<div class="social-card-empty">${page.og.image ? '外部圖片（未於本機找到對應檔）' : '尚未設定 og:image'}</div>`;
+      : `<div class="social-card-empty">${page.og.image ? azuT('seoi.external_img_not_local', '外部圖片（未於本機找到對應檔）') : azuT('seoi.og_image_not_set', '尚未設定 og:image')}</div>`;
 
     if (state.platform === 'discord') {
       box.innerHTML = `<div class="discord-embed-mock">
@@ -138,18 +138,18 @@
     }
 
     const exemptHtml = page.excluded
-      ? `<div class="exempt-banner">此頁面歸類為非公開／略過評分（${esc(page.exclude_reason || '略過')}），不計入全站平均 SEO 分數。</div>`
+      ? `<div class="exempt-banner">${esc(azuT('seoi.exempt_banner_text', { p1: page.exclude_reason || azuT('common.shared.skip', '略過') }, '此頁面歸類為非公開／略過評分（{p1}），不計入全站平均 SEO 分數。'))}</div>`
       : (page.is_share_page
-        ? '<div class="exempt-banner">此頁面為公開 OG 分享頁（帶 <code>noindex, follow</code> 以避免重複收錄轉址殼），仍納入社群卡片與 Meta 品質評分。</div>'
+        ? `<div class="exempt-banner">${azuT('seoi.share_page_banner_html', '此頁面為公開 OG 分享頁（帶 <code>noindex, follow</code> 以避免重複收錄轉址殼），仍納入社群卡片與 Meta 品質評分。')}</div>`
         : '');
     const errs = Array.isArray(page.errors) ? page.errors : [];
     const advs = Array.isArray(page.advice) ? page.advice : (errs.length ? [] : (page.warnings || []));
     const issuesHtml = (errs.length || advs.length)
       ? [
-          errs.length ? `<div style="margin-top:8px;font-weight:700;color:var(--err);">必要修正 (${errs.length})</div><ul style="margin:3px 0 0;padding-left:18px;color:var(--err);">${errs.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : '',
-          advs.length ? `<div style="margin-top:8px;font-weight:700;color:var(--warn);">建議優化 (${advs.length})</div><ul style="margin:3px 0 0;padding-left:18px;color:var(--warn);">${advs.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : '',
+          errs.length ? `<div style="margin-top:8px;font-weight:700;color:var(--err);">${esc(azuT('seoi.required_fixes_hdr', { p1: errs.length }, '必要修正 ({p1})'))}</div><ul style="margin:3px 0 0;padding-left:18px;color:var(--err);">${errs.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : '',
+          advs.length ? `<div style="margin-top:8px;font-weight:700;color:var(--warn);">${esc(azuT('seoi.recommended_opt_hdr', { p1: advs.length }, '建議優化 ({p1})'))}</div><ul style="margin:3px 0 0;padding-left:18px;color:var(--warn);">${advs.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : '',
         ].join('')
-      : '<div style="color:var(--ok);margin-top:8px;">此頁面的主要 Meta / OG / Favicon 標籤皆完整。</div>';
+      : '<div style="color:var(--ok);margin-top:8px;">' + azuT('seoi.primary_meta_og_favicon_tags_are_com', '此頁面的主要 Meta / OG / Favicon 標籤皆完整。') + '</div>';
 
     det.innerHTML = `
       <div style="font-family:var(--font-mono);font-size:11.5px;color:var(--muted);">${esc(page.rel_path)}</div>
@@ -182,15 +182,15 @@
       const prev = state.groupFilter;
       const gMap = new Map();
       all.forEach(p => {
-        const g = p.group || '根目錄';
+        const g = p.group || azuT('seoi.root_directory', '根目錄');
         gMap.set(g, (gMap.get(g) || 0) + 1);
       });
       const groups = Array.from(gMap.entries()).sort((a, b) => {
-        if (a[0] === '根目錄') return -1;
-        if (b[0] === '根目錄') return 1;
+        if (a[0] === azuT('seoi.root_directory', '根目錄')) return -1;
+        if (b[0] === azuT('seoi.root_directory', '根目錄')) return 1;
         return a[0].localeCompare(b[0]);
       });
-      grpSel.innerHTML = `<option value="all">全部目錄分類 (${all.length})</option>` +
+      grpSel.innerHTML = `<option value="all">${esc(azuT('seoi.all_dir_groups', { p1: all.length }, '全部目錄分類 ({p1})'))}</option>` +
         groups.map(([g, n]) => `<option value="${esc(g)}">${esc(g)} (${n})</option>`).join('');
       grpSel.value = gMap.has(prev) ? prev : 'all';
       state.groupFilter = grpSel.value;
@@ -200,18 +200,18 @@
   function renderPageRowHtml(p, displayPath) {
     let badgeHtml;
     if (p.excluded) {
-      badgeHtml = `<span class="azu-pill" style="flex:0 0 auto;font-size:11px;opacity:.8;" title="${esc(p.exclude_reason || '略過')}">略過 · ${esc(p.exclude_reason || '非公開')}</span>`;
+      badgeHtml = `<span class="azu-pill" style="flex:0 0 auto;font-size:11px;opacity:.8;" title="${esc(p.exclude_reason || azuT('common.shared.skip', '略過'))}">${esc(azuT('seoi.skip_reason_pill', { p1: p.exclude_reason || azuT('seoi.private', '非公開') }, '略過 · {p1}'))}</span>`;
     } else {
       const cls = p.score >= 90 ? 'ok' : (p.score >= 70 ? 'warn' : 'err');
       const shareTag = p.is_share_page
-        ? '<span class="azu-pill" style="flex:0 0 auto;font-size:10px;opacity:.85;" title="公開 OG 分享頁 (noindex, follow)">分享頁</span>'
+        ? `<span class="azu-pill" style="flex:0 0 auto;font-size:10px;opacity:.85;" title="${esc(azuT('seoi.share_page_tip', '公開 OG 分享頁 (noindex, follow)'))}">${esc(azuT('seoi.share_page_pill', '分享頁'))}</span>`
         : '';
-      badgeHtml = `<span style="display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;">${shareTag}<span class="azu-pill ${cls}" style="font-size:11px;">${p.score} 分</span></span>`;
+      badgeHtml = `<span style="display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;">${shareTag}<span class="azu-pill ${cls}" style="font-size:11px;">${esc(azuT('seoi.score_pts', { p1: p.score }, '{p1} 分'))}</span></span>`;
     }
     return `<div class="azu-list-item${p.rel_path === state.selectedRel ? ' active' : ''}" data-rel="${esc(p.rel_path)}">
       <div style="min-width:0;flex:1;">
         <div style="font-family:var(--font-mono);font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(p.rel_path)}">${esc(displayPath || p.rel_path)}</div>
-        <div style="font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.title || '(無標題)')}</div>
+        <div style="font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.title || azuT('seoi.untitled', '(無標題)'))}</div>
       </div>
       ${badgeHtml}
     </div>`;
@@ -260,7 +260,7 @@
 
     const nodes = [];
     if (rootFiles.length) {
-      nodes.push({ name: '根目錄', key: '__root__', children: new Map(), files: rootFiles });
+      nodes.push({ name: azuT('seoi.root_directory', '根目錄'), key: '__root__', children: new Map(), files: rootFiles });
     }
     Array.from(topFolders.values())
       .sort((a, b) => a.name.localeCompare(b.name))
@@ -282,9 +282,9 @@
     const avg = audited.length ? Math.round(audited.reduce((acc, x) => acc + x.score, 0) / audited.length) : null;
     const isOpen = forceOpen || !state.collapsedGroups.has(node.key);
     const metaBadges = [
-      `<span>${allPages.length} 頁</span>`,
-      avg != null ? `<span class="azu-pill ${avg >= 90 ? 'ok' : (avg >= 70 ? 'warn' : 'err')}" style="font-size:10px;">均 ${avg} 分</span>` : '<span class="azu-pill" style="font-size:10px;">略過</span>',
-      fixCnt ? `<span class="azu-pill warn" style="font-size:10px;">待修 ${fixCnt}</span>` : '',
+      `<span>${esc(azuT('seoi.page_count_unit', { p1: allPages.length }, '{p1} 頁'))}</span>`,
+      avg != null ? `<span class="azu-pill ${avg >= 90 ? 'ok' : (avg >= 70 ? 'warn' : 'err')}" style="font-size:10px;">${esc(azuT('seoi.avg_score_pill', { p1: avg }, '均 {p1} 分'))}</span>` : '<span class="azu-pill" style="font-size:10px;">' + azuT('common.shared.skip', '略過') + '</span>',
+      fixCnt ? `<span class="azu-pill warn" style="font-size:10px;">${esc(azuT('seoi.to_fix_pill', { p1: fixCnt }, '待修 {p1}'))}</span>` : '',
     ].join('');
     const childHtml = Array.from(node.children.values())
       .sort((a, b) => a.name.localeCompare(b.name))
@@ -327,7 +327,7 @@
       if (state.statusFilter === 'fix' && !isFixCandidate(p)) return false;
       if (state.statusFilter === 'good' && (p.excluded || p.score < 90 || (p.warnings || []).length > 0)) return false;
       if (state.statusFilter === 'exempt' && !p.excluded) return false;
-      if (state.groupFilter !== 'all' && (p.group || '根目錄') !== state.groupFilter) return false;
+      if (state.groupFilter !== 'all' && (p.group || azuT('seoi.root_directory', '根目錄')) !== state.groupFilter) return false;
       if (!q) return true;
       const hay = `${p.rel_path} ${p.title || ''} ${p.group || ''} ${p.exclude_reason || ''} ${(p.warnings || []).join(' ')}`.toLowerCase();
       return hay.includes(q);
@@ -339,7 +339,7 @@
       rows.sort((a, b) => (a.excluded ? 1 : 0) - (b.excluded ? 1 : 0) || b.score - a.score || a.rel_path.localeCompare(b.rel_path));
     }
 
-    $('pageCount').textContent = `（${rows.length} / ${state.pages.length} 頁）`;
+    $('pageCount').textContent = azuT('seoi.pages', { p1: rows.length, p2: state.pages.length }, '（{p1} / {p2} 頁）');
     const list = $('pageList');
     const expBtn = $('btnExpandGroups');
     const colBtn = $('btnCollapseGroups');
@@ -347,7 +347,7 @@
     if (colBtn) colBtn.hidden = state.listMode !== 'grouped';
 
     if (!rows.length) {
-      list.innerHTML = '<div style="padding:18px;color:var(--muted);text-align:center;">找不到符合條件的 HTML 頁面。</div>';
+      list.innerHTML = '<div style="padding:18px;color:var(--muted);text-align:center;">' + azuT('seoi.no_matching_html_pages_found', '找不到符合條件的 HTML 頁面。') + '</div>';
       return;
     }
 
@@ -382,21 +382,21 @@
       state.pages = r.pages || [];
       const s = r.summary || {};
       const sf = r.site_files || {};
-      const exSub = s.excluded_count ? `（計分 ${s.audited_count || 0} / 略過 ${s.excluded_count}）` : '';
+      const exSub = s.excluded_count ? azuT('seoi.scored_skipped', { p1: s.audited_count || 0, p2: s.excluded_count }, '（計分 {p1} / 略過 {p2}）') : '';
       $('statsRow').innerHTML = `
-        <div class="azu-stat" title="${esc(exSub)}"><b>${s.page_count || 0}</b><span>掃描頁面數</span></div>
-        <div class="azu-stat" title="僅計算公開計分頁面"><b>${s.avg_score || 0}</b><span>平均 SEO 分數</span></div>
-        <div class="azu-stat"><b>${s.pwa_score || 0}</b><span>PWA 分數</span></div>
-        <div class="azu-stat"><b>${s.ai_bots_blocked || 0}</b><span>已擋 AI 爬蟲</span></div>
-        <div class="azu-stat"><b>${s.sitemap_urls || 0}</b><span>Sitemap 網址</span></div>
+        <div class="azu-stat" title="${esc(exSub)}"><b>${s.page_count || 0}</b><span>${azuT('seoi.pages_scanned', '掃描頁面數')}</span></div>
+        <div class="azu-stat" title="${azuT('seoi.public_audited_pages_only', '僅計算公開計分頁面')}"><b>${s.avg_score || 0}</b><span>${azuT('seoi.avg_seo_score', '平均 SEO 分數')}</span></div>
+        <div class="azu-stat"><b>${s.pwa_score || 0}</b><span>${azuT('seoi.pwa_score', 'PWA 分數')}</span></div>
+        <div class="azu-stat"><b>${s.ai_bots_blocked || 0}</b><span>${azuT('seoi.ai_bots_blocked', '已擋 AI 爬蟲')}</span></div>
+        <div class="azu-stat"><b>${s.sitemap_urls || 0}</b><span>${azuT('seoi.sitemap_urls', 'Sitemap 網址')}</span></div>
       `;
       const rb = sf.robots || {};
       const sm = sf.sitemap || {};
       $('siteBadges').innerHTML = [
-        `<span class="azu-pill ${rb.exists ? 'ok' : 'warn'}">robots.txt：${rb.exists ? `已設（擋 ${(rb.ai_bots_blocked || []).length} 隻 AI 爬蟲）` : '缺少'}</span>`,
-        `<span class="azu-pill ${sm.exists ? ((sm.missing_on_disk || []).length ? 'warn' : 'ok') : 'warn'}">sitemap.xml：${sm.exists ? `${sm.url_count} 筆${(sm.missing_on_disk || []).length ? `（${sm.missing_on_disk.length} 筆本機無檔）` : ''}` : '缺少'}</span>`,
-        `<span class="azu-pill ${sf.feed_exists ? 'ok' : ''}">RSS / Atom Feed：${sf.feed_exists ? '有' : '無'}</span>`,
-        `<span class="azu-pill ${sf.not_found_exists ? 'ok' : 'warn'}">404.html：${sf.not_found_exists ? '有' : '缺少'}</span>`,
+        `<span class="azu-pill ${rb.exists ? 'ok' : 'warn'}">robots.txt：${rb.exists ? azuT('seoi.configured_ai_crawler_s_blocked', { p1: (rb.ai_bots_blocked || []).length }, '已設（擋 {p1} 隻 AI 爬蟲）') : azuT('common.shared.missing', '缺少')}</span>`,
+        `<span class="azu-pill ${sm.exists ? ((sm.missing_on_disk || []).length ? 'warn' : 'ok') : 'warn'}">sitemap.xml：${sm.exists ? azuT('seoi.item_s', { p1: sm.url_count, p2: (sm.missing_on_disk || []).length ? azuT('seoi.missing_locally', { p1: sm.missing_on_disk.length }, '（{p1} 筆本機無檔）') : '' }, '{p1} 筆{p2}') : azuT('common.shared.missing', '缺少')}</span>`,
+        `<span class="azu-pill ${sf.feed_exists ? 'ok' : ''}">RSS / Atom Feed: ${sf.feed_exists ? azuT('seoi.yes_short', '有') : azuT('seoi.no', '無')}</span>`,
+        `<span class="azu-pill ${sf.not_found_exists ? 'ok' : 'warn'}">404.html: ${sf.not_found_exists ? azuT('seoi.yes_short', '有') : azuT('common.shared.missing', '缺少')}</span>`,
         sf.cname ? `<span class="azu-pill ok">CNAME：${esc(sf.cname)}</span>` : '',
       ].join('');
       if (typeof window.azuApplyI18n === 'function') {
@@ -414,7 +414,7 @@
       } else {
         renderPreview(null);
       }
-    } catch (err) { toast(err.message || '掃描失敗', true); }
+    } catch (err) { toast(err.message || azuT('common.shared.scan_failed', '掃描失敗'), true); }
   }
 
   document.querySelectorAll('[data-view]').forEach(btn => {
@@ -460,25 +460,25 @@
   }
   $('copyMdBtn').onclick = async () => {
     const r = state.lastReport;
-    if (!r) { toast('請先執行掃描', true); return; }
+    if (!r) { toast(azuT('common.shared.please_run_a_scan_first', '請先執行掃描'), true); return; }
     const s = r.summary || {};
     const pwa = r.pwa || {};
     const warns = (r.pages || []).filter(p => !p.excluded && (p.warnings || []).length).slice(0, 20)
-      .map(p => `- \`${p.rel_path}\` (${p.score} 分): ${p.warnings.join('、')}`);
+      .map(p => azuT('seoi.pts_2', { p1: p.rel_path, p2: p.score, p3: p.warnings.join('、') }, '- \\`{p1}\\` ({p2} 分): {p3}'));
     const pwaWarns = (pwa.warnings || []).map(w => `- ${w}`);
     const md = [
-      '## Meta / OG、PWA 與 SEO 檢查報告',
-      `- 掃描頁面：${s.page_count || 0}（計分 ${s.audited_count || 0} / 略過 ${s.excluded_count || 0}）｜平均 SEO 分數：${s.avg_score || 0}｜PWA 分數：${s.pwa_score || 0}｜已擋 AI 爬蟲：${s.ai_bots_blocked || 0}｜Sitemap 網址：${s.sitemap_urls || 0}`,
-      ...(pwaWarns.length ? ['', '### PWA / Manifest 提醒', ...pwaWarns] : []),
-      ...(warns.length ? ['', '### 待補強頁面（前 20 筆）', ...warns] : []),
+      azuT('seoi.meta_og_pwa_seo_inspection_report', '## Meta / OG、PWA 與 SEO 檢查報告'),
+      azuT('seoi.scanned_pages_scored_skipped_avg_seo', { p1: s.page_count || 0, p2: s.audited_count || 0, p3: s.excluded_count || 0, p4: s.avg_score || 0, p5: s.pwa_score || 0, p6: s.ai_bots_blocked || 0, p7: s.sitemap_urls || 0 }, '- 掃描頁面：{p1}（計分 {p2} / 略過 {p3}）｜平均 SEO 分數：{p4}｜PWA 分數：{p5}｜已擋 AI 爬蟲：{p6}｜Sitemap 網址：{p7}'),
+      ...(pwaWarns.length ? ['', azuT('seoi.pwa_manifest_advisories', '### PWA / Manifest 提醒'), ...pwaWarns] : []),
+      ...(warns.length ? ['', azuT('seoi.pages_needing_attention_top_20', '### 待補強頁面（前 20 筆）'), ...warns] : []),
     ].join('\n');
     const ok = await window.azuCopyText(md);
-    toast(ok ? '已複製 Markdown 報告' : '無法存取剪貼簿', !ok);
+    toast(ok ? azuT('common.msg.copied_markdown_report', '已複製 Markdown 報告') : azuT('common.shared.unable_to_access_clipboard', '無法存取剪貼簿'), !ok);
   };
   $('dlJsonBtn').onclick = () => {
-    if (!state.lastReport) { toast('請先執行掃描', true); return; }
+    if (!state.lastReport) { toast(azuT('common.shared.please_run_a_scan_first', '請先執行掃描'), true); return; }
     window.azuDownloadFile('seo_inspector_report.json', state.lastReport, 'application/json');
-    toast('已下載 JSON 報告');
+    toast(azuT('common.shared.downloaded_json_report', '已下載 JSON 報告'));
   };
   $('scanBtn').onclick = runScan;
   $('pageFilter').oninput = renderList;
@@ -508,3 +508,5 @@
   }
   if ($('seoDraftTitle')) $('seoDraftTitle').addEventListener('input', syncSeoDraftCounters);
   if ($('seoDraftDesc')) $('seoDraftDesc').addEventListener('input', syncSeoDraftCounters);
+
+window.addEventListener('azu:langchange', () => { try { updateFilterCounters(); renderList(); renderPwa(); renderPreview(); } catch (_) {} });

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="azu-base-ui" content="1" />
-  <title>AZUSTOCK · Meta / OG、PWA 與 SEO 檢查器</title>
+  <title data-i18n="seoi.ui.azustock_meta_og_pwa_seo_inspector">AZUSTOCK · Meta / OG、PWA 與 SEO 檢查器</title>
   <style>
     .seo-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
     .seo-split { display: grid; grid-template-columns: minmax(0, 1fr) 10px var(--split-right, 410px); gap: 0; margin-top: 12px; align-items: stretch; }
@@ -47,29 +47,29 @@
       <div class="azu-row" style="justify-content:space-between;align-items:center;">
         <div>
           <h1 style="margin:0;font-size:17px;display:flex;align-items:center;gap:8px;">
-            <span data-svg="globe"></span><span>Meta / OG、PWA 與 SEO 檢查器</span>
+            <span data-svg="globe"></span><span data-i18n="seoi.ui.meta_og_pwa_seo_inspector">Meta / OG、PWA 與 SEO 檢查器</span>
           </h1>
         </div>
         <div class="azu-row" style="gap:6px;">
           <div class="azu-more-drawer" data-azu-drawer>
             <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> 更多</button>
-            <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
-              <button type="button" id="copyMdBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 Markdown</span></button>
-              <button type="button" id="dlJsonBtn" class="azu-btn small"><span data-svg="download"></span><span>下載 JSON</span></button>
-              <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="seo-inspector"><span data-svg="book"></span><span>使用說明書</span></button>
+            <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作" data-i18n-aria="common.shared.more_actions">
+              <button type="button" id="copyMdBtn" class="azu-btn small"><span data-svg="copy"></span><span data-i18n="common.shared.copy_markdown">複製 Markdown</span></button>
+              <button type="button" id="dlJsonBtn" class="azu-btn small"><span data-svg="download"></span><span data-i18n="common.shared.download_json">下載 JSON</span></button>
+              <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="seo-inspector"><span data-svg="book"></span><span data-i18n="common.shared.user_guide">使用說明書</span></button>
             </div>
           </div>
-          <button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span>掃描網站</span></button>
+          <button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span data-i18n="seoi.ui.scan_site">掃描網站</span></button>
         </div>
       </div>
       <div class="azu-row" style="margin-top:10px;gap:8px;flex-wrap:wrap;">
         <select id="repoSel" class="azu-select" style="max-width:260px;"></select>
-        <input id="targetDir" class="azu-input mono" style="flex:1;min-width:220px;" placeholder="輸入靜態網站專案路徑…" />
+        <input id="targetDir" class="azu-input mono" style="flex:1;min-width:220px;" placeholder="輸入靜態網站專案路徑…" data-i18n-placeholder="seoi.ui.enter_static_site_repository_path" />
       </div>
       <div id="statsRow" class="azu-stats" style="margin-top:10px;"></div>
       <div id="siteBadges" class="site-badges"></div>
       <div class="seo-tabs">
-        <button type="button" class="azu-btn small primary" data-view="seo"><span data-svg="doc"></span><span>HTML 頁面與社群卡片</span></button>
+        <button type="button" class="azu-btn small primary" data-view="seo"><span data-svg="doc"></span><span data-i18n="seoi.ui.html_pages_social_cards">HTML 頁面與社群卡片</span></button>
         <button type="button" class="azu-btn small" data-view="pwa"><span data-svg="smartphone"></span><span>PWA / Manifest 與 Service Worker <span id="pwaTabScore"></span></span></button>
       </div>
     </div>
@@ -80,21 +80,21 @@
           <div class="list-toolbar-row">
             <strong style="font-size:13px;">HTML 頁面稽核清單 <span id="pageCount" style="color:var(--muted);font-weight:400;"></span></strong>
             <div class="azu-row" style="gap:4px;">
-              <button type="button" id="btnViewGrouped" class="azu-btn small primary" data-list-mode="grouped">目錄分組</button>
-              <button type="button" id="btnViewFlat" class="azu-btn small" data-list-mode="flat">平面清單</button>
-              <button type="button" id="btnExpandGroups" class="azu-btn small">展開</button>
-              <button type="button" id="btnCollapseGroups" class="azu-btn small">收合</button>
+              <button type="button" id="btnViewGrouped" class="azu-btn small primary" data-list-mode="grouped" data-i18n="seoi.ui.group_by_folder">目錄分組</button>
+              <button type="button" id="btnViewFlat" class="azu-btn small" data-list-mode="flat" data-i18n="seoi.ui.flat_list">平面清單</button>
+              <button type="button" id="btnExpandGroups" class="azu-btn small" data-i18n="common.shared.expand">展開</button>
+              <button type="button" id="btnCollapseGroups" class="azu-btn small" data-i18n="common.shared.collapse">收合</button>
             </div>
           </div>
           <div class="list-toolbar-row">
-            <input id="pageFilter" class="azu-input" style="flex:1;min-width:160px;" placeholder="搜尋路徑、標題或提醒關鍵字…" />
+            <input id="pageFilter" class="azu-input" style="flex:1;min-width:160px;" placeholder="搜尋路徑、標題或提醒關鍵字…" data-i18n-placeholder="seoi.ui.search_path_title_or_warning" />
             <select id="groupFilter" class="azu-select" style="max-width:165px;">
-              <option value="all">全部目錄分類</option>
+              <option value="all" data-i18n="seoi.ui.all_folders">全部目錄分類</option>
             </select>
             <select id="pageSort" class="azu-select" style="max-width:135px;">
-              <option value="path">路徑排序</option>
-              <option value="score_asc">分數低 → 高</option>
-              <option value="score_desc">分數高 → 低</option>
+              <option value="path" data-i18n="seoi.ui.sort_by_path">路徑排序</option>
+              <option value="score_asc" data-i18n="seoi.ui.score_low_high">分數低 → 高</option>
+              <option value="score_desc" data-i18n="seoi.ui.score_high_low">分數高 → 低</option>
             </select>
           </div>
           <div id="statusPills" class="status-pills">
@@ -106,11 +106,11 @@
         </div>
         <div id="pageList" class="azu-resizable-box" data-resize-h-key="seo-page-list" style="height:480px;overflow-y:auto;"></div>
       </div>
-      <div class="azu-splitter" data-split-key="seo-main" data-split-side="right" data-split-min="300" data-split-max="560" data-split-other-min="280" title="拖曳調整欄寬（雙擊重設）"></div>
+      <div class="azu-splitter" data-split-key="seo-main" data-split-side="right" data-split-min="300" data-split-max="560" data-split-other-min="280" title="拖曳調整欄寬（雙擊重設）" data-i18n-title="common.shared.drag_to_resize_columns_double_cl"></div>
 
       <div class="azu-card">
         <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <strong style="font-size:13px;">社群分享卡片預覽</strong>
+          <strong style="font-size:13px;" data-i18n="seoi.ui.social_share_card_preview">社群分享卡片預覽</strong>
           <div class="azu-row" style="gap:4px;">
             <button type="button" class="azu-btn small primary" data-plat="x">X / Twitter</button>
             <button type="button" class="azu-btn small" data-plat="discord">Discord</button>
@@ -120,17 +120,17 @@
         <div id="pageDetail" style="margin-top:10px;font-size:12px;"></div>
         <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
           <div class="azu-row" style="justify-content:space-between;margin-bottom:6px;">
-            <strong style="font-size:12.5px;">Meta 文案字數試算</strong>
-            <span style="font-size:11px;color:var(--muted);">切換左側頁面會自動帶入</span>
+            <strong style="font-size:12.5px;" data-i18n="seoi.ui.meta_copy_length_scratchpad">Meta 文案字數試算</strong>
+            <span style="font-size:11px;color:var(--muted);" data-i18n="seoi.ui.auto_filled_when_selecting_a_page">切換左側頁面會自動帶入</span>
           </div>
           <div style="display:flex;flex-direction:column;gap:6px;">
             <div>
-              <div class="azu-row" style="justify-content:space-between;font-size:11px;margin-bottom:2px;"><span>Title（建議 30–60 字）</span><span id="seoTitleCnt" class="mono">0 / 60</span></div>
-              <input id="seoDraftTitle" class="azu-input" placeholder="試寫網頁標題…" />
+              <div class="azu-row" style="justify-content:space-between;font-size:11px;margin-bottom:2px;"><span data-i18n="seoi.ui.title_recommended_30_60_chars">Title（建議 30–60 字）</span><span id="seoTitleCnt" class="mono">0 / 60</span></div>
+              <input id="seoDraftTitle" class="azu-input" placeholder="試寫網頁標題…" data-i18n-placeholder="seoi.ui.draft_page_title" />
             </div>
             <div>
-              <div class="azu-row" style="justify-content:space-between;font-size:11px;margin-bottom:2px;"><span>Description（建議 70–160 字）</span><span id="seoDescCnt" class="mono">0 / 160</span></div>
-              <textarea id="seoDraftDesc" class="azu-textarea" rows="2" placeholder="試寫網頁描述…"></textarea>
+              <div class="azu-row" style="justify-content:space-between;font-size:11px;margin-bottom:2px;"><span data-i18n="seoi.ui.description_recommended_70_160_chars">Description（建議 70–160 字）</span><span id="seoDescCnt" class="mono">0 / 160</span></div>
+              <textarea id="seoDraftDesc" class="azu-textarea" rows="2" placeholder="試寫網頁描述…" data-i18n-placeholder="seoi.ui.draft_page_description"></textarea>
             </div>
           </div>
         </div>
@@ -139,11 +139,11 @@
 
     <div id="view-pwa" class="pwa-grid" style="display:none;">
       <div class="azu-card">
-        <strong style="font-size:13.5px;">Web App Manifest 檢查</strong>
+        <strong style="font-size:13.5px;" data-i18n="seoi.ui.web_app_manifest_audit">Web App Manifest 檢查</strong>
         <div id="pwaManifestPanel" style="margin-top:8px;font-size:12px;"></div>
       </div>
       <div class="azu-card">
-        <strong style="font-size:13.5px;">Service Worker 與預快取資源檢查</strong>
+        <strong style="font-size:13.5px;" data-i18n="seoi.ui.service_worker_precache_audit">Service Worker 與預快取資源檢查</strong>
         <div id="pwaSwPanel" style="margin-top:8px;font-size:12px;"></div>
       </div>
     </div>

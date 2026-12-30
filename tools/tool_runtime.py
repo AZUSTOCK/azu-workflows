@@ -980,6 +980,50 @@ _MODAL_TRIGGER_TOKENS = (
 )
 
 
+
+def _flatten_locale_dict(obj: object, prefix: str = "") -> dict[str, str]:
+    out: dict[str, str] = {}
+    if not isinstance(obj, dict):
+        return out
+    for k, v in obj.items():
+        key = f"{prefix}.{k}" if prefix else str(k)
+        if isinstance(v, dict):
+            out.update(_flatten_locale_dict(v, key))
+        elif isinstance(v, str):
+            out[key] = v
+    return out
+
+
+def _locale_files_for_base(base: Path) -> tuple[Path, ...]:
+    loc_dir = base / "locales"
+    if not loc_dir.is_dir():
+        return ()
+    return tuple(sorted(p for p in loc_dir.glob("*.json") if p.is_file()))
+
+
+def _load_semantic_locales(base: Path, lang: str | None = None) -> dict[str, dict[str, str]]:
+    """Load flattened semantic key tables from tools/locales/*.json (optionally sliced by lang)."""
+    files = _locale_files_for_base(base)
+    if not files:
+        return {}
+    norm = (lang or "").strip().lower()
+    want_all = not norm or norm in ("all", "full")
+    canonical = "zh-Hant" if norm in ("zh", "zh-hant", "zh-tw") else norm
+    out: dict[str, dict[str, str]] = {}
+    for fp in files:
+        code = fp.stem
+        if not want_all and code.lower() not in (canonical.lower(), "en"):
+            continue
+        try:
+            raw = json.loads(fp.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        flat = _flatten_locale_dict(raw)
+        if flat:
+            out[code] = flat
+    return out
+
+
 def _build_lazy_i18n_bootstrap(i18n_path: Path) -> str:
     """Return minimal JSON bootstrap (policy + display_defaults + shared_ui_*) for lazy i18n loading."""
     if not i18n_path.is_file():
@@ -995,6 +1039,9 @@ def _build_lazy_i18n_bootstrap(i18n_path: Path) -> str:
     for k in sorted({"meta", "policy", "display_defaults"} | shared_ui_keys):
         if k in full:
             boot[k] = full[k]
+    loc_codes = [p.stem for p in _locale_files_for_base(i18n_path.parent)]
+    if loc_codes:
+        boot["_locale_codes"] = loc_codes
     return json.dumps(boot, ensure_ascii=False, separators=(',', ':')).replace('</script>', r'<\/script>')
 
 
@@ -1002,7 +1049,17 @@ def _slice_i18n_packs_for_lang(i18n_path: Path, lang: str) -> bytes:
     """Return per-language sliced i18n_packs.json bytes to avoid shipping unused language tables."""
     raw = i18n_path.read_bytes()
     norm = (lang or "").strip().lower()
+    locales_map = _load_semantic_locales(i18n_path.parent, lang)
     if not norm or norm in ("all", "full"):
+        if not locales_map:
+            return raw
+        try:
+            full_all = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return raw
+        if isinstance(full_all, dict):
+            full_all["locales"] = locales_map
+            return json.dumps(full_all, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         return raw
     try:
         full = json.loads(raw.decode("utf-8"))
@@ -1021,6 +1078,8 @@ def _slice_i18n_packs_for_lang(i18n_path: Path, lang: str) -> bytes:
         # Target language (e.g. ja) translates zh->en->lang and direct zh->lang
         keep = base_keep | {"zh_to_en", "zh_to_en_patterns", f"en_to_{norm}", f"zh_to_{norm}"}
     sliced = {k: v for k, v in full.items() if k in keep}
+    if locales_map:
+        sliced["locales"] = locales_map
     return json.dumps(sliced, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
@@ -1121,7 +1180,8 @@ def _build_external_shared_ui_snippet(
     i18n_path = base / 'i18n_packs.json'
     css_path = base / 'base_ui.css'
     i18n_boot = _build_lazy_i18n_bootstrap(i18n_path)
-    i18n_ver = _asset_ver_tag(i18n_path)
+    loc_files = _locale_files_for_base(base)
+    i18n_ver = _asset_ver_tag(i18n_path) + (("-" + "-".join(_asset_ver_tag(p) for p in loc_files)) if loc_files else "")
     css_href = (
         f'/assets/shared/base_ui.css?v={_asset_ver_tag(css_path)}'
         if want_css
@@ -1205,6 +1265,7 @@ def inject_shared_ui(
     want_favicon = (b'rel="icon"' not in lower_head) and (b"rel='icon'" not in lower_head) and (b'rel="shortcut icon"' not in lower_head)
     watched = (
         (svgs_path, ui_js_path, widgets_js_path, layout_js_path, md_js_path, css_path, i18n_path)
+        + _locale_files_for_base(base)
         + favicon_watched
         + ((modals_js_path,) if want_modals else ())
         + ((diff_js_path,) if want_diff else ())
@@ -1252,6 +1313,15 @@ def inject_shared_ui(
                 if combined:
                     css_tag = f'<style data-azu-wf-shared="tokens">{combined}</style>'
         i18n_json = _compact_json_for_script(i18n_path)
+        inline_locales = _load_semantic_locales(base)
+        if inline_locales and i18n_path.is_file():
+            try:
+                _merged_i18n = json.loads(i18n_path.read_text(encoding='utf-8'))
+                if isinstance(_merged_i18n, dict):
+                    _merged_i18n['locales'] = inline_locales
+                    i18n_json = json.dumps(_merged_i18n, ensure_ascii=False, separators=(',', ':')).replace('</script>', r'<\/script>')
+            except (OSError, json.JSONDecodeError):
+                pass
         js_parts = [p for p in (ui_js, modals_js, md_js, diff_js) if p]
         body_js = '\n'.join(js_parts)
         theme_boot = (
@@ -1376,7 +1446,8 @@ def serve_ui_asset(handler, req_path: str, wf_root: Path | None = None) -> bool:
         st = target.stat()
         if fname == "i18n_packs.json":
             lang_q = ((qs.get("lang") or [""])[0]).strip().lower()
-            etag = f'"azu-i18n-{lang_q or "all"}-{st.st_mtime_ns:x}-{st.st_size:x}"'
+            loc_sig = "-".join(_asset_ver_tag(p) for p in _locale_files_for_base(tools_dir))
+            etag = f'"azu-i18n-{lang_q or "all"}-{st.st_mtime_ns:x}-{st.st_size:x}-{loc_sig}"'
             payload = _slice_i18n_packs_for_lang(target, lang_q)
             send_bytes(handler, payload, _UI_ASSET_MIME[".json"], etag=etag, cache_control=cache_ctrl, nosniff=True)
             return True

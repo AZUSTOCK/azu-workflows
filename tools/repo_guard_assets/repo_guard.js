@@ -112,7 +112,7 @@ function updateCliPreview() {
   const sEl = $('scanOptsSummary');
   if (sEl) {
     const mb = getMaxFileMb();
-    const parts = [$('scanMode').value, mb > 0 ? `${mb} MiB` : tr('不限大小')];
+    const parts = [$('scanMode').value, mb > 0 ? `${mb} MiB` : tr(azuT('guard.no_size_limit', '不限大小'))];
     if ($('chkSecrets').checked) parts.push('secrets');
     if ($('chkForbidOri').checked) parts.push('*_ori.*');
     const igCnt = splitPatterns($('ignoreInput').value).length;
@@ -121,14 +121,14 @@ function updateCliPreview() {
   }
   const fEl = $('forbidSummary');
   if (fEl) {
-    fEl.textContent = customOn ? tr(`${state.patterns.length} 條規則`) : tr('已暫停');
+    fEl.textContent = customOn ? tr(azuT('guard.rule_s', { p1: state.patterns.length }, '{p1} 條規則')) : tr(azuT('guard.paused', '已暫停'));
   }
 }
 
 function renderPresets() {
   const row = $('presetRow');
   const activeSet = new Set(state.patterns.map(p => p.toLowerCase()));
-  row.innerHTML = `<span class="hint">${esc(tr('常用快捷：'))}</span>` + PRESET_PATTERNS.map(pat => {
+  row.innerHTML = `<span class="hint">${esc(tr(azuT('guard.presets', '常用快捷：')))}</span>` + PRESET_PATTERNS.map(pat => {
     const isOn = activeSet.has(pat.toLowerCase());
     return `<button type="button" class="preset-btn${isOn ? ' active' : ''}" data-preset="${esc(pat)}">${isOn ? '− ' : '+ '}${esc(pat)}</button>`;
   }).join('');
@@ -151,15 +151,15 @@ function renderPresets() {
 function renderPatterns() {
   const box = $('patternChips');
   if (!state.patterns.length) {
-    box.innerHTML = `<span class="hint">${esc(tr('尚未加入任何自訂禁用規則（點下方快捷或於上方輸入新增）。'))}</span>`;
+    box.innerHTML = `<span class="hint">${esc(tr(azuT('guard.no_custom_forbidden_patterns_yet_cli', '尚未加入任何自訂禁用規則（點下方快捷或於上方輸入新增）。')))}</span>`;
   } else {
     box.innerHTML = state.patterns.map((pat, idx) => {
       if (idx === state.editingIdx) {
-        return `<span class="pat-chip"><input type="text" class="pat-edit" data-edit-idx="${idx}" value="${esc(pat)}" aria-label="修改禁用規則" /></span>`;
+        return `<span class="pat-chip"><input type="text" class="pat-edit" data-edit-idx="${idx}" value="${esc(pat)}" aria-label="${azuT('guard.edit_forbidden_pattern', '修改禁用規則')}" /></span>`;
       }
       return `<span class="pat-chip">
-        <span class="pat-text" data-idx="${idx}" title="${esc(tr('點擊修改此規則'))}">${esc(pat)}</span>
-        <button type="button" class="pat-del" data-del="${idx}" title="${esc(tr('移除此規則'))}" aria-label="移除 ${esc(pat)}"><span data-svg="x"></span></button>
+        <span class="pat-text" data-idx="${idx}" title="${esc(tr(azuT('guard.click_to_edit_rule', '點擊修改此規則')))}">${esc(pat)}</span>
+        <button type="button" class="pat-del" data-del="${idx}" title="${esc(tr(azuT('guard.remove_rule', '移除此規則')))}" aria-label="${esc(azuT('guard.aria_remove_pat', { p1: pat }, '移除 {p1}'))}"><span data-svg="x"></span></button>
       </span>`;
     }).join('');
 
@@ -227,7 +227,7 @@ function addPatternsFromInput() {
   savePrefs();
   renderPatterns();
   const added = state.patterns.length - before;
-  toast(added > 0 ? `已新增 ${added} 條禁用規則` : '規則已存在，未重複加入');
+  toast(added > 0 ? azuT('guard.added_forbid_rule_s', { p1: added }, '已新增 {p1} 條禁用規則') : azuT('guard.pattern_already_exists_skipped_dupli', '規則已存在，未重複加入'));
 }
 
 function renderStats(report) {
@@ -236,13 +236,13 @@ function renderStats(report) {
   const s = report.summary;
   const patCount = (report.forbid_patterns || []).length;
   el.innerHTML = [
-    `<span class="azu-pill">模式：${esc(report.mode)}</span>`,
-    `<span class="azu-pill">已掃描：${s.scanned}</span>`,
-    `<span class="azu-pill">已忽略：${s.ignored}</span>`,
-    `<span class="azu-pill" style="color:var(--ok);">正常：${s.clean != null ? s.clean : s.scanned}</span>`,
-    `<span class="azu-pill" style="color:var(--err);">錯誤：${s.error}</span>`,
-    `<span class="azu-pill" style="color:var(--warn);">警告：${s.warn}</span>`,
-    `<span class="azu-pill">自訂禁用規則：${patCount}</span>`,
+    `<span class="azu-pill">${esc(azuT('guard.pill_mode', { p1: report.mode }, '模式：{p1}'))}</span>`,
+    `<span class="azu-pill">${esc(azuT('guard.pill_scanned', { p1: s.scanned }, '已掃描：{p1}'))}</span>`,
+    `<span class="azu-pill">${esc(azuT('guard.pill_ignored', { p1: s.ignored }, '已忽略：{p1}'))}</span>`,
+    `<span class="azu-pill" style="color:var(--ok);">${esc(azuT('guard.pill_clean', { p1: s.clean != null ? s.clean : s.scanned }, '正常：{p1}'))}</span>`,
+    `<span class="azu-pill" style="color:var(--err);">${esc(azuT('guard.pill_error', { p1: s.error }, '錯誤：{p1}'))}</span>`,
+    `<span class="azu-pill" style="color:var(--warn);">${esc(azuT('guard.pill_warn', { p1: s.warn }, '警告：{p1}'))}</span>`,
+    `<span class="azu-pill">${esc(azuT('guard.pill_custom_rules', { p1: patCount }, '自訂禁用規則：{p1}'))}</span>`,
   ].join('');
 }
 
@@ -286,8 +286,8 @@ function renderTable() {
 
   if (!rows.length) {
     const emptyMsg = (report.findings || []).length
-      ? '沒有符合篩選條件的項目。'
-      : '全部通過：未發現禁用檔案、原圖、備份或疑似密鑰。';
+      ? azuT('guard.no_matching_items', '沒有符合篩選條件的項目。')
+      : azuT('guard.all_clean_no_forbidden_files_origina', '全部通過：未發現禁用檔案、原圖、備份或疑似密鑰。');
     tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:${(report.findings || []).length ? 'var(--muted)' : 'var(--ok)'};padding:20px;">${esc(tr(emptyMsg))}</td></tr>`;
     return;
   }
@@ -296,14 +296,14 @@ function renderTable() {
     <td><div class="path-cell">
       <span>${esc(item.rel_path)}</span>
       <span class="row-acts">
-        <button type="button" class="row-rm-btn" data-preview-idx="${idx}" title="${esc(tr('安全內容預覽（密鑰自動打碼）'))}" aria-label="${esc(tr('安全內容預覽'))}"><span data-svg="doc"></span></button>
-        <button type="button" class="row-rm-btn" data-reveal="${esc(item.rel_path)}" title="${esc(tr('在檔案總管中開啟位置'))}" aria-label="${esc(tr('開啟檔案位置'))}"><span data-svg="folder"></span></button>
-        <button type="button" class="row-rm-btn warn-act" data-ignore="${esc(item.rel_path)}" title="${esc(tr('將此檔案加入忽略路徑並重掃'))}" aria-label="${esc(tr('加入忽略路徑'))}"><span data-svg="x"></span></button>
-        <button type="button" class="row-rm-btn" data-copy-rm="${esc(item.rel_path)}" title="${esc(tr('複製此檔 git rm --cached 指令'))}" aria-label="${esc(tr('複製此檔 git rm --cached 指令'))}"><span data-svg="copy"></span></button>
+        <button type="button" class="row-rm-btn" data-preview-idx="${idx}" title="${esc(tr(azuT('guard.safe_content_preview_secrets_auto_ma', '安全內容預覽（密鑰自動打碼）')))}" aria-label="${esc(tr(azuT('guard.safe_content_preview', '安全內容預覽')))}"><span data-svg="doc"></span></button>
+        <button type="button" class="row-rm-btn" data-reveal="${esc(item.rel_path)}" title="${esc(tr(azuT('guard.reveal_file_in_os_file_explorer', '在檔案總管中開啟位置')))}" aria-label="${esc(tr(azuT('guard.reveal_in_explorer', '開啟檔案位置')))}"><span data-svg="folder"></span></button>
+        <button type="button" class="row-rm-btn warn-act" data-ignore="${esc(item.rel_path)}" title="${esc(tr(azuT('guard.add_this_file_to_ignore_paths_and_re', '將此檔案加入忽略路徑並重掃')))}" aria-label="${esc(tr(azuT('guard.add_to_ignore_paths', '加入忽略路徑')))}"><span data-svg="x"></span></button>
+        <button type="button" class="row-rm-btn" data-copy-rm="${esc(item.rel_path)}" title="${esc(tr(azuT('guard.copy_git_rm_cached_for_this_file', '複製此檔 git rm --cached 指令')))}" aria-label="${esc(tr(azuT('guard.copy_git_rm_cached_for_this_file', '複製此檔 git rm --cached 指令')))}"><span data-svg="copy"></span></button>
       </span>
     </div></td>
     <td>${fmtSize(item.size)}</td>
-    <td><span class="azu-badge ${esc(item.severity)}">${item.severity === 'error' ? '錯誤' : '警告'}</span></td>
+    <td><span class="azu-badge ${esc(item.severity)}">${item.severity === 'error' ? azuT('common.shared.error', '錯誤') : azuT('common.shared.warn', '警告')}</span></td>
     <td><span class="azu-badge ${item.severity === 'error' ? 'error' : 'warn'}">${esc(item.code)}</span></td>
     <td>${esc(item.detail)}</td>
   </tr>`).join('');
@@ -324,7 +324,7 @@ function renderTable() {
     btn.addEventListener('click', () => {
       const rp = btn.dataset.copyRm;
       if (!rp) return;
-      copyText(buildGitRmCommand([rp]), '已複製 1 個檔案的 git rm --cached 指令（僅取消追蹤，不刪除本機檔案）');
+      copyText(buildGitRmCommand([rp]), azuT('guard.copied_git_rm_cached_for_1_file_untr', '已複製 1 個檔案的 git rm --cached 指令（僅取消追蹤，不刪除本機檔案）'));
     });
   });
 }
@@ -338,9 +338,9 @@ async function revealFindingFile(relPath) {
     const d = await window.azuFetch('/api/repo-guard/reveal', {
       method: 'POST', body: { target_dir: dir, rel_path: relPath }, label: false, silent: true, checkOk: false,
     });
-    if (!d.ok) toast(d.error || '無法開啟檔案位置', true);
+    if (!d.ok) toast(d.error || azuT('guard.failed_to_reveal_file_location', '無法開啟檔案位置'), true);
   } catch (e) {
-    toast(e.message || '無法開啟檔案位置', true);
+    toast(e.message || azuT('guard.failed_to_reveal_file_location', '無法開啟檔案位置'), true);
   }
 }
 
@@ -349,7 +349,7 @@ async function addPathToIgnore(relPath) {
   if (!clean) return;
   const cur = splitPatterns($('ignoreInput').value);
   if (cur.some(p => p.toLowerCase() === clean.toLowerCase())) {
-    toast(`已在忽略路徑中：${clean}`);
+    toast(azuT('guard.already_in_ignore_paths', { p1: clean }, '已在忽略路徑中：{p1}'));
     return;
   }
   cur.push(clean);
@@ -358,7 +358,7 @@ async function addPathToIgnore(relPath) {
   savePrefs();
   updateCliPreview();
   closeFindingPreview();
-  toast(`已將 ${clean} 加入忽略路徑（點「儲存至專案」可寫入 .repo_guard.json）`);
+  toast(azuT('guard.added_to_ignore_paths_click_save_to', { p1: clean }, '已將 {p1} 加入忽略路徑（點「儲存至專案」可寫入 .repo_guard.json）'));
   await runScan();
 }
 
@@ -380,7 +380,7 @@ async function openFindingPreview(item) {
   title.textContent = item.line ? `${item.rel_path}:${item.line}` : item.rel_path;
   badge.style.display = 'none';
   hint.textContent = '';
-  body.innerHTML = `<div class="hint" style="padding:18px;text-align:center;">${esc(tr('載入預覽中…'))}</div>`;
+  body.innerHTML = `<div class="hint" style="padding:18px;text-align:center;">${esc(tr(azuT('common.shared.loading_preview', '載入預覽中…')))}</div>`;
   modal.classList.add('open');
   try {
     const d = await window.azuFetch('/api/repo-guard/preview', {
@@ -389,51 +389,51 @@ async function openFindingPreview(item) {
       label: false, silent: true, checkOk: false,
     });
     if (!d.ok) {
-      body.innerHTML = `<div class="hint" style="color:var(--err);padding:14px;">${esc(d.error || '無法載入預覽')}</div>`;
+      body.innerHTML = `<div class="hint" style="color:var(--err);padding:14px;">${esc(d.error || azuT('guard.failed_to_load_preview', '無法載入預覽'))}</div>`;
       return;
     }
     if (d.kind === 'image') {
       badge.textContent = `${fmtSize(d.size)}`;
       badge.style.display = '';
       if (d.too_large || !d.data_uri) {
-        body.innerHTML = `<div class="hint" style="padding:14px;">${esc(tr('圖片檔案超過 2 MiB，略過內嵌縮圖預覽；請點擊下方「開啟檔案位置」檢視。'))}</div>`;
+        body.innerHTML = `<div class="hint" style="padding:14px;">${esc(tr(azuT('guard.image_exceeds_2_mib_inline_thumbnail', '圖片檔案超過 2 MiB，略過內嵌縮圖預覽；請點擊下方「開啟檔案位置」檢視。')))}</div>`;
       } else {
         body.innerHTML = `<img class="rg-img-preview" src="${esc(d.data_uri)}" alt="${esc(d.rel_path)}" />`;
       }
-      hint.textContent = tr('圖片檔唯讀預覽');
+      hint.textContent = tr(azuT('guard.read_only_image_preview', '圖片檔唯讀預覽'));
       return;
     }
     if (d.kind === 'binary') {
       badge.textContent = `${d.ext} · ${fmtSize(d.size)}`;
       badge.style.display = '';
-      body.innerHTML = `<div class="hint" style="padding:14px;">${esc(tr('此為二進位檔案，不顯示純文字內容；可點下方「開啟檔案位置」確認。'))}</div>`;
-      hint.textContent = tr('二進位檔摘要');
+      body.innerHTML = `<div class="hint" style="padding:14px;">${esc(tr(azuT('guard.binary_file_text_preview_unavailable', '此為二進位檔案，不顯示純文字內容；可點下方「開啟檔案位置」確認。')))}</div>`;
+      hint.textContent = tr(azuT('guard.binary_file_summary', '二進位檔摘要'));
       return;
     }
     if (d.masked) {
-      badge.textContent = tr('已自動打碼遮罩');
+      badge.textContent = tr(azuT('guard.secrets_masked', '已自動打碼遮罩'));
       badge.style.display = '';
     }
     const rowsHtml = (d.lines || []).map(ln =>
       `<div class="rg-code-line${ln.is_focus ? ' focus' : ''}"><span class="rg-code-no">${ln.no}</span><span>${esc(ln.text)}</span></div>`
     ).join('');
-    body.innerHTML = `<div class="rg-code-box">${rowsHtml || '<div class="hint" style="padding:10px;">（空檔案）</div>'}</div>`;
+    body.innerHTML = `<div class="rg-code-box">${rowsHtml || '<div class="hint" style="padding:10px;">' + azuT('guard.empty_file', '（空檔案）') + '</div>'}</div>`;
     hint.textContent = d.focus_line
-      ? tr(`顯示第 ${d.focus_line} 行前後脈絡（單行誤報可在該行尾端加上 # ${d.inline_ignore_marker || 'repo-guard: ignore'}）`)
-      : tr(`共 ${d.total_lines} 行，顯示前 ${(d.lines || []).length} 行`);
+      ? tr(azuT('guard.showing_context_around_line_add_at_l', { p1: d.focus_line, p2: d.inline_ignore_marker || 'repo-guard: ignore' }, '顯示第 {p1} 行前後脈絡（單行誤報可在該行尾端加上 # {p2}）'))
+      : tr(azuT('guard.total_line_s_showing_first', { p1: d.total_lines, p2: (d.lines || []).length }, '共 {p1} 行，顯示前 {p2} 行'));
   } catch (e) {
-    body.innerHTML = `<div class="hint" style="color:var(--err);padding:14px;">${esc(e.message || '載入失敗')}</div>`;
+    body.innerHTML = `<div class="hint" style="color:var(--err);padding:14px;">${esc(e.message || azuT('common.shared.failed_to_load_2', '載入失敗'))}</div>`;
   }
 }
 
 async function runScan() {
   const dir = $('targetDir').value.trim();
-  if (!dir) { toast('請先輸入或選擇資料夾路徑', true); return; }
+  if (!dir) { toast(azuT('guard.please_enter_or_choose_a_folder_path', '請先輸入或選擇資料夾路徑'), true); return; }
   savePrefs();
   const btn = $('scanBtn');
   const tbody = $('guardBody');
   btn.disabled = true;
-  tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--accent);padding:18px;">${esc(tr('正在掃描儲存庫，請稍候…'))}</td></tr>`;
+  tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--accent);padding:18px;">${esc(tr(azuT('guard.scanning_repository_please_wait', '正在掃描儲存庫，請稍候…')))}</td></tr>`;
   try {
     const payload = {
       target_dir: dir,
@@ -449,8 +449,8 @@ async function runScan() {
       method: 'POST', body: payload, label: false, silent: true, checkOk: false,
     });
     if (!d.ok) {
-      toast(d.error || '掃描失敗', true);
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--err);padding:18px;">${esc(d.error || '掃描失敗')}</td></tr>`;
+      toast(d.error || azuT('common.shared.scan_failed', '掃描失敗'), true);
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--err);padding:18px;">${esc(d.error || azuT('common.shared.scan_failed', '掃描失敗'))}</td></tr>`;
       return;
     }
     state.targetDir = d.target_dir;
@@ -460,15 +460,15 @@ async function runScan() {
     renderStats(d);
     renderTable();
     updateCliPreview();
-    toast(`掃描完成：${d.summary.scanned} 檔，錯誤 ${d.summary.error}、警告 ${d.summary.warn}`, d.summary.error > 0);
+    toast(azuT('guard.scan_complete_file_s_error_s_warning', { p1: d.summary.scanned, p2: d.summary.error, p3: d.summary.warn }, '掃描完成：{p1} 檔，錯誤 {p2}、警告 {p3}'), d.summary.error > 0);
   } catch (e) {
-    toast(e.message || '掃描失敗', true);
+    toast(e.message || azuT('common.shared.scan_failed', '掃描失敗'), true);
   } finally {
     btn.disabled = false;
   }
 }
 
-const copyText = (text, okMsg) => window.azuCopyTextWithToast(text, okMsg, '複製失敗');
+const copyText = (text, okMsg) => window.azuCopyTextWithToast(text, okMsg, azuT('common.shared.copy_failed', '複製失敗'));
 
 function applyRepoConfigObj(cfg) {
   if (!cfg || typeof cfg !== 'object') return;
@@ -488,35 +488,35 @@ function applyRepoConfigObj(cfg) {
 async function loadRepoConfig(silentIfMissing = false) {
   const dir = $('targetDir').value.trim();
   const badge = $('repoCfgBadge');
-  if (!dir) { if (!silentIfMissing) toast('請先輸入或選擇資料夾路徑', true); return false; }
+  if (!dir) { if (!silentIfMissing) toast(azuT('guard.please_enter_or_choose_a_folder_path', '請先輸入或選擇資料夾路徑'), true); return false; }
   try {
     const d = await window.azuFetch('/api/repo-guard/load-config', {
       method: 'POST', body: { target_dir: dir }, label: false, silent: true, checkOk: false,
     });
     if (!d.ok) {
       badge.style.display = 'none';
-      toast(d.error || '讀取 .repo_guard.json 失敗', true);
+      toast(d.error || azuT('guard.failed_to_read_repo_guard_json', '讀取 .repo_guard.json 失敗'), true);
       return false;
     }
     if (!d.exists) {
       badge.style.display = 'none';
-      if (!silentIfMissing) toast('目標專案尚未建立 .repo_guard.json');
+      if (!silentIfMissing) toast(azuT('guard.no_repo_guard_json_found_in_target_r', '目標專案尚未建立 .repo_guard.json'));
       return false;
     }
     applyRepoConfigObj(d.config);
     badge.style.display = '';
-    badge.textContent = tr('已套用 .repo_guard.json');
-    toast('已從目標專案載入 .repo_guard.json');
+    badge.textContent = tr(azuT('guard.using_repo_guard_json', '已套用 .repo_guard.json'));
+    toast(azuT('guard.loaded_repo_guard_json_from_target_r', '已從目標專案載入 .repo_guard.json'));
     return true;
   } catch (e) {
-    if (!silentIfMissing) toast(e.message || '讀取設定失敗', true);
+    if (!silentIfMissing) toast(e.message || azuT('guard.failed_to_load_settings', '讀取設定失敗'), true);
     return false;
   }
 }
 
 async function saveRepoConfig() {
   const dir = $('targetDir').value.trim();
-  if (!dir) { toast('請先輸入或選擇資料夾路徑', true); return; }
+  if (!dir) { toast(azuT('guard.please_enter_or_choose_a_folder_path', '請先輸入或選擇資料夾路徑'), true); return; }
   const cfg = {
     mode: $('scanMode').value,
     max_file_mb: getMaxFileMb(),
@@ -525,18 +525,18 @@ async function saveRepoConfig() {
     check_secrets: $('chkSecrets').checked,
     ignore_globs: splitPatterns($('ignoreInput').value),
   };
-  if (!(await window.azuConfirm(tr('確定要將目前規則寫入目標專案的 .repo_guard.json 嗎？（本機 GUI、CLI 與 CI 會共用此設定）')))) return;
+  if (!(await window.azuConfirm(tr(azuT('guard.save_current_rules_to_repo_guard_jso', '確定要將目前規則寫入目標專案的 .repo_guard.json 嗎？（本機 GUI、CLI 與 CI 會共用此設定）'))))) return;
   try {
     const d = await window.azuFetch('/api/repo-guard/save-config', {
       method: 'POST', body: { target_dir: dir, config: cfg }, label: false, silent: true, checkOk: false,
     });
-    if (!d.ok) { toast(d.error || '儲存失敗', true); return; }
+    if (!d.ok) { toast(d.error || azuT('common.shared.save_failed', '儲存失敗'), true); return; }
     const badge = $('repoCfgBadge');
     badge.style.display = '';
-    badge.textContent = tr('已套用 .repo_guard.json');
-    toast(d.changed ? '已儲存 .repo_guard.json' : '.repo_guard.json 內容無變更');
+    badge.textContent = tr(azuT('guard.using_repo_guard_json', '已套用 .repo_guard.json'));
+    toast(d.changed ? azuT('guard.saved_config', '已儲存 .repo_guard.json') : azuT('guard.repo_guard_json_already_up_to_date', '.repo_guard.json 內容無變更'));
   } catch (e) {
-    toast(e.message || '儲存失敗', true);
+    toast(e.message || azuT('common.shared.save_failed', '儲存失敗'), true);
   }
 }
 
@@ -545,8 +545,8 @@ $('saveRepoCfgBtn').addEventListener('click', saveRepoConfig);
 $('scanBtn').addEventListener('click', runScan);
 if (typeof window.azuRegisterCommands === 'function') {
   window.azuRegisterCommands([
-    { id: 'rg-run-scan', label: '執行 Repo Guard 掃描', cat: 'Repo Guard', keywords: 'scan audit guard', run: () => runScan() },
-    { id: 'rg-open-wiz', label: '開啟修復與防護精靈', cat: 'Repo Guard', keywords: 'wizard fix', run: () => { if ($('openRgWizBtn')) $('openRgWizBtn').click(); } },
+    { id: 'rg-run-scan', get label() { return azuT('guard.run_repo_guard_scan', '執行 Repo Guard 掃描'); }, cat: 'Repo Guard', keywords: 'scan audit guard', run: () => runScan() },
+    { id: 'rg-open-wiz', get label() { return azuT('guard.open_fix_guard_wizard', '開啟修復與防護精靈'); }, cat: 'Repo Guard', keywords: 'wizard fix', run: () => { if ($('openRgWizBtn')) $('openRgWizBtn').click(); } },
   ]);
 }
 $('addPatternBtn').addEventListener('click', addPatternsFromInput);
@@ -558,14 +558,14 @@ $('resetPatternsBtn').addEventListener('click', () => {
   state.editingIdx = -1;
   savePrefs();
   renderPatterns();
-  toast('已重設為預設禁用規則 (*_ori.*)');
+  toast(azuT('guard.reset_to_default_forbidden_pattern_o', '已重設為預設禁用規則 (*_ori.*)'));
 });
 $('clearPatternsBtn').addEventListener('click', () => {
   state.patterns = [];
   state.editingIdx = -1;
   savePrefs();
   renderPatterns();
-  toast('已清空自訂禁用規則');
+  toast(azuT('guard.cleared_custom_forbidden_patterns', '已清空自訂禁用規則'));
 });
 
 if (window.azuCreateTagInput && !window._rgIgnoreWidget) {
@@ -578,7 +578,7 @@ for (const id of ['scanMode', 'chkSecrets', 'chkForbidOri', 'chkCustomForbid']) 
 $('pathSearchInput').addEventListener('input', window.azuDebounce ? window.azuDebounce(renderTable, 120) : renderTable);
 $('filterMode').addEventListener('change', renderTable);
 
-$('copyCliBtn').addEventListener('click', () => copyText(buildCliCommand(), '已複製 CLI 指令'));
+$('copyCliBtn').addEventListener('click', () => copyText(buildCliCommand(), azuT('guard.copied_cli_command', '已複製 CLI 指令')));
 function buildGitRmCommand(paths) {
   const unique = Array.from(new Set((paths || []).map(p => String(p || '').trim()).filter(Boolean)));
   const quoted = unique.map(p => `"${p.replace(/"/g, '\\"')}"`);
@@ -596,11 +596,11 @@ function getEffectiveGitignorePatterns() {
 $('copyGitignoreBtn').addEventListener('click', () => {
   const active = getEffectiveGitignorePatterns();
   if (!active.length) {
-    toast('目前沒有啟用的禁用規則可複製', true);
+    toast(azuT('guard.no_active_forbidden_rules_to_copy', '目前沒有啟用的禁用規則可複製'), true);
     return;
   }
   const lines = ['# Custom forbidden patterns (repo_guard)', ...active];
-  copyText(lines.join('\n') + '\n', `已複製 ${active.length} 條 .gitignore 規則`);
+  copyText(lines.join('\n') + '\n', azuT('guard.copied_gitignore_rule_s', { p1: active.length }, '已複製 {p1} 條 .gitignore 規則'));
 });
 
 let _hookInstalled = false;
@@ -617,12 +617,12 @@ async function refreshHookStatus() {
     if (!res || !res.ok || !res.in_git) {
       _hookInstalled = false;
       btn.disabled = true;
-      lbl.textContent = '安裝 Pre-Commit Hook';
+      lbl.textContent = azuT('guard.install_pre_commit_hook', '安裝 Pre-Commit Hook');
       return;
     }
     btn.disabled = false;
     _hookInstalled = !!res.installed;
-    lbl.textContent = _hookInstalled ? '移除 Pre-Commit Hook' : '安裝 Pre-Commit Hook';
+    lbl.textContent = _hookInstalled ? azuT('guard.remove_pre_commit_hook', '移除 Pre-Commit Hook') : azuT('guard.install_pre_commit_hook', '安裝 Pre-Commit Hook');
     btn.classList.toggle('primary', _hookInstalled);
   } catch (_) {
     btn.disabled = true;
@@ -636,11 +636,11 @@ $('toggleHookBtn')?.addEventListener('click', async () => {
     const res = await window.azuFetch(endpoint, {
       method: 'POST', body: { target_dir: dir }, label: false, silent: true, checkOk: false,
     });
-    if (!res || !res.ok) { toast((res && res.error) || 'Pre-Commit Hook 操作失敗', true); return; }
-    toast(_hookInstalled ? '已移除 Pre-Commit Hook' : '已安裝 .githooks/pre-commit');
+    if (!res || !res.ok) { toast((res && res.error) || azuT('guard.pre_commit_hook_operation_failed', 'Pre-Commit Hook 操作失敗'), true); return; }
+    toast(_hookInstalled ? azuT('guard.removed_pre_commit_hook', '已移除 Pre-Commit Hook') : azuT('guard.installed_githooks_pre_commit', '已安裝 .githooks/pre-commit'));
     await refreshHookStatus();
   } catch (err) {
-    toast(err.message || 'Pre-Commit Hook 操作失敗', true);
+    toast(err.message || azuT('guard.pre_commit_hook_operation_failed', 'Pre-Commit Hook 操作失敗'), true);
   }
 });
 $('targetDir')?.addEventListener('change', () => { refreshHookStatus(); });
@@ -648,9 +648,9 @@ setTimeout(refreshHookStatus, 250);
 
 $('writeGitignoreBtn').addEventListener('click', async () => {
   const dir = $('targetDir').value.trim();
-  if (!dir) { toast('請先輸入或選擇資料夾路徑', true); return; }
+  if (!dir) { toast(azuT('guard.please_enter_or_choose_a_folder_path', '請先輸入或選擇資料夾路徑'), true); return; }
   const active = getEffectiveGitignorePatterns();
-  if (!active.length) { toast('目前沒有啟用的禁用規則可寫入', true); return; }
+  if (!active.length) { toast(azuT('guard.no_enabled_forbidden_patterns_to_wri', '目前沒有啟用的禁用規則可寫入'), true); return; }
   const reqBody = {
     target_dir: dir,
     forbid_patterns: getActivePatterns(),
@@ -660,55 +660,55 @@ $('writeGitignoreBtn').addEventListener('click', async () => {
     const plan = await window.azuFetch('/api/repo-guard/preview-gitignore', {
       method: 'POST', body: reqBody, label: false, silent: true, checkOk: false,
     });
-    if (!plan.ok) { toast(plan.error || '預覽 .gitignore 失敗', true); return; }
-    if (!plan.changed) { toast('目標專案的 .gitignore 已包含所有啟用的規則'); return; }
+    if (!plan.ok) { toast(plan.error || azuT('guard.failed_to_preview_gitignore', '預覽 .gitignore 失敗'), true); return; }
+    if (!plan.changed) { toast(azuT('guard.target_gitignore_already_contains_al', '目標專案的 .gitignore 已包含所有啟用的規則')); return; }
     const doApply = async () => {
       const res = await window.azuFetch('/api/repo-guard/apply-gitignore', {
         method: 'POST', body: { ...reqBody, backup: true }, label: false, silent: true, checkOk: false,
       });
-      if (!res.ok) { toast(res.error || '寫入 .gitignore 失敗', true); return; }
+      if (!res.ok) { toast(res.error || azuT('guard.failed_to_write_gitignore', '寫入 .gitignore 失敗'), true); return; }
       const addedCnt = (res.added || []).length;
       toast(res.backup_path
-        ? `已寫入 ${addedCnt} 條規則至 .gitignore（已自動備份）`
-        : `已寫入 ${addedCnt} 條規則至 .gitignore`);
+        ? azuT('guard.wrote_rule_s_to_gitignore_auto_backe', { p1: addedCnt }, '已寫入 {p1} 條規則至 .gitignore（已自動備份）')
+        : azuT('guard.wrote_rule_s_to_gitignore', { p1: addedCnt }, '已寫入 {p1} 條規則至 .gitignore'));
     };
     if (window.AzuSaveGuard && typeof window.AzuSaveGuard.confirmAndSave === 'function') {
       const fileEntry = (plan.diff && typeof plan.diff.diff_text === 'string')
         ? plan.diff
         : { rel_path: '.gitignore', old_text: plan.exists ? (plan.old_text || '') : '', new_text: plan.new_text || '' };
       await window.AzuSaveGuard.confirmAndSave({
-        title: '寫入 .gitignore 前差異比對',
+        title: azuT('guard.diff_preview_before_writing_gitignor', '寫入 .gitignore 前差異比對'),
         files: [fileEntry],
-        confirmLabel: plan.exists ? '確認寫入並備份' : '確認建立 .gitignore',
-        emptyMessage: '目標專案的 .gitignore 已包含所有啟用的規則',
+        confirmLabel: plan.exists ? azuT('guard.confirm_write_backup', '確認寫入並備份') : azuT('guard.confirm_create_gitignore', '確認建立 .gitignore'),
+        emptyMessage: azuT('guard.target_gitignore_already_contains_al', '目標專案的 .gitignore 已包含所有啟用的規則'),
         onEmpty: m => toast(m),
         onConfirm: doApply,
       });
       return;
     }
-    if (await window.azuConfirm(tr(`確定要新增 ${(plan.added || []).length} 條規則至 .gitignore 嗎？`))) {
+    if (await window.azuConfirm(tr(azuT('guard.add_rule_s_to_gitignore', { p1: (plan.added || []).length }, '確定要新增 {p1} 條規則至 .gitignore 嗎？')))) {
       await doApply();
     }
   } catch (e) {
-    toast(e.message || '寫入 .gitignore 失敗', true);
+    toast(e.message || azuT('guard.failed_to_write_gitignore', '寫入 .gitignore 失敗'), true);
   }
 });
 
 $('copyGitRmBtn').addEventListener('click', () => {
   if (!state.filteredPaths.length) {
-    toast('目前沒有可取消追蹤的異常檔案', true);
+    toast(azuT('guard.no_flagged_files_available_to_untrac', '目前沒有可取消追蹤的異常檔案'), true);
     return;
   }
   copyText(
     buildGitRmCommand(state.filteredPaths),
-    `已複製 ${state.filteredPaths.length} 個檔案的 git rm --cached 指令（僅取消追蹤，不刪除本機檔案）`
+    azuT('guard.copied_git_rm_cached_command_for_fil', { p1: state.filteredPaths.length }, '已複製 {p1} 個檔案的 git rm --cached 指令（僅取消追蹤，不刪除本機檔案）')
   );
 });
 
 $('exportJsonBtn').addEventListener('click', () => {
   if (!state.lastReport) return;
   window.azuDownloadFile('repo_guard_report.json', state.lastReport, 'application/json');
-  toast('已匯出 repo_guard_report.json');
+  toast(azuT('guard.exported_repo_guard_report_json', '已匯出 repo_guard_report.json'));
 });
 
 if (window.azuBindBrowseFolder) {
@@ -762,7 +762,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('rgPrevi
 
   function openRepoGuardWizard() {
   if (typeof window.azuOpenStepperModal !== 'function') {
-    if (window.azuToast) window.azuToast('流程彈窗元件尚未載入，請重新整理頁面。', true);
+    if (window.azuToast) window.azuToast(azuT('guard.stepper_modal_component_is_not_loade', '流程彈窗元件尚未載入，請重新整理頁面。'), true);
     return;
   }
   const getTarget = () => ($('targetDir').value || '').trim();
@@ -770,36 +770,36 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('rgPrevi
   const getForbidOri = () => Boolean($('chkForbidOri') && $('chkForbidOri').checked);
 
   window.azuOpenStepperModal({
-    title: 'Repo Guard 違規修復與防護精靈',
-    subtitle: '依序檢視違規項、預覽並套用 .gitignore 補丁，再安裝 Git pre-commit Hook',
+    title: azuT('guard.repo_guard_fix_hook_wizard', 'Repo Guard 違規修復與防護精靈'),
+    subtitle: azuT('guard.review_findings_preview_apply_gitign', '依序檢視違規項、預覽並套用 .gitignore 補丁，再安裝 Git pre-commit Hook'),
     steps: [
       {
-        id: '1', num: '1', title: '掃描與違規盤點',
-        badge: '待掃描',
-        bodyHtml: `<div id="rgWizScanSummary" style="font-size:12px;color:var(--muted);">正在執行儲存庫安全掃描…</div>`,
-        actionsHtml: `<button type="button" class="azu-btn small" id="rgWizRescanBtn">重新掃描</button>`,
+        id: '1', num: '1', title: azuT('guard.scan_audit_findings', '掃描與違規盤點'),
+        badge: azuT('common.shared.to_scan', '待掃描'),
+        bodyHtml: `<div id="rgWizScanSummary" style="font-size:12px;color:var(--muted);">${azuT('guard.running_repository_security_scan', '正在執行儲存庫安全掃描…')}</div>`,
+        actionsHtml: `<button type="button" class="azu-btn small" id="rgWizRescanBtn">${azuT('common.shared.rescan', '重新掃描')}</button>`,
       },
       {
-        id: '2', num: '2', title: '預覽與套用 .gitignore 補丁',
-        badge: '待預覽',
-        bodyHtml: `<div id="rgWizGiInfo" style="font-size:12px;color:var(--muted);">先產生 .gitignore 補丁預覽，確認無誤後自動備份並寫入。</div>`,
-        actionsHtml: `<button type="button" class="azu-btn small" id="rgWizPreviewGiBtn">預覽補丁</button><button type="button" class="azu-btn small primary" id="rgWizApplyGiBtn">套用 .gitignore</button>`,
+        id: '2', num: '2', title: azuT('guard.preview_apply_gitignore_patch', '預覽與套用 .gitignore 補丁'),
+        badge: azuT('guard.pending_preview', '待預覽'),
+        bodyHtml: `<div id="rgWizGiInfo" style="font-size:12px;color:var(--muted);">${azuT('guard.generate_a_gitignore_patch_preview_f', '先產生 .gitignore 補丁預覽，確認無誤後自動備份並寫入。')}</div>`,
+        actionsHtml: `<button type="button" class="azu-btn small" id="rgWizPreviewGiBtn">${azuT('guard.preview_patch', '預覽補丁')}</button><button type="button" class="azu-btn small primary" id="rgWizApplyGiBtn">${azuT('guard.apply_gitignore', '套用 .gitignore')}</button>`,
       },
       {
-        id: '3', num: '3', title: '安裝 Git pre-commit Hook',
-        badge: '待檢查',
-        bodyHtml: `<div id="rgWizHookInfo" style="font-size:12px;color:var(--muted);">檢查目標專案的 .githooks/pre-commit 狀態。</div>`,
-        actionsHtml: `<button type="button" class="azu-btn small primary" id="rgWizInstallHookBtn">安裝 / 啟用 Hook</button>`,
+        id: '3', num: '3', title: azuT('guard.install_git_pre_commit_hook', '安裝 Git pre-commit Hook'),
+        badge: azuT('common.shared.to_check', '待檢查'),
+        bodyHtml: `<div id="rgWizHookInfo" style="font-size:12px;color:var(--muted);">${azuT('guard.check_githooks_pre_commit_status_for', '檢查目標專案的 .githooks/pre-commit 狀態。')}</div>`,
+        actionsHtml: `<button type="button" class="azu-btn small primary" id="rgWizInstallHookBtn">${azuT('guard.install_enable_hook', '安裝 / 啟用 Hook')}</button>`,
       },
     ],
     rightTabs: [
-      { id: 'diff', label: '.gitignore 補丁預覽', html: '<div id="rgWizDiffBox" style="padding:12px;font-size:12px;color:var(--muted);">點擊「預覽補丁」查看即將加入 .gitignore 的規則。</div>' },
+      { id: 'diff', label: azuT('guard.gitignore_patch_preview', '.gitignore 補丁預覽'), html: '<div id="rgWizDiffBox" style="padding:12px;font-size:12px;color:var(--muted);">' + azuT('guard.click_preview_patch_to_inspect_rules', '點擊「預覽補丁」查看即將加入 .gitignore 的規則。') + '</div>' },
     ],
     onMount: (ctl) => {
       const q = (id) => ctl.el.querySelector('#' + id);
       const doScan = async () => {
-        ctl.setStep('1', { state: 'run', badge: '掃描中…' });
-        ctl.setTermState('掃描中…', 'run');
+        ctl.setStep('1', { state: 'run', badge: azuT('common.shared.scanning', '掃描中…') });
+        ctl.setTermState(azuT('common.shared.scanning', '掃描中…'), 'run');
         try {
           const d = await window.azuApiJson('/api/repo-guard/scan', {
             target_dir: getTarget(),
@@ -810,24 +810,24 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('rgPrevi
           const sum = d.summary || {};
           const errs = Number(sum.error || 0);
           const warns = Number(sum.warn || 0);
-          q('rgWizScanSummary').innerHTML = `掃描完成：<strong>${errs}</strong> 個錯誤、<strong>${warns}</strong> 個警告（共 ${(d.findings || []).length} 筆）。`;
+          q('rgWizScanSummary').innerHTML = `${esc(azuT('guard.wiz_scan_done_prefix', '掃描完成：'))}<strong>${errs}</strong> ${azuT('guard.error_s', '個錯誤、')}<strong>${warns}</strong> ${esc(azuT('guard.wiz_scan_done_tail', { p1: (d.findings || []).length }, '個警告（共 {p1} 筆）。'))}`;
           ctl.setStep('1', {
             state: errs > 0 ? 'warn' : 'ok',
-            badge: errs > 0 ? `${errs} 錯誤` : (warns > 0 ? `${warns} 警告` : '通過'),
+            badge: errs > 0 ? azuT('guard.error_s_2', { p1: errs }, '{p1} 錯誤') : (warns > 0 ? azuT('guard.warning_s', { p1: warns }, '{p1} 警告') : azuT('common.shared.passed', '通過')),
             badgeCls: errs > 0 ? 'warn' : 'ok',
           });
-          ctl.appendLog(`掃描完成：error=${errs}, warn=${warns}`);
-          ctl.setTermState(errs > 0 ? '發現違規' : '掃描通過', errs > 0 ? 'warn' : 'ok');
+          ctl.appendLog(azuT('guard.scan_complete_error_warn', { p1: errs, p2: warns }, '掃描完成：error={p1}, warn={p2}'));
+          ctl.setTermState(errs > 0 ? azuT('guard.violations_found', '發現違規') : azuT('guard.scan_passed', '掃描通過'), errs > 0 ? 'warn' : 'ok');
           return true;
         } catch (err) {
-          ctl.setStep('1', { state: 'err', badge: '失敗', badgeCls: 'warn' });
-          ctl.appendLog(`掃描失敗：${err.message || err}`);
-          ctl.setTermState('失敗', 'warn');
+          ctl.setStep('1', { state: 'err', badge: azuT('common.shared.failed', '失敗'), badgeCls: 'warn' });
+          ctl.appendLog(azuT('guard.scan_failed_2', { p1: err.message || err }, '掃描失敗：{p1}'));
+          ctl.setTermState(azuT('common.shared.failed', '失敗'), 'warn');
           return false;
         }
       };
       const doPreviewGi = async () => {
-        ctl.setStep('2', { state: 'run', badge: '計算中…' });
+        ctl.setStep('2', { state: 'run', badge: azuT('guard.computing', '計算中…') });
         try {
           const d = await window.azuApiJson('/api/repo-guard/preview-gitignore', {
             target_dir: getTarget(),
@@ -836,22 +836,22 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('rgPrevi
           });
           const added = d.added || d.to_add || [];
           q('rgWizGiInfo').textContent = added.length
-            ? `預計新增 ${added.length} 條規則至 .gitignore。`
-            : '.gitignore 已涵蓋所有防護規則，無須修改。';
+            ? azuT('guard.will_add_rule_s_to_gitignore', { p1: added.length }, '預計新增 {p1} 條規則至 .gitignore。')
+            : azuT('guard.gitignore_already_covers_all_guard_r', '.gitignore 已涵蓋所有防護規則，無須修改。');
           q('rgWizDiffBox').innerHTML = added.length
             ? `<pre class="mono" style="margin:0;padding:8px;border-radius:6px;background:var(--surface-2, rgba(0,0,0,.15));font-size:11.5px;white-space:pre-wrap;">${added.map(x => '+ ' + x).join('\n')}</pre>`
-            : '<div style="color:var(--ok);">無需新增規則。</div>';
-          ctl.setStep('2', { state: 'ok', badge: added.length ? `+${added.length} 條` : '已同步', badgeCls: 'ok' });
-          ctl.appendLog(`.gitignore 補丁預覽：預計新增 ${added.length} 條規則`);
+            : '<div style="color:var(--ok);">' + azuT('guard.no_new_rules_needed', '無需新增規則。') + '</div>';
+          ctl.setStep('2', { state: 'ok', badge: added.length ? azuT('guard.rule_s_2', { p1: added.length }, '+{p1} 條') : azuT('common.shared.synced', '已同步'), badgeCls: 'ok' });
+          ctl.appendLog(azuT('guard.gitignore_patch_preview_rule_s_to_ad', { p1: added.length }, '.gitignore 補丁預覽：預計新增 {p1} 條規則'));
           return true;
         } catch (err) {
-          ctl.setStep('2', { state: 'err', badge: '失敗', badgeCls: 'warn' });
-          ctl.appendLog(`預覽失敗：${err.message || err}`);
+          ctl.setStep('2', { state: 'err', badge: azuT('common.shared.failed', '失敗'), badgeCls: 'warn' });
+          ctl.appendLog(azuT('guard.preview_failed', { p1: err.message || err }, '預覽失敗：{p1}'));
           return false;
         }
       };
       const doApplyGi = async () => {
-        ctl.setStep('2', { state: 'run', badge: '寫入中…' });
+        ctl.setStep('2', { state: 'run', badge: azuT('guard.writing', '寫入中…') });
         try {
           const d = await window.azuApiJson('/api/repo-guard/apply-gitignore', {
             target_dir: getTarget(),
@@ -860,14 +860,14 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('rgPrevi
             backup: true,
           });
           const cnt = (d.added || d.added_rules || []).length;
-          ctl.setStep('2', { state: 'ok', badge: cnt ? `已寫入 ${cnt} 條` : '無變更', badgeCls: 'ok' });
-          ctl.appendLog(cnt ? `已寫入 ${cnt} 條規則至 .gitignore（已建立備份）` : '.gitignore 已經是最新狀態');
-          if (window.azuToast) window.azuToast('已更新 .gitignore');
+          ctl.setStep('2', { state: 'ok', badge: cnt ? azuT('guard.wrote_rule_s', { p1: cnt }, '已寫入 {p1} 條') : azuT('guard.unchanged', '無變更'), badgeCls: 'ok' });
+          ctl.appendLog(cnt ? azuT('guard.wrote_rule_s_to_gitignore_backup_cre', { p1: cnt }, '已寫入 {p1} 條規則至 .gitignore（已建立備份）') : azuT('guard.gitignore_is_already_up_to_date', '.gitignore 已經是最新狀態'));
+          if (window.azuToast) window.azuToast(azuT('guard.updated_gitignore', '已更新 .gitignore'));
           await runScan();
           return true;
         } catch (err) {
-          ctl.setStep('2', { state: 'err', badge: '失敗', badgeCls: 'warn' });
-          ctl.appendLog(`寫入 .gitignore 失敗：${err.message || err}`);
+          ctl.setStep('2', { state: 'err', badge: azuT('common.shared.failed', '失敗'), badgeCls: 'warn' });
+          ctl.appendLog(azuT('guard.failed_to_write_gitignore_2', { p1: err.message || err }, '寫入 .gitignore 失敗：{p1}'));
           return false;
         }
       };
@@ -876,25 +876,25 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('rgPrevi
           const st = await window.azuApiJson('/api/repo-guard/hook-status', { target_dir: getTarget() });
           const installed = Boolean(st.installed || st.active);
           q('rgWizHookInfo').textContent = installed
-            ? '目前已安裝並啟用 pre-commit 安全攔截 Hook。'
-            : '尚未安裝 pre-commit Hook，點擊下方按鈕即可自動安裝並設定 core.hooksPath。';
-          ctl.setStep('3', { state: installed ? 'ok' : '', badge: installed ? '已啟用' : '未安裝', badgeCls: installed ? 'ok' : '' });
+            ? azuT('guard.the_pre_commit_security_guard_hook_i', '目前已安裝並啟用 pre-commit 安全攔截 Hook。')
+            : azuT('guard.pre_commit_hook_is_not_installed_yet', '尚未安裝 pre-commit Hook，點擊下方按鈕即可自動安裝並設定 core.hooksPath。');
+          ctl.setStep('3', { state: installed ? 'ok' : '', badge: installed ? azuT('guard.hook_enabled', '已啟用') : azuT('guard.not_installed', '未安裝'), badgeCls: installed ? 'ok' : '' });
         } catch (err) {
-          q('rgWizHookInfo').textContent = '無法讀取 Hook 狀態：' + (err.message || err);
+          q('rgWizHookInfo').textContent = azuT('guard.unable_to_read_hook_status', '無法讀取 Hook 狀態：') + (err.message || err);
         }
       };
       const doInstallHook = async () => {
-        ctl.setStep('3', { state: 'run', badge: '安裝中…' });
+        ctl.setStep('3', { state: 'run', badge: azuT('guard.installing', '安裝中…') });
         try {
           await window.azuApiJson('/api/repo-guard/install-hook', { target_dir: getTarget() });
-          ctl.setStep('3', { state: 'ok', badge: '已安裝', badgeCls: 'ok' });
-          ctl.appendLog('已安裝並啟用 Git pre-commit Hook');
-          ctl.setTermState('防護就緒', 'ok');
-          if (window.azuToast) window.azuToast('已安裝 pre-commit Hook');
+          ctl.setStep('3', { state: 'ok', badge: azuT('guard.installed', '已安裝'), badgeCls: 'ok' });
+          ctl.appendLog(azuT('guard.installed_and_enabled_git_pre_commit', '已安裝並啟用 Git pre-commit Hook'));
+          ctl.setTermState(azuT('guard.guard_ready', '防護就緒'), 'ok');
+          if (window.azuToast) window.azuToast(azuT('guard.installed_pre_commit_hook', '已安裝 pre-commit Hook'));
           await checkHook();
         } catch (err) {
-          ctl.setStep('3', { state: 'err', badge: '失敗', badgeCls: 'warn' });
-          ctl.appendLog(`安裝 Hook 失敗：${err.message || err}`);
+          ctl.setStep('3', { state: 'err', badge: azuT('common.shared.failed', '失敗'), badgeCls: 'warn' });
+          ctl.appendLog(azuT('guard.failed_to_install_hook', { p1: err.message || err }, '安裝 Hook 失敗：{p1}'));
         }
       };
       q('rgWizRescanBtn').onclick = doScan;
@@ -912,3 +912,5 @@ if ($('openRgWizBtn')) $('openRgWizBtn').addEventListener('click', openRepoGuard
 if (window.azuBindRuleBlocks) {
     window.azuBindRuleBlocks('ignoreInput', { initialMode: 'blocks' });
   }
+
+window.addEventListener('azu:langchange', () => { try { renderPresets(); renderPatterns(); renderStats(); renderTable(); } catch (_) {} });

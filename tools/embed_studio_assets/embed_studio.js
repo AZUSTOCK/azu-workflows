@@ -62,7 +62,7 @@ function performUndo() {
   syncDirtyState();
   updateHistoryButtons();
   schedulePreview();
-  showToast("已復原");
+  showToast(azuT('embed.undone', '已復原'));
 }
 function performRedo() {
   clearTimeout(historyTimer);
@@ -75,7 +75,7 @@ function performRedo() {
   syncDirtyState();
   updateHistoryButtons();
   schedulePreview();
-  showToast("已重做");
+  showToast(azuT('embed.redone', '已重做'));
 }
 const $ = (id) => document.getElementById(id);
 
@@ -86,7 +86,7 @@ let savedConfigJson = "";
 let saveTracker = null;
 function setDirty(flag) {
   const pill = $("dirtyPill");
-  pill.textContent = flag ? "尚未儲存（暫存中）" : "已儲存";
+  pill.textContent = flag ? azuT('common.status.unsaved_staged', '尚未儲存（暫存中）') : azuT('common.status.saved', '已儲存');
   pill.className = "pill " + (flag ? "dirty" : "saved");
 }
 function _configJson() {
@@ -296,7 +296,7 @@ async function refreshPreview() {
       renderDesc: renderDescription,
       footerSep: "  •  ",
       hideEmptyFooter: true,
-      bannerFallbackText: window.azuTranslateText ? window.azuTranslateText("無法預覽橫幅網址") : "Banner URL preview unavailable",
+      bannerFallbackText: azuT('embed.banner_url_preview_unavailable', '無法預覽橫幅網址'),
     });
 
     const scopedChip = meta.changelog_mode === "scoped"
@@ -313,7 +313,7 @@ async function refreshPreview() {
 }
 
 async function loadConfig() {
-  if (window.azuPageLoading) window.azuPageLoading(true, "正在載入 Discord Embed 設定");
+  if (window.azuPageLoading) window.azuPageLoading(true, azuT('embed.loading_discord_embed_settings', '正在載入 Discord Embed 設定'));
   try {
   const data = await _esFetch("/api/config");
   config = data.config;
@@ -322,7 +322,7 @@ async function loadConfig() {
     lockedRepoName = String(data.locked_repo);
     const ovMap = (config && config.repo_overrides) || {};
     activeScope = Object.prototype.hasOwnProperty.call(ovMap, lockedRepoName) ? lockedRepoName : '__global__';
-    const backBtn = document.querySelector('[data-i18n="btn_back_wizard"]');
+    const backBtn = document.querySelector('[data-i18n="embed.dict.btn_back_wizard"]');
     if (backBtn && backBtn.parentElement) backBtn.parentElement.style.display = 'none';
     const addScopeBtn = $("addRepoScopeBtn");
     if (addScopeBtn) addScopeBtn.style.display = 'none';
@@ -342,7 +342,7 @@ async function loadConfig() {
   renderBackups(data.backups || []);
   resetHistory(config); populateForm(); markCleanState(); await hydrateRealRepoContext(); await refreshPreview();
   } catch (err) {
-    showToast(err.message || "讀取失敗", true);
+    showToast(err.message || azuT('common.shared.failed_to_load', '讀取失敗'), true);
   } finally { if (window.azuPageLoading) window.azuPageLoading(false); }
 }
 
@@ -353,17 +353,17 @@ async function saveConfig() {
   const doWrite = async () => {
     let data;
     try { data = await _esFetch("/api/config", { config }); }
-    catch (err) { showToast(err.message || "儲存失敗", true); return; }
+    catch (err) { showToast(err.message || azuT('common.shared.save_failed', '儲存失敗'), true); return; }
     config = data.config; renderBackups(data.backups || []);
-    populateForm(); markCleanState(); showToast("已儲存設定並自動建立備份");
+    populateForm(); markCleanState(); showToast(azuT('embed.settings_saved_and_backed_up', '已儲存設定並自動建立備份'));
     try { window.parent && window.parent !== window && window.parent.postMessage({ type: "azu-embed-config-saved" }, "*"); } catch {}
   };
   if (window.AzuSaveGuard) {
     await window.AzuSaveGuard.confirmAndSave({
-      title: "儲存 Discord Embed 設定前差異比對",
+      title: azuT('embed.review_discord_embed_changes_before', '儲存 Discord Embed 設定前差異比對'),
       files: [{ rel_path: relPath, old_text: savedConfigJson, new_text: nextJson }],
-      confirmLabel: "確認儲存並備份",
-      emptyMessage: "設定與磁碟內容完全一致，無須儲存",
+      confirmLabel: azuT('embed.save_and_create_a_backup', '確認儲存並備份'),
+      emptyMessage: azuT('embed.settings_match_the_file_on_disk_no_c', '設定與磁碟內容完全一致，無須儲存'),
       onEmpty: (m) => showToast(m),
       onConfirm: doWrite,
     });
@@ -420,8 +420,8 @@ function bindEvents() {
   $("addTagBtn").addEventListener("click", () => {
     const tag = $("newTagName").value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
     const hex = $("newTagHex").value.trim().toUpperCase();
-    if (!tag) { showToast("請先輸入標籤名稱", true); return; }
-    if (!/^#[0-9A-Fa-f]{6}$/.test(hex)) { showToast("請輸入有效的 #RRGGBB 色碼", true); return; }
+    if (!tag) { showToast(azuT('embed.enter_a_tag_name_first', '請先輸入標籤名稱'), true); return; }
+    if (!/^#[0-9A-Fa-f]{6}$/.test(hex)) { showToast(azuT('embed.enter_a_valid_rrggbb_color', '請輸入有效的 #RRGGBB 色碼'), true); return; }
     getActiveTarget().colors[tag] = hex; $("newTagName").value = ""; renderTagList(); markChanged();
   });
 
@@ -442,33 +442,33 @@ function bindEvents() {
   });
 
   $("saveBtn").addEventListener("click", saveConfig);
-  $("reloadBtn").addEventListener("click", () => loadConfig().then(() => showToast("已從磁碟重新載入")));
+  $("reloadBtn").addEventListener("click", () => loadConfig().then(() => showToast(azuT('embed.reloaded_from_disk', '已從磁碟重新載入'))));
   $("restoreBtn").addEventListener("click", async () => {
     const name = $("backupSelect").value;
-    if (!name) { showToast("請先選擇備份", true); return; }
+    if (!name) { showToast(azuT('embed.select_a_backup_first', '請先選擇備份'), true); return; }
     let data;
     try { data = await _esFetch("/api/backups/restore", { name }); }
-    catch (err) { showToast(err.message || "還原失敗", true); return; }
+    catch (err) { showToast(err.message || azuT('common.shared.restore_failed', '還原失敗'), true); return; }
     commitHistoryNow();
     config = data.config; commitHistoryNow(); renderBackups(data.backups || []);
-    populateForm(); markCleanState(); await refreshPreview(); showToast("已還原備份");
+    populateForm(); markCleanState(); await refreshPreview(); showToast(azuT('embed.backup_restored', '已還原備份'));
   });
   $("syncDocsBtn").addEventListener("click", async () => {
     let data;
     try { data = await _esFetch("/api/sync-docs", { config }); }
-    catch (err) { showToast(err.message || "同步失敗", true); return; }
-    showToast((typeof azuTr === "function" ? azuTr("已同步：{0}", (data.updated || []).join(", ")) : "已同步：{0}".replace("{0}", (data.updated || []).join(", "))));
+    catch (err) { showToast(err.message || azuT('common.shared.sync_failed', '同步失敗'), true); return; }
+    showToast(azuT('embed.synced', { p1: (data.updated || []).join(", ") }, '已同步：{p1}'));
   });
   $("fetchGhBtn").addEventListener("click", async () => {
     let data;
     try { data = await _esFetch("/api/fetch-release", { repo: $("s_repo").value.trim(), tag: $("s_tag").value.trim() }); }
-    catch (err) { showToast(err.message || "讀取失敗", true); return; }
+    catch (err) { showToast(err.message || azuT('common.shared.failed_to_load', '讀取失敗'), true); return; }
     const r = data.release;
     loadedLocalDetail = null;
     $("s_tag").value = r.tag || $("s_tag").value;
     $("s_author").value = r.author || $("s_author").value;
     $("s_body").value = r.body || "";
-    schedulePreview(); showToast(`已從 GitHub 載入 ${r.tag}`);
+    schedulePreview(); showToast(azuT('embed.loaded_from_github', { p1: r.tag }, '已從 GitHub 載入 {p1}'));
   });
   try {
     ["azu_embed_test_webhook", "azu_embed_test_thread_id", "azu_embed_webhook_profiles"].forEach((k) => {
@@ -501,9 +501,9 @@ function bindEvents() {
         ? pinnedTargetDir
         : ((matched && matched.target_dir) || _lastResolvedTargetDir || ((trackedRepos || [])[0] && trackedRepos[0].target_dir) || "");
       const ok = await loadLocalVersion(targetDir, "");
-      if (!ok) { showToast("載入本機日誌失敗", true); return; }
+      if (!ok) { showToast(azuT('embed.failed_to_load_local_log', '載入本機日誌失敗'), true); return; }
       const label = (matched && matched.repo_name) || _lastPreviewRepoSlug || $("s_repo").value || "local";
-      showToast(`已從本機 ${label} 載入 ${$("s_tag").value}`);
+      showToast(azuT('embed.loaded_local_from', { p1: label, p2: $("s_tag").value }, '已從本機 {p1} 載入 {p2}'));
     });
   }
   const WH_PROFILES_KEY = "azu_embed_webhook_profiles";
@@ -522,8 +522,8 @@ function bindEvents() {
     const sel = $("webhookProfileSelect");
     if (!sel) return;
     const profiles = _loadWebhookProfiles();
-    const placeholder = window.azuTranslateText ? window.azuTranslateText("選擇已儲存的 Webhook 設定檔...") : "Select saved webhook profile...";
-    sel.innerHTML = `<option value="" data-i18n="opt_select_wh_profile">${escapeHtml(placeholder)}</option>` + profiles.map(p =>
+    const placeholder = azuT('embed.select_saved_webhook_profile', '選擇已儲存的 Webhook 設定檔...');
+    sel.innerHTML = `<option value="" data-i18n="embed.dict.opt_select_wh_profile">${escapeHtml(placeholder)}</option>` + profiles.map(p =>
       `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`
     ).join("");
     if (selectedName && profiles.some(p => p.name === selectedName)) sel.value = selectedName;
@@ -543,17 +543,17 @@ function bindEvents() {
         $("testThreadId").value = found.thread_id || "";
         try { sessionStorage.setItem("azu_embed_test_thread_id", found.thread_id || ""); } catch {}
       }
-      showToast(`已載入 Webhook 設定檔：${found.name}`);
+      showToast(azuT('embed.loaded_webhook_profile', { p1: found.name }, '已載入 Webhook 設定檔：{p1}'));
     });
   }
   if ($("saveWebhookProfileBtn")) {
     $("saveWebhookProfileBtn").addEventListener("click", async () => {
       const url = ($("testWebhookUrl") ? $("testWebhookUrl").value : "").trim();
       const threadId = ($("testThreadId") ? $("testThreadId").value : "").trim();
-      if (!url) { showToast("請先輸入 Webhook 網址", true); return; }
+      if (!url) { showToast(azuT('embed.enter_a_webhook_url_first', '請先輸入 Webhook 網址'), true); return; }
       const currentName = ($("webhookProfileSelect") && $("webhookProfileSelect").value) || "";
-      const promptMsg = window.azuTranslateText ? window.azuTranslateText("請輸入 Webhook 設定檔名稱（例如：測試頻道、正式公告）") : "Webhook profile name:";
-      const rawName = await window.azuPrompt(promptMsg, { defaultValue: currentName || "測試頻道", title: "儲存 Webhook 設定檔" });
+      const promptMsg = azuT('embed.enter_a_webhook_profile_name_e_g_tes', '請輸入 Webhook 設定檔名稱（例如：測試頻道、正式公告）');
+      const rawName = await window.azuPrompt(promptMsg, { defaultValue: currentName || azuT('embed.test_channel', '測試頻道'), title: azuT('embed.save_webhook_profile', '儲存 Webhook 設定檔') });
       const name = (rawName || "").trim();
       if (!name) return;
       const list = _loadWebhookProfiles().filter(p => p.name !== name);
@@ -561,32 +561,32 @@ function bindEvents() {
       list.sort((a, b) => a.name.localeCompare(b.name));
       _saveWebhookProfiles(list);
       _renderWebhookProfiles(name);
-      showToast(`已儲存 Webhook 設定檔：${name}`);
+      showToast(azuT('embed.saved_webhook_profile', { p1: name }, '已儲存 Webhook 設定檔：{p1}'));
     });
   }
   if ($("delWebhookProfileBtn")) {
     $("delWebhookProfileBtn").addEventListener("click", () => {
       const sel = $("webhookProfileSelect");
       const name = sel ? sel.value : "";
-      if (!name) { showToast("請先選擇要刪除的設定檔", true); return; }
+      if (!name) { showToast(azuT('embed.please_select_a_profile_to_delete_fi', '請先選擇要刪除的設定檔'), true); return; }
       const next = _loadWebhookProfiles().filter(p => p.name !== name);
       _saveWebhookProfiles(next);
       _renderWebhookProfiles("");
-      showToast(`已刪除 Webhook 設定檔：${name}`);
+      showToast(azuT('embed.deleted_webhook_profile', { p1: name }, '已刪除 Webhook 設定檔：{p1}'));
     });
   }
   $("sendTestBtn").addEventListener("click", async () => {
     const url = $("testWebhookUrl").value.trim();
     const threadId = $("testThreadId") ? $("testThreadId").value.trim() : "";
-    if (!url || !lastPayload) { showToast("請先輸入 Webhook 網址", true); return; }
+    if (!url || !lastPayload) { showToast(azuT('embed.enter_a_webhook_url_first', '請先輸入 Webhook 網址'), true); return; }
     let data;
     try { data = await _esFetch("/api/test-webhook", { webhook_url: url, thread_id: threadId, payload: lastPayload }); }
-    catch (err) { showToast(err.message || "Webhook 測試失敗", true); return; }
+    catch (err) { showToast(err.message || azuT('embed.webhook_test_failed', 'Webhook 測試失敗'), true); return; }
     if (data && data.message_id) {
       lastTestSent = { webhook_url: url, thread_id: threadId, message_id: String(data.message_id) };
       if ($("deleteLastTestBtn")) $("deleteLastTestBtn").style.display = "";
     }
-    showToast(`測試訊息已送出 (HTTP ${data.status})`);
+    showToast(azuT('embed.test_message_sent_http', { p1: data.status }, '測試訊息已送出 (HTTP {p1})'));
   });
   if ($("deleteLastTestBtn")) {
     $("deleteLastTestBtn").addEventListener("click", async () => {
@@ -594,294 +594,26 @@ function bindEvents() {
       try {
         await _esFetch("/api/delete-webhook-message", lastTestSent);
       } catch (err) {
-        showToast(err.message || "刪除測試訊息失敗", true);
+        showToast(err.message || azuT('embed.failed_to_delete_test_message', '刪除測試訊息失敗'), true);
         return;
       }
       lastTestSent = null;
       $("deleteLastTestBtn").style.display = "none";
-      showToast("已刪除上一則測試訊息");
+      showToast(azuT('embed.deleted_previous_test_message', '已刪除上一則測試訊息'));
     });
   }
 }
 
 
-const ES_I18N = {
-  "zh-TW": {
-    btn_back_wizard: "← 返回 Workflow 安裝精靈",
-    es_title: "Embed 樣式編輯器",
-    btn_restore: "還原備份",
-    btn_sync_docs: "同步 README & SVG",
-    btn_reload: "重新載入",
-    btn_save: "儲存設定",
-    tab_tags: "標籤與色碼", tab_layout: "版面與行為", tab_play: "模擬測試區",
-    lbl_default: "預設", btn_add_tag: "+ 新增", btn_load_local: "載入本機日誌",
-    f_scoped_mode: "雙層日誌欄位模式 (scoped_mode)", opt_scoped_fields: "依 Scope 分欄 (scope_fields)", opt_scoped_merge: "扁平合併同名分類 (flat_merge)", opt_scoped_off: "關閉欄位輸出 (off)",
-    f_author_mode: "預設作者來源 (author_mode)", f_author_name: "預設作者名稱 (author_name)",
-    f_author_url: "預設作者連結 (author_url)", f_author_icon: "預設作者圖示 (author_icon_url)",
-    sum_webhook: "發送即時測試至 Discord Webhook（僅暫存於本機瀏覽器）", btn_send_test: "發送測試",
-    btn_save_wh_profile: "儲存設定檔", btn_del_wh_profile: "刪除設定檔", btn_del_last_test: "刪除上次測試", opt_select_wh_profile: "選擇已儲存的 Webhook 設定檔...",
-    lim_total: "總字數", lim_desc: "描述", lim_fields: "欄位",
-    lbl_preview_ver: "預覽版本", tag_archived: "[封存]", no_local_logs: "(尚無本機日誌)",
-    btn_goto_workflow: "Workflow 設定 →", btn_hide_preview: "收合預覽", btn_show_preview: "展開預覽",
-    btn_raw_expand: "展開", btn_raw_collapse: "收合", btn_more: "更多 ▾", lbl_backups: "備份與還原",
-    scope_locked_global: "隨全域預設（不可更改）",
-    grp_active_vers: "活躍版本", grp_archived_vers: "封存區", ph_search_ver: "搜尋版本號...",
-    ver_no_match: "無符合版本", lbl_archived_short: "封存",
-    scope_hint_global: "目前預覽套用全域預設", scope_hint_override: "此專案已有覆寫 → 切換編輯",
-    scope_hint_mismatch: "預覽與編輯對象不同 → 切換至預覽專案",
-    hint_resize: "拖曳預覽框右下角可調整尺寸（寬 280–520 px、高 150–760 px）",
-    sum_raw_json: "檢視原始 Discord JSON Payload",
-    btn_expand: "全部展開",
-    btn_collapse: "全部收合",
-    sec_tags: "狀態標籤與邊條色碼",
-    sec_layout: "Embed 版面與解析行為",
-    sec_play: "測試 Release 模擬區",
-    sec_preview: "Discord Embed 即時預覽",
-    btn_reset_size: "重設尺寸",
-    btn_fetch_gh: "從 GitHub 載入",
-    lbl_scope: "編輯對象",
-    btn_add_scope: "+ 新增 Repo 覆寫",
-    btn_del_scope: "刪除此覆寫",
-    scope_global: "Global (全域預設)",
-    f_title_suffix: "標題後綴 (title_suffix)",
-    f_footer_tpl: "頁尾模板 ({tag}, {repo}, {status})",
-    f_web_lbl: "網站連結文字", f_repo_lbl: "儲存庫連結文字",
-    f_pypi_lbl: "PyPI 連結文字",
-    f_docs_lbl: "文件連結文字",
-    f_chg_lbl: "更新紀錄連結文字",
-    f_link_sep: "連結分隔符號",
-    f_sum_pre: "摘要標題前綴",
-    f_max_bul: "最多擷取條列數 (1–20)",
-    f_desc_lim: "描述字元上限 (UTF-16)",
-    f_mention_tags: "觸發角色通知的標籤（逗號分隔）",
-    f_pre_suffix: "Pre-release 標題後綴", f_pre_footer: "Pre-release 頁尾模板", f_pre_color: "Pre-release 邊條色碼（留空則沿用狀態標籤色）",
-    t_sup_pre_mention: "Pre-release 時不觸發 @角色通知", t_skip_pre: "Pre-release 時略過發送 Discord", t_sim_pre: "模擬 Pre-release",
-    t_repo_sub: "顯示儲存庫副標題 (-# repo)",
-    t_author: "顯示發佈者頭像與名稱",
-    t_ts: "顯示時間戳記",
-    t_bullets: "擷取更新條列 (bullets)",
-    t_fallback: "無標籤時退回使用 Release 標題",
-    t_fences: "忽略程式碼區塊內的文字",
-    t_plain: "允許純文字行的 [TAG]",
-  },
-  "en": {
-    btn_back_wizard: "← Back to Setup Wizard",
-    es_title: "Embed Studio",
-    btn_restore: "Restore",
-    btn_sync_docs: "Sync README & SVG",
-    btn_reload: "Reload",
-    btn_save: "Save Config",
-    tab_tags: "Tags & Colors", tab_layout: "Layout & Behavior", tab_play: "Sample Playground",
-    lbl_default: "Default", btn_add_tag: "+ Add", btn_load_local: "Load Local Log",
-    f_scoped_mode: "Scoped Log Field Mode (scoped_mode)", opt_scoped_fields: "Group by Scope (scope_fields)", opt_scoped_merge: "Flat Merge Categories (flat_merge)", opt_scoped_off: "Disable Fields (off)",
-    f_author_mode: "Default Author Mode (author_mode)", f_author_name: "Default Author Name (author_name)",
-    f_author_url: "Default Author URL (author_url)", f_author_icon: "Default Author Icon URL (author_icon_url)",
-    sum_webhook: "Send live test to a Discord Webhook (saved locally in browser only)", btn_send_test: "Send Test",
-    btn_save_wh_profile: "Save Profile", btn_del_wh_profile: "Delete Profile", btn_del_last_test: "Delete Last Test", opt_select_wh_profile: "Select saved webhook profile...",
-    lim_total: "Total", lim_desc: "Description", lim_fields: "Fields",
-    lbl_preview_ver: "Preview Version", tag_archived: "[Archived]", no_local_logs: "(No local logs)",
-    btn_goto_workflow: "Workflow Setup →", btn_hide_preview: "Hide Preview", btn_show_preview: "Show Preview",
-    btn_raw_expand: "Expand", btn_raw_collapse: "Collapse", btn_more: "More ▾", lbl_backups: "Backups & Restore",
-    scope_locked_global: "Follow Global Default (Read-only)",
-    grp_active_vers: "Active Versions", grp_archived_vers: "Archived", ph_search_ver: "Filter versions...",
-    ver_no_match: "No matching versions", lbl_archived_short: "Archived",
-    scope_hint_global: "Preview uses global defaults", scope_hint_override: "Override active → Edit repo",
-    scope_hint_mismatch: "Editing another scope → Switch to previewed",
-    hint_resize: "Drag bottom-right corner of the embed to resize (W: 280–520 px, H: 150–760 px)",
-    sum_raw_json: "Inspect raw Discord JSON payload",
-    btn_expand: "Expand All",
-    btn_collapse: "Collapse All",
-    sec_tags: "Status Tags & Accent Colors",
-    sec_layout: "Embed Layout & Behavior",
-    sec_play: "Sample Release Playground",
-    sec_preview: "Live Discord Embed Preview",
-    btn_reset_size: "Reset Size",
-    btn_fetch_gh: "Load from GitHub",
-    lbl_scope: "Editing Scope",
-    btn_add_scope: "+ Add Repo Override",
-    btn_del_scope: "Delete Override",
-    scope_global: "Global (Default)",
-    f_title_suffix: "Title Suffix",
-    f_footer_tpl: "Footer Template ({tag}, {repo}, {status})",
-    f_web_lbl: "Website Link Label", f_repo_lbl: "Repo Link Label",
-    f_pypi_lbl: "PyPI Link Label",
-    f_docs_lbl: "Docs Link Label",
-    f_chg_lbl: "Changelog Link Label",
-    f_link_sep: "Link Separator",
-    f_sum_pre: "Summary Heading Prefix",
-    f_max_bul: "Max Bullets (1–20)",
-    f_desc_lim: "Description UTF-16 Limit",
-    f_mention_tags: "Mention Tags (comma-separated)",
-    f_pre_suffix: "Pre-release Title Suffix", f_pre_footer: "Pre-release Footer Template", f_pre_color: "Pre-release Color (blank = use status tag color)",
-    t_sup_pre_mention: "Suppress role mention on pre-release", t_skip_pre: "Skip Discord post on pre-release", t_sim_pre: "Simulate Pre-release",
-    t_repo_sub: "Show repo subtitle",
-    t_author: "Show release author",
-    t_ts: "Show timestamp",
-    t_bullets: "Include release bullets",
-    t_fallback: "Fallback to release title",
-    t_fences: "Ignore fenced code blocks",
-    t_plain: "Allow plain-text [TAG]",
-  },
-  "ja": {
-    btn_back_wizard: "← セットアップウィザードに戻る",
-    es_title: "Embed スタイル編集",
-    btn_restore: "復元",
-    btn_sync_docs: "README & SVG 同期",
-    btn_reload: "再読込",
-    btn_save: "設定を保存",
-    tab_tags: "タグと色", tab_layout: "レイアウト", tab_play: "プレビュー検証",
-    lbl_default: "既定", btn_add_tag: "+ 追加", btn_load_local: "ローカルログ読込",
-    f_scoped_mode: "階層ログのフィールド形式 (scoped_mode)", opt_scoped_fields: "Scope 別に分割 (scope_fields)", opt_scoped_merge: "同名カテゴリを統合 (flat_merge)", opt_scoped_off: "フィールド出力なし (off)",
-    f_author_mode: "既定の著者ソース (author_mode)", f_author_name: "既定の著者名 (author_name)",
-    f_author_url: "既定の著者URL (author_url)", f_author_icon: "既定の著者アイコン (author_icon_url)",
-    sum_webhook: "Discord Webhook へテスト送信（ブラウザ内のみ保存）", btn_send_test: "テスト送信",
-    btn_save_wh_profile: "プロファイル保存", btn_del_wh_profile: "削除", btn_del_last_test: "直前のテストを削除", opt_select_wh_profile: "保存済み Webhook プロファイルを選択...",
-    lim_total: "合計", lim_desc: "説明", lim_fields: "フィールド",
-    lbl_preview_ver: "プレビュー版", tag_archived: "[アーカイブ]", no_local_logs: "(ローカルログなし)",
-    btn_goto_workflow: "Workflow 設定 →", btn_hide_preview: "プレビューを隠す", btn_show_preview: "プレビューを表示",
-    btn_raw_expand: "すべて表示", btn_raw_collapse: "高さを戻す", btn_more: "その他 ▾", lbl_backups: "バックアップと復元",
-    scope_locked_global: "共通設定を使用（変更不可）",
-    grp_active_vers: "アクティブ版", grp_archived_vers: "アーカイブ", ph_search_ver: "バージョンを検索...",
-    ver_no_match: "一致するバージョンがありません", lbl_archived_short: "保管",
-    scope_hint_global: "プレビューは共通設定を使用", scope_hint_override: "個別設定あり → 編集に切替",
-    scope_hint_mismatch: "別スコープを編集中 → プレビュー対象へ切替",
-    hint_resize: "右下をドラッグしてサイズ変更（幅 280–520 px / 高さ 150–760 px）",
-    sum_raw_json: "生の Discord JSON ペイロードを確認",
-    btn_expand: "すべて展開",
-    btn_collapse: "すべて折りたたむ",
-    sec_tags: "ステータスタグとカラー設定",
-    sec_layout: "Embed レイアウト・動作",
-    sec_play: "リリースプレビュー検証",
-    sec_preview: "Discord Embed リアルタイムプレビュー",
-    btn_reset_size: "サイズ初期化",
-    btn_fetch_gh: "GitHub から読込",
-    lbl_scope: "編集対象",
-    btn_add_scope: "+ リポジトリ別設定を追加",
-    btn_del_scope: "この上書きを削除",
-    scope_global: "Global (デフォルト)",
-    f_title_suffix: "タイトル接尾辞",
-    f_footer_tpl: "フッターテンプレート ({tag}, {repo}, {status})",
-    f_web_lbl: "Webサイトリンク表記", f_repo_lbl: "リポジトリリンク表記",
-    f_pypi_lbl: "PyPI リンク表記",
-    f_docs_lbl: "ドキュメントリンク表記",
-    f_chg_lbl: "変更履歴リンク表記",
-    f_link_sep: "リンク区切り文字",
-    f_sum_pre: "要約見出しプレフィックス",
-    f_max_bul: "箇条書き最大数 (1–20)",
-    f_desc_lim: "説明文 UTF-16 上限",
-    f_mention_tags: "ロール通知トリガータグ（カンマ区切り）",
-    f_pre_suffix: "Pre-release タイトル接尾辞", f_pre_footer: "Pre-release フッターテンプレート", f_pre_color: "Pre-release カラー（空欄でタグ色を継承）",
-    t_sup_pre_mention: "Pre-release 時はロール通知を抑制", t_skip_pre: "Pre-release 時は Discord 送信をスキップ", t_sim_pre: "Pre-release をシミュレート",
-    t_repo_sub: "リポジトリ副題を表示",
-    t_author: "リリース作成者を表示",
-    t_ts: "タイムスタンプを表示",
-    t_bullets: "更新の箇条書きを含める",
-    t_fallback: "タグ無し時はタイトルを使用",
-    t_fences: "コードブロック内を無視",
-    t_plain: "プレーンテキスト行の [TAG] を許可",
-  },
-};
-
-window.azuRegisterPageMessages([
-  ["使用說明書", "User guide", "使い方"],
-  ["工具使用說明書", "Tool user guide", "ツールの使い方"],
-  ["工具 …", "Tool …", "ツール …"],
-  ["載入中…", "Loading…", "読み込み中…"],
-  ["關閉", "Close", "閉じる"],
-  ["語言", "Language", "言語"],
-  ["今天上午 10:36", "Today at 10:36 AM", "今日 10:36"],
-  ["尚未儲存（暫存中）", "Unsaved (staged)", "未保存（一時保存中）"],
-  ["已儲存", "Saved", "保存済み"],
-  ["已儲存設定並自動建立備份", "Settings saved and backed up", "設定を保存し、バックアップを作成しました"],
-  ["正在載入 Discord Embed 設定", "Loading Discord Embed settings", "Discord Embed の設定を読み込み中"],
-  ["儲存 Discord Embed 設定前差異比對", "Review Discord Embed changes before saving", "Discord Embed 設定の差分を確認"],
-  ["確認儲存並備份", "Save and create a backup", "保存してバックアップを作成"],
-  ["設定與磁碟內容完全一致，無須儲存", "Settings match the file on disk. No changes to save.", "ディスク上の設定と一致しています。保存する変更はありません。"],
-  ["已追蹤專案", "Tracked repositories", "追跡中のリポジトリ"],
-  ["其他 Repo 覆寫", "Other repository overrides", "その他のリポジトリ別設定"],
-  ["{0} [已覆寫]", "{0} [Overridden]", "{0}［個別設定］"],
-  ["{0} [沿用全域]", "{0} [Uses global defaults]", "{0}［共通設定］"],
-  ["{0} [封存]", "{0} [Archived]", "{0} [アーカイブ]"],
-  ["(尚無本機日誌)", "(No local logs)", "(ローカルログなし)"],
-  ["隨全域預設（不可更改）", "Follow Global Default (Read-only)", "共通設定を使用（変更不可）"],
-  ["自訂此專案：{0}（可更改）", "Custom for {0} (Editable)", "個別設定：{0}（変更可）"],
-  ["Workflow 設定 →", "Workflow Setup →", "Workflow 設定 →"],
-  ["展開", "Expand", "展開"],
-  ["收合", "Collapse", "折りたたむ"],
-  ["更多 ▾", "More ▾", "その他 ▾"],
-  ["備份與還原", "Backups & Restore", "バックアップと復元"],
-  ["收合預覽", "Hide Preview", "プレビューを隠す"],
-  ["展開預覽", "Show Preview", "プレビューを表示"],
-  ["目前預覽專案", "Previewed repository", "プレビュー中のリポジトリ"],
-  ["搜尋版本號...", "Filter versions...", "バージョンを検索..."],
-  ["建立此專案覆寫", "Create an override for this repository", "このリポジトリの個別設定を作成"],
-  ["已為 {0} 建立專屬覆寫", "Created an override for {0}", "{0} の個別設定を作成しました"],
-  ["輸入未追蹤的 Repo 名稱（例如 owner/my-repo）：", "Enter an untracked repository name (e.g. owner/my-repo):", "未追跡のリポジトリ名を入力してください（例：owner/my-repo）"],
-  ["已復原", "Undone", "元に戻しました"],
-  ["已重做", "Redone", "やり直しました"],
-  ["標籤與配色", "Tags & Colors", "タグと配色"],
-  ["版面與行為", "Layout & Behavior", "レイアウトと動作"],
-  ["測試區", "Sample Playground", "テストエリア"],
-  ["預設", "Default", "デフォルト"],
-  ["+ 新增", "+ Add", "+ 追加"],
-  ["刪除", "Del", "削除"],
-  ["新增標籤（如 DOCS）", "NEW_TAG (e.g. DOCS)", "新しいタグ（例：DOCS）"],
-  ["從已追蹤的本機專案載入最新未發版 update.md", "Load the latest unreleased update.md from a tracked local project", "追跡中のローカルプロジェクトから最新の未公開 update.md を読み込む"],
-  ["載入本機日誌", "Load local log", "ローカルログを読み込む"],
-  ["無標籤", "Untagged", "タグなし"],
-  ["儲存庫 (owner/repo)", "Repository (owner/repo)", "リポジトリ (owner/repo)"],
-  ["發版標籤（留白取 GitHub 最新版）", "Release Tag (blank = latest on GitHub)", "リリースタグ（空欄で GitHub の最新版）"],
-  ["發布者帳號", "Author Login", "投稿者のアカウント"],
-  ["PyPI 套件", "PyPI Package", "PyPI パッケージ"],
-  ["發版內容 (Markdown)", "Release Body (Markdown)", "リリース本文 (Markdown)"],
-  ["傳送測試訊息到 Discord Webhook（網址僅儲存在本機瀏覽器）", "Send live test to a Discord Webhook (saved locally in browser only)", "Discord Webhook にテスト送信（URL はブラウザーにのみ保存）"],
-  ["傳送測試", "Send Test", "テスト送信"],
-  ["檢視原始 Discord JSON 資料", "Inspect raw Discord JSON payload", "Discord に送る JSON を表示"],
-  ["備份 ({0})", "Backups ({0})", "バックアップ ({0})"],
-  ["請先輸入標籤名稱", "Enter a tag name first", "タグ名を入力してください"],
-  ["請輸入有效的 #RRGGBB 色碼", "Enter a valid #RRGGBB color", "有効な #RRGGBB 形式の色を入力してください"],
-  ["已從磁碟重新載入", "Reloaded from disk", "ディスクから再読み込みしました"],
-  ["請先選擇備份", "Select a backup first", "先にバックアップを選択してください"],
-  ["備份已還原", "Backup restored", "バックアップを復元しました"],
-  ["還原失敗", "Restore failed", "復元に失敗しました"],
-  ["同步失敗", "Sync failed", "同期に失敗しました"],
-  ["已同步：{0}", "Synced: {0}", "同期しました：{0}"],
-  ["讀取失敗", "Fetch failed", "取得に失敗しました"],
-  ["已從 GitHub 載入 {0}", "Loaded {0} from GitHub", "GitHub から {0} を読み込みました"],
-  ["找不到符合的本機追蹤專案。", "No tracked local repository matched.", "該当するローカルリポジトリが見つかりません。"],
-  ["無法載入本機日誌", "Failed to load local log", "ローカルログを読み込めませんでした"],
-  ["已從 {1} 載入本機版本 {0}", "Loaded local {0} from {1}", "{1} からローカル版 {0} を読み込みました"],
-  ["請先輸入 Webhook 網址", "Enter a webhook URL first", "Webhook URL を入力してください"],
-  ["Webhook 測試失敗", "Webhook test failed", "Webhook テストに失敗しました"],
-  ["測試訊息已送出 (HTTP {0})", "Test message sent (HTTP {0})", "テストメッセージを送信しました (HTTP {0})"],
-  ["儲存失敗", "Save failed", "保存に失敗しました"],
-  ["編輯區段", "Editor sections", "編集セクション"],
-  ["復原 (Ctrl+Z)", "Undo (Ctrl+Z)", "元に戻す (Ctrl+Z)"],
-  ["重做 (Ctrl+Shift+Z / Ctrl+Y)", "Redo (Ctrl+Shift+Z / Ctrl+Y)", "やり直す (Ctrl+Shift+Z / Ctrl+Y)"],
-  ["還原之前的備份", "Restore previous backup", "以前のバックアップを復元"],
-  ["還原選取的備份", "Restore selected backup", "選んだバックアップを復元"],
-  ["將配色表同步至 README.md 和預覽 SVG", "Sync palette table to README.md and preview SVG", "配色表を README.md とプレビュー SVG に同期"],
-  ["依下方儲存庫與標籤從 GitHub API 載入發版資料", "Fetch real release from GitHub API using Repo & Tag below", "指定したリポジトリとタグで GitHub API からリリースを取得"],
-  ["重設 Embed 預覽尺寸", "Reset embed preview size", "Embed プレビューのサイズを戻す"],
-  ["拖曳右下角調整大小（最大 520 × 760 px）", "Drag bottom-right corner to resize (max 520 × 760 px)", "右下隅をドラッグしてサイズ変更（最大 520 × 760 px）"],
-  ["拖曳 Embed 右下角調整尺寸（寬 280–520 px，高 150–760 px）", "Drag bottom-right corner of the embed to resize (W: 280–520 px, H: 150–760 px)", "Embed の右下隅をドラッグしてサイズ変更（幅 280–520 px、高さ 150–760 px）"],
-  ["偵測到的標籤：", "Detected tag:", "検出したタグ："],
-  ["{0} / {1} 個 UTF-16 單位", "{0} / {1} UTF-16 units", "{0} / {1} UTF-16 単位"],
-  ["無法預覽橫幅網址", "Banner URL preview unavailable", "バナー画像をプレビューできません"],
-]);
-
+// Semantic i18n dictionary lives in tools/locales/{zh-Hant,en,ja}.json under embed.dict.*
 let esLang = "zh-TW";
-function esT(k) { return (ES_I18N[esLang] && ES_I18N[esLang][k]) || ES_I18N["zh-TW"][k] || k; }
+function esT(k) { return typeof window.azuT === "function" ? window.azuT("embed.dict." + k, k) : k; }
 
-if (typeof window.azuRegisterI18nDict === "function") window.azuRegisterI18nDict(ES_I18N);
 
 function applyEsI18n() {
   document.documentElement.lang = esLang;
   $("esLangSelect").value = esLang;
-  document.querySelectorAll("[data-i18n]").forEach((el) => {
-    const k = el.getAttribute("data-i18n");
-    if (ES_I18N[esLang] && ES_I18N[esLang][k]) el.textContent = ES_I18N[esLang][k];
-  });
+  if (typeof window.azuApplyI18n === "function") window.azuApplyI18n();
   if (config) renderScopeSelect();
   const vsInp = $("embVerSearchInput");
   if (vsInp) vsInp.placeholder = esT("ph_search_ver");
@@ -993,12 +725,12 @@ function renderScopeSelect() {
   if (lockedRepoName) {
     const isCustom = activeScope === lockedRepoName && Object.prototype.hasOwnProperty.call(ovMap, lockedRepoName);
     if (!isCustom) activeScope = "__global__";
-    const customLbl = window.azuTranslateText(`自訂此專案：${lockedRepoName}（可更改）`);
+    const customLbl = azuT('embed.repo_override_editable', { p1: lockedRepoName }, '自訂此專案：{p1}（可更改）');
     const nextVal = isCustom ? lockedRepoName : "__global__";
     if (picker) {
       picker.setItems([
-        { value: "__global__", label: esT("scope_locked_global"), group: window.azuTranslateText("編輯模式") },
-        { value: lockedRepoName, label: customLbl, group: window.azuTranslateText("編輯模式") },
+        { value: "__global__", label: esT("scope_locked_global"), group: azuT('embed.edit_mode', '編輯模式') },
+        { value: lockedRepoName, label: customLbl, group: azuT('embed.edit_mode', '編輯模式') },
       ], nextVal);
     } else {
       sel.innerHTML =
@@ -1017,13 +749,13 @@ function renderScopeSelect() {
   if (!validChoices.has(activeScope)) activeScope = "__global__";
 
   const items = [
-    { value: "__global__", label: esT("scope_global"), group: window.azuTranslateText("全域") },
+    { value: "__global__", label: esT("scope_global"), group: azuT('embed.global', '全域') },
   ];
   if (trackedRepos.length) {
-    const grpTracked = window.azuTranslateText("已追蹤專案");
+    const grpTracked = azuT('embed.tracked_repositories', '已追蹤專案');
     trackedRepos.forEach((r) => {
       const hasOv = Object.prototype.hasOwnProperty.call(ovMap, r.full_name);
-      const badgeTxt = window.azuTranslateText(hasOv ? "已覆寫" : "沿用全域");
+      const badgeTxt = hasOv ? azuT('embed.overridden', '已覆寫') : azuT('embed.inherited', '沿用全域');
       const label = r.full_name === r.repo_name ? r.full_name : `${r.repo_name} (${r.full_name})`;
       items.push({
         value: r.full_name,
@@ -1038,9 +770,9 @@ function renderScopeSelect() {
   }
   const extraOverrides = overrides.filter((k) => !trackedKeys.has(k));
   if (extraOverrides.length) {
-    const grpExtra = window.azuTranslateText("其他 Repo 覆寫");
+    const grpExtra = azuT('embed.other_repository_overrides', '其他 Repo 覆寫');
     extraOverrides.forEach((r) => {
-      items.push({ value: r, label: r, group: grpExtra, badge: window.azuTranslateText("已覆寫") });
+      items.push({ value: r, label: r, group: grpExtra, badge: azuT('embed.overridden', '已覆寫') });
     });
   }
   if (picker) {
@@ -1052,7 +784,7 @@ function renderScopeSelect() {
   const hasActiveOv = activeScope !== "__global__" && Object.prototype.hasOwnProperty.call(ovMap, activeScope);
   $("delRepoScopeBtn").style.display = hasActiveOv ? "inline-block" : "none";
   $("addRepoScopeBtn").textContent = (activeScope !== "__global__" && !hasActiveOv)
-    ? window.azuTranslateText("建立此專案覆寫")
+    ? azuT('embed.create_an_override_for_this_reposito', '建立此專案覆寫')
     : esT("btn_add_scope");
   if (typeof syncPreviewScopeHint === "function") syncPreviewScopeHint();
 }
@@ -1101,10 +833,10 @@ function bindScopeControls() {
       renderScopeSelect();
       populateForm();
       markChanged();
-      showToast(`已為 ${activeScope} 建立專屬覆寫`);
+      showToast(azuT('embed.created_repo_override_for', { p1: activeScope }, '已為 {p1} 建立專屬覆寫'));
       return;
     }
-    const repo = await window.azuPrompt(window.azuTranslateText("輸入未追蹤的 Repo 名稱（例如 owner/my-repo）："), $("s_repo").value || "owner/");
+    const repo = await window.azuPrompt(azuT('embed.enter_an_untracked_repository_name_e', '輸入未追蹤的 Repo 名稱（例如 owner/my-repo）：'), $("s_repo").value || "owner/");
     const clean = (repo || "").trim();
     if (!clean) return;
     activeScope = clean;
@@ -1489,7 +1221,7 @@ async function hydrateRealRepoContext(preferredVersion = "") {
 
 
 if (window.azuEnhanceSelect) {
-  if ($('backupSelect')) window.azuEnhanceSelect('backupSelect', { placeholder: '搜尋備份…', minWidth: '130px', maxWidth: '210px' });
+  if ($('backupSelect')) window.azuEnhanceSelect('backupSelect', { get placeholder() { return azuT('embed.search_backups', '搜尋備份…'); }, minWidth: '130px', maxWidth: '210px' });
 }
 if (typeof window.azuOnActiveRepo === 'function') {
   window.azuOnActiveRepo((dir) => {
@@ -1517,7 +1249,7 @@ if (typeof window.azuOnActiveRepo === 'function') {
 (function initEmbedStudioWorkflowUi() {
   let _embHandoffDock = null;
   if (typeof window.azuCreateHandoffDock === 'function') {
-    _embHandoffDock = window.azuCreateHandoffDock({ title: 'Embed 跨工具傳遞' });
+    _embHandoffDock = window.azuCreateHandoffDock({ get title() { return azuT('embed.embed_cross_tool_handoff', 'Embed 跨工具傳遞'); } });
   }
 
   function openEmbedWizard() {
@@ -1537,46 +1269,46 @@ if (typeof window.azuOnActiveRepo === 'function') {
 
     window.azuOpenStepperModal({
       id: 'embWizardBackdrop',
-      title: 'Discord Embed 發佈與驗證精靈',
+      title: azuT('embed.discord_embed_publish_verify_wizard', 'Discord Embed 發佈與驗證精靈'),
       icon: 'sparkle',
-      doneText: '關閉',
+      doneText: azuT('common.action.close', '關閉'),
       initialLog: `[Embed Studio] Scope: ${scopeLbl} | Status: ${dirtyTxt}\nLimits: total=${limTotal}, desc=${limDesc}, fields=${limFields}\n`,
       steps: [
         {
           id: 'check',
-          label: '限制檢核',
-          title: '範圍設定與 Discord 字數上限檢核',
-          badge: hasLimErr ? '超出上限' : '符合規範',
+          label: azuT('embed.limits_check', '限制檢核'),
+          title: azuT('embed.scope_settings_discord_character_lim', '範圍設定與 Discord 字數上限檢核'),
+          badge: hasLimErr ? azuT('embed.over_limit', '超出上限') : azuT('embed.within_limits', '符合規範'),
           state: hasLimErr ? 'err' : 'ok',
           bodyHtml: `<div class="azu-zone ${hasLimErr ? 'is-err' : 'is-info'}"><div class="azu-zone-body">`
-            + `<div>編輯範圍：<strong>${esc(scopeLbl)}</strong>（狀態：${esc(dirtyTxt || 'Saved')}）</div>`
-            + `<div>Discord 上限：總字數 <code>${esc(limTotal)}</code> · 描述 <code>${esc(limDesc)}</code> · 欄位 <code>${esc(limFields)}</code></div>`
-            + (hasLimErr ? `<div style="color:var(--err);">提醒：目前預覽內容超出 Discord Embed 上限，發送前請調整長度或列點上限。</div>` : '')
+            + `<div>${azuT('embed.edit_scope', '編輯範圍：')}<strong>${esc(scopeLbl)}</strong>${esc(azuT('embed.status_label', { p1: dirtyTxt || 'Saved' }, '（狀態：{p1}）'))}</div>`
+            + `<div>${azuT('embed.discord_limit_total_chars', 'Discord 上限：總字數')} <code>${esc(limTotal)}</code> ${azuT('embed.description', '· 描述')} <code>${esc(limDesc)}</code> ${azuT('embed.fields', '· 欄位')} <code>${esc(limFields)}</code></div>`
+            + (hasLimErr ? `<div style="color:var(--err);">${azuT('embed.warning_preview_exceeds_discord_embe', '提醒：目前預覽內容超出 Discord Embed 上限，發送前請調整長度或列點上限。')}</div>` : '')
             + `</div></div>`,
         },
         {
           id: 'save',
-          label: '儲存與同步',
-          title: '儲存設定並同步文件配色表',
-          badge: isDirty ? '有未儲存變更' : '已同步',
+          label: azuT('embed.save_sync', '儲存與同步'),
+          title: azuT('embed.save_settings_and_sync_doc_color_pal', '儲存設定並同步文件配色表'),
+          badge: isDirty ? azuT('common.status.unsaved_changes', '有未儲存變更') : azuT('common.shared.synced', '已同步'),
           state: isDirty ? '' : 'ok',
           bodyHtml: `<div class="azu-zone is-accent"><div class="azu-zone-body">`
-            + `<div>將目前配色與版面規則寫入 <code>discord_embed_config.json</code>（含差異預覽與自動備份），並可一鍵同步至 README 與預覽 SVG。</div>`
+            + `<div>${azuT('embed.write_current_palette_and_layout_rul', '將目前配色與版面規則寫入')} <code>discord_embed_config.json</code>${azuT('embed.with_diff_preview_and_auto_backup_an', '（含差異預覽與自動備份），並可一鍵同步至 README 與預覽 SVG。')}</div>`
             + `<div class="azu-row" style="margin-top:6px;">`
-            + `<button type="button" id="embWizSaveBtn" class="azu-btn small primary">儲存設定</button>`
-            + `<button type="button" id="embWizSyncBtn" class="azu-btn small">同步 README &amp; SVG</button>`
+            + `<button type="button" id="embWizSaveBtn" class="azu-btn small primary">${azuT('common.shared.save_layout', '儲存設定')}</button>`
+            + `<button type="button" id="embWizSyncBtn" class="azu-btn small">${azuEsc(azuT('embed.sync_readme_amp_svg', '同步 README & SVG'))}</button>`
             + `</div></div></div>`,
         },
         {
           id: 'test',
-          label: '測試發送',
-          title: '發送測試 Webhook 與跨工具接續',
-          badge: whUrl ? 'Webhook 已填' : '未填 Webhook',
+          label: azuT('embed.test_send', '測試發送'),
+          title: azuT('embed.send_test_webhook_cross_tool_handoff', '發送測試 Webhook 與跨工具接續'),
+          badge: whUrl ? azuT('embed.webhook_filled', 'Webhook 已填') : azuT('embed.webhook_missing', '未填 Webhook'),
           bodyHtml: `<div class="azu-zone ${whUrl ? 'is-ok' : 'is-warn'}"><div class="azu-zone-body">`
-            + `<div>測試 Webhook：${whUrl ? '<code>已設定</code>' : '尚未填寫（請於左側 Playground 填入 Discord Webhook URL）'}</div>`
+            + `<div>${esc(azuT('embed.test_webhook_label', '測試 Webhook：'))}${whUrl ? `<code>${esc(azuT('common.status.set', '已設定'))}</code>` : azuT('embed.not_set_enter_discord_webhook_url_in', '尚未填寫（請於左側 Playground 填入 Discord Webhook URL）')}</div>`
             + `<div class="azu-row" style="margin-top:6px;">`
-            + `<button type="button" id="embWizSendBtn" class="azu-btn small primary" ${whUrl ? '' : 'disabled'}>發送測試訊息</button>`
-            + `<button type="button" id="embWizHandoffBtn" class="azu-btn small">交接至發版壓縮包</button>`
+            + `<button type="button" id="embWizSendBtn" class="azu-btn small primary" ${whUrl ? '' : 'disabled'}>${azuT('embed.send_test_message', '發送測試訊息')}</button>`
+            + `<button type="button" id="embWizHandoffBtn" class="azu-btn small">${azuT('embed.handoff_to_release_bundle', '交接至發版壓縮包')}</button>`
             + `</div></div></div>`,
         },
       ],
@@ -1601,22 +1333,22 @@ if (typeof window.azuOnActiveRepo === 'function') {
           if (_embHandoffDock) {
             const tag = (document.getElementById('s_tag')?.value || '').trim();
             _embHandoffDock.setContext({
-              title: 'Embed 樣式跨工具接續',
-              summary: '將目前版本標籤交接至發版壓縮包或文件工作室：',
+              title: azuT('embed.embed_style_cross_tool_handoff', 'Embed 樣式跨工具接續'),
+              summary: azuT('embed.hand_off_current_version_tag_to_rele', '將目前版本標籤交接至發版壓縮包或文件工作室：'),
               items: [scopeLbl, tag ? `Tag: ${tag}` : ''].filter(Boolean),
               actions: [
                 {
-                  label: '送往發版壓縮包',
+                  label: azuT('embed.send_to_release_bundle', '送往發版壓縮包'),
                   target: 'azu_release_bundle',
                   variant: 'primary',
                   payload: { tag },
-                  onClick: () => window.azuToast && window.azuToast('已交接至發版壓縮包工作室'),
+                  onClick: () => window.azuToast && window.azuToast(azuT('embed.handed_off_to_release_bundle_studio', '已交接至發版壓縮包工作室')),
                 },
                 {
-                  label: '送往文件工作室',
+                  label: azuT('common.shared.send_to_repo_docs_studio', '送往文件工作室'),
                   target: 'azu_repo_docs',
                   payload: { tag },
-                  onClick: () => window.azuToast && window.azuToast('已交接至文件工作室'),
+                  onClick: () => window.azuToast && window.azuToast(azuT('embed.handed_off_to_repo_docs_studio', '已交接至文件工作室')),
                 },
               ],
             });
@@ -1644,7 +1376,7 @@ if (typeof window.azuOnActiveRepo === 'function') {
         document.getElementById('s_repo').dispatchEvent(new Event('input', { bubbles: true }));
         applied = true;
       }
-      if (applied && window.azuToast) window.azuToast('已接收來自其他工具的發版預覽資訊');
+      if (applied && window.azuToast) window.azuToast(azuT('embed.received_release_preview_info_from_a', '已接收來自其他工具的發版預覽資訊'));
     }, 260);
   });
 })();
