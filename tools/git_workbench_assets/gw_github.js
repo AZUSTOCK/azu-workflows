@@ -222,11 +222,12 @@ async function loadGithubOverview(opts) {
       <div class="gw-row clickable" data-gh-detail-kind="release" data-gh-detail-ref="${esc(rel.tagName)}" data-gh-detail-title="Release ${esc(rel.tagName)}" data-gh-detail-url="${esc(rel.url || '')}">
         <div style="min-width:0;flex:1;"><strong class="mono" style="font-size:12px;">${esc(rel.tagName)}</strong> ${rel.isDraft ? '<span class="azu-pill warn" style="font-size:10px;">Draft</span>' : ''} <span style="font-size:12px;color:var(--muted);">${esc(rel.name || '')}</span></div>
         <div class="azu-row" style="gap:6px;flex-shrink:0;">
-          ${rel.isDraft ? `<button type="button" class="azu-btn small primary" data-gh-rel-publish="${esc(rel.tagName)}">正式發佈</button><button type="button" class="azu-btn small danger" data-gh-rel-del-draft="${esc(rel.tagName)}" title="刪除草稿 Release">刪除草稿</button>` : ''}
+          ${rel.isDraft ? `<button type="button" class="azu-btn small primary" data-gh-rel-publish="${esc(rel.tagName)}">正式發佈</button><button type="button" class="azu-btn small danger" data-gh-rel-delete="${esc(rel.tagName)}" data-gh-rel-draft="1" title="刪除草稿 Release" aria-label="刪除草稿 Release"><span data-svg="trash"></span></button>` : `<button type="button" class="azu-btn small danger" data-gh-rel-delete="${esc(rel.tagName)}" data-gh-rel-draft="0" title="刪除 Release 與 Tag" aria-label="刪除 Release 與 Tag"><span data-svg="trash"></span></button>`}
           <span class="mono" style="font-size:11px;color:var(--muted);">${esc(((rel.publishedAt && !String(rel.publishedAt).startsWith('0001-') ? rel.publishedAt : rel.createdAt) || '').slice(0, 10))}</span>
         </div>
       </div>
     `).join('') : '<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">尚無 Release 紀錄。</div>';
+    if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs($('ghRelList'));
     window.gwPublishDraftRelease = async (tag, btn, onPublished) => {
       const ok = await confirmDialog(['確定要將草稿 Release', tag, '轉為正式發佈？公開發佈後將觸發 GitHub Release 通知且無法退回草稿。'].join(' '), { title: '確認正式發佈 Release', confirmText: '正式發佈', cancelText: '取消', danger: true });
       if (!ok) return false;
@@ -249,26 +250,69 @@ async function loadGithubOverview(opts) {
         await window.gwPublishDraftRelease(btn.dataset.ghRelPublish, btn);
       };
     });
-    window.gwDeleteDraftRelease = async (tag, btn, onDeleted) => {
-      const ok = await confirmDialog(['確定要永久刪除草稿 Release', tag, '？此操作無法復原（不會刪除本地 Git Tag）。'].join(' '), { title: '確認刪除草稿 Release', confirmText: '刪除草稿', cancelText: '取消', danger: true });
+    window.gwDeleteRelease = async (tag, btn, opts = {}) => {
+      const isDraft = Boolean(opts && opts.isDraft);
+      const onDeleted = opts && typeof opts.onDeleted === 'function' ? opts.onDeleted : null;
+      let cleanupTag = false;
+      let deleteLocalTag = false;
+      const msg = isDraft
+        ? ['確定要永久刪除草稿 Release', tag, '？此操作無法復原。'].join(' ')
+        : ['確定要永久刪除已發佈的 Release', tag, '？此操作無法復原。'].join(' ');
+      const ok = await confirmDialog(msg, {
+        title: isDraft ? '確認刪除草稿 Release' : '確認刪除 Release',
+        confirmText: isDraft ? '刪除草稿' : '確認刪除',
+        cancelText: '取消',
+        danger: true,
+        checkboxes: [
+          {
+            label: '同時刪除遠端 Git Tag（origin）',
+            checked: false,
+            onChange: (checked) => { cleanupTag = Boolean(checked); },
+          },
+          {
+            label: '同時刪除本機 Git Tag',
+            checked: false,
+            onChange: (checked) => { deleteLocalTag = Boolean(checked); },
+          },
+        ],
+      });
       if (!ok) return false;
       let deleted = false;
       await withBtnBusy(btn, '', async () => {
         try {
-          await api('/api/git-wb/gh-release-delete-draft', { target_dir: $('targetDir').value.trim(), tag });
-          toast(['已刪除草稿 Release', tag].join(' '));
+          const res = await api('/api/git-wb/gh-release-delete', {
+            target_dir: $('targetDir').value.trim(),
+            tag,
+            cleanup_tag: cleanupTag,
+            delete_local_tag: deleteLocalTag,
+          });
+          const suffix = (cleanupTag && res && res.local_tag_deleted)
+            ? '（含遠端與本機 Tag）'
+            : (cleanupTag ? '（含遠端 Tag）' : ((res && res.local_tag_deleted) ? '（含本機 Tag）' : ''));
+          const baseMsg = isDraft ? ['已刪除草稿 Release', tag].join(' ') : ['已刪除 Release', tag].join(' ');
+          toast(suffix ? [baseMsg, suffix].join('') : baseMsg);
+          if (res && res.local_tag_error) {
+            toast(['本機 Tag 刪除失敗：', res.local_tag_error].join(''), true);
+          }
           deleted = true;
           window.gwClearGhCaches();
           if (typeof onDeleted === 'function') onDeleted();
           await loadGithubOverview();
-        } catch (err) { toast(err.message || '刪除草稿 Release 失敗', true); }
+          if ((cleanupTag || deleteLocalTag) && typeof loadTagRemoteStatus === 'function') {
+            loadTagRemoteStatus();
+          }
+          if (deleteLocalTag && typeof inspectRepo === 'function') {
+            inspectRepo();
+          }
+        } catch (err) { toast(err.message || (isDraft ? '刪除草稿 Release 失敗' : '刪除 Release 失敗'), true); }
       });
       return deleted;
     };
-    $('ghRelList').querySelectorAll('[data-gh-rel-del-draft]').forEach(btn => {
+    window.gwDeleteDraftRelease = (tag, btn, onDeleted) => window.gwDeleteRelease(tag, btn, { isDraft: true, onDeleted });
+    $('ghRelList').querySelectorAll('[data-gh-rel-delete]').forEach(btn => {
       btn.onclick = async (e) => {
         e.stopPropagation();
-        await window.gwDeleteDraftRelease(btn.dataset.ghRelDelDraft, btn);
+        await window.gwDeleteRelease(btn.dataset.ghRelDelete, btn, { isDraft: btn.dataset.ghRelDraft === '1' });
       };
     });
 

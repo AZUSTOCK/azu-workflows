@@ -1062,7 +1062,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
         ghRunDetailAutoPoll.sync();
         return;
       }
-      if (silent && state.ghJobLogCache) state.ghJobLogCache.clear();
+      if ((silent || forceRefresh || !done) && state.ghJobLogCache) state.ghJobLogCache.clear();
       const conc = d.conclusion || d.status || '';
       badge.textContent = conc;
       badge.className = 'azu-pill ' + (conc === 'success' ? 'ok' : (conc === 'failure' ? 'warn' : ''));
@@ -1365,8 +1365,8 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
         ? window.gwRenderCommitChip(relTc, { label: '追蹤 Commit' })
         : '';
       const draftActHtml = d.isDraft
-        ? `<div class="azu-row" style="gap:6px;"><button type="button" class="azu-btn small primary" id="gwRelPublishDraftBtn" title="將草稿轉為正式發佈">正式發佈</button><button type="button" class="azu-btn small danger" id="gwRelDeleteDraftBtn" title="刪除草稿 Release"><span data-svg="trash"></span><span>刪除草稿</span></button></div>`
-        : '';
+        ? `<div class="azu-row" style="gap:6px;"><button type="button" class="azu-btn small primary" id="gwRelPublishDraftBtn" title="將草稿轉為正式發佈">正式發佈</button><button type="button" class="azu-btn small danger" id="gwRelDeleteBtn" title="刪除草稿 Release"><span data-svg="trash"></span><span>刪除草稿</span></button></div>`
+        : `<div class="azu-row" style="gap:6px;"><button type="button" class="azu-btn small danger" id="gwRelDeleteBtn" title="刪除 Release 與 Tag"><span data-svg="trash"></span><span>刪除 Release</span></button></div>`;
       let savedRelBody = String(d.body || '');
       const draftSyncHintHtml = (d.isDraft && d.log_release_updates_draft)
         ? `<div id="gwRelDraftSyncHint" class="gw-rel-draft-sync-hint" style="display:none;">此處直接更新 GitHub Release 內文；此儲存庫已啟用 update_draft，下次同步 logs/ 時將以本地日誌覆寫。</div>`
@@ -1576,13 +1576,16 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
           }
         };
       }
-      const delDraftBtn = $('gwRelDeleteDraftBtn');
-      if (delDraftBtn && d.isDraft) {
-        delDraftBtn.onclick = async () => {
-          if (typeof window.gwDeleteDraftRelease === 'function') {
-            await window.gwDeleteDraftRelease(relTag, delDraftBtn, () => {
-              state.ghDetailCache.delete(cacheKey);
-              closeGhDetailModal(true);
+      const delRelBtn = $('gwRelDeleteBtn');
+      if (delRelBtn) {
+        delRelBtn.onclick = async () => {
+          if (typeof window.gwDeleteRelease === 'function') {
+            await window.gwDeleteRelease(relTag, delRelBtn, {
+              isDraft: Boolean(d.isDraft),
+              onDeleted: () => {
+                state.ghDetailCache.delete(cacheKey);
+                closeGhDetailModal(true);
+              },
             });
           }
         };

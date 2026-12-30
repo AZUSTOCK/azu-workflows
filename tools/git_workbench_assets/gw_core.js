@@ -1088,7 +1088,40 @@ function renderAll(d, opts) {
       if ($('gwChangeFileHistBtn')) $('gwChangeFileHistBtn').style.display = '';
       if ($('gwCopyChangePathBtn')) $('gwCopyChangePathBtn').style.display = '';
       if ($('gwChangeFileBlameBtn')) $('gwChangeFileBlameBtn').style.display = '';
+      const _buildChangeExternalNav = () => {
+        const rows = Array.from($('changesList').querySelectorAll('[data-change-path]'));
+        if (!rows.length) return null;
+        const pathCounts = new Map();
+        const rawItems = rows.map(rowEl => {
+          const p = rowEl.dataset.changePath || '';
+          const sc = rowEl.dataset.changeScope || '';
+          pathCounts.set(p, (pathCounts.get(p) || 0) + 1);
+          const meta = fileMap.get(p);
+          const rawCode = String((meta && meta.code) || '').toUpperCase();
+          const ch = sc === 'staged' ? rawCode[0] : (sc === 'unstaged' ? rawCode[1] : rawCode.trim()[0]);
+          let st = 'modified';
+          if ((meta && meta.untracked) || ch === '?' || ch === 'A') st = 'added';
+          else if (ch === 'D') st = 'deleted';
+          return { rel_path: p, scope: sc || 'auto', status: st };
+        }).filter(it => it.rel_path);
+        if (!rawItems.length) return null;
+        const items = rawItems.map(it => (
+          (pathCounts.get(it.rel_path) || 0) > 1 && (it.scope === 'staged' || it.scope === 'unstaged')
+            ? Object.assign({}, it, { scopeLabel: it.scope === 'staged' ? '已暫存' : '未暫存' })
+            : it
+        ));
+        const curNormScope = state.selectedChangeScope || 'auto';
+        let activeIndex = items.findIndex(it => it.rel_path === relPath && (it.scope === curNormScope || it.scope === 'auto' || curNormScope === 'auto'));
+        if (activeIndex < 0) activeIndex = items.findIndex(it => it.rel_path === relPath);
+        if (activeIndex < 0) return null;
+        return {
+          items,
+          activeIndex,
+          onSelect: (item) => loadChangeFileDiff(item.rel_path, item.scope || 'auto'),
+        };
+      };
       renderDiffViewer(_diffHost, r, '此檔案無文字差異（可能為二進位檔或空白變更）。', {
+        externalFileNav: _buildChangeExternalNav(),
         oldLabel: isStagedDiff ? 'HEAD（上次提交）' : '變更前（舊）',
         newLabel: isStagedDiff ? '暫存區（Staged）' : '變更後（新）',
         allowRevertBlock: !isStagedDiff && !isUntrackedFile,

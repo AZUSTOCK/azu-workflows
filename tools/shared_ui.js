@@ -4517,14 +4517,14 @@
     const style = document.createElement('style');
     style.id = 'azu-tooltip-style';
     style.textContent = [
-      '.azu-tip-pop{position:fixed;z-index:99999;pointer-events:none;max-width:300px;padding:6px 10px;border-radius:8px;font:500 12px/1.4 system-ui,-apple-system,"Segoe UI","Noto Sans TC",sans-serif;letter-spacing:.01em;white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(15,23,42,.88);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#f1f5f9;border:1px solid rgba(255,255,255,.14);box-shadow:0 10px 26px rgba(2,6,23,.55),inset 0 1px 0 rgba(255,255,255,.08);opacity:0;transform:translateY(3px) scale(.98);transition:opacity .12s ease,transform .12s ease;}',
-      '.azu-tip-pop.show{opacity:1;transform:translateY(0) scale(1);}',
+      '.azu-tip-pop{position:fixed;top:0;left:0;z-index:99999;pointer-events:none;max-width:300px;padding:6px 10px;border-radius:8px;font:500 12px/1.4 system-ui,-apple-system,"Segoe UI","Noto Sans TC",sans-serif;letter-spacing:.01em;white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(15,23,42,.96);color:#f1f5f9;border:1px solid rgba(255,255,255,.14);box-shadow:0 10px 26px rgba(2,6,23,.55),inset 0 1px 0 rgba(255,255,255,.08);contain:layout style;visibility:hidden;opacity:0;transition:opacity .12s ease,visibility 0s linear .12s;}',
+      '.azu-tip-pop.show{visibility:visible;opacity:1;transition:opacity .12s ease,visibility 0s linear 0s;}',
       '.azu-tip-arrow{position:absolute;width:8px;height:8px;transform:rotate(45deg);bottom:-5px;left:50%;margin-left:-4px;background:rgba(15,23,42,.94);border-right:1px solid rgba(255,255,255,.14);border-bottom:1px solid rgba(255,255,255,.14);}',
       '.azu-tip-pop.is-below .azu-tip-arrow{bottom:auto;top:-5px;border-right:0;border-bottom:0;border-left:1px solid rgba(255,255,255,.14);border-top:1px solid rgba(255,255,255,.14);}',
       '.azu-tip-pop.is-side-right .azu-tip-arrow{bottom:auto;top:50%;left:-5px;margin-left:0;margin-top:-4px;border-right:0;border-top:0;border-left:1px solid rgba(255,255,255,.14);border-bottom:1px solid rgba(255,255,255,.14);}',
       '.azu-tip-pop.is-side-left .azu-tip-arrow{bottom:auto;top:50%;left:auto;right:-5px;margin-left:0;margin-top:-4px;border-left:0;border-bottom:0;border-right:1px solid rgba(255,255,255,.14);border-top:1px solid rgba(255,255,255,.14);}',
       '.azu-tip-kbd{display:inline-block;padding:1px 5px;margin:0 1px 0 4px;border-radius:4px;font:700 10.5px/1.3 ui-monospace,Consolas,monospace;background:rgba(148,163,184,.18);border:1px solid rgba(148,163,184,.36);color:#7dd3fc;box-shadow:inset 0 -1px 0 rgba(0,0,0,.35);vertical-align:baseline;}',
-      ':root[data-theme="light"] .azu-tip-pop{background:rgba(255,255,255,.92);color:#0f172a;border-color:rgba(15,23,42,.14);box-shadow:0 10px 24px rgba(15,23,42,.14),inset 0 1px 0 rgba(255,255,255,.92);}',
+      ':root[data-theme="light"] .azu-tip-pop{background:rgba(255,255,255,.97);color:#0f172a;border-color:rgba(15,23,42,.14);box-shadow:0 10px 24px rgba(15,23,42,.14),inset 0 1px 0 rgba(255,255,255,.92);}',
       ':root[data-theme="light"] .azu-tip-arrow{background:rgba(255,255,255,.96);border-right-color:rgba(15,23,42,.14);border-bottom-color:rgba(15,23,42,.14);}',
       ':root[data-theme="light"] .azu-tip-pop.is-below .azu-tip-arrow{border-left-color:rgba(15,23,42,.14);border-top-color:rgba(15,23,42,.14);}',
       ':root[data-theme="light"] .azu-tip-pop.is-side-right .azu-tip-arrow{border-left-color:rgba(15,23,42,.14);border-bottom-color:rgba(15,23,42,.14);}',
@@ -4603,11 +4603,10 @@
       tip.classList.remove('is-below', 'is-side-right', 'is-side-left');
       arrowEl.style.left = '';
       arrowEl.style.top = '';
-      tip.style.left = '0px';
-      tip.style.top = '0px';
-      tip.classList.add('show');
       const r = el.getBoundingClientRect();
       if (r.width === 0 && r.height === 0) { hideTip(); return; }
+      tip.style.left = '0px';
+      tip.style.top = '0px';
       const tw = tip.offsetWidth;
       const th = tip.offsetHeight;
       const vw = global.innerWidth || document.documentElement.clientWidth || 1024;
@@ -4630,6 +4629,7 @@
         tip.style.top = Math.round(top) + 'px';
         const arrowY = Math.max(10, Math.min(th - 10, itemCenterY - top));
         arrowEl.style.top = Math.round(arrowY) + 'px';
+        tip.classList.add('show');
         return;
       }
       const btnCenterX = r.left + r.width / 2;
@@ -4646,6 +4646,7 @@
       tip.style.top = Math.round(top) + 'px';
       const arrowX = Math.max(12, Math.min(tw - 12, btnCenterX - left));
       arrowEl.style.left = Math.round(arrowX) + 'px';
+      tip.classList.add('show');
     };
 
     const hideTip = function () {
@@ -5112,24 +5113,26 @@
         body.appendChild(errEl);
       }
 
-      let optChk = null;
-      if (cfg.checkbox && typeof cfg.checkbox === 'object' && cfg.checkbox.label) {
+      const chkSpecs = Array.isArray(cfg.checkboxes)
+        ? cfg.checkboxes.filter((c) => c && typeof c === 'object' && c.label)
+        : (cfg.checkbox && typeof cfg.checkbox === 'object' && cfg.checkbox.label ? [cfg.checkbox] : []);
+      chkSpecs.forEach((chkCfg, cIdx) => {
         const optWrap = document.createElement('label');
         optWrap.className = 'azu-chk-row';
-        optWrap.style.cssText = 'display:flex;align-items:center;gap:7px;margin-top:12px;font-size:12.5px;color:var(--text);cursor:pointer;user-select:none;';
-        optChk = document.createElement('input');
+        optWrap.style.cssText = `display:flex;align-items:center;gap:7px;margin-top:${cIdx === 0 ? 12 : 7}px;font-size:12.5px;color:var(--text);cursor:pointer;user-select:none;`;
+        const optChk = document.createElement('input');
         optChk.type = 'checkbox';
-        optChk.checked = Boolean(cfg.checkbox.checked);
+        optChk.checked = Boolean(chkCfg.checked);
         const optTxt = document.createElement('span');
-        optTxt.textContent = String(cfg.checkbox.label);
+        optTxt.textContent = String(chkCfg.label);
         optWrap.appendChild(optChk);
         optWrap.appendChild(optTxt);
         body.appendChild(optWrap);
-        if (typeof cfg.checkbox.onChange === 'function') {
+        if (typeof chkCfg.onChange === 'function') {
           const ctx = { setMessage: (nextMsg) => { msgEl.textContent = String(nextMsg == null ? '' : nextMsg); } };
-          optChk.addEventListener('change', () => cfg.checkbox.onChange(optChk.checked, ctx));
+          optChk.addEventListener('change', () => chkCfg.onChange(optChk.checked, ctx));
         }
-      }
+      });
 
       let dontAskChk = null;
       if (canSkip) {

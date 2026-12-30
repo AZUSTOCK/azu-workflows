@@ -934,12 +934,12 @@
     const colGroup = hasAct
       ? `<colgroup><col class="ln"><col class="sign"><col class="code"><col class="act"><col class="ln"><col class="sign"><col class="code"></colgroup>`
       : `<colgroup><col class="ln"><col class="sign"><col class="code"><col class="ln"><col class="sign"><col class="code"></colgroup>`;
-    const oldHdr = esc((opts && opts.oldLabel) ? opts.oldLabel : uiStr("diffColOld", "Current (Disk)"));
-    const newHdr = esc((opts && opts.newLabel) ? opts.newLabel : uiStr("diffColNew", "Incoming (New)"));
+    const oldHdr = esc((opts && opts.oldLabel) ? tx(opts.oldLabel) : uiStr("diffColOld", "Current (Disk)"));
+    const newHdr = esc((opts && opts.newLabel) ? tx(opts.newLabel) : uiStr("diffColNew", "Incoming (New)"));
     const actTh = hasAct ? `<th class="azu-diff-th-act" title="${revertTitle}">&#8594;</th>` : "";
     const theadHtml = `<thead><tr><th colspan="3">${oldHdr}</th>${actTh}<th colspan="3">${newHdr}</th></tr></thead>`;
-    return `<div translate="no" class="azu-diff-split-wrap"><table class="azu-diff-split${hasAct ? " has-act" : ""}">` +
-      colGroup + theadHtml + `<tbody>${rows.join("")}</tbody></table></div>`;
+    return `<div class="azu-diff-split-wrap"><table class="azu-diff-split${hasAct ? " has-act" : ""}">` +
+      colGroup + theadHtml + `<tbody translate="no">${rows.join("")}</tbody></table></div>`;
   }
 
   function renderUnifiedDiffHtml(diffText, opts = {}) {
@@ -1126,25 +1126,13 @@
     container.classList.toggle("azu-diff-merged-body", Boolean(toolbarTarget));
     const list = (fileDiffs || []).filter((f) => f && f.has_changes !== false);
     if (!list.length) {
+      container._azuDiffUndo = null;
+      container._azuDiffRedo = null;
+      container._azuJumpChange = null;
       if (toolbarTarget) toolbarTarget.innerHTML = "";
       container.innerHTML = `<div class="azu-diff-empty">${esc(opts.emptyText || uiStr("diffEmpty", "No differences found."))}</div>`;
       return { rerender: () => {}, getDiscarded: () => [], resetAllReverts: () => {} };
     }
-    list.forEach((f) => {
-      if (!f._orig) {
-        f._orig = {
-          new_text: f.new_text,
-          diff_text: f.diff_text,
-          added: f.added,
-          removed: f.removed,
-          has_changes: f.has_changes,
-          status: f.status,
-        };
-      }
-      if (typeof f._revertCount !== "number") f._revertCount = 0;
-      if (!Array.isArray(f._undoStack)) f._undoStack = [];
-      if (!Array.isArray(f._redoStack)) f._redoStack = [];
-    });
     const snapshotFileState = (f) => ({
       new_text: f.new_text,
       diff_text: f.diff_text,
@@ -1163,6 +1151,11 @@
       f.status = snap.status;
       f._revertCount = snap._revertCount || 0;
     };
+    const clearFileHistory = (f) => {
+      if (!f) return;
+      f._undoStack = [];
+      f._redoStack = [];
+    };
     const pushUndoState = (f) => {
       if (!f) return;
       if (!Array.isArray(f._undoStack)) f._undoStack = [];
@@ -1170,17 +1163,18 @@
       if (f._undoStack.length > 50) f._undoStack.shift();
       f._redoStack = [];
     };
+    list.forEach((f) => {
+      if (typeof f._revertCount !== "number") f._revertCount = 0;
+      if (!f._orig) f._orig = { ...snapshotFileState(f), _revertCount: 0 };
+      if (!Array.isArray(f._undoStack)) f._undoStack = [];
+      if (!Array.isArray(f._redoStack)) f._redoStack = [];
+    });
     const restoreFileOrig = (f, recordUndo = false) => {
       if (!f || !f._orig) return false;
       const hadRevert = (f._revertCount || 0) > 0;
       if (hadRevert && recordUndo) pushUndoState(f);
-      f.new_text = f._orig.new_text;
-      f.diff_text = f._orig.diff_text;
-      f.added = f._orig.added;
-      f.removed = f._orig.removed;
-      f.has_changes = f._orig.has_changes;
-      f.status = f._orig.status;
-      f._revertCount = 0;
+      applyFileSnapshot(f, f._orig);
+      if (!recordUndo) clearFileHistory(f);
       return hadRevert;
     };
     let activeIdx = 0;
@@ -1248,10 +1242,19 @@
       const prevTabsEl = container.querySelector(".azu-diff-tabs");
       const prevTabScrollLeft = prevTabsEl ? prevTabsEl.scrollLeft : null;
       const cur = list[activeIdx] || list[0];
-      const tabsHtml = list.map((f, idx) => {
+      const extNav = (opts.externalFileNav && Array.isArray(opts.externalFileNav.items) && opts.externalFileNav.items.length > 0)
+        ? opts.externalFileNav
+        : null;
+      const navList = extNav ? extNav.items : list;
+      const navActiveIdx = extNav
+        ? Math.max(0, Math.min(navList.length - 1, Number(extNav.activeIndex) || 0))
+        : activeIdx;
+      const tabsHtml = navList.map((rawItem, idx) => {
+        const isActiveTab = idx === navActiveIdx;
+        const f = (extNav && isActiveTab) ? Object.assign({}, rawItem, cur) : rawItem;
         const st = f.status || "modified";
-        const unapplied = isUnappliedFn(f);
-        const discarded = !unapplied && discardedSet.has(f.rel_path);
+        const unapplied = (!extNav || isActiveTab) && isUnappliedFn(f);
+        const discarded = !unapplied && (!extNav || isActiveTab) && discardedSet.has(f.rel_path);
         let badgeCls = st;
         let badgeText = uiStr("status_" + st, STATUS_LABELS[st] || st);
         if (unapplied) {
@@ -1265,14 +1268,21 @@
           badgeText = uiStr("status_reverted", "Reverted");
         }
         const tabCls = "azu-diff-tab" +
-          (idx === activeIdx ? " active" : "") +
+          (isActiveTab ? " active" : "") +
           (unapplied ? " is-unapplied" : "") +
           (discarded ? " is-discarded" : "");
+        const scopeTag = rawItem.scopeLabel
+          ? `<span class="azu-diff-badge">${esc(rawItem.scopeLabel)}</span>`
+          : "";
+        const showStats = !extNav || isActiveTab || Boolean(rawItem.hasStats);
+        const statsHtml = showStats
+          ? `<span class="azu-diff-stat-add">+${Number(f.added || 0)}</span><span class="azu-diff-stat-del">-${Number(f.removed || 0)}</span>`
+          : "";
         return `<button type="button" class="${tabCls}" data-azu-diff-idx="${idx}">` +
           `<span class="azu-diff-badge ${esc(badgeCls)}">${esc(badgeText)}</span>` +
+          scopeTag +
           `<span>${esc(f.rel_path || f.path || "")}</span>` +
-          `<span class="azu-diff-stat-add">+${Number(f.added || 0)}</span>` +
-          `<span class="azu-diff-stat-del">-${Number(f.removed || 0)}</span>` +
+          statsHtml +
           `</button>`;
       }).join("");
 
@@ -1389,10 +1399,10 @@
         bannerHtml = `<div class="azu-diff-banner is-reverted">${esc(msg)}</div>`;
       }
 
-      const fileNavDisabled = list.length <= 1 ? " disabled" : "";
+      const fileNavDisabled = navList.length <= 1 ? " disabled" : "";
       const fileNavHtml = `<div class="azu-diff-file-nav">` +
         `<button type="button" class="azu-diff-nav-btn" data-azu-file-dir="-1"${fileNavDisabled} title="${esc(uiStr("diffPrevFile", "Previous file"))}">${svgIcon("chevronLeft", "13px", "&#8249;")}</button>` +
-        `<span class="azu-diff-nav-count" title="${esc(uiStr("diffFileCountTitle", "Changed files (current / total)"))}">${activeIdx + 1}/${list.length}</span>` +
+        `<span class="azu-diff-nav-count" title="${esc(uiStr("diffFileCountTitle", "Changed files (current / total)"))}">${navActiveIdx + 1}/${navList.length}</span>` +
         `<button type="button" class="azu-diff-nav-btn" data-azu-file-dir="1"${fileNavDisabled} title="${esc(uiStr("diffNextFile", "Next file"))}">${svgIcon("chevronRight", "13px", "&#8250;")}</button>` +
         `</div>`;
       const tabsShellHtml = `<div class="azu-diff-tabs-shell">` +
@@ -1435,7 +1445,7 @@
       };
       if (nextTabsEl) {
         if (prevTabScrollLeft !== null) nextTabsEl.scrollLeft = prevTabScrollLeft;
-        const activeTabEl = nextTabsEl.querySelector(`.azu-diff-tab[data-azu-diff-idx="${activeIdx}"]`);
+        const activeTabEl = nextTabsEl.querySelector(`.azu-diff-tab[data-azu-diff-idx="${navActiveIdx}"]`);
         if (typeof window.azuEnableDragScroll === "function") {
           window.azuEnableDragScroll(nextTabsEl);
         }
@@ -1491,7 +1501,12 @@
       const resetEditState = () => { isEditing = false; editDirty = false; editDraft = ""; };
       container.querySelectorAll("[data-azu-diff-idx]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          activeIdx = Number(btn.dataset.azuDiffIdx);
+          const nextIdx = Number(btn.dataset.azuDiffIdx);
+          if (extNav && typeof extNav.onSelect === "function") {
+            if (nextIdx !== navActiveIdx && navList[nextIdx]) extNav.onSelect(navList[nextIdx], nextIdx);
+            return;
+          }
+          activeIdx = nextIdx;
           activeChgIdx = 0;
           hasNavigatedChg = false;
           resetEditState();
@@ -1500,8 +1515,13 @@
       });
       container.querySelectorAll("[data-azu-file-dir]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          if (list.length <= 1) return;
+          if (navList.length <= 1) return;
           const dir = Number(btn.dataset.azuFileDir) || 0;
+          if (extNav && typeof extNav.onSelect === "function") {
+            const nextIdx = (navActiveIdx + dir + navList.length) % navList.length;
+            if (nextIdx !== navActiveIdx && navList[nextIdx]) extNav.onSelect(navList[nextIdx], nextIdx);
+            return;
+          }
           activeIdx = (activeIdx + dir + list.length) % list.length;
           activeChgIdx = 0;
           hasNavigatedChg = false;
@@ -1686,6 +1706,9 @@
                 cur.removed = nextDiff.removed;
                 cur.has_changes = nextDiff.has_changes;
               }
+              cur._revertCount = 0;
+              cur._orig = { ...snapshotFileState(cur), _revertCount: 0 };
+              clearFileHistory(cur);
               render();
             }
           } finally {
@@ -1771,8 +1794,9 @@
         ));
         if (isEditable(tgtEl) || isEditable(activeEl)) return;
         if (container.offsetParent === null) return;
-        const openModal = document.querySelector(".azu-modal-bd.open, #azu-diff-modal-backdrop");
-        if (openModal && !openModal.contains(container)) return;
+        const openModals = Array.from(document.querySelectorAll(".azu-modal-bd.open"));
+        const topModal = document.getElementById("azu-diff-modal-backdrop") || openModals[openModals.length - 1] || null;
+        if (topModal && !topModal.contains(container)) return;
         const isRedo = (k === "y" && !ev.shiftKey) || (k === "z" && ev.shiftKey);
         const fn = isRedo ? container._azuDiffRedo : container._azuDiffUndo;
         if (typeof fn === "function" && fn()) {

@@ -5402,7 +5402,21 @@
     "取消暫存區塊失敗": "Failed to unstage block",
     "已儲存檔案變更": "File changes saved",
     "儲存檔案失敗": "Failed to save file",
-    "重新整理最新狀態": "Refresh latest status"
+    "重新整理最新狀態": "Refresh latest status",
+    "刪除 Release 與 Tag": "Delete Release & Tag",
+    "刪除 Release": "Delete Release",
+    "？此操作無法復原。": "? This action cannot be undone.",
+    "確定要永久刪除已發佈的 Release": "Permanently delete published Release",
+    "確認刪除 Release": "Confirm Delete Release",
+    "確認刪除": "Confirm Delete",
+    "同時刪除遠端 Git Tag（origin）": "Also delete remote Git Tag (origin)",
+    "同時刪除本機 Git Tag": "Also delete local Git Tag",
+    "（含遠端與本機 Tag）": " (with remote & local Tag)",
+    "（含遠端 Tag）": " (with remote Tag)",
+    "（含本機 Tag）": " (with local Tag)",
+    "本機 Tag 刪除失敗：": "Failed to delete local Tag: ",
+    "刪除 Release 失敗": "Failed to delete Release",
+    "已刪除 Release": "Deleted Release"
   },
   "zh_to_en_patterns": [
     [
@@ -7958,6 +7972,38 @@
       "Delete '$2' from $1?"
     ],
     [
+      "^已刪除草稿 Release (.+?)（含遠端與本機 Tag）$",
+      "Deleted draft Release $1 (with remote & local Tag)"
+    ],
+    [
+      "^已刪除草稿 Release (.+?)（含遠端 Tag）$",
+      "Deleted draft Release $1 (with remote Tag)"
+    ],
+    [
+      "^已刪除草稿 Release (.+?)（含本機 Tag）$",
+      "Deleted draft Release $1 (with local Tag)"
+    ],
+    [
+      "^已刪除草稿 Release (.+)$",
+      "Deleted draft Release $1"
+    ],
+    [
+      "^已刪除 Release (.+?)（含遠端與本機 Tag）$",
+      "Deleted Release $1 (with remote & local Tag)"
+    ],
+    [
+      "^已刪除 Release (.+?)（含遠端 Tag）$",
+      "Deleted Release $1 (with remote Tag)"
+    ],
+    [
+      "^已刪除 Release (.+?)（含本機 Tag）$",
+      "Deleted Release $1 (with local Tag)"
+    ],
+    [
+      "^已刪除 Release (.+)$",
+      "Deleted Release $1"
+    ],
+    [
       "^已刪除\\s+(.+)$",
       "Deleted $1"
     ],
@@ -9042,10 +9088,6 @@
       "Published Release $1"
     ],
     [
-      "^已刪除草稿 Release (.+)$",
-      "Deleted draft Release $1"
-    ],
-    [
       "^確定要在 GitHub 上以 (.+?) 方式合併 PR (#\\d+)(\\s+.+)?$",
       "Merge PR $2 on GitHub via $1$3?"
     ],
@@ -9072,6 +9114,18 @@
     [
       "^(\\d+) 步驟 · (.+)$",
       "$1 step(s) · $2"
+    ],
+    [
+      "^確定要永久刪除已發佈的 Release (.+) ？此操作無法復原。$",
+      "Permanently delete published Release $1? This action cannot be undone."
+    ],
+    [
+      "^確定要永久刪除草稿 Release (.+) ？此操作無法復原。$",
+      "Permanently delete draft Release $1? This action cannot be undone."
+    ],
+    [
+      "^本機 Tag 刪除失敗：(.+)$",
+      "Failed to delete local Tag: $1"
     ]
   ],
   "shared_ui_ja": {
@@ -11155,7 +11209,9 @@
     "Failed to copy terminal output": "複製終端機輸出失敗",
     "Tracked Projects": "已追蹤專案",
     "Search project name or path...": "搜尋專案名稱或路徑…",
-    "Browse...": "瀏覽…"
+    "Browse...": "瀏覽…",
+    "HEAD (Last Commit)": "HEAD（上次提交）",
+    "Index (Staged)": "暫存區（Staged）"
   },
   "en_to_ja": {
     "Quick switch tracked repo...": "追跡リポジトリを切替...",
@@ -15415,6 +15471,16 @@
     "Failed to unstage block": "ブロックのステージ解除に失敗しました",
     "File changes saved": "ファイルの変更を保存しました",
     "Failed to save file": "ファイルの保存に失敗しました",
-    "Refresh latest status": "最新ステータスに更新"
+    "Refresh latest status": "最新ステータスに更新",
+    "Delete Release & Tag": "Release と Tag を削除",
+    "Delete Release": "Release を削除",
+    "Permanently delete published Release": "公開済み Release を完全に削除しますか",
+    "Confirm Delete Release": "Release 削除の確認",
+    "Confirm Delete": "削除を確認",
+    "Also delete remote Git Tag (origin)": "リモート Git Tag（origin）も同時に削除",
+    "Also delete local Git Tag": "ローカル Git Tag も同時に削除",
+    "Failed to delete local Tag: ": "ローカル Tag の削除に失敗しました: ",
+    "Failed to delete Release": "Release の削除に失敗しました",
+    "Deleted Release": "Release を削除しました"
   }
 }
