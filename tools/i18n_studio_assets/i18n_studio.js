@@ -1,26 +1,3 @@
-window.azuRegisterPageMessages([
-  ["復原", "Undo"],
-  ["重做", "Redo"],
-  ["復原 (Ctrl+Z)", "Undo (Ctrl+Z)"],
-  ["重做 (Ctrl+Shift+Z / Ctrl+Y)", "Redo (Ctrl+Shift+Z / Ctrl+Y)"],
-  ["這個詞條要顯示哪個語言版本？", "Which language should this entry display?"],
-  ["保留這個詞條，命中此規則時顯示所選語言。", "Keep the entry and use the selected language when this rule matches."],
-  ["採用中文版", "Use Chinese"],
-  ["採用英文版", "Use English"],
-  ["使用元件內建的英文預設值。", "Use the component’s English default."],
-  ["取消", "Cancel"],
-  ["固定英文", "Fixed English"],
-  ["沒有符合的項目", "No entries"],
-  ["請填寫未使用的鍵名。", "Choose a unique, nonempty key."],
-  ["採用的預設版本需要有內容。", "The selected default needs a value."],
-  ["目標專案", "Target Project"],
-  ["留空使用 AzuWorkflows 內建詞庫，或選擇外部專案資料夾…", "Leave blank for AzuWorkflows built-in dictionary, or pick an external project folder…"],
-  ["瀏覽", "Browse"],
-  ["載入專案", "Load Project"],
-  ["切回內建", "Reset to Built-in"],
-  ["尚有未儲存的修改，確定要切換專案並捨棄目前的變更嗎？", "You have unsaved changes. Switch project and discard them?"],
-]);
-
 const state = {
   packs: { shared_ui_zh: {}, zh_to_en: {}, zh_to_en_patterns: [] },
   tab: 'zh_to_en',
@@ -43,20 +20,63 @@ const state = {
   unusedItems: [],
   unusedSet: new Set(),
   unusedRenderLimit: 80,
+  sourceMode: 'locales',
+  availableModes: [],
+  tableLayout: 'subline',
+  showToolChips: false,
 };
 
 function apiUrl(base) {
-  return state.targetDir ? `${base}?target_dir=${encodeURIComponent(state.targetDir)}` : base;
+  const qs = [];
+  if (state.targetDir) qs.push(`target_dir=${encodeURIComponent(state.targetDir)}`);
+  if (state.sourceMode) qs.push(`source_mode=${encodeURIComponent(state.sourceMode)}`);
+  return qs.length ? `${base}?${qs.join('&')}` : base;
 }
 
 function isExternalTableMode() {
   return state.projectMode === 'phrase_table_js' || state.projectMode === 'phrase_table_json' || state.projectMode === 'locales_json_dir';
 }
 
+function isSemanticLocalesMode() {
+  return state.projectMode === 'locales_json_dir';
+}
+
+function resolveLocaleKey(lang) {
+  if (!lang) return 'en';
+  if (lang === 'zh' && state.packs && Object.hasOwn(state.packs, 'zh_to_zh-Hant')) return 'zh-Hant';
+  return lang;
+}
+
+function extractPlaceholders(str) {
+  const m = String(str || '').match(/\{[a-zA-Z0-9_]+\}/g);
+  return m ? Array.from(new Set(m)) : [];
+}
+
+function defaultLeftLocale(locs) {
+  if (!isSemanticLocalesMode()) return 'zh';
+  const list = Array.isArray(locs) ? locs : getAvailableLocales();
+  return list.includes('zh-Hant') ? 'zh-Hant' : (list[0] || 'zh-Hant');
+}
+
+function resetSearchAndFilters({ resetEmpty = false, resetGroup = false } = {}) {
+  if (resetEmpty) {
+    state.onlyEmpty = false;
+    byId('onlyEmptyBtn')?.classList.remove('active');
+  }
+  if (resetGroup) state.toolGroup = 'all';
+  if (state.query) {
+    state.query = '';
+    const si = byId('searchInput');
+    if (si) si.value = '';
+  }
+}
+
 function syncProjectModeUi() {
   const isPhrase = isExternalTableMode();
   const polWrap = byId('unifiedPolicyWrap');
   if (polWrap) polWrap.style.display = isPhrase ? 'none' : 'flex';
+  const tabsWrap = document.querySelector('.tabs-bar .tabs');
+  if (tabsWrap) tabsWrap.style.display = isPhrase ? 'none' : '';
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     const t = btn.dataset.tab;
     if (t !== 'zh_to_en') btn.style.display = isPhrase ? 'none' : '';
@@ -96,16 +116,16 @@ const undoStack = [];
 const redoStack = [];
 let loading = true;
 
-function refreshEditor(rebuild) {
+function refreshEditor(rebuild, renderOpts) {
   byId('undoBtn').disabled = !undoStack.length || loading;
   byId('redoBtn').disabled = !redoStack.length || loading;
   if (rebuild) syncPolicyUi();
-  renderTable();
+  renderTable(renderOpts);
   syncDirty();
   runTester();
 }
 
-function changeDraft(edit, rebuild = true) {
+function changeDraft(edit, rebuild = true, renderOpts = null) {
   if (loading) return;
   const before = getSnapshot();
   edit();
@@ -113,7 +133,7 @@ function changeDraft(edit, rebuild = true) {
   undoStack.push(before);
   if (undoStack.length > historyLimit) undoStack.shift();
   redoStack.length = 0;
-  refreshEditor(rebuild);
+  refreshEditor(rebuild, renderOpts);
 }
 
 function stepHistory(from, to) {
@@ -169,11 +189,7 @@ function locateMatchedRow(hit) {
     targetTab = 'en_to_lang';
   }
   if (state.tab !== targetTab) setActiveTab(targetTab);
-  if (state.query) {
-    state.query = '';
-    const si = byId('searchInput');
-    if (si) si.value = '';
-  }
+  resetSearchAndFilters();
   renderTable();
   focusRowValue(hit.key);
 }
@@ -214,23 +230,34 @@ function runTester(autoLocate = false) {
     }
   }
 
-  // 2. Reverse lookup (EN -> ZH in zh_to_en, shared_ui_zh, shared_ui_ja)
+  // 2. Reverse lookup (exact then partial across all locales in semantic mode)
+  const searchMaps = isSemanticLocalesMode()
+    ? Object.keys(state.packs || {})
+        .filter((k) => k.startsWith('zh_to_') && !k.endsWith('_patterns'))
+        .map((k) => [k.slice(6).toUpperCase(), state.packs[k] || {}])
+    : [['EN', zh2en]];
   if (!_lastTesterMatch) {
-    for (const [k, v] of Object.entries(zh2en)) {
-      if (String(v || '').trim().toLowerCase() === low) {
-        _lastTesterMatch = { tab: 'zh_to_en', key: k };
-        out.textContent = `[EN -> ZH] ${k}`;
-        break;
+    for (const [locLabel, map] of searchMaps) {
+      for (const [k, v] of Object.entries(map)) {
+        if (String(v || '').trim().toLowerCase() === low) {
+          _lastTesterMatch = { tab: 'zh_to_en', key: k };
+          out.textContent = `[${locLabel}] ${k}`;
+          break;
+        }
       }
+      if (_lastTesterMatch) break;
     }
   }
   if (!_lastTesterMatch) {
-    for (const [k, v] of Object.entries(zh2en)) {
-      if (k.toLowerCase().includes(low) || String(v || '').toLowerCase().includes(low)) {
-        _lastTesterMatch = { tab: 'zh_to_en', key: k };
-        out.textContent = `[partial] ${k} -> ${v || '(blank -> ZH)'}`;
-        break;
+    for (const [locLabel, map] of searchMaps) {
+      for (const [k, v] of Object.entries(map)) {
+        if (k.toLowerCase().includes(low) || String(v || '').toLowerCase().includes(low)) {
+          _lastTesterMatch = { tab: 'zh_to_en', key: k };
+          out.textContent = `[partial ${locLabel}] ${k} -> ${v || '(blank)'}`;
+          break;
+        }
       }
+      if (_lastTesterMatch) break;
     }
   }
   if (!_lastTesterMatch) {
@@ -315,13 +342,16 @@ function finishChoice(lang) {
 
 function renderToolFilterBar() {
   const bar = byId('toolFilterBar');
+  const scopeWrap = byId('toolScopeWrap');
+  const sel = byId('toolGroupSel');
+  const toggleBtn = byId('toggleToolChipsBtn');
   if (!bar) return;
   const tgs = state.toolGroups || [];
   if (state.tab !== 'zh_to_en' || !tgs.length) {
     bar.style.display = 'none';
+    if (scopeWrap) scopeWrap.style.display = 'none';
     return;
   }
-  bar.style.display = 'flex';
   const curTg = state.toolGroup || 'all';
   const allKeys = Object.keys((state.packs && state.packs.zh_to_en) || {});
   const counts = { all: allKeys.length };
@@ -329,7 +359,28 @@ function renderToolFilterBar() {
     const gs = (state.toolIndex && state.toolIndex[k]) || ['other'];
     for (const g of gs) counts[g] = (counts[g] || 0) + 1;
   }
-  const pills = [{ id: 'all', label: '全部' }, ...tgs].filter(g => g.id === 'all' || (counts[g.id] || 0) > 0);
+  const pills = [{ id: 'all', label: azuT('common.shared.all', '全部') }, ...tgs].filter(g => g.id === 'all' || (counts[g.id] || 0) > 0);
+  if (scopeWrap && sel) {
+    scopeWrap.style.display = 'inline-flex';
+    const mkOpt = (g) => `<option value="${esc(g.id)}" data-badge="${counts[g.id] || 0}">${esc(g.label)}</option>`;
+    const htmlGrp = pills.filter((g) => g.id !== 'all' && /\.html?$/i.test(g.label));
+    const jsGrp = pills.filter((g) => g.id !== 'all' && /\.m?js$/i.test(g.label));
+    const miscGrp = pills.filter((g) => g.id !== 'all' && !/\.html?$/i.test(g.label) && !/\.m?js$/i.test(g.label));
+    let optsHtml = mkOpt(pills[0]);
+    if (htmlGrp.length) optsHtml += `<optgroup label="HTML">${htmlGrp.map(mkOpt).join('')}</optgroup>`;
+    if (jsGrp.length) optsHtml += `<optgroup label="JS">${jsGrp.map(mkOpt).join('')}</optgroup>`;
+    if (miscGrp.length) optsHtml += miscGrp.map(mkOpt).join('');
+    if (sel.innerHTML !== optsHtml) sel.innerHTML = optsHtml;
+    sel.value = pills.some(g => g.id === curTg) ? curTg : 'all';
+    if (sel._azuPickerApi) {
+      sel._azuPickerApi.sync();
+    } else if (typeof window.azuUpgradeSelectToPicker === 'function') {
+      window.azuUpgradeSelectToPicker(sel, { compact: true, minWidth: '170px', maxWidth: '240px', popWidth: '290px' });
+    }
+  }
+  if (toggleBtn) toggleBtn.classList.toggle('active', Boolean(state.showToolChips));
+  bar.style.display = 'flex';
+  bar.classList.toggle('is-collapsed', !state.showToolChips);
   bar.innerHTML = pills.map(g =>
     `<button type="button" class="tool-pill${curTg === g.id ? ' active' : ''}" data-tg="${esc(g.id)}"><span>${esc(g.label)}</span><span class="cnt">(${counts[g.id] || 0})</span></button>`
   ).join('');
@@ -339,22 +390,40 @@ function renderToolFilterBar() {
 }
 
 function _buildTableRowHtml(row) {
-  const { key, source, value, isCustomPair, lLang, rLang, isEnTo, tab, isUnused } = row;
-  const mode = isEnTo ? null : getChoice(tab, key);
+  const { key, source, value, isCustomPair, isSem, isMatrix, lLang, rLang, isEnTo, tab, isUnused } = row;
+  const mode = (isEnTo || isSem) ? null : getChoice(tab, key);
   const hasSrc = Boolean(String(source || '').trim());
   const hasVal = Boolean(String(value || '').trim());
-  const srcTag = isCustomPair ? lLang.toUpperCase() : '繁中';
-  const valTag = isCustomPair ? rLang.toUpperCase() : '英文';
+  const srcTag = (isCustomPair || isSem) ? lLang.toUpperCase() : azuT('i18n.zh', '繁中');
+  const valTag = (isCustomPair || isSem) ? rLang.toUpperCase() : azuT('i18n.en', '英文');
   const fbLabel = mode
-    ? (mode === 'zh' ? '固定繁中' : (mode === 'en' ? '固定英文' : `固定 ${mode.toUpperCase()}`))
-    : (hasSrc && hasVal ? '雙語' : (isEnTo ? '缺譯文' : (hasSrc ? `僅${srcTag}` : `僅${valTag}`)));
+    ? (mode === 'zh' ? azuT('i18n.fixed_zh', '固定繁中') : (mode === 'en' ? azuT('i18n.fixed_en', '固定英文') : azuT('i18n.fixed', { p1: mode.toUpperCase() }, '固定 {p1}')))
+    : (hasSrc && hasVal ? azuT('i18n.bilingual', '雙語') : (isEnTo ? azuT('i18n.missing_trans', '缺譯文') : (hasSrc ? azuT('i18n.only', { p1: srcTag }, '僅{p1}') : azuT('i18n.only', { p1: valTag }, '僅{p1}'))));
   const fbCls = mode ? 'single' : (hasSrc && hasVal ? 'bi' : 'single');
   const action = mode ? 'Follow Switcher' : 'Pin Display Language';
-  const actBtn = isEnTo ? '' : `<button type="button" class="azu-btn small btn-del" aria-label="${action}" title="${action}"><span data-svg="globe"></span></button>`;
+  const actBtn = (isEnTo || isSem) ? '' : `<button type="button" class="azu-btn small btn-del" aria-label="${action}" title="${action}"><span data-svg="globe"></span></button>`;
   const rowCls = isUnused ? ' class="row-unused"' : (!hasVal ? ' class="row-missing"' : '');
-  const orphanPill = isUnused ? '<span class="fb-pill err">孤兒</span>' : '';
+  const orphanPill = isUnused ? `<span class="fb-pill err">${esc(azuT('i18n.orphan_pill', '孤兒'))}</span>` : '';
+  if (isSem) {
+    const phHtml = extractPlaceholders(String(source || '') + ' ' + String(value || ''))
+      .map(p => `<span class="ph-badge">${esc(p)}</span>`).join('');
+    const keyTagHtml = `<span class="key-tag" data-copy-key="${esc(key)}" title="${esc(key)}">${esc(key)}</span>`;
+    const lHint = esc(getFallbackHint(key, lLang));
+    const rHint = esc(getFallbackHint(key, rLang));
+    if (isMatrix) {
+      return `<tr data-key="${esc(key)}"${rowCls}>
+        <td class="sem-align-top"><div class="key-subline">${keyTagHtml}${phHtml}</div></td>
+        <td><input class="in-k is-sem-val" value="${esc(source)}" placeholder="${lHint}"></td>
+        <td><input class="in-v is-sem-val" value="${esc(value)}" placeholder="${rHint}"></td>
+        <td><div class="row-actions">${orphanPill}<span class="fb-pill ${fbCls}">${fbLabel}</span></div></td></tr>`;
+    }
+    return `<tr data-key="${esc(key)}"${rowCls}>
+      <td class="sem-align-top"><div class="key-subline">${keyTagHtml}${phHtml}</div><input class="in-k is-sem-val" value="${esc(source)}" placeholder="${lHint}"></td>
+      <td class="sem-align-top sem-val-offset"><input class="in-v is-sem-val" value="${esc(value)}" placeholder="${rHint}"></td>
+      <td class="sem-align-top sem-val-offset"><div class="row-actions">${orphanPill}<span class="fb-pill ${fbCls}">${fbLabel}</span></div></td></tr>`;
+  }
   return `<tr data-key="${esc(key)}"${rowCls}>
-      <td><input class="in-k" value="${esc(source)}"${isCustomPair && lLang !== 'zh' ? ' readonly title="基準鍵為繁中原文，請於右側編輯目標語系"' : ''}></td>
+      <td><input class="in-k" value="${esc(source)}"${isCustomPair && lLang !== 'zh' ? ` readonly title="${esc(azuT('i18n.base_key_zh_readonly_tip', '基準鍵為繁中原文，請於右側編輯目標語系'))}"` : ''}></td>
       <td><input class="in-v" value="${esc(value)}" placeholder="${isCustomPair ? esc(getFallbackHint(key, rLang)) : ''}"></td>
       <td><div class="row-actions">${orphanPill}<span class="fb-pill ${fbCls}">${fbLabel}</span>${actBtn}</div></td></tr>`;
 }
@@ -367,14 +436,14 @@ function _syncLazyBar(renderedCount, totalCount) {
   const hasMore = renderedCount < totalCount;
   if (stEl) {
     stEl.textContent = totalCount > state.renderChunkSize
-      ? `顯示中：${renderedCount.toLocaleString()} / ${totalCount.toLocaleString()} 筆（分批捲動載入）`
-      : `共 ${totalCount.toLocaleString()} 筆`;
+      ? azuT('i18n.showing_lazy_scroll_load', { p1: renderedCount.toLocaleString(), p2: totalCount.toLocaleString() }, '顯示中：{p1} / {p2} 筆（分批捲動載入）')
+      : azuT('i18n.total_item_s', { p1: totalCount.toLocaleString() }, '共 {p1} 筆');
   }
   if (moreBtn) moreBtn.style.display = hasMore ? '' : 'none';
   if (allBtn) allBtn.style.display = hasMore ? '' : 'none';
   if (sentEl) {
     sentEl.style.display = hasMore ? '' : 'none';
-    if (hasMore) sentEl.textContent = `往下捲動自動載入下一批（剩餘 ${(totalCount - renderedCount).toLocaleString()} 筆）…`;
+    if (hasMore) sentEl.textContent = azuT('i18n.scroll_down_to_auto_load_more_remain', { p1: (totalCount - renderedCount).toLocaleString() }, '往下捲動自動載入下一批（剩餘 {p1} 筆）…');
   }
 }
 
@@ -400,47 +469,50 @@ function renderTable(opts) {
   renderLocaleControls();
   renderToolFilterBar();
   const tab = activePackTab(), isPattern = tab === patternTab;
+  const isSem = isSemanticLocalesMode() && tab === 'zh_to_en';
+  const isMatrix = isSem && state.tableLayout === 'matrix';
+  const semHdr = byId('colSemKeyHdr');
+  const kh = byId('colKeyHdr');
+  const vh = byId('colValHdr');
+  if (semHdr) semHdr.style.display = isMatrix ? '' : 'none';
+  if (kh) kh.style.width = isMatrix ? '32%' : '45%';
+  if (vh) vh.style.width = isMatrix ? '32%' : '43%';
   const curTg = state.toolGroup || 'all';
-  const lLang = state.cmpLeft || 'zh';
+  const lLang = state.cmpLeft || defaultLeftLocale();
   const rLang = state.cmpRight || 'en';
   const isCustomPair = (tab === 'zh_to_en' && (lLang !== 'zh' || rLang !== 'en'));
   const q = state.query.trim().toLowerCase();
   const entries = isPattern ? state.packs[tab].map((pair, idx) => [idx, pair[0], pair[1]])
     : Object.entries(state.packs[tab] || {}).map(([key, val]) => [
         key,
-        isCustomPair ? getLocaleValue(key, lLang) : key,
-        isCustomPair ? getLocaleValue(key, rLang) : val,
+        (isSem || isCustomPair) ? getLocaleValue(key, lLang) : key,
+        (isSem || isCustomPair) ? getLocaleValue(key, rLang) : val,
       ]);
   const isEnTo = tab.startsWith('en_to_');
   let emptyCount = 0;
-  for (const [key, source, value] of entries) {
-    if (tab === 'zh_to_en' && curTg !== 'all') {
-      const gs = (state.toolIndex && state.toolIndex[key]) || ['other'];
-      if (!gs.includes(curTg)) continue;
-    }
-    if (!String(value || '').trim()) emptyCount++;
-  }
-  const oeBtn = byId('onlyEmptyBtn');
-  if (oeBtn) {
-    oeBtn.classList.toggle('active', Boolean(state.onlyEmpty));
-    oeBtn.textContent = emptyCount > 0 ? `僅顯示缺譯文 (${emptyCount})` : '僅顯示缺譯文';
-  }
   const filtered = [];
   for (const [key, source, value] of entries) {
     if (tab === 'zh_to_en' && curTg !== 'all') {
       const gs = (state.toolIndex && state.toolIndex[key]) || ['other'];
       if (!gs.includes(curTg)) continue;
     }
-    if (state.onlyEmpty && String(value || '').trim()) continue;
+    const isEmptyVal = !String(value || '').trim();
+    if (isEmptyVal) emptyCount++;
+    if (state.onlyEmpty && !isEmptyVal) continue;
     if (q && !String(key).toLowerCase().includes(q) && !String(source).toLowerCase().includes(q) && !String(value).toLowerCase().includes(q)) continue;
     const isUnused = !isPattern && state.unusedSet.has(`${tab}::${key}`);
-    filtered.push({ key, source, value, isCustomPair, lLang, rLang, isEnTo, tab, isUnused });
+    filtered.push({ key, source, value, isCustomPair, isSem, isMatrix, lLang, rLang, isEnTo, tab, isUnused });
+  }
+  const oeBtn = byId('onlyEmptyBtn');
+  if (oeBtn) {
+    oeBtn.classList.toggle('active', Boolean(state.onlyEmpty));
+    oeBtn.textContent = emptyCount > 0 ? azuT('i18n.missing_only', { p1: emptyCount }, '僅顯示缺譯文 ({p1})') : azuT('i18n.missing_only_2', '僅顯示缺譯文');
   }
   state._filteredRows = filtered;
   if (!cfg.keepLimit) state.renderLimit = state.renderChunkSize;
   const shown = filtered.slice(0, state.renderLimit);
   const body = byId('dictBody');
-  body.innerHTML = shown.map(_buildTableRowHtml).join('') || '<tr><td colspan="3">No entries</td></tr>';
+  body.innerHTML = shown.map(_buildTableRowHtml).join('') || `<tr><td colspan="${isMatrix ? 4 : 3}">No entries</td></tr>`;
   window.azuHydrateSvgs(body);
   const tblWrap = byId('dictTblWrap');
   if (tblWrap && !cfg.keepScroll) tblWrap.scrollTop = 0;
@@ -450,6 +522,15 @@ function rowKey(tr) {
   return state.tab === patternTab ? Number(tr.dataset.key) : tr.dataset.key;
 }
 byId('dictBody').addEventListener('click', e => {
+  const keyTag = e.target.closest('.key-tag[data-copy-key]');
+  if (keyTag) {
+    const k = keyTag.dataset.copyKey || '';
+    if (k && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(k).catch(() => {});
+    }
+    toast(azuT('i18n.copied_key', { p1: k }, '已複製鍵名：{p1}'));
+    return;
+  }
   const button = e.target.closest('.btn-del');
   if (!button) return;
   const key = rowKey(button.closest('tr')), tab = activePackTab();
@@ -463,7 +544,17 @@ byId('dictBody').addEventListener('change', e => {
   const otherEl = tr.querySelector(isKey ? '.in-v' : '.in-k');
   if (!input.value.trim() && (!otherEl || !otherEl.value.trim())) {
     renderTable();
-    toast('不可所有語言皆留空，請至少保留一個語言有內容', true);
+    toast(azuT('i18n.cannot_leave_all_languages_blank_kee', '不可所有語言皆留空，請至少保留一個語言有內容'), true);
+    return;
+  }
+  if (isSemanticLocalesMode() && tab === 'zh_to_en') {
+    const targetLang = resolveLocaleKey(isKey ? (state.cmpLeft || defaultLeftLocale()) : (state.cmpRight || 'en'));
+    const mapName = 'zh_to_' + targetLang;
+    const nextVal = input.value;
+    changeDraft(() => {
+      state.packs[mapName] = { ...(state.packs[mapName] || {}) };
+      state.packs[mapName][key] = nextVal;
+    }, false, { keepLimit: true, keepScroll: true });
     return;
   }
   const value = isKey ? input.value.trim() : input.value;
@@ -482,7 +573,7 @@ byId('dictBody').addEventListener('change', e => {
       const enKey = String((state.packs.zh_to_en && state.packs.zh_to_en[key]) || '').trim();
       if (!enKey) {
         renderTable();
-        toast('請先填寫此項目的英文譯文 (EN)，再填寫其他語系', true);
+        toast(azuT('i18n.please_fill_in_the_english_translati', '請先填寫此項目的英文譯文 (EN)，再填寫其他語系'), true);
         return;
       }
       changeDraft(() => {
@@ -505,16 +596,16 @@ byId('dictBody').addEventListener('change', e => {
       rows[key] = [...old];
       rows[key][isKey ? 0 : 1] = value;
       state.packs[tab] = rows;
-    }, false);
+    }, false, { keepLimit: true, keepScroll: true });
     return;
   }
   const map = (state.packs[tab] = state.packs[tab] || {}), mode = getChoice(tab, key);
   if (isKey && (!value || (key !== value && Object.hasOwn(map, value)))) {
-    input.value = key; toast('請輸入不重複且非空白的鍵值。', true); return;
+    input.value = key; toast(azuT('i18n.choose_a_unique_nonempty_key', '請輸入不重複且非空白的鍵值。'), true); return;
   }
   if (isKey && key === value) return;
   if (!isKey && !value && ((tab === 'zh_to_en' && mode === 'en') || (tab === 'shared_ui_zh' && mode === 'zh'))) {
-    input.value = map[key]; toast('目前的預設語系欄位不可為空。', true); return;
+    input.value = map[key]; toast(azuT('i18n.the_selected_default_needs_a_value', '目前的預設語系欄位不可為空。'), true); return;
   }
   changeDraft(() => {
     if (!isKey) { map[key] = value; return; }
@@ -527,7 +618,7 @@ byId('dictBody').addEventListener('change', e => {
       if (mode !== 'zh' || tab !== 'shared_ui_ja' || state.packs.shared_ui_zh?.[value]) setChoice(tab, value, mode);
     }
     tr.dataset.key = value;
-  }, false);
+  }, false, { keepLimit: true, keepScroll: true });
 });
 
 function addEntry() {
@@ -543,14 +634,23 @@ function addEntry() {
   const tr = document.createElement('tr');
   tr.dataset.newRow = '1';
   tr.style.background = 'rgba(56,189,248,.07)';
-  const rLang = (state.cmpRight || 'en').toLowerCase();
+  const rLang = resolveLocaleKey(state.cmpRight || 'en');
   const isPair = tab === 'zh_to_en';
+  const isSem = isSemanticLocalesMode() && isPair;
+  const isMatrix = isSem && state.tableLayout === 'matrix';
+  const keyPh = tab === patternTab
+    ? azuT('i18n.ph_regex_pattern', '輸入正則樣式（例：^共\\s*(\\d+)\\s*筆$）')
+    : (tab.startsWith('shared_ui_')
+      ? azuT('i18n.ph_component_key', '輸入元件鍵名 (Key)')
+      : (tab.startsWith('en_to_')
+        ? azuT('i18n.ph_en_source', '輸入英文原文 (EN)')
+        : (isSem ? azuT('i18n.ph_semantic_key', '輸入語意鍵名（例：hub.my_key）') : azuT('i18n.enter_chinese_source_key', '輸入中文原文 / Key'))));
   tr.innerHTML =
-    `<td><input class="in-new-k" placeholder="${tab === patternTab ? '輸入正則樣式（例：^共\\s*(\\d+)\\s*筆$）' : (tab.startsWith('shared_ui_') ? '輸入元件鍵名 (Key)' : (tab.startsWith('en_to_') ? '輸入英文原文 (EN)' : '輸入中文原文 / Key'))}" /></td>` +
-    `<td><input class="in-new-v" placeholder="${tab === patternTab ? '輸入英文替換格式（例：Total $1）' : `輸入目標譯文 (${isPair ? rLang.toUpperCase() : tab.replace(/^(?:shared_ui_|en_to_)/, '').toUpperCase()})，留空將依 EN → ZH → JA 回退`}" /></td>` +
+    `<td${isMatrix ? ' colspan="2"' : ''}><input class="in-new-k" placeholder="${esc(keyPh)}" /></td>` +
+    `<td><input class="in-new-v" placeholder="${esc(tab === patternTab ? azuT('i18n.ph_en_replace_fmt', '輸入英文替換格式（例：Total $1）') : azuT('i18n.enter_translation_leave_blank_to_fal', { p1: isPair ? rLang.toUpperCase() : tab.replace(/^(?:shared_ui_|en_to_)/, '').toUpperCase() }, '輸入目標譯文 ({p1})，留空將依 EN → ZH → JA 回退'))}" /></td>` +
     `<td><div class="row-actions">` +
-      `<button type="button" class="azu-btn small primary btn-commit-new" title="加入暫存（儲存時可比對差異）">加入</button>` +
-      `<button type="button" class="azu-btn small btn-cancel-new" title="取消"><span data-svg="x"></span></button>` +
+      `<button type="button" class="azu-btn small primary btn-commit-new" title="${azuT('i18n.stage_change_diff_on_save', '加入暫存（儲存時可比對差異）')}">${azuT('common.shared.add', '加入')}</button>` +
+      `<button type="button" class="azu-btn small btn-cancel-new" title="${azuT('common.action.cancel', '取消')}"><span data-svg="x"></span></button>` +
     `</div></td>`;
   body.prepend(tr);
   if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(tr);
@@ -559,10 +659,18 @@ function addEntry() {
   const commitNew = () => {
     const k = (kIn.value || '').trim();
     const v = (vIn.value || '').trim();
-    if (!k) { toast('請先輸入原文或 Key', true); kIn.focus(); return; }
+    if (!k) { toast(azuT('i18n.please_enter_source_text_or_key_firs', '請先輸入原文或 Key'), true); kIn.focus(); return; }
     changeDraft(() => {
       if (tab === patternTab) {
         state.packs[tab] = [[k, v], ...(state.packs[tab] || [])];
+      } else if (isSem) {
+        for (const loc of getAvailableLocales()) {
+          const mapName = 'zh_to_' + resolveLocaleKey(loc);
+          const cur = state.packs[mapName] || {};
+          const nextVal = resolveLocaleKey(loc) === rLang ? v : (Object.hasOwn(cur, k) ? cur[k] : '');
+          state.packs[mapName] = { [k]: nextVal, ...cur };
+        }
+        if (state.toolGroup && state.toolGroup !== 'all') state.toolIndex[k] = [state.toolGroup];
       } else if (isPair && rLang !== 'en' && rLang !== 'zh') {
         const isPhraseMode = isExternalTableMode();
         if (isPhraseMode) {
@@ -581,7 +689,7 @@ function addEntry() {
         }
       }
     });
-    toast('已加入暫存列，按下儲存即可檢視差異並寫入');
+    toast(azuT('i18n.added_to_staging_click_save_to_revie', '已加入暫存列，按下儲存即可檢視差異並寫入'));
   };
   tr.querySelector('.btn-commit-new').onclick = commitNew;
   tr.querySelector('.btn-cancel-new').onclick = () => tr.remove();
@@ -597,10 +705,24 @@ async function loadState(resetHistory = false) {
   loading = loadState.pending = true;
   document.querySelector('.wrap').inert = true;
   try {
-    const res = await window.azuFetch(apiUrl('/api/i18n-studio/state'), { mask: true, label: '正在載入多語系對照表' });
+    const res = await window.azuFetch(apiUrl('/api/i18n-studio/state'), { mask: true, label: azuT('i18n.loading_i18n_dictionary', '正在載入多語系對照表') });
     state.projectMode = (res && res.project_mode) || 'azu_packs';
+    state.sourceMode = (res && res.source_mode) || (state.projectMode === 'locales_json_dir' ? 'locales' : 'packs');
+    state.availableModes = Array.isArray(res && res.available_modes) ? res.available_modes : [];
     state.packsPath = (res && res.packs_path) || 'tools/i18n_packs.json';
     state.targetDir = (res && res.target_dir) || '';
+    const smSel = byId('sourceModeSel');
+    if (smSel) {
+      if (state.availableModes.length > 1) {
+        smSel.innerHTML = state.availableModes.map((m) =>
+          `<option value="${m}">${m === 'locales' ? 'tools/locales/*.json' : 'tools/i18n_packs.json'}</option>`
+        ).join('');
+        smSel.value = state.sourceMode;
+        smSel.style.display = '';
+      } else {
+        smSel.style.display = 'none';
+      }
+    }
     const tdIn = byId('targetDir');
     if (tdIn && tdIn.value.trim() !== state.targetDir) tdIn.value = state.targetDir;
     state.toolGroup = resetHistory ? 'all' : (state.toolGroup || 'all');
@@ -644,7 +766,7 @@ function syncTargetInputs(dir) {
 async function switchTargetProject(nextDir) {
   const cleanDir = String(nextDir || '').trim();
   if (state.tracker && state.tracker.isDirty()) {
-    const ok = await window.azuConfirm('尚有未儲存的修改，確定要切換專案並捨棄目前的變更嗎？');
+    const ok = await window.azuConfirm(azuT('i18n.you_have_unsaved_changes_switch_proj', '尚有未儲存的修改，確定要切換專案並捨棄目前的變更嗎？'));
     if (!ok) {
       syncTargetInputs(state.targetDir);
       return;
@@ -705,11 +827,11 @@ function syncAuditBadges() {
     } else {
       badge.style.display = 'inline-flex';
       if (m === 0 && u === 0) {
-        badge.textContent = '全部乾淨';
+        badge.textContent = azuT('i18n.all_clean', '全部乾淨');
         badge.className = 'scan-badge ok';
         scanBtn.classList.add('all-clean');
       } else {
-        badge.textContent = `${m} 漏譯 · ${u} 孤兒`;
+        badge.textContent = azuT('i18n.missing_orphan', { p1: m, p2: u }, '{p1} 漏譯 · {p2} 孤兒');
         badge.className = 'scan-badge';
         scanBtn.classList.remove('all-clean');
       }
@@ -722,9 +844,9 @@ function syncAuditBadges() {
       const sum = state.auditSummary || { scanned_files: 0 };
       strip.style.display = 'flex';
       stripStats.innerHTML = [
-        `<span class="azu-pill"><span>掃描檔案：</span>${sum.scanned_files || 0}</span>`,
-        `<span class="azu-pill ${m ? 'warn' : 'ok'}"><span>漏譯項目：</span>${m}</span>`,
-        `<span class="azu-pill ${u ? 'err' : 'ok'}"><span>未使用（孤兒）：</span>${u}</span>`,
+        `<span class="azu-pill"><span>${azuT('i18n.scanned_files', '掃描檔案：')}</span>${sum.scanned_files || 0}</span>`,
+        `<span class="azu-pill ${m ? 'warn' : 'ok'}"><span>${azuT('i18n.missing', '漏譯項目：')}</span>${m}</span>`,
+        `<span class="azu-pill ${u ? 'err' : 'ok'}"><span>${azuT('i18n.unused_orphan', '未使用（孤兒）：')}</span>${u}</span>`,
       ].join('');
     }
   }
@@ -786,20 +908,13 @@ function _insertMissingItem(it) {
 
 function locateUnusedItem(item) {
   if (!item) return;
-  state.onlyEmpty = false;
-  byId('onlyEmptyBtn')?.classList.remove('active');
-  state.toolGroup = 'all';
+  resetSearchAndFilters({ resetEmpty: true, resetGroup: true });
   if (item.section === 'en_to_ja') {
     state.enToLang = 'ja';
     setActiveTab('en_to_lang');
   } else {
-    state.cmpLeft = 'zh';
+    state.cmpLeft = defaultLeftLocale();
     setActiveTab('zh_to_en');
-  }
-  if (state.query) {
-    state.query = '';
-    const searchEl = byId('searchInput');
-    if (searchEl) searchEl.value = '';
   }
   closeAuditDrawer(true);
   renderTable();
@@ -809,16 +924,22 @@ function locateUnusedItem(item) {
 function removeUnusedEntries(targets) {
   if (!targets || !targets.length) return;
   const removeKeys = new Set(targets.map((it) => `${it.section}::${it.key}`));
+  const isSem = isSemanticLocalesMode();
   changeDraft(() => {
     for (const it of targets) {
-      const map = state.packs && state.packs[it.section];
-      if (map && Object.hasOwn(map, it.key)) {
-        const next = { ...map };
-        delete next[it.key];
-        state.packs[it.section] = next;
+      const sections = (isSem && it.section === 'zh_to_en')
+        ? Object.keys(state.packs || {}).filter((k) => k.startsWith('zh_to_') && !k.endsWith('_patterns'))
+        : [it.section];
+      for (const sec of sections) {
+        const map = state.packs && state.packs[sec];
+        if (map && Object.hasOwn(map, it.key)) {
+          const next = { ...map };
+          delete next[it.key];
+          state.packs[sec] = next;
+        }
       }
     }
-  }, false);
+  }, false, { keepLimit: true, keepScroll: true });
   state.unusedItems = state.unusedItems.filter((it) => !removeKeys.has(`${it.section}::${it.key}`));
   rebuildUnusedSet();
   renderTable({ keepLimit: true, keepScroll: true });
@@ -838,19 +959,19 @@ function renderAuditDrawer() {
   const filesPill = byId('auditFilesPill');
   if (filesPill && state.auditSummary) {
     filesPill.style.display = '';
-    filesPill.textContent = `${state.auditSummary.scanned_files || 0} 檔`;
+    filesPill.textContent = azuT('i18n.file_s', { p1: state.auditSummary.scanned_files || 0 }, '{p1} 檔');
   }
   if (!body) return;
 
   if (isMissing) {
     const items = state.missingItems || [];
-    if (hint) hint.textContent = '點「加入對照」可直接寫入詞庫並定位至該列。';
+    if (hint) hint.textContent = azuT('i18n.click_add_to_insert_into_the_diction', '點「加入對照」可直接寫入詞庫並定位至該列。');
     if (addAllBtn) addAllBtn.style.display = items.length > 1 ? '' : 'none';
     if (selSafeBtn) selSafeBtn.style.display = 'none';
     if (batchRmBtn) batchRmBtn.style.display = 'none';
 
     if (!items.length) {
-      body.innerHTML = '<div class="audit-item" style="color:var(--ok);border-color:var(--ok-border);">掃描範圍內未發現缺少對照的介面字串。</div>';
+      body.innerHTML = '<div class="audit-item" style="color:var(--ok);border-color:var(--ok-border);">' + azuT('i18n.no_missing_translations_found_in_the', '掃描範圍內未發現缺少對照的介面字串。') + '</div>';
     } else {
       body.innerHTML = items.map((it, idx) => `
         <div class="audit-item is-missing">
@@ -860,7 +981,7 @@ function renderAuditDrawer() {
           </div>
           <div class="audit-item-actions">
             <span class="audit-item-meta">${esc(it.source || '')}</span>
-            <button type="button" class="azu-btn small primary" data-add-miss="${idx}">+ 加入對照</button>
+            <button type="button" class="azu-btn small primary" data-add-miss="${idx}">${azuT('i18n.add_2', '+ 加入對照')}</button>
           </div>
         </div>
       `).join('');
@@ -875,14 +996,7 @@ function renderAuditDrawer() {
           state.missingItems.splice(idx, 1);
           if (resInfo.tab === 'en_to_lang') state.enToLang = resInfo.enToLang || 'zh';
           else if (resInfo.cmpRight) state.cmpRight = resInfo.cmpRight;
-          state.onlyEmpty = false;
-          byId('onlyEmptyBtn')?.classList.remove('active');
-          state.toolGroup = 'all';
-          if (state.query) {
-            state.query = '';
-            const si = byId('searchInput');
-            if (si) si.value = '';
-          }
+          resetSearchAndFilters({ resetEmpty: true, resetGroup: true });
           setActiveTab(resInfo.tab);
           closeAuditDrawer(true);
           renderTable();
@@ -912,29 +1026,29 @@ function renderAuditDrawer() {
           closeAuditDrawer(true);
           renderTable();
           focusRowValue(firstInfo.key);
-          toast(`已全部加入對照（共 ${itemsNow.length} 筆），已自動篩選缺譯文`);
+          toast(azuT('i18n.added_all_entries_to_mapping_filtere', { p1: itemsNow.length }, '已全部加入對照（共 {p1} 筆），已自動篩選缺譯文'));
         }
       };
     }
   } else {
     const items = state.unusedItems || [];
     const checkedCnt = items.filter((x) => x.checked).length;
-    if (hint) hint.textContent = '未在專案原始碼中出現的孤兒條目；動態拼接字串已自動標記且預設不勾選。';
+    if (hint) hint.textContent = azuT('i18n.orphan_entries_not_found_in_project', '未在專案原始碼中出現的孤兒條目；動態拼接字串已自動標記且預設不勾選。');
     if (addAllBtn) addAllBtn.style.display = 'none';
     if (selSafeBtn) selSafeBtn.style.display = items.length ? '' : 'none';
     if (batchRmBtn) {
       batchRmBtn.style.display = items.length ? '' : 'none';
       batchRmBtn.disabled = checkedCnt === 0;
-      batchRmBtn.textContent = `移除已勾選 (${checkedCnt})`;
+      batchRmBtn.textContent = azuT('i18n.remove_selected', { p1: checkedCnt }, '移除已勾選 ({p1})');
     }
     if (!items.length) {
-      body.innerHTML = '<div class="audit-item" style="color:var(--ok);border-color:var(--ok-border);">詞庫中沒有未使用的孤兒字串。</div>';
+      body.innerHTML = '<div class="audit-item" style="color:var(--ok);border-color:var(--ok-border);">' + azuT('i18n.no_unused_orphan_strings_found_in_th', '詞庫中沒有未使用的孤兒字串。') + '</div>';
     } else {
       const slice = items.slice(0, state.unusedRenderLimit);
       const cardsHtml = slice.map((it, idx) => {
         const badge = it.dynamic_risk
-          ? '<span class="azu-pill warn" title="此字串可能由程式動態拼接，請先確認再移除">疑似動態拼接</span>'
-          : '<span class="azu-pill err">未引用</span>';
+          ? '<span class="azu-pill warn" title="' + azuT('i18n.this_string_may_be_assembled_dynamic', '此字串可能由程式動態拼接，請先確認再移除') + '">' + azuT('i18n.dynamic_risk', '疑似動態拼接') + '</span>'
+          : '<span class="azu-pill err">' + azuT('i18n.unreferenced', '未引用') + '</span>';
         return `
           <div class="audit-item is-unused">
             <div class="audit-item-top">
@@ -945,19 +1059,19 @@ function renderAuditDrawer() {
               ${badge}
             </div>
             <div class="audit-item-meta">
-              <span>區段：${esc(it.section)}</span>
+              <span>${esc(azuT('i18n.section_label', { p1: it.section }, '區段：{p1}'))}</span>
               <span>·</span>
-              <span>${esc(it.value || '（空譯文）')}</span>
+              <span>${esc(it.value || azuT('i18n.empty', '（空譯文）'))}</span>
             </div>
             <div class="audit-item-actions">
-              <button type="button" class="azu-btn small" data-unused-loc="${idx}">左側定位</button>
-              <button type="button" class="azu-btn small danger" data-unused-rm="${idx}">移除</button>
+              <button type="button" class="azu-btn small" data-unused-loc="${idx}">${azuT('i18n.locate_row', '左側定位')}</button>
+              <button type="button" class="azu-btn small danger" data-unused-rm="${idx}">${azuT('common.shared.remove', '移除')}</button>
             </div>
           </div>
         `;
       }).join('');
       const moreHtml = items.length > slice.length
-        ? `<button type="button" id="auditLoadMoreUnusedBtn" class="azu-btn small" style="align-self:center;">載入更多孤兒項目（已顯示 ${slice.length} / ${items.length}）</button>`
+        ? `<button type="button" id="auditLoadMoreUnusedBtn" class="azu-btn small" style="align-self:center;">${esc(azuT('i18n.load_more_orphans', { p1: slice.length, p2: items.length }, '載入更多孤兒項目（已顯示 {p1} / {p2}）'))}</button>`
         : '';
       body.innerHTML = cardsHtml + moreHtml;
 
@@ -968,7 +1082,7 @@ function renderAuditDrawer() {
           const cnt = state.unusedItems.filter((x) => x.checked).length;
           if (batchRmBtn) {
             batchRmBtn.disabled = cnt === 0;
-            batchRmBtn.textContent = `移除已勾選 (${cnt})`;
+            batchRmBtn.textContent = azuT('i18n.remove_selected', { p1: cnt }, '移除已勾選 ({p1})');
           }
         };
       });
@@ -980,7 +1094,7 @@ function renderAuditDrawer() {
           const it = state.unusedItems[Number(btn.dataset.unusedRm)];
           if (!it) return;
           removeUnusedEntries([it]);
-          toast('已從草稿移除 1 筆未使用條目');
+          toast(azuT('i18n.removed_1_unused_entry_from_draft', '已從草稿移除 1 筆未使用條目'));
         };
       });
       const moreBtn = byId('auditLoadMoreUnusedBtn');
@@ -996,7 +1110,7 @@ function renderAuditDrawer() {
 }
 
 async function scanMissing() {
-  const res = await window.azuFetch(apiUrl('/api/i18n-studio/scan'), { label: '正在掃描詞庫漏譯與孤兒字串' });
+  const res = await window.azuFetch(apiUrl('/api/i18n-studio/scan'), { label: azuT('i18n.scanning_missing_unused_strings', '正在掃描詞庫漏譯與孤兒字串') });
   state.missingItems = Array.isArray(res.missing) ? res.missing : [];
   state.unusedItems = (Array.isArray(res.unused) ? res.unused : []).map((it) => ({ ...it, checked: false }));
   state.unusedRenderLimit = 80;
@@ -1017,22 +1131,24 @@ async function saveWithDiff() {
   if (document.activeElement?.closest('#dictBody')) document.activeElement.blur();
   const snapshot = getSnapshot();
   const packs = JSON.parse(snapshot);
-  const body = state.targetDir ? { packs, target_dir: state.targetDir } : { packs };
-  const prev = await window.azuFetch('/api/i18n-studio/preview', { method: 'POST', body, label: '正在產生差異預覽' });
+  const body = { packs };
+  if (state.targetDir) body.target_dir = state.targetDir;
+  if (state.sourceMode) body.source_mode = state.sourceMode;
+  const prev = await window.azuFetch('/api/i18n-studio/preview', { method: 'POST', body, label: azuT('i18n.generating_diff_preview', '正在產生差異預覽') });
   window.AzuSaveGuard.confirmAndSave({
-    title: `儲存多語系對照表 (${state.packsPath || 'tools/i18n_packs.json'})`,
+    title: azuT('i18n.save_translation_table', { p1: state.packsPath || 'tools/i18n_packs.json' }, '儲存多語系對照表 ({p1})'),
     files: prev.files || [],
-    emptyMessage: '目前內容與磁碟完全一致，無須儲存',
-    confirmLabel: '確認儲存',
+    emptyMessage: azuT('i18n.no_changes_compared_to_disk_nothing', '目前內容與磁碟完全一致，無須儲存'),
+    confirmLabel: azuT('i18n.confirm_save', '確認儲存'),
     onConfirm: async () => {
-      const saved = await window.azuFetch('/api/i18n-studio/save', { method: 'POST', body, label: '正在儲存多語系對照表' });
-      if (!state.targetDir) {
+      const saved = await window.azuFetch('/api/i18n-studio/save', { method: 'POST', body, label: azuT('i18n.saving_i18n_dictionary', '正在儲存多語系對照表') });
+      if (!state.targetDir && state.projectMode === 'azu_packs') {
         window.AZU_I18N_PACKS = packs;
         if (window.azuApplyI18n) window.azuApplyI18n();
       }
       state.tracker.markClean(snapshot);
       state.tracker.sync();
-      toast('已儲存多語系對照表');
+      toast(azuT('i18n.saved_i18n_dictionary', '已儲存多語系對照表'));
       return saved;
     },
   });
@@ -1075,14 +1191,20 @@ byId('selectSafeUnusedBtn')?.addEventListener('click', () => {
 byId('batchRemoveUnusedBtn')?.addEventListener('click', async () => {
   const picked = state.unusedItems.filter((x) => x.checked);
   if (!picked.length) return;
-  if (!(await window.azuConfirm(`確定要從詞庫草稿移除已勾選的 ${picked.length} 筆未使用條目嗎？按 Ctrl+S 儲存後才會寫入磁碟。`, { danger: true }))) return;
+  if (!(await window.azuConfirm(azuT('i18n.remove_selected_unused_entry_s_from', { p1: picked.length }, '確定要從詞庫草稿移除已勾選的 {p1} 筆未使用條目嗎？按 Ctrl+S 儲存後才會寫入磁碟。'), { danger: true }))) return;
   removeUnusedEntries(picked);
-  toast(`已移除 ${picked.length} 筆未使用條目（按 Ctrl+S 儲存）`);
+  toast(azuT('i18n.removed_unused_entry_s_press_ctrl_s', { p1: picked.length }, '已移除 {p1} 筆未使用條目（按 Ctrl+S 儲存）'));
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && state.auditOpen) closeAuditDrawer(true);
 });
 document.getElementById('reloadBtn').onclick = () => loadState(false);
+if (byId('sourceModeSel')) {
+  byId('sourceModeSel').addEventListener('change', (e) => {
+    state.sourceMode = String(e.target.value || 'locales');
+    loadState(true);
+  });
+}
 document.getElementById('saveBtn').onclick = saveWithDiff;
 byId('addRowBtn').onclick = addEntry;
 byId('undoBtn').onclick = () => stepHistory(undoStack, redoStack);
@@ -1156,8 +1278,8 @@ function syncPolicyUi() {
   const sel = document.getElementById('unifiedPolicySel');
   if (!sel) return;
   const locs = getAvailableLocales();
-  const optsHtml = '<option value="auto">跟隨語系切換（預設）</option>'
-    + locs.map((c) => `<option value="${esc(c)}">統一以 ${esc(localeLabel(c))} 顯示</option>`).join('');
+  const optsHtml = '<option value="auto">' + azuT('i18n.follow_language_switcher_default', '跟隨語系切換（預設）') + '</option>'
+    + locs.map((c) => `<option value="${esc(c)}">${esc(azuT('i18n.display_all_as_locale', { p1: localeLabel(c) }, '統一以 {p1} 顯示'))}</option>`).join('');
   if (sel.innerHTML !== optsHtml) sel.innerHTML = optsHtml;
   const rawMode = String((state.packs.policy && state.packs.policy.default_display) || 'auto').trim();
   const normMode = rawMode === 'zh-Hant' ? 'zh' : rawMode;
@@ -1192,13 +1314,40 @@ if (_tInp) _tInp.addEventListener('keydown', (e) => { if (window.azuIsPlainEnter
 
 
 
-const LOCALE_LABELS = { zh: '繁體中文 (zh-Hant)', en: 'English (EN)', ja: '日本語 (JA)' };
+const LOCALE_LABELS = {
+  get zh() { return azuT('i18n.traditional_chinese_zh_hant', '繁體中文 (zh-Hant)'); },
+  get 'zh-Hant'() { return azuT('i18n.traditional_chinese_zh_hant', '繁體中文 (zh-Hant)'); },
+  en: 'English (EN)',
+  get ja() { return azuT('i18n.japanese_ja', '日本語 (JA)'); },
+};
 function getAvailableLocales() {
-  const set = new Set(['en', 'zh', 'ja']);
   const p = state.packs || {};
+  if (isSemanticLocalesMode()) {
+    const found = new Set();
+    const pol = (p.policy && Array.isArray(p.policy.locales)) ? p.policy.locales : [];
+    pol.forEach((c) => {
+      const clean = String(c || '').trim();
+      if (clean) found.add(clean === 'zh' ? 'zh-Hant' : clean);
+    });
+    Object.keys(p).forEach((k) => {
+      if (k.startsWith('zh_to_') && !k.endsWith('_patterns')) {
+        const loc = k.slice(6);
+        if (loc) found.add(loc === 'zh' ? 'zh-Hant' : loc);
+      }
+    });
+    if (!found.size) { found.add('zh-Hant'); found.add('en'); found.add('ja'); }
+    const preferred = ['zh-Hant', 'en', 'ja'];
+    const ordered = preferred.filter((c) => found.has(c));
+    for (const c of found) if (!ordered.includes(c)) ordered.push(c);
+    return ordered;
+  }
+  const set = new Set(['en', 'zh', 'ja']);
   Object.keys(p).forEach((k) => {
     if (k.startsWith('en_to_')) set.add(k.slice(6));
-    if (k.startsWith('zh_to_') && !k.endsWith('_patterns')) set.add(k.slice(6));
+    if (k.startsWith('zh_to_') && !k.endsWith('_patterns')) {
+      const loc = k.slice(6);
+      if (loc && loc !== 'zh-Hant') set.add(loc);
+    }
     if (k.startsWith('shared_ui_')) set.add(k.slice(10));
   });
   const pol = (p.policy && Array.isArray(p.policy.locales)) ? p.policy.locales : [];
@@ -1212,6 +1361,11 @@ function localeLabel(code) {
   return LOCALE_LABELS[code] || code.toUpperCase();
 }
 function getLocaleValue(zhKey, lang) {
+  if (isSemanticLocalesMode()) {
+    const loc = resolveLocaleKey(lang);
+    const map = state.packs['zh_to_' + loc];
+    return (map && Object.hasOwn(map, zhKey) && map[zhKey] != null) ? String(map[zhKey]) : '';
+  }
   if (lang === 'zh') return zhKey;
   const enVal = (state.packs.zh_to_en && state.packs.zh_to_en[zhKey]) || '';
   if (lang === 'en') return enVal;
@@ -1221,30 +1375,34 @@ function getLocaleValue(zhKey, lang) {
   return (zhMap && zhMap[zhKey]) || '';
 }
 function getFallbackHint(zhKey, targetLang) {
-  // Fallback hierarchy: EN -> ZH -> JA
-  const order = ['en', 'zh', 'ja'].filter((c) => c !== targetLang);
+  const normTgt = resolveLocaleKey(targetLang);
+  const order = (isSemanticLocalesMode() ? ['en', 'zh-Hant', 'ja'] : ['en', 'zh', 'ja']).filter((c) => c !== normTgt);
   for (const c of order) {
     const v = getLocaleValue(zhKey, c);
-    if (v) return `[沿用 ${c.toUpperCase()}] ${v}`;
+    if (v) return azuT('i18n.reuse', { p1: c.toUpperCase(), p2: v }, '[沿用 {p1}] {p2}');
   }
   return '';
 }
 function renderLocaleControls() {
   const locs = getAvailableLocales();
-  state.cmpLeft = state.cmpLeft || 'zh';
-  state.cmpRight = state.cmpRight || 'en';
-  if (!locs.includes(state.cmpLeft)) state.cmpLeft = 'zh';
-  if (!locs.includes(state.cmpRight)) state.cmpRight = 'en';
+  const defLeft = defaultLeftLocale(locs);
+  const defRight = locs.includes('en') ? 'en' : (locs[1] || locs[0]);
+  state.cmpLeft = state.cmpLeft || defLeft;
+  state.cmpRight = state.cmpRight || defRight;
+  if (!locs.includes(state.cmpLeft)) state.cmpLeft = defLeft;
+  if (!locs.includes(state.cmpRight)) state.cmpRight = defRight;
 
   syncPolicyUi();
   const slots = byId('extraLocaleSlots');
   if (slots) {
-    const extras = locs.filter((c) => c !== 'en' && c !== 'zh');
-    slots.innerHTML = extras.map((c) => {
-      const hasAny = Object.values((state.packs && state.packs['en_to_' + c]) || {}).some(Boolean)
+    slots.innerHTML = locs.map((c) => {
+      const isCore = c === 'en' || c === 'zh' || c === 'zh-Hant';
+      const hasAny = isCore
+        || Object.values((state.packs && state.packs['en_to_' + c]) || {}).some(Boolean)
         || Object.values((state.packs && state.packs['zh_to_' + c]) || {}).some(Boolean)
         || Object.values((state.packs && state.packs['shared_ui_' + c]) || {}).some(Boolean);
-      return `<span class="azu-pill" title="已啟用語系：${esc(c)}">${esc(c)}${hasAny ? '' : ' (留空回退)'}</span>`;
+      const label = c === 'en' ? 'EN' : (c === 'zh' ? 'zh-Hant' : c);
+      return `<span class="azu-pill${isCore ? ' ok' : ''}" title="${esc(azuT('i18n.enabled_locale_tip', { p1: label }, '已啟用語系：{p1}'))}">${esc(label)}${hasAny ? '' : ' ' + azuT('i18n.blank_fallback', '(留空回退)')}</span>`;
     }).join('');
   }
   const bar = byId('comparePairBar');
@@ -1257,8 +1415,15 @@ function renderLocaleControls() {
     if (rSel.innerHTML !== optsHtml) rSel.innerHTML = optsHtml;
     lSel.value = state.cmpLeft;
     rSel.value = state.cmpRight;
-    lSel.onchange = () => { state.cmpLeft = lSel.value; renderTable(); };
-    rSel.onchange = () => { state.cmpRight = rSel.value; renderTable(); };
+  }
+  const seg = byId('layoutModeSeg');
+  if (seg) {
+    seg.style.display = (isSemanticLocalesMode() && state.tab === 'zh_to_en') ? 'inline-flex' : 'none';
+    seg.querySelectorAll('button[data-layout]').forEach((b) => {
+      const active = b.dataset.layout === state.tableLayout;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
   }
   const nonEnLocs = locs.filter((c) => c !== 'en');
   function renderSingleLangBar(barId, selId, visible, stateKey) {
@@ -1269,7 +1434,6 @@ function renderLocaleControls() {
     const html = nonEnLocs.map((c) => `<option value="${esc(c)}">${esc(localeLabel(c))}</option>`).join('');
     if (s.innerHTML !== html) s.innerHTML = html;
     s.value = state[stateKey];
-    s.onchange = () => { state[stateKey] = s.value; renderTable(); };
   }
   renderSingleLangBar('enToLangBar', 'enToLangSel', state.tab === 'en_to_lang', 'enToLang');
   renderSingleLangBar('sharedUiLangBar', 'sharedUiLangSel', state.tab === 'shared_ui', 'sharedUiLang');
@@ -1278,54 +1442,88 @@ function renderLocaleControls() {
   const vh = byId('colValHdr');
   if (kh && vh) {
     if (state.tab === patternTab) {
-      kh.textContent = '正則樣式 (Pattern)';
-      vh.textContent = '替換格式 (Replacement)';
+      kh.textContent = azuT('i18n.regex_pattern', '正則樣式 (Pattern)');
+      vh.textContent = azuT('i18n.replacement', '替換格式 (Replacement)');
     } else if (state.tab === 'en_to_lang') {
       const lc = state.enToLang || 'zh';
-      kh.textContent = '英文原文 (EN)';
-      vh.textContent = `${localeLabel(lc)} 譯文`;
+      kh.textContent = azuT('i18n.english_source_en', '英文原文 (EN)');
+      vh.textContent = azuT('i18n.translation', { p1: localeLabel(lc) }, '{p1} 譯文');
     } else if (state.tab === 'shared_ui') {
       const lc = state.sharedUiLang || 'zh';
-      kh.textContent = '元件鍵名 (Key)';
-      vh.textContent = `${localeLabel(lc)} 顯示文字`;
+      kh.textContent = azuT('i18n.component_key', '元件鍵名 (Key)');
+      vh.textContent = azuT('i18n.display_text', { p1: localeLabel(lc) }, '{p1} 顯示文字');
     } else {
-      kh.textContent = `來源語言：${localeLabel(state.cmpLeft)}`;
-      vh.textContent = `對照／編輯目標：${localeLabel(state.cmpRight)}`;
+      kh.textContent = azuT('i18n.source_language', { p1: localeLabel(state.cmpLeft) }, '來源語言：{p1}');
+      vh.textContent = azuT('i18n.mapping_edit_target', { p1: localeLabel(state.cmpRight) }, '對照／編輯目標：{p1}');
     }
   }
 }
+byId('cmpLeftLang')?.addEventListener('change', (e) => { state.cmpLeft = e.target.value; renderTable(); });
+byId('cmpRightLang')?.addEventListener('change', (e) => { state.cmpRight = e.target.value; renderTable(); });
+byId('enToLangSel')?.addEventListener('change', (e) => { state.enToLang = e.target.value; renderTable(); });
+byId('sharedUiLangSel')?.addEventListener('change', (e) => { state.sharedUiLang = e.target.value; renderTable(); });
+byId('swapCmpLangBtn')?.addEventListener('click', () => {
+  const prevL = state.cmpLeft;
+  state.cmpLeft = state.cmpRight;
+  state.cmpRight = prevL;
+  renderTable();
+});
+byId('toolGroupSel')?.addEventListener('change', (e) => {
+  state.toolGroup = e.target.value || 'all';
+  renderTable();
+});
+byId('toggleToolChipsBtn')?.addEventListener('click', () => {
+  state.showToolChips = !state.showToolChips;
+  byId('toggleToolChipsBtn')?.classList.toggle('active', state.showToolChips);
+  byId('toolFilterBar')?.classList.toggle('is-collapsed', !state.showToolChips);
+});
+byId('layoutModeSeg')?.querySelectorAll('button[data-layout]').forEach((b) => {
+  b.addEventListener('click', () => {
+    if (state.tableLayout === b.dataset.layout) return;
+    state.tableLayout = b.dataset.layout;
+    renderTable({ keepLimit: true, keepScroll: true });
+  });
+});
+
 if (byId('addLocaleBtn')) {
   byId('addLocaleBtn').addEventListener('click', async () => {
-    const raw = await window.azuPrompt('請輸入要新增的語言代碼（例如 ja、ko、fr、de；預設全留空，依 EN → ZH → JA 自動回退）：', 'ko');
+    const raw = await window.azuPrompt(azuT('i18n.enter_locale_code_to_add_e_g_ja_ko_f', '請輸入要新增的語言代碼（例如 ja、ko、fr、de；預設全留空，依 EN → ZH → JA 自動回退）：'), 'ko');
     if (!raw) return;
     const code = raw.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
-    if (!code || code === 'zh' || code === 'en') {
-      toast('請輸入尚未內建的有效語言代碼（例如 ko、fr、de）', true);
+    const existingLower = new Set(getAvailableLocales().map((c) => c.toLowerCase()));
+    if (!code || code === 'zh' || code === 'en' || code === 'zh-hant' || existingLower.has(code)) {
+      toast(azuT('i18n.please_enter_a_valid_locale_code_not', '請輸入尚未內建的有效語言代碼（例如 ko、fr、de）'), true);
       return;
     }
     changeDraft(() => {
-      const isPhraseMode = isExternalTableMode();
-      if (isPhraseMode) state.packs['zh_to_' + code] = state.packs['zh_to_' + code] || {};
-      state.packs['en_to_' + code] = state.packs['en_to_' + code] || {};
-      state.packs['shared_ui_' + code] = state.packs['shared_ui_' + code] || {};
+      const isSem = isSemanticLocalesMode();
+      if (isSem) {
+        const seed = {};
+        for (const k of Object.keys((state.packs && state.packs.zh_to_en) || {})) seed[k] = '';
+        state.packs['zh_to_' + code] = seed;
+      } else {
+        if (isExternalTableMode()) state.packs['zh_to_' + code] = state.packs['zh_to_' + code] || {};
+        state.packs['en_to_' + code] = state.packs['en_to_' + code] || {};
+        state.packs['shared_ui_' + code] = state.packs['shared_ui_' + code] || {};
+      }
       state.packs.policy = state.packs.policy || { default_display: 'auto' };
       const curLocs = Array.isArray(state.packs.policy.locales) ? state.packs.policy.locales.slice() : ['en', 'zh-Hant', 'ja'];
-      if (!curLocs.includes(code)) curLocs.push(code);
+      if (!curLocs.some((c) => String(c).toLowerCase() === code)) curLocs.push(code);
       state.packs.policy.locales = curLocs;
     });
     state.cmpRight = code;
     renderTable();
-    toast(`已新增語言「${code}」（預設全留空，依 EN → ZH → JA 自動回退），按儲存即可寫入`);
+    toast(azuT('i18n.added_language_blank_by_default_auto', { p1: code }, '已新增語言「{p1}」（預設全留空，依 EN → ZH → JA 自動回退），按儲存即可寫入'));
   });
 }
 if (window.azuBindExpandToggle) {
   window.azuBindExpandToggle({ btn: 'tblExpandBtn', target: 'dictTblWrap' });
 }
 
-  if (window.azuBindDomTableSort) { document.querySelectorAll('table.azu-table, table').forEach(window.azuBindDomTableSort); }
-
 if (typeof window.azuRegisterCommands === 'function') {
   window.azuRegisterCommands([
-    { id: 'i18n-run-scan', label: '掃描未翻譯字串', cat: 'i18n Studio', keywords: 'scan untranslated i18n', run: () => { const b = document.getElementById('scanBtn'); if (b) b.click(); } },
+    { id: 'i18n-run-scan', get label() { return azuT('i18n.scan_untranslated_strings', '掃描未翻譯字串'); }, cat: 'i18n Studio', keywords: 'scan untranslated i18n', run: () => { const b = document.getElementById('scanBtn'); if (b) b.click(); } },
   ]);
 }
+
+window.addEventListener('azu:langchange', () => { try { syncProjectModeUi(); syncDirty(); syncAuditBadges(); renderTable(); } catch (_) {} });

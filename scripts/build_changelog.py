@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
@@ -97,6 +98,16 @@ def render_changelog_markdown(
     return "\n".join(lines).rstrip() + "\n", len(entries)
 
 
+def _resolve_logs_dir(root: Path, logs_dir: str) -> Path:
+    """Resolve logs directory, falling back from default 'logs' to singular 'log' if present."""
+    ldir = Path(logs_dir)
+    if not ldir.is_absolute():
+        ldir = root / ldir
+    if logs_dir == "logs" and not ldir.is_dir() and (root / "log").is_dir():
+        return root / "log"
+    return ldir
+
+
 def write_changelog(
     project_root: Path,
     *,
@@ -107,9 +118,7 @@ def write_changelog(
 ) -> dict:
     """Build and optionally write CHANGELOG.md for project_root."""
     root = project_root.expanduser().resolve()
-    ldir = Path(logs_dir)
-    if not ldir.is_absolute():
-        ldir = root / ldir
+    ldir = _resolve_logs_dir(root, logs_dir)
     out_path = Path(output)
     if not out_path.is_absolute():
         out_path = root / out_path
@@ -119,7 +128,7 @@ def write_changelog(
     changed = existing != rendered
     if not check and changed:
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(rendered, encoding="utf-8")
+        out_path.write_text(rendered, encoding="utf-8", newline="\n")
     return {
         "ok": True,
         "output": str(out_path),
@@ -146,18 +155,23 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[ERROR] Target directory not found: {root}", file=sys.stderr)
         return 1
 
+    ldir = _resolve_logs_dir(root, args.logs_dir)
+    if not ldir.is_dir():
+        print(f"[ERROR] Logs directory not found: {ldir}", file=sys.stderr)
+        return 1
+
     if args.stdout:
-        ldir = Path(args.logs_dir)
-        if not ldir.is_absolute():
-            ldir = root / ldir
         rendered, _ = render_changelog_markdown(ldir, title=args.title)
         sys.stdout.write(rendered)
         return 0
 
-    res = write_changelog(root, logs_dir=args.logs_dir, output=args.output, title=args.title, check=args.check)
-    if args.check:
+    env_mode = os.environ.get("AZU_BUILD_CHANGELOG_MODE", "").strip().lower()
+    check_mode = args.check or (env_mode == "check")
+    res = write_changelog(root, logs_dir=str(ldir), output=args.output, title=args.title, check=check_mode)
+    rel_logs = ldir.relative_to(root).as_posix() if root in ldir.parents or ldir.parent == root else str(ldir)
+    if check_mode:
         if res["changed"]:
-            print(f"[OUT OF DATE] {res['rel_output']} differs from {args.logs_dir}/ ({res['entries']} entries).")
+            print(f"[OUT OF DATE] {res['rel_output']} differs from {rel_logs}/ ({res['entries']} entries).")
             return 1
         print(f"[OK] {res['rel_output']} is up to date ({res['entries']} entries).")
         return 0

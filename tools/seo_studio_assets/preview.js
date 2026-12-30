@@ -37,10 +37,10 @@
 
   function renderNodeRow(node, isProject) {
     const statusTag = node.locked_excluded
-      ? '<span class="tag is-lock">系統鎖定</span>'
+      ? `<span class="tag is-lock">${esc(azuT('seo.tag_sys_lock', '系統鎖定'))}</span>`
       : node.included
-        ? '<span class="tag is-ok">收錄</span>'
-        : '<span class="tag is-warn">排除</span>';
+        ? `<span class="tag is-ok">${esc(azuT('seo.tag_indexed', '收錄'))}</span>`
+        : '<span class="tag is-warn">' + azuT('seo.exclude', '排除') + '</span>';
 
     const reasonTags = (node.reasons || [])
       .map((r) => `<span class="tag">${esc(REASON_LABELS[r] || r)}</span>`)
@@ -51,21 +51,21 @@
       : 'auto';
 
     const selectHtml = node.locked_excluded
-      ? '<select class="azu-select" disabled title="安全底線鎖定，不可開啟"><option>鎖定排除</option></select>'
+      ? `<select class="azu-select" disabled title="${esc(azuT('seo.lock_exclude_tip', '安全底線鎖定，不可開啟'))}"><option>${esc(azuT('seo.lock_exclude_opt', '鎖定排除'))}</option></select>`
       : `<select class="azu-select" data-ov-key="${esc(node.key)}" data-ov-state="${overrideVal}">
-           <option value="auto"${overrideVal === 'auto' ? ' selected' : ''}>跟隨規則</option>
-           <option value="include"${overrideVal === 'include' ? ' selected' : ''}>強制收錄</option>
-           <option value="exclude"${overrideVal === 'exclude' ? ' selected' : ''}>手動排除</option>
+           <option value="auto"${overrideVal === 'auto' ? ' selected' : ''}>${azuT('seo.follow_rule', '跟隨規則')}</option>
+           <option value="include"${overrideVal === 'include' ? ' selected' : ''}>${azuT('seo.force_include', '強制收錄')}</option>
+           <option value="exclude"${overrideVal === 'exclude' ? ' selected' : ''}>${azuT('seo.manually_excluded', '手動排除')}</option>
          </select>`;
 
     const dateVal = (node.override && node.override.lastmod) ? node.override.lastmod : '';
     const datePlaceholder = node.default_lastmod || node.date || 'YYYY-MM-DD';
     const dateHtml = node.locked_excluded
       ? ''
-      : `<input class="azu-input date-input" type="text" data-lm-key="${esc(node.key)}" value="${esc(dateVal)}" placeholder="${esc(datePlaceholder)}" title="選填：手動指定 lastmod (YYYY-MM-DD)，留空則沿用內容日期" />`;
+      : `<input class="azu-input date-input" type="text" data-lm-key="${esc(node.key)}" value="${esc(dateVal)}" placeholder="${esc(datePlaceholder)}" title="${azuT('seo.optional_manually_set_lastmod_yyyy_m', '選填：手動指定 lastmod (YYYY-MM-DD)，留空則沿用內容日期')}" />`;
 
     const toggleHtml = isProject
-      ? `<button type="button" class="toggle-btn" data-toggle-proj="${esc(node.id)}" aria-label="展開或收合文章">${state.openProjects.has(node.id) ? '▾' : '▸'}</button>`
+      ? `<button type="button" class="toggle-btn" data-toggle-proj="${esc(node.id)}" aria-label="${azuT('seo.expand_or_collapse_articles', '展開或收合文章')}">${state.openProjects.has(node.id) ? '▾' : '▸'}</button>`
       : '';
 
     const catTag = isProject && node.category_label
@@ -123,20 +123,20 @@
 
     container.innerHTML = htmlParts.length
       ? htmlParts.join('')
-      : '<div class="empty-state">沒有符合篩選條件的專案或文章。</div>';
+      : '<div class="empty-state">' + azuT('seo.no_projects_or_articles_match_the_cu', '沒有符合篩選條件的專案或文章。') + '</div>';
 
     const ovCount = Object.keys(state.seo.sitemap.overrides || {}).length;
-    $('tree-summary').textContent = `顯示 ${visibleCount} 項｜手動覆寫 ${ovCount} 項`;
+    $('tree-summary').textContent = azuT('seo.showing_item_s_manual_override_s', { p1: visibleCount, p2: ovCount }, '顯示 {p1} 項｜手動覆寫 {p2} 項');
   }
 
   function renderPreview() {
     const st = state.preview.stats || {};
     const tr = (s) => (typeof window.azuTranslateText === 'function' ? window.azuTranslateText(s) : s);
     const pairLabel = tr(state.mode === 'generic_static'
-      ? `目錄 ${st.project_urls ?? 0} / 頁面 ${st.article_urls ?? 0}`
-      : `專案 ${st.project_urls ?? 0} / 文章 ${st.article_urls ?? 0}`);
+      ? azuT('seo.folders_pages', { p1: st.project_urls ?? 0, p2: st.article_urls ?? 0 }, '目錄 {p1} / 頁面 {p2}')
+      : azuT('seo.projects_articles', { p1: st.project_urls ?? 0, p2: st.article_urls ?? 0 }, '專案 {p1} / 文章 {p2}'));
     $('stats-pill').textContent =
-      tr(`收錄 ${st.total_urls ?? 0} 網址（${pairLabel}）｜媒體封鎖 ${st.media_blocked ?? 0}/${st.media_total ?? 0}`);
+      tr(azuT('seo.indexed_url_s_media_blocked', { p1: st.total_urls ?? 0, p2: pairLabel, p3: st.media_blocked ?? 0, p4: st.media_total ?? 0 }, '收錄 {p1} 網址（{p2}）｜媒體封鎖 {p3}/{p4}'));
 
     $('code-sitemap').textContent = state.preview.sitemap_xml || '';
     $('code-robots').textContent = state.preview.robots_txt || '';
@@ -165,7 +165,7 @@
     $('tab-media-badge').textContent = String(state.mediaFiles.length);
     const list = $('media-audit-list');
     if (!filtered.length) {
-      list.innerHTML = '<div class="empty-state">沒有符合篩選條件的媒體檔案。</div>';
+      list.innerHTML = '<div class="empty-state">' + azuT('seo.no_media_files_match_the_current_fil', '沒有符合篩選條件的媒體檔案。') + '</div>';
       return;
     }
     list.innerHTML = filtered.map((m) => `
@@ -176,10 +176,10 @@
         </div>
         <div>
           ${m.blocked
-            ? `<span class="tag is-ok">已封鎖（${esc(m.matched_rule)}）</span>`
+            ? `<span class="tag is-ok">${esc(azuT('seo.blocked', { p1: m.matched_rule }, '已封鎖 ({p1})'))}</span>`
             : m.matched_type === 'allow'
-              ? `<span class="tag is-warn">白名單允許（${esc(m.matched_rule)}）</span>`
-              : '<span class="tag is-danger">允許索引</span>'}
+              ? `<span class="tag is-warn">${esc(azuT('seo.allowlist', { p1: m.matched_rule }, '白名單允許 ({p1})'))}</span>`
+              : '<span class="tag is-danger">' + azuT('seo.indexable', '允許索引') + '</span>'}
         </div>
       </div>
     `).join('');
@@ -190,13 +190,13 @@
     $('tab-audit-badge').textContent = String(audit.total || 0);
     const list = $('seo-audit-list');
     if (!audit.issues || !audit.issues.length) {
-      list.innerHTML = '<div class="empty-state">目前沒有偵測到 SEO 健檢問題。</div>';
+      list.innerHTML = '<div class="empty-state">' + azuT('seo.no_seo_audit_issues_detected', '目前沒有偵測到 SEO 健檢問題。') + '</div>';
       return;
     }
     list.innerHTML = audit.issues.map((item) => `
       <div class="audit-row">
         <div class="audit-row-head">
-          <span class="tag ${item.severity === 'warn' ? 'is-warn' : 'is-lock'}">${item.severity === 'warn' ? '建議處理' : '提示'}</span>
+          <span class="tag ${item.severity === 'warn' ? 'is-warn' : 'is-lock'}">${item.severity === 'warn' ? azuT('seo.severity_warn', '建議處理') : azuT('seo.notice', '提示')}</span>
           <span class="item-title">${esc(item.title)}</span>
           <code class="item-id">${esc(item.key)}</code>
         </div>
@@ -251,7 +251,7 @@
 
     const diffView = $('diff-view');
     if (!diffs.length) {
-      diffView.innerHTML = '<div class="empty-state">目前預覽結果與磁碟上的設定與 SEO 檔案完全一致。</div>';
+      diffView.innerHTML = '<div class="empty-state">' + azuT('seo.preview_matches_the_current_config_a', '目前預覽結果與磁碟上的設定與 SEO 檔案完全一致。') + '</div>';
       return;
     }
 

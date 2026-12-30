@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="azu-base-ui" content="1" />
-  <title>AZUSTOCK · 外連與死鏈巡檢工具</title>
+  <title data-i18n="link.ui.azustock_external_link_checker">AZUSTOCK · 外連與死鏈巡檢工具</title>
   <style>
     .lc-filters { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
     .lc-table-wrap { margin-top: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: auto; scrollbar-gutter: stable; height: 480px; min-height: 200px; }
@@ -22,59 +22,59 @@
       <div class="azu-row" style="justify-content:space-between;align-items:center;">
         <div>
           <h1 style="margin:0;font-size:17px;display:flex;align-items:center;gap:8px;">
-            <span data-svg="externalLink"></span><span>外連與死鏈巡檢工具</span>
+            <span data-svg="externalLink"></span><span data-i18n="link.ui.external_link_checker">外連與死鏈巡檢工具</span>
           </h1>
         </div>
         <div class="azu-row" style="gap:6px;">
-          <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="link-checker"><span data-svg="book"></span><span>使用說明書</span></button><button type="button" id="copyMdBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 Markdown</span></button>
-          <button type="button" id="dlJsonBtn" class="azu-btn small"><span data-svg="download"></span><span>下載 JSON</span></button>
-          <button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span>開始巡檢</span></button>
+          <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="link-checker"><span data-svg="book"></span><span data-i18n="common.shared.user_guide">使用說明書</span></button><button type="button" id="copyMdBtn" class="azu-btn small"><span data-svg="copy"></span><span data-i18n="common.shared.copy_markdown">複製 Markdown</span></button>
+          <button type="button" id="dlJsonBtn" class="azu-btn small"><span data-svg="download"></span><span data-i18n="common.shared.download_json">下載 JSON</span></button>
+          <button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span data-i18n="link.ui.run_check">開始巡檢</span></button>
         </div>
       </div>
 
       <div class="azu-row" style="margin-top:10px;gap:8px;flex-wrap:wrap;">
         <select id="repoSel" class="azu-select" style="max-width:260px;"></select>
-        <input id="targetDir" class="azu-input mono" style="flex:1;min-width:220px;" placeholder="輸入專案根目錄路徑…" />
+        <input id="targetDir" class="azu-input mono" style="flex:1;min-width:220px;" placeholder="輸入專案根目錄路徑…" data-i18n-placeholder="link.ui.enter_repository_root_path" />
       </div>
       <div class="azu-row" style="margin-top:8px;gap:8px;">
-        <input id="ignoreDomains" class="azu-input mono" placeholder="略過網域（逗號分隔）" />
+        <input id="ignoreDomains" class="azu-input mono" placeholder="略過網域（逗號分隔）" data-i18n-placeholder="link.ui.ignore_domains_comma_separated" />
       </div>
 
       <div class="azu-row" style="margin-top:8px;gap:14px;flex-wrap:wrap;font-size:12px;">
         <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
-          <input id="includeHtmlChk" type="checkbox" checked /><span>包含 HTML 頁面</span>
+          <input id="includeHtmlChk" type="checkbox" checked /><span data-i18n="link.ui.include_html_pages">包含 HTML 頁面</span>
         </label>
         <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
-          <input id="includeTestsChk" type="checkbox" /><span>包含 tests/ 目錄</span>
+          <input id="includeTestsChk" type="checkbox" /><span data-i18n="link.ui.include_tests_folder">包含 tests/ 目錄</span>
         </label>
         <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
-          <input id="dryRunChk" type="checkbox" checked /><span>快速 Dry-run（僅列出連結，不發送 HTTP 請求）</span>
+          <input id="dryRunChk" type="checkbox" checked /><span data-i18n="link.ui.fast_dry_run_list_urls_without_http">快速 Dry-run（僅列出連結，不發送 HTTP 請求）</span>
         </label>
       </div>
 
       <div id="statsRow" class="azu-stats" style="margin-top:10px;"></div>
 
       <div class="lc-filters">
-        <button type="button" class="azu-btn small primary" data-state="all">全部</button>
-        <button type="button" class="azu-btn small" data-state="broken">失效 Broken</button>
-        <button type="button" class="azu-btn small" data-state="warn">警告 403/429</button>
-        <button type="button" class="azu-btn small" data-state="ok">正常 OK</button>
-        <button type="button" class="azu-btn small" data-state="skipped">未請求 Dry-run</button>
-        <input id="searchBox" class="azu-input" style="max-width:240px;margin-left:auto;" placeholder="搜尋網址或檔案路徑…" />
+        <button type="button" class="azu-btn small primary" data-state="all" data-i18n="common.shared.all">全部</button>
+        <button type="button" class="azu-btn small" data-state="broken" data-i18n="link.ui.broken">失效 Broken</button>
+        <button type="button" class="azu-btn small" data-state="warn" data-i18n="link.ui.warn_403_429">警告 403/429</button>
+        <button type="button" class="azu-btn small" data-state="ok" data-i18n="link.ui.ok">正常 OK</button>
+        <button type="button" class="azu-btn small" data-state="skipped" data-i18n="link.ui.dry_run">未請求 Dry-run</button>
+        <input id="searchBox" class="azu-input" style="max-width:240px;margin-left:auto;" placeholder="搜尋網址或檔案路徑…" data-i18n-placeholder="link.ui.filter_url_or_file_path" />
       </div>
 
       <div class="azu-table-wrap lc-table-wrap azu-resizable-box" data-resize-h-key="link-results">
         <table id="lcTable" class="azu-table lc-table">
           <thead>
             <tr>
-              <th style="width:96px;">狀態</th>
-              <th>外部連結 URL</th>
-              <th style="width:240px;">出處檔案</th>
-              <th style="width:86px;" data-nosort="1">操作</th>
+              <th style="width:96px;" data-i18n="common.shared.status">狀態</th>
+              <th data-i18n="link.ui.external_url">外部連結 URL</th>
+              <th style="width:240px;" data-i18n="link.ui.source_file">出處檔案</th>
+              <th style="width:86px;" data-nosort="1" data-i18n="common.shared.action">操作</th>
             </tr>
           </thead>
           <tbody id="resultBody">
-            <tr><td colspan="4" style="text-align:center;color:var(--muted);padding:20px;">點擊「開始巡檢」掃描專案內的外部連結。</td></tr>
+            <tr><td colspan="4" style="text-align:center;color:var(--muted);padding:20px;" data-i18n="link.ui.click_run_check_to_scan_external_lin">點擊「開始巡檢」掃描專案內的外部連結。</td></tr>
           </tbody>
         </table>
       </div>

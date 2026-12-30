@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="azu-base-ui" content="1" />
-  <title>工具模板建置器</title>
+  <title data-i18n="scaf.ui.tool_scaffolder">工具模板建置器</title>
   <style>
     html, body { height: 100%; overflow: hidden; }
     body { display: flex; flex-direction: column; }
@@ -110,41 +110,41 @@
 <body>
   <header class="azu-topbar">
     <div class="azu-row">
-      <strong style="font-size:15px;">工具模板建置器（Tool Scaffolder）</strong>
-      <span class="azu-pill" id="toolVersionPill">工具 …</span>
+      <strong style="font-size:15px;" data-i18n="scaf.ui.tool_scaffolder_2">工具模板建置器（Tool Scaffolder）</strong>
+      <span class="azu-pill" id="toolVersionPill" data-i18n="common.shared.tool">工具 …</span>
     </div>
     <div class="azu-row">
-      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="tool-scaffolder"><span data-svg="book"></span><span>使用說明書</span></button>
-      <button type="button" class="azu-btn small" id="checkAllBasesBtn"><span data-svg="refresh"></span><span>檢查全部專案底座</span></button>
-      <button type="button" class="azu-btn small" id="themeBtn"><span data-svg="sun"></span><span>深／淺色</span></button>
+      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="tool-scaffolder"><span data-svg="book"></span><span data-i18n="common.shared.user_guide">使用說明書</span></button>
+      <button type="button" class="azu-btn small" id="checkAllBasesBtn"><span data-svg="refresh"></span><span data-i18n="scaf.ui.check_all_repos">檢查全部專案底座</span></button>
+      <button type="button" class="azu-btn small" id="themeBtn"><span data-svg="sun"></span><span data-i18n="scaf.ui.toggle_theme">深／淺色</span></button>
     </div>
   </header>
 
   <main class="scaff-main">
     <section class="azu-card scaff-top-card">
       <div class="azu-field" style="margin-bottom:0;">
-        <label for="targetDir">目標專案資料夾</label>
+        <label for="targetDir" data-i18n="scaf.ui.target_repository_directory">目標專案資料夾</label>
         <div class="azu-row">
-          <input id="targetDir" class="azu-input" style="flex:1;min-width:220px;" placeholder="例如 C:\Users\you\Desktop\my_project" />
+          <input id="targetDir" class="azu-input" style="flex:1;min-width:220px;" placeholder="例如 C:\Users\you\Desktop\my_project" data-i18n-placeholder="scaf.ui.e_g_c_projects_my_project" />
           <select id="trackedSelect" class="azu-select" style="width:220px;">
-            <option value="">從已追蹤專案快速選擇…</option>
+            <option value="" data-i18n="scaf.ui.quick_pick_tracked_repo">從已追蹤專案快速選擇…</option>
           </select>
-          <button type="button" id="browseDirBtn" class="azu-btn small"><span data-svg="folder"></span><span>瀏覽…</span></button>
-          <button type="button" class="azu-btn" id="scanToolsBtn"><span data-svg="refresh"></span><span>重新讀取</span></button>
+          <button type="button" id="browseDirBtn" class="azu-btn small"><span data-svg="folder"></span><span data-i18n="common.shared.browse">瀏覽…</span></button>
+          <button type="button" class="azu-btn" id="scanToolsBtn"><span data-svg="refresh"></span><span data-i18n="common.shared.reload">重新讀取</span></button>
         </div>
       </div>
 
       <div class="scaff-update-banner" id="baseUpdateBanner">
         <div class="azu-row" style="gap:8px;">
           <span data-svg="warn" id="baseBannerIcon"></span>
-          <span id="baseBannerText">偵測中共用底座狀態…</span>
+          <span id="baseBannerText" data-i18n="scaf.ui.checking_azu_base_status">偵測中共用底座狀態…</span>
         </div>
         <div class="azu-row">
           <select id="backupSelect" class="azu-select" style="width:205px;display:none;padding:4px 8px;font-size:12px;">
-            <option value="">選擇備份還原…</option>
+            <option value="" data-i18n="scaf.ui.restore_backup">選擇備份還原…</option>
           </select>
-          <button type="button" class="azu-btn small" id="restoreBackupBtn" style="display:none;"><span data-svg="undo"></span><span>預覽還原</span></button>
-          <button type="button" class="azu-btn primary small" id="syncBaseBtn"><span data-svg="doc"></span><span>預覽差異並更新底座</span></button>
+          <button type="button" class="azu-btn small" id="restoreBackupBtn" style="display:none;"><span data-svg="undo"></span><span data-i18n="scaf.ui.preview_restore">預覽還原</span></button>
+          <button type="button" class="azu-btn primary small" id="syncBaseBtn"><span data-svg="doc"></span><span data-i18n="scaf.ui.preview_diff_sync_base">預覽差異並更新底座</span></button>
         </div>
       </div>
 
@@ -152,8 +152,8 @@
         <div class="azu-row" style="justify-content:space-between;margin-bottom:6px;">
           <strong style="font-size:13px;">跨專案共用底座（<code>tools/_azu_base/</code>）狀態總覽</strong>
           <div class="azu-row" style="gap:6px;">
-            <button type="button" class="azu-btn primary small" id="syncAllBasesBtn"><span data-svg="download"></span><span>一鍵導入／更新全部</span></button>
-            <button type="button" class="azu-btn small" id="closeAllBasesBtn"><span data-svg="x"></span><span>收合</span></button>
+            <button type="button" class="azu-btn primary small" id="syncAllBasesBtn"><span data-svg="download"></span><span data-i18n="scaf.ui.sync_all">一鍵導入／更新全部</span></button>
+            <button type="button" class="azu-btn small" id="closeAllBasesBtn"><span data-svg="x"></span><span data-i18n="common.shared.collapse">收合</span></button>
           </div>
         </div>
         <div id="allBasesBody"></div>
@@ -161,7 +161,7 @@
     </section>
 
             <div id="optPacksBar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--muted);">
-          <span style="font-weight:600;color:var(--text);">選裝底座模組：</span>
+          <span style="font-weight:600;color:var(--text);" data-i18n="scaf.ui.optional_base_packs">選裝底座模組：</span>
           <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" class="opt-pack-cb" value="build_cache" /> <span>build_cache</span></label>
           <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" class="opt-pack-cb" value="frontend_bundle" /> <span>frontend_bundle</span></label>
           <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" class="opt-pack-cb" value="markdown_ui" /> <span>markdown_ui</span></label>
@@ -171,59 +171,59 @@
       <section class="azu-card scaff-left-card" id="existingToolsCard">
         <div class="azu-row" style="justify-content:space-between;margin-bottom:8px;">
           <div class="azu-row">
-            <h2 style="margin:0;">目標專案已建立的工具</h2>
+            <h2 style="margin:0;" data-i18n="scaf.ui.existing_tools_in_target_repo">目標專案已建立的工具</h2>
             <span class="azu-pill" id="toolCountPill">0</span>
           </div>
-          <span class="azu-pill" id="baseStatusPill">尚未掃描</span>
+          <span class="azu-pill" id="baseStatusPill" data-i18n="scaf.ui.not_scanned">尚未掃描</span>
         </div>
         <div class="scaff-staged-bar" id="trackingStagedBar">
-          <span id="trackingStagedText" style="color:var(--warn);font-weight:600;">尚未儲存追蹤變更</span>
+          <span id="trackingStagedText" style="color:var(--warn);font-weight:600;" data-i18n="scaf.ui.unsaved_tracking_changes">尚未儲存追蹤變更</span>
           <div class="azu-row" style="gap:6px;">
-            <button type="button" class="azu-btn small danger" id="discardTrackingBtn"><span data-svg="undo"></span><span>還原暫存</span></button>
-            <button type="button" class="azu-btn primary small" id="saveTrackingBtn"><span data-svg="save"></span><span>儲存追蹤變更</span></button>
+            <button type="button" class="azu-btn small danger" id="discardTrackingBtn"><span data-svg="undo"></span><span data-i18n="scaf.ui.discard_staged">還原暫存</span></button>
+            <button type="button" class="azu-btn primary small" id="saveTrackingBtn"><span data-svg="save"></span><span data-i18n="scaf.ui.save_tracking">儲存追蹤變更</span></button>
           </div>
         </div>
         <div class="scaff-filter-bar" id="trackingFilterBar">
-          <button type="button" class="scaff-filter-chip active" data-track-filter="all">全部</button>
-          <button type="button" class="scaff-filter-chip" data-track-filter="tracked">已追蹤</button>
-          <button type="button" class="scaff-filter-chip" data-track-filter="untracked">未追蹤</button>
+          <button type="button" class="scaff-filter-chip active" data-track-filter="all" data-i18n="common.shared.all">全部</button>
+          <button type="button" class="scaff-filter-chip" data-track-filter="tracked" data-i18n="common.shared.tracked">已追蹤</button>
+          <button type="button" class="scaff-filter-chip" data-track-filter="untracked" data-i18n="common.status.untracked">未追蹤</button>
         </div>
         <div class="azu-field" style="margin-bottom:4px;">
-          <input id="filterToolsInput" class="azu-input" placeholder="篩選工具名稱、ID 或路徑…" />
+          <input id="filterToolsInput" class="azu-input" placeholder="篩選工具名稱、ID 或路徑…" data-i18n-placeholder="scaf.ui.filter_by_tool_name_id_or_path" />
         </div>
         <div class="scaff-list-scroll" id="existingToolsList">
           <div class="scaff-empty">選擇或輸入目標專案資料夾後，將自動列出 <code>tools/</code> 下已建立的工具與版本狀態。</div>
         </div>
       </section>
-      <div class="azu-splitter" data-split-key="scaff-main" data-split-min="280" data-split-max="640" data-split-other-min="340" title="拖曳調整欄寬（雙擊重設）"></div>
+      <div class="azu-splitter" data-split-key="scaff-main" data-split-min="280" data-split-max="640" data-split-other-min="340" title="拖曳調整欄寬（雙擊重設）" data-i18n-title="common.shared.drag_to_resize_columns_double_cl"></div>
 
       <div class="scaff-right-col">
         <section class="azu-card">
           <h2>在目標專案建立新工具模板（共用底座 <code>tools/_azu_base/</code>）</h2>
           <div class="scaff-form-grid">
             <div class="azu-field">
-              <label for="toolId">工具 ID（小寫英文與底線）</label>
-              <input id="toolId" class="azu-input" placeholder="例如 asset_manager" />
-              <div class="scaff-port-hint" id="toolIdHint">小寫英文開頭，例：asset_manager</div>
+              <label for="toolId" data-i18n="scaf.ui.tool_id_lowercase_underscores">工具 ID（小寫英文與底線）</label>
+              <input id="toolId" class="azu-input" placeholder="例如 asset_manager" data-i18n-placeholder="scaf.ui.e_g_asset_manager" />
+              <div class="scaff-port-hint" id="toolIdHint" data-i18n="scaf.ui.starts_with_lowercase_letter_e_g_ass">小寫英文開頭，例：asset_manager</div>
             </div>
             <div class="azu-field">
-              <label for="toolName">顯示名稱</label>
-              <input id="toolName" class="azu-input" placeholder="例如 Asset Manager" />
+              <label for="toolName" data-i18n="scaf.ui.display_name">顯示名稱</label>
+              <input id="toolName" class="azu-input" placeholder="例如 Asset Manager" data-i18n-placeholder="scaf.ui.e_g_asset_manager_2" />
             </div>
             <div class="azu-field">
-              <label for="toolTag">分類標籤</label>
+              <label for="toolTag" data-i18n="scaf.ui.category_tag">分類標籤</label>
               <input id="toolTag" class="azu-input" value="Tool" />
             </div>
             <div class="azu-field">
-              <label for="toolPort">預設本機 Port</label>
+              <label for="toolPort" data-i18n="scaf.ui.default_local_port">預設本機 Port</label>
               <input id="toolPort" class="azu-input" type="number" value="8780" />
-              <div class="scaff-port-hint" id="portHint">掃描專案後自動分配不衝突 Port</div>
+              <div class="scaff-port-hint" id="portHint" data-i18n="scaf.ui.auto_assigns_a_non_conflicting_port">掃描專案後自動分配不衝突 Port</div>
             </div>
           </div>
 
           <div class="azu-field">
-            <label for="toolDesc">簡短說明（選填）</label>
-            <input id="toolDesc" class="azu-input" placeholder="將套用至工具頁與 Hub 卡片說明" />
+            <label for="toolDesc" data-i18n="scaf.ui.short_description_optional">簡短說明（選填）</label>
+            <input id="toolDesc" class="azu-input" placeholder="將套用至工具頁與 Hub 卡片說明" data-i18n-placeholder="scaf.ui.shown_on_the_tool_page_and_hub_card" />
           </div>
 
           <div class="scaff-checks">
@@ -233,15 +233,15 @@
           </div>
 
           <div class="azu-row" style="justify-content:space-between;margin-top:14px;">
-            <button type="button" class="azu-btn danger" id="resetFormBtn"><span data-svg="undo"></span><span>清空表單</span></button>
-            <button type="button" class="azu-btn primary" id="createToolBtn"><span data-svg="plus"></span><span>預覽差異並建立模板</span></button>
+            <button type="button" class="azu-btn danger" id="resetFormBtn"><span data-svg="undo"></span><span data-i18n="scaf.ui.reset_form">清空表單</span></button>
+            <button type="button" class="azu-btn primary" id="createToolBtn"><span data-svg="plus"></span><span data-i18n="scaf.ui.preview_diff_scaffold">預覽差異並建立模板</span></button>
           </div>
         </section>
 
         <section class="azu-card" id="resultCard" style="display:none;margin-bottom:0;">
           <div class="azu-row-between" style="margin-bottom:8px;">
-            <h3 style="margin:0;">最近一次套用結果</h3>
-            <button type="button" class="azu-btn small" id="resultExpandBtn">展開</button>
+            <h3 style="margin:0;" data-i18n="scaf.ui.latest_apply_result">最近一次套用結果</h3>
+            <button type="button" class="azu-btn small" id="resultExpandBtn" data-i18n="common.shared.expand">展開</button>
           </div>
           <div id="resultSummary" style="margin-bottom:8px;font-size:13px;"></div>
           <pre id="resultFiles" style="margin:0;padding:10px;border-radius:8px;background:var(--panel-2);border:1px solid var(--border);font-size:12px;overflow:auto;max-height:220px;resize:vertical;"></pre>
@@ -256,11 +256,11 @@
   <div class="guide-modal">
     <div class="guide-head">
       <div class="guide-head-left">
-        <strong id="guideModalTitle">工具模板建置器 使用說明書</strong>
+        <strong id="guideModalTitle" data-i18n="scaf.ui.tool_scaffolder_user_guide">工具模板建置器 使用說明書</strong>
       </div>
-      <button type="button" id="closeGuideBtn" class="azu-btn small" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
+      <button type="button" id="closeGuideBtn" class="azu-btn small" aria-label="關閉" data-i18n-aria="common.action.close" title="關閉" data-i18n-title="common.action.close"><span data-svg="x"></span></button>
     </div>
-    <div id="guideBody" class="guide-body">載入中…</div>
+    <div id="guideBody" class="guide-body" data-i18n="common.status.loading">載入中…</div>
   </div>
 </div>
 </body>

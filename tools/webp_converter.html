@@ -18,75 +18,75 @@
     <div class="azu-row">
       <h1 style="margin:0;font-size:18px;display:flex;align-items:center;gap:8px;">
         <span data-svg="sparkle"></span>
-        <span>WebP 批次轉檔工具</span>
+        <span data-i18n="webp.ui.webp_batch_converter">WebP 批次轉檔工具</span>
       </h1>
-      <span id="toolVersionPill" class="azu-pill">工具 …</span>
+      <span id="toolVersionPill" class="azu-pill" data-i18n="common.shared.tool">工具 …</span>
     </div>
     <div class="azu-row">
-      <button type="button" id="btnWebpWizard" class="azu-btn small"><span data-svg="sparkle"></span><span>流程精靈</span></button>
-      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="webp-converter"><span data-svg="book"></span><span>使用說明書</span></button>
-      <button type="button" id="convSelBtn" class="azu-btn" disabled><span data-svg="check"></span><span>轉換已勾選</span></button>
-      <button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span>掃描圖片</span></button>
+      <button type="button" id="btnWebpWizard" class="azu-btn small"><span data-svg="sparkle"></span><span data-i18n="common.shared.workflow_wizard">流程精靈</span></button>
+      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="webp-converter"><span data-svg="book"></span><span data-i18n="common.shared.user_guide">使用說明書</span></button>
+      <button type="button" id="convSelBtn" class="azu-btn" disabled><span data-svg="check"></span><span data-i18n="webp.ui.convert_selected">轉換已勾選</span></button>
+      <button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span data-i18n="webp.ui.scan_images">掃描圖片</span></button>
     </div>
   </div>
 
-  <div id="pilWarn" class="azu-warn-banner">目前 Python 環境尚未安裝 Pillow，僅可掃描清單；請執行 pip install Pillow 後再進行轉檔。</div>
+  <div id="pilWarn" class="azu-warn-banner" data-i18n="webp.ui.pillow_is_not_installed_in_the_curre">目前 Python 環境尚未安裝 Pillow，僅可掃描清單；請執行 pip install Pillow 後再進行轉檔。</div>
 
   <div class="azu-card">
     <div class="azu-row azu-sticky-bar">
-      <select id="repoSelect" class="azu-select" style="width:auto;max-width:200px;display:none;" aria-label="快速切換已追蹤專案"></select>
-      <input id="targetDir" class="azu-input" style="flex:1;min-width:240px;" placeholder="輸入要掃描的圖片資料夾路徑…" />
-      <button type="button" id="browseDirBtn" class="azu-btn small"><span data-svg="folder"></span><span>瀏覽…</span></button>
-      <input type="text" id="pathSearchInput" class="azu-input" placeholder="篩選路徑或檔名…" style="max-width:210px;" />
+      <select id="repoSelect" class="azu-select" style="width:auto;max-width:200px;display:none;" aria-label="快速切換已追蹤專案" data-i18n-aria="common.shared.quick_switch_tracked_repository"></select>
+      <input id="targetDir" class="azu-input" style="flex:1;min-width:240px;" placeholder="輸入要掃描的圖片資料夾路徑…" data-i18n-placeholder="webp.ui.enter_image_folder_path_to_scan" />
+      <button type="button" id="browseDirBtn" class="azu-btn small"><span data-svg="folder"></span><span data-i18n="common.shared.browse">瀏覽…</span></button>
+      <input type="text" id="pathSearchInput" class="azu-input" placeholder="篩選路徑或檔名…" data-i18n-placeholder="common.shared.filter_path_or_filename" style="max-width:210px;" />
       <select id="filterMode" class="azu-select" style="width:auto;min-width:150px;">
-        <option value="all">顯示全部圖片</option>
-        <option value="pending">僅顯示待轉檔</option>
-        <option value="exists">僅顯示已有 WebP</option>
-        <option value="ignored">僅顯示已排除</option>
+        <option value="all" data-i18n="common.shared.show_all_images">顯示全部圖片</option>
+        <option value="pending" data-i18n="webp.ui.pending_only">僅顯示待轉檔</option>
+        <option value="exists" data-i18n="webp.ui.existing_webp_only">僅顯示已有 WebP</option>
+        <option value="ignored" data-i18n="webp.ui.ignored_only">僅顯示已排除</option>
       </select>
     </div>
 
     <details id="webpOptsDetails" class="azu-collapse" open>
       <summary class="azu-collapse-head">
-        <span class="azu-row" style="gap:6px;"><span class="azu-chev" data-svg="chevronRight"></span><span>轉檔參數與版權設定</span></span>
+        <span class="azu-row" style="gap:6px;"><span class="azu-chev" data-svg="chevronRight"></span><span data-i18n="webp.ui.conversion_copyright_settings">轉檔參數與版權設定</span></span>
         <span id="webpOptsSummary" class="azu-collapse-meta">Q90 · 1920px · ×0.8 · skip _ori</span>
       </summary>
       <div class="azu-collapse-body">
         <div class="opt-grid">
-          <label class="opt-field"><span>WebP 品質 (1-100)</span><input id="optQuality" class="azu-input" type="number" min="1" max="100" value="90" /></label>
-          <label class="opt-field"><span>最大邊長 (px)</span><input id="optMaxDim" class="azu-input" type="number" min="64" max="8192" value="1920" /></label>
-          <label class="opt-field"><span>縮放比例 (0.1-1.0)</span><input id="optRatio" class="azu-input" type="number" min="0.1" max="1.0" step="0.05" value="0.8" /></label>
-          <label class="opt-field"><span>排除關鍵字（原圖保護）</span><input id="optSkipToken" class="azu-input" type="text" value="_ori" placeholder="例如 _ori" /></label>
-          <label class="opt-field"><span>版權作者 EXIF（選填）</span><input id="optAuthor" class="azu-input" type="text" placeholder="留空不寫入 EXIF" /></label>
-          <label class="opt-field"><span>Artist 標籤（選填 ASCII）</span><input id="optArtist" class="azu-input" type="text" placeholder="例如 Azustock" /></label>
+          <label class="opt-field"><span data-i18n="webp.ui.webp_quality_1_100">WebP 品質 (1-100)</span><input id="optQuality" class="azu-input" type="number" min="1" max="100" value="90" /></label>
+          <label class="opt-field"><span data-i18n="webp.ui.max_dimension_px">最大邊長 (px)</span><input id="optMaxDim" class="azu-input" type="number" min="64" max="8192" value="1920" /></label>
+          <label class="opt-field"><span data-i18n="webp.ui.scale_ratio_0_1_1_0">縮放比例 (0.1-1.0)</span><input id="optRatio" class="azu-input" type="number" min="0.1" max="1.0" step="0.05" value="0.8" /></label>
+          <label class="opt-field"><span data-i18n="webp.ui.skip_token_protect_originals">排除關鍵字（原圖保護）</span><input id="optSkipToken" class="azu-input" type="text" value="_ori" placeholder="例如 _ori" data-i18n-placeholder="webp.ui.e_g_ori" /></label>
+          <label class="opt-field"><span data-i18n="webp.ui.exif_author_optional">版權作者 EXIF（選填）</span><input id="optAuthor" class="azu-input" type="text" placeholder="留空不寫入 EXIF" data-i18n-placeholder="webp.ui.leave_blank_to_skip_exif" /></label>
+          <label class="opt-field"><span data-i18n="webp.ui.artist_tag_optional_ascii">Artist 標籤（選填 ASCII）</span><input id="optArtist" class="azu-input" type="text" placeholder="例如 Azustock" data-i18n-placeholder="webp.ui.e_g_azustock" /></label>
         </div>
         <div class="azu-row" style="margin-top:9px;gap:14px;">
           <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-soft);cursor:pointer;">
             <input id="optOverwrite" type="checkbox" />
-            <span>強制複寫已存在的 .webp</span>
+            <span data-i18n="webp.ui.force_overwrite_existing_webp_files">強制複寫已存在的 .webp</span>
           </label>
           <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-soft);cursor:pointer;">
             <input id="optBackup" type="checkbox" checked />
-            <span>複寫前自動備份至 .azu-backups/</span>
+            <span data-i18n="webp.ui.back_up_overwritten_files_to_azu_bac">複寫前自動備份至 .azu-backups/</span>
           </label>
         </div>
-        <div style="font-size:11.5px;color:var(--muted);margin-top:6px;">支援多核心平行將 PNG／JPG／JPEG 轉為 WebP，預設略過檔名含 _ori 的原圖；複寫備份會自動保留最近 10 批並加入 .gitignore。</div>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:6px;" data-i18n="webp.ui.parallel_png_jpg_jpeg_to_webp_conver">支援多核心平行將 PNG／JPG／JPEG 轉為 WebP，預設略過檔名含 _ori 的原圖；複寫備份會自動保留最近 10 批並加入 .gitignore。</div>
       </div>
     </details>
     <div class="azu-row" style="justify-content:space-between;align-items:center;margin-top:8px;">
       <div id="statsRow" class="azu-stats" style="margin-top:0;flex:1;"></div>
-      <button type="button" class="azu-btn small" id="tblExpandBtn" style="white-space:nowrap;">展開</button>
+      <button type="button" class="azu-btn small" id="tblExpandBtn" style="white-space:nowrap;" data-i18n="common.shared.expand">展開</button>
     </div>
     <div class="azu-table-wrap" id="resultTblWrap">
       <table class="azu-table vmid">
         <thead>
           <tr>
             <th style="width:32px;"><input id="chkAll" type="checkbox" /></th>
-            <th data-sort-key="path">圖片路徑</th>
-            <th style="width:105px;" data-sort-key="status">狀態</th>
-            <th style="width:95px;text-align:right;" data-sort-key="size" data-sort-default="desc">原圖大小</th>
-            <th style="width:95px;text-align:right;" data-sort-key="webp" data-sort-default="desc">WebP 大小</th>
-            <th style="width:82px;text-align:right;" data-sort-key="ratio" data-sort-default="desc">節省</th>
+            <th data-sort-key="path" data-i18n="webp.ui.image_path">圖片路徑</th>
+            <th style="width:105px;" data-sort-key="status" data-i18n="common.shared.status">狀態</th>
+            <th style="width:95px;text-align:right;" data-sort-key="size" data-sort-default="desc" data-i18n="webp.ui.source_size">原圖大小</th>
+            <th style="width:95px;text-align:right;" data-sort-key="webp" data-sort-default="desc" data-i18n="webp.ui.webp_size">WebP 大小</th>
+            <th style="width:82px;text-align:right;" data-sort-key="ratio" data-sort-default="desc" data-i18n="webp.ui.saved">節省</th>
           </tr>
         </thead>
         <tbody id="tbody"></tbody>
@@ -101,11 +101,11 @@
   <div class="guide-modal">
     <div class="guide-head">
       <div class="guide-head-left">
-        <strong id="guideModalTitle">WebP 批次轉檔工具 使用說明書</strong>
+        <strong id="guideModalTitle" data-i18n="webp.ui.webp_batch_converter_user_guide">WebP 批次轉檔工具 使用說明書</strong>
       </div>
-      <button type="button" id="closeGuideBtn" class="azu-btn small" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
+      <button type="button" id="closeGuideBtn" class="azu-btn small" aria-label="關閉" data-i18n-aria="common.action.close" title="關閉" data-i18n-title="common.action.close"><span data-svg="x"></span></button>
     </div>
-    <div id="guideBody" class="guide-body">載入中…</div>
+    <div id="guideBody" class="guide-body" data-i18n="common.status.loading">載入中…</div>
   </div>
 </div>
 </body>

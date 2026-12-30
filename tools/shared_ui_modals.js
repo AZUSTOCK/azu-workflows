@@ -9,9 +9,7 @@
   const azuResetConfirmPrefs = () => { if (typeof global.azuResetConfirmPrefs === 'function') global.azuResetConfirmPrefs(); };
   const getConfirmRegistry = () => (Array.isArray(global.AZU_CONFIRM_REGISTRY) ? global.AZU_CONFIRM_REGISTRY : []);
 
-  function _ghTr(s) {
-    return typeof global.azuTranslateText === 'function' ? global.azuTranslateText(s) : s;
-  }
+  const azuT = (k, p, fb) => (typeof global.azuT === 'function' ? global.azuT(k, p, fb) : (typeof p === 'string' ? p : (fb || k)));
 
   async function _postModalJson(url, body) {
     if (typeof global.azuFetch === 'function') {
@@ -90,79 +88,79 @@
         '<div class="azu-modal-head">',
           '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">',
             '<span data-svg="help"></span>',
-            '<strong style="font-size:14.5px;">GitHub CLI (gh) Install &amp; Login Wizard</strong>',
-            '<span id="azuGhOverallBadge" class="azu-pill warn">Checking</span>',
+            '<strong style="font-size:14.5px;" data-i18n="shared.gh.wizard_title">GitHub CLI (gh) Install &amp; Login Wizard</strong>',
+            '<span id="azuGhOverallBadge" class="azu-pill warn" data-i18n="shared.gh.status_checking">Checking</span>',
           '</div>',
           '<div class="azu-row" style="gap:6px;">',
-            '<button type="button" id="azuGhOneClickBtn" class="azu-btn small primary">Install &amp; Sign In</button>',
-            '<button type="button" id="azuGhRecheckBtn" class="azu-btn small"><span data-svg="refresh"></span><span>Re-check Status</span></button>',
-            '<button type="button" id="azuGhCloseBtn" class="azu-btn small" aria-label="Close"><span data-svg="x"></span></button>',
+            '<button type="button" id="azuGhOneClickBtn" class="azu-btn small primary" data-i18n="shared.gh.install_and_signin">Install &amp; Sign In</button>',
+            '<button type="button" id="azuGhRecheckBtn" class="azu-btn small"><span data-svg="refresh"></span><span data-i18n="shared.gh.recheck_status">Re-check Status</span></button>',
+            '<button type="button" id="azuGhCloseBtn" class="azu-btn small" aria-label="Close" data-i18n-aria="common.action.close"><span data-svg="x"></span></button>',
           '</div>',
         '</div>',
         '<div class="azu-gh-stepper">',
-          '<div id="azuGhStepper1" class="azu-gh-step-pill warn"><span class="num">1</span><span>Install gh CLI</span></div>',
-          '<div id="azuGhStepper2" class="azu-gh-step-pill"><span class="num">2</span><span>Sign in to GitHub</span></div>',
-          '<div id="azuGhStepper3" class="azu-gh-step-pill"><span class="num">3</span><span>Apply &amp; Verify</span></div>',
+          '<div id="azuGhStepper1" class="azu-gh-step-pill warn"><span class="num">1</span><span data-i18n="shared.gh.step1_pill">Install gh CLI</span></div>',
+          '<div id="azuGhStepper2" class="azu-gh-step-pill"><span class="num">2</span><span data-i18n="shared.gh.step2_pill">Sign in to GitHub</span></div>',
+          '<div id="azuGhStepper3" class="azu-gh-step-pill"><span class="num">3</span><span data-i18n="shared.gh.step3_pill">Apply &amp; Verify</span></div>',
         '</div>',
         '<div class="azu-gh-split">',
           '<div class="azu-gh-left">',
             '<div class="azu-gh-card">',
               '<div class="azu-gh-card-hd">',
-                '<span>1. Install GitHub CLI (gh)</span>',
-                '<span id="azuGhStep1Badge" class="azu-pill warn">Not installed</span>',
+                '<span data-i18n="shared.gh.step1_card_title">1. Install GitHub CLI (gh)</span>',
+                '<span id="azuGhStep1Badge" class="azu-pill warn" data-i18n="shared.gh.status_not_installed">Not installed</span>',
               '</div>',
-              '<div id="azuGhStep1Desc" class="azu-gh-card-desc">Runs the OS install command directly and streams progress in the terminal panel.</div>',
+              '<div id="azuGhStep1Desc" class="azu-gh-card-desc" data-i18n="shared.gh.step1_card_desc">Runs the OS install command directly and streams progress in the terminal panel.</div>',
               '<div id="azuGhInstallCmdText" class="azu-gh-cmd">winget install --id GitHub.cli -e --accept-source-agreements --accept-package-agreements</div>',
               '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
-                '<button type="button" id="azuGhAutoInstallBtn" class="azu-btn small primary">Install gh via winget</button>',
-                '<button type="button" id="azuGhCopyInstallBtn" class="azu-btn small"><span data-svg="copy"></span><span>Copy Install Command</span></button>',
-                '<a href="https://cli.github.com/" target="_blank" rel="noopener noreferrer" class="azu-btn small" style="text-decoration:none;"><span data-svg="externalLink"></span><span>Official Download Page</span></a>',
+                '<button type="button" id="azuGhAutoInstallBtn" class="azu-btn small primary" data-i18n="shared.gh.install_via_winget">Install gh via winget</button>',
+                '<button type="button" id="azuGhCopyInstallBtn" class="azu-btn small"><span data-svg="copy"></span><span data-i18n="shared.gh.copy_install_cmd">Copy Install Command</span></button>',
+                '<a href="https://cli.github.com/" target="_blank" rel="noopener noreferrer" class="azu-btn small" style="text-decoration:none;"><span data-svg="externalLink"></span><span data-i18n="shared.gh.official_download">Official Download Page</span></a>',
               '</div>',
             '</div>',
             '<div class="azu-gh-card">',
               '<div class="azu-gh-card-hd">',
-                '<span>2. Sign in to GitHub</span>',
-                '<span id="azuGhStep2Badge" class="azu-pill warn">Not signed in</span>',
+                '<span data-i18n="shared.gh.step2_card_title">2. Sign in to GitHub</span>',
+                '<span id="azuGhStep2Badge" class="azu-pill warn" data-i18n="shared.gh.status_not_signed_in">Not signed in</span>',
               '</div>',
-              '<div class="azu-gh-card-desc">Starts official browser OAuth device login directly in this wizard and extracts your one-time code.</div>',
+              '<div class="azu-gh-card-desc" data-i18n="shared.gh.step2_card_desc">Starts official browser OAuth device login directly in this wizard and extracts your one-time code.</div>',
               '<div id="azuGhAccountsList" style="display:none;flex-direction:column;gap:5px;margin:2px 0;"></div>',
               '<div id="azuGhScopesBox" style="display:none;flex-direction:column;gap:5px;padding:7px 9px;border-radius:7px;border:1px solid var(--border);background:rgba(148,163,184,.05);">',
                 '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">',
-                  '<span style="font-size:11.5px;font-weight:700;color:var(--text);">Token Scopes</span>',
+                  '<span style="font-size:11.5px;font-weight:700;color:var(--text);" data-i18n="shared.gh.token_scopes">Token Scopes</span>',
                   '<span id="azuGhProtoPill" class="azu-pill" style="display:none;font-size:10px;padding:1px 6px;"></span>',
                 '</div>',
                 '<div id="azuGhScopesPills" style="display:flex;flex-wrap:wrap;gap:4px;"></div>',
                 '<div id="azuGhScopesWarn" style="display:none;font-size:11px;color:var(--warn,#f59e0b);"></div>',
                 '<div class="azu-row" style="gap:6px;flex-wrap:wrap;margin-top:2px;">',
-                  '<button type="button" id="azuGhRefreshScopesBtn" class="azu-btn small">Grant Common Scopes (repo / workflow)</button>',
-                  '<a href="https://github.com/settings/tokens" target="_blank" rel="noopener noreferrer" class="azu-btn small" style="text-decoration:none;">GitHub Token Settings ↗</a>',
+                  '<button type="button" id="azuGhRefreshScopesBtn" class="azu-btn small" data-i18n="shared.gh.grant_common_scopes">Grant Common Scopes (repo / workflow)</button>',
+                  '<a href="https://github.com/settings/tokens" target="_blank" rel="noopener noreferrer" class="azu-btn small" style="text-decoration:none;" data-i18n="shared.gh.token_settings_link">GitHub Token Settings ↗</a>',
                 '</div>',
               '</div>',
               '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
-                '<button type="button" id="azuGhRunLoginBtn" class="azu-btn small primary">Start Browser Sign-In</button>',
-                '<button type="button" id="azuGhCopyLoginBtn" class="azu-btn small"><span data-svg="copy"></span><span>Copy Login Command</span></button>',
-                '<button type="button" id="azuGhLogoutBtn" class="azu-btn small danger" style="display:none;">Sign Out</button>',
+                '<button type="button" id="azuGhRunLoginBtn" class="azu-btn small primary" data-i18n="shared.gh.start_browser_signin">Start Browser Sign-In</button>',
+                '<button type="button" id="azuGhCopyLoginBtn" class="azu-btn small"><span data-svg="copy"></span><span data-i18n="shared.gh.copy_login_cmd">Copy Login Command</span></button>',
+                '<button type="button" id="azuGhLogoutBtn" class="azu-btn small danger" style="display:none;" data-i18n="shared.gh.sign_out">Sign Out</button>',
               '</div>',
               '<div class="azu-gh-privacy">Privacy: Uses official GitHub CLI OAuth stored in your OS credential store. AzuWorkflows never reads or stores passwords or tokens; revoke anytime with <code>gh auth logout</code>.</div>',
             '</div>',
             '<div class="azu-gh-card">',
               '<div class="azu-gh-card-hd">',
-                '<span>3. Git Credentials, Author & Apply</span>',
-                '<span id="azuGhStep3Badge" class="azu-pill">Pending</span>',
+                '<span data-i18n="shared.gh.step3_card_title">3. Git Credentials, Author & Apply</span>',
+                '<span id="azuGhStep3Badge" class="azu-pill" data-i18n="shared.gh.status_pending">Pending</span>',
               '</div>',
               '<div id="azuGhHttpsBox" style="display:none;flex-direction:column;gap:5px;padding:7px 9px;border-radius:7px;border:1px solid var(--border);background:rgba(148,163,184,.05);">',
                 '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">',
-                  '<span style="font-size:11.5px;font-weight:700;color:var(--text);">Git Push Credential Sync (HTTPS)</span>',
-                  '<span id="azuGhHttpsBadge" class="azu-pill warn" style="font-size:10px;padding:1px 6px;">Not enabled</span>',
+                  '<span style="font-size:11.5px;font-weight:700;color:var(--text);" data-i18n="shared.gh.https_sync_title">Git Push Credential Sync (HTTPS)</span>',
+                  '<span id="azuGhHttpsBadge" class="azu-pill warn" style="font-size:10px;padding:1px 6px;" data-i18n="shared.gh.status_not_enabled">Not enabled</span>',
                 '</div>',
                 '<div class="azu-gh-card-desc" style="font-size:11px;">When enabled, HTTPS <code>git push / pull</code> automatically follows the active gh account without extra password prompts.</div>',
                 '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
-                  '<button type="button" id="azuGhSetupGitBtn" class="azu-btn small">Enable Git Push Sync (HTTPS)</button>',
+                  '<button type="button" id="azuGhSetupGitBtn" class="azu-btn small" data-i18n="shared.gh.enable_https_sync">Enable Git Push Sync (HTTPS)</button>',
                 '</div>',
               '</div>',
               '<div id="azuGhAuthorBox" style="display:none;flex-direction:column;gap:5px;padding:7px 9px;border-radius:7px;border:1px solid var(--border);background:rgba(148,163,184,.05);">',
                 '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">',
-                  '<span style="font-size:11.5px;font-weight:700;color:var(--text);">Local Repo Commit Author <span id="azuGhAuthorRepo" style="font-weight:500;color:var(--muted);"></span></span>',
+                  '<span style="font-size:11.5px;font-weight:700;color:var(--text);"><span data-i18n="shared.gh.local_author_title">Local Repo Commit Author</span> <span id="azuGhAuthorRepo" style="font-weight:500;color:var(--muted);"></span></span>',
                   '<span id="azuGhAuthorBadge" class="azu-pill" style="font-size:10px;padding:1px 6px;"></span>',
                 '</div>',
                 '<div class="azu-gh-card-desc" style="font-size:11px;">Switching gh accounts does not change this repo&#39;s <code>git user.name / email</code>; apply it here when needed.</div>',
@@ -171,13 +169,13 @@
                   '<input type="text" id="azuGhAuthorEmail" class="azu-input" placeholder="git user.email" style="font-size:11.5px;padding:4px 7px;" />',
                 '</div>',
                 '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
-                  '<button type="button" id="azuGhAuthorFillBtn" class="azu-btn small">Fill Active Account</button>',
-                  '<button type="button" id="azuGhAuthorSaveBtn" class="azu-btn small primary">Apply to Local Repo</button>',
+                  '<button type="button" id="azuGhAuthorFillBtn" class="azu-btn small" data-i18n="shared.gh.fill_active_acct">Fill Active Account</button>',
+                  '<button type="button" id="azuGhAuthorSaveBtn" class="azu-btn small primary" data-i18n="shared.gh.apply_local_repo">Apply to Local Repo</button>',
                 '</div>',
               '</div>',
-              '<div class="azu-gh-card-desc">Detected gh paths are added to the current Hub process PATH automatically (no Hub restart required).</div>',
+              '<div class="azu-gh-card-desc" data-i18n="shared.gh.step3_path_desc">Detected gh paths are added to the current Hub process PATH automatically (no Hub restart required).</div>',
               '<div class="azu-row" style="gap:6px;flex-wrap:wrap;">',
-                '<button type="button" id="azuGhApplyNowBtn" class="azu-btn small">Apply &amp; Re-check Now</button>',
+                '<button type="button" id="azuGhApplyNowBtn" class="azu-btn small" data-i18n="shared.gh.apply_recheck_now">Apply &amp; Re-check Now</button>',
               '</div>',
             '</div>',
           '</div>',
@@ -185,24 +183,24 @@
           '<div class="azu-gh-right">',
             '<div class="azu-gh-term-hd">',
               '<div style="display:flex;align-items:center;gap:8px;">',
-                '<span>Live Terminal Output</span>',
-                '<span id="azuGhTermState" class="azu-pill">Idle</span>',
+                '<span data-i18n="shared.gh.live_term_output">Live Terminal Output</span>',
+                '<span id="azuGhTermState" class="azu-pill" data-i18n="shared.gh.status_idle">Idle</span>',
               '</div>',
               '<div style="display:flex;align-items:center;gap:6px;">',
-                '<button type="button" id="azuGhTermCopyBtn" class="azu-btn small" title="Copy terminal output">Copy</button>',
-                '<button type="button" id="azuGhTermClearBtn" class="azu-btn small">Clear</button>',
+                '<button type="button" id="azuGhTermCopyBtn" class="azu-btn small" title="Copy terminal output" data-i18n-title="shared.gh.copy_term_output" data-i18n="common.action.copy">Copy</button>',
+                '<button type="button" id="azuGhTermClearBtn" class="azu-btn small" data-i18n="shared.widgets.clear">Clear</button>',
               '</div>',
             '</div>',
             '<div id="azuGhDeviceBar" class="azu-gh-device-bar">',
-              '<div><div style="font-size:11px;color:var(--muted);">One-time verification code</div><div id="azuGhDeviceCode" class="azu-gh-device-code">----</div></div>',
-              '<button type="button" id="azuGhDeviceOpenBtn" class="azu-btn small primary"><span data-svg="externalLink"></span><span>Copy Code &amp; Open GitHub</span></button>',
+              '<div><div style="font-size:11px;color:var(--muted);" data-i18n="shared.gh.one_time_code">One-time verification code</div><div id="azuGhDeviceCode" class="azu-gh-device-code">----</div></div>',
+              '<button type="button" id="azuGhDeviceOpenBtn" class="azu-btn small primary"><span data-svg="externalLink"></span><span data-i18n="shared.gh.copy_code_open_gh">Copy Code &amp; Open GitHub</span></button>',
             '</div>',
             '<pre id="azuGhTermOut" class="azu-gh-term-pre"></pre>',
           '</div>',
         '</div>',
         '<div class="azu-modal-foot" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid var(--border);">',
-          '<span id="azuGhFootHint" style="font-size:12px;color:var(--muted);">Follow steps 1-2, then apply to refresh the panel.</span>',
-          '<button type="button" id="azuGhDoneBtn" class="azu-btn small primary">Apply &amp; Close</button>',
+          '<span id="azuGhFootHint" style="font-size:12px;color:var(--muted);" data-i18n="shared.gh.foot_hint_default">Follow steps 1-2, then apply to refresh the panel.</span>',
+          '<button type="button" id="azuGhDoneBtn" class="azu-btn small primary" data-i18n="shared.gh.apply_close">Apply &amp; Close</button>',
         '</div>',
       '</div>',
     ].join('');
@@ -319,21 +317,21 @@
       const ready = installed && verOk && authed;
 
       const overall = q('azuGhOverallBadge');
-      overall.textContent = ready ? _ghTr('Ready') : (needsUpgrade ? _ghTr('Upgrade recommended') : (installed ? _ghTr('Not signed in') : _ghTr('Not installed')));
+      overall.textContent = ready ? azuT('shared.gh.status_ready', 'Ready') : (needsUpgrade ? azuT('shared.gh.status_upgrade_rec', 'Upgrade recommended') : (installed ? azuT('shared.gh.status_not_signed_in', 'Not signed in') : azuT('shared.gh.status_not_installed', 'Not installed')));
       overall.className = 'azu-pill ' + (ready ? 'ok' : 'warn');
 
       q('azuGhStep1Badge').textContent = !installed
-        ? _ghTr('Not installed')
-        : (needsUpgrade ? (_ghTr('Outdated') + (ghVer ? ' · v' + ghVer : '')) : (_ghTr('Installed') + (ghVer ? ' · v' + ghVer : '')));
+        ? azuT('shared.gh.status_not_installed', 'Not installed')
+        : (needsUpgrade ? (azuT('shared.gh.status_outdated', 'Outdated') + (ghVer ? ' · v' + ghVer : '')) : (azuT('shared.gh.status_installed', 'Installed') + (ghVer ? ' · v' + ghVer : '')));
       q('azuGhStep1Badge').className = 'azu-pill ' + (installed && verOk ? 'ok' : 'warn');
       const s2Badge = q('azuGhStep2Badge');
       const rawAccs = Array.isArray(latestStatus.accounts) ? latestStatus.accounts : [];
       const activeName = latestStatus.active_user || latestStatus.gh_user || '';
       const accNames = rawAccs.length ? rawAccs.map(a => '@' + a.user) : (activeName ? ['@' + activeName] : []);
-      s2Badge.textContent = authed ? (_ghTr('Signed in') + '(' + accCount + ')') : _ghTr('Not signed in');
+      s2Badge.textContent = authed ? (azuT('shared.gh.status_signed_in', 'Signed in') + '(' + accCount + ')') : azuT('shared.gh.status_not_signed_in', 'Not signed in');
       s2Badge.className = 'azu-pill ' + (authed ? 'ok' : 'warn');
       s2Badge.title = (authed && accNames.length) ? accNames.join(', ') : '';
-      q('azuGhStep3Badge').textContent = ready ? _ghTr('Ready') : _ghTr('Pending');
+      q('azuGhStep3Badge').textContent = ready ? azuT('shared.gh.status_ready', 'Ready') : azuT('shared.gh.status_pending', 'Pending');
       q('azuGhStep3Badge').className = 'azu-pill ' + (ready ? 'ok' : '');
 
       q('azuGhStepper1').className = 'azu-gh-step-pill ' + (installed && verOk ? 'ok' : 'warn');
@@ -347,18 +345,18 @@
       autoBtn.style.display = (latestStatus.can_auto_install || isWinOrUnknown) ? '' : 'none';
       autoBtn.className = (!installed || needsUpgrade) ? 'azu-btn small primary' : 'azu-btn small';
       autoBtn.textContent = (isRunning && runningAction === 'install')
-        ? _ghTr('Installing / Upgrading…')
+        ? azuT('shared.gh.status_installing', 'Installing / Upgrading…')
         : (!installed
-          ? _ghTr('Install gh via winget')
-          : (needsUpgrade ? _ghTr('Upgrade gh via winget (v2.40+)') : _ghTr('Upgrade / Reinstall gh via winget')));
+          ? azuT('shared.gh.install_via_winget', 'Install gh via winget')
+          : (needsUpgrade ? azuT('shared.gh.upgrade_winget_v240', 'Upgrade gh via winget (v2.40+)') : azuT('shared.gh.upgrade_reinstall_winget', 'Upgrade / Reinstall gh via winget')));
       autoBtn.disabled = isRunning;
 
       const runLoginBtn = q('azuGhRunLoginBtn');
       runLoginBtn.className = 'azu-btn small primary';
       runLoginBtn.disabled = isRunning || !installed;
       runLoginBtn.textContent = (isRunning && runningAction === 'login')
-        ? _ghTr('Waiting for browser sign-in…')
-        : (authed ? _ghTr('Sign in another account (Browser)') : _ghTr('Start Browser Sign-In'));
+        ? azuT('shared.gh.waiting_browser_signin', 'Waiting for browser sign-in…')
+        : (authed ? azuT('shared.gh.signin_another_acct', 'Sign in another account (Browser)') : azuT('shared.gh.start_browser_signin', 'Start Browser Sign-In'));
       const accListEl = q('azuGhAccountsList');
       const accRowsData = rawAccs.length ? rawAccs : (activeName ? [{ user: activeName, active: true }] : []);
       if (accListEl) {
@@ -369,16 +367,16 @@
             const isAct = Boolean(a.active);
             const av = typeof global.azuRenderGhAvatar === 'function' ? global.azuRenderGhAvatar(uname, 18) : '';
             const switchBtn = (!isAct && cfg.switchUrl)
-              ? '<button type="button" class="azu-btn small" data-gh-mgr-switch="' + escHtml(uname) + '" style="padding:2px 7px;font-size:11px;">' + escHtml(_ghTr('Switch')) + '</button>'
+              ? '<button type="button" class="azu-btn small" data-gh-mgr-switch="' + escHtml(uname) + '" style="padding:2px 7px;font-size:11px;">' + escHtml(azuT('shared.gh.switch_btn', 'Switch')) + '</button>'
               : '';
             return '<div style="display:flex;align-items:center;gap:7px;padding:5px 8px;border:1px solid ' + (isAct ? 'var(--border-accent, var(--accent))' : 'var(--border)') + ';border-radius:7px;background:' + (isAct ? 'var(--accent-soft, rgba(56,189,248,.1))' : 'var(--bg)') + ';">'
               + av
               + '<span style="font-size:12px;font-weight:600;color:var(--text);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">@' + escHtml(uname) + '</span>'
-              + (isAct ? '<span class="azu-pill ok" style="font-size:10px;padding:1px 6px;">' + escHtml(_ghTr('Active')) + '</span>' : '')
+              + (isAct ? '<span class="azu-pill ok" style="font-size:10px;padding:1px 6px;">' + escHtml(azuT('shared.gh.status_active', 'Active')) + '</span>' : '')
               + '<span style="margin-left:auto;display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;">'
                 + switchBtn
-                + '<a href="https://github.com/' + encodeURIComponent(uname) + '" target="_blank" rel="noopener noreferrer" class="azu-btn small" style="padding:2px 7px;font-size:11px;text-decoration:none;" title="' + escHtml(_ghTr('Open GitHub Profile')) + '">' + escHtml(_ghTr('Profile ↗')) + '</a>'
-                + '<button type="button" class="azu-btn small danger" data-gh-mgr-logout="' + escHtml(uname) + '" style="padding:2px 7px;font-size:11px;">' + escHtml(_ghTr('Sign Out')) + '</button>'
+                + '<a href="https://github.com/' + encodeURIComponent(uname) + '" target="_blank" rel="noopener noreferrer" class="azu-btn small" style="padding:2px 7px;font-size:11px;text-decoration:none;" title="' + escHtml(azuT('shared.gh.open_profile', 'Open GitHub Profile')) + '">' + escHtml(azuT('shared.gh.profile_link', 'Profile ↗')) + '</a>'
+                + '<button type="button" class="azu-btn small danger" data-gh-mgr-logout="' + escHtml(uname) + '" style="padding:2px 7px;font-size:11px;">' + escHtml(azuT('shared.gh.sign_out', 'Sign Out')) + '</button>'
               + '</span>'
             + '</div>';
           }).join('');
@@ -387,18 +385,18 @@
             b.onclick = async () => {
               const targetUser = b.dataset.ghMgrSwitch || '';
               if (!targetUser || !cfg.switchUrl || isRunning) return;
-              setTermState(_ghTr('Running...'), 'warn');
+              setTermState(azuT('shared.gh.status_running', 'Running...'), 'warn');
               appendLines(['$ gh auth switch -h github.com -u ' + targetUser]);
               try {
                 const res = await postJson(cfg.switchUrl, { user: targetUser, target_dir: getTargetDir() });
-                if (!res || !res.ok) throw new Error((res && res.error) || _ghTr('Failed to switch account'));
+                if (!res || !res.ok) throw new Error((res && res.error) || azuT('shared.gh.switch_acct_failed', 'Failed to switch account'));
                 await refreshStatus();
-                setTermState(_ghTr('Completed'), 'ok');
+                setTermState(azuT('shared.gh.status_completed', 'Completed'), 'ok');
                 appendLines(['[OK] Switched active account to @' + (res.active_user || targetUser)]);
-                notify(_ghTr('Switched GitHub account: @') + (res.active_user || targetUser), false);
+                notify(azuT('shared.gh.switched_acct', 'Switched GitHub account: @') + (res.active_user || targetUser), false);
                 if (typeof cfg.onUserChanged === 'function') cfg.onUserChanged(res.active_user || targetUser);
               } catch (err) {
-                setTermState(_ghTr('Failed'), 'err');
+                setTermState(azuT('shared.gh.status_failed', 'Failed'), 'err');
                 appendLines(['[ERROR] ' + (err && err.message ? err.message : String(err))]);
                 notify(err && err.message ? err.message : String(err), true);
               }
@@ -423,7 +421,7 @@
           if (protoPill) {
             if (proto) {
               protoPill.style.display = '';
-              protoPill.textContent = _ghTr('Protocol:') + ' ' + proto;
+              protoPill.textContent = azuT('shared.gh.protocol_label', 'Protocol:') + ' ' + proto;
               protoPill.className = 'azu-pill ' + (proto === 'HTTPS' ? 'ok' : '');
             } else {
               protoPill.style.display = 'none';
@@ -433,7 +431,7 @@
           if (pillsEl) {
             pillsEl.innerHTML = scopes.length
               ? scopes.map((sc) => '<span class="azu-pill" style="font-size:10.5px;padding:1px 6px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;">' + escHtml(sc) + '</span>').join('')
-              : '<span style="font-size:11px;color:var(--muted);">' + escHtml(_ghTr('No scopes info yet (click to re-check)')) + '</span>';
+              : '<span style="font-size:11px;color:var(--muted);">' + escHtml(azuT('shared.gh.no_scopes_info', 'No scopes info yet (click to re-check)')) + '</span>';
           }
           const requiredScopes = ['repo', 'workflow'];
           const missingScopes = scopes.length ? requiredScopes.filter((s) => scopes.indexOf(s) === -1) : [];
@@ -441,7 +439,7 @@
           if (warnEl) {
             if (missingScopes.length) {
               warnEl.style.display = '';
-              warnEl.textContent = _ghTr('Missing common scopes:') + ' ' + missingScopes.join(', ') + ' ' + _ghTr('(may be needed for releases or Actions)');
+              warnEl.textContent = azuT('shared.gh.missing_common_scopes', 'Missing common scopes:') + ' ' + missingScopes.join(', ') + ' ' + azuT('shared.gh.scopes_hint', '(may be needed for releases or Actions)');
             } else {
               warnEl.style.display = 'none';
             }
@@ -451,8 +449,8 @@
             refBtn.disabled = isRunning || !installed;
             refBtn.className = missingScopes.length ? 'azu-btn small primary' : 'azu-btn small';
             refBtn.textContent = (isRunning && runningAction === 'refresh-scopes')
-              ? _ghTr('Waiting for browser scope authorization...')
-              : (missingScopes.length ? _ghTr('Grant Missing Scopes (repo / workflow)') : _ghTr('Re-authorize Token Scopes'));
+              ? azuT('shared.gh.waiting_scope_auth', 'Waiting for browser scope authorization...')
+              : (missingScopes.length ? azuT('shared.gh.grant_missing_scopes', 'Grant Missing Scopes (repo / workflow)') : azuT('shared.gh.reauth_scopes', 'Re-authorize Token Scopes'));
           }
         } else {
           scopesBox.style.display = 'none';
@@ -466,13 +464,13 @@
         httpsBox.style.display = (cfg.setupGitUrl && installed) ? 'flex' : 'none';
       }
       if (httpsBadge) {
-        httpsBadge.textContent = httpsBound ? _ghTr('Enabled') : _ghTr('Not enabled');
+        httpsBadge.textContent = httpsBound ? azuT('shared.gh.status_enabled', 'Enabled') : azuT('shared.gh.status_not_enabled', 'Not enabled');
         httpsBadge.className = 'azu-pill ' + (httpsBound ? 'ok' : 'warn');
       }
       if (setupGitBtn) {
         setupGitBtn.disabled = isRunning || !authed;
         setupGitBtn.className = (!httpsBound && authed) ? 'azu-btn small primary' : 'azu-btn small';
-        setupGitBtn.textContent = httpsBound ? _ghTr('Re-bind Git Push Sync') : _ghTr('Enable Git Push Sync (HTTPS)');
+        setupGitBtn.textContent = httpsBound ? azuT('shared.gh.rebind_https_sync', 'Re-bind Git Push Sync') : azuT('shared.gh.enable_https_sync', 'Enable Git Push Sync (HTTPS)');
       }
       const authorBox = q('azuGhAuthorBox');
       const curTargetDir = getTargetDir();
@@ -494,7 +492,7 @@
           const auBadge = q('azuGhAuthorBadge');
           if (auBadge) {
             if (!auName && !auEmail) {
-              auBadge.textContent = _ghTr('Not configured');
+              auBadge.textContent = azuT('shared.gh.status_not_configured', 'Not configured');
               auBadge.className = 'azu-pill warn';
             } else if (activeName && (function () {
               const lowAct = activeName.toLowerCase();
@@ -503,10 +501,10 @@
                 || lowEmail === (lowAct + '@users.noreply.github.com')
                 || (lowEmail.endsWith('+' + lowAct + '@users.noreply.github.com') && /^\d+\+/.test(lowEmail));
             })()) {
-              auBadge.textContent = _ghTr('Matches active account');
+              auBadge.textContent = azuT('shared.gh.matches_active_acct', 'Matches active account');
               auBadge.className = 'azu-pill ok';
             } else {
-              auBadge.textContent = _ghTr('Custom local author');
+              auBadge.textContent = azuT('shared.gh.custom_local_author', 'Custom local author');
               auBadge.className = 'azu-pill';
             }
           }
@@ -525,12 +523,12 @@
       }
       q('azuGhOneClickBtn').disabled = isRunning;
       q('azuGhOneClickBtn').textContent = ready
-        ? _ghTr('Apply & Close')
-        : (installed ? _ghTr('Start Browser Sign-In') : _ghTr('Install & Sign In'));
+        ? azuT('shared.gh.apply_close', 'Apply & Close')
+        : (installed ? azuT('shared.gh.start_browser_signin', 'Start Browser Sign-In') : azuT('shared.gh.install_and_signin', 'Install & Sign In'));
 
       q('azuGhFootHint').textContent = ready
-        ? _ghTr('gh CLI is ready. Click Apply & Close to refresh the current tool.')
-        : (installed ? _ghTr('Step 1 complete. Start browser sign-in in Step 2.') : _ghTr('Run Step 1 to install gh CLI directly inside this wizard.'));
+        ? azuT('shared.gh.ready_apply_close', 'gh CLI is ready. Click Apply & Close to refresh the current tool.')
+        : (installed ? azuT('shared.gh.step1_done_hint', 'Step 1 complete. Start browser sign-in in Step 2.') : azuT('shared.gh.step1_run_hint', 'Run Step 1 to install gh CLI directly inside this wizard.'));
     };
 
     const refreshStatus = async () => {
@@ -550,7 +548,7 @@
       isRunning = true;
       runningAction = action;
       deviceBar.style.display = 'none';
-      setTermState(_ghTr('Running...'), 'warn');
+      setTermState(azuT('shared.gh.status_running', 'Running...'), 'warn');
       renderStatus(latestStatus);
 
       let startRes = null;
@@ -565,10 +563,10 @@
         runningAction = '';
         const rawErr = String((startRes && startRes.error) || '');
         const msg = /not found|404/i.test(rawErr)
-          ? _ghTr('API route not found (404). Please restart this Hub server so the updated backend routes load.')
-          : (rawErr || _ghTr('Failed to start command. Restart Hub if you just updated files.'));
+          ? azuT('shared.gh.api_404', 'API route not found (404). Please restart this Hub server so the updated backend routes load.')
+          : (rawErr || azuT('shared.gh.start_cmd_failed', 'Failed to start command. Restart Hub if you just updated files.'));
         appendLines(['[ERROR] ' + msg]);
-        setTermState(_ghTr('Failed'), 'err');
+        setTermState(azuT('shared.gh.status_failed', 'Failed'), 'err');
         notify(msg, true);
         renderStatus(latestStatus);
         return;
@@ -593,22 +591,22 @@
             if (p.gh_status) renderStatus(p.gh_status);
             else await refreshStatus();
             if (p.status === 'done') {
-              setTermState(_ghTr('Completed'), 'ok');
+              setTermState(azuT('shared.gh.status_completed', 'Completed'), 'ok');
               if (action === 'install') {
-                notify(_ghTr('GitHub CLI (gh) installed. Proceed to Step 2 to sign in.'), false);
+                notify(azuT('shared.gh.installed_next_step2', 'GitHub CLI (gh) installed. Proceed to Step 2 to sign in.'), false);
                 if (chainLogin && latestStatus.gh_available && !latestStatus.authenticated) {
                   setTimeout(() => runStreamingJob('login', false), 350);
                 }
               } else if (action === 'refresh-scopes') {
                 deviceBar.style.display = 'none';
-                notify(_ghTr('GitHub Token scopes updated.'), false);
+                notify(azuT('shared.gh.scopes_updated', 'GitHub Token scopes updated.'), false);
               } else {
                 deviceBar.style.display = 'none';
-                notify(_ghTr('gh CLI is installed and signed in.'), false);
+                notify(azuT('shared.gh.installed_and_signed_in', 'gh CLI is installed and signed in.'), false);
               }
             } else {
-              setTermState(_ghTr('Failed'), 'err');
-              notify(p.error || _ghTr('Command failed. Check terminal output.'), true);
+              setTermState(azuT('shared.gh.status_failed', 'Failed'), 'err');
+              notify(p.error || azuT('shared.gh.cmd_failed', 'Command failed. Check terminal output.'), true);
             }
             renderStatus(latestStatus);
             return;
@@ -616,7 +614,7 @@
         } catch (err) {
           stopPolling();
           appendLines(['[ERROR] ' + (err && err.message ? err.message : String(err))]);
-          setTermState(_ghTr('Failed'), 'err');
+          setTermState(azuT('shared.gh.status_failed', 'Failed'), 'err');
           renderStatus(latestStatus);
           return;
         }
@@ -633,14 +631,14 @@
     q('azuGhTermClearBtn').onclick = () => {
       termOut.textContent = '';
       deviceBar.style.display = 'none';
-      if (!isRunning) setTermState(_ghTr('Idle'), '');
+      if (!isRunning) setTermState(azuT('shared.gh.status_idle', 'Idle'), '');
     };
     q('azuGhRecheckBtn').onclick = async () => {
       await refreshStatus();
       notify(
         latestStatus.gh_available
-          ? (latestStatus.authenticated ? _ghTr('gh CLI is installed and signed in.') : _ghTr('gh CLI detected. Proceed to Step 2 to sign in.'))
-          : _ghTr('gh CLI not detected yet.'),
+          ? (latestStatus.authenticated ? azuT('shared.gh.installed_and_signed_in', 'gh CLI is installed and signed in.') : azuT('shared.gh.detected_next_step2', 'gh CLI detected. Proceed to Step 2 to sign in.'))
+          : azuT('shared.gh.not_detected_yet', 'gh CLI not detected yet.'),
         !latestStatus.gh_available
       );
     };
@@ -657,23 +655,23 @@
     if (q('azuGhSetupGitBtn')) {
       q('azuGhSetupGitBtn').onclick = async () => {
         if (!cfg.setupGitUrl || isRunning) return;
-        setTermState(_ghTr('Running...'), 'warn');
+        setTermState(azuT('shared.gh.status_running', 'Running...'), 'warn');
         appendLines(['$ gh auth setup-git']);
         try {
           const res = await postJson(cfg.setupGitUrl, { target_dir: getTargetDir() });
           if (res && res.ok) {
             await refreshStatus();
-            setTermState(_ghTr('Completed'), 'ok');
+            setTermState(azuT('shared.gh.status_completed', 'Completed'), 'ok');
             appendLines(['[OK] Git HTTPS credential helper configured.']);
-            notify(_ghTr('Git push credential sync (HTTPS) enabled.'), false);
+            notify(azuT('shared.gh.https_sync_enabled', 'Git push credential sync (HTTPS) enabled.'), false);
             if (typeof cfg.onUserChanged === 'function') cfg.onUserChanged(latestStatus.active_user || '');
           } else {
-            setTermState(_ghTr('Failed'), 'err');
-            appendLines(['[ERROR] ' + ((res && res.error) || _ghTr('Binding failed'))]);
-            notify((res && res.error) || _ghTr('Failed to enable Git push credential sync'), true);
+            setTermState(azuT('shared.gh.status_failed', 'Failed'), 'err');
+            appendLines(['[ERROR] ' + ((res && res.error) || azuT('shared.gh.binding_failed', 'Binding failed'))]);
+            notify((res && res.error) || azuT('shared.gh.enable_https_failed', 'Failed to enable Git push credential sync'), true);
           }
         } catch (err) {
-          setTermState(_ghTr('Failed'), 'err');
+          setTermState(azuT('shared.gh.status_failed', 'Failed'), 'err');
           notify(err && err.message ? err.message : String(err), true);
         }
       };
@@ -696,10 +694,10 @@
         const name = nameIn ? String(nameIn.value || '').trim() : '';
         const email = emailIn ? String(emailIn.value || '').trim() : '';
         if (!name || !email) {
-          notify(_ghTr('Please enter both Commit author name and email.'), true);
+          notify(azuT('shared.gh.enter_author_both', 'Please enter both Commit author name and email.'), true);
           return;
         }
-        setTermState(_ghTr('Running...'), 'warn');
+        setTermState(azuT('shared.gh.status_running', 'Running...'), 'warn');
         appendLines(['$ git config --local user.name "' + name + '" && git config --local user.email "' + email + '"']);
         try {
           const res = await postJson(cfg.setAuthorUrl, { target_dir: getTargetDir(), name: name, email: email });
@@ -707,16 +705,16 @@
             if (nameIn) nameIn.blur();
             if (emailIn) emailIn.blur();
             await refreshStatus();
-            setTermState(_ghTr('Completed'), 'ok');
+            setTermState(azuT('shared.gh.status_completed', 'Completed'), 'ok');
             appendLines(['[OK] Local git author updated: ' + name + ' <' + email + '>']);
-            notify(_ghTr('Updated local repo Commit author:') + ' ' + name, false);
+            notify(azuT('shared.gh.updated_author_prefix', 'Updated local repo Commit author:') + ' ' + name, false);
           } else {
-            setTermState(_ghTr('Failed'), 'err');
-            appendLines(['[ERROR] ' + ((res && res.error) || _ghTr('Apply failed'))]);
-            notify((res && res.error) || _ghTr('Failed to update Commit author'), true);
+            setTermState(azuT('shared.gh.status_failed', 'Failed'), 'err');
+            appendLines(['[ERROR] ' + ((res && res.error) || azuT('shared.gh.apply_failed', 'Apply failed'))]);
+            notify((res && res.error) || azuT('shared.gh.update_author_failed', 'Failed to update Commit author'), true);
           }
         } catch (err) {
-          setTermState(_ghTr('Failed'), 'err');
+          setTermState(azuT('shared.gh.status_failed', 'Failed'), 'err');
           notify(err && err.message ? err.message : String(err), true);
         }
       };
@@ -733,21 +731,21 @@
         };
       }
     });
-    q('azuGhCopyInstallBtn').onclick = () => copyText(latestStatus.install_cmd || q('azuGhInstallCmdText').textContent, _ghTr('Install command copied'));
-    q('azuGhCopyLoginBtn').onclick = () => copyText(latestStatus.login_cmd || 'gh auth login --web -h github.com -p https', _ghTr('Login command copied'));
+    q('azuGhCopyInstallBtn').onclick = () => copyText(latestStatus.install_cmd || q('azuGhInstallCmdText').textContent, azuT('shared.gh.install_cmd_copied', 'Install command copied'));
+    q('azuGhCopyLoginBtn').onclick = () => copyText(latestStatus.login_cmd || 'gh auth login --web -h github.com -p https', azuT('shared.gh.login_cmd_copied', 'Login command copied'));
     q('azuGhAutoInstallBtn').onclick = () => runStreamingJob('install', false);
     q('azuGhRunLoginBtn').onclick = () => runStreamingJob('login', false);
     const runLogoutUser = async (targetUser) => {
       if (isRunning) return;
       const u = String(targetUser || latestStatus.active_user || '').trim();
       const promptMsg = u
-        ? (_ghTr('Sign out GitHub CLI account @') + u + ' (github.com)?')
-        : _ghTr('Sign out from GitHub CLI (github.com)?');
+        ? (azuT('shared.gh.confirm_signout_acct', 'Sign out GitHub CLI account @') + u + ' (github.com)?')
+        : azuT('shared.gh.confirm_signout_all', 'Sign out from GitHub CLI (github.com)?');
       const okGo = typeof global.azuConfirm === 'function'
-        ? await global.azuConfirm(promptMsg, { title: _ghTr('Sign Out'), danger: true, confirmKey: 'git_wb.gh_logout', allowDontAsk: true })
+        ? await global.azuConfirm(promptMsg, { title: azuT('shared.gh.sign_out', 'Sign Out'), danger: true, confirmKey: 'git_wb.gh_logout', allowDontAsk: true })
         : true;
       if (!okGo) return;
-      setTermState(_ghTr('Running...'), 'warn');
+      setTermState(azuT('shared.gh.status_running', 'Running...'), 'warn');
       appendLines([u ? ('$ gh auth logout -h github.com -u ' + u) : '$ gh auth logout -h github.com']);
       try {
         const res = await postJson(cfg.logoutUrl, { target_dir: getTargetDir(), user: u });
@@ -755,15 +753,15 @@
         if (res && res.gh_status) renderStatus(res.gh_status);
         else await refreshStatus();
         if (res && res.ok) {
-          setTermState(_ghTr('Completed'), 'ok');
-          notify(u ? (_ghTr('Signed out GitHub account: @') + u) : _ghTr('Signed out from GitHub CLI.'), false);
+          setTermState(azuT('shared.gh.status_completed', 'Completed'), 'ok');
+          notify(u ? (azuT('shared.gh.signed_out_acct', 'Signed out GitHub account: @') + u) : azuT('shared.gh.signed_out_all', 'Signed out from GitHub CLI.'), false);
           if (typeof cfg.onUserChanged === 'function') cfg.onUserChanged(latestStatus.active_user || '');
         } else {
-          setTermState(_ghTr('Failed'), 'err');
-          notify((res && res.error) || _ghTr('Sign out failed.'), true);
+          setTermState(azuT('shared.gh.status_failed', 'Failed'), 'err');
+          notify((res && res.error) || azuT('shared.gh.signout_failed', 'Sign out failed.'), true);
         }
       } catch (err) {
-        setTermState(_ghTr('Failed'), 'err');
+        setTermState(azuT('shared.gh.status_failed', 'Failed'), 'err');
         notify(err && err.message ? err.message : String(err), true);
       }
     };
@@ -776,13 +774,13 @@
       else runStreamingJob('login', false);
     };
     q('azuGhDeviceOpenBtn').onclick = async () => {
-      if (currentDeviceCode) await copyText(currentDeviceCode, _ghTr('Verification code copied. Paste it on GitHub to authorize.'));
+      if (currentDeviceCode) await copyText(currentDeviceCode, azuT('shared.gh.device_code_copied', 'Verification code copied. Paste it on GitHub to authorize.'));
       global.open(currentDeviceUrl || 'https://github.com/login/device', '_blank', 'noopener,noreferrer');
     };
 
-    termOut.textContent = _ghTr('Ready. Click Install gh via winget or Start Browser Sign-In to run commands with live output.');
+    termOut.textContent = azuT('shared.gh.term_ready_hint', 'Ready. Click Install gh via winget or Start Browser Sign-In to run commands with live output.');
     deviceBar.style.display = 'none';
-    setTermState(_ghTr('Idle'), '');
+    setTermState(azuT('shared.gh.status_idle', 'Idle'), '');
     renderStatus(latestStatus);
     bd.classList.add('open');
     document.addEventListener('keydown', onEscKey);
@@ -802,15 +800,15 @@
       id: 'azuStepperBackdrop',
       title: 'Workflow Wizard',
       icon: 'gitBranch',
-      overallBadge: { text: _ghTr('Ready'), cls: '' },
+      overallBadge: { text: azuT('shared.gh.status_ready', 'Ready'), cls: '' },
       headerActionsHtml: '',
       steps: [],
       splitKey: 'azu_stepper_left',
-      termTitle: _ghTr('Live Terminal Output'),
+      termTitle: azuT('shared.gh.live_term_output', 'Live Terminal Output'),
       rightExtraTab: null,
       initialLog: '',
       footHint: '',
-      doneText: _ghTr('Apply & Close'),
+      doneText: azuT('shared.gh.apply_close', 'Apply & Close'),
       doneBtnCls: 'primary',
       closeOnBackdrop: true,
       beforeClose: null,
@@ -884,7 +882,7 @@
                     const extDef = !!cfg.rightExtraTab.defaultActive;
                     const termBtn = '<button type="button" class="azu-stepper-rtab' + (extDef ? '' : ' active') + '" role="tab" aria-selected="' + (extDef ? 'false' : 'true') + '" data-stepper-rtab="term">'
                       + '<span>' + escHtml(cfg.termTitle) + '</span>'
-                      + '<span data-stepper-term-state class="azu-pill">' + escHtml(_ghTr('Idle')) + '</span>'
+                      + '<span data-stepper-term-state class="azu-pill">' + escHtml(azuT('shared.gh.status_idle', 'Idle')) + '</span>'
                     + '</button>';
                     const extBtn = '<button type="button" class="azu-stepper-rtab' + (extDef ? ' active' : '') + '" role="tab" aria-selected="' + (extDef ? 'true' : 'false') + '" data-stepper-rtab="extra">'
                       + '<span>' + escHtml(cfg.rightExtraTab.label || 'Diff') + '</span>'
@@ -894,11 +892,11 @@
                   })()
                 : ('<div style="display:flex;align-items:center;gap:8px;">'
                     + '<span>' + escHtml(cfg.termTitle) + '</span>'
-                    + '<span data-stepper-term-state class="azu-pill">' + escHtml(_ghTr('Idle')) + '</span>'
+                    + '<span data-stepper-term-state class="azu-pill">' + escHtml(azuT('shared.gh.status_idle', 'Idle')) + '</span>'
                   + '</div>')),
               '<div data-stepper-term-actions style="display:' + (cfg.rightExtraTab && cfg.rightExtraTab.defaultActive ? 'none' : 'flex') + ';align-items:center;gap:6px;">'
-                + '<button type="button" data-stepper-term-copy class="azu-btn small" title="' + escHtml(_ghTr('Copy terminal output')) + '">' + escHtml(_ghTr('Copy')) + '</button>'
-                + '<button type="button" data-stepper-term-clear class="azu-btn small">' + escHtml(_ghTr('Clear')) + '</button>'
+                + '<button type="button" data-stepper-term-copy class="azu-btn small" title="' + escHtml(azuT('shared.gh.copy_term_output', 'Copy terminal output')) + '">' + escHtml(azuT('common.action.copy', 'Copy')) + '</button>'
+                + '<button type="button" data-stepper-term-clear class="azu-btn small">' + escHtml(azuT('shared.widgets.clear', 'Clear')) + '</button>'
               + '</div>',
             '</div>',
             (cfg.rightExtraTab
@@ -1173,13 +1171,13 @@
       bd.innerHTML = [
         '<div class="azu-modal azu-set-modal">',
           '<div class="azu-modal-head" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 16px;border-bottom:1px solid var(--border);">',
-            '<div style="display:flex;align-items:center;gap:8px;"><span data-svg="sparkle"></span><strong style="font-size:14.5px;">AzuWorkflows Settings</strong></div>',
-            '<button type="button" id="azuSetCloseBtn" class="azu-btn small" aria-label="Close"><span data-svg="x"></span></button>',
+            '<div style="display:flex;align-items:center;gap:8px;"><span data-svg="sparkle"></span><strong style="font-size:14.5px;" data-i18n="shared.settings.modal_title">AzuWorkflows Settings</strong></div>',
+            '<button type="button" id="azuSetCloseBtn" class="azu-btn small" aria-label="Close" data-i18n-aria="common.action.close"><span data-svg="x"></span></button>',
           '</div>',
           '<div class="azu-set-body">',
             '<div class="azu-set-nav">',
-              '<button type="button" class="azu-set-nav-btn active" data-set-sec="confirmations"><span data-svg="warn"></span><span>Confirmations</span></button>',
-              '<button type="button" class="azu-set-nav-btn" data-set-sec="layout"><span data-svg="sparkle"></span><span>Layout &amp; Sizing</span></button>',
+              '<button type="button" class="azu-set-nav-btn active" data-set-sec="confirmations"><span data-svg="warn"></span><span data-i18n="shared.settings.nav_confirmations">Confirmations</span></button>',
+              '<button type="button" class="azu-set-nav-btn" data-set-sec="layout"><span data-svg="sparkle"></span><span data-i18n="shared.settings.nav_layout">Layout &amp; Sizing</span></button>',
             '</div>',
             '<div id="azuSetMain" class="azu-set-main"></div>',
           '</div>',
@@ -1204,7 +1202,7 @@
             '</div>',
             '<label style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;font-size:12px;cursor:pointer;white-space:nowrap;">',
               '<input type="checkbox" data-set-confirm-key="' + esc(item.key) + '"' + (ask ? ' checked' : '') + ' />',
-              '<span>' + esc(tr(ask ? 'Ask before running' : 'Skipped')) + '</span>',
+              '<span>' + esc(ask ? azuT('shared.settings.ask_before_running', 'Ask before running') : azuT('shared.settings.skipped', 'Skipped')) + '</span>',
             '</label>',
           '</div>',
         ].join('');
@@ -1212,10 +1210,10 @@
       main.innerHTML = [
         '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">',
           '<div>',
-            '<div style="font-size:13.5px;font-weight:700;">' + esc(tr('Confirmation Prompts')) + '</div>',
-            '<div style="font-size:11.5px;color:var(--muted);margin-top:2px;">' + esc(tr('High-risk irreversible actions (e.g. deleting remote tags or discarding working tree changes) always require confirmation.')) + '</div>',
+            '<div style="font-size:13.5px;font-weight:700;">' + esc(azuT('shared.settings.confirms_title', 'Confirmation Prompts')) + '</div>',
+            '<div style="font-size:11.5px;color:var(--muted);margin-top:2px;">' + esc(azuT('shared.settings.confirms_desc', 'High-risk irreversible actions (e.g. deleting remote tags or discarding working tree changes) always require confirmation.')) + '</div>',
           '</div>',
-          '<button type="button" id="azuSetResetConfirmsBtn" class="azu-btn small">' + esc(tr('Reset All to Ask')) + '</button>',
+          '<button type="button" id="azuSetResetConfirmsBtn" class="azu-btn small">' + esc(azuT('shared.settings.reset_all_ask', 'Reset All to Ask')) + '</button>',
         '</div>',
         '<div style="display:flex;flex-direction:column;gap:7px;">' + rows + '</div>',
       ].join('');
@@ -1230,7 +1228,7 @@
         resetBtn.onclick = () => {
           azuResetConfirmPrefs();
           renderConfirmSection();
-          if (typeof global.azuToast === 'function') global.azuToast(tr('All confirmation prompts restored'));
+          if (typeof global.azuToast === 'function') global.azuToast(azuT('shared.settings.confirms_restored', 'All confirmation prompts restored'));
         };
       }
     };
@@ -1257,21 +1255,21 @@
       main.innerHTML = [
         '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">',
           '<div>',
-            '<div style="font-size:13.5px;font-weight:700;">' + esc(tr('Layout & Sizing Memory')) + '</div>',
-            '<div style="font-size:11.5px;color:var(--muted);margin-top:2px;">' + esc(tr('Drag any column splitter, vertical resize handle, or modal corner to customize sizes. Double-click a splitter to reset it individually.')) + '</div>',
+            '<div style="font-size:13.5px;font-weight:700;">' + esc(azuT('shared.settings.layout_title', 'Layout & Sizing Memory')) + '</div>',
+            '<div style="font-size:11.5px;color:var(--muted);margin-top:2px;">' + esc(azuT('shared.settings.layout_desc', 'Drag any column splitter, vertical resize handle, or modal corner to customize sizes. Double-click a splitter to reset it individually.')) + '</div>',
           '</div>',
           '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-            '<button type="button" id="azuSetExportPrefsBtn" class="azu-btn small">' + esc(tr('Export Preferences')) + '</button>' +
-            '<button type="button" id="azuSetImportPrefsBtn" class="azu-btn small">' + esc(tr('Import Preferences')) + '</button>' +
-            '<button type="button" id="azuSetResetLayoutBtn" class="azu-btn small">' + esc(tr('Reset All Layout Sizes')) + '</button>' +
+            '<button type="button" id="azuSetExportPrefsBtn" class="azu-btn small">' + esc(azuT('shared.settings.export_prefs', 'Export Preferences')) + '</button>' +
+            '<button type="button" id="azuSetImportPrefsBtn" class="azu-btn small">' + esc(azuT('shared.settings.import_prefs', 'Import Preferences')) + '</button>' +
+            '<button type="button" id="azuSetResetLayoutBtn" class="azu-btn small">' + esc(azuT('shared.settings.reset_layout', 'Reset All Layout Sizes')) + '</button>' +
           '</div>',
         '</div>',
         '<div style="display:flex;flex-direction:column;gap:7px;">',
-          '<div class="azu-set-item"><div><div style="font-size:12.5px;font-weight:600;">' + esc(tr('Saved Column Splitters')) + '</div><div style="font-size:11.5px;color:var(--muted);">azu_split_*</div></div><span class="azu-pill">' + cnt.splits + '</span></div>',
-          '<div class="azu-set-item"><div><div style="font-size:12.5px;font-weight:600;">' + esc(tr('Saved Panel & Box Heights')) + '</div><div style="font-size:11.5px;color:var(--muted);">azu_hsplit_* / azu_box_h_*</div></div><span class="azu-pill">' + cnt.boxes + '</span></div>',
-          '<div class="azu-set-item"><div><div style="font-size:12.5px;font-weight:600;">' + esc(tr('Saved Modal Dimensions')) + '</div><div style="font-size:11.5px;color:var(--muted);">azu_modal_size_*</div></div><span class="azu-pill">' + cnt.modals + '</span></div>',
-          '<div class="azu-set-item"><div><div style="font-size:12.5px;font-weight:600;">' + esc(tr('Focus Auto-Refresh (Git Workbench)')) + '</div><div style="font-size:11.5px;color:var(--muted);">' + esc(tr('Automatically refresh Git status when returning to the browser tab')) + '</div></div><label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;"><input type="checkbox" id="azuSetAutoRefreshChk" ' + (localStorage.getItem('azu_gw_auto_refresh') !== '0' ? 'checked' : '') + ' /><span>' + esc(tr('Enabled')) + '</span></label></div>',
-          '<div class="azu-set-item"><div><div style="font-size:12.5px;font-weight:600;">' + esc(tr('Desktop Notification on Long Tasks')) + '</div><div style="font-size:11.5px;color:var(--muted);">' + esc(tr('Notify when batch audits, tests, or builds finish in background')) + '</div></div><label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;"><input type="checkbox" id="azuSetDesktopNotifyChk" ' + (localStorage.getItem('azu_desktop_notify') === '1' ? 'checked' : '') + ' /><span>' + esc(tr('Enabled')) + '</span></label></div>',
+          '<div class="azu-set-item"><div><div style="font-size:12.5px;font-weight:600;">' + esc(azuT('shared.settings.saved_splitters', 'Saved Column Splitters')) + '</div><div style="font-size:11.5px;color:var(--muted);">azu_split_*</div></div><span class="azu-pill">' + cnt.splits + '</span></div>',
+          '<div class="azu-set-item"><div><div style="font-size:12.5px;font-weight:600;">' + esc(azuT('shared.settings.saved_heights', 'Saved Panel & Box Heights')) + '</div><div style="font-size:11.5px;color:var(--muted);">azu_hsplit_* / azu_box_h_*</div></div><span class="azu-pill">' + cnt.boxes + '</span></div>',
+          '<div class="azu-set-item"><div><div style="font-size:12.5px;font-weight:600;">' + esc(azuT('shared.settings.saved_modals', 'Saved Modal Dimensions')) + '</div><div style="font-size:11.5px;color:var(--muted);">azu_modal_size_*</div></div><span class="azu-pill">' + cnt.modals + '</span></div>',
+          '<div class="azu-set-item"><div><div style="font-size:12.5px;font-weight:600;">' + esc(azuT('shared.settings.focus_refresh_title', 'Focus Auto-Refresh (Git Workbench)')) + '</div><div style="font-size:11.5px;color:var(--muted);">' + esc(azuT('shared.settings.focus_refresh_desc', 'Automatically refresh Git status when returning to the browser tab')) + '</div></div><label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;"><input type="checkbox" id="azuSetAutoRefreshChk" ' + (localStorage.getItem('azu_gw_auto_refresh') !== '0' ? 'checked' : '') + ' /><span>' + esc(azuT('shared.gh.status_enabled', 'Enabled')) + '</span></label></div>',
+          '<div class="azu-set-item"><div><div style="font-size:12.5px;font-weight:600;">' + esc(azuT('shared.settings.desktop_notif_title', 'Desktop Notification on Long Tasks')) + '</div><div style="font-size:11.5px;color:var(--muted);">' + esc(azuT('shared.settings.desktop_notif_desc', 'Notify when batch audits, tests, or builds finish in background')) + '</div></div><label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;"><input type="checkbox" id="azuSetDesktopNotifyChk" ' + (localStorage.getItem('azu_desktop_notify') === '1' ? 'checked' : '') + ' /><span>' + esc(azuT('shared.gh.status_enabled', 'Enabled')) + '</span></label></div>',
         '</div>',
       ].join('');
       const autoRefChk = document.getElementById('azuSetAutoRefreshChk');
@@ -1288,7 +1286,7 @@
               const perm = await global.Notification.requestPermission();
               if (perm !== 'granted') {
                 notifyChk.checked = false;
-                if (typeof global.azuToast === 'function') global.azuToast(tr('Browser blocked notifications'), true);
+                if (typeof global.azuToast === 'function') global.azuToast(azuT('shared.settings.notif_blocked', 'Browser blocked notifications'), true);
               }
             } catch (_) {}
           }
@@ -1317,7 +1315,7 @@
               try {
                 const n = typeof global.azuImportPreferences === 'function' ? global.azuImportPreferences(String(reader.result || '')) : 0;
                 renderLayoutSection();
-                if (typeof global.azuToast === 'function') global.azuToast(tr('Preferences imported') + ' (' + n + ')');
+                if (typeof global.azuToast === 'function') global.azuToast(azuT('shared.settings.prefs_imported', 'Preferences imported') + ' (' + n + ')');
               } catch (err) {
                 if (typeof global.azuToast === 'function') global.azuToast(String(err && err.message || err), true);
               }
@@ -1353,14 +1351,14 @@
   function _runResetLayoutSizes(afterReset) {
     const n = typeof global.azuResetLayoutSizes === 'function' ? global.azuResetLayoutSizes() : 0;
     if (typeof afterReset === 'function') afterReset();
-    if (typeof global.azuToast === 'function') global.azuToast(tr('All layout sizes reset') + (n ? ' (' + n + ')' : ''));
+    if (typeof global.azuToast === 'function') global.azuToast(azuT('shared.settings.layout_reset_done', 'All layout sizes reset') + (n ? ' (' + n + ')' : ''));
   }
 
   function _runExportPreferences() {
     if (typeof global.azuExportPreferences !== 'function') return;
     const json = global.azuExportPreferences();
     if (typeof global.azuDownloadFile === 'function') global.azuDownloadFile('azu-preferences.json', json, 'application/json;charset=utf-8');
-    if (typeof global.azuToast === 'function') global.azuToast(tr('Preferences exported'));
+    if (typeof global.azuToast === 'function') global.azuToast(azuT('shared.settings.prefs_exported', 'Preferences exported'));
   }
 
   function azuOpenCommandPalette() {
@@ -1372,7 +1370,7 @@
       bd.innerHTML = [
         '<div class="azu-cmdp-modal" role="dialog" aria-modal="true" aria-label="Command Palette">',
         '  <div class="azu-cmdp-head">',
-        '    <input type="text" id="azuCmdpInp" class="azu-cmdp-inp" placeholder="' + esc(tr('Type a command or tool name…')) + '" autocomplete="off" />',
+        '    <input type="text" id="azuCmdpInp" class="azu-cmdp-inp" placeholder="' + esc(azuT('shared.cmdp.placeholder', 'Type a command or tool name…')) + '" autocomplete="off" />',
         '    <span class="azu-cmdp-kbd">Esc</span>',
         '  </div>',
         '  <div id="azuCmdpList" class="azu-cmdp-list"></div>',
@@ -1389,22 +1387,22 @@
         : (global.parent && global.parent !== global && global.parent.hub && Array.isArray(global.parent.hub.tools) ? global.parent : null);
       if (hubWin) {
         if (typeof hubWin.showHome === 'function') {
-          navTools.push({ id: 'nav-hub-home', label: tr('Azu Hub Control Center'), cat: tr('Tools'), keywords: 'hub home', run: () => hubWin.showHome() });
+          navTools.push({ id: 'nav-hub-home', label: azuT('shared.cmdp.hub_home', 'Azu Hub Control Center'), cat: azuT('shared.cmdp.cat_tools', 'Tools'), keywords: 'hub home', run: () => hubWin.showHome() });
         }
         if (typeof hubWin.openTool === 'function') {
           hubWin.hub.tools.forEach((t) => {
             if (t && t.id && t.name) {
-              navTools.push({ id: 'nav-tool-' + t.id, label: String(t.name), cat: tr('Tools'), keywords: String(t.id + ' ' + (t.desc || '')), run: () => hubWin.openTool(t.id) });
+              navTools.push({ id: 'nav-tool-' + t.id, label: String(t.name), cat: azuT('shared.cmdp.cat_tools', 'Tools'), keywords: String(t.id + ' ' + (t.desc || '')), run: () => hubWin.openTool(t.id) });
             }
           });
         }
       }
     } catch (_) {}
     const sysCmds = [
-      { id: 'sys-settings', label: tr('Open Settings Modal'), cat: tr('System'), keywords: 'settings prefs', run: () => { if (typeof global.azuOpenSettingsModal === 'function') global.azuOpenSettingsModal(); } },
-      { id: 'sys-theme', label: tr('Toggle Dark / Light Theme'), cat: tr('System'), keywords: 'theme dark light', run: () => { if (typeof global.azuToggleTheme === 'function') global.azuToggleTheme(); } },
-      { id: 'sys-reset-layout', label: tr('Reset All Layout Sizes'), cat: tr('System'), keywords: 'layout reset', run: () => _runResetLayoutSizes() },
-      { id: 'sys-export-prefs', label: tr('Export Preferences'), cat: tr('System'), keywords: 'export json', run: () => _runExportPreferences() },
+      { id: 'sys-settings', label: azuT('shared.cmdp.open_settings', 'Open Settings Modal'), cat: azuT('shared.cmdp.cat_system', 'System'), keywords: 'settings prefs', run: () => { if (typeof global.azuOpenSettingsModal === 'function') global.azuOpenSettingsModal(); } },
+      { id: 'sys-theme', label: azuT('shared.cmdp.toggle_theme', 'Toggle Dark / Light Theme'), cat: azuT('shared.cmdp.cat_system', 'System'), keywords: 'theme dark light', run: () => { if (typeof global.azuToggleTheme === 'function') global.azuToggleTheme(); } },
+      { id: 'sys-reset-layout', label: azuT('shared.settings.reset_layout', 'Reset All Layout Sizes'), cat: azuT('shared.cmdp.cat_system', 'System'), keywords: 'layout reset', run: () => _runResetLayoutSizes() },
+      { id: 'sys-export-prefs', label: azuT('shared.settings.export_prefs', 'Export Preferences'), cat: azuT('shared.cmdp.cat_system', 'System'), keywords: 'export json', run: () => _runExportPreferences() },
     ];
     const pinnedCmds = [];
     try {
@@ -1416,7 +1414,7 @@
         pinnedCmds.push({
           id: 'pin-repo-' + p.dir,
           label: p.name,
-          cat: tr('Pinned Repos'),
+          cat: azuT('shared.cmdp.cat_pinned_repos', 'Pinned Repos'),
           keywords: 'pin repo ' + p.name + ' ' + p.dir,
           run: () => {
             if (hubWin) {
@@ -1450,13 +1448,13 @@
       filtered = q ? allCmds.filter((c) => (c.label + ' ' + (c.cat || '') + ' ' + (c.keywords || '')).toLowerCase().includes(q)) : allCmds.slice();
       if (activeIdx >= filtered.length) activeIdx = Math.max(0, filtered.length - 1);
       if (!filtered.length) {
-        listEl.innerHTML = '<div class="azu-empty" style="padding:18px;">' + esc(tr('No matching commands')) + '</div>';
+        listEl.innerHTML = '<div class="azu-empty" style="padding:18px;">' + esc(azuT('shared.cmdp.no_matching', 'No matching commands')) + '</div>';
         return;
       }
       listEl.innerHTML = filtered.map((c, idx) => (
         '<button type="button" class="azu-cmdp-item' + (idx === activeIdx ? ' active' : '') + '" data-cmdp-idx="' + idx + '">' +
         '<span>' + esc(c.label) + '</span>' +
-        '<span class="azu-cmdp-cat">' + esc(c.cat || tr('Command')) + '</span>' +
+        '<span class="azu-cmdp-cat">' + esc(c.cat || azuT('shared.cmdp.cat_command', 'Command')) + '</span>' +
         '</button>'
       )).join('');
       listEl.querySelectorAll('[data-cmdp-idx]').forEach((btn) => {
@@ -1563,18 +1561,18 @@
     };
 
     const $id = (id) => document.getElementById(id);
-    $id('azuWikiTitle').textContent = tr('GitHub Wiki Setup & Sync Check');
-    $id('azuWikiRecheckTopBtn').textContent = tr('Re-check');
-    $id('azuWikiRecheckFootBtn').textContent = tr('Re-check All');
-    $id('azuWikiCloseFootBtn').textContent = tr('Done');
-    $id('azuWikiPill1Txt').textContent = tr('Enable GitHub Wiki');
-    $id('azuWikiPill2Txt').textContent = tr('Initialize Wiki Repo');
-    $id('azuWikiPill3Txt').textContent = tr('Local Docs Preview');
-    $id('azuWikiCard1Title').textContent = '1. ' + tr('Enable GitHub Wiki');
-    $id('azuWikiCard2Title').textContent = '2. ' + tr('Initialize Wiki Repo');
-    $id('azuWikiCard3Title').textContent = '3. ' + tr('Local Docs Preview');
-    $id('azuWikiSidebarSummary').textContent = tr('Preview generated _Sidebar.md');
-    $id('azuWikiFootNote').textContent = tr('Workflow pushes to *.wiki.git using GITHUB_TOKEN (no extra secret required).');
+    $id('azuWikiTitle').textContent = azuT('shared.wiki.modal_title', 'GitHub Wiki Setup & Sync Check');
+    $id('azuWikiRecheckTopBtn').textContent = azuT('shared.wiki.recheck_btn', 'Re-check');
+    $id('azuWikiRecheckFootBtn').textContent = azuT('shared.wiki.recheck_all_btn', 'Re-check All');
+    $id('azuWikiCloseFootBtn').textContent = azuT('shared.wiki.done_btn', 'Done');
+    $id('azuWikiPill1Txt').textContent = azuT('shared.wiki.step1_title', 'Enable GitHub Wiki');
+    $id('azuWikiPill2Txt').textContent = azuT('shared.wiki.step2_title', 'Initialize Wiki Repo');
+    $id('azuWikiPill3Txt').textContent = azuT('shared.wiki.step3_title', 'Local Docs Preview');
+    $id('azuWikiCard1Title').textContent = '1. ' + azuT('shared.wiki.step1_title', 'Enable GitHub Wiki');
+    $id('azuWikiCard2Title').textContent = '2. ' + azuT('shared.wiki.step2_title', 'Initialize Wiki Repo');
+    $id('azuWikiCard3Title').textContent = '3. ' + azuT('shared.wiki.step3_title', 'Local Docs Preview');
+    $id('azuWikiSidebarSummary').textContent = azuT('shared.wiki.preview_sidebar', 'Preview generated _Sidebar.md');
+    $id('azuWikiFootNote').textContent = azuT('shared.wiki.foot_note', 'Workflow pushes to *.wiki.git using GITHUB_TOKEN (no extra secret required).');
 
     const postJson = (path, payload) => _postModalJson(apiBase + path, payload);
 
@@ -1612,25 +1610,25 @@
 
       if (!st || !st.ok) {
         setPill(1, 'warn');
-        setBadge('azuWikiCard1Badge', tr('Unavailable'), 'warn');
-        c1Desc.textContent = (st && st.error) ? st.error : tr('Unable to query GitHub repository status. Step 3 local preview still works offline.');
+        setBadge('azuWikiCard1Badge', azuT('shared.wiki.status_unavailable', 'Unavailable'), 'warn');
+        c1Desc.textContent = (st && st.error) ? st.error : azuT('shared.wiki.unavailable_desc', 'Unable to query GitHub repository status. Step 3 local preview still works offline.');
         setPill(2, '');
-        setBadge('azuWikiCard2Badge', tr('Pending'), '');
-        c2Desc.textContent = tr('Connect a GitHub remote and sign in with gh CLI to check .wiki.git initialization.');
+        setBadge('azuWikiCard2Badge', azuT('shared.gh.status_pending', 'Pending'), '');
+        c2Desc.textContent = azuT('shared.wiki.connect_remote_hint', 'Connect a GitHub remote and sign in with gh CLI to check .wiki.git initialization.');
         return;
       }
 
       if (!st.gh_available || !st.authenticated) {
         setPill(1, 'warn');
-        setBadge('azuWikiCard1Badge', !st.gh_available ? tr('gh CLI not installed') : tr('Not signed in'), 'warn');
+        setBadge('azuWikiCard1Badge', !st.gh_available ? azuT('shared.wiki.status_gh_not_installed', 'gh CLI not installed') : azuT('shared.gh.status_not_signed_in', 'Not signed in'), 'warn');
         c1Desc.textContent = !st.gh_available
-          ? tr('Install and sign in to GitHub CLI (gh) to enable Wiki in one click, or enable it manually in GitHub Repository Settings.')
-          : tr('Sign in to GitHub CLI (gh) to check and enable Wiki automatically.');
+          ? azuT('shared.wiki.install_gh_desc', 'Install and sign in to GitHub CLI (gh) to enable Wiki in one click, or enable it manually in GitHub Repository Settings.')
+          : azuT('shared.wiki.signin_gh_desc', 'Sign in to GitHub CLI (gh) to check and enable Wiki automatically.');
         if (typeof global.azuOpenGhSetupModal === 'function') {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'azu-btn small primary';
-          btn.textContent = tr('Open GitHub CLI Setup');
+          btn.textContent = azuT('shared.wiki.open_gh_setup', 'Open GitHub CLI Setup');
           btn.onclick = () => {
             const pfx = apiBase || '/api';
             global.azuOpenGhSetupModal({
@@ -1645,43 +1643,43 @@
           c1Act.appendChild(btn);
         }
         setPill(2, '');
-        setBadge('azuWikiCard2Badge', tr('Pending'), '');
-        c2Desc.textContent = tr('Complete Step 1 first to verify whether the Wiki repository is initialized.');
+        setBadge('azuWikiCard2Badge', azuT('shared.gh.status_pending', 'Pending'), '');
+        c2Desc.textContent = azuT('shared.wiki.complete_step1_first', 'Complete Step 1 first to verify whether the Wiki repository is initialized.');
         return;
       }
 
       if (st.has_wiki) {
         setPill(1, 'ok');
-        setBadge('azuWikiCard1Badge', tr('Active'), 'ok');
-        c1Desc.textContent = tr('GitHub Wiki is enabled on this repository.');
+        setBadge('azuWikiCard1Badge', azuT('shared.gh.status_active', 'Active'), 'ok');
+        c1Desc.textContent = azuT('shared.wiki.enabled_desc', 'GitHub Wiki is enabled on this repository.');
         if (st.wiki_url) {
           const a = document.createElement('a');
           a.href = st.wiki_url;
           a.target = '_blank';
           a.rel = 'noopener noreferrer';
           a.className = 'azu-btn small';
-          a.textContent = tr('Open GitHub Wiki');
+          a.textContent = azuT('shared.wiki.open_wiki', 'Open GitHub Wiki');
           c1Act.appendChild(a);
         }
       } else {
         setPill(1, 'warn');
-        setBadge('azuWikiCard1Badge', tr('Disabled'), 'warn');
-        c1Desc.textContent = tr('GitHub Wiki is currently disabled for this repository. Click below to enable it via gh CLI.');
+        setBadge('azuWikiCard1Badge', azuT('shared.wiki.status_disabled', 'Disabled'), 'warn');
+        c1Desc.textContent = azuT('shared.wiki.disabled_desc', 'GitHub Wiki is currently disabled for this repository. Click below to enable it via gh CLI.');
         const enBtn = document.createElement('button');
         enBtn.type = 'button';
         enBtn.className = 'azu-btn small primary';
-        enBtn.textContent = tr('Enable GitHub Wiki Now');
+        enBtn.textContent = azuT('shared.wiki.enable_now_btn', 'Enable GitHub Wiki Now');
         enBtn.onclick = async () => {
           enBtn.disabled = true;
-          enBtn.textContent = tr('Enabling...');
+          enBtn.textContent = azuT('shared.wiki.enabling', 'Enabling...');
           const res = await postJson('/api/git-wb/wiki-enable', { target_dir: targetDir });
           if (res && res.ok) {
             renderStatus(res);
             if (typeof cfg.onStatus === 'function') cfg.onStatus(res);
           } else {
             enBtn.disabled = false;
-            enBtn.textContent = tr('Enable GitHub Wiki Now');
-            c1Desc.textContent = (res && res.error) ? res.error : tr('Failed to enable GitHub Wiki.');
+            enBtn.textContent = azuT('shared.wiki.enable_now_btn', 'Enable GitHub Wiki Now');
+            c1Desc.textContent = (res && res.error) ? res.error : azuT('shared.wiki.enable_failed', 'Failed to enable GitHub Wiki.');
           }
         };
         c1Act.appendChild(enBtn);
@@ -1690,29 +1688,29 @@
       // Step 2: Wiki git repo initialization
       if (!st.has_wiki) {
         setPill(2, '');
-        setBadge('azuWikiCard2Badge', tr('Waiting for Step 1'), '');
-        c2Desc.textContent = tr('Enable GitHub Wiki in Step 1 first, then initialize the first Wiki page.');
+        setBadge('azuWikiCard2Badge', azuT('shared.wiki.status_waiting_step1', 'Waiting for Step 1'), '');
+        c2Desc.textContent = azuT('shared.wiki.enable_step1_first', 'Enable GitHub Wiki in Step 1 first, then initialize the first Wiki page.');
       } else if (st.wiki_initialized) {
         setPill(2, 'ok');
-        setBadge('azuWikiCard2Badge', tr('Initialized'), 'ok');
-        c2Desc.textContent = tr('The .wiki.git repository is initialized and ready for automatic GitHub Actions sync.');
+        setBadge('azuWikiCard2Badge', azuT('shared.wiki.status_initialized', 'Initialized'), 'ok');
+        c2Desc.textContent = azuT('shared.wiki.initialized_desc', 'The .wiki.git repository is initialized and ready for automatic GitHub Actions sync.');
       } else {
         setPill(2, 'warn');
-        setBadge('azuWikiCard2Badge', tr('Needs First Page'), 'warn');
-        c2Desc.textContent = tr('GitHub requires creating at least one page in the browser to initialize *.wiki.git before Actions can push to it.');
+        setBadge('azuWikiCard2Badge', azuT('shared.wiki.status_needs_first_page', 'Needs First Page'), 'warn');
+        c2Desc.textContent = azuT('shared.wiki.needs_first_page_desc', 'GitHub requires creating at least one page in the browser to initialize *.wiki.git before Actions can push to it.');
         if (st.wiki_new_url) {
           const a = document.createElement('a');
           a.href = st.wiki_new_url;
           a.target = '_blank';
           a.rel = 'noopener noreferrer';
           a.className = 'azu-btn small primary';
-          a.textContent = tr('Create First Wiki Page on GitHub');
+          a.textContent = azuT('shared.wiki.create_first_page', 'Create First Wiki Page on GitHub');
           c2Act.appendChild(a);
         }
         const reBtn = document.createElement('button');
         reBtn.type = 'button';
         reBtn.className = 'azu-btn small';
-        reBtn.textContent = tr('I Created It - Re-check');
+        reBtn.textContent = azuT('shared.wiki.created_recheck_btn', 'I Created It - Re-check');
         reBtn.onclick = () => runChecks();
         c2Act.appendChild(reBtn);
       }
@@ -1728,20 +1726,20 @@
 
       if (!pv || !pv.ok) {
         setPill(3, 'err');
-        setBadge('azuWikiCard3Badge', tr('Error'), 'err');
-        descEl.textContent = (pv && pv.error) ? pv.error : tr('Failed to build local Wiki preview.');
+        setBadge('azuWikiCard3Badge', azuT('shared.wiki.status_error', 'Error'), 'err');
+        descEl.textContent = (pv && pv.error) ? pv.error : azuT('shared.wiki.preview_failed', 'Failed to build local Wiki preview.');
         return;
       }
       const pages = Array.isArray(pv.pages) ? pv.pages : [];
       if (!pages.length) {
         setPill(3, 'warn');
-        setBadge('azuWikiCard3Badge', '0 ' + tr('pages'), 'warn');
-        descEl.textContent = tr('No Markdown files found in the configured docs directory or README.md.');
+        setBadge('azuWikiCard3Badge', '0 ' + azuT('shared.wiki.pages_unit', 'pages'), 'warn');
+        descEl.textContent = azuT('shared.wiki.no_md_found', 'No Markdown files found in the configured docs directory or README.md.');
         return;
       }
       setPill(3, 'ok');
-      setBadge('azuWikiCard3Badge', pages.length + ' ' + tr('pages'), 'ok');
-      descEl.textContent = tr('Dry-run succeeded. These Wiki pages will be generated on push:');
+      setBadge('azuWikiCard3Badge', pages.length + ' ' + azuT('shared.wiki.pages_unit', 'pages'), 'ok');
+      descEl.textContent = azuT('shared.wiki.dry_run_ok', 'Dry-run succeeded. These Wiki pages will be generated on push:');
       const canExclude = typeof cfg.onExcludePattern === 'function';
       listEl.innerHTML = pages.map((p) => {
         const fname = String(p.filename || '');
@@ -1752,7 +1750,7 @@
           '  <span class="azu-muted" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:48%;">' + esc(p.headline || '') + '</span>' +
           '  <span style="display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;">' +
           '    <span class="azu-muted mono" style="font-size:11px;">' + esc(String(p.lines || 0)) + 'L</span>' +
-          (showEx ? '    <button type="button" class="azu-btn xs" data-azu-wiki-ex="' + esc(fname) + '" title="' + esc(tr('Add to Exclude Glob')) + '">' + esc(tr('Exclude')) + '</button>' : '') +
+          (showEx ? '    <button type="button" class="azu-btn xs" data-azu-wiki-ex="' + esc(fname) + '" title="' + esc(azuT('shared.wiki.add_exclude_glob', 'Add to Exclude Glob')) + '">' + esc(azuT('shared.wiki.exclude_btn', 'Exclude')) + '</button>' : '') +
           '  </span>' +
           '</div>'
         );
@@ -1780,12 +1778,12 @@
       setPill(1, 'active');
       setPill(2, '');
       setPill(3, 'active');
-      setBadge('azuWikiCard1Badge', tr('Checking...'), '');
-      setBadge('azuWikiCard2Badge', tr('Checking...'), '');
-      setBadge('azuWikiCard3Badge', tr('Scanning...'), '');
-      $id('azuWikiCard1Desc').textContent = tr('Checking GitHub Wiki setting via gh CLI...');
-      $id('azuWikiCard2Desc').textContent = tr('Checking .wiki.git repository initialization...');
-      $id('azuWikiCard3Desc').textContent = tr('Running local Markdown dry-run preview...');
+      setBadge('azuWikiCard1Badge', azuT('shared.wiki.status_checking', 'Checking...'), '');
+      setBadge('azuWikiCard2Badge', azuT('shared.wiki.status_checking', 'Checking...'), '');
+      setBadge('azuWikiCard3Badge', azuT('shared.wiki.status_scanning', 'Scanning...'), '');
+      $id('azuWikiCard1Desc').textContent = azuT('shared.wiki.checking_setting', 'Checking GitHub Wiki setting via gh CLI...');
+      $id('azuWikiCard2Desc').textContent = azuT('shared.wiki.checking_init', 'Checking .wiki.git repository initialization...');
+      $id('azuWikiCard3Desc').textContent = azuT('shared.wiki.running_preview', 'Running local Markdown dry-run preview...');
       $id('azuWikiCard1Actions').innerHTML = '';
       $id('azuWikiCard2Actions').innerHTML = '';
       $id('azuWikiPreviewList').innerHTML = '';

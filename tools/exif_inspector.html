@@ -60,116 +60,116 @@
     <div class="azu-row">
       <h1 style="margin:0;font-size:18px;display:flex;align-items:center;gap:8px;">
         <span data-svg="info"></span>
-        <span>圖片 EXIF 與版權檢查工具</span>
+        <span data-i18n="exif.ui.exif_copyright_inspector">圖片 EXIF 與版權檢查工具</span>
       </h1>
-      <span id="toolVersionPill" class="azu-pill">工具 …</span>
+      <span id="toolVersionPill" class="azu-pill" data-i18n="common.shared.tool">工具 …</span>
     </div>
     <div class="azu-row">
       <div class="azu-more-drawer" data-azu-drawer>
         <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> 更多</button>
-        <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
-          <button type="button" id="signSelBtn" class="azu-btn small" disabled><span data-svg="save"></span><span>寫入作者資訊</span></button>
-          <button type="button" id="openBackupsBtn" class="azu-btn small" data-tooltip="檢視、比對、採用或刪除每張圖片的 EXIF 中繼資料備份"><span data-svg="undo"></span><span>備份管理</span></button>
-          <button type="button" id="btnExifWizard" class="azu-btn small"><span data-svg="sparkle"></span><span>流程精靈</span></button>
-          <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="exif-inspector"><span data-svg="book"></span><span>使用說明書</span></button>
+        <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作" data-i18n-aria="common.shared.more_actions">
+          <button type="button" id="signSelBtn" class="azu-btn small" disabled><span data-svg="save"></span><span data-i18n="exif.ui.write_author_info">寫入作者資訊</span></button>
+          <button type="button" id="openBackupsBtn" class="azu-btn small" data-tooltip="檢視、比對、採用或刪除每張圖片的 EXIF 中繼資料備份"><span data-svg="undo"></span><span data-i18n="exif.ui.backups">備份管理</span></button>
+          <button type="button" id="btnExifWizard" class="azu-btn small"><span data-svg="sparkle"></span><span data-i18n="common.shared.workflow_wizard">流程精靈</span></button>
+          <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="exif-inspector"><span data-svg="book"></span><span data-i18n="common.shared.user_guide">使用說明書</span></button>
         </div>
       </div>
-      <button type="button" id="stripSelBtn" class="azu-btn danger small" disabled><span data-svg="trash"></span><span>清理已勾選 EXIF</span></button>
-      <button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span>開始掃描圖片</span></button>
+      <button type="button" id="stripSelBtn" class="azu-btn danger small" disabled><span data-svg="trash"></span><span data-i18n="exif.ui.strip_selected_exif">清理已勾選 EXIF</span></button>
+      <button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span data-i18n="exif.ui.scan_images">開始掃描圖片</span></button>
     </div>
   </div>
 
-  <div id="pilWarn" class="azu-warn-banner">目前 Python 環境尚未安裝 Pillow，僅可唯讀掃描；請執行 pip install -r requirements-optional.txt 後再清理 EXIF。</div>
+  <div id="pilWarn" class="azu-warn-banner" data-i18n="exif.ui.pillow_is_not_installed_in_this_pyth">目前 Python 環境尚未安裝 Pillow，僅可唯讀掃描；請執行 pip install -r requirements-optional.txt 後再清理 EXIF。</div>
 
   <div class="azu-card">
     <div class="azu-row azu-sticky-bar">
-      <select id="repoSelect" class="azu-select" style="width:auto;max-width:200px;display:none;" aria-label="快速切換已追蹤專案"></select>
-      <input id="targetDir" class="azu-input" style="flex:1;min-width:240px;" placeholder="輸入要掃描圖片的專案或資料夾路徑…" />
-      <button type="button" id="browseDirBtn" class="azu-btn small"><span data-svg="folder"></span><span>瀏覽…</span></button>
-      <input type="text" id="pathSearchInput" class="azu-input" placeholder="篩選路徑、作者或版權…" list="exifPathSearchList" autocomplete="off" style="max-width:220px;" /><datalist id="exifPathSearchList"></datalist>
+      <select id="repoSelect" class="azu-select" style="width:auto;max-width:200px;display:none;" aria-label="快速切換已追蹤專案" data-i18n-aria="common.shared.quick_switch_tracked_repository"></select>
+      <input id="targetDir" class="azu-input" style="flex:1;min-width:240px;" placeholder="輸入要掃描圖片的專案或資料夾路徑…" data-i18n-placeholder="exif.ui.enter_repository_or_image_folder_pat" />
+      <button type="button" id="browseDirBtn" class="azu-btn small"><span data-svg="folder"></span><span data-i18n="common.shared.browse">瀏覽…</span></button>
+      <input type="text" id="pathSearchInput" class="azu-input" placeholder="篩選路徑、作者或版權…" data-i18n-placeholder="exif.ui.filter_path_author_or_copyright" list="exifPathSearchList" autocomplete="off" style="max-width:220px;" /><datalist id="exifPathSearchList"></datalist>
       <select id="filterMode" class="azu-select" style="width:auto;min-width:170px;">
-        <option value="all">顯示全部圖片</option>
-        <option value="signed">僅顯示含版權簽章</option>
-        <option value="unsigned">僅顯示無版權簽章</option>
-        <option value="mine">僅顯示本人作品</option>
-        <option value="third_party">僅顯示他人版權（已鎖定）</option>
-        <option value="meta">僅顯示含 EXIF／中繼資料</option>
-        <option value="gps">僅顯示含 GPS 座標</option>
-        <option value="clean">僅顯示乾淨圖片</option>
+        <option value="all" data-i18n="common.shared.show_all_images">顯示全部圖片</option>
+        <option value="signed" data-i18n="exif.ui.with_copyright_signature_only">僅顯示含版權簽章</option>
+        <option value="unsigned" data-i18n="exif.ui.without_copyright_signature_only">僅顯示無版權簽章</option>
+        <option value="mine" data-i18n="exif.ui.only_my_works">僅顯示本人作品</option>
+        <option value="third_party" data-i18n="exif.ui.only_third_party_locked">僅顯示他人版權（已鎖定）</option>
+        <option value="meta" data-i18n="exif.ui.metadata_only">僅顯示含 EXIF／中繼資料</option>
+        <option value="gps" data-i18n="exif.ui.gps_only">僅顯示含 GPS 座標</option>
+        <option value="clean" data-i18n="exif.ui.clean_only">僅顯示乾淨圖片</option>
       </select>
-      <select id="authorFilterSelect" class="azu-select" style="width:auto;min-width:170px;max-width:260px;display:none;" aria-label="依作者／版權簽章篩選"></select>
+      <select id="authorFilterSelect" class="azu-select" style="width:auto;min-width:170px;max-width:260px;display:none;" aria-label="依作者／版權簽章篩選" data-i18n-aria="exif.ui.filter_by_author_copyright_signature"></select>
     </div>
     <div class="azu-row" style="margin-top:8px;justify-content:space-between;">
       <label id="preserveCopyLabel" data-tooltip="執行「清理已勾選 EXIF」刪除 GPS、相機、拍攝時間等隱私中繼資料時，保留圖片原本的作者與版權欄位（僅適用點陣圖；不含寫入新簽章）" style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-soft);cursor:pointer;">
         <input type="checkbox" id="preserveCopyCb" />
-        <span>清理時保留作者／版權簽章</span>
+        <span data-i18n="exif.ui.preserve_author_copyright_signature">清理時保留作者／版權簽章</span>
       </label>
-      <span style="font-size:11.5px;color:var(--muted);">支援 JPEG／PNG／WebP／SVG（含 UTF-16LE XPAuthor／XPComment、PNG 文字欄位與 XMP／SVG Dublin Core）。</span>
+      <span style="font-size:11.5px;color:var(--muted);" data-i18n="exif.ui.supports_jpeg_png_webp_svg_including">支援 JPEG／PNG／WebP／SVG（含 UTF-16LE XPAuthor／XPComment、PNG 文字欄位與 XMP／SVG Dublin Core）。</span>
     </div>
     <details class="author-panel" id="authorPanel">
       <summary>
         <span class="author-chev" data-svg="chevronRight"></span>
-        <span>作者簽章與所有權防護設定（預設空白，僅存於本機）</span>
-        <span id="authorStatusPill" class="azu-pill">尚未設定</span>
+        <span data-i18n="exif.ui.author_signature_ownership_guard_emp">作者簽章與所有權防護設定（預設空白，僅存於本機）</span>
+        <span id="authorStatusPill" class="azu-pill" data-i18n="common.shared.not_set">尚未設定</span>
       </summary>
       <div class="author-grid">
         <label class="author-field">
-          <span>作者名稱（Author / Artist）</span>
-          <input type="text" id="authorNameInput" class="azu-input" placeholder="留空則不寫入作者名稱" />
+          <span data-i18n="exif.ui.author_name_author_artist">作者名稱（Author / Artist）</span>
+          <input type="text" id="authorNameInput" class="azu-input" placeholder="留空則不寫入作者名稱" data-i18n-placeholder="exif.ui.leave_blank_to_skip_writing_author" />
         </label>
         <label class="author-field">
-          <span>版權宣告（支援 {year} 與 {author}）</span>
-          <input type="text" id="copyrightTplInput" class="azu-input" placeholder="例如：© {year} {author}. All rights reserved." />
+          <span data-i18n="exif.ui.copyright_notice_supports_and">版權宣告（支援 {year} 與 {author}）</span>
+          <input type="text" id="copyrightTplInput" class="azu-input" placeholder="例如：© {year} {author}. All rights reserved." data-i18n-placeholder="exif.ui.e_g_all_rights_reserved" />
         </label>
         <label class="author-field">
-          <span>曾用別名（逗號分隔，用於辨識自己舊作）</span>
-          <input type="text" id="authorAliasesInput" class="azu-input" placeholder="選填，例如：Alias1, Alias2" />
+          <span data-i18n="exif.ui.aliases_comma_separated_matches_your">曾用別名（逗號分隔，用於辨識自己舊作）</span>
+          <input type="text" id="authorAliasesInput" class="azu-input" placeholder="選填，例如：Alias1, Alias2" data-i18n-placeholder="exif.ui.optional_e_g_alias1_alias2" />
         </label>
       </div>
       <div class="tpl-chip-row">
-        <span>快速模板：</span>
+        <span data-i18n="exif.ui.quick_templates">快速模板：</span>
         <button type="button" class="tpl-chip" data-tpl="© {year} {author}">© {year} {author}</button>
         <button type="button" class="tpl-chip" data-tpl="© {year} {author}. All rights reserved.">© {year} {author}. All rights reserved.</button>
         <button type="button" class="tpl-chip" data-tpl="Copyright (c) {year} {author}. All rights reserved.">Copyright (c) {year} {author}. All rights reserved.</button>
-        <span style="margin-left:4px;">後綴：</span>
+        <span style="margin-left:4px;" data-i18n="exif.ui.suffix">後綴：</span>
         <button type="button" class="tpl-chip" data-suffix="All rights reserved.">+ All rights reserved.</button>
-        <button type="button" class="tpl-chip" data-suffix="保留所有權利">+ 保留所有權利</button>
-        <button type="button" class="azu-btn small" id="copyCopyrightSymBtn" data-tooltip="複製版權符號 © 到剪貼簿">複製 ©</button>
+        <button type="button" class="tpl-chip" data-suffix="保留所有權利" data-i18n="exif.ui.all_rights_reserved_zh">+ 保留所有權利</button>
+        <button type="button" class="azu-btn small" id="copyCopyrightSymBtn" data-tooltip="複製版權符號 © 到剪貼簿" data-i18n="exif.ui.copy">複製 ©</button>
       </div>
       <div class="sign-preview-box">
         <span id="signPreviewText" class="sign-preview-text muted"></span>
-        <button type="button" class="azu-btn small" id="copyPreviewBtn" disabled>複製預覽文字</button>
+        <button type="button" class="azu-btn small" id="copyPreviewBtn" disabled data-i18n="exif.ui.copy_preview_text">複製預覽文字</button>
       </div>
-      <div class="legal-note">【免責聲明】使用本工具寫入或變更中繼資料前，請確認您為該圖片之合法權利人或已取得適當授權；因擅自篡改、移除或冒用他人著作權標示所衍生之一切法律責任，概由使用者自行承擔，與本工具提供者無涉。另請留意，EXIF／XMP／SVG 權屬欄位均屬明文中繼資料，僅供標示與聲明之用，寫入後不具防止第三方修改、覆寫或移除之技術效力。</div>
+      <div class="legal-note" data-i18n="exif.ui.disclaimer_before_writing_or_modifyi">【免責聲明】使用本工具寫入或變更中繼資料前，請確認您為該圖片之合法權利人或已取得適當授權；因擅自篡改、移除或冒用他人著作權標示所衍生之一切法律責任，概由使用者自行承擔，與本工具提供者無涉。另請留意，EXIF／XMP／SVG 權屬欄位均屬明文中繼資料，僅供標示與聲明之用，寫入後不具防止第三方修改、覆寫或移除之技術效力。</div>
       <div class="author-actions">
         <div class="azu-row" style="gap:6px;">
-          <button type="button" class="azu-btn small danger" id="clearAuthorBtn">清空設定</button>
+          <button type="button" class="azu-btn small danger" id="clearAuthorBtn" data-i18n="exif.ui.clear_profile">清空設定</button>
         </div>
         <div class="azu-row" style="gap:6px;">
-          <button type="button" class="azu-btn small" id="selUnsignedBtn" disabled>全選未簽章圖片</button>
-          <button type="button" class="azu-btn small primary" id="signAllUnsignedBtn" disabled><span data-svg="sparkle"></span><span>一鍵補齊未簽章圖片</span></button>
+          <button type="button" class="azu-btn small" id="selUnsignedBtn" disabled data-i18n="exif.ui.select_unsigned">全選未簽章圖片</button>
+          <button type="button" class="azu-btn small primary" id="signAllUnsignedBtn" disabled><span data-svg="sparkle"></span><span data-i18n="exif.ui.sign_all_unsigned">一鍵補齊未簽章圖片</span></button>
         </div>
       </div>
     </details>
     <div class="azu-row" style="justify-content:space-between;align-items:center;margin-top:8px;">
       <div id="statsRow" class="azu-stats" style="margin-top:0;flex:1;"></div>
-      <button type="button" class="azu-btn small" id="tblExpandBtn" style="white-space:nowrap;">展開</button>
+      <button type="button" class="azu-btn small" id="tblExpandBtn" style="white-space:nowrap;" data-i18n="common.shared.expand">展開</button>
     </div>
     <div class="azu-table-wrap" id="resultTblWrap">
       <table class="azu-table">
         <thead>
           <tr>
             <th style="width:32px;"><input type="checkbox" id="chkAll" /></th>
-            <th style="width:28%;" data-sort-key="path">檔案路徑</th>
-            <th style="width:11%;" data-sort-key="size" data-sort-default="desc">大小／尺寸</th>
-            <th style="width:12%;" data-sort-key="status" data-sort-default="desc">狀態</th>
-            <th style="width:24%;" data-sort-key="author">作者／版權簽章</th>
-            <th style="width:19%;">偵測到的中繼資料</th>
-            <th style="width:62px;">檢視</th>
+            <th style="width:28%;" data-sort-key="path" data-i18n="common.shared.file_path">檔案路徑</th>
+            <th style="width:11%;" data-sort-key="size" data-sort-default="desc" data-i18n="exif.ui.size_dim">大小／尺寸</th>
+            <th style="width:12%;" data-sort-key="status" data-sort-default="desc" data-i18n="common.shared.status">狀態</th>
+            <th style="width:24%;" data-sort-key="author" data-i18n="exif.ui.author_copyright">作者／版權簽章</th>
+            <th style="width:19%;" data-i18n="exif.ui.detected_metadata">偵測到的中繼資料</th>
+            <th style="width:62px;" data-i18n="exif.ui.inspect">檢視</th>
           </tr>
         </thead>
         <tbody id="exifBody">
-          <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">輸入資料夾路徑後點「開始掃描圖片」。</td></tr>
+          <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;" data-i18n="exif.ui.enter_a_folder_path_and_click_scan_i">輸入資料夾路徑後點「開始掃描圖片」。</td></tr>
         </tbody>
       </table>
     </div>
@@ -180,7 +180,7 @@
   <div class="detail-box">
     <div class="detail-head">
       <strong id="detTitle" style="font-size:13.5px;font-family:var(--font-mono);word-break:break-all;"></strong>
-      <button type="button" id="detCloseBtn" class="azu-btn small" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
+      <button type="button" id="detCloseBtn" class="azu-btn small" aria-label="關閉" data-i18n-aria="common.action.close" title="關閉" data-i18n-title="common.action.close"><span data-svg="x"></span></button>
     </div>
     <div class="detail-body">
       <div style="display:flex;justify-content:center;"><img id="detPreview" class="detail-preview" alt="" /></div>
@@ -195,18 +195,18 @@
   <div class="detail-box backup-box">
     <div class="detail-head">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <strong id="backupModalTitle" style="font-size:14px;">EXIF 中繼資料備份管理</strong>
-        <span class="azu-pill">每圖僅留 1 份純 EXIF 備份</span>
+        <strong id="backupModalTitle" style="font-size:14px;" data-i18n="exif.ui.exif_metadata_backup_manager">EXIF 中繼資料備份管理</strong>
+        <span class="azu-pill" data-i18n="exif.ui.k_1_metadata_only_backup_per_image">每圖僅留 1 份純 EXIF 備份</span>
       </div>
-      <button type="button" id="backupCloseBtn" class="azu-btn small" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
+      <button type="button" id="backupCloseBtn" class="azu-btn small" aria-label="關閉" data-i18n-aria="common.action.close" title="關閉" data-i18n-title="common.action.close"><span data-svg="x"></span></button>
     </div>
     <div class="detail-body">
       <div class="backup-toolbar">
-        <input type="text" id="backupSearchInput" class="azu-input" placeholder="篩選備份路徑或作者…" style="flex:1;min-width:200px;max-width:300px;" />
+        <input type="text" id="backupSearchInput" class="azu-input" placeholder="篩選備份路徑或作者…" data-i18n-placeholder="exif.ui.filter_backup_path_or_author" style="flex:1;min-width:200px;max-width:300px;" />
         <div class="azu-row" style="gap:6px;">
-          <button type="button" id="backupRestoreSelBtn" class="azu-btn small primary" disabled>採用已勾選</button>
-          <button type="button" id="backupDeleteSelBtn" class="azu-btn small danger" disabled>刪除已勾選</button>
-          <button type="button" id="backupClearAllBtn" class="azu-btn small danger" disabled>清空全部備份</button>
+          <button type="button" id="backupRestoreSelBtn" class="azu-btn small primary" disabled data-i18n="exif.ui.adopt_selected">採用已勾選</button>
+          <button type="button" id="backupDeleteSelBtn" class="azu-btn small danger" disabled data-i18n="exif.ui.delete_selected">刪除已勾選</button>
+          <button type="button" id="backupClearAllBtn" class="azu-btn small danger" disabled data-i18n="exif.ui.clear_all_backups">清空全部備份</button>
         </div>
       </div>
       <div class="backup-list-wrap azu-resizable-box" data-resize-h-key="exif-backup-list">
@@ -214,15 +214,15 @@
           <thead>
             <tr>
               <th style="width:32px;"><input type="checkbox" id="backupChkAll" /></th>
-              <th style="width:34%;">檔案路徑</th>
-              <th style="width:17%;">備份時間</th>
-              <th style="width:11%;">來源</th>
-              <th style="width:18%;">備份簽章</th>
-              <th style="width:20%;">操作</th>
+              <th style="width:34%;" data-i18n="common.shared.file_path">檔案路徑</th>
+              <th style="width:17%;" data-i18n="exif.ui.backup_time">備份時間</th>
+              <th style="width:11%;" data-i18n="exif.ui.source">來源</th>
+              <th style="width:18%;" data-i18n="exif.ui.backed_up_signature">備份簽章</th>
+              <th style="width:20%;" data-i18n="common.shared.action">操作</th>
             </tr>
           </thead>
           <tbody id="backupListBody">
-            <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:16px;">目前尚無中繼資料備份。</td></tr>
+            <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:16px;" data-i18n="exif.ui.no_metadata_backups_stored_yet">目前尚無中繼資料備份。</td></tr>
           </tbody>
         </table>
       </div>
@@ -237,11 +237,11 @@
   <div class="guide-modal">
     <div class="guide-head">
       <div class="guide-head-left">
-        <strong id="guideModalTitle">圖片 EXIF 與版權檢查工具 使用說明書</strong>
+        <strong id="guideModalTitle" data-i18n="exif.ui.exif_copyright_inspector_user_guide">圖片 EXIF 與版權檢查工具 使用說明書</strong>
       </div>
-      <button type="button" id="closeGuideBtn" class="azu-btn small" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
+      <button type="button" id="closeGuideBtn" class="azu-btn small" aria-label="關閉" data-i18n-aria="common.action.close" title="關閉" data-i18n-title="common.action.close"><span data-svg="x"></span></button>
     </div>
-    <div id="guideBody" class="guide-body">載入中…</div>
+    <div id="guideBody" class="guide-body" data-i18n="common.status.loading">載入中…</div>
   </div>
 </div>
 </body>

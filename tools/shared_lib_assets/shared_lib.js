@@ -147,7 +147,7 @@
       const depBadges = (it.deps || []).map((d) => '<span class="badge dep mono" translate="no">dep: ' + esc(d) + '</span>').join('');
       const pipBadges = (it.optional_pip || []).map((p) => '<span class="badge warn mono" translate="no">pip: ' + esc(p) + '</span>').join('');
       const filesLine = (it.files || []).map((f) =>
-        f.exists ? (esc(f.name) + ' · ' + f.lines + 'L · ' + fmtSize(f.size)) : (esc(f.name) + ' (' + esc(t('missing')) + ')')
+        f.exists ? (esc(f.name) + ' · ' + f.lines + 'L · ' + fmtSize(f.size)) : (esc(f.name) + ' (' + esc(azuT('slib.missing', 'missing')) + ')')
       ).join(' | ');
       const symHtml = symOpen && (it.symbols || []).length
         ? '<div class="mod-sym-box" translate="no">' + it.symbols.map((s) =>
@@ -236,8 +236,8 @@
     box.innerHTML = (catalogData.items || []).map((it, idx) => {
       const on = attachSelected.has(it.id);
       const disabled = !(it.available || it.partial);
-      const depPart = (it.deps || []).length ? (' · ' + t('deps: {0}', it.deps.join(', '))) : '';
-      const missPart = disabled ? (' (' + t('missing') + ')') : '';
+      const depPart = (it.deps || []).length ? (' · ' + azuT('slib.deps', { p0: it.deps.join(', ') }, 'deps: {p0}')) : '';
+      const missPart = disabled ? (' (' + azuT('slib.missing', 'missing') + ')') : '';
       return '' +
         '<label class="chk-box" tabindex="' + (idx === 0 ? '0' : '-1') + '" style="' + (disabled ? 'opacity:.55;' : '') + '">' +
           '<input type="checkbox" tabindex="-1" class="azu-check att-chk" value="' + esc(it.id) + '"' + (on ? ' checked' : '') + (disabled ? ' disabled' : '') + ' />' +
@@ -245,7 +245,7 @@
             '<div style="font-weight:700;" translate="no">' + esc(it.name) + '</div>' +
             '<div class="hint mono" translate="no">' + esc(it.id + depPart + missPart) + '</div>' +
           '</div>' +
-          '<button type="button" class="chk-guide-btn" data-id="' + esc(it.id) + '" title="' + esc(t('Module Guide')) + '" aria-label="' + esc(t('Module Guide')) + '"><span class="icon-inline" data-svg="book"></span></button>' +
+          '<button type="button" class="chk-guide-btn" data-id="' + esc(it.id) + '" title="' + esc(azuT('slib.module_guide', 'Module Guide')) + '" aria-label="' + esc(azuT('slib.module_guide', 'Module Guide')) + '"><span class="icon-inline" data-svg="book"></span></button>' +
         '</label>';
     }).join('');
     hydrate(box);
@@ -282,7 +282,7 @@
       );
       $('snippetDialog').showModal();
     } catch (err) {
-      toast(err.message || t('Failed to generate snippet'), true);
+      toast(err.message || azuT('slib.failed_to_generate_snippet', 'Failed to generate snippet'), true);
     }
   }
 
@@ -291,7 +291,7 @@
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error(t('path_map must be a JSON object, e.g. {"markdown.js": "tools/common/assets/markdown.js"}'));
+      throw new Error(azuT('slib.path_map_must_be_a_json_object_e_g', 'path_map must be a JSON object, e.g. {"markdown.js": "tools/common/assets/markdown.js"}'));
     }
     return parsed;
   }
@@ -325,11 +325,11 @@
     if (delBtn) delBtn.disabled = cnt === 0;
     if (delLbl) {
       delLbl.setAttribute('translate', 'no');
-      delLbl.textContent = cnt > 0 ? t('Delete Selected ({0})', cnt) : t('Delete Selected');
+      delLbl.textContent = cnt > 0 ? azuT('slib.delete_selected', { p0: cnt }, 'Delete Selected ({p0})') : azuT('slib.delete_selected_2', 'Delete Selected');
     }
     if (allBtn) {
       allBtn.setAttribute('translate', 'no');
-      allBtn.textContent = cnt === currentBackups.length ? t('Clear') : t('Select All');
+      allBtn.textContent = cnt === currentBackups.length ? azuT('slib.clear', 'Clear') : azuT('common.shared.all_2', 'Select All');
     }
   }
 
@@ -337,20 +337,20 @@
     const list = (ids || []).filter(Boolean);
     if (!list.length) return;
     const msg = list.length === 1
-      ? t('Delete backup {0}?', list[0])
-      : t('Delete {0} selected backup(s)?', list.length);
+      ? azuT('slib.delete_backup', { p0: list[0] }, 'Delete backup {p0}?')
+      : azuT('slib.delete_selected_backup_s', { p0: list.length }, 'Delete {p0} selected backup(s)?');
     if (!(await window.azuConfirm(msg, { danger: true }))) return;
     try {
       const res = await apiPost('/api/lib/backups/delete', { target_dir: targetDir, backup_ids: list, use_trash: true });
       if (res.error && !res.deleted_count) throw new Error(res.error);
       list.forEach((id) => selectedBackupIds.delete(id));
-      toast(t('Deleted {0} backup(s)', res.deleted_count || 0));
+      toast(azuT('slib.deleted_backup_s', { p0: res.deleted_count || 0 }, 'Deleted {p0} backup(s)'));
       if (lastInspectedInfo && lastInspectedInfo.target_dir === targetDir) {
         lastInspectedInfo.backups = res.backups || [];
       }
       renderBackups(targetDir, res.backups || []);
     } catch (err) {
-      toast(err.message || t('Delete failed'), true);
+      toast(err.message || azuT('slib.delete_failed', 'Delete failed'), true);
     }
   }
 
@@ -370,7 +370,7 @@
       return '<div class="backup-row">' +
         '<label class="row" style="cursor:pointer;gap:8px;">' +
           '<input type="checkbox" class="azu-check bk-chk" data-bid="' + esc(b.id) + '"' + checked + ' />' +
-          '<span><span class="mono" style="font-weight:600;" translate="no">' + esc(b.id) + '</span> <span class="hint" translate="no">(' + esc(t('{0} file(s)', b.file_count)) + ')</span></span>' +
+          '<span><span class="mono" style="font-weight:600;" translate="no">' + esc(b.id) + '</span> <span class="hint" translate="no">(' + esc(azuT('slib.file_s', { p0: b.file_count }, '{p0} file(s)')) + ')</span></span>' +
         '</label>' +
         '<div class="row">' +
           '<button type="button" class="azu-btn small act-restore" data-bid="' + esc(b.id) + '"><span class="icon-inline" data-svg="undo"></span><span>Preview Restore</span></button>' +
@@ -399,30 +399,30 @@
     try {
       const diff = await apiPost('/api/lib/backups/preview', { target_dir: targetDir, backup_id: backupId });
       if (!diff.has_changes) {
-        toast(t('Current files are already identical to this backup.'));
+        toast(azuT('slib.current_files_are_already_identical', 'Current files are already identical to this backup.'));
         return;
       }
       const doRestore = async () => {
         const res = await apiPost('/api/lib/backups/restore', { target_dir: targetDir, backup_id: backupId });
         showApplyResult(() => ({
-          title: t('Restored backup {0}', backupId),
+          title: azuT('slib.restored_backup', { p0: backupId }, 'Restored backup {p0}'),
           lines: [
             ...(res.safety_backup ? ['[SAFETY BACKUP] ' + res.safety_backup] : []),
             ...(res.restored || []).map((f) => '[RESTORED] ' + f),
           ],
         }));
-        toast(t('Restored {0} file(s)', (res.restored || []).length));
+        toast(azuT('slib.restored_file_s', { p0: (res.restored || []).length }, 'Restored {p0} file(s)'));
         await inspectProject();
       };
       window.AzuDiffUI.openDiffModal({
-        title: t('Restore backup: {0}', backupId),
-        subtitle: t('Will restore {0} file(s) (a safety backup is created first)', diff.changed_count),
+        title: azuT('slib.restore_backup', { p0: backupId }, 'Restore backup: {p0}'),
+        subtitle: azuT('slib.will_restore_file_s_a_safety_backup', { p0: diff.changed_count }, 'Will restore {p0} file(s) (a safety backup is created first)'),
         files: diff.files,
-        confirmLabel: t('Confirm Restore'),
+        confirmLabel: azuT('slib.confirm_restore', 'Confirm Restore'),
         onConfirm: doRestore,
       });
     } catch (err) {
-      toast(err.message || t('Restore failed'), true);
+      toast(err.message || azuT('common.shared.restore_failed', 'Restore failed'), true);
     }
   }
 
@@ -432,15 +432,15 @@
     banner.style.display = 'flex';
     banner.className = 'banner ' + (info.outdated ? 'warn' : (info.mode !== 'none' ? 'ok' : ''));
     const modCount = (info.locally_modified || []).length;
-    let statusText = t('Not attached to Shared Library');
+    let statusText = azuT('slib.not_attached_to_shared_library', 'Not attached to Shared Library');
     if (info.mode === 'bridge') {
-      statusText = t('Dynamic bridge mode (bridge)');
+      statusText = azuT('slib.dynamic_bridge_mode_bridge', 'Dynamic bridge mode (bridge)');
     } else if (info.mode !== 'none') {
       statusText = info.outdated
         ? (modCount
-          ? t('{0} file(s) to update ({1} -> {2}, {3} locally modified)', info.changed_count, info.current_version, info.latest_version, modCount)
-          : t('{0} file(s) to update ({1} -> {2})', info.changed_count, info.current_version, info.latest_version))
-        : t('Up to date ({0})', info.current_version);
+          ? azuT('slib.file_s_to_update_locally_modified', { p0: info.changed_count, p1: info.current_version, p2: info.latest_version, p3: modCount }, '{p0} file(s) to update ({p1} -> {p2}, {p3} locally modified)')
+          : azuT('slib.file_s_to_update', { p0: info.changed_count, p1: info.current_version, p2: info.latest_version }, '{p0} file(s) to update ({p1} -> {p2})'))
+        : azuT('slib.up_to_date', { p0: info.current_version }, 'Up to date ({p0})');
     }
     banner.innerHTML =
       '<div><strong translate="no">' + esc(info.repo_name) + '</strong> · <span translate="no">' + esc(statusText) + '</span>' +
@@ -450,7 +450,7 @@
 
   async function inspectProject() {
     const tdir = $('targetDir').value.trim();
-    if (!tdir) return toast(t('Please enter or select a target project directory'), true);
+    if (!tdir) return toast(azuT('slib.please_enter_or_select_a_target_proj', 'Please enter or select a target project directory'), true);
     try {
       const info = await apiPost('/api/lib/project/inspect', { target_dir: tdir });
       lastInspectedInfo = info;
@@ -468,7 +468,7 @@
       }
       renderBackups(info.target_dir, info.backups || []);
     } catch (err) {
-      toast(err.message || t('Project inspection failed'), true);
+      toast(err.message || azuT('slib.project_inspection_failed', 'Project inspection failed'), true);
     }
   }
 
@@ -476,9 +476,9 @@
     const body = selectedFiles ? Object.assign({}, payload, { selected_files: selectedFiles }) : payload;
     const res = await apiPost('/api/lib/project/apply', body);
     showApplyResult(() => {
-      const keptTag = ' (' + t('kept') + ')';
+      const keptTag = ' (' + azuT('slib.kept', 'kept') + ')';
       return {
-        title: t('Applied to {0} ({1} · {2})', res.target_dir, formatModeLabel(res.mode), res.version),
+        title: azuT('slib.applied_to', { p0: res.target_dir, p1: formatModeLabel(res.mode), p2: res.version }, 'Applied to {p0} ({p1} · {p2})'),
         lines: [
           ...(res.backup_dir ? ['[BACKUP]  ' + res.backup_dir] : []),
           ...(res.written || []).map((f) => '[WRITTEN] ' + f),
@@ -489,14 +489,14 @@
     });
     const wCnt = (res.written || []).length;
     const rmCnt = (res.removed || []).length;
-    toast(rmCnt ? t('Updated {0} file(s), removed {1} legacy file(s)', wCnt, rmCnt) : t('Updated {0} file(s)', wCnt));
+    toast(rmCnt ? azuT('slib.updated_file_s_removed_legacy_file_s', { p0: wCnt, p1: rmCnt }, 'Updated {p0} file(s), removed {p1} legacy file(s)') : azuT('slib.updated_file_s', { p0: wCnt }, 'Updated {p0} file(s)'));
     if ($('targetDir').value.trim() === res.target_dir) await inspectProject();
     if (updatesLoaded) await checkAllProjects();
   }
 
   async function previewAndApplyProject(overrideTarget) {
     const tdir = (overrideTarget || $('targetDir').value).trim();
-    if (!tdir) return toast(t('Please enter or select a target project directory'), true);
+    if (!tdir) return toast(azuT('slib.please_enter_or_select_a_target_proj', 'Please enter or select a target project directory'), true);
     let pmap;
     try {
       pmap = overrideTarget ? undefined : parsePathMapInput();
@@ -520,38 +520,38 @@
       const diff = await apiPost('/api/lib/project/preview', payload);
       const changedFiles = (diff.files || []).filter((f) => f.status !== 'unchanged');
       const orphanCnt = (!diff.remove_orphans && Array.isArray(diff.orphaned_files)) ? diff.orphaned_files.length : 0;
-      const orphanNote = orphanCnt ? (' ' + t('({0} deselected legacy file(s) kept)', orphanCnt)) : '';
+      const orphanNote = orphanCnt ? (' ' + azuT('slib.deselected_legacy_file_s_kept', { p0: orphanCnt }, '({p0} deselected legacy file(s) kept)')) : '';
       if (!changedFiles.length) {
         if (orphanCnt) {
           showApplyResult(() => ({
-            title: t('Detected {0} untracked legacy file(s)', orphanCnt),
+            title: azuT('slib.detected_untracked_legacy_file_s', { p0: orphanCnt }, 'Detected {p0} untracked legacy file(s)'),
             lines: diff.orphaned_files.map((f) => '[ORPHAN]  ' + f),
           }));
         }
-        toast(t('Target project is already up to date.') + orphanNote);
+        toast(azuT('slib.target_project_is_already_up_to_date', 'Target project is already up to date.') + orphanNote);
         return;
       }
       if (window.AzuDiffUI && typeof window.AzuDiffUI.openReviewModal === 'function') {
-        const items = window.AzuDiffUI.buildFileReviewItems(changedFiles, { localModifiedTag: t('[Local Modified]') + ' ' });
+        const items = window.AzuDiffUI.buildFileReviewItems(changedFiles, { localModifiedTag: azuT('slib.local_modified', '[Local Modified]') + ' ' });
         const review = await window.AzuDiffUI.openReviewModal({
-          title: t('Shared Library Apply Preview ({0} · {1} -> {2})', formatModeLabel(diff.mode), diff.current_version, diff.latest_version) + orphanNote,
+          title: azuT('slib.shared_library_apply_preview', { p0: formatModeLabel(diff.mode), p1: diff.current_version, p2: diff.latest_version }, 'Shared Library Apply Preview ({p0} · {p1} -> {p2})') + orphanNote,
           items,
-          confirmText: t('Apply Selected Updates (Auto Backup)'),
-          cancelText: t('Cancel'),
+          confirmText: azuT('common.shared.apply_selected_updates_auto_back', 'Apply Selected Updates (Auto Backup)'),
+          cancelText: azuT('common.action.cancel', 'Cancel'),
         });
         if (!review || !review.accepted.length) return;
         await commitApply(payload, review.accepted.map((x) => x.id));
         return;
       }
       window.AzuDiffUI.openDiffModal({
-        title: t('Shared Library Apply Preview ({0} file(s))', diff.changed_count) + orphanNote,
+        title: azuT('slib.shared_library_apply_preview_file_s', { p0: diff.changed_count }, 'Shared Library Apply Preview ({p0} file(s))') + orphanNote,
         subtitle: formatModeLabel(diff.mode) + ' · ' + diff.current_version + ' -> ' + diff.latest_version,
         files: diff.files,
-        confirmLabel: t('Apply Updates (Auto Backup)'),
+        confirmLabel: azuT('slib.apply_updates_auto_backup', 'Apply Updates (Auto Backup)'),
         onConfirm: () => commitApply(payload, null),
       });
     } catch (err) {
-      toast(err.message || t('Preview/apply failed'), true);
+      toast(err.message || azuT('slib.preview_apply_failed', 'Preview/apply failed'), true);
     }
   }
 
@@ -564,7 +564,7 @@
       lastUpdatesData = d;
       renderUpdatesTable(d);
     } catch (err) {
-      tb.innerHTML = '<tr><td colspan="6" class="hint">' + esc(err.message || t('Scan failed')) + '</td></tr>';
+      tb.innerHTML = '<tr><td colspan="6" class="hint">' + esc(err.message || azuT('common.shared.scan_failed', 'Scan failed')) + '</td></tr>';
     }
   }
 
@@ -580,23 +580,23 @@
     }
     const rows = d.repos || [];
     if (!rows.length) {
-      tb.innerHTML = '<tr><td colspan="6" class="hint" translate="no">' + esc(t('No tracked repositories registered in Workflow Setup Wizard yet.')) + '</td></tr>';
+      tb.innerHTML = '<tr><td colspan="6" class="hint" translate="no">' + esc(azuT('slib.no_tracked_repositories_registered_i', 'No tracked repositories registered in Workflow Setup Wizard yet.')) + '</td></tr>';
       return;
     }
     tb.innerHTML = rows.map((r, idx) => {
       const modeBadge = renderModeBadge(r.mode, r.mode === 'none' ? 'badge' : 'badge accent');
-      let st = '<span class="badge ok status-dot" translate="no">' + esc(t('Up to date')) + '</span>';
-      if (!r.exists) st = '<span class="badge err status-dot" translate="no">' + esc(t('Missing directory')) + '</span>';
-      else if (r.mode === 'none') st = '<span class="badge" translate="no">' + esc(t('Not attached')) + '</span>';
-      else if (r.mode === 'bridge') st = '<span class="badge accent" translate="no">' + esc(t('Dynamic bridge')) + '</span>';
-      else if (r.outdated) st = '<span class="badge warn" translate="no">' + esc(t('{0} file(s) to update', r.changed_count)) + '</span>';
+      let st = '<span class="badge ok status-dot" translate="no">' + esc(azuT('common.shared.up_to_date', 'Up to date')) + '</span>';
+      if (!r.exists) st = '<span class="badge err status-dot" translate="no">' + esc(azuT('slib.missing_directory', 'Missing directory')) + '</span>';
+      else if (r.mode === 'none') st = '<span class="badge" translate="no">' + esc(azuT('slib.not_attached', 'Not attached')) + '</span>';
+      else if (r.mode === 'bridge') st = '<span class="badge accent" translate="no">' + esc(azuT('slib.dynamic_bridge', 'Dynamic bridge')) + '</span>';
+      else if (r.outdated) st = '<span class="badge warn" translate="no">' + esc(azuT('slib.file_s_to_update_2', { p0: r.changed_count }, '{p0} file(s) to update')) + '</span>';
       const modCnt = (r.locally_modified || []).length;
-      const modCell = modCnt ? ('<span class="badge warn" translate="no">' + esc(t('{0} file(s)', modCnt)) + '</span>') : '<span class="hint">0</span>';
+      const modCell = modCnt ? ('<span class="badge warn" translate="no">' + esc(azuT('slib.file_s', { p0: modCnt }, '{p0} file(s)')) + '</span>') : '<span class="hint">0</span>';
       const actions = r.exists
         ? ('<div class="row">' +
-            '<button type="button" class="azu-btn small act-open-proj" data-dir="' + esc(r.target_dir) + '" translate="no">' + esc(t('Configure')) + '</button>' +
+            '<button type="button" class="azu-btn small act-open-proj" data-dir="' + esc(r.target_dir) + '" translate="no">' + esc(azuT('slib.configure', 'Configure')) + '</button>' +
             ((r.mode === 'vendor' || r.mode === 'hybrid') && r.outdated
-              ? '<button type="button" class="azu-btn small primary act-sync-one" data-dir="' + esc(r.target_dir) + '" translate="no">' + esc(t('Sync')) + '</button>'
+              ? '<button type="button" class="azu-btn small primary act-sync-one" data-dir="' + esc(r.target_dir) + '" translate="no">' + esc(azuT('slib.sync', 'Sync')) + '</button>'
               : '') +
            '</div>')
         : '<span class="hint">-</span>';
@@ -628,64 +628,64 @@
     }
     let lastDiff = null;
     window.azuOpenStepperModal({
-      title: t('Batch 3-Way Sync Wizard'),
-      subtitle: t('Scan all managed projects, inspect 3-way diffs, then sync with automatic backup'),
+      title: azuT('slib.batch_3_way_sync_wizard', 'Batch 3-Way Sync Wizard'),
+      subtitle: azuT('slib.scan_all_managed_projects_inspect_3', 'Scan all managed projects, inspect 3-way diffs, then sync with automatic backup'),
       steps: [
         {
-          id: '1', num: '1', title: t('Scan Managed Projects'),
-          badge: t('Pending'),
-          bodyHtml: `<div id="slWizScanBox" style="font-size:12px;color:var(--muted);">${esc(t('Scanning managed repositories...'))}</div>`,
-          actionsHtml: `<button type="button" class="azu-btn small" id="slWizRescanBtn">${esc(t('Rescan'))}</button>`,
+          id: '1', num: '1', title: azuT('slib.scan_managed_projects', 'Scan Managed Projects'),
+          badge: azuT('common.shared.pending', 'Pending'),
+          bodyHtml: `<div id="slWizScanBox" style="font-size:12px;color:var(--muted);">${esc(azuT('slib.scanning_managed_repositories', 'Scanning managed repositories...'))}</div>`,
+          actionsHtml: `<button type="button" class="azu-btn small" id="slWizRescanBtn">${esc(azuT('common.shared.rescan', 'Rescan'))}</button>`,
         },
         {
-          id: '2', num: '2', title: t('Preview Cross-Repo Diff'),
-          badge: t('Pending'),
-          bodyHtml: `<div id="slWizDiffInfo" style="font-size:12px;color:var(--muted);">${esc(t('Generate a unified diff across all outdated repositories before writing.'))}</div>`,
-          actionsHtml: `<button type="button" class="azu-btn small primary" id="slWizPreviewBtn">${esc(t('Preview All Changes'))}</button>`,
+          id: '2', num: '2', title: azuT('slib.preview_cross_repo_diff', 'Preview Cross-Repo Diff'),
+          badge: azuT('common.shared.pending', 'Pending'),
+          bodyHtml: `<div id="slWizDiffInfo" style="font-size:12px;color:var(--muted);">${esc(azuT('slib.generate_a_unified_diff_across_all_o', 'Generate a unified diff across all outdated repositories before writing.'))}</div>`,
+          actionsHtml: `<button type="button" class="azu-btn small primary" id="slWizPreviewBtn">${esc(azuT('slib.preview_all_changes', 'Preview All Changes'))}</button>`,
         },
         {
-          id: '3', num: '3', title: t('Execute Batch Sync'),
-          badge: t('Pending'),
-          bodyHtml: `<div style="font-size:12px;color:var(--muted);">${esc(t('Preserves each project packs and path_map, skips bridge repos, and creates automatic backups.'))}</div>`,
-          actionsHtml: `<button type="button" class="azu-btn small primary" id="slWizApplyBtn">${esc(t('Confirm Batch Sync (Auto Backup)'))}</button>`,
+          id: '3', num: '3', title: azuT('slib.execute_batch_sync', 'Execute Batch Sync'),
+          badge: azuT('common.shared.pending', 'Pending'),
+          bodyHtml: `<div style="font-size:12px;color:var(--muted);">${esc(azuT('slib.preserves_each_project_packs_and_pat', 'Preserves each project packs and path_map, skips bridge repos, and creates automatic backups.'))}</div>`,
+          actionsHtml: `<button type="button" class="azu-btn small primary" id="slWizApplyBtn">${esc(azuT('slib.confirm_batch_sync_auto_backup', 'Confirm Batch Sync (Auto Backup)'))}</button>`,
         },
       ],
       rightTabs: [
-        { id: 'files', label: t('Changed Files'), html: `<div id="slWizFilesBox" style="padding:12px;font-size:12px;color:var(--muted);">${esc(t('No preview generated yet.'))}</div>` },
+        { id: 'files', label: azuT('slib.changed_files', 'Changed Files'), html: `<div id="slWizFilesBox" style="padding:12px;font-size:12px;color:var(--muted);">${esc(azuT('slib.no_preview_generated_yet', 'No preview generated yet.'))}</div>` },
       ],
       onMount: (ctl) => {
         const q = (id) => ctl.el.querySelector('#' + id);
         const doScan = async () => {
-          ctl.setStep('1', { state: 'run', badge: t('Scanning...') });
+          ctl.setStep('1', { state: 'run', badge: azuT('common.shared.scanning', 'Scanning...') });
           try {
             const d = await apiPost('/api/lib/check-all', {});
             const items = d.projects || d.items || [];
             const outdated = items.filter(x => x.status === 'outdated' || x.outdated || x.has_updates || x.status === 'conflict');
             const conflicts = items.filter(x => x.status === 'conflict' || x.has_conflicts);
-            q('slWizScanBox').innerHTML = `${esc(t('Scanned'))}: <strong>${items.length}</strong> · ${esc(t('Outdated'))}: <strong>${outdated.length}</strong> · ${esc(t('Conflicts'))}: <strong>${conflicts.length}</strong>`;
+            q('slWizScanBox').innerHTML = `${esc(azuT('slib.scanned', 'Scanned'))}: <strong>${items.length}</strong> · ${esc(azuT('slib.outdated', 'Outdated'))}: <strong>${outdated.length}</strong> · ${esc(azuT('slib.conflicts', 'Conflicts'))}: <strong>${conflicts.length}</strong>`;
             ctl.setStep('1', { state: 'ok', badge: `${outdated.length}/${items.length}`, badgeCls: outdated.length ? 'warn' : 'ok' });
             ctl.appendLog(`check-all: ${items.length} projects, ${outdated.length} outdated, ${conflicts.length} conflicts`);
             return true;
           } catch (err) {
-            ctl.setStep('1', { state: 'err', badge: t('Failed'), badgeCls: 'warn' });
+            ctl.setStep('1', { state: 'err', badge: azuT('common.shared.failed', 'Failed'), badgeCls: 'warn' });
             ctl.appendLog(err.message || String(err));
             return false;
           }
         };
         const doPreview = async () => {
-          ctl.setStep('2', { state: 'run', badge: t('Previewing...') });
+          ctl.setStep('2', { state: 'run', badge: azuT('slib.previewing', 'Previewing...') });
           try {
             const diff = await apiPost('/api/lib/preview-all', {});
             lastDiff = diff;
             const files = diff.files || [];
             if (!diff.has_changes) {
-              q('slWizDiffInfo').textContent = t('All vendor/hybrid projects are already up to date.');
-              q('slWizFilesBox').innerHTML = `<div style="color:var(--ok);">${esc(t('All vendor/hybrid projects are already up to date.'))}</div>`;
-              ctl.setStep('2', { state: 'ok', badge: t('Up to date'), badgeCls: 'ok' });
-              ctl.setTermState(t('Up to date'), 'ok');
+              q('slWizDiffInfo').textContent = azuT('slib.all_vendor_hybrid_projects_are_alrea', 'All vendor/hybrid projects are already up to date.');
+              q('slWizFilesBox').innerHTML = `<div style="color:var(--ok);">${esc(azuT('slib.all_vendor_hybrid_projects_are_alrea', 'All vendor/hybrid projects are already up to date.'))}</div>`;
+              ctl.setStep('2', { state: 'ok', badge: azuT('common.shared.up_to_date', 'Up to date'), badgeCls: 'ok' });
+              ctl.setTermState(azuT('common.shared.up_to_date', 'Up to date'), 'ok');
               return false;
             }
-            q('slWizDiffInfo').textContent = t('Batch Sync Preview ({0} repo(s) / {1} file(s))', diff.target_count, diff.changed_count);
+            q('slWizDiffInfo').textContent = azuT('slib.batch_sync_preview_repo_s_file_s', { p0: diff.target_count, p1: diff.changed_count }, 'Batch Sync Preview ({p0} repo(s) / {p1} file(s))');
             q('slWizFilesBox').innerHTML = files.slice(0, 80).map(f =>
               `<div class="mono" style="font-size:11.5px;padding:3px 0;border-bottom:1px solid var(--border);">${esc(f.path || f.rel_path || '')} <span style="color:var(--muted);">(${esc(f.status || 'mod')})</span></div>`
             ).join('');
@@ -693,25 +693,25 @@
             ctl.appendLog(`preview-all: ${diff.target_count} repos, ${diff.changed_count} files (+${diff.added_total} / -${diff.removed_total})`);
             return true;
           } catch (err) {
-            ctl.setStep('2', { state: 'err', badge: t('Failed'), badgeCls: 'warn' });
+            ctl.setStep('2', { state: 'err', badge: azuT('common.shared.failed', 'Failed'), badgeCls: 'warn' });
             ctl.appendLog(err.message || String(err));
             return false;
           }
         };
         const doSync = async () => {
-          ctl.setStep('3', { state: 'run', badge: t('Syncing...') });
-          ctl.setTermState(t('Syncing...'), 'run');
+          ctl.setStep('3', { state: 'run', badge: azuT('slib.syncing', 'Syncing...') });
+          ctl.setTermState(azuT('slib.syncing', 'Syncing...'), 'run');
           try {
             const res = await apiPost('/api/lib/sync-all', {});
             ctl.setStep('3', { state: 'ok', badge: `${res.updated_count || 0} repos`, badgeCls: 'ok' });
-            ctl.appendLog(t('Batch sync complete: updated {0} repo(s)', res.updated_count || 0));
-            ctl.setTermState(t('Done'), 'ok');
-            toast(t('Batch sync complete: updated {0} repo(s)', res.updated_count || 0));
+            ctl.appendLog(azuT('slib.batch_sync_complete_updated_repo_s', { p0: res.updated_count || 0 }, 'Batch sync complete: updated {p0} repo(s)'));
+            ctl.setTermState(azuT('common.shared.done', 'Done'), 'ok');
+            toast(azuT('slib.batch_sync_complete_updated_repo_s', { p0: res.updated_count || 0 }, 'Batch sync complete: updated {p0} repo(s)'));
             await checkAllProjects();
           } catch (err) {
-            ctl.setStep('3', { state: 'err', badge: t('Failed'), badgeCls: 'warn' });
+            ctl.setStep('3', { state: 'err', badge: azuT('common.shared.failed', 'Failed'), badgeCls: 'warn' });
             ctl.appendLog(err.message || String(err));
-            ctl.setTermState(t('Failed'), 'warn');
+            ctl.setTermState(azuT('common.shared.failed', 'Failed'), 'warn');
           }
         };
         q('slWizRescanBtn').onclick = doScan;
@@ -727,24 +727,24 @@
       const diff = await apiPost('/api/lib/preview-all', {});
       const skipList = diff.skipped_bridge || [];
       if (!diff.has_changes) {
-        const sk = skipList.length ? (' ' + t('(skipped {0} pure bridge repo(s))', skipList.length)) : '';
-        toast(t('All vendor/hybrid projects are already up to date.') + sk);
+        const sk = skipList.length ? (' ' + azuT('slib.skipped_pure_bridge_repo_s', { p0: skipList.length }, '(skipped {p0} pure bridge repo(s))')) : '';
+        toast(azuT('slib.all_vendor_hybrid_projects_are_alrea', 'All vendor/hybrid projects are already up to date.') + sk);
         return;
       }
-      const skipNote = skipList.length ? (' · ' + t('skipped bridge: {0}', skipList.join(', '))) : '';
+      const skipNote = skipList.length ? (' · ' + azuT('slib.skipped_bridge', { p0: skipList.join(', ') }, 'skipped bridge: {p0}')) : '';
       window.AzuDiffUI.openDiffModal({
-        title: t('Batch Sync Preview ({0} repo(s) / {1} file(s))', diff.target_count, diff.changed_count),
+        title: azuT('slib.batch_sync_preview_repo_s_file_s', { p0: diff.target_count, p1: diff.changed_count }, 'Batch Sync Preview ({p0} repo(s) / {p1} file(s))'),
         subtitle: '+' + diff.added_total + ' / -' + diff.removed_total + skipNote,
         files: diff.files,
-        confirmLabel: t('Confirm Batch Sync (Auto Backup)'),
+        confirmLabel: azuT('slib.confirm_batch_sync_auto_backup', 'Confirm Batch Sync (Auto Backup)'),
         onConfirm: async () => {
           const res = await apiPost('/api/lib/sync-all', {});
-          toast(t('Batch sync complete: updated {0} repo(s)', res.updated_count));
+          toast(azuT('slib.batch_sync_complete_updated_repo_s', { p0: res.updated_count }, 'Batch sync complete: updated {p0} repo(s)'));
           await checkAllProjects();
         },
       });
     } catch (err) {
-      toast(err.message || t('Batch preview failed'), true);
+      toast(err.message || azuT('slib.batch_preview_failed', 'Batch preview failed'), true);
     }
   }
 
@@ -755,13 +755,13 @@
     if (d.update_available) {
       banner.className = 'banner warn';
       banner.innerHTML =
-        '<div><strong translate="no">' + esc(t('New release available:')) + '</strong> <span translate="no">' + esc(d.current || '-') + ' -> <strong>' + esc(d.latest || '-') + '</strong></span></div>' +
-        (d.url ? '<a class="azu-btn small primary" href="' + esc(d.url) + '" target="_blank" rel="noopener noreferrer" translate="no">' + esc(t('Open Release')) + '</a>' : '');
+        '<div><strong translate="no">' + esc(azuT('slib.new_release_available', 'New release available:')) + '</strong> <span translate="no">' + esc(d.current || '-') + ' -> <strong>' + esc(d.latest || '-') + '</strong></span></div>' +
+        (d.url ? '<a class="azu-btn small primary" href="' + esc(d.url) + '" target="_blank" rel="noopener noreferrer" translate="no">' + esc(azuT('slib.open_release', 'Open Release')) + '</a>' : '');
     } else {
       banner.className = 'banner ok';
       const cur = d.current || catalogData.version || '-';
-      const detail = d.latest ? t('Local {0} (latest release: {1})', cur, d.latest) : t('Local {0} (no release info)', cur);
-      banner.innerHTML = '<div><strong translate="no">' + esc(t('Remote Version Check:')) + '</strong> <span translate="no">' + esc(detail) + '</span></div>';
+      const detail = d.latest ? azuT('slib.local_latest_release', { p0: cur, p1: d.latest }, 'Local {p0} (latest release: {p1})') : azuT('slib.local_no_release_info', { p0: cur }, 'Local {p0} (no release info)');
+      banner.innerHTML = '<div><strong translate="no">' + esc(azuT('slib.remote_version_check', 'Remote Version Check:')) + '</strong> <span translate="no">' + esc(detail) + '</span></div>';
     }
   }
 
@@ -772,7 +772,7 @@
       renderRemoteBanner(d);
       if (force) switchTab('updates');
     } catch (err) {
-      if (force) toast(err.message || t('Unable to reach GitHub Releases'), true);
+      if (force) toast(err.message || azuT('slib.unable_to_reach_github_releases', 'Unable to reach GitHub Releases'), true);
     }
   }
 
@@ -785,7 +785,7 @@
       renderAttachModGrid();
       updateSelBar();
     } catch (err) {
-      toast(err.message || t('Failed to load module catalog'), true);
+      toast(err.message || azuT('slib.failed_to_load_module_catalog', 'Failed to load module catalog'), true);
     }
   }
 
@@ -840,9 +840,9 @@
   }
   $('btnCopySnip').addEventListener('click', () => {
     window.azuCopyWithReset('btnCopySnip', $('snipCode').textContent, {
-      copiedText: t('Copied'),
-      failedText: t('Copy failed'),
-      resetText: t('Copy Code'),
+      copiedText: azuT('slib.copied', 'Copied'),
+      failedText: azuT('common.shared.copy_failed', 'Copy failed'),
+      resetText: azuT('common.shared.copy_code', 'Copy Code'),
     });
   });
   window.azuBindBrowseFolder($('btnBrowseDir'), $('targetDir'), inspectProject);

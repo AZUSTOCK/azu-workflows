@@ -2643,8 +2643,15 @@ def gh_edit_release_notes(target_dir: str | Path, tag: str, notes: str) -> dict:
     return {"ok": True, "tag": clean_tag, "notes": body, "url": out.strip()}
 
 
-def gh_delete_draft_release(target_dir: str | Path, tag: str, *, cleanup_tag: bool = False) -> dict:
-    """Delete a GitHub Draft Release via local gh CLI (refuses to delete published releases)."""
+def gh_delete_release(
+    target_dir: str | Path,
+    tag: str,
+    *,
+    allow_published: bool = False,
+    cleanup_tag: bool = False,
+    delete_local_tag: bool = False,
+) -> dict:
+    """Delete a GitHub Release via local gh CLI, with optional remote & local Git tag cleanup."""
     root, clean_tag, err = _resolve_release_root_and_tag(target_dir, tag)
     if root is None:
         return {"ok": False, "error": err}
@@ -2655,7 +2662,8 @@ def gh_delete_draft_release(target_dir: str | Path, tag: str, *, cleanup_tag: bo
         info = json.loads(vout or "{}")
     except Exception:
         info = {}
-    if not info.get("isDraft"):
+    is_draft = bool(info.get("isDraft"))
+    if not allow_published and not is_draft:
         return {"ok": False, "error": f"Release {clean_tag} is already published; only draft releases can be deleted here."}
     cmd = ["release", "delete", clean_tag, "--yes"]
     if cleanup_tag:
@@ -2663,7 +2671,30 @@ def gh_delete_draft_release(target_dir: str | Path, tag: str, *, cleanup_tag: bo
     rc, out, stderr = _run_gh(root, cmd, timeout=30)
     if rc != 0:
         return {"ok": False, "error": (stderr or out or "gh release delete failed").strip()}
-    return {"ok": True, "tag": clean_tag, "cleanup_tag": bool(cleanup_tag), "output": (out or stderr).strip()}
+    local_tag_deleted = False
+    local_tag_error = ""
+    if delete_local_tag:
+        chk_rc, _, _ = _run_git(root, ["rev-parse", "--verify", "--quiet", f"refs/tags/{clean_tag}"], timeout=10)
+        if chk_rc == 0:
+            drc, dout, derr = _run_git(root, ["tag", "-d", clean_tag], timeout=15)
+            if drc == 0:
+                local_tag_deleted = True
+            else:
+                local_tag_error = (derr or dout or "git tag -d failed").strip()
+    return {
+        "ok": True,
+        "tag": clean_tag,
+        "was_draft": is_draft,
+        "cleanup_tag": bool(cleanup_tag),
+        "local_tag_deleted": local_tag_deleted,
+        "local_tag_error": local_tag_error,
+        "output": (out or stderr).strip(),
+    }
+
+
+def gh_delete_draft_release(target_dir: str | Path, tag: str, *, cleanup_tag: bool = False) -> dict:
+    """Delete a GitHub Draft Release via local gh CLI (refuses to delete published releases)."""
+    return gh_delete_release(target_dir, tag, allow_published=False, cleanup_tag=cleanup_tag, delete_local_tag=False)
 
 
 _GH_REPO_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)?$")
@@ -3263,7 +3294,7 @@ def _extract_exec_steps(steps_meta: list[dict] | None) -> list[dict]:
         exec_steps.append({
             "name": sname,
             "low": sname.lower(),
-            "number": int(st.get("number") or (idx + 1)),
+            "number": int(st["number"]) if str(st.get("number") or "").isdigit() else (idx + 1),
             "start_s": _parse_iso_epoch(started),
             "end_s": _parse_iso_epoch(str(st.get("completedAt") or "")),
         })
@@ -3802,6 +3833,9 @@ _GIT_WB_POST_ROUTES = {
     "/api/git-wb/gh-release-publish": lambda t, d: gh_publish_release(t, _p_str(d, "tag")),
     "/api/git-wb/gh-release-edit-notes": lambda t, d: gh_edit_release_notes(t, _p_str(d, "tag"), _p_str(d, "notes")),
     "/api/git-wb/gh-release-delete-draft": lambda t, d: gh_delete_draft_release(t, _p_str(d, "tag"), cleanup_tag=_p_bool(d, "cleanup_tag")),
+    "/api/git-wb/gh-release-delete": lambda t, d: gh_delete_release(
+        t, _p_str(d, "tag"), allow_published=True, cleanup_tag=_p_bool(d, "cleanup_tag"), delete_local_tag=_p_bool(d, "delete_local_tag")
+    ),
     "/api/git-wb/gh-status": lambda t, d: tool_runtime.get_gh_status(t),
     "/api/git-wb/gh-job-start": lambda t, d: tool_runtime.start_gh_setup_job(_p_str(d, "action"), t),
     "/api/git-wb/gh-job-poll": lambda t, d: tool_runtime.poll_gh_setup_job(_p_str(d, "job_id"), _p_int(d, "offset")),

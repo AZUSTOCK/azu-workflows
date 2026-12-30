@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta name="azu-base-ui" content="1" />
-  <title>AZUSTOCK · Repo Docs Studio（README 與 LICENSE 生成器）</title>
+  <title data-i18n="docs.ui.azustock_repo_docs_studio_readme_lic">AZUSTOCK · Repo Docs Studio（README 與 LICENSE 生成器）</title>
   <style>
     html, body { height: 100vh; margin: 0; overflow: hidden; }
     body.rds-body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
@@ -333,22 +333,22 @@
   <header class="rds-topbar">
     <h1 class="rds-brand"><span data-svg="doc"></span><span>Repo Docs Studio</span></h1>
     <div class="rds-dir-wrap">
-      <input id="targetDir" class="azu-input mono" placeholder="輸入目標專案目錄路徑…" />
-      <button type="button" id="browseDirBtn" class="azu-btn small" title="瀏覽選擇目標專案資料夾"><span data-svg="folder"></span><span>瀏覽…</span></button>
+      <input id="targetDir" class="azu-input mono" placeholder="輸入目標專案目錄路徑…" data-i18n-placeholder="docs.ui.enter_target_repository_directory_pa" />
+      <button type="button" id="browseDirBtn" class="azu-btn small" title="瀏覽選擇目標專案資料夾" data-i18n-title="docs.ui.browse_target_project_folder"><span data-svg="folder"></span><span data-i18n="common.shared.browse">瀏覽…</span></button>
     </div>
-    <div id="detectSummaryBar" class="rds-status-bar">正在初始化…</div>
+    <div id="detectSummaryBar" class="rds-status-bar" data-i18n="docs.ui.initializing">正在初始化…</div>
     <div class="rds-top-actions">
       <div class="azu-more-drawer" data-azu-drawer>
         <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> 更多</button>
-        <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
-          <button type="button" id="copyPreviewBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製目前內容</span></button>
-          <button type="button" id="downloadPreviewBtn" class="azu-btn small"><span data-svg="download"></span><span>下載目前檔案</span></button>
-          <button type="button" id="scanTreeBtn" class="azu-btn small"><span data-svg="folder"></span><span>重新掃描目錄樹</span></button>
+        <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作" data-i18n-aria="common.shared.more_actions">
+          <button type="button" id="copyPreviewBtn" class="azu-btn small"><span data-svg="copy"></span><span data-i18n="docs.ui.copy_current_content">複製目前內容</span></button>
+          <button type="button" id="downloadPreviewBtn" class="azu-btn small"><span data-svg="download"></span><span data-i18n="docs.ui.download_current_file">下載目前檔案</span></button>
+          <button type="button" id="scanTreeBtn" class="azu-btn small"><span data-svg="folder"></span><span data-i18n="docs.ui.rescan_directory_tree">重新掃描目錄樹</span></button>
         </div>
       </div>
-      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="repo-docs-studio"><span data-svg="book"></span><span>使用指南</span></button>
-      <button type="button" id="detectBtn" class="azu-btn small"><span data-svg="refresh"></span><span>重新偵測</span></button>
-      <button type="button" id="writeBtn" class="azu-btn small primary"><span data-svg="save"></span><span id="writeBtnLabel">寫入 README</span></button>
+      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="repo-docs-studio"><span data-svg="book"></span><span data-i18n="common.shared.guide">使用指南</span></button>
+      <button type="button" id="detectBtn" class="azu-btn small"><span data-svg="refresh"></span><span data-i18n="common.shared.re_detect">重新偵測</span></button>
+      <button type="button" id="writeBtn" class="azu-btn small primary"><span data-svg="save"></span><span id="writeBtnLabel" data-i18n="docs.ui.write_readme">寫入 README</span></button>
     </div>
   </header>
 
@@ -357,7 +357,7 @@
     <!-- Left VLS-style sidebar -->
     <aside class="rds-sidebar" id="rdsSidebar">
       <div class="rds-side-head">
-        <div class="rds-side-tabs" role="tablist" aria-label="編輯模式">
+        <div class="rds-side-tabs" role="tablist" aria-label="編輯模式" data-i18n-aria="docs.ui.edit_mode">
           <button type="button" class="rds-side-tab active" id="tabReadmeBtn" data-mode="readme" role="tab" aria-selected="true">
             <span data-svg="doc"></span><span>README (<span id="cntBlocks">7</span>)</span>
           </button>
@@ -365,7 +365,7 @@
             <span data-svg="tag"></span><span>LICENSE</span>
           </button>
         </div>
-        <button type="button" class="rds-side-collapse-btn" id="sideCollapseBtn" title="收合側欄" aria-label="收合側欄">
+        <button type="button" class="rds-side-collapse-btn" id="sideCollapseBtn" title="收合側欄" data-i18n-title="common.shared.hide_sidebar" aria-label="收合側欄" data-i18n-aria="common.shared.hide_sidebar">
           <span data-svg="arrowLeft"></span>
         </button>
       </div>
@@ -373,18 +373,18 @@
       <!-- Pinned non-scrolling README toolbar -->
       <div id="rdsReadmeToolbar" class="rds-side-toolbar">
         <div class="rds-opts-acts">
-          <button type="button" id="undoBtn" class="azu-btn xs rds-icon-btn" title="復原 (Ctrl+Z)" aria-label="復原" disabled><span data-svg="undo"></span></button>
-          <button type="button" id="redoBtn" class="azu-btn xs rds-icon-btn" title="重做 (Ctrl+Y / Ctrl+Shift+Z)" aria-label="重做" disabled><span data-svg="redo"></span></button>
-          <button type="button" id="expandAllBlocksBtn" class="azu-btn xs" title="展開全部積木">全展</button>
-          <button type="button" id="collapseAllBlocksBtn" class="azu-btn xs" title="收合全部積木">全收</button>
-          <button type="button" id="togglePaletteBtn" class="azu-btn xs primary" style="margin-left:auto;" aria-expanded="false"><span data-svg="plus"></span><span>積木庫</span></button>
+          <button type="button" id="undoBtn" class="azu-btn xs rds-icon-btn" title="復原 (Ctrl+Z)" data-i18n-title="common.shared.undo_ctrl_z" aria-label="復原" data-i18n-aria="common.shared.undo" disabled><span data-svg="undo"></span></button>
+          <button type="button" id="redoBtn" class="azu-btn xs rds-icon-btn" title="重做 (Ctrl+Y / Ctrl+Shift+Z)" data-i18n-title="docs.ui.redo_ctrl_y_ctrl_shift_z" aria-label="重做" data-i18n-aria="common.shared.redo" disabled><span data-svg="redo"></span></button>
+          <button type="button" id="expandAllBlocksBtn" class="azu-btn xs" title="展開全部積木" data-i18n-title="docs.ui.expand_all_blocks" data-i18n="docs.ui.expand">全展</button>
+          <button type="button" id="collapseAllBlocksBtn" class="azu-btn xs" title="收合全部積木" data-i18n-title="docs.ui.collapse_all_blocks" data-i18n="docs.ui.collapse">全收</button>
+          <button type="button" id="togglePaletteBtn" class="azu-btn xs primary" style="margin-left:auto;" aria-expanded="false"><span data-svg="plus"></span><span data-i18n="docs.ui.blocks">積木庫</span></button>
         </div>
         <div class="rds-opts-row">
-          <label class="azu-chk-row" title="僅寫入 README 中既有 <!-- azu:xxx:start/end --> 標記區塊，保留手寫內容">
+          <label class="azu-chk-row" title="僅寫入 README 中既有 <!-- azu:xxx:start/end --> 標記區塊，保留手寫內容" data-i18n-title="docs.ui.partial_marker_title">
             <input type="checkbox" id="partialUpdateCb" />
-            <span>僅更新標記區塊</span>
+            <span data-i18n="docs.ui.update_marker_blocks_only">僅更新標記區塊</span>
           </label>
-          <span id="editingLangPill" class="azu-pill" title="右側切換 README 語系分頁即可獨立編輯該語系內文">編輯：en</span>
+          <span id="editingLangPill" class="azu-pill" title="右側切換 README 語系分頁即可獨立編輯該語系內文" data-i18n-title="docs.ui.switch_readme_language_tabs_on_the_r" data-i18n="docs.ui.editing_en">編輯：en</span>
         </div>
       </div>
 
@@ -392,16 +392,16 @@
       <div id="rdsPrecheckBar" class="rds-precheck-bar" role="status" hidden></div>
 
       <!-- Content Studio style draggable/clickable block palette (pinned above scrollable list) -->
-      <div id="rdsPaletteTray" class="rds-palette-tray" aria-label="積木庫">
-        <div class="rds-palette-cat">快速版面範本（一鍵套用積木組合）</div>
+      <div id="rdsPaletteTray" class="rds-palette-tray" aria-label="積木庫" data-i18n-aria="docs.ui.blocks">
+        <div class="rds-palette-cat" data-i18n="docs.ui.quick_layout_presets_one_click_block">快速版面範本（一鍵套用積木組合）</div>
         <div class="rds-preset-row" id="rdsTemplatePresets">
-          <button type="button" class="azu-btn xs" data-tpl-preset="minimal" title="標題、Badges、安裝與授權">簡潔版</button>
-          <button type="button" class="azu-btn xs" data-tpl-preset="standard" title="7 個標準核心積木">標準開源版</button>
-          <button type="button" class="azu-btn xs" data-tpl-preset="full" title="標準積木 + 使用範例、設定、貢獻、版本與 FAQ">完整文件版</button>
+          <button type="button" class="azu-btn xs" data-tpl-preset="minimal" title="標題、Badges、安裝與授權" data-i18n-title="docs.ui.header_badges_install_and_license" data-i18n="docs.ui.minimal">簡潔版</button>
+          <button type="button" class="azu-btn xs" data-tpl-preset="standard" title="7 個標準核心積木" data-i18n-title="docs.ui.k_7_standard_core_blocks" data-i18n="docs.ui.standard_open_source">標準開源版</button>
+          <button type="button" class="azu-btn xs" data-tpl-preset="full" title="標準積木 + 使用範例、設定、貢獻、版本與 FAQ" data-i18n-title="docs.ui.standard_blocks_usage_config_contrib" data-i18n="docs.ui.full_docs">完整文件版</button>
         </div>
-        <div class="rds-palette-cat">內建智能積木（點擊加入，插於選取積木下方）</div>
+        <div class="rds-palette-cat" data-i18n="docs.ui.built_in_smart_blocks_click_to_inser">內建智能積木（點擊加入，插於選取積木下方）</div>
         <div id="rdsPaletteGrid" class="rds-palette-grid"></div>
-        <div class="rds-palette-cat">自由 Markdown 積木（Content Studio 風格，可新增多個）</div>
+        <div class="rds-palette-cat" data-i18n="docs.ui.freeform_markdown_blocks_content_stu">自由 Markdown 積木（Content Studio 風格，可新增多個）</div>
         <div id="rdsMdBlockGrid" class="rds-palette-grid"></div>
       </div>
 
@@ -411,17 +411,17 @@
           <!-- Content Studio style pointer-draggable collapsible blocks -->
           <div id="sectionList" class="rds-vblock-list rds-pane-pad">
             <div class="rds-vblock open" data-block-id="header">
-              <div class="rds-vblock-head" data-block-toggle="header" title="拖曳標題列調整順序，點擊展開或收合">
-                <span class="rds-drag-grip" title="拖曳標題列調整積木順序">⠿</span>
-                <input type="checkbox" checked data-block-en="header" title="啟用／停用此積木" />
-                <span class="rds-vblock-title">標題與簡介</span>
+              <div class="rds-vblock-head" data-block-toggle="header" title="拖曳標題列調整順序，點擊展開或收合" data-i18n-title="docs.ui.drag_header_to_reorder_click_to_expa">
+                <span class="rds-drag-grip" title="拖曳標題列調整積木順序" data-i18n-title="docs.ui.drag_header_to_reorder_block">⠿</span>
+                <input type="checkbox" checked data-block-en="header" title="啟用／停用此積木" data-i18n-title="docs.ui.enable_disable_this_block" />
+                <span class="rds-vblock-title" data-i18n="docs.ui.title_summary">標題與簡介</span>
                 <span class="rds-vblock-summary" data-block-sum="header"></span>
                 <span class="rds-vblock-chev"><span data-svg="chevronRight"></span></span>
               </div>
               <div class="rds-vblock-body">
                 <div class="rds-grid-2">
                   <div class="rds-field">
-                    <label for="projectNameInp">專案名稱</label>
+                    <label for="projectNameInp" data-i18n="docs.ui.project_name">專案名稱</label>
                     <input id="projectNameInp" class="azu-input" placeholder="my-project" />
                   </div>
                   <div class="rds-field">
@@ -430,16 +430,16 @@
                   </div>
                 </div>
                 <div class="rds-field">
-                  <label for="descInp">專案簡介</label>
-                  <textarea id="descInp" class="azu-input" rows="2" placeholder="簡短說明專案用途與核心價值…"></textarea>
+                  <label for="descInp" data-i18n="docs.ui.project_description">專案簡介</label>
+                  <textarea id="descInp" class="azu-input" rows="2" placeholder="簡短說明專案用途與核心價值…" data-i18n-placeholder="docs.ui.briefly_describe_the_project_s_purpo"></textarea>
                 </div>
               </div>
             </div>
 
             <div class="rds-vblock" data-block-id="badges">
-              <div class="rds-vblock-head" data-block-toggle="badges" title="拖曳標題列調整順序，點擊展開或收合">
-                <span class="rds-drag-grip" title="拖曳標題列調整積木順序">⠿</span>
-                <input type="checkbox" checked data-block-en="badges" title="啟用／停用此積木" />
+              <div class="rds-vblock-head" data-block-toggle="badges" title="拖曳標題列調整順序，點擊展開或收合" data-i18n-title="docs.ui.drag_header_to_reorder_click_to_expa">
+                <span class="rds-drag-grip" title="拖曳標題列調整積木順序" data-i18n-title="docs.ui.drag_header_to_reorder_block">⠿</span>
+                <input type="checkbox" checked data-block-en="badges" title="啟用／停用此積木" data-i18n-title="docs.ui.enable_disable_this_block" />
                 <span class="rds-vblock-title">Shields.io Badges</span>
                 <span class="rds-vblock-summary" data-block-sum="badges"></span>
                 <span class="rds-vblock-chev"><span data-svg="chevronRight"></span></span>
@@ -456,81 +456,81 @@
             </div>
 
             <div class="rds-vblock" data-block-id="features">
-              <div class="rds-vblock-head" data-block-toggle="features" title="拖曳標題列調整順序，點擊展開或收合">
-                <span class="rds-drag-grip" title="拖曳標題列調整積木順序">⠿</span>
-                <input type="checkbox" checked data-block-en="features" title="啟用／停用此積木" />
-                <span class="rds-vblock-title">特色亮點</span>
+              <div class="rds-vblock-head" data-block-toggle="features" title="拖曳標題列調整順序，點擊展開或收合" data-i18n-title="docs.ui.drag_header_to_reorder_click_to_expa">
+                <span class="rds-drag-grip" title="拖曳標題列調整積木順序" data-i18n-title="docs.ui.drag_header_to_reorder_block">⠿</span>
+                <input type="checkbox" checked data-block-en="features" title="啟用／停用此積木" data-i18n-title="docs.ui.enable_disable_this_block" />
+                <span class="rds-vblock-title" data-i18n="docs.ui.features">特色亮點</span>
                 <span class="rds-vblock-summary" data-block-sum="features"></span>
                 <span class="rds-vblock-chev"><span data-svg="chevronRight"></span></span>
               </div>
               <div class="rds-vblock-body">
                 <div class="rds-field">
-                  <label for="featuresInp">特色亮點（每行一項）</label>
-                  <textarea id="featuresInp" class="azu-input" rows="3" placeholder="輕量零相依核心&#10;完整單元測試與 CI 檢查"></textarea>
+                  <label for="featuresInp" data-i18n="docs.ui.key_features_one_per_line">特色亮點（每行一項）</label>
+                  <textarea id="featuresInp" class="azu-input" rows="3" placeholder="輕量零相依核心&#10;完整單元測試與 CI 檢查" data-i18n-placeholder="docs.ui.lightweight_zero_dependency_core_10"></textarea>
                 </div>
               </div>
             </div>
 
             <div class="rds-vblock" data-block-id="install">
-              <div class="rds-vblock-head" data-block-toggle="install" title="拖曳標題列調整順序，點擊展開或收合">
-                <span class="rds-drag-grip" title="拖曳標題列調整積木順序">⠿</span>
-                <input type="checkbox" checked data-block-en="install" title="啟用／停用此積木" />
-                <span class="rds-vblock-title">安裝與快速開始</span>
+              <div class="rds-vblock-head" data-block-toggle="install" title="拖曳標題列調整順序，點擊展開或收合" data-i18n-title="docs.ui.drag_header_to_reorder_click_to_expa">
+                <span class="rds-drag-grip" title="拖曳標題列調整積木順序" data-i18n-title="docs.ui.drag_header_to_reorder_block">⠿</span>
+                <input type="checkbox" checked data-block-en="install" title="啟用／停用此積木" data-i18n-title="docs.ui.enable_disable_this_block" />
+                <span class="rds-vblock-title" data-i18n="docs.ui.installation_quick_start">安裝與快速開始</span>
                 <span class="rds-vblock-summary" data-block-sum="install"></span>
                 <span class="rds-vblock-chev"><span data-svg="chevronRight"></span></span>
               </div>
               <div class="rds-vblock-body">
                 <div class="rds-field">
-                  <label for="installCmdInp">安裝與快速開始指令</label>
-                  <textarea id="installCmdInp" class="azu-input mono" rows="2" placeholder="留空將依專案類型自動推斷"></textarea>
+                  <label for="installCmdInp" data-i18n="docs.ui.installation_quick_start_commands">安裝與快速開始指令</label>
+                  <textarea id="installCmdInp" class="azu-input mono" rows="2" placeholder="留空將依專案類型自動推斷" data-i18n-placeholder="docs.ui.leave_blank_to_auto_detect_by_projec"></textarea>
                 </div>
               </div>
             </div>
 
             <div class="rds-vblock" data-block-id="tree">
-              <div class="rds-vblock-head" data-block-toggle="tree" title="拖曳標題列調整順序，點擊展開或收合">
-                <span class="rds-drag-grip" title="拖曳標題列調整積木順序">⠿</span>
-                <input type="checkbox" checked data-block-en="tree" title="啟用／停用此積木" />
-                <span class="rds-vblock-title">專案目錄樹</span>
+              <div class="rds-vblock-head" data-block-toggle="tree" title="拖曳標題列調整順序，點擊展開或收合" data-i18n-title="docs.ui.drag_header_to_reorder_click_to_expa">
+                <span class="rds-drag-grip" title="拖曳標題列調整積木順序" data-i18n-title="docs.ui.drag_header_to_reorder_block">⠿</span>
+                <input type="checkbox" checked data-block-en="tree" title="啟用／停用此積木" data-i18n-title="docs.ui.enable_disable_this_block" />
+                <span class="rds-vblock-title" data-i18n="docs.ui.project_structure">專案目錄樹</span>
                 <span class="rds-vblock-summary" data-block-sum="tree"></span>
                 <span class="rds-vblock-chev"><span data-svg="chevronRight"></span></span>
               </div>
               <div class="rds-vblock-body">
                 <div class="rds-inline-row">
-                  <span>自動掃描專案頂層結構</span>
-                  <button type="button" id="scanTreeInlineBtn" class="azu-btn xs"><span data-svg="folder"></span><span>重新掃描目錄樹</span></button>
+                  <span data-i18n="docs.ui.auto_scan_top_level_project_structur">自動掃描專案頂層結構</span>
+                  <button type="button" id="scanTreeInlineBtn" class="azu-btn xs"><span data-svg="folder"></span><span data-i18n="docs.ui.rescan_directory_tree">重新掃描目錄樹</span></button>
                 </div>
               </div>
             </div>
 
             <div class="rds-vblock" data-block-id="dev">
-              <div class="rds-vblock-head" data-block-toggle="dev" title="拖曳標題列調整順序，點擊展開或收合">
-                <span class="rds-drag-grip" title="拖曳標題列調整積木順序">⠿</span>
-                <input type="checkbox" checked data-block-en="dev" title="啟用／停用此積木" />
-                <span class="rds-vblock-title">開發與測試</span>
+              <div class="rds-vblock-head" data-block-toggle="dev" title="拖曳標題列調整順序，點擊展開或收合" data-i18n-title="docs.ui.drag_header_to_reorder_click_to_expa">
+                <span class="rds-drag-grip" title="拖曳標題列調整積木順序" data-i18n-title="docs.ui.drag_header_to_reorder_block">⠿</span>
+                <input type="checkbox" checked data-block-en="dev" title="啟用／停用此積木" data-i18n-title="docs.ui.enable_disable_this_block" />
+                <span class="rds-vblock-title" data-i18n="docs.ui.development_testing">開發與測試</span>
                 <span class="rds-vblock-summary" data-block-sum="dev"></span>
                 <span class="rds-vblock-chev"><span data-svg="chevronRight"></span></span>
               </div>
               <div class="rds-vblock-body">
                 <div class="rds-field">
-                  <label for="devCmdInp">開發與測試指令</label>
-                  <textarea id="devCmdInp" class="azu-input mono" rows="2" placeholder="留空將依專案類型自動推斷"></textarea>
+                  <label for="devCmdInp" data-i18n="docs.ui.development_test_commands">開發與測試指令</label>
+                  <textarea id="devCmdInp" class="azu-input mono" rows="2" placeholder="留空將依專案類型自動推斷" data-i18n-placeholder="docs.ui.leave_blank_to_auto_detect_by_projec"></textarea>
                 </div>
               </div>
             </div>
 
             <div class="rds-vblock" data-block-id="license">
-              <div class="rds-vblock-head" data-block-toggle="license" title="拖曳標題列調整順序，點擊展開或收合">
-                <span class="rds-drag-grip" title="拖曳標題列調整積木順序">⠿</span>
-                <input type="checkbox" checked data-block-en="license" title="啟用／停用此積木" />
-                <span class="rds-vblock-title">授權段落</span>
+              <div class="rds-vblock-head" data-block-toggle="license" title="拖曳標題列調整順序，點擊展開或收合" data-i18n-title="docs.ui.drag_header_to_reorder_click_to_expa">
+                <span class="rds-drag-grip" title="拖曳標題列調整積木順序" data-i18n-title="docs.ui.drag_header_to_reorder_block">⠿</span>
+                <input type="checkbox" checked data-block-en="license" title="啟用／停用此積木" data-i18n-title="docs.ui.enable_disable_this_block" />
+                <span class="rds-vblock-title" data-i18n="docs.ui.license_section">授權段落</span>
                 <span class="rds-vblock-summary" data-block-sum="license"></span>
                 <span class="rds-vblock-chev"><span data-svg="chevronRight"></span></span>
               </div>
               <div class="rds-vblock-body">
                 <div class="rds-inline-row">
-                  <span>引用目前專案 LICENSE</span>
-                  <button type="button" id="jumpLicenseTabBtn" class="azu-btn xs"><span data-svg="tag"></span><span>前往編輯 LICENSE</span></button>
+                  <span data-i18n="docs.ui.reference_active_project_license">引用目前專案 LICENSE</span>
+                  <button type="button" id="jumpLicenseTabBtn" class="azu-btn xs"><span data-svg="tag"></span><span data-i18n="docs.ui.edit_license">前往編輯 LICENSE</span></button>
                 </div>
               </div>
             </div>
@@ -541,31 +541,31 @@
         <div id="paneLicenseForm" class="rds-pane-pad" style="display:none;">
           <div class="rds-vblock open" style="cursor:default;">
             <div class="rds-vblock-head" style="cursor:default;">
-              <span class="rds-vblock-title">SPDX 條款與版權設定</span>
+              <span class="rds-vblock-title" data-i18n="docs.ui.spdx_terms_copyright">SPDX 條款與版權設定</span>
             </div>
             <div class="rds-vblock-body" style="display:block;">
               <div class="rds-field">
-                <label for="licenseSelect">SPDX 授權條款</label>
+                <label for="licenseSelect" data-i18n="docs.ui.spdx_license">SPDX 授權條款</label>
                 <div class="azu-row" style="gap:6px;">
                   <div id="licensePickerHost" style="flex:1;min-width:0;">
                     <select id="licenseSelect" class="azu-select" style="width:100%;"></select>
                   </div>
-                  <button type="button" id="loadRemoteLicBtn" class="azu-btn small" title="從 GitHub Licenses API 載入完整 SPDX 清單">
-                    <span data-svg="globe"></span><span>載入更多</span>
+                  <button type="button" id="loadRemoteLicBtn" class="azu-btn small" title="從 GitHub Licenses API 載入完整 SPDX 清單" data-i18n-title="docs.ui.load_full_spdx_catalog_from_github_l">
+                    <span data-svg="globe"></span><span data-i18n="docs.ui.load_more">載入更多</span>
                   </button>
                 </div>
               </div>
               <div id="licenseMetaBox" style="padding:10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--panel-2, var(--card));margin-bottom:10px;">
-                <div id="licDescTxt" style="font-size:12px;color:var(--muted);">寬鬆簡短的開源授權。</div>
+                <div id="licDescTxt" style="font-size:12px;color:var(--muted);" data-i18n="docs.ui.permissive_short_open_source_license">寬鬆簡短的開源授權。</div>
                 <div class="rds-perm-group" id="licPermGroup"></div>
               </div>
               <div class="rds-grid-2">
                 <div class="rds-field">
-                  <label for="copyrightYearInp">版權年份</label>
+                  <label for="copyrightYearInp" data-i18n="docs.ui.copyright_year">版權年份</label>
                   <input id="copyrightYearInp" class="azu-input mono" placeholder="2026" />
                 </div>
                 <div class="rds-field">
-                  <label for="copyrightAuthorInp">版權持有人</label>
+                  <label for="copyrightAuthorInp" data-i18n="docs.ui.copyright_holder">版權持有人</label>
                   <input id="copyrightAuthorInp" class="azu-input" placeholder="AZUSTOCK" />
                 </div>
               </div>
@@ -576,38 +576,38 @@
       </div>
     </aside>
 
-    <div class="azu-splitter" id="rdsSplitter" title="拖曳調整左右寬度"></div>
+    <div class="azu-splitter" id="rdsSplitter" title="拖曳調整左右寬度" data-i18n-title="docs.ui.drag_to_resize_panes"></div>
 
     <!-- Right Preview Pane (Render / Raw only; Diff opens on Write) -->
     <section class="rds-preview-pane">
       <div class="rds-pane-head">
         <div class="azu-row" style="gap:8px;flex-wrap:nowrap;align-items:center;min-width:0;">
-          <button type="button" class="rds-side-collapse-btn" id="sideExpandBtn" title="展開側欄" aria-label="展開側欄" style="display:none;">
+          <button type="button" class="rds-side-collapse-btn" id="sideExpandBtn" title="展開側欄" data-i18n-title="common.shared.show_sidebar" aria-label="展開側欄" data-i18n-aria="common.shared.show_sidebar" style="display:none;">
             <span data-svg="chevronRight"></span>
           </button>
-          <div class="azu-seg" id="previewFileTabs" role="tablist" aria-label="預覽檔案"></div>
+          <div class="azu-seg" id="previewFileTabs" role="tablist" aria-label="預覽檔案" data-i18n-aria="docs.ui.preview_file"></div>
           <div class="rds-lang-wrap" id="langPickerWrap">
-            <button type="button" id="addLangBtn" class="azu-btn xs" title="新增或管理 README 語系" aria-expanded="false" aria-haspopup="true"><span data-svg="plus"></span><span>語系</span></button>
-            <div id="langPickerPop" class="rds-lang-pop" role="dialog" aria-label="管理 README 語系">
-              <div class="rds-palette-cat" style="margin:0;">多語系 README 檔案</div>
+            <button type="button" id="addLangBtn" class="azu-btn xs" title="新增或管理 README 語系" data-i18n-title="docs.ui.add_or_manage_readme_languages" aria-expanded="false" aria-haspopup="true"><span data-svg="plus"></span><span data-i18n="docs.ui.langs">語系</span></button>
+            <div id="langPickerPop" class="rds-lang-pop" role="dialog" aria-label="管理 README 語系" data-i18n-aria="docs.ui.manage_readme_languages">
+              <div class="rds-palette-cat" style="margin:0;" data-i18n="docs.ui.multi_language_readme_files">多語系 README 檔案</div>
               <div id="langPresetList" class="rds-lang-list"></div>
               <div class="rds-lang-custom-row">
-                <input id="customLangInp" class="azu-input mono" placeholder="自訂代碼（如 fr、de）" />
-                <button type="button" id="addCustomLangBtn" class="azu-btn xs primary">新增</button>
+                <input id="customLangInp" class="azu-input mono" placeholder="自訂代碼（如 fr、de）" data-i18n-placeholder="docs.ui.custom_code_e_g_fr_de" />
+                <button type="button" id="addCustomLangBtn" class="azu-btn xs primary" data-i18n="common.status.added">新增</button>
               </div>
             </div>
           </div>
-          <span id="previewChangedBadge" class="azu-pill ok" style="display:none;">有變更</span>
-          <button type="button" id="resetRawOverrideBtn" class="azu-btn xs" style="display:none;" title="放棄手動原始碼編輯，還原由表單生成的內容">還原表單生成</button>
+          <span id="previewChangedBadge" class="azu-pill ok" style="display:none;" data-i18n="docs.ui.changed">有變更</span>
+          <button type="button" id="resetRawOverrideBtn" class="azu-btn xs" style="display:none;" title="放棄手動原始碼編輯，還原由表單生成的內容" data-i18n-title="docs.ui.discard_manual_source_edits_and_rest" data-i18n="docs.ui.reset_to_generated">還原表單生成</button>
         </div>
-        <div class="azu-seg" role="tablist" aria-label="預覽檢視模式">
-          <button type="button" class="azu-seg-btn active" data-pview="render" role="tab" aria-selected="true">即時渲染</button>
-          <button type="button" class="azu-seg-btn" data-pview="raw" role="tab" aria-selected="false">原始碼</button>
+        <div class="azu-seg" role="tablist" aria-label="預覽檢視模式" data-i18n-aria="docs.ui.preview_view_mode">
+          <button type="button" class="azu-seg-btn active" data-pview="render" role="tab" aria-selected="true" data-i18n="docs.ui.live_preview">即時渲染</button>
+          <button type="button" class="azu-seg-btn" data-pview="raw" role="tab" aria-selected="false" data-i18n="docs.ui.source">原始碼</button>
         </div>
       </div>
       <div class="rds-pane-body">
         <div id="previewRenderEl" class="rds-md-preview"></div>
-        <textarea id="previewRawEl" class="rds-code-pre rds-code-editor" style="display:none;" spellcheck="false" aria-label="原始碼編輯器"></textarea>
+        <textarea id="previewRawEl" class="rds-code-pre rds-code-editor" style="display:none;" spellcheck="false" aria-label="原始碼編輯器" data-i18n-aria="docs.ui.source_code_editor"></textarea>
       </div>
     </section>
   </main>

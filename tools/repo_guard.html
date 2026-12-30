@@ -47,60 +47,60 @@
     <div class="azu-row">
       <h1 style="margin:0;font-size:18px;display:flex;align-items:center;gap:8px;">
         <span data-svg="warn"></span>
-        <span>儲存庫安全與原圖檢查工具</span>
+        <span data-i18n="guard.ui.repository_guard">儲存庫安全與原圖檢查工具</span>
       </h1>
-      <span id="toolVersionPill" class="azu-pill">工具 …</span>
+      <span id="toolVersionPill" class="azu-pill" data-i18n="common.shared.tool">工具 …</span>
     </div>
     <div class="azu-row">
       <div class="azu-menu-wrap" id="rgExportWrap">
-        <button type="button" id="rgExportBtn" class="azu-btn small"><span data-svg="download"></span><span>匯出 / 指令 ▾</span></button>
+        <button type="button" id="rgExportBtn" class="azu-btn small"><span data-svg="download"></span><span data-i18n="guard.ui.export_cli">匯出 / 指令 ▾</span></button>
         <div class="azu-menu-pop" role="menu">
-          <button type="button" id="copyCliBtn" class="azu-btn small"><span data-svg="doc"></span><span>複製 CLI 指令</span></button>
-          <button type="button" id="exportJsonBtn" class="azu-btn small" disabled><span data-svg="download"></span><span>匯出 JSON 報告</span></button>
+          <button type="button" id="copyCliBtn" class="azu-btn small"><span data-svg="doc"></span><span data-i18n="guard.ui.copy_cli_command">複製 CLI 指令</span></button>
+          <button type="button" id="exportJsonBtn" class="azu-btn small" disabled><span data-svg="download"></span><span data-i18n="guard.ui.export_json_report">匯出 JSON 報告</span></button>
         </div>
       </div>
-      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="repo-guard"><span data-svg="book"></span><span>使用說明書</span></button>
-      <button type="button" id="openRgWizBtn" class="azu-btn small"><span data-svg="sparkle"></span><span>修復與防護精靈</span></button><button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span>開始掃描</span></button>
+      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="repo-guard"><span data-svg="book"></span><span data-i18n="common.shared.user_guide">使用說明書</span></button>
+      <button type="button" id="openRgWizBtn" class="azu-btn small"><span data-svg="sparkle"></span><span data-i18n="guard.ui.fix_guard_wizard">修復與防護精靈</span></button><button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span data-i18n="guard.ui.start_scan">開始掃描</span></button>
     </div>
   </div>
 
   <div class="azu-card">
     <div class="azu-row">
-      <select id="repoSelect" class="azu-select" style="width:auto;max-width:210px;display:none;" aria-label="快速切換已追蹤專案">
-        <option value="">已追蹤專案…</option>
+      <select id="repoSelect" class="azu-select" style="width:auto;max-width:210px;display:none;" aria-label="快速切換已追蹤專案" data-i18n-aria="common.shared.quick_switch_tracked_repository">
+        <option value="" data-i18n="guard.ui.tracked_repos">已追蹤專案…</option>
       </select>
-      <input id="targetDir" class="azu-input" style="flex:1;min-width:240px;" placeholder="輸入要掃描的專案或資料夾路徑…" />
-      <button type="button" id="browseDirBtn" class="azu-btn small"><span data-svg="folder"></span><span>瀏覽…</span></button>
+      <input id="targetDir" class="azu-input" style="flex:1;min-width:240px;" placeholder="輸入要掃描的專案或資料夾路徑…" data-i18n-placeholder="guard.ui.enter_a_repository_or_folder_path_to" />
+      <button type="button" id="browseDirBtn" class="azu-btn small"><span data-svg="folder"></span><span data-i18n="common.shared.browse">瀏覽…</span></button>
     </div>
 
     <details id="scanOptsDetails" class="azu-collapse" open>
       <summary class="azu-collapse-head">
-        <span class="azu-row" style="gap:6px;"><span class="azu-chev" data-svg="chevronRight"></span><span>掃描參數與安全開關</span></span>
+        <span class="azu-row" style="gap:6px;"><span class="azu-chev" data-svg="chevronRight"></span><span data-i18n="guard.ui.scan_options_security_toggles">掃描參數與安全開關</span></span>
         <span id="scanOptsSummary" class="azu-collapse-meta">auto · 10 MiB · secrets</span>
       </summary>
       <div class="azu-collapse-body">
         <div class="grid-opts" style="margin-top:8px;">
           <div class="opt-box">
-            <span class="opt-label">掃描模式</span>
+            <span class="opt-label" data-i18n="guard.ui.scan_mode">掃描模式</span>
             <select id="scanMode" class="azu-select">
-              <option value="auto">自動（Git 專案僅掃已追蹤檔）</option>
-              <option value="git">僅 Git 已追蹤檔案 (git ls-files)</option>
-              <option value="fs">整個資料夾 (filesystem)</option>
+              <option value="auto" data-i18n="guard.ui.auto_git_tracked_files_when_inside_a">自動（Git 專案僅掃已追蹤檔）</option>
+              <option value="git" data-i18n="guard.ui.git_tracked_files_only_git_ls_files">僅 Git 已追蹤檔案 (git ls-files)</option>
+              <option value="fs" data-i18n="guard.ui.full_folder_filesystem">整個資料夾 (filesystem)</option>
             </select>
           </div>
           <div class="opt-box">
-            <span class="opt-label">大檔警告上限（MiB，留空或 0 停用）</span>
-            <input id="maxFileMb" type="number" min="0" max="2048" step="0.5" value="10" placeholder="0（留空停用）" class="azu-input" />
-            <span class="hint">留空與輸入 0 皆不限檔案大小</span>
+            <span class="opt-label" data-i18n="guard.ui.large_file_warning_limit_mib_blank_o">大檔警告上限（MiB，留空或 0 停用）</span>
+            <input id="maxFileMb" type="number" min="0" max="2048" step="0.5" value="10" placeholder="0（留空停用）" data-i18n-placeholder="guard.ui.k_0_blank_to_disable" class="azu-input" />
+            <span class="hint" data-i18n="guard.ui.blank_or_0_disables_the_file_size_li">留空與輸入 0 皆不限檔案大小</span>
           </div>
           <div class="opt-box">
-            <span class="opt-label">安全掃描開關</span>
-            <label class="azu-chk-row"><input type="checkbox" id="chkSecrets" checked /><span>掃描疑似密鑰／Token（不外洩原文）</span></label>
-            <label class="azu-chk-row" title="啟用內建原圖變體規則（*_ori.*、*_ori_*.*、*_ori-*.*、*_ori[0-9]*.*），獨立於下方自訂規則"><input type="checkbox" id="chkForbidOri" /><span>內建媒體原圖檢查（含 _ori 變體）</span></label>
+            <span class="opt-label" data-i18n="guard.ui.security_scan_toggles">安全掃描開關</span>
+            <label class="azu-chk-row"><input type="checkbox" id="chkSecrets" checked /><span data-i18n="guard.ui.scan_for_potential_secrets_tokens_va">掃描疑似密鑰／Token（不外洩原文）</span></label>
+            <label class="azu-chk-row" title="啟用內建原圖變體規則（*_ori.*、*_ori_*.*、*_ori-*.*、*_ori[0-9]*.*），獨立於下方自訂規則" data-i18n-title="guard.ui.enable_built_in_original_media_varia"><input type="checkbox" id="chkForbidOri" /><span data-i18n="guard.ui.built_in_original_media_check_ori_va">內建媒體原圖檢查（含 _ori 變體）</span></label>
           </div>
           <div class="opt-box">
-            <span class="opt-label">忽略路徑（--ignore，逗號或換行分隔）</span>
-            <input id="ignoreInput" type="text" class="azu-input" placeholder="例如：dist/**, assets/demo/*.bin" />
+            <span class="opt-label" data-i18n="guard.ui.ignore_paths_ignore_comma_or_newline">忽略路徑（--ignore，逗號或換行分隔）</span>
+            <input id="ignoreInput" type="text" class="azu-input" placeholder="例如：dist/**, assets/demo/*.bin" data-i18n-placeholder="guard.ui.e_g_dist_assets_demo_bin" />
           </div>
         </div>
       </div>
@@ -111,28 +111,28 @@
         <span class="azu-row" style="gap:6px;">
           <span class="azu-chev" data-svg="chevronRight"></span>
           <span data-svg="tag"></span>
-          <span>自訂禁用檔名／原圖規則</span>
+          <span data-i18n="guard.ui.custom_forbidden_filename_original_m">自訂禁用檔名／原圖規則</span>
           <span id="repoCfgBadge" class="azu-pill" style="display:none;font-size:10.5px;">.repo_guard.json</span>
         </span>
-        <span id="forbidSummary" class="azu-collapse-meta">1 條規則</span>
+        <span id="forbidSummary" class="azu-collapse-meta" data-i18n="guard.ui.k_1_rule">1 條規則</span>
       </summary>
       <div class="azu-collapse-body">
         <div class="card-title" style="margin:8px 0 4px;">
           <label class="azu-chk-row">
             <input type="checkbox" id="chkCustomForbid" checked />
-            <span>啟用自訂規則（點擊標籤可行內修改）</span>
+            <span data-i18n="guard.ui.enable_custom_rules_click_a_chip_to">啟用自訂規則（點擊標籤可行內修改）</span>
           </label>
           <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
-            <button type="button" id="writeGitignoreBtn" class="azu-btn small"><span data-svg="save"></span><span>寫入 .gitignore</span></button>
-            <button type="button" id="saveRepoCfgBtn" class="azu-btn small" title="儲存為目標專案 .repo_guard.json（本機與 CI 共用）"><span data-svg="save"></span><span>儲存至專案</span></button>
+            <button type="button" id="writeGitignoreBtn" class="azu-btn small"><span data-svg="save"></span><span data-i18n="guard.ui.write_gitignore">寫入 .gitignore</span></button>
+            <button type="button" id="saveRepoCfgBtn" class="azu-btn small" title="儲存為目標專案 .repo_guard.json（本機與 CI 共用）" data-i18n-title="guard.ui.save_as_target_repository_repo_guard"><span data-svg="save"></span><span data-i18n="guard.ui.save_to_repo">儲存至專案</span></button>
             <div class="azu-more-drawer" data-azu-drawer>
               <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> 更多</button>
-              <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
-                <button type="button" id="copyGitignoreBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 .gitignore 規則</span></button>
-                <button type="button" id="toggleHookBtn" class="azu-btn small" title="在目標 Git 專案安裝或移除 .githooks/pre-commit"><span data-svg="tag"></span><span id="toggleHookLabel">安裝 Pre-Commit Hook</span></button>
-                <button type="button" id="loadRepoCfgBtn" class="azu-btn small" title="從目標專案讀取 .repo_guard.json"><span data-svg="folder"></span><span>讀取專案設定</span></button>
-                <button type="button" id="resetPatternsBtn" class="azu-btn small danger"><span data-svg="undo"></span><span>重設預設</span></button>
-                <button type="button" id="clearPatternsBtn" class="azu-btn small danger"><span data-svg="trash"></span><span>全部清空</span></button>
+              <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作" data-i18n-aria="common.shared.more_actions">
+                <button type="button" id="copyGitignoreBtn" class="azu-btn small"><span data-svg="copy"></span><span data-i18n="guard.ui.copy_gitignore_rules">複製 .gitignore 規則</span></button>
+                <button type="button" id="toggleHookBtn" class="azu-btn small" title="在目標 Git 專案安裝或移除 .githooks/pre-commit" data-i18n-title="guard.ui.install_or_remove_githooks_pre_commi"><span data-svg="tag"></span><span id="toggleHookLabel" data-i18n="guard.ui.install_pre_commit_hook">安裝 Pre-Commit Hook</span></button>
+                <button type="button" id="loadRepoCfgBtn" class="azu-btn small" title="從目標專案讀取 .repo_guard.json" data-i18n-title="guard.ui.load_repo_guard_json_from_the_target"><span data-svg="folder"></span><span data-i18n="guard.ui.load_repo_config">讀取專案設定</span></button>
+                <button type="button" id="resetPatternsBtn" class="azu-btn small danger"><span data-svg="undo"></span><span data-i18n="common.shared.reset_defaults">重設預設</span></button>
+                <button type="button" id="clearPatternsBtn" class="azu-btn small danger"><span data-svg="trash"></span><span data-i18n="guard.ui.clear_all">全部清空</span></button>
               </div>
             </div>
           </div>
@@ -140,14 +140,14 @@
 
         <div class="rule-body">
           <div class="azu-row" style="margin-top:6px;">
-            <input id="patternInput" type="text" class="azu-input" style="flex:1;min-width:220px;" placeholder="輸入禁用規則（可用逗號／分號／換行一次新增多個，例如：*_ori.*, *_raw.*, *.psd, originals/）" />
-            <button type="button" id="addPatternBtn" class="azu-btn small primary"><span data-svg="plus"></span><span>新增規則</span></button>
+            <input id="patternInput" type="text" class="azu-input" style="flex:1;min-width:220px;" placeholder="輸入禁用規則（可用逗號／分號／換行一次新增多個，例如：*_ori.*, *_raw.*, *.psd, originals/）" data-i18n-placeholder="guard.ui.enter_forbidden_patterns_comma_semic" />
+            <button type="button" id="addPatternBtn" class="azu-btn small primary"><span data-svg="plus"></span><span data-i18n="guard.ui.add_rule">新增規則</span></button>
           </div>
 
-          <div id="patternChips" class="chip-list" aria-label="已設定的禁用檔名規則"></div>
+          <div id="patternChips" class="chip-list" aria-label="已設定的禁用檔名規則" data-i18n-aria="guard.ui.configured_forbidden_filename_patter"></div>
 
           <div class="preset-row" id="presetRow">
-            <span class="hint">常用快捷：</span>
+            <span class="hint" data-i18n="guard.ui.presets">常用快捷：</span>
           </div>
 
           <div class="hint" style="margin-top:6px;">支援萬用字元 <code>*</code> / <code>?</code>（不分大小寫）：檔名如 <code>*_ori.*</code>、<code>draft_*</code>；路徑如 <code>assets/raw/*</code>、<code>**/backup/**</code>；資料夾前綴如 <code>originals/</code>。</div>
@@ -160,38 +160,38 @@
   <div class="azu-card">
     <div class="azu-row azu-sticky-bar" style="justify-content:space-between;">
       <div class="azu-row" style="flex:1;min-width:240px;">
-        <input type="text" id="pathSearchInput" class="azu-input" placeholder="篩選路徑、規則代碼或說明…" style="max-width:280px;" />
+        <input type="text" id="pathSearchInput" class="azu-input" placeholder="篩選路徑、規則代碼或說明…" data-i18n-placeholder="guard.ui.filter_path_rule_code_or_detail" style="max-width:280px;" />
         <select id="filterMode" class="azu-select" style="width:auto;min-width:190px;">
-          <option value="all">顯示全部異常項目</option>
-          <option value="error">僅顯示錯誤 (error)</option>
-          <option value="warn">僅顯示警告 (warn)</option>
-          <option value="forbid">僅原圖／自訂禁用檔名</option>
-          <option value="secret">僅密鑰／憑證／.env</option>
+          <option value="all" data-i18n="guard.ui.show_all_findings">顯示全部異常項目</option>
+          <option value="error" data-i18n="guard.ui.errors_only">僅顯示錯誤 (error)</option>
+          <option value="warn" data-i18n="guard.ui.warnings_only">僅顯示警告 (warn)</option>
+          <option value="forbid" data-i18n="guard.ui.original_media_forbidden_patterns_on">僅原圖／自訂禁用檔名</option>
+          <option value="secret" data-i18n="guard.ui.secrets_keys_env_only">僅密鑰／憑證／.env</option>
         </select>
       </div>
       <div class="azu-row">
-        <button type="button" id="copyGitRmBtn" class="azu-btn small" disabled title="複製目前篩選結果的 git rm --cached 指令（僅取消追蹤，不刪除本機檔案）"><span data-svg="copy"></span><span>複製 git rm --cached</span></button>
-        <span class="hint">唯讀掃描；寫入設定或 .gitignore 前會先確認。</span>
+        <button type="button" id="copyGitRmBtn" class="azu-btn small" disabled title="複製目前篩選結果的 git rm --cached 指令（僅取消追蹤，不刪除本機檔案）" data-i18n-title="guard.ui.copy_git_rm_cached_command_for_filte"><span data-svg="copy"></span><span data-i18n="guard.ui.copy_git_rm_cached">複製 git rm --cached</span></button>
+        <span class="hint" data-i18n="guard.ui.read_only_scan_prompts_for_confirmat">唯讀掃描；寫入設定或 .gitignore 前會先確認。</span>
       </div>
     </div>
 
     <div class="azu-row" style="justify-content:space-between;align-items:center;margin-top:8px;">
       <div id="statsRow" class="azu-stats" style="margin-top:0;flex:1;"></div>
-      <button type="button" class="azu-btn small" id="tblExpandBtn" style="white-space:nowrap;" disabled>展開</button>
+      <button type="button" class="azu-btn small" id="tblExpandBtn" style="white-space:nowrap;" disabled data-i18n="common.shared.expand">展開</button>
     </div>
     <div class="azu-table-wrap is-empty" id="resultTblWrap">
       <table class="azu-table">
         <thead>
           <tr>
-            <th style="width:34%;" data-sort-key="path">檔案路徑</th>
-            <th style="width:9%;" data-sort-key="size" data-sort-default="desc">大小</th>
-            <th style="width:9%;" data-sort-key="severity" data-sort-default="desc">等級</th>
-            <th style="width:16%;" data-sort-key="code">規則代碼</th>
-            <th style="width:32%;">偵測說明</th>
+            <th style="width:34%;" data-sort-key="path" data-i18n="common.shared.file_path">檔案路徑</th>
+            <th style="width:9%;" data-sort-key="size" data-sort-default="desc" data-i18n="common.shared.size">大小</th>
+            <th style="width:9%;" data-sort-key="severity" data-sort-default="desc" data-i18n="guard.ui.severity">等級</th>
+            <th style="width:16%;" data-sort-key="code" data-i18n="guard.ui.rule_code">規則代碼</th>
+            <th style="width:32%;" data-i18n="guard.ui.detail">偵測說明</th>
           </tr>
         </thead>
         <tbody id="guardBody">
-          <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px;">設定路徑與禁用規則後，點右上角「開始掃描」。</td></tr>
+          <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px;" data-i18n="guard.ui.choose_a_folder_and_rules_then_click">設定路徑與禁用規則後，點右上角「開始掃描」。</td></tr>
         </tbody>
       </table>
     </div>
@@ -203,17 +203,17 @@
     <div class="azu-modal-head">
       <div class="azu-row" style="gap:8px;min-width:0;">
         <span data-svg="doc"></span>
-        <span id="rgPvTitle" class="rg-modal-title">預覽</span>
+        <span id="rgPvTitle" class="rg-modal-title" data-i18n="common.shared.preview">預覽</span>
         <span id="rgPvBadge" class="azu-pill" style="display:none;font-size:10.5px;"></span>
       </div>
-      <button type="button" id="rgPvCloseBtn" class="azu-btn small" aria-label="關閉預覽"><span data-svg="x"></span></button>
+      <button type="button" id="rgPvCloseBtn" class="azu-btn small" aria-label="關閉預覽" data-i18n-aria="guard.ui.close_preview"><span data-svg="x"></span></button>
     </div>
     <div id="rgPvBody" class="azu-modal-body"></div>
     <div class="rg-modal-foot">
       <span id="rgPvHint" class="hint"></span>
       <div class="azu-row">
-        <button type="button" id="rgPvRevealBtn" class="azu-btn small"><span data-svg="folder"></span><span>開啟檔案位置</span></button>
-        <button type="button" id="rgPvIgnoreBtn" class="azu-btn small"><span data-svg="x"></span><span>加入忽略路徑</span></button>
+        <button type="button" id="rgPvRevealBtn" class="azu-btn small"><span data-svg="folder"></span><span data-i18n="guard.ui.reveal_in_explorer">開啟檔案位置</span></button>
+        <button type="button" id="rgPvIgnoreBtn" class="azu-btn small"><span data-svg="x"></span><span data-i18n="guard.ui.add_to_ignore_paths">加入忽略路徑</span></button>
       </div>
     </div>
   </div>
@@ -225,11 +225,11 @@
   <div class="guide-modal">
     <div class="guide-head">
       <div class="guide-head-left">
-        <strong id="guideModalTitle">儲存庫安全與原圖檢查工具 使用說明書</strong>
+        <strong id="guideModalTitle" data-i18n="guard.ui.repository_guard_user_guide">儲存庫安全與原圖檢查工具 使用說明書</strong>
       </div>
-      <button type="button" id="closeGuideBtn" class="azu-btn small" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
+      <button type="button" id="closeGuideBtn" class="azu-btn small" aria-label="關閉" data-i18n-aria="common.action.close" title="關閉" data-i18n-title="common.action.close"><span data-svg="x"></span></button>
     </div>
-    <div id="guideBody" class="guide-body">載入中…</div>
+    <div id="guideBody" class="guide-body" data-i18n="common.status.loading">載入中…</div>
   </div>
 </div>
 </body>

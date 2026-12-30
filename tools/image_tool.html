@@ -4,45 +4,45 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="azu-base-ui" content="1" />
-<title>圖片裁切與尺寸工具</title>
+<title data-i18n="img.ui.image_crop_resize_tool">圖片裁切與尺寸工具</title>
 <link rel="stylesheet" href="/assets/image/image_tool.css">
 </head>
 <body>
 <div class="app-shell">
   <header class="topbar">
     <div class="brand">
-      <h1>圖片裁切與尺寸工具</h1>
-      <span class="brand-badge">離線 · 本機處理</span>
+      <h1 data-i18n="img.ui.image_crop_resize_tool">圖片裁切與尺寸工具</h1>
+      <span class="brand-badge" data-i18n="img.ui.offline_local_only">離線 · 本機處理</span>
     </div>
 
-    <nav class="tool-nav" aria-label="功能模組切換">
-      <button type="button" class="tool-tab active" data-tab="image">圖片</button>
+    <nav class="tool-nav" aria-label="功能模組切換" data-i18n-aria="img.ui.module_switcher">
+      <button type="button" class="tool-tab active" data-tab="image" data-i18n="img.ui.image">圖片</button>
       <button type="button" class="tool-tab" data-tab="crop"><span class="tab-dot on" id="dot-crop"></span>裁切</button>
       <button type="button" class="tool-tab" data-tab="resize"><span class="tab-dot" id="dot-resize"></span>縮放</button>
-      <button type="button" class="tool-tab" data-tab="io">匯出</button>
+      <button type="button" class="tool-tab" data-tab="io" data-i18n="img.ui.export">匯出</button>
       <button type="button" class="tool-tab" data-tab="favicon">Favicon</button>
     </nav>
 
     <div class="top-actions">
       <div class="azu-more-drawer" data-azu-drawer>
         <button type="button" class="icon-btn azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> 更多</button>
-        <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
-          <button type="button" id="toggle-left" class="icon-btn active" data-drawer-keep-open title="收合或展開左側設定面板">左欄</button>
-          <button type="button" id="toggle-right" class="icon-btn active" data-drawer-keep-open title="收合或展開右側預覽面板">預覽欄</button>
-          <button type="button" id="theme-toggle" class="icon-btn" data-drawer-keep-open aria-label="切換深色或淺色主題">淺色模式</button>
-          <button type="button" id="openGuideBtn" class="icon-btn" data-guide-tool="image-tool"><span data-svg="book"></span><span>使用說明書</span></button>
+        <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作" data-i18n-aria="common.shared.more_actions">
+          <button type="button" id="toggle-left" class="icon-btn active" data-drawer-keep-open title="收合或展開左側設定面板" data-i18n-title="img.ui.collapse_or_expand_left_settings_pan" data-i18n="img.ui.left">左欄</button>
+          <button type="button" id="toggle-right" class="icon-btn active" data-drawer-keep-open title="收合或展開右側預覽面板" data-i18n-title="img.ui.collapse_or_expand_right_preview_pan" data-i18n="img.ui.preview">預覽欄</button>
+          <button type="button" id="theme-toggle" class="icon-btn" data-drawer-keep-open aria-label="切換深色或淺色主題" data-i18n-aria="img.ui.toggle_dark_or_light_theme" data-i18n="common.status.light_mode">淺色模式</button>
+          <button type="button" id="openGuideBtn" class="icon-btn" data-guide-tool="image-tool"><span data-svg="book"></span><span data-i18n="common.shared.user_guide">使用說明書</span></button>
         </div>
       </div>
-      <button type="button" id="btn-export-top" class="primary top-export" disabled>匯出下載</button>
+      <button type="button" id="btn-export-top" class="primary top-export" disabled data-i18n="img.ui.export_2">匯出下載</button>
     </div>
   </header>
 
   <div class="workspace" id="workspace">
     <!-- Left Inspector Panel -->
-    <aside class="side-panel left" id="left-panel" aria-label="工具參數設定">
+    <aside class="side-panel left" id="left-panel" aria-label="工具參數設定" data-i18n-aria="img.ui.tool_settings">
       <div class="panel-head">
-        <h2><span class="n" id="panel-step">01</span><span id="panel-title">圖片載入</span></h2>
-        <button type="button" id="collapse-left" class="collapse-btn" title="收合左側面板">收合</button>
+        <h2><span class="n" id="panel-step">01</span><span id="panel-title" data-i18n="img.ui.load_image">圖片載入</span></h2>
+        <button type="button" id="collapse-left" class="collapse-btn" title="收合左側面板" data-i18n-title="img.ui.collapse_left_panel" data-i18n="common.shared.collapse">收合</button>
       </div>
 
       <div class="side-scroll">
@@ -52,71 +52,71 @@
             <label class="file-button">選擇圖片<input id="upload" type="file" class="sr-only" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif,image/bmp,image/avif,.png,.jpg,.jpeg,.webp,.svg,.gif,.bmp,.avif"></label>
             <p class="hint space">拖曳圖片到此處或右側畫布<br>PNG / JPG / WebP / SVG / GIF / BMP / AVIF</p>
           </div>
-          <div class="file-name" id="file-name">尚未選擇圖片</div>
+          <div class="file-name" id="file-name" data-i18n="img.ui.no_image_selected">尚未選擇圖片</div>
           <label class="inline space"><input id="keep-settings" type="checkbox">換圖時保留裁切與縮放設定</label>
 
           <hr>
-          <span class="field">管線快速開關</span>
+          <span class="field" data-i18n="img.ui.pipeline_quick_toggles">管線快速開關</span>
           <div class="buttons">
-            <button type="button" id="quick-go-crop">前往裁切設定</button>
-            <button type="button" id="quick-go-resize">前往縮放設定</button>
-            <button type="button" id="quick-go-favicon">Favicon 打包</button>
-            <button type="button" id="quick-reset-all" class="azu-btn small danger">重設全部參數</button>
+            <button type="button" id="quick-go-crop" data-i18n="img.ui.go_to_crop_settings">前往裁切設定</button>
+            <button type="button" id="quick-go-resize" data-i18n="img.ui.go_to_resize_settings">前往縮放設定</button>
+            <button type="button" id="quick-go-favicon" data-i18n="img.ui.favicon_packager">Favicon 打包</button>
+            <button type="button" id="quick-reset-all" class="azu-btn small danger" data-i18n="img.ui.reset_all_parameters">重設全部參數</button>
           </div>
-          <p class="hint space">點選上方「圖片／裁切／縮放／匯出／Favicon」可切換設定面板；再次點擊目前分頁可快速收合左側欄。</p>
+          <p class="hint space" data-i18n="img.ui.click_image_crop_resize_export_favic">點選上方「圖片／裁切／縮放／匯出／Favicon」可切換設定面板；再次點擊目前分頁可快速收合左側欄。</p>
         </section>
 
         <!-- Pane: Crop -->
         <section class="tab-pane" id="pane-crop" hidden>
           <div class="section-toggle-bar">
             <label class="toggle"><input id="crop-enabled" type="checkbox" checked>啟用裁切階段</label>
-            <span class="hint">可拖拉紅框邊角</span>
+            <span class="hint" data-i18n="img.ui.drag_red_frame_corners_edges">可拖拉紅框邊角</span>
           </div>
-          <div class="section-note" id="crop-off-note" hidden>已停用裁切：直接以完整原圖進入縮放與輸出階段。</div>
+          <div class="section-note" id="crop-off-note" hidden data-i18n="img.ui.crop_disabled_full_original_image_go">已停用裁切：直接以完整原圖進入縮放與輸出階段。</div>
 
           <div id="crop-controls" class="section-body">
             <div class="row">
-              <div><label class="field" for="cw">裁切寬度（px）</label><input id="cw" type="number" min="1" max="16384" step="1" value="1100"></div>
-              <div><label class="field" for="ch">裁切高度（px）</label><input id="ch" type="number" min="1" max="16384" step="1" value="1100"></div>
+              <div><label class="field" for="cw" data-i18n="img.ui.crop_width_px">裁切寬度（px）</label><input id="cw" type="number" min="1" max="16384" step="1" value="1100"></div>
+              <div><label class="field" for="ch" data-i18n="img.ui.crop_height_px">裁切高度（px）</label><input id="ch" type="number" min="1" max="16384" step="1" value="1100"></div>
             </div>
             <label class="inline space"><input id="lock-ratio" type="checkbox">鎖定裁切長寬比（拖拉角落亦生效）</label>
-            <div class="presets" aria-label="裁切長寬比預設">
+            <div class="presets" aria-label="裁切長寬比預設" data-i18n-aria="img.ui.crop_aspect_ratio_presets">
               <button type="button" data-ratio="1">1:1</button>
               <button type="button" data-ratio="1.3333333333333333">4:3</button>
               <button type="button" data-ratio="1.5">3:2</button>
               <button type="button" data-ratio="1.7777777777777777">16:9</button>
               <button type="button" data-ratio="0.5625">9:16</button>
-              <button type="button" id="ratio-source">原圖比例</button>
+              <button type="button" id="ratio-source" data-i18n="img.ui.original">原圖比例</button>
             </div>
 
             <div class="row space">
-              <div><label class="field" for="cx">中心 X（px）</label><input id="cx" type="number" min="-1000000" max="1000000" step="0.5" value="1024"></div>
-              <div><label class="field" for="cy">中心 Y（px）</label><input id="cy" type="number" min="-1000000" max="1000000" step="0.5" value="800"></div>
+              <div><label class="field" for="cx" data-i18n="img.ui.center_x_px">中心 X（px）</label><input id="cx" type="number" min="-1000000" max="1000000" step="0.5" value="1024"></div>
+              <div><label class="field" for="cy" data-i18n="img.ui.center_y_px">中心 Y（px）</label><input id="cy" type="number" min="-1000000" max="1000000" step="0.5" value="800"></div>
             </div>
-            <p class="hint space">點擊畫布定位中心、拖曳框內移動、拖拉四邊或四角調整大小（按住 Shift 維持比例）。</p>
+            <p class="hint space" data-i18n="img.ui.click_canvas_to_set_center_drag_insi">點擊畫布定位中心、拖曳框內移動、拖拉四邊或四角調整大小（按住 Shift 維持比例）。</p>
 
-            <div class="align-grid space" aria-label="相對原圖對齊">
-              <button type="button" data-align="0,0">左上</button>
-              <button type="button" data-align="0.5,0">上中</button>
-              <button type="button" data-align="1,0">右上</button>
-              <button type="button" data-align="0,0.5">左中</button>
-              <button type="button" data-align="0.5,0.5">置中</button>
-              <button type="button" data-align="1,0.5">右中</button>
-              <button type="button" data-align="0,1">左下</button>
-              <button type="button" data-align="0.5,1">下中</button>
-              <button type="button" data-align="1,1">右下</button>
+            <div class="align-grid space" aria-label="相對原圖對齊" data-i18n-aria="img.ui.align_relative_to_source">
+              <button type="button" data-align="0,0" data-i18n="img.ui.top_left">左上</button>
+              <button type="button" data-align="0.5,0" data-i18n="img.ui.top">上中</button>
+              <button type="button" data-align="1,0" data-i18n="img.ui.top_right">右上</button>
+              <button type="button" data-align="0,0.5" data-i18n="img.ui.left_2">左中</button>
+              <button type="button" data-align="0.5,0.5" data-i18n="img.ui.center">置中</button>
+              <button type="button" data-align="1,0.5" data-i18n="img.ui.right">右中</button>
+              <button type="button" data-align="0,1" data-i18n="img.ui.bottom_left">左下</button>
+              <button type="button" data-align="0.5,1" data-i18n="img.ui.bottom">下中</button>
+              <button type="button" data-align="1,1" data-i18n="img.ui.bottom_right">右下</button>
             </div>
             <div class="buttons space">
-              <button type="button" id="whole-image">選取整張圖</button>
-              <button type="button" id="swap-size">交換長寬</button>
+              <button type="button" id="whole-image" data-i18n="img.ui.select_full_image">選取整張圖</button>
+              <button type="button" id="swap-size" data-i18n="img.ui.swap_w_h">交換長寬</button>
             </div>
 
             <div class="space">
-              <label class="field" for="boundary">裁切區超出原圖時</label>
+              <label class="field" for="boundary" data-i18n="img.ui.when_crop_exceeds_image">裁切區超出原圖時</label>
               <select id="boundary" class="azu-select">
-                <option value="pad">保留指定大小，超出部分留白</option>
-                <option value="clamp">保持大小，自動移回原圖內</option>
-                <option value="strict">禁止超出原圖（停止下載）</option>
+                <option value="pad" data-i18n="img.ui.keep_size_pad_overflow_area">保留指定大小，超出部分留白</option>
+                <option value="clamp" data-i18n="img.ui.keep_size_clamp_inside_image">保持大小，自動移回原圖內</option>
+                <option value="strict" data-i18n="img.ui.disallow_overflow_block_export">禁止超出原圖（停止下載）</option>
               </select>
             </div>
           </div>
@@ -126,58 +126,58 @@
         <section class="tab-pane" id="pane-resize" hidden>
           <div class="section-toggle-bar">
             <label class="toggle"><input id="resize-enabled" type="checkbox">啟用輸出縮放</label>
-            <span class="hint">關閉＝維持原像素</span>
+            <span class="hint" data-i18n="img.ui.off_keep_native_pixels">關閉＝維持原像素</span>
           </div>
-          <div class="section-note" id="resize-off-note">未啟用縮放：輸出維持裁切後的原始像素（1:1）。點選下方快捷尺寸也會自動啟用。</div>
+          <div class="section-note" id="resize-off-note" data-i18n="img.ui.resize_disabled_output_stays_at_crop">未啟用縮放：輸出維持裁切後的原始像素（1:1）。點選下方快捷尺寸也會自動啟用。</div>
 
           <div id="resize-controls" class="section-body dimmed">
-            <label class="field" for="resize-mode">縮放方式</label>
+            <label class="field" for="resize-mode" data-i18n="img.ui.resize_mode">縮放方式</label>
             <select id="resize-mode" class="azu-select">
-              <option value="proportional">等比例縮放 — 長寬連動</option>
-              <option value="contain">等比例縮放 — 完整保留＋留白</option>
-              <option value="cover">等比例縮放 — 填滿＋裁切</option>
-              <option value="stretch">自由拉伸 — 使用指定長寬</option>
+              <option value="proportional" data-i18n="img.ui.proportional_linked_w_h">等比例縮放 — 長寬連動</option>
+              <option value="contain" data-i18n="img.ui.contain_fit_pad">等比例縮放 — 完整保留＋留白</option>
+              <option value="cover" data-i18n="img.ui.cover_fill_crop">等比例縮放 — 填滿＋裁切</option>
+              <option value="stretch" data-i18n="img.ui.stretch_exact_w_h">自由拉伸 — 使用指定長寬</option>
             </select>
             <p class="hint space" id="mode-hint"></p>
 
             <div class="row space">
-              <div><label class="field" for="rw">輸出寬度（px）</label><input id="rw" type="number" min="1" max="16384" step="1" value="1200"></div>
-              <div><label class="field" for="rh">輸出高度（px）</label><input id="rh" type="number" min="1" max="16384" step="1" value="630"></div>
+              <div><label class="field" for="rw" data-i18n="img.ui.output_width_px">輸出寬度（px）</label><input id="rw" type="number" min="1" max="16384" step="1" value="1200"></div>
+              <div><label class="field" for="rh" data-i18n="img.ui.output_height_px">輸出高度（px）</label><input id="rh" type="number" min="1" max="16384" step="1" value="630"></div>
             </div>
 
             <div class="scale-row space">
-              <div><label class="field" for="percent">依裁切後倍率縮放（%）</label><input id="percent" type="number" min="0.01" max="10000" step="any" value="100"></div>
-              <button type="button" id="apply-scale">套用</button>
+              <div><label class="field" for="percent" data-i18n="img.ui.scale_by_crop_ratio">依裁切後倍率縮放（%）</label><input id="percent" type="number" min="0.01" max="10000" step="any" value="100"></div>
+              <button type="button" id="apply-scale" data-i18n="common.action.apply">套用</button>
             </div>
-            <div class="presets" aria-label="縮放倍率快捷鍵">
+            <div class="presets" aria-label="縮放倍率快捷鍵" data-i18n-aria="img.ui.scale_percentage_presets">
               <button type="button" data-percent="25">25%</button>
               <button type="button" data-percent="50">50%</button>
               <button type="button" data-percent="100">100%</button>
               <button type="button" data-percent="200">200%</button>
-              <button type="button" id="reset-resize" class="azu-btn small danger">還原尺寸</button>
+              <button type="button" id="reset-resize" class="azu-btn small danger" data-i18n="img.ui.reset_size">還原尺寸</button>
             </div>
 
             <div class="space">
-              <label class="field" for="sampling">縮放取樣</label>
+              <label class="field" for="sampling" data-i18n="img.ui.resampling">縮放取樣</label>
               <select id="sampling" class="azu-select">
-                <option value="smooth">平滑（照片／插畫）</option>
-                <option value="pixel">最近鄰（像素圖）</option>
+                <option value="smooth" data-i18n="img.ui.smooth_photos_illustrations">平滑（照片／插畫）</option>
+                <option value="pixel" data-i18n="img.ui.nearest_neighbor_pixel_art">最近鄰（像素圖）</option>
               </select>
             </div>
           </div>
 
           <hr>
-          <span class="field">常用輸出尺寸快捷鍵</span>
-          <div class="presets" aria-label="常用輸出尺寸快捷鍵">
-            <button type="button" class="preset-size-btn" data-size="1200x630"><span>1200×630</span><small>OG 封面</small></button>
+          <span class="field" data-i18n="img.ui.common_output_size_presets">常用輸出尺寸快捷鍵</span>
+          <div class="presets" aria-label="常用輸出尺寸快捷鍵" data-i18n-aria="img.ui.common_output_size_presets">
+            <button type="button" class="preset-size-btn" data-size="1200x630"><span>1200×630</span><small data-i18n="img.ui.og_cover">OG 封面</small></button>
             <button type="button" class="preset-size-btn" data-size="1920x1080"><span>1920×1080</span><small>16:9 FHD</small></button>
             <button type="button" class="preset-size-btn" data-size="1280x720"><span>1280×720</span><small>16:9 HD</small></button>
-            <button type="button" class="preset-size-btn" data-size="1080x1080"><span>1080×1080</span><small>方形貼文</small></button>
-            <button type="button" class="preset-size-btn" data-size="1080x1920"><span>1080×1920</span><small>9:16 直式</small></button>
-            <button type="button" class="preset-size-btn" data-size="512x512"><span>512×512</span><small>頭像圖示</small></button>
+            <button type="button" class="preset-size-btn" data-size="1080x1080"><span>1080×1080</span><small data-i18n="img.ui.square_post">方形貼文</small></button>
+            <button type="button" class="preset-size-btn" data-size="1080x1920"><span>1080×1920</span><small data-i18n="img.ui.k_9_16_vertical">9:16 直式</small></button>
+            <button type="button" class="preset-size-btn" data-size="512x512"><span>512×512</span><small data-i18n="img.ui.avatar_icon">頭像圖示</small></button>
           </div>
           <div class="buttons space">
-            <button type="button" id="match-crop-ratio">將輸出比例套用至裁切區</button>
+            <button type="button" id="match-crop-ratio" data-i18n="img.ui.apply_output_aspect_to_crop">將輸出比例套用至裁切區</button>
           </div>
         </section>
 
@@ -185,7 +185,7 @@
         <section class="tab-pane" id="pane-io" hidden>
           <div class="row">
             <div>
-              <label class="field" for="format">輸出格式</label>
+              <label class="field" for="format" data-i18n="img.ui.output_format">輸出格式</label>
               <select id="format" class="azu-select">
                 <option value="png">PNG</option>
                 <option value="jpeg">JPG</option>
@@ -193,33 +193,33 @@
               </select>
             </div>
             <div>
-              <label class="field" for="background">留白／背景色</label>
+              <label class="field" for="background" data-i18n="img.ui.padding_background">留白／背景色</label>
               <div class="bg-row">
-                <input id="background" type="color" value="#ffffff" aria-label="留白與背景顏色">
+                <input id="background" type="color" value="#ffffff" aria-label="留白與背景顏色" data-i18n-aria="img.ui.padding_and_background_color">
                 <label class="inline"><input id="transparent" type="checkbox" checked>透明</label>
               </div>
             </div>
           </div>
 
           <div class="space">
-            <label class="field" for="quality">壓縮品質 <span id="quality-value">無損</span></label>
+            <label class="field" for="quality">壓縮品質 <span id="quality-value" data-i18n="img.ui.lossless">無損</span></label>
             <input id="quality" type="range" min="1" max="100" value="92">
             <p class="hint" id="format-hint"></p>
           </div>
 
           <div class="space">
-            <label class="field" for="filename">輸出檔名（不含副檔名，可留空）</label>
-            <input id="filename" type="text" maxlength="180" placeholder="留空時依原檔名與裁切／縮放參數命名">
+            <label class="field" for="filename" data-i18n="img.ui.output_filename_without_extension_op">輸出檔名（不含副檔名，可留空）</label>
+            <input id="filename" type="text" maxlength="180" placeholder="留空時依原檔名與裁切／縮放參數命名" data-i18n-placeholder="img.ui.leave_blank_to_auto_name_from_source">
           </div>
 
-          <button type="button" class="primary download" id="btn-export" disabled>匯出並下載</button>
+          <button type="button" class="primary download" id="btn-export" disabled data-i18n="img.ui.export_download">匯出並下載</button>
 
           <hr>
           <div class="io-box">
-            <h3>參數設定檔（JSON 匯入 / 匯出）</h3>
-            <p class="hint">可保存目前的裁切、縮放與輸出設定，方便下次直接載入套用。</p>
+            <h3 data-i18n="img.ui.preset_profile_json_import_export">參數設定檔（JSON 匯入 / 匯出）</h3>
+            <p class="hint" data-i18n="img.ui.save_current_crop_resize_and_export">可保存目前的裁切、縮放與輸出設定，方便下次直接載入套用。</p>
             <div class="buttons space">
-              <button type="button" id="btn-export-preset">匯出設定 JSON</button>
+              <button type="button" id="btn-export-preset" data-i18n="img.ui.export_preset_json">匯出設定 JSON</button>
               <label class="file-button" style="padding:5px 9px;font-size:12px;font-weight:600">匯入設定 JSON<input id="import-preset" type="file" class="sr-only" accept="application/json,.json"></label>
             </div>
           </div>
@@ -228,13 +228,13 @@
         <!-- Pane: Favicon / App Icon Packager -->
         <section class="tab-pane" id="pane-favicon" hidden>
           <div class="section-toggle-bar">
-            <span class="field" style="margin:0">一鍵網站圖示打包</span>
-            <button type="button" id="fav-apply-square" class="collapse-btn" title="將目前裁切區設為 1:1 置中正方形">套用 1:1 裁切</button>
+            <span class="field" style="margin:0" data-i18n="img.ui.one_click_site_icon_packager">一鍵網站圖示打包</span>
+            <button type="button" id="fav-apply-square" class="collapse-btn" title="將目前裁切區設為 1:1 置中正方形" data-i18n-title="img.ui.set_current_crop_area_to_a_centered" data-i18n="img.ui.apply_1_1_crop">套用 1:1 裁切</button>
           </div>
-          <div class="section-note" id="fav-source-note">載入 PNG 或 SVG 後，直接依目前裁切範圍產出多尺寸 ICO、Apple Touch Icon、PWA 圖示與 HTML 片段。</div>
+          <div class="section-note" id="fav-source-note" data-i18n="img.ui.load_a_png_or_svg_to_generate_multi">載入 PNG 或 SVG 後，直接依目前裁切範圍產出多尺寸 ICO、Apple Touch Icon、PWA 圖示與 HTML 片段。</div>
 
-          <span class="field">多尺寸即時預覽</span>
-          <div class="fav-preview-grid" aria-label="Favicon 多尺寸預覽">
+          <span class="field" data-i18n="img.ui.live_multi_size_preview">多尺寸即時預覽</span>
+          <div class="fav-preview-grid" aria-label="Favicon 多尺寸預覽" data-i18n-aria="img.ui.favicon_multi_size_preview">
             <div class="fav-preview-item">
               <div class="fav-preview-box"><canvas id="fav-prev-16" width="16" height="16"></canvas></div>
               <small>16×16</small>
@@ -259,10 +259,10 @@
 
           <div class="row space">
             <div>
-              <label class="field" for="fav-fit">方形適配方式</label>
+              <label class="field" for="fav-fit" data-i18n="img.ui.square_fit_mode">方形適配方式</label>
               <select id="fav-fit" class="azu-select">
-                <option value="contain">完整保留（留白）</option>
-                <option value="cover">填滿（中央裁切）</option>
+                <option value="contain" data-i18n="img.ui.contain_pad">完整保留（留白）</option>
+                <option value="cover" data-i18n="img.ui.cover_center_crop">填滿（中央裁切）</option>
               </select>
             </div>
             <div>
@@ -273,16 +273,16 @@
 
           <div class="row space">
             <div>
-              <label class="field" for="fav-bg">實心背景色</label>
+              <label class="field" for="fav-bg" data-i18n="img.ui.solid_background">實心背景色</label>
               <div class="bg-row">
-                <input id="fav-bg" type="color" value="#0f172a" aria-label="Favicon 與 Apple Touch Icon 背景色">
+                <input id="fav-bg" type="color" value="#0f172a" aria-label="Favicon 與 Apple Touch Icon 背景色" data-i18n-aria="img.ui.background_color_for_favicon_and_app">
                 <span class="hint" id="fav-bg-hex">#0f172a</span>
               </div>
             </div>
             <div>
               <label class="field" for="fav-theme-color">theme-color</label>
               <div class="bg-row">
-                <input id="fav-theme-color" type="color" value="#0f172a" aria-label="網站主題色">
+                <input id="fav-theme-color" type="color" value="#0f172a" aria-label="網站主題色" data-i18n-aria="img.ui.site_theme_color">
                 <span class="hint" id="fav-theme-hex">#0f172a</span>
               </div>
             </div>
@@ -294,7 +294,7 @@
           </div>
 
           <hr>
-          <span class="field">打包輸出項目</span>
+          <span class="field" data-i18n="img.ui.bundle_contents">打包輸出項目</span>
           <div class="fav-checks">
             <label class="inline"><input id="fav-inc-ico" type="checkbox" checked>favicon.ico（16 + 32 + 48 px 多尺寸）</label>
             <label class="inline"><input id="fav-inc-svg" type="checkbox" disabled>favicon.svg（保留原始向量 SVG）</label>
@@ -306,44 +306,44 @@
 
           <div class="row space">
             <div>
-              <label class="field" for="fav-base-path">HTML 路徑前綴</label>
+              <label class="field" for="fav-base-path" data-i18n="img.ui.html_path_prefix">HTML 路徑前綴</label>
               <input id="fav-base-path" type="text" value="/" placeholder="/">
             </div>
             <div>
-              <label class="field" for="fav-app-name">網站名稱</label>
+              <label class="field" for="fav-app-name" data-i18n="img.ui.site_name">網站名稱</label>
               <input id="fav-app-name" type="text" value="My Site" placeholder="My Site">
             </div>
           </div>
           <div class="space">
-            <label class="field" for="fav-short-name">短名稱（選填，留空同網站名稱）</label>
-            <input id="fav-short-name" type="text" value="" placeholder="留空時自動沿用網站名稱">
+            <label class="field" for="fav-short-name" data-i18n="img.ui.short_name_optional_defaults_to_site">短名稱（選填，留空同網站名稱）</label>
+            <input id="fav-short-name" type="text" value="" placeholder="留空時自動沿用網站名稱" data-i18n-placeholder="img.ui.leave_blank_to_reuse_site_name">
           </div>
 
-          <button type="button" class="primary download" id="btn-fav-zip" disabled>一鍵打包下載 ZIP（favicon-bundle.zip）</button>
+          <button type="button" class="primary download" id="btn-fav-zip" disabled data-i18n="img.ui.download_bundle_zip_favicon_bundle_z">一鍵打包下載 ZIP（favicon-bundle.zip）</button>
           <div class="buttons space">
-            <button type="button" id="btn-fav-ico" disabled>單獨下載 favicon.ico</button>
-            <button type="button" id="btn-copy-head">複製 &lt;head&gt; 片段</button>
+            <button type="button" id="btn-fav-ico" disabled data-i18n="img.ui.download_favicon_ico_only">單獨下載 favicon.ico</button>
+            <button type="button" id="btn-copy-head" data-i18n="img.ui.copy_lt_head_gt_snippet">複製 &lt;head&gt; 片段</button>
           </div>
 
           <div class="io-box space">
-            <h3>HTML &lt;head&gt; 掛載片段</h3>
-            <textarea id="fav-head-snippet" class="fav-code-box" rows="6" readonly aria-label="HTML head 片段"></textarea>
+            <h3 data-i18n="img.ui.html_lt_head_gt_snippet">HTML &lt;head&gt; 掛載片段</h3>
+            <textarea id="fav-head-snippet" class="fav-code-box" rows="6" readonly aria-label="HTML head 片段" data-i18n-aria="img.ui.html_head_snippet"></textarea>
           </div>
 
           <details class="space">
-            <summary>檢視 site.webmanifest 內容</summary>
-            <textarea id="fav-manifest-preview" class="fav-code-box space" rows="8" readonly aria-label="site.webmanifest 預覽"></textarea>
+            <summary data-i18n="img.ui.inspect_site_webmanifest">檢視 site.webmanifest 內容</summary>
+            <textarea id="fav-manifest-preview" class="fav-code-box space" rows="8" readonly aria-label="site.webmanifest 預覽" data-i18n-aria="img.ui.site_webmanifest_preview"></textarea>
             <div class="buttons space">
-              <button type="button" id="btn-copy-manifest">複製 site.webmanifest</button>
+              <button type="button" id="btn-copy-manifest" data-i18n="img.ui.copy_site_webmanifest">複製 site.webmanifest</button>
             </div>
           </details>
         </section>
       </div>
     </aside>
-    <div class="azu-splitter" data-split-key="img-left" data-split-var="--left-w" data-split-min="220" data-split-max="460" data-split-other-min="420" title="拖曳調整欄寬（雙擊重設）"></div>
+    <div class="azu-splitter" data-split-key="img-left" data-split-var="--left-w" data-split-min="220" data-split-max="460" data-split-other-min="420" title="拖曳調整欄寬（雙擊重設）" data-i18n-title="common.shared.drag_to_resize_columns_double_cl"></div>
 
     <!-- Center Interactive Canvas -->
-    <main class="center-stage" aria-label="圖片定位工作區">
+    <main class="center-stage" aria-label="圖片定位工作區" data-i18n-aria="img.ui.image_positioning_workspace">
       <div class="stage-bar">
         <div class="info-strip">
           <span>原圖：<strong id="image-size">—</strong></span>
@@ -351,11 +351,11 @@
           <span>檢視：<strong id="view-scale">—</strong></span>
         </div>
         <div class="zoom-controls">
-          <button type="button" id="fit">適合畫面</button>
+          <button type="button" id="fit" data-i18n="img.ui.fit">適合畫面</button>
           <button type="button" id="actual-size">100%</button>
-          <button type="button" id="zoom-out" title="縮小檢視">－</button>
-          <button type="button" id="zoom-in" title="放大檢視">＋</button>
-          <label class="sr-only" for="zoom">檢視倍率（百分比）</label>
+          <button type="button" id="zoom-out" title="縮小檢視" data-i18n-title="img.ui.zoom_out">－</button>
+          <button type="button" id="zoom-in" title="放大檢視" data-i18n-title="common.shared.expand_view">＋</button>
+          <label class="sr-only" for="zoom" data-i18n="img.ui.zoom_level_percent">檢視倍率（百分比）</label>
           <input id="zoom" type="number" min="1" max="400" step="1" value="100">
           <span class="hint">%</span>
         </div>
@@ -363,14 +363,14 @@
 
       <div class="viewer" id="viewer">
         <div class="empty" id="empty">
-          <strong>先載入一張圖片</strong>
-          <p>直接將圖片拖曳到此處，或在左側「圖片」分頁選擇檔案。</p>
+          <strong data-i18n="img.ui.load_an_image_first">先載入一張圖片</strong>
+          <p data-i18n="img.ui.drop_an_image_here_or_choose_a_file">直接將圖片拖曳到此處，或在左側「圖片」分頁選擇檔案。</p>
           <div class="space">
             <label class="file-button">選擇圖片<input id="upload-stage" type="file" class="sr-only" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif,image/bmp,image/avif,.png,.jpg,.jpeg,.webp,.svg,.gif,.bmp,.avif"></label>
           </div>
         </div>
 
-        <div class="surface" id="surface" hidden tabindex="0" role="group" aria-label="圖片裁切定位區，方向鍵移動 1 像素，Shift 加方向鍵移動 10 像素">
+        <div class="surface" id="surface" hidden tabindex="0" role="group" aria-label="圖片裁切定位區，方向鍵移動 1 像素，Shift 加方向鍵移動 10 像素" data-i18n-aria="img.ui.crop_canvas_arrow_keys_nudge_1px_shi">
           <canvas id="source-view"></canvas>
           <div class="crop-clip"><div id="crop-mask" hidden></div></div>
           <div id="crop-box" hidden>
@@ -388,42 +388,42 @@
       </div>
 
       <div class="stage-footer">
-        <div id="status" class="status" role="status" aria-live="polite">等待選擇圖片。</div>
-        <span class="shortcut-hint">拖拉紅框四邊／四角可調大小 · Shift 等比例 · 方向鍵微調 1/10px · Ctrl+滾輪縮放</span>
+        <div id="status" class="status" role="status" aria-live="polite" data-i18n="img.ui.waiting_for_an_image">等待選擇圖片。</div>
+        <span class="shortcut-hint" data-i18n="img.ui.drag_red_frame_edges_corners_to_resi">拖拉紅框四邊／四角可調大小 · Shift 等比例 · 方向鍵微調 1/10px · Ctrl+滾輪縮放</span>
       </div>
     </main>
-    <div class="azu-splitter" data-split-key="img-right" data-split-side="right" data-split-var="--right-w" data-split-min="220" data-split-max="460" data-split-other-min="420" title="拖曳調整欄寬（雙擊重設）"></div>
+    <div class="azu-splitter" data-split-key="img-right" data-split-side="right" data-split-var="--right-w" data-split-min="220" data-split-max="460" data-split-other-min="420" title="拖曳調整欄寬（雙擊重設）" data-i18n-title="common.shared.drag_to_resize_columns_double_cl"></div>
 
     <!-- Right Live Preview Panel -->
-    <aside class="side-panel right" id="right-panel" aria-label="最終結果即時預覽">
+    <aside class="side-panel right" id="right-panel" aria-label="最終結果即時預覽" data-i18n-aria="img.ui.live_final_output_preview">
       <div class="panel-head">
-        <h2>即時結果預覽</h2>
-        <button type="button" id="collapse-right" class="collapse-btn" title="收合右側預覽欄">收合</button>
+        <h2 data-i18n="img.ui.live_output_preview">即時結果預覽</h2>
+        <button type="button" id="collapse-right" class="collapse-btn" title="收合右側預覽欄" data-i18n-title="img.ui.collapse_right_preview_panel" data-i18n="common.shared.collapse">收合</button>
       </div>
 
       <div class="side-scroll">
         <div class="result-stage">
-          <canvas id="result" hidden aria-label="最終輸出結果預覽"></canvas>
-          <span class="hint" id="result-empty">載入圖片後即時預覽</span>
+          <canvas id="result" hidden aria-label="最終輸出結果預覽" data-i18n-aria="img.ui.final_output_preview"></canvas>
+          <span class="hint" id="result-empty" data-i18n="img.ui.preview_appears_after_loading_an_ima">載入圖片後即時預覽</span>
         </div>
 
         <div class="facts-stack">
-          <div class="fact-box"><small>原圖尺寸</small><strong id="fact-original">—</strong></div>
-          <div class="fact-box"><small>裁切尺寸</small><strong id="fact-crop">—</strong></div>
-          <div class="fact-box"><small>最終輸出</small><strong id="fact-output">—</strong></div>
+          <div class="fact-box"><small data-i18n="img.ui.source_size">原圖尺寸</small><strong id="fact-original">—</strong></div>
+          <div class="fact-box"><small data-i18n="img.ui.crop_size">裁切尺寸</small><strong id="fact-crop">—</strong></div>
+          <div class="fact-box"><small data-i18n="img.ui.final_output">最終輸出</small><strong id="fact-output">—</strong></div>
         </div>
 
-        <div class="selection-info" id="selection-info">尚未載入圖片</div>
+        <div class="selection-info" id="selection-info" data-i18n="img.ui.no_image_loaded">尚未載入圖片</div>
         <p class="boundary-note" id="boundary-note"></p>
-        <p class="hint space">裁切邊界對齊整數像素；輸出不含原圖 EXIF、DPI 與 ICC 中繼資料。</p>
+        <p class="hint space" data-i18n="img.ui.crop_bounds_snap_to_integer_pixels_e">裁切邊界對齊整數像素；輸出不含原圖 EXIF、DPI 與 ICC 中繼資料。</p>
 
         <details>
-          <summary>使用說明、限制與技術參考</summary>
-          <p>流程：選圖 → 裁切（可停用或拖拉紅框四邊／四角）→ 縮放（可停用維持 1:1）→ 匯出下載。</p>
+          <summary data-i18n="img.ui.guide_limits_technical_references">使用說明、限制與技術參考</summary>
+          <p data-i18n="img.ui.workflow_load_crop_optional_drag_red">流程：選圖 → 裁切（可停用或拖拉紅框四邊／四角）→ 縮放（可停用維持 1:1）→ 匯出下載。</p>
           <ul>
-            <li>單一管線直接從原圖繪製，避免二次壓縮失真。</li>
-            <li>單邊上限 16,384 px、總像素上限 3,200 萬、原檔上限 50 MiB；動畫僅取靜態影格。</li>
-            <li>PNG 無損且支援透明；JPG 透明區會填入背景色；品質僅套用於 JPG／WebP。</li>
+            <li data-i18n="img.ui.single_pass_render_straight_from_sou">單一管線直接從原圖繪製，避免二次壓縮失真。</li>
+            <li data-i18n="img.ui.limits_16_384_px_per_side_32m_total">單邊上限 16,384 px、總像素上限 3,200 萬、原檔上限 50 MiB；動畫僅取靜態影格。</li>
+            <li data-i18n="img.ui.png_is_lossless_with_alpha_jpg_fills">PNG 無損且支援透明；JPG 透明區會填入背景色；品質僅套用於 JPG／WebP。</li>
           </ul>
           <p>官方參考：<a href="https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/drawImage" target="_blank" rel="noopener">drawImage</a> · <a href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toBlob" target="_blank" rel="noopener">toBlob</a> · <a href="https://developer.mozilla.org/en-US/docs/Web/API/Element/setPointerCapture" target="_blank" rel="noopener">Pointer Capture</a> · <a href="https://developer.mozilla.org/en-US/docs/Web/API/ResizeObserver" target="_blank" rel="noopener">ResizeObserver</a></p>
         </details>
@@ -439,11 +439,11 @@
   <div class="guide-modal">
     <div class="guide-head">
       <div class="guide-head-left">
-        <strong id="guideModalTitle">圖片裁切與尺寸工具 使用說明書</strong>
+        <strong id="guideModalTitle" data-i18n="img.ui.image_crop_resize_tool_user_guide">圖片裁切與尺寸工具 使用說明書</strong>
       </div>
-      <button type="button" id="closeGuideBtn" class="azu-btn small" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
+      <button type="button" id="closeGuideBtn" class="azu-btn small" aria-label="關閉" data-i18n-aria="common.action.close" title="關閉" data-i18n-title="common.action.close"><span data-svg="x"></span></button>
     </div>
-    <div id="guideBody" class="guide-body">載入中…</div>
+    <div id="guideBody" class="guide-body" data-i18n="common.status.loading">載入中…</div>
   </div>
 </div>
 </body>

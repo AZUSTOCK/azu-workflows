@@ -522,6 +522,23 @@ class TestThreeWaySync(unittest.TestCase):
             res_bad_tag = git_workbench.gh_delete_draft_release(repo, "bad tag!")
             self.assertFalse(res_bad_tag["ok"])
 
+            # 3b. gh_delete_release with allow_published=True deletes published release + remote/local tags
+            import subprocess as _sp
+            _sp.run(["git", "tag", "U1.8.1"], cwd=repo, check=True, capture_output=True)
+            with mock.patch.object(git_workbench, "_run_gh", side_effect=[
+                (0, _json.dumps({"isDraft": False}), ""),
+                (0, "Deleted release U1.8.1", ""),
+            ]) as m_gh_pub:
+                res_pub_ok = git_workbench.gh_delete_release(
+                    repo, "U1.8.1", allow_published=True, cleanup_tag=True, delete_local_tag=True
+                )
+            self.assertTrue(res_pub_ok["ok"], res_pub_ok)
+            self.assertTrue(res_pub_ok["cleanup_tag"])
+            self.assertTrue(res_pub_ok["local_tag_deleted"])
+            self.assertEqual(m_gh_pub.call_args_list[1][0][1], ["release", "delete", "U1.8.1", "--yes", "--cleanup-tag"])
+            tag_chk = _sp.run(["git", "tag", "-l", "U1.8.1"], cwd=repo, capture_output=True, text=True)
+            self.assertEqual(tag_chk.stdout.strip(), "")
+
             # 4. workflow_generator update_draft defaults to true (omits false) and round-trips false
             from tools import init_workflow, workflow_generator
             yml_default = workflow_generator.generate_workflows({"workflows": ["log_release"], "logs_dir": "logs", "tag_prefix": "U", "draft": True})["files"][".github/workflows/release-from-logs.yml"]

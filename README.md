@@ -39,6 +39,7 @@ After installing `azu-workflows`, `azu`, `azu-workflows`, and `python -m azu_wor
 | `azu git` | Launch Git Workbench or run non-interactive status checks. | `azu git --check --json`, `--root <dir>`, `--port <port>`, `--no-open` |
 | `azu docs` | Launch Repo Docs Studio (README & LICENSE generator/checker). | `--root <dir>`, `--host 127.0.0.1`, `--port <port>`, `--no-open` |
 | `azu changelog <file>` | Import an existing Keep a Changelog `CHANGELOG.md` into `logs/`. | `--logs-dir logs`, `--prefix v`, `--layout {nested,flat}`, `--dry-run`, `--overwrite`, `--include-unreleased` |
+| `azu tool <add\|list\|remove>` | Register, list, or remove project tools and CLI tasks in `.azuworkflows/hub_config.json`. | `azu tool add my_tool tools/my_tool.py`, `--task --cmd "..."`, `--force`, `--dry-run`, `--json` |
 | `azu paths [--json]` | Print resolved package, `AZU_HOME` user-data, backup, and work-root paths. | `azu paths --json` |
 | `azu help [command]` / `--help` | Show top-level help or pass `--help` to any subcommand. | `azu help init`, `azu git --help` |
 | `azu --version` (`-V`) | Print the installed `azu-workflows` version. | `azu -V` |

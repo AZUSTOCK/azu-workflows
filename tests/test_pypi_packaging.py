@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import os
@@ -469,6 +470,127 @@ class TestUnifiedCli(unittest.TestCase):
                 with mock.patch.object(hub_server, "ROOT_DIR", fake_root):
                     cfg = hub_server.load_hub_config(cfg_file)
                 self.assertEqual([g["file"] for g in cfg["guides"]], ["LICENSE"])
+
+    def test_cli_tool_add_list_remove_dry_run_force_and_auto_init(self):
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td).resolve()
+            cfg_path = proj / ".azuworkflows" / "hub_config.json"
+
+            # --dry-run previews without creating hub_config.json
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = azu_cli.main(["tool", "add", "my_tool", "tools/my_tool.py", "--root", str(proj), "--dry-run"])
+            self.assertEqual(rc, 0)
+            self.assertIn("[DRY-RUN]", buf.getvalue())
+            self.assertFalse(cfg_path.exists())
+
+            # add script tool auto-creates .azuworkflows/hub_config.json
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = azu_cli.main(["tool", "add", "my_tool", "tools/my_tool.py", "--root", str(proj), "--port", "8791", "--tag", "Utility"])
+            self.assertEqual(rc, 0)
+            self.assertTrue(cfg_path.is_file())
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            self.assertEqual(cfg["tools"][0]["id"], "my_tool")
+            self.assertEqual(cfg["tools"][0]["script"], "tools/my_tool.py")
+            self.assertEqual(cfg["tools"][0]["port"], 8791)
+
+            # duplicate id fails without --force, succeeds with --force
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc_dup = azu_cli.main(["tool", "add", "my_tool", "pkg.mod", "--root", str(proj)])
+            self.assertEqual(rc_dup, 1)
+            self.assertIn("--force", err.getvalue())
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_upd = azu_cli.main(["tool", "add", "my_tool", "pkg.mod", "--root", str(proj), "--name", "Updated Tool", "--force"])
+            self.assertEqual(rc_upd, 0)
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            self.assertEqual(cfg["tools"][0]["module"], "pkg.mod")
+            self.assertEqual(cfg["tools"][0]["name"], "Updated Tool")
+
+            # add --task with --cmd and --vls-expose
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_task = azu_cli.main([
+                    "tool", "add", "build_assets", "--task", "--cmd", "scripts/build.py --strict .",
+                    "--vls-expose", "--root", str(proj),
+                ])
+            self.assertEqual(rc_task, 0)
+
+            # list --json returns both tool and task
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc_ls = azu_cli.main(["tool", "list", "--root", str(proj), "--json"])
+            self.assertEqual(rc_ls, 0)
+            listed = json.loads(buf.getvalue())
+            self.assertEqual([t["id"] for t in listed["tools"]], ["my_tool"])
+            self.assertEqual([t["id"] for t in listed["tasks"]], ["build_assets"])
+            self.assertEqual(listed["tasks"][0]["cmd"], ["scripts/build.py", "--strict", "."])
+            self.assertTrue(listed["tasks"][0]["vls_expose"])
+
+            # remove removes entry and creates backup
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_rm = azu_cli.main(["tool", "remove", "my_tool", "--root", str(proj)])
+            self.assertEqual(rc_rm, 0)
+            cfg_after = json.loads(cfg_path.read_text(encoding="utf-8"))
+            self.assertEqual(cfg_after["tools"], [])
+            self.assertEqual(len(cfg_after["tasks"]), 1)
+
+    def test_cli_tool_scaffolder_and_build_changelog_edge_cases(self):
+        from scripts import build_changelog
+        from tools import tool_cli, tool_scaffolder
+
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td).resolve()
+            # 1) Absolute .py path is classified as script (not url) and normalized relative to root
+            abs_script = proj / "tools" / "abs_demo" / "abs_demo.py"
+            abs_script.parent.mkdir(parents=True, exist_ok=True)
+            abs_script.write_text("from tools._azu_base.tool_runtime import serve_tool\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = azu_cli.main(["tool", "add", "abs_demo", str(abs_script), "--root", str(proj)])
+            self.assertEqual(rc, 0)
+            cfg_path = proj / ".azuworkflows" / "hub_config.json"
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            self.assertEqual(cfg["tools"][0]["script"], "tools/abs_demo/abs_demo.py")
+            self.assertNotIn("url", cfg["tools"][0])
+
+            # 2) list_project_tools & scaffold_tool_to_project respect .azuworkflows/hub_config.json
+            listed = tool_scaffolder.list_project_tools(proj)
+            demo_item = next(it for it in listed["tools"] if it["id"] == "abs_demo")
+            self.assertTrue(demo_item["in_hub_config"])
+
+            prev = tool_scaffolder.preview_scaffold_tool(proj, "second_tool", "Second Tool")
+            self.assertIn(".azuworkflows/hub_config.json", prev["changed_files"])
+            self.assertNotIn("tools/hub_config.json", prev["changed_files"])
+
+            scaf_res = tool_scaffolder.scaffold_tool_to_project(proj, "second_tool", "Second Tool", register_version=False)
+            self.assertTrue(scaf_res["hub_updated"])
+            self.assertFalse((proj / "tools" / "hub_config.json").exists())
+            cfg2 = json.loads(cfg_path.read_text(encoding="utf-8"))
+            self.assertEqual([t["id"] for t in cfg2["tools"]], ["abs_demo", "second_tool"])
+
+            # 3) --port range validation rejects 0, negative, and >65535
+            for bad_port in ("0", "-1", "70000"):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    rc_bad = azu_cli.main(["tool", "add", "bad_p", "tools/x.py", "--port", bad_port, "--root", str(proj)])
+                self.assertEqual(rc_bad, 1)
+                self.assertIn("Invalid port", err.getvalue())
+
+            # 4) Windows command splitting preserves backslashes and unwraps quotes
+            self.assertEqual(
+                tool_cli._split_cmd_string('python scripts\\run.py "my arg"', is_windows=True),
+                ["python", "scripts\\run.py", "my arg"],
+            )
+
+            # 5) build_changelog writes pure LF line endings
+            log_dir = proj / "logs" / "U0.1.0"
+            log_dir.mkdir(parents=True, exist_ok=True)
+            (log_dir / "detail.json").write_text('{"version": "U0.1.0", "date": "2026-01-01"}', encoding="utf-8")
+            (log_dir / "update.md").write_text("# U0.1.0\n\n- Initial release\n", encoding="utf-8")
+            res = build_changelog.write_changelog(proj)
+            self.assertTrue(res["written"])
+            raw = (proj / "CHANGELOG.md").read_bytes()
+            self.assertNotIn(b"\r\n", raw)
 
 
 

@@ -45,9 +45,9 @@ function _vlsNormalizePep440Preview(raw, tagPrefix) {
     return { raw: text, ok: true, pep440: res.pep440, isPre, isLocal: false, note: '' };
   }
   if (res && res.isLocal) {
-    return { raw: text, ok: false, pep440: '', isPre, isLocal: true, note: 'PyPI 不允許 +local 識別碼，建議改用標準版本或 .post1' };
+    return { raw: text, ok: false, pep440: '', isPre, isLocal: true, note: azuT('vls.pypi_does_not_allow_local_identifier', 'PyPI 不允許 +local 識別碼，建議改用標準版本或 .post1') };
   }
-  return { raw: text, ok: false, pep440: '', isPre, isLocal: false, note: '非標準 PEP 440 後綴（PyPI 建議使用 a/b/rc/.dev/.post）' };
+  return { raw: text, ok: false, pep440: '', isPre, isLocal: false, note: azuT('vls.non_standard_pep_440_suffix_pypi_rec', '非標準 PEP 440 後綴（PyPI 建議使用 a/b/rc/.dev/.post）') };
 }
 
 function _vlsEffectiveScheme() {
@@ -69,7 +69,7 @@ function _vlsRenderVerPreview(el, rawVal) {
   if (info.ok) {
     pills.push(`<span class="ver-preview-pill ok">PyPI: ${esc(info.pep440)}</span>`);
   } else if (scheme === 'pep440') {
-    pills.push(`<span class="ver-preview-pill warn">PyPI: 不相容</span>`);
+    pills.push(`<span class="ver-preview-pill warn">${azuT('vls.pypi_incompatible', 'PyPI: 不相容')}</span>`);
   }
   if (info.isPre) {
     pills.push(`<span class="ver-preview-pill pre">Pre-release</span>`);
@@ -83,14 +83,14 @@ function _vlsRenderVerPreview(el, rawVal) {
 }
 
 const _VLS_PREFIX_PRESETS = [
-  { value: 'V', label: '大寫 V' },
-  { value: 'v', label: '小寫 v (PEP 440)' },
-  { value: 'U', label: '更新版 U' },
-  { value: '', label: '無前綴' },
+  { value: 'V', get label() { return azuT('vls.uppercase_v', '大寫 V'); }},
+  { value: 'v', get label() { return azuT('vls.lowercase_v_pep_440', '小寫 v (PEP 440)'); }},
+  { value: 'U', get label() { return azuT('vls.update_u', '更新版 U'); }},
+  { value: '', get label() { return azuT('vls.no_prefix', '無前綴'); }},
   { value: 'release-', label: 'release-' },
 ];
 const _VLS_SUFFIX_PRESETS = [
-  { value: '', label: 'stable (無後綴)' },
+  { value: '', get label() { return azuT('vls.stable_none', 'stable (無後綴)'); }},
   { value: '-a.1', label: 'Alpha' },
   { value: '-b.1', label: 'Beta' },
   { value: '-rc.1', label: 'RC' },
@@ -157,7 +157,7 @@ function _vlsBindCombo(inputId, items) {
   const renderComboItems = () => {
     const trTxt = (s) => (typeof window.azuTranslateText === 'function' ? window.azuTranslateText(s) : s);
     pop.innerHTML = items.map((it) =>
-      `<button type="button" class="vls-combo-opt" data-val="${esc(it.value)}"><code>${esc(it.value || trTxt('(無)'))}</code><span>${esc(trTxt(it.label))}</span></button>`
+      `<button type="button" class="vls-combo-opt" data-val="${esc(it.value)}"><code>${esc(it.value || azuT('vls.none', '(無)'))}</code><span>${esc(trTxt(it.label))}</span></button>`
     ).join('');
   };
   renderComboItems();
@@ -324,21 +324,21 @@ function syncMetaFieldVisuals() {
         cnt.classList.toggle('over', len > 240);
         cnt.title = id === 'det-desc'
           ? (len > 240
-              ? '目前由 Discord／Release 沿用，已超過建議長度（標題上限約 255 字元）'
-              : '目前由 Discord／Release 沿用（建議 ≤ 240 字，標題上限約 255 字元）')
+              ? azuT('vls.used_by_discord_release_exceeds_reco', '目前由 Discord／Release 沿用，已超過建議長度（標題上限約 255 字元）')
+              : azuT('vls.used_by_discord_release_recommended', '目前由 Discord／Release 沿用（建議 ≤ 240 字，標題上限約 255 字元）'))
           : (len > 240
-              ? '已超過建議長度（GitHub Release 標題上限約 255 字元）'
-              : 'Discord／Release 專用摘要字數（建議 ≤ 240 字）');
+              ? azuT('vls.exceeds_recommended_length_github_re', '已超過建議長度（GitHub Release 標題上限約 255 字元）')
+              : azuT('vls.discord_release_summary_length_recom', 'Discord／Release 專用摘要字數（建議 ≤ 240 字）'));
       } else if (id === 'det-desc') {
-        cnt.textContent = len > 0 ? `${len} 字` : '';
+        cnt.textContent = len > 0 ? azuT('vls.chars', { p1: len }, '{p1} 字') : '';
         cnt.classList.toggle('show', len > 0);
         cnt.classList.remove('warn', 'over');
-        cnt.title = '主站摘要字數（Discord／Release 已改用下方專用摘要）';
+        cnt.title = azuT('vls.main_site_summary_length_discord_rel', '主站摘要字數（Discord／Release 已改用下方專用摘要）');
       } else {
-        cnt.textContent = (descEl && descEl.value.trim().length > 0) ? '沿用主摘要' : '';
+        cnt.textContent = (descEl && descEl.value.trim().length > 0) ? azuT('vls.inherit_main_summary', '沿用主摘要') : '';
         cnt.classList.toggle('show', Boolean(descEl && descEl.value.trim().length > 0));
         cnt.classList.remove('warn', 'over');
-        cnt.title = '留空時由上方 description 沿用至 Discord／Release';
+        cnt.title = azuT('vls.falls_back_to_description_above_for', '留空時由上方 description 沿用至 Discord／Release');
       }
     }
   }
@@ -371,8 +371,8 @@ function updateLivePreview(scrollSync = false) {
     const sortBtnEl = document.getElementById('sort-h2-btn');
     if (sortBtnEl) {
       const isPvScoped = Boolean(pvEl.querySelector('.azu-preview-tabs'));
-      const lblText = isPvScoped ? '整理 H3' : '整理 H2';
-      const tipText = isPvScoped ? '將各分組的 ### H3 小節依標準順序自動重排' : '將所有 ## H2 小節依預設順序自動重排';
+      const lblText = isPvScoped ? azuT('vls.sort_h3', '整理 H3') : azuT('vls.sort_h2', '整理 H2');
+      const tipText = isPvScoped ? azuT('vls.sort_h3_tip', '將各分組的 ### H3 小節依標準順序自動重排') : azuT('vls.auto_sort_all_h2_sections_by_preset', '將所有 ## H2 小節依預設順序自動重排');
       const sp = sortBtnEl.querySelector('span');
       if (sp) sp.textContent = window.azuTranslateText ? window.azuTranslateText(lblText) : lblText;
       sortBtnEl.title = window.azuTranslateText ? window.azuTranslateText(tipText) : tipText;
@@ -414,7 +414,7 @@ function updateLivePreview(scrollSync = false) {
     ? (isPre ? (_embedCfg.layout.prerelease_title_suffix || 'PRE-RELEASE') : (_embedCfg.layout.title_suffix || 'RELEASE'))
     : (isPre ? 'PRE-RELEASE' : 'RELEASE');
   const titleText = `${dispVer || proj}${suf ? ' ' + suf : ''}`.trim();
-  const baseText = summary || `${dispVer || state.activeVer || '新版本'} 更新發佈`;
+  const baseText = summary || azuT('vls.release', { p1: dispVer || state.activeVer || azuT('common.shared.new_version', '新版本') }, '{p1} 更新發佈');
   const formattedSummary = /^\[[A-Za-z0-9_/-]+\]/.test(baseText) ? baseText : `[${tag}] ${baseText}`;
   document.getElementById('dp-title').textContent = titleText;
   document.getElementById('dp-summary').textContent = formattedSummary;
@@ -423,7 +423,7 @@ function updateLivePreview(scrollSync = false) {
   if (syncVerBtn) {
     const diff = Boolean(state.activeVer && dispVer && dispVer !== state.activeVer);
     syncVerBtn.style.display = diff ? 'inline-block' : 'none';
-    if (diff) syncVerBtn.textContent = `改為 ${state.activeVer}`;
+    if (diff) syncVerBtn.textContent = azuT('vls.change_to', { p1: state.activeVer }, '改為 {p1}');
   }
   const extraMap = (typeof collectExtraDetailMap === 'function') ? collectExtraDetailMap() : {};
   const isHiddenDraft = Boolean((document.getElementById('det-hidden') && document.getElementById('det-hidden').checked) || extraMap.no_track === true);
@@ -458,10 +458,10 @@ function updateLivePreview(scrollSync = false) {
     const edVal = document.getElementById('ed-char-meter-val');
     if (edVal) {
       const lineCnt = md ? md.split('\n').length : 0;
-      const _rawMeter = `${md.length.toLocaleString()} 字 · ${lineCnt} 行`;
+      const _rawMeter = azuT('vls.chars_lines', { p1: md.length.toLocaleString(), p2: lineCnt }, '{p1} 字 · {p2} 行');
       const _curLang = typeof window.azuGetLang === 'function' ? window.azuGetLang() : '';
       edVal.textContent = _curLang === 'ja'
-        ? `${md.length.toLocaleString()} 文字 · ${lineCnt} 行`
+        ? azuT('vls.chars_lines_2', { p1: md.length.toLocaleString(), p2: lineCnt }, '{p1} 文字 · {p2} 行')
         : (window.azuTranslateText ? window.azuTranslateText(_rawMeter) : _rawMeter);
       edVal.classList.remove('ok', 'warn', 'err');
     }
@@ -597,8 +597,8 @@ function setDirty(flag) {
 }
 
 async function openLog(ver) {
-  if (state.dirty && !(await window.azuConfirm(window.azuTranslateText('目前日誌尚未儲存，確定要切換嗎？')))) return;
-  setLoading(true, `正在載入 ${ver} 日誌`);
+  if (state.dirty && !(await window.azuConfirm(azuT('vls.current_log_has_unsaved_changes_swit', '目前日誌尚未儲存，確定要切換嗎？')))) return;
+  setLoading(true, azuT('vls.loading_log', { p1: ver }, '正在載入 {p1} 日誌'));
   try {
     const d = await api('/log?version=' + encodeURIComponent(ver));
     if (state.activeVer !== d.version) {
@@ -607,7 +607,7 @@ async function openLog(ver) {
     }
     state.activeVer = d.version;
     state.origMd = d.markdown;
-    document.getElementById('active-log-label').textContent = `版本日誌：${d.version}`;
+    document.getElementById('active-log-label').textContent = azuT('vls.version_log', { p1: d.version }, '版本日誌：{p1}');
     document.getElementById('active-log-path').textContent = d.rel_path;
     const _ed = document.getElementById('log-editor'); _ed.value = d.markdown; if (_ed._azuMdHl) _ed._azuMdHl.sync();
     resetEditorHistory(d.markdown);
@@ -640,12 +640,12 @@ function renderLists() {
   const lBox = document.getElementById('logs-list');
   const allLogs = d.logs || [];
   if (!allLogs.length) {
-    lBox.innerHTML = '<p style="color:var(--muted);font-size:12px;">尚無日誌，請於上方輸入版號建立。</p>';
+    lBox.innerHTML = '<p style="color:var(--muted);font-size:12px;">' + azuT('vls.no_release_logs_yet_enter_a_version', '尚無日誌，請於上方輸入版號建立。') + '</p>';
   } else {
     const renderCard = (l) => {
-      let badgeCls = 'dev', badgeTxt = '待發佈';
-      if (tagSet.has(l.version)) { badgeCls = 'ok'; badgeTxt = '已發布'; }
-      else if (d.latest_tag && cmpSemver(l.version, d.latest_tag) < 0) { badgeCls = 'muted'; badgeTxt = '未打 Tag'; }
+      let badgeCls = 'dev', badgeTxt = azuT('vls.pending', '待發佈');
+      if (tagSet.has(l.version)) { badgeCls = 'ok'; badgeTxt = azuT('vls.released', '已發布'); }
+      else if (d.latest_tag && cmpSemver(l.version, d.latest_tag) < 0) { badgeCls = 'muted'; badgeTxt = azuT('vls.no_tag', '未打 Tag'); }
       return `
       <div class="card clickable ${state.activeVer === l.version ? 'selected' : ''}" data-open-log="${esc(l.version)}">
         <div class="row">
@@ -708,7 +708,7 @@ function renderLists() {
       const openAttr = isOpen ? ' open' : '';
       const canMove = items.length > 0;
       const actBtn = canMove
-        ? `<button type="button" class="series-act" data-archive-series="${esc(series)}" data-to-archived="${isArch ? '0' : '1'}">${isArch ? '移出封存' : '移入封存'}</button>`
+        ? `<button type="button" class="series-act" data-archive-series="${esc(series)}" data-to-archived="${isArch ? '0' : '1'}">${isArch ? azuT('vls.unarchive', '移出封存') : azuT('vls.archive', '移入封存')}</button>`
         : '';
       return `
       <details class="series-group" data-series-key="${esc(skey)}"${openAttr}>
@@ -737,8 +737,8 @@ function renderLists() {
     if (d.archive_suggestion && d.archive_suggestion.suggested_series) {
       const sg = d.archive_suggestion;
       bannerHtml = `<div class="help-box" style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;">
-        <span>目前有 ${sg.active_count} 個活躍次版本，建議封存 <b>${esc(sg.suggested_series)}</b></span>
-        <button type="button" class="series-act" data-archive-series="${esc(sg.suggested_series)}" data-to-archived="1">立即封存</button>
+        <span>${esc(azuT('vls.active_series_suggest', { p1: sg.active_count }, '目前有 {p1} 個活躍次版本，建議封存'))} <b>${esc(sg.suggested_series)}</b></span>
+        <button type="button" class="series-act" data-archive-series="${esc(sg.suggested_series)}" data-to-archived="1">${azuT('vls.archive_now', '立即封存')}</button>
       </div>`;
     }
     let html = bannerHtml + activeGroups.map((g, idx) => renderGroup(g, false, idx)).join('');
@@ -746,7 +746,7 @@ function renderLists() {
       html += `
       <details class="archive-section"${activeIsArchived ? ' open' : ''}>
         <summary>
-          <span style="display:inline-flex;align-items:center;gap:6px;"><span class="series-chev" aria-hidden="true"></span><span>封存區 (${esc(archName)})</span></span>
+          <span style="display:inline-flex;align-items:center;gap:6px;"><span class="series-chev" aria-hidden="true"></span><span>${esc(azuT('vls.archive_area_hdr', { p1: archName }, '封存區 ({p1})'))}</span></span>
           <span class="pill muted">${archivedLogs.length}</span>
         </summary>
         ${archivedGroups.map((g, idx) => renderGroup(g, true, idx)).join('')}
@@ -762,15 +762,15 @@ function renderLists() {
     return `<div class="card">
       <div class="row">
         <strong>${esc(it.name)}</strong>
-        <span class="pill ${cls}" title="狀態：${esc(vi.status)}">${esc(vi.version || '-')}</span>
+        <span class="pill ${cls}" title="${esc(azuT('vls.status_tip', { p1: vi.status }, '狀態：{p1}'))}">${esc(vi.version || '-')}</span>
       </div>
       <div style="font-size:11px;color:var(--muted);margin:4px 0;font-family:ui-monospace,monospace;">${esc((it.paths || []).join(', '))}</div>
       <div class="row" style="justify-content:flex-end;">
-        <button class="btn" data-edit-item="${esc(it.id)}" type="button" style="padding:2px 7px;font-size:11px;">編輯</button>
-        <button class="btn danger" data-del-item="${esc(it.id)}" type="button" style="padding:2px 7px;font-size:11px;">移除</button>
+        <button class="btn" data-edit-item="${esc(it.id)}" type="button" style="padding:2px 7px;font-size:11px;">${azuT('vls.edit', '編輯')}</button>
+        <button class="btn danger" data-del-item="${esc(it.id)}" type="button" style="padding:2px 7px;font-size:11px;">${azuT('common.shared.remove', '移除')}</button>
       </div>
     </div>`;
-  }).join('') || '<p style="color:var(--muted);font-size:12px;">尚無追蹤項目，可點上方「自動掃描推薦項目」一鍵匯入。</p>';
+  }).join('') || '<p style="color:var(--muted);font-size:12px;">' + azuT('vls.no_tracked_items_yet_click_auto_disc', '尚無追蹤項目，可點上方「自動掃描推薦項目」一鍵匯入。') + '</p>';
 }
 
 async function loadManagedProjects() {
@@ -795,7 +795,7 @@ async function loadManagedProjects() {
         if (browseBtn) browseBtn.style.display = 'none';
         if (_bkLink) _bkLink.style.display = 'none';
         if (lockedPill) {
-          lockedPill.textContent = mp.projects[0].name || '目前專案';
+          lockedPill.textContent = mp.projects[0].name || azuT('common.shared.current_project', '目前專案');
           lockedPill.style.display = '';
         }
         return;
@@ -830,7 +830,7 @@ async function loadManagedProjects() {
     if (IS_HOSTED && String(lbl).toLowerCase() === 'azu-workflows') continue;
     opts.push({ label: lbl, path: r.target_dir });
   }
-  if (!opts.length) opts.push({ label: '目前專案', path: '' });
+  if (!opts.length) opts.push({ label: azuT('common.shared.current_project', '目前專案'), path: '' });
   const targetNorm = normPath(state.root);
   const fmtTail = typeof window.azuFormatPathTail === 'function' ? window.azuFormatPathTail : (p) => p;
   sel.innerHTML = opts.map(o => {
@@ -842,7 +842,7 @@ async function loadManagedProjects() {
 }
 
 async function refreshState(reloadActive = false) {
-  setLoading(true, '正在讀取專案版本與日誌');
+  setLoading(true, azuT('vls.loading_versions_logs', '正在讀取專案版本與日誌'));
   try {
     const prevSig = JSON.stringify(((state.data && state.data.logs) || []).map(l => [l.version, Boolean(l.archived)]));
     state.data = await api('/state');
@@ -861,7 +861,7 @@ async function refreshState(reloadActive = false) {
       else if (reloadActive && state.activeVer) await openLog(state.activeVer);
     } else {
       state.activeVer = '';
-      document.getElementById('active-log-label').textContent = '尚未建立日誌';
+      document.getElementById('active-log-label').textContent = azuT('vls.no_logs_yet', '尚未建立日誌');
       document.getElementById('active-log-path').textContent = '';
       document.getElementById('log-editor').value = '';
       resetEditorHistory('');
@@ -880,7 +880,7 @@ async function refreshPathPicker(q = '') {
 }
 
 document.getElementById('discover-btn').onclick = async () => {
-  setLoading(true, '正在掃描專案內可追蹤項目');
+  setLoading(true, azuT('vls.scanning_trackable_items', '正在掃描專案內可追蹤項目'));
   try {
     const res = await api('/discover');
     state.discoverList = res.candidates || [];
@@ -890,8 +890,8 @@ document.getElementById('discover-btn').onclick = async () => {
       <label class="discover-row">
         <input type="checkbox" data-disc-idx="${idx}" ${c.already_tracked ? '' : 'checked'} />
         <span style="flex:1;"><strong>${esc(c.name)}</strong> <code style="font-size:11px;color:var(--muted);">${esc(c.paths.join(', '))}</code></span>
-        ${c.already_tracked ? '<span class="pill muted">已追蹤</span>' : ''}
-      </label>`).join('') || '<div style="font-size:12px;color:var(--muted);">未偵測到候選項目，請於下方手動新增。</div>';
+        ${c.already_tracked ? `<span class="pill muted">${esc(azuT('common.shared.tracked', '已追蹤'))}</span>` : ''}
+      </label>`).join('') || '<div style="font-size:12px;color:var(--muted);">' + azuT('vls.no_candidate_items_detected_add_one', '未偵測到候選項目，請於下方手動新增。') + '</div>';
     box.classList.add('show');
   } catch (e) { toast(e.message, true); }
   finally { setLoading(false); }
@@ -901,12 +901,12 @@ document.getElementById('discover-import-btn').onclick = async () => {
   const checked = Array.from(document.querySelectorAll('#discover-list input[type="checkbox"]:checked'))
     .map(cb => state.discoverList[Number(cb.dataset.discIdx)])
     .filter(Boolean);
-  if (!checked.length) return toast('請至少勾選一項', true);
-  setLoading(true, '正在匯入追蹤項目');
+  if (!checked.length) return toast(azuT('vls.select_at_least_one_item', '請至少勾選一項'), true);
+  setLoading(true, azuT('vls.importing_tracked_items', '正在匯入追蹤項目'));
   try {
     await api('/items/batch-upsert', 'POST', { items: checked });
     document.getElementById('discover-box').classList.remove('show');
-    toast(`已加入 ${checked.length} 個版本追蹤項目`);
+    toast(azuT('vls.added_tracked_version_item_s', { p1: checked.length }, '已加入 {p1} 個版本追蹤項目'));
     await refreshState();
   } catch (e) { toast(e.message, true); }
   finally { setLoading(false); }
@@ -921,7 +921,7 @@ async function _vlsSwitchProject(targetDir, opts = {}) {
     if (sel && typeof window.azuSyncSelectByPath === 'function') window.azuSyncSelectByPath(sel, dir);
     return true;
   }
-  if (state.dirty && !(await window.azuConfirm(window.azuTranslateText('目前日誌尚未儲存，確定要切換專案？')))) {
+  if (state.dirty && !(await window.azuConfirm(azuT('vls.current_log_has_unsaved_changes_swit_2', '目前日誌尚未儲存，確定要切換專案？')))) {
     if (sel) sel.value = state.root;
     return false;
   }
@@ -958,20 +958,20 @@ document.getElementById('project-select').onchange = async (e) => {
 };
 
 document.getElementById('browse-proj-btn').onclick = async () => {
-  if (!IS_HOSTED) return toast('請透過 init_workflow.bat 或 azu_version_log.bat 開啟以使用資料夾瀏覽', true);
+  if (!IS_HOSTED) return toast(azuT('vls.launch_via_init_workflow_bat_or_azu', '請透過 init_workflow.bat 或 azu_version_log.bat 開啟以使用資料夾瀏覽'), true);
   try {
     const res = await window.azuFetch('/api/browse-folder', { method: 'POST', body: { initial_dir: state.root, lang: window.azuGetLang() }, label: false, silent: true });
     if (res && res.path) {
       await _vlsSwitchProject(res.path, { notifyHub: true, reloadManaged: true });
     }
-  } catch { toast('無法開啟資料夾選擇視窗', true); }
+  } catch { toast(azuT('vls.unable_to_open_folder_picker_dialog', '無法開啟資料夾選擇視窗'), true); }
 };
 
 document.getElementById('install-bat-btn').onclick = async () => {
-  setLoading(true, '正在導入標準化 .bat 與範本');
+  setLoading(true, azuT('vls.installing_bat_launcher_templates', '正在導入標準化 .bat 與範本'));
   try {
     await api('/install-bat', 'POST', {});
-    toast('已導入 azu_log_manager.bat 與 logs/_template/（.gitignore 已更新）');
+    toast(azuT('vls.installed_azu_log_manager_bat_logs_t', '已導入 azu_log_manager.bat 與 logs/_template/（.gitignore 已更新）'));
     await refreshState();
   } catch (err) { toast(err.message, true); }
   finally { setLoading(false); }
@@ -997,7 +997,7 @@ function _syncProjCfgDirty() {
     _saveVerCfgBtn.classList.toggle('is-dirty', dirty);
   }
   if (_cfgStatusEl) {
-    const raw = dirty ? '有未儲存變更' : '已同步';
+    const raw = dirty ? azuT('common.status.unsaved_changes', '有未儲存變更') : azuT('common.shared.synced', '已同步');
     _cfgStatusEl.textContent = typeof window.azuTranslateText === 'function' ? window.azuTranslateText(raw) : raw;
     _cfgStatusEl.classList.toggle('dirty', dirty);
   }
@@ -1010,16 +1010,16 @@ if (_archDirEl) _archDirEl.addEventListener('input', _syncProjCfgDirty);
 if (_saveVerCfgBtn) _saveVerCfgBtn.onclick = async () => {
   const pfx = (_pfxPresetEl ? _pfxPresetEl.value : 'V').trim();
   if (/[\/\\]|\.\./.test(pfx) || !/^[A-Za-z0-9._-]{0,32}$/.test(pfx)) {
-    toast('版號前綴僅允許英數字與 . _ -（最長 32 字元）', true);
+    toast(azuT('vls.version_prefix_may_only_contain_lett', '版號前綴僅允許英數字與 . _ -（最長 32 字元）'), true);
     return;
   }
   const archVal = (_archDirEl ? _archDirEl.value : '').trim();
   if (/[\/\\]|\.\./.test(archVal) || archVal.startsWith('.') || archVal === '_template') {
-    toast('封存資料夾名稱無效', true);
+    toast(azuT('vls.invalid_archive_folder_name', '封存資料夾名稱無效'), true);
     return;
   }
   const scheme = (_schemeSelEl ? _schemeSelEl.value : 'auto').trim();
-  setLoading(true, '正在儲存專案設定');
+  setLoading(true, azuT('vls.saving_project_settings', '正在儲存專案設定'));
   try {
     const curCfg = Object.assign({}, (state.data && state.data.config) || {}, {
       version_prefix: pfx,
@@ -1028,9 +1028,9 @@ if (_saveVerCfgBtn) _saveVerCfgBtn.onclick = async () => {
     });
     await api('/config', 'POST', curCfg);
     await refreshState();
-    toast('已儲存專案設定');
+    toast(azuT('vls.saved_project_settings', '已儲存專案設定'));
   } catch (err) {
-    toast(err.message || '設定失敗', true);
+    toast(err.message || azuT('vls.save_failed', '設定失敗'), true);
   } finally {
     setLoading(false);
   }
@@ -1072,10 +1072,10 @@ document.getElementById('logs-list').onclick = async (e) => {
     e.stopPropagation();
     const series = archBtn.getAttribute('data-archive-series');
     const toArch = archBtn.getAttribute('data-to-archived') === '1';
-    const verb = toArch ? '移入封存資料夾' : '移出封存資料夾';
-    const question = toArch ? `確定要將次版本「${series}」移入封存資料夾嗎？` : `確定要將次版本「${series}」移出封存資料夾嗎？`;
+    const verb = toArch ? azuT('vls.move_to_archive_dir', '移入封存資料夾') : azuT('vls.active_logs', '移出封存資料夾');
+    const question = toArch ? azuT('vls.archive_minor_series', { p1: series }, '確定要將次版本「{p1}」移入封存資料夾嗎？') : azuT('vls.unarchive_minor_series', { p1: series }, '確定要將次版本「{p1}」移出封存資料夾嗎？');
     if (!(await window.azuConfirm(window.azuTranslateText(question)))) return;
-    setLoading(true, `正在將 ${series} ${verb}`);
+    setLoading(true, azuT('vls.k_', { p1: series, p2: verb }, '正在將 {p1} {p2}'));
     try {
       const archDirVal = (document.getElementById('archive-dir-input')?.value || '').trim();
       const payload = toArch && archDirVal ? { series, archived: true, archive_dir: archDirVal } : { series, archived: toArch };
@@ -1085,9 +1085,9 @@ document.getElementById('logs-list').onclick = async (e) => {
       renderLists();
       if (state.activeVer) await openLog(state.activeVer);
       syncEmbedTabTarget(true);
-      toast(`已將 ${series} ${verb}`);
+      toast(azuT('vls.k__2', { p1: series, p2: verb }, '已將 {p1} {p2}'));
     } catch (err) {
-      toast(err.message || '移動失敗', true);
+      toast(err.message || azuT('vls.move_failed', '移動失敗'), true);
     } finally {
       setLoading(false);
     }
@@ -1114,10 +1114,10 @@ document.getElementById('items-list').onclick = async (e) => {
     return;
   }
   const delBtn = e.target.closest('[data-del-item]');
-  if (delBtn && await window.azuConfirm(window.azuTranslateText(`確定移除追蹤項目 ${delBtn.dataset.delItem}？`), { danger: true })) {
+  if (delBtn && await window.azuConfirm(azuT('vls.remove_tracked_item', { p1: delBtn.dataset.delItem }, '確定移除追蹤項目 {p1}？'), { danger: true })) {
     try {
       await api('/items/delete', 'POST', { id: delBtn.dataset.delItem });
-      toast('已移除追蹤項目');
+      toast(azuT('vls.removed_tracked_item', '已移除追蹤項目'));
       await refreshState();
     } catch (err) { toast(err.message, true); }
   }
@@ -1125,8 +1125,8 @@ document.getElementById('items-list').onclick = async (e) => {
 
 document.getElementById('create-log-btn').onclick = async () => {
   const ver = _vlsGetNewLogFullVer();
-  if (!ver) return toast('請輸入版本號數字（如 0.2.1）', true);
-  setLoading(true, `正在建立 ${ver}`);
+  if (!ver) return toast(azuT('vls.enter_a_version_number_e_g_0_2_1', '請輸入版本號數字（如 0.2.1）'), true);
+  setLoading(true, azuT('vls.creating', { p1: ver }, '正在建立 {p1}'));
   try {
     const logMode = (document.getElementById('new-log-mode') && document.getElementById('new-log-mode').value) || 'flat';
     let tpl = '';
@@ -1151,7 +1151,7 @@ document.getElementById('create-log-btn').onclick = async () => {
     _vlsSyncNewLogPreview();
     await refreshState();
     await openLog(ver);
-    toast(`已建立 ${ver} 日誌`);
+    toast(azuT('vls.created_log', { p1: ver }, '已建立 {p1} 日誌'));
   } catch (err) { toast(err.message, true); }
   finally { setLoading(false); }
 };
@@ -1178,7 +1178,7 @@ if (typeof window.azuEnhanceDateInput === 'function') {
 });
 
 async function saveActiveLogWithDiff(opts) {
-  if (!state.activeVer) return toast('請先選擇或建立版本日誌', true);
+  if (!state.activeVer) return toast(azuT('vls.select_or_create_a_release_log_first', '請先選擇或建立版本日誌'), true);
   const onSaved = (opts && typeof opts.onSaved === 'function') ? opts.onSaved : null;
   let curMd = document.getElementById('log-editor').value;
   let curDetObj = _currentDetailObj();
@@ -1187,13 +1187,13 @@ async function saveActiveLogWithDiff(opts) {
   const detRel = mdRel.endsWith('.md') ? mdRel.replace(/[^/\\]+\.md$/, 'detail.json') : `logs/${state.activeVer}/detail.json`;
 
   const doWrite = async () => {
-    setLoading(true, `正在儲存 ${state.activeVer}`);
+    setLoading(true, azuT('vls.saving', { p1: state.activeVer }, '正在儲存 {p1}'));
     let savedOk = false;
     try {
       await api('/logs/save', 'POST', { version: state.activeVer, markdown: curMd, detail: curDetObj });
       markLogClean();
       bumpEmbedSyncSeq();
-      toast(`已儲存 ${state.activeVer}`);
+      toast(azuT('vls.saved', { p1: state.activeVer }, '已儲存 {p1}'));
       await refreshState();
       syncEmbedTabTarget(true);
       savedOk = true;
@@ -1207,14 +1207,14 @@ async function saveActiveLogWithDiff(opts) {
     const tagPreview = document.getElementById('dp-tag').textContent;
     const sumPreview = document.getElementById('dp-summary').textContent;
     await window.AzuSaveGuard.confirmAndSave({
-      title: `儲存版本日誌前差異比對：${state.activeVer}`,
-      previewHtml: `<strong>Discord 推播預覽：</strong>[${esc(tagPreview)}] ${esc(titlePreview)} — ${esc(sumPreview)}`,
+      title: azuT('vls.diff_preview_before_saving_log', { p1: state.activeVer }, '儲存版本日誌前差異比對：{p1}'),
+      previewHtml: `<strong>${azuT('vls.discord_preview', 'Discord 推播預覽：')}</strong>[${esc(tagPreview)}] ${esc(titlePreview)} — ${esc(sumPreview)}`,
       files: [
         { rel_path: mdRel, old_text: state.origMd, new_text: curMd },
         { rel_path: detRel, old_text: state.origDetailJson, new_text: detJson },
       ],
-      confirmLabel: `確認儲存 ${state.activeVer}`,
-      emptyMessage: `${state.activeVer} 目前內容與磁碟完全一致，無須儲存`,
+      confirmLabel: azuT('vls.confirm_save', { p1: state.activeVer }, '確認儲存 {p1}'),
+      emptyMessage: azuT('vls.matches_disk_content_identically_no', { p1: state.activeVer }, '{p1} 目前內容與磁碟完全一致，無須儲存'),
       onEmpty: (m) => { markLogClean(); toast(m); if (onSaved) setTimeout(() => { onSaved(); }, 0); },
       onFileChange: (relPath, nextText) => {
         if (relPath === mdRel) {
@@ -1270,14 +1270,14 @@ if (window.AzuSaveGuard) {
 document.getElementById('rename-log-btn').onclick = async () => {
   if (!state.activeVer) return;
   const nextVer = _vlsReadDetVersionParts();
-  if (!nextVer) { toast('請輸入版號數字', true); return; }
+  if (!nextVer) { toast(azuT('vls.enter_a_version_number', '請輸入版號數字'), true); return; }
   const syncDir = Boolean(document.getElementById('det-rename-dir-chk')?.checked);
   if (!syncDir) {
     const hEl = document.getElementById('det-version');
     if (hEl) hEl.value = nextVer;
     syncLogDirty(true);
     updateLivePreview(false);
-    toast(`已更新對外顯示版號為 ${nextVer}（未搬移資料夾，請儲存）`);
+    toast(azuT('vls.updated_display_version_to_folder_un', { p1: nextVer }, '已更新對外顯示版號為 {p1}（未搬移資料夾，請儲存）'));
     return;
   }
   if (nextVer === state.activeVer) {
@@ -1286,11 +1286,11 @@ document.getElementById('rename-log-btn').onclick = async () => {
       hEl.value = nextVer;
       syncLogDirty(true);
       updateLivePreview(false);
-      toast(`對外版號已對齊目錄 ${nextVer}`);
+      toast(azuT('vls.display_version_aligned_to_folder', { p1: nextVer }, '對外版號已對齊目錄 {p1}'));
     }
     return;
   }
-  setLoading(true, `正在同步重命名為 ${nextVer}`);
+  setLoading(true, azuT('vls.renaming_to', { p1: nextVer }, '正在同步重命名為 {p1}'));
   try {
     if (state.dirty) {
       await api('/logs/save', 'POST', {
@@ -1306,7 +1306,7 @@ document.getElementById('rename-log-btn').onclick = async () => {
     await refreshState();
     await openLog(state.activeVer);
     syncEmbedTabTarget(true);
-    toast(`已同步重命名為 ${state.activeVer}`);
+    toast(azuT('vls.renamed_and_synced_to', { p1: state.activeVer }, '已同步重命名為 {p1}'));
   } catch (err) { toast(err.message, true); }
   finally { setLoading(false); }
 };
@@ -1319,7 +1319,7 @@ document.getElementById('save-item-btn').onclick = async () => {
       paths: document.getElementById('item-paths').value,
       exclude_paths: (document.getElementById('item-excludes')?.value || '').trim(),
     });
-    toast('已儲存版本追蹤項目至 azu-workflows/config/projects/');
+    toast(azuT('vls.saved_tracked_items_to_azu_workflows', '已儲存版本追蹤項目至 azu-workflows/config/projects/'));
     await refreshState();
   } catch (err) { toast(err.message, true); }
 };
@@ -1332,11 +1332,11 @@ document.getElementById('add-path-btn').onclick = () => {
 };
 
 document.getElementById('write-snap-btn').onclick = async () => {
-  setLoading(true, '正在產出版本快照');
+  setLoading(true, azuT('vls.writing_version_snapshot', '正在產出版本快照'));
   try {
     const tag = document.getElementById('snap-tag-input').value.trim();
     const res = await api('/snapshot', 'POST', { release_tag: tag });
-    toast(`已產出快照 ${res.path}（${res.count} 項）`);
+    toast(azuT('vls.generated_snapshot_item_s', { p1: res.path, p2: res.count }, '已產出快照 {p1}（{p2} 項）'));
   } catch (err) { toast(err.message, true); }
   finally { setLoading(false); }
 };
@@ -1355,8 +1355,8 @@ function assembleReleaseBodyForCopy(md, status, summary) {
 }
 
 document.getElementById('copy-md-btn').onclick = async () => {
-  if (await window.azuCopyText(document.getElementById('log-editor').value)) toast('已複製日誌內容');
-  else toast('複製失敗', true);
+  if (await window.azuCopyText(document.getElementById('log-editor').value)) toast(azuT('vls.copied_release_log_content', '已複製日誌內容'));
+  else toast(azuT('common.shared.copy_failed', '複製失敗'), true);
 };
 
 document.getElementById('copy-release-body-btn').onclick = async () => {
@@ -1364,14 +1364,14 @@ document.getElementById('copy-release-body-btn').onclick = async () => {
   const status = (document.getElementById('det-status')?.value || '').trim();
   const summary = (document.getElementById('det-discord-desc')?.value || '').trim() || (document.getElementById('det-desc')?.value || '').trim();
   const assembled = assembleReleaseBodyForCopy(md, status, summary);
-  if (await window.azuCopyText(assembled)) toast('已複製 Release 內文（含標題摘要）');
-  else toast('複製失敗', true);
+  if (await window.azuCopyText(assembled)) toast(azuT('vls.copied_release_body_with_heading_sum', '已複製 Release 內文（含標題摘要）'));
+  else toast(azuT('common.shared.copy_failed', '複製失敗'), true);
 };
 
 const _handoffGitBtn = document.getElementById('handoff-git-btn');
 if (_handoffGitBtn) _handoffGitBtn.onclick = async () => {
   const version = String(state.activeVer || '').trim();
-  if (!version) { toast('請先選擇要發版的版本日誌', true); return; }
+  if (!version) { toast(azuT('vls.select_a_version_log_to_release_firs', '請先選擇要發版的版本日誌'), true); return; }
   const md = document.getElementById('log-editor').value;
   const status = (document.getElementById('det-status')?.value || '').trim();
   const summary = (document.getElementById('det-desc')?.value || '').trim() || (document.getElementById('det-discord-desc')?.value || '').trim();
@@ -1385,10 +1385,10 @@ if (_handoffGitBtn) _handoffGitBtn.onclick = async () => {
   const payload = { version, tagName: version, tagMsg, commitMsg, releaseTitle, releaseNotes, prerelease, targetDir: state.root || '' };
   if (window.parent && window.parent !== window) {
     window.parent.postMessage({ type: 'azu-release-handoff', tool: 'git-workbench', payload }, '*');
-    toast(`已將 ${version} 發版資訊送至 Git 工作台`);
+    toast(azuT('vls.sent_release_info_for_to_git_workben', { p1: version }, '已將 {p1} 發版資訊送至 Git 工作台'));
   } else {
-    if (await window.azuCopyText(commitMsg)) toast(`獨立模式：已複製 Commit 訊息（${version}）`);
-    else toast('複製失敗', true);
+    if (await window.azuCopyText(commitMsg)) toast(azuT('vls.standalone_mode_copied_commit_messag', { p1: version }, '獨立模式：已複製 Commit 訊息（{p1}）'));
+    else toast(azuT('common.shared.copy_failed', '複製失敗'), true);
   }
 };
 
@@ -1668,7 +1668,7 @@ document.getElementById('next-ver-btns').onclick = (e) => {
 document.getElementById('open-folder-btn').onclick = async () => {
   try {
     const res = await api('/open-folder', 'POST', {});
-    if (!res.ok) toast('無法開啟檔案總管', true);
+    if (!res.ok) toast(azuT('vls.unable_to_open_file_explorer', '無法開啟檔案總管'), true);
   } catch (err) { toast(err.message, true); }
 };
 
@@ -1750,13 +1750,13 @@ function syncPfGitControls() {
   const recheckBtn = document.getElementById('pf-recheck-btn');
   if (commitBtn) {
     commitBtn.disabled = busy || !s.dirty_count;
-    const lbl = _pfGitOp === 'commit' ? 'Commit 中' : '暫存全部並 Commit';
+    const lbl = _pfGitOp === 'commit' ? azuT('vls.committing', 'Commit 中') : azuT('vls.stage_all_commit', '暫存全部並 Commit');
     setUiText(commitBtn, lbl);
   }
   if (commitMsg) commitMsg.disabled = busy || !s.dirty_count;
   if (pushBtn) {
     pushBtn.disabled = busy;
-    const lbl = _pfGitOp === 'push' ? 'Push 中' : 'Push 到遠端';
+    const lbl = _pfGitOp === 'push' ? azuT('vls.pushing', 'Push 中') : azuT('vls.push_to_remote', 'Push 到遠端');
     setUiText(pushBtn, lbl);
   }
   if (prepBtn) prepBtn.disabled = busy;
@@ -1772,8 +1772,8 @@ function renderPreflightSidebar(res) {
   const okN = checks.filter(c => c.level === 'ok').length;
   const rowsHtml = checks.map(c =>
     `<div style="margin:4px 0;"><b style="color:${colorMap[c.level] || 'var(--muted)'};">[${esc(c.level.toUpperCase())}]</b> ${esc(c.title)}${c.detail ? ' — ' + esc(c.detail) : ''}</div>`
-  ).join('') || '無檢查項目';
-  box.innerHTML = `<details class="preflight-details" open><summary><span>發版前檢查（${warnN} 提醒 · ${okN} 通過）</span></summary><div style="margin-top:6px;">${rowsHtml}</div></details>`;
+  ).join('') || azuT('vls.no_checks', '無檢查項目');
+  box.innerHTML = `<details class="preflight-details" open><summary><span>${esc(azuT('vls.preflight_summary_hdr', { p1: warnN, p2: okN }, '發版前檢查（{p1} 提醒 · {p2} 通過）'))}</span></summary><div style="margin-top:6px;">${rowsHtml}</div></details>`;
   box.style.display = 'block';
 }
 
@@ -1791,7 +1791,7 @@ function getEditorStagedPreflightInfo(s) {
 
 function _studioRenderPfDiffHtml(raw, mode) {
   const txt = String(raw || '').trim();
-  if (!txt) return '<div class="pf-dl pf-dl-ctx">(無差異內容)</div>';
+  if (!txt) return '<div class="pf-dl pf-dl-ctx">' + azuT('vls.no_diff_output', '(無差異內容)') + '</div>';
   const lines = txt.split(/\r?\n/);
   if (mode === 'sbs') {
     const leftRows = [];
@@ -1825,7 +1825,7 @@ function _studioRenderPfDiffHtml(raw, mode) {
       rightRows.push(`<div class="pf-dl pf-dl-ctx">${esc(ln)}</div>`);
       i++;
     }
-    return `<div class="pf-sbs-grid"><div class="pf-sbs-col"><div class="pf-sbs-hdr">變更前</div>${leftRows.join('')}</div><div class="pf-sbs-col"><div class="pf-sbs-hdr">變更後</div>${rightRows.join('')}</div></div>`;
+    return `<div class="pf-sbs-grid"><div class="pf-sbs-col"><div class="pf-sbs-hdr">${azuT('vls.before', '變更前')}</div>${leftRows.join('')}</div><div class="pf-sbs-col"><div class="pf-sbs-hdr">${azuT('vls.after', '變更後')}</div>${rightRows.join('')}</div></div>`;
   }
   return lines.map(ln => {
     if (ln.startsWith('@@')) return `<div class="pf-dl pf-dl-hunk">${esc(ln)}</div>`;
@@ -1848,16 +1848,16 @@ function renderPreflightWizard(res, opts = {}) {
   if (pill) {
     if (st === 'error' || _pfBuildState.status === 'error') {
       pill.className = 'pill err';
-      pill.textContent = '有錯誤項目';
+      pill.textContent = azuT('vls.has_errors', '有錯誤項目');
     } else if (staged.hasDirty) {
       pill.className = 'pill warn';
-      pill.textContent = '編輯器有未儲存變更';
+      pill.textContent = azuT('vls.unsaved_editor_changes', '編輯器有未儲存變更');
     } else if (st === 'ok') {
       pill.className = 'pill ok';
-      pill.textContent = '已就緒';
+      pill.textContent = azuT('common.shared.ready', '已就緒');
     } else {
       pill.className = 'pill warn';
-      pill.textContent = '尚有待處理項目';
+      pill.textContent = azuT('vls.action_needed', '尚有待處理項目');
     }
   }
   const effectiveHidden = staged.isSameVer ? staged.editorHidden : Boolean(s.latest_hidden);
@@ -1929,15 +1929,15 @@ function renderPreflightWizard(res, opts = {}) {
     return cls.join(' ');
   };
   const headAria = (n) => curStepOk[n]
-    ? ` role="button" tabindex="0" aria-expanded="${String(!isStepCollapsed(n))}" title="點擊展開或收合此已完成步驟"`
+    ? azuT('vls.role_button_tabindex_0_aria_expanded', { p1: String(!isStepCollapsed(n)) }, 'role="button" tabindex="0" aria-expanded="{p1}" title="點擊展開或收合此已完成步驟"')
     : '';
 
   const steps = [
-    { num: 1, label: '狀態與版號', cls: step1Ok ? 'ok' : 'warn' },
-    { num: 2, label: '版本快照', cls: step2Cls },
-    { num: 3, label: '建置驗證', cls: step3Cls },
-    { num: 4, label: '檢視並 Commit', cls: step4Ok ? 'ok' : 'warn' },
-    { num: 5, label: 'Push 遠端', cls: step5Ok ? 'ok' : 'warn' },
+    { num: 1, label: azuT('vls.status_version', '狀態與版號'), cls: step1Ok ? 'ok' : 'warn' },
+    { num: 2, label: azuT('vls.version_snapshot', '版本快照'), cls: step2Cls },
+    { num: 3, label: azuT('vls.build_check', '建置驗證'), cls: step3Cls },
+    { num: 4, label: azuT('vls.review_commit', '檢視並 Commit'), cls: step4Ok ? 'ok' : 'warn' },
+    { num: 5, label: azuT('vls.push_remote', 'Push 遠端'), cls: step5Ok ? 'ok' : 'warn' },
   ];
   const stepper = document.getElementById('pf-stepper');
   if (stepper) {
@@ -1961,41 +1961,41 @@ function renderPreflightWizard(res, opts = {}) {
   const cardsEl = document.getElementById('pf-cards');
   if (!cardsEl) return;
   const prevScrollTop = cardsEl.scrollTop;
-  const verInfo = s.latest_log ? `<span>最新日誌</span> <code>${esc(s.latest_log)}</code>` : '<span>尚未建立發版日誌</span>';
+  const verInfo = s.latest_log ? `<span>${azuT('vls.latest_log', '最新日誌')}</span> <code>${esc(s.latest_log)}</code>` : '<span>' + azuT('vls.no_release_log_created_yet', '尚未建立發版日誌') + '</span>';
   const verSyncTxt = (s.has_version_json && s.site_version)
-    ? (s.version_synced ? `<code>version.json</code> <span>已同步</span> (${esc(s.site_version)})` : `<code>version.json</code> (${esc(s.site_version)}) <span>與最新日誌不同步</span> (${esc(s.latest_log)})`)
-    : '<span>無 version.json（略過）</span>';
+    ? (s.version_synced ? `<code>version.json</code> <span>${azuT('common.shared.synced', '已同步')}</span> (${esc(s.site_version)})` : `<code>version.json</code> (${esc(s.site_version)}) <span>${azuT('vls.out_of_sync_with_latest_log', '與最新日誌不同步')}</span> (${esc(s.latest_log)})`)
+    : '<span>' + azuT('vls.no_version_json_skipped', '無 version.json（略過）') + '</span>';
   const dupTag = s.duplicate_release_tag || s.latest_log || '';
   const dupWarnHtml = s.duplicate_release
-    ? `<div style="margin-top:4px;color:var(--warn);font-weight:600;"><span>注意重複發版：Git Tag</span> <code>${esc(dupTag)}</code> <span>已存在，請先建立新版本日誌再發佈</span></div>`
+    ? `<div style="margin-top:4px;color:var(--warn);font-weight:600;"><span>${azuT('vls.duplicate_release_warning_git_tag', '注意重複發版：Git Tag')}</span> <code>${esc(dupTag)}</code> <span>${azuT('vls.already_exists_create_a_new_version', '已存在，請先建立新版本日誌再發佈')}</span></div>`
     : '';
   const hiddenTxt = (s.latest_hidden
-    ? '<span>目前標記為「隱藏草稿（hidden: true）」，正式發版會略過 Release 與 Discord 推播</span>'
-    : '<span>目前為「正式待發佈」狀態</span>') + dupWarnHtml;
+    ? `<span>${esc(azuT('vls.hidden_draft_notice', '目前標記為「隱藏草稿（hidden: true）」，正式發版會略過 Release 與 Discord 推播'))}</span>`
+    : '<span>' + azuT('vls.ready_for_public_release_not_hidden', '目前為「正式待發佈」狀態') + '</span>') + dupWarnHtml;
 
   const snapDesc = !s.has_items
-    ? '<span>未設定版本追蹤項目（已略過）</span>'
+    ? `<span>${esc(azuT('vls.no_tracked_items_skipped', '未設定版本追蹤項目（已略過）'))}</span>`
     : (s.snapshot_synced
-      ? `<code>${esc(s.snapshot_file)}</code> <span>已同步至</span> <code>${esc(s.snapshot_tag || s.latest_log)}</code>`
-      : `<code>${esc(s.snapshot_file)}</code> <span>目前為</span> <code>${esc(s.snapshot_tag || '-')}</code><span>，落後於最新日誌</span> <code>${esc(s.latest_log || '-')}</code>`);
+      ? `<code>${esc(s.snapshot_file)}</code> <span>${azuT('vls.synced_to', '已同步至')}</span> <code>${esc(s.snapshot_tag || s.latest_log)}</code>`
+      : `<code>${esc(s.snapshot_file)}</code> <span>${azuT('vls.currently_at', '目前為')}</span> <code>${esc(s.snapshot_tag || '-')}</code><span>${azuT('vls.behind_latest_log', '，落後於最新日誌')}</span> <code>${esc(s.latest_log || '-')}</code>`);
 
   const buildBtnsHtml = hasBuilds
     ? s.build_actions.map(a => `<button class="btn pf-run-build-btn" type="button" data-action-id="${esc(a.id)}">${esc(a.label || a.id)}</button>`).join('')
     : '';
   const buildStatusTxt = !hasBuilds
-    ? '<span>此專案未設定建置掛鉤（已略過）</span>'
+    ? `<span>${esc(azuT('vls.no_build_hooks_skipped', '此專案未設定建置掛鉤（已略過）'))}</span>`
     : (_pfBuildState.status === 'ok'
-      ? `<span>已通過：</span><span>${esc(_pfBuildState.label)}</span>`
-      : (_pfBuildState.status === 'error' ? `<span>失敗：</span><span>${esc(_pfBuildState.detail || _pfBuildState.label)}</span>` : '<span>尚未於本次精靈中執行建置／驗證</span>'));
+      ? `<span>${azuT('vls.passed', '已通過：')}</span><span>${esc(_pfBuildState.label)}</span>`
+      : (_pfBuildState.status === 'error' ? `<span>${azuT('vls.failed_2', '失敗：')}</span><span>${esc(_pfBuildState.detail || _pfBuildState.label)}</span>` : '<span>' + azuT('vls.build_verification_has_not_been_run', '尚未於本次精靈中執行建置／驗證') + '</span>'));
 
   const dirtyList = Array.isArray(s.dirty_files) ? s.dirty_files : [];
   const topDirs = Array.from(new Set(dirtyList.map(f => {
     const p = String(f.path || '');
     const idx = p.indexOf('/');
-    return idx > 0 ? p.slice(0, idx + 1) : '(根目錄)';
+    return idx > 0 ? p.slice(0, idx + 1) : azuT('vls.root', '(根目錄)');
   }))).sort();
   const dirChipsHtml = topDirs.length > 1
-    ? topDirs.slice(0, 8).map(d => `<button type="button" class="btn pf-dir-chip" data-dir="${esc(d)}" style="padding:1px 6px;font-size:10.5px;">僅勾 ${esc(d)}</button>`).join('')
+    ? topDirs.slice(0, 8).map(d => `<button type="button" class="btn pf-dir-chip" data-dir="${esc(d)}" style="padding:1px 6px;font-size:10.5px;">${esc(azuT('vls.only_dir_chip', { p1: d }, '僅勾 {p1}'))}</button>`).join('')
     : '';
   const diffCntEl = document.getElementById('pf-tab-diff-cnt');
   if (diffCntEl) {
@@ -2008,14 +2008,14 @@ function renderPreflightWizard(res, opts = {}) {
     try { filesCollapsed = localStorage.getItem('azu_vls_pf_files_collapsed') === '1'; } catch {}
     diffPaneWrap.innerHTML = dirtyList.length
       ? `<div class="pf-diff-toolbar">
-          <button type="button" class="btn" id="pf-files-toggle-btn" style="padding:2px 7px;font-size:10.5px;">${filesCollapsed ? '展開清單' : '收合清單'}</button>
-          <span class="muted" style="font-size:11px;white-space:nowrap;">已勾選 <b id="pf-file-sel-count">${dirtyList.length}</b> / ${s.dirty_count}</span>
-          <button type="button" class="btn" id="pf-sel-all-btn" style="padding:2px 7px;font-size:10.5px;">全選</button>
-          <button type="button" class="btn" id="pf-sel-none-btn" style="padding:2px 7px;font-size:10.5px;">全不選</button>
-          <button type="button" class="btn" id="pf-sel-inv-btn" style="padding:2px 7px;font-size:10.5px;">反選</button>
-          <button type="button" class="btn danger" id="pf-discard-sel-btn" style="padding:2px 7px;font-size:10.5px;" title="備份並捨棄已勾選檔案的未提交變更">捨棄已勾選</button>
+          <button type="button" class="btn" id="pf-files-toggle-btn" style="padding:2px 7px;font-size:10.5px;">${filesCollapsed ? azuT('common.shared.expand_list', '展開清單') : azuT('common.shared.collapse_list', '收合清單')}</button>
+          <span class="muted" style="font-size:11px;white-space:nowrap;">${azuT('vls.selected', '已勾選')} <b id="pf-file-sel-count">${dirtyList.length}</b> / ${s.dirty_count}</span>
+          <button type="button" class="btn" id="pf-sel-all-btn" style="padding:2px 7px;font-size:10.5px;">${azuT('common.shared.all_2', '全選')}</button>
+          <button type="button" class="btn" id="pf-sel-none-btn" style="padding:2px 7px;font-size:10.5px;">${azuT('vls.none_2', '全不選')}</button>
+          <button type="button" class="btn" id="pf-sel-inv-btn" style="padding:2px 7px;font-size:10.5px;">${azuT('vls.invert', '反選')}</button>
+          <button type="button" class="btn danger" id="pf-discard-sel-btn" style="padding:2px 7px;font-size:10.5px;" title="${azuT('vls.backup_and_discard_uncommitted_chang', '備份並捨棄已勾選檔案的未提交變更')}">${azuT('vls.discard_selected', '捨棄已勾選')}</button>
           ${dirChipsHtml}
-          <input id="pf-file-filter" type="text" placeholder="篩選檔名或路徑…" style="flex:1;min-width:130px;padding:3px 7px;font-size:11px;" />
+          <input id="pf-file-filter" type="text" placeholder="${azuT('vls.filter_filename_or_path', '篩選檔名或路徑…')}" style="flex:1;min-width:130px;padding:3px 7px;font-size:11px;" />
         </div>
         <div id="pf-files-split" class="pf-files-split${filesCollapsed ? ' files-collapsed' : ''}">
           <div id="pf-files-pane" class="pf-files-pane">
@@ -2024,7 +2024,7 @@ function renderPreflightWizard(res, opts = {}) {
               const slashIdx = fp.lastIndexOf('/');
               const baseName = slashIdx >= 0 ? fp.slice(slashIdx + 1) : fp;
               const dirName = slashIdx >= 0 ? fp.slice(0, slashIdx) : '';
-              const grp = fp.includes('/') ? fp.slice(0, fp.indexOf('/') + 1) : '(根目錄)';
+              const grp = fp.includes('/') ? fp.slice(0, fp.indexOf('/') + 1) : azuT('vls.root', '(根目錄)');
               const isStaged = Boolean(f.staged);
               const stMeta = (typeof window.azuGitStatusMeta === 'function')
                 ? window.azuGitStatusMeta(f.status, f.untracked)
@@ -2032,7 +2032,7 @@ function renderPreflightWizard(res, opts = {}) {
               const badgeCode = stMeta.code;
               const badgeTitle = stMeta.title;
               const stCls = stMeta.untracked ? 'warn' : (isStaged ? 'ok' : '');
-              const stgTitle = isStaged ? '取消暫存此檔案' : '暫存此檔案';
+              const stgTitle = isStaged ? azuT('vls.unstage_file', '取消暫存此檔案') : azuT('vls.stage_this_file', '暫存此檔案');
               const stgSym = isStaged ? '−' : '+';
               return `<li class="pf-file-row${idx === 0 ? ' active' : ''}" data-path="${esc(fp)}" data-file-path="${esc(fp.toLowerCase())}" data-file-dir="${esc(grp)}" title="${esc(fp)}">` +
                 `<input type="checkbox" class="pf-file-chk" value="${esc(fp)}" checked onclick="event.stopPropagation()" />` +
@@ -2042,63 +2042,63 @@ function renderPreflightWizard(res, opts = {}) {
                   (dirName ? ` <span class="muted" style="font-size:10px;">${esc(dirName)}</span>` : '') +
                 `</span>` +
                 `<span style="display:inline-flex;align-items:center;gap:2px;flex:0 0 auto;" onclick="event.stopPropagation()">` +
-                  `<button type="button" class="btn danger pf-row-act" data-pf-discard="${esc(fp)}" title="捨棄此檔案變更（會先備份）" style="padding:0 4px;font-size:10.5px;line-height:1.4;">↶</button>` +
+                  `<button type="button" class="btn danger pf-row-act" data-pf-discard="${esc(fp)}" title="${azuT('vls.discard_changes_in_this_file_auto_ba', '捨棄此檔案變更（會先備份）')}" style="padding:0 4px;font-size:10.5px;line-height:1.4;">↶</button>` +
                   `<button type="button" class="btn pf-row-act" data-pf-stage="${esc(fp)}" data-pf-unstage="${isStaged ? '1' : '0'}" title="${stgTitle}" style="padding:0 5px;font-size:10.5px;line-height:1.4;font-weight:700;">${stgSym}</button>` +
                 `</span>` +
               `</li>`;
             }).join('')}</ul>
           </div>
-          <div id="pf-files-splitter" class="azu-splitter pf-files-splitter" data-split-key="vls_pf_files_w" data-split-var="--pf-files-w" data-split-min="160" data-split-max="460" data-split-other-min="240" title="拖曳調整檔案清單寬度（雙擊重設）"></div>
+          <div id="pf-files-splitter" class="azu-splitter pf-files-splitter" data-split-key="vls_pf_files_w" data-split-var="--pf-files-w" data-split-min="160" data-split-max="460" data-split-other-min="240" title="${azuT('vls.drag_to_resize_file_list_double_clic', '拖曳調整檔案清單寬度（雙擊重設）')}"></div>
           <div class="pf-diff-pane" id="pf-diff-pane">
             <div class="pf-diff-head">
-              <span class="pf-diff-title" id="pf-diff-title">請選擇左側檔案檢視 Diff</span><span id="pf-diff-stat" style="display:inline-flex;gap:4px;font:600 11px/1.2 var(--font-mono);flex-shrink:0;"></span>
+              <span class="pf-diff-title" id="pf-diff-title">${azuT('vls.select_a_file_on_the_left_to_view_di', '請選擇左側檔案檢視 Diff')}</span><span id="pf-diff-stat" style="display:inline-flex;gap:4px;font:600 11px/1.2 var(--font-mono);flex-shrink:0;"></span>
               <div style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">
                 <span id="pf-diff-toolbar" style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;"></span>
                 <button type="button" class="btn primary" id="pf-diff-mode-uni" style="padding:2px 7px;font-size:10.5px;">Unified</button>
-                <button type="button" class="btn" id="pf-diff-mode-sbs" style="padding:2px 7px;font-size:10.5px;">左右對照</button>
-                <button type="button" class="btn" id="pf-diff-prev-btn" style="padding:2px 6px;font-size:10.5px;" title="上一個檔案">上一檔</button>
-                <button type="button" class="btn" id="pf-diff-next-btn" style="padding:2px 6px;font-size:10.5px;" title="下一個檔案">下一檔</button>
-                <button type="button" class="btn" id="pf-diff-expand-btn" style="padding:2px 6px;height:24px;display:inline-flex;align-items:center;justify-content:center;" title="放大檢視" aria-label="放大檢視"><span data-svg="textareaExpand"></span></button>
-                <button type="button" class="btn primary" id="pf-diff-apply-partial-btn" style="display:none;padding:2px 7px;font-size:10.5px;">套用局部還原</button>
-                <button type="button" class="btn danger" id="pf-diff-discard-btn" style="padding:2px 7px;font-size:10.5px;" title="備份並捨棄目前檢視檔案的未提交變更">捨棄此檔變更</button>
+                <button type="button" class="btn" id="pf-diff-mode-sbs" style="padding:2px 7px;font-size:10.5px;">${azuT('vls.side_by_side', '左右對照')}</button>
+                <button type="button" class="btn" id="pf-diff-prev-btn" style="padding:2px 6px;font-size:10.5px;" title="${azuT('common.shared.previous_file', '上一個檔案')}">${azuT('vls.prev', '上一檔')}</button>
+                <button type="button" class="btn" id="pf-diff-next-btn" style="padding:2px 6px;font-size:10.5px;" title="${azuT('common.shared.next_file', '下一個檔案')}">${azuT('vls.next', '下一檔')}</button>
+                <button type="button" class="btn" id="pf-diff-expand-btn" style="padding:2px 6px;height:24px;display:inline-flex;align-items:center;justify-content:center;" title="${azuT('common.shared.expand_view', '放大檢視')}" aria-label="${azuT('common.shared.expand_view', '放大檢視')}"><span data-svg="textareaExpand"></span></button>
+                <button type="button" class="btn primary" id="pf-diff-apply-partial-btn" style="display:none;padding:2px 7px;font-size:10.5px;">${azuT('vls.apply_partial_restore', '套用局部還原')}</button>
+                <button type="button" class="btn danger" id="pf-diff-discard-btn" style="padding:2px 7px;font-size:10.5px;" title="${azuT('vls.back_up_and_discard_uncommitted_chan', '備份並捨棄目前檢視檔案的未提交變更')}">${azuT('vls.discard_file_changes', '捨棄此檔變更')}</button>
               </div>
             </div>
-            <div class="pf-diff-body" id="pf-diff-view">點選左側任一檔案即可即時載入差異內容。</div>
+            <div class="pf-diff-body" id="pf-diff-view">${azuT('vls.click_any_file_on_the_left_to_load_i', '點選左側任一檔案即可即時載入差異內容。')}</div>
           </div>
         </div>`
-      : '<div class="pf-diff-empty">工作區乾淨，目前無未提交變更。</div>';
+      : '<div class="pf-diff-empty">' + azuT('vls.working_tree_is_clean_no_uncommitted', '工作區乾淨，目前無未提交變更。') + '</div>';
   }
   const dirtyListHtml = dirtyList.length
     ? `<div class="pf-card-desc" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-        <span>已勾選 <b id="pf-left-sel-count">${dirtyList.length}</b> / ${s.dirty_count} 筆（於右側檢視與篩選）</span>
-        <button type="button" class="btn" id="pf-focus-diff-btn" style="padding:2px 8px;font-size:11px;">檢視 Diff</button>
+        <span>${azuT('vls.selected', '已勾選')} <b id="pf-left-sel-count">${dirtyList.length}</b> ${esc(azuT('vls.selected_count_tail', { p1: s.dirty_count }, '/ {p1} 筆（於右側檢視與篩選）'))}</span>
+        <button type="button" class="btn" id="pf-focus-diff-btn" style="padding:2px 8px;font-size:11px;">${azuT('vls.view_diff', '檢視 Diff')}</button>
       </div>`
     : '';
 
   const draftHintHtml = s.draft_release_hint === true
-    ? '<div class="pf-hint-banner">偵測到 Workflow 啟用 <code>draft: true</code>：Push 後會先建立 GitHub 草稿 Release，待手動改為正式發布才會推播 Discord。</div>'
+    ? `<div class="pf-hint-banner">${azuT('vls.draft_true_hint_html', '偵測到 Workflow 啟用 <code>draft: true</code>：Push 後會先建立 GitHub 草稿 Release，待手動改為正式發布才會推播 Discord。')}</div>`
     : '';
 
   const branchTxt = s.in_git
-    ? `<span>目前分支：</span><code>${esc(s.branch || '-')}</code> · <span>遠端：</span><code>${esc(s.upstream || 'origin/' + (s.branch || 'main'))}</code> · <span>領先</span> <b>${s.ahead_count || 0}</b> <span>個 commit</span>`
-    : '<span>目前目錄非 Git 儲存庫</span>';
+    ? `<span>${azuT('vls.branch', '目前分支：')}</span><code>${esc(s.branch || '-')}</code> · <span>${azuT('vls.remote', '遠端：')}</span><code>${esc(s.upstream || 'origin/' + (s.branch || 'main'))}</code> · <span>${azuT('vls.ahead_by', '領先')}</span> <b>${s.ahead_count || 0}</b> <span>${azuT('vls.commit_s', '個 commit')}</span>`
+    : '<span>' + azuT('vls.current_directory_is_not_a_git_repos', '目前目錄非 Git 儲存庫') + '</span>';
 
   const unsavedBannerHtml = staged.hasDirty
     ? `<div class="pf-unsaved-banner">
-        <div><strong>編輯器尚有未儲存變更</strong>${staged.activeVer ? ` (<code>${esc(staged.activeVer)}</code>)` : ''}<span>：發版前檢查、建置驗證與 Git 操作皆以磁碟檔案為準，建議先儲存再繼續。</span></div>
-        <button id="pf-save-recheck-btn" class="btn primary" type="button">儲存並重新檢查</button>
+        <div><strong>${azuT('vls.unsaved_editor_changes_2', '編輯器尚有未儲存變更')}</strong>${staged.activeVer ? ` (<code>${esc(staged.activeVer)}</code>)` : ''}<span>${azuT('vls.preflight_checks_build_verification', '：發版前檢查、建置驗證與 Git 操作皆以磁碟檔案為準，建議先儲存再繼續。')}</span></div>
+        <button id="pf-save-recheck-btn" class="btn primary" type="button">${azuT('vls.save_recheck', '儲存並重新檢查')}</button>
       </div>`
     : '';
   const hiddenMismatchHtml = staged.hiddenMismatch
-    ? `<div class="pf-unsaved-inline">${staged.editorHidden ? '編輯器暫存為「隱藏草稿」，與磁碟狀態不一致（尚未儲存）' : '編輯器暫存為「正式待發佈」，與磁碟狀態不一致（尚未儲存）'}</div>`
+    ? `<div class="pf-unsaved-inline">${staged.editorHidden ? azuT('vls.editor_staged_hidden_diff', '編輯器暫存為「隱藏草稿」，與磁碟狀態不一致（尚未儲存）') : azuT('vls.editor_staged_as_ready_to_publish_di', '編輯器暫存為「正式待發佈」，與磁碟狀態不一致（尚未儲存）')}</div>`
     : '';
 
   const missingErrCheck = errChecks.find(c => c.title === 'Tracked item path missing');
   const errBannerHtml = errChecks.length
     ? `<div class="pf-error-banner">
-        <strong><span>發版前檢查</span> · <span>有錯誤項目</span> (${errChecks.length})</strong>
+        <strong><span>${azuT('vls.preflight', '發版前檢查')}</span> · <span>${azuT('vls.has_errors', '有錯誤項目')}</span> (${errChecks.length})</strong>
         <ul>${errChecks.map(c => `<li><b>${esc(c.title || 'Error')}</b>${c.detail ? ' — ' + esc(c.detail) : ''}</li>`).join('')}</ul>
-        ${missingErrCheck ? `<div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><button id="pf-prune-missing-btn" class="btn danger" type="button">移除缺失追蹤項目</button><span style="font-size:11.5px;color:var(--muted);">若已刻意刪除上述檔案，可一鍵從追蹤設定移除並重新檢查。</span></div>` : ''}
+        ${missingErrCheck ? `<div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><button id="pf-prune-missing-btn" class="btn danger" type="button">${azuT('vls.remove_missing_tracked_items', '移除缺失追蹤項目')}</button><span style="font-size:11.5px;color:var(--muted);">${azuT('vls.if_these_files_were_intentionally_de', '若已刻意刪除上述檔案，可一鍵從追蹤設定移除並重新檢查。')}</span></div>` : ''}
       </div>`
     : '';
 
@@ -2107,10 +2107,10 @@ function renderPreflightWizard(res, opts = {}) {
     ${unsavedBannerHtml}
     <div class="${cardCls(1)}" id="pf-card-step-1" data-step="1">
       <div class="pf-card-head"${headAria(1)}>
-        <div class="pf-card-title"><span>1. 發佈狀態與版號同步</span><span class="pill ${step1Ok ? 'ok' : 'warn'}">${step1Ok ? 'OK' : '待處理'}</span><span class="pf-card-chev" aria-hidden="true">▾</span></div>
+        <div class="pf-card-title"><span>${azuT('vls.k_1_release_status_version_sync', '1. 發佈狀態與版號同步')}</span><span class="pill ${step1Ok ? 'ok' : 'warn'}">${step1Ok ? 'OK' : azuT('common.shared.pending_2', '待處理')}</span><span class="pf-card-chev" aria-hidden="true">▾</span></div>
         <div class="pf-card-actions">
-          ${s.latest_hidden ? '<button id="pf-unhide-btn" class="btn" type="button">取消隱藏、轉為正式待發佈</button>' : ''}
-          ${(s.has_version_json && s.version_synced === false) ? `<button id="pf-syncver-btn" class="btn" type="button">同步 version.json 至 ${esc(s.latest_log)}</button>` : ''}
+          ${s.latest_hidden ? `<button id="pf-unhide-btn" class="btn" type="button">${esc(azuT('vls.unhide_to_publish', '取消隱藏、轉為正式待發佈'))}</button>` : ''}
+          ${(s.has_version_json && s.version_synced === false) ? `<button id="pf-syncver-btn" class="btn" type="button">${esc(azuT('vls.sync_version_json_to', { p1: s.latest_log }, '同步 version.json 至 {p1}'))}</button>` : ''}
         </div>
       </div>
       <div class="pf-card-body">
@@ -2120,10 +2120,10 @@ function renderPreflightWizard(res, opts = {}) {
 
     <div class="${cardCls(2)}" id="pf-card-step-2" data-step="2">
       <div class="pf-card-head"${headAria(2)}>
-        <div class="pf-card-title"><span>2. 更新版本快照</span><span class="pill ${step2Cls}">${step2HasErr ? '有錯誤項目' : (step2Ok ? 'OK' : '待更新')}</span><span class="pf-card-chev" aria-hidden="true">▾</span></div>
+        <div class="pf-card-title"><span>${azuT('vls.k_2_update_version_snapshot', '2. 更新版本快照')}</span><span class="pill ${step2Cls}">${step2HasErr ? azuT('vls.has_error_items', '有錯誤項目') : (step2Ok ? 'OK' : azuT('vls.outdated', '待更新'))}</span><span class="pf-card-chev" aria-hidden="true">▾</span></div>
         <div class="pf-card-actions">
-          <button id="pf-changelog-btn" class="btn" type="button">${s.changelog_exists ? '更新 CHANGELOG.md' : '產生 CHANGELOG.md'}</button>
-          ${s.has_items ? `<button id="pf-snap-btn" class="btn ${step2Ok ? '' : 'primary'}" type="button">${step2Ok ? '重新寫入快照' : '立即更新快照至 ' + esc(s.latest_log || '')}</button>` : ''}
+          <button id="pf-changelog-btn" class="btn" type="button">${s.changelog_exists ? azuT('vls.update_changelog_md', '更新 CHANGELOG.md') : azuT('vls.generate_changelog_md', '產生 CHANGELOG.md')}</button>
+          ${s.has_items ? `<button id="pf-snap-btn" class="btn ${step2Ok ? '' : 'primary'}" type="button">${step2Ok ? azuT('vls.rewrite_snapshot', '重新寫入快照') : azuT('vls.update_snapshot_now_to', '立即更新快照至') + ' ' + esc(s.latest_log || '')}</button>` : ''}
         </div>
       </div>
       <div class="pf-card-body">
@@ -2133,7 +2133,7 @@ function renderPreflightWizard(res, opts = {}) {
 
     <div class="${cardCls(3)}" id="pf-card-step-3" data-step="3">
       <div class="pf-card-head"${headAria(3)}>
-        <div class="pf-card-title"><span>3. 建置／驗證門檻（選用）</span><span class="pill ${step3Cls}">${!hasBuilds ? '略過' : (_pfBuildState.status === 'ok' ? '已通過' : (_pfBuildState.status === 'error' ? '失敗' : '待執行'))}</span><span class="pf-card-chev" aria-hidden="true">▾</span></div>
+        <div class="pf-card-title"><span>${azuT('vls.k_3_build_verification_gate_optional', '3. 建置／驗證門檻（選用）')}</span><span class="pill ${step3Cls}">${!hasBuilds ? azuT('common.shared.skip', '略過') : (_pfBuildState.status === 'ok' ? azuT('vls.passed_pill', '已通過') : (_pfBuildState.status === 'error' ? azuT('common.shared.failed', '失敗') : azuT('common.shared.pending', '待執行')))}</span><span class="pf-card-chev" aria-hidden="true">▾</span></div>
         <div class="pf-card-actions">${buildBtnsHtml}</div>
       </div>
       <div class="pf-card-body">
@@ -2143,51 +2143,51 @@ function renderPreflightWizard(res, opts = {}) {
 
     <div class="${cardCls(4)}" id="pf-card-step-4" data-step="4">
       <div class="pf-card-head"${headAria(4)}>
-        <div class="pf-card-title"><span>4. 檢視變更並 Commit</span><span class="pill ${step4Ok ? 'ok' : 'warn'}">${step4Ok ? '工作區乾淨' : esc(String(s.dirty_count || 0)) + ' 筆未提交'}</span><span class="pf-card-chev" aria-hidden="true">▾</span></div>
+        <div class="pf-card-title"><span>${azuT('vls.k_4_review_changes_commit', '4. 檢視變更並 Commit')}</span><span class="pill ${step4Ok ? 'ok' : 'warn'}">${step4Ok ? azuT('common.shared.clean_2', '工作區乾淨') : esc(String(s.dirty_count || 0)) + ' ' + azuT('vls.uncommitted', '筆未提交')}</span><span class="pf-card-chev" aria-hidden="true">▾</span></div>
       </div>
       <div class="pf-card-body">
         ${dirtyListHtml}
         ${s.in_git ? `
           <div style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:11.5px;color:var(--muted);">
-            <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="pf-guard-chk" checked /><span>Commit 前執行 Repo Guard 安全檢查</span></label>
+            <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="pf-guard-chk" checked /><span>${azuT('vls.run_repo_guard_safety_check_before_c', 'Commit 前執行 Repo Guard 安全檢查')}</span></label>
           </div>
           ${s.dirty_count ? `<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:6px;">` + ['feat:', 'fix:', 'docs:', 'refactor:'].map(px => `<button type="button" class="btn pf-commit-prefix" data-pf-prefix="${px}" style="padding:1px 6px;font-size:10.5px;font-family:var(--font-mono);">${px}</button>`).join('') + `</div>` : ''}
           <div class="pf-commit-row">
-            <input id="pf-commit-msg" type="text" value="${esc(s.suggested_commit_msg || '')}" placeholder="輸入 Commit 訊息…" ${s.dirty_count ? '' : 'disabled'}>
-            <button id="pf-commit-btn" class="btn primary" type="button" ${s.dirty_count ? '' : 'disabled'}>全部暫存並提交</button>
-            <button id="pf-commit-staged-btn" class="btn" type="button" style="display:${dirtyList.some(f => f.staged) ? '' : 'none'};">僅提交已暫存 (${dirtyList.filter(f => f.staged).length})</button>
+            <input id="pf-commit-msg" type="text" value="${esc(s.suggested_commit_msg || '')}" placeholder="${azuT('vls.enter_commit_message', '輸入 Commit 訊息…')}" ${s.dirty_count ? '' : 'disabled'}>
+            <button id="pf-commit-btn" class="btn primary" type="button" ${s.dirty_count ? '' : 'disabled'}>${azuT('common.shared.stage_all_commit', '全部暫存並提交')}</button>
+            <button id="pf-commit-staged-btn" class="btn" type="button" style="display:${dirtyList.some(f => f.staged) ? '' : 'none'};">${esc(azuT('vls.commit_staged_only_cnt', { p1: dirtyList.filter(f => f.staged).length }, '僅提交已暫存 ({p1})'))}</button>
           </div>
-        ` : '<div class="pf-card-desc">非 Git 儲存庫，略過 Commit</div>'}
+        ` : '<div class="pf-card-desc">' + azuT('vls.not_a_git_repository_commit_skipped', '非 Git 儲存庫，略過 Commit') + '</div>'}
       </div>
     </div>
 
     <div class="${cardCls(5)}" id="pf-card-step-5" data-step="5">
       <div class="pf-card-head"${headAria(5)}>
-        <div class="pf-card-title"><span>5. 推送至遠端分支</span><span class="pill ${step5Ok ? 'ok' : 'warn'}">${s.ahead_count ? `待推送 ${s.ahead_count} 筆` : (s.dirty_count ? '請先 Commit' : '已同步')}</span><span class="pf-card-chev" aria-hidden="true">▾</span></div>
+        <div class="pf-card-title"><span>${azuT('vls.k_5_push_to_remote_branch', '5. 推送至遠端分支')}</span><span class="pill ${step5Ok ? 'ok' : 'warn'}">${s.ahead_count ? azuT('vls.to_push', { p1: s.ahead_count }, '待推送 {p1} 筆') : (s.dirty_count ? azuT('vls.commit_first_pill', '請先 Commit') : azuT('common.shared.synced', '已同步'))}</span><span class="pf-card-chev" aria-hidden="true">▾</span></div>
         <div class="pf-card-actions">
-          ${s.in_git ? `<button id="pf-push-btn" class="btn primary" type="button" ${s.dirty_count ? 'title="尚有未提交變更，建議先完成第 4 步"' : ''}>Push 到遠端</button>` : ''}
+          ${s.in_git ? `<button id="pf-push-btn" class="btn primary" type="button" ${s.dirty_count ? `title="${esc(azuT('vls.uncommitted_warn_tip', '尚有未提交變更，建議先完成第 4 步'))}"` : ''}>${azuT('vls.push_to_remote', 'Push 到遠端')}</button>` : ''}
         </div>
       </div>
       <div class="pf-card-body">
-        <div class="pf-card-desc">${branchTxt}${s.in_git ? ` · <span>本機最新 Tag：</span><code>${esc(s.latest_local_tag || '-')}</code>` : ''}</div>
+        <div class="pf-card-desc">${branchTxt}${s.in_git ? ` · <span>${azuT('vls.latest_local_tag', '本機最新 Tag：')}</span><code>${esc(s.latest_local_tag || '-')}</code>` : ''}</div>
         ${draftHintHtml}
         ${s.in_git ? `
           <details class="pf-files-details" style="margin-top:6px;">
-            <summary>本機 Git Tag 管理（${(s.local_tags || []).length} 筆）</summary>
+            <summary>${esc(azuT('vls.local_git_tag_mgmt', { p1: (s.local_tags || []).length }, '本機 Git Tag 管理（{p1} 筆）'))}</summary>
             <div class="pf-commit-row" style="margin-top:6px;">
-              <input id="pf-tag-name" type="text" value="${esc(s.latest_log || '')}" placeholder="Tag 名稱（例如 v1.0.0）" style="max-width:160px;">
-              <input id="pf-tag-msg" type="text" value="${esc(s.latest_description || ('Release ' + (s.latest_log || '')))}" placeholder="Tag 註解訊息">
-              <button id="pf-tag-create-btn" class="btn" type="button">建立 Tag</button>
-              <button id="pf-tag-push-btn" class="btn primary" type="button">建立並推送</button>
-              <button id="pf-tag-del-btn" class="btn" type="button">刪除本機 Tag</button>
+              <input id="pf-tag-name" type="text" value="${esc(s.latest_log || '')}" placeholder="${azuT('vls.tag_name_e_g_v1_0_0', 'Tag 名稱（例如 v1.0.0）')}" style="max-width:160px;">
+              <input id="pf-tag-msg" type="text" value="${esc(s.latest_description || ('Release ' + (s.latest_log || '')))}" placeholder="${azuT('vls.tag_annotation_message', 'Tag 註解訊息')}">
+              <button id="pf-tag-create-btn" class="btn" type="button">${azuT('common.shared.create_tag', '建立 Tag')}</button>
+              <button id="pf-tag-push-btn" class="btn primary" type="button">${azuT('vls.create_push', '建立並推送')}</button>
+              <button id="pf-tag-del-btn" class="btn" type="button">${azuT('common.shared.delete_local_tag', '刪除本機 Tag')}</button>
             </div>
           </details>
           <details class="pf-files-details" style="margin-top:6px;" id="pf-gh-runs-details">
             <summary style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <span>GitHub Actions 最近執行紀錄</span>
-              <button type="button" class="btn" id="pf-gh-runs-refresh" style="padding:1px 7px;font-size:10.5px;" onclick="event.stopPropagation()">讀取最新 5 筆</button>
+              <span>${azuT('vls.recent_github_actions_runs', 'GitHub Actions 最近執行紀錄')}</span>
+              <button type="button" class="btn" id="pf-gh-runs-refresh" style="padding:1px 7px;font-size:10.5px;" onclick="event.stopPropagation()">${azuT('vls.load_latest_5', '讀取最新 5 筆')}</button>
             </summary>
-            <div id="pf-gh-runs-body" style="margin-top:6px;font-size:11.5px;color:var(--muted);">點擊「讀取最新 5 筆」以透過本機 <code>gh</code> CLI 查詢遠端 CI 狀態。</div>
+            <div id="pf-gh-runs-body" style="margin-top:6px;font-size:11.5px;color:var(--muted);">${azuT('vls.click_load_latest_5_to_query_remote', '點擊「讀取最新 5 筆」以透過本機')} <code>gh</code> ${azuT('vls.cli', 'CLI 查詢遠端 CI 狀態。')}</div>
             <pre id="pf-gh-run-log" class="pf-git-out" style="max-height:180px;"></pre>
           </details>
         ` : ''}
@@ -2247,7 +2247,7 @@ function renderPreflightWizard(res, opts = {}) {
 
   const unhideBtn = document.getElementById('pf-unhide-btn');
   if (unhideBtn) unhideBtn.onclick = async () => {
-    setLoading(true, '正在取消隱藏草稿');
+    setLoading(true, azuT('vls.unhiding_draft_log', '正在取消隱藏草稿'));
     try {
       const r = await api('/preflight/unhide', 'POST', { version: s.latest_log || '' });
       if (state.activeVer && s.latest_log && state.activeVer === s.latest_log) {
@@ -2265,9 +2265,9 @@ function renderPreflightWizard(res, opts = {}) {
       }
       await refreshState();
       pfTermReset('OK', 'ok', 1, { switchTab: false });
-      pfTermAppend('[OK] 已取消隱藏，轉為正式待發佈 (' + (s.latest_log || '') + ')', 'OK', 'ok', 1);
+      pfTermAppend(azuT('vls.ok_unhidden_and_promoted_to_pending', '[OK] 已取消隱藏，轉為正式待發佈 (') + (s.latest_log || '') + ')', 'OK', 'ok', 1);
       renderPreflightWizard(r.preflight);
-      toast('已取消隱藏，轉為正式待發佈');
+      toast(azuT('vls.unhidden_ready_for_release', '已取消隱藏，轉為正式待發佈'));
     } catch (err) { toast(err.message, true); }
     finally { setLoading(false); }
   };
@@ -2275,51 +2275,51 @@ function renderPreflightWizard(res, opts = {}) {
   const pruneMissingBtn = document.getElementById('pf-prune-missing-btn');
   if (pruneMissingBtn && missingErrCheck) pruneMissingBtn.onclick = async () => {
     const detailTxt = String(missingErrCheck.detail || '');
-    const ok = await window.azuConfirm([window.azuTranslateText('確定從版本追蹤設定移除缺失項目'), detailTxt ? ('(' + detailTxt + ')') : '', '？'].filter(Boolean).join(' '), { danger: true });
+    const ok = await window.azuConfirm([azuT('vls.confirm_removing_missing_items_from', '確定從版本追蹤設定移除缺失項目'), detailTxt ? ('(' + detailTxt + ')') : '', '？'].filter(Boolean).join(' '), { danger: true });
     if (!ok) return;
-    setLoading(true, '正在移除缺失追蹤項目');
+    setLoading(true, azuT('vls.removing_missing_tracked_items', '正在移除缺失追蹤項目'));
     try {
       const r = await api('/preflight/prune-missing', 'POST', {});
       await refreshState();
       renderPreflightWizard(r.preflight);
-      toast([window.azuTranslateText('已移除缺失追蹤項目'), (r.removed || []).join(', ')].filter(Boolean).join('：'));
+      toast([azuT('vls.removed_missing_tracked_items', '已移除缺失追蹤項目'), (r.removed || []).join(', ')].filter(Boolean).join('：'));
     } catch (err) { toast(err.message, true); }
     finally { setLoading(false); }
   };
 
   const syncVerBtn = document.getElementById('pf-syncver-btn');
   if (syncVerBtn) syncVerBtn.onclick = async () => {
-    setLoading(true, '正在同步 version.json');
+    setLoading(true, azuT('vls.syncing_version_json', '正在同步 version.json'));
     try {
       const r = await api('/preflight/sync-version', 'POST', { version: s.latest_log || '' });
       pfTermReset('OK', 'ok', 1, { switchTab: false });
-      pfTermAppend('[OK] 已同步 version.json 至 ' + (s.latest_log || ''), 'OK', 'ok', 1);
+      pfTermAppend(azuT('vls.ok_synced_version_json_to', '[OK] 已同步 version.json 至') + ' ' + (s.latest_log || ''), 'OK', 'ok', 1);
       renderPreflightWizard(r.preflight);
-      toast('已同步 version.json 至 ' + (s.latest_log || ''));
+      toast(azuT('vls.synced_version_json_to', '已同步 version.json 至') + ' ' + (s.latest_log || ''));
     } catch (err) { toast(err.message, true); }
     finally { setLoading(false); }
   };
 
   const snapBtn = document.getElementById('pf-snap-btn');
   if (snapBtn) snapBtn.onclick = async () => {
-    setLoading(true, '正在更新版本快照');
+    setLoading(true, azuT('vls.updating_version_snapshot', '正在更新版本快照'));
     try {
       const r = await api('/snapshot', 'POST', { release_tag: s.latest_log || '' });
       pfTermReset('OK', 'ok', 2, { switchTab: false });
-      pfTermAppend('[OK] 已更新版本快照 ' + (s.snapshot_file || '') + ' 至 ' + (s.latest_log || ''), 'OK', 'ok', 2);
+      pfTermAppend(azuT('vls.ok_updated_version_snapshot', '[OK] 已更新版本快照') + ' ' + (s.snapshot_file || '') + ' ' + azuT('vls.to', '至') + ' ' + (s.latest_log || ''), 'OK', 'ok', 2);
       renderPreflightWizard(r.preflight || await api('/preflight'));
-      toast('已更新版本快照至 ' + (s.latest_log || ''));
+      toast(azuT('vls.updated_version_snapshot_to', '已更新版本快照至') + ' ' + (s.latest_log || ''));
     } catch (err) { toast(err.message, true); }
     finally { setLoading(false); }
   };
 
   const changelogBtn = document.getElementById('pf-changelog-btn');
   if (changelogBtn) changelogBtn.onclick = async () => {
-    setLoading(true, '正在產生 CHANGELOG.md');
+    setLoading(true, azuT('vls.generating_changelog_md', '正在產生 CHANGELOG.md'));
     try {
       const r = await api('/preflight/changelog', 'POST', {});
       if (r.preflight) renderPreflightWizard(r.preflight);
-      toast(r.written ? `已更新 CHANGELOG.md（${r.entries || 0} 筆版本）` : `CHANGELOG.md 已是最新（${r.entries || 0} 筆版本）`);
+      toast(r.written ? azuT('vls.updated_changelog_md_version_s', { p1: r.entries || 0 }, '已更新 CHANGELOG.md（{p1} 筆版本）') : azuT('vls.changelog_md_is_up_to_date_version_s', { p1: r.entries || 0 }, 'CHANGELOG.md 已是最新（{p1} 筆版本）'));
     } catch (err) { toast(err.message, true); }
     finally { setLoading(false); }
   };
@@ -2337,7 +2337,7 @@ function renderPreflightWizard(res, opts = {}) {
       const collapsed = filesSplitEl.classList.toggle('files-collapsed');
       try { localStorage.setItem('azu_vls_pf_files_collapsed', collapsed ? '1' : '0'); } catch {}
       filesToggleBtn.setAttribute('aria-expanded', String(!collapsed));
-      setUiText(filesToggleBtn, collapsed ? '展開清單' : '收合清單');
+      setUiText(filesToggleBtn, collapsed ? azuT('common.shared.expand_list', '展開清單') : azuT('common.shared.collapse_list', '收合清單'));
     };
   }
   const updatePfSelCount = () => {
@@ -2350,8 +2350,8 @@ function renderPreflightWizard(res, opts = {}) {
     const cBtn = document.getElementById('pf-commit-btn');
     if (cBtn && dirtyList.length > 0) {
       cBtn.textContent = checkedN === dirtyList.length
-        ? '全部暫存並提交'
-        : ['僅提交已勾選', '(' + checkedN + ')'].join(' ');
+        ? azuT('common.shared.stage_all_commit', '全部暫存並提交')
+        : [azuT('vls.commit_selected_only', '僅提交已勾選'), '(' + checkedN + ')'].join(' ');
     }
   };
   const setVisiblePfChecks = (nextCheckedFn) => {
@@ -2395,16 +2395,16 @@ function renderPreflightWizard(res, opts = {}) {
     const bodyEl = document.getElementById('pf-gh-runs-body');
     const logEl = document.getElementById('pf-gh-run-log');
     if (logEl) { logEl.textContent = ''; logEl.style.display = 'none'; }
-    if (bodyEl) bodyEl.innerHTML = '<span>查詢 GitHub Actions 中…</span>';
+    if (bodyEl) bodyEl.innerHTML = '<span>' + azuT('vls.querying_github_actions', '查詢 GitHub Actions 中…') + '</span>';
     try {
       const r = await api('/preflight/gh-runs?limit=5');
       if (!r.gh_available) {
-        if (bodyEl) bodyEl.textContent = r.error || '本機未安裝 gh CLI。';
+        if (bodyEl) bodyEl.textContent = r.error || azuT('vls.gh_cli_is_not_installed_locally', '本機未安裝 gh CLI。');
         return;
       }
       const runs = Array.isArray(r.runs) ? r.runs : [];
       if (!runs.length) {
-        if (bodyEl) bodyEl.textContent = r.error || '查無近期的 GitHub Actions 執行紀錄。';
+        if (bodyEl) bodyEl.textContent = r.error || azuT('vls.no_recent_github_actions_runs_found', '查無近期的 GitHub Actions 執行紀錄。');
         return;
       }
       if (bodyEl) {
@@ -2416,24 +2416,24 @@ function renderPreflightWizard(res, opts = {}) {
             <span class="pill ${stCls}" style="flex:0 0 auto;font-size:10px;padding:1px 6px;">${esc(stTxt)}</span>
             <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(run.displayTitle || '')}"><b>${esc(run.workflowName || 'Workflow')}</b> · ${esc(run.displayTitle || '')}</span>
             <span style="flex:0 0 auto;font-size:10.5px;color:var(--muted);">${esc(run.headBranch || '')}</span>
-            ${isFail ? `<button type="button" class="btn pf-gh-log-btn" data-run-id="${esc(String(run.databaseId || ''))}" style="flex:0 0 auto;padding:1px 6px;font-size:10.5px;">失敗 Log</button>` : ''}
-            ${run.url ? `<a class="btn" href="${esc(run.url)}" target="_blank" rel="noopener" style="flex:0 0 auto;padding:1px 6px;font-size:10.5px;text-decoration:none;">開啟</a>` : ''}
+            ${isFail ? `<button type="button" class="btn pf-gh-log-btn" data-run-id="${esc(String(run.databaseId || ''))}" style="flex:0 0 auto;padding:1px 6px;font-size:10.5px;">${azuT('vls.failed_log', '失敗 Log')}</button>` : ''}
+            ${run.url ? `<a class="btn" href="${esc(run.url)}" target="_blank" rel="noopener" style="flex:0 0 auto;padding:1px 6px;font-size:10.5px;text-decoration:none;">${azuT('vls.open', '開啟')}</a>` : ''}
           </li>`;
         }).join('')}</ul>`;
         bodyEl.querySelectorAll('.pf-gh-log-btn').forEach(lbtn => {
           lbtn.onclick = async () => {
             if (!logEl) return;
             logEl.style.display = 'block';
-            logEl.textContent = '載入失敗步驟 Log 中…';
+            logEl.textContent = azuT('vls.loading_failed_step_log', '載入失敗步驟 Log 中…');
             try {
               const lr = await api('/preflight/gh-run-log?run_id=' + encodeURIComponent(lbtn.dataset.runId || ''));
-              logEl.textContent = lr.log || lr.error || '(無輸出)';
-            } catch (err) { logEl.textContent = err.message || '讀取失敗'; }
+              logEl.textContent = lr.log || lr.error || azuT('vls.no_output', '(無輸出)');
+            } catch (err) { logEl.textContent = err.message || azuT('common.shared.failed_to_load', '讀取失敗'); }
           };
         });
       }
     } catch (err) {
-      if (bodyEl) bodyEl.textContent = err.message || '查詢失敗';
+      if (bodyEl) bodyEl.textContent = err.message || azuT('common.shared.query_failed', '查詢失敗');
     }
   };
 
@@ -2449,7 +2449,7 @@ function renderPreflightWizard(res, opts = {}) {
     if (!b) return;
     if (_pfPendingPartial && _pfPendingPartial.count > 0) {
       b.style.display = '';
-      b.textContent = ['套用局部還原', '(' + _pfPendingPartial.count + ')'].join(' ');
+      b.textContent = [azuT('vls.apply_partial_restore', '套用局部還原'), '(' + _pfPendingPartial.count + ')'].join(' ');
     } else {
       b.style.display = 'none';
     }
@@ -2475,9 +2475,9 @@ function renderPreflightWizard(res, opts = {}) {
         toolbarTarget: document.getElementById('pf-diff-toolbar'),
         allowRevertBlock: true,
         allowDiscard: true,
-        oldLabel: '變更前（舊）',
-        newLabel: '變更後（新）',
-        emptyText: '此檔案無文字差異（可能為二進位檔或空白變更）。',
+        oldLabel: azuT('common.shared.before_old', '變更前（舊）'),
+        newLabel: azuT('common.shared.after_new', '變更後（新）'),
+        emptyText: azuT('common.shared.no_text_diff_may_be_a_binary_fil', '此檔案無文字差異（可能為二進位檔或空白變更）。'),
         onFileChange: (pathKey, nextText, curObj) => {
           const cnt = Number((curObj && curObj._revertCount) || 0);
           setPfPartialBtn(cnt > 0 ? { path: pathKey || rel, content: nextText, count: cnt } : null);
@@ -2531,7 +2531,7 @@ function renderPreflightWizard(res, opts = {}) {
     if (pfTbLoad) pfTbLoad.innerHTML = '';
     const pfStLoad = document.getElementById('pf-diff-stat');
     if (pfStLoad) pfStLoad.innerHTML = '';
-    box.innerHTML = '<div class="pf-dl pf-dl-ctx">載入 Diff 中…</div>';
+    box.innerHTML = '<div class="pf-dl pf-dl-ctx">' + azuT('vls.loading_diff', '載入 Diff 中…') + '</div>';
     try {
       const r = await api('/preflight/diff?path=' + encodeURIComponent(rel));
       const payload = { diff: (r && r.diff) ? r.diff : '', file_diffs: (r && Array.isArray(r.file_diffs)) ? r.file_diffs : [] };
@@ -2545,7 +2545,7 @@ function renderPreflightWizard(res, opts = {}) {
       if (_pfActivePath !== rel) return;
       const pfTbErr = document.getElementById('pf-diff-toolbar');
       if (pfTbErr) pfTbErr.innerHTML = '';
-      box.innerHTML = `<div class="pf-dl pf-dl-del">${esc(err.message || '讀取 Diff 失敗')}</div>`;
+      box.innerHTML = `<div class="pf-dl pf-dl-del">${esc(err.message || azuT('vls.failed_to_load_diff', '讀取 Diff 失敗'))}</div>`;
     }
   }
 
@@ -2571,8 +2571,8 @@ function renderPreflightWizard(res, opts = {}) {
         const r = await api('/preflight/stage', 'POST', { path: fp, unstage });
         if (r.preflight) renderPreflightWizard(r.preflight);
       } catch (err) {
-        pfTermAppend('[ERR] ' + (err.message || '暫存操作失敗'), '失敗', 'err', 4);
-        toast(err.message || '暫存操作失敗', true);
+        pfTermAppend('[ERR] ' + (err.message || azuT('common.shared.stage_operation_failed', '暫存操作失敗')), azuT('common.shared.failed', '失敗'), 'err', 4);
+        toast(err.message || azuT('common.shared.stage_operation_failed', '暫存操作失敗'), true);
       } finally {
         _pfGitOp = '';
         syncPfGitControls();
@@ -2592,20 +2592,20 @@ function renderPreflightWizard(res, opts = {}) {
   const commitStagedBtn = document.getElementById('pf-commit-staged-btn');
   if (commitStagedBtn) commitStagedBtn.onclick = async () => {
     if (_pfGitOp) return;
-    if (state.dirty && !(await window.azuConfirm(window.azuTranslateText('編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？')))) return;
+    if (state.dirty && !(await window.azuConfirm(azuT('vls.the_editor_has_unsaved_changes_that', '編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？')))) return;
     const msg = (document.getElementById('pf-commit-msg')?.value || '').trim();
-    if (!msg) { toast('請輸入 Commit 訊息', true); return; }
+    if (!msg) { toast(azuT('common.shared.please_enter_a_commit_message', '請輸入 Commit 訊息'), true); return; }
     _pfGitOp = 'commit';
     syncPfGitControls();
-    pfTermReset('Commit 中', 'warn', 4);
+    pfTermReset(azuT('vls.committing', 'Commit 中'), 'warn', 4);
     const guardEnabled = !!(document.getElementById('pf-guard-chk')?.checked);
     pfTermAppend('$ git commit -m ' + JSON.stringify(msg) + ' (staged only)', null, null, 4);
-    setLoading(true, '正在提交已暫存檔案');
+    setLoading(true, azuT('vls.committing_staged_files', '正在提交已暫存檔案'));
     try {
       const r = await api('/preflight/commit', 'POST', { message: msg, staged_only: true, run_guard: guardEnabled });
       if (r.preflight) renderPreflightWizard(r.preflight);
-      pfTermAppend([r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? 'Commit 完成' : 'Commit 失敗'), r.ok ? 'OK' : '失敗', r.ok ? 'ok' : 'err', 4);
-      toast(r.ok ? `已完成 Commit ${r.commit_hash || ''}` : 'Commit 失敗', !r.ok);
+      pfTermAppend([r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? azuT('vls.commit_done', 'Commit 完成') : azuT('common.shared.commit_failed', 'Commit 失敗')), r.ok ? 'OK' : azuT('common.shared.failed', '失敗'), r.ok ? 'ok' : 'err', 4);
+      toast(r.ok ? azuT('vls.committed', { p1: r.commit_hash || '' }, '已完成 Commit {p1}') : azuT('common.shared.commit_failed', 'Commit 失敗'), !r.ok);
     } catch (err) { toast(err.message, true); }
     finally {
       _pfGitOp = '';
@@ -2643,30 +2643,30 @@ function renderPreflightWizard(res, opts = {}) {
 
   const runPfDiscardFiles = async (paths) => {
     const clean = (paths || []).filter(Boolean);
-    if (!clean.length) { toast('請先選擇要捨棄變更的檔案', true); return; }
+    if (!clean.length) { toast(azuT('vls.select_at_least_one_file_to_discard', '請先選擇要捨棄變更的檔案'), true); return; }
     if (_pfGitOp) return;
     const msg = clean.length === 1
-      ? ['確定捨棄此檔案的未提交變更嗎？（系統會先自動備份至 .azu-backups/vls_discard/）', clean[0]].join('\n')
-      : ['確定批次捨棄已勾選的 ' + clean.length + ' 個檔案未提交變更嗎？（系統會先自動備份至 .azu-backups/vls_discard/）', ...clean.slice(0, 8), clean.length > 8 ? '…' : ''].filter(Boolean).join('\n');
+      ? [azuT('vls.discard_uncommitted_changes_in_this', '確定捨棄此檔案的未提交變更嗎？（系統會先自動備份至 .azu-backups/vls_discard/）'), clean[0]].join('\n')
+      : [azuT('vls.batch_discard_selected', '確定批次捨棄已勾選的') + ' ' + clean.length + ' ' + azuT('vls.file_s_with_uncommitted_changes_auto', '個檔案未提交變更嗎？（系統會先自動備份至 .azu-backups/vls_discard/）'), ...clean.slice(0, 8), clean.length > 8 ? '…' : ''].filter(Boolean).join('\n');
     if (!(await window.azuConfirm(msg))) return;
     _pfGitOp = 'discard';
     syncPfGitControls();
     pfTermAppend('$ git checkout HEAD -- (' + clean.length + ' file(s))', null, null, 4);
-    setLoading(true, '正在備份並捨棄變更');
+    setLoading(true, azuT('vls.backing_up_and_discarding_changes', '正在備份並捨棄變更'));
     try {
       const r = await api('/preflight/discard', 'POST', { paths: clean });
       clean.forEach(p => { delete _pfDiffCache[p]; });
       if (clean.includes(_pfActivePath)) _pfActivePath = '';
       if (r.backups && r.backups.length) {
-        pfTermAppend('已備份至: ' + r.backups.slice(0, 5).join(', ') + (r.backups.length > 5 ? ' …' : ''), 'OK', 'ok', 4);
+        pfTermAppend(azuT('vls.backed_up_to', '已備份至:') + ' ' + r.backups.slice(0, 5).join(', ') + (r.backups.length > 5 ? ' …' : ''), 'OK', 'ok', 4);
       } else {
-        pfTermAppend('已捨棄 ' + (r.count || clean.length) + ' 個檔案變更', 'OK', 'ok', 4);
+        pfTermAppend(azuT('vls.discarded', '已捨棄') + ' ' + (r.count || clean.length) + ' ' + azuT('vls.changed_file_s', '個檔案變更'), 'OK', 'ok', 4);
       }
-      toast('已備份並捨棄 ' + (r.count || clean.length) + ' 個檔案變更');
+      toast(azuT('vls.backed_up_discarded', '已備份並捨棄') + ' ' + (r.count || clean.length) + ' ' + azuT('vls.changed_file_s', '個檔案變更'));
       if (r.preflight) renderPreflightWizard(r.preflight);
     } catch (err) {
-      pfTermAppend('[ERR] ' + (err.message || '捨棄變更失敗'), '失敗', 'err', 4);
-      toast(err.message || '捨棄變更失敗', true);
+      pfTermAppend('[ERR] ' + (err.message || azuT('vls.failed_to_discard_changes', '捨棄變更失敗')), azuT('common.shared.failed', '失敗'), 'err', 4);
+      toast(err.message || azuT('vls.failed_to_discard_changes', '捨棄變更失敗'), true);
     } finally {
       _pfGitOp = '';
       syncPfGitControls();
@@ -2680,17 +2680,17 @@ function renderPreflightWizard(res, opts = {}) {
     _pfGitOp = 'partial_revert';
     syncPfGitControls();
     pfTermAppend('$ partial revert (' + target.count + ' block(s)) -- ' + target.path, null, null, 4);
-    setLoading(true, '正在套用局部區塊還原');
+    setLoading(true, azuT('vls.applying_partial_block_revert', '正在套用局部區塊還原'));
     try {
       const r = await api('/preflight/apply-file-text', 'POST', { path: target.path, content: target.content });
       setPfPartialBtn(null);
       delete _pfDiffCache[target.path];
-      if (r.backup_rel) pfTermAppend('已備份至: ' + r.backup_rel, 'OK', 'ok', 4);
-      toast('已備份並套用局部區塊還原');
+      if (r.backup_rel) pfTermAppend(azuT('vls.backed_up_to', '已備份至:') + ' ' + r.backup_rel, 'OK', 'ok', 4);
+      toast(azuT('vls.backed_up_and_applied_partial_hunk_r', '已備份並套用局部區塊還原'));
       if (r.preflight) renderPreflightWizard(r.preflight);
     } catch (err) {
-      pfTermAppend('[ERR] ' + (err.message || '套用局部還原失敗'), '失敗', 'err', 4);
-      toast(err.message || '套用局部還原失敗', true);
+      pfTermAppend('[ERR] ' + (err.message || azuT('vls.failed_to_apply_partial_restore', '套用局部還原失敗')), azuT('common.shared.failed', '失敗'), 'err', 4);
+      toast(err.message || azuT('vls.failed_to_apply_partial_restore', '套用局部還原失敗'), true);
     } finally {
       _pfGitOp = '';
       syncPfGitControls();
@@ -2708,7 +2708,7 @@ function renderPreflightWizard(res, opts = {}) {
   const diffPane = document.getElementById('pf-diff-pane');
   const syncPfExpBtn = (expanded) => {
     if (!expBtn) return;
-    const lbl = expanded ? '還原分欄' : '放大檢視';
+    const lbl = expanded ? azuT('vls.restore_split_view', '還原分欄') : azuT('common.shared.expand_view', '放大檢視');
     expBtn.title = lbl;
     expBtn.setAttribute('aria-label', lbl);
     expBtn.innerHTML = `<span data-svg="${expanded ? 'textareaCollapse' : 'textareaExpand'}"></span>`;
@@ -2761,28 +2761,28 @@ function renderPreflightWizard(res, opts = {}) {
   const commitBtn = document.getElementById('pf-commit-btn');
   if (commitBtn) commitBtn.onclick = async () => {
     if (_pfGitOp) return;
-    if (state.dirty && !(await window.azuConfirm(window.azuTranslateText('編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？')))) return;
+    if (state.dirty && !(await window.azuConfirm(azuT('vls.the_editor_has_unsaved_changes_that', '編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？')))) return;
     const msg = (document.getElementById('pf-commit-msg')?.value || '').trim();
-    if (!msg) { toast('請輸入 Commit 訊息', true); return; }
+    if (!msg) { toast(azuT('common.shared.please_enter_a_commit_message', '請輸入 Commit 訊息'), true); return; }
     _pfGitOp = 'commit';
     syncPfGitControls();
-    pfTermReset('Commit 中', 'warn', 4);
+    pfTermReset(azuT('vls.committing', 'Commit 中'), 'warn', 4);
     const selectedPaths = Array.from(diffScope.querySelectorAll('.pf-file-chk:checked')).map(el => el.value).filter(Boolean);
     const guardEnabled = !!(document.getElementById('pf-guard-chk')?.checked);
     if (dirtyList.length > 0 && !selectedPaths.length) {
       _pfGitOp = '';
       syncPfGitControls();
-      toast('請至少勾選一個要提交的檔案', true);
+      toast(azuT('vls.select_at_least_one_file_to_commit', '請至少勾選一個要提交的檔案'), true);
       return;
     }
     pfTermAppend('$ git add (' + (selectedPaths.length || 'all') + ' file(s)) && git commit -m ' + JSON.stringify(msg), null, null, 4);
-    setLoading(true, '正在暫存並 Commit');
+    setLoading(true, azuT('vls.staging_and_committing', '正在暫存並 Commit'));
     try {
       const allChecked = dirtyList.length > 0 && selectedPaths.length === dirtyList.length;
       const r = await api('/preflight/commit', 'POST', { message: msg, paths: (selectedPaths.length && !allChecked) ? selectedPaths : null, run_guard: guardEnabled });
-      pfTermAppend([r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? 'Commit 完成' : 'Commit 失敗'), r.ok ? 'OK' : '失敗', r.ok ? 'ok' : 'err', 4);
+      pfTermAppend([r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? azuT('vls.commit_done', 'Commit 完成') : azuT('common.shared.commit_failed', 'Commit 失敗')), r.ok ? 'OK' : azuT('common.shared.failed', '失敗'), r.ok ? 'ok' : 'err', 4);
       if (r.preflight) renderPreflightWizard(r.preflight);
-      toast(r.ok ? `已完成 Commit ${r.commit_hash || ''}` : 'Commit 失敗', !r.ok);
+      toast(r.ok ? azuT('vls.committed', { p1: r.commit_hash || '' }, '已完成 Commit {p1}') : azuT('common.shared.commit_failed', 'Commit 失敗'), !r.ok);
     } catch (err) { toast(err.message, true); }
     finally {
       _pfGitOp = '';
@@ -2794,22 +2794,22 @@ function renderPreflightWizard(res, opts = {}) {
   const pushBtn = document.getElementById('pf-push-btn');
   if (pushBtn) pushBtn.onclick = async () => {
     if (_pfGitOp) return;
-    if (state.dirty && !(await window.azuConfirm(window.azuTranslateText('編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？')))) return;
+    if (state.dirty && !(await window.azuConfirm(azuT('vls.the_editor_has_unsaved_changes_that', '編輯器尚有未儲存變更，這些修改不會包含在本次操作中。確定仍要繼續嗎？')))) return;
     const targetBranch = s.branch || 'main';
     const targetRemote = s.upstream || ('origin/' + targetBranch);
-    if (s.dirty_count > 0 && !(await window.azuConfirm(window.azuTranslateText('目前仍有未提交檔案，確定仍要直接推送目前分支到遠端嗎？')))) return;
-    if (s.dirty_count === 0 && !(await window.azuConfirm(window.azuTranslateText('確定要將目前分支推送至遠端？')))) return;
+    if (s.dirty_count > 0 && !(await window.azuConfirm(azuT('vls.there_are_still_uncommitted_files_pu', '目前仍有未提交檔案，確定仍要直接推送目前分支到遠端嗎？')))) return;
+    if (s.dirty_count === 0 && !(await window.azuConfirm(azuT('vls.push_the_current_branch_to_remote', '確定要將目前分支推送至遠端？')))) return;
     _pfGitOp = 'push';
     syncPfGitControls();
-    pfTermReset('Push 中', 'warn', 5);
+    pfTermReset(azuT('vls.pushing', 'Push 中'), 'warn', 5);
     pfTermAppend(`$ git push (${targetBranch} -> ${targetRemote})`, null, null, 5);
-    setLoading(true, '正在推送至遠端分支');
+    setLoading(true, azuT('vls.pushing_to_remote_branch', '正在推送至遠端分支'));
     try {
       const r = await api('/preflight/push', 'POST', {});
-      pfTermAppend([r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? 'Push 完成' : 'Push 失敗'), r.ok ? 'OK' : '失敗', r.ok ? 'ok' : 'err', 5);
+      pfTermAppend([r.stdout, r.stderr].filter(Boolean).join('\n') || (r.ok ? azuT('vls.push_done', 'Push 完成') : azuT('common.shared.push_failed', 'Push 失敗')), r.ok ? 'OK' : azuT('common.shared.failed', '失敗'), r.ok ? 'ok' : 'err', 5);
       if (r.preflight) renderPreflightWizard(r.preflight);
       await refreshState();
-      toast(r.ok ? `已推送至 ${r.upstream || targetRemote}` : 'Push 失敗', !r.ok);
+      toast(r.ok ? azuT('vls.pushed_to', { p1: r.upstream || targetRemote }, '已推送至 {p1}') : azuT('common.shared.push_failed', 'Push 失敗'), !r.ok);
     } catch (err) { toast(err.message, true); }
     finally {
       _pfGitOp = '';
@@ -2820,13 +2820,13 @@ function renderPreflightWizard(res, opts = {}) {
   const _runTagCreate = async (pushTag) => {
     const tag = (document.getElementById('pf-tag-name')?.value || '').trim();
     const msg = (document.getElementById('pf-tag-msg')?.value || '').trim();
-    if (!tag) { toast('請輸入 Tag 名稱', true); return; }
-    if (pushTag && !(await window.azuConfirm(window.azuTranslateText(`確定建立並推送 Git Tag ${tag} 至遠端？`)))) return;
-    setLoading(true, pushTag ? '正在建立並推送 Tag' : '正在建立本機 Tag');
+    if (!tag) { toast(azuT('common.shared.please_enter_a_tag_name', '請輸入 Tag 名稱'), true); return; }
+    if (pushTag && !(await window.azuConfirm(azuT('vls.create_and_push_git_tag_to_remote', { p1: tag }, '確定建立並推送 Git Tag {p1} 至遠端？')))) return;
+    setLoading(true, pushTag ? azuT('vls.creating_and_pushing_tag', '正在建立並推送 Tag') : azuT('vls.creating_local_tag', '正在建立本機 Tag'));
     try {
       const r = await api('/preflight/tag/create', 'POST', { tag, message: msg, push: !!pushTag });
       if (r.preflight) renderPreflightWizard(r.preflight);
-      toast(r.ok ? (pushTag ? `已建立並推送 Tag ${tag}` : `已建立本機 Tag ${tag}`) : (r.stderr || '建立 Tag 失敗'), !r.ok);
+      toast(r.ok ? (pushTag ? azuT('vls.created_pushed_tag', { p1: tag }, '已建立並推送 Tag {p1}') : azuT('vls.created_local_tag', { p1: tag }, '已建立本機 Tag {p1}')) : (r.stderr || azuT('common.shared.failed_to_create_tag', '建立 Tag 失敗')), !r.ok);
     } catch (err) { toast(err.message, true); }
     finally { setLoading(false); }
   };
@@ -2837,13 +2837,13 @@ function renderPreflightWizard(res, opts = {}) {
   const tagDelBtn = document.getElementById('pf-tag-del-btn');
   if (tagDelBtn) tagDelBtn.onclick = async () => {
     const tag = (document.getElementById('pf-tag-name')?.value || '').trim();
-    if (!tag) { toast('請輸入要刪除的 Tag 名稱', true); return; }
-    if (!(await window.azuConfirm(window.azuTranslateText(`確定刪除本機 Git Tag ${tag}？`)))) return;
-    setLoading(true, '正在刪除本機 Tag');
+    if (!tag) { toast(azuT('vls.please_enter_the_tag_name_to_delete', '請輸入要刪除的 Tag 名稱'), true); return; }
+    if (!(await window.azuConfirm(azuT('vls.delete_local_git_tag', { p1: tag }, '確定刪除本機 Git Tag {p1}？')))) return;
+    setLoading(true, azuT('vls.deleting_local_tag', '正在刪除本機 Tag'));
     try {
       const r = await api('/preflight/tag/delete', 'POST', { tag, remote: false });
       if (r.preflight) renderPreflightWizard(r.preflight);
-      toast(r.ok ? `已刪除本機 Tag ${tag}` : (r.stderr || '刪除 Tag 失敗'), !r.ok);
+      toast(r.ok ? azuT('vls.deleted_local_tag', { p1: tag }, '已刪除本機 Tag {p1}') : (r.stderr || azuT('vls.failed_to_delete_tag', '刪除 Tag 失敗')), !r.ok);
     } catch (err) { toast(err.message, true); }
     finally { setLoading(false); }
   };
@@ -2857,8 +2857,8 @@ function renderPreflightWizard(res, opts = {}) {
     if (isNonMain && inHub) {
       quickPrBtn.classList.toggle('primary', Boolean(step5Ok));
       quickPrBtn.title = step5Ok
-        ? `將目前分支 ${curBr} 切換至 Git 工作台並開啟快速 PR 與合併精靈`
-        : '建議先完成 Commit 與 Push 後再建立 PR（點擊仍可前往快速 PR 精靈）';
+        ? azuT('vls.open_branch_in_git_workbench_with_qu', { p1: curBr }, '將目前分支 {p1} 切換至 Git 工作台並開啟快速 PR 與合併精靈')
+        : azuT('vls.commit_and_push_first_before_creatin', '建議先完成 Commit 與 Push 後再建立 PR（點擊仍可前往快速 PR 精靈）');
       quickPrBtn.onclick = () => {
         const dlg = document.getElementById('preflightModal');
         if (dlg && dlg.open) dlg.close();

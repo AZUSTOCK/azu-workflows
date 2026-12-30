@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="azu-base-ui" content="1">
-<title>發版壓縮包工作台 — Azu Workflows</title>
+<title data-i18n="bundle.ui.release_bundle_studio_azu_workflows">發版壓縮包工作台 — Azu Workflows</title>
 <style>
   .rb-grid { display: grid; grid-template-columns: var(--split-left, 48%) 10px minmax(0, 1fr); gap: 0; align-items: stretch; }
     @media (max-width: 920px) { .rb-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; } .rb-grid > .azu-splitter { display: none; } }
@@ -33,50 +33,50 @@
   <div class="azu-card">
     <div class="azu-row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
       <div>
-        <h1 style="margin:0;font-size:18px;display:flex;align-items:center;gap:8px;"><span data-svg="download"></span><span>發版壓縮包工作台</span></h1>
+        <h1 style="margin:0;font-size:18px;display:flex;align-items:center;gap:8px;"><span data-svg="download"></span><span data-i18n="bundle.ui.release_bundle_studio">發版壓縮包工作台</span></h1>
       </div>
       <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
         <div class="azu-more-drawer" data-azu-drawer>
           <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> 更多</button>
-          <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
-            <button type="button" class="azu-btn small" id="btnSaveCfg"><span data-svg="save"></span><span>儲存 .release_bundle.json</span></button>
-            <button type="button" class="azu-btn small" id="openGuideBtn" data-guide-tool="release-bundle"><span data-svg="book"></span><span>使用指南</span></button>
+          <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作" data-i18n-aria="common.shared.more_actions">
+            <button type="button" class="azu-btn small" id="btnSaveCfg"><span data-svg="save"></span><span data-i18n="bundle.ui.save_release_bundle_json">儲存 .release_bundle.json</span></button>
+            <button type="button" class="azu-btn small" id="openGuideBtn" data-guide-tool="release-bundle"><span data-svg="book"></span><span data-i18n="common.shared.guide">使用指南</span></button>
           </div>
         </div>
-        <button type="button" class="azu-btn small" id="btnBuild"><span data-svg="download"></span><span>建立發版壓縮包</span></button>
-        <button type="button" class="azu-btn primary small" id="btnReleaseWizard" title="開啟四步驟檢查、打包、打標與發佈精靈"><span data-svg="sparkle"></span><span>一鍵打包發版精靈</span></button>
+        <button type="button" class="azu-btn small" id="btnBuild"><span data-svg="download"></span><span data-i18n="bundle.ui.build_release_bundle">建立發版壓縮包</span></button>
+        <button type="button" class="azu-btn primary small" id="btnReleaseWizard" title="開啟四步驟檢查、打包、打標與發佈精靈" data-i18n-title="bundle.ui.open_4_step_preflight_bundle_tag_pub"><span data-svg="sparkle"></span><span data-i18n="bundle.ui.release_bundle_wizard">一鍵打包發版精靈</span></button>
       </div>
     </div>
 
     <div class="rb-row azu-path-bar" style="margin-top:12px;">
-      <select id="repoSel" class="azu-select" style="display:none;" aria-label="快速切換已追蹤專案"></select>
-      <input id="targetInput" class="azu-input mono" type="text" placeholder="目標專案路徑" style="flex:1;min-width:220px;">
-      <button type="button" class="azu-btn small" id="btnLoadDisk"><span data-svg="refresh"></span><span>讀取設定並預覽</span></button>
-      <button type="button" class="azu-btn small" id="btnPreview"><span data-svg="search"></span><span>套用表單預覽</span></button>
+      <select id="repoSel" class="azu-select" style="display:none;" aria-label="快速切換已追蹤專案" data-i18n-aria="common.shared.quick_switch_tracked_repository"></select>
+      <input id="targetInput" class="azu-input mono" type="text" placeholder="目標專案路徑" data-i18n-placeholder="bundle.ui.target_repository_path" style="flex:1;min-width:220px;">
+      <button type="button" class="azu-btn small" id="btnLoadDisk"><span data-svg="refresh"></span><span data-i18n="bundle.ui.load_preview">讀取設定並預覽</span></button>
+      <button type="button" class="azu-btn small" id="btnPreview"><span data-svg="search"></span><span data-i18n="bundle.ui.preview_form">套用表單預覽</span></button>
     </div>
   </div>
 
   <div class="azu-stats is-compact" style="margin:12px 0;">
-    <div class="azu-stat"><b id="stInc">-</b><span>收錄檔案</span></div>
-    <div class="azu-stat"><b id="stExc">-</b><span>排除檔案</span></div>
-    <div class="azu-stat"><b id="stSize">-</b><span>原始總大小</span></div>
-    <div class="azu-stat"><b id="stZip" style="font-size:13px;word-break:break-all;">-</b><span>產出檔名</span></div>
+    <div class="azu-stat"><b id="stInc">-</b><span data-i18n="bundle.ui.included_files">收錄檔案</span></div>
+    <div class="azu-stat"><b id="stExc">-</b><span data-i18n="bundle.ui.excluded_files">排除檔案</span></div>
+    <div class="azu-stat"><b id="stSize">-</b><span data-i18n="bundle.ui.uncompressed_size">原始總大小</span></div>
+    <div class="azu-stat"><b id="stZip" style="font-size:13px;word-break:break-all;">-</b><span data-i18n="bundle.ui.output_filename">產出檔名</span></div>
   </div>
 
   <div class="rb-grid">
     <div class="azu-card">
-      <h2 style="margin:0 0 10px;font-size:15px;">打包規則與輸出選項</h2>
+      <h2 style="margin:0 0 10px;font-size:15px;" data-i18n="bundle.ui.bundle_rules_output_options">打包規則與輸出選項</h2>
       <div class="rb-row" style="align-items:flex-start;">
         <div class="rb-field" style="flex:1 1 200px;min-width:180px;">
           <label for="zipNameInput">壓縮檔名模板（輸入 <code>{</code> 可按 Tab 補全參數）</label>
           <input id="zipNameInput" class="azu-input mono" type="text" value="{repo}-{tag}.zip" autocomplete="off" spellcheck="false">
         </div>
         <div class="rb-field" style="width:120px;">
-          <label for="versionTagInput">版本標籤</label>
+          <label for="versionTagInput" data-i18n="bundle.ui.version_tag">版本標籤</label>
           <input id="versionTagInput" class="azu-input mono" type="text" value="v1.0.0" placeholder="v1.0.0" list="rbVersionTagList" autocomplete="off"><datalist id="rbVersionTagList"></datalist>
         </div>
         <div class="rb-field" style="width:185px;">
-          <label for="outDirInput">輸出資料夾</label>
+          <label for="outDirInput" data-i18n="bundle.ui.output_folder">輸出資料夾</label>
           <input id="outDirInput" class="azu-input mono" type="text" value="dist">
         </div>
       </div>
@@ -89,15 +89,15 @@
       </div>
 
       <div class="rb-field">
-        <label>打包變體預設</label>
+        <label data-i18n="bundle.ui.bundle_variant_presets">打包變體預設</label>
         <div class="rb-row" id="profileBar">
-          <button type="button" class="rb-preset" data-profile="full">完整版</button>
-          <button type="button" class="rb-preset" data-profile="slim">精簡版（排除 tests/ 與 guides/）</button>
+          <button type="button" class="rb-preset" data-profile="full" data-i18n="bundle.ui.full">完整版</button>
+          <button type="button" class="rb-preset" data-profile="slim" data-i18n="bundle.ui.slim_exclude_tests_guides">精簡版（排除 tests/ 與 guides/）</button>
         </div>
       </div>
 
       <div class="rb-field">
-        <label>快速排除預設</label>
+        <label data-i18n="bundle.ui.quick_exclude_presets">快速排除預設</label>
         <div class="rb-row" id="presetBar">
           <button type="button" class="rb-preset" data-pat="tests/">tests/</button>
           <button type="button" class="rb-preset" data-pat=".github/">.github/</button>
@@ -109,59 +109,59 @@
       </div>
 
       <div class="rb-field">
-        <label for="includeInput">收錄規則（留空代表全部檔案）</label>
-        <textarea id="includeInput" class="azu-textarea mono" rows="3" placeholder="留空表示收錄全部檔案"></textarea>
+        <label for="includeInput" data-i18n="bundle.ui.include_rules_empty_all_files">收錄規則（留空代表全部檔案）</label>
+        <textarea id="includeInput" class="azu-textarea mono" rows="3" placeholder="留空表示收錄全部檔案" data-i18n-placeholder="bundle.ui.leave_blank_to_include_all_files"></textarea>
       </div>
 
       <div class="rb-field" style="margin-bottom:0;">
-        <label for="excludeInput">排除規則</label>
+        <label for="excludeInput" data-i18n="bundle.ui.exclude_rules">排除規則</label>
         <textarea id="excludeInput" class="azu-textarea mono" rows="5" placeholder="tests/&#10;.github/&#10;dist/"></textarea>
       </div>
 
       <div id="buildResultBox" class="rb-result" style="display:none;"></div>
     </div>
 
-    <div class="azu-splitter" data-split-key="rb-main" data-split-min="300" data-split-other-min="320" title="拖曳調整欄寬（雙擊重設）"></div>
+    <div class="azu-splitter" data-split-key="rb-main" data-split-min="300" data-split-other-min="320" title="拖曳調整欄寬（雙擊重設）" data-i18n-title="common.shared.drag_to_resize_columns_double_cl"></div>
     <div class="azu-card">
-      <h2 style="margin:0 0 10px;font-size:15px;">體積分析與檔案預覽</h2>
+      <h2 style="margin:0 0 10px;font-size:15px;" data-i18n="bundle.ui.size_breakdown_file_preview">體積分析與檔案預覽</h2>
       <div class="rb-tabs">
-        <button type="button" class="rb-tab active" data-tab="folders">資料夾體積</button>
-        <button type="button" class="rb-tab" data-tab="largest">最大檔案</button>
-        <button type="button" class="rb-tab" data-tab="included">收錄清單</button>
-        <button type="button" class="rb-tab" data-tab="excluded">排除清單</button>
-        <button type="button" class="rb-tab" data-tab="diff">版本比對</button>
-        <button type="button" class="rb-tab" data-tab="archive">git archive 實測</button>
+        <button type="button" class="rb-tab active" data-tab="folders" data-i18n="bundle.ui.folder_sizes">資料夾體積</button>
+        <button type="button" class="rb-tab" data-tab="largest" data-i18n="bundle.ui.largest_files">最大檔案</button>
+        <button type="button" class="rb-tab" data-tab="included" data-i18n="bundle.ui.included_list">收錄清單</button>
+        <button type="button" class="rb-tab" data-tab="excluded" data-i18n="bundle.ui.excluded_list">排除清單</button>
+        <button type="button" class="rb-tab" data-tab="diff" data-i18n="bundle.ui.bundle_diff">版本比對</button>
+        <button type="button" class="rb-tab" data-tab="archive" data-i18n="bundle.ui.git_archive_preview">git archive 實測</button>
       </div>
       <div id="tabFolders" class="azu-table-wrap rb-table-wrap"></div>
       <div id="tabLargest" class="azu-table-wrap rb-table-wrap" style="display:none;"></div>
       <div id="tabIncluded" style="display:none;">
-        <input id="filterInc" class="azu-input mono" type="text" placeholder="篩選收錄檔案路徑..." style="width:100%;margin-bottom:6px;">
+        <input id="filterInc" class="azu-input mono" type="text" placeholder="篩選收錄檔案路徑..." data-i18n-placeholder="bundle.ui.filter_included_file_paths" style="width:100%;margin-bottom:6px;">
         <div id="incSampleHint" class="rb-muted" style="margin-bottom:6px;display:none;"></div>
         <div id="listInc" class="rb-list azu-resizable-box" data-resize-h-key="rb-listInc"></div>
       </div>
       <div id="tabExcluded" style="display:none;">
-        <input id="filterExc" class="azu-input mono" type="text" placeholder="篩選排除檔案路徑..." style="width:100%;margin-bottom:6px;">
+        <input id="filterExc" class="azu-input mono" type="text" placeholder="篩選排除檔案路徑..." data-i18n-placeholder="bundle.ui.filter_excluded_file_paths" style="width:100%;margin-bottom:6px;">
         <div id="excSampleHint" class="rb-muted" style="margin-bottom:6px;display:none;"></div>
         <div id="listExc" class="rb-list azu-resizable-box" data-resize-h-key="rb-listExc"></div>
       </div>
       <div id="tabDiff" style="display:none;">
         <div class="azu-row" style="gap:6px;margin-bottom:8px;flex-wrap:wrap;">
           <select id="diffBaselineSel" class="azu-select mono" style="flex:1;min-width:180px;"></select>
-          <button type="button" class="azu-btn small" id="btnRunBundleDiff">重新比對</button>
+          <button type="button" class="azu-btn small" id="btnRunBundleDiff" data-i18n="bundle.ui.re_compare">重新比對</button>
         </div>
-        <div id="bundleDiffBody" class="rb-muted">切換至此分頁時會自動比對輸出目錄中最近一版壓縮包。</div>
+        <div id="bundleDiffBody" class="rb-muted" data-i18n="bundle.ui.automatically_compares_against_the_l">切換至此分頁時會自動比對輸出目錄中最近一版壓縮包。</div>
       </div>
       <div id="tabArchive" style="display:none;">
         <div class="azu-row" style="gap:6px;margin-bottom:8px;flex-wrap:wrap;">
-          <input id="archRefInput" class="azu-input mono" type="text" value="HEAD" placeholder="HEAD / Tag / 分支" list="rbArchRefList" autocomplete="off" style="flex:1;min-width:140px;"><datalist id="rbArchRefList"></datalist>
+          <input id="archRefInput" class="azu-input mono" type="text" value="HEAD" placeholder="HEAD / Tag / 分支" data-i18n-placeholder="bundle.ui.head_tag_branch" list="rbArchRefList" autocomplete="off" style="flex:1;min-width:140px;"><datalist id="rbArchRefList"></datalist>
           <select id="archFmtSel" class="azu-select mono" style="width:110px;">
             <option value="zip">zip</option>
             <option value="tar.gz">tar.gz</option>
           </select>
-          <button type="button" class="azu-btn small" id="btnRunArchivePreview">執行 git archive 預覽</button>
-          <button type="button" class="azu-btn small" id="btnWriteArchiveTest">輸出測試壓縮檔</button>
+          <button type="button" class="azu-btn small" id="btnRunArchivePreview" data-i18n="bundle.ui.run_git_archive_preview">執行 git archive 預覽</button>
+          <button type="button" class="azu-btn small" id="btnWriteArchiveTest" data-i18n="bundle.ui.export_test_archive">輸出測試壓縮檔</button>
         </div>
-        <div id="archivePreviewBody" class="rb-muted">使用真實 git archive 指令（完全遵循 .gitattributes export-ignore 規則）預覽 GitHub 原始碼壓縮包內容。</div>
+        <div id="archivePreviewBody" class="rb-muted" data-i18n="bundle.ui.preview_github_source_archive_conten">使用真實 git archive 指令（完全遵循 .gitattributes export-ignore 規則）預覽 GitHub 原始碼壓縮包內容。</div>
       </div>
     </div>
   </div>

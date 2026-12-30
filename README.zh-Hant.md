@@ -39,6 +39,7 @@ AzuWorkflows 可依需求**分開導入**，不需要一次全部採用：
 | `azu git` | 啟動 Git Workbench，或執行非互動狀態檢查。 | `azu git --check --json`、`--root <dir>`、`--port <port>`、`--no-open` |
 | `azu docs` | 啟動 Repo Docs Studio（README 與 LICENSE 產生／檢查）。 | `--root <dir>`、`--host 127.0.0.1`、`--port <port>`、`--no-open` |
 | `azu changelog <file>` | 將既有 Keep a Changelog 格式的 `CHANGELOG.md` 匯入至 `logs/`。 | `--logs-dir logs`、`--prefix v`、`--layout {nested,flat}`、`--dry-run`、`--overwrite`、`--include-unreleased` |
+| `azu tool <add\|list\|remove>` | 在 `.azuworkflows/hub_config.json` 註冊、列出或移除專案自有工具與 CLI 任務。 | `azu tool add my_tool tools/my_tool.py`、`--task --cmd "..."`、`--force`、`--dry-run`、`--json` |
 | `azu paths [--json]` | 顯示套件路徑、`AZU_HOME` 使用者資料目錄、備份與工作根目錄。 | `azu paths --json` |
 | `azu help [command]` / `--help` | 顯示總說明或查詢特定子指令參數。 | `azu help init`、`azu git --help` |
 | `azu --version`（`-V`） | 顯示目前安裝的 `azu-workflows` 版本號。 | `azu -V` |

@@ -5,6 +5,7 @@ function resetPerProjectUiState() {
   });
   const tokPill = $("dispatchTokenStatusPill");
   if (tokPill) { tokPill.className = "pill hidden"; tokPill.textContent = ""; }
+  if ($("p_gen_changelog")) delete $("p_gen_changelog").dataset.userTouched;
   const secModal = document.getElementById("wizMissingSecretsModal");
   if (secModal) {
     secModal.querySelectorAll("[data-sec-input]").forEach((inp) => { inp.value = ""; });
@@ -41,7 +42,7 @@ async function fetchRegistry() {
   const tBody = tCard ? (tCard.querySelector(".card-body") || tCard) : null;
   if (tCard) {
     tCard.style.display = "block";
-    if (window.azuInlineLoading) window.azuInlineLoading(tBody, true, "正在載入已追蹤專案與同步狀態");
+    if (window.azuInlineLoading) window.azuInlineLoading(tBody, true, azuT('init.loading_tracked_projects_and_sync_st', '正在載入已追蹤專案與同步狀態'));
   }
   try {
     const data = await _wizFetch("/api/registry");
@@ -63,26 +64,26 @@ async function previewRepoDiff(entry) {
   if (!entry || !window.AzuDiffUI) return;
   let data;
   try {
-    data = await window.azuFetch("/api/registry/diff", { method: "POST", body: { target_dir: entry.target_dir }, label: "正在計算前後差異" });
+    data = await window.azuFetch("/api/registry/diff", { method: "POST", body: { target_dir: entry.target_dir }, label: azuT('init.computing_differences', '正在計算前後差異') });
   } catch { return; }
-  if (!data || !data.ok) { toast((data && data.error) || "無法取得差異", true); return; }
+  if (!data || !data.ok) { toast((data && data.error) || azuT('init.could_not_load_the_diff', '無法取得差異'), true); return; }
   const d = data.diff || {};
   const autoMerged = Array.isArray(data.auto_merged_files) ? data.auto_merged_files : [];
   const conflictFiles = Array.isArray(data.conflict_files) ? data.conflict_files : [];
   const mergeNotes = [];
-  if (autoMerged.length) mergeNotes.push(`${autoMerged.length} 檔已自動三向合併`);
-  if (conflictFiles.length) mergeNotes.push(`${conflictFiles.length} 檔含衝突標記，請先確認`);
+  if (autoMerged.length) mergeNotes.push(azuT('init.file_s_auto_3_way_merged', { p1: autoMerged.length }, '{p1} 檔已自動三向合併'));
+  if (conflictFiles.length) mergeNotes.push(azuT('init.file_s_contain_conflict_markers_plea', { p1: conflictFiles.length }, '{p1} 檔含衝突標記，請先確認'));
   const mergeSuffix = mergeNotes.length ? ` · ${mergeNotes.join("、")}` : "";
   window.AzuDiffUI.openDiffModal({
-    title: `前後差異預覽：${data.repo_name || entry.repo_name}`,
-    subtitle: `${entry.target_dir} · 共 ${d.changed_count || 0} 個檔案有變更 (+${d.added_total || 0} / -${d.removed_total || 0})${mergeSuffix}`,
+    title: azuT('init.diff_preview', { p1: data.repo_name || entry.repo_name }, '前後差異預覽：{p1}'),
+    subtitle: azuT('init.file_s_changed', { p1: entry.target_dir, p2: d.changed_count || 0, p3: d.added_total || 0, p4: d.removed_total || 0, p5: mergeSuffix }, '{p1} · 共 {p2} 個檔案有變更 (+{p3} / -{p4}){p5}'),
     files: d.files || [],
     allowDiscard: true,
-    confirmLabel: "確認套用同步",
+    confirmLabel: azuT('init.apply_sync', '確認套用同步'),
     extraActions: [
       {
-        label: "鎖定目前檔案（永不同步）",
-        title: "將目前檢視的檔案加入鎖定清單，往後一鍵同步將永久略過此檔",
+        label: azuT('init.pin_current_file_never_sync', '鎖定目前檔案（永不同步）'),
+        title: azuT('init.add_the_currently_viewed_file_to_the', '將目前檢視的檔案加入鎖定清單，往後一鍵同步將永久略過此檔'),
         onClick: async (ctx) => {
           const f = ctx && ctx.activeFile;
           if (!f || !f.rel_path) return;
@@ -91,8 +92,8 @@ async function previewRepoDiff(entry) {
         },
       },
       {
-        label: "保留磁碟並設為基準",
-        title: "保留磁碟現有內容不覆寫，並將目前範本設為基準；下次範本更新時才會再提示",
+        label: azuT('init.keep_disk_as_baseline', '保留磁碟並設為基準'),
+        title: azuT('init.keep_disk_files_untouched_and_record', '保留磁碟現有內容不覆寫，並將目前範本設為基準；下次範本更新時才會再提示'),
         onClick: async (ctx) => {
           await acceptRepoBaseline(entry);
           ctx.close();
@@ -114,9 +115,9 @@ async function previewRepoDiff(entry) {
       });
       if (unresolved.length) {
         const names = unresolved.map((f) => f.rel_path).join("\n");
-        const msg = `以下檔案仍包含未解決的衝突標記（可能會導致 YAML 語法錯誤）：\n\n${names}\n\n是否仍要寫入這些檔案？`;
+        const msg = azuT('init.the_following_file_s_still_contain_u', { p1: names }, '以下檔案仍包含未解決的衝突標記（可能會導致 YAML 語法錯誤）：\n\n{p1}\n\n是否仍要寫入這些檔案？');
         const ok = (typeof window.azuConfirm === "function")
-          ? await window.azuConfirm(msg, { title: "偵測到衝突標記", confirmText: "仍要寫入", danger: true })
+          ? await window.azuConfirm(msg, { title: azuT('init.conflict_markers_detected', '偵測到衝突標記'), confirmText: azuT('init.write_anyway', '仍要寫入'), danger: true })
           : window.confirm(msg);
         if (!ok) return;
       }
@@ -132,9 +133,9 @@ async function pinRepoFile(entry, relPath, pinned = true) {
     trackedRepos = data.repos || trackedRepos;
     renderTrackedRepos();
     const shortName = String(relPath).split("/").pop();
-    toast(pinned ? `已鎖定 ${shortName}（往後同步將略過）` : `已解除鎖定 ${shortName}`);
+    toast(pinned ? azuT('init.locked_will_be_skipped_on_future_syn', { p1: shortName }, '已鎖定 {p1}（往後同步將略過）') : azuT('init.unlocked', { p1: shortName }, '已解除鎖定 {p1}'));
   } catch (err) {
-    toast((err && err.message) || "操作失敗", true);
+    toast((err && err.message) || azuT('common.shared.action_failed', '操作失敗'), true);
   }
 }
 
@@ -146,14 +147,14 @@ async function acceptRepoBaseline(entry, files = null) {
     const data = await _wizFetch("/api/registry/accept-baseline", payload);
     trackedRepos = data.repos || trackedRepos;
     renderTrackedRepos();
-    toast(`已保留 ${entry.repo_name || "專案"} 磁碟修改並設為基準`);
+    toast(azuT('init.kept_disk_edits_for_and_set_as_basel', { p1: entry.repo_name || azuT('common.shared.repository', '專案') }, '已保留 {p1} 磁碟修改並設為基準'));
   } catch (err) {
-    toast((err && err.message) || "操作失敗", true);
+    toast((err && err.message) || azuT('common.shared.action_failed', '操作失敗'), true);
   }
 }
 
 async function syncOneRepo(entry, extra = null) {
-  if (window.azuLoading) window.azuLoading(true, `正在同步 ${entry.repo_name || "專案"}`);
+  if (window.azuLoading) window.azuLoading(true, azuT('init.syncing', { p1: entry.repo_name || azuT('common.shared.repository', '專案') }, '正在同步 {p1}'));
   try {
   let data;
   const payload = { target_dir: entry.target_dir };
@@ -214,7 +215,7 @@ async function deleteTrackedRepo(entry) {
       try { window.parent.postMessage({ type: "azu-registry-changed" }, "*"); } catch {}
     }
   } catch (err) {
-    toast(err.message || "刪除失敗", true);
+    toast(err.message || azuT('init.delete_failed', '刪除失敗'), true);
   }
 }
 
@@ -226,16 +227,16 @@ $("refreshAllBtn").addEventListener("click", async () => {
 });
 
 if ($("fetchAllTagsBtn")) {
-  $("fetchAllTagsBtn").addEventListener("click", () => window.azuWithBtnBusy($("fetchAllTagsBtn"), "拉取中…", async () => {
-    if (window.azuLoading) window.azuLoading(true, "正在拉取遠端 Tag");
+  $("fetchAllTagsBtn").addEventListener("click", () => window.azuWithBtnBusy($("fetchAllTagsBtn"), azuT('init.pulling', '拉取中…'), async () => {
+    if (window.azuLoading) window.azuLoading(true, azuT('init.fetching_remote_tags', '正在拉取遠端 Tag'));
     try {
       const data = await _wizFetch("/api/hub/git-fetch-all", {}, { checkOk: false });
-      if (!data.ok) { toast(data.error || "拉取遠端 Tag 失敗", true); return; }
-      if (window.azuLoadingUpdate) window.azuLoadingUpdate("正在更新已追蹤專案狀態");
+      if (!data.ok) { toast(data.error || azuT('init.failed_to_fetch_remote_tags', '拉取遠端 Tag 失敗'), true); return; }
+      if (window.azuLoadingUpdate) window.azuLoadingUpdate(azuT('init.refreshing_tracked_repositories', '正在更新已追蹤專案狀態'));
       await fetchRegistry();
-      toast(`已完成遠端 Tag 同步（成功 ${data.fetched || 0}、失敗 ${data.failed || 0}）`, Boolean(data.failed));
+      toast(azuT('init.remote_tag_sync_complete_succeeded_f', { p1: data.fetched || 0, p2: data.failed || 0 }, '已完成遠端 Tag 同步（成功 {p1}、失敗 {p2}）'), Boolean(data.failed));
     } catch (err) {
-      toast(err.message || "拉取遠端 Tag 失敗", true);
+      toast(err.message || azuT('init.failed_to_fetch_remote_tags', '拉取遠端 Tag 失敗'), true);
     } finally {
       if (window.azuLoading) window.azuLoading(false);
     }
@@ -245,11 +246,11 @@ if ($("fetchAllTagsBtn")) {
 $("exportBundleBtn").addEventListener("click", async () => {
   try {
     const data = await _wizFetch("/api/export-bundle", undefined, { checkOk: false });
-    if (!data.ok) { toast(data.error || "匯出失敗", true); return; }
+    if (!data.ok) { toast(data.error || azuT('init.export_failed', '匯出失敗'), true); return; }
     window.azuDownloadFile("azu-workflows-backup.json", data.bundle, "application/json");
-    toast("已匯出設定備份檔");
+    toast(azuT('init.settings_backup_exported', '已匯出設定備份檔'));
   } catch (err) {
-    toast(err.message || "匯出失敗", true);
+    toast(err.message || azuT('init.export_failed', '匯出失敗'), true);
   }
 });
 $("importBundleBtn").addEventListener("click", () => $("importBundleFile").click());
@@ -260,25 +261,25 @@ $("importBundleFile").addEventListener("change", async (e) => {
   try {
     bundle = JSON.parse(await file.text());
   } catch {
-    toast("無效的備份 JSON", true);
+    toast(azuT('init.invalid_backup_json', '無效的備份 JSON'), true);
     e.target.value = "";
     return;
   }
   try {
     const data = await _wizFetch("/api/import-bundle", { bundle }, { checkOk: false });
-    if (!data.ok) { toast(data.error || "匯入失敗", true); return; }
+    if (!data.ok) { toast(data.error || azuT('init.import_failed', '匯入失敗'), true); return; }
     trackedRepos = data.repos || trackedRepos;
     renderTrackedRepos();
-    toast(`已還原設定（${data.restored_projects || 0} 個專案設定）`);
+    toast(azuT('init.restored_settings_repo_profile_s', { p1: data.restored_projects || 0 }, '已還原設定（{p1} 個專案設定）'));
   } catch (err) {
-    toast(err.message || "匯入失敗", true);
+    toast(err.message || azuT('init.import_failed', '匯入失敗'), true);
   } finally {
     e.target.value = "";
   }
 });
 
 async function runSyncAllNow(perRepoOverrides = null) {
-  if (window.azuLoading) window.azuLoading(true, "正在批次同步所有已追蹤專案");
+  if (window.azuLoading) window.azuLoading(true, azuT('init.batch_syncing_all_tracked_repositori', '正在批次同步所有已追蹤專案'));
   try {
     const payload = perRepoOverrides && Object.keys(perRepoOverrides).length ? { per_repo_overrides: perRepoOverrides } : {};
     const data = await _wizFetch("/api/registry/sync-all", payload);
@@ -291,7 +292,7 @@ async function runSyncAllNow(perRepoOverrides = null) {
     showSyncBanner(msg, okCount !== results.length);
     toast(t("toast_synced_all").replace("{ok}", okCount).replace("{total}", results.length), okCount !== results.length);
   } catch (err) {
-    toast(err.message || "同步失敗", true);
+    toast(err.message || azuT('common.shared.sync_failed', '同步失敗'), true);
   } finally {
     if (window.azuLoading) window.azuLoading(false);
   }
@@ -303,15 +304,15 @@ $("syncAllBtn").addEventListener("click", async () => {
       const ddata = await _wizFetch("/api/registry/diff-all", {}, { checkOk: false });
       if (ddata.ok && ddata.files) {
         if (!ddata.files.length) {
-          toast("所有已追蹤專案皆為最新，無需同步");
+          toast(azuT('init.all_tracked_projects_are_up_to_date', '所有已追蹤專案皆為最新，無需同步'));
           return;
         }
         window.AzuDiffUI.openDiffModal({
-          title: "全部專案同步前後差異預覽",
-          subtitle: `共 ${ddata.files.length} 個檔案將更新（更新前會自動備份）`,
+          title: azuT('init.review_sync_changes_for_all_projects', '全部專案同步前後差異預覽'),
+          subtitle: azuT('init.file_s_will_be_updated_auto_backed_u', { p1: ddata.files.length }, '共 {p1} 個檔案將更新（更新前會自動備份）'),
           files: ddata.files,
           allowDiscard: true,
-          confirmLabel: "確認全部同步",
+          confirmLabel: azuT('init.sync_all_projects', '確認全部同步'),
           onConfirm: async (modalFiles, extra) => {
             const perRepo = {};
             const discSet = new Set((extra && extra.discarded) || []);
@@ -393,7 +394,7 @@ async function refreshDiscordEmbedPreview(opts) {
   const srcPill = $("dcSourcePill");
   try {
     if (srcPill) {
-      if (!srcPill.dataset.loaded) srcPill.textContent = "載入預覽中…";
+      if (!srcPill.dataset.loaded) srcPill.textContent = azuT('common.shared.loading_preview', '載入預覽中…');
       srcPill.classList.add("is-refreshing");
     }
     const data = await _wizFetch("/api/embed-preview", {
@@ -427,8 +428,8 @@ async function refreshDiscordEmbedPreview(opts) {
       if (data.meta) {
         srcPill.dataset.loaded = "1";
         srcPill.textContent = data.meta.source === "local_log"
-          ? `同步自本機日誌 ${data.meta.tag || ""}`
-          : `同步自 Embed 樣式 (${data.meta.tag || "範例"})`;
+          ? azuT('init.synced_from_local_log', { p1: data.meta.tag || "" }, '同步自本機日誌 {p1}')
+          : azuT('init.synced_from_embed_studio', { p1: data.meta.tag || azuT('init.sample', '範例') }, '同步自 Embed 樣式 ({p1})');
       }
     }
 
@@ -436,11 +437,11 @@ async function refreshDiscordEmbedPreview(opts) {
     if (dbEl) {
       const dm = (data.meta && data.meta.delivery) || {};
       const items = [];
-      if (dm.silent) items.push(["warn", "靜音推播 (flags: 4096)"]);
-      if (dm.prerelease_channel) items.push(["info", "預覽版分流頻道"]);
-      else if (dm.prerelease_routing) items.push(["", "已啟用預覽版雙頻道"]);
-      if (dm.thread_id) items.push(["info", `討論串 #${dm.thread_id}`]);
-      else if (dm.thread_name) items.push(["info", `論壇標題：${dm.thread_name}`]);
+      if (dm.silent) items.push(["warn", azuT('init.silent_flags_4096', '靜音推播 (flags: 4096)')]);
+      if (dm.prerelease_channel) items.push(["info", azuT('init.prerelease_channel', '預覽版分流頻道')]);
+      else if (dm.prerelease_routing) items.push(["", azuT('init.dual_channel_prerelease', '已啟用預覽版雙頻道')]);
+      if (dm.thread_id) items.push(["info", azuT('init.thread', { p1: dm.thread_id }, '討論串 #{p1}')]);
+      else if (dm.thread_name) items.push(["info", azuT('init.forum_title', { p1: dm.thread_name }, '論壇標題：{p1}')]);
       if (items.length) {
         dbEl.style.display = "flex";
         dbEl.innerHTML = items.map(([cls, txt]) => `<span class="pill ${cls}">${esc(txt)}</span>`).join("");
@@ -470,7 +471,7 @@ async function refreshDiscordEmbedPreview(opts) {
     });
   } catch (e) {
     _lastDcPreviewKey = "";
-    if (seq === _dcPreviewSeq && srcPill) srcPill.textContent = "預覽載入失敗";
+    if (seq === _dcPreviewSeq && srcPill) srcPill.textContent = azuT('init.preview_failed_to_load', '預覽載入失敗');
   }
 }
 
@@ -600,14 +601,14 @@ function showMissingWorkflowModal(repoName) {
     dlg.id = "azu-no-wf-modal";
     dlg.style.cssText = "border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--text);padding:18px 20px;max-width:440px;width:92%;box-shadow:0 20px 50px rgba(0,0,0,.55);";
     dlg.innerHTML =
-      '<h3 style="margin:0 0 8px;font-size:15px;">尚未偵測到專案 Workflow 設定</h3>' +
-      '<p style="margin:0 0 14px;font-size:13px;color:var(--muted);line-height:1.55;">目前專案 <strong id="azu-no-wf-name"></strong> 尚未建立 AZUSTOCK GitHub Actions Workflow，要從哪種範本快速開始？</p>' +
+      '<h3 style="margin:0 0 8px;font-size:15px;">' + azuT('init.no_workflow_configuration_detected', '尚未偵測到專案 Workflow 設定') + '</h3>' +
+      '<p style="margin:0 0 14px;font-size:13px;color:var(--muted);line-height:1.55;">' + azuT('common.shared.current_project', '目前專案') + ' <strong id="azu-no-wf-name"></strong> ' + azuT('init.has_no_azustock_github_actions_workf', '尚未建立 AZUSTOCK GitHub Actions Workflow，要從哪種範本快速開始？') + '</p>' +
       '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">' +
-        '<button type="button" class="primary small" data-init-preset="pages">靜態網站 (Pages + Discord)</button>' +
-        '<button type="button" class="primary small" data-init-preset="pypi">Python 套件 (PyPI + Release)</button>' +
-        '<button type="button" class="small" data-init-preset="general">一般專案 (Log + Discord)</button>' +
+        '<button type="button" class="primary small" data-init-preset="pages">' + azuT('init.static_site_pages_discord', '靜態網站 (Pages + Discord)') + '</button>' +
+        '<button type="button" class="primary small" data-init-preset="pypi">' + azuT('init.python_package_pypi_release', 'Python 套件 (PyPI + Release)') + '</button>' +
+        '<button type="button" class="small" data-init-preset="general">' + azuT('init.general_repo_log_discord', '一般專案 (Log + Discord)') + '</button>' +
       '</div>' +
-      '<div style="display:flex;justify-content:flex-end;"><button type="button" class="small" id="azu-no-wf-close">稍後自行勾選</button></div>';
+      '<div style="display:flex;justify-content:flex-end;"><button type="button" class="small" id="azu-no-wf-close">' + azuT('init.configure_manually_later', '稍後自行勾選') + '</button></div>';
     document.body.appendChild(dlg);
     dlg.querySelectorAll("[data-init-preset]").forEach((b) => {
       b.onclick = () => {
@@ -634,15 +635,15 @@ function showMissingWorkflowModal(repoName) {
   btn.id = "wizTogglePvBtn";
   const isEmb = document.body.classList.contains("embedded-tab");
   btn.className = "small";
-  btn.title = "收合或展開右側預覽區";
+  btn.title = azuT('init.collapse_or_expand_right_preview', '收合或展開右側預覽區');
   if (window.azuBindCollapse) {
     window.azuBindCollapse({
       target: mainEl,
       className: "pv-collapsed",
       storageKey: "azu_wiz_pv_collapsed",
       toggleBtn: btn,
-      labelOpen: "收合預覽",
-      labelClosed: "展開預覽",
+      labelOpen: azuT('common.shared.hide_preview', '收合預覽'),
+      labelClosed: azuT('init.show_preview', '展開預覽'),
     });
   }
   const embActRow = isEmb && document.getElementById("embRepoActions");
@@ -680,12 +681,12 @@ function showMissingWorkflowModal(repoName) {
         _lastDcPreviewKey = "";
         await refreshAll(true);
         const msg = removed > 0
-          ? (typeof azuTr === "function" ? azuTr("已清理 {0} 個失效專案", removed) : "已清理 {0} 個失效專案".replace("{0}", String(removed)))
-          : (typeof azuTr === "function" ? azuTr("目前沒有失效的追蹤專案") : "目前沒有失效的追蹤專案");
+          ? azuT('init.pruned_missing_repository_ies', { p1: removed }, '已清理 {p1} 個失效專案')
+          : azuT('init.no_missing_tracked_projects', '目前沒有失效的追蹤專案');
         showSyncBanner(msg, false);
         toast(msg);
       } catch (err) {
-        toast(err.message || "清理失敗", true);
+        toast(err.message || azuT('init.prune_failed', '清理失敗'), true);
       }
     });
   }
@@ -748,7 +749,7 @@ function showMissingWorkflowModal(repoName) {
     if (!modeSel || !nameEl || !urlEl || !iconEl) return;
     const defMode = (sharedLayout.author_mode || "actor").trim() || "actor";
     if (defOpt) {
-      const defLabel = `跟隨共用預設（目前：${defMode}）`;
+      const defLabel = azuT('init.follow_shared_default_current', { p1: defMode }, '跟隨共用預設（目前：{p1}）');
       if (window.azuSetText) window.azuSetText(defOpt, defLabel);
       else defOpt.textContent = defLabel;
     }
@@ -759,21 +760,21 @@ function showMissingWorkflowModal(repoName) {
     const defIcon = (sharedLayout.author_icon_url || "").trim();
     let phName = "", phUrl = "", phIcon = "";
     if (effMode === "owner") {
-      phName = `自動：${owner}`;
-      phUrl = `自動：https://github.com/${owner}`;
-      phIcon = `自動：https://github.com/${owner}.png`;
+      phName = azuT('init.auto', { p1: owner }, '自動：{p1}');
+      phUrl = azuT('init.auto_https_github_com', { p1: owner }, '自動：https://github.com/{p1}');
+      phIcon = azuT('init.auto_https_github_com_png', { p1: owner }, '自動：https://github.com/{p1}.png');
     } else if (effMode === "custom") {
-      phName = defName ? `共用預設：${defName}` : "選填，例如組織或自訂名稱";
-      phUrl = defUrl ? `共用預設：${defUrl}` : `EX: https://github.com/${owner}`;
-      phIcon = defIcon ? `共用預設：${defIcon}` : "留空自動取 GitHub 頭像";
+      phName = defName ? azuT('init.shared_default', { p1: defName }, '共用預設：{p1}') : azuT('init.optional_e_g_org_or_custom_name', '選填，例如組織或自訂名稱');
+      phUrl = defUrl ? azuT('init.shared_default', { p1: defUrl }, '共用預設：{p1}') : `EX: https://github.com/${owner}`;
+      phIcon = defIcon ? azuT('init.shared_default', { p1: defIcon }, '共用預設：{p1}') : azuT('common.shared.leave_blank_to_auto_use_github_a', '留空自動取 GitHub 頭像');
     } else if (effMode === "release") {
-      phName = "自動：GitHub Release 原作者";
-      phUrl = "自動：Release 作者連結";
-      phIcon = "自動：Release 作者頭像";
+      phName = azuT('init.auto_github_release_author', '自動：GitHub Release 原作者');
+      phUrl = azuT('init.auto_release_author_url', '自動：Release 作者連結');
+      phIcon = azuT('init.auto_release_author_avatar', '自動：Release 作者頭像');
     } else {
-      phName = `自動：觸發推送者 (github.actor，Bot 時退回 ${owner})`;
-      phUrl = "自動：https://github.com/<actor>";
-      phIcon = "自動：https://github.com/<actor>.png";
+      phName = azuT('init.auto_triggering_pusher_github_actor', { p1: owner }, '自動：觸發推送者 (github.actor，Bot 時退回 {p1})');
+      phUrl = azuT('init.auto_actor_url', '自動：https://github.com/<actor>');
+      phIcon = azuT('init.auto_actor_icon', '自動：https://github.com/<actor>.png');
     }
     nameEl.placeholder = phName;
     urlEl.placeholder = phUrl;
@@ -908,36 +909,36 @@ async function refreshPreCommitStatus() {
   const dir = ($("targetDir") && $("targetDir").value || "").trim();
   const pill = $("preCommitStatus");
   if (!pill) return;
-  if (!dir) { pill.className = "pill"; pill.textContent = "請先選擇專案"; return; }
+  if (!dir) { pill.className = "pill"; pill.textContent = azuT('init.select_a_project_first', '請先選擇專案'); return; }
   try {
     const res = await _wizFetch("/api/pre-commit", { target_dir: dir, action: "status" });
     if (!res.ok || !res.is_git) {
       pill.className = "pill warn";
-      pill.textContent = "非 Git 儲存庫";
+      pill.textContent = azuT('init.not_a_git_repository', '非 Git 儲存庫');
     } else if (res.installed && res.managed) {
       pill.className = "pill ok";
-      pill.textContent = "已安裝 (AzuWorkflows)";
+      pill.textContent = azuT('init.installed_azuworkflows', '已安裝 (AzuWorkflows)');
     } else if (res.installed) {
       pill.className = "pill warn";
-      pill.textContent = "已存在自訂 Hook";
+      pill.textContent = azuT('init.custom_hook_present', '已存在自訂 Hook');
     } else {
       pill.className = "pill";
-      pill.textContent = "未安裝";
+      pill.textContent = azuT('init.not_installed', '未安裝');
     }
   } catch {
     pill.className = "pill";
-    pill.textContent = "檢查失敗";
+    pill.textContent = azuT('init.checks_failed', '檢查失敗');
   }
 }
 
 async function runPreCommitAction(action) {
   const dir = ($("targetDir") && $("targetDir").value || "").trim();
-  if (!dir) { toast("請先選擇目標專案資料夾", true); return; }
+  if (!dir) { toast(azuT('init.please_select_a_target_repository_fo', '請先選擇目標專案資料夾'), true); return; }
   try {
     const res = await _wizFetch("/api/pre-commit", { target_dir: dir, action });
-    if (!res.ok) throw new Error(res.error || "操作失敗");
+    if (!res.ok) throw new Error(res.error || azuT('common.shared.action_failed', '操作失敗'));
     await refreshPreCommitStatus();
-    toast(action === "uninstall" ? "已移除 pre-commit Hook" : "已安裝 / 更新 pre-commit Hook", false);
+    toast(action === "uninstall" ? azuT('init.removed_pre_commit_hook', '已移除 pre-commit Hook') : azuT('init.installed_updated_pre_commit_hook', '已安裝 / 更新 pre-commit Hook'), false);
   } catch (err) {
     toast(err.message || String(err), true);
   }
@@ -1217,14 +1218,14 @@ async function checkGhHealth() {
   const dir = ($("targetDir") && $("targetDir").value || "").trim();
   const box = $("ghHealthBox");
   if (!box) return;
-  if (!dir) { toast("請先選擇目標專案資料夾", true); return; }
+  if (!dir) { toast(azuT('init.please_select_a_target_repository_fo', '請先選擇目標專案資料夾'), true); return; }
   box.style.display = "block";
   box.className = "status-box";
-  box.textContent = "檢查 GitHub Secrets 與 Actions 狀態中...";
+  box.textContent = azuT('init.checking_github_secrets_and_actions', '檢查 GitHub Secrets 與 Actions 狀態中...');
   try {
     const res = await _wizFetch("/api/gh-health", { target_dir: dir });
     if ((($("targetDir") && $("targetDir").value) || "").trim() !== dir) return;
-    if (!res.ok) throw new Error(res.error || "檢查失敗");
+    if (!res.ok) throw new Error(res.error || azuT('init.checks_failed', '檢查失敗'));
     const reqSec = res.required_secrets || [];
     const missSec = res.missing_secrets || [];
     const cfgSec = res.configured_secrets || [];
@@ -1239,9 +1240,9 @@ async function checkGhHealth() {
       ? ` <button type="button" id="wizSetMissingSecretsBtn" class="btn small primary" style="padding:3px 10px;font-size:11.5px;">${esc(window.azuTranslateText ? window.azuTranslateText("Set Missing Secrets") : "Set Missing Secrets")}</button>`
       : "";
     const secHtml = !res.gh_available
-      ? `<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;color:var(--warn);"><span>未偵測到 gh CLI；需要 Secrets： ${reqSec.map(s => `<code>${esc(s)}</code>`).join(" ") || "-"}</span>${ghGuideBtnHtml}</div>`
+      ? `<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;color:var(--warn);"><span>${esc(azuT('init.gh_cli_missing_secrets', '未偵測到 gh CLI；需要 Secrets：'))} ${reqSec.map(s => `<code>${esc(s)}</code>`).join(" ") || "-"}</span>${ghGuideBtnHtml}</div>`
       : `<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;"><span><strong>Secrets</strong> (${matchedSecCount}/${reqSec.length})` +
-        (missSec.length ? ` · <span style="color:var(--err);"><span>缺少</span>: ${missSec.map(s => `<code>${esc(s)}</code>`).join(", ")}</span>` : ` · <span style="color:var(--ok);">全數齊備</span>`) +
+        (missSec.length ? ` · <span style="color:var(--err);"><span>${azuT('common.shared.missing', '缺少')}</span>: ${missSec.map(s => `<code>${esc(s)}</code>`).join(", ")}</span>` : ` · <span style="color:var(--ok);">${azuT('init.all_configured', '全數齊備')}</span>`) +
         `</span><span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">${setSecBtnHtml}${ghGuideBtnHtml}</span></div>`;
     const runHtml = res.error ? `<div style="color:var(--muted);margin-top:4px;">${esc(res.error)}</div>` : "";
     const st = typeof getDispatchLinkState === "function" ? getDispatchLinkState() : { repo: "", repos: [], validRepos: [], invalidRepos: [], selfRepos: [], valid: false, isSelf: false, secret: "MAIN_PAGE_DISPATCH_TOKEN", currentSlug: "" };
@@ -1251,14 +1252,14 @@ async function checkGhHealth() {
       : "";
     let dispatchHtml = "";
     const dispLabel = st.validRepos && st.validRepos.length > 1
-      ? `${st.validRepos.length} 個倉庫 (${st.validRepos.join(", ")})`
+      ? azuT('init.repo_s', { p1: st.validRepos.length, p2: st.validRepos.join(", ") }, '{p1} 個倉庫 ({p2})')
       : (st.validRepos && st.validRepos[0]) || st.repo;
     const tokPill = $("dispatchTokenStatusPill");
     if (tokPill) {
       if (st.validRepos && st.validRepos.length && res.gh_available) {
         const hasTok = cfgSec.includes(st.secret);
         tokPill.className = "pill " + (hasTok ? "ok" : "warn");
-        tokPill.textContent = hasTok ? "已設定" : "尚未設定";
+        tokPill.textContent = hasTok ? azuT('common.status.set', '已設定') : azuT('common.shared.not_set', '尚未設定');
       } else {
         tokPill.className = "pill hidden";
         tokPill.textContent = "";

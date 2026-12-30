@@ -13,106 +13,125 @@
     <div class="top-left">
       <h1 style="margin:0;font-size:18px;display:flex;align-items:center;gap:8px;">
         <span data-svg="globe"></span>
-        <span>多語系對照工具</span>
+        <span data-i18n="i18n.ui.i18n_studio">多語系對照工具</span>
       </h1>
-      <span id="toolVersionPill" class="azu-pill">工具 …</span>
-      <span id="dirtyPill" class="dirty-pill">尚未儲存</span>
+      <span id="toolVersionPill" class="azu-pill" data-i18n="common.shared.tool">工具 …</span>
+      <span id="dirtyPill" class="dirty-pill" data-i18n="common.shared.unsaved">尚未儲存</span>
     </div>
     <div class="top-actions">
-      <button type="button" id="undoBtn" class="azu-btn" title="復原 (Ctrl+Z)" aria-label="復原" disabled><span class="ico" data-svg="undo"></span></button>
-      <button type="button" id="redoBtn" class="azu-btn" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" disabled><span class="ico" data-svg="redo"></span></button>
-      <button type="button" id="addRowBtn" class="azu-btn"><span data-svg="plus"></span><span>新增條目</span></button>
-      <button type="button" id="scanBtn" class="azu-btn audit-cta" title="掃描漏譯與未使用（孤兒）字串，於右側抽屜檢視且不推開主表格"><span data-svg="sparkle"></span><span>掃描詞庫稽核</span><span id="scanBadge" class="scan-badge" style="display:none;"></span></button>
+      <button type="button" id="undoBtn" class="azu-btn" title="復原 (Ctrl+Z)" data-i18n-title="common.shared.undo_ctrl_z" aria-label="復原" data-i18n-aria="common.shared.undo" disabled><span class="ico" data-svg="undo"></span></button>
+      <button type="button" id="redoBtn" class="azu-btn" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" data-i18n-title="common.shared.redo_ctrl_shift_z_ctrl_y" aria-label="重做" data-i18n-aria="common.shared.redo" disabled><span class="ico" data-svg="redo"></span></button>
+      <button type="button" id="addRowBtn" class="azu-btn"><span data-svg="plus"></span><span data-i18n="i18n.ui.add_entry">新增條目</span></button>
+      <button type="button" id="scanBtn" class="azu-btn audit-cta" title="掃描漏譯與未使用（孤兒）字串，於右側抽屜檢視且不推開主表格" data-i18n-title="i18n.ui.scan_missing_and_unused_orphan_strin"><span data-svg="sparkle"></span><span data-i18n="i18n.ui.audit_dictionary">掃描詞庫稽核</span><span id="scanBadge" class="scan-badge" style="display:none;"></span></button>
       <div class="azu-more-drawer" data-azu-drawer>
         <button type="button" class="azu-btn azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> 更多</button>
-        <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
-          <button type="button" id="reloadBtn" class="azu-btn"><span data-svg="refresh"></span><span>重新讀取</span></button>
-          <button type="button" id="openGuideBtn" class="azu-btn" data-guide-tool="i18n-studio"><span data-svg="book"></span><span>使用說明書</span></button>
+        <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作" data-i18n-aria="common.shared.more_actions">
+          <button type="button" id="reloadBtn" class="azu-btn"><span data-svg="refresh"></span><span data-i18n="common.shared.reload">重新讀取</span></button>
+          <button type="button" id="openGuideBtn" class="azu-btn" data-guide-tool="i18n-studio"><span data-svg="book"></span><span data-i18n="common.shared.user_guide">使用說明書</span></button>
         </div>
       </div>
-      <button type="button" id="saveBtn" class="azu-btn primary small"><span data-svg="save"></span><span>儲存 (Ctrl+S)</span></button>
+      <button type="button" id="saveBtn" class="azu-btn primary small"><span data-svg="save"></span><span data-i18n="common.shared.save_ctrl_s">儲存 (Ctrl+S)</span></button>
     </div>
   </div>
 
   <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 14px;">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;min-width:260px;">
-      <strong style="font-size:12.5px;white-space:nowrap;">目標專案</strong>
+      <strong style="font-size:12.5px;white-space:nowrap;" data-i18n="common.shared.target_project">目標專案</strong>
       <select id="repoSelect" class="azu-select" style="width:auto;min-width:170px;max-width:220px;padding:4px 8px;font-size:12px;display:none;"></select>
-      <input id="targetDir" class="azu-input" style="flex:1;min-width:200px;padding:5px 8px;font-size:12px;" placeholder="留空使用 AzuWorkflows 內建詞庫，或選擇外部專案資料夾…" />
-      <button type="button" id="browseDirBtn" class="azu-btn small"><span data-svg="folder"></span><span>瀏覽…</span></button>
-      <button type="button" id="loadTargetBtn" class="azu-btn small primary">載入專案</button>
-      <button type="button" id="resetTargetBtn" class="azu-btn small" style="display:none;">切回內建</button>
+      <input id="targetDir" class="azu-input" style="flex:1;min-width:200px;padding:5px 8px;font-size:12px;" placeholder="留空使用 AzuWorkflows 內建詞庫，或選擇外部專案資料夾…" data-i18n-placeholder="i18n.ui.leave_blank_for_azuworkflows_built_i" />
+      <button type="button" id="browseDirBtn" class="azu-btn small"><span data-svg="folder"></span><span data-i18n="common.shared.browse">瀏覽…</span></button>
+      <button type="button" id="loadTargetBtn" class="azu-btn small primary" data-i18n="common.shared.load_project">載入專案</button>
+      <button type="button" id="resetTargetBtn" class="azu-btn small" style="display:none;" data-i18n="i18n.ui.reset_to_built_in">切回內建</button>
     </div>
-    <span id="projectModePill" class="azu-pill ok" translate="no">tools/i18n_packs.json</span>
+    <div style="display:inline-flex;align-items:center;gap:6px;"><select id="sourceModeSel" class="azu-select" style="display:none;width:auto;padding:3px 8px;font-size:11.5px;" translate="no"></select><span id="projectModePill" class="azu-pill ok" translate="no">tools/locales</span></div>
   </div>
 
   <div class="card">
-    <div style="font-size:11.5px;color:var(--muted);margin-bottom:6px;font-weight:600;">即時轉換測試器（驗證精確對照與正則規則）</div>
+    <div style="font-size:11.5px;color:var(--muted);margin-bottom:6px;font-weight:600;" data-i18n="i18n.ui.live_translation_tester_exact_regex">即時轉換測試器（驗證精確對照與正則規則）</div>
     <div class="tester-row">
-      <input id="testerInput" class="azu-input" style="flex:1;min-width:220px;" placeholder="輸入中文或英文介面文字雙向查找（按 Enter 自動捲動定位）" />
+      <input id="testerInput" class="azu-input" style="flex:1;min-width:220px;" placeholder="輸入中文或英文介面文字雙向查找（按 Enter 自動捲動定位）" data-i18n-placeholder="i18n.ui.enter_chinese_or_english_ui_text_for" />
       <div translate="no" id="testerOut" class="tester-out">—</div>
-      <button type="button" id="testerLocateBtn" class="azu-btn small primary" disabled>定位到該列</button>
+      <button type="button" id="testerLocateBtn" class="azu-btn small primary" disabled data-i18n="i18n.ui.locate_row">定位到該列</button>
     </div>
-    <p class="tester-help"><span>支援中→英與英→中雙向查詢；找到後按 Enter 或點「定位到該列」自動切換分頁並捲動至該列。任一語言留空會自動沿用另一語言（不可全部留空）。</span></p>
+    <p class="tester-help"><span data-i18n="i18n.ui.supports_zh_en_and_en_zh_lookup_pres">支援中→英與英→中雙向查詢；找到後按 Enter 或點「定位到該列」自動切換分頁並捲動至該列。任一語言留空會自動沿用另一語言（不可全部留空）。</span></p>
   </div>
 
   <div id="auditStrip" class="card audit-strip" style="display:none;">
     <div id="auditStripStats" class="azu-stats" style="margin-top:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;"></div>
     <div style="display:inline-flex;align-items:center;gap:6px;">
-      <button type="button" id="reopenAuditBtn" class="azu-btn small primary">開啟稽核抽屜</button>
+      <button type="button" id="reopenAuditBtn" class="azu-btn small primary" data-i18n="i18n.ui.open_audit_drawer">開啟稽核抽屜</button>
     </div>
   </div>
 
   <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;">
     <div id="unifiedPolicyWrap" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <span data-svg="globe" style="color:var(--accent);"></span>
-      <strong style="font-size:12.5px;">統一顯示設定</strong>
+      <strong style="font-size:12.5px;" data-i18n="i18n.ui.unified_display_policy">統一顯示設定</strong>
       <select id="unifiedPolicySel" class="azu-select" style="width:auto;min-width:190px;padding:4px 8px;font-size:12px;">
-        <option value="auto">跟隨語系切換（預設）</option>
-        <option value="en">統一以英文顯示 (EN)</option>
-        <option value="zh">統一以繁體中文顯示 (ZH)</option>
+        <option value="auto" data-i18n="i18n.ui.follow_language_switcher_default">跟隨語系切換（預設）</option>
+        <option value="en" data-i18n="i18n.ui.force_english_everywhere_en">統一以英文顯示 (EN)</option>
+        <option value="zh" data-i18n="i18n.ui.force_traditional_chinese_everywhere">統一以繁體中文顯示 (ZH)</option>
       </select>
     </div>
     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);">
-      <span>語系擴充槽：</span>
-      <span class="azu-pill ok">EN</span>
-      <span class="azu-pill ok">zh-Hant</span>
-      <span id="extraLocaleSlots" style="display:inline-flex;gap:6px;align-items:center;"></span><button type="button" id="addLocaleBtn" class="azu-btn small" style="display:inline-flex;align-items:center;gap:4px;" title="新增語系（預設留空，依 EN → ZH → JA 層級自動回退）"><span data-svg="plus"></span><span>新增語言</span></button>
+      <span data-i18n="i18n.ui.locale_slots">語系擴充槽：</span>
+      <span id="extraLocaleSlots" style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;"></span><button type="button" id="addLocaleBtn" class="azu-btn small" style="display:inline-flex;align-items:center;gap:4px;" title="新增語系（預設留空，依 EN → ZH → JA 層級自動回退）" data-i18n-title="i18n.ui.add_locale_blank_by_default_falls_ba"><span data-svg="plus"></span><span data-i18n="i18n.ui.add_language">新增語言</span></button>
     </div>
   </div>
 
   <div class="card">
     <div class="tabs-bar azu-sticky-bar">
       <div class="tabs">
-        <button type="button" class="tab-btn active" data-tab="zh_to_en">精確對照</button>
-        <button type="button" class="tab-btn" data-tab="en_to_lang">英翻對照 (en_to_*)</button>
-        <button type="button" class="tab-btn" data-tab="zh_to_en_patterns">正則規則 (patterns)</button>
-        <button type="button" class="tab-btn" data-tab="shared_ui">共用元件</button>
+        <button type="button" class="tab-btn active" data-tab="zh_to_en" data-i18n="i18n.ui.exact_mapping">精確對照</button>
+        <button type="button" class="tab-btn" data-tab="en_to_lang" data-i18n="i18n.ui.english_source_en_to">英翻對照 (en_to_*)</button>
+        <button type="button" class="tab-btn" data-tab="zh_to_en_patterns" data-i18n="i18n.ui.regex_patterns">正則規則 (patterns)</button>
+        <button type="button" class="tab-btn" data-tab="shared_ui" data-i18n="i18n.ui.shared_ui">共用元件</button>
       </div>
       <div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="azu-btn small only-empty-btn" id="onlyEmptyBtn" title="只顯示右側譯文為空的條目">僅顯示缺譯文</button>
-        <button type="button" class="azu-btn small" id="tblExpandBtn">展開</button>
-        <span style="position:relative;display:inline-flex;align-items:center;"><span class="ico-svg" data-svg="search" style="position:absolute;left:10px;width:14px;height:14px;color:var(--muted);pointer-events:none;display:inline-flex;align-items:center;"></span><input id="searchInput" class="azu-input" style="width:270px;padding-left:32px;" placeholder="搜尋原文、譯文或規則…" /></span>
+        <button type="button" class="azu-btn small only-empty-btn" id="onlyEmptyBtn" title="只顯示右側譯文為空的條目" data-i18n-title="i18n.ui.show_only_entries_with_an_empty_tran" data-i18n="i18n.ui.missing_only">僅顯示缺譯文</button>
+        <button type="button" class="azu-btn small" id="tblExpandBtn" data-i18n="common.shared.expand">展開</button>
+        <span style="position:relative;display:inline-flex;align-items:center;"><span class="ico-svg" data-svg="search" style="position:absolute;left:10px;width:14px;height:14px;color:var(--muted);pointer-events:none;display:inline-flex;align-items:center;"></span><input id="searchInput" class="azu-input" style="width:270px;padding-left:32px;" placeholder="搜尋原文、譯文或規則…" data-i18n-placeholder="i18n.ui.search_source_translation_or_pattern" /></span>
       </div>
     </div>
-    <div id="comparePairBar" class="tool-filter-bar" style="justify-content:space-between;background:var(--panel-2,var(--panel));"><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);font-weight:600;">語言對照：</span><select id="cmpLeftLang" class="azu-select" style="width:auto;padding:4px 10px;font-size:12px;"></select><span style="color:var(--muted);font-weight:700;">⇄</span><select id="cmpRightLang" class="azu-select" style="width:auto;padding:4px 10px;font-size:12px;"></select></div><span style="font-size:11.5px;color:var(--muted);">預設替代層級：EN → ZH → JA（留空自動沿用上層）</span></div>
-    <div id="enToLangBar" class="tool-filter-bar" style="display:none;justify-content:space-between;background:var(--panel-2,var(--panel));"><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);font-weight:600;">目標語系：</span><select id="enToLangSel" class="azu-select" style="width:auto;padding:4px 10px;font-size:12px;"></select></div><span style="font-size:11.5px;color:var(--muted);">編輯英文源頁面（如共用函式庫與元件）的目標語系翻譯</span></div>
-    <div id="sharedUiLangBar" class="tool-filter-bar" style="display:none;justify-content:space-between;background:var(--panel-2,var(--panel));"><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);font-weight:600;">元件語系：</span><select id="sharedUiLangSel" class="azu-select" style="width:auto;padding:4px 10px;font-size:12px;"></select></div><span style="font-size:11.5px;color:var(--muted);">切換要檢視與編輯的共用元件語系（留空將沿用元件預設英文）</span></div>
-    <div id="toolFilterBar" class="tool-filter-bar"></div>
+    <div id="comparePairBar" class="tool-filter-bar" style="justify-content:space-between;background:var(--panel-2,var(--panel));">
+      <div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span id="toolScopeWrap" style="display:none;align-items:center;gap:6px;">
+          <span style="font-size:12px;color:var(--muted);font-weight:600;" data-i18n="i18n.ui.scope">範圍：</span>
+          <select id="toolGroupSel" class="azu-select" style="width:auto;max-width:240px;padding:4px 10px;font-size:12px;"></select>
+          <button type="button" id="toggleToolChipsBtn" class="azu-btn small" title="展開／收合快速篩選標籤列" data-i18n-title="i18n.ui.toggle_quick_chips" data-i18n="i18n.ui.chips">標籤列</button>
+          <span class="i18n-vsep"></span>
+        </span>
+        <span style="font-size:12px;color:var(--muted);font-weight:600;" data-i18n="i18n.ui.compare_pair">語言對照：</span>
+        <select id="cmpLeftLang" class="azu-select" style="width:auto;padding:4px 10px;font-size:12px;"></select>
+        <button type="button" id="swapCmpLangBtn" class="azu-btn small" style="padding:3px 8px;" title="互換來源與目標語系" data-i18n-title="i18n.ui.swap_languages">⇄</button>
+        <select id="cmpRightLang" class="azu-select" style="width:auto;padding:4px 10px;font-size:12px;"></select>
+      </div>
+      <div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div id="layoutModeSeg" class="layout-seg" role="tablist" style="display:none;">
+          <button type="button" class="active" data-layout="subline" role="tab" aria-selected="true" data-i18n="i18n.ui.layout_subline">雙欄 + Key 標記</button>
+          <button type="button" data-layout="matrix" role="tab" aria-selected="false" data-i18n="i18n.ui.layout_matrix">三欄對齊</button>
+        </div>
+        <span style="font-size:11.5px;color:var(--muted);" data-i18n="i18n.ui.fallback_hierarchy_en_zh_ja_blank_in">預設替代層級：EN → ZH → JA（留空自動沿用上層）</span>
+      </div>
+    </div>
+    <div id="enToLangBar" class="tool-filter-bar" style="display:none;justify-content:space-between;background:var(--panel-2,var(--panel));"><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);font-weight:600;" data-i18n="i18n.ui.target_language">目標語系：</span><select id="enToLangSel" class="azu-select" style="width:auto;padding:4px 10px;font-size:12px;"></select></div><span style="font-size:11.5px;color:var(--muted);" data-i18n="i18n.ui.edit_target_language_translations_fo">編輯英文源頁面（如共用函式庫與元件）的目標語系翻譯</span></div>
+    <div id="sharedUiLangBar" class="tool-filter-bar" style="display:none;justify-content:space-between;background:var(--panel-2,var(--panel));"><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;color:var(--muted);font-weight:600;" data-i18n="i18n.ui.component_language">元件語系：</span><select id="sharedUiLangSel" class="azu-select" style="width:auto;padding:4px 10px;font-size:12px;"></select></div><span style="font-size:11.5px;color:var(--muted);" data-i18n="i18n.ui.switch_the_shared_component_language">切換要檢視與編輯的共用元件語系（留空將沿用元件預設英文）</span></div>
+    <div id="toolFilterBar" class="tool-filter-bar is-strip is-collapsed"></div>
     <div id="lazyRenderBar" class="lazy-bar">
-      <span id="lazyRenderStatus">顯示中：0 / 0 筆</span>
+      <span id="lazyRenderStatus" data-i18n="i18n.ui.showing_0_0">顯示中：0 / 0 筆</span>
       <div style="display:inline-flex;align-items:center;gap:6px;">
-        <button type="button" id="loadMoreRowsBtn" class="azu-btn small" style="display:none;">載入下一批 (+80)</button>
-        <button type="button" id="loadAllRowsBtn" class="azu-btn small" style="display:none;">顯示全部</button>
+        <button type="button" id="loadMoreRowsBtn" class="azu-btn small" style="display:none;" data-i18n="i18n.ui.load_next_80">載入下一批 (+80)</button>
+        <button type="button" id="loadAllRowsBtn" class="azu-btn small" style="display:none;" data-i18n="i18n.ui.show_all">顯示全部</button>
       </div>
     </div>
     <div class="azu-table-wrap" id="dictTblWrap">
       <table class="azu-table vmid">
         <thead>
           <tr>
-            <th id="colKeyHdr" style="width:45%;">中文原文 / Key</th>
-            <th id="colValHdr" style="width:43%;">英文譯文 / Value</th>
-            <th style="width:12%;">操作</th>
+            <th id="colSemKeyHdr" style="display:none;width:24%;" data-i18n="i18n.ui.semantic_key">語意鍵名 (Key)</th>
+            <th id="colKeyHdr" style="width:45%;" data-i18n="i18n.ui.source_key">中文原文 / Key</th>
+            <th id="colValHdr" style="width:43%;" data-i18n="i18n.ui.english_value">英文譯文 / Value</th>
+            <th style="width:12%;" data-i18n="common.shared.action">操作</th>
           </tr>
         </thead>
         <tbody id="dictBody"></tbody>
@@ -133,12 +152,12 @@
   <div class="guide-modal">
     <div class="guide-head">
       <div class="guide-head-left">
-        <strong id="guideModalTitle">i18n 多語系對照與擴充指南</strong>
-        <span id="guideVersionPill" class="ver-pill">指南 …</span>
+        <strong id="guideModalTitle" data-i18n="i18n.ui.i18n_dictionary_extension_guide">i18n 多語系對照與擴充指南</strong>
+        <span id="guideVersionPill" class="ver-pill" data-i18n="i18n.ui.guide">指南 …</span>
       </div>
-      <button type="button" id="closeGuideBtn" class="azu-btn small" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
+      <button type="button" id="closeGuideBtn" class="azu-btn small" aria-label="關閉" data-i18n-aria="common.action.close" title="關閉" data-i18n-title="common.action.close"><span data-svg="x"></span></button>
     </div>
-    <div id="guideBody" class="guide-body">載入中…</div>
+    <div id="guideBody" class="guide-body" data-i18n="common.status.loading">載入中…</div>
   </div>
 </div>
 
@@ -147,24 +166,24 @@
   <div class="audit-drawer-head">
     <div style="display:inline-flex;align-items:center;gap:8px;">
       <span data-svg="sparkle" style="color:var(--warn);"></span>
-      <strong id="auditDrawerTitle" style="font-size:14px;">詞庫掃描稽核</strong>
+      <strong id="auditDrawerTitle" style="font-size:14px;" data-i18n="i18n.ui.dictionary_audit">詞庫掃描稽核</strong>
       <span id="auditFilesPill" class="azu-pill" style="display:none;"></span>
     </div>
     <div style="display:inline-flex;align-items:center;gap:6px;">
-      <button type="button" id="auditRescanBtn" class="azu-btn small">重新掃描</button>
-      <button type="button" id="closeAuditBtn" class="azu-btn small" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
+      <button type="button" id="auditRescanBtn" class="azu-btn small" data-i18n="common.shared.rescan">重新掃描</button>
+      <button type="button" id="closeAuditBtn" class="azu-btn small" aria-label="關閉" data-i18n-aria="common.action.close" title="關閉" data-i18n-title="common.action.close"><span data-svg="x"></span></button>
     </div>
   </div>
   <div class="audit-drawer-tabs" role="tablist">
-    <button type="button" id="auditTabMissing" class="audit-dtab active" data-audit-tab="missing" role="tab"><span>未翻譯字串</span><span id="auditTabMissingCnt" class="scan-badge">0</span></button>
-    <button type="button" id="auditTabUnused" class="audit-dtab" data-audit-tab="unused" role="tab"><span>未使用（孤兒）</span><span id="auditTabUnusedCnt" class="scan-badge err">0</span></button>
+    <button type="button" id="auditTabMissing" class="audit-dtab active" data-audit-tab="missing" role="tab"><span data-i18n="i18n.ui.untranslated_string">未翻譯字串</span><span id="auditTabMissingCnt" class="scan-badge">0</span></button>
+    <button type="button" id="auditTabUnused" class="audit-dtab" data-audit-tab="unused" role="tab"><span data-i18n="i18n.ui.unused_orphan">未使用（孤兒）</span><span id="auditTabUnusedCnt" class="scan-badge err">0</span></button>
   </div>
   <div class="audit-drawer-subbar">
-    <span id="auditDrawerHint" style="font-size:12px;color:var(--muted);">點「加入對照」可直接寫入詞庫並定位至該列。</span>
+    <span id="auditDrawerHint" style="font-size:12px;color:var(--muted);" data-i18n="i18n.ui.click_add_to_insert_into_the_diction">點「加入對照」可直接寫入詞庫並定位至該列。</span>
     <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
-      <button type="button" id="addAllMissBtn" class="azu-btn small primary" style="display:none;">+ 全部加入對照</button>
-      <button type="button" id="selectSafeUnusedBtn" class="azu-btn small" style="display:none;">全選非動態項目</button>
-      <button type="button" id="batchRemoveUnusedBtn" class="azu-btn small danger" style="display:none;" disabled>移除已勾選 (0)</button>
+      <button type="button" id="addAllMissBtn" class="azu-btn small primary" style="display:none;" data-i18n="i18n.ui.add_all_to_dictionary">+ 全部加入對照</button>
+      <button type="button" id="selectSafeUnusedBtn" class="azu-btn small" style="display:none;" data-i18n="i18n.ui.select_safe_items">全選非動態項目</button>
+      <button type="button" id="batchRemoveUnusedBtn" class="azu-btn small danger" style="display:none;" disabled data-i18n="i18n.ui.remove_selected_0">移除已勾選 (0)</button>
     </div>
   </div>
   <div id="auditDrawerBody" class="audit-drawer-body"></div>

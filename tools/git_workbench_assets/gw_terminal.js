@@ -1,5 +1,5 @@
 // Git Workbench — multi-session interactive terminal drawer, autocomplete, cheat sheet & detail modals
-const termSessions = [{ id: 'term-1', name: 'git (主)', entries: [], history: [], histIdx: 0, hasError: false }];
+const termSessions = [{ id: 'term-1', _customName: '', get name() { return this._customName || azuT('gw.terminal.main_session', 'git (主)'); }, set name(v) { this._customName = v; }, entries: [], history: [], histIdx: 0, hasError: false }];
 let activeTermSessionId = 'term-1';
 let nextTermSessionNum = 2;
 
@@ -23,11 +23,11 @@ function renderTermSidebar() {
   if (!list) return;
   const canClose = termSessions.length > 1;
   list.innerHTML = termSessions.map((s) => `
-    <div class="gw-term-sb-item${s.id === activeTermSessionId ? ' active' : ''}" data-term-sid="${esc(s.id)}" title="${esc(s.name)}（雙擊重新命名）">
+    <div class="gw-term-sb-item${s.id === activeTermSessionId ? ' active' : ''}" data-term-sid="${esc(s.id)}" title="${esc(azuT('gw.terminal.session_rename_title', { name: s.name }, '{name}（雙擊重新命名）'))}">
       <span style="opacity:.75;">&gt;_</span>
       <span class="gw-term-sb-name">${esc(s.name)}</span>
-      ${s.hasError ? '<span class="gw-term-sb-err" title="此工作階段有未檢視的錯誤"></span>' : ''}
-      ${canClose ? `<button type="button" class="gw-term-sb-close" data-term-close="${esc(s.id)}" title="關閉此終端機">${azuSvg("x", "12px", "×")}</button>` : ''}
+      ${s.hasError ? `<span class="gw-term-sb-err" title="${esc(azuT('gw.terminal.session_has_error', '此工作階段有未檢視的錯誤'))}"></span>` : ''}
+      ${canClose ? `<button type="button" class="gw-term-sb-close" data-term-close="${esc(s.id)}" title="${esc(azuT('gw.terminal.session_close', '關閉此終端機'))}">${azuSvg("x", "12px", "×")}</button>` : ''}
     </div>`).join('');
   list.querySelectorAll('[data-term-sid]').forEach((row) => {
     row.onclick = () => switchTermSession(row.dataset.termSid);
@@ -49,7 +49,7 @@ function renderActiveTermOut() {
   const s = getActiveTermSession();
   if (!out || !s) return;
   if (!s.entries.length) {
-    out.innerHTML = `<div style="color:#64748b;">終端機「${esc(s.name)}」已就緒。支援 git / gh / cls / clear / help 指令；Tab 補全、↑↓ 瀏覽歷史。</div>`;
+    out.innerHTML = `<div style="color:#64748b;">${esc(azuT('gw.terminal.session_ready_hint', { name: s.name }, '終端機「{name}」已就緒。支援 git / gh / cls / clear / help 指令；Tab 補全、↑↓ 瀏覽歷史。'))}</div>`;
   } else {
     out.innerHTML = s.entries.map(formatTermEntryHtml).join('');
     out.scrollTop = out.scrollHeight;
@@ -87,7 +87,7 @@ function createTermSession(customName) {
 async function renameTermSession(id) {
   const s = termSessions.find((x) => x.id === id);
   if (!s) return;
-  const nextName = await promptDialog('輸入新的終端機工作階段名稱：', s.name, { title: '重新命名終端機' });
+  const nextName = await promptDialog(azuT('gw.terminal.rename_body'), s.name, { title: azuT('gw.terminal.rename_title') });
   if (nextName && nextName.trim()) {
     s.name = nextName.trim().slice(0, 24);
     renderTermSidebar();
@@ -158,72 +158,72 @@ function openTermDrawer() {
 
 const TERM_CMD_CATALOG = [
   // 基礎與暫存
-  { cmd: 'git status', args: '', desc: '檢視目前工作區與暫存狀態', kind: 'cmd', cat: '基礎與暫存' },
-  { cmd: 'git status -s', args: '', desc: '簡短格式檢視檔案變更', kind: 'cmd', cat: '基礎與暫存' },
-  { cmd: 'git add -A', args: '', desc: '將所有變更加入暫存區', kind: 'cmd', cat: '基礎與暫存' },
-  { cmd: 'git add ', args: '{file-path}', desc: '加入指定檔案至暫存區', kind: 'cmd', cat: '基礎與暫存' },
-  { cmd: 'git add -p', args: '', desc: '互動式逐區塊（Hunk）加入暫存區', kind: 'cmd', cat: '基礎與暫存' },
-  { cmd: 'git commit -m ""', args: '{commit-message}', desc: '提交暫存區變更並填寫訊息', kind: 'cmd', cat: '基礎與暫存' },
-  { cmd: 'git commit --amend --no-edit', args: '', desc: '將暫存變更併入上一筆 Commit', kind: 'cmd', cat: '基礎與暫存' },
-  { cmd: 'git commit --amend -m ""', args: '{new-commit-message}', desc: '修改上一筆 Commit 訊息', kind: 'cmd', cat: '基礎與暫存' },
+  { cmd: 'git status', args: '', get desc() { return azuT('gw.terminal.cmd_git_status', '檢視目前工作區與暫存狀態'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_basic', '基礎與暫存'); }},
+  { cmd: 'git status -s', args: '', get desc() { return azuT('gw.terminal.cmd_git_status_s', '簡短格式檢視檔案變更'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_basic', '基礎與暫存'); }},
+  { cmd: 'git add -A', args: '', get desc() { return azuT('gw.terminal.cmd_git_add_all', '將所有變更加入暫存區'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_basic', '基礎與暫存'); }},
+  { cmd: 'git add ', args: '{file-path}', get desc() { return azuT('gw.terminal.cmd_git_add_file', '加入指定檔案至暫存區'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_basic', '基礎與暫存'); }},
+  { cmd: 'git add -p', args: '', get desc() { return azuT('gw.terminal.cmd_git_add_p', '互動式逐區塊（Hunk）加入暫存區'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_basic', '基礎與暫存'); }},
+  { cmd: 'git commit -m ""', args: '{commit-message}', get desc() { return azuT('gw.terminal.cmd_git_commit_m', '提交暫存區變更並填寫訊息'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_basic', '基礎與暫存'); }},
+  { cmd: 'git commit --amend --no-edit', args: '', get desc() { return azuT('gw.terminal.cmd_git_commit_amend_no_edit', '將暫存變更併入上一筆 Commit'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_basic', '基礎與暫存'); }},
+  { cmd: 'git commit --amend -m ""', args: '{new-commit-message}', get desc() { return azuT('gw.terminal.cmd_git_commit_amend_m', '修改上一筆 Commit 訊息'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_basic', '基礎與暫存'); }},
   // 分支與合併
-  { cmd: 'git branch -vv', args: '', desc: '列出所有本地分支與遠端追蹤', kind: 'cmd', cat: '分支與合併' },
-  { cmd: 'git branch -a', args: '', desc: '列出所有本地與遠端分支', kind: 'cmd', cat: '分支與合併' },
-  { cmd: 'git branch -m ', args: '{new-branch-name}', desc: '重新命名目前所在分支', kind: 'cmd', cat: '分支與合併' },
-  { cmd: 'git branch -d ', args: '{branch-name}', desc: '安全刪除已合併的本地分支', kind: 'cmd', cat: '分支與合併' },
-  { cmd: 'git branch -D ', args: '{branch-name}', desc: '強制刪除本地分支（含未合併）', kind: 'cmd', cat: '分支與合併' },
-  { cmd: 'git checkout ', args: '{branch-or-tag}', desc: '切換至指定分支或標籤', kind: 'cmd', cat: '分支與合併' },
-  { cmd: 'git checkout -b ', args: '{new-branch-name}', desc: '建立並切換至新分支', kind: 'cmd', cat: '分支與合併' },
-  { cmd: 'git switch ', args: '{branch-name}', desc: '切換至指定本地分支', kind: 'cmd', cat: '分支與合併' },
-  { cmd: 'git switch -c ', args: '{new-branch-name}', desc: '建立並切換至新分支（新版語法）', kind: 'cmd', cat: '分支與合併' },
-  { cmd: 'git merge ', args: '{branch-name}', desc: '合併指定分支至目前分支', kind: 'cmd', cat: '分支與合併' },
-  { cmd: 'git merge --abort', args: '', desc: '中止發生衝突中的合併', kind: 'cmd', cat: '分支與合併' },
-  { cmd: 'git rebase ', args: '{base-branch}', desc: '將目前分支變基至目標分支', kind: 'cmd', cat: '分支與合併' },
-  { cmd: 'git rebase --abort', args: '', desc: '中止進行中的 Rebase', kind: 'cmd', cat: '分支與合併' },
-  { cmd: 'git cherry-pick ', args: '{commit-sha}', desc: '擷取指定單筆 Commit 套用到目前分支', kind: 'cmd', cat: '分支與合併' },
+  { cmd: 'git branch -vv', args: '', get desc() { return azuT('gw.terminal.cmd_git_branch_vv', '列出所有本地分支與遠端追蹤'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_branch', '分支與合併'); }},
+  { cmd: 'git branch -a', args: '', get desc() { return azuT('gw.terminal.cmd_git_branch_a', '列出所有本地與遠端分支'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_branch', '分支與合併'); }},
+  { cmd: 'git branch -m ', args: '{new-branch-name}', get desc() { return azuT('gw.terminal.cmd_git_branch_m', '重新命名目前所在分支'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_branch', '分支與合併'); }},
+  { cmd: 'git branch -d ', args: '{branch-name}', get desc() { return azuT('gw.terminal.cmd_git_branch_d', '安全刪除已合併的本地分支'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_branch', '分支與合併'); }},
+  { cmd: 'git branch -D ', args: '{branch-name}', get desc() { return azuT('gw.terminal.cmd_git_branch_D', '強制刪除本地分支（含未合併）'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_branch', '分支與合併'); }},
+  { cmd: 'git checkout ', args: '{branch-or-tag}', get desc() { return azuT('gw.terminal.cmd_git_checkout', '切換至指定分支或標籤'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_branch', '分支與合併'); }},
+  { cmd: 'git checkout -b ', args: '{new-branch-name}', get desc() { return azuT('gw.terminal.cmd_git_checkout_b', '建立並切換至新分支'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_branch', '分支與合併'); }},
+  { cmd: 'git switch ', args: '{branch-name}', get desc() { return azuT('gw.terminal.cmd_git_switch', '切換至指定本地分支'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_branch', '分支與合併'); }},
+  { cmd: 'git switch -c ', args: '{new-branch-name}', get desc() { return azuT('gw.terminal.cmd_git_switch_c', '建立並切換至新分支（新版語法）'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_branch', '分支與合併'); }},
+  { cmd: 'git merge ', args: '{branch-name}', get desc() { return azuT('gw.terminal.cmd_git_merge', '合併指定分支至目前分支'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_branch', '分支與合併'); }},
+  { cmd: 'git merge --abort', args: '', get desc() { return azuT('gw.terminal.cmd_git_merge_abort', '中止發生衝突中的合併'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_branch', '分支與合併'); }},
+  { cmd: 'git rebase ', args: '{base-branch}', get desc() { return azuT('gw.terminal.cmd_git_rebase', '將目前分支變基至目標分支'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_branch', '分支與合併'); }},
+  { cmd: 'git rebase --abort', args: '', get desc() { return azuT('gw.terminal.cmd_git_rebase_abort', '中止進行中的 Rebase'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_branch', '分支與合併'); }},
+  { cmd: 'git cherry-pick ', args: '{commit-sha}', get desc() { return azuT('gw.terminal.cmd_git_cherry_pick', '擷取指定單筆 Commit 套用到目前分支'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_branch', '分支與合併'); }},
   // 遠端與同步
-  { cmd: 'git remote -v', args: '', desc: '列出所有遠端伺服器名稱與網址', kind: 'cmd', cat: '遠端與同步' },
-  { cmd: 'git fetch --prune', args: '', desc: '同步遠端並清除過期追蹤分支', kind: 'cmd', cat: '遠端與同步' },
-  { cmd: 'git pull', args: '', desc: '拉取遠端最新提交並合併', kind: 'cmd', cat: '遠端與同步' },
-  { cmd: 'git pull --rebase', args: '', desc: '以 Rebase 方式拉取遠端更新', kind: 'cmd', cat: '遠端與同步' },
-  { cmd: 'git push', args: '', desc: '推送目前分支至遠端', kind: 'cmd', cat: '遠端與同步' },
-  { cmd: 'git push -u origin ', args: '{branch-name}', desc: '推送新分支並綁定遠端追蹤', kind: 'cmd', cat: '遠端與同步' },
-  { cmd: 'git push --tags', args: '', desc: '推送所有本地標籤至遠端', kind: 'cmd', cat: '遠端與同步' },
-  { cmd: 'git push origin --delete ', args: '{remote-branch}', desc: '刪除遠端分支', kind: 'cmd', cat: '遠端與同步' },
+  { cmd: 'git remote -v', args: '', get desc() { return azuT('gw.terminal.cmd_git_remote_v', '列出所有遠端伺服器名稱與網址'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_remote', '遠端與同步'); }},
+  { cmd: 'git fetch --prune', args: '', get desc() { return azuT('gw.terminal.cmd_git_fetch_prune', '同步遠端並清除過期追蹤分支'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_remote', '遠端與同步'); }},
+  { cmd: 'git pull', args: '', get desc() { return azuT('gw.terminal.cmd_git_pull', '拉取遠端最新提交並合併'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_remote', '遠端與同步'); }},
+  { cmd: 'git pull --rebase', args: '', get desc() { return azuT('gw.terminal.cmd_git_pull_rebase', '以 Rebase 方式拉取遠端更新'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_remote', '遠端與同步'); }},
+  { cmd: 'git push', args: '', get desc() { return azuT('gw.terminal.cmd_git_push', '推送目前分支至遠端'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_remote', '遠端與同步'); }},
+  { cmd: 'git push -u origin ', args: '{branch-name}', get desc() { return azuT('gw.terminal.cmd_git_push_u', '推送新分支並綁定遠端追蹤'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_remote', '遠端與同步'); }},
+  { cmd: 'git push --tags', args: '', get desc() { return azuT('gw.terminal.cmd_git_push_tags', '推送所有本地標籤至遠端'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_remote', '遠端與同步'); }},
+  { cmd: 'git push origin --delete ', args: '{remote-branch}', get desc() { return azuT('gw.terminal.cmd_git_push_delete', '刪除遠端分支'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_remote', '遠端與同步'); }},
   // 檢視與還原
-  { cmd: 'git log --oneline -10', args: '', desc: '檢視最近 10 筆簡短紀錄', kind: 'cmd', cat: '檢視與還原' },
-  { cmd: 'git log --oneline --graph -20', args: '', desc: '文字圖形檢視分支紀錄', kind: 'cmd', cat: '檢視與還原' },
-  { cmd: 'git log --stat -5', args: '', desc: '檢視最近 5 筆提交的檔案增減統計', kind: 'cmd', cat: '檢視與還原' },
-  { cmd: 'git show ', args: '{commit-sha}', desc: '檢視指定 Commit 的詳細差異', kind: 'cmd', cat: '檢視與還原' },
-  { cmd: 'git diff', args: '', desc: '檢視未暫存的文字差異', kind: 'cmd', cat: '檢視與還原' },
-  { cmd: 'git diff --staged', args: '', desc: '檢視已暫存的文字差異', kind: 'cmd', cat: '檢視與還原' },
-  { cmd: 'git restore ', args: '{file-path}', desc: '還原工作區檔案變更', kind: 'cmd', cat: '檢視與還原' },
-  { cmd: 'git restore --staged ', args: '{file-path}', desc: '將檔案移出暫存區（保留修改）', kind: 'cmd', cat: '檢視與還原' },
-  { cmd: 'git reset --soft ', args: '{HEAD~1}', desc: '退回指定提交但保留變更在暫存區', kind: 'cmd', cat: '檢視與還原' },
-  { cmd: 'git revert ', args: '{commit-sha}', desc: '建立新 Commit 安全反轉指定提交', kind: 'cmd', cat: '檢視與還原' },
-  { cmd: 'git reflog -15', args: '', desc: '檢視 HEAD 操作歷程（救援誤刪用）', kind: 'cmd', cat: '檢視與還原' },
+  { cmd: 'git log --oneline -10', args: '', get desc() { return azuT('gw.terminal.cmd_git_log_10', '檢視最近 10 筆簡短紀錄'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_inspect', '檢視與還原'); }},
+  { cmd: 'git log --oneline --graph -20', args: '', get desc() { return azuT('gw.terminal.cmd_git_log_graph', '文字圖形檢視分支紀錄'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_inspect', '檢視與還原'); }},
+  { cmd: 'git log --stat -5', args: '', get desc() { return azuT('gw.terminal.cmd_git_log_stat', '檢視最近 5 筆提交的檔案增減統計'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_inspect', '檢視與還原'); }},
+  { cmd: 'git show ', args: '{commit-sha}', get desc() { return azuT('gw.terminal.cmd_git_show', '檢視指定 Commit 的詳細差異'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_inspect', '檢視與還原'); }},
+  { cmd: 'git diff', args: '', get desc() { return azuT('gw.terminal.cmd_git_diff', '檢視未暫存的文字差異'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_inspect', '檢視與還原'); }},
+  { cmd: 'git diff --staged', args: '', get desc() { return azuT('gw.terminal.cmd_git_diff_staged', '檢視已暫存的文字差異'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_inspect', '檢視與還原'); }},
+  { cmd: 'git restore ', args: '{file-path}', get desc() { return azuT('gw.terminal.cmd_git_restore', '還原工作區檔案變更'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_inspect', '檢視與還原'); }},
+  { cmd: 'git restore --staged ', args: '{file-path}', get desc() { return azuT('gw.terminal.cmd_git_restore_staged', '將檔案移出暫存區（保留修改）'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_inspect', '檢視與還原'); }},
+  { cmd: 'git reset --soft ', args: '{HEAD~1}', get desc() { return azuT('gw.terminal.cmd_git_reset_soft', '退回指定提交但保留變更在暫存區'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_inspect', '檢視與還原'); }},
+  { cmd: 'git revert ', args: '{commit-sha}', get desc() { return azuT('gw.terminal.cmd_git_revert', '建立新 Commit 安全反轉指定提交'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_inspect', '檢視與還原'); }},
+  { cmd: 'git reflog -15', args: '', get desc() { return azuT('gw.terminal.cmd_git_reflog', '檢視 HEAD 操作歷程（救援誤刪用）'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_inspect', '檢視與還原'); }},
   // 暫存與標籤
-  { cmd: 'git stash push -u -m ""', args: '{stash-message}', desc: '暫存變更（含未追蹤檔）', kind: 'cmd', cat: '暫存與標籤' },
-  { cmd: 'git stash list', args: '', desc: '列出所有 Stash 暫存', kind: 'cmd', cat: '暫存與標籤' },
-  { cmd: 'git stash pop', args: '', desc: '套用並移除最新 Stash', kind: 'cmd', cat: '暫存與標籤' },
-  { cmd: 'git stash drop ', args: '{stash@{0}}', desc: '刪除指定 Stash 項目', kind: 'cmd', cat: '暫存與標籤' },
-  { cmd: 'git tag -l', args: '', desc: '列出所有本機標籤', kind: 'cmd', cat: '暫存與標籤' },
-  { cmd: 'git tag -a ', args: '{tag-name} -m "{note}"', desc: '建立附註標籤（Annotated Tag）', kind: 'cmd', cat: '暫存與標籤' },
-  { cmd: 'git tag -d ', args: '{tag-name}', desc: '刪除指定本機標籤', kind: 'cmd', cat: '暫存與標籤' },
+  { cmd: 'git stash push -u -m ""', args: '{stash-message}', get desc() { return azuT('gw.terminal.cmd_git_stash_push', '暫存變更（含未追蹤檔）'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_stash_tag', '暫存與標籤'); }},
+  { cmd: 'git stash list', args: '', get desc() { return azuT('gw.terminal.cmd_git_stash_list', '列出所有 Stash 暫存'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_stash_tag', '暫存與標籤'); }},
+  { cmd: 'git stash pop', args: '', get desc() { return azuT('gw.terminal.cmd_git_stash_pop', '套用並移除最新 Stash'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_stash_tag', '暫存與標籤'); }},
+  { cmd: 'git stash drop ', args: '{stash@{0}}', get desc() { return azuT('gw.terminal.cmd_git_stash_drop', '刪除指定 Stash 項目'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_stash_tag', '暫存與標籤'); }},
+  { cmd: 'git tag -l', args: '', get desc() { return azuT('gw.terminal.cmd_git_tag_l', '列出所有本機標籤'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_stash_tag', '暫存與標籤'); }},
+  { cmd: 'git tag -a ', args: '{tag-name} -m "{note}"', get desc() { return azuT('gw.terminal.cmd_git_tag_a', '建立附註標籤（Annotated Tag）'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_stash_tag', '暫存與標籤'); }},
+  { cmd: 'git tag -d ', args: '{tag-name}', get desc() { return azuT('gw.terminal.cmd_git_tag_d', '刪除指定本機標籤'); }, kind: 'cmd', get cat() { return azuT('gw.terminal.cat_stash_tag', '暫存與標籤'); }},
   // GitHub CLI
-  { cmd: 'gh auth status', args: '', desc: '檢查 GitHub CLI 登入狀態', kind: 'cmd', cat: 'GitHub CLI' },
-  { cmd: 'gh pr list', args: '', desc: '列出目前開啟中的 Pull Request', kind: 'cmd', cat: 'GitHub CLI' },
-  { cmd: 'gh pr view ', args: '{pr-number}', desc: '檢視指定編號的 PR 詳情', kind: 'cmd', cat: 'GitHub CLI' },
-  { cmd: 'gh pr checkout ', args: '{pr-number}', desc: '切換本地工作區至指定 PR 分支', kind: 'cmd', cat: 'GitHub CLI' },
-  { cmd: 'gh run list', args: '', desc: '列出最近 Actions Workflow 執行', kind: 'cmd', cat: 'GitHub CLI' },
-  { cmd: 'gh run view ', args: '{run-id}', desc: '檢視指定 Workflow 執行結果', kind: 'cmd', cat: 'GitHub CLI' },
-  { cmd: 'gh release list', args: '', desc: '列出 GitHub Releases', kind: 'cmd', cat: 'GitHub CLI' },
-  { cmd: 'gh secret list', args: '', desc: '列出 Repository Secrets', kind: 'cmd', cat: 'GitHub CLI' },
+  { cmd: 'gh auth status', args: '', get desc() { return azuT('gw.terminal.cmd_gh_auth_status', '檢查 GitHub CLI 登入狀態'); }, kind: 'cmd', cat: 'GitHub CLI' },
+  { cmd: 'gh pr list', args: '', get desc() { return azuT('gw.terminal.cmd_gh_pr_list', '列出目前開啟中的 Pull Request'); }, kind: 'cmd', cat: 'GitHub CLI' },
+  { cmd: 'gh pr view ', args: '{pr-number}', get desc() { return azuT('gw.terminal.cmd_gh_pr_view', '檢視指定編號的 PR 詳情'); }, kind: 'cmd', cat: 'GitHub CLI' },
+  { cmd: 'gh pr checkout ', args: '{pr-number}', get desc() { return azuT('gw.terminal.cmd_gh_pr_checkout', '切換本地工作區至指定 PR 分支'); }, kind: 'cmd', cat: 'GitHub CLI' },
+  { cmd: 'gh run list', args: '', get desc() { return azuT('gw.terminal.cmd_gh_run_list', '列出最近 Actions Workflow 執行'); }, kind: 'cmd', cat: 'GitHub CLI' },
+  { cmd: 'gh run view ', args: '{run-id}', get desc() { return azuT('gw.terminal.cmd_gh_run_view', '檢視指定 Workflow 執行結果'); }, kind: 'cmd', cat: 'GitHub CLI' },
+  { cmd: 'gh release list', args: '', get desc() { return azuT('gw.terminal.cmd_gh_release_list', '列出 GitHub Releases'); }, kind: 'cmd', cat: 'GitHub CLI' },
+  { cmd: 'gh secret list', args: '', get desc() { return azuT('gw.terminal.cmd_gh_secret_list', '列出 Repository Secrets'); }, kind: 'cmd', cat: 'GitHub CLI' },
   // 內建指令
-  { cmd: 'cheatsheet', args: '', desc: '開啟 Git / gh 指令總表與速查視窗', kind: 'builtin', cat: '內建指令' },
-  { cmd: 'cls', args: '', desc: '清除終端機輸出畫面', kind: 'builtin', cat: '內建指令' },
-  { cmd: 'clear', args: '', desc: '清除終端機輸出畫面', kind: 'builtin', cat: '內建指令' },
-  { cmd: 'help', args: '', desc: '顯示終端機支援指令與快捷鍵', kind: 'builtin', cat: '內建指令' },
+  { cmd: 'cheatsheet', args: '', get desc() { return azuT('gw.terminal.cmd_builtin_cheatsheet', '開啟 Git / gh 指令總表與速查視窗'); }, kind: 'builtin', get cat() { return azuT('gw.terminal.cat_builtin', '內建指令'); }},
+  { cmd: 'cls', args: '', get desc() { return azuT('gw.terminal.cmd_builtin_cls', '清除終端機輸出畫面'); }, kind: 'builtin', get cat() { return azuT('gw.terminal.cat_builtin', '內建指令'); }},
+  { cmd: 'clear', args: '', get desc() { return azuT('gw.terminal.cmd_builtin_cls', '清除終端機輸出畫面'); }, kind: 'builtin', get cat() { return azuT('gw.terminal.cat_builtin', '內建指令'); }},
+  { cmd: 'help', args: '', get desc() { return azuT('gw.terminal.cmd_builtin_help', '顯示終端機支援指令與快捷鍵'); }, kind: 'builtin', get cat() { return azuT('gw.terminal.cat_builtin', '內建指令'); }},
 ];
 
 function formatCmdWithArgsHtml(cmd, args) {
@@ -267,7 +267,7 @@ function buildTermSuggestions(rawVal) {
     const q = branchMatch[2].toLowerCase();
     state.data.branches.forEach(br => {
       if (!q || br.name.toLowerCase().includes(q)) {
-        pushItem(prefix + br.name, br.current ? '目前分支' : '本地分支', 'branch');
+        pushItem(prefix + br.name, br.current ? azuT('gw.terminal.sug_current_branch', '目前分支') : azuT('common.shared.local_branch', '本地分支'), 'branch');
       }
     });
     if (Array.isArray(state.data.tags)) {
@@ -286,7 +286,7 @@ function buildTermSuggestions(rawVal) {
     state.data.files.forEach(f => {
       if (!q || f.path.toLowerCase().includes(q)) {
         const safePath = /\s/.test(f.path) ? `"${f.path}"` : f.path;
-        pushItem(prefix + safePath, ['未提交檔案', f.code].join(' · '), 'file');
+        pushItem(prefix + safePath, [azuT('gw.terminal.sug_uncommitted_file', '未提交檔案'), f.code].join(' · '), 'file');
       }
     });
   }
@@ -294,7 +294,7 @@ function buildTermSuggestions(rawVal) {
   for (let i = termState.history.length - 1; i >= 0; i--) {
     const h = termState.history[i];
     if (h.toLowerCase().startsWith(low) && h !== trimmedL) {
-      pushItem(h, '歷史指令', 'hist');
+      pushItem(h, azuT('gw.terminal.sug_history', '歷史指令'), 'hist');
     }
   }
 
@@ -382,7 +382,7 @@ function renderCheatSheet() {
   const cats = ['all', ...Array.from(new Set(TERM_CMD_CATALOG.map(x => x.cat).filter(Boolean)))];
   const catsEl = $('gwCheatCats');
   if (catsEl) {
-    catsEl.innerHTML = cats.map(c => `<button type="button" class="azu-btn small${_cheatCat === c ? ' primary' : ''}" data-cheat-cat="${esc(c)}">${c === 'all' ? '全部' : esc(c)}</button>`).join('');
+    catsEl.innerHTML = cats.map(c => `<button type="button" class="azu-btn small${_cheatCat === c ? ' primary' : ''}" data-cheat-cat="${esc(c)}">${c === 'all' ? esc(azuT('common.shared.all', '全部')) : esc(c)}</button>`).join('');
     catsEl.querySelectorAll('[data-cheat-cat]').forEach(b => {
       b.onclick = () => { _cheatCat = b.dataset.cheatCat; renderCheatSheet(); };
     });
@@ -396,7 +396,7 @@ function renderCheatSheet() {
   const tb = $('gwCheatTbody');
   if (!tb) return;
   if (!rows.length) {
-    tb.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:18px;">查無符合條件的指令。</td></tr>';
+    tb.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:18px;">${esc(azuT('gw.terminal.cheat_empty', '查無符合條件的指令。'))}</td></tr>`;
     return;
   }
   tb.innerHTML = rows.map((it, idx) => `<tr>
@@ -404,8 +404,8 @@ function renderCheatSheet() {
     <td><span class="azu-pill">${esc(it.cat || '')}</span></td>
     <td>${esc(it.desc || '')}</td>
     <td style="text-align:right;white-space:nowrap;">
-      <button type="button" class="azu-btn small primary" data-cheat-fill="${idx}">帶入</button>
-      <button type="button" class="azu-btn small" data-cheat-copy="${idx}" title="複製指令"><span data-svg="copy"></span></button>
+      <button type="button" class="azu-btn small primary" data-cheat-fill="${idx}">${esc(azuT('gw.terminal.cheat_fill', '帶入'))}</button>
+      <button type="button" class="azu-btn small" data-cheat-copy="${idx}" title="${esc(azuT('gw.terminal.cheat_copy_title', '複製指令'))}"><span data-svg="copy"></span></button>
     </td>
   </tr>`).join('');
   if (window.azuHydrateSvgs) window.azuHydrateSvgs(tb);
@@ -422,7 +422,7 @@ function renderCheatSheet() {
       const it = rows[Number(btn.dataset.cheatCopy)];
       if (!it) return;
       const ok = await window.azuCopyText(formatCmdPlainDisplay(it.cmd, it.args));
-      toast(ok ? '已複製指令範本' : '無法存取剪貼簿', !ok);
+      toast(ok ? azuT('gw.terminal.copied_template_toast') : azuT('common.shared.unable_to_access_clipboard'), !ok);
     };
   });
   if (window.azuBindDomTableSort) window.azuBindDomTableSort($('gwCheatTable'));
@@ -487,7 +487,7 @@ async function clearTerminalOutput() {
   if (s) { s.entries = []; s.hasError = false; }
   termState.count = 0;
   if ($('termBadge')) $('termBadge').style.display = 'none';
-  $('gwTermOut').innerHTML = '<div style="color:#64748b;">已清除終端機輸出。</div>';
+  $('gwTermOut').innerHTML = `<div style="color:#64748b;">${esc(azuT('gw.terminal.cleared_output', '已清除終端機輸出。'))}</div>`;
   renderTermSidebar();
 }
 
@@ -520,14 +520,14 @@ async function runTermCommand(rawCmd) {
   }
   if (/^help$/i.test(cmd)) {
     const helpLines = [
-      'Git / gh 終端機支援指令：',
-      '  git <args>      執行 Git 指令（完成後自動重新掃描工作台狀態）',
-      '  gh <args>       執行 GitHub CLI 指令（PR / Release / Workflow / Secrets）',
-      '  cls / clear     清除終端機輸出畫面',
-      '  cheatsheet / ?  開啟 Git / gh 完整指令總表與查詢',
-      '  help            顯示此說明',
+      azuT('gw.terminal.help_header', 'Git / gh 終端機支援指令：'),
+      azuT('gw.terminal.help_git', '  git <args>      執行 Git 指令（完成後自動重新掃描工作台狀態）'),
+      azuT('gw.terminal.help_gh', '  gh <args>       執行 GitHub CLI 指令（PR / Release / Workflow / Secrets）'),
+      azuT('gw.terminal.help_cls', '  cls / clear     清除終端機輸出畫面'),
+      azuT('gw.terminal.help_cheat', '  cheatsheet / ?  開啟 Git / gh 完整指令總表與查詢'),
+      azuT('gw.terminal.help_help', '  help            顯示此說明'),
       '',
-      '快捷鍵：Tab 或 → 接受自動補全、↑↓ 瀏覽建議選單或歷史指令、Esc 關閉補全選單。',
+      azuT('gw.terminal.help_shortcuts', '快捷鍵：Tab 或 → 接受自動補全、↑↓ 瀏覽建議選單或歷史指令、Esc 關閉補全選單。'),
     ];
     appendLocalTermInfo(cmd, helpLines.join('\n'));
     try { $('gwTermInput').focus(); } catch (_) {}
@@ -545,7 +545,7 @@ async function runTermCommand(rawCmd) {
       await refreshAfterTermCmd(cmd);
     }
   } catch (err) {
-    toast(err.message || '執行指令失敗', true);
+    toast(err.message || azuT('gw.terminal.run_cmd_failed'), true);
   } finally {
     $('termRunBtn').disabled = false;
     try { $('gwTermInput').focus(); } catch (_) {}
@@ -558,7 +558,7 @@ function setTermHeight(px, persist) {
   const maxH = Math.max(220, Math.round(window.innerHeight * 0.68));
   const clamped = Math.max(130, Math.min(maxH, Math.round(px)));
   drawer.style.height = clamped + 'px';
-  $('termSizeBtn').textContent = clamped >= 320 ? '收合' : '展開';
+  $('termSizeBtn').textContent = clamped >= 320 ? azuT('common.shared.collapse', '收合') : azuT('common.shared.expand', '展開');
   if (persist) {
     try { localStorage.setItem('azu_gw_term_h', String(clamped)); } catch (_) {}
   }
@@ -737,7 +737,7 @@ function openGhSetupModal(extraOpts) {
     });
     return;
   }
-  toast('GitHub CLI 引導模組尚未載入', true);
+  toast(azuT('gw.terminal.gh_guide_not_loaded'), true);
 }
 window.gwOpenGhSetupModal = openGhSetupModal;
 $('ghSetupGuideBtn').onclick = () => openGhSetupModal();
@@ -754,7 +754,7 @@ function applyGhPanelView(view, fromTerm) {
     const k = card.dataset.ghCard;
     card.classList.toggle('hidden-by-focus', ghFocusedView !== 'all' && k !== ghFocusedView);
     const btn = card.querySelector('[data-gh-focus]');
-    if (btn) btn.textContent = (ghFocusedView === k) ? '還原' : '展開';
+    if (btn) btn.textContent = (ghFocusedView === k) ? azuT('common.shared.restore', '還原') : azuT('common.shared.expand', '展開');
   });
   document.querySelectorAll('#ghViewBar [data-gh-view]').forEach(b => {
     b.classList.toggle('active', b.dataset.ghView === ghFocusedView);
@@ -767,17 +767,17 @@ document.querySelectorAll('#ghPanelsGrid [data-gh-focus]').forEach(btn => {
   btn.onclick = () => applyGhPanelView(ghFocusedView === btn.dataset.ghFocus ? 'all' : btn.dataset.ghFocus);
 });
 $('ghLogoutBtn').onclick = async () => {
-  const okGo = await confirmDialog('確定要登出目前的 GitHub CLI 帳戶（github.com）嗎？', { title: '登出 GitHub CLI', confirmText: '登出', cancelText: '取消', danger: true, confirmKey: 'git_wb.gh_logout', allowDontAsk: true });
+  const okGo = await confirmDialog(azuT('gw.terminal.gh_logout_body'), { title: azuT('gw.terminal.gh_logout_title'), confirmText: azuT('common.shared.sign_out'), cancelText: azuT('common.action.cancel'), danger: true, confirmKey: 'git_wb.gh_logout', allowDontAsk: true });
   if (!okGo) return;
   await withBtnBusy($('ghLogoutBtn'), '', async () => {
     try {
       const res = await api('/api/git-wb/gh-logout', { target_dir: $('targetDir').value.trim(), user: (state.ghStatus && state.ghStatus.user) || '' });
       if (res && res.ok) {
         const nextUser = (res.gh_status && res.gh_status.active_user) || '';
-        toast(res.user ? `已登出 GitHub CLI（@${res.user}）。` : '已登出 GitHub CLI。');
+        toast(res.user ? azuT('gw.terminal.gh_logged_out_user_toast', { user: res.user }) : azuT('gw.terminal.gh_logged_out_toast'));
         if (typeof notifyHubGhUserChanged === 'function') notifyHubGhUserChanged(nextUser);
       }
-      else toast((res && res.error) || '登出失敗', true);
+      else toast((res && res.error) || azuT('gw.terminal.gh_logout_failed'), true);
       await loadGithubOverview();
     } catch (e) {
       toast(e.message || String(e), true);
@@ -896,7 +896,7 @@ document.addEventListener('keydown', (e) => {
 
 function renderMdPreviewHtml(rawText) {
   const txt = String(rawText || '').trim();
-  if (!txt) return '<div style="color:var(--muted);font-size:12px;">(無說明內容)</div>';
+  if (!txt) return `<div style="color:var(--muted);font-size:12px;">${esc(azuT('gw.terminal.md_empty', '(無說明內容)'))}</div>`;
   if (typeof window.azuRenderMarkdown === 'function') {
     const rendered = window.azuRenderMarkdown(txt);
     if (typeof rendered === 'string') return rendered;
@@ -912,22 +912,22 @@ function buildMdDetailHtml(label, rawText, key) {
     `<div class="gw-md-head">`,
     `  <div style="font-size:12px;font-weight:600;">${esc(label)}</div>`,
     `  <div class="azu-row" style="gap:4px;">`,
-    `    <button type="button" class="azu-btn small primary" data-md-toggle="${esc(key)}" data-md-mode="preview">預覽</button>`,
-    `    <button type="button" class="azu-btn small" data-md-toggle="${esc(key)}" data-md-mode="source">原始碼</button>`,
-    `    <button type="button" class="azu-btn small" data-md-copy="${esc(key)}"><span data-svg="copy"></span><span>複製</span></button>`,
+    `    <button type="button" class="azu-btn small primary" data-md-toggle="${esc(key)}" data-md-mode="preview">${esc(azuT('common.shared.preview', '預覽'))}</button>`,
+    `    <button type="button" class="azu-btn small" data-md-toggle="${esc(key)}" data-md-mode="source">${esc(azuT('gw.terminal.md_source', '原始碼'))}</button>`,
+    `    <button type="button" class="azu-btn small" data-md-copy="${esc(key)}"><span data-svg="copy"></span><span>${esc(azuT('common.action.copy', '複製'))}</span></button>`,
     `  </div>`,
     `</div>`,
     `<div id="mdPrev_${esc(key)}" class="gw-md-preview" data-resize-h-key="gw-md-preview">${previewHtml}</div>`,
-    `<pre id="mdSrc_${esc(key)}" class="gw-detail-pre" data-resize-h-key="gw-detail-pre" style="display:none;">${esc(txt || '(無說明內容)')}</pre>`,
+    `<pre id="mdSrc_${esc(key)}" class="gw-detail-pre" data-resize-h-key="gw-detail-pre" style="display:none;">${esc(txt || azuT('gw.terminal.md_empty', '(無說明內容)'))}</pre>`,
   ].join('');
 }
 
 async function copyTextWithToast(txt) {
   if (typeof window.azuCopyTextWithToast === 'function') {
-    return window.azuCopyTextWithToast(txt, '已複製內容', '無法寫入剪貼簿');
+    return window.azuCopyTextWithToast(txt, azuT('gw.terminal.copied_content_toast', '已複製內容'), azuT('gw.terminal.clipboard_write_failed', '無法寫入剪貼簿'));
   }
   const ok = await navigator.clipboard.writeText(txt).then(() => true, () => false);
-  toast(ok ? '已複製內容' : '無法寫入剪貼簿', !ok);
+  toast(ok ? azuT('gw.terminal.copied_content_toast') : azuT('gw.terminal.clipboard_write_failed'), !ok);
   return ok;
 }
 
@@ -1005,7 +1005,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
     } else {
       ext.style.display = 'none';
     }
-    body.innerHTML = '<div style="padding:8px 2px;color:var(--muted);font-size:12.5px;">載入細項資訊中...</div>';
+    body.innerHTML = `<div style="padding:8px 2px;color:var(--muted);font-size:12.5px;">${esc(azuT('gw.terminal.detail_loading', '載入細項資訊中...'))}</div>`;
     bd.classList.add('open');
     if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(bd);
   }
@@ -1062,7 +1062,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
         ghRunDetailAutoPoll.sync();
         return;
       }
-      if (silent && state.ghJobLogCache) state.ghJobLogCache.clear();
+      if ((silent || forceRefresh || !done) && state.ghJobLogCache) state.ghJobLogCache.clear();
       const conc = d.conclusion || d.status || '';
       badge.textContent = conc;
       badge.className = 'azu-pill ' + (conc === 'success' ? 'ok' : (conc === 'failure' ? 'warn' : ''));
@@ -1095,38 +1095,38 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
                   const sName = String(st.name || 'Step');
                   return `<button type="button" class="gw-gh-step-row is-clickable" data-gh-step-btn="1" data-gh-job-id="${esc(jobIdStr)}" data-gh-job-name="${esc(j.name || 'Job')}" data-gh-step-name="${esc(sName)}" data-gh-step-conc="${esc(sc)}"><div class="gw-gh-step-left"><span class="gw-gh-step-icon ${icls}">${icon}</span><span class="gw-gh-step-name" title="${esc(sName)}">${esc(String(st.number || (sIdx + 1)))}. ${esc(sName)}</span></div><span class="gw-gh-step-dur">${esc(sDur || sc)}</span></button>`;
                 }).join('') + `</div>`
-              : `<div style="font-size:11.5px;color:var(--muted);">此 Job 尚無步驟明細。</div>`;
+              : `<div style="font-size:11.5px;color:var(--muted);">${esc(azuT('gw.terminal.run_job_no_steps', '此 Job 尚無步驟明細。'))}</div>`;
             const logBar = jobIdStr
-              ? `<div class="gw-gh-job-log-bar"><span style="font-size:11px;color:var(--muted);">Job #${esc(jobIdStr)}</span><button type="button" class="azu-btn xs" data-gh-job-full-btn="1" data-gh-job-id="${esc(jobIdStr)}" data-gh-job-name="${esc(j.name || 'Job')}">檢視完整 Job Log</button></div>`
+              ? `<div class="gw-gh-job-log-bar"><span style="font-size:11px;color:var(--muted);">Job #${esc(jobIdStr)}</span><button type="button" class="azu-btn xs" data-gh-job-full-btn="1" data-gh-job-id="${esc(jobIdStr)}" data-gh-job-name="${esc(j.name || 'Job')}">${esc(azuT('gw.terminal.run_view_full_job_log', '檢視完整 Job Log'))}</button></div>`
               : '';
-            const metaTxt = [steps.length ? `${steps.length} 步驟` : '', jDur].filter(Boolean).join(' · ');
+            const metaTxt = [steps.length ? azuT('gw.terminal.run_steps_count', { count: steps.length }, '{count} 步驟') : '', jDur].filter(Boolean).join(' · ');
             return `<details class="azu-collapse" data-gh-job-key="${esc(jobKey)}"${autoOpen ? ' open' : ''}><summary class="azu-collapse-head"><span style="display:inline-flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto;"><span class="azu-chev" data-svg="chevronRight"></span><span style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(j.name || 'Job')}">${esc(j.name || 'Job')}</span>${metaTxt ? `<span style="font-size:11px;color:var(--muted);font-weight:400;flex-shrink:0;">${esc(metaTxt)}</span>` : ''}</span><span class="azu-collapse-meta" style="flex-shrink:0;"><span class="azu-pill ${jc}" style="font-size:10.5px;">${esc(j.conclusion || j.status || '')}</span></span></summary><div class="azu-collapse-body">${stepsHtml}${logBar}</div></details>`;
           }).join('')
-        : '<div style="font-size:12px;color:var(--muted);padding:10px;">此執行紀錄尚無 Job 明細。</div>';
+        : `<div style="font-size:12px;color:var(--muted);padding:10px;">${esc(azuT('gw.terminal.run_no_jobs', '此執行紀錄尚無 Job 明細。'))}</div>`;
       const hasFailedSummary = Boolean(res.failed_log || res.has_failed_log);
       body.innerHTML = [
         `<div style="flex:0 0 auto;display:flex;flex-direction:column;gap:6px;">
           <div style="font-size:12px;color:var(--muted);" class="mono">Workflow: ${esc(d.workflowName || '')} · Branch: ${esc(d.headBranch || '')} · Event: ${esc(d.event || '')}</div>
-          ${typeof window.gwRenderCommitChip === 'function' ? window.gwRenderCommitChip(d.target_commit || (d.headSha ? { sha: d.headSha, short: String(d.headSha).slice(0, 7), local_exists: true } : null), { label: '觸發 Commit' }) : ''}
+          ${typeof window.gwRenderCommitChip === 'function' ? window.gwRenderCommitChip(d.target_commit || (d.headSha ? { sha: d.headSha, short: String(d.headSha).slice(0, 7), local_exists: true } : null), { label: azuT('gw.terminal.run_trigger_commit', '觸發 Commit') }) : ''}
         </div>`,
         `<div class="gw-gh-run-split">
           <div class="gw-gh-run-left">
-            <div style="font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:space-between;"><span>Jobs 與執行步驟</span><span style="font-size:11px;color:${done ? 'var(--muted)' : 'var(--warn)'};font-weight:400;">${done ? '點選步驟查看輸出' : '即時更新中 (8s)'}</span></div>
+            <div style="font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:space-between;"><span>${esc(azuT('gw.terminal.run_jobs_steps_title', 'Jobs 與執行步驟'))}</span><span style="font-size:11px;color:${done ? 'var(--muted)' : 'var(--warn)'};font-weight:400;">${esc(done ? azuT('gw.terminal.run_click_step_hint', '點選步驟查看輸出') : azuT('gw.terminal.run_live_updating', '即時更新中 (8s)'))}</span></div>
             ${jobsHtml}
           </div>
-          <div class="azu-splitter" data-split-key="gw-gh-run" data-split-var="--gw-gh-run-left" data-split-min="240" data-split-other-min="300" title="拖曳調整左右寬度（雙擊重設）"></div>
+          <div class="azu-splitter" data-split-key="gw-gh-run" data-split-var="--gw-gh-run-left" data-split-min="240" data-split-other-min="300" title="${esc(azuT('common.shared.drag_to_resize_panes_double_clic', '拖曳調整左右寬度（雙擊重設）'))}"></div>
           <div class="gw-gh-run-right">
             <div class="gw-gh-log-head">
-              <div id="ghRunLogTitle" class="gw-gh-log-title">請點選左側步驟檢視執行內容</div>
+              <div id="ghRunLogTitle" class="gw-gh-log-title">${esc(azuT('gw.terminal.run_select_step_prompt', '請點選左側步驟檢視執行內容'))}</div>
               <div class="azu-row" style="gap:4px;flex-shrink:0;">
-                <button type="button" id="ghRunModeStepBtn" class="azu-btn xs primary" disabled>僅此步驟</button>
-                <button type="button" id="ghRunModeFullBtn" class="azu-btn xs" disabled>完整 Job Log</button>
-                ${hasFailedSummary ? '<button type="button" id="ghRunModeFailBtn" class="azu-btn xs warn">失敗摘要</button>' : ''}
-                <button type="button" id="ghRunCopyLogBtn" class="azu-btn xs" disabled><span data-svg="copy"></span><span>複製</span></button>
+                <button type="button" id="ghRunModeStepBtn" class="azu-btn xs primary" disabled>${esc(azuT('gw.terminal.run_mode_step', '僅此步驟'))}</button>
+                <button type="button" id="ghRunModeFullBtn" class="azu-btn xs" disabled>${esc(azuT('gw.terminal.run_mode_full', '完整 Job Log'))}</button>
+                ${hasFailedSummary ? `<button type="button" id="ghRunModeFailBtn" class="azu-btn xs warn">${esc(azuT('gw.terminal.run_mode_fail', '失敗摘要'))}</button>` : ''}
+                <button type="button" id="ghRunCopyLogBtn" class="azu-btn xs" disabled><span data-svg="copy"></span><span>${esc(azuT('common.action.copy', '複製'))}</span></button>
               </div>
             </div>
             <div id="ghRunLogBody" class="gw-gh-log-body">
-              <div style="font-size:12px;color:var(--muted);">點選左側任一 Job 或步驟，即可在此即時載入並檢視該步驟的實際執行輸出。</div>
+              <div style="font-size:12px;color:var(--muted);">${esc(azuT('gw.terminal.run_empty_log_prompt', '點選左側任一 Job 或步驟，即可在此即時載入並檢視該步驟的實際執行輸出。'))}</div>
             </div>
           </div>
         </div>`,
@@ -1201,7 +1201,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
       const renderRunRightPane = async () => {
         if (!logBodyEl || !logTitleEl) return;
         if (runViewer.mode === 'fail') {
-          logTitleEl.textContent = '失敗 Log 摘要';
+          logTitleEl.textContent = azuT('gw.terminal.run_fail_log_title', '失敗 Log 摘要');
           if (res.failed_log) {
             runViewer.currentText = String(res.failed_log);
             logBodyEl.innerHTML = `<pre class="gw-gh-log-pre">${esc(runViewer.currentText)}</pre>`;
@@ -1210,7 +1210,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
           }
           runViewer.currentText = '';
           syncModeButtons();
-          logBodyEl.innerHTML = `<div style="font-size:12px;color:var(--muted);">${typeof window.azuLoadingHtml === 'function' ? window.azuLoadingHtml('載入失敗 Log 摘要中') : '載入失敗 Log 摘要中…'}</div>`;
+          logBodyEl.innerHTML = `<div style="font-size:12px;color:var(--muted);">${typeof window.azuLoadingHtml === 'function' ? window.azuLoadingHtml(azuT('gw.terminal.run_fail_log_loading', '載入失敗 Log 摘要中')) : esc(azuT('gw.terminal.run_fail_log_loading', '載入失敗 Log 摘要中') + '…')}</div>`;
           try {
             const lr = await api('/api/git-wb/gh-run-failed-log', { target_dir: tgt, run_id: ref });
             if (reqId !== state.ghDetailReqId || runViewer.mode !== 'fail') return;
@@ -1218,21 +1218,21 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
             runViewer.currentText = res.failed_log;
             logBodyEl.innerHTML = res.failed_log
               ? `<pre class="gw-gh-log-pre">${esc(res.failed_log)}</pre>`
-              : '<div style="font-size:12px;color:var(--muted);">(無失敗 Log 內容)</div>';
+              : `<div style="font-size:12px;color:var(--muted);">${esc(azuT('gw.terminal.run_fail_log_empty', '(無失敗 Log 內容)'))}</div>`;
             syncModeButtons();
           } catch (err) {
             if (reqId !== state.ghDetailReqId) return;
-            logBodyEl.innerHTML = `<div style="font-size:12px;color:var(--warn);">${esc(err.message || '載入失敗 Log 時發生錯誤')}</div>`;
+            logBodyEl.innerHTML = `<div style="font-size:12px;color:var(--warn);">${esc(err.message || azuT('gw.terminal.run_fail_log_error', '載入失敗 Log 時發生錯誤'))}</div>`;
           }
           return;
         }
         if (!runViewer.jobId) return;
         logTitleEl.textContent = runViewer.mode === 'step' && runViewer.stepName
           ? `${runViewer.jobName} › ${runViewer.stepName}`
-          : `${runViewer.jobName}（完整 Job Log）`;
+          : azuT('gw.terminal.run_full_job_log_title', { job: runViewer.jobName }, '{job}（完整 Job Log）');
         runViewer.currentText = '';
         syncModeButtons();
-        logBodyEl.innerHTML = `<div style="font-size:12px;color:var(--muted);">${typeof window.azuLoadingHtml === 'function' ? window.azuLoadingHtml('載入執行 Log 中') : '載入執行 Log 中…'}</div>`;
+        logBodyEl.innerHTML = `<div style="font-size:12px;color:var(--muted);">${typeof window.azuLoadingHtml === 'function' ? window.azuLoadingHtml(azuT('gw.terminal.run_job_log_loading', '載入執行 Log 中')) : esc(azuT('gw.terminal.run_job_log_loading', '載入執行 Log 中') + '…')}</div>`;
         try {
           const lr = await fetchJobLogCached(runViewer.jobId);
           if (reqId !== state.ghDetailReqId) return;
@@ -1244,8 +1244,8 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
             } else {
               runViewer.currentText = '';
               logBodyEl.innerHTML = `<div style="font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:8px;align-items:flex-start;">
-                <span>此步驟未產生獨立輸出（可能被略過或合併於上下步驟）。</span>
-                <button type="button" class="azu-btn xs" id="ghFallbackFullLogBtn">切換檢視完整 Job Log</button>
+                <span>${esc(azuT('gw.terminal.run_step_no_output', '此步驟未產生獨立輸出（可能被略過或合併於上下步驟）。'))}</span>
+                <button type="button" class="azu-btn xs" id="ghFallbackFullLogBtn">${esc(azuT('gw.terminal.run_switch_full_log', '切換檢視完整 Job Log'))}</button>
               </div>`;
               const fb = $('ghFallbackFullLogBtn');
               if (fb) fb.onclick = () => { runViewer.mode = 'full'; renderRunRightPane(); };
@@ -1254,12 +1254,12 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
             runViewer.currentText = (lr && lr.log) ? String(lr.log) : '';
             logBodyEl.innerHTML = runViewer.currentText
               ? `<pre class="gw-gh-log-pre">${esc(runViewer.currentText)}</pre>`
-              : '<div style="font-size:12px;color:var(--muted);">(無 Log 內容)</div>';
+              : `<div style="font-size:12px;color:var(--muted);">${esc(azuT('gw.terminal.run_log_empty', '(無 Log 內容)'))}</div>`;
           }
           syncModeButtons();
         } catch (err) {
           if (reqId !== state.ghDetailReqId) return;
-          logBodyEl.innerHTML = `<div style="font-size:12px;color:var(--warn);">${esc(err.message || '載入 Job Log 失敗')}</div>`;
+          logBodyEl.innerHTML = `<div style="font-size:12px;color:var(--warn);">${esc(err.message || azuT('gw.terminal.run_job_log_error', '載入 Job Log 失敗'))}</div>`;
         }
       };
 
@@ -1353,8 +1353,8 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
       );
       const allPills = assetPills.concat(srcPills);
       const emptyMsg = d.isDraft
-        ? '草稿尚未產生 GitHub 原始碼封存，正式發佈後將自動附加 Source code (zip / tar.gz)。'
-        : '無附加資產檔案。';
+        ? azuT('gw.terminal.rel_draft_no_archive', '草稿尚未產生 GitHub 原始碼封存，正式發佈後將自動附加 Source code (zip / tar.gz)。')
+        : azuT('gw.terminal.rel_no_assets', '無附加資產檔案。');
       const assetsHtml = allPills.length
         ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${allPills.join('')}</div>`
         : `<div style="font-size:12px;color:var(--muted);">${emptyMsg}</div>`;
@@ -1362,32 +1362,32 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
       const relTc = d.target_commit || null;
       const relArchiveRef = (relTc && relTc.local_exists && relTc.sha) ? relTc.sha : relTag;
       const relCommitChip = (typeof window.gwRenderCommitChip === 'function' && relTc)
-        ? window.gwRenderCommitChip(relTc, { label: '追蹤 Commit' })
+        ? window.gwRenderCommitChip(relTc, { label: azuT('gw.terminal.rel_track_commit', '追蹤 Commit') })
         : '';
       const draftActHtml = d.isDraft
-        ? `<div class="azu-row" style="gap:6px;"><button type="button" class="azu-btn small primary" id="gwRelPublishDraftBtn" title="將草稿轉為正式發佈">正式發佈</button><button type="button" class="azu-btn small danger" id="gwRelDeleteDraftBtn" title="刪除草稿 Release"><span data-svg="trash"></span><span>刪除草稿</span></button></div>`
-        : '';
+        ? `<div class="azu-row" style="gap:6px;"><button type="button" class="azu-btn small primary" id="gwRelPublishDraftBtn" title="${esc(azuT('gw.terminal.rel_publish_draft_title', '將草稿轉為正式發佈'))}">${esc(azuT('gw.release.publish_confirm_btn', '正式發佈'))}</button><button type="button" class="azu-btn small danger" id="gwRelDeleteBtn" title="${esc(azuT('gw.terminal.rel_delete_draft_title', '刪除草稿 Release'))}"><span data-svg="trash"></span><span>${esc(azuT('gw.terminal.rel_delete_draft_btn', '刪除草稿'))}</span></button></div>`
+        : `<div class="azu-row" style="gap:6px;"><button type="button" class="azu-btn small danger" id="gwRelDeleteBtn" title="${esc(azuT('gw.terminal.rel_delete_title', '刪除 Release 與 Tag'))}"><span data-svg="trash"></span><span>${esc(azuT('gw.terminal.rel_delete_btn', '刪除 Release'))}</span></button></div>`;
       let savedRelBody = String(d.body || '');
       const draftSyncHintHtml = (d.isDraft && d.log_release_updates_draft)
-        ? `<div id="gwRelDraftSyncHint" class="gw-rel-draft-sync-hint" style="display:none;">此處直接更新 GitHub Release 內文；此儲存庫已啟用 update_draft，下次同步 logs/ 時將以本地日誌覆寫。</div>`
+        ? `<div id="gwRelDraftSyncHint" class="gw-rel-draft-sync-hint" style="display:none;">${esc(azuT('gw.terminal.rel_draft_sync_hint', '此處直接更新 GitHub Release 內文；此儲存庫已啟用 update_draft，下次同步 logs/ 時將以本地日誌覆寫。'))}</div>`
         : '';
       const relNotesPaneHtml = [
         `<div class="gw-md-head">`,
         `  <div class="azu-row" style="gap:6px;align-items:center;">`,
         `    <div style="font-size:12px;font-weight:600;">Release Notes</div>`,
-        `    <span id="gwRelNotesDirtyBadge" class="azu-pill warn" style="display:none;font-size:10.5px;">未儲存</span>`,
+        `    <span id="gwRelNotesDirtyBadge" class="azu-pill warn" style="display:none;font-size:10.5px;">${esc(azuT('common.shared.unsaved_2', '未儲存'))}</span>`,
         `  </div>`,
         `  <div class="azu-row" style="gap:4px;">`,
-        `    <button type="button" class="azu-btn small primary" id="gwRelNotesPrevBtn">預覽</button>`,
-        `    <button type="button" class="azu-btn small" id="gwRelNotesEditBtn">原始碼</button>`,
-        `    <button type="button" class="azu-btn small" id="gwRelNotesCopyBtn"><span data-svg="copy"></span><span>複製</span></button>`,
-        `    <button type="button" class="azu-btn small" id="gwRelNotesRevertBtn" style="display:none;">還原</button>`,
-        `    <button type="button" class="azu-btn small primary" id="gwRelNotesSaveBtn" style="display:none;">儲存變更</button>`,
+        `    <button type="button" class="azu-btn small primary" id="gwRelNotesPrevBtn">${esc(azuT('common.shared.preview', '預覽'))}</button>`,
+        `    <button type="button" class="azu-btn small" id="gwRelNotesEditBtn">${esc(azuT('gw.terminal.md_source', '原始碼'))}</button>`,
+        `    <button type="button" class="azu-btn small" id="gwRelNotesCopyBtn"><span data-svg="copy"></span><span>${esc(azuT('common.action.copy', '複製'))}</span></button>`,
+        `    <button type="button" class="azu-btn small" id="gwRelNotesRevertBtn" style="display:none;">${esc(azuT('common.shared.restore', '還原'))}</button>`,
+        `    <button type="button" class="azu-btn small primary" id="gwRelNotesSaveBtn" style="display:none;">${esc(azuT('gw.terminal.rel_save_changes', '儲存變更'))}</button>`,
         `  </div>`,
         `</div>`,
         draftSyncHintHtml,
         `<div id="mdPrev_rel" class="gw-md-preview">${renderMdPreviewHtml(savedRelBody)}</div>`,
-        `<textarea id="mdSrc_rel" class="gw-rel-notes-ta" spellcheck="false" placeholder="輸入 Release Notes (Markdown)…"></textarea>`,
+        `<textarea id="mdSrc_rel" class="gw-rel-notes-ta" spellcheck="false" placeholder="${esc(azuT('gw.terminal.rel_notes_placeholder', '輸入 Release Notes (Markdown)…'))}"></textarea>`,
       ].join('');
       body.innerHTML = [
         `<div style="flex:0 0 auto;display:flex;flex-direction:column;gap:8px;">`
@@ -1398,15 +1398,15 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
           + `<div class="gw-rel-pane">${relNotesPaneHtml}</div>`
           + `<div class="gw-rel-pane gw-rel-pane-right">`
             + `<div class="azu-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;flex:0 0 auto;">`
-              + `<div style="font-size:12px;font-weight:600;">附加資產</div>`
+              + `<div style="font-size:12px;font-weight:600;">${esc(azuT('gw.terminal.rel_assets_title', '附加資產'))}</div>`
               + `<div class="azu-row" style="gap:6px;">`
-                + `<button type="button" class="azu-btn small" id="gwRelArchiveZipBtn">預覽 git archive (zip)</button>`
-                + `<button type="button" class="azu-btn small" id="gwRelArchiveTarBtn">預覽 git archive (tar.gz)</button>`
+                + `<button type="button" class="azu-btn small" id="gwRelArchiveZipBtn">${esc(azuT('gw.terminal.rel_archive_zip_btn', '預覽 git archive (zip)'))}</button>`
+                + `<button type="button" class="azu-btn small" id="gwRelArchiveTarBtn">${esc(azuT('gw.terminal.rel_archive_tar_btn', '預覽 git archive (tar.gz)'))}</button>`
               + `</div>`
             + `</div>`
             + `<div style="flex:0 0 auto;">${assetsHtml}</div>`
             + `<div id="gwRelArchiveBox" class="gw-rel-archive-box">`
-              + `<div class="gw-rel-archive-empty">點擊上方「預覽 git archive (zip / tar.gz)」可即時檢視收錄清單與 export-ignore 排除檔案。</div>`
+              + `<div class="gw-rel-archive-empty">${esc(azuT('gw.terminal.rel_archive_empty_hint', '點擊上方「預覽 git archive (zip / tar.gz)」可即時檢視收錄清單與 export-ignore 排除檔案。'))}</div>`
             + `</div>`
           + `</div>`
         + `</div>`,
@@ -1452,7 +1452,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
       const saveRelNotes = async () => {
         if (!relTa || relSaving || !isRelNotesDirty()) return;
         relSaving = true;
-        if (relSaveBtn) { relSaveBtn.disabled = true; relSaveBtn.textContent = '儲存中…'; }
+        if (relSaveBtn) { relSaveBtn.disabled = true; relSaveBtn.textContent = azuT('gw.terminal.rel_saving', '儲存中…'); }
         if (relRevertBtn) relRevertBtn.disabled = true;
         try {
           const nextNotes = relTa.value;
@@ -1462,15 +1462,15 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
             d.body = savedRelBody;
             if (relPrev) relPrev.innerHTML = renderMdPreviewHtml(savedRelBody);
             syncRelNotesDirtyUi();
-            toast('已更新 Release Notes');
+            toast(azuT('gw.terminal.rel_notes_updated_toast'));
           } else {
-            toast((r && r.error) || '更新 Release Notes 失敗', true);
+            toast((r && r.error) || azuT('gw.terminal.rel_notes_update_failed'), true);
           }
         } catch (err) {
-          toast(err.message || '更新 Release Notes 失敗', true);
+          toast(err.message || azuT('gw.terminal.rel_notes_update_failed'), true);
         } finally {
           relSaving = false;
-          if (relSaveBtn) { relSaveBtn.disabled = false; relSaveBtn.textContent = '儲存變更'; }
+          if (relSaveBtn) { relSaveBtn.disabled = false; relSaveBtn.textContent = azuT('gw.terminal.rel_save_changes', '儲存變更'); }
           if (relRevertBtn) relRevertBtn.disabled = false;
         }
       };
@@ -1484,7 +1484,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
           if (relHlApi) relHlApi.sync();
           if (relPrev) relPrev.innerHTML = renderMdPreviewHtml(savedRelBody);
           syncRelNotesDirtyUi();
-          toast('已還原未儲存的變更');
+          toast(azuT('gw.terminal.rel_notes_reverted_toast'));
         };
       }
       if (relSaveBtn) relSaveBtn.onclick = saveRelNotes;
@@ -1500,8 +1500,8 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
       _ghDetailBeforeClose = async () => {
         if (!isRelNotesDirty()) return true;
         return confirmDialog(
-          '您有尚未儲存的 Release Notes 編輯內容，確定要直接關閉嗎？',
-          { title: '放棄未儲存的 Release Notes？', confirmText: '放棄並關閉', danger: true }
+          azuT('gw.terminal.rel_notes_discard_body'),
+          { title: azuT('gw.terminal.rel_notes_discard_title'), confirmText: azuT('gw.terminal.rel_notes_discard_btn'), danger: true }
         );
       };
       const runRelArchive = async (fmt) => {
@@ -1511,19 +1511,19 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
         const tarBtn = $('gwRelArchiveTarBtn');
         if (zipBtn) zipBtn.classList.toggle('primary', fmt === 'zip');
         if (tarBtn) tarBtn.classList.toggle('primary', fmt === 'tar.gz');
-        box.innerHTML = '<div class="gw-rel-archive-empty">正在執行 git archive 掃描打包內容…</div>';
+        box.innerHTML = `<div class="gw-rel-archive-empty">${esc(azuT('gw.terminal.rel_archive_scanning', '正在執行 git archive 掃描打包內容…'))}</div>`;
         try {
           const ar = await api('/api/git-wb/archive-preview', { target_dir: tgt, ref: relArchiveRef, format: fmt });
           const incLines = (ar.files_sample || []).map(f => `${f.path} (${Math.max(1, Math.round((f.bytes || 0) / 1024))} KB)`);
           const excLines = Array.isArray(ar.excluded_sample) ? ar.excluded_sample.slice() : [];
           let activeCat = 'included';
           box.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:0 0 auto;">`
-            + `<button type="button" class="azu-pill ok gw-archive-pill-btn active" data-arch-cat="included" title="切換檢視收錄檔案清單">收錄 ${ar.total_files || 0} 檔</button>`
-            + `<button type="button" class="azu-pill warn gw-archive-pill-btn" data-arch-cat="excluded" title="切換檢視被 export-ignore 排除的檔案">export-ignore 排除 ${ar.excluded_count || 0} 檔</button>`
-            + `<span class="azu-pill" style="font-size:11px;">壓縮大小 ${Math.max(1, Math.round((ar.archive_bytes || 0) / 1024))} KB</span>`
+            + `<button type="button" class="azu-pill ok gw-archive-pill-btn active" data-arch-cat="included" title="${esc(azuT('gw.terminal.rel_archive_included_title', '切換檢視收錄檔案清單'))}">${esc(azuT('gw.terminal.rel_archive_included_pill', { count: ar.total_files || 0 }, '收錄 {count} 檔'))}</button>`
+            + `<button type="button" class="azu-pill warn gw-archive-pill-btn" data-arch-cat="excluded" title="${esc(azuT('gw.terminal.rel_archive_excluded_title', '切換檢視被 export-ignore 排除的檔案'))}">${esc(azuT('gw.terminal.rel_archive_excluded_pill', { count: ar.excluded_count || 0 }, 'export-ignore 排除 {count} 檔'))}</button>`
+            + `<span class="azu-pill" style="font-size:11px;">${esc(azuT('gw.terminal.rel_archive_size_pill', { kb: Math.max(1, Math.round((ar.archive_bytes || 0) / 1024)) }, '壓縮大小 {kb} KB'))}</span>`
             + `</div>`
             + `<div class="azu-row" style="gap:6px;align-items:center;flex:0 0 auto;">`
-              + `<input id="gwRelArchiveFilter" class="azu-input mono" style="flex:1;min-width:140px;font-size:11.5px;padding:4px 8px;" placeholder="篩選檔案路徑…" autocomplete="off" />`
+              + `<input id="gwRelArchiveFilter" class="azu-input mono" style="flex:1;min-width:140px;font-size:11.5px;padding:4px 8px;" placeholder="${esc(azuT('gw.terminal.rel_archive_filter_placeholder', '篩選檔案路徑…'))}" autocomplete="off" />`
               + `<span id="gwRelArchiveCount" class="mono" style="font-size:11px;color:var(--muted);white-space:nowrap;"></span>`
             + `</div>`
             + `<div class="mono" style="font-size:11px;color:var(--muted);flex:0 0 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(ar.command || '')}">${esc(ar.command || '')}</div>`
@@ -1536,9 +1536,9 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
             const totalCount = activeCat === 'excluded' ? (ar.excluded_count || srcLines.length) : (ar.total_files || srcLines.length);
             const q = String((fltInp && fltInp.value) || '').trim().toLowerCase();
             const shown = q ? srcLines.filter(ln => ln.toLowerCase().includes(q)) : srcLines;
-            if (cntEl) cntEl.textContent = q ? `${shown.length} / ${totalCount}` : `${totalCount} 檔`;
+            if (cntEl) cntEl.textContent = q ? `${shown.length} / ${totalCount}` : azuT('gw.terminal.rel_archive_count', { count: totalCount }, '{count} 檔');
             if (preEl) {
-              const emptyTxt = q ? '(查無符合篩選條件的檔案)' : (activeCat === 'excluded' ? '(無被 export-ignore 排除的追蹤檔案)' : '(無收錄檔案)');
+              const emptyTxt = q ? azuT('gw.terminal.rel_archive_filter_empty', '(查無符合篩選條件的檔案)') : (activeCat === 'excluded' ? azuT('gw.terminal.rel_archive_no_excluded', '(無被 export-ignore 排除的追蹤檔案)') : azuT('gw.terminal.rel_archive_no_included', '(無收錄檔案)'));
               preEl.textContent = shown.length ? shown.join('\n') : emptyTxt;
             }
           };
@@ -1552,7 +1552,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
           if (fltInp) fltInp.oninput = renderArchList;
           renderArchList();
         } catch (err) {
-          box.innerHTML = `<div class="gw-rel-archive-empty" style="color:var(--danger);">${esc(err.message || 'git archive 預覽失敗')}</div>`;
+          box.innerHTML = `<div class="gw-rel-archive-empty" style="color:var(--danger);">${esc(err.message || azuT('gw.terminal.rel_archive_failed', 'git archive 預覽失敗'))}</div>`;
         }
       };
       if ($('gwRelArchiveZipBtn')) $('gwRelArchiveZipBtn').onclick = () => runRelArchive('zip');
@@ -1562,8 +1562,8 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
         pubDraftBtn.onclick = async () => {
           if (isRelNotesDirty()) {
             const ok = await confirmDialog(
-              '目前編輯中的 Release Notes 尚未儲存至 GitHub。確定要直接以遠端舊版內容正式發佈嗎？',
-              { title: '尚有未儲存的 Release Notes', confirmText: '仍要發佈', danger: true }
+              azuT('gw.terminal.rel_notes_publish_dirty_body'),
+              { title: azuT('gw.terminal.rel_notes_publish_dirty_title'), confirmText: azuT('gw.terminal.rel_notes_publish_dirty_btn'), danger: true }
             );
             if (!ok) return;
           }
@@ -1576,13 +1576,16 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
           }
         };
       }
-      const delDraftBtn = $('gwRelDeleteDraftBtn');
-      if (delDraftBtn && d.isDraft) {
-        delDraftBtn.onclick = async () => {
-          if (typeof window.gwDeleteDraftRelease === 'function') {
-            await window.gwDeleteDraftRelease(relTag, delDraftBtn, () => {
-              state.ghDetailCache.delete(cacheKey);
-              closeGhDetailModal(true);
+      const delRelBtn = $('gwRelDeleteBtn');
+      if (delRelBtn) {
+        delRelBtn.onclick = async () => {
+          if (typeof window.gwDeleteRelease === 'function') {
+            await window.gwDeleteRelease(relTag, delRelBtn, {
+              isDraft: Boolean(d.isDraft),
+              onDeleted: () => {
+                state.ghDetailCache.delete(cacheKey);
+                closeGhDetailModal(true);
+              },
             });
           }
         };
@@ -1605,7 +1608,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
         `<div style="font-size:12px;color:var(--muted);" class="mono">${esc(d.headRefName || '')} → ${esc(d.baseRefName || '')} · +${esc(d.additions || 0)} / -${esc(d.deletions || 0)} (${esc(d.changedFiles || 0)} files)</div>`,
         (typeof window.gwRenderCommitChip === 'function' ? window.gwRenderCommitChip(d.target_commit || (d.headRefOid ? { ref: d.headRefName || '', sha: d.headRefOid, short: String(d.headRefOid).slice(0, 7), is_branch: Boolean(d.headRefName), local_exists: true } : null), { label: 'Head Commit' }) : ''),
         checksHtml ? `<div style="font-size:12px;font-weight:600;">CI Checks</div>${checksHtml}` : '',
-        buildMdDetailHtml('PR 說明', d.body || '', 'pr'),
+        buildMdDetailHtml(azuT('gw.terminal.pr_desc_title', 'PR 說明'), d.body || '', 'pr'),
       ].join('');
       wireMdDetailControls(body, { pr: d.body || '' });
       state.ghDetailOpenCtx = { kind: 'pr', ref: String(d.number || ref), title: title || `PR #${d.number || ref}`, extraDate, presetUrl: d.url || presetUrl, state: String(d.state || ''), isDraft: Boolean(d.isDraft), checksSig: _prChecksSig(d.statusCheckRollup) };
@@ -1615,17 +1618,17 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
       const used = Array.isArray(d.used_in) ? d.used_in : [];
       body.innerHTML = [
         `<div style="font-size:12px;color:var(--muted);" class="mono">Secret: ${esc(d.name || ref)}${extraDate ? ' · Updated: ' + esc(extraDate) : ''}</div>`,
-        `<div style="font-size:12px;font-weight:600;">引用此 Secret 的 Workflow 檔案</div>`,
+        `<div style="font-size:12px;font-weight:600;">${esc(azuT('gw.terminal.secret_wf_refs_title', '引用此 Secret 的 Workflow 檔案'))}</div>`,
         used.length
           ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${used.map(u => `<code class="azu-pill ok" style="font-size:11px;">${esc(u)}</code>`).join('')}</div>`
-          : `<div style="font-size:12px;color:var(--muted);">目前本機 .github/workflows/ 中未偵測到直接引用。</div>`,
-        `<div style="font-size:11.5px;color:var(--muted);">基於 GitHub 安全機制，已寫入的 Secret 僅可覆寫或查詢名稱，無法讀取明文值。</div>`,
+          : `<div style="font-size:12px;color:var(--muted);">${esc(azuT('gw.terminal.secret_wf_refs_none', '目前本機 .github/workflows/ 中未偵測到直接引用。'))}</div>`,
+        `<div style="font-size:11.5px;color:var(--muted);">${esc(azuT('gw.terminal.secret_security_hint', '基於 GitHub 安全機制，已寫入的 Secret 僅可覆寫或查詢名稱，無法讀取明文值。'))}</div>`,
       ].join('');
     }
   } catch (err) {
     if (reqId !== state.ghDetailReqId) return;
     if (silent) throw err;
-    body.innerHTML = `<div style="padding:12px;color:var(--err);font-size:12.5px;">${esc(err.message || '載入細項失敗')}</div>`;
+    body.innerHTML = `<div style="padding:12px;color:var(--err);font-size:12.5px;">${esc(err.message || azuT('gw.terminal.detail_load_failed', '載入細項失敗'))}</div>`;
   }
 }
 

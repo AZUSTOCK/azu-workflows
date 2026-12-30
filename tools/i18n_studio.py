@@ -49,12 +49,16 @@ _JS_PATTERN_RE = re.compile(r"\bre\s*:\s*/((?:\\.|[^/\n])+)/")
 _LOCALE_CODE_RE = re.compile(r"^[a-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})?$")
 _LOCALE_DIR_CANDIDATES = (
     "locales", "locale", "i18n",
+    "tools/locales",
     "src/locales", "src/locale", "src/i18n",
     "public/locales", "assets/locales",
 )
 _LOCALE_SRC_EXTS = {".html", ".js", ".jsx", ".ts", ".tsx", ".vue"}
 _LOCALE_T_CALL_RE = re.compile(
-    r"""(?:\$t|\bi18n\.t|\bt)\s*\(\s*(?:"([A-Za-z0-9_.:-]+)"|'([A-Za-z0-9_.:-]+)')"""
+    r"""(?:\bazuT|\$t|\bi18n\.t|\bt)\s*\(\s*(?:"([A-Za-z0-9_.:-]+)"|'([A-Za-z0-9_.:-]+)')"""
+)
+_LOCALE_DATA_I18N_RE = re.compile(
+    r"""\bdata-i18n(?:-[a-z-]+)?\s*=\s*(?:"([A-Za-z0-9_.-]+)"|'([A-Za-z0-9_.-]+)')"""
 )
 
 
@@ -227,7 +231,17 @@ def _scan_locales_json_project(root: Path, info: dict) -> tuple[list[dict], int]
             continue
         for m in _LOCALE_T_CALL_RE.finditer(txt):
             key = (m.group(1) or m.group(2) or "").strip()
-            if len(key) < 2 or key in seen_k:
+            if len(key) < 2 or key in seen_k or key.endswith("."):
+                continue
+            if info.get("dict_rel") == "tools/locales" and "." not in key:
+                continue
+            sig = (key, "missing-key")
+            if sig not in seen_m:
+                seen_m.add(sig)
+                missing.append({"text": key, "source": rel, "kind": "missing-key", "direction": "locale_key"})
+        for m in _LOCALE_DATA_I18N_RE.finditer(txt):
+            key = (m.group(1) or m.group(2) or "").strip()
+            if "." not in key or key in seen_k:
                 continue
             sig = (key, "missing-key")
             if sig not in seen_m:
@@ -248,9 +262,14 @@ def _scan_missing_ja(packs: dict, missing: list[dict]) -> None:
 
 
 
-def detect_project_i18n(target_root: Path = ROOT_DIR) -> dict:
-    """Detect whether target_root uses azu_packs (tools/i18n_packs.json) or a phrase-table JS/JSON file."""
+def detect_project_i18n(target_root: Path = ROOT_DIR, source_mode: str = "") -> dict:
+    """Detect whether target_root uses azu_packs, locales_json_dir, or a phrase-table JS/JSON file."""
     root = Path(target_root).resolve()
+    sm = str(source_mode or "").strip().lower()
+    if sm == "locales":
+        loc_dir = _detect_locales_json_dir(root)
+        if loc_dir:
+            return loc_dir
     packs_p = root / PACKS_REL
     if packs_p.is_file() or root == ROOT_DIR.resolve():
         return {"mode": "azu_packs", "dict_rel": PACKS_REL, "dict_path": packs_p}
@@ -439,8 +458,8 @@ def _iter_phrase_project_sources(root: Path, dict_rel: str) -> tuple[list[str], 
     return html_rels, js_rels
 
 
-def load_packs(wf_root: Path = ROOT_DIR) -> dict:
-    info = detect_project_i18n(wf_root)
+def load_packs(wf_root: Path = ROOT_DIR, source_mode: str = "") -> dict:
+    info = detect_project_i18n(wf_root, source_mode=source_mode)
     if info["mode"] == "phrase_table_js":
         raw = info["dict_path"].read_text(encoding="utf-8")
         return _phrase_table_to_packs(_extract_phrase_table_from_js(raw))
@@ -840,11 +859,72 @@ def _scan_en_tr_calls(js: str, emit) -> None:
 
 _BILINGUAL_SEARCH_KEYS_RE = re.compile(r"\bkeys\s*:\s*['\"][^'\"\n]*['\"]")
 _ADD_BTN_ACT_KEYS_RE = re.compile(r"(\baddBtnAct\s*\(\s*[^,]+,[^,]+,[^,]+,\s*)['\"][^'\"\n]*['\"]")
+_AZU_T_HEAD_RE = re.compile(r"""\bazuT\s*\(\s*['"][a-z0-9_]+(?:\.[a-z0-9_]+)+['"]\s*,\s*""")
+
+
+def _strip_azu_t_fallbacks(js: str) -> str:
+    """Replace fallback string literals in azuT(key, [paramsObj,] 'fallback') with '' even when paramsObj contains nested {}."""
+    out = []
+    pos = 0
+    n = len(js)
+    for m in _AZU_T_HEAD_RE.finditer(js):
+        if m.start() < pos:
+            continue
+        i = m.end()
+        if i < n and js[i] == '{':
+            depth = 1
+            j = i + 1
+            in_q = None
+            while j < n and depth > 0:
+                ch = js[j]
+                if in_q:
+                    if ch == '\\':
+                        j += 2
+                        continue
+                    if ch == in_q:
+                        in_q = None
+                    j += 1
+                    continue
+                if ch in ("'", '"', '`'):
+                    in_q = ch
+                elif ch == '{':
+                    depth += 1
+                elif ch == '}':
+                    depth -= 1
+                j += 1
+            while j < n and js[j] in ' \t\r\n':
+                j += 1
+            if j < n and js[j] == ',':
+                j += 1
+                while j < n and js[j] in ' \t\r\n':
+                    j += 1
+                i = j
+        if i < n and js[i] in ("'", '"'):
+            q = js[i]
+            j = i + 1
+            while j < n:
+                if js[j] == '\\':
+                    j += 2
+                    continue
+                if js[j] == q:
+                    j += 1
+                    break
+                if js[j] == '\n':
+                    break
+                j += 1
+            if j <= n and js[j - 1] == q:
+                out.append(js[pos:i])
+                out.append("''")
+                pos = j
+    out.append(js[pos:])
+    return ''.join(out)
 
 
 def _scan_script(js: str, emit) -> None:
     page_covered = _extract_page_messages(js)
-    js_clean = _ADD_BTN_ACT_KEYS_RE.sub(r"\1''", _BILINGUAL_SEARCH_KEYS_RE.sub("keys: ''", js))
+    js_clean = _strip_azu_t_fallbacks(
+        _ADD_BTN_ACT_KEYS_RE.sub(r"\1''", _BILINGUAL_SEARCH_KEYS_RE.sub("keys: ''", js)),
+    )
     for raw, plus_before, plus_after in _iter_js_literals(js_clean):
         text = _unescape_js(raw)
         if not CJK_RE.search(text):
@@ -1213,9 +1293,9 @@ def _normalize_packs(payload: dict) -> dict:
     return clean
 
 
-def preview_save_packs(payload: dict, wf_root: Path = ROOT_DIR) -> dict:
+def preview_save_packs(payload: dict, wf_root: Path = ROOT_DIR, source_mode: str = "") -> dict:
     root = Path(wf_root)
-    info = detect_project_i18n(root)
+    info = detect_project_i18n(root, source_mode=source_mode)
     p = info["dict_path"]
     old_text = p.read_text(encoding="utf-8") if p.is_file() else None
     if info["mode"] == "phrase_table_js":
@@ -1243,9 +1323,9 @@ def preview_save_packs(payload: dict, wf_root: Path = ROOT_DIR) -> dict:
     return {"ok": True, "diff": diff, "files": [diff] if diff["has_changes"] else []}
 
 
-def save_packs(payload: dict, wf_root: Path = ROOT_DIR) -> dict:
+def save_packs(payload: dict, wf_root: Path = ROOT_DIR, source_mode: str = "") -> dict:
     root = Path(wf_root)
-    info = detect_project_i18n(root)
+    info = detect_project_i18n(root, source_mode=source_mode)
     p = info["dict_path"]
     if info["mode"] == "locales_json_dir":
         store = backup_store.BackupStore(root / ".azu-backups", "i18n_locales", max_backups=5)
@@ -1322,10 +1402,10 @@ TOOL_GROUP_DEFS = [
 ]
 
 
-def build_tool_index(packs: dict, wf_root: Path = ROOT_DIR) -> dict:
+def build_tool_index(packs: dict, wf_root: Path = ROOT_DIR, source_mode: str = "") -> dict:
     """Map each zh_to_en key to the list of tool group IDs where it appears."""
     root = Path(wf_root)
-    info = detect_project_i18n(root)
+    info = detect_project_i18n(root, source_mode=source_mode)
     if info["mode"] in ("phrase_table_js", "phrase_table_json", "locales_json_dir"):
         if info["mode"] == "locales_json_dir":
             all_rels = _iter_locale_project_sources(root, info["dict_rel"])
@@ -1380,6 +1460,8 @@ def _collect_unused_corpus(root: Path, info: dict) -> str:
     rels: list[str] = []
     if info["mode"] == "locales_json_dir":
         rels = _iter_locale_project_sources(root, info["dict_rel"])
+        if (root / "tools" / "tool_scaffolder.py").is_file() and "tools/tool_scaffolder.py" not in rels:
+            rels.append("tools/tool_scaffolder.py")
     elif info["mode"] in ("phrase_table_js", "phrase_table_json"):
         html_rels, js_rels = _iter_phrase_project_sources(root, info["dict_rel"])
         rels = html_rels + js_rels
@@ -1481,12 +1563,12 @@ def _aho_corasick_find_present(corpus: str, keys: list[str]) -> set[str]:
     return found
 
 
-def scan_unused(packs: dict | None = None, wf_root: Path = ROOT_DIR) -> list[dict]:
+def scan_unused(packs: dict | None = None, wf_root: Path = ROOT_DIR, source_mode: str = "") -> list[dict]:
     """Find zh_to_en / en_to_ja dictionary entries not referenced anywhere in project sources."""
     root = Path(wf_root)
-    info = detect_project_i18n(root)
+    info = detect_project_i18n(root, source_mode=source_mode)
     if packs is None:
-        packs = load_packs(root)
+        packs = load_packs(root, source_mode=source_mode)
     corpus = _collect_unused_corpus(root, info)
     unused: list[dict] = []
 
@@ -1514,6 +1596,10 @@ def scan_unused(packs: dict | None = None, wf_root: Path = ROOT_DIR) -> list[dic
             if not key:
                 continue
             if key not in present:
+                if info["mode"] == "locales_json_dir" and ".dict." in key:
+                    sub = key.split(".dict.", 1)[1]
+                    if f'"{sub}"' in corpus or f"'{sub}'" in corpus:
+                        continue
                 unused.append({
                     "section": "zh_to_en",
                     "key": key,
@@ -1537,29 +1623,37 @@ def scan_unused(packs: dict | None = None, wf_root: Path = ROOT_DIR) -> list[dic
 
 def handle_i18n_get(sub_path: str, wf_root: Path = ROOT_DIR, qs: dict | None = None) -> dict | None:
     target_param = ((qs or {}).get("target_dir") or [""])[0]
+    source_mode = ((qs or {}).get("source_mode") or [""])[0].strip().lower()
     target_root, is_builtin = _resolve_target_root(target_param, wf_root)
     if sub_path == "/api/i18n-studio/state":
-        info = detect_project_i18n(target_root)
+        info = detect_project_i18n(target_root, source_mode=source_mode)
         has_dict = info["dict_path"].is_dir() if info["mode"] == "locales_json_dir" else info["dict_path"].is_file()
         if not is_builtin and not has_dict:
             raise ValueError(
                 "No supported i18n dictionary found in target folder "
                 "(expected tools/i18n_packs.json, locales/*.json, or a JS file with AZU_I18N_PHRASES_START/END markers)."
             )
-        packs = load_packs(target_root)
-        ti = build_tool_index(packs, target_root)
+        avail_modes: list[str] = []
+        if _detect_locales_json_dir(target_root):
+            avail_modes.append("locales")
+        if (target_root / PACKS_REL).is_file():
+            avail_modes.append("packs")
+        packs = load_packs(target_root, source_mode=source_mode)
+        ti = build_tool_index(packs, target_root, source_mode=source_mode)
         return {
             "ok": True,
             "packs": packs,
             "packs_path": info["dict_rel"],
             "project_mode": info["mode"],
+            "source_mode": "locales" if info["mode"] == "locales_json_dir" else "packs",
+            "available_modes": avail_modes,
             "target_dir": "" if is_builtin else str(target_root),
             "project_name": target_root.name,
             "tool_groups": ti["groups"],
             "tool_index": ti["index"],
         }
     if sub_path == "/api/i18n-studio/scan":
-        info = detect_project_i18n(target_root)
+        info = detect_project_i18n(target_root, source_mode=source_mode)
         if info["mode"] in ("phrase_table_js", "phrase_table_json"):
             items, scanned_files = _scan_phrase_table_project(target_root, info)
         elif info["mode"] == "locales_json_dir":
@@ -1572,7 +1666,7 @@ def handle_i18n_get(sub_path: str, wf_root: Path = ROOT_DIR, qs: dict | None = N
                 if (target_root / "tools").is_dir() else len(SCAN_HTML_FILES)
             )
             scanned_files = html_cnt + 5
-        unused = scan_unused(load_packs(target_root), target_root)
+        unused = scan_unused(load_packs(target_root, source_mode=source_mode), target_root, source_mode=source_mode)
         affected = len({it.get("source") for it in items if it.get("source")})
         summary = {
             "scanned_files": scanned_files,
@@ -1594,10 +1688,11 @@ def handle_i18n_get(sub_path: str, wf_root: Path = ROOT_DIR, qs: dict | None = N
 
 def handle_i18n_post(sub_path: str, body: dict, wf_root: Path = ROOT_DIR) -> dict | None:
     target_root, _ = _resolve_target_root(body.get("target_dir"), wf_root)
+    source_mode = str(body.get("source_mode") or "").strip().lower()
     if sub_path == "/api/i18n-studio/preview":
-        return preview_save_packs(body.get("packs") or body, wf_root=target_root)
+        return preview_save_packs(body.get("packs") or body, wf_root=target_root, source_mode=source_mode)
     if sub_path == "/api/i18n-studio/save":
-        return save_packs(body.get("packs") or body, wf_root=target_root)
+        return save_packs(body.get("packs") or body, wf_root=target_root, source_mode=source_mode)
     return None
 
 

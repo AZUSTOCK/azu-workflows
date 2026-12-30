@@ -33,12 +33,12 @@
     const lbl = $('saveSvgLabel');
     const cur = ($('editKey').value || '').trim();
     if (state.selectedKey && cur && cur !== state.selectedKey) {
-      hint.textContent = `改名：${state.selectedKey} → ${cur}`;
+      hint.textContent = azuT('svg.rename', { p1: state.selectedKey, p2: cur }, '改名：{p1} → {p2}');
       hint.style.display = '';
-      lbl.textContent = '改名並寫入';
+      lbl.textContent = azuT('svg.rename_save', '改名並寫入');
     } else {
       hint.style.display = 'none';
-      lbl.textContent = '寫入 svgs.json';
+      lbl.textContent = azuT('svg.save_to_svgs_json', '寫入 svgs.json');
     }
   }
 
@@ -55,14 +55,14 @@
     const box = $('livePreview');
     const title = $('previewTitle');
     if (state.isArray) {
-      title.textContent = `多圖示組獨立預覽（共 ${state.variants.length} 款 · 點擊定位）`;
+      title.textContent = azuT('svg.multi_icon_variant_preview_variants', { p1: state.variants.length }, '多圖示組獨立預覽（共 {p1} 款 · 點擊定位）');
       box.classList.add('is-multi');
       box.innerHTML = state.variants.map((v, i) => {
         const s = safeSvgHtml(v);
         const stage = s
           ? `<span class="sz-sm">${s}</span><span class="sz-md">${s}</span><span class="sz-lg">${s}</span>`
-          : '<span style="font-size:11px;color:var(--muted);">空白</span>';
-        return `<div class="arr-card" data-vidx="${i}" title="點擊聚焦左側變體 #${i + 1}">`
+          : '<span style="font-size:11px;color:var(--muted);">' + azuT('svg.empty', '空白') + '</span>';
+        return `<div class="arr-card" data-vidx="${i}" title="${esc(azuT('svg.click_focus_variant', { p1: i + 1 }, '點擊聚焦左側變體 #{p1}'))}">`
           + `<div class="arr-card-head"><span class="arr-idx">#${i + 1}</span><span class="arr-size-hint">16 / 28 / 48px</span></div>`
           + `<div class="arr-stage">${stage}</div>`
           + `</div>`;
@@ -83,7 +83,7 @@
       return;
     }
     box.classList.remove('is-multi');
-    title.textContent = '即時尺寸預覽（16px / 28px / 48px）';
+    title.textContent = azuT('svg.live_size_preview_16px_28px_48px', '即時尺寸預覽（16px / 28px / 48px）');
     const safe = safeSvgHtml($('editSvg').value);
     box.innerHTML = `<span class="sz-sm">${safe}</span><span class="sz-md">${safe}</span><span class="sz-lg">${safe}</span>`;
   }
@@ -107,12 +107,12 @@
             <span class="variant-thumb">${safeSvgHtml(v)}</span>
           </div>
           <div class="variant-actions">
-            <button type="button" class="azu-btn small v-up" ${i === 0 ? 'disabled' : ''} title="上移">${azuSvg("arrowUp", "12px", "↑")}</button>
-            <button type="button" class="azu-btn small v-down" ${i === state.variants.length - 1 ? 'disabled' : ''} title="下移">${azuSvg("arrowDown", "12px", "↓")}</button>
-            <button type="button" class="azu-btn small danger v-del" ${state.variants.length <= 1 ? 'disabled' : ''} title="移除此變體">${azuSvg("x", "12px", "×")}</button>
+            <button type="button" class="azu-btn small v-up" ${i === 0 ? 'disabled' : ''} title="${azuT('common.shared.move_up', '上移')}">${azuSvg("arrowUp", "12px", "↑")}</button>
+            <button type="button" class="azu-btn small v-down" ${i === state.variants.length - 1 ? 'disabled' : ''} title="${azuT('common.shared.move_down', '下移')}">${azuSvg("arrowDown", "12px", "↓")}</button>
+            <button type="button" class="azu-btn small danger v-del" ${state.variants.length <= 1 ? 'disabled' : ''} title="${azuT('svg.remove_variant', '移除此變體')}">${azuSvg("x", "12px", "×")}</button>
           </div>
         </div>
-        <textarea class="azu-textarea mono v-input" rows="2" placeholder="貼上變體 #${i + 1} 的純 SVG 原始碼…">${esc(v)}</textarea>
+        <textarea class="azu-textarea mono v-input" rows="2" placeholder="${esc(azuT('svg.paste_variant_svg_ph', { p1: i + 1 }, '貼上變體 #{p1} 的純 SVG 原始碼…'))}">${esc(v)}</textarea>
       </div>
     `).join('');
 
@@ -170,9 +170,9 @@
     const refBox = $('refBox');
     if (it) {
       if (it.refs && it.refs.length) {
-        refBox.innerHTML = `<div>引用位置（${it.ref_count} 檔）：</div><ul class="ref-list">${it.refs.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`;
+        refBox.innerHTML = `<div>${esc(azuT('svg.ref_locations_hdr', { p1: it.ref_count }, '引用位置（{p1} 檔）：'))}</div><ul class="ref-list">${it.refs.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`;
       } else {
-        refBox.innerHTML = '<span style="color:var(--muted);">目前尚未被程式碼或文章引用（可保留作為備用圖示）。</span>';
+        refBox.innerHTML = '<span style="color:var(--muted);">' + azuT('svg.not_currently_referenced_in_code_or', '目前尚未被程式碼或文章引用（可保留作為備用圖示）。') + '</span>';
       }
     } else {
       refBox.textContent = '';
@@ -196,18 +196,18 @@
       if (!q) return true;
       return it.key.toLowerCase().includes(q) || (it.refs || []).some(r => r.toLowerCase().includes(q));
     });
-    $('gridCount').textContent = `（顯示 ${list.length} / ${state.items.length}）`;
+    $('gridCount').textContent = azuT('svg.showing', { p1: list.length, p2: state.items.length }, '（顯示 {p1} / {p2}）');
     const grid = $('svgGrid');
     if (!list.length) {
-      grid.innerHTML = '<div style="grid-column:1/-1;padding:18px;text-align:center;color:var(--muted);">沒有符合條件的圖示。</div>';
+      grid.innerHTML = '<div style="grid-column:1/-1;padding:18px;text-align:center;color:var(--muted);">' + azuT('svg.no_matching_icons', '沒有符合條件的圖示。') + '</div>';
       return;
     }
     grid.innerHTML = list.map(it => {
       const refBadge = it.used
-        ? `<span class="azu-pill ok" style="font-size:10px;padding:1px 6px;">${it.ref_count} 檔引用</span>`
-        : `<span class="azu-pill" style="font-size:10px;padding:1px 6px;">未引用</span>`;
+        ? `<span class="azu-pill ok" style="font-size:10px;padding:1px 6px;">${esc(azuT('svg.ref_count_pill', { p1: it.ref_count }, '{p1} 檔引用'))}</span>`
+        : `<span class="azu-pill" style="font-size:10px;padding:1px 6px;">${azuT('svg.unreferenced', '未引用')}</span>`;
       const arrBadge = it.is_array
-        ? `<span class="azu-pill" style="font-size:10px;padding:1px 5px;">${(it.variants || []).length} 款</span>`
+        ? `<span class="azu-pill" style="font-size:10px;padding:1px 5px;">${esc(azuT('svg.variant_count_pill', { p1: (it.variants || []).length }, '{p1} 款'))}</span>`
         : '';
       return `
       <div class="svg-card${it.key === state.selectedKey ? ' active' : ''}" data-key="${esc(it.key)}">
@@ -222,7 +222,7 @@
     grid.querySelectorAll('.svg-card').forEach(card => {
       card.onclick = async () => {
         if (state.dirty) {
-          const ok = await window.azuConfirm('目前編輯內容尚未儲存，確定要放棄未儲存變更並切換嗎？');
+          const ok = await window.azuConfirm(azuT('svg.you_have_unsaved_edits_discard_unsav', '目前編輯內容尚未儲存，確定要放棄未儲存變更並切換嗎？'));
           if (!ok) return;
         }
         if (state.selectedKey === card.dataset.key) {
@@ -238,9 +238,9 @@
   function updateUnusedModalCount() {
     const checks = Array.from(document.querySelectorAll('#unusedList input[type="checkbox"]:checked'));
     const n = checks.length;
-    $('unusedSelCount').textContent = `已選 ${n} 項`;
+    $('unusedSelCount').textContent = azuT('svg.selected', { p1: n }, '已選 {p1} 項');
     const btn = $('unusedConfirmDelBtn');
-    btn.textContent = `刪除已選項目 (${n})`;
+    btn.textContent = azuT('svg.delete_selected', { p1: n }, '刪除已選項目 ({p1})');
     btn.disabled = n === 0;
   }
 
@@ -253,7 +253,7 @@
         <span class="unused-thumb">${renderCardPreview(it)}</span>
         <span style="flex:1;min-width:0;">
           <div class="svg-key">${esc(it.key)}</div>
-          <div style="font-size:11px;color:var(--muted);">${it.is_array ? `多圖示組（${(it.variants || []).length} 款） · ` : ''}${it.bytes} B</div>
+          <div style="font-size:11px;color:var(--muted);">${it.is_array ? azuT('svg.multi_icon_group', { p1: (it.variants || []).length }, '多圖示組（{p1} 款） ·') : ''}${it.bytes} B</div>
         </span>
       </label>
     `).join('');
@@ -280,16 +280,16 @@
       else { b.style.display = 'none'; }
       const s = r.summary || {};
       $('statsRow').innerHTML = `
-        <div class="azu-stat"><b>${s.total || 0}</b><span>總圖示數</span></div>
-        <div class="azu-stat"><b>${s.used || 0}</b><span>已引用</span></div>
-        <div class="azu-stat"><b>${s.unused || 0}</b><span>未引用</span></div>
-        <div class="azu-stat"><b>${s.missing_refs || 0}</b><span>缺漏引用</span></div>
+        <div class="azu-stat"><b>${s.total || 0}</b><span>${azuT('svg.total_icons', '總圖示數')}</span></div>
+        <div class="azu-stat"><b>${s.used || 0}</b><span>${azuT('svg.referenced', '已引用')}</span></div>
+        <div class="azu-stat"><b>${s.unused || 0}</b><span>${azuT('svg.unreferenced', '未引用')}</span></div>
+        <div class="azu-stat"><b>${s.missing_refs || 0}</b><span>${azuT('svg.missing_refs', '缺漏引用')}</span></div>
         <div class="azu-stat"><b>${s.inline_svgs || 0}</b><span>Inline SVG</span></div>
       `;
       $('cleanUnusedBtn').style.display = (s.unused || 0) > 0 ? '' : 'none';
       const alertParts = [];
-      if (s.missing_refs) alertParts.push(`缺漏 Key：${s.missing_refs} 處`);
-      if (s.inline_svgs) alertParts.push(`Inline SVG：${s.inline_svgs} 處`);
+      if (s.missing_refs) alertParts.push(azuT('svg.missing_keys', { p1: s.missing_refs }, '缺漏 Key：{p1} 處'));
+      if (s.inline_svgs) alertParts.push(azuT('svg.inline_svg', { p1: s.inline_svgs }, 'Inline SVG：{p1} 處'));
       $('auditAlerts').textContent = alertParts.join(' · ');
       renderGrid();
       if (state.selectedKey) {
@@ -297,27 +297,27 @@
         if (cur) selectItem(cur);
       }
     } catch (err) {
-      toast(err.message || '掃描失敗', true);
+      toast(err.message || azuT('common.shared.scan_failed', '掃描失敗'), true);
     }
   }
 
   $('copyMdBtn').onclick = async () => {
     const r = state.lastReport;
-    if (!r) { toast('請先執行掃描', true); return; }
+    if (!r) { toast(azuT('common.shared.please_run_a_scan_first', '請先執行掃描'), true); return; }
     const s = r.summary || {};
     const unused = (r.items || []).filter(x => !x.used).map(x => '`' + x.key + '`');
     const md = [
-      `## SVG 圖示稽核報告 (${r.registry_rel || 'svgs.json'})`,
-      `- 總計：${s.total || 0}｜已引用：${s.used || 0}｜未引用：${s.unused || 0}｜缺漏引用：${s.missing_refs || 0}｜Inline SVG：${s.inline_svgs || 0}`,
-      unused.length ? `- 未引用 Key：${unused.join(', ')}` : '- 未引用 Key：無',
+      azuT('svg.svg_icon_audit_report', { p1: r.registry_rel || 'svgs.json' }, '## SVG 圖示稽核報告 ({p1})'),
+      azuT('svg.total_used_unused_missing_inline_svg', { p1: s.total || 0, p2: s.used || 0, p3: s.unused || 0, p4: s.missing_refs || 0, p5: s.inline_svgs || 0 }, '- 總計：{p1}｜已引用：{p2}｜未引用：{p3}｜缺漏引用：{p4}｜Inline SVG：{p5}'),
+      unused.length ? azuT('svg.unused_keys', { p1: unused.join(', ') }, '- 未引用 Key：{p1}') : azuT('svg.unreferenced_keys_none', '- 未引用 Key：無'),
     ].join('\n');
     const ok = await window.azuCopyText(md);
-    toast(ok ? '已複製 Markdown 報告' : '無法存取剪貼簿', !ok);
+    toast(ok ? azuT('common.msg.copied_markdown_report', '已複製 Markdown 報告') : azuT('common.shared.unable_to_access_clipboard', '無法存取剪貼簿'), !ok);
   };
   $('dlJsonBtn').onclick = () => {
-    if (!state.lastReport) { toast('請先執行掃描', true); return; }
+    if (!state.lastReport) { toast(azuT('common.shared.please_run_a_scan_first', '請先執行掃描'), true); return; }
     window.azuDownloadFile('svg_studio_report.json', state.lastReport, 'application/json');
-    toast('已下載 JSON 報告');
+    toast(azuT('common.shared.downloaded_json_report', '已下載 JSON 報告'));
   };
   $('scanBtn').onclick = scanWorkspace;
   $('searchInput').oninput = renderGrid;
@@ -325,7 +325,7 @@
   $('editSvg').oninput = () => { setDirty(true); updateLivePreview(); };
   $('editKey').oninput = () => { setDirty(true); updateRenameHint(); };
   $('newKeyBtn').onclick = async () => {
-    if (state.dirty && !(await window.azuConfirm('目前編輯內容尚未儲存，確定要清空並新增 Key 嗎？'))) return;
+    if (state.dirty && !(await window.azuConfirm(azuT('svg.current_edits_are_unsaved_clear_the', '目前編輯內容尚未儲存，確定要清空並新增 Key 嗎？')))) return;
     selectItem(null);
     $('editKey').focus();
   };
@@ -358,7 +358,7 @@
         state.variants = Array.isArray(r.variants) ? r.variants : state.variants;
         if (JSON.stringify(state.variants) !== prev) setDirty(true);
         renderVariantEditor();
-        toast(`已最佳化 ${state.variants.length} 款變體（${r.bytes} B）`);
+        toast(azuT('svg.optimized_variant_s_b', { p1: state.variants.length, p2: r.bytes }, '已最佳化 {p1} 款變體（{p2} B）'));
         return;
       }
       const prevSvg = $('editSvg').value;
@@ -366,20 +366,20 @@
       $('editSvg').value = r.svg || '';
       if ($('editSvg').value !== prevSvg) setDirty(true);
       updateLivePreview();
-      toast(`已最佳化（${r.bytes} B）`);
+      toast(azuT('svg.optimized_b', { p1: r.bytes }, '已最佳化（{p1} B）'));
     } catch (err) { toast(err.message, true); }
   };
   $('saveSvgBtn').onclick = async () => {
     const key = ($('editKey').value || '').trim();
-    if (!key) { toast('請填寫 Key 名稱', true); return; }
+    if (!key) { toast(azuT('svg.please_enter_a_key_name', '請填寫 Key 名稱'), true); return; }
     if (!state.isArray && !($('editSvg').value || '').trim()) {
-      toast('請填寫 SVG 內容', true); return;
+      toast(azuT('svg.please_enter_svg_markup', '請填寫 SVG 內容'), true); return;
     }
     const isRename = Boolean(state.selectedKey && state.selectedKey !== key);
     if (isRename) {
       const curItem = state.items.find(x => x.key === state.selectedKey);
       if (curItem && curItem.ref_count > 0) {
-        const ok = await window.azuConfirm(`「${state.selectedKey}」目前有 ${curItem.ref_count} 個檔案引用，改名為「${key}」不會自動改寫這些檔案。確定要改名嗎？`);
+        const ok = await window.azuConfirm(azuT('svg.is_referenced_in_file_s_renaming_to', { p1: state.selectedKey, p2: curItem.ref_count, p3: key }, '「{p1}」目前有 {p2} 個檔案引用，改名為「{p3}」不會自動改寫這些檔案。確定要改名嗎？'));
         if (!ok) return;
       }
     }
@@ -398,18 +398,18 @@
       const r = await api('/api/svg-studio/save', payload);
       state.selectedKey = r.key;
       setDirty(false);
-      if (r.renamed_from) toast(`已改名：${r.renamed_from} → ${r.key}`);
-      else toast(r.updated ? `已更新 ${r.key}` : `已新增 ${r.key}`);
+      if (r.renamed_from) toast(azuT('svg.renamed', { p1: r.renamed_from, p2: r.key }, '已改名：{p1} → {p2}'));
+      else toast(r.updated ? azuT('svg.updated', { p1: r.key }, '已更新 {p1}') : azuT('svg.added', { p1: r.key }, '已新增 {p1}'));
       await scanWorkspace();
     } catch (err) { toast(err.message, true); }
   };
   $('delKeyBtn').onclick = async () => {
     if (!state.selectedKey) return;
-    if (!(await window.azuConfirm(`確定要從 ${state.registryRel || 'svgs.json'} 刪除「${state.selectedKey}」嗎？`))) return;
+    if (!(await window.azuConfirm(azuT('svg.delete_from', { p1: state.registryRel || 'svgs.json', p2: state.selectedKey }, '確定要從 {p1} 刪除「{p2}」嗎？')))) return;
     try {
       await api('/api/svg-studio/delete', { target_dir: $('targetDir').value, registry_rel: state.registryRel, keys: [state.selectedKey] });
       setDirty(false);
-      toast(`已刪除 ${state.selectedKey}`);
+      toast(azuT('svg.deleted', { p1: state.selectedKey }, '已刪除 {p1}'));
       selectItem(null);
       await scanWorkspace();
     } catch (err) { toast(err.message, true); }
@@ -433,15 +433,17 @@
       const r = await api('/api/svg-studio/delete', { target_dir: $('targetDir').value, registry_rel: state.registryRel, keys });
       closeUnusedModal();
       if (keys.includes(state.selectedKey)) selectItem(null);
-      toast(`已移除 ${r.count} 個未引用 Key`);
+      toast(azuT('svg.removed_unused_key_s', { p1: r.count }, '已移除 {p1} 個未引用 Key'));
       await scanWorkspace();
     } catch (err) { toast(err.message, true); }
   };
   $('copyRefBtn').onclick = async () => {
     const k = ($('editKey').value || '').trim();
-    if (!k) { toast('請先選擇或輸入 Key', true); return; }
+    if (!k) { toast(azuT('svg.please_select_or_enter_a_key_first', '請先選擇或輸入 Key'), true); return; }
     const ok = await window.azuCopyText(`<span data-svg="${k}"></span>`);
-    toast(ok ? `已複製 data-svg="${k}"` : '無法存取剪貼簿', !ok);
+    toast(ok ? azuT('svg.copied_data_svg', { p1: k }, '已複製 data-svg="{p1}"') : azuT('common.shared.unable_to_access_clipboard', '無法存取剪貼簿'), !ok);
   };
 
   window.azuInitRepoTool({ defaultRootUrl: '/api/svg-studio/default-root', repoSel: 'repoSel', targetInput: 'targetDir', onScan: scanWorkspace });
+
+window.addEventListener('azu:langchange', () => { try { renderGrid(); updateRenameHint(); updateUnusedModalCount(); } catch (_) {} });

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="azu-base-ui" content="1" />
-  <title>AZUSTOCK · SVG 圖示工作台</title>
+  <title data-i18n="svg.ui.azustock_svg_icon_studio">AZUSTOCK · SVG 圖示工作台</title>
   <style>
     .svg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 10px; margin-top: 10px; }
     .svg-card {
@@ -113,31 +113,31 @@
       <div class="azu-row" style="justify-content:space-between;align-items:center;">
         <div>
           <h1 style="margin:0;font-size:17px;display:flex;align-items:center;gap:8px;">
-            <span data-svg="palette"></span><span>SVG 圖示工作台 (SVG Studio)</span>
+            <span data-svg="palette"></span><span data-i18n="svg.ui.svg_icon_studio">SVG 圖示工作台 (SVG Studio)</span>
             <span id="regBadge" class="azu-pill" style="display:none;font-family:var(--font-mono);font-size:11px;"></span>
           </h1>
         </div>
         <div class="azu-row" style="gap:6px;">
-          <button type="button" id="cleanUnusedBtn" class="azu-btn small" style="display:none;"><span data-svg="doc"></span><span>管理未引用 Key…</span></button>
+          <button type="button" id="cleanUnusedBtn" class="azu-btn small" style="display:none;"><span data-svg="doc"></span><span data-i18n="svg.ui.manage_unreferenced_keys">管理未引用 Key…</span></button>
           <div class="azu-more-drawer" data-azu-drawer>
             <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> 更多</button>
-            <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
-              <button type="button" id="copyMdBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 Markdown</span></button>
-              <button type="button" id="dlJsonBtn" class="azu-btn small"><span data-svg="download"></span><span>下載 JSON</span></button>
-              <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="svg-studio"><span data-svg="book"></span><span>使用說明書</span></button>
+            <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作" data-i18n-aria="common.shared.more_actions">
+              <button type="button" id="copyMdBtn" class="azu-btn small"><span data-svg="copy"></span><span data-i18n="common.shared.copy_markdown">複製 Markdown</span></button>
+              <button type="button" id="dlJsonBtn" class="azu-btn small"><span data-svg="download"></span><span data-i18n="common.shared.download_json">下載 JSON</span></button>
+              <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="svg-studio"><span data-svg="book"></span><span data-i18n="common.shared.user_guide">使用說明書</span></button>
             </div>
           </div>
-          <button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span>重新掃描</span></button>
+          <button type="button" id="scanBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span data-i18n="common.shared.rescan">重新掃描</span></button>
         </div>
       </div>
       <div class="azu-row" style="margin-top:10px;gap:8px;flex-wrap:wrap;">
         <select id="repoSel" class="azu-select" style="max-width:260px;"></select>
-        <input id="targetDir" class="azu-input mono" style="flex:1;min-width:220px;" placeholder="輸入專案目錄路徑…" />
-        <input id="searchInput" class="azu-input" style="max-width:220px;" placeholder="搜尋圖示 Key 或引用檔…" />
+        <input id="targetDir" class="azu-input mono" style="flex:1;min-width:220px;" placeholder="輸入專案目錄路徑…" data-i18n-placeholder="svg.ui.enter_repository_path" />
+        <input id="searchInput" class="azu-input" style="max-width:220px;" placeholder="搜尋圖示 Key 或引用檔…" data-i18n-placeholder="svg.ui.search_icon_key_or_referencing_file" />
         <select id="filterSel" class="azu-select" style="max-width:140px;">
-          <option value="all">全部圖示</option>
-          <option value="used">僅已引用</option>
-          <option value="unused">僅未引用</option>
+          <option value="all" data-i18n="svg.ui.all_icons">全部圖示</option>
+          <option value="used" data-i18n="svg.ui.referenced_only">僅已引用</option>
+          <option value="unused" data-i18n="svg.ui.unreferenced_only">僅未引用</option>
         </select>
       </div>
       <div id="statsRow" class="azu-stats" style="margin-top:10px;"></div>
@@ -149,42 +149,42 @@
           <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
             <div class="azu-row" style="gap:6px;align-items:center;">
               <strong style="font-size:13px;"><span data-svg="plus"></span> 新增／編輯 SVG Key</strong>
-              <span id="svgDirtyPill" class="azu-pill warn" style="display:none;">尚未儲存</span>
-              <span id="arrayModePill" class="azu-pill" style="display:none;">多圖示組</span>
+              <span id="svgDirtyPill" class="azu-pill warn" style="display:none;" data-i18n="common.shared.unsaved">尚未儲存</span>
+              <span id="arrayModePill" class="azu-pill" style="display:none;" data-i18n="svg.ui.icon_group">多圖示組</span>
             </div>
             <div class="azu-row" style="gap:6px;">
               <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--muted);cursor:pointer;">
-                <input id="optCurrentColor" type="checkbox" checked /><span>轉為 currentColor</span>
+                <input id="optCurrentColor" type="checkbox" checked /><span data-i18n="svg.ui.convert_to_currentcolor">轉為 currentColor</span>
               </label>
-              <button type="button" id="optBtn" class="azu-btn small"><span data-svg="sparkle"></span><span>清理最佳化</span></button>
-              <button type="button" id="saveSvgBtn" class="azu-btn primary small"><span data-svg="save"></span><span id="saveSvgLabel">寫入 svgs.json</span></button>
+              <button type="button" id="optBtn" class="azu-btn small"><span data-svg="sparkle"></span><span data-i18n="svg.ui.optimize">清理最佳化</span></button>
+              <button type="button" id="saveSvgBtn" class="azu-btn primary small"><span data-svg="save"></span><span id="saveSvgLabel" data-i18n="svg.ui.save_to_svgs_json">寫入 svgs.json</span></button>
             </div>
           </div>
           <div class="azu-row" style="gap:8px;margin-bottom:6px;flex-wrap:wrap;align-items:center;">
-            <input id="editKey" class="azu-input mono" style="max-width:220px;" placeholder="Key 名稱（駝峰式，例如 checkOff）" />
+            <input id="editKey" class="azu-input mono" style="max-width:220px;" placeholder="Key 名稱（駝峰式，例如 checkOff）" data-i18n-placeholder="svg.ui.key_name_camelcase_e_g_checkoff" />
             <span id="renameHint" class="azu-pill rename-hint" style="display:none;"></span>
-            <button type="button" id="newKeyBtn" class="azu-btn small" style="display:none;"><span data-svg="plus"></span><span>新增 Key</span></button>
+            <button type="button" id="newKeyBtn" class="azu-btn small" style="display:none;"><span data-svg="plus"></span><span data-i18n="svg.ui.new_key">新增 Key</span></button>
             <div class="azu-more-drawer" data-azu-drawer>
               <button type="button" class="azu-btn small azu-more-drawer-btn" data-azu-drawer-btn aria-expanded="false" aria-haspopup="true"><span data-svg="moreHorizontal"></span> 更多</button>
-              <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作">
-                <button type="button" id="addVariantBtn" class="azu-btn small"><span data-svg="plus"></span><span>新增變體</span></button>
-                <button type="button" id="copyRefBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製 data-svg</span></button>
-                <button type="button" id="delKeyBtn" class="azu-btn small danger" style="display:none;"><span data-svg="trash"></span><span>刪除此 Key</span></button>
+              <div class="azu-more-drawer-pop" data-azu-drawer-pop role="toolbar" aria-label="更多操作" data-i18n-aria="common.shared.more_actions">
+                <button type="button" id="addVariantBtn" class="azu-btn small"><span data-svg="plus"></span><span data-i18n="svg.ui.add_variant">新增變體</span></button>
+                <button type="button" id="copyRefBtn" class="azu-btn small"><span data-svg="copy"></span><span data-i18n="svg.ui.copy_data_svg">複製 data-svg</span></button>
+                <button type="button" id="delKeyBtn" class="azu-btn small danger" style="display:none;"><span data-svg="trash"></span><span data-i18n="svg.ui.delete_key">刪除此 Key</span></button>
               </div>
             </div>
           </div>
-          <textarea id="editSvg" class="azu-textarea mono" rows="4" placeholder="貼上 SVG 原始碼（viewBox 建議 0 0 24 24）"></textarea>
+          <textarea id="editSvg" class="azu-textarea mono" rows="4" placeholder="貼上 SVG 原始碼（viewBox 建議 0 0 24 24）" data-i18n-placeholder="svg.ui.paste_svg_markup_viewbox_0_0_24_24_r"></textarea>
           <div id="variantEditorWrap" style="display:none;">
             <div id="variantList" class="variant-list"></div>
             <div class="variant-footer">
-              <span style="font-size:11.5px;color:var(--muted);">每列直接貼上純 SVG 標籤，存檔時會自動寫入為 JSON 陣列。</span>
-              <button type="button" id="toSingleBtn" class="azu-btn small" style="display:none;">轉回單一圖示</button>
+              <span style="font-size:11.5px;color:var(--muted);" data-i18n="svg.ui.paste_raw_svg_markup_in_each_row_sav">每列直接貼上純 SVG 標籤，存檔時會自動寫入為 JSON 陣列。</span>
+              <button type="button" id="toSingleBtn" class="azu-btn small" style="display:none;" data-i18n="svg.ui.convert_to_single_icon">轉回單一圖示</button>
             </div>
           </div>
         </div>
-        <div class="azu-splitter" data-split-key="svg-editor" data-split-side="right" data-split-min="200" data-split-max="480" data-split-other-min="280" title="拖曳調整欄寬（雙擊重設）"></div>
+        <div class="azu-splitter" data-split-key="svg-editor" data-split-side="right" data-split-min="200" data-split-max="480" data-split-other-min="280" title="拖曳調整欄寬（雙擊重設）" data-i18n-title="common.shared.drag_to_resize_columns_double_cl"></div>
         <div>
-          <div id="previewTitle" style="font-size:11.5px;color:var(--muted);margin-bottom:5px;">即時尺寸預覽（16px / 28px / 48px）</div>
+          <div id="previewTitle" style="font-size:11.5px;color:var(--muted);margin-bottom:5px;" data-i18n="svg.ui.live_size_preview_16px_28px_48px">即時尺寸預覽（16px / 28px / 48px）</div>
           <div class="big-preview" id="livePreview">
             <span class="sz-sm"></span><span class="sz-md"></span><span class="sz-lg"></span>
           </div>
@@ -206,23 +206,23 @@
   <div id="unusedModal" class="unused-backdrop" role="dialog" aria-modal="true" aria-labelledby="unusedModalTitle">
     <div class="unused-dialog">
       <div class="azu-row" style="justify-content:space-between;align-items:center;">
-        <strong id="unusedModalTitle" style="font-size:14px;">管理未引用 SVG Key</strong>
-        <button type="button" id="unusedCloseBtn" class="azu-btn small" aria-label="關閉" title="關閉"><span data-svg="x"></span></button>
+        <strong id="unusedModalTitle" style="font-size:14px;" data-i18n="svg.ui.manage_unreferenced_svg_keys">管理未引用 SVG Key</strong>
+        <button type="button" id="unusedCloseBtn" class="azu-btn small" aria-label="關閉" data-i18n-aria="common.action.close" title="關閉" data-i18n-title="common.action.close"><span data-svg="x"></span></button>
       </div>
       <div style="font-size:12px;color:var(--muted);line-height:1.5;">
         以下圖示目前未在程式碼或 Markdown 文章（<code>:svg[...]:</code>）中被引用；部分可能是預留給之後文章使用。請僅勾選確定要移除的項目：
       </div>
       <div class="azu-row" style="justify-content:space-between;align-items:center;">
         <div class="azu-row" style="gap:6px;">
-          <button type="button" id="unusedSelAllBtn" class="azu-btn small">全選</button>
-          <button type="button" id="unusedClearSelBtn" class="azu-btn small">取消全選</button>
+          <button type="button" id="unusedSelAllBtn" class="azu-btn small" data-i18n="common.shared.all_2">全選</button>
+          <button type="button" id="unusedClearSelBtn" class="azu-btn small" data-i18n="svg.ui.clear_selection">取消全選</button>
         </div>
-        <span id="unusedSelCount" style="font-size:12px;color:var(--muted);">已選 0 項</span>
+        <span id="unusedSelCount" style="font-size:12px;color:var(--muted);" data-i18n="svg.ui.k_0_selected">已選 0 項</span>
       </div>
       <div id="unusedList" class="unused-list"></div>
       <div class="azu-row" style="justify-content:flex-end;gap:8px;margin-top:4px;">
-        <button type="button" id="unusedCancelBtn" class="azu-btn small">取消</button>
-        <button type="button" id="unusedConfirmDelBtn" class="azu-btn small danger" disabled>刪除已選項目 (0)</button>
+        <button type="button" id="unusedCancelBtn" class="azu-btn small" data-i18n="common.action.cancel">取消</button>
+        <button type="button" id="unusedConfirmDelBtn" class="azu-btn small danger" disabled data-i18n="svg.ui.delete_selected_0">刪除已選項目 (0)</button>
       </div>
     </div>
   </div>

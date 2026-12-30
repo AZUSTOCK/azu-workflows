@@ -1279,7 +1279,7 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
 
         es_html = _read_html_bundle((ROOT / "tools" / "embed_studio.html"))
         for key in ("tab_tags", "tab_layout", "tab_play", "btn_load_local", "sum_raw_json"):
-            self.assertIn(f'data-i18n="{key}"', es_html)
+            self.assertIn(f'data-i18n="embed.dict.{key}"', es_html)
 
     def test_r15_audit_fixes_routes_helpers_and_dedup(self):
         import http.server
@@ -1360,8 +1360,10 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         iw_html = _read_html_bundle((ROOT / "tools/init_workflow.html"))
         self.assertNotIn("state_outdated", iw_html)
         self.assertNotIn("MutationObserver", iw_html)
+        _loc_packs = {lg: json.loads((ROOT / "tools" / "locales" / f"{lg}.json").read_text(encoding="utf-8")) for lg in ("zh-Hant", "en", "ja")}
         for k in ("wf_python_ci", "lbl_default_branch", "lbl_title_format", "lbl_require_ci", "grp_python_ci", "grp_gates", "lbl_forbid_patterns", "lbl_owner_repo"):
-            self.assertGreaterEqual(iw_html.count(f"{k}:"), 3, f"Missing {k} in 3 langs")
+            for lg, lp in _loc_packs.items():
+                self.assertIn(k, lp.get("init", {}).get("dict", {}), f"Missing init.dict.{k} in {lg}")
 
 
     def test_r16_performance_optimizations_and_equivalence(self):
@@ -1692,8 +1694,10 @@ class TestToolRuntimeAndDevBat(unittest.TestCase):
         for inp in ("tag_override:", "generate_release_notes:", "generate_changelog:", "bundle_config:", "asset_files:", "generate_sha256:", "reupload_assets:"):
             self.assertIn(inp, reusable_txt)
         iw_html = _read_html_bundle((ROOT / "tools" / "init_workflow.html"))
+        _loc_packs = {lg: json.loads((ROOT / "tools" / "locales" / f"{lg}.json").read_text(encoding="utf-8")) for lg in ("zh-Hant", "en", "ja")}
         for key in ("grp_release_bundle", "lbl_gen_release_notes", "lbl_gen_changelog", "lbl_gen_sha256", "lbl_allow_tag_override", "lbl_manage_gitattributes", "lbl_manage_bundle", "btn_preview_bundle"):
-            self.assertGreaterEqual(iw_html.count(f"{key}:"), 3, f"Missing {key} in 3 langs")
+            for lg, lp in _loc_packs.items():
+                self.assertIn(key, lp.get("init", {}).get("dict", {}), f"Missing init.dict.{key} in {lg}")
         # Auto-import detection: unmanaged .gitattributes + scripts/build_release_bundle.py AST hint
         self.assertGreaterEqual(len(parsed_self.get("detected_export_ignore") or []), 25)
         self.assertFalse(parsed_self.get("gitattributes_managed"))

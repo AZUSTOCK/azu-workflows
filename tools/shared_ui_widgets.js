@@ -1,6 +1,7 @@
 /* AzuWorkflows Shared UI Widgets: TagInput, Combobox, Select, ColorSelect, DateInput, BlockSort */
 (function (global) {
   'use strict';
+  const azuT = (k, p, fb) => (typeof global.azuT === 'function' ? global.azuT(k, p, fb) : (typeof p === 'string' ? p : (fb || k)));
   const escHtml = (s) => (typeof global.azuEsc === 'function' ? global.azuEsc(s) : String(s == null ? '' : s));
   const azuBindPointerDrag = (...args) => global.azuBindPointerDrag(...args);
 
@@ -190,8 +191,8 @@
         const col = _resolveColor(tag);
         const colCls = col ? ' is-colored' : '';
         const colStyle = col ? ` style="--tag-col:${escHtml(col)};"` : '';
-        const dblHint = global.azuTranslateText ? global.azuTranslateText('Double-click to edit') : 'Double-click to edit';
-        return `<span class="azu-tag-chip${colCls}"${colStyle} data-azu-tag="${escHtml(tag)}" title="${escHtml(dblHint)}"><span class="azu-tag-text">${escHtml(cfg.prefix + tag)}</span><button type="button" class="azu-tag-rm" data-azu-rm-tag="${escHtml(tag)}" aria-label="${escHtml((global.azuTranslateText ? global.azuTranslateText('Remove') : 'Remove') + ' ' + tag)}"${disAttr}>${global.azuSvg("x", "11px", "\u00D7")}</button></span>`;
+        const dblHint = azuT('shared.widgets.dbl_click_edit', 'Double-click to edit');
+        return `<span class="azu-tag-chip${colCls}"${colStyle} data-azu-tag="${escHtml(tag)}" title="${escHtml(dblHint)}"><span class="azu-tag-text">${escHtml(cfg.prefix + tag)}</span><button type="button" class="azu-tag-rm" data-azu-rm-tag="${escHtml(tag)}" aria-label="${escHtml(azuT('shared.widgets.remove', 'Remove') + ' ' + tag)}"${disAttr}>${global.azuSvg("x", "11px", "\u00D7")}</button></span>`;
       }).join('');
       if (combo) {
         combo.setItems(_toComboItems());
@@ -482,7 +483,7 @@
       });
       if (!filtered.length) {
         if (cfg.hideOnEmpty) { close(); return; }
-        const emptyMsg = cfg.emptyText || (global.azuTranslateText ? global.azuTranslateText('No matching items') : 'No matching items');
+        const emptyMsg = cfg.emptyText || azuT('shared.widgets.no_matching_items', 'No matching items');
         menu.innerHTML = '<div class="azu-combo-empty">' + global.azuEsc(emptyMsg) + '</div>';
       } else {
         menu.innerHTML = filtered.slice(0, 120).map((it, idx) =>
@@ -551,12 +552,14 @@
   function azuEnhanceSelect(selectOrId, opts) {
     const sel = typeof selectOrId === 'string' ? document.getElementById(selectOrId) : selectOrId;
     if (!sel || sel._azuEnhancedSelect) return sel ? sel._azuEnhancedSelect : null;
-    const cfg = Object.assign({ placeholder: 'Search or select...', minWidth: '140px', maxWidth: '' }, opts || {});
+    const rawOpts = opts || {};
+    const getPh = () => (rawOpts.placeholder != null ? rawOpts.placeholder : 'Search or select...');
+    const cfg = Object.assign({ placeholder: 'Search or select...', minWidth: '140px', maxWidth: '' }, rawOpts);
     const inp = document.createElement('input');
     inp.type = 'text';
     inp.className = sel.className || 'azu-input';
     inp.autocomplete = 'off';
-    inp.placeholder = cfg.placeholder;
+    inp.placeholder = getPh();
     inp.title = sel.title || '';
     if (cfg.minWidth) inp.style.minWidth = cfg.minWidth;
     if (cfg.maxWidth) inp.style.maxWidth = cfg.maxWidth;
@@ -593,8 +596,10 @@
       }
     };
     inp.addEventListener('blur', () => { setTimeout(syncLabel, 120); });
+    global.addEventListener('azu:langchange', () => { inp.placeholder = getPh(); syncLabel(); });
 
     const refresh = () => {
+      inp.placeholder = getPh();
       if (combo && combo.setItems) combo.setItems(readItems());
       syncLabel();
     };
@@ -858,8 +863,7 @@
     btn.className = 'azu-date-btn';
     btn.setAttribute('aria-haspopup', 'dialog');
     btn.setAttribute('aria-expanded', 'false');
-    const _tr = (s) => (typeof global.azuTranslateText === 'function' ? global.azuTranslateText(s) : s);
-    btn.setAttribute('aria-label', inp.title || _tr('Select date'));
+    btn.setAttribute('aria-label', inp.title || azuT('shared.widgets.select_date', 'Select date'));
     btn.innerHTML = '<span class="azu-date-ico" aria-hidden="true"></span>';
     wrap.appendChild(btn);
 
@@ -886,7 +890,7 @@
     };
     const dismiss = _bindPopoverDismiss(wrap, () => pop, closePop, inp);
     const onLangChange = () => {
-      btn.setAttribute('aria-label', inp.title || _tr('Select date'));
+      btn.setAttribute('aria-label', inp.title || azuT('shared.widgets.select_date', 'Select date'));
       if (pop) renderPop();
     };
     global.addEventListener('azu:langchange', onLangChange);
@@ -928,8 +932,8 @@
         cells.push({ y: dt.getFullYear(), m: dt.getMonth(), d: dt.getDate(), out: true });
       }
 
-      const clearLbl = _tr('Clear');
-      const todayLbl = _tr('Today');
+      const clearLbl = azuT('shared.widgets.clear', 'Clear');
+      const todayLbl = azuT('shared.widgets.today', 'Today');
       pop.innerHTML =
         '<div class="azu-date-head">' +
           '<span class="azu-date-nav">' +
@@ -1432,6 +1436,12 @@
     closeBtn.className = 'azu-btn xs';
     closeBtn.textContent = 'x';
     closeBtn.title = uiStr('close', 'Close');
+    global.addEventListener('azu:langchange', () => {
+      el.setAttribute('aria-label', opts.ariaLabel || uiStr('handoffDock', 'Cross-tool dock'));
+      titleEl.textContent = opts.title || uiStr('handoffTitle', 'Quick Handoff');
+      colBtn.title = uiStr('toggleCollapse', 'Collapse / Expand');
+      closeBtn.title = uiStr('close', 'Close');
+    });
 
     headBtns.appendChild(colBtn);
     headBtns.appendChild(closeBtn);

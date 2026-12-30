@@ -11,18 +11,17 @@ const CONFIG = {
   MAX_BYTES: 50 * 1024 * 1024,
   THEME_KEY: 'image_tool_theme',
   TABS: {
-    image:  { step: '01', title: '圖片載入',   pane: 'pane-image'  },
-    crop:   { step: '02', title: '裁切範圍',   pane: 'pane-crop'   },
-    resize: { step: '03', title: '輸出尺寸縮放', pane: 'pane-resize' },
-    io:     { step: '04', title: '匯入 / 匯出', pane: 'pane-io'     },
+    image:  { step: '01', get title() { return azuT('img.load_image', '圖片載入'); },   pane: 'pane-image'  },
+    crop:   { step: '02', get title() { return azuT('img.crop_region', '裁切範圍'); },   pane: 'pane-crop'   },
+    resize: { step: '03', get title() { return azuT('img.output_resize', '輸出尺寸縮放'); }, pane: 'pane-resize' },
+    io:     { step: '04', get title() { return azuT('img.import_export', '匯入 / 匯出'); }, pane: 'pane-io'     },
     favicon:{ step: '05', title: 'Favicon / App Icon', pane: 'pane-favicon' }
   },
   RESIZE_HINTS: {
-    proportional: '修改任一邊，另一邊會依裁切區比例自動計算；像素四捨五入。',
-    contain: '等比例縮放到指定畫布內，完整保留畫面，多出區域填入透明或背景色。',
-    cover: '等比例縮放以填滿指定畫布，超出範圍的部分由中央裁切。',
-    stretch: '將畫面拉伸至指定長寬；比例不同時內容會變形。'
-  }
+    get proportional() { return azuT('img.editing_either_side_recalculates_the', '修改任一邊，另一邊會依裁切區比例自動計算；像素四捨五入。'); },
+    get contain() { return azuT('img.scales_proportionally_to_fit_inside', '等比例縮放到指定畫布內，完整保留畫面，多出區域填入透明或背景色。'); },
+    get cover() { return azuT('img.scales_proportionally_to_fill_target', '等比例縮放以填滿指定畫布，超出範圍的部分由中央裁切。'); },
+    get stretch() { return azuT('img.stretches_image_to_exact_w_h_distort', '將畫面拉伸至指定長寬；比例不同時內容會變形。'); }}
 };
 
 const State = {
@@ -52,7 +51,7 @@ function setStatus(text, error = false) {
 function readNumber(id, label) {
   const raw = $(id).value.trim();
   const value = Number(raw);
-  if (!raw || !Number.isFinite(value)) throw Error(`請輸入有效的${label}。`);
+  if (!raw || !Number.isFinite(value)) throw Error(azuT('img.please_enter_a_valid', { p1: label }, '請輸入有效的{p1}。'));
   return value;
 }
 
@@ -72,7 +71,7 @@ function createHiResCanvas(width, height, errMsg) {
   canvas.width = Math.max(1, width);
   canvas.height = Math.max(1, height);
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw Error(errMsg || '無法建立圖示輸出畫布。');
+  if (!ctx) throw Error(errMsg || azuT('img.unable_to_create_icon_output_canvas', '無法建立圖示輸出畫布。'));
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   return { canvas, ctx };
@@ -91,7 +90,7 @@ function disposeCanvas(canvas) {
 const ThemeModule = {
   syncBtn(theme) {
     const next = theme === 'light' ? 'light' : 'dark';
-    $('theme-toggle').textContent = next === 'dark' ? '淺色模式' : '深色模式';
+    $('theme-toggle').textContent = next === 'dark' ? azuT('common.status.light_mode', '淺色模式') : azuT('img.dark_mode', '深色模式');
   },
   apply(theme, broadcast = true) {
     const next = theme === 'light' ? 'light' : 'dark';
@@ -192,24 +191,24 @@ const Pipeline = {
     if (!$('crop-enabled').checked) {
       return { enabled: false, x: 0, y: 0, w: sw, h: sh, cx: sw / 2, cy: sh / 2, outside: false };
     }
-    const w = readNumber('cw', '裁切寬度');
-    const h = readNumber('ch', '裁切高度');
-    const cx = readNumber('cx', '中心 X');
-    const cy = readNumber('cy', '中心 Y');
+    const w = readNumber('cw', azuT('img.crop_width', '裁切寬度'));
+    const h = readNumber('ch', azuT('img.crop_height', '裁切高度'));
+    const cx = readNumber('cx', azuT('img.center_x', '中心 X'));
+    const cy = readNumber('cy', azuT('img.center_y', '中心 Y'));
     if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1) {
-      throw Error('裁切寬高須為大於 0 的整數。');
+      throw Error(azuT('img.crop_width_and_height_must_be_positi', '裁切寬高須為大於 0 的整數。'));
     }
     if (w > CONFIG.MAX_SIDE || h > CONFIG.MAX_SIDE || w * h > CONFIG.MAX_PIXELS) {
-      throw Error('裁切區太大：單邊最多 16,384 px，總像素最多 3,200 萬。');
+      throw Error(azuT('img.crop_region_too_large_max_16_384_px', '裁切區太大：單邊最多 16,384 px，總像素最多 3,200 萬。'));
     }
     if (Math.abs(cx) > 1000000 || Math.abs(cy) > 1000000) {
-      throw Error('中心座標須介於 −1,000,000 與 1,000,000。');
+      throw Error(azuT('img.center_coordinates_must_be_between_1', '中心座標須介於 −1,000,000 與 1,000,000。'));
     }
     let x = Math.round(cx - w / 2);
     let y = Math.round(cy - h / 2);
     if (State.source && $('boundary').value === 'clamp') {
       if (w > sw || h > sh) {
-        throw Error('裁切區比原圖大，無法移回圖內。請縮小裁切區，或改為「超出部分留白」。');
+        throw Error(azuT('img.crop_region_is_larger_than_the_image', '裁切區比原圖大，無法移回圖內。請縮小裁切區，或改為「超出部分留白」。'));
       }
       x = Math.max(0, Math.min(sw - w, x));
       y = Math.max(0, Math.min(sh - h, y));
@@ -222,13 +221,13 @@ const Pipeline = {
     if (!$('resize-enabled').checked) {
       return { enabled: false, w: crop.w, h: crop.h, mode: 'proportional', smooth: true, scaleText: '100.0%' };
     }
-    const w = readNumber('rw', '輸出寬度');
-    const h = readNumber('rh', '輸出高度');
+    const w = readNumber('rw', azuT('img.output_width', '輸出寬度'));
+    const h = readNumber('rh', azuT('img.output_height', '輸出高度'));
     if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1) {
-      throw Error('輸出寬高須為大於 0 的整數。');
+      throw Error(azuT('img.output_width_and_height_must_be_posi', '輸出寬高須為大於 0 的整數。'));
     }
     if (w > CONFIG.MAX_SIDE || h > CONFIG.MAX_SIDE || w * h > CONFIG.MAX_PIXELS) {
-      throw Error('輸出尺寸過大：單邊最多 16,384 px，總像素最多 3,200 萬。');
+      throw Error(azuT('img.output_size_too_large_max_16_384_px', '輸出尺寸過大：單邊最多 16,384 px，總像素最多 3,200 萬。'));
     }
     const mode = $('resize-mode').value;
     const rx = crop.w > 0 ? w / crop.w : 1;
@@ -276,7 +275,7 @@ const Pipeline = {
     canvas.width = Math.max(1, Math.round(resize.w * factor));
     canvas.height = Math.max(1, Math.round(resize.h * factor));
     const ctx = canvas.getContext('2d');
-    if (!ctx) throw Error('無法建立畫布，請縮小尺寸或改用另一個瀏覽器。');
+    if (!ctx) throw Error(azuT('img.failed_to_create_canvas_reduce_dimen', '無法建立畫布，請縮小尺寸或改用另一個瀏覽器。'));
     ctx.imageSmoothingEnabled = preview ? (resize.enabled ? resize.smooth : true) : resize.smooth;
     ctx.imageSmoothingQuality = 'high';
 
@@ -312,7 +311,7 @@ const Pipeline = {
     tmp.height = Math.max(1, Math.round(crop.h * tmpFactor));
     try {
       const tctx = tmp.getContext('2d');
-      if (!tctx) throw Error('無法建立中繼畫布，請縮小尺寸。');
+      if (!tctx) throw Error(azuT('img.failed_to_create_intermediate_canvas', '無法建立中繼畫布，請縮小尺寸。'));
       tctx.imageSmoothingEnabled = true;
       tctx.imageSmoothingQuality = 'high';
       if (!opts.transparent) {
@@ -603,14 +602,14 @@ const PresetIO = {
     State.loading = true;
     State.drag = null;
     App.update();
-    setStatus('正在讀取圖片…');
+    setStatus(azuT('img.reading_image', '正在讀取圖片…'));
     let decoded;
     try {
       if (!/\.(png|jpe?g|webp|svg|gif|bmp|avif)$/i.test(file.name)) {
-        throw Error('請選擇 PNG、JPG、WebP、SVG、GIF、BMP 或 AVIF 圖片。');
+        throw Error(azuT('img.please_select_a_png_jpg_webp_svg_gif', '請選擇 PNG、JPG、WebP、SVG、GIF、BMP 或 AVIF 圖片。'));
       }
       if (file.size > CONFIG.MAX_BYTES) {
-        throw Error('原檔超過 50 MiB，請先減少檔案大小。');
+        throw Error(azuT('img.source_file_exceeds_50_mib_please_re', '原檔超過 50 MiB，請先減少檔案大小。'));
       }
       decoded = await this.decodeImage(file);
       if (token !== State.revision) return;
@@ -619,13 +618,13 @@ const PresetIO = {
       const w = isSvg ? decoded.width : (decoded.naturalWidth || decoded.width);
       const h = isSvg ? decoded.height : (decoded.naturalHeight || decoded.height);
       if (!w || !h || w > CONFIG.MAX_SIDE || h > CONFIG.MAX_SIDE || w * h > CONFIG.MAX_PIXELS) {
-        throw Error('原圖太大：單邊最多 16,384 px，總像素最多 3,200 萬。');
+        throw Error(azuT('img.source_image_too_large_max_16_384_px', '原圖太大：單邊最多 16,384 px，總像素最多 3,200 萬。'));
       }
       const candidate = document.createElement('canvas');
       candidate.width = w;
       candidate.height = h;
       const candidateCtx = candidate.getContext('2d');
-      if (!candidateCtx) throw Error('無法讀取圖片，請嘗試較小檔案。');
+      if (!candidateCtx) throw Error(azuT('img.unable_to_read_image_try_a_smaller_f', '無法讀取圖片，請嘗試較小檔案。'));
       candidateCtx.imageSmoothingEnabled = true;
       candidateCtx.imageSmoothingQuality = 'high';
       candidateCtx.drawImage(drawTarget, 0, 0, w, h);
@@ -671,7 +670,7 @@ const PresetIO = {
       if (token === State.revision) {
         State.loading = false;
         App.update();
-        setStatus(error.message || '無法解碼圖片。', true);
+        setStatus(error.message || azuT('img.unable_to_decode_image', '無法解碼圖片。'), true);
       }
     } finally {
       decoded?.close?.();
@@ -686,7 +685,7 @@ const PresetIO = {
   encodeCanvas(canvas, mime, quality) {
     return new Promise((resolve, reject) => {
       canvas.toBlob(
-        blob => (blob ? resolve(blob) : reject(Error('無法產生圖檔，請降低尺寸再試。'))),
+        blob => (blob ? resolve(blob) : reject(Error(azuT('img.failed_to_generate_image_file_reduce', '無法產生圖檔，請降低尺寸再試。')))),
         mime,
         quality
       );
@@ -709,7 +708,7 @@ const PresetIO = {
       resize = Pipeline.computeResizeSpec(crop);
       opts = Pipeline.outputOptions();
       if (crop.outside && $('boundary').value === 'strict') {
-        throw Error('裁切區超出原圖，請先調整設定。');
+        throw Error(azuT('img.crop_exceeds_image_adjust_settings_f', '裁切區超出原圖，請先調整設定。'));
       }
     } catch (error) {
       setStatus(error.message, true);
@@ -728,15 +727,15 @@ const PresetIO = {
       const mime = `image/${opts.format}`;
       const blob = await this.encodeCanvas(canvas, mime, opts.quality);
       const extension = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[blob.type];
-      if (!extension) throw Error('瀏覽器回傳了不支援的圖檔格式。');
+      if (!extension) throw Error(azuT('img.browser_returned_an_unsupported_imag', '瀏覽器回傳了不支援的圖檔格式。'));
       const outName = `${name}.${extension}`;
       downloadBlob(blob, outName, 60000);
       State.exporting = false;
       App.update();
       setStatus(
-        `已開始下載 ${outName}（${resize.w} × ${resize.h} px，${(blob.size / 1024 / 1024).toFixed(2)} MiB）。${
-          blob.type !== mime ? `所選格式不受支援，已改用 ${extension.toUpperCase()}。` : ''
-        }`
+        azuT('img.started_downloading_px_mib', { p1: outName, p2: resize.w, p3: resize.h, p4: (blob.size / 1024 / 1024).toFixed(2), p5: 
+          blob.type !== mime ? azuT('img.selected_format_unsupported_switched', { p1: extension.toUpperCase() }, '所選格式不受支援，已改用 {p1}。') : ''
+         }, '已開始下載 {p1}（{p2} × {p3} px，{p4} MiB）。{p5}')
       );
     } catch (error) {
       State.exporting = false;
@@ -775,7 +774,7 @@ const PresetIO = {
       }
     };
     downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), 'image_tool_preset.json');
-    setStatus('已匯出設定檔 image_tool_preset.json。');
+    setStatus(azuT('img.exported_preset_file_image_tool_pres', '已匯出設定檔 image_tool_preset.json。'));
   },
 
   async importPresetJson(file) {
@@ -807,9 +806,9 @@ const PresetIO = {
         if (typeof data.output.background === 'string') $('background').value = data.output.background;
       }
       App.update();
-      setStatus(`已匯入設定檔 ${file.name}。`);
+      setStatus(azuT('img.imported_config', { p1: file.name }, '已匯入設定檔 {p1}。'));
     } catch {
-      setStatus('設定檔格式無效，請確認為本工具匯出的 JSON 檔。', true);
+      setStatus(azuT('img.invalid_preset_file_select_a_json_ex', '設定檔格式無效，請確認為本工具匯出的 JSON 檔。'), true);
     } finally {
       $('import-preset').value = '';
     }
@@ -860,10 +859,10 @@ const FaviconModule = {
     }
     if (note) {
       note.textContent = State.isSvg
-        ? '已載入向量 SVG：打包時會直接附帶原始 favicon.svg，並以高解析度輸出各尺寸 PNG 與 ICO。'
+        ? azuT('img.svg_loaded_status', '已載入向量 SVG：打包時會直接附帶原始 favicon.svg，並以高解析度輸出各尺寸 PNG 與 ICO。')
         : State.source
-          ? '已載入點陣圖片：將依目前裁切範圍自動多階降採樣，產出清晰的多尺寸 ICO、iOS 與 PWA 圖示。'
-          : '載入 PNG 或 SVG 後，直接依目前裁切範圍產出多尺寸 ICO、Apple Touch Icon、PWA 圖示與 HTML 片段。';
+          ? azuT('img.raster_image_loaded_progressive_down', '已載入點陣圖片：將依目前裁切範圍自動多階降採樣，產出清晰的多尺寸 ICO、iOS 與 PWA 圖示。')
+          : azuT('img.load_a_png_or_svg_to_generate_multi', '載入 PNG 或 SVG 後，直接依目前裁切範圍產出多尺寸 ICO、Apple Touch Icon、PWA 圖示與 HTML 片段。');
     }
   },
 
@@ -910,7 +909,7 @@ const FaviconModule = {
   },
 
   buildCropCanvas(crop) {
-    const { canvas, ctx } = createHiResCanvas(crop.w, crop.h, '無法建立裁切中繼畫布。');
+    const { canvas, ctx } = createHiResCanvas(crop.w, crop.h, azuT('img.unable_to_create_intermediate_crop_c', '無法建立裁切中繼畫布。'));
     const r = Pipeline.intersection(crop, State.source.width, State.source.height);
     if (r.w > 0 && r.h > 0) {
       ctx.drawImage(State.source, r.x, r.y, r.w, r.h, r.dx, r.dy, r.w, r.h);
@@ -919,7 +918,7 @@ const FaviconModule = {
   },
 
   renderSquareIcon(cropCanvas, size, opts, isApple) {
-    const { canvas: out, ctx } = createHiResCanvas(size, size, '無法建立圖示輸出畫布。');
+    const { canvas: out, ctx } = createHiResCanvas(size, size, azuT('img.unable_to_create_icon_output_canvas', '無法建立圖示輸出畫布。'));
     if (isApple ? opts.appleOpaque : !opts.transparentIcons) {
       ctx.fillStyle = opts.bg;
       ctx.fillRect(0, 0, size, size);
@@ -1001,7 +1000,7 @@ const FaviconModule = {
       crop = Pipeline.computeCropSpec();
       opts = this.getOptions();
       if (crop.outside && $('boundary').value === 'strict') {
-        throw Error('裁切區超出原圖，請先調整設定。');
+        throw Error(azuT('img.crop_exceeds_image_adjust_settings_f', '裁切區超出原圖，請先調整設定。'));
       }
     } catch (error) {
       setStatus(error.message, true);
@@ -1048,14 +1047,14 @@ const FaviconModule = {
 
   exportIcoOnly() {
     return this.runExport(
-      '正在產生多尺寸 favicon.ico（16 / 32 / 48 px）…',
-      '產生 favicon.ico 失敗。',
+      azuT('img.generating_multi_size_favicon_ico_16', '正在產生多尺寸 favicon.ico（16 / 32 / 48 px）…'),
+      azuT('img.failed_to_generate_favicon_ico', '產生 favicon.ico 失敗。'),
       async ({ getPng }) => {
         const icoBytes = await this.buildIcoBytes(getPng);
         downloadBlob(new Blob([icoBytes], { type: 'image/x-icon' }), 'favicon.ico');
         return {
-          status: `已下載 favicon.ico（16/32/48 px，${(icoBytes.length / 1024).toFixed(1)} KB）。`,
-          toast: '已下載多尺寸 favicon.ico'
+          status: azuT('img.downloaded_favicon_ico_16_32_48_px_k', { p1: (icoBytes.length / 1024).toFixed(1) }, '已下載 favicon.ico（16/32/48 px，{p1} KB）。'),
+          toast: azuT('img.downloaded_multi_size_favicon_ico', '已下載多尺寸 favicon.ico')
         };
       }
     );
@@ -1063,8 +1062,8 @@ const FaviconModule = {
 
   exportZipBundle() {
     return this.runExport(
-      '正在打包 Favicon / App Icon ZIP…',
-      '打包 Favicon ZIP 失敗。',
+      azuT('img.packaging_favicon_app_icon_zip', '正在打包 Favicon / App Icon ZIP…'),
+      azuT('img.failed_to_package_favicon_zip', '打包 Favicon ZIP 失敗。'),
       async ({ packer, opts, getPng }) => {
         const entries = [];
         if (opts.includeIco) {
@@ -1089,13 +1088,13 @@ const FaviconModule = {
           entries.push({ name: 'head-snippet.html', data: snippet });
         }
         if (!entries.length) {
-          throw Error('請至少勾選一項打包輸出項目。');
+          throw Error(azuT('img.please_select_at_least_one_bundle_ou', '請至少勾選一項打包輸出項目。'));
         }
         const zipBytes = packer.buildStoreZip(entries);
         downloadBlob(new Blob([zipBytes], { type: 'application/zip' }), 'favicon-bundle.zip');
         return {
-          status: `已下載 favicon-bundle.zip（共 ${entries.length} 個檔案，${(zipBytes.length / 1024).toFixed(1)} KB）。`,
-          toast: `已打包下載 ${entries.length} 個 Favicon 檔案`
+          status: azuT('img.downloaded_favicon_bundle_zip_file_s', { p1: entries.length, p2: (zipBytes.length / 1024).toFixed(1) }, '已下載 favicon-bundle.zip（共 {p1} 個檔案，{p2} KB）。'),
+          toast: azuT('img.packaged_and_downloaded_favicon_file', { p1: entries.length }, '已打包下載 {p1} 個 Favicon 檔案')
         };
       }
     );
@@ -1110,7 +1109,7 @@ const FaviconModule = {
     $('lock-ratio').checked = true;
     State.ratio = 1;
     App.align(0.5, 0.5);
-    setStatus(`已套用 1:1 置中裁切（${side} × ${side} px）。`);
+    setStatus(azuT('img.applied_centered_1_1_crop_px', { p1: side, p2: side }, '已套用 1:1 置中裁切（{p1} × {p2} px）。'));
   },
 
   async copyText(textareaId, label) {
@@ -1129,8 +1128,8 @@ const FaviconModule = {
       }
     }
     if (ok) {
-      setStatus(`已複製 ${label} 至剪貼簿。`);
-      if (window.azuToast) window.azuToast(`已複製 ${label}`);
+      setStatus(azuT('img.copied_to_clipboard', { p1: label }, '已複製 {p1} 至剪貼簿。'));
+      if (window.azuToast) window.azuToast(azuT('img.copied', { p1: label }, '已複製 {p1}'));
     }
   },
 
@@ -1156,7 +1155,7 @@ const FaviconModule = {
     if ($('fav-apply-square')) $('fav-apply-square').addEventListener('click', () => this.applySquareCrop());
     if ($('btn-fav-zip')) $('btn-fav-zip').addEventListener('click', () => this.exportZipBundle());
     if ($('btn-fav-ico')) $('btn-fav-ico').addEventListener('click', () => this.exportIcoOnly());
-    if ($('btn-copy-head')) $('btn-copy-head').addEventListener('click', () => this.copyText('fav-head-snippet', '<head> HTML 片段'));
+    if ($('btn-copy-head')) $('btn-copy-head').addEventListener('click', () => this.copyText('fav-head-snippet', azuT('img.head_html_snippet', '<head> HTML 片段')));
     if ($('btn-copy-manifest')) $('btn-copy-manifest').addEventListener('click', () => this.copyText('fav-manifest-preview', 'site.webmanifest'));
   }
 };
@@ -1181,7 +1180,7 @@ const App = {
     $('source-view').style.width = `${w}px`;
     $('source-view').style.height = `${h}px`;
     $('zoom').value = Number((State.zoom * 100).toFixed(1));
-    $('view-scale').textContent = `${(State.zoom * 100).toFixed(1)}%${State.fit ? '（適合）' : ''}`;
+    $('view-scale').textContent = `${(State.zoom * 100).toFixed(1)}%${State.fit ? azuT('img.fit_suffix', '（適合）') : ''}`;
   },
 
   setZoom(nextZoom) {
@@ -1241,14 +1240,14 @@ const App = {
     const png = $('format').value === 'png';
     const jpg = $('format').value === 'jpeg';
     $('quality').disabled = png;
-    $('quality-value').textContent = png ? '無損' : `${$('quality').value}%`;
+    $('quality-value').textContent = png ? azuT('img.lossless', '無損') : `${$('quality').value}%`;
     $('transparent').disabled = jpg;
     $('background').disabled = !jpg && $('transparent').checked;
     $('format-hint').textContent = jpg
-      ? 'JPG 不支援透明，透明區會填入背景色。'
+      ? azuT('img.jpg_no_alpha_note', 'JPG 不支援透明，透明區會填入背景色。')
       : png
-        ? 'PNG 為無損格式；品質滑桿不影響 PNG。'
-        : 'WebP 支援透明；品質滑桿影響壓縮率。';
+        ? azuT('img.png_lossless_note', 'PNG 為無損格式；品質滑桿不影響 PNG。')
+        : azuT('img.webp_supports_transparency_the_quali', 'WebP 支援透明；品質滑桿影響壓縮率。');
 
     const busy = !State.source || State.loading || State.exporting;
     $('btn-export').disabled = true;
@@ -1276,15 +1275,15 @@ const App = {
       $('result-empty').hidden = true;
 
       $('fact-original').textContent = `${State.source.width} × ${State.source.height} px`;
-      $('fact-crop').textContent = crop.enabled ? `${crop.w} × ${crop.h} px` : '未裁切（原圖）';
+      $('fact-crop').textContent = crop.enabled ? `${crop.w} × ${crop.h} px` : azuT('img.uncropped_original', '未裁切（原圖）');
       $('fact-output').textContent = `${resize.w} × ${resize.h} px（${resize.scaleText}）`;
 
       const cropLine = crop.enabled
-        ? `左上：(${crop.x}, ${crop.y})  中心：(${crop.cx}, ${crop.cy})\n裁切：${crop.w} × ${crop.h} px`
-        : `裁切：未啟用（${crop.w} × ${crop.h} px）`;
+        ? azuT('img.top_left_center_ncrop_px', { p1: crop.x, p2: crop.y, p3: crop.cx, p4: crop.cy, p5: crop.w, p6: crop.h }, '左上：({p1}, {p2})  中心：({p3}, {p4})\n裁切：{p5} × {p6} px')
+        : azuT('img.crop_disabled_px', { p1: crop.w, p2: crop.h }, '裁切：未啟用（{p1} × {p2} px）');
       const resizeLine = resize.enabled
-        ? `輸出：${resize.w} × ${resize.h} px（${resize.scaleText}）`
-        : `輸出：${resize.w} × ${resize.h} px（1:1 原像素）`;
+        ? azuT('img.output_px', { p1: resize.w, p2: resize.h, p3: resize.scaleText }, '輸出：{p1} × {p2} px（{p3}）')
+        : azuT('img.output_px_1_1_native', { p1: resize.w, p2: resize.h }, '輸出：{p1} × {p2} px（1:1 原像素）');
       $('selection-info').textContent = `${cropLine}\n${resizeLine}`;
 
       const emptyCrop = r.w === 0 || r.h === 0;
@@ -1292,18 +1291,18 @@ const App = {
       let note = '';
       if (crop.outside) {
         note = emptyCrop
-          ? '裁切區完全位於原圖外，留白模式將輸出空白圖。'
-          : `超出原圖區域將留白；有效原圖區域為 ${r.w} × ${r.h} px。`;
+          ? azuT('img.crop_region_is_completely_outside_th', '裁切區完全位於原圖外，留白模式將輸出空白圖。')
+          : azuT('img.areas_outside_the_original_image_wil', { p1: r.w, p2: r.h }, '超出原圖區域將留白；有效原圖區域為 {p1} × {p2} px。');
       } else if (isUpscale) {
-        note = '輸出尺寸大於裁切來源（放大處理）。';
+        note = azuT('img.output_size_is_larger_than_crop_sour', '輸出尺寸大於裁切來源（放大處理）。');
       } else {
-        note = crop.enabled ? '裁切區完整位於原圖內。' : '以完整原圖進入輸出階段。';
+        note = crop.enabled ? azuT('img.crop_inside_source_note', '裁切區完整位於原圖內。') : azuT('img.passing_full_source_image_to_output', '以完整原圖進入輸出階段。');
       }
       $('boundary-note').textContent = note;
       $('boundary-note').classList.toggle('warning', crop.outside || isUpscale);
 
       if (crop.outside && $('boundary').value === 'strict') {
-        throw Error('裁切區超出原圖，已停止下載。請調整位置、縮小裁切區或切換邊界模式。');
+        throw Error(azuT('img.crop_exceeds_image_export_stopped_re', '裁切區超出原圖，已停止下載。請調整位置、縮小裁切區或切換邊界模式。'));
       }
 
       State.lastValidCrop = crop;
@@ -1311,15 +1310,15 @@ const App = {
       const canExport = !State.loading && !State.exporting;
       $('btn-export').disabled = !canExport;
       $('btn-export-top').disabled = !canExport;
-      setStatus(State.exporting ? '正在產生圖檔…' : State.loading ? '正在讀取圖片…' : '即時預覽已更新，可以下載。');
+      setStatus(State.exporting ? azuT('img.generating_image', '正在產生圖檔…') : State.loading ? azuT('img.reading_image', '正在讀取圖片…') : azuT('img.live_preview_updated_ready_to_downlo', '即時預覽已更新，可以下載。'));
     } catch (error) {
-      if (!error.message.startsWith('裁切區超出原圖')) {
+      if (!error.message.startsWith(azuT('img.crop_exceeds_image', '裁切區超出原圖'))) {
         $('crop-box').hidden = true;
         $('crop-mask').hidden = true;
         $('result').hidden = true;
         $('result-empty').hidden = false;
-        $('result-empty').textContent = '請修正設定';
-        $('selection-info').textContent = '目前參數無效';
+        $('result-empty').textContent = azuT('img.please_fix_settings', '請修正設定');
+        $('selection-info').textContent = azuT('img.invalid_parameters', '目前參數無效');
         $('boundary-note').textContent = '';
       }
       State.lastValidCrop = null;
@@ -1380,8 +1379,8 @@ const App = {
   setCropRatio(ratio) {
     if (!$('crop-enabled').checked) $('crop-enabled').checked = true;
     try {
-      const w = readNumber('cw', '裁切寬度');
-      if (!Number.isInteger(w) || w < 1) throw Error('請先輸入有效的整數裁切寬度。');
+      const w = readNumber('cw', azuT('img.crop_width', '裁切寬度'));
+      if (!Number.isInteger(w) || w < 1) throw Error(azuT('img.enter_a_valid_integer_crop_width_fir', '請先輸入有效的整數裁切寬度。'));
       State.ratio = ratio;
       $('ch').value = Math.max(1, Math.round(w / ratio));
       $('lock-ratio').checked = true;
@@ -1417,7 +1416,7 @@ const App = {
     if (!State.source || State.loading || State.exporting) return;
     const n = Number(percent);
     if (!Number.isFinite(n) || n <= 0 || n > 10000) {
-      setStatus('縮放倍率須大於 0，且不超過 10,000%。', true);
+      setStatus(azuT('img.scale_percentage_must_be_greater_tha', '縮放倍率須大於 0，且不超過 10,000%。'), true);
       return;
     }
     try {
@@ -1447,7 +1446,7 @@ const App = {
       $('percent').value = Number(((w / crop.w) * 100).toFixed(2));
       this.update();
       if (!sameRatio && $('resize-mode').value === 'cover') {
-        setStatus(`已套用 ${w}×${h} px（因比例不同，已切換為「填滿＋裁切」模式）。`);
+        setStatus(azuT('img.applied_px_switched_to_cover_crop_mo', { p1: w, p2: h }, '已套用 {p1}×{p2} px（因比例不同，已切換為「填滿＋裁切」模式）。'));
       }
     } catch (error) {
       setStatus(error.message, true);
@@ -1473,7 +1472,7 @@ const App = {
     $('percent').value = '100';
     State.fit = true;
     this.update();
-    setStatus('已將裁切與縮放參數重設為原圖尺寸。');
+    setStatus(azuT('img.reset_crop_and_resize_parameters_to', '已將裁切與縮放參數重設為原圖尺寸。'));
   },
 
   bindEvents() {
@@ -1589,15 +1588,15 @@ const App = {
     $('match-crop-ratio').addEventListener('click', () => {
       if (!State.source) return;
       try {
-        const w = readNumber('rw', '輸出寬度');
-        const h = readNumber('rh', '輸出高度');
-        if (w < 1 || h < 1) throw Error('請先輸入有效的輸出寬高。');
+        const w = readNumber('rw', azuT('img.output_width', '輸出寬度'));
+        const h = readNumber('rh', azuT('img.output_height', '輸出高度'));
+        if (w < 1 || h < 1) throw Error(azuT('img.enter_valid_output_width_and_height', '請先輸入有效的輸出寬高。'));
         this.setCropRatio(w / h);
         if ($('resize-enabled').checked) {
           $('resize-mode').value = 'proportional';
           this.update();
         }
-        setStatus(`已將裁切區長寬比對齊至 ${w}:${h}。`);
+        setStatus(azuT('img.aligned_crop_aspect_ratio_to', { p1: w, p2: h }, '已將裁切區長寬比對齊至 {p1}:{p2}。'));
       } catch (error) {
         setStatus(error.message, true);
       }
@@ -1613,8 +1612,8 @@ const App = {
     $('zoom-out').addEventListener('click', () => this.setZoom(State.zoom / 1.25));
     $('zoom').addEventListener('change', () => {
       try {
-        const percent = readNumber('zoom', '檢視倍率');
-        if (percent < 1 || percent > 400) throw Error('自訂檢視倍率須介於 1% 與 400%。');
+        const percent = readNumber('zoom', azuT('img.zoom_level', '檢視倍率'));
+        if (percent < 1 || percent > 400) throw Error(azuT('img.custom_zoom_must_be_between_1_and_40', '自訂檢視倍率須介於 1% 與 400%。'));
         this.setZoom(percent / 100);
       } catch (error) {
         setStatus(error.message, true);
@@ -1632,25 +1631,25 @@ const App = {
 
   initHandoff() {
     if (typeof window.azuCreateHandoffDock !== 'function') return;
-    const dock = window.azuCreateHandoffDock({ title: '圖片跨工具傳遞' });
+    const dock = window.azuCreateHandoffDock({ get title() { return azuT('img.image_cross_tool_handoff', '圖片跨工具傳遞'); } });
     this._handoffDock = dock;
     const h = typeof window.azuConsumeHandoff === 'function' ? window.azuConsumeHandoff('azu_image_tool') : null;
     if (!h) return;
     const targetDir = String(h.target_dir || '').trim();
     const items = Array.isArray(h.items) ? h.items : [];
-    const previewItems = items.length ? items.slice(0, 6).concat(items.length > 6 ? [`+${items.length - 6} 張`] : []) : (targetDir ? [targetDir] : []);
+    const previewItems = items.length ? items.slice(0, 6).concat(items.length > 6 ? [azuT('img.more', { p1: items.length - 6 }, '+{p1} 張')] : []) : (targetDir ? [targetDir] : []);
     if (typeof setStatus === 'function') {
-      setStatus(targetDir ? `已接收來自其他工具的目錄交接：${targetDir}（可拖曳圖片至此裁切，或透過右下角面板交接回其他工具）` : '已接收來自其他工具的圖片交接');
+      setStatus(targetDir ? azuT('img.received_folder_handoff_drag_images', { p1: targetDir }, '已接收來自其他工具的目錄交接：{p1}（可拖曳圖片至此裁切，或透過右下角面板交接回其他工具）') : azuT('img.received_image_handoff_from_another', '已接收來自其他工具的圖片交接'));
     }
-    if (window.azuToast) window.azuToast('已接收來自其他工具的圖片交接');
+    if (window.azuToast) window.azuToast(azuT('img.received_image_handoff_from_another', '已接收來自其他工具的圖片交接'));
     dock.setContext({
-      title: items.length ? `已接收交接（${items.length} 張）` : '圖片跨工具交接',
-      summary: targetDir ? `來源目錄：${targetDir}（裁切匯出後可一鍵送回其他媒體工具）` : '裁切匯出後可一鍵送回其他媒體工具：',
+      title: items.length ? azuT('img.received_handoff_image_s', { p1: items.length }, '已接收交接（{p1} 張）') : azuT('img.image_cross_tool_handoff_2', '圖片跨工具交接'),
+      summary: targetDir ? azuT('img.source_folder_send_back_to_other_med', { p1: targetDir }, '來源目錄：{p1}（裁切匯出後可一鍵送回其他媒體工具）') : azuT('img.after_cropping_and_exporting_send_ba', '裁切匯出後可一鍵送回其他媒體工具：'),
       items: previewItems,
       actions: window.azuBuildHandoffActions('azu_image_tool', { target_dir: targetDir, items }, [
-        { label: '送往 WebP 轉換', target: 'azu_webp_converter', onClick: () => window.azuToast && window.azuToast('已交接至 WebP 轉換器') },
-        { label: '送往 EXIF 檢視', target: 'azu_exif_inspector', onClick: () => window.azuToast && window.azuToast('已交接至 EXIF 檢視器') },
-        { label: '送往媒體管線', target: 'azu_media_pipeline', onClick: () => window.azuToast && window.azuToast('已交接至媒體發布管線') },
+        { label: azuT('common.shared.send_to_webp_converter', '送往 WebP 轉換'), target: 'azu_webp_converter', onClick: () => window.azuToast && window.azuToast(azuT('img.handed_off_to_webp_converter', '已交接至 WebP 轉換器')) },
+        { label: azuT('common.shared.send_to_exif_inspector', '送往 EXIF 檢視'), target: 'azu_exif_inspector', onClick: () => window.azuToast && window.azuToast(azuT('img.handed_off_to_exif_inspector', '已交接至 EXIF 檢視器')) },
+        { label: azuT('common.shared.send_to_media_pipeline', '送往媒體管線'), target: 'azu_media_pipeline', onClick: () => window.azuToast && window.azuToast(azuT('img.handed_off_to_media_publish_pipeline', '已交接至媒體發布管線')) },
       ]),
     });
   },
@@ -1666,3 +1665,5 @@ const App = {
 };
 
 App.init();
+
+window.addEventListener('azu:langchange', () => { try { if (typeof App !== 'undefined' && App.update) App.update(); } catch (_) {} });

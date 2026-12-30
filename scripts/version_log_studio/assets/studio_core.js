@@ -73,7 +73,7 @@ function cmpSemver(a, b) {
 }
 
 let _loadingCount = 0;
-function setLoading(on, label = '正在處理') {
+function setLoading(on, label = azuT('vls.processing', '正在處理')) {
   const bar = document.getElementById('loading-bar');
   const lbl = document.getElementById('loading-label');
   const pfDlg = document.getElementById('preflightModal');
@@ -222,10 +222,11 @@ function _isFenceClose(fm, openMark) {
   return Boolean(fm && openMark && fm.marker[0] === openMark[0] && fm.marker.length >= openMark.length && !fm.tail.trim());
 }
 function mapScopeTabLabel(title) {
+  const _t = (k, fb) => (typeof azuT === 'function' ? azuT(k, fb) : fb);
   const raw = String(title || '').trim().replace(/[ \t]+#+[ \t]*$/, '').trim();
-  if (/^frontend\b/i.test(raw)) return '前端';
-  if (/^(?:tooling|backend|build|pipeline|dev\s*tools)\b/i.test(raw)) return '工具與建置';
-  if (/^docs?\b/i.test(raw)) return '文件';
+  if (/^frontend\b/i.test(raw)) return _t('vls.frontend', '前端');
+  if (/^(?:tooling|backend|build|pipeline|dev\s*tools)\b/i.test(raw)) return _t('vls.tooling_build', '工具與建置');
+  if (/^docs?\b/i.test(raw)) return _t('vls.docs', '文件');
   const stripped = raw.replace(/\s*\([^)]*\)\s*$/, '').trim();
   return stripped || raw;
 }
@@ -285,7 +286,7 @@ function enhancePreviewScopeTabs(pv) {
   const tabBar = document.createElement('div');
   tabBar.className = 'azu-preview-tabs';
   tabBar.setAttribute('role', 'tablist');
-  const allTabs = [{ key: 'all', label: '全部', count: totalItems }, ...tabMeta];
+  const allTabs = [{ key: 'all', label: azuT('common.shared.all', '全部'), count: totalItems }, ...tabMeta];
   allTabs.forEach(t => {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -447,11 +448,11 @@ function renderPreviewToc() {
     return;
   }
   tocBox.classList.add('show');
-  if (tocCount) tocCount.textContent = `${headings.length} 節`;
+  if (tocCount) tocCount.textContent = azuT('vls.section_s', { p1: headings.length }, '{p1} 節');
   tocList.innerHTML = headings.map((h, idx) => {
     const lvl = Number(h.tagName.slice(1)) || 1;
     const ln = Number(h.getAttribute('data-src-line') || 1);
-    return `<button type="button" class="preview-toc-item lvl-${lvl}" data-toc-line="${ln}" data-toc-idx="${idx}" title="跳至第 ${ln} 行">${esc(h.textContent.trim())}</button>`;
+    return `<button type="button" class="preview-toc-item lvl-${lvl}" data-toc-line="${ln}" data-toc-idx="${idx}" title="${esc(azuT('vls.jump_to_line_tip', { p1: ln }, '跳至第 {p1} 行'))}">${esc(h.textContent.trim())}</button>`;
   }).join('');
   _tocBtnEntries = Array.from(tocList.querySelectorAll('.preview-toc-item')).map(btn => {
     const ln = Number(btn.dataset.tocLine || 1);
@@ -702,29 +703,29 @@ function renderTagPaletteControls() {
   const secLvlTag = curIsScoped ? 'H3' : 'H2';
   bar.dataset.vlsScoped = curIsScoped ? '1' : '0';
   const secItems = presets.map(sec =>
-    `<button class="tag-menu-item" data-sec="${esc(sec.name)}" type="button" title="依標準順序插入或跳轉至 ## ${esc(sec.name)} 小節"><span class="tm-left"><span class="tm-dot" style="background:${esc(sec.color)};"></span><span>${secPrefix} ${esc(sec.name)}</span></span><span class="tm-lvl">${secLvlTag}</span></button>`
+    `<button class="tag-menu-item" data-sec="${esc(sec.name)}" type="button" title="${esc(azuT('vls.insert_or_jump_h2_tip', { p1: sec.name }, '依標準順序插入或跳轉至 ## {p1} 小節'))}"><span class="tm-left"><span class="tm-dot" style="background:${esc(sec.color)};"></span><span>${secPrefix} ${esc(sec.name)}</span></span><span class="tm-lvl">${secLvlTag}</span></button>`
   ).join('');
   const secMenuHtml = `<div class="azu-menu-wrap" id="sec-menu-wrap">
-    <button type="button" class="tag-menu-btn" id="sec-menu-btn" title="插入或跳轉至預設 ## H2 小節"><span>## 插入小節 (${presets.length}) ▾</span></button>
+    <button type="button" class="tag-menu-btn" id="sec-menu-btn" title="${azuT('vls.insert_or_jump_to_a_preset_h2_sectio', '插入或跳轉至預設 ## H2 小節')}"><span>${esc(azuT('vls.insert_section_btn', { p1: presets.length }, '## 插入小節 ({p1}) ▾'))}</span></button>
     <div class="azu-menu-pop left tag-menu-pop" role="menu">
       ${secItems}
       <div class="tag-menu-div"></div>
-      <button type="button" id="sec-cfg-btn" class="tag-menu-item ui-font" title="自訂預設小節色票與分組 (Scope) 模板"><span>自訂小節與分組…</span></button>
+      <button type="button" id="sec-cfg-btn" class="tag-menu-item ui-font" title="${azuT('vls.customize_default_section_colors_sco', '自訂預設小節色票與分組 (Scope) 模板')}"><span>${azuT('vls.customize_sections_scopes', '自訂小節與分組…')}</span></button>
     </div>
   </div>`;
   const scopePresets = typeof getLogScopePresets === 'function' ? getLogScopePresets() : [];
   const scopePresetItems = scopePresets.map(sp => {
     const spName = String(typeof sp === 'string' ? sp : (sp && sp.name) || '').trim();
     if (!spName) return '';
-    return `<button class="tag-menu-item" data-add-scope="${esc(spName)}" type="button" title="快速新增此 Scope 分組"><span class="tm-left"><span class="tm-scope-ico">§</span><span>${esc(spName)}</span></span><span class="tm-lvl scope">Scope</span></button>`;
+    return `<button class="tag-menu-item" data-add-scope="${esc(spName)}" type="button" title="${azuT('vls.quickly_add_this_scope_group', '快速新增此 Scope 分組')}"><span class="tm-left"><span class="tm-scope-ico">§</span><span>${esc(spName)}</span></span><span class="tm-lvl scope">Scope</span></button>`;
   }).filter(Boolean).join('');
   const scopeMenuHtml = `<div class="azu-menu-wrap" id="scope-menu-wrap">
-    <button type="button" class="tag-menu-btn" id="scope-menu-btn" title="新增或管理 ## Scope 雙層分組"><span>Scope ▾</span></button>
+    <button type="button" class="tag-menu-btn" id="scope-menu-btn" title="${azuT('vls.add_or_manage_scope_groups', '新增或管理 ## Scope 雙層分組')}"><span>Scope ▾</span></button>
     <div class="azu-menu-pop left tag-menu-pop" role="menu">
-      <button type="button" id="add-scope-menu-btn" class="tag-menu-item ui-font" title="新增 ## Scope 分組（雙層 Scoped Changelog 格式）"><span>+ 新增分組 (Scope)</span></button>
+      <button type="button" id="add-scope-menu-btn" class="tag-menu-item ui-font" title="${azuT('vls.add_a_scope_group_dual_level_scoped', '新增 ## Scope 分組（雙層 Scoped Changelog 格式）')}"><span>${azuT('vls.add_scope', '+ 新增分組 (Scope)')}</span></button>
       ${scopePresetItems ? `<div class="tag-menu-div"></div>${scopePresetItems}` : ''}
       <div class="tag-menu-div"></div>
-      <button type="button" id="scope-cfg-btn" class="tag-menu-item ui-font" title="自訂預設小節與分組 (Scope) 模板"><span>分組模板…</span></button>
+      <button type="button" id="scope-cfg-btn" class="tag-menu-item ui-font" title="${azuT('vls.customize_default_section_and_scope', '自訂預設小節與分組 (Scope) 模板')}"><span>${azuT('vls.scope_presets', '分組模板…')}</span></button>
     </div>
   </div>`;
   const tagItems = keys.map(k => {
@@ -732,15 +733,15 @@ function renderTagPaletteControls() {
     return `<button class="tag-menu-item" data-ins="# [${esc(k)}] " type="button"><span class="tm-left"><span class="tm-dot" style="background:${esc(col)};"></span><span>[${esc(k)}]</span></span><span class="tm-hex">${esc(col.toUpperCase())}</span></button>`;
   }).join('');
   const tagMenuHtml = `<div class="azu-menu-wrap" id="tag-menu-wrap">
-    <button type="button" class="tag-menu-btn" id="tag-menu-btn" title="插入狀態標籤（積木檢視會取代首行 H1 標籤）"><span>+ [TAG] (${keys.length}) ▾</span></button>
+    <button type="button" class="tag-menu-btn" id="tag-menu-btn" title="${azuT('vls.insert_status_tag_replaces_h1_tag_in', '插入狀態標籤（積木檢視會取代首行 H1 標籤）')}"><span>+ [TAG] (${keys.length}) ▾</span></button>
     <div class="azu-menu-pop left tag-menu-pop" role="menu">
       ${tagItems}
     </div>
   </div>`;
-  const sortHtml = `<button type="button" id="sort-h2-btn" class="tag-menu-btn" title="將所有 ## H2 小節依預設順序自動重排"><span>整理 H2</span></button>`;
+  const sortHtml = `<button type="button" id="sort-h2-btn" class="tag-menu-btn" title="${azuT('vls.auto_sort_all_h2_sections_by_preset', '將所有 ## H2 小節依預設順序自動重排')}"><span>${azuT('vls.sort_h2', '整理 H2')}</span></button>`;
   const modeHtml = `<span class="ed-mode-group">
-    <button type="button" id="mode-raw-btn" class="ed-mode-btn ${state.edMode !== 'blocks' ? 'active' : ''}">文字檢視</button>
-    <button type="button" id="mode-blocks-btn" class="ed-mode-btn ${state.edMode === 'blocks' ? 'active' : ''}">積木檢視</button>
+    <button type="button" id="mode-raw-btn" class="ed-mode-btn ${state.edMode !== 'blocks' ? 'active' : ''}">${azuT('vls.raw_view', '文字檢視')}</button>
+    <button type="button" id="mode-blocks-btn" class="ed-mode-btn ${state.edMode === 'blocks' ? 'active' : ''}">${azuT('vls.block_view', '積木檢視')}</button>
   </span>`;
   bar.innerHTML = secMenuHtml + scopeMenuHtml + tagMenuHtml + sortHtml + modeHtml;
   const insertAtCursor = (ins) => {
@@ -986,12 +987,12 @@ function renderSectionPresetsPanel() {
   const list = getLogSectionPresets();
   const scopeList = getLogScopePresets();
   panel.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-      <strong>自訂 H2 預設小節與色票（順序即自動排序基準）</strong>
-      <button type="button" class="azu-block-btn lb-act-btn" id="sec-cfg-reset">還原預設</button>
+      <strong>${azuT('vls.customize_h2_section_presets_colors', '自訂 H2 預設小節與色票（順序即自動排序基準）')}</strong>
+      <button type="button" class="azu-block-btn lb-act-btn" id="sec-cfg-reset">${azuT('vls.reset_defaults', '還原預設')}</button>
     </div>` +
     `<div class="azu-block-list" id="sec-cfg-list">` +
     list.map((s, idx) => `<div class="azu-block sec-cfg-row" data-sec-idx="${idx}" tabindex="0">
-      <span class="azu-block-grip" title="拖曳調整順序（聚焦後可按 Alt + ↑ / ↓）">&#10303;</span>
+      <span class="azu-block-grip" title="${azuT('vls.drag_to_reorder_alt_when_focused', '拖曳調整順序（聚焦後可按 Alt + ↑ / ↓）')}">&#10303;</span>
       <input type="color" value="${esc(s.color)}" data-sc-col="${idx}" />
       <input type="text" value="${esc(s.name)}" data-sc-name="${idx}" />
       <button type="button" class="azu-block-btn lb-act-btn" data-sc-up="${idx}" ${idx === 0 ? 'disabled' : ''}>↑</button>
@@ -1000,16 +1001,16 @@ function renderSectionPresetsPanel() {
     </div>`).join('') + `</div>` +
     `<div class="sec-cfg-row" style="padding-top:4px;border-top:1px dashed var(--border);">
       <input type="color" id="sec-cfg-new-col" value="#14b8a6" />
-      <input type="text" id="sec-cfg-new-name" placeholder="新增小節名稱（如 docs / perf）" />
-      <button type="button" class="azu-block-btn lb-act-btn" id="sec-cfg-add">+ 新增預設小節</button>
+      <input type="text" id="sec-cfg-new-name" placeholder="${azuT('vls.new_section_name_e_g_docs_perf', '新增小節名稱（如 docs / perf）')}" />
+      <button type="button" class="azu-block-btn lb-act-btn" id="sec-cfg-add">${azuT('vls.add_preset_section', '+ 新增預設小節')}</button>
     </div>` +
     `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
-      <strong>自訂分組 (Scope) 預設模板（升格雙層時依序套用前兩項）</strong>
-      <button type="button" class="azu-block-btn lb-act-btn" id="scope-cfg-reset">還原預設分組</button>
+      <strong>${azuT('vls.default_scope_templates_first_two_ap', '自訂分組 (Scope) 預設模板（升格雙層時依序套用前兩項）')}</strong>
+      <button type="button" class="azu-block-btn lb-act-btn" id="scope-cfg-reset">${azuT('vls.reset_scopes', '還原預設分組')}</button>
     </div>` +
     `<div class="azu-block-list" id="scope-cfg-list">` +
     scopeList.map((sc, idx, arr) => `<div class="azu-block sec-cfg-row" data-scope-cfg-idx="${idx}" tabindex="0">
-      <span class="azu-block-grip" title="拖曳調整順序（聚焦後可按 Alt + ↑ / ↓）">&#10303;</span>
+      <span class="azu-block-grip" title="${azuT('vls.drag_to_reorder_alt_when_focused', '拖曳調整順序（聚焦後可按 Alt + ↑ / ↓）')}">&#10303;</span>
       <span style="opacity:.55;font-size:11px;min-width:18px;text-align:center;flex:0 0 auto;">#${idx + 1}</span>
       <input type="text" value="${esc(sc)}" data-scope-name="${idx}" />
       <button type="button" class="azu-block-btn lb-act-btn" data-scope-up="${idx}" ${idx === 0 ? 'disabled' : ''}>↑</button>
@@ -1017,8 +1018,8 @@ function renderSectionPresetsPanel() {
       <button type="button" class="azu-block-btn lb-act-btn del" data-scope-del="${idx}" ${arr.length <= 1 ? 'disabled' : ''}>×</button>
     </div>`).join('') + `</div>` +
     `<div class="sec-cfg-row" style="padding-top:4px;border-top:1px dashed var(--border);">
-      <input type="text" id="scope-cfg-new-name" placeholder="新增預設分組名稱（如 Backend / UI）" />
-      <button type="button" class="azu-block-btn lb-act-btn" id="scope-cfg-add">+ 新增預設分組</button>
+      <input type="text" id="scope-cfg-new-name" placeholder="${azuT('vls.new_preset_scope_name_e_g_backend_ui', '新增預設分組名稱（如 Backend / UI）')}" />
+      <button type="button" class="azu-block-btn lb-act-btn" id="scope-cfg-add">${azuT('vls.add_preset_scope', '+ 新增預設分組')}</button>
     </div>`;
 
   const bindPresetListOps = (items, saveFn, cfg) => {
@@ -1078,7 +1079,7 @@ function renderSectionPresetsPanel() {
     renderTagPaletteControls();
     if (state.edMode === 'blocks') renderLogBlocks();
     renderSectionPresetsPanel();
-    toast('已還原預設 H2 小節與色票');
+    toast(azuT('vls.reset_h2_section_presets_and_colors', '已還原預設 H2 小節與色票'));
   };
   panel.querySelectorAll('[data-sc-col]').forEach(el => {
     el.onchange = () => { list[Number(el.dataset.scCol)].color = el.value; saveLogSectionPresets(list); };
@@ -1095,7 +1096,7 @@ function renderSectionPresetsPanel() {
       try { localStorage.removeItem('azu_vls_scope_presets'); } catch {}
       _invalidateScopePresetsCache();
       renderSectionPresetsPanel();
-      toast('已還原預設分組模板');
+      toast(azuT('vls.default_scope_templates_restored', '已還原預設分組模板'));
     };
   }
   bindPresetListOps(scopeList, saveLogScopePresets, {
@@ -1121,7 +1122,7 @@ function renderSectionPresetsPanel() {
     const name = panel.querySelector('#sec-cfg-new-name').value.trim();
     const color = panel.querySelector('#sec-cfg-new-col').value || '#14b8a6';
     if (!name) return;
-    if (list.some(x => x.name.toLowerCase() === name.toLowerCase())) { toast('該小節名稱已存在', true); return; }
+    if (list.some(x => x.name.toLowerCase() === name.toLowerCase())) { toast(azuT('vls.section_name_already_exists', '該小節名稱已存在'), true); return; }
     list.push({ name, color });
     saveLogSectionPresets(list);
     renderSectionPresetsPanel();
@@ -1278,11 +1279,12 @@ function _effectiveItemStyle(sec, blk) {
 }
 
 function _sectionStyleBadge(sec) {
+  const _t = (k, fb) => (typeof azuT === 'function' ? azuT(k, fb) : fb);
   const mode = _detectSectionListStyle(_ensureSectionLevelStyles(sec));
-  if (mode === 'bullet') return '• 符號';
-  if (mode === 'ordered') return '1.2.3 編號';
-  if (mode === 'mixed') return '1. → • 混合';
-  return '自訂層級';
+  if (mode === 'bullet') return _t('vls.bullets', '• 符號');
+  if (mode === 'ordered') return _t('vls.k_1_2_3_numbered', '1.2.3 編號');
+  if (mode === 'mixed') return _t('vls.k_1_mixed', '1. → • 混合');
+  return _t('vls.custom_levels', '自訂層級');
 }
 
 function _serializeSingleBlock(blk, isBullet, itemNum, leadPad = '') {
@@ -1519,12 +1521,12 @@ function sortLogSectionsCanonical() {
   if (doc.mode === 'scoped') {
     doc.scopes.forEach(sp => sp.sections.sort((a, b) => _h2Rank(a.heading) - _h2Rank(b.heading)));
     applyMdFromBlocks(serializeLogDocToMd(doc), true);
-    toast('已依標準順序整理各分組 H3 小節');
+    toast(azuT('vls.sorted_h3_subsections_across_all_sco', '已依標準順序整理各分組 H3 小節'));
     return;
   }
   doc.sections.sort((a, b) => _h2Rank(a.heading) - _h2Rank(b.heading));
   applyMdFromBlocks(serializeLogDocToMd(doc), true);
-  toast('已依預設順序整理 H2 小節');
+  toast(azuT('vls.sorted_h2_sections_by_preset_order', '已依預設順序整理 H2 小節'));
 }
 
 async function addNewLogScope(customTitle = '') {
@@ -1535,7 +1537,7 @@ async function addNewLogScope(customTitle = '') {
   if (doc.mode === 'scoped') {
     const used = new Set((doc.scopes || []).map(s => String(s.heading || '').trim().toLowerCase()));
     const suggested = scopePresets.find(p => !used.has(p.toLowerCase())) || scopePresets[scopePresets.length - 1] || 'Docs & Guides';
-    const title = (customTitle || await window.azuPrompt(window.azuTranslateText('請輸入新分組 (Scope) 名稱：'), suggested) || '').trim();
+    const title = (customTitle || await window.azuPrompt(azuT('vls.enter_new_scope_name', '請輸入新分組 (Scope) 名稱：'), suggested) || '').trim();
     if (!title) return;
     doc.scopes.push({
       heading: title,
@@ -1543,7 +1545,7 @@ async function addNewLogScope(customTitle = '') {
       sections: [{ heading: 'add', listStyle: 'ordered', collapsed: false, blocks: [{ type: 'item', text: '' }] }],
     });
     applyMdFromBlocks(serializeLogDocToMd(doc), true);
-    toast(`已新增分組「${title}」`);
+    toast(azuT('vls.added_scope', { p1: title }, '已新增分組「{p1}」'));
     return;
   }
   // Upgrade Flat -> Scoped cleanly without losing existing sections
@@ -1562,7 +1564,7 @@ async function addNewLogScope(customTitle = '') {
     sections: [],
   };
   applyMdFromBlocks(serializeLogDocToMd(upgraded), true);
-  toast('已轉換為雙層 Scoped 分組格式');
+  toast(azuT('vls.converted_to_dual_level_scoped_forma', '已轉換為雙層 Scoped 分組格式'));
 }
 
 function _scopeCollapseKey(scopes, spIdx) {
@@ -1770,12 +1772,12 @@ function _bindMediaBlockPreview(row, blk, commitDoc) {
     if (!url) {
       thumbImg.classList.remove('loaded');
       thumbImg.removeAttribute('src');
-      hintEl.textContent = '不支援的圖片網址協定';
+      hintEl.textContent = azuT('vls.unsupported_image_url_protocol', '不支援的圖片網址協定');
       hintEl.classList.add('err');
       return;
     }
     thumbImg.alt = altInp.value || '';
-    hintEl.textContent = '載入預覽中…';
+    hintEl.textContent = azuT('common.shared.loading_preview', '載入預覽中…');
     hintEl.classList.remove('err');
     thumbImg.onload = () => {
       thumbImg.classList.add('loaded');
@@ -1784,7 +1786,7 @@ function _bindMediaBlockPreview(row, blk, commitDoc) {
     };
     thumbImg.onerror = () => {
       thumbImg.classList.remove('loaded');
-      hintEl.textContent = '無法載入圖片，請確認路徑或 URL';
+      hintEl.textContent = azuT('vls.failed_to_load_image_check_path_or_u', '無法載入圖片，請確認路徑或 URL');
       hintEl.classList.add('err');
     };
     thumbImg.src = url;
@@ -1837,8 +1839,8 @@ function _studioBuildLogSectionCard(ctx, sec, scopeIdx, sIdx) {
   const lvStyles = _ensureSectionLevelStyles(sec);
   const curMode = _detectSectionListStyle(lvStyles);
   const styleLbl = _sectionStyleBadge(sec);
-  const dragHint = isScoped ? '拖曳調整 H3 小節順序（可跨分組）' : '拖曳調整 H2 小節順序';
-  const delHint = isScoped ? '刪除此 H3 小節' : '刪除此 H2 小節';
+  const dragHint = isScoped ? azuT('vls.drag_h3_hint', '拖曳調整 H3 小節順序（可跨分組）') : azuT('vls.drag_to_reorder_h2_section', '拖曳調整 H2 小節順序');
+  const delHint = isScoped ? azuT('vls.delete_h3_hint', '刪除此 H3 小節') : azuT('vls.delete_this_h2_section', '刪除此 H2 小節');
   card.innerHTML = `
     <div class="azu-block-head lb-head">
       <span class="lb-head-left">
@@ -1849,12 +1851,12 @@ function _studioBuildLogSectionCard(ctx, sec, scopeIdx, sIdx) {
       </span>
       <span class="lb-head-right">
         <span class="lb-style-wrap">
-          <button type="button" class="azu-block-btn lb-act-btn" data-lb-style aria-haspopup="true" aria-expanded="false" title="設定此小節的各層編號與項目符號"><span>${esc(styleLbl)}</span> ▾</button>
+          <button type="button" class="azu-block-btn lb-act-btn" data-lb-style aria-haspopup="true" aria-expanded="false" title="${azuT('vls.configure_per_level_numbering_and_bu', '設定此小節的各層編號與項目符號')}"><span>${esc(styleLbl)}</span> ▾</button>
           <div class="lb-style-menu" hidden>
             <div class="lb-style-presets">
-              <button type="button" class="lb-style-opt${curMode === 'mixed' ? ' active' : ''}" data-lb-preset="mixed">1. → • 混合層級</button>
-              <button type="button" class="lb-style-opt${curMode === 'ordered' ? ' active' : ''}" data-lb-preset="ordered">1. → 1. 全部編號</button>
-              <button type="button" class="lb-style-opt${curMode === 'bullet' ? ' active' : ''}" data-lb-preset="bullet">• → • 全部符號</button>
+              <button type="button" class="lb-style-opt${curMode === 'mixed' ? ' active' : ''}" data-lb-preset="mixed">${azuT('vls.k_1_mixed_levels', '1. → • 混合層級')}</button>
+              <button type="button" class="lb-style-opt${curMode === 'ordered' ? ' active' : ''}" data-lb-preset="ordered">${azuT('vls.k_1_1_all_numbered', '1. → 1. 全部編號')}</button>
+              <button type="button" class="lb-style-opt${curMode === 'bullet' ? ' active' : ''}" data-lb-preset="bullet">${azuT('vls.all_bullets', '• → • 全部符號')}</button>
             </div>
             <div class="lb-style-levels">
               ${[0, 1, 2].map((lv) => `
@@ -1934,7 +1936,7 @@ function _studioBuildLogSectionCard(ctx, sec, scopeIdx, sIdx) {
     e.stopPropagation();
     const sibs = getSiblings(scopeIdx);
     if (isScoped && sibs.length <= 1) {
-      toast('每個 Scope 至少需保留 1 個 H3 小節以維持 Scoped 格式', true);
+      toast(azuT('vls.each_scope_must_keep_at_least_one_h3', '每個 Scope 至少需保留 1 個 H3 小節以維持 Scoped 格式'), true);
       return;
     }
     sibs.splice(sIdx, 1);
@@ -1945,7 +1947,7 @@ function _studioBuildLogSectionCard(ctx, sec, scopeIdx, sIdx) {
   if (!sec.blocks.length) {
     const hint = document.createElement('div');
     hint.className = 'azu-empty-drop lb-empty-drop';
-    hint.textContent = '將條目拖放至此，或在下方點選新增';
+    hint.textContent = azuT('vls.drop_items_here_or_click_below_to_ad', '將條目拖放至此，或在下方點選新增');
     body.appendChild(hint);
   }
   let prevItemLvl = -1;
@@ -1966,32 +1968,32 @@ function _studioBuildLogSectionCard(ctx, sec, scopeIdx, sIdx) {
 
     const badge = isItem ? (m.isBullet ? '•' : `${m.itemNum}.`) : blk.type.toUpperCase();
     const badgeHtml = isItem
-      ? `<button type="button" class="azu-block-num lb-num lb-num-btn${blk.style ? ' is-override' : ''}" data-lb-item-style title="點擊切換此條目為編號或符號">${esc(badge)}</button>`
+      ? `<button type="button" class="azu-block-num lb-num lb-num-btn${blk.style ? ' is-override' : ''}" data-lb-item-style title="${azuT('vls.click_to_toggle_item_between_numbere', '點擊切換此條目為編號或符號')}">${esc(badge)}</button>`
       : `<span class="azu-block-num lb-num">${esc(badge)}</span>`;
 
-    const indentHtml = `<label style="font-size:11px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" data-lb-ind ${blk.indent ? 'checked' : ''} style="width:auto;" /> 附屬上一條（縮排不中斷編號）</label>`;
+    const indentHtml = `<label style="font-size:11px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" data-lb-ind ${blk.indent ? 'checked' : ''} style="width:auto;" /> ${azuT('vls.indent_under_previous_item_keeps_num', '附屬上一條（縮排不中斷編號）')}</label>`;
     let innerHtml = '';
     if (isItem) {
-      innerHtml = `<textarea rows="1" data-azu-expand="none" data-lb-txt placeholder="輸入更新項目內容...">${esc(blk.text || '')}</textarea>`;
+      innerHtml = `<textarea rows="1" data-azu-expand="none" data-lb-txt placeholder="${azuT('vls.enter_changelog_item', '輸入更新項目內容...')}">${esc(blk.text || '')}</textarea>`;
     } else if (blk.type === 'media') {
-      innerHtml = `<div style="display:flex;gap:6px;"><input data-lb-alt placeholder="圖片說明 (alt)" value="${esc(blk.alt || '')}" style="flex:1;" /><input data-lb-src placeholder="圖片路徑或 URL" value="${esc(blk.src || '')}" style="flex:2;" /></div><div class="lb-media-preview"><img class="lb-media-thumb" data-lb-thumb alt="" loading="lazy" /><span class="lb-media-hint" data-lb-mhint></span></div>` + indentHtml;
+      innerHtml = `<div style="display:flex;gap:6px;"><input data-lb-alt placeholder="${azuT('vls.image_alt_text', '圖片說明 (alt)')}" value="${esc(blk.alt || '')}" style="flex:1;" /><input data-lb-src placeholder="${azuT('vls.image_path_or_url', '圖片路徑或 URL')}" value="${esc(blk.src || '')}" style="flex:2;" /></div><div class="lb-media-preview"><img class="lb-media-thumb" data-lb-thumb alt="" loading="lazy" /><span class="lb-media-hint" data-lb-mhint></span></div>` + indentHtml;
     } else if (blk.type === 'code') {
-      innerHtml = `<input data-lb-lang placeholder="語言（如 bash / python / yaml）" value="${esc(blk.lang || '')}" /><textarea rows="1" class="mono" data-azu-expand="overflow" data-lb-code placeholder="程式碼內容...">${esc(blk.code || '')}</textarea>` + indentHtml;
+      innerHtml = `<input data-lb-lang placeholder="${azuT('vls.language_e_g_bash_python_yaml', '語言（如 bash / python / yaml）')}" value="${esc(blk.lang || '')}" /><textarea rows="1" class="mono" data-azu-expand="overflow" data-lb-code placeholder="${azuT('vls.code_block_content', '程式碼內容...')}">${esc(blk.code || '')}</textarea>` + indentHtml;
     } else {
-      innerHtml = `<textarea rows="1" class="mono" data-azu-expand="overflow" data-lb-raw placeholder="原始 HTML 或自訂 Markdown...">${esc(blk.text || '')}</textarea>` + indentHtml;
+      innerHtml = `<textarea rows="1" class="mono" data-azu-expand="overflow" data-lb-raw placeholder="${azuT('vls.raw_html_or_custom_markdown', '原始 HTML 或自訂 Markdown...')}">${esc(blk.text || '')}</textarea>` + indentHtml;
     }
 
     const levelBtnsHtml = isItem
-      ? `<button type="button" class="azu-block-btn lb-act-btn" data-lb-outdent title="減少縮排 (Shift+Tab)" ${canOutdent ? '' : 'disabled'}>←</button>
-         <button type="button" class="azu-block-btn lb-act-btn" data-lb-indent title="增加縮排 (Tab)" ${canIndent ? '' : 'disabled'}>→</button>`
+      ? `<button type="button" class="azu-block-btn lb-act-btn" data-lb-outdent title="${azuT('vls.outdent_shift_tab', '減少縮排 (Shift+Tab)')}" ${canOutdent ? '' : 'disabled'}>←</button>
+         <button type="button" class="azu-block-btn lb-act-btn" data-lb-indent title="${azuT('vls.indent_tab', '增加縮排 (Tab)')}" ${canIndent ? '' : 'disabled'}>→</button>`
       : '';
 
-    row.innerHTML = `<span class="azu-block-handle lb-handle" title="拖曳排序">::</span>${badgeHtml}<div class="azu-block-main lb-main">${innerHtml}</div>
+    row.innerHTML = `<span class="azu-block-handle lb-handle" title="${azuT('vls.drag_to_reorder', '拖曳排序')}">::</span>${badgeHtml}<div class="azu-block-main lb-main">${innerHtml}</div>
       <div class="azu-block-acts lb-acts">
         ${levelBtnsHtml}
-        <button type="button" class="azu-block-btn lb-act-btn" data-lb-up title="上移" ${bIdx === 0 ? 'disabled' : ''}>↑</button>
-        <button type="button" class="azu-block-btn lb-act-btn" data-lb-dn title="下移" ${bIdx === sec.blocks.length - 1 ? 'disabled' : ''}>↓</button>
-        <button type="button" class="azu-block-btn lb-act-btn del" data-lb-del title="刪除">×</button>
+        <button type="button" class="azu-block-btn lb-act-btn" data-lb-up title="${azuT('common.shared.move_up', '上移')}" ${bIdx === 0 ? 'disabled' : ''}>↑</button>
+        <button type="button" class="azu-block-btn lb-act-btn" data-lb-dn title="${azuT('common.shared.move_down', '下移')}" ${bIdx === sec.blocks.length - 1 ? 'disabled' : ''}>↓</button>
+        <button type="button" class="azu-block-btn lb-act-btn del" data-lb-del title="${azuT('common.action.delete', '刪除')}">×</button>
       </div>`;
 
     let _lastRowSyncTs = 0;
@@ -2067,10 +2069,10 @@ function _studioBuildLogSectionCard(ctx, sec, scopeIdx, sIdx) {
 
   const addBar = document.createElement('div');
   addBar.className = 'lb-add-bar';
-  addBar.innerHTML = `<button type="button" class="azu-block-btn lb-act-btn" data-add-item>+ 條目</button>
-    <button type="button" class="azu-block-btn lb-act-btn" data-add-media>+ 媒體</button>
-    <button type="button" class="azu-block-btn lb-act-btn" data-add-code>+ 程式碼</button>
-    <button type="button" class="azu-block-btn lb-act-btn" data-add-raw>+ HTML/原始</button>`;
+  addBar.innerHTML = `<button type="button" class="azu-block-btn lb-act-btn" data-add-item>${azuT('vls.item', '+ 條目')}</button>
+    <button type="button" class="azu-block-btn lb-act-btn" data-add-media>${azuT('vls.media', '+ 媒體')}</button>
+    <button type="button" class="azu-block-btn lb-act-btn" data-add-code>${azuT('vls.code', '+ 程式碼')}</button>
+    <button type="button" class="azu-block-btn lb-act-btn" data-add-raw>${azuT('vls.html_raw', '+ HTML/原始')}</button>`;
   const addBlockAndFocus = (blk, focusSel) => {
     sec.blocks.push(blk);
     const nextIdx = sec.blocks.length - 1;
@@ -2174,8 +2176,8 @@ function renderLogBlocks(preParsedDoc = null) {
   const preCard = document.createElement('div');
   preCard.className = 'azu-block-card lb-card' + (preCollapsed ? ' collapsed' : '');
   preCard.dataset.lbRole = 'preamble';
-  preCard.innerHTML = `<div class="azu-block-head lb-head" title="點擊展開或收合標題與前言"><span class="lb-head-left"><span class="azu-block-chev lb-chev"></span><span>標題與前言（H1 [TAG] 摘要）</span></span><span class="lb-type-pill">${preHasText ? 'Header' : 'Header · 選填'}</span></div>
-    <div class="azu-block-body lb-body"><div class="azu-block-main lb-main"><textarea rows="2" data-azu-expand="overflow" placeholder="選填前言或 # [FEATURE] 本次更新摘要...">${esc(doc.preamble || '')}</textarea></div></div>`;
+  preCard.innerHTML = `<div class="azu-block-head lb-head" title="${azuT('vls.click_to_expand_or_collapse_header_i', '點擊展開或收合標題與前言')}"><span class="lb-head-left"><span class="azu-block-chev lb-chev"></span><span>${azuT('vls.header_intro_h1_tag_summary', '標題與前言（H1 [TAG] 摘要）')}</span></span><span class="lb-type-pill">${preHasText ? 'Header' : azuT('vls.header_optional', 'Header · 選填')}</span></div>
+    <div class="azu-block-body lb-body"><div class="azu-block-main lb-main"><textarea rows="2" data-azu-expand="overflow" placeholder="${azuT('vls.optional_preamble_or_feature_release', '選填前言或 # [FEATURE] 本次更新摘要...')}">${esc(doc.preamble || '')}</textarea></div></div>`;
   preCard.querySelector('.lb-head').addEventListener('click', () => {
     const nextCollapsed = !preCard.classList.contains('collapsed');
     _lbCollapsedMap.__preamble__ = nextCollapsed;
@@ -2204,7 +2206,7 @@ function renderLogBlocks(preParsedDoc = null) {
     const anyCollapsed = allKeys.some(k => Boolean(_lbCollapsedMap[k]));
     const anyExpanded = allKeys.some(k => !_lbCollapsedMap[k]);
     _syncBlockMeterControls({
-      statsHtml: `<span class="azu-scope-pill">Scoped</span><span>${doc.scopes.length} 個分組 · ${totalSecs} 個小節 · ${totalBlocks} 筆項目</span>`,
+      statsHtml: `<span class="azu-scope-pill">Scoped</span><span>${esc(azuT('vls.stats_scoped', { p1: doc.scopes.length, p2: totalSecs, p3: totalBlocks }, '{p1} 個分組 · {p2} 個小節 · {p3} 筆項目'))}</span>`,
       anyCollapsed,
       anyExpanded,
       onExpandAll: () => { allKeys.forEach(k => { _lbCollapsedMap[k] = false; }); renderLogBlocks(doc); },
@@ -2225,19 +2227,19 @@ function renderLogBlocks(preParsedDoc = null) {
       grp.innerHTML = `
         <div class="azu-scope-head">
           <span class="azu-scope-head-left">
-            <span class="azu-block-handle lb-scope-handle" title="拖曳調整 Scope 分組順序">::</span>
+            <span class="azu-block-handle lb-scope-handle" title="${azuT('vls.drag_to_reorder_scope_groups', '拖曳調整 Scope 分組順序')}">::</span>
             <span style="color:var(--accent);font-weight:700;">${spCollapsed ? '▸' : '▾'}</span>
             <span style="font-size:11.5px;color:var(--muted);font-family:var(--font-mono);">##</span>
-            <input type="text" class="azu-scope-title-inp" value="${esc(scope.heading)}" aria-label="Scope 名稱" />
-            <span class="lb-type-pill" data-sp-pill title="頁籤名稱與條目數">${esc(tabLbl)} · ${spItemCnt}</span>
+            <input type="text" class="azu-scope-title-inp" value="${esc(scope.heading)}" aria-label="${azuT('vls.scope_name', 'Scope 名稱')}" />
+            <span class="lb-type-pill" data-sp-pill title="${azuT('vls.tab_label_and_item_count', '頁籤名稱與條目數')}">${esc(tabLbl)} · ${spItemCnt}</span>
           </span>
           <span class="azu-scope-head-right">
-            <select class="azu-scope-sec-sel" data-sp-add-sel title="在此分組新增或跳轉至 ### 小節">
-              <option value="">+ 小節…</option>
+            <select class="azu-scope-sec-sel" data-sp-add-sel title="${azuT('vls.insert_or_jump_to_a_subsection_in_th', '在此分組新增或跳轉至 ### 小節')}">
+              <option value="">${azuT('vls.section', '+ 小節…')}</option>
               ${optHtml}
             </select>
-            <button type="button" class="azu-block-btn lb-act-btn" data-sp-sort title="依標準順序整理此分組的 H3 小節">整理 H3</button>
-            <button type="button" class="azu-block-btn lb-act-btn del" data-sp-del title="刪除此 Scope 分組">×</button>
+            <button type="button" class="azu-block-btn lb-act-btn" data-sp-sort title="${azuT('vls.sort_h3_subsections_in_this_scope_in', '依標準順序整理此分組的 H3 小節')}">${azuT('vls.sort_h3', '整理 H3')}</button>
+            <button type="button" class="azu-block-btn lb-act-btn del" data-sp-del title="${azuT('vls.delete_this_scope_group', '刪除此 Scope 分組')}">×</button>
           </span>
         </div>
         <div class="azu-scope-body"></div>`;
@@ -2285,14 +2287,14 @@ function renderLogBlocks(preParsedDoc = null) {
         e.stopPropagation();
         scope.sections.sort((a, b) => _h2Rank(a.heading) - _h2Rank(b.heading));
         commitDoc(true);
-        toast(`已整理「${scope.heading}」的 H3 小節`);
+        toast(azuT('vls.organized_h3_sections_in', { p1: scope.heading }, '已整理「{p1}」的 H3 小節'));
       });
       grp.querySelector('[data-sp-del]').addEventListener('click', async (e) => {
         e.stopPropagation();
         if (doc.scopes.length <= 2) {
-          if (!(await window.azuConfirm(window.azuTranslateText(`刪除「${scope.heading}」後分組數將少於 2 個並轉為單層 Flat，確定嗎？`), { danger: true }))) return;
+          if (!(await window.azuConfirm(azuT('vls.deleting_leaves_fewer_than_2_scopes', { p1: scope.heading }, '刪除「{p1}」後分組數將少於 2 個並轉為單層 Flat，確定嗎？'), { danger: true }))) return;
         } else if (spItemCnt > 0) {
-          if (!(await window.azuConfirm(window.azuTranslateText(`確定刪除分組「${scope.heading}」（含 ${spItemCnt} 筆條目）？`), { danger: true }))) return;
+          if (!(await window.azuConfirm(azuT('vls.delete_scope_item_s', { p1: scope.heading, p2: spItemCnt }, '確定刪除分組「{p1}」（含 {p2} 筆條目）？'), { danger: true }))) return;
         }
         doc.scopes.splice(spIdx, 1);
         const nextMd = serializeLogDocToMd(doc);
@@ -2310,7 +2312,7 @@ function renderLogBlocks(preParsedDoc = null) {
       _syncBlockMeterControls(null);
       const empty = document.createElement('div');
       empty.style.cssText = 'text-align:center;color:var(--muted);font-size:12px;padding:14px;border:1px dashed var(--border);border-radius:8px;display:flex;flex-direction:column;gap:8px;align-items:center;';
-      empty.innerHTML = '<span>尚無 H2 分類小節，請從上方「## 插入小節」清單選擇新增，或建立雙層 Scoped 分組。</span><button type="button" class="azu-block-btn lb-act-btn" id="lb-empty-add-scope">+ 新增分組 (Scope)</button>';
+      empty.innerHTML = '<span>' + azuT('vls.no_h2_category_sections_yet_use_the', '尚無 H2 分類小節，請從上方「## 插入小節」清單選擇新增，或建立雙層 Scoped 分組。') + '</span><button type="button" class="azu-block-btn lb-act-btn" id="lb-empty-add-scope">' + azuT('vls.add_scope', '+ 新增分組 (Scope)') + '</button>';
       empty.querySelector('#lb-empty-add-scope').onclick = () => addNewLogScope();
       wrap.appendChild(empty);
     } else {
@@ -2319,7 +2321,7 @@ function renderLogBlocks(preParsedDoc = null) {
       const anyCollapsed = flatKeys.some(k => Boolean(_lbCollapsedMap[k]));
       const anyExpanded = flatKeys.some(k => !_lbCollapsedMap[k]);
       _syncBlockMeterControls({
-        statsHtml: `<span>${doc.sections.length} 個小節 · ${totalBlocks} 筆項目</span>`,
+        statsHtml: `<span>${esc(azuT('vls.stats_flat', { p1: doc.sections.length, p2: totalBlocks }, '{p1} 個小節 · {p2} 筆項目'))}</span>`,
         anyCollapsed,
         anyExpanded,
         onExpandAll: () => { flatKeys.forEach(k => { _lbCollapsedMap[k] = false; }); renderLogBlocks(doc); },
@@ -2484,7 +2486,7 @@ function renderLogBlocks(preParsedDoc = null) {
             const sameList = session.scopeIdx === tScope;
             if (!fromList[session.sIdx] || (sameList && session.sIdx === tIdx)) return;
             if (!sameList && ctx.isScoped && fromList.length <= 1) {
-              toast('每個 Scope 至少需保留 1 個 H3 小節以維持 Scoped 格式', true);
+              toast(azuT('vls.each_scope_must_keep_at_least_one_h3', '每個 Scope 至少需保留 1 個 H3 小節以維持 Scoped 格式'), true);
               return;
             }
             const [movedSec] = fromList.splice(session.sIdx, 1);
@@ -2501,7 +2503,7 @@ function renderLogBlocks(preParsedDoc = null) {
             const toScope = ctx.doc.scopes[spIdx];
             if (!fromList || !fromList[session.sIdx] || !toScope) return;
             if (fromList.length <= 1) {
-              toast('每個 Scope 至少需保留 1 個 H3 小節以維持 Scoped 格式', true);
+              toast(azuT('vls.each_scope_must_keep_at_least_one_h3', '每個 Scope 至少需保留 1 個 H3 小節以維持 Scoped 格式'), true);
               return;
             }
             const [movedSec] = fromList.splice(session.sIdx, 1);

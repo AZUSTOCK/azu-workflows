@@ -60,7 +60,7 @@ function applyTheme(theme) {
 function renderVerPill(vi) {
   if (!vi || !vi.version) return '<span class="ver-pill" style="opacity:.45;">…</span>';
   const cls = vi.status === 'released' ? '' : (vi.status === 'pending_release' ? 'pending' : (vi.status === 'local' ? 'local' : 'dev'));
-  return `<span class="ver-pill ${cls}" title="狀態：${esc(vi.status || '-')}">${esc(vi.version)}</span>`;
+  return `<span class="ver-pill ${cls}" title="${esc(azuT('hub.core.ver_status_tip', { status: vi.status || '-' }, '狀態：{status}'))}">${esc(vi.version)}</span>`;
 }
 
 function updateNavMenuState() {
@@ -340,7 +340,7 @@ function renderQuickBar() {
     btn.type = 'button';
     btn.className = 'btn' + (t.id === hub.activeToolId ? ' active' : '');
     const tName = typeof window.azuTranslateText === 'function' ? window.azuTranslateText(t.name) : t.name;
-    const closeVerb = typeof window.azuTranslateText === 'function' ? window.azuTranslateText('關閉') : '關閉';
+    const closeVerb = azuT('common.action.close', '關閉');
     btn.innerHTML = `<span class="dot ${dotCls}"></span><span class="q-num">[${esc(t.num)}]</span><span class="q-name">${esc(t.name)}</span>${isOpen ? `<span class="q-close" data-close-tid="${esc(t.id)}" title="${esc(closeVerb + ' ' + tName)}">×</span>` : ''}`;
     btn.dataset.tid = t.id;
     btn.onclick = (e) => {
@@ -433,7 +433,7 @@ function pruneIdleToolFrames(keepId) {
     const t = (hub.tools || []).find(x => x.id === id);
     closeTool(id);
     if (typeof hubToast === 'function') {
-      hubToast(`已自動釋放閒置分頁：${t ? t.name : id}`);
+      hubToast(azuT('hub.core.idle_tab_freed', { name: t ? t.name : id }, '已自動釋放閒置分頁：{name}'));
     }
     excess--;
   }
@@ -464,7 +464,7 @@ async function openTool(toolId, extraQuery = '') {
     hub.loadingTools[toolId] = true;
     renderQuickBar();
     renderHomeGrids();
-    ltext.textContent = `正在啟動 ${tool.name}`;
+    ltext.textContent = azuT('hub.core.starting_tool', { name: tool.name }, '正在啟動 {name}');
     mask.classList.add('show');
     try {
       const started = await api('/api/hub/start-tool', 'POST', { id: toolId });
@@ -472,7 +472,7 @@ async function openTool(toolId, extraQuery = '') {
     } catch (err) {
       delete hub.loadingTools[toolId];
       mask.classList.remove('show');
-      hubToast(`啟動 ${tool.name} 失敗：${err.message}`, true);
+      hubToast(azuT('hub.core.start_tool_failed', { name: tool.name, error: err.message }, '啟動 {name} 失敗：{error}'), true);
       showHome();
       return;
     }
@@ -491,7 +491,7 @@ async function openTool(toolId, extraQuery = '') {
         try { existing.iframe.contentWindow.postMessage({ type: 'azu-tool-activated', toolId, query: extraQuery || '' }, '*'); } catch {}
       }
     } else {
-      ltext.textContent = `正在載入 ${tool.name}`;
+      ltext.textContent = azuT('hub.core.loading_tool', { name: tool.name }, '正在載入 {name}');
       mask.classList.add('show');
     }
     renderQuickBar();
@@ -506,7 +506,7 @@ async function openTool(toolId, extraQuery = '') {
   hub.openedFrames[toolId] = rec;
   hub.loadingTools[toolId] = true;
 
-  ltext.textContent = `正在載入 ${tool.name}`;
+  ltext.textContent = azuT('hub.core.loading_tool', { name: tool.name }, '正在載入 {name}');
   mask.classList.add('show');
   frame.onload = () => {
     try { frame.contentWindow.postMessage({ type: 'azu-lang', lang: window.azuGetLang ? window.azuGetLang() : 'en' }, '*'); } catch (_) {}
@@ -554,7 +554,7 @@ function reloadActiveTool() {
   hub.loadingTools[id] = true;
   renderQuickBar();
   renderHomeGrids();
-  document.getElementById('loading-text').textContent = `正在重新載入 ${tool ? tool.name : id}`;
+  document.getElementById('loading-text').textContent = azuT('hub.core.reloading_tool', { name: tool ? tool.name : id }, '正在重新載入 {name}');
   document.getElementById('loading-mask').classList.add('show');
   rec.iframe.src = rec.url;
 }
@@ -630,19 +630,19 @@ function fmtElapsed(v) {
 
 function taskBadgeHtml(task) {
   const st = hub.taskCache[task.id] || task;
-  if (st.status === 'running') return `<span class="dot run"></span>執行中 · ${fmtElapsed(st.elapsed)}s`;
-  if (st.status === 'ok') return `<span class="dot on"></span>成功 · ${fmtElapsed(st.elapsed)}s`;
-  if (st.status === 'failed') return `<span class="dot err"></span>失敗 (${st.returncode}) · ${fmtElapsed(st.elapsed)}s`;
-  if (st.status === 'stopped') return `<span class="dot"></span>已停止 · ${fmtElapsed(st.elapsed)}s`;
-  return `<span class="dot"></span>尚未執行`;
+  if (st.status === 'running') return `<span class="dot run"></span>${esc(azuT('hub.core.st_running_s', { sec: fmtElapsed(st.elapsed) }, '執行中 · {sec}s'))}`;
+  if (st.status === 'ok') return `<span class="dot on"></span>${esc(azuT('hub.core.st_ok_s', { sec: fmtElapsed(st.elapsed) }, '成功 · {sec}s'))}`;
+  if (st.status === 'failed') return `<span class="dot err"></span>${esc(azuT('hub.core.st_failed_s', { code: st.returncode, sec: fmtElapsed(st.elapsed) }, '失敗 ({code}) · {sec}s'))}`;
+  if (st.status === 'stopped') return `<span class="dot"></span>${esc(azuT('hub.core.st_stopped_s', { sec: fmtElapsed(st.elapsed) }, '已停止 · {sec}s'))}`;
+  return `<span class="dot"></span>${esc(azuT('hub.core.st_not_run', '尚未執行'))}`;
 }
 
 const _TOOL_CAT_DEFS = [
-  { key: 'project', label: '專案工具' },
-  { key: 'release', label: '流程與發版' },
-  { key: 'guard', label: '檢查與防護' },
-  { key: 'media', label: '媒體處理' },
-  { key: 'dev', label: '維護工具' },
+  { key: 'project', get label() { return azuT('hub.core.cat_project', '專案工具'); }},
+  { key: 'release', get label() { return azuT('hub.core.cat_release', '流程與發版'); }},
+  { key: 'guard', get label() { return azuT('hub.core.cat_guard', '檢查與防護'); }},
+  { key: 'media', get label() { return azuT('hub.core.cat_media', '媒體處理'); }},
+  { key: 'dev', get label() { return azuT('hub.core.cat_dev', '維護工具'); }},
 ];
 
 const _TOOL_CAT_KEYS = new Set(_TOOL_CAT_DEFS.map(d => d.key));
@@ -741,9 +741,9 @@ function buildToolCardEl(t) {
     </div>
     <div class="card-foot">
       <span style="font-size:11.5px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;">
-        <span class="dot ${dotCls}"></span>${isLoading ? '載入中…' : (isOpen ? '已開啟（免重載）' : '尚未開啟')}
+        <span class="dot ${dotCls}"></span>${esc(isLoading ? azuT('common.status.loading', '載入中…') : (isOpen ? azuT('hub.core.tool_opened_cached', '已開啟（免重載）') : azuT('hub.core.tool_not_opened', '尚未開啟')))} 
       </span>
-      <span style="font-size:12px;color:var(--accent);font-weight:600;">${isOpen ? '切換 →' : '開啟 →'}</span>
+      <span style="font-size:12px;color:var(--accent);font-weight:600;">${esc(isOpen ? azuT('hub.core.tool_switch_arrow', '切換 →') : azuT('hub.core.tool_open_arrow', '開啟 →'))}</span>
     </div>`;
   card.onclick = () => openTool(t.id);
   return card;
@@ -768,10 +768,10 @@ function renderHomeGrids() {
       const curCatFocusKey = allChipKeys.includes(hub.catFocusKey) ? hub.catFocusKey : hub.activeToolCat;
       hub.catFocusKey = curCatFocusKey;
       const coreChipHtml = hasCoreChip
-        ? `<button type="button" role="tab" aria-selected="${hub.activeToolCat === 'core'}" tabindex="${curCatFocusKey === 'core' ? '0' : '-1'}" class="cat-chip${hub.activeToolCat === 'core' ? ' active' : ''}" data-cat="core"><span>精選常用</span><span class="cat-chip-cnt">${coreTools.length}</span></button>`
+        ? `<button type="button" role="tab" aria-selected="${hub.activeToolCat === 'core'}" tabindex="${curCatFocusKey === 'core' ? '0' : '-1'}" class="cat-chip${hub.activeToolCat === 'core' ? ' active' : ''}" data-cat="core"><span>${esc(azuT('hub.core.cat_core', '精選常用'))}</span><span class="cat-chip-cnt">${coreTools.length}</span></button>`
         : '';
       catBar.innerHTML =
-        `<button type="button" role="tab" aria-selected="${hub.activeToolCat === 'all'}" tabindex="${curCatFocusKey === 'all' ? '0' : '-1'}" class="cat-chip${hub.activeToolCat === 'all' ? ' active' : ''}" data-cat="all"><span>全部</span><span class="cat-chip-cnt">${hub.tools.length}</span></button>` +
+        `<button type="button" role="tab" aria-selected="${hub.activeToolCat === 'all'}" tabindex="${curCatFocusKey === 'all' ? '0' : '-1'}" class="cat-chip${hub.activeToolCat === 'all' ? ' active' : ''}" data-cat="all"><span>${esc(azuT('common.shared.all', '全部'))}</span><span class="cat-chip-cnt">${hub.tools.length}</span></button>` +
         coreChipHtml +
         nonEmpty.map(d => `<button type="button" role="tab" aria-selected="${hub.activeToolCat === d.key}" tabindex="${curCatFocusKey === d.key ? '0' : '-1'}" class="cat-chip${hub.activeToolCat === d.key ? ' active' : ''}" data-cat="${esc(d.key)}"><span>${esc(d.label)}</span><span class="cat-chip-cnt">${grouped.get(d.key).length}</span></button>`).join('');
       catBar.querySelectorAll('[data-cat]').forEach(btn => {
@@ -840,17 +840,17 @@ function renderHomeGrids() {
       <div>
         <div class="card-top">
           <span class="num-pill">${esc(task.num)}</span>
-          <span class="tag">指令</span>
+          <span class="tag">${esc(azuT('hub.core.task_tag', '指令'))}</span>
         </div>
         <h3>${esc(task.name)}</h3>
         <p>${esc(task.desc)}</p>
       </div>
       <div class="card-foot-wrap">
-        ${optHtml ? `<div class="card-task-mode-row"><span class="card-task-mode-lbl">模式</span>${optHtml}</div>` : ''}
+        ${optHtml ? `<div class="card-task-mode-row"><span class="card-task-mode-lbl">${esc(azuT('hub.core.task_mode_lbl', '模式'))}</span>${optHtml}</div>` : ''}
         <div class="card-foot">
           <span data-task-badge="${esc(task.id)}" style="font-size:11.5px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;">${taskBadgeHtml(task)}</span>
           <span class="card-foot-acts">
-            <button type="button" class="btn ${st.status === 'running' ? 'danger' : 'run-btn'}" data-action="${st.status === 'running' ? 'stop' : 'run'}">${st.status === 'running' ? '停止' : '執行'}</button>
+            <button type="button" class="btn ${st.status === 'running' ? 'danger' : 'run-btn'}" data-action="${st.status === 'running' ? 'stop' : 'run'}">${esc(st.status === 'running' ? azuT('common.shared.stop', '停止') : azuT('common.shared.run', '執行'))}</button>
           </span>
         </div>
       </div>`;
@@ -898,8 +898,8 @@ function renderHomeGrids() {
         <p>${esc(g.summary)}</p>
       </div>
       <div class="card-foot">
-        <span style="font-size:11.5px;color:var(--muted);">Markdown 指南</span>
-        <button class="btn primary" style="padding:4px 10px;font-size:11.5px;">閱讀</button>
+        <span style="font-size:11.5px;color:var(--muted);">${esc(azuT('hub.core.md_guide_lbl', 'Markdown 指南'))}</span>
+        <button class="btn primary" style="padding:4px 10px;font-size:11.5px;">${esc(azuT('hub.core.btn_read', '閱讀'))}</button>
       </div>`;
     card.onclick = () => openGuideModal(g.file);
     gGrid.appendChild(card);
@@ -955,9 +955,9 @@ function renderConsole() {
   const runBtn = document.getElementById('console-run-btn');
   const stopBtn = document.getElementById('console-stop-btn');
   const clearBtn = document.getElementById('console-clear-btn');
-  const statusMap = { running: '執行中', ok: '完成', failed: '失敗', stopped: '已停止' };
+  const statusMap = { running: azuT('common.shared.running_2', '執行中'), ok: azuT('common.shared.done', '完成'), failed: azuT('common.shared.failed', '失敗'), stopped: azuT('common.shared.stopped', '已停止') };
   const repoTag = (!hub.isProjectHub && hub.tasksTargetName) ? ` · ${hub.tasksTargetName}` : '';
-  title.textContent = `[${statusMap[st.status] || '待執行'}] [${st.num}] ${st.name}${repoTag}${st.elapsed != null ? `（${fmtElapsed(st.elapsed)}s）` : ''}`;
+  title.textContent = `[${statusMap[st.status] || azuT('common.shared.pending', '待執行')}] [${st.num}] ${st.name}${repoTag}${st.elapsed != null ? `（${fmtElapsed(st.elapsed)}s）` : ''}`;
   runBtn.style.display = st.status === 'running' ? 'none' : 'inline-flex';
   const cModeSel = document.getElementById('console-output-mode');
   const cModeWrap = document.getElementById('console-output-mode-wrap');
@@ -972,7 +972,7 @@ function renderConsole() {
       if (cModeSel.dataset.taskId !== String(baseTask.id || '')) {
         cModeSel.dataset.taskId = String(baseTask.id || '');
         cModeSel.innerHTML = spec.options.map(o => `<option value="${esc(o.value)}"${o.value === curVal ? ' selected' : ''}>${esc(prefix + o.label)}</option>`).join('');
-        const titleTxt = spec.title || spec.label || '選擇執行選項';
+        const titleTxt = spec.title || spec.label || azuT('hub.core.select_run_opt', '選擇執行選項');
         cModeSel.title = titleTxt;
         if (cModeBtn) cModeBtn.title = titleTxt;
         needSync = true;
@@ -990,7 +990,7 @@ function renderConsole() {
   }
   stopBtn.style.display = st.status === 'running' ? 'inline-flex' : 'none';
   clearBtn.disabled = st.status === 'running' || !st.output;
-  const rawOut = st.output || (st.status === 'running' ? '已啟動，等待輸出…' : '點擊「執行」開始執行此指令。');
+  const rawOut = st.output || (st.status === 'running' ? azuT('hub.core.waiting_output', '已啟動，等待輸出…') : azuT('hub.core.click_run_hint', '點擊「執行」開始執行此指令。'));
   pre.translate = !st.output;
   if (pre._lastRawOut !== rawOut) {
     pre._lastRawOut = rawOut;
@@ -1032,7 +1032,7 @@ function ensurePolling() {
           const isRun = st.status === 'running';
           btnEl.className = 'btn ' + (isRun ? 'danger' : 'run-btn');
           btnEl.dataset.action = isRun ? 'stop' : 'run';
-          btnEl.textContent = isRun ? '停止' : '執行';
+          btnEl.textContent = isRun ? azuT('common.shared.stop', '停止') : azuT('common.shared.run', '執行');
         }
       }));
       renderConsole();
@@ -1092,11 +1092,11 @@ const DEFAULT_TEST_OPTION_SPEC = {
   param: 'output_mode',
   env: 'AZU_TEST_OUTPUT',
   default: 'table',
-  label: '輸出',
-  title: '選擇測試輸出引擎',
+  get label() { return azuT('hub.core.test_out_lbl', '輸出'); },
+  get title() { return azuT('hub.core.test_out_title', '選擇測試輸出引擎'); },
   options: [
-    { value: 'table', label: '內建表格' },
-    { value: 'unittest', label: '原生 unittest' },
+    { value: 'table', get label() { return azuT('hub.core.test_out_table', '內建表格'); }},
+    { value: 'unittest', get label() { return azuT('hub.core.test_out_unittest', '原生 unittest'); }},
   ],
 };
 
@@ -1158,7 +1158,7 @@ function renderTaskOptionSelectHtml(task) {
     return `<button type="button" class="azu-menu-item${act ? ' active' : ''}" role="menuitemradio" aria-checked="${act ? 'true' : 'false'}" data-task-opt-val="${esc(o.value)}">${esc(o.label)}</button>`;
   }).join('');
   return `<div class="azu-menu-wrap card-task-opt-wrap" data-task-opt-wrap="${esc(task.id)}">`
-    + `<button type="button" class="azu-btn xs card-task-opt-btn" data-task-opt-btn="${esc(task.id)}" aria-haspopup="menu" aria-expanded="false" title="${esc(spec.title || spec.label || '選擇執行選項')}">`
+    + `<button type="button" class="azu-btn xs card-task-opt-btn" data-task-opt-btn="${esc(task.id)}" aria-haspopup="menu" aria-expanded="false" title="${esc(spec.title || spec.label || azuT('hub.core.select_run_opt', '選擇執行選項'))}">`
     + `<span data-task-opt-lbl style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(curOpt ? curOpt.label : cur)}</span>`
     + `<span style="opacity:.75;flex-shrink:0;">▾</span></button>`
     + `<div class="azu-menu-pop" role="menu" data-task-opt-pop style="min-width:180px;">${items}</div></div>`;
@@ -1263,7 +1263,7 @@ async function loadHubReposHealth(force, opts) {
   if (!tbody) return;
   if (_hubHealthLoaded && !force) return;
   if (!(opts && opts.silent)) {
-    tbody.innerHTML = '<tr><td colspan="7" style="padding:12px;color:var(--muted);text-align:center;">掃描追蹤專案中…</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="7" style="padding:12px;color:var(--muted);text-align:center;">${esc(azuT('hub.core.health_scanning', '掃描追蹤專案中…'))}</td></tr>`;
   }
   try {
     const r = await api('/api/hub/repos-health');
@@ -1274,24 +1274,24 @@ async function loadHubReposHealth(force, opts) {
     if (cnt) cnt.textContent = String(repos.length);
     if (kpiEl && repos.length) {
       kpiEl.style.display = 'grid';
-      kpiEl.innerHTML = `<div class="azu-stat"><b>${s.total || repos.length}</b><span>總專案數</span></div>`
-        + `<div class="azu-stat"><b style="color:var(--ok);">${s.clean || 0}</b><span>工作區乾淨</span></div>`
-        + `<div class="azu-stat"><b style="color:${s.dirty ? 'var(--warn)' : 'var(--muted)'};">${s.dirty || 0}</b><span>有未提交</span></div>`
-        + `<div class="azu-stat"><b style="color:${s.wf_drift ? 'var(--warn)' : 'var(--muted)'};">${s.wf_drift || 0}</b><span>Workflow 待同步</span></div>`
-        + `<div class="azu-stat"><b>${_fmtHubBytes(s.total_backup_bytes || 0)}</b><span>總備份空間</span></div>`;
+      kpiEl.innerHTML = `<div class="azu-stat"><b>${s.total || repos.length}</b><span>${esc(azuT('hub.core.health_kpi_total', '總專案數'))}</span></div>`
+        + `<div class="azu-stat"><b style="color:var(--ok);">${s.clean || 0}</b><span>${esc(azuT('common.shared.clean_2', '工作區乾淨'))}</span></div>`
+        + `<div class="azu-stat"><b style="color:${s.dirty ? 'var(--warn)' : 'var(--muted)'};">${s.dirty || 0}</b><span>${esc(azuT('hub.core.health_kpi_dirty', '有未提交'))}</span></div>`
+        + `<div class="azu-stat"><b style="color:${s.wf_drift ? 'var(--warn)' : 'var(--muted)'};">${s.wf_drift || 0}</b><span>${esc(azuT('hub.proj.stat_wf_drift', 'Workflow 待同步'))}</span></div>`
+        + `<div class="azu-stat"><b>${_fmtHubBytes(s.total_backup_bytes || 0)}</b><span>${esc(azuT('hub.core.health_kpi_backup', '總備份空間'))}</span></div>`;
     }
     if (!repos.length) {
-      tbody.innerHTML = '<tr><td colspan="7" style="padding:12px;color:var(--muted);text-align:center;">尚無追蹤專案。</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="7" style="padding:12px;color:var(--muted);text-align:center;">${esc(azuT('hub.core.health_empty', '尚無追蹤專案。'))}</td></tr>`;
       return;
     }
     tbody.innerHTML = repos.map(rp => {
-      const dirtyPill = !rp.exists ? '<span class="pill err">目錄不存在</span>'
-        : (!rp.in_git ? '<span class="pill">非 Git</span>'
-          : (rp.dirty_count ? `<span class="pill warn">${rp.dirty_count} 筆未提交</span>` : '<span class="pill ok">乾淨</span>'));
-      const syncTxt = !rp.in_git ? '-' : (rp.ahead || rp.behind ? `↑${rp.ahead} / ↓${rp.behind}` : '已同步');
-      const wfPill = rp.wf_sync_status === 'synced' ? '<span class="pill ok">最新</span>'
-        : (rp.wf_sync_status === 'drift' ? `<span class="pill warn">差異 (${rp.wf_drift_count || 1})</span>`
-          : (rp.wf_sync_status === 'missing' ? '<span class="pill err">遺失</span>' : '<span style="color:var(--muted);">-</span>'));
+      const dirtyPill = !rp.exists ? `<span class="pill err">${esc(azuT('hub.core.health_dir_missing', '目錄不存在'))}</span>`
+        : (!rp.in_git ? `<span class="pill">${esc(azuT('hub.core.health_non_git', '非 Git'))}</span>`
+          : (rp.dirty_count ? `<span class="pill warn">${esc(azuT('hub.core.health_dirty_cnt', { count: rp.dirty_count }, '{count} 筆未提交'))}</span>` : `<span class="pill ok">${esc(azuT('common.shared.clean', '乾淨'))}</span>`));
+      const syncTxt = !rp.in_git ? '-' : (rp.ahead || rp.behind ? `↑${rp.ahead} / ↓${rp.behind}` : azuT('common.shared.synced', '已同步'));
+      const wfPill = rp.wf_sync_status === 'synced' ? `<span class="pill ok">${esc(azuT('common.shared.up_to_date', '最新'))}</span>`
+        : (rp.wf_sync_status === 'drift' ? `<span class="pill warn">${esc(azuT('hub.core.health_diff_cnt', { count: rp.wf_drift_count || 1 }, '差異 ({count})'))}</span>`
+          : (rp.wf_sync_status === 'missing' ? `<span class="pill err">${esc(azuT('hub.core.health_missing', '遺失'))}</span>` : '<span style="color:var(--muted);">-</span>'));
       const verTxt = (rp.tool_version || rp.latest_log_version)
         ? (rp.version_synced
             ? `<span class="pill ok">${esc(rp.tool_version || rp.latest_log_version)}</span>`
@@ -1308,9 +1308,9 @@ async function loadHubReposHealth(force, opts) {
         <td>${verTxt}</td>
         <td style="text-align:right;font-family:var(--font-mono);white-space:nowrap;">${bkTxt}</td>
         <td style="padding:7px 10px;text-align:right;white-space:nowrap;">
-          <button type="button" class="btn hub-health-bk-btn" data-path="${esc(rp.path)}" style="padding:3px 7px;font-size:11px;">備份</button>
-          <button type="button" class="btn hub-health-ci-btn" data-path="${esc(rp.path)}" data-name="${esc(rp.name)}" style="padding:3px 7px;font-size:11px;">查 CI</button>
-          <button type="button" class="btn primary hub-health-use-btn" data-path="${esc(rp.path)}" style="padding:3px 7px;font-size:11px;">切換</button>
+          <button type="button" class="btn hub-health-bk-btn" data-path="${esc(rp.path)}" style="padding:3px 7px;font-size:11px;">${esc(azuT('hub.core.health_btn_backup', '備份'))}</button>
+          <button type="button" class="btn hub-health-ci-btn" data-path="${esc(rp.path)}" data-name="${esc(rp.name)}" style="padding:3px 7px;font-size:11px;">${esc(azuT('hub.core.health_btn_ci', '查 CI'))}</button>
+          <button type="button" class="btn primary hub-health-use-btn" data-path="${esc(rp.path)}" style="padding:3px 7px;font-size:11px;">${esc(azuT('hub.proj.btn_switch', '切換'))}</button>
         </td>
       </tr>`;
     }).join('');
@@ -1327,7 +1327,7 @@ async function loadHubReposHealth(force, opts) {
         } else if (window.azuNotifyActiveRepo) {
           window.azuNotifyActiveRepo(p);
         }
-        if (window.azuToast) window.azuToast('已切換作用中專案：' + p);
+        if (window.azuToast) window.azuToast(azuT('hub.proj.switched_active_toast', { name: p }, '已切換作用中專案：{name}'));
       };
     });
     tbody.querySelectorAll('.hub-health-bk-btn').forEach(b => {
@@ -1339,7 +1339,7 @@ async function loadHubReposHealth(force, opts) {
       b.onclick = () => loadHubGhRuns(b.dataset.path || '', b.dataset.name || '');
     });
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="7" style="padding:12px;color:var(--err);">${esc(err.message || '讀取失敗')}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" style="padding:12px;color:var(--err);">${esc(err.message || azuT('common.shared.failed_to_load', '讀取失敗'))}</td></tr>`;
   }
 }
 
@@ -1355,7 +1355,7 @@ async function runHubReadiness() {
   const rdDet = document.getElementById('hub-rd-collapse');
   if (rdDet) rdDet.open = true;
   if (btn) btn.disabled = true;
-  sumEl.textContent = '正在平行執行發布前總檢，請稍候…';
+  sumEl.textContent = azuT('hub.core.rd_running', '正在平行執行發布前總檢，請稍候…');
   gridEl.innerHTML = '';
   try {
     const payload = { include_tests: incTests, include_links: incLinks };
@@ -1367,17 +1367,17 @@ async function runHubReadiness() {
       pillEl.className = 'pill ' + (d.status === 'pass' ? 'ok' : (d.status === 'warn' ? 'warn' : 'err'));
       pillEl.textContent = d.status === 'pass' ? 'ALL PASS' : (d.status === 'warn' ? 'WARN' : 'FAILED');
     }
-    sumEl.textContent = `${d.repo_name || ''} 總檢完成（耗時 ${d.duration_s || 0}s）：通過 ${s.pass || 0}、警告 ${s.warn || 0}、失敗 ${s.fail || 0}、略過 ${s.skip || 0}`;
+    sumEl.textContent = azuT('hub.core.rd_done_summary', { repo: d.repo_name || '', sec: d.duration_s || 0, pass: s.pass || 0, warn: s.warn || 0, fail: s.fail || 0, skip: s.skip || 0 }, '{repo} 總檢完成（耗時 {sec}s）：通過 {pass}、警告 {warn}、失敗 {fail}、略過 {skip}');
     const rdMeta = document.getElementById('hub-rd-meta');
     if (rdMeta) rdMeta.textContent = `${s.pass || 0} PASS · ${s.warn || 0} WARN · ${s.fail || 0} FAIL (${d.duration_s || 0}s)`;
     gridEl.innerHTML = (d.checks || []).map(c => {
       const cls = c.status === 'pass' ? 'ok' : (c.status === 'warn' ? 'warn' : (c.status === 'fail' ? 'err' : ''));
-      const lbl = c.status === 'pass' ? '通過' : (c.status === 'warn' ? '警告' : (c.status === 'fail' ? '失敗' : '略過'));
+      const lbl = c.status === 'pass' ? azuT('common.shared.passed', '通過') : (c.status === 'warn' ? azuT('common.shared.warn', '警告') : (c.status === 'fail' ? azuT('common.shared.failed', '失敗') : azuT('common.shared.skip', '略過')));
       const detHtml = (c.details && c.details.length)
-        ? `<details style="margin-top:6px;font-size:11px;color:var(--muted);"><summary style="cursor:pointer;">檢視明細 (${c.details.length})</summary><pre style="margin:4px 0 0;white-space:pre-wrap;word-break:break-all;font-family:var(--font-mono);font-size:10.5px;">${esc(c.details.join('\n'))}</pre></details>`
+        ? `<details style="margin-top:6px;font-size:11px;color:var(--muted);"><summary style="cursor:pointer;">${esc(azuT('hub.core.rd_view_details', { count: c.details.length }, '檢視明細 ({count})'))}</summary><pre style="margin:4px 0 0;white-space:pre-wrap;word-break:break-all;font-family:var(--font-mono);font-size:10.5px;">${esc(c.details.join('\n'))}</pre></details>`
         : '';
       const fixBtn = (c.tool_id && (c.status === 'fail' || c.status === 'warn'))
-        ? `<button type="button" class="btn hub-rd-open-tool" data-tool="${esc(c.tool_id)}" data-check-key="${esc(c.id || c.label || c.tool_id)}" style="padding:2px 8px;font-size:11px;margin-top:6px;">前往修正</button>`
+        ? `<button type="button" class="btn hub-rd-open-tool" data-tool="${esc(c.tool_id)}" data-check-key="${esc(c.id || c.label || c.tool_id)}" style="padding:2px 8px;font-size:11px;margin-top:6px;">${esc(azuT('hub.core.rd_go_fix', '前往修正'))}</button>`
         : '';
       return `<div style="border:1px solid var(--border);border-radius:8px;padding:9px 11px;background:var(--panel-2);">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
@@ -1397,13 +1397,13 @@ async function runHubReadiness() {
           window.hubStartCustomScenario({
             id: 'readiness-fix',
             icon: 'sparkle',
-            title: '總檢修正清單',
-            summary: '依序修正本次發布前總檢發現的警告與失敗項目。',
-            returnTo: { label: '返回總檢', rerunLabel: '返回並重檢', tab: 'health', detailsId: 'hub-rd-collapse', rerunBtnId: 'btn-run-readiness' },
+            title: azuT('hub.core.rd_fix_list_title', '總檢修正清單'),
+            summary: azuT('hub.core.rd_fix_list_sum', '依序修正本次發布前總檢發現的警告與失敗項目。'),
+            returnTo: { label: azuT('hub.core.rd_back_label', '返回總檢'), rerunLabel: azuT('hub.core.rd_rerun_label', '返回並重檢'), tab: 'health', detailsId: 'hub-rd-collapse', rerunBtnId: 'btn-run-readiness' },
             steps: fixableChecks.map(c => ({
               title: c.label || c.tool_id,
               desc: c.message || '',
-              actionLabel: '前往修正',
+              actionLabel: azuT('hub.core.rd_go_fix', '前往修正'),
               tool: c.tool_id,
             })),
           }, startIdx);
@@ -1413,7 +1413,7 @@ async function runHubReadiness() {
       };
     });
   } catch (err) {
-    sumEl.textContent = '總檢失敗：' + (err.message || String(err));
+    sumEl.textContent = azuT('hub.core.rd_failed_err', { error: err.message || String(err) }, '總檢失敗：{error}');
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -1427,39 +1427,39 @@ function openHubReleaseReadinessWizard() {
   const defaultTarget = getHubActiveTargetDir();
   window.azuOpenStepperModal({
     id: 'hubReadinessWizBackdrop',
-    title: '發版前總檢精靈',
-    footHint: '平行執行多項發版健檢，通過後一鍵前往 Git 工作站或發版壓縮包工作台',
-    rightExtraTab: { id: 'checks', label: '檢查明細', position: 'first', defaultActive: true },
+    title: azuT('hub.ui.release_readiness_wizard', '發版前總檢精靈'),
+    footHint: azuT('hub.core.rd_wiz_foot', '平行執行多項發版健檢，通過後一鍵前往 Git 工作站或發版壓縮包工作台'),
+    rightExtraTab: { id: 'checks', label: azuT('hub.core.rd_wiz_checks_tab', '檢查明細'), position: 'first', defaultActive: true },
     initialFocusStep: '1',
     steps: [
       {
-        id: '1', label: '執行總檢', title: '設定檢查範圍並執行總檢',
-        badge: '待執行',
+        id: '1', label: azuT('hub.core.rd_wiz_s1_lbl', '執行總檢'), title: azuT('hub.core.rd_wiz_s1_title', '設定檢查範圍並執行總檢'),
+        badge: azuT('common.shared.pending', '待執行'),
         bodyHtml: `<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
-          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="hubRdWizTests" /> 包含單元測試（較耗時）</label>
-          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="hubRdWizLinks" /> 包含連結檢查</label>
-          <div><button type="button" class="azu-btn small primary" id="hubRdWizRunBtn">開始執行總檢</button></div>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="hubRdWizTests" /> ${esc(azuT('hub.core.rd_wiz_inc_tests', '包含單元測試（較耗時）'))}</label>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="hubRdWizLinks" /> ${esc(azuT('hub.core.rd_wiz_inc_links', '包含連結檢查'))}</label>
+          <div><button type="button" class="azu-btn small primary" id="hubRdWizRunBtn">${esc(azuT('hub.core.rd_wiz_run_btn', '開始執行總檢'))}</button></div>
         </div>`,
       },
       {
-        id: '2', label: '總檢結論', title: '檢視總檢結論',
-        badge: '等待中',
-        bodyHtml: `<div id="hubRdWizVerdict" style="font-size:12px;color:var(--muted);">執行總檢後將在此顯示通過／警告／失敗摘要。</div>`,
+        id: '2', label: azuT('hub.core.rd_wiz_s2_lbl', '總檢結論'), title: azuT('hub.core.rd_wiz_s2_title', '檢視總檢結論'),
+        badge: azuT('hub.core.rd_wiz_waiting', '等待中'),
+        bodyHtml: `<div id="hubRdWizVerdict" style="font-size:12px;color:var(--muted);">${esc(azuT('hub.core.rd_wiz_verdict_ph', '執行總檢後將在此顯示通過／警告／失敗摘要。'))}</div>`,
       },
       {
-        id: '3', label: '前往發版', title: '前往發版工作台',
-        badge: '快捷入口',
-        bodyHtml: `<div style="font-size:12px;color:var(--muted);margin-bottom:6px;">總檢完成後可直接開啟對應工作台執行打包、Tag 與 Release。</div>
-          <div class="azu-row" style="gap:6px;flex-wrap:wrap;"><button type="button" class="azu-btn small" id="hubRdWizGoGitBtn">開啟 Git 工作站</button><button type="button" class="azu-btn small primary" id="hubRdWizGoBundleBtn">開啟發版壓縮包工作台</button><button type="button" class="azu-btn small" id="hubRdWizGoEmbedBtn">預覽 Discord Embed</button></div>`,
+        id: '3', label: azuT('hub.core.rd_wiz_s3_lbl', '前往發版'), title: azuT('hub.core.rd_wiz_s3_title', '前往發版工作台'),
+        badge: azuT('hub.core.rd_wiz_shortcut_badge', '快捷入口'),
+        bodyHtml: `<div style="font-size:12px;color:var(--muted);margin-bottom:6px;">${esc(azuT('hub.core.rd_wiz_s3_desc', '總檢完成後可直接開啟對應工作台執行打包、Tag 與 Release。'))}</div>
+          <div class="azu-row" style="gap:6px;flex-wrap:wrap;"><button type="button" class="azu-btn small" id="hubRdWizGoGitBtn">${esc(azuT('hub.core.rd_wiz_go_git', '開啟 Git 工作站'))}</button><button type="button" class="azu-btn small primary" id="hubRdWizGoBundleBtn">${esc(azuT('hub.core.rd_wiz_go_bundle', '開啟發版壓縮包工作台'))}</button><button type="button" class="azu-btn small" id="hubRdWizGoEmbedBtn">${esc(azuT('hub.core.rd_wiz_go_embed', '預覽 Discord Embed'))}</button></div>`,
       },
     ],
     onMount: (ctl) => {
       const q = (id) => ctl.backdrop.querySelector('#' + id);
       const extraPane = typeof ctl.getExtraPane === 'function' ? ctl.getExtraPane() : null;
-      if (extraPane) extraPane.innerHTML = '<div id="hubRdWizChecksBox" style="padding:12px;font-size:12px;color:var(--muted);">尚未執行總檢。</div>';
+      if (extraPane) extraPane.innerHTML = `<div id="hubRdWizChecksBox" style="padding:12px;font-size:12px;color:var(--muted);">${esc(azuT('hub.core.rd_wiz_not_run', '尚未執行總檢。'))}</div>`;
       const runCheck = async () => {
-        ctl.setStep('1', { state: 'run', badge: '檢查中…' });
-        ctl.setTermState('總檢中…', 'run');
+        ctl.setStep('1', { state: 'run', badge: azuT('common.shared.checking_2', '檢查中…') });
+        ctl.setTermState(azuT('hub.core.rd_wiz_running_term', '總檢中…'), 'run');
         try {
           const payload = {
             include_tests: Boolean(q('hubRdWizTests') && q('hubRdWizTests').checked),
@@ -1475,7 +1475,7 @@ function openHubReleaseReadinessWizard() {
             badge: pass ? 'ALL PASS' : (d.status === 'warn' ? 'WARN' : 'FAILED'),
             badgeCls: pass ? 'ok' : 'warn',
           });
-          q('hubRdWizVerdict').innerHTML = `<strong>${esc(d.repo_name || '')}</strong>：通過 ${s.pass || 0}、警告 ${s.warn || 0}、失敗 ${s.fail || 0}、略過 ${s.skip || 0}`;
+          q('hubRdWizVerdict').innerHTML = `<strong>${esc(d.repo_name || '')}</strong>${esc(azuT('hub.core.rd_wiz_verdict_row', { pass: s.pass || 0, warn: s.warn || 0, fail: s.fail || 0, skip: s.skip || 0 }, '：通過 {pass}、警告 {warn}、失敗 {fail}、略過 {skip}'))}`;
           q('hubRdWizChecksBox').innerHTML = (d.checks || []).map(c => {
             const cls = c.status === 'pass' ? 'ok' : (c.status === 'warn' || c.status === 'fail' ? 'warn' : '');
             return `<div style="padding:8px;margin-bottom:6px;border:1px solid var(--border);border-radius:8px;">
@@ -1486,12 +1486,12 @@ function openHubReleaseReadinessWizard() {
               <div style="color:var(--muted);margin-top:4px;">${esc(c.message || '')}</div>
             </div>`;
           }).join('');
-          ctl.appendLog(`總檢完成（${d.duration_s || 0}s）：pass=${s.pass || 0} warn=${s.warn || 0} fail=${s.fail || 0}`);
-          ctl.setTermState(pass ? '總檢通過' : '需留意項目', pass ? 'ok' : 'warn');
+          ctl.appendLog(azuT('hub.core.rd_wiz_done_log', { sec: d.duration_s || 0, pass: s.pass || 0, warn: s.warn || 0, fail: s.fail || 0 }, '總檢完成（{sec}s）：pass={pass} warn={warn} fail={fail}'));
+          ctl.setTermState(pass ? azuT('hub.core.rd_wiz_passed', '總檢通過') : azuT('hub.core.rd_wiz_needs_attn', '需留意項目'), pass ? 'ok' : 'warn');
         } catch (err) {
-          ctl.setStep('1', { state: 'err', badge: '失敗', badgeCls: 'warn' });
-          ctl.appendLog(`總檢失敗：${err.message || err}`);
-          ctl.setTermState('失敗', 'warn');
+          ctl.setStep('1', { state: 'err', badge: azuT('common.shared.failed', '失敗'), badgeCls: 'warn' });
+          ctl.appendLog(azuT('hub.core.rd_failed_err', { error: err.message || err }, '總檢失敗：{error}'));
+          ctl.setTermState(azuT('common.shared.failed', '失敗'), 'warn');
         }
       };
       q('hubRdWizRunBtn').onclick = runCheck;
@@ -1645,10 +1645,10 @@ function _hubTrRenderTcCard(t, showFullId) {
         </div>
         <div class="azu-row" style="gap:6px;flex-shrink:0;">
           <span style="font-family:var(--font-mono);font-size:10.5px;color:var(--muted);">${t.time.toFixed(2)}s</span>
-          <button type="button" class="hub-tr-rerun-ico hub-tr-tc-rerun" data-kw="${esc(methodKey)}" title="${esc(hubTr('僅重跑此單一測試'))}">${azuSvg("refresh", "12px", "↻")}</button>
+          <button type="button" class="hub-tr-rerun-ico hub-tr-tc-rerun" data-kw="${esc(methodKey)}" title="${esc(azuT('hub.core.tr_rerun_single', '僅重跑此單一測試'))}">${azuSvg("refresh", "12px", "↻")}</button>
         </div>
       </div>
-      ${t.reason ? `<div class="hub-tr-tc-reason">${esc(hubTr('略過原因：') + t.reason)}</div>` : ''}
+      ${t.reason ? `<div class="hub-tr-tc-reason">${esc(azuT('hub.core.tr_skip_reason', { reason: t.reason }, '略過原因：{reason}'))}</div>` : ''}
       ${t.tb ? `<pre class="hub-tr-tc-tb">${esc(t.tb)}</pre>` : ''}
     </div>`;
 }
@@ -1694,7 +1694,7 @@ async function runHubVisualTests(opts) {
     skipped: 0,
     module: '',
   };
-  const getBaseLabel = () => (changedOnly ? hubTr('正在執行變動相關單元測試…') : (lastFailed ? hubTr('正在重跑上次失敗的單元測試…') : hubTr('正在平行執行單元測試…')));
+  const getBaseLabel = () => (changedOnly ? azuT('hub.core.tr_running_changed', '正在執行變動相關單元測試…') : (lastFailed ? azuT('hub.core.tr_running_failed', '正在重跑上次失敗的單元測試…') : azuT('hub.core.tr_running_all', '正在平行執行單元測試…')));
   const baseLabel = getBaseLabel();
   if (stEl) {
     stEl.style.display = 'block';
@@ -1705,7 +1705,7 @@ async function runHubVisualTests(opts) {
       </div>
       <div class="hub-tr-bar-track"><div class="hub-tr-bar-fill is-indeterminate" id="hub-tr-p-fill"></div></div>
       <div class="hub-tr-prog-meta">
-        <span class="hub-tr-prog-mod" id="hub-tr-p-mod">${esc(hubTr('探索測試案例中…'))}</span>
+        <span class="hub-tr-prog-mod" id="hub-tr-p-mod">${esc(azuT('hub.core.tr_discovering', '探索測試案例中…'))}</span>
         <span class="hub-tr-prog-counts" id="hub-tr-p-cnt"></span>
       </div>
     </div>`;
@@ -1735,20 +1735,20 @@ async function runHubVisualTests(opts) {
       }
       if (modEl) {
         modEl.textContent = progState.module
-          ? `${hubTr('最新完成：')}${progState.module}`
-          : `${progState.totalTests} ${hubTr('項測試準備中…')}`;
+          ? azuT('hub.core.tr_latest_done', { mod: progState.module }, '最新完成：{mod}')
+          : azuT('hub.core.tr_preparing', { count: progState.totalTests }, '{count} 項測試準備中…');
       }
       if (cntEl) {
-        const chunkPart = progState.totalChunks > 0 ? `<span>${hubTr('區塊')} ${progState.doneChunks}/${progState.totalChunks}</span>` : '';
-        const failPart = progState.failed > 0 ? `<span style="color:var(--err);font-weight:600;">${hubTr('失敗')} ${progState.failed}</span>` : '';
-        const skipPart = progState.skipped > 0 ? `<span style="color:var(--warn);">${hubTr('略過')} ${progState.skipped}</span>` : '';
+        const chunkPart = progState.totalChunks > 0 ? `<span>${esc(azuT('hub.core.tr_chunk', '區塊'))} ${progState.doneChunks}/${progState.totalChunks}</span>` : '';
+        const failPart = progState.failed > 0 ? `<span style="color:var(--err);font-weight:600;">${esc(azuT('common.shared.failed', '失敗'))} ${progState.failed}</span>` : '';
+        const skipPart = progState.skipped > 0 ? `<span style="color:var(--warn);">${esc(azuT('common.shared.skip', '略過'))} ${progState.skipped}</span>` : '';
         cntEl.innerHTML = `<span style="color:var(--text);">${progState.doneTests}/${progState.totalTests}</span>`
-          + `<span style="color:var(--ok);">${hubTr('通過')} ${progState.passed}</span>`
+          + `<span style="color:var(--ok);">${esc(azuT('common.shared.passed', '通過'))} ${progState.passed}</span>`
           + failPart + skipPart + chunkPart;
       }
-      if (metaEl) metaEl.textContent = `${hubTr('執行中')} · ${progState.doneTests}/${progState.totalTests} (${elapsed}s)`;
+      if (metaEl) metaEl.textContent = `${azuT('common.shared.running_2', '執行中')} · ${progState.doneTests}/${progState.totalTests} (${elapsed}s)`;
     } else {
-      if (metaEl) metaEl.textContent = `${hubTr('執行中')}… (${elapsed}s)`;
+      if (metaEl) metaEl.textContent = `${azuT('common.shared.running_2', '執行中')}… (${elapsed}s)`;
     }
   };
 
@@ -1814,7 +1814,7 @@ async function runHubVisualTests(opts) {
       d = await api('/api/hub/test-runner', 'POST', reqPayload);
     }
     if (d.error && !Array.isArray(d.modules)) {
-      if (stEl) { stEl.style.display = 'block'; stEl.textContent = hubTr('執行失敗：') + d.error; }
+      if (stEl) { stEl.style.display = 'block'; stEl.textContent = azuT('hub.core.tr_exec_failed', { error: d.error }, '執行失敗：{error}'); }
       if (metaEl) metaEl.textContent = `FAIL (${((performance.now() - tStart) / 1000).toFixed(1)}s)`;
       return;
     }
@@ -1857,12 +1857,12 @@ async function runHubVisualTests(opts) {
       const exp = hubWorkbenchExpand.isExpanded(detEl);
       if (expandBtn) {
         expandBtn.style.display = mods.length ? '' : 'none';
-        expandBtn.textContent = exp ? hubTr('收合清單') : `${hubTr('展開全部')} (${mods.length})`;
+        expandBtn.textContent = exp ? azuT('common.shared.collapse_list', '收合清單') : azuT('hub.core.tr_expand_all', { count: mods.length }, '展開全部 ({count})');
       }
       const dExpBtn = document.getElementById('hub-tr-detail-expand');
       if (dExpBtn) {
-        dExpBtn.textContent = exp ? hubTr('收合') : hubTr('展開');
-        dExpBtn.title = exp ? hubTr('恢復固定捲動高度') : hubTr('展開滿版工作台檢視');
+        dExpBtn.textContent = exp ? azuT('common.shared.collapse', '收合') : azuT('common.shared.expand', '展開');
+        dExpBtn.title = exp ? azuT('hub.tasks.collapse_title', '恢復固定捲動高度') : azuT('hub.tasks.expand_title', '展開滿版工作台檢視');
       }
     };
 
@@ -1872,10 +1872,10 @@ async function runHubVisualTests(opts) {
 
     const renderView = () => {
       sumEl.style.display = 'grid';
-      sumEl.innerHTML = `<button type="button" class="azu-stat hub-tr-kpi ${viewState.kpiFilter === 'all' ? 'is-active' : ''}" data-kpi="all" title="${esc(hubTr('顯示全部模組'))}"><b style="color:${d.ok ? 'var(--ok)' : 'var(--err)'};">${d.passed || 0}/${d.tests_run || 0}</b><span>${esc(hubTr('通過'))}</span></button>`
-        + `<button type="button" class="azu-stat hub-tr-kpi is-err ${viewState.kpiFilter === 'fail' ? 'is-active' : ''}" data-kpi="fail" title="${esc(hubTr('點擊檢視全部失敗項目'))}"><b style="color:${totFail ? 'var(--err)' : 'var(--muted)'};">${totFail}</b><span>${esc(hubTr('失敗／錯誤'))}${totFail ? ' ▾' : ''}</span></button>`
-        + `<button type="button" class="azu-stat hub-tr-kpi is-warn ${viewState.kpiFilter === 'skip' ? 'is-active' : ''}" data-kpi="skip" title="${esc(hubTr('點擊檢視全部略過項目與原因'))}"><b style="color:${totSkip ? 'var(--warn)' : 'var(--muted)'};">${totSkip}</b><span>${esc(hubTr('略過'))}${totSkip ? ' ▾' : ''}</span></button>`
-        + `<div class="azu-stat"><b>${d.wall_time || 0}s</b><span>${esc(hubTr('耗時'))} (${d.jobs || 1}W / ${d.chunks || 0}C)</span></div>`;
+      sumEl.innerHTML = `<button type="button" class="azu-stat hub-tr-kpi ${viewState.kpiFilter === 'all' ? 'is-active' : ''}" data-kpi="all" title="${esc(azuT('hub.core.tr_kpi_all_tip', '顯示全部模組'))}"><b style="color:${d.ok ? 'var(--ok)' : 'var(--err)'};">${d.passed || 0}/${d.tests_run || 0}</b><span>${esc(azuT('common.shared.passed', '通過'))}</span></button>`
+        + `<button type="button" class="azu-stat hub-tr-kpi is-err ${viewState.kpiFilter === 'fail' ? 'is-active' : ''}" data-kpi="fail" title="${esc(azuT('hub.core.tr_kpi_fail_tip', '點擊檢視全部失敗項目'))}"><b style="color:${totFail ? 'var(--err)' : 'var(--muted)'};">${totFail}</b><span>${esc(azuT('hub.core.tr_kpi_fail_lbl', '失敗／錯誤'))}${totFail ? ' ▾' : ''}</span></button>`
+        + `<button type="button" class="azu-stat hub-tr-kpi is-warn ${viewState.kpiFilter === 'skip' ? 'is-active' : ''}" data-kpi="skip" title="${esc(azuT('hub.core.tr_kpi_skip_tip', '點擊檢視全部略過項目與原因'))}"><b style="color:${totSkip ? 'var(--warn)' : 'var(--muted)'};">${totSkip}</b><span>${esc(azuT('common.shared.skip', '略過'))}${totSkip ? ' ▾' : ''}</span></button>`
+        + `<div class="azu-stat"><b>${d.wall_time || 0}s</b><span>${esc(azuT('hub.core.tr_kpi_elapsed', '耗時'))} (${d.jobs || 1}W / ${d.chunks || 0}C)</span></div>`;
 
       sumEl.querySelectorAll('.hub-tr-kpi').forEach(btn => {
         btn.onclick = () => {
@@ -1918,17 +1918,17 @@ async function runHubVisualTests(opts) {
           mFail ? `<span class="hub-tr-pill err">${mFail} FAIL</span>` : '',
           `<span>· ${Number(m.time || 0).toFixed(2)}s</span>`,
         ].filter(Boolean).join('');
-        return `<div class="hub-tr-mod-row ${isSel ? 'selected' : ''}" data-mod="${esc(m.module)}" title="${esc(hubTr('點擊檢視此模組測試細項'))}">
+        return `<div class="hub-tr-mod-row ${isSel ? 'selected' : ''}" data-mod="${esc(m.module)}" title="${esc(azuT('hub.core.tr_mod_tip', '點擊檢視此模組測試細項'))}">
           <div class="hub-tr-mod-name">${esc(m.module)}</div>
-          <div class="hub-tr-bar" title="${esc(`${hubTr('通過')} ${mOk} / ${hubTr('略過')} ${mSkip} / ${hubTr('失敗')} ${mFail}`)}">
+          <div class="hub-tr-bar" title="${esc(azuT('hub.core.tr_mod_bar_tip', { ok: mOk, skip: mSkip, fail: mFail }, '通過 {ok} / 略過 {skip} / 失敗 {fail}'))}">
             ${mOk ? `<div class="hub-tr-bar-ok" style="width:${okW.toFixed(1)}%;"></div>` : ''}
             ${mSkip ? `<div class="hub-tr-bar-skip" style="width:${Math.max(2.5, skW).toFixed(1)}%;"></div>` : ''}
             ${mFail ? `<div class="hub-tr-bar-fail" style="width:${Math.max(3, flW).toFixed(1)}%;"></div>` : ''}
           </div>
           <div class="hub-tr-mod-stat">${badges}</div>
-          <button type="button" class="hub-tr-rerun-ico hub-tr-mod-rerun" data-mod="${esc(m.module)}" title="${esc(hubTr('單獨重跑此模組'))}">${azuSvg("refresh", "12px", "↻")}</button>
+          <button type="button" class="hub-tr-rerun-ico hub-tr-mod-rerun" data-mod="${esc(m.module)}" title="${esc(azuT('hub.core.tr_rerun_mod_tip', '單獨重跑此模組'))}">${azuSvg("refresh", "12px", "↻")}</button>
         </div>`;
-      }).join('') : `<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">${esc(hubTr('此篩選條件下無符合的模組。'))}</div>`;
+      }).join('') : `<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">${esc(azuT('hub.core.tr_no_mods', '此篩選條件下無符合的模組。'))}</div>`;
 
       barsEl.querySelectorAll('.hub-tr-mod-row').forEach(row => {
         row.onclick = () => {
@@ -1955,11 +1955,11 @@ async function runHubVisualTests(opts) {
         let tcs = [];
         let showFull = false;
         if (viewState.selectedMod === '__SKIP__') {
-          title = `${hubTr('全部略過項目')} (${totSkip})`;
+          title = azuT('hub.core.tr_all_skipped', { count: totSkip }, '全部略過項目 ({count})');
           tcs = mods.flatMap(getModTests).filter(t => t.status === 'skip');
           showFull = true;
         } else if (viewState.selectedMod === '__FAIL__') {
-          title = `${hubTr('全部失敗／錯誤項目')} (${totFail})`;
+          title = azuT('hub.core.tr_all_failed', { count: totFail }, '全部失敗／錯誤項目 ({count})');
           tcs = mods.flatMap(getModTests).filter(t => t.status === 'fail');
           showFull = true;
         } else {
@@ -1979,20 +1979,20 @@ async function runHubVisualTests(opts) {
         detailEl.innerHTML = `<div class="hub-tr-detail-head">
             <span class="hub-tr-detail-title" title="${esc(title)}">${esc(title)}</span>
             <div class="azu-row" style="gap:4px;flex-shrink:0;">
-              ${!isGlobalSel ? `<button type="button" class="azu-btn xs" id="hub-tr-detail-rerun" title="${esc(hubTr('單獨重跑此模組'))}">${azuSvg("refresh", "12px", "↻")} ${esc(hubTr('重跑此模組'))}</button>` : ''}
+              ${!isGlobalSel ? `<button type="button" class="azu-btn xs" id="hub-tr-detail-rerun" title="${esc(azuT('hub.core.tr_rerun_mod_tip', '單獨重跑此模組'))}">${azuSvg("refresh", "12px", "↻")} ${esc(azuT('hub.core.tr_rerun_mod_btn', '重跑此模組'))}</button>` : ''}
               <button type="button" class="azu-btn xs" id="hub-tr-detail-expand"></button>
-              <button type="button" class="azu-btn xs" id="hub-tr-detail-close" aria-label="${esc(hubTr('關閉細項欄'))}" title="${esc(hubTr('關閉細項欄'))}"><span data-svg="x"></span></button>
+              <button type="button" class="azu-btn xs" id="hub-tr-detail-close" aria-label="${esc(azuT('hub.core.tr_close_detail', '關閉細項欄'))}" title="${esc(azuT('hub.core.tr_close_detail', '關閉細項欄'))}"><span data-svg="x"></span></button>
             </div>
           </div>
           <div class="hub-tr-detail-filters">
-            <button type="button" class="hub-tr-fchip ${viewState.detailTab === 'all' ? 'active' : ''}" data-dtab="all">${esc(hubTr('全部'))} (${tcs.length})</button>
-            ${cFail ? `<button type="button" class="hub-tr-fchip ${viewState.detailTab === 'fail' ? 'active' : ''}" data-dtab="fail">${esc(hubTr('失敗'))} (${cFail})</button>` : ''}
-            ${cSkip ? `<button type="button" class="hub-tr-fchip ${viewState.detailTab === 'skip' ? 'active' : ''}" data-dtab="skip">${esc(hubTr('略過'))} (${cSkip})</button>` : ''}
-            ${cOk ? `<button type="button" class="hub-tr-fchip ${viewState.detailTab === 'ok' ? 'active' : ''}" data-dtab="ok">${esc(hubTr('通過'))} (${cOk})</button>` : ''}
-            <button type="button" id="hub-tr-lf-btn" class="azu-btn xs hub-tr-lf-btn ${totFail ? 'danger' : 'is-muted'}" ${totFail ? '' : 'disabled aria-disabled="true"'} title="${esc(hubTr(totFail ? '僅重跑上次失敗項目 (--lf)' : '目前無失敗項目可重跑 (--lf)'))}">${esc(hubTr('僅跑失敗 (--lf)'))}</button>
+            <button type="button" class="hub-tr-fchip ${viewState.detailTab === 'all' ? 'active' : ''}" data-dtab="all">${esc(azuT('common.shared.all', '全部'))} (${tcs.length})</button>
+            ${cFail ? `<button type="button" class="hub-tr-fchip ${viewState.detailTab === 'fail' ? 'active' : ''}" data-dtab="fail">${esc(azuT('common.shared.failed', '失敗'))} (${cFail})</button>` : ''}
+            ${cSkip ? `<button type="button" class="hub-tr-fchip ${viewState.detailTab === 'skip' ? 'active' : ''}" data-dtab="skip">${esc(azuT('common.shared.skip', '略過'))} (${cSkip})</button>` : ''}
+            ${cOk ? `<button type="button" class="hub-tr-fchip ${viewState.detailTab === 'ok' ? 'active' : ''}" data-dtab="ok">${esc(azuT('common.shared.passed', '通過'))} (${cOk})</button>` : ''}
+            <button type="button" id="hub-tr-lf-btn" class="azu-btn xs hub-tr-lf-btn ${totFail ? 'danger' : 'is-muted'}" ${totFail ? '' : 'disabled aria-disabled="true"'} title="${esc(totFail ? azuT('hub.core.tr_lf_tip_ready', '僅重跑上次失敗項目 (--lf)') : azuT('hub.core.tr_lf_tip_empty', '目前無失敗項目可重跑 (--lf)'))}">${esc(azuT('hub.core.tr_lf_btn', '僅跑失敗 (--lf)'))}</button>
           </div>
           <div class="hub-tr-detail-list">
-            ${shown.length ? shown.map(t => renderTcCard(t, showFull)).join('') : `<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">${esc(hubTr('此篩選條件下無測試項目。'))}</div>`}
+            ${shown.length ? shown.map(t => renderTcCard(t, showFull)).join('') : `<div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;">${esc(azuT('hub.core.tr_no_tests', '此篩選條件下無測試項目。'))}</div>`}
           </div>`;
 
         const dRerun = document.getElementById('hub-tr-detail-rerun');
@@ -2021,7 +2021,7 @@ async function runHubVisualTests(opts) {
     initSplitter();
     renderView();
   } catch (err) {
-    if (stEl) { stEl.style.display = 'block'; stEl.textContent = hubTr('執行失敗：') + (err.message || String(err)); }
+    if (stEl) { stEl.style.display = 'block'; stEl.textContent = azuT('hub.core.tr_exec_failed', { error: err.message || String(err) }, '執行失敗：{error}'); }
     if (metaEl) metaEl.textContent = `FAIL (${((performance.now() - tStart) / 1000).toFixed(1)}s)`;
   } finally {
     clearInterval(timerId);
@@ -2042,13 +2042,13 @@ async function loadHubGhRuns(targetPath, labelName) {
   const tgt = targetPath || getHubActiveTargetDir();
   if (lblEl) lblEl.textContent = labelName ? `（${labelName}）` : (tgt ? `（${tgt.split(/[\\/]/).pop()}）` : '');
   if (logEl) { logEl.style.display = 'none'; logEl.textContent = ''; }
-  listEl.textContent = '查詢 GitHub Actions 中…';
+  listEl.textContent = azuT('hub.core.ci_querying', '查詢 GitHub Actions 中…');
   try {
     const qs = tgt ? ('?limit=5&target_dir=' + encodeURIComponent(tgt)) : '?limit=5';
     const r = await api('/api/hub/gh-runs' + qs);
-    if (!r.gh_available) { listEl.textContent = r.error || '本機未安裝 gh CLI。'; return; }
+    if (!r.gh_available) { listEl.textContent = r.error || azuT('hub.core.ci_no_gh', '本機未安裝 gh CLI。'); return; }
     const runs = Array.isArray(r.runs) ? r.runs : [];
-    if (!runs.length) { listEl.textContent = r.error || '查無近期執行紀錄。'; return; }
+    if (!runs.length) { listEl.textContent = r.error || azuT('hub.core.ci_no_runs', '查無近期執行紀錄。'); return; }
     listEl.innerHTML = runs.map(run => {
       const stCls = run.conclusion === 'success' ? 'ok' : (run.status !== 'completed' ? 'warn' : 'err');
       const stTxt = run.conclusion || run.status || '-';
@@ -2057,21 +2057,21 @@ async function loadHubGhRuns(targetPath, labelName) {
         <span class="pill ${stCls}" style="font-size:10.5px;">${esc(stTxt)}</span>
         <span style="flex:1;min-width:160px;"><b>${esc(run.workflowName || 'Workflow')}</b> — ${esc(run.displayTitle || '')}</span>
         <span style="font-size:11px;color:var(--muted);font-family:var(--font-mono);">${esc(run.headBranch || '')}</span>
-        ${isFail ? `<button type="button" class="btn hub-ci-fail-log" data-run-id="${esc(String(run.databaseId || ''))}" data-tgt="${esc(tgt)}" style="padding:2px 8px;font-size:11px;">失敗 Log</button>` : ''}
-        ${isFail ? `<button type="button" class="btn hub-ci-rerun" data-run-id="${esc(String(run.databaseId || ''))}" data-tgt="${esc(tgt)}" style="padding:2px 8px;font-size:11px;">重跑失敗</button>` : ''}
-        ${run.url ? `<a class="btn" href="${esc(run.url)}" target="_blank" rel="noopener" style="padding:2px 8px;font-size:11px;text-decoration:none;">開啟</a>` : ''}
+        ${isFail ? `<button type="button" class="btn hub-ci-fail-log" data-run-id="${esc(String(run.databaseId || ''))}" data-tgt="${esc(tgt)}" style="padding:2px 8px;font-size:11px;">${esc(azuT('hub.core.ci_fail_log_btn', '失敗 Log'))}</button>` : ''}
+        ${isFail ? `<button type="button" class="btn hub-ci-rerun" data-run-id="${esc(String(run.databaseId || ''))}" data-tgt="${esc(tgt)}" style="padding:2px 8px;font-size:11px;">${esc(azuT('common.shared.rerun_failed', '重跑失敗'))}</button>` : ''}
+        ${run.url ? `<a class="btn" href="${esc(run.url)}" target="_blank" rel="noopener" style="padding:2px 8px;font-size:11px;text-decoration:none;">${esc(azuT('hub.core.ci_open_btn', '開啟'))}</a>` : ''}
       </div>`;
     }).join('');
     listEl.querySelectorAll('.hub-ci-fail-log').forEach(btn => {
       btn.onclick = async () => {
         if (!logEl) return;
         logEl.style.display = 'block';
-        logEl.textContent = '載入失敗步驟 Log 中…';
+        logEl.textContent = azuT('hub.core.ci_loading_log', '載入失敗步驟 Log 中…');
         try {
           const lqs = '?run_id=' + encodeURIComponent(btn.dataset.runId || '') + (btn.dataset.tgt ? '&target_dir=' + encodeURIComponent(btn.dataset.tgt) : '');
           const lr = await api('/api/hub/gh-run-log' + lqs);
-          logEl.textContent = lr.log || lr.error || '(無輸出)';
-        } catch (err) { logEl.textContent = err.message || '讀取失敗'; }
+          logEl.textContent = lr.log || lr.error || azuT('hub.core.ci_no_output', '(無輸出)');
+        } catch (err) { logEl.textContent = err.message || azuT('common.shared.failed_to_load', '讀取失敗'); }
       };
     });
     listEl.querySelectorAll('.hub-ci-rerun').forEach(btn => {
@@ -2079,15 +2079,15 @@ async function loadHubGhRuns(targetPath, labelName) {
         btn.disabled = true;
         try {
           await api('/api/hub/gh-rerun', 'POST', { run_id: btn.dataset.runId || '', target_dir: btn.dataset.tgt || '', failed_only: true });
-          if (window.azuToast) window.azuToast('已觸發重跑失敗工作');
+          if (window.azuToast) window.azuToast(azuT('hub.core.ci_rerun_triggered', '已觸發重跑失敗工作'));
           setTimeout(() => loadHubGhRuns(btn.dataset.tgt || '', labelName || ''), 1200);
         } catch (err) {
-          if (window.azuToast) window.azuToast(err.message || '重跑失敗', true);
+          if (window.azuToast) window.azuToast(err.message || azuT('common.shared.rerun_failed', '重跑失敗'), true);
         } finally { btn.disabled = false; }
       };
     });
   } catch (err) {
-    listEl.textContent = err.message || '查詢失敗';
+    listEl.textContent = err.message || azuT('common.shared.query_failed', '查詢失敗');
   }
 }
 
@@ -2152,7 +2152,7 @@ async function openGuideModal(file) {
   const content = document.getElementById('guide-content');
   const isGlobalHub = file === '__hub_global__';
   const guideOpts = isGlobalHub
-    ? [{ file: '__hub_global__', title: window.azuTranslateText ? window.azuTranslateText('工具中心使用指南') : '工具中心使用指南' }, ...(hub.guides || []).filter(g => g.file !== 'tools/GUIDE.md')]
+    ? [{ file: '__hub_global__', title: azuT('hub.core.guide_hub_title', '工具中心使用指南') }, ...(hub.guides || []).filter(g => g.file !== 'tools/GUIDE.md')]
     : (hub.guides || []);
   if (!hub._guidePicker && typeof window.azuBindSearchPicker === 'function') {
     const wrap = document.getElementById('guide-picker-wrap');
@@ -2176,7 +2176,7 @@ async function openGuideModal(file) {
     const items = guideOpts.map(g => ({
       value: g.file,
       label: g.title,
-      group: g.file === '__hub_global__' ? '總覽' : '工具指南',
+      group: g.file === '__hub_global__' ? azuT('hub.core.guide_grp_overview', '總覽') : azuT('hub.core.guide_grp_tools', '工具指南'),
       search: `${g.title || ''} ${g.file || ''}`,
     }));
     hub._guidePicker.setItems(items, file);
@@ -2185,7 +2185,7 @@ async function openGuideModal(file) {
   }
   hub.activeGuideFile = file;
   pill.textContent = isGlobalHub ? 'tools/GUIDE.md' : file;
-  content.innerHTML = '<p style="color:var(--muted);">載入指南中…</p>';
+  content.innerHTML = `<p style="color:var(--muted);">${esc(azuT('hub.core.guide_loading', '載入指南中…'))}</p>`;
   toc.innerHTML = '';
   if (window.azuApplyI18n) window.azuApplyI18n(overlay);
   overlay.classList.add('show');
@@ -2207,7 +2207,7 @@ async function openGuideModal(file) {
     });
     window.azuMountGuideToc(toc, content, rendered.headings);
   } catch (err) {
-    content.innerHTML = `<p style="color:var(--err);">讀取失敗：${esc(err.message)}</p>`;
+    content.innerHTML = `<p style="color:var(--err);">${esc(azuT('hub.core.guide_load_failed', { error: err.message }, '讀取失敗：{error}'))}</p>`;
   }
 }
 
@@ -2221,7 +2221,7 @@ function openVersionModal() {
   const body = document.getElementById('ver-modal-body');
   const sitePill = document.getElementById('ver-modal-site-pill');
   const v = hub.versions || { base_version: '-', targets: {} };
-  sitePill.textContent = `基準 ${v.base_version || '-'}`;
+  sitePill.textContent = azuT('hub.core.ver_base_pill', { version: v.base_version || '-' }, '基準 {version}');
   const isBorrowedTool = (t, vi) => Boolean((t && t.is_shared) || (vi && vi.version_source === 'azu-workflows'));
   const renderSec = (title, rows, badgeText = '') => {
     if (!rows.length) return '';
@@ -2233,7 +2233,7 @@ function openVersionModal() {
       <span>${esc(title)}</span>
       <span style="font-size:11.5px;color:var(--muted);font-weight:500;">(${rows.length})</span>${badge}
     </h4>
-    <table class="ver-table"><thead><tr><th>項目</th><th>版本</th><th>狀態</th></tr></thead><tbody>
+    <table class="ver-table"><thead><tr><th>${esc(azuT('hub.core.ver_col_item', '項目'))}</th><th>${esc(azuT('hub.core.ver_col_version', '版本'))}</th><th>${esc(azuT('common.shared.status', '狀態'))}</th></tr></thead><tbody>
       ${rows.map(r => `<tr><td>${esc(r.name)}</td><td>${renderVerPill(r.vi)}</td><td style="color:var(--muted);">${esc((r.vi && r.vi.status) || '-')}</td></tr>`).join('')}
     </tbody></table>`;
   };
@@ -2245,12 +2245,12 @@ function openVersionModal() {
     else localToolRows.push({ name: t.name, vi });
   });
   const toolsHtml = borrowedToolRows.length
-    ? renderSec('本專案工具', localToolRows) + renderSec('AzuWorkflows 共用工具', borrowedToolRows, 'AzuWorkflows')
-    : renderSec('網頁互動工具', localToolRows);
+    ? renderSec(azuT('hub.core.ver_sec_local', '本專案工具'), localToolRows) + renderSec(azuT('hub.core.ver_sec_shared', 'AzuWorkflows 共用工具'), borrowedToolRows, 'AzuWorkflows')
+    : renderSec(azuT('hub.tasks.pal_grp_tools', '網頁互動工具'), localToolRows);
   body.innerHTML =
     '<div id="ver-update-banner" style="display:none;margin-bottom:14px;padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--panel-2);font-size:12.5px;line-height:1.55;"></div>' +
     toolsHtml +
-    renderSec('開發與協議指南', hub.guides.map(g => ({ name: `${g.title} (${g.file})`, vi: v.targets['guide:' + g.file] })));
+    renderSec(azuT('hub.tasks.pal_grp_guides', '開發與協議指南'), hub.guides.map(g => ({ name: `${g.title} (${g.file})`, vi: v.targets['guide:' + g.file] })));
   renderUpdateBanner();
   if (window.azuHydrateSvgs) window.azuHydrateSvgs(overlay);
   if (window.azuApplyI18n) window.azuApplyI18n(overlay);
@@ -2270,16 +2270,16 @@ function renderUpdateBanner() {
       ? `<a href="${esc(clean)}" target="_blank" rel="noopener noreferrer" class="btn${primary ? ' primary' : ''}" style="padding:3px 9px;font-size:11.5px;text-decoration:none;"><span class="ico-svg" data-svg="${icon}"></span><span>${label}</span></a>`
       : '';
   };
-  const relLink = mkActionLink(info.html_url || info.releases_url, 'externalLink', '前往 GitHub Release');
+  const relLink = mkActionLink(info.html_url || info.releases_url, 'externalLink', azuT('hub.core.upd_open_release', '前往 GitHub Release'));
   if (info.loading) {
     el.style.borderColor = 'var(--border)';
     el.style.background = 'var(--panel-2)';
-    el.innerHTML = `<div style="display:flex;align-items:center;min-height:22px;"><span style="color:var(--muted);">正在向 GitHub Releases 檢查最新版本…</span></div>`;
+    el.innerHTML = `<div style="display:flex;align-items:center;min-height:22px;"><span style="color:var(--muted);">${esc(azuT('hub.core.upd_checking', '正在向 GitHub Releases 檢查最新版本…'))}</span></div>`;
   } else if (!info.ok) {
     el.style.borderColor = 'var(--warn-border, rgba(245,158,11,0.45))';
     el.style.background = 'var(--warn-soft, rgba(245,158,11,0.08))';
     el.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-      <span style="color:var(--warn);">檢查更新失敗：${esc(info.error || '無法連線至 GitHub')}</span>
+      <span style="color:var(--warn);">${esc(azuT('hub.core.upd_check_failed', { error: info.error || azuT('hub.core.upd_no_conn', '無法連線至 GitHub') }, '檢查更新失敗：{error}'))}</span>
       ${relLink}
     </div>`;
   } else if (info.status === 'restart_required') {
@@ -2287,28 +2287,28 @@ function renderUpdateBanner() {
     el.style.borderColor = 'var(--ok-border, rgba(34,197,94,0.45))';
     el.style.background = 'var(--ok-soft, rgba(34,197,94,0.10))';
     el.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-      <span style="color:var(--ok);"><strong>更新完成，請重啟 Hub 套用新版</strong><span>${revSpan}</span></span>
+      <span style="color:var(--ok);"><strong>${esc(azuT('hub.core.upd_done_restart', '更新完成，請重啟 Hub 套用新版'))}</strong><span>${revSpan}</span></span>
       ${relLink}
     </div>`;
   } else if (info.status === 'update_available') {
     const zipAsset = (info.assets || []).find(a => /local-tools.*\.zip$/i.test(a.name || ''));
     const portAsset = (info.assets || []).find(a => /win64-portable.*\.zip$/i.test(a.name || ''));
     const gitPullBtn = info.is_git_repo
-      ? `<button type="button" id="hub-self-update-btn" class="btn primary" style="padding:3px 9px;font-size:11.5px;"><span class="ico-svg" data-svg="refresh"></span><span>一鍵 git pull 更新</span></button>`
+      ? `<button type="button" id="hub-self-update-btn" class="btn primary" style="padding:3px 9px;font-size:11.5px;"><span class="ico-svg" data-svg="refresh"></span><span>${esc(azuT('hub.core.upd_git_pull_btn', '一鍵 git pull 更新'))}</span></button>`
       : '';
-    const dlLink = mkActionLink(zipAsset && zipAsset.download_url, 'download', '下載更新包', !info.is_git_repo);
-    const portLink = mkActionLink(portAsset && portAsset.download_url, 'download', 'Windows 便攜包', !info.is_git_repo && !zipAsset && Boolean(info.is_portable));
+    const dlLink = mkActionLink(zipAsset && zipAsset.download_url, 'download', azuT('hub.core.upd_dl_zip', '下載更新包'), !info.is_git_repo);
+    const portLink = mkActionLink(portAsset && portAsset.download_url, 'download', azuT('hub.core.upd_dl_portable', 'Windows 便攜包'), !info.is_git_repo && !zipAsset && Boolean(info.is_portable));
     const pub = info.published_at ? ` · ${esc(info.published_at.slice(0, 10))}` : '';
     el.style.borderColor = 'var(--accent)';
     el.style.background = 'color-mix(in srgb, var(--accent) 12%, var(--panel-2))';
     el.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-      <div><strong>發現新版本 ${esc(info.latest_tag)}</strong><span style="color:var(--muted);">（目前 ${esc(info.current_version)}${pub}）</span></div>
+      <div><strong>${esc(azuT('hub.core.upd_new_ver_found', { tag: info.latest_tag }, '發現新版本 {tag}'))}</strong><span style="color:var(--muted);">${esc(azuT('hub.core.upd_cur_ver', { ver: info.current_version, pub }, '（目前 {ver}{pub}）'))}</span></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">${gitPullBtn}${dlLink}${portLink}${relLink}</div>
     </div>`;
     const pullBtn = el.querySelector('#hub-self-update-btn');
     if (pullBtn) {
       pullBtn.onclick = async () => {
-        const confirmMsg = '確定要執行 git pull --ff-only 更新本機 Hub 嗎？（更新完成後請重啟 Hub）';
+        const confirmMsg = azuT('hub.core.upd_pull_confirm', '確定要執行 git pull --ff-only 更新本機 Hub 嗎？（更新完成後請重啟 Hub）');
         const ok = await window.azuConfirm(typeof window.azuTranslateText === 'function' ? window.azuTranslateText(confirmMsg) : confirmMsg);
         if (!ok) return;
         pullBtn.disabled = true;
@@ -2326,16 +2326,16 @@ function renderUpdateBanner() {
               };
               renderUpdateBanner();
               syncHubUpdatePill(hub.updateInfo);
-              hubToast(`更新完成（${r.before} → ${r.after}），請重啟 Hub 套用新版。`);
+              hubToast(azuT('hub.core.upd_pull_done', { before: r.before, after: r.after }, '更新完成（{before} → {after}），請重啟 Hub 套用新版。'));
             } else {
-              hubToast('已是最新提交，無需更新。');
+              hubToast(azuT('hub.core.upd_pull_latest', '已是最新提交，無需更新。'));
               checkHubUpdates({ openModal: false, force: true });
             }
           } else {
-            hubToast(`更新失敗：${(r && r.error) || '未知錯誤'}`, true);
+            hubToast(azuT('hub.core.upd_failed_err', { error: (r && r.error) || azuT('hub.core.upd_unknown_err', '未知錯誤') }, '更新失敗：{error}'), true);
           }
         } catch (err) {
-          hubToast(`更新失敗：${err.message || '未知錯誤'}`, true);
+          hubToast(azuT('hub.core.upd_failed_err', { error: err.message || azuT('hub.core.upd_unknown_err', '未知錯誤') }, '更新失敗：{error}'), true);
         } finally {
           pullBtn.disabled = false;
         }
@@ -2345,16 +2345,16 @@ function renderUpdateBanner() {
     el.style.borderColor = 'var(--border)';
     el.style.background = 'var(--panel-2)';
     el.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-      <span style="color:var(--muted);">${esc(info.repo || '')} 尚未發布任何 GitHub Release（目前 ${esc(info.current_version)}）。</span>
+      <span style="color:var(--muted);">${esc(azuT('hub.core.upd_no_release', { repo: info.repo || '', ver: info.current_version }, '{repo} 尚未發布任何 GitHub Release（目前 {ver}）。'))}</span>
       ${relLink}
     </div>`;
   } else {
     const msgMap = {
-      up_to_date: `目前已是最新版本 ${esc(info.current_version)}`,
-      dev: `目前為開發版本 ${esc(info.current_version)}（最新正式版 ${esc(info.latest_tag)}）`,
-      ahead: `目前版本 ${esc(info.current_version)} 高於最新正式版 ${esc(info.latest_tag)}`,
+      up_to_date: esc(azuT('hub.core.upd_st_latest', { ver: info.current_version }, '目前已是最新版本 {ver}')),
+      dev: esc(azuT('hub.core.upd_st_dev', { ver: info.current_version, tag: info.latest_tag }, '目前為開發版本 {ver}（最新正式版 {tag}）')),
+      ahead: esc(azuT('hub.core.upd_st_ahead', { ver: info.current_version, tag: info.latest_tag }, '目前版本 {ver} 高於最新正式版 {tag}')),
     };
-    const msg = msgMap[info.status] || `目前 ${esc(info.current_version)} ／ 最新 ${esc(info.latest_tag || '-')}`;
+    const msg = msgMap[info.status] || esc(azuT('hub.core.upd_st_fallback', { ver: info.current_version, tag: info.latest_tag || '-' }, '目前 {ver} ／ 最新 {tag}'));
     el.style.borderColor = 'var(--ok-border, rgba(34,197,94,0.4))';
     el.style.background = 'var(--ok-soft, rgba(34,197,94,0.08))';
     el.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
@@ -2369,14 +2369,13 @@ function renderUpdateBanner() {
 function syncHubUpdatePill(res) {
   const pill = document.getElementById('hub-ver-pill');
   if (!pill || !res || !res.ok) return;
-  const tr = (s) => (typeof window.azuTranslateText === 'function' ? window.azuTranslateText(s) : s);
   if (!pill.dataset.origLabel) pill.dataset.origLabel = pill.textContent;
   if (res.status === 'restart_required') {
-    pill.textContent = `${pill.dataset.origLabel} · ${tr('需重啟')}`;
-    pill.title = tr('更新完成，請重啟 Hub 套用新版');
+    pill.textContent = `${pill.dataset.origLabel} · ${azuT('hub.core.upd_pill_restart', '需重啟')}`;
+    pill.title = azuT('hub.core.upd_done_restart', '更新完成，請重啟 Hub 套用新版');
   } else if (res.status === 'update_available') {
-    pill.textContent = `${pill.dataset.origLabel} · ${tr('有新版')} ${res.latest_tag}`;
-    pill.title = `${tr('發現新版本')} ${res.latest_tag}`;
+    pill.textContent = `${pill.dataset.origLabel} · ${azuT('hub.core.upd_pill_new', '有新版')} ${res.latest_tag}`;
+    pill.title = azuT('hub.core.upd_new_ver_found', { tag: res.latest_tag }, '發現新版本 {tag}');
   } else {
     pill.textContent = pill.dataset.origLabel;
     pill.removeAttribute('title');
@@ -2394,18 +2393,18 @@ async function checkHubUpdates({ openModal = false, force = false } = {}) {
     renderUpdateBanner();
     syncHubUpdatePill(res);
     if (res.ok && res.status === 'update_available') {
-      hubToast(`發現新版本 ${res.latest_tag}（目前 ${res.current_version}）`);
+      hubToast(azuT('hub.core.upd_found_toast', { tag: res.latest_tag, ver: res.current_version }, '發現新版本 {tag}（目前 {ver}）'));
     } else if (res.ok && res.status === 'no_release') {
-      hubToast('尚未發布任何 GitHub Release');
+      hubToast(azuT('hub.core.upd_no_release_toast', '尚未發布任何 GitHub Release'));
     } else if (res.ok) {
-      hubToast(`已是最新版本（${res.latest_tag || res.current_version}）`);
+      hubToast(azuT('hub.core.upd_latest_toast', { ver: res.latest_tag || res.current_version }, '已是最新版本（{ver}）'));
     } else {
-      hubToast(`檢查更新失敗：${res.error || '無法連線'}`, true);
+      hubToast(azuT('hub.core.upd_check_failed', { error: res.error || azuT('hub.core.upd_no_conn_short', '無法連線') }, '檢查更新失敗：{error}'), true);
     }
   } catch (err) {
-    hub.updateInfo = { ok: false, error: err.message || '無法連線', releases_url: 'https://github.com/AZUSTOCK/azu-workflows/releases' };
+    hub.updateInfo = { ok: false, error: err.message || azuT('hub.core.upd_no_conn_short', '無法連線'), releases_url: 'https://github.com/AZUSTOCK/azu-workflows/releases' };
     renderUpdateBanner();
-    hubToast(`檢查更新失敗：${err.message}`, true);
+    hubToast(azuT('hub.core.upd_check_failed', { error: err.message }, '檢查更新失敗：{error}'), true);
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -2453,7 +2452,7 @@ async function initHub() {
   setupProjectHubMenu(Boolean(st.is_project_hub), st.has_scaffolder !== false || st.has_shared_lib === true);
   if (typeof window.loadHubRepoSwitcher === 'function') window.loadHubRepoSwitcher(Boolean(st.is_project_hub));
   if (typeof window.refreshHubGhUserPill === 'function') window.refreshHubGhUserPill(false);
-  hub.title = st.title || 'AzuWorkflows 本機工具中心';
+  hub.title = st.title || azuT('hub.core.default_title', 'AzuWorkflows 本機工具中心');
   document.getElementById('home-brand-btn').textContent = hub.brand;
   document.getElementById('hub-title-text').textContent = hub.title;
   syncHubDocumentTitle();
@@ -2560,7 +2559,7 @@ document.getElementById('open-newtab-btn').onclick = () => {
 document.getElementById('close-tool-btn').onclick = () => { if (hub.activeToolId) closeTool(hub.activeToolId); };
 document.getElementById('shutdown-hub-btn').onclick = async () => {
   try { await api('/api/shutdown', 'POST', {}); } catch {}
-  document.body.innerHTML = '<div style="padding:36px;color:var(--text);font-family:system-ui,sans-serif;">已安全關閉本機工具伺服器，可關閉此分頁。</div>';
+  document.body.innerHTML = `<div style="padding:36px;color:var(--text);font-family:system-ui,sans-serif;">${esc(azuT('hub.core.server_shutdown', '已安全關閉本機工具伺服器，可關閉此分頁。'))}</div>`;
 };
 document.getElementById('hub-theme-btn').onclick = () => applyTheme(getTheme() === 'dark' ? 'light' : 'dark');
 document.getElementById('hub-tabs').onclick = (e) => {
@@ -2613,7 +2612,7 @@ let _depPollTimer = null;
         emptyEl = document.createElement('div');
         emptyEl.id = 'hub-tool-filter-empty';
         emptyEl.style.cssText = 'padding:24px 12px;text-align:center;color:var(--muted);font-size:13px;';
-        emptyEl.textContent = '找不到符合篩選條件的工具';
+        emptyEl.textContent = azuT('hub.core.no_matching_tools', '找不到符合篩選條件的工具');
         grid.appendChild(emptyEl);
         if (typeof window.azuApplyI18n === 'function') window.azuApplyI18n(emptyEl);
       }
@@ -2667,19 +2666,19 @@ let _depPollTimer = null;
     const target = String(uname || '').trim();
     if (!target) return;
     const okGo = typeof window.azuConfirm === 'function'
-      ? await window.azuConfirm(`確定要登出 GitHub CLI 帳號 @${target}（github.com）嗎？`, { title: '登出 GitHub CLI', confirmText: '登出', cancelText: '取消', danger: true, confirmKey: 'git_wb.gh_logout', allowDontAsk: true })
+      ? await window.azuConfirm(azuT('hub.core.gh_logout_confirm', { user: target }, '確定要登出 GitHub CLI 帳號 @{user}（github.com）嗎？'), { title: azuT('hub.core.gh_logout_title', '登出 GitHub CLI'), confirmText: azuT('common.shared.sign_out', '登出'), cancelText: azuT('common.action.cancel', '取消'), danger: true, confirmKey: 'git_wb.gh_logout', allowDontAsk: true })
       : true;
     if (!okGo) return;
     try {
       const res = await api('/api/hub/gh-logout', 'POST', { user: target, target_dir: getActiveRepo() });
-      if (!res || !res.ok) throw new Error((res && res.error) || '登出失敗');
+      if (!res || !res.ok) throw new Error((res && res.error) || azuT('hub.core.gh_logout_failed', '登出失敗'));
       closeGhMenu();
       const fresh = await window.refreshHubGhUserPill(true);
       const nextUser = (fresh && fresh.user) || (res.gh_status && res.gh_status.active_user) || '';
       broadcastGhUserChanged(nextUser);
-      toastGh(`已登出 GitHub 帳號：@${target}`);
+      toastGh(azuT('hub.core.gh_logged_out_toast', { user: target }, '已登出 GitHub 帳號：@{user}'));
     } catch (err) {
-      toastGh((err && err.message) || '登出失敗', true);
+      toastGh((err && err.message) || azuT('hub.core.gh_logout_failed', '登出失敗'), true);
     }
   }
   function openGhAccountCtxMenu(ev, uname, isActive, anchorEl) {
@@ -2700,13 +2699,13 @@ let _depPollTimer = null;
     }
     const items = [];
     if (!isActive) {
-      items.push(`<button type="button" class="nav-menu-item" role="menuitem" data-gh-ctx="switch"><span>切換至此帳號</span><span class="nav-menu-sub">@${esc(uname)}</span></button>`);
+      items.push(`<button type="button" class="nav-menu-item" role="menuitem" data-gh-ctx="switch"><span>${esc(azuT('hub.core.gh_ctx_switch', '切換至此帳號'))}</span><span class="nav-menu-sub">@${esc(uname)}</span></button>`);
     }
-    items.push(`<button type="button" class="nav-menu-item" role="menuitem" data-gh-ctx="profile"><span>開啟 GitHub 個人主頁</span></button>`);
-    items.push(`<button type="button" class="nav-menu-item" role="menuitem" data-gh-ctx="tokens"><span>開啟 GitHub Token／帳號設定</span></button>`);
-    items.push(`<button type="button" class="nav-menu-item" role="menuitem" data-gh-ctx="copy"><span>複製帳號名稱</span><span class="nav-menu-sub">@${esc(uname)}</span></button>`);
+    items.push(`<button type="button" class="nav-menu-item" role="menuitem" data-gh-ctx="profile"><span>${esc(azuT('hub.core.gh_ctx_profile', '開啟 GitHub 個人主頁'))}</span></button>`);
+    items.push(`<button type="button" class="nav-menu-item" role="menuitem" data-gh-ctx="tokens"><span>${esc(azuT('hub.core.gh_ctx_tokens', '開啟 GitHub Token／帳號設定'))}</span></button>`);
+    items.push(`<button type="button" class="nav-menu-item" role="menuitem" data-gh-ctx="copy"><span>${esc(azuT('hub.core.gh_ctx_copy', '複製帳號名稱'))}</span><span class="nav-menu-sub">@${esc(uname)}</span></button>`);
     items.push('<div class="nav-menu-sep"></div>');
-    items.push(`<button type="button" class="nav-menu-item danger" role="menuitem" data-gh-ctx="logout"><span>登出此帳號</span><span class="nav-menu-sub">@${esc(uname)}</span></button>`);
+    items.push(`<button type="button" class="nav-menu-item danger" role="menuitem" data-gh-ctx="logout"><span>${esc(azuT('hub.core.gh_ctx_logout', '登出此帳號'))}</span><span class="nav-menu-sub">@${esc(uname)}</span></button>`);
     ctx.innerHTML = items.join('');
     if (window.azuApplyI18n) window.azuApplyI18n(ctx);
     ctx.style.left = '0px';
@@ -2742,7 +2741,7 @@ let _depPollTimer = null;
           window.open('https://github.com/settings/tokens', '_blank', 'noopener,noreferrer');
         } else if (act === 'copy') {
           await window.azuCopyText(uname);
-          toastGh(`已複製帳號：@${uname}`);
+          toastGh(azuT('hub.core.gh_copied_user', { user: uname }, '已複製帳號：@{user}'));
         } else if (act === 'logout') {
           logoutHubGhAccount(uname);
         }
@@ -2769,7 +2768,7 @@ let _depPollTimer = null;
     try {
       const activeRepo = getActiveRepo();
       const res = await api('/api/hub/gh-auth-switch', 'POST', { user: uname, target_dir: activeRepo });
-      if (!res || !res.ok) throw new Error((res && res.error) || '切換帳戶失敗');
+      if (!res || !res.ok) throw new Error((res && res.error) || azuT('hub.core.gh_switch_failed', '切換帳戶失敗'));
       const nextUser = res.active_user || uname;
       closeGhMenu();
       await window.refreshHubGhUserPill(true);
@@ -2777,11 +2776,11 @@ let _depPollTimer = null;
       const au = res.git_author || {};
       const hasAuthor = Boolean(au.name || au.email);
       const msg = hasAuthor
-        ? `已切換 GitHub 帳號：@${nextUser}（Commit 作者仍依本機 git config）`
-        : `已切換 GitHub 帳號：@${nextUser}`;
+        ? azuT('hub.core.gh_switched_with_cfg', { user: nextUser }, '已切換 GitHub 帳號：@{user}（Commit 作者仍依本機 git config）')
+        : azuT('hub.core.gh_switched', { user: nextUser }, '已切換 GitHub 帳號：@{user}');
       toastGh(msg);
     } catch (err) {
-      toastGh((err && err.message) || '切換帳戶失敗', true);
+      toastGh((err && err.message) || azuT('hub.core.gh_switch_failed', '切換帳戶失敗'), true);
       if (menu) menu.querySelectorAll('button').forEach((b) => { b.disabled = false; });
     }
   }
@@ -2830,23 +2829,23 @@ let _depPollTimer = null;
     };
     const itemsHtml = accs.map((a) => {
       const av = typeof window.azuRenderGhAvatar === 'function' ? window.azuRenderGhAvatar(a.user, 18) : '';
-      const rowTip = a.active ? '點擊開啟操作選單' : '點擊切換帳號';
+      const rowTip = a.active ? azuT('hub.core.gh_row_tip_active', '點擊開啟操作選單') : azuT('hub.core.gh_row_tip_switch', '點擊切換帳號');
       return `<div class="hub-gh-acc-row">` +
         `<button type="button" class="hub-gh-item${a.active ? ' active' : ''}" role="menuitem" data-gh-switch-user="${esc(a.user)}" title="${rowTip}">${av}<span>@${esc(a.user)}</span>${a.active ? '<span class="hub-gh-check">✓</span>' : ''}</button>` +
-        `<button type="button" class="hub-gh-more" data-gh-more-user="${esc(a.user)}" data-gh-more-active="${a.active ? '1' : '0'}" title="操作選單" aria-label="帳號操作">${azuSvg("moreHorizontal", "14px", "⋯")}</button>` +
+        `<button type="button" class="hub-gh-more" data-gh-more-user="${esc(a.user)}" data-gh-more-active="${a.active ? '1' : '0'}" title="${esc(azuT('hub.core.gh_more_title', '操作選單'))}" aria-label="${esc(azuT('hub.core.gh_more_aria', '帳號操作'))}">${azuSvg("moreHorizontal", "14px", "⋯")}</button>` +
       `</div>`;
     }).join('');
     const hintHtml = accs.length <= 1
-      ? '<div class="hub-gh-hint">點擊作用中帳號或 ⋯ 開啟操作選單；Commit 作者可在管理視窗套用。</div>'
-      : '<div class="hub-gh-hint">點擊帳號切換，再點作用中帳號或 ⋯ 開啟操作選單。</div>';
+      ? `<div class="hub-gh-hint">${esc(azuT('hub.core.gh_hint_single', '點擊作用中帳號或 ⋯ 開啟操作選單；Commit 作者可在管理視窗套用。'))}</div>`
+      : `<div class="hub-gh-hint">${esc(azuT('hub.core.gh_hint_multi', '點擊帳號切換，再點作用中帳號或 ⋯ 開啟操作選單。'))}</div>`;
     const setupGitItemHtml = (d && d.git_https_bound === false)
-      ? `<button type="button" class="hub-gh-item" role="menuitem" data-gh-setup-git="1"><span>啟用 Git 推送憑證同步（HTTPS 未綁定）</span></button>`
+      ? `<button type="button" class="hub-gh-item" role="menuitem" data-gh-setup-git="1"><span>${esc(azuT('hub.core.gh_setup_git_item', '啟用 Git 推送憑證同步（HTTPS 未綁定）'))}</span></button>`
       : '';
-    menu.innerHTML = `<div class="hub-gh-head">GitHub CLI 帳號</div>${itemsHtml}${hintHtml}<div class="hub-gh-sep"></div>` +
-      `<button type="button" class="hub-gh-item" role="menuitem" data-gh-manage-modal="1"><span>管理 GitHub 帳號與 CLI…</span></button>` +
-      `<button type="button" class="hub-gh-item" role="menuitem" data-gh-add-account="1"><span>＋ 登入其他 GitHub 帳號…</span></button>` +
+    menu.innerHTML = `<div class="hub-gh-head">${esc(azuT('hub.core.gh_menu_head', 'GitHub CLI 帳號'))}</div>${itemsHtml}${hintHtml}<div class="hub-gh-sep"></div>` +
+      `<button type="button" class="hub-gh-item" role="menuitem" data-gh-manage-modal="1"><span>${esc(azuT('hub.core.gh_manage_item', '管理 GitHub 帳號與 CLI…'))}</span></button>` +
+      `<button type="button" class="hub-gh-item" role="menuitem" data-gh-add-account="1"><span>${esc(azuT('hub.core.gh_add_item', '＋ 登入其他 GitHub 帳號…'))}</span></button>` +
       setupGitItemHtml +
-      (activeUname ? `<div class="hub-gh-sep"></div><button type="button" class="hub-gh-item danger" role="menuitem" data-gh-logout-active="1"><span>登出 @${esc(activeUname)}</span></button>` : '');
+      (activeUname ? `<div class="hub-gh-sep"></div><button type="button" class="hub-gh-item danger" role="menuitem" data-gh-logout-active="1"><span>${esc(azuT('hub.core.gh_logout_active', { user: activeUname }, '登出 @{user}'))}</span></button>` : '');
     menu.querySelectorAll('[data-gh-switch-user]').forEach((btn) => {
       btn.onclick = (ev) => {
         ev.stopPropagation();
@@ -2883,13 +2882,13 @@ let _depPollTimer = null;
         try {
           const res = await api('/api/hub/gh-setup-git', 'POST', {});
           if (res && res.ok) {
-            toastGh('已啟用 Git 推送憑證同步（HTTPS）');
+            toastGh(azuT('hub.core.gh_setup_git_ok', '已啟用 Git 推送憑證同步（HTTPS）'));
             await window.refreshHubGhUserPill(true);
           } else {
-            toastGh((res && res.error) || '啟用 Git 推送憑證同步失敗', true);
+            toastGh((res && res.error) || azuT('hub.core.gh_setup_git_failed', '啟用 Git 推送憑證同步失敗'), true);
           }
         } catch (err) {
-          toastGh((err && err.message) || '啟用 Git 推送憑證同步失敗', true);
+          toastGh((err && err.message) || azuT('hub.core.gh_setup_git_failed', '啟用 Git 推送憑證同步失敗'), true);
         } finally {
           setupGitBtn.disabled = false;
           closeGhMenu();
@@ -2918,10 +2917,10 @@ let _depPollTimer = null;
         return null;
       }
       if (!d.authenticated || !d.user) {
-        pill.innerHTML = '<span>GitHub 未登入</span>';
+        pill.innerHTML = `<span>${esc(azuT('hub.core.gh_not_logged_in', 'GitHub 未登入'))}</span>`;
         pill.className = 'azu-pill warn';
         pill.style.display = 'inline-flex';
-        pill.title = '點擊開啟 GitHub 帳號與 CLI 管理視窗進行登入';
+        pill.title = azuT('hub.core.gh_not_logged_in_tip', '點擊開啟 GitHub 帳號與 CLI 管理視窗進行登入');
         closeGhMenu();
         pill.onclick = (ev) => {
           ev.stopPropagation();
@@ -2934,7 +2933,7 @@ let _depPollTimer = null;
       const accCount = Array.isArray(d.accounts) ? d.accounts.length : 1;
       pill.innerHTML = badgeHtml + '<span style="font-size:10px;opacity:.75;margin-left:1px;">▾</span>';
       pill.style.display = 'inline-flex';
-      pill.title = accCount > 1 ? `@${d.user} — GitHub CLI（點擊切換帳號，共 ${accCount} 個）` : `@${d.user} — GitHub CLI`;
+      pill.title = accCount > 1 ? azuT('hub.core.gh_pill_multi_tip', { user: d.user, count: accCount }, '@{user} — GitHub CLI（點擊切換帳號，共 {count} 個）') : `@${d.user} — GitHub CLI`;
       renderGhMenu(d);
       if (menu && typeof window.azuRegisterPopover === 'function') {
         window.azuRegisterPopover(menu, closeGhMenu);

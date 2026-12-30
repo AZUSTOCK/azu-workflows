@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="azu-base-ui" content="1" />
-  <title>AZUSTOCK · Shared Library</title>
+  <title data-i18n="slib.ui.azustock_shared_library">AZUSTOCK · Shared Library</title>
 <link rel="stylesheet" href="/assets/shared_lib/shared_lib.css">
 </head>
 <body>
@@ -12,18 +12,18 @@
   <header class="top-bar">
     <div class="brand-lockup">
       <span class="brand-tile" data-svg="book"></span>
-      <h1 class="brand-title">Shared Library</h1>
+      <h1 class="brand-title" data-i18n="slib.ui.shared_library">Shared Library</h1>
       <span id="libVerBadge" class="badge accent mono">-</span>
     </div>
     <div class="row">
-      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="shared-library"><span class="icon-inline" data-svg="book"></span><span>User Guide</span></button>
+      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="shared-library"><span class="icon-inline" data-svg="book"></span><span data-i18n="common.shared.user_guide">User Guide</span></button>
       <button type="button" class="azu-btn small" id="btnReloadCatalog">
         <span class="icon-inline" data-svg="refresh"></span>
-        <span>Refresh</span>
+        <span data-i18n="common.action.refresh">Refresh</span>
       </button>
       <button type="button" class="azu-btn small" id="btnRemoteCheck">
         <span class="icon-inline" data-svg="globe"></span>
-        <span>Check Remote Release</span>
+        <span data-i18n="slib.ui.check_remote_release">Check Remote Release</span>
       </button>
     </div>
   </header>
@@ -31,15 +31,15 @@
   <div class="tab-bar-wrap"><div class="tab-bar" role="tablist">
     <button type="button" class="tab-btn active" data-tab="catalog" role="tab" aria-selected="true" tabindex="0">
       <span class="icon-inline" data-svg="doc"></span>
-      <span>Catalog</span>
+      <span data-i18n="slib.ui.catalog">Catalog</span>
     </button>
     <button type="button" class="tab-btn" data-tab="attach" role="tab" aria-selected="false" tabindex="-1">
       <span class="icon-inline" data-svg="plus"></span>
-      <span>Attach Project</span>
+      <span data-i18n="slib.ui.attach_project">Attach Project</span>
     </button>
     <button type="button" class="tab-btn" data-tab="updates" role="tab" aria-selected="false" tabindex="-1">
       <span class="icon-inline" data-svg="refresh"></span>
-      <span>Updates</span>
+      <span data-i18n="slib.ui.updates">Updates</span>
       <span id="outdatedPill" class="badge warn" style="display:none;">0</span>
     </button>
   </div></div>
@@ -50,34 +50,34 @@
       <div class="filter-row">
         <div id="catPills" class="pill-row"></div>
         <div class="search-group">
-          <input id="catSearch" class="azu-input search-inp" type="text" placeholder="Search module name, file, or symbol..." />
+          <input id="catSearch" class="azu-input search-inp" type="text" placeholder="Search module name, file, or symbol..." data-i18n-placeholder="slib.ui.search_module_name_file_or_symbol" />
           <label class="azu-toggle-pill">
             <input id="chkIncludeDeps" type="checkbox" checked />
-            <span>Include dependencies</span>
+            <span data-i18n="slib.ui.include_dependencies">Include dependencies</span>
           </label>
         </div>
       </div>
       <div class="sel-bar" id="selBar">
         <div class="row">
-          <strong id="selCountLabel">0 module(s) selected</strong>
-          <span class="hint">Select modules to export a ZIP bundle, or download azu_bridge.py for dynamic loading.</span>
+          <strong id="selCountLabel" data-i18n="slib.ui.k_0_module_s_selected">0 module(s) selected</strong>
+          <span class="hint" data-i18n="slib.ui.select_modules_to_export_a_zip_bundl">Select modules to export a ZIP bundle, or download azu_bridge.py for dynamic loading.</span>
         </div>
         <div class="row">
           <button type="button" class="azu-btn small primary" id="btnDlZip" disabled>
             <span class="icon-inline" data-svg="download"></span>
-            <span>Download ZIP</span>
+            <span data-i18n="slib.ui.download_zip">Download ZIP</span>
           </button>
           <button type="button" class="azu-btn small" id="btnDlBridge">
             <span class="icon-inline" data-svg="download"></span>
-            <span>Download azu_bridge.py</span>
+            <span data-i18n="slib.ui.download_azu_bridge_py">Download azu_bridge.py</span>
           </button>
           <button type="button" class="azu-btn small" id="btnShowSnippet">
             <span class="icon-inline" data-svg="copy"></span>
-            <span>View Bridge Snippet</span>
+            <span data-i18n="slib.ui.view_bridge_snippet">View Bridge Snippet</span>
           </button>
           <button type="button" class="azu-btn small ghost" id="btnClearSel" disabled>
             <span class="icon-inline" data-svg="x"></span>
-            <span>Clear</span>
+            <span data-i18n="slib.ui.clear">Clear</span>
           </button>
         </div>
       </div>
@@ -89,45 +89,45 @@
   <section id="tab-attach" class="tab-panel">
     <div class="card" style="display:flex;flex-direction:column;gap:10px;">
       <div class="card-title" style="margin-bottom:0;">
-        <span>Target Project</span>
-        <span class="hint">Map existing folders via path_map without renaming to tools/_azu_base/.</span>
+        <span data-i18n="common.shared.target_project">Target Project</span>
+        <span class="hint" data-i18n="slib.ui.map_existing_folders_via_path_map_wi">Map existing folders via path_map without renaming to tools/_azu_base/.</span>
       </div>
       <div class="row">
         <select id="repoSelect" class="azu-select" style="width:auto;min-width:210px;display:none;"></select>
-        <input id="targetDir" class="azu-input" type="text" placeholder="Enter or browse target project root..." style="flex:1;width:auto;min-width:260px;" />
-        <button type="button" class="azu-btn small" id="btnBrowseDir"><span data-svg="folder"></span><span>Browse...</span></button>
+        <input id="targetDir" class="azu-input" type="text" placeholder="Enter or browse target project root..." data-i18n-placeholder="slib.ui.enter_or_browse_target_project_root" style="flex:1;width:auto;min-width:260px;" />
+        <button type="button" class="azu-btn small" id="btnBrowseDir"><span data-svg="folder"></span><span data-i18n="common.shared.browse">Browse...</span></button>
         <button type="button" class="azu-btn small primary" id="btnInspectProject">
           <span class="icon-inline" data-svg="refresh"></span>
-          <span>Inspect Project</span>
+          <span data-i18n="slib.ui.inspect_project">Inspect Project</span>
         </button>
       </div>
       <div id="projectStatusBanner" class="banner" style="display:none;"></div>
     </div>
 
     <div class="card" style="display:flex;flex-direction:column;gap:12px;">
-      <div class="card-title" style="margin-bottom:0;"><span>1. Select Consumption Mode</span></div>
+      <div class="card-title" style="margin-bottom:0;"><span data-i18n="slib.ui.k_1_select_consumption_mode">1. Select Consumption Mode</span></div>
       <div class="mode-grid" id="modeGrid" role="radiogroup">
         <div class="mode-card" data-mode="bridge" role="radio" aria-checked="false" tabindex="-1">
-          <strong><span class="icon-inline" data-svg="externalLink"></span><span>Dynamic Bridge (bridge)</span></strong>
-          <span>Writes only azu_bridge.py and loads local AzuWorkflows modules in isolation with zero duplicated files.</span>
+          <strong><span class="icon-inline" data-svg="externalLink"></span><span data-i18n="slib.ui.dynamic_bridge_bridge">Dynamic Bridge (bridge)</span></strong>
+          <span data-i18n="slib.ui.writes_only_azu_bridge_py_and_loads">Writes only azu_bridge.py and loads local AzuWorkflows modules in isolation with zero duplicated files.</span>
         </div>
         <div class="mode-card active" data-mode="vendor" role="radio" aria-checked="true" tabindex="0">
-          <strong><span class="icon-inline" data-svg="download"></span><span>Direct Vendor Copy (vendor)</span></strong>
-          <span>Copies selected modules and manifest.json into the project for fully offline and standalone CI usage.</span>
+          <strong><span class="icon-inline" data-svg="download"></span><span data-i18n="slib.ui.direct_vendor_copy_vendor">Direct Vendor Copy (vendor)</span></strong>
+          <span data-i18n="slib.ui.copies_selected_modules_and_manifest">Copies selected modules and manifest.json into the project for fully offline and standalone CI usage.</span>
         </div>
         <div class="mode-card" data-mode="hybrid" role="radio" aria-checked="false" tabindex="-1">
-          <strong><span class="icon-inline" data-svg="sparkle"></span><span>Hybrid Mode (hybrid)</span></strong>
-          <span>Keeps both bridge and vendored fallback copies: loads latest local repo first and degrades cleanly offline.</span>
+          <strong><span class="icon-inline" data-svg="sparkle"></span><span data-i18n="slib.ui.hybrid_mode_hybrid">Hybrid Mode (hybrid)</span></strong>
+          <span data-i18n="slib.ui.keeps_both_bridge_and_vendored_fallb">Keeps both bridge and vendored fallback copies: loads latest local repo first and degrades cleanly offline.</span>
         </div>
       </div>
 
       <div class="field-grid">
         <div class="field">
-          <label for="vendorDirInput">Vendor Directory (vendor / hybrid)</label>
+          <label for="vendorDirInput" data-i18n="slib.ui.vendor_directory_vendor_hybrid">Vendor Directory (vendor / hybrid)</label>
           <input id="vendorDirInput" type="text" value="tools/_azu_base" class="azu-input mono" />
         </div>
         <div class="field">
-          <label for="bridgePathInput">Bridge File Path (bridge / hybrid)</label>
+          <label for="bridgePathInput" data-i18n="slib.ui.bridge_file_path_bridge_hybrid">Bridge File Path (bridge / hybrid)</label>
           <input id="bridgePathInput" type="text" value="tools/common/azu_bridge.py" class="azu-input mono" />
         </div>
       </div>
@@ -135,33 +135,33 @@
       <div class="row" style="gap:16px;">
         <label class="row" style="font-size:12.2px;cursor:pointer;gap:6px;">
           <input id="chkAttachDeps" class="azu-check" type="checkbox" checked />
-          <span>Include dependencies automatically</span>
+          <span data-i18n="slib.ui.include_dependencies_automatically">Include dependencies automatically</span>
         </label>
         <label class="row" style="font-size:12.2px;cursor:pointer;gap:6px;">
           <input id="chkPreserveBridge" class="azu-check" type="checkbox" />
-          <span>Preserve existing bridge file</span>
+          <span data-i18n="slib.ui.preserve_existing_bridge_file">Preserve existing bridge file</span>
         </label>
         <label class="row" style="font-size:12.2px;cursor:pointer;gap:6px;">
           <input id="chkRemoveOrphans" class="azu-check" type="checkbox" />
-          <span>Remove deselected legacy tracked files (auto-backup first)</span>
+          <span data-i18n="slib.ui.remove_deselected_legacy_tracked_fil">Remove deselected legacy tracked files (auto-backup first)</span>
         </label>
       </div>
 
       <div class="card-title" style="margin-bottom:0;margin-top:4px;">
-        <span>2. Select Modules</span>
+        <span data-i18n="slib.ui.k_2_select_modules">2. Select Modules</span>
         <div class="row">
-          <button type="button" class="azu-btn small" id="btnPresetPure">Pure Utils</button>
-          <button type="button" class="azu-btn small" id="btnPresetCore">Core Base</button>
-          <button type="button" class="azu-btn small" id="btnPresetAll">Select All</button>
-          <button type="button" class="azu-btn small" id="btnPresetNone">Clear</button>
+          <button type="button" class="azu-btn small" id="btnPresetPure" data-i18n="slib.ui.pure_utils">Pure Utils</button>
+          <button type="button" class="azu-btn small" id="btnPresetCore" data-i18n="slib.ui.core_base">Core Base</button>
+          <button type="button" class="azu-btn small" id="btnPresetAll" data-i18n="common.shared.all_2">Select All</button>
+          <button type="button" class="azu-btn small" id="btnPresetNone" data-i18n="slib.ui.clear">Clear</button>
         </div>
       </div>
       <div id="attachModGrid" class="attach-grid"></div>
 
       <details class="azu-collapse" style="padding:8px 12px;">
-        <summary style="cursor:pointer;font-size:12.2px;color:var(--text-soft);font-weight:600;">Advanced: Custom path mapping (path_map JSON)</summary>
+        <summary style="cursor:pointer;font-size:12.2px;color:var(--text-soft);font-weight:600;" data-i18n="slib.ui.advanced_custom_path_mapping_path_ma">Advanced: Custom path mapping (path_map JSON)</summary>
         <div style="margin-top:8px;display:flex;flex-direction:column;gap:5px;">
-          <span class="hint">Format: {"source_file": "target/rel/path"}, e.g. {"markdown.js": "tools/common/assets/markdown.js"}.</span>
+          <span class="hint" data-i18n="slib.ui.format_e_g">Format: {"source_file": "target/rel/path"}, e.g. {"markdown.js": "tools/common/assets/markdown.js"}.</span>
           <textarea id="pathMapInput" rows="4" class="azu-textarea mono" style="font-size:12px;" placeholder="{}">{}</textarea>
         </div>
       </details>
@@ -169,7 +169,7 @@
       <div class="row" style="justify-content:flex-end;border-top:1px solid var(--border);padding-top:10px;">
         <button type="button" class="azu-btn small" id="btnAttachSnippet">
           <span class="icon-inline" data-svg="copy"></span>
-          <span>Copy Bridge Snippet</span>
+          <span data-i18n="slib.ui.copy_bridge_snippet">Copy Bridge Snippet</span>
         </button>
         <button type="button" class="azu-btn primary" id="btnPreviewApply">
           <span class="icon-inline" data-svg="save"></span>
@@ -180,10 +180,10 @@
 
     <div id="applyResultCard" class="card" style="display:none;">
       <div class="card-title">
-        <span id="applyResultTitle">Apply Result</span>
+        <span id="applyResultTitle" data-i18n="slib.ui.apply_result">Apply Result</span>
         <div class="row">
-          <button type="button" class="azu-btn small" id="btnCopyResult" title="Copy execution log">Copy</button>
-          <button type="button" class="azu-btn small" id="btnExpandResult">Expand</button>
+          <button type="button" class="azu-btn small" id="btnCopyResult" title="Copy execution log" data-i18n-title="slib.ui.copy_execution_log" data-i18n="common.action.copy">Copy</button>
+          <button type="button" class="azu-btn small" id="btnExpandResult" data-i18n="common.shared.expand">Expand</button>
           <button type="button" class="azu-btn small" id="btnCloseResult"><span class="icon-inline" data-svg="x"></span></button>
         </div>
       </div>
@@ -192,16 +192,16 @@
 
     <div class="card">
       <div class="card-title">
-        <span>Shared Library Backups (.azu-backups/shared_lib_*)</span>
+        <span data-i18n="slib.ui.shared_library_backups_azu_backups_s">Shared Library Backups (.azu-backups/shared_lib_*)</span>
         <div id="backupsToolbar" class="row" style="display:none;">
-          <button type="button" class="azu-btn small" id="btnBkSelectAll">Select All</button>
+          <button type="button" class="azu-btn small" id="btnBkSelectAll" data-i18n="common.shared.all_2">Select All</button>
           <button type="button" class="azu-btn small danger" id="btnBkDeleteSelected" disabled>
             <span class="icon-inline" data-svg="trash"></span>
-            <span id="btnBkDeleteSelectedLbl">Delete Selected</span>
+            <span id="btnBkDeleteSelectedLbl" data-i18n="slib.ui.delete_selected">Delete Selected</span>
           </button>
         </div>
       </div>
-      <div id="backupsList" class="hint">Inspect a target project first.</div>
+      <div id="backupsList" class="hint" data-i18n="slib.ui.inspect_a_target_project_first">Inspect a target project first.</div>
     </div>
   </section>
 
@@ -214,30 +214,30 @@
         <div class="row">
           <button type="button" class="azu-btn small" id="btnCheckAll">
             <span class="icon-inline" data-svg="refresh"></span>
-            <span>Scan All Repos</span>
+            <span data-i18n="slib.ui.scan_all_repos">Scan All Repos</span>
           </button>
-          <button type="button" class="azu-btn small" id="btnBatchSyncWiz"><span class="icon-inline" data-svg="sparkle"></span><span>Batch Sync Wizard</span></button>
+          <button type="button" class="azu-btn small" id="btnBatchSyncWiz"><span class="icon-inline" data-svg="sparkle"></span><span data-i18n="slib.ui.batch_sync_wizard">Batch Sync Wizard</span></button>
           <button type="button" class="azu-btn small primary" id="btnSyncAll">
             <span class="icon-inline" data-svg="check"></span>
             <span>Preview &amp; Sync All</span>
           </button>
         </div>
       </div>
-      <div class="hint">Batch sync preserves each project's packs and path_map, and skips pure bridge repositories.</div>
+      <div class="hint" data-i18n="slib.ui.batch_sync_preserves_each_project_s">Batch sync preserves each project's packs and path_map, and skips pure bridge repositories.</div>
       <div class="tbl-wrap">
         <div class="azu-table-wrap"><table id="sharedConsumersTable" class="azu-table">
           <thead>
             <tr>
-              <th>Project</th>
-              <th>Mode</th>
-              <th>Current Version</th>
-              <th>Status</th>
-              <th>Local Edits</th>
-              <th>Actions</th>
+              <th data-i18n="common.shared.repository">Project</th>
+              <th data-i18n="slib.ui.mode">Mode</th>
+              <th data-i18n="slib.ui.current_version">Current Version</th>
+              <th data-i18n="common.shared.status">Status</th>
+              <th data-i18n="slib.ui.local_edits">Local Edits</th>
+              <th data-i18n="common.shared.action">Actions</th>
             </tr>
           </thead>
           <tbody id="updatesTbody">
-            <tr><td colspan="6" class="hint">Not scanned yet</td></tr>
+            <tr><td colspan="6" class="hint" data-i18n="slib.ui.not_scanned_yet">Not scanned yet</td></tr>
           </tbody>
         </table></div>
       </div>
@@ -247,11 +247,11 @@
 
 <dialog id="snippetDialog" class="snip-dlg">
   <div class="card-title">
-    <span id="snipTitle">Dynamic Bridge Usage Example</span>
+    <span id="snipTitle" data-i18n="slib.ui.bridge_usage_example">Dynamic Bridge Usage Example</span>
     <div class="row">
-      <button type="button" class="azu-btn small" id="btnExpandSnip">Expand</button>
-      <button type="button" class="azu-btn small primary" id="btnCopySnip">Copy Code</button>
-      <button type="button" class="azu-btn small" id="btnCloseSnip" aria-label="Close" title="Close"><span data-svg="x"></span></button>
+      <button type="button" class="azu-btn small" id="btnExpandSnip" data-i18n="common.shared.expand">Expand</button>
+      <button type="button" class="azu-btn small primary" id="btnCopySnip" data-i18n="common.shared.copy_code">Copy Code</button>
+      <button type="button" class="azu-btn small" id="btnCloseSnip" aria-label="Close" data-i18n-aria="common.action.close" title="Close" data-i18n-title="common.action.close"><span data-svg="x"></span></button>
     </div>
   </div>
   <pre id="snipCode" class="code-box" data-resize-h-key="shared-lib-code-1"></pre>
@@ -268,11 +268,11 @@
   <div class="guide-modal">
     <div class="guide-head">
       <div class="guide-head-left">
-        <strong id="guideModalTitle">Shared Library Guide</strong>
+        <strong id="guideModalTitle" data-i18n="slib.ui.shared_library_guide">Shared Library Guide</strong>
       </div>
-      <button type="button" id="closeGuideBtn" class="azu-btn small" aria-label="Close" title="Close"><span data-svg="x"></span></button>
+      <button type="button" id="closeGuideBtn" class="azu-btn small" aria-label="Close" data-i18n-aria="common.action.close" title="Close" data-i18n-title="common.action.close"><span data-svg="x"></span></button>
     </div>
-    <div id="guideBody" class="guide-body">Loading...</div>
+    <div id="guideBody" class="guide-body" data-i18n="common.status.loading">Loading...</div>
   </div>
 </div>
 </body>

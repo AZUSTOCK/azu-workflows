@@ -1,6 +1,13 @@
 (function (global) {
   'use strict';
 
+  function _tr(s) {
+    return (typeof global.azuTranslateText === 'function' && s) ? global.azuTranslateText(s) : s;
+  }
+  function _t(k, p, fb) {
+    return typeof global.azuT === 'function' ? global.azuT(k, p, fb) : (typeof p === 'string' ? p : (fb || k));
+  }
+
   function _sharedOpts() {
     return (global.AZU_SHARED_UI_OPTS && typeof global.AZU_SHARED_UI_OPTS === 'object')
       ? global.AZU_SHARED_UI_OPTS
@@ -127,7 +134,6 @@
     return null;
   };
   global.azuLockRepoInputs = function (selectEl, inputEl) {
-    const tr = (s) => (global.azuTranslateText ? global.azuTranslateText(s) : s);
     if (selectEl) {
       selectEl.style.display = 'none';
       selectEl.disabled = true;
@@ -140,7 +146,7 @@
       inputEl.readOnly = true;
       inputEl.classList.add('azu-input-locked');
       inputEl.setAttribute('aria-readonly', 'true');
-      inputEl.title = tr('Locked to current repository (multi-repo switching is only available in AzuWorkflows)');
+      inputEl.title = _t('shared.repo.locked_title', 'Locked to current repository (multi-repo switching is only available in AzuWorkflows)');
     }
   };
   global.azuFormatPathTail = function azuFormatPathTail(rawPath, maxSegs) {
@@ -154,8 +160,7 @@
 
   global.azuBuildTrackedRepoItems = function azuBuildTrackedRepoItems(repos, opts) {
     const cfg = opts || {};
-    const tr = (s) => (global.azuTranslateText ? global.azuTranslateText(s) : s);
-    const groupLbl = cfg.groupLabel || tr('Tracked Projects');
+    const groupLbl = cfg.groupLabel || _t('shared.repo.tracked_projects', 'Tracked Projects');
     const maxSegs = Math.max(1, Number(cfg.maxPathSegs || 2));
     const items = [];
     if (cfg.leadingItem && typeof cfg.leadingItem === 'object') {
@@ -200,7 +205,6 @@
       global.azuLockRepoInputs(selectEl, inputEl);
       return [];
     }
-    const tr = (s) => (global.azuTranslateText ? global.azuTranslateText(s) : s);
     const loadAndSync = async function (preserveVal) {
       const data = await global.azuFetch('/api/registry', { label: false, silent: true });
       const repos = (data && Array.isArray(data.repos)) ? data.repos : [];
@@ -210,7 +214,7 @@
         ? ((inputEl && inputEl.value) || selectEl.value || '')
         : (hubActive || (inputEl && inputEl.value) || selectEl.value || '');
       if (!repos.length) {
-        selectEl.innerHTML = '<option value="">' + escHtml(tr('Quick switch tracked repo...')) + '</option>';
+        selectEl.innerHTML = '<option value="">' + escHtml(_t('shared.repo.quick_switch', 'Quick switch tracked repo...')) + '</option>';
         if (selectEl._azuPickerApi) {
           selectEl._azuPickerApi.sync();
           selectEl._azuPickerApi.setVisible(false);
@@ -218,14 +222,14 @@
         return [];
       }
       selectEl.disabled = false;
-      const groupLbl = tr('Tracked Projects');
+      const groupLbl = _t('shared.repo.tracked_projects', 'Tracked Projects');
       const repoOptsHtml = repos.map(function (repo) {
         const dir = String(repo.target_dir || '');
         const tail = global.azuFormatPathTail(dir, 2);
         const label = String(repo.repo_name || tail || dir);
         return '<option value="' + escHtml(dir) + '" data-icon="folder" data-sub="' + escHtml(tail) + '" title="' + escHtml(dir) + '">' + escHtml(label) + '</option>';
       }).join('');
-      selectEl.innerHTML = '<option value="">' + escHtml(tr('Quick switch tracked repo...')) + '</option>'
+      selectEl.innerHTML = '<option value="">' + escHtml(_t('shared.repo.quick_switch', 'Quick switch tracked repo...')) + '</option>'
         + '<optgroup label="' + escHtml(groupLbl) + '">' + repoOptsHtml + '</optgroup>';
       if (curVal) global.azuSyncSelectByPath(selectEl, curVal);
       if (typeof global.azuUpgradeSelectToPicker === 'function' && !selectEl._azuColorSelect) {
@@ -234,7 +238,7 @@
           maxWidth: '260px',
           triggerIcon: 'folder',
           popClass: 'is-repo-picker',
-          searchPlaceholder: tr('Search project name or path...'),
+          searchPlaceholder: _t('shared.repo.search_placeholder', 'Search project name or path...'),
         });
         if (api) {
           api.sync();
@@ -757,7 +761,7 @@
     if (!btnEl || btnEl._azuBrowseBound) return;
     btnEl._azuBrowseBound = true;
     const cfg = opts || {};
-    const errMsg = cfg.errorMessage || (global.azuTranslateText ? global.azuTranslateText('Failed to open folder picker') : 'Failed to open folder picker');
+    const errMsg = cfg.errorMessage || _t('shared.picker.failed_open', 'Failed to open folder picker');
     btnEl.addEventListener('click', async function () {
       try {
         const cur = (inputEl && typeof inputEl.value === 'string') ? inputEl.value.trim() : '';
@@ -819,23 +823,22 @@
 
   global.azuCopyTerminalOutput = async function (text, btnEl, opts) {
     const cfg = typeof opts === 'function' ? { onNotify: opts } : (opts || {});
-    const tr = (s) => (typeof global.azuTranslateText === 'function' ? global.azuTranslateText(s) : s);
     const notifyFn = typeof cfg.onNotify === 'function'
       ? cfg.onNotify
       : (msg, isErr) => { if (typeof global.azuToast === 'function') global.azuToast(msg, !!isErr); };
     const content = String(text == null ? '' : text);
     if (!content.trim()) {
-      if (cfg.emptyMsg !== false) notifyFn(cfg.emptyMsg || tr('No terminal output to copy.'), true);
+      if (cfg.emptyMsg !== false) notifyFn(cfg.emptyMsg || _t('shared.term.empty_copy', 'No terminal output to copy.'), true);
       return false;
     }
     const ok = btnEl && typeof global.azuCopyWithReset === 'function'
       ? await global.azuCopyWithReset(btnEl, content, {
-          copiedText: cfg.copiedLabel || tr('Copied'),
-          failedText: cfg.failedLabel || tr('Copy failed'),
+          copiedText: cfg.copiedLabel || _t('shared.term.copied', 'Copied'),
+          failedText: cfg.failedLabel || _t('shared.term.copy_failed', 'Copy failed'),
           delayMs: 1500,
         })
       : await global.azuCopyText(content);
-    notifyFn(ok ? (cfg.okMsg || tr('Copied terminal output')) : (cfg.failMsg || tr('Failed to copy terminal output')), !ok);
+    notifyFn(ok ? (cfg.okMsg || _t('shared.term.copied_output', 'Copied terminal output')) : (cfg.failMsg || _t('shared.term.copy_output_failed', 'Failed to copy terminal output')), !ok);
     return ok;
   };
 
@@ -988,6 +991,57 @@
   }
 
   global.azuUiString = uiStr;
+
+  const _warnedMissingKeys = new Set();
+  function _isI18nAuditEnabled() {
+    try {
+      if (typeof location !== 'undefined' && location.search && new URLSearchParams(location.search).get('i18n_audit') === '1') return true;
+      if (typeof localStorage !== 'undefined' && localStorage.getItem('azu_i18n_audit') === '1') return true;
+    } catch (_) {}
+    return false;
+  }
+
+  global.azuT = function (key, params, fallback) {
+    if (!key) return '';
+    let p = params;
+    let fb = fallback;
+    if (typeof params === 'string' && fallback === undefined) {
+      fb = params;
+      p = null;
+    }
+    const k = String(key);
+    const packs = global.AZU_I18N_PACKS || {};
+    const locales = packs.locales && typeof packs.locales === 'object' ? packs.locales : null;
+    const lang = typeof global.azuGetLang === 'function' ? global.azuGetLang() : 'zh-Hant';
+    let tpl = null;
+    let exactHit = false;
+    if (locales) {
+      if (locales[lang] && typeof locales[lang][k] === 'string') {
+        tpl = locales[lang][k];
+        exactHit = true;
+      } else if (locales.en && typeof locales.en[k] === 'string') {
+        tpl = locales.en[k];
+      } else if (locales['zh-Hant'] && typeof locales['zh-Hant'][k] === 'string') {
+        tpl = locales['zh-Hant'][k];
+      }
+    }
+    if (!exactHit && _isI18nAuditEnabled()) {
+      const warnKey = lang + ':' + k;
+      if (!_warnedMissingKeys.has(warnKey)) {
+        _warnedMissingKeys.add(warnKey);
+        if (typeof console !== 'undefined' && console.warn) {
+          console.warn('[azu-i18n] missing semantic key for ' + lang + ': ' + k);
+        }
+      }
+    }
+    let out = tpl !== null ? tpl : (fb !== undefined ? String(fb) : k);
+    if (p && typeof p === 'object') {
+      out = out.replace(/\{(\w+)\}/g, function (m, name) {
+        return Object.prototype.hasOwnProperty.call(p, name) ? String(p[name]) : m;
+      });
+    }
+    return out;
+  };
 
   function bindGuideModal() {
     const openBtn = document.getElementById('openGuideBtn');
@@ -1206,15 +1260,11 @@
         bar.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:10px;background:#1e1b2e;border:1px solid rgba(245,158,11,0.65);color:#fef3c7;font:500 13px/1.4 system-ui,-apple-system,sans-serif;box-shadow:0 12px 32px rgba(0,0,0,0.45);max-width:92vw;';
         const msg = document.createElement('span');
         msg.id = 'azu-disconnect-msg';
-        msg.textContent = typeof global.azuTranslateText === 'function'
-          ? global.azuTranslateText('Disconnected from local server (polling paused).')
-          : 'Disconnected from local server (polling paused).';
+        msg.textContent = _t('shared.conn.disconnected', 'Disconnected from local server (polling paused).');
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.id = 'azu-disconnect-retry';
-        btn.textContent = typeof global.azuTranslateText === 'function'
-          ? global.azuTranslateText('Retry Connection')
-          : 'Retry Connection';
+        btn.textContent = _t('shared.conn.retry', 'Retry Connection');
         btn.style.cssText = 'padding:5px 11px;border-radius:7px;border:1px solid rgba(245,158,11,0.7);background:#f59e0b;color:#0b1120;font-weight:700;font-size:12px;cursor:pointer;white-space:nowrap;';
         btn.onclick = function () { retryConnection(); };
         bar.appendChild(msg);
@@ -1484,11 +1534,11 @@
           pill.appendChild(cancelBtn);
         }
         cancelBtn.disabled = false;
-        const cLabel = o.cancelLabel || (typeof global.azuTranslateText === 'function' ? global.azuTranslateText('Cancel') : 'Cancel');
+        const cLabel = o.cancelLabel || _t('common.action.cancel', 'Cancel');
         cancelBtn.textContent = cLabel;
         cancelBtn.onclick = function () {
           cancelBtn.disabled = true;
-          const cancellingText = typeof global.azuTranslateText === 'function' ? global.azuTranslateText('Cancelling') : 'Cancelling';
+          const cancellingText = _t('shared.action.cancelling', 'Cancelling');
           if (txt) txt.textContent = cancellingText;
           try { o.onCancel(); } catch (_) {}
         };
@@ -1684,6 +1734,22 @@
       seen.add(code.toLowerCase());
       extras.push(code);
     }
+    const locSources = [];
+    if (packs.locales && typeof packs.locales === 'object') {
+      Object.keys(packs.locales).forEach((lc) => {
+        const val = packs.locales[lc];
+        if (val && typeof val === 'object' && Object.keys(val).length) locSources.push(lc);
+      });
+    }
+    if (Array.isArray(packs._locale_codes)) {
+      packs._locale_codes.forEach((lc) => { if (typeof lc === 'string' && lc) locSources.push(lc); });
+    }
+    locSources.forEach((lc) => {
+      if (seen.has(lc) || seen.has(lc.toLowerCase())) return;
+      seen.add(lc);
+      seen.add(lc.toLowerCase());
+      extras.push(lc);
+    });
     extras.sort((a, b) => (a === 'ja' ? -1 : b === 'ja' ? 1 : a.localeCompare(b)));
     for (let i = 0; i < extras.length; i++) {
       const c = extras[i];
@@ -1963,6 +2029,37 @@
     const s = raw == null ? '' : String(raw);
     return typeof global.azuTranslateText === 'function' ? global.azuTranslateText(s) : s;
   };
+  let _semRevMap = null;
+  let _semRevVer = -1;
+  let _semRevPacks = null;
+  function _lookupSemanticLocale(phrase, lang, packs) {
+    const locs = packs && packs.locales;
+    if (!locs || typeof locs !== 'object') return null;
+    const targetTable = locs[lang];
+    if (!targetTable || typeof targetTable !== 'object') return null;
+    if (_semRevPacks !== packs || _semRevVer !== _i18nPacksVersion || !_semRevMap) {
+      _semRevMap = new Map();
+      _semRevPacks = packs;
+      _semRevVer = _i18nPacksVersion;
+      const order = ['zh-Hant', 'en'].concat(Object.keys(locs).filter((c) => c !== 'zh-Hant' && c !== 'en'));
+      for (const lc of order) {
+        const tbl = locs[lc];
+        if (!tbl || typeof tbl !== 'object') continue;
+        for (const k of Object.keys(tbl)) {
+          const val = tbl[k];
+          if (typeof val === 'string' && val && !val.includes('{') && !_semRevMap.has(val)) {
+            _semRevMap.set(val, k);
+          }
+        }
+      }
+    }
+    const semKey = _semRevMap.get(phrase);
+    if (semKey && typeof targetTable[semKey] === 'string' && targetTable[semKey]) {
+      return targetTable[semKey];
+    }
+    return null;
+  }
+
   global.azuTranslateText = function (raw) {
     const text = String(raw == null ? '' : raw);
     const phrase = text.trim();
@@ -1985,12 +2082,14 @@
       if (res && res !== phrase) _rememberReverse(res, phrase);
       return res === phrase ? text : text.replace(phrase, () => res);
     };
+    const semHit = _lookupSemanticLocale(phrase, lang, packs);
     // Fast path for source language (zh-Hant) when no choice overrides exist
     if (lang === 'zh-Hant' && !_hasPackChoiceOverrides(packs)) {
       const sharedZh = sharedKeys.get(phrase);
       if (sharedZh) return saveHit(uiStr(sharedZh.key, sharedZh.fallback));
       const localZh = global.azuPagePhrase && global.azuPagePhrase(phrase, lang);
       if (localZh) return saveHit(localZh);
+      if (semHit) return saveHit(semHit);
       if (_CJK_OR_FULL_RE.test(phrase)) return saveHit(phrase);
       const enDictZh = packs.en_to_zh;
       if (enDictZh && Object.hasOwn(enDictZh, phrase) && typeof enDictZh[phrase] === 'string' && enDictZh[phrase].trim()) {
@@ -2015,7 +2114,7 @@
       return null;
     };
     const byLang = _lookup(_zhDict, phrase) ?? _lookup(_enDict, phrase) ?? (match.text !== phrase ? _lookup(_enDict, match.text) : null);
-    const result = local ?? byLang ?? (lang === 'zh-Hant' ? phrase : match.text);
+    const result = local ?? semHit ?? byLang ?? (lang === 'zh-Hant' ? phrase : match.text);
     return saveHit(result);
   };
 
@@ -2050,6 +2149,9 @@
     if (el.closest(skipAttr)) return;
     const state = attrState.get(el) || {};
     for (const key of attributes) {
+      if ((key === 'title' || key === 'data-azu-tip') && el.hasAttribute('data-i18n-title')) continue;
+      if (key === 'placeholder' && el.hasAttribute('data-i18n-placeholder')) continue;
+      if (key === 'aria-label' && (el.hasAttribute('data-i18n-aria') || el.hasAttribute('data-i18n-title'))) continue;
       if (!el.hasAttribute(key)) { delete state[key]; continue; }
       const current = el.getAttribute(key);
       const last = state[key];
@@ -2077,6 +2179,38 @@
       if (el.hasAttribute('data-azu-tip')) el.setAttribute('data-azu-tip', val);
       else el.setAttribute('title', val);
     });
+    const dataI18nSel = '[data-i18n],[data-i18n-title],[data-i18n-placeholder],[data-i18n-aria]';
+    const applyDataI18nEl = function (el) {
+      let params = null;
+      const rawP = el.getAttribute('data-i18n-params');
+      if (rawP) {
+        try { params = JSON.parse(rawP); } catch (_) {}
+      }
+      const kText = el.getAttribute('data-i18n');
+      if (kText) {
+        const val = global.azuT(kText, params, el.textContent);
+        if (el.textContent !== val) el.textContent = val;
+      }
+      const kTitle = el.getAttribute('data-i18n-title');
+      if (kTitle) {
+        const val = global.azuT(kTitle, params, el.getAttribute('data-azu-tip') || el.getAttribute('title') || kTitle);
+        if (el.hasAttribute('data-azu-tip')) el.setAttribute('data-azu-tip', val);
+        else el.setAttribute('title', val);
+        if (el.hasAttribute('aria-label') && !el.hasAttribute('data-i18n-aria')) {
+          el.setAttribute('aria-label', val);
+        }
+      }
+      const kPh = el.getAttribute('data-i18n-placeholder');
+      if (kPh) {
+        el.setAttribute('placeholder', global.azuT(kPh, params, el.getAttribute('placeholder') || kPh));
+      }
+      const kAria = el.getAttribute('data-i18n-aria');
+      if (kAria) {
+        el.setAttribute('aria-label', global.azuT(kAria, params, el.getAttribute('aria-label') || kAria));
+      }
+    };
+    if (root.matches && root.matches(dataI18nSel)) applyDataI18nEl(root);
+    root.querySelectorAll(dataI18nSel).forEach(applyDataI18nEl);
   }
 
   global.azuApplyI18n = function (root) {
@@ -2123,6 +2257,9 @@
       .then((r) => (r && r.ok ? r.json() : null))
       .then((data) => {
         if (data && typeof data === 'object') {
+          if (data.locales && typeof data.locales === 'object' && global.AZU_I18N_PACKS && global.AZU_I18N_PACKS.locales) {
+            data = Object.assign({}, data, { locales: Object.assign({}, global.AZU_I18N_PACKS.locales, data.locales) });
+          }
           Object.assign(global.AZU_I18N_PACKS, data);
           _i18nPacksVersion += 1;
           _loadedLazyLangs.add(norm);
@@ -3013,8 +3150,8 @@
       ok = false;
     }
     btn.textContent = ok
-      ? (cfg.copiedText || uiStr('copied', global.azuTranslateText('Copied')))
-      : (cfg.failedText || uiStr('copyFailed', global.azuTranslateText('Copy failed')));
+      ? (cfg.copiedText || uiStr('copied', _t('shared.term.copied', 'Copied')))
+      : (cfg.failedText || uiStr('copyFailed', _t('shared.term.copy_failed', 'Copy failed')));
     var delay = typeof cfg.delayMs === 'number' && cfg.delayMs > 0 ? cfg.delayMs : 1600;
     btn._azuCopyTimer = setTimeout(function () {
       btn.textContent = resetText;
@@ -3740,7 +3877,7 @@
     searchInput.type = 'search';
     searchInput.className = 'azu-picker-search';
     searchInput.autocomplete = 'off';
-    searchInput.placeholder = cfg.searchPlaceholder || (global.azuTranslateText ? global.azuTranslateText('Search...') : 'Search...');
+    searchInput.placeholder = cfg.searchPlaceholder || _t('shared.search.placeholder', 'Search...');
 
     var listEl = document.createElement('div');
     listEl.className = 'azu-picker-list';
@@ -3843,7 +3980,7 @@
       attributeFilter: ['disabled', 'selected', 'value', 'label'],
       onLangChange: function () {
         if (!cfg.searchPlaceholder) {
-          searchInput.placeholder = global.azuTranslateText ? global.azuTranslateText('Search...') : 'Search...';
+          searchInput.placeholder = _t('shared.search.placeholder', 'Search...');
         }
         sync();
       },
@@ -4517,14 +4654,14 @@
     const style = document.createElement('style');
     style.id = 'azu-tooltip-style';
     style.textContent = [
-      '.azu-tip-pop{position:fixed;z-index:99999;pointer-events:none;max-width:300px;padding:6px 10px;border-radius:8px;font:500 12px/1.4 system-ui,-apple-system,"Segoe UI","Noto Sans TC",sans-serif;letter-spacing:.01em;white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(15,23,42,.88);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#f1f5f9;border:1px solid rgba(255,255,255,.14);box-shadow:0 10px 26px rgba(2,6,23,.55),inset 0 1px 0 rgba(255,255,255,.08);opacity:0;transform:translateY(3px) scale(.98);transition:opacity .12s ease,transform .12s ease;}',
-      '.azu-tip-pop.show{opacity:1;transform:translateY(0) scale(1);}',
+      '.azu-tip-pop{position:fixed;top:0;left:0;z-index:99999;pointer-events:none;max-width:300px;padding:6px 10px;border-radius:8px;font:500 12px/1.4 system-ui,-apple-system,"Segoe UI","Noto Sans TC",sans-serif;letter-spacing:.01em;white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(15,23,42,.96);color:#f1f5f9;border:1px solid rgba(255,255,255,.14);box-shadow:0 10px 26px rgba(2,6,23,.55),inset 0 1px 0 rgba(255,255,255,.08);contain:layout style;visibility:hidden;opacity:0;transition:opacity .12s ease,visibility 0s linear .12s;}',
+      '.azu-tip-pop.show{visibility:visible;opacity:1;transition:opacity .12s ease,visibility 0s linear 0s;}',
       '.azu-tip-arrow{position:absolute;width:8px;height:8px;transform:rotate(45deg);bottom:-5px;left:50%;margin-left:-4px;background:rgba(15,23,42,.94);border-right:1px solid rgba(255,255,255,.14);border-bottom:1px solid rgba(255,255,255,.14);}',
       '.azu-tip-pop.is-below .azu-tip-arrow{bottom:auto;top:-5px;border-right:0;border-bottom:0;border-left:1px solid rgba(255,255,255,.14);border-top:1px solid rgba(255,255,255,.14);}',
       '.azu-tip-pop.is-side-right .azu-tip-arrow{bottom:auto;top:50%;left:-5px;margin-left:0;margin-top:-4px;border-right:0;border-top:0;border-left:1px solid rgba(255,255,255,.14);border-bottom:1px solid rgba(255,255,255,.14);}',
       '.azu-tip-pop.is-side-left .azu-tip-arrow{bottom:auto;top:50%;left:auto;right:-5px;margin-left:0;margin-top:-4px;border-left:0;border-bottom:0;border-right:1px solid rgba(255,255,255,.14);border-top:1px solid rgba(255,255,255,.14);}',
       '.azu-tip-kbd{display:inline-block;padding:1px 5px;margin:0 1px 0 4px;border-radius:4px;font:700 10.5px/1.3 ui-monospace,Consolas,monospace;background:rgba(148,163,184,.18);border:1px solid rgba(148,163,184,.36);color:#7dd3fc;box-shadow:inset 0 -1px 0 rgba(0,0,0,.35);vertical-align:baseline;}',
-      ':root[data-theme="light"] .azu-tip-pop{background:rgba(255,255,255,.92);color:#0f172a;border-color:rgba(15,23,42,.14);box-shadow:0 10px 24px rgba(15,23,42,.14),inset 0 1px 0 rgba(255,255,255,.92);}',
+      ':root[data-theme="light"] .azu-tip-pop{background:rgba(255,255,255,.97);color:#0f172a;border-color:rgba(15,23,42,.14);box-shadow:0 10px 24px rgba(15,23,42,.14),inset 0 1px 0 rgba(255,255,255,.92);}',
       ':root[data-theme="light"] .azu-tip-arrow{background:rgba(255,255,255,.96);border-right-color:rgba(15,23,42,.14);border-bottom-color:rgba(15,23,42,.14);}',
       ':root[data-theme="light"] .azu-tip-pop.is-below .azu-tip-arrow{border-left-color:rgba(15,23,42,.14);border-top-color:rgba(15,23,42,.14);}',
       ':root[data-theme="light"] .azu-tip-pop.is-side-right .azu-tip-arrow{border-left-color:rgba(15,23,42,.14);border-bottom-color:rgba(15,23,42,.14);}',
@@ -4603,11 +4740,10 @@
       tip.classList.remove('is-below', 'is-side-right', 'is-side-left');
       arrowEl.style.left = '';
       arrowEl.style.top = '';
-      tip.style.left = '0px';
-      tip.style.top = '0px';
-      tip.classList.add('show');
       const r = el.getBoundingClientRect();
       if (r.width === 0 && r.height === 0) { hideTip(); return; }
+      tip.style.left = '0px';
+      tip.style.top = '0px';
       const tw = tip.offsetWidth;
       const th = tip.offsetHeight;
       const vw = global.innerWidth || document.documentElement.clientWidth || 1024;
@@ -4630,6 +4766,7 @@
         tip.style.top = Math.round(top) + 'px';
         const arrowY = Math.max(10, Math.min(th - 10, itemCenterY - top));
         arrowEl.style.top = Math.round(arrowY) + 'px';
+        tip.classList.add('show');
         return;
       }
       const btnCenterX = r.left + r.width / 2;
@@ -4646,6 +4783,7 @@
       tip.style.top = Math.round(top) + 'px';
       const arrowX = Math.max(12, Math.min(tw - 12, btnCenterX - left));
       arrowEl.style.left = Math.round(arrowX) + 'px';
+      tip.classList.add('show');
     };
 
     const hideTip = function () {
@@ -5064,7 +5202,6 @@
   function _openAzuDialog(mode, message, defaultValue, opts) {
     _ensureAzuDialogStyles();
     const cfg = (opts && typeof opts === 'object') ? opts : {};
-    const tr = (s) => (typeof global.azuTranslateText === 'function' && s ? global.azuTranslateText(s) : s);
     const isPrompt = mode === 'prompt';
     const isAlert = mode === 'alert';
     const canSkip = mode === 'confirm' && Boolean(cfg.confirmKey) && Boolean(cfg.allowDontAsk);
@@ -5074,9 +5211,9 @@
     if (_activeAzuDialog && _activeAzuDialog.isConnected) {
       return Promise.resolve(isPrompt ? null : (isAlert ? true : false));
     }
-    const titleText = cfg.title || uiStr(isPrompt ? 'input' : (isAlert ? 'notice' : 'confirm'), tr(isPrompt ? 'Input' : (isAlert ? 'Notice' : 'Confirm')));
-    const confirmLabel = cfg.confirmText || uiStr('confirm', tr('Confirm'));
-    const cancelLabel = cfg.cancelText || uiStr('cancel', tr('Cancel'));
+    const titleText = cfg.title || uiStr(isPrompt ? 'input' : (isAlert ? 'notice' : 'confirm'), isPrompt ? _t('shared.dialog.input', 'Input') : (isAlert ? _t('shared.dialog.notice', 'Notice') : _t('common.action.confirm', 'Confirm')));
+    const confirmLabel = cfg.confirmText || uiStr('confirm', _t('common.action.confirm', 'Confirm'));
+    const cancelLabel = cfg.cancelText || uiStr('cancel', _t('common.action.cancel', 'Cancel'));
 
     return new Promise(function (resolve) {
       const dlg = document.createElement('dialog');
@@ -5112,24 +5249,26 @@
         body.appendChild(errEl);
       }
 
-      let optChk = null;
-      if (cfg.checkbox && typeof cfg.checkbox === 'object' && cfg.checkbox.label) {
+      const chkSpecs = Array.isArray(cfg.checkboxes)
+        ? cfg.checkboxes.filter((c) => c && typeof c === 'object' && c.label)
+        : (cfg.checkbox && typeof cfg.checkbox === 'object' && cfg.checkbox.label ? [cfg.checkbox] : []);
+      chkSpecs.forEach((chkCfg, cIdx) => {
         const optWrap = document.createElement('label');
         optWrap.className = 'azu-chk-row';
-        optWrap.style.cssText = 'display:flex;align-items:center;gap:7px;margin-top:12px;font-size:12.5px;color:var(--text);cursor:pointer;user-select:none;';
-        optChk = document.createElement('input');
+        optWrap.style.cssText = `display:flex;align-items:center;gap:7px;margin-top:${cIdx === 0 ? 12 : 7}px;font-size:12.5px;color:var(--text);cursor:pointer;user-select:none;`;
+        const optChk = document.createElement('input');
         optChk.type = 'checkbox';
-        optChk.checked = Boolean(cfg.checkbox.checked);
+        optChk.checked = Boolean(chkCfg.checked);
         const optTxt = document.createElement('span');
-        optTxt.textContent = String(cfg.checkbox.label);
+        optTxt.textContent = String(chkCfg.label);
         optWrap.appendChild(optChk);
         optWrap.appendChild(optTxt);
         body.appendChild(optWrap);
-        if (typeof cfg.checkbox.onChange === 'function') {
+        if (typeof chkCfg.onChange === 'function') {
           const ctx = { setMessage: (nextMsg) => { msgEl.textContent = String(nextMsg == null ? '' : nextMsg); } };
-          optChk.addEventListener('change', () => cfg.checkbox.onChange(optChk.checked, ctx));
+          optChk.addEventListener('change', () => chkCfg.onChange(optChk.checked, ctx));
         }
-      }
+      });
 
       let dontAskChk = null;
       if (canSkip) {
@@ -5138,7 +5277,7 @@
         dontAskChk = document.createElement('input');
         dontAskChk.type = 'checkbox';
         const skipTxt = document.createElement('span');
-        skipTxt.textContent = tr("Don't show this confirmation again (re-enable in Settings)");
+        skipTxt.textContent = _t('shared.dialog.skip_confirm', "Don't show this confirmation again (re-enable in Settings)");
         skipWrap.appendChild(dontAskChk);
         skipWrap.appendChild(skipTxt);
         body.appendChild(skipWrap);
@@ -5324,7 +5463,7 @@
           browseEl.type = 'button';
           browseEl.className = 'azu-btn small';
           browseEl.setAttribute('data-azu-browse', '1');
-          const lbl = global.azuTr('Browse...');
+          const lbl = global.azuT('common.shared.browse', 'Browse...');
           browseEl.innerHTML = '<span data-svg="folder"></span><span>' + escHtml(lbl) + '</span>';
           input.insertAdjacentElement('afterend', browseEl);
           if (global.azuHydrateSvgs) global.azuHydrateSvgs(browseEl);
@@ -5349,7 +5488,6 @@
     if (!inp || inp._azuTplBound || !Array.isArray(vars) || !vars.length) return null;
     inp._azuTplBound = true;
     const cfg = opts || {};
-    const tr = (s) => (global.azuTranslateText ? global.azuTranslateText(s) : s);
     const esc = escHtml;
 
     let wrap = inp.parentElement;
@@ -5368,8 +5506,15 @@
     if (cfg.showChips !== false) {
       chipsEl = document.createElement('div');
       chipsEl.className = 'azu-tpl-chips';
-      chipsEl.innerHTML = vars.map((v) => '<button type="button" class="azu-tpl-chip" data-azu-tok="' + esc(v.tok) + '" title="' + esc(tr(v.desc || v.tok)) + '">' + esc(v.tok) + '</button>').join('');
+      const syncChipTitles = () => {
+        chipsEl.querySelectorAll('[data-azu-tok]').forEach((b, idx) => {
+          const v = vars[idx];
+          if (v) b.title = _tr(v.desc || v.tok);
+        });
+      };
+      chipsEl.innerHTML = vars.map((v) => '<button type="button" class="azu-tpl-chip" data-azu-tok="' + esc(v.tok) + '" title="' + esc(_tr(v.desc || v.tok)) + '">' + esc(v.tok) + '</button>').join('');
       wrap.insertAdjacentElement('afterend', chipsEl);
+      global.addEventListener('azu:langchange', syncChipTitles);
     }
 
     let items = [];
@@ -5405,7 +5550,7 @@
       pop.innerHTML = items.map((it, i) => {
         const sample = typeof it.sample === 'function' ? it.sample() : (it.sample || '');
         return '<div class="azu-tpl-item' + (i === idx ? ' active' : '') + '" data-azu-ti="' + i + '" role="option">'
-          + '<span><code class="mono" style="color:var(--accent);font-weight:700;">' + esc(it.tok) + '</code> <span style="color:var(--muted);font-size:11.5px;">' + esc(tr(it.desc || '')) + '</span></span>'
+          + '<span><code class="mono" style="color:var(--accent);font-weight:700;">' + esc(it.tok) + '</code> <span style="color:var(--muted);font-size:11.5px;">' + esc(_tr(it.desc || '')) + '</span></span>'
           + (sample ? '<span class="mono" style="font-size:11px;color:var(--ok);">' + esc(sample) + '</span>' : '')
           + '</div>';
       }).join('');
@@ -5438,14 +5583,13 @@
     const cfg = opts || {};
     const isTextarea = el.tagName === 'TEXTAREA';
     const sep = cfg.sep != null ? cfg.sep : (isTextarea ? '\n' : ', ');
-    const tr = (s) => (global.azuTranslateText ? global.azuTranslateText(s) : s);
     const esc = escHtml;
     const parse = (raw) => String(raw || '').split(isTextarea ? /\r?\n/ : /[,;\n]/).map((x) => x.trim()).filter(Boolean);
     const classify = (pat) => {
-      if (cfg.kind === 'domain') return { label: tr('Domain'), cls: '' };
-      if (pat.endsWith('/')) return { label: tr('Folder'), cls: '' };
-      if (/[*?]/.test(pat)) return { label: tr('Glob'), cls: 'is-glob' };
-      return { label: tr('File'), cls: 'is-file' };
+      if (cfg.kind === 'domain') return { label: _t('shared.rules.domain', 'Domain'), cls: '' };
+      if (pat.endsWith('/')) return { label: _t('shared.rules.folder', 'Folder'), cls: '' };
+      if (/[*?]/.test(pat)) return { label: _t('shared.rules.glob', 'Glob'), cls: 'is-glob' };
+      return { label: _t('shared.rules.file', 'File'), cls: 'is-file' };
     };
 
     const inlineToggle = Boolean(cfg.inlineToggle);
@@ -5456,8 +5600,8 @@
     const head = document.createElement('div');
     head.className = 'azu-blocks-head';
     head.innerHTML = '<div class="azu-seg" role="tablist">'
-      + '<button type="button" class="azu-seg-btn active" data-rbm="blocks">' + esc(tr('Blocks')) + '</button>'
-      + '<button type="button" class="azu-seg-btn" data-rbm="text">' + esc(tr('Text')) + '</button>'
+      + '<button type="button" class="azu-seg-btn active" data-rbm="blocks" data-i18n="shared.rules.mode_blocks">' + esc(_t('shared.rules.mode_blocks', 'Blocks')) + '</button>'
+      + '<button type="button" class="azu-seg-btn" data-rbm="text" data-i18n="shared.rules.mode_text">' + esc(_t('shared.rules.mode_text', 'Text')) + '</button>'
       + '</div>';
 
     const blocksPane = document.createElement('div');
@@ -5470,11 +5614,12 @@
     addInp.type = 'text';
     addInp.className = 'azu-input mono';
     addInp.style.flex = '1';
-    addInp.placeholder = tr(cfg.placeholder || 'Type rule and press Enter...');
+    const syncRulePh = () => { addInp.placeholder = cfg.placeholder ? _tr(cfg.placeholder) : _t('shared.rules.placeholder', 'Type rule and press Enter...'); };
+    syncRulePh();
     const addBtn = document.createElement('button');
     addBtn.type = 'button';
     addBtn.className = 'azu-btn small';
-    addBtn.innerHTML = '<span data-svg="plus"></span><span>' + esc(tr('Add')) + '</span>';
+    addBtn.innerHTML = '<span data-svg="plus"></span><span data-i18n="shared.action.add">' + esc(_t('shared.action.add', 'Add')) + '</span>';
     addRow.appendChild(addInp);
     addRow.appendChild(addBtn);
     blocksPane.appendChild(box);
@@ -5498,12 +5643,12 @@
     const render = () => {
       const items = parse(el.value);
       if (!items.length) {
-        box.innerHTML = '<span style="font-size:11.5px;color:var(--muted);">' + esc(tr(cfg.emptyText || 'No rules configured')) + '</span>';
+        box.innerHTML = '<span style="font-size:11.5px;color:var(--muted);">' + esc(cfg.emptyText ? _tr(cfg.emptyText) : _t('shared.rules.empty', 'No rules configured')) + '</span>';
         return;
       }
       box.innerHTML = items.map((pat, i) => {
         const m = classify(pat);
-        return '<span class="azu-block-chip"><span class="azu-btag ' + m.cls + '">' + esc(m.label) + '</span><code class="mono">' + esc(pat) + '</code><button type="button" class="azu-bdel" data-azu-rm="' + i + '" aria-label="' + esc(tr('Remove rule')) + '">' + global.azuSvg('x', '11px', '&times;') + '</button></span>';
+        return '<span class="azu-block-chip"><span class="azu-btag ' + m.cls + '">' + esc(m.label) + '</span><code class="mono">' + esc(pat) + '</code><button type="button" class="azu-bdel" data-azu-rm="' + i + '" aria-label="' + esc(_t('shared.rules.remove_rule', 'Remove rule')) + '">' + global.azuSvg('x', '11px', '&times;') + '</button></span>';
       }).join('');
       box.querySelectorAll('[data-azu-rm]').forEach((b) => {
         b.onclick = () => {
@@ -5552,6 +5697,7 @@
     }
     el.addEventListener('input', render);
     el.addEventListener('change', render);
+    global.addEventListener('azu:langchange', () => { syncRulePh(); render(); });
     const ctrl = { render, setMode };
     el._azuRuleBlocks = ctrl;
     setMode(mode);
@@ -5563,7 +5709,6 @@
     if (!inp || inp._azuFolderBrowseAttached || !global.azuBindBrowseFolder) return null;
     inp._azuFolderBrowseAttached = true;
     const cfg = opts || {};
-    const tr = (s) => (global.azuTranslateText ? global.azuTranslateText(s) : s);
     const row = document.createElement('div');
     row.className = 'azu-browse-row';
     inp.parentNode.insertBefore(row, inp);
@@ -5571,8 +5716,12 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'azu-btn small';
-    btn.title = tr(cfg.title || 'Browse folder');
-    btn.setAttribute('aria-label', btn.title);
+    const syncBrowseTitle = () => {
+      btn.title = cfg.title ? _tr(cfg.title) : _t('shared.picker.browse_folder', 'Browse folder');
+      btn.setAttribute('aria-label', btn.title);
+    };
+    syncBrowseTitle();
+    global.addEventListener('azu:langchange', syncBrowseTitle);
     btn.innerHTML = '<span data-svg="folder"></span>';
     row.appendChild(btn);
     if (global.azuHydrateSvgs) global.azuHydrateSvgs(btn);

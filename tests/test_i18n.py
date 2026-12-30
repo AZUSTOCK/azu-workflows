@@ -1,4 +1,7 @@
 import json
+import re
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -248,3 +251,216 @@ class TestInterfaceTranslations(unittest.TestCase):
                 i18n_studio.handle_i18n_post("/api/i18n-studio/preview", {"target_dir": str(root), "packs": packs})["files"],
                 [],
             )
+
+    def test_semantic_locales_parity_and_placeholders(self):
+        repo_root = Path(__file__).resolve().parents[1]
+        loc_dir = repo_root / "tools" / "locales"
+        expected_langs = ("zh-Hant", "en", "ja")
+        flat_by_lang = {}
+        for lang in expected_langs:
+            fp = loc_dir / f"{lang}.json"
+            self.assertTrue(fp.is_file(), f"Missing semantic locale file: {fp}")
+            data = json.loads(fp.read_text(encoding="utf-8"))
+            flat = tool_runtime._flatten_locale_dict(data)
+            self.assertTrue(flat, f"Locale file {fp.name} must not be empty")
+            for k, v in flat.items():
+                self.assertIsInstance(v, str, f"{lang}:{k} must be str")
+                self.assertTrue(v.strip(), f"{lang}:{k} must not be blank")
+            flat_by_lang[lang] = flat
+        base_keys = set(flat_by_lang["zh-Hant"].keys())
+        for lang in ("en", "ja"):
+            other_keys = set(flat_by_lang[lang].keys())
+            self.assertEqual(
+                base_keys,
+                other_keys,
+                f"Locale key mismatch between zh-Hant and {lang}: "
+                f"missing={sorted(base_keys - other_keys)}, extra={sorted(other_keys - base_keys)}",
+            )
+        ph_re = re.compile(r"\{(\w+)\}")
+        for k in sorted(base_keys):
+            base_ph = set(ph_re.findall(flat_by_lang["zh-Hant"][k]))
+            for lang in ("en", "ja"):
+                other_ph = set(ph_re.findall(flat_by_lang[lang][k]))
+                self.assertEqual(
+                    base_ph,
+                    other_ph,
+                    f"Placeholder mismatch for {k} in {lang}: zh-Hant={sorted(base_ph)} vs {lang}={sorted(other_ph)}",
+                )
+
+    def test_semantic_key_references_and_runtime_injection(self):
+        repo_root = Path(__file__).resolve().parents[1]
+        en_flat = tool_runtime._flatten_locale_dict(
+            json.loads((repo_root / "tools" / "locales" / "en.json").read_text(encoding="utf-8"))
+        )
+        valid_keys = set(en_flat.keys())
+        call_re = re.compile(r"\bazuT\(\s*['\"]([a-z0-9_]+(?:\.[a-z0-9_]+)+)['\"]")
+        attr_re = re.compile(r"\bdata-i18n(?:-(?:title|placeholder|aria))?=\s*['\"]([a-z0-9_]+(?:\.[a-z0-9_]+)+)['\"]")
+        missing_refs = []
+        for folder in (repo_root / "tools", repo_root / "scripts"):
+            if not folder.is_dir():
+                continue
+            for fp in folder.rglob("*"):
+                if not fp.is_file() or fp.suffix not in (".html", ".js"):
+                    continue
+                if fp.name == "shared_ui.js":
+                    continue
+                src = fp.read_text(encoding="utf-8", errors="ignore")
+                for rx in (call_re, attr_re):
+                    for m in rx.finditer(src):
+                        if m.group(1) not in valid_keys:
+                            missing_refs.append((fp.relative_to(repo_root).as_posix(), m.group(1)))
+        self.assertEqual(missing_refs, [], f"Undefined semantic i18n keys referenced: {missing_refs}")
+
+        # Verify backend lazy bootstrap, lang-sliced endpoint, and inline injection all expose locales
+        i18n_path = repo_root / "tools" / "i18n_packs.json"
+        boot = json.loads(tool_runtime._build_lazy_i18n_bootstrap(i18n_path))
+        self.assertNotIn("locales", boot)
+        self.assertEqual(sorted(boot.get("_locale_codes", [])), ["en", "ja", "zh-Hant"])
+
+        ja_sliced = json.loads(tool_runtime._slice_i18n_packs_for_lang(i18n_path, "ja").decode("utf-8"))
+        self.assertIn("locales", ja_sliced)
+        self.assertEqual(set(ja_sliced["locales"].keys()), {"ja", "en"})
+
+        inline_html = tool_runtime.inject_shared_ui(
+            b"<html><head></head><body></body></html>", root_dir=repo_root, external_assets=False
+        ).decode("utf-8")
+        self.assertIn('"locales":{', inline_html)
+
+        # Verify shared_ui.js azuT + data-i18n* hydration inside Node VM (including inside translate="no")
+        node_script = r"""
+const fs = require('fs');
+const vm = require('vm');
+const sharedSrc = fs.readFileSync('tools/shared_ui.js', 'utf8');
+const locales = {
+  'zh-Hant': { 'common.action.delete': '刪除', 'gw.release.deleted_toast': '已刪除 Release {tag}' },
+  'en': { 'common.action.delete': 'Delete', 'gw.release.deleted_toast': 'Deleted Release {tag}' },
+  'ja': { 'common.action.delete': '削除', 'gw.release.deleted_toast': 'Release {tag} を削除しました' },
+};
+function makeEl(attrs, text) {
+  const a = Object.assign({}, attrs || {});
+  return {
+    nodeType: 1,
+    textContent: text || '',
+    hasAttribute: (k) => Object.prototype.hasOwnProperty.call(a, k),
+    getAttribute: (k) => (Object.prototype.hasOwnProperty.call(a, k) ? a[k] : null),
+    setAttribute: (k, v) => { a[k] = String(v); },
+    matches: (sel) => sel.split(',').some((s) => s.startsWith('[') && Object.prototype.hasOwnProperty.call(a, s.slice(1, -1))),
+    closest: () => null,
+    querySelectorAll: () => [],
+    _attrs: a,
+  };
+}
+const elText = makeEl({ 'data-i18n': 'common.action.delete' }, '刪除');
+const elBtn = makeEl({ 'data-i18n-title': 'common.action.delete', 'aria-label': '刪除' }, '');
+const elToast = makeEl({ 'data-i18n': 'gw.release.deleted_toast', 'data-i18n-params': '{"tag":"U0.2.0"}' }, '');
+const doc = {
+  documentElement: { lang: 'en', getAttribute: () => null, setAttribute: () => {} },
+  head: { appendChild: () => {}, querySelector: () => null },
+  body: {
+    nodeType: 1,
+    matches: () => false,
+    querySelectorAll: (sel) => (sel.includes('data-i18n') ? [elText, elBtn, elToast] : []),
+  },
+  querySelector: () => null,
+  querySelectorAll: () => [],
+  getElementById: () => null,
+  createElement: () => makeEl({}, ''),
+  createTreeWalker: () => ({ nextNode: () => false }),
+  addEventListener: () => {},
+};
+const store = { azu_ui_lang: 'en' };
+const ctx = {
+  window: null,
+  document: doc,
+  Node: { TEXT_NODE: 3, ELEMENT_NODE: 1 },
+  NodeFilter: { SHOW_TEXT: 4 },
+  CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
+  localStorage: { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = String(v); } },
+  location: { search: '', pathname: '/', origin: 'http://127.0.0.1' },
+  navigator: { language: 'en' },
+  AZU_I18N_PACKS: { locales },
+  addEventListener: () => {},
+  dispatchEvent: () => {},
+  setTimeout: () => 0,
+  clearTimeout: () => {},
+  console,
+  URLSearchParams,
+};
+ctx.window = ctx;
+vm.runInNewContext(sharedSrc, ctx);
+const res = {};
+res.en_t = ctx.azuT('gw.release.deleted_toast', { tag: 'U0.2.0' });
+res.en_fb = ctx.azuT('missing.key', 'Fallback');
+ctx.azuApplyI18n();
+res.en_dom = [elText.textContent, elBtn._attrs.title, elBtn._attrs['aria-label'], elToast.textContent];
+ctx.azuSetLang('ja');
+res.ja_t = ctx.azuT('gw.release.deleted_toast', { tag: 'U0.2.0' });
+res.ja_dom = [elText.textContent, elBtn._attrs.title, elToast.textContent];
+console.log(JSON.stringify(res));
+"""
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js unavailable")
+        proc = subprocess.run(
+            [node_bin, "-e", node_script],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=15,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, f"Node VM smoke test failed: {proc.stderr}")
+        out = json.loads(proc.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["en_t"], "Deleted Release U0.2.0")
+        self.assertEqual(out["en_fb"], "Fallback")
+        self.assertEqual(out["en_dom"], ["Delete", "Delete", "Delete", "Deleted Release U0.2.0"])
+        self.assertEqual(out["ja_t"], "Release U0.2.0 を削除しました")
+        self.assertEqual(out["ja_dom"], ["削除", "削除", "Release U0.2.0 を削除しました"])
+
+    def test_legacy_zh_to_en_patterns_no_shadowing_and_no_cjk_leak(self):
+        repo_root = Path(__file__).resolve().parents[1]
+        packs = json.loads((repo_root / "tools" / "i18n_packs.json").read_text(encoding="utf-8"))
+        compiled = []
+        for idx, row in enumerate(packs.get("zh_to_en_patterns", [])):
+            if isinstance(row, list) and len(row) >= 2:
+                compiled.append((idx, row[0], row[1], re.compile(row[0])))
+
+        def _synth(pat: str):
+            s = pat
+            if s.startswith("^"):
+                s = s[1:]
+            if s.endswith("$"):
+                s = s[:-1]
+            s = re.sub(r"\(\?:([^()|]+)(?:\|[^()]+)*\)", r"\1", s)
+            s = re.sub(r"\(([^()|]+)\|[^()]+\)", r"\1", s)
+            s = re.sub(r"\(\[\^[^\]]+\]\+\??\)", "SAMPLE", s)
+            s = re.sub(r"\(\.\+\??\)", "SAMPLE", s)
+            s = re.sub(r"\(\.\*\??\)", "SAMPLE", s)
+            s = re.sub(r"\(\\d\+\)", "42", s)
+            s = re.sub(r"\(\\S\+\)", "SAMPLE", s)
+            s = re.sub(r"\(\[\\w\\-\.\]\+\)", "SAMPLE", s)
+            s = re.sub(r"\\s\+", " ", s)
+            s = re.sub(r"\\s\*", "", s)
+            s = re.sub(r"\\([().\[\]{}+*?^$|\\])", r"\1", s)
+            if any(c in s for c in ("(", ")", "[", "]", "\\", "|", "?", "*", "+")):
+                return None
+            return s
+
+        shadowed = []
+        cjk_leaks = []
+        for idx, pat, _repl, rx in compiled:
+            sample = _synth(pat)
+            if not sample or not rx.search(sample):
+                continue
+            for j, pat2, repl2, rx2 in compiled:
+                if rx2.search(sample):
+                    if j != idx:
+                        shadowed.append((idx, pat, j, pat2))
+                    else:
+                        out = rx2.sub(re.sub(r"\$(\d+)", r"\\\1", repl2), sample)
+                        if re.search(r"[\u4e00-\u9fff]", out):
+                            cjk_leaks.append((idx, pat, out))
+                    break
+        self.assertEqual(shadowed, [], f"Shadowed zh_to_en_patterns detected: {shadowed[:5]}")
+        self.assertEqual(cjk_leaks, [], f"Residual CJK in zh_to_en_patterns output: {cjk_leaks[:5]}")

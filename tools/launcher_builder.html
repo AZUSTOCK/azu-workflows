@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="azu-base-ui" content="1" />
-  <title>AZUSTOCK · Windows 啟動器打包與 PWA 橋接工具</title>
+  <title data-i18n="launch.ui.azustock_windows_launcher_pwa_bridge">AZUSTOCK · Windows 啟動器打包與 PWA 橋接工具</title>
   <style>
 
     .lb-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
@@ -27,88 +27,88 @@
       <div class="azu-row" style="justify-content:space-between;align-items:center;">
         <div>
           <h1 style="margin:0;font-size:17px;display:flex;align-items:center;gap:8px;">
-            <span data-svg="monitor"></span><span>Windows 啟動器打包與 PWA 橋接工具</span>
+            <span data-svg="monitor"></span><span data-i18n="launch.ui.windows_launcher_pwa_bridge">Windows 啟動器打包與 PWA 橋接工具</span>
           </h1>
         </div>
         <div class="azu-row" style="gap:6px;">
-          <button type="button" id="btnLauncherWizard" class="azu-btn small"><span data-svg="sparkle"></span><span>流程精靈</span></button>
-      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="launcher-builder"><span data-svg="book"></span><span>使用說明書</span></button><button type="button" id="unblockBtn" class="azu-btn small"><span data-svg="check"></span><span>解除下載驗證 (Unblock)</span></button>
-          <button type="button" id="refreshBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span>重新偵測環境</span></button>
+          <button type="button" id="btnLauncherWizard" class="azu-btn small"><span data-svg="sparkle"></span><span data-i18n="common.shared.workflow_wizard">流程精靈</span></button>
+      <button type="button" id="openGuideBtn" class="azu-btn small" data-guide-tool="launcher-builder"><span data-svg="book"></span><span data-i18n="common.shared.user_guide">使用說明書</span></button><button type="button" id="unblockBtn" class="azu-btn small"><span data-svg="check"></span><span data-i18n="launch.ui.unblock_downloads">解除下載驗證 (Unblock)</span></button>
+          <button type="button" id="refreshBtn" class="azu-btn primary small"><span data-svg="refresh"></span><span data-i18n="launch.ui.re_detect_environment">重新偵測環境</span></button>
         </div>
       </div>
       <div class="azu-row" style="margin-top:10px;gap:8px;flex-wrap:wrap;">
         <select id="repoSel" class="azu-select" style="max-width:260px;"></select>
-        <input id="targetDir" class="azu-input mono" style="flex:1;min-width:220px;" placeholder="輸入專案根目錄路徑…" />
+        <input id="targetDir" class="azu-input mono" style="flex:1;min-width:220px;" placeholder="輸入專案根目錄路徑…" data-i18n-placeholder="launch.ui.enter_repository_root_path" />
       </div>
       <div id="statsRow" class="azu-stats" style="margin-top:10px;"></div>
       <div class="lb-tabs">
-        <button type="button" class="azu-btn small primary" data-tab="exe"><span data-svg="save"></span><span>原生 .exe 打包</span></button>
-        <button type="button" class="azu-btn small" data-tab="pwa"><span data-svg="externalLink"></span><span>PWA 協定橋接 (azu://)</span></button>
-        <button type="button" class="azu-btn small" data-tab="shortcut"><span data-svg="folder"></span><span>桌面捷徑 (.lnk) 與 Unblock</span></button>
+        <button type="button" class="azu-btn small primary" data-tab="exe"><span data-svg="save"></span><span data-i18n="launch.ui.native_exe_builder">原生 .exe 打包</span></button>
+        <button type="button" class="azu-btn small" data-tab="pwa"><span data-svg="externalLink"></span><span data-i18n="launch.ui.pwa_protocol_bridge_azu">PWA 協定橋接 (azu://)</span></button>
+        <button type="button" class="azu-btn small" data-tab="shortcut"><span data-svg="folder"></span><span data-i18n="launch.ui.shortcuts_lnk_unblock">桌面捷徑 (.lnk) 與 Unblock</span></button>
       </div>
     </div>
 
     <div id="panel-exe" class="lb-panel active">
       <div class="lb-grid">
         <div class="azu-card">
-          <h2 style="margin:0 0 10px;font-size:14px;flex:0 0 auto;">編譯輕量原生 Windows 啟動器（~10 KB）</h2>
+          <h2 style="margin:0 0 10px;font-size:14px;flex:0 0 auto;" data-i18n="launch.ui.compile_lightweight_native_windows_l">編譯輕量原生 Windows 啟動器（~10 KB）</h2>
           <div class="azu-scroll-box">
           <div class="lb-field">
-            <label for="targetPath">目標腳本（快速套用或輸入完整路徑）</label>
+            <label for="targetPath" data-i18n="launch.ui.target_script_preset_or_full_path">目標腳本（快速套用或輸入完整路徑）</label>
             <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
               <select id="presetSel" class="azu-select" style="flex:0 1 220px;min-width:170px;"></select>
-              <input id="targetPath" class="azu-input mono" style="flex:1 1 220px;min-width:180px;" placeholder="例如 D:\azu-workflows\tools\project_hub.py" />
+              <input id="targetPath" class="azu-input mono" style="flex:1 1 220px;min-width:180px;" placeholder="例如 D:\azu-workflows\tools\project_hub.py" data-i18n-placeholder="launch.ui.e_g_d_azu_workflows_tools_project_hu" />
             </div>
           </div>
           <div class="lb-field">
-            <label for="appName">輸出執行檔名稱（不含 .exe）</label>
-            <input id="appName" class="azu-input mono" value="AzuHub" placeholder="例如 AzuHub" />
+            <label for="appName" data-i18n="launch.ui.output_executable_name_without_exe">輸出執行檔名稱（不含 .exe）</label>
+            <input id="appName" class="azu-input mono" value="AzuHub" placeholder="例如 AzuHub" data-i18n-placeholder="launch.ui.e_g_azuhub" />
           </div>
           <div class="azu-row" style="gap:8px;">
             <div class="lb-field" style="flex:1;">
-              <label for="modeSel">啟動模式</label>
+              <label for="modeSel" data-i18n="launch.ui.launch_mode">啟動模式</label>
               <select id="modeSel" class="azu-select">
-                <option value="auto">自動偵測（依副檔名）</option>
+                <option value="auto" data-i18n="launch.ui.auto_detect_by_extension">自動偵測（依副檔名）</option>
                 <option value="python">Python（pythonw / python）</option>
-                <option value="bat">批次檔（cmd /c）</option>
-                <option value="command">自訂執行檔</option>
+                <option value="bat" data-i18n="launch.ui.batch_script_cmd_c">批次檔（cmd /c）</option>
+                <option value="command" data-i18n="launch.ui.custom_executable">自訂執行檔</option>
               </select>
             </div>
             <div class="lb-field" style="flex:1;">
-              <label for="extraArgs">額外參數（選填）</label>
-              <input id="extraArgs" class="azu-input mono" placeholder="例如 --serve" />
+              <label for="extraArgs" data-i18n="launch.ui.extra_arguments_optional">額外參數（選填）</label>
+              <input id="extraArgs" class="azu-input mono" placeholder="例如 --serve" data-i18n-placeholder="launch.ui.e_g_serve" />
             </div>
           </div>
           <div class="lb-field">
-            <label for="outputDir">輸出資料夾</label>
+            <label for="outputDir" data-i18n="launch.ui.output_folder">輸出資料夾</label>
             <input id="outputDir" class="azu-input mono" placeholder="預設為 <專案>/dist/launchers" />
           </div>
           <div class="lb-field">
-            <label for="iconPath">自訂 .ico 圖示路徑（選填）</label>
-            <input id="iconPath" class="azu-input mono" placeholder="例如 assets/favicon.ico" />
+            <label for="iconPath" data-i18n="launch.ui.custom_ico_icon_path_optional">自訂 .ico 圖示路徑（選填）</label>
+            <input id="iconPath" class="azu-input mono" placeholder="例如 assets/favicon.ico" data-i18n-placeholder="launch.ui.e_g_assets_favicon_ico" />
           </div>
           <div class="azu-row" style="gap:14px;margin-bottom:10px;">
             <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;">
-              <input id="hideConsoleChk" type="checkbox" checked /><span>無黑窗靜默啟動（WinExe）</span>
+              <input id="hideConsoleChk" type="checkbox" checked /><span data-i18n="launch.ui.silent_windowless_launch_winexe">無黑窗靜默啟動（WinExe）</span>
             </label>
             <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;">
-              <input id="keepSourceChk" type="checkbox" /><span>保留產生的 .cs 原始碼</span>
+              <input id="keepSourceChk" type="checkbox" /><span data-i18n="launch.ui.keep_generated_cs_source">保留產生的 .cs 原始碼</span>
             </label>
           </div>
           <div class="azu-row" style="gap:6px;">
-            <button type="button" id="buildExeBtn" class="azu-btn primary small"><span data-svg="save"></span><span>立即編譯 .exe</span></button>
-            <button type="button" id="previewCsBtn" class="azu-btn small"><span data-svg="doc"></span><span>預覽 C# 原始碼</span></button>
+            <button type="button" id="buildExeBtn" class="azu-btn primary small"><span data-svg="save"></span><span data-i18n="launch.ui.compile_exe_now">立即編譯 .exe</span></button>
+            <button type="button" id="previewCsBtn" class="azu-btn small"><span data-svg="doc"></span><span data-i18n="launch.ui.preview_c_source">預覽 C# 原始碼</span></button>
           </div>
           <div id="buildResult" style="margin-top:10px;font-size:12px;"></div>
           </div>
         </div>
-        <div class="azu-splitter" data-split-key="lb-exe" data-split-min="260" data-split-other-min="280" title="拖曳調整欄寬（雙擊重設）"></div>
+        <div class="azu-splitter" data-split-key="lb-exe" data-split-min="260" data-split-other-min="280" title="拖曳調整欄寬（雙擊重設）" data-i18n-title="common.shared.drag_to_resize_columns_double_cl"></div>
         <div class="azu-card">
           <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">
-            <strong style="font-size:13px;">C# 啟動器原始碼預覽</strong>
-            <button type="button" id="copyCsBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製原始碼</span></button>
+            <strong style="font-size:13px;" data-i18n="launch.ui.c_launcher_source_preview">C# 啟動器原始碼預覽</strong>
+            <button type="button" id="copyCsBtn" class="azu-btn small"><span data-svg="copy"></span><span data-i18n="launch.ui.copy_source">複製原始碼</span></button>
           </div>
-          <div id="csPreview" class="lb-code">點擊左側「預覽 C# 原始碼」或「立即編譯 .exe」即可檢視產生的極簡 WinExe 原始碼。</div>
+          <div id="csPreview" class="lb-code" data-i18n="launch.ui.click_preview_c_source_or_compile_ex">點擊左側「預覽 C# 原始碼」或「立即編譯 .exe」即可檢視產生的極簡 WinExe 原始碼。</div>
         </div>
       </div>
     </div>
@@ -116,22 +116,22 @@
     <div id="panel-pwa" class="lb-panel">
       <div class="lb-grid">
         <div class="azu-card">
-          <h2 style="margin:0 0 8px;font-size:14px;">自訂 URL 協定註冊（免系統管理員）</h2>
+          <h2 style="margin:0 0 8px;font-size:14px;" data-i18n="launch.ui.custom_url_protocol_registration_no">自訂 URL 協定註冊（免系統管理員）</h2>
           <p style="font-size:12px;color:var(--muted);margin:0 0 10px;">將 <code>azu://</code> 寫入目前使用者的 <code>HKCU\Software\Classes\azu</code>，讓 PWA 或網頁點擊連結即可直接無黑窗喚起本機工具（僅允許白名單內的工具，不會執行任意指令）。</p>
           <div id="protoStatus" style="font-size:12px;margin-bottom:10px;"></div>
           <div class="azu-row" style="gap:6px;flex-wrap:wrap;margin-bottom:12px;">
-            <button type="button" id="regProtoBtn" class="azu-btn primary small"><span data-svg="check"></span><span>一鍵註冊 azu://</span></button>
-            <button type="button" id="unregProtoBtn" class="azu-btn small danger"><span data-svg="trash"></span><span>解除註冊</span></button>
-            <button type="button" id="dlRegBtn" class="azu-btn small"><span data-svg="download"></span><span>下載 .reg 檔</span></button>
+            <button type="button" id="regProtoBtn" class="azu-btn primary small"><span data-svg="check"></span><span data-i18n="launch.ui.register_azu">一鍵註冊 azu://</span></button>
+            <button type="button" id="unregProtoBtn" class="azu-btn small danger"><span data-svg="trash"></span><span data-i18n="launch.ui.unregister">解除註冊</span></button>
+            <button type="button" id="dlRegBtn" class="azu-btn small"><span data-svg="download"></span><span data-i18n="launch.ui.download_reg_file">下載 .reg 檔</span></button>
           </div>
-          <strong style="font-size:12.5px;">可用協定路由清單</strong>
+          <strong style="font-size:12.5px;" data-i18n="launch.ui.available_protocol_routes">可用協定路由清單</strong>
           <div id="presetLinks" class="azu-scroll-box" style="margin-top:6px;border:1px solid var(--border);border-radius:var(--radius-md);"></div>
         </div>
-        <div class="azu-splitter" data-split-key="lb-pwa" data-split-min="260" data-split-other-min="280" title="拖曳調整欄寬（雙擊重設）"></div>
+        <div class="azu-splitter" data-split-key="lb-pwa" data-split-min="260" data-split-other-min="280" title="拖曳調整欄寬（雙擊重設）" data-i18n-title="common.shared.drag_to_resize_columns_double_cl"></div>
         <div class="azu-card">
           <div class="azu-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">
-            <strong style="font-size:13px;">PWA 端呼叫範例（HTML / JS）</strong>
-            <button type="button" id="copyPwaBtn" class="azu-btn small"><span data-svg="copy"></span><span>複製程式碼</span></button>
+            <strong style="font-size:13px;" data-i18n="launch.ui.pwa_caller_snippet_html_js">PWA 端呼叫範例（HTML / JS）</strong>
+            <button type="button" id="copyPwaBtn" class="azu-btn small"><span data-svg="copy"></span><span data-i18n="common.shared.copy_code">複製程式碼</span></button>
           </div>
           <div id="pwaSnippet" class="lb-code"></div>
         </div>
@@ -141,29 +141,29 @@
     <div id="panel-shortcut" class="lb-panel">
       <div class="lb-grid">
         <div class="azu-card">
-          <h2 style="margin:0 0 10px;font-size:14px;flex:0 0 auto;">建立靜默桌面 / 開始功能表捷徑（.lnk）</h2>
+          <h2 style="margin:0 0 10px;font-size:14px;flex:0 0 auto;" data-i18n="launch.ui.create_silent_desktop_start_menu_sho">建立靜默桌面 / 開始功能表捷徑（.lnk）</h2>
           <div class="azu-scroll-box">
           <div class="lb-field">
-            <label for="scPresetSel">選擇工具與捷徑名稱</label>
+            <label for="scPresetSel" data-i18n="launch.ui.tool_shortcut_name">選擇工具與捷徑名稱</label>
             <div class="azu-row" style="gap:6px;flex-wrap:wrap;">
               <select id="scPresetSel" class="azu-select" style="flex:0 1 220px;min-width:170px;"></select>
-              <input id="scName" class="azu-input" style="flex:1 1 200px;min-width:160px;" value="AZUSTOCK Project Hub" placeholder="捷徑名稱" />
+              <input id="scName" class="azu-input" style="flex:1 1 200px;min-width:160px;" value="AZUSTOCK Project Hub" placeholder="捷徑名稱" data-i18n-placeholder="launch.ui.shortcut_name" />
             </div>
           </div>
           <div class="lb-field">
-            <label for="scLocation">建立位置</label>
+            <label for="scLocation" data-i18n="launch.ui.target_location">建立位置</label>
             <select id="scLocation" class="azu-select">
-              <option value="desktop">桌面（Desktop）</option>
-              <option value="start_menu">開始功能表（Start Menu）</option>
+              <option value="desktop" data-i18n="launch.ui.desktop">桌面（Desktop）</option>
+              <option value="start_menu" data-i18n="launch.ui.start_menu">開始功能表（Start Menu）</option>
             </select>
           </div>
-          <button type="button" id="createScBtn" class="azu-btn primary small"><span data-svg="plus"></span><span>建立 .lnk 捷徑</span></button>
+          <button type="button" id="createScBtn" class="azu-btn primary small"><span data-svg="plus"></span><span data-i18n="launch.ui.create_lnk_shortcut">建立 .lnk 捷徑</span></button>
           <div id="scResult" style="margin-top:10px;font-size:12px;"></div>
           </div>
         </div>
-        <div class="azu-splitter" data-split-key="lb-shortcut" data-split-min="260" data-split-other-min="280" title="拖曳調整欄寬（雙擊重設）"></div>
+        <div class="azu-splitter" data-split-key="lb-shortcut" data-split-min="260" data-split-other-min="280" title="拖曳調整欄寬（雙擊重設）" data-i18n-title="common.shared.drag_to_resize_columns_double_cl"></div>
         <div class="azu-card">
-          <h2 style="margin:0 0 8px;font-size:14px;">Mark-of-the-Web（下載驗證標記）檢查</h2>
+          <h2 style="margin:0 0 8px;font-size:14px;" data-i18n="launch.ui.mark_of_the_web_download_security_wa">Mark-of-the-Web（下載驗證標記）檢查</h2>
           <p style="font-size:12px;color:var(--muted);margin:0 0 8px;">從網路下載的壓縮包解壓後會附帶 <code>Zone.Identifier</code>，導致每次執行 <code>.bat</code> 跳出安全性確認。可在此批次解除。</p>
           <div id="blockedList" class="azu-scroll-box" style="font-size:12px;"></div>
         </div>
