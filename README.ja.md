@@ -39,6 +39,7 @@ AzuWorkflows は目的に応じて**どちらか一方のみ**を導入できま
 | `azu git` | Git Workbench を起動、または非対話チェックを実行。 | `azu git --check --json`, `--root <dir>`, `--port <port>`, `--no-open` |
 | `azu docs` | Repo Docs Studio（README / LICENSE 生成・検査）を起動。 | `--root <dir>`, `--host 127.0.0.1`, `--port <port>`, `--no-open` |
 | `azu changelog <file>` | 既存の Keep a Changelog 形式 `CHANGELOG.md` を `logs/` にインポート。 | `--logs-dir logs`, `--prefix v`, `--layout {nested,flat}`, `--dry-run`, `--overwrite`, `--include-unreleased` |
+| `azu tool <add\|list\|remove>` | `.azuworkflows/hub_config.json` に独自ツールや CLI タスクを登録・一覧・削除。 | `azu tool add my_tool tools/my_tool.py`, `--task --cmd "..."`, `--force`, `--dry-run`, `--json` |
 | `azu paths [--json]` | パッケージ・`AZU_HOME` ユーザーデータ・バックアップ・作業ルートパスを表示。 | `azu paths --json` |
 | `azu help [command]` / `--help` | 全体ヘルプまたは各サブコマンドのヘルプを表示。 | `azu help init`, `azu git --help` |
 | `azu --version`（`-V`） | インストール済みの `azu-workflows` バージョンを表示。 | `azu -V` |

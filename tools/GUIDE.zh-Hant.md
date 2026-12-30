@@ -24,6 +24,7 @@
 | `azu git [options]` | 啟動 Git 工作台或執行非互動狀態檢查。 | `--root <dir>`、`--check`、`--json`、`--port`、`--no-open` |
 | `azu docs [options]` | 啟動 Repo Docs Studio 文件工作台。 | `--root <dir>`、`--host`、`--port`、`--no-open` |
 | `azu changelog <file> [options]` | 匯入 Keep-a-Changelog Markdown 至 `logs/` 結構。 | `--logs-dir`、`--prefix`、`--layout {nested,flat}`、`--dry-run`、`--overwrite`、`--include-unreleased` |
+| `azu tool <add\|list\|remove> [options]` | 在 `.azuworkflows/hub_config.json` 註冊、列出或移除自有工具與 CLI 任務（不存在時自動建立）。 | `--task --cmd`、`--port`、`--tag`、`--vls-expose`、`--force`、`--dry-run`、`--json` |
 | `azu paths [--json]` | 顯示安裝模式、`AZU_HOME`、快取、備份與工作根目錄路徑。 | `--json`、`--help` |
 | `azu help [command]` / `--help` | 顯示總覽或指定子指令的使用說明。 | `azu help <command>`、`azu <command> --help` |
 | `azu --version`（`-V`） | 顯示目前安裝的 `azu-workflows` 版本。 | `-V` |
@@ -33,7 +34,7 @@
 ## 2. AzuWorkflows 操作說明
 
 - **頂部工具列與 GitHub 多帳號快捷選單**：開啟工具後會出現在頂部標籤列，點擊可在多個工具間**即時切換且背景不重載**（右鍵可重載／開新分頁／關閉分頁）。右側 `@帳號 ▾` 選單支援即時切換已登入的 `gh CLI` 帳號（在帳號列按右鍵可快速切換、綁定 Git HTTPS 或登出，並跨工具同步），並內建 **＋ 登入其他 GitHub 帳號…**（瀏覽器 OAuth 登入精靈支援 `gh >= 2.40` 版本檢查與 `已登入(N)` 帳號清單浮層）與 **綁定 Git HTTPS 憑證**（執行 `gh auth setup-git` 讓 `git push` 自動跟隨目前作用中帳號）。
-- **三大主頁籤**：首頁分為 **網頁互動工具**（支援依分類膠囊與關鍵字搜尋框即時篩選，搜尋時自動展開命中分類並隱藏空分類）、**建置與驗證指令**（任務卡片與內嵌主控台會同步跟隨右上角全域專案切換器，各自隔離執行狀態；切換至外部專案時優先載入該庫 `hub_config.json` 自訂任務，未定義則自動偵測 `tests/run_tests.py` 或 `tools/tests/run_tests.py`、`log_release.py`、`svg_auditor.py`、`link_checker.py` 與 `clean_pycache`，並於分頁頂部與主控台標題顯示目前執行目標專案）與 **開發與協議指南**（瀏覽專案技術文件）。
+- **三大主頁籤**：首頁分為 **網頁互動工具**（支援依分類膠囊與關鍵字搜尋框即時篩選，搜尋時自動展開命中分類並隱藏空分類）、**建置與驗證指令**（任務卡片與內嵌主控台會同步跟隨右上角全域專案切換器，各自隔離執行狀態；切換至外部專案時優先載入該庫 `hub_config.json` 自訂任務，未定義則自動偵測 `tests/run_tests.py` 或 `tools/tests/run_tests.py`、`log_release.py`、`svg_auditor.py`、`link_checker.py`、`build_changelog` 與 `clean_pycache`，並於分頁頂部與主控台標題顯示目前執行目標專案）與 **開發與協議指南**（瀏覽專案技術文件）。
 - **快速跳轉（`Ctrl+K` / `/`）**：隨時開啟全域搜尋面板，輸入關鍵字即可快速啟動工具、執行指令或開啟指南。
 - **視覺化單元測試面板與滿版工作台展開**：於「建置與驗證指令」分頁可即時串流執行單元測試，查看百分比進度條、各模組通過／略過／失敗分段長條、點擊 KPI 篩選與 Master-Detail 錯誤詳情／單項重跑；測試面板、指令輸出主控台與 GitHub Actions CI 面板皆支援「展開」進入視窗鎖定的 **滿版工作台檢視**（固定標頭＋左右／上下獨立捲軸，按 `Esc` 退出）。
 - **右上角「選單 ▾」**：整合目前工具操作、**專案與備份**（在檔案總管／VS Code 開啟專案、**跨專案關鍵字／TODO 搜尋**、**`.env` 環境檔對照編輯器**、**背景工具與 Port 監控**、本機備份管理與清理 30 天前舊備份）、深／淺色主題與調色盤、自訂工具順序與顯示、**AzuWorkflows 設定（確認提示與偏好匯出入）**、開啟本 **工具中心使用指南**、手動檢查版本更新與介面語系切換。

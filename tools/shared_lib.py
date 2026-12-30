@@ -253,7 +253,10 @@ def sha256_short(text: str) -> str:
 
 
 def _normalize_rel(rel: str) -> str:
-    return str(rel or "").replace("\\", "/").strip().lstrip("./")
+    s = str(rel or "").replace("\\", "/").strip()
+    while s.startswith("./"):
+        s = s[2:]
+    return s.lstrip("/")
 
 
 def _safe_target_file(target: Path, rel: str) -> Path:

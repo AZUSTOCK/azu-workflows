@@ -128,7 +128,7 @@ def write_changelog(
     changed = existing != rendered
     if not check and changed:
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(rendered, encoding="utf-8")
+        out_path.write_text(rendered, encoding="utf-8", newline="\n")
     return {
         "ok": True,
         "output": str(out_path),

@@ -7,6 +7,7 @@ Usage:
     azu git [args...]       Launch Git Workbench (or `--check` / `--json`)
     azu docs [args...]      Launch Repo Docs Studio (README & LICENSE)
     azu changelog [args...] Import Keep-a-Changelog (CHANGELOG.md) into logs/
+    azu tool [args...]      Register, list, or remove tools and tasks in hub_config.json
     azu paths [--json]      Print resolved package, user-data, and work-root paths
     azu help [command]      Show help for `azu` or a specific subcommand
 """
@@ -37,6 +38,7 @@ _SUBCOMMANDS: dict[str, tuple[str, str]] = {
     "git": ("tools.git_workbench", "Launch Git Workbench (branches, stash, history, undo)"),
     "docs": ("tools.repo_docs_studio", "Launch Repo Docs Studio (README & LICENSE)"),
     "changelog": ("scripts.import_changelog", "Import CHANGELOG.md into AzuWorkflows logs/"),
+    "tool": ("tools.tool_cli", "Register, list, or remove project tools and CLI tasks in hub_config.json"),
 }
 
 

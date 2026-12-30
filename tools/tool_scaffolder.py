@@ -197,6 +197,163 @@ def _backup_existing_files(target: Path, rel_paths: list[str]) -> str | None:
     return backup_rel
 
 
+_HUB_ENTRY_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{1,63}$")
+
+
+def _load_or_init_hub_config(target: Path, *, create_if_missing: bool) -> tuple[Path, dict, bool]:
+    """Load target hub_config.json or initialize a minimal skeleton when create_if_missing is True."""
+    existing = tool_runtime.resolve_azu_file(target, "hub_config.json")
+    if existing.is_file():
+        cfg = json.loads(existing.read_text(encoding="utf-8-sig"))
+        if not isinstance(cfg, dict):
+            raise ValueError(f"Invalid hub_config.json root object: {existing}")
+        return existing, cfg, False
+    write_path = tool_runtime.resolve_azu_write_path(target, "hub_config.json", wf_root=WF_ROOT)
+    if not create_if_missing:
+        raise FileNotFoundError(f"hub_config.json not found in {target}")
+    brand = re.sub(r"[^A-Za-z0-9_-]+", "-", target.name).strip("-").upper() or "PROJECT"
+    skeleton = {
+        "brand": brand,
+        "title": f"{target.name} Local Tools Hub",
+        "tools": [],
+        "tasks": [],
+    }
+    return write_path, skeleton, True
+
+
+def _find_hub_entry_index(items: list, eid: str) -> int | None:
+    return next((i for i, it in enumerate(items) if isinstance(it, dict) and str(it.get("id") or "").strip() == eid), None)
+
+
+def upsert_hub_entry(
+    target_dir: Path | str,
+    *,
+    kind: str,
+    entry: dict,
+    create_if_missing: bool = True,
+    overwrite: bool = False,
+    dry_run: bool = False,
+) -> dict:
+    """Add or update a tool or CLI task entry in target's hub_config.json."""
+    if kind not in ("tool", "task"):
+        raise ValueError(f"Invalid entry kind: {kind!r} (expected 'tool' or 'task')")
+    eid = str(entry.get("id") or "").strip()
+    if not _HUB_ENTRY_ID_RE.fullmatch(eid):
+        raise ValueError(f"Invalid id {eid!r}: must start with a letter and use 2-64 letters, digits, '_' or '-'.")
+
+    target = _resolve_target_dir(target_dir)
+    cfg_path, hcfg, created = _load_or_init_hub_config(target, create_if_missing=create_if_missing)
+    rel_cfg = cfg_path.relative_to(target).as_posix()
+    list_key = "tools" if kind == "tool" else "tasks"
+    items = hcfg.setdefault(list_key, [])
+    if not isinstance(items, list):
+        raise ValueError(f"hub_config.json field '{list_key}' must be a list.")
+
+    existing_idx = _find_hub_entry_index(items, eid)
+    if existing_idx is not None and not overwrite:
+        raise ValueError(f"{kind.capitalize()} '{eid}' already exists in {rel_cfg} (use --force to overwrite).")
+
+    normalized = dict(entry)
+    normalized["id"] = eid
+    if existing_idx is not None:
+        prev_num = items[existing_idx].get("num")
+        if "num" not in normalized and prev_num is not None:
+            normalized["num"] = prev_num
+        items[existing_idx] = normalized
+        action = "updated"
+    else:
+        if "num" not in normalized:
+            normalized["num"] = str(len(items) + 1) if kind == "tool" else ""
+        items.append(normalized)
+        action = "added"
+
+    rendered = json.dumps(hcfg, ensure_ascii=False, indent=2) + "\n"
+    backup_dir = None
+    if not dry_run:
+        if not created:
+            backup_dir = _backup_existing_files(target, [rel_cfg])
+        cfg_path.parent.mkdir(parents=True, exist_ok=True)
+        tool_runtime.atomic_write_text(cfg_path, rendered)
+    return {
+        "ok": True,
+        "action": action,
+        "kind": kind,
+        "id": eid,
+        "config_path": rel_cfg,
+        "created_config": created,
+        "dry_run": dry_run,
+        "backup_dir": backup_dir,
+        "entry": normalized,
+        "content": rendered,
+    }
+
+
+def remove_hub_entry(
+    target_dir: Path | str,
+    entry_id: str,
+    *,
+    kind: str | None = None,
+    dry_run: bool = False,
+) -> dict:
+    """Remove a tool or CLI task entry by id from target's hub_config.json."""
+    if kind not in (None, "tool", "task"):
+        raise ValueError(f"Invalid entry kind: {kind!r}")
+    eid = str(entry_id or "").strip()
+    if not eid:
+        raise ValueError("Entry id is required.")
+    target = _resolve_target_dir(target_dir)
+    cfg_path, hcfg, _ = _load_or_init_hub_config(target, create_if_missing=False)
+    rel_cfg = cfg_path.relative_to(target).as_posix()
+
+    search_keys = [("tool", "tools")] if kind == "tool" else ([("task", "tasks")] if kind == "task" else [("tool", "tools"), ("task", "tasks")])
+    removed_kind = None
+    for k_name, list_key in search_keys:
+        items = hcfg.get(list_key)
+        if not isinstance(items, list):
+            continue
+        idx = _find_hub_entry_index(items, eid)
+        if idx is not None:
+            items.pop(idx)
+            removed_kind = k_name
+            break
+    if removed_kind is None:
+        raise KeyError(f"Entry '{eid}' not found in {rel_cfg}.")
+
+    rendered = json.dumps(hcfg, ensure_ascii=False, indent=2) + "\n"
+    backup_dir = None
+    if not dry_run:
+        backup_dir = _backup_existing_files(target, [rel_cfg])
+        tool_runtime.atomic_write_text(cfg_path, rendered)
+    return {
+        "ok": True,
+        "action": "removed",
+        "kind": removed_kind,
+        "id": eid,
+        "config_path": rel_cfg,
+        "dry_run": dry_run,
+        "backup_dir": backup_dir,
+        "content": rendered,
+    }
+
+
+def list_hub_entries(target_dir: Path | str) -> dict:
+    """Return tools[] and tasks[] from target's hub_config.json without mutating disk."""
+    target = _resolve_target_dir(target_dir)
+    try:
+        cfg_path, hcfg, _ = _load_or_init_hub_config(target, create_if_missing=False)
+    except FileNotFoundError:
+        rel_cfg = tool_runtime.resolve_azu_file(target, "hub_config.json").relative_to(target).as_posix()
+        return {"ok": True, "exists": False, "config_path": rel_cfg, "tools": [], "tasks": []}
+    rel_cfg = cfg_path.relative_to(target).as_posix()
+    return {
+        "ok": True,
+        "exists": True,
+        "config_path": rel_cfg,
+        "tools": [t for t in (hcfg.get("tools") or []) if isinstance(t, dict)],
+        "tasks": [t for t in (hcfg.get("tasks") or []) if isinstance(t, dict)],
+    }
+
+
 def _plan_hub_config_update(
     target: Path,
     clean_id: str,
@@ -204,30 +361,28 @@ def _plan_hub_config_update(
     tag: str,
     port: int,
     desc: str,
-) -> str | None:
-    """Return updated tools/hub_config.json text if target has hub_config.json and lacks clean_id."""
-    hub_cfg_path = tool_runtime.resolve_azu_file(target, "hub_config.json")
-    if not hub_cfg_path.is_file():
-        return None
+) -> tuple[str, str] | None:
+    """Return (rel_config_path, updated_text) if target has hub_config.json and lacks clean_id."""
     try:
-        hcfg = json.loads(hub_cfg_path.read_text(encoding="utf-8-sig"))
-        tools_list = hcfg.setdefault("tools", [])
-        if any(isinstance(t, dict) and t.get("id") == clean_id for t in tools_list):
-            return None
-        next_num = str(len(tools_list) + 1)
-        tools_list.append({
-            "id": clean_id,
-            "num": next_num,
-            "name": clean_name,
-            "tag": tag or "Tool",
-            "mode": "subprocess",
-            "module": f"tools.{clean_id}.{clean_id}",
-            "port": int(port or 8780),
-            "desc": desc or f"{clean_name} local interactive tool",
-            "paths": [f"tools/{clean_id}"],
-        })
-        return json.dumps(hcfg, ensure_ascii=False, indent=2) + "\n"
-    except (OSError, ValueError):
+        res = upsert_hub_entry(
+            target,
+            kind="tool",
+            entry={
+                "id": clean_id,
+                "name": clean_name,
+                "tag": tag or "Tool",
+                "mode": "subprocess",
+                "module": f"tools.{clean_id}.{clean_id}",
+                "port": int(port or 8780),
+                "desc": desc or f"{clean_name} local interactive tool",
+                "paths": [f"tools/{clean_id}"],
+            },
+            create_if_missing=False,
+            overwrite=False,
+            dry_run=True,
+        )
+        return res["config_path"], res["content"]
+    except (FileNotFoundError, ValueError, OSError):
         return None
 
 
@@ -430,10 +585,11 @@ def preview_scaffold_tool(
         if dest.is_file():
             will_backup.append(rel)
 
-    hub_next = _plan_hub_config_update(target, clean_id, clean_name, tag, port, desc)
-    if hub_next is not None:
-        will_write["tools/hub_config.json"] = hub_next
-        will_backup.append("tools/hub_config.json")
+    hub_plan = _plan_hub_config_update(target, clean_id, clean_name, tag, port, desc)
+    if hub_plan is not None:
+        hub_rel, hub_next = hub_plan
+        will_write[hub_rel] = hub_next
+        will_backup.append(hub_rel)
 
     report = diff_utils.diff_file_map(target, will_write)
     changed_set = set(report["changed_files"])
@@ -883,9 +1039,10 @@ def scaffold_tool_to_project(
         to_write.append((rel, content))
 
     hub_updated = False
-    hub_next = _plan_hub_config_update(target, clean_id, clean_name, tag, port, desc)
-    if hub_next is not None:
-        to_write.append(("tools/hub_config.json", hub_next))
+    hub_plan = _plan_hub_config_update(target, clean_id, clean_name, tag, port, desc)
+    if hub_plan is not None:
+        hub_rel, hub_next = hub_plan
+        to_write.append((hub_rel, hub_next))
         hub_updated = True
 
     will_change = diff_utils.diff_file_map(target, dict(to_write))["changed_files"]
@@ -1014,7 +1171,7 @@ def list_project_tools(target_dir: Path | str, *, wf_root: Path = WF_ROOT) -> di
 
     skip_dirs = {"_azu_base", "__pycache__", "common", "tests", "test", "assets", ".backups", ".cache"}
     hub_meta: dict[str, dict] = {}
-    hub_cfg = tools_dir / "hub_config.json"
+    hub_cfg = tool_runtime.resolve_azu_file(target, "hub_config.json")
     if hub_cfg.is_file():
         try:
             for item in (json.loads(hub_cfg.read_text(encoding="utf-8-sig")).get("tools") or []):
