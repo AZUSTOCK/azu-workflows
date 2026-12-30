@@ -229,7 +229,9 @@
     "diffUnsaved": "未儲存",
     "diffEmptyUntracked": "空白的未追蹤檔案。",
     "diffJumpChange": "跳至變更區塊",
-    "diffOverviewRuler": "Diff 概覽色條"
+    "diffOverviewRuler": "Diff 概覽色條",
+    "diffUndoRevert": "復原 (Ctrl+Z)",
+    "diffRedoRevert": "重做 (Ctrl+Shift+Z)"
   },
   "zh_to_en": {
     "AzuWorkflows 本機工具中心": "AzuWorkflows Local Tools Hub",
@@ -9302,7 +9304,9 @@
     "diffUnsaved": "未保存",
     "diffEmptyUntracked": "空の未追跡ファイルです。",
     "diffJumpChange": "変更ブロックへ移動",
-    "diffOverviewRuler": "Diff 概要バー"
+    "diffOverviewRuler": "Diff 概要バー",
+    "diffUndoRevert": "元に戻す (Ctrl+Z)",
+    "diffRedoRevert": "やり直す (Ctrl+Shift+Z)"
   },
   "wizard_messages": {
     "zh-TW": {

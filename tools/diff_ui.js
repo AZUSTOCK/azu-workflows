@@ -1142,10 +1142,38 @@
         };
       }
       if (typeof f._revertCount !== "number") f._revertCount = 0;
+      if (!Array.isArray(f._undoStack)) f._undoStack = [];
+      if (!Array.isArray(f._redoStack)) f._redoStack = [];
     });
-    const restoreFileOrig = (f) => {
+    const snapshotFileState = (f) => ({
+      new_text: f.new_text,
+      diff_text: f.diff_text,
+      added: f.added,
+      removed: f.removed,
+      has_changes: f.has_changes,
+      status: f.status,
+      _revertCount: f._revertCount || 0,
+    });
+    const applyFileSnapshot = (f, snap) => {
+      f.new_text = snap.new_text;
+      f.diff_text = snap.diff_text;
+      f.added = snap.added;
+      f.removed = snap.removed;
+      f.has_changes = snap.has_changes;
+      f.status = snap.status;
+      f._revertCount = snap._revertCount || 0;
+    };
+    const pushUndoState = (f) => {
+      if (!f) return;
+      if (!Array.isArray(f._undoStack)) f._undoStack = [];
+      f._undoStack.push(snapshotFileState(f));
+      if (f._undoStack.length > 50) f._undoStack.shift();
+      f._redoStack = [];
+    };
+    const restoreFileOrig = (f, recordUndo = false) => {
       if (!f || !f._orig) return false;
       const hadRevert = (f._revertCount || 0) > 0;
+      if (hadRevert && recordUndo) pushUndoState(f);
       f.new_text = f._orig.new_text;
       f.diff_text = f._orig.diff_text;
       f.added = f._orig.added;
@@ -1331,9 +1359,17 @@
         ? `<button type="button" class="azu-diff-tool-btn${isEditing ? " active" : ""}" data-azu-edit-toggle="1" title="${esc(isEditing ? uiStr("diffCancelEdit", "Back to Diff") : uiStr("diffEditFile", "Edit"))}">${svgIcon("edit", "12px", "")}<span>${esc(isEditing ? uiStr("diffCancelEdit", "Back to Diff") : uiStr("diffEditFile", "Edit"))}</span></button>`
         : "";
       const curRevCount = cur._revertCount || 0;
-      const resetRevHtml = (!curUnapplied && curRevCount > 0)
-        ? `<button type="button" class="azu-diff-reset-btn" data-azu-reset-reverts="1">${esc(uiStr("diffResetReverts", "Reset Reverts"))}</button>`
+      const canUndoRev = !curUnapplied && !isEditing && Array.isArray(cur._undoStack) && cur._undoStack.length > 0;
+      const canRedoRev = !curUnapplied && !isEditing && Array.isArray(cur._redoStack) && cur._redoStack.length > 0;
+      const undoRedoHtml = (canUndoRev || canRedoRev)
+        ? `<div class="azu-diff-nav-grp" style="gap:1px;">` +
+          `<button type="button" class="azu-diff-nav-btn" data-azu-revert-undo="1"${canUndoRev ? "" : " disabled"} title="${esc(uiStr("diffUndoRevert", "Undo (Ctrl+Z)"))}" aria-label="${esc(uiStr("diffUndoRevert", "Undo (Ctrl+Z)"))}">${svgIcon("undo", "12px", "&#8630;")}</button>` +
+          `<button type="button" class="azu-diff-nav-btn" data-azu-revert-redo="1"${canRedoRev ? "" : " disabled"} title="${esc(uiStr("diffRedoRevert", "Redo (Ctrl+Shift+Z)"))}" aria-label="${esc(uiStr("diffRedoRevert", "Redo (Ctrl+Shift+Z)"))}">${svgIcon("redo", "12px", "&#8631;")}</button>` +
+          `</div>`
         : "";
+      const resetRevHtml = (!curUnapplied && curRevCount > 0)
+        ? `${undoRedoHtml}<button type="button" class="azu-diff-reset-btn" data-azu-reset-reverts="1">${esc(uiStr("diffResetReverts", "Reset Reverts"))}</button>`
+        : undoRedoHtml;
       const discardHtml = (opts.allowDiscard && !curUnapplied && cur.has_changes !== false)
         ? `<button type="button" class="azu-diff-discard-btn${curDiscarded ? " is-restore" : ""}" data-azu-discard-toggle="1">${esc(curDiscarded ? uiStr("diffRestoreChanges", "Restore Changes") : uiStr("diffDiscardChanges", "Discard Changes"))}</button>`
         : "";
@@ -1478,11 +1514,30 @@
           jumpToChange(Number(btn.dataset.azuChgDir), false);
         });
       });
+      const performHistoryStep = (isRedo) => {
+        if (isEditing) return false;
+        const targetFile = list[activeIdx] || list[0];
+        if (!targetFile) return false;
+        const srcStack = isRedo ? targetFile._redoStack : targetFile._undoStack;
+        const dstStack = isRedo ? targetFile._undoStack : targetFile._redoStack;
+        if (!Array.isArray(srcStack) || !srcStack.length) return false;
+        const scroller = resolveDiffScroller(container);
+        const prevScroll = scroller ? scroller.scrollTop : 0;
+        dstStack.push(snapshotFileState(targetFile));
+        const snap = srcStack.pop();
+        applyFileSnapshot(targetFile, snap);
+        if (onFileChange) onFileChange(targetFile.rel_path, targetFile.new_text, targetFile, list, { reset: (targetFile._revertCount || 0) === 0 });
+        render(prevScroll);
+        return true;
+      };
+      container._azuDiffUndo = () => performHistoryStep(false);
+      container._azuDiffRedo = () => performHistoryStep(true);
       container.querySelectorAll("[data-azu-revert-block]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const scroller = resolveDiffScroller(container);
           const prevScroll = scroller ? scroller.scrollTop : 0;
           const blockIdx = Number(btn.dataset.azuRevertBlock);
+          pushUndoState(cur);
           const nextNewText = revertDiffBlock(cur.old_text, cur.new_text, cur.diff_text, blockIdx);
           const nextDiff = buildLocalDiff(cur.old_text, nextNewText, cur.rel_path);
           cur.new_text = nextNewText;
@@ -1496,10 +1551,14 @@
           render(prevScroll);
         });
       });
+      const undoRevBtn = barRoot.querySelector("[data-azu-revert-undo]");
+      if (undoRevBtn) undoRevBtn.addEventListener("click", () => performHistoryStep(false));
+      const redoRevBtn = barRoot.querySelector("[data-azu-revert-redo]");
+      if (redoRevBtn) redoRevBtn.addEventListener("click", () => performHistoryStep(true));
       const resetRevBtn = barRoot.querySelector("[data-azu-reset-reverts]");
       if (resetRevBtn) {
         resetRevBtn.addEventListener("click", () => {
-          if (restoreFileOrig(cur)) {
+          if (restoreFileOrig(cur, true)) {
             if (onFileChange) onFileChange(cur.rel_path, cur.new_text, cur, list, { reset: true });
             render();
           }
@@ -1694,6 +1753,34 @@
           if (typeof fn === "function") fn(ev.shiftKey ? -1 : 1, false);
         }
       });
+    }
+    if (!container._azuDiffDocKeyHandler) {
+      const onDocKey = (ev) => {
+        if (!container.isConnected) {
+          document.removeEventListener("keydown", onDocKey);
+          container._azuDiffDocKeyHandler = null;
+          return;
+        }
+        if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
+        const k = String(ev.key || "").toLowerCase();
+        if (k !== "z" && k !== "y") return;
+        const activeEl = document.activeElement;
+        const tgtEl = ev.target;
+        const isEditable = (el) => Boolean(el && (
+          /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable
+        ));
+        if (isEditable(tgtEl) || isEditable(activeEl)) return;
+        if (container.offsetParent === null) return;
+        const openModal = document.querySelector(".azu-modal-bd.open, #azu-diff-modal-backdrop");
+        if (openModal && !openModal.contains(container)) return;
+        const isRedo = (k === "y" && !ev.shiftKey) || (k === "z" && ev.shiftKey);
+        const fn = isRedo ? container._azuDiffRedo : container._azuDiffUndo;
+        if (typeof fn === "function" && fn()) {
+          ev.preventDefault();
+        }
+      };
+      container._azuDiffDocKeyHandler = onDocKey;
+      document.addEventListener("keydown", onDocKey);
     }
     container._azuJumpChange = jumpToChange;
     render();

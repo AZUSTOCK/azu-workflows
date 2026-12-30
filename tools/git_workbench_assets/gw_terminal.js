@@ -1172,10 +1172,28 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
         if (copyBtn) copyBtn.disabled = !runViewer.currentText;
       };
 
+      const jobStepsMap = new Map();
+      jobs.forEach((j) => {
+        if (j && j.databaseId && Array.isArray(j.steps)) {
+          jobStepsMap.set(String(j.databaseId), j.steps.map((st, idx) => ({
+            number: st.number || (idx + 1),
+            name: String(st.name || ''),
+            status: String(st.status || ''),
+            conclusion: String(st.conclusion || ''),
+            startedAt: String(st.startedAt || ''),
+            completedAt: String(st.completedAt || ''),
+          })));
+        }
+      });
+
       const fetchJobLogCached = async (jid) => {
         const key = `${tgt}|${jid}`;
         if (state.ghJobLogCache.has(key)) return state.ghJobLogCache.get(key);
-        const lr = await api('/api/git-wb/gh-job-log', { target_dir: tgt, job_id: jid });
+        const lr = await api('/api/git-wb/gh-job-log', {
+          target_dir: tgt,
+          job_id: jid,
+          steps: jobStepsMap.get(String(jid)) || [],
+        });
         state.ghJobLogCache.set(key, lr);
         return lr;
       };

@@ -3232,7 +3232,154 @@ def gh_run_failed_log(target_dir: str | Path, run_id: str) -> dict:
     return {"ok": True, "run_id": rid, "failed_log": raw_log}
 
 
-def gh_run_job_log(target_dir: str | Path, job_id: str) -> dict:
+_GH_LOG_TS_RE = re.compile(r"^\ufeff?(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?Z(?:\s(.*))?$")
+
+
+def _parse_iso_epoch(ts_str: str) -> float | None:
+    s = str(ts_str or "").strip()
+    if not s:
+        return None
+    try:
+        if s.endswith("Z"):
+            s = s[:-1] + "+00:00"
+        return datetime.fromisoformat(s).timestamp()
+    except ValueError:
+        return None
+
+
+def _extract_exec_steps(steps_meta: list[dict] | None) -> list[dict]:
+    exec_steps: list[dict] = []
+    if not isinstance(steps_meta, list):
+        return exec_steps
+    for idx, st in enumerate(steps_meta):
+        if not isinstance(st, dict):
+            continue
+        conc = str(st.get("conclusion") or "").strip().lower()
+        stat = str(st.get("status") or "").strip().lower()
+        started = str(st.get("startedAt") or "").strip()
+        if conc == "skipped" or (not started and stat not in ("completed", "in_progress")):
+            continue
+        sname = str(st.get("name") or f"Step {st.get('number') or (idx + 1)}").strip()
+        exec_steps.append({
+            "name": sname,
+            "low": sname.lower(),
+            "number": int(st.get("number") or (idx + 1)),
+            "start_s": _parse_iso_epoch(started),
+            "end_s": _parse_iso_epoch(str(st.get("completedAt") or "")),
+        })
+    exec_steps.sort(key=lambda x: x["number"])
+    return exec_steps
+
+
+def _advance_step_idx(cur_idx: int, exec_steps: list[dict], ts: float | None, body: str) -> int:
+    if body.startswith("Cleaning up orphan processes"):
+        return next((k for k in range(cur_idx, len(exec_steps)) if exec_steps[k]["low"] == "complete job"), len(exec_steps) - 1)
+    if cur_idx + 1 >= len(exec_steps):
+        return cur_idx
+    if body.startswith("Post job cleanup."):
+        post_idx = next(
+            (k for k in range(cur_idx + 1, len(exec_steps))
+             if exec_steps[k]["low"].startswith("post ")
+             and (ts is None or exec_steps[k]["start_s"] is None or ts >= exec_steps[k]["start_s"] - 2.0)),
+            None,
+        )
+        if post_idx is not None:
+            return post_idx
+        if ts is not None:
+            nxt = next((k for k in range(cur_idx + 1, len(exec_steps)) if exec_steps[k]["start_s"] is None or ts >= exec_steps[k]["start_s"] - 2.0), None)
+            return nxt if nxt is not None else cur_idx
+        return cur_idx
+    if body.startswith("##[group]Run "):
+        nxt_k = cur_idx + 1
+        nxt_start = exec_steps[nxt_k]["start_s"]
+        if ts is None or nxt_start is None or ts >= nxt_start - 1.0:
+            cand = nxt_k
+            while cand + 1 < len(exec_steps):
+                c_end = exec_steps[cand]["end_s"]
+                n_start = exec_steps[cand + 1]["start_s"]
+                if ts is not None and c_end is not None and ts > c_end + 1.0 and (n_start is None or ts >= n_start - 1.0):
+                    cand += 1
+                else:
+                    break
+            return cand
+        return cur_idx
+    if ts is not None:
+        cur_end = exec_steps[cur_idx]["end_s"]
+        if cur_end is not None and ts > cur_end + 1.0:
+            for k in range(cur_idx + 1, len(exec_steps)):
+                k_start, k_end = exec_steps[k]["start_s"], exec_steps[k]["end_s"]
+                if k_end is None or ts <= k_end + 1.0:
+                    return k
+                if k_start is not None and ts >= k_start - 1.0:
+                    cur_idx = k
+    return cur_idx
+
+
+def _split_gh_job_log_by_steps(clean_log: str, steps_meta: list[dict] | None = None) -> tuple[dict[str, str], list[str]]:
+    """Split a GitHub Actions job log into per-step logs.
+
+    Handles both 3-column tab-delimited `gh run view --log` output and single-job /
+    reusable-workflow logs where `gh` emits `UNKNOWN STEP` or raw timestamped lines.
+    """
+    steps_buckets: dict[str, list[str]] = {}
+    step_order: list[str] = []
+    raw_contents: list[str] = []
+
+    def _push(name: str, text: str) -> None:
+        if name not in steps_buckets:
+            steps_buckets[name] = []
+            step_order.append(name)
+        steps_buckets[name].append(text)
+
+    for line in clean_log.splitlines():
+        parts = line.split("\t", 2)
+        if len(parts) == 3:
+            sname, content = (parts[1].strip() or "UNKNOWN STEP"), parts[2]
+        else:
+            sname, content = (step_order[-1] if step_order else "General"), line
+        raw_contents.append(content.lstrip("\ufeff"))
+        _push(sname, content)
+
+    real_names = [s for s in step_order if s not in ("UNKNOWN STEP", "General", "")]
+    if not real_names and raw_contents:
+        steps_buckets, step_order = {}, []
+        exec_steps = _extract_exec_steps(steps_meta)
+        if exec_steps:
+            cur_idx, last_ts = 0, None
+            for line in raw_contents:
+                m = _GH_LOG_TS_RE.match(line)
+                if m:
+                    ts = _parse_iso_epoch(m.group(1) + "Z")
+                    body = m.group(2) if m.group(2) is not None else ""
+                    if ts is not None:
+                        last_ts = ts
+                else:
+                    ts, body = last_ts, line
+                cur_idx = _advance_step_idx(cur_idx, exec_steps, ts, body)
+                _push(exec_steps[cur_idx]["name"], line)
+        else:
+            cur_name = "Set up job"
+            for line in raw_contents:
+                m = _GH_LOG_TS_RE.match(line)
+                body = (m.group(2) if m.group(2) is not None else "") if m else line
+                if body.startswith("Cleaning up orphan processes"):
+                    cur_name = "Complete job"
+                elif body.startswith("Post job cleanup."):
+                    cur_name = "Post job cleanup"
+                elif body.startswith("##[group]Run "):
+                    cur_name = body[len("##[group]"):].strip() or cur_name
+                _push(cur_name, line)
+
+    steps_logs: dict[str, str] = {}
+    for sname, slines in steps_buckets.items():
+        stxt = "\n".join(slines)
+        if len(stxt) > 16000:
+            stxt = "... (truncated; showing last 16000 chars) ...\n" + stxt[-16000:]
+        steps_logs[sname] = stxt
+    return steps_logs, step_order
+
+
+def gh_run_job_log(target_dir: str | Path, job_id: str, steps: list[dict] | None = None) -> dict:
     """Fetch execution log for a specific GitHub Actions job, grouped by step name."""
     root, err = _resolve_git_root(target_dir)
     if root is None:
@@ -3245,26 +3392,7 @@ def gh_run_job_log(target_dir: str | Path, job_id: str) -> dict:
     if rc_l != 0 and not raw_log:
         return {"ok": False, "error": "Failed to load job log."}
     clean_log = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", raw_log)
-    steps_buckets: dict[str, list[str]] = {}
-    step_order: list[str] = []
-    for line in clean_log.splitlines():
-        parts = line.split("\t", 2)
-        if len(parts) == 3:
-            step_name = parts[1].strip() or "UNKNOWN STEP"
-            content = parts[2]
-        else:
-            step_name = step_order[-1] if step_order else "General"
-            content = line
-        if step_name not in steps_buckets:
-            steps_buckets[step_name] = []
-            step_order.append(step_name)
-        steps_buckets[step_name].append(content)
-    steps_logs: dict[str, str] = {}
-    for sname, slines in steps_buckets.items():
-        stxt = "\n".join(slines)
-        if len(stxt) > 16000:
-            stxt = "... (truncated; showing last 16000 chars) ...\n" + stxt[-16000:]
-        steps_logs[sname] = stxt
+    steps_logs, step_order = _split_gh_job_log_by_steps(clean_log, steps)
     full_log = clean_log
     if len(full_log) > 30000:
         full_log = "... (truncated; showing last 30000 chars) ...\n" + full_log[-30000:]
@@ -3648,7 +3776,7 @@ _GIT_WB_POST_ROUTES = {
         output_name=_p_str(d, "output_name"),
     ),
     "/api/git-wb/gh-run-failed-log": lambda t, d: gh_run_failed_log(t, _p_str(d, "run_id")),
-    "/api/git-wb/gh-job-log": lambda t, d: gh_run_job_log(t, _p_str(d, "job_id")),
+    "/api/git-wb/gh-job-log": lambda t, d: gh_run_job_log(t, _p_str(d, "job_id"), steps=d.get("steps") if isinstance(d.get("steps"), list) else None),
     "/api/git-wb/rule-tree": lambda t, d: git_repo_rule_tree(t, _p_str(d, "mode", "gitignore"), draft_text=d.get("draft_text")),
     "/api/git-wb/rule-save": lambda t, d: git_rule_file_save(t, _p_str(d, "mode", "gitignore"), _p_raw_str(d, "content")),
     "/api/git-wb/check-ignore": lambda t, d: git_check_ignore(t, _p_str(d, "path")),

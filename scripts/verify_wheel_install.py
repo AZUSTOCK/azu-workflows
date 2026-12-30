@@ -11,6 +11,7 @@ Verifies:
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import shutil
@@ -67,7 +68,10 @@ def verify_wheel_install(repo_root: Path) -> int:
 
         _clean_build_artifacts(repo)
 
-        r = _run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation", "-w", str(dist_dir), str(repo)])
+        wheel_cmd = [sys.executable, "-m", "pip", "wheel", "--no-deps", "-w", str(dist_dir), str(repo)]
+        if importlib.util.find_spec("setuptools") is not None:
+            wheel_cmd.insert(4, "--no-build-isolation")
+        r = _run(wheel_cmd)
         if r.returncode != 0:
             print(f"[FAIL] pip wheel failed:\n{r.stderr}", file=sys.stderr)
             return 1
