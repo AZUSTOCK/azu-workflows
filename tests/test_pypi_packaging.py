@@ -190,6 +190,39 @@ class TestUnifiedCli(unittest.TestCase):
     def test_ci_and_pypi_publish_workflows_wire_wheel_smoke_and_oidc(self):
         ci_txt = (azu_paths.PKG_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         self.assertIn("scripts/verify_wheel_install.py", ci_txt)
+        from scripts import verify_wheel_install as vwi
+
+        with tempfile.TemporaryDirectory() as td:
+            prefix = Path(td)
+            # Shallowest bin/ and site-packages/ win over nested dirs of the same name
+            top_sp = prefix / "lib" / "python3.12" / "site-packages"
+            nested_bin = top_sp / "azu_workflows" / "bin"
+            top_bin = prefix / "bin"
+            nested_bin.mkdir(parents=True)
+            top_bin.mkdir(parents=True)
+
+            seen_cmds: list[list[str]] = []
+
+            def fake_run(cmd, **_kw):
+                seen_cmds.append(list(cmd))
+                return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
+
+            with mock.patch.object(vwi, "_run", side_effect=fake_run):
+                sp, bd = vwi._install_wheel_to_prefix(prefix / "demo.whl", prefix)
+            try:
+                self.assertEqual(sp, top_sp)
+                self.assertEqual(bd, top_bin)
+                self.assertIn("--ignore-installed", seen_cmds[0])
+            finally:
+                vwi._chmod_tree(prefix, dir_mode=0o755, file_mode=0o644, topdown=True, ignore_errors=True)
+
+            empty_prefix = Path(td) / "empty_prefix"
+            empty_prefix.mkdir()
+            fake_proc = subprocess.CompletedProcess(["pip"], 0, stdout="Requirement already satisfied", stderr="warn")
+            with mock.patch.object(vwi, "_run", return_value=fake_proc):
+                with self.assertRaises(RuntimeError) as cm:
+                    vwi._install_wheel_to_prefix(prefix / "demo.whl", empty_prefix)
+            self.assertIn("Requirement already satisfied", str(cm.exception))
         pub_txt = (azu_paths.PKG_ROOT / ".github" / "workflows" / "pypi-publish.yml").read_text(encoding="utf-8")
         self.assertIn("id-token: write", pub_txt)
         self.assertIn("pypa/gh-action-pypi-publish@release/v1", pub_txt)
@@ -211,6 +244,7 @@ class TestUnifiedCli(unittest.TestCase):
         reusable_txt = (azu_paths.PKG_ROOT / ".github" / "workflows" / "reusable-pypi-publish.yml").read_text(encoding="utf-8")
         self.assertIn("scripts/verify_distributions.py", reusable_txt)
         self.assertIn("twine check --strict", reusable_txt)
+        self.assertIn('"packaging>=24.2"', reusable_txt)
 
 
     def test_embed_studio_and_init_workflow_decouple_writes_when_installed(self):
@@ -291,9 +325,6 @@ class TestUnifiedCli(unittest.TestCase):
             self.assertEqual(by_rel["raw/draft.jpg"], "ignored")
 
     def test_cli_help_subcommand_paths_help_and_source_tree_main_module(self):
-        import contextlib
-        import io
-        import subprocess
         import sys
         from tools import cli
 
@@ -385,7 +416,6 @@ class TestUnifiedCli(unittest.TestCase):
                     verify_distributions.read_distribution(bad_whl, {"logs"})
 
     def test_cli_error_streams_unknown_paths_flag_prog_name_and_keyboard_interrupt(self):
-        import subprocess
         import sys
 
         # Unknown command must keep stdout empty and write to stderr
@@ -445,7 +475,6 @@ class TestUnifiedCli(unittest.TestCase):
 
 
     def test_hub_license_guide_falls_back_to_installed_dist_info(self):
-        from tools import hub_server
 
         class _FakeDist:
             def read_text(self, rel: str):
@@ -630,6 +659,20 @@ class TestUnifiedCli(unittest.TestCase):
             self.assertTrue(fl_ok["ok"])
             self.assertEqual(fl_ok["failed_log"], "FAIL line")
 
+            # Raw timestamped API logs containing two or more tabs must still split via steps_meta
+            tab_log = (
+                "2026-12-30T05:58:01.0000000Z Current runner version: 2.321.0\n"
+                "2026-12-30T05:58:02.0000000Z ##[group]Run pytest\n"
+                "2026-12-30T05:58:03.0000000Z colA\tcolB\tcolC\n"
+            )
+            steps_meta = [
+                {"number": 1, "name": "Set up job", "status": "completed", "conclusion": "success", "startedAt": "2026-12-30T05:58:01Z", "completedAt": "2026-12-30T05:58:01Z"},
+                {"number": 2, "name": "Run pytest", "status": "completed", "conclusion": "success", "startedAt": "2026-12-30T05:58:02Z", "completedAt": "2026-12-30T05:58:04Z"},
+            ]
+            steps_logs, step_order = gw._split_gh_job_log_by_steps(tab_log, steps_meta)
+            self.assertEqual(step_order, ["Set up job", "Run pytest"])
+            self.assertIn("colA\tcolB\tcolC", steps_logs["Run pytest"])
+
 
 
 
@@ -668,7 +711,6 @@ class TestAuditBatch1And2Regressions(unittest.TestCase):
         self.assertNotIn("inputs.publish", rel_yml)
 
     def test_a2_same_named_projects_have_isolated_backups_and_rollback(self):
-        from tools import hub_server, init_workflow
 
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -757,7 +799,7 @@ class TestAuditBatch1And2Regressions(unittest.TestCase):
 
     def test_c4_precommit_hooks_compile_valid_flags_and_restore_custom_hooks_path(self):
         from tools import git_workbench_deep as gwd
-        from tools import init_workflow, repo_guard
+        from tools import repo_guard
 
         compile(init_workflow._PRE_COMMIT_BODY, "pre-commit", "exec")
         self.assertNotIn("\x00", init_workflow._PRE_COMMIT_BODY)
@@ -785,7 +827,7 @@ class TestAuditBatch1And2Regressions(unittest.TestCase):
 
     def test_c5_c6_e3_version_order_empty_git_branch_diff_ui_and_cli_validation(self):
         from scripts import log_utils
-        from tools import git_workbench, init_workflow, project_hub
+        from tools import git_workbench, project_hub
 
         # C5: stable release > prerelease
         self.assertGreater(log_utils.parse_version_tuple("1.2.3"), log_utils.parse_version_tuple("1.2.3-rc.1"))
@@ -858,7 +900,7 @@ class TestAuditBatch1And2Regressions(unittest.TestCase):
     def test_r2_audit_all_seven_fixes_and_validate_options_refactor(self):
         from scripts import import_changelog
         from scripts.version_log_studio import install_to_project as itp
-        from tools import embed_studio, init_workflow, paths as canonical_paths, project_hub, text_inspector, workflow_generator
+        from tools import embed_studio, paths as canonical_paths, project_hub, text_inspector, workflow_generator
 
         # 1. P0: canonical single tools.paths module identity across tools
         self.assertIs(init_workflow._azu_paths, canonical_paths)

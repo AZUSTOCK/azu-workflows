@@ -3370,7 +3370,7 @@ def _split_gh_job_log_by_steps(clean_log: str, steps_meta: list[dict] | None = N
 
     for line in clean_log.splitlines():
         parts = line.split("\t", 2)
-        if len(parts) == 3:
+        if len(parts) == 3 and not _GH_LOG_TS_RE.match(parts[0]):
             sname, content = (parts[1].strip() or "UNKNOWN STEP"), parts[2]
         else:
             sname, content = (step_order[-1] if step_order else "General"), line

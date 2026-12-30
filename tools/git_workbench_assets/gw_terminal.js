@@ -1161,6 +1161,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
       const modeFailBtn = $('ghRunModeFailBtn');
       const copyBtn = $('ghRunCopyLogBtn');
       const runViewer = { jobId: '', jobName: '', stepName: '', mode: 'step', currentText: '' };
+      let paneReqSeq = 0;
 
       const findStepLog = (lr, stepName) => {
         const map = (lr && lr.steps_logs && typeof lr.steps_logs === 'object') ? lr.steps_logs : {};
@@ -1229,6 +1230,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
 
       const renderRunRightPane = async () => {
         if (!logBodyEl || !logTitleEl) return;
+        const myPaneSeq = ++paneReqSeq;
         if (runViewer.mode === 'fail') {
           logTitleEl.textContent = azuT('gw.terminal.run_fail_log_title', '失敗 Log 摘要');
           if (res.failed_log) {
@@ -1242,7 +1244,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
           logBodyEl.innerHTML = `<div style="font-size:12px;color:var(--muted);">${typeof window.azuLoadingHtml === 'function' ? window.azuLoadingHtml(azuT('gw.terminal.run_fail_log_loading', '載入失敗 Log 摘要中')) : esc(azuT('gw.terminal.run_fail_log_loading', '載入失敗 Log 摘要中') + '…')}</div>`;
           try {
             const lr = await _bgApi('/api/git-wb/gh-run-failed-log', { target_dir: tgt, run_id: ref });
-            if (reqId !== state.ghDetailReqId || runViewer.mode !== 'fail') return;
+            if (reqId !== state.ghDetailReqId || myPaneSeq !== paneReqSeq || runViewer.mode !== 'fail') return;
             res.failed_log = (lr && lr.failed_log) ? String(lr.failed_log) : '';
             runViewer.currentText = res.failed_log;
             logBodyEl.innerHTML = res.failed_log
@@ -1250,7 +1252,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
               : `<div style="font-size:12px;color:var(--muted);">${esc(azuT('gw.terminal.run_fail_log_empty', '(無失敗 Log 內容)'))}</div>`;
             syncModeButtons();
           } catch (err) {
-            if (reqId !== state.ghDetailReqId) return;
+            if (reqId !== state.ghDetailReqId || myPaneSeq !== paneReqSeq) return;
             logBodyEl.innerHTML = `<div style="font-size:12px;color:var(--warn);">${esc(err.message || azuT('gw.terminal.run_fail_log_error', '載入失敗 Log 時發生錯誤'))}</div>`;
           }
           return;
@@ -1259,12 +1261,15 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
         logTitleEl.textContent = runViewer.mode === 'step' && runViewer.stepName
           ? `${runViewer.jobName} › ${runViewer.stepName}`
           : azuT('gw.terminal.run_full_job_log_title', { job: runViewer.jobName }, '{job}（完整 Job Log）');
-        runViewer.currentText = '';
-        syncModeButtons();
-        logBodyEl.innerHTML = `<div style="font-size:12px;color:var(--muted);">${typeof window.azuLoadingHtml === 'function' ? window.azuLoadingHtml(azuT('gw.terminal.run_job_log_loading', '載入執行 Log 中')) : esc(azuT('gw.terminal.run_job_log_loading', '載入執行 Log 中') + '…')}</div>`;
+        const cachedLog = state.ghJobLogCache.get(`${tgt}|${runViewer.jobId}`);
+        if (!cachedLog) {
+          runViewer.currentText = '';
+          syncModeButtons();
+          logBodyEl.innerHTML = `<div style="font-size:12px;color:var(--muted);">${typeof window.azuLoadingHtml === 'function' ? window.azuLoadingHtml(azuT('gw.terminal.run_job_log_loading', '載入執行 Log 中')) : esc(azuT('gw.terminal.run_job_log_loading', '載入執行 Log 中') + '…')}</div>`;
+        }
         try {
-          const lr = await fetchJobLogCached(runViewer.jobId);
-          if (reqId !== state.ghDetailReqId) return;
+          const lr = cachedLog || await fetchJobLogCached(runViewer.jobId);
+          if (reqId !== state.ghDetailReqId || myPaneSeq !== paneReqSeq) return;
           if (runViewer.mode === 'step' && runViewer.stepName) {
             const stTxt = findStepLog(lr, runViewer.stepName);
             if (stTxt != null && String(stTxt).trim()) {
@@ -1287,7 +1292,7 @@ async function openGhItemDetail(kind, ref, title, extraDate, presetUrl, opts) {
           }
           syncModeButtons();
         } catch (err) {
-          if (reqId !== state.ghDetailReqId) return;
+          if (reqId !== state.ghDetailReqId || myPaneSeq !== paneReqSeq) return;
           logBodyEl.innerHTML = `<div style="font-size:12px;color:var(--warn);">${esc(err.message || azuT('gw.terminal.run_job_log_error', '載入 Job Log 失敗'))}</div>`;
         }
       };

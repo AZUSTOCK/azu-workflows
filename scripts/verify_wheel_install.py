@@ -40,19 +40,69 @@ def _clean_build_artifacts(repo: Path) -> None:
             shutil.rmtree(stale, ignore_errors=True)
 
 
-def _chmod_writable_tree(root: Path) -> None:
+def _chmod_tree(
+    root: Path,
+    *,
+    dir_mode: int,
+    file_mode: int,
+    topdown: bool = True,
+    ignore_errors: bool = False,
+) -> None:
     if not root.exists():
         return
-    for cur, _dirs, files in os.walk(root):
-        try:
-            os.chmod(cur, 0o755)
-        except OSError:
-            pass
-        for fname in files:
+
+    def _apply(path: str, mode: int) -> None:
+        if ignore_errors:
             try:
-                os.chmod(os.path.join(cur, fname), 0o644)
+                os.chmod(path, mode)
             except OSError:
                 pass
+        else:
+            os.chmod(path, mode)
+
+    for cur, _dirs, files in os.walk(root, topdown=topdown):
+        if topdown:
+            _apply(cur, dir_mode)
+        for fname in files:
+            _apply(os.path.join(cur, fname), file_mode)
+        if not topdown:
+            _apply(cur, dir_mode)
+
+
+def _find_prefix_subdir(
+    prefix_dir: Path,
+    names: tuple[str, ...],
+    proc: subprocess.CompletedProcess[str],
+) -> Path:
+    candidates: list[Path] = []
+    for name in names:
+        candidates.extend(p for p in prefix_dir.rglob(name) if p.is_dir())
+    if not candidates:
+        label = "/".join(names)
+        raise RuntimeError(
+            f"No {label} directory found under {prefix_dir}.\n"
+            f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+        )
+    candidates.sort(key=lambda p: (len(p.parts), p.as_posix()))
+    return candidates[0]
+
+
+def _install_wheel_to_prefix(whl: Path, prefix_dir: Path) -> tuple[Path, Path]:
+    r = _run([
+        sys.executable, "-m", "pip", "install",
+        "--no-deps", "--ignore-installed", "--no-warn-script-location",
+        "--prefix", str(prefix_dir), str(whl),
+    ])
+    if r.returncode != 0:
+        raise RuntimeError(f"pip install --prefix failed:\n{r.stderr}")
+
+    site_pkgs = _find_prefix_subdir(prefix_dir, ("site-packages", "dist-packages"), r)
+    bin_dir = _find_prefix_subdir(prefix_dir, ("bin", "Scripts"), r)
+
+    # Lock installed package read-only on POSIX
+    if os.name != "nt":
+        _chmod_tree(site_pkgs, dir_mode=0o555, file_mode=0o444, topdown=False)
+    return site_pkgs, bin_dir
 
 
 def verify_wheel_install(repo_root: Path) -> int:
@@ -68,15 +118,19 @@ def verify_wheel_install(repo_root: Path) -> int:
 
         _clean_build_artifacts(repo)
 
-        wheel_cmd = [sys.executable, "-m", "pip", "wheel", "--no-deps", "-w", str(dist_dir), str(repo)]
-        if importlib.util.find_spec("setuptools") is not None:
-            wheel_cmd.insert(4, "--no-build-isolation")
+        wheel_cmd = [sys.executable, "-m", "pip", "wheel", "--no-deps"]
+        if importlib.util.find_spec("setuptools") is not None and importlib.util.find_spec("packaging.licenses") is not None:
+            wheel_cmd.append("--no-build-isolation")
+        wheel_cmd.extend(["-w", str(dist_dir), str(repo)])
         r = _run(wheel_cmd)
         if r.returncode != 0:
             print(f"[FAIL] pip wheel failed:\n{r.stderr}", file=sys.stderr)
             return 1
 
-        whl = next(dist_dir.glob("*.whl"))
+        whl = next(dist_dir.glob("*.whl"), None)
+        if whl is None:
+            print(f"[FAIL] No wheel produced in {dist_dir}", file=sys.stderr)
+            return 1
         with zipfile.ZipFile(whl) as zf:
             top_dirs = sorted({n.split("/")[0] for n in zf.namelist()})
         if len(top_dirs) != 2 or top_dirs[0] != "azu_workflows" or not top_dirs[1].endswith(".dist-info"):
@@ -84,28 +138,17 @@ def verify_wheel_install(repo_root: Path) -> int:
             return 1
         print(f"[OK] Wheel top-level namespace clean: {top_dirs}")
 
-        r = _run([sys.executable, "-m", "pip", "install", "--no-deps", "--prefix", str(prefix_dir), str(whl)])
-        if r.returncode != 0:
-            print(f"[FAIL] pip install --prefix failed:\n{r.stderr}", file=sys.stderr)
+        try:
+            site_pkgs, bin_dir = _install_wheel_to_prefix(whl, prefix_dir)
+        except RuntimeError as exc:
+            print(f"[FAIL] {exc}", file=sys.stderr)
             return 1
 
-        sp_candidates = list(prefix_dir.rglob("site-packages")) + list(prefix_dir.rglob("dist-packages"))
-        site_pkgs = sp_candidates[0]
-        bin_candidates = [p for p in prefix_dir.rglob("bin") if p.is_dir()] + [
-            p for p in prefix_dir.rglob("Scripts") if p.is_dir()
-        ]
-        bin_dir = bin_candidates[0]
-
-        # Lock installed package read-only on POSIX
-        if os.name != "nt":
-            for cur, _dirs, files in os.walk(site_pkgs):
-                for fname in files:
-                    os.chmod(os.path.join(cur, fname), 0o444)
-            for cur, _dirs, _files in os.walk(site_pkgs, topdown=False):
-                os.chmod(cur, 0o555)
-
         # Colliding user project with its own tools/ and scripts/
-        subprocess.run(["git", "init", "-q"], cwd=proj_dir, check=True, timeout=30)
+        r = _run(["git", "init", "-q"], cwd=proj_dir, timeout=30)
+        if r.returncode != 0:
+            print(f"[FAIL] git init failed:\n{r.stderr}", file=sys.stderr)
+            return 1
         (proj_dir / "tools").mkdir()
         (proj_dir / "tools" / "__init__.py").write_text('OWNER = "USER_PROJECT"\n', encoding="utf-8")
         (proj_dir / "scripts").mkdir()
@@ -130,16 +173,19 @@ def verify_wheel_install(repo_root: Path) -> int:
 
         # 2) CLI & subprocess module checks from nested dir inside colliding repo
         exe_ext = ".exe" if os.name == "nt" else ""
+        azu_bin = str(bin_dir / f"azu{exe_ext}")
+        azu_wf_bin = str(bin_dir / f"azu-workflows{exe_ext}")
         checks = [
-            [str(bin_dir / f"azu{exe_ext}"), "--version"],
-            [str(bin_dir / f"azu-workflows{exe_ext}"), "--version"],
+            [azu_bin, "--version"],
+            [azu_wf_bin, "--version"],
             [sys.executable, "-m", "azu_workflows", "--version"],
-            [str(bin_dir / f"azu{exe_ext}"), "paths", "--json"],
-            [str(bin_dir / f"azu{exe_ext}"), "git", "--json"],
-            [str(bin_dir / f"azu{exe_ext}"), "hub", "--help"],
-            [str(bin_dir / f"azu{exe_ext}"), "init", "--help"],
-            [str(bin_dir / f"azu{exe_ext}"), "docs", "--help"],
-            [str(bin_dir / f"azu{exe_ext}"), "changelog", "--help"],
+            [azu_bin, "paths", "--json"],
+            [azu_bin, "git", "--json"],
+            [azu_bin, "hub", "--help"],
+            [azu_bin, "init", "--help"],
+            [azu_bin, "docs", "--help"],
+            [azu_bin, "changelog", "--help"],
+            [azu_bin, "tool", "--help"],
             [sys.executable, "-m", "azu_workflows.tools.project_hub", "--help"],
             [sys.executable, "-m", "azu_workflows.tools.init_workflow", "--help"],
         ]
@@ -181,7 +227,7 @@ def verify_wheel_install(repo_root: Path) -> int:
         return 0
     finally:
         _clean_build_artifacts(repo)
-        _chmod_writable_tree(tmp_base)
+        _chmod_tree(tmp_base, dir_mode=0o755, file_mode=0o644, topdown=True, ignore_errors=True)
         shutil.rmtree(tmp_base, ignore_errors=True)
 
 

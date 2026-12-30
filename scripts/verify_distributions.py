@@ -37,14 +37,12 @@ FORBIDDEN_ENTRY_DIRS = {
 
 
 def _check_forbidden_entry(archive_name, entry, parts):
-    for part in parts[:-1]:
-        if part in FORBIDDEN_ENTRY_DIRS:
-            raise ValueError(f"{archive_name}: forbidden directory in archive: {entry}")
     if not parts:
         return
+    for part in parts:
+        if part in FORBIDDEN_ENTRY_DIRS:
+            raise ValueError(f"{archive_name}: forbidden directory in archive: {entry}")
     leaf = parts[-1]
-    if leaf in FORBIDDEN_ENTRY_DIRS:
-        raise ValueError(f"{archive_name}: forbidden directory in archive: {entry}")
     if leaf in FORBIDDEN_ENTRY_NAMES:
         raise ValueError(f"{archive_name}: forbidden local/state file in archive: {entry}")
     if leaf.startswith(".env.") and leaf not in ALLOWED_ENV_TEMPLATES:
