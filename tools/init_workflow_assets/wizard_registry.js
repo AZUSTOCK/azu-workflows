@@ -5,6 +5,7 @@ function resetPerProjectUiState() {
   });
   const tokPill = $("dispatchTokenStatusPill");
   if (tokPill) { tokPill.className = "pill hidden"; tokPill.textContent = ""; }
+  if ($("p_gen_changelog")) delete $("p_gen_changelog").dataset.userTouched;
   const secModal = document.getElementById("wizMissingSecretsModal");
   if (secModal) {
     secModal.querySelectorAll("[data-sec-input]").forEach((inp) => { inp.value = ""; });

@@ -1434,7 +1434,6 @@ function renderLocaleControls() {
     const html = nonEnLocs.map((c) => `<option value="${esc(c)}">${esc(localeLabel(c))}</option>`).join('');
     if (s.innerHTML !== html) s.innerHTML = html;
     s.value = state[stateKey];
-    s.onchange = () => { state[stateKey] = s.value; renderTable(); };
   }
   renderSingleLangBar('enToLangBar', 'enToLangSel', state.tab === 'en_to_lang', 'enToLang');
   renderSingleLangBar('sharedUiLangBar', 'sharedUiLangSel', state.tab === 'shared_ui', 'sharedUiLang');
@@ -1461,6 +1460,8 @@ function renderLocaleControls() {
 }
 byId('cmpLeftLang')?.addEventListener('change', (e) => { state.cmpLeft = e.target.value; renderTable(); });
 byId('cmpRightLang')?.addEventListener('change', (e) => { state.cmpRight = e.target.value; renderTable(); });
+byId('enToLangSel')?.addEventListener('change', (e) => { state.enToLang = e.target.value; renderTable(); });
+byId('sharedUiLangSel')?.addEventListener('change', (e) => { state.sharedUiLang = e.target.value; renderTable(); });
 byId('swapCmpLangBtn')?.addEventListener('click', () => {
   const prevL = state.cmpLeft;
   state.cmpLeft = state.cmpRight;
@@ -1519,12 +1520,10 @@ if (window.azuBindExpandToggle) {
   window.azuBindExpandToggle({ btn: 'tblExpandBtn', target: 'dictTblWrap' });
 }
 
-  if (window.azuBindDomTableSort) { document.querySelectorAll('table.azu-table, table').forEach(window.azuBindDomTableSort); }
-
 if (typeof window.azuRegisterCommands === 'function') {
   window.azuRegisterCommands([
     { id: 'i18n-run-scan', get label() { return azuT('i18n.scan_untranslated_strings', '掃描未翻譯字串'); }, cat: 'i18n Studio', keywords: 'scan untranslated i18n', run: () => { const b = document.getElementById('scanBtn'); if (b) b.click(); } },
   ]);
 }
 
-window.addEventListener('azu:langchange', () => { try { syncProjectModeUi(); syncDirty(); renderToolFilterBar(); renderLocaleControls(); syncAuditBadges(); renderTable(); } catch (_) {} });
+window.addEventListener('azu:langchange', () => { try { syncProjectModeUi(); syncDirty(); syncAuditBadges(); renderTable(); } catch (_) {} });

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import atexit
+import copy
 from collections import deque
 import importlib.util
 import importlib.metadata
@@ -779,6 +780,27 @@ def extract_safe_task_env(body: dict | None) -> dict[str, str] | None:
 
 BUILTIN_HUB_TASKS: tuple[dict, ...] = (
     {
+        "id": "build_changelog",
+        "num": "",
+        "name": "Build / Check CHANGELOG.md",
+        "desc": "Aggregate logs/ into a root CHANGELOG.md or verify freshness against release logs.",
+        "cmd": [
+            "{azu_workflows}/scripts/build_changelog.py",
+            ".",
+        ],
+        "option_select": {
+            "param": "changelog_mode",
+            "env": "AZU_BUILD_CHANGELOG_MODE",
+            "default": "generate",
+            "label": "Mode",
+            "title": "Select CHANGELOG.md build mode",
+            "options": [
+                {"value": "generate", "label": "Generate (CHANGELOG.md)"},
+                {"value": "check", "label": "Check Freshness (--check)"},
+            ],
+        },
+    },
+    {
         "id": "clean_pycache",
         "num": "",
         "name": "Clean Python Cache (__pycache__)",
@@ -803,13 +825,21 @@ BUILTIN_HUB_TASKS: tuple[dict, ...] = (
 )
 
 
+def _builtin_task_script_exists(spec: dict) -> bool:
+    cmd = spec.get("cmd")
+    if not isinstance(cmd, list) or not cmd:
+        return True
+    first = str(cmd[0]).replace("{azu_workflows}", str(ROOT_DIR))
+    return Path(first).is_file()
+
+
 def merge_builtin_hub_tasks(tasks: list[dict] | None) -> list[dict]:
-    """Append built-in maintenance tasks (such as clean_pycache) unless already declared by the project."""
+    """Append built-in maintenance tasks (such as build_changelog, clean_pycache) unless already declared by the project."""
     merged = [dict(t) for t in (tasks or []) if isinstance(t, dict)]
     existing_ids = {str(t.get("id") or "").strip() for t in merged}
     for spec in BUILTIN_HUB_TASKS:
-        if spec["id"] not in existing_ids and (ROOT_DIR / "scripts" / "clean_pycache.py").is_file():
-            merged.append(dict(spec))
+        if spec["id"] not in existing_ids and _builtin_task_script_exists(spec):
+            merged.append(copy.deepcopy(spec))
     return merged
 
 

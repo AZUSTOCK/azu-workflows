@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -157,6 +158,41 @@ class TestGitEnhancements(unittest.TestCase):
 
             # --check passes when up to date
             self.assertEqual(build_changelog.main([str(repo), "--check"]), 0)
+
+            # AZU_BUILD_CHANGELOG_MODE=check detects stale CHANGELOG.md and passes when fresh
+            with mock.patch.dict(os.environ, {"AZU_BUILD_CHANGELOG_MODE": "check"}):
+                self.assertEqual(build_changelog.main([str(repo)]), 0)
+            (repo / "CHANGELOG.md").write_text("stale\n", encoding="utf-8")
+            with mock.patch.dict(os.environ, {"AZU_BUILD_CHANGELOG_MODE": "check"}):
+                self.assertEqual(build_changelog.main([str(repo)]), 1)
+            with mock.patch.dict(os.environ, {"AZU_BUILD_CHANGELOG_MODE": "generate"}):
+                self.assertEqual(build_changelog.main([str(repo)]), 0)
+            self.assertIn("## [v0.2.0] - 2026-11-01", (repo / "CHANGELOG.md").read_text(encoding="utf-8"))
+
+            # Built-in Hub task auto-mounted with generate/check options and deep-copy isolation
+            merged = hub_server.merge_builtin_hub_tasks([])
+            cl_task = next((t for t in merged if t.get("id") == "build_changelog"), None)
+            self.assertIsNotNone(cl_task)
+            self.assertEqual(cl_task["option_select"]["env"], "AZU_BUILD_CHANGELOG_MODE")
+            self.assertEqual([o["value"] for o in cl_task["option_select"]["options"]], ["generate", "check"])
+            cl_task["option_select"]["options"].append({"value": "mutated", "label": "Mutated"})
+            merged_again = hub_server.merge_builtin_hub_tasks([])
+            cl_again = next(t for t in merged_again if t.get("id") == "build_changelog")
+            self.assertEqual([o["value"] for o in cl_again["option_select"]["options"]], ["generate", "check"])
+
+        # Singular log/ fallback and missing-logs error guard
+        with tempfile.TemporaryDirectory() as td_sing:
+            sing = Path(td_sing)
+            d = sing / "log" / "v1" / "v1.0.0"
+            d.mkdir(parents=True)
+            (d / "detail.json").write_text(json.dumps({"version": "v1.0.0", "date": "2026-12-01", "hidden": False}), encoding="utf-8")
+            (d / "update.md").write_text("# [NEW] First\n", encoding="utf-8")
+            self.assertEqual(build_changelog.main([str(sing)]), 0)
+            self.assertIn("## [v1.0.0] - 2026-12-01", (sing / "CHANGELOG.md").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as td_empty:
+            empty_repo = Path(td_empty)
+            self.assertEqual(build_changelog.main([str(empty_repo)]), 1)
+            self.assertFalse((empty_repo / "CHANGELOG.md").exists())
 
 
 

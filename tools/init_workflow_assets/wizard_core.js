@@ -690,6 +690,13 @@ if (typeof window.azuConsumeHandoff === "function") {
   }
 }
 
+function _syncPypiChangelogDefault() {
+  const genCl = $("p_gen_changelog");
+  if ($("wf_pypi") && $("wf_pypi").checked && $("wf_log") && $("wf_log").checked && genCl && !genCl.checked && !genCl.dataset.userTouched) {
+    genCl.checked = true;
+  }
+}
+
 document.querySelectorAll("[data-preset]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const p = btn.dataset.preset;
@@ -698,10 +705,19 @@ document.querySelectorAll("[data-preset]").forEach((btn) => {
     $("wf_pypi").checked = (p === "pypi");
     $("wf_python_ci").checked = (p === "pypi");
     $("wf_log").checked = (p !== "pages");
+    _syncPypiChangelogDefault();
     refreshAll(true);
   });
 });
 
+if ($("p_gen_changelog")) {
+  $("p_gen_changelog").addEventListener("change", () => {
+    $("p_gen_changelog").dataset.userTouched = "1";
+  });
+}
+if ($("wf_pypi")) {
+  $("wf_pypi").addEventListener("change", _syncPypiChangelogDefault);
+}
 [..._WIZ_WF_BOXES.map(([id]) => id), ..._WIZ_FIELDS.map(([id]) => id)].forEach((id) => {
   const el = $(id);
   if (!el) return;
